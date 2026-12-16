@@ -57,4 +57,36 @@ describe("speech", () => {
     expect(out).toEqual(["Xin chào bạn, hôm nay trời đẹp.", "Nhiệt độ là 3.5 độ nhé!", "Ok. Còn phần cuối"]);
   });
   it("flush rỗng khi không còn gì", () => { expect(new SentenceChunker().flush()).toEqual([]); });
+
+  it("xuống dòng sau dấu câu không thêm dấu chấm thừa (không thành '…' kéo dài giọng)", () => {
+    expect(plainForSpeech("Kiểm tra lại nhé.\nXong rồi.\n")).toBe("Kiểm tra lại nhé. Xong rồi.");
+    expect(plainForSpeech("Các bước:\n- mở app\n- đăng nhập")).toBe("Các bước: mở app. đăng nhập");
+    expect(plainForSpeech("Đang tải...")).toBe("Đang tải…");
+  });
+
+  it("câu dài chưa có dấu chấm: cắt ở dấu phẩy để đọc sớm, không đợi hết câu", () => {
+    const c = new SentenceChunker(24, 80);
+    const long = "Bạn có ba cuộc họp trong chiều nay, cuộc đầu tiên bắt đầu lúc hai giờ với nhóm thiết kế, sau đó là buổi đánh giá";
+    const out = c.push(long);
+    expect(out).toEqual(["Bạn có ba cuộc họp trong chiều nay, cuộc đầu tiên bắt đầu lúc hai giờ với nhóm thiết kế,"]);
+    expect(c.flush()).toEqual(["sau đó là buổi đánh giá"]);
+  });
+
+  it("không cắt ở dấu phẩy thập phân (3,5) và không cắt khi câu còn ngắn", () => {
+    const c = new SentenceChunker(24, 80);
+    expect(c.push("Nhiệt độ hôm nay khoảng 3,5 độ, trời")).toEqual([]);
+    const c2 = new SentenceChunker(24, 40);
+    expect(c2.push("Giá là 1.250,5 nghìn đồng cho mỗi phần quà tặng nhỏ")).toEqual([]);
+  });
+
+  it("không cắt ở dấu phẩy bên trong khối mã đang mở", () => {
+    const c = new SentenceChunker(24, 40);
+    const out = c.push("Dùng đoạn này:\n```js\nconst total = items.reduce((a, b) => a + b, 0), x = 1, y = 2, z = 3;\n");
+    expect(out.join(" ")).not.toMatch(/reduce|total/);
+    out.push(...c.push("console.log(total);\n```\nChạy xong thì kiểm tra lại kết quả nhé bạn.\n"), ...c.flush());
+    const said = out.join(" ");
+    expect(said).not.toMatch(/reduce|total|console/);
+    expect(said).toContain("đoạn mã");
+    expect(said).toContain("Chạy xong thì kiểm tra lại kết quả nhé bạn.");
+  });
 });

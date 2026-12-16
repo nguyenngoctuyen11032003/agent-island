@@ -14,12 +14,16 @@ export function plainForSpeech(md: string): string {
     .replace(/(\*\*|__|~~)/g, "")
     .replace(/(^|[\s(])[*_]([^*_\n]+)[*_](?=[\s).,!?]|$)/g, "$1$2")
     .replace(/[|#>]/g, " ")
-    .replace(/\s*\n\s*/g, ". ")
+    // Xuống dòng = ngắt câu; nhưng dòng đã kết bằng dấu câu thì không thêm "." (tránh "nhé.." → "nhé…").
+    .replace(/([.!?…:;,])?[ \t]*\n\s*/g, (_, p?: string) => (p ? `${p} ` : ". "))
     .replace(/\.{2,}(?!\.)/g, "…")
     .replace(/([.!?…])\s*\.\s/g, "$1 ")
     .replace(/\s{2,}/g, " ")
     .trim();
 }
+
+/** Có khối mã ``` mở mà chưa đóng. */
+const openFence = (t: string) => (t.match(/```/g)?.length ?? 0) % 2 === 1;
 
 /**
  * Gom chữ đang stream thành câu hoàn chỉnh. Câu quá ngắn được gộp với câu sau để giọng đọc không bị giật.
@@ -27,7 +31,8 @@ export function plainForSpeech(md: string): string {
  */
 export class SentenceChunker {
   private buf = "";
-  constructor(private minChars = 24) {}
+  /** `maxChars`: câu dài hơn mà chưa có dấu kết câu thì cắt ở dấu phẩy/chấm phẩy/hai chấm cuối cùng để đọc sớm. */
+  constructor(private minChars = 24, private maxChars = 120) {}
 
   push(delta: string): string[] {
     this.buf += delta;
@@ -41,9 +46,24 @@ export class SentenceChunker {
       const piece = this.buf.slice(last, end);
       last = end;
       pending += piece;
+      // Đang ở trong khối mã chưa đóng: chưa cắt (cắt lúc này thì phần mã còn lại bị đọc to như chữ thường).
+      if (openFence(this.buf.slice(0, end))) continue;
       if (plainForSpeech(pending).length >= this.minChars) { const s = plainForSpeech(pending); if (s) out.push(s); pending = ""; }
     }
     this.buf = pending + this.buf.slice(last);
+    // Câu quá dài (mô hình viết một câu dài): đọc trước phần tới dấu phẩy cuối, ngắt hơi tự nhiên ở đó.
+    while (plainForSpeech(this.buf).length > this.maxChars) {
+      let cut = -1;
+      for (const m of this.buf.matchAll(/[,;:](?=\s)/g)) {
+        const head = this.buf.slice(0, m.index + 1);
+        if (openFence(head)) break; // trong khối mã đang mở
+        if (plainForSpeech(head).length >= this.minChars) cut = m.index + 1;
+      }
+      if (cut < 0) break;
+      const s = plainForSpeech(this.buf.slice(0, cut));
+      if (s) out.push(s);
+      this.buf = this.buf.slice(cut).replace(/^\s+/, "");
+    }
     return out;
   }
 
