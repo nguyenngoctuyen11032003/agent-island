@@ -48,7 +48,7 @@ describe("shelf: chia sẻ đồng thời", () => {
   let dir = "";
   let shelf: Shelf;
   beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "shelf-h-")); shelf = new Shelf(join(dir, "shelf.json"), () => "127.0.0.1"); });
-  afterEach(() => { shelf.stop(); rmSync(dir, { recursive: true, force: true }); });
+  afterEach(() => { shelf.stop(); rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
 
   it("hai lần share cùng lúc dùng chung một server (không rò server/cổng)", async () => {
     let listens = 0;

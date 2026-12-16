@@ -7,7 +7,7 @@ import { dispositionName, Shelf, SHARE_LIFETIME_MS } from "../src/main/shelf";
 let dir = "";
 let shelf: Shelf;
 beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "shelf-")); shelf = new Shelf(join(dir, "shelf.json"), () => "127.0.0.1"); });
-afterEach(() => { shelf.stop(); rmSync(dir, { recursive: true, force: true }); });
+afterEach(() => { shelf.stop(); rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
 const file = (name: string, content = "hello") => { const p = join(dir, name); writeFileSync(p, content); return p; };
 
 describe("kệ", () => {
