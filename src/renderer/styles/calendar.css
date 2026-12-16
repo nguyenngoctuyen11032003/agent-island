@@ -1,74 +1,82 @@
 /* CSS "calendar" — thuộc Agent D (xem OWNERSHIP.md). Tự nạp vào island qua import.meta.glob trong main.tsx.
    Đặt mọi class dưới tiền tố riêng (ví dụ .calendar-…) và dùng biến màu/theme có sẵn (var(--…)); không sửa island.css. */
 
-/* ---- Tab Lịch trên island (CalendarTab.tsx, calendar/EventRow.tsx, calendar/NowCard.tsx) ---- */
+/* ---- Tab Lịch trên island (CalendarTab.tsx, calendar/EventRow.tsx, calendar/NowCard.tsx) ----
+   Lưu ý: các file styles/*.css thực tế nạp TRƯỚC island.css (Vite đưa import.meta.glob lên đầu main.tsx), nên quy tắc
+   đè class dùng chung (.btn, .icon-btn, .gicon…) phải có độ ưu tiên cao hơn một class đơn.
+   Cửa sổ island dựng bằng CPU: không dùng hoạt ảnh lặp vô hạn, chỉ chuyển transform/opacity/màu trong 120-220 ms. */
 .cal { display: flex; flex-direction: column; gap: 12px; padding: 2px 2px 6px; --cal-c: var(--accent); }
-.cal-head { display: flex; align-items: center; gap: 8px; }
+.cal-head { display: flex; align-items: center; gap: 8px; min-height: 28px; }
 .cal-head-tx { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 10px; }
-.cal-head h2 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -.01em; }
-.cal-date { color: var(--mut); font-size: 12.5px; text-transform: capitalize; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cal-refresh[aria-busy="true"] svg { animation: cal-spin 1s linear infinite; }
+.cal-head h2 { flex: none; margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -.01em; }
+.cal-date { min-width: 0; color: var(--mut); font-size: 12.5px; text-transform: capitalize; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cal .icon-btn.cal-refresh { flex: none; }
+.cal .icon-btn.cal-refresh:disabled { opacity: .45; cursor: default; }
+/* Một vòng quay ngắn báo "đã nhận lệnh tải lại"; không quay mãi trong lúc chờ mạng. */
+.cal-refresh[aria-busy="true"] svg { animation: cal-spin .5s cubic-bezier(.2,.8,.2,1) 1; }
 
 .cal-notes { display: flex; flex-direction: column; gap: 4px; }
 .cal-note { margin: 0; display: flex; align-items: flex-start; gap: 7px; padding: 7px 10px; border-radius: 12px; font-size: 12px; line-height: 1.4; color: var(--mut); background: rgba(255,255,255,.05); }
 .cal-note svg { flex: none; margin-top: 2px; }
+.cal-note span { min-width: 0; overflow-wrap: anywhere; }
 .cal-note.warn { color: #ffc98a; background: rgba(255,179,71,.1); }
 
 /* thẻ nổi bật: đang diễn ra / sắp bắt đầu */
 .cal-now { position: relative; overflow: hidden; padding: 12px 14px 12px 17px; border-radius: 22px; background: color-mix(in srgb, var(--cal-c) 14%, var(--card, #131318)); border: 1px solid color-mix(in srgb, var(--cal-c) 32%, transparent); display: flex; flex-direction: column; gap: 5px; }
 .cal-now::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 4px; background: var(--cal-c); }
 .cal-now-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 11.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
-.cal-now-lead { display: inline-flex; align-items: center; gap: 7px; color: color-mix(in srgb, var(--cal-c) 55%, #fff); }
-.cal-now-time { color: var(--mut); font-weight: 500; letter-spacing: 0; text-transform: none; font-variant-numeric: tabular-nums; }
-.cal-now-title { font-size: 16px; font-weight: 700; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.cal-now-lead { min-width: 0; display: inline-flex; align-items: center; gap: 7px; color: color-mix(in srgb, var(--cal-c) 45%, #fff); }
+.cal-now-time { flex: none; color: var(--mut); font-weight: 500; letter-spacing: 0; text-transform: none; font-variant-numeric: tabular-nums; }
+.cal-now-title { font-size: 16px; font-weight: 700; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .cal-now-sub { color: var(--mut); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cal-now-acts { display: flex; gap: 8px; margin-top: 5px; }
 .cal-now-acts:empty { display: none; }
-.cal-pulse { width: 8px; height: 8px; border-radius: 50%; background: var(--done); box-shadow: 0 0 0 0 color-mix(in srgb, var(--done) 60%, transparent); animation: cal-pulse 1.8s ease-out infinite; }
+/* chấm "đang diễn ra": tĩnh, có quầng (không nhấp nháy vô hạn) */
+.cal-pulse { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--done); box-shadow: 0 0 0 3px color-mix(in srgb, var(--done) 28%, transparent); }
 .cal-progress { height: 4px; border-radius: 4px; background: rgba(255,255,255,.1); overflow: hidden; margin-top: 3px; }
-.cal-progress i { display: block; height: 100%; border-radius: 4px; background: var(--cal-c); transition: width .6s linear; }
+.cal-progress i { display: block; width: 100%; height: 100%; border-radius: 4px; background: var(--cal-c); transform-origin: left center; transition: transform .2s ease-out; }
 
 /* danh sách theo ngày */
 .cal-day h3 { margin: 4px 0 6px 4px; font-size: 11.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--mut); }
 .cal-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .cal-none { margin: 0; padding: 12px 10px; border-radius: 14px; text-align: center; color: var(--mut); font-size: 12.5px; background: rgba(255,255,255,.035); }
-.cal-row { border-radius: 14px; transition: background .15s; }
+.cal-row { border-radius: 14px; transition: background-color .15s ease-out; }
 .cal-row:hover, .cal-row.is-open { background: rgba(255,255,255,.05); }
 .cal-row.is-live { background: color-mix(in srgb, var(--cal-c) 10%, transparent); }
-.cal-row.is-past .cal-row-btn { opacity: .5; }
+.cal-row.is-live:hover, .cal-row.is-live.is-open { background: color-mix(in srgb, var(--cal-c) 15%, transparent); }
+.cal-row.is-past .cal-row-btn { opacity: .6; }
 .cal-row-main { display: flex; align-items: center; gap: 4px; }
-.cal-row-btn { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 8px 6px 8px 10px; border-radius: 14px; text-align: left; }
-.cal-when { flex: none; width: 52px; color: var(--mut); font-size: 12px; font-variant-numeric: tabular-nums; }
+.cal-row-btn { flex: 1; min-width: 0; min-height: 44px; display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 10px; border-radius: 14px; text-align: left; }
+.cal-when { flex: none; width: 56px; color: var(--mut); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .cal-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--cal-c); }
 .cal-what { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .cal-title { font-size: 13.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cal-sub { color: var(--mut); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cal-join-ic { flex: none; width: 30px; height: 30px; margin-right: 4px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--accent); color: #04111f; transition: transform .14s cubic-bezier(.2,.8,.2,1), filter .15s; }
-.cal-join-ic:hover { filter: brightness(1.12); }
+.cal-join-ic { flex: none; width: 30px; height: 30px; margin-right: 6px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--accent); color: #04111f; transition: transform .14s ease-out, background-color .15s ease-out; }
+.cal-join-ic:hover { background: color-mix(in srgb, var(--accent) 84%, #fff); }
 .cal-join-ic:active { transform: scale(.92); }
-.cal-detail { overflow: hidden; }
-.cal-detail dl { margin: 0; padding: 2px 12px 8px 78px; display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; font-size: 12.5px; }
-.cal-detail dt { color: var(--mut); }
+.cal-detail dl { margin: 0; padding: 2px 12px 8px 94px; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 12px; font-size: 12.5px; }
+.cal-detail dt { color: var(--mut); white-space: nowrap; }
 .cal-detail dd { margin: 0; min-width: 0; overflow-wrap: anywhere; user-select: text; }
-.cal-join { margin: 0 12px 10px 78px; }
+.cal .btn.cal-join { margin: 0 12px 10px 94px; }
 
 /* trạng thái rỗng / đang tải */
 .cal-empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 26px 16px 18px; text-align: center; }
 .cal-empty-title { margin: 4px 0 0; font-size: 14.5px; font-weight: 700; }
 .cal-empty-hint { margin: 0 0 6px; max-width: 360px; color: var(--mut); font-size: 12.5px; line-height: 1.45; }
-.cal-skel { display: flex; flex-direction: column; gap: 6px; }
-.cal-skel-row { display: flex; align-items: center; gap: 12px; padding: 12px 10px; border-radius: 14px; background: rgba(255,255,255,.035); }
-.cal-skel-row i { display: block; height: 10px; border-radius: 6px; background: rgba(255,255,255,.1); animation: cal-shimmer 1.4s ease-in-out infinite; }
+/* khung chờ tĩnh, cùng chiều cao với một dòng sự kiện để dữ liệu về không làm nhảy bố cục */
+.cal-skel { display: flex; flex-direction: column; gap: 2px; }
+.cal-skel-row { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 10px; border-radius: 14px; background: rgba(255,255,255,.035); }
+.cal-skel-row i { display: block; height: 10px; border-radius: 6px; background: rgba(255,255,255,.09); }
 .cal-skel-row i:first-child { width: 44px; } .cal-skel-row i:last-child { flex: 1; max-width: 60%; }
-.cal-skel-row:nth-child(2) i { animation-delay: .15s; } .cal-skel-row:nth-child(3) i { animation-delay: .3s; }
+.cal-skel-row:nth-child(2) i:last-child { max-width: 42%; } .cal-skel-row:nth-child(3) i:last-child { max-width: 52%; }
 
 .cal button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-@keyframes cal-spin { to { transform: rotate(360deg); } }
-@keyframes cal-pulse { 70% { box-shadow: 0 0 0 7px transparent; } 100% { box-shadow: 0 0 0 0 transparent; } }
-@keyframes cal-shimmer { 50% { opacity: .45; } }
+@keyframes cal-spin { from { transform: rotate(0deg); } to { transform: rotate(-360deg); } }
 @media (prefers-reduced-motion: reduce) {
-  .cal-refresh[aria-busy="true"] svg, .cal-pulse, .cal-skel-row i { animation: none; }
+  .cal-refresh[aria-busy="true"] svg { animation: none; }
   .cal-progress i, .cal-row, .cal-join-ic { transition: none; }
+  .cal-join-ic:active { transform: none; }
 }
 
 /* ---- Cài đặt › Lịch (settings-tabs/calendar.tsx) ---- */

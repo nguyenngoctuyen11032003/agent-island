@@ -16,19 +16,35 @@ import { useControls } from "./controls/useControls";
 /** Tab Điều khiển nhanh (Agent E): Wi-Fi, Bluetooth, âm thanh. Đọc hệ thống chỉ khi tab này đang mở. */
 export function ControlsTab({ setToast, focusSignal }: IslandTabProps) {
   const t = useT();
-  const { server, ov, run } = useControls();
+  const { server, ov, run, failed, retry } = useControls();
   const [open, setOpen] = useState<"wifi" | "bluetooth" | null>(null);
   const [showApps, setShowApps] = useState(true);
   const root = useRef<HTMLDivElement>(null);
 
-  useEffect(() => { void api("controls").config().then((c) => setShowApps(c.appVolumes), () => {}); }, []);
+  useEffect(() => { void Promise.resolve().then(() => api("controls").config()).then((c) => setShowApps(c?.appVolumes !== false)).catch(() => {}); }, []);
   useEffect(() => { if (focusSignal) root.current?.focus(); }, [focusSignal]);
 
   const exec = useCallback((cmd: ControlsCommand, key?: string, value?: unknown) => {
     void run(cmd, key, value).then((r) => { if (!r.ok) setToast(fill(t("controls.failed"), { r: t(reasonKey(r.reason)) })); });
   }, [run, setToast, t]);
 
-  if (!server) return <div className="ctl-root" role="status" aria-busy="true"><div className="ctl-tiles"><div className="ctl-tile skel" /><div className="ctl-tile skel" /></div></div>;
+  if (!server && failed) {
+    return (
+      <div className="ctl-root ctl-fail" role="alert">
+        <p className="ctl-note warn">{t("controls.readFailed")}</p>
+        <button type="button" className="btn small" onClick={retry}>{t("controls.mirrorRetry")}</button>
+      </div>
+    );
+  }
+  // Khung chờ tĩnh có cùng bố cục (2 ô + thẻ âm thanh) để dữ liệu về không làm island nhảy chiều cao hai lần.
+  if (!server) {
+    return (
+      <div className="ctl-root" role="status" aria-busy="true" aria-label={t("controls.loading")}>
+        <div className="ctl-tiles"><div className="ctl-tile skel" /><div className="ctl-tile skel" /></div>
+        <div className="card ctl-sound"><div className="ctl-skel"><i /><i /></div></div>
+      </div>
+    );
+  }
   if (server.audio.reason === "module-off") return <div className="empty">{t("controls.reason-module-off")}</div>;
 
   const { wifi, bluetooth: bt, audio } = server;

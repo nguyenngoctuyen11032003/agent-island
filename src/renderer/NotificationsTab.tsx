@@ -21,7 +21,8 @@ export function NotificationsTab({ snap, now, setToast }: IslandTabProps) {
   const access = data?.access ?? "off";
   const moduleOn = snap.settings.modules.notifications === true;
   const status = snap.moduleInfo?.notifications?.status;
-  useEffect(() => { if (moduleOn) void n.access().then((a) => setMirror(a.mirror), () => setMirror(false)); }, [access, moduleOn]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Trả lời thiếu (feature chưa sẵn sàng) coi như chưa bật chép: không ném lỗi trong .then.
+  useEffect(() => { if (moduleOn) void Promise.resolve().then(() => n.access()).then((a) => setMirror(a?.mirror === true), () => setMirror(false)); }, [access, moduleOn]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Module tắt / lỗi: nói rõ thay vì quay mãi (giống tab Điều khiển).
   if (!moduleOn || status === "error" || (!data && status === "off")) {
@@ -33,35 +34,38 @@ export function NotificationsTab({ snap, now, setToast }: IslandTabProps) {
           <span>{tk(failed ? "notifications.failed" : "notifications.tabOff")}</span>
           {failed
             ? <button className="btn small" onClick={() => void window.island.invoke("app:settings", "#notify")}>{tk("notifications.openSettings")}</button>
-            : <button className="btn small primary" onClick={() => void window.island.invoke("settings:set", { modules: { notifications: true } })}>{tk("notifications.turnOn")}</button>}
+            : <button className="btn small primary" onClick={() => void window.island.invoke("settings:set", { modules: { notifications: true } }).catch(() => setToast(tk("notifications.actionFailed")))}>{tk("notifications.turnOn")}</button>}
         </div>
       </div>
     );
   }
-  if (!data) return <div className="ntf-empty" role="status"><span className="fx-spin" /></div>;
+  if (!data) return <div className="ntf"><div className="ntf-empty" role="status" aria-busy="true"><span className="fx-spin" /></div></div>;
 
-  const items = [...data.items].sort((a, b) => b.at - a.at);
-  const note = accessNote(mirror ?? false, access);
+  const items = [...(data.items ?? [])].sort((a, b) => b.at - a.at);
+  // Chưa biết công tắc chép (đang hỏi main): chưa hiện dòng trạng thái, tránh chớp "chưa bật chép" rồi biến mất.
+  const note = mirror === null ? null : accessNote(mirror, access);
+  const fail = () => setToast(tk("notifications.actionFailed"));
+  const ago = (at: number) => { const r = relTime(at, now); return r.n === undefined ? tk("notifications.now") : `${r.n} ${tk(`notifications.${r.unit}Ago`)}`; };
   const open = (x: IslandNotificationItem) => {
     if (x.source !== "windows") return;
-    void n.open(x.id).then((ok) => { if (!ok) setToast(tk("notifications.error")); });
+    void n.open(x.id).then((ok) => { if (!ok) fail(); }, fail);
   };
-  const copy = (x: IslandNotificationItem) => void n["copy-code"](x.id).then((ok) => setToast(tk(ok ? "notifications.codeCopied" : "notifications.codeGone")), () => setToast(tk("notifications.error")));
-  const snooze = (x: IslandNotificationItem) => void n.snooze(x.id).then((ok) => { if (ok) setToast(tk("notifications.snoozed")); });
+  const copy = (x: IslandNotificationItem) => void n["copy-code"](x.id).then((ok) => setToast(tk(ok ? "notifications.codeCopied" : "notifications.codeGone")), fail);
+  const snooze = (x: IslandNotificationItem) => void n.snooze(x.id).then((ok) => setToast(tk(ok ? "notifications.snoozed" : "notifications.actionFailed")), fail);
 
   return (
     <div className="ntf">
       {(items.length > 0 || (data.pending ?? 0) > 0) && (
         <header className="ntf-head">
           {(data.pending ?? 0) > 0 ? <span className="ntf-pending" role="status"><Icon name="moon" size={12} /><b>{data.pending}</b> {tk("notifications.pending")}</span> : <span />}
-          {items.length > 0 && <button className="btn small" onClick={() => void n.clear()}>{tk("notifications.clearAll")}</button>}
+          {items.length > 0 && <button className="btn small" onClick={() => void n.clear().catch(fail)}>{tk("notifications.clearAll")}</button>}
         </header>
       )}
       {note && (
         <p className={`ntf-note ${note.tone}`} role={note.tone === "warn" ? "alert" : "status"}>
           {note.tone === "warn" && <Icon name="warn" size={13} />}
           <span>{tk(`notifications.${note.key}`)}</span>
-          {note.key === "denied" && <button className="btn small" onClick={() => void n["open-settings"]()}>{tk("notifications.openWinSettings")}</button>}
+          {note.key === "denied" && <button className="btn small" onClick={() => void n["open-settings"]().catch(fail)}>{tk("notifications.openWinSettings")}</button>}
         </p>
       )}
       {items.length === 0 ? (
@@ -73,18 +77,17 @@ export function NotificationsTab({ snap, now, setToast }: IslandTabProps) {
       ) : (
         <ul className="ntf-list">
           {items.map((x) => {
-            const rt = relTime(x.at, now);
             return (
               <li key={x.id} className={`ntf-item ${x.tone ?? ""} ${x.vip ? "vip" : ""}`}>
                 <div className="ntf-col">
                   <button className="ntf-main" onClick={() => open(x)} disabled={x.source !== "windows"} title={x.source === "windows" ? tk("notifications.openHint") : undefined}
                     aria-label={x.source === "windows" ? `${tk("notifications.open")}: ${x.app}` : undefined}>
                     <span className="ntf-app">
-                      <span>{x.app}{x.vip && <em className="ntf-vip">{tk("notifications.vipTag")}</em>}</span>
-                      <i>{rt.n === undefined ? tk("notifications.now") : `${rt.n} ${tk("notifications.minAgo")}`}</i>
+                      <span className="ntf-from"><span className="ntf-name" title={x.app}>{x.app}</span>{x.vip && <em className="ntf-vip">{tk("notifications.vipTag")}</em>}</span>
+                      <i>{ago(x.at)}</i>
                     </span>
-                    <b className="ntf-title sens">{x.title}</b>
-                    {x.body && <span className="ntf-body sens">{x.body}</span>}
+                    <b className="ntf-title sens" title={x.title}>{x.title}</b>
+                    {x.body && <span className="ntf-body sens" title={x.body}>{x.body}</span>}
                   </button>
                   <div className="ntf-acts">
                     {x.hasCode && <button className="btn small primary" onClick={() => copy(x)}><Icon name="clip" size={12} />{tk("notifications.copyCode")}</button>}
@@ -92,7 +95,7 @@ export function NotificationsTab({ snap, now, setToast }: IslandTabProps) {
                     <button className="btn small" onClick={() => snooze(x)}><Icon name="timer" size={12} />{tk("notifications.snooze")}</button>
                   </div>
                 </div>
-                <button className="icon-btn ntf-x" onClick={() => void n.dismiss(x.id)} aria-label={tk("notifications.dismiss")} title={tk("notifications.dismiss")}>
+                <button className="icon-btn round ntf-x" onClick={() => void n.dismiss(x.id).catch(fail)} aria-label={tk("notifications.dismiss")} title={tk("notifications.dismiss")}>
                   <Icon name="x" size={13} />
                 </button>
               </li>

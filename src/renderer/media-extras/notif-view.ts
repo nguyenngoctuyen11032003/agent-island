@@ -1,9 +1,12 @@
 /** Logic thuần cho tab Thông báo (test ở tests/peeks-media/notif-view.test.ts). */
 
-/** "vừa xong" (< 1 phút) hoặc số phút trước; quá 99 phút thì giữ 99+. */
-export function relTime(at: number, now: number): { n?: number } {
+/** "vừa xong" (< 1 phút), rồi số phút (< 60), số giờ (< 24) hoặc số ngày trước: không dồn mọi tin cũ về "99 phút". */
+export function relTime(at: number, now: number): { n?: number; unit?: "min" | "hour" | "day" } {
   const m = Math.floor(Math.max(0, now - at) / 60_000);
-  return m < 1 ? {} : { n: Math.min(m, 99) };
+  if (m < 1) return {};
+  if (m < 60) return { n: m, unit: "min" };
+  if (m < 24 * 60) return { n: Math.floor(m / 60), unit: "hour" };
+  return { n: Math.floor(m / (24 * 60)), unit: "day" };
 }
 
 /** Dòng trạng thái đầu tab theo công tắc chép thông báo Windows và quyền Windows. */

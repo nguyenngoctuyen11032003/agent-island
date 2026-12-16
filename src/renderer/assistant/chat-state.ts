@@ -119,11 +119,14 @@ function onStream(s: ChatState, p: ChatStreamPayload): ChatState {
   }
 }
 
+/** Tin lỗi đã lưu chỉ có `error` + thông điệp (mã lỗi không được lưu): đoán lại mã để thẻ lỗi mở lại vẫn đúng tiêu đề và nút khắc phục. */
+const restoreError = (m: UiMessage): UiMessage => (m.error && !m.errorCode ? { ...m, errorCode: classifyError(m.content) } : m);
+
 export function chatReducer(s: ChatState, a: ChatAct): ChatState {
   switch (a.type) {
     case "load":
       if (!a.conv) return initialChat;
-      return { ...initialChat, convId: a.conv.id, msgs: a.conv.messages, status: a.busy ? "waiting" : "idle", activeId: a.busy ? a.conv.messages.at(-1)?.id ?? null : null };
+      return { ...initialChat, convId: a.conv.id, msgs: a.conv.messages.map(restoreError), status: a.busy ? "waiting" : "idle", activeId: a.busy ? a.conv.messages.at(-1)?.id ?? null : null };
     case "reset": return initialChat;
     case "legacy": return onLegacy(s, a.ev);
     case "stream": return onStream(s, a.p);

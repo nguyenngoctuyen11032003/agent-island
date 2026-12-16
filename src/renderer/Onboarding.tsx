@@ -4,6 +4,8 @@ import { ThemePicker } from "./ThemePicker";
 import { Wave } from "./Wave";
 import { api } from "./ipc-ns";
 import { VIP_SUGGESTIONS } from "../core/notif-rules";
+import { prettyAccelerator } from "../core/hotkey";
+import { Progress } from "./settings-ui";
 
 interface D { settings: { language: "vi" | "en"; theme: string; modules: Record<string, boolean>; assistantProvider: "cli" | "api"; hotkey: string; assistantHotkey: string; voiceHotkey: string; features?: Record<string, Record<string, unknown> | undefined> }; hooks: { installed: boolean; error?: string } }
 interface VoiceSt { ready: boolean; installing: boolean; progress?: { step: string; pct: number }; error?: string; info?: { items: Array<{ name: string; size: string; from: string }>; total?: string } }
@@ -22,8 +24,24 @@ export function Onboarding({ d, reload, done }: { d: D; reload(): void; done(): 
   const [step, setStep] = useState(0);
   const s = d.settings;
   const vi = s.language === "vi";
-  const set = async (patch: Record<string, unknown>) => { await window.island.invoke("settings:set", patch); reload(); };
   const [msg, setMsg] = useState("");
+  const [saveErr, setSaveErr] = useState("");
+  const [hookBusy, setHookBusy] = useState(false);
+  const [finishing, setFinishing] = useState(false);
+  const set = async (patch: Record<string, unknown>) => {
+    try { await window.island.invoke("settings:set", patch); setSaveErr(""); }
+    catch (e) { setSaveErr(`${vi ? "Không lưu được:" : "Could not save:"} ${String((e as Error)?.message ?? e)}`); }
+    reload();
+  };
+  const installHook = async () => {
+    setHookBusy(true);
+    try { const r = await window.island.invoke<{ ok: boolean; message: string }>("hooks:install", false); setMsg(r.message); }
+    catch (e) { setMsg(String((e as Error)?.message ?? e)); }
+    finally { setHookBusy(false); reload(); }
+  };
+  const finish = async () => { if (finishing) return; setFinishing(true); try { await done(); } finally { setFinishing(false); } };
+  /** Phím tắt đã đặt (người dùng có thể để trống): không in ô phím rỗng. */
+  const keyOf = (acc: string) => (acc ? <span className="kbd">{prettyAccelerator(acc)}</span> : null);
   const [cli, setCli] = useState<{ found: boolean; version?: string } | null>(null);
   const [voice, setVoice] = useState<VoiceSt | null>(null);
   useEffect(() => { void window.island.invoke<{ found: boolean; version?: string }>("assistant:cli-status").then(setCli); void window.island.invoke<VoiceSt>("voice:status").then(setVoice); return window.island.onVoice((ev) => { if (ev.type === "voice") setVoice((v) => ({ ...v, ...ev.status })); }); }, []);
@@ -54,7 +72,7 @@ export function Onboarding({ d, reload, done }: { d: D; reload(): void; done(): 
       <h1>{vi ? "Chào mừng đến Agent Island" : "Welcome to Agent Island"}</h1>
       <p>{vi ? "Một “đảo” nhỏ ở mép trên màn hình, gom mọi thứ bạn đang làm: agent Claude, nhạc, cuộc gọi, hẹn giờ, trợ lý giọng nói. Chức năng nào chưa dùng thì không hiện; bạn dùng tới đâu nó tự hiện ra tới đó." : "A small “island” at the top of your screen that gathers what you are doing: Claude agents, music, calls, timers, a voice assistant. Anything you haven't used stays hidden and appears on its own once you do."}</p>
       <div className="lbl">{vi ? "Ngôn ngữ" : "Language"}</div>
-      <div className="seg"><button className={s.language === "vi" ? "on" : ""} onClick={() => set({ language: "vi" })}>Tiếng Việt</button><button className={s.language === "en" ? "on" : ""} onClick={() => set({ language: "en" })}>English</button></div>
+      <div className="seg" role="group" aria-label={vi ? "Ngôn ngữ" : "Language"}><button className={s.language === "vi" ? "on" : ""} aria-pressed={s.language === "vi"} onClick={() => set({ language: "vi" })}>Tiếng Việt</button><button className={s.language === "en" ? "on" : ""} aria-pressed={s.language === "en"} onClick={() => set({ language: "en" })}>English</button></div>
     </>,
     // 1: tính năng
     <>
@@ -100,7 +118,7 @@ export function Onboarding({ d, reload, done }: { d: D; reload(): void; done(): 
       {notifOn && (
         <>
           <div className="lbl">{vi ? "Ưu tiên (tùy chọn): tin từ đây vẫn bung khi Không làm phiền" : "Priority (optional): these still pop up during Do Not Disturb"}</div>
-          <div className="seg">{VIP_SUGGESTIONS.map((v) => <button key={v} className={vipList.includes(v) ? "on" : ""} aria-pressed={vipList.includes(v)} onClick={() => void toggleVip(v)}>{v}</button>)}</div>
+          <div className="chips" role="group" aria-label={vi ? "Ưu tiên" : "Priority"}>{VIP_SUGGESTIONS.map((v) => <button key={v} className={vipList.includes(v) ? "on" : ""} aria-pressed={vipList.includes(v)} onClick={() => void toggleVip(v)}>{vipList.includes(v) && <Icon name="tick" size={12} />}{v}</button>)}</div>
           <small>{vi ? "Thêm tên người gửi ở Cài đặt › Thông báo & tập trung." : "Add sender names in Settings › Notifications & focus."}</small>
         </>
       )}
@@ -113,13 +131,13 @@ export function Onboarding({ d, reload, done }: { d: D; reload(): void; done(): 
       <div className="step-card">
         <h3>{d.hooks.installed ? (vi ? "✓ Đã cài hook" : "✓ Hook installed") : (vi ? "Chưa cài hook" : "Hook not installed")}</h3>
         {d.hooks.error && <p className="err">{d.hooks.error}</p>}
-        <div className="row"><button onClick={async () => { const r = await window.island.invoke<{ ok: boolean; message: string }>("hooks:install", false); setMsg(r.message); reload(); }}>{d.hooks.installed ? (vi ? "Cài lại / cập nhật" : "Reinstall") : (vi ? "Cài hook" : "Install hook")}</button></div>
-        {msg && <small>{msg}</small>}
+        <div className="row"><button disabled={hookBusy} aria-busy={hookBusy || undefined} onClick={() => void installHook()}>{hookBusy ? (vi ? "Đang cài…" : "Installing…") : d.hooks.installed ? (vi ? "Cài lại / cập nhật" : "Reinstall") : (vi ? "Cài hook" : "Install hook")}</button></div>
+        {msg && <small className="wz-msg" role="status">{msg}</small>}
         <small>{vi ? "Phiên Claude đang mở cần khởi động lại để nhận hook." : "Open Claude sessions must be restarted to pick up the hook."}</small>
       </div>
       <div className="step-card">
         <h3>{vi ? "Trợ lý: kết nối bằng CLI" : "Assistant: CLI connection"}</h3>
-        <p style={{ margin: 0 }}>{cli === null ? "…" : cli.found ? <span className="ok">✓ {vi ? "Đã thấy Claude CLI" : "Claude CLI found"}{cli.version ? ` (${cli.version})` : ""} {vi ? "— dùng tài khoản bạn đã đăng nhập, không cần API key." : "— uses your signed-in account, no API key needed."}</span> : <span className="err">{vi ? "Chưa thấy lệnh `claude`. Cài Claude Code và chạy `claude` một lần để đăng nhập; hoặc chọn API key trong Cài đặt." : "`claude` not found. Install Claude Code and run `claude` once to sign in; or pick an API key in Settings."}</span>}</p>
+        <p style={{ margin: 0 }}>{cli === null ? <span className="muted" role="status">{vi ? "Đang kiểm tra…" : "Checking…"}</span> : cli.found ? <span className="ok">✓ {vi ? "Đã thấy Claude CLI" : "Claude CLI found"}{cli.version ? ` (${cli.version})` : ""} {vi ? "— dùng tài khoản bạn đã đăng nhập, không cần API key." : "— uses your signed-in account, no API key needed."}</span> : <span className="err">{vi ? "Chưa thấy lệnh `claude`. Cài Claude Code và chạy `claude` một lần để đăng nhập; hoặc chọn API key trong Cài đặt." : "`claude` not found. Install Claude Code and run `claude` once to sign in; or pick an API key in Settings."}</span>}</p>
         <small>{vi ? "Mỗi câu hỏi chạy `claude -p` ở thư mục trung lập, tắt mọi công cụ; tính vào hạn mức gói Claude của bạn." : "Each question runs `claude -p` in a neutral folder with all tools off; it counts against your Claude plan."}</small>
       </div>
     </>,
@@ -131,8 +149,9 @@ export function Onboarding({ d, reload, done }: { d: D; reload(): void; done(): 
         <h3>{voice?.ready ? (vi ? "✓ Giọng nói đã sẵn sàng" : "✓ Voice is ready") : (vi ? "Cần tải nhận dạng giọng nói (một lần)" : "Speech recognition needs a one-time download")}</h3>
         <p style={{ margin: 0 }}>{vi ? "Windows không có nhận dạng tiếng Việt sẵn, nên app dùng whisper.cpp chạy hoàn toàn trên máy: âm thanh không gửi đi và không lưu." : "Windows has no built-in Vietnamese recognizer, so the app uses whisper.cpp fully on this PC: audio is never sent or stored."}</p>
         {!voice?.ready && voice?.info && <ul className="srcs">{voice.info.items.map((i) => <li key={i.name}><b>{i.name}</b> · {i.size}<br /><span className="muted">{i.from}</span></li>)}</ul>}
-        {!voice?.ready && <div className="row"><button disabled={voice?.installing} onClick={() => window.island.invoke("voice:install")}>{voice?.installing ? `${voice.progress?.step ?? ""} ${voice.progress?.pct ?? 0}%` : `${vi ? "Tải về" : "Download"}${voice?.info?.total ? ` (${voice.info.total})` : ""}`}</button></div>}
-        {voice?.error && <p className="err">{voice.error}</p>}
+        {!voice?.ready && <div className="row"><button disabled={!voice || voice.installing} onClick={() => { void window.island.invoke("voice:install").catch((e: unknown) => setVoice((v) => (v ? { ...v, installing: false, error: String((e as Error)?.message ?? e) } : v))); }}>{voice?.installing ? (vi ? "Đang tải…" : "Downloading…") : `${voice?.error ? (vi ? "Thử lại" : "Retry") : (vi ? "Tải về" : "Download")}${voice?.info?.total ? ` (${voice.info.total})` : ""}`}</button></div>}
+        {!voice?.ready && voice?.installing && <Progress pct={voice.progress?.pct ?? 0} label={voice.progress?.step || (vi ? "Đang chuẩn bị" : "Preparing")} />}
+        {voice?.error && !voice.installing && <p className="err" role="alert">{voice.error}</p>}
         <small>{vi ? "Có thể bỏ qua và làm sau: chat bằng bàn phím vẫn dùng được." : "You can skip this: typing still works."}</small>
       </div>
     </>,
@@ -147,18 +166,28 @@ export function Onboarding({ d, reload, done }: { d: D; reload(): void; done(): 
       <div className="hero"><span className="pillbig"><Icon name="check" size={18} /><span>{vi ? "Sẵn sàng" : "Ready"}</span><Wave bars={5} size={20} /></span></div>
       <h1>{vi ? "Xong! Mẹo nhỏ" : "All set! Quick tips"}</h1>
       <div className="step-card"><b>{vi ? "Di chuột lên island" : "Hover the island"}</b><small>{vi ? "để bung ra; rời chuột để thu lại. Bấm vào để ghim." : "to expand; move away to collapse. Click to pin."}</small></div>
-      <div className="step-card"><b><span className="kbd">{s.hotkey.replace("CommandOrControl", "Ctrl")}</span> {vi ? "bung / thu" : "toggle"} · <span className="kbd">{s.voiceHotkey.replace("CommandOrControl", "Ctrl")}</span> {vi ? "nói với trợ lý" : "talk to the assistant"}</b><small><span className="kbd">{s.assistantHotkey.replace("CommandOrControl", "Ctrl")}</span> {vi ? "để gõ câu hỏi." : "to type a question."}</small></div>
+      <div className="step-card">
+        <b>{vi ? "Phím tắt" : "Shortcuts"}</b>
+        {s.hotkey || s.voiceHotkey || s.assistantHotkey
+          ? <ul className="wz-keys">
+              {s.hotkey && <li>{keyOf(s.hotkey)}<span>{vi ? "bung / thu island" : "toggle the island"}</span></li>}
+              {s.voiceHotkey && <li>{keyOf(s.voiceHotkey)}<span>{vi ? "nói với trợ lý" : "talk to the assistant"}</span></li>}
+              {s.assistantHotkey && <li>{keyOf(s.assistantHotkey)}<span>{vi ? "gõ câu hỏi" : "type a question"}</span></li>}
+            </ul>
+          : <small>{vi ? "Chưa đặt phím tắt nào. Đặt ở Cài đặt › Chung › Phím tắt." : "No shortcuts set yet. Set them in Settings › General › Shortcuts."}</small>}
+      </div>
       <div className="step-card"><b>{vi ? "Chức năng nào chưa dùng thì chưa hiện." : "Unused features stay hidden."}</b><small>{vi ? "Phát nhạc, gọi họp, chạy Claude… thẻ tương ứng tự xuất hiện." : "Play music, join a call, run Claude… the matching card appears by itself."}</small></div>
     </>,
   ];
 
   return (
     <div className="wz">
-      <div className="wz-dots">{Array.from({ length: N }, (_, i) => <i key={i} className={i <= step ? "on" : ""} />)}</div>
-      <div className="wz-scroll"><div className="wz-in" key={step}>{steps[step]}</div></div>
+      <div className="wz-dots" role="progressbar" aria-label={vi ? `Bước ${step + 1} trên ${N}` : `Step ${step + 1} of ${N}`} aria-valuemin={1} aria-valuemax={N} aria-valuenow={step + 1}>{Array.from({ length: N }, (_, i) => <i key={i} className={i <= step ? "on" : ""} />)}</div>
+      <div className="wz-scroll"><div className="wz-in" key={step}>{steps[step]}{saveErr && <p className="err wz-msg" role="alert">{saveErr}</p>}</div></div>
       <div className="wz-foot"><div className="wz-in wz-nav">
-        <button className="big ghost" onClick={() => (step === 0 ? done() : setStep(step - 1))}>{step === 0 ? (vi ? "Bỏ qua" : "Skip") : (vi ? "Quay lại" : "Back")}</button>
-        <button className="big primary" onClick={() => (step === N - 1 ? done() : setStep(step + 1))}>{step === N - 1 ? (vi ? "Bắt đầu" : "Start") : (vi ? "Tiếp tục" : "Continue")}</button>
+        <button className="big ghost" disabled={finishing} onClick={() => (step === 0 ? void finish() : setStep(step - 1))}>{step === 0 ? (vi ? "Bỏ qua" : "Skip") : (vi ? "Quay lại" : "Back")}</button>
+        <span className="wz-count" aria-hidden="true">{step + 1} / {N}</span>
+        <button className="big primary" disabled={finishing} onClick={() => (step === N - 1 ? void finish() : setStep(step + 1))}>{step === N - 1 ? (vi ? "Bắt đầu" : "Start") : (vi ? "Tiếp tục" : "Continue")}</button>
       </div></div>
     </div>
   );

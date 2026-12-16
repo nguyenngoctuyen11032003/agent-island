@@ -1,13 +1,37 @@
-.shelf { display: flex; flex-direction: column; gap: 8px; }
-.shelf-drop { border: 1.5px dashed rgba(255,255,255,.2); border-radius: 14px; padding: 14px; text-align: center; color: #9a9aa6; font-size: 12.5px; transition: background .15s, border-color .15s; }
-.shelf-drop.over { background: rgba(74,163,255,.14); border-color: var(--accent, #4aa3ff); color: #fff; }
+/* Kệ tạm (ShelfTab.tsx). File này nạp TRƯỚC island.css nên quy tắc đè .btn/.icon-btn phải nặng hơn một class đơn. */
+.shelf { display: flex; flex-direction: column; gap: 8px; padding: 2px 2px 6px; }
+.shelf-drop { border: 1.5px dashed rgba(255,255,255,.2); border-radius: 14px; padding: 14px; text-align: center; color: var(--mut, #9a9aa6); font-size: 12.5px; transition: background-color .15s ease-out, border-color .15s ease-out, color .15s ease-out; }
+.shelf-drop.over { background: color-mix(in srgb, var(--accent, #4aa3ff) 14%, transparent); border-color: var(--accent, #4aa3ff); color: var(--fg, #fff); }
 .shelf-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.shelf-row { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 12px; background: rgba(255,255,255,.06); cursor: grab; }
-.shelf-row.missing { opacity: .5; cursor: default; }
-.shelf-name { flex: 1; min-width: 0; } .shelf-name b { display: block; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .shelf-name small { color: #8d8d99; font-size: 11px; }
-.shelf-qr { display: flex; gap: 12px; align-items: center; padding: 10px; border-radius: 12px; background: rgba(255,255,255,.06); }
+.shelf-list:empty { display: none; }
+.shelf-row { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 6px 8px 6px 12px; border-radius: 14px; background: rgba(255,255,255,.06); cursor: grab; transition: background-color .15s ease-out; }
+.shelf-row:hover { background: rgba(255,255,255,.09); }
+.shelf-row.missing { cursor: default; }
+.shelf-row.missing:hover { background: rgba(255,255,255,.06); }
+/* tệp đã mất: chỉ làm mờ tên, nút Bỏ vẫn rõ vì là việc duy nhất còn làm được */
+.shelf-row.missing .shelf-name { opacity: .55; }
+.shelf-name { flex: 1; min-width: 0; line-height: 1.3; }
+.shelf-name b { display: flex; align-items: center; min-width: 0; font-size: 12.5px; white-space: nowrap; }
+.shelf-name b svg { flex: none; margin-right: 6px; color: var(--mut, #9a9aa6); }
+.shelf-stem { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.shelf-ext { flex: none; }
+.shelf-name small { display: block; color: var(--mut, #8d8d99); font-size: 11px; font-variant-numeric: tabular-nums; }
+.shelf .shelf-row .btn.small { flex: none; min-height: 28px; padding: 4px 10px; font-size: 11.5px; }
+.shelf .shelf-row .btn.small[aria-busy="true"] { opacity: .6; }
+.shelf .icon-btn.round { flex: none; }
+.shelf-qr { display: flex; gap: 14px; align-items: center; padding: 10px; border-radius: 14px; background: rgba(255,255,255,.06); }
 .shelf-qr .qr { width: 132px; flex: none; background: #fff; border-radius: 10px; padding: 5px; }
-.shelf-qr small { color: #9a9aa6; font-size: 11.5px; line-height: 1.4; }
+.shelf-qr .qr svg { display: block; width: 100%; height: auto; }
+.shelf-qr-tx { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.shelf-qr-tx b { font-size: 13.5px; }
+.shelf-qr-tx small { color: var(--mut, #9a9aa6); font-size: 11.5px; line-height: 1.4; }
+.shelf-qr-tx .btn { margin-top: 6px; }
+.shelf-err { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 10px; border-radius: 12px; font-size: 12px; line-height: 1.4; color: #ffc98a; background: rgba(255,179,71,.1); }
+.shelf-err svg { flex: none; }
+.shelf-err span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.shelf-err .icon-btn.round { width: 24px; height: 24px; color: var(--fg, #fff); }
 
-.shelf-actions { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.shelf-actions { display: flex; align-items: center; gap: 8px; margin-top: 2px; }
 .shelf-actions .grow { flex: 1; }
+.shelf button:focus-visible { outline: 2px solid var(--accent, #4aa3ff); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .shelf-drop, .shelf-row { transition: none; } }

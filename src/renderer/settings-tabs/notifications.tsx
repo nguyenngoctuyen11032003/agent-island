@@ -73,7 +73,7 @@ function NotificationsSettings({ settings, t: tr, setFeature, setMsg, reload }: 
         <Row title={t("notifications.muted")} desc={t("notifications.mutedDesc")} stack>
           <TextIn v={f.mutedApps.join(", ")} placeholder="Discord, Zalo" onCommit={(s) => void setFeature("notifications", { mutedApps: parseList(s, false) })} />
         </Row>
-        <Row title={t("notifications.tip")} />
+        <Row note title={t("notifications.tip")} />
       </Group>
 
       <Group title={t("notifications.groupVip")}>
@@ -95,7 +95,7 @@ function NotificationsSettings({ settings, t: tr, setFeature, setMsg, reload }: 
         <Row title={t("notifications.remindBreak")} desc={t("notifications.remindBreakDesc")}>
           <Toggle on={f.remindersBreakDnd} onChange={(v) => void setFeature("notifications", { remindersBreakDnd: v })} label={t("notifications.remindBreak")} />
         </Row>
-        <Row title={t("notifications.otpNote")} />
+        <Row note title={t("notifications.otpNote")} />
       </Group>
     </>
   );

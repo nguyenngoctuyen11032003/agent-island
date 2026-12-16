@@ -45,8 +45,11 @@ describe("lyrics-view", () => {
 describe("notif-view", () => {
   it("relTime", () => {
     expect(relTime(1000, 30_000)).toEqual({});
-    expect(relTime(0, 5 * 60_000 + 1)).toEqual({ n: 5 });
-    expect(relTime(0, 500 * 60_000)).toEqual({ n: 99 });
+    expect(relTime(0, 5 * 60_000 + 1)).toEqual({ n: 5, unit: "min" });
+    expect(relTime(0, 59 * 60_000)).toEqual({ n: 59, unit: "min" });
+    expect(relTime(0, 60 * 60_000)).toEqual({ n: 1, unit: "hour" });
+    expect(relTime(0, 500 * 60_000)).toEqual({ n: 8, unit: "hour" });
+    expect(relTime(0, 50 * 3600_000)).toEqual({ n: 2, unit: "day" });
     expect(relTime(10_000, 0)).toEqual({});
   });
   it("accessNote", () => {
@@ -61,7 +64,7 @@ describe("notif-view", () => {
 
 describe("peekVisual", () => {
   it("âm lượng và tắt tiếng", () => {
-    expect(peekVisual({ kind: "volume", level: 42.6, muted: false })).toEqual({ icon: "speaker", textKey: "peeks.volume", level: 43 });
+    expect(peekVisual({ kind: "volume", level: 42.6, muted: false })).toEqual({ icon: "speaker", textKey: "peeks.volumeLevel", level: 43 });
     expect(peekVisual({ kind: "volume", level: 80, muted: true }).level).toBe(0);
   });
   it("sạc: có/không % pin, kẹp 0–100", () => {

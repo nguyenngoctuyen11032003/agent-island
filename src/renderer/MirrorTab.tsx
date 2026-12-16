@@ -40,8 +40,9 @@ export function MirrorTab({ snap }: IslandTabProps) {
       s.getVideoTracks()[0]?.addEventListener("ended", () => { if (stream.current === s) { stop(); setPhase({ s: "error", kind: "busy" }); } });
       if (video.current) { video.current.srcObject = s; void video.current.play().catch(() => {}); }
       setPhase({ s: "live" });
-      const list = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "videoinput");
-      if (me === run.current) setCams(list);
+      // Liệt kê camera lỗi không được biến luồng đang chạy thành "lỗi" (camera vẫn bật mà giao diện báo hỏng).
+      const list = await navigator.mediaDevices.enumerateDevices().then((all) => all.filter((d) => d.kind === "videoinput"), () => null);
+      if (list && me === run.current) setCams(list);
     } catch (e) {
       if (me === run.current) setPhase({ s: "error", kind: mediaErrorKind(e) });
     }
@@ -63,7 +64,7 @@ export function MirrorTab({ snap }: IslandTabProps) {
           <div className="mirror-msg warn" role="alert">
             <Icon name="warn" size={18} />
             <span>{t(`controls.mirror-${phase.kind === "error" ? "error" : phase.kind}` as never)}</span>
-            <button type="button" className="btn ctl-sm" onClick={() => void start(camId)}>{t("controls.mirrorRetry")}</button>
+            <button type="button" className="btn small" onClick={() => void start(camId)}>{t("controls.mirrorRetry")}</button>
           </div>
         )}
         {phase.s === "live" && <span className="mirror-live"><i />{t("controls.mirrorLive")}</span>}

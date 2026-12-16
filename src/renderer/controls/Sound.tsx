@@ -15,7 +15,7 @@ export function SoundCard({ audio, ov, run, showApps }: { audio: AudioState; ov:
   if (audio.status !== "ok" || !audio.master) {
     return (
       <section className="card ctl-sound" aria-label={t("controls.sound")}>
-        <div className="card-head"><SpeakerIcon size={14} /><span>{t("controls.sound")}</span></div>
+        <div className="card-head"><span>{t("controls.sound")}</span></div>
         {audio.status === "loading"
           ? <div className="ctl-skel" role="status" aria-busy="true" aria-label={t("controls.loading")}><i /><i /></div>
           : <p className="ctl-note warn" role="status">{t(reasonKey(audio.reason))}</p>}
@@ -29,7 +29,7 @@ export function SoundCard({ audio, ov, run, showApps }: { audio: AudioState; ov:
     <section className="card ctl-sound" aria-label={t("controls.sound")}>
       <div className="card-head"><span>{t("controls.sound")}</span></div>
       <div className="ctl-master">
-        <button type="button" className={`ctl-mute ${muted ? "on" : ""}`} aria-pressed={muted} title={muted ? t("controls.unmute") : t("controls.mute")} aria-label={t("controls.mute")}
+        <button type="button" className={`ctl-mute ${muted ? "on" : ""}`} aria-pressed={muted} title={`${muted ? t("controls.unmute") : t("controls.mute")} (M)`} aria-label={t("controls.mute")}
           onClick={() => run({ type: "mute", muted: !muted }, "mute", !muted)}>
           {muted ? <SpeakerMuteIcon /> : <SpeakerIcon level={speakerLevel(level)} />}
         </button>
@@ -51,14 +51,14 @@ export function SoundCard({ audio, ov, run, showApps }: { audio: AudioState; ov:
           {audio.appsError ? <p className="ctl-note warn">{t("controls.appsReadError")}</p>
             : !audio.apps.length ? <p className="ctl-note">{t("controls.noApps")}</p>
             : (
-              <ul className="ctl-list">
+              <ul className="ctl-list ctl-applist">
                 {audio.apps.map((a) => {
                   const name = a.key === "system" ? t("controls.systemSounds") : a.name;
                   const lv = view(a.level, ov, `app:${a.key}`);
                   const mu = view(a.muted, ov, `appmute:${a.key}`);
                   return (
                     <li key={a.key} className="ctl-app">
-                      <span className="ctl-row-txt"><b>{name}</b>{a.active && <small>{t("controls.playing")}</small>}</span>
+                      <span className="ctl-row-txt"><b title={name}>{name}</b>{a.active && <small>{t("controls.playing")}</small>}</span>
                       <button type="button" className={`ctl-mute sm ${mu ? "on" : ""}`} aria-pressed={mu} disabled={!a.canMute}
                         title={a.canMute ? (mu ? t("controls.unmute") : t("controls.mute")) : t("controls.appMuteUnsupported")} aria-label={`${t("controls.mute")} ${name}`}
                         onClick={() => run({ type: "app-mute", key: a.key, muted: !mu }, `appmute:${a.key}`, !mu)}>

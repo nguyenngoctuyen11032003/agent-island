@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 
 /* Khối giao diện dùng chung cho trang Cài đặt (tách từ Settings.tsx ở Phase 0 để các tab tính năng dùng lại, không đổi hành vi). */
 
@@ -7,10 +7,13 @@ export function Group({ title, children }: { title?: string; children: React.Rea
 }
 /** Tên của hàng hiện tại: công tắc / ô nhập trong hàng dùng làm nhãn cho trình đọc màn hình. */
 const RowTitle = createContext("");
-export function Row({ title, desc, children, stack, tip, icon }: { title: string; desc?: React.ReactNode; children?: React.ReactNode; stack?: boolean; tip?: string; icon?: React.ReactNode }) {
+/** Tên hàng đang chứa điều khiển (ô ghi phím tắt… dùng làm nhãn truy cập). */
+export const useRowTitle = () => useContext(RowTitle);
+/** note: hàng chỉ có một dòng ghi chú (không phải tên cài đặt) → chữ thường, màu phụ. */
+export function Row({ title, desc, children, stack, tip, icon, note }: { title: string; desc?: React.ReactNode; children?: React.ReactNode; stack?: boolean; tip?: string; icon?: React.ReactNode; note?: boolean }) {
   return (
     <RowTitle.Provider value={title}>
-    <div className={`srow ${stack ? "stack" : ""}`} title={tip}>
+    <div className={["srow", stack && "stack", note && "note"].filter(Boolean).join(" ")} title={tip}>
       {icon}
       <div className="stx"><div className="st">{title}</div>{desc && <div className="sd">{desc}</div>}</div>
       {children && <div className={stack ? "sfull" : "sc"}>{children}</div>}
@@ -18,19 +21,47 @@ export function Row({ title, desc, children, stack, tip, icon }: { title: string
     </RowTitle.Provider>
   );
 }
-export function Toggle({ on, onChange, label }: { on: boolean; onChange(v: boolean): void; label: string }) {
+export function Toggle({ on, onChange, label, disabled }: { on: boolean; onChange(v: boolean): void; label: string; disabled?: boolean }) {
   const rowTitle = useContext(RowTitle);
-  return <button className={`tg ${on ? "on" : ""}`} role="switch" aria-checked={on} aria-label={rowTitle || label} onClick={() => onChange(!on)} />;
+  return <button type="button" className={`tg ${on ? "on" : ""}`} role="switch" aria-checked={on} aria-label={rowTitle || label} disabled={disabled} onClick={() => onChange(!on)} />;
+}
+/**
+ * Nút cho hành động khó hoàn tác (gỡ, xóa, thoát): bấm lần đầu đổi nhãn thành câu xác nhận, bấm lần hai mới chạy.
+ * Tự trở lại sau 4 giây hoặc khi rời nút; đang chạy thì khóa để không bấm đúp.
+ */
+export function ConfirmButton({ label, confirm, onConfirm, className = "danger", disabled }: { label: string; confirm: string; onConfirm(): unknown; className?: string; disabled?: boolean }) {
+  const [arm, setArm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const live = useRef(true);
+  useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
+  useEffect(() => { if (!arm) return; const id = setTimeout(() => setArm(false), 4000); return () => clearTimeout(id); }, [arm]);
+  const click = async () => {
+    if (!arm) { setArm(true); return; }
+    setArm(false); setBusy(true);
+    try { await onConfirm(); } finally { if (live.current) setBusy(false); }
+  };
+  return <button type="button" className={`${className}${arm ? " armed" : ""}`} disabled={disabled || busy} aria-busy={busy || undefined} onClick={() => void click()} onBlur={() => setArm(false)}>{arm ? confirm : label}</button>;
+}
+/** Thanh tiến độ cho việc chạy lâu (tải model…): bề rộng cố định nên hàng không nhảy khi số % đổi. */
+export function Progress({ pct, label }: { pct: number; label: string }) {
+  const p = Math.max(0, Math.min(100, Math.round(pct) || 0));
+  return (
+    <div className="prog" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={p}>
+      <span className="prog-t"><span className="prog-l">{label}</span><b>{p}%</b></span>
+      <span className="prog-bar"><i style={{ transform: `scaleX(${p / 100})` }} /></span>
+    </div>
+  );
 }
 /** Thanh trượt: kéo thì xem trước ngay (local), thả tay mới lưu (không ghi file liên tục). */
 export function Slider({ v, min, max, unit, label, onCommit, onPreview }: { v: number; min: number; max: number; unit: string; label: string; onCommit(n: number): void; onPreview?(n: number): void }) {
+  const rowTitle = useContext(RowTitle);
   const [x, setX] = useState(v);
   const [drag, setDrag] = useState(false);
   useEffect(() => { if (!drag) setX(v); }, [v, drag]);
   const commit = () => { setDrag(false); if (x !== v) onCommit(x); };
   return (
     <span className="sl">
-      <input type="range" min={min} max={max} value={x} aria-label={label} style={{ ["--p" as string]: `${((x - min) / (max - min)) * 100}%` }}
+      <input type="range" min={min} max={max} value={x} aria-label={rowTitle || label} aria-valuetext={`${x}${unit}`} style={{ ["--p" as string]: `${((x - min) / (max - min)) * 100}%` }}
         onChange={(e) => { setDrag(true); setX(+e.target.value); onPreview?.(+e.target.value); }}
         onPointerUp={commit} onKeyUp={commit} onBlur={() => drag && commit()} />
       <output>{x}{unit}</output>

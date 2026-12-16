@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ModuleInfo } from "../core/types";
 import { t as tr, type Lang } from "./i18n";
 import { Icon } from "./icons";
@@ -8,7 +8,8 @@ import { ThemePicker } from "./ThemePicker";
 import { HotkeyInput } from "./HotkeyInput";
 import { prettyAccelerator } from "../core/hotkey";
 import { TabsEditor } from "./TabsEditor";
-import { Group, Num, Row, Slider, TextIn, Toggle } from "./settings-ui";
+import { ConfirmButton, Group, Num, Progress, Row, Slider, TextIn, Toggle } from "./settings-ui";
+import { api } from "./ipc-ns";
 import { SETTINGS_TABS } from "./settings-tabs";
 import { FeatureBoundary } from "./FeatureBoundary";
 import type { SettingsTabProps } from "./settings-tabs/types";
@@ -124,12 +125,18 @@ export function Settings() {
   const [tts, setTts] = useState<{ ready: boolean; installing: boolean; progress?: { step: string; pct: number }; error?: string; info?: { items: Array<{ name: string; size: string; from: string }>; dir: string } } | null>(null);
   const [ttsTest, setTtsTest] = useState("");
   const [loadErr, setLoadErr] = useState("");
+  const [busy, setBusy] = useState("");
+  const [version, setVersion] = useState("");
+  const pane = useRef<HTMLElement>(null);
   const load = () => window.island.invoke<Data>("settings:get").then((x) => { setD(x); setLoadErr(""); }, (e: unknown) => setLoadErr(String((e as Error)?.message ?? e)));
   useEffect(() => { void window.island.invoke<{ found: boolean; version?: string; path?: string }>("assistant:cli-status").then(setCli); void window.island.invoke("voice:status").then(setVoice); void window.island.invoke("tts:status").then(setTts); return window.island.onVoice((ev) => { if (ev.type === "voice") { setVoice((v) => ({ ...v, ...ev.status })); if (!ev.status.installing) void refreshVoice(); } if (ev.type === "tts") setTts((v) => ({ ...v, ...ev.status })); }); }, []);
   useEffect(() => { void load(); const i = setInterval(load, 5000); return () => clearInterval(i); }, []);
   // Cửa sổ đang mở mà được gọi lại với "#welcome": mở hướng dẫn làm quen.
   useEffect(() => window.island.onRoute((h) => { if (h === "#welcome") setWelcome(true); else if (NAV.some((n) => `#${n.id}` === h)) setPage(h.slice(1) as Page); }), []);
   useEffect(() => { document.body.classList.toggle("glass", !!d?.settings.glass); }, [d?.settings.glass]);
+  // Đổi trang: về đầu trang và bỏ thông báo của trang trước (trước đây giữ nguyên vị trí cuộn của trang cũ).
+  useEffect(() => { pane.current?.scrollTo(0, 0); setMsg(""); }, [page]);
+  useEffect(() => { api("platform").info().then((i) => setVersion(i?.version ?? ""), () => undefined); }, []);
   if (!d && loadErr) return <div className="eb" role="alert"><b>Không đọc được cài đặt</b><small>{loadErr}</small><button onClick={() => void load()}>Thử lại</button></div>;
   if (!d) return <div className="boot" role="status"><span className="spin" />{location.hash === "#welcome" ? "" : "Agent Island"}</div>;
   const s = d.settings;
@@ -137,15 +144,32 @@ export function Settings() {
   const vi = L === "vi";
   const HOTKEYS = { hotkey: vi ? "Bung/thu" : "Toggle", launcherHotkey: "Launcher", liveHotkey: vi ? "Nói trực tiếp" : "Talk live", assistantHotkey: vi ? "Mở trợ lý" : "Open assistant", voiceHotkey: vi ? "Nói" : "Voice" } as const;
   const hotkeyOthers = (self: keyof typeof HOTKEYS) => (Object.keys(HOTKEYS) as Array<keyof typeof HOTKEYS>).filter((k) => k !== self && s[k]).map((k) => ({ label: HOTKEYS[k], v: s[k] }));
+  const failText = (e: unknown) => String((e as Error)?.message ?? e);
   const set = async (patch: Partial<S>) => {
-    const r = await window.island.invoke<{ restartNeeded: boolean }>("settings:set", patch);
-    if (r.restartNeeded) setMsg(vi ? "Đổi cổng cần khởi động lại app." : "Changing the port needs an app restart.");
+    try {
+      const r = await window.island.invoke<{ restartNeeded: boolean }>("settings:set", patch);
+      if (r?.restartNeeded) setMsg(vi ? "Đổi cổng cần khởi động lại app." : "Changing the port needs an app restart.");
+    } catch (e) {
+      setMsg(`${vi ? "Không lưu được cài đặt:" : "Could not save the setting:"} ${failText(e)}`);
+    }
     void load();
   };
-  const hook = async (fn: "install" | "uninstall") => {
+  /** Chạy một việc lâu (cài hook, lưu key, đọc thử…): khóa nút trong lúc chạy, lỗi hiện ở đầu trang thay vì im lặng. */
+  const run = async (id: string, fn: () => Promise<unknown>) => {
+    if (busy) return;
+    setBusy(id);
+    try { await fn(); } catch (e) { setMsg(failText(e)); } finally { setBusy(""); }
+  };
+  const hook = (fn: "install" | "uninstall") => run(`hook:${fn}`, async () => {
     const r = await window.island.invoke<{ ok: boolean; message: string }>(`hooks:${fn}`, s.approveFromIsland);
     setMsg(r.message); void load();
-  };
+  });
+  const saveKey = () => run("key", async () => {
+    const r = await window.island.invoke<{ ok: boolean; message?: string }>("assistant:set-key", key.trim());
+    setMsg(r.ok ? (vi ? "Đã lưu key." : "Key saved.") : r.message ?? "!"); setKey(""); void load();
+  });
+  const working = vi ? "Đang chạy…" : "Working…";
+  const pctOf = (p?: { step: string; pct: number }) => Math.round(p?.pct ?? 0);
   if (welcome) return <Onboarding d={d} reload={load} done={async () => { await set({ onboarded: true }); location.hash = ""; setWelcome(false); }} />;
 
   const tabProps: SettingsTabProps = {
@@ -189,7 +213,7 @@ export function Settings() {
             <Toggle on={s.openOnHover} onChange={(v) => set({ openOnHover: v })} label="hover" />
           </Row>
           <Row title={vi ? "Bấm xuyên qua viên thuốc" : "Click through the pill"} desc={s.openOnHover ? (vi ? "Khi thu gọn, cú bấm đi xuống cửa sổ bên dưới (ví dụ tab trình duyệt); dừng chuột trên island ~0,4 s để bung." : "While closed, clicks go to the window below (a browser's tabs); rest the pointer ~0.4 s to open.") : (vi ? "Cần bật “Rê chuột để bung”." : "Needs “Open on hover”.")}>
-            <Toggle on={s.openOnHover && s.passThrough} onChange={(v) => { if (s.openOnHover) void set({ passThrough: v }); }} label="pass-through" />
+            <Toggle on={s.openOnHover && s.passThrough} disabled={!s.openOnHover} onChange={(v) => { if (s.openOnHover) void set({ passThrough: v }); }} label="pass-through" />
           </Row>
           <Row title={vi ? "Hoạt ảnh" : "Motion"} desc={vi ? "“Theo Windows” giảm hoạt ảnh khi tắt Hiệu ứng hoạt ảnh trong Windows." : "“Same as Windows” reduces motion when Windows' animation effects are off."}>
             <select value={s.motion} onChange={(e) => set({ motion: e.target.value as S["motion"] })}>
@@ -211,7 +235,7 @@ export function Settings() {
           {/Mac/.test(navigator.userAgent) && <Row title={vi ? "Độ lệch tai thỏ (macOS)" : "Notch offset (macOS)"}><Num v={s.notchOffset} set={(n) => set({ notchOffset: n })} unit="px" /></Row>}
         </Group>
         <Group title={vi ? "Phím tắt" : "Shortcuts"}>
-          <Row title={vi ? "Tất cả phím tắt ở một chỗ" : "All shortcuts in one place"} desc={vi ? "Mặc định dùng Ctrl + Alt + phím ít bị trùng. Bấm vào ô rồi nhấn tổ hợp phím để đổi; xóa ô để bỏ." : "Defaults use Ctrl + Alt + a rarely used key. Click a box and press a key combo to change it; clear it to remove."} />
+          <Row note title={vi ? "Mặc định dùng Ctrl + Alt + phím ít bị trùng. Bấm vào ô rồi nhấn tổ hợp phím để đổi; Esc để hủy, Backspace hoặc nút xóa để bỏ phím tắt." : "Defaults use Ctrl + Alt + a rarely used key. Click a box and press a key combo to change it; Esc cancels, Backspace or the clear button removes the shortcut."} />
           {!!d.hotkeyFailed?.length && <Row title={vi ? "Có phím tắt không dùng được" : "Some shortcuts don't work"} desc={vi ? `${d.hotkeyFailed.map((k) => prettyAccelerator(k)).join(", ")} đang bị ứng dụng khác chiếm. Ô màu đỏ bên dưới: hãy chọn tổ hợp khác.` : `${d.hotkeyFailed.map((k) => prettyAccelerator(k)).join(", ")} is taken by another app. Pick another combo in the red box below.`} />}
           {/Windows/.test(navigator.userAgent) && <Row title={vi ? "Nhấn Ctrl hai lần để bung / thu" : "Double-tap Ctrl to toggle"} desc={vi ? "Nhấn rồi thả Ctrl hai lần thật nhanh. Cần một tiến trình nền nhỏ (~70 MB RAM), nên mặc định tắt." : "Press and release Ctrl twice quickly. Needs a small background process (~70 MB RAM), so it is off by default."}><Toggle on={s.doubleCtrl === true} onChange={(v) => set({ doubleCtrl: v })} label="double-ctrl" /></Row>}
           <Row title={vi ? "Bung / thu island" : "Toggle island"}><HotkeyInput v={s.hotkey} vi={vi} failed={d.hotkeyFailed} others={hotkeyOthers("hotkey")} onChange={(v) => set({ hotkey: v })} /></Row>
@@ -227,24 +251,24 @@ export function Settings() {
         {MODULES.filter((m) => !m.ext || d.moduleInfo[m.id]).map((m) => {
           const info = d.moduleInfo[m.id];
           return (
-            <Row key={m.id} icon={<AppIcon id={m.id} />} title={m[L]} tip={info?.permissions.length ? `${vi ? "Quyền" : "Permissions"}: ${info.permissions.join("; ")}` : undefined} desc={<>{m.desc[L]}{info?.status === "error" && <span className="badge err"> ⚠ {info.error}</span>}</>}>
+            <Row key={m.id} icon={<AppIcon id={m.id} />} title={m[L]} tip={info?.permissions.length ? `${vi ? "Quyền" : "Permissions"}: ${info.permissions.join("; ")}` : undefined} desc={<>{m.desc[L]}{info?.status === "error" && <span className="badge err" role="alert"><Icon name="warn" size={12} />{info.error}</span>}</>}>
               <Toggle on={s.modules[m.id] !== false} onChange={(v) => set({ modules: { ...s.modules, [m.id]: v } })} label={m[L]} />
             </Row>
           );
         })}
-        {Object.entries(d.featureErrors ?? {}).map(([id, err]) => <Row key={`fe-${id}`} title={id} desc={<span className="badge err">⚠ {err}</span>} />)}
+        {Object.entries(d.featureErrors ?? {}).map(([id, err]) => <Row key={`fe-${id}`} title={id} desc={<span className="badge err" role="alert"><Icon name="warn" size={12} />{err}</span>} />)}
       </Group>
     ),
     assistant: (
       <>
         <Group title={vi ? "Kết nối Claude" : "Claude connection"}>
           <Row title={vi ? "Cách kết nối" : "Connection"} desc={vi ? "CLI dùng tài khoản Claude đã đăng nhập trên máy, không cần API key." : "CLI uses the Claude account you are signed in with; no API key needed."}>
-            <div className="seg"><button className={s.assistantProvider === "cli" ? "on" : ""} onClick={() => set({ assistantProvider: "cli" })}>CLI</button><button className={s.assistantProvider === "api" ? "on" : ""} onClick={() => set({ assistantProvider: "api" })}>API key</button></div>
+            <div className="seg" role="group" aria-label={vi ? "Cách kết nối" : "Connection"}><button className={s.assistantProvider === "cli" ? "on" : ""} aria-pressed={s.assistantProvider === "cli"} onClick={() => set({ assistantProvider: "cli" })}>CLI</button><button className={s.assistantProvider === "api" ? "on" : ""} aria-pressed={s.assistantProvider === "api"} onClick={() => set({ assistantProvider: "api" })}>API key</button></div>
           </Row>
           {s.assistantProvider === "cli" ? (
             <>
               <Row title="Claude CLI" desc={vi ? "Chạy ở thư mục trung lập, tắt công cụ và MCP, không lưu phiên, không hiện như một agent." : "Runs in a neutral folder, tools and MCP off, no saved session, never shown as an agent."}>
-                {cli === null ? "…" : cli.found ? <span className="ok">✓ {vi ? "Đã kết nối" : "Connected"}{cli.version ? ` · ${cli.version}` : ""}</span> : <span className="err">{vi ? "Không thấy lệnh `claude`" : "`claude` not found"}</span>}
+                {cli === null ? <span className="spin" role="status" aria-label={vi ? "Đang kiểm tra" : "Checking"} /> : cli.found ? <span className="ok">✓ {vi ? "Đã kết nối" : "Connected"}{cli.version ? ` · ${cli.version}` : ""}</span> : <span className="err">{vi ? "Không thấy lệnh `claude`" : "`claude` not found"}</span>}
               </Row>
               <Row title="Model">
                 <select value={s.assistantModel} onChange={(e) => set({ assistantModel: e.target.value })}>
@@ -262,9 +286,9 @@ export function Settings() {
             <>
               <Row title="API key" desc={d.hasApiKey ? (vi ? "Đã lưu, mã hóa bằng kho khóa của hệ điều hành." : "Stored, encrypted by the OS keystore.") : (vi ? "Chưa có. Dùng API tính phí riêng, chỉ gửi câu hỏi tới api.anthropic.com." : "None yet. Billed API; only your question goes to api.anthropic.com.")}>
                 <div className="inline">
-                  <input type="password" placeholder="sk-ant-…" value={key} onChange={(e) => setKey(e.target.value)} />
-                  <button disabled={!key.trim()} onClick={async () => { const r = await window.island.invoke<{ ok: boolean; message?: string }>("assistant:set-key", key.trim()); setMsg(r.ok ? (vi ? "Đã lưu key." : "Key saved.") : r.message ?? "!"); setKey(""); void load(); }}>{vi ? "Lưu" : "Save"}</button>
-                  {d.hasApiKey && <button onClick={async () => { await window.island.invoke("assistant:set-key", null); void load(); }}>{vi ? "Xóa" : "Remove"}</button>}
+                  <input type="password" placeholder="sk-ant-…" aria-label="API key" autoComplete="off" spellCheck={false} value={key} onChange={(e) => setKey(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && key.trim()) void saveKey(); }} />
+                  <button disabled={!key.trim() || busy === "key"} onClick={() => void saveKey()}>{busy === "key" ? working : (vi ? "Lưu" : "Save")}</button>
+                  {d.hasApiKey && <ConfirmButton label={vi ? "Xóa" : "Remove"} confirm={vi ? "Xóa key?" : "Remove key?"} onConfirm={async () => { await window.island.invoke("assistant:set-key", null); void load(); }} />}
                 </div>
               </Row>
               <Row title="Model">
@@ -274,7 +298,7 @@ export function Settings() {
                     {models.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
                     {s.assistantModel && !models.some((m) => m.id === s.assistantModel) && <option value={s.assistantModel}>{s.assistantModel}</option>}
                   </select>
-                  <button disabled={!d.hasApiKey} onClick={async () => { const r = await window.island.invoke<{ ok: boolean; models?: Array<{ id: string; name: string }>; message?: string }>("assistant:models"); if (r.ok) setModels(r.models ?? []); else setMsg(r.message ?? "!"); }}>{vi ? "Tải danh sách" : "Load"}</button>
+                  <button disabled={!d.hasApiKey || busy === "models"} title={d.hasApiKey ? undefined : (vi ? "Cần lưu API key trước." : "Save an API key first.")} onClick={() => void run("models", async () => { const r = await window.island.invoke<{ ok: boolean; models?: Array<{ id: string; name: string }>; message?: string }>("assistant:models"); if (r.ok) setModels(r.models ?? []); else setMsg(r.message ?? "!"); })}>{busy === "models" ? (vi ? "Đang tải…" : "Loading…") : (vi ? "Tải danh sách" : "Load")}</button>
                 </div>
               </Row>
             </>
@@ -287,7 +311,7 @@ export function Settings() {
             {d.hooks.error ? <span className="err">{d.hooks.error}</span> : d.hooks.installed ? <span className="ok">✓ {vi ? "Đã cài" : "Installed"}</span> : <span className="muted">{vi ? "Chưa cài" : "Not installed"}</span>}
           </Row>
           <Row title={vi ? "Cài đặt hook" : "Manage hook"} desc={vi ? "Phiên Claude đang mở cần khởi động lại sau khi cài." : "Restart open Claude sessions after installing."}>
-            <div className="inline"><button className="pri" onClick={() => hook("install")}>{d.hooks.installed ? (vi ? "Cài lại / cập nhật" : "Reinstall / update") : (vi ? "Cài hook" : "Install hook")}</button><button onClick={() => hook("uninstall")}>{vi ? "Gỡ" : "Remove"}</button></div>
+            <div className="inline"><button className="pri" disabled={!!busy} aria-busy={busy === "hook:install" || undefined} onClick={() => void hook("install")}>{busy === "hook:install" ? working : d.hooks.installed ? (vi ? "Cài lại / cập nhật" : "Reinstall / update") : (vi ? "Cài hook" : "Install hook")}</button>{(d.hooks.installed || !!d.hooks.error) && <ConfirmButton className="" disabled={!!busy} label={vi ? "Gỡ" : "Remove"} confirm={vi ? "Gỡ hook?" : "Remove hook?"} onConfirm={() => hook("uninstall")} />}</div>
           </Row>
           <Row title={vi ? "Allow / Deny ngay trên island" : "Allow / Deny on the island"} desc={vi ? "Mặc định tắt (chỉ đọc). Bật xong bấm “Cài lại / cập nhật”." : "Off by default (read-only). After enabling press “Reinstall / update”."}><Toggle on={s.approveFromIsland} onChange={(v) => set({ approveFromIsland: v })} label="approve" /></Row>
         </Group>
@@ -297,7 +321,7 @@ export function Settings() {
       <>
       <Group title={vi ? "Nhận dạng giọng nói" : "Speech recognition"}>
         <Row title={vi ? "Trạng thái" : "Status"} desc={vi ? "Chạy hoàn toàn trên máy (whisper.cpp). Âm thanh không gửi đi và bị xóa ngay sau khi nhận dạng." : "Runs fully on this PC (whisper.cpp). Audio is never sent and deleted right after."}>
-          {voice?.ready ? <span className="ok">✓ {voice.active ? `${voice.active.model} · ${voice.active.gpu ? "GPU" : "CPU"}` : (vi ? "Đã cài" : "Installed")}</span> : <span className="muted">{vi ? "Chưa cài" : "Not installed"}</span>}
+          {voice === null ? <span className="spin" role="status" aria-label={vi ? "Đang kiểm tra" : "Checking"} /> : voice.ready ? <span className="ok">✓ {voice.active ? `${voice.active.model} · ${voice.active.gpu ? "GPU" : "CPU"}` : (vi ? "Đã cài" : "Installed")}</span> : voice.installing ? <span className="muted" role="status">{vi ? "Đang tải…" : "Downloading…"}</span> : <span className="muted">{vi ? "Chưa cài" : "Not installed"}</span>}
         </Row>
         <Row title={vi ? "Chất lượng" : "Quality"} desc={vi ? "Chính xác: nghe đúng dấu và từ hơn hẳn, cần GPU NVIDIA để nhanh (~0,5–1 s mỗi câu; CPU ~20 s). Nhanh: nhẹ, hay sai dấu khi mic nhỏ hoặc ồn." : "Accurate: far fewer mistakes, needs an NVIDIA GPU to be fast (~0.5–1 s per sentence; CPU ~20 s). Fast: light, more errors with quiet or noisy mics."}>
           <select value={s.voiceQuality} onChange={(e) => void set({ voiceQuality: e.target.value as S["voiceQuality"] }).then(refreshVoice)}>
@@ -309,33 +333,36 @@ export function Settings() {
         {voice?.gpu?.nvidia && <Row title={vi ? "Tăng tốc bằng GPU NVIDIA" : "NVIDIA GPU acceleration"} desc={voice.gpu.failed ? <span className="err">{vi ? "GPU vừa lỗi, đang tạm dùng CPU (cập nhật driver NVIDIA rồi mở lại app)." : "The GPU failed; using CPU for now (update the NVIDIA driver, then restart the app)."}</span> : (vi ? "Dùng bản whisper.cpp CUDA khi đã tải." : "Uses the CUDA build of whisper.cpp once downloaded.")}><Toggle on={s.voiceGpu} onChange={(v) => void set({ voiceGpu: v }).then(refreshVoice)} label="gpu" /></Row>}
         {!!voice?.info?.items.length && <Row title={vi ? "Cần tải thêm" : "To download"} stack desc={<ul className="srcs">{voice.info.items.map((i) => <li key={i.name}><b>{i.name}</b> · {i.size} · <span className="muted">{i.from}</span></li>)}</ul>} />}
         {!!voice?.info?.items.length && <Row title={vi ? "Tải về" : "Download"} desc={voice.error ? <span className="err">{voice.error}</span> : (vi ? "Kiểm SHA-256 từng tệp, lưu trong ~/.agent-island/voice." : "Each file is SHA-256 checked, saved in ~/.agent-island/voice.")}>
-          <button className="pri" disabled={voice.installing} onClick={() => window.island.invoke("voice:install")}>{voice.installing ? `${voice.progress?.step ?? ""} ${voice.progress?.pct ?? 0}%` : `${vi ? "Tải về" : "Download"}${voice.info.total ? ` (${voice.info.total})` : ""}`}</button>
+          <button className="pri" disabled={voice.installing} onClick={() => { void window.island.invoke("voice:install").catch((e: unknown) => setMsg(failText(e))); }}>{voice.installing ? (vi ? "Đang tải…" : "Downloading…") : `${voice.error ? (vi ? "Thử lại" : "Retry") : (vi ? "Tải về" : "Download")}${voice.info.total ? ` (${voice.info.total})` : ""}`}</button>
         </Row>}
-        <Row title="Micro" desc={vi ? "Chọn mic gần miệng nhất (tai nghe có mic, mic rời). Mic ảo của phần mềm ghi màn hình hay “Stereo Mix” không thu giọng bạn." : "Pick the mic closest to your mouth. Virtual mics from screen recorders or “Stereo Mix” don't capture your voice."}><MicSelect value={s.voiceMic} onChange={(v) => void set({ voiceMic: v })} vi={vi} /></Row>
+        {voice?.installing && <div className="srow prog-row"><Progress pct={pctOf(voice.progress)} label={voice.progress?.step || (vi ? "Đang chuẩn bị" : "Preparing")} /></div>}
+        <Row title={vi ? "Micro" : "Microphone"} desc={vi ? "Chọn mic gần miệng nhất (tai nghe có mic, mic rời). Mic ảo của phần mềm ghi màn hình hay “Stereo Mix” không thu giọng bạn." : "Pick the mic closest to your mouth. Virtual mics from screen recorders or “Stereo Mix” don't capture your voice."}><MicSelect value={s.voiceMic} onChange={(v) => void set({ voiceMic: v })} vi={vi} /></Row>
         <Row title={vi ? "Lọc tiếng ồn" : "Noise filter"} desc={vi ? "Nên tắt: bộ lọc làm méo giọng nên nhận sai dấu hơn, whisper vốn chịu ồn tốt. Chỉ bật khi phòng rất ồn." : "Best off: the filter distorts speech and causes more mistakes; whisper handles noise well. Turn on only in very loud rooms."}><Toggle on={s.voiceNoise} onChange={(v) => void set({ voiceNoise: v })} label="noise" /></Row>
         <Row title={vi ? "Thử mic" : "Test the mic"} stack desc={vi ? "Nói thử một câu để xem nhận dạng đúng chưa; bấm “Nghe lại” để nghe đúng những gì mic thu được." : "Say a sentence to check recognition; “Play back” lets you hear exactly what the mic captured."}><MicTest mic={s.voiceMic} noise={s.voiceNoise} vi={vi} ready={!!voice?.ready} /></Row>
         <Row title={vi ? "Ngôn ngữ nói" : "Spoken language"}><select value={s.voiceLang} onChange={(e) => set({ voiceLang: e.target.value as "vi" | "en" })}><option value="vi">Tiếng Việt</option><option value="en">English</option></select></Row>
-        {voice?.ready && <Row title={vi ? "Gỡ giọng nói" : "Remove voice"} desc={vi ? "Xóa toàn bộ ~/.agent-island/voice." : "Deletes all of ~/.agent-island/voice."}><button onClick={async () => { await window.island.invoke("voice:uninstall"); void refreshVoice(); }}>{vi ? "Gỡ" : "Remove"}</button></Row>}
+        {voice?.ready && <Row title={vi ? "Gỡ giọng nói" : "Remove voice"} desc={vi ? "Xóa toàn bộ ~/.agent-island/voice." : "Deletes all of ~/.agent-island/voice."}><ConfirmButton label={vi ? "Gỡ" : "Remove"} confirm={vi ? "Xóa các tệp đã tải?" : "Delete downloaded files?"} onConfirm={async () => { try { await window.island.invoke("voice:uninstall"); } catch (e) { setMsg(failText(e)); } void refreshVoice(); }} /></Row>}
       </Group>
       <Group title={vi ? "Giọng đọc tiếng Việt (offline)" : "Vietnamese voice (offline)"}>
         <Row title={vi ? "Trạng thái" : "Status"} desc={vi ? "Model Claude chỉ trả về chữ. Giọng Piper đọc chữ thành tiếng ngay trên máy, không gửi đi đâu." : "Claude returns text only. The Piper voice reads it aloud on this PC; nothing is sent anywhere."}>
-          {tts?.ready ? <span className="ok">✓ {vi ? "Đã cài" : "Installed"}</span> : <span className="muted">{vi ? "Chưa cài" : "Not installed"}</span>}
+          {tts === null ? <span className="spin" role="status" aria-label={vi ? "Đang kiểm tra" : "Checking"} /> : tts.ready ? <span className="ok">✓ {vi ? "Đã cài" : "Installed"}</span> : tts.installing ? <span className="muted" role="status">{vi ? "Đang tải…" : "Downloading…"}</span> : <span className="muted">{vi ? "Chưa cài" : "Not installed"}</span>}
         </Row>
         {!tts?.ready && tts?.info && <Row title={vi ? "Sẽ tải về (một lần)" : "Will download (once)"} stack desc={<ul className="srcs">{tts.info.items.map((i) => <li key={i.name}><b>{i.name}</b> · {i.size} · {i.from}</li>)}</ul>} />}
         <Row title={tts?.ready ? (vi ? "Nghe thử" : "Test voice") : (vi ? "Tải giọng đọc" : "Download voice")} desc={tts?.error ? <span className="err">{tts.error}</span> : ttsTest ? <span className="err">{ttsTest}</span> : undefined}>
           {tts?.ready
             ? <span className="inline">
-                <button className="pri" onClick={async () => {
+                <button className="pri" disabled={busy === "tts"} aria-busy={busy === "tts" || undefined} onClick={() => void run("tts", async () => {
                   setTtsTest("");
                   const r = await window.island.invoke<{ ok: boolean; wav?: Uint8Array; message?: string }>("tts:speak", vi ? "Xin chào, mình là trợ lý Agent Island. Giọng đọc tiếng Việt đã sẵn sàng." : "Xin chào, giọng đọc tiếng Việt đã sẵn sàng.");
                   if (!r.ok || !r.wav) return setTtsTest(r.message ?? "!");
                   const url = URL.createObjectURL(new Blob([r.wav as BlobPart], { type: "audio/wav" }));
-                  const a = new Audio(url); a.onended = () => URL.revokeObjectURL(url); void a.play();
-                }}>{vi ? "Nghe thử" : "Play"}</button>
-                <button onClick={async () => { await window.island.invoke("tts:uninstall"); void window.island.invoke("tts:status").then(setTts); }}>{vi ? "Gỡ" : "Remove"}</button>
+                  const a = new Audio(url); a.onended = () => URL.revokeObjectURL(url);
+                  await a.play().catch((e: unknown) => { URL.revokeObjectURL(url); setTtsTest(failText(e)); });
+                })}>{busy === "tts" ? (vi ? "Đang tạo…" : "Preparing…") : (vi ? "Nghe thử" : "Play")}</button>
+                <ConfirmButton className="" label={vi ? "Gỡ" : "Remove"} confirm={vi ? "Xóa giọng đọc?" : "Delete the voice?"} onConfirm={async () => { try { await window.island.invoke("tts:uninstall"); } catch (e) { setMsg(failText(e)); } void window.island.invoke("tts:status").then(setTts); }} />
               </span>
-            : <button className="pri" disabled={tts?.installing} onClick={() => window.island.invoke("tts:install")}>{tts?.installing ? `${tts.progress?.step ?? ""} ${tts.progress?.pct ?? 0}%` : (vi ? "Tải về" : "Download")}</button>}
+            : <button className="pri" disabled={!tts || tts.installing} onClick={() => { void window.island.invoke("tts:install").catch((e: unknown) => setMsg(failText(e))); }}>{tts?.installing ? (vi ? "Đang tải…" : "Downloading…") : tts?.error ? (vi ? "Thử lại" : "Retry") : (vi ? "Tải về" : "Download")}</button>}
         </Row>
+        {!tts?.ready && tts?.installing && <div className="srow prog-row"><Progress pct={pctOf(tts.progress)} label={tts.progress?.step || (vi ? "Đang chuẩn bị" : "Preparing")} /></div>}
         <Row title={vi ? "Đọc to câu trả lời" : "Read answers aloud"} desc={vi ? "Tiếng Việt dùng giọng offline bên trên; tiếng Anh dùng giọng có sẵn của Windows." : "Vietnamese uses the offline voice above; English uses the built-in Windows voice."}><Toggle on={s.speak} onChange={(v) => set({ speak: v })} label="speak" /></Row>
         <Row title={vi ? "Nói chen ngang" : "Allow interrupting"} desc={vi ? "Khi nói trực tiếp, bạn nói xen vào thì trợ lý dừng lại để nghe." : "In live mode, speaking over the assistant makes it stop and listen."}><Toggle on={s.bargeIn !== false} onChange={(v) => set({ bargeIn: v })} label="barge" /></Row>
       </Group>
@@ -353,7 +380,7 @@ export function Settings() {
         <Group title={vi ? "Tập trung & ghi chú" : "Focus & notes"}>
           <Row title={vi ? "Phiên tập trung" : "Focus session"}><Num v={s.focusMinutes} min={1} max={180} set={(n) => set({ focusMinutes: n })} unit={vi ? "phút" : "min"} /></Row>
           <Row title={vi ? "Giờ nghỉ" : "Break"}><Num v={s.breakMinutes} min={1} max={60} set={(n) => set({ breakMinutes: n })} unit={vi ? "phút" : "min"} /></Row>
-          <Row title={vi ? "Thư mục ghi chú" : "Notes folder"}><TextIn className="wide" v={s.notesDir} placeholder="~/Documents/AgentIsland-Notes" onCommit={(v) => set({ notesDir: v })} /></Row>
+          <Row title={vi ? "Thư mục ghi chú" : "Notes folder"} desc={vi ? "Để trống để dùng thư mục mặc định." : "Leave empty to use the default folder."} stack><TextIn v={s.notesDir} placeholder="~/Documents/AgentIsland-Notes" onCommit={(v) => set({ notesDir: v })} /></Row>
         </Group>
       </>
     ),
@@ -371,12 +398,12 @@ export function Settings() {
       <>
         <Group title={vi ? "Dự án" : "Projects"}>
           <Row title={vi ? "Tên hiển thị & ẩn dự án" : "Display names & hiding"} desc={vi ? "Đặt tên ngắn gọn cho từng thư mục dự án, hoặc ẩn dự án khỏi island." : "Give each project folder a short name, or hide it from the island."} />
-          {d.projects.length === 0 && <Row title="—" desc={vi ? "Chưa có project nào." : "No projects yet."} />}
+          {d.projects.length === 0 && <Row note title={vi ? "Chưa có dự án nào. Dự án xuất hiện ở đây sau khi một phiên Claude hoặc Codex chạy trong thư mục đó." : "No projects yet. A project shows up here once a Claude or Codex session has run in its folder."} />}
           {d.projects.map((p) => (
-            <Row key={p} title={p}>
+            <Row key={p} title={p} tip={p}>
               <div className="inline">
-                <input placeholder={vi ? "Tên hiển thị" : "Display name"} defaultValue={s.projectNames[p] ?? ""} onBlur={(e) => set({ projectNames: { ...s.projectNames, [p]: e.target.value } })} />
-                <span className="muted hide-lbl">{vi ? "Ẩn" : "Hide"}</span><Toggle on={s.hiddenProjects.includes(p)} onChange={(v) => set({ hiddenProjects: v ? [...s.hiddenProjects, p] : s.hiddenProjects.filter((x) => x !== p) })} label={p} />
+                <TextIn v={s.projectNames[p] ?? ""} placeholder={vi ? "Tên hiển thị" : "Display name"} label={`${vi ? "Tên hiển thị" : "Display name"}: ${p}`} onCommit={(v) => set({ projectNames: { ...s.projectNames, [p]: v } })} />
+                <span className="muted hide-lbl">{vi ? "Ẩn" : "Hide"}</span><Toggle on={s.hiddenProjects.includes(p)} onChange={(v) => set({ hiddenProjects: v ? [...s.hiddenProjects, p] : s.hiddenProjects.filter((x) => x !== p) })} label={`${vi ? "Ẩn" : "Hide"}: ${p}`} />
               </div>
             </Row>
           ))}
@@ -384,7 +411,7 @@ export function Settings() {
         <Group title={vi ? "Hệ thống" : "System"}>
           <Row title={vi ? "Hướng dẫn làm quen" : "Welcome tour"}><button onClick={() => setWelcome(true)}>{vi ? "Chạy lại" : "Run again"}</button></Row>
           <Row title={vi ? "Thư mục dữ liệu" : "Data folder"} desc="~/.agent-island"><button onClick={() => window.island.invoke("open:data")}>{vi ? "Mở" : "Open"}</button></Row>
-          <Row title={vi ? "Thoát Agent Island" : "Quit Agent Island"}><button className="danger" onClick={() => window.island.invoke("app:quit")}>{vi ? "Thoát" : "Quit"}</button></Row>
+          <Row title={vi ? "Thoát Agent Island" : "Quit Agent Island"}><ConfirmButton label={vi ? "Thoát" : "Quit"} confirm={vi ? "Thoát hẳn?" : "Quit now?"} onConfirm={() => window.island.invoke("app:quit")} /></Row>
         </Group>
       </>
     ),
@@ -395,14 +422,14 @@ export function Settings() {
     <div className="shell">
       <aside className="side">
         <div className="brand"><img className="logo" src={logoUrl} alt="" width={28} height={28} /><span className="bn">Agent Island</span></div>
-        <nav>
-          {NAV.map((n) => <button key={n.id} className={`nav ${page === n.id ? "on" : ""}`} onClick={() => setPage(n.id)} title={n[L]} aria-label={n[L]}><span className="nav-ic" style={{ ["--c1" as string]: n.c1, ["--c2" as string]: n.c2 }} aria-hidden="true">{typeof n.icon === "string" ? <Icon name={n.icon} size={14} /> : <n.icon size={14} />}</span><span>{n[L]}</span></button>)}
+        <nav aria-label={vi ? "Trang cài đặt" : "Settings pages"}>
+          {NAV.map((n) => <button key={n.id} className={`nav ${page === n.id ? "on" : ""}`} onClick={() => setPage(n.id)} title={n[L]} aria-label={n[L]} aria-current={page === n.id ? "page" : undefined}><span className="nav-ic" style={{ ["--c1" as string]: n.c1, ["--c2" as string]: n.c2 }} aria-hidden="true">{typeof n.icon === "string" ? <Icon name={n.icon} size={14} /> : <n.icon size={14} />}</span><span className="nav-t">{n[L]}</span></button>)}
         </nav>
-        <div className="ver">v0.1.0</div>
+        {version && <div className="ver">v{version}</div>}
       </aside>
-      <main className="pane">
+      <main className="pane" ref={pane}>
         <h1>{cur[L]}</h1>
-        {msg && <div className="msg" onClick={() => setMsg("")}>{msg}</div>}
+        {msg && <div className="msg" role="status"><span className="msg-t">{msg}</span><button type="button" className="msg-x" aria-label={vi ? "Đóng thông báo" : "Dismiss"} title={vi ? "Đóng" : "Dismiss"} onClick={() => setMsg("")}><Icon name="x" size={12} /></button></div>}
         {page in pages ? pages[page as CorePage] : null}
         {SETTINGS_TABS.filter((x) => x.id === page).map((x) => <FeatureBoundary key={x.id} id={x.id}><x.Component {...tabProps} /></FeatureBoundary>)}
       </main>

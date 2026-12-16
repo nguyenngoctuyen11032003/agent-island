@@ -16,12 +16,14 @@ export function LiveView({ voice, phase, level, caption, canSpeak, ttsLoading, b
   const pending = last?.actions?.some((a) => a.state === "pending");
   const feedRef = useRef<HTMLDivElement>(null);
   const warn = !canSpeak;
-  const hasFeed = !!(caption.you || caption.ai || pending || warn);
+  // Chỉ có dòng cảnh báo "chưa có giọng đọc" thì chưa tính là có lời thoại: orb vẫn lớn ở giữa thay vì dồn xuống đáy dưới một khoảng trống.
+  const talk = !!(caption.you || caption.ai || pending);
+  const hasFeed = talk || warn;
   // Lời thoại mới / thẻ xác nhận mới: cuộn xuống cuối khung lời thoại (orb + nút luôn ghim ở đáy).
   useLayoutEffect(() => { const el = feedRef.current; if (el) el.scrollTop = el.scrollHeight; }, [caption.you, caption.ai, pending, ttsLoading]);
   const stateText = phase === "listening" ? t("assistant.listening") : phase === "transcribing" ? t("assistant.transcribing") : phase === "thinking" ? t("assistant.thinking") : phase === "speaking" ? (barge ? t("assistant.speaking") : t("assistant.speakingTap")) : t("assistant.waiting");
   return (
-    <div className={`ai-live aix-live ${hasFeed ? "has-feed" : ""}`}>
+    <div className={`ai-live aix-live ${talk ? "has-feed" : ""}`}>
       {voice && !voice.ready ? (
         <div className="ai-setup">
           <div className="sub wrap">{t("assistant.voiceNotReady")}</div>
