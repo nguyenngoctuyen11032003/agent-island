@@ -41,7 +41,9 @@ async function simulate(args: string[]) {
   const send = (payload: Record<string, unknown>) =>
     new Promise<void>((done) => {
       // Không gửi claudePid: phiên giả không có tiến trình thật để kiểm tra.
-      const env: HookEnvelope = { v: 1, ts: (ts += 1), env: { entrypoint: "cli" }, payload: { session_id: session, cwd, ...payload } };
+      // Giờ thật lúc gửi (như hook.js), chỉ cộng 1 ms khi trùng để giữ thứ tự. Trước đây ts += 1 từ lúc bắt đầu nên
+      // cả phiên ~11 s chỉ dài vài ms: tab Agent hiện thời lượng lượt "0s".
+      const env: HookEnvelope = { v: 1, ts: (ts = Math.max(ts + 1, Date.now())), env: { entrypoint: "cli" }, payload: { session_id: session, cwd, ...payload } };
       const body = JSON.stringify(env);
       const r = request({ host: "127.0.0.1", port, path: "/event", method: "POST", headers: { "x-agent-island-token": token, "content-length": Buffer.byteLength(body) } }, (res) => {
         res.resume();
