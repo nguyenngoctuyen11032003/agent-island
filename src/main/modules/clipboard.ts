@@ -2,6 +2,7 @@ import { clipboard } from "electron";
 import { redact } from "../../core/redact";
 import { isPrivateClip } from "../../core/clip-private";
 import type { MainModule, ModuleContext, ModuleHost } from "./host";
+import { ecoMs } from "../power";
 
 export interface ClipEntry { id: number; text: string; ts: number }
 const TTL = 24 * 3600_000;
@@ -31,8 +32,12 @@ export function createClipboard(host: ModuleHost) {
     start(c) {
       ctx = c;
       lastText = clipboard.readText();
+      let tickAt = 0;
       timer = setInterval(host.guard("clipboard", () => {
         const now = Date.now();
+        // Tiết kiệm pin: 4,5 s/lần thay vì 1,5 s.
+        if (now - tickAt < ecoMs(1500) - 200) return;
+        tickAt = now;
         const before = items.length;
         items = items.filter((i) => now - i.ts < TTL);
         const t = clipboard.readText();

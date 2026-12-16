@@ -9,6 +9,9 @@ import { useArtColor } from "./art";
 import { Cover, type MediaState } from "./MediaTab";
 import { useAppIcons } from "./appIcons";
 import type { AgentSource } from "../core/types";
+import { useEffect, useRef, useState } from "react";
+import { api, onEvent } from "./ipc-ns";
+import { releaseHold, setHold, setMediaPill, useLiveMotion, wheelTicks, wheelVolume } from "./live-motion";
 
 /** Dữ liệu nhạc (có ảnh bìa) lấy từ snapshot, không gửi kèm hoạt động để giảm dung lượng IPC. */
 let currentMedia: MediaState | undefined;
@@ -82,26 +85,127 @@ function Right({ a, now, alone }: { a: Activity; now: number; alone: boolean }) 
   );
 }
 
+/** Âm lượng tổng qua module Điều khiển (controls:state / controls:cmd). null = module tắt hoặc không đọc được. */
+async function readMasterVolume(): Promise<number | null> {
+  const ctl = api("controls");
+  try {
+    const st = await ctl.state();
+    if (st.audio.master) return st.audio.master.level;
+    // Chưa từng đọc (tab Điều khiển chưa mở): xin một lượt đọc rồi chờ sự kiện trạng thái.
+    if (!(await ctl.watch(true))) return null;
+    const lv = await new Promise<number | null>((res) => {
+      const off = onEvent("controls", "state", (s) => {
+        if (s.audio.master) { off(); clearTimeout(t); res(s.audio.master.level); }
+      });
+      const t = setTimeout(() => { off(); res(null); }, 2500);
+    });
+    void ctl.watch(false);
+    return lv;
+  } catch { return null; }
+}
+
+/** Nút nhạc trên viên thuốc: ⏯ và ⏭. span role=button vì nằm trong nút viên thuốc (không lồng <button>). */
+function MediaCtrls({ playing, onToggle, onNext }: { playing: boolean; onToggle(): void; onNext(): void }) {
+  const t = useT();
+  const act = (fn: () => void) => (e: React.SyntheticEvent) => { e.stopPropagation(); e.preventDefault(); fn(); };
+  const key = (fn: () => void) => (e: React.KeyboardEvent) => { if (e.key === "Enter" || e.key === " ") act(fn)(e); };
+  return (
+    <span className="pm-ctrls" onPointerEnter={() => setHold(Infinity)} onPointerLeave={() => releaseHold()}>
+      <span role="button" tabIndex={0} className="pm-btn" aria-label={t("play")} title={t("play")} onClick={act(onToggle)} onKeyDown={key(onToggle)}><Icon name={playing ? "pause" : "play"} size={15} /></span>
+      <span role="button" tabIndex={0} className="pm-btn" aria-label={t("next")} title={t("next")} onClick={act(onNext)} onKeyDown={key(onNext)}><Icon name="next" size={15} /></span>
+    </span>
+  );
+}
+
 /** Viên thuốc: trái = hoạt động chính, phải = hoạt động phụ hoặc sóng âm; không có gì thì chỉ còn vạch mờ (hoặc số agent). */
-export function Pill({ arb, sessions, dnd, now, onOpen, media }: { arb: ArbiterResult; sessions: SessionView[]; dnd: boolean; now: number; onOpen(): void; media?: MediaState }) {
+export function Pill({ arb, sessions, dnd, now, onOpen, media, saving = false }: { arb: ArbiterResult; sessions: SessionView[]; dnd: boolean; now: number; onOpen(): void; media?: MediaState; saving?: boolean }) {
   currentMedia = media;
   const t = useT();
   const c = counts(sessions);
+  const [hovered, setHovered] = useState(false);
+  // Hoạt ảnh lặp chỉ chạy từng đợt: khi trạng thái đổi, khi rê chuột, và nhịp ngắn mỗi 30 s (xem live-motion.ts).
+  const sig = [arb.primary?.moduleId, arb.primary?.key, arb.secondary?.moduleId, arb.secondary?.key, c.map(([st, n]) => `${st}${n}`).join()].join("|");
+  const playing = useLiveMotion(sig, hovered, saving);
+
+  // Nhạc: rê chuột thì hiện ⏯ ⏭; vừa tạm dừng bằng nút vẫn giữ nút tới khi rời chuột (hoạt động nhạc biến mất khi dừng phát).
+  const mediaActive = arb.primary?.moduleId === "media" || arb.secondary?.moduleId === "media";
+  const [stickyMedia, setStickyMedia] = useState(false);
+  useEffect(() => { if (!hovered) setStickyMedia(false); else if (mediaActive) setStickyMedia(true); }, [hovered, mediaActive]);
+  const hasMedia = !!media && (mediaActive || (stickyMedia && hovered));
+  const [optPlaying, setOptPlaying] = useState<{ v: boolean; at: number } | null>(null);
+  const mediaPlaying = optPlaying && Date.now() - optPlaying.at < 2500 ? optPlaying.v : media?.status === "Playing";
+  useEffect(() => { setMediaPill(hasMedia); }, [hasMedia]);
+  useEffect(() => () => { setMediaPill(false); releaseHold(); }, []);
+
+  // Cuộn chuột: chỉnh âm lượng tổng (cần module Điều khiển). Hiện mức mới trong ~1,2 s.
+  const vol = useRef<{ level: number; at: number } | null>(null);
+  const acc = useRef(0);
+  const sendTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const [volFlash, setVolFlash] = useState<{ level: number | null; at: number } | null>(null);
+  useEffect(() => { if (!volFlash) return; const tm = setTimeout(() => setVolFlash(null), 1200); return () => clearTimeout(tm); }, [volFlash]);
+  useEffect(() => () => clearTimeout(sendTimer.current), []);
+  const onWheel = (e: React.WheelEvent) => {
+    if (!hasMedia) return;
+    setHold(1500);
+    const w = wheelTicks(acc.current, e.deltaY, e.deltaMode);
+    acc.current = w.rest;
+    if (!w.ticks) return;
+    const apply = (base: number | null) => {
+      if (base === null) { setVolFlash({ level: null, at: Date.now() }); return; }
+      const next = wheelVolume(base, w.ticks);
+      vol.current = { level: next, at: Date.now() };
+      setVolFlash({ level: next, at: Date.now() });
+      // Gộp các nấc cuộn liên tiếp: chỉ gửi mức cuối sau 120 ms.
+      clearTimeout(sendTimer.current);
+      sendTimer.current = setTimeout(() => { void api("controls").cmd({ type: "volume", level: next }).catch(() => undefined); }, 120);
+    };
+    const cached = vol.current && Date.now() - vol.current.at < 5000 ? vol.current.level : undefined;
+    if (cached !== undefined) apply(cached); else void readMasterVolume().then(apply);
+  };
+  const cmd = (c: "toggle" | "next") => {
+    if (c === "toggle") setOptPlaying({ v: !mediaPlaying, at: Date.now() });
+    void window.island.invoke("media:cmd", c);
+  };
+
+  const showCtrls = hasMedia && hovered;
+  const volNode = volFlash && (
+    <span className="pm-vol" role="status" title={volFlash.level === null ? t("media.volOff") : undefined}>
+      <Icon name="speaker" size={13} />
+      {volFlash.level === null ? <em>{t("media.volOffShort")}</em> : <><span className="pm-vol-bar"><i style={{ transform: `scaleX(${volFlash.level / 100})` }} /></span><b>{volFlash.level}</b></>}
+    </span>
+  );
+  const ctrls = showCtrls && <MediaCtrls playing={mediaPlaying} onToggle={() => cmd("toggle")} onNext={() => cmd("next")} />;
+  // Nhạc vừa tạm dừng (không còn là hoạt động) nhưng chuột còn trên viên thuốc: vẽ viên thuốc nhạc từ dữ liệu media.
+  const pausedMedia = hasMedia && !mediaActive && !arb.primary ? media : undefined;
+
   return (
-    <button className="pill" onClick={onOpen} aria-label="Agent Island">
-      {arb.primary ? (
+    <button className={`pill ${playing ? "" : "still"} ${showCtrls ? "has-ctrls" : ""}`} onClick={onOpen} aria-label="Agent Island"
+      onPointerEnter={() => setHovered(true)} onPointerLeave={() => { setHovered(false); releaseHold(); }} onWheel={onWheel}>
+      {pausedMedia ? (
+        <>
+          <span className="pl" style={{ color: "var(--fg)" }}><Cover m={pausedMedia} size={22} radius={6} /><span className="chip-text">{pausedMedia.title}</span></span>
+          <span className="pill-gap" />
+          {volNode || ctrls}
+        </>
+      ) : arb.primary ? (
         <>
           <Left a={arb.primary} now={now} />
           <span className="pill-gap" />
-          {arb.secondary ? <Right a={arb.secondary} now={now} alone={false} /> : (
+          {arb.secondary ? (
+            <>
+              <Right a={arb.secondary} now={now} alone={false} />
+              {arb.secondary.moduleId === "media" && (volNode || ctrls)}
+            </>
+          ) : (
             <>
               {/* Agent: ngoài việc đang chạy, luôn cho thấy cả số phiên chờ / đã xong */}
               {arb.primary.moduleId === "agents" && c.filter(([st]) => st !== "running").map(([st, n]) => (
                 <span key={st} className="pill-count" title={t(st)} style={{ color: STATE_COLOR[st] }}><StateIcon state={st} size={12} /><b>{n}</b></span>
               ))}
-              <Right a={arb.primary} now={now} alone />
+              {(arb.primary.moduleId === "media" && (volNode || ctrls)) || <Right a={arb.primary} now={now} alone />}
             </>
           )}
+          {hasMedia && !mediaActive && (volNode || ctrls)}
           {arb.overflow > 0 && <span className="more">+{arb.overflow}</span>}
         </>
       ) : c.length === 0 ? (

@@ -61,6 +61,8 @@ import { attachRendererRecovery } from "./crash-recovery";
 import { createFullscreenWatch, type FullscreenWatch } from "./modules/fullscreen-watch";
 import { alive, applyCodexExtras, cleanArgv, codexResponse, memoOriginator, safeSend } from "./integrate";
 import { createDoubleCtrlWatch } from "./key-tap";
+import { sanitizePowerMode } from "../core/power";
+import { createPowerModule, isPowerSaving } from "./power";
 
 const DEV = !!process.env.AGENT_ISLAND_DEV;
 let settings = loadSettings();
@@ -100,6 +102,8 @@ app.on("web-contents-created", (_e, wc) => {
 });
 app.setAppUserModelId("vn.ics.agent-island");
 // Giảm RAM khi rảnh: giao diện đơn giản, không cần GPU process riêng.
+// Hệ quả: cửa sổ trong suốt được vẽ bằng phần mềm, mỗi khung hình hoạt ảnh đều tốn CPU. Vì vậy hoạt ảnh lặp trên
+// viên thuốc chỉ chạy từng đợt ngắn (src/renderer/live-motion.ts) thay vì bật lại GPU.
 app.disableHardwareAcceleration();
 app.commandLine.appendSwitch("renderer-process-limit", "1");
 
@@ -112,6 +116,11 @@ const pomodoroMod = createPomodoro();
 const clipboardMod = createClipboard(host);
 const assistantMod = createAssistant((ev) => safeSend(island, "assistant:event", ev), () => store.all(), () => settings);
 const scheduleMod = createSchedule((q) => assistantMod.ask(q));
+/** Tiết kiệm pin: phần trăm pin lấy từ dữ liệu module Hệ thống (đã đọc sẵn), không chạy thêm PowerShell. */
+const powerMod = createPowerModule(() => {
+  const b = (host.dataOf("system") as { battery?: { pct?: unknown } } | undefined)?.battery;
+  return typeof b?.pct === "number" ? b.pct : undefined;
+});
 const voiceMod = createVoice((ev) => { for (const w of BrowserWindow.getAllWindows()) safeSend(w, "voice:event", ev); });
 /** Giọng đọc tiếng Việt offline (Piper). Sự kiện đi chung kênh voice:event, type "tts"; trạng thái sẵn sàng đi kèm snapshot. */
 let ensuring = false;
@@ -135,7 +144,7 @@ function ensureVoice() {
 }
 const ttsMod = createTts((ev) => { for (const w of BrowserWindow.getAllWindows()) safeSend(w, "voice:event", ev); pushState(); });
 cleanTtsOut();
-for (const m of [mediaMod, callsMod, systemMod, pomodoroMod, notes, clipboardMod, assistantMod, scheduleMod]) host.register(m);
+for (const m of [mediaMod, callsMod, systemMod, pomodoroMod, notes, clipboardMod, assistantMod, scheduleMod, powerMod]) host.register(m);
 // Module của các tính năng mới (stub null chưa được đăng ký).
 for (const m of featureModules()) host.register(m);
 
@@ -377,6 +386,7 @@ function sanitize(n: Settings, prev: Settings): Settings {
     doubleCtrl: n.doubleCtrl === true,
     // Phím tắt từ renderer (settings:set): chỉ nhận "" hoặc tổ hợp hợp lệ, sai thì giữ giá trị cũ.
     ...(Object.fromEntries(HOTKEY_KEYS.map((k) => [k, isValidAccelerator(n[k]) ? n[k] : prev[k]])) as Pick<Settings, (typeof HOTKEY_KEYS)[number]>),
+    powerSaver: sanitizePowerMode(n.powerSaver, prev.powerSaver),
   };
 }
 
@@ -405,6 +415,7 @@ async function applySettings(raw: Settings) {
   if (alive(island)) positionWindow(island, settings);
   syncBackground();
   if (modulesChanged) await host.sync(settings.modules);
+  if (prev.powerSaver !== settings.powerSaver) powerMod.refresh();
   for (const l of settingsListeners) l(settings, prev); // registry đã bọc try/catch cho từng feature
   pushState();
   return portChanged;
@@ -529,8 +540,10 @@ async function boot() {
   await host.sync(settings.modules);
 
   // Quét định kỳ (không polling dày): PID, stale, transcript, app desktop.
-  let tickCount = 0;
+  let tickCount = 0, ecoSkip = 0;
   const periodic = async () => {
+    // Tiết kiệm pin: quét 60 s/lần thay vì 20 s (bỏ 2 trong 3 lượt).
+    if (isPowerSaving() && ++ecoSkip % 3 !== 0) return;
     if (modOn("agents")) { store.sweep(); enrich(); }
     if (modOn("agents") && ++tickCount % 3 === 1) desktopRunning = await isDesktopAppRunning(); // spawn tiến trình: ~60 s/lần
     pushState();
