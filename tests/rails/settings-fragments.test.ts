@@ -44,6 +44,20 @@ describe("settings fragments", () => {
     expect(mergeFeatures(prev, "rác", [demo, boom])).toEqual(prev);
   });
 
+  it("namespace chưa đăng ký ở bản này (nhánh khác/bản mới hơn) được giữ nguyên khi nạp và khi lưu", () => {
+    const f = loadFeatures({ demo: { on: true }, other: { secret: 1 } }, [demo]);
+    expect(f.other).toEqual({ secret: 1 });
+    expect(mergeFeatures(f, { demo: { minutes: 20 } }, [demo]).other).toEqual({ secret: 1 });
+    expect(loadFeatures({ other: "không phải object" }, [demo])).not.toHaveProperty("other");
+  });
+
+  it("không trả về chính đối tượng defaults (sửa tại chỗ không làm hỏng defaults)", () => {
+    const f = loadFeatures(undefined, [demo]);
+    expect(f.demo).not.toBe(demo.defaults);
+    (f.demo as { minutes: number }).minutes = 99;
+    expect(demo.defaults.minutes).toBe(15);
+  });
+
   it("fragmentOf trả đúng kiểu, thiếu thì defaults", () => {
     expect(fragmentOf({ features: {} }, demo)).toEqual(demo.defaults);
   });

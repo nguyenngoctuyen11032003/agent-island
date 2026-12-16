@@ -11,7 +11,7 @@ function fakeIpc(pre: string[] = []) {
   };
   return { ipc, handlers };
 }
-const deps = (ipc: IpcLike): RegistryDeps => ({ ipc, settings: () => ({}) as never, host: {} as never, sendIsland: vi.fn(), broadcast: vi.fn(), log: vi.fn() });
+const deps = (ipc: IpcLike, extra: Partial<RegistryDeps> = {}): RegistryDeps => ({ ipc, settings: () => ({}) as never, host: {} as never, sendIsland: vi.fn(), broadcast: vi.fn(), log: vi.fn(), onSettings: () => () => {}, ...extra });
 const def = (id: string, prefixes: string[], register: FeatureDef["register"]): FeatureDef => ({ id, prefixes, register });
 
 describe("ipc-registry", () => {
@@ -77,6 +77,50 @@ describe("ipc-registry", () => {
     expect(m).not.toBeNull();
     const inPreload = [...m![1]!.matchAll(/"([a-z-]+)"/g)].map((x) => x[1]).sort();
     expect(inPreload).toEqual(FEATURES.flatMap((f) => f.prefixes.map((p) => p.slice(0, -1))).sort());
+  });
+
+  it("handler ném lỗi → ghi log kèm id feature rồi ném tiếp cho renderer", async () => {
+    const { ipc, handlers } = fakeIpc();
+    const d = deps(ipc);
+    await registerFeatures([def("cal", ["calendar:"], (ctx) => ctx.handle("calendar:x", () => { throw new Error("hỏng"); }))], d);
+    expect(() => handlers.get("calendar:x")!({})).toThrow("hỏng");
+    expect(d.log).toHaveBeenCalledWith(expect.stringContaining("[cal]"));
+  });
+
+  it("đăng ký song song: một feature treo không chặn feature khác, quá hạn → lỗi timeout và không đăng ký thêm được", async () => {
+    const { ipc, handlers } = fakeIpc();
+    let late: (() => void) | undefined;
+    const t0 = Date.now();
+    const st = await registerFeatures([
+      def("slow", ["peeks:"], (ctx) => new Promise<void>((r) => { late = () => { try { ctx.handle("peeks:late", () => 0); } catch { /* đã hết hạn */ } r(); }; })),
+      def("fast", ["calendar:"], (ctx) => ctx.handle("calendar:a", () => 1)),
+    ], deps(ipc), { timeoutMs: 50 });
+    expect(Date.now() - t0).toBeLessThan(1000);
+    expect(st.fast?.ok).toBe(true);
+    expect(st.slow).toMatchObject({ ok: false, error: expect.stringMatching(/quá hạn|timeout/i) });
+    late!();
+    expect(handlers.has("peeks:late")).toBe(false);
+  });
+
+  it("onSettings: feature nhận (mới, cũ) khi cài đặt đổi; listener lỗi không ảnh hưởng listener khác", async () => {
+    const { ipc } = fakeIpc();
+    const subs = new Set<(n: unknown, p: unknown) => void>();
+    const d = deps(ipc, { onSettings: (cb) => { subs.add(cb as never); return () => subs.delete(cb as never); } });
+    const got: unknown[] = [];
+    await registerFeatures([
+      def("a", ["calendar:"], (ctx) => { ctx.onSettings(() => { throw new Error("x"); }); }),
+      def("b", ["peeks:"], (ctx) => { ctx.onSettings((n, p) => got.push([n, p])); }),
+    ], d);
+    for (const s of subs) s({ v: 2 }, { v: 1 });
+    expect(got).toEqual([[{ v: 2 }, { v: 1 }]]);
+  });
+
+  it("global.d.ts: IslandNsName khớp NAMESPACES của preload", () => {
+    const src = readFileSync("src/renderer/global.d.ts", "utf8");
+    const m = src.match(/type IslandNsName = ([^;]*);/);
+    expect(m).not.toBeNull();
+    const names = [...m![1]!.matchAll(/"([a-z-]+)"/g)].map((x) => x[1]).sort();
+    expect(names).toEqual(FEATURES.flatMap((f) => f.prefixes.map((p) => p.slice(0, -1))).sort());
   });
 
   it("stub rỗng của mọi feature đăng ký được mà không lỗi", async () => {
