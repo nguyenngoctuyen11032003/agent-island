@@ -40,6 +40,7 @@ export function Onboarding({ d, reload, done }: { d: D; reload(): void; done(): 
     <>
       <h1>{vi ? "Bạn muốn dùng gì?" : "What do you want to use?"}</h1>
       <p>{vi ? "Bật/tắt bất cứ lúc nào ở Cài đặt. Mỗi mục ghi rõ nó đọc gì." : "Toggle any time in Settings. Each item says exactly what it reads."}</p>
+      <div className="feats">
       {FEATURES.map((f) => {
         const [name, what, perm] = f[s.language];
         const on = s.modules[f.id] !== false;
@@ -51,6 +52,7 @@ export function Onboarding({ d, reload, done }: { d: D; reload(): void; done(): 
           </div>
         );
       })}
+      </div>
       <small>{vi ? "Lịch sử clipboard tắt mặc định (nhạy cảm); bật ở Cài đặt nếu cần." : "Clipboard history is off by default (sensitive); enable it in Settings if you want."}</small>
     </>,
     // 2: kết nối Claude Code
@@ -102,11 +104,11 @@ export function Onboarding({ d, reload, done }: { d: D; reload(): void; done(): 
   return (
     <div className="wz">
       <div className="wz-dots">{Array.from({ length: N }, (_, i) => <i key={i} className={i <= step ? "on" : ""} />)}</div>
-      <div className="body">{steps[step]}</div>
-      <div className="nav">
+      <div className="wz-scroll"><div className="wz-in" key={step}>{steps[step]}</div></div>
+      <div className="wz-foot"><div className="wz-in wz-nav">
         <button className="big ghost" onClick={() => (step === 0 ? done() : setStep(step - 1))}>{step === 0 ? (vi ? "Bỏ qua" : "Skip") : (vi ? "Quay lại" : "Back")}</button>
         <button className="big primary" onClick={() => (step === N - 1 ? done() : setStep(step + 1))}>{step === N - 1 ? (vi ? "Bắt đầu" : "Start") : (vi ? "Tiếp tục" : "Continue")}</button>
-      </div>
+      </div></div>
     </div>
   );
 }
