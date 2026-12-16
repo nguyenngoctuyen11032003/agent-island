@@ -1,10 +1,10 @@
 # Báo cáo cuối: hoàn thiện Agent Island (Prompt I, mục 7)
 
-Ngày: 2026-12-16. Viết lần đầu trên `main` ở `dd8ef59` (#51); cập nhật lần cuối trên `c0c4d05` (sau #64).
+Ngày: 2026-12-16. Viết lần đầu trên `main` ở `dd8ef59` (#51); cập nhật lần cuối trên `9c0553a` (sau #67).
 
-Kiểm trên `c0c4d05`, máy dev Windows 11:
+Kiểm trên `9c0553a`, máy dev Windows 11:
 - `npm run typecheck` đạt, `npm run build` đạt;
-- `npm test`: 1179/1179 đạt ngay lần đầu.
+- `npm test`: 1185/1185 đạt ngay lần đầu.
 
 Lần kiểm trước trên `f0d0c7f`: lần đầu 3/1173 test lỗi khi máy đang bận (chưa xác định test nào), chạy lại thì đạt hết; CI đạt.
 
@@ -17,7 +17,7 @@ Báo cáo tổng hợp từ các ghi chú đã có trong repo, không thêm kế
 
 ## 1. Đã làm
 
-Đợt hoàn thiện gồm 65 PR (#1–#65): 58 PR đã merge, 5 PR đóng vì trùng hoặc được thay (#3, #10, #26, #28, #30), 2 PR còn mở lúc viết: #61 (giọng đọc tiếng Việt đọc đúng số, tiền, viết tắt) và #65 (nhận dạng tiếng Việt chính xác hơn). Việc theo từng phần:
+Đợt hoàn thiện gồm 67 PR (#1–#67): 61 PR đã merge, 5 PR đóng vì trùng hoặc được thay (#3, #10, #26, #28, #30), 1 PR còn mở lúc viết: #61 (giọng đọc tiếng Việt đọc đúng số, tiền, viết tắt). Việc theo từng phần:
 
 | Phần | PR chính | Nội dung |
 |---|---|---|
@@ -34,7 +34,7 @@ Báo cáo tổng hợp từ các ghi chú đã có trong repo, không thêm kế
 | I: tích hợp | #32, #33, #34 | Nối phần main và renderer cho mọi agent: Codex, single-instance, phục hồi crash, toàn màn hình, quyền media, Ctrl hai lần, sửa tin cuối, icon và NSIS, phím tắt mặc định mới, nhắc họp trên island. |
 | Sau tích hợp | #37, #41, #43, #44, #45 | Không bỏ lỡ tin (VIP vượt Không làm phiền, OTP, nhắc lại); logo mới; hoạt ảnh chạy từng đợt, tiết kiệm pin, nút nhạc trên viên thuốc; giảm CPU renderer. |
 | Kiểm và tài liệu | #36, #35, #39, #42, #47, #49 | Test kiểm tra chéo (IPC, cài đặt, CSS, phím tắt, ưu tiên arbiter); README viết lại; kết quả E2E. |
-| Sau báo cáo đầu | #50, #52, #53, #54, #55, #57, #63, #64 | Nói trực tiếp với trợ lý: khung kiểu ChatGPT không bị dock cắt, không gửi/đọc tiếp sau khi bấm Kết thúc, không mất đầu câu (kể cả khi nói ngay lúc vừa bấm); gợi ý từ vựng cho whisper. Nút Sao chép trên island ghi được vào clipboard. Gỡ hook Codex không còn để lại `hooks.json` rỗng và bản sao lưu thừa. |
+| Sau báo cáo đầu | #50, #52–#55, #57, #63–#66 | Nói trực tiếp với trợ lý: khung kiểu ChatGPT không bị dock cắt, không gửi/đọc tiếp sau khi bấm Kết thúc, không mất đầu câu (kể cả khi nói ngay lúc vừa bấm); gợi ý từ vựng cho whisper. Nút Sao chép trên island ghi được vào clipboard. Nhận dạng tiếng Việt chính xác hơn: chỉnh VAD, đệm im lặng đầu câu, bíp báo mic sẵn sàng (#65). Gỡ hook Codex không còn để lại `hooks.json` rỗng và bản sao lưu thừa; trang Cài đặt Codex nhắc tin cậy hook bằng `/hooks` (#66). |
 | Phát hành thử | #56, #58, #59, #60 | `npm run dist`, ký thử manifest, cài/gỡ im lặng bản cài trên main; sửa lỗi `config.json` có BOM tìm thấy khi thử, rồi chạy lại để xác nhận. |
 | Sửa CI | #11, #25, #29, #38 | JSX trong vitest, dọn thư mục tạm bất đồng bộ cho Node 20, CI ownership bỏ qua nhánh ngoài A–H. |
 
@@ -58,13 +58,13 @@ Báo cáo tổng hợp từ các ghi chú đã có trong repo, không thêm kế
 | Phát hành bản 0.1.0 | Chưa | Chưa đẩy tag; `UPDATE_PUBLIC_KEY` còn trống, chưa có chứng chỉ Authenticode. Đây là việc của người phát hành (`docs/releases/PROCESS.md`). |
 | Trình cài đã ký số | ❌ | Chưa có chứng chỉ. SmartScreen sẽ cảnh báo. |
 | Cài/gỡ trên máy sạch, hai hộp thoại khi gỡ | ⚠️ | Đã cài/gỡ im lặng trên main sau tích hợp (#56, #60), dùng appId riêng để không đụng bản cài thật. Chưa thử trên máy sạch hay Windows Sandbox, chưa thử hai hộp thoại khi gỡ có giao diện. |
-| Phiên Codex thật qua hook | ⚠️ | Đã thấy SessionStart và UserPromptSubmit. PreToolUse, PermissionRequest, Stop, SessionEnd với lượt chạy thành công chưa thử: cần tin cậy hook bằng `/hooks` trên `~/.codex` thật. |
+| Phiên Codex thật qua hook | ⚠️ | Đã thấy SessionStart và UserPromptSubmit. PreToolUse, PermissionRequest, Stop, SessionEnd với lượt chạy thành công chưa thử: cần tin cậy hook bằng `/hooks` trên `~/.codex` thật. Từ #66, trang Cài đặt nhắc việc này; app không biết hook đã được tin cậy hay chưa. |
 | Bật/tắt Wi-Fi và Bluetooth | ⚠️ | Chỉ đọc trạng thái. Bật/tắt thật sẽ cắt mạng của máy đang chạy kiểm thử. |
 | Peek sạc, thiết bị âm thanh | ⚠️ | Cần thao tác tay (rút sạc, cắm tai nghe). |
 | Ảnh bìa, lời chạy theo nhạc, nút nhạc trên viên thuốc | ⚠️ | Có code và test; chưa thử khi đang phát nhạc thật. |
 | Nhắc họp và tin VIP vượt Không làm phiền | ⚠️ | Có test; chưa chạy thật trong lúc bật Không làm phiền. |
 | Tiết kiệm pin khi rút sạc thật | ⚠️ | Có test luật bật/tắt. CPU đã đo khi cắm sạc, ép chế độ; chưa rút sạc thật. |
-| Giọng nói với mic và giọng thật | ⚠️ | Mới đo bằng câu TTS làm méo. |
+| Giọng nói với mic và giọng thật | ⚠️ | Mới đo bằng giọng tổng hợp: #65 đo 24 câu lệnh do Piper đọc, WER khi nói ngay giảm từ 10,1% xuống 6,3%, 6 bản ghi chỉ có tiếng ồn không ra chữ. Chưa đo với mic và giọng người thật. |
 | Phím Esc thật (sự kiện `Interrupt`), app Claude desktop đang chạy | ⚠️ | Chưa có phiên tương tác để thử (`NOTES/hardening-report.md` mục 3). |
 | macOS | ⚠️ | Có code, không có máy Mac để kiểm; không tuyên bố hỗ trợ. |
 | Email, Telegram, ghi chép cuộc họp, phát hiện chia sẻ màn hình | ❌ | Ngoài phạm vi. Cần OAuth hoặc khoá của người dùng, hoặc không có API đáng tin. |
