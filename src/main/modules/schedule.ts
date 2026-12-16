@@ -1,0 +1,82 @@
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { DATA_DIR } from "../paths";
+import { redact } from "../../core/redact";
+import type { MainModule, ModuleContext } from "./host";
+
+/**
+ * Lịch nhắc / lịch "hỏi Claude" do bạn xác nhận từ trợ lý. Lưu cục bộ ~/.agent-island/schedules.json.
+ * Chỉ chạy khi app đang mở (không có dịch vụ nền): nếu tắt app đúng giờ, lần mở sau sẽ báo "bỏ lỡ".
+ */
+const FILE = join(DATA_DIR, "schedules.json");
+
+export interface ScheduleItem { id: number; kind: "remind" | "ask"; at: number; text: string; repeat: "none" | "daily"; createdAt: number }
+export interface DueItem { id: number; kind: "remind" | "ask"; text: string; firedAt: number; late: boolean; answer?: string; pending?: boolean; error?: string }
+export interface ScheduleState { items: ScheduleItem[]; due: DueItem[] }
+
+export function createSchedule(askOnce: (question: string) => Promise<string>) {
+  let items: ScheduleItem[] = [];
+  let due: DueItem[] = [];
+  let nextId = 1;
+  let ctx: ModuleContext | undefined;
+  let timer: NodeJS.Timeout | undefined;
+  try { if (existsSync(FILE)) { const j = JSON.parse(readFileSync(FILE, "utf8")); items = j.items ?? []; nextId = Math.max(0, ...items.map((i: ScheduleItem) => i.id)) + 1; } } catch { items = []; }
+  const save = () => { try { writeFileSync(FILE, JSON.stringify({ items })); } catch { /* bỏ qua */ } };
+
+  const publish = () => {
+    if (!ctx) return;
+    ctx.setData({ items: [...items].sort((a, b) => a.at - b.at), due } satisfies ScheduleState);
+    const live = new Set<string>();
+    for (const d of due) {
+      const key = `due:${d.id}:${d.firedAt}`;
+      live.add(key);
+      ctx.emit({ key, priority: 3, persistent: true, createdAt: d.firedAt, summary: { icon: "bell", text: d.pending ? "Đang hỏi Claude…" : d.text.slice(0, 60), sub: d.answer?.slice(0, 80), tone: "warn" }, data: { dueId: d.id } });
+    }
+    for (const k of prevKeys) if (!live.has(k)) ctx.remove(k);
+    prevKeys = live;
+  };
+  let prevKeys = new Set<string>();
+
+  const arm = () => {
+    clearTimeout(timer);
+    const first = items.reduce<number | undefined>((m, i) => (m === undefined || i.at < m ? i.at : m), undefined);
+    if (first === undefined) return;
+    timer = setTimeout(fire, Math.min(2_000_000_000, Math.max(250, first - Date.now())));
+  };
+
+  async function fire() {
+    const now = Date.now();
+    const ready = items.filter((i) => i.at <= now + 500);
+    for (const it of ready) {
+      const late = now - it.at > 120_000;
+      const d: DueItem = { id: it.id, kind: it.kind, text: it.text, firedAt: now, late, pending: it.kind === "ask" };
+      due.push(d);
+      if (it.repeat === "daily") it.at += 86_400_000 * Math.max(1, Math.ceil((now - it.at + 1) / 86_400_000));
+      else items = items.filter((x) => x.id !== it.id);
+      ctx?.chime("done");
+      if (it.kind === "ask") {
+        void askOnce(it.text).then((a) => { d.answer = a; }, (e: Error) => { d.error = e.message; d.answer = `Không hỏi được: ${e.message}`; }).finally(() => { d.pending = false; publish(); });
+      }
+    }
+    save(); publish(); arm();
+  }
+
+  const mod: MainModule & {
+    add(a: { kind: "remind" | "ask"; at: number; text: string; repeat?: "none" | "daily" }): ScheduleItem;
+    remove(id: number): void; dismiss(id: number, firedAt: number): void; list(): ScheduleItem[];
+  } = {
+    id: "schedule",
+    requiredPermissions: ["Không cần quyền hệ điều hành. Lịch lưu trong ~/.agent-island/schedules.json; lịch “hỏi Claude” gửi câu hỏi đã duyệt tới Claude đúng giờ"],
+    start(c) { ctx = c; publish(); arm(); if (items.some((i) => i.at <= Date.now())) void fire(); },
+    stop() { clearTimeout(timer); ctx = undefined; },
+    add(a) {
+      const it: ScheduleItem = { id: nextId++, kind: a.kind, at: a.at, text: redact(a.text), repeat: a.repeat ?? "none", createdAt: Date.now() };
+      items.push(it); save(); publish(); arm();
+      return it;
+    },
+    remove(id) { items = items.filter((i) => i.id !== id); save(); publish(); arm(); },
+    dismiss(id, firedAt) { due = due.filter((d) => !(d.id === id && d.firedAt === firedAt)); publish(); },
+    list: () => items,
+  };
+  return mod;
+}

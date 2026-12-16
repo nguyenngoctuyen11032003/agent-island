@@ -1,0 +1,111 @@
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { dirname } from "node:path";
+import type { IslandAction } from "../core/actions";
+
+export type { ActionState, ChatAction, ChatMessage, Conversation, ConversationSummary } from "../core/chat-types";
+import type { ActionState, ChatAction, ChatMessage, Conversation, ConversationSummary } from "../core/chat-types";
+
+export const MAX_CONVERSATIONS = 60;
+export const MAX_MESSAGES = 200;
+const MAX_CONTENT = 24_000;
+
+export const titleFrom = (text: string) => {
+  const t = text.replace(/\s+/g, " ").trim();
+  return t.length > 48 ? t.slice(0, 47).trimEnd() + "…" : t || "Cuộc trò chuyện mới";
+};
+
+/** Các cuộc trò chuyện của khung Chat: lưu cục bộ (~/.agent-island), ghi nguyên tử, có giới hạn số lượng. */
+export class ChatStore {
+  private convs = new Map<string, Conversation>();
+  private timer?: NodeJS.Timeout;
+
+  constructor(private file: string | null = null, private writeDelayMs = 400) { this.load(); }
+
+  private load() {
+    if (!this.file) return;
+    try {
+      const arr = JSON.parse(readFileSync(this.file, "utf8")) as Conversation[];
+      for (const c of arr) if (c && typeof c.id === "string" && Array.isArray(c.messages)) this.convs.set(c.id, c);
+    } catch { /* chưa có hoặc hỏng: bắt đầu trống, không làm sập app */ }
+  }
+
+  /** Ghi tạm rồi đổi tên: tắt máy giữa chừng không làm hỏng file cũ. */
+  flush() {
+    clearTimeout(this.timer);
+    if (!this.file) return;
+    try {
+      mkdirSync(dirname(this.file), { recursive: true });
+      const tmp = `${this.file}.tmp`;
+      writeFileSync(tmp, JSON.stringify([...this.convs.values()]));
+      renameSync(tmp, this.file);
+    } catch { /* đĩa lỗi: bỏ qua */ }
+  }
+
+  private dirty() { clearTimeout(this.timer); this.timer = setTimeout(() => this.flush(), this.writeDelayMs); }
+
+  list(): ConversationSummary[] {
+    return [...this.convs.values()].sort((a, b) => b.updatedAt - a.updatedAt).map((c) => ({
+      id: c.id, title: c.title, updatedAt: c.updatedAt, count: c.messages.length,
+      preview: c.messages.filter((m) => !m.error).at(-1)?.content.replace(/\s+/g, " ").slice(0, 80) ?? "",
+    }));
+  }
+
+  get(id: string) { return this.convs.get(id); }
+
+  create(now = Date.now()): Conversation {
+    const c: Conversation = { id: randomUUID(), title: "Cuộc trò chuyện mới", createdAt: now, updatedAt: now, messages: [] };
+    this.convs.set(c.id, c);
+    // Giữ tối đa MAX_CONVERSATIONS: bỏ cái cũ nhất.
+    if (this.convs.size > MAX_CONVERSATIONS) {
+      const oldest = [...this.convs.values()].sort((a, b) => a.updatedAt - b.updatedAt)[0]!;
+      if (oldest.id !== c.id) this.convs.delete(oldest.id);
+    }
+    this.dirty();
+    return c;
+  }
+
+  append(id: string, m: Omit<ChatMessage, "id" | "ts"> & { ts?: number }): ChatMessage | null {
+    const c = this.convs.get(id);
+    if (!c) return null;
+    const msg: ChatMessage = { ...m, id: randomUUID(), ts: m.ts ?? Date.now(), content: m.content.slice(0, MAX_CONTENT) };
+    c.messages.push(msg);
+    if (c.messages.length > MAX_MESSAGES) c.messages.splice(0, c.messages.length - MAX_MESSAGES);
+    c.updatedAt = msg.ts;
+    if (m.role === "user" && c.messages.filter((x) => x.role === "user").length === 1) c.title = titleFrom(m.content);
+    this.dirty();
+    return msg;
+  }
+
+  /** Cập nhật nội dung/hành động của một tin (khi mô hình trả lời xong). */
+  update(id: string, msgId: string, patch: Partial<Pick<ChatMessage, "content" | "error" | "actions">>): boolean {
+    const m = this.convs.get(id)?.messages.find((x) => x.id === msgId);
+    if (!m) return false;
+    if (patch.content !== undefined) m.content = patch.content.slice(0, MAX_CONTENT);
+    if (patch.error !== undefined) m.error = patch.error;
+    if (patch.actions !== undefined) m.actions = patch.actions;
+    this.convs.get(id)!.updatedAt = Date.now();
+    this.dirty();
+    return true;
+  }
+
+  setActionState(id: string, msgId: string, index: number, state: ActionState, note?: string): boolean {
+    const a = this.convs.get(id)?.messages.find((x) => x.id === msgId)?.actions?.[index];
+    if (!a) return false;
+    a.state = state;
+    if (note !== undefined) a.note = note;
+    this.dirty();
+    return true;
+  }
+
+  rename(id: string, title: string): boolean {
+    const c = this.convs.get(id);
+    const t = title.replace(/\s+/g, " ").trim().slice(0, 80);
+    if (!c || !t) return false;
+    c.title = t; this.dirty();
+    return true;
+  }
+
+  remove(id: string): boolean { const ok = this.convs.delete(id); if (ok) this.dirty(); return ok; }
+  clear() { this.convs.clear(); this.dirty(); }
+}

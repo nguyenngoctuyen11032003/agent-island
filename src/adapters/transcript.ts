@@ -1,0 +1,62 @@
+import { closeSync, fstatSync, openSync, readSync } from "node:fs";
+
+/** Thống kê đọc từ transcript JSONL. Chỉ đọc, đọc tăng dần theo offset. TODO: định dạng có thể đổi theo phiên bản Claude Code. */
+export interface TranscriptStats {
+  tokens: number;
+  title?: string;
+}
+
+interface Cursor {
+  offset: number;
+  carry: string;
+  tokens: number;
+  seenMsg: Set<string>;
+  title?: string;
+}
+
+export class TranscriptReader {
+  private cursors = new Map<string, Cursor>();
+
+  read(path: string): TranscriptStats | null {
+    let fd: number;
+    try { fd = openSync(path, "r"); } catch { return null; }
+    try {
+      const size = fstatSync(fd).size;
+      const c = this.cursors.get(path) ?? { offset: 0, carry: "", tokens: 0, seenMsg: new Set<string>() };
+      if (size < c.offset) { c.offset = 0; c.carry = ""; c.tokens = 0; c.seenMsg.clear(); }
+      while (c.offset < size) {
+        const len = Math.min(1 << 20, size - c.offset);
+        const buf = Buffer.alloc(len);
+        readSync(fd, buf, 0, len, c.offset);
+        c.offset += len;
+        const text = c.carry + buf.toString("utf8");
+        const lines = text.split("\n");
+        c.carry = lines.pop() ?? "";
+        for (const line of lines) parseLine(line, c);
+      }
+      this.cursors.set(path, c);
+      return { tokens: c.tokens, title: c.title };
+    } catch {
+      return null;
+    } finally {
+      closeSync(fd);
+    }
+  }
+
+  forget(path: string) { this.cursors.delete(path); }
+}
+
+function parseLine(line: string, c: Cursor) {
+  if (!line.includes('"usage"') && !line.includes('"ai-title"')) return; // tránh parse thừa
+  let o: any;
+  try { o = JSON.parse(line); } catch { return; }
+  if (o?.type === "ai-title" && typeof o.aiTitle === "string") c.title = o.aiTitle;
+  if (o?.type === "assistant" && o.message?.usage) {
+    const id: string = o.message.id ?? o.uuid ?? "";
+    // Một message API có thể xuất hiện nhiều dòng (mỗi content block): chỉ tính một lần.
+    if (id && c.seenMsg.has(id)) return;
+    if (id) c.seenMsg.add(id);
+    const u = o.message.usage;
+    c.tokens += (u.input_tokens ?? 0) + (u.output_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0);
+  }
+}

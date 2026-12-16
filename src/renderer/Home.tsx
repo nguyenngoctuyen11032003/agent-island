@@ -1,0 +1,150 @@
+import type { Snapshot } from "../core/types";
+import { MediaCard, type MediaState } from "./MediaTab";
+import { PermCard } from "./Notice";
+import type { View } from "./Expanded";
+import { Countdown } from "./Chips";
+import { actionText, elapsed, duration, SOURCE_LABEL, ACTIVE_ORDER } from "./format";
+import { useT } from "./i18n";
+import { AgentAvatar, FocusIcon, Icon } from "./icons";
+import type { SystemState } from "./SystemTab";
+import { Wave } from "./Wave";
+
+interface Pomo { mode: "idle" | "focus" | "break" | "timer"; endsAt: number; totalMs: number; label?: string }
+interface Sched { items: Array<{ id: number; kind: string; at: number; text: string; repeat: string }>; due: Array<{ id: number; kind: string; text: string; firedAt: number; late: boolean; answer?: string; pending?: boolean }> }
+interface CallData { apps: Array<{ app: string; kind: "mic" | "cam"; since: number }> }
+
+function Ring({ pct, children }: { pct: number; children: React.ReactNode }) {
+  const r = 26, c = 2 * Math.PI * r;
+  return (
+    <div className="ring">
+      <svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r={r} className="ring-bg" /><circle cx="32" cy="32" r={r} className="ring-fg" strokeDasharray={c} strokeDashoffset={c * (1 - pct)} transform="rotate(-90 32 32)" /></svg>
+      <div className="ring-in">{children}</div>
+    </div>
+  );
+}
+
+/** Trang chủ: chỉ gồm các thẻ đang có dữ liệu thật. Không có gì thì chỉ có đồng hồ và gợi ý. */
+export function Home({ snap, now, openView, setToast }: { snap: Snapshot; now: number; openView(v: View, detailId?: string): void; setToast?(m: string): void }) {
+  const t = useT();
+  const lang = snap.settings.language;
+  const mods = snap.settings.modules;
+  const on = (id: string) => mods[id] !== false;
+  const mediaRaw = on("media") ? (snap.data.media as MediaState | undefined) : undefined;
+  // Tạm dừng quá 10 phút thì coi như xong, ẩn thẻ (phát lại sẽ tự hiện).
+  const media = mediaRaw && (mediaRaw.status === "Playing" || now - mediaRaw.at < 600_000) ? mediaRaw : undefined;
+  const call = on("calls") ? (snap.data.calls as CallData | undefined) : undefined;
+  const pomo = on("pomodoro") ? (snap.data.pomodoro as Pomo | undefined) : undefined;
+  const sched = snap.data.schedule as Sched | undefined;
+  const sys = on("system") ? (snap.data.system as SystemState | undefined) : undefined;
+
+  const live = on("agents") ? snap.sessions.filter((s) => !s.hidden && s.state !== "ended").sort((a, b) => ACTIVE_ORDER.indexOf(a.state) - ACTIVE_ORDER.indexOf(b.state) || b.startedAt - a.startedAt) : [];
+  const perms = on("agents") ? snap.permissions : [];
+  const sysAlert = !!sys && (sys as SystemState & { hot?: boolean }).hot === true;
+  const nextSched = sched?.items.slice().sort((a, b) => a.at - b.at)[0];
+  const due = sched?.due ?? [];
+  const inCall = !!call && call.apps.length > 0;
+  const timer = !!pomo && pomo.mode !== "idle";
+
+  const cards = [due.length, perms.length, live.length, media ? 1 : 0, inCall ? 1 : 0, timer ? 1 : 0, sysAlert ? 1 : 0, nextSched ? 1 : 0].reduce((a, b) => a + b, 0);
+
+  const focus = async (id: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    const r = await window.island.invoke<{ ok: boolean; message: string }>("session:focus", id);
+    if (!r.ok || r.message) setToast?.(r.message || (r.ok ? "" : "!"));
+  };
+
+  if (cards === 0) {
+    const d = new Date(now);
+    return (
+      <div className="home-empty">
+        <div className="clock">{d.toLocaleTimeString(lang === "vi" ? "vi-VN" : "en-US", { hour: "2-digit", minute: "2-digit" })}</div>
+        <div className="sub">{d.toLocaleDateString(lang === "vi" ? "vi-VN" : "en-US", { weekday: "long", day: "numeric", month: "long" })}</div>
+        <div className="hint">{t("nothingNow")}<small>{t("nothingHint")}</small></div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="home">
+      {due.map((d) => (
+        <section key={`${d.id}-${d.firedAt}`} className="card due-card">
+          <div className="row-line">
+            <span className="gicon warn"><Icon name={d.kind === "ask" ? "sparkle" : "bell"} size={16} /></span>
+            <div className="grow"><div className="title">{d.text}</div>{d.late && <div className="sub">{t("late")} · {new Date(d.firedAt).toLocaleTimeString(lang === "vi" ? "vi-VN" : "en-US", { hour: "2-digit", minute: "2-digit" })}</div>}</div>
+            <button className="btn primary small" onClick={() => window.island.invoke("schedule:dismiss", d.id, d.firedAt)}>{t("dueDone")}</button>
+          </div>
+          {d.kind === "ask" && (d.pending ? <span className="dots"><i /><i /><i /></span> : d.answer && <div className="answer sens">{d.answer}</div>)}
+        </section>
+      ))}
+
+      {perms.map((p) => {
+        const owner = snap.sessions.find((x) => x.id === p.sessionId);
+        return <section key={p.id} className="card perm-card"><div className="title">{owner?.displayName ?? "?"}: {p.tool}</div><PermCard perm={p} /></section>;
+      })}
+
+      {inCall && (
+        <section className="card call-card">
+          <div className="row-line">
+            <span className="gicon danger pulse"><Icon name={call!.apps.some((a) => a.kind === "cam") ? "camera" : "mic"} size={16} /></span>
+            <div className="grow"><div className="title">{t("callNow")}</div><div className="sub">{[...new Set(call!.apps.map((a) => a.app))].join(", ")}</div></div>
+            <span className="time">{duration(now - Math.min(...call!.apps.map((a) => a.since)))}</span>
+            <Wave active color="#ff6a6a" bars={4} size={18} />
+          </div>
+          <div className="sub">{t("dnd")}</div>
+        </section>
+      )}
+
+      {media && <MediaCard m={media} now={now} />}
+
+      {timer && pomo && (
+        <section className="card timer-card">
+          <Ring pct={Math.max(0, Math.min(1, 1 - (pomo.endsAt - now) / pomo.totalMs))}>
+            <Icon name={pomo.mode === "focus" ? "focus" : pomo.mode === "break" ? "coffee" : "timer"} size={16} />
+          </Ring>
+          <div className="grow">
+            <div className="big-time"><Countdown to={pomo.endsAt} now={now} /></div>
+            <div className="sub">{pomo.mode === "focus" ? t("pomodoro") : pomo.mode === "break" ? t("startBreak") : pomo.label ?? t("timer")}</div>
+          </div>
+          <button className="btn small" onClick={() => window.island.invoke("pomodoro:cancel")}>{t("cancel")}</button>
+        </section>
+      )}
+
+      {live.length > 0 && (
+        <section className="card agents-card">
+          <div className="card-head"><Icon name="agent" size={13} /><span>{t("agents")}</span><span className="grow" /><button className="link" onClick={() => openView("agents")}>{t("seeAll")}</button></div>
+          <ul className="rows">
+            {live.slice(0, 4).map((s) => (
+              <li key={s.id} className={`row agent-row ${s.state}`} onClick={() => openView("agents", s.id)}>
+                <AgentAvatar state={s.state} label={t(s.state)} source={s.source} />
+                <div className="grow">
+                  <div className="title"><span className="nm">{s.displayName}</span>{(s.source === "codex" || s.source === "unknown") && <span className="src">{SOURCE_LABEL[s.source]}</span>}</div>
+                  <div className="sub sens">{actionText(s, now, t)}</div>
+                </div>
+                <span className="time">{elapsed(s, now)}</span>
+                <button className="icon-btn round" onClick={(e) => focus(s.id, e)} title={t("focus")} aria-label={t("focus")}><FocusIcon size={15} /></button>
+              </li>
+            ))}
+          </ul>
+          {live.length > 4 && <div className="sub">+{live.length - 4}</div>}
+        </section>
+      )}
+
+      {sysAlert && sys && (
+        <section className="card sys-card" onClick={() => openView("system")}>
+          <div className="row-line">
+            <span className="gicon danger"><Icon name="system" size={16} /></span>
+            <div className="grow"><div className="title">{t("system")}</div><div className="sub">CPU {sys.cpu}% · RAM {sys.ramUsedPct}%{sys.battery ? ` · ${t("battery")} ${sys.battery.pct}%` : ""}</div></div>
+            <Icon name="chev" size={14} />
+          </div>
+        </section>
+      )}
+
+      {nextSched && (
+        <section className="card mini-card" onClick={() => openView("timer")}>
+          <span className="gicon"><Icon name="calendar" size={15} /></span>
+          <div className="grow"><div className="sub">{t("upcoming")}</div><div className="title">{new Date(nextSched.at).toLocaleTimeString(lang === "vi" ? "vi-VN" : "en-US", { hour: "2-digit", minute: "2-digit" })} · {nextSched.text}</div></div>
+        </section>
+      )}
+    </div>
+  );
+}

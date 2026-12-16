@@ -1,0 +1,85 @@
+import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { dispositionName, Shelf, SHARE_LIFETIME_MS } from "../src/main/shelf";
+
+let dir = "";
+let shelf: Shelf;
+beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "shelf-")); shelf = new Shelf(join(dir, "shelf.json"), () => "127.0.0.1"); });
+afterEach(() => { shelf.stop(); rmSync(dir, { recursive: true, force: true }); });
+const file = (name: string, content = "hello") => { const p = join(dir, name); writeFileSync(p, content); return p; };
+
+describe("kệ", () => {
+  it("thêm tệp/thư mục, bỏ qua trùng, đường dẫn tương đối hoặc không tồn tại", () => {
+    const a = file("a.txt");
+    mkdirSync(join(dir, "sub"));
+    expect(shelf.add([a, a, "relative.txt", join(dir, "nope.txt"), join(dir, "sub")]).map((i) => i.name).sort()).toEqual(["a.txt", "sub"]);
+    expect(shelf.list().find((i) => i.name === "sub")!.dir).toBe(true);
+  });
+  it("lưu qua lần mở lại; tệp bị xóa được đánh dấu missing", () => {
+    const a = file("a.txt");
+    shelf.add([a]);
+    rmSync(a);
+    const again = new Shelf(join(dir, "shelf.json"));
+    expect(again.list()).toHaveLength(1);
+    expect(again.list()[0]!.missing).toBe(true);
+  });
+  it("giới hạn 50 mục; remove/clear", () => {
+    const paths = Array.from({ length: 60 }, (_, i) => file(`f${i}.txt`));
+    shelf.add(paths);
+    expect(shelf.list()).toHaveLength(50);
+    shelf.remove(shelf.list()[0]!.id);
+    expect(shelf.list()).toHaveLength(49);
+    shelf.clear();
+    expect(shelf.list()).toHaveLength(0);
+  });
+  it("tên tải về an toàn", () => {
+    expect(dispositionName('a"b;c.txt')).toContain('filename="a_b_c.txt"');
+    expect(dispositionName("Báo cáo.pdf")).toContain("filename*=UTF-8''B%C3%A1o%20c%C3%A1o.pdf");
+    expect(dispositionName("x\r\nSet-Cookie: a=b")).not.toMatch(/[\r\n]/);
+  });
+});
+
+describe("chia sẻ cho điện thoại (HTTP thật)", () => {
+  it("trang + tải về đúng nội dung; liên kết 10 phút", async () => {
+    shelf.add([file("báo cáo.txt", "nội dung")]);
+    const info = await shelf.share(shelf.list()[0]!.id);
+    expect(info.expiresAt - Date.now()).toBeLessThanOrEqual(SHARE_LIFETIME_MS);
+    expect(info.qr.startsWith("<svg")).toBe(true);
+    const page = await (await fetch(info.url)).text();
+    expect(page).toContain("báo cáo.txt");
+    const dl = await fetch(info.url + "/download");
+    expect(dl.status).toBe(200);
+    expect(await dl.text()).toBe("nội dung");
+    expect(dl.headers.get("content-disposition")).toContain("attachment");
+  });
+  it("ký tự đặc biệt trong tên bị thoát trong trang (không XSS)", async () => {
+    shelf.add([file("a&b'c&lt;.txt")]);
+    const info = await shelf.share(shelf.list()[0]!.id);
+    const page = await (await fetch(info.url)).text();
+    expect(page).toContain("a&amp;b&#39;c&amp;lt;.txt");
+    expect(page).not.toContain("a&b'c");
+  });
+  it("sai token 404; thư mục không gửi được; xóa mục thì liên kết chết và máy chủ đóng", async () => {
+    mkdirSync(join(dir, "d"));
+    shelf.add([join(dir, "d"), file("a.txt")]);
+    const [aItem, dItem] = [shelf.list().find((i) => i.name === "a.txt")!, shelf.list().find((i) => i.name === "d")!];
+    await expect(shelf.share(dItem.id)).rejects.toThrow();
+    const info = await shelf.share(aItem.id);
+    expect((await fetch(new URL(info.url).origin + "/s/wrongtoken0000000000")).status).toBe(404);
+    expect((await fetch(info.url, { method: "POST" })).status).toBe(405);
+    shelf.remove(aItem.id);
+    expect(shelf.activeShares).toBe(0);
+    await expect(fetch(info.url)).rejects.toThrow();
+  });
+  it("tệp bị xóa sau khi chia sẻ thì trả 410, không lộ đường dẫn", async () => {
+    const p = file("gone.txt");
+    shelf.add([p]);
+    const info = await shelf.share(shelf.list()[0]!.id);
+    rmSync(p);
+    const r = await fetch(info.url + "/download");
+    expect(r.status).toBe(410);
+    expect(await r.text()).not.toContain(dir);
+  });
+});

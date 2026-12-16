@@ -1,0 +1,401 @@
+import { createContext, useContext, useEffect, useState } from "react";
+import type { ModuleInfo } from "../core/types";
+import { t as tr, type Lang } from "./i18n";
+import { Icon } from "./icons";
+import { Onboarding } from "./Onboarding";
+import { PhoneSection } from "./PhoneSection";
+import { ThemePicker } from "./ThemePicker";
+import { HotkeyInput } from "./HotkeyInput";
+import logoUrl from "./logo.png";
+
+interface S {
+  port: number; sound: boolean; collapseSec: number; staleSec: number; storePrompt: boolean; hiddenProjects: string[];
+  projectNames: Record<string, string>; hotkey: string; autostart: boolean; display: "primary" | "cursor" | number;
+  approveFromIsland: boolean; notchOffset: number; language: Lang; accent: string; modules: Record<string, boolean>;
+  privacyMode: boolean; hideFromCapture: boolean; cpuThreshold: number; ramThreshold: number; notesDir: string;
+  focusMinutes: number; breakMinutes: number; assistantModel: string; assistantHotkey: string; liveHotkey: string; assistantWithAgents: boolean; assistantDailyTokens: number;
+  launcherHotkey: string; onboarded: boolean; theme: string; assistantProvider: "cli" | "api"; voiceLang: "vi" | "en"; voiceHotkey: string; speak: boolean; bargeIn?: boolean; assistantWeb: boolean;
+  glass: boolean; glassBlur: number; glassTint: number; glassShine: number; artTint: boolean;
+}
+interface Data { settings: S; displays: Array<{ id: number; label: string }>; hooks: { installed: boolean; error?: string; codex: "on" | "off" | "missing" | "unreadable" }; projects: string[]; moduleInfo: Record<string, ModuleInfo>; hasApiKey: boolean; hotkeyFailed?: string[] }
+
+/** Biểu tượng kiểu ứng dụng iOS cho từng tính năng: ô bo tròn có gradient riêng. */
+const MOD_ICON: Record<string, { icon: string; c1: string; c2: string }> = {
+  agents: { icon: "agent", c1: "#5ab0ff", c2: "#2f6bff" }, media: { icon: "music", c1: "#ff6b8b", c2: "#e8325c" },
+  calls: { icon: "phone", c1: "#4fe08a", c2: "#1fae5b" }, system: { icon: "system", c1: "#8e9bb0", c2: "#56627a" },
+  pomodoro: { icon: "timer", c1: "#ffb347", c2: "#ff7a1a" }, notes: { icon: "note", c1: "#ffd75e", c2: "#f0a91c" },
+  clipboard: { icon: "clip", c1: "#9c8cff", c2: "#5b4be0" }, assistant: { icon: "sparkle", c1: "#c38bff", c2: "#5b7cff" },
+};
+export function AppIcon({ id }: { id: string }) {
+  if (id === "assistant") return <span className="app-ic logo-ic" aria-hidden="true"><img src={logoUrl} alt="" width={32} height={32} /></span>;
+  const m = MOD_ICON[id] ?? { icon: "grid", c1: "#8e9bb0", c2: "#56627a" };
+  return <span className="app-ic" style={{ ["--c1" as string]: m.c1, ["--c2" as string]: m.c2 }} aria-hidden="true"><Icon name={m.icon} size={17} /></span>;
+}
+const MODULES: Array<{ id: string; vi: string; en: string; desc: { vi: string; en: string } }> = [
+  { id: "agents", vi: "Agent Claude", en: "Claude agents", desc: { vi: "Theo dõi Claude Code: CLI, VS Code, app.", en: "Track Claude Code: CLI, VS Code, app." } },
+  { id: "media", vi: "Nhạc / video", en: "Music / video", desc: { vi: "Thẻ nhạc và nút điều khiển, chỉ hiện khi đang phát.", en: "Now-playing card, shown only while playing." } },
+  { id: "calls", vi: "Cuộc gọi / họp", en: "Calls / meetings", desc: { vi: "Nhận biết mic/camera đang dùng, tự bật Không làm phiền.", en: "Detects mic/camera use, auto Do Not Disturb." } },
+  { id: "system", vi: "Hiệu năng máy", en: "System", desc: { vi: "CPU, RAM, pin, ổ đĩa; cảnh báo khi quá tải.", en: "CPU, RAM, battery, disk; overload alerts." } },
+  { id: "pomodoro", vi: "Đồng hồ tập trung", en: "Focus timer", desc: { vi: "Pomodoro và hẹn giờ; tập trung = Không làm phiền.", en: "Pomodoro and timers; focus = Do Not Disturb." } },
+  { id: "notes", vi: "Ghi chú nhanh", en: "Quick notes", desc: { vi: "Lưu file Markdown vào thư mục bạn chọn.", en: "Save Markdown files to a folder you choose." } },
+  { id: "clipboard", vi: "Lịch sử clipboard", en: "Clipboard history", desc: { vi: "Chỉ trong bộ nhớ, xóa sau 24 giờ.", en: "In memory only, cleared after 24 h." } },
+  { id: "assistant", vi: "Trợ lý Claude + giọng nói", en: "Claude assistant + voice", desc: { vi: "Hỏi đáp, đặt lịch bằng chat hoặc giọng nói.", en: "Q&A and scheduling by chat or voice." } },
+];
+
+
+type Page = "general" | "features" | "assistant" | "voice" | "notify" | "privacy" | "advanced";
+/** Mỗi mục có ô icon màu riêng như Cài đặt của iPhone: nhìn màu là nhận ra trang. */
+const NAV: Array<{ id: Page; icon: string; vi: string; en: string; c1: string; c2: string }> = [
+  { id: "general", icon: "palette", vi: "Chung", en: "General", c1: "#9aa3b2", c2: "#5f6878" },
+  { id: "features", icon: "grid", vi: "Tính năng", en: "Features", c1: "#5ab0ff", c2: "#2f6bff" },
+  { id: "assistant", icon: "chat", vi: "Trợ lý", en: "Assistant", c1: "#c38bff", c2: "#6b5bff" },
+  { id: "voice", icon: "mic", vi: "Giọng nói", en: "Voice", c1: "#ff6b8b", c2: "#e8325c" },
+  { id: "notify", icon: "bell", vi: "Thông báo & tập trung", en: "Notifications & focus", c1: "#ff8a65", c2: "#f0452b" },
+  { id: "privacy", icon: "shield", vi: "Riêng tư & dữ liệu", en: "Privacy & data", c1: "#4fe08a", c2: "#1fae5b" },
+  { id: "advanced", icon: "gear", vi: "Nâng cao", en: "Advanced", c1: "#8e9bb0", c2: "#4a5468" },
+];
+
+function Group({ title, children }: { title?: string; children: React.ReactNode }) {
+  return <section className="grp">{title && <h3>{title}</h3>}<div className="card-box">{children}</div></section>;
+}
+/** Tên của hàng hiện tại: công tắc / ô nhập trong hàng dùng làm nhãn cho trình đọc màn hình. */
+const RowTitle = createContext("");
+function Row({ title, desc, children, stack, tip, icon }: { title: string; desc?: React.ReactNode; children?: React.ReactNode; stack?: boolean; tip?: string; icon?: React.ReactNode }) {
+  return (
+    <RowTitle.Provider value={title}>
+    <div className={`srow ${stack ? "stack" : ""}`} title={tip}>
+      {icon}
+      <div className="stx"><div className="st">{title}</div>{desc && <div className="sd">{desc}</div>}</div>
+      {children && <div className={stack ? "sfull" : "sc"}>{children}</div>}
+    </div>
+    </RowTitle.Provider>
+  );
+}
+function Toggle({ on, onChange, label }: { on: boolean; onChange(v: boolean): void; label: string }) {
+  const rowTitle = useContext(RowTitle);
+  return <button className={`tg ${on ? "on" : ""}`} role="switch" aria-checked={on} aria-label={rowTitle || label} onClick={() => onChange(!on)} />;
+}
+/** Thanh trượt: kéo thì xem trước ngay (local), thả tay mới lưu (không ghi file liên tục). */
+function Slider({ v, min, max, unit, label, onCommit, onPreview }: { v: number; min: number; max: number; unit: string; label: string; onCommit(n: number): void; onPreview?(n: number): void }) {
+  const [x, setX] = useState(v);
+  const [drag, setDrag] = useState(false);
+  useEffect(() => { if (!drag) setX(v); }, [v, drag]);
+  const commit = () => { setDrag(false); if (x !== v) onCommit(x); };
+  return (
+    <span className="sl">
+      <input type="range" min={min} max={max} value={x} aria-label={label} style={{ ["--p" as string]: `${((x - min) / (max - min)) * 100}%` }}
+        onChange={(e) => { setDrag(true); setX(+e.target.value); onPreview?.(+e.target.value); }}
+        onPointerUp={commit} onKeyUp={commit} onBlur={() => drag && commit()} />
+      <output>{x}{unit}</output>
+    </span>
+  );
+}
+
+/** Kéo thử Liquid Glass: đổi biến CSS của khung xem trước trực tiếp (không dựng lại trang) và báo island
+ *  đổi theo ngay, tối đa một lần mỗi khung hình. */
+const glassDraft: Record<string, number> = {};
+let glassRaf = 0;
+function previewGlass(key: "glassBlur" | "glassTint" | "glassShine", n: number) {
+  const el = document.querySelector<HTMLElement>(".gp-island");
+  if (el) el.style.setProperty(key === "glassBlur" ? "--g-blur" : key === "glassTint" ? "--g-tint" : "--g-shine", key === "glassBlur" ? `${n}px` : key === "glassTint" ? `${n}%` : String(n / 100));
+  glassDraft[key] = n;
+  if (!glassRaf) glassRaf = requestAnimationFrame(() => { glassRaf = 0; void window.island.invoke("glass:preview", { ...glassDraft }); });
+}
+
+/** Xem trước Liquid Glass: một island thu nhỏ trên nền ảnh màu, dùng đúng biến CSS như island thật. */
+function GlassPreview({ on, blur, tint, shine }: { on: boolean; blur: number; tint: number; shine: number }) {
+  return (
+    <div className="gp" aria-hidden="true">
+      <div className={`gp-island ${on ? "glass" : ""}`} style={{ ["--g-blur" as string]: `${blur}px`, ["--g-tint" as string]: `${tint}%`, ["--g-shine" as string]: String(shine / 100) }}>
+        <span className="gp-art" />
+        <span className="gp-tx"><b>Entropy</b><i>Beach Bunny</i></span>
+        <span className="gp-wave"><i /><i /><i /><i /><i /></span>
+      </div>
+    </div>
+  );
+}
+
+/** Ô số: gõ tự do, chỉ lưu khi rời ô / Enter; giá trị trống hoặc ngoài khoảng được kẹp lại, không bao giờ lưu NaN. */
+function Num({ v, set, min, max, unit }: { v: number; set(n: number): void; min?: number; max?: number; unit?: string }) {
+  const [x, setX] = useState(String(v));
+  const [edit, setEdit] = useState(false);
+  useEffect(() => { if (!edit) setX(String(v)); }, [v, edit]);
+  const commit = () => {
+    setEdit(false);
+    let n = Math.round(Number(x));
+    if (x.trim() === "" || !Number.isFinite(n)) { setX(String(v)); return; }
+    if (min !== undefined) n = Math.max(min, n);
+    if (max !== undefined) n = Math.min(max, n);
+    setX(String(n));
+    if (n !== v) set(n);
+  };
+  return <span className="num"><input type="number" min={min} max={max} value={x} onFocus={() => setEdit(true)} onChange={(e) => { setEdit(true); setX(e.target.value); }} onBlur={commit} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { setX(String(v)); setEdit(false); } }} />{unit && <em>{unit}</em>}</span>;
+}
+/** Ô chữ: chỉ lưu khi rời ô / Enter (phím tắt gõ dở không bị đăng ký, chữ không bị mất). */
+function TextIn({ v, onCommit, className, placeholder }: { v: string; onCommit(s: string): void; className?: string; placeholder?: string }) {
+  const [x, setX] = useState(v);
+  const [edit, setEdit] = useState(false);
+  useEffect(() => { if (!edit) setX(v); }, [v, edit]);
+  const commit = () => { setEdit(false); const t = x.trim(); if (t !== v) onCommit(t); };
+  return <input className={className} value={x} placeholder={placeholder} spellCheck={false} onFocus={() => setEdit(true)} onChange={(e) => { setEdit(true); setX(e.target.value); }} onBlur={commit}
+    onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { setX(v); setEdit(false); } }} />;
+}
+
+export function Settings() {
+  const [d, setD] = useState<Data | null>(null);
+  const [msg, setMsg] = useState("");
+  const [key, setKey] = useState("");
+  const [page, setPage] = useState<Page>(() => (NAV.some((n) => `#${n.id}` === location.hash) ? (location.hash.slice(1) as Page) : "general"));
+  const [models, setModels] = useState<Array<{ id: string; name: string }>>([]);
+  const [welcome, setWelcome] = useState(location.hash === "#welcome");
+  const [cli, setCli] = useState<{ found: boolean; version?: string; path?: string } | null>(null);
+  const [voice, setVoice] = useState<{ ready: boolean; installing: boolean; progress?: { step: string; pct: number }; error?: string; info?: { items: Array<{ name: string; size: string; from: string }>; dir: string } } | null>(null);
+  const [tts, setTts] = useState<{ ready: boolean; installing: boolean; progress?: { step: string; pct: number }; error?: string; info?: { items: Array<{ name: string; size: string; from: string }>; dir: string } } | null>(null);
+  const [ttsTest, setTtsTest] = useState("");
+  const [loadErr, setLoadErr] = useState("");
+  const load = () => window.island.invoke<Data>("settings:get").then((x) => { setD(x); setLoadErr(""); }, (e: unknown) => setLoadErr(String((e as Error)?.message ?? e)));
+  useEffect(() => { void window.island.invoke<{ found: boolean; version?: string; path?: string }>("assistant:cli-status").then(setCli); void window.island.invoke("voice:status").then(setVoice); void window.island.invoke("tts:status").then(setTts); return window.island.onVoice((ev) => { if (ev.type === "voice") setVoice((v) => ({ ...v, ...ev.status })); if (ev.type === "tts") setTts((v) => ({ ...v, ...ev.status })); }); }, []);
+  useEffect(() => { void load(); const i = setInterval(load, 5000); return () => clearInterval(i); }, []);
+  // Cửa sổ đang mở mà được gọi lại với "#welcome": mở hướng dẫn làm quen.
+  useEffect(() => window.island.onRoute((h) => { if (h === "#welcome") setWelcome(true); }), []);
+  useEffect(() => { document.body.classList.toggle("glass", !!d?.settings.glass); }, [d?.settings.glass]);
+  if (!d && loadErr) return <div className="eb" role="alert"><b>Không đọc được cài đặt</b><small>{loadErr}</small><button onClick={() => void load()}>Thử lại</button></div>;
+  if (!d) return <div className="boot" role="status"><span className="spin" />{location.hash === "#welcome" ? "" : "Agent Island"}</div>;
+  const s = d.settings;
+  const L = s.language;
+  const vi = L === "vi";
+  const HOTKEYS = { hotkey: vi ? "Bung/thu" : "Toggle", launcherHotkey: "Launcher", liveHotkey: vi ? "Nói trực tiếp" : "Talk live", assistantHotkey: vi ? "Mở trợ lý" : "Open assistant", voiceHotkey: vi ? "Nói" : "Voice" } as const;
+  const hotkeyOthers = (self: keyof typeof HOTKEYS) => (Object.keys(HOTKEYS) as Array<keyof typeof HOTKEYS>).filter((k) => k !== self && s[k]).map((k) => ({ label: HOTKEYS[k], v: s[k] }));
+  const set = async (patch: Partial<S>) => {
+    const r = await window.island.invoke<{ restartNeeded: boolean }>("settings:set", patch);
+    if (r.restartNeeded) setMsg(vi ? "Đổi cổng cần khởi động lại app." : "Changing the port needs an app restart.");
+    void load();
+  };
+  const hook = async (fn: "install" | "uninstall") => {
+    const r = await window.island.invoke<{ ok: boolean; message: string }>(`hooks:${fn}`, s.approveFromIsland);
+    setMsg(r.message); void load();
+  };
+  if (welcome) return <Onboarding d={d} reload={load} done={async () => { await set({ onboarded: true }); location.hash = ""; setWelcome(false); }} />;
+
+  const pages: Record<Page, React.ReactNode> = {
+    general: (
+      <>
+        <Group title={vi ? "Giao diện" : "Appearance"}>
+          <Row title={vi ? "Ngôn ngữ" : "Language"}><select value={s.language} onChange={(e) => set({ language: e.target.value as Lang })}><option value="vi">Tiếng Việt</option><option value="en">English</option></select></Row>
+          <Row title={vi ? "Chủ đề màu" : "Theme"} stack><ThemePicker value={s.theme} lang={L} onPick={(id) => set({ theme: id })} /></Row>
+        </Group>
+        <Group title="Liquid Glass">
+          <Row title={vi ? "Xem trước" : "Preview"} stack><GlassPreview on={s.glass} blur={s.glassBlur} tint={s.glassTint} shine={s.glassShine} /></Row>
+          <Row title={vi ? "Hiệu ứng kính lỏng" : "Liquid Glass effect"} desc={vi ? "Island trong mờ, viền phản quang và ánh sáng chuyển động nhẹ phía sau, giống iOS." : "Translucent island, specular rim and a soft moving light field, like iOS."}>
+            <Toggle on={s.glass} onChange={(v) => set({ glass: v })} label="Liquid Glass" />
+          </Row>
+          {s.glass && <>
+            <Row title={vi ? "Độ nhòe ánh sáng" : "Light blur"} desc={vi ? "Ánh sáng phía sau lớp kính mềm hay sắc." : "How soft the light behind the glass is."}>
+              <Slider v={s.glassBlur} min={0} max={40} unit=" px" label="blur" onPreview={(n) => previewGlass("glassBlur", n)} onCommit={(n) => set({ glassBlur: n })} />
+            </Row>
+            <Row title={vi ? "Độ đậm của kính" : "Glass opacity"} desc={vi ? "Thấp: trong hơn, thấy nền phía sau. Cao: dễ đọc hơn." : "Low: more see-through. High: easier to read."}>
+              <Slider v={s.glassTint} min={35} max={100} unit="%" label="opacity" onPreview={(n) => previewGlass("glassTint", n)} onCommit={(n) => set({ glassTint: n })} />
+            </Row>
+            <Row title={vi ? "Độ phản quang viền" : "Rim highlight"}>
+              <Slider v={s.glassShine} min={0} max={100} unit="%" label="shine" onPreview={(n) => previewGlass("glassShine", n)} onCommit={(n) => set({ glassShine: n })} />
+            </Row>
+            <Row title={vi ? "Khôi phục mặc định" : "Reset to defaults"}><button onClick={() => set({ glassBlur: 22, glassTint: 72, glassShine: 60 })}>{vi ? "Mặc định" : "Defaults"}</button></Row>
+          </>}
+          <Row title={vi ? "Màu theo ảnh bìa" : "Tint from album art"} desc={vi ? "Khi đang phát nhạc/video, island và thẻ nhạc lấy màu từ ảnh bìa." : "While media plays, the island and media card take colour from the artwork."}>
+            <Toggle on={s.artTint} onChange={(v) => set({ artTint: v })} label="art tint" />
+          </Row>
+        </Group>
+        <Group title={vi ? "Hiển thị & khởi động" : "Display & startup"}>
+          <Row title={vi ? "Màn hình hiển thị" : "Display"} desc={vi ? "Màn hình đặt island." : "Which screen hosts the island."}>
+            <select value={String(s.display)} onChange={(e) => set({ display: e.target.value === "primary" || e.target.value === "cursor" ? e.target.value : Number(e.target.value) })}>
+              <option value="primary">{vi ? "Màn hình chính" : "Primary"}</option><option value="cursor">{vi ? "Màn hình có chuột" : "Cursor display"}</option>
+              {d.displays.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
+            </select>
+          </Row>
+          <Row title={vi ? "Khởi động cùng hệ điều hành" : "Start with the OS"}><Toggle on={s.autostart} onChange={(v) => set({ autostart: v })} label="autostart" /></Row>
+          {/Mac/.test(navigator.userAgent) && <Row title={vi ? "Độ lệch tai thỏ (macOS)" : "Notch offset (macOS)"}><Num v={s.notchOffset} set={(n) => set({ notchOffset: n })} unit="px" /></Row>}
+        </Group>
+        <Group title={vi ? "Phím tắt" : "Shortcuts"}>
+          <Row title={vi ? "Tất cả phím tắt ở một chỗ" : "All shortcuts in one place"} desc={vi ? "Mặc định để trống. Bấm vào ô rồi nhấn tổ hợp phím để gán; xóa ô để bỏ." : "Empty by default. Click a box and press a key combo; clear it to remove."} />
+          <Row title={vi ? "Bung / thu island" : "Toggle island"}><HotkeyInput v={s.hotkey} vi={vi} failed={d.hotkeyFailed} others={hotkeyOthers("hotkey")} onChange={(v) => set({ hotkey: v })} /></Row>
+          <Row title={vi ? "Mở trợ lý" : "Open assistant"}><HotkeyInput v={s.assistantHotkey} vi={vi} failed={d.hotkeyFailed} others={hotkeyOthers("assistantHotkey")} onChange={(v) => set({ assistantHotkey: v })} /></Row>
+          <Row title={vi ? "Nói chuyện trực tiếp với AI" : "Talk live with AI"} desc={vi ? "Mở ngay chế độ nói chuyện bằng giọng với AI." : "Jump straight into a voice conversation."}><HotkeyInput v={s.liveHotkey} vi={vi} failed={d.hotkeyFailed} others={hotkeyOthers("liveHotkey")} onChange={(v) => set({ liveHotkey: v })} /></Row>
+          <Row title={vi ? "Nói để ra lệnh" : "Push to talk"} desc={vi ? "Mic chỉ mở khi bạn bấm, tự đóng khi bạn ngừng nói." : "The mic opens only when you press, closes when you stop talking."}><HotkeyInput v={s.voiceHotkey} vi={vi} failed={d.hotkeyFailed} others={hotkeyOthers("voiceHotkey")} onChange={(v) => set({ voiceHotkey: v })} /></Row>
+          <Row title={vi ? "Tìm nhanh (launcher)" : "Quick search (launcher)"}><HotkeyInput v={s.launcherHotkey} vi={vi} failed={d.hotkeyFailed} others={hotkeyOthers("launcherHotkey")} onChange={(v) => set({ launcherHotkey: v })} /></Row>
+        </Group>
+      </>
+    ),
+    features: (
+      <Group title={vi ? "Bật / tắt chức năng" : "Turn features on / off"}>
+        {MODULES.map((m) => {
+          const info = d.moduleInfo[m.id];
+          return (
+            <Row key={m.id} icon={<AppIcon id={m.id} />} title={m[L]} tip={info?.permissions.length ? `${vi ? "Quyền" : "Permissions"}: ${info.permissions.join("; ")}` : undefined} desc={<>{m.desc[L]}{info?.status === "error" && <span className="badge err"> ⚠ {info.error}</span>}</>}>
+              <Toggle on={s.modules[m.id] !== false} onChange={(v) => set({ modules: { ...s.modules, [m.id]: v } })} label={m[L]} />
+            </Row>
+          );
+        })}
+      </Group>
+    ),
+    assistant: (
+      <>
+        <Group title={vi ? "Kết nối Claude" : "Claude connection"}>
+          <Row title={vi ? "Cách kết nối" : "Connection"} desc={vi ? "CLI dùng tài khoản Claude đã đăng nhập trên máy, không cần API key." : "CLI uses the Claude account you are signed in with; no API key needed."}>
+            <div className="seg"><button className={s.assistantProvider === "cli" ? "on" : ""} onClick={() => set({ assistantProvider: "cli" })}>CLI</button><button className={s.assistantProvider === "api" ? "on" : ""} onClick={() => set({ assistantProvider: "api" })}>API key</button></div>
+          </Row>
+          {s.assistantProvider === "cli" ? (
+            <>
+              <Row title="Claude CLI" desc={vi ? "Chạy ở thư mục trung lập, tắt công cụ và MCP, không lưu phiên, không hiện như một agent." : "Runs in a neutral folder, tools and MCP off, no saved session, never shown as an agent."}>
+                {cli === null ? "…" : cli.found ? <span className="ok">✓ {vi ? "Đã kết nối" : "Connected"}{cli.version ? ` · ${cli.version}` : ""}</span> : <span className="err">{vi ? "Không thấy lệnh `claude`" : "`claude` not found"}</span>}
+              </Row>
+              <Row title="Model">
+                <select value={s.assistantModel} onChange={(e) => set({ assistantModel: e.target.value })}>
+                  <option value="">{vi ? "Mặc định của Claude CLI" : "Claude CLI default"}</option>
+                  <option value="claude-fable-5-2">Fable 5.2 — {vi ? "mạnh nhất" : "most capable"}</option>
+                  <option value="claude-opus-5-5">Opus 5.5</option>
+                  <option value="claude-sonnet-5-5">Sonnet 5.5 — {vi ? "cân bằng" : "balanced"}</option>
+                  <option value="claude-haiku-5-5">Haiku 5.5 — {vi ? "nhanh, rẻ nhất" : "fastest, cheapest"}</option>
+                  {s.assistantModel && !["claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"].includes(s.assistantModel) && <option value={s.assistantModel}>{s.assistantModel}</option>}
+                </select>
+              </Row>
+              <Row title={vi ? "Cho phép tra web (chỉ đọc)" : "Allow read-only web search"} desc={vi ? "Dùng khi trả lời và cho lịch “hỏi Claude”. Mặc định tắt." : "Used for answers and scheduled asks. Off by default."}><Toggle on={s.assistantWeb} onChange={(v) => set({ assistantWeb: v })} label="web" /></Row>
+            </>
+          ) : (
+            <>
+              <Row title="API key" desc={d.hasApiKey ? (vi ? "Đã lưu, mã hóa bằng kho khóa của hệ điều hành." : "Stored, encrypted by the OS keystore.") : (vi ? "Chưa có. Dùng API tính phí riêng, chỉ gửi câu hỏi tới api.anthropic.com." : "None yet. Billed API; only your question goes to api.anthropic.com.")}>
+                <div className="inline">
+                  <input type="password" placeholder="sk-ant-…" value={key} onChange={(e) => setKey(e.target.value)} />
+                  <button disabled={!key.trim()} onClick={async () => { const r = await window.island.invoke<{ ok: boolean; message?: string }>("assistant:set-key", key.trim()); setMsg(r.ok ? (vi ? "Đã lưu key." : "Key saved.") : r.message ?? "!"); setKey(""); void load(); }}>{vi ? "Lưu" : "Save"}</button>
+                  {d.hasApiKey && <button onClick={async () => { await window.island.invoke("assistant:set-key", null); void load(); }}>{vi ? "Xóa" : "Remove"}</button>}
+                </div>
+              </Row>
+              <Row title="Model">
+                <div className="inline">
+                  <select value={s.assistantModel} onChange={(e) => set({ assistantModel: e.target.value })}>
+                    <option value="">{vi ? "(model đầu tiên từ API)" : "(first model from API)"}</option>
+                    {models.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+                    {s.assistantModel && !models.some((m) => m.id === s.assistantModel) && <option value={s.assistantModel}>{s.assistantModel}</option>}
+                  </select>
+                  <button disabled={!d.hasApiKey} onClick={async () => { const r = await window.island.invoke<{ ok: boolean; models?: Array<{ id: string; name: string }>; message?: string }>("assistant:models"); if (r.ok) setModels(r.models ?? []); else setMsg(r.message ?? "!"); }}>{vi ? "Tải danh sách" : "Load"}</button>
+                </div>
+              </Row>
+            </>
+          )}
+          <Row title={vi ? "Kèm trạng thái agent" : "Include agent status"} desc={vi ? "Gửi kèm tình trạng các phiên Claude/Codex để trợ lý trả lời được “agent đang làm gì”." : "Send your Claude/Codex session status so the assistant can answer about them."}><Toggle on={s.assistantWithAgents !== false} onChange={(v) => set({ assistantWithAgents: v })} label="agents" /></Row>
+          <Row title={vi ? "Giới hạn token / ngày" : "Daily token limit"} desc={vi ? "0 = không giới hạn." : "0 = unlimited."}><Num v={s.assistantDailyTokens} min={0} set={(n) => set({ assistantDailyTokens: n })} /></Row>
+        </Group>
+        <Group title={vi ? "Hook Claude Code" : "Claude Code hook"}>
+          <Row title={vi ? "Trạng thái" : "Status"} desc={vi ? "Hook nằm trong ~/.claude/settings.json, có sao lưu, giữ nguyên hook của bạn." : "Lives in ~/.claude/settings.json, backed up, your hooks are kept."}>
+            {d.hooks.error ? <span className="err">{d.hooks.error}</span> : d.hooks.installed ? <span className="ok">✓ {vi ? "Đã cài" : "Installed"}</span> : <span className="muted">{vi ? "Chưa cài" : "Not installed"}</span>}
+          </Row>
+          <Row title={vi ? "Cài đặt hook" : "Manage hook"} desc={vi ? "Phiên Claude đang mở cần khởi động lại sau khi cài." : "Restart open Claude sessions after installing."}>
+            <div className="inline"><button className="pri" onClick={() => hook("install")}>{d.hooks.installed ? (vi ? "Cài lại / cập nhật" : "Reinstall / update") : (vi ? "Cài hook" : "Install hook")}</button><button onClick={() => hook("uninstall")}>{vi ? "Gỡ" : "Remove"}</button></div>
+          </Row>
+          <Row title={vi ? "Allow / Deny ngay trên island" : "Allow / Deny on the island"} desc={vi ? "Mặc định tắt (chỉ đọc). Bật xong bấm “Cài lại / cập nhật”." : "Off by default (read-only). After enabling press “Reinstall / update”."}><Toggle on={s.approveFromIsland} onChange={(v) => set({ approveFromIsland: v })} label="approve" /></Row>
+        </Group>
+      </>
+    ),
+    voice: (
+      <>
+      <Group title={vi ? "Nhận dạng giọng nói" : "Speech recognition"}>
+        <Row title={vi ? "Trạng thái" : "Status"} desc={vi ? "Chạy hoàn toàn trên máy (whisper.cpp). Âm thanh không gửi đi và bị xóa ngay sau khi nhận dạng." : "Runs fully on this PC (whisper.cpp). Audio is never sent and deleted right after."}>
+          {voice?.ready ? <span className="ok">✓ {vi ? "Đã cài" : "Installed"}</span> : <span className="muted">{vi ? "Chưa cài" : "Not installed"}</span>}
+        </Row>
+        {!voice?.ready && voice?.info && <Row title={vi ? "Sẽ tải về" : "Will download"} stack desc={<ul className="srcs">{voice.info.items.map((i) => <li key={i.name}><b>{i.name}</b> · {i.size} · <span className="muted">{i.from}</span></li>)}</ul>} />}
+        <Row title={voice?.ready ? (vi ? "Gỡ giọng nói" : "Remove voice") : (vi ? "Tải giọng nói" : "Download voice")} desc={voice?.error ? <span className="err">{voice.error}</span> : undefined}>
+          {voice?.ready
+            ? <button onClick={async () => { await window.island.invoke("voice:uninstall"); void window.island.invoke("voice:status").then(setVoice); }}>{vi ? "Gỡ" : "Remove"}</button>
+            : <button className="pri" disabled={voice?.installing} onClick={() => window.island.invoke("voice:install")}>{voice?.installing ? `${voice.progress?.step ?? ""} ${voice.progress?.pct ?? 0}%` : (vi ? "Tải về (≈190 MB)" : "Download (≈190 MB)")}</button>}
+        </Row>
+        <Row title={vi ? "Ngôn ngữ nói" : "Spoken language"}><select value={s.voiceLang} onChange={(e) => set({ voiceLang: e.target.value as "vi" | "en" })}><option value="vi">Tiếng Việt</option><option value="en">English</option></select></Row>
+      </Group>
+      <Group title={vi ? "Giọng đọc tiếng Việt (offline)" : "Vietnamese voice (offline)"}>
+        <Row title={vi ? "Trạng thái" : "Status"} desc={vi ? "Model Claude chỉ trả về chữ. Giọng Piper đọc chữ thành tiếng ngay trên máy, không gửi đi đâu." : "Claude returns text only. The Piper voice reads it aloud on this PC; nothing is sent anywhere."}>
+          {tts?.ready ? <span className="ok">✓ {vi ? "Đã cài" : "Installed"}</span> : <span className="muted">{vi ? "Chưa cài" : "Not installed"}</span>}
+        </Row>
+        {!tts?.ready && tts?.info && <Row title={vi ? "Sẽ tải về (một lần)" : "Will download (once)"} stack desc={<ul className="srcs">{tts.info.items.map((i) => <li key={i.name}><b>{i.name}</b> · {i.size} · {i.from}</li>)}</ul>} />}
+        <Row title={tts?.ready ? (vi ? "Nghe thử" : "Test voice") : (vi ? "Tải giọng đọc" : "Download voice")} desc={tts?.error ? <span className="err">{tts.error}</span> : ttsTest ? <span className="err">{ttsTest}</span> : undefined}>
+          {tts?.ready
+            ? <span className="inline">
+                <button className="pri" onClick={async () => {
+                  setTtsTest("");
+                  const r = await window.island.invoke<{ ok: boolean; wav?: Uint8Array; message?: string }>("tts:speak", vi ? "Xin chào, mình là trợ lý Agent Island. Giọng đọc tiếng Việt đã sẵn sàng." : "Xin chào, giọng đọc tiếng Việt đã sẵn sàng.");
+                  if (!r.ok || !r.wav) return setTtsTest(r.message ?? "!");
+                  const url = URL.createObjectURL(new Blob([r.wav as BlobPart], { type: "audio/wav" }));
+                  const a = new Audio(url); a.onended = () => URL.revokeObjectURL(url); void a.play();
+                }}>{vi ? "Nghe thử" : "Play"}</button>
+                <button onClick={async () => { await window.island.invoke("tts:uninstall"); void window.island.invoke("tts:status").then(setTts); }}>{vi ? "Gỡ" : "Remove"}</button>
+              </span>
+            : <button className="pri" disabled={tts?.installing} onClick={() => window.island.invoke("tts:install")}>{tts?.installing ? `${tts.progress?.step ?? ""} ${tts.progress?.pct ?? 0}%` : (vi ? "Tải về" : "Download")}</button>}
+        </Row>
+        <Row title={vi ? "Đọc to câu trả lời" : "Read answers aloud"} desc={vi ? "Tiếng Việt dùng giọng offline bên trên; tiếng Anh dùng giọng có sẵn của Windows." : "Vietnamese uses the offline voice above; English uses the built-in Windows voice."}><Toggle on={s.speak} onChange={(v) => set({ speak: v })} label="speak" /></Row>
+        <Row title={vi ? "Nói chen ngang" : "Allow interrupting"} desc={vi ? "Khi nói trực tiếp, bạn nói xen vào thì trợ lý dừng lại để nghe." : "In live mode, speaking over the assistant makes it stop and listen."}><Toggle on={s.bargeIn !== false} onChange={(v) => set({ bargeIn: v })} label="barge" /></Row>
+      </Group>
+      </>
+    ),
+    notify: (
+      <>
+        <Group title={vi ? "Thông báo" : "Notifications"}>
+          <Row title={vi ? "Âm báo" : "Sound"}><Toggle on={s.sound} onChange={(v) => set({ sound: v })} label="sound" /></Row>
+          <Row title={vi ? "Tự thu lại sau" : "Auto-collapse after"}><Num v={s.collapseSec} min={2} max={60} set={(n) => set({ collapseSec: n })} unit="s" /></Row>
+          <Row title={vi ? "Coi là im lặng sau" : "Mark as silent after"} desc={vi ? "Phiên không có sự kiện quá lâu sẽ hiện là “im lặng”." : "Sessions with no events for this long show as “silent”."}><Num v={s.staleSec} min={30} max={1800} set={(n) => set({ staleSec: n })} unit="s" /></Row>
+          <Row title={vi ? "Cảnh báo CPU từ" : "CPU alert at"}><Num v={s.cpuThreshold} min={50} max={100} set={(n) => set({ cpuThreshold: n })} unit="%" /></Row>
+          <Row title={vi ? "Cảnh báo RAM từ" : "RAM alert at"}><Num v={s.ramThreshold} min={50} max={100} set={(n) => set({ ramThreshold: n })} unit="%" /></Row>
+        </Group>
+        <Group title={vi ? "Tập trung & ghi chú" : "Focus & notes"}>
+          <Row title={vi ? "Phiên tập trung" : "Focus session"}><Num v={s.focusMinutes} min={1} max={180} set={(n) => set({ focusMinutes: n })} unit={vi ? "phút" : "min"} /></Row>
+          <Row title={vi ? "Giờ nghỉ" : "Break"}><Num v={s.breakMinutes} min={1} max={60} set={(n) => set({ breakMinutes: n })} unit={vi ? "phút" : "min"} /></Row>
+          <Row title={vi ? "Thư mục ghi chú" : "Notes folder"}><TextIn className="wide" v={s.notesDir} placeholder="~/Documents/AgentIsland-Notes" onCommit={(v) => set({ notesDir: v })} /></Row>
+        </Group>
+      </>
+    ),
+    privacy: (
+      <>
+        <Group title={vi ? "Riêng tư" : "Privacy"}>
+          <Row title={vi ? "Lưu bản rút gọn của prompt" : "Keep a short prompt summary"} desc={vi ? "Tối đa 80 ký tự, đã che thông tin nhạy cảm." : "Max 80 chars, secrets redacted."}><Toggle on={s.storePrompt} onChange={(v) => set({ storePrompt: v })} label="prompt" /></Row>
+          <Row title={vi ? "Chế độ riêng tư" : "Privacy mode"} desc={vi ? "Làm mờ nội dung nhạy cảm; tự bật khi mic/camera đang dùng." : "Blurs sensitive content; automatic while mic/camera is in use."}><Toggle on={s.privacyMode} onChange={(v) => set({ privacyMode: v })} label="privacy" /></Row>
+          <Row title={vi ? "Ẩn island khỏi ảnh chụp / quay màn hình" : "Hide from screenshots / recordings"} desc={vi ? "Windows 10 2004+; hiệu quả tùy phần mềm quay." : "Windows 10 2004+; depends on the recorder."}><Toggle on={s.hideFromCapture} onChange={(v) => set({ hideFromCapture: v })} label="capture" /></Row>
+        </Group>
+      </>
+    ),
+    advanced: (
+      <>
+        <Group title={vi ? "Dự án" : "Projects"}>
+          <Row title={vi ? "Tên hiển thị & ẩn dự án" : "Display names & hiding"} desc={vi ? "Đặt tên ngắn gọn cho từng thư mục dự án, hoặc ẩn dự án khỏi island." : "Give each project folder a short name, or hide it from the island."} />
+          {d.projects.length === 0 && <Row title="—" desc={vi ? "Chưa có project nào." : "No projects yet."} />}
+          {d.projects.map((p) => (
+            <Row key={p} title={p}>
+              <div className="inline">
+                <input placeholder={vi ? "Tên hiển thị" : "Display name"} defaultValue={s.projectNames[p] ?? ""} onBlur={(e) => set({ projectNames: { ...s.projectNames, [p]: e.target.value } })} />
+                <span className="muted hide-lbl">{vi ? "Ẩn" : "Hide"}</span><Toggle on={s.hiddenProjects.includes(p)} onChange={(v) => set({ hiddenProjects: v ? [...s.hiddenProjects, p] : s.hiddenProjects.filter((x) => x !== p) })} label={p} />
+              </div>
+            </Row>
+          ))}
+        </Group>
+        <Group title={vi ? "Hệ thống" : "System"}>
+          <Row title={vi ? "Hướng dẫn làm quen" : "Welcome tour"}><button onClick={() => setWelcome(true)}>{vi ? "Chạy lại" : "Run again"}</button></Row>
+          <Row title={vi ? "Thư mục dữ liệu" : "Data folder"} desc="~/.agent-island"><button onClick={() => window.island.invoke("open:data")}>{vi ? "Mở" : "Open"}</button></Row>
+          <Row title={vi ? "Thoát Agent Island" : "Quit Agent Island"}><button className="danger" onClick={() => window.island.invoke("app:quit")}>{vi ? "Thoát" : "Quit"}</button></Row>
+        </Group>
+      </>
+    ),
+  };
+
+  const cur = NAV.find((n) => n.id === page)!;
+  return (
+    <div className="shell">
+      <aside className="side">
+        <div className="brand"><img className="logo" src={logoUrl} alt="" width={28} height={28} /><span className="bn">Agent Island</span></div>
+        <nav>
+          {NAV.map((n) => <button key={n.id} className={`nav ${page === n.id ? "on" : ""}`} onClick={() => setPage(n.id)} title={n[L]} aria-label={n[L]}><span className="nav-ic" style={{ ["--c1" as string]: n.c1, ["--c2" as string]: n.c2 }} aria-hidden="true"><Icon name={n.icon} size={14} /></span><span>{n[L]}</span></button>)}
+        </nav>
+        <div className="ver">v0.1.0</div>
+      </aside>
+      <main className="pane">
+        <h1>{cur[L]}</h1>
+        {msg && <div className="msg" onClick={() => setMsg("")}>{msg}</div>}
+        {pages[page]}
+      </main>
+    </div>
+  );
+}

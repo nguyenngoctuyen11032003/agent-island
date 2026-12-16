@@ -1,0 +1,123 @@
+import { BrowserWindow, screen, type Display } from "electron";
+import { join } from "node:path";
+import type { Settings } from "./settings";
+
+export const WIN_W = 560;
+export const WIN_H = 500;
+
+export interface Layout {
+  /** Khoảng cách tới mép trên (Windows: 8 px; Mac có tai thỏ: 0). */
+  marginTop: number;
+  /** Bo đủ 4 góc (không dính mép trên). */
+  floating: boolean;
+  /** Bề rộng tai thỏ cần tràn qua (0 nếu không có). */
+  notchWidth: number;
+}
+
+export function pickDisplay(s: Settings): Display {
+  if (s.display === "cursor") return screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+  if (typeof s.display === "number") return screen.getAllDisplays().find((d) => d.id === s.display) ?? screen.getPrimaryDisplay();
+  return screen.getPrimaryDisplay();
+}
+
+/**
+ * Mac có tai thỏ: vùng bị menu bar/tai thỏ chiếm (workArea.y - bounds.y) > ~30 px.
+ * TODO: chưa kiểm chứng trên Mac thật; chỉnh bằng notchOffset trong Cài đặt.
+ */
+export function layoutFor(d: Display, s: Settings): Layout {
+  if (process.platform === "darwin") {
+    const top = d.workArea.y - d.bounds.y;
+    const notch = top > 30;
+    return { marginTop: 0, floating: false, notchWidth: notch ? 200 + s.notchOffset : 0 };
+  }
+  return { marginTop: 8, floating: true, notchWidth: 0 };
+}
+
+export function createIslandWindow(): BrowserWindow {
+  const win = new BrowserWindow({
+    width: WIN_W,
+    height: WIN_H,
+    show: false,
+    frame: false,
+    transparent: true,
+    resizable: false,
+    movable: false,
+    skipTaskbar: true,
+    focusable: false, // không cướp focus bàn phím của ứng dụng khác
+    hasShadow: false,
+    alwaysOnTop: true,
+    fullscreenable: false,
+    backgroundColor: "#00000000",
+    webPreferences: { preload: join(__dirname, "preload.js"), contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false },
+  });
+  win.setAlwaysOnTop(true, "screen-saver");
+  win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  win.setIgnoreMouseEvents(true, { forward: true });
+  return win;
+}
+
+/** Khung lớn cho tab Trợ lý (trò chuyện cần chỗ). Không cao quá màn hình. */
+export const WIN_TALL_W = 660;
+export const WIN_TALL_H = 820;
+let tall = false;
+
+/** Đặt khung island: thường (560×500) hoặc lớn khi đang trò chuyện. Trả true nếu đổi. */
+export function setIslandTall(win: BrowserWindow, s: Settings, on: boolean): boolean {
+  if (tall === on) return false;
+  tall = on;
+  positionWindow(win, s);
+  return true;
+}
+
+export function positionWindow(win: BrowserWindow, s: Settings) {
+  const d = pickDisplay(s);
+  const w = tall ? WIN_TALL_W : WIN_W;
+  const h = tall ? Math.max(WIN_H, Math.min(WIN_TALL_H, d.workArea.y + d.workArea.height - d.bounds.y - 16)) : WIN_H;
+  const x = Math.round(d.bounds.x + (d.bounds.width - w) / 2);
+  win.setBounds({ x, y: d.bounds.y, width: w, height: h });
+}
+
+/**
+ * Đưa cửa sổ lên trước mặt người dùng một cách chắc chắn.
+ * Island không nhận focus (focusable: false) nên app không phải "ứng dụng đang dùng":
+ * Windows chặn focus() thường. Khôi phục nếu thu nhỏ, hiện, rồi nâng tạm lên trên cùng.
+ */
+export function bringToFront(win: BrowserWindow) {
+  if (win.isDestroyed()) return;
+  if (win.isMinimized()) win.restore();
+  if (!win.isVisible()) win.show();
+  win.setAlwaysOnTop(true);
+  win.show();
+  win.focus();
+  win.moveTop();
+  setTimeout(() => { if (!win.isDestroyed()) win.setAlwaysOnTop(false); }, 250);
+}
+
+export function createSettingsWindow(s: Settings): BrowserWindow {
+  const d = pickDisplay(s);
+  // Cỡ theo màn hình; đặt thấp hơn vùng island (≈72 px) để thanh tiêu đề không bị che, và không bao giờ cao hơn màn hình.
+  const top = 72;
+  const w = Math.min(900, Math.max(640, d.workArea.width - 120));
+  const h = Math.min(640, Math.max(440, d.workArea.height - top - 24));
+  const win = new BrowserWindow({
+    width: w,
+    height: h,
+    minWidth: 640,
+    minHeight: 440,
+    x: Math.round(d.workArea.x + (d.workArea.width - w) / 2),
+    y: d.workArea.y + top,
+    title: "Agent Island — Cài đặt",
+    autoHideMenuBar: true,
+    show: false,
+    // Liquid Glass: Windows 11 vẽ nền acrylic thật (mờ hình nền phía sau); trang dùng nền bán trong suốt.
+    backgroundColor: s.glass && process.platform === "win32" ? "#00000000" : "#0a0a0c",
+    ...(s.glass && process.platform === "win32" ? { backgroundMaterial: "acrylic" as const } : {}),
+    webPreferences: { preload: join(__dirname, "preload.js"), contextIsolation: true, sandbox: true },
+  });
+  let shown = false;
+  const reveal = () => { if (shown || win.isDestroyed()) return; shown = true; bringToFront(win); };
+  win.once("ready-to-show", reveal);
+  // Phòng khi ready-to-show không tới (trang lỗi / tải chậm): vẫn hiện cửa sổ sau 1,5 s.
+  setTimeout(reveal, 1500);
+  return win;
+}

@@ -1,0 +1,85 @@
+import { useCallback, useState } from "react";
+import type { Snapshot } from "../core/types";
+import { AgentsTab } from "./AgentsTab";
+import { AssistantTab } from "./AssistantTab";
+import { Home } from "./Home";
+import { ShelfTab, addDropped } from "./ShelfTab";
+import { SystemTab, type SystemState } from "./SystemTab";
+import { ToolsTab } from "./ToolsTab";
+import { useT, type Key } from "./i18n";
+import { Icon } from "./icons";
+import { useMeasured } from "./useMeasured";
+
+export type View = "home" | "assistant" | "agents" | "timer" | "notes" | "clip" | "system" | "shelf";
+const TITLE: Record<View, Key> = { home: "home", assistant: "assistant", agents: "agents", timer: "pomodoro", notes: "notes", clip: "clipboard", system: "system", shelf: "shelf" };
+
+interface DockBtn { id: View; icon: string; label: Key; badge?: number; show: boolean }
+
+export function Expanded({ snap, now, pinned, view, setView, focusSignal, autoListen, onHeight, onPin, toast, setToast }: {
+  snap: Snapshot; now: number; pinned: boolean; view: View; setView(v: View): void; focusSignal: number; autoListen: number;
+  onHeight(h: number): void; onPin(): void; toast: string | null; setToast(m: string | null): void;
+}) {
+  const t = useT();
+  const [detailId, setDetailId] = useState<string | null>(null);
+  const ref = useMeasured(useCallback((h: number) => onHeight(h), [onHeight]));
+  const m = snap.settings.modules;
+  const on = (id: string) => m[id] !== false;
+  const visible = snap.sessions.filter((s) => !s.hidden);
+  const live = visible.filter((s) => s.state !== "ended").length;
+  const clips = (snap.data.clipboard as { items: unknown[] } | undefined)?.items?.length ?? 0;
+
+  // Nút chỉ hiện khi có lý do: chưa có dữ liệu thì chưa cần nút.
+  const dock: DockBtn[] = [
+    { id: "assistant", icon: "chat", label: "ask", show: on("assistant") },
+    { id: "agents", icon: "agent", label: "agents", badge: live || undefined, show: on("agents") && visible.length > 0 },
+    { id: "timer", icon: "timer", label: "pomodoro", show: on("pomodoro") },
+    { id: "notes", icon: "note", label: "notes", show: on("notes") },
+    { id: "clip", icon: "clip", label: "clipboard", show: on("clipboard") && clips > 0 },
+    { id: "shelf", icon: "shelf", label: "shelf", badge: snap.shelf.length || undefined, show: snap.shelf.length > 0 || view === "shelf" },
+    { id: "system", icon: "system", label: "system", show: on("system") },
+  ];
+  // Thả tệp vào bất kỳ chỗ nào của island đang bung: vào kệ và mở tab Kệ.
+  const onDropAnywhere = async (e: React.DragEvent) => {
+    if (view === "shelf" || !e.dataTransfer.files.length) return;
+    e.preventDefault();
+    if (await addDropped(e.dataTransfer.files)) { setView("shelf"); setToast(t("shelfAdded")); }
+  };
+  const go = (v: View) => { setView(view === v ? "home" : v); setDetailId(null); };
+
+  const body = () => {
+    switch (view) {
+      case "assistant": return <AssistantTab snap={snap} focusSignal={focusSignal} autoListen={autoListen} setToast={setToast} />;
+      case "agents": return <AgentsTab snap={snap} now={now} setToast={setToast} detailId={detailId} setDetailId={setDetailId} />;
+      case "timer": case "notes": case "clip": return <ToolsTab snap={snap} now={now} only={view} />;
+      case "shelf": return <ShelfTab items={snap.shelf} setToast={setToast} />;
+      case "system": return <SystemTab s={snap.data.system as SystemState | undefined} />;
+      default: return <Home snap={snap} now={now} setToast={setToast} openView={(v, id) => { setView(v); setDetailId(id ?? null); }} />;
+    }
+  };
+
+  return (
+    <div className="expanded" ref={ref} onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) e.preventDefault(); }} onDrop={onDropAnywhere}>
+      {view !== "home" && (
+        <header className="vhead">
+          <button className="icon-btn round" onClick={() => (detailId ? setDetailId(null) : setView("home"))} aria-label={t("back")}><Icon name="back" size={16} /></button>
+          <span className="vtitle">{t(TITLE[view])}</span>
+          <span className="grow" />
+          {snap.settings.dnd && <span className="chip"><Icon name="moon" size={11} /> {t("dnd")}</span>}
+        </header>
+      )}
+      <div className="scroll">{body()}</div>
+      {toast && <div className="toast" role="status">{toast}</div>}
+      <nav className="dock" aria-label="Dock">
+        {dock.filter((b) => b.show).map((b) => (
+          <button key={b.id} className={`dock-btn ${view === b.id ? "on" : ""}`} onClick={() => go(b.id)} aria-label={t(b.label)} title={t(b.label)}>
+            <Icon name={b.icon} size={18} />
+            {b.badge ? <i className="badge-n">{b.badge}</i> : null}
+          </button>
+        ))}
+        <span className="grow" />
+        <button className="dock-btn" onClick={() => { if (pinned) onPin(); void window.island.invoke("app:settings"); }} aria-label={t("settings")} title={t("settings")}><Icon name="gear" size={18} /></button>
+        <button className={`dock-btn ${pinned ? "on" : ""}`} onClick={onPin} aria-label={t("pin")} title={pinned ? t("unpin") : t("pin")}><Icon name="pin" size={18} /></button>
+      </nav>
+    </div>
+  );
+}

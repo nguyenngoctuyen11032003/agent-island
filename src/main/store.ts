@@ -1,0 +1,126 @@
+import { existsSync, readFileSync, statSync, writeFileSync, mkdirSync } from "node:fs";
+import { dirname } from "node:path";
+import { reduce, tick } from "../core/reducer";
+import { HISTORY_MS, type AgentEvent, type AgentSource, type Session } from "../core/types";
+import { SESSIONS_FILE } from "./paths";
+
+export type { SessionView } from "../core/types";
+
+function pidAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === "EPERM"; // tồn tại nhưng không có quyền
+  }
+}
+
+/** Phiên giả (npm run simulate, thử nghiệm): không bao giờ được lưu hay nạp lại, kẻo kẹt "chờ bạn" mãi. */
+export const isFakeSession = (id: string) => /^(demo|sim)-/i.test(id);
+/** Một phiên chưa kết thúc mà đã im lặng quá lâu lúc nạp lại thì không thể còn chạy (app đã tắt giữa chừng). */
+const RESTORE_GRACE_MS = 30 * 60 * 1000;
+
+/** Kho phiên trong bộ nhớ + lưu bền JSON; không phụ thuộc Electron. */
+export class SessionStore {
+  private sessions = new Map<string, Session>();
+  private saveTimer?: NodeJS.Timeout;
+  onChange: (prev: Map<string, Session>) => void = () => {};
+  staleMs = 120_000;
+
+  constructor(private file = SESSIONS_FILE) {}
+
+  load() {
+    try {
+      const arr = JSON.parse(readFileSync(this.file, "utf8")) as Session[];
+      const now = Date.now();
+      for (const s of arr) {
+        if (isFakeSession(s.id)) continue;
+        const gone = s.state !== "ended" && now - s.lastEventAt > RESTORE_GRACE_MS && !(s.pid && pidAlive(s.pid));
+        this.sessions.set(s.id, gone ? { ...s, state: "ended", endedAt: s.lastEventAt, currentAction: undefined, waitingMessage: undefined } : s);
+      }
+    } catch { /* chưa có */ }
+    this.prune(Date.now());
+  }
+
+  apply(e: AgentEvent) {
+    const before = new Map(this.sessions);
+    const next = reduce(this.sessions.get(e.sessionId), e);
+    this.sessions.set(e.sessionId, next);
+    this.changed(before);
+  }
+
+  /** Bổ sung thông tin từ adapter khác (desktop) mà không tạo sự kiện. */
+  patch(id: string, p: { source?: AgentSource; title?: string }) {
+    const s = this.sessions.get(id);
+    if (!s) return;
+    const before = new Map(this.sessions);
+    this.sessions.set(id, { ...s, ...(p.source ? { source: p.source } : {}), ...(p.title ? { title: p.title } : {}) });
+    this.changed(before);
+  }
+
+  setStats(id: string, stats: Partial<Session["stats"]>) {
+    const s = this.sessions.get(id);
+    if (!s) return;
+    this.sessions.set(id, { ...s, stats: { ...s.stats, ...stats } });
+    this.changed(new Map(this.sessions));
+  }
+
+  hide(id: string, hidden = true) {
+    const s = this.sessions.get(id);
+    if (!s) return;
+    const before = new Map(this.sessions);
+    this.sessions.set(id, { ...s, hidden });
+    this.changed(before);
+  }
+
+  clearHistory() {
+    const before = new Map(this.sessions);
+    for (const [id, s] of this.sessions) if (s.state === "ended") this.sessions.delete(id);
+    this.changed(before);
+  }
+
+  get(id: string) { return this.sessions.get(id); }
+  all(): Session[] { return [...this.sessions.values()]; }
+
+  /** Quét định kỳ: PID còn sống không, transcript có mới không => stale / ended. */
+  sweep(now = Date.now()) {
+    const before = new Map(this.sessions);
+    let any = false;
+    for (const [id, s] of this.sessions) {
+      if (s.state === "ended") continue;
+      let mtime: number | undefined;
+      if (s.transcriptPath) {
+        try { mtime = statSync(s.transcriptPath).mtimeMs; } catch { /* không đọc được */ }
+      }
+      const n = tick(s, { now, staleMs: this.staleMs, pidAlive: s.pid ? pidAlive(s.pid) : undefined, transcriptMtime: mtime });
+      if (n !== s) { this.sessions.set(id, n); any = true; }
+    }
+    if (this.prune(now)) any = true;
+    if (any) this.changed(before);
+  }
+
+  private prune(now: number): boolean {
+    let any = false;
+    for (const [id, s] of this.sessions) {
+      const last = s.endedAt ?? s.lastEventAt;
+      if (s.state === "ended" && now - last > HISTORY_MS) { this.sessions.delete(id); any = true; }
+      else if (now - s.lastEventAt > HISTORY_MS * 2) { this.sessions.delete(id); any = true; }
+    }
+    return any;
+  }
+
+  private changed(before: Map<string, Session>) {
+    this.onChange(before);
+    clearTimeout(this.saveTimer);
+    this.saveTimer = setTimeout(() => this.flush(), 1000);
+  }
+
+  flush() {
+    try {
+      mkdirSync(dirname(this.file), { recursive: true });
+      writeFileSync(this.file, JSON.stringify(this.all().filter((x) => !isFakeSession(x.id))));
+    } catch { /* đĩa lỗi: bỏ qua */ }
+  }
+
+  static exists(file = SESSIONS_FILE) { return existsSync(file); }
+}

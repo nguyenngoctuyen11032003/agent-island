@@ -1,0 +1,154 @@
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import { CONFIG_FILE, DATA_DIR, TOKEN_FILE } from "./paths";
+
+export interface Settings {
+  port: number;
+  sound: boolean;
+  /** Giây trước khi tự thu lại (done / thông báo). */
+  collapseSec: number;
+  staleSec: number;
+  storePrompt: boolean;
+  hiddenProjects: string[];
+  projectNames: Record<string, string>;
+  hotkey: string;
+  autostart: boolean;
+  /** "primary" | "cursor" | id màn hình */
+  display: "primary" | "cursor" | number;
+  /** Cho phép Allow/Deny từ island (mặc định tắt: bản đầu chỉ đọc). */
+  approveFromIsland: boolean;
+  notchOffset: number;
+  /** epoch ms: im lặng thông báo tới lúc này. */
+  dndUntil: number;
+  language: "vi" | "en";
+  accent: string;
+  /** Bật/tắt từng module (module tắt thì không chạy, không đọc dữ liệu). */
+  modules: Record<string, boolean>;
+  /** Chế độ riêng tư thủ công: làm mờ nội dung nhạy cảm. */
+  privacyMode: boolean;
+  /** Loại island khỏi ảnh chụp / quay màn hình (setContentProtection). */
+  hideFromCapture: boolean;
+  cpuThreshold: number;
+  ramThreshold: number;
+  systemAlertSnoozeUntil: number;
+  notesDir: string;
+  focusMinutes: number;
+  breakMinutes: number;
+  assistantModel: string;
+  assistantHotkey: string;
+  /** Giới hạn token mỗi ngày cho trợ lý (tính theo usage API trả về); 0 = không giới hạn. */
+  assistantDailyTokens: number;
+  /** Đã xem màn hình chào lần đầu chưa. */
+  onboarded: boolean;
+  /** Mã giao diện (xem renderer/themes.ts). */
+  theme: string;
+  /** "cli": dùng `claude` đã đăng nhập sẵn trên máy; "api": dùng API key riêng. */
+  assistantProvider: "cli" | "api";
+  voiceLang: "vi" | "en";
+  voiceHotkey: string;
+  /** Phím tắt mở launcher (trống = tắt). */
+  launcherHotkey: string;
+  /** Gửi kèm trạng thái các agent khi hỏi trợ lý. */
+  assistantWithAgents: boolean;
+  /** Phím tắt nói chuyện trực tiếp (Live) với trợ lý. */
+  liveHotkey: string;
+  /** Đã xóa phím tắt mặc định cũ một lần. */
+  hotkeysReset1?: boolean;
+  /** Cho phép nói chen ngang khi trợ lý đang nói (chế độ nói trực tiếp). */
+  bargeIn: boolean;
+  /** Đọc to câu trả lời (chỉ khi hệ điều hành có giọng đọc đúng ngôn ngữ). */
+  speak: boolean;
+  /** Cho phép trợ lý tra web (chỉ đọc) khi dùng CLI. Mặc định tắt. */
+  assistantWeb: boolean;
+  /** Hiệu ứng Liquid Glass (kính lỏng): nền trong mờ, viền phản quang, thẻ kính. */
+  glass: boolean;
+  /** Độ nhòe của lớp kính (px, 0–40). */
+  glassBlur: number;
+  /** Độ đậm của nền kính (%, 35–100): thấp = trong hơn, cao = dễ đọc hơn. */
+  glassTint: number;
+  /** Độ sáng viền phản quang (%, 0–100). */
+  glassShine: number;
+  /** Màu island theo ảnh bìa bài đang phát. */
+  artTint: boolean;
+}
+
+export const DEFAULTS: Settings = {
+  port: 47631,
+  sound: true,
+  collapseSec: 6,
+  staleSec: 120,
+  storePrompt: true,
+  hiddenProjects: [],
+  projectNames: {},
+  hotkey: "",
+  autostart: false,
+  display: "primary",
+  approveFromIsland: false,
+  notchOffset: 0,
+  dndUntil: 0,
+  language: "vi",
+  accent: "#4aa3ff",
+  modules: { agents: true, media: true, calls: true, system: true, pomodoro: true, notes: true, clipboard: false, assistant: true },
+  privacyMode: false,
+  hideFromCapture: false,
+  cpuThreshold: 90,
+  ramThreshold: 90,
+  systemAlertSnoozeUntil: 0,
+  notesDir: "",
+  focusMinutes: 25,
+  breakMinutes: 5,
+  assistantModel: "",
+  assistantHotkey: "",
+  assistantDailyTokens: 0,
+  onboarded: false,
+  theme: "classic",
+  assistantProvider: "cli",
+  voiceLang: "vi",
+  voiceHotkey: "",
+  launcherHotkey: "",
+  assistantWithAgents: true,
+  liveHotkey: "",
+  bargeIn: true,
+  speak: false,
+  assistantWeb: false,
+  glass: true,
+  glassBlur: 22,
+  glassTint: 72,
+  glassShine: 60,
+  artTint: true,
+};
+
+export function loadSettings(): Settings {
+  try {
+    const j = JSON.parse(readFileSync(CONFIG_FILE, "utf8"));
+    // Một lần: bỏ các phím tắt mặc định cũ (người dùng muốn để trống, tự thêm khi cần).
+    if (!j.hotkeysReset1) {
+      for (const k of ["hotkey", "assistantHotkey", "voiceHotkey", "launcherHotkey", "liveHotkey"]) j[k] = "";
+      j.hotkeysReset1 = true;
+    }
+    return { ...DEFAULTS, ...j, modules: { ...DEFAULTS.modules, ...(j.modules ?? {}) } };
+  } catch {
+    return { ...DEFAULTS };
+  }
+}
+
+export function saveSettings(s: Settings): void {
+  mkdirSync(DATA_DIR, { recursive: true });
+  // Ghi nguyên tử (tmp rồi rename): hook.js đọc config.json mỗi lần chạy, không được thấy file dở.
+  const tmp = CONFIG_FILE + ".tmp";
+  writeFileSync(tmp, JSON.stringify(s, null, 2));
+  renameSync(tmp, CONFIG_FILE);
+}
+
+/** Token ngẫu nhiên, chỉ chủ sở hữu đọc được. */
+export function ensureToken(): string {
+  mkdirSync(DATA_DIR, { recursive: true });
+  if (existsSync(TOKEN_FILE)) {
+    const t = readFileSync(TOKEN_FILE, "utf8").trim();
+    if (t.length >= 32) return t;
+  }
+  const t = randomBytes(24).toString("hex");
+  writeFileSync(TOKEN_FILE, t, { mode: 0o600 });
+  try { chmodSync(TOKEN_FILE, 0o600); } catch { /* Windows: dùng ACL mặc định của thư mục người dùng */ }
+  return t;
+}

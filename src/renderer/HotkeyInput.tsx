@@ -1,0 +1,48 @@
+import { useEffect, useState } from "react";
+import { captureAccelerator, isModifierKey, prettyAccelerator, sameAccelerator } from "../core/hotkey";
+
+const isMac = navigator.platform.toLowerCase().includes("mac");
+
+/** Ô ghi phím tắt: bấm vào, nhấn tổ hợp muốn dùng là xong. Backspace/Delete hoặc nút ✕ để xóa; Esc để hủy. */
+export function HotkeyInput({ v, onChange, vi, failed, others }: { v: string; onChange(v: string): void; vi: boolean; failed?: string[]; others: Array<{ label: string; v: string }> }) {
+  const [rec, setRec] = useState(false);
+  const [held, setHeld] = useState("");
+  const [err, setErr] = useState("");
+  // Khi đang ghi, tạm nhả phím tắt toàn cục; nhả xong (hoặc đóng trang) thì đăng ký lại.
+  useEffect(() => {
+    if (!rec) return;
+    void window.island.invoke("hotkeys:pause");
+    return () => { void window.island.invoke("hotkeys:resume"); };
+  }, [rec]);
+  const clash = !rec && v && failed?.some((f) => sameAccelerator(f, v));
+
+  const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (!rec) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setRec(true); } return; }
+    e.preventDefault(); e.stopPropagation();
+    if (e.key === "Escape") { setRec(false); setErr(""); return; }
+    if ((e.key === "Backspace" || e.key === "Delete") && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey) { setRec(false); setErr(""); onChange(""); return; }
+    const k = e.nativeEvent;
+    if (isModifierKey(k.code)) { setHeld([k.ctrlKey && "Ctrl", k.altKey && "Alt", k.shiftKey && "Shift", k.metaKey && (isMac ? "⌘" : "Win")].filter(Boolean).join(" + ")); return; }
+    const r = captureAccelerator(k, isMac);
+    if (!r.ok) { setErr(r.reason === "need-modifier" ? (vi ? "Cần kèm Ctrl, Alt hoặc Win (phím F thì dùng riêng được)." : "Add Ctrl, Alt or Win (F-keys can stand alone).") : (vi ? "Phím này không dùng làm phím tắt được." : "This key can't be used.")); return; }
+    const dup = others.find((o) => sameAccelerator(o.v, r.accelerator));
+    if (dup) { setErr(vi ? `Đã dùng cho “${dup.label}”.` : `Already used for “${dup.label}”.`); return; }
+    setErr(""); setRec(false); setHeld("");
+    if (r.accelerator !== v) onChange(r.accelerator);
+  };
+  const onKeyUp = () => { if (rec) setHeld(""); };
+
+  return (
+    <div className="hk">
+      <div className={`hk-box ${rec ? "rec" : ""} ${clash ? "bad" : ""}`} role="button" tabIndex={0} aria-label={vi ? "Ô ghi phím tắt" : "Hotkey recorder"}
+        onClick={() => { setRec(true); setErr(""); }} onFocus={() => undefined} onBlur={() => { setRec(false); setHeld(""); setErr(""); }}
+        onKeyDown={onKeyDown} onKeyUp={onKeyUp}>
+        {rec ? <span className="hk-hint">{held || (vi ? "Nhấn tổ hợp phím…" : "Press a key combo…")}</span>
+          : v ? <span className="hk-keys">{prettyAccelerator(v, isMac).split(" + ").map((p, i) => <kbd key={i}>{p}</kbd>)}</span>
+            : <span className="hk-off">{vi ? "Chưa đặt — bấm để ghi" : "Not set — click to record"}</span>}
+        {v && !rec && <button className="hk-x" title={vi ? "Xóa phím tắt" : "Clear"} aria-label={vi ? "Xóa phím tắt" : "Clear"} onMouseDown={(e) => e.preventDefault()} onClick={(e) => { e.stopPropagation(); onChange(""); }}>✕</button>}
+      </div>
+      {(err || clash) && <div className="hk-err" role="alert">{err || (vi ? "Không đăng ký được: phím này đang bị ứng dụng khác dùng. Hãy chọn tổ hợp khác." : "Could not register: another app uses this. Pick another combo.")}</div>}
+    </div>
+  );
+}

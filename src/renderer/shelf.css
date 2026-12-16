@@ -1,0 +1,10 @@
+.shelf { display: flex; flex-direction: column; gap: 8px; }
+.shelf-drop { border: 1.5px dashed rgba(255,255,255,.2); border-radius: 14px; padding: 14px; text-align: center; color: #9a9aa6; font-size: 12.5px; transition: background .15s, border-color .15s; }
+.shelf-drop.over { background: rgba(74,163,255,.14); border-color: var(--accent, #4aa3ff); color: #fff; }
+.shelf-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.shelf-row { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 12px; background: rgba(255,255,255,.06); cursor: grab; }
+.shelf-row.missing { opacity: .5; cursor: default; }
+.shelf-name { flex: 1; min-width: 0; } .shelf-name b { display: block; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .shelf-name small { color: #8d8d99; font-size: 11px; }
+.shelf-qr { display: flex; gap: 12px; align-items: center; padding: 10px; border-radius: 12px; background: rgba(255,255,255,.06); }
+.shelf-qr .qr { width: 132px; flex: none; background: #fff; border-radius: 10px; padding: 5px; }
+.shelf-qr small { color: #9a9aa6; font-size: 11.5px; line-height: 1.4; }

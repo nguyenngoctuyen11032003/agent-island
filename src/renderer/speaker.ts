@@ -1,0 +1,73 @@
+/**
+ * Đọc to từng câu, xếp hàng; báo khi đã đọc xong hết.
+ * Tiếng Việt: dùng giọng Piper offline (nếu đã cài) qua IPC, phát bằng <audio>. Còn lại: giọng của hệ điều hành.
+ * Câu kế tiếp được tổng hợp trước trong lúc câu hiện tại đang phát, nên không có khoảng lặng giữa câu.
+ */
+export class Speaker {
+  /** Cập nhật từ snapshot: giọng Piper tiếng Việt đã sẵn sàng. */
+  static piperReady = false;
+  private queue = 0;
+  private idleCbs: Array<() => void> = [];
+  private gen = 0;
+  private chain: Promise<void> = Promise.resolve();
+  private audio: HTMLAudioElement | null = null;
+  rate = 1;
+  constructor(private lang: "vi" | "en") {}
+
+  private usePiper() { return this.lang === "vi" && Speaker.piperReady; }
+  voice(): SpeechSynthesisVoice | undefined {
+    return (window.speechSynthesis?.getVoices() ?? []).find((v) => v.lang.toLowerCase().startsWith(this.lang));
+  }
+  available() { return this.usePiper() || !!this.voice(); }
+  get busy() { return this.queue > 0; }
+
+  say(text: string) {
+    if (!text.trim()) return;
+    if (this.usePiper()) return this.sayPiper(text);
+    const v = this.voice();
+    if (!v) return;
+    const u = new SpeechSynthesisUtterance(text);
+    u.voice = v; u.lang = v.lang; u.rate = this.rate;
+    this.queue++;
+    const end = () => this.done();
+    u.onend = end; u.onerror = end;
+    window.speechSynthesis.speak(u);
+  }
+
+  private sayPiper(text: string) {
+    const g = this.gen;
+    this.queue++;
+    // Tổng hợp ngay (song song với câu đang phát), phát theo đúng thứ tự.
+    const wav = window.island.invoke<{ ok: boolean; wav?: Uint8Array }>("tts:speak", text).catch(() => ({ ok: false } as { ok: boolean; wav?: Uint8Array }));
+    this.chain = this.chain.then(async () => {
+      const r = await wav;
+      if (g !== this.gen || !r.ok || !r.wav) return this.done();
+      const url = URL.createObjectURL(new Blob([r.wav as BlobPart], { type: "audio/wav" }));
+      await new Promise<void>((res) => {
+        const a = new Audio(url);
+        a.playbackRate = this.rate;
+        this.audio = a;
+        const fin = () => { URL.revokeObjectURL(url); if (this.audio === a) this.audio = null; res(); };
+        a.onended = fin; a.onerror = fin; a.onpause = () => { if (a.currentTime < a.duration) fin(); };
+        a.play().catch(fin);
+      });
+      this.done();
+    });
+  }
+
+  private done() { this.queue = Math.max(0, this.queue - 1); if (this.queue === 0) this.notify(); }
+
+  /** Ngắt ngay (người dùng chạm để nói chen / đóng chế độ giọng nói). */
+  cancel() {
+    this.gen++;
+    this.queue = 0;
+    this.audio?.pause(); this.audio = null;
+    this.chain = Promise.resolve();
+    window.speechSynthesis?.cancel();
+    this.notify();
+  }
+
+  /** Gọi một lần khi hàng đợi trống (ngay nếu đang trống). */
+  whenIdle(cb: () => void) { if (this.queue === 0) cb(); else this.idleCbs.push(cb); }
+  private notify() { const c = this.idleCbs; this.idleCbs = []; c.forEach((f) => f()); }
+}

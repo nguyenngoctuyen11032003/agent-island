@@ -1,0 +1,22 @@
+appId: vn.ics.agent-island
+productName: Agent Island
+directories:
+  output: release
+files:
+  - dist/**
+  - package.json
+extraResources:
+  - from: hook
+    to: hook
+asar: true
+win:
+  target: nsis
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+mac:
+  target: dmg
+  category: public.app-category.developer-tools
+  # Chưa ký/notarize: lần đầu mở bằng chuột phải -> Open (xem README).
+  identity: null

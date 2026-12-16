@@ -1,0 +1,131 @@
+import type { Activity } from "../../core/activity";
+import type { Settings } from "../settings";
+
+export type ModuleStatus = "off" | "running" | "error";
+
+export interface ModuleContext {
+  settings(): Settings;
+  /** Thêm/cập nhật một hoạt động (theo key). */
+  emit(a: Omit<Activity, "moduleId" | "createdAt"> & { createdAt?: number }): void;
+  remove(key: string): void;
+  /** Dữ liệu riêng của module cho tab bung. */
+  setData(data: unknown): void;
+  /** Module yêu cầu bật/tắt Không làm phiền (ví dụ đang họp, đang tập trung). */
+  setDnd(on: boolean): void;
+  /** Phát âm báo (renderer kiểm tra cài đặt). */
+  chime(kind: "waiting" | "done"): void;
+  /** Cho island biết khi nào cần đọc nhanh hơn (đang bung). */
+  isExpanded(): boolean;
+  log(msg: string): void;
+}
+
+export interface MainModule {
+  id: string;
+  /** Quyền hệ điều hành cần có (hiển thị ở trang "Dữ liệu của bạn"). */
+  requiredPermissions: string[];
+  start(ctx: ModuleContext): Promise<void> | void;
+  stop(): Promise<void> | void;
+}
+
+interface Entry { mod: MainModule; status: ModuleStatus; error?: string; busyMs: number; since: number }
+
+/** Chạy từng module trong try/catch riêng: một module hỏng không kéo sập module khác. */
+export class ModuleHost {
+  private entries = new Map<string, Entry>();
+  private activities = new Map<string, Activity>();
+  private data = new Map<string, unknown>();
+  private dnd = new Set<string>();
+  onChange: () => void = () => {};
+  chimeFn: (k: "waiting" | "done") => void = () => {};
+  expanded = false;
+
+  constructor(private getSettings: () => Settings, private logFn: (m: string) => void = () => {}) {}
+
+  register(mod: MainModule) { this.entries.set(mod.id, { mod, status: "off", busyMs: 0, since: Date.now() }); }
+
+  private ctx(id: string): ModuleContext {
+    return {
+      settings: this.getSettings,
+      emit: (a) => {
+        const prev = this.activities.get(`${id}|${a.key}`);
+        this.activities.set(`${id}|${a.key}`, { ...a, moduleId: id, createdAt: a.createdAt ?? prev?.createdAt ?? Date.now() });
+        this.onChange();
+      },
+      remove: (key) => { if (this.activities.delete(`${id}|${key}`)) this.onChange(); },
+      setData: (d) => { this.data.set(id, d); this.onChange(); },
+      setDnd: (on) => { const had = this.dnd.has(id); if (on) this.dnd.add(id); else this.dnd.delete(id); if (had !== on) this.onChange(); },
+      chime: (k) => this.chimeFn(k),
+      isExpanded: () => this.expanded,
+      log: (m) => this.logFn(`[${id}] ${m}`),
+    };
+  }
+
+  async startModule(id: string) {
+    const e = this.entries.get(id);
+    if (!e || e.status === "running") return;
+    try {
+      await e.mod.start(this.ctx(id));
+      e.status = "running"; e.error = undefined;
+    } catch (err) {
+      this.fail(id, err);
+    }
+    this.onChange();
+  }
+
+  async stopModule(id: string) {
+    const e = this.entries.get(id);
+    if (!e) return;
+    try { await e.mod.stop(); } catch { /* đang tắt */ }
+    e.status = "off";
+    for (const k of [...this.activities.keys()]) if (k.startsWith(id + "|")) this.activities.delete(k);
+    this.data.delete(id);
+    this.dnd.delete(id);
+    this.onChange();
+  }
+
+  /** Module báo lỗi nặng: tự tắt, ghi log, các module khác vẫn chạy. */
+  fail(id: string, err: unknown) {
+    const e = this.entries.get(id);
+    if (!e) return;
+    e.status = "error";
+    e.error = (err as Error)?.message ?? String(err);
+    this.logFn(`[${id}] LỖI: ${e.error}`);
+    try { void e.mod.stop(); } catch { /* bỏ qua */ }
+    for (const k of [...this.activities.keys()]) if (k.startsWith(id + "|")) this.activities.delete(k);
+    this.dnd.delete(id);
+  }
+
+  /** Bọc callback của module để bắt lỗi và đo thời gian chạy. */
+  guard<T extends unknown[]>(id: string, fn: (...a: T) => void | Promise<void>) {
+    return (...args: T) => {
+      const t0 = performance.now();
+      const done = () => { const e = this.entries.get(id); if (e) e.busyMs += performance.now() - t0; };
+      try {
+        const r = fn(...args);
+        if (r && typeof (r as Promise<void>).then === "function") (r as Promise<void>).then(done, (err) => { done(); this.fail(id, err); this.onChange(); });
+        else done();
+      } catch (err) { done(); this.fail(id, err); this.onChange(); }
+    };
+  }
+
+  async sync(enabled: Record<string, boolean>) {
+    for (const [id, e] of this.entries) {
+      const want = enabled[id] !== false;
+      if (want && e.status !== "running") { e.status = "off"; await this.startModule(id); }
+      if (!want && e.status !== "off") await this.stopModule(id);
+    }
+  }
+
+  async stopAll() { for (const id of this.entries.keys()) await this.stopModule(id); }
+
+  allActivities(): Activity[] { return [...this.activities.values()]; }
+  dataOf(id: string) { return this.data.get(id); }
+  dataAll(): Record<string, unknown> { return Object.fromEntries(this.data); }
+  dndRequested(): boolean { return this.dnd.size > 0; }
+  /** Các module đang giữ DND (để trọng tài không ẩn chính chúng). */
+  dndOwners(): string[] { return [...this.dnd]; }
+  status(): Record<string, { status: ModuleStatus; error?: string; busyMsPerMin: number; permissions: string[] }> {
+    const mins = (id: string) => Math.max(1 / 60, (Date.now() - (this.entries.get(id)?.since ?? Date.now())) / 60000);
+    return Object.fromEntries([...this.entries].map(([id, e]) => [id, { status: e.status, error: e.error, busyMsPerMin: Math.round(e.busyMs / mins(id)), permissions: e.mod.requiredPermissions }]));
+  }
+}
