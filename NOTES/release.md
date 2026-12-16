@@ -99,6 +99,7 @@ Chạy lại các bước trên với `main` ở `1af3f82` (đã gộp đủ #1�
 - `hook/hook.js` đọc cùng tệp nên cũng rơi về mặc định.
 - Lần thử đầu dính đúng lỗi này: app thử mở cổng 47631, trùng bản thật đang chạy. Ghi lại tệp không BOM thì chạy đúng.
 - Chưa kiểm chứng app có ghi đè `config.json` bằng giá trị mặc định khi lưu cài đặt sau đó hay không.
+- **Đã sửa ở #58:** app, `hook.js` và `codex-hook.js` bỏ BOM trước khi parse; test `tests/hardening/config-bom.test.ts` đỏ trên code cũ, xanh sau khi sửa. Chưa chạy lại phát hành thử với bản có #58.
 
 ## Chưa kiểm chứng
 
