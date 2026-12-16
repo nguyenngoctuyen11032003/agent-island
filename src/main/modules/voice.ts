@@ -5,30 +5,39 @@ import { cpus } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import { encodeWav16, parseWav16, prepareSpeech } from "../../core/audio";
 import { DATA_DIR } from "../paths";
 import type { MainModule } from "./host";
 
 /**
  * Giọng nói → chữ chạy HOÀN TOÀN trên máy bằng whisper.cpp (không gửi âm thanh đi đâu).
- * Windows không có bộ nhận dạng tiếng Việt sẵn, nên cần tải một lần (có xác nhận của bạn):
- *   - whisper-bin-x64.zip (~9 MB) từ GitHub releases của ggml-org/whisper.cpp, kiểm SHA-256 theo GitHub
- *   - ggml-small-q5_1.bin (~181 MB) từ huggingface.co/ggerganov/whisper.cpp, kiểm SHA-256 theo Hugging Face
- * Cả hai nằm trong ~/.agent-island/voice (xoá thư mục này là gỡ sạch).
+ * Tải một lần (khi bạn bấm), mọi tệp đều kiểm SHA-256 theo GitHub / Hugging Face, nằm trong ~/.agent-island/voice:
+ *   - whisper.cpp bản CPU (~9 MB); máy có GPU NVIDIA: thêm bản CUDA (~700 MB) để mô hình lớn chạy ~1–2 s
+ *   - mô hình "Nhanh" ggml-small (~181 MB) và/hoặc "Chính xác" ggml-large-v3-turbo (~574 MB)
+ *   - Silero VAD (~1 MB): chỉ đưa đoạn có tiếng nói vào whisper → hết "bịa câu" khi im lặng
+ * Đo trên máy này (RTX 3050, câu tiếng Việt 3–5 s, mic bị bóp tiếng + ồn): turbo+GPU đúng 5/5 câu trong ~2,5 s;
+ * small đúng 1/5; turbo chạy CPU đúng nhưng mất ~20 s.
  */
 export const VOICE_DIR = process.env.AGENT_ISLAND_VOICE_DIR || join(DATA_DIR, "voice");
-const MODEL_NAME = "ggml-small-q5_1.bin";
-const MODEL_URL = `https://huggingface.co/ggerganov/whisper.cpp/resolve/main/${MODEL_NAME}`;
-const MODEL_FILE = join(VOICE_DIR, MODEL_NAME);
-const BIN_DIR = join(VOICE_DIR, "whisper");
+export type VoiceQuality = "auto" | "fast" | "accurate";
+type ModelKey = "fast" | "accurate";
 
-export const VOICE_DOWNLOAD_INFO = {
-  hosts: ["api.github.com", "github.com", "huggingface.co"],
-  items: [
-    { name: "whisper.cpp (whisper-bin-x64.zip)", size: "≈ 9 MB", from: "github.com/ggml-org/whisper.cpp (releases)" },
-    { name: `Mô hình ${MODEL_NAME}`, size: "≈ 181 MB", from: "huggingface.co/ggerganov/whisper.cpp" },
-  ],
-  dir: VOICE_DIR,
+const HF = "https://huggingface.co";
+const MODELS: Record<ModelKey, { file: string; url: string; size: string; minBytes: number; label: string }> = {
+  fast: { file: "ggml-small-q5_1.bin", url: `${HF}/ggerganov/whisper.cpp/resolve/main/ggml-small-q5_1.bin`, size: "≈ 181 MB", minBytes: 100_000_000, label: "small" },
+  accurate: { file: "ggml-large-v3-turbo-q5_0.bin", url: `${HF}/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin`, size: "≈ 574 MB", minBytes: 400_000_000, label: "large-v3-turbo" },
 };
+const VAD = { file: "ggml-silero-v6.2.0.bin", url: `${HF}/ggml-org/whisper-vad/resolve/main/ggml-silero-v6.2.0.bin`, size: "≈ 1 MB" };
+const CPU_DIR = join(VOICE_DIR, "whisper");
+const GPU_DIR = join(VOICE_DIR, "whisper-cuda");
+const CPU_ZIP = /^whisper-bin-x64\.zip$/;
+const GPU_ZIP = /^whisper-bin-win-cuda-12\.\d+\.\d+-x64\.zip$/;
+
+/** Máy Windows có driver NVIDIA (nvidia-smi đi kèm driver). Không chạy lệnh nào, chỉ kiểm tệp. */
+export function hasNvidia(): boolean {
+  if (process.platform !== "win32") return false;
+  return existsSync(join(process.env.SystemRoot || "C:\\Windows", "System32", "nvidia-smi.exe"));
+}
 
 function findExe(dir: string): string | null {
   if (!existsSync(dir)) return null;
@@ -55,98 +64,207 @@ async function download(url: string, dest: string, onProgress: (done: number, to
   await pipeline(src, createWriteStream(dest));
 }
 
-/** Whisper hay "bịa" câu quen thuộc khi chỉ có tiếng ồn: loại các câu đó và các thẻ [..] / (..). */
+/**
+ * Whisper hay "bịa" câu quen thuộc (lấy từ phụ đề YouTube) khi chỉ nghe thấy tiếng ồn/im lặng.
+ * Bỏ thẻ [..]/(..), bỏ từng CÂU rác, gộp câu lặp lại liên tiếp.
+ */
+const JUNK_SENTENCE = new RegExp([
+  "^(thank(s| you)( (so much|very much))?( for watching)?|you|bye|obrigad[oa]|gracias|merci|danke)$",
+  "^cảm ơn( các bạn| mọi người)?( rất nhiều)?( đã (theo dõi|xem|lắng nghe)( video( này)?)?)?$",
+  "^hẹn gặp lại( các bạn| mọi người)?( (trong|ở) (những|các) (video|tập) (sau|tiếp theo))?$",
+  "subscribe|đăng k[ýí] (cho )?kênh|ghiền mì gõ|bỏ lỡ (những|các) video|video hấp dẫn|like,? share|bấm chuông|nhấn chuông|la la school",
+  "subtitles? by|phụ đề (bởi|được)|amara\\.org",
+].join("|"), "i");
+
 export function cleanTranscript(raw: string): string {
-  const t = raw.replace(/\[[^\]]*\]|\([^)]*\)/g, " ").replace(/\s+/g, " ").trim();
-  const junk = /^(thank(s| you)( for watching)?\.?|cảm ơn( các bạn)?( đã (theo dõi|xem)( video)?)?\.?|hẹn gặp lại( các bạn)?( trong những video (sau|tiếp theo))?\.?|đăng ký kênh.*|subtitles? by.*|\.+|you\.?)$/i;
-  return junk.test(t) ? "" : t;
+  const t = raw.replace(/\[[^\]]*\]|\([^)]*\)|♪+/g, " ").replace(/\s+/g, " ").trim();
+  const sentences = t.match(/[^.!?。]+[.!?。]*/g) ?? [];
+  const kept: string[] = [];
+  for (const s0 of sentences) {
+    const s = s0.trim();
+    const core = s.replace(/[.!?。,\s-]+$/g, "").trim();
+    if (!core || JUNK_SENTENCE.test(core)) continue;
+    if (kept.length && kept[kept.length - 1]!.replace(/[.!?。\s]+$/, "").toLowerCase() === core.toLowerCase()) continue;
+    kept.push(s);
+  }
+  return kept.join(" ").trim();
 }
 
-export interface VoiceStatus { ready: boolean; hasBinary: boolean; hasModel: boolean; installing: boolean; progress?: { step: string; pct: number }; error?: string }
+export interface VoiceStatus {
+  ready: boolean; hasBinary: boolean; hasModel: boolean; installing: boolean;
+  progress?: { step: string; pct: number }; error?: string;
+  models: Record<ModelKey, boolean>; vad: boolean;
+  gpu: { nvidia: boolean; installed: boolean; failed: boolean };
+}
+export interface VoicePrefs { lang: "vi" | "en"; quality: VoiceQuality; gpu: boolean }
+export interface TranscribeResult { text: string; ms: number; model: string; gpu: boolean; speechMs: number }
+export interface DownloadItem { key: string; name: string; size: string; from: string }
 
 export function createVoice(emit: (ev: unknown) => void) {
   let installing = false;
   let progress: VoiceStatus["progress"];
   let lastError: string | undefined;
+  /** Bản CUDA từng lỗi trên máy này (driver cũ…) → dùng CPU cho tới khi khởi động lại. */
+  let gpuFailed = false;
+  const nvidia = hasNvidia();
 
-  const scan = () => ({
-    hasBinary: !!findExe(BIN_DIR),
-    hasModel: existsSync(MODEL_FILE) && statSync(MODEL_FILE).size > 100_000_000,
-  });
+  const scan = () => {
+    const m = (k: ModelKey) => { const f = join(VOICE_DIR, MODELS[k].file); return existsSync(f) && statSync(f).size > MODELS[k].minBytes; };
+    return {
+      cpuExe: findExe(CPU_DIR), gpuExe: findExe(GPU_DIR),
+      models: { fast: m("fast"), accurate: m("accurate") },
+      vad: existsSync(join(VOICE_DIR, VAD.file)),
+    };
+  };
   // Đang cài: dùng kết quả quét đĩa đã lưu, tránh readdir/stat đệ quy theo từng chunk tải.
   let disk: ReturnType<typeof scan> | undefined;
   const status = (): VoiceStatus => {
     const d = installing && disk ? disk : (disk = scan());
-    return { ready: d.hasBinary && d.hasModel, ...d, installing, progress, error: lastError };
+    const hasModel = d.models.fast || d.models.accurate;
+    return {
+      ready: !!d.cpuExe && hasModel, hasBinary: !!d.cpuExe, hasModel, installing, progress, error: lastError,
+      models: d.models, vad: d.vad, gpu: { nvidia, installed: !!d.gpuExe, failed: gpuFailed },
+    };
   };
   const push = () => emit({ type: "voice", status: status() });
-  // Tiến độ tải: gửi IPC tối đa mỗi 250 ms.
   let lastPush = 0;
   const pushProgress = () => { const n = Date.now(); if (n - lastPush < 250) return; lastPush = n; push(); };
 
-  async function install(): Promise<VoiceStatus> {
+  /** Mô hình nên dùng cho mức chất lượng đã chọn (khi cài). "Tự động": máy có GPU NVIDIA → Chính xác. */
+  const wantModel = (q: VoiceQuality): ModelKey => (q === "auto" ? (nvidia ? "accurate" : "fast") : q);
+
+  /** Những gì còn thiếu cho mức chất lượng `q` (để hiện trước khi tải). */
+  function plan(q: VoiceQuality, gpu = true): DownloadItem[] {
+    const d = scan();
+    const items: DownloadItem[] = [];
+    if (!d.cpuExe) items.push({ key: "cpu", name: "whisper.cpp (CPU)", size: "≈ 9 MB", from: "github.com/ggml-org/whisper.cpp" });
+    const m = wantModel(q);
+    if (m === "accurate" && gpu && nvidia && !d.gpuExe) items.push({ key: "gpu", name: "whisper.cpp (GPU NVIDIA, CUDA 12)", size: "≈ 700 MB", from: "github.com/ggml-org/whisper.cpp" });
+    if (!d.models[m]) items.push({ key: m, name: `Mô hình ${MODELS[m].label}`, size: MODELS[m].size, from: "huggingface.co/ggerganov/whisper.cpp" });
+    if (!d.vad) items.push({ key: "vad", name: "Silero VAD (lọc im lặng)", size: VAD.size, from: "huggingface.co/ggml-org/whisper-vad" });
+    return items;
+  }
+
+  async function installZip(re: RegExp, dir: string, label: string) {
+    progress = { step: `Tìm bản ${label}`, pct: 0 }; push();
+    const rel = (await (await fetch("https://api.github.com/repos/ggml-org/whisper.cpp/releases?per_page=10", { headers: { "user-agent": "agent-island", accept: "application/vnd.github+json" } })).json()) as Array<{ assets: Array<{ name: string; browser_download_url: string; digest?: string }> }>;
+    const asset = rel.flatMap((r) => r.assets ?? []).find((a) => re.test(a.name));
+    if (!asset) throw new Error(`Không thấy bản ${label} trong các bản phát hành gần đây`);
+    const want = asset.digest?.replace(/^sha256:/, "");
+    if (!want) throw new Error("GitHub không cung cấp SHA-256 cho tệp này; dừng để an toàn");
+    const zip = join(VOICE_DIR, `${asset.name}.part`);
+    await download(asset.browser_download_url, zip, (d, t) => { progress = { step: `Tải ${label}`, pct: t ? Math.round((d / t) * 100) : 0 }; pushProgress(); });
+    progress = { step: "Kiểm tra toàn vẹn", pct: 100 }; push();
+    if ((await sha256File(zip)) !== want) { rmSync(zip, { force: true }); throw new Error(`SHA-256 của ${label} không khớp với GitHub; đã huỷ`); }
+    const tmp = dir + ".tmp";
+    rmSync(tmp, { recursive: true, force: true }); mkdirSync(tmp, { recursive: true });
+    await new Promise<void>((res, rej) => execFile(process.platform === "win32" ? "tar.exe" : "tar", ["-xf", zip, "-C", tmp], { windowsHide: true, timeout: 180_000 }, (e) => (e ? rej(e) : res())));
+    rmSync(zip, { force: true });
+    if (!findExe(tmp)) { rmSync(tmp, { recursive: true, force: true }); throw new Error(`Giải nén ${label} xong nhưng không thấy whisper-cli`); }
+    rmSync(dir, { recursive: true, force: true });
+    renameSync(tmp, dir);
+  }
+
+  async function installHf(url: string, file: string, label: string) {
+    progress = { step: `Lấy mã kiểm tra ${label}`, pct: 0 }; push();
+    const head = await fetch(url, { method: "HEAD", redirect: "manual", headers: { "user-agent": "agent-island" } });
+    const want = (head.headers.get("x-linked-etag") ?? "").replace(/"/g, "");
+    if (!/^[0-9a-f]{64}$/.test(want)) throw new Error(`Hugging Face không cung cấp SHA-256 cho ${label}; dừng để an toàn`);
+    const dest = join(VOICE_DIR, file), part = dest + ".part";
+    await download(url, part, (d, t) => { progress = { step: `Tải ${label}`, pct: t ? Math.round((d / t) * 100) : 0 }; pushProgress(); });
+    progress = { step: "Kiểm tra toàn vẹn", pct: 100 }; push();
+    if ((await sha256File(part)) !== want) { rmSync(part, { force: true }); throw new Error(`SHA-256 của ${label} không khớp; đã huỷ`); }
+    rmSync(dest, { force: true });
+    renameSync(part, dest);
+  }
+
+  async function install(q: VoiceQuality = "auto", gpu = true): Promise<VoiceStatus> {
     if (installing) return status();
+    const items = plan(q, gpu);
     installing = true; lastError = undefined; progress = { step: "Chuẩn bị", pct: 0 }; push();
     try {
       mkdirSync(VOICE_DIR, { recursive: true });
-      if (!findExe(BIN_DIR)) {
-        progress = { step: "Tìm bản whisper.cpp", pct: 0 }; push();
-        const rel = (await (await fetch("https://api.github.com/repos/ggml-org/whisper.cpp/releases?per_page=10", { headers: { "user-agent": "agent-island", accept: "application/vnd.github+json" } })).json()) as Array<{ assets: Array<{ name: string; browser_download_url: string; digest?: string }> }>;
-        const asset = rel.flatMap((r) => r.assets ?? []).find((a) => a.name === "whisper-bin-x64.zip");
-        if (!asset) throw new Error("Không thấy whisper-bin-x64.zip trong các bản phát hành gần đây");
-        const zip = join(VOICE_DIR, "whisper-bin-x64.zip");
-        await download(asset.browser_download_url, zip, (d, t) => { progress = { step: "Tải whisper.cpp", pct: t ? Math.round((d / t) * 100) : 0 }; pushProgress(); });
-        const want = asset.digest?.replace(/^sha256:/, "");
-        if (!want) throw new Error("GitHub không cung cấp SHA-256 cho tệp này; dừng để an toàn");
-        const got = await sha256File(zip);
-        if (got !== want) { rmSync(zip, { force: true }); throw new Error("SHA-256 của whisper.cpp không khớp với GitHub; đã huỷ"); }
-        rmSync(BIN_DIR, { recursive: true, force: true }); mkdirSync(BIN_DIR, { recursive: true });
-        await new Promise<void>((res, rej) => execFile(process.platform === "win32" ? "tar.exe" : "tar", ["-xf", zip, "-C", BIN_DIR], { windowsHide: true, timeout: 60_000 }, (e) => (e ? rej(e) : res())));
-        rmSync(zip, { force: true });
-        if (!findExe(BIN_DIR)) throw new Error("Giải nén xong nhưng không thấy whisper-cli");
+      for (const it of items) {
+        if (it.key === "cpu") await installZip(CPU_ZIP, CPU_DIR, "whisper.cpp");
+        else if (it.key === "gpu") await installZip(GPU_ZIP, GPU_DIR, "whisper.cpp GPU");
+        else if (it.key === "vad") await installHf(VAD.url, VAD.file, "VAD");
+        else { const m = MODELS[it.key as ModelKey]; await installHf(m.url, m.file, `mô hình ${m.label}`); }
       }
-      if (!scan().hasModel) {
-        progress = { step: "Lấy mã kiểm tra mô hình", pct: 0 }; push();
-        const head = await fetch(MODEL_URL, { method: "HEAD", redirect: "manual", headers: { "user-agent": "agent-island" } });
-        const want = (head.headers.get("x-linked-etag") ?? "").replace(/"/g, "");
-        if (!/^[0-9a-f]{64}$/.test(want)) throw new Error("Hugging Face không cung cấp SHA-256 cho mô hình; dừng để an toàn");
-        const part = MODEL_FILE + ".part";
-        await download(MODEL_URL, part, (d, t) => { progress = { step: "Tải mô hình giọng nói", pct: t ? Math.round((d / t) * 100) : 0 }; pushProgress(); });
-        progress = { step: "Kiểm tra toàn vẹn", pct: 100 }; push();
-        if ((await sha256File(part)) !== want) { rmSync(part, { force: true }); throw new Error("SHA-256 của mô hình không khớp; đã huỷ"); }
-        rmSync(MODEL_FILE, { force: true });
-        renameSync(part, MODEL_FILE);
-      }
+      gpuFailed = false;
     } catch (e) { lastError = (e as Error).message; }
-    installing = false; progress = undefined; push();
+    installing = false; progress = undefined; disk = undefined; push();
     return status();
   }
 
-  /** Nhận WAV 16 kHz mono; trả văn bản. File tạm bị xoá ngay sau khi nhận dạng. */
-  async function transcribe(wav: Buffer, lang: "vi" | "en"): Promise<string> {
-    const exe = findExe(BIN_DIR);
-    if (!exe || !status().hasModel) throw new Error("Chưa cài giọng nói. Vào Cài đặt › Giọng nói để tải.");
+  /** Chọn mô hình + bản chạy theo thứ đã cài. "Tự động": có GPU dùng được → Chính xác; không → Nhanh (nếu có). */
+  function pick(p: VoicePrefs) {
+    const d = scan();
+    const gpuOk = p.gpu && !!d.gpuExe && !gpuFailed;
+    let m: ModelKey;
+    if (p.quality === "fast") m = d.models.fast ? "fast" : "accurate";
+    else if (p.quality === "accurate") m = d.models.accurate ? "accurate" : "fast";
+    else m = d.models.accurate && (gpuOk || !d.models.fast) ? "accurate" : d.models.fast ? "fast" : "accurate";
+    return { model: m, exe: gpuOk ? d.gpuExe! : d.cpuExe, gpu: gpuOk, vad: d.vad, hasModel: d.models[m] };
+  }
+
+  function run(exe: string, args: string[], gpu: boolean): Promise<string> {
+    return new Promise<string>((res, rej) => {
+      const c = spawn(exe, args, { cwd: join(exe, ".."), windowsHide: true });
+      let out = "", err = "";
+      const kill = setTimeout(() => c.kill(), 120_000);
+      c.stdout.on("data", (d: Buffer) => (out += d.toString("utf8")));
+      c.stderr.on("data", (d: Buffer) => (err += d.toString("utf8")));
+      c.on("error", rej);
+      c.on("close", (code) => { clearTimeout(kill); code === 0 ? res(out) : rej(new Error(`whisper${gpu ? " (GPU)" : ""} lỗi (${code}): ${err.slice(-160)}`)); });
+    });
+  }
+
+  /** Nhận WAV 16 kHz mono; cắt im lặng + chuẩn hoá âm lượng; nhận dạng. File tạm bị xoá ngay sau đó. */
+  async function transcribe(wav: Buffer, p: VoicePrefs): Promise<TranscribeResult> {
+    const t0 = Date.now();
+    let sel = pick(p);
+    if (!sel.exe || !sel.hasModel) throw new Error("Chưa cài giọng nói. Vào Cài đặt › Giọng nói để tải.");
+    const pcm = parseWav16(new Uint8Array(wav.buffer, wav.byteOffset, wav.byteLength));
+    if (!pcm) throw new Error("Âm thanh không đúng định dạng");
+    const prep = prepareSpeech(pcm);
+    const base = { model: MODELS[sel.model].label, gpu: sel.gpu, speechMs: prep.speechMs };
+    // Dưới 0,25 s có tiếng: chỉ là tiếng động, không đưa vào whisper (tránh câu bịa).
+    if (prep.speechMs < 250) return { text: "", ms: Date.now() - t0, ...base };
     const tmp = join(VOICE_DIR, `utt-${Date.now()}.wav`);
-    writeFileSync(tmp, wav);
+    writeFileSync(tmp, encodeWav16(prep.pcm));
+    const args = (s: typeof sel) => [
+      "-m", join(VOICE_DIR, MODELS[s.model].file), "-f", tmp, "-l", p.lang, "-nt", "-np", "-nth", "0.6",
+      // VAD: đệm 300 ms quanh mỗi đoạn nói (mặc định 30 ms làm mất âm đầu câu ngắn → whisper bịa).
+      ...(s.vad ? ["--vad", "-vm", join(VOICE_DIR, VAD.file), "-vp", "300", "-vsd", "600"] : []),
+      "-t", String(s.gpu ? 4 : Math.max(2, Math.min(8, cpus().length - 2))),
+    ];
     try {
-      return await new Promise<string>((res, rej) => {
-        const c = spawn(exe, ["-m", MODEL_FILE, "-f", tmp, "-l", lang, "-nt", "-np", "-nth", "0.6", ...(lang === "vi" ? ["--prompt", "Xin chào. Nhắc tôi lúc ba giờ chiều mai họp nhóm."] : []), "-t", String(Math.max(2, Math.min(8, cpus().length - 2)))], { cwd: join(exe, ".."), windowsHide: true });
-        let out = "", err = "";
-        const kill = setTimeout(() => c.kill(), 90_000);
-        c.stdout.on("data", (d: Buffer) => (out += d.toString("utf8")));
-        c.stderr.on("data", (d: Buffer) => (err += d.toString("utf8")));
-        c.on("error", rej);
-        c.on("close", (code) => { clearTimeout(kill); code === 0 ? res(cleanTranscript(out)) : rej(new Error(`whisper lỗi (${code}): ${err.slice(-160)}`)); });
-      });
+      let out: string;
+      try { out = await run(sel.exe!, args(sel), sel.gpu); }
+      catch (e) {
+        if (!sel.gpu) throw e;
+        gpuFailed = true; push(); // GPU lỗi (driver/VRAM): chạy lại bằng CPU
+        sel = pick(p);
+        if (!sel.exe) throw e;
+        out = await run(sel.exe, args(sel), false);
+      }
+      return { text: cleanTranscript(out), ms: Date.now() - t0, model: MODELS[sel.model].label, gpu: sel.gpu, speechMs: prep.speechMs };
     } finally { rmSync(tmp, { force: true }); }
   }
 
-  const mod: MainModule & { status: typeof status; install: typeof install; transcribe: typeof transcribe; uninstall(): void } = {
+  const mod: MainModule & {
+    status: typeof status; install: typeof install; transcribe: typeof transcribe; plan: typeof plan; uninstall(): void; cleanTemp(): void; active(p: VoicePrefs): { model: string; gpu: boolean } | null;
+  } = {
     id: "voice",
     requiredPermissions: ["Micro (chỉ khi bạn bấm nút mic). Âm thanh được nhận dạng trên máy, không gửi đi và không lưu lại"],
     start() {}, stop() {},
-    status, install, transcribe,
-    uninstall() { if (VOICE_DIR === join(DATA_DIR, "voice")) rmSync(VOICE_DIR, { recursive: true, force: true }); push(); },
+    cleanTemp() {
+      // Dọn tệp ghi âm tạm còn sót nếu lần trước app bị tắt giữa chừng lúc đang nhận dạng.
+      try { for (const f of readdirSync(VOICE_DIR)) if (/^utt-\d+\.wav$/.test(f)) rmSync(join(VOICE_DIR, f), { force: true }); } catch { /* chưa có thư mục */ }
+    },
+    status, install, transcribe, plan,
+    active(p) { const s = pick(p); return s.exe && s.hasModel ? { model: MODELS[s.model].label, gpu: s.gpu } : null; },
+    uninstall() { if (VOICE_DIR === join(DATA_DIR, "voice")) rmSync(VOICE_DIR, { recursive: true, force: true }); disk = undefined; push(); },
   };
   return mod;
 }

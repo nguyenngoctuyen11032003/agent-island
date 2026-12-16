@@ -1,4 +1,5 @@
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, MotionConfig, motion, useReducedMotion } from "motion/react";
+import { shouldReduceMotion } from "../core/prefs";
 import { isWide, onWide, requestLive, setPinner } from "./liveBus";
 import { useEffect, useRef, useState } from "react";
 import { chime } from "./sound";
@@ -27,7 +28,11 @@ function glassVars(s: { glassBlur: number; glassTint: number; glassShine: number
 
 export function App() {
   const snap = useSnapshot();
-  const reduce = useReducedMotion();
+  const motionPref = snap?.settings.motion ?? "system";
+  const reduce = shouldReduceMotion(motionPref, !!useReducedMotion());
+  // Rê chuột để bung (mặc định) hay phải bấm; xuyên chuột chỉ có nghĩa khi rê để bung.
+  const openOnHover = snap?.settings.openOnHover !== false;
+  const passThrough = openOnHover && snap?.settings.passThrough === true;
   const [inside, setInside] = useState(false);
   const [hoverOpen, setHoverOpen] = useState(false);
   const [pinned, setPinned] = useState(false);
@@ -42,27 +47,31 @@ export function App() {
   const boxRef = useRef<HTMLDivElement>(null);
   const pinnedRef = useRef(false);
   pinnedRef.current = pinned;
+  const insideRef = useRef(false);
+  // Viên thuốc xuyên chuột (passThrough): con trỏ trên viên thuốc vẫn bấm được cửa sổ bên dưới.
+  const captureRef = useRef(true);
 
   // Chuột xuyên qua phần trong suốt: chỉ bật bắt chuột khi con trỏ nằm trên island.
   useEffect(() => {
-    let last = false;
     const move = (e: MouseEvent) => {
       const r = boxRef.current?.getBoundingClientRect();
       const hit = !!r && e.clientX >= r.left - 4 && e.clientX <= r.right + 4 && e.clientY >= r.top && e.clientY <= r.bottom + 4;
-      if (hit !== last) { last = hit; setInside(hit); void window.island.invoke("island:hit", hit); }
+      if (hit !== insideRef.current) { insideRef.current = hit; setInside(hit); void window.island.invoke("island:hit", hit && captureRef.current); }
     };
     // Chuột rời cửa sổ thật nhanh (không có mousemove "bên ngoài"): coi như đã ra khỏi island.
-    const leave = (e: MouseEvent) => { if (e.relatedTarget === null && last) { last = false; setInside(false); void window.island.invoke("island:hit", false); } };
+    const leave = (e: MouseEvent) => { if (e.relatedTarget === null && insideRef.current) { insideRef.current = false; setInside(false); void window.island.invoke("island:hit", false); } };
     window.addEventListener("mousemove", move);
     document.addEventListener("mouseout", leave);
     return () => { window.removeEventListener("mousemove", move); document.removeEventListener("mouseout", leave); };
   }, []);
 
-  // Di chuột vào 150 ms thì bung; rời 600 ms thì thu (trừ khi đang ghim).
+  // Di chuột vào 120 ms thì bung (xuyên chuột: phải dừng 400 ms, để lướt qua tới tab trình duyệt không bung);
+  // rời 600 ms thì thu (trừ khi đang ghim). Tắt "rê để bung": chỉ thu khi rời, mở bằng cú bấm.
   useEffect(() => {
-    const t = setTimeout(() => setHoverOpen(inside), inside ? 120 : 600);
+    if (inside && !openOnHover) return;
+    const t = setTimeout(() => setHoverOpen(inside), inside ? (passThrough ? 400 : 120) : 600);
     return () => clearTimeout(t);
-  }, [inside]);
+  }, [inside, openOnHover, passThrough]);
 
   useEffect(() => { void window.island.invoke("island:pinned", pinned); void window.island.invoke("island:hit", inside); if (!pinned) void window.island.invoke("island:keyboard", false); }, [pinned]);
   useEffect(() => window.island.onToggle(() => setPinned((p) => !p)), []);
@@ -91,6 +100,15 @@ export function App() {
   const expanded = pinned || (hoverOpen && (wasExpanded.current || !(permsPending && arb?.mode === "notice")));
   wasExpanded.current = expanded;
   const mode: Mode = expanded ? "expanded" : arb?.mode === "notice" ? "notice" : "pill";
+  // Bắt chuột lại khi rời trạng thái viên thuốc (thông báo có nút, panel bung) và ngược lại.
+  const capture = !(passThrough && mode === "pill");
+  useEffect(() => {
+    if (captureRef.current === capture) return;
+    captureRef.current = capture;
+    void window.island.invoke("island:hit", insideRef.current && capture);
+  }, [capture]);
+  // Bấm viên thuốc/thông báo: rê-để-bung thì ghim như trước; tắt rê-để-bung thì mở tới khi chuột rời đi.
+  const openFromClick = () => { if (openOnHover) setPinned(true); else setHoverOpen(true); };
   // Tab Trợ lý: nới khung (cửa sổ lớn trước, thu nhỏ sau khi hoạt ảnh co lại xong để không bị cắt).
   const [aiWide, setAiWide] = useState(isWide);
   useEffect(() => onWide(setAiWide), []);
@@ -165,7 +183,8 @@ export function App() {
   if (!snap || !arb) return null;
   return (
     <LangContext.Provider value={snap.settings.language}>
-      <div className={`stage ${tall ? "tall" : ""} ${snap.settings.privacy ? "private" : ""} ${snap.settings.glass ? "glass" : ""} ${artCol ? "art-tint" : ""}`} style={{ paddingTop: layout.marginTop, ["--tall-h" as string]: `${tallMax}px`, ...themeVars(snap.settings.theme), ...glassVars(snap.settings), ...(artCol ? { ["--ambient" as string]: artCol.glow, ["--art" as string]: artCol.accent, ["--art-deep" as string]: artCol.deep } : {}) }}>
+     <MotionConfig reducedMotion={motionPref === "reduced" ? "always" : motionPref === "full" ? "never" : "user"}>
+      <div className={`stage ${tall ? "tall" : ""} ${motionPref === "reduced" ? "rm" : ""} ${snap.settings.privacy ? "private" : ""} ${snap.settings.glass ? "glass" : ""} ${artCol ? "art-tint" : ""}`} style={{ paddingTop: layout.marginTop, ["--tall-h" as string]: `${tallMax}px`, ...themeVars(snap.settings.theme), ...glassVars(snap.settings), ...(artCol ? { ["--ambient" as string]: artCol.glow, ["--art" as string]: artCol.accent, ["--art-deep" as string]: artCol.deep } : {}) }}>
         <motion.div
           ref={boxRef}
           className={`island ${mode}`}
@@ -177,10 +196,10 @@ export function App() {
         >
           <AnimatePresence mode="popLayout" initial={false}>
             <motion.div key={mode} ref={contentRef} className="content" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={fade}>
-              {mode === "pill" && <Pill arb={arb} sessions={snap.sessions} dnd={snap.settings.dnd} now={now} onOpen={() => setPinned(true)} media={snap.data.media as MediaState | undefined} />}
+              {mode === "pill" && <Pill arb={arb} sessions={snap.sessions} dnd={snap.settings.dnd} now={now} onOpen={openFromClick} media={snap.data.media as MediaState | undefined} />}
               {mode === "notice" && primary && (agentSession
-                ? <AgentNotice session={agentSession} now={now} perms={perms} onOpen={() => setPinned(true)} />
-                : <GenericNotice a={primary} now={now} onOpen={() => { if (primary.moduleId === "system") setView("system"); setPinned(true); }} />)}
+                ? <AgentNotice session={agentSession} now={now} perms={perms} onOpen={openFromClick} />
+                : <GenericNotice a={primary} now={now} onOpen={() => { if (primary.moduleId === "system") setView("system"); openFromClick(); }} />)}
               {mode === "expanded" && (
                 <Expanded snap={snap} now={now} pinned={pinned} view={view} setView={setView} focusSignal={focusSignal} autoListen={autoListen} onHeight={setContentH} onPin={() => setPinned((p) => !p)} toast={toast} setToast={setToast} />
               )}
@@ -188,6 +207,7 @@ export function App() {
           </AnimatePresence>
         </motion.div>
       </div>
+     </MotionConfig>
     </LangContext.Provider>
   );
 }
