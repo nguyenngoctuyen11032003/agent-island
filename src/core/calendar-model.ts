@@ -59,7 +59,7 @@ export function toItems(occ: readonly Occurrence[], calId: string, color: string
     const join = findMeetingLink([o.conference, o.url, o.location, o.description]);
     const it: CalItem = {
       key: `${calId}|${o.uid}|${o.start}`, calId, uid: o.uid, start: o.start, end: o.end, allDay: o.allDay,
-      title: o.title.slice(0, 200), location: o.location.split("\n")[0].slice(0, 200), color, busy: o.busy,
+      title: o.title.slice(0, 200), location: (o.location.split("\n")[0] ?? "").slice(0, 200), color, busy: o.busy,
     };
     if (join) it.join = join;
     return it;
@@ -134,4 +134,39 @@ export function applyPrivacy(items: CalItem[], hide: boolean, placeholder: strin
 export function nextBackoffMs(failures: number, baseMin: number): number {
   if (failures <= 0) return baseMin * MIN;
   return Math.min(60, 2 ** Math.min(10, failures - 1)) * MIN;
+}
+
+// ---------- Kiểu trạng thái dùng chung main ↔ renderer ----------
+
+export type FetchErrorCode = "http" | "timeout" | "too_large" | "redirect" | "network" | "not_calendar";
+export type CalStatus = "idle" | "loading" | "ok" | "error";
+export type CalErrorCode = FetchErrorCode | "decrypt";
+export type AddError = UrlError | "encryption" | "limit";
+
+export interface CalendarSummary {
+  id: string; name: string; color: string; enabled: boolean;
+  /** Link đã che (không bao giờ là bản rõ). */
+  masked: string;
+  status: CalStatus; error?: CalErrorCode; httpStatus?: number;
+  /** Lần tải thành công gần nhất. */
+  lastOk?: number;
+  /** Đang hiển thị dữ liệu cũ (lỗi tải / quá hạn). */
+  stale: boolean;
+  count: number;
+}
+
+export interface CalendarState {
+  calendars: CalendarSummary[];
+  /** Sự kiện của các lịch đang bật (đã áp riêng tư), sắp theo giờ. */
+  items: CalItem[];
+  /** Khóa sự kiện đang được nhắc. */
+  reminders: string[];
+  inMeeting: boolean;
+  meetingKey?: string;
+  loading: boolean;
+  /** Kho khóa hệ điều hành (safeStorage) dùng được. */
+  encryption: boolean;
+  /** Module nền đang chạy (tải định kỳ + nhắc). */
+  running: boolean;
+  now: number;
 }

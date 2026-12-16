@@ -123,11 +123,11 @@ export const unescapeText = (s: string) => s.replace(/\\([\\;,nN])/g, (_m, c: st
 export function parseDateVal(value: string, params: Record<string, string> = {}): DateVal | undefined {
   const m = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})(Z)?)?$/.exec(value.trim());
   if (!m) return;
-  const [y, mo, d] = [+m[1], +m[2], +m[3]];
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
   if (mo < 1 || mo > 12 || d < 1 || d > daysInMonth(y, mo - 1)) return;
   const wallDay = Date.UTC(y, mo - 1, d);
   if (m[4] === undefined) return { kind: "date", wall: wallDay };
-  const [h, mi, s] = [+m[4], +m[5], Math.min(59, +m[6])];
+  const [h, mi, s] = [Number(m[4]), Number(m[5]), Math.min(59, Number(m[6]))];
   if (h > 23 || mi > 59) return;
   const wall = wallDay + ((h * 60 + mi) * 60 + s) * 1000;
   if (params.VALUE?.toUpperCase() === "DATE") return { kind: "date", wall: wallDay };
@@ -223,9 +223,10 @@ function ianaZone(f: Intl.DateTimeFormat): Zone {
       const t = Math.floor(utc / 1000) * 1000;
       const p: Record<string, string> = {};
       for (const x of f.formatToParts(t)) p[x.type] = x.value;
-      let y = +p.year;
+      const num = (k: string) => Number(p[k] ?? 0);
+      let y = num("year");
       if (p.era === "BC" || p.era === "B") y = 1 - y;
-      const wall = Date.UTC(y, +p.month - 1, +p.day, +p.hour % 24, +p.minute, +p.second);
+      const wall = Date.UTC(y, num("month") - 1, num("day"), num("hour") % 24, num("minute"), num("second"));
       return wall - t;
     },
   };
@@ -309,7 +310,7 @@ export function parseRule(s: string): Rule | undefined {
   const ints = (v: string, lo: number, hi: number) => v.split(",").map(Number).filter((n) => Number.isInteger(n) && n !== 0 && n >= lo && n <= hi);
   for (const part of s.split(";")) {
     const [k0, v = ""] = part.split("=");
-    const k = k0.trim().toUpperCase();
+    const k = (k0 ?? "").trim().toUpperCase();
     const val = v.trim().toUpperCase();
     if (UNSUPPORTED.has(k)) return;
     if (k === "FREQ") freq = val;
@@ -323,7 +324,7 @@ export function parseRule(s: string): Rule | undefined {
     else if (k === "BYDAY") {
       for (const d of val.split(",")) {
         const m = /^([+-]?\d{1,2})?(SU|MO|TU|WE|TH|FR|SA)$/.exec(d.trim());
-        if (m) r.byday.push({ n: m[1] ? Number(m[1]) : 0, wd: WD[m[2]] });
+        if (m) r.byday.push({ n: m[1] ? Number(m[1]) : 0, wd: WD[m[2] ?? "MO"] ?? 1 });
       }
     }
   }
@@ -449,7 +450,7 @@ const emptyEvent = (): RawEvent => ({ uid: "", summary: "", location: "", descri
 function parseOffset(v: string): number | undefined {
   const m = /^([+-])(\d{2})(\d{2})(\d{2})?$/.exec(v.trim());
   if (!m) return;
-  const ms = ((+m[2] * 60 + +m[3]) * 60 + +(m[4] ?? 0)) * 1000;
+  const ms = ((Number(m[2]) * 60 + Number(m[3])) * 60 + Number(m[4] ?? 0)) * 1000;
   return m[1] === "-" ? -ms : ms;
 }
 
@@ -524,7 +525,7 @@ function assignEventProp(ev: RawEvent, name: string, params: Record<string, stri
     case "RECURRENCE-ID": ev.recurrenceId = parseDateVal(value, params); break;
     case "EXDATE": case "RDATE":
       for (const v of value.split(",")) {
-        const d = parseDateVal(v.split("/")[0], params);
+        const d = parseDateVal(v.split("/")[0] ?? "", params);
         if (d && ev.exdates.length + ev.rdates.length < 5000) (name === "EXDATE" ? ev.exdates : ev.rdates).push(d);
       }
       break;
