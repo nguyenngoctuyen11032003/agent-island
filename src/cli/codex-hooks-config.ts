@@ -148,5 +148,7 @@ export function uninstallCodexHooks(file: string): { changed: boolean; backup: s
   if (raw === null) return { changed: false, backup: null };
   const next = removeCodexHooks(data);
   if (same(data, next)) return { changed: false, backup: null };
+  // Chỉ còn hook của mình (không còn khóa nào khác): xóa hẳn file thay vì để lại `{}` và một bản sao lưu vô ích.
+  if (Object.keys(next).length === 0) { rmSync(file, { force: true }); return { changed: true, backup: null }; }
   return { changed: true, backup: write(file, raw, next) };
 }

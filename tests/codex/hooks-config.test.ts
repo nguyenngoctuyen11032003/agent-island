@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -111,6 +111,25 @@ describe("installCodexHooks / uninstallCodexHooks (file thật trong CODEX_HOME 
     expect(r.changed).toBe(false);
     expect(readFileSync(file, "utf8")).toBe(first);
     expect(backups()).toEqual([]);
+  });
+
+  it("gỡ khi file chỉ có hook của Agent Island: xóa hẳn file, không để {} và không sao lưu thừa", () => {
+    installCodexHooks(file, HOOK, { permissions: true, platform: "win32" });
+    const r = uninstallCodexHooks(file);
+    expect(r.changed).toBe(true);
+    expect(r.backup).toBeNull();
+    expect(existsSync(file)).toBe(false);
+    expect(backups()).toEqual([]);
+    expect(readdirSync(dir)).toEqual([]);
+  });
+
+  it("gỡ khi file còn khóa khác của người dùng: giữ file và vẫn sao lưu", () => {
+    writeFileSync(file, JSON.stringify({ model_note: "x", hooks: {} }));
+    installCodexHooks(file, HOOK, { permissions: false, platform: "win32" });
+    const r = uninstallCodexHooks(file);
+    expect(r.changed).toBe(true);
+    expect(r.backup).not.toBeNull();
+    expect(read().model_note).toBe("x");
   });
 
   it("gỡ: trả lại đúng hook người dùng; gỡ lần 2 không làm gì", () => {
