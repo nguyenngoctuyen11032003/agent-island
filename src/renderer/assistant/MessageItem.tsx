@@ -1,0 +1,138 @@
+import { memo, useEffect, useRef, useState } from "react";
+import { describeAction, visibleText } from "../../core/actions";
+import type { ChatAction } from "../../core/chat-types";
+import type { ProviderId } from "../../core/provider-types";
+import { useT, type Lang } from "../i18n";
+import { Icon } from "../icons";
+import { Markdown } from "../Markdown";
+import type { UiMessage } from "./chat-state";
+import { errorActions, type ErrorAction } from "./errors";
+import { fmt } from "./hooks";
+import { LOGIN_CMD } from "./ModelPicker";
+
+export interface MessageHandlers {
+  onCopy(text: string): void;
+  onRegenerate(): void;
+  onEdit(m: UiMessage): void;
+  onDecide(m: UiMessage, index: number, d: "confirm" | "dismiss"): void;
+  onErrorAction(a: ErrorAction, m: UiMessage): void;
+}
+
+const fmtTokens = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10_000 ? 0 : 1)}k` : String(n));
+
+function CopyBtn({ text, label, doneLabel }: { text: string; label: string; doneLabel: string }) {
+  const [done, setDone] = useState(false);
+  const tm = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(tm.current), []);
+  return (
+    <button type="button" className="aix-act" onClick={() => void navigator.clipboard.writeText(text).then(() => { setDone(true); clearTimeout(tm.current); tm.current = setTimeout(() => setDone(false), 1400); }, () => undefined)}
+      title={done ? doneLabel : label} aria-label={done ? doneLabel : label}>
+      <Icon name={done ? "check" : "clip"} size={13} /><span className="aix-act-tx" aria-live="polite">{done ? doneLabel : ""}</span>
+    </button>
+  );
+}
+
+/** Khối "đang suy nghĩ": tự mở khi đang suy nghĩ mà chưa có chữ trả lời, thu gọn được. */
+function Thinking({ text, live }: { text: string; live: boolean }) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const shown = open;
+  return (
+    <div className={`aix-think ${live ? "live" : ""}`}>
+      <button type="button" className="aix-think-btn" aria-expanded={shown} onClick={() => setOpen(!open)}>
+        <span className="aix-think-ic" aria-hidden="true"><Icon name="sparkle" size={12} /></span>
+        <span>{live ? t("assistant.thinkingNow") : t("assistant.thoughts")}</span>
+        <span className={`aix-chev ${shown ? "up" : ""}`} aria-hidden="true"><Icon name="chev" size={11} /></span>
+      </button>
+      {shown && <div className="aix-think-body sens">{text}</div>}
+    </div>
+  );
+}
+
+function ActionCard({ a, lang, onDecide }: { a: ChatAction; lang: Lang; onDecide(d: "confirm" | "dismiss"): void }) {
+  const t = useT();
+  const icon = a.state === "done" ? "check" : a.state === "dismissed" ? "x" : a.state === "failed" ? "warn" : "bell";
+  const status = a.state === "pending" ? t("assistant.pending") : a.state === "done" ? a.note || t("assistant.done") : a.state === "dismissed" ? t("assistant.dismissed") : a.note || t("assistant.failed");
+  return (
+    <div className={`action-card aix-card ${a.state}`} role="group" aria-label={t("assistant.proposed")}>
+      <div className="aix-card-top">
+        <span className="aix-card-ic" aria-hidden="true"><Icon name={icon} size={13} /></span>
+        <span className="aix-card-kind">{t("assistant.proposed")}</span>
+        <span className="aix-card-st" aria-live="polite">{status}</span>
+      </div>
+      <div className="act-text">{describeAction(a.action, lang)}</div>
+      {a.preview && <div className="sub wrap">{a.preview}</div>}
+      {a.state === "pending" && (
+        <div className="actions">
+          <button type="button" className="btn primary small" onClick={() => onDecide("confirm")}>{t("assistant.confirm")}</button>
+          <button type="button" className="btn small" onClick={() => onDecide("dismiss")}>{t("assistant.skip")}</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ErrorCard({ m, provider, other, onAction }: { m: UiMessage; provider: ProviderId; other: ProviderId | null; onAction(a: ErrorAction): void }) {
+  const t = useT();
+  const code = m.errorCode ?? "failed";
+  const p = t(`models.${provider}`);
+  const acts = errorActions(code, !!other);
+  const label = (a: ErrorAction) => (a === "switch" ? fmt(t("assistant.act_switch"), { p: other ? t(`models.${other}`) : "" }) : t(`assistant.act_${a}`));
+  return (
+    <div className={`aix-err ${code}`} role="alert">
+      <div className="aix-err-top"><Icon name="warn" size={14} /><b>{fmt(t(`assistant.err_${code}`), { p })}</b></div>
+      <div className="aix-err-hint">{fmt(t(`assistant.hint_${code}`), { p, cmd: LOGIN_CMD[provider] })}</div>
+      {m.content && <details className="aix-err-raw"><summary>…</summary><span className="sens">{m.content}</span></details>}
+      <div className="aix-err-acts">{acts.map((a, i) => <button key={a} type="button" className={`aix-mini ${i === 0 ? "pri" : ""}`} onClick={() => onAction(a)}>{label(a)}</button>)}</div>
+    </div>
+  );
+}
+
+export const MessageItem = memo(function MessageItem({ m, lang, isLastUser, isLastAssistant, busy, showModel, modelLabel, showCost, provider, other, h }: {
+  m: UiMessage; lang: Lang; isLastUser: boolean; isLastAssistant: boolean; busy: boolean;
+  showModel: boolean; modelLabel: string | null; showCost: boolean; provider: ProviderId; other: ProviderId | null; h: MessageHandlers;
+}) {
+  const t = useT();
+  if (m.role === "user") {
+    return (
+      <div className="aix-row user">
+        <div className="bubble user sens">{m.content}</div>
+        {isLastUser && !busy && (
+          <div className="aix-tools user">
+            <CopyBtn text={m.content} label={t("assistant.copy")} doneLabel={t("assistant.copied")} />
+            <button type="button" className="aix-act" onClick={() => h.onEdit(m)} title={t("assistant.edit")} aria-label={t("assistant.edit")}><Icon name="note" size={13} /></button>
+          </div>
+        )}
+      </div>
+    );
+  }
+  const body = visibleText(m.content);
+  const waitingFirst = m.streaming && !body && !m.error;
+  return (
+    <div className={`aix-row assistant ${m.streaming ? "streaming" : ""}`}>
+      {showModel && modelLabel && <div className="aix-model-tag">{fmt(t("assistant.answeredBy"), { m: modelLabel })}</div>}
+      {m.thinking && <Thinking text={m.thinking} live={!!m.streaming && !body} />}
+      {m.error ? (
+        <ErrorCard m={m} provider={m.provider ?? provider} other={other} onAction={(a) => h.onErrorAction(a, m)} />
+      ) : waitingFirst ? (
+        <div className="aix-skel" role="status" aria-label={t("assistant.waitingFirst")}><i /><i /><i /></div>
+      ) : (
+        <div className="bubble assistant sens">
+          {body && <Markdown text={body} copyLabel={t("assistant.copy")} copiedLabel={t("assistant.copied")} />}
+          {m.streaming && <span className="aix-caret" aria-hidden="true" />}
+        </div>
+      )}
+      {m.actions?.map((a, j) => <ActionCard key={j} a={a} lang={lang} onDecide={(d) => h.onDecide(m, j, d)} />)}
+      {!m.streaming && !m.error && body && (
+        <div className="aix-tools">
+          <CopyBtn text={body} label={t("assistant.copy")} doneLabel={t("assistant.copied")} />
+          {isLastAssistant && !busy && <button type="button" className="aix-act" onClick={h.onRegenerate} title={t("assistant.regenerate")} aria-label={t("assistant.regenerate")}><Icon name="history" size={13} /></button>}
+          {m.stopped && <span className="aix-meta">{t("assistant.stopped")}</span>}
+          {showCost && m.usage && (m.usage.input || m.usage.output) ? (
+            <span className="aix-meta">{fmt(t("assistant.tokens"), { n: fmtTokens((m.usage.input ?? 0) + (m.usage.output ?? 0)) })}{m.usage.costUsd ? ` · ${fmt(t("assistant.cost"), { c: m.usage.costUsd.toFixed(m.usage.costUsd < 0.01 ? 4 : 2) })}` : ""}</span>
+          ) : null}
+        </div>
+      )}
+    </div>
+  );
+});

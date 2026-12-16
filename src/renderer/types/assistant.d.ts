@@ -1,8 +1,32 @@
-// Kiểu IPC renderer cho "assistant" — thuộc Agent B (xem OWNERSHIP.md). Khai báo method/sự kiện thật thay cho {} rỗng.
+// Kiểu IPC renderer cho "assistant" — thuộc Agent B (xem OWNERSHIP.md). Kênh chat:* theo hợp đồng src/core/provider-types.ts.
+// Kênh do Agent A cài đặt; khi chưa có handler, invoke bị từ chối với "No handler registered" (xem assistant/transport.ts).
+import type { ChatSendOptions, ChatStreamPayload, ModelInfo, ProviderId, ProviderStatus } from "../../core/provider-types";
+import type { Conversation, ConversationSummary } from "../../core/chat-types";
+
 export {};
 declare global {
   interface IslandApi {
-    chat: { methods: {}; events: {} };
+    chat: {
+      methods: {
+        providers(): Promise<ProviderStatus[]>;
+        models(provider?: ProviderId): Promise<ModelInfo[]>;
+        send(convId: string | null, text: string, mode: "text" | "voice", opts?: ChatSendOptions): Promise<{ ok: boolean; message?: string }>;
+        stop(): Promise<boolean>;
+        regenerate(convId: string, opts?: ChatSendOptions & { text?: string }): Promise<{ ok: boolean; message?: string }>;
+        "set-model"(convId: string, model: string, provider: ProviderId): Promise<unknown>;
+        list(): Promise<ConversationSummary[]>;
+        get(id: string): Promise<Conversation | null>;
+        delete(id: string): Promise<ConversationSummary[]>;
+        rename(id: string, title: string): Promise<ConversationSummary[]>;
+        status(): Promise<{ busy: boolean; convId: string | null }>;
+        action(convId: string, msgId: string, index: number, decision: "confirm" | "dismiss"): Promise<{ ok: boolean; message?: string }>;
+        link(url: string): Promise<boolean>;
+        /** Chỉ có khi chạy với AGENT_ISLAND_MOCK_CHAT=1 (src/main/features/providers.ts). */
+        "mock-run"(text: string, model: string, provider: ProviderId): Promise<boolean>;
+        "mock-stop"(): Promise<boolean>;
+      };
+      events: { stream: ChatStreamPayload; event: unknown };
+    };
     providers: { methods: {}; events: {} };
   }
 }

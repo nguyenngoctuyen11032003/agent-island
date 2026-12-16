@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fitHeight, shouldSubmit } from "../../src/renderer/assistant/composer";
+import { fitHeight, shouldSubmit } from "../../src/renderer/assistant/compose-keys";
 import { classifyError, errorActions, isUnavailable } from "../../src/renderer/assistant/errors";
 import { DEFAULT_PREFS, parsePrefs } from "../../src/renderer/assistant/prefs";
 
