@@ -5,6 +5,6 @@ import { createRoot } from "react-dom/client";
 import { Settings } from "./Settings";
 import { ErrorBoundary } from "./ErrorBoundary";
 // CSS riêng của từng tính năng cũng dùng cho trang Cài đặt của tính năng đó: import SAU settings.css.
-import "./feature-styles";
+import "./feature-styles.settings";
 
 createRoot(document.getElementById("root")!).render(<ErrorBoundary><Settings /></ErrorBoundary>);

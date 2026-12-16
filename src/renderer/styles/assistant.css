@@ -77,7 +77,9 @@
 .aix-thread { gap: 12px; }
 /* Màn chào cao bằng khung đã có tin (island.css: .ai-thread.filled) → gửi câu đầu tiên / đổi ngôn ngữ không làm island nhảy chiều cao. */
 .aix-thread:not(.filled) { height: 270px; }
-.aix-row { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+/* gap trong một lượt (6px) phải nhỏ hơn gap giữa các lượt (.aix-thread 12px). Lưu ý: hàng trả lời mang class
+   "assistant" nên cũng khớp `.assistant { gap }` của island.css; file này nạp sau nên giá trị ở đây thắng. */
+.aix-row { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .aix-row.user { align-items: flex-end; }
 .aix-row.assistant { align-items: stretch; }
 .aix .bubble.assistant { align-self: stretch; }
