@@ -111,6 +111,7 @@ export function AssistantTab({ snap, focusSignal, autoListen, setToast }: { snap
   const spokenLen = useRef(0);
   const raw = useRef("");
   const stick = useRef(true);
+  const frame = useRef(0);
   const msgsRef = useRef<ChatMessage[]>([]);
   convRef.current = convId; busyRef.current = busy; liveRef.current = live; msgsRef.current = msgs;
 
@@ -163,13 +164,18 @@ export function AssistantTab({ snap, focusSignal, autoListen, setToast }: { snap
     if (ev.convId !== convRef.current) { if (ev.type === "done" || ev.type === "error") { setBusy(false); busyRef.current = false; void refresh(); } return; }
     if (ev.type === "delta") {
       raw.current += ev.text;
-      setMsgs((m) => m.map((x) => (x.id === ev.msgId ? { ...x, content: raw.current } : x)));
+      // Gộp các đoạn chữ về một lần vẽ mỗi khung hình (API gửi hàng chục đoạn/giây).
+      if (!frame.current) {
+        const msgId = ev.msgId;
+        frame.current = requestAnimationFrame(() => { frame.current = 0; setMsgs((m) => m.map((x) => (x.id === msgId ? { ...x, content: raw.current } : x))); });
+      }
       if (speakRef.current) {
         const vis = visibleText(raw.current);
         say(chunker.current.push(vis.slice(spokenLen.current))); spokenLen.current = vis.length;
         if (liveRef.current) setCaption((c) => ({ ...c, ai: plainForSpeech(vis) }));
       }
     } else if (ev.type === "done") {
+      if (frame.current) { cancelAnimationFrame(frame.current); frame.current = 0; }
       setMsgs((m) => m.map((x) => (x.id === ev.msgId ? { ...x, content: ev.text, actions: ev.actions?.length ? ev.actions : undefined } : x)));
       if (speakRef.current && !ev.stopped) {
         const vis = visibleText(ev.text);
@@ -178,6 +184,7 @@ export function AssistantTab({ snap, focusSignal, autoListen, setToast }: { snap
       }
       setBusy(false); busyRef.current = false; void refresh();
     } else if (ev.type === "error") {
+      if (frame.current) { cancelAnimationFrame(frame.current); frame.current = 0; }
       setMsgs((m) => m.map((x) => (x.id === ev.msgId ? { ...x, content: ev.message, error: true } : x)));
       setBusy(false); busyRef.current = false; void refresh();
       if (liveRef.current) { setLive(false); setToast(ev.message); }

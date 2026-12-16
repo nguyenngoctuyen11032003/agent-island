@@ -236,3 +236,25 @@ body.glass .card-box { background: var(--fill); box-shadow: inset 0 1px 0 var(--
 .swatch { width: 12px; height: 12px; border-radius: 50%; flex: none; box-shadow: 0 0 0 1px rgba(255,255,255,.18); }
 .themes.v2 .name { font-size: 12px; font-weight: 600; text-align: left; flex: 1; }
 .t-check { width: 16px; height: 16px; border-radius: 50%; display: grid; place-items: center; color: #000; background: var(--t-acc); flex: none; }
+
+/* ---- Thử mic (Cài đặt › Giọng nói) ---- */
+.mictest { display: flex; flex-direction: column; gap: 8px; }
+.mt-row { display: flex; align-items: center; gap: 10px; }
+.mictest button { height: 30px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--rim, #2a2a31); background: var(--fill, #1b1b21); font-size: 12.5px; font-weight: 500; white-space: nowrap; }
+.mictest button.pri { color: #0b0b10; border-color: transparent; background: var(--gloss, #4aa3ff); font-weight: 600; }
+.mictest button:disabled { opacity: .5; cursor: default; }
+.mt-meter { flex: 1; height: 6px; border-radius: 3px; background: rgba(255,255,255,.08); overflow: hidden; min-width: 80px; }
+.mt-meter i { display: block; height: 100%; background: linear-gradient(90deg, #3ddc84, #b6f36b); border-radius: 3px; transition: width .08s linear; }
+.mt-out { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 10px; background: rgba(255,255,255,.05); }
+.mt-out q { font-size: 14px; line-height: 1.45; quotes: "“" "”"; }
+.mt-out .muted, .mt-note { font-size: 12px; }
+.srow .sc select[aria-label="Micro"], .srow .sc select[aria-label="Microphone"] { max-width: 260px; }
+/* Cài đặt › Chung › Tab trên island */
+.tabs-editor { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.tabs-editor li { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 10px; background: rgba(255,255,255,.04); }
+.tabs-editor li.off .te-name, .tabs-editor li.off .te-ic { opacity: .45; }
+.tabs-editor .te-ic { display: inline-flex; width: 22px; justify-content: center; }
+.tabs-editor .te-name { flex: 1; min-width: 0; }
+.tabs-editor .te-move { width: 28px; height: 26px; padding: 0; border-radius: 8px; font-size: 14px; line-height: 1; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.08); color: inherit; }
+.tabs-editor .te-move:not(:disabled):hover { background: rgba(255,255,255,.14); }
+.tabs-editor .te-move:disabled { opacity: .3; cursor: default; }

@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a27dcf-2599-7773-a158-8f2b0948dbca"}
+{"type":"item.completed","item":{"id":"item_0","type":"error","message":"Model metadata for `nonexistent-model-zz` not found. Defaulting to fallback metadata; this can degrade performance and cause issues."}}
+{"type":"turn.started"}
+{"type":"error","message":"The 'nonexistent-model-zz' model is not supported when using Codex with a ChatGPT account."}
+{"type":"turn.failed","error":{"message":"The 'nonexistent-model-zz' model is not supported when using Codex with a ChatGPT account."}}
