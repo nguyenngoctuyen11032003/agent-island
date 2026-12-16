@@ -8,6 +8,7 @@ import { createWriteStream } from "node:fs";
 import { DATA_DIR } from "../paths";
 import { sha256File } from "./voice";
 import { downloadName, type Lang } from "../../core/labels";
+import { normalizeViSpeech } from "../../core/vi-speech";
 
 /**
  * Giọng đọc tiếng Việt chạy HOÀN TOÀN trên máy bằng Piper (không gửi chữ đi đâu).
@@ -126,7 +127,8 @@ export function createTts(emit: (ev: unknown) => void) {
 
   /** Đọc một đoạn chữ thành WAV (bytes). Chuỗi ngắn gọn từng câu để có tiếng sớm. */
   async function speak(text: string): Promise<Buffer> {
-    const clean = text.replace(/[\r\n]+/g, " ").replace(/[*_`#>|]/g, "").trim().slice(0, 1200);
+    // Viết lại giờ, ngày, viết tắt, đơn vị, emoji… thành cách đọc tiếng Việt (xem core/vi-speech.ts).
+    const clean = normalizeViSpeech(text.replace(/[\r\n]+/g, " ").replace(/[*_`#>|]/g, "")).slice(0, 1200);
     if (!clean) throw new Error("Không có chữ để đọc");
     const p = ensure();
     const path = await new Promise<string | null>((res) => {
