@@ -19,6 +19,7 @@ import { drainSpool } from "./spool";
 import { SessionStore } from "./store";
 import { bringToFront, createIslandWindow, createSettingsWindow, layoutFor, pickDisplay, positionWindow, setIslandTall } from "./window";
 import { ModuleHost } from "./modules/host";
+import { featureModules } from "./modules";
 import { createMedia } from "./modules/media";
 import { createCalls } from "./modules/calls";
 import { createSystem } from "./modules/system";
@@ -99,6 +100,8 @@ const voiceMod = createVoice((ev) => { for (const w of BrowserWindow.getAllWindo
 const ttsMod = createTts((ev) => { for (const w of BrowserWindow.getAllWindows()) w.webContents.send("voice:event", ev); pushState(); });
 cleanTtsOut();
 for (const m of [mediaMod, callsMod, systemMod, pomodoroMod, notes, clipboardMod, assistantMod, scheduleMod]) host.register(m);
+// Module của các tính năng mới (stub null chưa được đăng ký).
+for (const m of featureModules()) host.register(m);
 
 const inTempDir = (p?: string) => { if (!p) return false; const t = tmpdir().toLowerCase().replace(/\//g, "\\"); return p.toLowerCase().replace(/\//g, "\\").startsWith(t + "\\"); };
 const dnd = () => Date.now() < settings.dndUntil || host.dndRequested();

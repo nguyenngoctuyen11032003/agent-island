@@ -29,13 +29,18 @@ const MOD_ICON: Record<string, { icon: string; c1: string; c2: string }> = {
   calls: { icon: "phone", c1: "#4fe08a", c2: "#1fae5b" }, system: { icon: "system", c1: "#8e9bb0", c2: "#56627a" },
   pomodoro: { icon: "timer", c1: "#ffb347", c2: "#ff7a1a" }, notes: { icon: "note", c1: "#ffd75e", c2: "#f0a91c" },
   clipboard: { icon: "clip", c1: "#9c8cff", c2: "#5b4be0" }, assistant: { icon: "sparkle", c1: "#c38bff", c2: "#5b7cff" },
+  calendar: { icon: "calendar", c1: "#ff7a7a", c2: "#e0433f" }, controls: { icon: "grid", c1: "#5ad1ff", c2: "#1f8fe0" },
+  peeks: { icon: "bell", c1: "#ffb36b", c2: "#f07a1c" }, notifications: { icon: "bell", c1: "#ff8a65", c2: "#f0452b" },
+  lyrics: { icon: "music", c1: "#ff7ab8", c2: "#d6338a" }, updater: { icon: "download", c1: "#7ee0a1", c2: "#26a85a" },
+  codex: { icon: "agent", c1: "#a5b4c8", c2: "#56627a" },
 };
 export function AppIcon({ id }: { id: string }) {
   if (id === "assistant") return <span className="app-ic logo-ic" aria-hidden="true"><img src={logoUrl} alt="" width={32} height={32} /></span>;
   const m = MOD_ICON[id] ?? { icon: "grid", c1: "#8e9bb0", c2: "#56627a" };
   return <span className="app-ic" style={{ ["--c1" as string]: m.c1, ["--c2" as string]: m.c2 }} aria-hidden="true"><Icon name={m.icon} size={17} /></span>;
 }
-const MODULES: Array<{ id: string; vi: string; en: string; desc: { vi: string; en: string } }> = [
+/** ext: module của tính năng mới, chỉ hiện khi agent đã cài đặt thật (có trong moduleInfo). */
+const MODULES: Array<{ id: string; vi: string; en: string; desc: { vi: string; en: string }; ext?: boolean }> = [
   { id: "agents", vi: "Agent Claude", en: "Claude agents", desc: { vi: "Theo dõi Claude Code: CLI, VS Code, app.", en: "Track Claude Code: CLI, VS Code, app." } },
   { id: "media", vi: "Nhạc / video", en: "Music / video", desc: { vi: "Thẻ nhạc và nút điều khiển, chỉ hiện khi đang phát.", en: "Now-playing card, shown only while playing." } },
   { id: "calls", vi: "Cuộc gọi / họp", en: "Calls / meetings", desc: { vi: "Nhận biết mic/camera đang dùng, tự bật Không làm phiền.", en: "Detects mic/camera use, auto Do Not Disturb." } },
@@ -44,6 +49,13 @@ const MODULES: Array<{ id: string; vi: string; en: string; desc: { vi: string; e
   { id: "notes", vi: "Ghi chú nhanh", en: "Quick notes", desc: { vi: "Lưu file Markdown vào thư mục bạn chọn.", en: "Save Markdown files to a folder you choose." } },
   { id: "clipboard", vi: "Lịch sử clipboard", en: "Clipboard history", desc: { vi: "Chỉ trong bộ nhớ, xóa sau 24 giờ.", en: "In memory only, cleared after 24 h." } },
   { id: "assistant", vi: "Trợ lý Claude + giọng nói", en: "Claude assistant + voice", desc: { vi: "Hỏi đáp, đặt lịch bằng chat hoặc giọng nói.", en: "Q&A and scheduling by chat or voice." } },
+  { id: "codex", ext: true, vi: "Agent Codex", en: "Codex agents", desc: { vi: "Theo dõi phiên Codex, duyệt quyền, giới hạn dùng.", en: "Track Codex sessions, approvals, usage limits." } },
+  { id: "calendar", ext: true, vi: "Lịch & cuộc họp", en: "Calendar & meetings", desc: { vi: "Lịch iCal, nhắc họp với nút Tham gia.", en: "iCal calendars, meeting reminders with Join." } },
+  { id: "controls", ext: true, vi: "Điều khiển nhanh", en: "Quick controls", desc: { vi: "Wi-Fi, Bluetooth, âm thanh, soi webcam.", en: "Wi-Fi, Bluetooth, audio, webcam mirror." } },
+  { id: "peeks", ext: true, vi: "Thông báo nhanh", en: "Peeks", desc: { vi: "Sạc pin, tai nghe, Caps Lock, âm lượng.", en: "Charging, headphones, Caps Lock, volume." } },
+  { id: "notifications", ext: true, vi: "Thông báo", en: "Notifications", desc: { vi: "Thông báo hiện trên island.", en: "Notifications on the island." } },
+  { id: "lyrics", ext: true, vi: "Lời bài hát", en: "Lyrics", desc: { vi: "Lời đồng bộ khi phát nhạc (gọi mạng, mặc định tắt).", en: "Synced lyrics while playing (network, off by default)." } },
+  { id: "updater", ext: true, vi: "Cập nhật", en: "Updates", desc: { vi: "Kiểm tra bản mới khi bạn đồng ý.", en: "Check for new versions with your consent." } },
 ];
 
 
@@ -182,7 +194,7 @@ export function Settings() {
     ),
     features: (
       <Group title={vi ? "Bật / tắt chức năng" : "Turn features on / off"}>
-        {MODULES.map((m) => {
+        {MODULES.filter((m) => !m.ext || d.moduleInfo[m.id]).map((m) => {
           const info = d.moduleInfo[m.id];
           return (
             <Row key={m.id} icon={<AppIcon id={m.id} />} title={m[L]} tip={info?.permissions.length ? `${vi ? "Quyền" : "Permissions"}: ${info.permissions.join("; ")}` : undefined} desc={<>{m.desc[L]}{info?.status === "error" && <span className="badge err"> ⚠ {info.error}</span>}</>}>

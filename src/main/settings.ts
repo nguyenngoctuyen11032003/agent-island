@@ -91,7 +91,9 @@ export const DEFAULTS: Settings = {
   dndUntil: 0,
   language: "vi",
   accent: "#4aa3ff",
-  modules: { agents: true, media: true, calls: true, system: true, pomodoro: true, notes: true, clipboard: false, assistant: true },
+  modules: { agents: true, media: true, calls: true, system: true, pomodoro: true, notes: true, clipboard: false, assistant: true,
+    // Module tính năng mới (src/main/modules/index.ts): mặc định tắt, người dùng tự bật.
+    calendar: false, controls: false, peeks: false, notifications: false, lyrics: false, updater: false, codex: false },
   privacyMode: false,
   hideFromCapture: false,
   cpuThreshold: 90,
