@@ -1,0 +1,105 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { MediaState } from "../MediaTab";
+import { useArtColor } from "../art";
+import { useT, type Key } from "../i18n";
+import { Icon } from "../icons";
+import { api } from "../ipc-ns";
+import type { IslandTabProps } from "../tabs-registry";
+import { currentLines, trackKey, viewOf } from "./lyrics-view";
+
+type LyricsResult = Awaited<ReturnType<IslandApi["media"]["methods"]["lyrics"]>>;
+
+/**
+ * Tab "Lời bài hát" (Agent F): dòng đang hát + dòng kế, cuộn mượt theo vị trí phát (nội suy từ pos/at),
+ * đúng khi tua/tạm dừng. Gọi mạng chỉ ở main (LRCLIB) và chỉ khi module bật + người dùng đã đồng ý.
+ */
+export function LyricsPanel({ snap, now }: IslandTabProps) {
+  const t = useT();
+  const tk = (k: string) => t(k as Key);
+  const media = snap.data.media as MediaState | undefined;
+  const key = trackKey(media);
+  const [res, setRes] = useState<{ key: string; r: LyricsResult } | null>(null);
+  const [nonce, setNonce] = useState(0);
+  const color = useArtColor(media?.art);
+
+  useEffect(() => {
+    if (!key || !media) return;
+    let live = true;
+    void api("media").lyrics({ title: media.title, artist: media.artist, dur: media.dur })
+      .then((r) => { if (live) setRes({ key, r }); }, () => { if (live) setRes({ key, r: { status: "error" } }); });
+    return () => { live = false; };
+    // media.* đọc theo key: chỉ tra lại khi đổi bài hoặc bấm Thử lại.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, nonce]);
+
+  const view = viewOf(!!key, res?.key === key ? res.r : null);
+  const style = color ? ({ "--lyr-c": color.accent, "--lyr-bg": color.deep } as React.CSSProperties) : undefined;
+
+  const agree = async () => {
+    await window.island.invoke("settings:set", { features: { media: { lyricsConsent: true } } });
+    setRes(null); setNonce((n) => n + 1);
+  };
+
+  return (
+    <div className="lyr" style={style}>
+      <header className="lyr-head">
+        <Icon name="music" size={15} />
+        <div className="lyr-track">
+          <b>{media?.title || tk("media.lyrics")}</b>
+          {media?.artist && <span>{media.artist}</span>}
+        </div>
+      </header>
+      {view.kind === "nothing" && <Note title={tk("media.nothing")} hint={tk("media.nothingHint")} />}
+      {view.kind === "loading" && <div className="lyr-loading" role="status"><span className="fx-spin" />{tk("media.loading")}</div>}
+      {view.kind === "off" && <Note title={tk("media.moduleOff")} action={<button className="btn small" onClick={() => void window.island.invoke("app:settings", "#peeks")}>{tk("media.enable")}</button>} />}
+      {view.kind === "consent" && (
+        <div className="lyr-consent" role="dialog" aria-label={tk("media.consentTitle")}>
+          <b>{tk("media.consentTitle")}</b>
+          <p>{tk("media.consentBody")}</p>
+          <button className="btn primary small" onClick={() => void agree()}>{tk("media.agree")}</button>
+        </div>
+      )}
+      {view.kind === "message" && (
+        <Note title={tk(`media.${view.key}`)} action={view.retry ? <button className="btn small" onClick={() => { setRes(null); setNonce((n) => n + 1); }}>{tk("media.retry")}</button> : undefined} />
+      )}
+      {view.kind === "plain" && <div className="lyr-plain"><small>{tk("media.plainOnly")}</small><pre>{view.text}</pre></div>}
+      {view.kind === "synced" && media && <Synced lines={view.lines} media={media} now={now} />}
+      {(view.kind === "synced" || view.kind === "plain") && <small className="lyr-src">{tk("media.source")}</small>}
+    </div>
+  );
+}
+
+/** Danh sách dòng dịch bằng transform để dòng đang hát luôn ở giữa; tự chạy theo rAF khi đang phát. */
+function Synced({ lines, media, now: snapNow }: { lines: { t: number; text: string }[]; media: MediaState; now: number }) {
+  const [tick, setTick] = useState(snapNow);
+  useEffect(() => {
+    if (media.status !== "Playing") { setTick(Date.now()); return; }
+    let id = 0, last = 0;
+    const loop = (ts: number) => { if (ts - last > 120) { last = ts; setTick(Date.now()); } id = requestAnimationFrame(loop); };
+    id = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(id);
+  }, [media.status, media.pos, media.at]);
+  const { index, progress } = useMemo(() => currentLines(lines, media, tick), [lines, media, tick]);
+  const wrap = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLOListElement>(null);
+  const [shift, setShift] = useState(0);
+  useEffect(() => {
+    const el = box.current?.children[Math.max(0, index)] as HTMLElement | undefined;
+    if (el && wrap.current) setShift(wrap.current.clientHeight / 2 - (el.offsetTop + el.offsetHeight / 2));
+  }, [index, lines]);
+  return (
+    <div ref={wrap} className="lyr-view" aria-live="polite">
+      <ol ref={box} className="lyr-lines" style={{ transform: `translateY(${shift}px)` }}>
+        {lines.map((l, i) => (
+          <li key={i} className={i === index ? "cur" : i === index + 1 ? "next" : i < index ? "past" : ""} style={i === index ? ({ "--p": progress } as React.CSSProperties) : undefined}>
+            {l.text || "♪"}
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+function Note({ title, hint, action }: { title: string; hint?: string; action?: React.ReactNode }) {
+  return <div className="lyr-note"><b>{title}</b>{hint && <span>{hint}</span>}{action}</div>;
+}

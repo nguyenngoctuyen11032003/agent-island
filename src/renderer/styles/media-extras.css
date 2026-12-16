@@ -1,2 +1,25 @@
 /* CSS "media-extras" — thuộc Agent F (xem OWNERSHIP.md). Tự nạp vào island qua import.meta.glob trong main.tsx.
    Đặt mọi class dưới tiền tố riêng (ví dụ .media-extras-…) và dùng biến màu/theme có sẵn (var(--…)); không sửa island.css. */
+
+/* ---- Tab Lời bài hát (media-extras/LyricsPanel.tsx). --lyr-c / --lyr-bg lấy từ màu ảnh bìa (art.ts). ---- */
+.lyr { --lyr-c: var(--accent); display: flex; flex-direction: column; gap: 10px; padding: 2px 2px 6px; min-height: 220px; }
+.lyr-head { display: flex; align-items: center; gap: 9px; color: var(--lyr-c); }
+.lyr-track { min-width: 0; display: flex; flex-direction: column; }
+.lyr-track b { color: var(--fg, #fff); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lyr-track span { color: var(--mut); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lyr-view { position: relative; height: 200px; overflow: hidden; border-radius: 18px; background: color-mix(in srgb, var(--lyr-bg, #000) 55%, transparent);
+  -webkit-mask-image: linear-gradient(transparent, #000 22%, #000 78%, transparent); mask-image: linear-gradient(transparent, #000 22%, #000 78%, transparent); }
+.lyr-lines { list-style: none; margin: 0; padding: 0 16px; transition: transform .45s cubic-bezier(.2,.8,.2,1); will-change: transform; }
+.lyr-lines li { padding: 5px 0; font-size: 15px; font-weight: 600; line-height: 1.35; color: rgba(255,255,255,.32); transition: color .3s, transform .3s; transform-origin: left center; }
+.lyr-lines li.past { color: rgba(255,255,255,.22); }
+.lyr-lines li.next { color: rgba(255,255,255,.55); }
+.lyr-lines li.cur { color: #fff; transform: scale(1.04);
+  background: linear-gradient(90deg, var(--lyr-c) calc(var(--p, 0) * 100%), #fff calc(var(--p, 0) * 100%)); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+.lyr-plain small, .lyr-src { color: var(--mut); font-size: 11px; }
+.lyr-plain pre { margin: 4px 0 0; max-height: 200px; overflow: auto; white-space: pre-wrap; font: inherit; font-size: 13px; line-height: 1.5; }
+.lyr-note, .lyr-loading { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 26px 16px; text-align: center; color: var(--mut); font-size: 12.5px; }
+.lyr-note b { color: var(--fg, #fff); font-size: 14px; }
+.lyr-consent { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-radius: 16px; background: rgba(255,255,255,.05); font-size: 12.5px; line-height: 1.45; }
+.lyr-consent p { margin: 0; color: var(--mut); }
+.lyr-consent .btn { align-self: flex-start; }
+@media (prefers-reduced-motion: reduce) { .lyr-lines, .lyr-lines li { transition: none; } }
