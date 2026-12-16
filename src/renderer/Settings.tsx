@@ -24,7 +24,7 @@ interface S {
   voiceQuality: "auto" | "fast" | "accurate"; voiceMic: string; voiceNoise: boolean; voiceGpu: boolean;
   glass: boolean; glassBlur: number; glassTint: number; glassShine: number; artTint: boolean;
   features: Record<string, Record<string, unknown>>;
-  openOnHover: boolean; passThrough: boolean; motion: "system" | "reduced" | "full"; languageAuto: boolean;
+  openOnHover: boolean; passThrough: boolean; motion: "system" | "reduced" | "full"; languageAuto: boolean; doubleCtrl?: boolean;
   tabOrder: string[]; hiddenTabs: string[]; shelfKeep: boolean;
 }
 interface Data { featureErrors?: Record<string, string>; settings: S; displays: Array<{ id: number; label: string }>; hooks: { installed: boolean; error?: string; codex: "on" | "off" | "missing" | "unreadable" }; projects: string[]; moduleInfo: Record<string, ModuleInfo>; hasApiKey: boolean; hotkeyFailed?: string[] }
@@ -211,6 +211,7 @@ export function Settings() {
         </Group>
         <Group title={vi ? "Phím tắt" : "Shortcuts"}>
           <Row title={vi ? "Tất cả phím tắt ở một chỗ" : "All shortcuts in one place"} desc={vi ? "Mặc định để trống. Bấm vào ô rồi nhấn tổ hợp phím để gán; xóa ô để bỏ." : "Empty by default. Click a box and press a key combo; clear it to remove."} />
+          {/Windows/.test(navigator.userAgent) && <Row title={vi ? "Nhấn Ctrl hai lần để bung / thu" : "Double-tap Ctrl to toggle"} desc={vi ? "Nhấn rồi thả Ctrl hai lần thật nhanh. Cần một tiến trình nền nhỏ (~70 MB RAM), nên mặc định tắt." : "Press and release Ctrl twice quickly. Needs a small background process (~70 MB RAM), so it is off by default."}><Toggle on={s.doubleCtrl === true} onChange={(v) => set({ doubleCtrl: v })} label="double-ctrl" /></Row>}
           <Row title={vi ? "Bung / thu island" : "Toggle island"}><HotkeyInput v={s.hotkey} vi={vi} failed={d.hotkeyFailed} others={hotkeyOthers("hotkey")} onChange={(v) => set({ hotkey: v })} /></Row>
           <Row title={vi ? "Mở trợ lý" : "Open assistant"}><HotkeyInput v={s.assistantHotkey} vi={vi} failed={d.hotkeyFailed} others={hotkeyOthers("assistantHotkey")} onChange={(v) => set({ assistantHotkey: v })} /></Row>
           <Row title={vi ? "Nói chuyện trực tiếp với AI" : "Talk live with AI"} desc={vi ? "Mở ngay chế độ nói chuyện bằng giọng với AI." : "Jump straight into a voice conversation."}><HotkeyInput v={s.liveHotkey} vi={vi} failed={d.hotkeyFailed} others={hotkeyOthers("liveHotkey")} onChange={(v) => set({ liveHotkey: v })} /></Row>

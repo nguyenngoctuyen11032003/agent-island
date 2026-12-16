@@ -4,16 +4,20 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { normalizeHook, type HookEnvelope } from "../adapters/hooks";
+import { codexPermissionExtras, normalizeCodex } from "../adapters/codex";
+import { readOriginator } from "../adapters/codex-sessions";
 import { isDesktopAppRunning, readDesktopSessions } from "../adapters/desktop";
 import { TranscriptReader } from "../adapters/transcript";
-import { install, installCodex, isInstalled, readSettings, uninstall } from "../cli/hooks-config";
+import { install, isInstalled, readSettings, uninstall } from "../cli/hooks-config";
 import { arbitrate, nextWake } from "../core/arbiter";
 import type { Activity } from "../core/activity";
 import { focusWindow, prewarmFocus, stopFocus } from "../platform";
 import { PermissionBroker, type Decision } from "./permissions";
-import { CLAUDE_SETTINGS, CODEX_DIR, CODEX_HOOKS, DATA_DIR } from "./paths";
+import { CLAUDE_SETTINGS, DATA_DIR } from "./paths";
 import { ensureToken, loadSettings, saveSettings, type Settings } from "./settings";
-import { mergeFeatures } from "./settings-fragments";
+import { fragmentOf, mergeFeatures } from "./settings-fragments";
+import peeksSettings from "./settings-fragments/peeks";
+import codexSettings from "./settings-fragments/codex";
 import { startServer } from "./server";
 import { drainSpool } from "./spool";
 import { SessionStore } from "./store";
@@ -48,6 +52,14 @@ import { claudeUsage, contextOf, UsageTracker } from "../core/usage";
 import type { Session, SessionView, Snapshot } from "../core/types";
 import { registerFeatures, type FeatureStatus } from "./ipc-registry";
 import { FEATURES } from "./features";
+import { codexSessionsToEnd } from "./features/codex";
+import { configureMediaPermissions } from "./features/controls";
+import { releaseLog } from "./features/release";
+import { handleSecondInstance } from "./single-instance";
+import { attachRendererRecovery } from "./crash-recovery";
+import { createFullscreenWatch, type FullscreenWatch } from "./modules/fullscreen-watch";
+import { alive, applyCodexExtras, cleanArgv, codexResponse, memoOriginator, safeSend } from "./integrate";
+import { createDoubleCtrlWatch } from "./key-tap";
 
 const DEV = !!process.env.AGENT_ISLAND_DEV;
 let settings = loadSettings();
@@ -76,9 +88,9 @@ const settingsListeners = new Set<(next: Settings, prev: Settings) => void>();
 let glassPreview: Partial<Pick<Settings, "glassBlur" | "glassTint" | "glassShine">> = {};
 
 const gotLock = app.requestSingleInstanceLock();
-// Bản thứ hai: thoát ngay (app.quit() không dừng code phía dưới), bản đang chạy mở Cài đặt.
+// Bản thứ hai: thoát ngay (app.quit() không dừng code phía dưới). Bản đang chạy đưa island lên; chỉ mở Cài đặt khi có --settings.
 if (!gotLock) app.exit(0);
-app.on("second-instance", () => openSettings());
+app.on("second-instance", (_e, argv) => { handleSecondInstance(cleanArgv(argv), { island: () => island, openSettings: () => openSettings() }); });
 // Không cửa sổ nào được điều hướng sang trang khác (ví dụ thả file vào island) hay mở cửa sổ mới.
 app.on("web-contents-created", (_e, wc) => {
   // Cho phép tải lại chính trang đó (ErrorBoundary, vite HMR); chặn mọi trang khác (file thả vào, liên kết).
@@ -97,9 +109,9 @@ const callsMod = createCalls(host);
 const systemMod = createSystem(host, () => store.all().filter((s) => s.state !== "ended" && s.pid).map((s) => s.pid!));
 const pomodoroMod = createPomodoro();
 const clipboardMod = createClipboard(host);
-const assistantMod = createAssistant((ev) => island?.webContents.send("assistant:event", ev), () => store.all(), () => settings);
+const assistantMod = createAssistant((ev) => safeSend(island, "assistant:event", ev), () => store.all(), () => settings);
 const scheduleMod = createSchedule((q) => assistantMod.ask(q));
-const voiceMod = createVoice((ev) => { for (const w of BrowserWindow.getAllWindows()) w.webContents.send("voice:event", ev); });
+const voiceMod = createVoice((ev) => { for (const w of BrowserWindow.getAllWindows()) safeSend(w, "voice:event", ev); });
 /** Giọng đọc tiếng Việt offline (Piper). Sự kiện đi chung kênh voice:event, type "tts"; trạng thái sẵn sàng đi kèm snapshot. */
 let ensuring = false;
 /**
@@ -120,7 +132,7 @@ function ensureVoice() {
   })());
   void Promise.allSettled(jobs).then(() => { ensuring = false; });
 }
-const ttsMod = createTts((ev) => { for (const w of BrowserWindow.getAllWindows()) w.webContents.send("voice:event", ev); pushState(); });
+const ttsMod = createTts((ev) => { for (const w of BrowserWindow.getAllWindows()) safeSend(w, "voice:event", ev); pushState(); });
 cleanTtsOut();
 for (const m of [mediaMod, callsMod, systemMod, pomodoroMod, notes, clipboardMod, assistantMod, scheduleMod]) host.register(m);
 // Module của các tính năng mới (stub null chưa được đăng ký).
@@ -187,7 +199,7 @@ function snapshot(): Snapshot {
 function pushState() {
   clearTimeout(sendTimer);
   sendTimer = setTimeout(() => {
-    island?.webContents.send("state", snapshot());
+    if (alive(island)) island.webContents.send("state", snapshot());
     // Đặt lịch tính lại khi có hoạt động sắp hết hạn / hết bung ngắn.
     clearTimeout(wakeTimer);
     const w = nextWake([...agentActivities(), ...host.allActivities()], Date.now(), settings.collapseSec * 1000);
@@ -196,9 +208,13 @@ function pushState() {
   refreshTray();
 }
 
+const codexOriginator = memoOriginator((p) => readOriginator(p));
 function applyEnvelope(env: HookEnvelope) {
   if (!modOn("agents")) return;
-  const ev = normalizeHook(env, { storePrompt: settings.storePrompt });
+  // Codex: nhãn nguồn (CLI / VS Code / exec), tóm tắt lệnh và lỗi công cụ theo đúng định dạng của Codex.
+  const ev = env.agent === "codex"
+    ? normalizeCodex(env, { storePrompt: settings.storePrompt }, codexOriginator((env.payload as Record<string, unknown> | undefined)?.transcript_path))
+    : normalizeHook(env, { storePrompt: settings.storePrompt });
   if (ev) store.apply(ev);
 }
 
@@ -232,7 +248,7 @@ function snooze(minutes: number) {
 
 function buildMenu(): Menu {
   return Menu.buildFromTemplate([
-    { label: "Bung / thu island", click: () => island?.webContents.send("toggle") },
+    { label: "Bung / thu island", click: () => safeSend(island, "toggle") },
     { label: "Trò chuyện với trợ lý…", click: openAssistant },
     { label: "Nói chuyện trực tiếp với AI", click: openLive },
     { label: "Cài đặt…", click: () => openSettings() },
@@ -282,28 +298,28 @@ function openSettings(hash = "") {
     console.error(`Không tải được trang Cài đặt (${code} ${desc}): ${url}`);
     void win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(`<body style="font:14px system-ui;background:#0a0a0c;color:#eee;padding:24px">Không tải được trang Cài đặt (${code} ${desc}).<br><small>${url}</small></body>`)}`);
   });
-  win.webContents.on("render-process-gone", () => { if (!win.isDestroyed()) win.reload(); });
+  attachRendererRecovery(win.webContents, { name: "settings", log: releaseLog() });
   void win.loadURL(rendererUrl("settings.html") + hash);
 }
 
 /** Island không nhận bàn phím (không cướp focus); chỉ nhận khi bạn gõ vào ô nhập. */
 function keyboard(take: boolean) {
-  if (!island) return;
+  if (!alive(island)) return;
   island.setFocusable(take);
   if (take) island.focus();
 }
 
 function openAssistant() {
   keyboard(true);
-  island?.webContents.send("open-tab", "assistant");
+  safeSend(island, "open-tab", "assistant");
 }
 
 function openLive() {
-  island?.webContents.send("open-tab", "live");
+  safeSend(island, "open-tab", "live");
 }
 
 function openVoice() {
-  island?.webContents.send("open-tab", "voice");
+  safeSend(island, "open-tab", "voice");
 }
 
 /** Phím tắt không đăng ký được (đang bị ứng dụng khác chiếm hoặc không hợp lệ): hiện cảnh báo ở Cài đặt. */
@@ -315,7 +331,7 @@ function registerHotkeys() {
     if (!k) return;
     try { if (!globalShortcut.register(k, fn)) hotkeyFailed.push(k); } catch { hotkeyFailed.push(k); }
   };
-  reg(settings.hotkey, () => island?.webContents.send("toggle"));
+  reg(settings.hotkey, () => safeSend(island, "toggle"));
   if (modOn("assistant")) reg(settings.liveHotkey, openLive);
   reg(settings.launcherHotkey, () => { launcherIndex.resume(); void launcherIndex.refresh(); toggleLauncher(rendererUrl("launcher.html")); });
   if (modOn("assistant")) { reg(settings.assistantHotkey, openAssistant); reg(settings.voiceHotkey, openVoice); }
@@ -350,6 +366,7 @@ function sanitize(n: Settings, prev: Settings): Settings {
     tabOrder: sanitizeTabIds(n.tabOrder),
     hiddenTabs: sanitizeTabIds(n.hiddenTabs),
     shelfKeep: n.shelfKeep !== false,
+    doubleCtrl: n.doubleCtrl === true,
   };
 }
 
@@ -370,12 +387,13 @@ async function applySettings(raw: Settings) {
   saveSettings(settings);
   store.staleMs = settings.staleSec * 1000;
   app.setLoginItemSettings({ openAtLogin: settings.autostart });
-  island?.setContentProtection(settings.hideFromCapture);
+  if (alive(island)) island.setContentProtection(settings.hideFromCapture);
   if (settingsWin && !settingsWin.isDestroyed() && process.platform === "win32") {
     try { settingsWin.setBackgroundMaterial(settings.glass ? "acrylic" : "none"); settingsWin.setBackgroundColor(settings.glass ? "#00000000" : "#0a0a0c"); } catch { /* Windows cũ: bỏ qua */ }
   }
   registerHotkeys();
-  if (island) positionWindow(island, settings);
+  if (alive(island)) positionWindow(island, settings);
+  syncBackground();
   if (modulesChanged) await host.sync(settings.modules);
   for (const l of settingsListeners) l(settings, prev); // registry đã bọc try/catch cho từng feature
   pushState();
@@ -410,14 +428,14 @@ async function boot() {
   store.sweep();
 
   host.onChange = pushState;
-  host.chimeFn = (kind) => { if (!dnd() || kind === "waiting") island?.webContents.send("news", { id: "", kind, sound: settings.sound }); };
+  host.chimeFn = (kind) => { if (!dnd() || kind === "waiting") safeSend(island, "news", { id: "", kind, sound: settings.sound }); };
 
   store.onChange = (before) => {
     pushState();
     for (const s of store.all()) {
       const was = before.get(s.id)?.state;
       if (!before.has(s.id) || was === s.state) continue;
-      if ((s.state === "waiting" || s.state === "done") && !dnd() && !s.hidden && !settings.hiddenProjects.includes(s.projectName)) island?.webContents.send("news", { id: s.id, kind: s.state, sound: settings.sound });
+      if ((s.state === "waiting" || s.state === "done") && !dnd() && !s.hidden && !settings.hiddenProjects.includes(s.projectName)) safeSend(island, "news", { id: s.id, kind: s.state, sound: settings.sound });
     }
   };
   broker.onChange = pushState;
@@ -444,7 +462,11 @@ async function boot() {
         const p = (env.payload ?? {}) as Record<string, unknown>;
         const sessionId = String(p.session_id ?? "");
         applyEnvelope({ ...env, payload: { session_id: sessionId, cwd: p.cwd, transcript_path: p.transcript_path, hook_event_name: "Notification", notification_type: "permission_prompt", message: `Xin quyền: ${String(p.tool_name ?? "")}` } });
-        broker.add(sessionId, p, res, env.agent === "codex" ? "codex" : "claude");
+        if (env.agent === "codex") {
+          // Codex: hiển thị lệnh/diff theo định dạng Codex; trả lời đúng schema Codex (hết hạn → chuỗi rỗng, Codex tự hỏi ở terminal).
+          const req = broker.add(sessionId, p, codexResponse(res), "codex");
+          applyCodexExtras(req, codexPermissionExtras(p));
+        } else broker.add(sessionId, p, res, "claude");
       },
     });
   } catch (e) {
@@ -453,8 +475,8 @@ async function boot() {
 
   // Mic: chỉ cửa sổ island (nút mic) và Cài đặt (nút "Thử mic") được xin; renderer chỉ mở mic khi bạn bấm.
   const micOk = (wc: Electron.WebContents | null) => !!wc && ((!!island && wc === island.webContents) || (!!settingsWin && !settingsWin.isDestroyed() && wc === settingsWin.webContents));
-  session.defaultSession.setPermissionRequestHandler((wc, perm, cb) => cb(perm === "media" && micOk(wc)));
-  session.defaultSession.setPermissionCheckHandler((wc, perm) => perm === "media" && micOk(wc));
+  // Camera (Gương) chỉ khi module Điều khiển bật; micro giữ nguyên như trước (giọng nói, barge-in, "Thử mic").
+  configureMediaPermissions(session.defaultSession, micOk, () => settings.modules.controls === true);
   voiceMod.cleanTemp();
   // Giữ bản hook.js đã cài luôn là bản mới nhất của app (chỉ khi đã từng cài).
   try { const t = join(DATA_DIR, "hook.js"); if (existsSync(t)) copyFileSync(hookJsSource(), t); } catch { /* bỏ qua */ }
@@ -464,22 +486,35 @@ async function boot() {
   island.setContentProtection(settings.hideFromCapture);
   island.loadURL(rendererUrl("index.html"));
   island.once("ready-to-show", () => island?.showInactive());
-  island.webContents.on("did-finish-load", () => { pushState(); if (process.env.AGENT_ISLAND_TAB) setTimeout(() => island?.webContents.send("open-tab", process.env.AGENT_ISLAND_TAB), 500); });
+  island.webContents.on("did-finish-load", () => { pushState(); if (process.env.AGENT_ISLAND_TAB) setTimeout(() => safeSend(island, "open-tab", process.env.AGENT_ISLAND_TAB), 500); });
   // Mất focus bàn phím thì trả lại trạng thái không-focus.
   island.on("blur", () => island?.setFocusable(false));
-  island.webContents.on("before-input-event", (_e, input) => { if (input.type === "keyDown" && input.key === "Escape") island?.webContents.send("collapse"); });
-  island.webContents.on("render-process-gone", () => { island?.setIgnoreMouseEvents(true, { forward: true }); setTimeout(() => island?.reload(), 500); });
+  island.webContents.on("before-input-event", (_e, input) => { if (input.type === "keyDown" && input.key === "Escape") safeSend(island, "collapse"); });
+  // Renderer crash: cho chuột đi xuyên trong lúc tải lại; chống vòng lặp crash + ghi log đã che bí mật.
+  attachRendererRecovery(island.webContents, { name: "island", log: releaseLog(), before: () => { if (alive(island)) island.setIgnoreMouseEvents(true, { forward: true }); } });
 
   tray = new Tray(createTrayIcon());
   tray.setContextMenu(buildMenu());
-  tray.on("click", () => island?.webContents.send("toggle"));
+  tray.on("click", () => safeSend(island, "toggle"));
   tray.on("right-click", () => tray?.setContextMenu(buildMenu()));
   registerHotkeys();
   app.setLoginItemSettings({ openAtLogin: settings.autostart });
-  const reposition = () => island && positionWindow(island, settings);
+  const reposition = () => { if (alive(island)) positionWindow(island, settings); fullscreenWatch?.refresh(); };
   screen.on("display-metrics-changed", reposition);
   screen.on("display-added", reposition);
   screen.on("display-removed", reposition);
+
+  fullscreenWatch = createFullscreenWatch({
+    config: () => { const p = fragmentOf(settings, peeksSettings); return { enabled: p.avoidFullscreen, exceptions: p.fullscreenExceptions }; },
+    islandMonitor: () => {
+      if (!alive(island)) return undefined;
+      const r = screen.dipToScreenRect(null, screen.getDisplayMatching(island.getBounds()).bounds);
+      return { x: r.x, y: r.y, w: r.width, h: r.height };
+    },
+    onChange: (fs) => { if (!alive(island)) return; if (fs) island.hide(); else island.showInactive(); },
+    log,
+  });
+  syncBackground();
 
   await host.sync(settings.modules);
 
@@ -493,13 +528,15 @@ async function boot() {
   setInterval(periodic, 20_000);
   void periodic();
   setInterval(() => { if (!dnd() && settings.dndUntil) { settings = { ...settings, dndUntil: 0 }; pushState(); } }, 30_000);
+  // Phiên Codex chết (hook không có PID của Codex): ~30 s/lần hỏi còn tiến trình codex không + độ im lặng.
+  setInterval(() => { void endDeadCodexSessions(); }, 30_000);
 
   ipc();
   featureStatus = await registerFeatures(FEATURES, {
     ipc: ipcMain, settings: () => settings, host, log,
     onSettings: (cb) => { settingsListeners.add(cb); return () => { settingsListeners.delete(cb); }; },
-    sendIsland: (ch, d) => island?.webContents.send(ch, d),
-    broadcast: (ch, d) => { for (const w of BrowserWindow.getAllWindows()) w.webContents.send(ch, d); },
+    sendIsland: (ch, d) => safeSend(island, ch, d),
+    broadcast: (ch, d) => { for (const w of BrowserWindow.getAllWindows()) safeSend(w, ch, d); },
   });
   for (const [id, st] of Object.entries(featureStatus)) if (!st.ok) console.error(`Feature ${id} không đăng ký được IPC: ${st.error}`);
   // Lần đầu chạy: mở hướng dẫn làm quen (chạy lại được ở Cài đặt › Nâng cao).
@@ -507,22 +544,44 @@ async function boot() {
   else if (process.env.AGENT_ISLAND_SETTINGS) openSettings(process.env.AGENT_ISLAND_SETTINGS.startsWith("#") ? process.env.AGENT_ISLAND_SETTINGS : "");
 }
 
-function hooksStatus(): { installed: boolean; error?: string; codex: "on" | "off" | "missing" | "unreadable" } {
-  let codex: "on" | "off" | "missing" | "unreadable" = "missing";
-  if (existsSync(CODEX_DIR)) { try { codex = isInstalled(readSettings(CODEX_HOOKS).data) ? "on" : "off"; } catch { codex = "unreadable"; } }
-  try { return { installed: isInstalled(readSettings(CLAUDE_SETTINGS).data), codex }; }
-  catch (e) { return { installed: false, error: (e as Error).message, codex }; }
+/** Hook của Claude Code. Codex có trang riêng (Cài đặt › Codex: codex:status / codex:hooks-install / codex:hooks-uninstall). */
+function hooksStatus(): { installed: boolean; error?: string } {
+  try { return { installed: isInstalled(readSettings(CLAUDE_SETTINGS).data) }; }
+  catch (e) { return { installed: false, error: (e as Error).message }; }
+}
+
+let codexSweeping = false;
+async function endDeadCodexSessions() {
+  if (codexSweeping || !modOn("agents")) return;
+  codexSweeping = true;
+  try {
+    const ids = await codexSessionsToEnd(store.all(), fragmentOf(settings, codexSettings).quietMin);
+    const now = Date.now();
+    for (const id of ids) if (store.get(id)?.state !== "ended") store.apply({ sessionId: id, type: "session_end", ts: now, source: "codex" });
+  } catch (e) { log(`codex sweep: ${(e as Error).message}`); }
+  finally { codexSweeping = false; }
+}
+
+/** Tiến trình nền tuỳ chọn: tránh toàn màn hình (Cài đặt › Peeks) và Ctrl hai lần. Bật/tắt theo cài đặt, gọi lại an toàn. */
+let fullscreenWatch: FullscreenWatch | null = null;
+const doubleCtrl = createDoubleCtrlWatch({ onDouble: () => { safeSend(island, "toggle"); }, log });
+function syncBackground() {
+  if (fullscreenWatch) {
+    if (fragmentOf(settings, peeksSettings).avoidFullscreen) { fullscreenWatch.start(); fullscreenWatch.refresh(); }
+    else fullscreenWatch.stop();
+  }
+  if (settings.doubleCtrl) doubleCtrl.start(); else doubleCtrl.stop();
 }
 
 function ipc() {
   const h = ipcMain.handle.bind(ipcMain);
-  h("island:hit", (_e, hit: boolean) => { island?.setIgnoreMouseEvents(!hit, { forward: true }); });
+  h("island:hit", (_e, hit: unknown) => { if (typeof hit === "boolean" && alive(island)) island.setIgnoreMouseEvents(!hit, { forward: true }); });
   h("island:pinned", (_e, _pinned: boolean) => {
     // Esc thu island chỉ khi island đang nhận bàn phím (before-input-event): không chiếm phím Esc của mọi ứng dụng.
   });
   h("island:expanded", (_e, open: boolean) => { host.expanded = open; manualOpen = open; });
   h("island:keyboard", (_e, take: boolean) => keyboard(take));
-  h("island:tall", (_e, on: unknown) => { if (island) setIslandTall(island, settings, on === true); });
+  h("island:tall", (_e, on: unknown) => { if (alive(island)) setIslandTall(island, settings, on === true); });
   h("state:get", () => snapshot());
   h("session:focus", async (_e, id: string) => {
     const s = store.get(id);
@@ -533,7 +592,7 @@ function ipc() {
   h("history:clear", () => store.clearHistory());
   h("perm:decide", (_e, id: number, d: Decision, opts?: { picked?: unknown; always?: boolean }) =>
     broker.decide(id, d, { picked: opts?.picked as never, always: opts?.always === true }));
-  h("menu:context", () => buildMenu().popup({ window: island ?? undefined }));
+  h("menu:context", () => buildMenu().popup({ window: alive(island) ? island : undefined }));
   h("app:settings", (_e, hash: unknown) => openSettings(typeof hash === "string" && /^#[a-z]+$/.test(hash) ? hash : ""));
   h("app:quit", () => app.quit());
   h("snooze", (_e, m: number) => snooze(m));
@@ -560,7 +619,7 @@ function ipc() {
     return runAction(a);
   });
   const chat = new ChatController({
-    store: chatStore, emit: (ev) => island?.webContents.send("chat:event", ev), runAction,
+    store: chatStore, emit: (ev) => safeSend(island, "chat:event", ev), runAction,
     converse: (o) => assistantMod.converse(o),
     projects: () => [...new Set(store.all().filter((s) => !/assistant-cwd/i.test(s.cwd ?? "") && !inTempDir(s.cwd) && !settings.hiddenProjects.includes(s.projectName)).map((s) => s.projectName))].slice(0, 30),
     preview: (a) => {
@@ -620,7 +679,7 @@ function ipc() {
     const n = (k: "glassBlur" | "glassTint" | "glassShine", lo: number, hi: number) => (typeof p?.[k] === "number" && Number.isFinite(p[k]) ? { [k]: Math.min(hi, Math.max(lo, Math.round(p[k] as number))) } : {});
     glassPreview = p ? { ...glassPreview, ...n("glassBlur", 0, 40), ...n("glassTint", 35, 100), ...n("glassShine", 0, 100) } : {};
     // Gửi thẳng, không đợi debounce 30 ms: thanh trượt phải mượt.
-    island?.webContents.send("state", snapshot());
+    if (alive(island)) island.webContents.send("state", snapshot());
   });
   // Đang ghi phím tắt mới: tạm nhả các phím tắt toàn cục để bấm đúng tổ hợp cũ không kích hoạt chức năng.
   h("hotkeys:pause", () => { globalShortcut.unregisterAll(); return true; });
@@ -640,20 +699,6 @@ function ipc() {
     try { const r = uninstall(CLAUDE_SETTINGS); return { ok: true, message: r.changed ? `Đã gỡ hook. Sao lưu: ${r.backup}` : "Không có hook để gỡ." }; }
     catch (e) { return { ok: false, message: (e as Error).message }; }
   });
-  h("codex:install", (_e, permissions: boolean) => {
-    try {
-      if (!existsSync(CODEX_DIR)) return { ok: false, message: "Không thấy thư mục Codex (~/.codex). Hãy cài và chạy Codex trước." };
-      mkdirSync(DATA_DIR, { recursive: true });
-      const target = join(DATA_DIR, "hook.js");
-      copyFileSync(hookJsSource(), target);
-      const r = installCodex(CODEX_HOOKS, target, permissions);
-      return { ok: true, message: `Đã cài hook Codex.${r.backup ? ` Sao lưu: ${r.backup}` : ""} Mở Codex, gõ /hooks để tin cậy hook một lần.${r.warning ? ` ⚠ ${r.warning}` : ""}` };
-    } catch (e) { return { ok: false, message: (e as Error).message }; }
-  });
-  h("codex:uninstall", () => {
-    try { const r = uninstall(CODEX_HOOKS); return { ok: true, message: r.changed ? `Đã gỡ hook Codex. Sao lưu: ${r.backup}` : "Không có hook Codex để gỡ." }; }
-    catch (e) { return { ok: false, message: (e as Error).message }; }
-  });
   // Shelf: tham chiếu tệp; kéo ra bằng startDrag của hệ điều hành; gửi sang điện thoại bằng liên kết 10 phút.
   h("shelf:add", async (_e, paths: unknown) => {
     const list = Array.isArray(paths) ? paths.filter((p): p is string => typeof p === "string").slice(0, 50) : [];
@@ -668,7 +713,7 @@ function ipc() {
   h("shelf:share-windows", async (_e, ids: unknown) => {
     const wanted = Array.isArray(ids) ? ids.filter((x): x is string => typeof x === "string") : [];
     const items = shelf.list().filter((i) => !i.missing && (!wanted.length || wanted.includes(i.id)));
-    const b = island?.getBounds() ?? { x: 0, y: 0, width: 0, height: 0 };
+    const b = alive(island) ? island.getBounds() : { x: 0, y: 0, width: 0, height: 0 };
     return shareWithWindows(items.map((i) => i.path), { x: b.x + b.width / 2, y: b.y + 48 }, settings.language === "vi");
   });
   h("shelf:share", async (_e, id: string) => {
@@ -716,4 +761,4 @@ function ipc() {
 
 if (gotLock) void app.whenReady().then(boot).then(() => setTimeout(prewarmFocus, 4000));
 app.on("window-all-closed", () => { /* chạy nền với tray */ });
-app.on("before-quit", () => { stopFocus(); ttsMod.stop(); chatStore.flush(); if (!settings.shelfKeep) shelf.clear(); shelf.stop(); stopWindowsShare(); launcherIndex.clear(); phone.stop(); broker.releaseAll(); store.flush(); globalShortcut.unregisterAll(); voiceMod.stop(); void host.stopAll(); });
+app.on("before-quit", () => { fullscreenWatch?.stop(); doubleCtrl.stop(); stopFocus(); ttsMod.stop(); chatStore.flush(); if (!settings.shelfKeep) shelf.clear(); shelf.stop(); stopWindowsShare(); launcherIndex.clear(); phone.stop(); broker.releaseAll(); store.flush(); globalShortcut.unregisterAll(); voiceMod.stop(); void host.stopAll(); });
