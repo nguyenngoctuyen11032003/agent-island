@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { dirname } from "node:path";
 import type { IslandAction } from "../core/actions";
+import type { ProviderId } from "../core/provider-types";
 
 export type { ActionState, ChatAction, ChatMessage, Conversation, ConversationSummary } from "../core/chat-types";
 import type { ActionState, ChatAction, ChatMessage, Conversation, ConversationSummary } from "../core/chat-types";
@@ -15,6 +16,18 @@ export const titleFrom = (text: string) => {
   return t.length > 48 ? t.slice(0, 47).trimEnd() + "…" : t || "Cuộc trò chuyện mới";
 };
 
+/** Model ghi cho tin trợ lý cũ (trước khi có provider) — giao diện hiển thị đúng như vậy. */
+export const UNKNOWN_MODEL = "unknown";
+
+/** Nâng cấp nhẹ dữ liệu cũ khi nạp: chỉ THÊM trường, không xóa/đổi gì khác. */
+export function migrate(c: Conversation): Conversation {
+  for (const m of c.messages) if (m && m.role === "assistant" && typeof m.model !== "string") m.model = UNKNOWN_MODEL;
+  return c;
+}
+
+type MessagePatch = Partial<Pick<ChatMessage, "content" | "error" | "actions" | "model" | "provider" | "usage" | "thinking">>;
+const MAX_THINKING = 24_000;
+
 /** Các cuộc trò chuyện của khung Chat: lưu cục bộ (~/.agent-island), ghi nguyên tử, có giới hạn số lượng. */
 export class ChatStore {
   private convs = new Map<string, Conversation>();
@@ -26,7 +39,7 @@ export class ChatStore {
     if (!this.file) return;
     try {
       const arr = JSON.parse(readFileSync(this.file, "utf8")) as Conversation[];
-      for (const c of arr) if (c && typeof c.id === "string" && Array.isArray(c.messages)) this.convs.set(c.id, c);
+      for (const c of arr) if (c && typeof c.id === "string" && Array.isArray(c.messages)) this.convs.set(c.id, migrate(c));
     } catch { /* chưa có hoặc hỏng: bắt đầu trống, không làm sập app */ }
   }
 
@@ -78,13 +91,37 @@ export class ChatStore {
   }
 
   /** Cập nhật nội dung/hành động của một tin (khi mô hình trả lời xong). */
-  update(id: string, msgId: string, patch: Partial<Pick<ChatMessage, "content" | "error" | "actions">>): boolean {
+  update(id: string, msgId: string, patch: MessagePatch): boolean {
     const m = this.convs.get(id)?.messages.find((x) => x.id === msgId);
     if (!m) return false;
     if (patch.content !== undefined) m.content = patch.content.slice(0, MAX_CONTENT);
     if (patch.error !== undefined) m.error = patch.error;
     if (patch.actions !== undefined) m.actions = patch.actions;
+    if (patch.model !== undefined) m.model = patch.model;
+    if (patch.provider !== undefined) m.provider = patch.provider;
+    if (patch.usage !== undefined) m.usage = patch.usage;
+    if (patch.thinking !== undefined) m.thinking = patch.thinking.slice(0, MAX_THINKING);
     this.convs.get(id)!.updatedAt = Date.now();
+    this.dirty();
+    return true;
+  }
+
+  /** Nhớ model/provider cho hội thoại ("" = để CLI tự chọn). */
+  setModel(id: string, model: string, provider: ProviderId): boolean {
+    const c = this.convs.get(id);
+    if (!c) return false;
+    c.model = model; c.provider = provider;
+    this.dirty();
+    return true;
+  }
+
+  /** Xóa mọi tin SAU tin `msgId` (dùng cho "tạo lại câu trả lời"). */
+  truncateAfter(id: string, msgId: string): boolean {
+    const c = this.convs.get(id);
+    const i = c?.messages.findIndex((x) => x.id === msgId) ?? -1;
+    if (!c || i < 0) return false;
+    c.messages.splice(i + 1);
+    c.updatedAt = Date.now();
     this.dirty();
     return true;
   }

@@ -1,13 +1,103 @@
+import type { ModelTier, ProviderId } from "../../core/provider-types";
 import { defineFragment } from "./types";
+import { int, oneOf, record, str } from "./validate";
 
 /**
- * Cài đặt "assistant" — thuộc Agent A (xem OWNERSHIP.md). Đọc ở main: fragmentOf(settings, assistant);
- * renderer đọc settings.features.assistant và lưu bằng settings:set { features: { assistant: { …phần đổi } } }.
- * Dùng các hàm trong ./validate (bool, int, str, oneOf…) để kiểm tra từng trường.
+ * Cài đặt "assistant" — thuộc Agent A (xem OWNERSHIP.md). Main: fragmentOf(settings, assistant);
+ * renderer: settings.features.assistant, lưu bằng settings:set { features: { assistant: { …phần đổi } } }.
+ * Lưu ý: settings cũ `assistantProvider` ("cli"|"api"), `assistantModel`, `assistantWeb` vẫn dùng (index.ts/Settings.tsx);
+ * `assistantModel` cũ là model Claude mặc định khi `models.claude` trống.
  */
-const assistant = defineFragment({
+export interface ModelSpecSetting { id: string; label?: string; description?: string; tier?: ModelTier; efforts?: string[] }
+export interface CustomModelSetting extends ModelSpecSetting { provider: ProviderId }
+
+export interface AssistantSettings {
+  /** Provider mặc định cho hội thoại mới. */
+  provider: ProviderId;
+  /** Model mặc định theo provider ("" = để CLI tự chọn). */
+  models: Record<ProviderId, string>;
+  /** Mức effort mặc định ("" = mặc định của model). */
+  effort: string;
+  /** Đường dẫn file chạy tùy chỉnh (trống = tự tìm). */
+  claudePath: string;
+  codexPath: string;
+  /** Thời gian tối đa một câu trả lời (giây). */
+  timeoutSec: number;
+  /** Model người dùng tự thêm. */
+  customModels: CustomModelSetting[];
+  /** Thay danh sách mặc định của provider (models.ts) nếu có. */
+  modelOverrides: Partial<Record<ProviderId, ModelSpecSetting[]>>;
+}
+
+const PROVIDERS = ["claude", "codex"] as const;
+const TIERS = ["fast", "balanced", "deep"] as const;
+const ID = /^[A-Za-z0-9][A-Za-z0-9._:\-/[\]]{0,99}$/;
+const LEVEL = /^[a-z]{2,12}$/;
+const PATH_MAX = 400;
+
+const path = (v: unknown, d: string) => {
+  const s = str(v, PATH_MAX, d).trim();
+  // Chỉ đường dẫn tuyệt đối, không ký tự điều khiển / dấu nháy (đường dẫn này được spawn trực tiếp).
+  return s === "" || (/^([A-Za-z]:[\\/]|\/)/.test(s) && !/[\u0000-\u001f"<>|]/.test(s)) ? s : d;
+};
+
+function spec(v: unknown): ModelSpecSetting | null {
+  const r = record(v);
+  if (typeof r.id !== "string" || !ID.test(r.id)) return null;
+  const out: ModelSpecSetting = { id: r.id };
+  if (typeof r.label === "string" && r.label.trim()) out.label = r.label.trim().slice(0, 60);
+  if (typeof r.description === "string" && r.description.trim()) out.description = r.description.trim().slice(0, 160);
+  if (typeof r.tier === "string" && (TIERS as readonly string[]).includes(r.tier)) out.tier = r.tier as ModelTier;
+  if (Array.isArray(r.efforts)) {
+    const e = r.efforts.filter((x): x is string => typeof x === "string" && LEVEL.test(x)).slice(0, 8);
+    if (e.length) out.efforts = e;
+  }
+  return out;
+}
+
+const specs = (v: unknown, max: number) => (Array.isArray(v) ? v.map(spec).filter((x): x is ModelSpecSetting => !!x).slice(0, max) : undefined);
+
+export const ASSISTANT_DEFAULTS: AssistantSettings = {
+  provider: "claude",
+  models: { claude: "", codex: "" },
+  effort: "",
+  claudePath: "",
+  codexPath: "",
+  timeoutSec: 300,
+  customModels: [],
+  modelOverrides: {},
+};
+
+const assistant = defineFragment<AssistantSettings>({
   ns: "assistant",
-  defaults: {},
-  validate: (_raw, fallback) => fallback,
+  defaults: ASSISTANT_DEFAULTS,
+  validate: (raw, fb) => {
+    const r = record(raw);
+    const m = record(r.models);
+    const modelOf = (p: ProviderId) => (typeof m[p] === "string" && (m[p] === "" || ID.test(m[p] as string)) ? (m[p] as string) : fb.models[p]);
+    const custom = Array.isArray(r.customModels)
+      ? r.customModels.flatMap((x) => {
+        const s = spec(x); const p = record(x).provider;
+        return s && (PROVIDERS as readonly unknown[]).includes(p) ? [{ ...s, provider: p as ProviderId }] : [];
+      }).slice(0, 30)
+      : fb.customModels;
+    const o = record(r.modelOverrides);
+    const overrides: AssistantSettings["modelOverrides"] = "modelOverrides" in r ? {} : fb.modelOverrides;
+    if ("modelOverrides" in r) for (const p of PROVIDERS) { const l = specs(o[p], 40); if (l?.length) overrides[p] = l; }
+    return {
+      provider: oneOf(r.provider, PROVIDERS, fb.provider),
+      models: { claude: modelOf("claude"), codex: modelOf("codex") },
+      effort: typeof r.effort === "string" && (r.effort === "" || LEVEL.test(r.effort)) ? r.effort : fb.effort,
+      claudePath: path(r.claudePath, fb.claudePath),
+      codexPath: path(r.codexPath, fb.codexPath),
+      timeoutSec: int(r.timeoutSec, 30, 1800, fb.timeoutSec),
+      customModels: custom,
+      modelOverrides: overrides,
+    };
+  },
+  dataNotice: {
+    vi: "Trợ lý chạy `claude` hoặc `codex` đã đăng nhập trên máy bạn; câu hỏi được gửi tới Anthropic/OpenAI qua CLI đó, tính vào gói của bạn.",
+    en: "The assistant runs the `claude` or `codex` CLI you are signed in to; questions go to Anthropic/OpenAI through that CLI and count against your plan.",
+  },
 });
 export default assistant;

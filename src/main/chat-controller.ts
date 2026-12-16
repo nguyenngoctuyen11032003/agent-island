@@ -1,4 +1,8 @@
 import { validateAction, visibleText, type IslandAction } from "../core/actions";
+import { EFFORTS, type ChatSendOptions, type ChatStreamPayload, type MessageUsage, type ProviderId, type ProviderSuggestion, type StreamErrorCode, type StreamEvent } from "../core/provider-types";
+import { isModelId } from "./providers/models";
+import { isProviderId } from "./providers/registry";
+import { emitStream as runtimeEmitStream } from "./providers/runtime";
 import type { ChatStore, ChatAction, ChatMessage, ConversationSummary } from "./chat-store";
 
 export type ChatMode = "text" | "voice";
@@ -9,17 +13,84 @@ export interface ChatEvent {
   [k: string]: unknown;
 }
 
+type Past = Array<{ role: "user" | "assistant"; content: string }>;
+
+export interface ConverseIn {
+  question: string; past: Past; mode: ChatMode; projects: string[]; onDelta(t: string): void; signal: AbortSignal;
+  /** undefined = theo cài đặt (features.assistant). */
+  provider?: ProviderId;
+  /** "" = để CLI tự chọn; undefined = theo cài đặt. */
+  model?: string;
+  effort?: string;
+  onEvent?(ev: StreamEvent): void;
+}
+export interface ConverseOut { text: string; actions: IslandAction[]; tokens: number; usage?: MessageUsage; thinking?: string; provider?: ProviderId; model?: string }
+
 export interface ChatDeps {
   store: ChatStore;
-  converse(o: { question: string; past: Array<{ role: "user" | "assistant"; content: string }>; mode: ChatMode; projects: string[]; onDelta(t: string): void; signal: AbortSignal }): Promise<{ text: string; actions: IslandAction[]; tokens: number }>;
+  converse(o: ConverseIn): Promise<ConverseOut>;
   projects(): string[];
   runAction(a: IslandAction): Promise<{ ok: boolean; message?: string }>;
   /** Mô tả đích thực mà hành động sẽ tác động (ví dụ tên app tìm được), để hiện trên thẻ xác nhận. */
   preview(a: IslandAction): string | undefined;
   emit(ev: ChatEvent): void;
+  /** Kênh chat:stream. Mặc định: runtime.emitStream (features/providers.ts gắn vào cửa sổ). */
+  emitStream?(p: ChatStreamPayload): void;
+  /** Nhịp gộp delta trên chat:stream (30–60 ms). */
+  streamThrottleMs?: number;
 }
 
 const MAX_QUESTION = 8000;
+const DEFAULT_THROTTLE = 40;
+
+type Fail = { ok: false; message: string };
+
+/** Kiểm tra tham số tùy chọn từ renderer (không tin renderer): provider whitelist, model đúng dạng id, effort whitelist. */
+export function sanitizeSendOptions(raw: unknown): ChatSendOptions | Fail {
+  if (raw === undefined || raw === null) return {};
+  if (typeof raw !== "object" || Array.isArray(raw)) return { ok: false, message: "Tùy chọn không hợp lệ." };
+  const r = raw as Record<string, unknown>;
+  const out: ChatSendOptions = {};
+  if (r.provider !== undefined) { if (!isProviderId(r.provider)) return { ok: false, message: "Provider không hợp lệ." }; out.provider = r.provider; }
+  if (r.model !== undefined) { if (typeof r.model !== "string" || (r.model !== "" && !isModelId(r.model))) return { ok: false, message: "Tên model không hợp lệ." }; out.model = r.model; }
+  if (r.effort !== undefined) { if (!(EFFORTS as readonly unknown[]).includes(r.effort)) return { ok: false, message: "Mức effort không hợp lệ." }; out.effort = r.effort as ChatSendOptions["effort"]; }
+  return out;
+}
+
+/** Gộp delta/thinking theo nhịp để renderer không phải vẽ lại cho từng token. */
+class StreamBatcher {
+  private delta = "";
+  private thinking = "";
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  constructor(private out: (ev: StreamEvent) => void, private ms: number) {}
+  push(ev: StreamEvent) {
+    if (ev.t === "delta" || ev.t === "thinking") {
+      if (ev.t === "delta") this.delta += ev.text; else this.thinking += ev.text;
+      this.timer ??= setTimeout(() => this.flush(), this.ms);
+      return;
+    }
+    this.flush();
+    this.out(ev);
+  }
+  flush() {
+    if (this.timer) { clearTimeout(this.timer); this.timer = null; }
+    if (this.thinking) { const text = this.thinking; this.thinking = ""; this.out({ t: "thinking", text }); }
+    if (this.delta) { const text = this.delta; this.delta = ""; this.out({ t: "delta", text }); }
+  }
+}
+
+interface Structured { code: StreamErrorCode; hint?: string; suggest?: ProviderSuggestion }
+const CODES: readonly StreamErrorCode[] = ["not_installed", "not_logged_in", "rate_limited", "timeout", "cancelled", "failed"];
+/** ProviderError (providers/errors.ts) hoặc lỗi bất kỳ có cùng hình dạng. */
+function structured(e: unknown): Structured {
+  const x = e as { code?: unknown; hint?: unknown; suggest?: unknown };
+  const code = CODES.includes(x?.code as StreamErrorCode) ? (x.code as StreamErrorCode) : "failed";
+  return {
+    code,
+    ...(typeof x?.hint === "string" ? { hint: x.hint } : {}),
+    ...(x?.suggest && typeof x.suggest === "object" && isProviderId((x.suggest as ProviderSuggestion).provider) ? { suggest: x.suggest as ProviderSuggestion } : {}),
+  };
+}
 
 /** Điều khiển một lượt trò chuyện tại một thời điểm: lưu, stream, đề xuất hành động; mọi hành động chỉ chạy khi người dùng xác nhận. */
 export class ChatController {
@@ -31,42 +102,106 @@ export class ChatController {
   get currentConv() { return this.current?.convId ?? null; }
   list(): ConversationSummary[] { return this.d.store.list(); }
 
-  /** Bắt đầu một lượt. Trả về ngay; kết quả tới qua `emit`. */
-  send(convIdIn: string | null, textIn: string, mode: ChatMode): { ok: true; convId: string; userMsg: ChatMessage; assistantMsg: ChatMessage } | { ok: false; message: string } {
+  /**
+   * Chọn provider/model cho lượt này: tùy chọn gửi kèm > model đã nhớ của hội thoại > cài đặt.
+   * Lựa chọn tường minh được nhớ cho hội thoại; không bao giờ tự đổi provider khi lỗi.
+   */
+  private pick(convId: string, opts: ChatSendOptions): { provider?: ProviderId; model?: string; effort?: string } {
+    const conv = this.d.store.get(convId)!;
+    const provider = opts.provider ?? conv.provider;
+    const model = opts.model !== undefined ? opts.model : provider && provider === conv.provider ? conv.model : undefined;
+    if (provider && (opts.provider !== undefined || opts.model !== undefined)) this.d.store.setModel(convId, model ?? "", provider);
+    return { provider, model, effort: opts.effort };
+  }
+
+  /** Bắt đầu một lượt. Trả về ngay; kết quả tới qua `emit` (chat:event) và chat:stream. */
+  send(convIdIn: string | null, textIn: string, mode: ChatMode, optsIn?: unknown): { ok: true; convId: string; userMsg: ChatMessage; assistantMsg: ChatMessage } | Fail {
     const text = String(textIn ?? "").trim().slice(0, MAX_QUESTION);
     if (!text) return { ok: false, message: "Câu hỏi trống." };
     if (this.current) return { ok: false, message: "Trợ lý đang trả lời, hãy dừng hoặc đợi xong." };
+    const opts = sanitizeSendOptions(optsIn);
+    if ("ok" in opts) return opts;
     const conv = (convIdIn ? this.d.store.get(convIdIn) : undefined) ?? this.d.store.create();
-    const past = conv.messages.filter((m) => !m.error && m.content.trim()).map((m) => ({ role: m.role, content: m.content }));
+    const past = toPast(conv.messages);
+    const sel = this.pick(conv.id, opts);
     const userMsg = this.d.store.append(conv.id, { role: "user", content: text, voice: mode === "voice" || undefined })!;
-    const assistantMsg = this.d.store.append(conv.id, { role: "assistant", content: "" })!;
+    const assistantMsg = this.d.store.append(conv.id, { role: "assistant", content: "", ...(sel.model !== undefined ? { model: sel.model } : {}), ...(sel.provider ? { provider: sel.provider } : {}) })!;
     const ctl = new AbortController();
     this.current = { convId: conv.id, ctl };
     this.d.emit({ type: "start", convId: conv.id, userMsg, assistantMsg, title: this.d.store.get(conv.id)!.title });
-    void this.run(conv.id, assistantMsg.id, text, past, mode, ctl);
+    void this.run(conv.id, assistantMsg.id, text, past, mode, sel, ctl);
     return { ok: true, convId: conv.id, userMsg, assistantMsg };
   }
 
-  private async run(convId: string, msgId: string, question: string, past: Array<{ role: "user" | "assistant"; content: string }>, mode: ChatMode, ctl: AbortController) {
+  /** Chạy lại câu hỏi cuối của hội thoại: bỏ (các) câu trả lời sau nó, kể cả tin lỗi, rồi trả lời lại (có thể với model khác). */
+  regenerate(convId: string, optsIn?: unknown): { ok: true; convId: string; assistantMsg: ChatMessage } | Fail {
+    if (this.current) return { ok: false, message: "Trợ lý đang trả lời, hãy dừng hoặc đợi xong." };
+    const conv = typeof convId === "string" ? this.d.store.get(convId) : undefined;
+    if (!conv) return { ok: false, message: "Không tìm thấy cuộc trò chuyện." };
+    let i = conv.messages.length - 1;
+    while (i >= 0 && conv.messages[i]!.role !== "user") i--;
+    if (i < 0) return { ok: false, message: "Chưa có câu hỏi nào để tạo lại." };
+    const opts = sanitizeSendOptions(optsIn);
+    if ("ok" in opts) return opts;
+    const userMsg = conv.messages[i]!;
+    const past = toPast(conv.messages.slice(0, i));
+    this.d.store.truncateAfter(conv.id, userMsg.id);
+    const sel = this.pick(conv.id, opts);
+    const assistantMsg = this.d.store.append(conv.id, { role: "assistant", content: "", ...(sel.model !== undefined ? { model: sel.model } : {}), ...(sel.provider ? { provider: sel.provider } : {}) })!;
+    const ctl = new AbortController();
+    this.current = { convId: conv.id, ctl };
+    // `regenerate: true` + `userMsgId`: giao diện bỏ mọi tin sau userMsgId rồi thêm assistantMsg (không thêm lại tin người dùng).
+    this.d.emit({ type: "start", convId: conv.id, assistantMsg, regenerate: true, userMsgId: userMsg.id, title: conv.title });
+    void this.run(conv.id, assistantMsg.id, userMsg.content, past, userMsg.voice ? "voice" : "text", sel, ctl);
+    return { ok: true, convId: conv.id, assistantMsg };
+  }
+
+  /** Nhớ model/provider cho hội thoại (người dùng đổi ở bộ chọn model). "" = để CLI tự chọn. */
+  setModel(convId: string, model: unknown, provider: unknown): { ok: true } | Fail {
+    if (!isProviderId(provider)) return { ok: false, message: "Provider không hợp lệ." };
+    if (typeof model !== "string" || (model !== "" && !isModelId(model))) return { ok: false, message: "Tên model không hợp lệ." };
+    if (typeof convId !== "string" || !this.d.store.setModel(convId, model, provider)) return { ok: false, message: "Không tìm thấy cuộc trò chuyện." };
+    return { ok: true };
+  }
+
+  private async run(convId: string, msgId: string, question: string, past: Past, mode: ChatMode, sel: { provider?: ProviderId; model?: string; effort?: string }, ctl: AbortController) {
     let acc = "";
+    let meta: { model?: string; provider?: ProviderId } = { ...(sel.model !== undefined ? { model: sel.model } : {}), ...(sel.provider ? { provider: sel.provider } : {}) };
+    const sink = this.d.emitStream ?? runtimeEmitStream;
+    const stream = new StreamBatcher((ev) => sink({ ...ev, convId, msgId, ...meta } as ChatStreamPayload), this.d.streamThrottleMs ?? DEFAULT_THROTTLE);
+    stream.push({ t: "start" });
     try {
-      const r = await this.d.converse({ question, past, mode, projects: this.d.projects(), signal: ctl.signal, onDelta: (t) => { acc += t; this.d.emit({ type: "delta", convId, msgId, text: t }); } });
+      const r = await this.d.converse({
+        question, past, mode, projects: this.d.projects(), signal: ctl.signal,
+        ...(sel.provider ? { provider: sel.provider } : {}), ...(sel.model !== undefined ? { model: sel.model } : {}), ...(sel.effort ? { effort: sel.effort } : {}),
+        onDelta: (t) => { acc += t; this.d.emit({ type: "delta", convId, msgId, text: t }); stream.push({ t: "delta", text: t }); },
+        onEvent: (ev) => { if (ev.t === "thinking" || ev.t === "usage") stream.push(ev); },
+      });
+      meta = { ...meta, ...(r.model !== undefined ? { model: r.model } : {}), ...(r.provider ? { provider: r.provider } : {}) };
       const text = r.text.trim() || visibleText(acc);
       const actions: ChatAction[] = r.actions.map((a) => ({ action: a, state: "pending" as const, preview: this.d.preview(a) }));
-      this.d.store.update(convId, msgId, { content: text, actions: actions.length ? actions : undefined });
-      this.d.emit({ type: "done", convId, msgId, text, actions, tokens: r.tokens });
+      this.d.store.update(convId, msgId, {
+        content: text, actions: actions.length ? actions : undefined,
+        ...meta, ...(r.usage ? { usage: r.usage } : {}), ...(r.thinking ? { thinking: r.thinking } : {}),
+      });
+      this.d.emit({ type: "done", convId, msgId, text, actions, tokens: r.tokens, usage: r.usage, ...meta });
+      stream.push({ t: "done", text });
     } catch (e) {
       if ((e as Error).name === "AbortError") {
         // Dừng giữa chừng: giữ phần đã nhận được.
         const partial = visibleText(acc);
         this.d.store.update(convId, msgId, { content: partial });
         this.d.emit({ type: "done", convId, msgId, text: partial, actions: [], stopped: true });
+        stream.push({ t: "done", text: partial, stopped: true });
       } else {
         const message = (e as Error).message || "Lỗi không rõ";
+        const s = structured(e);
         this.d.store.update(convId, msgId, { content: message, error: true });
-        this.d.emit({ type: "error", convId, msgId, message });
+        this.d.emit({ type: "error", convId, msgId, message, ...s });
+        stream.push({ t: "error", message, ...s });
       }
     } finally {
+      stream.flush();
       this.current = null;
       this.d.store.flush();
     }
@@ -103,3 +238,5 @@ export class ChatController {
     return r;
   }
 }
+
+const toPast = (messages: ChatMessage[]): Past => messages.filter((m) => !m.error && m.content.trim()).map((m) => ({ role: m.role, content: m.content }));
