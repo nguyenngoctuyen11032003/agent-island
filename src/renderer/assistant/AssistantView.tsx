@@ -11,7 +11,8 @@ import { AppLogo, Icon } from "../icons";
 import { isWide, onLiveRequest, onWide, pinIsland, setWide } from "../liveBus";
 import { Speaker } from "../speaker";
 import { useBargeIn } from "../useBargeIn";
-import { useVoice } from "../voiceClient";
+import { MicSession, type MicPrefs, useVoice } from "../voiceClient";
+import { prerollMs } from "../../core/preroll";
 import { pickAuto, type AutoPick } from "./auto-model";
 import { chatReducer, initialChat, lastUser, modelChangeIds, type ChatAct, type UiMessage } from "./chat-state";
 import { Composer, type ComposerHandle } from "./Composer";
@@ -296,10 +297,39 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
     else if (route === "end") { setLive(false); setToast(m); }
     else if (route === "idle-end") { noSpeech.current = 0; setLive(false); setToast(t("assistant.idleStop")); }
   }, [setToast, t]));
+  /* Nói trực tiếp: một phiên mic mở suốt cuộc nói chuyện (core/preroll.ts) → không mất đầu câu khi mic mở lại mỗi lượt / khi nói chen. */
+  const liveMic = useRef<MicSession | null>(null);
+  const [liveMicState, setLiveMicState] = useState<"off" | "opening" | "ready" | "failed">("off");
+  const quietSince = useRef(0);
+  const bargeAt = useRef<number | null>(null);
+  useEffect(() => { if (!speaking && !busy) quietSince.current = performance.now(); }, [speaking, busy]);
+  useEffect(() => {
+    if (!live || !voice?.ready) return;
+    let dead = false;
+    setLiveMicState("opening");
+    void (async () => {
+      const prefs = await window.island.invoke<MicPrefs>("voice:prefs").catch(() => ({ mic: "", noise: false }));
+      let s: MicSession;
+      try { s = await MicSession.open(prefs); }
+      catch {
+        if (dead) return;
+        // Không mở được: mỗi lượt tự mở mic riêng như cũ (mic bị chặn thì lượt đó báo lỗi và tắt nói trực tiếp như trước).
+        setLiveMicState("failed");
+        return;
+      }
+      if (dead) { s.close(); return; }
+      liveMic.current = s;
+      setLiveMicState("ready");
+    })();
+    return () => { dead = true; liveMic.current?.close(); liveMic.current = null; bargeAt.current = null; setLiveMicState("off"); };
+  }, [live, voice?.ready]);
   const listen = useCallback((mode: "dictate" | "oneshot" | "live") => {
     if (!voice?.ready) return false;
     micMode.current = mode;
-    void mic.start({ micDenied: t("assistant.micDenied"), noSpeech: t("assistant.noSpeech") });
+    const session = mode === "live" ? liveMic.current : null;
+    const preMs = session ? prerollMs(performance.now(), quietSince.current, bargeAt.current) : 0;
+    bargeAt.current = null;
+    void mic.start({ micDenied: t("assistant.micDenied"), noSpeech: t("assistant.noSpeech") }, { session, preMs });
     return true;
   }, [voice?.ready, mic, t]);
   useEffect(() => {
@@ -308,10 +338,10 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
     if (voice.ready) listen("oneshot"); else { pinIsland(); setLive(true); }
   }, [autoListen, voice?.ready]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (!live || !voice?.ready || busy || speaking || mic.state !== "idle") return;
+    if (!live || !voice?.ready || busy || speaking || mic.state !== "idle" || liveMicState === "opening") return;
     const id = setTimeout(() => { if (live$.current.live && !live$.current.busy) listen("live"); }, 250);
     return () => clearTimeout(id);
-  }, [live, voice?.ready, busy, speaking, mic.state]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [live, voice?.ready, busy, speaking, mic.state, liveMicState]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     // Lần đầu: tự tải nhận dạng + giọng đọc ở nền (main bỏ qua nếu đã có đủ).
     if (live) { setDrawer(false); setPicker(false); pinIsland(); void window.island.invoke("voice:ensure").catch(() => undefined); return; }
@@ -321,7 +351,7 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
     hush(); noSpeech.current = 0; setCaption({ you: "", ai: "" });
   }, [live]); // eslint-disable-line react-hooks/exhaustive-deps
   const phase: LivePhase = mic.state === "listening" ? "listening" : mic.state === "transcribing" ? "transcribing" : speaking ? "speaking" : busy ? "thinking" : "waiting";
-  useBargeIn(live && barge && speaking, () => { if (live$.current.busy) void io.stop(); hush(); });
+  useBargeIn(live && barge && speaking, () => { bargeAt.current = performance.now(); if (live$.current.busy) void io.stop(); hush(); });
   const orbTap = () => { if (phase === "listening") mic.stop(); else if (phase === "speaking") { if (busy) void io.stop(); hush(); } else if (phase === "thinking") void io.stop(); else listen("live"); };
   const toggleDictate = () => {
     if (dictating) { mic.stop(); return; }
