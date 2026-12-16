@@ -62,6 +62,44 @@ PR này thêm phần còn lại: CI, workflow phát hành, đóng gói NSIS, scr
    - mỗi tệp có bản `.agent-island.bak`.
 5. **Gỡ im lặng** (`/currentuser /S`), mã thoát 0: thư mục cài, lối tắt và mục Programs and Features bị xoá, còn `~/.agent-island` thật của máy vẫn giữ.
 
+## Phát hành thử trên main sau tích hợp (Agent I, 2026-12-16)
+
+Chạy lại các bước trên với `main` ở `1af3f82` (đã gộp đủ #1–#51), máy dev Windows 11, không chứng chỉ, không khoá thật.
+
+1. **`npm run dist`** cho ra `release/Agent-Island-Setup-0.1.0.exe`:
+   - 104.431.195 byte (99,6 MiB);
+   - SHA-256 `13b86c11b61cb7814c178a7c7b7011808c7c7fa547c6fe53dfb8632c2717cc62`, trùng giữa tệp `.sha256` và `Get-FileHash`;
+   - chưa ký Authenticode.
+2. **`release-check v0.1.0`**: "tag, version và ghi chú phát hành khớp nhau".
+3. **Manifest cập nhật**:
+   - không có `UPDATE_SIGNING_KEY` thì script báo "CHƯA ký", và `latest.json` không có `sig`;
+   - với khoá Ed25519 dùng một lần (`gen-update-key`, xoá ngay sau khi thử), script báo "đã ký Ed25519";
+   - `verifyManifestSignature` của bản build: bản ký đúng → `true`; không chữ ký, sửa `url`, sửa `sha256` → `false`.
+4. **Cài im lặng không đụng bản thật.** Máy đang có "Agent Island 0.1.0" thật, nên bản thử build với `appId`/`productName` riêng (`vn.ics.agent-island.smoke`, "Agent Island Smoke"):
+   - trình cài có kích thước như bản thật (99,6 MiB);
+   - `/S /currentuser /D=<thư mục tạm>`, mã thoát 0 sau 22 giây;
+   - chiếm 342,5 MB trên đĩa;
+   - có `resources\uninstall-cleanup.cjs`, `resources\hook\hook.js`, `resources\hook\codex-hook.js`, lối tắt Start menu và mục Programs and Features riêng.
+5. **Mở app đã cài** với HOME/APPDATA tạm, lái bằng Playwright `_electron`:
+   - cửa sổ đầu tiên sau 1,2 giây; `app.isPackaged = true`, version 0.1.0;
+   - cây tiến trình: 4 tiến trình app, 3 PowerShell, 3 conhost; tổng bộ nhớ riêng 426 MB;
+   - `POST /event` trả 401 khi không có token, 200 khi có token, 403 khi có header `Origin`;
+   - phiên hook gửi thử hiện trên island ("smoke · Sẵn sàng").
+6. **Script dọn hook trong bản đã cài**, HOME giả có hook người dùng cùng hook Agent Island (cài bằng chính mã trong `app.asar`, trỏ tới `~/.agent-island/hook.js` như app làm):
+   - mục của Agent Island: Claude 14 → 0, Codex 7 → 0;
+   - hook `Stop` của người dùng và `"model"` được giữ;
+   - mỗi tệp có bản `.agent-island.bak`.
+7. **Gỡ im lặng** (`/S /currentuser`), mã thoát 0, xong sau 6,4 giây:
+   - thư mục cài, lối tắt và mục Programs and Features của bản thử bị xoá;
+   - `~/.agent-island` trong HOME tạm được giữ (mặc định "Không xoá");
+   - bản thật không đổi: 83 tệp, cùng thời điểm sửa `Agent Island.exe`, còn mục gỡ cài đặt và lối tắt; `~/.claude/settings.json` thật vẫn còn hook.
+
+**Phát hiện:** `config.json` có BOM UTF-8 (ví dụ ghi bằng `Set-Content -Encoding utf8` của PowerShell 5.1) làm `JSON.parse` lỗi.
+- App lặng lẽ dùng toàn bộ cài đặt mặc định: cổng 47631 thay vì cổng đã đặt, `onboarded` mất.
+- `hook/hook.js` đọc cùng tệp nên cũng rơi về mặc định.
+- Lần thử đầu dính đúng lỗi này: app thử mở cổng 47631, trùng bản thật đang chạy. Ghi lại tệp không BOM thì chạy đúng.
+- Chưa kiểm chứng app có ghi đè `config.json` bằng giá trị mặc định khi lưu cài đặt sau đó hay không.
+
 ## Chưa kiểm chứng
 
 - **Hai hộp thoại hỏi khi gỡ có giao diện** (gỡ hook, xoá dữ liệu). Mới chạy gỡ im lặng, tức nhánh mặc định "Không". Cần một lần gỡ bằng tay trong Windows Sandbox hoặc VM.
