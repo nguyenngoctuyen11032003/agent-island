@@ -23,6 +23,8 @@ export interface Activity {
   summary: ActivitySummary;
   /** Dữ liệu riêng của module (đã tuần tự hóa được). */
   data?: unknown;
+  /** Được hiện cả khi Không làm phiền (vd tin từ người/app ưu tiên, đếm "N tin chờ"). */
+  breakThrough?: boolean;
 }
 
 export interface ArbiterInput {

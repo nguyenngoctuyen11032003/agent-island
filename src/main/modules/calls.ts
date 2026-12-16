@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
 import type { MainModule, ModuleContext, ModuleHost } from "./host";
+import { ecoMs } from "../power";
 
 /**
  * Phát hiện đang dùng mic/camera qua registry của Windows (CapabilityAccessManager\ConsentStore).
@@ -45,7 +46,12 @@ export function createCalls(host: ModuleHost): MainModule {
     requiredPermissions: ["Không cần quyền: chỉ đọc trạng thái mic/camera đang được ứng dụng khác dùng"],
     start(ctx: ModuleContext) {
       if (process.platform !== "win32") throw new Error("Cuộc gọi: mới hỗ trợ Windows (macOS: TODO)");
+      let tickAt = 0;
       const tick = host.guard("calls", async () => {
+        // Tiết kiệm pin: đọc registry 15 s/lần thay vì 5 s.
+        const now = Date.now();
+        if (now - tickAt < ecoMs(5000) - 500) return;
+        tickAt = now;
         const [m, c] = await Promise.all([query("microphone"), query("webcam")]);
         const self = process.execPath;
         const apps = [...parseConsent(m, "mic", self), ...parseConsent(c, "cam", self)];

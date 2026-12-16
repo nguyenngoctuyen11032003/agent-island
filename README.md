@@ -98,6 +98,7 @@ Trên Windows, Codex chạy hook qua PowerShell. Hook ghi vào `hooks.json` có 
 | Gương webcam | ✅ | Mở 640 px, lật gương, tắt camera khi rời tab. Quyền camera chỉ cấp khi module Điều khiển bật (#33). |
 | Peeks: sạc, thiết bị âm thanh, Caps/Num Lock, âm lượng | ⚠️ | Đọc trạng thái máy đúng; peek thử hiện đúng. Chưa thử bằng thao tác thật (rút sạc, cắm tai nghe). |
 | Thông báo: trung tâm nội bộ, chép thông báo Windows của mọi app (Zalo, Messenger, Teams…) | ✅ | QA trên main: chép được thông báo thật của các app. Phần chép **tắt mặc định**: bật module Thông báo, rồi bật và đồng ý ở Cài đặt › Thông báo & tập trung. Bấm thông báo mở app gửi nó. |
+| Không bỏ lỡ tin: tin ưu tiên vượt Không làm phiền, "N tin chờ" và tóm tắt tin lỡ, chép mã OTP, nhắc lại sau 15 phút | ⚠️ | Có test cho luật khớp, dò OTP và đếm tin lỡ (`tests/peeks-media/notif-rules.test.ts`). Chưa ghi lần chạy thật. |
 | Lời bài hát đồng bộ (LRCLIB) | ⚠️ | Màn hình xin đồng ý và việc không gọi mạng khi chưa đồng ý đã kiểm. Chưa chạy với LRCLIB thật. |
 | Ảnh bìa album và màu nhấn từ ảnh | ⚠️ | Có code (đọc thumbnail SMTC; không có ảnh thì dùng chữ cái đầu). Chưa có ghi chép một lần chạy thật. |
 | Nhường chỗ cho app toàn màn hình | ⚠️ | Đã nối vào cửa sổ island (#33), có test. Chưa thử với app toàn màn hình thật. |
@@ -140,9 +141,41 @@ Agent Island có thêm những thứ Quiera không có: trợ lý chat qua Claud
   - **×**: ẩn dòng;
   - ↗: mở file hoặc URL của bước đó (không bao giờ chạy file).
 - **Chuột phải**: menu nhanh (tạm tắt thông báo 30 phút / 1 giờ, cài đặt, thoát).
-- **Phím tắt:** mặc định **để trống**. Tự đặt ở Cài đặt › Chung: bung/thu, mở trợ lý, nói, nói trực tiếp, launcher. Esc thu island lại.
+- **Phím tắt** (đổi ở Cài đặt › Chung › Phím tắt). Bộ mặc định tránh các phím Windows và ứng dụng phổ biến đã dùng (Alt+Space, Ctrl+Shift+A, Ctrl+Alt+L…):
+
+  | Việc | Mặc định |
+  |---|---|
+  | Bung / thu island | Ctrl+Alt+K |
+  | Mở trợ lý | Ctrl+Alt+G |
+  | Nói để ra lệnh (mic chỉ mở khi bấm) | Ctrl+Alt+W |
+  | Tìm nhanh (launcher) | Ctrl+Alt+Space |
+  | Nói chuyện trực tiếp với AI (mic mở liên tục) | Để trống, để không vô tình bật mic; gợi ý Ctrl+Alt+Shift+L |
+  | Nhấn Ctrl hai lần để bung / thu | Tắt; chỉ Windows, cần một tiến trình nền (khoảng 70 MB) |
+
+  - Trong khung trợ lý: Ctrl+/ mở bộ chọn model, Ctrl+Shift+M nói để nhập chữ. Esc thu island lại.
+  - Phím bị ứng dụng khác chiếm thì Cài đặt báo rõ phím nào không đăng ký được.
+  - Cập nhật từ bản cũ: nếu bạn chưa từng tự đặt phím nào thì app điền bộ mặc định trên một lần; đã tự đặt dù chỉ một phím thì giữ nguyên lựa chọn của bạn.
 - **Dock** chỉ hiện tab khi có lý do: module đang bật, có dữ liệu. Sắp xếp và ẩn tab ở Cài đặt › Chung › Island.
 - **Lịch sử 24 giờ:** mục "Lịch sử" trong danh sách, có nút xoá.
+
+### Không bỏ lỡ tin quan trọng
+
+Cần module **Thông báo** bật và phần chép thông báo Windows đã được đồng ý (bước "Không bỏ lỡ tin nhắn công việc" trong hướng dẫn làm quen, hoặc Cài đặt › Thông báo & tập trung). Cài đặt nằm trong nhóm "Không bỏ lỡ tin quan trọng" của trang đó.
+
+- **App hoặc người gửi ưu tiên:**
+  - Mặc định trống; có gợi ý Teams, Outlook, Zalo, Slack.
+  - Mỗi mục là tên app như Windows hiển thị ("Teams" khớp "Microsoft Teams") hoặc tên người gửi trong tiêu đề thông báo.
+  - Không phân biệt hoa thường và dấu, khớp trọn cụm từ ("Teams" không khớp "Steamship").
+  - Không dò trong nội dung tin, nên người khác nhắc tên ai đó không làm tin thành ưu tiên.
+- **Tin ưu tiên vượt Không làm phiền** (mặc định bật): tin ưu tiên vẫn bung lên island khi Không làm phiền, đang tập trung hay đang họp, và hiện lâu hơn (10 giây so với 6 giây). Đang họp hoặc tập trung thì chỉ hiện tên app kèm "Tin ưu tiên", không hiện nội dung. Tắt mục này thì tin ưu tiên cũng chỉ được đếm như tin thường.
+- **Tin thường lúc Không làm phiền** không bung, chỉ được đếm: viên thuốc hiện "N tin chờ".
+- **Tóm tắt tin bị lỡ** (mặc định bật): khi hết tập trung, họp hay Không làm phiền, island hiện một lần "Bạn có N tin…" kèm tối đa 3 nguồn; bấm để mở tab Thông báo. Bộ đếm chỉ giữ số tin và tên app, không giữ nội dung.
+- **Nhắc việc vượt Không làm phiền** (mặc định bật): nhắc việc bạn tự đặt qua trợ lý vẫn hiện đúng giờ.
+- **Nhắc họp** (module Lịch): bung nhắc trước giờ họp theo số phút đã đặt (mặc định 5). Từ 2 phút trước giờ họp, với sự kiện bận hoặc có link họp, lời nhắc lên mức 4: vượt Không làm phiền và Tập trung, có đếm ngược, nút **Tham gia** và **Bỏ qua** ngay trên island, giữ đến khi bạn bấm.
+- **Hành động nhanh trên thông báo:**
+  - **Chép mã:** khi tin có mã OTP hoặc mã xác thực. App loại số tiền, số điện thoại và ngày giờ. Mã chỉ nằm ở tiến trình chính, không gửi xuống giao diện; bị che sau 10 phút; tự xoá khỏi clipboard sau 60 giây và không vào lịch sử clipboard của island. Lưu ý: lịch sử clipboard của Windows (Win+V) vẫn có thể giữ lại mã.
+  - **Nhắc lại sau 15 phút:** gỡ tin khỏi island rồi hiện lại như tin mới. Toast của Windows vẫn giữ trong trung tâm thông báo. Chỉ giữ trong bộ nhớ: tắt module hoặc thoát app thì mất.
+  - **Mở:** mở app gửi tin.
 
 ### Trạng thái phiên
 | Trạng thái | Nguồn |
@@ -167,7 +200,7 @@ Lõi `src/core/arbiter.ts` (hàm thuần, có test) quyết định thứ tự h
 | 1 | Nhạc, agent đang chạy | Compact |
 | 0 | Còn lại | Chỉ khi bung thủ công |
 
-Tối đa 2 chip trái và phải, còn lại là chấm `+n`. Chế độ Không làm phiền (thủ công, đang họp, đang tập trung) chỉ cho mức 4 đi qua.
+Tối đa 2 chip trái và phải, còn lại là chấm `+n`. Chế độ Không làm phiền (thủ công, đang họp, đang tập trung) chỉ cho đi qua: mức 4, hoạt động của chính module đang giữ Không làm phiền, và những mục được phép vượt (tin ưu tiên, nhắc việc bạn tự đặt, số "N tin chờ").
 
 ## Cửa sổ Cài đặt
 

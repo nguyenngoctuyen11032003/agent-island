@@ -10,6 +10,10 @@ declare global {
     body: string;
     at: number;
     tone?: "info" | "done" | "warn" | "danger";
+    /** Từ app / người gửi ưu tiên. */
+    vip?: boolean;
+    /** Có mã OTP / mã xác thực (chép bằng notif:copy-code; mã không gửi xuống renderer). */
+    hasCode?: boolean;
   }
   interface IslandApi {
     notif: {
@@ -22,6 +26,10 @@ declare global {
         open(id: string): Promise<boolean>;
         "open-settings"(): Promise<boolean>;
         test(): Promise<boolean>;
+        /** Bỏ khỏi island, 15 phút sau hiện lại như tin mới. */
+        snooze(id: string): Promise<boolean>;
+        /** Chép mã OTP của thông báo vào clipboard (tự xóa sau 60 s). */
+        "copy-code"(id: string): Promise<boolean>;
       };
       events: {};
     };

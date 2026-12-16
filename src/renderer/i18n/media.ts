@@ -27,6 +27,8 @@ export default defineNs({
     cleared: "Đã xóa bộ nhớ đệm lời bài hát.",
     files: "bài",
     days: "ngày",
+    volOff: "Bật module Điều khiển (Cài đặt › Tính năng) để chỉnh âm lượng bằng cách cuộn chuột trên viên thuốc.",
+    volOffShort: "Cần Điều khiển",
   },
   en: {
     lyrics: "Lyrics",
@@ -53,5 +55,7 @@ export default defineNs({
     cleared: "Lyrics cache cleared.",
     files: "tracks",
     days: "days",
+    volOff: "Turn on the Controls module (Settings › Features) to change the volume by scrolling on the pill.",
+    volOffShort: "Needs Controls",
   },
 });

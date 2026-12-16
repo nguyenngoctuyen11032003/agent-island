@@ -294,9 +294,9 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
     if (micMode.current === "live") { micMode.current = null; mic.cancel(); }
     hush(); noSpeech.current = 0; setCaption({ you: "", ai: "" });
   }, [live]); // eslint-disable-line react-hooks/exhaustive-deps
-  const phase: LivePhase = mic.state === "listening" ? "listening" : mic.state === "transcribing" ? "transcribing" : busy ? "thinking" : speaking ? "speaking" : "waiting";
+  const phase: LivePhase = mic.state === "listening" ? "listening" : mic.state === "transcribing" ? "transcribing" : speaking ? "speaking" : busy ? "thinking" : "waiting";
   useBargeIn(live && barge && speaking, () => { if (live$.current.busy) void io.stop(); hush(); });
-  const orbTap = () => { if (phase === "listening") mic.stop(); else if (phase === "speaking") hush(); else if (phase === "thinking") void io.stop(); else listen("live"); };
+  const orbTap = () => { if (phase === "listening") mic.stop(); else if (phase === "speaking") { if (busy) void io.stop(); hush(); } else if (phase === "thinking") void io.stop(); else listen("live"); };
   const toggleDictate = () => {
     if (dictating) { mic.stop(); return; }
     if (!voice?.ready) { setLive(true); return; }

@@ -83,8 +83,8 @@ export function ToolsTab({ snap, now, only }: { snap: Snapshot; now: number; onl
           </div>
         </section>
       )}
+      {/* Trang đã có tiêu đề "Clipboard": thẻ không lặp lại tiêu đề. */}
       {only === "clip" && <section className="card tool-card">
-        <div className="sec"><Icon name="clip" size={13} /> {t("clipboard")}</div>
         {mods.clipboard ? (
           <>
             <ul className="clips">

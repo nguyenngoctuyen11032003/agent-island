@@ -851,3 +851,23 @@ svg { shape-rendering: geometricPrecision; }
   .stage:not(.rm) .island:not(.expanded) .wave.on i:nth-child(5) { animation-delay: -0.2s !important; }
 }
 /* calm:end */
+/* ===== Hoạt ảnh "đang diễn ra" chạy từng đợt (src/renderer/live-motion.ts) =====
+   Island vẽ bằng phần mềm (tắt tăng tốc GPU): hoạt ảnh lặp vô hạn bắt vẽ lại cả cửa sổ mỗi khung hình.
+   Ngoài đợt: tạm dừng (giữ nguyên khung đang có, không giật), không tốn khung hình nào. */
+.pill.still .wave i, .pill.still .rr-arc, .pill.still .rr i, .pill.still .ic-run path, .pill.still .ic-wait { animation-play-state: paused !important; }
+/* Tiết kiệm pin: mọi hoạt ảnh lặp chỉ chạy một lượt rồi dừng (hoạt ảnh một lần như hiện/ẩn vẫn giữ). */
+.stage.eco *, .stage.eco *::before, .stage.eco *::after { animation-iteration-count: 1 !important; }
+
+/* ===== Nút nhạc trên viên thuốc (rê chuột) + âm lượng khi cuộn ===== */
+.pm-ctrls { display: inline-flex; align-items: center; gap: 3px; }
+.pm-btn { width: 26px; height: 26px; border-radius: 50%; display: inline-grid; place-items: center; cursor: pointer; color: var(--fg);
+  background: color-mix(in srgb, var(--fg) 9%, transparent); transition: background .12s ease, transform .12s ease; }
+.pm-btn:hover { background: color-mix(in srgb, var(--art, var(--accent)) 30%, transparent); }
+.pm-btn:active { transform: scale(.9); }
+.pm-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.pm-vol { display: inline-flex; align-items: center; gap: 6px; color: var(--fg); font-size: 11.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.pm-vol b { min-width: 20px; text-align: right; }
+.pm-vol em { font-style: normal; font-weight: 500; color: var(--mut); white-space: nowrap; }
+.pm-vol-bar { width: 46px; height: 4px; border-radius: 2px; overflow: hidden; background: color-mix(in srgb, var(--fg) 16%, transparent); }
+.pm-vol-bar i { display: block; height: 100%; border-radius: 2px; background: var(--art, var(--accent)); transform-origin: left center; transition: transform .12s ease; }
+@media (prefers-reduced-motion: reduce) { .pm-btn, .pm-vol-bar i { transition: none; } .pm-btn:active { transform: none; } }
