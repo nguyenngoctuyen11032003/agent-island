@@ -167,8 +167,16 @@ export interface Probe {
   transcriptMtime?: number;
 }
 
+/** Sai lệch cho phép giữa đồng hồ của hook và của app trước khi coi là đồng hồ đã lùi. */
+export const CLOCK_SKEW_MS = 60_000;
+/** Chờ duyệt mà không biết PID: sau staleMs x hệ số này không có dấu hiệu sống thì coi là stale. */
+const WAITING_STALE_FACTOR = 10;
+
 export function tick(s: Session, p: Probe): Session {
   if (s.state === "ended") return s;
+  // Đồng hồ máy lùi lại (NTP, đổi giờ tay): lastEventAt ở tương lai làm mọi sự kiện mới bị coi là "cũ"
+  // và phiên không bao giờ stale. Đưa về hiện tại.
+  if (s.lastEventAt > p.now + CLOCK_SKEW_MS) s = { ...s, lastEventAt: p.now };
   if (p.pidAlive === false) {
     const n = clone(s);
     n.state = "ended";
@@ -182,6 +190,13 @@ export function tick(s: Session, p: Probe): Session {
   // Tool còn mở (Bash/build dài): PID sống thì không stale; không rõ PID thì ngưỡng x10.
   const toolOpen = s.timeline.some((t) => t.open);
   const staleMs = toolOpen ? (p.pidAlive === true ? Infinity : p.staleMs * 10) : p.staleMs;
+  // Chờ duyệt: PID sống thì chờ bao lâu cũng được; không biết PID thì không được kẹt "chờ bạn" mãi.
+  if (s.state === "waiting" && p.pidAlive !== true && p.now - lastSign > p.staleMs * WAITING_STALE_FACTOR) {
+    const n = clone(s);
+    n.state = "stale";
+    n.waitingMessage = undefined;
+    return n;
+  }
   if (s.state === "running" && p.now - lastSign > staleMs) {
     const n = clone(s);
     n.state = "stale";
@@ -221,7 +236,9 @@ function clone(s: Session): Session {
 
 let counter = 0;
 function addItem(s: Session, it: Omit<TimelineItem, "id">, _e: AgentEvent) {
-  s.timeline.push({ ...it, id: `${it.ts}-${counter++}` });
+  // Phiên đã kết thúc: không để lại mục "đang chạy" không bao giờ đóng.
+  const item = s.state === "ended" && it.open ? { ...it, open: false, endTs: it.endTs ?? it.ts } : it;
+  s.timeline.push({ ...item, id: `${it.ts}-${counter++}` });
   // Giữ theo thứ tự thời gian dù sự kiện đến muộn.
   s.timeline.sort((a, b) => a.ts - b.ts);
   if (s.timeline.length > MAX_TIMELINE) s.timeline.splice(0, s.timeline.length - MAX_TIMELINE);

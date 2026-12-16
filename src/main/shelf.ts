@@ -118,12 +118,22 @@ export class Shelf {
     this.closeServer();
   }
 
-  private async ensureServer() {
-    if (this.server) return;
-    const server = createServer((req, res) => this.handle(req, res));
-    await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(0, "0.0.0.0", resolve); });
-    this.server = server;
-    this.port = (server.address() as { port: number }).port;
+  /** Hai lần share cùng lúc phải chờ chung một lần mở cổng, không thì server đầu bị rò (nghe 0.0.0.0 mãi). */
+  private starting: Promise<void> | null = null;
+
+  private ensureServer(): Promise<void> {
+    if (this.server) return Promise.resolve();
+    this.starting ??= (async () => {
+      const server = createServer((req, res) => this.handle(req, res));
+      try {
+        await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(0, "0.0.0.0", resolve); });
+        this.server = server;
+        this.port = (server.address() as { port: number }).port;
+      } finally {
+        this.starting = null;
+      }
+    })();
+    return this.starting;
   }
 
   private closeServer() {

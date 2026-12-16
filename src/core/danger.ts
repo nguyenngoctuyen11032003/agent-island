@@ -33,11 +33,23 @@ function head(ws: string[]): { cmd: string; args: string[]; sudo: boolean } {
 
 const hasShortFlag = (args: string[], ch: string) => args.some((a) => /^-[a-z]+$/.test(a) && a.includes(ch));
 
-function dangerousSegment(raw: string): boolean {
+/** Lệnh chạy chuỗi như một lệnh khác: nội dung trong nháy của chúng phải được xét như lệnh thật. */
+const WRAPPERS = new Set(["sh", "bash", "zsh", "dash", "ksh", "fish", "eval", "iex", "invoke-expression", "cmd", "powershell", "pwsh", "wsl", "su", "start-process", "saps"]);
+
+/** Nội dung các chuỗi trong nháy của một đoạn (đơn và kép). */
+function quotedParts(s: string): string[] {
+  const out: string[] = [];
+  for (const m of s.matchAll(/"((?:[^"\\]|\\.)*)"|'([^']*)'/g)) out.push(m[1] ?? m[2] ?? "");
+  return out;
+}
+
+function dangerousSegment(raw: string, depth: number): boolean {
   const seg = stripQuoted(raw);
   const { cmd, args, sudo } = head(words(seg));
   if (!cmd) return false;
   if (sudo) return true;
+  // bash -c "…", eval "…", iex '…', cmd /c "…", powershell -Command "…", bash <<< "…"
+  if (WRAPPERS.has(cmd) && quotedParts(raw).some((q) => check(q, depth + 1))) return true;
 
   // Xóa đệ quy
   if (cmd === "rm" && (hasShortFlag(args, "r") || args.includes("--recursive"))) return true;
@@ -73,7 +85,7 @@ function dangerousSegment(raw: string): boolean {
 
   // Cơ sở dữ liệu / hạ tầng
   if (["psql", "mysql", "sqlite3", "mongo", "mongosh", "redis-cli", "sqlcmd"].includes(cmd) && /drop\s+(table|database|schema)|truncate\s+table|delete\s+from\s+\w+\s*;?\s*$|flushall|flushdb/i.test(seg)) return true;
-  if (["terraform", "tofu"].includes(cmd) && (args.includes("destroy") || args.includes("-auto-approve"))) return true;
+  if (["terraform", "tofu"].includes(cmd) && (args.includes("destroy") || args.includes("-destroy") || args.includes("-auto-approve"))) return true;
   if (cmd === "kubectl" && (args.includes("delete") && (args.includes("--all") || args.includes("namespace") || args.includes("ns")))) return true;
   if (cmd === "docker" && ((args[0] === "system" || args[0] === "volume") && args[1] === "prune")) return true;
   if (cmd === "docker" && args[0] === "rm" && hasShortFlag(args, "f")) return true;
@@ -96,13 +108,32 @@ function wholeCommandDangerous(command: string): boolean {
   if (/\b(bash|sh)\s+<\(\s*(curl|wget)/.test(c)) return true;
   if (/\bdrop\s+(table|database|schema)\b|\btruncate\s+table\b/.test(c)) return true;
   if (/\bformat\s+[a-z]:/.test(c)) return true;
-  if (/\b(powershell|pwsh)\b.*-(enc|encodedcommand)\b/.test(c)) return true; // lệnh mã hóa: không xem được nội dung
+  // Lệnh mã hóa: không xem được nội dung. PowerShell nhận mọi tiền tố không mơ hồ: -e, -ec, -enc, -EncodedCommand…
+  if (/\b(powershell|pwsh)(\.exe)?\b.*\s-(e|ec|en[a-z]*)\b/.test(c)) return true;
+  if (/frombase64string/.test(c) && /\b(iex|invoke-expression)\b|\|\s*(sh|bash)\b/.test(c)) return true;
+  if (/:\(\)\s*\{\s*:\s*\|\s*:\s*&\s*\}\s*;\s*:/.test(c)) return true; // fork bomb
   if (/\bbase64\b.*\|\s*(sh|bash)\b/.test(c)) return true;
   return false;
 }
 
-export function isDangerous(command: string): boolean {
-  if (!command) return false;
+/** Lệnh con được shell thực thi ngay cả trong nháy kép: $(…) và `…` (bỏ phần nháy đơn, nơi bash không bung). */
+function substitutions(command: string): string[] {
+  const s = command.replace(/'[^']*'/g, "''");
+  const out: string[] = [];
+  for (const m of s.matchAll(/\$\(((?:[^()]|\([^()]*\))*)\)/g)) out.push(m[1]!);
+  for (const m of s.matchAll(/`([^`]+)`/g)) out.push(m[1]!);
+  return out;
+}
+
+const MAX_DEPTH = 4;
+
+function check(command: string, depth: number): boolean {
+  if (!command || depth > MAX_DEPTH) return false;
   if (wholeCommandDangerous(command)) return true;
-  return command.split(SEGMENT).some((seg) => dangerousSegment(seg));
+  if (substitutions(command).some((inner) => check(inner, depth + 1))) return true;
+  return command.split(SEGMENT).some((seg) => dangerousSegment(seg, depth));
+}
+
+export function isDangerous(command: string): boolean {
+  return check(command, 0);
 }

@@ -103,10 +103,20 @@ function sendStatus(payload, cfg, token) {
   req.end(body);
 }
 
+// Trùng với SPOOL_MAX_BYTES trong src/main/spool.ts: app tắt lâu thì spool không phình vô hạn
+// (tối đa 2 file: spool.ndjson + spool.old.ndjson).
+const SPOOL_MAX = 4 * 1024 * 1024;
+
 function spool(body) {
   try {
     fs.mkdirSync(HOME, { recursive: true });
-    fs.appendFileSync(path.join(HOME, "spool.ndjson"), body + "\n");
+    const file = path.join(HOME, "spool.ndjson");
+    let size = 0;
+    try { size = fs.statSync(file).size; } catch { /* chưa có */ }
+    if (size > SPOOL_MAX) {
+      try { fs.renameSync(file, path.join(HOME, "spool.old.ndjson")); } catch { /* hook khác vừa xoay: bỏ qua */ }
+    }
+    fs.appendFileSync(file, body + "\n");
   } catch { /* im lặng */ }
   done();
 }

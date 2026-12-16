@@ -37,9 +37,10 @@ const mtimes = new Map<string, number>();
 const cache = new Map<string, DesktopSessionInfo>();
 
 /** Đọc các phiên desktop thay đổi trong `sinceMs` gần đây (mặc định 24 giờ). */
-export function readDesktopSessions(sinceMs = 24 * 3600_000, now = Date.now()): DesktopSessionInfo[] {
+export function readDesktopSessions(sinceMs = 24 * 3600_000, now = Date.now(), rootDirs: string[] = roots()): DesktopSessionInfo[] {
   const found: DesktopSessionInfo[] = [];
-  for (const root of roots()) {
+  const live = new Set<string>();
+  for (const root of rootDirs) {
     for (const acct of safeDir(root)) for (const org of safeDir(join(root, acct))) {
       const dir = join(root, acct, org);
       for (const f of safeDir(dir)) {
@@ -48,6 +49,7 @@ export function readDesktopSessions(sinceMs = 24 * 3600_000, now = Date.now()): 
         try {
           const m = statSync(p).mtimeMs;
           if (now - m > sinceMs) continue;
+          live.add(p);
           if (mtimes.get(p) !== m) {
             const j = JSON.parse(readFileSync(p, "utf8"));
             mtimes.set(p, m);
@@ -61,8 +63,13 @@ export function readDesktopSessions(sinceMs = 24 * 3600_000, now = Date.now()): 
       }
     }
   }
+  // File đã xóa/hết hạn: bỏ khỏi cache để không phình theo thời gian chạy.
+  for (const p of mtimes.keys()) if (!live.has(p)) { mtimes.delete(p); cache.delete(p); }
   return found;
 }
+
+/** Cho kiểm thử rò rỉ. */
+export const desktopCacheSize = () => mtimes.size;
 
 /** App desktop có đang mở không (qua tiến trình). Trả null nếu không xác định được. */
 export function isDesktopAppRunning(): Promise<boolean | null> {
