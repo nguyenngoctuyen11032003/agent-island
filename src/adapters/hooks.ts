@@ -126,7 +126,7 @@ export function normalizeHook(env: HookEnvelope, opts: NormalizeOptions = { stor
   const ev: AgentEvent = {
     sessionId,
     type,
-    ts: num(env.ts) ?? Date.now(),
+    ts: eventTs(env.ts),
     cwd: str(p.cwd),
     source: env.agent === "codex" ? "codex" : detectSource(env.env),
     // Codex chạy hook qua PowerShell rồi thoát ngay: ppid không phải tiến trình agent, dùng sẽ làm phiên "kết thúc" sai.
@@ -170,6 +170,12 @@ export function normalizeHook(env: HookEnvelope, opts: NormalizeOptions = { stor
   }
   // Subagent: agent_id trên các hook khác cũng đánh dấu bên trong subagent.
   return ev;
+}
+
+/** Thời điểm sự kiện: ts của hook, trừ khi thiếu/hỏng hoặc ở tương lai xa (đồng hồ lệch) thì dùng giờ hiện tại. */
+export function eventTs(ts: unknown, now = Date.now()): number {
+  const t = num(ts);
+  return t === undefined || t <= 0 || t > now + 60_000 ? now : t;
 }
 
 /** Chỉ đánh dấu lỗi khi payload nói rõ; không đoán. */
