@@ -52,7 +52,7 @@ function run() {
   // Phiên do chính Agent Island chạy (trợ lý) không phải agent của bạn.
   if (process.env.AGENT_ISLAND_INTERNAL) return done();
 
-  const readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return null; } };
+  const readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, "utf8").replace(/^\uFEFF/, "")); } catch { return null; } };
   const spool = (body) => {
     try {
       fs.mkdirSync(home, { recursive: true });
