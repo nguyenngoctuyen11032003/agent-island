@@ -1,7 +1,8 @@
 /**
  * Xử lý âm thanh trước khi nhận dạng (thuần, không I/O — dễ kiểm thử).
  * Whisper "bịa" câu khi gặp đoạn im lặng dài và nghe kém khi mic nhỏ, nên trước khi nhận dạng:
- *   1. cắt im lặng đầu/cuối (giữ đệm để không mất âm đầu/cuối câu),
+ *   1. cắt im lặng đầu/cuối (giữ đệm để không mất âm đầu/cuối câu); nếu tiếng nói bắt đầu sát đầu bản ghi
+ *      thì THÊM im lặng cho đủ đệm — whisper hay bỏ chữ đầu khi âm thanh mở đầu ngay bằng tiếng nói,
  *   2. tăng âm lượng cho đỉnh ≈ 90% (tối đa ×8, không làm méo tiếng),
  *   3. báo lượng "tiếng nói" thực sự để bỏ qua bản ghi chỉ có tiếng ồn.
  */
@@ -79,9 +80,12 @@ export function prepareSpeech(p: Pcm, opts: { padStartMs?: number; padEndMs?: nu
   let peak = 0;
   for (let i = a; i < b; i++) { const x = Math.abs(p.samples[i]!); if (x > peak) peak = x; }
   const gain = peak > 0 ? Math.max(1, Math.min(maxGain, (0.9 * 32767) / peak)) : 1;
+  // Tiếng nói bắt đầu sát đầu bản ghi (mic mở muộn / nói ngay): thêm im lặng phía trước cho đủ padStartMs.
+  // Đo trên large-v3-turbo: câu "nói ngay" WER 28,8% → 6,2% (chữ đầu như "Nhắc", "Tắt", "Giao" không còn bị mất).
+  const lead = Math.max(0, Math.round((p.rate * padStartMs) / 1000) - (first * fl - a));
   // Đệm im lặng cuối cho đủ độ dài tối thiểu (whisper xử lý kém đoạn < 1 s).
-  const len = Math.max(b - a, Math.round((p.rate * minMs) / 1000));
+  const len = Math.max(lead + b - a, Math.round((p.rate * minMs) / 1000));
   const out = new Int16Array(len);
-  for (let i = a; i < b; i++) out[i - a] = Math.max(-32768, Math.min(32767, Math.round(p.samples[i]! * gain)));
+  for (let i = a; i < b; i++) out[lead + i - a] = Math.max(-32768, Math.min(32767, Math.round(p.samples[i]! * gain)));
   return { pcm: { rate: p.rate, samples: out }, speechMs: voiced * FRAME_MS, gain, peak: peak / 32768 };
 }

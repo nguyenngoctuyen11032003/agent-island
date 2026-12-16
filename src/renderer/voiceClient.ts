@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { SpeechEndpointer } from "../core/endpoint";
 import { PreRoll } from "../core/preroll";
+import { chime } from "./sound";
 
 export type VoiceState = "idle" | "listening" | "transcribing";
 export interface MicPrefs { mic: string; noise: boolean }
@@ -175,11 +176,20 @@ export function useVoice(onText: (text: string) => void, onProblem: (msg: string
   const start = useCallback(async (problemTexts: { micDenied: string; noSpeech: string }, opts: { session?: MicSession | null; preMs?: number } = {}) => {
     if (busy.current) return;
     busy.current = true;
+    let own: MicSession | null = null;
     try {
       const live = opts.session && !opts.session.closed ? opts.session : null;
       const prefs = live ? { mic: "", noise: false } : await window.island.invoke<MicPrefs>("voice:prefs").catch(() => ({ mic: "", noise: false }));
+      if (!live) {
+        // Phím tắt / nút mic: mở mic (mất 0,3–1 s) XONG mới báo "nói đi" bằng một tiếng bíp ngắn, rồi mới ghi —
+        // trước đây không có tín hiệu nào nên người dùng nói ngay khi island mở và mất chữ đầu câu.
+        try { own = await MicSession.open(prefs); }
+        catch { onProblem(problemTexts.micDenied); return; }
+        chime("listen");
+        await new Promise((r) => setTimeout(r, 140)); // tiếng bíp dài 110 ms: không lọt vào bản ghi
+      }
       let h: RecordHandle;
-      try { h = await record(prefs, setLevel, { session: live, preMs: opts.preMs }); }
+      try { h = await record(prefs, setLevel, { session: live ?? own, preMs: live ? opts.preMs : 0 }); }
       catch { onProblem(problemTexts.micDenied); return; }
       handle.current = h;
       setState("listening");
@@ -193,7 +203,7 @@ export function useVoice(onText: (text: string) => void, onProblem: (msg: string
       if (!r.ok) onProblem(r.message ?? "Voice error");
       else if (r.text) onText(r.text);
       else onProblem(problemTexts.noSpeech);
-    } finally { busy.current = false; }
+    } finally { own?.close(); busy.current = false; }
   }, [onText, onProblem]);
 
   return { state, level, start, stop, cancel };
