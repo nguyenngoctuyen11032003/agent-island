@@ -793,10 +793,23 @@ svg { shape-rendering: geometricPrecision; }
 
 /* Khung lớn khi trò chuyện */
 .stage.tall .expanded { max-height: var(--tall-h, 468px); }
-.stage.tall .ai-thread { max-height: calc(var(--tall-h, 468px) - 170px); min-height: 220px; }
-.stage.tall .ai-hlist { max-height: calc(var(--tall-h, 468px) - 190px); }
 .stage.tall .ai-live { min-height: min(420px, calc(var(--tall-h, 468px) - 120px)); }
 .stage.tall .ai-orb { width: 120px; height: 120px; margin: 28px 0 14px; }
 .stage.tall .ai-said { max-height: 180px; font-size: 14.5px; }
 .ai-live-acts { width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: 6px; text-align: left; }
 .ai-live-acts .action-card { margin-top: 0; }
+
+/* Trợ lý: bố cục flex — tiêu đề, cảnh báo và ô nhập luôn giữ nguyên; chỉ khung tin nhắn / danh sách lịch sử
+   co lại để vừa phần chiều cao còn lại của island (không trừ số px cố định nên không bao giờ đẩy ô nhập ra ngoài). */
+.scroll:has(> .ai) { display: flex; flex-direction: column; overflow: hidden; }
+.scroll > .ai { flex: 1 1 auto; min-height: 0; }
+.scroll > .ai > * { flex: none; }
+.scroll > .ai > .ai-thread { flex: 0 1 auto; min-height: 64px; }
+.scroll > .ai > .ai-hist { flex: 0 1 auto; min-height: 0; }
+.ai-hist > .ai-search, .ai-hist > .ai-clear { flex: none; }
+.ai-hist > .ai-hlist { flex: 0 1 auto; min-height: 0; }
+/* Khung lớn: tin nhắn cao tới hết cỡ (khi đã có tin nhắn cố định hết cỡ), flex tự co đúng bằng phần còn trống. */
+.stage.tall .ai-thread { max-height: none; }
+.stage.tall .ai-thread:has(> .ai-hello) { height: 220px; }
+.stage.tall .ai-thread.filled { height: var(--tall-h, 468px); }
+.stage.tall .ai-hlist { max-height: none; }
