@@ -216,7 +216,8 @@ function Op-Bluetooth {
   $r = Get-Radio 'Bluetooth'
   if (-not $r) { return $out }
   $out.radio = $r.State.ToString()
-  $aqs = 'System.Devices.Aep.ProtocolId:="' + $BT_PROTOCOL + '" AND System.Devices.Aep.IsPaired:=System.StructuredQueryType.Boolean#True'
+  # Bộ lọc y hệt BluetoothDevice.GetDeviceSelectorFromPairingState(true). AQS tự viết thiếu DevObjectType làm FindAllAsync treo trên Windows 11 build 26300.
+  $aqs = 'System.Devices.DevObjectType:=5 AND System.Devices.Aep.ProtocolId:="{E0CBF06C-CD8B-4647-BB8A-263B43F0F974}" AND (System.Devices.Aep.IsPaired:=System.StructuredQueryType.Boolean#True OR System.Devices.Aep.Bluetooth.IssueInquiry:=System.StructuredQueryType.Boolean#False)'
   $devs = Find-Devices $aqs @('System.Devices.Aep.IsConnected', 'System.Devices.Aep.ContainerId', 'System.Devices.Aep.Category') ([Windows.Devices.Enumeration.DeviceInformationKind]::AssociationEndpoint)
   $out.devices = @(foreach ($d in $devs) { $p = Read-Props $d; @{ name = $d.Name; connected = $p['System.Devices.Aep.IsConnected']; container = [string]$p['System.Devices.Aep.ContainerId']; category = [string]$p['System.Devices.Aep.Category'] } })
   try {

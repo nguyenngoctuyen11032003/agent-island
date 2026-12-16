@@ -28,7 +28,7 @@ export function ControlsTab({ setToast, focusSignal }: IslandTabProps) {
     void run(cmd, key, value).then((r) => { if (!r.ok) setToast(fill(t("controls.failed"), { r: t(reasonKey(r.reason)) })); });
   }, [run, setToast, t]);
 
-  if (!server) return <div className="ctl" role="status" aria-busy="true"><div className="ctl-tiles"><div className="ctl-tile skel" /><div className="ctl-tile skel" /></div></div>;
+  if (!server) return <div className="ctl-root" role="status" aria-busy="true"><div className="ctl-tiles"><div className="ctl-tile skel" /><div className="ctl-tile skel" /></div></div>;
   if (server.audio.reason === "module-off") return <div className="empty">{t("controls.reason-module-off")}</div>;
 
   const { wifi, bluetooth: bt, audio } = server;
@@ -57,7 +57,7 @@ export function ControlsTab({ setToast, focusSignal }: IslandTabProps) {
   };
 
   return (
-    <div className="ctl" ref={root} tabIndex={-1} onKeyDown={onKey} aria-label={t("controls.title")}>
+    <div className="ctl-root" ref={root} tabIndex={-1} onKeyDown={onKey} aria-label={t("controls.title")}>
       <div className="ctl-tiles">
         <Tile title={t("controls.wifi")} sub={wifiSub} on={wifiOn && wifi.status === "ok"} busy={"wifi" in ov} disabled={!radioUsable(wifi.status, wifi.radio)}
           icon={wifiOn ? <WifiIcon /> : <WifiOffIcon />} expanded={open === "wifi"} listId="ctl-wifi-list"
