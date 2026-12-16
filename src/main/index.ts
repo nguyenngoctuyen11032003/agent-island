@@ -219,8 +219,15 @@ function applyEnvelope(env: HookEnvelope) {
   if (ev) store.apply(ev);
 }
 
+const trayIconFile = () => (app.isPackaged ? join(process.resourcesPath, "tray", "tray.png") : join(__dirname, "../../../build/tray/tray.png"));
+
 function createTrayIcon() {
-  // Viên thuốc đen + chấm xanh, vẽ trực tiếp (BGRA) để không cần file ảnh.
+  // Windows/Linux: logo thương hiệu (sinh bằng npm run icon). macOS cần ảnh template đơn sắc nên giữ viên thuốc vẽ tay.
+  if (process.platform !== "darwin") {
+    const file = trayIconFile();
+    if (existsSync(file)) { const img = nativeImage.createFromPath(file); if (!img.isEmpty()) return img; }
+  }
+  // Dự phòng: viên thuốc + chấm xanh, vẽ trực tiếp (BGRA) để không cần file ảnh.
   const w = 32, h = 32, buf = Buffer.alloc(w * h * 4);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const i = (y * w + x) * 4;
