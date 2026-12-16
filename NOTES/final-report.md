@@ -79,7 +79,11 @@ Báo cáo tổng hợp từ các ghi chú đã có trong repo, không thêm kế
    - Câu hỏi trợ lý đi tới Anthropic/OpenAI qua CLI, kèm lịch 48 giờ khi hỏi về lịch.
    - Lời bài hát gửi tên bài tới LRCLIB.
    - Mọi đường này đều cần bật hoặc đồng ý và đã ghi trong README, nhưng là nơi dễ bị hỏi nhất khi rà riêng tư.
-8. **Phối hợp nhiều phiên.** Trong đợt này, worktree của một phiên bị xoá giữa chừng mà không rõ ai xoá. Không mất dữ liệu, nhưng cho thấy việc dọn worktree giữa các phiên chưa có quy ước.
+8. **`config.json` có BOM làm mất cài đặt mà không báo.**
+   - App và `hook.js` đều dùng `JSON.parse` thẳng, nên tệp có BOM (ghi bằng PowerShell 5.1) bị coi là hỏng và mọi giá trị rơi về mặc định, kể cả cổng.
+   - Thấy khi phát hành thử (`NOTES/release.md`).
+   - Nên bỏ BOM trước khi parse ở cả hai nơi.
+9. **Phối hợp nhiều phiên.** Trong đợt này, worktree của một phiên bị xoá giữa chừng mà không rõ ai xoá. Không mất dữ liệu, nhưng cho thấy việc dọn worktree giữa các phiên chưa có quy ước.
 
 ## 4. Việc nên làm tiếp
 
