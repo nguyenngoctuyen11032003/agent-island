@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { SpeechEndpointer } from "../core/endpoint";
 import { PreRoll } from "../core/preroll";
 
 export type VoiceState = "idle" | "listening" | "transcribing";
@@ -37,10 +38,7 @@ export async function micConstraints(p: MicPrefs): Promise<MediaTrackConstraints
   return c;
 }
 
-const MIN_RMS = 0.01;
-const SILENCE_MS = 1500;
 const MAX_MS = 30_000;
-const NO_SPEECH_MS = 8000;
 /** Bộ đệm của phiên mic giữ ngần này âm thanh gần nhất (đủ cho trường hợp nói chen, xem core/preroll.ts). */
 const KEEP_MS = 2500;
 
@@ -126,7 +124,9 @@ export async function record(p: MicPrefs, onLevel: (l: number) => void, opts: Re
   const chunks: Float32Array[] = [];
   // Thời gian tính theo số mẫu đã nhận (kể cả đoạn lấy lại phía trước), không theo đồng hồ.
   let samples = 0;
-  let lastVoice = 0, heard = false, finished = false, floor = 0, floorN = 0;
+  // Tự dừng khi bạn ngừng nói (core/endpoint.ts): không coi đầu bản ghi là tiếng nền, nên nói ngay cũng được nghe đủ.
+  const ep = new SpeechEndpointer({ maxMs });
+  let finished = false;
   let unsub = () => {};
   let resolve!: (r: Recording | null) => void;
   const done = new Promise<Recording | null>((r) => (resolve = r));
@@ -137,7 +137,7 @@ export async function record(p: MicPrefs, onLevel: (l: number) => void, opts: Re
     unsub();
     if (!shared) session.close();
     onLevel(0);
-    resolve(cancel ? null : { wav: wav16(chunks, rate), heard, ms: (samples / rate) * 1000 });
+    resolve(cancel ? null : { wav: wav16(chunks, rate), heard: ep.heard, ms: (samples / rate) * 1000 });
   };
   const feed = (d: Float32Array, live: boolean) => {
     if (finished) return;
@@ -148,12 +148,7 @@ export async function record(p: MicPrefs, onLevel: (l: number) => void, opts: Re
     const rms = Math.sqrt(sum / d.length);
     if (live) onLevel(Math.min(1, rms * 8));
     const now = (samples / rate) * 1000;
-    // 400 ms đầu đo nền ồn; sau đó nền vẫn được cập nhật chậm khi không nói (phòng ồn dần lên/xuống).
-    const thr = Math.max(MIN_RMS, floor * 3);
-    if (now < 400) { floor = (floor * floorN + rms) / (floorN + 1); floorN++; }
-    else if (rms > thr) { heard = true; lastVoice = now; }
-    else floor = floor * 0.95 + rms * 0.05;
-    if ((heard && now - lastVoice > SILENCE_MS) || now > maxMs || (!heard && now > NO_SPEECH_MS)) finish();
+    if (ep.push(rms, now) === "stop") finish();
   };
 
   if (shared && opts.preMs) for (const d of shared.preroll(opts.preMs)) feed(d, false);
