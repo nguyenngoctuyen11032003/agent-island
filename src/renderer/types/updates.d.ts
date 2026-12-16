@@ -1,8 +1,47 @@
-// Kiểu IPC renderer cho "updates" — thuộc Agent G (xem OWNERSHIP.md). Khai báo method/sự kiện thật thay cho {} rỗng.
+// Kiểu IPC renderer cho "update" / "platform" (Agent G). Khớp UpdateStatus trong src/main/updater.ts
+// (renderer không import được main vì khác môi trường biên dịch).
 export {};
 declare global {
+  type UpdateSignature = "valid" | "not-configured";
+  type UpdateStatusView =
+    | { state: "idle"; current: string }
+    | { state: "checking"; current: string }
+    | { state: "up-to-date"; current: string; checkedAt: number; refused?: "downgrade" | "prerelease" | "invalid-current" }
+    | { state: "available"; current: string; checkedAt: number; version: string; notes?: string; releasedAt?: string; size: number; signature: UpdateSignature }
+    | { state: "downloading"; current: string; version: string; received: number; total: number }
+    | { state: "ready"; current: string; version: string; signature: UpdateSignature }
+    | { state: "installing"; current: string; version: string }
+    | { state: "error"; current: string; code: string; message: string; canRetryDownload?: boolean };
+
+  interface PlatformInfo {
+    version: string;
+    packaged: boolean;
+    platform: string;
+    arch: string;
+    electron: string;
+    logDir: string;
+    feedHost: string;
+    signedFeed: boolean;
+    autostart: { wanted: boolean; actual: boolean | null; inSync: boolean; error?: string };
+  }
+
   interface IslandApi {
-    update: { methods: {}; events: {} };
-    platform: { methods: {}; events: {} };
+    update: {
+      methods: {
+        status(): Promise<UpdateStatusView>;
+        check(): Promise<UpdateStatusView>;
+        download(): Promise<UpdateStatusView>;
+        install(): Promise<UpdateStatusView>;
+        dismiss(): Promise<UpdateStatusView>;
+      };
+      events: { status: UpdateStatusView };
+    };
+    platform: {
+      methods: {
+        info(): Promise<PlatformInfo>;
+        "open-logs"(): Promise<{ ok: boolean; error?: string }>;
+      };
+      events: {};
+    };
   }
 }
