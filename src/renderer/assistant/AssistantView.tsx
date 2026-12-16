@@ -18,6 +18,7 @@ import { Composer, type ComposerHandle } from "./Composer";
 import { Drawer } from "./Drawer";
 import type { ErrorAction } from "./errors";
 import { fmt, useFrameBatch, useOnline, usePrefs, useProviders } from "./hooks";
+import { routeProblem, routeTranscript, type MicMode } from "./live-mic";
 import { LiveView, type LivePhase, type VoiceStatus } from "./LiveView";
 import { MessageItem, type MessageHandlers } from "./MessageItem";
 import { ModelPicker } from "./ModelPicker";
@@ -77,10 +78,28 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
   const live$ = useRef({ convId: st.convId, busy, live, msgs: st.msgs });
   live$.current = { convId: st.convId, busy, live, msgs: st.msgs };
   const speakRef = useRef(false);
-  const micMode = useRef<"dictate" | "oneshot" | "live" | null>(null);
+  const micMode = useRef<MicMode>(null);
   const noSpeech = useRef(0);
   Speaker.piperReady = !!snap.settings.ttsReady;
-  const speaker = useRef(new Speaker(settings.voiceLang === "en" ? "en" : "vi"));
+  const voiceLang: Lang = settings.voiceLang === "en" ? "en" : "vi";
+  const speaker = useRef<Speaker>(null!);
+  speaker.current ??= new Speaker(voiceLang);
+  // Đổi ngôn ngữ giọng trong Cài đặt: dừng giọng cũ, dùng giọng mới ngay (trước đây phải mở lại app).
+  const spLang = useRef(voiceLang);
+  useEffect(() => {
+    if (spLang.current === voiceLang) return;
+    spLang.current = voiceLang;
+    speaker.current.cancel(); setSpeaking(false);
+    speaker.current = new Speaker(voiceLang);
+  }, [voiceLang]);
+  // Giọng của hệ điều hành nạp muộn (getVoices() rỗng lúc đầu): vẽ lại khi có, để không báo nhầm "chưa có giọng đọc".
+  const [, voicesLoaded] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    const ss = window.speechSynthesis;
+    if (!ss) return;
+    ss.addEventListener("voiceschanged", voicesLoaded);
+    return () => ss.removeEventListener("voiceschanged", voicesLoaded);
+  }, []);
 
   /* ---------- model đang dùng ---------- */
   const stored = st.convId ? prefs.conv[st.convId] : undefined;
@@ -249,13 +268,15 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
   const mic = useVoice(useCallback((s: string) => {
     const mode = micMode.current;
     micMode.current = null;
-    if (mode === "dictate") { setDictating(false); setText((x) => (x ? x.trimEnd() + " " : "") + s); setTimeout(() => composerRef.current?.focus(true), 50); return; }
-    noSpeech.current = 0;
     const { convId, msgs } = live$.current;
     const last = msgs.at(-1);
     const pending = (last?.actions ?? []).map((a, i) => ({ a, i })).filter((x) => x.a.state === "pending");
-    const d = pending.length && convId ? voiceDecision(s) : null;
-    if (d && last && convId) {
+    const d = pending.length && convId && last ? voiceDecision(s) : null;
+    const route = routeTranscript(mode, d);
+    if (route === "drop") return;
+    if (route === "dictate") { setDictating(false); setText((x) => (x ? x.trimEnd() + " " : "") + s); setTimeout(() => composerRef.current?.focus(true), 50); return; }
+    noSpeech.current = 0;
+    if (route === "decide" && d && last && convId) {
       const doable = pending.filter((x) => d === "dismiss" || x.a.action.type !== "agent");
       for (const x of doable) void io.decide(convId, last.id, x.i, d);
       const left = pending.length - doable.length;
@@ -268,9 +289,12 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
   }, [send, say, t]), useCallback((m: string) => {
     const mode = micMode.current;
     micMode.current = null;
-    if (mode !== "live") { setDictating(false); setToast(m); return; }
-    if (m === t("assistant.micDenied")) { setLive(false); setToast(m); return; }
-    if (++noSpeech.current >= 3) { noSpeech.current = 0; setLive(false); setToast(t("assistant.idleStop")); }
+    if (mode === "dictate") setDictating(false);
+    const denied = m === t("assistant.micDenied");
+    const route = routeProblem(mode, denied, mode === "live" && !denied ? ++noSpeech.current : noSpeech.current);
+    if (route === "toast") setToast(m);
+    else if (route === "end") { setLive(false); setToast(m); }
+    else if (route === "idle-end") { noSpeech.current = 0; setLive(false); setToast(t("assistant.idleStop")); }
   }, [setToast, t]));
   const listen = useCallback((mode: "dictate" | "oneshot" | "live") => {
     if (!voice?.ready) return false;
@@ -292,6 +316,8 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
     // Lần đầu: tự tải nhận dạng + giọng đọc ở nền (main bỏ qua nếu đã có đủ).
     if (live) { setDrawer(false); setPicker(false); pinIsland(); void window.island.invoke("voice:ensure").catch(() => undefined); return; }
     if (micMode.current === "live") { micMode.current = null; mic.cancel(); }
+    // Bấm Kết thúc khi trợ lý còn đang trả lời: dừng đọc VÀ không đọc tiếp các câu stream về sau đó.
+    speakRef.current = false;
     hush(); noSpeech.current = 0; setCaption({ you: "", ai: "" });
   }, [live]); // eslint-disable-line react-hooks/exhaustive-deps
   const phase: LivePhase = mic.state === "listening" ? "listening" : mic.state === "transcribing" ? "transcribing" : speaking ? "speaking" : busy ? "thinking" : "waiting";
@@ -307,10 +333,12 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
   /* ---------- phím tắt: Ctrl+/ mở chọn model, Ctrl+Shift+M đọc chính tả ---------- */
   const keys = useRef({ toggleDictate, live });
   keys.current = { toggleDictate, live };
+  // Esc trong lúc nói trực tiếp: kết thúc (như nút Kết thúc).
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
       if (e.ctrlKey && !e.altKey && !e.shiftKey && (e.key === "/" || e.code === "Slash")) { if (!keys.current.live) { e.preventDefault(); setDrawer(false); setPicker((o) => !o); } }
       else if (e.ctrlKey && e.shiftKey && !e.altKey && e.code === "KeyM") { e.preventDefault(); keys.current.toggleDictate(); }
+      else if (e.key === "Escape" && keys.current.live && !e.defaultPrevented) { e.preventDefault(); setLive(false); }
     };
     window.addEventListener("keydown", h);
     return () => window.removeEventListener("keydown", h);
