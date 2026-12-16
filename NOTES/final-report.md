@@ -1,16 +1,22 @@
 # Báo cáo cuối: hoàn thiện Agent Island (Prompt I, mục 7)
 
-Ngày: 2026-12-16. Trạng thái `main` lúc viết là `dd8ef59`. Trên commit đó: `npm run typecheck` đạt, `npm test` 1140/1140 test đạt, `npm run build` đạt, CI (Node 20 và 24, Windows) đạt.
+Ngày: 2026-12-16. Viết lần đầu trên `main` ở `dd8ef59` (#51); cập nhật trên `f0d0c7f` (sau #60).
+
+Kiểm trên `f0d0c7f`, máy dev Windows 11:
+- `npm run typecheck` đạt, `npm run build` đạt;
+- `npm test`: lần đầu 3/1173 test lỗi khi máy đang bận (76 giây, chưa xác định test nào); chạy lại 1173/1173 đạt (28 giây);
+- CI (Node 20 và 24, Windows) đạt.
 
 Báo cáo tổng hợp từ các ghi chú đã có trong repo, không thêm kết luận mới chưa kiểm chứng:
 - `NOTES/e2e.md`: kịch bản E2E chạy thật trên main;
 - `NOTES/hardening-report.md`: đo tài nguyên, thời gian hook;
+- `NOTES/release.md`: phát hành thử (build, ký manifest, cài/gỡ);
 - `NOTES/<agent>.md`: ghi chú của từng agent;
 - README.
 
 ## 1. Đã làm
 
-Đợt hoàn thiện gồm 49 PR (#1–#49): 44 PR đã merge, 5 PR đóng vì trùng hoặc được thay (#3, #10, #26, #28, #30). Việc theo từng phần:
+Đợt hoàn thiện gồm 61 PR (#1–#61): 55 PR đã merge, 5 PR đóng vì trùng hoặc được thay (#3, #10, #26, #28, #30), #61 (đọc số, tiền, viết tắt tiếng Việt cho giọng đọc) còn mở. Việc theo từng phần:
 
 | Phần | PR chính | Nội dung |
 |---|---|---|
@@ -27,6 +33,8 @@ Báo cáo tổng hợp từ các ghi chú đã có trong repo, không thêm kế
 | I: tích hợp | #32, #33, #34 | Nối phần main và renderer cho mọi agent: Codex, single-instance, phục hồi crash, toàn màn hình, quyền media, Ctrl hai lần, sửa tin cuối, icon và NSIS, phím tắt mặc định mới, nhắc họp trên island. |
 | Sau tích hợp | #37, #41, #43, #44, #45 | Không bỏ lỡ tin (VIP vượt Không làm phiền, OTP, nhắc lại); logo mới; hoạt ảnh chạy từng đợt, tiết kiệm pin, nút nhạc trên viên thuốc; giảm CPU renderer. |
 | Kiểm và tài liệu | #36, #35, #39, #42, #47, #49 | Test kiểm tra chéo (IPC, cài đặt, CSS, phím tắt, ưu tiên arbiter); README viết lại; kết quả E2E. |
+| Sau báo cáo đầu | #50, #52, #53, #54, #55, #57 | Nói trực tiếp với trợ lý: khung kiểu ChatGPT không bị dock cắt, không gửi/đọc tiếp sau khi bấm Kết thúc, không mất đầu câu; gợi ý từ vựng cho whisper. Nút Sao chép trên island ghi được vào clipboard. |
+| Phát hành thử | #56, #58, #59, #60 | `npm run dist`, ký thử manifest, cài/gỡ im lặng bản cài trên main; sửa lỗi `config.json` có BOM tìm thấy khi thử, rồi chạy lại để xác nhận. |
 | Sửa CI | #11, #25, #29, #38 | JSX trong vitest, dọn thư mục tạm bất đồng bộ cho Node 20, CI ownership bỏ qua nhánh ngoài A–H. |
 
 **Kiểm chứng thật trên main** (Windows 11, dữ liệu cô lập, chi tiết trong `NOTES/e2e.md`):
@@ -39,7 +47,8 @@ Báo cáo tổng hợp từ các ghi chú đã có trong repo, không thêm kế
 - peek âm lượng;
 - LRCLIB thật;
 - nhường app toàn màn hình;
-- kiểm tra cập nhật `no-release`.
+- kiểm tra cập nhật `no-release`;
+- phát hành thử trên `cc1bb24` (`NOTES/release.md`): trình cài 99,6 MiB, manifest ký Ed25519 bị từ chối khi bị sửa, cài im lặng, app đã cài và `hook.js` đọc đúng `config.json` có BOM, dọn hook giữ mục của người dùng, gỡ im lặng không đụng bản cài thật.
 
 ## 2. Còn thiếu và lý do
 
@@ -47,7 +56,7 @@ Báo cáo tổng hợp từ các ghi chú đã có trong repo, không thêm kế
 |---|---|---|
 | Phát hành bản 0.1.0 | Chưa | Chưa đẩy tag; `UPDATE_PUBLIC_KEY` còn trống, chưa có chứng chỉ Authenticode. Đây là việc của người phát hành (`docs/releases/PROCESS.md`). |
 | Trình cài đã ký số | ❌ | Chưa có chứng chỉ. SmartScreen sẽ cảnh báo. |
-| Cài/gỡ trên máy sạch, hai hộp thoại khi gỡ | ⚠️ | Mới cài/gỡ im lặng trên máy dev (`NOTES/release.md`). Lần E2E cuối bỏ qua vì máy có bản cài thật cùng appId. |
+| Cài/gỡ trên máy sạch, hai hộp thoại khi gỡ | ⚠️ | Đã cài/gỡ im lặng trên main sau tích hợp (#56, #60), dùng appId riêng để không đụng bản cài thật. Chưa thử trên máy sạch hay Windows Sandbox, chưa thử hai hộp thoại khi gỡ có giao diện. |
 | Phiên Codex thật qua hook | ⚠️ | Đã thấy SessionStart và UserPromptSubmit. PreToolUse, PermissionRequest, Stop, SessionEnd với lượt chạy thành công chưa thử: cần tin cậy hook bằng `/hooks` trên `~/.codex` thật. |
 | Bật/tắt Wi-Fi và Bluetooth | ⚠️ | Chỉ đọc trạng thái. Bật/tắt thật sẽ cắt mạng của máy đang chạy kiểm thử. |
 | Peek sạc, thiết bị âm thanh | ⚠️ | Cần thao tác tay (rút sạc, cắm tai nghe). |
@@ -103,4 +112,5 @@ Theo thứ tự ưu tiên:
 4. **Giảm RAM**: gộp các helper PowerShell thường trú thành một tiến trình; hoặc chỉ chạy helper khi tab tương ứng đang mở.
 5. **Hook nhanh hơn**: thử một tệp thực thi nhỏ gọi thẳng HTTP thay cho `node hook.js` (đề xuất trong `NOTES/hardening-report.md`).
 6. **Đo dài**: chạy ≥ 10 phút để kết luận về tiến trình phụ sau `Stop`; đo CPU khi island đang bung.
-7. **Quy ước dọn worktree**: chỉ phiên tạo worktree mới được xoá nó; phiên khác hỏi trước.
+7. **Báo khi `config.json` hỏng**: JSON sai cú pháp hiện lặng lẽ rơi về mặc định (rủi ro 8); nên giữ bản hỏng và báo cho người dùng thay vì im lặng.
+8. **Quy ước dọn worktree**: chỉ phiên tạo worktree mới được xoá nó; phiên khác hỏi trước.
