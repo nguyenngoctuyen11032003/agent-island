@@ -10,6 +10,7 @@ import { Group, Num, Row, Slider, TextIn, Toggle } from "./settings-ui";
 import { SETTINGS_TABS } from "./settings-tabs";
 import { FeatureBoundary } from "./FeatureBoundary";
 import type { SettingsTabProps } from "./settings-tabs/types";
+import { MicSelect, MicTest } from "./MicTest";
 import logoUrl from "./logo.png";
 
 interface S {
@@ -19,6 +20,7 @@ interface S {
   privacyMode: boolean; hideFromCapture: boolean; cpuThreshold: number; ramThreshold: number; notesDir: string;
   focusMinutes: number; breakMinutes: number; assistantModel: string; assistantHotkey: string; liveHotkey: string; assistantWithAgents: boolean; assistantDailyTokens: number;
   launcherHotkey: string; onboarded: boolean; theme: string; assistantProvider: "cli" | "api"; voiceLang: "vi" | "en"; voiceHotkey: string; speak: boolean; bargeIn?: boolean; assistantWeb: boolean;
+  voiceQuality: "auto" | "fast" | "accurate"; voiceMic: string; voiceNoise: boolean; voiceGpu: boolean;
   glass: boolean; glassBlur: number; glassTint: number; glassShine: number; artTint: boolean;
   features: Record<string, Record<string, unknown>>;
 }
@@ -113,15 +115,16 @@ export function Settings() {
   const [models, setModels] = useState<Array<{ id: string; name: string }>>([]);
   const [welcome, setWelcome] = useState(location.hash === "#welcome");
   const [cli, setCli] = useState<{ found: boolean; version?: string; path?: string } | null>(null);
-  const [voice, setVoice] = useState<{ ready: boolean; installing: boolean; progress?: { step: string; pct: number }; error?: string; info?: { items: Array<{ name: string; size: string; from: string }>; dir: string } } | null>(null);
+  const [voice, setVoice] = useState<{ ready: boolean; installing: boolean; progress?: { step: string; pct: number }; error?: string; gpu?: { nvidia: boolean; installed: boolean; failed: boolean }; active?: { model: string; gpu: boolean } | null; info?: { items: Array<{ name: string; size: string; from: string }>; dir: string; total?: string } } | null>(null);
+  const refreshVoice = () => window.island.invoke<NonNullable<typeof voice>>("voice:status").then(setVoice);
   const [tts, setTts] = useState<{ ready: boolean; installing: boolean; progress?: { step: string; pct: number }; error?: string; info?: { items: Array<{ name: string; size: string; from: string }>; dir: string } } | null>(null);
   const [ttsTest, setTtsTest] = useState("");
   const [loadErr, setLoadErr] = useState("");
   const load = () => window.island.invoke<Data>("settings:get").then((x) => { setD(x); setLoadErr(""); }, (e: unknown) => setLoadErr(String((e as Error)?.message ?? e)));
-  useEffect(() => { void window.island.invoke<{ found: boolean; version?: string; path?: string }>("assistant:cli-status").then(setCli); void window.island.invoke("voice:status").then(setVoice); void window.island.invoke("tts:status").then(setTts); return window.island.onVoice((ev) => { if (ev.type === "voice") setVoice((v) => ({ ...v, ...ev.status })); if (ev.type === "tts") setTts((v) => ({ ...v, ...ev.status })); }); }, []);
+  useEffect(() => { void window.island.invoke<{ found: boolean; version?: string; path?: string }>("assistant:cli-status").then(setCli); void window.island.invoke("voice:status").then(setVoice); void window.island.invoke("tts:status").then(setTts); return window.island.onVoice((ev) => { if (ev.type === "voice") { setVoice((v) => ({ ...v, ...ev.status })); if (!ev.status.installing) void refreshVoice(); } if (ev.type === "tts") setTts((v) => ({ ...v, ...ev.status })); }); }, []);
   useEffect(() => { void load(); const i = setInterval(load, 5000); return () => clearInterval(i); }, []);
   // Cửa sổ đang mở mà được gọi lại với "#welcome": mở hướng dẫn làm quen.
-  useEffect(() => window.island.onRoute((h) => { if (h === "#welcome") setWelcome(true); }), []);
+  useEffect(() => window.island.onRoute((h) => { if (h === "#welcome") setWelcome(true); else if (NAV.some((n) => `#${n.id}` === h)) setPage(h.slice(1) as Page); }), []);
   useEffect(() => { document.body.classList.toggle("glass", !!d?.settings.glass); }, [d?.settings.glass]);
   if (!d && loadErr) return <div className="eb" role="alert"><b>Không đọc được cài đặt</b><small>{loadErr}</small><button onClick={() => void load()}>Thử lại</button></div>;
   if (!d) return <div className="boot" role="status"><span className="spin" />{location.hash === "#welcome" ? "" : "Agent Island"}</div>;
@@ -268,15 +271,25 @@ export function Settings() {
       <>
       <Group title={vi ? "Nhận dạng giọng nói" : "Speech recognition"}>
         <Row title={vi ? "Trạng thái" : "Status"} desc={vi ? "Chạy hoàn toàn trên máy (whisper.cpp). Âm thanh không gửi đi và bị xóa ngay sau khi nhận dạng." : "Runs fully on this PC (whisper.cpp). Audio is never sent and deleted right after."}>
-          {voice?.ready ? <span className="ok">✓ {vi ? "Đã cài" : "Installed"}</span> : <span className="muted">{vi ? "Chưa cài" : "Not installed"}</span>}
+          {voice?.ready ? <span className="ok">✓ {voice.active ? `${voice.active.model} · ${voice.active.gpu ? "GPU" : "CPU"}` : (vi ? "Đã cài" : "Installed")}</span> : <span className="muted">{vi ? "Chưa cài" : "Not installed"}</span>}
         </Row>
-        {!voice?.ready && voice?.info && <Row title={vi ? "Sẽ tải về" : "Will download"} stack desc={<ul className="srcs">{voice.info.items.map((i) => <li key={i.name}><b>{i.name}</b> · {i.size} · <span className="muted">{i.from}</span></li>)}</ul>} />}
-        <Row title={voice?.ready ? (vi ? "Gỡ giọng nói" : "Remove voice") : (vi ? "Tải giọng nói" : "Download voice")} desc={voice?.error ? <span className="err">{voice.error}</span> : undefined}>
-          {voice?.ready
-            ? <button onClick={async () => { await window.island.invoke("voice:uninstall"); void window.island.invoke("voice:status").then(setVoice); }}>{vi ? "Gỡ" : "Remove"}</button>
-            : <button className="pri" disabled={voice?.installing} onClick={() => window.island.invoke("voice:install")}>{voice?.installing ? `${voice.progress?.step ?? ""} ${voice.progress?.pct ?? 0}%` : (vi ? "Tải về (≈190 MB)" : "Download (≈190 MB)")}</button>}
+        <Row title={vi ? "Chất lượng" : "Quality"} desc={vi ? "Chính xác: nghe đúng dấu và từ hơn hẳn, cần GPU NVIDIA để nhanh (~2 s; CPU ~20 s). Nhanh: nhẹ, hay sai dấu khi mic nhỏ hoặc ồn." : "Accurate: far fewer mistakes, needs an NVIDIA GPU to be fast (~2 s; CPU ~20 s). Fast: light, more errors with quiet or noisy mics."}>
+          <select value={s.voiceQuality} onChange={(e) => void set({ voiceQuality: e.target.value as S["voiceQuality"] }).then(refreshVoice)}>
+            <option value="auto">{vi ? "Tự động" : "Automatic"}</option>
+            <option value="accurate">{vi ? "Chính xác (large-v3-turbo)" : "Accurate (large-v3-turbo)"}</option>
+            <option value="fast">{vi ? "Nhanh (small)" : "Fast (small)"}</option>
+          </select>
         </Row>
+        {voice?.gpu?.nvidia && <Row title={vi ? "Tăng tốc bằng GPU NVIDIA" : "NVIDIA GPU acceleration"} desc={voice.gpu.failed ? <span className="err">{vi ? "GPU vừa lỗi, đang tạm dùng CPU (cập nhật driver NVIDIA rồi mở lại app)." : "The GPU failed; using CPU for now (update the NVIDIA driver, then restart the app)."}</span> : (vi ? "Dùng bản whisper.cpp CUDA khi đã tải." : "Uses the CUDA build of whisper.cpp once downloaded.")}><Toggle on={s.voiceGpu} onChange={(v) => void set({ voiceGpu: v }).then(refreshVoice)} label="gpu" /></Row>}
+        {!!voice?.info?.items.length && <Row title={vi ? "Cần tải thêm" : "To download"} stack desc={<ul className="srcs">{voice.info.items.map((i) => <li key={i.name}><b>{i.name}</b> · {i.size} · <span className="muted">{i.from}</span></li>)}</ul>} />}
+        {!!voice?.info?.items.length && <Row title={vi ? "Tải về" : "Download"} desc={voice.error ? <span className="err">{voice.error}</span> : (vi ? "Kiểm SHA-256 từng tệp, lưu trong ~/.agent-island/voice." : "Each file is SHA-256 checked, saved in ~/.agent-island/voice.")}>
+          <button className="pri" disabled={voice.installing} onClick={() => window.island.invoke("voice:install")}>{voice.installing ? `${voice.progress?.step ?? ""} ${voice.progress?.pct ?? 0}%` : `${vi ? "Tải về" : "Download"}${voice.info.total ? ` (${voice.info.total})` : ""}`}</button>
+        </Row>}
+        <Row title="Micro" desc={vi ? "Chọn mic gần miệng nhất (tai nghe có mic, mic rời). Mic ảo của phần mềm ghi màn hình hay “Stereo Mix” không thu giọng bạn." : "Pick the mic closest to your mouth. Virtual mics from screen recorders or “Stereo Mix” don't capture your voice."}><MicSelect value={s.voiceMic} onChange={(v) => void set({ voiceMic: v })} vi={vi} /></Row>
+        <Row title={vi ? "Lọc tiếng ồn" : "Noise filter"} desc={vi ? "Nên tắt: bộ lọc làm méo giọng nên nhận sai dấu hơn, whisper vốn chịu ồn tốt. Chỉ bật khi phòng rất ồn." : "Best off: the filter distorts speech and causes more mistakes; whisper handles noise well. Turn on only in very loud rooms."}><Toggle on={s.voiceNoise} onChange={(v) => void set({ voiceNoise: v })} label="noise" /></Row>
+        <Row title={vi ? "Thử mic" : "Test the mic"} stack desc={vi ? "Nói thử một câu để xem nhận dạng đúng chưa; bấm “Nghe lại” để nghe đúng những gì mic thu được." : "Say a sentence to check recognition; “Play back” lets you hear exactly what the mic captured."}><MicTest mic={s.voiceMic} noise={s.voiceNoise} vi={vi} ready={!!voice?.ready} /></Row>
         <Row title={vi ? "Ngôn ngữ nói" : "Spoken language"}><select value={s.voiceLang} onChange={(e) => set({ voiceLang: e.target.value as "vi" | "en" })}><option value="vi">Tiếng Việt</option><option value="en">English</option></select></Row>
+        {voice?.ready && <Row title={vi ? "Gỡ giọng nói" : "Remove voice"} desc={vi ? "Xóa toàn bộ ~/.agent-island/voice." : "Deletes all of ~/.agent-island/voice."}><button onClick={async () => { await window.island.invoke("voice:uninstall"); void refreshVoice(); }}>{vi ? "Gỡ" : "Remove"}</button></Row>}
       </Group>
       <Group title={vi ? "Giọng đọc tiếng Việt (offline)" : "Vietnamese voice (offline)"}>
         <Row title={vi ? "Trạng thái" : "Status"} desc={vi ? "Model Claude chỉ trả về chữ. Giọng Piper đọc chữ thành tiếng ngay trên máy, không gửi đi đâu." : "Claude returns text only. The Piper voice reads it aloud on this PC; nothing is sent anywhere."}>
