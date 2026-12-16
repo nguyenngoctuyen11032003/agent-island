@@ -1,10 +1,12 @@
 /**
  * Quyết định lúc nào ngừng ghi âm (thuần, không I/O — dễ kiểm thử). Đưa vào mức RMS (0..1) của từng khối âm thanh.
  *
- * Ngưỡng tiếng nói = 3× mức nền nhưng không quá 25% khối to nhất đã nghe; luôn trên 1,5× nền và minRms.
- * Mức nền bám theo khối NHỎ NHẤT (xuống ngay, lên chậm khi đang im): không cần "đo nền" ở đầu bản ghi.
- * Trước đây 400 ms đầu luôn bị coi là tiếng nền, nên ai nói ngay khi vừa bấm mic thì ngưỡng thành 3× giọng
- * của chính họ → "không nghe thấy gì", hoặc chỉ khúc to nhất vượt ngưỡng → câu bị cắt giữa chừng.
+ * - Mức nền = phân vị 10% các khối trong 3 s gần nhất: tự theo khi phòng ồn lên/xuống, không cần "đo nền" ở đầu bản ghi
+ *   (ai nói ngay khi vừa bấm mic thì khi có khoảng ngắt đầu tiên mức nền mới lộ ra, các khối trước đó được xét lại).
+ * - Ngưỡng tiếng nói = 3,5× nền nhưng không quá 30% khối to nhất đã nghe; luôn trên 2× nền và minRms.
+ * - Chỉ tính là "đang nói" khi có ≥ 192 ms vượt ngưỡng trong 500 ms: một tiếng lạch cạch / quạt rít lên 64 ms không còn
+ *   bị coi là bạn đã nói (trước đây: tiếng đó → "đã nói xong" sau 1,5 s, dừng ghi trước khi bạn kịp mở miệng),
+ *   và tiếng ồn lác đác sau câu không giữ bản ghi kéo dài thêm vài giây.
  */
 export interface EndpointOptions {
   /** Dưới mức này luôn là im lặng (≈ -40 dBFS). */
@@ -16,38 +18,51 @@ export interface EndpointOptions {
   maxMs?: number;
 }
 
+const HIST_MS = 3000;
+const DENSE_WIN_MS = 500;
+const DENSE_MIN_MS = 192;
+
 export class SpeechEndpointer {
   heard = false;
-  private floor = Infinity;
   private peak = 0;
   private lastVoice = 0;
+  private hist: Array<{ rms: number; t: number; ms: number }> = [];
   private readonly o: Required<EndpointOptions>;
 
   constructor(o: EndpointOptions = {}) {
     this.o = { minRms: 0.01, silenceMs: 1500, noSpeechMs: 8000, maxMs: 30_000, ...o };
   }
 
-  /** Ngưỡng hiện tại (để vẽ/gỡ lỗi). */
-  threshold(): number {
-    const f = Number.isFinite(this.floor) ? this.floor : 0;
-    // Luôn phải to hơn nền 1,5×: phòng ồn đều (chưa ai nói) không bị coi là tiếng nói mãi tới maxMs.
-    return Math.max(this.o.minRms, f * 1.5, Math.min(f * 3, this.peak * 0.25));
+  /** Mức nền hiện tại: phân vị 10% của 3 s gần nhất. */
+  floor(): number {
+    if (!this.hist.length) return 0;
+    const s = this.hist.map((b) => b.rms).sort((a, b) => a - b);
+    return s[Math.floor((s.length - 1) * 0.1)]!;
   }
 
-  /** Các khối chưa được coi là tiếng nói: xét lại khi biết nền thật (nói ngay từ đầu thì lúc đó mới biết). */
-  private pending: Array<{ rms: number; t: number }> = [];
+  /** Ngưỡng hiện tại (để vẽ/gỡ lỗi). */
+  threshold(): number {
+    const f = this.floor();
+    return Math.max(this.o.minRms, f * 2, Math.min(f * 3.5, this.peak * 0.3));
+  }
 
-  /** `rms` của khối vừa nhận, `elapsedMs` tính từ lúc mở mic. Trả "stop" khi nên dừng ghi. */
+  /** `rms` của khối vừa nhận, `elapsedMs` tính từ lúc mở mic (cuối khối). Trả "stop" khi nên dừng ghi. */
   push(rms: number, elapsedMs: number): "continue" | "stop" {
-    if (rms > this.peak) this.peak = rms;
-    if (rms < this.floor) this.floor = rms;
+    const prev = this.hist.length ? this.hist[this.hist.length - 1]!.t : 0;
+    const ms = Math.max(1, elapsedMs - prev);
+    this.hist.push({ rms, t: elapsedMs, ms });
+    while (this.hist.length > 1 && elapsedMs - this.hist[0]!.t > HIST_MS) this.hist.shift();
     const thr = this.threshold();
-    if (rms <= thr) this.floor += (rms - this.floor) * 0.05; // phòng ồn dần lên: nền theo lên chậm
-    // Nói ngay khi bấm mic: các khối đầu chỉ được nhận ra là tiếng nói khi nền thật (khoảng lặng) xuất hiện.
-    this.pending.push({ rms, t: elapsedMs });
-    if (this.pending.length > 256) this.pending.shift();
-    for (const b of this.pending) if (b.rms > thr) { this.heard = true; if (b.t > this.lastVoice) this.lastVoice = b.t; }
-    this.pending = this.pending.filter((b) => b.t > this.lastVoice || !this.heard);
+    // Xét lại cả 3 s gần nhất theo ngưỡng mới: lúc "đang nói" muộn nhất có đủ mật độ tiếng nói.
+    const voiced = this.hist.filter((b) => b.rms > thr);
+    for (const b of voiced) {
+      if (b.t <= this.lastVoice) continue;
+      let sum = 0;
+      for (const c of voiced) if (c.t <= b.t && c.t > b.t - DENSE_WIN_MS) sum += c.ms;
+      if (sum >= DENSE_MIN_MS) { this.heard = true; this.lastVoice = b.t; }
+    }
+    // Đỉnh chỉ tính từ tiếng nói thật: tiếng lạch cạch không đẩy ngưỡng lên.
+    if (this.heard && rms > thr && this.lastVoice === elapsedMs && rms > this.peak) this.peak = rms;
     if (this.heard && elapsedMs - this.lastVoice > this.o.silenceMs) return "stop";
     if (!this.heard && elapsedMs >= this.o.noSpeechMs) return "stop";
     return elapsedMs >= this.o.maxMs ? "stop" : "continue";
