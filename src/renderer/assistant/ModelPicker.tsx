@@ -1,5 +1,5 @@
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Effort, ModelInfo, ProviderId } from "../../core/provider-types";
 import { useT } from "../i18n";
 import { Icon } from "../icons";
@@ -50,6 +50,22 @@ export function ModelPicker({ choice, onChoose, effort, onEffort, prov, prefs, u
     const id = setTimeout(() => searchRef.current?.focus(), 30);
     return () => { clearTimeout(id); btnRef.current?.focus({ preventScroll: true }); };
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Cao tối đa = min(nửa island, phần còn lại tới đáy khung trợ lý): không che quá nửa, không bị thanh dưới cắt mất chân popover.
+  useLayoutEffect(() => {
+    const pop = popRef.current;
+    if (!open || !pop) return;
+    const fit = () => {
+      const root = pop.closest(".aix")?.getBoundingClientRect();
+      const island = pop.closest(".island")?.getBoundingClientRect();
+      if (!root) return;
+      const room = root.bottom - pop.getBoundingClientRect().top - 6;
+      const half = (island?.height ?? root.height) * 0.5;
+      pop.style.maxHeight = `${Math.max(150, Math.min(room, half, 420))}px`;
+    };
+    fit();
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, [open]);
   useEffect(() => { setActive((a) => Math.min(a, Math.max(0, opts.length - 1))); }, [opts.length]);
   useEffect(() => { listRef.current?.querySelector(`[data-i="${active}"]`)?.scrollIntoView({ block: "nearest" }); }, [active]);
 
