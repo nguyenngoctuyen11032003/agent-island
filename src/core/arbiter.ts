@@ -5,14 +5,14 @@ import { NOTICE_MS } from "./activity";
  * Trọng tài thuần: một island, nhiều hoạt động.
  * - Ưu tiên cao nhất chiếm chỗ chính; mức thấp hơn không thể cướp chỗ (nằm trong hàng chờ).
  * - Tối đa hai hoạt động compact (trái/phải); phần còn lại gộp thành chấm số.
- * - Không làm phiền: chỉ mức 4.
+ * - Không làm phiền: chỉ mức 4, hoạt động của module đang giữ DND và hoạt động breakThrough (tin ưu tiên).
  */
 export function arbitrate({ activities, now, dnd, manual = false, noticeMs = NOTICE_MS, dndOwners = [] }: ArbiterInput & {
   /** Module đã bật DND (vd pomodoro, cuộc gọi): hoạt động của chính nó vẫn hiện. */
   dndOwners?: string[];
 }): ArbiterResult {
   let live = activities.filter((a) => a.persistent || a.expiresAt === undefined || a.expiresAt > now);
-  if (dnd) live = live.filter((a) => a.priority >= 4 || dndOwners.includes(a.moduleId));
+  if (dnd) live = live.filter((a) => a.priority >= 4 || a.breakThrough === true || dndOwners.includes(a.moduleId));
   // Mức 0 (số liệu nền) chỉ hiện khi bung thủ công.
   const visible = live.filter((a) => manual || a.priority >= 1);
   const sorted = [...visible].sort((a, b) => b.priority - a.priority || b.createdAt - a.createdAt);

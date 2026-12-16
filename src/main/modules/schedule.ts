@@ -2,6 +2,9 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DATA_DIR } from "../paths";
 import { redact } from "../../core/redact";
+import type { Activity } from "../../core/activity";
+import { fragmentOf } from "../settings-fragments";
+import notifFragment from "../settings-fragments/notifications";
 import type { MainModule, ModuleContext } from "./host";
 
 /**
@@ -13,6 +16,19 @@ const FILE = join(DATA_DIR, "schedules.json");
 export interface ScheduleItem { id: number; kind: "remind" | "ask"; at: number; text: string; repeat: "none" | "daily"; createdAt: number }
 export interface DueItem { id: number; kind: "remind" | "ask"; text: string; firedAt: number; late: boolean; answer?: string; pending?: boolean; error?: string }
 export interface ScheduleState { items: ScheduleItem[]; due: DueItem[] }
+
+/**
+ * Hoạt động "đến giờ" của một nhắc việc. Nhắc việc do chính người dùng đặt nên mặc định vượt Không làm phiền
+ * (breakThrough; tắt được ở Cài đặt › Thông báo & tập trung › "Nhắc việc vượt Không làm phiền").
+ */
+export function dueActivity(d: DueItem, breakDnd: boolean): Omit<Activity, "moduleId"> {
+  return {
+    key: `due:${d.id}:${d.firedAt}`, priority: 3, persistent: true, createdAt: d.firedAt,
+    ...(breakDnd ? { breakThrough: true } : {}),
+    summary: { icon: "bell", text: d.pending ? "Đang hỏi Claude…" : d.text.slice(0, 60), sub: d.answer?.slice(0, 80), tone: "warn" },
+    data: { dueId: d.id },
+  };
+}
 
 export function createSchedule(askOnce: (question: string) => Promise<string>) {
   let items: ScheduleItem[] = [];
@@ -27,10 +43,11 @@ export function createSchedule(askOnce: (question: string) => Promise<string>) {
     if (!ctx) return;
     ctx.setData({ items: [...items].sort((a, b) => a.at - b.at), due } satisfies ScheduleState);
     const live = new Set<string>();
+    const breakDnd = fragmentOf(ctx.settings(), notifFragment).remindersBreakDnd;
     for (const d of due) {
-      const key = `due:${d.id}:${d.firedAt}`;
-      live.add(key);
-      ctx.emit({ key, priority: 3, persistent: true, createdAt: d.firedAt, summary: { icon: "bell", text: d.pending ? "Đang hỏi Claude…" : d.text.slice(0, 60), sub: d.answer?.slice(0, 80), tone: "warn" }, data: { dueId: d.id } });
+      const a = dueActivity(d, breakDnd);
+      live.add(a.key);
+      ctx.emit(a);
     }
     for (const k of prevKeys) if (!live.has(k)) ctx.remove(k);
     prevKeys = live;

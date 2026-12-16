@@ -2,8 +2,10 @@ import { useEffect, useState } from "react";
 import { Icon, AppLogo } from "./icons";
 import { ThemePicker } from "./ThemePicker";
 import { Wave } from "./Wave";
+import { api } from "./ipc-ns";
+import { VIP_SUGGESTIONS } from "../core/notif-rules";
 
-interface D { settings: { language: "vi" | "en"; theme: string; modules: Record<string, boolean>; assistantProvider: "cli" | "api"; hotkey: string; assistantHotkey: string; voiceHotkey: string }; hooks: { installed: boolean; error?: string } }
+interface D { settings: { language: "vi" | "en"; theme: string; modules: Record<string, boolean>; assistantProvider: "cli" | "api"; hotkey: string; assistantHotkey: string; voiceHotkey: string; features?: Record<string, Record<string, unknown> | undefined> }; hooks: { installed: boolean; error?: string } }
 interface VoiceSt { ready: boolean; installing: boolean; progress?: { step: string; pct: number }; error?: string; info?: { items: Array<{ name: string; size: string; from: string }>; total?: string } }
 
 const FEATURES: Array<{ id: string; icon: string; vi: [string, string, string]; en: [string, string, string] }> = [
@@ -26,7 +28,25 @@ export function Onboarding({ d, reload, done }: { d: D; reload(): void; done(): 
   const [voice, setVoice] = useState<VoiceSt | null>(null);
   useEffect(() => { void window.island.invoke<{ found: boolean; version?: string }>("assistant:cli-status").then(setCli); void window.island.invoke<VoiceSt>("voice:status").then(setVoice); return window.island.onVoice((ev) => { if (ev.type === "voice") setVoice((v) => ({ ...v, ...ev.status })); }); }, []);
 
-  const N = 6;
+  // Bước "Không bỏ lỡ tin": chép thông báo Windows (module Thông báo + đồng ý), tùy chọn chọn app ưu tiên.
+  const nf = (s.features?.notifications ?? {}) as { mirrorWindows?: boolean; vipList?: string[] };
+  const notifOn = s.modules.notifications === true && nf.mirrorWindows === true;
+  const vipList = Array.isArray(nf.vipList) ? nf.vipList : [];
+  const [access, setAccess] = useState<NotifAccessStatus | null>(null);
+  useEffect(() => {
+    if (!notifOn) { setAccess(null); return; }
+    let live = true;
+    const poll = () => void api("notif").access().then((a) => { if (live) setAccess(a.status); }, () => {});
+    poll();
+    const id = setInterval(poll, 2000);
+    return () => { live = false; clearInterval(id); };
+  }, [notifOn]);
+  const setNotif = (on: boolean) => set(on
+    ? { modules: { notifications: true }, features: { notifications: { mirrorConsent: true, mirrorWindows: true } } }
+    : { modules: { notifications: false }, features: { notifications: { mirrorConsent: false, mirrorWindows: false } } });
+  const toggleVip = (v: string) => set({ features: { notifications: { vipList: vipList.includes(v) ? vipList.filter((x) => x !== v) : [...vipList, v] } } });
+
+  const N = 7;
   const steps = [
     // 0: chào
     <>
@@ -55,7 +75,38 @@ export function Onboarding({ d, reload, done }: { d: D; reload(): void; done(): 
       </div>
       <small>{vi ? "Lịch sử clipboard tắt mặc định (nhạy cảm); bật ở Cài đặt nếu cần." : "Clipboard history is off by default (sensitive); enable it in Settings if you want."}</small>
     </>,
-    // 2: kết nối Claude Code
+    // 2: không bỏ lỡ tin (thông báo Windows) — bỏ qua được: không bật gì thì bấm Tiếp tục.
+    <>
+      <h1>{vi ? "Không bỏ lỡ tin nhắn công việc" : "Never miss a work message"}</h1>
+      <p>{vi ? "Tin mới từ Teams, Outlook, Zalo, Slack, Messenger… hiện ngay trên island. Lúc tập trung hay đang họp, tin được giữ lại và island báo “Bạn có N tin” khi xong; tin từ người hoặc app bạn chọn là ưu tiên thì vẫn bung lên." : "New messages from Teams, Outlook, Zalo, Slack, Messenger… show up on the island. While you focus or are in a meeting they are held, and the island tells you “You got N messages” afterwards; priority people or apps still pop up."}</p>
+      <div className="feats">
+        <div className="feat">
+          <span className="ic"><Icon name="bell" size={18} /></span>
+          <div className="tx">
+            <b>{vi ? "Chép thông báo Windows lên island" : "Mirror Windows notifications to the island"}</b>
+            <small>{vi ? "Đọc tên app, tiêu đề và nội dung các thông báo MỚI trong trung tâm thông báo Windows. Chỉ giữ trong bộ nhớ (tối đa 50), không ghi đĩa, không ghi log, không gửi đi đâu." : "Reads the app name, title and text of NEW toasts in the Windows notification centre. Kept in memory only (max 50), never written to disk or logs, never sent anywhere."}</small>
+            <small className="muted">{vi ? "Cần quyền “Cho phép ứng dụng truy cập thông báo” của Windows (Cài đặt › Quyền riêng tư › Thông báo). Windows không cho trả lời hay bấm nút thay app: bấm thông báo sẽ mở app. Tắt bất cứ lúc nào ở Cài đặt › Thông báo & tập trung." : "Needs Windows' “Let apps access your notifications” permission (Settings › Privacy › Notifications). Windows does not let other apps reply or press buttons: clicking a notification opens its app. Turn it off any time in Settings › Notifications & focus."}</small>
+          </div>
+          <button className={`tg ${notifOn ? "on" : ""}`} role="switch" aria-checked={notifOn} aria-label={vi ? "Chép thông báo Windows" : "Mirror Windows notifications"} onClick={() => void setNotif(!notifOn)} />
+        </div>
+      </div>
+      {notifOn && access === "Denied" && (
+        <div className="step-card">
+          <p className="err" style={{ margin: 0 }}>{vi ? "Windows đang chặn quyền đọc thông báo." : "Windows is blocking notification access."}</p>
+          <div className="row"><button onClick={() => void api("notif")["open-settings"]()}>{vi ? "Mở cài đặt Windows" : "Open Windows settings"}</button></div>
+        </div>
+      )}
+      {notifOn && access === "Allowed" && <small className="ok">✓ {vi ? "Windows đã cho phép đọc thông báo." : "Windows allows notification access."}</small>}
+      {notifOn && (
+        <>
+          <div className="lbl">{vi ? "Ưu tiên (tùy chọn): tin từ đây vẫn bung khi Không làm phiền" : "Priority (optional): these still pop up during Do Not Disturb"}</div>
+          <div className="seg">{VIP_SUGGESTIONS.map((v) => <button key={v} className={vipList.includes(v) ? "on" : ""} aria-pressed={vipList.includes(v)} onClick={() => void toggleVip(v)}>{v}</button>)}</div>
+          <small>{vi ? "Thêm tên người gửi ở Cài đặt › Thông báo & tập trung." : "Add sender names in Settings › Notifications & focus."}</small>
+        </>
+      )}
+      <small>{vi ? "Không muốn? Bấm Tiếp tục để bỏ qua, bật sau ở Cài đặt." : "Not now? Press Continue to skip; you can turn it on later in Settings."}</small>
+    </>,
+    // 3: kết nối Claude Code
     <>
       <h1>{vi ? "Kết nối Claude Code" : "Connect Claude Code"}</h1>
       <p>{vi ? "Để thấy các phiên Claude Code, app thêm một hook nhỏ vào ~/.claude/settings.json. Có sao lưu, giữ nguyên hook của bạn, gỡ được bằng một nút." : "To see Claude Code sessions the app adds a small hook to ~/.claude/settings.json. It is backed up, keeps your own hooks, and can be removed with one click."}</p>
@@ -72,7 +123,7 @@ export function Onboarding({ d, reload, done }: { d: D; reload(): void; done(): 
         <small>{vi ? "Mỗi câu hỏi chạy `claude -p` ở thư mục trung lập, tắt mọi công cụ; tính vào hạn mức gói Claude của bạn." : "Each question runs `claude -p` in a neutral folder with all tools off; it counts against your Claude plan."}</small>
       </div>
     </>,
-    // 3: giọng nói
+    // 4: giọng nói
     <>
       <h1>{vi ? "Nói chuyện với trợ lý" : "Talk to the assistant"}</h1>
       <p>{vi ? "Bấm nút mic để hỏi, hoặc nói “nhắc tôi 3 giờ chiều họp”, “mỗi sáng 8 giờ hỏi Claude tin AI mới”. Trợ lý chỉ đề xuất; bạn xác nhận trên thẻ rồi mới có hiệu lực." : "Tap the mic to ask, or say “remind me at 3 pm about the meeting”. The assistant only proposes; nothing happens until you confirm the card."}</p>
@@ -85,13 +136,13 @@ export function Onboarding({ d, reload, done }: { d: D; reload(): void; done(): 
         <small>{vi ? "Có thể bỏ qua và làm sau: chat bằng bàn phím vẫn dùng được." : "You can skip this: typing still works."}</small>
       </div>
     </>,
-    // 4: theme
+    // 5: theme
     <>
       <h1>{vi ? "Chọn giao diện" : "Pick a look"}</h1>
       <p>{vi ? "Đổi được bất cứ lúc nào." : "You can change it any time."}</p>
       <ThemePicker value={s.theme} lang={s.language} onPick={(id) => set({ theme: id })} />
     </>,
-    // 5: xong
+    // 6: xong
     <>
       <div className="hero"><span className="pillbig"><Icon name="check" size={18} /><span>{vi ? "Sẵn sàng" : "Ready"}</span><Wave bars={5} size={20} /></span></div>
       <h1>{vi ? "Xong! Mẹo nhỏ" : "All set! Quick tips"}</h1>
