@@ -70,7 +70,7 @@ export function createTts(emit: (ev: unknown) => void) {
         if ((await sha256File(zip)) !== PIPER_SHA) { rmSync(zip, { force: true }); throw new Error("SHA-256 của Piper không khớp; đã huỷ"); }
         const tmp = join(TTS_DIR, "x");
         rmSync(tmp, { recursive: true, force: true }); mkdirSync(tmp, { recursive: true });
-        await new Promise<void>((res, rej) => execFile("tar.exe", ["-xf", zip, "-C", tmp], { windowsHide: true, timeout: 60_000 }, (e) => (e ? rej(e) : res())));
+        await new Promise<void>((res, rej) => execFile(join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe"), ["-xf", zip, "-C", tmp], { windowsHide: true, timeout: 60_000 }, (e) => (e ? rej(e) : res())));
         rmSync(zip, { force: true });
         rmSync(BIN_DIR, { recursive: true, force: true });
         renameSync(join(tmp, "piper"), BIN_DIR);
