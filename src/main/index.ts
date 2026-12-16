@@ -42,6 +42,8 @@ import { Shelf } from "./shelf";
 import { buildResults, hideLauncher, runItem, setLast, toggleLauncher } from "./launcher";
 import { claudeUsage, contextOf, UsageTracker } from "../core/usage";
 import type { Session, SessionView, Snapshot } from "../core/types";
+import { registerFeatures, type FeatureStatus } from "./ipc-registry";
+import { FEATURES } from "./features";
 
 const DEV = !!process.env.AGENT_ISLAND_DEV;
 let settings = loadSettings();
@@ -62,6 +64,8 @@ let desktopRunning: boolean | null = null;
 let sendTimer: NodeJS.Timeout | undefined;
 let wakeTimer: NodeJS.Timeout | undefined;
 let manualOpen = false;
+/** Kết quả đăng ký IPC của từng feature (lỗi hiện ⚠ ở Cài đặt › Tính năng). */
+let featureStatus: Record<string, FeatureStatus> = {};
 /** Giá trị Liquid Glass đang kéo thử trong Cài đặt (chưa lưu): island đổi ngay theo thanh trượt. */
 let glassPreview: Partial<Pick<Settings, "glassBlur" | "glassTint" | "glassShine">> = {};
 
@@ -438,6 +442,12 @@ async function boot() {
   setInterval(() => { if (!dnd() && settings.dndUntil) { settings = { ...settings, dndUntil: 0 }; pushState(); } }, 30_000);
 
   ipc();
+  featureStatus = await registerFeatures(FEATURES, {
+    ipc: ipcMain, settings: () => settings, host, log,
+    sendIsland: (ch, d) => island?.webContents.send(ch, d),
+    broadcast: (ch, d) => { for (const w of BrowserWindow.getAllWindows()) w.webContents.send(ch, d); },
+  });
+  for (const [id, st] of Object.entries(featureStatus)) if (!st.ok) console.error(`Feature ${id} không đăng ký được IPC: ${st.error}`);
   // Lần đầu chạy: mở hướng dẫn làm quen (chạy lại được ở Cài đặt › Nâng cao).
   if (!settings.onboarded || process.env.AGENT_ISLAND_WELCOME) openSettings("#welcome");
   else if (process.env.AGENT_ISLAND_SETTINGS) openSettings(process.env.AGENT_ISLAND_SETTINGS.startsWith("#") ? process.env.AGENT_ISLAND_SETTINGS : "");
@@ -537,6 +547,7 @@ function ipc() {
     moduleInfo: host.status(),
     hotkeyFailed,
     hasApiKey: !!getKey(),
+    featureErrors: Object.fromEntries(Object.entries(featureStatus).flatMap(([id, st]) => (st.ok ? [] : [[id, st.error]]))),
   }));
   // Gộp module theo từng khóa: bật/tắt hai module liên tiếp không làm mất thay đổi trước.
   h("glass:preview", (_e, p: Record<string, unknown>) => {

@@ -1,0 +1,24 @@
+import type { FeatureDef } from "../ipc-registry";
+import * as calendar from "./calendar";
+import * as codex from "./codex";
+import * as controls from "./controls";
+import * as mediaExtras from "./media-extras";
+import * as notifications from "./notifications";
+import * as peeks from "./peeks";
+import * as providers from "./providers";
+import * as release from "./release";
+
+/**
+ * Danh sách feature + tiền tố IPC được cấp. File CHUNG: chỉ Phase 0 / người tích hợp sửa.
+ * Mỗi tiền tố ở đây phải có trong NAMESPACES của src/main/preload.ts (test tests/rails/ipc-registry.test.ts kiểm tra).
+ */
+export const FEATURES: readonly FeatureDef[] = [
+  { id: "providers", prefixes: ["chat:", "providers:"], register: providers.register }, // Agent A
+  { id: "codex", prefixes: ["codex:"], register: codex.register }, // Agent C
+  { id: "calendar", prefixes: ["calendar:"], register: calendar.register }, // Agent D
+  { id: "controls", prefixes: ["controls:", "mirror:"], register: controls.register }, // Agent E
+  { id: "peeks", prefixes: ["peeks:"], register: peeks.register }, // Agent F
+  { id: "notifications", prefixes: ["notif:"], register: notifications.register }, // Agent F
+  { id: "media-extras", prefixes: ["media:"], register: mediaExtras.register }, // Agent F
+  { id: "release", prefixes: ["update:", "platform:"], register: release.register }, // Agent G
+];
