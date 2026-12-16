@@ -575,6 +575,8 @@ function ipc() {
   // Mic đã chọn (theo tên thiết bị — mã thiết bị của Chromium có thể đổi) và có bật lọc ồn của trình duyệt không.
   h("voice:prefs", () => ({ mic: settings.voiceMic, noise: settings.voiceNoise }));
   h("voice:uninstall", () => voiceMod.uninstall());
+  // Bấm mic: nạp mô hình whisper sẵn trong lúc bạn nói (xem modules/voice.ts).
+  h("voice:warm", () => { voiceMod.warm(voicePrefs()); return true; });
   h("voice:transcribe", async (_e, wav: ArrayBuffer) => {
     try { const r = await voiceMod.transcribe(Buffer.from(wav), voicePrefs()); return { ok: true, ...r }; }
     catch (e) { return { ok: false, message: (e as Error).message }; }
@@ -693,4 +695,4 @@ function ipc() {
 
 if (gotLock) void app.whenReady().then(boot).then(() => setTimeout(prewarmFocus, 4000));
 app.on("window-all-closed", () => { /* chạy nền với tray */ });
-app.on("before-quit", () => { stopFocus(); ttsMod.stop(); chatStore.flush(); if (!settings.shelfKeep) shelf.clear(); shelf.stop(); stopWindowsShare(); launcherIndex.clear(); phone.stop(); broker.releaseAll(); store.flush(); globalShortcut.unregisterAll(); void host.stopAll(); });
+app.on("before-quit", () => { stopFocus(); ttsMod.stop(); chatStore.flush(); if (!settings.shelfKeep) shelf.clear(); shelf.stop(); stopWindowsShare(); launcherIndex.clear(); phone.stop(); broker.releaseAll(); store.flush(); globalShortcut.unregisterAll(); voiceMod.stop(); void host.stopAll(); });
