@@ -112,6 +112,52 @@ describe("ChatController + provider", () => {
     await done();
   });
 
+  it("regenerate + text: thay nội dung tin người dùng cuối (không thêm tin mới), chạy với nội dung mới", async () => {
+    const f = fakeConverse();
+    const { c, store, events, done } = make(f.fn);
+    const r = c.send(null, "một", "text") as { convId: string };
+    await done();
+    c.send(r.convId, "hai", "text");
+    await done();
+    expect(c.regenerate(r.convId, { text: "  hai đã sửa  " })).toMatchObject({ ok: true });
+    await done();
+    const msgs = store.get(r.convId)!.messages;
+    expect(msgs.map((m) => m.role)).toEqual(["user", "assistant", "user", "assistant"]);
+    expect(msgs[2]!.content).toBe("hai đã sửa");
+    expect(f.calls.at(-1)).toMatchObject({ question: "hai đã sửa", past: [{ role: "user", content: "một" }, { role: "assistant", content: "Xin chào" }] });
+    expect(events.find((e) => e.type === "start" && e.regenerate)).toMatchObject({ userMsgId: msgs[2]!.id, userText: "hai đã sửa" });
+    // Tiêu đề lấy từ câu hỏi đầu tiên → không đổi khi sửa câu hỏi thứ hai.
+    expect(store.get(r.convId)!.title).toBe("một");
+  });
+
+  it("regenerate + text: sửa câu hỏi đầu tiên thì cập nhật tiêu đề (nếu chưa đổi tên tay)", async () => {
+    const { c, store, done } = make(fakeConverse().fn);
+    const r = c.send(null, "một", "text") as { convId: string };
+    await done();
+    c.regenerate(r.convId, { text: "câu mới" });
+    await done();
+    expect(store.get(r.convId)!.title).toBe("câu mới");
+    store.rename(r.convId, "Tên riêng");
+    c.regenerate(r.convId, { text: "câu khác" });
+    await done();
+    expect(store.get(r.convId)!.title).toBe("Tên riêng");
+  });
+
+  it("regenerate + text: từ chối nội dung sai kiểu / trống / quá 8000 ký tự, không đổi gì", async () => {
+    const f = fakeConverse();
+    const { c, store, done } = make(f.fn);
+    const r = c.send(null, "gốc", "text") as { convId: string };
+    await done();
+    expect(c.regenerate(r.convId, { text: 42 })).toMatchObject({ ok: false });
+    expect(c.regenerate(r.convId, { text: "   " })).toMatchObject({ ok: false });
+    expect(c.regenerate(r.convId, { text: "x".repeat(8001) })).toMatchObject({ ok: false });
+    expect(c.busy).toBe(false);
+    expect(store.get(r.convId)!.messages.map((m) => m.content)).toEqual(["gốc", "Xin chào"]);
+    expect(f.calls).toHaveLength(1);
+    expect(c.regenerate(r.convId, { text: "y".repeat(8000) })).toMatchObject({ ok: true });
+    await done();
+  });
+
   it("setModel: kiểm tra provider/model; nhớ cho hội thoại", () => {
     const { c, store } = make(fakeConverse().fn);
     const conv = store.create();

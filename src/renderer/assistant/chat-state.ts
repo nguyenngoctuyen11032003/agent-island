@@ -32,7 +32,7 @@ export const initialChat: ChatState = { convId: null, msgs: [], status: "idle", 
 export type LegacyEvent =
   | { type: "start"; convId: string; userMsg: ChatMessage; assistantMsg: ChatMessage; title?: string; regenerate?: undefined }
   /** Tạo lại (chat:regenerate): không có userMsg; giao diện bỏ mọi tin sau userMsgId rồi thêm assistantMsg. */
-  | { type: "start"; convId: string; assistantMsg: ChatMessage; regenerate: true; userMsgId: string; title?: string }
+  | { type: "start"; convId: string; assistantMsg: ChatMessage; regenerate: true; userMsgId: string; title?: string; userText?: string }
   | { type: "delta"; convId: string; msgId: string; text: string }
   | { type: "done"; convId: string; msgId: string; text: string; actions?: ChatAction[]; stopped?: boolean; model?: string; provider?: ProviderId; usage?: MessageUsage }
   | { type: "error"; convId: string; msgId: string; message: string; code?: StreamErrorCode; hint?: string; suggest?: ProviderSuggestion }
@@ -67,6 +67,8 @@ function onLegacy(s: ChatState, ev: LegacyEvent): ChatState {
     let base = ev.convId === s.convId ? s.msgs.filter((m) => m.id !== ev.assistantMsg.id) : [];
     const i = base.findIndex((m) => m.id === ev.userMsgId);
     if (i >= 0) base = base.slice(0, i + 1);
+    // Sửa tin cuối: main gửi kèm nội dung mới của tin người dùng.
+    if (i >= 0 && typeof ev.userText === "string") base = patch(base, ev.userMsgId, (m) => ({ ...m, content: ev.userText! }));
     return { ...s, convId: ev.convId, msgs: [...base, { ...ev.assistantMsg, streaming: true }], status: "waiting", activeId: ev.assistantMsg.id };
   }
   if (ev.type === "start") {

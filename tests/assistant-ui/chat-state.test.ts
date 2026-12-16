@@ -102,6 +102,11 @@ describe("chatReducer — sự kiện thật của Agent A (lớp provider)", ()
     expect(s.msgs.map((m) => m.id)).toEqual(["u1", "a2"]);
     expect(s).toMatchObject({ status: "waiting", activeId: "a2" });
   });
+  it("sửa tin cuối: start regenerate kèm userText → thay nội dung tin người dùng", () => {
+    const s = run([start, done1, { type: "legacy", ev: { type: "start", convId: "c1", assistantMsg: a2, regenerate: true, userMsgId: "u1", userText: "hỏi lại" } }]);
+    expect(s.msgs.map((m) => m.id)).toEqual(["u1", "a2"]);
+    expect(s.msgs[0]!.content).toBe("hỏi lại");
+  });
   it("tạo lại khi userMsgId không có trên giao diện → giữ tin cũ, vẫn thêm tin mới (không sập)", () => {
     const s = run([start, done1, { type: "legacy", ev: { type: "start", convId: "c1", assistantMsg: a2, regenerate: true, userMsgId: "zzz" } }]);
     expect(s.msgs.map((m) => m.id)).toEqual(["u1", "a1", "a2"]);

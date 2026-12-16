@@ -88,13 +88,17 @@ export const CHAT_CHANNELS = {
   stream: "chat:stream",
   /** invoke() */
   stop: "chat:stop",
-  /** invoke(convId: string, opts?: ChatSendOptions) — chạy lại tin người dùng cuối. */
+  /** invoke(convId: string, opts?: ChatSendOptions) — chạy lại tin người dùng cuối; `opts.text` thay nội dung tin đó trước khi chạy. */
   regenerate: "chat:regenerate",
   /** invoke(convId: string, model: string, provider: ProviderId) — nhớ model theo hội thoại. */
   setModel: "chat:set-model",
 } as const;
 
-export interface ChatSendOptions { model?: string; provider?: ProviderId; effort?: Effort }
+export interface ChatSendOptions {
+  model?: string; provider?: ProviderId; effort?: Effort;
+  /** Chỉ dùng cho chat:regenerate: nội dung mới (≤ 8000 ký tự) thay tin người dùng cuối ("sửa tin cuối"). chat:send bỏ qua. */
+  text?: string;
+}
 
 /** Sự kiện đẩy qua chat:stream: một StreamEvent gắn với hội thoại + tin nhắn trợ lý đang được trả lời. */
 export type ChatStreamPayload = StreamEvent & { convId: string; msgId: string; model?: string; provider?: ProviderId };
