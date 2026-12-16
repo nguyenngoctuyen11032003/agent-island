@@ -30,6 +30,11 @@ describe("noticeModel", () => {
     expect(m).toMatchObject({ tone: "error", body: "updates.errHash" });
     expect(m.actions.map((a) => a.id)).toEqual(["retry", "check"]);
   });
+  it("no-release (feed 404) → trung tính, không phải khung lỗi", () => {
+    const m = noticeModel({ state: "no-release", current: cur, checkedAt: 0 });
+    expect(m).toMatchObject({ tone: "neutral", title: "updates.noRelease", body: "updates.noReleaseBody" });
+    expect(m.actions.map((a) => a.id)).toEqual(["check"]);
+  });
   it("lỗi mạng khi kiểm tra → chỉ Kiểm tra lại", () => {
     expect(noticeModel({ state: "error", current: cur, code: "network", message: "x" }).actions.map((a) => a.id)).toEqual(["check"]);
   });

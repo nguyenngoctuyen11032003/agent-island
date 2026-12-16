@@ -6,6 +6,7 @@ import { Onboarding } from "./Onboarding";
 import { PhoneSection } from "./PhoneSection";
 import { ThemePicker } from "./ThemePicker";
 import { HotkeyInput } from "./HotkeyInput";
+import { prettyAccelerator } from "../core/hotkey";
 import { TabsEditor } from "./TabsEditor";
 import { Group, Num, Row, Slider, TextIn, Toggle } from "./settings-ui";
 import { SETTINGS_TABS } from "./settings-tabs";
@@ -210,11 +211,12 @@ export function Settings() {
           {/Mac/.test(navigator.userAgent) && <Row title={vi ? "Độ lệch tai thỏ (macOS)" : "Notch offset (macOS)"}><Num v={s.notchOffset} set={(n) => set({ notchOffset: n })} unit="px" /></Row>}
         </Group>
         <Group title={vi ? "Phím tắt" : "Shortcuts"}>
-          <Row title={vi ? "Tất cả phím tắt ở một chỗ" : "All shortcuts in one place"} desc={vi ? "Mặc định để trống. Bấm vào ô rồi nhấn tổ hợp phím để gán; xóa ô để bỏ." : "Empty by default. Click a box and press a key combo; clear it to remove."} />
+          <Row title={vi ? "Tất cả phím tắt ở một chỗ" : "All shortcuts in one place"} desc={vi ? "Mặc định dùng Ctrl + Alt + phím ít bị trùng. Bấm vào ô rồi nhấn tổ hợp phím để đổi; xóa ô để bỏ." : "Defaults use Ctrl + Alt + a rarely used key. Click a box and press a key combo to change it; clear it to remove."} />
+          {!!d.hotkeyFailed?.length && <Row title={vi ? "Có phím tắt không dùng được" : "Some shortcuts don't work"} desc={vi ? `${d.hotkeyFailed.map((k) => prettyAccelerator(k)).join(", ")} đang bị ứng dụng khác chiếm. Ô màu đỏ bên dưới: hãy chọn tổ hợp khác.` : `${d.hotkeyFailed.map((k) => prettyAccelerator(k)).join(", ")} is taken by another app. Pick another combo in the red box below.`} />}
           {/Windows/.test(navigator.userAgent) && <Row title={vi ? "Nhấn Ctrl hai lần để bung / thu" : "Double-tap Ctrl to toggle"} desc={vi ? "Nhấn rồi thả Ctrl hai lần thật nhanh. Cần một tiến trình nền nhỏ (~70 MB RAM), nên mặc định tắt." : "Press and release Ctrl twice quickly. Needs a small background process (~70 MB RAM), so it is off by default."}><Toggle on={s.doubleCtrl === true} onChange={(v) => set({ doubleCtrl: v })} label="double-ctrl" /></Row>}
           <Row title={vi ? "Bung / thu island" : "Toggle island"}><HotkeyInput v={s.hotkey} vi={vi} failed={d.hotkeyFailed} others={hotkeyOthers("hotkey")} onChange={(v) => set({ hotkey: v })} /></Row>
           <Row title={vi ? "Mở trợ lý" : "Open assistant"}><HotkeyInput v={s.assistantHotkey} vi={vi} failed={d.hotkeyFailed} others={hotkeyOthers("assistantHotkey")} onChange={(v) => set({ assistantHotkey: v })} /></Row>
-          <Row title={vi ? "Nói chuyện trực tiếp với AI" : "Talk live with AI"} desc={vi ? "Mở ngay chế độ nói chuyện bằng giọng với AI." : "Jump straight into a voice conversation."}><HotkeyInput v={s.liveHotkey} vi={vi} failed={d.hotkeyFailed} others={hotkeyOthers("liveHotkey")} onChange={(v) => set({ liveHotkey: v })} /></Row>
+          <Row title={vi ? "Nói chuyện trực tiếp với AI" : "Talk live with AI"} desc={vi ? `Mở ngay chế độ nói chuyện bằng giọng với AI (mic mở liên tục).${s.liveHotkey ? "" : " Mặc định để trống để không vô tình bật mic; gợi ý: Ctrl + Alt + Shift + L."}` : `Jump straight into a voice conversation (the mic stays on).${s.liveHotkey ? "" : " Empty by default so the mic never opens by accident; try Ctrl + Alt + Shift + L."}`}><HotkeyInput v={s.liveHotkey} vi={vi} failed={d.hotkeyFailed} others={hotkeyOthers("liveHotkey")} onChange={(v) => set({ liveHotkey: v })} /></Row>
           <Row title={vi ? "Nói để ra lệnh" : "Push to talk"} desc={vi ? "Mic chỉ mở khi bạn bấm, tự đóng khi bạn ngừng nói." : "The mic opens only when you press, closes when you stop talking."}><HotkeyInput v={s.voiceHotkey} vi={vi} failed={d.hotkeyFailed} others={hotkeyOthers("voiceHotkey")} onChange={(v) => set({ voiceHotkey: v })} /></Row>
           <Row title={vi ? "Tìm nhanh (launcher)" : "Quick search (launcher)"}><HotkeyInput v={s.launcherHotkey} vi={vi} failed={d.hotkeyFailed} others={hotkeyOthers("launcherHotkey")} onChange={(v) => set({ launcherHotkey: v })} /></Row>
         </Group>

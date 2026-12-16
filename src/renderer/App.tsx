@@ -15,6 +15,7 @@ import type { MediaState } from "./MediaTab";
 import type { Activity } from "../core/activity";
 import type { PeekData } from "../core/peek-rules";
 import { PeekView } from "./PeekView";
+import { ReminderNotice, reminderOf } from "./calendar/ReminderNotice";
 import { api } from "./ipc-ns";
 
 type Mode = "pill" | "notice" | "expanded";
@@ -234,7 +235,9 @@ export function App() {
                 ? <AgentNotice session={agentSession} now={now} perms={perms} onOpen={openFromClick} />
                 : peek
                   ? <div className="notice" onClick={openFromClick}><div className="notice-row"><PeekView data={peek} /></div></div>
-                  : <GenericNotice a={primary} now={now} onOpen={() => openActivity(primary)} />)}
+                  : reminderOf(primary)
+                    ? <ReminderNotice a={primary} now={now} onOpen={() => openActivity(primary)} />
+                    : <GenericNotice a={primary} now={now} onOpen={() => openActivity(primary)} />)}
               {mode === "expanded" && (
                 <Expanded snap={snap} now={now} pinned={pinned} view={view} setView={setView} focusSignal={focusSignal} autoListen={autoListen} onHeight={setContentH} onPin={() => setPinned((p) => !p)} toast={toast} setToast={setToast} />
               )}

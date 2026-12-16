@@ -85,8 +85,25 @@ describe("UpdateService.check", () => {
     routes["/latest.json"] = { body: "{không phải json" };
     expect(await service().s.check()).toMatchObject({ state: "error", code: "bad-manifest" });
   });
-  it("feed lỗi HTTP → error network", async () => {
-    expect(await service({ feedUrl: `${base}/nope.json` }).s.check()).toMatchObject({ state: "error", code: "network" });
+  it("feed 404 (chưa có release / repo private) → no-release, không phải lỗi", async () => {
+    const st = await service({ feedUrl: `${base}/nope.json` }).s.check();
+    expect(st).toMatchObject({ state: "no-release" });
+    expect(st.state).not.toBe("error");
+  });
+  it("feed 410 → no-release", async () => {
+    routes["/gone.json"] = { status: 410, body: "gone" };
+    expect(await service({ feedUrl: `${base}/gone.json` }).s.check()).toMatchObject({ state: "no-release" });
+  });
+  it("feed lỗi HTTP khác (500) → vẫn error network", async () => {
+    routes["/boom.json"] = { status: 500, body: "boom" };
+    expect(await service({ feedUrl: `${base}/boom.json` }).s.check()).toMatchObject({ state: "error", code: "network", message: "HTTP 500" });
+  });
+  it("không kết nối được (cổng đóng) → error network", async () => {
+    const closed = createServer();
+    await new Promise<void>((ok) => closed.listen(0, "127.0.0.1", ok));
+    const port = (closed.address() as AddressInfo).port;
+    await new Promise((ok) => closed.close(ok));
+    expect(await service({ feedUrl: `http://127.0.0.1:${port}/latest.json` }).s.check()).toMatchObject({ state: "error", code: "network" });
   });
   it("feed http ngoài loopback bị từ chối, không gọi mạng", async () => {
     expect(await service({ feedUrl: "http://example.com/latest.json" }).s.check()).toMatchObject({ state: "error", code: "bad-feed" });

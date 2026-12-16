@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileS
 import { request as httpsRequest, type Agent } from "node:https";
 import { join } from "node:path";
 import {
-  activeReminders, applyPrivacy, currentMeeting, maskUrl, nextBackoffMs, nextWakeAt, normalizeIcalUrl, pruneDismissed, toItems, upcoming,
+  activeReminders, applyPrivacy, currentMeeting, maskUrl, nextBackoffMs, nextWakeAt, normalizeIcalUrl, pruneDismissed, reminderPriority, toItems, upcoming,
   type AddError, type CalendarState, type CalErrorCode, type CalItem, type CalStatus, type FetchErrorCode, type UpcomingEvent,
 } from "../../core/calendar-model";
 import { expand, parseIcs } from "../../core/ical";
@@ -211,7 +211,8 @@ export function createCalendarService(d: ServiceDeps) {
       const svc = it.join ? { teams: "Teams", meet: "Google Meet", zoom: "Zoom", webex: "Webex" }[it.join.service] : undefined;
       const lead = lang() === "en" ? (started ? "Started" : "Starts") : started ? "Đã bắt đầu" : "Bắt đầu";
       ctx.emit({
-        key: ak, priority: 2, persistent: true, createdAt: firstSeen.get(ak),
+        // T-2 phút: mức 4 để không bị Không làm phiền nuốt và giữ notice có nút Tham gia (xem URGENT_MIN).
+        key: ak, priority: reminderPriority(it, now), persistent: true, createdAt: firstSeen.get(ak),
         summary: { icon: "calendar", text: it.title || (lang() === "en" ? "Meeting" : "Cuộc họp"), sub: `${lead} ${fmt.format(it.start)}${svc ? ` · ${svc}` : ""}`, tone: "info", countdownTo: started ? undefined : it.start },
         data: { key, join: !!it.join },
       });

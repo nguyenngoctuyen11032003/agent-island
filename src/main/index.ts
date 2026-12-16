@@ -36,6 +36,7 @@ import { createVoice, VOICE_DIR } from "./modules/voice";
 import { cleanTtsOut, createTts } from "./modules/tts";
 import { appIcons } from "./appicons";
 import { validateAction } from "../core/actions";
+import { HOTKEY_KEYS, isValidAccelerator } from "../core/hotkey";
 import { launchAgent, type LaunchAgent } from "./launch";
 import { PhoneLink } from "./phone";
 import { LauncherIndex, searchEntries } from "./launcher-index";
@@ -367,6 +368,8 @@ function sanitize(n: Settings, prev: Settings): Settings {
     hiddenTabs: sanitizeTabIds(n.hiddenTabs),
     shelfKeep: n.shelfKeep !== false,
     doubleCtrl: n.doubleCtrl === true,
+    // Phím tắt từ renderer (settings:set): chỉ nhận "" hoặc tổ hợp hợp lệ, sai thì giữ giá trị cũ.
+    ...(Object.fromEntries(HOTKEY_KEYS.map((k) => [k, isValidAccelerator(n[k]) ? n[k] : prev[k]])) as Pick<Settings, (typeof HOTKEY_KEYS)[number]>),
   };
 }
 

@@ -76,7 +76,8 @@ describe("nhắc họp", () => {
     expect(activeReminders(items(), T0, 5, new Set())).toEqual([]); // đã hủy (không còn trong lịch)
   });
   it("nextWakeAt: mốc thay đổi kế tiếp", () => {
-    expect(nextWakeAt(a, T0, 5)).toBe(T0 + 3 * MIN); // b bắt đầu
+    expect(nextWakeAt(a, T0, 5)).toBe(T0 + 1 * MIN); // b tới T-2: nhắc lên mức khẩn
+    expect(nextWakeAt(a, T0 + 1 * MIN, 5)).toBe(T0 + 3 * MIN); // b bắt đầu
     expect(nextWakeAt(a, T0 + 3 * MIN, 5)).toBe(T0 + 5 * MIN); // a vào cửa sổ nhắc
     expect(nextWakeAt([], T0, 5)).toBeUndefined();
   });
