@@ -101,7 +101,9 @@ app.on("web-contents-created", (_e, wc) => {
   wc.on("will-navigate", (e, url) => { if (url.split("#")[0] !== wc.getURL().split("#")[0]) e.preventDefault(); });
   wc.setWindowOpenHandler(() => ({ action: "deny" }));
 });
-app.setAppUserModelId("vn.ics.agent-island");
+// Bản chạy từ mã nguồn dùng AppUserModelID riêng: nếu trùng với bản đã cài, Windows ghép nút thanh tác vụ vào
+// shortcut của bản cài (Start Menu) và hiện icon cũ của nó thay vì icon cửa sổ hiện tại.
+app.setAppUserModelId(app.isPackaged ? "vn.ics.agent-island" : "vn.ics.agent-island.dev");
 // Giảm RAM khi rảnh: giao diện đơn giản, không cần GPU process riêng.
 // Hệ quả: cửa sổ trong suốt được vẽ bằng phần mềm, mỗi khung hình hoạt ảnh đều tốn CPU. Vì vậy hoạt ảnh lặp trên
 // viên thuốc chỉ chạy từng đợt ngắn (src/renderer/live-motion.ts) thay vì bật lại GPU.
