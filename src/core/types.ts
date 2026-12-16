@@ -153,6 +153,8 @@ export interface Snapshot {
     sound: boolean; collapseSec: number; dnd: boolean; dndUntil: number; approveFromIsland: boolean;
     language: "vi" | "en"; accent: string; modules: Record<string, boolean>; privacy: boolean; assistantHotkey: string;
     hasApiKey: boolean; notesDir: string; focusMinutes: number; breakMinutes: number;
+    /** Cài đặt theo tính năng (src/main/settings-fragments/<ns>.ts). */
+    features: Record<string, Record<string, unknown>>;
     onboarded: boolean; theme: string; assistantProvider: "cli" | "api"; voiceLang: "vi" | "en"; voiceHotkey: string; speak: boolean; ttsReady?: boolean; assistantWeb: boolean; bargeIn?: boolean;
     glass: boolean; glassBlur: number; glassTint: number; glassShine: number; artTint: boolean;
   };

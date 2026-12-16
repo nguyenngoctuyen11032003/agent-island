@@ -16,9 +16,13 @@ Quy ước mẫu: `**` = mọi cấp thư mục, `*` = một cấp, `{a,b}` = l�
 `src/renderer/i18n.ts`, `package.json`, `package-lock.json`, `electron-builder.yml`, `README.md`, `OWNERSHIP.md`,
 và các bộ gộp Phase 0: `src/main/ipc-registry.ts`, `src/main/features/index.ts`, `src/main/settings-fragments/{index,types,validate}.ts`,
 `src/main/modules/index.ts`, `src/renderer/tabs-registry.ts`, `src/renderer/settings-tabs/{index,types}.ts`, `src/renderer/settings-ui.tsx`,
-`src/renderer/ipc-ns.ts`, `src/renderer/global.d.ts`, `src/renderer/i18n/define.ts`, `scripts/check-ownership.mjs`, `scripts/ownership-lib.mjs`, `tests/rails/**`.
+`src/renderer/ipc-ns.ts`, `src/renderer/FeatureBoundary.tsx`, `src/renderer/settings-main.tsx`, `src/renderer/main.tsx`, `src/renderer/global.d.ts`, `src/renderer/i18n/define.ts`, `scripts/check-ownership.mjs`, `scripts/ownership-lib.mjs`, `tests/rails/**`.
 
 Cần đổi file chung → ghi đoạn code vào mục "YÊU CẦU CHO NGƯỜI TÍCH HỢP" trong `NOTES/<slug>.md`.
+
+Khác với prompt (cố ý): A, B, H được sửa thêm các test CÓ SẴN của file mình sở hữu (`tests/assistant.test.ts`,
+`tests/chat-*.test.ts`, `tests/markdown-speech.test.ts`, `tests/{reducer,arbiter,…}.test.ts`) — để sửa code không bị chặn bởi test cũ.
+Nhánh phụ `feat/<slug>-…` hoặc `feat/<slug>/…` được tính là của agent đó.
 
 File không thuộc ai (ví dụ `src/core/speech.ts`, `src/main/window.ts`, `src/main/modules/media.ts`): coi như file chung.
 

@@ -32,8 +32,20 @@ export interface IslandTabDef {
   Component: ComponentType<IslandTabProps>;
 }
 
+/** Bỏ tab trùng id trang có sẵn hoặc trùng tab trước (báo lỗi trên console), sắp theo order. */
+export function buildTabs(list: readonly IslandTabDef[], report: (m: string) => void = console.error): IslandTabDef[] {
+  const seen = new Set<string>(CORE_VIEWS);
+  const out: IslandTabDef[] = [];
+  for (const x of list) {
+    if (seen.has(x.id)) { report(`Tab island "${x.id}" trùng id trang có sẵn hoặc tab khác: bỏ qua.`); continue; }
+    seen.add(x.id);
+    out.push(x);
+  }
+  return out.sort((a, b) => (a.order ?? 100) - (b.order ?? 100));
+}
+
 /** Tab island của các tính năng. File CHUNG: chỉ Phase 0 / người tích hợp sửa. */
-export const ISLAND_TABS: readonly IslandTabDef[] = [...calendar, ...controls, ...notifications].sort((a, b) => (a.order ?? 100) - (b.order ?? 100));
+export const ISLAND_TABS: readonly IslandTabDef[] = buildTabs([...calendar, ...controls, ...notifications]);
 
 export function findTab(id: string): IslandTabDef | undefined {
   return ISLAND_TABS.find((x) => x.id === id);

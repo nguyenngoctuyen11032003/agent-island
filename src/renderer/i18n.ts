@@ -45,6 +45,7 @@ export const CORE = {
     confirm: "Xác nhận", skip: "Bỏ qua", proposed: "Đề xuất của trợ lý", added: "Đã thêm", viaCli: "Qua Claude CLI trên máy bạn (tính vào gói Claude của bạn)", viaApi: "Qua API key của bạn (tính phí riêng)",
     noCli: "Không tìm thấy lệnh `claude`. Cài Claude Code và đăng nhập, hoặc dùng API key ở Cài đặt.", noSpeech: "Không nghe thấy gì", micDenied: "Không mở được micro (kiểm tra quyền micro của Windows)",
     noVietVoice: "Windows chưa có giọng đọc tiếng Việt nên không đọc to được.", noteSaved: "Đã lưu ghi chú", status: "Trạng thái",
+    featureError: "Tính năng này gặp lỗi", retry: "Thử lại",
   },
   en: {
     agents: "Agents", media: "Music", system: "System", tools: "Tools", assistant: "Assistant",
@@ -77,6 +78,7 @@ export const CORE = {
     confirm: "Confirm", skip: "Skip", proposed: "Assistant suggestion", added: "Added", viaCli: "Through the Claude CLI on this PC (uses your Claude plan)", viaApi: "Through your API key (billed separately)",
     noCli: "The `claude` command was not found. Install Claude Code and sign in, or use an API key in Settings.", noSpeech: "Didn't hear anything", micDenied: "Could not open the microphone (check Windows mic privacy settings)",
     noVietVoice: "Windows has no Vietnamese voice, so reading aloud is unavailable.", noteSaved: "Note saved", status: "Status",
+    featureError: "This feature hit an error", retry: "Try again",
   },
 } as const;
 

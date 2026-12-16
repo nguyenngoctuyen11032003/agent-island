@@ -50,9 +50,13 @@ export function parseOwnership(md) {
   return agents;
 }
 
+/** Chữ cái (D), slug (calendar), nhánh (feat/calendar) hoặc nhánh phụ (feat/calendar-v2, feat/calendar/x). */
 export function findAgent(agents, name) {
   const n = String(name || "").trim();
-  return agents.find((a) => a.letter === n.toUpperCase() || a.slug === n || a.branch === n);
+  const exact = agents.find((a) => a.letter === n.toUpperCase() || a.slug === n || a.branch === n);
+  if (exact) return exact;
+  // Nhánh dài nhất khớp tiền tố (tránh "feat/calendar" ăn nhầm "feat/calendarx").
+  return agents.filter((a) => a.branch && (n.startsWith(a.branch + "-") || n.startsWith(a.branch + "/"))).sort((x, y) => y.branch.length - x.branch.length)[0];
 }
 
 /** changes: [{ status: "A"|"M"|"D"|…, path }]. Trả về { ok, violations: [{status, path, reason}] }. */
