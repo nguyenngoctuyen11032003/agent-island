@@ -302,6 +302,8 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
   const [liveMicState, setLiveMicState] = useState<"off" | "opening" | "ready" | "failed">("off");
   const quietSince = useRef(0);
   const bargeAt = useRef<number | null>(null);
+  /** Lúc phiên mic mở; còn giá trị cho tới lượt nghe đầu tiên (lượt đó lấy lại hết âm thanh từ lúc mở). */
+  const firstTurnFrom = useRef<number | null>(null);
   useEffect(() => { if (!speaking && !busy) quietSince.current = performance.now(); }, [speaking, busy]);
   useEffect(() => {
     if (!live || !voice?.ready) return;
@@ -319,16 +321,18 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
       }
       if (dead) { s.close(); return; }
       liveMic.current = s;
+      firstTurnFrom.current = performance.now();
       setLiveMicState("ready");
     })();
-    return () => { dead = true; liveMic.current?.close(); liveMic.current = null; bargeAt.current = null; setLiveMicState("off"); };
+    return () => { dead = true; liveMic.current?.close(); liveMic.current = null; bargeAt.current = null; firstTurnFrom.current = null; setLiveMicState("off"); };
   }, [live, voice?.ready]);
   const listen = useCallback((mode: "dictate" | "oneshot" | "live") => {
     if (!voice?.ready) return false;
     micMode.current = mode;
     const session = mode === "live" ? liveMic.current : null;
-    const preMs = session ? prerollMs(performance.now(), quietSince.current, bargeAt.current) : 0;
+    const preMs = session ? prerollMs(performance.now(), quietSince.current, bargeAt.current, firstTurnFrom.current) : 0;
     bargeAt.current = null;
+    if (session) firstTurnFrom.current = null;
     void mic.start({ micDenied: t("assistant.micDenied"), noSpeech: t("assistant.noSpeech") }, { session, preMs });
     return true;
   }, [voice?.ready, mic, t]);
