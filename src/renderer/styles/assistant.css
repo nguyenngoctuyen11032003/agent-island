@@ -1,5 +1,5 @@
 /* CSS "assistant" — thuộc Agent B (xem OWNERSHIP.md). Nạp ở cả island và Cài đặt (import.meta.glob) nên MỌI lớp mới đều
-   có tiền tố .aix-…; các lớp .ai-*/.md/.bubble có sẵn trong island.css chỉ được tinh chỉnh khi nằm dưới .aix.
+   có tiền tố .aix-…; các lớp .ai-*, .md, .bubble có sẵn trong island.css chỉ được tinh chỉnh khi nằm dưới .aix.
    Màu: chỉ dùng biến theme (--accent, --fg, --mut, --card, --wait, --done) + trắng/đen pha trong suốt → đúng cả 6 theme. */
 
 .aix { position: relative; }

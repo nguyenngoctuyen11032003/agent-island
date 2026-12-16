@@ -95,6 +95,8 @@ export interface Settings {
   hiddenTabs: string[];
   /** Giữ các tệp trên Kệ qua lần mở app sau. */
   shelfKeep: boolean;
+  /** Nhấn Ctrl hai lần thật nhanh để bung/thu island (Windows; chạy một tiến trình PowerShell nền ~70 MB RAM nên mặc định tắt). */
+  doubleCtrl: boolean;
 }
 
 export const DEFAULTS: Settings = {
@@ -156,6 +158,7 @@ export const DEFAULTS: Settings = {
   tabOrder: [],
   hiddenTabs: [],
   shelfKeep: true,
+  doubleCtrl: false,
 };
 
 export function loadSettings(): Settings {
