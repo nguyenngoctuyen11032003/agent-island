@@ -50,6 +50,8 @@ export interface RecordHandle { done: Promise<Recording | null>; stop(): void; c
  */
 export async function record(p: MicPrefs, onLevel: (l: number) => void, opts: { maxMs?: number } = {}): Promise<RecordHandle> {
   const maxMs = opts.maxMs ?? MAX_MS;
+  // Nạp mô hình nhận dạng sẵn trong lúc bạn nói (không chờ; lỗi thì lúc nhận dạng tự xử lý).
+  void window.island.invoke("voice:warm").catch(() => {});
   let stream: MediaStream;
   try { stream = await navigator.mediaDevices.getUserMedia({ audio: await micConstraints(p) }); }
   catch { throw new Error("denied"); }

@@ -1,6 +1,7 @@
-import { execFile, spawn } from "node:child_process";
+import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
 import { cpus } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
@@ -17,6 +18,11 @@ import type { MainModule } from "./host";
  *   - Silero VAD (~1 MB): chỉ đưa đoạn có tiếng nói vào whisper → hết "bịa câu" khi im lặng
  * Đo trên máy này (RTX 3050, câu tiếng Việt 3–5 s, mic bị bóp tiếng + ồn): turbo+GPU đúng 5/5 câu trong ~2,5 s;
  * small đúng 1/5; turbo chạy CPU đúng nhưng mất ~20 s.
+ *
+ * Chạy whisper-cli mỗi câu phải nạp lại mô hình (turbo+GPU: ~2,1 s nạp + khởi động, chỉ ~0,65 s nhận dạng thật).
+ * Nên giữ whisper-server chạy nền với mô hình đã nạp (chỉ nghe 127.0.0.1, cổng ngẫu nhiên): bắt đầu nạp ngay khi
+ * bấm mic (warm) để xong trong lúc bạn nói, mỗi câu còn ~0,5–0,7 s; tự tắt sau SERVER_IDLE_MS để trả RAM/VRAM.
+ * Server lỗi hoặc không có → quay về whisper-cli như cũ.
  */
 export const VOICE_DIR = process.env.AGENT_ISLAND_VOICE_DIR || join(DATA_DIR, "voice");
 export type VoiceQuality = "auto" | "fast" | "accurate";
@@ -38,6 +44,22 @@ export function hasNvidia(): boolean {
   if (process.platform !== "win32") return false;
   return existsSync(join(process.env.SystemRoot || "C:\\Windows", "System32", "nvidia-smi.exe"));
 }
+
+/** Tắt whisper-server sau ngần này không dùng (trả RAM/VRAM; lần sau bấm mic nạp lại ~2,5 s trong lúc bạn nói). */
+const SERVER_IDLE_MS = 5 * 60_000;
+const SERVER_START_MS = 60_000;
+
+/** Cổng trống trên 127.0.0.1 (hệ điều hành cấp). */
+function freePort(): Promise<number> {
+  return new Promise((res, rej) => {
+    const s = createServer();
+    s.unref();
+    s.on("error", rej);
+    s.listen(0, "127.0.0.1", () => { const a = s.address(); const port = typeof a === "object" && a ? a.port : 0; s.close(() => (port ? res(port) : rej(new Error("Không lấy được cổng trống")))); });
+  });
+}
+
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 function findExe(dir: string): string | null {
   if (!existsSync(dir)) return null;
@@ -181,6 +203,7 @@ export function createVoice(emit: (ev: unknown) => void) {
   async function install(q: VoiceQuality = "auto", gpu = true): Promise<VoiceStatus> {
     if (installing) return status();
     const items = plan(q, gpu);
+    stopServer(); // Windows khoá tệp đang chạy: không ghi đè được whisper/mô hình khi server còn mở
     installing = true; lastError = undefined; progress = { step: "Chuẩn bị", pct: 0 }; push();
     try {
       mkdirSync(VOICE_DIR, { recursive: true });
@@ -219,7 +242,80 @@ export function createVoice(emit: (ev: unknown) => void) {
     });
   }
 
-  /** Nhận WAV 16 kHz mono; cắt im lặng + chuẩn hoá âm lượng; nhận dạng. File tạm bị xoá ngay sau đó. */
+  type Sel = ReturnType<typeof pick>;
+  /** Tham số nhận dạng chung cho whisper-cli và whisper-server (server mặc định greedy → đặt beam 5 như cli). */
+  const flags = (s: Sel, lang: string) => [
+    "-m", join(VOICE_DIR, MODELS[s.model].file), "-l", lang, "-nt", "-nth", "0.6", "-bs", "5", "-bo", "5",
+    // VAD: đệm 300 ms quanh mỗi đoạn nói (mặc định 30 ms làm mất âm đầu câu ngắn → whisper bịa).
+    ...(s.vad ? ["--vad", "-vm", join(VOICE_DIR, VAD.file), "-vp", "300", "-vsd", "600"] : []),
+    "-t", String(s.gpu ? 4 : Math.max(2, Math.min(8, cpus().length - 2))),
+  ];
+
+  /* ---- whisper-server chạy nền: mô hình nạp một lần, dùng lại cho mọi câu ---- */
+  interface Server { key: string; gpu: boolean; port: number; proc: ChildProcess | null; ready: Promise<void>; idle?: ReturnType<typeof setTimeout> }
+  let server: Server | null = null;
+  const serverKey = (s: Sel, lang: string) => `${s.exe}|${s.model}|${lang}|${s.vad}`;
+  const serverExe = (cli: string) => { const p = join(cli, "..", process.platform === "win32" ? "whisper-server.exe" : "whisper-server"); return existsSync(p) ? p : null; };
+
+  function stopServer() {
+    const s = server;
+    server = null;
+    if (!s) return;
+    if (s.idle) clearTimeout(s.idle);
+    try { s.proc?.kill(); } catch { /* đã thoát */ }
+  }
+  const touch = (s: Server) => { if (s.idle) clearTimeout(s.idle); s.idle = setTimeout(() => { if (server === s) stopServer(); }, SERVER_IDLE_MS); s.idle.unref?.(); };
+
+  /** Server cho lựa chọn hiện tại (khởi động nếu chưa có / đổi mô hình, GPU hay ngôn ngữ). null nếu bản cài không có whisper-server. */
+  function ensureServer(sel: Sel, lang: string): Server | null {
+    if (!sel.exe || !sel.hasModel) return null;
+    const key = serverKey(sel, lang);
+    if (server?.key === key) { touch(server); return server; }
+    stopServer();
+    const exe = serverExe(sel.exe);
+    if (!exe) return null;
+    const s: Server = { key, gpu: sel.gpu, port: 0, proc: null, ready: Promise.resolve() };
+    s.ready = (async () => {
+      s.port = await freePort();
+      if (server !== s) throw new Error("đã huỷ");
+      const proc = spawn(exe, [...flags(sel, lang), "--host", "127.0.0.1", "--port", String(s.port)], { cwd: join(exe, ".."), windowsHide: true, stdio: "ignore" });
+      s.proc = proc;
+      let exited = false;
+      proc.on("error", () => { exited = true; });
+      proc.on("exit", () => { exited = true; if (server === s) { if (s.idle) clearTimeout(s.idle); server = null; } });
+      const end = Date.now() + SERVER_START_MS;
+      while (Date.now() < end) {
+        if (exited || server !== s) throw new Error("whisper-server đã thoát");
+        try { if ((await fetch(`http://127.0.0.1:${s.port}/health`, { signal: AbortSignal.timeout(1000) })).ok) return; } catch { /* còn đang nạp */ }
+        await sleep(100);
+      }
+      throw new Error("whisper-server khởi động quá lâu");
+    })();
+    s.ready.catch(() => { if (server === s) stopServer(); });
+    server = s;
+    touch(s);
+    return s;
+  }
+
+  async function inferServer(s: Server, wav: Uint8Array, lang: string): Promise<string> {
+    await s.ready;
+    const fd = new FormData();
+    fd.append("file", new Blob([new Uint8Array(wav)], { type: "audio/wav" }), "utt.wav");
+    fd.append("language", lang);
+    fd.append("response_format", "json");
+    const r = await fetch(`http://127.0.0.1:${s.port}/inference`, { method: "POST", body: fd, signal: AbortSignal.timeout(120_000) });
+    const j = (await r.json().catch(() => ({}))) as { text?: string; error?: string };
+    if (!r.ok || j.error || typeof j.text !== "string") throw new Error(`whisper-server lỗi (${r.status}): ${j.error ?? ""}`.slice(0, 200));
+    touch(s);
+    return j.text;
+  }
+
+  /** Bắt đầu nạp mô hình sẵn (gọi khi bấm mic) để lúc nói xong chỉ còn bước nhận dạng. */
+  function warm(p: VoicePrefs): void {
+    try { ensureServer(pick(p), p.lang)?.ready.catch(() => { /* transcribe sẽ quay về whisper-cli */ }); } catch { /* bỏ qua */ }
+  }
+
+  /** Nhận WAV 16 kHz mono; cắt im lặng + chuẩn hoá âm lượng; nhận dạng. Qua server: không ghi ra đĩa; qua cli: file tạm xoá ngay. */
   async function transcribe(wav: Buffer, p: VoicePrefs): Promise<TranscribeResult> {
     const t0 = Date.now();
     let sel = pick(p);
@@ -230,14 +326,15 @@ export function createVoice(emit: (ev: unknown) => void) {
     const base = { model: MODELS[sel.model].label, gpu: sel.gpu, speechMs: prep.speechMs };
     // Dưới 0,25 s có tiếng: chỉ là tiếng động, không đưa vào whisper (tránh câu bịa).
     if (prep.speechMs < 250) return { text: "", ms: Date.now() - t0, ...base };
+    const bytes = encodeWav16(prep.pcm);
+    const srv = ensureServer(sel, p.lang);
+    if (srv) {
+      try { return { text: cleanTranscript(await inferServer(srv, bytes, p.lang)), ms: Date.now() - t0, ...base }; }
+      catch { if (server === srv) stopServer(); /* quay về whisper-cli bên dưới */ }
+    }
     const tmp = join(VOICE_DIR, `utt-${Date.now()}.wav`);
-    writeFileSync(tmp, encodeWav16(prep.pcm));
-    const args = (s: typeof sel) => [
-      "-m", join(VOICE_DIR, MODELS[s.model].file), "-f", tmp, "-l", p.lang, "-nt", "-np", "-nth", "0.6",
-      // VAD: đệm 300 ms quanh mỗi đoạn nói (mặc định 30 ms làm mất âm đầu câu ngắn → whisper bịa).
-      ...(s.vad ? ["--vad", "-vm", join(VOICE_DIR, VAD.file), "-vp", "300", "-vsd", "600"] : []),
-      "-t", String(s.gpu ? 4 : Math.max(2, Math.min(8, cpus().length - 2))),
-    ];
+    writeFileSync(tmp, bytes);
+    const args = (s: Sel) => [...flags(s, p.lang), "-f", tmp, "-np"];
     try {
       let out: string;
       try { out = await run(sel.exe!, args(sel), sel.gpu); }
@@ -253,18 +350,18 @@ export function createVoice(emit: (ev: unknown) => void) {
   }
 
   const mod: MainModule & {
-    status: typeof status; install: typeof install; transcribe: typeof transcribe; plan: typeof plan; uninstall(): void; cleanTemp(): void; active(p: VoicePrefs): { model: string; gpu: boolean } | null;
+    status: typeof status; install: typeof install; transcribe: typeof transcribe; plan: typeof plan; uninstall(): void; cleanTemp(): void; warm: typeof warm; active(p: VoicePrefs): { model: string; gpu: boolean } | null;
   } = {
     id: "voice",
     requiredPermissions: ["Micro (chỉ khi bạn bấm nút mic). Âm thanh được nhận dạng trên máy, không gửi đi và không lưu lại"],
-    start() {}, stop() {},
+    start() {}, stop() { stopServer(); },
     cleanTemp() {
       // Dọn tệp ghi âm tạm còn sót nếu lần trước app bị tắt giữa chừng lúc đang nhận dạng.
       try { for (const f of readdirSync(VOICE_DIR)) if (/^utt-\d+\.wav$/.test(f)) rmSync(join(VOICE_DIR, f), { force: true }); } catch { /* chưa có thư mục */ }
     },
-    status, install, transcribe, plan,
+    status, install, transcribe, plan, warm,
     active(p) { const s = pick(p); return s.exe && s.hasModel ? { model: MODELS[s.model].label, gpu: s.gpu } : null; },
-    uninstall() { if (VOICE_DIR === join(DATA_DIR, "voice")) rmSync(VOICE_DIR, { recursive: true, force: true }); disk = undefined; push(); },
+    uninstall() { stopServer(); if (VOICE_DIR === join(DATA_DIR, "voice")) rmSync(VOICE_DIR, { recursive: true, force: true }); disk = undefined; push(); },
   };
   return mod;
 }
