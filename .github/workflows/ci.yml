@@ -1,4 +1,4 @@
-# CI tối thiểu (Phase 0): typecheck + test + build trên Windows. Agent G mở rộng (matrix Node, release).
+# CI: typecheck + test + build trên Windows cho mọi PR và mỗi lần đẩy lên main (Phase 0, Agent G mở rộng: matrix Node).
 name: CI
 
 on:
@@ -9,9 +9,20 @@ on:
 permissions:
   contents: read
 
+# PR đẩy commit mới thì hủy lần chạy cũ của cùng PR.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   quality:
+    name: Node ${{ matrix.node }} · windows
     runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ["20", "24"]
     # Không đặt ELECTRON_SKIP_BINARY_DOWNLOAD: tests/assistant.test.ts nạp module import "electron",
     # mà electron/index.js báo lỗi ngay khi thiếu binary.
     steps:
@@ -20,15 +31,15 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: ${{ matrix.node }}
           cache: npm
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
-      # PR từ nhánh feat/<slug>: kiểm tra agent chỉ sửa file mình sở hữu (OWNERSHIP.md).
+      # PR từ nhánh feat/<slug>: kiểm tra agent chỉ sửa file mình sở hữu (OWNERSHIP.md). Chạy một lần là đủ.
       - name: Ownership
-        if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'feat/')
+        if: matrix.node == '24' && github.event_name == 'pull_request' && startsWith(github.head_ref, 'feat/')
         shell: bash
         env:
           HEAD_REF: ${{ github.head_ref }}
