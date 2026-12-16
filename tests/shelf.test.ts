@@ -1,4 +1,5 @@
 import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -7,7 +8,9 @@ import { dispositionName, Shelf, SHARE_LIFETIME_MS } from "../src/main/shelf";
 let dir = "";
 let shelf: Shelf;
 beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "shelf-")); shelf = new Shelf(join(dir, "shelf.json"), () => "127.0.0.1"); });
-afterEach(() => { shelf.stop(); rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
+// stop() đóng kết nối nhưng file đang gửi chỉ đóng ở vòng lặp sự kiện sau. rmSync (kể cả có maxRetries) chạy đồng bộ,
+// chặn vòng lặp nên file không kịp đóng → Windows + Node 20 báo ENOTEMPTY. rm bất đồng bộ có thử lại thì kịp.
+afterEach(async () => { shelf.stop(); await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }); });
 const file = (name: string, content = "hello") => { const p = join(dir, name); writeFileSync(p, content); return p; };
 
 describe("kệ", () => {
