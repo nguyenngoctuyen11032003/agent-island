@@ -53,7 +53,7 @@ export type StreamEvent =
   | { t: "delta"; text: string }
   | { t: "thinking"; text: string }
   | { t: "usage"; input?: number; output?: number; costUsd?: number }
-  | { t: "done"; text: string }
+  | { t: "done"; text: string; /** (Agent A) true khi người dùng bấm dừng: `text` là phần đã nhận. */ stopped?: boolean }
   | { t: "error"; code: StreamErrorCode; message: string; hint?: string; suggest?: ProviderSuggestion };
 
 /** (Agent A) Lệnh/hướng dẫn kèm lỗi, ví dụ "claude auth login". UI hiển thị; KHÔNG tự chạy. */

@@ -1,5 +1,13 @@
-import type { ProviderId, StreamErrorCode } from "../../core/provider-types";
+import type { ProviderId, ProviderSuggestion, StreamErrorCode } from "../../core/provider-types";
 import { redact } from "../../core/redact";
+
+/** Lỗi có cấu trúc từ provider (mã + lệnh hướng dẫn + gợi ý chuyển provider) — ChatController chuyển nguyên cho UI. */
+export class ProviderError extends Error {
+  constructor(public code: StreamErrorCode, message: string, public hint?: string, public suggest?: ProviderSuggestion) {
+    super(message);
+    this.name = "ProviderError";
+  }
+}
 
 /** Lệnh người dùng tự chạy trong terminal (UI chỉ hiển thị, không tự chạy). Kiểm chứng: `claude auth --help`, `codex login --help`. */
 export const LOGIN_HINT: Record<ProviderId, string> = { claude: "claude auth login", codex: "codex login" };

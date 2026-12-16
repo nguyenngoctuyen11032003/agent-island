@@ -7,6 +7,8 @@ export interface ChatMessage {
   id: string; role: "user" | "assistant"; content: string; ts: number; error?: boolean; voice?: boolean; actions?: ChatAction[];
   /** Model đã trả lời tin này (tin cũ không có → hiển thị "unknown"). */
   model?: string;
+  /** Provider đã trả lời tin này (thêm bởi Agent A; tin cũ không có). */
+  provider?: ProviderId;
   usage?: MessageUsage;
   /** Nội dung "đang suy nghĩ" (nếu provider trả về). */
   thinking?: string;
