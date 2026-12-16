@@ -49,7 +49,7 @@ Tất cả đều thuộc danh sách sở hữu của Agent C.
 
 ## Kiểm tra tự động
 
-`npm run typecheck`, `npm test` (54 file, 555 test) và `npm run build` đều đạt. `node scripts/check-ownership.mjs C HEAD --base origin/main` cũng đạt.
+`npm run typecheck`, `npm test` (61 file, 655 test, sau khi gộp main mới nhất) và `npm run build` đều đạt. `node scripts/check-ownership.mjs C HEAD --base origin/main` cũng đạt.
 
 ## Đã chạy thật trên Windows 11
 
