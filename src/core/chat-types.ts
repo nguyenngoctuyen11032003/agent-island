@@ -1,7 +1,20 @@
 import type { IslandAction } from "./actions";
+import type { MessageUsage, ProviderId } from "./provider-types";
 
 export type ActionState = "pending" | "done" | "dismissed" | "failed";
 export interface ChatAction { action: IslandAction; state: ActionState; note?: string; preview?: string }
-export interface ChatMessage { id: string; role: "user" | "assistant"; content: string; ts: number; error?: boolean; voice?: boolean; actions?: ChatAction[] }
-export interface Conversation { id: string; title: string; createdAt: number; updatedAt: number; messages: ChatMessage[] }
+export interface ChatMessage {
+  id: string; role: "user" | "assistant"; content: string; ts: number; error?: boolean; voice?: boolean; actions?: ChatAction[];
+  /** Model đã trả lời tin này (tin cũ không có → hiển thị "unknown"). */
+  model?: string;
+  usage?: MessageUsage;
+  /** Nội dung "đang suy nghĩ" (nếu provider trả về). */
+  thinking?: string;
+}
+export interface Conversation {
+  id: string; title: string; createdAt: number; updatedAt: number; messages: ChatMessage[];
+  /** Model/provider nhớ theo từng hội thoại. */
+  model?: string;
+  provider?: ProviderId;
+}
 export type ConversationSummary = Pick<Conversation, "id" | "title" | "updatedAt"> & { count: number; preview: string };

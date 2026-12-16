@@ -1,8 +1,19 @@
 import { createContext, useContext } from "react";
+import assistant from "./i18n/assistant";
+import calendar from "./i18n/calendar";
+import codex from "./i18n/codex";
+import controls from "./i18n/controls";
+import media from "./i18n/media";
+import models from "./i18n/models";
+import notifications from "./i18n/notifications";
+import peeks from "./i18n/peeks";
+import platform from "./i18n/platform";
+import updates from "./i18n/updates";
 
 export type Lang = "vi" | "en";
 
-const D = {
+/** Chuỗi gốc (có từ trước Phase 0). Tính năng mới KHÔNG thêm vào đây mà dùng namespace riêng ở ./i18n/<ns>.ts. */
+export const CORE = {
   vi: {
     agents: "Agent", media: "Nhạc", system: "Hệ thống", tools: "Tiện ích", assistant: "Trợ lý",
     idle: "Rảnh", running: "Đang chạy", waiting: "Chờ bạn", done: "Đã xong", stale: "Im lặng", ended: "Đã kết thúc",
@@ -69,9 +80,23 @@ const D = {
   },
 } as const;
 
-export type Key = keyof typeof D.vi;
+/** Namespace của từng tính năng (mỗi file một agent sở hữu). Thêm namespace mới = yêu cầu người tích hợp. */
+export const NAMESPACES = { assistant, models, codex, calendar, controls, peeks, notifications, media, updates, platform };
+type Ns = typeof NAMESPACES;
+type NsKey = { [N in keyof Ns]: `${N & string}.${keyof Ns[N]["vi"] & string}` }[keyof Ns];
+
+export type Key = keyof typeof CORE.vi | NsKey;
 export const LangContext = createContext<Lang>("vi");
-export const t = (lang: Lang, k: Key): string => D[lang][k] ?? D.vi[k];
+type Dict = Record<string, string | undefined>;
+/** Tra chuỗi: "ns.khoa" → namespace; khóa gốc → CORE. Thiếu bản dịch → tiếng Việt → chính khóa (không bao giờ undefined). */
+export const t = (lang: Lang, k: Key): string => {
+  const dot = k.indexOf(".");
+  if (dot > 0) {
+    const ns = (NAMESPACES as Record<string, { vi: Dict; en: Dict }>)[k.slice(0, dot)];
+    if (ns) { const kk = k.slice(dot + 1); return ns[lang][kk] ?? ns.vi[kk] ?? k; }
+  }
+  return (CORE[lang] as Dict)[k] ?? (CORE.vi as Dict)[k] ?? k;
+};
 export function useT() {
   const lang = useContext(LangContext);
   return (k: Key) => t(lang, k);

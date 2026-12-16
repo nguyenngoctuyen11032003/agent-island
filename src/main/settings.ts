@@ -1,6 +1,7 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { CONFIG_FILE, DATA_DIR, TOKEN_FILE } from "./paths";
+import { loadFeatures, type FeatureSettings } from "./settings-fragments";
 
 export interface Settings {
   port: number;
@@ -70,6 +71,8 @@ export interface Settings {
   glassShine: number;
   /** Màu island theo ảnh bìa bài đang phát. */
   artTint: boolean;
+  /** Cài đặt của các tính năng mới, theo namespace (src/main/settings-fragments/<ns>.ts). */
+  features: FeatureSettings;
 }
 
 export const DEFAULTS: Settings = {
@@ -88,7 +91,9 @@ export const DEFAULTS: Settings = {
   dndUntil: 0,
   language: "vi",
   accent: "#4aa3ff",
-  modules: { agents: true, media: true, calls: true, system: true, pomodoro: true, notes: true, clipboard: false, assistant: true },
+  modules: { agents: true, media: true, calls: true, system: true, pomodoro: true, notes: true, clipboard: false, assistant: true,
+    // Module tính năng mới (src/main/modules/index.ts): mặc định tắt, người dùng tự bật.
+    calendar: false, controls: false, peeks: false, notifications: false, lyrics: false, updater: false, codex: false },
   privacyMode: false,
   hideFromCapture: false,
   cpuThreshold: 90,
@@ -116,6 +121,7 @@ export const DEFAULTS: Settings = {
   glassTint: 72,
   glassShine: 60,
   artTint: true,
+  features: loadFeatures(undefined),
 };
 
 export function loadSettings(): Settings {
@@ -126,9 +132,9 @@ export function loadSettings(): Settings {
       for (const k of ["hotkey", "assistantHotkey", "voiceHotkey", "launcherHotkey", "liveHotkey"]) j[k] = "";
       j.hotkeysReset1 = true;
     }
-    return { ...DEFAULTS, ...j, modules: { ...DEFAULTS.modules, ...(j.modules ?? {}) } };
+    return { ...DEFAULTS, ...j, modules: { ...DEFAULTS.modules, ...(j.modules ?? {}) }, features: loadFeatures(j.features) };
   } catch {
-    return { ...DEFAULTS };
+    return { ...DEFAULTS, features: loadFeatures(undefined) };
   }
 }
 

@@ -1,7 +1,19 @@
 export {};
 declare global {
+  /** Namespace IPC mà preload cho phép (khớp NAMESPACES trong src/main/preload.ts). */
+  type IslandNsName = "chat" | "providers" | "codex" | "calendar" | "controls" | "mirror" | "peeks" | "notif" | "media" | "update" | "platform";
+  interface IslandNsBridge {
+    invoke<T = unknown>(name: string, ...args: unknown[]): Promise<T>;
+    on(event: string, cb: (data: any) => void): () => void;
+  }
+  /**
+   * Kiểu API theo namespace. Mỗi agent bổ sung trong src/renderer/types/<ns>.d.ts, ví dụ:
+   *   interface IslandApi { calendar: { methods: { list(): Promise<Item[]> }; events: { changed: Item[] } } }
+   * Dùng qua src/renderer/ipc-ns.ts: api("calendar").list(), onEvent("calendar", "changed", cb).
+   */
+  interface IslandApi {}
   interface Window {
-    island: {
+    island: { [N in IslandNsName]: IslandNsBridge } & {
       invoke<T = any>(channel: string, ...args: unknown[]): Promise<T>;
       onState(cb: (s: import("../core/types").Snapshot) => void): () => void;
       onNews(cb: (n: { id: string; kind: "waiting" | "done"; sound: boolean }) => void): () => void;

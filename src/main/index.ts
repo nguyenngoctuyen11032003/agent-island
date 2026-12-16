@@ -13,11 +13,13 @@ import { focusWindow, prewarmFocus, stopFocus } from "../platform";
 import { PermissionBroker, type Decision } from "./permissions";
 import { CLAUDE_SETTINGS, CODEX_DIR, CODEX_HOOKS, DATA_DIR } from "./paths";
 import { ensureToken, loadSettings, saveSettings, type Settings } from "./settings";
+import { mergeFeatures } from "./settings-fragments";
 import { startServer } from "./server";
 import { drainSpool } from "./spool";
 import { SessionStore } from "./store";
 import { bringToFront, createIslandWindow, createSettingsWindow, layoutFor, pickDisplay, positionWindow, setIslandTall } from "./window";
 import { ModuleHost } from "./modules/host";
+import { featureModules } from "./modules";
 import { createMedia } from "./modules/media";
 import { createCalls } from "./modules/calls";
 import { createSystem } from "./modules/system";
@@ -42,6 +44,8 @@ import { Shelf } from "./shelf";
 import { buildResults, hideLauncher, runItem, setLast, toggleLauncher } from "./launcher";
 import { claudeUsage, contextOf, UsageTracker } from "../core/usage";
 import type { Session, SessionView, Snapshot } from "../core/types";
+import { registerFeatures, type FeatureStatus } from "./ipc-registry";
+import { FEATURES } from "./features";
 
 const DEV = !!process.env.AGENT_ISLAND_DEV;
 let settings = loadSettings();
@@ -62,6 +66,8 @@ let desktopRunning: boolean | null = null;
 let sendTimer: NodeJS.Timeout | undefined;
 let wakeTimer: NodeJS.Timeout | undefined;
 let manualOpen = false;
+/** Kết quả đăng ký IPC của từng feature (lỗi hiện ⚠ ở Cài đặt › Tính năng). */
+let featureStatus: Record<string, FeatureStatus> = {};
 /** Giá trị Liquid Glass đang kéo thử trong Cài đặt (chưa lưu): island đổi ngay theo thanh trượt. */
 let glassPreview: Partial<Pick<Settings, "glassBlur" | "glassTint" | "glassShine">> = {};
 
@@ -94,6 +100,8 @@ const voiceMod = createVoice((ev) => { for (const w of BrowserWindow.getAllWindo
 const ttsMod = createTts((ev) => { for (const w of BrowserWindow.getAllWindows()) w.webContents.send("voice:event", ev); pushState(); });
 cleanTtsOut();
 for (const m of [mediaMod, callsMod, systemMod, pomodoroMod, notes, clipboardMod, assistantMod, scheduleMod]) host.register(m);
+// Module của các tính năng mới (stub null chưa được đăng ký).
+for (const m of featureModules()) host.register(m);
 
 const inTempDir = (p?: string) => { if (!p) return false; const t = tmpdir().toLowerCase().replace(/\//g, "\\"); return p.toLowerCase().replace(/\//g, "\\").startsWith(t + "\\"); };
 const dnd = () => Date.now() < settings.dndUntil || host.dndRequested();
@@ -438,6 +446,12 @@ async function boot() {
   setInterval(() => { if (!dnd() && settings.dndUntil) { settings = { ...settings, dndUntil: 0 }; pushState(); } }, 30_000);
 
   ipc();
+  featureStatus = await registerFeatures(FEATURES, {
+    ipc: ipcMain, settings: () => settings, host, log,
+    sendIsland: (ch, d) => island?.webContents.send(ch, d),
+    broadcast: (ch, d) => { for (const w of BrowserWindow.getAllWindows()) w.webContents.send(ch, d); },
+  });
+  for (const [id, st] of Object.entries(featureStatus)) if (!st.ok) console.error(`Feature ${id} không đăng ký được IPC: ${st.error}`);
   // Lần đầu chạy: mở hướng dẫn làm quen (chạy lại được ở Cài đặt › Nâng cao).
   if (!settings.onboarded || process.env.AGENT_ISLAND_WELCOME) openSettings("#welcome");
   else if (process.env.AGENT_ISLAND_SETTINGS) openSettings(process.env.AGENT_ISLAND_SETTINGS.startsWith("#") ? process.env.AGENT_ISLAND_SETTINGS : "");
@@ -537,6 +551,7 @@ function ipc() {
     moduleInfo: host.status(),
     hotkeyFailed,
     hasApiKey: !!getKey(),
+    featureErrors: Object.fromEntries(Object.entries(featureStatus).flatMap(([id, st]) => (st.ok ? [] : [[id, st.error]]))),
   }));
   // Gộp module theo từng khóa: bật/tắt hai module liên tiếp không làm mất thay đổi trước.
   h("glass:preview", (_e, p: Record<string, unknown>) => {
@@ -548,7 +563,8 @@ function ipc() {
   // Đang ghi phím tắt mới: tạm nhả các phím tắt toàn cục để bấm đúng tổ hợp cũ không kích hoạt chức năng.
   h("hotkeys:pause", () => { globalShortcut.unregisterAll(); return true; });
   h("hotkeys:resume", () => { registerHotkeys(); return true; });
-  h("settings:set", async (_e, patch: Partial<Settings>) => ({ restartNeeded: await applySettings({ ...settings, ...patch, ...(patch.modules ? { modules: { ...settings.modules, ...patch.modules } } : {}) }) }));
+  // features: vá theo từng namespace và kiểm tra bằng validate() của mảnh cài đặt tương ứng.
+  h("settings:set", async (_e, patch: Partial<Settings>) => ({ restartNeeded: await applySettings({ ...settings, ...patch, ...(patch.modules ? { modules: { ...settings.modules, ...patch.modules } } : {}), features: patch.features ? mergeFeatures(settings.features, patch.features) : settings.features }) }));
   h("hooks:install", (_e, permissions: boolean) => {
     try {
       mkdirSync(DATA_DIR, { recursive: true });

@@ -1,0 +1,42 @@
+import assistant from "./assistant";
+import calendar from "./calendar";
+import codex from "./codex";
+import controls from "./controls";
+import media from "./media";
+import notifications from "./notifications";
+import peeks from "./peeks";
+import type { SettingsFragment } from "./types";
+import { record } from "./validate";
+import updates from "./updates";
+
+/** Danh sách mảnh cài đặt. File CHUNG: chỉ Phase 0 / người tích hợp sửa. */
+export const FRAGMENTS: readonly SettingsFragment<object>[] = [assistant, codex, calendar, controls, peeks, notifications, media, updates];
+
+export type FeatureSettings = Record<string, object>;
+
+function safe<T extends object>(f: SettingsFragment<T>, raw: unknown, fallback: T): T {
+  try { const v = f.validate(raw, fallback); return v && typeof v === "object" ? v : fallback; }
+  catch { return fallback; }
+}
+
+/** Nạp từ config.json (dữ liệu cũ/hỏng → defaults). */
+export function loadFeatures(raw: unknown, frags: readonly SettingsFragment<object>[] = FRAGMENTS): FeatureSettings {
+  const r = record(raw);
+  return Object.fromEntries(frags.map((f) => [f.ns, safe(f, r[f.ns] === undefined ? f.defaults : r[f.ns], f.defaults)]));
+}
+
+/** Áp bản vá từ renderer: chỉ ns đã đăng ký, vá từng trường rồi validate với giá trị đang dùng làm dự phòng. */
+export function mergeFeatures(prev: FeatureSettings, patch: unknown, frags: readonly SettingsFragment<object>[] = FRAGMENTS): FeatureSettings {
+  const p = record(patch);
+  const next: FeatureSettings = { ...prev };
+  for (const f of frags) {
+    if (!(f.ns in p)) continue;
+    const cur = prev[f.ns] ?? f.defaults;
+    next[f.ns] = safe(f, { ...cur, ...record(p[f.ns]) }, cur);
+  }
+  return next;
+}
+
+export function fragmentOf<T extends object>(s: { features: FeatureSettings }, f: SettingsFragment<T>): T {
+  return (s.features?.[f.ns] as T | undefined) ?? f.defaults;
+}

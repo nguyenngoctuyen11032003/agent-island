@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import type { ModuleInfo } from "../core/types";
 import { t as tr, type Lang } from "./i18n";
 import { Icon } from "./icons";
@@ -6,6 +6,9 @@ import { Onboarding } from "./Onboarding";
 import { PhoneSection } from "./PhoneSection";
 import { ThemePicker } from "./ThemePicker";
 import { HotkeyInput } from "./HotkeyInput";
+import { Group, Num, Row, Slider, TextIn, Toggle } from "./settings-ui";
+import { SETTINGS_TABS } from "./settings-tabs";
+import type { SettingsTabProps } from "./settings-tabs/types";
 import logoUrl from "./logo.png";
 
 interface S {
@@ -16,8 +19,9 @@ interface S {
   focusMinutes: number; breakMinutes: number; assistantModel: string; assistantHotkey: string; liveHotkey: string; assistantWithAgents: boolean; assistantDailyTokens: number;
   launcherHotkey: string; onboarded: boolean; theme: string; assistantProvider: "cli" | "api"; voiceLang: "vi" | "en"; voiceHotkey: string; speak: boolean; bargeIn?: boolean; assistantWeb: boolean;
   glass: boolean; glassBlur: number; glassTint: number; glassShine: number; artTint: boolean;
+  features: Record<string, Record<string, unknown>>;
 }
-interface Data { settings: S; displays: Array<{ id: number; label: string }>; hooks: { installed: boolean; error?: string; codex: "on" | "off" | "missing" | "unreadable" }; projects: string[]; moduleInfo: Record<string, ModuleInfo>; hasApiKey: boolean; hotkeyFailed?: string[] }
+interface Data { featureErrors?: Record<string, string>; settings: S; displays: Array<{ id: number; label: string }>; hooks: { installed: boolean; error?: string; codex: "on" | "off" | "missing" | "unreadable" }; projects: string[]; moduleInfo: Record<string, ModuleInfo>; hasApiKey: boolean; hotkeyFailed?: string[] }
 
 /** Biểu tượng kiểu ứng dụng iOS cho từng tính năng: ô bo tròn có gradient riêng. */
 const MOD_ICON: Record<string, { icon: string; c1: string; c2: string }> = {
@@ -25,13 +29,18 @@ const MOD_ICON: Record<string, { icon: string; c1: string; c2: string }> = {
   calls: { icon: "phone", c1: "#4fe08a", c2: "#1fae5b" }, system: { icon: "system", c1: "#8e9bb0", c2: "#56627a" },
   pomodoro: { icon: "timer", c1: "#ffb347", c2: "#ff7a1a" }, notes: { icon: "note", c1: "#ffd75e", c2: "#f0a91c" },
   clipboard: { icon: "clip", c1: "#9c8cff", c2: "#5b4be0" }, assistant: { icon: "sparkle", c1: "#c38bff", c2: "#5b7cff" },
+  calendar: { icon: "calendar", c1: "#ff7a7a", c2: "#e0433f" }, controls: { icon: "grid", c1: "#5ad1ff", c2: "#1f8fe0" },
+  peeks: { icon: "bell", c1: "#ffb36b", c2: "#f07a1c" }, notifications: { icon: "bell", c1: "#ff8a65", c2: "#f0452b" },
+  lyrics: { icon: "music", c1: "#ff7ab8", c2: "#d6338a" }, updater: { icon: "download", c1: "#7ee0a1", c2: "#26a85a" },
+  codex: { icon: "agent", c1: "#a5b4c8", c2: "#56627a" },
 };
 export function AppIcon({ id }: { id: string }) {
   if (id === "assistant") return <span className="app-ic logo-ic" aria-hidden="true"><img src={logoUrl} alt="" width={32} height={32} /></span>;
   const m = MOD_ICON[id] ?? { icon: "grid", c1: "#8e9bb0", c2: "#56627a" };
   return <span className="app-ic" style={{ ["--c1" as string]: m.c1, ["--c2" as string]: m.c2 }} aria-hidden="true"><Icon name={m.icon} size={17} /></span>;
 }
-const MODULES: Array<{ id: string; vi: string; en: string; desc: { vi: string; en: string } }> = [
+/** ext: module của tính năng mới, chỉ hiện khi agent đã cài đặt thật (có trong moduleInfo). */
+const MODULES: Array<{ id: string; vi: string; en: string; desc: { vi: string; en: string }; ext?: boolean }> = [
   { id: "agents", vi: "Agent Claude", en: "Claude agents", desc: { vi: "Theo dõi Claude Code: CLI, VS Code, app.", en: "Track Claude Code: CLI, VS Code, app." } },
   { id: "media", vi: "Nhạc / video", en: "Music / video", desc: { vi: "Thẻ nhạc và nút điều khiển, chỉ hiện khi đang phát.", en: "Now-playing card, shown only while playing." } },
   { id: "calls", vi: "Cuộc gọi / họp", en: "Calls / meetings", desc: { vi: "Nhận biết mic/camera đang dùng, tự bật Không làm phiền.", en: "Detects mic/camera use, auto Do Not Disturb." } },
@@ -40,12 +49,21 @@ const MODULES: Array<{ id: string; vi: string; en: string; desc: { vi: string; e
   { id: "notes", vi: "Ghi chú nhanh", en: "Quick notes", desc: { vi: "Lưu file Markdown vào thư mục bạn chọn.", en: "Save Markdown files to a folder you choose." } },
   { id: "clipboard", vi: "Lịch sử clipboard", en: "Clipboard history", desc: { vi: "Chỉ trong bộ nhớ, xóa sau 24 giờ.", en: "In memory only, cleared after 24 h." } },
   { id: "assistant", vi: "Trợ lý Claude + giọng nói", en: "Claude assistant + voice", desc: { vi: "Hỏi đáp, đặt lịch bằng chat hoặc giọng nói.", en: "Q&A and scheduling by chat or voice." } },
+  { id: "codex", ext: true, vi: "Agent Codex", en: "Codex agents", desc: { vi: "Theo dõi phiên Codex, duyệt quyền, giới hạn dùng.", en: "Track Codex sessions, approvals, usage limits." } },
+  { id: "calendar", ext: true, vi: "Lịch & cuộc họp", en: "Calendar & meetings", desc: { vi: "Lịch iCal, nhắc họp với nút Tham gia.", en: "iCal calendars, meeting reminders with Join." } },
+  { id: "controls", ext: true, vi: "Điều khiển nhanh", en: "Quick controls", desc: { vi: "Wi-Fi, Bluetooth, âm thanh, soi webcam.", en: "Wi-Fi, Bluetooth, audio, webcam mirror." } },
+  { id: "peeks", ext: true, vi: "Thông báo nhanh", en: "Peeks", desc: { vi: "Sạc pin, tai nghe, Caps Lock, âm lượng.", en: "Charging, headphones, Caps Lock, volume." } },
+  { id: "notifications", ext: true, vi: "Thông báo", en: "Notifications", desc: { vi: "Thông báo hiện trên island.", en: "Notifications on the island." } },
+  { id: "lyrics", ext: true, vi: "Lời bài hát", en: "Lyrics", desc: { vi: "Lời đồng bộ khi phát nhạc (gọi mạng, mặc định tắt).", en: "Synced lyrics while playing (network, off by default)." } },
+  { id: "updater", ext: true, vi: "Cập nhật", en: "Updates", desc: { vi: "Kiểm tra bản mới khi bạn đồng ý.", en: "Check for new versions with your consent." } },
 ];
 
 
-type Page = "general" | "features" | "assistant" | "voice" | "notify" | "privacy" | "advanced";
+type CorePage = "general" | "features" | "assistant" | "voice" | "notify" | "privacy" | "advanced";
+/** Trang có sẵn, hoặc id trang mới của một tính năng (settings-tabs/index.ts). */
+type Page = CorePage | (string & {});
 /** Mỗi mục có ô icon màu riêng như Cài đặt của iPhone: nhìn màu là nhận ra trang. */
-const NAV: Array<{ id: Page; icon: string; vi: string; en: string; c1: string; c2: string }> = [
+const CORE_NAV: Array<{ id: CorePage; icon: string; vi: string; en: string; c1: string; c2: string }> = [
   { id: "general", icon: "palette", vi: "Chung", en: "General", c1: "#9aa3b2", c2: "#5f6878" },
   { id: "features", icon: "grid", vi: "Tính năng", en: "Features", c1: "#5ab0ff", c2: "#2f6bff" },
   { id: "assistant", icon: "chat", vi: "Trợ lý", en: "Assistant", c1: "#c38bff", c2: "#6b5bff" },
@@ -54,42 +72,13 @@ const NAV: Array<{ id: Page; icon: string; vi: string; en: string; c1: string; c
   { id: "privacy", icon: "shield", vi: "Riêng tư & dữ liệu", en: "Privacy & data", c1: "#4fe08a", c2: "#1fae5b" },
   { id: "advanced", icon: "gear", vi: "Nâng cao", en: "Advanced", c1: "#8e9bb0", c2: "#4a5468" },
 ];
-
-function Group({ title, children }: { title?: string; children: React.ReactNode }) {
-  return <section className="grp">{title && <h3>{title}</h3>}<div className="card-box">{children}</div></section>;
-}
-/** Tên của hàng hiện tại: công tắc / ô nhập trong hàng dùng làm nhãn cho trình đọc màn hình. */
-const RowTitle = createContext("");
-function Row({ title, desc, children, stack, tip, icon }: { title: string; desc?: React.ReactNode; children?: React.ReactNode; stack?: boolean; tip?: string; icon?: React.ReactNode }) {
-  return (
-    <RowTitle.Provider value={title}>
-    <div className={`srow ${stack ? "stack" : ""}`} title={tip}>
-      {icon}
-      <div className="stx"><div className="st">{title}</div>{desc && <div className="sd">{desc}</div>}</div>
-      {children && <div className={stack ? "sfull" : "sc"}>{children}</div>}
-    </div>
-    </RowTitle.Provider>
-  );
-}
-function Toggle({ on, onChange, label }: { on: boolean; onChange(v: boolean): void; label: string }) {
-  const rowTitle = useContext(RowTitle);
-  return <button className={`tg ${on ? "on" : ""}`} role="switch" aria-checked={on} aria-label={rowTitle || label} onClick={() => onChange(!on)} />;
-}
-/** Thanh trượt: kéo thì xem trước ngay (local), thả tay mới lưu (không ghi file liên tục). */
-function Slider({ v, min, max, unit, label, onCommit, onPreview }: { v: number; min: number; max: number; unit: string; label: string; onCommit(n: number): void; onPreview?(n: number): void }) {
-  const [x, setX] = useState(v);
-  const [drag, setDrag] = useState(false);
-  useEffect(() => { if (!drag) setX(v); }, [v, drag]);
-  const commit = () => { setDrag(false); if (x !== v) onCommit(x); };
-  return (
-    <span className="sl">
-      <input type="range" min={min} max={max} value={x} aria-label={label} style={{ ["--p" as string]: `${((x - min) / (max - min)) * 100}%` }}
-        onChange={(e) => { setDrag(true); setX(+e.target.value); onPreview?.(+e.target.value); }}
-        onPointerUp={commit} onKeyUp={commit} onBlur={() => drag && commit()} />
-      <output>{x}{unit}</output>
-    </span>
-  );
-}
+/** Trang mới của tính năng chen trước "Riêng tư & dữ liệu"; tab trùng id trang có sẵn thì chèn vào cuối trang đó. */
+const EXT_PAGES = SETTINGS_TABS.filter((x) => !CORE_NAV.some((n) => n.id === x.id));
+const NAV: Array<{ id: Page; icon: string; vi: string; en: string; c1: string; c2: string }> = [
+  ...CORE_NAV.slice(0, CORE_NAV.findIndex((n) => n.id === "privacy")),
+  ...EXT_PAGES.map((x) => ({ id: x.id, icon: x.icon, vi: tr("vi", x.label), en: tr("en", x.label), c1: x.c1, c2: x.c2 })),
+  ...CORE_NAV.slice(CORE_NAV.findIndex((n) => n.id === "privacy")),
+];
 
 /** Kéo thử Liquid Glass: đổi biến CSS của khung xem trước trực tiếp (không dựng lại trang) và báo island
  *  đổi theo ngay, tối đa một lần mỗi khung hình. */
@@ -113,32 +102,6 @@ function GlassPreview({ on, blur, tint, shine }: { on: boolean; blur: number; ti
       </div>
     </div>
   );
-}
-
-/** Ô số: gõ tự do, chỉ lưu khi rời ô / Enter; giá trị trống hoặc ngoài khoảng được kẹp lại, không bao giờ lưu NaN. */
-function Num({ v, set, min, max, unit }: { v: number; set(n: number): void; min?: number; max?: number; unit?: string }) {
-  const [x, setX] = useState(String(v));
-  const [edit, setEdit] = useState(false);
-  useEffect(() => { if (!edit) setX(String(v)); }, [v, edit]);
-  const commit = () => {
-    setEdit(false);
-    let n = Math.round(Number(x));
-    if (x.trim() === "" || !Number.isFinite(n)) { setX(String(v)); return; }
-    if (min !== undefined) n = Math.max(min, n);
-    if (max !== undefined) n = Math.min(max, n);
-    setX(String(n));
-    if (n !== v) set(n);
-  };
-  return <span className="num"><input type="number" min={min} max={max} value={x} onFocus={() => setEdit(true)} onChange={(e) => { setEdit(true); setX(e.target.value); }} onBlur={commit} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { setX(String(v)); setEdit(false); } }} />{unit && <em>{unit}</em>}</span>;
-}
-/** Ô chữ: chỉ lưu khi rời ô / Enter (phím tắt gõ dở không bị đăng ký, chữ không bị mất). */
-function TextIn({ v, onCommit, className, placeholder }: { v: string; onCommit(s: string): void; className?: string; placeholder?: string }) {
-  const [x, setX] = useState(v);
-  const [edit, setEdit] = useState(false);
-  useEffect(() => { if (!edit) setX(v); }, [v, edit]);
-  const commit = () => { setEdit(false); const t = x.trim(); if (t !== v) onCommit(t); };
-  return <input className={className} value={x} placeholder={placeholder} spellCheck={false} onFocus={() => setEdit(true)} onChange={(e) => { setEdit(true); setX(e.target.value); }} onBlur={commit}
-    onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { setX(v); setEdit(false); } }} />;
 }
 
 export function Settings() {
@@ -177,7 +140,11 @@ export function Settings() {
   };
   if (welcome) return <Onboarding d={d} reload={load} done={async () => { await set({ onboarded: true }); location.hash = ""; setWelcome(false); }} />;
 
-  const pages: Record<Page, React.ReactNode> = {
+  const tabProps: SettingsTabProps = {
+    settings: s as unknown as SettingsTabProps["settings"], lang: L, t: (k) => tr(L, k), setMsg, reload: () => void load(),
+    setFeature: async (ns, patch) => { await set({ features: { [ns]: patch } } as Partial<S>); },
+  };
+  const pages: Record<CorePage, React.ReactNode> = {
     general: (
       <>
         <Group title={vi ? "Giao diện" : "Appearance"}>
@@ -227,7 +194,7 @@ export function Settings() {
     ),
     features: (
       <Group title={vi ? "Bật / tắt chức năng" : "Turn features on / off"}>
-        {MODULES.map((m) => {
+        {MODULES.filter((m) => !m.ext || d.moduleInfo[m.id]).map((m) => {
           const info = d.moduleInfo[m.id];
           return (
             <Row key={m.id} icon={<AppIcon id={m.id} />} title={m[L]} tip={info?.permissions.length ? `${vi ? "Quyền" : "Permissions"}: ${info.permissions.join("; ")}` : undefined} desc={<>{m.desc[L]}{info?.status === "error" && <span className="badge err"> ⚠ {info.error}</span>}</>}>
@@ -235,6 +202,7 @@ export function Settings() {
             </Row>
           );
         })}
+        {Object.entries(d.featureErrors ?? {}).map(([id, err]) => <Row key={`fe-${id}`} title={id} desc={<span className="badge err">⚠ {err}</span>} />)}
       </Group>
     ),
     assistant: (
@@ -394,7 +362,8 @@ export function Settings() {
       <main className="pane">
         <h1>{cur[L]}</h1>
         {msg && <div className="msg" onClick={() => setMsg("")}>{msg}</div>}
-        {pages[page]}
+        {page in pages ? pages[page as CorePage] : null}
+        {SETTINGS_TABS.filter((x) => x.id === page).map((x) => <x.Component key={x.id} {...tabProps} />)}
       </main>
     </div>
   );

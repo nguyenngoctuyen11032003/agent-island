@@ -1,0 +1,88 @@
+/**
+ * HỢP ĐỒNG Trợ lý đa nhà cung cấp (Phase 0). Agent A cài đặt provider, agent B dựng UI trên hợp đồng này.
+ * Quy tắc: chỉ THÊM (trường tùy chọn, kiểu mới); không đổi/xóa chữ ký đã có — người tích hợp kiểm tra.
+ * File thuộc core/: không import Electron/Node để dùng được cả ở main lẫn renderer.
+ */
+
+export type ProviderId = "claude" | "codex";
+export const PROVIDER_IDS: readonly ProviderId[] = ["claude", "codex"];
+
+export type ModelTier = "fast" | "balanced" | "deep";
+export type Effort = "low" | "medium" | "high";
+export const EFFORTS: readonly Effort[] = ["low", "medium", "high"];
+
+export interface ModelInfo {
+  id: string;
+  provider: ProviderId;
+  label: string;
+  description?: string;
+  tier?: ModelTier;
+  efforts?: Effort[];
+  contextWindow?: number;
+  /** Người dùng tự nhập (không có trong danh sách mặc định). */
+  custom?: boolean;
+}
+
+export interface ProviderStatus {
+  id: ProviderId;
+  installed: boolean;
+  version?: string;
+  /** "unknown": không kiểm tra được mà không tốn token; lần chạy đầu sẽ quyết định. */
+  loggedIn: boolean | "unknown";
+  binaryPath?: string;
+  error?: string;
+}
+
+export interface RunRequest {
+  convId: string;
+  messages: { role: "user" | "assistant"; content: string }[];
+  model: string;
+  effort?: string;
+  system?: string;
+  signal: AbortSignal;
+}
+
+export type StreamErrorCode = "not_installed" | "not_logged_in" | "rate_limited" | "timeout" | "cancelled" | "failed";
+
+export type StreamEvent =
+  | { t: "start" }
+  | { t: "delta"; text: string }
+  | { t: "thinking"; text: string }
+  | { t: "usage"; input?: number; output?: number; costUsd?: number }
+  | { t: "done"; text: string }
+  | { t: "error"; code: StreamErrorCode; message: string };
+
+export interface ChatProvider {
+  id: ProviderId;
+  detect(): Promise<ProviderStatus>;
+  listModels(): Promise<ModelInfo[]>;
+  /** Luồng kết thúc bằng đúng MỘT sự kiện "done" hoặc "error". Hủy qua req.signal → error "cancelled". */
+  run(req: RunRequest): AsyncIterable<StreamEvent>;
+}
+
+/** Usage lưu kèm tin nhắn (ChatMessage.usage). */
+export interface MessageUsage { input?: number; output?: number; costUsd?: number }
+
+/* ---------- IPC (tên kênh đã chốt) ---------- */
+
+export const CHAT_CHANNELS = {
+  /** invoke() → ProviderStatus[] */
+  providers: "chat:providers",
+  /** invoke(provider?: ProviderId) → ModelInfo[] */
+  models: "chat:models",
+  /** invoke(convId: string | null, text: string, mode: "text" | "voice", opts?: ChatSendOptions) — mở rộng chat:send cũ bằng tham số thứ 4. */
+  send: "chat:send",
+  /** main → renderer: ChatStreamPayload */
+  stream: "chat:stream",
+  /** invoke() */
+  stop: "chat:stop",
+  /** invoke(convId: string, opts?: ChatSendOptions) — chạy lại tin người dùng cuối. */
+  regenerate: "chat:regenerate",
+  /** invoke(convId: string, model: string, provider: ProviderId) — nhớ model theo hội thoại. */
+  setModel: "chat:set-model",
+} as const;
+
+export interface ChatSendOptions { model?: string; provider?: ProviderId; effort?: Effort }
+
+/** Sự kiện đẩy qua chat:stream: một StreamEvent gắn với hội thoại + tin nhắn trợ lý đang được trả lời. */
+export type ChatStreamPayload = StreamEvent & { convId: string; msgId: string; model?: string; provider?: ProviderId };
