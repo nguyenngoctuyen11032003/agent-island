@@ -12,9 +12,8 @@ permissions:
 jobs:
   quality:
     runs-on: windows-latest
-    env:
-      # Typecheck/test/build không cần tải binary Electron (~100 MB).
-      ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+    # Không đặt ELECTRON_SKIP_BINARY_DOWNLOAD: tests/assistant.test.ts nạp module import "electron",
+    # mà electron/index.js báo lỗi ngay khi thiếu binary.
     steps:
       - uses: actions/checkout@v4
         with:

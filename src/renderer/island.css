@@ -808,7 +808,8 @@ svg { shape-rendering: geometricPrecision; }
 .scroll > .ai > .ai-hist { flex: 0 1 auto; min-height: 0; }
 .ai-hist > .ai-search, .ai-hist > .ai-clear { flex: none; }
 .ai-hist > .ai-hlist { flex: 0 1 auto; min-height: 0; }
-/* Khung lớn: tin nhắn cao theo nội dung tới hết cỡ, flex tự co đúng bằng phần còn trống. */
+/* Khung lớn: tin nhắn cao tới hết cỡ (khi đã có tin nhắn cố định hết cỡ), flex tự co đúng bằng phần còn trống. */
 .stage.tall .ai-thread { max-height: none; }
 .stage.tall .ai-thread:has(> .ai-hello) { height: 220px; }
+.stage.tall .ai-thread.filled { height: var(--tall-h, 468px); }
 .stage.tall .ai-hlist { max-height: none; }
