@@ -31,13 +31,13 @@ process.stdin.on("error", done);
 setTimeout(() => { if (!input) done(); }, 3000).unref();
 
 function readJson(file) {
-  try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return null; }
+  try { return JSON.parse(fs.readFileSync(file, "utf8").replace(/^\uFEFF/, "")); } catch { return null; }
 }
 
 function main() {
   try {
     let payload;
-    try { payload = JSON.parse(input || "{}"); } catch { return done(); }
+    try { payload = JSON.parse((input || "{}").replace(/^\uFEFF/, "")); } catch { return done(); }
     const env = {
       entrypoint: process.env.CLAUDE_CODE_ENTRYPOINT,
       termProgram: process.env.TERM_PROGRAM,

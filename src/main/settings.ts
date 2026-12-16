@@ -173,7 +173,7 @@ export const DEFAULTS: Settings = {
 
 export function loadSettings(): Settings {
   try {
-    const j = JSON.parse(readFileSync(CONFIG_FILE, "utf8"));
+    const j = JSON.parse(readFileSync(CONFIG_FILE, "utf8").replace(/^\uFEFF/, ""));
     // Một lần: bỏ các phím tắt mặc định cũ (người dùng muốn để trống, tự thêm khi cần).
     if (!j.hotkeysReset1) {
       for (const k of ["hotkey", "assistantHotkey", "voiceHotkey", "launcherHotkey", "liveHotkey"]) j[k] = "";
