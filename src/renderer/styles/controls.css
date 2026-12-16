@@ -2,7 +2,7 @@
    Đặt mọi class dưới tiền tố riêng (ví dụ .controls-…) và dùng biến màu/theme có sẵn (var(--…)); không sửa island.css. */
 
 /* ---- Tab Điều khiển (ControlsTab, controls/*) ---- */
-.ctl { display: flex; flex-direction: column; gap: 10px; padding: 2px 2px 6px; outline: none; }
+.ctl-root { display: flex; flex-direction: column; gap: 10px; padding: 2px 2px 6px; outline: none; }
 .ctl-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .ctl-tile { display: flex; align-items: stretch; border-radius: 20px; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.06); overflow: hidden; transition: background .15s, border-color .15s; }
 .ctl-tile.on { background: color-mix(in srgb, var(--accent, #4aa3ff) 26%, rgba(255,255,255,.04)); border-color: color-mix(in srgb, var(--accent, #4aa3ff) 45%, transparent); }
@@ -74,3 +74,6 @@
 /* ---- Trang Cài đặt (settings-tabs/controls.tsx) ---- */
 .ctl-s-banner { margin: 0 0 12px; padding: 9px 12px; border-radius: 12px; font-size: 12.5px; line-height: 1.4; color: #ffc98a; background: rgba(255,179,71,.1); }
 .ctl-s-privacy { margin: 4px 4px 0; }
+.ctl-bars { flex: none; }
+.ctl-bars rect { fill: rgba(255,255,255,.25); }
+.ctl-bars rect.on { fill: #fff; }
