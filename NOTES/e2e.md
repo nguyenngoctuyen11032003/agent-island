@@ -1,44 +1,62 @@
 # Kịch bản E2E thủ công (Prompt I, mục 4)
 
-## Trạng thái
+## Lần chạy 2026-12-16 trên main
 
-**Chưa chạy trọn kịch bản trên bản tích hợp.** Phần nối còn treo đã merge vào `main` qua #32 (9bdcc14) và #33 (7296777): duyệt quyền Codex, dọn phiên Codex chết, toàn màn hình, bấm lịch/thông báo/peek trên island, sửa câu hỏi cuối, một bản chạy duy nhất, phục hồi crash, icon và NSIS. Kịch bản cần chạy từ đầu trên `main` mới.
+- **Máy:** Windows 11, laptop đang cắm sạc (pin 100%). Claude Code 2.1.348, codex-cli 0.166.0.
+- **Commit:**
+  - bước 1–9 và 11 chạy trên `737e79e`;
+  - bước 10 và phép đo RAM chạy trên `8443bf2` (đã có #44 tiết kiệm pin, #46).
+- **Bản chạy:** bản build từ mã nguồn (`npm run build`, chạy bằng Electron). Không phải bản cài NSIS.
+- **Dữ liệu cô lập:**
+  - `USERPROFILE`, `HOME`, `APPDATA`, `LOCALAPPDATA` trỏ vào thư mục tạm; cổng 47720;
+  - bật mọi module: calendar, controls, peeks, notifications, lyrics, updater, codex.
+  - Không đụng `~/.agent-island`, `~/.claude/settings.json`, `~/.codex` thật.
+- **Cách lái:** Playwright `_electron` gọi đúng API mà giao diện dùng (`window.island.<ns>.invoke`), bấm nút thật trên island, chụp màn hình.
+- **Hook Claude:**
+  - Cài bằng `install-hooks --permissions` vào HOME tạm.
+  - Phiên Claude thật nạp hook qua `claude --settings <file tạm>`. File này trỏ tới một wrapper đặt `USERPROFILE` tạm rồi `require` đúng `hook.js` đã cài.
+- **Trợ lý:** để CLI dùng đăng nhập thật mà không chép tệp xác thực, app được chạy với `CLAUDE_CONFIG_DIR` và `CODEX_HOME` trỏ vào thư mục thật (chỉ đọc).
 
-Bảng dưới ghi bằng chứng **đã có** cho từng bước, lấy từ lần chạy thật của từng agent trên nhánh riêng (Windows 11, dữ liệu cô lập). Ô "Trên bản tích hợp" để trống nghĩa là chưa chạy. Không bước nào được đánh dấu đạt nếu chưa có lần chạy thật.
+Ký hiệu: ✅ đã chạy thật và đạt · ⚠️ chạy một phần · ⬜ chưa chạy.
 
-Ký hiệu: ✅ đã chạy thật và đạt · ⚠️ chỉ có test hoặc chạy một phần · ⬜ chưa chạy.
+| # | Bước | Kết quả | Chi tiết |
+|---|---|---|---|
+| 1 | Cài hook Claude và Codex | ✅ | `install-hooks --permissions` ghi 13 sự kiện vào `settings.json` tạm. `install-codex --permissions` ghi `hooks.json` vào `CODEX_HOME` tạm. Chưa chạy `/hooks` trong Codex thật ở lần này. |
+| 2 | Mở phiên, island theo dõi | ✅ Claude · ⬜ Codex | Claude thật (Haiku): app nhận đủ SessionStart, UserPromptSubmit, PreToolUse/PostToolUse, Notification, Stop, SubagentStop, SessionEnd; timeline và tiêu đề đúng; nhãn CLI đúng khi chạy từ console. Phiên Codex qua hook không chạy lại lần này: cần `CODEX_HOME` thật, mà ở đó không có hook thử. |
+| 3a | Duyệt quyền: Cho phép | ✅ | Phiên tương tác `--permission-mode manual`, WebFetch `https://example.com`: island hiện yêu cầu sau 9,4 s (Cho phép, Luôn cho phép, Từ chối, Để terminal). Bấm **Cho phép** thì Claude lấy được trang và trả "Example Domain". |
+| 3b | Duyệt quyền: Từ chối | ✅ | WebFetch `https://example.org`: bấm **Từ chối** thì Claude trả "DENIED". |
+| 3c | Lệnh nguy hiểm | ✅ | `rm -rf ../junk2`: island hiện "⚠ Lệnh nguy hiểm"; nút Cho phép đổi thành **Giữ để cho phép**, không có "Luôn cho phép". Bấm Từ chối thì Claude trả "DENIED", thư mục vẫn còn. Chưa thử giữ nút cho phép. |
+| 4 | Trợ lý: Claude rồi đổi sang Codex trong cùng hội thoại | ✅ | Claude Haiku: "42", chữ đầu sau 2,3 s, xong sau 2,7 s. Đổi sang Codex trong cùng hội thoại: "8 nhân 9 bằng 72.", xong sau 13,9 s. Khi chạy với HOME chưa đăng nhập: thẻ lỗi "Claude Code chưa đăng nhập." / "Codex chưa đăng nhập." kèm lệnh `codex login`, không tự đổi provider. |
+| 5 | Dừng giữa stream | ✅ | Câu dài với Claude: bấm dừng sau khoảng 1 s chữ chạy. Có `done` với `stopped: true` sau 179–194 ms, giữ lại 629–644 ký tự. Trước khi dừng có `claude.exe` con, 2 s sau thì cây tiến trình của app không còn `claude`, `codex`, `node` hay `cmd` nào. |
+| 6 | Lịch: nhắc họp và Tham gia | ✅ | Server HTTPS 127.0.0.1, lịch `webcal://` có cuộc họp Meet sau 3 phút. Island tự hiện "Họp đồng bộ dự án · Bắt đầu 21:53 · Google Meet", đếm ngược 2:48, nút **Tham gia** ngay trên island. Bấm thì `shell.openExternal('https://meet.google.com/abc-defg-hij')`; hàm này được chặn nên trình duyệt không mở thật. Tab Lịch đúng. `calendars.json` không chứa link bản rõ. Chưa thử phần vượt Không làm phiền từ T-2. |
+| 7 | Điều khiển: Wi-Fi, Bluetooth, âm lượng | ✅ âm lượng · ⚠️ Wi-Fi/BT | Âm lượng tổng thật 100 → 90: đọc lại đúng sau 0,5 s, rồi trả về 100. Wi-Fi (mạng đang nối, danh sách mạng) và Bluetooth (thiết bị đã ghép) đọc đúng. Không bật/tắt radio, vì sẽ làm mất mạng của máy đang chạy. |
+| 8 | Peek sạc | ⬜ · ✅ peek âm lượng | Cần rút/cắm sạc bằng tay. Thay bằng peek âm lượng với một thay đổi âm lượng thật của hệ thống: island hiện "Âm lượng & tắt tiếng 94%" sau 263 ms. |
+| 9 | Nhạc có lời và ảnh bìa | ⚠️ | Lời bài hát: chưa đồng ý thì `media:lyrics` trả `consent` và không gọi mạng. Đồng ý rồi thì LRCLIB thật trả 93 dòng có thời gian trong 1,6 s và ghi cache. Ảnh bìa và bảng lời chạy theo nhạc chưa thử, vì máy không có bài nào đang phát. |
+| 10 | App toàn màn hình | ✅ | Edge (profile tạm) `--start-fullscreen`: island ẩn sau khoảng 1 s; đóng Edge thì island hiện lại sau 0,5 s. |
+| 11 | Kiểm tra cập nhật | ✅ | `update:check` trả `no-release` (repo chưa có bản phát hành), không báo lỗi mạng. Chưa có bản phát hành thật để thử tải và kiểm chữ ký. |
+| 12 | Gỡ cài đặt | ⬜ | Đã dựng `Agent-Island-Setup-0.1.0.exe` (99,6 MB, chưa ký số) trên `8443bf2`. Không cài/gỡ thử, vì máy đã có bản Agent Island 0.1.0 cài cho người dùng cùng appId: cài thử sẽ ghi đè, gỡ thử sẽ gỡ luôn bản đó. Kết quả cài/gỡ im lặng gần nhất: `NOTES/release.md`. |
 
-## Chuẩn bị
+### Đo
 
-1. Build trình cài bằng `npm run dist`, hoặc chạy bản dev bằng `npm run build && npm start`.
-2. Dùng HOME tạm để không đụng dữ liệu thật: `USERPROFILE`, `HOME`, `APPDATA` và `LOCALAPPDATA` trỏ vào một thư mục trống. Ghi `~/.agent-island/config.json` với cổng riêng (ví dụ `{"port":47701}`).
-3. Cài Claude Code và Codex CLI, đã đăng nhập. Ghi lại phiên bản.
-4. Vào Cài đặt › Tính năng, bật Lịch, Điều khiển, Peeks, Thông báo, Lời bài hát, Cập nhật, Codex.
+- **RAM khi bật mọi module** (`8443bf2`, cắm sạc, 30 s sau khi mở, chưa mở tab nào): tổng 432 MB private.
+  - Electron ×4: 181 MB.
+  - PowerShell ×4: 246 MB.
+  - conhost ×4: 5 MB.
 
-## Kịch bản
+### Phát hiện
 
-| # | Bước | Kết quả mong đợi | Bằng chứng từ nhánh agent | Trên bản tích hợp |
-|---|---|---|---|---|
-| 1 | Cài hook Claude (`install-hooks --permissions`) và hook Codex (Cài đặt › Codex › Cài, rồi `/hooks` trong Codex) | Hook được gộp, có sao lưu `.agent-island.bak`; "Kiểm tra kết nối" Codex ✓ 4 bước | ✅ Codex: `hooks.json` đúng định dạng, kiểm tra kết nối ✓ 4/4 (`codex-monitor.md`). Claude: hook đã chạy thật từ trước (README cũ). | ⬜ |
-| 2 | Mở một phiên Claude và một phiên Codex | Island hiện 2 agent kèm nhãn nguồn; Codex hiện "Codex · Đang suy nghĩ…" | ✅ Codex 0.166.0: SessionStart và UserPromptSubmit tới app, island hiện đúng (`codex-monitor.md`). ⚠️ PreToolUse, Stop, SessionEnd của Codex chưa thấy với lượt chạy thành công (tài khoản hết credit). | ⬜ |
-| 3a | Duyệt quyền: Cho phép | Lệnh chạy tiếp trong agent | ⚠️ Claude: chỉ test broker và đường hook → server; chưa bấm Allow với phiên thật. Codex: đã nối qua `normalizeCodex` và schema quyền của Codex (#33), có test; chưa chạy với phiên thật. | ⬜ |
-| 3b | Duyệt quyền: Từ chối | Agent nhận từ chối và dừng lệnh | ⚠️ như 3a | ⬜ |
-| 3c | Lệnh nguy hiểm (ví dụ `rm -rf`) | Nút phải giữ mới chấp nhận; không duyệt được từ điện thoại | ⚠️ có test ở `core/`; chưa chạy với phiên thật | ⬜ |
-| 4 | Trợ lý hỏi bằng Claude, đổi sang Codex giữa cuộc trò chuyện | Model nhớ theo cuộc trò chuyện; Codex trả lời, hoặc báo lỗi rõ kèm nút "Thử bằng Claude"; không tự đổi provider | ✅ Claude Haiku thật trả lời "7 nhân 6 bằng 42." (`assistant-ui.md`, `providers.md`). ⚠️ Codex: chỉ thấy thẻ "Đã chạm giới hạn sử dụng" (tài khoản hết credit); đường thành công chỉ test bằng fixture. | ⬜ |
-| 5 | Bấm Dừng giữa stream | Giữ phần đã nhận, hiện "Đã dừng"; `claude.exe` / `codex.exe` và tiến trình con biến mất | ✅ với provider giả qua Playwright (`assistant-ui.md`). Giết cả cây tiến trình đã kiểm ở lớp provider (`providers.md`). | ⬜ |
-| 6 | Lịch: cuộc họp có link Meet bắt đầu sau ~3 phút | Island đếm ngược; tab Lịch có thẻ nổi bật và nút Tham gia; bấm thì mở đúng link | ✅ server HTTPS cục bộ: thẻ "Bắt đầu sau 3 phút", đếm ngược "2:49", Tham gia gọi `shell.openExternal('https://meet.google.com/abc-defg-hij')` (hàm bị chặn nên trình duyệt chưa mở thật) (`calendar.md`). Bấm biểu tượng lịch trên island mở tab Lịch đã nối (#32), chưa chạy lại. | ⬜ |
-| 7 | Điều khiển: Wi-Fi, Bluetooth, âm lượng tổng, âm lượng từng app | Thao tác có hiệu lực thật; lỗi hiện ⚠ trên module | ⚠️ Đọc trạng thái đúng trên máy thật (PR #21, #24). Chưa bật/tắt radio hay kéo âm lượng thật. | ⬜ |
-| 8 | Peek sạc: rút hoặc cắm sạc | Peek "Đã cắm sạc" / "Đang dùng pin" hiện ngắn rồi tự ẩn | ⚠️ Đọc trạng thái máy đúng, peek thử hiện đúng (`peeks-media.md`). Chưa rút sạc thật. | ⬜ |
-| 9 | Nhạc có lời và ảnh bìa (Spotify hoặc trình duyệt) | Ảnh bìa và màu nhấn đúng; đồng ý LRCLIB thì lời chạy theo nhạc; chưa đồng ý thì không gọi mạng | ⚠️ Ảnh bìa: có code sẵn (`media.ts`, `art.ts`, theo `peeks-media.md` mục 5), chưa có ghi chép chạy thật. Lời bài hát: màn hình xin đồng ý và việc không gọi mạng đã kiểm; chưa chạy với LRCLIB thật (`peeks-media.md`). | ⬜ |
-| 10 | Mở một app toàn màn hình (video, game, trình chiếu) | Island nhường chỗ; app trong danh sách ngoại lệ thì không | ⚠️ Có hàm quyết định, watcher và test; đã nối vào cửa sổ island (#33), chưa thử với app thật. | ⬜ |
-| 11 | Kiểm tra cập nhật | Không có bản mới → báo đã mới nhất. Có bản mới → tải, kiểm SHA-256 và Ed25519, chỉ cài khi bấm | ⚠️ Test với server giả. Chưa có bản phát hành thật thứ hai để thử (`release.md`). | ⬜ |
-| 12 | Gỡ cài đặt | Hỏi gỡ hook và xoá dữ liệu; chỉ gỡ mục của Agent Island; hook của người dùng giữ nguyên | ✅ Gỡ im lặng: mã thoát 0, xoá thư mục cài, lối tắt và mục Programs and Features. Script dọn hook trong bản đã cài chỉ gỡ mục của Agent Island, có `.bak` (`release.md`). ⚠️ Hai hộp thoại hỏi khi gỡ có giao diện chưa thử. | ⬜ |
+1. **Phải bật "Allow / Deny ngay trên island"** (Cài đặt › Claude & Trợ lý, cấu hình `approveFromIsland`, mặc định tắt) thì island mới nhận yêu cầu quyền. Khi tắt, `hook.js` để terminal tự hỏi. README đã ghi thêm điều này.
+2. **Island chỉ thấy yêu cầu quyền khi Claude thật sự hỏi.**
+   - `claude -p` không phát PermissionRequest.
+   - Ở chế độ quyền "auto" hay bypass, hoặc khi Claude tự cho phép (ghi tệp trong thư mục làm việc), sẽ không có gì để duyệt.
+   - Lần thử dùng `--permission-mode manual`.
+3. Chạy app từ một terminal trong VS Code làm phiên Claude bị gắn nhãn "VS Code". Lý do: biến `CLAUDE_CODE_ENTRYPOINT` và `VSCODE_PID` được kế thừa. Đây là đúng theo dữ liệu, không phải lỗi.
 
-## Đo thêm khi chạy
+### Còn phải làm tay
 
-- **RAM:** tổng private bytes khi bật tất cả module (Task Manager → Chi tiết, cộng các tiến trình `Agent Island.exe` và `powershell.exe` con). Phiên điều phối đo trên main sau tích hợp: khoảng 304 MB với cài đặt mặc định, khoảng 535 MB khi bật tất cả module. Đo lại khi chạy kịch bản.
-- **Kích thước trình cài:** bản 0.1.0 dựng trên máy là 104 MB (`release.md`).
-
-## Ghi kết quả
-
-Với mỗi bước, ghi vào cột "Trên bản tích hợp": ✅ hoặc ❌, commit `main` đã chạy, phiên bản Claude / Codex, và một câu mô tả nếu lỗi. Lỗi thì mở issue và ghi số issue ở đây. Không ghi ✅ cho bước chưa thực sự làm.
+- **Codex:** mở phiên thật với hook đã tin cậy qua `/hooks`, rồi duyệt quyền Codex trên island.
+- **Peek sạc:** rút/cắm sạc.
+- **Nhạc:** phát nhạc thật (Spotify hoặc trình duyệt) để xem ảnh bìa và lời chạy theo nhạc.
+- **Wi-Fi và Bluetooth:** bật/tắt thật.
+- **Nhắc họp vượt Không làm phiền** từ T-2.
+- **Cài và gỡ trên máy sạch**, Windows Sandbox hoặc VM.
