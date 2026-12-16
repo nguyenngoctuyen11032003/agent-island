@@ -157,6 +157,7 @@ export interface Snapshot {
     features: Record<string, Record<string, unknown>>;
     onboarded: boolean; theme: string; assistantProvider: "cli" | "api"; voiceLang: "vi" | "en"; voiceHotkey: string; speak: boolean; ttsReady?: boolean; assistantWeb: boolean; bargeIn?: boolean;
     glass: boolean; glassBlur: number; glassTint: number; glassShine: number; artTint: boolean;
+    openOnHover: boolean; passThrough: boolean; motion: "system" | "reduced" | "full"; tabOrder: string[]; hiddenTabs: string[];
   };
   layout: IslandLayout;
   desktop: { running: boolean | null };

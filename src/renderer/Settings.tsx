@@ -6,6 +6,7 @@ import { Onboarding } from "./Onboarding";
 import { PhoneSection } from "./PhoneSection";
 import { ThemePicker } from "./ThemePicker";
 import { HotkeyInput } from "./HotkeyInput";
+import { TabsEditor } from "./TabsEditor";
 import { Group, Num, Row, Slider, TextIn, Toggle } from "./settings-ui";
 import { SETTINGS_TABS } from "./settings-tabs";
 import { FeatureBoundary } from "./FeatureBoundary";
@@ -23,6 +24,8 @@ interface S {
   voiceQuality: "auto" | "fast" | "accurate"; voiceMic: string; voiceNoise: boolean; voiceGpu: boolean;
   glass: boolean; glassBlur: number; glassTint: number; glassShine: number; artTint: boolean;
   features: Record<string, Record<string, unknown>>;
+  openOnHover: boolean; passThrough: boolean; motion: "system" | "reduced" | "full"; languageAuto: boolean;
+  tabOrder: string[]; hiddenTabs: string[]; shelfKeep: boolean;
 }
 interface Data { featureErrors?: Record<string, string>; settings: S; displays: Array<{ id: number; label: string }>; hooks: { installed: boolean; error?: string; codex: "on" | "off" | "missing" | "unreadable" }; projects: string[]; moduleInfo: Record<string, ModuleInfo>; hasApiKey: boolean; hotkeyFailed?: string[] }
 
@@ -152,7 +155,11 @@ export function Settings() {
     general: (
       <>
         <Group title={vi ? "Giao diện" : "Appearance"}>
-          <Row title={vi ? "Ngôn ngữ" : "Language"}><select value={s.language} onChange={(e) => set({ language: e.target.value as Lang })}><option value="vi">Tiếng Việt</option><option value="en">English</option></select></Row>
+          <Row title={vi ? "Ngôn ngữ" : "Language"} desc={s.languageAuto ? (vi ? "Theo ngôn ngữ hiển thị của Windows: tiếng Việt nếu Windows ưu tiên tiếng Việt, còn lại tiếng Anh." : "Follows Windows' display language: Vietnamese if Windows prefers it, English otherwise.") : undefined}>
+            <select value={s.languageAuto ? "system" : s.language} onChange={(e) => set(e.target.value === "system" ? { languageAuto: true } : { language: e.target.value as Lang, languageAuto: false })}>
+              <option value="system">{vi ? "Theo Windows" : "Same as Windows"}</option><option value="vi">Tiếng Việt</option><option value="en">English</option>
+            </select>
+          </Row>
           <Row title={vi ? "Chủ đề màu" : "Theme"} stack><ThemePicker value={s.theme} lang={L} onPick={(id) => set({ theme: id })} /></Row>
         </Group>
         <Group title="Liquid Glass">
@@ -174,6 +181,22 @@ export function Settings() {
           </>}
           <Row title={vi ? "Màu theo ảnh bìa" : "Tint from album art"} desc={vi ? "Khi đang phát nhạc/video, island và thẻ nhạc lấy màu từ ảnh bìa." : "While media plays, the island and media card take colour from the artwork."}>
             <Toggle on={s.artTint} onChange={(v) => set({ artTint: v })} label="art tint" />
+          </Row>
+        </Group>
+        <Group title="Island">
+          <Row title={vi ? "Rê chuột để bung" : "Open on hover"} desc={vi ? "Tắt: bấm vào viên thuốc mới bung, rời chuột thì thu lại." : "Off: click the pill to open it; it closes when the pointer leaves."}>
+            <Toggle on={s.openOnHover} onChange={(v) => set({ openOnHover: v })} label="hover" />
+          </Row>
+          <Row title={vi ? "Bấm xuyên qua viên thuốc" : "Click through the pill"} desc={s.openOnHover ? (vi ? "Khi thu gọn, cú bấm đi xuống cửa sổ bên dưới (ví dụ tab trình duyệt); dừng chuột trên island ~0,4 s để bung." : "While closed, clicks go to the window below (a browser's tabs); rest the pointer ~0.4 s to open.") : (vi ? "Cần bật “Rê chuột để bung”." : "Needs “Open on hover”.")}>
+            <Toggle on={s.openOnHover && s.passThrough} onChange={(v) => { if (s.openOnHover) void set({ passThrough: v }); }} label="pass-through" />
+          </Row>
+          <Row title={vi ? "Hoạt ảnh" : "Motion"} desc={vi ? "“Theo Windows” giảm hoạt ảnh khi tắt Hiệu ứng hoạt ảnh trong Windows." : "“Same as Windows” reduces motion when Windows' animation effects are off."}>
+            <select value={s.motion} onChange={(e) => set({ motion: e.target.value as S["motion"] })}>
+              <option value="system">{vi ? "Theo Windows" : "Same as Windows"}</option><option value="reduced">{vi ? "Giảm" : "Reduced"}</option><option value="full">{vi ? "Đầy đủ" : "Full"}</option>
+            </select>
+          </Row>
+          <Row title={vi ? "Tab trên island" : "Island tabs"} desc={vi ? "Thứ tự và tab hiện trên thanh dưới. Tab chỉ có khi có dữ liệu (Agent, Clipboard, Kệ) vẫn chờ tới lúc đó." : "Order and which tabs show in the bottom bar. Tabs that need content (Agents, Clipboard, Shelf) still wait for it."} stack>
+            <TabsEditor lang={L} order={s.tabOrder} hidden={s.hiddenTabs} onChange={(p) => void set(p)} />
           </Row>
         </Group>
         <Group title={vi ? "Hiển thị & khởi động" : "Display & startup"}>
@@ -337,6 +360,7 @@ export function Settings() {
           <Row title={vi ? "Lưu bản rút gọn của prompt" : "Keep a short prompt summary"} desc={vi ? "Tối đa 80 ký tự, đã che thông tin nhạy cảm." : "Max 80 chars, secrets redacted."}><Toggle on={s.storePrompt} onChange={(v) => set({ storePrompt: v })} label="prompt" /></Row>
           <Row title={vi ? "Chế độ riêng tư" : "Privacy mode"} desc={vi ? "Làm mờ nội dung nhạy cảm; tự bật khi mic/camera đang dùng." : "Blurs sensitive content; automatic while mic/camera is in use."}><Toggle on={s.privacyMode} onChange={(v) => set({ privacyMode: v })} label="privacy" /></Row>
           <Row title={vi ? "Ẩn island khỏi ảnh chụp / quay màn hình" : "Hide from screenshots / recordings"} desc={vi ? "Windows 10 2004+; hiệu quả tùy phần mềm quay." : "Windows 10 2004+; depends on the recorder."}><Toggle on={s.hideFromCapture} onChange={(v) => set({ hideFromCapture: v })} label="capture" /></Row>
+          <Row title={vi ? "Giữ tệp trên Kệ khi mở lại app" : "Keep Shelf files across restarts"} desc={vi ? "Kệ chỉ lưu đường dẫn, không sao chép tệp. Tắt: kệ trống mỗi lần mở app." : "The Shelf stores paths only, never copies. Off: the Shelf starts empty each time."}><Toggle on={s.shelfKeep} onChange={(v) => set({ shelfKeep: v })} label="shelf keep" /></Row>
         </Group>
       </>
     ),

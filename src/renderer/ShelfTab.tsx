@@ -5,6 +5,7 @@ import "./shelf.css";
 
 interface Share { ok: boolean; message?: string; url?: string; qr?: string; expiresAt?: number }
 
+const isWindows = /Windows/.test(navigator.userAgent);
 const human = (n: number) => (n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : n < 1073741824 ? `${(n / 1048576).toFixed(1)} MB` : `${(n / 1073741824).toFixed(2)} GB`);
 
 /** Thêm các tệp được thả vào cửa sổ vào kệ. Trả về số mục thêm. */
@@ -23,6 +24,14 @@ export function ShelfTab({ items, setToast }: { items: ShelfItem[]; setToast(m: 
   useEffect(() => { if (share && !items.some((i) => i.id === share.id)) setShare(null); }, [items, share]);
   useEffect(() => { if (share?.s.expiresAt && now > share.s.expiresAt) setShare(null); }, [now, share]);
 
+  const [sharing, setSharing] = useState(false);
+  // Bảng Share của Windows: mọi mục còn tồn tại (tệp và thư mục).
+  const shareAll = async () => {
+    setSharing(true);
+    setToast(t("shareOpening"));
+    try { const r = await window.island.invoke<{ ok: boolean; message?: string }>("shelf:share-windows", []); if (!r.ok && r.message) setToast(r.message); }
+    finally { setSharing(false); }
+  };
   const send = async (id: string) => setShare({ id, s: await window.island.invoke<Share>("shelf:share", id) });
   const onDrop = async (e: React.DragEvent) => { e.preventDefault(); setOver(false); const n = await addDropped(e.dataTransfer.files); if (n) setToast(t("shelfAdded")); };
   const mins = share?.s.expiresAt ? Math.max(1, Math.ceil((share.s.expiresAt - now) / 60_000)) : 0;
@@ -48,7 +57,13 @@ export function ShelfTab({ items, setToast }: { items: ShelfItem[]; setToast(m: 
           </li>
         ))}
       </ul>
-      {items.length > 0 && <button className="link right" onClick={() => window.island.invoke("shelf:clear")}>{t("clearShelf")}</button>}
+      {items.length > 0 && (
+        <div className="shelf-actions">
+          {isWindows && <button className="btn small" disabled={sharing || !items.some((i) => !i.missing)} title={t("shareWindowsTip")} onClick={shareAll}>{t("shareWindows")}</button>}
+          <span className="grow" />
+          <button className="link" onClick={() => window.island.invoke("shelf:clear")}>{t("clearShelf")}</button>
+        </div>
+      )}
     </div>
   );
 }

@@ -41,6 +41,8 @@ import { ChatStore } from "./chat-store";
 import { resolveProject } from "./launch";
 import type { IslandAction } from "../core/actions";
 import { Shelf } from "./shelf";
+import { shareWithWindows, stopWindowsShare } from "./share-windows";
+import { resolveLanguage, sanitizeMotion, sanitizeTabIds } from "../core/prefs";
 import { buildResults, hideLauncher, runItem, setLast, toggleLauncher } from "./launcher";
 import { claudeUsage, contextOf, UsageTracker } from "../core/usage";
 import type { Session, SessionView, Snapshot } from "../core/types";
@@ -152,6 +154,7 @@ function snapshot(): Snapshot {
       assistantHotkey: settings.assistantHotkey, hasApiKey: assistantMod.hasKey(), notesDir: settings.notesDir || defaultNotesDir(),
       focusMinutes: settings.focusMinutes, breakMinutes: settings.breakMinutes,
       onboarded: settings.onboarded, theme: settings.theme, assistantProvider: settings.assistantProvider, voiceLang: settings.voiceLang, voiceHotkey: settings.voiceHotkey, speak: settings.speak, ttsReady: ttsMod.status().ready, assistantWeb: settings.assistantWeb, bargeIn: settings.bargeIn,
+      openOnHover: settings.openOnHover, passThrough: settings.passThrough, motion: settings.motion, tabOrder: settings.tabOrder, hiddenTabs: settings.hiddenTabs,
       glass: settings.glass, glassBlur: glassPreview.glassBlur ?? settings.glassBlur, glassTint: glassPreview.glassTint ?? settings.glassTint, glassShine: glassPreview.glassShine ?? settings.glassShine, artTint: settings.artTint,
       // Cài đặt theo tính năng (settings.features.<ns>) cho tab island đọc trực tiếp.
       features: settings.features as Record<string, Record<string, unknown>>,
@@ -320,7 +323,20 @@ function sanitize(n: Settings, prev: Settings): Settings {
     voiceMic: typeof n.voiceMic === "string" ? n.voiceMic.slice(0, 200) : prev.voiceMic,
     voiceNoise: !!n.voiceNoise,
     voiceGpu: n.voiceGpu !== false,
+    openOnHover: n.openOnHover !== false,
+    passThrough: n.passThrough === true,
+    motion: sanitizeMotion(n.motion),
+    languageAuto: n.languageAuto === true,
+    language: resolveLanguage(n.languageAuto === true, n.language === "en" ? "en" : "vi", systemLanguages()),
+    tabOrder: sanitizeTabIds(n.tabOrder),
+    hiddenTabs: sanitizeTabIds(n.hiddenTabs),
+    shelfKeep: n.shelfKeep !== false,
   };
+}
+
+/** Ngôn ngữ ưu tiên của Windows (app.getPreferredSystemLanguages; lỗi thì rỗng → giữ lựa chọn). */
+function systemLanguages(): string[] {
+  try { return app.getPreferredSystemLanguages(); } catch { return []; }
 }
 
 async function applySettings(raw: Settings) {
@@ -365,6 +381,9 @@ function enrich() {
 
 async function boot() {
   mkdirSync(DATA_DIR, { recursive: true });
+  settings = sanitize(settings, settings);
+  // Không giữ kệ qua phiên: bỏ các tệp còn sót (lần trước thoát bất thường).
+  if (!settings.shelfKeep) shelf.clear();
   const token = ensureToken();
   store.staleMs = settings.staleSec * 1000;
   store.load();
@@ -622,6 +641,13 @@ function ipc() {
   h("shelf:remove", (_e, id: string) => { fileIcons.delete(id); shelf.remove(String(id)); return true; });
   h("shelf:clear", () => { fileIcons.clear(); shelf.clear(); return true; });
   h("shelf:reveal", (_e, id: string) => { const i = shelf.get(String(id)); if (i && existsSync(i.path)) { shell.showItemInFolder(i.path); return true; } return false; });
+  // Bảng Share của Windows cho các mục trên kệ (rỗng = mọi mục còn tồn tại); neo ở giữa island.
+  h("shelf:share-windows", async (_e, ids: unknown) => {
+    const wanted = Array.isArray(ids) ? ids.filter((x): x is string => typeof x === "string") : [];
+    const items = shelf.list().filter((i) => !i.missing && (!wanted.length || wanted.includes(i.id)));
+    const b = island?.getBounds() ?? { x: 0, y: 0, width: 0, height: 0 };
+    return shareWithWindows(items.map((i) => i.path), { x: b.x + b.width / 2, y: b.y + 48 }, settings.language === "vi");
+  });
   h("shelf:share", async (_e, id: string) => {
     try { return { ok: true, ...(await shelf.share(String(id), settings.language === "vi")) }; }
     catch (e) { return { ok: false, message: (e as Error).message }; }
@@ -667,4 +693,4 @@ function ipc() {
 
 if (gotLock) void app.whenReady().then(boot).then(() => setTimeout(prewarmFocus, 4000));
 app.on("window-all-closed", () => { /* chạy nền với tray */ });
-app.on("before-quit", () => { stopFocus(); ttsMod.stop(); chatStore.flush(); shelf.stop(); launcherIndex.clear(); phone.stop(); broker.releaseAll(); store.flush(); globalShortcut.unregisterAll(); void host.stopAll(); });
+app.on("before-quit", () => { stopFocus(); ttsMod.stop(); chatStore.flush(); if (!settings.shelfKeep) shelf.clear(); shelf.stop(); stopWindowsShare(); launcherIndex.clear(); phone.stop(); broker.releaseAll(); store.flush(); globalShortcut.unregisterAll(); void host.stopAll(); });
