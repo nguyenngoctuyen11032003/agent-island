@@ -1,11 +1,12 @@
 # Báo cáo cuối: hoàn thiện Agent Island (Prompt I, mục 7)
 
-Ngày: 2026-12-16. Viết lần đầu trên `main` ở `dd8ef59` (#51); cập nhật trên `f0d0c7f` (sau #60).
+Ngày: 2026-12-16. Viết lần đầu trên `main` ở `dd8ef59` (#51); cập nhật lần cuối trên `c0c4d05` (sau #64).
 
-Kiểm trên `f0d0c7f`, máy dev Windows 11:
+Kiểm trên `c0c4d05`, máy dev Windows 11:
 - `npm run typecheck` đạt, `npm run build` đạt;
-- `npm test`: lần đầu 3/1173 test lỗi khi máy đang bận (76 giây, chưa xác định test nào); chạy lại 1173/1173 đạt (28 giây);
-- CI (Node 20 và 24, Windows) đạt.
+- `npm test`: 1179/1179 đạt ngay lần đầu.
+
+Lần kiểm trước trên `f0d0c7f`: lần đầu 3/1173 test lỗi khi máy đang bận (chưa xác định test nào), chạy lại thì đạt hết; CI đạt.
 
 Báo cáo tổng hợp từ các ghi chú đã có trong repo, không thêm kết luận mới chưa kiểm chứng:
 - `NOTES/e2e.md`: kịch bản E2E chạy thật trên main;
@@ -16,7 +17,7 @@ Báo cáo tổng hợp từ các ghi chú đã có trong repo, không thêm kế
 
 ## 1. Đã làm
 
-Đợt hoàn thiện gồm 61 PR (#1–#61): 55 PR đã merge, 5 PR đóng vì trùng hoặc được thay (#3, #10, #26, #28, #30), #61 (đọc số, tiền, viết tắt tiếng Việt cho giọng đọc) còn mở. Việc theo từng phần:
+Đợt hoàn thiện gồm 65 PR (#1–#65): 58 PR đã merge, 5 PR đóng vì trùng hoặc được thay (#3, #10, #26, #28, #30), 2 PR còn mở lúc viết: #61 (giọng đọc tiếng Việt đọc đúng số, tiền, viết tắt) và #65 (nhận dạng tiếng Việt chính xác hơn). Việc theo từng phần:
 
 | Phần | PR chính | Nội dung |
 |---|---|---|
@@ -33,7 +34,7 @@ Báo cáo tổng hợp từ các ghi chú đã có trong repo, không thêm kế
 | I: tích hợp | #32, #33, #34 | Nối phần main và renderer cho mọi agent: Codex, single-instance, phục hồi crash, toàn màn hình, quyền media, Ctrl hai lần, sửa tin cuối, icon và NSIS, phím tắt mặc định mới, nhắc họp trên island. |
 | Sau tích hợp | #37, #41, #43, #44, #45 | Không bỏ lỡ tin (VIP vượt Không làm phiền, OTP, nhắc lại); logo mới; hoạt ảnh chạy từng đợt, tiết kiệm pin, nút nhạc trên viên thuốc; giảm CPU renderer. |
 | Kiểm và tài liệu | #36, #35, #39, #42, #47, #49 | Test kiểm tra chéo (IPC, cài đặt, CSS, phím tắt, ưu tiên arbiter); README viết lại; kết quả E2E. |
-| Sau báo cáo đầu | #50, #52, #53, #54, #55, #57 | Nói trực tiếp với trợ lý: khung kiểu ChatGPT không bị dock cắt, không gửi/đọc tiếp sau khi bấm Kết thúc, không mất đầu câu; gợi ý từ vựng cho whisper. Nút Sao chép trên island ghi được vào clipboard. |
+| Sau báo cáo đầu | #50, #52, #53, #54, #55, #57, #63, #64 | Nói trực tiếp với trợ lý: khung kiểu ChatGPT không bị dock cắt, không gửi/đọc tiếp sau khi bấm Kết thúc, không mất đầu câu (kể cả khi nói ngay lúc vừa bấm); gợi ý từ vựng cho whisper. Nút Sao chép trên island ghi được vào clipboard. Gỡ hook Codex không còn để lại `hooks.json` rỗng và bản sao lưu thừa. |
 | Phát hành thử | #56, #58, #59, #60 | `npm run dist`, ký thử manifest, cài/gỡ im lặng bản cài trên main; sửa lỗi `config.json` có BOM tìm thấy khi thử, rồi chạy lại để xác nhận. |
 | Sửa CI | #11, #25, #29, #38 | JSX trong vitest, dọn thư mục tạm bất đồng bộ cho Node 20, CI ownership bỏ qua nhánh ngoài A–H. |
 
