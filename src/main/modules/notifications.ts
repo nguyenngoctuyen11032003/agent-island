@@ -1,8 +1,266 @@
-import type { MainModule } from "./host";
+import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { fragmentOf } from "../settings-fragments";
+import notifFragment from "../settings-fragments/notifications";
+import type { MainModule, ModuleContext, ModuleHost } from "./host";
+import { spawnPs, writeScript } from "./ps";
 
 /**
- * Module nền "notifications" — thuộc Agent F (xem OWNERSHIP.md). Stub Phase 0: null = chưa đăng ký với ModuleHost.
- * Khi làm thật: xuất một MainModule có id "notifications" (trùng id trong src/main/modules/index.ts); bật/tắt ở Cài đặt › Tính năng,
- * mặc định TẮT. Lỗi trong start()/callback (bọc bằng host.guard) → module tự tắt, hiện ⚠, module khác vẫn chạy.
+ * Module "notifications" (Agent F): trung tâm thông báo của island.
+ * 1. Thông báo nội bộ: module khác gọi pushNotification() để đẩy lên island.
+ * 2. (Tùy chọn, mặc định TẮT, cần đồng ý) chép thông báo Windows bằng UserNotificationListener.
+ *    Đã kiểm trên Windows 11 (bản cài không đóng gói, như NSIS): GetAccessStatus() = Allowed khi người dùng bật
+ *    "Cho phép ứng dụng truy cập thông báo"; đọc + xóa toast được; sự kiện NotificationChanged KHÔNG dùng được
+ *    (0x80070490) → đọc lại 1,5 s/lần. Windows chỉ cho đọc phần hiển thị (app, chữ): KHÔNG trả lời/bấm nút thay
+ *    được → bấm thông báo chỉ MỞ app gửi nó. Không ghi đĩa, không ghi log nội dung. Chi tiết: NOTES/peeks-media.md.
  */
-export const mainModule: MainModule | null = null;
+const WIN_PROBE = String.raw`
+[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
+Add-Type -AssemblyName System.Runtime.WindowsRuntime
+$null=[Windows.UI.Notifications.Management.UserNotificationListener,Windows.UI.Notifications,ContentType=WindowsRuntime]
+$null=[Windows.UI.Notifications.KnownNotificationBindings,Windows.UI.Notifications,ContentType=WindowsRuntime]
+Add-Type -TypeDefinition 'using System;using System.Threading;using System.Collections.Concurrent;public static class AiNIn{public static ConcurrentQueue<string> Q=new ConcurrentQueue<string>();public static volatile bool Closed;public static void Start(){var t=new Thread(()=>{try{string l;while((l=Console.In.ReadLine())!=null)Q.Enqueue(l);}catch{}Closed=true;});t.IsBackground=true;t.Start();}}'
+[AiNIn]::Start()
+$asTask=([System.WindowsRuntimeSystemExtensions].GetMethods()|?{$_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation` + "`" + String.raw`1'})[0]
+function Await($op,$t){$n=$asTask.MakeGenericMethod($t).Invoke($null,@($op));if(-not $n.Wait(4000)){return $null};$n.Result}
+function Out($o){ [Console]::Out.WriteLine(($o|ConvertTo-Json -Compress -Depth 4)); [Console]::Out.Flush() }
+$l=[Windows.UI.Notifications.Management.UserNotificationListener]::Current
+$listT=[System.Collections.Generic.IReadOnlyList[Windows.UI.Notifications.UserNotification]]
+$known=$null; $lastAccess=''
+while(-not [AiNIn]::Closed){
+  $cmd=$null
+  while([AiNIn]::Q.TryDequeue([ref]$cmd)){
+    if($cmd -match '^remove:(\d{1,10})$'){ try { $l.RemoveNotification([uint32]$Matches[1]) } catch {} }
+  }
+  $acc=[string]$l.GetAccessStatus()
+  if($acc -ne $lastAccess){ $lastAccess=$acc; Out @{access=$acc} }
+  if($acc -ne 'Allowed'){ $known=$null; for($i=0;$i -lt 50 -and -not [AiNIn]::Closed;$i++){ Start-Sleep -Milliseconds 100 }; continue }
+  $list=Await ($l.GetNotificationsAsync([Windows.UI.Notifications.NotificationKinds]::Toast)) $listT
+  if($list -ne $null){
+    $ids=@{}; foreach($n in $list){ $ids[[string]$n.Id]=1 }
+    if($known -eq $null){ $known=$ids }  # Thông báo đã có lúc bật: không phải tin mới.
+    else {
+      $gone=@($known.Keys|?{ -not $ids.ContainsKey($_) })
+      if($gone.Count){ Out @{gone=$gone} }
+      foreach($n in $list){
+        if($known.ContainsKey([string]$n.Id)){ continue }
+        try {
+          $b=$n.Notification.Visual.GetBinding([Windows.UI.Notifications.KnownNotificationBindings]::ToastGeneric)
+          $tx=@(); if($b){ $tx=@($b.GetTextElements()|%{ [string]$_.Text }) }
+          $app=''; $aumid=''
+          try { $app=[string]$n.AppInfo.DisplayInfo.DisplayName; $aumid=[string]$n.AppInfo.AppUserModelId } catch {}
+          Out @{add=@{id=[int64]$n.Id;app=$app;aumid=$aumid;title=($tx|Select-Object -First 1);body=(($tx|Select-Object -Skip 1) -join [string][char]10);at=$n.CreationTime.ToUnixTimeMilliseconds()}}
+        } catch {}
+      }
+      $known=$ids
+    }
+  }
+  for($i=0;$i -lt 15 -and [AiNIn]::Q.IsEmpty -and -not [AiNIn]::Closed;$i++){ Start-Sleep -Milliseconds 100 }
+}
+`;
+
+export type NotifSource = "windows" | "island";
+export interface IslandNotification {
+  id: string;
+  source: NotifSource;
+  app: string;
+  title: string;
+  body: string;
+  at: number;
+  tone?: "info" | "done" | "warn" | "danger";
+}
+/** Bản ghi nội bộ: giữ thêm id Windows + AUMID (không gửi xuống renderer). */
+interface Entry extends IslandNotification { winId?: number; aumid?: string }
+
+export const MAX_ITEMS = 50;
+const clip = (v: unknown, n: number) => (typeof v === "string" ? v.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "").trim().slice(0, n) : "");
+
+/**
+ * AUMID dùng để mở app (shell:AppsFolder\<AUMID>). Chỉ nhận ký tự an toàn; cấm "..", "/", ":" và dấu nháy
+ * để không thành đường dẫn/URI khác.
+ */
+export function validAumid(s: unknown): s is string {
+  return typeof s === "string" && s.length > 0 && s.length <= 256 && /^[A-Za-z0-9._\-{}\\!]+$/.test(s) && !s.includes("..");
+}
+
+export type WinLine = { access: string } | { gone: number[] } | { add: { winId: number; app: string; aumid?: string; title: string; body: string; at: number } };
+
+/** Một dòng JSON từ tiến trình đọc thông báo (dữ liệu từ app khác: không tin cậy). */
+export function parseWinLine(line: string, now = Date.now()): WinLine | undefined {
+  let j: unknown;
+  try { j = JSON.parse(line); } catch { return undefined; }
+  if (!j || typeof j !== "object" || Array.isArray(j)) return undefined;
+  const r = j as Record<string, unknown>;
+  if (typeof r.access === "string") return { access: clip(r.access, 20) };
+  if (r.gone !== undefined) {
+    const arr = Array.isArray(r.gone) ? r.gone : [r.gone];
+    return { gone: arr.map((x) => Number(x)).filter((n) => Number.isInteger(n) && n >= 0 && n <= 0xffffffff).slice(0, 500) };
+  }
+  if (r.add && typeof r.add === "object") {
+    const a = r.add as Record<string, unknown>;
+    const winId = Number(a.id);
+    if (!Number.isInteger(winId) || winId < 0 || winId > 0xffffffff) return undefined;
+    const at = typeof a.at === "number" && Number.isFinite(a.at) && a.at > 0 ? Math.min(a.at, now) : now;
+    const title = clip(a.title, 200), body = clip(a.body, 600), app = clip(a.app, 80);
+    if (!title && !body) return undefined;
+    return { add: { winId, app, ...(validAumid(a.aumid) ? { aumid: a.aumid } : {}), title, body, at } };
+  }
+  return undefined;
+}
+
+/** Danh sách thông báo trong bộ nhớ: mới nhất trước, tối đa 50. Không ghi đĩa. */
+export class NotificationCenter {
+  private items: Entry[] = [];
+  private seq = 0;
+  add(n: Omit<Entry, "id">): Entry {
+    const e: Entry = { ...n, id: `${n.source === "windows" ? "w" : "i"}${++this.seq}` };
+    this.items = [e, ...this.items].slice(0, MAX_ITEMS);
+    return e;
+  }
+  get(id: string): Entry | undefined { return this.items.find((x) => x.id === id); }
+  remove(id: string): Entry | undefined { const e = this.get(id); if (e) this.items = this.items.filter((x) => x !== e); return e; }
+  removeSource(src: NotifSource): number { const before = this.items.length; this.items = this.items.filter((x) => x.source !== src); return before - this.items.length; }
+  removeWin(winIds: readonly number[]): number { const set = new Set(winIds); const before = this.items.length; this.items = this.items.filter((x) => x.winId === undefined || !set.has(x.winId)); return before - this.items.length; }
+  clear(): Entry[] { const all = this.items; this.items = []; return all; }
+  size(): number { return this.items.length; }
+  /** Bản công khai cho renderer: không có AUMID / id Windows. */
+  list(showBody = true): IslandNotification[] {
+    return this.items.map(({ winId: _w, aumid: _a, ...x }) => (showBody ? x : { ...x, body: "" }));
+  }
+}
+
+export type AccessStatus = "unsupported" | "off" | "starting" | "Allowed" | "Denied" | "Unspecified" | "error";
+
+let hostRef: ModuleHost | undefined;
+export function bindHost(h: ModuleHost) { hostRef = h; }
+
+interface Run { ctx: ModuleContext; center: NotificationCenter; proc?: ChildProcessWithoutNullStreams; access: AccessStatus; timer?: NodeJS.Timeout; publish(): void; announce(e: Entry): void }
+let run: Run | undefined;
+
+const isMuted = (ctx: ModuleContext, app: string) => fragmentOf(ctx.settings(), notifFragment).mutedApps.some((m) => m.toLowerCase() === app.toLowerCase());
+
+/**
+ * API cho module khác: đẩy một thông báo lên island. Trả false nếu module "notifications" đang tắt
+ * (người dùng không muốn thông báo) hoặc dữ liệu không hợp lệ.
+ */
+export function pushNotification(n: { app?: string; title: string; body?: string; tone?: IslandNotification["tone"] }): IslandNotification | false {
+  if (!run) return false;
+  const title = clip(n.title, 200), body = clip(n.body, 600);
+  if (!title) return false;
+  const tone = n.tone && ["info", "done", "warn", "danger"].includes(n.tone) ? n.tone : undefined;
+  const e = run.center.add({ source: "island", app: clip(n.app, 80) || "Agent Island", title, body, at: Date.now(), ...(tone ? { tone } : {}) });
+  run.announce(e);
+  run.publish();
+  return { ...e };
+}
+
+export function notifList(): IslandNotification[] {
+  if (!run) return [];
+  return run.center.list(fragmentOf(run.ctx.settings(), notifFragment).showBody && !run.ctx.settings().privacyMode);
+}
+
+export function notifAccess(): { status: AccessStatus; running: boolean; mirror: boolean; count: number } {
+  const mirror = !!run && fragmentOf(run.ctx.settings(), notifFragment).mirrorWindows;
+  return { status: run ? run.access : process.platform === "win32" ? "off" : "unsupported", running: !!run, mirror, count: run?.center.size() ?? 0 };
+}
+
+/** Đóng một thông báo; thông báo Windows cũng bị xóa khỏi trung tâm thông báo của Windows. */
+export function notifDismiss(id: string): boolean {
+  if (!run) return false;
+  const e = run.center.remove(id);
+  if (!e) return false;
+  if (e.winId !== undefined) writeCmd(`remove:${e.winId}`);
+  run.ctx.remove("latest");
+  run.publish();
+  return true;
+}
+
+/** Đóng tất cả thông báo ISLAND đang hiện (chỉ xóa đúng những toast mình đã chép, không xóa hết trung tâm Windows). */
+export function notifClear(): number {
+  if (!run) return 0;
+  const all = run.center.clear();
+  for (const e of all) if (e.winId !== undefined) writeCmd(`remove:${e.winId}`);
+  run.ctx.remove("latest");
+  run.publish();
+  return all.length;
+}
+
+/** Mở app đã gửi thông báo (Windows không cho bấm nút / trả lời thay). spawn mảng tham số, không qua shell. */
+export function notifOpen(id: string): boolean {
+  const e = run?.center.get(id);
+  if (!e || !validAumid(e.aumid) || process.platform !== "win32") return false;
+  const p = spawn("explorer.exe", [`shell:AppsFolder\\${e.aumid}`], { windowsHide: true, detached: true, stdio: "ignore" });
+  p.on("error", () => { /* bỏ qua */ });
+  p.unref();
+  return true;
+}
+
+function writeCmd(c: string) {
+  const p = run?.proc;
+  if (p && !p.stdin.destroyed && p.exitCode === null) p.stdin.write(c + "\n");
+}
+
+function startMirror(r: Run) {
+  if (process.platform !== "win32") { r.access = "unsupported"; return; }
+  r.access = "starting";
+  const proc = spawnPs(writeScript("notifications.ps1", WIN_PROBE), (line) => {
+    if (run !== r) return;
+    const m = parseWinLine(line);
+    if (!m) return;
+    if ("access" in m) { r.access = (["Allowed", "Denied", "Unspecified"].includes(m.access) ? m.access : "error") as AccessStatus; r.publish(); return; }
+    if ("gone" in m) { if (r.center.removeWin(m.gone)) r.publish(); return; }
+    const a = m.add;
+    if (isMuted(r.ctx, a.app)) return;
+    const e = r.center.add({ source: "windows", app: a.app, title: a.title || a.app, body: a.title ? a.body : "", at: a.at, winId: a.winId, ...(a.aumid ? { aumid: a.aumid } : {}) });
+    r.announce(e);
+    r.publish();
+  });
+  r.proc = proc;
+  proc.on("exit", (code) => {
+    if (run !== r || r.proc !== proc) return;
+    r.proc = undefined; r.access = "error"; r.publish();
+    // Chỉ phần chép thông báo Windows hỏng: báo lỗi module (⚠) để người dùng biết, thông báo nội bộ dừng theo.
+    const err = new Error(`Tiến trình đọc thông báo Windows đã thoát (mã ${code ?? "?"})`);
+    if (hostRef) { hostRef.fail("notifications", err); hostRef.onChange(); } else r.ctx.log(err.message);
+  });
+}
+
+/** Đồng bộ phần chép thông báo Windows với cài đặt (gọi khi settings đổi). */
+export function notifSync(): void {
+  const r = run;
+  if (!r) return;
+  const want = fragmentOf(r.ctx.settings(), notifFragment).mirrorWindows;
+  if (want && !r.proc) { startMirror(r); r.publish(); }
+  if (!want && r.proc) { const p = r.proc; r.proc = undefined; p.kill(); r.access = "off"; r.center.removeSource("windows"); r.publish(); }
+}
+
+export const mainModule: MainModule | null = {
+  id: "notifications",
+  requiredPermissions: ["Chép thông báo Windows (tùy chọn): Cài đặt Windows › Quyền riêng tư › Thông báo › cho phép ứng dụng truy cập thông báo"],
+  start(ctx: ModuleContext) {
+    const center = new NotificationCenter();
+    const r: Run = {
+      ctx, center, access: "off",
+      publish: () => { if (run === r) ctx.setData({ items: notifList(), access: r.access }); },
+      announce: (e) => {
+        const s = ctx.settings();
+        const hideBody = !fragmentOf(s, notifFragment).showBody || s.privacyMode;
+        const now = Date.now();
+        ctx.emit({ key: "latest", priority: 2, persistent: false, createdAt: now, expiresAt: now + 6000,
+          summary: { icon: "bell", text: hideBody ? e.app : e.title, sub: hideBody ? undefined : e.body ? `${e.app} · ${e.body.split("\n")[0]}` : e.app, tone: e.tone ?? "info" },
+          data: { id: e.id, source: e.source } });
+      },
+    };
+    run = r;
+    if (fragmentOf(ctx.settings(), notifFragment).mirrorWindows) startMirror(r);
+    // Cài đặt không có sự kiện đổi cho module: so công tắc chép thông báo mỗi 2 s (chỉ đọc một bool).
+    r.timer = setInterval(notifSync, 2000);
+    r.publish();
+  },
+  stop() {
+    const r = run; run = undefined;
+    if (!r) return;
+    if (r.timer) clearInterval(r.timer);
+    const p = r.proc; r.proc = undefined; p?.kill();
+    r.center.clear();
+  },
+};
