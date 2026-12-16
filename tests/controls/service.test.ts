@@ -1,0 +1,130 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createMockAdapter } from "../../src/main/modules/controls-win/mock";
+import type { ControlsAdapter, ControlsState } from "../../src/main/modules/controls-win/types";
+import { createControlsService, validateCommand } from "../../src/main/modules/controls";
+
+beforeEach(() => vi.useFakeTimers());
+afterEach(() => vi.useRealTimers());
+
+const flush = async () => { for (let i = 0; i < 10; i++) await Promise.resolve(); };
+
+describe("validateCommand", () => {
+  it("nhận lệnh hợp lệ và kẹp âm lượng", () => {
+    expect(validateCommand({ type: "volume", level: 140.4 })).toEqual({ type: "volume", level: 100 });
+    expect(validateCommand({ type: "volume", level: -3 })).toEqual({ type: "volume", level: 0 });
+    expect(validateCommand({ type: "radio", kind: "wifi", on: true })).toEqual({ type: "radio", kind: "wifi", on: true });
+    expect(validateCommand({ type: "app-mute", key: "chrome", muted: false, extra: 1 })).toEqual({ type: "app-mute", key: "chrome", muted: false });
+    expect(validateCommand({ type: "wifi-disconnect" })).toEqual({ type: "wifi-disconnect" });
+  });
+  it("từ chối kiểu sai, kind lạ, chuỗi rỗng/quá dài/ký tự điều khiển, NaN", () => {
+    for (const bad of [
+      null, "volume", { type: "volume", level: "50" }, { type: "volume", level: Number.NaN }, { type: "radio", kind: "nfc", on: true },
+      { type: "radio", kind: "wifi", on: "yes" }, { type: "output", id: "" }, { type: "output", id: "x".repeat(513) },
+      { type: "wifi-connect", profile: "a\nb" }, { type: "app-volume", key: "chrome" }, { type: "rm -rf" }, { type: "__proto__" },
+    ]) expect(validateCommand(bad)).toBeNull();
+  });
+});
+
+describe("ControlsService", () => {
+  function setup(adapter: ControlsAdapter = createMockAdapter()) {
+    const emits: ControlsState[] = [];
+    const s = createControlsService(adapter, (st) => emits.push(st), { audioMs: 1000, radiosMs: 5000, leaseMs: 6000 });
+    return { s, emits, adapter };
+  }
+
+  it("chưa watch: không poll, trạng thái 'loading'", async () => {
+    const spy = createMockAdapter(); const read = vi.spyOn(spy, "readAudio");
+    const { s } = setup(spy);
+    vi.advanceTimersByTime(5000); await flush();
+    expect(read).not.toHaveBeenCalled();
+    expect(s.state().audio.status).toBe("loading");
+  });
+
+  it("watch: đọc ngay, poll âm thanh mỗi 1 s, Wi-Fi/BT mỗi 5 s", async () => {
+    const a = createMockAdapter(); const audio = vi.spyOn(a, "readAudio"); const wifi = vi.spyOn(a, "readWifi");
+    const { s, emits } = setup(a);
+    s.watch(true); await flush();
+    expect(audio).toHaveBeenCalledTimes(1); expect(wifi).toHaveBeenCalledTimes(1);
+    expect(emits.at(-1)?.audio.status).toBe("ok");
+    for (let i = 0; i < 4; i++) { vi.advanceTimersByTime(1000); await flush(); }
+    expect(audio).toHaveBeenCalledTimes(5); expect(wifi).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(1000); await flush();
+    expect(wifi).toHaveBeenCalledTimes(2);
+    s.stop();
+  });
+
+  it("hết lease (renderer không gia hạn) → ngừng poll", async () => {
+    const a = createMockAdapter(); const audio = vi.spyOn(a, "readAudio");
+    const { s } = setup(a);
+    s.watch(true); await flush();
+    for (let i = 0; i < 10; i++) { vi.advanceTimersByTime(1000); await flush(); }
+    const n = audio.mock.calls.length;
+    expect(n).toBeLessThanOrEqual(8);
+    vi.advanceTimersByTime(10_000); await flush();
+    expect(audio.mock.calls.length).toBe(n);
+  });
+
+  it("watch(false) dừng ngay", async () => {
+    const a = createMockAdapter(); const audio = vi.spyOn(a, "readAudio");
+    const { s } = setup(a);
+    s.watch(true); await flush(); s.watch(false);
+    vi.advanceTimersByTime(5000); await flush();
+    expect(audio).toHaveBeenCalledTimes(1);
+  });
+
+  it("lệnh hợp lệ chạy adapter rồi đọc lại phần liên quan và phát trạng thái", async () => {
+    const { s, emits } = setup();
+    const r = await s.command({ type: "mute", muted: true }); await flush();
+    expect(r).toEqual({ ok: true });
+    expect(emits.at(-1)?.audio.master?.muted).toBe(true);
+  });
+
+  it("lệnh sai → invalid, không gọi adapter", async () => {
+    const a = createMockAdapter(); const run = vi.spyOn(a, "run");
+    const { s } = setup(a);
+    await expect(s.command({ type: "volume", level: "x" })).resolves.toEqual({ ok: false, reason: "invalid" });
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it("một phần lỗi không ảnh hưởng phần khác", async () => {
+    const a = createMockAdapter();
+    vi.spyOn(a, "readBluetooth").mockResolvedValue({ status: "unavailable", reason: "timeout", radio: "unknown", devices: [] });
+    const { s } = setup(a);
+    s.watch(true); await flush();
+    expect(s.state().bluetooth.reason).toBe("timeout");
+    expect(s.state().audio.status).toBe("ok");
+    expect(s.state().wifi.status).toBe("ok");
+    s.stop();
+  });
+
+  it("không đọc chồng: lượt đọc chậm chưa xong thì bỏ lượt sau", async () => {
+    const a = createMockAdapter();
+    let release: () => void = () => {};
+    const audio = vi.spyOn(a, "readAudio").mockImplementation(() => new Promise((r) => { release = () => r({ status: "ok", master: { level: 1, muted: false }, outputs: [], apps: [] }); }));
+    const { s } = setup(a);
+    s.watch(true); await flush();
+    vi.advanceTimersByTime(3000); await flush();
+    expect(audio).toHaveBeenCalledTimes(1);
+    release(); await flush();
+    s.stop();
+  });
+
+  it("không phát lại khi trạng thái không đổi", async () => {
+    const { s, emits } = setup();
+    s.watch(true); await flush();
+    const n = emits.length;
+    vi.advanceTimersByTime(1000); await flush();
+    expect(emits.length).toBe(n);
+    s.stop();
+  });
+});
+
+describe("createMockAdapter", () => {
+  it("bật/tắt radio và có thể giả lỗi", async () => {
+    const a = createMockAdapter({ fail: { radio: "access-denied" } });
+    await expect(a.run({ type: "radio", kind: "wifi", on: false })).resolves.toEqual({ ok: false, reason: "access-denied" });
+    const b = createMockAdapter();
+    await b.run({ type: "radio", kind: "wifi", on: false });
+    expect((await b.readWifi(false)).radio).toBe("off");
+  });
+});
