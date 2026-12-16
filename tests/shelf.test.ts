@@ -1,4 +1,5 @@
 import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -7,7 +8,8 @@ import { dispositionName, Shelf, SHARE_LIFETIME_MS } from "../src/main/shelf";
 let dir = "";
 let shelf: Shelf;
 beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "shelf-")); shelf = new Shelf(join(dir, "shelf.json"), () => "127.0.0.1"); });
-afterEach(() => { shelf.stop(); rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
+// Xoá bất đồng bộ: trên Node 20/Windows tệp vừa tải còn bị giữ ~100 ms; rmSync thử lại sẽ chặn event loop nên tệp không bao giờ kịp đóng.
+afterEach(async () => { shelf.stop(); await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }); });
 const file = (name: string, content = "hello") => { const p = join(dir, name); writeFileSync(p, content); return p; };
 
 describe("kệ", () => {

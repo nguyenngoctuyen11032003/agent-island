@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Server } from "node:http";
@@ -48,7 +49,7 @@ describe("shelf: chia sẻ đồng thời", () => {
   let dir = "";
   let shelf: Shelf;
   beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "shelf-h-")); shelf = new Shelf(join(dir, "shelf.json"), () => "127.0.0.1"); });
-  afterEach(() => { shelf.stop(); rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
+  afterEach(async () => { shelf.stop(); await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }); }); // bất đồng bộ: xem tests/shelf.test.ts
 
   it("hai lần share cùng lúc dùng chung một server (không rò server/cổng)", async () => {
     let listens = 0;

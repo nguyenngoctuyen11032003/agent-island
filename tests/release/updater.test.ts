@@ -1,5 +1,6 @@
 import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -28,7 +29,7 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   await new Promise((ok) => server.close(ok));
-  rmSync(dir, { recursive: true, force: true });
+  await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }); // bất đồng bộ: xem tests/shelf.test.ts
 });
 
 const installer = Buffer.from("MZ fake installer ".repeat(1000));
