@@ -8,7 +8,7 @@ import { filterModels, fold, groupModels, isValidModelId, modelKey, providerStat
 import type { AssistantPrefs } from "./prefs";
 import { ProviderIcon, StatusDot } from "./ProviderIcon";
 
-export const LOGIN_CMD: Record<ProviderId, string> = { claude: "claude auth login", codex: "codex login" };
+import { LOGIN_CMD } from "./errors";
 const SPRING = { type: "spring" as const, stiffness: 560, damping: 40, mass: 0.9 };
 
 type Opt = { kind: "auto" } | { kind: "model"; m: ModelInfo };

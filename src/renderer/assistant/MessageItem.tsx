@@ -8,7 +8,7 @@ import { Markdown } from "../Markdown";
 import type { UiMessage } from "./chat-state";
 import { errorActions, type ErrorAction } from "./errors";
 import { fmt } from "./hooks";
-import { LOGIN_CMD } from "./ModelPicker";
+import { LOGIN_CMD } from "./errors";
 
 export interface MessageHandlers {
   onCopy(text: string): void;

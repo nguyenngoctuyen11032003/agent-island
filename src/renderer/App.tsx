@@ -1,5 +1,5 @@
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { requestLive, setPinner } from "./liveBus";
+import { isWide, onWide, requestLive, setPinner } from "./liveBus";
 import { useEffect, useRef, useState } from "react";
 import { chime } from "./sound";
 import { useNow, useSnapshot } from "./useSnapshot";
@@ -92,14 +92,11 @@ export function App() {
   wasExpanded.current = expanded;
   const mode: Mode = expanded ? "expanded" : arb?.mode === "notice" ? "notice" : "pill";
   // Tab Trợ lý: nới khung (cửa sổ lớn trước, thu nhỏ sau khi hoạt ảnh co lại xong để không bị cắt).
-  const tall = mode === "expanded" && (view === "assistant" || !!findTab(view)?.tall);
+  const [aiWide, setAiWide] = useState(isWide);
+  useEffect(() => onWide(setAiWide), []);
+  const tall = mode === "expanded" && ((view === "assistant" && aiWide) || !!findTab(view)?.tall);
   const [winH, setWinH] = useState(() => window.innerHeight);
   useEffect(() => { const f = () => setWinH(window.innerHeight); window.addEventListener("resize", f); return () => window.removeEventListener("resize", f); }, []);
-  useEffect(() => {
-    if (tall) { void window.island.invoke("island:tall", true); return; }
-    const id = setTimeout(() => void window.island.invoke("island:tall", false), 450);
-    return () => clearTimeout(id);
-  }, [tall]);
   const tallMax = Math.max(MAX_H, winH - 24);
   useEffect(() => {
     void window.island.invoke("island:expanded", mode === "expanded");

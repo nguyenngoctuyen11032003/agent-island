@@ -4,7 +4,7 @@ import { ThemePicker } from "./ThemePicker";
 import { Wave } from "./Wave";
 
 interface D { settings: { language: "vi" | "en"; theme: string; modules: Record<string, boolean>; assistantProvider: "cli" | "api"; hotkey: string; assistantHotkey: string; voiceHotkey: string }; hooks: { installed: boolean; error?: string } }
-interface VoiceSt { ready: boolean; installing: boolean; progress?: { step: string; pct: number }; error?: string; info?: { items: Array<{ name: string; size: string; from: string }> } }
+interface VoiceSt { ready: boolean; installing: boolean; progress?: { step: string; pct: number }; error?: string; info?: { items: Array<{ name: string; size: string; from: string }>; total?: string } }
 
 const FEATURES: Array<{ id: string; icon: string; vi: [string, string, string]; en: [string, string, string] }> = [
   { id: "agents", icon: "agent", vi: ["Agent Claude", "Thấy Claude Code đang chạy, chờ bạn hay đã xong; duyệt quyền ngay từ island.", "Cần cài hook ở bước sau. Chỉ đọc trạng thái, không gửi đi đâu."], en: ["Claude agents", "See Claude Code running, waiting or done; approve permissions from the island.", "Needs the hook (next steps). Reads status only, sends nothing."] },
@@ -78,7 +78,7 @@ export function Onboarding({ d, reload, done }: { d: D; reload(): void; done(): 
         <h3>{voice?.ready ? (vi ? "✓ Giọng nói đã sẵn sàng" : "✓ Voice is ready") : (vi ? "Cần tải nhận dạng giọng nói (một lần)" : "Speech recognition needs a one-time download")}</h3>
         <p style={{ margin: 0 }}>{vi ? "Windows không có nhận dạng tiếng Việt sẵn, nên app dùng whisper.cpp chạy hoàn toàn trên máy: âm thanh không gửi đi và không lưu." : "Windows has no built-in Vietnamese recognizer, so the app uses whisper.cpp fully on this PC: audio is never sent or stored."}</p>
         {!voice?.ready && voice?.info && <ul className="srcs">{voice.info.items.map((i) => <li key={i.name}><b>{i.name}</b> · {i.size}<br /><span className="muted">{i.from}</span></li>)}</ul>}
-        {!voice?.ready && <div className="row"><button disabled={voice?.installing} onClick={() => window.island.invoke("voice:install")}>{voice?.installing ? `${voice.progress?.step ?? ""} ${voice.progress?.pct ?? 0}%` : (vi ? "Tải về (≈190 MB)" : "Download (≈190 MB)")}</button></div>}
+        {!voice?.ready && <div className="row"><button disabled={voice?.installing} onClick={() => window.island.invoke("voice:install")}>{voice?.installing ? `${voice.progress?.step ?? ""} ${voice.progress?.pct ?? 0}%` : `${vi ? "Tải về" : "Download"}${voice?.info?.total ? ` (${voice.info.total})` : ""}`}</button></div>}
         {voice?.error && <p className="err">{voice.error}</p>}
         <small>{vi ? "Có thể bỏ qua và làm sau: chat bằng bàn phím vẫn dùng được." : "You can skip this: typing still works."}</small>
       </div>

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { ModelInfo, ProviderId, ProviderStatus } from "../../core/provider-types";
 import { fmt, usePrefs } from "../assistant/hooks";
-import { LOGIN_CMD } from "../assistant/ModelPicker";
+import { LOGIN_CMD } from "../assistant/errors";
 import { mergeCustom, modelKey, providerState, togglePin, type ModelChoice } from "../assistant/models";
 import { ProviderIcon, StatusDot } from "../assistant/ProviderIcon";
 import * as io from "../assistant/transport";

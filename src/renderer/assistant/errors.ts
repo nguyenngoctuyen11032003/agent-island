@@ -1,4 +1,4 @@
-import type { StreamErrorCode } from "../../core/provider-types";
+import type { ProviderId, StreamErrorCode } from "../../core/provider-types";
 import { fold } from "./models";
 
 /** Mã lỗi hiển thị: mã của hợp đồng + "offline" (máy mất mạng). */
@@ -33,3 +33,6 @@ export function errorActions(code: UiErrorCode, canSwitch: boolean): ErrorAction
 
 /** Kênh chưa có handler ở main (ví dụ Agent A chưa xong): "Error invoking remote method 'x': Error: No handler registered for 'x'". */
 export const isUnavailable = (e: unknown): boolean => /No handler registered/i.test(e instanceof Error ? e.message : String(e));
+
+/** Lệnh đăng nhập để người dùng tự chạy trong terminal (hiển thị, không tự chạy) — khớp LOGIN_HINT phía main. */
+export const LOGIN_CMD: Record<ProviderId, string> = { claude: "claude auth login", codex: "codex login" };

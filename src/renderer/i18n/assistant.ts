@@ -4,7 +4,7 @@ import { defineNs } from "./define";
 export default defineNs({
   vi: {
     // khung chat
-    newChat: "Cuộc trò chuyện mới", history: "Lịch sử trò chuyện", closeHistory: "Đóng lịch sử", search: "Tìm cuộc trò chuyện…",
+    newChat: "Cuộc trò chuyện mới", history: "Lịch sử trò chuyện", closeHistory: "Đóng lịch sử", expand: "Mở rộng khung", shrink: "Thu nhỏ khung", search: "Tìm cuộc trò chuyện…",
     noChats: "Chưa có cuộc trò chuyện nào.", noMatch: "Không tìm thấy cuộc trò chuyện khớp.",
     today: "Hôm nay", yesterday: "Hôm qua", older: "Cũ hơn", msgs: "tin",
     rename: "Đổi tên", renamePh: "Tên cuộc trò chuyện", del: "Xóa", delSure: "Bấm lại để xóa", clearAll: "Xóa tất cả", clearSure: "Bấm lại để xóa hết",
@@ -45,7 +45,7 @@ export default defineNs({
     s_pins: "Model đã ghim", s_noPins: "Chưa ghim model nào — ghim trong ô chọn model của khung chat.", s_seconds: "giây",
   },
   en: {
-    newChat: "New chat", history: "Chat history", closeHistory: "Close history", search: "Search chats…",
+    newChat: "New chat", history: "Chat history", closeHistory: "Close history", expand: "Expand", shrink: "Shrink", search: "Search chats…",
     noChats: "No conversations yet.", noMatch: "No matching conversations.",
     today: "Today", yesterday: "Yesterday", older: "Older", msgs: "msgs",
     rename: "Rename", renamePh: "Conversation name", del: "Delete", delSure: "Click again to delete", clearAll: "Delete all", clearSure: "Click again to delete all",

@@ -8,3 +8,10 @@ export function onLiveRequest(f: () => void) { subs.add(f); if (pending) { pendi
 let pinner: (() => void) | null = null;
 export function setPinner(f: (() => void) | null) { pinner = f; }
 export function pinIsland() { pinner?.(); }
+
+/** Khung trợ lý mở rộng (to) hay thường. Mặc định thường; nhớ lựa chọn giữa các lần mở. */
+let wide = localStorage.getItem("ai-wide") === "1";
+const wideSubs = new Set<(v: boolean) => void>();
+export const isWide = () => wide;
+export function setWide(v: boolean) { wide = v; localStorage.setItem("ai-wide", v ? "1" : "0"); wideSubs.forEach((f) => f(v)); }
+export function onWide(f: (v: boolean) => void) { wideSubs.add(f); return () => { wideSubs.delete(f); }; }
