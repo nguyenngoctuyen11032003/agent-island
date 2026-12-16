@@ -24,6 +24,7 @@ import { LiveView, type LivePhase, type VoiceStatus } from "./LiveView";
 import { MessageItem, type MessageHandlers } from "./MessageItem";
 import { ModelPicker } from "./ModelPicker";
 import { findModel, providerState, shortName, usable, type ModelChoice } from "./models";
+import { nearBottom } from "./scroll";
 import * as io from "./transport";
 
 let handledListen = 0;
@@ -205,16 +206,34 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
 
   /* ---------- cuộn ---------- */
   useLayoutEffect(() => { const el = threadRef.current; if (el && stick.current) el.scrollTop = el.scrollHeight; }, [st.msgs, drawer, live]);
+  // Khung tin nhắn đổi kích thước (ô nhập giãn nhiều dòng, ghi chú phía trên ô nhập hiện/ẩn, bật khung rộng, island đang mở ra):
+  // nếu đang bám đáy thì bám tiếp, không thì tin mới nhất bị ô nhập che mất mà không có sự kiện cuộn nào để sửa.
+  useEffect(() => {
+    const el = threadRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => {
+      if (stick.current) el.scrollTop = el.scrollHeight;
+      else setJump(!nearBottom(el.scrollHeight, el.scrollTop, el.clientHeight));
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [live]);
+  // Đang cuộn mượt xuống cuối: các sự kiện cuộn dọc đường không được tính là "người dùng đã rời đáy" (nút Xuống cuối nháy lại, tin đang stream thôi bám đáy).
+  const gliding = useRef(0);
   const onScroll = () => {
     const el = threadRef.current; if (!el) return;
-    const near = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
+    const near = nearBottom(el.scrollHeight, el.scrollTop, el.clientHeight);
+    if (near) gliding.current = 0;
+    else if (performance.now() < gliding.current) return;
     stick.current = near;
     setJump(!near);
   };
   const toBottom = () => {
     const el = threadRef.current; if (!el) return;
     stick.current = true; setJump(false);
-    el.scrollTo({ top: el.scrollHeight, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    const smooth = !matchMedia("(prefers-reduced-motion: reduce)").matches && !el.closest(".stage.rm");
+    gliding.current = smooth ? performance.now() + 700 : 0;
+    el.scrollTo({ top: el.scrollHeight, behavior: smooth ? "smooth" : "auto" });
   };
 
   /* ---------- gửi / dừng / tạo lại ---------- */
@@ -479,12 +498,12 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
           ))}
         </div>
       )}
-      {!live && jump && st.msgs.length > 0 && (
-        <button type="button" className="aix-jump" onClick={toBottom} aria-label={t("assistant.toBottom")}><Icon name="chev" size={13} /> {t("assistant.toBottom")}</button>
-      )}
-
       {!live && (
         <div className="aix-bottom">
+          {/* Nằm trong khối đáy để luôn neo ngay trên ô nhập, dù ô nhập cao bao nhiêu dòng. */}
+          {jump && st.msgs.length > 0 && (
+            <button type="button" className="aix-jump" onClick={toBottom} aria-label={t("assistant.toBottom")}><Icon name="chev" size={13} /> {t("assistant.toBottom")}</button>
+          )}
           {confirm && (
             <div className="aix-note warn" role="alertdialog" aria-label={fmt(t("assistant.switchAsk"), { from: t(`models.${confirm.from}`), to: t(`models.${confirm.to}`) })}>
               <span>{fmt(t("assistant.switchAsk"), { from: t(`models.${confirm.from}`), to: t(`models.${confirm.to}`) })}</span>

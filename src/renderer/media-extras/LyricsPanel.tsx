@@ -13,7 +13,7 @@ type LyricsResult = Awaited<ReturnType<IslandApi["media"]["methods"]["lyrics"]>>
  * Tab "Lời bài hát" (Agent F): dòng đang hát + dòng kế, cuộn mượt theo vị trí phát (nội suy từ pos/at),
  * đúng khi tua/tạm dừng. Gọi mạng chỉ ở main (LRCLIB) và chỉ khi module bật + người dùng đã đồng ý.
  */
-export function LyricsPanel({ snap, now }: IslandTabProps) {
+export function LyricsPanel({ snap, now, setToast }: IslandTabProps) {
   const t = useT();
   const tk = (k: string) => t(k as Key);
   const media = snap.data.media as MediaState | undefined;
@@ -25,8 +25,9 @@ export function LyricsPanel({ snap, now }: IslandTabProps) {
   useEffect(() => {
     if (!key || !media) return;
     let live = true;
-    void api("media").lyrics({ title: media.title, artist: media.artist, dur: media.dur })
-      .then((r) => { if (live) setRes({ key, r }); }, () => { if (live) setRes({ key, r: { status: "error" } }); });
+    // Trả lời thiếu (kênh chưa sẵn sàng) cũng là lỗi có nút Thử lại, không để "Đang tìm lời…" mãi.
+    void Promise.resolve().then(() => api("media").lyrics({ title: media.title, artist: media.artist, dur: media.dur }))
+      .then((r) => { if (live) setRes({ key, r: r ?? { status: "error" } }); }, () => { if (live) setRes({ key, r: { status: "error" } }); });
     return () => { live = false; };
     // media.* đọc theo key: chỉ tra lại khi đổi bài hoặc bấm Thử lại.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -35,9 +36,15 @@ export function LyricsPanel({ snap, now }: IslandTabProps) {
   const view = viewOf(!!key, res?.key === key ? res.r : null);
   const style = color ? ({ "--lyr-c": color.accent, "--lyr-bg": color.deep } as React.CSSProperties) : undefined;
 
+  const [agreeing, setAgreeing] = useState(false);
   const agree = async () => {
-    await window.island.invoke("settings:set", { features: { media: { lyricsConsent: true } } });
-    setRes(null); setNonce((n) => n + 1);
+    setAgreeing(true);
+    try {
+      await window.island.invoke("settings:set", { features: { media: { lyricsConsent: true } } });
+      setRes(null); setNonce((n) => n + 1);
+    } catch {
+      setToast(tk("media.error"));
+    } finally { setAgreeing(false); }
   };
 
   return (
@@ -47,8 +54,8 @@ export function LyricsPanel({ snap, now }: IslandTabProps) {
         <header className="lyr-head">
           <Icon name="music" size={15} />
           <div className="lyr-track">
-            <b>{media.title}</b>
-            {media.artist && <span>{media.artist}</span>}
+            <b title={media.title}>{media.title}</b>
+            {media.artist && <span title={media.artist}>{media.artist}</span>}
           </div>
         </header>
       )}
@@ -59,7 +66,7 @@ export function LyricsPanel({ snap, now }: IslandTabProps) {
         <div className="lyr-consent" role="dialog" aria-label={tk("media.consentTitle")}>
           <b>{tk("media.consentTitle")}</b>
           <p>{tk("media.consentBody")}</p>
-          <button className="btn primary small" onClick={() => void agree()}>{tk("media.agree")}</button>
+          <button className="btn primary small" disabled={agreeing} onClick={() => void agree()}>{tk("media.agree")}</button>
         </div>
       )}
       {view.kind === "message" && (
@@ -76,11 +83,11 @@ export function LyricsPanel({ snap, now }: IslandTabProps) {
 function Synced({ lines, media, now: snapNow }: { lines: { t: number; text: string }[]; media: MediaState; now: number }) {
   const [tick, setTick] = useState(snapNow);
   useEffect(() => {
-    if (media.status !== "Playing") { setTick(Date.now()); return; }
-    let id = 0, last = 0;
-    const loop = (ts: number) => { if (ts - last > 120) { last = ts; setTick(Date.now()); } id = requestAnimationFrame(loop); };
-    id = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(id);
+    setTick(Date.now());
+    if (media.status !== "Playing") return;
+    // Hẹn giờ 5 lần/giây (không dùng rAF 60 lần/giây chỉ để bỏ qua phần lớn khung hình); dừng khi cửa sổ ẩn.
+    const id = setInterval(() => { if (!document.hidden) setTick(Date.now()); }, 200);
+    return () => clearInterval(id);
   }, [media.status, media.pos, media.at]);
   const { index, progress } = useMemo(() => currentLines(lines, media, tick), [lines, media, tick]);
   const wrap = useRef<HTMLDivElement>(null);
@@ -94,7 +101,7 @@ function Synced({ lines, media, now: snapNow }: { lines: { t: number; text: stri
     <div ref={wrap} className="lyr-view" aria-live="polite">
       <ol ref={box} className="lyr-lines" style={{ transform: `translateY(${shift}px)` }}>
         {lines.map((l, i) => (
-          <li key={i} className={i === index ? "cur" : i === index + 1 ? "next" : i < index ? "past" : ""} style={i === index ? ({ "--p": progress } as React.CSSProperties) : undefined}>
+          <li key={i} aria-current={i === index ? "true" : undefined} className={i === index ? "cur" : i === index + 1 ? "next" : i < index ? "past" : ""} style={i === index ? ({ "--p": progress } as React.CSSProperties) : undefined}>
             {l.text || "♪"}
           </li>
         ))}

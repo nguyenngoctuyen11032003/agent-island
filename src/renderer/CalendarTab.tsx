@@ -17,12 +17,14 @@ export function CalendarTab({ now, setToast, snap }: IslandTabProps) {
   const [open, setOpen] = useState<string | null>(null);
   const cal = api("calendar");
 
-  const join = (key: string) => { void cal.join(key).then((ok) => { if (!ok) setToast(t("calendar.joinFailed")); }); };
-  const dismiss = (key: string) => { void cal.dismiss(key); };
+  const joinFailed = () => setToast(t("calendar.joinFailed"));
+  const join = (key: string) => { void cal.join(key).then((ok) => { if (!ok) joinFailed(); }, joinFailed); };
+  const dismiss = (key: string) => { void cal.dismiss(key).catch(() => {}); };
+  const refresh = () => { void cal.refresh().catch(() => setToast(t("calendar.errorLoad"))); };
   const names = useMemo(() => new Map(state?.calendars.map((c) => [c.id, c.name]) ?? []), [state]);
   const buckets = useMemo(() => dayBuckets(state?.items ?? [], now), [state, now]);
 
-  if (failed) return <Empty icon="warn" title={t("calendar.errorLoad")} action={<button className="btn small" onClick={reload}>{t("calendar.retry")}</button>} />;
+  if (failed) return <Empty icon="warn" tone="warn" title={t("calendar.errorLoad")} action={<button className="btn small" onClick={reload}>{t("calendar.retry")}</button>} />;
   if (!state) return <Skeleton label={t("calendar.loading")} />;
   if (!state.calendars.length) {
     return <Empty icon="calendar" title={t("calendar.emptyNoCal")} hint={t("calendar.emptyNoCalHint")}
@@ -34,7 +36,7 @@ export function CalendarTab({ now, setToast, snap }: IslandTabProps) {
   const broken = enabled.filter((c) => c.status === "error");
   const stale = enabled.filter((c) => c.stale && c.lastOk !== undefined);
   const oldest = stale.reduce<number | undefined>((m, c) => (m === undefined || (c.lastOk ?? 0) < m ? c.lastOk : m), undefined);
-  const reminding = new Set(state.reminders);
+  const reminding = new Set(state.reminders ?? []);
   const meeting = state.meetingKey ? state.items.find((x) => x.key === state.meetingKey) : undefined;
   const soon = state.items.find((x) => reminding.has(x.key) && x.key !== meeting?.key);
   const hero = meeting ?? soon;
@@ -54,7 +56,7 @@ export function CalendarTab({ now, setToast, snap }: IslandTabProps) {
           <h2>{t("calendar.today")}</h2>
           <span className="cal-date">{dayLabel(now, lang)}</span>
         </div>
-        <button className="icon-btn cal-refresh" onClick={() => void cal.refresh()} aria-label={t("calendar.refresh")} title={t("calendar.refresh")} disabled={state.loading} aria-busy={state.loading}>
+        <button className="icon-btn round cal-refresh" onClick={refresh} aria-label={t("calendar.refresh")} title={t("calendar.refresh")} disabled={state.loading} aria-busy={state.loading}>
           <Icon name="history" size={15} />
         </button>
       </header>
@@ -64,7 +66,7 @@ export function CalendarTab({ now, setToast, snap }: IslandTabProps) {
           {moduleOff && <p className="cal-note"><Icon name="moon" size={12} />{t("calendar.moduleOff")}</p>}
           {broken.map((c) => (
             <p key={c.id} className="cal-note warn"><Icon name="warn" size={12} />
-              <span><b>{c.name || t("calendar.source")}</b>: {t(`calendar.err_${c.error ?? "network"}` as const)}{c.httpStatus ? ` (${c.httpStatus})` : ""}</span>
+              <span><b>{c.name || t("calendar.source")}</b>: {t(`calendar.err_${c.error ?? "network"}` as const)}{c.error === "http" && c.httpStatus ? ` (${c.httpStatus})` : ""}</span>
             </p>
           ))}
           {oldest !== undefined && <p className="cal-note"><Icon name="timer" size={12} />{t("calendar.staleAt")} {timeOf(oldest, lang)}</p>}
@@ -87,10 +89,10 @@ export function CalendarTab({ now, setToast, snap }: IslandTabProps) {
   );
 }
 
-function Empty({ icon, title, hint, action }: { icon: string; title: string; hint?: string; action?: React.ReactNode }) {
+function Empty({ icon, tone, title, hint, action }: { icon: string; tone?: "warn"; title: string; hint?: string; action?: React.ReactNode }) {
   return (
     <div className="cal-empty" role="status">
-      <span className="gicon" aria-hidden="true"><Icon name={icon} size={18} /></span>
+      <span className={`gicon${tone ? ` ${tone}` : ""}`} aria-hidden="true"><Icon name={icon} size={18} /></span>
       <p className="cal-empty-title">{title}</p>
       {hint && <p className="cal-empty-hint">{hint}</p>}
       {action}

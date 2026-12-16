@@ -7,10 +7,12 @@ import { fill } from "./text";
 
 type Run = (cmd: ControlsCommand, key?: string, value?: unknown) => void;
 
+const openSettings = (page: "wifi" | "bluetooth" | "sound") => { void Promise.resolve().then(() => api("controls")["open-settings"](page)).catch(() => {}); };
+
 function SettingsLink({ page }: { page: "wifi" | "bluetooth" | "sound" }) {
   const t = useT();
   return (
-    <button type="button" className="link ctl-ext" onClick={() => void api("controls")["open-settings"](page).catch(() => {})}>
+    <button type="button" className="link ctl-ext" onClick={() => openSettings(page)}>
       <ExternalIcon /> {t("controls.openSettings")}
     </button>
   );
@@ -32,7 +34,7 @@ export function WifiList({ id, wifi, pending, run }: { id: string; wifi: WifiSta
           <li key={n.ssid} className={`ctl-row ${n.connected ? "current" : ""}`}>
             <SignalBars bars={signalBars(n.signal)} label={`${n.signal}%`} />
             <span className="ctl-row-txt">
-              <b>{n.ssid}</b>
+              <b title={n.ssid}>{n.ssid}</b>
               <small>{n.connected ? t("controls.btConnected") : n.saved ? t("controls.saved") : n.secured ? t("controls.secured") : t("controls.open")}</small>
             </span>
             {n.secured && <span className="ctl-lock" title={t("controls.secured")}><LockIcon /></span>}
@@ -41,7 +43,7 @@ export function WifiList({ id, wifi, pending, run }: { id: string; wifi: WifiSta
             ) : n.saved ? (
               <button type="button" className="btn ctl-sm" aria-busy={busy || undefined} disabled={busy} onClick={() => run({ type: "wifi-connect", profile: n.profile }, "wifi-net", n.ssid)}>{t("controls.connect")}</button>
             ) : (
-              <span className="ctl-hint" title={t("controls.needsPassword")} aria-label={t("controls.needsPassword")}>…</span>
+              <button type="button" className="ctl-go" title={t("controls.needsPassword")} aria-label={`${n.ssid}: ${t("controls.needsPassword")}`} onClick={() => openSettings("wifi")}><ExternalIcon /></button>
             )}
           </li>
         );
@@ -61,7 +63,7 @@ export function BluetoothList({ id, bt }: { id: string; bt: BluetoothState }) {
     <ul className="ctl-list" aria-label={t("controls.bluetooth")}>
       {bt.devices.map((d) => (
         <li key={d.id} className={`ctl-row ${d.connected ? "current" : ""}`}>
-          <span className="ctl-row-txt"><b>{d.name}</b><small>{d.connected ? t("controls.btConnected") : t("controls.btPaired")}</small></span>
+          <span className="ctl-row-txt"><b title={d.name}>{d.name}</b><small>{d.connected ? t("controls.btConnected") : t("controls.btPaired")}</small></span>
           {d.battery !== null && (
             <span className={`ctl-batt ${batteryLow(d.battery) ? "low" : ""}`}>
               {fill(t(batteryLow(d.battery) ? "controls.batteryLow" : "controls.battery"), { n: d.battery })}

@@ -7,7 +7,12 @@ export function PhoneSection({ vi, enabled }: { vi: boolean; enabled: boolean })
   const [link, setLink] = useState<Started | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => { void window.island.invoke<{ active: boolean }>("phone:status").then((s) => { if (!s.active) setLink(null); }); }, []);
-  const start = async () => { setBusy(true); setLink(await window.island.invoke<Started>("phone:start")); setBusy(false); };
+  const start = async () => {
+    setBusy(true);
+    try { setLink(await window.island.invoke<Started>("phone:start")); }
+    catch (e) { setLink({ ok: false, message: String((e as Error)?.message ?? e) }); }
+    finally { setBusy(false); }
+  };
   const stop = async () => { await window.island.invoke("phone:stop"); setLink(null); };
   const hours = link?.expiresAt ? Math.max(1, Math.round((link.expiresAt - Date.now()) / 3_600_000)) : 0;
   return (

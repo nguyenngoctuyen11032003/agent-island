@@ -22,6 +22,15 @@ import { powerOf } from "../core/power";
 
 type Mode = "pill" | "notice" | "expanded";
 const MAX_H = 468;
+/**
+ * Hệ kích thước của island (px): một chỗ duy nhất, mọi trạng thái lấy từ đây.
+ * - Bề rộng chỉ có ba nấc cho khung có nội dung: thông báo gọn 380, khung chuẩn 460 (thông báo xin quyền dùng chung nấc này
+ *   nên bấm mở ra không đổi bề rộng), khung lớn 600.
+ * - Mọi bề rộng là số chẵn: island đứng giữa cửa sổ, bề rộng lẻ làm mép lệch nửa điểm ảnh và chữ bị nhòe.
+ * - Khung lớn không cao quá ~72% màn hình (tối đa 680): trên laptop 768 px không che gần hết màn hình như trước.
+ */
+const SIZE = { pillH: 36, pillMin: 112, pillMinBusy: 150, pillMax: 380, noticeW: 380, noticeH: 46, panelW: 460, permMaxH: 340, wideW: 600, wideMaxH: 680, wideScreenShare: 0.72 } as const;
+const even = (n: number) => Math.ceil(n / 2) * 2;
 
 const PEEK_KINDS = new Set(["power", "audio", "lock", "volume"]);
 /** Dữ liệu peek hợp lệ (activity.data của module "peeks", key "peek") → PeekView; sai dạng thì giữ dòng summary. */
@@ -157,7 +166,7 @@ export function App() {
   const tall = mode === "expanded" && ((view === "assistant" && aiWide) || !!findTab(view)?.tall);
   const [winH, setWinH] = useState(() => window.innerHeight);
   useEffect(() => { const f = () => setWinH(window.innerHeight); window.addEventListener("resize", f); return () => window.removeEventListener("resize", f); }, []);
-  const tallMax = Math.max(MAX_H, winH - 24);
+  const tallMax = Math.max(MAX_H, Math.min(winH - 24, SIZE.wideMaxH, Math.round((window.screen?.availHeight || winH) * SIZE.wideScreenShare)));
   useEffect(() => {
     void window.island.invoke("island:expanded", mode === "expanded");
     // Thu lại (kể cả do rời chuột): trả bàn phím cho ứng dụng khác, ô nhập đã biến mất.
@@ -181,18 +190,35 @@ export function App() {
     if (mode !== "pill") return;
     const p = contentRef.current?.querySelector<HTMLElement>("button.pill");
     if (!p) return;
+    // Bề rộng tự nhiên của một phần: phần có chữ (.pl/.pr) có thể đang bị bóp (flex-shrink) theo bề rộng viên thuốc hiện tại,
+    // nên lấy bề rộng chữ thật (scrollWidth) thay vì bề rộng đang hiển thị; nếu không viên thuốc không bao giờ nở lại
+    // (vd rê chuột hiện nút nhạc làm tên bài bị cắt còn "Nơi nà…").
+    const natural = (k: HTMLElement) => {
+      const ks = getComputedStyle(k);
+      const margins = (e: HTMLElement) => { const s = getComputedStyle(e); return (parseFloat(s.marginLeft) || 0) + (parseFloat(s.marginRight) || 0); };
+      let full = k.getBoundingClientRect().width;
+      if (k.classList.contains("pl") || k.classList.contains("pr")) {
+        // Cộng từng phần con: chữ lấy bề rộng đầy đủ, icon/vòng xoay không co dưới nội dung của nó nên bề rộng đang có là thật.
+        const parts = Array.from(k.children) as HTMLElement[];
+        full = parts.reduce((t, c) => t + (c.classList.contains("chip-text") ? c.scrollWidth + 0.5 : c.getBoundingClientRect().width) + margins(c), 0)
+          + (parseFloat(ks.columnGap) || 0) * Math.max(0, parts.length - 1);
+      }
+      const max = parseFloat(ks.maxWidth);
+      return Math.min(full, Number.isFinite(max) ? max : Infinity) + (parseFloat(ks.marginLeft) || 0) + (parseFloat(ks.marginRight) || 0);
+    };
     const measure = () => {
       const kids = Array.from(p.children) as HTMLElement[];
       if (!kids.length) return;
       const cs = getComputedStyle(p);
       const gap = parseFloat(cs.columnGap) || 0;
-      const w = kids.reduce((t, k) => t + (k.classList.contains("pill-gap") ? 22 : k.getBoundingClientRect().width + (parseFloat(getComputedStyle(k).marginLeft) || 0) + (parseFloat(getComputedStyle(k).marginRight) || 0)), 0) + gap * (kids.length - 1) + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
+      const w = kids.reduce((t, k) => t + (k.classList.contains("pill-gap") ? 22 : natural(k)), 0) + gap * (kids.length - 1) + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
       setPillNat(Math.ceil(w));
     };
     const ro = new ResizeObserver(measure);
     const watch = () => { ro.disconnect(); for (const k of Array.from(p.children)) ro.observe(k); measure(); };
+    // subtree + characterData: chữ đổi (tên bài mới, đồng hồ đếm) không làm đổi kích thước hộp đang bị bóp, ResizeObserver không thấy.
     const mo = new MutationObserver(watch);
-    mo.observe(p, { childList: true });
+    mo.observe(p, { childList: true, subtree: true, characterData: true });
     watch();
     return () => { ro.disconnect(); mo.disconnect(); };
   }, [mode, !!snap]);
@@ -209,17 +235,22 @@ export function App() {
 
   // Kích thước theo ba trạng thái.
   const fallbackW = arb?.secondary ? 300 : arb?.primary ? 220 : 120;
-  const natW = pillNat ? Math.min(380, Math.max(arb?.primary ? 150 : 110, pillNat)) : fallbackW;
-  const pillW = layout.notchWidth ? Math.max(layout.notchWidth + 120, natW) : natW;
-  const size = mode === "pill" ? { w: pillW, h: 36, r: 18 }
-    : mode === "notice" ? { w: perms.length ? 440 : 380, h: perms.length ? Math.min(340, Math.max(128, noticeH)) : 46, r: perms.length ? 26 : 22 }
-    : tall ? { w: Math.min(600, window.innerWidth - 24), h: Math.min(tallMax, Math.max(150, contentH)), r: 32 }
-    : { w: 460, h: Math.min(MAX_H, Math.max(150, contentH)), r: 32 };
+  const natW = pillNat ? Math.min(SIZE.pillMax, Math.max(arb?.primary ? SIZE.pillMinBusy : SIZE.pillMin, pillNat)) : fallbackW;
+  const pillW = even(layout.notchWidth ? Math.max(layout.notchWidth + 120, natW) : natW);
+  const size = mode === "pill" ? { w: pillW, h: SIZE.pillH, r: SIZE.pillH / 2 }
+    : mode === "notice" ? (perms.length ? { w: SIZE.panelW, h: even(Math.min(SIZE.permMaxH, Math.max(128, noticeH))), r: 28 } : { w: SIZE.noticeW, h: SIZE.noticeH, r: SIZE.noticeH / 2 })
+    : tall ? { w: even(Math.min(SIZE.wideW, window.innerWidth - 24)), h: even(Math.min(tallMax, Math.max(150, contentH))), r: 32 }
+    : { w: SIZE.panelW, h: even(Math.min(MAX_H, Math.max(150, contentH))), r: 32 };
 
   // Lò xo kiểu Dynamic Island: bật nhanh, nảy rất nhẹ, dừng sau ~0,3 s (trước ~0,55 s).
   const spring = reduce ? { duration: 0 } : { type: "spring" as const, stiffness: 560, damping: 40, mass: 0.9 };
   const fade = reduce ? { duration: 0 } : { duration: 0.14, ease: [0.2, 0.8, 0.2, 1] as [number, number, number, number] };
   const br = layout.floating ? `${size.r}px` : `0px 0px ${size.r}px ${size.r}px`;
+
+  // Thông báo / khung bung: nội dung dàn sẵn ở bề rộng đích và đứng giữa, island chỉ "mở cửa sổ" ra quanh nó.
+  // Nếu để nội dung co giãn theo bề rộng đang chạy thì chữ xuống dòng lại ở từng khung hình: tốn dàn trang, và chiều cao
+  // đo được nhảy theo (đo: mở thông báo xin quyền vọt quá 21 px rồi mới co về).
+  const contentBox: React.CSSProperties | undefined = mode === "pill" ? undefined : { left: "50%", right: "auto", width: size.w, marginLeft: -size.w / 2 };
 
   const onBackground = (e: React.MouseEvent) => { if (e.target === e.currentTarget && mode !== "pill") setPinned((p) => !p); };
 
@@ -238,7 +269,7 @@ export function App() {
           onContextMenu={(e) => { e.preventDefault(); void window.island.invoke("menu:context"); }}
         >
           <AnimatePresence mode="popLayout" initial={false}>
-            <motion.div key={mode} ref={contentRef} className="content" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={fade}>
+            <motion.div key={mode} ref={contentRef} className="content" style={contentBox} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={fade}>
               {mode === "pill" && <Pill arb={arb} sessions={snap.sessions} dnd={snap.settings.dnd} now={now} onOpen={() => openActivity(primary)} media={snap.data.media as MediaState | undefined} saving={saving} />}
               {mode === "notice" && primary && (agentSession
                 ? <AgentNotice session={agentSession} now={now} perms={perms} onOpen={openFromClick} />

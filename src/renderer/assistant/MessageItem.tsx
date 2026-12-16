@@ -82,7 +82,7 @@ function ErrorCard({ m, provider, other, onAction }: { m: UiMessage; provider: P
     <div className={`aix-err ${code}`} role="alert">
       <div className="aix-err-top"><Icon name="warn" size={14} /><b>{fmt(t(`assistant.err_${code}`), { p })}</b></div>
       <div className="aix-err-hint">{fmt(t(`assistant.hint_${code}`), { p, cmd: m.hint ?? LOGIN_CMD[provider] })}</div>
-      {m.content && <details className="aix-err-raw"><summary>…</summary><span className="sens">{m.content}</span></details>}
+      {m.content && <details className="aix-err-raw" onToggle={(e) => { if (e.currentTarget.open) e.currentTarget.closest(".aix-err")?.scrollIntoView({ block: "nearest" }); }}><summary>{t("assistant.errDetails")}</summary><span className="sens">{m.content}</span></details>}
       <div className="aix-err-acts">{acts.map((a, i) => <button key={a} type="button" className={`aix-mini ${i === 0 ? "pri" : ""}`} onClick={() => onAction(a)}>{label(a)}</button>)}</div>
     </div>
   );
@@ -97,8 +97,9 @@ export const MessageItem = memo(function MessageItem({ m, lang, isLastUser, isLa
     return (
       <div className="aix-row user">
         <div className="bubble user sens">{m.content}</div>
-        {isLastUser && !busy && (
-          <div className="aix-tools user">
+        {/* Giữ chỗ khi đang trả lời (ẩn bằng visibility) để hàng nút không làm khung nhảy 28px lúc bắt đầu / kết thúc lượt. */}
+        {isLastUser && (
+          <div className={`aix-tools user ${busy ? "hold" : ""}`} aria-hidden={busy || undefined}>
             <CopyBtn text={m.content} label={t("assistant.copy")} doneLabel={t("assistant.copied")} />
             <button type="button" className="aix-act" onClick={() => h.onEdit(m)} title={t("assistant.edit")} aria-label={t("assistant.edit")}><Icon name="note" size={13} /></button>
           </div>
@@ -123,8 +124,8 @@ export const MessageItem = memo(function MessageItem({ m, lang, isLastUser, isLa
         </div>
       )}
       {m.actions?.map((a, j) => <ActionCard key={j} a={a} lang={lang} onDecide={(d) => h.onDecide(m, j, d)} />)}
-      {!m.streaming && !m.error && body && (
-        <div className="aix-tools">
+      {!m.error && body && (
+        <div className={`aix-tools ${m.streaming ? "hold" : ""}`} aria-hidden={m.streaming || undefined}>
           <CopyBtn text={body} label={t("assistant.copy")} doneLabel={t("assistant.copied")} />
           {isLastAssistant && !busy && <button type="button" className="aix-act" onClick={h.onRegenerate} title={t("assistant.regenerate")} aria-label={t("assistant.regenerate")}><Icon name="history" size={13} /></button>}
           {m.stopped && <span className="aix-meta">{t("assistant.stopped")}</span>}

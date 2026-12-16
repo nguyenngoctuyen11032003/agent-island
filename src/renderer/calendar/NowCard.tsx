@@ -15,6 +15,8 @@ export function NowCard({ x, now, reminding, onJoin, onDismiss }: {
   const lang = useContext(LangContext);
   const live = x.start <= now && now < x.end;
   const pct = live ? Math.min(100, ((now - x.start) / Math.max(1, x.end - x.start)) * 100) : 0;
+  const title = x.title || t("calendar.untitled");
+  const sub = x.join ? SERVICE_LABEL[x.join.service] : x.location;
   const mins = live ? minutesUntil(x.end, now) : minutesUntil(x.start, now);
   const lead = live ? t("calendar.now") : `${t("calendar.startsIn")} ${mins} ${t("calendar.min")}`;
   return (
@@ -23,11 +25,11 @@ export function NowCard({ x, now, reminding, onJoin, onDismiss }: {
         <span className="cal-now-lead">{live && <span className="cal-pulse" aria-hidden="true" />}{lead}</span>
         <span className="cal-now-time">{rangeOf(x, lang)}</span>
       </div>
-      <div className="cal-now-title">{x.title || "—"}</div>
-      {(x.join || x.location) && <div className="cal-now-sub">{x.join ? SERVICE_LABEL[x.join.service] : x.location}</div>}
+      <div className="cal-now-title" title={title}>{title}</div>
+      {sub && <div className="cal-now-sub" title={sub}>{sub}</div>}
       {live && (
         <div className="cal-progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)} aria-valuetext={`${mins} ${t("calendar.min")} ${t("calendar.left")}`}>
-          <i style={{ width: `${pct}%` }} />
+          <i style={{ transform: `scaleX(${pct / 100})` }} />
         </div>
       )}
       <div className="cal-now-acts">

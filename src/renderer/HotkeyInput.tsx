@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { captureAccelerator, isModifierKey, prettyAccelerator, sameAccelerator } from "../core/hotkey";
+import { Icon } from "./icons";
+import { useRowTitle } from "./settings-ui";
 
 const isMac = navigator.platform.toLowerCase().includes("mac");
 
@@ -8,6 +10,8 @@ export function HotkeyInput({ v, onChange, vi, failed, others }: { v: string; on
   const [rec, setRec] = useState(false);
   const [held, setHeld] = useState("");
   const [err, setErr] = useState("");
+  const rowTitle = useRowTitle();
+  const name = `${vi ? "Phím tắt" : "Shortcut"}${rowTitle ? `: ${rowTitle}` : ""}`;
   // Khi đang ghi, tạm nhả phím tắt toàn cục; nhả xong (hoặc đóng trang) thì đăng ký lại.
   useEffect(() => {
     if (!rec) return;
@@ -18,8 +22,10 @@ export function HotkeyInput({ v, onChange, vi, failed, others }: { v: string; on
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (!rec) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setRec(true); } return; }
+    // Tab phải thoát được khỏi ô đang ghi (trước đây bị nuốt: bàn phím kẹt trong ô cho tới khi nhấn Esc).
+    if (e.key === "Tab") { setRec(false); setHeld(""); setErr(""); return; }
     e.preventDefault(); e.stopPropagation();
-    if (e.key === "Escape") { setRec(false); setErr(""); return; }
+    if (e.key === "Escape") { setRec(false); setHeld(""); setErr(""); return; }
     if ((e.key === "Backspace" || e.key === "Delete") && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey) { setRec(false); setErr(""); onChange(""); return; }
     const k = e.nativeEvent;
     if (isModifierKey(k.code)) { setHeld([k.ctrlKey && "Ctrl", k.altKey && "Alt", k.shiftKey && "Shift", k.metaKey && (isMac ? "⌘" : "Win")].filter(Boolean).join(" + ")); return; }
@@ -34,13 +40,13 @@ export function HotkeyInput({ v, onChange, vi, failed, others }: { v: string; on
 
   return (
     <div className="hk">
-      <div className={`hk-box ${rec ? "rec" : ""} ${clash ? "bad" : ""}`} role="button" tabIndex={0} aria-label={vi ? "Ô ghi phím tắt" : "Hotkey recorder"}
+      <div className={`hk-box ${rec ? "rec" : ""} ${clash ? "bad" : ""}`} role="button" tabIndex={0} aria-label={`${name}. ${v ? prettyAccelerator(v, isMac) : (vi ? "Chưa đặt" : "Not set")}`} aria-pressed={rec}
         onClick={() => { setRec(true); setErr(""); }} onFocus={() => undefined} onBlur={() => { setRec(false); setHeld(""); setErr(""); }}
         onKeyDown={onKeyDown} onKeyUp={onKeyUp}>
-        {rec ? <span className="hk-hint">{held || (vi ? "Nhấn tổ hợp phím…" : "Press a key combo…")}</span>
+        {rec ? <span className="hk-hint" role="status">{held || (vi ? "Nhấn tổ hợp phím…" : "Press a key combo…")}</span>
           : v ? <span className="hk-keys">{prettyAccelerator(v, isMac).split(" + ").map((p, i) => <kbd key={i}>{p}</kbd>)}</span>
             : <span className="hk-off">{vi ? "Chưa đặt — bấm để ghi" : "Not set — click to record"}</span>}
-        {v && !rec && <button className="hk-x" title={vi ? "Xóa phím tắt" : "Clear"} aria-label={vi ? "Xóa phím tắt" : "Clear"} onMouseDown={(e) => e.preventDefault()} onClick={(e) => { e.stopPropagation(); onChange(""); }}>✕</button>}
+        {v && !rec && <button type="button" className="hk-x" title={vi ? "Xóa phím tắt" : "Clear shortcut"} aria-label={`${vi ? "Xóa phím tắt" : "Clear shortcut"}${rowTitle ? `: ${rowTitle}` : ""}`} onMouseDown={(e) => e.preventDefault()} onKeyDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); onChange(""); }}><Icon name="x" size={12} /></button>}
       </div>
       {(err || clash) && <div className="hk-err" role="alert">{err || (vi ? "Không đăng ký được: phím này đang bị ứng dụng khác dùng. Hãy chọn tổ hợp khác." : "Could not register: another app uses this. Pick another combo.")}</div>}
     </div>

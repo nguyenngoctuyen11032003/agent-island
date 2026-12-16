@@ -194,7 +194,8 @@ export function Pill({ arb, sessions, dnd, now, onOpen, media, saving = false }:
           {arb.secondary ? (
             <>
               <Right a={arb.secondary} now={now} alone={false} />
-              {arb.secondary.moduleId === "media" && (volNode || ctrls)}
+              {/* Nhạc là hoạt động chính hay phụ đều có nút ⏯ ⏭ và mức âm lượng khi cuộn (trước đây nhạc chính + hoạt động phụ thì cuộn đổi âm lượng mà không hiện gì). */}
+              {mediaActive && (volNode || ctrls)}
             </>
           ) : (
             <>

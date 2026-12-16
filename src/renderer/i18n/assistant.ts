@@ -12,7 +12,7 @@ export default defineNs({
     sugg1: "Các agent của tôi đang làm gì?", sugg2: "Nhắc tôi uống nước sau 30 phút", sugg3: "Ghi chú: mai họp lúc 9h", sugg4: "Giải thích đoạn lỗi TypeScript này",
     ph: "Hỏi trợ lý…", listeningPh: "Đang nghe…", send: "Gửi", stop: "Dừng", stopping: "Đang hủy…",
     dictate: "Nói để nhập chữ (Ctrl+Shift+M)", live: "Nói chuyện trực tiếp với AI",
-    copy: "Sao chép", copied: "Đã chép", regenerate: "Tạo lại", edit: "Sửa", editing: "Đang sửa tin cuối — gửi để chạy lại", cancel: "Hủy",
+    copy: "Sao chép", copied: "Đã chép", regenerate: "Tạo lại", edit: "Sửa", editing: "Đang sửa tin cuối: gửi để chạy lại", cancel: "Hủy",
     toBottom: "Xuống cuối", thinkingNow: "Đang suy nghĩ…", thoughts: "Quá trình suy nghĩ", stopped: "Đã dừng", answeredBy: "Trả lời bởi {m}",
     tokens: "{n} token", cost: "≈ ${c}", waitingFirst: "Đang chờ câu trả lời",
     // thẻ hành động
@@ -27,8 +27,8 @@ export default defineNs({
     // lỗi theo mã
     err_not_installed: "Chưa cài {p}", err_not_logged_in: "{p} chưa đăng nhập", err_rate_limited: "Đã chạm giới hạn sử dụng", err_timeout: "Quá thời gian chờ trả lời", err_offline: "Không có kết nối mạng", err_failed: "Không trả lời được",
     hint_not_installed: "Cài {p} rồi bấm Kiểm tra lại, hoặc đặt đường dẫn trong Cài đặt › Trợ lý.", hint_not_logged_in: "Chạy “{cmd}” trong terminal rồi bấm Kiểm tra lại.", hint_rate_limited: "Đợi một lúc rồi thử lại, hoặc chuyển sang nhà cung cấp khác.", hint_timeout: "Mô hình phản hồi quá lâu. Thử lại hoặc chọn model nhanh hơn.", hint_offline: "Kiểm tra Wi-Fi/mạng rồi thử lại.", hint_failed: "Thử lại sau giây lát.",
-    act_settings: "Mở Cài đặt", act_recheck: "Kiểm tra lại", act_retry: "Thử lại", act_switch: "Thử bằng {p}",
-    offline: "Đang ngoại tuyến — câu hỏi sẽ không gửi được cho tới khi có mạng.",
+    errDetails: "Chi tiết lỗi", act_settings: "Mở Cài đặt", act_recheck: "Kiểm tra lại", act_retry: "Thử lại", act_switch: "Thử bằng {p}",
+    offline: "Đang ngoại tuyến: câu hỏi sẽ không gửi được cho tới khi có mạng.",
     unavailable: "Tính năng này cần bản cập nhật nhà cung cấp, hiện chưa khả dụng.", sendFailed: "Không gửi được",
     // tự động chọn model
     autoTo: "Tự động → {m}", why_short: "câu ngắn", why_code: "có code", why_analysis: "cần phân tích", why_general: "câu thường", override: "Đổi",
@@ -42,7 +42,7 @@ export default defineNs({
     s_timeout: "Thời gian chờ tối đa", s_timeoutDesc: "Dừng câu trả lời nếu quá lâu không có phản hồi.",
     s_needProvider: "Mục này cần bản cập nhật nhà cung cấp (đang chờ) để lưu.",
     s_clear: "Xóa lịch sử trò chuyện", s_clearDesc: "Xóa mọi cuộc trò chuyện đã lưu trên máy này. Không hoàn tác được.", s_clearBtn: "Xóa lịch sử", s_clearSure: "Bấm lại để xóa", s_cleared: "Đã xóa {n} cuộc trò chuyện.",
-    s_pins: "Model đã ghim", s_noPins: "Chưa ghim model nào — ghim trong ô chọn model của khung chat.", s_seconds: "giây",
+    s_pins: "Model đã ghim", s_noPins: "Chưa ghim model nào. Ghim trong ô chọn model của khung chat.", s_seconds: "giây",
   },
   en: {
     newChat: "New chat", history: "Chat history", closeHistory: "Close history", expand: "Expand", shrink: "Shrink", search: "Search chats…",
@@ -53,7 +53,7 @@ export default defineNs({
     sugg1: "What are my agents doing?", sugg2: "Remind me to drink water in 30 minutes", sugg3: "Note: meeting tomorrow at 9", sugg4: "Explain this TypeScript error",
     ph: "Ask the assistant…", listeningPh: "Listening…", send: "Send", stop: "Stop", stopping: "Stopping…",
     dictate: "Dictate (Ctrl+Shift+M)", live: "Talk live with AI",
-    copy: "Copy", copied: "Copied", regenerate: "Regenerate", edit: "Edit", editing: "Editing your last message — send to run it again", cancel: "Cancel",
+    copy: "Copy", copied: "Copied", regenerate: "Regenerate", edit: "Edit", editing: "Editing your last message: send to run it again", cancel: "Cancel",
     toBottom: "Jump to latest", thinkingNow: "Thinking…", thoughts: "Thought process", stopped: "Stopped", answeredBy: "Answered by {m}",
     tokens: "{n} tokens", cost: "≈ ${c}", waitingFirst: "Waiting for the reply",
     proposed: "Proposed", confirm: "Confirm", skip: "Skip", pending: "Waiting for you", done: "Done", dismissed: "Skipped", failed: "Could not run",
@@ -65,8 +65,8 @@ export default defineNs({
     noCli: "Claude CLI not found. Install Claude Code or switch to an API key in Settings.", noKey: "No API key yet. Add one in Settings › Assistant.",
     err_not_installed: "{p} is not installed", err_not_logged_in: "{p} is not signed in", err_rate_limited: "Usage limit reached", err_timeout: "The reply timed out", err_offline: "No network connection", err_failed: "Could not answer",
     hint_not_installed: "Install {p} and press Check again, or set its path in Settings › Assistant.", hint_not_logged_in: "Run “{cmd}” in a terminal, then press Check again.", hint_rate_limited: "Wait a bit and retry, or switch to the other provider.", hint_timeout: "The model took too long. Retry or pick a faster model.", hint_offline: "Check your Wi-Fi/network and retry.", hint_failed: "Try again in a moment.",
-    act_settings: "Open Settings", act_recheck: "Check again", act_retry: "Retry", act_switch: "Try with {p}",
-    offline: "You are offline — questions cannot be sent until the network is back.",
+    errDetails: "Error details", act_settings: "Open Settings", act_recheck: "Check again", act_retry: "Retry", act_switch: "Try with {p}",
+    offline: "You are offline: questions cannot be sent until the network is back.",
     unavailable: "This needs a newer provider update and is not available yet.", sendFailed: "Could not send",
     autoTo: "Auto → {m}", why_short: "short question", why_code: "contains code", why_analysis: "needs analysis", why_general: "general question", override: "Change",
     switchAsk: "{from} is not ready. Send with {to}?", switchYes: "Send with {to}", switchNo: "Cancel",
@@ -78,6 +78,6 @@ export default defineNs({
     s_timeout: "Maximum wait", s_timeoutDesc: "Stop a reply that takes too long without output.",
     s_needProvider: "Saving this needs the provider update (pending).",
     s_clear: "Clear chat history", s_clearDesc: "Delete every saved conversation on this PC. Cannot be undone.", s_clearBtn: "Clear history", s_clearSure: "Click again to delete", s_cleared: "Deleted {n} conversations.",
-    s_pins: "Pinned models", s_noPins: "No pinned models — pin them from the model picker in the chat.", s_seconds: "s",
+    s_pins: "Pinned models", s_noPins: "No pinned models. Pin them from the model picker in the chat.", s_seconds: "s",
   },
 });

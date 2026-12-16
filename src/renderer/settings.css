@@ -186,7 +186,7 @@ body.glass .card-box { background: var(--fill); box-shadow: inset 0 1px 0 var(--
 .nav { border-radius: 12px; transition: background .15s, color .15s; }
 .nav.on, body.glass .nav.on { background: var(--fill); box-shadow: inset 0 1px 0 var(--hi), 0 0 0 1px var(--rim), 0 4px 12px rgba(0,0,0,.18); }
 .nav.on svg { color: #8fb8ff; filter: drop-shadow(0 0 6px rgba(120,170,255,.45)); }
-.logo { filter: drop-shadow(0 2px 8px rgba(100,150,255,.35)); }
+.logo { filter: drop-shadow(-2px 2px 6px rgba(79,240,255,.3)) drop-shadow(2px 2px 6px rgba(255,106,200,.24)); }
 /* Nút: kính bóng; nút chính: giọt trắng chữ tối */
 .sc button:not(.tg) { border-radius: 999px; border: 1px solid var(--rim); background: var(--fill); box-shadow: inset 0 1px 0 var(--hi), 0 2px 8px rgba(0,0,0,.16); padding: 0 14px; font-weight: 500; transition: transform .14s cubic-bezier(.2,.8,.2,1), filter .18s; }
 .sc button:not(.tg):hover { background: linear-gradient(180deg, rgba(255,255,255,.12), rgba(255,255,255,.05)); }
@@ -217,7 +217,7 @@ body.glass .card-box { background: var(--fill); box-shadow: inset 0 1px 0 var(--
 .app-ic svg { filter: drop-shadow(0 1px 1px rgba(0,0,0,.25)); }
 .srow:has(.app-ic) { justify-content: flex-start; gap: 14px; }
 .srow:has(.app-ic) .sc { margin-left: auto; }
-.app-ic.logo-ic { background: none; padding: 0; overflow: hidden; border-radius: 50%; box-shadow: 0 0 0 1px rgba(255,255,255,.12), 0 3px 10px rgba(74,163,255,.3); }
+.app-ic.logo-ic { background: none; padding: 0; overflow: hidden; border-radius: 50%; box-shadow: 0 0 0 1px rgba(255,255,255,.12), -3px 3px 10px rgba(79,240,255,.26), 3px 3px 10px rgba(255,106,200,.22); }
 .app-ic.logo-ic img { width: 100%; height: 100%; display: block; }
 .logo { border-radius: 50%; }
 
@@ -277,3 +277,95 @@ body.glass .card-box { background: var(--fill); box-shadow: inset 0 1px 0 var(--
 .tabs-editor .te-move { width: 28px; height: 26px; padding: 0; border-radius: 8px; font-size: 14px; line-height: 1; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.08); color: inherit; }
 .tabs-editor .te-move:not(:disabled):hover { background: rgba(255,255,255,.14); }
 .tabs-editor .te-move:disabled { opacity: .3; cursor: default; }
+
+/* ===== v5: rà soát độ hoàn thiện (trạng thái, bàn phím, cửa sổ hẹp) ===== */
+/* Nút bị khóa phải trông bị khóa ở mọi nơi (trước đây chỉ nút trong .sc). */
+button:disabled { opacity: .5; cursor: default; }
+.sc button:not(.tg):disabled:hover { background: var(--fill); filter: none; }
+.sc button.pri:disabled:hover { background: var(--gloss); }
+.tg { cursor: pointer; } .tg:disabled { opacity: .45; cursor: default; }
+.spin { display: inline-block; flex: none; }
+/* Chữ phụ đủ tương phản (tối thiểu 4.5:1 trên nền thẻ). */
+.ver { color: #85858f; }
+.hk-off { color: #9a9aa6; }
+/* Thanh bên: danh sách trang tự cuộn khi cửa sổ thấp, phiên bản luôn ở đáy. */
+.side { overflow: hidden; }
+.side nav { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; margin: 0 -4px; padding: 2px 4px; scrollbar-width: none; }
+.side nav::-webkit-scrollbar { display: none; }
+.nav { flex: none; }
+.nav .nav-t { flex: 1; min-width: 0; }
+.ver { flex: none; margin-top: 0; }
+@media (max-width: 820px) {
+  /* Sửa lỗi: quy tắc cũ `.nav span { display: none }` ẩn luôn ô icon, thanh bên hẹp chỉ còn các ô trống. */
+  .nav > .nav-ic { display: inline-flex; }
+  .nav { width: 36px; margin: 0 auto; }
+}
+@media (max-height: 520px) {
+  .side { padding: 8px 10px; gap: 6px; } .brand { padding-top: 0; padding-bottom: 0; }
+  .nav { height: 30px; } .nav-ic { width: 22px; height: 22px; border-radius: 6px; } .ver { display: none; }
+  .pane { padding-top: 16px; }
+}
+/* Tiêu điểm bàn phím nhìn thấy được trên mọi điều khiển. */
+.sl input[type=range]:focus { box-shadow: none; }
+.sl input[type=range]:focus-visible { outline: 2px solid #7c8cff; outline-offset: 5px; }
+.nav:focus-visible { outline-offset: -2px; }
+.hk-x { display: inline-grid; place-items: center; width: 22px; height: 22px; padding: 0; flex: none; }
+.hk-x:focus-visible { outline: 2px solid #7c8cff; outline-offset: 1px; }
+.hk-hint { white-space: nowrap; }
+/* Hàng ghi chú: không phải tên cài đặt nên không in đậm. */
+.srow.note { min-height: 0; padding-top: 10px; padding-bottom: 10px; }
+.srow.note .st { font-size: 12px; font-weight: 400; color: #a4a4ae; line-height: 1.45; }
+/* Tên hàng dài (đường dẫn dự án) xuống dòng được thay vì đẩy điều khiển ra ngoài. */
+.st, .sd { overflow-wrap: anywhere; }
+.sc { min-width: 0; }
+.sc > .ok, .sc > .err, .sc > .muted { font-size: 12.5px; text-align: right; }
+/* Hàng xếp dọc: ô nhập chiếm hết chiều ngang. */
+.sfull { min-width: 0; }
+.sfull > input:not([type=checkbox]):not([type=range]) { width: 100%; }
+.sfull > input + * { margin-top: 8px; }
+.inline > input { flex: 1 1 150px; }
+/* Nhãn lỗi của tính năng: biểu tượng vẽ, xuống dòng gọn. */
+.badge.err { display: inline-flex; align-items: center; gap: 5px; vertical-align: middle; border-radius: 8px; padding: 2px 8px; overflow-wrap: anywhere; }
+.badge.err svg { flex: none; }
+.stx > .sd > .badge.err:only-child { margin-left: 0; }
+/* Thông báo đầu trang: chữ + nút đóng. */
+.msg { display: flex; align-items: flex-start; gap: 10px; cursor: default; word-break: normal; overflow-wrap: anywhere; box-sizing: border-box; border-radius: 12px; }
+.msg-t { flex: 1; min-width: 0; }
+.msg-x { flex: none; display: inline-grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: #9db4cc; }
+.msg-x:hover { background: rgba(255,255,255,.1); color: #fff; }
+/* Nút xác nhận hai bước: lần bấm thứ hai hiện rõ là hành động nguy hiểm. */
+.sc button.armed:not(.tg), button.armed { color: #fff; background: #b3393b; border-color: transparent; box-shadow: 0 2px 10px rgba(179,57,59,.35); }
+.sc button.armed:not(.tg):hover, button.armed:hover { background: #c64446; }
+/* Tiến độ tải. */
+.prog { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.prog-t { display: flex; justify-content: space-between; gap: 12px; font-size: 12px; color: #a4a4ae; }
+.prog-l { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prog-t b { flex: none; font-weight: 600; color: #e6e6ea; font-variant-numeric: tabular-nums; }
+.prog-bar { display: block; height: 6px; border-radius: 3px; background: rgba(255,255,255,.08); overflow: hidden; }
+.prog-bar i { display: block; height: 100%; border-radius: 3px; background: #4aa3ff; transform-origin: left center; transition: transform .2s ease-out; }
+.srow.prog-row { min-height: 0; }
+.wz .prog { margin: 10px 0 4px; }
+/* Thử mic: hàng nút không tràn ở cửa sổ hẹp. */
+.mt-row { flex-wrap: wrap; }
+.mictest button { cursor: pointer; }
+/* Hướng dẫn làm quen. */
+.wz-count { color: #85858f; font-size: 12px; font-variant-numeric: tabular-nums; }
+.wz-msg { overflow-wrap: anywhere; }
+.wz .big:disabled { opacity: .5; }
+.wz .step-card .row button { height: 32px; padding: 0 14px; border-radius: 999px; }
+.wz-keys { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
+.wz-keys li { display: flex; align-items: center; gap: 10px; font-size: 12.5px; color: #b4b4bd; }
+.wz-keys .kbd { flex: none; min-width: 118px; box-sizing: border-box; text-align: center; white-space: nowrap; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
+.chips button { display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--rim); background: var(--fill); font-size: 12.5px; transition: background-color .15s ease-out, color .15s ease-out; }
+.chips button.on { color: #0b0b10; background: var(--gloss); border-color: transparent; font-weight: 600; }
+.feat .tg { align-self: center; }
+@media (prefers-reduced-motion: reduce) {
+  .wave.on i, .wz-scroll > .wz-in { animation: none; }
+  .nav, .theme, .themes.v2 .theme, .srow, .prog-bar i, .chips button, .sc button:not(.tg), .sl input[type=range]::-webkit-slider-thumb, .wz-dots i, .gp-island { transition: none; }
+  .theme:hover, .themes.v2 .theme:hover, .themes.v2 .theme:active, .nav:active, .sc button:not(.tg):active:not(:disabled) { transform: none; }
+}
+/* Thông báo kết quả luôn nằm trong tầm mắt: nút bấm thường ở giữa/cuối trang, thông báo cũ nằm đầu trang nên bị cuộn khuất. */
+.pane > .msg { position: sticky; top: 10px; z-index: 5; box-shadow: 0 8px 24px rgba(0,0,0,.45); }
+/* Mục đang chọn: icon trắng trên ô màu (quy tắc cũ tô xanh nhạt lên nền gradient nên icon bị chìm). */
+.nav.on .nav-ic svg { color: #fff; filter: drop-shadow(0 1px 1px rgba(0,0,0,.25)); }

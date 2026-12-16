@@ -1,8 +1,8 @@
-import { forwardRef, useImperativeHandle, useLayoutEffect, useRef } from "react";
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef } from "react";
 import { useT } from "../i18n";
 import { Icon } from "../icons";
 import { Wave } from "../Wave";
-import { fitHeight, shouldSubmit } from "./compose-keys";
+import { fitHeight, shouldSubmit, widthChanged } from "./compose-keys";
 
 export interface ComposerHandle { focus(toEnd: boolean): void }
 
@@ -16,11 +16,22 @@ export const Composer = forwardRef<ComposerHandle, {
   const ta = useRef<HTMLTextAreaElement>(null);
   useImperativeHandle(ref, () => ({ focus: (toEnd) => { const el = ta.current; if (!el) return; el.focus({ preventScroll: true }); if (toEnd) el.setSelectionRange(el.value.length, el.value.length); } }), []);
   // Tự giãn theo nội dung (cả khi chữ được điền từ ngoài: đọc chính tả, sửa tin cuối).
-  useLayoutEffect(() => {
+  const fit = useCallback(() => {
     const el = ta.current; if (!el) return;
     el.style.height = "auto";
     el.style.height = `${fitHeight(el.scrollHeight, 22, maxH)}px`;
-  }, [text, maxH]);
+  }, [maxH]);
+  useLayoutEffect(fit, [text, fit]);
+  // Chiều rộng đổi (island đang mở ra, bật/tắt khung rộng): số dòng đổi theo nên phải đo lại. Lúc dựng lần đầu ô còn rất hẹp,
+  // chữ gợi ý bị xuống dòng → scrollHeight lớn → ô nhập kẹt ở chiều cao tối đa cho tới khi người dùng gõ chữ.
+  useEffect(() => {
+    const el = ta.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    let w = el.clientWidth;
+    const ro = new ResizeObserver(() => { if (widthChanged(w, el.clientWidth)) { w = el.clientWidth; fit(); } });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [fit]);
   return (
     <div className={`ai-compose aix-compose ${busy ? "busy" : ""} ${dictating ? "rec" : ""}`}>
       <textarea ref={ta} className="ai-input" rows={1} value={text} placeholder={dictating ? t("assistant.listeningPh") : t("assistant.ph")} onPointerDown={grab} aria-label={t("assistant.ph")}

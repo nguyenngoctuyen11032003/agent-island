@@ -1,9 +1,10 @@
+// Thứ tự import ở đây chính là thứ tự nạp CSS: island.css (nền) -> CSS do component tự import
+// (shelf.css) -> CSS riêng của từng tính năng. Giữ island.css ở dòng đầu.
+import "./island.css";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { ErrorBoundary } from "./ErrorBoundary";
-import "./island.css";
-
-// CSS riêng của từng tính năng (src/renderer/styles/<ns>.css), nạp sau island.css.
-import.meta.glob("./styles/*.css", { eager: true });
+// CSS riêng của từng tính năng: phải import SAU island.css (xem feature-styles.ts).
+import "./feature-styles";
 
 createRoot(document.getElementById("root")!).render(<ErrorBoundary island><App /></ErrorBoundary>);

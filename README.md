@@ -247,7 +247,7 @@ Quy trình đầy đủ ở `docs/releases/PROCESS.md`:
 
 Build trên máy:
 ```sh
-npm run icon     # sinh lại build/icon.ico từ build/icon.png (đã có sẵn trong repo)
+npm run icon     # sinh lại toàn bộ icon/logo (build/icon.*, build/logo*.svg, build/tray, src/renderer/logo.png) từ scripts/make-icon.mjs
 npm run dist     # electron-builder: NSIS → release/Agent-Island-Setup-X.Y.Z.exe
 ```
 Trình cài 0.1.0 dựng trên máy khoảng 104 MB, chưa ký số.

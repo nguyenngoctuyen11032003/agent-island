@@ -74,3 +74,6 @@ export function findModel(models: ModelInfo[], ref: ModelRef | null | undefined)
 export function togglePin(pins: string[], key: string, max = 8): string[] {
   return pins.includes(key) ? pins.filter((k) => k !== key) : [key, ...pins].slice(0, max);
 }
+
+/** Chiều cao tối đa của popover chọn model theo chỗ trống bên dưới nút (px): chừa 6px tới đáy, không dưới 150, không quá 420. */
+export const popMaxHeight = (room: number): number => Math.max(150, Math.min(Math.floor(room) - 6, 420));

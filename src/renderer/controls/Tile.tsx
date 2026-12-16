@@ -11,7 +11,7 @@ export function Tile({ title, sub, on, busy, disabled, icon, expanded, listId, o
       <button type="button" className="ctl-tile-main" role="switch" aria-checked={on} aria-busy={busy || undefined} disabled={disabled}
         onClick={onToggle} title={toggleLabel} aria-label={`${title}: ${sub}`}>
         <span className="ctl-tile-ic">{icon}</span>
-        <span className="ctl-tile-txt"><b>{title}</b><small>{sub}</small></span>
+        <span className="ctl-tile-txt"><b>{title}</b><small title={sub}>{sub}</small></span>
       </button>
       <button type="button" className={`ctl-tile-more ${expanded ? "open" : ""}`} aria-expanded={expanded} aria-controls={listId} onClick={onExpand} title={expandLabel} aria-label={`${title}: ${expandLabel}`}>
         <ChevIcon />

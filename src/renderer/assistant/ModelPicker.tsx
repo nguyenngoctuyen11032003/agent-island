@@ -4,12 +4,14 @@ import type { Effort, ModelInfo, ProviderId } from "../../core/provider-types";
 import { useT } from "../i18n";
 import { Icon } from "../icons";
 import { fmt, type ProvidersState } from "./hooks";
-import { filterModels, fold, groupModels, isValidModelId, modelKey, providerState, sameModel, shortName, togglePin, usable, type ModelChoice, type ProviderState } from "./models";
+import { filterModels, fold, groupModels, isValidModelId, modelKey, popMaxHeight, providerState, sameModel, shortName, togglePin, usable, type ModelChoice, type ProviderState } from "./models";
 import type { AssistantPrefs } from "./prefs";
 import { ProviderIcon, StatusDot } from "./ProviderIcon";
 
 import { LOGIN_CMD } from "./errors";
 const SPRING = { type: "spring" as const, stiffness: 560, damping: 40, mass: 0.9 };
+// Đóng bằng tween ngắn: lò xo phải "lắng" xong mới gỡ popover khỏi DOM (~0,4 s), trong lúc đó nó vẫn che và chặn bấm khung chat.
+const EXIT = { duration: 0.12, ease: "easeOut" as const };
 
 type Opt = { kind: "auto" } | { kind: "model"; m: ModelInfo };
 
@@ -50,17 +52,28 @@ export function ModelPicker({ choice, onChoose, effort, onEffort, prov, prefs, u
     const id = setTimeout(() => searchRef.current?.focus(), 30);
     return () => { clearTimeout(id); btnRef.current?.focus({ preventScroll: true }); };
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
-  // Cao tối đa = min(nửa island, phần còn lại tới đáy khung trợ lý): không che quá nửa, không bị thanh dưới cắt mất chân popover.
+  // Bấm ra ngoài popover (khung tin nhắn, ô nhập…): đóng. Trước đây chỉ Esc / chọn model mới đóng được nên popover che mất câu trả lời.
+  useEffect(() => {
+    if (!open) return;
+    const h = (e: PointerEvent) => {
+      const el = e.target as Node | null;
+      if (el && (popRef.current?.contains(el) || btnRef.current?.contains(el))) return;
+      setOpen(false);
+    };
+    document.addEventListener("pointerdown", h, true);
+    return () => document.removeEventListener("pointerdown", h, true);
+  }, [open, setOpen]);
+  // Cao tối đa = phần còn lại tới đáy khung trợ lý (trần 420px): không bị thanh dưới cắt mất chân popover. Trước đây còn bị kẹp
+  // ở nửa island nên khung thường chỉ lộ 2 model rưỡi, phải cuộn mới thấy nhà cung cấp thứ hai.
   useLayoutEffect(() => {
     const pop = popRef.current;
     if (!open || !pop) return;
     const fit = () => {
       const root = pop.closest(".aix")?.getBoundingClientRect();
-      const island = pop.closest(".island")?.getBoundingClientRect();
       if (!root) return;
-      const room = root.bottom - pop.getBoundingClientRect().top - 6;
-      const half = (island?.height ?? root.height) * 0.5;
-      pop.style.maxHeight = `${Math.max(150, Math.min(room, half, 420))}px`;
+      // offsetTop: không dính transform của hoạt ảnh mở (getBoundingClientRect lúc này đang lệch -6px và co 0.97).
+      const top = (pop.offsetParent?.getBoundingClientRect().top ?? root.top) + pop.offsetTop;
+      pop.style.maxHeight = `${popMaxHeight(root.bottom - top)}px`;
     };
     fit();
     window.addEventListener("resize", fit);
@@ -120,7 +133,7 @@ export function ModelPicker({ choice, onChoose, effort, onEffort, prov, prefs, u
       <AnimatePresence>
         {open && (
           <motion.div ref={popRef} className="aix-pop" role="dialog" aria-modal="true" aria-label={t("models.list")} onKeyDown={onKey}
-            initial={reduce ? false : { opacity: 0, y: -6, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={reduce ? { opacity: 0 } : { opacity: 0, y: -4, scale: 0.98 }} transition={reduce ? { duration: 0 } : SPRING}>
+            initial={reduce ? false : { opacity: 0, y: -6, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={reduce ? { opacity: 0 } : { opacity: 0, y: -4, scale: 0.98, transition: EXIT }} transition={reduce ? { duration: 0 } : SPRING}>
             <input ref={searchRef} className="aix-pop-search" value={q} placeholder={t("models.search")} onChange={(e) => { setQ(e.target.value); setActive(0); }} onKeyDown={onSearchKey}
               role="combobox" aria-expanded="true" aria-controls={`${uid}-list`} aria-activedescendant={opts.length ? `${uid}-o${active}` : undefined} aria-autocomplete="list" spellCheck={false} />
             <div className="aix-pop-list" id={`${uid}-list`} role="listbox" ref={listRef} aria-label={t("models.list")}>

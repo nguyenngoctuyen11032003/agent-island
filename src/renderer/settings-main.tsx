@@ -1,9 +1,10 @@
+// Thứ tự import ở đây chính là thứ tự nạp CSS: settings.css (nền) -> CSS do component tự import
+// (updates.css) -> CSS riêng của từng tính năng. Giữ settings.css ở dòng đầu.
+import "./settings.css";
 import { createRoot } from "react-dom/client";
 import { Settings } from "./Settings";
 import { ErrorBoundary } from "./ErrorBoundary";
-import "./settings.css";
-
-// CSS riêng của từng tính năng (src/renderer/styles/<ns>.css) cũng dùng cho trang Cài đặt của tính năng đó.
-import.meta.glob("./styles/*.css", { eager: true });
+// CSS riêng của từng tính năng cũng dùng cho trang Cài đặt của tính năng đó: import SAU settings.css.
+import "./feature-styles";
 
 createRoot(document.getElementById("root")!).render(<ErrorBoundary><Settings /></ErrorBoundary>);

@@ -29,8 +29,8 @@ export function ReminderNotice({ a, now, onOpen }: { a: Activity; now: number; o
       <div className="notice-row">
         <span className={`gicon ${a.summary.tone ?? ""}`}><Icon name={a.summary.icon} size={18} /></span>
         <div className="grow">
-          <div className="title">{a.summary.text}</div>
-          {a.summary.sub && <div className="sub">{a.summary.sub}</div>}
+          <div className="title" title={a.summary.text}>{a.summary.text}</div>
+          {a.summary.sub && <div className="sub" title={a.summary.sub}>{a.summary.sub}</div>}
         </div>
         {a.summary.countdownTo && <span className="time"><Countdown to={a.summary.countdownTo} now={now} /></span>}
         {r?.join && (
@@ -39,7 +39,7 @@ export function ReminderNotice({ a, now, onOpen }: { a: Activity; now: number; o
           </button>
         )}
         {r && (
-          <button className="icon-btn round" title={t("calendar.dismiss")} aria-label={t("calendar.dismiss")} onClick={stop(() => { void cal.dismiss(r.key); })}>
+          <button className="icon-btn round" title={t("calendar.dismiss")} aria-label={t("calendar.dismiss")} onClick={stop(() => { void cal.dismiss(r.key).catch(() => {}); })}>
             <Icon name="x" size={13} />
           </button>
         )}

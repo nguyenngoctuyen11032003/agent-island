@@ -46,9 +46,11 @@ export function noticeModel(s: UpdateStatusView): NoticeModel {
 }
 
 export function formatBytes(n: number): string {
+  if (!Number.isFinite(n) || n < 0) return "0 B";
   if (n < 1024) return `${n} B`;
   if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
-  return `${(n / 1024 / 1024).toFixed(1)} MB`;
+  if (n < 1024 * 1024 * 1024) return `${(n / 1024 / 1024).toFixed(1)} MB`;
+  return `${(n / 1024 / 1024 / 1024).toFixed(2)} GB`;
 }
 
 const LABEL: Record<ActionId, Key> = { check: "updates.check", download: "updates.download", retry: "updates.retry", install: "updates.install", later: "updates.later" };
@@ -68,7 +70,7 @@ export function UpdateNotice({ status, t, lang, onAction, compact }: UpdateNotic
   return (
     <div className={`upd-card upd-${m.tone}${compact ? " upd-compact" : ""}`} role="status" aria-live="polite" aria-busy={m.busy || undefined}>
       <div className="upd-head">
-        <span className="upd-dot" aria-hidden />
+        <span className="upd-dot" aria-hidden="true" />
         <div className="upd-tx">
           <div className="upd-title">{t(m.title)}{m.version && <b className="upd-ver">{m.version}</b>}</div>
           {m.body && <div className="upd-sub">{t(m.body)}</div>}
@@ -86,7 +88,7 @@ export function UpdateNotice({ status, t, lang, onAction, compact }: UpdateNotic
           <i style={{ transform: `scaleX(${m.progress})` }} />
         </div>
       )}
-      {pct !== undefined && status.state === "downloading" && <div className="upd-sub upd-num">{formatBytes(status.received)} / {formatBytes(status.total)} · {pct}%</div>}
+      {pct !== undefined && status.state === "downloading" && <div className="upd-sub upd-num">{status.total > 0 ? `${formatBytes(status.received)} / ${formatBytes(status.total)} · ${pct}%` : formatBytes(status.received)}</div>}
       {!compact && status.state === "available" && status.notes && (
         <details className="upd-notes"><summary>{t("updates.notes")}</summary><pre>{status.notes}</pre></details>
       )}

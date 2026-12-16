@@ -7,8 +7,9 @@ export function MicSelect({ value, onChange, vi }: { value: string; onChange(v: 
   useEffect(() => {
     const load = () => void listMics().then(setMics, () => setMics([]));
     load();
-    navigator.mediaDevices.addEventListener("devicechange", load);
-    return () => navigator.mediaDevices.removeEventListener("devicechange", load);
+    const md = navigator.mediaDevices as MediaDevices | undefined;
+    md?.addEventListener("devicechange", load);
+    return () => md?.removeEventListener("devicechange", load);
   }, []);
   const missing = value && !mics.some((m) => m.label === value);
   return (
@@ -43,13 +44,18 @@ export function MicTest({ mic, noise, vi, ready }: { mic: string; noise: boolean
     catch { setRes({ ok: false, heard: false, message: vi ? "Không mở được mic. Kiểm tra Windows › Quyền riêng tư › Micro." : "Couldn't open the mic. Check Windows › Privacy › Microphone." }); return; }
     h.current = handle; setPhase("rec");
     const rec = await handle.done;
-    h.current = null;
+    h.current = null; setLevel(0);
     if (!rec) { setPhase("idle"); return; }
     setUrl(URL.createObjectURL(new Blob([rec.wav], { type: "audio/wav" })));
     if (!rec.heard) { setPhase("idle"); setRes({ ok: true, heard: false, text: "" }); return; }
     setPhase("work");
-    const r = await window.island.invoke<TranscribeReply>("voice:transcribe", rec.wav);
-    setPhase("idle"); setRes({ ...r, heard: true });
+    // Kênh nhận dạng lỗi (tiến trình whisper chết…): trước đây nút kẹt mãi ở "Đang nhận dạng…".
+    try {
+      const r = await window.island.invoke<TranscribeReply>("voice:transcribe", rec.wav);
+      setRes({ ...r, heard: true });
+    } catch (e) {
+      setRes({ ok: false, heard: true, message: String((e as Error)?.message ?? e) });
+    } finally { setPhase("idle"); }
   };
   const play = () => { if (!url) return; audio.current?.pause(); audio.current = new Audio(url); void audio.current.play(); };
 
@@ -61,19 +67,20 @@ export function MicTest({ mic, noise, vi, ready }: { mic: string; noise: boolean
     <div className="mictest">
       <div className="mt-row">
         {phase === "rec"
-          ? <button className="pri" onClick={() => h.current?.stop()}>{vi ? "Dừng" : "Stop"}</button>
+          ? <button type="button" className="pri" onClick={() => h.current?.stop()}>{vi ? "Dừng" : "Stop"}</button>
           : <button className="pri" disabled={!ready || phase === "work"} onClick={() => void start()}>{phase === "work" ? (vi ? "Đang nhận dạng…" : "Recognizing…") : (vi ? "Thử mic" : "Test mic")}</button>}
         <div className="mt-meter" role="meter" aria-label={vi ? "Mức âm" : "Level"} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(level * 100)}><i style={{ width: `${Math.round(level * 100)}%` }} /></div>
         {url && phase === "idle" && <button onClick={play}>{vi ? "Nghe lại" : "Play back"}</button>}
       </div>
-      {phase === "rec" && <div className="muted mt-note">{vi ? "Nói một câu, ví dụ “Nhắc tôi ba giờ chiều mai họp nhóm”. Tự dừng khi bạn ngừng nói." : "Say a sentence. It stops when you stop talking."}</div>}
+      {!ready && phase === "idle" && !res && <div className="muted mt-note">{vi ? "Cần tải nhận dạng giọng nói ở trên trước khi thử." : "Download speech recognition above before testing."}</div>}
+      {phase === "rec" && <div className="muted mt-note" role="status">{vi ? "Nói một câu, ví dụ “Nhắc tôi ba giờ chiều mai họp nhóm”. Tự dừng khi bạn ngừng nói." : "Say a sentence. It stops when you stop talking."}</div>}
       {res?.ok && res.text && (
-        <div className="mt-out">
+        <div className="mt-out" role="status">
           <q>{res.text}</q>
           <span className="muted">{res.model} · {res.gpu ? "GPU" : "CPU"} · {((res.ms ?? 0) / 1000).toFixed(1).replace(".", vi ? "," : ".")} s</span>
         </div>
       )}
-      {hint && <div className={res?.ok ? "muted mt-note" : "err mt-note"}>{hint}</div>}
+      {hint && <div className={res?.ok ? "muted mt-note" : "err mt-note"} role={res?.ok ? "status" : "alert"}>{hint}</div>}
     </div>
   );
 }

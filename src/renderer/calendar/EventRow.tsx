@@ -15,6 +15,8 @@ export function EventRow({ x, now, open, onToggle, onJoin, calName }: {
   const id = useId();
   const live = !x.allDay && x.start <= now && now < x.end;
   const past = x.end <= now;
+  const title = x.title || t("calendar.untitled");
+  const sub = x.join ? SERVICE_LABEL[x.join.service] : x.location;
   return (
     <li className={`cal-row${live ? " is-live" : ""}${past ? " is-past" : ""}${open ? " is-open" : ""}`} style={{ ["--cal-c" as string]: x.color }}>
       <div className="cal-row-main">
@@ -22,12 +24,12 @@ export function EventRow({ x, now, open, onToggle, onJoin, calName }: {
           <span className="cal-when">{x.allDay ? t("calendar.allDay") : timeOf(x.start, lang)}</span>
           <span className="cal-dot" aria-hidden="true" />
           <span className="cal-what">
-            <span className="cal-title">{x.title || "—"}</span>
-            {(x.location || x.join) && <span className="cal-sub">{x.join ? SERVICE_LABEL[x.join.service] : x.location}</span>}
+            <span className="cal-title" title={title}>{title}</span>
+            {sub && <span className="cal-sub" title={sub}>{sub}</span>}
           </span>
         </button>
         {x.join && !past && (
-          <button className="cal-join-ic" onClick={() => onJoin(x.key)} aria-label={`${t("calendar.join")}: ${x.title}`} title={t("calendar.join")}>
+          <button className="cal-join-ic" onClick={() => onJoin(x.key)} aria-label={`${t("calendar.join")}: ${title}`} title={t("calendar.join")}>
             <Icon name="camera" size={14} />
           </button>
         )}
@@ -35,9 +37,11 @@ export function EventRow({ x, now, open, onToggle, onJoin, calName }: {
       <AnimatePresence initial={false}>
         {open && (
           <motion.div id={id} className="cal-detail" role="region" aria-label={t("calendar.details")}
-            initial={reduce ? false : { height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={reduce ? { opacity: 0 } : { height: 0, opacity: 0 }}
-            transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 560, damping: 40, mass: 0.9 }}>
+            // Chỉ mờ dần (opacity): cửa sổ dựng bằng CPU nên không kéo giãn chiều cao theo từng khung hình.
+            initial={reduce ? false : { opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0 } }}
+            transition={reduce ? { duration: 0 } : { duration: 0.16, ease: "easeOut" }}>
             <dl>
+              {title.length > 40 && <><dt>{t("calendar.event")}</dt><dd>{title}</dd></>}
               <dt>{t("calendar.time")}</dt><dd>{x.allDay ? t("calendar.allDay") : rangeOf(x, lang)}</dd>
               {x.location && <><dt>{t("calendar.where")}</dt><dd>{x.location}</dd></>}
               {calName && <><dt>{t("calendar.source")}</dt><dd>{calName}</dd></>}
