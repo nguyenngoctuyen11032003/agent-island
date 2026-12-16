@@ -1,4 +1,5 @@
 import { execFile, spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { Readable } from "node:stream";
@@ -18,8 +19,11 @@ export const TTS_DIR = join(DATA_DIR, "tts");
 const PIPER_URL = "https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_windows_amd64.zip";
 const PIPER_SHA = "f3c58906402b24f3a96d92145f58acba6d86c9b5db896d207f78dc80811efcea";
 const VOICE = "vi_VN-vais1000-medium";
-const VOICE_BASE = "https://huggingface.co/rhasspy/piper-voices/resolve/main/vi/vi_VN/vais1000/medium/";
-const VOICE_SHA = "0567643f67b8329a46b3f0b549befc58e1e7e21ef558677768068d23a41d8471";
+// Ghim thẻ v1.0.0: bản trên nhánh main đã huấn luyện lại cho Piper 1.5 (âm vị nhiều ký tự, "vowel_clusters"),
+// piper.exe 2023.11.14-2 đọc vào là thoát với lỗi '"aɪ" is not a single codepoint'.
+const VOICE_BASE = "https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/vi/vi_VN/vais1000/medium/";
+const VOICE_SHA = "ec7c89e2c85f4d1edc24b6120c18aaf1bda614f06b511567eb9c7c0de15e2dab";
+const VOICE_JSON_SHA = "fafb9da1354ed4b77c31af228ed41fb41cd825c14cffa105454b25e6ae751ee0";
 const BIN_DIR = join(TTS_DIR, "piper");
 const MODEL = join(TTS_DIR, `${VOICE}.onnx`);
 const OUT_DIR = join(TTS_DIR, "out");
@@ -35,7 +39,9 @@ export const TTS_DOWNLOAD_INFO = {
 export interface TtsStatus { ready: boolean; installing: boolean; progress?: { step: string; pct: number }; error?: string }
 
 const exePath = () => { const p = join(BIN_DIR, "piper.exe"); return existsSync(p) ? p : null; };
-const hasModel = () => existsSync(MODEL) && statSync(MODEL).size > 50_000_000 && existsSync(MODEL + ".json");
+/** Có mô hình và đúng tệp cấu hình đã ghim (máy cài bản main cũ không đọc được sẽ bị coi là chưa cài và tải lại). */
+const hasModel = () => existsSync(MODEL) && statSync(MODEL).size > 50_000_000 && existsSync(MODEL + ".json")
+  && createHash("sha256").update(readFileSync(MODEL + ".json")).digest("hex") === VOICE_JSON_SHA;
 
 async function download(url: string, dest: string, onProgress: (pct: number) => void): Promise<void> {
   const r = await fetch(url, { redirect: "follow", headers: { "user-agent": "agent-island" } });
@@ -84,9 +90,7 @@ export function createTts(emit: (ev: unknown) => void) {
         if ((await sha256File(part)) !== VOICE_SHA) { rmSync(part, { force: true }); throw new Error("SHA-256 của giọng đọc không khớp; đã huỷ"); }
         const js = MODEL + ".json.part";
         await download(VOICE_BASE + `${VOICE}.onnx.json`, js, () => {});
-        // Tệp cấu hình nhỏ (không có mã kiểm tra trên Hugging Face): chỉ nhận JSON hợp lệ, dưới 64 KB.
-        if (statSync(js).size > 65_536) throw new Error("Tệp cấu hình giọng quá lớn; đã huỷ");
-        JSON.parse(readFileSync(js, "utf8"));
+        if (statSync(js).size > 65_536 || (await sha256File(js)) !== VOICE_JSON_SHA) { rmSync(js, { force: true }); throw new Error("SHA-256 của cấu hình giọng không khớp; đã huỷ"); }
         rmSync(MODEL, { force: true }); renameSync(part, MODEL);
         rmSync(MODEL + ".json", { force: true }); renameSync(js, MODEL + ".json");
       }
