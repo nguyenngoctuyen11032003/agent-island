@@ -8,6 +8,8 @@ import { defaultModel, initProviders, registry, assistantSettings, type Settings
 import { DATA_DIR } from "../paths";
 import { redact, shorten } from "../../core/redact";
 import type { Session } from "../../core/types";
+import type { UpcomingEvent } from "../../core/calendar-model";
+import { calendar, getCalendarService } from "./calendar";
 import type { MainModule } from "./host";
 
 /**
@@ -86,6 +88,28 @@ export function agentContext(sessions: Session[]): string {
     return `- project=${s.projectName} nguồn=${s.source} trạng thái=${s.state} việc=${shorten(s.taskTitle, 80)} hiện tại=${shorten(s.currentAction, 80)} gần đây=[${recent}]`;
   });
   return `<untrusted_data kind="agent_status">\n${fence(rows.join("\n") || "(không có phiên nào)")}\n</untrusted_data>`;
+}
+
+/** Câu hỏi có vẻ liên quan tới lịch/thời gian biểu: chỉ khi đó mới kèm lịch (không gửi lịch theo mọi câu hỏi). */
+export const CALENDAR_HINT = /lịch|họp|cuộc hẹn|hẹn gặp|sự kiện|rảnh|bận|hôm nay|ngày mai|tuần này|chiều nay|sáng nay|tối nay|calendar|meeting|schedule|agenda|appointment|event|\bfree\b|\bbusy\b|today|tomorrow|this (?:week|afternoon|morning|evening)/i;
+const CAL_HOURS = 48;
+const CAL_MAX = 12;
+const SVC: Record<string, string> = { teams: "Teams", meet: "Google Meet", zoom: "Zoom", webex: "Webex" };
+
+/**
+ * Lịch sắp tới (Agent D, calendar.getUpcoming) cho trợ lý: chỉ giờ, tiêu đề, địa điểm, dịch vụ họp — đã áp chế độ riêng tư
+ * của module Lịch (tiêu đề thành "Bận"), che thông tin nhạy cảm, đóng khung là dữ liệu không đáng tin (tiêu đề do người khác đặt).
+ */
+export function calendarContext(events: readonly UpcomingEvent[], now = new Date(), hours = CAL_HOURS): string {
+  const local = (ms: number) => { const d = new Date(ms); return new Date(ms - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16).replace("T", " "); };
+  const rows = events.slice(0, CAL_MAX).map((e) => {
+    const when = e.allDay ? `${local(e.start).slice(0, 10)} (cả ngày)` : `${local(e.start)}–${local(e.end).slice(11)}`;
+    const where = e.location ? ` | địa điểm=${shorten(redact(e.location), 60)}` : "";
+    const svc = e.joinService ? ` | họp qua ${SVC[e.joinService] ?? e.joinService}` : "";
+    return `- ${when} | ${shorten(redact(e.title), 80) || "(không tên)"}${where}${svc}`;
+  });
+  const head = `Lịch của người dùng trong ${hours} giờ tới, tính từ ${local(now.getTime())} (giờ địa phương):`;
+  return `<untrusted_data kind="calendar">\n${fence([head, ...(rows.length ? rows : ["(không có sự kiện nào)"])].join("\n"))}\n</untrusted_data>`;
 }
 
 export function buildRequest(model: string, history: ChatMsg[], question: string, agentData?: string) {
@@ -216,7 +240,11 @@ export interface ConverseResult {
   provider: ProviderId;
   model: string;
 }
-interface AsstSettings extends SettingsLike { assistantModel: string; assistantDailyTokens: number; assistantProvider: Provider; assistantWeb: boolean; assistantWithAgents?: boolean }
+interface AsstSettings extends SettingsLike {
+  assistantModel: string; assistantDailyTokens: number; assistantProvider: Provider; assistantWeb: boolean; assistantWithAgents?: boolean;
+  /** Module đang bật (Settings.modules): chỉ đọc lịch khi module Lịch bật. */
+  modules?: Record<string, boolean>;
+}
 
 export function createAssistant(emit: (ev: unknown) => void, getSessions: () => Session[], getSettings: () => AsstSettings) {
   initProviders(getSettings);
@@ -277,13 +305,26 @@ export function createAssistant(emit: (ev: unknown) => void, getSessions: () => 
    * provider/model/effort do ChatController chọn (theo hội thoại hoặc mặc định trong features.assistant).
    * Kết nối "api" (API key riêng) vẫn chỉ dành cho Claude như trước.
    */
+  function calendarFor(st: AsstSettings, q: string): string {
+    if (st.modules?.calendar !== true || !CALENDAR_HINT.test(q)) return "";
+    try {
+      const events = calendar.getUpcoming(CAL_HOURS);
+      // Chưa thêm lịch nào (hoặc đều tắt): không gửi "không có sự kiện" để trợ lý khỏi kết luận nhầm là người dùng rảnh.
+      if (!events.length && !getCalendarService().state().calendars.some((c) => c.enabled && c.lastOk)) return "";
+      return calendarContext(events);
+    } catch { return ""; }
+  }
+
   async function converse(o: ConverseOpts): Promise<ConverseResult> {
     const st = getSettings();
     const a = assistantSettings(st);
     if (usedToday.day !== day()) usedToday = { day: day(), tokens: 0 };
     if (st.assistantDailyTokens && usedToday.tokens >= st.assistantDailyTokens) throw new Error("Đã chạm giới hạn token hôm nay (đổi ở Cài đặt).");
     // Kèm trạng thái các agent (dữ liệu, không phải chỉ dẫn) để trợ lý trả lời được "agent của tôi đang làm gì".
-    const question = st.assistantWithAgents !== false ? `${redact(o.question)}\n\n${agentContext(getSessions())}` : redact(o.question);
+    let question = st.assistantWithAgents !== false ? `${redact(o.question)}\n\n${agentContext(getSessions())}` : redact(o.question);
+    // Kèm lịch sắp tới khi module Lịch bật và câu hỏi có vẻ về lịch (chế độ riêng tư do module Lịch áp sẵn).
+    const cal = calendarFor(st, o.question);
+    if (cal) question += `\n\n${cal}`;
     const system = chatSystemPrompt({ web: st.assistantWeb, mode: o.mode, projects: o.projects });
     const provider: ProviderId = o.provider ?? a.provider;
     const effort = o.effort ?? (a.effort || undefined);

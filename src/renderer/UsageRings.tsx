@@ -1,5 +1,8 @@
+import { useEffect, useState } from "react";
+import { liveCodexWindows } from "../core/codex-usage";
 import type { UsageInfo, UsageWindow } from "../core/usage";
 import { useT } from "./i18n";
+import { api, onEvent } from "./ipc-ns";
 
 const label = (m: number) => (m === 300 ? "5h" : m === 10080 ? "7d" : m === 1440 ? "24h" : m >= 43200 ? "30d" : `${Math.round(m / 60)}h`);
 
@@ -27,15 +30,50 @@ function Ring({ w, now }: { w: UsageWindow; now: number }) {
   );
 }
 
-/** Giới hạn dùng của gói (5 giờ, tuần). Số cũ hơn 15 phút được đánh dấu mờ. */
+const CODEX_POLL = 60_000;
+const AGENT_LABEL: Record<string, string> = { claude: "Claude", codex: "Codex" };
+
+/** Kiểm tra dữ liệu từ main (không tin mù): chỉ giữ cửa sổ có số hợp lệ. */
+function codexWindows(v: unknown): { windows: UsageWindow[]; updated: number } | null {
+  const r = v as Partial<CodexUsageView> | null;
+  if (!r || typeof r !== "object" || r.disabled || !Array.isArray(r.windows)) return null;
+  const windows = r.windows.filter((w): w is UsageWindow => !!w && Number.isFinite(w.minutes) && w.minutes > 0 && Number.isFinite(w.used) && w.used >= 0);
+  if (!windows.length) return null;
+  const updated = typeof r.at === "number" ? r.at : typeof r.readAt === "number" ? r.readAt : Date.now();
+  return { windows, updated };
+}
+
+/** Giới hạn dùng của Codex qua IPC `codex:usage` (main đã lưu đệm 30 s). Không có kênh / tắt / chưa có số → null. */
+function useCodexUsage(): UsageInfo | null {
+  const [v, setV] = useState<{ windows: UsageWindow[]; updated: number } | null>(null);
+  useEffect(() => {
+    let alive = true;
+    const load = () => { api("codex").usage().then((r) => { if (alive) setV(codexWindows(r)); }, () => { if (alive) setV(null); }); };
+    load();
+    const timer = setInterval(load, CODEX_POLL);
+    let off = () => {};
+    try { off = onEvent("codex", "changed", load); } catch { /* kênh chưa có */ }
+    return () => { alive = false; clearInterval(timer); off(); };
+  }, []);
+  return v ? { agent: "codex", ...v } : null;
+}
+
+/** Giới hạn dùng của gói (5 giờ, tuần) cho Claude và Codex. Số cũ hơn 15 phút được đánh dấu mờ. Không có số thì không hiện gì. */
 export function UsageRings({ usage, now }: { usage: UsageInfo[]; now: number }) {
   const t = useT();
-  if (usage.length === 0) return null;
+  const codex = useCodexUsage();
+  const rows = usage.slice();
+  if (codex && !rows.some((u) => u.agent === "codex")) {
+    // Cửa sổ đã qua giờ reset thì bỏ (số cũ không còn đúng), "đầy sau…" tính lại theo giờ hiện tại.
+    const windows = liveCodexWindows(codex.windows, now);
+    if (windows.length) rows.push({ ...codex, windows });
+  }
+  if (rows.length === 0) return null;
   return (
     <div className="usage">
-      {usage.map((u) => (
+      {rows.map((u) => (
         <div key={u.agent} className={`usage-row ${now - u.updated > 15 * 60_000 ? "stale" : ""}`} title={now - u.updated > 15 * 60_000 ? t("usageStale") : undefined}>
-          <span className="usage-agent">{u.agent === "claude" ? "Claude" : u.agent}</span>
+          <span className="usage-agent">{AGENT_LABEL[u.agent] ?? u.agent}</span>
           {u.windows.map((w) => <Ring key={w.minutes} w={w} now={now} />)}
         </div>
       ))}
