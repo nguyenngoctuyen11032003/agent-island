@@ -98,7 +98,7 @@ function CodexSettings({ settings, t, lang, setFeature, setMsg }: SettingsTabPro
 
       <Group title={t("codex.gHooks")}>
         <Row title={t("codex.status")} desc={h.error ?? t("codex.statusDesc")}>
-          {h.outdated ? <Mark ok={false}>{t("codex.stOutdated")}</Mark> : h.state === "on" ? <Mark ok>{t(STATE_KEY.on)}</Mark> : h.state === "off" || h.state === "missing" ? <span className="muted">{t(STATE_KEY[h.state])}</span> : <Mark ok={false}>{t(STATE_KEY[h.state])}</Mark>}
+          {h.outdated ? <Mark ok={false}>{t("codex.stOutdated")}</Mark> : h.state === "on" ? <Mark ok>{t("codex.stOnTrust")}</Mark> : h.state === "off" || h.state === "missing" ? <span className="muted">{t(STATE_KEY[h.state])}</span> : <Mark ok={false}>{t(STATE_KEY[h.state])}</Mark>}
         </Row>
         <Row title={t("codex.permissions")} desc={<>{t("codex.permissionsDesc")}{prefs.permissions && !st.approveFromIsland && <><br /><span className="err">{t("codex.approveOff")}</span></>}</>}>
           <Toggle on={prefs.permissions} onChange={(v) => void setFeature("codex", { permissions: v })} label={t("codex.permissions")} />
