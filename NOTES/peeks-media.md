@@ -96,7 +96,7 @@ Tất cả đều thuộc danh sách sở hữu của Agent F.
 
 ## Kiểm tra tự động
 
-`npm run typecheck`, `npm test` (72 file, 804 test) và `npm run build` đều đạt. `check-ownership F` cũng đạt.
+`npm run typecheck`, `npm test` (80 file, 950 test, sau khi gộp main mới nhất) và `npm run build` đều đạt. `check-ownership F` cũng đạt.
 
 ## Đã chạy thật trên Windows 11
 
