@@ -385,7 +385,7 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
   const sugg = [t("assistant.sugg1"), t("assistant.sugg2"), t("assistant.sugg3"), t("assistant.sugg4")];
 
   return (
-    <div className={`assistant ai aix ${drawer ? "drawer-open" : ""} ${morph ? "morph" : ""}`}>
+    <div className={`assistant ai aix ${wide ? "aix-wide" : ""} ${drawer ? "drawer-open" : ""} ${morph ? "morph" : ""}`}>
       <div className="ai-head aix-head">
         <button ref={histBtn} type="button" className="ai-ib" onClick={() => { setPicker(false); setDrawer(true); void refresh(); }} title={t("assistant.history")} aria-label={t("assistant.history")} aria-expanded={drawer}><Icon name="history" size={16} /></button>
         {!live && <ModelPicker choice={choice} onChoose={choose} effort={prefs.effort} onEffort={(e) => updatePrefs((p) => ({ ...p, effort: e }))} prov={{ ...prov, recheck }} prefs={prefs} updatePrefs={updatePrefs} open={picker} setOpen={setPicker} grab={() => void window.island.invoke("island:keyboard", true)} />}
