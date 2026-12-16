@@ -1,5 +1,6 @@
 import { clipboard } from "electron";
 import { redact } from "../../core/redact";
+import { isPrivateClip } from "../../core/clip-private";
 import type { MainModule, ModuleContext, ModuleHost } from "./host";
 
 export interface ClipEntry { id: number; text: string; ts: number }
@@ -7,8 +8,8 @@ const TTL = 24 * 3600_000;
 
 /**
  * Lịch sử clipboard: tắt mặc định, chỉ trong bộ nhớ (không ghi đĩa), tối đa 30 mục, tự xóa sau 24 giờ.
- * Bỏ qua nội dung trông giống bí mật (khớp mẫu che dữ liệu). TODO: Electron không cho biết bản copy từ
- * trình quản lý mật khẩu (cờ ExcludeClipboardContentFromMonitorProcessing) nên chưa bỏ qua theo cờ đó.
+ * Bỏ qua nội dung trông giống bí mật (khớp mẫu che dữ liệu) và bản copy mà ứng dụng nguồn đánh dấu riêng tư
+ * (trình quản lý mật khẩu: xem core/clip-private.ts; đã kiểm bằng Electron 38 trên Windows 11).
  */
 export function createClipboard(host: ModuleHost) {
   let timer: NodeJS.Timeout | undefined;
@@ -30,7 +31,7 @@ export function createClipboard(host: ModuleHost) {
         const t = clipboard.readText();
         if (t && t !== lastText) {
           lastText = t;
-          if (redact(t) === t && t.length <= 4000) {
+          if (redact(t) === t && t.length <= 4000 && !isPrivateClip(clipboard)) {
             items = [{ id: ++seq, text: t, ts: now }, ...items.filter((i) => i.text !== t)].slice(0, 30);
             return publish();
           }

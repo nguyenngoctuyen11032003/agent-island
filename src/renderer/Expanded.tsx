@@ -11,6 +11,8 @@ import { Icon } from "./icons";
 import { useMeasured } from "./useMeasured";
 import { FeatureBoundary } from "./FeatureBoundary";
 import { ISLAND_TABS, findTab, type CoreView, type IslandTabDef } from "./tabs-registry";
+import { CORE_DOCK } from "./dock-tabs";
+import { orderTabs, tabVisible } from "../core/prefs";
 
 /** Trang có sẵn hoặc id của tab đăng ký trong tabs-registry.ts. */
 export type View = CoreView | (string & {});
@@ -32,17 +34,23 @@ export function Expanded({ snap, now, pinned, view, setView, focusSignal, autoLi
   const clips = (snap.data.clipboard as { items: unknown[] } | undefined)?.items?.length ?? 0;
 
   // Nút chỉ hiện khi có lý do: chưa có dữ liệu thì chưa cần nút.
-  const dock: DockBtn[] = [
-    { id: "assistant", icon: "chat", label: "ask", show: on("assistant") },
-    { id: "agents", icon: "agent", label: "agents", badge: live || undefined, show: on("agents") && visible.length > 0 },
-    { id: "timer", icon: "timer", label: "pomodoro", show: on("pomodoro") },
-    { id: "notes", icon: "note", label: "notes", show: on("notes") },
-    { id: "clip", icon: "clip", label: "clipboard", show: on("clipboard") && clips > 0 },
-    { id: "shelf", icon: "shelf", label: "shelf", badge: snap.shelf.length || undefined, show: snap.shelf.length > 0 || view === "shelf" },
-    { id: "system", icon: "system", label: "system", show: on("system") },
+  const core: Record<string, Pick<DockBtn, "show" | "badge">> = {
+    assistant: { show: on("assistant") },
+    agents: { badge: live || undefined, show: on("agents") && visible.length > 0 },
+    timer: { show: on("pomodoro") },
+    notes: { show: on("notes") },
+    clip: { show: on("clipboard") && clips > 0 },
+    shelf: { badge: snap.shelf.length || undefined, show: snap.shelf.length > 0 || view === "shelf" },
+    system: { show: on("system") },
+  };
+  const unordered: DockBtn[] = [
+    ...CORE_DOCK.map((x): DockBtn => ({ ...x, ...core[x.id]!, show: core[x.id]?.show ?? false })),
     // Tab của các tính năng (tabs-registry.ts): một tab lỗi khi tính show/badge không làm mất cả dock.
     ...ISLAND_TABS.map((x): DockBtn => { try { return { id: x.id, icon: x.icon, label: x.label, badge: x.badge?.(snap), show: x.show(snap) }; } catch { return { id: x.id, icon: x.icon, label: x.label, show: false }; } }),
   ];
+  // Cài đặt › Chung › Tab: thứ tự và tab ẩn (tab đang mở luôn hiện).
+  const hidden = snap.settings.hiddenTabs ?? [];
+  const dock = orderTabs(unordered, snap.settings.tabOrder ?? []).map((b) => ({ ...b, show: tabVisible(b.id, view, b.show, hidden) }));
   const ext = findTab(view);
   // Thả tệp vào bất kỳ chỗ nào của island đang bung: vào kệ và mở tab Kệ.
   const onDropAnywhere = async (e: React.DragEvent) => {

@@ -823,3 +823,6 @@ svg { shape-rendering: geometricPrecision; }
 .stage.tall .ai-thread:has(> .ai-hello) { height: 220px; }
 .stage.tall .ai-thread.filled { height: var(--tall-h, 468px); }
 .stage.tall .ai-hlist { max-height: none; }
+
+/* Cài đặt › Chuyển động: Giảm (kể cả khi Windows vẫn bật hiệu ứng). */
+.stage.rm *, .stage.rm *::before, .stage.rm *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
