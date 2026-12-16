@@ -99,7 +99,31 @@ Chạy lại các bước trên với `main` ở `1af3f82` (đã gộp đủ #1�
 - `hook/hook.js` đọc cùng tệp nên cũng rơi về mặc định.
 - Lần thử đầu dính đúng lỗi này: app thử mở cổng 47631, trùng bản thật đang chạy. Ghi lại tệp không BOM thì chạy đúng.
 - Chưa kiểm chứng app có ghi đè `config.json` bằng giá trị mặc định khi lưu cài đặt sau đó hay không.
-- **Đã sửa ở #58:** app, `hook.js` và `codex-hook.js` bỏ BOM trước khi parse; test `tests/hardening/config-bom.test.ts` đỏ trên code cũ, xanh sau khi sửa. Chưa chạy lại phát hành thử với bản có #58.
+- **Đã sửa ở #58:** app, `hook.js` và `codex-hook.js` bỏ BOM trước khi parse; test `tests/hardening/config-bom.test.ts` đỏ trên code cũ, xanh sau khi sửa. Đã chạy lại phát hành thử với bản có #58 (mục dưới).
+
+## Chạy lại phát hành thử với #58 (Agent I, 2026-12-16)
+
+`main` ở `cc1bb24` (có #58 và #59), cùng cách làm như mục trên.
+
+1. **`npm run dist`** mất 186 giây, cho ra `Agent-Island-Setup-0.1.0.exe`:
+   - 104.433.736 byte (99,6 MiB);
+   - SHA-256 `551b602c4e8f845dfd18a1b0ed3598df7983b9ad0ad42b234b249b605132905a`, trùng giữa `make-update-manifest` và `Get-FileHash`;
+   - chưa ký Authenticode.
+2. **`release-check v0.1.0`** đạt. Manifest không khoá báo "CHƯA ký"; ký bằng khoá dùng một lần (xoá ngay sau đó) thì `verifyManifestSignature` cho `true`. Không chữ ký, sửa `url` hoặc sửa `sha256` đều cho `false`.
+3. **Cài im lặng** bản thử ("Agent Island Smoke"), mã thoát 0 sau 42 giây, 342,6 MB. `resources\hook\hook.js` đã cài có đoạn bỏ BOM của #58.
+4. **`config.json` có BOM** (ghi bằng `Set-Content -Encoding utf8` của PowerShell 5.1, ba byte đầu `EF BB BF`, chứa `{"port":47730,"onboarded":true}`):
+   - app đã cài nghe đúng cổng 47730: `POST /event` trả 401 khi không có token, 200 khi có token, 403 khi có header `Origin`;
+   - `hook.js` đã cài, chạy bằng `node` với cùng HOME, gửi `SessionStart` tới đúng cổng: phiên `bom-hook-1` có trong `state:get`;
+   - sau khi đóng app, `config.json` vẫn giữ `port: 47730` và `onboarded: true`, không bị ghi đè bằng mặc định;
+   - cửa sổ đầu tiên sau 3,3 giây; 4 tiến trình app, 3 PowerShell, 3 conhost; tổng bộ nhớ riêng 418 MB.
+5. **Dọn hook**: Claude 14 → 0, Codex 7 → 0; hook `Stop` của người dùng và `"model"` được giữ; có bản `.agent-island.bak`.
+6. **Gỡ im lặng**, mã thoát 0 sau 47 giây:
+   - thư mục cài, lối tắt và mục Programs and Features của bản thử bị xoá; dữ liệu trong HOME tạm được giữ;
+   - bản thật không đổi: 83 tệp, cùng thời điểm sửa exe, còn mục gỡ cài đặt, lối tắt và 13 dòng hook trong `~/.claude/settings.json` thật.
+
+Ghi chú:
+- Cài và gỡ lâu hơn lần trước (42 và 47 giây so với 22 và 6,4 giây). Lúc chạy có phiên khác cũng dùng máy, nên chưa coi là chậm đi.
+- Lần mở đầu tiên, app thoát ngay với mã 0 và không ghi nhật ký. Lúc đó `APPDATA`/`LOCALAPPDATA` trỏ tới thư mục chưa tồn tại; tạo hai thư mục đó thì chạy bình thường. Trên Windows thật hai thư mục này luôn có, nên đây là chi tiết của cách thử. Mới thấy một lần, chưa tìm nguyên nhân.
 
 ## Chưa kiểm chứng
 
