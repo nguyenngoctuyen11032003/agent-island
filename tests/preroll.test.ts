@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PreRoll, prerollMs } from "../src/core/preroll";
+import { FIRST_TURN_MAX_MS, PreRoll, prerollMs } from "../src/core/preroll";
 
 const chunk = (n: number, v: number) => new Float32Array(n).fill(v);
 const total = (cs: Float32Array[]) => cs.reduce((a, c) => a + c.length, 0);
@@ -47,5 +47,19 @@ describe("prerollMs: lấy lại bao nhiêu âm thanh trước lúc bắt đầu
   });
   it("lần chen đã cũ (> 3 s) → coi như lượt thường", () => {
     expect(prerollMs(10_000, 9_800, 6_000)).toBe(200);
+  });
+  it("lượt đầu ngay khi vừa mở mic: lấy hết từ lúc mở (trợ lý chưa nói gì), không bị giới hạn 600 ms", () => {
+    // Máy bận: từ lúc mic mở tới lúc bắt đầu nghe mất 1,5 s → vẫn lấy lại đủ 1,5 s, không mất đầu câu.
+    expect(prerollMs(10_000, 0, null, 8_500)).toBe(1500);
+    expect(prerollMs(10_000, 0, null, 9_900)).toBe(100);
+  });
+  it("lượt đầu: không lùi quá lúc trợ lý thôi nói (nếu trợ lý đã nói sau khi mở mic)", () => {
+    expect(prerollMs(10_000, 9_000, null, 7_000)).toBe(1000);
+  });
+  it("lượt đầu: tối đa bằng bộ đệm của phiên mic", () => {
+    expect(prerollMs(20_000, 0, null, 5_000)).toBe(FIRST_TURN_MAX_MS);
+  });
+  it("lượt đầu mà vừa nói chen thì theo luật nói chen", () => {
+    expect(prerollMs(10_000, 9_900, 9_600, 5_000)).toBe(1400);
   });
 });

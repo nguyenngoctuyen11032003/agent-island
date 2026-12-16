@@ -35,12 +35,20 @@ export const PREROLL_MS = 600;
 const BARGE_LEAD_MS = 1000;
 const BARGE_MAX_MS = 2000;
 const BARGE_FRESH_MS = 3000;
+/**
+ * Lượt đầu ngay sau khi mở mic: lấy tối đa ngần này (bằng bộ đệm của phiên mic). Từ lúc mic mở tới lúc bắt đầu nghe
+ * còn chờ dựng giao diện + 250 ms; máy bận thì quá 600 ms → ai nói ngay khi vừa bấm bị mất đầu câu.
+ */
+export const FIRST_TURN_MAX_MS = 4000;
 
 /**
  * Bao nhiêu ms âm thanh trước lúc bắt đầu nghe cần lấy lại.
- * `quietSince` = lúc trợ lý thôi nói / thôi trả lời; `bargeAt` = lúc phát hiện người dùng nói chen (null nếu không).
+ * `quietSince` = lúc trợ lý thôi nói / thôi trả lời; `bargeAt` = lúc phát hiện người dùng nói chen (null nếu không);
+ * `openedAt` = lúc phiên mic mở, chỉ truyền ở lượt đầu tiên của phiên (null ở các lượt sau).
  */
-export function prerollMs(now: number, quietSince: number, bargeAt: number | null): number {
+export function prerollMs(now: number, quietSince: number, bargeAt: number | null, openedAt: number | null = null): number {
   if (bargeAt !== null && now - bargeAt <= BARGE_FRESH_MS) return Math.min(BARGE_MAX_MS, Math.max(0, now - bargeAt) + BARGE_LEAD_MS);
+  // Lượt đầu: trước đó trợ lý chưa nói gì trong phiên này → lấy hết từ lúc mở mic (hoặc từ lúc trợ lý thôi nói, nếu muộn hơn).
+  if (openedAt !== null) return Math.min(FIRST_TURN_MAX_MS, Math.max(0, now - Math.max(openedAt, quietSince)));
   return Math.min(PREROLL_MS, Math.max(0, now - quietSince));
 }

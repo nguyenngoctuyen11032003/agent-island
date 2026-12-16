@@ -40,7 +40,7 @@ export async function micConstraints(p: MicPrefs): Promise<MediaTrackConstraints
 
 const MAX_MS = 30_000;
 /** Bộ đệm của phiên mic giữ ngần này âm thanh gần nhất (đủ cho trường hợp nói chen, xem core/preroll.ts). */
-const KEEP_MS = 2500;
+const KEEP_MS = 4000;
 
 /**
  * Mic đang mở: 16 kHz mono, khối 1024 mẫu (64 ms), luôn giữ vài giây gần nhất trong bộ đệm vòng.
