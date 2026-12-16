@@ -12,9 +12,27 @@ import { LangContext } from "./i18n";
 import { themeVars } from "./themes";
 import { useArtColor } from "./art";
 import type { MediaState } from "./MediaTab";
+import type { Activity } from "../core/activity";
+import type { PeekData } from "../core/peek-rules";
+import { PeekView } from "./PeekView";
+import { api } from "./ipc-ns";
 
 type Mode = "pill" | "notice" | "expanded";
 const MAX_H = 468;
+
+const PEEK_KINDS = new Set(["power", "audio", "lock", "volume"]);
+/** Dữ liệu peek hợp lệ (activity.data của module "peeks", key "peek") → PeekView; sai dạng thì giữ dòng summary. */
+const peekOf = (a?: Activity): PeekData | null => {
+  if (!a || a.moduleId !== "peeks" || a.key !== "peek") return null;
+  const d = a.data as { kind?: unknown } | undefined;
+  return d && typeof d === "object" && typeof d.kind === "string" && PEEK_KINDS.has(d.kind) ? (d as PeekData) : null;
+};
+/** Thông báo mới nhất của module "notifications": `data: { id, source }`. */
+const notifOf = (a?: Activity): { id: string; source: string } | null => {
+  if (!a || a.moduleId !== "notifications" || a.key !== "latest") return null;
+  const d = a.data as { id?: unknown; source?: unknown } | undefined;
+  return d && typeof d.id === "string" && typeof d.source === "string" ? { id: d.id, source: d.source } : null;
+};
 
 const clamp = (v: number, lo: number, hi: number, d: number) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
 /** Biến CSS của Liquid Glass (giới hạn giá trị để cài đặt sai không làm hỏng giao diện). */
@@ -109,6 +127,20 @@ export function App() {
   }, [capture]);
   // Bấm viên thuốc/thông báo: rê-để-bung thì ghim như trước; tắt rê-để-bung thì mở tới khi chuột rời đi.
   const openFromClick = () => { if (openOnHover) setPinned(true); else setHoverOpen(true); };
+  // Bấm hoạt động trên island thu gọn (viên thuốc / thông báo): mở đúng trang của nó.
+  const openActivity = (a?: Activity) => {
+    const n = notifOf(a);
+    if (n) {
+      // Thông báo Windows: mở app đã gửi; không mở được (không có app / không phải Windows) thì mở trang Thông báo.
+      const showTab = () => { if (findTab("notifications")) setView("notifications"); openFromClick(); };
+      if (n.source === "windows") { api("notif").open(n.id).then((ok) => { if (!ok) showTab(); }, showTab); return; }
+      showTab();
+      return;
+    }
+    if (a?.moduleId === "system") setView("system");
+    else if (a?.summary.icon === "calendar" && findTab("calendar")) setView("calendar");
+    openFromClick();
+  };
   // Tab Trợ lý: nới khung (cửa sổ lớn trước, thu nhỏ sau khi hoạt ảnh co lại xong để không bị cắt).
   const [aiWide, setAiWide] = useState(isWide);
   useEffect(() => onWide(setAiWide), []);
@@ -163,6 +195,7 @@ export function App() {
   const primary = arb?.primary;
   const agentSession = primary?.moduleId === "agents" ? sessionOf((primary.data as { sessionId?: string } | undefined)?.sessionId) : undefined;
   const perms = (snap?.permissions ?? []).filter((p) => p.sessionId === agentSession?.id);
+  const peek = peekOf(primary);
 
   // Kích thước theo ba trạng thái.
   const fallbackW = arb?.secondary ? 300 : arb?.primary ? 220 : 120;
@@ -196,10 +229,12 @@ export function App() {
         >
           <AnimatePresence mode="popLayout" initial={false}>
             <motion.div key={mode} ref={contentRef} className="content" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={fade}>
-              {mode === "pill" && <Pill arb={arb} sessions={snap.sessions} dnd={snap.settings.dnd} now={now} onOpen={openFromClick} media={snap.data.media as MediaState | undefined} />}
+              {mode === "pill" && <Pill arb={arb} sessions={snap.sessions} dnd={snap.settings.dnd} now={now} onOpen={() => openActivity(primary)} media={snap.data.media as MediaState | undefined} />}
               {mode === "notice" && primary && (agentSession
                 ? <AgentNotice session={agentSession} now={now} perms={perms} onOpen={openFromClick} />
-                : <GenericNotice a={primary} now={now} onOpen={() => { if (primary.moduleId === "system") setView("system"); openFromClick(); }} />)}
+                : peek
+                  ? <div className="notice" onClick={openFromClick}><div className="notice-row"><PeekView data={peek} /></div></div>
+                  : <GenericNotice a={primary} now={now} onOpen={() => openActivity(primary)} />)}
               {mode === "expanded" && (
                 <Expanded snap={snap} now={now} pinned={pinned} view={view} setView={setView} focusSignal={focusSignal} autoListen={autoListen} onHeight={setContentH} onPin={() => setPinned((p) => !p)} toast={toast} setToast={setToast} />
               )}

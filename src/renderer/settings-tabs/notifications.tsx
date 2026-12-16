@@ -5,7 +5,7 @@ import { Group, Row, TextIn, Toggle } from "../settings-ui";
 import { parseList, setModule } from "./peeks";
 import type { SettingsTabDef, SettingsTabProps } from "./types";
 
-/** Trang Cài đặt "Thông báo" (Agent F): bật module, chép thông báo Windows (có đồng ý), nội dung, app bỏ qua, gửi thử. */
+/** Phần "Trung tâm thông báo" (Agent F), chèn vào cuối trang có sẵn "Thông báo & tập trung" (id "notify"): bật module, chép thông báo Windows (có đồng ý), nội dung, app bỏ qua, gửi thử. */
 interface NotifF { mirrorWindows: boolean; mirrorConsent: boolean; showBody: boolean; mutedApps: string[] }
 const DEF: NotifF = { mirrorWindows: false, mirrorConsent: false, showBody: true, mutedApps: [] };
 
@@ -37,7 +37,7 @@ function NotificationsSettings({ settings, t: tr, setFeature, setMsg, reload }: 
 
   return (
     <>
-      <Group title={t("notifications.page")}>
+      <Group title={t("notifications.center")}>
         <Row title={t("notifications.enable")} desc={on ? undefined : t("notifications.moduleOff")}>
           <Toggle on={on} onChange={(v) => void toggleModule(v)} label={t("notifications.enable")} />
         </Row>
@@ -76,4 +76,5 @@ function NotificationsSettings({ settings, t: tr, setFeature, setMsg, reload }: 
   );
 }
 
-export const tab: SettingsTabDef | null = { id: "notifications", label: "notifications.page", icon: "bell", c1: "#ff7a59", c2: "#ff4d7e", Component: NotificationsSettings };
+// id "notify": gộp vào trang có sẵn "Thông báo & tập trung" thay vì thêm một trang "Thông báo" thứ hai dễ nhầm.
+export const tab: SettingsTabDef | null = { id: "notify", label: "notifications.page", icon: "bell", c1: "#ff7a59", c2: "#ff4d7e", Component: NotificationsSettings };
