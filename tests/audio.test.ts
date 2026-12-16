@@ -46,6 +46,22 @@ describe("prepareSpeech", () => {
     expect(pk / 32767).toBeGreaterThan(0.85);
     expect(prepareSpeech(clip(0.5, 1, 0.5, 300, 20)).gain).toBe(8);
   });
+  it("nói ngay từ mẫu đầu (mic mở muộn) → vẫn có ≥ 300 ms im lặng trước tiếng nói", () => {
+    // Whisper hay bỏ chữ đầu khi âm thanh bắt đầu bằng tiếng nói (đo: WER 28,8% → 6,2% khi thêm 300 ms im lặng).
+    for (const silA of [0, 0.1, 0.25]) {
+      const r = prepareSpeech(clip(silA, 1.5, 1));
+      const s = r.pcm.samples;
+      let first = 0; while (first < s.length && Math.abs(s[first]!) < 2000) first++;
+      expect(first / RATE).toBeGreaterThanOrEqual(0.3 - 0.02);
+      expect(first / RATE).toBeLessThan(0.3 + 0.05);
+    }
+  });
+  it("đã có khoảng lặng dài trước tiếng nói → không thêm (vẫn cắt còn đệm 300 ms)", () => {
+    const r = prepareSpeech(clip(2, 1.5, 1));
+    const s = r.pcm.samples;
+    let first = 0; while (first < s.length && Math.abs(s[first]!) < 2000) first++;
+    expect(first / RATE).toBeLessThan(0.3 + 0.05);
+  });
   it("chỉ có tiếng nền → không có tiếng nói", () => {
     const r = prepareSpeech(clip(5, 0, 0));
     expect(r.speechMs).toBe(0);

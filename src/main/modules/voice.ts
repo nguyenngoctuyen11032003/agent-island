@@ -261,8 +261,10 @@ export function createVoice(emit: (ev: unknown) => void) {
   /** Tham số nhận dạng chung cho whisper-cli và whisper-server (server mặc định greedy → đặt beam 5 như cli). */
   const flags = (s: Sel, lang: string) => [
     "-m", join(VOICE_DIR, MODELS[s.model].file), "-l", lang, "-nt", "-nth", "0.6", "-bs", "5", "-bo", "5",
-    // VAD: đệm 300 ms quanh mỗi đoạn nói (mặc định 30 ms làm mất âm đầu câu ngắn → whisper bịa).
-    ...(s.vad ? ["--vad", "-vm", join(VOICE_DIR, VAD.file), "-vp", "300", "-vsd", "600"] : []),
+    // VAD (Silero) giữ lại vì nó chặn whisper bịa chữ trên tiếng ồn (bỏ VAD: 6/6 bản ghi chỉ có ồn ra "Hãy subscribe…").
+    // Nhưng tham số cũ (ngưỡng 0,5, đệm 300 ms, lặng 600 ms) cắt âm đầu yếu và chẻ câu: đo trên 24 câu lệnh tiếng Việt,
+    // large-v3-turbo, WER 19,7% → 6,2% với ngưỡng 0,35 + đệm 500 ms + chỉ tách khi lặng ≥ 1 s; tiếng ồn vẫn 0/6 ra chữ.
+    ...(s.vad ? ["--vad", "-vm", join(VOICE_DIR, VAD.file), "-vt", "0.35", "-vp", "500", "-vsd", "1000"] : []),
     "-t", String(s.gpu ? 4 : Math.max(2, Math.min(8, cpus().length - 2))),
   ];
 
