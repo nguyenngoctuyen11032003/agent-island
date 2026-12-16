@@ -153,6 +153,43 @@
 .aix-auto span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .aix-compose .ai-send.stop.wait { opacity: .55; animation: aix-pulse 1s ease-in-out infinite; }
 
+/* ---------- nói trực tiếp (kiểu ChatGPT/Gemini): lời thoại tự cuộn ở trên, orb + nút Kết thúc luôn ghim dưới đáy ----------
+   Khối có chiều cao ưa thích cố định nhưng được co (flex-shrink) theo phần island còn trống → không bao giờ bị dock cắt. */
+.aix.ai > .aix-live.ai-live { flex: 1 1 auto; height: 300px; min-height: 0; display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 0; text-align: left; }
+.aix-wide.ai > .aix-live.ai-live { height: var(--tall-h, 468px); }
+.aix-live > .ai-setup { flex: 1 1 auto; min-height: 0; overflow-y: auto; justify-content: center; text-align: center; }
+
+.aix-live-feed { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 10px; padding: 10px 4px 12px 2px;
+  scrollbar-width: thin; -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 12px, #000 calc(100% - 12px), transparent 100%); mask-image: linear-gradient(180deg, transparent 0, #000 12px, #000 calc(100% - 12px), transparent 100%); }
+.aix-live-feed[hidden] { display: none; }
+.aix-live-feed > :first-child { margin-top: auto; } /* ít chữ: dồn sát orb như khung chat; nhiều chữ: cuộn bình thường */
+.aix-live-feed::-webkit-scrollbar { width: 5px; }
+.aix-live-feed::-webkit-scrollbar-button { display: none; height: 0; }
+.aix-live-feed::-webkit-scrollbar-thumb { border-radius: 3px; background: color-mix(in srgb, var(--fg) 20%, transparent); }
+.aix-lv-you { align-self: flex-end; max-width: 85%; padding: 7px 12px; border-radius: 16px 16px 5px 16px; font-size: 13px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere;
+  background: color-mix(in srgb, var(--accent) 22%, rgba(255,255,255,.05)); color: var(--fg); }
+.aix-lv-ai { align-self: stretch; padding: 0 4px; font-size: 13.5px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--fg); }
+.aix-live-feed > .ai-warn { align-self: center; text-align: center; }
+.aix-live-feed > .ai-live-acts { max-width: none; flex: none; }
+.aix-live-feed .action-card .act-text { overflow-wrap: anywhere; }
+
+.aix-live-dock { flex: none; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.aix.ai .aix-live .ai-orb { flex: none; width: 52px; height: 52px; margin: 12px 0 6px; transition: width .28s cubic-bezier(.2,.8,.2,1), height .28s cubic-bezier(.2,.8,.2,1), margin .28s cubic-bezier(.2,.8,.2,1); }
+.aix-live .ai-state { font-size: 12.5px; font-weight: 600; color: var(--mut); }
+/* Chưa có lời thoại: orb lớn ở giữa (như màn hình chờ của Gemini Live) */
+.aix-live:not(.has-feed) .aix-live-dock { flex: 1 1 auto; min-height: 0; justify-content: center; }
+.aix.ai .aix-live:not(.has-feed) .ai-orb { width: 88px; height: 88px; margin: 18px 0 12px; }
+.aix-live:not(.has-feed) .ai-state { font-size: 14px; color: var(--fg); }
+.aix-wide.ai .aix-live .ai-orb { width: 64px; height: 64px; margin: 14px 0 8px; }
+.aix-wide.ai .aix-live:not(.has-feed) .ai-orb { width: 120px; height: 120px; margin: 24px 0 16px; }
+.aix-wide .aix-lv-ai { font-size: 14.5px; }
+
+.aix-live-foot { flex: none; justify-content: center; padding: 4px 0 2px; }
+.aix-live-end { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 15px 0 11px; border-radius: 999px; border: 1px solid rgba(255,255,255,.12);
+  background: rgba(255,255,255,.08); color: var(--fg); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; transition: background .15s, color .15s, border-color .15s; }
+.aix-live-end:hover { background: #d63c3c; border-color: transparent; color: #fff; }
+.aix-live-end:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
 /* ---------- ngăn kéo hội thoại ---------- */
 .aix-drawer-wrap { position: absolute; inset: -4px; z-index: 30; background: rgba(0,0,0,.42); border-radius: 18px; }
 .aix-drawer { position: absolute; top: 0; bottom: 0; left: 0; width: min(310px, 86%); display: flex; flex-direction: column; gap: 6px; padding: 8px;
@@ -182,5 +219,5 @@
 
 @media (prefers-reduced-motion: reduce) {
   .aix-caret, .aix-skel i, .aix-think.live .aix-think-ic, .aix-compose .ai-send.stop.wait { animation: none; }
-  .aix-chev, .aix-pin, .aix-tools, .aix-conv-acts, .aix-pick-btn { transition: none; }
+  .aix-chev, .aix-pin, .aix-tools, .aix-conv-acts, .aix-pick-btn, .aix-live-end, .aix.ai .aix-live .ai-orb { transition: none; }
 }

@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from "react";
 import { describeAction } from "../../core/actions";
 import type { ChatMessage } from "../../core/chat-types";
 import { useT, type Lang } from "../i18n";
@@ -13,9 +14,14 @@ export function LiveView({ voice, phase, level, caption, canSpeak, ttsLoading, b
 }) {
   const t = useT();
   const pending = last?.actions?.some((a) => a.state === "pending");
+  const feedRef = useRef<HTMLDivElement>(null);
+  const warn = !canSpeak;
+  const hasFeed = !!(caption.you || caption.ai || pending || warn);
+  // Lời thoại mới / thẻ xác nhận mới: cuộn xuống cuối khung lời thoại (orb + nút luôn ghim ở đáy).
+  useLayoutEffect(() => { const el = feedRef.current; if (el) el.scrollTop = el.scrollHeight; }, [caption.you, caption.ai, pending, ttsLoading]);
   const stateText = phase === "listening" ? t("assistant.listening") : phase === "transcribing" ? t("assistant.transcribing") : phase === "thinking" ? t("assistant.thinking") : phase === "speaking" ? (barge ? t("assistant.speaking") : t("assistant.speakingTap")) : t("assistant.waiting");
   return (
-    <div className="ai-live">
+    <div className={`ai-live aix-live ${hasFeed ? "has-feed" : ""}`}>
       {voice && !voice.ready ? (
         <div className="ai-setup">
           <div className="sub wrap">{t("assistant.voiceNotReady")}</div>
@@ -28,29 +34,31 @@ export function LiveView({ voice, phase, level, caption, canSpeak, ttsLoading, b
         </div>
       ) : (
         <>
-          <button type="button" className={`ai-orb ${phase}`} style={{ ["--lv" as string]: String(1 + level * 0.5) }} onClick={onOrb} aria-label={stateText}><span /><span /><span /></button>
-          <div className="ai-state" aria-live="polite">{stateText}</div>
-          <div className="ai-cap sens">
-            {caption.you && <div className="ai-you">{caption.you}</div>}
-            {caption.ai && <div className="ai-said">{caption.ai}</div>}
+          <div className="aix-live-feed sens" ref={feedRef} hidden={!hasFeed}>
+            {caption.you && <div className="aix-lv-you">{caption.you}</div>}
+            {caption.ai && <div className="aix-lv-ai">{caption.ai}</div>}
+            {warn && ttsLoading !== null && <div className="ai-warn">{t("assistant.ttsLoading")} {ttsLoading}%</div>}
+            {warn && ttsLoading === null && <div className="ai-warn">{t("assistant.noTts")} <button type="button" className="link" onClick={() => void window.island.invoke("app:settings", "#voice")}>{t("assistant.getVoice")}</button></div>}
+            {pending && last && (
+              <div className="ai-live-acts">
+                <div className="sub">{t("assistant.sayConfirm")}</div>
+                {last.actions!.map((a, j) => a.state === "pending" && (
+                  <div key={j} className="action-card pending">
+                    <div className="act-text">{describeAction(a.action, lang)}</div>
+                    {a.preview && <div className="sub wrap">{a.preview}</div>}
+                    <div className="actions"><button type="button" className="btn primary small" onClick={() => onDecide(last, j, "confirm")}>{t("assistant.confirm")}</button><button type="button" className="btn small" onClick={() => onDecide(last, j, "dismiss")}>{t("assistant.skip")}</button></div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
-          {!canSpeak && ttsLoading !== null && <div className="ai-warn">{t("assistant.ttsLoading")} {ttsLoading}%</div>}
-          {!canSpeak && ttsLoading === null && <div className="ai-warn">{t("assistant.noTts")} <button type="button" className="link" onClick={() => void window.island.invoke("app:settings", "#voice")}>{t("assistant.getVoice")}</button></div>}
-          {pending && last && (
-            <div className="ai-live-acts">
-              <div className="sub">{t("assistant.sayConfirm")}</div>
-              {last.actions!.map((a, j) => a.state === "pending" && (
-                <div key={j} className="action-card pending">
-                  <div className="act-text">{describeAction(a.action, lang)}</div>
-                  {a.preview && <div className="sub wrap">{a.preview}</div>}
-                  <div className="actions"><button type="button" className="btn primary small" onClick={() => onDecide(last, j, "confirm")}>{t("assistant.confirm")}</button><button type="button" className="btn small" onClick={() => onDecide(last, j, "dismiss")}>{t("assistant.skip")}</button></div>
-                </div>
-              ))}
-            </div>
-          )}
+          <div className="aix-live-dock">
+            <button type="button" className={`ai-orb ${phase}`} style={{ ["--lv" as string]: String(1 + level * 0.5) }} onClick={onOrb} aria-label={stateText}><span /><span /><span /></button>
+            <div className="ai-state" aria-live="polite">{stateText}</div>
+          </div>
         </>
       )}
-      <div className="ai-live-foot"><button type="button" className="btn small ai-end" onClick={onEnd}>{t("assistant.end")}</button></div>
+      <div className="ai-live-foot aix-live-foot"><button type="button" className="aix-live-end" onClick={onEnd} title={t("assistant.end")}><Icon name="x" size={15} /><span>{t("assistant.end")}</span></button></div>
     </div>
   );
 }
