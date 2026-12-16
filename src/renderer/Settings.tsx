@@ -8,6 +8,7 @@ import { ThemePicker } from "./ThemePicker";
 import { HotkeyInput } from "./HotkeyInput";
 import { Group, Num, Row, Slider, TextIn, Toggle } from "./settings-ui";
 import { SETTINGS_TABS } from "./settings-tabs";
+import { FeatureBoundary } from "./FeatureBoundary";
 import type { SettingsTabProps } from "./settings-tabs/types";
 import logoUrl from "./logo.png";
 
@@ -74,7 +75,7 @@ const CORE_NAV: Array<{ id: CorePage; icon: string; vi: string; en: string; c1: 
 ];
 /** Trang mới của tính năng chen trước "Riêng tư & dữ liệu"; tab trùng id trang có sẵn thì chèn vào cuối trang đó. */
 const EXT_PAGES = SETTINGS_TABS.filter((x) => !CORE_NAV.some((n) => n.id === x.id));
-const NAV: Array<{ id: Page; icon: string; vi: string; en: string; c1: string; c2: string }> = [
+const NAV: Array<{ id: Page; icon: string | React.ComponentType<{ size: number }>; vi: string; en: string; c1: string; c2: string }> = [
   ...CORE_NAV.slice(0, CORE_NAV.findIndex((n) => n.id === "privacy")),
   ...EXT_PAGES.map((x) => ({ id: x.id, icon: x.icon, vi: tr("vi", x.label), en: tr("en", x.label), c1: x.c1, c2: x.c2 })),
   ...CORE_NAV.slice(CORE_NAV.findIndex((n) => n.id === "privacy")),
@@ -355,7 +356,7 @@ export function Settings() {
       <aside className="side">
         <div className="brand"><img className="logo" src={logoUrl} alt="" width={28} height={28} /><span className="bn">Agent Island</span></div>
         <nav>
-          {NAV.map((n) => <button key={n.id} className={`nav ${page === n.id ? "on" : ""}`} onClick={() => setPage(n.id)} title={n[L]} aria-label={n[L]}><span className="nav-ic" style={{ ["--c1" as string]: n.c1, ["--c2" as string]: n.c2 }} aria-hidden="true"><Icon name={n.icon} size={14} /></span><span>{n[L]}</span></button>)}
+          {NAV.map((n) => <button key={n.id} className={`nav ${page === n.id ? "on" : ""}`} onClick={() => setPage(n.id)} title={n[L]} aria-label={n[L]}><span className="nav-ic" style={{ ["--c1" as string]: n.c1, ["--c2" as string]: n.c2 }} aria-hidden="true">{typeof n.icon === "string" ? <Icon name={n.icon} size={14} /> : <n.icon size={14} />}</span><span>{n[L]}</span></button>)}
         </nav>
         <div className="ver">v0.1.0</div>
       </aside>
@@ -363,7 +364,7 @@ export function Settings() {
         <h1>{cur[L]}</h1>
         {msg && <div className="msg" onClick={() => setMsg("")}>{msg}</div>}
         {page in pages ? pages[page as CorePage] : null}
-        {SETTINGS_TABS.filter((x) => x.id === page).map((x) => <x.Component key={x.id} {...tabProps} />)}
+        {SETTINGS_TABS.filter((x) => x.id === page).map((x) => <FeatureBoundary key={x.id} id={x.id}><x.Component {...tabProps} /></FeatureBoundary>)}
       </main>
     </div>
   );

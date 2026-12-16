@@ -18,8 +18,8 @@ export interface SettingsTabDef {
   /** Trùng id trang có sẵn ("general", "features", "assistant", "voice", "notify", "privacy", "advanced") → chèn vào CUỐI trang đó; khác → trang mới. */
   id: string;
   label: Key;
-  /** Tên icon trong icons.tsx (dùng cho trang mới). */
-  icon: string;
+  /** Tên icon trong icons.tsx, hoặc component icon riêng của tính năng (dùng cho trang mới). */
+  icon: string | ComponentType<{ size: number }>;
   /** Hai màu gradient của ô icon (giống các mục có sẵn). */
   c1: string;
   c2: string;
