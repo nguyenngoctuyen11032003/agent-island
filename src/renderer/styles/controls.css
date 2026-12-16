@@ -70,3 +70,7 @@
 
 @keyframes ctl-pulse { 50% { opacity: .45; } }
 @media (prefers-reduced-motion: reduce) { .ctl-tile.busy .ctl-tile-ic, .ctl-skel i, .ctl-tile.skel { animation: none; } .ctl-tile-more svg, .mirror-frame video { transition: none; } }
+
+/* ---- Trang Cài đặt (settings-tabs/controls.tsx) ---- */
+.ctl-s-banner { margin: 0 0 12px; padding: 9px 12px; border-radius: 12px; font-size: 12.5px; line-height: 1.4; color: #ffc98a; background: rgba(255,179,71,.1); }
+.ctl-s-privacy { margin: 4px 4px 0; }
