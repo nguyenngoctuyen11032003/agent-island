@@ -86,12 +86,12 @@ Trên Windows, Codex chạy hook qua PowerShell. Hook ghi vào `hooks.json` có 
 | Tính năng | Trạng thái | Ghi chú |
 |---|---|---|
 | Theo dõi phiên Claude Code (trạng thái, timeline, token, nguồn CLI/VS Code/Desktop) | ✅ | Đã chạy với phiên Claude thật. App Claude desktop chỉ gắn nhãn và tiêu đề, không suy ra trạng thái. |
-| Duyệt quyền Claude trên island (diff, kế hoạch, câu hỏi, Luôn cho phép, giữ nút cho lệnh nguy hiểm) | ⚠️ | Broker và đường hook → server đã có test. Chưa bấm Allow trên island với một phiên Claude thật. |
+| Duyệt quyền Claude trên island (diff, kế hoạch, câu hỏi, Luôn cho phép, giữ nút cho lệnh nguy hiểm) | ✅ | E2E trên main (`NOTES/e2e.md`): Cho phép, Từ chối và lệnh nguy hiểm (nút giữ) với phiên Claude thật. Cần bật "Allow / Deny ngay trên island". Chưa thử diff, kế hoạch và câu hỏi với phiên thật. |
 | Giới hạn dùng 5 giờ / tuần của Claude, % context, "đầy sau…" | ✅ | Qua status line; chỉ đặt khi bạn chưa có status line riêng. |
 | Theo dõi phiên Codex (hook 7 sự kiện, island hiện "Codex · Đang suy nghĩ…") | ⚠️ | Đã chạy với codex-cli 0.166.0 thật: SessionStart và UserPromptSubmit tới app. PreToolUse, PermissionRequest, Stop, SessionEnd chưa thấy với một lượt chạy thành công (tài khoản thử hết credit). |
 | Duyệt quyền Codex, nhãn nguồn Codex, dọn phiên chết (mỗi 30 s), giới hạn dùng Codex cạnh Claude trên vòng usage | ⚠️ | Đã nối vào app (#32, #33) và có test. Chưa duyệt quyền với một phiên Codex thật. |
 | Trợ lý qua Claude CLI | ✅ | Đã chạy haiku và sonnet thật: 7,7–8,8 s/câu tính cả khởi động CLI, chữ chạy dần. Dừng giữa chừng giết cả cây tiến trình. |
-| Trợ lý qua Codex CLI | ⚠️ | Phát hiện, đăng nhập và báo lỗi hết hạn mức đã chạy thật. Câu trả lời thành công chỉ test bằng fixture (tài khoản thử hết credit). |
+| Trợ lý qua Codex CLI | ✅ | E2E trên main: trả lời thật trong cùng hội thoại sau khi hỏi Claude (13,9 s). Báo lỗi đăng nhập/hết hạn mức kèm lệnh, không tự đổi provider. |
 | Giao diện trợ lý mới (bộ chọn model, lịch sử, dừng, tạo lại, mở rộng) | ✅ | Chạy với provider giả và với Claude thật. |
 | Sửa câu hỏi cuối (thay nội dung rồi trả lời lại), trợ lý kèm lịch 48 giờ khi hỏi về lịch | ⚠️ | Đã nối (#32), có test. Chưa ghi lần chạy thật. |
 | Giọng nói (whisper.cpp trên máy, VAD, nói trực tiếp, đọc trả lời bằng Piper) | ⚠️ | Đo bằng câu TTS làm méo: bản Chính xác + GPU đúng 5/5. Tự tải lần đầu chưa thử trên máy sạch. Chưa thử với giọng thật của bạn qua mic. |
@@ -101,9 +101,9 @@ Trên Windows, Codex chạy hook qua PowerShell. Hook ghi vào `hooks.json` có 
 | Peeks: sạc, thiết bị âm thanh, Caps/Num Lock, âm lượng | ⚠️ | Đọc trạng thái máy đúng; peek thử hiện đúng. Chưa thử bằng thao tác thật (rút sạc, cắm tai nghe). |
 | Thông báo: trung tâm nội bộ, chép thông báo Windows của mọi app (Zalo, Messenger, Teams…) | ✅ | QA trên main: chép được thông báo thật của các app. Phần chép **tắt mặc định**: bật module Thông báo, rồi bật và đồng ý ở Cài đặt › Thông báo & tập trung. Bấm thông báo mở app gửi nó. |
 | Không bỏ lỡ tin: tin ưu tiên vượt Không làm phiền, "N tin chờ" và tóm tắt tin lỡ, chép mã OTP, nhắc lại sau 15 phút | ⚠️ | Có test cho luật khớp, dò OTP và đếm tin lỡ (`tests/peeks-media/notif-rules.test.ts`). Chưa ghi lần chạy thật. |
-| Lời bài hát đồng bộ (LRCLIB) | ⚠️ | Màn hình xin đồng ý và việc không gọi mạng khi chưa đồng ý đã kiểm. Chưa chạy với LRCLIB thật. |
+| Lời bài hát đồng bộ (LRCLIB) | ⚠️ | Chưa đồng ý thì không gọi mạng. Đồng ý rồi thì LRCLIB thật trả lời có thời gian và ghi cache (E2E). Chưa xem lời chạy theo nhạc đang phát thật. |
 | Ảnh bìa album và màu nhấn từ ảnh | ⚠️ | Có code (đọc thumbnail SMTC; không có ảnh thì dùng chữ cái đầu). Chưa có ghi chép một lần chạy thật. |
-| Nhường chỗ cho app toàn màn hình | ⚠️ | Đã nối vào cửa sổ island (#33), có test. Chưa thử với app toàn màn hình thật. |
+| Nhường chỗ cho app toàn màn hình | ✅ | E2E: Edge toàn màn hình thì island ẩn sau khoảng 1 s, thoát thì hiện lại sau 0,5 s. |
 | Nhạc đang phát (SMTC: phát/tạm dừng/chuyển bài/tua) | ✅ | |
 | Nhạc ngay trên viên thuốc: rê chuột hiện ⏯ / ⏭, cuộn để chỉnh âm lượng (bước 4%) | ⚠️ | Có test (#44). Chỉnh âm lượng cần bật module Điều khiển; chưa bật thì viên thuốc báo "Cần Điều khiển". Viên thuốc nhạc chờ 450 ms mới bung để kịp bấm nút. |
 | Tiết kiệm pin: Tự động / Luôn bật / Tắt (Cài đặt › Chung › Pin & hiệu năng) | ⚠️ | Mặc định Tự động: bật khi rút sạc hoặc pin dưới 30%. Khi bật, hoạt ảnh lặp chạy một lần rồi dừng; poll nền (hệ thống, pin, mic/camera, clipboard, nhạc) chậm khoảng 3 lần. Helper toàn màn hình và Ctrl hai lần vẫn chạy. Có test (#44). |
