@@ -11,11 +11,37 @@ export type Inline =
 
 export type Block =
   | { t: "p"; c: Inline[] }
-  | { t: "h"; level: 1 | 2 | 3; c: Inline[] }
+  | { t: "h"; level: 1 | 2 | 3 | 4 | 5 | 6; c: Inline[] }
   | { t: "code"; lang: string; v: string; open: boolean }
   | { t: "ul" | "ol"; items: Inline[][]; start?: number }
   | { t: "quote"; c: Inline[] }
-  | { t: "hr" };
+  | { t: "hr" }
+  | { t: "table"; align: Align[]; head: Inline[][]; rows: Inline[][][] };
+
+export type Align = "left" | "center" | "right" | null;
+const MAX_COLS = 20;
+const MAX_ROWS = 300;
+const TABLE_SEP = /^\s{0,3}\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
+
+/** Tách một dòng bảng thành ô: bỏ "|" đầu/cuối, không tách ở "\|" hay trong `mã`. */
+export function splitRow(line: string): string[] {
+  let s = line.trim();
+  if (s.startsWith("|")) s = s.slice(1);
+  if (s.endsWith("|") && !s.endsWith("\\|")) s = s.slice(0, -1);
+  const cells: string[] = [];
+  let cur = "";
+  let tick = false;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i]!;
+    if (c === "\\" && s[i + 1] === "|") { cur += "\\|"; i++; continue; }
+    if (c === "`") tick = !tick;
+    if (c === "|" && !tick) { cells.push(cur.trim()); cur = ""; continue; }
+    cur += c;
+  }
+  cells.push(cur.trim());
+  return cells.slice(0, MAX_COLS);
+}
+const alignOf = (cell: string): Align => { const l = cell.startsWith(":"), r = cell.endsWith(":"); return l && r ? "center" : r ? "right" : l ? "left" : null; };
 
 const SAFE_URL = /^(https?:\/\/|mailto:)/i;
 
@@ -90,8 +116,26 @@ export function parseMarkdown(src: string): Block[] {
       continue;
     }
     if (!line.trim()) { flushPara(); continue; }
-    const h = /^(#{1,3})\s+(.+?)\s*#*\s*$/.exec(line);
-    if (h) { flushPara(); blocks.push({ t: "h", level: h[1]!.length as 1 | 2 | 3, c: parseInline(h[2]!) }); continue; }
+    const h = /^(#{1,6})\s+(.+?)\s*#*\s*$/.exec(line);
+    if (h) { flushPara(); blocks.push({ t: "h", level: h[1]!.length as 1 | 2 | 3 | 4 | 5 | 6, c: parseInline(h[2]!) }); continue; }
+    // Bảng GFM: dòng tiêu đề có "|" + dòng phân cách "---|:--:"
+    if (line.includes("|") && i + 1 < lines.length && TABLE_SEP.test(lines[i + 1]!) && lines[i + 1]!.includes("-")) {
+      const headCells = splitRow(line);
+      const sep = splitRow(lines[i + 1]!);
+      if (sep.length === headCells.length) {
+        flushPara();
+        const n = headCells.length;
+        const align = Array.from({ length: n }, (_, k) => alignOf(sep[k] ?? ""));
+        const rows: Inline[][][] = [];
+        i++;
+        while (i + 1 < lines.length && lines[i + 1]!.includes("|") && lines[i + 1]!.trim() && rows.length < MAX_ROWS) {
+          const cells = splitRow(lines[++i]!);
+          rows.push(Array.from({ length: n }, (_, k) => parseInline(cells[k] ?? "")));
+        }
+        blocks.push({ t: "table", align, head: headCells.map((c) => parseInline(c)), rows });
+        continue;
+      }
+    }
     if (/^\s{0,3}([-*_])(\s*\1){2,}\s*$/.test(line)) { flushPara(); blocks.push({ t: "hr" }); continue; }
     if (/^\s{0,3}>\s?/.test(line)) {
       flushPara();
