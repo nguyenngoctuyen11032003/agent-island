@@ -8,6 +8,8 @@ files:
 extraResources:
   - from: hook
     to: hook
+  - from: build/tray
+    to: tray
 asar: true
 win:
   target: nsis
