@@ -13,6 +13,7 @@ import { focusWindow, prewarmFocus, stopFocus } from "../platform";
 import { PermissionBroker, type Decision } from "./permissions";
 import { CLAUDE_SETTINGS, CODEX_DIR, CODEX_HOOKS, DATA_DIR } from "./paths";
 import { ensureToken, loadSettings, saveSettings, type Settings } from "./settings";
+import { mergeFeatures } from "./settings-fragments";
 import { startServer } from "./server";
 import { drainSpool } from "./spool";
 import { SessionStore } from "./store";
@@ -559,7 +560,8 @@ function ipc() {
   // Đang ghi phím tắt mới: tạm nhả các phím tắt toàn cục để bấm đúng tổ hợp cũ không kích hoạt chức năng.
   h("hotkeys:pause", () => { globalShortcut.unregisterAll(); return true; });
   h("hotkeys:resume", () => { registerHotkeys(); return true; });
-  h("settings:set", async (_e, patch: Partial<Settings>) => ({ restartNeeded: await applySettings({ ...settings, ...patch, ...(patch.modules ? { modules: { ...settings.modules, ...patch.modules } } : {}) }) }));
+  // features: vá theo từng namespace và kiểm tra bằng validate() của mảnh cài đặt tương ứng.
+  h("settings:set", async (_e, patch: Partial<Settings>) => ({ restartNeeded: await applySettings({ ...settings, ...patch, ...(patch.modules ? { modules: { ...settings.modules, ...patch.modules } } : {}), features: patch.features ? mergeFeatures(settings.features, patch.features) : settings.features }) }));
   h("hooks:install", (_e, permissions: boolean) => {
     try {
       mkdirSync(DATA_DIR, { recursive: true });

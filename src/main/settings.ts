@@ -1,6 +1,7 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { CONFIG_FILE, DATA_DIR, TOKEN_FILE } from "./paths";
+import { loadFeatures, type FeatureSettings } from "./settings-fragments";
 
 export interface Settings {
   port: number;
@@ -70,6 +71,8 @@ export interface Settings {
   glassShine: number;
   /** Màu island theo ảnh bìa bài đang phát. */
   artTint: boolean;
+  /** Cài đặt của các tính năng mới, theo namespace (src/main/settings-fragments/<ns>.ts). */
+  features: FeatureSettings;
 }
 
 export const DEFAULTS: Settings = {
@@ -116,6 +119,7 @@ export const DEFAULTS: Settings = {
   glassTint: 72,
   glassShine: 60,
   artTint: true,
+  features: loadFeatures(undefined),
 };
 
 export function loadSettings(): Settings {
@@ -126,9 +130,9 @@ export function loadSettings(): Settings {
       for (const k of ["hotkey", "assistantHotkey", "voiceHotkey", "launcherHotkey", "liveHotkey"]) j[k] = "";
       j.hotkeysReset1 = true;
     }
-    return { ...DEFAULTS, ...j, modules: { ...DEFAULTS.modules, ...(j.modules ?? {}) } };
+    return { ...DEFAULTS, ...j, modules: { ...DEFAULTS.modules, ...(j.modules ?? {}) }, features: loadFeatures(j.features) };
   } catch {
-    return { ...DEFAULTS };
+    return { ...DEFAULTS, features: loadFeatures(undefined) };
   }
 }
 
