@@ -33,6 +33,7 @@ export function noticeModel(s: UpdateStatusView): NoticeModel {
       const title: Key = s.refused === "downgrade" ? "updates.refusedDowngrade" : s.refused === "prerelease" ? "updates.refusedPrerelease" : "updates.upToDate";
       return { tone: "ok", title, actions: [{ id: "check" }] };
     }
+    case "no-release": return { tone: "neutral", title: "updates.noRelease", body: "updates.noReleaseBody", actions: [{ id: "check" }] };
     case "available": return { tone: "info", title: "updates.available", version: s.version, actions: [{ id: "download", primary: true }, { id: "later" }] };
     case "downloading": return { tone: "progress", title: "updates.downloading", version: s.version, busy: true, progress: s.total > 0 ? Math.min(1, s.received / s.total) : 0, actions: [] };
     case "ready": return { tone: "ok", title: "updates.ready", version: s.version, actions: [{ id: "install", primary: true }, { id: "later" }] };
@@ -75,7 +76,7 @@ export function UpdateNotice({ status, t, lang, onAction, compact }: UpdateNotic
             <div className="upd-sub">{t("updates.size")}: {formatBytes(status.size)}{status.releasedAt ? ` · ${new Date(status.releasedAt).toLocaleDateString(lang)}` : ""}</div>
           )}
           {!compact && sig && <div className={`upd-sub upd-sig ${sig === "valid" ? "ok" : ""}`}>{t(sig === "valid" ? "updates.sigValid" : "updates.sigNone")}</div>}
-          {!compact && status.state === "up-to-date" && (
+          {!compact && (status.state === "up-to-date" || status.state === "no-release") && (
             <div className="upd-sub">{t("updates.checkedAt")} {new Date(status.checkedAt).toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" })}</div>
           )}
         </div>

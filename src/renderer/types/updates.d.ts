@@ -7,6 +7,7 @@ declare global {
     | { state: "idle"; current: string }
     | { state: "checking"; current: string }
     | { state: "up-to-date"; current: string; checkedAt: number; refused?: "downgrade" | "prerelease" | "invalid-current" }
+    | { state: "no-release"; current: string; checkedAt: number }
     | { state: "available"; current: string; checkedAt: number; version: string; notes?: string; releasedAt?: string; size: number; signature: UpdateSignature }
     | { state: "downloading"; current: string; version: string; received: number; total: number }
     | { state: "ready"; current: string; version: string; signature: UpdateSignature }

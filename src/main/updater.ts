@@ -29,6 +29,8 @@ export type UpdateStatus =
   | { state: "idle"; current: string }
   | { state: "checking"; current: string }
   | { state: "up-to-date"; current: string; checkedAt: number; refused?: "downgrade" | "prerelease" | "invalid-current" }
+  /** Feed trả 404/410: kho chưa có bản phát hành nào (hoặc repo private). Không phải lỗi: hiện trung tính. */
+  | { state: "no-release"; current: string; checkedAt: number }
   | { state: "available"; current: string; checkedAt: number; version: string; notes?: string; releasedAt?: string; size: number; signature: SignatureState }
   | { state: "downloading"; current: string; version: string; received: number; total: number }
   | { state: "ready"; current: string; version: string; signature: SignatureState }
@@ -72,7 +74,12 @@ export function sha256File(file: string): Promise<string> {
 }
 
 class UpdateError extends Error {
-  constructor(readonly code: ErrorCode, message: string) { super(message); }
+  constructor(readonly code: ErrorCode, message: string, readonly httpStatus?: number) { super(message); }
+}
+
+/** 404/410 từ feed = "chưa có bản phát hành" (GitHub trả 404 khi chưa có release hoặc repo private). */
+export function isNoReleaseError(e: unknown): boolean {
+  return e instanceof UpdateError && (e.httpStatus === 404 || e.httpStatus === 410);
 }
 
 export class UpdateService {
@@ -117,7 +124,7 @@ export class UpdateService {
         u = new URL(loc, u).toString();
         continue;
       }
-      if (!res.ok) throw new UpdateError("network", `HTTP ${res.status}`);
+      if (!res.ok) throw new UpdateError("network", `HTTP ${res.status}`, res.status);
       return res;
     }
     throw new UpdateError("network", "Quá nhiều chuyển hướng");
@@ -156,6 +163,7 @@ export class UpdateService {
       return this.set(this.availableStatus(m));
     } catch (e) {
       this.manifest = null;
+      if (!ac.signal.aborted && isNoReleaseError(e)) return this.set({ state: "no-release", current: this.d.currentVersion, checkedAt: this.now() });
       return this.fail(ac.signal.aborted ? new UpdateError("network", "Hết thời gian chờ") : e);
     } finally {
       clearTimeout(timer);
@@ -300,7 +308,7 @@ export const mainModule: MainModule = {
       const svc = getUpdater();
       if (!svc) { ctx.log("dịch vụ cập nhật chưa sẵn sàng"); return; }
       const s = svc.status().state;
-      if (s === "idle" || s === "up-to-date" || s === "error") void svc.check();
+      if (s === "idle" || s === "up-to-date" || s === "no-release" || s === "error") void svc.check();
     };
     firstRun = setTimeout(run, 30_000);
     timer = setInterval(run, Math.max(1, intervalHours(ctx)) * 3_600_000);
