@@ -73,11 +73,6 @@ describe("chatReducer — kênh mới chat:stream", () => {
   it("không chờ gì → sự kiện của hội thoại khác bị bỏ qua", () => {
     expect(run([{ type: "stream", p: { convId: "x", msgId: "z", t: "delta", text: "hi" } }])).toBe(initialChat);
   });
-  it("đường mock: localUser rồi stream", () => {
-    const s = run([{ type: "localUser", convId: "mock", msg: u }, { type: "stream", p: { convId: "mock", msgId: "m1", t: "start" } }, { type: "stream", p: { convId: "mock", msgId: "m1", t: "done", text: "ok" } }]);
-    expect(s.msgs.map((m) => m.content)).toEqual(["hỏi", "ok"]);
-    expect(s.status).toBe("idle");
-  });
   it("batch áp dụng tuần tự; sendFailed về rảnh", () => {
     const s = run([{ type: "batch", acts: [start, sp({ t: "delta", text: "a" }), sp({ t: "delta", text: "b" })] }]);
     expect(s.msgs[1]!.content).toBe("ab");
@@ -96,5 +91,36 @@ describe("tiện ích", () => {
   it("tin người dùng cuối", () => {
     expect(lastUser([u, a, { ...u, id: "u2" }, a])!.id).toBe("u2");
     expect(lastUser([])).toBeUndefined();
+  });
+});
+
+describe("chatReducer — sự kiện thật của Agent A (lớp provider)", () => {
+  const a2: ChatMessage = { id: "a2", role: "assistant", content: "", ts: 3 };
+  const done1: ChatAct = { type: "legacy", ev: { type: "done", convId: "c1", msgId: "a1", text: "cũ" } };
+  it("tạo lại: start không có userMsg (regenerate + userMsgId) → bỏ mọi tin sau userMsgId, thêm tin trả lời mới", () => {
+    const s = run([start, done1, { type: "legacy", ev: { type: "start", convId: "c1", assistantMsg: a2, regenerate: true, userMsgId: "u1" } }]);
+    expect(s.msgs.map((m) => m.id)).toEqual(["u1", "a2"]);
+    expect(s).toMatchObject({ status: "waiting", activeId: "a2" });
+  });
+  it("tạo lại khi userMsgId không có trên giao diện → giữ tin cũ, vẫn thêm tin mới (không sập)", () => {
+    const s = run([start, done1, { type: "legacy", ev: { type: "start", convId: "c1", assistantMsg: a2, regenerate: true, userMsgId: "zzz" } }]);
+    expect(s.msgs.map((m) => m.id)).toEqual(["u1", "a1", "a2"]);
+  });
+  it("lỗi chat:event có mã + hint + suggest → dùng mã thật, giữ gợi ý chuyển", () => {
+    const s = run([start, { type: "legacy", ev: { type: "error", convId: "c1", msgId: "a1", message: "Codex đã chạm giới hạn", code: "rate_limited", hint: undefined, suggest: { provider: "claude", reason: "Claude sẵn sàng" } } }]);
+    expect(s.msgs[1]).toMatchObject({ error: true, errorCode: "rate_limited", suggest: { provider: "claude" } });
+  });
+  it("lỗi chat:stream có hint (lệnh đăng nhập) → lưu hint", () => {
+    const s = run([start, sp({ t: "error", code: "not_logged_in", message: "Claude chưa đăng nhập.", hint: "claude auth login" })]);
+    expect(s.msgs[1]).toMatchObject({ errorCode: "not_logged_in", hint: "claude auth login" });
+  });
+  it("chat:stream done(stopped) → đánh dấu đã dừng", () => {
+    const s = run([start, sp({ t: "delta", text: "dở" }), sp({ t: "done", text: "dở", stopped: true })]);
+    expect(s.msgs[1]).toMatchObject({ content: "dở", stopped: true, streaming: false });
+    expect(s.status).toBe("idle");
+  });
+  it("chat:event done mang model/provider/usage → ghi lên tin", () => {
+    const s = run([start, { type: "legacy", ev: { type: "done", convId: "c1", msgId: "a1", text: "x", model: "sonnet", provider: "claude", usage: { input: 3, output: 1 } } }]);
+    expect(s.msgs[1]).toMatchObject({ model: "sonnet", provider: "claude", usage: { input: 3, output: 1 } });
   });
 });

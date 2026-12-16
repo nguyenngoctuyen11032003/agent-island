@@ -1,4 +1,4 @@
-import type { ChatMessage, Conversation, ConversationSummary } from "../../core/chat-types";
+import type { Conversation, ConversationSummary } from "../../core/chat-types";
 import type { ChatSendOptions, ChatStreamPayload, ModelInfo, ProviderId, ProviderStatus } from "../../core/provider-types";
 import { api, onEvent } from "../ipc-ns";
 import type { LegacyEvent } from "./chat-state";
@@ -19,16 +19,12 @@ async function soft<T>(p: () => Promise<T>): Promise<T | null> {
 export const getProviders = (): Promise<ProviderStatus[] | null> => soft(() => chat.providers()).then((r) => (Array.isArray(r) ? r : null), () => null);
 export const getModels = (): Promise<ModelInfo[] | null> => soft(() => chat.models()).then((r) => (Array.isArray(r) ? r : null), () => null);
 
-/** Mọi provider báo version "mock" → đang chạy AGENT_ISLAND_MOCK_CHAT=1: gửi qua chat:mock-run để thử giao diện không tốn token. */
-export const isMockSetup = (p: ProviderStatus[] | null): boolean => !!p?.length && p.every((x) => x.version === "mock");
-export const MOCK_CONV = "mock";
-
-export async function send(convId: string | null, text: string, mode: "text" | "voice", opts: ChatSendOptions, mock: boolean): Promise<Result> {
+/**
+ * AGENT_ISLAND_MOCK_CHAT=1: main dùng provider giả cho chính chat:send (hội thoại được lưu, tạo lại, dừng… như thật) —
+ * giao diện không cần đường riêng.
+ */
+export async function send(convId: string | null, text: string, mode: "text" | "voice", opts: ChatSendOptions): Promise<Result> {
   try {
-    if (mock) {
-      void chat["mock-run"](text, opts.model ?? "mock-fast", opts.provider ?? "claude").catch(() => undefined);
-      return { ok: true };
-    }
     const r = await chat.send(convId, text, mode, opts);
     return r?.ok ? { ok: true } : { ok: false, message: r?.message };
   } catch (e) {
@@ -36,12 +32,12 @@ export async function send(convId: string | null, text: string, mode: "text" | "
   }
 }
 
-export async function stop(mock: boolean): Promise<void> {
-  try { await (mock ? chat["mock-stop"]() : chat.stop()); } catch { /* đã dừng / chưa có kênh */ }
+export async function stop(): Promise<void> {
+  try { await chat.stop(); } catch { /* đã dừng / chưa có kênh */ }
 }
 
-/** Tạo lại câu trả lời cuối (tùy chọn: thay nội dung tin người dùng cuối = "sửa rồi gửi lại"). */
-export async function regenerate(convId: string, opts: ChatSendOptions & { text?: string }): Promise<Result> {
+/** Tạo lại câu trả lời cho câu hỏi cuối đã lưu (có thể với model khác). */
+export async function regenerate(convId: string, opts: ChatSendOptions): Promise<Result> {
   try {
     const r = await chat.regenerate(convId, opts);
     return r && (r as { ok?: boolean }).ok === false ? { ok: false, message: (r as { message?: string }).message } : { ok: true };
@@ -64,5 +60,3 @@ export const decide = (convId: string, msgId: string, index: number, d: "confirm
 
 export const onStream = (cb: (p: ChatStreamPayload) => void): (() => void) => onEvent("chat", "stream", (p) => { if (p && typeof p === "object" && typeof p.convId === "string" && typeof p.msgId === "string") cb(p); });
 export const onLegacy = (cb: (ev: LegacyEvent) => void): (() => void) => window.island.onChat((ev) => { if (ev && typeof ev === "object" && typeof ev.type === "string") cb(ev as LegacyEvent); });
-
-export const localUserMsg = (text: string): ChatMessage => ({ id: `u-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`, role: "user", content: text, ts: Date.now() });

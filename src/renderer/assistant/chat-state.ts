@@ -1,5 +1,5 @@
 import type { ActionState, ChatAction, ChatMessage, Conversation } from "../../core/chat-types";
-import type { ChatStreamPayload, ProviderId } from "../../core/provider-types";
+import type { ChatStreamPayload, MessageUsage, ProviderId, ProviderSuggestion, StreamErrorCode } from "../../core/provider-types";
 import { classifyError, type UiErrorCode } from "./errors";
 
 /** Tin nhắn trên giao diện = ChatMessage + trạng thái tạm (không lưu). */
@@ -8,6 +8,10 @@ export interface UiMessage extends ChatMessage {
   streaming?: boolean;
   stopped?: boolean;
   errorCode?: UiErrorCode;
+  /** Lệnh hướng dẫn kèm lỗi (vd "claude auth login") — chỉ hiển thị để sao chép, không tự chạy. */
+  hint?: string;
+  /** Gợi ý chuyển provider từ main (Agent A) — người dùng bấm mới chuyển. */
+  suggest?: ProviderSuggestion;
 }
 
 export type ChatStatus = "idle" | "waiting" | "streaming" | "stopping";
@@ -26,10 +30,12 @@ export const initialChat: ChatState = { convId: null, msgs: [], status: "idle", 
 
 /** Sự kiện kênh cũ chat:event (src/main/chat-controller.ts). */
 export type LegacyEvent =
-  | { type: "start"; convId: string; userMsg: ChatMessage; assistantMsg: ChatMessage; title?: string }
+  | { type: "start"; convId: string; userMsg: ChatMessage; assistantMsg: ChatMessage; title?: string; regenerate?: undefined }
+  /** Tạo lại (chat:regenerate): không có userMsg; giao diện bỏ mọi tin sau userMsgId rồi thêm assistantMsg. */
+  | { type: "start"; convId: string; assistantMsg: ChatMessage; regenerate: true; userMsgId: string; title?: string }
   | { type: "delta"; convId: string; msgId: string; text: string }
-  | { type: "done"; convId: string; msgId: string; text: string; actions?: ChatAction[]; stopped?: boolean }
-  | { type: "error"; convId: string; msgId: string; message: string }
+  | { type: "done"; convId: string; msgId: string; text: string; actions?: ChatAction[]; stopped?: boolean; model?: string; provider?: ProviderId; usage?: MessageUsage }
+  | { type: "error"; convId: string; msgId: string; message: string; code?: StreamErrorCode; hint?: string; suggest?: ProviderSuggestion }
   | { type: "action"; convId: string; msgId: string; index: number; state: ActionState; note?: string };
 
 export type ChatAct =
@@ -38,8 +44,6 @@ export type ChatAct =
   | { type: "legacy"; ev: LegacyEvent }
   | { type: "stream"; p: ChatStreamPayload }
   | { type: "batch"; acts: ChatAct[] }
-  /** Gửi qua đường mock (không có chat:event "start"): tự thêm tin người dùng. */
-  | { type: "localUser"; convId: string; msg: ChatMessage }
   | { type: "waiting" }
   | { type: "sendFailed" }
   | { type: "stopping" };
@@ -59,6 +63,12 @@ const finish = (s: ChatState, id: string): Pick<ChatState, "status" | "activeId"
 };
 
 function onLegacy(s: ChatState, ev: LegacyEvent): ChatState {
+  if (ev.type === "start" && ev.regenerate) {
+    let base = ev.convId === s.convId ? s.msgs.filter((m) => m.id !== ev.assistantMsg.id) : [];
+    const i = base.findIndex((m) => m.id === ev.userMsgId);
+    if (i >= 0) base = base.slice(0, i + 1);
+    return { ...s, convId: ev.convId, msgs: [...base, { ...ev.assistantMsg, streaming: true }], status: "waiting", activeId: ev.assistantMsg.id };
+  }
   if (ev.type === "start") {
     const base = ev.convId === s.convId ? s.msgs.filter((m) => m.id !== ev.userMsg.id && m.id !== ev.assistantMsg.id) : [];
     return { ...s, convId: ev.convId, msgs: [...base, ev.userMsg, { ...ev.assistantMsg, streaming: true }], status: "waiting", activeId: ev.assistantMsg.id };
@@ -70,9 +80,9 @@ function onLegacy(s: ChatState, ev: LegacyEvent): ChatState {
       return { ...s, msgs: patch(s.msgs, ev.msgId, (m) => ({ ...m, content: m.content + ev.text, streaming: true })), status: s.status === "stopping" ? "stopping" : "streaming", owner: { ...s.owner, [ev.msgId]: "event" } };
     }
     case "done":
-      return { ...s, msgs: patch(s.msgs, ev.msgId, (m) => ({ ...m, content: ev.text, actions: ev.actions?.length ? ev.actions : m.actions, streaming: false, stopped: !!ev.stopped || undefined })), ...finish(s, ev.msgId) };
+      return { ...s, msgs: patch(s.msgs, ev.msgId, (m) => ({ ...m, content: ev.text, actions: ev.actions?.length ? ev.actions : m.actions, streaming: false, stopped: !!ev.stopped || undefined, model: ev.model ?? m.model, provider: ev.provider ?? m.provider, usage: ev.usage ?? m.usage })), ...finish(s, ev.msgId) };
     case "error":
-      return { ...s, msgs: patch(s.msgs, ev.msgId, (m) => ({ ...m, content: m.content || ev.message, error: true, errorCode: classifyError(ev.message), streaming: false })), ...finish(s, ev.msgId) };
+      return { ...s, msgs: patch(s.msgs, ev.msgId, (m) => ({ ...m, content: m.content || ev.message, error: true, errorCode: classifyError(ev.message, ev.code), hint: ev.hint, suggest: ev.suggest, streaming: false })), ...finish(s, ev.msgId) };
     case "action":
       return { ...s, msgs: patch(s.msgs, ev.msgId, (m) => (m.actions ? { ...m, actions: m.actions.map((a, i) => (i === ev.index ? { ...a, state: ev.state, note: ev.note } : a)) } : m)) };
   }
@@ -100,10 +110,10 @@ function onStream(s: ChatState, p: ChatStreamPayload): ChatState {
     case "usage":
       return { ...st, msgs: patch(st.msgs, p.msgId, (m) => ({ ...m, usage: { input: p.input, output: p.output, costUsd: p.costUsd } })) };
     case "done":
-      return { ...st, msgs: patch(st.msgs, p.msgId, (m) => ({ ...meta(m), content: p.text || m.content, streaming: false })), ...finish(st, p.msgId) };
+      return { ...st, msgs: patch(st.msgs, p.msgId, (m) => ({ ...meta(m), content: p.text || m.content, streaming: false, stopped: p.stopped || m.stopped })), ...finish(st, p.msgId) };
     case "error":
       if (p.code === "cancelled") return { ...st, msgs: patch(st.msgs, p.msgId, (m) => ({ ...meta(m), streaming: false, stopped: true })), ...finish(st, p.msgId) };
-      return { ...st, msgs: patch(st.msgs, p.msgId, (m) => ({ ...meta(m), content: m.content || p.message, error: true, errorCode: classifyError(p.message, p.code), streaming: false })), ...finish(st, p.msgId) };
+      return { ...st, msgs: patch(st.msgs, p.msgId, (m) => ({ ...meta(m), content: m.content || p.message, error: true, errorCode: classifyError(p.message, p.code), hint: p.hint ?? m.hint, suggest: p.suggest ?? m.suggest, streaming: false })), ...finish(st, p.msgId) };
   }
 }
 
@@ -116,8 +126,6 @@ export function chatReducer(s: ChatState, a: ChatAct): ChatState {
     case "legacy": return onLegacy(s, a.ev);
     case "stream": return onStream(s, a.p);
     case "batch": return a.acts.reduce(chatReducer, s);
-    case "localUser":
-      return { ...s, convId: a.convId, msgs: [...(s.convId === a.convId ? s.msgs : []), a.msg], status: "waiting", activeId: null };
     case "waiting": return busy(s.status) ? s : { ...s, status: "waiting" };
     case "sendFailed": return { ...s, status: "idle", activeId: null };
     case "stopping": return busy(s.status) ? { ...s, status: "stopping" } : s;

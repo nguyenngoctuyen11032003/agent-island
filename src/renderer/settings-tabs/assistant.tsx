@@ -35,6 +35,11 @@ function AssistantSettings({ settings, t, setFeature, setMsg }: SettingsTabProps
   const pickDefault = (v: string) => {
     const c: ModelChoice = v === "auto" ? "auto" : (() => { const m = all.find((x) => modelKey(x) === v); return m ? { provider: m.provider, id: m.id } : "auto"; })();
     updatePrefs((p) => ({ ...p, model: c }));
+    // Mặc định phía main (features.assistant của Agent A): hỏi nhanh / lịch "hỏi" và hội thoại chưa chọn model dùng giá trị này.
+    if (c !== "auto" && has("models")) {
+      const prev = (feat.models ?? {}) as Record<string, unknown>;
+      void setFeature("assistant", { provider: c.provider, models: { claude: String(prev.claude ?? ""), codex: String(prev.codex ?? ""), [c.provider]: c.id } });
+    }
   };
   const clearHistory = async () => {
     if (!arm) { setArm(true); clearTimeout(armTimer.current); armTimer.current = setTimeout(() => setArm(false), 3000); return; }
@@ -90,7 +95,7 @@ function AssistantSettings({ settings, t, setFeature, setMsg }: SettingsTabProps
         {has("codexPath") ? <TextIn v={String(feat.codexPath ?? "")} placeholder="codex" onCommit={(v) => void setFeature("assistant", { codexPath: v })} /> : <input disabled placeholder="codex" aria-label={t("assistant.s_binCodex")} />}
       </Row>
       <Row title={t("assistant.s_timeout")} desc={has("timeoutSec") ? t("assistant.s_timeoutDesc") : t("assistant.s_needProvider")}>
-        {has("timeoutSec") ? <Num v={Number(feat.timeoutSec) || 120} min={10} max={1800} unit={t("assistant.s_seconds")} set={(n) => void setFeature("assistant", { timeoutSec: n })} /> : <input disabled value="—" aria-label={t("assistant.s_timeout")} readOnly />}
+        {has("timeoutSec") ? <Num v={Number(feat.timeoutSec) || 300} min={30} max={1800} unit={t("assistant.s_seconds")} set={(n) => void setFeature("assistant", { timeoutSec: n })} /> : <input disabled value="—" aria-label={t("assistant.s_timeout")} readOnly />}
       </Row>
       <Row title={t("assistant.s_clear")} desc={t("assistant.s_clearDesc")}>
         <button type="button" className={arm ? "danger" : ""} onClick={() => void clearHistory()}>{arm ? t("assistant.s_clearSure") : t("assistant.s_clearBtn")}</button>

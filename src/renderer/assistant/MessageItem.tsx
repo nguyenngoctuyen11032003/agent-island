@@ -81,7 +81,7 @@ function ErrorCard({ m, provider, other, onAction }: { m: UiMessage; provider: P
   return (
     <div className={`aix-err ${code}`} role="alert">
       <div className="aix-err-top"><Icon name="warn" size={14} /><b>{fmt(t(`assistant.err_${code}`), { p })}</b></div>
-      <div className="aix-err-hint">{fmt(t(`assistant.hint_${code}`), { p, cmd: LOGIN_CMD[provider] })}</div>
+      <div className="aix-err-hint">{fmt(t(`assistant.hint_${code}`), { p, cmd: m.hint ?? LOGIN_CMD[provider] })}</div>
       {m.content && <details className="aix-err-raw"><summary>…</summary><span className="sens">{m.content}</span></details>}
       <div className="aix-err-acts">{acts.map((a, i) => <button key={a} type="button" className={`aix-mini ${i === 0 ? "pri" : ""}`} onClick={() => onAction(a)}>{label(a)}</button>)}</div>
     </div>

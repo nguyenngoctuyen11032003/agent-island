@@ -33,7 +33,6 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
   const settings = snap.settings as Snapshot["settings"] & { bargeIn?: boolean; voiceLang?: Lang; speak?: boolean };
   const [prefs, updatePrefs] = usePrefs();
   const prov = useProviders(prefs);
-  const mock = io.isMockSetup(prov.providers);
   const online = useOnline();
 
   const [st, dispatch] = useReducer(chatReducer, initialChat);
@@ -92,10 +91,10 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
     const id = live$.current.convId;
     updatePrefs((p) => {
       const conv = { ...p.conv };
-      if (id && id !== io.MOCK_CONV) { if (c === "auto") delete conv[id]; else conv[id] = c; }
+      if (id) { if (c === "auto") delete conv[id]; else conv[id] = c; }
       return { ...p, model: c, conv };
     });
-    if (id && c !== "auto" && id !== io.MOCK_CONV) void io.setConvModel(id, c.id, c.provider);
+    if (id && c !== "auto") void io.setConvModel(id, c.id, c.provider);
   }, [updatePrefs]);
   const withEffort = (m: { efforts?: unknown[] } | undefined, o: ChatSendOptions): ChatSendOptions => (m?.efforts?.length && prefs.effort ? { ...o, effort: prefs.effort } : o);
   const resolve = useCallback((q: string, prefer?: ProviderId): { opts: ChatSendOptions; pick?: AutoPick } => {
@@ -142,7 +141,7 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
   useEffect(() => {
     const was = prevConv.current;
     prevConv.current = st.convId;
-    if (was === null && st.convId && st.convId !== io.MOCK_CONV && draft !== "auto") {
+    if (was === null && st.convId && draft !== "auto") {
       const d = draft;
       updatePrefs((p) => ({ ...p, conv: { ...p.conv, [st.convId!]: d } }));
       void io.setConvModel(st.convId, d.id, d.provider);
@@ -200,11 +199,10 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
   const doSend = useCallback(async (q: string, mode: "text" | "voice", opts: ChatSendOptions) => {
     stick.current = true; setJump(false);
     speakRef.current = mode === "voice" || !!settings.speak;
-    if (mock) dispatch({ type: "localUser", convId: io.MOCK_CONV, msg: io.localUserMsg(q) });
-    else dispatch({ type: "waiting" });
-    const r = await io.send(mock ? io.MOCK_CONV : live$.current.convId, q, mode, opts, mock);
+    dispatch({ type: "waiting" });
+    const r = await io.send(live$.current.convId, q, mode, opts);
     if (!r.ok) { dispatch({ type: "sendFailed" }); setToast(r.message || t("assistant.sendFailed")); }
-  }, [mock, settings.speak, setToast, t]);
+  }, [settings.speak, setToast, t]);
 
   const send = useCallback((raw: string, mode: "text" | "voice") => {
     const q = raw.trim();
@@ -216,12 +214,11 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
     void doSend(q, mode, opts);
   }, [online, resolve, doSend, setToast, t]);
 
-  const regenerate = useCallback(async (opts: ChatSendOptions & { text?: string }, fallbackResend: boolean) => {
+  const regenerate = useCallback(async (opts: ChatSendOptions, fallbackResend: boolean) => {
     const convId = live$.current.convId;
-    const q = opts.text ?? lastUser(live$.current.msgs)?.content;
+    const q = lastUser(live$.current.msgs)?.content;
     if (!convId || !q || live$.current.busy) return;
     stick.current = true;
-    if (mock) { void doSend(q, "text", opts); return; }
     dispatch({ type: "waiting" });
     const r = await io.regenerate(convId, opts);
     if (r.ok) return;
@@ -229,16 +226,17 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
     // Kênh chat:regenerate chưa có (Agent A chưa xong): gửi lại như một tin mới thay vì báo lỗi thô.
     if (r.unavailable && fallbackResend) void doSend(q, "text", { model: opts.model, provider: opts.provider, effort: opts.effort });
     else setToast(r.unavailable ? t("assistant.unavailable") : r.message || t("assistant.sendFailed"));
-  }, [mock, doSend, setToast, t]);
+  }, [doSend, setToast, t]);
 
   const submit = () => {
     const q = text.trim();
     if (!q || busy) return;
     setText("");
-    if (editing) { setEditing(false); void regenerate({ ...resolve(q).opts, text: q }, true); return; }
+    // Sửa tin cuối: chat:regenerate của main chỉ chạy lại câu hỏi đã lưu (không nhận nội dung mới) → gửi bản đã sửa như tin mới.
+    if (editing) setEditing(false);
     send(q, "text");
   };
-  const stop = () => { if (st.status === "stopping") return; dispatch({ type: "stopping" }); hush(); void io.stop(mock); };
+  const stop = () => { if (st.status === "stopping") return; dispatch({ type: "stopping" }); hush(); void io.stop(); };
 
   /* ---------- micro ---------- */
   const mic = useVoice(useCallback((s: string) => {
@@ -289,8 +287,8 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
     hush(); noSpeech.current = 0; setCaption({ you: "", ai: "" });
   }, [live]); // eslint-disable-line react-hooks/exhaustive-deps
   const phase: LivePhase = mic.state === "listening" ? "listening" : mic.state === "transcribing" ? "transcribing" : busy ? "thinking" : speaking ? "speaking" : "waiting";
-  useBargeIn(live && barge && speaking, () => { if (live$.current.busy) void io.stop(mock); hush(); });
-  const orbTap = () => { if (phase === "listening") mic.stop(); else if (phase === "speaking") hush(); else if (phase === "thinking") void io.stop(mock); else listen("live"); };
+  useBargeIn(live && barge && speaking, () => { if (live$.current.busy) void io.stop(); hush(); });
+  const orbTap = () => { if (phase === "listening") mic.stop(); else if (phase === "speaking") hush(); else if (phase === "thinking") void io.stop(); else listen("live"); };
   const toggleDictate = () => {
     if (dictating) { mic.stop(); return; }
     if (!voice?.ready) { setLive(true); return; }
@@ -321,7 +319,7 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
     setDrawer(false);
   };
   const newChat = () => {
-    if (live$.current.busy) void io.stop(mock);
+    if (live$.current.busy) void io.stop();
     hush(); dispatch({ type: "reset" }); setDraft(prefs.model); setDrawer(false); setText(""); setEditing(false); setConfirm(null);
     setTimeout(() => composerRef.current?.focus(true), 60);
   };
@@ -351,11 +349,13 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
       else if (a === "recheck") recheck();
       else if (a === "retry") void regenerate(resolve(q).opts, true);
       else if (a === "switch") {
-        const to = otherOf(m.provider ?? curProvider);
+        // Gợi ý của main (Agent A) được ưu tiên; người dùng đã bấm nút nên mới chuyển — không bao giờ tự đổi.
+        const to = m.suggest?.provider ?? otherOf(m.provider ?? curProvider);
         if (!to) return;
         const { opts, pick } = resolve(q, to);
-        if (pick?.model) choose({ provider: pick.model.provider, id: pick.model.id });
-        void regenerate(opts, true);
+        const sel = m.suggest?.model !== undefined && m.suggest.provider === to ? { provider: to, id: m.suggest.model } : pick?.model ? { provider: pick.model.provider, id: pick.model.id } : null;
+        if (sel) choose(sel);
+        void regenerate(sel ? { ...opts, provider: sel.provider, model: sel.id } : opts, true);
       }
     },
   };
@@ -370,7 +370,7 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
   const lastUserId = lastUser(st.msgs)?.id;
   const lastAsstId = [...st.msgs].reverse().find((m) => m.role === "assistant")?.id;
   const other = otherOf(curProvider);
-  const legacyBanner = prov.providers === null && !mock
+  const legacyBanner = prov.providers === null
     ? snap.settings.assistantProvider === "cli" && cli && !cli.found ? t("assistant.noCli") : snap.settings.assistantProvider === "api" && !snap.settings.hasApiKey ? t("assistant.noKey") : null
     : null;
   const srStatus = st.status === "waiting" ? t("assistant.thinkingNow") : st.status === "stopping" ? t("assistant.stopping") : "";
@@ -404,7 +404,8 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
             </div>
           ) : st.msgs.map((m) => (
             <MessageItem key={m.id} m={m as UiMessage} lang={lang} isLastUser={m.id === lastUserId} isLastAssistant={m.id === lastAsstId} busy={busy}
-              showModel={changed.has(m.id)} modelLabel={labelOf(m.model)} showCost={prefs.showCost} provider={curProvider} other={other} h={h} />
+              showModel={changed.has(m.id)} modelLabel={labelOf(m.model)} showCost={prefs.showCost} provider={(m as UiMessage).provider ?? curProvider}
+              other={(m as UiMessage).suggest?.provider ?? (m.error ? otherOf((m as UiMessage).provider ?? curProvider) : other)} h={h} />
           ))}
         </div>
       )}
