@@ -11,10 +11,15 @@ extraResources:
 asar: true
 win:
   target: nsis
+  # Sinh lại bằng: npm run icon (scripts/make-icon.mjs, có lớp 256×256).
+  icon: build/icon.ico
 nsis:
   oneClick: false
   perMachine: false
   allowToChangeInstallationDirectory: true
+  # Trình cài/gỡ tùy biến (Agent G): dọn hook khi gỡ, xoá tự khởi động.
+  include: packaging/installer.nsh
+  artifactName: Agent-Island-Setup-${version}.exe
 mac:
   target: dmg
   category: public.app-category.developer-tools

@@ -226,7 +226,7 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
     if (r.ok) return;
     dispatch({ type: "sendFailed" });
     // Kênh chat:regenerate chưa có (Agent A chưa xong): gửi lại như một tin mới thay vì báo lỗi thô.
-    if (r.unavailable && fallbackResend) void doSend(q, "text", { model: opts.model, provider: opts.provider, effort: opts.effort });
+    if (r.unavailable && fallbackResend) void doSend(opts.text ?? q, "text", { model: opts.model, provider: opts.provider, effort: opts.effort });
     else setToast(r.unavailable ? t("assistant.unavailable") : r.message || t("assistant.sendFailed"));
   }, [doSend, setToast, t]);
 
@@ -234,8 +234,13 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
     const q = text.trim();
     if (!q || busy) return;
     setText("");
-    // Sửa tin cuối: chat:regenerate của main chỉ chạy lại câu hỏi đã lưu (không nhận nội dung mới) → gửi bản đã sửa như tin mới.
-    if (editing) setEditing(false);
+    // Sửa tin cuối: chat:regenerate nhận `text` → main thay nội dung tin người dùng cuối rồi chạy lại (không thêm tin mới).
+    if (editing) {
+      setEditing(false);
+      if (!online) { setToast(t("assistant.offline")); return; }
+      void regenerate({ ...resolve(q).opts, text: q }, true);
+      return;
+    }
     send(q, "text");
   };
   const stop = () => { if (st.status === "stopping") return; dispatch({ type: "stopping" }); hush(); void io.stop(); };

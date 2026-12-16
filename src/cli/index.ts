@@ -2,6 +2,7 @@
 import { copyFileSync, existsSync, mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { request } from "node:http";
+import { CODEX_CLI_HELP, runCodexCli } from "./codex-cli";
 import { install, SettingsError, uninstall } from "./hooks-config";
 import { CLAUDE_SETTINGS, DATA_DIR, TOKEN_FILE } from "../main/paths";
 import { ensureToken, loadSettings } from "../main/settings";
@@ -21,6 +22,7 @@ function usage() {
 
   install-hooks [--permissions]   thêm hook vào ~/.claude/settings.json (có sao lưu, không ghi đè hook sẵn có)
   uninstall-hooks                 gỡ đúng các mục của Agent Island
+${CODEX_CLI_HELP}
   simulate [--session ID] [--project TÊN]   gửi chuỗi sự kiện giả tới app đang chạy
 `);
 }
@@ -77,6 +79,9 @@ async function simulate(args: string[]) {
 
 async function main() {
   const [cmd, ...rest] = process.argv.slice(2);
+  // Lệnh Codex (install-codex / uninstall-codex): codex-cli.ts tự bắt lỗi và trả mã thoát.
+  const code = runCodexCli(cmd, rest);
+  if (code !== null) { process.exitCode = code; return; }
   try {
     switch (cmd) {
       case "install-hooks": {

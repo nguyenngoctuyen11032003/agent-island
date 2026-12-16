@@ -3,7 +3,7 @@ import { EFFORTS, type ChatSendOptions, type ChatStreamPayload, type MessageUsag
 import { isModelId } from "./providers/models";
 import { isProviderId } from "./providers/registry";
 import { emitStream as runtimeEmitStream } from "./providers/runtime";
-import type { ChatStore, ChatAction, ChatMessage, ConversationSummary } from "./chat-store";
+import { titleFrom, type ChatStore, type ChatAction, type ChatMessage, type ConversationSummary } from "./chat-store";
 
 export type ChatMode = "text" | "voice";
 
@@ -54,6 +54,13 @@ export function sanitizeSendOptions(raw: unknown): ChatSendOptions | Fail {
   if (r.provider !== undefined) { if (!isProviderId(r.provider)) return { ok: false, message: "Provider không hợp lệ." }; out.provider = r.provider; }
   if (r.model !== undefined) { if (typeof r.model !== "string" || (r.model !== "" && !isModelId(r.model))) return { ok: false, message: "Tên model không hợp lệ." }; out.model = r.model; }
   if (r.effort !== undefined) { if (!(EFFORTS as readonly unknown[]).includes(r.effort)) return { ok: false, message: "Mức effort không hợp lệ." }; out.effort = r.effort as ChatSendOptions["effort"]; }
+  if (r.text !== undefined) {
+    if (typeof r.text !== "string") return { ok: false, message: "Nội dung không hợp lệ." };
+    const text = r.text.trim();
+    if (!text) return { ok: false, message: "Câu hỏi trống." };
+    if (text.length > MAX_QUESTION) return { ok: false, message: `Câu hỏi quá dài (tối đa ${MAX_QUESTION} ký tự).` };
+    out.text = text;
+  }
   return out;
 }
 
@@ -146,13 +153,21 @@ export class ChatController {
     const userMsg = conv.messages[i]!;
     const past = toPast(conv.messages.slice(0, i));
     this.d.store.truncateAfter(conv.id, userMsg.id);
+    // "Sửa tin cuối": thay nội dung tin người dùng (và tiêu đề nếu đó là câu hỏi đầu tiên, tiêu đề chưa bị đổi tay).
+    const edited = opts.text !== undefined && opts.text !== userMsg.content ? opts.text : undefined;
+    if (edited !== undefined) {
+      const firstUser = conv.messages.findIndex((m) => m.role === "user") === i;
+      if (firstUser && conv.title === titleFrom(userMsg.content)) this.d.store.rename(conv.id, titleFrom(edited));
+      this.d.store.update(conv.id, userMsg.id, { content: edited });
+    }
     const sel = this.pick(conv.id, opts);
     const assistantMsg = this.d.store.append(conv.id, { role: "assistant", content: "", ...(sel.model !== undefined ? { model: sel.model } : {}), ...(sel.provider ? { provider: sel.provider } : {}) })!;
     const ctl = new AbortController();
     this.current = { convId: conv.id, ctl };
     // `regenerate: true` + `userMsgId`: giao diện bỏ mọi tin sau userMsgId rồi thêm assistantMsg (không thêm lại tin người dùng).
-    this.d.emit({ type: "start", convId: conv.id, assistantMsg, regenerate: true, userMsgId: userMsg.id, title: conv.title });
-    void this.run(conv.id, assistantMsg.id, userMsg.content, past, userMsg.voice ? "voice" : "text", sel, ctl);
+    // `userText`: có khi tin người dùng vừa được sửa → giao diện thay nội dung tin đó.
+    this.d.emit({ type: "start", convId: conv.id, assistantMsg, regenerate: true, userMsgId: userMsg.id, title: this.d.store.get(conv.id)?.title ?? conv.title, ...(edited !== undefined ? { userText: edited } : {}) });
+    void this.run(conv.id, assistantMsg.id, edited ?? userMsg.content, past, userMsg.voice ? "voice" : "text", sel, ctl);
     return { ok: true, convId: conv.id, assistantMsg };
   }
 
