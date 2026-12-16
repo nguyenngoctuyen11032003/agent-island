@@ -101,6 +101,25 @@ const assistantMod = createAssistant((ev) => island?.webContents.send("assistant
 const scheduleMod = createSchedule((q) => assistantMod.ask(q));
 const voiceMod = createVoice((ev) => { for (const w of BrowserWindow.getAllWindows()) w.webContents.send("voice:event", ev); });
 /** Giọng đọc tiếng Việt offline (Piper). Sự kiện đi chung kênh voice:event, type "tts"; trạng thái sẵn sàng đi kèm snapshot. */
+let ensuring = false;
+/**
+ * Tự cài giọng nói khi cần (gọi nhiều lần cũng chỉ chạy một lượt).
+ * Nhận dạng: tải bản Nhanh (~190 MB) trước để dùng được sớm; máy mới cài lần đầu thì tải tiếp phần nặng hơn
+ * theo Chất lượng đã chọn (Tự động + GPU NVIDIA → Chính xác) ở nền, xong là tự dùng.
+ * Giọng đọc tiếng Việt (Piper ~80 MB) tải song song. Lỗi thì dừng, người dùng bấm Thử lại.
+ */
+function ensureVoice() {
+  if (ensuring) return;
+  ensuring = true;
+  const jobs: Array<Promise<unknown>> = [];
+  if (settings.voiceLang === "vi" && !ttsMod.status().ready && !ttsMod.status().installing) jobs.push(ttsMod.install());
+  jobs.push((async () => {
+    if (voiceMod.status().ready || voiceMod.status().installing) return;
+    if (!(await voiceMod.install("fast", false)).ready) return;
+    if (voiceMod.plan(settings.voiceQuality, settings.voiceGpu).length) await voiceMod.install(settings.voiceQuality, settings.voiceGpu);
+  })());
+  void Promise.allSettled(jobs).then(() => { ensuring = false; });
+}
 const ttsMod = createTts((ev) => { for (const w of BrowserWindow.getAllWindows()) w.webContents.send("voice:event", ev); pushState(); });
 cleanTtsOut();
 for (const m of [mediaMod, callsMod, systemMod, pomodoroMod, notes, clipboardMod, assistantMod, scheduleMod]) host.register(m);
@@ -577,6 +596,8 @@ function ipc() {
   h("voice:uninstall", () => voiceMod.uninstall());
   // Bấm mic: nạp mô hình whisper sẵn trong lúc bạn nói (xem modules/voice.ts).
   h("voice:warm", () => { voiceMod.warm(voicePrefs()); return true; });
+  // Mở trò chuyện / bấm mic lần đầu: tự tải phần còn thiếu ở nền, không bắt vào Cài đặt bấm "Tải về".
+  h("voice:ensure", () => { ensureVoice(); return true; });
   h("voice:transcribe", async (_e, wav: ArrayBuffer) => {
     try { const r = await voiceMod.transcribe(Buffer.from(wav), voicePrefs()); return { ok: true, ...r }; }
     catch (e) { return { ok: false, message: (e as Error).message }; }
