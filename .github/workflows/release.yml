@@ -1,0 +1,89 @@
+# Phát hành: đẩy tag vX.Y.Z (trùng "version" trong package.json) → build trình cài NSIS trên Windows,
+# tạo .exe.sha256 + latest.json (bộ cập nhật trong app đọc tệp này), rồi tạo GitHub Release với ghi chú
+# docs/releases/vX.Y.Z.md. Quy trình đầy đủ: docs/releases/PROCESS.md.
+#
+# Ký số (đều TÙY CHỌN — thiếu secret vẫn phát hành được, ghi chú phát hành ghi rõ "chưa ký"):
+#   CSC_LINK, CSC_KEY_PASSWORD  chứng chỉ Authenticode (.pfx base64 hoặc URL) — electron-builder tự ký trình cài + app.
+#   UPDATE_SIGNING_KEY          khóa riêng Ed25519 (PKCS#8 PEM) ký latest.json; khóa công khai nằm trong src/main/updater.ts.
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    name: Windows installer
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - name: Kiểm tag, version và ghi chú phát hành
+        run: node scripts/release-check.mjs "${{ github.ref_name }}"
+      - run: npm run typecheck
+      - run: npm test
+
+      - name: Build trình cài NSIS
+        shell: bash
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+        run: |
+          # Không có chứng chỉ → tắt tự dò chứng chỉ để electron-builder không ký nhầm / không lỗi.
+          if [ -z "$CSC_LINK" ]; then export CSC_IDENTITY_AUTO_DISCOVERY=false; unset CSC_LINK CSC_KEY_PASSWORD; fi
+          npm run build
+          npx electron-builder --win nsis --publish never \
+            -c.nsis.include=packaging/installer.nsh \
+            '-c.nsis.artifactName=Agent-Island-Setup-${version}.exe'
+
+      - name: SHA-256, latest.json, ghi chú phát hành
+        shell: bash
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+          SIGNED: ${{ secrets.CSC_LINK != '' }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          installer="release/Agent-Island-Setup-${version}.exe"
+          test -f "$installer"
+          url="https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/Agent-Island-Setup-${version}.exe"
+          node scripts/make-update-manifest.mjs --file "$installer" --version "$version" --url "$url" \
+            --notes "docs/releases/${GITHUB_REF_NAME}.md" --out release/latest.json
+          {
+            cat "docs/releases/${GITHUB_REF_NAME}.md"
+            printf '\n---\n'
+            printf 'SHA-256 (`Agent-Island-Setup-%s.exe`): `%s`\n\n' "$version" "$(cut -d' ' -f1 "$installer.sha256")"
+            if [ "$SIGNED" = "true" ]; then
+              printf 'Trình cài đã ký Authenticode.\n'
+            else
+              printf '**Bản CHƯA ký số (Authenticode).** Windows SmartScreen có thể cảnh báo: chọn "More info" → "Run anyway" sau khi đã so SHA-256 ở trên.\n'
+            fi
+            if [ -z "$UPDATE_SIGNING_KEY" ]; then
+              printf '\nlatest.json chưa ký Ed25519: bộ cập nhật trong app chỉ kiểm SHA-256 qua HTTPS.\n'
+            fi
+          } > release/notes.md
+
+      - name: Tạo GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          prerelease=""
+          case "$version" in *-*) prerelease="--prerelease" ;; esac
+          gh release create "$GITHUB_REF_NAME" \
+            "release/Agent-Island-Setup-${version}.exe" \
+            "release/Agent-Island-Setup-${version}.exe.sha256" \
+            release/latest.json \
+            --title "Agent Island ${version}" --notes-file release/notes.md --verify-tag $prerelease
