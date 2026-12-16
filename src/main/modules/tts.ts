@@ -7,6 +7,7 @@ import { pipeline } from "node:stream/promises";
 import { createWriteStream } from "node:fs";
 import { DATA_DIR } from "../paths";
 import { sha256File } from "./voice";
+import { downloadName, type Lang } from "../../core/labels";
 
 /**
  * Giọng đọc tiếng Việt chạy HOÀN TOÀN trên máy bằng Piper (không gửi chữ đi đâu).
@@ -31,7 +32,7 @@ const OUT_DIR = join(TTS_DIR, "out");
 export const TTS_DOWNLOAD_INFO = {
   items: [
     { name: "Piper (piper_windows_amd64.zip)", size: "≈ 21 MB", from: "github.com/rhasspy/piper (releases)" },
-    { name: `Giọng ${VOICE}`, size: "≈ 60 MB", from: "huggingface.co/rhasspy/piper-voices" },
+    { name: downloadName("vi", "voice", VOICE), size: "≈ 60 MB", from: "huggingface.co/rhasspy/piper-voices" },
   ],
   dir: TTS_DIR,
 };
@@ -139,6 +140,7 @@ export function createTts(emit: (ev: unknown) => void) {
 
   return {
     status, install, speak, info: TTS_DOWNLOAD_INFO,
+    infoFor: (lang: Lang) => ({ ...TTS_DOWNLOAD_INFO, items: TTS_DOWNLOAD_INFO.items.map((i, n) => (n === 1 ? { ...i, name: downloadName(lang, "voice", VOICE) } : i)) }),
     stop() { proc?.kill(); proc = null; },
     uninstall() { proc?.kill(); proc = null; rmSync(TTS_DIR, { recursive: true, force: true }); readyCache = undefined; push(); },
   };

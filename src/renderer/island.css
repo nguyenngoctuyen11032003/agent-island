@@ -826,3 +826,28 @@ svg { shape-rendering: geometricPrecision; }
 
 /* Cài đặt › Chuyển động: Giảm (kể cả khi Windows vẫn bật hiệu ứng). */
 .stage.rm *, .stage.rm *::before, .stage.rm *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
+
+/* --- Hoạt ảnh "calm": chỉ báo chạy nền dùng chung lưới thời gian thưa ---
+   Đo thật trên Windows 11 (cửa sổ trong suốt, 20 phiên đang chạy): một hoạt ảnh bất kỳ ở 60 khung/giây đã tốn ~45% một lõi,
+   còn 8 hoạt ảnh lệch pha mỗi cái một nhịp thì hợp lại vẫn là ~60 khung/giây dù từng cái đã steps().
+   Nên mọi chỉ báo dùng CÙNG chu kỳ 1,2 s, 12 bước (10 khung/giây) và độ trễ là bội của 0,1 s: các thay đổi rơi vào cùng
+   thời điểm vẽ (đo: ~44% → ~15%). Chỉ áp dụng khi hệ điều hành không yêu cầu giảm chuyển động và Cài đặt › Chuyển động
+   không ở mức Giảm (.stage.rm); không dùng shorthand !important để không thắng quy tắc .stage.rm. */
+@keyframes calm-spin { 0% { transform: rotate(0deg); } 8.333% { transform: rotate(30deg); } 16.667% { transform: rotate(60deg); } 25% { transform: rotate(90deg); } 33.333% { transform: rotate(120deg); } 41.667% { transform: rotate(150deg); } 50% { transform: rotate(180deg); } 58.333% { transform: rotate(210deg); } 66.667% { transform: rotate(240deg); } 75% { transform: rotate(270deg); } 83.333% { transform: rotate(300deg); } 91.667% { transform: rotate(330deg); } 100% { transform: rotate(360deg); } }
+@keyframes calm-bar { 0% { transform: scaleY(0.550); } 8.333% { transform: scaleY(0.580); } 16.667% { transform: scaleY(0.662); } 25% { transform: scaleY(0.775); } 33.333% { transform: scaleY(0.887); } 41.667% { transform: scaleY(0.970); } 50% { transform: scaleY(1.000); } 58.333% { transform: scaleY(0.970); } 66.667% { transform: scaleY(0.888); } 75% { transform: scaleY(0.775); } 83.333% { transform: scaleY(0.662); } 91.667% { transform: scaleY(0.580); } 100% { transform: scaleY(0.550); } }
+@keyframes calm-wave { 0% { transform: scaleY(0.220); } 8.333% { transform: scaleY(0.272); } 16.667% { transform: scaleY(0.415); } 25% { transform: scaleY(0.610); } 33.333% { transform: scaleY(0.805); } 41.667% { transform: scaleY(0.948); } 50% { transform: scaleY(1.000); } 58.333% { transform: scaleY(0.948); } 66.667% { transform: scaleY(0.805); } 75% { transform: scaleY(0.610); } 83.333% { transform: scaleY(0.415); } 91.667% { transform: scaleY(0.272); } 100% { transform: scaleY(0.220); } }
+@keyframes calm-blink { 0% { opacity: 1; } 50% { opacity: .35; } 100% { opacity: 1; } }
+/* calm:start */
+@media (prefers-reduced-motion: no-preference) {
+  .stage:not(.rm) .island:not(.expanded) .rr-arc, .stage:not(.rm) .av.running::after { animation: calm-spin 1.2s steps(1, end) infinite; }
+  .stage:not(.rm) .island:not(.expanded) .rr i, .stage:not(.rm) .ic-run path { animation: calm-bar 1.2s steps(1, end) infinite; }
+  .stage:not(.rm) .island:not(.expanded) .rr i:nth-child(3), .stage:not(.rm) .ic-run .b2 { animation-delay: -0.3s; }
+  .stage:not(.rm) .island:not(.expanded) .rr i:nth-child(4), .stage:not(.rm) .ic-run .b3 { animation-delay: -0.6s; }
+  .stage:not(.rm) .island:not(.expanded) .ic-wait, .stage:not(.rm) .island:not(.expanded) .gicon.pulse { animation: calm-blink 1.2s steps(1, end) infinite; }
+  .stage:not(.rm) .island:not(.expanded) .wave.on i { animation-name: calm-wave; animation-timing-function: steps(1, end); animation-iteration-count: infinite; animation-duration: 1.2s !important; animation-delay: 0s !important; }
+  .stage:not(.rm) .island:not(.expanded) .wave.on i:nth-child(2) { animation-delay: -0.3s !important; }
+  .stage:not(.rm) .island:not(.expanded) .wave.on i:nth-child(3) { animation-delay: -0.6s !important; }
+  .stage:not(.rm) .island:not(.expanded) .wave.on i:nth-child(4) { animation-delay: -0.9s !important; }
+  .stage:not(.rm) .island:not(.expanded) .wave.on i:nth-child(5) { animation-delay: -0.2s !important; }
+}
+/* calm:end */

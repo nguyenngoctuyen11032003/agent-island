@@ -1,3 +1,4 @@
+import { downloadName, type Lang } from "../../core/labels";
 import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -159,14 +160,14 @@ export function createVoice(emit: (ev: unknown) => void) {
   const wantModel = (q: VoiceQuality): ModelKey => (q === "auto" ? (nvidia ? "accurate" : "fast") : q);
 
   /** Những gì còn thiếu cho mức chất lượng `q` (để hiện trước khi tải). */
-  function plan(q: VoiceQuality, gpu = true): DownloadItem[] {
+  function plan(q: VoiceQuality, gpu = true, lang: Lang = "vi"): DownloadItem[] {
     const d = scan();
     const items: DownloadItem[] = [];
     if (!d.cpuExe) items.push({ key: "cpu", name: "whisper.cpp (CPU)", size: "≈ 9 MB", from: "github.com/ggml-org/whisper.cpp" });
     const m = wantModel(q);
     if (m === "accurate" && gpu && nvidia && !d.gpuExe) items.push({ key: "gpu", name: "whisper.cpp (GPU NVIDIA, CUDA 12)", size: "≈ 700 MB", from: "github.com/ggml-org/whisper.cpp" });
-    if (!d.models[m]) items.push({ key: m, name: `Mô hình ${MODELS[m].label}`, size: MODELS[m].size, from: "huggingface.co/ggerganov/whisper.cpp" });
-    if (!d.vad) items.push({ key: "vad", name: "Silero VAD (lọc im lặng)", size: VAD.size, from: "huggingface.co/ggml-org/whisper-vad" });
+    if (!d.models[m]) items.push({ key: m, name: downloadName(lang, "model", MODELS[m].label), size: MODELS[m].size, from: "huggingface.co/ggerganov/whisper.cpp" });
+    if (!d.vad) items.push({ key: "vad", name: downloadName(lang, "vad"), size: VAD.size, from: "huggingface.co/ggml-org/whisper-vad" });
     return items;
   }
 
