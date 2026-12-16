@@ -142,6 +142,8 @@ export class PhoneLink {
       req.on("end", () => {
         let j: { id?: unknown; decision?: unknown };
         try { j = JSON.parse(body); } catch { return send(400); }
+        // "null"/số/mảng là JSON hợp lệ: truy cập j.id sẽ ném lỗi trong listener và làm sập tiến trình chính.
+        if (!j || typeof j !== "object" || Array.isArray(j)) return send(400);
         const id = Number(j.id);
         const pending = this.broker.list().find((p) => p.id === id);
         if (!pending || !phoneAnswerable(pending) || (j.decision !== "allow" && j.decision !== "deny")) return send(409);

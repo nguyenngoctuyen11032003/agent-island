@@ -1,15 +1,24 @@
 /** Che thông tin nhạy cảm và rút gọn chuỗi trước khi hiển thị hoặc lưu. */
 
 const PATTERNS: Array<[RegExp, string]> = [
+  // Khối khóa riêng PEM: che cả khối.
+  [/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g, "-----PRIVATE KEY***-----"],
   [/\bsk-[A-Za-z0-9_-]{8,}/g, "sk-***"],
+  [/\b[sr]k_(?:live|test)_[A-Za-z0-9]{10,}/g, "sk_***"],
   [/\b(?:ghp|gho|ghu|ghs|ghr|github_pat)_[A-Za-z0-9_]{12,}/g, "gh_***"],
+  [/\bglpat-[A-Za-z0-9_-]{16,}/g, "glpat-***"],
   [/\bxox[abprs]-[A-Za-z0-9-]{8,}/g, "xox-***"],
-  [/\bAKIA[0-9A-Z]{12,}/g, "AKIA***"],
-  [/\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/gi, "Bearer ***"],
+  [/\b(?:AKIA|ASIA)[0-9A-Z]{12,}/g, "AKIA***"],
+  [/\bAIza[0-9A-Za-z_-]{30,}/g, "AIza***"],
+  [/\bnpm_[A-Za-z0-9]{30,}/g, "npm_***"],
+  [/\bhf_[A-Za-z0-9]{30,}/g, "hf_***"],
+  [/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}/gi, "$1 ***"],
   [/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]*/g, "jwt.***"],
-  // KEY=value, --token value, password: value
-  [/\b([A-Za-z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|PWD)[A-Za-z0-9_]*)\s*[=:]\s*("[^"]*"|'[^']*'|\S+)/gi, "$1=***"],
+  // KEY=value, "apiKey":"value", password: value (kể cả tên khóa nằm trong nháy kiểu JSON)
+  [/\b([A-Za-z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|PWD)[A-Za-z0-9_]*)(["']?)\s*[=:]\s*("[^"]*"|'[^']*'|[^\s;,}]+)/gi, "$1$2=***"],
   [/(--?(?:password|passwd|token|secret|api[-_]?key|auth)(?:=|\s+))("[^"]*"|'[^']*'|\S+)/gi, "$1***"],
+  // Chuỗi kết nối CSDL: mật khẩu có thể chứa "/" nên lấy tới "@" cuối của phần authority.
+  [/(\b(?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|rediss?|amqps?|mssql|sqlserver):\/\/[^/\s:@]+:)[^\s@]+@/gi, "$1***@"],
   [/(\/\/[^/\s:@]+:)[^@\s/]+@/g, "$1***@"],
 ];
 

@@ -6,10 +6,21 @@ import type { FocusResult, FocusTarget } from "./index";
  * Đi ngược cây tiến trình của PID Claude để tìm ứng dụng cha (Terminal, iTerm2, Code).
  */
 const APPS: Array<[RegExp, string]> = [
-  [/iTerm/i, "iTerm"],
-  [/Terminal/i, "Terminal"],
-  [/Visual Studio Code|\/Code\b|Electron/i, "Visual Studio Code"],
+  [/\/iTerm\.app\/|iTerm2?$/i, "iTerm"],
+  [/\/Terminal\.app\/|\/Terminal$/i, "Terminal"],
+  // Binary chính của VS Code tên là "Electron"; chỉ nhận khi nằm trong Visual Studio Code.app (không bắt nhầm app Electron khác).
+  [/Visual Studio Code\.app\/|\/Code Helper/i, "Visual Studio Code"],
+  [/\/Cursor\.app\//i, "Cursor"],
+  [/\/Warp\.app\//i, "Warp"],
+  [/\/Ghostty\.app\//i, "Ghostty"],
+  [/\/WezTerm\.app\//i, "WezTerm"],
+  [/\/Claude\.app\//i, "Claude"],
 ];
+
+/** Tên ứng dụng (dùng cho AppleScript `activate`) từ đường dẫn `ps -o comm=`; null nếu không phải app đã biết. */
+export function appFor(comm: string): string | null {
+  return APPS.find(([re]) => re.test(comm.trim()))?.[1] ?? null;
+}
 
 function sh(cmd: string, args: string[]): Promise<string> {
   return new Promise((res) => execFile(cmd, args, { timeout: 5000 }, (e, out) => res(e ? "" : out)));
@@ -20,8 +31,7 @@ export async function focusWindow(t: FocusTarget): Promise<FocusResult> {
   let pid = t.pid ?? 0;
   for (let i = 0; i < 12 && pid > 1 && !app; i++) {
     const cmd = await sh("ps", ["-o", "comm=", "-p", String(pid)]);
-    const hit = APPS.find(([re]) => re.test(cmd));
-    if (hit) app = hit[1];
+    app = appFor(cmd) ?? "";
     pid = parseInt((await sh("ps", ["-o", "ppid=", "-p", String(pid)])).trim(), 10) || 0;
   }
   if (!app) return { ok: false, message: "Không tìm thấy ứng dụng terminal của phiên này" };
