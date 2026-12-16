@@ -47,6 +47,14 @@ export interface Settings {
   assistantProvider: "cli" | "api";
   voiceLang: "vi" | "en";
   voiceHotkey: string;
+  /** Mức nhận dạng: "auto" (GPU NVIDIA → Chính xác, không → Nhanh), "fast" (small), "accurate" (large-v3-turbo). */
+  voiceQuality: "auto" | "fast" | "accurate";
+  /** Tên mic đã chọn ("" = mặc định của Windows). */
+  voiceMic: string;
+  /** Bật bộ lọc ồn của trình duyệt (mặc định tắt: lọc ồn làm méo giọng, whisper nghe sai hơn). */
+  voiceNoise: boolean;
+  /** Dùng GPU NVIDIA khi có bản CUDA. */
+  voiceGpu: boolean;
   /** Phím tắt mở launcher (trống = tắt). */
   launcherHotkey: string;
   /** Gửi kèm trạng thái các agent khi hỏi trợ lý. */
@@ -73,6 +81,20 @@ export interface Settings {
   artTint: boolean;
   /** Cài đặt của các tính năng mới, theo namespace (src/main/settings-fragments/<ns>.ts). */
   features: FeatureSettings;
+  /** Rê chuột vào island thì bung (tắt: phải bấm). */
+  openOnHover: boolean;
+  /** Viên thuốc thu gọn để chuột bấm xuyên xuống cửa sổ bên dưới (tab trình duyệt); rê chuột dừng lại thì bung. */
+  passThrough: boolean;
+  /** Hoạt ảnh: theo Windows / giảm / đầy đủ. */
+  motion: "system" | "reduced" | "full";
+  /** Ngôn ngữ theo Windows (language được tính lại mỗi lần khởi động / lưu cài đặt). */
+  languageAuto: boolean;
+  /** Thứ tự nút tab trên dock (id); tab không nêu đứng sau theo thứ tự mặc định. */
+  tabOrder: string[];
+  /** Tab ẩn khỏi dock. */
+  hiddenTabs: string[];
+  /** Giữ các tệp trên Kệ qua lần mở app sau. */
+  shelfKeep: boolean;
 }
 
 export const DEFAULTS: Settings = {
@@ -110,6 +132,10 @@ export const DEFAULTS: Settings = {
   assistantProvider: "cli",
   voiceLang: "vi",
   voiceHotkey: "",
+  voiceQuality: "auto",
+  voiceMic: "",
+  voiceNoise: false,
+  voiceGpu: true,
   launcherHotkey: "",
   assistantWithAgents: true,
   liveHotkey: "",
@@ -122,6 +148,14 @@ export const DEFAULTS: Settings = {
   glassShine: 60,
   artTint: true,
   features: loadFeatures(undefined),
+  // Mặc định giữ đúng hành vi cũ của Agent Island (rê để bung, viên thuốc bắt chuột, tiếng Việt, kệ giữ qua phiên).
+  openOnHover: true,
+  passThrough: false,
+  motion: "system",
+  languageAuto: false,
+  tabOrder: [],
+  hiddenTabs: [],
+  shelfKeep: true,
 };
 
 export function loadSettings(): Settings {

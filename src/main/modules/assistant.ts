@@ -1,9 +1,10 @@
 import { safeStorage } from "electron";
-import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { join } from "node:path";
 import { extractActions } from "../../core/actions";
+import type { MessageUsage, ProviderId, StreamEvent } from "../../core/provider-types";
+import { ProviderError } from "../providers/errors";
+import { defaultModel, initProviders, registry, assistantSettings, type SettingsLike } from "../providers/runtime";
 import { DATA_DIR } from "../paths";
 import { redact, shorten } from "../../core/redact";
 import type { Session } from "../../core/types";
@@ -75,11 +76,6 @@ export function chatSystemPrompt(o: { now?: Date; web?: boolean; mode: ChatMode;
 const CHAT_PAST = 24;
 const CHAT_MSG_MAX = 6000;
 
-/** Ghép lịch sử khung Chat thành một prompt văn bản (CLI chạy không lưu phiên). */
-export function chatCliPrompt(past: Array<{ role: "user" | "assistant"; content: string }>, question: string): string {
-  const lines = past.slice(-CHAT_PAST).map((m) => `${m.role === "user" ? "Người dùng" : "Trợ lý"}: ${m.content.slice(0, CHAT_MSG_MAX)}`).join("\n");
-  return `${lines ? `Cuộc trò chuyện trước đó:\n${lines}\n\n` : ""}Người dùng: ${question}`;
-}
 
 const fence = (s: string) => s.replace(/<\/?untrusted_data>/gi, "[thẻ bị loại bỏ]");
 
@@ -145,73 +141,49 @@ export function setKey(key: string | null) {
   writeFileSync(SECRETS, JSON.stringify({ key: safeStorage.encryptString(key).toString("base64") }), { mode: 0o600 });
 }
 
-/** Tìm claude.exe: PATH trước, rồi vị trí cài mặc định. */
-let claudePath: string | null | undefined;
-let claudeCheckedAt = 0;
-/** Không thấy thì thử lại sau 60 s (người dùng có thể vừa cài). */
-const CLAUDE_RECHECK_MS = 60_000;
-export function findClaude(): Promise<string | null> {
-  if (claudePath || (claudePath === null && Date.now() - claudeCheckedAt < CLAUDE_RECHECK_MS)) return Promise.resolve(claudePath);
-  return new Promise((res) => {
-    const win = process.platform === "win32";
-    const fallback = [join(homedir(), ".local", "bin", win ? "claude.exe" : "claude")].find(existsSync) ?? null;
-    execFile(win ? "where.exe" : "which", ["claude"], { timeout: 4000, windowsHide: true }, (_e, out) => {
-      // Windows: chỉ nhận .exe (shim npm không đuôi / .cmd / .ps1 không spawn trực tiếp được).
-      const first = (out ?? "").split(/\r?\n/).map((l) => l.trim()).find((l) => l && existsSync(l) && (win ? /\.exe$/i.test(l) : true));
-      claudePath = first ?? fallback;
-      claudeCheckedAt = Date.now();
-      res(claudePath);
-    });
-  });
+export { ProviderError };
+
+const aborted = () => Object.assign(new Error("aborted"), { name: "AbortError" });
+
+export interface ProviderRunOpts {
+  system: string;
+  messages: Array<{ role: "user" | "assistant"; content: string }>;
+  model?: string;
+  effort?: string;
+  signal: AbortSignal;
+  onDelta?(t: string): void;
+  /** thinking / usage (và mọi sự kiện khác) cho ai cần, ví dụ ChatController. */
+  onEvent?(ev: StreamEvent): void;
+}
+export interface ProviderRunResult { text: string; usage?: MessageUsage; thinking?: string; tokens: number }
+
+/** Chạy một lượt qua provider (Claude CLI / Codex CLI / mock) và gom kết quả. Lỗi → ProviderError; hủy → AbortError. */
+export async function runProvider(provider: ProviderId, o: ProviderRunOpts): Promise<ProviderRunResult> {
+  const reg = registry();
+  let text = "", thinking = "";
+  let usage: MessageUsage | undefined;
+  for await (const ev of reg.get(provider).run({ convId: "", messages: o.messages, model: o.model ?? "", effort: o.effort, system: o.system, signal: o.signal })) {
+    o.onEvent?.(ev);
+    if (ev.t === "delta") { text += ev.text; o.onDelta?.(ev.text); }
+    else if (ev.t === "thinking") thinking += ev.text;
+    else if (ev.t === "usage") usage = { ...(ev.input !== undefined ? { input: ev.input } : {}), ...(ev.output !== undefined ? { output: ev.output } : {}), ...(ev.costUsd !== undefined ? { costUsd: ev.costUsd } : {}) };
+    else if (ev.t === "done") { text = ev.text || text; break; }
+    else if (ev.t === "error") {
+      if (ev.code === "cancelled" || o.signal.aborted) throw aborted();
+      const suggest = ev.suggest ?? (await reg.suggestion(provider, ev.code, defaultModel));
+      throw new ProviderError(ev.code, ev.message, ev.hint, suggest);
+    }
+  }
+  if (o.signal.aborted) throw aborted();
+  return { text, usage, thinking: thinking || undefined, tokens: (usage?.input ?? 0) + (usage?.output ?? 0) };
 }
 
-/** Thư mục trung lập: không có CLAUDE.md/ cấu hình dự án nào bị nạp vào câu hỏi. */
-const NEUTRAL_CWD = join(DATA_DIR, "assistant-cwd");
+interface CliOpts { system: string; prompt: string; model?: string; web: boolean; onDelta?(t: string): void; signal?: AbortSignal }
 
-interface CliOpts { system: string; prompt: string; model?: string; web: boolean; onDelta?(t: string): void; signal?: AbortSignal; onChild?(c: ChildProcess): void }
-
-/** Chạy `claude -p` một lần, đọc luồng stream-json. */
+/** Hỏi Claude CLI một lần (luồng hỏi nhanh + lịch "hỏi Claude"). Giữ chữ ký cũ; chạy qua provider Claude. */
 export async function runCli(o: CliOpts): Promise<{ text: string; tokens: number; costUsd?: number }> {
-  const exe = await findClaude();
-  if (!exe) throw new Error("Không tìm thấy lệnh `claude`. Cài Claude Code và đăng nhập (chạy `claude` một lần), hoặc chuyển sang API key ở Cài đặt.");
-  mkdirSync(NEUTRAL_CWD, { recursive: true });
-  const args = ["-p", "--output-format", "stream-json", "--include-partial-messages", "--verbose",
-    "--no-session-persistence", "--disable-slash-commands", "--strict-mcp-config",
-    "--tools", o.web ? "WebSearch,WebFetch" : "", "--system-prompt", o.system];
-  if (o.web) args.push("--allowedTools", "WebSearch,WebFetch");
-  if (o.model) args.push("--model", o.model);
-  return new Promise((resolve, reject) => {
-    const child = spawn(exe, args, { cwd: NEUTRAL_CWD, windowsHide: true, env: { ...process.env, AGENT_ISLAND_INTERNAL: "1" }, stdio: ["pipe", "pipe", "pipe"] });
-    o.onChild?.(child);
-    let buf = "", text = "", tokens = 0, cost: number | undefined, err = "", finalResult: string | undefined, isErr = false;
-    const onAbort = () => child.kill();
-    o.signal?.addEventListener("abort", onAbort);
-    child.stdout.setEncoding("utf8");
-    child.stdout.on("data", (chunk: string) => {
-      buf += chunk;
-      let i: number;
-      while ((i = buf.indexOf("\n")) >= 0) {
-        const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
-        if (!line) continue;
-        try {
-          const j = JSON.parse(line) as { type: string; event?: { type?: string; delta?: { type?: string; text?: string } }; result?: string; is_error?: boolean; usage?: { output_tokens?: number; input_tokens?: number }; total_cost_usd?: number };
-          if (j.type === "stream_event" && j.event?.type === "content_block_delta" && j.event.delta?.type === "text_delta" && j.event.delta.text) { text += j.event.delta.text; o.onDelta?.(j.event.delta.text); }
-          if (j.type === "result") { finalResult = j.result; isErr = !!j.is_error; tokens = (j.usage?.output_tokens ?? 0) + (j.usage?.input_tokens ?? 0); cost = j.total_cost_usd; }
-        } catch { /* dòng không phải JSON */ }
-      }
-    });
-    child.stderr.setEncoding("utf8");
-    child.stderr.on("data", (c: string) => { err += c; });
-    child.on("error", (e) => { o.signal?.removeEventListener("abort", onAbort); reject(e); });
-    child.on("close", (code) => {
-      o.signal?.removeEventListener("abort", onAbort);
-      if (o.signal?.aborted) return reject(Object.assign(new Error("aborted"), { name: "AbortError" }));
-      if (isErr || (code !== 0 && !text)) return reject(new Error((finalResult || err || `claude thoát với mã ${code}`).slice(0, 240)));
-      resolve({ text: text || finalResult || "", tokens, costUsd: cost });
-    });
-    child.stdin.on("error", () => { /* tiến trình đã thoát */ });
-    child.stdin.end(o.prompt);
-  });
+  const r = await runProvider("claude", { system: o.system, messages: [{ role: "user", content: o.prompt }], model: o.model, signal: o.signal ?? new AbortController().signal, onDelta: o.onDelta });
+  return { text: r.text, tokens: r.tokens, costUsd: r.usage?.costUsd };
 }
 
 /** Ghép lịch sử thành một prompt văn bản (CLI chạy không lưu phiên). */
@@ -221,9 +193,33 @@ export function cliPrompt(history: ChatMsg[], question: string, agentData?: stri
 }
 
 export type Provider = "cli" | "api";
-interface AsstSettings { assistantModel: string; assistantDailyTokens: number; assistantProvider: Provider; assistantWeb: boolean; assistantWithAgents?: boolean }
+
+export interface ConverseOpts {
+  question: string;
+  past: Array<{ role: "user" | "assistant"; content: string }>;
+  mode: ChatMode;
+  projects: string[];
+  onDelta(t: string): void;
+  signal: AbortSignal;
+  provider?: ProviderId;
+  /** "" = để CLI tự chọn; undefined = theo cài đặt. */
+  model?: string;
+  effort?: string;
+  onEvent?(ev: StreamEvent): void;
+}
+export interface ConverseResult {
+  text: string;
+  actions: ReturnType<typeof extractActions>["actions"];
+  tokens: number;
+  usage?: MessageUsage;
+  thinking?: string;
+  provider: ProviderId;
+  model: string;
+}
+interface AsstSettings extends SettingsLike { assistantModel: string; assistantDailyTokens: number; assistantProvider: Provider; assistantWeb: boolean; assistantWithAgents?: boolean }
 
 export function createAssistant(emit: (ev: unknown) => void, getSessions: () => Session[], getSettings: () => AsstSettings) {
+  initProviders(getSettings);
   let history: ChatMsg[] = [];
   try { if (existsSync(HISTORY)) history = JSON.parse(readFileSync(HISTORY, "utf8")); } catch { history = []; }
   const save = () => { try { writeFileSync(HISTORY, JSON.stringify(history.slice(-100))); } catch { /* bỏ qua */ } };
@@ -263,7 +259,7 @@ export function createAssistant(emit: (ev: unknown) => void, getSessions: () => 
     try {
       const r = st.assistantProvider === "api"
         ? await viaApi(question, agentData, onDelta, abort.signal)
-        : await runCli({ system: systemPrompt(new Date(), st.assistantWeb), prompt: cliPrompt(history, question, agentData), model: st.assistantModel || undefined, web: st.assistantWeb, onDelta, signal: abort.signal });
+        : await runCli({ system: systemPrompt(new Date(), st.assistantWeb), prompt: cliPrompt(history, question, agentData), model: assistantSettings(st).models.claude || undefined, web: st.assistantWeb, onDelta, signal: abort.signal });
       usedToday.tokens += r.tokens;
       const { text, actions } = extractActions(r.text);
       history.push({ role: "user", content: rawQuestion, ts: Date.now() }, { role: "assistant", content: text, ts: Date.now() });
@@ -276,30 +272,38 @@ export function createAssistant(emit: (ev: unknown) => void, getSessions: () => 
   }
 
 
-  interface ConverseOpts { question: string; past: Array<{ role: "user" | "assistant"; content: string }>; mode: ChatMode; projects: string[]; onDelta(t: string): void; signal: AbortSignal }
-
-  /** Một lượt trò chuyện của khung Chat: lịch sử do khung Chat quản lý, trả về văn bản + các đề xuất hành động (đã kiểm tra). */
-  async function converse(o: ConverseOpts): Promise<{ text: string; actions: ReturnType<typeof extractActions>["actions"]; tokens: number }> {
+  /**
+   * Một lượt trò chuyện của khung Chat: lịch sử do khung Chat quản lý, trả về văn bản + các đề xuất hành động (đã kiểm tra).
+   * provider/model/effort do ChatController chọn (theo hội thoại hoặc mặc định trong features.assistant).
+   * Kết nối "api" (API key riêng) vẫn chỉ dành cho Claude như trước.
+   */
+  async function converse(o: ConverseOpts): Promise<ConverseResult> {
     const st = getSettings();
+    const a = assistantSettings(st);
     if (usedToday.day !== day()) usedToday = { day: day(), tokens: 0 };
     if (st.assistantDailyTokens && usedToday.tokens >= st.assistantDailyTokens) throw new Error("Đã chạm giới hạn token hôm nay (đổi ở Cài đặt).");
     // Kèm trạng thái các agent (dữ liệu, không phải chỉ dẫn) để trợ lý trả lời được "agent của tôi đang làm gì".
     const question = st.assistantWithAgents !== false ? `${redact(o.question)}\n\n${agentContext(getSessions())}` : redact(o.question);
     const system = chatSystemPrompt({ web: st.assistantWeb, mode: o.mode, projects: o.projects });
-    let r: { text: string; tokens: number };
-    if (st.assistantProvider === "api") {
+    const provider: ProviderId = o.provider ?? a.provider;
+    const effort = o.effort ?? (a.effort || undefined);
+    if (st.assistantProvider === "api" && provider === "claude") {
       const key = getKey();
       if (!key) throw new Error("Chưa có API key. Vào Cài đặt › Trợ lý để nhập, hoặc dùng kết nối CLI.");
-      const model = st.assistantModel || (await models())[0]?.id || "";
+      const model = o.model || st.assistantModel || (await models())[0]?.id || "";
       if (!model) throw new Error("Không lấy được danh sách model.");
       const messages = [...o.past.slice(-CHAT_PAST).map((m) => ({ role: m.role, content: m.content.slice(0, CHAT_MSG_MAX) })), { role: "user" as const, content: question }];
-      r = await streamApi(key, { model, max_tokens: o.mode === "voice" ? 400 : 4096, stream: true, system, messages }, o.onDelta, o.signal);
-    } else {
-      r = await runCli({ system, prompt: chatCliPrompt(o.past, question), model: st.assistantModel || undefined, web: st.assistantWeb, onDelta: o.onDelta, signal: o.signal });
+      const r = await streamApi(key, { model, max_tokens: o.mode === "voice" ? 400 : 4096, stream: true, system, messages }, o.onDelta, o.signal);
+      usedToday.tokens += r.tokens;
+      return { ...extractActions(r.text), tokens: r.tokens, provider, model };
     }
+    const model = o.model ?? a.models[provider];
+    const r = await runProvider(provider, {
+      system, model, effort, signal: o.signal, onDelta: o.onDelta, onEvent: o.onEvent,
+      messages: [...o.past.slice(-CHAT_PAST).map((m) => ({ role: m.role, content: m.content.slice(0, CHAT_MSG_MAX) })), { role: "user" as const, content: question }],
+    });
     usedToday.tokens += r.tokens;
-    const { text, actions } = extractActions(r.text);
-    return { text, actions, tokens: r.tokens };
+    return { ...extractActions(r.text), tokens: r.tokens, usage: r.usage, thinking: r.thinking, provider, model };
   }
 
   /** Hỏi một lần, không ghi lịch sử, không đề xuất hành động: dùng cho lịch "hỏi Claude". */
@@ -312,16 +316,15 @@ export function createAssistant(emit: (ev: unknown) => void, getSessions: () => 
       const sys = systemPrompt(new Date(), st.assistantWeb) + "\nĐây là câu hỏi đã đặt lịch trước; chỉ trả lời, KHÔNG thêm khối island-action.";
       const r = st.assistantProvider === "api"
         ? await viaApi(q, undefined, () => {}, ctl.signal)
-        : await runCli({ system: sys, prompt: q, model: st.assistantModel || undefined, web: st.assistantWeb, signal: ctl.signal });
+        : await runCli({ system: sys, prompt: q, model: assistantSettings(st).models.claude || undefined, web: st.assistantWeb, signal: ctl.signal });
       return extractActions(r.text).text;
     } finally { clearTimeout(timer); }
   }
 
+  /** Trạng thái Claude CLI cho trang Cài đặt cũ (kênh assistant:cli-status). */
   async function cliStatus(): Promise<{ found: boolean; path?: string; version?: string }> {
-    const exe = await findClaude();
-    if (!exe) return { found: false };
-    const version = await new Promise<string | undefined>((res) => execFile(exe, ["--version"], { timeout: 8000, windowsHide: true }, (_e, out) => res(out?.trim() || undefined)));
-    return { found: true, path: exe, version };
+    const st = await registry().get("claude").detect();
+    return st.installed ? { found: true, path: st.binaryPath, version: st.version } : { found: false };
   }
 
   const mod: MainModule & { send: typeof send; ask: typeof ask; converse: typeof converse; models: typeof models; cliStatus: typeof cliStatus; stopStream(): void; history(): ChatMsg[]; clear(): void; hasKey(): boolean } = {
