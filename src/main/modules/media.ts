@@ -1,11 +1,13 @@
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import type { MainModule, ModuleContext, ModuleHost } from "./host";
 import { spawnPs, writeScript } from "./ps";
+import { isPowerSaving, onPowerSaving } from "../power";
 
 /**
  * Media qua System Media Transport Controls (WinRT) cho mọi trình phát, gồm cả trình duyệt.
  * Tiến trình PowerShell thường trú (đọc mỗi 1,5 s trong tiến trình đó, chỉ in khi có thay đổi).
  * Ảnh bìa: đọc Thumbnail của phiên phát (khi đổi bài), gửi dạng data URL. macOS chưa làm.
+ * Tiết kiệm pin: lệnh "eco:1" giãn nhịp đọc còn 4 s/lần ("eco:0" trả về 1,5 s); lệnh điều khiển vẫn xử lý ngay.
  */
 const SCRIPT = String.raw`
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
@@ -34,12 +36,13 @@ function Art($p){
   } catch { return '' }
 }
 $m=Await ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager])
-$last=''; $lp=0; $la=0; $ls=''; $artKey=''; $artTry=0
+$last=''; $lp=0; $la=0; $ls=''; $artKey=''; $artTry=0; $eco=$false
 while($true){
   # App đã thoát (stdin đóng, kể cả khi bị kill): tự thoát, không để tiến trình mồ côi.
   if([In]::Closed){ exit }
   $cmd=$null; $acted=$false
   while([In]::Q.TryDequeue([ref]$cmd)){
+    if($cmd -like 'eco:*'){ $eco=($cmd -eq 'eco:1'); continue }
     $s=$m.GetCurrentSession()
     if($s){
       $acted=$true
@@ -73,7 +76,8 @@ while($true){
   if($s){ $exp=$lp; if($ls -eq 'Playing'){ $exp=$lp+($nowMs-$la)/1000 }; if([Math]::Abs($o.pos-$exp) -gt 3){ $jump=$true } }
   if($key -ne $last -or $jump){ $last=$key; if($s){ $lp=$o.pos; $la=$nowMs; $ls=$o.status }; [Console]::Out.WriteLine($j); [Console]::Out.Flush() }
   # Ngủ theo nhịp 100 ms: lệnh mới (phát/tạm dừng/tua) được xử lý gần như tức thì.
-  for($i=0; $i -lt 15 -and [In]::Q.IsEmpty -and -not [In]::Closed; $i++){ Start-Sleep -Milliseconds 100 }
+  $nap=15; if($eco){ $nap=40 }
+  for($i=0; $i -lt $nap -and [In]::Q.IsEmpty -and -not [In]::Closed; $i++){ Start-Sleep -Milliseconds 100 }
 }
 `;
 
@@ -89,6 +93,8 @@ export function createMedia(host: ModuleHost): MainModule & { command(c: "toggle
   /** Ảnh bìa theo bài (app|title|artist), chỉ giữ bài gần nhất. */
   let art: { key: string; url: string } | undefined;
   let last: FullState | undefined;
+  let unEco: (() => void) | undefined;
+  const send = (line: string) => { if (proc && !proc.stdin.destroyed && proc.exitCode === null) proc.stdin.write(line + "\n"); };
   return {
     id: "media",
     requiredPermissions: ["Không cần quyền đặc biệt (đọc phiên phát của Windows)"],
@@ -118,9 +124,11 @@ export function createMedia(host: ModuleHost): MainModule & { command(c: "toggle
         publish(full);
       }));
       proc.on("exit", () => { if (proc) host.fail("media", new Error("Tiến trình media đã thoát")); });
+      send(`eco:${isPowerSaving() ? 1 : 0}`);
+      unEco = onPowerSaving((on) => send(`eco:${on ? 1 : 0}`));
     },
-    stop() { const p = proc; proc = undefined; art = undefined; last = undefined; p?.kill(); },
-    command(c) { if (proc && !proc.stdin.destroyed && proc.exitCode === null) proc.stdin.write(c + "\n"); },
+    stop() { unEco?.(); unEco = undefined; const p = proc; proc = undefined; art = undefined; last = undefined; p?.kill(); },
+    command(c) { send(c); },
     seek(sec) { if (Number.isFinite(sec) && sec >= 0 && proc && !proc.stdin.destroyed && proc.exitCode === null) proc.stdin.write(`seek:${sec.toFixed(1)}\n`); },
   };
 }
