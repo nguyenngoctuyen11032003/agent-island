@@ -59,11 +59,14 @@ export class MicSession {
   /** Ném lỗi "denied" nếu không mở được mic. */
   static async open(p: MicPrefs): Promise<MicSession> {
     let stream: MediaStream;
-    try { stream = await navigator.mediaDevices.getUserMedia({ audio: await micConstraints(p) }); }
-    catch { throw new Error("denied"); }
+    // Dựng AudioContext SONG SONG với lúc xin mic: khởi động nó mất 150–400 ms (lâu hơn khi máy bận); nếu dựng sau thì
+    // đoạn âm thanh mic đã thu trong lúc đó bị bỏ → ai nói ngay khi vừa bấm mất "Bây giờ…" ở đầu câu.
     const ctx = new AudioContext({ sampleRate: 16000 });
-    const src = ctx.createMediaStreamSource(stream);
     const proc = ctx.createScriptProcessor(1024, 1, 1);
+    proc.connect(ctx.destination); // cần để ScriptProcessor chạy; không ghi gì ra loa
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: await micConstraints(p) }); }
+    catch { proc.disconnect(); void ctx.close(); throw new Error("denied"); }
+    const src = ctx.createMediaStreamSource(stream);
     const s = new MicSession(stream, ctx, src, proc);
     proc.onaudioprocess = (e) => {
       const d = new Float32Array(e.inputBuffer.getChannelData(0));
@@ -71,7 +74,6 @@ export class MicSession {
       s.subs.forEach((f) => f(d));
     };
     src.connect(proc);
-    proc.connect(ctx.destination); // cần để ScriptProcessor chạy; không ghi gì ra loa
     // Rút mic / đổi thiết bị: coi như đã đóng, lượt sau tự mở lại.
     stream.getAudioTracks().forEach((t) => t.addEventListener("ended", () => s.close()));
     return s;
