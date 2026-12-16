@@ -35,7 +35,7 @@ export function layoutFor(d: Display, s: Settings): Layout {
 
 export function createIslandWindow(): BrowserWindow {
   const win = new BrowserWindow({
-    width: WIN_W,
+    width: WIN_TALL_W,
     height: WIN_H,
     show: false,
     frame: false,
@@ -56,23 +56,20 @@ export function createIslandWindow(): BrowserWindow {
   return win;
 }
 
-/** Khung lớn cho tab Trợ lý (trò chuyện cần chỗ). Không cao quá màn hình. */
+/**
+ * Cửa sổ island luôn có cỡ đủ cho khung trợ lý mở rộng: phần trống trong suốt và cho bấm xuyên, nên không tốn gì,
+ * mà bật/tắt mở rộng không phải đổi cỡ cửa sổ (đổi cỡ cửa sổ trong suốt trên Windows gây giật/nháy).
+ */
 export const WIN_TALL_W = 660;
 export const WIN_TALL_H = 820;
-let tall = false;
 
-/** Đặt khung island: thường (560×500) hoặc lớn khi đang trò chuyện. Trả true nếu đổi. */
-export function setIslandTall(win: BrowserWindow, s: Settings, on: boolean): boolean {
-  if (tall === on) return false;
-  tall = on;
-  positionWindow(win, s);
-  return true;
-}
+/** Giữ để tương thích: cỡ cửa sổ không đổi theo tab nữa. */
+export function setIslandTall(_win: BrowserWindow, _s: Settings, _on: boolean): boolean { return false; }
 
 export function positionWindow(win: BrowserWindow, s: Settings) {
   const d = pickDisplay(s);
-  const w = tall ? WIN_TALL_W : WIN_W;
-  const h = tall ? Math.max(WIN_H, Math.min(WIN_TALL_H, d.workArea.y + d.workArea.height - d.bounds.y - 16)) : WIN_H;
+  const w = WIN_TALL_W;
+  const h = Math.max(WIN_H, Math.min(WIN_TALL_H, d.workArea.y + d.workArea.height - d.bounds.y - 16));
   const x = Math.round(d.bounds.x + (d.bounds.width - w) / 2);
   win.setBounds({ x, y: d.bounds.y, width: w, height: h });
 }
