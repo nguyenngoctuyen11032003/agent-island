@@ -62,7 +62,6 @@ function PeeksSettings({ settings, t: tr, setFeature, setMsg, reload }: Settings
         <Row title={t("peeks.fsExceptions")} desc={t("peeks.fsExceptionsDesc")} stack>
           <TextIn v={f.fullscreenExceptions.join(", ")} placeholder="vlc.exe, obs64" onCommit={(s) => void setFeature("peeks", { fullscreenExceptions: parseList(s) })} />
         </Row>
-        <Row title={t("peeks.fsPending")} />
       </Group>
 
       <LyricsGroup t={t} on={lyricsOn} m={m} toggleMod={toggleMod} setFeature={setFeature} setMsg={setMsg} />
