@@ -1,0 +1,35 @@
+import type { StreamErrorCode } from "../../core/provider-types";
+import { fold } from "./models";
+
+/** Mã lỗi hiển thị: mã của hợp đồng + "offline" (máy mất mạng). */
+export type UiErrorCode = Exclude<StreamErrorCode, "cancelled"> | "offline";
+
+const RULES: Array<[RegExp, UiErrorCode]> = [
+  [/not.?installed|not found|(khong|chua) (tim )?thay (lenh|claude|codex)|enoent|chua cai/, "not_installed"],
+  [/not.?logged|log ?in|login|unauthori[sz]ed|\b401\b|api key|chua (co )?(api key|dang nhap)|authenticat/, "not_logged_in"],
+  [/rate.?limit|\b429\b|too many requests|quota|usage limit|gioi han|overloaded|\b529\b/, "rate_limited"],
+  [/time ?out|timed out|etimedout|qua (thoi gian|lau)|het thoi gian/, "timeout"],
+  [/enotfound|econnrefused|econnreset|network|offline|mat mang|khong co mang|getaddrinfo/, "offline"],
+];
+
+/** Kênh cũ (chat:event) chỉ có thông điệp: đoán mã từ nội dung (Việt/Anh, không dấu). */
+export function classifyError(message: string, code?: StreamErrorCode): UiErrorCode {
+  if (code && code !== "failed" && code !== "cancelled") return code;
+  const f = fold(message);
+  for (const [re, c] of RULES) if (re.test(f)) return c;
+  return "failed";
+}
+
+export type ErrorAction = "settings" | "recheck" | "retry" | "switch";
+/** Hành động phù hợp cho từng mã (nút chính đứng đầu). */
+export function errorActions(code: UiErrorCode, canSwitch: boolean): ErrorAction[] {
+  switch (code) {
+    case "not_installed": return canSwitch ? ["settings", "switch", "recheck"] : ["settings", "recheck"];
+    case "not_logged_in": return canSwitch ? ["recheck", "switch"] : ["recheck", "settings"];
+    case "rate_limited": return canSwitch ? ["switch", "retry"] : ["retry"];
+    case "timeout": case "offline": case "failed": return canSwitch ? ["retry", "switch"] : ["retry"];
+  }
+}
+
+/** Kênh chưa có handler ở main (ví dụ Agent A chưa xong): "Error invoking remote method 'x': Error: No handler registered for 'x'". */
+export const isUnavailable = (e: unknown): boolean => /No handler registered/i.test(e instanceof Error ? e.message : String(e));
