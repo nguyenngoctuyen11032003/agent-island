@@ -68,6 +68,8 @@ let wakeTimer: NodeJS.Timeout | undefined;
 let manualOpen = false;
 /** Kết quả đăng ký IPC của từng feature (lỗi hiện ⚠ ở Cài đặt › Tính năng). */
 let featureStatus: Record<string, FeatureStatus> = {};
+/** Feature nghe thay đổi cài đặt (ctx.onSettings): gọi sau mỗi lần lưu. */
+const settingsListeners = new Set<(next: Settings, prev: Settings) => void>();
 /** Giá trị Liquid Glass đang kéo thử trong Cài đặt (chưa lưu): island đổi ngay theo thanh trượt. */
 let glassPreview: Partial<Pick<Settings, "glassBlur" | "glassTint" | "glassShine">> = {};
 
@@ -151,6 +153,8 @@ function snapshot(): Snapshot {
       focusMinutes: settings.focusMinutes, breakMinutes: settings.breakMinutes,
       onboarded: settings.onboarded, theme: settings.theme, assistantProvider: settings.assistantProvider, voiceLang: settings.voiceLang, voiceHotkey: settings.voiceHotkey, speak: settings.speak, ttsReady: ttsMod.status().ready, assistantWeb: settings.assistantWeb, bargeIn: settings.bargeIn,
       glass: settings.glass, glassBlur: glassPreview.glassBlur ?? settings.glassBlur, glassTint: glassPreview.glassTint ?? settings.glassTint, glassShine: glassPreview.glassShine ?? settings.glassShine, artTint: settings.artTint,
+      // Cài đặt theo tính năng (settings.features.<ns>) cho tab island đọc trực tiếp.
+      features: settings.features as Record<string, Record<string, unknown>>,
     },
     layout: layoutFor(d, settings),
     desktop: { running: desktopRunning },
@@ -322,6 +326,7 @@ async function applySettings(raw: Settings) {
   if (settings.approveFromIsland && modOn("agents") && (!next.approveFromIsland || next.modules.agents === false)) broker.releaseAll();
   const portChanged = next.port !== settings.port;
   const modulesChanged = JSON.stringify(next.modules) !== JSON.stringify(settings.modules);
+  const prev = settings;
   settings = next;
   saveSettings(settings);
   store.staleMs = settings.staleSec * 1000;
@@ -333,6 +338,7 @@ async function applySettings(raw: Settings) {
   registerHotkeys();
   if (island) positionWindow(island, settings);
   if (modulesChanged) await host.sync(settings.modules);
+  for (const l of settingsListeners) l(settings, prev); // registry đã bọc try/catch cho từng feature
   pushState();
   return portChanged;
 }
@@ -448,6 +454,7 @@ async function boot() {
   ipc();
   featureStatus = await registerFeatures(FEATURES, {
     ipc: ipcMain, settings: () => settings, host, log,
+    onSettings: (cb) => { settingsListeners.add(cb); return () => { settingsListeners.delete(cb); }; },
     sendIsland: (ch, d) => island?.webContents.send(ch, d),
     broadcast: (ch, d) => { for (const w of BrowserWindow.getAllWindows()) w.webContents.send(ch, d); },
   });
