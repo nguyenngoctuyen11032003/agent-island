@@ -1,7 +1,24 @@
+import { ControlsTab } from "../ControlsTab";
+import { MirrorTab } from "../MirrorTab";
 import type { IslandTabDef } from "../tabs-registry";
 
-/**
- * Tab island "controls" — thuộc Agent E (xem OWNERSHIP.md). Stub Phase 0: mảng rỗng = không có nút nào trên dock.
- * Ví dụ: { id: "controls", icon: "grid", label: "controls.title", show: (s) => s.settings.modules.controls === true, Component: ... }
- */
-export const tabs: IslandTabDef[] = [];
+/** Hai tab island của Agent E, cùng hiện khi module Điều khiển bật: Điều khiển nhanh (Wi-Fi/Bluetooth/âm thanh) và Gương (webcam). */
+export const tabs: IslandTabDef[] = [
+  {
+    id: "controls",
+    icon: "grid",
+    label: "controls.title",
+    order: 40,
+    tall: true,
+    show: (s) => s.settings.modules.controls === true,
+    Component: ControlsTab,
+  },
+  {
+    id: "mirror",
+    icon: "camera",
+    label: "controls.mirror",
+    order: 41,
+    show: (s) => s.settings.modules.controls === true,
+    Component: MirrorTab,
+  },
+];
