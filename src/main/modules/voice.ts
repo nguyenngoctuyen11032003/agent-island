@@ -51,6 +51,17 @@ export function hasNvidia(): boolean {
 
 /** Tắt whisper-server sau ngần này không dùng (trả RAM/VRAM; lần sau bấm mic nạp lại ~2,5 s trong lúc bạn nói). */
 const SERVER_IDLE_MS = 5 * 60_000;
+/**
+ * Gợi ý từ vựng (initial prompt) cho whisper: danh sách từ hay nói với trợ lý, có đủ dấu,
+ * để mô hình nghiêng về "nhắc / họp / phiên / agent / CPU" thay vì từ gần âm ("nhất / học / viên").
+ * Chỉ là ngữ cảnh, không bị chép ra; giữ ngắn vì càng dài càng dễ làm whisper lặp lại.
+ */
+export const VOCAB_PROMPT: Record<VoicePrefs["lang"], string> = {
+  vi: "Trợ lý Agent Island: nhắc lịch, cuộc họp, hẹn giờ, tập trung, phiên agent, Claude, Codex, kiểm thử, CPU, email, tóm tắt.",
+  en: "Agent Island assistant: reminders, meetings, timers, focus, agent sessions, Claude, Codex, tests, CPU, email, summary.",
+};
+/** Có ít nhất chừng này ms tiếng nói mà kết quả (có gợi ý) rỗng thì nhận dạng lại không gợi ý. */
+const RETRY_NO_HINT_MS = 800;
 const SERVER_START_MS = 60_000;
 
 /** Cổng trống trên 127.0.0.1 (hệ điều hành cấp). */
@@ -301,11 +312,12 @@ export function createVoice(emit: (ev: unknown) => void) {
     return s;
   }
 
-  async function inferServer(s: Server, wav: Uint8Array, lang: string): Promise<string> {
+  async function inferServer(s: Server, wav: Uint8Array, lang: string, hint = true): Promise<string> {
     await s.ready;
     const fd = new FormData();
     fd.append("file", new Blob([new Uint8Array(wav)], { type: "audio/wav" }), "utt.wav");
     fd.append("language", lang);
+    if (hint) fd.append("prompt", VOCAB_PROMPT[lang as VoicePrefs["lang"]] ?? "");
     fd.append("response_format", "json");
     const r = await fetch(`http://127.0.0.1:${s.port}/inference`, { method: "POST", body: fd, signal: AbortSignal.timeout(120_000) });
     const j = (await r.json().catch(() => ({}))) as { text?: string; error?: string };
@@ -333,12 +345,17 @@ export function createVoice(emit: (ev: unknown) => void) {
     const bytes = encodeWav16(prep.pcm);
     const srv = ensureServer(sel, p.lang);
     if (srv) {
-      try { return { text: cleanTranscript(await inferServer(srv, bytes, p.lang)), ms: Date.now() - t0, ...base }; }
+      try {
+        let text = cleanTranscript(await inferServer(srv, bytes, p.lang));
+        // Gợi ý từ vựng đôi khi làm whisper bỏ trắng cả câu dù rõ ràng có tiếng nói: chạy lại không gợi ý.
+        if (!text && prep.speechMs >= RETRY_NO_HINT_MS) text = cleanTranscript(await inferServer(srv, bytes, p.lang, false));
+        return { text, ms: Date.now() - t0, ...base };
+      }
       catch { if (server === srv) stopServer(); /* quay về whisper-cli bên dưới */ }
     }
     const tmp = join(VOICE_DIR, `utt-${Date.now()}.wav`);
     writeFileSync(tmp, bytes);
-    const args = (s: Sel) => [...flags(s, p.lang), "-f", tmp, "-np"];
+    const args = (s: Sel, hint = true) => [...flags(s, p.lang), ...(hint ? ["--prompt", VOCAB_PROMPT[p.lang]] : []), "-f", tmp, "-np"];
     try {
       let out: string;
       try { out = await run(sel.exe!, args(sel), sel.gpu); }
@@ -349,7 +366,9 @@ export function createVoice(emit: (ev: unknown) => void) {
         if (!sel.exe) throw e;
         out = await run(sel.exe, args(sel), false);
       }
-      return { text: cleanTranscript(out), ms: Date.now() - t0, model: MODELS[sel.model].label, gpu: sel.gpu, speechMs: prep.speechMs };
+      let text = cleanTranscript(out);
+      if (!text && prep.speechMs >= RETRY_NO_HINT_MS) text = cleanTranscript(await run(sel.exe!, args(sel, false), sel.gpu));
+      return { text, ms: Date.now() - t0, model: MODELS[sel.model].label, gpu: sel.gpu, speechMs: prep.speechMs };
     } finally { rmSync(tmp, { force: true }); }
   }
 
