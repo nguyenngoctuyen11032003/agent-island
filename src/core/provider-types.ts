@@ -21,6 +21,10 @@ export interface ModelInfo {
   contextWindow?: number;
   /** Người dùng tự nhập (không có trong danh sách mặc định). */
   custom?: boolean;
+  /** (Agent A) Mọi mức effort CLI nhận cho model này, kể cả ngoài low/medium/high (vd "xhigh", "max"). */
+  effortLevels?: string[];
+  /** (Agent A) Model mặc định của provider (id "" = để CLI tự chọn). */
+  isDefault?: boolean;
 }
 
 export interface ProviderStatus {
@@ -50,7 +54,15 @@ export type StreamEvent =
   | { t: "thinking"; text: string }
   | { t: "usage"; input?: number; output?: number; costUsd?: number }
   | { t: "done"; text: string }
-  | { t: "error"; code: StreamErrorCode; message: string };
+  | { t: "error"; code: StreamErrorCode; message: string; hint?: string; suggest?: ProviderSuggestion };
+
+/** (Agent A) Lệnh/hướng dẫn kèm lỗi, ví dụ "claude auth login". UI hiển thị; KHÔNG tự chạy. */
+export interface ProviderSuggestion {
+  /** Provider còn dùng được: UI có thể đề nghị "chuyển sang X" — main không tự đổi. */
+  provider: ProviderId;
+  model?: string;
+  reason: string;
+}
 
 export interface ChatProvider {
   id: ProviderId;
