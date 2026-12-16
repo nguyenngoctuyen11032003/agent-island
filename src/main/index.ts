@@ -28,7 +28,7 @@ import { notes, saveNote, defaultNotesDir } from "./modules/notes";
 import { createClipboard } from "./modules/clipboard";
 import { createAssistant, getKey, setKey } from "./modules/assistant";
 import { createSchedule } from "./modules/schedule";
-import { createVoice, VOICE_DOWNLOAD_INFO } from "./modules/voice";
+import { createVoice, VOICE_DIR } from "./modules/voice";
 import { cleanTtsOut, createTts } from "./modules/tts";
 import { appIcons } from "./appicons";
 import { validateAction } from "../core/actions";
@@ -316,6 +316,10 @@ function sanitize(n: Settings, prev: Settings): Settings {
     glassBlur: clampInt(n.glassBlur, 0, 40, prev.glassBlur),
     glassTint: clampInt(n.glassTint, 35, 100, prev.glassTint),
     glassShine: clampInt(n.glassShine, 0, 100, prev.glassShine),
+    voiceQuality: (["auto", "fast", "accurate"] as const).includes(n.voiceQuality) ? n.voiceQuality : prev.voiceQuality,
+    voiceMic: typeof n.voiceMic === "string" ? n.voiceMic.slice(0, 200) : prev.voiceMic,
+    voiceNoise: !!n.voiceNoise,
+    voiceGpu: n.voiceGpu !== false,
   };
 }
 
@@ -409,10 +413,11 @@ async function boot() {
     console.error("Không mở được server cục bộ:", (e as Error).message);
   }
 
-  // Mic: chỉ cửa sổ island được xin, chỉ khi bạn bấm nút mic (renderer chỉ mở mic khi đó).
-  const isIsland = (wc: Electron.WebContents | null) => !!island && !!wc && wc === island.webContents;
-  session.defaultSession.setPermissionRequestHandler((wc, perm, cb) => cb(perm === "media" && isIsland(wc)));
-  session.defaultSession.setPermissionCheckHandler((wc, perm) => perm === "media" && isIsland(wc));
+  // Mic: chỉ cửa sổ island (nút mic) và Cài đặt (nút "Thử mic") được xin; renderer chỉ mở mic khi bạn bấm.
+  const micOk = (wc: Electron.WebContents | null) => !!wc && ((!!island && wc === island.webContents) || (!!settingsWin && !settingsWin.isDestroyed() && wc === settingsWin.webContents));
+  session.defaultSession.setPermissionRequestHandler((wc, perm, cb) => cb(perm === "media" && micOk(wc)));
+  session.defaultSession.setPermissionCheckHandler((wc, perm) => perm === "media" && micOk(wc));
+  voiceMod.cleanTemp();
   // Giữ bản hook.js đã cài luôn là bản mới nhất của app (chỉ khi đã từng cài).
   try { const t = join(DATA_DIR, "hook.js"); if (existsSync(t)) copyFileSync(hookJsSource(), t); } catch { /* bỏ qua */ }
 
@@ -540,11 +545,19 @@ function ipc() {
     if (typeof text !== "string") return { ok: false, message: "bad input" };
     try { const wav = await ttsMod.speak(text); return { ok: true, wav: new Uint8Array(wav) }; } catch (e) { return { ok: false, message: (e as Error).message }; }
   });
-  h("voice:status", () => ({ ...voiceMod.status(), info: VOICE_DOWNLOAD_INFO }));
-  h("voice:install", () => voiceMod.install());
+  const voicePrefs = () => ({ lang: settings.voiceLang, quality: settings.voiceQuality, gpu: settings.voiceGpu });
+  h("voice:status", () => {
+    const items = voiceMod.plan(settings.voiceQuality, settings.voiceGpu);
+    const mb = items.reduce((a, i) => a + Number(/([\d.]+)\s*MB/.exec(i.size)?.[1] ?? 0), 0);
+    const total = mb >= 1000 ? `≈ ${(mb / 1000).toFixed(1)} GB` : `≈ ${Math.round(mb)} MB`;
+    return { ...voiceMod.status(), active: voiceMod.active(voicePrefs()), info: { items, dir: VOICE_DIR, total } };
+  });
+  h("voice:install", () => voiceMod.install(settings.voiceQuality, settings.voiceGpu));
+  // Mic đã chọn (theo tên thiết bị — mã thiết bị của Chromium có thể đổi) và có bật lọc ồn của trình duyệt không.
+  h("voice:prefs", () => ({ mic: settings.voiceMic, noise: settings.voiceNoise }));
   h("voice:uninstall", () => voiceMod.uninstall());
   h("voice:transcribe", async (_e, wav: ArrayBuffer) => {
-    try { return { ok: true, text: await voiceMod.transcribe(Buffer.from(wav), settings.voiceLang) }; }
+    try { const r = await voiceMod.transcribe(Buffer.from(wav), voicePrefs()); return { ok: true, ...r }; }
     catch (e) { return { ok: false, message: (e as Error).message }; }
   });
   h("system:snooze", (_e, minutes: number) => applySettings({ ...settings, systemAlertSnoozeUntil: Date.now() + minutes * 60_000 }));

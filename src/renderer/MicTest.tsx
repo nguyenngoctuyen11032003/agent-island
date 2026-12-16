@@ -1,0 +1,79 @@
+import { useEffect, useRef, useState } from "react";
+import { listMics, record, type RecordHandle, type TranscribeReply } from "./voiceClient";
+
+/** Chọn mic (lưu theo TÊN thiết bị; "" = mặc định của Windows). */
+export function MicSelect({ value, onChange, vi }: { value: string; onChange(v: string): void; vi: boolean }) {
+  const [mics, setMics] = useState<Array<{ id: string; label: string }>>([]);
+  useEffect(() => {
+    const load = () => void listMics().then(setMics, () => setMics([]));
+    load();
+    navigator.mediaDevices.addEventListener("devicechange", load);
+    return () => navigator.mediaDevices.removeEventListener("devicechange", load);
+  }, []);
+  const missing = value && !mics.some((m) => m.label === value);
+  return (
+    <select value={value} onChange={(e) => onChange(e.target.value)} aria-label={vi ? "Micro" : "Microphone"}>
+      <option value="">{vi ? "Mặc định của Windows" : "Windows default"}</option>
+      {mics.map((m) => <option key={m.id} value={m.label}>{m.label}</option>)}
+      {missing && <option value={value}>{value} ({vi ? "không thấy" : "not found"})</option>}
+    </select>
+  );
+}
+
+type Phase = "idle" | "rec" | "work";
+
+/**
+ * Thử mic ngay trong Cài đặt: nói một câu → xem chữ nhận được, mất bao lâu, chạy GPU hay CPU, và nghe lại
+ * đúng những gì mic thu được (giữ trong bộ nhớ của cửa sổ này, không lưu ra đĩa).
+ */
+export function MicTest({ mic, noise, vi, ready }: { mic: string; noise: boolean; vi: boolean; ready: boolean }) {
+  const [phase, setPhase] = useState<Phase>("idle");
+  const [level, setLevel] = useState(0);
+  const [res, setRes] = useState<(TranscribeReply & { heard: boolean }) | null>(null);
+  const [url, setUrl] = useState("");
+  const h = useRef<RecordHandle | null>(null);
+  const audio = useRef<HTMLAudioElement | null>(null);
+  useEffect(() => () => { h.current?.cancel(); audio.current?.pause(); }, []);
+  useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
+
+  const start = async () => {
+    setRes(null); audio.current?.pause();
+    let handle: RecordHandle;
+    try { handle = await record({ mic, noise }, setLevel, { maxMs: 15_000 }); }
+    catch { setRes({ ok: false, heard: false, message: vi ? "Không mở được mic. Kiểm tra Windows › Quyền riêng tư › Micro." : "Couldn't open the mic. Check Windows › Privacy › Microphone." }); return; }
+    h.current = handle; setPhase("rec");
+    const rec = await handle.done;
+    h.current = null;
+    if (!rec) { setPhase("idle"); return; }
+    setUrl(URL.createObjectURL(new Blob([rec.wav], { type: "audio/wav" })));
+    if (!rec.heard) { setPhase("idle"); setRes({ ok: true, heard: false, text: "" }); return; }
+    setPhase("work");
+    const r = await window.island.invoke<TranscribeReply>("voice:transcribe", rec.wav);
+    setPhase("idle"); setRes({ ...r, heard: true });
+  };
+  const play = () => { if (!url) return; audio.current?.pause(); audio.current = new Audio(url); void audio.current.play(); };
+
+  const hint = !res ? "" : !res.ok ? res.message ?? "" : !res.heard || !res.text
+    ? (vi ? "Không nghe rõ tiếng nói. Bấm “Nghe lại”: nếu tiếng nhỏ/rè, chọn mic khác hoặc nói gần mic hơn." : "No clear speech heard. Press “Play back”: if it's quiet or muffled, pick another mic or speak closer.")
+    : "";
+
+  return (
+    <div className="mictest">
+      <div className="mt-row">
+        {phase === "rec"
+          ? <button className="pri" onClick={() => h.current?.stop()}>{vi ? "Dừng" : "Stop"}</button>
+          : <button className="pri" disabled={!ready || phase === "work"} onClick={() => void start()}>{phase === "work" ? (vi ? "Đang nhận dạng…" : "Recognizing…") : (vi ? "Thử mic" : "Test mic")}</button>}
+        <div className="mt-meter" role="meter" aria-label={vi ? "Mức âm" : "Level"} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(level * 100)}><i style={{ width: `${Math.round(level * 100)}%` }} /></div>
+        {url && phase === "idle" && <button onClick={play}>{vi ? "Nghe lại" : "Play back"}</button>}
+      </div>
+      {phase === "rec" && <div className="muted mt-note">{vi ? "Nói một câu, ví dụ “Nhắc tôi ba giờ chiều mai họp nhóm”. Tự dừng khi bạn ngừng nói." : "Say a sentence. It stops when you stop talking."}</div>}
+      {res?.ok && res.text && (
+        <div className="mt-out">
+          <q>{res.text}</q>
+          <span className="muted">{res.model} · {res.gpu ? "GPU" : "CPU"} · {((res.ms ?? 0) / 1000).toFixed(1).replace(".", vi ? "," : ".")} s</span>
+        </div>
+      )}
+      {hint && <div className={res?.ok ? "muted mt-note" : "err mt-note"}>{hint}</div>}
+    </div>
+  );
+}

@@ -47,6 +47,14 @@ export interface Settings {
   assistantProvider: "cli" | "api";
   voiceLang: "vi" | "en";
   voiceHotkey: string;
+  /** Mức nhận dạng: "auto" (GPU NVIDIA → Chính xác, không → Nhanh), "fast" (small), "accurate" (large-v3-turbo). */
+  voiceQuality: "auto" | "fast" | "accurate";
+  /** Tên mic đã chọn ("" = mặc định của Windows). */
+  voiceMic: string;
+  /** Bật bộ lọc ồn của trình duyệt (mặc định tắt: lọc ồn làm méo giọng, whisper nghe sai hơn). */
+  voiceNoise: boolean;
+  /** Dùng GPU NVIDIA khi có bản CUDA. */
+  voiceGpu: boolean;
   /** Phím tắt mở launcher (trống = tắt). */
   launcherHotkey: string;
   /** Gửi kèm trạng thái các agent khi hỏi trợ lý. */
@@ -110,6 +118,10 @@ export const DEFAULTS: Settings = {
   assistantProvider: "cli",
   voiceLang: "vi",
   voiceHotkey: "",
+  voiceQuality: "auto",
+  voiceMic: "",
+  voiceNoise: false,
+  voiceGpu: true,
   launcherHotkey: "",
   assistantWithAgents: true,
   liveHotkey: "",
