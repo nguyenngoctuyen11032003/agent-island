@@ -10,6 +10,9 @@ import { encodeWav16, parseWav16, prepareSpeech } from "../../core/audio";
 import { DATA_DIR } from "../paths";
 import type { MainModule } from "./host";
 
+/** tar của Windows (bsdtar) theo đường dẫn tuyệt đối: nếu PATH có GNU tar (Git, MSYS) đứng trước, nó hiểu "C:" là máy từ xa và giải nén lỗi. */
+const TAR = process.platform === "win32" ? join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe") : "tar";
+
 /**
  * Giọng nói → chữ chạy HOÀN TOÀN trên máy bằng whisper.cpp (không gửi âm thanh đi đâu).
  * Tải một lần (khi bạn bấm), mọi tệp đều kiểm SHA-256 theo GitHub / Hugging Face, nằm trong ~/.agent-island/voice:
@@ -180,7 +183,7 @@ export function createVoice(emit: (ev: unknown) => void) {
     if ((await sha256File(zip)) !== want) { rmSync(zip, { force: true }); throw new Error(`SHA-256 của ${label} không khớp với GitHub; đã huỷ`); }
     const tmp = dir + ".tmp";
     rmSync(tmp, { recursive: true, force: true }); mkdirSync(tmp, { recursive: true });
-    await new Promise<void>((res, rej) => execFile(process.platform === "win32" ? "tar.exe" : "tar", ["-xf", zip, "-C", tmp], { windowsHide: true, timeout: 180_000 }, (e) => (e ? rej(e) : res())));
+    await new Promise<void>((res, rej) => execFile(TAR, ["-xf", zip, "-C", tmp], { windowsHide: true, timeout: 180_000 }, (e) => (e ? rej(e) : res())));
     rmSync(zip, { force: true });
     if (!findExe(tmp)) { rmSync(tmp, { recursive: true, force: true }); throw new Error(`Giải nén ${label} xong nhưng không thấy whisper-cli`); }
     rmSync(dir, { recursive: true, force: true });

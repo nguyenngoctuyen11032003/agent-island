@@ -49,6 +49,7 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
   const [jump, setJump] = useState(false);
   // giọng nói
   const [voice, setVoice] = useState<VoiceStatus | null>(null);
+  const [tts, setTts] = useState<{ installing: boolean; progress?: { pct: number } }>({ installing: false });
   const [live, setLive] = useState(false);
   const [speaking, setSpeaking] = useState(false);
   const [caption, setCaption] = useState({ you: "", ai: "" });
@@ -127,7 +128,8 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
       if (c && alive && (s.busy || !live$.current.convId)) dispatch({ type: "load", conv: c, busy: s.busy && s.convId === c.id });
     })();
     void window.island.invoke<VoiceStatus>("voice:status").then((v) => alive && setVoice(v), () => undefined);
-    const offVoice = window.island.onVoice((ev) => { if (ev?.type === "voice") setVoice((v) => ({ ...(v ?? { ready: false, installing: false }), ...ev.status })); });
+    const offVoice = window.island.onVoice((ev) => { if (ev?.type === "voice") setVoice((v) => ({ ...(v ?? { ready: false, installing: false }), ...ev.status })); else if (ev?.type === "tts") setTts(ev.status); });
+    void window.island.invoke<{ installing: boolean; progress?: { pct: number } }>("tts:status").then((s) => alive && setTts(s), () => undefined);
     const offLegacy = io.onLegacy((ev) => { push({ type: "legacy", ev }); if (ev.type === "start" || ev.type === "done" || ev.type === "error") scheduleRefresh(); });
     const offStream = io.onStream((p) => { push({ type: "stream", p }); if (p.t === "done" || p.t === "error") scheduleRefresh(); });
     return () => { alive = false; offVoice(); offLegacy(); offStream(); clearTimeout(refreshSoon.current); speaker.current.cancel(); };
@@ -282,7 +284,8 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
     return () => clearTimeout(id);
   }, [live, voice?.ready, busy, speaking, mic.state]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (live) { setDrawer(false); setPicker(false); pinIsland(); return; }
+    // Lần đầu: tự tải nhận dạng + giọng đọc ở nền (main bỏ qua nếu đã có đủ).
+    if (live) { setDrawer(false); setPicker(false); pinIsland(); void window.island.invoke("voice:ensure").catch(() => undefined); return; }
     if (micMode.current === "live") { micMode.current = null; mic.cancel(); }
     hush(); noSpeech.current = 0; setCaption({ you: "", ai: "" });
   }, [live]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -391,7 +394,7 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
       <div className="aix-sr" aria-live="polite">{srStatus}</div>
 
       {live ? (
-        <LiveView voice={voice} phase={phase} level={mic.level} caption={caption} canSpeak={speaker.current.available()} barge={barge} last={st.msgs.at(-1)} lang={lang}
+        <LiveView voice={voice} phase={phase} level={mic.level} caption={caption} canSpeak={speaker.current.available()} ttsLoading={tts.installing ? tts.progress?.pct ?? 0 : null} barge={barge} last={st.msgs.at(-1)} lang={lang}
           onOrb={orbTap} onEnd={() => setLive(false)} onDecide={(m, i, d) => h.onDecide(m as UiMessage, i, d)} />
       ) : (
         <div className={`ai-thread aix-thread ${st.msgs.length ? "filled" : ""}`} ref={threadRef} onScroll={onScroll} role="log" aria-label={t("assistant.history")} aria-busy={busy}>
