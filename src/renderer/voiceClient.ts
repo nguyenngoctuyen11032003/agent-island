@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { PreRoll } from "../core/preroll";
 
 export type VoiceState = "idle" | "listening" | "transcribing";
 export interface MicPrefs { mic: string; noise: boolean }
@@ -40,59 +41,123 @@ const MIN_RMS = 0.01;
 const SILENCE_MS = 1500;
 const MAX_MS = 30_000;
 const NO_SPEECH_MS = 8000;
+/** Bộ đệm của phiên mic giữ ngần này âm thanh gần nhất (đủ cho trường hợp nói chen, xem core/preroll.ts). */
+const KEEP_MS = 2500;
+
+/**
+ * Mic đang mở: 16 kHz mono, khối 1024 mẫu (64 ms), luôn giữ vài giây gần nhất trong bộ đệm vòng.
+ * Chế độ nói trực tiếp mở MỘT phiên suốt cuộc nói chuyện (như ChatGPT): không phải mở lại mic mỗi lượt (mất 0,3–1 s),
+ * và mỗi lượt lấy lại được đoạn ngay trước lúc bắt đầu nghe. Ngoài chế độ đó, record() tự mở phiên riêng rồi đóng ngay.
+ */
+export class MicSession {
+  private ring: PreRoll;
+  private subs = new Set<(d: Float32Array) => void>();
+  private enders = new Set<() => void>();
+  closed = false;
+  private constructor(private stream: MediaStream, private ctx: AudioContext, private src: MediaStreamAudioSourceNode, private proc: ScriptProcessorNode) {
+    this.ring = new PreRoll(ctx.sampleRate, KEEP_MS);
+  }
+
+  /** Ném lỗi "denied" nếu không mở được mic. */
+  static async open(p: MicPrefs): Promise<MicSession> {
+    let stream: MediaStream;
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: await micConstraints(p) }); }
+    catch { throw new Error("denied"); }
+    const ctx = new AudioContext({ sampleRate: 16000 });
+    const src = ctx.createMediaStreamSource(stream);
+    const proc = ctx.createScriptProcessor(1024, 1, 1);
+    const s = new MicSession(stream, ctx, src, proc);
+    proc.onaudioprocess = (e) => {
+      const d = new Float32Array(e.inputBuffer.getChannelData(0));
+      s.ring.push(d);
+      s.subs.forEach((f) => f(d));
+    };
+    src.connect(proc);
+    proc.connect(ctx.destination); // cần để ScriptProcessor chạy; không ghi gì ra loa
+    // Rút mic / đổi thiết bị: coi như đã đóng, lượt sau tự mở lại.
+    stream.getAudioTracks().forEach((t) => t.addEventListener("ended", () => s.close()));
+    return s;
+  }
+
+  get rate() { return this.ctx.sampleRate; }
+  /** Bản sao `ms` mili-giây âm thanh ngay trước lúc này. */
+  preroll(ms: number) { return this.ring.take(ms); }
+  /** Nhận từng khối mới; `onEnd` chạy nếu phiên bị đóng (rút mic) trong lúc đang nghe. */
+  subscribe(f: (d: Float32Array) => void, onEnd?: () => void) {
+    this.subs.add(f);
+    if (onEnd) this.enders.add(onEnd);
+    return () => { this.subs.delete(f); if (onEnd) this.enders.delete(onEnd); };
+  }
+
+  close() {
+    if (this.closed) return;
+    this.closed = true;
+    this.subs.clear();
+    const e = [...this.enders]; this.enders.clear();
+    this.proc.onaudioprocess = null;
+    this.proc.disconnect(); this.src.disconnect();
+    this.stream.getTracks().forEach((t) => t.stop());
+    void this.ctx.close();
+    e.forEach((f) => f());
+  }
+}
 
 export interface Recording { wav: ArrayBuffer; heard: boolean; ms: number }
 export interface RecordHandle { done: Promise<Recording | null>; stop(): void; cancel(): void }
+export interface RecordOpts {
+  maxMs?: number;
+  /** Phiên mic đang mở sẵn (chế độ nói trực tiếp). Không có / đã đóng → tự mở phiên riêng, xong là đóng. */
+  session?: MicSession | null;
+  /** Lấy thêm ngần này ms âm thanh TRƯỚC lúc gọi (chỉ khi có phiên mở sẵn). */
+  preMs?: number;
+}
 
 /**
- * Mở mic → 16 kHz mono → tự dừng khi bạn ngừng nói. Mic chỉ mở trong lúc ghi; xong là đóng ngay.
+ * Ghi một câu → 16 kHz mono → tự dừng khi bạn ngừng nói.
  * Ném lỗi "denied" nếu không mở được mic. `done` trả null khi bị hủy.
  */
-export async function record(p: MicPrefs, onLevel: (l: number) => void, opts: { maxMs?: number } = {}): Promise<RecordHandle> {
+export async function record(p: MicPrefs, onLevel: (l: number) => void, opts: RecordOpts = {}): Promise<RecordHandle> {
   const maxMs = opts.maxMs ?? MAX_MS;
   // Nạp mô hình nhận dạng sẵn trong lúc bạn nói (không chờ; lỗi thì lúc nhận dạng tự xử lý).
   void window.island.invoke("voice:warm").catch(() => {});
-  let stream: MediaStream;
-  try { stream = await navigator.mediaDevices.getUserMedia({ audio: await micConstraints(p) }); }
-  catch { throw new Error("denied"); }
-  const ctx = new AudioContext({ sampleRate: 16000 });
-  const src = ctx.createMediaStreamSource(stream);
-  const proc = ctx.createScriptProcessor(4096, 1, 1);
+  const shared = opts.session && !opts.session.closed ? opts.session : null;
+  const session = shared ?? await MicSession.open(p);
+  const rate = session.rate;
   const chunks: Float32Array[] = [];
-  const t0 = Date.now();
-  let lastVoice = t0, heard = false, finished = false, floor = 0, floorN = 0;
+  // Thời gian tính theo số mẫu đã nhận (kể cả đoạn lấy lại phía trước), không theo đồng hồ.
+  let samples = 0;
+  let lastVoice = 0, heard = false, finished = false, floor = 0, floorN = 0;
+  let unsub = () => {};
   let resolve!: (r: Recording | null) => void;
   const done = new Promise<Recording | null>((r) => (resolve = r));
 
   const finish = (cancel = false) => {
     if (finished) return;
     finished = true;
-    proc.onaudioprocess = null;
-    proc.disconnect(); src.disconnect();
-    stream.getTracks().forEach((t) => t.stop());
-    const rate = ctx.sampleRate;
-    void ctx.close();
+    unsub();
+    if (!shared) session.close();
     onLevel(0);
-    resolve(cancel ? null : { wav: wav16(chunks, rate), heard, ms: Date.now() - t0 });
+    resolve(cancel ? null : { wav: wav16(chunks, rate), heard, ms: (samples / rate) * 1000 });
   };
-
-  proc.onaudioprocess = (e) => {
-    const d = e.inputBuffer.getChannelData(0);
-    chunks.push(new Float32Array(d));
+  const feed = (d: Float32Array, live: boolean) => {
+    if (finished) return;
+    chunks.push(d);
+    samples += d.length;
     let sum = 0;
     for (let i = 0; i < d.length; i++) sum += d[i]! * d[i]!;
     const rms = Math.sqrt(sum / d.length);
-    onLevel(Math.min(1, rms * 8));
-    const now = Date.now();
+    if (live) onLevel(Math.min(1, rms * 8));
+    const now = (samples / rate) * 1000;
     // 400 ms đầu đo nền ồn; sau đó nền vẫn được cập nhật chậm khi không nói (phòng ồn dần lên/xuống).
     const thr = Math.max(MIN_RMS, floor * 3);
-    if (now - t0 < 400) { floor = (floor * floorN + rms) / (floorN + 1); floorN++; }
+    if (now < 400) { floor = (floor * floorN + rms) / (floorN + 1); floorN++; }
     else if (rms > thr) { heard = true; lastVoice = now; }
     else floor = floor * 0.95 + rms * 0.05;
-    if ((heard && now - lastVoice > SILENCE_MS) || now - t0 > maxMs || (!heard && now - t0 > NO_SPEECH_MS)) finish();
+    if ((heard && now - lastVoice > SILENCE_MS) || now > maxMs || (!heard && now > NO_SPEECH_MS)) finish();
   };
-  src.connect(proc);
-  proc.connect(ctx.destination); // cần để ScriptProcessor chạy; không ghi gì ra loa
+
+  if (shared && opts.preMs) for (const d of shared.preroll(opts.preMs)) feed(d, false);
+  if (!finished) unsub = session.subscribe((d) => feed(d, true), () => finish());
   return { done, stop: () => finish(), cancel: () => finish(true) };
 }
 
@@ -110,13 +175,14 @@ export function useVoice(onText: (text: string) => void, onProblem: (msg: string
   const cancel = useCallback(() => handle.current?.cancel(), []);
   useEffect(() => () => handle.current?.cancel(), []);
 
-  const start = useCallback(async (problemTexts: { micDenied: string; noSpeech: string }) => {
+  const start = useCallback(async (problemTexts: { micDenied: string; noSpeech: string }, opts: { session?: MicSession | null; preMs?: number } = {}) => {
     if (busy.current) return;
     busy.current = true;
     try {
-      const prefs = await window.island.invoke<MicPrefs>("voice:prefs").catch(() => ({ mic: "", noise: false }));
+      const live = opts.session && !opts.session.closed ? opts.session : null;
+      const prefs = live ? { mic: "", noise: false } : await window.island.invoke<MicPrefs>("voice:prefs").catch(() => ({ mic: "", noise: false }));
       let h: RecordHandle;
-      try { h = await record(prefs, setLevel); }
+      try { h = await record(prefs, setLevel, { session: live, preMs: opts.preMs }); }
       catch { onProblem(problemTexts.micDenied); return; }
       handle.current = h;
       setState("listening");

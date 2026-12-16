@@ -39,11 +39,14 @@ export function settingsUri(page: unknown): string | null {
 }
 
 /**
- * Quyết định quyền media cho getUserMedia. Giữ hành vi cũ cho micro (giọng nói, barge-in) của cửa sổ island;
+ * Quyết định quyền cho cửa sổ island: media (getUserMedia) và ghi clipboard của nút Sao chép. Giữ hành vi cũ cho micro (giọng nói, barge-in) của cửa sổ island;
  * camera (video) chỉ khi module controls đang bật. Chỉ cửa sổ island được dùng media.
  */
 export function allowMedia(o: { permission: string; isIsland: boolean; mediaTypes: readonly string[] | undefined; controlsOn: boolean }): boolean {
-  if (o.permission !== "media" || !o.isIsland) return false;
+  if (!o.isIsland) return false;
+  // Nút Sao chép (navigator.clipboard.writeText) cần quyền ghi văn bản đã lọc; đọc clipboard (clipboard-read) vẫn bị từ chối.
+  if (o.permission === "clipboard-sanitized-write") return true;
+  if (o.permission !== "media") return false;
   if (o.mediaTypes?.includes("video") && !o.controlsOn) return false;
   return true;
 }
