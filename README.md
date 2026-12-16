@@ -105,6 +105,8 @@ Trên Windows, Codex chạy hook qua PowerShell. Hook ghi vào `hooks.json` có 
 | Ảnh bìa album và màu nhấn từ ảnh | ⚠️ | Có code (đọc thumbnail SMTC; không có ảnh thì dùng chữ cái đầu). Chưa có ghi chép một lần chạy thật. |
 | Nhường chỗ cho app toàn màn hình | ⚠️ | Đã nối vào cửa sổ island (#33), có test. Chưa thử với app toàn màn hình thật. |
 | Nhạc đang phát (SMTC: phát/tạm dừng/chuyển bài/tua) | ✅ | |
+| Nhạc ngay trên viên thuốc: rê chuột hiện ⏯ / ⏭, cuộn để chỉnh âm lượng (bước 4%) | ⚠️ | Có test (#44). Chỉnh âm lượng cần bật module Điều khiển; chưa bật thì viên thuốc báo "Cần Điều khiển". Viên thuốc nhạc chờ 450 ms mới bung để kịp bấm nút. |
+| Tiết kiệm pin: Tự động / Luôn bật / Tắt (Cài đặt › Chung › Pin & hiệu năng) | ⚠️ | Mặc định Tự động: bật khi rút sạc hoặc pin dưới 30%. Khi bật, hoạt ảnh lặp chạy một lần rồi dừng; poll nền (hệ thống, pin, mic/camera, clipboard, nhạc) chậm khoảng 3 lần. Helper toàn màn hình và Ctrl hai lần vẫn chạy. Có test (#44). |
 | Cuộc gọi/họp (mic/camera đang dùng) | ⚠️ | Bộ phân tích đã có test; chưa thử trong cuộc gọi thật. |
 | Hệ thống (CPU/RAM/ổ đĩa/pin, tiến trình ngốn CPU) | ✅ | Nhiệt độ không khả dụng trên Windows nếu không có quyền admin hoặc driver. |
 | Tập trung, Ghi chú, Hẹn giờ có chuông, Clipboard (bỏ qua bản copy riêng tư) | ✅ | Clipboard tắt mặc định, chỉ trong RAM. |
@@ -264,7 +266,8 @@ Trình cài 0.1.0 dựng trên máy khoảng 104 MB, chưa ký số.
 
 ## Hạn chế đã biết
 
-- **Tài nguyên:** đo trên main sau tích hợp: khoảng 304 MB private với cài đặt mặc định, khoảng 535 MB khi bật tất cả module. Phần lớn chênh lệch là các tiến trình PowerShell thường trú (Nhạc, Peeks, Điều khiển, Thông báo, Ctrl hai lần). Tắt module không dùng để giảm.
+- **CPU:** hoạt ảnh "đang diễn ra" (sóng, vòng agent) chỉ chạy khi trạng thái đổi, khi rê chuột và một nhịp ngắn mỗi 30 s, tôn trọng "giảm chuyển động" của Windows. Đo khi có một agent đang chạy (#44, máy 12 lõi): trước khoảng 51–65% một lõi, sau khoảng 3–4%, bật tiết kiệm pin khoảng 0,3%. Tăng tốc phần cứng vẫn tắt để tiết kiệm RAM.
+- **Tài nguyên:** đo trên main sau tích hợp: khoảng 304 MB private với cài đặt mặc định, khoảng 432–535 MB khi bật tất cả module (432 MB đo lại trên 8443bf2). Phần lớn chênh lệch là các tiến trình PowerShell thường trú (Nhạc, Peeks, Điều khiển, Thông báo, Ctrl hai lần). Tắt module không dùng để giảm.
 - **Thời gian hook:** Node khởi động ≈70 ms, nên không đạt mục tiêu <50 ms mỗi lần hook.
 - **"Bấm ra ngoài để thu lại":** cửa sổ island xuyên chuột nên không bắt được click bên ngoài; dùng Esc, phím tắt hoặc 📌.
 - **Không làm:**
