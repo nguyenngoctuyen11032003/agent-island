@@ -123,9 +123,19 @@ describe("ipc-registry", () => {
     expect(names).toEqual(FEATURES.flatMap((f) => f.prefixes.map((p) => p.slice(0, -1))).sort());
   });
 
-  it("stub rỗng của mọi feature đăng ký được mà không lỗi", async () => {
+  // Feature thật (đã bỏ dấu "Stub Phase 0") thường cần Electron thật (app, Notification…), không có trong vitest:
+  // test của chính agent kiểm feature đó. Ở đây chỉ đòi stub đăng ký sạch, và registry không sập vì feature nào.
+  const isStub = (id: string) => readFileSync(`src/main/features/${id}.ts`, "utf8").includes("Stub Phase 0");
+
+  it("registry trả trạng thái cho mọi feature và không bao giờ reject, kể cả khi feature thật lỗi", async () => {
     const { ipc } = fakeIpc();
     const st = await registerFeatures(FEATURES, deps(ipc));
-    for (const f of FEATURES) expect(st[f.id]?.ok, f.id).toBe(true);
+    expect(Object.keys(st).sort()).toEqual(FEATURES.map((f) => f.id).sort());
+  });
+
+  it("feature còn là stub Phase 0 đăng ký được mà không lỗi", async () => {
+    const { ipc } = fakeIpc();
+    const st = await registerFeatures(FEATURES, deps(ipc));
+    for (const f of FEATURES.filter((x) => isStub(x.id))) expect(st[f.id]?.ok, f.id).toBe(true);
   });
 });
