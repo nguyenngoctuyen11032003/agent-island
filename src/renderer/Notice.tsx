@@ -3,8 +3,9 @@ import type { Activity } from "../core/activity";
 import type { PermissionView, SessionView } from "../core/types";
 import { actionText, elapsed, SOURCE_LABEL } from "./format";
 import { Countdown } from "./Chips";
-import { useT } from "./i18n";
+import { useT, type Key } from "./i18n";
 import { Icon, StateIcon } from "./icons";
+import { api } from "./ipc-ns";
 
 const HOLD_MS = 900;
 
@@ -125,6 +126,20 @@ export function AgentNotice({ session, now, perms, onOpen }: { session: SessionV
   );
 }
 
+/** Thông báo có mã OTP (module "notifications"): nút "Chép mã" ngay trên island; mã chép ở main, không qua renderer. */
+function CopyCode({ a }: { a: Activity }) {
+  const t = useT();
+  const [done, setDone] = useState(false);
+  const d = a.moduleId === "notifications" ? (a.data as { id?: unknown; hasCode?: unknown } | undefined) : undefined;
+  if (!d || d.hasCode !== true || typeof d.id !== "string") return null;
+  const id = d.id;
+  return (
+    <button className="btn small primary" onClick={(e) => { e.stopPropagation(); void api("notif")["copy-code"](id).then(setDone); }}>
+      <Icon name={done ? "tick" : "clip"} size={12} />{t("notifications.copyCode" as Key)}
+    </button>
+  );
+}
+
 /** Thông báo chung cho mọi module (cảnh báo hệ thống, hết giờ...). */
 export function GenericNotice({ a, now, onOpen }: { a: Activity; now: number; onOpen(): void }) {
   return (
@@ -136,6 +151,7 @@ export function GenericNotice({ a, now, onOpen }: { a: Activity; now: number; on
           {a.summary.sub && <div className="sub">{a.summary.sub}</div>}
         </div>
         {a.summary.countdownTo && <span className="time"><Countdown to={a.summary.countdownTo} now={now} /></span>}
+        <CopyCode a={a} />
       </div>
     </div>
   );

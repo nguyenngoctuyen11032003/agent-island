@@ -39,7 +39,9 @@ export function Slider({ v, min, max, unit, label, onCommit, onPreview }: { v: n
 }
 
 /** Ô số: gõ tự do, chỉ lưu khi rời ô / Enter; giá trị trống hoặc ngoài khoảng được kẹp lại, không bao giờ lưu NaN. */
-export function Num({ v, set, min, max, unit }: { v: number; set(n: number): void; min?: number; max?: number; unit?: string }) {
+export function Num({ v, set, min, max, unit, label }: { v: number; set(n: number): void; min?: number; max?: number; unit?: string; label?: string }) {
+  const rowTitle = useContext(RowTitle);
+  const name = label || rowTitle || undefined;
   const [x, setX] = useState(String(v));
   const [edit, setEdit] = useState(false);
   useEffect(() => { if (!edit) setX(String(v)); }, [v, edit]);
@@ -52,14 +54,16 @@ export function Num({ v, set, min, max, unit }: { v: number; set(n: number): voi
     setX(String(n));
     if (n !== v) set(n);
   };
-  return <span className="num"><input type="number" min={min} max={max} value={x} onFocus={() => setEdit(true)} onChange={(e) => { setEdit(true); setX(e.target.value); }} onBlur={commit} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { setX(String(v)); setEdit(false); } }} />{unit && <em>{unit}</em>}</span>;
+  return <span className="num"><input type="number" aria-label={name} min={min} max={max} value={x} onFocus={() => setEdit(true)} onChange={(e) => { setEdit(true); setX(e.target.value); }} onBlur={commit} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { setX(String(v)); setEdit(false); } }} />{unit && <em>{unit}</em>}</span>;
 }
 /** Ô chữ: chỉ lưu khi rời ô / Enter (phím tắt gõ dở không bị đăng ký, chữ không bị mất). */
-export function TextIn({ v, onCommit, className, placeholder }: { v: string; onCommit(s: string): void; className?: string; placeholder?: string }) {
+export function TextIn({ v, onCommit, className, placeholder, label }: { v: string; onCommit(s: string): void; className?: string; placeholder?: string; label?: string }) {
+  const rowTitle = useContext(RowTitle);
+  const name = label || rowTitle || undefined;
   const [x, setX] = useState(v);
   const [edit, setEdit] = useState(false);
   useEffect(() => { if (!edit) setX(v); }, [v, edit]);
   const commit = () => { setEdit(false); const t = x.trim(); if (t !== v) onCommit(t); };
-  return <input className={className} value={x} placeholder={placeholder} spellCheck={false} onFocus={() => setEdit(true)} onChange={(e) => { setEdit(true); setX(e.target.value); }} onBlur={commit}
+  return <input className={className} aria-label={name} value={x} placeholder={placeholder} spellCheck={false} onFocus={() => setEdit(true)} onChange={(e) => { setEdit(true); setX(e.target.value); }} onBlur={commit}
     onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { setX(v); setEdit(false); } }} />;
 }

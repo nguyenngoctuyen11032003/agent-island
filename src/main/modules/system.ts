@@ -3,6 +3,7 @@ import { statfsSync } from "node:fs";
 import { app, powerMonitor } from "electron";
 import type { MainModule, ModuleContext, ModuleHost } from "./host";
 import { runPs, writeScript } from "./ps";
+import { ecoMs } from "../power";
 
 /**
  * Hiệu năng máy. CPU/RAM/ổ đĩa bằng Node thuần; pin bằng WMI mỗi 60 s; tiến trình ngốn CPU chỉ truy vấn khi cần
@@ -107,13 +108,17 @@ export function createSystem(host: ModuleHost, getAgentPids: () => number[]): Ma
         const j = JSON.parse(await runPs(battScript, [], 10000)) as { pct?: number; charging?: boolean; mins?: number };
         battery = j.pct === undefined ? undefined : { pct: j.pct, charging: !!j.charging, mins: j.mins ?? 0 };
       });
-      battTimer = setInterval(readBattery, 60_000); void readBattery();
+      // Tiết kiệm pin: đọc pin (một lần chạy PowerShell) 3 phút/lần thay vì 1 phút.
+      let battAt = 0;
+      const battTick = () => { const now = Date.now(); if (now - battAt < ecoMs(60_000) - 1000) return; battAt = now; void readBattery(); };
+      battTimer = setInterval(battTick, 60_000); battTick();
 
       let tickAt = 0;
       const tick = host.guard("system", async () => {
         const now = Date.now();
         // Thu gọn: 12 s/lần; đang bung: 2 s/lần (vòng lặp gọi mỗi 2 s, bỏ qua lượt thừa).
-        if (!ctx.isExpanded() && now - tickAt < 12_000) return;
+        // Tiết kiệm pin: lúc thu gọn 36 s/lần (đang bung giữ nguyên để số liệu vẫn sống).
+        if (!ctx.isExpanded() && now - tickAt < ecoMs(12_000)) return;
         tickAt = now;
         const raw = cpuNow();
         cpuHist.push(raw); if (cpuHist.length > 3) cpuHist.shift();

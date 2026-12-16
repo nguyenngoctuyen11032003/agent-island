@@ -1,4 +1,5 @@
-import { BrowserWindow, screen, type Display } from "electron";
+import { app, BrowserWindow, screen, type Display } from "electron";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { Settings } from "./settings";
 
@@ -12,6 +13,16 @@ export interface Layout {
   floating: boolean;
   /** Bề rộng tai thỏ cần tràn qua (0 nếu không có). */
   notchWidth: number;
+}
+
+/**
+ * Icon cửa sổ khi chạy từ mã nguồn: nếu không đặt, Windows lấy icon của electron.exe (logo Electron).
+ * Bản đã đóng gói dùng icon nhúng trong Agent Island.exe nên không cần. ICO trên Windows để thanh tiêu đề lấy đúng lớp 16/32 px.
+ */
+function devWindowIcon(): { icon?: string } {
+  if (app.isPackaged) return {};
+  const file = join(__dirname, "../../../build", process.platform === "win32" ? "icon.ico" : "icon.png");
+  return existsSync(file) ? { icon: file } : {};
 }
 
 export function pickDisplay(s: Settings): Display {
@@ -104,6 +115,7 @@ export function createSettingsWindow(s: Settings): BrowserWindow {
     x: Math.round(d.workArea.x + (d.workArea.width - w) / 2),
     y: d.workArea.y + top,
     title: "Agent Island — Cài đặt",
+    ...devWindowIcon(),
     autoHideMenuBar: true,
     show: false,
     // Liquid Glass: Windows 11 vẽ nền acrylic thật (mờ hình nền phía sau); trang dùng nền bán trong suốt.

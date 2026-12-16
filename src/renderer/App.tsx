@@ -17,6 +17,8 @@ import type { PeekData } from "../core/peek-rules";
 import { PeekView } from "./PeekView";
 import { ReminderNotice, reminderOf } from "./calendar/ReminderNotice";
 import { api } from "./ipc-ns";
+import { currentHoverDelay, onHoldChange } from "./live-motion";
+import { powerOf } from "../core/power";
 
 type Mode = "pill" | "notice" | "expanded";
 const MAX_H = 468;
@@ -28,9 +30,9 @@ const peekOf = (a?: Activity): PeekData | null => {
   const d = a.data as { kind?: unknown } | undefined;
   return d && typeof d === "object" && typeof d.kind === "string" && PEEK_KINDS.has(d.kind) ? (d as PeekData) : null;
 };
-/** Thông báo mới nhất của module "notifications": `data: { id, source }`. */
+/** Thông báo mới nhất / "N tin chờ" của module "notifications": `data: { id, source }`. */
 const notifOf = (a?: Activity): { id: string; source: string } | null => {
-  if (!a || a.moduleId !== "notifications" || a.key !== "latest") return null;
+  if (!a || a.moduleId !== "notifications" || (a.key !== "latest" && a.key !== "pending")) return null;
   const d = a.data as { id?: unknown; source?: unknown } | undefined;
   return d && typeof d.id === "string" && typeof d.source === "string" ? { id: d.id, source: d.source } : null;
 };
@@ -86,11 +88,16 @@ export function App() {
 
   // Di chuột vào 120 ms thì bung (xuyên chuột: phải dừng 400 ms, để lướt qua tới tab trình duyệt không bung);
   // rời 600 ms thì thu (trừ khi đang ghim). Tắt "rê để bung": chỉ thu khi rời, mở bằng cú bấm.
+  // Viên thuốc có nút nhạc: đợi lâu hơn, và không bung khi chuột đang trên nút / vừa cuộn chỉnh âm lượng (live-motion.ts).
+  const [holdTick, setHoldTick] = useState(0);
+  useEffect(() => onHoldChange(() => setHoldTick((n) => n + 1)), []);
   useEffect(() => {
     if (inside && !openOnHover) return;
-    const t = setTimeout(() => setHoverOpen(inside), inside ? (passThrough ? 400 : 120) : 600);
+    const d = inside ? currentHoverDelay(passThrough ? 400 : 120) : 600;
+    if (!Number.isFinite(d)) return;
+    const t = setTimeout(() => setHoverOpen(inside), d);
     return () => clearTimeout(t);
-  }, [inside, openOnHover, passThrough]);
+  }, [inside, openOnHover, passThrough, holdTick]);
 
   useEffect(() => { void window.island.invoke("island:pinned", pinned); void window.island.invoke("island:hit", inside); if (!pinned) void window.island.invoke("island:keyboard", false); }, [pinned]);
   useEffect(() => window.island.onToggle(() => setPinned((p) => !p)), []);
@@ -113,6 +120,8 @@ export function App() {
   const media = st?.artTint && st.modules.media !== false ? (snap?.data.media as MediaState | undefined) : undefined;
   const artCol = useArtColor(media?.status === "Playing" ? media.art : undefined);
   const permsPending = (snap?.permissions.length ?? 0) > 0;
+  // Tiết kiệm pin (module "power"): dừng mọi hoạt ảnh lặp.
+  const saving = !!powerOf(snap?.data.power)?.saving;
   // Có yêu cầu quyền đang chờ: rê chuột không bung danh sách (nút sẽ biến mất dưới con trỏ).
   // Yêu cầu quyền tới chỉ chặn việc *mở* bằng rê chuột, không thu panel đang mở (giữ bản nháp đang gõ).
   const wasExpanded = useRef(false);
@@ -218,7 +227,7 @@ export function App() {
   return (
     <LangContext.Provider value={snap.settings.language}>
      <MotionConfig reducedMotion={motionPref === "reduced" ? "always" : motionPref === "full" ? "never" : "user"}>
-      <div className={`stage ${tall ? "tall" : ""} ${motionPref === "reduced" ? "rm" : ""} ${snap.settings.privacy ? "private" : ""} ${snap.settings.glass ? "glass" : ""} ${artCol ? "art-tint" : ""}`} style={{ paddingTop: layout.marginTop, ["--tall-h" as string]: `${tallMax}px`, ...themeVars(snap.settings.theme), ...glassVars(snap.settings), ...(artCol ? { ["--ambient" as string]: artCol.glow, ["--art" as string]: artCol.accent, ["--art-deep" as string]: artCol.deep } : {}) }}>
+      <div className={`stage ${tall ? "tall" : ""} ${motionPref === "reduced" ? "rm" : ""} ${snap.settings.privacy ? "private" : ""} ${snap.settings.glass ? "glass" : ""} ${artCol ? "art-tint" : ""} ${saving ? "eco" : ""}`} style={{ paddingTop: layout.marginTop, ["--tall-h" as string]: `${tallMax}px`, ...themeVars(snap.settings.theme), ...glassVars(snap.settings), ...(artCol ? { ["--ambient" as string]: artCol.glow, ["--art" as string]: artCol.accent, ["--art-deep" as string]: artCol.deep } : {}) }}>
         <motion.div
           ref={boxRef}
           className={`island ${mode}`}
@@ -230,7 +239,7 @@ export function App() {
         >
           <AnimatePresence mode="popLayout" initial={false}>
             <motion.div key={mode} ref={contentRef} className="content" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={fade}>
-              {mode === "pill" && <Pill arb={arb} sessions={snap.sessions} dnd={snap.settings.dnd} now={now} onOpen={() => openActivity(primary)} media={snap.data.media as MediaState | undefined} />}
+              {mode === "pill" && <Pill arb={arb} sessions={snap.sessions} dnd={snap.settings.dnd} now={now} onOpen={() => openActivity(primary)} media={snap.data.media as MediaState | undefined} saving={saving} />}
               {mode === "notice" && primary && (agentSession
                 ? <AgentNotice session={agentSession} now={now} perms={perms} onOpen={openFromClick} />
                 : peek

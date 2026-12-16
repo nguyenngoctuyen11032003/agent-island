@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { CONFIG_FILE, DATA_DIR, TOKEN_FILE } from "./paths";
 import { loadFeatures, type FeatureSettings } from "./settings-fragments";
 import { applyHotkeyDefaults, DEFAULT_HOTKEYS } from "../core/hotkey";
+import type { PowerMode } from "../core/power";
 
 export interface Settings {
   port: number;
@@ -100,6 +101,8 @@ export interface Settings {
   shelfKeep: boolean;
   /** Nhấn Ctrl hai lần thật nhanh để bung/thu island (Windows; chạy một tiến trình PowerShell nền ~70 MB RAM nên mặc định tắt). */
   doubleCtrl: boolean;
+  /** Tiết kiệm pin: "auto" (rút sạc hoặc pin < 30 %), "on", "off". Khi bật: dừng hoạt ảnh lặp, giãn chu kỳ đọc nền. */
+  powerSaver: PowerMode;
 }
 
 export const DEFAULTS: Settings = {
@@ -165,6 +168,7 @@ export const DEFAULTS: Settings = {
   hiddenTabs: [],
   shelfKeep: true,
   doubleCtrl: false,
+  powerSaver: "auto",
 };
 
 export function loadSettings(): Settings {
