@@ -140,7 +140,20 @@ Agent Island có thêm những thứ Quiera không có: trợ lý chat qua Claud
   - **×**: ẩn dòng;
   - ↗: mở file hoặc URL của bước đó (không bao giờ chạy file).
 - **Chuột phải**: menu nhanh (tạm tắt thông báo 30 phút / 1 giờ, cài đặt, thoát).
-- **Phím tắt:** mặc định **để trống**. Tự đặt ở Cài đặt › Chung: bung/thu, mở trợ lý, nói, nói trực tiếp, launcher. Esc thu island lại.
+- **Phím tắt** (đổi ở Cài đặt › Chung › Phím tắt). Bộ mặc định tránh các phím Windows và ứng dụng phổ biến đã dùng (Alt+Space, Ctrl+Shift+A, Ctrl+Alt+L…):
+
+  | Việc | Mặc định |
+  |---|---|
+  | Bung / thu island | Ctrl+Alt+K |
+  | Mở trợ lý | Ctrl+Alt+G |
+  | Nói để ra lệnh (mic chỉ mở khi bấm) | Ctrl+Alt+W |
+  | Tìm nhanh (launcher) | Ctrl+Alt+Space |
+  | Nói chuyện trực tiếp với AI (mic mở liên tục) | Để trống, để không vô tình bật mic; gợi ý Ctrl+Alt+Shift+L |
+  | Nhấn Ctrl hai lần để bung / thu | Tắt; chỉ Windows, cần một tiến trình nền (khoảng 70 MB) |
+
+  - Trong khung trợ lý: Ctrl+/ mở bộ chọn model, Ctrl+Shift+M nói để nhập chữ. Esc thu island lại.
+  - Phím bị ứng dụng khác chiếm thì Cài đặt báo rõ phím nào không đăng ký được.
+  - Cập nhật từ bản cũ: nếu bạn chưa từng tự đặt phím nào thì app điền bộ mặc định trên một lần; đã tự đặt dù chỉ một phím thì giữ nguyên lựa chọn của bạn.
 - **Dock** chỉ hiện tab khi có lý do: module đang bật, có dữ liệu. Sắp xếp và ẩn tab ở Cài đặt › Chung › Island.
 - **Lịch sử 24 giờ:** mục "Lịch sử" trong danh sách, có nút xoá.
 
