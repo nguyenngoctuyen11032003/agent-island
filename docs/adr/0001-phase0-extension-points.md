@@ -36,7 +36,8 @@ Quyền sở hữu nằm trong `OWNERSHIP.md`; `scripts/check-ownership.mjs` và
   sẽ lỗi khi chạy. Muốn tách file phải thêm bước bundle preload (vite lib mode / esbuild) → đổi pipeline build.
 - Thay bằng: một cầu chung `window.island.<ns> = { invoke(name, …), on(event, cb) }` cho danh sách namespace cố định
   trong `preload.ts`; kiểu theo namespace khai báo ở `renderer/types/<ns>.d.ts`. Bề mặt tấn công không đổi
-  (`window.island.invoke(channel)` chung đã có sẵn); tên kênh được lọc bằng regex.
+  (`window.island.invoke(channel)` chung đã có sẵn); tên kênh được lọc bằng regex. Cầu namespace KHÔNG phải ranh giới
+  bảo mật: renderer vẫn gọi được mọi kênh qua `invoke` chung, nên kiểm tra tham số ở main là lớp phòng thủ duy nhất.
 - Đã kiểm chứng trên Windows 11 (app thật, sandbox): cả 11 namespace có ở cửa sổ island và Cài đặt,
   `chat:stream` tới được renderer, tên `../evil` bị từ chối.
 
@@ -52,5 +53,7 @@ Quyền sở hữu nằm trong `OWNERSHIP.md`; `scripts/check-ownership.mjs` và
 - Danh sách namespace trong `preload.ts` phải khớp tay với `features/index.ts` (test `tests/rails/ipc-registry.test.ts` canh).
 - Kênh IPC cũ giữ nguyên (`codex:install`, `codex:uninstall`, `media:cmd`, `media:seek`, `chat:*` trong `chat.ts`); registry
   từ chối đăng ký trùng.
+- Một tính năng lỗi không kéo sập tính năng khác: đăng ký IPC song song có hạn chót 5 s, handler lỗi được ghi log theo id,
+  giao diện của tính năng bọc `FeatureBoundary`, tab trùng id bị bỏ qua. Tính năng nghe đổi cài đặt qua `ctx.onSettings`.
 - Module tính năng mới mặc định tắt; muốn mặc định bật cần người tích hợp đổi `DEFAULTS.modules`.
 - Phase 0 không merge vào `main` (quy tắc commit của nhóm): A–H chỉ bắt đầu sau khi nhánh `chore/phase0-rails` được merge.

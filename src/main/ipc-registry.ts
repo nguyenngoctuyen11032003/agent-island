@@ -29,6 +29,11 @@ export interface FeatureContext {
   /** Gửi tới mọi cửa sổ (island, Cài đặt, launcher). */
   broadcast(channel: string, data?: unknown): void;
   log(msg: string): void;
+  /**
+   * Gọi lại mỗi khi cài đặt được lưu (mới, cũ). So sánh phần của bạn, ví dụ
+   * fragmentOf(next, calendar) !== fragmentOf(prev, calendar), rồi áp dụng (đổi chu kỳ tải, bật/tắt…). Trả về hàm hủy.
+   */
+  onSettings(cb: (next: Settings, prev: Settings) => void): () => void;
 }
 
 export interface FeatureDef {
@@ -45,6 +50,13 @@ export interface RegistryDeps {
   sendIsland(channel: string, data?: unknown): void;
   broadcast(channel: string, data?: unknown): void;
   log(msg: string): void;
+  /** Đăng ký nghe thay đổi cài đặt (index.ts gọi sau mỗi lần lưu). */
+  onSettings(cb: (next: Settings, prev: Settings) => void): () => void;
+}
+
+export interface RegistryOptions {
+  /** register() chạy quá thời gian này → feature bị đánh dấu lỗi, không chặn khởi động. Mặc định 5000 ms. */
+  timeoutMs?: number;
 }
 
 export type FeatureStatus = { ok: true; channels: string[] } | { ok: false; error: string; channels: string[] };
@@ -57,33 +69,62 @@ function checkChannel(def: FeatureDef, channel: string) {
   if (!def.prefixes.some((p) => channel.startsWith(p))) throw new Error(`[${def.id}] kênh "${channel}" nằm ngoài tiền tố được cấp (${def.prefixes.join(", ")})`);
 }
 
-export async function registerFeatures(defs: readonly FeatureDef[], deps: RegistryDeps): Promise<Record<string, FeatureStatus>> {
-  const out: Record<string, FeatureStatus> = {};
-  for (const def of defs) {
-    const channels: string[] = [];
-    const ctx: FeatureContext = {
-      id: def.id,
-      settings: deps.settings,
-      host: deps.host,
-      handle(channel, fn) {
-        checkChannel(def, channel);
-        try { deps.ipc.handle(channel, fn); }
-        catch (e) { throw new Error(`[${def.id}] kênh "${channel}" đã có handler khác (${(e as Error).message})`); }
-        channels.push(channel);
-      },
-      send(channel, data) { checkChannel(def, channel); deps.sendIsland(channel, data); },
-      broadcast(channel, data) { checkChannel(def, channel); deps.broadcast(channel, data); },
-      log: (m) => deps.log(`[${def.id}] ${m}`),
-    };
-    try {
-      await def.register(ctx);
-      out[def.id] = { ok: true, channels: [...channels] };
-    } catch (e) {
-      for (const c of channels) { try { deps.ipc.removeHandler(c); } catch { /* bỏ qua */ } }
-      const error = (e as Error)?.message ?? String(e);
-      deps.log(`[${def.id}] LỖI đăng ký IPC: ${error}`);
-      out[def.id] = { ok: false, error, channels: [] };
-    }
+/**
+ * Đăng ký mọi feature SONG SONG, mỗi feature có hạn chót riêng: một feature chậm/treo không làm chậm feature khác
+ * hay việc mở cửa sổ. register() nên đồng bộ; việc chậm (mạng, PowerShell) để chạy nền sau khi đăng ký kênh.
+ */
+export async function registerFeatures(defs: readonly FeatureDef[], deps: RegistryDeps, opts: RegistryOptions = {}): Promise<Record<string, FeatureStatus>> {
+  const timeoutMs = opts.timeoutMs ?? 5000;
+  const results = await Promise.all(defs.map((def) => registerOne(def, deps, timeoutMs)));
+  return Object.fromEntries(defs.map((d, i) => [d.id, results[i]!]));
+}
+
+async function registerOne(def: FeatureDef, deps: RegistryDeps, timeoutMs: number): Promise<FeatureStatus> {
+  const channels: string[] = [];
+  const unsubs: Array<() => void> = [];
+  let dead = false;
+  const alive = () => { if (dead) throw new Error(`[${def.id}] đã quá hạn/lỗi khi đăng ký, không nhận thêm kênh`); };
+  const ctx: FeatureContext = {
+    id: def.id,
+    settings: deps.settings,
+    host: deps.host,
+    handle(channel, fn) {
+      alive();
+      checkChannel(def, channel);
+      // Lỗi trong handler: ghi log kèm id feature (đã có tên kênh), rồi ném tiếp để renderer nhận reject như ipcMain bình thường.
+      const wrapped = (e: IpcMainInvokeEvent, ...args: unknown[]) => {
+        const fail = (err: unknown) => { deps.log(`[${def.id}] lỗi ở ${channel}: ${(err as Error)?.message ?? String(err)}`); throw err; };
+        try { const r = fn(e, ...args); return r instanceof Promise ? r.catch(fail) : r; } catch (err) { return fail(err); }
+      };
+      try { deps.ipc.handle(channel, wrapped); }
+      catch (e) { throw new Error(`[${def.id}] kênh "${channel}" đã có handler khác (${(e as Error).message})`); }
+      channels.push(channel);
+    },
+    send(channel, data) { checkChannel(def, channel); deps.sendIsland(channel, data); },
+    broadcast(channel, data) { checkChannel(def, channel); deps.broadcast(channel, data); },
+    log: (m) => deps.log(`[${def.id}] ${m}`),
+    onSettings(cb) {
+      alive();
+      const off = deps.onSettings((n, p) => { try { cb(n, p); } catch (err) { deps.log(`[${def.id}] lỗi khi áp cài đặt: ${(err as Error)?.message ?? String(err)}`); } });
+      unsubs.push(off);
+      return off;
+    },
+  };
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    await Promise.race([
+      Promise.resolve().then(() => def.register(ctx)),
+      new Promise<never>((_, rej) => { timer = setTimeout(() => rej(new Error(`register() quá hạn ${timeoutMs} ms (timeout)`)), timeoutMs); }),
+    ]);
+    return { ok: true, channels: [...channels] };
+  } catch (e) {
+    dead = true;
+    for (const c of channels) { try { deps.ipc.removeHandler(c); } catch { /* bỏ qua */ } }
+    for (const off of unsubs) { try { off(); } catch { /* bỏ qua */ } }
+    const error = (e as Error)?.message ?? String(e);
+    deps.log(`[${def.id}] LỖI đăng ký IPC: ${error}`);
+    return { ok: false, error, channels: [] };
+  } finally {
+    clearTimeout(timer);
   }
-  return out;
 }

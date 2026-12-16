@@ -14,15 +14,21 @@ export const FRAGMENTS: readonly SettingsFragment<object>[] = [assistant, codex,
 
 export type FeatureSettings = Record<string, object>;
 
+/** Luôn trả về bản sao: không ai giữ tham chiếu tới defaults của mảnh (stub validate trả thẳng fallback). */
 function safe<T extends object>(f: SettingsFragment<T>, raw: unknown, fallback: T): T {
-  try { const v = f.validate(raw, fallback); return v && typeof v === "object" ? v : fallback; }
-  catch { return fallback; }
+  try { const v = f.validate(raw, fallback); return structuredClone(v && typeof v === "object" ? v : fallback); }
+  catch { return structuredClone(fallback); }
 }
 
-/** Nạp từ config.json (dữ liệu cũ/hỏng → defaults). */
+/**
+ * Nạp từ config.json (dữ liệu cũ/hỏng → defaults). Namespace mà bản này KHÔNG đăng ký (của nhánh khác hoặc bản mới hơn
+ * dùng chung ~/.agent-island) được giữ nguyên nếu là object, để lần lưu sau không xóa mất cài đặt của người khác.
+ */
 export function loadFeatures(raw: unknown, frags: readonly SettingsFragment<object>[] = FRAGMENTS): FeatureSettings {
   const r = record(raw);
-  return Object.fromEntries(frags.map((f) => [f.ns, safe(f, r[f.ns] === undefined ? f.defaults : r[f.ns], f.defaults)]));
+  const known = new Set(frags.map((f) => f.ns));
+  const unknown = Object.entries(r).filter(([ns, v]) => !known.has(ns) && v && typeof v === "object" && !Array.isArray(v));
+  return { ...(Object.fromEntries(unknown) as FeatureSettings), ...Object.fromEntries(frags.map((f) => [f.ns, safe(f, r[f.ns] === undefined ? f.defaults : r[f.ns], f.defaults)])) };
 }
 
 /** Áp bản vá từ renderer: chỉ ns đã đăng ký, vá từng trường rồi validate với giá trị đang dùng làm dự phòng. */
