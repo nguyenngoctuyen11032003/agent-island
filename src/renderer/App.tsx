@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { chime } from "./sound";
 import { useNow, useSnapshot } from "./useSnapshot";
 import { Expanded, type View } from "./Expanded";
+import { findTab } from "./tabs-registry";
 import { AgentNotice, GenericNotice } from "./Notice";
 import { Pill } from "./Pill";
 import { LangContext } from "./i18n";
@@ -91,7 +92,7 @@ export function App() {
   wasExpanded.current = expanded;
   const mode: Mode = expanded ? "expanded" : arb?.mode === "notice" ? "notice" : "pill";
   // Tab Trợ lý: nới khung (cửa sổ lớn trước, thu nhỏ sau khi hoạt ảnh co lại xong để không bị cắt).
-  const tall = mode === "expanded" && view === "assistant";
+  const tall = mode === "expanded" && (view === "assistant" || !!findTab(view)?.tall);
   const [winH, setWinH] = useState(() => window.innerHeight);
   useEffect(() => { const f = () => setWinH(window.innerHeight); window.addEventListener("resize", f); return () => window.removeEventListener("resize", f); }, []);
   useEffect(() => {

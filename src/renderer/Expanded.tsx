@@ -9,11 +9,13 @@ import { ToolsTab } from "./ToolsTab";
 import { useT, type Key } from "./i18n";
 import { Icon } from "./icons";
 import { useMeasured } from "./useMeasured";
+import { ISLAND_TABS, findTab, type CoreView, type IslandTabDef } from "./tabs-registry";
 
-export type View = "home" | "assistant" | "agents" | "timer" | "notes" | "clip" | "system" | "shelf";
-const TITLE: Record<View, Key> = { home: "home", assistant: "assistant", agents: "agents", timer: "pomodoro", notes: "notes", clip: "clipboard", system: "system", shelf: "shelf" };
+/** Trang có sẵn hoặc id của tab đăng ký trong tabs-registry.ts. */
+export type View = CoreView | (string & {});
+const TITLE: Record<CoreView, Key> = { home: "home", assistant: "assistant", agents: "agents", timer: "pomodoro", notes: "notes", clip: "clipboard", system: "system", shelf: "shelf" };
 
-interface DockBtn { id: View; icon: string; label: Key; badge?: number; show: boolean }
+interface DockBtn { id: View; icon: IslandTabDef["icon"]; label: Key; badge?: number; show: boolean }
 
 export function Expanded({ snap, now, pinned, view, setView, focusSignal, autoListen, onHeight, onPin, toast, setToast }: {
   snap: Snapshot; now: number; pinned: boolean; view: View; setView(v: View): void; focusSignal: number; autoListen: number;
@@ -37,7 +39,10 @@ export function Expanded({ snap, now, pinned, view, setView, focusSignal, autoLi
     { id: "clip", icon: "clip", label: "clipboard", show: on("clipboard") && clips > 0 },
     { id: "shelf", icon: "shelf", label: "shelf", badge: snap.shelf.length || undefined, show: snap.shelf.length > 0 || view === "shelf" },
     { id: "system", icon: "system", label: "system", show: on("system") },
+    // Tab của các tính năng (tabs-registry.ts): một tab lỗi khi tính show/badge không làm mất cả dock.
+    ...ISLAND_TABS.map((x): DockBtn => { try { return { id: x.id, icon: x.icon, label: x.label, badge: x.badge?.(snap), show: x.show(snap) }; } catch { return { id: x.id, icon: x.icon, label: x.label, show: false }; } }),
   ];
+  const ext = findTab(view);
   // Thả tệp vào bất kỳ chỗ nào của island đang bung: vào kệ và mở tab Kệ.
   const onDropAnywhere = async (e: React.DragEvent) => {
     if (view === "shelf" || !e.dataTransfer.files.length) return;
@@ -47,10 +52,11 @@ export function Expanded({ snap, now, pinned, view, setView, focusSignal, autoLi
   const go = (v: View) => { setView(view === v ? "home" : v); setDetailId(null); };
 
   const body = () => {
+    if (ext) return <ext.Component snap={snap} now={now} setToast={setToast} focusSignal={focusSignal} />;
     switch (view) {
       case "assistant": return <AssistantTab snap={snap} focusSignal={focusSignal} autoListen={autoListen} setToast={setToast} />;
       case "agents": return <AgentsTab snap={snap} now={now} setToast={setToast} detailId={detailId} setDetailId={setDetailId} />;
-      case "timer": case "notes": case "clip": return <ToolsTab snap={snap} now={now} only={view} />;
+      case "timer": case "notes": case "clip": return <ToolsTab snap={snap} now={now} only={view as "timer" | "notes" | "clip"} />;
       case "shelf": return <ShelfTab items={snap.shelf} setToast={setToast} />;
       case "system": return <SystemTab s={snap.data.system as SystemState | undefined} />;
       default: return <Home snap={snap} now={now} setToast={setToast} openView={(v, id) => { setView(v); setDetailId(id ?? null); }} />;
@@ -62,7 +68,7 @@ export function Expanded({ snap, now, pinned, view, setView, focusSignal, autoLi
       {view !== "home" && (
         <header className="vhead">
           <button className="icon-btn round" onClick={() => (detailId ? setDetailId(null) : setView("home"))} aria-label={t("back")}><Icon name="back" size={16} /></button>
-          <span className="vtitle">{t(TITLE[view])}</span>
+          <span className="vtitle">{t(ext ? ext.label : TITLE[view as CoreView] ?? "home")}</span>
           <span className="grow" />
           {snap.settings.dnd && <span className="chip"><Icon name="moon" size={11} /> {t("dnd")}</span>}
         </header>
@@ -72,7 +78,7 @@ export function Expanded({ snap, now, pinned, view, setView, focusSignal, autoLi
       <nav className="dock" aria-label="Dock">
         {dock.filter((b) => b.show).map((b) => (
           <button key={b.id} className={`dock-btn ${view === b.id ? "on" : ""}`} onClick={() => go(b.id)} aria-label={t(b.label)} title={t(b.label)}>
-            <Icon name={b.icon} size={18} />
+            {typeof b.icon === "string" ? <Icon name={b.icon} size={18} /> : <b.icon size={18} />}
             {b.badge ? <i className="badge-n">{b.badge}</i> : null}
           </button>
         ))}

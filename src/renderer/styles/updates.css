@@ -1,0 +1,2 @@
+/* CSS "updates" — thuộc Agent G (xem OWNERSHIP.md). Tự nạp vào island qua import.meta.glob trong main.tsx.
+   Đặt mọi class dưới tiền tố riêng (ví dụ .updates-…) và dùng biến màu/theme có sẵn (var(--…)); không sửa island.css. */
