@@ -55,6 +55,8 @@ npm run uninstall-hooks                                    # gỡ đúng các m�
 ```
 Phiên Claude **đang mở** phải khởi động lại để nhận hook.
 
+Để duyệt quyền trên island, cài hook có `--permissions` **và** bật "Allow / Deny ngay trên island" ở Cài đặt › Claude & Trợ lý (mặc định tắt; khi tắt, quyền vẫn được hỏi ở terminal). Island chỉ nhận yêu cầu khi Claude thật sự hỏi: ở chế độ quyền auto/bypass, với `claude -p`, hoặc khi Claude tự cho phép một thao tác thì không có gì để duyệt.
+
 ### Hook Codex
 1. Vào **Cài đặt › Codex**: trang hiện phiên bản Codex, thư mục `$CODEX_HOME` (mặc định `~/.codex`), Node.js và trạng thái hook. Bấm **Cài**. Bật "Duyệt quyền trên island" nếu muốn duyệt quyền Codex trên island.
 2. Mở Codex, gõ **`/hooks`** và tin cậy các hook của Agent Island. Việc này chỉ cần làm một lần; Codex không chạy hook chưa được tin cậy.
