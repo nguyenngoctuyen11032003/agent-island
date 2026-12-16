@@ -7,8 +7,8 @@ export interface VoiceStatus { ready: boolean; installing: boolean; progress?: {
 export type LivePhase = "listening" | "transcribing" | "thinking" | "speaking" | "waiting";
 
 /** Màn "nói trực tiếp" (giữ nguyên hành vi cũ, chỉ tách khỏi khung chat). */
-export function LiveView({ voice, phase, level, caption, canSpeak, barge, last, lang, onOrb, onEnd, onDecide }: {
-  voice: VoiceStatus | null; phase: LivePhase; level: number; caption: { you: string; ai: string }; canSpeak: boolean; barge: boolean;
+export function LiveView({ voice, phase, level, caption, canSpeak, ttsLoading, barge, last, lang, onOrb, onEnd, onDecide }: {
+  voice: VoiceStatus | null; phase: LivePhase; level: number; caption: { you: string; ai: string }; canSpeak: boolean; ttsLoading: number | null; barge: boolean;
   last: ChatMessage | undefined; lang: Lang; onOrb(): void; onEnd(): void; onDecide(m: ChatMessage, i: number, d: "confirm" | "dismiss"): void;
 }) {
   const t = useT();
@@ -19,10 +19,11 @@ export function LiveView({ voice, phase, level, caption, canSpeak, barge, last, 
       {voice && !voice.ready ? (
         <div className="ai-setup">
           <div className="sub wrap">{t("assistant.voiceNotReady")}</div>
-          {voice.info && <ul className="src-list">{voice.info.items.map((i) => <li key={i.name}><b>{i.name}</b> · {i.size}</li>)}</ul>}
           {voice.installing
             ? <div><div className="m-bar"><i style={{ width: `${voice.progress?.pct ?? 0}%` }} /></div><div className="sub">{t("assistant.installing")}: {voice.progress?.step} {voice.progress?.pct ?? 0}%</div></div>
-            : <button type="button" className="btn primary small" onClick={() => void window.island.invoke("voice:install")}><Icon name="download" size={14} /> {t("assistant.install")}</button>}
+            : voice.error
+              ? <button type="button" className="btn primary small" onClick={() => void window.island.invoke("voice:ensure")}><Icon name="download" size={14} /> {t("assistant.act_retry")}</button>
+              : <div className="sub">{t("assistant.preparing")}</div>}
           {voice.error && <div className="banner warn">{voice.error}</div>}
         </div>
       ) : (
@@ -33,7 +34,8 @@ export function LiveView({ voice, phase, level, caption, canSpeak, barge, last, 
             {caption.you && <div className="ai-you">{caption.you}</div>}
             {caption.ai && <div className="ai-said">{caption.ai}</div>}
           </div>
-          {!canSpeak && <div className="ai-warn">{t("assistant.noTts")} <button type="button" className="link" onClick={() => void window.island.invoke("app:settings", "#voice")}>{t("assistant.getVoice")}</button></div>}
+          {!canSpeak && ttsLoading !== null && <div className="ai-warn">{t("assistant.ttsLoading")} {ttsLoading}%</div>}
+          {!canSpeak && ttsLoading === null && <div className="ai-warn">{t("assistant.noTts")} <button type="button" className="link" onClick={() => void window.island.invoke("app:settings", "#voice")}>{t("assistant.getVoice")}</button></div>}
           {pending && last && (
             <div className="ai-live-acts">
               <div className="sub">{t("assistant.sayConfirm")}</div>

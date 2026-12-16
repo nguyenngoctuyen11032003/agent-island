@@ -21,7 +21,7 @@ export default defineNs({
     listening: "Đang nghe…", transcribing: "Đang chép lời…", thinking: "Đang suy nghĩ…", speaking: "Đang nói… cứ nói để chen ngang", speakingTap: "Đang nói… chạm để ngắt", waiting: "Chạm để nói",
     end: "Kết thúc", idleStop: "Đã tắt nói trực tiếp vì lâu không nghe thấy gì.",
     noTts: "Chưa có giọng đọc tiếng Việt: trợ lý đang trả lời bằng chữ.", getVoice: "Tải giọng (offline)", voiceDone: "Xong rồi.", voiceSkipped: "Đã bỏ qua.", tapAgent: "Việc giao cho agent cần bạn bấm Xác nhận.", sayConfirm: "Nói “đồng ý” hoặc “thôi”, hoặc bấm:",
-    voiceNotReady: "Cần cài nhận dạng giọng nói (chạy trên máy, không gửi âm thanh đi).", install: "Tải và cài", installing: "Đang cài",
+    voiceNotReady: "Lần đầu dùng giọng nói: đang tự tải về máy (một lần). Xong là bắt đầu nghe ngay; âm thanh không gửi đi đâu.", install: "Tải và cài", installing: "Đang tải", preparing: "Đang chuẩn bị…", ttsLoading: "Đang tải giọng đọc tiếng Việt, tạm trả lời bằng chữ…",
     micDenied: "Không mở được micro.", noSpeech: "Không nghe thấy giọng nói.",
     noCli: "Chưa thấy Claude CLI. Cài Claude Code hoặc chuyển sang API key trong Cài đặt.", noKey: "Chưa có API key. Nhập trong Cài đặt › Trợ lý.",
     // lỗi theo mã
@@ -60,7 +60,7 @@ export default defineNs({
     listening: "Listening…", transcribing: "Transcribing…", thinking: "Thinking…", speaking: "Speaking… just talk to interrupt", speakingTap: "Speaking… tap to interrupt", waiting: "Tap to talk",
     end: "End", idleStop: "Live mode stopped after a long silence.",
     noTts: "No voice installed for this language: replies appear as text.", getVoice: "Get a voice", voiceDone: "Done.", voiceSkipped: "Skipped.", tapAgent: "Agent tasks need a tap on Confirm.", sayConfirm: "Say “yes” or “no”, or tap:",
-    voiceNotReady: "Speech recognition must be installed (runs locally; audio never leaves your PC).", install: "Download & install", installing: "Installing",
+    voiceNotReady: "First time using voice: downloading it now (once). Listening starts as soon as it's done; audio never leaves your PC.", install: "Download & install", installing: "Downloading", preparing: "Getting ready…", ttsLoading: "Downloading the voice, replying in text for now…",
     micDenied: "Could not open the microphone.", noSpeech: "No speech heard.",
     noCli: "Claude CLI not found. Install Claude Code or switch to an API key in Settings.", noKey: "No API key yet. Add one in Settings › Assistant.",
     err_not_installed: "{p} is not installed", err_not_logged_in: "{p} is not signed in", err_rate_limited: "Usage limit reached", err_timeout: "The reply timed out", err_offline: "No network connection", err_failed: "Could not answer",
