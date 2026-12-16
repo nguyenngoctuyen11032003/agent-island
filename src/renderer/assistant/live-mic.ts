@@ -21,3 +21,16 @@ export function routeProblem(mode: MicMode, denied: boolean, strikes: number): "
   if (denied) return "end";
   return strikes >= IDLE_STRIKES ? "idle-end" : "retry";
 }
+
+/**
+ * Chạm quả cầu khi đang nói trực tiếp. Đang nghe mà CHƯA nghe thấy tiếng nói nào: giữ nguyên (đang nghe rồi).
+ * Đo thật: người dùng chạm quả cầu 1,3 s sau khi nó bắt đầu nghe (tưởng là "bấm để nói") → lượt nghe bị dừng, bỏ đi
+ * vì chưa có tiếng nói, câu vừa bắt đầu nói rơi vào khoảng mở lượt mới.
+ */
+export function orbAction(phase: "listening" | "transcribing" | "thinking" | "speaking" | "waiting", heard: boolean, busy: boolean): "stop-listening" | "keep" | "stop-reply" | "hush" | "listen" | "none" {
+  if (phase === "listening") return heard ? "stop-listening" : "keep";
+  if (phase === "speaking") return busy ? "stop-reply" : "hush";
+  if (phase === "thinking") return "stop-reply";
+  if (phase === "transcribing") return "none";
+  return "listen";
+}

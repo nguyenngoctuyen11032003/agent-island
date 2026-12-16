@@ -104,7 +104,7 @@ export class MicSession {
 }
 
 export interface Recording { wav: ArrayBuffer; heard: boolean; ms: number }
-export interface RecordHandle { done: Promise<Recording | null>; stop(): void; cancel(): void }
+export interface RecordHandle { done: Promise<Recording | null>; stop(): void; cancel(): void; /** Đã nghe thấy tiếng nói chưa. */ heard(): boolean }
 export interface RecordOpts {
   maxMs?: number;
   /** Phiên mic đang mở sẵn (chế độ nói trực tiếp). Không có / đã đóng → tự mở phiên riêng, xong là đóng. */
@@ -156,7 +156,7 @@ export async function record(p: MicPrefs, onLevel: (l: number) => void, opts: Re
 
   if (shared && opts.preMs) for (const d of shared.preroll(opts.preMs)) feed(d, false);
   if (!finished) unsub = session.subscribe((d) => feed(d, true), () => finish());
-  return { done, stop: () => finish(), cancel: () => finish(true) };
+  return { done, stop: () => finish(), cancel: () => finish(true), heard: () => ep.heard };
 }
 
 /**
@@ -169,6 +169,8 @@ export function useVoice(onText: (text: string) => void, onProblem: (msg: string
   const busy = useRef(false);
 
   const stop = useCallback(() => handle.current?.stop(), []);
+  /** Lượt đang nghe đã nghe thấy tiếng nói chưa. */
+  const heard = useCallback(() => handle.current?.heard() ?? false, []);
   /** Hủy thu âm, không nhận dạng. */
   const cancel = useCallback(() => handle.current?.cancel(), []);
   useEffect(() => () => handle.current?.cancel(), []);
@@ -206,7 +208,7 @@ export function useVoice(onText: (text: string) => void, onProblem: (msg: string
     } finally { own?.close(); busy.current = false; }
   }, [onText, onProblem]);
 
-  return { state, level, start, stop, cancel };
+  return { state, level, start, stop, cancel, heard };
 }
 
 /** Đọc to nếu hệ điều hành có giọng đúng ngôn ngữ. Trả false khi không có. */

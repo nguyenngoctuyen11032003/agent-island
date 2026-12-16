@@ -19,7 +19,7 @@ import { Composer, type ComposerHandle } from "./Composer";
 import { Drawer } from "./Drawer";
 import type { ErrorAction } from "./errors";
 import { fmt, useFrameBatch, useOnline, usePrefs, useProviders } from "./hooks";
-import { routeProblem, routeTranscript, type MicMode } from "./live-mic";
+import { orbAction, routeProblem, routeTranscript, type MicMode } from "./live-mic";
 import { LiveView, type LivePhase, type VoiceStatus } from "./LiveView";
 import { MessageItem, type MessageHandlers } from "./MessageItem";
 import { ModelPicker } from "./ModelPicker";
@@ -375,7 +375,13 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
   }, [live]); // eslint-disable-line react-hooks/exhaustive-deps
   const phase: LivePhase = mic.state === "listening" ? "listening" : mic.state === "transcribing" ? "transcribing" : speaking ? "speaking" : busy ? "thinking" : "waiting";
   useBargeIn(live && barge && speaking, () => { bargeAt.current = performance.now(); if (live$.current.busy) void io.stop(); hush(); });
-  const orbTap = () => { if (phase === "listening") mic.stop(); else if (phase === "speaking") { if (busy) void io.stop(); hush(); } else if (phase === "thinking") void io.stop(); else listen("live"); };
+  const orbTap = () => {
+    const a = orbAction(phase, mic.heard(), busy);
+    if (a === "stop-listening") mic.stop();
+    else if (a === "stop-reply") { void io.stop(); hush(); }
+    else if (a === "hush") hush();
+    else if (a === "listen") listen("live");
+  };
   const toggleDictate = () => {
     if (dictating) { mic.stop(); return; }
     if (!voice?.ready) { setLive(true); return; }
