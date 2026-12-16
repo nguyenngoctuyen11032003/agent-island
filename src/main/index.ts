@@ -61,6 +61,7 @@ import { attachRendererRecovery } from "./crash-recovery";
 import { createFullscreenWatch, type FullscreenWatch } from "./modules/fullscreen-watch";
 import { alive, applyCodexExtras, cleanArgv, codexResponse, memoOriginator, safeSend } from "./integrate";
 import { createDoubleCtrlWatch } from "./key-tap";
+import { displayLabel } from "../core/labels";
 import { sanitizePowerMode } from "../core/power";
 import { createPowerModule, isPowerSaving } from "./power";
 
@@ -658,7 +659,7 @@ function ipc() {
   h("schedule:remove", (_e, id: number) => scheduleMod.remove(id));
   h("schedule:dismiss", (_e, id: number, firedAt: number) => scheduleMod.dismiss(id, firedAt));
   h("app:icons", () => appIcons());
-  h("tts:status", () => ({ ...ttsMod.status(), info: ttsMod.info }));
+  h("tts:status", () => ({ ...ttsMod.status(), info: ttsMod.infoFor(settings.language) }));
   h("tts:install", () => ttsMod.install());
   h("tts:uninstall", () => ttsMod.uninstall());
   h("tts:speak", async (_e, text: unknown) => {
@@ -667,7 +668,7 @@ function ipc() {
   });
   const voicePrefs = () => ({ lang: settings.voiceLang, quality: settings.voiceQuality, gpu: settings.voiceGpu });
   h("voice:status", () => {
-    const items = voiceMod.plan(settings.voiceQuality, settings.voiceGpu);
+    const items = voiceMod.plan(settings.voiceQuality, settings.voiceGpu, settings.language);
     const mb = items.reduce((a, i) => a + Number(/([\d.]+)\s*MB/.exec(i.size)?.[1] ?? 0), 0);
     const total = mb >= 1000 ? `≈ ${(mb / 1000).toFixed(1)} GB` : `≈ ${Math.round(mb)} MB`;
     return { ...voiceMod.status(), active: voiceMod.active(voicePrefs()), info: { items, dir: VOICE_DIR, total } };
@@ -688,7 +689,7 @@ function ipc() {
 
   h("settings:get", () => ({
     settings,
-    displays: screen.getAllDisplays().map((d, i) => ({ id: d.id, label: `Màn hình ${i + 1} (${d.size.width}×${d.size.height})${d.id === screen.getPrimaryDisplay().id ? " — chính" : ""}` })),
+    displays: screen.getAllDisplays().map((d, i) => ({ id: d.id, label: displayLabel(settings.language, i, d.size.width, d.size.height, d.id === screen.getPrimaryDisplay().id) })),
     hooks: hooksStatus(),
     // Danh sách để đổi tên/ẩn: bỏ thư mục nháp tạm (của công cụ khác) và thư mục làm việc riêng của trợ lý.
     projects: [...new Set(store.all().filter((s) => !/assistant-cwd/i.test(s.cwd ?? "") && !inTempDir(s.cwd)).map((s) => s.projectName))],
