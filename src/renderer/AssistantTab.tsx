@@ -6,7 +6,7 @@ import type { Snapshot } from "../core/types";
 import { useT } from "./i18n";
 import { AppLogo, Icon } from "./icons";
 import { useKeyboardGrab } from "./keyboard";
-import { onLiveRequest, pinIsland } from "./liveBus";
+import { isWide, onLiveRequest, onWide, pinIsland, setWide } from "./liveBus";
 import { voiceDecision } from "../core/voice-intent";
 import { Markdown } from "./Markdown";
 import { Speaker } from "./speaker";
@@ -19,7 +19,7 @@ type Lang = "vi" | "en";
 
 const S = {
   vi: {
-    newChat: "Cuộc trò chuyện mới", history: "Lịch sử trò chuyện", back: "Quay lại", search: "Tìm cuộc trò chuyện…", noChats: "Chưa có cuộc trò chuyện nào.",
+    newChat: "Cuộc trò chuyện mới", expand: "Mở rộng khung", shrink: "Thu nhỏ khung", history: "Lịch sử trò chuyện", back: "Quay lại", search: "Tìm cuộc trò chuyện…", noChats: "Chưa có cuộc trò chuyện nào.",
     del: "Xóa", delSure: "Bấm lại để xóa", clearAll: "Xóa tất cả", clearSure: "Bấm lại để xóa hết",
     greet: "Mình giúp gì cho bạn?", greetSub: "Hỏi, trao đổi, hoặc nhờ làm việc: nhắc việc, hẹn giờ, ghi chú, mở ứng dụng, giao việc cho Claude/Codex.",
     sugg: ["Các agent của tôi đang làm gì?", "Nhắc tôi uống nước sau 30 phút", "Ghi chú: mai họp lúc 9h"],
@@ -33,7 +33,7 @@ const S = {
     msgs: "tin",
   },
   en: {
-    newChat: "New chat", history: "Chat history", back: "Back", search: "Search chats…", noChats: "No conversations yet.",
+    newChat: "New chat", expand: "Expand", shrink: "Shrink", history: "Chat history", back: "Back", search: "Search chats…", noChats: "No conversations yet.",
     del: "Delete", delSure: "Click again to delete", clearAll: "Delete all", clearSure: "Click again to delete all",
     greet: "How can I help?", greetSub: "Ask, talk it through, or have me do things: reminders, timers, notes, open apps, hand tasks to Claude/Codex.",
     sugg: ["What are my agents doing?", "Remind me to drink water in 30 minutes", "Note: meeting tomorrow at 9"],
@@ -82,6 +82,17 @@ export function AssistantTab({ snap, focusSignal, autoListen, setToast }: { snap
   // Nói chen ngang: bật/tắt trong Cài đặt → Giọng nói (không để nút ở màn nói trực tiếp cho gọn).
   const barge = settings.bargeIn !== false;
   const [dictating, setDictating] = useState(false);
+  const [wide, setWideState] = useState(isWide);
+  useEffect(() => onWide(setWideState), []);
+  // Đổi cỡ mượt: mờ nội dung trong lúc khung co/giãn (tránh chữ nhảy dòng liên tục theo từng khung hình), rồi hiện lại.
+  const [morph, setMorph] = useState(false);
+  const toggleWide = () => {
+    if (morph) return;
+    if (!wide) pinIsland();
+    setMorph(true);
+    setTimeout(() => setWide(!wide), 90);
+    setTimeout(() => { setMorph(false); const el = threadRef.current; if (el && stick.current) el.scrollTop = el.scrollHeight; }, 420);
+  };
 
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -300,12 +311,13 @@ export function AssistantTab({ snap, focusSignal, autoListen, setToast }: { snap
   const pendingAct = msgs.at(-1)?.actions?.some((a) => a.state === "pending");
 
   return (
-    <div className="assistant ai">
+    <div className={`assistant ai ${morph ? "morph" : ""}`}>
       <div className="ai-head">
         {view === "history"
           ? <button className="ai-ib" onClick={() => setView("chat")} title={t.back} aria-label={t.back}><Icon name="back" size={16} /></button>
           : <button className="ai-ib" onClick={() => { setView("history"); void refresh(); }} title={t.history} aria-label={t.history}><Icon name="history" size={16} /></button>}
         <div className={`ai-title ${view === "history" ? "show" : ""}`} title={view === "history" ? t.history : title}>{view === "history" ? t.history : title}</div>
+        <button className="ai-ib" onClick={toggleWide} title={wide ? t.shrink : t.expand} aria-label={wide ? t.shrink : t.expand} aria-pressed={wide}><Icon name={wide ? "shrink" : "expand"} size={15} /></button>
         <button className="ai-ib" onClick={newChat} title={t.newChat} aria-label={t.newChat}><Icon name="compose" size={16} /></button>
       </div>
 
@@ -368,7 +380,7 @@ export function AssistantTab({ snap, focusSignal, autoListen, setToast }: { snap
           </div>
         </div>
       ) : (
-        <div className="ai-thread" ref={threadRef} onScroll={onScroll}>
+        <div className={`ai-thread ${msgs.length ? "filled" : ""}`} ref={threadRef} onScroll={onScroll}>
           {msgs.length === 0 ? (
             <div className="ai-hello">
               <AppLogo size={44} />

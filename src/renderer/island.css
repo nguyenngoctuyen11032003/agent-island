@@ -799,6 +799,16 @@ svg { shape-rendering: geometricPrecision; }
 .ai-live-acts { width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: 6px; text-align: left; }
 .ai-live-acts .action-card { margin-top: 0; }
 
+/* Đổi cỡ khung trợ lý mượt */
+.ai > :not(.ai-head) { transition: opacity .16s ease; }
+.ai.morph > :not(.ai-head) { opacity: 0; transition-duration: .08s; }
+.stage .island { will-change: width, height; }
+@media (prefers-reduced-motion: reduce) { .ai > :not(.ai-head) { transition: none; } }
+
+/* Khi đã có tin nhắn: khung tin nhắn giữ chiều cao cố định, nên island không co giãn theo từng dòng chữ mới */
+.ai-thread.filled { height: 270px; }
+.ai-thread { overscroll-behavior: contain; contain: content; }
+
 /* Trợ lý: bố cục flex — tiêu đề, cảnh báo và ô nhập luôn giữ nguyên; chỉ khung tin nhắn / danh sách lịch sử
    co lại để vừa phần chiều cao còn lại của island (không trừ số px cố định nên không bao giờ đẩy ô nhập ra ngoài). */
 .scroll:has(> .ai) { display: flex; flex-direction: column; overflow: hidden; }
