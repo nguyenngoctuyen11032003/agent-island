@@ -32,6 +32,10 @@ describe("OWNERSHIP.md", () => {
     expect(findAgent(agents, "calendar")?.letter).toBe("D");
     expect(findAgent(agents, "feat/calendar")?.letter).toBe("D");
     expect(findAgent(agents, "Z")).toBeUndefined();
+    // Nhánh phụ của agent (CI dùng tên nhánh PR): feat/<slug>-… hoặc feat/<slug>/…
+    expect(findAgent(agents, "feat/calendar-v2")?.letter).toBe("D");
+    expect(findAgent(agents, "feat/peeks-media/fix")?.letter).toBe("F");
+    expect(findAgent(agents, "feat/calendarx")).toBeUndefined();
   });
 
   it("không có file nào thuộc hai agent: mọi đường dẫn cụ thể của agent này không khớp mẫu của agent khác", () => {
