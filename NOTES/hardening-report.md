@@ -35,9 +35,24 @@ Tiến trình tốn CPU khi 20 phiên còn "đang chạy" (15 s): renderer của
 Nhận xét:
 
 - **Không thấy rò rỉ rõ ràng** trong 40 s tải: private tăng 432 → 499 MB rồi đứng yên (500 MB) khi hết sự kiện. Số tiến trình `powershell` thường trú giữ nguyên 3 khi tải. Sau `Stop` xuất hiện thêm một `powershell` và một tiến trình Electron (13 → 14 tiến trình, 554 MB): có vẻ là tiến trình tạm do sự kiện hoàn thành (âm báo/peek); **chưa xác định nguyên nhân và chưa kiểm xem nó tự thoát**. Cần đo dài hơn (vài phút) để kết luận về rò rỉ.
-- **CPU của renderer cao khi có nhiều phiên đang chạy — đã xử lý ở PR #45 và #44.** Nguyên nhân gốc (đo thật, đã tắt onboarding để loại nhiễu): tắt hết hoạt ảnh CSS thì CPU còn ~1%, bật *một* hoạt ảnh bất kỳ là ~45–55% một lõi, vì chi phí tính theo số khung hình/giây của cửa sổ trong suốt chứ không theo loại hoạt ảnh; kính (blur) không phải thủ phạm. #45 cho các chỉ báo ở island thu gọn dùng chung lưới 10 khung/giây (đo 39–56% → 12–15% trên nền cũ); #44 làm hoạt ảnh chạy từng đợt. Bản gộp cả hai đo được 7–35% (khác nhau theo đợt) và ~11% khi island bung; **chưa đo A/B riêng phần đóng góp của từng thay đổi**.
+- **CPU của renderer cao khi có nhiều phiên đang chạy — đã xử lý ở PR #44 và #45.** Nguyên nhân gốc (đo thật, đã tắt onboarding để loại nhiễu): tắt hết hoạt ảnh CSS thì CPU còn ~1%, bật *một* hoạt ảnh bất kỳ là ~45–55% một lõi, vì chi phí tính theo số khung hình/giây của cửa sổ trong suốt chứ không theo loại hoạt ảnh; kính (blur) không phải thủ phạm. #45 cho các chỉ báo ở island thu gọn dùng chung lưới 10 khung/giây; #44 làm hoạt ảnh chạy từng đợt. Kết quả đo A/B ở mục 2b.
 - **Mức RAM so với README**: README ghi "khoảng 304 MB private với cài đặt mặc định, khoảng 535 MB khi bật tất cả module". Số của phiên này (432 MB rảnh, mặc định) cao hơn, nhưng cách đo khác: ở đây dùng `PrivateMemorySize64` (bộ nhớ đã commit) cộng cả cây tiến trình, sau 15 s khởi động. **Hai số không so sánh trực tiếp được**; chưa đo lại bằng đúng phương pháp của README nên không kết luận là tăng hay giảm.
 - Chưa đo "trước/sau" cho thay đổi nào, vì phiên này không sửa mã lõi.
+
+### 2b. A/B riêng #44 và #45 (CPU island thu gọn, 20 phiên "đang chạy")
+
+Mỗi biến thể là một bản build riêng của đúng commit đó, cùng script, 6 mẫu × 15 s, chỉ tính mẫu mà island không bung.
+
+| Biến thể | CPU trung bình (% một lõi) | Khoảng |
+|---|---|---|
+| Không có #44 lẫn #45 (`737e79e`) | 32,5 | 25–41 |
+| Chỉ #44 (`b6461a8`) | 13,0 | 0,9–63,9 (trung vị 3,6) |
+| Chỉ #45 (cherry-pick `ed78cc5` lên `737e79e`) | 11,4 | 8,2–13,0 |
+| Cả hai (`main@8443bf2`) | 1,7 | 0,8–2,7 |
+
+Nhận xét: #45 một mình giảm ổn định ~65%; #44 một mình nền rất thấp nhưng có đợt hoạt ảnh vọt 64%; cả hai giảm ~95% so với không có gì. Có vẻ hai thay đổi bù nhau (#44 tắt hoạt ảnh ngoài đợt, #45 làm mỗi khung hình trong đợt rẻ hơn) — đây là suy luận từ số đo, chưa kiểm cơ chế riêng.
+
+Giới hạn: mỗi biến thể chạy một lần, một máy, phiên giả; trung bình của "chỉ #44" bị kéo bởi một mẫu đột biến. Chưa đo khi island bung, chưa đo với phiên thật.
 
 ### Thời gian hook
 
@@ -65,6 +80,6 @@ Không chạy được hoặc không chạy lại, **không ghi đạt**:
 
 ## 4. Việc nên làm tiếp
 
-1. Đo A/B riêng #44 và #45, và đo CPU khi island đang bung với nhiều phiên.
+1. Đo CPU khi island đang bung với nhiều phiên, và với phiên thật; lặp lại A/B nhiều lần hơn để thu hẹp khoảng dao động.
 2. Đo dài (≥ 10 phút) để xác định tiến trình phụ xuất hiện sau `Stop` có tự thoát không.
 3. Chạy các mục ở mục 3 trên phiên Claude Code thật.
