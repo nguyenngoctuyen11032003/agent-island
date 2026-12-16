@@ -2,6 +2,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSy
 import { randomBytes } from "node:crypto";
 import { CONFIG_FILE, DATA_DIR, TOKEN_FILE } from "./paths";
 import { loadFeatures, type FeatureSettings } from "./settings-fragments";
+import { applyHotkeyDefaults, DEFAULT_HOTKEYS } from "../core/hotkey";
 
 export interface Settings {
   port: number;
@@ -63,6 +64,8 @@ export interface Settings {
   liveHotkey: string;
   /** Đã xóa phím tắt mặc định cũ một lần. */
   hotkeysReset1?: boolean;
+  /** Đã áp bộ phím tắt mặc định bản 2 (core/hotkey.ts DEFAULT_HOTKEYS) một lần. */
+  hotkeysDefaults2?: boolean;
   /** Cho phép nói chen ngang khi trợ lý đang nói (chế độ nói trực tiếp). */
   bargeIn: boolean;
   /** Đọc to câu trả lời (chỉ khi hệ điều hành có giọng đọc đúng ngôn ngữ). */
@@ -107,7 +110,7 @@ export const DEFAULTS: Settings = {
   storePrompt: true,
   hiddenProjects: [],
   projectNames: {},
-  hotkey: "",
+  hotkey: DEFAULT_HOTKEYS.hotkey,
   autostart: false,
   display: "primary",
   approveFromIsland: false,
@@ -127,20 +130,23 @@ export const DEFAULTS: Settings = {
   focusMinutes: 25,
   breakMinutes: 5,
   assistantModel: "",
-  assistantHotkey: "",
+  assistantHotkey: DEFAULT_HOTKEYS.assistantHotkey,
   assistantDailyTokens: 0,
   onboarded: false,
   theme: "classic",
   assistantProvider: "cli",
   voiceLang: "vi",
-  voiceHotkey: "",
+  voiceHotkey: DEFAULT_HOTKEYS.voiceHotkey,
   voiceQuality: "auto",
   voiceMic: "",
   voiceNoise: false,
   voiceGpu: true,
-  launcherHotkey: "",
+  launcherHotkey: DEFAULT_HOTKEYS.launcherHotkey,
   assistantWithAgents: true,
-  liveHotkey: "",
+  liveHotkey: DEFAULT_HOTKEYS.liveHotkey,
+  // Cài mới đã mang bộ mặc định hiện tại: hai bước chuyển đổi bên dưới không được chạy lại trên config của chính nó.
+  hotkeysReset1: true,
+  hotkeysDefaults2: true,
   bargeIn: true,
   speak: false,
   assistantWeb: false,
@@ -169,6 +175,8 @@ export function loadSettings(): Settings {
       for (const k of ["hotkey", "assistantHotkey", "voiceHotkey", "launcherHotkey", "liveHotkey"]) j[k] = "";
       j.hotkeysReset1 = true;
     }
+    // Một lần: điền bộ mặc định mới nếu người dùng chưa từng tự đặt phím nào (không ghi đè lựa chọn của họ).
+    applyHotkeyDefaults(j);
     return { ...DEFAULTS, ...j, modules: { ...DEFAULTS.modules, ...(j.modules ?? {}) }, features: loadFeatures(j.features) };
   } catch {
     return { ...DEFAULTS, features: loadFeatures(undefined) };
