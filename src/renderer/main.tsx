@@ -4,7 +4,7 @@ import "./island.css";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { ErrorBoundary } from "./ErrorBoundary";
-// CSS riêng của từng tính năng: phải import SAU island.css (xem feature-styles.ts).
-import "./feature-styles";
+// CSS riêng của từng tính năng: phải import SAU island.css (xem feature-styles.island.ts).
+import "./feature-styles.island";
 
 createRoot(document.getElementById("root")!).render(<ErrorBoundary island><App /></ErrorBoundary>);

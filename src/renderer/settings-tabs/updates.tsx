@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, onEvent } from "../ipc-ns";
 import { Group, Num, Row, Toggle } from "../settings-ui";
-import "../styles/updates.css";
 import { UpdateNotice, type ActionId } from "../UpdateNotice";
 import type { SettingsTabDef, SettingsTabProps } from "./types";
 

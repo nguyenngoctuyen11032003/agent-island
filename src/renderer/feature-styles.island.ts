@@ -1,0 +1,9 @@
+// CSS riêng của từng tính năng (src/renderer/styles/<ns>.css), nạp SAU island.css của cửa sổ này.
+//
+// Hai điều phải giữ, nếu không thứ tự nạp CSS sẽ sai mà không báo lỗi gì:
+// 1. Để ở file riêng: Vite đưa import.meta.glob({ eager: true }) lên đầu module chứa nó, nên gọi thẳng
+//    trong main.tsx thì CSS tính năng lại nạp TRƯỚC CSS nền.
+// 2. Có query riêng cho từng cửa sổ (?island): nếu island và Cài đặt cùng import một module CSS, Vite gom nó
+//    vào chunk dùng chung và bản build luôn nạp chunk đó TRƯỚC CSS của entry. Query khác nhau làm mỗi
+//    cửa sổ có bản riêng, nằm trong CSS của entry theo đúng thứ tự import.
+import.meta.glob("./styles/*.css", { eager: true, query: "?island" });
