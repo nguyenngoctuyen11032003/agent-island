@@ -9,7 +9,8 @@ type Events<N> = Spec<N> extends { events: infer E } ? E : {};
 
 export function api<N extends IslandNsName>(ns: N): Methods<N> {
   return new Proxy({}, {
-    get: (_t, name) => (typeof name === "string" ? (...args: unknown[]) => window.island[ns].invoke(name, ...args) : undefined),
+    // "then" → undefined: client không bị coi là Promise khi bị await/return từ hàm async (sẽ gọi nhầm kênh "<ns>:then").
+    get: (_t, name) => (typeof name === "string" && name !== "then" ? (...args: unknown[]) => window.island[ns].invoke(name, ...args) : undefined),
   }) as Methods<N>;
 }
 

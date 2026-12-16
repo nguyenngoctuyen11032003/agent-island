@@ -19,3 +19,14 @@ describe("tabs-registry", () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 });
+
+describe("buildTabs", () => {
+  const tab = (id: string, order?: number) => ({ id, order, icon: "grid", label: "home" as const, show: () => true, Component: () => null });
+  it("bỏ tab trùng trang có sẵn và trùng nhau, báo lỗi, sắp theo order", async () => {
+    const { buildTabs } = await import("../../src/renderer/tabs-registry");
+    const errs: string[] = [];
+    const out = buildTabs([tab("assistant"), tab("b", 5), tab("a", 1), tab("b")], (m) => errs.push(m));
+    expect(out.map((x) => x.id)).toEqual(["a", "b"]);
+    expect(errs).toHaveLength(2);
+  });
+});

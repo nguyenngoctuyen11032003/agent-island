@@ -9,6 +9,7 @@ import { ToolsTab } from "./ToolsTab";
 import { useT, type Key } from "./i18n";
 import { Icon } from "./icons";
 import { useMeasured } from "./useMeasured";
+import { FeatureBoundary } from "./FeatureBoundary";
 import { ISLAND_TABS, findTab, type CoreView, type IslandTabDef } from "./tabs-registry";
 
 /** Trang có sẵn hoặc id của tab đăng ký trong tabs-registry.ts. */
@@ -52,7 +53,7 @@ export function Expanded({ snap, now, pinned, view, setView, focusSignal, autoLi
   const go = (v: View) => { setView(view === v ? "home" : v); setDetailId(null); };
 
   const body = () => {
-    if (ext) return <ext.Component snap={snap} now={now} setToast={setToast} focusSignal={focusSignal} />;
+    if (ext) return <FeatureBoundary key={ext.id} id={ext.id}><ext.Component snap={snap} now={now} setToast={setToast} focusSignal={focusSignal} /></FeatureBoundary>;
     switch (view) {
       case "assistant": return <AssistantTab snap={snap} focusSignal={focusSignal} autoListen={autoListen} setToast={setToast} />;
       case "agents": return <AgentsTab snap={snap} now={now} setToast={setToast} detailId={detailId} setDetailId={setDetailId} />;
