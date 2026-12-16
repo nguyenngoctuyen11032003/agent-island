@@ -10,6 +10,12 @@ const DAY = 86_400_000;
 export const MAX_ICAL_URL = 2048;
 /** Sau giờ bắt đầu bao lâu vẫn còn nhắc "Tham gia". */
 export const REMIND_GRACE_MS = 10 * MIN;
+/**
+ * Từ T-2 phút, nhắc họp lên mức 4 (khẩn): vượt Không làm phiền (thủ công, Pomodoro…), island bung và GIỮ bung
+ * kèm nút Tham gia tới khi bấm Tham gia / Bỏ qua hoặc hết REMIND_GRACE_MS sau giờ bắt đầu.
+ * Trước đó (T-remindMin → T-2) là mức 2: bung ngắn rồi về viên thuốc có đếm ngược.
+ */
+export const URGENT_MIN = 2;
 
 /** Một lần xuất hiện đã rút gọn: dữ liệu duy nhất rời khỏi bộ parser. */
 export interface CalItem {
@@ -74,6 +80,11 @@ export function activeReminders(items: readonly CalItem[], now: number, remindMi
     .sort((a, b) => a.start - b.start);
 }
 
+/** Mức ưu tiên của lời nhắc: 4 từ T-URGENT_MIN với sự kiện bận hoặc có link họp, còn lại 2. */
+export function reminderPriority(x: CalItem, now: number): 2 | 4 {
+  return (x.busy || !!x.join) && now >= x.start - URGENT_MIN * MIN ? 4 : 2;
+}
+
 /** Buổi họp đang diễn ra (có giờ, bận); ưu tiên buổi có link họp, rồi buổi bắt đầu muộn nhất. */
 export function currentMeeting(items: readonly CalItem[], now: number): CalItem | undefined {
   const live = items.filter((x) => timed(x) && x.busy && x.start <= now && now < x.end);
@@ -87,7 +98,7 @@ export function nextWakeAt(items: readonly CalItem[], now: number, remindMin: nu
   const take = (x: number) => { if (x > now && (t === undefined || x < t)) t = x; };
   for (const x of items) {
     if (!timed(x)) continue;
-    if (remindMin > 0) take(x.start - remindMin * MIN);
+    if (remindMin > 0) { take(x.start - remindMin * MIN); take(x.start - URGENT_MIN * MIN); }
     take(x.start); take(x.start + REMIND_GRACE_MS); take(x.end);
   }
   return t;
