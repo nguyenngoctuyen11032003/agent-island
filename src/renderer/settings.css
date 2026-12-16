@@ -27,11 +27,30 @@ table.data { width: 100%; border-collapse: collapse; font-size: 12px; } .data th
 .seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 12px; background: #121216; margin: 4px 0 8px; } .seg button { border: 0; background: transparent; border-radius: 9px; } .seg button.on { background: #4aa3ff; color: #04111f; font-weight: 600; }
 .ok { color: #3ddc84; } .muted { color: #8a8a93; } .srcs { margin: 4px 0; padding-left: 18px; font-size: 12px; }
 /* hướng dẫn làm quen */
-.wz { max-width: 600px; margin: 0 auto; padding: 26px 28px 30px; min-height: 100vh; display: flex; flex-direction: column; box-sizing: border-box; }
-.wz-dots { display: flex; gap: 6px; justify-content: center; margin-bottom: 18px; } .wz-dots i { width: 22px; height: 4px; border-radius: 4px; background: #26262c; } .wz-dots i.on { background: #4aa3ff; }
-.wz h1 { font-size: 26px; margin: 8px 0 6px; letter-spacing: -.01em; } .wz p { color: #b4b4bd; margin: 0 0 14px; font-size: 14px; }
-.wz .body { flex: 1; } .wz .nav { display: flex; gap: 10px; justify-content: space-between; margin-top: 18px; }
-.wz .big { padding: 10px 20px; border-radius: 999px; font-size: 14px; } .wz .big.primary { background: #4aa3ff; color: #04111f; border: 0; font-weight: 700; } .wz .big.ghost { background: transparent; border-color: #2a2a31; }
+.wz { height: 100vh; display: flex; flex-direction: column; box-sizing: border-box; --wz-w: 600px; }
+.wz-dots { flex: none; display: flex; gap: 6px; justify-content: center; padding: 22px 0 6px; } .wz-dots i { width: 22px; height: 4px; border-radius: 4px; background: #26262c; transition: background .2s; } .wz-dots i.on { background: #4aa3ff; }
+.wz-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; padding: 12px 28px 24px; scrollbar-gutter: stable both-edges; }
+.wz-in { width: 100%; max-width: var(--wz-w); margin: 0 auto; box-sizing: border-box; }
+.wz-scroll > .wz-in { margin: auto; animation: wzIn .22s ease-out; } /* margin:auto căn giữa dọc khi nội dung ngắn, vẫn cuộn được khi dài */
+@keyframes wzIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.wz-foot { flex: none; padding: 14px 28px 18px; border-top: 1px solid #1b1b21; background: rgba(11,11,13,.85); }
+.wz-nav { display: flex; gap: 10px; justify-content: space-between; align-items: center; }
+.wz h1 { font-size: 26px; margin: 8px 0 6px; letter-spacing: -.01em; line-height: 1.2; } .wz p { color: #b4b4bd; margin: 0 0 14px; font-size: 14px; max-width: 72ch; text-wrap: pretty; }
+.wz .big { padding: 10px 22px; border-radius: 999px; font-size: 14px; min-width: 110px; } .wz .big.primary { background: #4aa3ff; color: #04111f; border: 0; font-weight: 700; } .wz .big.primary:hover { background: #6cb4ff; } .wz .big.ghost { background: transparent; border-color: #2a2a31; }
+.wz .step-card p { font-size: 13px; max-width: none; } .wz .step-card h3 + p, .wz .step-card p + small { margin-top: 4px; }
+.feats { display: grid; grid-template-columns: 1fr; gap: 8px; margin: 4px 0 10px; } .feats .feat { margin: 0; }
+@media (min-width: 1000px) { .wz { --wz-w: 680px; } .wz h1 { font-size: 30px; } .wz p { font-size: 15px; } }
+@media (min-width: 1300px) {
+  .wz:has(.feats) { --wz-w: 960px; } /* chỉ bước chọn tính năng mới cần rộng; bước khác giữ 680px cho dễ đọc */
+  .feats { grid-template-columns: 1fr 1fr; gap: 10px; } .feats .feat { align-items: flex-start; padding: 14px; } .feats .feat .tg { margin-top: 6px; }
+  .feats .feat:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+@media (min-width: 1300px) and (min-height: 860px) {
+  .wz { font-size: 14px; } .wz small { font-size: 12.5px; } .wz h1 { font-size: 34px; margin-bottom: 10px; } .wz p { font-size: 16px; }
+  .wz .step-card { padding: 18px 20px; } .wz .step-card h3 { font-size: 15px; } .wz .feat .tx b { font-size: 14.5px; }
+  .wz .big { padding: 12px 26px; font-size: 15px; }
+}
+@media (max-height: 560px) { .wz-dots { padding-top: 12px; } .wz-foot { padding: 10px 28px 12px; } .hero { padding: 6px 0 2px; } }
 .hero { display: flex; justify-content: center; padding: 18px 0 8px; } .hero .pillbig { display: inline-flex; align-items: center; gap: 22px; padding: 12px 20px; border-radius: 99px; background: #000; box-shadow: 0 0 0 1px #2a2a31, 0 10px 40px rgba(74,163,255,.25); color: #4aa3ff; font-weight: 700; }
 .feat { display: flex; align-items: center; gap: 12px; padding: 11px 12px; border-radius: 16px; background: #121216; margin: 7px 0; }
 .feat .ic { width: 36px; height: 36px; border-radius: 12px; background: rgba(74,163,255,.14); color: #4aa3ff; display: inline-flex; align-items: center; justify-content: center; flex: none; }
