@@ -1,4 +1,5 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { detectOtp, dndReason, maskOtp, missedText, MissedTracker, pendingText, vipMatch } from "../../core/notif-rules";
 import { fragmentOf } from "../settings-fragments";
 import notifFragment from "../settings-fragments/notifications";
 import type { MainModule, ModuleContext, ModuleHost } from "./host";
@@ -67,9 +68,17 @@ export interface IslandNotification {
   body: string;
   at: number;
   tone?: "info" | "done" | "warn" | "danger";
+  /** Từ app / người gửi ưu tiên (Cài đặt › Trung tâm thông báo). */
+  vip?: boolean;
+  /** Có mã OTP / mã xác thực: hiện nút "Chép mã" (mã KHÔNG gửi xuống renderer). */
+  hasCode?: boolean;
 }
-/** Bản ghi nội bộ: giữ thêm id Windows + AUMID (không gửi xuống renderer). */
-interface Entry extends IslandNotification { winId?: number; aumid?: string }
+/** Bản ghi nội bộ: giữ thêm id Windows + AUMID + mã OTP (không gửi xuống renderer). */
+interface Entry extends Omit<IslandNotification, "hasCode"> { winId?: number; aumid?: string; code?: string; recvAt?: number }
+
+/** "Nhắc lại sau" (phút) và thời gian giữ mã OTP trước khi che (ms). */
+export const SNOOZE_MIN = 15;
+export const CODE_TTL_MS = 10 * 60_000;
 
 export const MAX_ITEMS = 50;
 const clip = (v: unknown, n: number) => (typeof v === "string" ? v.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "").trim().slice(0, n) : "");
@@ -122,9 +131,21 @@ export class NotificationCenter {
   removeWin(winIds: readonly number[]): number { const set = new Set(winIds); const before = this.items.length; this.items = this.items.filter((x) => x.winId === undefined || !set.has(x.winId)); return before - this.items.length; }
   clear(): Entry[] { const all = this.items; this.items = []; return all; }
   size(): number { return this.items.length; }
-  /** Bản công khai cho renderer: không có AUMID / id Windows. */
+  /** Bản công khai cho renderer: không có AUMID / id Windows / mã OTP (chỉ cờ hasCode). */
   list(showBody = true): IslandNotification[] {
-    return this.items.map(({ winId: _w, aumid: _a, ...x }) => (showBody ? x : { ...x, body: "" }));
+    return this.items.map(({ winId: _w, aumid: _a, code, recvAt: _r, ...x }) => {
+      const pub: IslandNotification = showBody ? x : { ...x, body: "" };
+      return code ? { ...pub, hasCode: true } : pub;
+    });
+  }
+  /** Che mã OTP đã giữ quá `ttl` (không giữ dữ liệu nhạy cảm lâu hơn cần). Trả số mục đã che. */
+  expireCodes(now: number, ttl = CODE_TTL_MS): number {
+    let n = 0;
+    for (const e of this.items) {
+      if (!e.code || now - (e.recvAt ?? e.at) < ttl) continue;
+      e.title = maskOtp(e.title, e.code); e.body = maskOtp(e.body, e.code); e.code = undefined; n++;
+    }
+    return n;
   }
 }
 
@@ -133,10 +154,56 @@ export type AccessStatus = "unsupported" | "off" | "starting" | "Allowed" | "Den
 let hostRef: ModuleHost | undefined;
 export function bindHost(h: ModuleHost) { hostRef = h; }
 
-interface Run { ctx: ModuleContext; center: NotificationCenter; proc?: ChildProcessWithoutNullStreams; access: AccessStatus; timer?: NodeJS.Timeout; publish(): void; announce(e: Entry): void }
+interface Run {
+  ctx: ModuleContext; center: NotificationCenter; proc?: ChildProcessWithoutNullStreams; access: AccessStatus; timer?: NodeJS.Timeout;
+  missed: MissedTracker; snoozed: Set<NodeJS.Timeout>;
+  publish(): void; announce(e: Entry): void;
+}
 let run: Run | undefined;
 
 const isMuted = (ctx: ModuleContext, app: string) => fragmentOf(ctx.settings(), notifFragment).mutedApps.some((m) => m.toLowerCase() === app.toLowerCase());
+const vipHint = (lang: "vi" | "en") => (lang === "en" ? "Priority message" : "Tin ưu tiên");
+const langOf = (ctx: ModuleContext): "vi" | "en" => (ctx.settings().language === "en" ? "en" : "vi");
+/** Không làm phiền của island: hẹn giờ tắt thông báo, hoặc module đang giữ DND (tập trung, họp, cuộc gọi). */
+const dndNow = (ctx: ModuleContext) => Date.now() < ctx.settings().dndUntil || !!hostRef?.dndRequested();
+
+/** Thêm một thông báo (đã kiểm dữ liệu): đánh dấu ưu tiên, nhận ra mã OTP, báo lên island. */
+function ingest(r: Run, n: Omit<Entry, "id" | "vip" | "code" | "recvAt">): Entry {
+  const f = fragmentOf(r.ctx.settings(), notifFragment);
+  const vip = vipMatch(f.vipList, n) !== undefined;
+  const code = detectOtp(`${n.title}\n${n.body}`);
+  const e = r.center.add({ ...n, ...(vip ? { vip: true } : {}), ...(code ? { code } : {}), recvAt: Date.now() });
+  r.announce(e);
+  r.publish();
+  return e;
+}
+
+/** Đếm "N tin chờ" trên viên thuốc khi Không làm phiền (vượt DND nhưng chỉ là mức 1: không bung). */
+function showPending(r: Run) {
+  const n = r.missed.pending();
+  if (!n) { r.ctx.remove("pending"); return; }
+  // createdAt rất cũ: cùng mức 1 thì luôn đứng sau (đồng hồ tập trung / cuộc họp vẫn là hoạt động chính).
+  r.ctx.emit({ key: "pending", priority: 1, persistent: true, breakThrough: true, createdAt: 1,
+    summary: { icon: "bell", text: pendingText(n, langOf(r.ctx)), tone: "info" }, data: { id: "pending", source: "island" } });
+}
+
+/** Mỗi 2 s: theo dõi bật/tắt Không làm phiền (tóm tắt tin lỡ một lần), che mã OTP cũ. */
+function tick(r: Run) {
+  const on = dndNow(r.ctx);
+  const before = r.missed.pending();
+  const s = r.missed.observe(on, dndReason(hostRef?.dndOwners() ?? []));
+  if (!on) r.ctx.remove("pending");
+  let changed = before !== r.missed.pending();
+  if (s && fragmentOf(r.ctx.settings(), notifFragment).missedSummary) {
+    const { text, sub } = missedText(s, langOf(r.ctx));
+    const now = Date.now();
+    // key "latest" + data.id: bấm vào thì island mở tab Thông báo (App.tsx: notifOf).
+    r.ctx.emit({ key: "latest", priority: 2, persistent: false, createdAt: now, expiresAt: now + 12_000,
+      summary: { icon: "bell", text, sub, tone: "info" }, data: { id: "missed", source: "island" } });
+  }
+  if (r.center.expireCodes(Date.now())) changed = true;
+  if (changed) r.publish();
+}
 
 /**
  * API cho module khác: đẩy một thông báo lên island. Trả false nếu module "notifications" đang tắt
@@ -147,10 +214,9 @@ export function pushNotification(n: { app?: string; title: string; body?: string
   const title = clip(n.title, 200), body = clip(n.body, 600);
   if (!title) return false;
   const tone = n.tone && ["info", "done", "warn", "danger"].includes(n.tone) ? n.tone : undefined;
-  const e = run.center.add({ source: "island", app: clip(n.app, 80) || "Agent Island", title, body, at: Date.now(), ...(tone ? { tone } : {}) });
-  run.announce(e);
-  run.publish();
-  return { ...e };
+  const e = ingest(run, { source: "island", app: clip(n.app, 80) || "Agent Island", title, body, at: Date.now(), ...(tone ? { tone } : {}) });
+  const { code, recvAt: _r, winId: _w, aumid: _a, ...pub } = e;
+  return code ? { ...pub, hasCode: true } : pub;
 }
 
 export function notifList(): IslandNotification[] {
@@ -180,8 +246,40 @@ export function notifClear(): number {
   const all = run.center.clear();
   for (const e of all) if (e.winId !== undefined) writeCmd(`remove:${e.winId}`);
   run.ctx.remove("latest");
+  // Đã xem và xóa hết: không còn "tin chờ" của đợt Không làm phiền này.
+  run.missed.clearCount();
+  showPending(run);
   run.publish();
   return all.length;
+}
+
+/**
+ * "Nhắc lại sau 15 phút": bỏ khỏi island (toast Windows giữ nguyên trong trung tâm thông báo), 15 phút sau
+ * hiện lại như tin mới. Chỉ trong bộ nhớ; tắt module / tắt app là mất. Tối đa 50 tin đang hẹn.
+ */
+export function notifSnooze(id: string, minutes = SNOOZE_MIN): boolean {
+  const r = run;
+  if (!r || r.snoozed.size >= MAX_ITEMS) return false;
+  const e = r.center.remove(id);
+  if (!e) return false;
+  const { id: _id, ...rest } = e;
+  const timer = setTimeout(() => {
+    r.snoozed.delete(timer);
+    if (run !== r) return;
+    // Mã OTP quá hạn thì bản hiện lại đã bị che (ingest dò lại mã từ chữ, chữ đã che thì không còn mã).
+    const { code, recvAt, vip: _v, ...again } = rest;
+    const stale = !!code && Date.now() - (recvAt ?? rest.at) >= CODE_TTL_MS;
+    ingest(r, { ...again, ...(stale ? { title: maskOtp(again.title, code), body: maskOtp(again.body, code) } : {}), at: Date.now() });
+  }, minutes * 60_000);
+  r.snoozed.add(timer);
+  r.ctx.remove("latest");
+  r.publish();
+  return true;
+}
+
+/** Mã OTP của một thông báo (để main chép vào clipboard; không bao giờ gửi xuống renderer). */
+export function notifCode(id: string): string | undefined {
+  return run?.center.get(id)?.code;
 }
 
 /** Mở app đã gửi thông báo (Windows không cho bấm nút / trả lời thay). spawn mảng tham số, không qua shell. */
@@ -210,9 +308,7 @@ function startMirror(r: Run) {
     if ("gone" in m) { if (r.center.removeWin(m.gone)) r.publish(); return; }
     const a = m.add;
     if (isMuted(r.ctx, a.app)) return;
-    const e = r.center.add({ source: "windows", app: a.app, title: a.title || a.app, body: a.title ? a.body : "", at: a.at, winId: a.winId, ...(a.aumid ? { aumid: a.aumid } : {}) });
-    r.announce(e);
-    r.publish();
+    ingest(r, { source: "windows", app: a.app, title: a.title || a.app, body: a.title ? a.body : "", at: a.at, winId: a.winId, ...(a.aumid ? { aumid: a.aumid } : {}) });
   });
   r.proc = proc;
   proc.on("exit", (code) => {
@@ -239,27 +335,40 @@ export const mainModule: MainModule | null = {
   start(ctx: ModuleContext) {
     const center = new NotificationCenter();
     const r: Run = {
-      ctx, center, access: "off",
-      publish: () => { if (run === r) ctx.setData({ items: notifList(), access: r.access }); },
+      ctx, center, access: "off", missed: new MissedTracker(), snoozed: new Set(),
+      publish: () => { if (run === r) ctx.setData({ items: notifList(), access: r.access, pending: r.missed.pending() }); },
       announce: (e) => {
         const s = ctx.settings();
-        const hideBody = !fragmentOf(s, notifFragment).showBody || s.privacyMode;
+        const f = fragmentOf(s, notifFragment);
+        const vip = !!e.vip && f.vipBreakDnd;
+        // Đang họp / tập trung (module giữ DND, island coi như riêng tư): tin ưu tiên chỉ hiện tên app.
+        const hideBody = !f.showBody || s.privacyMode || !!hostRef?.dndRequested();
+        // Không làm phiền: tin thường chỉ được đếm ("N tin chờ" + tóm tắt khi hết); tin ưu tiên vẫn bung.
+        if (dndNow(ctx)) {
+          r.missed.observe(true, dndReason(hostRef?.dndOwners() ?? []));
+          r.missed.record(e.app);
+          showPending(r);
+          if (!vip) return;
+        }
         const now = Date.now();
-        ctx.emit({ key: "latest", priority: 2, persistent: false, createdAt: now, expiresAt: now + 6000,
-          summary: { icon: "bell", text: hideBody ? e.app : e.title, sub: hideBody ? undefined : e.body ? `${e.app} · ${e.body.split("\n")[0]}` : e.app, tone: e.tone ?? "info" },
-          data: { id: e.id, source: e.source } });
+        ctx.emit({ key: "latest", priority: 2, persistent: false, createdAt: now, expiresAt: now + (vip ? 10_000 : 6000),
+          ...(vip ? { breakThrough: true } : {}),
+          summary: { icon: "bell", text: hideBody ? e.app : e.title, sub: hideBody ? (vip ? vipHint(langOf(ctx)) : undefined) : e.body ? `${e.app} · ${e.body.split("\n")[0]}` : e.app, tone: e.tone ?? (vip ? "wait" : "info") },
+          data: { id: e.id, source: e.source, ...(e.code ? { hasCode: true } : {}) } });
       },
     };
     run = r;
     if (fragmentOf(ctx.settings(), notifFragment).mirrorWindows) startMirror(r);
-    // Cài đặt không có sự kiện đổi cho module: so công tắc chép thông báo mỗi 2 s (chỉ đọc một bool).
-    r.timer = setInterval(notifSync, 2000);
+    // Cài đặt / Không làm phiền không có sự kiện đổi cho module: so mỗi 2 s (chỉ đọc vài giá trị).
+    r.timer = setInterval(() => { notifSync(); if (run === r) tick(r); }, 2000);
     r.publish();
   },
   stop() {
     const r = run; run = undefined;
     if (!r) return;
     if (r.timer) clearInterval(r.timer);
+    for (const t of r.snoozed) clearTimeout(t);
+    r.snoozed.clear();
     const p = r.proc; r.proc = undefined; p?.kill();
     r.center.clear();
   },

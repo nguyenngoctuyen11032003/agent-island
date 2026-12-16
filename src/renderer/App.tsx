@@ -28,9 +28,9 @@ const peekOf = (a?: Activity): PeekData | null => {
   const d = a.data as { kind?: unknown } | undefined;
   return d && typeof d === "object" && typeof d.kind === "string" && PEEK_KINDS.has(d.kind) ? (d as PeekData) : null;
 };
-/** Thông báo mới nhất của module "notifications": `data: { id, source }`. */
+/** Thông báo mới nhất / "N tin chờ" của module "notifications": `data: { id, source }`. */
 const notifOf = (a?: Activity): { id: string; source: string } | null => {
-  if (!a || a.moduleId !== "notifications" || a.key !== "latest") return null;
+  if (!a || a.moduleId !== "notifications" || (a.key !== "latest" && a.key !== "pending")) return null;
   const d = a.data as { id?: unknown; source?: unknown } | undefined;
   return d && typeof d.id === "string" && typeof d.source === "string" ? { id: d.id, source: d.source } : null;
 };

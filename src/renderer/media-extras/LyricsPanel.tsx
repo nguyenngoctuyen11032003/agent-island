@@ -42,13 +42,16 @@ export function LyricsPanel({ snap, now }: IslandTabProps) {
 
   return (
     <div className="lyr" style={style}>
-      <header className="lyr-head">
-        <Icon name="music" size={15} />
-        <div className="lyr-track">
-          <b>{media?.title || tk("media.lyrics")}</b>
-          {media?.artist && <span>{media.artist}</span>}
-        </div>
-      </header>
+      {/* Trang đã có tiêu đề "Lời bài hát": chỉ hiện tên bài, không lặp tiêu đề khi chưa có bài. */}
+      {media?.title && (
+        <header className="lyr-head">
+          <Icon name="music" size={15} />
+          <div className="lyr-track">
+            <b>{media.title}</b>
+            {media.artist && <span>{media.artist}</span>}
+          </div>
+        </header>
+      )}
       {view.kind === "nothing" && <Note title={tk("media.nothing")} hint={tk("media.nothingHint")} />}
       {view.kind === "loading" && <div className="lyr-loading" role="status"><span className="fx-spin" />{tk("media.loading")}</div>}
       {view.kind === "off" && <Note title={tk("media.moduleOff")} action={<button className="btn small" onClick={() => void window.island.invoke("app:settings", "#peeks")}>{tk("media.enable")}</button>} />}

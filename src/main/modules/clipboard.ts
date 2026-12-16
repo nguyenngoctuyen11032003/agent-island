@@ -6,6 +6,13 @@ import type { MainModule, ModuleContext, ModuleHost } from "./host";
 export interface ClipEntry { id: number; text: string; ts: number }
 const TTL = 24 * 3600_000;
 
+/** Chữ island tự chép mà không được vào lịch sử (vd mã OTP từ nút "Chép mã" của Thông báo). */
+const transient = new Set<string>();
+export function skipClipHistory(text: string): void {
+  if (transient.size > 20) transient.clear();
+  transient.add(text);
+}
+
 /**
  * Lịch sử clipboard: tắt mặc định, chỉ trong bộ nhớ (không ghi đĩa), tối đa 30 mục, tự xóa sau 24 giờ.
  * Bỏ qua nội dung trông giống bí mật (khớp mẫu che dữ liệu) và bản copy mà ứng dụng nguồn đánh dấu riêng tư
@@ -31,6 +38,7 @@ export function createClipboard(host: ModuleHost) {
         const t = clipboard.readText();
         if (t && t !== lastText) {
           lastText = t;
+          if (transient.delete(t)) return;
           if (redact(t) === t && t.length <= 4000 && !isPrivateClip(clipboard)) {
             items = [{ id: ++seq, text: t, ts: now }, ...items.filter((i) => i.text !== t)].slice(0, 30);
             return publish();

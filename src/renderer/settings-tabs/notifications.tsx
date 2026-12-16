@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { VIP_SUGGESTIONS } from "../../core/notif-rules";
 import type { Key } from "../i18n";
 import { api } from "../ipc-ns";
 import { Group, Row, TextIn, Toggle } from "../settings-ui";
@@ -6,8 +7,8 @@ import { parseList, setModule } from "./peeks";
 import type { SettingsTabDef, SettingsTabProps } from "./types";
 
 /** Phần "Trung tâm thông báo" (Agent F), chèn vào cuối trang có sẵn "Thông báo & tập trung" (id "notify"): bật module, chép thông báo Windows (có đồng ý), nội dung, app bỏ qua, gửi thử. */
-interface NotifF { mirrorWindows: boolean; mirrorConsent: boolean; showBody: boolean; mutedApps: string[] }
-const DEF: NotifF = { mirrorWindows: false, mirrorConsent: false, showBody: true, mutedApps: [] };
+interface NotifF { mirrorWindows: boolean; mirrorConsent: boolean; showBody: boolean; mutedApps: string[]; vipList: string[]; vipBreakDnd: boolean; missedSummary: boolean; remindersBreakDnd: boolean }
+const DEF: NotifF = { mirrorWindows: false, mirrorConsent: false, showBody: true, mutedApps: [], vipList: [], vipBreakDnd: true, missedSummary: true, remindersBreakDnd: true };
 
 function NotificationsSettings({ settings, t: tr, setFeature, setMsg, reload }: SettingsTabProps) {
   const t = (k: string) => tr(k as Key);
@@ -31,6 +32,8 @@ function NotificationsSettings({ settings, t: tr, setFeature, setMsg, reload }: 
   };
   const agree = async () => { await setFeature("notifications", { mirrorConsent: true, mirrorWindows: true }); setAsking(false); };
   const revoke = async () => { await setFeature("notifications", { mirrorConsent: false, mirrorWindows: false }); };
+  const has = (v: string) => f.vipList.some((x) => x.toLowerCase() === v.toLowerCase());
+  const toggleVip = (v: string) => void setFeature("notifications", { vipList: has(v) ? f.vipList.filter((x) => x.toLowerCase() !== v.toLowerCase()) : [...f.vipList, v] });
   const test = async () => setMsg((await n.test()) ? t("notifications.sent") : t("notifications.moduleOff"));
   const accessText = access === "Allowed" ? t("notifications.accessAllowed") : access === "Denied" ? t("notifications.accessDenied")
     : access === "starting" ? t("notifications.starting") : access === "error" ? t("notifications.error") : access === "unsupported" ? t("notifications.unsupported") : t("notifications.accessOther");
@@ -71,6 +74,28 @@ function NotificationsSettings({ settings, t: tr, setFeature, setMsg, reload }: 
           <TextIn v={f.mutedApps.join(", ")} placeholder="Discord, Zalo" onCommit={(s) => void setFeature("notifications", { mutedApps: parseList(s, false) })} />
         </Row>
         <Row title={t("notifications.tip")} />
+      </Group>
+
+      <Group title={t("notifications.groupVip")}>
+        <Row title={t("notifications.vipList")} desc={t("notifications.vipListDesc")} stack>
+          <TextIn v={f.vipList.join(", ")} placeholder="Teams, Outlook, Nguyễn Văn A" onCommit={(s) => void setFeature("notifications", { vipList: parseList(s, false) })} />
+          <div className="pk-actions ntf-sugg" role="group" aria-label={t("notifications.vipSuggest")}>
+            <span className="muted">{t("notifications.vipSuggest")}:</span>
+            {VIP_SUGGESTIONS.map((v) => (
+              <button key={v} className={has(v) ? "primary" : ""} aria-pressed={has(v)} onClick={() => toggleVip(v)}>{has(v) ? "✓ " : "+ "}{v}</button>
+            ))}
+          </div>
+        </Row>
+        <Row title={t("notifications.vipBreak")} desc={t("notifications.vipBreakDesc")}>
+          <Toggle on={f.vipBreakDnd} onChange={(v) => void setFeature("notifications", { vipBreakDnd: v })} label={t("notifications.vipBreak")} />
+        </Row>
+        <Row title={t("notifications.missed")} desc={t("notifications.missedDesc")}>
+          <Toggle on={f.missedSummary} onChange={(v) => void setFeature("notifications", { missedSummary: v })} label={t("notifications.missed")} />
+        </Row>
+        <Row title={t("notifications.remindBreak")} desc={t("notifications.remindBreakDesc")}>
+          <Toggle on={f.remindersBreakDnd} onChange={(v) => void setFeature("notifications", { remindersBreakDnd: v })} label={t("notifications.remindBreak")} />
+        </Row>
+        <Row title={t("notifications.otpNote")} />
       </Group>
     </>
   );
