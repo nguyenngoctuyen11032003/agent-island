@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { DEFAULT_SAFE_COMMANDS, type SafeListSettings } from "../../core/agent-types";
+import { Icon } from "../icons";
 import { Group, Row, Toggle } from "../settings-ui";
 import type { Tp } from "./i18n";
 import { effectiveList, validateSafeEntry } from "./model";
@@ -45,7 +46,7 @@ export function SafeListView({ t, value, onChange }: SafeListViewProps) {
           {list.map((c) => (
             <li key={c} className="perm-chip">
               <code>{c}</code>
-              {!isDefault && <button type="button" className="perm-chip-x" aria-label={t("safeRemoveAria", { cmd: c })} title={t("safeRemove")} onClick={() => onChange({ ...value, commands: value.commands.filter((x) => x !== c) })}>×</button>}
+              {!isDefault && <button type="button" className="perm-chip-x" aria-label={t("safeRemoveAria", { cmd: c })} title={t("safeRemove")} onClick={() => onChange({ ...value, commands: value.commands.filter((x) => x !== c) })}><Icon name="x" size={12} /></button>}
             </li>
           ))}
         </ul>

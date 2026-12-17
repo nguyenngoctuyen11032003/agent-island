@@ -9,7 +9,7 @@ import { MAX_REMOTE_ENVS } from "../../src/core/agent-types";
 import type { CreateResult, RemoteStatus } from "../../src/core/remote-env";
 import { LangContext } from "../../src/renderer/i18n";
 import dict from "../../src/renderer/i18n/remote";
-import { contrastRatio } from "../../src/renderer/ent/contrast";
+import { declOf, ratio } from "../agents/css-tokens";
 import { createErrorText, listenerText, RemoteSectionView, SecretPanel, type RemoteSectionViewProps } from "../../src/renderer/remote/RemoteSection";
 import { makeTr } from "../../src/renderer/remote/i18n";
 import { createRemoteStore, initialState, lastSeenKey, type RemoteUiState } from "../../src/renderer/remote/store";
@@ -261,24 +261,26 @@ describe("remote.css", () => {
     expect(body).not.toMatch(/backdrop-filter|background-clip:\s*text/);
     expect(css).toContain("prefers-reduced-motion");
   });
-  it("tương phản chữ ≥ 4,5:1 trên nền thẻ Cài đặt (#121216), ô nhập (#0b0b0e) và khung cảnh báo (#1a1506); nút chính #04111f trên #4aa3ff", () => {
-    const col = (sel: string, prop = "color") => new RegExp(`${sel.replace(/[.]/g, "\\.")}\\s*\\{[^}]*?(?:^|[;\\s])${prop}:\\s*(#[0-9a-fA-F]{3,6})`, "m").exec(stripCss(css))?.[1];
-    const cases: [string, string][] = [
-      [".rmt-hint", "#121216"], [".rmt-err", "#121216"], [".rmt-warn", "#121216"], [".rmt-env-seen", "#0b0b0e"], [".rmt-tag", "#1d1d23"],
-      [".rmt-tag-off", "#3a1a1a"], [".rmt-b-danger", "#1d1d23"], [".rmt-b", "#1d1d23"], [".rmt-lab", "#121216"], [".rmt-env-name", "#0b0b0e"],
-    ];
-    for (const [sel, bg] of cases) {
-      const c = col(sel);
-      expect(c, `không tìm thấy màu của ${sel}`).toBeTruthy();
-      expect(contrastRatio(c!, bg), `${sel} ${c} trên ${bg}`).toBeGreaterThanOrEqual(4.5);
-    }
-    expect(contrastRatio("#ffd98a", "#1a1506")).toBeGreaterThanOrEqual(4.5);
-    expect(contrastRatio("#e0e0e6", "#1a1506")).toBeGreaterThanOrEqual(4.5);
-    expect(contrastRatio("#ffcf7a", "#1a1506")).toBeGreaterThanOrEqual(4.5);
-    expect(contrastRatio("#04111f", "#4aa3ff")).toBeGreaterThanOrEqual(4.5);
-    expect(contrastRatio("#04111f", "#7bbdff")).toBeGreaterThanOrEqual(4.5);
-    expect(contrastRatio("#4aa3ff", "#121216")).toBeGreaterThanOrEqual(3); // viền focus (thành phần giao diện ≥ 3:1)
-    expect(contrastRatio("#eeeeee", "#0b0b0e")).toBeGreaterThanOrEqual(4.5);
+  for (const scheme of ["dark", "light"] as const) {
+    it(`tương phản chữ ≥ 4,5:1 (token --ai-*) trên nền thẻ, ô nhập và khung cảnh báo (${scheme}); nút chính trên màu nhấn`, () => {
+      const col = (sel: string) => { const c = declOf(css, sel, "color"); if (!c) throw new Error(`không tìm thấy màu của ${sel}`); return c; };
+      const bgOf = (sel: string) => declOf(css, sel, "background") ?? "var(--ai-bg)";
+      const CARD = "var(--ai-surface-1)", INPUT = "var(--ai-bg)";
+      const cases: [string, string][] = [
+        [".rmt-hint", CARD], [".rmt-err", CARD], [".rmt-warn", CARD], [".rmt-env-seen", INPUT], [".rmt-tag", bgOf(".rmt-tag")],
+        [".rmt-tag-off", bgOf(".rmt-tag-off")], [".rmt-b-danger", bgOf(".rmt-b")], [".rmt-b", bgOf(".rmt-b")], [".rmt-lab", CARD], [".rmt-env-name", INPUT],
+        [".rmt-b-ok", bgOf(".rmt-b-ok")],
+      ];
+      for (const [sel, bg] of cases) expect(ratio(col(sel), bg, scheme), `${sel} trên ${bg}`).toBeGreaterThanOrEqual(4.5);
+      const warnBg = declOf(css, ".rmt-secret", "background")!;
+      for (const fg of ["var(--ai-warning)", "var(--ai-fg)"]) expect(ratio(fg, warnBg, scheme), `${fg} trên khung bí mật`).toBeGreaterThanOrEqual(4.5);
+      expect(ratio("var(--ai-fg-on-accent)", "var(--ai-accent-hover)", scheme)).toBeGreaterThanOrEqual(4.5);
+      expect(ratio("var(--ai-focus)", CARD, scheme)).toBeGreaterThanOrEqual(3); // viền focus (thành phần giao diện ≥ 3:1)
+    });
+  }
+  it("không còn màu viết cứng (#hex / rgb()) trong CSS của vùng; có nhánh giảm chuyển động của cài đặt", () => {
+    expect(stripCss(css)).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(/);
+    expect(css).toMatch(/html\[data-motion="reduced"\]/);
   });
   it("có kiểu :focus-visible cho nút, ô nhập, khung bí mật", () => {
     expect(css).toMatch(/\.rmt-b:focus-visible/);

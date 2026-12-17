@@ -1,5 +1,6 @@
 import { AGENT_IDS, type AgentId, type DecisionLogEntry, type DecisionResult } from "../../core/agent-types";
 import type { Lang } from "../i18n";
+import { EmptyState, ErrorState, Skeleton } from "../design";
 import { ConfirmButton, Group, Num, Row, Toggle } from "../settings-ui";
 import type { Tp } from "./i18n";
 import { BY_KEY, dangerList, formatTime, RESULT_KEY, RESULTS, resultTone, type LogFilter, type LogSettings } from "./model";
@@ -69,9 +70,9 @@ export function LogView(p: LogViewProps) {
           <button type="button" className="perm-btn" disabled={state.busy} onClick={p.onExport}>{t("logExport")}</button>
           <ConfirmButton className="perm-btn perm-btn-danger" label={t("logClear")} confirm={t("logClearConfirm")} onConfirm={p.onClear} disabled={state.busy} />
         </div>
-        {state.status === "loading" && <p className="perm-note" role="status">{t("loading")}</p>}
-        {state.status === "error" && <p className="perm-note perm-err" role="alert">{t("loadError")} <button type="button" className="perm-btn" onClick={p.onRetry}>{t("retry")}</button></p>}
-        {state.status === "ready" && (state.entries.length === 0 ? <p className="perm-empty">{t("logEmpty")}</p> : (
+        {state.status === "loading" && <div className="perm-state"><Skeleton rows={4} label={t("loading")} /></div>}
+        {state.status === "error" && <div className="perm-state"><ErrorState title={t("loadError")} fix={t("loadErrorFix")} retryLabel={t("retry")} onRetry={p.onRetry} /></div>}
+        {state.status === "ready" && (state.entries.length === 0 ? <div className="perm-state"><EmptyState icon="history" title={t("logEmptyTitle")} hint={t("logEmptyHint")} /></div> : (
           <div className="perm-table-wrap" tabIndex={0} role="region" aria-label={t("logTable")}>
             <table className="perm-table">
               <caption className="perm-sr">{t("logTable")}</caption>

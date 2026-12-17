@@ -73,7 +73,7 @@ function QuestionForm({ perm, onSubmit, onDeny }: { perm: PermissionView; onSubm
                 onClick={() => { setTyped((c) => c.map((x, i) => (i === qi ? "" : x))); toggle(qi, oi); }}>{o.label}</button>
             ))}
           </div>
-          <input className="qtype" placeholder={t("otherAnswer")} value={typed[qi]} maxLength={2000}
+          <input className="qtype" placeholder={t("otherAnswer")} aria-label={t("otherAnswer")} value={typed[qi]} maxLength={2000}
             onChange={(e) => setTyped((c) => c.map((x, i) => (i === qi ? e.target.value : x)))}
             onMouseDown={(e) => { const el = e.currentTarget; void window.island.invoke("island:keyboard", true).then(() => setTimeout(() => el.focus(), 40)); }} onBlur={() => void window.island.invoke("island:keyboard", false)} />
         </div>

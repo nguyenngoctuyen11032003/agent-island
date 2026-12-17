@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import type { AdapterActionResult, AdapterStatusEx } from "../../src/adapters/adapter-ui-types";
 import { listAdapters } from "../../src/adapters/registry";
 import { AGENT_IDS } from "../../src/core/agent-types";
-import { contrastRatio } from "../../src/renderer/ent/contrast";
+import { cssVars, ratio, resolveHex } from "../agents/css-tokens";
 import dict from "../../src/renderer/i18n/adapters";
 import { AdaptersSection, AdaptersSectionView, type AdaptersViewProps } from "../../src/renderer/adapters";
 import { makeTa, taMaybe } from "../../src/renderer/adapters/i18n";
@@ -141,7 +141,7 @@ describe("AdaptersSectionView (react-dom/server)", () => {
   });
   it("AdaptersSection (nối IPC) dựng được khi thiếu cầu preload (không vỡ)", () => {
     expect(() => renderToStaticMarkup(h(AdaptersSection, { lang: "vi" }))).not.toThrow();
-    expect(text(renderToStaticMarkup(h(AdaptersSection, { lang: "vi" })))).toContain("Đang kiểm tra các agent");
+    expect(renderToStaticMarkup(h(AdaptersSection, { lang: "vi" }))).toContain('aria-label="Đang kiểm tra các agent…"'); // Skeleton, không spinner
   });
 });
 
@@ -159,22 +159,32 @@ describe("adapters.css", () => {
     expect(tops.length).toBeGreaterThan(30);
     expect(tops.filter((c) => !c.startsWith(".adp"))).toEqual([]);
   });
-  it("tương phản ≥ 4,5:1 cho mọi cặp chữ/nền dùng trong màn hình", () => {
-    const v = (n: string) => new RegExp(`--adp-${n}:\\s*(#[0-9a-fA-F]{6})`).exec(css)![1]!;
-    const pairs: Array<[string, string, string]> = [
-      ["fg/bg", v("fg"), v("bg")], ["mut/bg", v("mut"), v("bg")], ["ok/bg", v("ok"), v("bg")], ["warn/bg", v("warn"), v("bg")], ["err/bg", v("err"), v("bg")],
-      ["link/bg", v("link"), v("bg")], ["fg/card (nút)", v("fg"), v("card")], ["err/card (nút gỡ)", v("err"), v("card")], ["on-accent/accent (nút Cài)", v("on-accent"), v("accent")],
-      ["nút Cài khi rê chuột", v("on-accent"), "#7cb9ff"], ["fg/nút rê chuột", v("fg"), "#23232d"], ["nút gỡ khi xác nhận", "#1c0503", v("err")], ["nút gỡ xác nhận rê chuột", "#1c0503", "#ffb0a9"],
-      ["mut/card", v("mut"), v("card")], ["ok/card", v("ok"), v("card")],
-    ];
-    for (const [name, fg, bg] of pairs) expect(contrastRatio(fg, bg), name).toBeGreaterThanOrEqual(4.5);
-    expect(contrastRatio("#ffffff", "#1e8f54")).toBeGreaterThanOrEqual(3); // công tắc bật: thành phần giao diện ≥ 3:1
-    expect(contrastRatio("#ffffff", "#3a3a45")).toBeGreaterThanOrEqual(3);
+  for (const scheme of ["dark", "light"] as const) {
+    it(`tương phản ≥ 4,5:1 cho mọi cặp chữ/nền dùng trong màn hình — --adp-* là bí danh token --ai-* (${scheme})`, () => {
+      const vars = cssVars(css);
+      const v = (n: string) => `var(--adp-${n})`;
+      const pairs: Array<[string, string, string]> = [
+        ["fg/bg", v("fg"), v("bg")], ["mut/bg", v("mut"), v("bg")], ["ok/bg", v("ok"), v("bg")], ["warn/bg", v("warn"), v("bg")], ["err/bg", v("err"), v("bg")],
+        ["link/bg", v("link"), v("bg")], ["fg/card (nút)", v("fg"), v("card")], ["err/card (nút gỡ)", v("err"), v("card")], ["on-accent/accent (nút Cài)", v("on-accent"), v("accent")],
+        ["nút Cài khi rê chuột", v("on-accent"), "var(--ai-accent-hover)"], ["fg/nút rê chuột", v("fg"), "var(--ai-surface-hover)"],
+        ["nút gỡ khi xác nhận", "var(--ai-fg-on-accent)", v("err")],
+        ["mut/card", v("mut"), v("card")], ["ok/card", v("ok"), v("card")],
+      ];
+      for (const [name, fg, bg] of pairs) expect(ratio(fg, bg, scheme, vars), name).toBeGreaterThanOrEqual(4.5);
+    });
+  }
+  it("không còn màu viết cứng (#hex / rgb()) trong CSS của vùng; công tắc dùng design/Toggle", () => {
+    expect(stripCss(css)).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(/);
+    expect(css).not.toContain(".adp-sw");
+    expect(resolveHex("var(--ai-bg)")).toBeTruthy();
+    expect(tsx).toContain("Toggle");
   });
   it("tuân thủ: focus-visible thấy được, giảm chuyển động, nút ≥ 32px, không hoạt ảnh lặp / transition: all / chữ gradient / kính mờ", () => {
-    expect(css).toMatch(/:focus-visible[^{]*\{[^}]*outline:\s*2px solid/);
+    expect(css).toMatch(/:focus-visible[^{]*\{[^}]*outline:\s*(?:2px|var\(--ai-focus-width\)) solid/);
     expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)/);
-    expect(css).toMatch(/\.adp-btn \{[^}]*min-height: 32px/);
+    expect(css).toMatch(/\.adp-btn \{[^}]*min-height: var\(--ai-sp-8\)/);
+    expect(css).toMatch(/\.adp-btn::after/); // vùng bấm 44 px
+    expect(css).toMatch(/html\[data-motion="reduced"\]/);
     expect(css).not.toMatch(/animation:[^;]*infinite|@keyframes|transition:\s*all|background-clip:\s*text|backdrop-filter/);
   });
 });

@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { WCAG_AA_NORMAL } from "../../src/core/ent-types";
 import { contrastRatio } from "../../src/renderer/ent/contrast";
 import dict from "../../src/renderer/i18n/permq";
+import { cssVars, ratio, resolveHex } from "../agents/css-tokens";
 
 const ROOT = join(__dirname, "..", "..", "src", "renderer");
 const css = readFileSync(join(ROOT, "styles", "permq.css"), "utf8");
@@ -11,8 +12,9 @@ const stripCss = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "");
 const src = (f: string) => readFileSync(join(ROOT, f), "utf8");
 const tsx = [src("permq/PermQueue.tsx"), src("permq/PermParts.tsx"), src("Notice.tsx")].join("\n");
 
-const vars = new Map<string, string>();
-for (const m of stripCss(css).matchAll(/(--pq-[\w-]+):\s*(#[0-9a-fA-F]{3,8})\s*;/g)) vars.set(m[1]!, m[2]!);
+// --pq-* là BÍ DANH của token --ai-* (M7): giải qua design/tokens.css; màu có alpha được trộn lên nền island (--ai-bg).
+const vars = cssVars(css);
+const pq = (n: string) => `var(${n})`;
 
 describe("styles/permq.css", () => {
   it("selector cấp đầu luôn bắt đầu bằng lớp .pq- (không đụng lớp lõi)", () => {
@@ -35,15 +37,17 @@ describe("styles/permq.css", () => {
     ];
     for (const [fg, bg] of pairs) {
       expect(vars.has(fg) && vars.has(bg), `${fg}/${bg} phải khai báo`).toBe(true);
-      expect(contrastRatio(vars.get(fg)!, vars.get(bg)!), `${fg} trên ${bg}`).toBeGreaterThanOrEqual(WCAG_AA_NORMAL);
+      expect(ratio(pq(fg), pq(bg), "dark", vars), `${fg} trên ${bg}`).toBeGreaterThanOrEqual(WCAG_AA_NORMAL);
     }
-    // chữ trên nền tối cố định #111115 của danh sách xác nhận, và vòng focus thấy được trên nền island tối
-    expect(contrastRatio("#d9d9e0", "#111115")).toBeGreaterThanOrEqual(WCAG_AA_NORMAL);
-    expect(contrastRatio(vars.get("--pq-mut")!, "#111115")).toBeGreaterThanOrEqual(WCAG_AA_NORMAL);
-    expect(contrastRatio(vars.get("--pq-focus")!, "#131318")).toBeGreaterThanOrEqual(3);
+    // chữ trên nền khung xác nhận (--ai-surface-1) và vòng focus thấy được trên nền island tối
+    expect(ratio("var(--ai-fg)", "var(--ai-surface-1)")).toBeGreaterThanOrEqual(WCAG_AA_NORMAL);
+    expect(ratio(pq("--pq-mut"), "var(--ai-surface-1)", "dark", vars)).toBeGreaterThanOrEqual(WCAG_AA_NORMAL);
+    expect(contrastRatio(resolveHex(pq("--pq-focus"), "dark", { extra: vars }), resolveHex("var(--ai-surface-1)"))).toBeGreaterThanOrEqual(3);
+    // không còn màu viết cứng trong CSS của vùng
+    expect(stripCss(css)).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(/);
   });
   it("có focus-visible, giảm chuyển động, không hoạt ảnh lặp / chữ gradient / kính mờ / transition: all", () => {
-    expect(css).toMatch(/:focus-visible[^{]*\{[^}]*outline:\s*2px solid/);
+    expect(css).toMatch(/:focus-visible[^{]*\{[^}]*outline:\s*(?:2px|var\(--ai-focus-width\)) solid/);
     expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)/);
     expect(css).not.toMatch(/animation:[^;]*infinite/);
     expect(css).not.toMatch(/background-clip:\s*text/);
@@ -51,8 +55,11 @@ describe("styles/permq.css", () => {
     expect(css).not.toMatch(/transition:\s*all/);
     expect(css).not.toMatch(/@keyframes/);
   });
-  it("nút điều hướng ≥ 28px", () => {
-    expect(css).toMatch(/\.pq-navbtn\s*\{[^}]*width:\s*28px[^}]*height:\s*28px/);
+  it("nút điều hướng nhìn ≥ 28px (token --ai-sp-8 = 32px) và vùng bấm 44px bằng ::after; có nhánh giảm chuyển động của cài đặt", () => {
+    expect(css).toMatch(/\.pq-navbtn\s*\{[^}]*width:\s*var\(--ai-sp-8\)[^}]*height:\s*var\(--ai-sp-8\)/);
+    expect(resolveHex("var(--ai-bg)")).toBeTruthy();
+    expect(css).toMatch(/\.pq-navbtn::after/);
+    expect(css).toMatch(/html\[data-motion="reduced"\]/);
   });
 });
 
