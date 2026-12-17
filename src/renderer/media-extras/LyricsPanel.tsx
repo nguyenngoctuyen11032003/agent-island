@@ -110,7 +110,7 @@ function Synced({ lines, media, now: snapNow }: { lines: { t: number; text: stri
       <ol ref={box} className="lyr-lines" style={{ transform: `translateY(${shift}px)` }}>
         {lines.map((l, i) => (
           <li key={i} aria-current={i === index ? "true" : undefined} className={i === index ? "cur" : i === index + 1 ? "next" : i < index ? "past" : ""} style={i === index ? ({ "--p": progress } as React.CSSProperties) : undefined}>
-            {l.text || "♪"}
+            {l.text || <Icon name="music" size={16} />}
           </li>
         ))}
       </ol>

@@ -23,7 +23,8 @@ export interface MediaState extends MediaStateExt { app: string; title: string; 
 
 /** Ảnh bìa: ảnh thật nếu trình phát cung cấp; không có thì chữ cái đầu trên nền gradient. */
 export function Cover({ m, size, radius }: { m: Pick<MediaState, "title" | "art">; size: number; radius: number }) {
-  const initial = (m.title.match(/\p{L}|\p{N}/u)?.[0] ?? "♪").toUpperCase();
+  const letter = m.title.match(/\p{L}|\p{N}/u)?.[0]?.toUpperCase();
+  const initial = letter ?? <Icon name="music" size={Math.round(size * 0.42)} />;
   const style: CSSProperties = { width: size, height: size, borderRadius: radius, fontSize: Math.round(size * 0.42) };
   return m.art
     ? <img key={m.art.length + m.title} className="cover art" style={style} src={m.art} alt="" draggable={false} />
