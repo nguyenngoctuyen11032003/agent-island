@@ -27,7 +27,7 @@ export function agentEventToRaw(e: AgentEvent): RawInboxItem {
     receivedAt: e.at,
     senderName: label,
     conversationKey: `agent|${e.sessionId}`,
-    conversationKind: "agent",
+    conversationKind: "agent-session",
     conversationTitle: e.project,
     title: permission ? `${label} xin quyền: ${e.tool}` : e.type === "waiting" ? `${label} đang chờ bạn` : `${label} đã xong việc`,
     body: e.project,
