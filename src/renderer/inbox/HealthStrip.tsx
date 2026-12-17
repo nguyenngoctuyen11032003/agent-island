@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { InboxHealthView } from "../../core/inbox-ipc";
-import { Icon } from "../icons";
+import { Button } from "../design";
 import { inbox } from "./client";
 import { healthProblems, type HealthProblem } from "./health";
 import { useTi } from "./i18n";
@@ -41,15 +41,13 @@ export function HealthStrip({ health, now, onToast }: { health: InboxHealthView[
             <p key={p.sourceId} className={`inb-health-row ${p.tone}`}>
               <i className="inb-dot" aria-hidden="true" />
               <span><b>{p.label}</b>: {line(p)}</span>
-              {p.fixable && <button type="button" className="btn small" onClick={() => fix(p)}><Icon name="link" size={12} />{t("fixNow")}</button>}
+              {p.fixable && <Button size="sm" icon="link" onClick={() => fix(p)}>{t("fixNow")}</Button>}
             </p>
           ))}
           {list.length > MAX_LINES && <p className="inb-health-more">{t("healthIssues", { n: list.length })}</p>}
         </div>
       )}
-      <button type="button" className="btn small inb-selftest" onClick={selfTest} disabled={testing} aria-busy={testing || undefined}>
-        <Icon name="bell" size={12} />{testing ? t("selfTesting") : t("selfTest")}
-      </button>
+      <Button size="sm" icon="bell" className="inb-selftest" onClick={selfTest} loading={testing}>{testing ? t("selfTesting") : t("selfTest")}</Button>
     </section>
   );
 }

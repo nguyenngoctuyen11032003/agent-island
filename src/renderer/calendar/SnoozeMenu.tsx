@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { SnoozeChoice } from "../../core/calendar-types";
-import { Icon } from "../icons";
+import { Button } from "../design";
 import { useTc } from "./i18n";
 import { SNOOZE_CHOICES, snoozeKey } from "./m3-model";
 
@@ -47,9 +47,7 @@ export function SnoozeMenu({ onPick, defaultOpen = false }: { onPick(c: SnoozeCh
   const close = () => { setOpen(false); trigger.current?.focus(); };
   return (
     <span className="cal-snooze">
-      <button ref={trigger} type="button" className="btn small" aria-haspopup="menu" aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setOpen((o) => !o)}>
-        <Icon name="timer" size={13} />{t("snooze")}
-      </button>
+      <Button ref={trigger} size="sm" icon="timer" aria-haspopup="menu" aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setOpen((o) => !o)}>{t("snooze")}</Button>
       {open && <div id={id} className="cal-menu-wrap"><SnoozeChoices autoFocus={!defaultOpen} onClose={close} onPick={(c) => { setOpen(false); onPick(c); }} /></div>}
     </span>
   );

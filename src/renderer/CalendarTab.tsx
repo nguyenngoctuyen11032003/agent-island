@@ -1,4 +1,4 @@
-import { useContext, useMemo, useState } from "react";
+import { useContext, useMemo, useRef, useState } from "react";
 import { dayBuckets, type CalItem } from "../core/calendar-model";
 import { createActions, type ToastKey } from "./calendar/actions";
 import { calendarClient } from "./calendar/client";
@@ -12,7 +12,9 @@ import { Empty, Skeleton } from "./calendar/Placeholders";
 import { TzBanner } from "./calendar/TzBanner";
 import { dayLabel, timeOf } from "./calendar/format";
 import { useCalendar } from "./calendar/useCalendar";
+import { Button, ErrorState, IconButton } from "./design";
 import { LangContext, useT } from "./i18n";
+import { navigateFocus } from "./inbox/keys";
 import { Icon } from "./icons";
 import { api } from "./ipc-ns";
 import type { IslandTabProps } from "./tabs-registry";
@@ -23,6 +25,7 @@ export function CalendarTab({ now, setToast, snap }: IslandTabProps) {
   const lang = useContext(LangContext);
   const { state, failed, reload } = useCalendar();
   const [open, setOpen] = useState<string | null>(null);
+  const root = useRef<HTMLDivElement>(null);
   const cal = api("calendar");
   const { t: tc } = useTc();
   const actions = useMemo(() => createActions(calendarClient, { toast: (k: ToastKey) => setToast(tc(k)), reload }), [setToast, tc, reload]);
@@ -33,11 +36,11 @@ export function CalendarTab({ now, setToast, snap }: IslandTabProps) {
   const names = useMemo(() => new Map(state?.calendars.map((c) => [c.id, c.name]) ?? []), [state]);
   const buckets = useMemo(() => dayBuckets(state?.items ?? [], now), [state, now]);
 
-  if (failed) return <Empty icon="warn" tone="warn" title={t("calendar.errorLoad")} action={<button className="btn small" onClick={reload}>{t("calendar.retry")}</button>} />;
+  if (failed) return <ErrorState title={t("calendar.errorLoad")} detail={tc("todayErrorHint")} fix={tc("errorFix")} retryLabel={t("calendar.retry")} onRetry={reload} />;
   if (!state) return <Skeleton label={t("calendar.loading")} />;
   if (!state.calendars.length) {
     return <Empty icon="calendar" title={t("calendar.emptyNoCal")} hint={t("calendar.emptyNoCalHint")}
-      action={<button className="btn primary small" onClick={() => void window.island.invoke("app:settings", "#calendar")}><Icon name="plus" size={13} />{t("calendar.openSettings")}</button>} />;
+      action={<Button variant="primary" size="sm" icon="plus" onClick={() => void window.island.invoke("app:settings", "#calendar")}>{t("calendar.openSettings")}</Button>} />;
   }
 
   const enabled = state.calendars.filter((c) => c.enabled);
@@ -63,15 +66,17 @@ export function CalendarTab({ now, setToast, snap }: IslandTabProps) {
   );
 
   return (
-    <div className="cal">
+    <div ref={root} className="cal" onKeyDown={(e) => {
+      // Danh sách sự kiện: ↑/↓/Home/End đổi dòng; Esc đóng chi tiết đang mở (focus ở lại dòng).
+      if (navigateFocus(e, root.current, ".cal-row-btn")) return;
+      if (e.key === "Escape" && open) { e.stopPropagation(); setOpen(null); }
+    }}>
       <header className="cal-head">
         <div className="cal-head-tx">
           <h2>{t("calendar.today")}</h2>
           <span className="cal-date">{dayLabel(now, lang)}</span>
         </div>
-        <button className="icon-btn round cal-refresh" onClick={refresh} aria-label={t("calendar.refresh")} title={t("calendar.refresh")} disabled={state.loading} aria-busy={state.loading}>
-          <Icon name="history" size={15} />
-        </button>
+        <IconButton className="cal-refresh" icon="history" label={t("calendar.refresh")} onClick={refresh} loading={state.loading} />
       </header>
 
       {(moduleOff || broken.length > 0 || oldest !== undefined) && (

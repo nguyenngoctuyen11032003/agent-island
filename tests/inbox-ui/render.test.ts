@@ -7,8 +7,9 @@ import { LangContext } from "../../src/renderer/i18n";
 import { HealthStrip } from "../../src/renderer/inbox/HealthStrip";
 import { ti } from "../../src/renderer/inbox/i18n";
 import { InboxBadge } from "../../src/renderer/inbox/InboxBadge";
-import { ItemRow, ROW_HEIGHT } from "../../src/renderer/inbox/ItemRow";
+import { ItemRow, ROW_HEIGHT, rowHeightFor } from "../../src/renderer/inbox/ItemRow";
 import { MissedCard } from "../../src/renderer/inbox/MissedCard";
+import { MoreMenu } from "../../src/renderer/inbox/MoreMenu";
 import { flattenGroups, groupByConversation } from "../../src/renderer/inbox/model";
 
 const view = (p: Partial<InboxView>): InboxView => ({
@@ -41,6 +42,16 @@ describe("ItemRow", () => {
   it("tin khẩn có nhãn chữ (không chỉ dựa vào màu)", () => {
     expect(renderRow(view({ priority: 4 }), "en")).toContain("Critical");
     expect(renderRow(view({ priority: 3 }))).toContain("Khẩn");
+  });
+});
+
+describe("rowHeightFor", () => {
+  it("nhân hệ số phóng chữ, kẹp trong 1–2", () => {
+    expect(rowHeightFor(1)).toBe(ROW_HEIGHT);
+    expect(rowHeightFor(2)).toBe(ROW_HEIGHT * 2);
+    expect(rowHeightFor(3)).toBe(ROW_HEIGHT * 2);
+    expect(rowHeightFor(0.5)).toBe(ROW_HEIGHT);
+    expect(rowHeightFor(Number.NaN)).toBe(ROW_HEIGHT);
   });
 });
 
@@ -77,7 +88,7 @@ describe("HealthStrip", () => {
 });
 
 describe("MissedCard", () => {
-  it("gom theo nhóm, xếp theo mức khẩn, có đủ ba hành động", () => {
+  it("gom theo nhóm, xếp theo mức khẩn; hành động phụ (Hoãn) nằm trong menu \"…\"", () => {
     const html = inLang("vi", h(MissedCard, {
       digest: { since: 0, total: 9, groups: [
         { key: "a", label: "An", count: 2, topPriority: 1, sourceLabel: "Zalo", itemIds: ["1", "2"] },
@@ -86,6 +97,15 @@ describe("MissedCard", () => {
       onSeeAll: () => {}, onReadAll: () => {}, onSnooze: () => {}, onDismiss: () => {},
     }));
     expect(html.indexOf("Sếp")).toBeLessThan(html.indexOf("An"));
-    for (const s of ["Bạn đã bỏ lỡ", "9 tin khi bạn vắng mặt", "Xem tất cả", "Đánh dấu đã đọc tất cả", "Hoãn 1 giờ"]) expect(html).toContain(s);
+    for (const s of ["Bạn đã bỏ lỡ", "9 tin khi bạn vắng mặt", "Xem tất cả", "Đánh dấu đã đọc tất cả"]) expect(html).toContain(s);
+    expect(html).toContain('aria-label="Thêm hành động"');
+    expect(html).toContain('aria-haspopup="menu"');
+    expect(html).not.toContain("Hoãn 1 giờ");   // chỉ hiện khi mở menu
+  });
+  it("menu \"…\" mở sẵn: có Hoãn 1 giờ, role=menuitem", () => {
+    const html = inLang("vi", h(MoreMenu, { label: "Thêm hành động", defaultOpen: true, items: [{ id: "s", label: "Hoãn 1 giờ", onSelect: () => {} }] }));
+    expect(html).toContain('role="menu"');
+    expect(html).toContain('role="menuitem"');
+    expect(html).toContain("Hoãn 1 giờ");
   });
 });

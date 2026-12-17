@@ -1,8 +1,10 @@
 import { useContext } from "react";
 import type { CalItem } from "../../core/calendar-model";
 import type { ActiveReminder, SnoozeChoice } from "../../core/calendar-types";
+import { Button } from "../design";
 import { LangContext, useT } from "../i18n";
 import { Icon } from "../icons";
+import { MoreMenu, type MoreMenuItem } from "../inbox/MoreMenu";
 import { SERVICE_LABEL, minutesUntil, timeOf } from "./format";
 import { useTc } from "./i18n";
 import { stageKey, type EventEntry } from "./m3-model";
@@ -19,12 +21,15 @@ export const nowEventOfEntry = (e: EventEntry, item?: CalItem): NowEvent => ({
 
 /**
  * Thẻ nổi bật: buổi đang diễn ra (thanh tiến độ thời gian) hoặc buổi sắp bắt đầu đang được nhắc (đếm ngược).
- * Nút Tham gia luôn là hành động chính. M3: chip giai đoạn nhắc, Hoãn (1/5/10 phút/khi rảnh), "Tôi không họp", cảnh báo trùng giờ;
+ * Nút Tham gia luôn là hành động chính (MỘT nút nổi bật); Hoãn (1/5/10 phút/khi rảnh) là nút phụ; "Bỏ qua" và "Tôi không họp" nằm trong menu "…".
+ * M3: chip giai đoạn nhắc, cảnh báo trùng giờ;
  * mọi phần M3 chỉ hiện khi cha truyền dữ liệu/hàm tương ứng (state bản cũ vẫn dựng như trước).
  */
-export function NowCard({ x, now, reminding, onJoin, onDismiss, reminder, onSnooze, onNotMeeting, conflicts }: {
+export function NowCard({ x, now, reminding, onJoin, onDismiss, reminder, onSnooze, onNotMeeting, conflicts, moreOpen }: {
   x: NowEvent; now: number; reminding: boolean; onJoin(key: string): void; onDismiss(key: string): void;
   reminder?: ActiveReminder; onSnooze?(choice: SnoozeChoice): void; onNotMeeting?(): void; conflicts?: readonly string[];
+  /** Chỉ cho test dựng tĩnh: mở sẵn menu "…". */
+  moreOpen?: boolean;
 }) {
   const t = useT();
   const { t: tc } = useTc();
@@ -41,6 +46,9 @@ export function NowCard({ x, now, reminding, onJoin, onDismiss, reminder, onSnoo
     if (reminder.breaksQuiet) chips.push(tc("chipBreaksQuiet"));
     if (reminder.travelMin > 0) chips.push(tc("chipTravel", { n: reminder.travelMin }));
   }
+  const more: MoreMenuItem[] = [];
+  if (reminding) more.push({ id: "dismiss", label: t("calendar.dismiss"), icon: "x", onSelect: () => onDismiss(x.key) });
+  if (onNotMeeting) more.push({ id: "notMeeting", label: tc("notMeeting"), icon: "moon", onSelect: onNotMeeting });
   const clash = (conflicts ?? []).map((c) => c || tc("untitled")).join(", ");
   return (
     <section className={`cal-now${live ? " is-live" : " is-soon"}`} style={{ ["--cal-c" as string]: x.color }} aria-live="polite" aria-label={lead}>
@@ -58,10 +66,9 @@ export function NowCard({ x, now, reminding, onJoin, onDismiss, reminder, onSnoo
         </div>
       )}
       <div className="cal-now-acts">
-        {x.joinable && <button className="btn primary small" onClick={() => onJoin(x.key)}><Icon name="camera" size={13} />{t("calendar.join")}</button>}
+        {x.joinable && <Button variant="primary" size="sm" icon="camera" onClick={() => onJoin(x.key)}>{t("calendar.join")}</Button>}
         {onSnooze && <SnoozeMenu onPick={onSnooze} />}
-        {reminding && <button className="btn small" onClick={() => onDismiss(x.key)}>{t("calendar.dismiss")}</button>}
-        {onNotMeeting && <button className="btn small" onClick={onNotMeeting}>{tc("notMeeting")}</button>}
+        {more.length > 0 && <MoreMenu label={tc("moreActions")} items={more} placement="up" align="start" defaultOpen={moreOpen} />}
       </div>
     </section>
   );

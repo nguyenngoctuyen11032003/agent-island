@@ -1,3 +1,4 @@
+import { IconButton } from "../design";
 import { Icon } from "../icons";
 import type { PrepareCard } from "../../core/calendar-types";
 import { timeOf } from "./format";
@@ -16,12 +17,12 @@ export function PrepareCardView({ card, conflicts, onOpenLink, onDismiss }: { ca
   return (
     <section className="cal-prep" aria-label={t("prepareFor", { title })}>
       <header className="cal-prep-head">
-        <span className="gicon" aria-hidden="true"><Icon name="sparkle" size={15} /></span>
+        <span className="cal-ic" aria-hidden="true"><Icon name="sparkle" size={16} /></span>
         <div className="cal-prep-tx">
           <h3>{t("prepareTitle")}</h3>
           <span title={title}>{title} · {timeOf(card.start, lang)}</span>
         </div>
-        <button type="button" className="icon-btn round" onClick={onDismiss} aria-label={t("dismiss")} title={t("dismiss")}><Icon name="x" size={13} /></button>
+        <IconButton icon="x" label={t("dismiss")} onClick={onDismiss} />
       </header>
       {card.attendees > 0 && <p className="cal-prep-line"><Icon name="grid" size={13} />{t("attendeesN", { n: card.attendees })}</p>}
       {!!conflicts?.length && <p className="cal-prep-line warn"><Icon name="warn" size={13} />{t("conflictWith", { name: conflicts.map((c) => c || t("untitled")).join(", ") })}</p>}

@@ -1,11 +1,16 @@
 import type { InboxDigest } from "../../core/inbox-ipc";
+import { Button, IconButton } from "../design";
 import { Icon } from "../icons";
 import { useTi } from "./i18n";
+import { MoreMenu } from "./MoreMenu";
 import { priorityTone } from "./model";
 
 const SHOW_GROUPS = 3;
 
-/** Thẻ "Bạn đã bỏ lỡ": gom theo người/nguồn, xếp theo mức khẩn, kèm Xem tất cả / Đánh dấu đã đọc tất cả / Hoãn 1 giờ. */
+/**
+ * Thẻ "Bạn đã bỏ lỡ": gom theo người/nguồn, xếp theo mức khẩn. hành động chính của màn hình là nút ở thanh dưới danh sách; ở đây "Xem tất cả" và "Đánh dấu đã đọc tất cả" là nút phụ;
+ * "Hoãn 1 giờ" nằm trong menu "…".
+ */
 export function MissedCard({ digest, onSeeAll, onReadAll, onSnooze, onDismiss }: {
   digest: InboxDigest; onSeeAll(): void; onReadAll(): void; onSnooze(): void; onDismiss(): void;
 }) {
@@ -14,12 +19,12 @@ export function MissedCard({ digest, onSeeAll, onReadAll, onSnooze, onDismiss }:
   return (
     <section className="inb-missed" aria-labelledby="inb-missed-h">
       <header className="inb-missed-head">
-        <span className="gicon" aria-hidden="true"><Icon name="moon" size={15} /></span>
+        <span className="inb-ic" aria-hidden="true"><Icon name="moon" size={16} /></span>
         <div className="inb-missed-tx">
           <h3 id="inb-missed-h">{t("missedTitle")}</h3>
           <span>{t("missedSummary", { n: digest.total })}</span>
         </div>
-        <button type="button" className="icon-btn round" onClick={onDismiss} aria-label={t("missedDismiss")} title={t("missedDismiss")}><Icon name="x" size={13} /></button>
+        <IconButton icon="x" label={t("missedDismiss")} onClick={onDismiss} />
       </header>
       <ul className="inb-missed-groups">
         {groups.slice(0, SHOW_GROUPS).map((g) => (
@@ -32,9 +37,9 @@ export function MissedCard({ digest, onSeeAll, onReadAll, onSnooze, onDismiss }:
         {groups.length > SHOW_GROUPS && <li className="inb-missed-more">{t("more", { n: groups.slice(SHOW_GROUPS).reduce((s, g) => s + g.count, 0) })}</li>}
       </ul>
       <div className="inb-missed-acts">
-        <button type="button" className="btn small primary" onClick={onSeeAll}>{t("missedSeeAll")}</button>
-        <button type="button" className="btn small" onClick={onReadAll}><Icon name="tick" size={12} />{t("missedReadAll")}</button>
-        <button type="button" className="btn small" onClick={onSnooze}><Icon name="timer" size={12} />{t("missedSnooze")}</button>
+        <Button size="sm" icon="chev" onClick={onSeeAll}>{t("missedSeeAll")}</Button>
+        <Button size="sm" icon="tick" onClick={onReadAll}>{t("missedReadAll")}</Button>
+        <MoreMenu label={t("moreActions")} placement="up" items={[{ id: "snooze", label: t("missedSnooze"), icon: "timer", onSelect: onSnooze }]} />
       </div>
     </section>
   );
