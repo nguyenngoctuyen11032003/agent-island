@@ -54,6 +54,8 @@ export interface IngestInput {
   aiEligible?: boolean;
   /** Mã OTP: CHỈ giữ trong RAM đến sensitiveUntil, không bao giờ ghi DB. */
   otpCode?: string;
+  /** Nơi gửi mã (đã suy ra được; không bịa). Cũng CHỈ ở RAM cùng vòng đời với `otpCode`. */
+  otpIssuer?: string;
   /** Hạn xóa nội dung nhạy cảm; mặc định receivedAt + 10 phút. */
   sensitiveUntil?: number;
   alreadyReadAtSource?: boolean;
@@ -178,7 +180,7 @@ interface Keys { id: string; route: string; senderKey: string | null; dedupeKey:
 // ---------------------------------------------------------------- InboxStore
 
 export class InboxStore {
-  private readonly codes = new Map<string, { code: string; until: number }>();
+  private readonly codes = new Map<string, { code: string; until: number; issuer?: string }>();
   private readonly convTitles = new Map<string, string | undefined>();
   private readonly index: SearchIndex;
   private readonly now: () => number;
@@ -521,7 +523,7 @@ export class InboxStore {
 
   private rememberOtp(itemId: string, d: IngestInput, until: number | null): void {
     if (d.sensitivity === "none" || !d.otpCode || until === null || until <= this.now()) return;
-    this.codes.set(itemId, { code: d.otpCode, until });
+    this.codes.set(itemId, { code: d.otpCode, until, ...(d.otpIssuer ? { issuer: d.otpIssuer } : {}) });
   }
 
   private upsertConversation(d: IngestInput, receivedAt: number, now: number): string | null {
@@ -657,6 +659,43 @@ export class InboxStore {
     if (!c) return undefined;
     if (c.until <= this.now()) { this.codes.delete(id); return undefined; }
     return c.code;
+  }
+
+  /** Mã còn hạn của một tin: {mã, nơi gửi, hạn}. RAM thuần; quá hạn → xóa ngay và trả undefined. */
+  otpInfo(idOrAlias: string): { code: string; issuer?: string; until: number } | undefined {
+    const id = this.resolveId(idOrAlias) ?? idOrAlias;
+    const c = this.codes.get(id);
+    if (!c) return undefined;
+    if (c.until <= this.now()) { this.codes.delete(id); return undefined; }
+    return { ...c };
+  }
+
+  /** Mọi mã còn hạn (mới nhất trước), kèm giờ nhận. Dọn luôn mã quá hạn. Không có mã nào → không đụng DB. */
+  otpActive(): Array<{ id: string; code: string; issuer?: string; until: number; receivedAt: number }> {
+    if (this.codes.size === 0) return [];
+    const now = this.now();
+    const out: Array<{ id: string; code: string; issuer?: string; until: number; receivedAt: number }> = [];
+    for (const [id, c] of this.codes) {
+      if (c.until <= now) { this.codes.delete(id); continue; }
+      const row = this.sql.get<{ received_at: number }>("SELECT received_at FROM items WHERE id = ?", id);
+      if (!row) { this.codes.delete(id); continue; }
+      out.push({ id, ...c, receivedAt: row.received_at });
+    }
+    return out.sort((a, b) => b.receivedAt - a.receivedAt);
+  }
+
+  /** Dọn mã quá hạn khỏi RAM (gọi mỗi phút; rẻ: chỉ duyệt Map nhỏ). Trả số mã đã xóa. */
+  sweepOtp(): number {
+    let n = 0;
+    const now = this.now();
+    for (const [id, c] of this.codes) if (c.until <= now) { this.codes.delete(id); n++; }
+    return n;
+  }
+
+  /** Xóa mã của một tin ngay (người dùng đã dùng/bỏ tin). */
+  dropOtp(idOrAlias: string): boolean {
+    const id = this.resolveId(idOrAlias) ?? idOrAlias;
+    return this.codes.delete(id);
   }
 
   conversation(id: string): Conversation | undefined {
