@@ -151,3 +151,27 @@ describe("danger: lệnh vô hại không bị báo nhầm", () => {
     expect(isDangerous(cmd), cmd).toBe(false);
   });
 });
+
+describe("danger: hiệu năng với lệnh rất dài (không treo tiến trình chính)", () => {
+  const MB = 1_000_000;
+  it.each([
+    ["base64 lặp", "base64 ".repeat(MB / 7)],
+    ["powershell lặp", "powershell ".repeat(MB / 11)],
+    ["pwsh -e lặp", "pwsh -e ".repeat(MB / 8)],
+    ["curl lặp", "curl ".repeat(MB / 5)],
+    ["backtick lặp", "`a".repeat(MB / 2)],
+    ["$( lặp", "$(".repeat(MB / 2)],
+    ["chấm phẩy lặp", ";".repeat(MB)],
+    ["bash -c lặp", "bash -c ".repeat(MB / 8)],
+    ["nhiều dòng", "echo a\n".repeat(MB / 7)],
+  ])("1 MB %s < 1500 ms", (_n, cmd) => {
+    const t = performance.now();
+    isDangerous(cmd);
+    expect(performance.now() - t).toBeLessThan(1500);
+  });
+
+  it("lệnh dài quá trần phân tích được coi là nguy hiểm (thà báo thừa)", () => {
+    expect(isDangerous("echo " + "a".repeat(250_000))).toBe(true);
+    expect(isDangerous("echo " + "a".repeat(1000))).toBe(false);
+  });
+});
