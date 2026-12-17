@@ -16,7 +16,7 @@ import type { SettingsTabProps } from "./settings-tabs/types";
 import { MicSelect, MicTest } from "./MicTest";
 import { EmptyState, ErrorState, Skeleton } from "./design";
 import { ResetAllSheet, SearchBox, SearchResults } from "./settings-chrome";
-import { cfgApi, cfgErrKind, downloadText, exportFileName, IMPORT_MAX_BYTES, resetFlowReducer, runResetAll, type ResetFlow } from "./settings-cfg";
+import { cfgApi, cfgErrKind, IMPORT_MAX_BYTES, resetFlowReducer, runResetAll, type ResetFlow } from "./settings-cfg";
 import { CORE_DEFAULTS, fmtDefault, fmtHotkeyDefault, type DefaultKey } from "./settings-defaults";
 import { FALLBACK_HUE, MOD_HUES, PAGE_HUES, type Hue } from "./settings-hues";
 import { groupLabel, st, type SKey } from "./settings-i18n";
@@ -245,7 +245,7 @@ export function Settings() {
     try { await cfgApi.resetSection(id); setMsg(ts("reset.sectionDone", { name })); void load(); } catch (e) { setMsg(cfgFail(e, "reset.failed")); }
   });
   const doExport = () => run("export", async () => {
-    try { const text = await cfgApi.exportJson(); const name = exportFileName(); downloadText(name, text); setMsg(ts("backup.exportDone", { name })); } catch (e) { setMsg(cfgFail(e, "backup.failed")); }
+    try { const r = await cfgApi.exportConfig(); if (r.status === "saved") setMsg(ts("backup.exportDone", { count: r.count, path: r.path })); } catch (e) { setMsg(cfgFail(e, "backup.failed")); }
   });
   const doImport = (f: File) => run("import", async () => {
     try {
