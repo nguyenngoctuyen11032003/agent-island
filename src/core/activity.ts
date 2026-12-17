@@ -1,3 +1,5 @@
+import type { ActivityClass } from "./profile-types";
+
 /** Hoạt động (Live Activity) do module đẩy lên; core quyết định cái nào được hiển thị. */
 export type Priority = 0 | 1 | 2 | 3 | 4;
 
@@ -25,6 +27,12 @@ export interface Activity {
   data?: unknown;
   /** Được hiện cả khi Không làm phiền (vd tin từ người/app ưu tiên, đếm "N tin chờ"). */
   breakThrough?: boolean;
+  // ---- M4 (tùy chọn; thiếu thì suy như cũ từ priority/breakThrough) ----
+  /** Phân loại cho chính sách "việc khẩn" của hồ sơ ngữ cảnh. */
+  class?: ActivityClass;
+  /** Ứng dụng nguồn (exe chữ thường) và người gửi (tên đã fold) để ghi đè theo ứng dụng/người. */
+  app?: string;
+  person?: string;
 }
 
 export interface ArbiterInput {
