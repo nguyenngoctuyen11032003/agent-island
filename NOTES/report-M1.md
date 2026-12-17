@@ -71,7 +71,7 @@ Không có số "tốc độ" cho M1; bằng chứng là test.
 5. Xác nhận trần timeout hook thực tế của Claude Code và Codex theo tài liệu bản bạn đang dùng.
 6. Quyết có mở rộng `redact` cho mật khẩu URL chứa `@` hoặc `/` không (đổi lại có thể che nhầm).
 7. Quyết ba điểm của `inbox-design.md` trước M2: bỏ Node 20 khỏi CI (đổi 22 và 24); mặc định lưu bền hộp thư tắt hay bật; chấp nhận mất hộp thư cũ khi không giải mã được, và có cho FTS5 không mã hóa hay không. `node:sqlite` trong Electron x64/ARM64 **chưa kiểm chứng chạy thật**.
-8. Kiểm tra và xử lý lỗi thanh toán/hạn mức GitHub Actions để CI chạy lại, rồi chạy lại CI trên `main`. PR #83 vẫn draft chờ bạn thử chuột thật.
+8. Kiểm tra và xử lý lỗi thanh toán/hạn mức GitHub Actions để CI chạy lại, rồi chạy lại CI trên `main`. PR #83 (lập lịch, dò con trỏ) đã merge; vẫn cần bạn thử rời chuột thật như ở báo cáo M0.
 
 ## Gói tiếp theo
 
