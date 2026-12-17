@@ -5,6 +5,7 @@ import { fragmentOf } from "../settings-fragments";
 import notifFragment from "../settings-fragments/notifications";
 import type { MainModule, ModuleContext, ModuleHost } from "./host";
 import { spawnPs, writeScript } from "./ps";
+import { createSelfRemoved } from "../inbox/self-removed";
 
 /**
  * Module "notifications" (Agent F): trung tâm thông báo của island.
@@ -256,7 +257,7 @@ export function notifDismiss(id: string): boolean {
   if (!run) return false;
   const e = run.center.remove(id);
   if (!e) return false;
-  if (e.winId !== undefined) writeCmd(`remove:${e.winId}`);
+  if (e.winId !== undefined) removeWin(e.winId);
   run.ctx.remove("latest");
   run.publish();
   return true;
@@ -266,7 +267,7 @@ export function notifDismiss(id: string): boolean {
 export function notifClear(): number {
   if (!run) return 0;
   const all = run.center.clear();
-  for (const e of all) if (e.winId !== undefined) writeCmd(`remove:${e.winId}`);
+  for (const e of all) if (e.winId !== undefined) removeWin(e.winId);
   run.ctx.remove("latest");
   // Đã xem và xóa hết: không còn "tin chờ" của đợt Không làm phiền này.
   run.missed.clearCount();
@@ -314,6 +315,10 @@ export function notifOpen(id: string): boolean {
   return true;
 }
 
+const selfRemoved = createSelfRemoved();
+/** Gỡ toast Windows do chính island đóng; ghi nhớ để `gone` kèm theo không bị tính là "đã đọc" ở hộp thư. */
+function removeWin(winId: number) { selfRemoved.mark(winId); writeCmd(`remove:${winId}`); }
+
 function writeCmd(c: string) {
   const p = run?.proc;
   if (p && !p.stdin.destroyed && p.exitCode === null) p.stdin.write(c + "\n");
@@ -327,7 +332,7 @@ function startMirror(r: Run) {
     const m = parseWinLine(line);
     if (!m) return;
     if ("access" in m) { notifTap.access?.(m.access); r.access = (["Allowed", "Denied", "Unspecified"].includes(m.access) ? m.access : "error") as AccessStatus; r.publish(); return; }
-    if ("gone" in m) { notifTap.gone?.(m.gone); if (r.center.removeWin(m.gone)) r.publish(); return; }
+    if ("gone" in m) { const byUser = selfRemoved.filterGone(m.gone); if (byUser.length) notifTap.gone?.(byUser); if (r.center.removeWin(m.gone)) r.publish(); return; }
     const a = m.add;
     try { notifTap.add?.(a); } catch { /* hộp thư lỗi không được làm hỏng island */ }
     if (a.replay) return; // phát lại để bù tin: chỉ hộp thư nhận, island không báo lại
