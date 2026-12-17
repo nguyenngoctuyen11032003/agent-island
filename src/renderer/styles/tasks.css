@@ -1,0 +1,52 @@
+/* Việc cần làm (tiền tố tsk-). Chỉ dùng token --ai-*: không viết cứng màu và khoảng cách. Chỉ animate transform/opacity. */
+.tsk { display: flex; flex-direction: column; gap: var(--ai-sp-3); color: var(--ai-fg); font-family: var(--ai-font); min-width: 0; }
+.tsk-add { display: flex; gap: var(--ai-sp-3); align-items: center; }
+.tsk-input { flex: 1 1 auto; min-width: 0; min-height: var(--ai-hit); padding: 0 var(--ai-sp-3); border: var(--ai-stroke) solid var(--ai-line-strong); border-radius: var(--ai-r-sm); background: var(--ai-surface-2); color: var(--ai-fg); font: inherit; font-size: calc(var(--ai-fs-body) * var(--ai-text-scale)); }
+.tsk-input::placeholder { color: var(--ai-fg-faint); }
+.tsk-input:focus-visible { outline: var(--ai-focus-width) solid var(--ai-focus); outline-offset: var(--ai-focus-offset); }
+.tsk-hint { margin: 0; font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); line-height: var(--ai-lh-body); color: var(--ai-fg-muted); }
+.tsk-msg { margin: 0; min-height: 1.2em; font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); color: var(--ai-fg-muted); }
+.tsk-msg.is-ok { color: var(--ai-success); }
+.tsk-msg.is-error { color: var(--ai-danger); }
+
+.tsk-sync { display: flex; align-items: center; justify-content: space-between; gap: var(--ai-sp-3); padding: var(--ai-sp-2) var(--ai-sp-3); border: var(--ai-stroke) solid var(--ai-line); border-radius: var(--ai-r-sm); background: var(--ai-surface-1); }
+.tsk-sync-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--ai-sp-1); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); color: var(--ai-fg-muted); min-width: 0; }
+.tsk-sync-name { color: var(--ai-fg); font-weight: var(--ai-fw-medium); }
+.tsk-sync-item.is-warn { color: var(--ai-warning); }
+.tsk-sync-item.is-danger { color: var(--ai-danger); }
+.tsk-sync-item.is-ok { color: var(--ai-fg-muted); }
+
+.tsk-groups { display: flex; flex-direction: column; gap: var(--ai-sp-4); }
+.tsk-group-title { margin: 0 0 var(--ai-sp-2); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); font-weight: var(--ai-fw-semibold); letter-spacing: 0.02em; text-transform: none; color: var(--ai-fg-muted); }
+.tsk-group.is-overdue .tsk-group-title { color: var(--ai-danger); }
+.tsk-group.is-today .tsk-group-title { color: var(--ai-accent); }
+.tsk-count { font-weight: var(--ai-fw-regular); color: var(--ai-fg-faint); }
+.tsk-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--ai-sp-1); }
+
+.tsk-row { display: flex; align-items: center; gap: var(--ai-sp-3); min-height: var(--ai-hit); padding: var(--ai-sp-1) var(--ai-sp-2); border-radius: var(--ai-r-sm); background: var(--ai-surface-1); }
+.tsk-row:hover { background: var(--ai-surface-hover); }
+.tsk-row.is-done .tsk-title { color: var(--ai-fg-faint); text-decoration: line-through; }
+.tsk-check { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: var(--ai-hit); min-height: var(--ai-hit); padding: 0; border: 0; background: transparent; cursor: pointer; color: var(--ai-fg-on-accent); }
+.tsk-check:focus-visible { outline: var(--ai-focus-width) solid var(--ai-focus); outline-offset: calc(var(--ai-focus-offset) * -1); border-radius: var(--ai-r-sm); }
+.tsk-check-box { display: inline-flex; align-items: center; justify-content: center; width: var(--ai-sp-5); height: var(--ai-sp-5); border: var(--ai-stroke-strong) solid var(--ai-line-strong); border-radius: var(--ai-r-xs); background: transparent; }
+.tsk-check[aria-checked="true"] .tsk-check-box { background: var(--ai-accent); border-color: var(--ai-accent); }
+.tsk-check:hover .tsk-check-box { border-color: var(--ai-accent); }
+.tsk-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: var(--ai-sp-1); }
+.tsk-title { font-size: calc(var(--ai-fs-body) * var(--ai-text-scale)); line-height: var(--ai-lh-tight); overflow-wrap: anywhere; }
+.tsk-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ai-sp-2); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); color: var(--ai-fg-muted); }
+.tsk-due.is-overdue { color: var(--ai-danger); font-weight: var(--ai-fw-medium); }
+.tsk-badge { display: inline-flex; align-items: center; gap: var(--ai-sp-1); padding: 0 var(--ai-sp-2); border: var(--ai-stroke) solid var(--ai-line); border-radius: var(--ai-r-pill); color: var(--ai-fg-muted); }
+.tsk-actions { flex: none; display: flex; align-items: center; opacity: 0; transition: opacity var(--ai-dur-fast) var(--ai-ease-out); }
+.tsk-row:hover .tsk-actions, .tsk-row:focus-within .tsk-actions { opacity: 1; }
+.tsk-edit { display: flex; align-items: center; gap: var(--ai-sp-2); flex-wrap: wrap; }
+
+.tsk-set-actions { display: flex; justify-content: flex-end; }
+.tsk-status { display: flex; flex-direction: column; gap: var(--ai-sp-1); padding: var(--ai-sp-2) var(--ai-sp-3); border-radius: var(--ai-r-sm); background: var(--ai-surface-2); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); line-height: var(--ai-lh-body); color: var(--ai-fg-muted); }
+.tsk-status.is-ok { color: var(--ai-success); }
+.tsk-status.is-warn { background: var(--ai-warning-soft); color: var(--ai-fg); }
+.tsk-status.is-danger { background: var(--ai-danger-soft); color: var(--ai-fg); }
+.tsk-status-fix { color: var(--ai-fg-muted); }
+
+@media (hover: none) { .tsk-actions { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .tsk-actions { transition: none; } }
+@media (forced-colors: active) { .tsk-check[aria-checked="true"] .tsk-check-box { background: Highlight; border-color: Highlight; } .tsk-row.is-done .tsk-title { color: GrayText; } }
