@@ -76,7 +76,7 @@ export function createInboxService(d: ServiceDeps) {
   };
 
   // ------------------------------------------------------------------ hiển thị
-  const labelOf = (logical: string) => sourceLabel(logical);
+  const labelOf = (logical: string) => { const l = sourceLabel(logical); return logical.startsWith("app:") ? l.replace(/(^|\s)(\p{L})/gu, (_m, sp: string, c: string) => sp + c.toUpperCase()) : l; };
   const toView = (it: StoredItem): InboxView => {
     const sensitive = it.sensitivity !== "none";
     const at = now();

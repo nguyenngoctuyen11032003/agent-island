@@ -35,6 +35,11 @@ describe("nguồn thông báo Windows", () => {
     expect(r.routeHint).toBe("Zalo.App");
     expect(r.deepLink).toEqual({ kind: "aumid", aumid: "Zalo.App" });
     expect(toastToRaw(toast({ aumid: undefined }), true).deepLink).toEqual({ kind: "none" });
+  });
+
+  it("app lạ lấy tên hiển thị làm nguồn logic; app có trong bảng thì để lõi tự suy ra", () => {
+    expect(toastToRaw(toast({ aumid: "Vendor.Xyz_abc!App", app: "Xyz Chat" }), true).logicalSource).toBe("app:Xyz Chat");
+    expect(toastToRaw(toast({ aumid: "com.squirrel.Zalo.Zalo", app: "Zalo" }), true).logicalSource).toBeUndefined();
     expect(toastToRaw(toast(), false).deepLink).toEqual({ kind: "none" });
   });
 

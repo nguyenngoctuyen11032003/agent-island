@@ -1,4 +1,5 @@
 import type { HealthReason, RawInboxItem, SourceHealth } from "../../../core/inbox-types";
+import { logicalSourceOf } from "../../../core/inbox-normalize";
 import type { BackoffPolicy, CatchUpRequest, CatchUpResult, SelfTestResult, Source, SourceContext, StopReason } from "../source";
 
 /**
@@ -22,7 +23,11 @@ const BACKOFF: BackoffPolicy = { baseMs: 2_000, capMs: 300_000, jitter: "full", 
 
 export function toastToRaw(a: ToastAdd, deepLinkOk: boolean): RawInboxItem {
   const aumid = a.aumid ?? "";
+  // App lạ (không có trong bảng AUMID): lấy tên hiển thị của app làm nguồn logic, thay vì chuỗi AUMID khó đọc.
+  const known = logicalSourceOf({ sourceId: "windows-toast", channel: "windows-toast", routeHint: aumid });
+  const appName = a.app.replace(/[\u0000-\u001f]/g, "").trim().slice(0, 60);
   return {
+    ...(known.startsWith("app:") && appName ? { logicalSource: `app:${appName}` } : {}),
     sourceId: "windows-toast",
     channel: "windows-toast",
     routeHint: aumid,
