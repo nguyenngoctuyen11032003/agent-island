@@ -20,6 +20,7 @@ declare global {
       onToast(cb: (m: string) => void): () => void;
       onToggle(cb: () => void): () => void;
       onCollapse(cb: () => void): () => void;
+      onPointerOut(cb: () => void): () => void;
       onOpenTab(cb: (tab: string) => void): () => void;
       onAssistant(cb: (ev: any) => void): () => void;
       onVoice(cb: (ev: any) => void): () => void;
