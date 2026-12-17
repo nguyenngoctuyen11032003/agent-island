@@ -4,7 +4,7 @@ import type { RemoteEnv } from "../../core/agent-types";
 import { readOriginator } from "../../adapters/codex-sessions";
 import { arbitrate, nextWake } from "../../core/arbiter";
 import type { Activity } from "../../core/activity";
-import { buildRoster, rosterActivities, type AgentRoster } from "../../core/agent-roster";
+import { buildRoster, rosterActivities, sessionsAwaitingChildren, type AgentRoster } from "../../core/agent-roster";
 import type { Session, SessionView, Snapshot } from "../../core/types";
 import { defaultNotesDir } from "../modules/notes";
 import { layoutFor, pickDisplay } from "../window";
@@ -46,11 +46,14 @@ export function agentActivities(): Activity[] {
   if (!modOn("agents")) return [];
   const out: Activity[] = [];
   const vs = views().filter((s) => !s.hidden);
+  const roster = agentRoster();
+  // Agent chính đã Stop mà subagent nền còn chạy (hook thật bắn Stop nhiều lần): chưa phải "xong", đừng báo.
+  const holding = sessionsAwaitingChildren(roster);
   for (const s of vs) {
     if (s.state === "waiting") out.push({ moduleId: "agents", key: `wait:${s.id}`, priority: 4, persistent: true, createdAt: s.lastEventAt, summary: { icon: "agent", text: s.displayName, sub: s.waitingMessage, tone: "wait" }, data: { sessionId: s.id, source: s.source } });
-    if (s.state === "done" && s.doneAt) out.push({ moduleId: "agents", key: `done:${s.id}`, priority: 2, persistent: false, createdAt: s.doneAt, expiresAt: s.doneAt + ctx.settings.collapseSec * 1000 + 500, summary: { icon: "check", text: s.displayName, sub: s.taskTitle, tone: "done" }, data: { sessionId: s.id, source: s.source } });
+    if (s.state === "done" && s.doneAt && !holding.has(s.id)) out.push({ moduleId: "agents", key: `done:${s.id}`, priority: 2, persistent: false, createdAt: s.doneAt, expiresAt: s.doneAt + ctx.settings.collapseSec * 1000 + 500, summary: { icon: "check", text: s.displayName, sub: s.taskTitle, tone: "done" }, data: { sessionId: s.id, source: s.source } });
   }
-  out.push(...rosterActivities(agentRoster()));
+  out.push(...rosterActivities(roster));
   return out;
 }
 

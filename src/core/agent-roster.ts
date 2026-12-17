@@ -1,5 +1,5 @@
 import type { Activity } from "./activity";
-import { DONE_WINDOW_MS, ERROR_ATTENTION_MS, IDLE_PREPARING_MS, PREPARING_MS, SILENT_MS, SILENT_TOOL_OPEN_MS, SUBAGENT_EXPIRE_MS, SUBAGENT_EXPIRE_TOOL_OPEN_MS } from "./roster-timing";
+import { DONE_WINDOW_MS, ERROR_ATTENTION_MS, IDLE_PREPARING_MS, PREPARING_MS, SILENT_MS, SILENT_TOOL_OPEN_MS, SUBAGENT_EXPIRE_TOOL_OPEN_MS } from "./roster-timing";
 import type { AgentSource, PermissionView, Session, Subagent, WaitReason } from "./types";
 
 export * from "./roster-timing";
@@ -123,7 +123,8 @@ function openSubState(sub: Subagent, now: number): { state: "preparing" | "runni
   const toolOpen = (sub.openTools ?? 0) > 0;
   const last = sub.lastEventAt ?? sub.startedAt;
   const age = now - last;
-  if (age > (toolOpen ? SUBAGENT_EXPIRE_TOOL_OPEN_MS : SUBAGENT_EXPIRE_MS)) return { state: "silent", expired: true };
+  // Roster chỉ bỏ hẳn khi quá ngưỡng dài nhất; ngưỡng ngắn hơn (PID không rõ) do reducer.tick đóng trước.
+  if (age > SUBAGENT_EXPIRE_TOOL_OPEN_MS) return { state: "silent", expired: true };
   if (age > (toolOpen ? SILENT_TOOL_OPEN_MS : SILENT_MS)) return { state: "silent", expired: false };
   if ((sub.toolCalls ?? 0) === 0 && !toolOpen && now - sub.startedAt < PREPARING_MS) return { state: "preparing", expired: false };
   return { state: "running", expired: false };
@@ -264,6 +265,11 @@ export function buildRoster(sessions: RosterSessionInput[], permissions: RosterP
     subagentsActive, sessionsActive, needs, needsByReason: byReason, attention: totals.needsYou > 0,
     pendingPermissions: permissions.length, sessions: out,
   };
+}
+
+/** Phiên mà agent chính đã Stop nhưng subagent nền vẫn chạy: chưa được báo "xong" (không hiện thông báo xong, không phát tiếng xong). */
+export function sessionsAwaitingChildren(r: AgentRoster): Set<string> {
+  return new Set(r.sessions.filter((s) => s.units[0]?.kind === "main" && s.units[0].awaitingChildren === true).map((s) => s.sessionId));
 }
 
 export const EMPTY_ROSTER: AgentRoster = buildRoster([], [], 0);

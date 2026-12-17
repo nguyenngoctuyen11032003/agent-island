@@ -257,7 +257,7 @@ export function tick(s: Session, p: Probe): Session {
     return n;
   }
   // Subagent im lặng quá lâu (mất SubagentStop) thì đóng, không để số "đang chạy" treo mãi. Giữ nguyên tham chiếu nếu không đổi.
-  s = expireSubagents(s, p.now);
+  s = expireSubagents(s, p.now, p.pidAlive);
   // Transcript vừa được ghi thì phiên vẫn đang làm việc dù hook im.
   const lastSign = Math.max(s.lastEventAt, p.transcriptMtime ?? 0);
   // Tool còn mở (Bash/build dài): PID sống thì không stale; không rõ PID thì ngưỡng x10.
@@ -384,12 +384,14 @@ function orphanSubagents(s: Session, ts: number) {
 }
 
 /** Đóng subagent im lặng quá ngưỡng (mất SubagentStop). Trả về chính `s` nếu không có gì đổi. */
-function expireSubagents(s: Session, now: number): Session {
-  const stale = s.subagents.some((x) => !x.endedAt && now - (x.lastEventAt ?? x.startedAt) > ((x.openTools ?? 0) > 0 ? SUBAGENT_EXPIRE_TOOL_OPEN_MS : SUBAGENT_EXPIRE_MS));
+function expireSubagents(s: Session, now: number, pidAlive?: boolean): Session {
+  // PID còn sống: không đoán mò bằng thời gian ngắn (quyết định cũ "PID sống thì không stale vì im lặng"); chỉ ngưỡng dài nhất. PID không rõ: ngưỡng thường.
+  const limit = (x: Subagent) => (pidAlive === true || (x.openTools ?? 0) > 0 ? SUBAGENT_EXPIRE_TOOL_OPEN_MS : SUBAGENT_EXPIRE_MS);
+  const stale = s.subagents.some((x) => !x.endedAt && now - (x.lastEventAt ?? x.startedAt) > limit(x));
   if (!stale) return s;
   const n = clone(s);
   for (const x of n.subagents) {
-    if (!x.endedAt && now - (x.lastEventAt ?? x.startedAt) > ((x.openTools ?? 0) > 0 ? SUBAGENT_EXPIRE_TOOL_OPEN_MS : SUBAGENT_EXPIRE_MS)) {
+    if (!x.endedAt && now - (x.lastEventAt ?? x.startedAt) > limit(x)) {
       x.endedAt = x.lastEventAt ?? x.startedAt; x.endReason = "expired"; x.currentAction = undefined; x.openTools = 0; x.waiting = undefined;
       closeAgentItems(n, x.id, x.endedAt);
     }

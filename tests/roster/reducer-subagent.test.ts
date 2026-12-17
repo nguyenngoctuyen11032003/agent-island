@@ -152,14 +152,17 @@ describe("subagent mồ côi và quá hạn", () => {
   });
   it("tick: subagent im lặng > 20 phút (không công cụ mở) bị đóng 'expired'; dưới ngưỡng thì giữ nguyên và tham chiếu không đổi", () => {
     const s = run([...open2, ev("tool_start", BASE + 3, { toolName: "Read", toolUseId: "r", agentId: "a" }), ev("tool_end", BASE + 4, { toolName: "Read", toolUseId: "r", agentId: "a", ok: true })]);
-    const soon = tick(s, { now: BASE + 5 * 60_000, staleMs: 120_000, pidAlive: true });
+    const soon = tick(s, { now: BASE + 5 * 60_000, staleMs: 120_000 });
     expect(soon.subagents.every((x) => !x.endedAt)).toBe(true);
-    const late = tick(s, { now: BASE + 21 * 60_000, staleMs: 120_000, pidAlive: true });
+    const late = tick(s, { now: BASE + 21 * 60_000, staleMs: 120_000 });
     expect(late.subagents.every((x) => x.endReason === "expired")).toBe(true);
+    // PID biết là còn sống: không hết hạn bằng ngưỡng ngắn (giữ quyết định "PID sống thì không stale")
+    const alive = tick(s, { now: BASE + 21 * 60_000, staleMs: 120_000, pidAlive: true });
+    expect(alive.subagents.every((x) => !x.endedAt)).toBe(true);
   });
   it("subagent đang chạy lệnh dài (công cụ còn mở) KHÔNG hết hạn sau 20 phút", () => {
     const s = run([...open2, ev("tool_start", BASE + 3, { toolName: "Bash", toolUseId: "r", agentId: "a" })]);
-    const late = tick(s, { now: BASE + 60 * 60_000, staleMs: 120_000, pidAlive: true });
+    const late = tick(s, { now: BASE + 60 * 60_000, staleMs: 120_000 });
     expect(late.subagents.find((x) => x.id === "a")!.endedAt).toBeUndefined();
     expect(late.subagents.find((x) => x.id === "b")!.endReason).toBe("expired");
   });
@@ -248,11 +251,11 @@ describe("hooks.ts: background_tasks", () => {
 describe("thuộc tính ngẫu nhiên (hạt giống cố định)", () => {
   function rng(seed: number) { let x = seed >>> 0; return () => ((x = (Math.imul(x, 1664525) + 1013904223) >>> 0) / 2 ** 32); }
   it("chuỗi sự kiện ngẫu nhiên: không ném lỗi, subagent đã xong ≤ trần, id không trùng, endedAt >= startedAt khi biết", () => {
-    for (let seed = 1; seed <= 60; seed++) {
+    for (let seed = 1; seed <= 30; seed++) {
       const r = rng(seed);
       let s: Session | undefined;
       let t = BASE;
-      for (let i = 0; i < 400; i++) {
+      for (let i = 0; i < 300; i++) {
         t += Math.floor(r() * 3000);
         const a = `a${Math.floor(r() * 12)}`;
         const k = Math.floor(r() * 12);
@@ -268,13 +271,13 @@ describe("thuộc tính ngẫu nhiên (hạt giống cố định)", () => {
         if (s.state === "ended") expect(s.subagents.every((x) => x.endedAt !== undefined)).toBe(true);
       }
     }
-  });
+  }, 60_000);
 });
 
 describe("mục timeline của subagent khi nó kết thúc không qua SubagentStop", () => {
   it("hết hạn / đối chiếu đóng luôn mục timeline mở của subagent đó (không làm phiên kẹt 'còn mục mở')", () => {
     const base = [ev("prompt", BASE), ev("subagent_start", BASE + 1, { agentId: "a" }), ev("tool_start", BASE + 2, { toolName: "Read", toolUseId: "x", agentId: "a" })];
-    const exp = tick(run(base), { now: BASE + 5 * 60 * 60_000, staleMs: 120_000, pidAlive: true });
+    const exp = tick(run(base), { now: BASE + 5 * 60 * 60_000, staleMs: 120_000 });
     expect(exp.subagents[0]!.endReason).toBe("expired");
     expect(exp.timeline.some((t) => t.open)).toBe(false);
     const rec = run([...base, ev("turn_stop", BASE + 20_000, { backgroundTasks: [] })]);

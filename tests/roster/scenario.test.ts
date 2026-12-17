@@ -153,8 +153,13 @@ describe("kịch bản: 1 phiên → 4 subagent → 10 subagent song song", () =
     sim.apply(ev("prompt", sim.at(10)));
     for (let i = 0; i < 6; i++) { sim.sub(`g${i}`); sim.tool(`g${i}`, "Read"); sim.apply(ev("tool_end", sim.at(20), { toolName: "Read", toolUseId: `g${i}-${sim.t - 20}`, agentId: `g${i}`, ok: true })); }
     expect(sim.shown("A. 6 subagent đang chạy").r.active).toBe(7);
-    // hook im lặng 21 phút, PID còn sống: subagent hết hạn, phiên stale → không tính là đang chạy
-    const later = tick(sim.s!, { now: sim.t + 21 * 60_000, staleMs: 120_000, pidAlive: true });
+    // hook im lặng 21 phút, PID còn sống: subagent "im lặng" (không tính là đang chạy); phiên giữ nguyên (quyết định cũ: PID sống không stale)
+    const alive = tick(sim.s!, { now: sim.t + 21 * 60_000, staleMs: 120_000, pidAlive: true });
+    const ra = buildRoster([{ ...alive, displayName: "demo" }], [], sim.t + 21 * 60_000);
+    expect(ra.subagentsActive).toBe(0);
+    expect(ra.totals.silent).toBe(6);
+    // PID không rõ: subagent hết hạn sau 20 phút, phiên stale → không còn gì đang chạy
+    const later = tick(sim.s!, { now: sim.t + 21 * 60_000, staleMs: 120_000 });
     const r = buildRoster([{ ...later, displayName: "demo" }], [], sim.t + 21 * 60_000);
     expect(r.subagentsActive).toBe(0);
     expect(r.active).toBe(0);

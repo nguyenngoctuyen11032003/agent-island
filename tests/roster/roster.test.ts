@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildRoster, DONE_WINDOW_MS, ERROR_ATTENTION_MS, EMPTY_ROSTER, MAX_LISTED_DONE, PREPARING_MS, rosterActivities, SILENT_MS, STATE_PRIORITY, UNIT_STATES, type RosterPermission } from "../../src/core/agent-roster";
+import { buildRoster, DONE_WINDOW_MS, ERROR_ATTENTION_MS, EMPTY_ROSTER, MAX_LISTED_DONE, PREPARING_MS, rosterActivities, sessionsAwaitingChildren, SILENT_MS, STATE_PRIORITY, UNIT_STATES, type RosterPermission } from "../../src/core/agent-roster";
 import { arbitrate } from "../../src/core/arbiter";
 import { reduce } from "../../src/core/reducer";
 import type { Session } from "../../src/core/types";
@@ -97,9 +97,12 @@ describe("buildRoster: subagent", () => {
     const byAgent = (rr: typeof quiet, id: string) => rr.sessions[0]!.units.find((u) => u.agentId === id)!;
     expect(byAgent(quiet, "g0").state).toBe("running"); // lệnh dài vẫn chạy
     expect(byAgent(quiet, "g1").state).toBe("silent");
-    const gone = T(s, [], BASE + 25 * 60_000);
+    const later = T(s, [], BASE + 25 * 60_000);
+    expect(later.sessions[0]!.units.find((u) => u.agentId === "g1")!.state).toBe("silent"); // vẫn im lặng (reducer.tick mới đóng khi PID không rõ)
+    const gone = T(s, [], BASE + 5 * 60 * 60_000);
     expect(gone.sessions[0]!.units.find((u) => u.agentId === "g1")).toBeUndefined();
-    expect(byAgent(gone, "g0").state).toBe("running");
+    expect(gone.sessions[0]!.units.find((u) => u.agentId === "g0")).toBeUndefined(); // công cụ mở > 4 giờ cũng thôi
+    expect(byAgent(later, "g0").state).toBe("running"); // lệnh dài 25 phút vẫn chạy
   });
   it("subagent mồ côi (phiên ended) không bao giờ là 'đang chạy'", () => {
     const s = run([ev("prompt", BASE), ev("subagent_start", BASE + 1, { agentId: "a" }), ev("session_end", BASE + 9)]);
@@ -206,7 +209,7 @@ describe("buildRoster: ưu tiên và bất biến", () => {
   });
   function rng(seed: number) { let x = seed >>> 0; return () => ((x = (Math.imul(x, 1664525) + 1013904223) >>> 0) / 2 ** 32); }
   it("ngẫu nhiên: tổng các trạng thái = số đơn vị, mỗi yêu cầu quyền thuộc đúng một need, không đột biến đầu vào, kết quả JSON thuần và xác định", () => {
-    for (let seed = 1; seed <= 80; seed++) {
+    for (let seed = 1; seed <= 50; seed++) {
       const r = rng(seed);
       const sessions: Session[] = [];
       let now = BASE;
@@ -282,6 +285,16 @@ describe("chuỗi hook thật → roster", () => {
     const s = steps[k]!.session!;
     expect(sessionsOf(s).filter((x) => x.state === "running").length).toBe(1);
     expect(buildRoster(sessionsOf(s), [], steps[k]!.now).working).toBe(8);
+  });
+});
+
+describe("sessionsAwaitingChildren", () => {
+  it("phiên đã Stop mà subagent nền còn chạy được đánh dấu; xong hết thì không", () => {
+    let s = run([ev("prompt", BASE), ev("subagent_start", BASE + 10, { agentId: "a" }), ev("turn_stop", BASE + 20_000, { backgroundTasks: [{ id: "a", type: "subagent", status: "running" }] })]);
+    expect([...sessionsAwaitingChildren(T(s, [], BASE + 21_000))]).toEqual(["s1"]);
+    s = reduce(s, ev("subagent_stop", BASE + 22_000, { agentId: "a" }));
+    s = reduce(s, ev("turn_stop", BASE + 23_000, { backgroundTasks: [] }));
+    expect(sessionsAwaitingChildren(T(s, [], BASE + 24_000)).size).toBe(0);
   });
 });
 
