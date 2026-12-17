@@ -60,6 +60,9 @@ async function filled(name: string, n: number): Promise<{ s: InboxStore; ingestM
   return { s, ingestMs };
 }
 
+/** Runner CI (Windows) chậm gấp 3–5 lần máy dev ở phần mã hóa/ghi đĩa: nới hạn riêng của test (đã nhường event loop nên không còn khối đồng bộ quá 60 giây). */
+const HAN_TEST = process.env.CI ? 420_000 : 180_000;
+
 describe("bench hộp thư", () => {
   it("10 000 item trên đĩa (mã hóa cột): truy vấn hộp thư mở trang đầu (100) < 50 ms", async () => {
     const { s, ingestMs } = await filled("q10k", 10_000);
@@ -84,7 +87,7 @@ describe("bench hộp thư", () => {
     expect(pct(counts, 0.95)).toBeLessThan(50);
     expect(s.verifyInvariants()).toEqual([]);
     s.close();
-  }, 180_000);
+  }, HAN_TEST);
 
   it.skipIf(!process.env.INBOX_BENCH)("20 000 item: dựng chỉ mục tìm kiếm RAM, bộ nhớ chỉ mục, purge", async () => {
     const { s, ingestMs } = await filled("s20k", 20_000);

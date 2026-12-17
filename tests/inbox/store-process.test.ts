@@ -61,6 +61,9 @@ async function openDisk(dir: string): Promise<InboxStore> {
  *  worker không trả lời RPC nên vitest báo `[vitest-worker]: Timeout calling "onTaskUpdate"` dù mọi test đều xanh. */
 const nhuongLoop = () => new Promise<void>((r) => setImmediate(r));
 
+/** Runner CI (Windows) chậm gấp 3–5 lần máy dev ở phần mã hóa/ghi đĩa: nới hạn riêng của test (đã nhường event loop nên không còn khối đồng bộ quá 60 giây). */
+const HAN_TEST = process.env.CI ? 420_000 : 180_000;
+
 describe("P2 sập giữa chừng: tiến trình con bị SIGKILL ở điểm ngẫu nhiên", () => {
   it("mọi sự kiện đã ack đều có sau khi mở lại; reconcile hết pending; phát lại (catch-up) cho kết quả như P1", async () => {
     const N = 3000;
@@ -105,7 +108,7 @@ describe("P2 sập giữa chừng: tiến trình con bị SIGKILL ở điểm ng
     }
     console.log(`[P2] số lần kill giữa chừng: ${killedMidway}/4`);
     expect(killedMidway).toBeGreaterThanOrEqual(1);
-  }, 180_000);
+  }, HAN_TEST);
 });
 
 describe("P18 hai tiến trình cùng thư mục dữ liệu (Windows thật)", () => {
