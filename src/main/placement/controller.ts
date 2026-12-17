@@ -72,7 +72,7 @@ export function listDisplays(screen: ScreenLike): DisplayInfo[] {
 
 /** Tính thử, không đụng cửa sổ. */
 export function previewPlacement(screen: ScreenLike, cfg: PlaceConfig, size: WindowSize = ISLAND_WINDOW): PlaceResult | null {
-  return computePlacement({ displays: toPlaceDisplays(screen), choice: cfg.choice, cursor: screen.getCursorScreenPoint(), prefs: cfg.prefs, hotZone: cfg.hotZone, window: size });
+  return computePlacement({ displays: toPlaceDisplays(screen), choice: cfg.choice, cursor: screen.getCursorScreenPoint(), prefs: cfg.prefs, hotZone: cfg.hotZone, window: size, respectWorkAreaTop: process.platform !== "darwin" });
 }
 
 /**

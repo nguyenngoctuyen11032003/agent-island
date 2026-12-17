@@ -80,9 +80,11 @@ export function setIslandTall(_win: BrowserWindow, _s: Settings, _on: boolean): 
 export function positionWindow(win: BrowserWindow, s: Settings) {
   const d = pickDisplay(s);
   const w = WIN_TALL_W;
-  const h = Math.max(WIN_H, Math.min(WIN_TALL_H, d.workArea.y + d.workArea.height - d.bounds.y - 16));
+  // Thanh tác vụ ở mép trên: đặt island dưới nó (workArea.y), không đè lên (A1-06). Mac giữ phủ menu bar/tai thỏ.
+  const y = process.platform === "darwin" ? d.bounds.y : Math.max(d.bounds.y, d.workArea.y);
+  const h = Math.max(WIN_H, Math.min(WIN_TALL_H, d.workArea.y + d.workArea.height - y - 16));
   const x = Math.round(d.bounds.x + (d.bounds.width - w) / 2);
-  win.setBounds({ x, y: d.bounds.y, width: w, height: h });
+  win.setBounds({ x, y, width: w, height: h });
 }
 
 /**
