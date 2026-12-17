@@ -1,0 +1,87 @@
+import { normalizeHook, type HookEnvelope } from "../../adapters/hooks";
+import { normalizeCodex } from "../../adapters/codex";
+import { readOriginator } from "../../adapters/codex-sessions";
+import { arbitrate, nextWake } from "../../core/arbiter";
+import type { Activity } from "../../core/activity";
+import type { Session, SessionView, Snapshot } from "../../core/types";
+import { defaultNotesDir } from "../modules/notes";
+import { layoutFor, pickDisplay } from "../window";
+import { alive, memoOriginator } from "../integrate";
+import { broker, contextBySession, ctx, dnd, modOn, mods, shelf, store, usageTracker } from "./context";
+import { refreshTray } from "./tray";
+
+/** Tên hiển thị: tên tùy chỉnh, thêm hậu tố ngắn khi trùng tên project. */
+export function views(): SessionView[] {
+  const all = store.all().filter((s) => !ctx.settings.hiddenProjects.includes(s.projectName) && !/assistant-cwd/i.test(s.cwd ?? ""));
+  const counts = new Map<string, number>();
+  const nameOf = (s: Session) => ctx.settings.projectNames[s.cwd] || ctx.settings.projectNames[s.projectName] || s.projectName || (s.source === "desktop" ? "Claude Desktop" : s.source === "vscode" ? "VS Code" : "Claude Code");
+  for (const s of all) if (s.state !== "ended") counts.set(nameOf(s), (counts.get(nameOf(s)) ?? 0) + 1);
+  return all.map(({ seen: _seen, ...s }) => {
+    const n = nameOf(s as Session);
+    const context = contextBySession.get(s.id);
+    return { ...s, ...(context !== undefined && s.state !== "ended" ? { context } : {}), displayName: (counts.get(n) ?? 0) > 1 ? `${n} · ${s.id.slice(0, 4)}` : n };
+  });
+}
+
+/** Module Agent đẩy hoạt động theo bảng ưu tiên: chờ=4, xong=2, đang chạy=1. */
+export function agentActivities(): Activity[] {
+  if (!modOn("agents")) return [];
+  const out: Activity[] = [];
+  const vs = views().filter((s) => !s.hidden);
+  for (const s of vs) {
+    if (s.state === "waiting") out.push({ moduleId: "agents", key: `wait:${s.id}`, priority: 4, persistent: true, createdAt: s.lastEventAt, summary: { icon: "agent", text: s.displayName, sub: s.waitingMessage, tone: "wait" }, data: { sessionId: s.id, source: s.source } });
+    if (s.state === "done" && s.doneAt) out.push({ moduleId: "agents", key: `done:${s.id}`, priority: 2, persistent: false, createdAt: s.doneAt, expiresAt: s.doneAt + ctx.settings.collapseSec * 1000 + 500, summary: { icon: "check", text: s.displayName, sub: s.taskTitle, tone: "done" }, data: { sessionId: s.id, source: s.source } });
+  }
+  const running = vs.filter((s) => s.state === "running");
+  if (running.length) out.push({ moduleId: "agents", key: "running", priority: 1, persistent: true, createdAt: Math.min(...running.map((s) => s.turnStartedAt ?? s.startedAt)), summary: { icon: "agent", text: running.length === 1 ? running[0]!.displayName : `${running.length} đang chạy`, sub: running.length === 1 ? running[0]!.currentAction : undefined, tone: "run" }, data: { count: running.length, sources: [...new Set(running.map((s) => s.source))] } });
+  return out;
+}
+
+export function snapshot(): Snapshot {
+  const { settings, glassPreview } = ctx;
+  const { host, assistantMod, ttsMod } = mods;
+  const d = pickDisplay(settings);
+  const now = Date.now();
+  const activities = [...agentActivities(), ...host.allActivities()];
+  const arb = arbitrate({ activities, now, dnd: dnd(), manual: ctx.manualOpen, noticeMs: settings.collapseSec * 1000, dndOwners: host.dndOwners() });
+  return {
+    sessions: modOn("agents") ? views() : [],
+    permissions: settings.approveFromIsland && modOn("agents") ? broker.list() : [],
+    settings: {
+      sound: settings.sound, collapseSec: settings.collapseSec, dnd: dnd(), dndUntil: settings.dndUntil, approveFromIsland: settings.approveFromIsland,
+      language: settings.language, accent: settings.accent, modules: settings.modules, privacy: settings.privacyMode || host.dndRequested(),
+      assistantHotkey: settings.assistantHotkey, hasApiKey: assistantMod.hasKey(), notesDir: settings.notesDir || defaultNotesDir(),
+      focusMinutes: settings.focusMinutes, breakMinutes: settings.breakMinutes,
+      onboarded: settings.onboarded, theme: settings.theme, assistantProvider: settings.assistantProvider, voiceLang: settings.voiceLang, voiceHotkey: settings.voiceHotkey, speak: settings.speak, ttsReady: ttsMod.status().ready, assistantWeb: settings.assistantWeb, bargeIn: settings.bargeIn,
+      openOnHover: settings.openOnHover, passThrough: settings.passThrough, motion: settings.motion, tabOrder: settings.tabOrder, hiddenTabs: settings.hiddenTabs,
+      glass: settings.glass, glassBlur: glassPreview.glassBlur ?? settings.glassBlur, glassTint: glassPreview.glassTint ?? settings.glassTint, glassShine: glassPreview.glassShine ?? settings.glassShine, artTint: settings.artTint,
+      // Cài đặt theo tính năng (settings.features.<ns>) cho tab island đọc trực tiếp.
+      features: settings.features as Record<string, Record<string, unknown>>,
+    },
+    layout: layoutFor(d, settings),
+    desktop: { running: ctx.desktopRunning },
+    arb, usage: modOn("agents") ? usageTracker.list() : [], shelf: shelf.list(), moduleInfo: host.status(), data: host.dataAll(), now,
+  };
+}
+
+export function pushState() {
+  clearTimeout(ctx.sendTimer);
+  ctx.sendTimer = setTimeout(() => {
+    if (alive(ctx.island)) ctx.island.webContents.send("state", snapshot());
+    // Đặt lịch tính lại khi có hoạt động sắp hết hạn / hết bung ngắn.
+    clearTimeout(ctx.wakeTimer);
+    const w = nextWake([...agentActivities(), ...mods.host.allActivities()], Date.now(), ctx.settings.collapseSec * 1000);
+    if (w) ctx.wakeTimer = setTimeout(pushState, Math.max(50, w - Date.now() + 30));
+  }, 30);
+  refreshTray();
+}
+
+export const codexOriginator = memoOriginator((p) => readOriginator(p));
+export function applyEnvelope(env: HookEnvelope) {
+  if (!modOn("agents")) return;
+  // Codex: nhãn nguồn (CLI / VS Code / exec), tóm tắt lệnh và lỗi công cụ theo đúng định dạng của Codex.
+  const ev = env.agent === "codex"
+    ? normalizeCodex(env, { storePrompt: ctx.settings.storePrompt }, codexOriginator((env.payload as Record<string, unknown> | undefined)?.transcript_path))
+    : normalizeHook(env, { storePrompt: ctx.settings.storePrompt });
+  if (ev) store.apply(ev);
+}

@@ -1,0 +1,46 @@
+import { app, ipcMain, shell } from "electron";
+import { focusWindow } from "../../platform";
+import type { Decision } from "../permissions";
+import { setIslandTall } from "../window";
+import { alive } from "../integrate";
+import { saveNote, defaultNotesDir } from "../modules/notes";
+import { broker, ctx, mods, store } from "./context";
+import { snapshot } from "./snapshot";
+import { buildMenu, snooze } from "./tray";
+import { keyboard, openSettings } from "./windows";
+
+/** IPC lõi: island, phiên, quyền, menu, ứng dụng + các module nhỏ (media, pomodoro, ghi chú, clipboard). */
+export function registerCoreIpc() {
+  const h = ipcMain.handle.bind(ipcMain);
+  h("island:hit", (_e, hit: unknown) => { if (typeof hit === "boolean" && alive(ctx.island)) ctx.island.setIgnoreMouseEvents(!hit, { forward: true }); });
+  h("island:pinned", (_e, _pinned: boolean) => {
+    // Esc thu island chỉ khi island đang nhận bàn phím (before-input-event): không chiếm phím Esc của mọi ứng dụng.
+  });
+  h("island:expanded", (_e, open: boolean) => { mods.host.expanded = open; ctx.manualOpen = open; });
+  h("island:keyboard", (_e, take: boolean) => keyboard(take));
+  h("island:tall", (_e, on: unknown) => { if (alive(ctx.island)) setIslandTall(ctx.island, ctx.settings, on === true); });
+  h("state:get", () => snapshot());
+  h("session:focus", async (_e, id: string) => {
+    const s = store.get(id);
+    if (!s) return { ok: false, message: "Phiên không còn tồn tại" };
+    return focusWindow({ pid: s.pid, cwd: s.cwd, projectName: s.projectName, vscode: s.source === "vscode" });
+  });
+  h("session:hide", (_e, id: string) => store.hide(id));
+  h("history:clear", () => store.clearHistory());
+  h("perm:decide", (_e, id: number, d: Decision, opts?: { picked?: unknown; always?: boolean }) =>
+    broker.decide(id, d, { picked: opts?.picked as never, always: opts?.always === true }));
+  h("menu:context", () => buildMenu().popup({ window: alive(ctx.island) ? ctx.island : undefined }));
+  h("app:settings", (_e, hash: unknown) => openSettings(typeof hash === "string" && /^#[a-z]+$/.test(hash) ? hash : ""));
+  h("app:quit", () => app.quit());
+  h("snooze", (_e, m: number) => snooze(m));
+
+  // Module
+  h("media:cmd", (_e, c: unknown) => { if (c === "toggle" || c === "next" || c === "prev") mods.mediaMod.command(c); });
+  h("media:seek", (_e, sec: unknown) => { if (typeof sec === "number") mods.mediaMod.seek(sec); });
+  h("pomodoro:begin", (_e, mode: "focus" | "break" | "timer", minutes: number, label?: string) => mods.pomodoroMod.begin(mode, Math.max(1, Math.min(600, minutes)), label));
+  h("pomodoro:cancel", () => mods.pomodoroMod.cancel());
+  h("notes:save", (_e, text: string) => { try { return { ok: true, file: saveNote(ctx.settings.notesDir, String(text)) }; } catch (e) { return { ok: false, message: (e as Error).message }; } });
+  h("notes:open-dir", () => shell.openPath(ctx.settings.notesDir || defaultNotesDir()));
+  h("clip:copy", (_e, id: number) => mods.clipboardMod.copy(id));
+  h("clip:clear", () => mods.clipboardMod.clear());
+}
