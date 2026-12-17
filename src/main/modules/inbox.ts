@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { app, powerMonitor, safeStorage, shell } from "electron";
+import { app, clipboard, powerMonitor, safeStorage, shell } from "electron";
 import { join } from "node:path";
 import type { InboxCounts, InboxSettings, InboxView } from "../../core/inbox-ipc";
 import type { DeepLink } from "../../core/inbox-types";
@@ -10,10 +10,13 @@ import { createCalendarSource } from "../inbox/sources/calendar";
 import { createWindowsToastSource, type ToastHooks } from "../inbox/sources/windows-toast";
 import type { Source } from "../inbox/source";
 import { InboxStore } from "../inbox/store";
+import { createOtpCopier, type OtpCopier } from "../inbox/otp-copy";
 import type { KeyWrapper } from "../inbox/crypto";
 import { DATA_DIR } from "../paths";
 import { fragmentOf } from "../settings-fragments";
 import inboxFragment from "../settings-fragments/inbox";
+import privFragment from "../settings-fragments/priv";
+import { skipClipHistory } from "./clipboard";
 import { calendarTap } from "./calendar";
 import { profileQuiet, profileScreenShare } from "./profile";
 import type { MainModule, ModuleContext } from "./host";
@@ -99,6 +102,7 @@ function openLink(link: DeepLink): boolean {
 let timer: NodeJS.Timeout | undefined;
 let unsub: Array<() => void> = [];
 let locked = false;
+let copier: OtpCopier | undefined;
 
 export const mainModule: MainModule = {
   id: "inbox",
@@ -133,6 +137,13 @@ export const mainModule: MainModule = {
       },
       openLink,
       openFix: (uri) => { void shell.openExternal(uri).catch(() => { /* bỏ qua */ }); },
+      // M10 (14.4): TTL mã OTP + che khi chia sẻ màn hình lấy từ mảnh cài đặt `priv`; chép mã không vào lịch sử clipboard, tự xóa sau 30 s.
+      otpTtlMin: () => fragmentOf(appCtx.settings, privFragment).otpTtlMin,
+      maskOnShare: () => fragmentOf(appCtx.settings, privFragment).maskOnShare,
+      copyText: (text) => (copier ??= createOtpCopier({
+        clipboard: { readText: () => clipboard.readText(), writeText: (t) => clipboard.writeText(t), clear: () => clipboard.clear() },
+        skipHistory: skipClipHistory,
+      })).copy(text),
     });
     current = { svc, store };
 
@@ -154,6 +165,7 @@ export const mainModule: MainModule = {
     unsub = [];
     inboxTap.agent = undefined;
     calendarTap.reminder = undefined;
+    copier?.flush(); copier = undefined; // đang giữ mã trên clipboard thì xóa ngay (chỉ khi vẫn là mã đó)
     const c = current; current = undefined;
     if (c) { try { await c.svc.stop(); } catch { /* đang tắt */ } try { c.store.close(); } catch { /* đang tắt */ } }
   },
