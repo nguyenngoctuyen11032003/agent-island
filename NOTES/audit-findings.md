@@ -87,3 +87,17 @@ Server nội bộ, PermissionBroker, i18n: đã kiểm, ổn.
 | A7-16 | P2 | prf-icon-btn, aix-pick-btn, aix-think-btn | vùng chạm <44px | `::after` 44px |
 | A7-19 | P2 | a11y.css:37 | forced-colors chưa kiểm bằng mắt | kiểm sau A7-01 |
 | A7-08,10..14,17,18,20 | P3 | icons.tsx, controls/icons, appIcons, FeatureBoundary:19, MediaTab:25, LyricsPanel:109, a11y.css, NOTES/a11y.md | mã chết strokeWidth, icon lệch lưới/trùng, ký tự `⚠ ♪` làm icon, spinner reduced-motion, tài liệu lỗi thời | sửa/gom |
+
+## A5 Trợ lý + launcher
+Markdown không XSS; quyền CLI an toàn (`--tools ""`, `-s read-only`); i18n đủ vi/en.
+
+| Mã | P | file:dòng | Vấn đề | Sửa |
+| --- | --- | --- | --- | --- |
+| A5-01 | P1 | main/index.ts:270; chat-controller.ts:247 | thoát app khi đang stream không hủy tiến trình con | gọi `chat.stop()` ở before-quit |
+| A5-02 | P1 | main/app/actions.ts:20; ipc-assistant.ts:59 | xác nhận `open` tìm mờ lại và mở tệp bất kỳ (kể cả .exe/.bat/.lnk) | lưu path đã xem trước, từ chối đuôi thực thi |
+| A5-03 | P2 | ipc-assistant.ts:49 | `assistant:confirm` chưa gỡ (đường chạy hành động thô, không caller); `assistant:send/stop/history/clear` cũng không caller | xóa handler |
+| A5-04 | P2 | modules/tts.ts:135 | waiter hết hạn không gỡ → lệch âm thanh | splice / id yêu cầu |
+| A5-05 | P2 | assistant/errors.ts:10 | hạn mức nội bộ bị coi là rate_limited; offline không khớp `fetch failed` | thêm mã/regex |
+| A5-06 | P2 | core/voice-intent.ts:11; AssistantView.tsx:322 | giọng "ok/ừ" xác nhận được thẻ `open`/`search` | không cho giọng xác nhận `open`; cụm rõ ràng |
+| A5-07 | P2 | modules/assistant.ts:291 | `send` cũ không hủy lượt trước (mã chết) | xóa cùng A5-03 |
+| A5-08..13 | P3 | assistant.ts:100; voice.ts:186; chat-controller.ts:258; Markdown.tsx:57; styles/launcher.css; launcher.ts | streamApi không timeout, installZip không kiểm ok, `failed` là trạng thái cuối, table thiếu role, launcher cắt dòng, hai đường launcher song song | sửa theo từng dòng |
