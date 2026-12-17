@@ -1,4 +1,6 @@
 import type { FeatureDef } from "../ipc-registry";
+import * as adapters from "./adapters";
+import * as agentx from "./agentx";
 import * as calendar from "./calendar";
 import * as codex from "./codex";
 import * as controls from "./controls";
@@ -10,6 +12,7 @@ import * as peeks from "./peeks";
 import * as profile from "./profile";
 import * as providers from "./providers";
 import * as release from "./release";
+import * as remote from "./remote";
 
 /**
  * Danh sách feature + tiền tố IPC được cấp. File CHUNG: chỉ Phase 0 / người tích hợp sửa.
@@ -27,4 +30,7 @@ export const FEATURES: readonly FeatureDef[] = [
   { id: "ent", prefixes: ["audio:", "game:", "chips:", "study:"], register: ent.register }, // M5
   { id: "profile", prefixes: ["profile:"], register: profile.register }, // M4
   { id: "release", prefixes: ["update:", "platform:"], register: release.register }, // Agent G
+  { id: "adapters", prefixes: ["adapters:"], register: adapters.register }, // M6
+  { id: "remote", prefixes: ["remote:"], register: remote.register }, // M6
+  { id: "agentx", prefixes: ["agentx:"], register: agentx.register }, // M6
 ];

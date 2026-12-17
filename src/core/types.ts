@@ -150,6 +150,8 @@ export interface PermissionView {
   /** Agent và nhãn môi trường của yêu cầu (M6). */
   agent?: import("./agent-types").AgentId;
   envLabel?: string;
+  /** Mốc hook hết giờ (ms UTC); sau mốc này island không còn giữ yêu cầu (M6). */
+  expiresAt?: number;
 }
 
 /** Một mục trên kệ (tham chiếu tệp, không sao chép). */

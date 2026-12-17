@@ -26,12 +26,18 @@ export function registerCoreIpc() {
   h("session:focus", async (_e, id: string) => {
     const s = store.get(id);
     if (!s) return { ok: false, message: "Phiên không còn tồn tại" };
-    return focusWindow({ pid: s.pid, cwd: s.cwd, projectName: s.projectName, vscode: s.source === "vscode" });
+    return focusWindow({ pid: s.pid, cwd: s.cwd, projectName: s.projectName, vscode: s.source === "vscode", title: s.title, envLabel: s.envLabel });
   });
   h("session:hide", (_e, id: string) => store.hide(id));
   h("history:clear", () => store.clearHistory());
-  h("perm:decide", (_e, id: number, d: Decision, opts?: { picked?: unknown; always?: boolean }) =>
-    broker.decide(id, d, { picked: opts?.picked as never, always: opts?.always === true }));
+  h("perm:decide", (_e, id: number, d: Decision, opts?: { picked?: unknown; always?: boolean; alwaysChoice?: unknown }) =>
+    broker.decide(id, d, { picked: opts?.picked as never, always: opts?.always === true, alwaysChoice: opts?.alwaysChoice as never, by: "island" }));
+  // Duyệt hàng loạt: chỉ khi người dùng đã xác nhận (confirm === true); broker kiểm lại từng yêu cầu (không nguy hiểm, không câu hỏi, không bị cắt).
+  h("perm:decideBatch", (_e, ids: unknown, d: unknown, confirm: unknown) => {
+    const ok = Array.isArray(ids) && ids.length <= 100 && ids.every((n) => Number.isInteger(n));
+    if (confirm !== true || (d !== "allow" && d !== "deny") || !ok) return { done: [], skipped: Array.isArray(ids) ? ids.filter((n) => Number.isInteger(n)) : [] };
+    return broker.decideBatch(ids as number[], d, { by: "island" });
+  });
   h("menu:context", () => buildMenu().popup({ window: alive(ctx.island) ? ctx.island : undefined }));
   h("app:settings", (_e, hash: unknown) => openSettings(typeof hash === "string" && /^#[a-z]+$/.test(hash) ? hash : ""));
   h("app:quit", () => app.quit());

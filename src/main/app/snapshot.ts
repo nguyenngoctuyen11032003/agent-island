@@ -1,5 +1,6 @@
-import { normalizeHook, type HookEnvelope } from "../../adapters/hooks";
-import { normalizeCodex } from "../../adapters/codex";
+import type { HookEnvelope } from "../../adapters/hooks";
+import { normalizeEnvelope } from "../../adapters/registry";
+import type { RemoteEnv } from "../../core/agent-types";
 import { readOriginator } from "../../adapters/codex-sessions";
 import { arbitrate, nextWake } from "../../core/arbiter";
 import type { Activity } from "../../core/activity";
@@ -13,6 +14,8 @@ import { noteHidden, profileSnapshot, profileView } from "../modules/profile";
 import type { ArbiterOverrides } from "../../core/profile-types";
 import { fragmentOf } from "../settings-fragments";
 import inboxFragment from "../settings-fragments/inbox";
+import agentsFragment from "../settings-fragments/agents";
+import { hub } from "./agents-hub";
 
 /** Tên hiển thị: tên tùy chỉnh, thêm hậu tố ngắn khi trùng tên project. */
 export function views(): SessionView[] {
@@ -92,11 +95,21 @@ export function pushState() {
 }
 
 export const codexOriginator = memoOriginator((p) => readOriginator(p));
-export function applyEnvelope(env: HookEnvelope) {
+/**
+ * Áp dụng một phong bì hook. `remote` chỉ có khi máy chủ đã xác thực token riêng của môi trường từ xa: nhãn môi trường
+ * LUÔN lấy từ đó (không bao giờ từ phong bì, vì spool cục bộ có thể chứa `envId` tự khai).
+ */
+export function applyEnvelope(env: HookEnvelope, remote?: RemoteEnv) {
   if (!modOn("agents")) return;
+  // Cờ theo agent (Cài đặt › Agent): claude/codex bật sẵn, agent khác mặc định tắt. Id lạ → normalizeEnvelope trả null.
+  const id = env.agent ?? "claude";
+  const flags = fragmentOf(ctx.settings, agentsFragment).adapters as Record<string, boolean>;
+  if (flags[id] === false) return;
   // Codex: nhãn nguồn (CLI / VS Code / exec), tóm tắt lệnh và lỗi công cụ theo đúng định dạng của Codex.
-  const ev = env.agent === "codex"
-    ? normalizeCodex(env, { storePrompt: ctx.settings.storePrompt }, codexOriginator((env.payload as Record<string, unknown> | undefined)?.transcript_path))
-    : normalizeHook(env, { storePrompt: ctx.settings.storePrompt });
-  if (ev) store.apply(ev);
+  const ev = normalizeEnvelope(env, { storePrompt: ctx.settings.storePrompt, resolveOriginator: codexOriginator });
+  if (!ev) return;
+  if (remote) ev.envLabel = remote.label;
+  const prev = ev.type === "turn_stop" ? store.get(ev.sessionId) : undefined;
+  store.apply(ev);
+  if (ev.type === "turn_stop") { const next = store.get(ev.sessionId); if (next) hub.agentx?.onTurnStop(next, ev, prev); }
 }

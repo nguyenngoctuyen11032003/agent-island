@@ -55,12 +55,14 @@ export const modOn = (id: string) => ctx.settings.modules[id] !== false;
 
 export const store = new SessionStore();
 export const broker = new PermissionBroker();
-export const phone = new PhoneLink({ list: () => broker.list(), decide: (id, d) => broker.decide(id, d) }, () => ctx.settings.approveFromIsland && modOn("agents"));
+export const phone = new PhoneLink({ list: () => broker.list(), decide: (id, d, o) => broker.decide(id, d, o) }, () => ctx.settings.approveFromIsland && modOn("agents"), undefined, { allowDanger: () => (ctx.settings.features.agents as { phone?: { allowDanger?: boolean } } | undefined)?.phone?.allowDanger === true });
 export const launcherIndex = new LauncherIndex();
 export const chatStore = new ChatStore(join(DATA_DIR, "conversations.json"));
 export const shelf = new Shelf(join(DATA_DIR, "shelf.json"));
 export const usageTracker = new UsageTracker();
 export const contextBySession = new Map<string, number>();
+/** Lúc status line báo % ngữ cảnh của phiên (để cảnh báo nói đúng độ trễ). */
+export const contextAtBySession = new Map<string, number>();
 export const transcripts = new TranscriptReader();
 /** Feature nghe thay đổi cài đặt (ctx.onSettings): gọi sau mỗi lần lưu. */
 export const settingsListeners = new Set<(next: Settings, prev: Settings) => void>();

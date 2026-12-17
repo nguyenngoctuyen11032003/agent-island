@@ -7,14 +7,17 @@ import type { BackoffPolicy, CatchUpResult, Source, SourceContext } from "../sou
  * Yêu cầu duyệt quyền vẫn đi đường riêng tới island (broker); ở đây chỉ GHI LẠI để không bị mất khi DND/họp.
  */
 export type AgentEvent =
-  | { type: "permission"; sessionId: string; project: string; agent: "claude" | "codex"; tool: string; at: number; requestId?: number }
+  | { type: "permission"; sessionId: string; project: string; agent: string; tool: string; at: number; requestId?: number }
   | { type: "waiting" | "done"; sessionId: string; project: string; agent?: string; at: number };
+
+/** Tên hiển thị theo id agent (M6); `source` cũ ("cli", "vscode"…) rơi về Claude như trước. */
+const AGENT_LABEL: Record<string, string> = { claude: "Claude", codex: "Codex", gemini: "Gemini", cursor: "Cursor", copilot: "Copilot", opencode: "OpenCode", aider: "Aider", cli: "Claude", vscode: "Claude", desktop: "Claude", unknown: "Claude" };
 
 const BACKOFF: BackoffPolicy = { baseMs: 1_000, capMs: 30_000, jitter: "full", resetAfterSuccess: true, honorRetryAfter: false };
 
 export function agentEventToRaw(e: AgentEvent): RawInboxItem {
   const agent = "agent" in e && e.agent ? e.agent : "claude";
-  const label = agent === "codex" ? "Codex" : "Claude";
+  const label = AGENT_LABEL[agent] ?? "Agent";
   const permission = e.type === "permission";
   return {
     sourceId: "agent",

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useKeyboardGrab } from "./keyboard";
 import type { Snapshot } from "../core/types";
-import { PermCard } from "./Notice";
+import { PermQueue, windowActions } from "./permq";
+import { permDefaults } from "./permq/defaults";
 import { UsageRings } from "./UsageRings";
 import { Timeline } from "./Timeline";
 import { elapsed } from "./format";
@@ -99,17 +100,9 @@ export function AgentsTabView({ snap, now, setToast, detailId, setDetailId, agen
   }
   return (
     <>
-      {/* M6-QUEUE: khối thẻ quyền dưới đây do người tích hợp thay bằng <PermQueue …/> của agent queue; giữ nguyên chỗ này. */}
-      {snap.permissions.map((p) => {
-        const owner = snap.sessions.find((x) => x.id === p.sessionId);
-        return (
-          <div key={p.id} className="perm-block">
-            <div className="title">{owner?.displayName ?? "?"}: {p.tool}</div>
-            <PermCard perm={p} />
-          </div>
-        );
-      })}
-      {/* M6-QUEUE-END */}
+      {snap.permissions.length > 0 && (
+        <PermQueue perms={snap.permissions} sessions={snap.sessions} defaults={permDefaults(snap)} now={now} {...windowActions()} />
+      )}
       {banner(insights)}
       <UsageRings usage={snap.usage} now={now} />
       <LaunchBar setToast={setToast} />
