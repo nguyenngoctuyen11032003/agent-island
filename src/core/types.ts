@@ -163,6 +163,8 @@ export interface Snapshot {
   desktop: { running: boolean | null };
   /** Kết quả của trọng tài (đã tính trong main). */
   arb: import("./activity").ArbiterResult;
+  /** Hồ sơ ngữ cảnh hiện tại (M4); thiếu khi module tắt. */
+  profile?: import("./profile-types").ProfileSnapshot;
   moduleInfo: Record<string, ModuleInfo>;
   /** Giới hạn dùng của gói (5 giờ/tuần), từ status line. */
   usage: import("./usage").UsageInfo[];

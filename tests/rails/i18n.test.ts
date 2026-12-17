@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { CORE, NAMESPACES, t } from "../../src/renderer/i18n";
 
-const REQUIRED_NS = ["assistant", "models", "codex", "calendar", "controls", "peeks", "notifications", "media", "updates", "platform", "inbox"];
+const REQUIRED_NS = ["assistant", "models", "codex", "calendar", "controls", "peeks", "notifications", "media", "updates", "platform", "inbox", "profiles"];
 
 describe("i18n gộp", () => {
-  it("có sẵn đủ 11 namespace", () => {
+  it("có sẵn đủ 12 namespace", () => {
     expect(Object.keys(NAMESPACES).sort()).toEqual([...REQUIRED_NS].sort());
   });
 

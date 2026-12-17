@@ -9,6 +9,10 @@ import { layoutFor, pickDisplay } from "../window";
 import { alive, memoOriginator } from "../integrate";
 import { broker, contextBySession, ctx, dnd, modOn, mods, shelf, store, usageTracker } from "./context";
 import { refreshTray } from "./tray";
+import { noteHidden, profileSnapshot, profileView } from "../modules/profile";
+import type { ArbiterOverrides } from "../../core/profile-types";
+import { fragmentOf } from "../settings-fragments";
+import inboxFragment from "../settings-fragments/inbox";
 
 /** Tên hiển thị: tên tùy chỉnh, thêm hậu tố ngắn khi trùng tên project. */
 export function views(): SessionView[] {
@@ -37,13 +41,24 @@ export function agentActivities(): Activity[] {
   return out;
 }
 
+/** Người trong danh sách VIP của hộp thư luôn được qua hồ sơ yên lặng (hoạt động nào mang `person` trùng). */
+const fold = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").toLowerCase().trim();
+function arbOverrides(): ArbiterOverrides {
+  const vips = fragmentOf(ctx.settings, inboxFragment).vipNames;
+  return { allow: vips.map((v) => ({ kind: "person" as const, value: fold(v) })), deny: [] };
+}
+
 export function snapshot(): Snapshot {
   const { settings, glassPreview } = ctx;
   const { host, assistantMod, ttsMod } = mods;
   const d = pickDisplay(settings);
   const now = Date.now();
   const activities = [...agentActivities(), ...host.allActivities()];
-  const arb = arbitrate({ activities, now, dnd: dnd(), manual: ctx.manualOpen, noticeMs: settings.collapseSec * 1000, dndOwners: host.dndOwners() });
+  // M4: hồ sơ ngữ cảnh. Không có hồ sơ (module tắt hoặc người dùng tắt) → trọng tài chạy đúng như trước.
+  const pv = modOn("profile") ? profileView() : undefined;
+  const arb = arbitrate({ activities, now, dnd: dnd(), manual: ctx.manualOpen, noticeMs: settings.collapseSec * 1000, dndOwners: host.dndOwners(), ...(pv ? { profile: pv, overrides: arbOverrides() } : {}) });
+  if (pv) noteHidden("hidden" in arb ? arb.hidden.filter((h) => h.toInbox).length : 0);
+  const profile = pv ? profileSnapshot() : undefined;
   return {
     sessions: modOn("agents") ? views() : [],
     permissions: settings.approveFromIsland && modOn("agents") ? broker.list() : [],
@@ -60,7 +75,7 @@ export function snapshot(): Snapshot {
     },
     layout: layoutFor(d, settings),
     desktop: { running: ctx.desktopRunning },
-    arb, usage: modOn("agents") ? usageTracker.list() : [], shelf: shelf.list(), moduleInfo: host.status(), data: host.dataAll(), now,
+    arb, ...(profile ? { profile } : {}), usage: modOn("agents") ? usageTracker.list() : [], shelf: shelf.list(), moduleInfo: host.status(), data: host.dataAll(), now,
   };
 }
 

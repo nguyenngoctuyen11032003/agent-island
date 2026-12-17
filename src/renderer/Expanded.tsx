@@ -13,6 +13,9 @@ import { FeatureBoundary } from "./FeatureBoundary";
 import { ISLAND_TABS, findTab, type CoreView, type IslandTabDef } from "./tabs-registry";
 import { CORE_DOCK } from "./dock-tabs";
 import { orderTabs, tabVisible } from "../core/prefs";
+import { ProfileBadge } from "./profiles/ProfileBadge";
+import { ProfilePopover } from "./profiles/ProfilePopover";
+import { AftercareSection } from "./profiles/AftercareCards";
 
 /** Trang có sẵn hoặc id của tab đăng ký trong tabs-registry.ts. */
 export type View = CoreView | (string & {});
@@ -26,6 +29,9 @@ export function Expanded({ snap, now, pinned, view, setView, focusSignal, autoLi
 }) {
   const t = useT();
   const [detailId, setDetailId] = useState<string | null>(null);
+  const [profOpen, setProfOpen] = useState(false);
+  const [fgExe, setFgExe] = useState("");
+  const toggleProf = () => { if (!profOpen) void window.island.profile.invoke("foreground").then((x: unknown) => setFgExe(typeof x === "string" ? x : ""), () => setFgExe("")); setProfOpen((v) => !v); };
   const ref = useMeasured(useCallback((h: number) => onHeight(h), [onHeight]));
   const m = snap.settings.modules;
   const on = (id: string) => m[id] !== false;
@@ -82,6 +88,8 @@ export function Expanded({ snap, now, pinned, view, setView, focusSignal, autoLi
           {snap.settings.dnd && <span className="chip"><Icon name="moon" size={11} /> {t("dnd")}</span>}
         </header>
       )}
+      {profOpen && <ProfilePopover now={now} foregroundExe={fgExe} onClose={() => setProfOpen(false)} />}
+      {view === "home" && snap.profile && <AftercareSection onOpenInbox={() => go("inbox")} />}
       <div className="scroll">{body()}</div>
       {toast && <div className="toast" role="status">{toast}</div>}
       <nav className="dock" aria-label="Dock">
@@ -92,6 +100,7 @@ export function Expanded({ snap, now, pinned, view, setView, focusSignal, autoLi
           </button>
         ))}
         <span className="grow" />
+        {snap.profile && <ProfileBadge expanded open={profOpen} onClick={toggleProf} />}
         <button className="dock-btn" onClick={() => { if (pinned) onPin(); void window.island.invoke("app:settings"); }} aria-label={t("settings")} title={t("settings")}><Icon name="gear" size={18} /></button>
         <button className={`dock-btn ${pinned ? "on" : ""}`} onClick={onPin} aria-label={t("pin")} title={pinned ? t("unpin") : t("pin")}><Icon name="pin" size={18} /></button>
       </nav>

@@ -247,6 +247,7 @@ export function createCalendarService(d: ServiceDeps) {
     const items = allItems().filter((x) => x.end > now - PAST_MS);
     const pl = plan(items, now);
     const ms = meetingOf(items, now);
+    latestMeeting.certainty = ms.certainty;
     const staleAfter = Math.max(2, s.refreshMin * 2) * 60_000;
     return {
       calendars: cals.map((c) => {
@@ -636,6 +637,10 @@ let logSink: (m: string) => void = (m) => console.log(`[calendar] ${m}`);
 export function bindCalendar(o: { settings(): CalSettings; onChange(s: CalendarState): void; log(m: string): void }) {
   settingsSource = o.settings; changeSink = o.onChange; logSink = o.log;
 }
+
+/** Mức chắc chắn "đang họp" mới nhất (module hồ sơ M4 đọc, không dựng lại cả trạng thái lịch). */
+const latestMeeting: { certainty: "none" | "possible" | "certain" } = { certainty: "none" };
+export const getMeetingCertainty = (): "none" | "possible" | "certain" => latestMeeting.certainty;
 
 /** Tín hiệu hệ thống do index/module khác cấp (features/calendar.ts nối): hồ sơ yên lặng và mic/camera. */
 const extra = { quiet: (): boolean => false, callActive: (): boolean => false };

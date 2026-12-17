@@ -1,0 +1,41 @@
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+
+const ROOT = join(__dirname, "..", "..", "src", "renderer");
+const css = readFileSync(join(ROOT, "styles", "profiles.css"), "utf8");
+function walk(dir: string, out: string[] = []): string[] {
+  for (const n of readdirSync(dir)) { const p = join(dir, n); if (statSync(p).isDirectory()) walk(p, out); else if (/\.tsx$/.test(n)) out.push(p); }
+  return out;
+}
+const tsx = [...walk(join(ROOT, "profiles")), join(ROOT, "settings-tabs", "profiles.tsx")].map((f) => readFileSync(f, "utf8")).join("\n");
+
+describe("styles/profiles.css", () => {
+  it("mọi lớp .prf-… dùng trong TSX đều có quy tắc CSS", () => {
+    const used = new Set<string>();
+    for (const m of tsx.matchAll(/["'`]([^"'`\n]*\bprf-[^"'`\n]*)["'`]/g)) for (const c of m[1]!.split(/\s+/)) { const mm = /^(prf-[\w-]+)$/.exec(c); if (mm) used.add(mm[1]!); }
+    expect(used.size).toBeGreaterThan(30);
+    const missing = [...used].filter((c) => !new RegExp(`\\.${c}(?![\\w-])`).test(css));
+    // id (prf-pop-h, prf-ov) không phải lớp
+    expect(missing.filter((c) => !["prf-pop-h", "prf-ov"].includes(c))).toEqual([]);
+  });
+  it("tuân thủ quy tắc thiết kế: không chữ gradient, không kính mờ, không viền trái dày, không hoạt ảnh lặp vô hạn", () => {
+    expect(css).not.toMatch(/background-clip:\s*text/);
+    expect(css).not.toMatch(/backdrop-filter/);
+    expect(css).not.toMatch(/border-left:\s*[3-9]px/);
+    expect(css).not.toMatch(/animation:[^;]*infinite/);
+    expect(css).not.toMatch(/transition:\s*all/);
+  });
+  it("có focus ring thấy được, tắt chuyển động khi giảm chuyển động, hỗ trợ tương phản cao, nút tối thiểu 28px", () => {
+    expect(css).toMatch(/:focus-visible[^{]*\{[^}]*outline:\s*2px solid/);
+    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)/);
+    expect(css).toMatch(/@media \(forced-colors: active\)/);
+    expect(css).toMatch(/\.prf-pop \.prf-b[^{]*\{[^}]*min-height:\s*28px/);
+    expect(css).toMatch(/\.prf-icon-btn \{[^}]*width:\s*28px;\s*height:\s*28px/);
+  });
+  it("chống tràn ở island hẹp: popover và chip co theo khung, chữ dài xuống dòng", () => {
+    expect(css).toMatch(/\.prf-pop \{[^}]*max-width:\s*100%/);
+    expect(css).toMatch(/\.prf-chip \{[^}]*max-width:\s*100%/);
+    expect(css).toMatch(/overflow-wrap:\s*anywhere/);
+  });
+});

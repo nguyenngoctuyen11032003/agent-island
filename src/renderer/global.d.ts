@@ -1,7 +1,7 @@
 export {};
 declare global {
   /** Namespace IPC mà preload cho phép (khớp NAMESPACES trong src/main/preload.ts). */
-  type IslandNsName = "chat" | "providers" | "codex" | "calendar" | "controls" | "mirror" | "peeks" | "notif" | "media" | "update" | "platform" | "inbox";
+  type IslandNsName = "chat" | "providers" | "codex" | "calendar" | "controls" | "mirror" | "peeks" | "notif" | "media" | "update" | "platform" | "inbox" | "profile";
   interface IslandNsBridge {
     invoke<T = unknown>(name: string, ...args: unknown[]): Promise<T>;
     on(event: string, cb: (data: any) => void): () => void;

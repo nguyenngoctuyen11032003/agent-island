@@ -15,6 +15,7 @@ import { DATA_DIR } from "../paths";
 import { fragmentOf } from "../settings-fragments";
 import inboxFragment from "../settings-fragments/inbox";
 import { calendarTap } from "./calendar";
+import { profileQuiet, profileScreenShare } from "./profile";
 import type { MainModule, ModuleContext } from "./host";
 import { notifResync, notifTap, validAumid } from "./notifications";
 import { runPs, writeScript } from "./ps";
@@ -122,7 +123,7 @@ export const mainModule: MainModule = {
       saveSettings: (p) => binding?.patchSettings(p) ?? fragmentOf(appCtx.settings, inboxFragment),
       log: (m) => mctx.log(m),
       context: () => ({
-        dnd: dnd(), dndOwners: mods.host.dndOwners(), locked, screenShare: false,
+        dnd: dnd(), dndOwners: mods.host.dndOwners(), quietProfile: profileQuiet(), locked, screenShare: profileScreenShare(),
         fullscreen: !!appCtx.fullscreenWatch?.isFullscreen(),
       }),
       onChanged: (counts: InboxCounts, topPriority: number) => { mctx.setData({ counts, topPriority }); binding?.broadcast("inbox:changed", { counts }); },
