@@ -25,3 +25,22 @@ export function isPrivateClip(r: ClipFormatReader): boolean {
     return true;
   }
 }
+
+/**
+ * Chụp nhanh các định dạng riêng tư NGAY LÚC phát hiện bản copy (đồng bộ), để quyết định sau này (sau khi hỏi ứng dụng ở tiền cảnh,
+ * bất đồng bộ) vẫn dựa trên đúng bản copy đó dù clipboard đã đổi. Không đọc được → bản chụp ném lỗi khi hỏi → `isPrivateClip` coi là riêng tư.
+ */
+export function snapshotClipFormats(r: ClipFormatReader): ClipFormatReader {
+  try {
+    const has = new Map<string, boolean>();
+    for (const f of [...PRIVATE_FORMATS, HISTORY_FORMAT]) has.set(f, r.has(f));
+    let history: { length: number; readUInt32LE(offset: number): number } | undefined;
+    if (has.get(HISTORY_FORMAT)) history = r.readBuffer(HISTORY_FORMAT);
+    return {
+      has: (f) => has.get(f) ?? false,
+      readBuffer: (f) => { if (f === HISTORY_FORMAT && history) return history; throw new Error("định dạng không có trong bản chụp"); },
+    };
+  } catch {
+    return { has: () => { throw new Error("clipboard bận"); }, readBuffer: () => { throw new Error("clipboard bận"); } };
+  }
+}
