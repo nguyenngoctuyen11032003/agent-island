@@ -21,7 +21,8 @@
     "uninstall-hooks": "node dist/main/cli/index.js uninstall-hooks",
     "simulate": "node dist/main/cli/index.js simulate",
     "dist": "npm run build && electron-builder",
-    "icon": "node scripts/make-icon.mjs"
+    "icon": "node scripts/make-icon.mjs",
+    "perf": "npm run build && node scripts/perf-run.mjs"
   },
   "dependencies": {
     "motion": "^12.0.0",

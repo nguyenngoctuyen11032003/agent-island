@@ -34,6 +34,7 @@ import { registerCoreIpc } from "./app/ipc-core";
 import { registerAssistantIpc } from "./app/ipc-assistant";
 import { registerSettingsIpc } from "./app/ipc-settings";
 import { registerShelfIpc } from "./app/ipc-shelf";
+import { startPerfReport } from "./app/perf";
 
 const gotLock = app.requestSingleInstanceLock();
 // Bản thứ hai: thoát ngay (app.quit() không dừng code phía dưới). Bản đang chạy đưa island lên; chỉ mở Cài đặt khi có --settings.
@@ -198,6 +199,7 @@ async function boot() {
   // Lần đầu chạy: mở hướng dẫn làm quen (chạy lại được ở Cài đặt › Nâng cao).
   if (!ctx.settings.onboarded || process.env.AGENT_ISLAND_WELCOME) openSettings("#welcome");
   else if (process.env.AGENT_ISLAND_SETTINGS) openSettings(process.env.AGENT_ISLAND_SETTINGS.startsWith("#") ? process.env.AGENT_ISLAND_SETTINGS : "");
+  startPerfReport(); // chỉ chạy khi có AGENT_ISLAND_PERF_OUT (npm run perf)
 }
 
 if (gotLock) void app.whenReady().then(boot).then(() => setTimeout(prewarmFocus, 4000));
