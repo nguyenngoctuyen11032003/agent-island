@@ -1,0 +1,15 @@
+{
+  "description": "subtitle dài 201",
+  "grants": [
+    "liveActivity.write"
+  ],
+  "input": {
+    "id": "a1",
+    "kind": "status",
+    "title": "Tiêu đề",
+    "expiresIn": 30,
+    "subtitle": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "code": "bad_schema",
+  "field": "subtitle"
+}

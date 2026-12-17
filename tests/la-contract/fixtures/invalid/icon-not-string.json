@@ -1,0 +1,15 @@
+{
+  "description": "icon là số",
+  "grants": [
+    "liveActivity.write"
+  ],
+  "input": {
+    "id": "a1",
+    "kind": "status",
+    "title": "Tiêu đề",
+    "expiresIn": 30,
+    "icon": 7
+  },
+  "code": "bad_icon",
+  "field": "icon"
+}

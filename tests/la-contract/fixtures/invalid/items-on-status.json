@@ -1,0 +1,19 @@
+{
+  "description": "items trên kind không phải list",
+  "grants": [
+    "liveActivity.write"
+  ],
+  "input": {
+    "id": "a1",
+    "kind": "status",
+    "title": "Tiêu đề",
+    "expiresIn": 30,
+    "items": [
+      {
+        "label": "a"
+      }
+    ]
+  },
+  "code": "bad_schema",
+  "field": "items"
+}

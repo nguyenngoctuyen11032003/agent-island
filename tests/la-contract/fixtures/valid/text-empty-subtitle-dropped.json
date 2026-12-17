@@ -1,0 +1,18 @@
+{
+  "description": "subtitle chỉ khoảng trắng coi như vắng",
+  "grants": [
+    "liveActivity.write"
+  ],
+  "input": {
+    "id": "a1",
+    "kind": "status",
+    "title": "Tiêu đề",
+    "expiresIn": 30,
+    "subtitle": "   "
+  },
+  "expect": {
+    "$absent": [
+      "subtitle"
+    ]
+  }
+}

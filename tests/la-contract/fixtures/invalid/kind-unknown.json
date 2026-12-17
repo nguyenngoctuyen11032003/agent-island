@@ -1,0 +1,14 @@
+{
+  "description": "kind lạ",
+  "grants": [
+    "liveActivity.write"
+  ],
+  "input": {
+    "id": "a1",
+    "kind": "banner",
+    "title": "Tiêu đề",
+    "expiresIn": 30
+  },
+  "code": "bad_schema",
+  "field": "kind"
+}

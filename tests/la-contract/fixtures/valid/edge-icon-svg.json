@@ -1,0 +1,14 @@
+{
+  "description": "icon SVG hợp lệ (được tuần tự hóa lại)",
+  "grants": [
+    "liveActivity.write"
+  ],
+  "input": {
+    "id": "a1",
+    "kind": "status",
+    "title": "Tiêu đề",
+    "expiresIn": 30,
+    "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"10\" fill=\"none\" stroke=\"red\"/></svg>"
+  },
+  "expect": {}
+}

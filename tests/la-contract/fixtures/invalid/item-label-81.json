@@ -1,0 +1,19 @@
+{
+  "description": "label mục dài 81",
+  "grants": [
+    "liveActivity.write"
+  ],
+  "input": {
+    "id": "a1",
+    "kind": "list",
+    "title": "Tiêu đề",
+    "expiresIn": 30,
+    "items": [
+      {
+        "label": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    ]
+  },
+  "code": "bad_schema",
+  "field": "items[0].label"
+}

@@ -1,0 +1,15 @@
+{
+  "description": "tone mặc định của progress là run",
+  "grants": [
+    "liveActivity.write"
+  ],
+  "input": {
+    "id": "a1",
+    "kind": "progress",
+    "title": "Tiêu đề",
+    "expiresIn": 30
+  },
+  "expect": {
+    "tone": "run"
+  }
+}

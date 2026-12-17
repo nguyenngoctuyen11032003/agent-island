@@ -1,0 +1,14 @@
+{
+  "description": "title rỗng",
+  "grants": [
+    "liveActivity.write"
+  ],
+  "input": {
+    "id": "a1",
+    "kind": "status",
+    "title": "",
+    "expiresIn": 30
+  },
+  "code": "bad_schema",
+  "field": "title"
+}

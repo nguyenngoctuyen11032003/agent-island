@@ -1,0 +1,13 @@
+{
+  "description": "thiếu kind",
+  "grants": [
+    "liveActivity.write"
+  ],
+  "input": {
+    "id": "a",
+    "title": "x",
+    "expiresIn": 30
+  },
+  "code": "bad_schema",
+  "field": "kind"
+}

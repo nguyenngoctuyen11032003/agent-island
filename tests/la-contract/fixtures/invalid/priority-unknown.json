@@ -1,0 +1,17 @@
+{
+  "description": "priority lạ (không có mức khẩn của hệ thống)",
+  "grants": [
+    "liveActivity.write",
+    "actions.callback",
+    "priority.high"
+  ],
+  "input": {
+    "id": "a1",
+    "kind": "status",
+    "title": "Tiêu đề",
+    "expiresIn": 30,
+    "priority": "urgent"
+  },
+  "code": "bad_schema",
+  "field": "priority"
+}

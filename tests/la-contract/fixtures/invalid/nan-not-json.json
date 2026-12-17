@@ -1,0 +1,15 @@
+{
+  "description": "giá trị không phải JSON: chuỗi dài quá giới hạn nhóm khác",
+  "grants": [
+    "liveActivity.write"
+  ],
+  "input": {
+    "id": "a1",
+    "kind": "progress",
+    "title": "Tiêu đề",
+    "expiresIn": 30,
+    "progress": "NaN"
+  },
+  "code": "bad_schema",
+  "field": "progress"
+}
