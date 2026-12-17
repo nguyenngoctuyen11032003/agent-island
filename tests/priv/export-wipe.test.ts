@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, sep } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { exportData } from "../../src/main/priv/export";
@@ -53,7 +53,8 @@ describe("Xuất dữ liệu", () => {
     const d = dest();
     const r = exportData(sb.env, d, { now: T0, appVersion: "9.9.9", settingsJson });
     expect(r.ok).toBe(true);
-    expect(r.dir && r.dir.startsWith(d)).toBe(true);
+    // So theo đường dẫn thật: trên runner Windows thư mục tạm có thể là tên ngắn (RUNNER~1) còn bản xuất trả tên dài.
+    expect(r.dir && realpathSync.native(r.dir).toLowerCase().startsWith(realpathSync.native(d).toLowerCase())).toBe(true);
     const files = listAll(r.dir!);
     expect(files).toEqual(expect.arrayContaining(["manifest.json", "README.md", "data/settings.json", "data/conversations.json", "data/tasks.json", "data/focus.json", "data/shelf.json", "data/perm-rules.json", "data/perm-log__decisions.ndjson", "data/phone-log.ndjson"]));
     // không tệp nào của bí mật/đệm/kỹ thuật được sao chép
