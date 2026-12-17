@@ -4,7 +4,8 @@
  * Chữ thô (raw.title/body) chỉ sống trong hàm normalize: kết quả chỉ chứa chữ đã redact/cắt, hoặc rỗng nếu nhạy cảm.
  */
 import { detectOtp, fold } from "./notif-rules";
-import { redact, shorten } from "./redact";
+import { detectOtp as findOtp } from "./otp-detect";
+import { redactWithReport, shorten } from "./redact";
 import { CHANNEL_RANK } from "./inbox-types";
 import type {
   CaptureChannel, ConversationKind, DeepLink, InboxItem, InboxKind, ItemState, RawInboxItem, Sensitivity,
@@ -153,9 +154,11 @@ export interface ClassifyOptions {
 export function classifySensitivity(text: string, opts: ClassifyOptions = {}): Sensitivity {
   const s = fold(text).slice(0, 4000);
   if (!s) return "none";
-  if (detectOtp(text) !== undefined || OTP_WORDS.test(s)) return "otp";
-  if (CRED_WORDS.test(s) || redact(text) !== text) return "credential";
-  if (BANK_WORDS.test(s) || ACCOUNT.test(s) || ((BANK_TXN.test(s) || BANK_BRANDS.test(s)) && MONEY.test(s))) return "bank";
+  // Loại bí mật mà redact() tìm thấy (không chứa giá trị). Thẻ/số tài khoản thuộc nhóm "bank", OTP thuộc nhóm "otp"; còn lại là thông tin đăng nhập.
+  const kinds = new Set(redactWithReport(text).hits.map((h) => h.kind));
+  if (detectOtp(text) !== undefined || kinds.has("otp") || OTP_WORDS.test(s)) return "otp";
+  if (CRED_WORDS.test(s) || [...kinds].some((k) => k !== "card" && k !== "bank-account")) return "credential";
+  if (kinds.has("card") || kinds.has("bank-account") || BANK_WORDS.test(s) || ACCOUNT.test(s) || ((BANK_TXN.test(s) || BANK_BRANDS.test(s)) && MONEY.test(s))) return "bank";
   for (const m of text.matchAll(CARD)) if (luhnValid(m[0].replace(/\D/g, ""))) return "bank";
   if (HEALTH_WORDS.test(s)) return "health";
   for (const k of opts.sensitiveKeywords ?? []) {
@@ -223,11 +226,22 @@ export interface NormalizedItem {
 }
 
 export type NormalizeResult =
-  | { ok: true; item: NormalizedItem; /** Mã OTP: CHỈ giữ trong RAM, không ghi DB/log. */ secret?: { code: string; until: number } }
+  | { ok: true; item: NormalizedItem; /** Mã OTP: CHỈ giữ trong RAM, không ghi DB/log. `issuer` = nơi gửi nếu suy ra được (không bịa). */ secret?: { code: string; until: number; issuer?: string } }
   | { ok: false; code: RejectCode };
 
 const KINDS = new Set<InboxKind>(["message", "mention", "email", "invite", "reminder", "agent", "system", "missed-call"]);
 const CONV_KINDS = new Set<ConversationKind>(["dm", "group", "channel", "thread", "email-thread", "calendar", "agent-session", "unknown"]);
+
+/** Nguồn logic KHÔNG phải là nơi gửi (kênh chung): không dùng làm tên "Mã xác thực từ …". */
+const GENERIC_APPS = new Set(["windows-toast", "browser", "mail", "system", "agent", "calendar", "internal", "phone-link"]);
+/** Gợi ý nơi gửi cho OTP: tên người gửi do nguồn khai > tên ứng dụng dễ đọc. Không có thì để otp-detect đọc từ chữ ("từ X"). Không bịa. */
+function senderHint(raw: RawInboxItem, logical: string): string | undefined {
+  const name = raw.senderName?.trim();
+  if (name) return name;
+  if (GENERIC_APPS.has(logical)) return undefined;
+  const label = sourceLabel(logical);
+  return /^[\p{L}\p{N} .&-]{2,30}$/u.test(label) ? label : undefined;
+}
 
 export function normalize(raw: RawInboxItem, opts: NormalizeOptions): NormalizeResult {
   if (typeof raw.sourceId !== "string" || !raw.sourceId.trim()) return { ok: false, code: "bad-source" };
@@ -280,7 +294,9 @@ export function normalize(raw: RawInboxItem, opts: NormalizeOptions): NormalizeR
   if (conversation && !sensitive && raw.conversationTitle?.trim()) conversation.title = shorten(raw.conversationTitle, TITLE_MAX);
 
   const ttl = opts.codeTtlMs ?? CODE_TTL_MS;
-  const code = sensitivity === "otp" ? detectOtp(fullText) : undefined;
+  // Mã + nơi gửi. Bộ nhận diện chặt (otp-detect.ts) trước; nếu nó không thấy mà bộ cũ (notif-rules) thấy thì vẫn giữ mã (hành vi cũ), không có nơi gửi.
+  const strict = sensitivity === "otp" ? findOtp(fullText, senderHint(raw, logicalSource)) : null;
+  const code = strict?.code ?? (sensitivity === "otp" ? detectOtp(fullText) : undefined);
   const item: NormalizedItem = {
     id, sourceId: raw.sourceId, logicalSource, route, channel: raw.channel, kind: raw.kind, receivedAt, capturedAt: opts.now,
     futureClamped: raw.receivedAt > limit, textNorm, dedupeKey,
@@ -303,7 +319,7 @@ export function normalize(raw: RawInboxItem, opts: NormalizeOptions): NormalizeR
   }
   if (conversation) item.conversation = conversation;
   if (raw.hintPriority !== undefined && [0, 1, 2, 3, 4].includes(raw.hintPriority)) item.hintPriority = raw.hintPriority;
-  return code ? { ok: true, item, secret: { code, until: receivedAt + ttl } } : { ok: true, item };
+  return code ? { ok: true, item, secret: { code, until: receivedAt + ttl, ...(strict?.issuer ? { issuer: strict.issuer } : {}) } } : { ok: true, item };
 }
 
 // ---------------------------------------------------------------- gộp trùng (mục 6.3)

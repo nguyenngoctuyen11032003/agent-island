@@ -13,10 +13,19 @@ import { redact } from "../core/redact";
 
 const MAX_LINE = 4000;
 
+/**
+ * Lọc một dòng trước khi ghi log (M10): che khóa/token/mật khẩu/thẻ/IBAN/STK/mã OTP/URL DB/khóa riêng, cả email và số điện thoại
+ * (`pii: true`), rồi mới rút đường dẫn home và cắt dài (cắt SAU khi che để không bao giờ để lại nửa khóa ở chỗ cắt).
+ * Lỗi bất ngờ khi lọc → trả hằng số thay vì dòng gốc (thất bại thì đóng, không rò).
+ */
 export function sanitizeForLog(text: string, home: string = homedir()): string {
-  let s = redact(String(text));
-  if (home) s = s.split(home).join("~");
-  return s.length > MAX_LINE ? s.slice(0, MAX_LINE - 1) + "…" : s;
+  try {
+    let s = redact(String(text), { pii: true });
+    if (home) s = s.split(home).join("~");
+    return s.length > MAX_LINE ? s.slice(0, MAX_LINE - 1) + "…" : s;
+  } catch {
+    return "[không lọc được nội dung log]";
+  }
 }
 
 export interface RotatingLogOptions { maxBytes?: number; keep?: number; home?: string; now?: () => number; name?: string }

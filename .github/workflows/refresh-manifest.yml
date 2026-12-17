@@ -1,0 +1,45 @@
+# Làm mới hạn dùng của latest.json (manifest cập nhật v2 có `expiresAt` ≤ 90 ngày; quá hạn thì MỌI app báo "expired").
+# Đề xuất của sec-update (NOTES/sec-update.md mục 1b), do sec-supply áp dụng. Cần scripts/make-update-manifest.mjs có `--refresh`
+# (nhánh feat/sec-update). Không có secret UPDATE_SIGNING_KEY thì bỏ qua: manifest chưa ký không có hạn để làm mới.
+# Ký lại bằng khóa CHÍNH; KHÔNG đặt khóa phụ vào secret này trừ lúc xoay khóa (docs/releases/SIGNING.md).
+name: refresh-manifest
+
+on:
+  schedule:
+    - cron: "0 3 5 * *" # ngày 5 mỗi tháng
+  workflow_dispatch: {}
+
+permissions: {}
+
+concurrency:
+  group: refresh-manifest
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    name: Làm mới latest.json của bản mới nhất
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24"
+      - name: Làm mới latest.json
+        shell: bash
+        run: |
+          if [ -z "$UPDATE_SIGNING_KEY" ]; then echo "Thiếu UPDATE_SIGNING_KEY: bỏ qua (manifest chưa ký không cần làm mới)"; exit 0; fi
+          tag=$(gh release view --json tagName -q .tagName)
+          mkdir -p release && cd release
+          gh release download "$tag" --pattern latest.json --clobber
+          node ../scripts/make-update-manifest.mjs --refresh latest.json --valid-days 60
+          cd ..
+          node scripts/release-check.mjs --manifest release/latest.json
+          gh release upload "$tag" release/latest.json --clobber

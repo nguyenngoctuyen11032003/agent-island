@@ -287,8 +287,15 @@ describe("phân loại nhạy cảm (P12 phần phân loại)", () => {
   });
   it("OTP: mã chỉ trả ra riêng (RAM), có hạn 10 phút", () => {
     const r = normalize(raw({ body: "Mã OTP: 482913" }), { now: NOW });
-    expect(r.ok && r.secret).toEqual({ code: "482913", until: NOW + 600_000 });
+    // issuer = người gửi do nguồn khai (fixture "Nguyễn Văn An"); M10: có nơi gửi thì trả kèm, không có thì để trống.
+    expect(r.ok && r.secret).toEqual({ code: "482913", until: NOW + 600_000, issuer: "Nguyễn Văn An" });
     expect(r.ok && r.item.sensitiveUntil).toBe(NOW + 600_000);
+    const anon = normalize(raw({ body: "Mã OTP: 482913", senderName: undefined, senderHandle: undefined }), { now: NOW });
+    expect(anon.ok && anon.secret).toEqual({ code: "482913", until: NOW + 600_000, issuer: "Zalo" }); // không có người gửi → tên ứng dụng
+    const generic = normalize(raw({ body: "Mã OTP: 482913", senderName: undefined, senderHandle: undefined, routeHint: undefined, sourceId: "windows-toast" }), { now: NOW });
+    expect(generic.ok && generic.secret).toEqual({ code: "482913", until: NOW + 600_000 }); // kênh chung: không bịa nơi gửi
+    const ttl = normalize(raw({ body: "Mã OTP: 482913" }), { now: NOW, codeTtlMs: 3 * 60_000 });
+    expect(ttl.ok && ttl.secret?.until).toBe(NOW + 180_000);
     const plain = normalize(raw(), { now: NOW });
     expect(plain.ok && plain.secret).toBeUndefined();
     expect(plain.ok && plain.item.aiEligible).toBe(true);

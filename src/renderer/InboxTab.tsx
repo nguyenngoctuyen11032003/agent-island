@@ -11,6 +11,7 @@ import { ItemRow, rowDomId, rowHeightFor } from "./inbox/ItemRow";
 import { isFieldTarget, keyAction, moveSelection } from "./inbox/keys";
 import { MissedCard } from "./inbox/MissedCard";
 import { MoreMenu } from "./inbox/MoreMenu";
+import { OtpStrip } from "./inbox/OtpStrip";
 import { canSnooze, flattenGroups, groupByConversation, matchesFilter, primaryAction, type FlatRow } from "./inbox/model";
 import { useInbox } from "./inbox/useInbox";
 import { VirtualList, type VirtualListHandle } from "./inbox/VirtualList";
@@ -168,6 +169,8 @@ export function InboxTab({ now, setToast, focusSignal }: IslandTabProps) {
       </div>
 
       <span className="inb-sr" role="status" aria-live="polite" aria-atomic="true">{counts && counts.unread > 0 ? t("badge", { n: counts.unread }) : ""}</span>
+
+      <OtpStrip onToast={setToast} />
 
       <HealthStrip health={data.health} now={now} onToast={setToast} />
 

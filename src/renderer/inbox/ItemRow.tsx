@@ -23,7 +23,7 @@ export const ItemRow = memo(function ItemRow({ row, index, setSize, selected, ex
   const x = row.item;
   const g = row.group;
   const tone = priorityTone(row.type === "group" ? g.topPriority : x.priority);
-  const title = displayTitle(x, (source) => t("fromSource", { source }));
+  const title = displayTitle(x, (source) => t("fromSource", { source }), (n) => (n ? t("otpFrom", { n }) : t("otp")));
   const preview = displayPreview(x);
   const r = relTime(x.receivedAt, now);
   const ago = r.n === undefined ? t("now") : t(r.unit === "min" ? "minAgo" : r.unit === "hour" ? "hourAgo" : "dayAgo", { n: r.n });

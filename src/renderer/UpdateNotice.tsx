@@ -25,6 +25,14 @@ const ERR: Record<string, Key> = {
   "bad-key": "updates.errKey",
   "hash-mismatch": "updates.errHash",
   "size-mismatch": "updates.errSize",
+  "replay": "updates.errReplay",
+  "expired": "updates.errExpired",
+  "bad-validity": "updates.errValidity",
+  "clock-skew": "updates.errClock",
+  "scheme-downgrade": "updates.errScheme",
+  "unsupported-scheme": "updates.errSchemeNew",
+  "rollback-unavailable": "updates.errRollback",
+  cancelled: "updates.errOther",
 };
 
 export function noticeModel(s: UpdateStatusView): NoticeModel {
@@ -80,6 +88,7 @@ export function UpdateNotice({ status, t, lang, onAction, compact }: UpdateNotic
             <div className="upd-sub">{t("updates.size")}: {formatBytes(status.size)}{status.releasedAt ? ` · ${new Date(status.releasedAt).toLocaleDateString(lang)}` : ""}</div>
           )}
           {!compact && sig && <div className={`upd-sub upd-sig ${sig === "valid" ? "ok" : ""}`}>{t(sig === "valid" ? "updates.sigValid" : "updates.sigNone")}</div>}
+          {!compact && (status.state === "available" || status.state === "ready") && status.warnings?.includes("legacy-scheme") && <div className="upd-sub upd-sig">{t("updates.sigLegacy")}</div>}
           {!compact && (status.state === "up-to-date" || status.state === "no-release") && (
             <div className="upd-sub">{t("updates.checkedAt")} {new Date(status.checkedAt).toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" })}</div>
           )}

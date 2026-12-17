@@ -11,3 +11,10 @@ agent-island-update*
 
 # Kết quả npm run perf
 perf-result.json
+
+# Khóa ký / báo cáo cục bộ (M10)
+*.pem
+*.key
+agent-island-*.pem
+/sbom
+license-report.json

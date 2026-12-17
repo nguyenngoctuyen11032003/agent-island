@@ -58,6 +58,9 @@ export interface PairController {
   readonly server: PhoneServer | null;
 }
 
+/** Chu kỳ nhận diện lại loại mạng (người dùng có thể đổi Riêng↔Công cộng mà IP không đổi). Chỉ chạy khi cổng đang cần mở. */
+export const NET_RECHECK_MS = 120_000;
+
 const randomPort = () => 49152 + Math.floor(Math.random() * (65000 - 49152));
 
 export function createPairController(deps: PairControllerDeps): PairController {
@@ -76,6 +79,7 @@ export function createPairController(deps: PairControllerDeps): PairController {
   let chain: Promise<void> = Promise.resolve();
   let timer: NodeJS.Timeout | undefined;
   let lastAddr = "";
+  let lastNetAt = 0;
 
   const resolved = () => {
     const s = deps.settings();
@@ -133,16 +137,23 @@ export function createPairController(deps: PairControllerDeps): PairController {
       // Nạp/tạo chứng chỉ khi chưa có, IP đổi, hoặc sắp hết hạn (điện thoại sẽ cảnh báo lại khi chứng chỉ đổi).
       const stale = !tls || !tls.ok || tlsFor !== r.address || tls.notAfter - now < CERT_RENEW_BEFORE_DAYS * 86_400_000;
       if (stale) { tls = loadTls({ files: deps.files, ip: r.address, now }); tlsFor = r.address; }
-      if (r.address !== lastAddr) {
-        lastAddr = r.address;
-        void netCat(r.iface.name).then((c) => { publicNet = c === "public" ? true : c === "unknown" ? undefined : false; emitIfChanged(); }).catch(() => {});
-      }
+      if (r.address !== lastAddr) { lastAddr = r.address; lastNetAt = 0; }
+    } else {
+      lastAddr = "";
+      lastNetAt = 0; // tắt/mất giao diện: lần bật sau nhận diện lại từ đầu
     }
 
     const pairedDevices = core.listDevices().filter((d) => !d.revoked).length;
     const pairingOpen = !!core.pairingState(now).code;
     const want = shouldListen({ enabled: s.enabled, tlsOk: !!tls?.ok, addressOk: r.ok, pairedDevices, pairingOpen });
     const key = r.ok && tls?.ok ? `${r.address}|${tls.fingerprint}` : "";
+
+    // Cảnh báo mạng Công cộng phải đúng LÚC NÀY: nhận diện khi vừa chọn giao diện, rồi nhận diện lại định kỳ khi cổng đang cần mở
+    // (người dùng có thể đổi Riêng ↔ Công cộng mà IP không đổi). Tắt tính năng thì không chạy lệnh nào.
+    if (s.enabled && r.ok && (lastNetAt === 0 || (want && (now - lastNetAt >= NET_RECHECK_MS || now < lastNetAt)))) {
+      lastNetAt = now;
+      void netCat(r.iface.name).then((c) => { publicNet = c === "public" ? true : c === "unknown" ? undefined : false; emitIfChanged(); }).catch(() => {});
+    }
 
     if (server && (!want || serverKey !== key || !server.listening)) await stopServer();
     if (!server && want && r.ok && tls?.ok) {

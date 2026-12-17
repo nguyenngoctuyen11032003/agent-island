@@ -16,7 +16,8 @@ import { bindPlacement, createIslandPlacement } from "./placement";
 import { publishDisplays } from "./features/place";
 import { registerFeatures } from "./ipc-registry";
 import { FEATURES } from "./features";
-import { configureMediaPermissions } from "./features/controls";
+import { installSecurity } from "./security/install";
+import { runCleanupIfRequested } from "./cleanup-cli";
 import { releaseLog } from "./features/release";
 import { handleSecondInstance } from "./single-instance";
 import { attachRendererRecovery } from "./crash-recovery";
@@ -36,7 +37,7 @@ import type { ServerHandlers } from "./server";
 import type { RemoteEnv } from "../core/agent-types";
 import { decisionOutput } from "../core/permission-info";
 import { buildMenu, createTrayIcon } from "./app/tray";
-import { hookJsSource, openSettings, rendererUrl } from "./app/windows";
+import { DEV_UI, hookJsSource, openSettings, rendererUrl } from "./app/windows";
 import { registerHotkeys } from "./app/hotkeys";
 import { applySettings, sanitize, syncBackground } from "./app/settings-apply";
 import { endDeadCodexSessions, enrich } from "./app/enrich";
@@ -52,16 +53,14 @@ import { createPointerWatch } from "./app/pointer-watch";
 import { createAppScheduling } from "./app/schedule";
 
 let laWire: { handleArgv(argv: readonly string[]): void } | undefined;
-const gotLock = app.requestSingleInstanceLock();
+// Trình gỡ NSIS gọi exe với cờ dọn hook: làm xong rồi thoát, TRƯỚC khóa một-bản (bản đang chạy không được chặn việc gỡ hook).
+const cleanupRun = runCleanupIfRequested(process.argv);
+const gotLock = cleanupRun ? false : app.requestSingleInstanceLock();
 // Bản thứ hai: thoát ngay (app.quit() không dừng code phía dưới). Bản đang chạy đưa island lên; chỉ mở Cài đặt khi có --settings.
-if (!gotLock) app.exit(0);
+if (!gotLock && !cleanupRun) app.exit(0);
 app.on("second-instance", (_e, argv) => { laWire?.handleArgv(argv); handleSecondInstance(cleanArgv(argv), { island: () => ctx.island, openSettings: () => openSettings() }); });
-// Không cửa sổ nào được điều hướng sang trang khác (ví dụ thả file vào island) hay mở cửa sổ mới.
-app.on("web-contents-created", (_e, wc) => {
-  // Cho phép tải lại chính trang đó (ErrorBoundary, vite HMR); chặn mọi trang khác (file thả vào, liên kết).
-  wc.on("will-navigate", (e, url) => { if (url.split("#")[0] !== wc.getURL().split("#")[0]) e.preventDefault(); });
-  wc.setWindowOpenHandler(() => ({ action: "deny" }));
-});
+// M10 / 14.6: bọc ipcMain (kiểm nguồn), quyền trình duyệt, điều hướng, window.open, webview, tải xuống. PHẢI chạy trước initModules() và mọi ipcMain.handle.
+const sec = installSecurity({ dev: DEV_UI, log: (m) => releaseLog().write("warn", m), controlsOn: () => ctx.settings.modules.controls === true });
 // Bản chạy từ mã nguồn dùng AppUserModelID riêng: nếu trùng với bản đã cài, Windows ghép nút thanh tác vụ vào
 // shortcut của bản cài (Start Menu) và hiện icon cũ của nó thay vì icon cửa sổ hiện tại.
 app.setAppUserModelId(app.isPackaged ? "vn.ics.agent-island" : "vn.ics.agent-island.dev");
@@ -169,10 +168,7 @@ async function boot() {
     console.error("Không mở được server cục bộ:", (e as Error).message);
   }
 
-  // Mic: chỉ cửa sổ island (nút mic) và Cài đặt (nút "Thử mic") được xin; renderer chỉ mở mic khi bạn bấm.
-  const micOk = (wc: Electron.WebContents | null) => !!wc && ((!!ctx.island && wc === ctx.island.webContents) || (!!ctx.settingsWin && !ctx.settingsWin.isDestroyed() && wc === ctx.settingsWin.webContents));
-  // Camera (Gương) chỉ khi module Điều khiển bật; micro giữ nguyên như trước (giọng nói, barge-in, "Thử mic").
-  configureMediaPermissions(session.defaultSession, micOk, () => ctx.settings.modules.controls === true);
+  // Quyền micro/camera/clipboard do security/install.ts quyết định (chỉ island + Cài đặt, trang của app).
   mods.voiceMod.cleanTemp();
   // Giữ bản hook.js đã cài luôn là bản mới nhất của app (chỉ khi đã từng cài).
   try { const t = join(DATA_DIR, "hook.js"); if (existsSync(t)) copyFileSync(hookJsSource(), t); } catch { /* bỏ qua */ }
@@ -253,7 +249,7 @@ async function boot() {
   laWire?.handleArgv(process.argv);
   wireTools(); // M8: nối Launcher/ghi chú/việc/nhắc (cấu hình phải sẵn trước khi feature đăng ký)
   ctx.featureStatus = await registerFeatures(FEATURES, {
-    ipc: ipcMain, settings: () => ctx.settings, host: mods.host, log,
+    ipc: ipcMain, settings: () => ctx.settings, host: mods.host, log, trust: sec.trust,
     onSettings: (cb) => { settingsListeners.add(cb); return () => { settingsListeners.delete(cb); }; },
     sendIsland: (ch, d) => safeSend(ctx.island, ch, d),
     broadcast: (ch, d) => { for (const w of BrowserWindow.getAllWindows()) safeSend(w, ch, d); },

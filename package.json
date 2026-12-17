@@ -26,7 +26,11 @@
     "simulate": "node dist/main/cli/index.js simulate",
     "dist": "npm run build && electron-builder",
     "icon": "node scripts/make-icon.mjs",
-    "perf": "npm run build && node scripts/perf-run.mjs"
+    "perf": "npm run build && node scripts/perf-run.mjs",
+    "audit:prod": "node scripts/audit-gate.mjs --omit dev --level high",
+    "audit:electron": "node scripts/audit-gate.mjs --only electron --level high --report",
+    "licenses": "node scripts/check-licenses.mjs",
+    "sbom": "node scripts/sbom.mjs --out sbom/agent-island.runtime.cdx.json"
   },
   "dependencies": {
     "motion": "^12.0.0",

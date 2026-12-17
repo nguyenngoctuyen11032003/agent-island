@@ -8,9 +8,9 @@ declare global {
     | { state: "checking"; current: string }
     | { state: "up-to-date"; current: string; checkedAt: number; refused?: "downgrade" | "prerelease" | "invalid-current" }
     | { state: "no-release"; current: string; checkedAt: number }
-    | { state: "available"; current: string; checkedAt: number; version: string; notes?: string; releasedAt?: string; size: number; signature: UpdateSignature }
+    | { state: "available"; current: string; checkedAt: number; version: string; notes?: string; releasedAt?: string; size: number; signature: UpdateSignature; scheme?: 1 | 2; warnings?: Array<"legacy-scheme"> }
     | { state: "downloading"; current: string; version: string; received: number; total: number }
-    | { state: "ready"; current: string; version: string; signature: UpdateSignature }
+    | { state: "ready"; current: string; version: string; signature: UpdateSignature; scheme?: 1 | 2; warnings?: Array<"legacy-scheme"> }
     | { state: "installing"; current: string; version: string }
     | { state: "error"; current: string; code: string; message: string; canRetryDownload?: boolean };
 
@@ -25,6 +25,7 @@ declare global {
     signedFeed: boolean;
     /** Khóa công khai kiểm chữ ký: chưa điền / hợp lệ / đã điền nhưng hỏng (khi đó mọi bản cập nhật bị từ chối). */
     updateKey: "not-configured" | "configured" | "invalid";
+    updateBackupKey: boolean;
     autostart: { wanted: boolean; actual: boolean | null; inSync: boolean; error?: string };
   }
 
@@ -36,6 +37,7 @@ declare global {
         download(): Promise<UpdateStatusView>;
         install(): Promise<UpdateStatusView>;
         dismiss(): Promise<UpdateStatusView>;
+        reinstall(): Promise<UpdateStatusView>;
       };
       events: { status: UpdateStatusView };
     };

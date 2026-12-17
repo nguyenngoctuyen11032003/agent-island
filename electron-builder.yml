@@ -11,6 +11,28 @@ extraResources:
   - from: build/tray
     to: tray
 asar: true
+# CLI `island` chạy bằng Node hệ thống (fuse RunAsNode TẮT) nên cần các tệp này ngoài app.asar.
+asarUnpack:
+  - dist/main/cli/island*.js
+  - dist/main/core/m9-types.js
+# Electron Fuses (M10, Prompt 14.2): lật cờ nhị phân trong .exe NGAY TRƯỚC khi ký. Kiểm bằng
+# `npx @electron/fuses read --app "release/win-unpacked/Agent Island.exe"`; test: tests/supply/fuses.test.ts.
+# Giải thích từng cờ + xung đột đã biết (CLI island, trình gỡ NSIS): NOTES/sec-supply.md.
+electronFuses:
+  # TẮT: ELECTRON_RUN_AS_NODE không còn biến .exe thành Node tùy ý (kẻ xấu chạy mã bằng exe đã ký).
+  runAsNode: false
+  # TẮT: NODE_OPTIONS / NODE_EXTRA_CA_CERTS không tác động được vào app.
+  enableNodeOptionsEnvironmentVariable: false
+  # TẮT: --inspect, --inspect-brk và SIGUSR1 không mở bộ gỡ lỗi của tiến trình chính.
+  enableNodeCliInspectArguments: false
+  # BẬT: chỉ nạp mã từ app.asar (không có thư mục app/ đứng trước để thay mã).
+  onlyLoadAppFromAsar: true
+  # BẬT: kiểm băm toàn vẹn app.asar (Windows, Electron >= 30); electron-builder ghi băm vào tài nguyên .exe.
+  enableEmbeddedAsarIntegrityValidation: true
+  # BẬT: cookie của Chromium mã hóa bằng khóa hệ điều hành (app không dùng cookie đăng nhập nên không mất gì).
+  enableCookieEncryption: true
+  # Renderer nạp bằng file:// (pathToFileURL trong src/main/app/windows.ts). Giá trị chọn sau khi THỬ: xem NOTES.
+  grantFileProtocolExtraPrivileges: true
 win:
   target: nsis
   # Sinh lại bằng: npm run icon (scripts/make-icon.mjs, có lớp 256×256).

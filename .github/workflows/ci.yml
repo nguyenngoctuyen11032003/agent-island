@@ -1,4 +1,6 @@
 # CI: typecheck + test + build trên Windows cho mọi PR và mỗi lần đẩy lên main (Phase 0, Agent G mở rộng: matrix Node).
+# M10 (sec-supply): thêm job `supply` — npm audit, kiểm giấy phép phụ thuộc, SBOM CycloneDX. Actions ghim theo SHA commit
+# (ghi tag ở comment; Dependabot github-actions tự đề xuất bản mới).
 name: CI
 
 on:
@@ -26,10 +28,11 @@ jobs:
     # Không đặt ELECTRON_SKIP_BINARY_DOWNLOAD: tests/assistant.test.ts nạp module import "electron",
     # mà electron/index.js báo lỗi ngay khi thiếu binary.
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v4
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: ${{ matrix.node }}
           cache: npm
@@ -45,3 +48,44 @@ jobs:
           HEAD_REF: ${{ github.head_ref }}
           BASE_REF: ${{ github.base_ref }}
         run: node scripts/check-ownership.mjs "$HEAD_REF" HEAD --base "origin/$BASE_REF" --skip-unknown
+
+  # Chuỗi cung ứng: chỉ cần package.json + package-lock.json (không cài node_modules, không tải Electron) nên nhanh và rẻ.
+  supply:
+    name: Chuỗi cung ứng (audit · giấy phép · SBOM)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24"
+
+      # Lỗ hổng mức cao trở lên trong phụ thuộc CHẠY THẬT làm CI đỏ. Máy chủ audit/registry không trả lời (mạng) thì chỉ cảnh báo,
+      # KHÔNG đỏ và KHÔNG coi là đạt (xem scripts/audit-gate.mjs).
+      - name: npm audit (phụ thuộc chạy thật, mức ≥ high)
+        run: node scripts/audit-gate.mjs --omit dev --level high
+
+      # Electron nằm ở devDependencies nhưng được đóng gói vào bản cài, nên `--omit=dev` không thấy lỗ hổng của nó.
+      # Chạy ở chế độ BÁO CÁO (không đỏ) cho tới khi nâng Electron; bỏ `--report` để thành cổng chặn. Xem NOTES/sec-supply.md.
+      - name: npm audit (Electron, chế độ báo cáo)
+        run: node scripts/audit-gate.mjs --only electron --level high --report
+
+      - name: Kiểm giấy phép phụ thuộc (tương thích GPL-3.0-or-later)
+        run: node scripts/check-licenses.mjs --json license-report.json
+
+      - name: SBOM CycloneDX (chạy thật + đầy đủ)
+        run: |
+          node scripts/sbom.mjs --out sbom/agent-island.runtime.cdx.json
+          node scripts/sbom.mjs --out sbom/agent-island.full.cdx.json --all
+
+      - name: Lưu SBOM + báo cáo giấy phép
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: supply-chain-reports
+          path: |
+            sbom/*.cdx.json
+            license-report.json
+          retention-days: 30
+          if-no-files-found: error

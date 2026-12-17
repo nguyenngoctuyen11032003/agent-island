@@ -1,4 +1,5 @@
 import { BrowserWindow, clipboard, screen, shell } from "electron";
+import { secureWebPreferences } from "./security/web-prefs";
 import { join } from "node:path";
 import { calculate, formatNumber, kindOfExt, looksLikeMath, parseAgent, parseKind, parseTimer, parseWeb, searchUrl, KIND_EXT } from "../core/launcher";
 import { searchEntries, type Entry, type LauncherIndex } from "./launcher-index";
@@ -84,7 +85,7 @@ function create(rendererUrl: string): BrowserWindow {
   const w = new BrowserWindow({
     width: WIN_W, height: 720, show: false, frame: false, transparent: true, resizable: false, movable: false, skipTaskbar: true,
     alwaysOnTop: true, fullscreenable: false, hasShadow: false, backgroundColor: "#00000000", title: "Agent Island — Launcher",
-    webPreferences: { preload: join(__dirname, "preload.js"), contextIsolation: true, sandbox: true },
+    webPreferences: secureWebPreferences({ preload: join(__dirname, "preload.js") }),
   });
   w.setAlwaysOnTop(true, "screen-saver");
   w.on("blur", () => { if (!w.isDestroyed() && w.isVisible() && !w.webContents.isDevToolsOpened()) w.hide(); });

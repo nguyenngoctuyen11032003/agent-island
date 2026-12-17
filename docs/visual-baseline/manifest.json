@@ -402,8 +402,8 @@
       "width": 890,
       "height": 603,
       "dpr": 1,
-      "hash": "b1c61b549337a23a39a39b41293b981321bb7e17524c59114da3edc9254ba214",
-      "bytes": 80745,
+      "hash": "139eae882812efa7b58da1377dfa8bbb5f0b19f8c84c2f3bf9fd8cab95a4ab2d",
+      "bytes": 97366,
       "store": "git"
     },
     "en/settings-19@2x": {
@@ -411,8 +411,8 @@
       "width": 1780,
       "height": 1206,
       "dpr": 2,
-      "hash": "ba24cab6bdfd2dbfd954b541112b3bc811fa4e3e377e3803a7a261aa207c1266",
-      "bytes": 209055,
+      "hash": "c14e6c6c548261a959d33e0541c33086f050503d0fd8213dcebcdc57bd600b94",
+      "bytes": 257902,
       "store": "local"
     },
     "en/settings-20@1x": {
@@ -960,8 +960,8 @@
       "width": 890,
       "height": 603,
       "dpr": 1,
-      "hash": "dc7fc0a2041377f090bb77fca29852deaaa51429c861719c7192fa32d3f782f5",
-      "bytes": 82660,
+      "hash": "d3d2e397c972a8cd8e982fd773435d42a71a20eea7336116687c20118f78ebb8",
+      "bytes": 100522,
       "store": "git"
     },
     "vi/settings-19@2x": {
@@ -969,8 +969,8 @@
       "width": 1780,
       "height": 1206,
       "dpr": 2,
-      "hash": "af036bc0d93cbbbdfd7a9b5939a42f4fe928b4a7a68954130e8253ab0a0afea0",
-      "bytes": 208774,
+      "hash": "3dddc766479f2a28e1245b05dcbe72ba91e312e7de09fcf3220d63e676943636",
+      "bytes": 266871,
       "store": "local"
     },
     "vi/settings-20@1x": {
