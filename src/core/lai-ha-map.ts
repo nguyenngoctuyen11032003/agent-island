@@ -101,7 +101,7 @@ export function haListActivity(order: readonly string[], states: ReadonlyMap<str
   const shown = order.slice(0, LA_LIMITS.maxListItems);
   const items = shown.map((id) => {
     const s = states.get(id);
-    return s ? { label: plain(s.name, LA_LIMITS.itemMax), value: plain(s.unit ? `${s.state} ${s.unit}` : s.state, LA_LIMITS.itemMax) }
+    return s ? { label: plain(s.name, LA_LIMITS.itemMax), value: plain(s.unit && s.state !== "unavailable" && s.state !== "unknown" ? `${s.state} ${s.unit}` : s.state, LA_LIMITS.itemMax) }
              : { label: plain(id, LA_LIMITS.itemMax), value: "không tìm thấy" };
   });
   const hidden = order.length - shown.length;
