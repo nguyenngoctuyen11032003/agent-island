@@ -23,6 +23,8 @@ declare global {
     logDir: string;
     feedHost: string;
     signedFeed: boolean;
+    /** Khóa công khai kiểm chữ ký: chưa điền / hợp lệ / đã điền nhưng hỏng (khi đó mọi bản cập nhật bị từ chối). */
+    updateKey: "not-configured" | "configured" | "invalid";
     autostart: { wanted: boolean; actual: boolean | null; inSync: boolean; error?: string };
   }
 
