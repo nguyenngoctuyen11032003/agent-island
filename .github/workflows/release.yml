@@ -1,18 +1,24 @@
 # Phát hành: đẩy tag vX.Y.Z (trùng "version" trong package.json) → build trình cài NSIS trên Windows,
-# tạo .exe.sha256 + latest.json (bộ cập nhật trong app đọc tệp này), rồi tạo GitHub Release với ghi chú
-# docs/releases/vX.Y.Z.md. Quy trình đầy đủ: docs/releases/PROCESS.md.
+# (tùy chọn) ký Authenticode qua SignPath, tạo .exe.sha256 + latest.json (bộ cập nhật trong app đọc tệp này) + SBOM + SHA256SUMS,
+# rồi tạo GitHub Release với ghi chú docs/releases/vX.Y.Z.md. Quy trình đầy đủ: docs/releases/PROCESS.md.
 #
-# Ký số (đều TÙY CHỌN — thiếu secret vẫn phát hành được, ghi chú phát hành ghi rõ "chưa ký"):
-#   CSC_LINK, CSC_KEY_PASSWORD  chứng chỉ Authenticode (.pfx base64 hoặc URL) — electron-builder tự ký trình cài + app.
+# Ký số (đều TÙY CHỌN — thiếu thì vẫn phát hành được, ghi chú phát hành ghi rõ "CHƯA ký"):
+#   CSC_LINK, CSC_KEY_PASSWORD  chứng chỉ Authenticode của chính chủ dự án (.pfx base64 hoặc URL) — electron-builder tự ký.
+#   SIGNPATH_API_TOKEN (secret) + SIGNPATH_ORGANIZATION_ID, SIGNPATH_PROJECT_SLUG, SIGNPATH_SIGNING_POLICY_SLUG (variables)
+#                               ký trình cài qua SignPath. CHỈ chạy khi đủ cả bốn; thiếu một thì bước bị bỏ qua. Đã cấu hình
+#                               mà SignPath lỗi/từ chối thì job THẤT BẠI (không âm thầm phát hành bản chưa ký).
+#                               Hướng dẫn: docs/signpath-application.md, CODE_SIGNING_POLICY.md.
 #   UPDATE_SIGNING_KEY          khóa riêng Ed25519 (PKCS#8 PEM) ký latest.json; khóa công khai nằm trong src/main/updater.ts.
+#
+# Mọi giá trị thật (token, id tổ chức, khóa) nằm ở Settings › Secrets and variables của kho, KHÔNG nằm trong tệp này.
 name: Release
 
 on:
   push:
     tags: ["v*.*.*"]
 
-permissions:
-  contents: write
+# Mặc định không quyền; mỗi job tự xin đúng thứ cần.
+permissions: {}
 
 concurrency:
   group: release-${{ github.ref }}
@@ -22,10 +28,19 @@ jobs:
   windows:
     name: Windows installer
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
+    # contents: write để tạo Release; actions: read để SignPath đọc thông tin job/tải artifact khi kho riêng tư.
+    permissions:
+      contents: write
+      actions: read
+    env:
+      # 'true' chỉ khi chủ dự án đã cấu hình ĐỦ thông tin SignPath. Không có giá trị thật nào nằm trong repo.
+      SIGNPATH_ENABLED: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' && vars.SIGNPATH_PROJECT_SLUG != '' && vars.SIGNPATH_SIGNING_POLICY_SLUG != '' && secrets.SIGNPATH_API_TOKEN != '' }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22"
           cache: npm
@@ -34,6 +49,12 @@ jobs:
         run: node scripts/release-check.mjs "${{ github.ref_name }}"
       - run: npm run typecheck
       - run: npm test
+
+      # Cổng chuỗi cung ứng: không phát hành khi phụ thuộc chạy thật có lỗ hổng ≥ high hoặc giấy phép không tương thích.
+      - name: npm audit (phụ thuộc chạy thật)
+        run: node scripts/audit-gate.mjs --omit dev --level high
+      - name: Kiểm giấy phép phụ thuộc
+        run: node scripts/check-licenses.mjs
 
       - name: Build trình cài NSIS
         shell: bash
@@ -48,34 +69,84 @@ jobs:
             -c.nsis.include=packaging/installer.nsh \
             '-c.nsis.artifactName=Agent-Island-Setup-${version}.exe'
 
-      - name: SHA-256, latest.json, ghi chú phát hành
+      # --- Ký SignPath (CÓ ĐIỀU KIỆN) -------------------------------------------------------------------------------------
+      # Cần trong SignPath: dự án có Artifact Configuration gốc `zip-file` chứa 1 `pe-file` (trình cài .exe) + chính sách ký +
+      # liên kết "trusted build system" GitHub.com. Xem docs/signpath-application.md.
+      - name: Tải trình cài chưa ký lên (đầu vào của SignPath)
+        id: upload-unsigned
+        if: ${{ env.SIGNPATH_ENABLED == 'true' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: installer-unsigned
+          path: release/Agent-Island-Setup-*.exe
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Ký trình cài qua SignPath
+        id: signpath
+        if: ${{ env.SIGNPATH_ENABLED == 'true' }}
+        uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3.3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          github-artifact-id: ${{ steps.upload-unsigned.outputs.artifact-id }}
+          wait-for-completion: "true"
+          output-artifact-directory: signed
+
+      - name: Thay trình cài bằng bản đã ký SignPath
+        if: ${{ env.SIGNPATH_ENABLED == 'true' }}
+        shell: bash
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          test -f "signed/Agent-Island-Setup-${version}.exe"
+          cp "signed/Agent-Island-Setup-${version}.exe" "release/Agent-Island-Setup-${version}.exe"
+      # ---------------------------------------------------------------------------------------------------------------------
+
+      # SHA-256 và latest.json PHẢI tính SAU khi ký (ký làm đổi byte của tệp).
+      - name: SHA-256, latest.json, SBOM, SHA256SUMS, ghi chú phát hành
         shell: bash
         env:
           UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
-          SIGNED: ${{ secrets.CSC_LINK != '' }}
+          SIGNED_CSC: ${{ secrets.CSC_LINK != '' }}
+          SIGNED_SIGNPATH: ${{ steps.signpath.outcome == 'success' }}
         run: |
           version="${GITHUB_REF_NAME#v}"
           installer="release/Agent-Island-Setup-${version}.exe"
           test -f "$installer"
           url="https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/Agent-Island-Setup-${version}.exe"
           node scripts/make-update-manifest.mjs --file "$installer" --version "$version" --url "$url" \
-            --notes "docs/releases/${GITHUB_REF_NAME}.md" --out release/latest.json
+            --notes "docs/releases/${GITHUB_REF_NAME}.md" --out release/latest.json --valid-days 60
           # Chốt chặn: đã điền UPDATE_PUBLIC_KEY mà latest.json thiếu/sai chữ ký thì DỪNG, không phát hành bản mọi app sẽ từ chối.
           node scripts/release-check.mjs --manifest release/latest.json
+
+          # SBOM CycloneDX (npm sbom có sẵn): thành phần chạy thật + đầy đủ (gồm công cụ build, trong đó có Electron).
+          node scripts/sbom.mjs --out "release/Agent-Island-${version}.sbom.cdx.json"
+          node scripts/sbom.mjs --out "release/Agent-Island-${version}.sbom-full.cdx.json" --all
+
+          # SHA256SUMS: băm trình cài và SBOM. KHÔNG gồm latest.json: tệp đó được ký Ed25519 và làm mới hằng tháng
+          # (.github/workflows/refresh-manifest.yml) nên băm của nó đổi theo thời gian. Kiểm bằng: sha256sum -c SHA256SUMS
+          (cd release && sha256sum "Agent-Island-Setup-${version}.exe" \
+            "Agent-Island-${version}.sbom.cdx.json" "Agent-Island-${version}.sbom-full.cdx.json" > SHA256SUMS)
+
           {
             cat "docs/releases/${GITHUB_REF_NAME}.md"
             printf '\n---\n'
             printf 'SHA-256 (`Agent-Island-Setup-%s.exe`): `%s`\n\n' "$version" "$(cut -d' ' -f1 "$installer.sha256")"
-            if [ "$SIGNED" = "true" ]; then
+            if [ "$SIGNED_SIGNPATH" = "true" ]; then
+              printf 'Trình cài đã ký Authenticode qua SignPath Foundation (chứng chỉ do SignPath Foundation cấp). Xem CODE_SIGNING_POLICY.md.\n'
+            elif [ "$SIGNED_CSC" = "true" ]; then
               printf 'Trình cài đã ký Authenticode.\n'
             else
-              printf '**Bản CHƯA ký số (Authenticode).** Windows SmartScreen có thể cảnh báo: chọn "More info" → "Run anyway" sau khi đã so SHA-256 ở trên.\n'
+              printf '**Bản CHƯA ký số (Authenticode).** Windows SmartScreen có thể cảnh báo: chọn "More info" → "Run anyway" sau khi đã so SHA-256 ở trên. Cách tự kiểm: docs/releases/PROCESS.md.\n'
             fi
             if [ -z "$UPDATE_SIGNING_KEY" ]; then
               printf '\nlatest.json **CHƯA ký Ed25519**: bộ cập nhật trong app chỉ kiểm SHA-256 qua HTTPS.\n'
             else
               printf '\nlatest.json đã ký Ed25519.\n'
             fi
+            printf '\nĐính kèm: `SHA256SUMS` (băm trình cài và SBOM), SBOM CycloneDX (`*.sbom.cdx.json` chạy thật, `*.sbom-full.cdx.json` gồm công cụ build).\n'
           } > release/notes.md
 
       - name: Tạo GitHub Release
@@ -90,4 +161,7 @@ jobs:
             "release/Agent-Island-Setup-${version}.exe" \
             "release/Agent-Island-Setup-${version}.exe.sha256" \
             release/latest.json \
+            release/SHA256SUMS \
+            "release/Agent-Island-${version}.sbom.cdx.json" \
+            "release/Agent-Island-${version}.sbom-full.cdx.json" \
             --title "Agent Island ${version}" --notes-file release/notes.md --verify-tag $prerelease

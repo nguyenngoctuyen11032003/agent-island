@@ -26,6 +26,19 @@ App **chỉ ra mạng trong các trường hợp dưới đây**, mỗi trườn
 
 Giọng nói được nhận dạng **trên máy** (whisper.cpp), không gửi âm thanh đi đâu. Thông báo Windows được chép (nếu bạn đồng ý) chỉ giữ trong bộ nhớ.
 
+## Bảo mật
+
+- Báo lỗ hổng **riêng tư** theo [`SECURITY.md`](SECURITY.md) (đừng mở issue công khai).
+- Bản phát hành đi kèm SHA-256 (`SHA256SUMS`) và SBOM CycloneDX; cách tự kiểm SHA-256, chữ ký Ed25519 và xử lý cảnh báo SmartScreen: [`docs/releases/PROCESS.md`](docs/releases/PROCESS.md#kiểm-tra-bản-tải-về-dành-cho-người-dùng-cuối).
+- Trình cài hiện **chưa ký số** (Authenticode); chính sách ký khi có chứng chỉ: [`CODE_SIGNING_POLICY.md`](CODE_SIGNING_POLICY.md).
+- App đóng gói bật Electron Fuses (tắt `ELECTRON_RUN_AS_NODE`, `NODE_OPTIONS`, `--inspect`; chỉ nạp mã từ `app.asar`).
+
+<!-- THÊM SAU KHI ĐƯỢC SIGNPATH FOUNDATION DUYỆT và bản phát hành đầu tiên được ký thật (đừng bỏ chú thích trước đó, vì sẽ thành khẳng định sai):
+
+Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+
+-->
+
 ## Yêu cầu
 
 - Windows 10/11 (đã kiểm chứng trên Windows 11). Code có nhánh macOS nhưng **chưa kiểm chứng**.
