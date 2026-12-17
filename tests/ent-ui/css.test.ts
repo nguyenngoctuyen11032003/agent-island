@@ -36,7 +36,7 @@ describe("styles/ent.css", () => {
     expect(css).not.toMatch(/transition:\s*all/);
   });
   it("có focus ring thấy được, giảm chuyển động, tương phản cao, nút tối thiểu 28px", () => {
-    expect(css).toMatch(/:focus-visible[^{]*\{[^}]*outline:\s*2px solid/);
+    expect(css).toMatch(/:focus-visible[^{]*\{[^}]*outline:\s*var\(--ai-focus-width\) solid var\(--ai-focus\)/);
     expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)/);
     expect(css).toMatch(/@media \(forced-colors: active\)/);
     expect(css).toMatch(/\.ent-b \{[^}]*min-height:\s*28px/);
@@ -45,7 +45,7 @@ describe("styles/ent.css", () => {
   it("chế độ máy cầm tay: nút ≥ 44px và vòng focus dày hiện cả khi focus bằng tay cầm", () => {
     expect(css).toMatch(/html\.ent-handheld button[^{]*\{[^}]*min-height:\s*44px/);
     expect(css).toMatch(/html\.ent-handheld \.ent-b-sq[^{]*\{[^}]*width:\s*44px;\s*height:\s*44px/);
-    expect(css).toMatch(/html\.ent-handheld :focus \{[^}]*outline:\s*3px solid/);
+    expect(css).toMatch(/html\.ent-handheld :focus \{[^}]*outline:\s*calc\(var\(--ai-focus-width\) \* 1\.5\) solid/);
   });
   it("chống tràn ở island hẹp: chữ dài xuống dòng, khối co theo khung", () => {
     expect(css).toMatch(/overflow-wrap:\s*anywhere/);
