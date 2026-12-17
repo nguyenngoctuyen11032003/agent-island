@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { VIP_SUGGESTIONS } from "../../core/notif-rules";
 import type { Key } from "../i18n";
 import { api } from "../ipc-ns";
+import { Icon } from "../icons";
 import { Group, Row, TextIn, Toggle } from "../settings-ui";
 import { parseList, setModule } from "./peeks";
 import type { SettingsTabDef, SettingsTabProps } from "./types";
@@ -82,7 +83,7 @@ function NotificationsSettings({ settings, t: tr, setFeature, setMsg, reload }: 
           <div className="pk-actions ntf-sugg" role="group" aria-label={t("notifications.vipSuggest")}>
             <span className="muted">{t("notifications.vipSuggest")}:</span>
             {VIP_SUGGESTIONS.map((v) => (
-              <button key={v} className={has(v) ? "primary" : ""} aria-pressed={has(v)} onClick={() => toggleVip(v)}>{has(v) ? "✓ " : "+ "}{v}</button>
+              <button key={v} className={has(v) ? "primary" : ""} aria-pressed={has(v)} onClick={() => toggleVip(v)}><Icon name={has(v) ? "tick" : "plus"} size={12} /> {v}</button>
             ))}
           </div>
         </Row>

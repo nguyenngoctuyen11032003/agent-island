@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { ModelInfo, ProviderId, ProviderStatus } from "../../core/provider-types";
 import { fmt, usePrefs } from "../assistant/hooks";
+import { Icon } from "../icons";
 import { LOGIN_CMD } from "../assistant/errors";
 import { mergeCustom, modelKey, providerState, togglePin, type ModelChoice } from "../assistant/models";
 import { ProviderIcon, StatusDot } from "../assistant/ProviderIcon";
@@ -86,7 +87,7 @@ function AssistantSettings({ settings, t, setFeature, setMsg }: SettingsTabProps
       <Row title={t("assistant.s_cost")} desc={t("assistant.s_costDesc")}><Toggle on={prefs.showCost} onChange={(v) => updatePrefs((p) => ({ ...p, showCost: v }))} label="cost" /></Row>
       <Row title={t("assistant.s_pins")} desc={prefs.pins.length ? undefined : t("assistant.s_noPins")}>
         {prefs.pins.length > 0 && (
-          <span className="aix-set-pins">{prefs.pins.map((k) => <button key={k} type="button" title={t("models.unpin")} aria-label={`${t("models.unpin")}: ${k}`} onClick={() => updatePrefs((p) => ({ ...p, pins: togglePin(p.pins, k) }))}>{k} ✕</button>)}</span>
+          <span className="aix-set-pins">{prefs.pins.map((k) => <button key={k} type="button" title={t("models.unpin")} aria-label={`${t("models.unpin")}: ${k}`} onClick={() => updatePrefs((p) => ({ ...p, pins: togglePin(p.pins, k) }))}>{k} <Icon name="x" size={12} /></button>)}</span>
         )}
       </Row>
       <Row title={t("assistant.s_binClaude")} desc={has("claudePath") ? t("assistant.s_binDesc") : t("assistant.s_needProvider")}>

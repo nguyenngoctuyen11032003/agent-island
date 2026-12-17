@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Key } from "../i18n";
+import { Icon } from "../icons";
 import { api, onEvent } from "../ipc-ns";
 import { Group, Num, Row, Toggle } from "../settings-ui";
 import type { SettingsTabDef, SettingsTabProps } from "./types";
@@ -17,7 +18,7 @@ const STATE_KEY: Record<CodexHookState, Key> = { on: "codex.stOn", off: "codex.s
 const STEP_KEY = { codex: "codex.stepCodex", hooks: "codex.stepHooks", node: "codex.stepNode", deliver: "codex.stepDeliver" } as const;
 
 function Mark({ ok, children }: { ok: boolean; children: React.ReactNode }) {
-  return <span className={ok ? "ok" : "err"}><span aria-hidden="true">{ok ? "✓ " : "! "}</span>{children}</span>;
+  return <span className={ok ? "ok" : "err"}><Icon name={ok ? "tick" : "warn"} size={12} />{children}</span>;
 }
 
 function actionMessage(r: CodexActionResult, t: T, install: boolean): string {
@@ -26,7 +27,7 @@ function actionMessage(r: CodexActionResult, t: T, install: boolean): string {
     return r.error === "failed" ? `${t(k.failed)} ${r.message}` : t(k[r.error]);
   }
   const head = install ? t(r.changed ? "codex.installed" : "codex.unchanged") : t(r.changed ? "codex.removed" : "codex.nothingToRemove");
-  return [head, r.backup ? `${t("codex.backup")} ${r.backup}` : "", r.nodeMissing ? `⚠ ${t("codex.nodeMissing")}` : ""].filter(Boolean).join(" ");
+  return [head, r.backup ? `${t("codex.backup")} ${r.backup}` : "", r.nodeMissing ? t("codex.nodeMissing") : ""].filter(Boolean).join(" ");
 }
 
 const duration = (min: number, t: T) => (min >= 90 ? `${Math.round(min / 6) / 10} ${t("codex.hour")}` : `${min} ${t("codex.min")}`);

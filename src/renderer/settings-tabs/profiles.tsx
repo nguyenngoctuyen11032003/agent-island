@@ -5,6 +5,7 @@ import { profile } from "../profiles/client";
 import { makeTp } from "../profiles/i18n";
 import { ProfilesSettingsView } from "../profiles/settings/ProfilesSettingsView";
 import { usePrefs } from "../profiles/settings/usePrefs";
+import { Skeleton, ErrorState } from "../design";
 import { Group, Row } from "../settings-ui";
 import type { SettingsTabDef, SettingsTabProps } from "./types";
 
@@ -15,9 +16,9 @@ import type { SettingsTabDef, SettingsTabProps } from "./types";
 function ProfilesSettingsPage({ lang, setMsg }: SettingsTabProps) {
   const t = useMemo(() => makeTp(lang), [lang]);
   const p = usePrefs();
-  if (p.status === "loading") return <Group title={t("page")}><Row note title={t("s_loading")} /></Group>;
+  if (p.status === "loading") return <Group title={t("page")}><Skeleton rows={3} label={t("s_loading")} /><Row note title={t("s_loading")} /></Group>;
   if (p.status === "error") {
-    return <Group title={t("page")}><Row title={t("s_loadFail")}><button onClick={p.reload}>{t("retry")}</button></Row></Group>;
+    return <Group title={t("page")}><ErrorState title={t("s_loadFail")} retryLabel={t("retry")} onRetry={p.reload} /></Group>;
   }
   return (
     <ProfilesSettingsView lang={lang} settings={p.settings} profiles={p.profiles} actions={profile} setMsg={setMsg}
