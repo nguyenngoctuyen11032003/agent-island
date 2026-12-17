@@ -1,19 +1,37 @@
 /**
  * Parser iCalendar (RFC 5545) tự viết, không phụ thuộc thư viện ngoài. Thuần (chỉ dùng Intl cho múi giờ IANA).
  *
- * Hỗ trợ: dòng gập, escape TEXT, tham số có ngoặc kép; VEVENT (UID, SUMMARY, LOCATION, DESCRIPTION, URL, DTSTART, DTEND,
- * DURATION, RRULE, EXDATE, RDATE, RECURRENCE-ID, STATUS, TRANSP, X-GOOGLE-CONFERENCE, X-MICROSOFT-SKYPETEAMSMEETINGURL, CONFERENCE);
- * VTIMEZONE cơ bản (STANDARD/DAYLIGHT + TZOFFSETTO + RRULE/RDATE); TZID IANA, tên Windows, tiền tố /mozilla.org/.
- * RRULE: FREQ=DAILY|WEEKLY|MONTHLY|YEARLY, INTERVAL, COUNT, UNTIL, BYDAY (kể cả thứ tự ±n), BYMONTHDAY, BYMONTH, BYSETPOS, WKST.
- * Quy tắc dùng phần không hỗ trợ (FREQ khác, BYHOUR, BYWEEKNO, BYYEARDAY…) → chỉ giữ lần đầu (DTSTART).
+ * Hỗ trợ: BOM, dòng gập, escape TEXT, tham số có ngoặc kép; VEVENT (UID, SUMMARY, LOCATION, DESCRIPTION, URL, DTSTART, DTEND,
+ * DURATION, RRULE, EXDATE, RDATE, RECURRENCE-ID (kể cả RANGE=THISANDFUTURE), STATUS, TRANSP, PRIORITY, ATTENDEE, VALARM,
+ * X-MICROSOFT-CDO-BUSYSTATUS, X-GOOGLE-CONFERENCE, X-MICROSOFT-SKYPETEAMSMEETINGURL, CONFERENCE);
+ * VTIMEZONE (STANDARD/DAYLIGHT + TZOFFSETFROM/TO + RRULE (có UNTIL/COUNT)/RDATE); TZID IANA, tên Windows, tiền tố /mozilla.org/.
+ * RRULE: FREQ=DAILY|WEEKLY|MONTHLY|YEARLY, INTERVAL, COUNT, UNTIL, BYDAY (kể cả thứ tự ±n), BYMONTHDAY, BYMONTH, BYSETPOS, WKST,
+ * BYWEEKNO, BYYEARDAY.
+ * Quy tắc dùng phần không hỗ trợ (FREQ=HOURLY/MINUTELY/SECONDLY, BYHOUR, BYMINUTE, BYSECOND) → chỉ giữ lần đầu (DTSTART).
  *
  * Quy ước thời gian: "wall" = giờ tường mã hóa như mili-giây UTC (Date.UTC(năm, tháng, ngày, giờ…)); mở rộng lặp trên giờ tường
  * rồi đổi sang UTC theo múi giờ → giữ đúng giờ tường qua ngày đổi giờ (DST).
  */
 
+import { findMeetingLink } from "./meeting-link";
+
 const DAY = 86_400_000;
-const MAX_EVENTS = 20_000;
+const MIN = 60_000;
+/** Số VEVENT tối đa giữ lại từ một tệp (tệp 5 MB thật chỉ cỡ vài chục nghìn). */
+const MAX_EVENTS = 100_000;
 const MAX_PERIODS = 50_000;
+/** Trần số lần xuất hiện của MỘT chuỗi lặp trong một lần mở rộng, và của cả lịch. */
+const MAX_PER_EVENT = 10_000;
+const MAX_OCCURRENCES = 100_000;
+const MAX_ALARMS = 50;
+const MAX_RAW_ALARMS = 200;
+const MAX_ATTENDEES = 5_000;
+const MAX_ALARM_MIN = 525_600; // 1 năm
+
+/** Date.UTC chịu được năm 0–99 (Date.UTC thường đổi thành 1900–1999). 400 năm Gregorian = 146097 ngày chẵn. */
+function utc(y: number, m0 = 0, d = 1, h = 0, mi = 0, s = 0): number {
+  return y >= 0 && y < 100 ? Date.UTC(y + 400, m0, d, h, mi, s) - 146_097 * DAY : Date.UTC(y, m0, d, h, mi, s);
+}
 
 // ---------- Kiểu ----------
 
@@ -33,6 +51,15 @@ export interface RawEvent {
   conference: string;
   status: string;
   transparent: boolean;
+  /** X-MICROSOFT-CDO-BUSYSTATUS:FREE. */
+  free: boolean;
+  /** PRIORITY (0 = không đặt). */
+  priority: number;
+  /** Địa chỉ ATTENDEE đã chuẩn hóa (chữ thường), bỏ trùng. */
+  attendees: Set<string>;
+  alarms: RawAlarm[];
+  /** RECURRENCE-ID;RANGE=THISANDFUTURE. */
+  thisAndFuture?: boolean;
   dtstart?: DateVal;
   dtend?: DateVal;
   durationMs?: number;
@@ -40,7 +67,14 @@ export interface RawEvent {
   exdates: DateVal[];
   rdates: DateVal[];
   recurrenceId?: DateVal;
+  /** Bộ nhớ đệm cho isPhysicalLocation (nội bộ). */
+  physical?: boolean;
 }
+
+export type AlarmTrigger =
+  | { kind: "rel"; ms: number; related: "START" | "END" }
+  | { kind: "abs"; at: DateVal };
+export interface RawAlarm { action: string; trigger?: AlarmTrigger }
 
 interface TzComp { wall: number; from: number; to: number; rule?: Rule; rdates: number[] }
 export interface VTimezone { tzid: string; comps: TzComp[] }
@@ -58,8 +92,18 @@ export interface Occurrence {
   url: string;
   conference: string;
   description: string;
-  /** TRANSP khác TRANSPARENT. */
+  /** TRANSP khác TRANSPARENT và BUSYSTATUS khác FREE. */
   busy: boolean;
+  /** Số phút trước giờ bắt đầu của từng VALARM (nguyên ≥0, bỏ trùng, tăng dần, bỏ ACTION:NONE). */
+  alarms: number[];
+  /** Số ATTENDEE (bỏ trùng). */
+  attendees: number;
+  /** STATUS:TENTATIVE. */
+  tentative: boolean;
+  /** PRIORITY 1–4. */
+  starred: boolean;
+  /** LOCATION không rỗng, không phải URL, không phải link/nhãn họp trực tuyến. */
+  physicalLocation: boolean;
 }
 
 export interface Zone { offset(utcMs: number): number }
@@ -68,6 +112,7 @@ export interface Zone { offset(utcMs: number): number }
 
 export function unfoldLines(text: string): string[] {
   const out: string[] = [];
+  if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
   for (const line of text.split(/\r\n|\n|\r/)) {
     if ((line.startsWith(" ") || line.startsWith("\t")) && out.length) out[out.length - 1] += line.slice(1);
     else if (line.length) out.push(line);
@@ -121,11 +166,11 @@ export const unescapeText = (s: string) => s.replace(/\\([\\;,nN])/g, (_m, c: st
 // ---------- Giá trị ngày giờ ----------
 
 export function parseDateVal(value: string, params: Record<string, string> = {}): DateVal | undefined {
-  const m = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})(Z)?)?$/.exec(value.trim());
+  const m = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})(Z)?)?$/i.exec(value.trim());
   if (!m) return;
   const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
   if (mo < 1 || mo > 12 || d < 1 || d > daysInMonth(y, mo - 1)) return;
-  const wallDay = Date.UTC(y, mo - 1, d);
+  const wallDay = utc(y, mo - 1, d);
   if (m[4] === undefined) return { kind: "date", wall: wallDay };
   const [h, mi, s] = [Number(m[4]), Number(m[5]), Math.min(59, Number(m[6]))];
   if (h > 23 || mi > 59) return;
@@ -143,7 +188,7 @@ export function parseDuration(v: string): number | undefined {
   return m[1] === "-" ? -ms : ms;
 }
 
-const daysInMonth = (y: number, m0: number) => new Date(Date.UTC(y, m0 + 1, 0)).getUTCDate();
+const daysInMonth = (y: number, m0: number) => new Date(utc(y, m0 + 1, 0)).getUTCDate();
 
 // ---------- Múi giờ ----------
 
@@ -217,19 +262,41 @@ function ianaFormatter(zone: string): Intl.DateTimeFormat | null {
 
 export const isIanaZone = (z: string) => !!z && ianaFormatter(z) !== null;
 
+const OFFSET_BLOCK = 6 * 3_600_000;
+const zoneCache = new Map<Intl.DateTimeFormat, Zone>();
+
+/** Zone IANA. Offset được nhớ theo khối 6 giờ khi đầu và cuối khối cùng offset (không có mốc đổi giờ lọt vào giữa). */
 function ianaZone(f: Intl.DateTimeFormat): Zone {
-  return {
-    offset(utc) {
-      const t = Math.floor(utc / 1000) * 1000;
-      const p: Record<string, string> = {};
-      for (const x of f.formatToParts(t)) p[x.type] = x.value;
-      const num = (k: string) => Number(p[k] ?? 0);
-      let y = num("year");
-      if (p.era === "BC" || p.era === "B") y = 1 - y;
-      const wall = Date.UTC(y, num("month") - 1, num("day"), num("hour") % 24, num("minute"), num("second"));
-      return wall - t;
+  const hit = zoneCache.get(f);
+  if (hit) return hit;
+  const raw = (utcMs: number): number => {
+    const t = Math.floor(utcMs / 1000) * 1000;
+    const p: Record<string, string> = {};
+    for (const x of f.formatToParts(t)) p[x.type] = x.value;
+    const num = (k: string) => Number(p[k] ?? 0);
+    let y = num("year");
+    if (p.era === "BC" || p.era === "B") y = 1 - y;
+    const wall = utc(y, num("month") - 1, num("day"), num("hour") % 24, num("minute"), num("second"));
+    return wall - t;
+  };
+  const blocks = new Map<number, number | null>();
+  const zone: Zone = {
+    offset(utcMs) {
+      if (!Number.isFinite(utcMs)) return 0;
+      const b = Math.floor(utcMs / OFFSET_BLOCK);
+      let c = blocks.get(b);
+      if (c === undefined) {
+        const a = raw(b * OFFSET_BLOCK), z = raw(b * OFFSET_BLOCK + OFFSET_BLOCK - 1);
+        c = a === z ? a : null;
+        if (blocks.size > 20_000) blocks.clear();
+        blocks.set(b, c);
+      }
+      return c ?? raw(utcMs);
     },
   };
+  if (zoneCache.size > 500) zoneCache.clear();
+  zoneCache.set(f, zone);
+  return zone;
 }
 
 const UTC_ZONE: Zone = { offset: () => 0 };
@@ -239,30 +306,41 @@ export const systemZone = () => { try { return Intl.DateTimeFormat().resolvedOpt
 
 function vtimezoneZone(vt: VTimezone): Zone {
   const comps = vt.comps;
-  const cache = new Map<number, Array<{ at: number; to: number }>>();
-  const transitionsOf = (year: number) => {
-    let list = cache.get(year);
+  const cache = new Map<string, Array<{ at: number; to: number }>>();
+  /** Các mốc đổi giờ trong [năm−span, năm+1). RRULE của thành phần phải tôn trọng UNTIL/COUNT (quy tắc cũ hết hạn). */
+  const transitionsOf = (year: number, span: number) => {
+    const key = `${year}:${span}`;
+    let list = cache.get(key);
     if (list) return list;
     list = [];
-    const from = Date.UTC(year - 1, 0, 1), to = Date.UTC(year + 1, 0, 1);
+    const from = utc(year - span, 0, 1), to = utc(year + 1, 0, 1);
     for (const c of comps) {
-      const walls = c.rule ? expandRule(c.rule, c.wall, from, to, () => true) : [c.wall];
+      const until = c.rule?.until;
+      const untilOk = (w: number) => !until ? true
+        : until.kind === "utc" ? w - c.from <= until.ms
+        : until.kind === "date" ? w - mod(w, DAY) <= until.wall
+        : w <= until.wall;
+      const walls = c.rule ? expandRule(c.rule, c.wall, from, to, untilOk) : [c.wall];
       for (const w of [...walls, ...c.rdates]) list.push({ at: w - c.from, to: c.to });
     }
     list.sort((a, b) => a.at - b.at);
-    cache.set(year, list);
+    if (cache.size > 200) cache.clear();
+    cache.set(key, list);
     return list;
   };
   const first = [...comps].sort((a, b) => a.wall - b.wall)[0];
   return {
-    offset(utc) {
-      const year = new Date(utc).getUTCFullYear();
-      let best: { at: number; to: number } | undefined;
-      for (const tr of transitionsOf(year)) if (tr.at <= utc) best = tr;
-      if (best) return best.to;
-      // Không có mốc trong 2 năm gần (quy tắc không RRULE): lấy mốc gần nhất trước đó.
+    offset(utcMs) {
+      const year = new Date(utcMs).getUTCFullYear();
+      // Gần trước: 2 năm quanh thời điểm; không có mốc nào thì nhìn xa hơn (quy tắc đã hết hạn từ lâu).
+      for (const span of [1, 500]) {
+        let best: { at: number; to: number } | undefined;
+        for (const tr of transitionsOf(year, span)) if (tr.at <= utcMs) best = tr;
+        if (best) return best.to;
+      }
+      // Không có mốc nào (quy tắc không RRULE): lấy thành phần bắt đầu gần nhất trước đó.
       let last: TzComp | undefined;
-      for (const c of comps) if (c.wall - c.from <= utc && (!last || c.wall > last.wall)) last = c;
+      for (const c of comps) if (c.wall - c.from <= utcMs && (!last || c.wall > last.wall)) last = c;
       return last ? last.to : first ? first.from : 0;
     },
   };
@@ -300,12 +378,13 @@ type Freq = "DAILY" | "WEEKLY" | "MONTHLY" | "YEARLY";
 interface Rule {
   freq: Freq; interval: number; count?: number; until?: DateVal;
   byday: Array<{ n: number; wd: number }>; bymonthday: number[]; bymonth: number[]; bysetpos: number[]; wkst: number;
+  byweekno: number[]; byyearday: number[];
 }
 const WD: Record<string, number> = { SU: 0, MO: 1, TU: 2, WE: 3, TH: 4, FR: 5, SA: 6 };
-const UNSUPPORTED = new Set(["BYSECOND", "BYMINUTE", "BYHOUR", "BYWEEKNO", "BYYEARDAY"]);
+const UNSUPPORTED = new Set(["BYSECOND", "BYMINUTE", "BYHOUR"]);
 
 export function parseRule(s: string): Rule | undefined {
-  const r: Rule = { freq: "DAILY", interval: 1, byday: [], bymonthday: [], bymonth: [], bysetpos: [], wkst: 1 };
+  const r: Rule = { freq: "DAILY", interval: 1, byday: [], bymonthday: [], bymonth: [], bysetpos: [], wkst: 1, byweekno: [], byyearday: [] };
   let freq = "";
   const ints = (v: string, lo: number, hi: number) => v.split(",").map(Number).filter((n) => Number.isInteger(n) && n !== 0 && n >= lo && n <= hi);
   for (const part of s.split(";")) {
@@ -321,6 +400,8 @@ export function parseRule(s: string): Rule | undefined {
     else if (k === "BYMONTH") r.bymonth = ints(val, 1, 12);
     else if (k === "BYMONTHDAY") r.bymonthday = ints(val, -31, 31);
     else if (k === "BYSETPOS") r.bysetpos = ints(val, -366, 366);
+    else if (k === "BYWEEKNO") r.byweekno = ints(val, -53, 53);
+    else if (k === "BYYEARDAY") r.byyearday = ints(val, -366, 366);
     else if (k === "BYDAY") {
       for (const d of val.split(",")) {
         const m = /^([+-]?\d{1,2})?(SU|MO|TU|WE|TH|FR|SA)$/.exec(d.trim());
@@ -339,7 +420,7 @@ const mod = (a: number, b: number) => ((a % b) + b) % b;
 /** Các ngày (wall nửa đêm) trong tháng thỏa BYMONTHDAY/BYDAY. */
 function monthDays(r: Rule, y: number, m0: number, startDom: number): number[] {
   const len = daysInMonth(y, m0);
-  const day = (d: number) => Date.UTC(y, m0, d);
+  const day = (d: number) => utc(y, m0, d);
   if (r.bymonthday.length) {
     let ds = r.bymonthday.map((n) => (n > 0 ? n : len + 1 + n)).filter((d) => d >= 1 && d <= len).map(day);
     if (r.byday.length) ds = ds.filter((d) => r.byday.some((b) => b.wd === wdOf(d)));
@@ -360,7 +441,7 @@ function monthDays(r: Rule, y: number, m0: number, startDom: number): number[] {
 
 function yearDaysByDay(r: Rule, y: number): number[] {
   const out: number[] = [];
-  const first = Date.UTC(y, 0, 1), days = (Date.UTC(y + 1, 0, 1) - first) / DAY;
+  const first = utc(y, 0, 1), days = (utc(y + 1, 0, 1) - first) / DAY;
   for (const b of r.byday) {
     const all: number[] = [];
     for (let i = 0; i < days; i++) if (wdOf(first + i * DAY) === b.wd) all.push(first + i * DAY);
@@ -370,18 +451,46 @@ function yearDaysByDay(r: Rule, y: number): number[] {
   return out;
 }
 
+/** Các ngày (wall nửa đêm) của năm y theo BYYEARDAY (âm = đếm từ cuối năm). */
+function yearDaysByYearday(r: Rule, y: number): number[] {
+  const first = utc(y, 0, 1), len = (utc(y + 1, 0, 1) - first) / DAY;
+  return r.byyearday.map((n) => (n > 0 ? n : len + 1 + n)).filter((n) => n >= 1 && n <= len).map((n) => first + (n - 1) * DAY);
+}
+
+/** Ngày đầu tuần 1 của năm y (tuần 1 = tuần đầu có ≥ 4 ngày của năm, tuần bắt đầu theo WKST) và số tuần của năm. */
+function week1Start(y: number, wkst: number): number {
+  const jan4 = utc(y, 0, 4);
+  return jan4 - mod(wdOf(jan4) - wkst, 7) * DAY;
+}
+
+/** Các ngày của năm y thuộc tuần BYWEEKNO, thứ lấy từ BYDAY (mặc định thứ của DTSTART); chỉ giữ ngày nằm trong năm y. */
+function yearDaysByWeekno(r: Rule, y: number, defaultWd: number): number[] {
+  const w1 = week1Start(y, r.wkst);
+  const weeks = Math.round((week1Start(y + 1, r.wkst) - w1) / (7 * DAY));
+  const wds = r.byday.length ? [...new Set(r.byday.map((b) => b.wd))] : [defaultWd];
+  const yStart = utc(y, 0, 1), yEnd = utc(y + 1, 0, 1);
+  const out: number[] = [];
+  for (const wn of r.byweekno) {
+    const n = wn > 0 ? wn : weeks + 1 + wn;
+    if (n < 1 || n > weeks) continue;
+    const ws = w1 + (n - 1) * 7 * DAY;
+    for (const wd of wds) { const d = ws + mod(wd - r.wkst, 7) * DAY; if (d >= yStart && d < yEnd) out.push(d); }
+  }
+  return out;
+}
+
 /**
  * Mở rộng quy tắc trên giờ tường. Luôn gồm `start` (lần đầu). Trả các lần có wall trong [fromWall, toWall].
  * `untilOk(wall)` kiểm UNTIL (cần múi giờ nên do người gọi cung cấp).
  */
-export function expandRule(r: Rule, start: number, fromWall: number, toWall: number, untilOk: (wall: number) => boolean): number[] {
+export function expandRule(r: Rule, start: number, fromWall: number, toWall: number, untilOk: (wall: number) => boolean, limit = MAX_PER_EVENT): number[] {
   const tod = mod(start, DAY);
   const startDay = start - tod;
   const sd = new Date(startDay);
   const [y0, m0, dom0] = [sd.getUTCFullYear(), sd.getUTCMonth(), sd.getUTCDate()];
   const out: number[] = [];
   let emitted = 0;
-  const emit = (w: number) => { emitted++; if (w >= fromWall && w <= toWall) out.push(w); };
+  const emit = (w: number) => { emitted++; if (w >= fromWall && w <= toWall && out.length < limit) out.push(w); };
   emit(start);
   if (r.count === 1) return out;
 
@@ -406,6 +515,7 @@ export function expandRule(r: Rule, start: number, fromWall: number, toWall: num
       periodStart = startDay + p * r.interval * DAY;
       const d = new Date(periodStart);
       const ok = (!r.bymonth.length || r.bymonth.includes(d.getUTCMonth() + 1))
+        && (!r.byyearday.length || yearDaysByYearday(r, d.getUTCFullYear()).includes(periodStart))
         && (!r.bymonthday.length || monthDays({ ...r, byday: [] }, d.getUTCFullYear(), d.getUTCMonth(), 0).includes(periodStart))
         && (!r.byday.length || r.byday.some((b) => b.wd === d.getUTCDay()));
       days = ok ? [periodStart] : [];
@@ -417,12 +527,24 @@ export function expandRule(r: Rule, start: number, fromWall: number, toWall: num
     } else if (r.freq === "MONTHLY") {
       const mi = m0 + p * r.interval;
       const y = y0 + Math.floor(mi / 12), m = mod(mi, 12);
-      periodStart = Date.UTC(y, m, 1);
+      periodStart = utc(y, m, 1);
       days = !r.bymonth.length || r.bymonth.includes(m + 1) ? monthDays(r, y, m, dom0) : [];
     } else {
       const y = y0 + p * r.interval;
-      periodStart = Date.UTC(y, 0, 1);
-      if (r.byday.length && !r.bymonth.length && !r.bymonthday.length) days = yearDaysByDay(r, y);
+      periodStart = utc(y, 0, 1);
+      if (r.byyearday.length) {
+        days = yearDaysByYearday(r, y).filter((d) => {
+          const dd = new Date(d);
+          return (!r.bymonth.length || r.bymonth.includes(dd.getUTCMonth() + 1)) && (!r.byday.length || r.byday.some((b) => b.wd === dd.getUTCDay()))
+            && (!r.bymonthday.length || monthDays({ ...r, byday: [] }, y, dd.getUTCMonth(), 0).includes(d));
+        });
+      } else if (r.byweekno.length) {
+        days = yearDaysByWeekno(r, y, wdOf(startDay)).filter((d) => {
+          const dd = new Date(d);
+          return (!r.bymonth.length || r.bymonth.includes(dd.getUTCMonth() + 1))
+            && (!r.bymonthday.length || monthDays({ ...r, byday: [] }, y, dd.getUTCMonth(), 0).includes(d));
+        });
+      } else if (r.byday.length && !r.bymonth.length && !r.bymonthday.length) days = yearDaysByDay(r, y);
       else {
         const months = r.bymonth.length ? r.bymonth.map((x) => x - 1) : r.bymonthday.length ? [...Array(12).keys()] : [m0];
         days = months.flatMap((m) => monthDays(r, y, m, dom0));
@@ -438,6 +560,7 @@ export function expandRule(r: Rule, start: number, fromWall: number, toWall: num
       if (!untilOk(w)) return out;
       emit(w);
       if (r.count !== undefined && emitted >= r.count) return out;
+      if (out.length >= limit) return out;
     }
   }
   return out;
@@ -445,7 +568,10 @@ export function expandRule(r: Rule, start: number, fromWall: number, toWall: num
 
 // ---------- Parser ----------
 
-const emptyEvent = (): RawEvent => ({ uid: "", summary: "", location: "", description: "", url: "", conference: "", status: "", transparent: false, exdates: [], rdates: [] });
+const emptyEvent = (): RawEvent => ({
+  uid: "", summary: "", location: "", description: "", url: "", conference: "", status: "", transparent: false, free: false, priority: 0,
+  attendees: new Set(), alarms: [], exdates: [], rdates: [],
+});
 
 function parseOffset(v: string): number | undefined {
   const m = /^([+-])(\d{2})(\d{2})(\d{2})?$/.exec(v.trim());
@@ -454,10 +580,22 @@ function parseOffset(v: string): number | undefined {
   return m[1] === "-" ? -ms : ms;
 }
 
+function parseTrigger(value: string, params: Record<string, string>): AlarmTrigger | undefined {
+  const v = value.trim();
+  if (params.VALUE?.toUpperCase() === "DATE-TIME" || /^\d{8}T/i.test(v)) {
+    const d = parseDateVal(v, params);
+    return d && d.kind !== "date" ? { kind: "abs", at: d } : undefined;
+  }
+  const ms = parseDuration(v);
+  if (ms === undefined) return;
+  return { kind: "rel", ms, related: params.RELATED?.toUpperCase() === "END" ? "END" : "START" };
+}
+
 export function parseIcs(text: string): ParsedCalendar {
   const cal: ParsedCalendar = { events: [], zones: {} };
   const stack: string[] = [];
   let ev: RawEvent | undefined;
+  let alarm: RawAlarm | undefined;
   let tz: VTimezone | undefined;
   let comp: (Partial<TzComp> & { rdates: number[] }) | undefined;
 
@@ -468,8 +606,11 @@ export function parseIcs(text: string): ParsedCalendar {
     if (name === "BEGIN") {
       const c = value.trim().toUpperCase();
       stack.push(c);
-      if (c === "VEVENT") ev = emptyEvent();
-      else if (c === "VTIMEZONE") tz = { tzid: "", comps: [] };
+      if (c === "VEVENT") { ev = emptyEvent(); alarm = undefined; }
+      else if (c === "VALARM") {
+        alarm = { action: "" };
+        if (ev && ev.alarms.length < MAX_RAW_ALARMS) ev.alarms.push(alarm);
+      } else if (c === "VTIMEZONE") tz = { tzid: "", comps: [] };
       else if ((c === "STANDARD" || c === "DAYLIGHT") && tz) comp = { rdates: [] };
       continue;
     }
@@ -479,6 +620,7 @@ export function parseIcs(text: string): ParsedCalendar {
       if (at < 0) continue;
       // Thành phần mở mà không đóng (ví dụ VEVENT thiếu END) bị bỏ.
       const dropped = stack.splice(at);
+      if (dropped.includes("VALARM")) alarm = undefined;
       if (dropped.includes("VEVENT") && c !== "VEVENT") ev = undefined;
       if (c === "VEVENT" && ev) {
         if (ev.dtstart && cal.events.length < MAX_EVENTS) cal.events.push(ev);
@@ -494,6 +636,10 @@ export function parseIcs(text: string): ParsedCalendar {
     }
     const top = stack[stack.length - 1];
     if (top === "VEVENT" && ev) assignEventProp(ev, name, params, value);
+    else if (top === "VALARM" && alarm) {
+      if (name === "ACTION") alarm.action = value.trim().toUpperCase();
+      else if (name === "TRIGGER") alarm.trigger = parseTrigger(value, params);
+    }
     else if (top === "VCALENDAR" && name === "X-WR-CALNAME") cal.name = unescapeText(value).trim().slice(0, 200) || undefined;
     else if (top === "VTIMEZONE" && tz && name === "TZID") tz.tzid = value.trim();
     else if ((top === "STANDARD" || top === "DAYLIGHT") && comp) {
@@ -518,11 +664,21 @@ function assignEventProp(ev: RawEvent, name: string, params: Record<string, stri
       if (!ev.conference) ev.conference = value.trim().slice(0, 2000); break;
     case "STATUS": ev.status = value.trim().toUpperCase(); break;
     case "TRANSP": ev.transparent = value.trim().toUpperCase() === "TRANSPARENT"; break;
+    case "X-MICROSOFT-CDO-BUSYSTATUS": ev.free = value.trim().toUpperCase() === "FREE"; break;
+    case "PRIORITY": { const n = Number(value.trim()); ev.priority = Number.isInteger(n) && n >= 0 && n <= 9 ? n : 0; break; }
+    case "ATTENDEE": {
+      const who = value.trim().toLowerCase().replace(/^mailto:/, "");
+      if (who && ev.attendees.size < MAX_ATTENDEES) ev.attendees.add(who);
+      break;
+    }
     case "DTSTART": ev.dtstart = parseDateVal(value, params); break;
     case "DTEND": ev.dtend = parseDateVal(value, params); break;
     case "DURATION": ev.durationMs = parseDuration(value); break;
     case "RRULE": ev.rrule = value.trim(); break;
-    case "RECURRENCE-ID": ev.recurrenceId = parseDateVal(value, params); break;
+    case "RECURRENCE-ID":
+      ev.recurrenceId = parseDateVal(value, params);
+      ev.thisAndFuture = params.RANGE?.toUpperCase() === "THISANDFUTURE";
+      break;
     case "EXDATE": case "RDATE":
       for (const v of value.split(",")) {
         const d = parseDateVal(v.split("/")[0] ?? "", params);
@@ -532,11 +688,61 @@ function assignEventProp(ev: RawEvent, name: string, params: Record<string, stri
   }
 }
 
+// ---------- Địa điểm vật lý ----------
+
+/** Nhãn "họp trực tuyến" Outlook/Google hay điền vào LOCATION khi chưa có địa điểm thật. */
+const VIRTUAL_LOCATION = /^(?:(?:microsoft\s+)?teams(?:\s+(?:meeting|call))?|(?:zoom|webex|skype(?:\s+for\s+business)?|google\s+meet|meet|hangouts?|jitsi|bluejeans|gotomeeting)(?:\s+(?:meeting|call|video\s*call))?|(?:online|virtual|remote|phone|video|web|conference)(?:\s+(?:meeting|call|conference))?|dial[- ]?in|conference\s*call|họp\s+(?:trực\s+tuyến|online)|trực\s+tuyến)\.?$/i;
+
+export function isPhysicalLocation(location: string): boolean {
+  const s = location.trim();
+  if (!s) return false;
+  if (/^[a-z][a-z0-9+.-]*:\/\/\S+$/i.test(s) || /^(?:tel|sip|sips|callto|mailto):/i.test(s)) return false;
+  if (VIRTUAL_LOCATION.test(s)) return false;
+  return !findMeetingLink([s]);
+}
+
 // ---------- Mở rộng thành các lần xuất hiện ----------
 
-export interface ExpandOptions { localZone?: string }
+export interface ExpandOptions {
+  localZone?: string;
+  /** Trần số lần xuất hiện trả về (mặc định 100 000): chống chuỗi lặp vô hạn trên cửa sổ khổng lồ. */
+  maxOccurrences?: number;
+}
+
+const hash32 = (s: string) => { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0; return h.toString(36); };
+
+/** Số phút trước giờ bắt đầu của từng VALARM (nguyên ≥0, bỏ trùng, tăng dần). TRIGGER tuyệt đối chỉ tính khi `absOk`. */
+function alarmMinutes(e: RawEvent, start: number, end: number, absOk: boolean, toUtc: (d: DateVal) => number): number[] {
+  if (!e.alarms.length) return [];
+  const set = new Set<number>();
+  for (const a of e.alarms) {
+    const t = a.trigger;
+    if (!t || a.action === "NONE") continue;
+    let min: number;
+    if (t.kind === "rel") min = (start - ((t.related === "END" ? end : start) + t.ms)) / MIN;
+    else if (absOk) min = (start - toUtc(t.at)) / MIN;
+    else continue;
+    const r = Math.round(min);
+    if (!Number.isFinite(r) || r < 0 || r > MAX_ALARM_MIN) continue;
+    set.add(r + 0); // +0: tránh -0
+  }
+  return [...set].sort((x, y) => x - y).slice(0, MAX_ALARMS);
+}
+
+/** Thời lượng theo NGÀY TƯỜNG của sự kiện cả ngày (đúng cả ngày đổi giờ dài 23/25 giờ); undefined nếu không phải cả ngày. */
+function wallDurOf(e: RawEvent): number | undefined {
+  const ds = e.dtstart;
+  if (!ds || ds.kind !== "date") return;
+  if (e.dtend) return e.dtend.kind === "date" ? Math.max(0, e.dtend.wall - ds.wall) : undefined;
+  if (e.durationMs !== undefined) return Math.max(0, e.durationMs);
+  return DAY;
+}
+
+interface Future { rid: number; ridWall?: number; ev: RawEvent }
 
 export function expand(cal: ParsedCalendar, from: number, to: number, opts: ExpandOptions = {}): Occurrence[] {
+  if (!Number.isFinite(from) || !Number.isFinite(to) || to <= from) return [];
+  const cap = Math.max(1, opts.maxOccurrences ?? MAX_OCCURRENCES);
   const localZone = opts.localZone ?? systemZone();
   const zoneCache = new Map<string, Zone>();
   const zoneOf = (tzid?: string) => {
@@ -546,71 +752,133 @@ export function expand(cal: ParsedCalendar, from: number, to: number, opts: Expa
     return z;
   };
   const toUtc = (d: DateVal) => (d.kind === "utc" ? d.ms : wallToUtc(d.wall, zoneOf(d.kind === "local" ? d.tzid : undefined)));
+  const uidOf = (e: RawEvent) => e.uid || `noid:${hash32(`${e.summary}|${e.location}|${e.rrule ?? ""}`)}:${e.dtstart ? toUtc(e.dtstart) : 0}`;
 
   const masters = new Map<string, RawEvent>();
   const overrides = new Map<string, Map<number, RawEvent>>();
+  const futures = new Map<string, Future[]>();
   const orphans: RawEvent[] = [];
   for (const e of cal.events) {
-    const uid = e.uid || `noid:${orphans.length}:${e.summary}`;
+    const uid = uidOf(e);
     if (e.recurrenceId) {
       let m = overrides.get(uid);
       if (!m) overrides.set(uid, (m = new Map()));
-      m.set(toUtc(e.recurrenceId), e);
+      const rid = toUtc(e.recurrenceId);
+      m.set(rid, e);
+      if (e.thisAndFuture) {
+        let f = futures.get(uid);
+        if (!f) futures.set(uid, (f = []));
+        f.push({ rid, ridWall: e.recurrenceId.kind === "utc" ? undefined : e.recurrenceId.wall, ev: e });
+      }
     } else if (!masters.has(uid)) masters.set(uid, e);
     else orphans.push(e);
   }
 
   const out: Occurrence[] = [];
-  const make = (e: RawEvent, uid: string, start: number, end: number): Occurrence => ({
-    uid, start, end, allDay: e.dtstart?.kind === "date", title: e.summary.trim(), location: e.location.trim(), url: e.url,
-    conference: e.conference, description: e.description, busy: !e.transparent,
-  });
+  const make = (e: RawEvent, uid: string, start: number, end: number, absOk: boolean): Occurrence => {
+    e.physical ??= isPhysicalLocation(e.location);
+    return {
+      uid, start, end, allDay: e.dtstart?.kind === "date", title: e.summary.trim(), location: e.location.trim(), url: e.url,
+      conference: e.conference, description: e.description, busy: !e.transparent && !e.free,
+      alarms: alarmMinutes(e, start, end, absOk, toUtc), attendees: e.attendees.size, tentative: e.status === "TENTATIVE",
+      starred: e.priority >= 1 && e.priority <= 4, physicalLocation: e.physical,
+    };
+  };
   const inWindow = (s: number, e: number) => s < to && (e > from || (e === s && s >= from));
+  const endOfSingle = (e: RawEvent, s: number) => {
+    const wd = wallDurOf(e);
+    if (wd !== undefined && e.dtstart?.kind === "date") return Math.max(s, wallToUtc(e.dtstart.wall + wd, zoneOf(undefined)));
+    return s + durationOf(e, toUtc);
+  };
   const single = (e: RawEvent, uid: string) => {
     if (!e.dtstart || e.status === "CANCELLED") return;
     const s = toUtc(e.dtstart);
-    const end = s + durationOf(e, toUtc);
-    if (inWindow(s, end)) out.push(make(e, uid, s, end));
+    const end = endOfSingle(e, s);
+    if (inWindow(s, end)) out.push(make(e, uid, s, end, true));
   };
 
-  for (const [uid, m] of masters) {
+  const expandMaster = (uid: string, m: RawEvent) => {
     const ovs = overrides.get(uid) ?? new Map<number, RawEvent>();
+    const fut = (futures.get(uid) ?? []).sort((a, b) => a.rid - b.rid);
     const used = new Set<number>();
     if (m.status !== "CANCELLED" && m.dtstart) {
       const ds = m.dtstart;
-      const zone = ds.kind === "utc" ? { offset: () => 0 } : zoneOf(ds.kind === "local" ? ds.tzid : undefined);
+      const zone: Zone = ds.kind === "utc" ? UTC_ZONE : zoneOf(ds.kind === "local" ? ds.tzid : undefined);
       const startWall = ds.kind === "utc" ? ds.ms : ds.wall;
       const dur = durationOf(m, toUtc);
+      const wd = wallDurOf(m);
+      const masterStart = toUtc(ds);
       const rule = m.rrule ? parseRule(m.rrule) : undefined;
-      const fromWall = from - dur - 2 * DAY, toWall = to + 2 * DAY;
-      let instants: number[];
+      // Đệm cửa sổ theo độ dời lớn nhất của các bản sửa "từ đây về sau".
+      let pad = 2 * DAY;
+      for (const f of fut) if (f.ev.dtstart) pad = Math.max(pad, 2 * DAY + Math.min(366 * DAY, Math.abs(toUtc(f.ev.dtstart) - f.rid) + durationOf(f.ev, toUtc)));
+      const fromWall = from - dur - pad, toWall = to + pad;
+      let inst: Array<{ utc: number; wall: number }>;
       if (rule) {
         const until = rule.until;
         const untilOk = (w: number) => !until ? true
           : until.kind === "utc" ? wallToUtc(w, zone) <= until.ms
           : until.kind === "date" ? w - mod(w, DAY) <= until.wall
           : w <= until.wall;
-        instants = expandRule(rule, startWall, fromWall, toWall, untilOk).map((w) => wallToUtc(w, zone));
-      } else instants = startWall >= fromWall && startWall <= toWall ? [wallToUtc(startWall, zone)] : [];
-      for (const r of m.rdates) instants.push(toUtc(r));
-      const ex = new Set(m.exdates.map(toUtc));
-      for (const s of [...new Set(instants)].sort((a, b) => a - b)) {
-        if (ex.has(s)) continue;
+        inst = expandRule(rule, startWall, fromWall, toWall, untilOk).map((w) => ({ wall: w, utc: wallToUtc(w, zone) }));
+      } else inst = startWall >= fromWall && startWall <= toWall ? [{ wall: startWall, utc: wallToUtc(startWall, zone) }] : [];
+      for (const r of m.rdates) {
+        const u = toUtc(r);
+        inst.push({ utc: u, wall: r.kind === "date" ? r.wall : u + zone.offset(u) });
+      }
+      // EXDATE kiểu DATE loại cả ngày (theo giờ tường của sự kiện); kiểu DATE-TIME loại đúng thời điểm.
+      const exUtc = new Set<number>(), exDays = new Set<number>();
+      for (const x of m.exdates) { if (x.kind === "date") exDays.add(x.wall); else exUtc.add(toUtc(x)); }
+      const repeats = !!rule || m.rdates.length > 0;
+      inst.sort((a, b) => a.utc - b.utc);
+      let prev = NaN;
+      for (const it of inst) {
+        if (out.length >= cap) break;
+        const s = it.utc;
+        if (s === prev) continue;
+        prev = s;
+        if (exUtc.has(s) || (exDays.size && exDays.has(it.wall - mod(it.wall, DAY)))) continue;
         const ov = ovs.get(s);
         if (ov) { used.add(s); single(ov, uid); continue; }
-        if (inWindow(s, s + dur)) out.push(make(m, uid, s, s + dur));
+        let f: Future | undefined;
+        for (const x of fut) if (x.rid <= s) f = x; else break;
+        if (f) {
+          const o = f.ev, od = o.dtstart;
+          if (!od || o.status === "CANCELLED") continue;
+          const odur = durationOf(o, toUtc), owd = wallDurOf(o);
+          const sameWall = f.ridWall !== undefined && ((od.kind === "date" && ds.kind === "date") || (od.kind === "local" && ds.kind === "local" && (od.tzid ?? "") === (ds.tzid ?? "")));
+          let ns: number, ne: number;
+          if (sameWall && (od.kind === "date" || od.kind === "local")) {
+            const nw = it.wall + (od.wall - f.ridWall!);
+            ns = wallToUtc(nw, zone);
+            ne = owd !== undefined && od.kind === "date" ? Math.max(ns, wallToUtc(nw + owd, zone)) : ns + odur;
+          } else { ns = s + (toUtc(od) - f.rid); ne = ns + odur; }
+          if (inWindow(ns, ne)) out.push(make(o, uid, ns, ne, false));
+          continue;
+        }
+        const end = wd !== undefined ? Math.max(s, wallToUtc(it.wall + wd, zone)) : s + dur;
+        if (inWindow(s, end)) out.push(make(m, uid, s, end, !repeats || s === masterStart));
       }
     }
     // Buổi bị dời từ ngoài cửa sổ vào trong.
     for (const [rid, ov] of ovs) if (!used.has(rid)) single(ov, uid);
+  };
+
+  for (const [uid, m] of masters) {
+    if (out.length >= cap) break;
+    try { expandMaster(uid, m); } catch { /* sự kiện hỏng: bỏ riêng nó */ }
   }
-  for (const [uid, ovs] of overrides) if (!masters.has(uid)) for (const ov of ovs.values()) single(ov, uid);
-  for (const e of orphans) single(e, e.uid);
+  for (const [uid, ovs] of overrides) {
+    if (masters.has(uid)) continue;
+    for (const ov of ovs.values()) try { single(ov, uid); } catch { /* bỏ */ }
+  }
+  for (const e of orphans) try { single(e, uidOf(e)); } catch { /* bỏ */ }
 
   // Bỏ trùng (cùng uid + giờ bắt đầu), sắp theo giờ.
   const seen = new Set<string>();
   return out.filter((o) => { const k = `${o.uid}|${o.start}`; if (seen.has(k)) return false; seen.add(k); return true; })
-    .sort((a, b) => a.start - b.start || a.end - b.end || a.title.localeCompare(b.title));
+    .sort((a, b) => a.start - b.start || a.end - b.end || a.title.localeCompare(b.title))
+    .slice(0, cap);
 }
 
 function durationOf(e: RawEvent, toUtc: (d: DateVal) => number): number {
