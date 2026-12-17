@@ -9,6 +9,7 @@ import notifications from "./i18n/notifications";
 import peeks from "./i18n/peeks";
 import platform from "./i18n/platform";
 import inbox from "./i18n/inbox";
+import ent from "./i18n/ent";
 import profiles from "./i18n/profiles";
 import updates from "./i18n/updates";
 
@@ -85,7 +86,7 @@ export const CORE = {
 } as const;
 
 /** Namespace của từng tính năng (mỗi file một agent sở hữu). Thêm namespace mới = yêu cầu người tích hợp. */
-export const NAMESPACES = { assistant, models, codex, calendar, controls, peeks, notifications, media, updates, platform, inbox, profiles };
+export const NAMESPACES = { assistant, models, codex, calendar, controls, peeks, notifications, media, updates, platform, inbox, profiles, ent };
 type Ns = typeof NAMESPACES;
 type NsKey = { [N in keyof Ns]: `${N & string}.${keyof Ns[N]["vi"] & string}` }[keyof Ns];
 

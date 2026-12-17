@@ -10,7 +10,7 @@ import { AgentNotice, GenericNotice } from "./Notice";
 import { Pill } from "./Pill";
 import { InboxBadge } from "./InboxTab";
 import { ProfileBadge } from "./profiles/ProfileBadge";
-import { ProfileHiddenChip } from "./profiles/Chips";
+import { MovieEdge, ProgressChips, useGamepadNav, useHandheld } from "./ent";
 import type { InboxSnapData } from "./tabs/inbox";
 import { LangContext } from "./i18n";
 import { themeVars } from "./themes";
@@ -145,6 +145,8 @@ export function App() {
   const expanded = pinned || (hoverOpen && (wasExpanded.current || !(permsPending && arb?.mode === "notice")));
   wasExpanded.current = expanded;
   const mode: Mode = expanded ? "expanded" : arb?.mode === "notice" ? "notice" : "pill";
+  useHandheld();
+  useGamepadNav({ onBack: () => setPinned(false) });
   // Hồ sơ yên lặng (phim, trình chiếu, game, ngủ, vắng mặt): không có gì để báo thì viên thuốc gần như tàng hình, rê chuột vào vẫn hiện lại.
   const profDisplay = snap?.profile?.policy.display;
   const ghost = mode === "pill" && !arb?.primary && (profDisplay === "hidden" || profDisplay === "edge-reveal");
@@ -284,7 +286,8 @@ export function App() {
               {mode === "pill" && <Pill arb={arb} sessions={snap.sessions} dnd={snap.settings.dnd} now={now} onOpen={() => openActivity(primary)} media={snap.data.media as MediaState | undefined} saving={saving} />}
               {mode === "pill" && snap.settings.modules.inbox === true && <InboxBadge className="inb-pill" counts={(snap.data.inbox as InboxSnapData | undefined)?.counts} topPriority={(snap.data.inbox as InboxSnapData | undefined)?.topPriority} />}
               {mode === "pill" && snap.profile && <ProfileBadge className="prf-pill" />}
-              {mode === "pill" && snap.profile?.policy.display === "edge-reveal" && snap.profile.hiddenCount > 0 && <ProfileHiddenChip count={snap.profile.hiddenCount} onOpen={openFromClick} />}
+              {mode === "pill" && snap.profile?.policy.display === "edge-reveal" && (snap.data.media || snap.profile.hiddenCount > 0) && <MovieEdge media={snap.data.media as never} hiddenCount={snap.profile.hiddenCount} onOpenInbox={openFromClick} />}
+              {mode === "pill" && snap.settings.modules.chips === true && ((snap.data.chips as unknown[] | undefined)?.length ?? 0) > 0 && <ProgressChips variant="pill" />}
               {mode === "notice" && primary && (agentSession
                 ? <AgentNotice session={agentSession} now={now} perms={perms} onOpen={openFromClick} />
                 : peek
