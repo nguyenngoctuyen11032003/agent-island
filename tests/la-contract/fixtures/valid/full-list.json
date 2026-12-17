@@ -1,0 +1,51 @@
+{
+  "description": "list đủ trường",
+  "grants": [
+    "liveActivity.write",
+    "actions.callback",
+    "priority.high"
+  ],
+  "input": {
+    "id": "full-l",
+    "kind": "list",
+    "title": "Tải xuống",
+    "subtitle": "3 tệp",
+    "icon": "download",
+    "items": [
+      {
+        "label": "a.zip",
+        "value": "10%"
+      },
+      {
+        "label": "b.zip",
+        "value": "đợi"
+      }
+    ],
+    "actions": [
+      {
+        "id": "pause",
+        "label": "Tạm dừng"
+      }
+    ],
+    "tone": "info",
+    "expiresIn": 120
+  },
+  "expect": {
+    "items": [
+      {
+        "label": "a.zip",
+        "value": "10%"
+      },
+      {
+        "label": "b.zip",
+        "value": "đợi"
+      }
+    ],
+    "actions": [
+      {
+        "id": "pause",
+        "label": "Tạm dừng"
+      }
+    ]
+  }
+}

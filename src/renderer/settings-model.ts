@@ -8,7 +8,7 @@ import { slug, type SearchEntry } from "./settings-ui-search";
 
 /** Trang → nhóm (Prompt 16.3). Trang lạ (tab tính năng mới) dùng `group` của chính tab, không có thì rơi vào "general". */
 export const GROUP_OF_PAGE: Readonly<Record<string, SettingsGroup>> = {
-  general: "general", features: "general", backup: "general", tools: "general",
+  general: "general", features: "general", backup: "general", tools: "general", live: "general",
   appearance: "appearance",
   notify: "notifications", inbox: "notifications", peeks: "notifications",
   calendar: "calendar",
@@ -21,7 +21,7 @@ export const GROUP_OF_PAGE: Readonly<Record<string, SettingsGroup>> = {
   about: "about", updates: "about",
 };
 /** Thứ tự trang trong nhóm (trang không nêu đứng sau, giữ thứ tự đăng ký). */
-export const PAGE_ORDER: readonly string[] = ["general", "features", "tools", "backup", "appearance", "notify", "inbox", "peeks", "calendar", "profiles", "ent", "controls", "assistant", "voice", "agents", "codex", "hotkeys", "privacy", "advanced", "about", "updates"];
+export const PAGE_ORDER: readonly string[] = ["general", "features", "tools", "live", "backup", "appearance", "notify", "inbox", "peeks", "calendar", "profiles", "ent", "controls", "assistant", "voice", "agents", "codex", "hotkeys", "privacy", "advanced", "about", "updates"];
 
 export function groupOf(pageId: string, explicit?: SettingsGroup): SettingsGroup {
   if (explicit && (SETTINGS_GROUPS as readonly string[]).includes(explicit)) return explicit;
@@ -69,6 +69,7 @@ export function textScaleOf(pct: unknown): { scale: number; big: boolean } {
 
 /** Trang tính năng tự vẽ hàng riêng nên chỉ mục chỉ biết trang: từ khóa mô tả những gì có trong trang. */
 export const PAGE_KEYWORDS: Readonly<Record<string, string[]>> = {
+  live: ["live activity", "hoạt động trực tiếp", "plugin", "api", "token", "tích hợp", "integration", "ci", "obs", "home assistant", "jira", "linear", "tải xuống", "downloads", "webhook"],
   tools: ["công cụ", "tools", "launcher", "tìm nhanh", "tập trung", "focus", "việc cần làm", "tasks", "nhắc", "reminder", "ghi chú", "notes", "clipboard", "shelf", "kệ", "chụp màn hình", "chọn màu"],
   general: ["ngôn ngữ", "language", "màn hình", "display", "khởi động", "startup", "autostart", "pin", "battery", "tiết kiệm", "power saver"],
   features: ["module", "tính năng", "bật tắt", "chức năng", "features", "on off"],

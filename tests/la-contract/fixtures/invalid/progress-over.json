@@ -1,0 +1,15 @@
+{
+  "description": "progress 1.5",
+  "grants": [
+    "liveActivity.write"
+  ],
+  "input": {
+    "id": "a1",
+    "kind": "progress",
+    "title": "Tiêu đề",
+    "expiresIn": 30,
+    "progress": 1.5
+  },
+  "code": "bad_schema",
+  "field": "progress"
+}

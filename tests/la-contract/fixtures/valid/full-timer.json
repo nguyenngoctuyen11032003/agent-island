@@ -1,0 +1,22 @@
+{
+  "description": "timer đủ trường, endsAt chỉ ngày",
+  "grants": [
+    "liveActivity.write"
+  ],
+  "input": {
+    "id": "full-t",
+    "kind": "timer",
+    "title": "Hạn nộp",
+    "subtitle": "báo cáo",
+    "endsAt": "2026-12-31",
+    "tone": "danger",
+    "priority": "low",
+    "privacy": "public",
+    "expiresIn": 86400
+  },
+  "expect": {
+    "endsAt": 1798675200000,
+    "priority": "low",
+    "tone": "danger"
+  }
+}

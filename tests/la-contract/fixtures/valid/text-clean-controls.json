@@ -1,0 +1,15 @@
+{
+  "description": "ký tự điều khiển/bidi/vô hình bị bỏ, xuống dòng thành một khoảng trắng",
+  "grants": [
+    "liveActivity.write"
+  ],
+  "input": {
+    "id": "a1",
+    "kind": "status",
+    "title": "  Hello\n\tWorld‮​!  ",
+    "expiresIn": 30
+  },
+  "expect": {
+    "title": "Hello World!"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "description": "thiếu title",
+  "grants": [
+    "liveActivity.write"
+  ],
+  "input": {
+    "id": "a",
+    "kind": "status",
+    "expiresIn": 30
+  },
+  "code": "bad_schema",
+  "field": "title"
+}

@@ -1,0 +1,19 @@
+{
+  "description": "mục thiếu label",
+  "grants": [
+    "liveActivity.write"
+  ],
+  "input": {
+    "id": "a1",
+    "kind": "list",
+    "title": "Tiêu đề",
+    "expiresIn": 30,
+    "items": [
+      {
+        "value": "v"
+      }
+    ]
+  },
+  "code": "bad_schema",
+  "field": "items[0].label"
+}

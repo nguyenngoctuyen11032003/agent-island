@@ -1,0 +1,9 @@
+{
+  "name": "build-status",
+  "displayName": "Build status",
+  "version": "1.0.0",
+  "author": "Agent Island examples",
+  "description": "Ví dụ: đẩy tiến độ build giả lên island (plugin dữ liệu thuần).",
+  "apiVersion": 1,
+  "permissions": ["liveActivity.write"]
+}

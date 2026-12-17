@@ -1,0 +1,17 @@
+{
+  "description": "có priority.high: giữ high",
+  "grants": [
+    "liveActivity.write",
+    "priority.high"
+  ],
+  "input": {
+    "id": "a1",
+    "kind": "status",
+    "title": "Tiêu đề",
+    "expiresIn": 30,
+    "priority": "high"
+  },
+  "expect": {
+    "priority": "high"
+  }
+}

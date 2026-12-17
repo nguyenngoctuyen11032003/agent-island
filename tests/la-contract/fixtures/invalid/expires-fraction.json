@@ -1,0 +1,14 @@
+{
+  "description": "expiresIn thập phân",
+  "grants": [
+    "liveActivity.write"
+  ],
+  "input": {
+    "id": "a1",
+    "kind": "status",
+    "title": "Tiêu đề",
+    "expiresIn": 1.5
+  },
+  "code": "bad_schema",
+  "field": "expiresIn"
+}

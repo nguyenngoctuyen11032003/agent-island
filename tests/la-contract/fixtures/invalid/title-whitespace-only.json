@@ -1,0 +1,14 @@
+{
+  "description": "title chỉ khoảng trắng/điều khiển",
+  "grants": [
+    "liveActivity.write"
+  ],
+  "input": {
+    "id": "a1",
+    "kind": "status",
+    "title": " \n​ ",
+    "expiresIn": 30
+  },
+  "code": "bad_schema",
+  "field": "title"
+}

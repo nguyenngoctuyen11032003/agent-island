@@ -1,0 +1,15 @@
+{
+  "description": "HTML không được diễn giải: giữ nguyên thành chữ",
+  "grants": [
+    "liveActivity.write"
+  ],
+  "input": {
+    "id": "a1",
+    "kind": "status",
+    "title": "<b>đậm</b> & <script>",
+    "expiresIn": 30
+  },
+  "expect": {
+    "title": "<b>đậm</b> & <script>"
+  }
+}

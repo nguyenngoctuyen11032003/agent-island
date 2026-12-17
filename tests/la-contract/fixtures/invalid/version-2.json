@@ -1,0 +1,15 @@
+{
+  "description": "v = 2",
+  "grants": [
+    "liveActivity.write"
+  ],
+  "input": {
+    "id": "a1",
+    "kind": "status",
+    "title": "Tiêu đề",
+    "expiresIn": 30,
+    "v": 2
+  },
+  "code": "unsupported_version",
+  "field": "v"
+}

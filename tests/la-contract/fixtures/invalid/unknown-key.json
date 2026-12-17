@@ -1,0 +1,15 @@
+{
+  "description": "khóa lạ ở gốc",
+  "grants": [
+    "liveActivity.write"
+  ],
+  "input": {
+    "id": "a1",
+    "kind": "status",
+    "title": "Tiêu đề",
+    "expiresIn": 30,
+    "color": "red"
+  },
+  "code": "bad_schema",
+  "field": "color"
+}

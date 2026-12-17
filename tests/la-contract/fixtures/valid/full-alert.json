@@ -1,0 +1,34 @@
+{
+  "description": "alert đủ trường",
+  "grants": [
+    "liveActivity.write",
+    "actions.callback",
+    "priority.high"
+  ],
+  "input": {
+    "id": "full-a",
+    "kind": "alert",
+    "title": "Cảnh báo",
+    "subtitle": "chi tiết",
+    "icon": "alert",
+    "tone": "danger",
+    "priority": "high",
+    "actions": [
+      {
+        "id": "ack",
+        "label": "Đã biết"
+      },
+      {
+        "id": "mute",
+        "label": "Tắt tiếng"
+      }
+    ],
+    "privacy": "private",
+    "expiresIn": 900
+  },
+  "expect": {
+    "priority": "high",
+    "tone": "danger",
+    "privacy": "private"
+  }
+}

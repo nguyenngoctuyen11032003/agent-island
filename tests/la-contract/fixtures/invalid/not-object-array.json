@@ -1,0 +1,8 @@
+{
+  "description": "đầu vào là mảng",
+  "grants": [
+    "liveActivity.write"
+  ],
+  "input": [],
+  "code": "bad_schema"
+}

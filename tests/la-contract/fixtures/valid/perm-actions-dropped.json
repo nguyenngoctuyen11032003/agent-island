@@ -1,0 +1,21 @@
+{
+  "description": "thiếu actions.callback: actions hợp lệ nhưng bị bỏ rỗng",
+  "grants": [
+    "liveActivity.write"
+  ],
+  "input": {
+    "id": "a1",
+    "kind": "alert",
+    "title": "Tiêu đề",
+    "expiresIn": 30,
+    "actions": [
+      {
+        "id": "ok",
+        "label": "OK"
+      }
+    ]
+  },
+  "expect": {
+    "actions": []
+  }
+}

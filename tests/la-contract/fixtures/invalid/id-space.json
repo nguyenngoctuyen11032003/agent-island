@@ -1,0 +1,14 @@
+{
+  "description": "id có khoảng trắng",
+  "grants": [
+    "liveActivity.write"
+  ],
+  "input": {
+    "id": "a b",
+    "kind": "status",
+    "title": "Tiêu đề",
+    "expiresIn": 30
+  },
+  "code": "bad_schema",
+  "field": "id"
+}

@@ -1,0 +1,20 @@
+{
+  "description": "tone mặc định của list là info",
+  "grants": [
+    "liveActivity.write"
+  ],
+  "input": {
+    "id": "a1",
+    "kind": "list",
+    "title": "Tiêu đề",
+    "expiresIn": 30,
+    "items": [
+      {
+        "label": "x"
+      }
+    ]
+  },
+  "expect": {
+    "tone": "info"
+  }
+}

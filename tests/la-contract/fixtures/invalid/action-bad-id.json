@@ -1,0 +1,20 @@
+{
+  "description": "id nút không hợp lệ",
+  "grants": [
+    "liveActivity.write"
+  ],
+  "input": {
+    "id": "a1",
+    "kind": "alert",
+    "title": "Tiêu đề",
+    "expiresIn": 30,
+    "actions": [
+      {
+        "id": "bad id",
+        "label": "x"
+      }
+    ]
+  },
+  "code": "bad_schema",
+  "field": "actions[0].id"
+}

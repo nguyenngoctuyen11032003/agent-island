@@ -1,0 +1,16 @@
+{
+  "description": "tone warn",
+  "grants": [
+    "liveActivity.write"
+  ],
+  "input": {
+    "id": "a1",
+    "kind": "status",
+    "title": "Tiêu đề",
+    "expiresIn": 30,
+    "tone": "warn"
+  },
+  "expect": {
+    "tone": "warn"
+  }
+}

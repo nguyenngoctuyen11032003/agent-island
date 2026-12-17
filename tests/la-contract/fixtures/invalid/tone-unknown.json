@@ -1,0 +1,15 @@
+{
+  "description": "tone lạ",
+  "grants": [
+    "liveActivity.write"
+  ],
+  "input": {
+    "id": "a1",
+    "kind": "status",
+    "title": "Tiêu đề",
+    "expiresIn": 30,
+    "tone": "red"
+  },
+  "code": "bad_schema",
+  "field": "tone"
+}

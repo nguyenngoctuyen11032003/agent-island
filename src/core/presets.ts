@@ -11,13 +11,13 @@ export type { PresetDef, PresetId };
 /** Tab có sẵn trên dock (src/renderer/dock-tabs.ts CORE_DOCK) và tab tính năng (src/renderer/tabs/*.ts). Test đối chiếu với nguồn thật. */
 export const KNOWN_TABS: readonly string[] = [
   "assistant", "agents", "timer", "notes", "clip", "shelf", "system",
-  "calendar", "controls", "mirror", "inbox", "notifications", "lyrics", "study", "today", "quick",
+  "calendar", "controls", "mirror", "inbox", "notifications", "lyrics", "study", "today", "quick", "liveact",
 ];
 
 /** Id module cài đặt (DEFAULTS.modules trong src/main/settings.ts). Test đối chiếu với nguồn thật. */
 export const KNOWN_MODULES: readonly string[] = [
   "agents", "media", "calls", "system", "pomodoro", "notes", "clipboard", "assistant",
-  "calendar", "controls", "peeks", "notifications", "lyrics", "updater", "codex", "inbox", "profile", "audio", "game", "chips", "study",
+  "calendar", "controls", "peeks", "notifications", "lyrics", "updater", "codex", "inbox", "profile", "audio", "game", "chips", "study", "liveactivity",
 ];
 
 /** Hồ sơ ngữ cảnh dựng sẵn (BUILTIN_PRIMARY + BUILTIN_OVERLAYS trong profile-types.ts). */

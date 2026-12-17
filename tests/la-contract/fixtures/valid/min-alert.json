@@ -1,0 +1,16 @@
+{
+  "description": "alert tối thiểu",
+  "grants": [
+    "liveActivity.write"
+  ],
+  "input": {
+    "id": "al",
+    "kind": "alert",
+    "title": "Chú ý",
+    "expiresIn": 60
+  },
+  "expect": {
+    "kind": "alert",
+    "tone": "warn"
+  }
+}

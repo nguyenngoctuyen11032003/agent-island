@@ -1,0 +1,26 @@
+{
+  "description": "list tối thiểu: 1 mục chỉ có nhãn",
+  "grants": [
+    "liveActivity.write"
+  ],
+  "input": {
+    "id": "l",
+    "kind": "list",
+    "title": "Việc",
+    "items": [
+      {
+        "label": "Một"
+      }
+    ],
+    "expiresIn": 60
+  },
+  "expect": {
+    "kind": "list",
+    "tone": "info",
+    "items": [
+      {
+        "label": "Một"
+      }
+    ]
+  }
+}
