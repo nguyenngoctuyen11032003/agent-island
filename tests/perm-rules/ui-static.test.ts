@@ -6,6 +6,7 @@ import { PERM_CHANNELS } from "../../src/core/agent-types";
 import dict from "../../src/renderer/i18n/perm";
 import { PermSettings } from "../../src/renderer/perm/PermSettings";
 import { fakeApi, html } from "./ui-helpers";
+import { declOf, ratio } from "../agents/css-tokens";
 
 const ROOT = join(__dirname, "..", "..", "src", "renderer");
 const read = (...p: string[]) => readFileSync(join(ROOT, ...p), "utf8");
@@ -59,26 +60,9 @@ describe("i18n perm", () => {
 
 // ---------------------------------------------------------------- CSS
 
-function parseColor(h: string): [number, number, number] {
-  const m = /^#([0-9a-f]{6})$/i.exec(h)!;
-  const n = parseInt(m[1]!, 16);
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-}
-const lum = (c: [number, number, number]) => { const f = c.map((v) => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; }); return 0.2126 * f[0]! + 0.7152 * f[1]! + 0.0722 * f[2]!; };
-const ratio = (a: string, b: string) => { const [x, y] = [lum(parseColor(a)), lum(parseColor(b))]; return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
-/** Giá trị color: của một selector (khai báo đầu tiên). */
-const colorOf = (sel: string): string => {
-  const esc = sel.replace(/[.\\^$*+?()[\]{}|]/g, "\\$&");
-  const m = new RegExp(`(?:^|[,}\\s])${esc}\\s*(?:,[^{]*)?\\{[^}]*?[^-]color:\\s*(?:var\\(--[\\w-]+,\\s*)?(#[0-9a-f]{6})`, "im").exec(stripCss(css));
-  if (!m) throw new Error(`không thấy color của ${sel}`);
-  return m[1]!;
-};
-const bgOf = (sel: string): string => {
-  const esc = sel.replace(/[.\\^$*+?()[\]{}|]/g, "\\$&");
-  const m = new RegExp(`(?:^|[,}\\s])${esc}\\s*(?:,[^{]*)?\\{[^}]*?background:\\s*(#[0-9a-f]{6})`, "im").exec(stripCss(css));
-  if (!m) throw new Error(`không thấy background của ${sel}`);
-  return m[1]!;
-};
+// M7: CSS dùng var(--ai-*); đọc giá trị token (tối + sáng) qua tests/agents/css-tokens.ts rồi kiểm tương phản bằng số.
+const colorOf = (sel: string): string => { const v = declOf(css, sel, "color"); if (!v) throw new Error(`không thấy color của ${sel}`); return v; };
+const bgOf = (sel: string): string => { const v = declOf(css, sel, "background"); if (!v) throw new Error(`không thấy background của ${sel}`); return v; };
 
 describe("styles/perm.css", () => {
   it("mọi lớp perm-… dùng trong TSX đều có quy tắc CSS", () => {
@@ -103,45 +87,58 @@ describe("styles/perm.css", () => {
     expect(css).not.toMatch(/background-clip:\s*text/);
   });
   it("có focus ring thấy được, giảm chuyển động, tương phản cao, nút tối thiểu 28px", () => {
-    expect(css).toMatch(/:focus-visible[^{]*\{[^}]*outline:\s*2px solid/);
+    expect(css).toMatch(/:focus-visible[^{]*\{[^}]*outline:\s*(?:2px|var\(--ai-focus-width\)) solid/);
     expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)/);
     expect(css).toMatch(/@media \(forced-colors: active\)/);
-    expect(css).toMatch(/\.perm-btn \{[^}]*min-height:\s*28px/);
-    expect(css).toMatch(/\.perm-select, \.perm-input \{[^}]*min-height:\s*28px/);
+    expect(css).toMatch(/\.perm-btn \{[^}]*min-height:\s*var\(--ai-sp-8\)/); // 32 px nhìn thấy; vùng bấm 44 px bằng ::after
+    expect(css).toMatch(/\.perm-btn::after/);
+    expect(css).toMatch(/html\[data-motion="reduced"\]/);
+    expect(css).toMatch(/\.perm-select, \.perm-input \{[^}]*min-height:\s*var\(--ai-sp-8\)/);
   });
   it("chống tràn ở cửa sổ hẹp: chữ dài xuống dòng, bảng cuộn trong khung", () => {
     expect(css).toMatch(/overflow-wrap:\s*anywhere/);
     expect(css).toMatch(/\.perm-table-wrap \{[^}]*overflow:\s*auto/);
   });
-  it("tương phản chữ/nền ≥ 4,5:1 cho mọi cặp màu chính", () => {
-    const pairs: Array<[string, string, string]> = [
-      [colorOf(".perm-note"), "#0b0b0d", "chữ phụ/nền cài đặt"],
-      [colorOf(".perm-note"), "#16161b", "chữ phụ/nền thẻ"],
-      [colorOf(".perm-err"), "#0b0b0d", "lỗi/nền"],
-      [colorOf(".perm-err"), "#16161b", "lỗi/thẻ"],
-      [colorOf(".perm-ok"), "#0b0b0d", "thành công/nền"],
-      [colorOf(".perm-empty"), bgOf(".perm-empty"), "trống"],
-      [colorOf(".perm-tag"), bgOf(".perm-tag"), "thẻ"],
-      [colorOf(".perm-tag-warn"), bgOf(".perm-tag-warn"), "thẻ cảnh báo"],
-      [colorOf(".perm-banner"), bgOf(".perm-banner"), "banner"],
-      [colorOf(".perm-banner-t"), bgOf(".perm-banner"), "banner tiêu đề"],
-      [colorOf(".perm-banner-d"), bgOf(".perm-banner"), "banner mô tả"],
-      [colorOf(".perm-btn"), bgOf(".perm-btn"), "nút"],
-      [colorOf(".perm-btn-danger"), bgOf(".perm-btn"), "nút nguy hiểm"],
-      [colorOf(".perm-chip"), bgOf(".perm-chip"), "chip"],
-      [colorOf(".perm-chip-x"), bgOf(".perm-chip"), "dấu × trên chip"],
-      [colorOf(".perm-res"), bgOf(".perm-res"), "kết quả mặc định"],
-      [colorOf(".perm-res-ok"), bgOf(".perm-res-ok"), "kết quả cho phép"],
-      [colorOf(".perm-res-bad"), bgOf(".perm-res-bad"), "kết quả từ chối"],
-      [colorOf(".perm-res-auto"), bgOf(".perm-res-auto"), "kết quả tự duyệt"],
-      [colorOf(".perm-meta"), bgOf(".perm-rule"), "meta quy tắc"],
-      [colorOf(".perm-count"), "#0b0b0d", "đếm"],
-      [colorOf(".perm-sel"), "#0b0b0d", "nhãn chọn"],
-      [colorOf(".perm-select"), bgOf(".perm-select"), "ô chọn"],
-      [colorOf(".perm-table th"), bgOf(".perm-table th"), "tiêu đề cột"],
-      [colorOf(".perm-td-time"), "#0b0b0d", "giờ"],
-    ];
-    for (const [fg, bg, name] of pairs) expect(ratio(fg, bg), `${name} ${fg} trên ${bg}`).toBeGreaterThanOrEqual(4.5);
+  it("không còn màu viết cứng (#hex / rgb()) trong CSS của vùng", () => {
+    expect(stripCss(css)).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(/);
+  });
+  for (const scheme of ["dark", "light"] as const) {
+    it(`tương phản chữ/nền ≥ 4,5:1 cho mọi cặp màu chính (${scheme})`, () => {
+      const BG = "var(--ai-bg)", CARD = "var(--ai-surface-1)", CARD2 = "var(--ai-surface-2)";
+      const pairs: Array<[string, string, string]> = [
+        [colorOf(".perm-note"), BG, "chữ phụ/nền cài đặt"],
+        [colorOf(".perm-note"), CARD, "chữ phụ/nền thẻ"],
+        [colorOf(".perm-note"), CARD2, "chữ phụ/nền thẻ 2"],
+        [colorOf(".perm-err"), BG, "lỗi/nền"],
+        [colorOf(".perm-err"), CARD, "lỗi/thẻ"],
+        [colorOf(".perm-ok"), BG, "thành công/nền"],
+        [colorOf(".perm-empty"), bgOf(".perm-empty"), "trống"],
+        [colorOf(".perm-tag"), bgOf(".perm-tag"), "thẻ"],
+        [colorOf(".perm-tag-warn"), bgOf(".perm-tag-warn"), "thẻ cảnh báo"],
+        [colorOf(".perm-banner-t"), bgOf(".perm-banner"), "banner tiêu đề"],
+        [colorOf(".perm-banner-d"), bgOf(".perm-banner"), "banner mô tả"],
+        [colorOf(".perm-btn"), bgOf(".perm-btn"), "nút"],
+        [colorOf(".perm-btn-danger"), bgOf(".perm-btn"), "nút nguy hiểm"],
+        [colorOf(".perm-chip"), bgOf(".perm-chip"), "chip"],
+        [colorOf(".perm-chip-x"), bgOf(".perm-chip"), "dấu x trên chip"],
+        [colorOf(".perm-res"), bgOf(".perm-res"), "kết quả mặc định"],
+        [colorOf(".perm-res-ok"), bgOf(".perm-res-ok"), "kết quả cho phép"],
+        [colorOf(".perm-res-bad"), bgOf(".perm-res-bad"), "kết quả từ chối"],
+        [colorOf(".perm-res-auto"), bgOf(".perm-res-auto"), "kết quả tự duyệt"],
+        [colorOf(".perm-meta"), bgOf(".perm-rule"), "meta quy tắc"],
+        [colorOf(".perm-count"), BG, "đếm"],
+        [colorOf(".perm-sel"), BG, "nhãn chọn"],
+        [colorOf(".perm-select"), bgOf(".perm-select"), "ô chọn"],
+        [colorOf(".perm-table th"), bgOf(".perm-table th"), "tiêu đề cột"],
+        [colorOf(".perm-td-time"), BG, "giờ"],
+      ];
+      for (const [fg, bg, name] of pairs) expect(ratio(fg, bg, scheme), `${name} ${fg} trên ${bg}`).toBeGreaterThanOrEqual(4.5);
+    });
+  }
+  it("có ba trạng thái dùng thành phần design/ (Skeleton/ErrorState/EmptyState) và không dùng spinner", () => {
+    const rules = readFileSync(join(PERM_DIR, "RulesView.tsx"), "utf8"), log = readFileSync(join(PERM_DIR, "LogView.tsx"), "utf8");
+    for (const f of [rules, log]) for (const c of ["Skeleton", "ErrorState", "EmptyState"]) expect(f).toContain(c);
+    expect(rules + log).not.toMatch(/spinner/i);
   });
 });
 
