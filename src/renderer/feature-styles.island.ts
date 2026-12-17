@@ -6,4 +6,5 @@
 // 2. Có query riêng cho từng cửa sổ (?island): nếu island và Cài đặt cùng import một module CSS, Vite gom nó
 //    vào chunk dùng chung và bản build luôn nạp chunk đó TRƯỚC CSS của entry. Query khác nhau làm mỗi
 //    cửa sổ có bản riêng, nằm trong CSS của entry theo đúng thứ tự import.
-import.meta.glob("./styles/*.css", { eager: true, query: "?island" });
+// a11y.css bị loại khỏi glob: nó phải nạp CUỐI CÙNG (import tường minh ở entry) để forced-colors/giảm chuyển động thắng.
+import.meta.glob(["./styles/*.css", "!./styles/a11y.css"], { eager: true, query: "?island" });

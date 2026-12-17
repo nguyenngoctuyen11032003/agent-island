@@ -28,7 +28,7 @@ export function GameHudView({ hud, status = "ready" }: { hud: GameHudData | null
             <div key={r.key} className="ent-hud-c">
               <dt>{t(HUD_LABEL[r.key])}</dt>
               <dd>{r.value}</dd>
-              {r.pct !== undefined && <span className="ent-bar" aria-hidden="true"><i style={{ width: `${r.pct}%` }} /></span>}
+              {r.pct !== undefined && <span className="ent-bar" aria-hidden="true"><i style={{ transform: `scaleX(${Math.min(100, Math.max(0, r.pct)) / 100})` }} /></span>}
             </div>
           ))}
         </dl>

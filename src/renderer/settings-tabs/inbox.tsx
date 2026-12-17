@@ -4,6 +4,7 @@ import type { Key } from "../i18n";
 import { inbox } from "../inbox/client";
 import { InboxIcon } from "../inbox/icons";
 import { ti, type InboxKey } from "../inbox/i18n";
+import { Skeleton, ErrorState } from "../design";
 import { ConfirmButton, Group, Num, Row, TextIn, Toggle } from "../settings-ui";
 import { parseList } from "./peeks";
 import type { SettingsTabDef, SettingsTabProps } from "./types";
@@ -25,11 +26,11 @@ function InboxSettingsPage({ lang, setMsg }: SettingsTabProps) {
   }, []);
   useEffect(fetch, [fetch]);
 
-  if (load.s === "loading") return <Group title={t("page")}><Row note title={t("s_loading")} /></Group>;
+  if (load.s === "loading") return <Group title={t("page")}><Skeleton rows={3} label={t("s_loading")} /><Row note title={t("s_loading")} /></Group>;
   if (load.s === "error") {
     return (
       <Group title={t("page")}>
-        <Row title={t("s_loadFail")}><button onClick={fetch}>{t("retry")}</button></Row>
+        <ErrorState title={t("s_loadFail")} retryLabel={t("retry")} onRetry={fetch} />
       </Group>
     );
   }

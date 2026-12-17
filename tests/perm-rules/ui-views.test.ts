@@ -17,16 +17,19 @@ const t = tp("vi");
 function rulesProps(over: Partial<RulesViewProps> = {}): RulesViewProps {
   return { t, now: NOW, status: "ready", rules: [], busy: null, notice: null, onRevoke: vi.fn(), onExpiry: vi.fn(), onRemind: vi.fn(), onRetry: vi.fn(), ...over };
 }
+/** Nút "Thử lại" của ErrorState (design/Button là forwardRef nên tìm theo onClick + chữ). */
+const retryBtn = (root: Parameters<typeof elements>[0], fn: unknown) => elements(root).find((e) => e.props?.onClick === fn && textOf(e).trim() === "Thử lại");
 const click = (el: El | undefined) => { expect(el, "không thấy phần tử").toBeDefined(); (el!.props.onClick as () => void)(); };
 
 describe("RulesView — trạng thái", () => {
   it("đang tải / lỗi (có nút thử lại) / trống", () => {
-    expect(textOf(RulesView(rulesProps({ status: "loading" })))).toContain("Đang tải");
+    expect(byAria(RulesView(rulesProps({ status: "loading" })), "Đang tải…")).toBeDefined(); // Skeleton (không spinner), nhãn đọc bởi trình đọc màn hình
     const err = RulesView(rulesProps({ status: "error" }));
     expect(textOf(err)).toContain("Không tải được");
-    expect(withClass(err, "perm-err")[0]?.props.role).toBe("alert");
+    expect(withClass(err, "ai-error")[0]?.props.role).toBe("alert"); // ErrorState: nói rõ + cách sửa + Thử lại
+    expect(textOf(err)).toContain("Kiểm tra Agent Island");
     const onRetry = vi.fn();
-    click(buttonByText(RulesView(rulesProps({ status: "error", onRetry })), "Thử lại"));
+    click(retryBtn(RulesView(rulesProps({ status: "error", onRetry })), onRetry));
     expect(onRetry).toHaveBeenCalledOnce();
     expect(textOf(RulesView(rulesProps()))).toContain("Chưa có quy tắc nào");
   });
@@ -181,11 +184,11 @@ function logProps(over: Partial<LogState> = {}, extra: Partial<LogViewProps> = {
 
 describe("LogView", () => {
   it("trạng thái: tải / lỗi / trống", () => {
-    expect(textOf(LogView(logProps({ status: "loading" })))).toContain("Đang tải");
+    expect(byAria(LogView(logProps({ status: "loading" })), "Đang tải…")).toBeDefined();
     expect(textOf(LogView(logProps({ status: "error" })))).toContain("Không tải được");
     expect(textOf(LogView(logProps()))).toContain("Chưa có quyết định nào");
     const onRetry = vi.fn();
-    click(buttonByText(LogView(logProps({ status: "error" }, { onRetry })), "Thử lại"));
+    click(retryBtn(LogView(logProps({ status: "error" }, { onRetry })), onRetry));
     expect(onRetry).toHaveBeenCalled();
   });
   it("bảng: tiêu đề cột có scope, mỗi mục một dòng, kết quả hiện bằng chữ", () => {

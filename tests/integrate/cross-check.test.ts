@@ -46,6 +46,8 @@ describe("kiểm tra chéo sau tích hợp", () => {
     const allowed = new Set(["srow"]);
     const clashes: string[] = [];
     for (const f of walk("src/renderer/styles", /\.css$/)) {
+      // a11y.css là lớp chồng xuyên suốt (forced-colors, focus-visible, giảm chuyển động) nên CỐ Ý nhắm vào lớp lõi.
+      if (f.endsWith("/a11y.css")) continue;
       const tops = new Set([...stripCss(read(f)).matchAll(/(?:^|[,}])\s*\.([a-zA-Z][\w-]*)/gm)].map((m) => m[1]!));
       for (const c of tops) {
         if (allowed.has(c)) continue;

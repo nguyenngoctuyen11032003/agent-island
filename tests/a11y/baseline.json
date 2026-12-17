@@ -1,0 +1,77 @@
+{
+  "note": "Đường cơ sở vi phạm a11y tĩnh (a nút icon thiếu nhãn, b img thiếu alt, c onClick trên div/span, d ô nhập thiếu nhãn). Chỉ được giảm.",
+  "total": {
+    "a": 0,
+    "b": 0,
+    "c": 13,
+    "d": 10
+  },
+  "files": {
+    "src/renderer/AgentsTab.tsx": {
+      "a": 0,
+      "b": 0,
+      "c": 1,
+      "d": 1
+    },
+    "src/renderer/App.tsx": {
+      "a": 0,
+      "b": 0,
+      "c": 1,
+      "d": 0
+    },
+    "src/renderer/Home.tsx": {
+      "a": 0,
+      "b": 0,
+      "c": 3,
+      "d": 0
+    },
+    "src/renderer/Launcher.tsx": {
+      "a": 0,
+      "b": 0,
+      "c": 1,
+      "d": 0
+    },
+    "src/renderer/Notice.tsx": {
+      "a": 0,
+      "b": 0,
+      "c": 2,
+      "d": 0
+    },
+    "src/renderer/Settings.tsx": {
+      "a": 0,
+      "b": 0,
+      "c": 0,
+      "d": 7
+    },
+    "src/renderer/ToolsTab.tsx": {
+      "a": 0,
+      "b": 0,
+      "c": 0,
+      "d": 1
+    },
+    "src/renderer/agents/SessionList.tsx": {
+      "a": 0,
+      "b": 0,
+      "c": 1,
+      "d": 0
+    },
+    "src/renderer/assistant/ModelPicker.tsx": {
+      "a": 0,
+      "b": 0,
+      "c": 2,
+      "d": 1
+    },
+    "src/renderer/calendar/ReminderNotice.tsx": {
+      "a": 0,
+      "b": 0,
+      "c": 1,
+      "d": 0
+    },
+    "src/renderer/inbox/ItemRow.tsx": {
+      "a": 0,
+      "b": 0,
+      "c": 1,
+      "d": 0
+    }
+  }
+}

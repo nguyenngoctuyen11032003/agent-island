@@ -32,6 +32,20 @@
   --ai-sp-8: 32px;
   --ai-sp-10: 40px;
   --ai-hit: 44px; /* vùng bấm tối thiểu (11.4) */
+  --ai-hit-sm: 32px; /* chiều cao hiển thị của nút nhỏ (vùng bấm vẫn 44 nhờ ::after) */
+  --ai-chip-h: 22px;
+  --ai-stroke: 1px;
+  --ai-stroke-strong: 2px;
+  --ai-toggle-w: 44px;
+  --ai-toggle-h: 26px;
+  --ai-knob-size: 20px;
+  --ai-knob-inset: 3px;
+  --ai-slider-w: 160px;
+  --ai-slider-track: 4px;
+  --ai-slider-thumb: 18px;
+  --ai-menu-w: 200px;
+  --ai-sheet-w: 560px;
+  --ai-spin-size: 16px;
 
   /* ---- bo góc (squircle gần đúng bằng bán kính lớn) ---- */
   --ai-r-xs: 6px;
@@ -54,8 +68,10 @@
   /* ---- màu: chữ (đã kiểm AA trên --ai-bg và --ai-surface-1..3, xem tests/design) ---- */
   --ai-fg: #f2f2f5;
   --ai-fg-muted: #a6a6b0;
-  --ai-fg-faint: #8a8a94;
+  --ai-fg-faint: #94949e;
   --ai-fg-on-accent: #000000;
+  --ai-fg-on-deny: #ffffff;
+  --ai-knob: #ffffff;
 
   /* ---- màu: ngữ nghĩa (nhất quán toàn app; luôn kèm icon/chữ, không chỉ dựa vào màu) ---- */
   --ai-accent: #4aa3ff;
@@ -93,6 +109,7 @@
   --ai-ease-inout: cubic-bezier(0.65, 0, 0.35, 1);
   --ai-ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1); /* xấp xỉ lò xo cho CSS; JS dùng SPRING trong tokens.ts */
   --ai-press-scale: 0.96;
+  --ai-disabled-opacity: 0.45;
 
   /* ---- lớp (z-index) ---- */
   --ai-z-base: 0;
@@ -117,9 +134,9 @@
   --ai-fg-muted: #4a4a55;
   --ai-fg-faint: #62626d;
   --ai-fg-on-accent: #ffffff;
-  --ai-accent: #0a64c8;
+  --ai-accent: #085cb8;
   --ai-accent-hover: #0852a5;
-  --ai-accent-soft: rgba(10, 100, 200, 0.12);
+  --ai-accent-soft: rgba(8, 92, 184, 0.12);
   --ai-info: #0a64c8;
   --ai-success: #12703a;
   --ai-success-soft: rgba(18, 112, 58, 0.12);
@@ -127,7 +144,7 @@
   --ai-warning-soft: rgba(138, 83, 0, 0.12);
   --ai-danger: #b3261e;
   --ai-danger-soft: rgba(179, 38, 30, 0.1);
-  --ai-stale: #7a6a00;
+  --ai-stale: #756600;
   --ai-allow: #12703a;
   --ai-allow-hover: #0e5a2e;
   --ai-deny: #b3261e;
@@ -138,12 +155,12 @@
   --ai-shadow-3: 0 14px 40px rgba(0, 0, 0, 0.2);
 }
 
-/* Giảm chuyển động: theo hệ thống HOẶC cài đặt riêng (html[data-motion="reduced"]). Thay lò xo bằng fade ngắn 120 ms. */
+/* Giảm chuyển động: theo hệ thống HOẶC cài đặt riêng (html[data-motion="reduced"]). Thay lò xo bằng fade ngắn 120 ms.
+   html[data-motion="full"] thắng cài đặt hệ thống (người dùng chủ động bật lại chuyển động). */
 @media (prefers-reduced-motion: reduce) {
-  :root { --ai-dur-base: var(--ai-dur-fast); --ai-dur-slow: var(--ai-dur-fast); --ai-ease-spring: var(--ai-ease-out); --ai-press-scale: 1; }
+  html:not([data-motion="full"]) { --ai-dur-base: var(--ai-dur-fast); --ai-dur-slow: var(--ai-dur-fast); --ai-ease-spring: var(--ai-ease-out); --ai-press-scale: 1; }
 }
 html[data-motion="reduced"] { --ai-dur-base: var(--ai-dur-fast); --ai-dur-slow: var(--ai-dur-fast); --ai-ease-spring: var(--ai-ease-out); --ai-press-scale: 1; }
-html[data-motion="full"] { --ai-dur-base: 220ms; --ai-dur-slow: 380ms; }
 
 /* Tương phản cao của Windows: dùng màu hệ thống, bỏ nền mờ/đổ bóng, viền rõ. */
 @media (forced-colors: active) {
@@ -153,6 +170,7 @@ html[data-motion="full"] { --ai-dur-base: 220ms; --ai-dur-slow: 380ms; }
     --ai-fg-on-accent: HighlightText; --ai-accent: Highlight; --ai-accent-hover: Highlight; --ai-focus: Highlight;
     --ai-info: Highlight; --ai-success: CanvasText; --ai-warning: CanvasText; --ai-danger: CanvasText; --ai-stale: CanvasText;
     --ai-shadow-1: none; --ai-shadow-2: none; --ai-shadow-3: none;
+    --ai-fg-on-deny: HighlightText; --ai-knob: ButtonText; --ai-overlay: transparent; --ai-accent-soft: Canvas; --ai-success-soft: Canvas; --ai-warning-soft: Canvas; --ai-danger-soft: Canvas; --ai-deny: Highlight; --ai-deny-hover: Highlight;
   }
 }
 

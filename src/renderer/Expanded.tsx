@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import type { Snapshot } from "../core/types";
 import { AgentsTab } from "./AgentsTab";
 import { AssistantTab } from "./AssistantTab";
@@ -65,6 +65,20 @@ export function Expanded({ snap, now, pinned, view, setView, focusSignal, autoLi
     if (await addDropped(e.dataTransfer.files)) { setView("shelf"); setToast(t("shelfAdded")); }
   };
   const go = (v: View) => { setView(view === v ? "home" : v); setDetailId(null); };
+  // Dock là thanh công cụ (WAI-ARIA toolbar): một điểm dừng Tab, di chuyển giữa các nút bằng ←/→/Home/End (roving tabindex).
+  const dockRef = useRef<HTMLDivElement>(null);
+  const [rov, setRov] = useState<string | null>(null);
+  const dockIds = [...dock.filter((b) => b.show).map((b) => b.id as string), "settings", "pin"];
+  const tabbable = rov && dockIds.includes(rov) ? rov : dockIds.includes(view) ? view : dockIds[0];
+  const onDockKey = (e: React.KeyboardEvent) => {
+    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
+    const els = Array.from(dockRef.current?.querySelectorAll<HTMLButtonElement>("button.dock-btn:not(:disabled)") ?? []);
+    const i = els.indexOf(document.activeElement as HTMLButtonElement);
+    if (i < 0) return;
+    e.preventDefault();
+    const j = e.key === "Home" ? 0 : e.key === "End" ? els.length - 1 : (i + (e.key === "ArrowRight" ? 1 : -1) + els.length) % els.length;
+    els[j]?.focus();
+  };
 
   const body = () => {
     if (ext) return <FeatureBoundary key={ext.id} id={ext.id}><ext.Component snap={snap} now={now} setToast={setToast} focusSignal={focusSignal} /></FeatureBoundary>;
@@ -82,7 +96,7 @@ export function Expanded({ snap, now, pinned, view, setView, focusSignal, autoLi
     <div className="expanded" ref={ref} onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) e.preventDefault(); }} onDrop={onDropAnywhere}>
       {view !== "home" && (
         <header className="vhead">
-          <button className="icon-btn round" onClick={() => (detailId ? setDetailId(null) : setView("home"))} aria-label={t("back")}><Icon name="back" size={16} /></button>
+          <button className="icon-btn round" onClick={() => (detailId ? setDetailId(null) : setView("home"))} aria-label={t("back")} title={t("back")}><Icon name="back" size={16} /></button>
           <span className="vtitle">{t(ext ? ext.label : TITLE[view as CoreView] ?? "home")}</span>
           <span className="grow" />
           {snap.settings.dnd && <span className="chip"><Icon name="moon" size={11} /> {t("dnd")}</span>}
@@ -92,18 +106,18 @@ export function Expanded({ snap, now, pinned, view, setView, focusSignal, autoLi
       {view === "home" && snap.profile && <AftercareSection onOpenInbox={() => go("inbox")} />}
       <div className="scroll">{body()}</div>
       {toast && <div className="toast" role="status">{toast}</div>}
-      <nav className="dock" aria-label="Dock">
+      <div className="dock" role="toolbar" aria-label="Dock" aria-orientation="horizontal" ref={dockRef} onKeyDown={onDockKey} onFocus={(e) => { const id = (e.target as HTMLElement).dataset.dockId; if (id) setRov(id); }}>
         {dock.filter((b) => b.show).map((b) => (
-          <button key={b.id} className={`dock-btn ${view === b.id ? "on" : ""}`} onClick={() => go(b.id)} aria-label={t(b.label)} title={t(b.label)}>
+          <button key={b.id} type="button" data-dock-id={b.id} tabIndex={tabbable === b.id ? 0 : -1} className={`dock-btn ${view === b.id ? "on" : ""}`} onClick={() => go(b.id)} aria-label={t(b.label)} title={t(b.label)} aria-pressed={view === b.id}>
             {typeof b.icon === "string" ? <Icon name={b.icon} size={18} /> : <b.icon size={18} />}
             {b.badge ? <i className="badge-n">{b.badge}</i> : null}
           </button>
         ))}
         <span className="grow" />
         {snap.profile && <ProfileBadge expanded open={profOpen} onClick={toggleProf} />}
-        <button className="dock-btn" onClick={() => { if (pinned) onPin(); void window.island.invoke("app:settings"); }} aria-label={t("settings")} title={t("settings")}><Icon name="gear" size={18} /></button>
-        <button className={`dock-btn ${pinned ? "on" : ""}`} onClick={onPin} aria-label={t("pin")} title={pinned ? t("unpin") : t("pin")}><Icon name="pin" size={18} /></button>
-      </nav>
+        <button type="button" data-dock-id="settings" tabIndex={tabbable === "settings" ? 0 : -1} className="dock-btn" onClick={() => { if (pinned) onPin(); void window.island.invoke("app:settings"); }} aria-label={t("settings")} title={t("settings")}><Icon name="gear" size={18} /></button>
+        <button type="button" data-dock-id="pin" tabIndex={tabbable === "pin" ? 0 : -1} className={`dock-btn ${pinned ? "on" : ""}`} onClick={onPin} aria-label={t("pin")} title={pinned ? t("unpin") : t("pin")} aria-pressed={pinned}><Icon name="pin" size={18} /></button>
+      </div>
     </div>
   );
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { InboxHealthView } from "../../src/core/inbox-ipc";
 import { healthProblems, isSafeFixUri } from "../../src/renderer/inbox/health";
-import { keyAction, moveSelection } from "../../src/renderer/inbox/keys";
+import { keyAction, listNavTarget, moveSelection } from "../../src/renderer/inbox/keys";
 import { createDebouncer } from "../../src/renderer/inbox/debounce";
 
 const k = (key: string, extra: Partial<Parameters<typeof keyAction>[0]> = {}) => keyAction({ key, ctrlKey: false, altKey: false, metaKey: false, inField: false, ...extra });
@@ -88,5 +88,22 @@ describe("debounce tìm kiếm", () => {
     d.call("z"); d.cancel(); vi.advanceTimersByTime(500);
     expect(fn).toHaveBeenCalledTimes(1);
     vi.useRealTimers();
+  });
+});
+
+describe("listNavTarget (duyệt danh sách nút bằng bàn phím)", () => {
+  it("↓/↑ kẹp ở hai đầu, không vòng lại", () => {
+    expect(listNavTarget(0, "ArrowDown", 3)).toBe(1);
+    expect(listNavTarget(2, "ArrowDown", 3)).toBe(2);
+    expect(listNavTarget(0, "ArrowUp", 3)).toBe(0);
+    expect(listNavTarget(2, "ArrowUp", 3)).toBe(1);
+  });
+  it("Home/End nhảy đầu/cuối; phím khác và danh sách rỗng trả null; chưa có mục đang focus thì ↓ vào đầu, ↑ vào cuối", () => {
+    expect(listNavTarget(1, "Home", 5)).toBe(0);
+    expect(listNavTarget(1, "End", 5)).toBe(4);
+    expect(listNavTarget(1, "a", 5)).toBeNull();
+    expect(listNavTarget(0, "ArrowDown", 0)).toBeNull();
+    expect(listNavTarget(-1, "ArrowDown", 4)).toBe(0);
+    expect(listNavTarget(-1, "ArrowUp", 4)).toBe(3);
   });
 });

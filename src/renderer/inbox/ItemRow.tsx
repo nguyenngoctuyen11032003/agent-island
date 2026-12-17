@@ -3,13 +3,15 @@ import { relTime } from "../media-extras/notif-view";
 import type { InboxKey } from "./i18n";
 import { displayPreview, displayTitle, priorityTone, stateKey, type FlatRow } from "./model";
 
-/** Chiều cao cố định của một hàng (px): khớp .inb-row trong styles/inbox.css; list ảo hóa tính theo số này. */
-export const ROW_HEIGHT = 68;
+/** Chiều cao cơ sở của một hàng (px, chữ 100%): khớp .inb-row trong styles/inbox.css; list ảo hóa tính theo số này × hệ số phóng chữ (rowHeightFor). */
+export const ROW_HEIGHT = 56;
+/** Hàng 2 dòng cao ROW_HEIGHT ở chữ 100%; phóng chữ 200% thì cao gấp đôi để chữ không bị cắt. Hệ số kẹp 1–2. */
+export const rowHeightFor = (scale: number): number => Math.round(ROW_HEIGHT * Math.min(2, Math.max(1, Number.isFinite(scale) ? scale : 1)));
 
 export const rowDomId = (rowKey: string) => `inb-r-${rowKey.replace(/[^a-zA-Z0-9_-]/g, "_")}`;
 
 /**
- * Một hàng (role="option"): 3 dòng cố định (nguồn · người gửi · giờ / tiêu đề / xem trước). Không chứa nút
+ * Một hàng (role="option"): 2 dòng cố định (nguồn · người gửi · nhãn · giờ / tiêu đề + xem trước cùng dòng). Không chứa nút
  * (hành động của hàng đang chọn nằm ở thanh hành động dưới danh sách) để listbox đúng chuẩn truy cập.
  * Tin nhạy cảm: "Tin từ <nguồn>", không có dòng xem trước.
  */
@@ -47,8 +49,10 @@ export const ItemRow = memo(function ItemRow({ row, index, setSize, selected, ex
           {many && <em className="inb-count" title={t("unreadN", { n: g.unread })}>{g.items.length}</em>}
           <time className="inb-time" dateTime={Number.isFinite(x.receivedAt) ? new Date(x.receivedAt).toISOString() : undefined}>{ago}</time>
         </span>
-        <b className={`inb-title${x.sensitive ? "" : " sens"}`}>{title}</b>
-        {preview ? <span className="inb-preview sens">{preview}</span> : x.sensitive ? <span className="inb-preview muted">{t("sensitiveHint")}</span> : null}
+        <span className="inb-line">
+          <b className={`inb-title${x.sensitive ? "" : " sens"}`}>{title}</b>
+          {preview ? <span className="inb-preview sens">{preview}</span> : x.sensitive ? <span className="inb-preview muted">{t("sensitiveHint")}</span> : null}
+        </span>
       </span>
       {unread && <><i className="inb-unread-dot" aria-hidden="true" /><span className="inb-sr">{t("stateNew")}</span></>}
     </div>

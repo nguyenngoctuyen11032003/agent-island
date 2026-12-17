@@ -8,8 +8,10 @@ import { Timeline } from "./Timeline";
 import { elapsed } from "./format";
 import { useT } from "./i18n";
 import { AgentAvatar, Icon } from "./icons";
+import { EmptyState } from "./design";
 import type { TurnSummary } from "../core/agent-types";
 import { focusMessage } from "./agents/focus";
+import { RosterPanel, useRoster } from "./agents/roster";
 import { useAgentx, type AgentxApi } from "./agents/hooks";
 import { useTe } from "./agents/i18n";
 import { InsightBannerView } from "./agents/InsightBanner";
@@ -20,6 +22,7 @@ import type { AgentxState } from "./agents/client";
 /** Khởi chạy agent trên một tác vụ trong terminal mới (thư mục của phiên gần nhất). */
 function LaunchBar({ setToast }: { setToast(m: string): void }) {
   const t = useT();
+  const { te } = useTe();
   const [agent, setAgent] = useState<"claude" | "codex">("claude");
   const [task, setTask] = useState("");
   const ref = useRef<HTMLInputElement>(null);
@@ -32,7 +35,7 @@ function LaunchBar({ setToast }: { setToast(m: string): void }) {
   };
   return (
     <div className="launch glow-field" onClick={(e) => e.stopPropagation()}>
-      <div className="seg" role="radiogroup" aria-label="agent">
+      <div className="seg" role="radiogroup" aria-label={te("agentPick")}>
         {(["claude", "codex"] as const).map((a) => <button key={a} role="radio" aria-checked={agent === a} className={agent === a ? "on" : ""} onClick={() => setAgent(a)}>{a === "claude" ? "Claude" : "Codex"}</button>)}
       </div>
       <input ref={ref} value={task} maxLength={4000} placeholder={t("launchPlaceholder")} onMouseDown={grab} onChange={(e) => setTask(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void go(); }} onBlur={() => void window.island.invoke("island:keyboard", false)} />
@@ -60,6 +63,7 @@ export function AgentsTab(p: { snap: Snapshot; now: number; setToast(m: string):
 
 export function AgentsTabView({ snap, now, setToast, detailId, setDetailId, agentx, actions = NO_ACTIONS }: AgentsTabViewProps) {
   const t = useT();
+  const roster = useRoster(snap);
   const { lang, te } = useTe();
   const [showEnded, setShowEnded] = useState(false);
   const prefs = useMemo(() => readPrefs(snap.settings.features), [snap.settings.features]);
@@ -103,6 +107,7 @@ export function AgentsTabView({ snap, now, setToast, detailId, setDetailId, agen
       {snap.permissions.length > 0 && (
         <PermQueue perms={snap.permissions} sessions={snap.sessions} defaults={permDefaults(snap)} now={now} {...windowActions()} />
       )}
+      {snap.sessions.length > 0 && <RosterPanel roster={roster} now={now} onFocusSession={(id) => setDetailId(id)} onReview={(need) => setDetailId(need.sessionId)} />}
       {banner(insights)}
       <UsageRings usage={snap.usage} now={now} />
       <LaunchBar setToast={setToast} />
@@ -110,7 +115,7 @@ export function AgentsTabView({ snap, now, setToast, detailId, setDetailId, agen
         <SessionToolbarView te={te} groupByProject={eff.groupByProject} onlyNeedsMe={eff.onlyNeedsMe} needsCount={model.needsCount} hideOlderHours={eff.hideOlderHours} hiddenOld={model.hiddenOld}
           onGroup={(v) => setViewPref({ groupByProject: v })} onNeeds={(v) => setViewPref({ onlyNeedsMe: v })} onHideOld={(h) => void actions.hideOld(h).then((ok) => { if (!ok) setToast(te("saveFail")); })} />
       )}
-      {model.liveCount === 0 && <div className="empty">{t("noAgents")}<small>{t("noAgentsHint")}</small></div>}
+      {model.liveCount === 0 && <div className="ax-state"><EmptyState icon="agent" title={t("noAgents")} hint={t("noAgentsHint")} /></div>}
       {model.liveCount > 0 && model.groups.length === 0 && eff.onlyNeedsMe && (
         <div className="ax-empty" role="status">{te("noNeeds")}<button type="button" className="ax-toggle" onClick={() => setViewPref({ onlyNeedsMe: false })}>{te("showAll")}</button></div>
       )}
@@ -123,7 +128,7 @@ export function AgentsTabView({ snap, now, setToast, detailId, setDetailId, agen
               <button className="link right" onClick={() => window.island.invoke("history:clear")}>{t("clearHistory")}</button>
               <ul className="rows">
                 {model.ended.map((r) => (
-                  <li key={r.s.id} className="row agent-row ended" onClick={() => setDetailId(r.s.id)}>
+                  <li key={r.s.id} className="row agent-row ended ax-ended" tabIndex={0} onClick={() => setDetailId(r.s.id)} onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); setDetailId(r.s.id); } }}>
                     <AgentAvatar state="ended" label={t("ended")} source={r.s.source} />
                     <div className="grow"><div className="title"><span className="nm">{r.name}</span><RowChips row={r} showAgent={model.mixedAgents} te={te} /></div><div className="sub sens">{r.s.taskTitle ?? r.s.title ?? "—"}</div></div>
                     <span className="time">{elapsed(r.s, now)}</span>

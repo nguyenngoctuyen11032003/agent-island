@@ -1,5 +1,7 @@
 import type { Activity, ArbiterResult } from "../core/activity";
+import type { AgentRoster } from "../core/agent-roster";
 import type { SessionView } from "../core/types";
+import { RosterBadge } from "./agents/roster";
 import { counts, STATE_COLOR } from "./format";
 import { Icon, StateIcon } from "./icons";
 import { useT } from "./i18n";
@@ -17,7 +19,7 @@ import { releaseHold, setHold, setMediaPill, useLiveMotion, wheelTicks, wheelVol
 let currentMedia: MediaState | undefined;
 const artOf = (a: Activity) => (a.moduleId === "media" ? currentMedia ?? (a.data as MediaState | undefined) : undefined);
 
-const TONE: Record<string, string> = { run: "#4aa3ff", wait: "#ffb020", done: "#3ddc84", warn: "#e8d36a", danger: "#ff6a6a", info: "var(--accent)" };
+const TONE: Record<string, string> = { run: "var(--ai-accent)", wait: "var(--ai-warning)", done: "var(--ai-success)", warn: "var(--ai-stale)", danger: "var(--ai-danger)", info: "var(--accent)" };
 const LIVE_ICONS = new Set(["agent", "music", "mic", "camera", "focus"]);
 
 /** Agent đang chạy: vòng xoay + vạch sóng, kèm số phiên — nhìn qua biết ngay bao nhiêu agent đang làm. */
@@ -40,15 +42,24 @@ function SourceBadge({ src, size = 20 }: { src?: AgentSource; size?: number }) {
   return url ? <img className="src-ic" src={url} alt="" width={size} height={size} draggable={false} /> : null;
 }
 
-function Left({ a, now }: { a: Activity; now: number }) {
+function Left({ a, now, roster }: { a: Activity; now: number; roster?: AgentRoster }) {
   const media = artOf(a);
   const col = useArtColor(media?.art);
   const c = col?.accent ?? TONE[a.summary.tone ?? "info"];
   const d = a.moduleId === "agents" ? (a.data as { source?: AgentSource; count?: number; sources?: AgentSource[] } | undefined) : undefined;
+  // M7: huy hiệu theo đơn vị (agent chính + subagent) và theo lý do cần bạn (quyền / câu hỏi / kế hoạch / thông tin / lỗi).
+  if (roster && a.moduleId === "agents" && (a.key === "running" || a.key === "needs-you")) {
+    return (
+      <span className="pl" style={{ color: c }}>
+        <RosterBadge roster={roster} variant="pill" />
+        {d?.sources?.map((s) => <SourceBadge key={s} src={s} size={16} />)}
+      </span>
+    );
+  }
   if (a.moduleId === "agents" && a.key === "running") {
     return (
       <span className="pl" style={{ color: c }}>
-        <RunRing n={d?.count ?? 1} color={c ?? "#4aa3ff"} />
+        <RunRing n={d?.count ?? 1} color={c ?? "var(--ai-accent)"} />
         {d?.sources?.map((s) => <SourceBadge key={s} src={s} size={16} />)}
       </span>
     );
@@ -61,7 +72,7 @@ function Left({ a, now }: { a: Activity; now: number }) {
     </span>
   );
 }
-function Right({ a, now, alone }: { a: Activity; now: number; alone: boolean }) {
+function Right({ a, now, alone, roster }: { a: Activity; now: number; alone: boolean; roster?: AgentRoster }) {
   const icons = useAppIcons();
   const col = useArtColor(artOf(a)?.art);
   const c = col?.accent ?? TONE[a.summary.tone ?? "info"];
@@ -69,7 +80,8 @@ function Right({ a, now, alone }: { a: Activity; now: number; alone: boolean }) 
   if (alone) return <Wave active={LIVE_ICONS.has(a.summary.icon)} color={c} bars={4} size={16} />;
   // Hoạt động phụ luôn gọn: chỉ icon (ảnh bìa / icon ứng dụng / vòng xoay + số), không chen tên dài vào chỗ hẹp.
   const d = a.moduleId === "agents" ? (a.data as { source?: AgentSource; count?: number } | undefined) : undefined;
-  if (a.moduleId === "agents" && a.key === "running") return <span className="pr compact" title={a.summary.text}><RunRing n={d?.count ?? 1} color={c ?? "#4aa3ff"} /></span>;
+  if (roster && a.moduleId === "agents" && (a.key === "running" || a.key === "needs-you")) return <span className="pr compact" title={a.summary.text}><RosterBadge roster={roster} variant="pill" hideDone silent /></span>;
+  if (a.moduleId === "agents" && a.key === "running") return <span className="pr compact" title={a.summary.text}><RunRing n={d?.count ?? 1} color={c ?? "var(--ai-accent)"} /></span>;
   if (!a.summary.countdownTo) {
     return (
       <span className="pr compact" style={{ color: media ? "var(--fg)" : c }} title={a.summary.text}>
@@ -118,13 +130,13 @@ function MediaCtrls({ playing, onToggle, onNext }: { playing: boolean; onToggle(
 }
 
 /** Viên thuốc: trái = hoạt động chính, phải = hoạt động phụ hoặc sóng âm; không có gì thì chỉ còn vạch mờ (hoặc số agent). */
-export function Pill({ arb, sessions, dnd, now, onOpen, media, saving = false }: { arb: ArbiterResult; sessions: SessionView[]; dnd: boolean; now: number; onOpen(): void; media?: MediaState; saving?: boolean }) {
+export function Pill({ arb, sessions, dnd, now, onOpen, media, saving = false, roster }: { arb: ArbiterResult; sessions: SessionView[]; dnd: boolean; now: number; onOpen(): void; media?: MediaState; saving?: boolean; roster?: AgentRoster }) {
   currentMedia = media;
   const t = useT();
   const c = counts(sessions);
   const [hovered, setHovered] = useState(false);
   // Hoạt ảnh lặp chỉ chạy từng đợt: khi trạng thái đổi, khi rê chuột, và nhịp ngắn mỗi 30 s (xem live-motion.ts).
-  const sig = [arb.primary?.moduleId, arb.primary?.key, arb.secondary?.moduleId, arb.secondary?.key, c.map(([st, n]) => `${st}${n}`).join()].join("|");
+  const sig = [arb.primary?.moduleId, arb.primary?.key, arb.secondary?.moduleId, arb.secondary?.key, c.map(([st, n]) => `${st}${n}`).join(), roster ? `${roster.totals.running}.${roster.totals.needsYou}.${roster.totals.done}` : ""].join("|");
   const playing = useLiveMotion(sig, hovered, saving);
 
   // Nhạc: rê chuột thì hiện ⏯ ⏭; vừa tạm dừng bằng nút vẫn giữ nút tới khi rời chuột (hoạt động nhạc biến mất khi dừng phát).
@@ -179,7 +191,7 @@ export function Pill({ arb, sessions, dnd, now, onOpen, media, saving = false }:
   const pausedMedia = hasMedia && !mediaActive && !arb.primary ? media : undefined;
 
   return (
-    <button className={`pill ${playing ? "" : "still"} ${showCtrls ? "has-ctrls" : ""}`} onClick={onOpen} aria-label="Agent Island"
+    <button className={`pill ${playing ? "" : "still"} ${showCtrls ? "has-ctrls" : ""}`} onClick={onOpen} aria-label={arb.primary?.summary.text ? `Agent Island: ${arb.primary.summary.text}` : "Agent Island"}
       onPointerEnter={() => setHovered(true)} onPointerLeave={() => { setHovered(false); releaseHold(); }} onWheel={onWheel}>
       {pausedMedia ? (
         <>
@@ -189,18 +201,18 @@ export function Pill({ arb, sessions, dnd, now, onOpen, media, saving = false }:
         </>
       ) : arb.primary ? (
         <>
-          <Left a={arb.primary} now={now} />
+          <Left a={arb.primary} now={now} roster={roster} />
           <span className="pill-gap" />
-          {arb.secondary ? (
+          {arb.secondary && !(roster && arb.primary.moduleId === "agents" && arb.secondary.moduleId === "agents") ? (
             <>
-              <Right a={arb.secondary} now={now} alone={false} />
+              <Right a={arb.secondary} now={now} alone={false} roster={roster} />
               {/* Nhạc là hoạt động chính hay phụ đều có nút ⏯ ⏭ và mức âm lượng khi cuộn (trước đây nhạc chính + hoạt động phụ thì cuộn đổi âm lượng mà không hiện gì). */}
               {mediaActive && (volNode || ctrls)}
             </>
           ) : (
             <>
               {/* Agent: ngoài việc đang chạy, luôn cho thấy cả số phiên chờ / đã xong */}
-              {arb.primary.moduleId === "agents" && c.filter(([st]) => st !== "running").map(([st, n]) => (
+              {arb.primary.moduleId === "agents" && !roster && c.filter(([st]) => st !== "running").map(([st, n]) => (
                 <span key={st} className="pill-count" title={t(st)} style={{ color: STATE_COLOR[st] }}><StateIcon state={st} size={12} /><b>{n}</b></span>
               ))}
               {(arb.primary.moduleId === "media" && (volNode || ctrls)) || <Right a={arb.primary} now={now} alone />}

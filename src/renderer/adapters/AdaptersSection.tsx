@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AdapterStatusEx } from "../../adapters/adapter-ui-types";
 import type { AgentId } from "../../core/agent-types";
+import { ErrorState, Skeleton, Toggle } from "../design";
 import type { Lang } from "../i18n";
 import { adaptersApi } from "./client";
 import { makeTa, type Ta } from "./i18n";
@@ -62,7 +63,7 @@ function AgentRow({ s, p, t }: { s: AdapterStatusEx; p: AdaptersViewProps; t: Ta
       </div>
       <div className="adp-actions">
         {p.onToggle && on !== undefined && (
-          <button type="button" className={`adp-sw ${on ? "on" : ""}`} role="switch" aria-checked={on} aria-label={t("toggleAria", { name: s.name })} onClick={() => p.onToggle!(s.id, !on)} />
+          <Toggle checked={on} label={t("toggleAria", { name: s.name })} onChange={(v) => p.onToggle!(s.id, v)} />
         )}
         {action && (
           <button type="button" className="adp-btn adp-btn-main" disabled={!!busy} aria-busy={busy === "install" || undefined}
@@ -93,10 +94,8 @@ export function AdaptersSectionView(p: AdaptersViewProps) {
         </button>
       </div>
       <p className="adp-intro">{t("intro")}</p>
-      {p.status === null && !p.loadError && <div className="adp-state" role="status">{t("loading")}</div>}
-      {p.loadError && p.status === null && (
-        <div className="adp-state adp-state-err" role="alert">{t("loadError")} <button type="button" className="adp-btn" onClick={p.onRefresh}>{t("retry")}</button></div>
-      )}
+      {p.status === null && !p.loadError && <div className="adp-state"><Skeleton rows={3} label={t("loading")} /></div>}
+      {p.loadError && p.status === null && <div className="adp-state"><ErrorState title={t("loadError")} fix={t("loadErrorFix")} retryLabel={t("retry")} onRetry={p.onRefresh} /></div>}
       {p.status !== null && <ul className="adp-list">{p.status.map((s) => <AgentRow key={s.id} s={s} p={p} t={t} />)}</ul>}
     </section>
   );

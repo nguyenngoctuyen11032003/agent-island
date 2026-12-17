@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { Activity } from "../../core/activity";
 import { Countdown } from "../Chips";
+import { Button, IconButton } from "../design";
 import { useT } from "../i18n";
 import { Icon } from "../icons";
 import { api } from "../ipc-ns";
@@ -53,21 +54,15 @@ export function ReminderNotice({ a, now, onOpen }: { a: Activity; now: number; o
             </div>
             {a.summary.countdownTo && <span className="time"><Countdown to={a.summary.countdownTo} now={now} /></span>}
             {r?.join && (
-              <button className="btn primary small" onClick={stop(() => { void cal.join(r.key).then((ok) => { if (!ok) onOpen(); }, onOpen); })}>
-                <Icon name="camera" size={13} />{t("calendar.join")}
-              </button>
+              <Button variant="primary" size="sm" icon="camera" onClick={stop(() => { void cal.join(r.key).then((ok) => { if (!ok) onOpen(); }, onOpen); })}>{t("calendar.join")}</Button>
             )}
           </>
         )}
         {r && (
-          <button className="icon-btn round" aria-haspopup="menu" aria-expanded={snoozing} title={tc("snooze")} aria-label={tc("snooze")} onClick={stop(() => setSnoozing((s) => !s))}>
-            <Icon name="timer" size={13} />
-          </button>
+          <IconButton icon="timer" label={tc("snooze")} aria-haspopup="menu" aria-expanded={snoozing} onClick={stop(() => setSnoozing((s) => !s))} />
         )}
         {r && (
-          <button className="icon-btn round" title={t("calendar.dismiss")} aria-label={t("calendar.dismiss")} onClick={stop(() => { void cal.dismiss(r.key).catch(() => {}); })}>
-            <Icon name="x" size={13} />
-          </button>
+          <IconButton icon="x" label={t("calendar.dismiss")} onClick={stop(() => { void cal.dismiss(r.key).catch(() => {}); })} />
         )}
       </div>
     </div>

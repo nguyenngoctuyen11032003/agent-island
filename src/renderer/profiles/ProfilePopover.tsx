@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { Profile, ProfileId, ProfileSnapshot } from "../../core/profile-types";
+import { Skeleton } from "../design";
 import { Icon } from "../icons";
 import { profile as profileApi } from "./client";
 import { useTp, type ProfKey } from "./i18n";
@@ -82,7 +83,7 @@ export function ProfilePopoverView({ status, snap, profiles, profilesStatus = "r
     </div>
   );
 
-  if (status === "loading" && !snap) return shell(<p className="prf-note" role="status" aria-busy="true"><span className="fx-spin" />{t("loading")}</p>);
+  if (status === "loading" && !snap) return shell(<Skeleton rows={2} label={t("loading")} />);
   if (!snap) {
     return shell(
       <p className="prf-note warn" role="alert"><Icon name="warn" size={12} /><span>{t("loadError")}</span>{onRetry && <button type="button" className="prf-b" onClick={onRetry}>{t("retry")}</button>}</p>,
@@ -142,7 +143,7 @@ export function ProfilePopoverView({ status, snap, profiles, profilesStatus = "r
             ))}
           </div>
           <p className="prf-menu-hint">{t("overridePick")}</p>
-          {profilesStatus === "loading" && <p className="prf-note" role="status" aria-busy="true"><span className="fx-spin" />{t("loading")}</p>}
+          {profilesStatus === "loading" && <Skeleton rows={2} label={t("loading")} />}
           {profilesStatus === "error" && <p className="prf-note warn" role="alert"><Icon name="warn" size={12} />{t("loadError")}</p>}
           {profilesStatus === "ready" && choices.length === 0 && <p className="prf-note">{t("overrideEmpty")}</p>}
           <ul className="prf-menu-list" role="list">

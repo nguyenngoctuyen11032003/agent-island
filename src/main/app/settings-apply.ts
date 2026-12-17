@@ -69,7 +69,7 @@ export async function applySettings(raw: Settings) {
     try { ctx.settingsWin.setBackgroundMaterial(ctx.settings.glass ? "acrylic" : "none"); ctx.settingsWin.setBackgroundColor(ctx.settings.glass ? "#00000000" : "#0a0a0c"); } catch { /* Windows cũ: bỏ qua */ }
   }
   registerHotkeys();
-  if (alive(ctx.island)) positionWindow(ctx.island, ctx.settings);
+  if (alive(ctx.island)) { if (ctx.placement) ctx.placement.refresh(); else positionWindow(ctx.island, ctx.settings); }
   syncBackground();
   if (modulesChanged) await mods.host.sync(ctx.settings.modules);
   if (prev.powerSaver !== ctx.settings.powerSaver) mods.powerMod.refresh();

@@ -3,7 +3,8 @@ import { moveTab, orderTabs } from "../core/prefs";
 import { allDockTabs } from "./dock-tabs";
 import { t as tr, type Lang } from "./i18n";
 import { Icon } from "./icons";
-import { Toggle } from "./settings-ui";
+import { st } from "./settings-i18n";
+import { RowTitleReset, Toggle } from "./settings-ui";
 
 /**
  * Cài đặt › Chung › Tab trên island: đổi thứ tự (↑/↓) và ẩn từng nút tab của dock.
@@ -40,9 +41,9 @@ export function TabsEditor({ lang, order, hidden, onChange }: {
           <li key={x.id} data-tab={x.id} className={shown ? "" : "off"}>
             <span className="te-ic" aria-hidden="true">{typeof x.icon === "string" ? <Icon name={x.icon} size={16} /> : <x.icon size={16} />}</span>
             <span className="te-name">{label}</span>
-            <button type="button" className="te-move" disabled={i === 0} onClick={() => move(x.id, -1)} aria-label={vi ? `Đưa ${label} lên` : `Move ${label} up`} title={vi ? "Lên" : "Up"}>↑</button>
-            <button type="button" className="te-move" disabled={i === tabs.length - 1} onClick={() => move(x.id, 1)} aria-label={vi ? `Đưa ${label} xuống` : `Move ${label} down`} title={vi ? "Xuống" : "Down"}>↓</button>
-            <Toggle on={shown} onChange={(v) => onChange({ hiddenTabs: v ? hidden.filter((h) => h !== x.id) : [...hidden, x.id] })} label={vi ? `Hiện ${label}` : `Show ${label}`} />
+            <button type="button" className="te-move te-up" disabled={i === 0} onClick={() => move(x.id, -1)} aria-label={st(lang, "tabs.up", { n: label })} title={st(lang, "tabs.upTip")}><Icon name="chev" size={14} /></button>
+            <button type="button" className="te-move te-down" disabled={i === tabs.length - 1} onClick={() => move(x.id, 1)} aria-label={st(lang, "tabs.down", { n: label })} title={st(lang, "tabs.downTip")}><Icon name="chev" size={14} /></button>
+            <RowTitleReset><Toggle on={shown} onChange={(v) => onChange({ hiddenTabs: v ? hidden.filter((h) => h !== x.id) : [...hidden, x.id] })} label={vi ? `Hiện ${label}` : `Show ${label}`} /></RowTitleReset>
           </li>
         );
       })}

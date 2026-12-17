@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { MediaState } from "../MediaTab";
 import { useArtColor } from "../art";
+import { Button, EmptyState, ErrorState, Skeleton } from "../design";
+import { artTheme } from "../ent/contrast";
 import { useT, type Key } from "../i18n";
 import { Icon } from "../icons";
 import { api } from "../ipc-ns";
@@ -34,7 +36,9 @@ export function LyricsPanel({ snap, now, setToast }: IslandTabProps) {
   }, [key, nonce]);
 
   const view = viewOf(!!key, res?.key === key ? res.r : null);
-  const style = color ? ({ "--lyr-c": color.accent, "--lyr-bg": color.deep } as React.CSSProperties) : undefined;
+  // Màu theo bìa đi qua artTheme (lõi art-contrast): chữ/tô dòng luôn đạt WCAG AA trên nền tô.
+  const theme = color ? artTheme(color) : null;
+  const style = theme ? ({ "--lyr-c": theme.sub, "--lyr-bg": theme.bg } as React.CSSProperties) : undefined;
 
   const [agreeing, setAgreeing] = useState(false);
   const agree = async () => {
@@ -59,19 +63,19 @@ export function LyricsPanel({ snap, now, setToast }: IslandTabProps) {
           </div>
         </header>
       )}
-      {view.kind === "nothing" && <Note title={tk("media.nothing")} hint={tk("media.nothingHint")} />}
-      {view.kind === "loading" && <div className="lyr-loading" role="status"><span className="fx-spin" />{tk("media.loading")}</div>}
-      {view.kind === "off" && <Note title={tk("media.moduleOff")} action={<button className="btn small" onClick={() => void window.island.invoke("app:settings", "#peeks")}>{tk("media.enable")}</button>} />}
+      {view.kind === "nothing" && <EmptyState icon="music" title={tk("media.nothing")} hint={tk("media.nothingHint")} />}
+      {view.kind === "loading" && <Skeleton rows={4} label={tk("media.loading")} />}
+      {view.kind === "off" && <EmptyState icon="music" title={tk("media.moduleOff")} action={{ label: tk("media.enable"), onClick: () => void window.island.invoke("app:settings", "#peeks") }} />}
       {view.kind === "consent" && (
         <div className="lyr-consent" role="dialog" aria-label={tk("media.consentTitle")}>
           <b>{tk("media.consentTitle")}</b>
           <p>{tk("media.consentBody")}</p>
-          <button className="btn primary small" disabled={agreeing} onClick={() => void agree()}>{tk("media.agree")}</button>
+          <Button variant="primary" size="sm" loading={agreeing} onClick={() => void agree()}>{tk("media.agree")}</Button>
         </div>
       )}
-      {view.kind === "message" && (
-        <Note title={tk(`media.${view.key}`)} action={view.retry ? <button className="btn small" onClick={() => { setRes(null); setNonce((n) => n + 1); }}>{tk("media.retry")}</button> : undefined} />
-      )}
+      {view.kind === "message" && (view.retry
+        ? <ErrorState title={tk(`media.${view.key}`)} fix={tk(view.key === "busy" ? "media.busyFix" : "media.errorFix")} retryLabel={tk("media.retry")} onRetry={() => { setRes(null); setNonce((n) => n + 1); }} />
+        : <EmptyState icon="music" title={tk(`media.${view.key}`)} />)}
       {view.kind === "plain" && <div className="lyr-plain"><small>{tk("media.plainOnly")}</small><pre>{view.text}</pre></div>}
       {view.kind === "synced" && media && <Synced lines={view.lines} media={media} now={now} />}
       {(view.kind === "synced" || view.kind === "plain") && <small className="lyr-src">{tk("media.source")}</small>}
@@ -110,6 +114,3 @@ function Synced({ lines, media, now: snapNow }: { lines: { t: number; text: stri
   );
 }
 
-function Note({ title, hint, action }: { title: string; hint?: string; action?: React.ReactNode }) {
-  return <div className="lyr-note"><b>{title}</b>{hint && <span>{hint}</span>}{action}</div>;
-}

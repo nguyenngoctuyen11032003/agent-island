@@ -1,4 +1,5 @@
 import type { PermRule, RuleExpiry } from "../../core/agent-types";
+import { EmptyState, ErrorState, Skeleton } from "../design";
 import { Group, Row } from "../settings-ui";
 import type { Tp } from "./i18n";
 import { describeRule, expiryChoices, expiryOptionKey, expiryText, FOREVER_REMIND_DAYS, isDueForReview, ruleName, sortRules, usesText } from "./model";
@@ -90,14 +91,12 @@ export function RulesView(p: RulesViewProps) {
       <Row title={t("rulesIntro")} note />
       <div className="perm-body">
         <NoticeLine t={t} notice={p.notice} />
-        {p.status === "loading" && <p className="perm-note" role="status">{t("loading")}</p>}
-        {p.status === "error" && (
-          <p className="perm-note perm-err" role="alert">{t("loadError")} <button type="button" className="perm-btn" onClick={p.onRetry}>{t("retry")}</button></p>
-        )}
+        {p.status === "loading" && <div className="perm-state"><Skeleton rows={3} label={t("loading")} /></div>}
+        {p.status === "error" && <div className="perm-state"><ErrorState title={t("loadError")} fix={t("loadErrorFix")} retryLabel={t("retry")} onRetry={p.onRetry} /></div>}
         {p.status === "ready" && (
           <>
             <ReviewBanner t={t} due={due} busy={p.busy} onRemind={p.onRemind} onRevoke={p.onRevoke} />
-            {sorted.length === 0 ? <p className="perm-empty">{t("rulesEmpty")}</p> : (
+            {sorted.length === 0 ? <div className="perm-state"><EmptyState icon="shield" title={t("rulesEmptyTitle")} hint={t("rulesEmptyHint")} /></div> : (
               <ul className="perm-list" aria-label={t("rulesList")}>
                 {sorted.map((r) => <RuleItem key={r.id} t={t} now={now} rule={r} busy={p.busy} onRevoke={p.onRevoke} onExpiry={p.onExpiry} />)}
               </ul>

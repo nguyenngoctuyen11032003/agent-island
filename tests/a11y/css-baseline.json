@@ -1,0 +1,15 @@
+{
+  "note": "Đường cơ sở: fontPx = số khai báo font-size px cố định (cản phóng chữ 200%); motion = số transition/keyframes của width|height|box-shadow|top|left|margin|all. Chỉ được giảm.",
+  "totals": {
+    "fontPx": 3,
+    "motion": 4
+  },
+  "fontPx": {
+    "src/renderer/settings.css": 2,
+    "src/renderer/styles/updates.css": 1
+  },
+  "motion": {
+    "src/renderer/island.css": 3,
+    "src/renderer/settings.css": 1
+  }
+}

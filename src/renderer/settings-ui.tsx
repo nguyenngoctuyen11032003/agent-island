@@ -1,4 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { Icon } from "./icons";
+import { slug } from "./settings-ui-search";
 
 /* Khối giao diện dùng chung cho trang Cài đặt (tách từ Settings.tsx ở Phase 0 để các tab tính năng dùng lại, không đổi hành vi). */
 
@@ -9,17 +11,31 @@ export function Group({ title, children }: { title?: string; children: React.Rea
 const RowTitle = createContext("");
 /** Tên hàng đang chứa điều khiển (ô ghi phím tắt… dùng làm nhãn truy cập). */
 export const useRowTitle = () => useContext(RowTitle);
-/** note: hàng chỉ có một dòng ghi chú (không phải tên cài đặt) → chữ thường, màu phụ. */
-export function Row({ title, desc, children, stack, tip, icon, note }: { title: string; desc?: React.ReactNode; children?: React.ReactNode; stack?: boolean; tip?: string; icon?: React.ReactNode; note?: boolean }) {
-  return (
+/** Xóa tên hàng cho các điều khiển lồng trong một hàng nhưng có nhãn riêng (ví dụ từng công tắc trong danh sách tab). */
+export function RowTitleReset({ children }: { children: React.ReactNode }) { return <RowTitle.Provider value="">{children}</RowTitle.Provider>; }
+/** Chế độ Nâng cao đang bật? Hàng có `adv` chỉ hiện khi bật (Prompt 16.3). Mặc định tắt khi không có Provider. */
+export const AdvancedCtx = createContext(false);
+/**
+ * note: hàng chỉ có một dòng ghi chú (không phải tên cài đặt) → chữ thường, màu phụ.
+ * def: dòng "Mặc định: …" đã định dạng sẵn (xem settings-defaults.ts). kw: từ khóa tìm kiếm phụ, ngăn bằng "|" (vi + en).
+ * adv: mục kỹ thuật, chỉ hiện ở chế độ Nâng cao (và chỉ tìm thấy khi đó).
+ */
+export function Row({ title, desc, children, stack, tip, icon, note, def, kw: _kw, adv }: { title: string; desc?: React.ReactNode; children?: React.ReactNode; stack?: boolean; tip?: string; icon?: React.ReactNode; note?: boolean; def?: string; kw?: string; adv?: boolean }) {
+  // Row KHÔNG dùng hook: test của các vùng khác gọi Row như hàm thường để đọc cây phần tử. Cờ nâng cao đọc bằng Consumer.
+  const body = (
     <RowTitle.Provider value={title}>
-    <div className={["srow", stack && "stack", note && "note"].filter(Boolean).join(" ")} title={tip}>
+    <div className={["srow", stack && "stack", note && "note"].filter(Boolean).join(" ")} title={tip} data-sid={note ? undefined : slug(title)} tabIndex={note ? undefined : -1}>
       {icon}
-      <div className="stx"><div className="st">{title}</div>{desc && <div className="sd">{desc}</div>}</div>
+      <div className="stx"><div className="st">{title}</div>{desc && <div className="sd">{desc}</div>}{def && <div className="sdef">{def}</div>}</div>
       {children && <div className={stack ? "sfull" : "sc"}>{children}</div>}
     </div>
     </RowTitle.Provider>
   );
+  return adv ? <AdvancedCtx.Consumer>{(on) => (on ? body : null)}</AdvancedCtx.Consumer> : body;
+}
+/** Dấu "đã bật/đã cài": icon vẽ (không ký tự đặc biệt) + chữ; màu theo ngữ nghĩa thành công. */
+export function Ok({ children }: { children: React.ReactNode }) {
+  return <span className="ok"><Icon name="tick" size={12} />{children}</span>;
 }
 export function Toggle({ on, onChange, label, disabled }: { on: boolean; onChange(v: boolean): void; label: string; disabled?: boolean }) {
   const rowTitle = useContext(RowTitle);

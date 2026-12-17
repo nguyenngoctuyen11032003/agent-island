@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import dict from "../../src/renderer/i18n/agentx";
 import { teMaybe } from "../../src/renderer/agents/i18n";
+import { cssVars, declOf, ratio } from "../agents/css-tokens";
 
 const ROOT = join(__dirname, "..", "..", "src", "renderer");
 function walk(dir: string, out: string[] = []): string[] {
@@ -65,49 +66,48 @@ describe("styles/agentx.css", () => {
     expect(css).not.toMatch(/transition:\s*all/);
   });
   it("có vòng focus thấy được, giảm chuyển động, tương phản cao, nút tối thiểu 28px", () => {
-    expect(css).toMatch(/:focus-visible[^{]*\{[^}]*outline:\s*2px solid/);
+    expect(css).toMatch(/:focus-visible[^{]*\{[^}]*outline:\s*(?:2px|var\(--ai-focus-width\)) solid/);
     expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)/);
     expect(css).toMatch(/@media \(forced-colors: active\)/);
-    expect(css).toMatch(/\.ax-toggle \{[^}]*min-height:\s*28px/);
-    expect(css).toMatch(/\.ax-ins-x \{[^}]*min-height:\s*28px/);
+    expect(css).toMatch(/\.ax-toggle \{[^}]*min-height:\s*var\(--ai-sp-8\)/);
+    expect(css).toMatch(/\.ax-ins-x \{[^}]*min-height:\s*var\(--ai-sp-8\)/);
   });
 });
 
-// ---- tương phản WCAG: cặp màu chữ/nền ghi trong CSS, nền island là đen (#000) trộn lớp phủ trong suốt ----
-const lin = (c: number) => { const s = c / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; };
-const lum = ([r, g, b]: number[]) => 0.2126 * lin(r!) + 0.7152 * lin(g!) + 0.0722 * lin(b!);
-const hex = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
-const over = (fg: number[], a: number, bg: number[]) => fg.map((c, i) => Math.round(c * a + bg[i]! * (1 - a)));
-const ratio = (a: number[], b: number[]) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x! + 0.05) / (y! + 0.05); };
-const BLACK = [0, 0, 0];
-
-describe("tương phản chữ ≥ 4,5:1", () => {
-  const pairs: Array<[string, string, number[]]> = [
-    ["cảnh báo (chữ)", "#ffd29a", over([255, 176, 32], 0.12, BLACK)],
-    ["cảnh báo nghiêm trọng (chữ)", "#ffb3b3", over([255, 90, 90], 0.14, BLACK)],
-    ["cảnh báo: dòng phụ", "#d6d6df", over([255, 176, 32], 0.12, BLACK)],
-    ["cảnh báo: nguồn dữ liệu", "#b8b8c4", over([255, 176, 32], 0.12, BLACK)],
-    ["cảnh báo nghiêm trọng: nguồn dữ liệu", "#b8b8c4", over([255, 90, 90], 0.14, BLACK)],
-    ["nút bỏ qua", "#f2f2f5", over([255, 255, 255], 0.1, over([255, 176, 32], 0.12, BLACK))],
-    ["tóm tắt: hoàn tất", "#8ff0b8", over([61, 220, 132], 0.16, BLACK)],
-    ["tóm tắt: lỗi", "#ffb3b3", over([255, 90, 90], 0.18, BLACK)],
-    ["tóm tắt: cần bạn", "#ffd29a", over([255, 176, 32], 0.18, BLACK)],
-    ["tóm tắt: không rõ", "#d6d6df", over([255, 255, 255], 0.1, BLACK)],
-    ["tóm tắt: dòng kết quả", "#b8b8c4", BLACK],
-    ["chip", "#c9c9d4", over([255, 255, 255], 0.09, BLACK)],
-    ["chip môi trường", "#b9e2ff", over([120, 200, 255], 0.16, BLACK)],
-    ["chip ghim", "#b5d9ff", over([74, 163, 255], 0.2, BLACK)],
-    ["nút lọc", "#d8d8e0", over([255, 255, 255], 0.09, BLACK)],
-    ["nút lọc đang bật", "#04111f", hex("#4aa3ff")],
-    ["đếm 'cần tôi'", "#1a1100", hex("#ffb020")],
-    ["tiêu đề nhóm", "#b8b8c4", BLACK],
-    ["ô chọn / ô đổi tên", "#f2f2f5", hex("#14141a")],
-    ["ghi chú ẩn phiên", "#9a9aa4", BLACK],
+// ---- tương phản WCAG (M7): CSS dùng var(--ai-*); đọc giá trị token qua tests/agents/css-tokens.ts. Nền island là đen (--ai-bg); lớp phủ trong suốt được trộn lên nền. ----
+describe("tương phản chữ ≥ 4,5:1 (token --ai-*)", () => {
+  const BG = "var(--ai-bg)";
+  const pairs: Array<[string, string, string]> = [
+    ["cảnh báo (chữ)", ".ax-ins-main", ".ax-ins-item"],
+    ["cảnh báo nghiêm trọng (chữ)", ".ax-ins-item.crit .ax-ins-main", ".ax-ins-item.crit"],
+    ["cảnh báo: dòng phụ", ".ax-ins-sess", ".ax-ins-item"],
+    ["cảnh báo: nguồn dữ liệu", ".ax-ins-src", ".ax-ins-item"],
+    ["nút bỏ qua", ".ax-ins-x", ".ax-ins-x"],
+    ["tóm tắt: hoàn tất", ".ax-sum-badge", ".ax-sum-badge"],
+    ["tóm tắt: lỗi", ".ax-sum.error .ax-sum-badge", ".ax-sum.error .ax-sum-badge"],
+    ["tóm tắt: cần bạn", ".ax-sum.needs-you .ax-sum-badge", ".ax-sum.needs-you .ax-sum-badge"],
+    ["tóm tắt: không rõ", ".ax-sum.unknown .ax-sum-badge", ".ax-sum.unknown .ax-sum-badge"],
+    ["chip", ".ax-chip", ".ax-chip"],
+    ["chip môi trường", ".ax-env", ".ax-env"],
+    ["chip ghim", ".ax-pin-tag", ".ax-pin-tag"],
+    ["nút lọc", ".ax-toggle", ".ax-toggle"],
+    ["nút lọc đang bật", ".ax-toggle.on", ".ax-toggle.on"],
+    ["đếm 'cần tôi'", ".ax-badge", ".ax-badge"],
+    ["ô chọn / ô đổi tên", ".ax-rename", ".ax-rename"],
   ];
-  for (const [name, fg, bg] of pairs) {
+  const vars = cssVars(css);
+  const raw = (sel: string, prop: string): string => { const v = declOf(css, sel, prop); if (!v) throw new Error(`không thấy ${prop} của ${sel}`); return v; };
+  for (const [name, fgSel, bgSel] of pairs) {
     it(name, () => {
-      expect(css.toLowerCase()).toContain(fg.toLowerCase()); // màu có thật trong CSS (không kiểm số giả)
-      expect(ratio(hex(fg), bg)).toBeGreaterThanOrEqual(4.5);
+      const fg = raw(fgSel, "color"), bg = declOf(css, bgSel, "background") ?? BG;
+      expect(ratio(fg, bg, "dark", vars), `${fgSel} ${fg} trên ${bg}`).toBeGreaterThanOrEqual(4.5);
     });
   }
+  it("chữ phụ / tiêu đề nhóm / ghi chú ẩn phiên trên nền island", () => {
+    for (const sel of [".ax-group-h", ".ax-hidden-note", ".ax-sum-line", ".ax-tl-sum-h"]) expect(ratio(raw(sel, "color"), BG, "dark", vars), sel).toBeGreaterThanOrEqual(4.5);
+  });
+  it("không còn màu viết cứng (#hex / rgb()) trong CSS của vùng; có nhánh giảm chuyển động của cài đặt", () => {
+    expect(stripCss(css)).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(/);
+    expect(css).toMatch(/html\[data-motion="reduced"\]/);
+  });
 });

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { InboxExplain } from "../../core/inbox-ipc";
 import type { DecisionReason } from "../../core/inbox-types";
+import { Button, IconButton } from "../design";
 import { Icon } from "../icons";
 import { inbox } from "./client";
 import { useTi } from "./i18n";
@@ -38,9 +39,9 @@ export function ExplainPopover({ id, onClose, onToast }: { id: string; onClose()
       onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); onClose(); } }}>
       <header className="inb-explain-head">
         <h3 id="inb-explain-h">{t("explainTitle")}</h3>
-        <button type="button" className="icon-btn round" onClick={onClose} aria-label={t("close")} title={t("close")}><Icon name="x" size={13} /></button>
+        <IconButton icon="x" label={t("close")} onClick={onClose} />
       </header>
-      {load.s === "loading" && <p className="inb-explain-note" role="status" aria-busy="true"><span className="fx-spin" />{t("explainLoading")}</p>}
+      {load.s === "loading" && <p className="inb-explain-note" role="status" aria-busy="true"><Icon name="history" size={12} />{t("explainLoading")}</p>}
       {load.s === "error" && <p className="inb-explain-note warn" role="alert"><Icon name="warn" size={12} />{t("explainFail")}</p>}
       {load.s === "ok" && (
         <>
@@ -65,8 +66,8 @@ export function ExplainPopover({ id, onClose, onToast }: { id: string; onClose()
         </>
       )}
       <div className="inb-explain-acts">
-        <button type="button" className="btn small primary" onClick={() => rule("always-important")}>{t("alwaysImportant")}</button>
-        <button type="button" className="btn small" onClick={() => rule("never-show-kind")}>{t("neverShowKind")}</button>
+        <Button size="sm" variant="primary" onClick={() => rule("always-important")}>{t("alwaysImportant")}</Button>
+        <Button size="sm" onClick={() => rule("never-show-kind")}>{t("neverShowKind")}</Button>
       </div>
     </div>
   );

@@ -11,6 +11,7 @@ export default defineNs({
     refreshAria: "Làm mới trạng thái các agent",
     loading: "Đang kiểm tra các agent…",
     loadError: "Không đọc được trạng thái các agent",
+    loadErrorFix: "Kiểm tra Agent Island đang chạy bình thường rồi bấm Thử lại.",
     retry: "Thử lại",
     // mức hỗ trợ
     levelHooks: "Đầy đủ (hook chính thức)",
@@ -74,6 +75,7 @@ export default defineNs({
     refreshAria: "Refresh the status of all agents",
     loading: "Checking agents…",
     loadError: "Could not read agent status",
+    loadErrorFix: "Make sure Agent Island is running normally, then press Try again.",
     retry: "Try again",
     levelHooks: "Full (official hooks)",
     levelProcess: "Process tracking only",

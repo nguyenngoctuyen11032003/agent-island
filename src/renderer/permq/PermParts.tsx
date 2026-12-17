@@ -1,4 +1,5 @@
 import { useId, useState } from "react";
+import { Icon } from "../icons";
 import type { AlwaysChoice } from "../../core/agent-types";
 import type { PermissionView } from "../../core/types";
 import { dangerCategories, categoryKey, EXPIRIES, EXPIRY_KEY, isBroad, normalizeChoice, SCOPE_KEY, SCOPE_KINDS } from "./model";
@@ -13,7 +14,7 @@ export function DangerReasonsView({ perm, t }: { perm: PermissionView; t: Tq }) 
   const cats = dangerCategories(perm);
   return (
     <div className="pq-danger" role="group" aria-label={t("dangerTitle")}>
-      <div className="pq-danger-head"><span aria-hidden="true">⚠</span> {t("dangerTitle")}</div>
+      <div className="pq-danger-head"><Icon name="warn" size={14} /> {t("dangerTitle")}</div>
       {cats.length > 0 ? (
         <>
           <div className="pq-why">{t("dangerWhy")}</div>

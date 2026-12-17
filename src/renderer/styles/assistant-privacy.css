@@ -1,51 +1,68 @@
-/* CSS "assistant-privacy" — M6-assistant (xem OWNERSHIP.md). Hàng "Sẽ gửi: …" và các bước xử lý lỗi CLI.
-   Mọi lớp mới có tiền tố .asp-; chỉ dùng biến theme (--fg, --mut, --accent, --wait, --card) → đúng cả 6 theme.
-   Tương phản: chữ --fg / --mut (≥ 6,5:1 trên --card #131318), huy hiệu dùng --wait trên nền pha 14% (≥ 9:1). */
+/* CSS "assistant-privacy" — hàng "Sẽ gửi: …" và các bước xử lý lỗi CLI (M7: dùng token --ai-*, xem NOTES/ui-assistant.md).
+   Mọi lớp mới có tiền tố .asp-. Màu/khoảng cách/bo góc/cỡ chữ/thời lượng đều qua var(--ai-*); không có màu viết cứng.
+   --aix-accent = màu nhấn của chủ đề island (--accent, 6 chủ đề) hoặc --ai-accent khi chạy ngoài island (trang Cài đặt).
+   Tương phản: chữ --ai-fg / --ai-fg-muted ≥ 6,5:1 trên --ai-surface-1..2; huy hiệu --ai-warning trên nền pha 14% ≥ 9:1 (xem test). */
 
-.asp-out { display: flex; flex-direction: column; gap: 4px; padding: 0 2px; font-size: 11.5px; color: var(--fg); }
-.asp-sum { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 24px; padding: 2px 8px; border-radius: 10px; border: 1px solid transparent; background: transparent;
-  color: var(--mut); font: inherit; font-size: 11.5px; text-align: left; cursor: pointer; transition: background .12s ease-out, color .12s ease-out; }
-.asp-sum:hover, .asp-sum[aria-expanded="true"] { background: rgba(255,255,255,.06); color: var(--fg); }
-.asp-sum:focus-visible, .asp-check input:focus-visible, .asp-det summary:focus-visible, .asp-cmd button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.asp-ic { display: inline-grid; flex: none; color: var(--accent); }
-.asp-lbl { flex: none; font-weight: 600; color: var(--fg); }
+.asp-out, .asp-safe { --aix-accent: var(--accent, var(--ai-accent)); }
+
+.asp-out { display: flex; flex-direction: column; gap: var(--ai-sp-1); padding: 0 calc(var(--ai-sp-1) / 2); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); color: var(--ai-fg); }
+.asp-sum { position: relative; display: flex; align-items: center; gap: var(--ai-sp-2); width: 100%; min-height: 24px; padding: calc(var(--ai-sp-1) / 2) var(--ai-sp-2); border-radius: var(--ai-r-sm); border: 1px solid transparent; background: transparent;
+  color: var(--ai-fg-muted); font: inherit; font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); text-align: left; cursor: pointer; }
+.asp-sum::after { content: ""; position: absolute; inset: calc(var(--ai-sp-2) * -1 - 2px) 0; } /* vùng bấm 44 px dù hàng chỉ cao 24 px */
+.asp-sum:hover, .asp-sum[aria-expanded="true"] { background: var(--ai-surface-2); color: var(--ai-fg); }
+.asp-sum:active { transform: scale(var(--ai-press-scale)); }
+.asp-sum:focus-visible, .asp-check input:focus-visible, .asp-det summary:focus-visible, .asp-cmd button:focus-visible { outline: var(--ai-focus-width) solid var(--aix-accent); outline-offset: var(--ai-focus-offset); }
+.asp-ic { display: inline-grid; flex: none; color: var(--aix-accent); }
+.asp-lbl { flex: none; font-weight: var(--ai-fw-semibold); color: var(--ai-fg); }
 .asp-list { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.asp-badge { flex: none; padding: 1px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 600; color: var(--wait); background: color-mix(in srgb, var(--wait) 14%, #000); }
-.asp-chev { display: inline-grid; flex: none; color: var(--mut); transform: rotate(90deg); transition: transform .15s ease-out; }
+.asp-badge { flex: none; padding: calc(var(--ai-sp-1) / 2) var(--ai-sp-2); border-radius: var(--ai-r-pill); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); font-weight: var(--ai-fw-semibold); color: var(--ai-warning); background: color-mix(in srgb, var(--ai-warning) 14%, var(--ai-bg)); }
+.asp-chev { display: inline-grid; flex: none; color: var(--ai-fg-muted); transform: rotate(90deg); transition: transform var(--ai-dur-fast) var(--ai-ease-out); }
 .asp-chev.up { transform: rotate(-90deg); }
 
-.asp-body { display: flex; flex-direction: column; gap: 8px; padding: 8px 10px; border-radius: 12px; background: rgba(255,255,255,.05); max-height: 190px; overflow-y: auto; scrollbar-width: thin; }
-.asp-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
-.asp-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
-.asp-row.off .asp-name, .asp-row.off .asp-check > span { color: var(--mut); }
-.asp-check { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
-.asp-check.dis { cursor: not-allowed; color: var(--mut); }
-.asp-check input { width: 14px; height: 14px; margin: 0; accent-color: var(--accent); flex: none; }
-.asp-name { font-weight: 500; }
-.asp-meta { color: var(--mut); font-variant-numeric: tabular-nums; }
-.asp-red { color: var(--wait); font-size: 11px; }
+.asp-body { display: flex; flex-direction: column; gap: var(--ai-sp-2); padding: var(--ai-sp-2) var(--ai-sp-3); border-radius: var(--ai-r-md); background: var(--ai-surface-2); max-height: 190px; overflow-y: auto; scrollbar-width: thin; }
+.asp-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--ai-sp-1); }
+.asp-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: calc(var(--ai-sp-1) / 2) var(--ai-sp-2); }
+/* Hàng có ô tích (quyết định thứ gì được gửi đi): cao đủ 44 px để không bấm nhầm. */
+.asp-row:has(> .asp-check) { align-items: center; min-height: var(--ai-hit); }
+.asp-row.off .asp-name, .asp-row.off .asp-check > span { color: var(--ai-fg-muted); }
+.asp-check { display: inline-flex; align-items: center; gap: var(--ai-sp-2); cursor: pointer; min-height: var(--ai-hit); }
+.asp-check.dis { cursor: not-allowed; color: var(--ai-fg-muted); }
+.asp-check input { width: 14px; height: 14px; margin: 0; accent-color: var(--aix-accent); flex: none; }
+.asp-name { font-weight: var(--ai-fw-medium); }
+.asp-meta { color: var(--ai-fg-muted); font-variant-numeric: var(--ai-num); }
+.asp-red { color: var(--ai-warning); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); }
 .asp-det { flex-basis: 100%; }
-.asp-det summary { width: max-content; color: var(--mut); cursor: pointer; border-radius: 5px; font-size: 11px; }
-.asp-det summary:hover, .asp-det[open] summary { color: var(--fg); }
-.asp-sample { margin: 4px 0 0; padding: 6px 8px; border-radius: 8px; background: rgba(0,0,0,.28); color: var(--fg); font: 11px/1.45 ui-monospace, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 90px; overflow: auto; user-select: text; }
-.asp-inbox { display: flex; flex-direction: column; gap: 5px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,.1); }
-.asp-inbox-t { font-weight: 600; }
-.asp-hint { color: var(--mut); line-height: 1.4; }
-.asp-foot { color: var(--mut); font-variant-numeric: tabular-nums; }
+.asp-det summary { width: max-content; min-height: var(--ai-hit); display: flex; align-items: center; color: var(--ai-fg-muted); cursor: pointer; border-radius: var(--ai-r-xs); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); }
+.asp-det summary:hover, .asp-det[open] summary { color: var(--ai-fg); }
+.asp-sample { margin: var(--ai-sp-1) 0 0; padding: var(--ai-sp-2); border-radius: var(--ai-r-sm); background: var(--ai-bg); color: var(--ai-fg); font-family: var(--ai-font-mono); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); line-height: var(--ai-lh-body); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.asp-inbox { display: flex; flex-direction: column; gap: var(--ai-sp-1); padding-top: var(--ai-sp-2); border-top: 1px solid var(--ai-line-strong); }
+.asp-inbox-t { font-weight: var(--ai-fw-semibold); }
+.asp-hint { color: var(--ai-fg-muted); line-height: var(--ai-lh-body); }
+.asp-foot { color: var(--ai-fg-muted); font-variant-numeric: var(--ai-num); }
 
 /* Hướng dẫn từng bước khi thiếu CLI / chưa đăng nhập */
-.asp-steps { margin: 2px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 5px; color: var(--fg); line-height: 1.45; }
-.asp-steps li::marker { color: var(--mut); font-weight: 600; }
-.asp-cmd { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 3px; }
-.asp-cmd code { padding: 3px 8px; border-radius: 7px; background: rgba(0,0,0,.35); color: var(--fg); font: 11.5px ui-monospace, Consolas, monospace; user-select: text; overflow-wrap: anywhere; }
+.asp-steps { margin: calc(var(--ai-sp-1) / 2) 0 0; padding-left: var(--ai-sp-5); display: flex; flex-direction: column; gap: var(--ai-sp-2); color: var(--ai-fg); line-height: var(--ai-lh-body); }
+.asp-steps li::marker { color: var(--ai-fg-muted); font-weight: var(--ai-fw-semibold); }
+.asp-cmd { display: flex; align-items: center; flex-wrap: wrap; gap: var(--ai-sp-2); margin-top: calc(var(--ai-sp-1) / 2); }
+.asp-cmd code { padding: calc(var(--ai-sp-1) / 2) var(--ai-sp-2); border-radius: var(--ai-r-xs); background: var(--ai-bg); color: var(--ai-fg); font-family: var(--ai-font-mono); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); user-select: text; overflow-wrap: anywhere; }
 
-@media (prefers-reduced-motion: reduce) { .asp-sum, .asp-chev { transition: none; } }
-.asp-sum:where(.stage.rm *), .asp-chev:where(.stage.rm *) { transition: none; }
+@media (prefers-reduced-motion: reduce) { .asp-chev { transition: none; } .asp-sum:active { transform: none; } }
+html[data-motion="reduced"] .asp-chev { transition: none; }
+html[data-motion="reduced"] .asp-sum:active { transform: none; }
+.asp-chev:where(.stage.rm *) { transition: none; }
 
 /* Khối "Quyền hạn thực sự của CLI" (Cài đặt › Trợ lý) */
-.asp-safe { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 12px; background: rgba(255,255,255,.05); }
-.asp-safe-t { margin: 0; font-size: 13px; font-weight: 600; color: var(--fg); }
-.asp-safe-row { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--fg); }
-.asp-safe-row.bad { color: var(--wait); }
-.asp-chip { display: inline-block; padding: 0 8px; border-radius: 999px; font-size: 10.5px; font-weight: 600; color: var(--fg); background: rgba(255,255,255,.1); }
-.asp-safe-row.bad .asp-chip { color: var(--wait); background: color-mix(in srgb, var(--wait) 14%, #000); }
+.asp-safe { display: flex; flex-direction: column; gap: var(--ai-sp-2); padding: var(--ai-sp-3); border-radius: var(--ai-r-md); background: var(--ai-surface-2); }
+.asp-safe-t { margin: 0; font-size: calc(var(--ai-fs-body) * var(--ai-text-scale)); font-weight: var(--ai-fw-semibold); color: var(--ai-fg); }
+.asp-safe-row { display: flex; flex-direction: column; gap: calc(var(--ai-sp-1) / 2); font-size: calc(var(--ai-fs-body) * var(--ai-text-scale)); color: var(--ai-fg); }
+.asp-safe-row.bad { color: var(--ai-warning); }
+.asp-chip { display: inline-block; padding: 0 var(--ai-sp-2); border-radius: var(--ai-r-pill); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); font-weight: var(--ai-fw-semibold); color: var(--ai-fg); background: var(--ai-surface-3); }
+.asp-safe-row.bad .asp-chip { color: var(--ai-warning); background: color-mix(in srgb, var(--ai-warning) 14%, var(--ai-bg)); }
+
+/* Tương phản cao (Windows): bỏ nền pha, viền rõ; trạng thái "cần chú ý" đã có chữ + biểu tượng nên không phụ thuộc màu. */
+@media (forced-colors: active) {
+  .asp-out, .asp-safe { --aix-accent: Highlight; }
+  .asp-sum[aria-expanded="true"], .asp-sum:hover { outline: 1px solid ButtonText; }
+  .asp-badge, .asp-chip, .asp-body, .asp-safe { border: 1px solid CanvasText; }
+  .asp-sample, .asp-cmd code { border: 1px solid CanvasText; background: Canvas; }
+}

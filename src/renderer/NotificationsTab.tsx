@@ -1,5 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Button, EmptyState, IconButton, Skeleton } from "./design";
 import { useT, type Key } from "./i18n";
+import { navigateFocus } from "./inbox/keys";
+import { MoreMenu, type MoreMenuItem } from "./inbox/MoreMenu";
 import { Icon } from "./icons";
 import { api } from "./ipc-ns";
 import type { IslandTabProps } from "./tabs-registry";
@@ -17,6 +20,7 @@ export function NotificationsTab({ snap, now, setToast }: IslandTabProps) {
   const tk = (k: string) => t(k as Key);
   const data = snap.data.notifications as NotifData | undefined;
   const [mirror, setMirror] = useState<boolean | null>(null);
+  const root = useRef<HTMLDivElement>(null);
   const n = api("notif");
   const access = data?.access ?? "off";
   const moduleOn = snap.settings.modules.notifications === true;
@@ -29,17 +33,20 @@ export function NotificationsTab({ snap, now, setToast }: IslandTabProps) {
     const failed = moduleOn && status === "error";
     return (
       <div className="ntf">
-        <div className="ntf-empty" role="status">
-          <Icon name="bell" size={22} />
-          <span>{tk(failed ? "notifications.failed" : "notifications.tabOff")}</span>
-          {failed
-            ? <button className="btn small" onClick={() => void window.island.invoke("app:settings", "#notify")}>{tk("notifications.openSettings")}</button>
-            : <button className="btn small primary" onClick={() => void window.island.invoke("settings:set", { modules: { notifications: true } }).catch(() => setToast(tk("notifications.actionFailed")))}>{tk("notifications.turnOn")}</button>}
-        </div>
+        {failed ? (
+          <div className="ai-state ai-error" role="alert">
+            <span className="ai-state-icon ai-tone-danger" aria-hidden="true"><Icon name="warn" size={24} /></span>
+            <p className="ai-state-title">{tk("notifications.failed")}</p>
+            <Button size="sm" onClick={() => void window.island.invoke("app:settings", "#notify")}>{tk("notifications.openSettings")}</Button>
+          </div>
+        ) : (
+          <EmptyState icon="bell" title={tk("notifications.tabOff")}
+            action={{ label: tk("notifications.turnOn"), onClick: () => void window.island.invoke("settings:set", { modules: { notifications: true } }).catch(() => setToast(tk("notifications.actionFailed"))) }} />
+        )}
       </div>
     );
   }
-  if (!data) return <div className="ntf"><div className="ntf-empty" role="status" aria-busy="true"><span className="fx-spin" /></div></div>;
+  if (!data) return <div className="ntf"><Skeleton rows={3} label={tk("notifications.loading")} /></div>;
 
   const items = [...(data.items ?? [])].sort((a, b) => b.at - a.at);
   // Chưa biết công tắc chép (đang hỏi main): chưa hiện dòng trạng thái, tránh chớp "chưa bật chép" rồi biến mất.
@@ -54,50 +61,48 @@ export function NotificationsTab({ snap, now, setToast }: IslandTabProps) {
   const snooze = (x: IslandNotificationItem) => void n.snooze(x.id).then((ok) => setToast(tk(ok ? "notifications.snoozed" : "notifications.actionFailed")), fail);
 
   return (
-    <div className="ntf">
+    <div ref={root} className="ntf" onKeyDown={(e) => { navigateFocus(e, root.current, ".ntf-main"); }}>
+      <span className="ai-sr" role="status" aria-live="polite" aria-atomic="true">{items.length > 0 ? `${items.length} ${tk("notifications.countLive")}` : ""}</span>
       {(items.length > 0 || (data.pending ?? 0) > 0) && (
         <header className="ntf-head">
           {(data.pending ?? 0) > 0 ? <span className="ntf-pending" role="status"><Icon name="moon" size={12} /><b>{data.pending}</b> {tk("notifications.pending")}</span> : <span />}
-          {items.length > 0 && <button className="btn small" onClick={() => void n.clear().catch(fail)}>{tk("notifications.clearAll")}</button>}
+          {items.length > 0 && <Button size="sm" variant="ghost" onClick={() => void n.clear().catch(fail)}>{tk("notifications.clearAll")}</Button>}
         </header>
       )}
       {note && (
         <p className={`ntf-note ${note.tone}`} role={note.tone === "warn" ? "alert" : "status"}>
           {note.tone === "warn" && <Icon name="warn" size={13} />}
           <span>{tk(`notifications.${note.key}`)}</span>
-          {note.key === "denied" && <button className="btn small" onClick={() => void n["open-settings"]().catch(fail)}>{tk("notifications.openWinSettings")}</button>}
+          {note.key === "denied" && <Button size="sm" onClick={() => void n["open-settings"]().catch(fail)}>{tk("notifications.openWinSettings")}</Button>}
         </p>
       )}
       {items.length === 0 ? (
-        <div className="ntf-empty">
-          <Icon name="bell" size={22} />
-          <b>{tk("notifications.empty")}</b>
-          <span>{tk("notifications.emptyHint")}</span>
-        </div>
+        <EmptyState icon="bell" title={tk("notifications.empty")} hint={tk("notifications.emptyHint")} />
       ) : (
         <ul className="ntf-list">
           {items.map((x) => {
+            const win = x.source === "windows";
+            // MỘT hành động chính hiện sẵn: chép mã (nếu có) hoặc mở ứng dụng; "Nhắc lại" (và "Mở" khi đã có nút Chép mã) nằm trong menu "…".
+            const more: MoreMenuItem[] = [];
+            if (x.hasCode && win) more.push({ id: "open", label: tk("notifications.openApp"), icon: "link", onSelect: () => open(x) });
+            more.push({ id: "snooze", label: tk("notifications.snooze"), icon: "timer", onSelect: () => snooze(x) });
             return (
               <li key={x.id} className={`ntf-item ${x.tone ?? ""} ${x.vip ? "vip" : ""}`}>
-                <div className="ntf-col">
-                  <button className="ntf-main" onClick={() => open(x)} disabled={x.source !== "windows"} title={x.source === "windows" ? tk("notifications.openHint") : undefined}
-                    aria-label={x.source === "windows" ? `${tk("notifications.open")}: ${x.app}` : undefined}>
-                    <span className="ntf-app">
-                      <span className="ntf-from"><span className="ntf-name" title={x.app}>{x.app}</span>{x.vip && <em className="ntf-vip">{tk("notifications.vipTag")}</em>}</span>
-                      <i>{ago(x.at)}</i>
-                    </span>
-                    <b className="ntf-title sens" title={x.title}>{x.title}</b>
-                    {x.body && <span className="ntf-body sens" title={x.body}>{x.body}</span>}
-                  </button>
-                  <div className="ntf-acts">
-                    {x.hasCode && <button className="btn small primary" onClick={() => copy(x)}><Icon name="clip" size={12} />{tk("notifications.copyCode")}</button>}
-                    {x.source === "windows" && <button className="btn small" onClick={() => open(x)}><Icon name="link" size={12} />{tk("notifications.openApp")}</button>}
-                    <button className="btn small" onClick={() => snooze(x)}><Icon name="timer" size={12} />{tk("notifications.snooze")}</button>
-                  </div>
-                </div>
-                <button className="icon-btn round ntf-x" onClick={() => void n.dismiss(x.id).catch(fail)} aria-label={tk("notifications.dismiss")} title={tk("notifications.dismiss")}>
-                  <Icon name="x" size={13} />
+                <button type="button" className="ntf-main" onClick={() => open(x)} disabled={!win} title={win ? tk("notifications.openHint") : undefined}
+                  aria-label={win ? `${tk("notifications.open")}: ${x.app}` : undefined}>
+                  <span className="ntf-app">
+                    <span className="ntf-from"><span className="ntf-name" title={x.app}>{x.app}</span>{x.vip && <em className="ntf-vip">{tk("notifications.vipTag")}</em>}</span>
+                    <i>{ago(x.at)}</i>
+                  </span>
+                  <b className="ntf-title sens" title={x.title}>{x.title}</b>
+                  {x.body && <span className="ntf-body sens" title={x.body}>{x.body}</span>}
                 </button>
+                <div className="ntf-acts">
+                  {x.hasCode ? <Button variant="primary" size="sm" icon="clip" onClick={() => copy(x)}>{tk("notifications.copyCode")}</Button>
+                    : win && <Button size="sm" icon="link" onClick={() => open(x)}>{tk("notifications.openApp")}</Button>}
+                  <MoreMenu label={tk("notifications.moreActions")} items={more} align="end" />
+                  <IconButton icon="x" label={tk("notifications.dismiss")} onClick={() => void n.dismiss(x.id).catch(fail)} />
+                </div>
               </li>
             );
           })}

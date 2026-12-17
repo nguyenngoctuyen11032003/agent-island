@@ -24,6 +24,10 @@ Các thư viện dưới đây được đóng gói trong `app.asar` của trìn
 | qrcode-generator | 1.5.2 | MIT | https://github.com/kazuhikoarase/qrcode-generator |
 | tslib | 2.9.1 | 0BSD | https://github.com/microsoft/tslib |
 
+## Bộ icon (icon set)
+
+Icon giao diện (`src/renderer/icons.tsx` và các `icons.tsx` của từng khu vực) là SVG **tự thiết kế** trong repo: lưới 24 px, nét 1,5–2 px, đầu nét bo tròn, phát hành cùng giấy phép của dự án. Không có gói icon bên thứ ba nào trong phụ thuộc, không dùng SF Symbols của Apple. Một số hình đơn giản (ví dụ đồng hồ lịch sử, bút soạn thảo, mở rộng/thu nhỏ) giống ý tưởng phổ biến ở các bộ như Lucide (ISC) hay Feather (MIT); nếu sau này sao chép đường nét từ bộ nào thì phải ghi tên bộ, phiên bản và giấy phép vào đây. Icon ứng dụng do `scripts/make-icon.mjs` sinh ra. Icon của ứng dụng/nguồn (Gmail, Zalo, Telegram…) lấy từ chính ứng dụng trên máy người dùng lúc chạy, không đóng gói logo thương hiệu vào repo.
+
 ## Môi trường chạy
 
 | Thành phần | Phiên bản | Giấy phép | Nguồn |

@@ -11,7 +11,9 @@ import { fragmentOf } from "./settings-fragments";
 import peeksSettings from "./settings-fragments/peeks";
 import { startServer } from "./server";
 import { drainSpool } from "./spool";
-import { createIslandWindow, positionWindow } from "./window";
+import { createIslandWindow } from "./window";
+import { bindPlacement, createIslandPlacement } from "./placement";
+import { publishDisplays } from "./features/place";
 import { registerFeatures } from "./ipc-registry";
 import { FEATURES } from "./features";
 import { configureMediaPermissions } from "./features/controls";
@@ -23,9 +25,10 @@ import { inboxTap } from "./modules/inbox";
 import { alive, applyCodexExtras, cleanArgv, safeSend } from "./integrate";
 import { isPowerSaving, onPowerSaving } from "./power";
 import { stopWindowsShare } from "./share-windows";
-import { broker, chatStore, contextAtBySession, contextBySession, ctx, dnd, launcherIndex, log, modOn, mods, phone, settingsListeners, shelf, store, usageTracker } from "./app/context";
+import { broker, chatStore, contextAtBySession, contextBySession, ctx, dnd, launcherIndex, log, modOn, mods, settingsListeners, shelf, store, usageTracker } from "./app/context";
 import { initModules } from "./app/modules";
-import { applyEnvelope, pushState } from "./app/snapshot";
+import { applyEnvelope, agentRoster, pushState } from "./app/snapshot";
+import { sessionsAwaitingChildren } from "../core/agent-roster";
 import { agentsSettings, hub, initAgentsHub } from "./app/agents-hub";
 import { createRemoteService } from "./remote/service";
 import { createEnvStore } from "./remote/env-store";
@@ -81,11 +84,18 @@ async function boot() {
   mods.host.onChange = pushState;
   mods.host.chimeFn = (kind) => { if (!dnd() || kind === "waiting") safeSend(ctx.island, "news", { id: "", kind, sound: ctx.settings.sound }); };
 
+  const doneDeferred = new Set<string>();
   store.onChange = (before) => {
     pushState();
+    // Agent chính đã Stop nhưng subagent còn chạy: chưa phải "xong", đừng phát tiếng/thông báo "xong" (M7, roster).
+    const holding = modOn("agents") ? sessionsAwaitingChildren(agentRoster()) : new Set<string>();
     for (const s of store.all()) {
       const was = before.get(s.id)?.state;
-      if (!before.has(s.id) || was === s.state) continue;
+      // Đã hoãn "xong" vì subagent còn chạy: báo khi subagent cuối cùng xong (trạng thái phiên không đổi nữa nên tự nhận biết ở đây).
+      const deferred = doneDeferred.has(s.id) && s.state === "done" && !holding.has(s.id);
+      if (deferred) doneDeferred.delete(s.id);
+      else if (!before.has(s.id) || was === s.state) { if (s.state !== "done") doneDeferred.delete(s.id); continue; }
+      if (s.state === "done" && holding.has(s.id)) { doneDeferred.add(s.id); continue; }
       if (s.state === "ended") hub.perm?.engine.endSession(s.id); // quy tắc "hết phiên" chấm dứt cùng phiên
       // Hộp thư ghi mọi chuyển trạng thái (kể cả khi DND), trừ "Xin quyền" vì đã ghi qua onPermission.
       if ((s.state === "waiting" || s.state === "done") && !(s.waitingMessage ?? "").startsWith("Xin quyền")) inboxTap.agent?.({ type: s.state, sessionId: s.id, project: s.projectName, agent: s.source, at: Date.now() });
@@ -94,7 +104,6 @@ async function boot() {
   };
   broker.onChange = pushState;
   shelf.onChange = pushState;
-  phone.onChange = pushState;
 
   initAgentsHub({ pushState, broadcast: (ch, d) => { for (const w of BrowserWindow.getAllWindows()) safeSend(w, ch, d); }, applySettings });
   const handlers: ServerHandlers = {
@@ -165,7 +174,14 @@ async function boot() {
   try { const t = join(DATA_DIR, "hook.js"); if (existsSync(t)) copyFileSync(hookJsSource(), t); } catch { /* bỏ qua */ }
 
   ctx.island = createIslandWindow();
-  positionWindow(ctx.island, ctx.settings);
+  ctx.placement = createIslandPlacement({
+    getWindow: () => (alive(ctx.island) ? ctx.island : null),
+    getSettings: () => ctx.settings,
+    onPlaced: () => ctx.fullscreenWatch?.refresh(),
+    onDisplays: publishDisplays,
+  });
+  bindPlacement(ctx.placement);
+  ctx.placement.refresh();
   ctx.island.setContentProtection(ctx.settings.hideFromCapture);
   ctx.island.loadURL(rendererUrl("index.html"));
   ctx.island.once("ready-to-show", () => ctx.island?.showInactive());
@@ -191,10 +207,7 @@ async function boot() {
   ctx.tray.on("right-click", () => ctx.tray?.setContextMenu(buildMenu()));
   registerHotkeys();
   app.setLoginItemSettings({ openAtLogin: ctx.settings.autostart });
-  const reposition = () => { if (alive(ctx.island)) positionWindow(ctx.island, ctx.settings); ctx.fullscreenWatch?.refresh(); };
-  screen.on("display-metrics-changed", reposition);
-  screen.on("display-added", reposition);
-  screen.on("display-removed", reposition);
+  ctx.placement.start(); // theo dõi display-metrics-changed/added/removed (thay cho 3 dòng screen.on cũ)
 
   ctx.fullscreenWatch = createFullscreenWatch({
     config: () => { const p = fragmentOf(ctx.settings, peeksSettings); return { enabled: p.avoidFullscreen, exceptions: p.fullscreenExceptions }; },
@@ -245,4 +258,4 @@ async function boot() {
 
 if (gotLock) void app.whenReady().then(boot).then(() => setTimeout(prewarmFocus, 4000));
 app.on("window-all-closed", () => { /* chạy nền với tray */ });
-app.on("before-quit", () => { ctx.fullscreenWatch?.stop(); mods.doubleCtrl.stop(); stopFocus(); mods.ttsMod.stop(); chatStore.flush(); if (!ctx.settings.shelfKeep) shelf.clear(); shelf.stop(); stopWindowsShare(); launcherIndex.clear(); phone.stop(); broker.releaseAll(); hub.perm?.rules.flush(); store.flush(); globalShortcut.unregisterAll(); mods.voiceMod.stop(); void mods.host.stopAll(); });
+app.on("before-quit", () => { ctx.placement?.stop(); ctx.fullscreenWatch?.stop(); mods.doubleCtrl.stop(); stopFocus(); mods.ttsMod.stop(); chatStore.flush(); if (!ctx.settings.shelfKeep) shelf.clear(); shelf.stop(); stopWindowsShare(); launcherIndex.clear(); broker.releaseAll(); hub.perm?.rules.flush(); store.flush(); globalShortcut.unregisterAll(); mods.voiceMod.stop(); void mods.host.stopAll(); });

@@ -29,3 +29,28 @@ export function isFieldTarget(t: EventTarget | null): boolean {
   if (!el || typeof el.tagName !== "string") return false;
   return el.isContentEditable === true || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName);
 }
+
+/** Duyệt danh sách nút bằng bàn phím (Lịch, Thông báo): ↑/↓ di chuyển, Home/End nhảy đầu/cuối, không vòng lại. Trả chỉ số mới hoặc null nếu không phải phím điều hướng. */
+export function listNavTarget(index: number, key: string, count: number): number | null {
+  if (count <= 0) return null;
+  const cur = index < 0 ? 0 : index;
+  switch (key) {
+    case "ArrowDown": return index < 0 ? 0 : Math.min(count - 1, cur + 1);
+    case "ArrowUp": return index < 0 ? count - 1 : Math.max(0, cur - 1);
+    case "Home": return 0;
+    case "End": return count - 1;
+    default: return null;
+  }
+}
+
+/** Gắn vào onKeyDown của khung chứa: chuyển focus giữa các phần tử khớp `selector` (bỏ qua phần tử bị vô hiệu). Trả true nếu đã xử lý phím. */
+export function navigateFocus(e: { key: string; target: EventTarget | null; preventDefault(): void }, root: HTMLElement | null, selector: string): boolean {
+  const from = (e.target as HTMLElement | null)?.closest?.(selector) as HTMLElement | null | undefined;
+  if (!root || !from || !root.contains(from)) return false;
+  const list = [...root.querySelectorAll<HTMLElement>(selector)].filter((x) => !(x as HTMLButtonElement).disabled);
+  const to = listNavTarget(list.indexOf(from), e.key, list.length);
+  if (to === null) return false;
+  e.preventDefault();
+  list[to]?.focus();
+  return true;
+}

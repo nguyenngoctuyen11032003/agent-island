@@ -80,7 +80,7 @@ function ErrorCard({ m, provider, other, onAction }: { m: UiMessage; provider: P
   const acts = errorActions(code, !!other);
   const label = (a: ErrorAction) => (a === "switch" ? fmt(t("assistant.act_switch"), { p: other ? t(`models.${other}`) : "" }) : t(`assistant.act_${a}`));
   return (
-    <div className={`aix-err ${code}`} role="alert">
+    <div className={`aix-err ${code}`}>{/* đọc khẩn qua vùng aria-live="assertive" của AssistantView (không đặt role="alert" ở đây để khỏi đọc hai lần) */}
       <div className="aix-err-top"><Icon name="warn" size={14} /><b>{fmt(t(`assistant.err_${code}`), { p })}</b></div>
       <div className="aix-err-hint">{fmt(t(`assistant.hint_${code}`), { p, cmd: m.hint ?? LOGIN_CMD[provider] })}</div>
       <ErrorSteps code={code} provider={provider} loginCmd={m.hint} />

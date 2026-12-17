@@ -126,6 +126,7 @@ export class ModuleHost {
   dndOwners(): string[] { return [...this.dnd]; }
   status(): Record<string, { status: ModuleStatus; error?: string; busyMsPerMin: number; permissions: string[] }> {
     const mins = (id: string) => Math.max(1 / 60, (Date.now() - (this.entries.get(id)?.since ?? Date.now())) / 60000);
-    return Object.fromEntries([...this.entries].map(([id, e]) => [id, { status: e.status, error: e.error, busyMsPerMin: Math.round(e.busyMs / mins(id)), permissions: e.mod.requiredPermissions }]));
+    // Module ngầm của onboarding ("onb-*": nút "Thử ngay") không phải tính năng của người dùng: không liệt kê.
+    return Object.fromEntries([...this.entries].filter(([id]) => !id.startsWith("onb-")).map(([id, e]) => [id, { status: e.status, error: e.error, busyMsPerMin: Math.round(e.busyMs / mins(id)), permissions: e.mod.requiredPermissions }]));
   }
 }

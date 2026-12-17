@@ -1,0 +1,22 @@
+{
+  "_note": "Số màu viết cứng (#hex, rgb(, rgba(, hsl() mỗi file trong src/renderer (.css, .tsx), trừ design/tokens.css. Chỉ được GIẢM.",
+  "files": {
+    "src/renderer/ThemePicker.tsx": 2,
+    "src/renderer/ent/EntSettingsView.tsx": 8,
+    "src/renderer/island.css": 122,
+    "src/renderer/settings-tabs/agents.tsx": 2,
+    "src/renderer/settings-tabs/assistant.tsx": 2,
+    "src/renderer/settings-tabs/calendar.tsx": 2,
+    "src/renderer/settings-tabs/codex.tsx": 2,
+    "src/renderer/settings-tabs/controls.tsx": 2,
+    "src/renderer/settings-tabs/ent.tsx": 2,
+    "src/renderer/settings-tabs/inbox.tsx": 2,
+    "src/renderer/settings-tabs/notifications.tsx": 2,
+    "src/renderer/settings-tabs/peeks.tsx": 2,
+    "src/renderer/settings-tabs/power.tsx": 2,
+    "src/renderer/settings-tabs/profiles.tsx": 2,
+    "src/renderer/settings-tabs/updates.tsx": 2,
+    "src/renderer/settings.css": 13,
+    "src/renderer/styles/assistant.css": 10
+  }
+}

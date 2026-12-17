@@ -1,0 +1,72 @@
+import { useEffect, useRef, useState } from "react";
+import type { AgentRoster } from "../../../core/agent-roster";
+import { RosterIcon } from "./icons";
+import { useRt, type Rt } from "./i18n";
+import { announce, badgeModel, shownCount, type BadgeChip, type BadgeModel } from "./model";
+
+/** Huy hiệu cho viên thuốc: số agent theo trạng thái (gồm subagent). Cần bạn nổi bật; mọi chip đều có số + hình riêng, không chỉ màu. */
+export interface RosterBadgeProps {
+  roster: AgentRoster;
+  /** "pill": nhỏ gọn trên viên thuốc; "inline": cỡ lớn hơn trong bảng. */
+  variant?: "pill" | "inline";
+  /** Ẩn nhóm "đã xong" (viên thuốc rất hẹp). */
+  hideDone?: boolean;
+  /** Tắt vùng đọc tự động (khi một huy hiệu khác trong cùng cửa sổ đã đọc rồi). */
+  silent?: boolean;
+  className?: string;
+}
+
+export function Chip({ c }: { c: BadgeChip }) {
+  return (
+    <span className={`ros-chip ros-k-${c.kind}${c.reason ? ` ros-r-${c.reason}` : ""}`} title={c.label} data-kind={c.kind} data-reason={c.reason}>
+      <RosterIcon name={c.icon} size={14} />
+      <b className="ros-n">{shownCount(c.count)}</b>
+    </span>
+  );
+}
+
+/** Thành phần thuần (không hook): để test dựng thẳng bằng react-dom/server. */
+export function RosterBadgeView({ model, variant = "pill", hideDone, className, live }: { model: BadgeModel; variant?: "pill" | "inline"; hideDone?: boolean; className?: string; live?: { polite: string; assertive: string } }) {
+  const chips = hideDone ? model.chips.filter((c) => c.kind !== "done") : model.chips;
+  return (
+    <span className={`ros-badge ros-${variant}${model.attention ? " is-attn" : ""}${className ? ` ${className}` : ""}`} role="group" aria-label={model.aria} data-active={model.active}>
+      {chips.length === 0 ? <span className="ros-none" aria-hidden="true">0</span> : chips.map((c) => <Chip key={c.id} c={c} />)}
+      {live && <>
+        <span className="ros-sr" role="status" aria-live="polite" aria-atomic="true">{live.polite}</span>
+        <span className="ros-sr" role="alert" aria-live="assertive" aria-atomic="true">{live.assertive}</span>
+      </>}
+    </span>
+  );
+}
+
+/**
+ * Theo dõi roster và trả câu cần đọc: assertive NGAY khi có đơn vị MỚI cần bạn; polite khi số đổi (gộp, tối đa một câu / `POLITE_GAP_MS`
+ * để 10 subagent nối nhau không làm Narrator đọc liên tục). Xóa rồi đặt lại để cùng một câu vẫn được đọc lần nữa.
+ */
+export const POLITE_GAP_MS = 1500;
+export function useRosterAnnouncer(roster: AgentRoster, rt: Rt, enabled = true): { polite: string; assertive: string } {
+  const prev = useRef<AgentRoster | undefined>(undefined);
+  const lastPolite = useRef(0);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const [live, setLive] = useState({ polite: "", assertive: "" });
+  useEffect(() => {
+    if (!enabled) { prev.current = roster; return; }
+    const a = announce(prev.current, roster, rt);
+    prev.current = roster;
+    if (a.assertive) { setLive((l) => ({ ...l, assertive: "" })); setTimeout(() => setLive((l) => ({ ...l, assertive: a.assertive! })), 30); }
+    if (a.polite) {
+      const wait = Math.max(0, lastPolite.current + POLITE_GAP_MS - Date.now());
+      clearTimeout(timer.current);
+      timer.current = setTimeout(() => { lastPolite.current = Date.now(); setLive((l) => ({ ...l, polite: "" })); setTimeout(() => setLive((l) => ({ ...l, polite: a.polite! })), 30); }, wait);
+    }
+  }, [roster, rt, enabled]);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  return live;
+}
+
+export function RosterBadge({ roster, variant = "pill", hideDone, silent, className }: RosterBadgeProps) {
+  const { rt } = useRt();
+  const model = badgeModel(roster, rt);
+  const live = useRosterAnnouncer(roster, rt, !silent);
+  return <RosterBadgeView model={model} variant={variant} hideDone={hideDone} className={className} live={silent ? undefined : live} />;
+}

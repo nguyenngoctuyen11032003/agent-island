@@ -1,4 +1,5 @@
 import type { ComponentType } from "react";
+import type { SettingsGroup } from "../../core/m7-types";
 import type { Key, Lang } from "../i18n";
 
 /** Dữ liệu cài đặt renderer nhận từ settings:get (chỉ phần tab tính năng cần). */
@@ -15,7 +16,7 @@ export interface SettingsTabProps {
 }
 
 export interface SettingsTabDef {
-  /** Trùng id trang có sẵn ("general", "features", "assistant", "voice", "notify", "privacy", "advanced") → chèn vào CUỐI trang đó; khác → trang mới. */
+  /** Trùng id trang có sẵn ("general", "features", "appearance", "assistant", "voice", "notify", "hotkeys", "privacy", "advanced", "backup", "about") → chèn vào CUỐI trang đó; khác → trang mới. */
   id: string;
   label: Key;
   /** Tên icon trong icons.tsx, hoặc component icon riêng của tính năng (dùng cho trang mới). */
@@ -24,4 +25,6 @@ export interface SettingsTabDef {
   c1: string;
   c2: string;
   Component: ComponentType<SettingsTabProps>;
+  /** Nhóm trong thanh bên (Prompt 16.3). Bỏ trống = theo GROUP_OF_PAGE trong settings-model.ts, trang lạ rơi vào "general". Tab trùng id trang có sẵn không dùng trường này. */
+  group?: SettingsGroup;
 }
