@@ -79,6 +79,8 @@ export async function setConvModel(convId: string, model: string, provider: Prov
 }
 
 export const list = (): Promise<ConversationSummary[]> => chat.list().catch(() => []);
+/** Như list() nhưng phân biệt "không tải được" (null) với "chưa có hội thoại nào" ([]) để ngăn kéo hiện đúng trạng thái lỗi + Thử lại. */
+export const listChecked = (): Promise<ConversationSummary[] | null> => chat.list().then((r) => (Array.isArray(r) ? r : null), () => null);
 export const get = (id: string): Promise<Conversation | null> => chat.get(id).catch(() => null);
 export const remove = (id: string): Promise<ConversationSummary[] | null> => chat.delete(id).catch(() => null);
 export const rename = (id: string, title: string): Promise<ConversationSummary[] | null> => chat.rename(id, title).catch(() => null);

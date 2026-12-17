@@ -77,13 +77,30 @@ describe("assistant.css giữ cửa sổ vẽ bằng CPU nhẹ", () => {
       for (const p of props) expect(["transform", "opacity", "visibility"], `${m[1]}: ${p}`).toContain(p);
     }
   });
-  it("không dùng blur / backdrop-filter và nền popover không trong suốt do color-mix thiếu %", () => {
+  it("không dùng blur / backdrop-filter; nền popover/ngăn kéo/nút xuống cuối là bề mặt ĐẶC của token (không trong suốt)", () => {
     expect(css).not.toMatch(/backdrop-filter|filter\s*:\s*blur/);
     for (const sel of [".aix-pop", ".aix-drawer", ".aix-jump"]) {
       const rule = css.match(new RegExp(`\\${sel} \\{[^}]*\\}`))?.[0] ?? "";
-      const mix = rule.match(/background: color-mix\(in srgb, var\(--card, #131318\) \d+%, #fff( \d+%)?\)/);
-      expect(mix, sel).toBeTruthy();
-      expect(mix![1], sel).toBeUndefined(); // "#fff" không kèm % → tổng luôn 100%
+      expect(rule, sel).toMatch(/background: var\(--ai-surface-[123]\);/); // token đặc, không color-mix/rgba
     }
+  });
+  it("không còn màu viết cứng ngoài khối cú pháp code / nhận diện nhà cung cấp (--aix-syn-*, --aix-brand-*)", () => {
+    const lines = css.split("\n").filter((l) => !/--aix-(syn|brand)-/.test(l));
+    expect(lines.join("\n")).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/);
+  });
+  it("không còn biến chủ đề cũ (--fg/--mut/--card/--wait/--done); --accent chỉ xuất hiện trong định nghĩa --aix-accent", () => {
+    expect(css).not.toMatch(/var\(--(fg|mut|card|wait|done)\b/);
+    expect([...css.matchAll(/var\(--accent\b[^)]*\)/g)].length).toBe(1);
+  });
+  it("chỉ animate transform/opacity (transition không có background/color/width/height/margin)", () => {
+    for (const m of css.matchAll(/transition\s*:([^;{}]+)/g)) {
+      const props = m[1]!.split(",").map((x) => x.trim().split(/\s+/)[0]);
+      for (const p of props) expect(["transform", "opacity", "none"], m[0]).toContain(p);
+    }
+  });
+  it("có nhánh giảm chuyển động (hệ thống + html[data-motion]) và forced-colors", () => {
+    expect(css).toContain("prefers-reduced-motion");
+    expect(css).toContain("html[data-motion=\"reduced\"]");
+    expect(css).toContain("forced-colors: active");
   });
 });

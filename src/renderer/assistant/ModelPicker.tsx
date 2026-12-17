@@ -2,6 +2,7 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Effort, ModelInfo, ProviderId } from "../../core/provider-types";
 import { useT } from "../i18n";
+import { ErrorState, Skeleton } from "../design";
 import { Icon } from "../icons";
 import { fmt, type ProvidersState } from "./hooks";
 import { filterModels, fold, groupModels, isValidModelId, modelKey, popMaxHeight, providerState, sameModel, shortName, togglePin, usable, type ModelChoice, type ProviderState } from "./models";
@@ -182,8 +183,10 @@ export function ModelPicker({ choice, onChoose, effort, onEffort, prov, prefs, u
                 </div>
               ))}
               {opts.length === 0 && prov.modelsAvailable && <div className="aix-pop-empty">{t("models.noResults")}</div>}
-              {!prov.modelsAvailable && !prov.checking && <div className="aix-pop-empty">{t("models.unavailable")}</div>}
             </div>
+            {/* Trạng thái nằm NGOÀI listbox (listbox chỉ chứa option/group): đang tải = khung xương; lỗi = nói rõ + cách sửa + Thử lại. */}
+            {!prov.modelsAvailable && prov.checking && <Skeleton rows={3} label={t("models.checking")} />}
+            {!prov.modelsAvailable && !prov.checking && <ErrorState title={t("models.unavailableTitle")} detail={t("models.unavailable")} fix={t("models.unavailableFix")} retryLabel={t("models.recheck")} onRetry={prov.recheck} />}
             {efforts && (
               <div className="aix-eff" role="radiogroup" aria-label={t("models.effort")}>
                 <span>{t("models.effort")}</span>

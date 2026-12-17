@@ -5,7 +5,7 @@ export default defineNs({
   vi: {
     // khung chat
     newChat: "Cuộc trò chuyện mới", history: "Lịch sử trò chuyện", closeHistory: "Đóng lịch sử", expand: "Mở rộng khung", shrink: "Thu nhỏ khung", search: "Tìm cuộc trò chuyện…",
-    noChats: "Chưa có cuộc trò chuyện nào.", noMatch: "Không tìm thấy cuộc trò chuyện khớp.",
+    noChats: "Chưa có cuộc trò chuyện nào.", noChatsHint: "Hỏi trợ lý điều gì đó, cuộc trò chuyện sẽ được lưu ở đây.", loadingChats: "Đang tải các cuộc trò chuyện", chatsErr: "Không tải được lịch sử trò chuyện", chatsErrWhy: "Kênh lịch sử của trợ lý chưa phản hồi.", chatsErrFix: "Bấm Thử lại. Nếu vẫn lỗi, khởi động lại Agent Island.", agoNow: "vừa xong", agoMin: "{n} phút", agoHour: "{n} giờ", noMatch: "Không tìm thấy cuộc trò chuyện khớp.",
     today: "Hôm nay", yesterday: "Hôm qua", older: "Cũ hơn", msgs: "tin",
     rename: "Đổi tên", renamePh: "Tên cuộc trò chuyện", del: "Xóa", delSure: "Bấm lại để xóa", clearAll: "Xóa tất cả", clearSure: "Bấm lại để xóa hết",
     greet: "Mình giúp gì cho bạn?", greetSub: "Hỏi, trao đổi, hoặc nhờ làm việc: nhắc việc, hẹn giờ, ghi chú, mở ứng dụng, giao việc cho Claude/Codex.",
@@ -59,7 +59,7 @@ export default defineNs({
   },
   en: {
     newChat: "New chat", history: "Chat history", closeHistory: "Close history", expand: "Expand", shrink: "Shrink", search: "Search chats…",
-    noChats: "No conversations yet.", noMatch: "No matching conversations.",
+    noChats: "No conversations yet.", noChatsHint: "Ask the assistant something and the conversation is saved here.", loadingChats: "Loading conversations", chatsErr: "Could not load chat history", chatsErrWhy: "The assistant history channel did not respond.", chatsErrFix: "Press Try again. If it keeps failing, restart Agent Island.", agoNow: "just now", agoMin: "{n} min", agoHour: "{n} h", noMatch: "No matching conversations.",
     today: "Today", yesterday: "Yesterday", older: "Older", msgs: "msgs",
     rename: "Rename", renamePh: "Conversation name", del: "Delete", delSure: "Click again to delete", clearAll: "Delete all", clearSure: "Click again to delete all",
     greet: "How can I help?", greetSub: "Ask, talk it through, or have me do things: reminders, timers, notes, open apps, hand tasks to Claude/Codex.",
