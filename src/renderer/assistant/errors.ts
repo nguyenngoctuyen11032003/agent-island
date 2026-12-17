@@ -7,9 +7,11 @@ export type UiErrorCode = Exclude<StreamErrorCode, "cancelled"> | "offline";
 const RULES: Array<[RegExp, UiErrorCode]> = [
   [/not.?installed|not found|(khong|chua) (tim )?thay (lenh|claude|codex)|enoent|chua cai/, "not_installed"],
   [/not.?logged|log ?in|login|unauthori[sz]ed|\b401\b|api key|chua (co )?(api key|dang nhap)|authenticat/, "not_logged_in"],
+  // Hạn mức token nội bộ (Cài đặt) không phải lỗi nhà cung cấp: không gợi ý "đổi nhà cung cấp/thử lại" như rate_limited.
+  [/cham gioi han token|gioi han token hom nay/, "failed"],
   [/rate.?limit|\b429\b|too many requests|quota|usage limit|gioi han|overloaded|\b529\b/, "rate_limited"],
   [/time ?out|timed out|etimedout|qua (thoi gian|lau)|het thoi gian/, "timeout"],
-  [/enotfound|econnrefused|econnreset|network|offline|mat mang|khong co mang|getaddrinfo/, "offline"],
+  [/enotfound|econnrefused|econnreset|network|offline|mat mang|khong co mang|getaddrinfo|fetch failed/, "offline"],
 ];
 
 /** Kênh cũ (chat:event) chỉ có thông điệp: đoán mã từ nội dung (Việt/Anh, không dấu). */

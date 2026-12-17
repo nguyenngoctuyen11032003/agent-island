@@ -31,7 +31,10 @@ export function register(ctx: FeatureContext): void {
   // M5: nhiều phiên SMTC, ghim phiên, chỉnh lệch lời, nguồn lời.
   ctx.handle("media:sessions", () => mods.mediaMod.sessions());
   ctx.handle("media:select", (_e, id: unknown) => (id === null ? mods.mediaMod.select(null) : typeof id === "string" && /^[0-9a-f-]{1,24}$/.test(id) ? mods.mediaMod.select(id) : false));
-  ctx.handle("media:lyricsOffset", (_e, key: unknown, ms: unknown) => {
+  // Xáo trộn / lặp trên phiên chính (nút ở thẻ nhạc, chỉ hiện khi caps có shuffle/repeat).
+  ctx.handle("media:shuffle", (_e, on: unknown) => { if (typeof on !== "boolean") return false; mods.mediaMod.setShuffle(on); return true; });
+  ctx.handle("media:repeat", (_e, mode: unknown) => { if (mode !== "off" && mode !== "all" && mode !== "one") return false; mods.mediaMod.setRepeat(mode); return true; });
+  ctx.handle("media:lyricsOffset", async (_e, key: unknown, ms: unknown) => {
     if (typeof key !== "string" || !/^[A-Za-z0-9._:-]{1,120}$/.test(key) || typeof ms !== "number" || !Number.isFinite(ms)) return false;
     const cur = ctx.settings();
     const ent = fragmentOf(cur, entFragment);
@@ -39,7 +42,7 @@ export function register(ctx: FeatureContext): void {
     const v = clampOffset(ms);
     if (v === 0) delete offs[key]; else offs[key] = v;
     const features = mergeFeatures(cur.features, { ent: { media: { ...ent.media, lyricsOffsets: offs } } });
-    void applySettings({ ...cur, features });
+    await applySettings({ ...cur, features }); // chờ ghi xong để renderer tải lại lời đọc đúng offset mới
     return true;
   });
   ctx.handle("media:lyricsSources", () => lyrics.sources());

@@ -4,17 +4,18 @@ import { ChatController, type ChatEvent } from "../src/main/chat-controller";
 import { ChatStore } from "../src/main/chat-store";
 
 function setup(over: Partial<Parameters<typeof make>[0]> = {}) { return make(over); }
-function make(o: { reply?: string; actions?: IslandAction[]; fail?: string; hang?: boolean; run?: (a: IslandAction) => Promise<{ ok: boolean; message?: string }> } = {}) {
+function make(o: { openPath?: string | undefined; stopDelayMs?: number; reply?: string; actions?: IslandAction[]; fail?: string; hang?: boolean; run?: (a: IslandAction) => Promise<{ ok: boolean; message?: string }> } = {}) {
   const store = new ChatStore();
   const events: ChatEvent[] = [];
   const calls: Array<{ past: unknown; mode: string; projects: string[] }> = [];
   const ran: IslandAction[] = [];
   const c = new ChatController({
     store, projects: () => ["Agent_Island"], emit: (e) => events.push(e), preview: (a) => (a.type === "open" ? `Resolved:${a.query}` : undefined),
+    openPath: (q) => ("openPath" in o ? o.openPath : `C:\\Apps\\${q}.lnk-less`),
     runAction: o.run ?? (async (a) => { ran.push(a); return { ok: true, message: "ok" }; }),
     converse: (x) => new Promise((resolve, reject) => {
       calls.push({ past: x.past, mode: x.mode, projects: x.projects });
-      if (o.hang) { x.signal.addEventListener("abort", () => { x.onDelta("một phần "); reject(Object.assign(new Error("aborted"), { name: "AbortError" })); }); return; }
+      if (o.hang) { x.signal.addEventListener("abort", () => { x.onDelta("một phần "); setTimeout(() => reject(Object.assign(new Error("aborted"), { name: "AbortError" })), o.stopDelayMs ?? 0); }); return; }
       if (o.fail) return reject(new Error(o.fail));
       for (const ch of (o.reply ?? "Xin chào!").match(/.{1,4}/g)!) x.onDelta(ch);
       resolve({ text: o.reply ?? "Xin chào!", actions: o.actions ?? [], tokens: 10 });
@@ -72,7 +73,7 @@ describe("ChatController", () => {
     expect(m.actions!.map((x) => [x.state, x.preview])).toEqual([["pending", "Resolved:chrome"], ["pending", undefined]]);
     const [r1, r2] = await Promise.all([c.decide(a.convId, m.id, 0, "confirm"), c.decide(a.convId, m.id, 0, "confirm")]);
     expect([r1.ok, r2.ok].sort()).toEqual([false, true]);
-    expect(ran).toEqual([{ type: "open", query: "chrome" }]);
+    expect(ran).toEqual([{ type: "open", query: "chrome", path: "C:\\Apps\\chrome.lnk-less" }]);
     expect(await c.decide(a.convId, m.id, 1, "dismiss")).toEqual({ ok: true });
     expect(store.get(a.convId)!.messages[1]!.actions!.map((x) => x.state)).toEqual(["done", "dismissed"]);
     expect(await c.decide(a.convId, m.id, 9, "confirm")).toMatchObject({ ok: false });
@@ -87,5 +88,38 @@ describe("ChatController", () => {
     expect((await c.decide(a.convId, m.id, 0, "confirm")).ok).toBe(false);
     expect((await c.decide(a.convId, m.id, 1, "confirm"))).toEqual({ ok: false, message: "boom" });
     expect(store.get(a.convId)!.messages[1]!.actions!.map((x) => x.state)).toEqual(["failed", "failed"]);
+  });
+  it("open: chưa có đường dẫn xem trước thì không cho xác nhận và không chạy", async () => {
+    const { c, store, ran, done } = setup({ actions: [{ type: "open", query: "chrome" }], openPath: undefined });
+    const a = c.send(null, "x", "text") as { convId: string };
+    await done();
+    const m = store.get(a.convId)!.messages[1]!;
+    expect(m.actions![0]!.path).toBeUndefined();
+    const r = await c.decide(a.convId, m.id, 0, "confirm");
+    expect(r.ok).toBe(false);
+    expect(ran).toEqual([]);
+    expect(store.get(a.convId)!.messages[1]!.actions![0]!.state).toBe("failed");
+  });
+  it("open: đường dẫn đã xem trước được lưu vào thẻ và là đường dẫn duy nhất được chạy", async () => {
+    const { c, store, ran, done } = setup({ actions: [{ type: "open", query: "ghi chú" }], openPath: "D:\\Docs\\ghi-chu.txt" });
+    const a = c.send(null, "x", "text") as { convId: string };
+    await done();
+    const m = store.get(a.convId)!.messages[1]!;
+    expect(m.actions![0]!.path).toBe("D:\\Docs\\ghi-chu.txt");
+    await c.decide(a.convId, m.id, 0, "confirm");
+    expect(ran).toEqual([{ type: "open", query: "ghi chú", path: "D:\\Docs\\ghi-chu.txt" }]);
+  });
+  it("stop() trả Promise chờ lượt kết thúc, gọi nhiều lần và khi rảnh đều an toàn", async () => {
+    const { c, store, events, done } = setup({ hang: true, stopDelayMs: 30 });
+    await expect(c.stop()).resolves.toBeUndefined();
+    const a = c.send(null, "x", "text") as { convId: string };
+    const p1 = c.stop(); const p2 = c.stop();
+    expect(c.busy).toBe(true);
+    await Promise.all([p1, p2]);
+    expect(c.busy).toBe(false);
+    expect(events.at(-1)).toMatchObject({ type: "done", stopped: true });
+    await done();
+    expect(store.get(a.convId)!.messages[1]!.content).toBe("một phần");
+    await expect(c.stop()).resolves.toBeUndefined();
   });
 });

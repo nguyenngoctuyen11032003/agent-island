@@ -51,13 +51,18 @@ export function ToolsTab({ snap, now, only }: { snap: Snapshot; now: number; onl
   const [msg, setMsg] = useState("");
   const ref = useRef<HTMLTextAreaElement>(null);
   const grab = useKeyboardGrab(ref);
+  const msgTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(msgTimer.current), []);
 
   const saveNote = async () => {
     if (!note.trim()) return;
-    const r = await window.island.invoke<{ ok: boolean; message?: string }>("notes:save", note);
-    setMsg(r.ok ? t("saved") : r.message ?? "!");
-    if (r.ok) setNote("");
-    setTimeout(() => setMsg(""), 2500);
+    clearTimeout(msgTimer.current);
+    try {
+      const r = await window.island.invoke<{ ok: boolean; message?: string }>("notes:save", note);
+      setMsg(r?.ok ? t("saved") : r?.message ?? te("noteSaveFail"));
+      if (r?.ok) setNote("");
+    } catch { setMsg(te("noteSaveFail")); }
+    msgTimer.current = setTimeout(() => setMsg(""), 2500);
   };
   const begin = (mode: string, min: number, label?: string) => () => {
     setOpt({ base: real, p: { mode: mode as Pomo["mode"], endsAt: Date.now() + min * 60_000, label, sessionsToday: real?.sessionsToday ?? 0 } });

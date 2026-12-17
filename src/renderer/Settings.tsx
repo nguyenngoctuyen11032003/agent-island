@@ -18,8 +18,9 @@ import type { SettingsTabProps } from "./settings-tabs/types";
 import { MicSelect, MicTest } from "./MicTest";
 import { EmptyState, ErrorState, Skeleton } from "./design";
 import { ResetAllSheet, SearchBox, SearchResults } from "./settings-chrome";
-import { cfgApi, cfgErrKind, downloadText, exportFileName, IMPORT_MAX_BYTES, resetFlowReducer, runResetAll, type ResetFlow } from "./settings-cfg";
+import { cfgApi, cfgErrKind, IMPORT_MAX_BYTES, resetFlowReducer, runResetAll, type ResetFlow } from "./settings-cfg";
 import { CORE_DEFAULTS, fmtDefault, fmtHotkeyDefault, type DefaultKey } from "./settings-defaults";
+import { MODULES, moduleOn } from "./settings-modules";
 import { FALLBACK_HUE, MOD_HUES, PAGE_HUES, type Hue } from "./settings-hues";
 import { groupLabel, st, type SKey } from "./settings-i18n";
 import { collectEntries, groupOf, navGroups, pageEntry, parseAnchor, readAdvanced, resolveScheme, sectionKeywords, textScaleOf, writeAdvanced } from "./settings-model";
@@ -43,30 +44,11 @@ interface S {
 interface Data { featureErrors?: Record<string, string>; settings: S; displays: Array<{ id: number; label: string }>; hooks: { installed: boolean; error?: string; codex: "on" | "off" | "missing" | "unreadable" }; projects: string[]; moduleInfo: Record<string, ModuleInfo>; hasApiKey: boolean; hotkeyFailed?: string[] }
 
 const tileStyle = (h: Hue) => ({ ["--c1" as string]: h[0], ["--c2" as string]: h[1] });
-export function AppIcon({ id }: { id: string }) {
+function AppIcon({ id }: { id: string }) {
   if (id === "assistant") return <span className="app-ic logo-ic" aria-hidden="true"><img src={logoUrl} alt="" width={32} height={32} /></span>;
   const m = MOD_HUES[id] ?? { icon: "grid", hue: FALLBACK_HUE };
   return <span className="app-ic" style={tileStyle(m.hue)} aria-hidden="true"><Icon name={m.icon} size={17} /></span>;
 }
-/** ext: module của tính năng mới, chỉ hiện khi agent đã cài đặt thật (có trong moduleInfo). */
-const MODULES: Array<{ id: string; vi: string; en: string; desc: { vi: string; en: string }; ext?: boolean }> = [
-  { id: "agents", vi: "Agent Claude", en: "Claude agents", desc: { vi: "Theo dõi Claude Code: CLI, VS Code, app.", en: "Track Claude Code: CLI, VS Code, app." } },
-  { id: "media", vi: "Nhạc / video", en: "Music / video", desc: { vi: "Thẻ nhạc và nút điều khiển, chỉ hiện khi đang phát.", en: "Now-playing card, shown only while playing." } },
-  { id: "calls", vi: "Cuộc gọi / họp", en: "Calls / meetings", desc: { vi: "Nhận biết mic/camera đang dùng, tự bật Không làm phiền.", en: "Detects mic/camera use, auto Do Not Disturb." } },
-  { id: "system", vi: "Hiệu năng máy", en: "System", desc: { vi: "CPU, RAM, pin, ổ đĩa; cảnh báo khi quá tải.", en: "CPU, RAM, battery, disk; overload alerts." } },
-  { id: "pomodoro", vi: "Đồng hồ tập trung", en: "Focus timer", desc: { vi: "Pomodoro và hẹn giờ; tập trung = Không làm phiền.", en: "Pomodoro and timers; focus = Do Not Disturb." } },
-  { id: "notes", vi: "Ghi chú nhanh", en: "Quick notes", desc: { vi: "Lưu file Markdown vào thư mục bạn chọn.", en: "Save Markdown files to a folder you choose." } },
-  { id: "clipboard", vi: "Lịch sử clipboard", en: "Clipboard history", desc: { vi: "Chỉ trong bộ nhớ, xóa sau 24 giờ.", en: "In memory only, cleared after 24 h." } },
-  { id: "assistant", vi: "Trợ lý Claude + giọng nói", en: "Claude assistant + voice", desc: { vi: "Hỏi đáp, đặt lịch bằng chat hoặc giọng nói.", en: "Q&A and scheduling by chat or voice." } },
-  { id: "codex", ext: true, vi: "Agent Codex", en: "Codex agents", desc: { vi: "Theo dõi phiên Codex, duyệt quyền, giới hạn dùng.", en: "Track Codex sessions, approvals, usage limits." } },
-  { id: "calendar", ext: true, vi: "Lịch & cuộc họp", en: "Calendar & meetings", desc: { vi: "Lịch iCal, nhắc họp với nút Tham gia.", en: "iCal calendars, meeting reminders with Join." } },
-  { id: "controls", ext: true, vi: "Điều khiển nhanh", en: "Quick controls", desc: { vi: "Wi-Fi, Bluetooth, âm thanh, soi webcam.", en: "Wi-Fi, Bluetooth, audio, webcam mirror." } },
-  { id: "peeks", ext: true, vi: "Thông báo nhanh", en: "Peeks", desc: { vi: "Sạc pin, tai nghe, Caps Lock, âm lượng.", en: "Charging, headphones, Caps Lock, volume." } },
-  { id: "notifications", ext: true, vi: "Thông báo", en: "Notifications", desc: { vi: "Thông báo hiện trên island.", en: "Notifications on the island." } },
-  { id: "lyrics", ext: true, vi: "Lời bài hát", en: "Lyrics", desc: { vi: "Lời đồng bộ khi phát nhạc (gọi mạng, mặc định tắt).", en: "Synced lyrics while playing (network, off by default)." } },
-  { id: "updater", ext: true, vi: "Cập nhật", en: "Updates", desc: { vi: "Kiểm tra bản mới khi bạn đồng ý.", en: "Check for new versions with your consent." } },
-];
-
 type CorePage = "general" | "features" | "appearance" | "assistant" | "voice" | "notify" | "hotkeys" | "privacy" | "advanced" | "backup" | "about";
 /** Trang có sẵn, hoặc id trang mới của một tính năng (settings-tabs/index.ts). */
 type Page = CorePage | (string & {});
@@ -247,7 +229,7 @@ export function Settings() {
     try { await cfgApi.resetSection(id); setMsg(ts("reset.sectionDone", { name })); void load(); } catch (e) { setMsg(cfgFail(e, "reset.failed")); }
   });
   const doExport = () => run("export", async () => {
-    try { const text = await cfgApi.exportJson(); const name = exportFileName(); downloadText(name, text); setMsg(ts("backup.exportDone", { name })); } catch (e) { setMsg(cfgFail(e, "backup.failed")); }
+    try { const r = await cfgApi.exportConfig(); if (r.status === "saved") setMsg(ts("backup.exportDone", { count: r.count, path: r.path })); } catch (e) { setMsg(cfgFail(e, "backup.failed")); }
   });
   const doImport = (f: File) => run("import", async () => {
     try {
@@ -285,14 +267,14 @@ export function Settings() {
       <>
         <Group title={vi ? "Ngôn ngữ" : "Language"}>
           <Row title={vi ? "Ngôn ngữ" : "Language"} kw="language|tieng viet|english" def={dv("language", undefined, { vi: "Tiếng Việt", en: "English" })} desc={s.languageAuto ? (vi ? "Theo ngôn ngữ hiển thị của Windows: tiếng Việt nếu Windows ưu tiên tiếng Việt, còn lại tiếng Anh." : "Follows Windows' display language: Vietnamese if Windows prefers it, English otherwise.") : (vi ? "Ngôn ngữ của toàn bộ giao diện app." : "The language of the whole app interface.")}>
-            <select value={s.languageAuto ? "system" : s.language} onChange={(e) => set(e.target.value === "system" ? { languageAuto: true } : { language: e.target.value as Lang, languageAuto: false })}>
+            <select aria-label={vi ? "Ngôn ngữ" : "Language"} value={s.languageAuto ? "system" : s.language} onChange={(e) => set(e.target.value === "system" ? { languageAuto: true } : { language: e.target.value as Lang, languageAuto: false })}>
               <option value="system">{vi ? "Theo Windows" : "Same as Windows"}</option><option value="vi">Tiếng Việt</option><option value="en">English</option>
             </select>
           </Row>
         </Group>
         <Group title={vi ? "Hiển thị & khởi động" : "Display & startup"}>
           <Row title={vi ? "Màn hình hiển thị" : "Display"} desc={vi ? "Màn hình đặt island." : "Which screen hosts the island."} def={dv("display", undefined, { primary: vi ? "Màn hình chính" : "Primary" })}>
-            <select value={String(s.display)} onChange={(e) => set({ display: e.target.value === "primary" || e.target.value === "cursor" ? e.target.value : Number(e.target.value) })}>
+            <select aria-label={vi ? "Màn hình hiển thị" : "Display"} value={String(s.display)} onChange={(e) => set({ display: e.target.value === "primary" || e.target.value === "cursor" ? e.target.value : Number(e.target.value) })}>
               <option value="primary">{vi ? "Màn hình chính" : "Primary"}</option><option value="cursor">{vi ? "Màn hình có chuột" : "Cursor display"}</option>
               {d.displays.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
             </select>
@@ -336,7 +318,7 @@ export function Settings() {
             <Toggle on={s.openOnHover && s.passThrough} disabled={!s.openOnHover} onChange={(v) => { if (s.openOnHover) void set({ passThrough: v }); }} label="pass-through" />
           </Row>
           <Row title={vi ? "Hoạt ảnh" : "Motion"} kw="animation|reduced motion|giam chuyen dong" def={dv("motion", undefined, { system: vi ? "Theo Windows" : "Same as Windows" })} desc={vi ? "“Theo Windows” giảm hoạt ảnh khi tắt Hiệu ứng hoạt ảnh trong Windows." : "“Same as Windows” reduces motion when Windows' animation effects are off."}>
-            <select value={s.motion} onChange={(e) => set({ motion: e.target.value as S["motion"] })}>
+            <select aria-label={vi ? "Hoạt ảnh" : "Motion"} value={s.motion} onChange={(e) => set({ motion: e.target.value as S["motion"] })}>
               <option value="system">{vi ? "Theo Windows" : "Same as Windows"}</option><option value="reduced">{vi ? "Giảm" : "Reduced"}</option><option value="full">{vi ? "Đầy đủ" : "Full"}</option>
             </select>
           </Row>
@@ -352,7 +334,7 @@ export function Settings() {
           const info = d.moduleInfo[m.id];
           return (
             <Row key={m.id} icon={<AppIcon id={m.id} />} title={m[L]} tip={info?.permissions.length ? `${vi ? "Quyền" : "Permissions"}: ${info.permissions.join("; ")}` : undefined} desc={<>{m.desc[L]}{info?.status === "error" && <span className="badge err" role="alert"><Icon name="warn" size={12} />{info.error}</span>}</>}>
-              <Toggle on={s.modules[m.id] !== false} onChange={(v) => set({ modules: { ...s.modules, [m.id]: v } })} label={m[L]} />
+              <Toggle on={moduleOn(s.modules, m.id)} onChange={(v) => set({ modules: { ...s.modules, [m.id]: v } })} label={m[L]} />
             </Row>
           );
         })}
@@ -371,7 +353,7 @@ export function Settings() {
                 {cli === null ? <span className="spin" role="status" aria-label={vi ? "Đang kiểm tra" : "Checking"} /> : cli.found ? <Ok>{vi ? "Đã kết nối" : "Connected"}{cli.version ? ` · ${cli.version}` : ""}</Ok> : <span className="err">{vi ? "Không thấy lệnh `claude`" : "`claude` not found"}</span>}
               </Row>
               <Row title="Model" def={dv("assistantModel", undefined, { "": vi ? "Mặc định của Claude CLI" : "Claude CLI default" })} desc={vi ? "Model Claude dùng để trả lời." : "The Claude model used to answer."}>
-                <select value={s.assistantModel} onChange={(e) => set({ assistantModel: e.target.value })}>
+                <select aria-label="Model" value={s.assistantModel} onChange={(e) => set({ assistantModel: e.target.value })}>
                   <option value="">{vi ? "Mặc định của Claude CLI" : "Claude CLI default"}</option>
                   <option value="claude-fable-5-2">Fable 5.2 — {vi ? "mạnh nhất" : "most capable"}</option>
                   <option value="claude-opus-5-5">Opus 5.5</option>
@@ -393,7 +375,7 @@ export function Settings() {
               </Row>
               <Row title="Model" desc={vi ? "Model lấy từ API key của bạn; bấm Tải danh sách để chọn." : "Models come from your API key; press Load to pick one."}>
                 <div className="inline">
-                  <select value={s.assistantModel} onChange={(e) => set({ assistantModel: e.target.value })}>
+                  <select aria-label="Model" value={s.assistantModel} onChange={(e) => set({ assistantModel: e.target.value })}>
                     <option value="">{vi ? "(model đầu tiên từ API)" : "(first model from API)"}</option>
                     {models.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
                     {s.assistantModel && !models.some((m) => m.id === s.assistantModel) && <option value={s.assistantModel}>{s.assistantModel}</option>}
@@ -424,7 +406,7 @@ export function Settings() {
           {voice === null ? <span className="spin" role="status" aria-label={vi ? "Đang kiểm tra" : "Checking"} /> : voice.ready ? <Ok>{voice.active ? `${voice.active.model} · ${voice.active.gpu ? "GPU" : "CPU"}` : (vi ? "Đã cài" : "Installed")}</Ok> : voice.installing ? <span className="muted" role="status">{vi ? "Đang tải…" : "Downloading…"}</span> : <span className="muted">{vi ? "Chưa cài" : "Not installed"}</span>}
         </Row>
         <Row title={vi ? "Chất lượng" : "Quality"} def={dv("voiceQuality", undefined, { auto: vi ? "Tự động" : "Automatic" })} desc={vi ? "Chính xác: nghe đúng dấu và từ hơn hẳn, cần GPU NVIDIA để nhanh (~0,5–1 s mỗi câu; CPU ~20 s). Nhanh: nhẹ, hay sai dấu khi mic nhỏ hoặc ồn." : "Accurate: far fewer mistakes, needs an NVIDIA GPU to be fast (~0.5–1 s per sentence; CPU ~20 s). Fast: light, more errors with quiet or noisy mics."}>
-          <select value={s.voiceQuality} onChange={(e) => void set({ voiceQuality: e.target.value as S["voiceQuality"] }).then(refreshVoice)}>
+          <select aria-label={vi ? "Chất lượng" : "Quality"} value={s.voiceQuality} onChange={(e) => void set({ voiceQuality: e.target.value as S["voiceQuality"] }).then(refreshVoice)}>
             <option value="auto">{vi ? "Tự động" : "Automatic"}</option>
             <option value="accurate">{vi ? "Chính xác (large-v3-turbo)" : "Accurate (large-v3-turbo)"}</option>
             <option value="fast">{vi ? "Nhanh (small)" : "Fast (small)"}</option>

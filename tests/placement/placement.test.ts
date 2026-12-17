@@ -237,3 +237,25 @@ describe("normalizePrefs", () => {
     expect(normalizePrefs({ offsetX: Number.NaN }).offsetX).toBe(0);
   });
 });
+
+describe("A1-06: taskbar ở mép trên", () => {
+  const top = disp(1, 0, 0, 1920, 1080, 1, { primary: true, workArea: { x: 0, y: 48, width: 1920, height: 1032 } });
+  it("respectWorkAreaTop: island và vùng nóng nằm dưới taskbar", () => {
+    const r = run({ displays: [top], respectWorkAreaTop: true });
+    expect(r.bounds.y).toBe(48);
+    expect(r.hotZone.y).toBe(48);
+  });
+  it("mặc định (Mac) giữ mép màn hình", () => {
+    expect(run({ displays: [top] }).bounds.y).toBe(0);
+  });
+  it("taskbar ở đáy: không đổi y", () => {
+    expect(run({ displays: [disp(1, 0, 0, 1920, 1080, 1, { primary: true })], respectWorkAreaTop: true }).bounds.y).toBe(0);
+  });
+});
+
+describe("A1-05: contentAlignOf", () => {
+  it("ánh xạ căn lề sang vị trí island trong cửa sổ", async () => {
+    const { contentAlignOf } = await import("../../src/core/placement");
+    expect([contentAlignOf("left"), contentAlignOf("center"), contentAlignOf("right")]).toEqual(["start", "center", "end"]);
+  });
+});

@@ -74,15 +74,22 @@ const css = readFileSync(join(ROOT, "src/renderer/design/tokens.css"), "utf8");
 const dark = readTokens(css, ":root");
 const light = { ...dark, ...readTokens(css, '[data-scheme="light"]') };
 const TEXT = ["--ai-fg", "--ai-fg-muted", "--ai-fg-faint", "--ai-accent", "--ai-success", "--ai-warning", "--ai-danger", "--ai-stale"];
-const SURF = ["--ai-bg", "--ai-surface-1", "--ai-surface-2", "--ai-surface-3"];
+const SURF = ["--ai-bg", "--ai-surface-1", "--ai-surface-2", "--ai-surface-3", "--ai-surface-hover"];
 
 /** Cặp token HIỆN trượt AA (ghi trong NOTES/a11y.md mục YÊU CẦU CHO NGƯỜI TÍCH HỢP). Khi ui-design sửa token, xóa dòng tương ứng; test đỏ nếu danh sách lỗi thời. */
 const KNOWN_FAIL: Record<"dark" | "light", string[]> = { dark: [], light: [] };
 
+/** Cặp chữ-trên-nền khác (A7-04/05): nút chính, cho phép, từ chối và trạng thái rê. */
+const FG_ON: Array<[string, string]> = [
+  ["--ai-fg-on-accent", "--ai-accent"], ["--ai-fg-on-accent", "--ai-accent-hover"],
+  ["--ai-fg-on-deny", "--ai-deny"], ["--ai-fg-on-deny", "--ai-deny-hover"],
+  ["--ai-fg-on-deny", "--ai-allow"], ["--ai-fg-on-deny", "--ai-allow-hover"],
+];
+
 function failures(tokens: Record<string, string>): string[] {
   const out: string[] = [];
-  for (const t of TEXT) for (const s of SURF) if (!meetsAA(tokens[t]!, tokens[s]!)) out.push(`${t} on ${s}`);
-  if (!meetsAA(tokens["--ai-fg-on-accent"]!, tokens["--ai-accent"]!)) out.push("--ai-fg-on-accent on --ai-accent");
+  for (const t of TEXT) for (const s of t.startsWith("--ai-fg") ? SURF : SURF.slice(0, 4)) if (!meetsAA(tokens[t]!, tokens[s]!)) out.push(`${t} on ${s}`);
+  for (const [fg, bg] of FG_ON) if (!meetsAA(tokens[fg]!, tokens[bg]!, { large: false })) out.push(`${fg} on ${bg}`);
   return out;
 }
 
@@ -97,7 +104,13 @@ describe("token tokens.css đạt AA (Prompt 11.3)", () => {
     });
   }
   it("icon/tín hiệu trạng thái đạt 3:1 trên nền island", () => {
-    for (const t of TEXT.slice(3)) for (const s of SURF) expect(meetsAA(dark[t]!, dark[s]!, { large: true }), `${t} on ${s}`).toBe(true);
+    for (const t of TEXT.slice(3)) for (const s of SURF.slice(0, 4)) expect(meetsAA(dark[t]!, dark[s]!, { large: true }), `${t} on ${s}`).toBe(true);
+  });
+  it("allow-hover chữ trắng dư tương phản AA (>= 5:1) cả hai scheme", () => {
+    for (const t of [dark, light]) expect(contrastRatio(t["--ai-fg-on-deny"] ?? "#ffffff", t["--ai-allow-hover"]!)).toBeGreaterThanOrEqual(5);
+  });
+  it("viền ô nhập --ai-field-line đạt 3:1 trên nền và các surface (A7-06)", () => {
+    for (const t of [dark, light]) for (const s of SURF.slice(0, 4)) expect(meetsAA(t["--ai-field-line"]!, t[s]!, { large: true }), s).toBe(true);
   });
   it("vòng focus đạt 3:1 trên nền (11.4)", () => {
     for (const s of SURF) { expect(meetsAA(dark["--ai-focus"]!, dark[s]!, { large: true }), `dark ${s}`).toBe(true); expect(meetsAA(light["--ai-focus"]!, light[s]!, { large: true }), `light ${s}`).toBe(true); }

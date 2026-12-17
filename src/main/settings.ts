@@ -171,18 +171,65 @@ export const DEFAULTS: Settings = {
   powerSaver: "auto",
 };
 
+/** Phím tắt mặc định của các bản cũ (đã bỏ vì trùng Windows/ứng dụng phổ biến). Chỉ chính các giá trị này mới bị xóa ở lần chuyển đổi một lần. */
+const normAccel = (v: string) => v.split("+").map((x) => x.trim().toLowerCase().replace(/^(commandorcontrol|cmdorctrl|control)$/, "ctrl")).filter(Boolean).sort().join("+");
+
+const OLD_DEFAULT_HOTKEYS = ["Ctrl+Shift+A", "Alt+Space", "Ctrl+Alt+L"].map(normAccel);
+
+/**
+ * Một lần (cờ hotkeysReset1): bỏ các phím tắt mặc định CŨ. Phím người dùng tự đặt (khác bộ cũ) được giữ nguyên (A6-06).
+ * Trả về cùng đối tượng (đã sửa).
+ */
+export function migrateHotkeysReset1<T extends Record<string, unknown>>(j: T): T {
+  const o = j as Record<string, unknown>;
+  if (o.hotkeysReset1) return j;
+  for (const k of ["hotkey", "assistantHotkey", "voiceHotkey", "launcherHotkey", "liveHotkey"]) {
+    const v = o[k];
+    if (typeof v === "string" && OLD_DEFAULT_HOTKEYS.includes(normAccel(v))) o[k] = "";
+  }
+  o.hotkeysReset1 = true;
+  return j;
+}
+
+/**
+ * Ép kiểu khi nạp config (A6-05): trường có kiểu khác mặc định (tay sửa/hỏng một phần) bị bỏ để dùng mặc định, thay vì làm app lỗi lan.
+ * Chỉ kiểm kiểu thô (số hữu hạn / chuỗi / bool / mảng / đối tượng); khoảng giá trị do sanitize() lúc áp cài đặt lo. Khóa lạ giữ nguyên.
+ */
+export function sanitizeLoaded(j: Record<string, unknown>, defaults: object = DEFAULTS): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...j };
+  for (const [k, d] of Object.entries(defaults)) {
+    if (k === "modules" || k === "features" || !(k in out)) continue;
+    const v = out[k];
+    const ok = Array.isArray(d) ? Array.isArray(v)
+      : d !== null && typeof d === "object" ? v !== null && typeof v === "object" && !Array.isArray(v)
+      : typeof d === "number" ? typeof v === "number" && Number.isFinite(v)
+      : typeof v === typeof d;
+    // Trường có thể là số hoặc chuỗi tùy ngữ cảnh (display: "primary" | "cursor" | id màn hình) giữ nếu cùng một trong hai kiểu hợp lệ.
+    if (!ok && !(k === "display" && typeof v === "number" && Number.isFinite(v))) delete out[k];
+  }
+  return out;
+}
+
+/** Config không đọc được thành JSON/đối tượng: đổi tên thành .corrupt (giữ để người dùng cứu dữ liệu) thay vì để lần lưu sau ghi đè mất. */
+function quarantineConfig(): void {
+  try { renameSync(CONFIG_FILE, CONFIG_FILE + ".corrupt"); } catch { /* không đổi tên được: bỏ qua */ }
+}
+
 export function loadSettings(): Settings {
+  let text: string;
+  try { text = readFileSync(CONFIG_FILE, "utf8").replace(/^\uFEFF/, ""); } catch { return { ...DEFAULTS, features: loadFeatures(undefined) }; } // chưa có config: cài mới
   try {
-    const j = JSON.parse(readFileSync(CONFIG_FILE, "utf8").replace(/^\uFEFF/, ""));
-    // Một lần: bỏ các phím tắt mặc định cũ (người dùng muốn để trống, tự thêm khi cần).
-    if (!j.hotkeysReset1) {
-      for (const k of ["hotkey", "assistantHotkey", "voiceHotkey", "launcherHotkey", "liveHotkey"]) j[k] = "";
-      j.hotkeysReset1 = true;
-    }
+    const parsed: unknown = JSON.parse(text);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("config không phải đối tượng");
+    const j = sanitizeLoaded(parsed as Record<string, unknown>) as Record<string, unknown> & { modules?: Record<string, boolean>; features?: unknown };
+    // Một lần: bỏ các phím tắt mặc định cũ (không đụng phím người dùng tự đặt).
+    migrateHotkeysReset1(j);
     // Một lần: điền bộ mặc định mới nếu người dùng chưa từng tự đặt phím nào (không ghi đè lựa chọn của họ).
     applyHotkeyDefaults(j);
-    return { ...DEFAULTS, ...j, modules: { ...DEFAULTS.modules, ...(j.modules ?? {}) }, features: loadFeatures(j.features) };
+    const modules = j.modules && typeof j.modules === "object" && !Array.isArray(j.modules) ? j.modules : {};
+    return { ...DEFAULTS, ...j, modules: { ...DEFAULTS.modules, ...modules }, features: loadFeatures(j.features) } as Settings;
   } catch {
+    quarantineConfig();
     return { ...DEFAULTS, features: loadFeatures(undefined) };
   }
 }

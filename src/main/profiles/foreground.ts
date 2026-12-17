@@ -202,13 +202,16 @@ export interface ForegroundWatch {
   stop(): void;
   /** Tính lại onIslandMonitor với mẫu cuối (khi màn hình/island đổi). */
   refresh(): void;
+  /** Đổi nhịp poll (ms); null = tạm dừng hẳn (máy ngủ). Đổi nhịp khởi động lại probe một lần; giữ nguyên mẫu cuối để hồ sơ không nháy. */
+  setPace(ms: number | null): void;
   current(): { facts: ForegroundFacts | null; qns: number };
 }
 
 const sameRect = (a: Rect, b: Rect) => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
 
 export function createForegroundWatch(o: ForegroundWatchOptions): ForegroundWatch {
-  const intervalMs = o.intervalMs ?? 500;
+  let intervalMs = o.intervalMs ?? 500;
+  let paused = false;
   const bo = o.backoff ?? { initialMs: 1000, maxMs: 60_000 };
   let running = false;
   let stopProbe: (() => void) | undefined;
@@ -234,7 +237,7 @@ export function createForegroundWatch(o: ForegroundWatchOptions): ForegroundWatc
   };
   const launch = () => {
     restartTimer = undefined;
-    if (!running) return;
+    if (!running || paused) return;
     const probe = o.probe ?? (process.platform === "win32" ? powershellForegroundProbe() : undefined);
     if (!probe) return;
     let dead = false;
@@ -268,6 +271,19 @@ export function createForegroundWatch(o: ForegroundWatchOptions): ForegroundWatc
       raw = undefined; emit();
     },
     refresh: emit,
+    setPace(ms) {
+      const wantPause = ms === null;
+      const next = wantPause ? intervalMs : Math.max(100, Math.min(5000, Math.trunc(ms)));
+      if (wantPause === paused && next === intervalMs) return;
+      paused = wantPause; intervalMs = next;
+      if (!running) return;
+      // Dừng probe cũ (nếu có) và hủy lịch khởi động lại; mẫu cuối giữ nguyên.
+      if (restartTimer) { clearTimeout(restartTimer); restartTimer = undefined; }
+      const s = stopProbe; stopProbe = undefined;
+      try { s?.(); } catch { /* đã chết */ }
+      attempt = 0;
+      if (!paused) launch();
+    },
     current: () => ({ facts, qns }),
   };
 }

@@ -5,7 +5,7 @@ import type { ConversationSummary } from "../../core/chat-types";
 import { PROVIDER_IDS, type ChatSendOptions, type ProviderId } from "../../core/provider-types";
 import { plainForSpeech, SentenceChunker } from "../../core/speech";
 import type { Snapshot } from "../../core/types";
-import { voiceDecision } from "../../core/voice-intent";
+import { voiceDecision, voiceConfirmable } from "../../core/voice-intent";
 import { useT, type Lang } from "../i18n";
 import { AppLogo, Icon } from "../icons";
 import { isWide, onLiveRequest, onWide, pinIsland, setWide } from "../liveBus";
@@ -325,7 +325,7 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
     if (route === "dictate") { setDictating(false); setText((x) => (x ? x.trimEnd() + " " : "") + s); setTimeout(() => composerRef.current?.focus(true), 50); return; }
     noSpeech.current = 0;
     if (route === "decide" && d && last && convId) {
-      const doable = pending.filter((x) => d === "dismiss" || x.a.action.type !== "agent");
+      const doable = pending.filter((x) => d === "dismiss" || voiceConfirmable(x.a.action.type));
       for (const x of doable) void io.decide(convId, last.id, x.i, d);
       const left = pending.length - doable.length;
       const reply = d === "dismiss" ? t("assistant.voiceSkipped") : left ? `${t("assistant.voiceDone")} ${t("assistant.tapAgent")}` : t("assistant.voiceDone");

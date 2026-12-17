@@ -22,10 +22,3 @@ export function useAppIcons(): Partial<Record<AgentSource, string>> {
   return icons;
 }
 
-/** Icon ứng dụng cho một phiên; codex / không rõ thì không có. */
-export function SourceIcon({ src, size = 20 }: { src: AgentSource; size?: number }) {
-  const map = useAppIcons();
-  const url = map[src];
-  if (!url) return null;
-  return <img className="src-ic" src={url} alt="" width={size} height={size} draggable={false} />;
-}

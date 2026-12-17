@@ -19,7 +19,7 @@ export const MAX_SHOWN = 50;
 export const KNOWN_ICONS: ReadonlySet<string> = new Set([
   "agent", "check", "music", "mic", "camera", "warn", "focus", "coffee", "timer", "bell", "play", "pause", "next", "prev", "system", "chat", "tools", "note", "live",
   "shelf", "clip", "phone", "gear", "pin", "send", "battery", "moon", "sparkle", "stop", "x", "trash", "back", "tick", "calendar", "speaker", "download", "shield", "grid",
-  "chev", "plus", "expand", "shrink", "history", "compose", "keyboard", "palette", "link",
+  "chev", "plus", "expand", "shrink", "history", "compose", "keyboard", "palette", "link", "shuffle", "repeat", "repeat1",
 ]);
 export const KIND_ICON: Record<LaKind, string> = { progress: "download", timer: "timer", status: "sparkle", list: "grid", alert: "warn" };
 /** Tone → icon + khóa chữ (không chỉ dựa vào màu). */

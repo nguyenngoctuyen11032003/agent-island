@@ -104,7 +104,8 @@ export function createTts(emit: (ev: unknown) => void) {
   // Một tiến trình Piper sống lâu (mô hình chỉ nạp một lần): mỗi dòng chữ vào → một file WAV, Piper in đường dẫn ra stdout.
   let proc: ChildProcessWithoutNullStreams | null = null;
   let buf = "";
-  const waiters: Array<(path: string | null) => void> = [];
+  // Hết hạn thì gỡ khỏi hàng đợi và giết Piper (dòng đến muộn sẽ không bị giao nhầm cho yêu cầu sau).
+  const waiters = createLineWaiters(() => { proc?.kill(); });
   function ensure(): ChildProcessWithoutNullStreams {
     if (proc && proc.exitCode === null && !proc.stdin.destroyed) return proc;
     const exe = exePath();
@@ -115,12 +116,12 @@ export function createTts(emit: (ev: unknown) => void) {
     p.stdout.on("data", (d: string) => {
       buf += d;
       let i: number;
-      while ((i = buf.indexOf("\n")) >= 0) { const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1); if (line) waiters.shift()?.(line); }
+      while ((i = buf.indexOf("\n")) >= 0) { const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1); if (line) waiters.feed(line); }
     });
     p.stderr.on("data", () => {});
     p.on("error", () => {});
     p.stdin.on("error", () => {});
-    p.on("close", () => { proc = null; buf = ""; waiters.splice(0).forEach((w) => w(null)); });
+    p.on("close", () => { proc = null; buf = ""; waiters.flush(); });
     proc = p;
     return p;
   }
@@ -131,11 +132,9 @@ export function createTts(emit: (ev: unknown) => void) {
     const clean = normalizeViSpeech(text.replace(/[\r\n]+/g, " ").replace(/[*_`#>|]/g, "")).slice(0, 1200);
     if (!clean) throw new Error("Không có chữ để đọc");
     const p = ensure();
-    const path = await new Promise<string | null>((res) => {
-      const t = setTimeout(() => res(null), 30_000);
-      waiters.push((v) => { clearTimeout(t); res(v); });
-      p.stdin.write(clean + "\n");
-    });
+    const pending = waiters.wait(30_000);
+    p.stdin.write(clean + "\n");
+    const path = await pending;
     if (!path || !existsSync(path)) throw new Error("Piper không tạo được âm thanh");
     try { return readFileSync(path); } finally { rmSync(path, { force: true }); }
   }
@@ -145,6 +144,22 @@ export function createTts(emit: (ev: unknown) => void) {
     infoFor: (lang: Lang) => ({ ...TTS_DOWNLOAD_INFO, items: TTS_DOWNLOAD_INFO.items.map((i, n) => (n === 1 ? { ...i, name: downloadName(lang, "voice", VOICE) } : i)) }),
     stop() { proc?.kill(); proc = null; },
     uninstall() { proc?.kill(); proc = null; rmSync(TTS_DIR, { recursive: true, force: true }); readyCache = undefined; push(); },
+  };
+}
+
+/** Hàng đợi người chờ dòng kết quả của Piper (FIFO). Quá hạn: tự gỡ khỏi hàng, báo `onTimeout` (để giết tiến trình lệch nhịp). */
+export function createLineWaiters(onTimeout?: () => void) {
+  const q: Array<{ res: (v: string | null) => void; t: ReturnType<typeof setTimeout> }> = [];
+  return {
+    wait(ms: number): Promise<string | null> {
+      return new Promise((res) => {
+        const w = { res, t: setTimeout(() => { const i = q.indexOf(w); if (i >= 0) q.splice(i, 1); res(null); onTimeout?.(); }, ms) };
+        q.push(w);
+      });
+    },
+    feed(line: string) { const w = q.shift(); if (w) { clearTimeout(w.t); w.res(line); } },
+    flush() { for (const w of q.splice(0)) { clearTimeout(w.t); w.res(null); } },
+    size: () => q.length,
   };
 }
 

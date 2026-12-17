@@ -42,7 +42,7 @@ describe("island.css: token", () => {
 describe("island.css: chuyển động", () => {
   const rules = [...body.matchAll(/([^{}]+)\{([^{}]*)\}/g)];
   /** Các transition còn animate thuộc tính ngoài transform/opacity/màu: có lý do trong NOTES/ui-island.md; thêm mới là lỗi. */
-  const ALLOWED = [".m-bar i", ".seek-row .seek i", ".p-bar i", ".ring-fg", ".timer-card .ring-fg", ".g-val", ".gtile .g-val"];
+  const ALLOWED = [".ring-fg", ".timer-card .ring-fg", ".g-val", ".gtile .g-val"];
   it("transition không animate width/height/box-shadow/top/left/margin/filter (trừ danh sách đã ghi)", () => {
     const bad: string[] = [];
     for (const [, sel, decls] of rules) {
@@ -55,8 +55,8 @@ describe("island.css: chuyển động", () => {
         else if (/\bwidth\b/.test(val)) bad.push(sel!.trim());
       }
     }
-    // Ba thanh tiến độ (.m-bar i, .seek i, .p-bar i) animate width vì TSX của tab khác đặt width nội tuyến: ghi ở NOTES, chờ chủ vùng chuyển sang scaleX.
-    expect(bad.filter((b) => !/^(\.m-bar i|\.seek-row \.seek i|\.p-bar i)( ::.*)?$/.test(b.replace(/ :: .*/, "")))).toEqual([]);
+    // A1-09: ba thanh tiến độ (.m-bar i, .seek i, .p-bar i) đã chuyển sang transform scaleX; không còn ngoại lệ width.
+    expect(bad).toEqual([]);
   });
 
   it("@keyframes chỉ animate transform/opacity (ngoại lệ: scroll-fade, glow-flow)", () => {

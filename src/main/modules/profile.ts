@@ -1,11 +1,17 @@
 import { powerMonitor, screen } from "electron";
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { DATA_DIR } from "../paths";
+
+const PROFILE_OVERRIDE_FILE = join(DATA_DIR, "profile-override.json");
 import { buildAftercare } from "../../core/profile-aftercare";
 import { mergeProfiles } from "../../core/profile-detect";
-import { clearOverride, cycleOverride, excludeApp, explainBecause, initialEngineState, learnWrong, profileView as viewFrom, setOverride, step, type BecauseLine, type EngineState } from "../../core/profile-engine";
+import { clearOverride, cycleOverride, excludeApp, explainBecause, initialEngineState, learnWrong, profileView as viewFrom, restoreOverride, setOverride, step, type BecauseLine, type EngineState } from "../../core/profile-engine";
 import type { AftercareCard, Profile, ProfileId, ProfileSettings, ProfileSnapshot, ProfileState, ProfileView, Signals } from "../../core/profile-types";
 import { ctx as appCtx, mods } from "../app/context";
 import { alive } from "../integrate";
-import { isPowerSaving } from "../power";
+import { foregroundIntervalMs } from "../../core/poll-pace";
+import { isPowerSaving, onPowerSaving } from "../power";
 import { createSignalCollector, type SignalCollector } from "../profiles/collector";
 import { fragmentOf } from "../settings-fragments";
 import profilesFragment from "../settings-fragments/profiles";
@@ -21,6 +27,18 @@ import type { MainModule, ModuleContext } from "./host";
 export interface ProfileBinding {
   broadcast(channel: string, data?: unknown): void;
   patchSettings(p: Partial<ProfileSettings>): ProfileSettings;
+}
+/** Ghi đè thủ công sống qua khởi động lại (A3-03): lưu {profile, until, setAt}; khi nạp chỉ nhận nếu còn hạn. Lỗi đĩa không làm hỏng hồ sơ. */
+function saveOverride(e: EngineState): void {
+  try {
+    mkdirSync(DATA_DIR, { recursive: true });
+    const tmp = PROFILE_OVERRIDE_FILE + ".tmp";
+    writeFileSync(tmp, JSON.stringify(e.override ?? null));
+    renameSync(tmp, PROFILE_OVERRIDE_FILE);
+  } catch { /* không lưu được: chỉ mất khả năng giữ qua khởi động lại */ }
+}
+function loadOverride(profiles: Profile[], now: number) {
+  try { return restoreOverride(JSON.parse(readFileSync(PROFILE_OVERRIDE_FILE, "utf8")), profiles, now); } catch { return undefined; }
 }
 let binding: ProfileBinding | undefined;
 export const bindProfile = (b: ProfileBinding) => { binding = b; };
@@ -133,6 +151,8 @@ export const mainModule: MainModule = {
     const s0 = settingsNow();
     const profiles = mergeProfiles(s0);
     const engine = initialEngineState(now);
+    const restored = loadOverride(profiles, now);
+    if (restored) engine.override = restored;
     const collector = createSignalCollector({
       inputs: {
         calendarMeeting: () => getMeetingCertainty(),
@@ -172,12 +192,24 @@ export const mainModule: MainModule = {
     };
     rt = r;
     const on = (ev: string, fn: () => void) => { (powerMonitor as unknown as { on(e: string, f: () => void): void }).on(ev, fn); unsub.push(() => (powerMonitor as unknown as { removeListener(e: string, f: () => void): void }).removeListener(ev, fn)); };
-    on("lock-screen", () => { locked = true; collector.poke(); });
-    on("unlock-screen", () => { locked = false; collector.poke(); });
-    on("resume", () => { collector.poke(); });
+    // Nhịp poll cửa sổ trước mặt: 500 ms thường; nới khi tiết kiệm pin / rảnh tay / khóa màn hình; dừng khi máy ngủ.
+    let suspended = false;
+    const retune = () => {
+      let idleSec = 0;
+      try { idleSec = powerMonitor.getSystemIdleTime(); } catch { /* không đọc được: coi như đang dùng */ }
+      collector.setForegroundPace(foregroundIntervalMs({ saving: isPowerSaving(), locked, idleSec, suspended }));
+    };
+    on("lock-screen", () => { locked = true; retune(); collector.poke(); });
+    on("unlock-screen", () => { locked = false; retune(); collector.poke(); });
+    on("suspend", () => { suspended = true; retune(); });
+    on("resume", () => { suspended = false; retune(); collector.poke(); });
+    const retuneTimer = setInterval(retune, 30_000);
+    (retuneTimer as { unref?: () => void }).unref?.();
+    unsub.push(() => clearInterval(retuneTimer), onPowerSaving(retune));
     const onDisplay = () => collector.refreshForeground();
     screen.on("display-metrics-changed", onDisplay);
     unsub.push(() => screen.removeListener("display-metrics-changed", onDisplay));
+    retune();
     collector.start();
     compute(r);
   },
@@ -223,10 +255,10 @@ export const profileApi = {
   list: (): Profile[] => mergeProfiles(settingsNow()),
   setOverride(id: ProfileId, minutes: number): boolean {
     if (!rt || !rt.profiles.some((p) => p.id === id && p.kind === "primary")) return false;
-    rt.engine = setOverride(rt.engine, id, minutes, Date.now()); compute(rt); return true;
+    rt.engine = setOverride(rt.engine, id, minutes, Date.now()); saveOverride(rt.engine); compute(rt); return true;
   },
-  clearOverride(): boolean { if (!rt) return false; rt.engine = clearOverride(rt.engine); compute(rt); return true; },
-  cycle(): ProfileSnapshot | undefined { if (!rt) return undefined; rt.engine = cycleOverride(rt.engine, settingsNow(), Date.now()); compute(rt); return rt.snap; },
+  clearOverride(): boolean { if (!rt) return false; rt.engine = clearOverride(rt.engine); saveOverride(rt.engine); compute(rt); return true; },
+  cycle(): ProfileSnapshot | undefined { if (!rt) return undefined; rt.engine = cycleOverride(rt.engine, settingsNow(), Date.now()); saveOverride(rt.engine); compute(rt); return rt.snap; },
   excludeApp(id: ProfileId, exe: string): boolean {
     if (!rt || !binding) return false;
     const s = settingsNow();

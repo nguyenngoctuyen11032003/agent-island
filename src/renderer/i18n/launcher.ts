@@ -10,7 +10,7 @@ export default defineNs({
     none: "Không có kết quả cho “{q}”", noneHint: "Kiểm tra chính tả hoặc thử từ khóa ngắn hơn, ví dụ chỉ tên ứng dụng.",
     errTitle: "Không tìm được lúc này", errFix: "Gõ lại để thử tiếp. Nếu vẫn lỗi, nhấn Esc để đóng rồi mở lại Launcher bằng phím tắt.", retry: "Thử lại",
     openFail: "Không mở được.",
-    kSelect: "chọn", kOpen: "mở", kReveal: "hiện trong thư mục", kClose: "đóng",
+    kOpen: "mở", kReveal: "hiện trong thư mục", kClose: "đóng",
   },
   en: {
     placeholder: "Apps, files, 2+2, 5 min, claude …, g …", label: "Quick search", results: "Results", count: "{n} results",
@@ -19,6 +19,6 @@ export default defineNs({
     none: "No results for “{q}”", noneHint: "Check the spelling or try a shorter keyword, such as just the app name.",
     errTitle: "Could not search right now", errFix: "Type again to retry. If it keeps failing, press Esc to close, then reopen the Launcher with its hotkey.", retry: "Try again",
     openFail: "Could not open it.",
-    kSelect: "select", kOpen: "open", kReveal: "show in folder", kClose: "close",
+    kOpen: "open", kReveal: "show in folder", kClose: "close",
   },
 });

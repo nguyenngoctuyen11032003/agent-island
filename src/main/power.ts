@@ -16,6 +16,17 @@ export const ecoMs = (ms: number, factor?: number): number => ecoInterval(ms, sa
 /** Nghe thay đổi chế độ; trả hàm hủy. */
 export function onPowerSaving(cb: (on: boolean) => void): () => void { listeners.add(cb); return () => { listeners.delete(cb); }; }
 
+/** Máy đang khóa màn hình hoặc ngủ: các module nền tạm dừng poll (không spawn tiến trình vô ích). */
+let paused = false;
+const pauseListeners = new Set<(p: boolean) => void>();
+export const isSystemPaused = (): boolean => paused;
+export function onSystemPause(cb: (p: boolean) => void): () => void { pauseListeners.add(cb); return () => { pauseListeners.delete(cb); }; }
+function setPaused(p: boolean) {
+  if (p === paused) return;
+  paused = p;
+  for (const cb of [...pauseListeners]) { try { cb(p); } catch { /* listener hỏng không chặn listener khác */ } }
+}
+
 function setSaving(on: boolean) {
   if (on === saving) return;
   saving = on;
@@ -38,6 +49,11 @@ export function createPowerModule(getBatteryPct: () => number | undefined): Main
     if (key !== last) { last = key; ctx.setData(st); }
   };
   const evt = () => refresh();
+  const pm = powerMonitor as unknown as { on(e: string, f: () => void): void; removeListener(e: string, f: () => void): void };
+  const pauseEvents: Array<[string, () => void]> = [
+    ["suspend", () => setPaused(true)], ["lock-screen", () => setPaused(true)],
+    ["resume", () => setPaused(false)], ["unlock-screen", () => setPaused(false)],
+  ];
   return {
     id: "power",
     requiredPermissions: ["Không cần quyền: chỉ đọc trạng thái cắm sạc / pin của Windows"],
@@ -46,6 +62,7 @@ export function createPowerModule(getBatteryPct: () => number | undefined): Main
       last = "";
       powerMonitor.on("on-battery", evt);
       powerMonitor.on("on-ac", evt);
+      for (const [e, f] of pauseEvents) pm.on(e, f);
       // Phần trăm pin do module Hệ thống cập nhật mỗi 60 s: đọc lại theo cùng nhịp (chỉ là phép tính, không spawn).
       timer = setInterval(refresh, 60_000);
       refresh();
@@ -53,6 +70,8 @@ export function createPowerModule(getBatteryPct: () => number | undefined): Main
     stop() {
       powerMonitor.removeListener("on-battery", evt);
       powerMonitor.removeListener("on-ac", evt);
+      for (const [e, f] of pauseEvents) pm.removeListener(e, f);
+      setPaused(false);
       if (timer) clearInterval(timer);
       timer = undefined; ctx = undefined; last = "";
       setSaving(false);

@@ -1,25 +1,65 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Snapshot } from "../core/types";
+import { shallowEqual, shareStructure } from "../core/share-structure";
+import { setVisibleInterval } from "./visible-interval";
+
+/**
+ * Kho bản chụp dùng chung (A8-09): MỘT đăng ký IPC cho mọi hook, bản mới được chia sẻ cấu trúc với bản cũ để nhánh không đổi giữ
+ * nguyên tham chiếu; bản y hệt thì không thông báo, nên không render lại. Đăng ký khi có người nghe đầu tiên, hủy khi hết.
+ */
+let current: Snapshot | null = null;
+let pushed = false;
+let stop: (() => void) | null = null;
+const listeners = new Set<() => void>();
+const emit = () => { for (const l of Array.from(listeners)) l(); };
+const set = (s: Snapshot) => {
+  const next = shareStructure(current, s);
+  if (next === current) return;
+  current = next;
+  emit();
+};
+function connect() {
+  pushed = false;
+  void window.island.invoke<Snapshot>("state:get").then((s) => { if (!pushed && s) set(s); });
+  const off = window.island.onState((s) => { pushed = true; set(s); });
+  stop = () => { off(); stop = null; };
+}
+function subscribe(l: () => void) {
+  listeners.add(l);
+  if (!stop) connect();
+  return () => { listeners.delete(l); if (!listeners.size) stop?.(); };
+}
+const getSnap = () => current;
 
 export function useSnapshot(): Snapshot | null {
-  const [snap, setSnap] = useState<Snapshot | null>(null);
-  useEffect(() => {
-    // Bản đẩy (push) mới hơn kết quả state:get đến muộn: không để dữ liệu cũ ghi đè.
-    let pushed = false;
-    void window.island.invoke<Snapshot>("state:get").then((s) => { if (!pushed) setSnap(s); });
-    return window.island.onState((s) => { pushed = true; setSnap(s); });
-  }, []);
-  return snap;
+  return useSyncExternalStore(subscribe, getSnap, getSnap);
 }
 
-/** Đồng hồ 1 giây, chỉ chạy khi `active` (rảnh thì không đánh thức CPU). */
+/**
+ * Chỉ render lại khi phần được chọn đổi (so `isEqual`, mặc định so nông). Selector phải thuần.
+ * Ví dụ: `const mods = useSnapshotSelector((s) => s?.settings.modules)`.
+ */
+export function useSnapshotSelector<T>(select: (s: Snapshot | null) => T, isEqual: (a: T, b: T) => boolean = shallowEqual): T {
+  const last = useRef<{ snap: Snapshot | null; val: T } | null>(null);
+  const get = useCallback(() => {
+    const s = getSnap();
+    const l = last.current;
+    if (l && l.snap === s) return l.val;
+    const v = select(s);
+    if (l && isEqual(l.val, v)) { last.current = { snap: s, val: l.val }; return l.val; }
+    last.current = { snap: s, val: v };
+    return v;
+  }, [select, isEqual]);
+  return useSyncExternalStore(subscribe, get, get);
+}
+
+/** Đồng hồ 1 giây, chỉ chạy khi `active` và trang đang hiện (rảnh/ẩn thì không đánh thức CPU). */
 export function useNow(active: boolean): number {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     if (!active) return;
     setNow(Date.now());
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
+    return setVisibleInterval(() => setNow(Date.now()), 1000);
   }, [active]);
   return now;
 }

@@ -8,6 +8,8 @@ export interface SystemState {
   battery?: { pct: number; charging: boolean; mins: number }; thermal: string; top: TopProc[];
 }
 
+/** Có số đọc nhiệt thật? (main trả mã "unavailable"; chuỗi tiếng Việt cũ vẫn coi là không có). */
+const hasThermal = (v?: string) => !!v && v !== "unavailable" && v !== "không khả dụng";
 const tone = (v: number) => (v >= 90 ? "hot" : v >= 70 ? "warm" : "");
 const TONE_C: Record<string, string> = { hot: "var(--ai-danger)", warm: "var(--ai-warning)", "": "var(--accent, var(--ai-accent))" };
 
@@ -44,10 +46,10 @@ export function SystemTab({ s }: { s?: SystemState }) {
         {diskPct !== undefined && <Tile label={t("disk")} pct={diskPct} value={`${Math.round(diskPct)}%`} sub={`${s.diskFreeGb} GB ${t("free")}`} hotText={t("controls.usageHigh" as never)} />}
       </section>
       {/* Chỉ hiện thông tin có thật: pin (nếu có), nhiệt độ (nếu Windows cho đọc). */}
-      {(s.battery || (s.thermal && s.thermal !== "không khả dụng")) && (
+      {(s.battery || hasThermal(s.thermal)) && (
         <div className="facts">
           {s.battery && <span className="chip"><Icon name="battery" size={13} /> {s.battery.pct}%{s.battery.charging ? ` · ${t("charging")}` : ""}</span>}
-          {s.thermal && s.thermal !== "không khả dụng" && <span className="chip">{t("thermal")}: {s.thermal}</span>}
+          {hasThermal(s.thermal) && <span className="chip">{t("thermal")}: {s.thermal}</span>}
         </div>
       )}
       {s.top.length > 0 && (

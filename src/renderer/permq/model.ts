@@ -36,6 +36,9 @@ export const sortQueue = (perms: QueuedPerm[]): QueuedPerm[] => [...perms].sort(
 // ---------------------------------------------------------------- thời gian
 
 export const remainingMs = (p: QueuedPerm, now: number): number | undefined => (p.expiresAt === undefined ? undefined : Math.max(0, p.expiresAt - now));
+/** Hook đóng sớm hơn `expiresAt` một khoảng bằng EXPIRY_SLACK_MS của main (đồng hồ hook chạy trước island): từ mốc đó coi là hết hạn. */
+export const EXPIRY_SLACK_MS = 5_000;
+export const isPermExpired = (p: QueuedPerm, now: number): boolean => p.expiresAt !== undefined && now >= p.expiresAt - EXPIRY_SLACK_MS;
 export type ExpiryState = "unknown" | "ok" | "soon" | "expired";
 export function expiryState(p: QueuedPerm, now: number): ExpiryState {
   const r = remainingMs(p, now);

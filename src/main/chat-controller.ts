@@ -37,6 +37,8 @@ export interface ChatDeps {
   runAction(a: IslandAction): Promise<{ ok: boolean; message?: string }>;
   /** Mô tả đích thực mà hành động sẽ tác động (ví dụ tên app tìm được), để hiện trên thẻ xác nhận. */
   preview(a: IslandAction): string | undefined;
+  /** Đường dẫn đích của hành động `open` lúc tạo thẻ (lưu vào thẻ; xác nhận chỉ mở đúng đường dẫn này). undefined = chưa xem trước được. */
+  openPath?(query: string): string | undefined;
   emit(ev: ChatEvent): void;
   /** "Sẽ gửi: …" — assistant.preview (cùng hàm ghép với converse). Không có → chat:preview trả null. */
   outgoing?(o: { question: string; past: Past; context?: ContextChoice }): OutgoingPreview & { sources?: unknown[] };
@@ -112,6 +114,7 @@ function structured(e: unknown): Structured {
 /** Điều khiển một lượt trò chuyện tại một thời điểm: lưu, stream, đề xuất hành động; mọi hành động chỉ chạy khi người dùng xác nhận. */
 export class ChatController {
   private current: { convId: string; ctl: AbortController } | null = null;
+  private running: Promise<void> | null = null;
   constructor(private d: ChatDeps) {}
 
   get busy() { return !!this.current; }
@@ -146,7 +149,7 @@ export class ChatController {
     const ctl = new AbortController();
     this.current = { convId: conv.id, ctl };
     this.d.emit({ type: "start", convId: conv.id, userMsg, assistantMsg, title: this.d.store.get(conv.id)!.title });
-    void this.run(conv.id, assistantMsg.id, text, past, mode, sel, ctl);
+    this.running = this.run(conv.id, assistantMsg.id, text, past, mode, sel, ctl);
     return { ok: true, convId: conv.id, userMsg, assistantMsg };
   }
 
@@ -177,7 +180,7 @@ export class ChatController {
     // `regenerate: true` + `userMsgId`: giao diện bỏ mọi tin sau userMsgId rồi thêm assistantMsg (không thêm lại tin người dùng).
     // `userText`: có khi tin người dùng vừa được sửa → giao diện thay nội dung tin đó.
     this.d.emit({ type: "start", convId: conv.id, assistantMsg, regenerate: true, userMsgId: userMsg.id, title: this.d.store.get(conv.id)?.title ?? conv.title, ...(edited !== undefined ? { userText: edited } : {}) });
-    void this.run(conv.id, assistantMsg.id, edited ?? userMsg.content, past, userMsg.voice ? "voice" : "text", sel, ctl);
+    this.running = this.run(conv.id, assistantMsg.id, edited ?? userMsg.content, past, userMsg.voice ? "voice" : "text", sel, ctl);
     return { ok: true, convId: conv.id, assistantMsg };
   }
 
@@ -216,7 +219,10 @@ export class ChatController {
       });
       meta = { ...meta, ...(r.model !== undefined ? { model: r.model } : {}), ...(r.provider ? { provider: r.provider } : {}) };
       const text = r.text.trim() || visibleText(acc);
-      const actions: ChatAction[] = r.actions.map((a) => ({ action: a, state: "pending" as const, preview: this.d.preview(a) }));
+      const actions: ChatAction[] = r.actions.map((a) => {
+        const path = a.type === "open" ? this.d.openPath?.(a.query) : undefined;
+        return { action: a, state: "pending" as const, preview: this.d.preview(a), ...(path ? { path } : {}) };
+      });
       this.d.store.update(convId, msgId, {
         content: text, actions: actions.length ? actions : undefined,
         ...meta, ...(r.usage ? { usage: r.usage } : {}), ...(r.thinking ? { thinking: r.thinking } : {}),
@@ -244,7 +250,19 @@ export class ChatController {
     }
   }
 
-  stop() { this.current?.ctl.abort(); }
+  /**
+   * Dừng lượt đang chạy (hủy tiến trình con qua tín hiệu abort → killTree trong providers/spawn). An toàn khi gọi nhiều lần hoặc khi rảnh.
+   * Trả Promise xong khi lượt đã dọn xong (tiến trình con đã bị kill), tối đa `waitMs` để thoát app không bị treo. Main gọi lúc before-quit.
+   */
+  stop(waitMs = 5000): Promise<void> {
+    this.current?.ctl.abort();
+    const running = this.running;
+    if (!running) return Promise.resolve();
+    return new Promise<void>((resolve) => {
+      const t = setTimeout(resolve, waitMs);
+      void running.finally(() => { clearTimeout(t); resolve(); });
+    });
+  }
 
   /** Người dùng bấm xác nhận/bỏ qua một thẻ. Renderer chỉ gửi vị trí: dữ liệu hành động lấy từ kho (không tin renderer). */
   async decide(convId: string, msgId: string, index: number, decision: "confirm" | "dismiss"): Promise<{ ok: boolean; message?: string }> {
@@ -264,10 +282,21 @@ export class ChatController {
       this.d.emit({ type: "action", convId, msgId, index, state: "failed", note: "Đề xuất không còn hợp lệ hoặc đã quá hạn." });
       return { ok: false, message: "Đề xuất không còn hợp lệ hoặc đã quá hạn." };
     }
+    // `open` chỉ mở đúng đường dẫn đã xem trước lúc tạo thẻ; chưa có xem trước thì không cho xác nhận.
+    let toRun: IslandAction = a;
+    if (a.type === "open") {
+      if (!item.path) {
+        const note = "Chưa xem trước được đích cần mở; hãy nhờ trợ lý đề xuất lại.";
+        this.d.store.setActionState(convId, msgId, index, "failed", note);
+        this.d.emit({ type: "action", convId, msgId, index, state: "failed", note });
+        return { ok: false, message: note };
+      }
+      toRun = { ...a, path: item.path };
+    }
     // Đánh dấu trước khi chạy để bấm hai lần không chạy hai lần.
     this.d.store.setActionState(convId, msgId, index, "done");
     let r: { ok: boolean; message?: string };
-    try { r = await this.d.runAction(a); } catch (e) { r = { ok: false, message: (e as Error).message }; }
+    try { r = await this.d.runAction(toRun); } catch (e) { r = { ok: false, message: (e as Error).message }; }
     const state = r.ok ? "done" : "failed";
     this.d.store.setActionState(convId, msgId, index, state, r.message);
     this.d.emit({ type: "action", convId, msgId, index, state, note: r.message });

@@ -4,7 +4,7 @@ import type { Key } from "./i18n";
 export const STATE_KEY = { idle: "idle", running: "running", waiting: "waiting", done: "done", stale: "stale", ended: "ended" } as const;
 export const SOURCE_LABEL: Record<AgentSource, string> = { cli: "CLI", vscode: "VS Code", desktop: "Desktop", codex: "Codex", unknown: "?" };
 export const STATE_COLOR: Record<AgentState, string> = {
-  running: "#4aa3ff", waiting: "#ffb020", done: "#3ddc84", idle: "#8a8a93", stale: "#e8d36a", ended: "#55555c",
+  running: "#4aa3ff", waiting: "#ffb020", done: "#3ddc84", idle: "#8a8a93", stale: "#e8d36a", ended: "#767680",
 };
 export const ACTIVE_ORDER: AgentState[] = ["waiting", "running", "stale", "done", "idle"];
 

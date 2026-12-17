@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeAction, extractActions, validateAction, visibleText } from "../src/core/actions";
+import { describeAction, isBlockedOpenPath, extractActions, validateAction, visibleText } from "../src/core/actions";
 
 const NOW = Date.parse("2026-12-16T10:00:00+07:00");
 const block = (o: unknown) => "Ok, mình đề xuất:\n```island-action\n" + JSON.stringify(o) + "\n```";
@@ -52,5 +52,17 @@ describe("hành động mở rộng: giao việc, mở, tìm web", () => {
     const r = extractActions(block({ type: "agent", agent: "claude", task: "viết test", project: "demo" }), NOW);
     expect(r.actions).toHaveLength(1);
     expect(describeAction(r.actions[0]!, "vi")).toBe("Giao cho Claude Code (dự án demo): “viết test”");
+  });
+});
+
+describe("isBlockedOpenPath (A5-02)", () => {
+  it("chặn đuôi thực thi/kịch bản/lối tắt, không phân biệt hoa thường và khoảng trắng/dấu chấm cuối", () => {
+    for (const f of ["a.exe", "a.BAT", "a.cmd", "a.ps1", "a.lnk", "a.msi", "a.vbs", "a.js", "a.scr", "a.com", "a.jar", "a.reg", "a.hta", "a.wsf", "a.url", "a.exe.", "a.exe "]) expect(isBlockedOpenPath("C:\\x\\" + f), f).toBe(true);
+  });
+  it("cho tệp thường và thư mục", () => {
+    for (const f of ["C:\\x\\ghi-chu.txt", "C:\\x\\bao-cao.pdf", "C:\\x\\thu-muc"]) expect(isBlockedOpenPath(f), f).toBe(false);
+  });
+  it("validateAction không bao giờ nhận path từ mô hình/renderer", () => {
+    expect(validateAction({ type: "open", query: "x", path: "C:\\Windows\\calc.exe" }, NOW)).toEqual({ type: "open", query: "x" });
   });
 });

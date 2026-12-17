@@ -69,6 +69,9 @@ app.setAppUserModelId(app.isPackaged ? "vn.ics.agent-island" : "vn.ics.agent-isl
 // viên thuốc chỉ chạy từng đợt ngắn (src/renderer/live-motion.ts) thay vì bật lại GPU.
 app.disableHardwareAcceleration();
 app.commandLine.appendSwitch("renderer-process-limit", "1");
+// renderer-process-limit không đủ: island + launcher ẩn vẫn ra 2 tiến trình Tab. process-per-site gộp mọi cửa sổ file:// vào 1 renderer.
+app.commandLine.appendSwitch("process-per-site");
+// Không dùng in-process-gpu: lãi ròng chỉ ~10 MB nhưng GPU lỗi sẽ kéo sập cả tiến trình Browser (xem NOTES/audit-perf.md).
 
 // Dựng module sau các lệnh app.* ở trên (đúng thứ tự cũ).
 initModules();
@@ -229,7 +232,11 @@ async function boot() {
   // Máy ngủ thì dừng hẳn, dậy thì chạy bù một lần; tiết kiệm pin thì quét thưa (60 s thay vì 20 s).
   let tickCount = 0;
   const sweep = async () => {
-    if (modOn("agents")) { store.sweep(); enrich(); hub.agentx?.tick(); }
+    if (modOn("agents")) {
+      store.sweep(); enrich(); hub.agentx?.tick();
+      // Adapter mức "process" (opencode, aider): chỉ spawn `tasklist` khi người dùng đã bật ít nhất một adapter loại này.
+      try { for (const ev of (await hub.adapters?.pollProcesses((id) => agentsSettings().adapters[id])) ?? []) store.apply(ev); } catch (e) { log(`[adapters] pollProcesses: ${(e as Error).message}`); }
+    }
     if (modOn("agents") && ++tickCount % 3 === 1) ctx.desktopRunning = await isDesktopAppRunning(); // spawn tiến trình: ~60 s/lần
     pushState();
   };
@@ -242,7 +249,7 @@ async function boot() {
   app.once("will-quit", () => { scheduling.stop(); ctx.pointerWatch?.stop(); });
 
   registerCoreIpc();
-  registerAssistantIpc();
+  assistantStop = registerAssistantIpc().stop;
   registerSettingsIpc();
   registerShelfIpc();
   registerLauncherIpc();
@@ -263,4 +270,5 @@ async function boot() {
 
 if (gotLock) void app.whenReady().then(boot).then(() => setTimeout(prewarmFocus, 4000));
 app.on("window-all-closed", () => { /* chạy nền với tray */ });
-app.on("before-quit", () => { ctx.placement?.stop(); ctx.fullscreenWatch?.stop(); mods.doubleCtrl.stop(); stopFocus(); mods.ttsMod.stop(); chatStore.flush(); if (!ctx.settings.shelfKeep) shelf.clear(); shelf.stop(); stopWindowsShare(); launcherIndex.clear(); broker.releaseAll(); hub.perm?.rules.flush(); store.flush(); globalShortcut.unregisterAll(); mods.voiceMod.stop(); void mods.host.stopAll(); });
+let assistantStop: (() => Promise<void>) | undefined;
+app.on("before-quit", () => { void assistantStop?.().catch(() => {}); ctx.placement?.stop(); ctx.fullscreenWatch?.stop(); mods.doubleCtrl.stop(); stopFocus(); mods.ttsMod.stop(); chatStore.flush(); if (!ctx.settings.shelfKeep) shelf.clear(); shelf.stop(); stopWindowsShare(); launcherIndex.clear(); broker.releaseAll(); hub.perm?.rules.flush(); store.flush(); globalShortcut.unregisterAll(); mods.voiceMod.stop(); void mods.host.stopAll(); });

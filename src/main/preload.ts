@@ -12,6 +12,7 @@ const on = (ch: string) => (cb: (data: any) => void) => {
  * src/main/features/index.ts (test tests/rails/ipc-registry.test.ts kiểm tra). Chỉ Phase 0 / người tích hợp sửa.
  */
 const NAMESPACES = ["chat", "providers", "codex", "calendar", "controls", "mirror", "peeks", "notif", "media", "update", "platform", "inbox", "profile", "audio", "game", "chips", "study", "perm", "adapters", "remote", "agentx", "input", "place", "cfg", "onb", "pair", "lnc", "focus", "task", "rmd", "note", "clip", "shf", "qt", "la", "priv"];
+const RAW_INVOKE: ReadonlySet<string> = new Set(["agent:launch", "app:quit", "app:settings", "assistant:cli-status", "assistant:set-key", "chat:link", "glass:preview", "history:clear", "hooks:install", "hooks:uninstall", "hotkeys:pause", "hotkeys:resume", "island:expanded", "island:hit", "island:inside", "island:keyboard", "island:pinned", "launcher:hide", "launcher:query", "launcher:run", "media:cmd", "media:seek", "media:shuffle", "media:repeat", "menu:context", "notes:open-dir", "notes:save", "open:data", "open:link", "open:tab", "perm:decide", "pomodoro:begin", "pomodoro:cancel", "schedule:dismiss", "schedule:remove", "session:focus", "session:hide", "settings:get", "settings:set", "shelf:share-windows", "state:get", "system:snooze", "tts:install", "tts:speak", "tts:status", "tts:uninstall", "voice:ensure", "voice:install", "voice:prefs", "voice:status", "voice:transcribe", "voice:uninstall", "voice:warm"]);
 const NAME = /^[a-zA-Z0-9][a-zA-Z0-9:-]{0,62}$/;
 const bridge = (ns: string) => ({
   invoke: (name: string, ...args: unknown[]) => (typeof name === "string" && NAME.test(name) ? ipcRenderer.invoke(`${ns}:${name}`, ...args) : Promise.reject(new Error(`Tên kênh không hợp lệ: ${String(name)}`))),
@@ -23,7 +24,8 @@ const bridge = (ns: string) => ({
 
 contextBridge.exposeInMainWorld("island", {
   ...Object.fromEntries(NAMESPACES.map((ns) => [ns, bridge(ns)])),
-  invoke: (ch: string, ...args: unknown[]) => ipcRenderer.invoke(ch, ...args),
+  // Kênh thô chỉ gồm danh sách đóng dưới đây (test tests/hardening/preload-allowlist.test.ts đối chiếu với renderer).
+  invoke: (ch: string, ...args: unknown[]) => (typeof ch === "string" && RAW_INVOKE.has(ch) ? ipcRenderer.invoke(ch, ...args) : Promise.reject(new Error(`Kênh không được phép: ${String(ch)}`))),
   // Kéo file ra khỏi Kệ: main dùng ipcMain.on + startDrag nên phải gửi (send), không phải invoke.
   shelfDrag: (id: string) => ipcRenderer.send("shelf:drag", id),
   // Đường dẫn thật của tệp được thả vào (File.path đã bị Electron bỏ).

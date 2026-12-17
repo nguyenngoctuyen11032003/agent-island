@@ -146,6 +146,8 @@ export interface PairingCoreApi {
   /** Thu hồi có hiệu lực NGAY: xóa bí mật, hủy mọi nonce của thiết bị. Trả danh sách id đã thu hồi để tầng truyền tải đóng phiên. */
   revoke(id: string): boolean;
   revokeAll(): string[];
+  /** false khi lần ghi đĩa gần nhất lỗi (ví dụ thu hồi mới chỉ có trong bộ nhớ, máy tắt sớm thì thiết bị có thể sống lại). */
+  persisted(): boolean;
   isLocked(remote: string, now: number): { locked: boolean; until?: number };
   log(e: PairingLogEntry): void;
   readLog(limit: number): PairingLogEntry[];

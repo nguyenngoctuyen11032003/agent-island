@@ -1,5 +1,5 @@
 import { ipcMain, shell } from "electron";
-import { validateAction } from "../../core/actions";
+import { isBlockedOpenPath } from "../../core/actions";
 import { appIcons } from "../appicons";
 import { registerChatIpc } from "../chat";
 import { ChatController } from "../chat-controller";
@@ -35,32 +35,31 @@ function ensureVoice() {
   void Promise.allSettled(jobs).then(() => { ensuring = false; });
 }
 
+/** Đường dẫn đích của `open` (chưa dựng chỉ mục thì dựng ở nền và trả undefined: thẻ chưa xác nhận được). */
+function openPathFor(query: string): string | undefined {
+  if (!launcherIndex.ready()) { launcherIndex.resume(); void launcherIndex.refresh(); return undefined; }
+  return findOnPc(query)?.path;
+}
+
 /** IPC trợ lý: assistant:*, chat:* (qua registerChatIpc), schedule:*, app:icons, tts:*, voice:*. */
-export function registerAssistantIpc() {
+/** Trả về hàm dừng sạch (hủy lượt đang stream, kill cây tiến trình con) để main gọi khi thoát. */
+export function registerAssistantIpc(): { stop: () => Promise<void> } {
   const h = ipcMain.handle.bind(ipcMain);
   const { assistantMod, ttsMod, voiceMod, scheduleMod } = mods;
-  h("assistant:send", (_e, id: number, text: string, withAgents: boolean) => { void assistantMod.send(id, String(text), withAgents); });
-  h("assistant:stop", () => assistantMod.stopStream());
-  h("assistant:history", () => assistantMod.history());
-  h("assistant:clear", () => assistantMod.clear());
   h("assistant:models", async () => { try { return { ok: true, models: await assistantMod.models() }; } catch (e) { return { ok: false, message: (e as Error).message }; } });
   h("assistant:set-key", (_e, key: string | null) => { try { setKey(key); pushState(); return { ok: true }; } catch (e) { return { ok: false, message: (e as Error).message }; } });
   h("assistant:cli-status", () => assistantMod.cliStatus());
-  h("assistant:confirm", (_e, raw: unknown) => {
-    const a = validateAction(raw);
-    if (!a) return { ok: false, message: "Đề xuất không hợp lệ hoặc đã quá hạn." };
-    return runAction(a);
-  });
   const chat = new ChatController({
     store: chatStore, emit: (ev) => safeSend(ctx.island, "chat:event", ev), runAction,
     converse: (o) => assistantMod.converse(o),
     outgoing: (o) => assistantMod.preview(o),
     projects: () => [...new Set(store.all().filter((s) => !/assistant-cwd/i.test(s.cwd ?? "") && !inTempDir(s.cwd) && !ctx.settings.hiddenProjects.includes(s.projectName)).map((s) => s.projectName))].slice(0, 30),
+    openPath: (q) => { const p = openPathFor(q); return p && !isBlockedOpenPath(p) ? p : undefined; },
     preview: (a) => {
       if (a.type === "agent") return a.project ? (resolveProject(a.project, store.all()) ? `Dự án: ${a.project}` : "Không tìm thấy dự án này") : undefined;
       if (a.type === "open") {
-        if (!launcherIndex.ready()) { launcherIndex.resume(); void launcherIndex.refresh(); return "Sẽ tìm trên máy khi bạn xác nhận"; }
-        const hit = findOnPc(a.query); return hit ? hit.path : "Không tìm thấy trên máy";
+        const p = openPathFor(a.query);
+        return p ? (isBlockedOpenPath(p) ? `${p} (tệp thực thi: trợ lý không mở)` : p) : launcherIndex.ready() ? "Không tìm thấy trên máy" : "Đang dựng chỉ mục, hãy đề xuất lại sau giây lát";
       }
       return undefined;
     },
@@ -107,4 +106,5 @@ export function registerAssistantIpc() {
     try { const r = await voiceMod.transcribe(Buffer.from(wav), voicePrefs()); return { ok: true, ...r }; }
     catch (e) { return { ok: false, message: (e as Error).message }; }
   });
+  return { stop: () => chat.stop() };
 }

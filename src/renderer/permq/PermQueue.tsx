@@ -5,7 +5,7 @@ import { PermCard } from "../Notice";
 import { Icon } from "../icons";
 import { useTq, type Tq } from "./i18n";
 import {
-  clock, currentIndex, eligibleFor, expiryState, initialUi, onQueueKey, PERM_BATCH_MIN, reduceUi, remainingMs, runBatch, showBatch, sortQueue, waited,
+  clock, currentIndex, eligibleFor, expiryState, initialUi, isPermExpired, onQueueKey, PERM_BATCH_MIN, reduceUi, remainingMs, runBatch, showBatch, sortQueue, waited,
   type OnDecide, type OnDecideBatch, type QueuedPerm, type QueueUi, type UiAction,
 } from "./model";
 
@@ -34,7 +34,7 @@ export function Countdown({ perm, now, t }: { perm: QueuedPerm; now: number; t: 
   const state = expiryState(perm, now);
   if (state === "unknown") return null;
   const left = clock(remainingMs(perm, now) ?? 0);
-  if (state === "expired") return <div className="pq-left pq-expired" role="status">{t("expired")}</div>;
+  if (state === "expired" || isPermExpired(perm, now)) return <div className="pq-left pq-expired" role="status">{t("expired")}</div>;
   return (
     <div className={`pq-left ${state === "soon" ? "pq-soon" : ""}`} aria-label={t("leftAria", { t: left })} title={t("expiryNote")}>
       {state === "soon" ? t("expiringSoon", { t: left }) : t("left", { t: left })}
@@ -112,7 +112,7 @@ export function PermQueueView(p: PermQueueViewProps) {
         </div>
       )}
       {behind > 0 && <div className="pq-behind">{t("behind", { n: behind })}</div>}
-      <PermCard key={cur.id} perm={cur} defaults={defaults} onDecide={onDecide} />
+      <PermCard key={cur.id} perm={cur} defaults={defaults} onDecide={onDecide} now={now} />
       <Countdown perm={cur} now={now} t={t} />
       {(canAll || canDenyAll) && !ui.dialog && (
         <div className="pq-batch">

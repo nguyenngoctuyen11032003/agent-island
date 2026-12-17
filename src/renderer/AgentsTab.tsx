@@ -10,6 +10,8 @@ import { useT } from "./i18n";
 import { AgentAvatar, Icon } from "./icons";
 import { EmptyState } from "./design";
 import type { TurnSummary } from "../core/agent-types";
+import { cutEnded } from "./agents/ended-cut";
+import { launchText, type LaunchRes } from "./agents/launch-msg";
 import { focusMessage } from "./agents/focus";
 import { RosterPanel, useRoster } from "./agents/roster";
 import { useAgentx, type AgentxApi } from "./agents/hooks";
@@ -27,11 +29,17 @@ function LaunchBar({ setToast }: { setToast(m: string): void }) {
   const [task, setTask] = useState("");
   const ref = useRef<HTMLInputElement>(null);
   const grab = useKeyboardGrab(ref);
+  const [busy, setBusy] = useState(false);
   const go = async () => {
-    if (!task.trim()) return;
-    const r = await window.island.invoke<{ ok: boolean; message: string }>("agent:launch", agent, task);
-    setToast(r.message);
-    if (r.ok) setTask("");
+    if (!task.trim() || busy) return;
+    setBusy(true);
+    try {
+      const r = await window.island.invoke<LaunchRes>("agent:launch", agent, task);
+      setToast(launchText(r, te));
+      if (r?.ok) setTask("");
+    } catch {
+      setToast(launchText(null, te));
+    } finally { setBusy(false); }
   };
   return (
     <div className="launch glow-field" onClick={(e) => e.stopPropagation()}>
@@ -39,7 +47,7 @@ function LaunchBar({ setToast }: { setToast(m: string): void }) {
         {(["claude", "codex"] as const).map((a) => <button key={a} role="radio" aria-checked={agent === a} className={agent === a ? "on" : ""} onClick={() => setAgent(a)}>{a === "claude" ? "Claude" : "Codex"}</button>)}
       </div>
       <input ref={ref} value={task} maxLength={4000} placeholder={t("launchPlaceholder")} onMouseDown={grab} onChange={(e) => setTask(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void go(); }} onBlur={() => void window.island.invoke("island:keyboard", false)} />
-      <button className="send-btn" disabled={!task.trim()} onClick={go} aria-label={t("start")} title={t("start")}><Icon name="send" size={17} /></button>
+      <button className="send-btn" disabled={!task.trim() || busy} aria-busy={busy} onClick={go} aria-label={t("start")} title={t("start")}><Icon name="send" size={17} /></button>
     </div>
   );
 }
@@ -66,6 +74,7 @@ export function AgentsTabView({ snap, now, setToast, detailId, setDetailId, agen
   const roster = useRoster(snap);
   const { lang, te } = useTe();
   const [showEnded, setShowEnded] = useState(false);
+  const [endedPages, setEndedPages] = useState(1);
   const prefs = useMemo(() => readPrefs(snap.settings.features), [snap.settings.features]);
   // Lựa chọn hiển thị đổi ngay (lạc quan) rồi mới lưu; cài đặt thật đổi (từ Cài đặt/phiên khác) thì bỏ lựa chọn cục bộ.
   const [view, setView] = useState<{ groupByProject?: boolean; onlyNeedsMe?: boolean }>({});
@@ -127,7 +136,7 @@ export function AgentsTabView({ snap, now, setToast, detailId, setDetailId, agen
             <>
               <button className="link right" onClick={() => window.island.invoke("history:clear")}>{t("clearHistory")}</button>
               <ul className="rows">
-                {model.ended.map((r) => (
+                {cutEnded(model.ended, endedPages).shown.map((r) => (
                   <li key={r.s.id} className="row agent-row ended ax-ended" tabIndex={0} onClick={() => setDetailId(r.s.id)} onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); setDetailId(r.s.id); } }}>
                     <AgentAvatar state="ended" label={t("ended")} source={r.s.source} />
                     <div className="grow"><div className="title"><span className="nm">{r.name}</span><RowChips row={r} showAgent={model.mixedAgents} te={te} /></div><div className="sub sens">{r.s.taskTitle ?? r.s.title ?? "—"}</div></div>
@@ -135,6 +144,7 @@ export function AgentsTabView({ snap, now, setToast, detailId, setDetailId, agen
                   </li>
                 ))}
               </ul>
+              {cutEnded(model.ended, endedPages).rest > 0 && <button type="button" className="link right" onClick={() => setEndedPages((n) => n + 1)}>{te("showMoreEnded", { n: cutEnded(model.ended, endedPages).rest })}</button>}
             </>
           )}
         </div>

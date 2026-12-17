@@ -2,6 +2,7 @@ import { app, BrowserWindow, screen, type Display } from "electron";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { Settings } from "./settings";
+import { contentAlignOf, normalizePrefs } from "../core/placement";
 import { secureWebPreferences } from "./security/web-prefs";
 
 export const WIN_W = 560;
@@ -14,6 +15,8 @@ export interface Layout {
   floating: boolean;
   /** Bề rộng tai thỏ cần tràn qua (0 nếu không có). */
   notchWidth: number;
+  /** Căn lề island trong cửa sổ theo Cài đặt vị trí (A1-05). */
+  contentAlign: "start" | "center" | "end";
 }
 
 /**
@@ -37,12 +40,14 @@ export function pickDisplay(s: Settings): Display {
  * TODO: chưa kiểm chứng trên Mac thật; chỉnh bằng notchOffset trong Cài đặt.
  */
 export function layoutFor(d: Display, s: Settings): Layout {
+  const ui = (s.features as Record<string, Record<string, unknown> | undefined> | undefined)?.ui;
+  const contentAlign = contentAlignOf(normalizePrefs(ui?.placement).align);
   if (process.platform === "darwin") {
     const top = d.workArea.y - d.bounds.y;
     const notch = top > 30;
-    return { marginTop: 0, floating: false, notchWidth: notch ? 200 + s.notchOffset : 0 };
+    return { marginTop: 0, floating: false, notchWidth: notch ? 200 + s.notchOffset : 0, contentAlign };
   }
-  return { marginTop: 8, floating: true, notchWidth: 0 };
+  return { marginTop: 8, floating: true, notchWidth: 0, contentAlign };
 }
 
 export function createIslandWindow(): BrowserWindow {
@@ -65,6 +70,10 @@ export function createIslandWindow(): BrowserWindow {
   win.setAlwaysOnTop(true, "screen-saver");
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   win.setIgnoreMouseEvents(true, { forward: true });
+  // Island hiện: không giảm tốc (hoạt ảnh mượt, nhận tin tức thì). Island ẩn (toàn màn hình...): cho Chromium giảm tốc và báo
+  // document.hidden để các vòng poll ở renderer dừng (A8-08). backgroundThrottling:false cố định sẽ khiến document.hidden không bao giờ đúng.
+  win.on("hide", () => { if (!win.isDestroyed()) win.webContents.setBackgroundThrottling(true); });
+  win.on("show", () => { if (!win.isDestroyed()) win.webContents.setBackgroundThrottling(false); });
   return win;
 }
 
@@ -81,9 +90,11 @@ export function setIslandTall(_win: BrowserWindow, _s: Settings, _on: boolean): 
 export function positionWindow(win: BrowserWindow, s: Settings) {
   const d = pickDisplay(s);
   const w = WIN_TALL_W;
-  const h = Math.max(WIN_H, Math.min(WIN_TALL_H, d.workArea.y + d.workArea.height - d.bounds.y - 16));
+  // Thanh tác vụ ở mép trên: đặt island dưới nó (workArea.y), không đè lên (A1-06). Mac giữ phủ menu bar/tai thỏ.
+  const y = process.platform === "darwin" ? d.bounds.y : Math.max(d.bounds.y, d.workArea.y);
+  const h = Math.max(WIN_H, Math.min(WIN_TALL_H, d.workArea.y + d.workArea.height - y - 16));
   const x = Math.round(d.bounds.x + (d.bounds.width - w) / 2);
-  win.setBounds({ x, y: d.bounds.y, width: w, height: h });
+  win.setBounds({ x, y, width: w, height: h });
 }
 
 /**

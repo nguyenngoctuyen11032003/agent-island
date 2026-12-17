@@ -8,28 +8,29 @@ const fake = (handlers: Record<string, (...a: unknown[]) => unknown>): CfgTransp
 
 describe("cfgApi", () => {
   it("gọi đúng kênh không tiền tố ns và đúng đối số", async () => {
-    const t = fake({ export: () => '{"a":1}', import: () => ({ accepted: ["a", "b"], skipped: [{ key: "x", reason: "lạ" }] }), resetSection: () => undefined, resetAll: () => undefined, sections: () => [{ id: "general", label: "Chung", keywords: ["a"] }, { nope: 1 }] });
-    const api = createCfgApi(() => t);
-    expect(await api.exportJson()).toBe('{"a":1}');
+    const t = fake({ export: () => ({ ok: true, path: "C:\\x.json", count: 3 }), import: () => ({ ok: true, patch: {}, accepted: ["a", "b"], skipped: [{ key: "x", reason: "lạ" }] }), resetSection: () => ({ ok: true, patch: {}, changed: [] }), resetAll: () => ({ ok: true, patch: {}, changed: [] }), sections: () => [{ id: "general", label: "Chung", keywords: ["a"] }, { nope: 1 }] });
+    const api = createCfgApi(() => t, async () => undefined);
+    expect(await api.exportConfig()).toEqual({ status: "saved", path: "C:\\x.json", count: 3 });
     const rep = await api.importJson('{"v":1}');
     expect(rep).toEqual({ accepted: 2, skippedCount: 1, skipped: ["x (lạ)"] });
     await api.resetSection("hotkeys");
     await api.resetAll();
     expect((await api.sections()).map((s) => s.id)).toEqual(["general"]);
     expect(t.calls.map((c) => c[0])).toEqual(["export", "import", "resetSection", "resetAll", "sections"]);
-    expect(t.calls[1]![1]).toEqual(['{"v":1}']);
+    expect(t.calls[1]![1]).toEqual([{ text: '{"v":1}' }]);
     expect(t.calls[2]![1]).toEqual(["hotkeys"]);
+    expect(t.calls[3]![1]).toEqual([true]);
   });
   it("không có cầu nối cfg → CfgUnsupported, available() = false", async () => {
     const api = createCfgApi(() => null);
     expect(api.available()).toBe(false);
     await expect(api.resetAll()).rejects.toBeInstanceOf(CfgUnsupported);
-    await expect(api.exportJson()).rejects.toBeInstanceOf(CfgUnsupported);
+    await expect(api.exportConfig()).rejects.toBeInstanceOf(CfgUnsupported);
   });
   it("xuất phải là chuỗi; nhập kiểm sơ bộ trước khi gửi (không gửi tệp hỏng/quá lớn)", async () => {
     const t = fake({ export: () => ({ not: "string" }), import: () => ({}) });
     const api = createCfgApi(() => t);
-    await expect(api.exportJson()).rejects.toThrow();
+    await expect(api.exportConfig()).rejects.toThrow();
     await expect(api.importJson("không phải json")).rejects.toThrow("bad-json");
     await expect(api.importJson("[1,2]")).rejects.toThrow("bad-json");
     await expect(api.importJson(`{"a":"${"x".repeat(1024 * 1024)}"}`)).rejects.toThrow("too-big");

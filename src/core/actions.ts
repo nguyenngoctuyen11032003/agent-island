@@ -10,7 +10,7 @@ export type IslandAction =
   /** Giao việc cho Claude Code / Codex trong terminal mới (agent tự có cơ chế xin quyền riêng, hiện trên island). */
   | { type: "agent"; agent: "claude" | "codex"; task: string; project?: string }
   /** Mở ứng dụng/tệp theo TÊN (main tự tra trong chỉ mục; mô hình không bao giờ đưa đường dẫn). */
-  | { type: "open"; query: string }
+  | { type: "open"; query: string; /** Chỉ do main điền khi tạo thẻ (đường dẫn đã xem trước); validateAction không bao giờ nhận trường này. */ path?: string }
   | { type: "search"; query: string };
 
 /**
@@ -70,6 +70,14 @@ export function validateAction(raw: unknown, now = Date.now()): IslandAction | n
   if (r.type === "open") { const query = clean(r.query, 100); return query ? { type: "open", query } : null; }
   if (r.type === "search") { const query = clean(r.query, 200); return query ? { type: "search", query } : null; }
   return null;
+}
+
+const BLOCKED_OPEN_EXT = new Set(["exe", "bat", "cmd", "ps1", "psm1", "lnk", "msi", "msp", "vbs", "vbe", "js", "jse", "wsf", "wsh", "scr", "com", "pif", "jar", "reg", "hta", "cpl", "url", "appref-ms", "gadget", "msc", "inf", "sh"]);
+/** Đuôi thực thi/kịch bản/lối tắt: trợ lý không được mở (kể cả khi người dùng xác nhận). Chịu được dấu chấm/khoảng trắng cuối (Windows bỏ chúng). */
+export function isBlockedOpenPath(p: string): boolean {
+  const name = p.replace(/[\\/]+$/, "").split(/[\\/]/).pop() ?? "";
+  const ext = name.replace(/[. ]+$/, "").split(".").pop()?.toLowerCase() ?? "";
+  return name.includes(".") && BLOCKED_OPEN_EXT.has(ext);
 }
 
 /** Tách các khối ```island-action khỏi câu trả lời. */

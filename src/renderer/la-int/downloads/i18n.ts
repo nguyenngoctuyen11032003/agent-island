@@ -1,5 +1,4 @@
-import { useContext, useMemo } from "react";
-import { LangContext, type Lang } from "../../i18n";
+import { type Lang } from "../../i18n";
 import { defineNs } from "../../i18n/define";
 
 /** Chuỗi riêng của cài đặt tích hợp Tải xuống (vi + en). Tự chứa. */
@@ -43,9 +42,4 @@ export function fmt(s: string, vars?: Vars): string {
 }
 export function makeTl(lang: Lang): Tl {
   return (k, vars) => fmt((dict[lang] as Record<string, string>)[k] ?? (dict.vi as Record<string, string>)[k] ?? k, vars);
-}
-export function useLid(): { lang: Lang; t: Tl } {
-  const lang = useContext(LangContext);
-  const t = useMemo(() => makeTl(lang), [lang]);
-  return { lang, t };
 }
