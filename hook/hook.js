@@ -8,7 +8,8 @@ const os = require("os");
 const path = require("path");
 const http = require("http");
 
-const HOME = path.join(os.homedir(), ".agent-island");
+// Cùng quy tắc với src/main/paths.ts: AGENT_ISLAND_HOME (tuyệt đối) dùng cho thử nghiệm/đo hiệu năng; không thì ~/.agent-island.
+const HOME = (() => { const v = (process.env.AGENT_ISLAND_HOME || "").trim(); return v && path.isAbsolute(v) ? v : path.join(os.homedir(), ".agent-island"); })();
 const started = Date.now();
 // `hook.js --status`: dùng làm status line của Claude Code (nhận JSON có rate_limits/context_window). Không bao giờ in gì.
 const STATUS = process.argv.includes("--status");

@@ -56,7 +56,8 @@ function buildEnvelope(payload, env, ts, ppid) {
 }
 
 function run() {
-  const home = path.join(os.homedir(), ".agent-island");
+  // Cùng quy tắc với src/main/paths.ts (AGENT_ISLAND_HOME tuyệt đối, không thì ~/.agent-island).
+  const home = (() => { const v = (process.env.AGENT_ISLAND_HOME || "").trim(); return v && path.isAbsolute(v) ? v : path.join(os.homedir(), ".agent-island"); })();
   const started = Date.now();
   const done = () => process.exit(0);
   // Lưới an toàn cuối: lỗi bất ngờ nào cũng thoát 0, không in gì (Codex tự hỏi ở terminal).
