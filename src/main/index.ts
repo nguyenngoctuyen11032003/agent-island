@@ -233,7 +233,11 @@ async function boot() {
   // Máy ngủ thì dừng hẳn, dậy thì chạy bù một lần; tiết kiệm pin thì quét thưa (60 s thay vì 20 s).
   let tickCount = 0;
   const sweep = async () => {
-    if (modOn("agents")) { store.sweep(); enrich(); hub.agentx?.tick(); }
+    if (modOn("agents")) {
+      store.sweep(); enrich(); hub.agentx?.tick();
+      // Adapter mức "process" (opencode, aider): chỉ spawn `tasklist` khi người dùng đã bật ít nhất một adapter loại này.
+      try { for (const ev of (await hub.adapters?.pollProcesses((id) => agentsSettings().adapters[id])) ?? []) store.apply(ev); } catch (e) { log(`[adapters] pollProcesses: ${(e as Error).message}`); }
+    }
     if (modOn("agents") && ++tickCount % 3 === 1) ctx.desktopRunning = await isDesktopAppRunning(); // spawn tiến trình: ~60 s/lần
     pushState();
   };
