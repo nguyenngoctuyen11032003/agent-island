@@ -13,9 +13,9 @@ describe("modules/index", () => {
     expect(featureModules([{ id: "calendar", owner: "D", mod: mod("lich") }, { id: "peeks", owner: "F", mod: mod("peeks") }], report).map((m) => m.id)).toEqual(["peeks"]);
     expect(report).toHaveBeenCalledOnce();
   });
-  it("mọi module tính năng mới mặc định TẮT (trừ hộp thư: BẬT, chỉ ở RAM), id không trùng module có sẵn", () => {
+  it("mọi module tính năng mới mặc định TẮT (trừ hộp thư và hồ sơ: BẬT), id không trùng module có sẵn", () => {
     const ids = FEATURE_MODULES.map((m) => m.id);
     expect(new Set(ids).size).toBe(ids.length);
-    for (const id of ids) expect(DEFAULTS.modules[id]).toBe(id === "inbox");
+    for (const id of ids) expect(DEFAULTS.modules[id]).toBe(id === "inbox" || id === "profile");
   });
 });

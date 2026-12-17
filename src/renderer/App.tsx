@@ -9,6 +9,8 @@ import { findTab } from "./tabs-registry";
 import { AgentNotice, GenericNotice } from "./Notice";
 import { Pill } from "./Pill";
 import { InboxBadge } from "./InboxTab";
+import { ProfileBadge } from "./profiles/ProfileBadge";
+import { ProfileHiddenChip } from "./profiles/Chips";
 import type { InboxSnapData } from "./tabs/inbox";
 import { LangContext } from "./i18n";
 import { themeVars } from "./themes";
@@ -143,6 +145,9 @@ export function App() {
   const expanded = pinned || (hoverOpen && (wasExpanded.current || !(permsPending && arb?.mode === "notice")));
   wasExpanded.current = expanded;
   const mode: Mode = expanded ? "expanded" : arb?.mode === "notice" ? "notice" : "pill";
+  // Hồ sơ yên lặng (phim, trình chiếu, game, ngủ, vắng mặt): không có gì để báo thì viên thuốc gần như tàng hình, rê chuột vào vẫn hiện lại.
+  const profDisplay = snap?.profile?.policy.display;
+  const ghost = mode === "pill" && !arb?.primary && (profDisplay === "hidden" || profDisplay === "edge-reveal");
   // Bắt chuột lại khi rời trạng thái viên thuốc (thông báo có nút, panel bung) và ngược lại.
   const capture = !(passThrough && mode === "pill");
   useEffect(() => {
@@ -267,7 +272,7 @@ export function App() {
       <div className={`stage ${tall ? "tall" : ""} ${motionPref === "reduced" ? "rm" : ""} ${snap.settings.privacy ? "private" : ""} ${snap.settings.glass ? "glass" : ""} ${artCol ? "art-tint" : ""} ${saving ? "eco" : ""}`} style={{ paddingTop: layout.marginTop, ["--tall-h" as string]: `${tallMax}px`, ...themeVars(snap.settings.theme), ...glassVars(snap.settings), ...(artCol ? { ["--ambient" as string]: artCol.glow, ["--art" as string]: artCol.accent, ["--art-deep" as string]: artCol.deep } : {}) }}>
         <motion.div
           ref={boxRef}
-          className={`island ${mode}`}
+          className={`island ${mode}${ghost ? " prf-ghost" : ""}`}
           initial={false}
           animate={{ width: size.w, height: size.h, borderRadius: br }}
           transition={spring}
@@ -278,6 +283,8 @@ export function App() {
             <motion.div key={mode} ref={contentRef} className="content" style={contentBox} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={fade}>
               {mode === "pill" && <Pill arb={arb} sessions={snap.sessions} dnd={snap.settings.dnd} now={now} onOpen={() => openActivity(primary)} media={snap.data.media as MediaState | undefined} saving={saving} />}
               {mode === "pill" && snap.settings.modules.inbox === true && <InboxBadge className="inb-pill" counts={(snap.data.inbox as InboxSnapData | undefined)?.counts} topPriority={(snap.data.inbox as InboxSnapData | undefined)?.topPriority} />}
+              {mode === "pill" && snap.profile && <ProfileBadge className="prf-pill" />}
+              {mode === "pill" && snap.profile?.policy.display === "edge-reveal" && snap.profile.hiddenCount > 0 && <ProfileHiddenChip count={snap.profile.hiddenCount} onOpen={openFromClick} />}
               {mode === "notice" && primary && (agentSession
                 ? <AgentNotice session={agentSession} now={now} perms={perms} onOpen={openFromClick} />
                 : peek

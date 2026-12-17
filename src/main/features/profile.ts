@@ -91,5 +91,6 @@ export function register(ctx: FeatureContext): void {
   ctx.handle("profile:dismissAftercare", (_e, id: unknown) => typeof id === "string" && id.length <= 80 && profileApi.dismissAftercare(id));
   ctx.handle("profile:settings", () => settings());
   ctx.handle("profile:setSettings", (_e, p: unknown) => patch(rec(p) as Partial<ProfileSettings>));
+  ctx.handle("profile:foreground", () => profileApi.foregroundExe());
   ctx.handle("profile:cycle", () => profileApi.cycle() ?? null);
 }

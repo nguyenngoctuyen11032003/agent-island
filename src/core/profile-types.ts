@@ -256,6 +256,7 @@ export const PROFILE_CHANNELS = [
   "dismissAftercare", // (id) → boolean
   "settings",       // () → ProfileSettings
   "setSettings",    // (Partial<ProfileSettings>) → ProfileSettings
+  "foreground",     // () → string  tên tiến trình tiền cảnh (chữ thường, bỏ .exe; rỗng nếu không biết)
   "cycle",          // () → ProfileSnapshot  (phím tắt: đặt hồ sơ kế tiếp trong 1 giờ; vòng lại về tự động)
 ] as const;
 export type ProfileChannel = (typeof PROFILE_CHANNELS)[number];

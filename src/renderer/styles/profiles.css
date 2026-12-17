@@ -161,3 +161,8 @@ button.prf-chip:hover { background: color-mix(in srgb, currentColor 20%, transpa
   .prf-badge-dot { forced-color-adjust: none; }
   .prf-s .prf-b, .prf-pop .prf-b { border: 1px solid ButtonText; }
 }
+
+/* Hồ sơ yên lặng: viên thuốc rảnh việc gần như tàng hình; rê chuột/tập trung bàn phím thì hiện lại (chạm mép trên thấy điều khiển). */
+.prf-ghost { opacity: 0.04; transition: opacity 160ms ease-out; }
+.prf-ghost:hover, .prf-ghost:focus-within { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .prf-ghost { transition: none; } }

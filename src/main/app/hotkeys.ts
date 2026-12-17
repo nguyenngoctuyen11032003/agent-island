@@ -1,6 +1,9 @@
 import { globalShortcut } from "electron";
 import { toggleLauncher } from "../launcher";
 import { safeSend } from "../integrate";
+import { profileApi } from "../modules/profile";
+import { fragmentOf } from "../settings-fragments";
+import profilesFragment from "../settings-fragments/profiles";
 import { ctx, launcherIndex, modOn } from "./context";
 import { openAssistant, openLive, openVoice, rendererUrl } from "./windows";
 
@@ -15,5 +18,6 @@ export function registerHotkeys() {
   reg(ctx.settings.hotkey, () => safeSend(ctx.island, "toggle"));
   if (modOn("assistant")) reg(ctx.settings.liveHotkey, openLive);
   reg(ctx.settings.launcherHotkey, () => { launcherIndex.resume(); void launcherIndex.refresh(); toggleLauncher(rendererUrl("launcher.html")); });
+  if (modOn("profile")) reg(fragmentOf(ctx.settings, profilesFragment).hotkey, () => { profileApi.cycle(); });
   if (modOn("assistant")) { reg(ctx.settings.assistantHotkey, openAssistant); reg(ctx.settings.voiceHotkey, openVoice); }
 }
