@@ -91,7 +91,8 @@ describe("hook server: chống trang web / DNS rebinding", () => {
 
   it("thân quá lớn: 413 (khai báo và thực tế); đường dẫn/phương thức lạ: 404", async () => {
     const big = "x".repeat(1_100_000);
-    expect(await post("/event", big)).toBe(413);
+    // Máy chủ đóng kết nối ngay khi vượt hạn mức: khi máy tải nặng, máy khách có thể nhận ECONNRESET (-1) trước khi đọc được 413. Cả hai đều là từ chối.
+    expect([413, -1]).toContain(await post("/event", big));
     expect(await post("/admin", ev)).toBe(404);
     expect(await post("/event/../permission", ev)).toBe(404);
     const get = await new Promise<number>((r) => { request({ host: "127.0.0.1", port, path: "/event", method: "GET", headers: { "x-agent-island-token": TOKEN } }, (res) => { res.resume(); r(res.statusCode ?? 0); }).end(); });

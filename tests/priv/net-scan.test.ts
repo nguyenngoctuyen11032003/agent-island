@@ -47,8 +47,8 @@ describe("mọi lệnh gọi mạng và miền trong src/main đều đã khai b
     expect(stale, "Miền đã khai báo nhưng không còn trong mã").toEqual([]);
   });
 
-  it("chỉ hai nơi được bind mọi giao diện (LAN): liên kết duyệt quyền cũ và chia sẻ Kệ, cả hai chỉ khi người dùng bấm", () => {
-    expect(found.filter((x) => x.prims.includes("wide-bind")).map((x) => x.f)).toEqual(["src/main/phone.ts", "src/main/shelf/share.ts"]);
+  it("chỉ một nơi được bind mọi giao diện (LAN): chia sẻ Kệ, chỉ khi người dùng bấm (PhoneLink cũ đã đổi sang nghe giao diện được truyền vào, M10)", () => {
+    expect(found.filter((x) => x.prims.includes("wide-bind")).map((x) => x.f)).toEqual(["src/main/shelf/share.ts"]);
   });
 
   it("mọi dòng tham chiếu trong khai báo là một dòng có thật của bảng", async () => {

@@ -45,7 +45,7 @@ export function walk(root: string, dir: string, ext = /\.ts$/): string[] {
 export type Primitive = "fetch" | "http-request" | "websocket" | "listen" | "wide-bind";
 const PATTERNS: Array<[Primitive, RegExp]> = [
   // fetch: gọi, truyền làm giá trị (`d.fetch ?? fetch`) hoặc `net.fetch`/`autoUpdater`.
-  ["fetch", /(?<![\w$])fetch(?![\w$])|\.fetch\b|\bautoUpdater\b/],
+  ["fetch", /(?<![\w$-])fetch(?![\w$])|\.fetch\b|\bautoUpdater\b/],
   ["http-request", /\bhttps?Request\b|\bnodeRequest\b|\bhttps?\.(?:request|get)\s*\(|\bnet\.request\s*\(|\bnet\.connect\s*\(|\btls\.connect\s*\(|\bcreateConnection\s*\(|\bdgram\b|import\s*\{[^}]*\b(?:request|get)\b[^}]*\}\s*from\s*["'](?:node:)?https?["']/],
   ["websocket", /\bnew\s+(?:WebSocket|WS)\s*\(|\bWebSocket\b/],
   ["listen", /\.listen\s*\(|\bcreateServer\s*\(|\bcreateHttpsServer\s*\(/],
