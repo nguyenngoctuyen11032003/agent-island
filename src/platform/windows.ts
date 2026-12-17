@@ -1,7 +1,7 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { join } from "node:path";
+import { dataDir } from "../main/paths";
 import type { FocusResult, FocusTarget } from "./index";
 
 /**
@@ -95,7 +95,7 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
 let scriptPath: string | undefined;
 function ensureScript(): string {
   if (scriptPath) return scriptPath;
-  const dir = join(homedir(), ".agent-island");
+  const dir = dataDir();
   mkdirSync(dir, { recursive: true });
   scriptPath = join(dir, "focus.ps1");
   writeFileSync(scriptPath, "\ufeff" + SCRIPT); // BOM để PowerShell 5.1 đọc UTF-8
