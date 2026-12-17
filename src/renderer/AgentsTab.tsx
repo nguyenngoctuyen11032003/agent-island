@@ -10,6 +10,7 @@ import { useT } from "./i18n";
 import { AgentAvatar, Icon } from "./icons";
 import { EmptyState } from "./design";
 import type { TurnSummary } from "../core/agent-types";
+import { cutEnded } from "./agents/ended-cut";
 import { launchText, type LaunchRes } from "./agents/launch-msg";
 import { focusMessage } from "./agents/focus";
 import { RosterPanel, useRoster } from "./agents/roster";
@@ -73,6 +74,7 @@ export function AgentsTabView({ snap, now, setToast, detailId, setDetailId, agen
   const roster = useRoster(snap);
   const { lang, te } = useTe();
   const [showEnded, setShowEnded] = useState(false);
+  const [endedPages, setEndedPages] = useState(1);
   const prefs = useMemo(() => readPrefs(snap.settings.features), [snap.settings.features]);
   // Lựa chọn hiển thị đổi ngay (lạc quan) rồi mới lưu; cài đặt thật đổi (từ Cài đặt/phiên khác) thì bỏ lựa chọn cục bộ.
   const [view, setView] = useState<{ groupByProject?: boolean; onlyNeedsMe?: boolean }>({});
@@ -134,7 +136,7 @@ export function AgentsTabView({ snap, now, setToast, detailId, setDetailId, agen
             <>
               <button className="link right" onClick={() => window.island.invoke("history:clear")}>{t("clearHistory")}</button>
               <ul className="rows">
-                {model.ended.map((r) => (
+                {cutEnded(model.ended, endedPages).shown.map((r) => (
                   <li key={r.s.id} className="row agent-row ended ax-ended" tabIndex={0} onClick={() => setDetailId(r.s.id)} onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); setDetailId(r.s.id); } }}>
                     <AgentAvatar state="ended" label={t("ended")} source={r.s.source} />
                     <div className="grow"><div className="title"><span className="nm">{r.name}</span><RowChips row={r} showAgent={model.mixedAgents} te={te} /></div><div className="sub sens">{r.s.taskTitle ?? r.s.title ?? "—"}</div></div>
@@ -142,6 +144,7 @@ export function AgentsTabView({ snap, now, setToast, detailId, setDetailId, agen
                   </li>
                 ))}
               </ul>
+              {cutEnded(model.ended, endedPages).rest > 0 && <button type="button" className="link right" onClick={() => setEndedPages((n) => n + 1)}>{te("showMoreEnded", { n: cutEnded(model.ended, endedPages).rest })}</button>}
             </>
           )}
         </div>
