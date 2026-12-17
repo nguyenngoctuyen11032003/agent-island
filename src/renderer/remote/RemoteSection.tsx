@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "reac
 import type { RemoteEnv, RemoteKind } from "../../core/agent-types";
 import { MAX_REMOTE_ENVS } from "../../core/agent-types";
 import type { ListenerStatus, RemoteStatus, WslNetworking } from "../../core/remote-env";
+import { EmptyState, ErrorState, Skeleton } from "../design";
 import type { Lang } from "../i18n";
 import { ConfirmButton, Group, Row, Toggle } from "../settings-ui";
 import { remoteClient, type RemoteClient } from "./client";
@@ -161,10 +162,8 @@ export function RemoteSectionView(p: RemoteSectionViewProps) {
         </Row>
         <div className="rmt-body">
           <p className="rmt-hint" id="rmt-title">{t("intro")}</p>
-          {ui.load === "loading" && <p className="rmt-hint" role="status">{t("loading")}</p>}
-          {ui.load === "error" && (
-            <p className="rmt-err" role="alert">{t("loadError")} <button type="button" className="rmt-b" onClick={p.onRefresh}>{t("retry")}</button></p>
-          )}
+          {ui.load === "loading" && <div className="rmt-state"><Skeleton rows={3} label={t("loading")} /></div>}
+          {ui.load === "error" && <div className="rmt-state"><ErrorState title={t("loadError")} fix={t("loadErrorFix")} retryLabel={t("retry")} onRetry={p.onRefresh} /></div>}
           {ui.status && (
             <>
               <WslInfo t={t} st={ui.status} />
@@ -181,7 +180,7 @@ export function RemoteSectionView(p: RemoteSectionViewProps) {
           )}
           {ui.created && <SecretPanel lang={p.lang} secret={ui.created} onCopy={p.onCopy} onClose={p.onDismissCreated} />}
           <h4>{t("envsTitle")}</h4>
-          {ui.envs.length === 0 ? <p className="rmt-hint">{t("envsEmpty")}</p> : (
+          {ui.envs.length === 0 ? <div className="rmt-state"><EmptyState icon="link" title={t("envsEmpty")} hint={t("envsEmptyHint")} /></div> : (
             <ul className="rmt-list" aria-label={t("envsTitle")}>
               {ui.envs.map((e) => <EnvRow key={e.id} env={e} t={t} now={p.now} onRevoke={p.onRevoke} />)}
             </ul>

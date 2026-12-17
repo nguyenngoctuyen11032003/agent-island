@@ -2,6 +2,7 @@ import { useEffect, useMemo, useReducer, useRef, type Dispatch, type KeyboardEve
 import type { AlwaysChoice } from "../../core/agent-types";
 import type { SessionView } from "../../core/types";
 import { PermCard } from "../Notice";
+import { Icon } from "../icons";
 import { useTq, type Tq } from "./i18n";
 import {
   clock, currentIndex, eligibleFor, expiryState, initialUi, onQueueKey, PERM_BATCH_MIN, reduceUi, remainingMs, runBatch, showBatch, sortQueue, waited,
@@ -98,8 +99,8 @@ export function PermQueueView(p: PermQueueViewProps) {
         <span className="pq-who pq-clip" title={sessionName(sessions, cur.sessionId, t)}>{sessionName(sessions, cur.sessionId, t)}</span>
         {n > 1 && (
           <div className="pq-nav" role="group" aria-label={t("navGroup")} title={t("navHint")}>
-            <button type="button" className="pq-navbtn" aria-label={t("prev")} disabled={i === 0} onClick={(e) => { e.stopPropagation(); dispatch({ type: "nav", to: "prev", perms: queue }); }}>‹</button>
-            <button type="button" className="pq-navbtn" aria-label={t("next")} disabled={i === n - 1} onClick={(e) => { e.stopPropagation(); dispatch({ type: "nav", to: "next", perms: queue }); }}>›</button>
+            <button type="button" className="pq-navbtn" aria-label={t("prev")} disabled={i === 0} title={t("prev")} onClick={(e) => { e.stopPropagation(); dispatch({ type: "nav", to: "prev", perms: queue }); }}><span className="pq-nav-prev" aria-hidden="true"><Icon name="chev" size={16} /></span></button>
+            <button type="button" className="pq-navbtn" aria-label={t("next")} disabled={i === n - 1} title={t("next")} onClick={(e) => { e.stopPropagation(); dispatch({ type: "nav", to: "next", perms: queue }); }}><Icon name="chev" size={16} /></button>
           </div>
         )}
       </header>
