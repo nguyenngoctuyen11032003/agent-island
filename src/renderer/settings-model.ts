@@ -142,13 +142,15 @@ export function pageEntry(page: string, label: string, groupName: string, extraK
   return { id: `page:${page}`, page, label, section: groupName, keywords: [...(PAGE_KEYWORDS[page] ?? []), ...extraKeywords], advanced };
 }
 
-/** Mục từ `cfg:sections` (ui-cfg): nhãn + từ khóa do main cung cấp; chỉ nhận mục có trang tương ứng. */
-export function sectionEntries(sections: readonly SettingsSection[], pageIds: ReadonlySet<string>, pageOfSection: (id: string) => string | undefined = (id) => id): SearchEntry[] {
-  const out: SearchEntry[] = [];
+/**
+ * Từ khóa bổ sung cho từng trang từ `cfg:sections` (ui-cfg): nhãn + từ khóa của mục có id TRÙNG id trang được gộp vào mục trang
+ * (không tạo kết quả trùng). Mục không có trang tương ứng bị bỏ qua.
+ */
+export function sectionKeywords(sections: readonly SettingsSection[], pageIds: ReadonlySet<string>): Map<string, string[]> {
+  const out = new Map<string, string[]>();
   for (const s of sections) {
-    const page = pageOfSection(s.id);
-    if (!page || !pageIds.has(page)) continue;
-    out.push({ id: `cfg:${s.id}`, page, label: s.label, keywords: s.keywords, advanced: s.advanced });
+    if (!pageIds.has(s.id)) continue;
+    out.set(s.id, [s.label, ...(Array.isArray(s.keywords) ? s.keywords : [])]);
   }
   return out;
 }

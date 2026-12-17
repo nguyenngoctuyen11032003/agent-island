@@ -14,13 +14,13 @@ import { SETTINGS_TABS } from "./settings-tabs";
 import { FeatureBoundary } from "./FeatureBoundary";
 import type { SettingsTabProps } from "./settings-tabs/types";
 import { MicSelect, MicTest } from "./MicTest";
-import { Button, EmptyState, ErrorState, Skeleton } from "./design";
+import { EmptyState, ErrorState, Skeleton } from "./design";
 import { ResetAllSheet, SearchBox, SearchResults } from "./settings-chrome";
 import { cfgApi, cfgErrKind, downloadText, exportFileName, IMPORT_MAX_BYTES, resetFlowReducer, runResetAll, type ResetFlow } from "./settings-cfg";
 import { CORE_DEFAULTS, fmtDefault, fmtHotkeyDefault, type DefaultKey } from "./settings-defaults";
 import { FALLBACK_HUE, MOD_HUES, PAGE_HUES, type Hue } from "./settings-hues";
 import { groupLabel, st, type SKey } from "./settings-i18n";
-import { collectEntries, groupOf, navGroups, pageEntry, parseAnchor, readAdvanced, resolveScheme, sectionEntries, textScaleOf, writeAdvanced } from "./settings-model";
+import { collectEntries, groupOf, navGroups, pageEntry, parseAnchor, readAdvanced, resolveScheme, sectionKeywords, textScaleOf, writeAdvanced } from "./settings-model";
 import { searchSettings, type SearchEntry, type SearchHit } from "./settings-ui-search";
 import { themeOf } from "./themes";
 import logoUrl from "./logo.png";
@@ -520,14 +520,14 @@ export function Settings() {
     backup: (
       <>
         <Group title={ts("backup.group")}>
-          <Row title={ts("backup.export")} kw="export|json|backup" desc={ts("backup.exportDesc")}><Button size="sm" variant="secondary" disabled={!cfgOn || !!busy} loading={busy === "export"} onClick={() => void doExport()}>{ts("backup.exportBtn")}</Button></Row>
+          <Row title={ts("backup.export")} kw="export|json|backup" desc={ts("backup.exportDesc")}><button disabled={!cfgOn || !!busy} aria-busy={busy === "export" || undefined} onClick={() => void doExport()}>{busy === "export" ? working : ts("backup.exportBtn")}</button></Row>
           <Row title={ts("backup.import")} kw="import|json|restore" desc={ts("backup.importDesc")}>
-            <Button size="sm" variant="secondary" disabled={!cfgOn || !!busy} loading={busy === "import"} onClick={() => fileRef.current?.click()}>{ts("backup.importBtn")}</Button>
+            <button disabled={!cfgOn || !!busy} aria-busy={busy === "import" || undefined} onClick={() => fileRef.current?.click()}>{busy === "import" ? working : ts("backup.importBtn")}</button>
           </Row>
           {!cfgOn && <Row note title={ts("backup.unsupported")} />}
         </Group>
         <Group title={ts("reset.all")}>
-          <Row title={ts("reset.all")} kw="reset|factory|mac dinh" desc={ts("reset.allDesc")}><Button size="sm" variant="danger" disabled={!cfgOn || !!busy} onClick={() => flowDispatch({ type: "open" })}>{ts("reset.all")}</Button></Row>
+          <Row title={ts("reset.all")} kw="reset|factory|mac dinh" desc={ts("reset.allDesc")}><button className="danger" disabled={!cfgOn || !!busy} onClick={() => flowDispatch({ type: "open" })}>{ts("reset.all")}</button></Row>
         </Group>
       </>
     ),
@@ -552,9 +552,9 @@ export function Settings() {
   const navOf = (id: string) => NAV.find((n) => n.id === id);
   const pageLabel = (id: string) => navOf(id)?.[L] ?? id;
   const buildIndex = (): SearchEntry[] => {
-    const out: SearchEntry[] = NAV.map((n) => pageEntry(n.id, n[L], groupLabel(L, n.group), [n.vi, n.en]));
+    const extra = sectionKeywords(sections ?? [], new Set(NAV.map((n) => n.id)));
+    const out: SearchEntry[] = NAV.map((n) => pageEntry(n.id, n[L], groupLabel(L, n.group), [n.vi, n.en, ...(extra.get(n.id) ?? [])]));
     for (const id of Object.keys(pages)) out.push(...collectEntries(pages[id as CorePage], id, { Row, Group }));
-    out.push(...sectionEntries(sections ?? [], new Set(NAV.map((n) => n.id))));
     return out;
   };
   const result = searching ? searchSettings(buildIndex(), query, { advanced }) : { hits: [], hiddenAdvanced: 0 };
@@ -582,12 +582,12 @@ export function Settings() {
         </div>
       </aside>
       <main className="pane" ref={pane}>
-        <div className="pane-top">
+        <div className="pane-top"><div className="pane-top-in">
           <SearchBox lang={L} inputRef={searchRef} value={query} onQuery={setQuery}
             onEnter={() => { const h = result.hits[0]; if (h) pick(h); }}
             onDown={() => pane.current?.querySelector<HTMLButtonElement>("button.sx-hit")?.focus()} />
           {msg && <div className="msg" role="status"><span className="msg-t">{msg}</span><button type="button" className="msg-x" aria-label={ts("msg.dismiss")} title={ts("msg.dismiss")} onClick={() => setMsg("")}><Icon name="x" size={12} /></button></div>}
-        </div>
+        </div></div>
         {searching ? (
           <SearchResults lang={L} query={query} result={result} crumb={crumb} onPick={pick} onShowAdvanced={() => setAdvanced(true)} backToInput={() => searchRef.current?.focus()} />
         ) : (

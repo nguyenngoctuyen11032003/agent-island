@@ -1,7 +1,7 @@
 import { createElement as h, Fragment } from "react";
 import { describe, expect, it } from "vitest";
 import { SETTINGS_GROUPS } from "../../src/core/m7-types";
-import { ADVANCED_KEY, GROUP_OF_PAGE, PAGE_KEYWORDS, PAGE_ORDER, collectEntries, groupOf, navGroups, nodeText, pageEntry, parseAnchor, readAdvanced, resolveScheme, sectionEntries, textScaleOf, writeAdvanced } from "../../src/renderer/settings-model";
+import { ADVANCED_KEY, GROUP_OF_PAGE, PAGE_KEYWORDS, PAGE_ORDER, collectEntries, groupOf, navGroups, nodeText, pageEntry, parseAnchor, readAdvanced, resolveScheme, sectionKeywords, textScaleOf, writeAdvanced } from "../../src/renderer/settings-model";
 import { Group, Row } from "../../src/renderer/settings-ui";
 import { searchSettings } from "../../src/renderer/settings-ui-search";
 
@@ -102,14 +102,17 @@ describe("chỉ mục tìm kiếm từ cây React", () => {
   });
 });
 
-describe("mục mức trang và mục từ cfg:sections", () => {
+describe("mục mức trang và từ khóa từ cfg:sections", () => {
   it("pageEntry mang từ khóa vi+en của trang", () => {
     const e = pageEntry("hotkeys", "Phím tắt", "Phím tắt");
     expect(searchSettings([e], "shortcut").hits).toHaveLength(1);
     expect(searchSettings([e], "ban phim").hits).toHaveLength(1);
   });
-  it("sectionEntries chỉ nhận mục có trang tương ứng", () => {
-    const out = sectionEntries([{ id: "calendar", label: "Lịch", keywords: ["ical"] }, { id: "ghost", label: "Ma", keywords: [] }, { id: "net", label: "Mạng", keywords: [], advanced: true }], new Set(["calendar", "advanced"]), (id) => (id === "net" ? "advanced" : id));
-    expect(out.map((e) => [e.id, e.page, e.advanced])).toEqual([["cfg:calendar", "calendar", undefined], ["cfg:net", "advanced", true]]);
+  it("sectionKeywords chỉ nhận mục trùng id trang (không tạo kết quả trùng)", () => {
+    const m = sectionKeywords([{ id: "calendar", label: "Lịch", keywords: ["ical"] }, { id: "ghost", label: "Ma", keywords: [] }], new Set(["calendar", "advanced"]));
+    expect([...m.keys()]).toEqual(["calendar"]);
+    expect(m.get("calendar")).toEqual(["Lịch", "ical"]);
+    const e = pageEntry("calendar", "Lịch", "Lịch", m.get("calendar"));
+    expect(searchSettings([e], "ical").hits).toHaveLength(1);
   });
 });
