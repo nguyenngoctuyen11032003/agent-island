@@ -5,10 +5,15 @@ import * as calendar from "./calendar";
 import * as codex from "./codex";
 import * as controls from "./controls";
 import * as ent from "./ent";
+import * as cfg from "./cfg";
 import * as inbox from "./inbox";
+import * as input from "./input";
 import * as mediaExtras from "./media-extras";
 import * as notifications from "./notifications";
+import * as onb from "./onb";
+import * as pair from "./pair";
 import * as peeks from "./peeks";
+import * as place from "./place";
 import * as perm from "./perm";
 import * as profile from "./profile";
 import * as providers from "./providers";
@@ -35,4 +40,9 @@ export const FEATURES: readonly FeatureDef[] = [
   { id: "adapters", prefixes: ["adapters:"], register: adapters.register }, // M6
   { id: "remote", prefixes: ["remote:"], register: remote.register }, // M6
   { id: "agentx", prefixes: ["agentx:"], register: agentx.register }, // M6
+  { id: "input", prefixes: ["input:"], register: input.register }, // M7
+  { id: "place", prefixes: ["place:"], register: place.register }, // M7
+  { id: "cfg", prefixes: ["cfg:"], register: cfg.register }, // M7
+  { id: "pair", prefixes: ["pair:"], register: pair.register }, // M7
+  { id: "onb", prefixes: ["onb:"], register: onb.register }, // M7
 ];

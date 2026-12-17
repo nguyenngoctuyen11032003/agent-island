@@ -7,7 +7,6 @@ import { PermissionBroker } from "../permissions";
 import { DATA_DIR } from "../paths";
 import { loadSettings, type Settings } from "../settings";
 import { SessionStore } from "../store";
-import { PhoneLink } from "../phone";
 import { LauncherIndex } from "../launcher-index";
 import { ChatStore } from "../chat-store";
 import { Shelf } from "../shelf";
@@ -55,7 +54,6 @@ export const modOn = (id: string) => ctx.settings.modules[id] !== false;
 
 export const store = new SessionStore();
 export const broker = new PermissionBroker();
-export const phone = new PhoneLink({ list: () => broker.list(), decide: (id, d, o) => broker.decide(id, d, o) }, () => ctx.settings.approveFromIsland && modOn("agents"), undefined, { allowDanger: () => (ctx.settings.features.agents as { phone?: { allowDanger?: boolean } } | undefined)?.phone?.allowDanger === true });
 export const launcherIndex = new LauncherIndex();
 export const chatStore = new ChatStore(join(DATA_DIR, "conversations.json"));
 export const shelf = new Shelf(join(DATA_DIR, "shelf.json"));

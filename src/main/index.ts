@@ -23,7 +23,7 @@ import { inboxTap } from "./modules/inbox";
 import { alive, applyCodexExtras, cleanArgv, safeSend } from "./integrate";
 import { isPowerSaving, onPowerSaving } from "./power";
 import { stopWindowsShare } from "./share-windows";
-import { broker, chatStore, contextAtBySession, contextBySession, ctx, dnd, launcherIndex, log, modOn, mods, phone, settingsListeners, shelf, store, usageTracker } from "./app/context";
+import { broker, chatStore, contextAtBySession, contextBySession, ctx, dnd, launcherIndex, log, modOn, mods, settingsListeners, shelf, store, usageTracker } from "./app/context";
 import { initModules } from "./app/modules";
 import { applyEnvelope, pushState } from "./app/snapshot";
 import { agentsSettings, hub, initAgentsHub } from "./app/agents-hub";
@@ -94,7 +94,6 @@ async function boot() {
   };
   broker.onChange = pushState;
   shelf.onChange = pushState;
-  phone.onChange = pushState;
 
   initAgentsHub({ pushState, broadcast: (ch, d) => { for (const w of BrowserWindow.getAllWindows()) safeSend(w, ch, d); }, applySettings });
   const handlers: ServerHandlers = {
@@ -245,4 +244,4 @@ async function boot() {
 
 if (gotLock) void app.whenReady().then(boot).then(() => setTimeout(prewarmFocus, 4000));
 app.on("window-all-closed", () => { /* chạy nền với tray */ });
-app.on("before-quit", () => { ctx.fullscreenWatch?.stop(); mods.doubleCtrl.stop(); stopFocus(); mods.ttsMod.stop(); chatStore.flush(); if (!ctx.settings.shelfKeep) shelf.clear(); shelf.stop(); stopWindowsShare(); launcherIndex.clear(); phone.stop(); broker.releaseAll(); hub.perm?.rules.flush(); store.flush(); globalShortcut.unregisterAll(); mods.voiceMod.stop(); void mods.host.stopAll(); });
+app.on("before-quit", () => { ctx.fullscreenWatch?.stop(); mods.doubleCtrl.stop(); stopFocus(); mods.ttsMod.stop(); chatStore.flush(); if (!ctx.settings.shelfKeep) shelf.clear(); shelf.stop(); stopWindowsShare(); launcherIndex.clear(); broker.releaseAll(); hub.perm?.rules.flush(); store.flush(); globalShortcut.unregisterAll(); mods.voiceMod.stop(); void mods.host.stopAll(); });

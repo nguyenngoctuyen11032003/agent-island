@@ -5,10 +5,10 @@ import { launchAgent, type LaunchAgent } from "../launch";
 import { buildResults, hideLauncher, runItem, setLast } from "../launcher";
 import { shareWithWindows } from "../share-windows";
 import { alive } from "../integrate";
-import { ctx, launcherIndex, modOn, mods, phone, shelf, store } from "./context";
+import { ctx, launcherIndex, modOn, mods, shelf, store } from "./context";
 import { createTrayIcon } from "./tray";
 
-/** IPC kệ tệp, launcher, điện thoại, mở liên kết: shelf:*, launcher:*, phone:*, agent:launch, open:*. */
+/** IPC kệ tệp, launcher, điện thoại, mở liên kết: shelf:*, launcher:*, agent:launch, open:*. */
 export function registerShelfIpc() {
   const h = ipcMain.handle.bind(ipcMain);
   const fileIcons = new Map<string, Electron.NativeImage>();
@@ -53,12 +53,6 @@ export function registerShelfIpc() {
     return r;
   });
   h("launcher:hide", () => hideLauncher());
-  h("phone:start", async () => {
-    try { const i = await phone.start(ctx.settings.language === "vi"); return { ok: true, ...i }; }
-    catch (e) { return { ok: false, message: (e as Error).message }; }
-  });
-  h("phone:stop", () => { phone.stop(); return true; });
-  h("phone:status", () => phone.info);
   h("agent:launch", (_e, agent: LaunchAgent, task: string) => launchAgent(agent, task, store.all()));
   h("open:data", () => shell.openPath(DATA_DIR));
   // Chỉ mở URL web (trình duyệt) hoặc HIỆN file trong thư mục: không bao giờ chạy file do agent chỉ định.

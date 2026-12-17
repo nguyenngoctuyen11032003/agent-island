@@ -1,6 +1,8 @@
 import { useMemo } from "react";
 import { DEFAULT_AGENTS_SETTINGS, RULE_EXPIRIES, type AgentsSettings, type RuleScopeKind } from "../../core/agent-types";
+import type { PairingSettings } from "../../core/m7-types";
 import { AdaptersSection } from "../adapters";
+import { PhoneSection } from "../PhoneSection";
 import type { Key } from "../i18n";
 import { PermSettings } from "../perm";
 import { RemoteSection } from "../remote";
@@ -60,9 +62,7 @@ function AgentsSettingsPage(p: SettingsTabProps) {
       <Group title={k("sessionsTitle")}>
         <Row title={k("hideOlder")} desc={k("hideOlderD")}><Num v={a.sessions.hideOlderHours} min={0} max={720} unit={k("hours")} set={(n) => save({ sessions: { ...a.sessions, hideOlderHours: n } })} /></Row>
       </Group>
-      <Group title={k("phoneTitle")}>
-        <Row title={k("phoneDanger")} desc={k("phoneDangerD")}><Toggle on={a.phone.allowDanger} onChange={(v) => save({ phone: { allowDanger: v } })} label="phoneDanger" /></Row>
-      </Group>
+      <PhoneSection vi={lang === "vi"} enabled={!!settings.approveFromIsland} settings={settings.features?.pairing as Partial<PairingSettings> | undefined} onSettings={(patch) => setFeature("pairing", patch)} />
       <AdaptersSection lang={lang} enabled={a.adapters} onToggle={(id, on) => save({ adapters: { ...a.adapters, [id]: on } })} />
       <RemoteSection lang={lang} settings={a.remote} save={(patch) => save({ remote: { ...a.remote, ...patch } })} />
     </>
