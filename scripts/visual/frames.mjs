@@ -66,7 +66,7 @@ async function main() {
         if (phase === "pill->expanded") {
           await mouse(c, "mouseMoved", x, y); await mouse(c, "mousePressed", x, y); await mouse(c, "mouseReleased", x, y);
         } else {
-          await c.eval("[...document.querySelectorAll('nav.dock .dock-btn')].pop()?.click()"); // bỏ ghim
+          await c.eval("[...document.querySelectorAll('.dock .dock-btn')].pop()?.click()"); // bỏ ghim
           await mouse(c, "mouseMoved", 5, 780);
         }
         await sleep(phase === "pill->expanded" ? 1300 : 1700);

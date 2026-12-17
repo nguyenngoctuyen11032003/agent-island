@@ -15,21 +15,7 @@
     "src/renderer/MediaTab.tsx": {
       "♪": 1
     },
-    "src/renderer/Onboarding.tsx": {
-      "✓": 6
-    },
-    "src/renderer/Settings.tsx": {
-      "✓": 4
-    },
-    "src/renderer/TabsEditor.tsx": {
-      "↑": 1,
-      "↓": 1
-    },
-    "src/renderer/Timeline.tsx": {
-      "↗": 1
-    },
     "src/renderer/ToolsTab.tsx": {
-      "↵": 1,
       "↻": 1
     },
     "src/renderer/assistant/auto-model.ts": {
@@ -51,19 +37,6 @@
     },
     "src/renderer/media-extras/LyricsPanel.tsx": {
       "♪": 1
-    },
-    "src/renderer/permq/PermParts.tsx": {
-      "⚠": 1
-    },
-    "src/renderer/settings-tabs/assistant.tsx": {
-      "✕": 1
-    },
-    "src/renderer/settings-tabs/codex.tsx": {
-      "⚠": 1,
-      "✓": 1
-    },
-    "src/renderer/settings-tabs/notifications.tsx": {
-      "✓": 1
     },
     "src/renderer/styles/calendar-m3.css": {
       "⌄": 1

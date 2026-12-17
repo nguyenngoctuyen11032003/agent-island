@@ -71,7 +71,8 @@ describe("luật mở cổng", () => {
     expect(s.codeExpiresAt).toBeGreaterThan(core.clock);
     expect(s.url).toBe(`https://127.0.0.1:${portOf(c)}/`);
     expect(await get(portOf(c))).toBe(200);
-    expect(core.logs.some((l) => l.kind === "pair-start")).toBe(true);
+    // pair-start do lõi ghi (createPairingCore.startPairing); controller không ghi trùng.
+    expect(core.logs.filter((l) => l.kind === "pair-start")).toHaveLength(0);
     expect(changes()).toBeGreaterThan(0);
     const port = portOf(c);
     await c.cancelPairing();
@@ -99,7 +100,8 @@ describe("luật mở cổng", () => {
     expect(await c.revoke(dev.id)).toBe(true);
     expect(c.status().listening).toBe(false);
     await expect(get(port)).rejects.toThrow();
-    expect(core.logs.some((l) => l.kind === "revoke" && l.deviceId === dev.id)).toBe(true);
+    // revoke do lõi ghi (core.revoke); controller không ghi trùng.
+    expect(core.logs.filter((l) => l.kind === "revoke")).toHaveLength(0);
   });
   it("còn thiết bị khác thì thu hồi một thiết bị không đóng cổng", async () => {
     const { c, core } = make();

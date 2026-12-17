@@ -2,8 +2,8 @@
  * Điều khiển vòng đời kênh điện thoại: gắn lõi ghép đôi + TLS + mạng + máy chủ, và là chỗ `pair:*` nối vào.
  * Quy tắc mở cổng (Prompt 14.3): chỉ nghe khi đã bật + có TLS + có giao diện hợp lệ + (có thiết bị đã ghép HOẶC phiên ghép đang mở).
  *
- * Nhật ký: tầng này và server.ts ghi `pair-start`, `pair-ok`, `pair-fail`, `connect`, `decide`, `revoke`, `lockout`, `reject` qua `core.log`.
- * Lõi (`core.redeem/authenticate/revoke…`) KHÔNG nên tự ghi cùng các loại đó (sẽ trùng).
+ * Nhật ký: lõi (`createPairingCore`) tự ghi `pair-start`, `pair-ok`, `pair-fail`, `connect`, `revoke`, `lockout`, `reject`; server.ts chỉ ghi
+ * thêm `decide` và các `reject`/`lockout` của tầng truyền tải (Host/Origin/nguồn ngoài/quá nhiều yêu cầu lỗi). Không ghi trùng loại lõi đã ghi.
  */
 import type { NetIface, PairingCoreApi, PairingLogEntry, PairingSettings, PairStatus, PhoneDevice } from "../../core/m7-types";
 import { PAIR_CHANNELS } from "../../core/m7-types";
@@ -198,7 +198,6 @@ export function createPairController(deps: PairControllerDeps): PairController {
       if (why) return { ok: false, reason: why, status: status() };
       const now = clock();
       core.startPairing(now);
-      try { core.log({ at: now, kind: "pair-start" }); } catch { /* bỏ qua */ }
       await refresh();
       if (!server?.listening) {
         core.cancelPairing();
@@ -221,7 +220,6 @@ export function createPairController(deps: PairControllerDeps): PairController {
       const ok = core.revoke(id);
       // Đóng NGAY mọi kết nối của thiết bị, rồi mới tính chuyện tắt cổng.
       server?.closeDevices([id]);
-      if (ok) { try { core.log({ at: clock(), kind: "revoke", deviceId: id }); } catch { /* bỏ qua */ } }
       await refresh();
       return ok;
     },
@@ -229,7 +227,6 @@ export function createPairController(deps: PairControllerDeps): PairController {
     async revokeAll() {
       const ids = core.revokeAll();
       server?.closeDevices(ids);
-      for (const id of ids) { try { core.log({ at: clock(), kind: "revoke", deviceId: id }); } catch { /* bỏ qua */ } }
       await refresh();
       return ids;
     },

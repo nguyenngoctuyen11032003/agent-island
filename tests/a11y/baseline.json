@@ -4,7 +4,7 @@
     "a": 0,
     "b": 0,
     "c": 13,
-    "d": 11
+    "d": 10
   },
   "files": {
     "src/renderer/AgentsTab.tsx": {
@@ -35,7 +35,7 @@
       "a": 0,
       "b": 0,
       "c": 2,
-      "d": 1
+      "d": 0
     },
     "src/renderer/Settings.tsx": {
       "a": 0,

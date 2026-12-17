@@ -93,7 +93,8 @@ describe("ghép đôi", () => {
     const dev = await pair(h);
     await h.call("GET", "/perms", { headers: h.auth(dev) });
     expect(JSON.stringify(h.core.logs)).not.toContain(dev.secret);
-    expect(h.core.logs.map((l) => l.kind)).toEqual(expect.arrayContaining(["pair-ok", "connect"]));
+    // pair-ok/connect do lõi ghi; server chỉ ghi decide + reject/lockout của tầng truyền tải (không trùng).
+    expect(h.core.logs.map((l) => l.kind)).not.toEqual(expect.arrayContaining(["pair-ok", "connect"]));
   });
 });
 

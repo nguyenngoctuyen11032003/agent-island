@@ -138,24 +138,24 @@ async function islandScenes(app, lang) {
     let calm = 0;
     for (let i = 0; i < 150 && calm < 20; i++) { calm = (await c.eval("!!document.querySelector('.island.pill')")) ? calm + 1 : 0; await sleep(100); }
     await clickIsland(c);
-    await waitFor(c, "!!document.querySelector('.island.expanded nav.dock')", 10_000, "island bung ra");
+    await waitFor(c, "!!document.querySelector('.island.expanded .dock')", 10_000, "island bung ra");
     // Nếu mở thẳng vào một trang con (không phải trang chủ) thì quay về trang chủ.
     if (await c.eval("!!document.querySelector('.island .vhead')")) { await c.eval("document.querySelector('.island .vhead button')?.click()"); await waitFor(c, "!document.querySelector('.island .vhead')", 5000, "về trang chủ"); }
     await sleep(600);
     await grab("expanded-home", "Bung ra, trang chủ");
-    const tabs = JSON.parse(await c.eval("JSON.stringify([...document.querySelectorAll('nav.dock .dock-btn')].map((b) => b.getAttribute('aria-label')))"));
+    const tabs = JSON.parse(await c.eval("JSON.stringify([...document.querySelectorAll('.dock .dock-btn')].map((b) => b.getAttribute('aria-label')))"));
     const tabCount = Math.max(0, tabs.length - 2); // hai nút cuối: Cài đặt và Ghim
     for (let i = 0; i < tabCount; i++) {
       const id = `${lang}/tab-${String(i + 1).padStart(2, "0")}`;
       if (!wanted(id)) continue;
-      await c.eval(`document.querySelectorAll('nav.dock .dock-btn')[${i}].click()`);
+      await c.eval(`document.querySelectorAll('.dock .dock-btn')[${i}].click()`);
       await sleep(900);
       await grab(`tab-${String(i + 1).padStart(2, "0")}`, `Tab dock: ${tabs[i]}`);
       await c.eval("document.querySelector('.island .vhead button')?.click()"); // về trang chủ
       await sleep(400);
     }
     // Thu lại: bấm nút Ghim.
-    await c.eval("[...document.querySelectorAll('nav.dock .dock-btn')].pop()?.click()");
+    await c.eval("[...document.querySelectorAll('.dock .dock-btn')].pop()?.click()");
     await mouse(c, "mouseMoved", 5, 700);
     await waitFor(c, "!document.querySelector('.island.expanded')", 10_000, "island thu lại");
   } finally { c.close(); }

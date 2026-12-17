@@ -229,12 +229,10 @@ export function createPhoneServer(opts: PhoneServerOptions): PhoneServer {
     const dev = core.authenticate(id, m[1]!, remote, now);
     if (!dev) {
       bad.hit(remote, now, limits.badPerMinute);
-      log({ kind: "reject", remote, deviceId: id.slice(0, 64), detail: "xác thực thất bại hoặc đã thu hồi" }, `authfail|${remote}|${id}`, 30_000);
       fail(res, 401, "auth", {}, true);
       return null;
     }
     bindSocket(req.socket, dev.id);
-    log({ kind: "connect", remote, deviceId: dev.id, deviceName: dev.name }, `connect|${dev.id}`, 10 * 60_000);
     return dev;
   }
 
@@ -262,14 +260,13 @@ export function createPhoneServer(opts: PhoneServerOptions): PhoneServer {
       if (!/^\d{6}$/.test(code)) { bad.hit(remote, now, limits.badPerMinute); return fail(res, 400, "bad-code"); }
       const r = core.redeem(code, remote, name || undefined, now);
       if (r.ok) {
-        log({ kind: "pair-ok", remote, deviceId: r.device.id, deviceName: r.device.name });
+        // pair-ok / pair-fail / connect / reject do lõi ghi (core.redeem/authenticate): server không ghi lại để khỏi trùng dòng.
         // Bí mật chỉ đi trong phản hồi NÀY, không bao giờ được ghi vào nhật ký.
         json(res, 200, { deviceId: r.device.id, secret: r.secret, name: r.device.name });
         try { opts.onPaired?.(r.device.id); } catch { /* không quan trọng */ }
         return;
       }
       bad.hit(remote, now, limits.badPerMinute);
-      log({ kind: "pair-fail", remote, detail: r.reason }, `pairfail|${remote}`, 5000);
       if (r.reason === "locked") log({ kind: "lockout", remote }, `lock|${remote}`, 60_000);
       const status = r.reason === "locked" ? 429 : r.reason === "expired" ? 410 : r.reason === "no-pairing" ? 409 : 403;
       return fail(res, status, r.reason, r.lockedUntil ? { lockedUntil: r.lockedUntil } : {});
