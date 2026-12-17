@@ -60,6 +60,8 @@ jobs:
           url="https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/Agent-Island-Setup-${version}.exe"
           node scripts/make-update-manifest.mjs --file "$installer" --version "$version" --url "$url" \
             --notes "docs/releases/${GITHUB_REF_NAME}.md" --out release/latest.json
+          # Chốt chặn: đã điền UPDATE_PUBLIC_KEY mà latest.json thiếu/sai chữ ký thì DỪNG, không phát hành bản mọi app sẽ từ chối.
+          node scripts/release-check.mjs --manifest release/latest.json
           {
             cat "docs/releases/${GITHUB_REF_NAME}.md"
             printf '\n---\n'
@@ -70,7 +72,9 @@ jobs:
               printf '**Bản CHƯA ký số (Authenticode).** Windows SmartScreen có thể cảnh báo: chọn "More info" → "Run anyway" sau khi đã so SHA-256 ở trên.\n'
             fi
             if [ -z "$UPDATE_SIGNING_KEY" ]; then
-              printf '\nlatest.json chưa ký Ed25519: bộ cập nhật trong app chỉ kiểm SHA-256 qua HTTPS.\n'
+              printf '\nlatest.json **CHƯA ký Ed25519**: bộ cập nhật trong app chỉ kiểm SHA-256 qua HTTPS.\n'
+            else
+              printf '\nlatest.json đã ký Ed25519.\n'
             fi
           } > release/notes.md
 

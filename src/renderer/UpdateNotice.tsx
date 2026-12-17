@@ -21,6 +21,7 @@ const ERR: Record<string, Key> = {
   "bad-feed": "updates.errNetwork",
   "bad-manifest": "updates.errManifest",
   "bad-signature": "updates.errSignature",
+  "bad-key": "updates.errKey",
   "hash-mismatch": "updates.errHash",
   "size-mismatch": "updates.errSize",
 };

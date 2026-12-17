@@ -252,7 +252,7 @@ npm run dist     # electron-builder: NSIS → release/Agent-Island-Setup-X.Y.Z.e
 ```
 Trình cài 0.1.0 dựng trên máy khoảng 104 MB, chưa ký số.
 
-**Người phát hành phải tự làm trước bản đầu tiên:** chạy `node scripts/gen-update-key.mjs`, dán khoá riêng vào GitHub secret `UPDATE_SIGNING_KEY`, và dán khoá công khai vào `UPDATE_PUBLIC_KEY` trong `src/main/updater.ts` qua một PR. Hiện hằng số này **đang trống**, nên app chỉ kiểm SHA-256 mà không kiểm chữ ký Ed25519 của bản cập nhật (có thể đặt tạm bằng biến môi trường `AGENT_ISLAND_UPDATE_PUBKEY` khi thử).
+**Người phát hành phải tự làm trước bản đầu tiên:** chạy `node scripts/gen-update-key.mjs`, dán khoá riêng vào GitHub secret `UPDATE_SIGNING_KEY`, và dán khoá công khai vào `UPDATE_PUBLIC_KEY` trong `src/main/updater.ts` qua một PR. Hiện hằng số này **đang trống**, nên app chỉ kiểm SHA-256 mà không kiểm chữ ký Ed25519 của bản cập nhật (có thể đặt tạm bằng biến môi trường `AGENT_ISLAND_UPDATE_PUBKEY` khi thử). Hướng dẫn từng bước: [`docs/releases/SIGNING.md`](docs/releases/SIGNING.md).
 
 ## Khắc phục sự cố
 
