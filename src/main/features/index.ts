@@ -6,6 +6,7 @@ import * as inbox from "./inbox";
 import * as mediaExtras from "./media-extras";
 import * as notifications from "./notifications";
 import * as peeks from "./peeks";
+import * as profile from "./profile";
 import * as providers from "./providers";
 import * as release from "./release";
 
@@ -22,5 +23,6 @@ export const FEATURES: readonly FeatureDef[] = [
   { id: "notifications", prefixes: ["notif:"], register: notifications.register }, // Agent F
   { id: "media-extras", prefixes: ["media:"], register: mediaExtras.register }, // Agent F
   { id: "inbox", prefixes: ["inbox:"], register: inbox.register }, // M2
+  { id: "profile", prefixes: ["profile:"], register: profile.register }, // M4
   { id: "release", prefixes: ["update:", "platform:"], register: release.register }, // Agent G
 ];

@@ -1,6 +1,7 @@
 import type { FeatureContext } from "../ipc-registry";
 import type { EventOverride, SnoozeChoice } from "../../core/calendar-types";
 import { bindCalendar, bindCalendarSignals, CAL_ID_RE, COLOR_RE, getCalendarService, type CalSettings } from "../modules/calendar";
+import { profileQuietForCalendar } from "../modules/profile";
 import calendarFragment from "../settings-fragments/calendar";
 import { fragmentOf } from "../settings-fragments";
 
@@ -22,7 +23,7 @@ export function register(ctx: FeatureContext): void {
   const svc = () => getCalendarService();
   // Tín hiệu hệ thống cho lõi nhắc/đang họp: hồ sơ yên lặng (DND của người dùng, Pomodoro…; không tính DND do chính lịch giữ) và mic/camera đang dùng.
   bindCalendarSignals({
-    quiet: () => Date.now() < ctx.settings().dndUntil || ctx.host.dndOwners().some((o) => o !== "calendar"),
+    quiet: () => Date.now() < ctx.settings().dndUntil || ctx.host.dndOwners().some((o) => o !== "calendar") || profileQuietForCalendar(),
     callActive: () => ctx.host.allActivities().some((a) => a.moduleId === "calls" && a.key === "incall"),
   });
 

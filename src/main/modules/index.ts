@@ -7,6 +7,7 @@ import { mainModule as inbox } from "./inbox";
 import { mainModule as lyrics } from "./lyrics";
 import { mainModule as notifications } from "./notifications";
 import { mainModule as peeks } from "./peeks";
+import { mainModule as profile } from "./profile";
 
 /**
  * Module nền của các tính năng mới (module có sẵn vẫn đăng ký trong index.ts vì cần phụ thuộc riêng).
@@ -21,6 +22,7 @@ export const FEATURE_MODULES: ReadonlyArray<{ id: string; owner: string; mod: Ma
   { id: "updater", owner: "G", mod: updater },
   { id: "codex", owner: "C", mod: codex },
   { id: "inbox", owner: "integrator", mod: inbox },
+  { id: "profile", owner: "integrator", mod: profile },
 ];
 
 export const FEATURE_MODULE_IDS = FEATURE_MODULES.map((m) => m.id);
