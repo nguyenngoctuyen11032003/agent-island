@@ -26,6 +26,7 @@ import * as clipF from "./clip";
 import * as shfF from "./shf";
 import * as qtF from "./qt";
 import * as laF from "./la";
+import * as privF from "./priv";
 import * as release from "./release";
 import * as remote from "./remote";
 
@@ -63,4 +64,5 @@ export const FEATURES: readonly FeatureDef[] = [
   { id: "shf", prefixes: ["shf:"], register: shfF.register }, // M8
   { id: "qt", prefixes: ["qt:"], register: qtF.register }, // M8
   { id: "la", prefixes: ["la:"], register: laF.register }, // M9
+  { id: "priv", prefixes: ["priv:"], register: privF.register }, // M10
 ];
