@@ -15,6 +15,12 @@ const EVENT_TIMEOUT = 500;
 /** Nhỏ hơn timeout 600 s trong hooks.json: tự trả về terminal trước khi Codex giết hook. */
 const DECISION_TIMEOUT = 590000;
 
+/** AGENT_ISLAND_DECISION_TIMEOUT_MS chỉ để rút ngắn (dùng cho test); không bao giờ kéo dài quá hạn mặc định. */
+function decisionTimeout() {
+  const v = Number(process.env.AGENT_ISLAND_DECISION_TIMEOUT_MS);
+  return Number.isFinite(v) && v > 0 ? Math.min(v, DECISION_TIMEOUT) : DECISION_TIMEOUT;
+}
+
 const obj = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
 
 /** Chỉ giữ behavior allow/deny (+message). Bản TS tương đương: src/adapters/codex.ts sanitizeCodexDecision. */
@@ -89,7 +95,7 @@ function run() {
           path: wantsDecision ? "/permission" : "/event",
           method: "POST",
           headers: { "content-type": "application/json", "content-length": Buffer.byteLength(body), "x-agent-island-token": token },
-          timeout: wantsDecision ? DECISION_TIMEOUT : EVENT_TIMEOUT,
+          timeout: wantsDecision ? decisionTimeout() : EVENT_TIMEOUT,
         },
         (res) => {
           let out = "";
