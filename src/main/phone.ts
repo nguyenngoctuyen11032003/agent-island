@@ -208,6 +208,13 @@ notifUi();refresh();setInterval(refresh,2000);setInterval(apply,1000);
 
 const STYLE = "body{margin:0;background:#111;color:#fff;font:16px/1.4 system-ui,-apple-system,'Segoe UI',sans-serif}main{max-width:520px;margin:0 auto;padding:24px 16px 40px}h1{font-size:22px;margin:0 0 4px}.hint{color:#a8a8b0;margin:0 0 18px;font-size:14px}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}.card{padding:14px;margin-bottom:12px;border-radius:18px;background:#1d1d20}.card.busy{opacity:.6}.card.gone{opacity:.7}.card.danger{outline:2px solid #ff453a}.head{display:flex;gap:8px;align-items:baseline;margin:0 0 8px;font-size:13px}.tool{color:#ff9f0a;font-weight:600}.env{color:#a8a8b0}.left{margin-left:auto;color:#a8a8b0;font-variant-numeric:tabular-nums}.warn{margin:0 0 8px;color:#ff6961;font-size:13px}.warn strong{display:block}.why{display:inline-block;margin:2px 6px 0 0;padding:1px 8px;border-radius:10px;background:#3a1a1a}.ask{margin:0 0 10px;font-size:14px;color:#ffb3ad}.note{margin:0 0 8px;color:#ffd479;font-size:13px}.what{display:block;padding:8px 10px;border-radius:10px;background:#2a2a2e;font:13px ui-monospace,Consolas,monospace;overflow-wrap:anywhere;margin-bottom:12px;max-height:160px;overflow:auto}.row{display:flex;gap:10px}button{flex:1;min-height:44px;height:44px;border:0;border-radius:22px;font:600 15px system-ui,sans-serif}button:focus-visible{outline:3px solid #6cb4ff;outline-offset:2px}button:disabled{opacity:.45}.no{background:#2e2e33;color:#fff}.yes{background:#fff;color:#000}.yes.danger{background:#ff6961;color:#000}.notif{width:100%;flex:none;margin-bottom:6px}.pc{text-align:center;color:#ff6961;font-size:13px;font-weight:600}.empty{color:#a8a8b0;text-align:center;margin:40px 0}@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}";
 
+/**
+ * @deprecated KHÔNG còn được nối vào ứng dụng (kênh điện thoại hiện hành: `src/main/phone/server.ts`, HTTPS + ghép đôi + nonce).
+ * Giữ lại chỉ vì vài test cũ còn tham chiếu (tests/permq/**, tests/hardening/**); người tích hợp nên xóa cùng các test đó
+ * (xem NOTES/sec-pair.md). Đây là HTTP TRẦN với token trong URL: tuyệt đối không dùng cho tính năng mới.
+ * Sau rà soát M10 nó chỉ gắn vào đúng địa chỉ được truyền vào (trước đây 0.0.0.0). Test `tests/pair-net/sec-static.test.ts` khóa việc
+ * không mã nguồn nào ngoài tệp này tạo `PhoneLink`.
+ */
 export class PhoneLink {
   private server: Server | null = null;
   private token = "";
@@ -240,7 +247,7 @@ export class PhoneLink {
     const token = randomBytes(16).toString("base64url");
     this.token = token;
     const server = createServer((req, res) => this.handle(req, res));
-    await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(0, "0.0.0.0", resolve); });
+    await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(0, ip, resolve); });
     // Trong lúc chờ mở cổng, có start()/stop() khác chen vào: bản này đã bị thay thế, đóng ngay để không rò cổng mở.
     if (this.token !== token) {
       server.closeAllConnections?.();

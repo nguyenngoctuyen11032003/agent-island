@@ -266,7 +266,7 @@ describe("PhoneSection: nhật ký", () => {
     expect(html).toContain('aria-label="Tìm theo tên thiết bị hoặc địa chỉ"');
     expect(html).toContain("30 ngày");
     expect(html).toContain("Xóa nhật ký");
-    expect(html).toContain("Không ghi mã ghép, khóa hay token");
+    expect(html).toContain("Không ghi mã ghép, khóa, token hay nội dung lệnh");
   });
   it("trống: một câu; tải: khung xương; lỗi: Thử lại; nút xóa khóa khi trống", () => {
     expect(view({ ui: ui({ log: [] }) })).toContain("Chưa có hoạt động nào.");
