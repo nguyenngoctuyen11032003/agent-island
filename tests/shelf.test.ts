@@ -13,30 +13,32 @@ afterEach(async () => { shelf.stop(); await rm(dir, { recursive: true, force: tr
 const file = (name: string, content = "hello") => { const p = join(dir, name); writeFileSync(p, content); return p; };
 
 describe("kệ", () => {
-  it("thêm tệp/thư mục, bỏ qua trùng, đường dẫn tương đối hoặc không tồn tại", () => {
+  it("thêm tệp/thư mục, bỏ qua trùng, đường dẫn tương đối hoặc không tồn tại", async () => {
     const a = file("a.txt");
     mkdirSync(join(dir, "sub"));
-    expect(shelf.add([a, a, "relative.txt", join(dir, "nope.txt"), join(dir, "sub")]).map((i) => i.name).sort()).toEqual(["a.txt", "sub"]);
+    const r = await shelf.add([a, a, "relative.txt", join(dir, "nope.txt"), join(dir, "sub")]);
+    expect(r.added.map((i) => i.name).sort()).toEqual(["a.txt", "sub"]);
+    expect(r.skipped.map((s) => s.reason).sort()).toEqual(["duplicate", "invalid", "missing"]);
     expect(shelf.list().find((i) => i.name === "sub")!.dir).toBe(true);
   });
-  it("lưu qua lần mở lại; tệp bị xóa được đánh dấu missing", () => {
+  it("lưu qua lần mở lại; tệp bị xóa được đánh dấu missing", async () => {
     const a = file("a.txt");
-    shelf.add([a]);
+    await shelf.add([a]);
     rmSync(a);
     const again = new Shelf(join(dir, "shelf.json"));
     expect(again.list()).toHaveLength(1);
     expect(again.list()[0]!.missing).toBe(true);
   });
-  it("giới hạn 50 mục; remove/clear", () => {
+  it("giới hạn 50 mục; remove/clear", async () => {
     const paths = Array.from({ length: 60 }, (_, i) => file(`f${i}.txt`));
-    shelf.add(paths);
+    await shelf.add(paths);
     expect(shelf.list()).toHaveLength(50);
     shelf.remove(shelf.list()[0]!.id);
     expect(shelf.list()).toHaveLength(49);
     shelf.clear();
     expect(shelf.list()).toHaveLength(0);
   });
-  it("tên tải về an toàn", () => {
+  it("tên tải về an toàn", async () => {
     expect(dispositionName('a"b;c.txt')).toContain('filename="a_b_c.txt"');
     expect(dispositionName("Báo cáo.pdf")).toContain("filename*=UTF-8''B%C3%A1o%20c%C3%A1o.pdf");
     expect(dispositionName("x\r\nSet-Cookie: a=b")).not.toMatch(/[\r\n]/);
@@ -45,7 +47,7 @@ describe("kệ", () => {
 
 describe("chia sẻ cho điện thoại (HTTP thật)", () => {
   it("trang + tải về đúng nội dung; liên kết 10 phút", async () => {
-    shelf.add([file("báo cáo.txt", "nội dung")]);
+    await shelf.add([file("báo cáo.txt", "nội dung")]);
     const info = await shelf.share(shelf.list()[0]!.id);
     expect(info.expiresAt - Date.now()).toBeLessThanOrEqual(SHARE_LIFETIME_MS);
     expect(info.qr.startsWith("<svg")).toBe(true);
@@ -57,7 +59,7 @@ describe("chia sẻ cho điện thoại (HTTP thật)", () => {
     expect(dl.headers.get("content-disposition")).toContain("attachment");
   });
   it("ký tự đặc biệt trong tên bị thoát trong trang (không XSS)", async () => {
-    shelf.add([file("a&b'c&lt;.txt")]);
+    await shelf.add([file("a&b'c&lt;.txt")]);
     const info = await shelf.share(shelf.list()[0]!.id);
     const page = await (await fetch(info.url)).text();
     expect(page).toContain("a&amp;b&#39;c&amp;lt;.txt");
@@ -65,7 +67,7 @@ describe("chia sẻ cho điện thoại (HTTP thật)", () => {
   });
   it("sai token 404; thư mục không gửi được; xóa mục thì liên kết chết và máy chủ đóng", async () => {
     mkdirSync(join(dir, "d"));
-    shelf.add([join(dir, "d"), file("a.txt")]);
+    await shelf.add([join(dir, "d"), file("a.txt")]);
     const [aItem, dItem] = [shelf.list().find((i) => i.name === "a.txt")!, shelf.list().find((i) => i.name === "d")!];
     await expect(shelf.share(dItem.id)).rejects.toThrow();
     const info = await shelf.share(aItem.id);
@@ -77,7 +79,7 @@ describe("chia sẻ cho điện thoại (HTTP thật)", () => {
   });
   it("tệp bị xóa sau khi chia sẻ thì trả 410, không lộ đường dẫn", async () => {
     const p = file("gone.txt");
-    shelf.add([p]);
+    await shelf.add([p]);
     const info = await shelf.share(shelf.list()[0]!.id);
     rmSync(p);
     const r = await fetch(info.url + "/download");

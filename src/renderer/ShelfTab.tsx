@@ -1,14 +1,19 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { ShelfMode } from "../core/m8-types";
+import { formatBytes, minutesLeft, type ShelfView } from "../core/shelf-core";
 import type { ShelfItem } from "../core/types";
-import { Button, IconButton } from "./design";
+import { Button, IconButton, Segmented } from "./design";
 import { useT } from "./i18n";
 import { Icon, snapSize, strokeFor } from "./icons";
+import { createShelfApi, type AddOutcome, type ShareReply } from "./shelf/api";
+import { leftText, noteText, skipText, useSh, type ShT } from "./shelf/i18n";
+import { useShelf, useShelfSettings } from "./shelf/useShelf";
 import "./shelf.css";
 
-interface Share { ok: boolean; message?: string; url?: string; qr?: string; expiresAt?: number }
+type Share = ShareReply;
 
 const isWindows = /Windows/.test(navigator.userAgent);
-const human = (n: number) => (n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : n < 1073741824 ? `${(n / 1048576).toFixed(1)} MB` : `${(n / 1073741824).toFixed(2)} GB`);
+const api = createShelfApi();
 
 /** Tách tên tệp thành thân + đuôi để khi cắt chữ vẫn thấy đuôi (.pdf, .fig…). */
 export function splitName(name: string, dir: boolean): [string, string] {
@@ -25,20 +30,50 @@ function FolderIcon({ size = 14 }: { size?: number }) {
   );
 }
 
-/** Thêm các tệp được thả vào cửa sổ vào kệ. Trả về số mục thêm. */
-export async function addDropped(files: FileList | File[]): Promise<number> {
-  const paths = [...files].map((f) => window.island.pathForFile(f)).filter(Boolean);
-  return paths.length ? window.island.invoke<number>("shelf:add", paths) : 0;
+/** Thêm các tệp được thả vào cửa sổ vào kệ (chế độ bỏ trống = mặc định trong cài đặt). Trả về số mục thêm. */
+export async function addDropped(files: FileList | File[], mode?: ShelfMode): Promise<number> {
+  return (await addFiles(files, mode)).added;
 }
 
-/** Kệ tạm: thả tệp vào, kéo ra lại, hoặc gửi sang điện thoại bằng QR (liên kết 10 phút trong mạng nội bộ). */
-export function ShelfTab({ items, setToast }: { items: ShelfItem[]; setToast(m: string): void }) {
+async function addFiles(files: FileList | File[], mode?: ShelfMode): Promise<AddOutcome> {
+  const paths = [...files].map((f) => window.island.pathForFile(f)).filter(Boolean);
+  return paths.length ? api.add(paths, mode) : { added: 0, fellBack: [], skipped: [], rejected: 0 };
+}
+
+/** Câu báo sau khi thêm: số mục, và lý do nếu có mục buộc giữ đường dẫn hoặc bị bỏ qua. */
+export function addMessage(t: ShT, r: AddOutcome): string {
+  if (r.added === 0) return t("addedNone", { why: r.skipped[0] ? skipText(t, r.skipped[0].reason) : skipText(t, "invalid") });
+  const base = t("addedN", { n: r.added });
+  return r.fellBack.length ? `${base}. ${t("fellBack", { n: r.fellBack.length, why: noteText(t, r.fellBack[0]!.note) })}` : base;
+}
+
+function ModeSwitch({ e, now, t, onSwitch }: { e: ShelfView; now: number; t: ShT; onSwitch(e: ShelfView): void }) {
+  const copy = e.mode === "copy";
+  const left = copy ? minutesLeft(e.expiresAt, now) : null;
+  const label = t("modeBtn", { mode: copy ? t("badgeCopy") : t("badgePath"), name: e.name, action: copy ? t("toPath") : t("toCopy") });
+  return (
+    <button type="button" className={`shf-mode${copy ? " is-copy" : ""}`} aria-label={label} title={label} disabled={e.dir && !copy} onClick={() => onSwitch(e)}>
+      {copy ? t("badgeCopy") : t("badgePath")}{left !== null && <span className="shf-left"> · {leftText(t, left)}</span>}
+    </button>
+  );
+}
+
+/** Kệ tạm: thả tệp vào (hoặc "Thêm tệp…"), giữ đường dẫn hoặc sao chép, kéo ra lại, gửi sang điện thoại bằng QR (liên kết 10 phút trong mạng nội bộ). */
+export function ShelfTab({ items, setToast, settings }: { items: ShelfItem[]; setToast(m: string): void; /** settings.features.shelf (tùy chọn; thiếu thì tab tự nghe state). */ settings?: unknown }) {
   const t = useT();
+  const { t: sh } = useSh();
+  const cfg = useShelfSettings(settings);
+  const { entries, stats, error, reload } = useShelf(items, api);
   const [over, setOver] = useState(false);
+  const [mode, setMode] = useState<ShelfMode>(cfg.mode);
+  const touched = useRef(false);
+  useEffect(() => { if (!touched.current) setMode(cfg.mode); }, [cfg.mode]);
   const [share, setShare] = useState<{ id: string; s: Share } | null>(null);
   const [now, setNow] = useState(Date.now());
-  useEffect(() => { if (!share) return; const i = setInterval(() => setNow(Date.now()), 15_000); return () => clearInterval(i); }, [share]);
-  useEffect(() => { if (share && !items.some((i) => i.id === share.id)) setShare(null); }, [items, share]);
+  // Một nhịp 15 giây khi có liên kết đang hiện hoặc có bản sao đang đếm ngược; không có thì không timer.
+  const ticking = share !== null || entries.some((e) => e.mode === "copy" && e.expiresAt > 0);
+  useEffect(() => { if (!ticking) return; const i = setInterval(() => setNow(Date.now()), 15_000); return () => clearInterval(i); }, [ticking]);
+  useEffect(() => { if (share && !entries.some((i) => i.id === share.id)) setShare(null); }, [entries, share]);
   useEffect(() => { if (share?.s.expiresAt && now > share.s.expiresAt) setShare(null); }, [now, share]);
 
   const [sharing, setSharing] = useState(false);
@@ -55,17 +90,37 @@ export function ShelfTab({ items, setToast }: { items: ShelfItem[]; setToast(m: 
     if (sending) return;
     setSending(id);
     // Lỗi IPC / trả lời thiếu cũng hiện thành dòng báo lỗi thay vì im lặng.
-    try { setShare({ id, s: (await window.island.invoke<Share | undefined>("shelf:share", id)) ?? { ok: false } }); }
+    try { setShare({ id, s: await api.share(id) }); }
     catch { setShare({ id, s: { ok: false } }); }
     finally { setSending(null); }
   };
-  const act = (channel: string, id?: string) => { void window.island.invoke(channel, ...(id ? [id] : [])).catch(() => {}); };
-  const onDrop = async (e: React.DragEvent) => { e.preventDefault(); setOver(false); const n = await addDropped(e.dataTransfer.files); if (n) setToast(t("shelfAdded")); };
+  const act = (fn: () => Promise<void>) => { void fn().catch(() => {}); };
+  const add = async (files: FileList | File[]) => {
+    try { const r = await addFiles(files, mode); if (r.added || r.skipped.length) setToast(addMessage(sh, r)); }
+    catch { setToast(sh("openFail")); }
+  };
+  const onDrop = (e: React.DragEvent) => { e.preventDefault(); setOver(false); void add(e.dataTransfer.files); };
+  const picker = useRef<HTMLInputElement>(null);
+  const onSwitch = async (e: ShelfView) => {
+    const r = await api.setMode(e.id, e.mode === "copy" ? "path" : "copy");
+    if (!r.ok) setToast(sh("switchFailed", { why: r.reason === "source-missing" ? sh("sourceGone") : noteText(sh, r.reason) }));
+  };
   const mins = share?.s.expiresAt ? Math.max(1, Math.ceil((share.s.expiresAt - now) / 60_000)) : 0;
+  const summary = useMemo(() => (cfg.showSize ? (stats.copiedBytes > 0 ? sh("totalCopied", { n: stats.count, size: formatBytes(stats.totalBytes), copied: formatBytes(stats.copiedBytes) }) : sh("total", { n: stats.count, size: formatBytes(stats.totalBytes) })) : sh("sizeHidden", { n: stats.count })), [cfg.showSize, stats, sh]);
 
   return (
     <div className="shelf">
+      <div className="shf-toolbar">
+        <Segmented<ShelfMode> label={sh("addMode")} size="sm" value={mode} onChange={(v) => { touched.current = true; setMode(v); }}
+          options={[{ value: "path", label: sh("modePath") }, { value: "copy", label: sh("modeCopy") }]} />
+        <Button size="sm" variant="secondary" icon="plus" title={sh("addFilesTip")} onClick={() => picker.current?.click()}>{sh("addFiles")}</Button>
+        <input ref={picker} className="shf-file" type="file" multiple tabIndex={-1} aria-hidden="true" onChange={(e) => { const f = e.currentTarget.files; if (f && f.length) void add([...f]); e.currentTarget.value = ""; }} />
+      </div>
+      <p className="shf-hint">{mode === "copy" ? sh("modeCopyDesc") : sh("modePathDesc")}</p>
       <div className={`shelf-drop ${over ? "over" : ""}`} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={onDrop}>{t("dropHere")}</div>
+      {error && (
+        <div className="shelf-err" role="alert"><Icon name="warn" size={13} /><span>{sh("listError")}</span><Button size="sm" onClick={reload}>{sh("retry")}</Button></div>
+      )}
       {share?.s.ok && share.s.qr && (
         <div className="shelf-qr">
           <div className="qr" dangerouslySetInnerHTML={{ __html: share.s.qr }} />
@@ -80,24 +135,30 @@ export function ShelfTab({ items, setToast }: { items: ShelfItem[]; setToast(m: 
         </div>
       )}
       <ul className="shelf-list">
-        {items.map((i) => { const [stem, ext] = splitName(i.name, i.dir); return (
-          <li key={i.id} className={`shelf-row ${i.missing ? "missing" : ""}`} draggable={!i.missing}
+        {entries.map((i) => { const [stem, ext] = splitName(i.name, i.dir); return (
+          <li key={i.id} className={`shelf-row ${i.missing ? "missing" : ""}`} draggable={!i.missing} title={i.missing ? undefined : sh("dragTip")}
             onDragStart={(e) => { e.preventDefault(); if (!i.missing) window.island.shelfDrag(i.id); }}>
             <div className="shelf-name">
-              <b title={i.path}>{i.dir && <FolderIcon />}<span className="shelf-stem">{stem}</span>{ext && <span className="shelf-ext">{ext}</span>}</b>
-              <small>{i.missing ? t("fileMissing") : i.dir ? t("folder") : human(i.size)}</small>
+              <b title={i.source}>{i.dir && <FolderIcon />}<span className="shelf-stem">{stem}</span>{ext && <span className="shelf-ext">{ext}</span>}</b>
+              <small className="shf-meta">
+                {i.missing ? t("fileMissing") : i.dir ? t("folder") : cfg.showSize ? formatBytes(i.size) : null}
+                {!i.missing && cfg.showSize && !i.dir && " · "}
+                {!i.missing && <ModeSwitch e={i} now={now} t={sh} onSwitch={(e) => void onSwitch(e)} />}
+              </small>
+              {i.note && !i.missing && <small className="shf-note">{noteText(sh, i.note)}</small>}
             </div>
             {!i.dir && !i.missing && <Button size="sm" variant="primary" disabled={sending !== null && sending !== i.id} loading={sending === i.id} onClick={() => void send(i.id)}>{t("sendToPhone")}</Button>}
-            {!i.missing && <Button size="sm" variant="ghost" onClick={() => act("shelf:reveal", i.id)}>{t("reveal")}</Button>}
-            <IconButton icon="x" size={14} label={`${t("remove")}: ${i.name}`} onClick={() => act("shelf:remove", i.id)} />
+            {!i.missing && <Button size="sm" variant="ghost" onClick={() => act(() => api.reveal(i.id))}>{t("reveal")}</Button>}
+            <IconButton icon="x" size={14} label={`${t("remove")}: ${i.name}`} onClick={() => act(() => api.remove(i.id))} />
           </li>
         ); })}
       </ul>
-      {items.length > 0 && (
+      {entries.length > 0 && (
         <div className="shelf-actions">
-          {isWindows && <Button size="sm" variant="ghost" loading={sharing} disabled={!items.some((i) => !i.missing)} title={t("shareWindowsTip")} onClick={shareAll}>{t("shareWindows")}</Button>}
+          <span className="shf-total" role="status">{summary}</span>
           <span className="grow" />
-          <Button size="sm" variant="ghost" onClick={() => act("shelf:clear")}>{t("clearShelf")}</Button>
+          {isWindows && <Button size="sm" variant="ghost" loading={sharing} disabled={!entries.some((i) => !i.missing)} title={t("shareWindowsTip")} onClick={shareAll}>{t("shareWindows")}</Button>}
+          <Button size="sm" variant="ghost" onClick={() => act(() => api.clear())}>{t("clearShelf")}</Button>
         </div>
       )}
     </div>
