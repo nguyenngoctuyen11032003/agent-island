@@ -12,7 +12,10 @@ import { pathToFileURL } from "node:url";
 
 /** Phải trùng canonicalPayload() trong src/core/update-verify.ts (test tests/release/scripts.test.ts kiểm tra). */
 export function canonicalPayload(m) {
-  return `agent-island-update/1\n${m.version}\n${m.url}\n${m.sha256}\n${m.size}`;
+  const fields = [m.version, m.url, m.sha256, String(m.size)];
+  // Trường chứa xuống dòng làm ranh giới trường nhập nhằng: không bao giờ ký chuỗi như vậy.
+  for (const f of fields) if (typeof f !== "string" || /[\r\n]/.test(f)) throw new Error("canonicalPayload: trường chứa xuống dòng hoặc không phải chuỗi");
+  return `agent-island-update/1\n${fields.join("\n")}`;
 }
 
 export function sha256OfFile(file) {

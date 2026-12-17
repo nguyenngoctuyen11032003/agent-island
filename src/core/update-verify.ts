@@ -29,6 +29,8 @@ export const MAX_NOTES = 20_000;
 const MAX_URL = 2048;
 const HEX64 = /^[0-9a-f]{64}$/;
 const B64 = /^[A-Za-z0-9+/]+={0,2}$/;
+/** URL chỉ gồm ASCII in được, không khoảng trắng/điều khiển: chuỗi đem ký phải đúng từng byte với chuỗi dùng để tải. */
+const URL_CHARS = /^[\x21-\x7e]+$/;
 const LOOPBACK = new Set(["127.0.0.1", "localhost", "[::1]"]);
 
 export function checkUrl(raw: string, policy: UrlPolicy = {}): boolean {
@@ -47,7 +49,7 @@ export function parseManifest(raw: unknown, policy: UrlPolicy = {}): ManifestRes
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return bad("manifest không phải object");
   const r = raw as Record<string, unknown>;
   if (typeof r.version !== "string" || !parse(r.version)) return bad("version không hợp lệ");
-  if (typeof r.url !== "string" || !checkUrl(r.url, policy)) return bad("url không hợp lệ (cần https)");
+  if (typeof r.url !== "string" || !URL_CHARS.test(r.url) || !checkUrl(r.url, policy)) return bad("url không hợp lệ (cần https, chỉ ASCII, không khoảng trắng/xuống dòng)");
   if (!new URL(r.url).pathname.toLowerCase().endsWith(".exe")) return bad("url không trỏ tới trình cài .exe");
   const sha = typeof r.sha256 === "string" ? r.sha256.toLowerCase() : "";
   if (!HEX64.test(sha)) return bad("sha256 không hợp lệ");
@@ -93,7 +95,13 @@ export function parseSha256File(text: string, expectName?: string): string | nul
   return (m[1] ?? "").toLowerCase();
 }
 
-/** Chuỗi được ký bằng Ed25519 (scripts/make-update-manifest.mjs tạo cùng định dạng). */
+/**
+ * Chuỗi được ký bằng Ed25519 (scripts/make-update-manifest.mjs tạo cùng định dạng).
+ * Các trường nối bằng "\n" nên mọi trường PHẢI không chứa "\n"/"\r", nếu không ranh giới trường nhập nhằng: ném lỗi
+ * thay vì tạo ra chuỗi có thể trùng với manifest khác. (notes/releasedAt không được ký: chỉ để hiển thị.)
+ */
 export function canonicalPayload(m: Pick<UpdateManifest, "version" | "url" | "sha256" | "size">): string {
-  return `agent-island-update/1\n${m.version}\n${m.url}\n${m.sha256}\n${m.size}`;
+  const fields = [m.version, m.url, m.sha256, String(m.size)];
+  for (const f of fields) if (typeof f !== "string" || /[\r\n]/.test(f)) throw new Error("canonicalPayload: trường chứa xuống dòng hoặc không phải chuỗi");
+  return `agent-island-update/1\n${fields.join("\n")}`;
 }
