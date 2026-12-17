@@ -5,7 +5,7 @@
 import { execFile } from "node:child_process";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { validateActivity } from "../../src/core/la-schema";
 import { validateManifest } from "../../src/core/la-manifest";
 import { EXAMPLES, GRANTS_WRITE, NOW, SOURCE, read } from "./helpers";
@@ -59,6 +59,9 @@ function expectValidPush(s: Seen): void {
   const r = validateActivity(JSON.parse(s.body), { source: SOURCE, now: NOW, grants: GRANTS_WRITE });
   expect(r.ok, r.ok ? "" : `${r.error.code} ${r.error.field ?? ""}`).toBe(true);
 }
+
+// Khởi động Python/PowerShell thật trên runner CI chậm có thể > 5 s: nới hạn của cả tệp (mỗi lần chạy vẫn có timeout 20 s riêng).
+vi.setConfig({ testTimeout: 90_000 });
 
 describe("ví dụ chạy được (máy chủ giả)", () => {
   it("push.mjs gửi activity hợp lệ với Bearer ISLAND_TOKEN tới cổng ISLAND_PORT", async () => {
