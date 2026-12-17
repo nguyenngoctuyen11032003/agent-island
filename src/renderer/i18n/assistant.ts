@@ -33,6 +33,18 @@ export default defineNs({
     // tự động chọn model
     autoTo: "Tự động → {m}", why_short: "câu ngắn", why_code: "có code", why_analysis: "cần phân tích", why_general: "câu thường", override: "Đổi",
     switchAsk: "{from} chưa sẵn sàng. Gửi bằng {to}?", switchYes: "Gửi bằng {to}", switchNo: "Hủy",
+    // riêng tư: hàng "Sẽ gửi" + bộ lọc dữ liệu nhạy cảm
+    willSend: "Sẽ gửi", willSendOnly: "chỉ câu hỏi của bạn", willSendHelp: "Xem và chọn thông tin gửi kèm câu hỏi", willSendHide: "Thu gọn danh sách thông tin gửi đi",
+    src_history: "Tin nhắn trước đó", src_question: "Câu hỏi của bạn", src_agents: "Trạng thái các agent", src_calendar: "Lịch sắp tới", src_inbox: "Tin trong hộp thư", src_attachment: "Tệp đính kèm",
+    chars: "{n} ký tự", totalChars: "Tổng cộng {n} ký tự", maskedN: "Đã che {n} chỗ nhạy cảm", maskedNone: "Không có gì cần che", sendSource: "Gửi kèm: {src}", sampleShow: "Xem nội dung sẽ gửi",
+    kind_otp: "mã OTP", kind_password: "mật khẩu", kind_recovery: "mã khôi phục", kind_card: "số thẻ", kind_token: "token", kind_secret: "khóa bí mật", kind_id: "số định danh", kind_iban: "IBAN",
+    reason_off: "Đang tắt", reason_notRelevant: "Chỉ kèm khi câu hỏi nhắc tới lịch", reason_notSelected: "Chưa chọn", reason_optOut: "Chưa bật", reason_empty: "Chưa có dữ liệu",
+    inboxTitle: "Tin riêng tư từ hộp thư", inboxHint: "Mặc định không gửi. Chỉ những mục bạn tích chọn dưới đây mới được gửi, và chỉ cho câu hỏi này; nội dung vẫn được che thông tin nhạy cảm.", inboxSensitive: "Tin nhạy cảm: không bao giờ gửi", inboxEmpty: "Hộp thư chưa có mục nào để chọn.",
+    // hướng dẫn từng bước khi thiếu CLI / chưa đăng nhập
+    stepsTitle: "Các bước xử lý", step_install: "Cài {p}", step_installWeb: "tải từ trang chủ của hãng rồi mở một lần để đăng nhập, hoặc đặt đường dẫn trong Cài đặt › Trợ lý",
+    step_terminal: "Mở một cửa sổ terminal (PowerShell hoặc Windows Terminal)", step_login: "Chạy lệnh", step_browser: "Làm theo trình duyệt vừa mở để đăng nhập", step_recheck: "Quay lại đây và bấm “Kiểm tra lại”", copyCmd: "Sao chép lệnh", cmdCopied: "Đã sao chép",
+    safeTitle: "Quyền hạn thực sự của CLI", safeDesc: "Suy ra từ chính các đối số trợ lý truyền cho Claude / Codex, không phải từ lời hứa. Trợ lý chỉ hỏi đáp; mọi hành động đều cần bạn xác nhận.",
+    safe_read_only: "Chỉ đọc", safe_restricted: "Hạn chế", safe_unknown: "Chưa xác minh", safeTools: "Công cụ", safeNoTools: "Không có công cụ nào", safeWebOn: "Tra web: bật", safeWebOff: "Tra web: tắt", safeUnavailable: "Chưa đọc được thông tin này (cần bản cập nhật kênh chat:safety).",
     // trang Cài đặt
     s_group: "Model & nhà cung cấp", s_providers: "Nhà cung cấp", s_providersDesc: "Trạng thái Claude CLI và Codex CLI trên máy này.",
     s_default: "Model mặc định", s_defaultDesc: "Dùng cho cuộc trò chuyện mới. Mỗi cuộc trò chuyện nhớ model riêng.",
@@ -70,6 +82,17 @@ export default defineNs({
     unavailable: "This needs a newer provider update and is not available yet.", sendFailed: "Could not send",
     autoTo: "Auto → {m}", why_short: "short question", why_code: "contains code", why_analysis: "needs analysis", why_general: "general question", override: "Change",
     switchAsk: "{from} is not ready. Send with {to}?", switchYes: "Send with {to}", switchNo: "Cancel",
+    // privacy: "Will send" row + sensitive-data filter
+    willSend: "Will send", willSendOnly: "just your question", willSendHelp: "Review and choose what is sent with your question", willSendHide: "Collapse the list of what is sent",
+    src_history: "Earlier messages", src_question: "Your question", src_agents: "Agent status", src_calendar: "Upcoming calendar", src_inbox: "Inbox messages", src_attachment: "Attachments",
+    chars: "{n} chars", totalChars: "{n} characters in total", maskedN: "{n} sensitive spot(s) hidden", maskedNone: "Nothing needed hiding", sendSource: "Include: {src}", sampleShow: "Show what will be sent",
+    kind_otp: "OTP code", kind_password: "password", kind_recovery: "recovery code", kind_card: "card number", kind_token: "token", kind_secret: "secret key", kind_id: "ID number", kind_iban: "IBAN",
+    reason_off: "Turned off", reason_notRelevant: "Only included when your question mentions the calendar", reason_notSelected: "Not selected", reason_optOut: "Not enabled", reason_empty: "No data yet",
+    inboxTitle: "Private messages from the inbox", inboxHint: "Never sent by default. Only the items you tick below are sent, and only for this question; sensitive details are still hidden.", inboxSensitive: "Sensitive message: never sent", inboxEmpty: "No inbox items to choose from.",
+    stepsTitle: "How to fix this", step_install: "Install {p}", step_installWeb: "download it from the vendor site and open it once to sign in, or set its path in Settings › Assistant",
+    step_terminal: "Open a terminal window (PowerShell or Windows Terminal)", step_login: "Run the command", step_browser: "Follow the browser window that opens to sign in", step_recheck: "Come back here and press “Check again”", copyCmd: "Copy command", cmdCopied: "Copied",
+    safeTitle: "What the CLI can really do", safeDesc: "Derived from the exact arguments the assistant passes to Claude / Codex, not from a promise. The assistant only answers; every action needs your confirmation.",
+    safe_read_only: "Read-only", safe_restricted: "Restricted", safe_unknown: "Not verified", safeTools: "Tools", safeNoTools: "No tools at all", safeWebOn: "Web search: on", safeWebOff: "Web search: off", safeUnavailable: "Cannot read this yet (needs the chat:safety channel).",
     s_group: "Models & providers", s_providers: "Providers", s_providersDesc: "Status of Claude CLI and Codex CLI on this PC.",
     s_default: "Default model", s_defaultDesc: "Used for new chats. Each chat remembers its own model.",
     s_auto: "Pick model automatically", s_autoDesc: "Short questions → fast model; code/long analysis → deep model. Always shows why and lets you change it.",

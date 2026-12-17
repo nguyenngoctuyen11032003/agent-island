@@ -18,7 +18,12 @@ import { CodexStreamParser } from "./parse-codex";
  */
 export interface CodexRunCfg { model?: string; effort?: string; web: boolean; cwd: string }
 
-const LOCKED_FEATURES = ["hooks", "plugins", "apps", "browser_use", "computer_use", "memories"];
+/**
+ * Tính năng bị khóa (`codex features list`, 0.166.0). LƯU Ý đã kiểm: KHÔNG tắt được hẳn công cụ chạy lệnh —
+ * `--disable shell_tool` chạy được nhưng `unified_exec` (đường chạy lệnh thứ hai) vẫn "true" dù `--disable unified_exec`.
+ * Vì vậy an toàn của Codex dựa vào `-s read-only` + `approval_policy="never"` (không ghi, không mạng, không hỏi duyệt); xem providers/safety.ts.
+ */
+export const LOCKED_FEATURES = ["hooks", "plugins", "apps", "browser_use", "computer_use", "memories"];
 const LEVEL = /^[a-z]{2,12}$/;
 
 export function codexArgs(c: CodexRunCfg): string[] {
@@ -65,7 +70,7 @@ export function createCodexProvider(ctx: ProviderCtx, deps: CliDeps & { readCach
     listModels: models,
     async *run(req: RunRequest): AsyncIterable<StreamEvent> {
       const s = ctx.settings();
-      const { status, bin } = await det.get();
+      const { status, bin } = await det.getFast();
       if (!bin) { yield { t: "error", code: "not_installed", message: status.error ?? "Chưa cài Codex." }; return; }
       // Codex chưa đăng nhập sẽ thử kết nối lại ~10 lần rồi mới báo lỗi: chặn sớm.
       if (status.loggedIn === false) { yield { t: "error", code: "not_logged_in", message: "Codex chưa đăng nhập.", hint: LOGIN_HINT.codex }; return; }
