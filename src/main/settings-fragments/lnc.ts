@@ -20,8 +20,8 @@ const lnc = defineFragment<LauncherSettings>({
     };
   },
   dataNotice: {
-    vi: "Launcher: chỉ mục tên tệp/ứng dụng nằm trong RAM, quét nền ở thư mục bạn cho phép; lịch sử mở (để xếp hạng) lưu cục bộ, xóa được. Không gửi gì ra ngoài.",
-    en: "Launcher: the file/app name index lives in RAM and scans only folders you allow; open history (for ranking) is stored locally and can be cleared. Nothing leaves this PC.",
+    vi: "Launcher: chỉ mục tên tệp/ứng dụng nằm trong RAM, quét nền ở thư mục bạn cho phép (không quét ổ đĩa nếu bạn chưa bật). Đọc thêm tên trong thư mục Tệp gần đây của Windows. Lịch sử mở (để xếp hạng) lưu cục bộ, xóa được. Thư nháp (thư, sự kiện) chỉ được thực hiện khi bạn xác nhận. Không gửi gì ra ngoài.",
+    en: "Launcher: the file/app name index lives in RAM and scans only folders you allow (no drive scan unless you turn it on). It also reads names from the Windows Recent folder. Open history (for ranking) is stored locally and can be cleared. Drafts (mail, events) are only carried out after you confirm. Nothing leaves this PC.",
   },
 });
 export default lnc;

@@ -196,13 +196,31 @@ export function score(name: string, query: string): number {
 /** Như `score` nhưng cả hai đã được `fold` sẵn (chỉ mục giữ sẵn tên đã fold để khỏi fold lại mỗi lần gõ). */
 export function scoreFolded(n: string, q: string): number {
   if (!q) return 1;
+  return scoreWords(n, q, q.split(/\s+/).filter(Boolean));
+}
+
+const SEP_CHARS = " \t\n\r\f\v._-()[]";
+const isSep = (c: string) => SEP_CHARS.includes(c);
+
+/** `n` có một TỪ (tách bởi khoảng trắng . _ - ( ) [ ]) bắt đầu bằng `w` không? Không cấp phát, tương đương split + startsWith. */
+function hasWordStart(n: string, w: string): boolean {
+  let i = n.indexOf(w);
+  while (i !== -1) {
+    if (i === 0 || isSep(n[i - 1]!)) return true;
+    i = n.indexOf(w, i + 1);
+  }
+  return false;
+}
+
+/** Lõi chấm điểm; `qs` là các từ của truy vấn đã tách sẵn (searchScored tách một lần cho cả trăm nghìn mục). */
+export function scoreWords(n: string, q: string, qs: readonly string[]): number {
+  if (!q) return 1;
   if (n === q) return 100;
   if (n.startsWith(q)) return 85;
-  const words = n.split(/[\s._\-()[\]]+/).filter(Boolean);
-  const qs = q.split(/\s+/).filter(Boolean);
   let total = 0;
   for (const w of qs) {
-    if (words.some((x) => x.startsWith(w))) total += 60;
+    // Từ chứa ký tự phân tách không thể là "đầu một từ" của tên: chỉ còn nhánh "chứa".
+    if (!/[._\-()[\]]/.test(w) && hasWordStart(n, w)) total += 60;
     else if (n.includes(w)) total += 40;
     else if (qs.length === 1 && isSubsequence(w, n) && w.length >= 3) total += 15;
     else return 0;
@@ -210,10 +228,10 @@ export function scoreFolded(n: string, q: string): number {
   return Math.round(total / qs.length) - Math.min(10, Math.floor(n.length / 20));
 }
 
-function isSubsequence(q: string, s: string): boolean {
-  let i = 0;
-  for (const c of s) if (c === q[i] && ++i === q.length) return true;
-  return false;
+export function isSubsequence(q: string, s: string): boolean {
+  let pos = -1;
+  for (let k = 0; k < q.length; k++) { pos = s.indexOf(q[k]!, pos + 1); if (pos < 0) return false; }
+  return true;
 }
 
 export { KIND_EXT };
