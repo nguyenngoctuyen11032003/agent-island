@@ -22,6 +22,8 @@ export interface PermissionExtras {
   link?: string;
   /** Lệnh Bash/PowerShell bị cắt (quá 400 ký tự): UI nên buộc duyệt ở terminal. */
   truncated?: boolean;
+  /** Phân loại nguy hiểm chi tiết (M6, do core/danger.ts `classifyDanger`). */
+  dangerInfo?: import("./agent-types").DangerReport;
 }
 
 export const MAX_DIFF_LINES = 40;
@@ -168,7 +170,15 @@ export function validPicks(questions: Question[], picked: unknown): picked is Pi
 }
 
 export type Decision = "allow" | "deny" | "terminal";
-export interface DecideOptions { picked?: Pick[]; always?: boolean }
+export interface DecideOptions {
+  picked?: Pick[];
+  /** Cũ: đính kèm `permission_suggestions` của Claude Code. M6: không còn dùng để ghi quy tắc vào Claude; quy tắc do island quản lý (`alwaysChoice`). */
+  always?: boolean;
+  /** M6: "Luôn cho phép" có phạm vi + hạn dùng; chỉ hợp lệ khi yêu cầu không nguy hiểm. */
+  alwaysChoice?: import("./agent-types").AlwaysChoice;
+  /** Ai quyết (nhật ký). Mặc định "island". */
+  by?: "island" | "phone";
+}
 
 /**
  * JSON trả cho hook PermissionRequest của Claude Code. "{}" = không quyết định, để terminal tự hỏi.

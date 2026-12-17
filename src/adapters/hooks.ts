@@ -8,7 +8,9 @@ export interface HookEnvelope {
   /** epoch ms lúc hook chạy */
   ts: number;
   /** Agent đã gọi hook: mặc định "claude". */
-  agent?: "claude" | "codex";
+  agent?: import("../core/agent-types").AgentId;
+  /** Hook từ xa (WSL/SSH/container): id môi trường; island kiểm token riêng rồi gắn nhãn. Không bao giờ tin nhãn do hook tự khai. */
+  envId?: string;
   claudePid?: number;
   ppid?: number;
   env?: { entrypoint?: string; termProgram?: string; wtSession?: boolean; vscode?: boolean };

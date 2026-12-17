@@ -30,6 +30,8 @@ export function reduce(prev: Session | undefined, e: AgentEvent): Session {
   if (e.transcriptPath && !s.transcriptPath) s.transcriptPath = e.transcriptPath;
   if (e.source !== "unknown" && s.source === "unknown") s.source = e.source;
   if (e.host && !s.host) s.host = e.host;
+  if (e.agent && !s.agent) s.agent = e.agent;
+  if (e.envLabel && !s.envLabel) s.envLabel = e.envLabel;
 
   const stale = e.ts < s.lastEventAt; // đến sai thứ tự
   const timelineOnly = stale;

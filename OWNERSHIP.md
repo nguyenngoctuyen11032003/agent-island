@@ -292,6 +292,20 @@ Hợp đồng: `src/core/ent-types.ts` (người tích hợp giữ). Agent khôn
 | M5-ui | agent ui | `src/renderer/MediaTab.tsx`, `src/renderer/ent/**`, `src/renderer/i18n/ent.ts`, `src/renderer/styles/ent*.css`, `src/renderer/settings-tabs/ent.tsx`, `tests/ent-ui/**` |
 | M5-nối | người tích hợp | `src/main/modules/{audio,game,chips,study}.ts`, `src/main/features/{ent,media-extras}.ts`, `src/main/settings-fragments/ent.ts`, đăng ký module/feature/preload/tab |
 
+## Vùng của M6 (theo dõi AI agent: quyền, adapter, từ xa, phiên, trợ lý)
+
+Hợp đồng: `src/core/agent-types.ts` (người tích hợp giữ). Agent không sửa file chung; cần đổi thì ghi vào `NOTES/agents-<vùng>.md` mục "YÊU CẦU CHO NGƯỜI TÍCH HỢP". Mỗi agent chỉ giao DỊCH VỤ thuần + thành phần giao diện; module, IPC (`features/*`), fragment `agents`, preload, đăng ký tab/Cài đặt do người tích hợp nối.
+
+| Vùng | Ai giữ | File |
+|---|---|---|
+| M6-rules (quy tắc, danger, nhật ký) | agent rules | `src/core/danger.ts`, `src/core/perm-rules.ts`, `src/core/permission-info.ts`, `src/main/permrules/**`, `src/renderer/perm/**`, `src/renderer/i18n/perm.ts`, `src/renderer/styles/perm*.css`, `tests/perm-rules/**`, `tests/permission-info.test.ts`, `tests/hardening/danger-*.test.ts` |
+| M6-queue (hàng đợi, trùng, stale, điện thoại) | agent queue | `src/main/permissions.ts`, `src/main/phone.ts`, `src/core/reducer.ts`, `src/renderer/Notice.tsx`, `src/renderer/permq/**`, `src/renderer/i18n/permq.ts`, `src/renderer/styles/permq*.css`, `tests/permq/**`, `tests/permissions.test.ts`, `tests/phone.test.ts`, `tests/reducer.test.ts`, `tests/hardening/{permission-*,phone-*,reducer-*}.test.ts` |
+| M6-adapters (AgentAdapter, agent mới) | agent adapters | `src/adapters/**`, `src/cli/**`, `hook/*-hook.js` (trừ `hook/hook.js`), `src/main/adapters/**`, `src/renderer/adapters/**`, `src/renderer/i18n/adapters.ts`, `tests/adapters/**`, `tests/codex/**`, `tests/normalize.test.ts`, `tests/hooks-config.test.ts`, `NOTES/agent-compat.md` |
+| M6-remote (WSL2/SSH/container, fuzz máy chủ hook) | agent remote | `hook/hook.js`, `src/main/server.ts`, `src/core/remote-env.ts`, `src/main/remote/**`, `src/renderer/remote/**`, `src/renderer/i18n/remote.ts`, `tests/remote/**`, `tests/hardening/{server,spool-hook,hook-home,lan-servers,fuzz-*}.test.ts` |
+| M6-session (phiên, tóm tắt, cảnh báo) | agent session | `src/core/session-insight.ts`, `src/core/usage.ts`, `src/core/codex-usage.ts`, `src/main/agentx/**`, `src/platform/**`, `src/renderer/agents/**`, `src/renderer/{AgentsTab,Timeline,UsageRings}.tsx`, `src/renderer/i18n/agentx.ts`, `src/renderer/styles/agentx*.css`, `tests/agentx/**`, `tests/usage.test.ts` |
+| M6-assistant (riêng tư trợ lý) | agent assistant | `src/core/prompt-guard.ts`, `src/core/actions.ts`, `src/main/modules/assistant.ts`, `src/main/chat*.ts`, `src/main/providers/**`, `src/renderer/assistant/**`, `src/renderer/AssistantTab.tsx`, `src/renderer/i18n/assistant.ts`, `tests/prompt-guard/**`, `tests/providers/**`, `tests/assistant*.test.ts`, `tests/assistant-ui/**`, `tests/chat-*.test.ts` |
+| M6-nối | người tích hợp | `src/main/modules/agentx.ts`, `src/main/features/{perm,adapters,remote,agentx}.ts`, `src/main/settings-fragments/agents.ts`, `src/main/index.ts`, `src/main/app/*`, đăng ký module/feature/preload/tab, Cài đặt › Agent |
+
 ## Ma trận namespace
 
 | Agent | IPC (main) | window.island.<ns> | i18n ns | settings.features.<ns> | Module nền |
