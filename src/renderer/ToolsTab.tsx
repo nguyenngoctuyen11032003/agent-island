@@ -68,7 +68,7 @@ export function ToolsTab({ snap, now, only }: { snap: Snapshot; now: number; onl
   return (
     <div className="tools">
       {only === "timer" && mods.pomodoro !== false && focusCfg.enabled && (
-        <section className="card tool-card"><FocusPanel settings={focusCfg} minutes={snap.settings.focusMinutes} suggestions={suggestions} /></section>
+        <section className="card tool-card fcs-in-tab"><FocusPanel settings={focusCfg} minutes={snap.settings.focusMinutes} suggestions={suggestions} /></section>
       )}
       {only === "timer" && mods.pomodoro !== false && !focusCfg.enabled && (
         <section className={`card tool-card focus-hero ${pomo && pomo.mode !== "idle" ? `on ${pomo.mode}` : ""}`}>
