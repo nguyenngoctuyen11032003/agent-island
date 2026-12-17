@@ -5,6 +5,7 @@ import { fragmentOf } from "../settings-fragments";
 import notifFragment from "../settings-fragments/notifications";
 import type { MainModule, ModuleContext, ModuleHost } from "./host";
 import { spawnPs, writeScript } from "./ps";
+import { settingsListeners } from "../app/context";
 import { createSelfRemoved } from "../inbox/self-removed";
 
 /**
@@ -178,7 +179,7 @@ let hostRef: ModuleHost | undefined;
 export function bindHost(h: ModuleHost) { hostRef = h; }
 
 interface Run {
-  ctx: ModuleContext; center: NotificationCenter; proc?: ChildProcessWithoutNullStreams; access: AccessStatus; timer?: NodeJS.Timeout;
+  ctx: ModuleContext; center: NotificationCenter; proc?: ChildProcessWithoutNullStreams; access: AccessStatus; timer?: NodeJS.Timeout; wake?: NodeJS.Timeout; unlisten?: () => void;
   missed: MissedTracker; snoozed: Set<NodeJS.Timeout>;
   publish(): void; announce(e: Entry): void;
 }
@@ -398,14 +399,35 @@ export const mainModule: MainModule | null = {
     };
     run = r;
     if (fragmentOf(ctx.settings(), notifFragment).mirrorWindows) startMirror(r);
-    // Cài đặt / Không làm phiền không có sự kiện đổi cho module: so mỗi 2 s (chỉ đọc vài giá trị).
-    r.timer = setInterval(() => { notifSync(); if (run === r) tick(r); }, 2000);
+    // Cài đặt đổi → áp dụng ngay (A8-06, thay vòng 2 s). Hẹn thêm một lần đúng lúc hết Không làm phiền;
+    // phần còn lại (DND do module khác giữ, mã hết hạn) chỉ cần nhịp nền thưa.
+    const sync = () => {
+      if (run !== r) return;
+      notifSync(); tick(r);
+      if (r.wake) { clearTimeout(r.wake); r.wake = undefined; }
+      const until = ctx.settings().dndUntil;
+      if (until > Date.now()) { r.wake = setTimeout(sync, Math.min(until - Date.now() + 50, 2 ** 31 - 1)); r.wake.unref?.(); }
+    };
+    settingsListeners.add(sync);
+    r.unlisten = () => { settingsListeners.delete(sync); };
+    // Nhịp nền: chỉ nhanh (2 s) khi đang Không làm phiền / còn tin chờ (cần bắt lúc module khác nhả DND); rảnh thì 10 s.
+    const beat = () => {
+      if (run !== r) return;
+      tick(r);
+      r.timer = setTimeout(beat, dndNow(ctx) || r.missed.pending() ? 2000 : 10_000);
+      r.timer.unref?.();
+    };
+    r.timer = setTimeout(beat, 2000);
+    r.timer.unref?.();
+    sync();
     r.publish();
   },
   stop() {
     const r = run; run = undefined;
     if (!r) return;
-    if (r.timer) clearInterval(r.timer);
+    if (r.timer) clearTimeout(r.timer);
+    if (r.wake) clearTimeout(r.wake);
+    r.unlisten?.();
     for (const t of r.snoozed) clearTimeout(t);
     r.snoozed.clear();
     const p = r.proc; r.proc = undefined; p?.kill();
