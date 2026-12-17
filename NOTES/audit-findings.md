@@ -153,3 +153,9 @@ Không có IPC trùng kênh, preload/global.d.ts khớp 36 namespace, tab không
 Đính chính: A10-01 là báo cáo sai.
 Hoãn có chủ đích: A1-01 (nối `IslandFrame`/FLIP đổi cấu trúc DOM, cần cổng ảnh chụp — làm riêng), A7-01 (chuyển cả bảng `--is-c-*` sang `--ai-*` — làm riêng, cần ảnh chụp trước/sau).
 Kiểm chứng: `npm run typecheck` sạch; `npx vitest run` toàn bộ: 448 file đạt, 2 bỏ qua; 8075 test đạt, 11 bỏ qua; `npm run build` thành công.
+
+## Trạng thái sửa lỗi — lượt P2
+Đã sửa, có test: A2-02..06, A3-03, A3-04, A3-05, A3-07, A4-04, A4-05 (một phần), A5-04, A5-05, A5-06, A6-05 (không có schemaVersion), A6-06, A6-07, A6-08 (API lõi, chưa lên UI), A6-09, A7-04..07, A7-08, A7-09, A7-12, A7-14, A7-20, A8-06 (còn nhịp nền 2/10 s), A8-08 (mới `useNow`), A8-09, A8-10, A8-11, A1-02, A1-05, A1-06, A1-08, A1-11, A1-15, A10-10 (chỉ glob island).
+Bỏ có chủ đích: A7-02 (STATE_COLOR giữ hex vì test tương phản tính trực tiếp), A7-16 (đã có ::after 44px).
+Kiểm chứng sau merge: typecheck sạch; vitest toàn bộ 459 file đạt, 2 bỏ qua; build thành công.
+Perf sau P1+P2: RAM 200,5 MB (trước 211,6), CPU 0,08 % (trước 0,16), 5 tiến trình — vẫn vượt ngân sách RAM và số tiến trình; đang điều tra.
