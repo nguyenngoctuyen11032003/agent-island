@@ -51,12 +51,21 @@ Island chỉ nghe `127.0.0.1`. **Webhook gửi từ internet (GitHub, GitLab.com
 
 ## Webhook cục bộ (`POST /v1/webhook/:provider`)
 
-Khi connector `ci` bật, cổng nhận webhook ở route `POST /v1/webhook/:provider`. Route này **không dùng token plugin**; nó xác thực bằng bí mật riêng của nhà cung cấp:
+Khi connector `ci` bật, cổng nhận webhook ở route `POST /v1/webhook/:provider` với `provider` là `github` hoặc `gitlab`. Route này **không dùng token plugin**; nó xác thực bằng bí mật riêng của nhà cung cấp, và **không bao giờ nhận yêu cầu không ký** (chưa đặt bí mật = từ chối `unauthorized`):
 
-- GitHub: chữ ký HMAC (`X-Hub-Signature-256`) tính bằng bí mật webhook bạn đặt.
-- GitLab: mã bí mật (`X-Gitlab-Token`).
+- GitHub: header `X-Hub-Signature-256` = `sha256=` + HMAC-SHA256 của thân thô, khóa là bí mật webhook của bạn (lưu với khóa `la.ci.github.secret`); sự kiện `X-GitHub-Event: workflow_run` (requested / in_progress / completed).
+- GitLab: header `X-Gitlab-Token` khớp bí mật (khóa `la.ci.gitlab.token`); sự kiện *Pipeline Hook*. Lưu ý GitLab dùng token tĩnh (không có chữ ký), chỉ nên dùng khi đường tới island do bạn kiểm soát (loopback).
+- Sự kiện khác (ping, push…) bị **bỏ qua** (không phải lỗi). Thân tối đa **64 KB** cho route này (payload `workflow_run` thật thường 20–60 KB, nên route webhook có trần riêng cao hơn 16 KB của API plugin).
 
-Bí mật lưu qua `la:setSecret` (không hiện lại). Sự kiện không liên quan bị **bỏ qua** (không phải lỗi). *Tên chính xác của `provider` và của từng bí mật: sẽ cập nhật theo bản phát hành.*
+Hiển thị: đang chạy là `progress` không xác định (tone `run`; GitLab chờ: `wait`); xong là `status` (tone `done`/`danger`/`warn`/`info` theo kết luận), tự biến mất sau vài phút. Tiêu đề dạng "<trạng thái> · <repo>", phụ đề "<workflow> · <nhánh>". **Không** hiển thị thông điệp commit, tên/email tác giả hay URL. Activity là `private` trừ khi repo/dự án công khai.
+
+Ví dụ trên runner tự lưu trữ, gọi thẳng webhook cục bộ (đã tính HMAC từ `payload.json`):
+```bash
+curl -sS -X POST http://127.0.0.1:47841/v1/webhook/github \
+  -H "X-GitHub-Event: workflow_run" -H "X-Hub-Signature-256: sha256=<hmac>" \
+  --data-binary @payload.json
+```
+Bí mật webhook nhập ở trang cài đặt (`la:setSecret`), không hiện lại giá trị đã lưu.
 
 ## Cấu hình
 

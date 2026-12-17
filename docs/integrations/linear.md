@@ -11,7 +11,7 @@
 | `enabled` | bool | `false` | Bật connector. |
 | `pollMin` | số | `5` | Chu kỳ hỏi, phút (`1..60`). |
 
-**Personal API key** nhập ở trang cài đặt (lưu bằng `safeStorage`, không hiện lại).
+**Personal API key** nhập ở trang cài đặt (lưu bằng `safeStorage`, khóa `la.linear.token`, không hiện lại). Island gửi khóa cá nhân trong header `Authorization` **không có** `Bearer` (đúng cách của Linear cho khóa API cá nhân) tới `https://api.linear.app/graphql`.
 
 ## Quyền/token
 
@@ -25,5 +25,6 @@ Tắt `linear`, xóa API key đã lưu, rồi thu hồi (revoke) key trong Linea
 
 - Hỏi định kỳ, tối thiểu 1 phút.
 - Sai key/401 → supervisor thử lại tối đa 3 lần rồi tắt kèm lý do.
-- Văn bản hiển thị là văn bản thuần theo giới hạn schema; tối đa 5 activity/nguồn.
-- *Định dạng hiển thị chính xác: sẽ cập nhật theo bản phát hành.*
+- Lấy tối đa 20 issue cập nhật gần nhất được giao cho bạn (chưa hoàn thành), không phân trang tiếp.
+- Hiển thị giống Jira: `list` "Linear: N việc" và `alert` đến hạn; `private`; văn bản thuần; chuỗi hiển thị là tiếng Việt cố định.
+- Gặp 429 thì chờ theo `Retry-After`. **Chưa thử với Linear thật.**

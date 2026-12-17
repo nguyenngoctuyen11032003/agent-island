@@ -80,7 +80,7 @@ Các trường lồng nhau:
 Bộ kiểm chạy theo thứ tự này và **dừng ở lỗi đầu tiên**:
 
 1. Plugin phải có quyền `liveActivity.write`, nếu không → `403 forbidden`.
-2. Giá trị gửi phải là một object JSON thuần. Chỉ nhận kiểu JSON (không `NaN`, không vòng tham chiếu). Quá 4096 byte → `413 too_large`. Bộ đo cộng dư vài byte cho mỗi object/mảng lồng nhau (dấu phẩy cuối), nên một activity sát 4096 byte có thể bị từ chối: hãy **chừa lề vài chục byte** (activity bình thường chỉ vài trăm byte).
+2. Giá trị gửi phải là một object JSON thuần. Chỉ nhận kiểu JSON (không `NaN`, không vòng tham chiếu). Quá 4096 byte → `413 too_large`. Kích thước đo bằng độ dài UTF-8 của JSON gọn (ký tự có dấu/emoji nặng hơn 1 byte); activity bình thường chỉ vài trăm byte.
 3. `v`: nếu có phải là số bằng `1`; khác → `unsupported_version` (kiểm **trước** khóa lạ, để payload của phiên bản tương lai không bị báo nhầm là khóa lạ).
 4. **Khóa lạ bị từ chối** (`bad_schema`, `field` = tên khóa). Hệ quả: không thể "nhét thêm" trường tùy ý; muốn trường mới phải chờ phiên bản API mới.
 5. `id`, `kind`, `title` (bắt buộc) rồi `subtitle`, `icon`, `progress`, `endsAt`, `items`, `actions`, `priority`, `tone`, `privacy`, `expiresIn`.

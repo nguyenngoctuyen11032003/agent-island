@@ -21,4 +21,4 @@ Quy tắc chung (đúng cho mọi connector):
 - **Quyền token tối thiểu, chỉ đọc.** Hãy tạo riêng một token chỉ đọc cho island (xem từng tệp).
 - **Gỡ:** tắt connector (activity của nó bị gỡ ngay) → xóa bí mật đã lưu trong trang cài đặt → thu hồi token ở dịch vụ bên kia.
 
-> **Trạng thái tài liệu:** các tệp này dựa trên hợp đồng (`LaIntegrationsSettings`, kế hoạch M9). Chi tiết hành vi của từng connector (tên bí mật, định dạng hiển thị) **sẽ được cập nhật theo bản phát hành**; chỗ nào chưa xác nhận được đánh dấu như vậy.
+> **Trạng thái:** các tệp này khớp ghi chú của từng connector ở thời điểm viết. **Chưa connector nào được thử với dịch vụ thật** (GitHub/GitLab, OBS, Home Assistant, Jira, Linear): hành vi mạng mới được chứng minh bằng máy chủ giả. Chuỗi hiển thị do connector sinh ra hiện là tiếng Việt cố định. Chi tiết có thể thay đổi theo bản phát hành.

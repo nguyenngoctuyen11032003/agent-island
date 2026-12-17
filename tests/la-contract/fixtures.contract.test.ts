@@ -21,7 +21,7 @@ describe("fixture hợp lệ (API v1)", () => {
     for (const prefix of ["min-", "full-", "edge-", "perm-", "default-tone-", "tone-"]) expect(names.some((n) => n.startsWith(prefix)), prefix).toBe(true);
     for (const t of LA_TONES) expect(names).toContain(`tone-${t}`);
     for (const p of LA_PRIORITIES) expect(valid.some((f) => (f.data.input as { priority?: string }).priority === p), `priority ${p}`).toBe(true);
-    expect(names).toContain("edge-size-4064");
+    expect(names).toContain("edge-size-4096");
   });
 
   for (const f of valid) {
