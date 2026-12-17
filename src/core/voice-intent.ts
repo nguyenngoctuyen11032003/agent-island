@@ -14,3 +14,6 @@ export function voiceDecision(text: string): "confirm" | "dismiss" | null {
   if (DISMISS.test(t)) return "dismiss";
   return null;
 }
+
+/** Giọng nói chỉ xác nhận được thẻ an toàn: mở file/tìm web/giao việc cho agent phải bấm tay ("ok" nghe nhầm không được kích hoạt). Bỏ qua thì luôn được. */
+export const voiceConfirmable = (type: string): boolean => type !== "open" && type !== "search" && type !== "agent";
