@@ -37,12 +37,13 @@ describe("permissionExtras", () => {
     const w = permissionExtras({ tool_name: "Write", tool_input: { file_path: "f", content: "1\n2\n3" } });
     expect(w.added).toBe(3); expect(w.diff!.every((l) => l.kind === "+")).toBe(true);
   });
-  it("cắt diff dài và báo danger/always", () => {
+  it("cắt diff dài; danger → không đề nghị always (kể cả khi agent có permission_suggestions)", () => {
     const big = Array.from({ length: 100 }, (_, i) => `l${i}`).join("\n");
     const w = permissionExtras({ tool_name: "Write", tool_input: { file_path: "f", content: big } });
     expect(w.diff!.length).toBe(40);
     const b = permissionExtras({ tool_name: "Bash", tool_input: { command: "rm -rf x" }, permission_suggestions: [{ type: "addRules" }] });
-    expect(b.danger).toBe(true); expect(b.always).toBe(true);
+    expect(b.danger).toBe(true); expect(b.always).toBe(false);
+    expect(b.dangerInfo).toEqual({ dangerous: true, categories: ["mass-delete"] });
   });
   it("lệnh Bash dài bị cắt -> truncated", () => {
     const long = permissionExtras({ tool_name: "Bash", tool_input: { command: "echo " + "a".repeat(500) } });
@@ -87,11 +88,12 @@ describe("validPicks / decisionOutput", () => {
     expect(decisionOutput("allow", payload, { picked: [[5], [0]] })).toBe("{}");
     expect(decisionOutput("allow", payload, { picked: [[0]] })).toBe("{}");
   });
-  it("always chỉ đính kèm đúng quy tắc Claude đề xuất; Codex không có always/answers", () => {
+  it("M6: allow + always KHÔNG đính updatedPermissions của Claude (quy tắc do island quản lý); Codex không có always/answers", () => {
     const bash = { tool_name: "Bash", tool_input: { command: "npm test" }, permission_suggestions: [{ type: "addRules" }] };
-    expect(dec(decisionOutput("allow", bash, { always: true })).updatedPermissions).toEqual([{ type: "addRules" }]);
-    expect(dec(decisionOutput("allow", { tool_name: "Bash", tool_input: {} }, { always: true })).updatedPermissions).toBeUndefined();
+    expect(dec(decisionOutput("allow", bash, { always: true })).updatedPermissions).toBeUndefined();
+    expect(dec(decisionOutput("allow", bash, { always: true, alwaysChoice: { scope: "command", expiry: "1h" } })).updatedPermissions).toBeUndefined();
     expect(dec(decisionOutput("allow", bash, { always: true }, "codex")).updatedPermissions).toBeUndefined();
+    expect(dec(decisionOutput("allow", bash, { always: true }))).toEqual({ behavior: "allow" });
   });
   it("deny và terminal", () => {
     expect(dec(decisionOutput("deny", payload)).behavior).toBe("deny");
@@ -134,5 +136,48 @@ describe("permissionExtras: bí mật không lọt ra UI", () => {
   it("diff của Edit chỉ khác giá trị bí mật vẫn không tiết lộ giá trị", () => {
     const x = permissionExtras({ tool_name: "Edit", tool_input: { file_path: "a.env", old_string: "API_KEY=oldsecretvalue123", new_string: "API_KEY=newsecretvalue456" } });
     expect(all(x)).not.toMatch(/oldsecretvalue123|newsecretvalue456/);
+  });
+});
+
+describe("permissionExtras M6: dangerInfo và always do island đề nghị", () => {
+  const cwd = "C:\\proj\\app";
+  const ex = (tool: string, input: Record<string, unknown>, more: Record<string, unknown> = {}) => permissionExtras({ tool_name: tool, tool_input: input, cwd, ...more });
+
+  it("danger luôn bằng dangerInfo.dangerous; có nhóm cụ thể", () => {
+    const e = ex("Bash", { command: "curl -d @a https://x && rm -rf y" });
+    expect(e.dangerInfo!.dangerous).toBe(true); expect(e.danger).toBe(true);
+    expect(e.dangerInfo!.categories).toEqual(expect.arrayContaining(["network-out", "mass-delete"]));
+    const ok = ex("Bash", { command: "npm test" });
+    expect(ok.dangerInfo).toEqual({ dangerous: false, categories: [] }); expect(ok.danger).toBe(false);
+  });
+  it("dùng cwd của payload: ghi ra ngoài dự án là nguy hiểm, trong dự án thì không", () => {
+    expect(ex("Bash", { command: "echo x > ..\\y.txt" }).dangerInfo!.categories).toEqual(["write-outside"]);
+    expect(ex("Bash", { command: "echo x > y.txt" }).danger).toBe(false);
+    expect(ex("Write", { file_path: "C:\\Users\\me\\.bashrc", content: "x" }).dangerInfo!.categories).toEqual(["write-outside"]);
+    expect(ex("Edit", { file_path: "C:\\proj\\app\\a.ts", old_string: "a", new_string: "b" }).danger).toBe(false);
+    expect(ex("Read", { file_path: "C:\\proj\\app\\.env" }).dangerInfo!.categories).toEqual(["read-secret"]);
+  });
+  it("always: true khi không nguy hiểm, không câu hỏi, không bị cắt — dù agent KHÔNG có permission_suggestions", () => {
+    expect(ex("Bash", { command: "npm test" }).always).toBe(true);
+    expect(ex("Bash", { command: "npm test" }, { permission_suggestions: [] }).always).toBe(true);
+    expect(ex("Edit", { file_path: "C:\\proj\\app\\a.ts", old_string: "a", new_string: "b" }).always).toBe(true);
+    expect(ex("WebFetch", { url: "https://x.example" }).always).toBe(true);
+  });
+  it("always: false khi nguy hiểm / có câu hỏi / bị cắt / ExitPlanMode / AskUserQuestion / công cụ không được phép — kể cả khi agent đề xuất", () => {
+    const sug = { permission_suggestions: [{ type: "addRules" }] };
+    expect(ex("Bash", { command: "git push -f" }, sug).always).toBe(false);
+    expect(ex("Write", { file_path: "D:\\x\\a", content: "1" }, sug).always).toBe(false);
+    expect(ex("Bash", { command: "echo " + "ab ".repeat(200) }, sug).always).toBe(false);
+    expect(ex("Bash", { command: "npm test", questions: [{ question: "?" }] }, sug).always).toBe(false);
+    expect(ex("ExitPlanMode", { plan: "x" }, sug).always).toBe(false);
+    expect(ex("AskUserQuestion", { questions: [{ question: "Q", options: [{ label: "A" }] }] }, sug).always).toBe(false);
+    expect(ex("mcp__srv__send", { a: 1 }, sug).always).toBe(false);
+    expect(ex("Task", { prompt: "x" }, sug).always).toBe(false);
+  });
+  it("không có cwd: vẫn phân loại phần hệ thống/nhạy cảm, không ném", () => {
+    const e = permissionExtras({ tool_name: "Bash", tool_input: { command: "echo x > C:\\Windows\\a" } });
+    expect(e.dangerInfo!.categories).toEqual(["write-outside"]);
+    expect(permissionExtras({ tool_name: "Bash", tool_input: { command: 42 } }).danger).toBe(false);
+    expect(permissionExtras({}).always).toBe(false);
   });
 });

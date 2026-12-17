@@ -1,5 +1,6 @@
 import { redact, shorten } from "./redact";
-import { isDangerous } from "./danger";
+import { classifyToolDanger } from "./danger";
+import { ruleToolAllowed } from "./perm-rules";
 
 /** Một dòng thay đổi: "-" bị xóa, "+" được thêm, " " ngữ cảnh. */
 export interface DiffLine { kind: "-" | "+" | " "; text: string }
@@ -16,7 +17,10 @@ export interface PermissionExtras {
   added?: number;
   removed?: number;
   questions?: Question[];
-  /** Claude Code đề xuất quy tắc "đừng hỏi lại". */
+  /**
+   * M6: island ĐỀ NGHỊ tạo quy tắc "Luôn cho phép" (do island quản lý, xem core/perm-rules.ts). true khi KHÔNG nguy hiểm, không có câu hỏi,
+   * không bị cắt, không phải ExitPlanMode/AskUserQuestion và công cụ được phép có quy tắc; không phụ thuộc agent có `permission_suggestions` hay không.
+   */
   always: boolean;
   /** Thứ bước này mở được: đường dẫn file, URL. */
   link?: string;
@@ -94,8 +98,8 @@ export function permissionExtras(payload: Record<string, unknown>): PermissionEx
   const tool = str(payload.tool_name) ?? "?";
   const input = obj(payload.tool_input);
   const file = str(input.file_path) ?? str(input.notebook_path);
-  const always = Array.isArray(payload.permission_suggestions) && payload.permission_suggestions.length > 0;
-  const x: PermissionExtras = { danger: false, detail: "", always };
+  const cwd = str(payload.cwd);
+  const x: PermissionExtras = { danger: false, detail: "", always: false };
 
   switch (tool) {
     case "Bash":
@@ -103,7 +107,6 @@ export function permissionExtras(payload: Record<string, unknown>): PermissionEx
       const cmd = str(input.command) ?? "";
       x.detail = shorten(cmd.replace(/[ \t]+/g, " "), 400);
       if (redact(cmd.replace(/\s+/g, " ").trim()).length > 400) x.truncated = true;
-      x.danger = isDangerous(cmd);
       break;
     }
     case "WebFetch": {
@@ -152,6 +155,10 @@ export function permissionExtras(payload: Record<string, unknown>): PermissionEx
       x.detail = shorten(str(input.command) ?? file ?? str(input.url) ?? str(input.pattern) ?? str(input.query) ?? "", 400);
       if (file) x.link = file;
   }
+  // Phân loại nguy hiểm theo nhóm (kể cả công cụ không phải shell: ghi ra ngoài dự án, đọc bí mật). `danger` luôn bằng `dangerInfo.dangerous`.
+  x.dangerInfo = classifyToolDanger(tool, input, cwd);
+  x.danger = x.dangerInfo.dangerous;
+  x.always = !x.danger && !x.questions && !Array.isArray(input.questions) && !x.truncated && tool !== "ExitPlanMode" && tool !== "AskUserQuestion" && ruleToolAllowed(tool);
   return x;
 }
 
@@ -172,7 +179,7 @@ export function validPicks(questions: Question[], picked: unknown): picked is Pi
 export type Decision = "allow" | "deny" | "terminal";
 export interface DecideOptions {
   picked?: Pick[];
-  /** Cũ: đính kèm `permission_suggestions` của Claude Code. M6: không còn dùng để ghi quy tắc vào Claude; quy tắc do island quản lý (`alwaysChoice`). */
+  /** Cũ: đính kèm `permission_suggestions` của Claude Code. M6: KHÔNG còn tác dụng (quy tắc do island quản lý qua `alwaysChoice`; không ghi gì vào cấu hình của Claude). */
   always?: boolean;
   /** M6: "Luôn cho phép" có phạm vi + hạn dùng; chỉ hợp lệ khi yêu cầu không nguy hiểm. */
   alwaysChoice?: import("./agent-types").AlwaysChoice;
@@ -182,7 +189,8 @@ export interface DecideOptions {
 
 /**
  * JSON trả cho hook PermissionRequest của Claude Code. "{}" = không quyết định, để terminal tự hỏi.
- * - allow + always: đính kèm `permission_suggestions` của chính Claude Code (không tự bịa quy tắc).
+ * - M6: allow KHÔNG còn đính `updatedPermissions` của Claude khi `always` — quy tắc "luôn cho phép" do island quản lý (thu hồi/hết hạn được),
+ *   người dùng không bị ghi quy tắc vĩnh viễn vào cấu hình của agent mà không hay biết.
  * - câu hỏi: dựng lại `answers` từ nội dung câu hỏi gốc để luôn khớp; lỗi bất kỳ => trả về terminal.
  */
 export function decisionOutput(decision: Decision, payload: Record<string, unknown>, opts: DecideOptions = {}, source: "claude" | "codex" = "claude"): string {
@@ -194,9 +202,6 @@ export function decisionOutput(decision: Decision, payload: Record<string, unkno
     return wrap({ behavior: "deny", message: asked ? "Người dùng không trả lời từ Agent Island." : "Người dùng đã từ chối từ Agent Island." });
   }
   const out: Record<string, unknown> = { behavior: "allow" };
-  if (source === "claude" && opts.always && Array.isArray(payload.permission_suggestions) && payload.permission_suggestions.length > 0) {
-    out.updatedPermissions = payload.permission_suggestions;
-  }
   if (source === "claude" && opts.picked) {
     const qs = Array.isArray(input.questions) ? (input.questions as unknown[]) : null;
     if (!qs) return "{}";
