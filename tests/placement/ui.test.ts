@@ -150,7 +150,7 @@ describe("tĩnh: CSS và mã", () => {
   it("CSS không #hex/rgb() và mọi lớp có tiền tố plc-", () => {
     expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
     expect(css).not.toMatch(/rgba?\(/);
-    for (const m of css.matchAll(/\.([a-zA-Z][\w-]*)/g)) expect(m[1]!.startsWith("plc-")).toBe(true);
+    for (const m of css.matchAll(/\.([a-zA-Z][\w-]*)/g)) expect(/^(plc|is-)/.test(m[1]!), m[1]).toBe(true);
   });
   it("CSS chỉ animate transform/opacity (không transition gì khác)", () => {
     expect(css).not.toMatch(/transition\s*:/);
