@@ -1,0 +1,145 @@
+/* Khối island-views (M7, 11.1–11.2): khung island đặc đổi cỡ bằng transform, cross-fade nội dung, hai bong bóng, chip phụ.
+   Lớp có tiền tố `iv-`. Chỉ animate transform/opacity; không animate width/height/box-shadow/blur.
+   Kích thước khung do JS đặt (một lần mỗi lần đổi trạng thái) qua style width/height; màu/khoảng cách đi qua token --ai-*. */
+
+.iv-frame {
+  position: relative;
+  flex: none;
+  margin-inline: auto;
+  contain: layout style;
+  opacity: 1;
+  visibility: visible;
+  transition: opacity var(--iv-fade, var(--ai-dur-fast)) var(--iv-ease, var(--ai-ease-out)), visibility 0s linear 0s;
+}
+.iv-frame[data-view="hidden"] {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity var(--iv-fade, var(--ai-dur-fast)) var(--iv-ease, var(--ai-ease-out)), visibility 0s linear var(--iv-fade, var(--ai-dur-fast));
+}
+
+/* Cửa sổ nền đặc: được scale (FLIP) quanh mép trên-giữa; bo góc được JS bù theo tỉ lệ. */
+.iv-clip {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  transform-origin: 50% 0;
+  will-change: transform;
+}
+.iv-bg {
+  position: absolute;
+  inset: 0;
+  background: var(--iv-bg, var(--ai-bg));
+  opacity: 1;
+  transition: opacity var(--iv-fade, var(--ai-dur-fast)) var(--iv-ease, var(--ai-ease-out));
+}
+.iv-bg[data-solid="off"] { opacity: 0; }
+
+/* Lớp nội dung có đúng cỡ đích và bù ngược tỉ lệ của cửa sổ: chữ không méo, không xuống dòng lại khi đổi cỡ. */
+.iv-comp {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  transform-origin: 50% 0;
+  will-change: transform;
+}
+.iv-switch { position: absolute; inset: 0; }
+
+/* Giảm chuyển động: bỏ gợi ý tăng tốc, đổi cỡ tức thì (JS), chỉ còn fade 120 ms. */
+.iv-frame[data-motion="reduced"] .iv-clip,
+.iv-frame[data-motion="reduced"] .iv-comp { will-change: auto; }
+
+/* ---- màu theo sắc thái (luôn kèm icon/chữ) ---- */
+.iv-tone-run { --iv-tone: var(--ai-info); }
+.iv-tone-wait { --iv-tone: var(--ai-warning); }
+.iv-tone-done { --iv-tone: var(--ai-success); }
+.iv-tone-warn { --iv-tone: var(--ai-stale); }
+.iv-tone-danger { --iv-tone: var(--ai-danger); }
+.iv-tone-info { --iv-tone: var(--ai-accent); }
+
+/* ---- hai bong bóng ---- */
+.iv-bubbles {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--ai-sp-2);
+}
+.iv-bubble {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ai-sp-2);
+  height: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 0 var(--ai-sp-3);
+  border: 0;
+  border-radius: var(--ai-r-pill);
+  background: var(--iv-bg, var(--ai-bg));
+  box-shadow: 0 0 0 1px var(--ai-line);
+  color: var(--iv-tone, var(--ai-accent));
+  font: inherit;
+  cursor: pointer;
+  overflow: hidden;
+}
+.iv-bubble.is-primary { flex: 1 1 auto; justify-content: flex-start; }
+.iv-bubble.is-secondary { flex: none; width: var(--ai-sp-10); padding: 0; }
+/* Vùng bấm đủ 44 px dù bong bóng cao 40. */
+.iv-bubble::after { content: ""; position: absolute; inset: calc(var(--ai-sp-1) / -2); }
+.iv-bubble-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ai-fg);
+  font-family: var(--ai-font);
+  font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale));
+  font-weight: var(--ai-fw-medium);
+  line-height: var(--ai-lh-tight);
+}
+.iv-bubble:hover { background: var(--ai-surface-1); }
+.iv-bubble:focus-visible, .iv-chip:focus-visible {
+  outline: var(--ai-focus-width) solid var(--ai-focus);
+  outline-offset: calc(var(--ai-focus-width) * -1); /* vào trong: khung có overflow hidden */
+}
+
+/* ---- chip hoạt động phụ ---- */
+.iv-chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ai-sp-1);
+  height: var(--ai-sp-6);
+  max-width: 100%;
+  margin: 0;
+  padding: 0 var(--ai-sp-2);
+  border: 0;
+  border-radius: var(--ai-r-pill);
+  background: var(--ai-surface-2);
+  color: var(--iv-tone, var(--ai-accent));
+  font: inherit;
+  cursor: pointer;
+}
+.iv-chip:hover { background: var(--ai-surface-3); }
+.iv-chip:active { transform: scale(var(--ai-press-scale)); }
+.iv-chip.is-compact { padding: 0 var(--ai-sp-1); }
+.iv-chip::after { content: ""; position: absolute; inset: calc((var(--ai-hit) - var(--ai-sp-6)) / -2) 0; }
+.iv-chip-text, .iv-chip-count {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ai-fg);
+  font-family: var(--ai-font);
+  font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale));
+  font-weight: var(--ai-fw-medium);
+  line-height: var(--ai-lh-tight);
+}
+.iv-chip-count { color: var(--ai-fg-muted); }
+
+@media (forced-colors: active) {
+  .iv-bubble, .iv-chip { border: 1px solid CanvasText; box-shadow: none; }
+  .iv-bg { background: Canvas; }
+}
