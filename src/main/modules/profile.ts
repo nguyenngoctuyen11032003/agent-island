@@ -1,9 +1,11 @@
-import { powerMonitor } from "electron";
+import { powerMonitor, screen } from "electron";
 import { buildAftercare } from "../../core/profile-aftercare";
 import { mergeProfiles } from "../../core/profile-detect";
 import { clearOverride, cycleOverride, excludeApp, explainBecause, initialEngineState, learnWrong, profileView as viewFrom, setOverride, step, type BecauseLine, type EngineState } from "../../core/profile-engine";
 import type { AftercareCard, Profile, ProfileId, ProfileSettings, ProfileSnapshot, ProfileState, ProfileView, Signals } from "../../core/profile-types";
 import { ctx as appCtx, mods } from "../app/context";
+import { alive } from "../integrate";
+import { isPowerSaving } from "../power";
 import { createSignalCollector, type SignalCollector } from "../profiles/collector";
 import { fragmentOf } from "../settings-fragments";
 import profilesFragment from "../settings-fragments/profiles";
@@ -153,6 +155,13 @@ export const mainModule: MainModule = {
         scanLibraries: () => settingsNow().scanLibraries,
         meetingApps: () => settingsNow().meetingApps,
       },
+      // Chụp màn hình đọc registry mỗi 5 s: tiết kiệm pin thì tạm dừng (hồ sơ Riêng tư khi chia sẻ vẫn có nút che thủ công).
+      captureEnabled: () => !isPowerSaving(),
+      islandMonitor: () => {
+        if (!appCtx.island || !alive(appCtx.island)) return undefined;
+        const r = screen.dipToScreenRect(null, screen.getDisplayMatching(appCtx.island.getBounds()).bounds);
+        return { x: r.x, y: r.y, w: r.width, h: r.height };
+      },
       onSignals: () => { if (rt) compute(rt); },
       log: (m) => mctx.log(m),
     });
@@ -166,6 +175,9 @@ export const mainModule: MainModule = {
     on("lock-screen", () => { locked = true; collector.poke(); });
     on("unlock-screen", () => { locked = false; collector.poke(); });
     on("resume", () => { collector.poke(); });
+    const onDisplay = () => collector.refreshForeground();
+    screen.on("display-metrics-changed", onDisplay);
+    unsub.push(() => screen.removeListener("display-metrics-changed", onDisplay));
     collector.start();
     compute(r);
   },
