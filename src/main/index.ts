@@ -31,6 +31,7 @@ import { createRemoteService } from "./remote/service";
 import { createEnvStore } from "./remote/env-store";
 import type { ServerHandlers } from "./server";
 import type { RemoteEnv } from "../core/agent-types";
+import { decisionOutput } from "../core/permission-info";
 import { buildMenu, createTrayIcon } from "./app/tray";
 import { hookJsSource, openSettings, rendererUrl } from "./app/windows";
 import { registerHotkeys } from "./app/hotkeys";
@@ -85,6 +86,7 @@ async function boot() {
     for (const s of store.all()) {
       const was = before.get(s.id)?.state;
       if (!before.has(s.id) || was === s.state) continue;
+      if (s.state === "ended") hub.perm?.engine.endSession(s.id); // quy tắc "hết phiên" chấm dứt cùng phiên
       // Hộp thư ghi mọi chuyển trạng thái (kể cả khi DND), trừ "Xin quyền" vì đã ghi qua onPermission.
       if ((s.state === "waiting" || s.state === "done") && !(s.waitingMessage ?? "").startsWith("Xin quyền")) inboxTap.agent?.({ type: s.state, sessionId: s.id, project: s.projectName, agent: s.source, at: Date.now() });
       if ((s.state === "waiting" || s.state === "done") && !dnd() && !s.hidden && !ctx.settings.hiddenProjects.includes(s.projectName)) safeSend(ctx.island, "news", { id: s.id, kind: s.state, sound: ctx.settings.sound });
@@ -120,10 +122,18 @@ async function boot() {
     const p = (env.payload ?? {}) as Record<string, unknown>;
     const sessionId = String(p.session_id ?? p.sessionId ?? "");
     const tool = String(p.tool_name ?? p.toolName ?? "");
-    applyEnvelope({ ...env, payload: { session_id: sessionId, cwd: p.cwd, transcript_path: p.transcript_path, hook_event_name: "Notification", notification_type: "permission_prompt", message: `Xin quyền: ${tool}` } }, remote);
+    const source = a.id === "claude" ? "claude" : "codex";
     const wrapped = a.permission.wrapResponse ? a.permission.wrapResponse(res) : res;
-    // Broker chỉ phân biệt "claude" (có luôn-cho-phép/câu hỏi) và còn lại (cho phép/từ chối đơn giản).
-    const req = broker.add(sessionId, p, wrapped, a.id === "claude" ? "claude" : "codex", { agent: a.id, envLabel: remote?.label });
+    // Quy tắc "Luôn cho phép" / danh sách an toàn: tự duyệt (engine đã ghi nhật ký), KHÔNG đưa vào hàng đợi. Lệnh nguy hiểm luôn hỏi.
+    const input = p.tool_input && typeof p.tool_input === "object" && !Array.isArray(p.tool_input) ? (p.tool_input as Record<string, unknown>) : {};
+    const d = hub.perm?.engine.evaluate({ sessionId, agent: a.id, tool, input, cwd: String(p.cwd ?? ""), env: remote?.label });
+    if (d?.action === "allow") {
+      try { wrapped.writeHead(200, { "content-type": "application/json" }); wrapped.end(decisionOutput("allow", p, {}, source)); } catch { /* hook đã đi */ }
+      return;
+    }
+    applyEnvelope({ ...env, payload: { session_id: sessionId, cwd: p.cwd, transcript_path: p.transcript_path, hook_event_name: "Notification", notification_type: "permission_prompt", message: `Xin quyền: ${tool}` } }, remote);
+    // Broker chỉ phân biệt "claude" (có câu hỏi) và còn lại (cho phép/từ chối đơn giản).
+    const req = broker.add(sessionId, p, wrapped, source, { agent: a.id, envLabel: remote?.label });
     if (a.id !== "claude") applyCodexExtras(req, a.permission.extras(p));
     inboxTap.agent?.({ type: "permission", sessionId, project: String(p.cwd ?? "").split(/[\\/]/).filter(Boolean).pop() ?? "", agent: a.id, tool, at: Date.now(), requestId: req.id });
   };
@@ -235,4 +245,4 @@ async function boot() {
 
 if (gotLock) void app.whenReady().then(boot).then(() => setTimeout(prewarmFocus, 4000));
 app.on("window-all-closed", () => { /* chạy nền với tray */ });
-app.on("before-quit", () => { ctx.fullscreenWatch?.stop(); mods.doubleCtrl.stop(); stopFocus(); mods.ttsMod.stop(); chatStore.flush(); if (!ctx.settings.shelfKeep) shelf.clear(); shelf.stop(); stopWindowsShare(); launcherIndex.clear(); phone.stop(); broker.releaseAll(); store.flush(); globalShortcut.unregisterAll(); mods.voiceMod.stop(); void mods.host.stopAll(); });
+app.on("before-quit", () => { ctx.fullscreenWatch?.stop(); mods.doubleCtrl.stop(); stopFocus(); mods.ttsMod.stop(); chatStore.flush(); if (!ctx.settings.shelfKeep) shelf.clear(); shelf.stop(); stopWindowsShare(); launcherIndex.clear(); phone.stop(); broker.releaseAll(); hub.perm?.rules.flush(); store.flush(); globalShortcut.unregisterAll(); mods.voiceMod.stop(); void mods.host.stopAll(); });

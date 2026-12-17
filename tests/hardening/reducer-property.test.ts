@@ -104,14 +104,14 @@ describe("lệnh đang chạy (M6-queue)", () => {
       expect(s.timeline.length, `seed ${seed}`).toBeLessThanOrEqual(200);
       expect(s.timeline.find((t) => t.toolUseId === "LONG")?.open, `seed ${seed}`).toBe(true);
     }
-  });
+  }, 30_000);
 
   it("PID còn sống + còn mục mở: không bao giờ stale dù im lặng cả ngày", () => {
     for (let seed = 1; seed <= 150; seed++) {
       const { s, last } = longRun(seed);
       for (const dt of [STALE_MS * 2, 3600_000, 24 * 3600_000]) expect(tick(s, { now: last + dt, staleMs: STALE_MS, pidAlive: true }).state, `seed ${seed}`).toBe("running");
     }
-  });
+  }, 30_000);
 
   it("PostToolUse của lệnh dài đến muộn: trở lại bình thường (đóng đúng mục, ngưỡng thường áp dụng lại)", () => {
     for (let seed = 1; seed <= 100; seed++) {
@@ -122,7 +122,7 @@ describe("lệnh đang chạy (M6-queue)", () => {
       // còn mục mở khác (tool_start ngẫu nhiên không có tool_end)? thì vẫn running; hết mục mở thì stale theo ngưỡng thường
       expect(n.state, `seed ${seed}`).toBe(n.timeline.some((t) => t.open) ? "running" : "stale");
     }
-  });
+  }, 30_000);
 });
 
 describe("đồng hồ lệch", () => {

@@ -312,12 +312,13 @@ describe("AgentsTabView (giữ chức năng cũ + thêm M6)", () => {
     expect(html).toContain("beta");
     expect(html).not.toContain("ax-ins");
   });
-  it("vẫn vẽ thẻ quyền bằng PermCard trong khối perm-block (chỗ để agent queue thay)", () => {
+  it("vẽ hàng đợi quyền bằng PermQueue (khối perm-block, có tên phiên và công cụ)", () => {
     const perm: PermissionView = { id: 7, sessionId: "a", tool: "Bash", target: "ls", detail: "ls -la", danger: false, createdAt: NOW };
     const snap = { ...snapOf(), permissions: [perm] } as Snapshot;
     const html = tab(snap);
-    expect(html).toContain('class="perm-block"');
-    expect(text(html)).toContain("alpha: Bash");
+    expect(html).toContain('class="pq"');
+    expect(html).toContain('class="pq-who pq-clip" title="alpha"');
+    expect(html).toContain("ls -la");
   });
   it("hiện cảnh báo + tóm tắt từ dữ liệu IPC; cảnh báo của phiên đã ẩn/không có thì bỏ", () => {
     const agentx = { insights: [ins({ sessionId: "a" }), ins({ id: "x", sessionId: "khong-co" })], summaries: [{ sessionId: "a", at: NOW, outcome: "success" as const, filesChanged: 4 }] };

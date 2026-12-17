@@ -88,7 +88,7 @@ describe("decide: by, alwaysChoice, nhật ký", () => {
 
   it.each([
     ["lệnh nguy hiểm", bash("rm -rf /tmp/x", SUGGEST)],
-    ["không có đề xuất 'luôn cho phép' (view.always vắng)", bash("npm test")],
+    ["công cụ không cho quy tắc (view.always vắng): AskUserQuestion", { tool_name: "AskUserQuestion", tool_input: { questions: [{ question: "Chọn?", options: [{ label: "A" }] }] } } as never],
   ])("alwaysChoice bị từ chối (false, không ghi gì, yêu cầu còn nguyên): %s", (_n, payload) => {
     const b = new PermissionBroker(); const seen = wire(b);
     const res = fakeRes();

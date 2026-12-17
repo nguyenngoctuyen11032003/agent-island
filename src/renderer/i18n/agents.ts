@@ -3,7 +3,7 @@ import { defineNs } from "./define";
 
 export default defineNs({
   vi: {
-    page: "Agent",
+    page: "Agent", saveFail: "Không lưu được cài đặt.",
     insightTitle: "Tóm tắt và cảnh báo phiên",
     summary: "Tóm tắt khi xong một lượt", summaryD: "Một dòng kết quả thật (thành công, lỗi, cần bạn), số file đổi, thời gian. Chỉ hiện điều hook thực sự cung cấp.",
     contextWarn: "Cảnh báo cửa sổ ngữ cảnh", contextWarnD: "Báo khi ngữ cảnh của phiên đạt mức này (đọc từ status line của Claude Code).",
@@ -21,7 +21,7 @@ export default defineNs({
     hideOlder: "Ẩn phiên đã kết thúc sau", hideOlderD: "0 = không ẩn.", hours: "giờ",
   },
   en: {
-    page: "Agents",
+    page: "Agents", saveFail: "Could not save the setting.",
     insightTitle: "Session summaries and warnings",
     summary: "Summary when a turn finishes", summaryD: "One real result line (success, error, needs you), files changed, duration. Only what the hook actually provides.",
     contextWarn: "Context window warning", contextWarnD: "Warn when the session context reaches this level (read from Claude Code's status line).",

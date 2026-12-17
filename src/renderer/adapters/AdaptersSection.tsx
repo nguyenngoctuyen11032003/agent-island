@@ -5,6 +5,7 @@ import type { Lang } from "../i18n";
 import { adaptersApi } from "./client";
 import { makeTa, type Ta } from "./i18n";
 import { canUninstall, foundText, hookView, levelKey, limitationText, primaryAction, resultView, sanitizeStatuses, type ResultView } from "./model";
+import "./adapters.css";
 
 export type Busy = Partial<Record<AgentId, "install" | "uninstall">>;
 export type Notes = Partial<Record<AgentId, ResultView>>;
