@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Snapshot } from "../core/types";
+import { setVisibleInterval } from "./visible-interval";
 
 export function useSnapshot(): Snapshot | null {
   const [snap, setSnap] = useState<Snapshot | null>(null);
@@ -12,14 +13,13 @@ export function useSnapshot(): Snapshot | null {
   return snap;
 }
 
-/** Đồng hồ 1 giây, chỉ chạy khi `active` (rảnh thì không đánh thức CPU). */
+/** Đồng hồ 1 giây, chỉ chạy khi `active` và trang đang hiện (rảnh/ẩn thì không đánh thức CPU). */
 export function useNow(active: boolean): number {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     if (!active) return;
     setNow(Date.now());
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
+    return setVisibleInterval(() => setNow(Date.now()), 1000);
   }, [active]);
   return now;
 }
