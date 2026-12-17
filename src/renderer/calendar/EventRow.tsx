@@ -1,6 +1,7 @@
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useContext, useId } from "react";
 import type { CalItem } from "../../core/calendar-model";
+import { Button } from "../design";
 import { LangContext, useT } from "../i18n";
 import { Icon } from "../icons";
 import { SERVICE_LABEL, rangeOf, timeOf } from "./format";
@@ -47,7 +48,7 @@ export function EventRow({ x, now, open, onToggle, onJoin, calName }: {
               {calName && <><dt>{t("calendar.source")}</dt><dd>{calName}</dd></>}
               <dt>{t("calendar.via")}</dt><dd>{x.join ? SERVICE_LABEL[x.join.service] : t("calendar.noLink")}</dd>
             </dl>
-            {x.join && !past && <button className="btn primary small cal-join" onClick={() => onJoin(x.key)}><Icon name="camera" size={13} />{t("calendar.join")}</button>}
+            {x.join && !past && <Button variant="primary" size="sm" icon="camera" className="cal-join" onClick={() => onJoin(x.key)}>{t("calendar.join")}</Button>}
           </motion.div>
         )}
       </AnimatePresence>

@@ -166,3 +166,25 @@ html[data-motion="reduced"] .inb-row, html[data-motion="reduced"] .inb-filter, h
   .inb-tag, .inb-count, .inb-wipe, .inb-mm-list, .inb-explain, .inb-missed { border: 1px solid CanvasText; }
   .inb-badge, .inb-unread-dot, .inb-dot { forced-color-adjust: none; }
 }
+
+/* ---- Tab Thông báo (NotificationsTab.tsx) ----
+   Quy tắc nền của .ntf-* nằm trong peeks.css (vùng ui-media, màu cứng còn ở đó). Phần dưới chỉ ghi đè cho bố cục M7 mới:
+   thẻ tối đa 2 dòng (tiêu đề + nội dung 1 dòng), MỘT hành động chính + "…" + đóng nằm cạnh thẻ, vùng bấm 44 px, chữ nhân --ai-text-scale. */
+.ntf { font-family: var(--ai-font); color: var(--ai-fg); }
+.ntf .ntf-item { flex-wrap: wrap; align-items: center; gap: var(--ai-sp-1) var(--ai-sp-2); padding: var(--ai-sp-1) var(--ai-sp-1) var(--ai-sp-1) var(--ai-sp-1); border-radius: var(--ai-r-md); background: var(--ai-surface-1); }
+.ntf .ntf-item.warn { box-shadow: inset 4px 0 0 var(--ai-warning); } .ntf .ntf-item.danger { box-shadow: inset 4px 0 0 var(--ai-danger); }
+.ntf .ntf-item.done { box-shadow: inset 4px 0 0 var(--ai-success); } .ntf .ntf-item.vip { box-shadow: inset 4px 0 0 var(--ai-accent); }
+.ntf .ntf-main { flex: 1 1 160px; min-width: 0; min-height: var(--ai-hit); gap: 0; padding: var(--ai-sp-2) var(--ai-sp-2) var(--ai-sp-2) var(--ai-sp-3); border: 0; background: transparent; color: inherit; font: inherit; border-radius: var(--ai-r-md); cursor: pointer; -webkit-app-region: no-drag; }
+.ntf .ntf-main:not(:disabled):hover { background: var(--ai-surface-2); }
+.ntf .ntf-app { font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); color: var(--ai-fg-muted); }
+.ntf .ntf-title { font-size: calc(var(--ai-fs-body) * var(--ai-text-scale)); font-weight: var(--ai-fw-semibold); }
+.ntf .ntf-body { font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); color: var(--ai-fg-muted); -webkit-line-clamp: 1; }
+.ntf .ntf-vip { color: var(--ai-accent); background: var(--ai-accent-soft); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); }
+.ntf .ntf-acts { flex: none; display: flex; flex-wrap: nowrap; align-items: center; gap: var(--ai-sp-1); padding: 0 var(--ai-sp-1) 0 0; margin-left: auto; }
+.ntf .ntf-note { border-radius: var(--ai-r-md); background: var(--ai-surface-1); color: var(--ai-fg-muted); font-size: calc(var(--ai-fs-body) * var(--ai-text-scale)); }
+.ntf .ntf-note.warn { color: var(--ai-warning); background: var(--ai-warning-soft); }
+.ntf .ntf-note.warn span { color: var(--ai-fg); }
+.ntf .ntf-pending { color: var(--ai-fg-muted); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); }
+.ntf .ntf-pending b { color: var(--ai-accent); }
+.ntf button:focus-visible { outline: var(--ai-focus-width) solid var(--ai-focus); outline-offset: var(--ai-focus-offset); }
+@media (forced-colors: active) { .ntf .ntf-item { border: 1px solid CanvasText; } .ntf .ntf-item.warn, .ntf .ntf-item.danger, .ntf .ntf-item.done, .ntf .ntf-item.vip { box-shadow: none; border-width: 3px; } }

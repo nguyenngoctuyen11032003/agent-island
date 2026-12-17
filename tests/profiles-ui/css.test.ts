@@ -27,11 +27,19 @@ describe("styles/profiles.css", () => {
     expect(css).not.toMatch(/transition:\s*all/);
   });
   it("có focus ring thấy được, tắt chuyển động khi giảm chuyển động, hỗ trợ tương phản cao, nút tối thiểu 28px", () => {
-    expect(css).toMatch(/:focus-visible[^{]*\{[^}]*outline:\s*2px solid/);
+    expect(css).toMatch(/:focus-visible[^{]*\{[^}]*outline:\s*(2px|var\(--ai-focus-width\)) solid/);
     expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)/);
     expect(css).toMatch(/@media \(forced-colors: active\)/);
     expect(css).toMatch(/\.prf-pop \.prf-b[^{]*\{[^}]*min-height:\s*28px/);
     expect(css).toMatch(/\.prf-icon-btn \{[^}]*width:\s*28px;\s*height:\s*28px/);
+  });
+  it("M7: không màu #hex/rgb() và không cỡ chữ px viết cứng (chỉ token --ai-*), vùng bấm 44 px bằng ::after", () => {
+    const body = css.replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(body).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    expect(body).not.toMatch(/rgba?\(/);
+    expect(body).not.toMatch(/font-size:\s*[\d.]+px/);
+    expect(body).toMatch(/\.prf-icon-btn::after/);
+    expect(body).toMatch(/\.prf-pop \.prf-b::after/);
   });
   it("chống tràn ở island hẹp: popover và chip co theo khung, chữ dài xuống dòng", () => {
     expect(css).toMatch(/\.prf-pop \{[^}]*max-width:\s*100%/);
