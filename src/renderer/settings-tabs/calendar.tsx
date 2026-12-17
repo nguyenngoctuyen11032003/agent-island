@@ -1,7 +1,13 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { CalendarSummary } from "../../core/calendar-model";
+import type { CalendarAccountSummary } from "../../core/calendar-types";
+import { createActions } from "../calendar/actions";
+import { calendarClient } from "../calendar/client";
+import { makeTc } from "../calendar/i18n";
+import { AccountsSection } from "../calendar/settings/AccountsSection";
+import { MeetingSection, RemindersSection, WorkHoursSection } from "../calendar/settings/Sections";
 import { useCalendar } from "../calendar/useCalendar";
-import { addErrorKey, CAL_PALETTE, nextColor, statusLine } from "../calendar/settings-model";
+import { addErrorKey, CAL_PALETTE, mergeM3, nextColor, statusLine } from "../calendar/settings-model";
 import { api } from "../ipc-ns";
 import type { Key } from "../i18n";
 import { Group, Num, Row, TextIn, Toggle } from "../settings-ui";
@@ -10,6 +16,7 @@ import type { SettingsTabDef, SettingsTabProps } from "./types";
 /**
  * Trang Cài đặt "Lịch" (Agent D): thêm link iCal bí mật, đặt tên/màu, bật/tắt, tải lại, xoá từng lịch; tuỳ chọn nhắc họp.
  * Link chỉ đi một chiều renderer → main lúc thêm; sau đó renderer chỉ thấy bản đã che (CalendarSummary.masked).
+ * M3: mốc nhắc, giờ làm việc, thẻ Chuẩn bị/gợi ý sau họp và mục Tài khoản (Google, Microsoft, CalDAV; quyền mặc định chỉ đọc).
  */
 
 interface CalFeature { remindMin: number; refreshMin: number; hideTitlesPrivate: boolean; dndInMeeting: boolean }
@@ -22,6 +29,11 @@ function CalendarSettings({ settings, lang, t: tk, setFeature, setMsg }: Setting
   const moduleOn = (settings.modules as Record<string, boolean> | undefined)?.calendar === true;
   const cals = state?.calendars ?? [];
   const time = (ms: number) => new Date(ms).toLocaleTimeString(lang === "vi" ? "vi-VN" : "en-US", { hour: "2-digit", minute: "2-digit" });
+  const tc = useMemo(() => makeTc(lang), [lang]);
+  const m3 = useMemo(() => mergeM3(settings.features.calendar), [settings.features.calendar]);
+  const save = (patch: Record<string, unknown>) => { void setFeature("calendar", patch); };
+  const { accounts, loaded, reload: reloadAccounts } = useAccounts(state?.accounts);
+  const actions = useMemo(() => createActions(calendarClient, { toast: () => setMsg(tc("actionFailed")), reload: () => { reload(); reloadAccounts(); } }), [setMsg, tc, reload, reloadAccounts]);
 
   return (
     <>
@@ -50,8 +62,28 @@ function CalendarSettings({ settings, lang, t: tk, setFeature, setMsg }: Setting
           <Toggle on={f.dndInMeeting} onChange={(v) => void setFeature("calendar", { dndInMeeting: v })} label={t("calendar.s_dnd")} />
         </Row>
       </Group>
+
+      <RemindersSection t={tc} value={m3.reminders} onChange={(patch) => save({ reminders: { ...m3.reminders, ...patch } })} />
+      <WorkHoursSection t={tc} value={m3.workHours} onChange={(workHours) => save({ workHours })} />
+      <MeetingSection t={tc} prepareCard={m3.prepareCard} afterMeetingHints={m3.afterMeetingHints} onChange={save} />
+      <AccountsSection t={tc} lang={lang} accounts={accounts} loaded={loaded} m3={m3} onSaveCreds={save} onMessage={setMsg}
+        onConnect={actions.connect} onDisconnect={async (id) => { const ok = await actions.disconnect(id); if (ok) setMsg(tc("revoked")); return ok; }} onToggle={actions.toggleCalendar} />
     </>
   );
+}
+
+/** Tài khoản: ưu tiên state.accounts (main đẩy kèm), thiếu thì hỏi kênh accounts(). */
+function useAccounts(fromState: CalendarAccountSummary[] | undefined) {
+  const [fetched, setFetched] = useState<CalendarAccountSummary[] | null>(null);
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    if (fromState !== undefined) return;
+    let live = true;
+    calendarClient.accounts().then((a) => { if (live) setFetched(a); }, () => { if (live) setFetched([]); });
+    return () => { live = false; };
+  }, [fromState, tick]);
+  const reload = useCallback(() => setTick((x) => x + 1), []);
+  return { accounts: fromState ?? fetched, loaded: fromState !== undefined || fetched !== null, reload };
 }
 
 /** Một lịch đã thêm: màu, tên (sửa tại chỗ), link đã che, trạng thái tải, bật/tắt, tải lại, xoá (bấm hai lần). */
