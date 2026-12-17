@@ -34,8 +34,8 @@ describe("settings.css dùng token", () => {
     expect(css).not.toMatch(/background-clip:\s*text/);
     expect(css).not.toMatch(/animation:[^;]*(width|height|top|left)\b/);
   });
-  it("giữ các lớp mà vùng khác còn dùng (Onboarding, tab tính năng)", () => {
-    for (const c of [".srow", ".sc", ".sd", ".st", ".tg", ".seg", ".ok", ".err", ".muted", ".inline", ".kbd", ".badge", ".srcs", ".spin", ".eb", ".wz", ".feat", ".step-card", ".chips", ".hero", ".prog", ".hk-box", ".tabs-editor", ".mictest", ".themes", ".app-ic"]) expect(css, c).toContain(c);
+  it("giữ các lớp mà vùng khác còn dùng (tab tính năng)", () => {
+    for (const c of [".srow", ".sc", ".sd", ".st", ".tg", ".seg", ".ok", ".err", ".muted", ".inline", ".kbd", ".badge", ".srcs", ".spin", ".eb", ".chips", ".prog", ".hk-box", ".tabs-editor", ".mictest", ".themes", ".app-ic"]) expect(css, c).toContain(c);
   });
 });
 
