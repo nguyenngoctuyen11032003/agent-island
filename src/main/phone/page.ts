@@ -234,7 +234,7 @@ else{var dn=el("button","",T.deny),al=el("button",c.danger?"yes danger":"yes",c.
 dn.onclick=function(){decide(c,"deny")};al.onclick=function(){if(c.danger){c.stage="hold";c.note="";render()}else decide(c,"allow")};row.append(dn,al)}
 d.append(row);return d}
 function updateLeft(){var n=listEl?listEl.querySelectorAll("[data-left]"):[];for(var i=0;i<n.length;i++){var c=cards.filter(function(x){return String(x.id)===n[i].getAttribute("data-left")})[0];n[i].textContent=c?leftOf(c):""}
-var p=pending();document.title=(p?"("+p+") ":"")+T.title}
+var p=pending();document.title=(p?"("+p+") ":"")+T.title;if(!p&&live.textContent)live.textContent=""}
 function render(){if(view!=="main"||!listEl)return;
 if(holding()){dirty=true;updateLeft();return}dirty=false;
 var sig=cards.map(function(c){return [c.id,c.stage,c.gone?1:0,c.busy?1:0,c.note||"",c.what,c.mode,c.danger?1:0].join("|")}).join("\\n");
