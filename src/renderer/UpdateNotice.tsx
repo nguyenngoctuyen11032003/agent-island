@@ -1,3 +1,4 @@
+import { Button } from "./design";
 import type { Key } from "./i18n";
 
 /**
@@ -94,8 +95,8 @@ export function UpdateNotice({ status, t, lang, onAction, compact }: UpdateNotic
         <details className="upd-notes"><summary>{t("updates.notes")}</summary><pre>{status.notes}</pre></details>
       )}
       {m.actions.length > 0 && (
-        <div className="upd-actions sc">
-          {m.actions.map((a) => <button key={a.id} type="button" className={a.primary ? "pri" : undefined} onClick={() => onAction(a.id)}>{t(LABEL[a.id])}</button>)}
+        <div className="upd-actions">
+          {m.actions.map((a) => <Button key={a.id} variant={a.primary ? "primary" : "secondary"} size="sm" onClick={() => onAction(a.id)}>{t(LABEL[a.id])}</Button>)}
         </div>
       )}
     </div>

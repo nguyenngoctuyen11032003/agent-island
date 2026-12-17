@@ -34,3 +34,19 @@ export function stepOffset(cur: number, dir: -1 | 1): number {
   const v = Math.round((Number(cur) || 0) + dir * OFFSET_STEP);
   return Math.max(-LYRICS_OFFSET_MAX, Math.min(LYRICS_OFFSET_MAX, v));
 }
+
+/**
+ * Phím trên thanh tua của thẻ nhạc → bước tua tính bằng giây (số), hoặc "start"/"end", hoặc null nếu không phải phím tua.
+ * Mũi tên ±5 s (↑/→ tới, ↓/← lùi), PageUp/PageDown ±30 s, Home/End về đầu/cuối. Space KHÔNG thuộc về thanh tua: nó phát/tạm dừng cả thẻ.
+ */
+export function seekKeyStep(key: string): number | "start" | "end" | null {
+  switch (key) {
+    case "ArrowRight": case "ArrowUp": return 5;
+    case "ArrowLeft": case "ArrowDown": return -5;
+    case "PageUp": return 30;
+    case "PageDown": return -30;
+    case "Home": return "start";
+    case "End": return "end";
+    default: return null;
+  }
+}

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { DeadlineItem, StudyState } from "../../core/ent-types";
+import { ErrorState, Skeleton } from "../design";
 import { Icon } from "../icons";
 import { clipText } from "./format";
 import type { LoadStatus } from "./hooks";
@@ -39,8 +40,8 @@ function ReviewPanel({ review, actions }: { review: Review; actions: StudyAction
   const phase = review.phase;
   useEffect(() => { if (phase === "question" || phase === "answer") ref.current?.focus(); }, [phase]);
   if (review.phase === "idle") return null;
-  if (review.phase === "loading") return <div className="ent-rv" role="status" aria-busy="true">{t("rvLoading")}</div>;
-  if (review.phase === "error") return <div className="ent-rv" role="alert"><b>{t("rvError")}</b><button type="button" className="ent-b" onClick={actions.startReview}>{t("retry")}</button></div>;
+  if (review.phase === "loading") return <div className="ent-rv"><Skeleton rows={3} label={t("rvLoading")} /></div>;
+  if (review.phase === "error") return <div className="ent-rv"><ErrorState title={t("rvError")} fix={t("loadErrorFix")} retryLabel={t("retry")} onRetry={actions.startReview} /></div>;
   if (review.phase === "done") return <div className="ent-rv" role="status"><b>{t("rvDone", { n: review.reviewed })}</b><button type="button" className="ent-b" onClick={actions.stopReview}>{t("close")}</button></div>;
   const { card } = review;
   const onKey = (e: React.KeyboardEvent) => {
@@ -123,8 +124,8 @@ function DeadlineRow({ d, now, subjectName, color, onRemove }: { d: DeadlineItem
 /** Tab "Học tập" (thuần): môn đang học, hạn nộp đếm ngược, thẻ ghi nhớ (ôn/thêm/nhập). Dữ liệu và hành động do người gọi truyền (StudyTab). */
 export function StudyView({ status, data, now, review, actions, importResult, busy }: StudyViewProps) {
   const { t } = useTe();
-  if (status === "loading" && !data) return <div className="ent-study" aria-busy="true"><div className="ent-empty" role="status">{t("loading")}</div></div>;
-  if (!data) return <div className="ent-study"><div className="ent-empty" role="alert"><b>{t("loadError")}</b><button type="button" className="ent-b" onClick={actions.retry}>{t("retry")}</button></div></div>;
+  if (status === "loading" && !data) return <div className="ent-study" aria-busy="true"><Skeleton rows={4} label={t("loading")} /></div>;
+  if (!data) return <div className="ent-study"><ErrorState title={t("loadError")} fix={t("loadErrorFix")} retryLabel={t("retry")} onRetry={actions.retry} /></div>;
   const subj = new Map(data.subjects.map((s) => [s.id, s]));
   const deadlines = sortDeadlines(data.deadlines, now);
   const reviewing = review.phase !== "idle";

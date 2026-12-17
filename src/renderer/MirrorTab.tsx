@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { IslandTabProps } from "./tabs-registry";
 import { useT } from "./i18n";
+import { Button } from "./design";
 import { Icon } from "./icons";
 import { mediaErrorKind, stopStream, type MediaErrorKind } from "./controls/media";
 
@@ -64,7 +65,7 @@ export function MirrorTab({ snap }: IslandTabProps) {
           <div className="mirror-msg warn" role="alert">
             <Icon name="warn" size={18} />
             <span>{t(`controls.mirror-${phase.kind === "error" ? "error" : phase.kind}` as never)}</span>
-            <button type="button" className="btn small" onClick={() => void start(camId)}>{t("controls.mirrorRetry")}</button>
+            <Button size="sm" icon="history" onClick={() => void start(camId)}>{t("controls.mirrorRetry")}</Button>
           </div>
         )}
         {phase.s === "live" && <span className="mirror-live"><i />{t("controls.mirrorLive")}</span>}

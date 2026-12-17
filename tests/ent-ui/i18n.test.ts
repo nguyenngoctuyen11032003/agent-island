@@ -10,11 +10,12 @@ function walk(dir: string, out: string[] = []): string[] {
   for (const n of readdirSync(dir)) { const p = join(dir, n); if (statSync(p).isDirectory()) walk(p, out); else if (/\.(ts|tsx)$/.test(n)) out.push(p); }
   return out;
 }
-const MINE = [...walk(join(ROOT, "ent")), join(ROOT, "MediaTab.tsx"), join(ROOT, "settings-tabs", "ent.tsx")];
+const TOOLS_TAB = join(ROOT, "ToolsTab.tsx");
+const MINE = [...walk(join(ROOT, "ent")), join(ROOT, "MediaTab.tsx"), TOOLS_TAB, join(ROOT, "settings-tabs", "ent.tsx")];
 const MEDIA_TAB = join(ROOT, "MediaTab.tsx");
 const SRC = MINE.map((f) => readFileSync(f, "utf8")).join("\n");
-// MediaTab.tsx dùng t = chuỗi lõi (useT) và te = chuỗi "ent": chỉ te(...) của nó là khóa ent.
-const SRC_ENT_T = MINE.filter((f) => f !== MEDIA_TAB).map((f) => readFileSync(f, "utf8")).join("\n");
+// MediaTab.tsx và ToolsTab.tsx dùng t = chuỗi lõi (useT) và te = chuỗi "ent": chỉ te(...) của chúng là khóa ent.
+const SRC_ENT_T = MINE.filter((f) => f !== MEDIA_TAB && f !== TOOLS_TAB).map((f) => readFileSync(f, "utf8")).join("\n");
 const vars = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join(",");
 
 describe("i18n ent", () => {

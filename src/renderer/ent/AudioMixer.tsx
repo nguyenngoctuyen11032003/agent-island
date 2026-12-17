@@ -6,6 +6,7 @@ import { clipText } from "./format";
 import { useAudio, useEntSettings, useMasterPeak, useNow, useReducedMotion, type LoadStatus } from "./hooks";
 import { useTe } from "./i18n";
 import { PeakWave } from "./MediaParts";
+import { ErrorState, Skeleton } from "../design";
 import { Icon } from "../icons";
 
 export interface AudioActions {
@@ -89,11 +90,11 @@ function DeviceItem({ d, canSwitch, onPick }: { d: AudioDevice; canSwitch: boole
 export function AudioMixerView(p: AudioMixerViewProps) {
   const { t } = useTe();
   const { status, state, actions } = p;
-  if (status === "loading" && !state) return <section className="ent-am" aria-busy="true" aria-label={t("mixerTitle")}><div className="ent-empty" role="status">{t("loading")}</div></section>;
+  if (status === "loading" && !state) return <section className="ent-am" aria-busy="true" aria-label={t("mixerTitle")}><Skeleton rows={4} label={t("loading")} /></section>;
   if (!state) {
     return (
       <section className="ent-am" aria-label={t("mixerTitle")}>
-        <div className="ent-empty" role="alert"><b>{t("loadError")}</b>{p.onRetry && <button type="button" className="ent-b" onClick={p.onRetry}>{t("retry")}</button>}</div>
+        <ErrorState title={t("loadError")} fix={t("loadErrorFix")} retryLabel={t("retry")} {...(p.onRetry ? { onRetry: p.onRetry } : {})} />
       </section>
     );
   }

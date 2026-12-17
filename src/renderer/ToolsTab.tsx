@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { Snapshot } from "../core/types";
 import { Countdown } from "./Chips";
+import { Button, EmptyState, IconButton } from "./design";
+import { useTe } from "./ent/i18n";
 import { useT } from "./i18n";
 import { Icon } from "./icons";
 import { useKeyboardGrab } from "./keyboard";
@@ -10,6 +12,7 @@ interface Clip { id: number; text: string; ts: number }
 
 export function ToolsTab({ snap, now, only }: { snap: Snapshot; now: number; only: "timer" | "notes" | "clip" }) {
   const t = useT();
+  const { t: te } = useTe();
   const real = snap.data.pomodoro as Pomo | undefined;
   // Đổi giao diện ngay khi bấm (không chờ main trả trạng thái ~50 ms); snapshot mới sẽ thay thế.
   const [opt, setOpt] = useState<{ p: Pomo; base?: Pomo } | null>(null);
@@ -67,7 +70,7 @@ export function ToolsTab({ snap, now, only }: { snap: Snapshot; now: number; onl
             <ul className="clips">
               {sched.map((i) => (
                 <li key={i.id}><Icon name={i.kind === "ask" ? "sparkle" : "bell"} size={13} /><span className="grow">{new Date(i.at).toLocaleString(snap.settings.language === "vi" ? "vi-VN" : "en-US", { weekday: "short", hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" })} · {i.text}{i.repeat === "daily" ? " ↻" : ""}</span>
-                  <button className="icon-btn" aria-label={t("clear")} onClick={() => window.island.invoke("schedule:remove", i.id)}><Icon name="x" size={12} /></button></li>
+                  <IconButton icon="x" size={14} label={t("clear")} onClick={() => window.island.invoke("schedule:remove", i.id)} /></li>
               ))}
             </ul>
           )}
@@ -77,8 +80,8 @@ export function ToolsTab({ snap, now, only }: { snap: Snapshot; now: number; onl
         <section className="card tool-card note-card">
           <textarea ref={ref} className="input sens" rows={3} value={note} placeholder={t("notePh")} onPointerDown={grab} onChange={(e) => setNote(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) void saveNote(); }} />
           <div className="row-btns">
-            <button className="btn primary" onClick={saveNote}>{t("save")} <kbd>Ctrl ↵</kbd></button>
-            <button className="btn" onClick={() => window.island.invoke("notes:open-dir")}>{t("openFolder")}</button>
+            <Button variant="primary" onClick={saveNote}>{t("save")} <kbd>{te("toolsSaveKey")}</kbd></Button>
+            <Button variant="ghost" onClick={() => window.island.invoke("notes:open-dir")}>{t("openFolder")}</Button>
             {msg && <span className="sub">{msg}</span>}
           </div>
         </section>
@@ -89,10 +92,11 @@ export function ToolsTab({ snap, now, only }: { snap: Snapshot; now: number; onl
           <>
             <ul className="clips">
               {clips.slice(0, 6).map((c) => (
-                <li key={c.id}><span className="grow sens" title={c.text}>{c.text.replace(/\s+/g, " ").slice(0, 70)}</span><button className="link" onClick={() => window.island.invoke("clip:copy", c.id)}>{t("copy")}</button></li>
+                <li key={c.id}><span className="grow sens" title={c.text}>{c.text.replace(/\s+/g, " ").slice(0, 70)}</span><Button size="sm" variant="ghost" onClick={() => window.island.invoke("clip:copy", c.id)}>{t("copy")}</Button></li>
               ))}
             </ul>
-            {clips.length > 0 && <button className="link" onClick={() => window.island.invoke("clip:clear")}>{t("clear")}</button>}
+            {clips.length > 0 ? <Button size="sm" variant="ghost" onClick={() => window.island.invoke("clip:clear")}>{t("clear")}</Button>
+              : <EmptyState icon="clip" title={te("toolsClipEmpty")} hint={te("toolsClipEmptyHint")} />}
           </>
         ) : <div className="sub">{t("clipOff")}</div>}
       </section>}

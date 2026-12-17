@@ -1,7 +1,7 @@
 import type { Activity } from "../core/activity";
 import { Icon } from "./icons";
 
-const TONE: Record<string, string> = { run: "#4aa3ff", wait: "#ffb020", done: "#3ddc84", warn: "#e8d36a", danger: "#ff6a6a", info: "var(--accent)" };
+const TONE: Record<string, string> = { run: "var(--ai-info)", wait: "var(--ai-warning)", done: "var(--ai-success)", warn: "var(--ai-stale)", danger: "var(--ai-danger)", info: "var(--accent, var(--ai-accent))" };
 
 export function Countdown({ to, now }: { to: number; now: number }) {
   const s = Math.max(0, Math.round((to - now) / 1000));
