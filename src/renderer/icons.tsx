@@ -46,9 +46,8 @@ export function AgentAvatar({ state, label, source }: { state: AgentState; label
   if (url) return <span className={`av app ${state}`} role="img" aria-label={label} title={label}><img src={url} alt="" width={22} height={22} draggable={false} /><span className="av-dot"><StateIcon state={state} size={10} /></span></span>;
   return <span className={`av ${state}`} role="img" aria-label={label} title={label}><StateIcon state={state} size={15} /></span>;
 }
-export const BackIcon = () => (<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.75" shapeRendering="geometricPrecision" strokeLinecap="round" strokeLinejoin="round"><path d="M10 3 5 8l5 5" /></svg>);
 
-const base = { width: 16, height: 16, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.6, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true };
+const base = { width: 16, height: 16, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true };
 const PATHS: Record<string, React.ReactElement> = {
   agent: <><rect x="3" y="4.5" width="18" height="15" rx="4.5" /><path d="m7.5 10 2.5 2-2.5 2M12.5 14.5h4" /></>,
   check: <><circle cx="12" cy="12" r="9" /><path d="m8 12.3 2.6 2.6L16 9.4" /></>,
@@ -105,6 +104,18 @@ const PATHS: Record<string, React.ReactElement> = {
 export const snapSize = (n: number) => Math.max(10, Math.round(n / 2) * 2);
 /** Nét vẽ thực tế trên màn hình (px) giữ đều ở mọi cỡ, như bộ icon của ChatGPT/Gemini: 1.5px cho icon nhỏ, dày dần khi lớn. */
 export const strokeFor = (px: number, box = 24) => ((px <= 16 ? 1.5 : px <= 20 ? 1.65 : 1.85) * box) / px;
+
+/** Khung `<svg>` dùng chung cho mọi bộ icon: lưới chẵn (snapSize), nét tròn, độ dày theo cỡ (strokeFor), ẩn khỏi trình đọc màn hình trừ khi có `label`.
+ *  `box` là cạnh viewBox (mặc định 24); `weight` nhân độ dày nét cho icon cần đậm/nhạt hơn. */
+export function Svg({ size, box = 24, weight = 1, label, className, children }: { size: number; box?: number; weight?: number; label?: string; className?: string; children: React.ReactNode }) {
+  const px = snapSize(size);
+  return (
+    <svg className={className} width={px} height={px} viewBox={`0 0 ${box} ${box}`} fill="none" stroke="currentColor" strokeWidth={strokeFor(px, box) * weight} strokeLinecap="round" strokeLinejoin="round"
+      shapeRendering="geometricPrecision" focusable="false" aria-hidden={label ? undefined : true} role={label ? "img" : undefined} aria-label={label}>
+      {children}
+    </svg>
+  );
+}
 
 export function Icon({ name, size = 16 }: { name: string; size?: number }) {
   const px = snapSize(size);

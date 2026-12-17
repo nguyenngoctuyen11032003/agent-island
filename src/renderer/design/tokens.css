@@ -64,11 +64,12 @@
   --ai-overlay: rgba(0, 0, 0, 0.55);
   --ai-line: #26262c;
   --ai-line-strong: #3a3a44;
+  --ai-field-line: #767682; /* viền ô nhập ≥3:1 trên bg/surface-1..3 (WCAG 1.4.11) */
 
   /* ---- màu: chữ (đã kiểm AA trên --ai-bg và --ai-surface-1..3, xem tests/design) ---- */
   --ai-fg: #f2f2f5;
   --ai-fg-muted: #a6a6b0;
-  --ai-fg-faint: #94949e;
+  --ai-fg-faint: #9f9fa9;
   --ai-fg-on-accent: #000000;
   --ai-fg-on-deny: #ffffff;
   --ai-knob: #ffffff;
@@ -86,7 +87,7 @@
   --ai-danger-soft: rgba(255, 105, 97, 0.16);
   --ai-stale: #e8d36a;
   --ai-allow: #1f6f44;
-  --ai-allow-hover: #26855a;
+  --ai-allow-hover: #227a50;
   --ai-deny: #6f2a2a;
   --ai-deny-hover: #8a3434;
 
@@ -130,9 +131,10 @@
   --ai-overlay: rgba(0, 0, 0, 0.35);
   --ai-line: #dcdce2;
   --ai-line-strong: #b9b9c2;
+  --ai-field-line: #767682;
   --ai-fg: #16161a;
   --ai-fg-muted: #4a4a55;
-  --ai-fg-faint: #62626d;
+  --ai-fg-faint: #5a5a65;
   --ai-fg-on-accent: #ffffff;
   --ai-accent: #085cb8;
   --ai-accent-hover: #0852a5;
@@ -166,7 +168,7 @@ html[data-motion="reduced"] { --ai-dur-base: var(--ai-dur-fast); --ai-dur-slow: 
 @media (forced-colors: active) {
   :root {
     --ai-bg: Canvas; --ai-surface-1: Canvas; --ai-surface-2: Canvas; --ai-surface-3: ButtonFace; --ai-surface-hover: Highlight;
-    --ai-line: CanvasText; --ai-line-strong: CanvasText; --ai-fg: CanvasText; --ai-fg-muted: CanvasText; --ai-fg-faint: GrayText;
+    --ai-line: CanvasText; --ai-line-strong: CanvasText; --ai-field-line: CanvasText; --ai-fg: CanvasText; --ai-fg-muted: CanvasText; --ai-fg-faint: GrayText;
     --ai-fg-on-accent: HighlightText; --ai-accent: Highlight; --ai-accent-hover: Highlight; --ai-focus: Highlight;
     --ai-info: Highlight; --ai-success: CanvasText; --ai-warning: CanvasText; --ai-danger: CanvasText; --ai-stale: CanvasText;
     --ai-shadow-1: none; --ai-shadow-2: none; --ai-shadow-3: none;

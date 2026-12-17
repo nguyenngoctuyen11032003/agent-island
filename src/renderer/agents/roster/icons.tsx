@@ -1,6 +1,7 @@
-// Biểu tượng riêng của roster (icons.tsx lõi là file chung, không thêm vào đó). Quy cách: viewBox 24, nét 1.75, đầu bo tròn.
+// Biểu tượng riêng của roster (icons.tsx lõi là file chung, không thêm vào đó). Quy cách: dùng <Svg> chung (viewBox 24, nét theo cỡ, đầu bo tròn).
 // Hình khác nhau theo ý nghĩa để KHÔNG chỉ dựa vào màu: khiên = quyền, dấu hỏi = câu hỏi, tài liệu = kế hoạch, bong bóng = bổ sung thông tin.
 import type { ReactElement } from "react";
+import { Svg } from "../../icons";
 
 export type RosterIconName = "permission" | "question" | "plan" | "input" | "error" | "preparing" | "running" | "done" | "failed" | "silent";
 
@@ -19,7 +20,7 @@ const P: Record<RosterIconName, ReactElement> = {
 
 export function RosterIcon({ name, size = 16 }: { name: RosterIconName; size?: number }) {
   return (
-    <svg className={`ros-ic ros-ic-${name}`} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false" shapeRendering="geometricPrecision">{P[name]}</svg>
+    <Svg size={size} className={`ros-ic ros-ic-${name}`}>{P[name]}</Svg>
   );
 }
 

@@ -2,7 +2,7 @@
    Khung html/body của cửa sổ nằm ở src/renderer/launcher.css. Tệp này cũng được nạp ở island/Cài đặt: mọi quy tắc đều có tiền tố lnc-. */
 .lnc { margin: var(--ai-sp-2); border-radius: var(--ai-r-lg); background: var(--ai-surface-1); color: var(--ai-fg); border: 1px solid var(--ai-line-strong); box-shadow: var(--ai-shadow-3); overflow: hidden; display: flex; flex-direction: column; max-height: calc(100vh - var(--ai-sp-4)); box-sizing: border-box; animation: lnc-in var(--ai-dur-fast) var(--ai-ease-out) both; }
 @keyframes lnc-in { from { opacity: 0; transform: translateY(calc(var(--ai-sp-1) * -1)); } to { opacity: 1; transform: none; } }
-.lnc:focus-within { border-color: var(--accent, var(--ai-accent)); }
+.lnc:focus-within { border-color: var(--accent, var(--ai-accent)); outline: var(--ai-focus-width) solid var(--ai-focus); outline-offset: var(--ai-focus-offset); }
 
 /* Ô nhập: một ô duy nhất; vòng focus vẽ ở viền khung (ô không tự có outline) */
 .lnc-bar { flex: none; display: flex; align-items: center; gap: var(--ai-sp-3); padding: var(--ai-sp-2) var(--ai-sp-4) var(--ai-sp-2) var(--ai-sp-5); min-height: calc(var(--ai-hit) + var(--ai-sp-4)); }

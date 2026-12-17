@@ -121,7 +121,7 @@ button.ai-li-row:hover { background: var(--ai-surface-2); }
 .ai-seg-label { overflow-wrap: anywhere; }
 
 /* ---- SearchField ---- */
-.ai-search { position: relative; display: flex; align-items: center; min-height: var(--ai-hit); border-radius: var(--ai-r-pill); background: var(--ai-surface-2); border: var(--ai-stroke) solid var(--ai-line); color: var(--ai-fg); }
+.ai-search { position: relative; display: flex; align-items: center; min-height: var(--ai-hit); border-radius: var(--ai-r-pill); background: var(--ai-surface-2); border: var(--ai-stroke) solid var(--ai-field-line); color: var(--ai-fg); }
 .ai-search:focus-within { border-color: var(--ai-focus); }
 .ai-search.is-disabled { opacity: var(--ai-disabled-opacity); }
 .ai-search-icon { display: inline-flex; flex: none; padding-left: var(--ai-sp-4); color: var(--ai-fg-muted); pointer-events: none; }
