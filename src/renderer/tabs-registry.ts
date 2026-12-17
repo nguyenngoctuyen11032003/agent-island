@@ -3,6 +3,7 @@ import type { Snapshot } from "../core/types";
 import type { Key } from "./i18n";
 import { tabs as calendar } from "./tabs/calendar";
 import { tabs as controls } from "./tabs/controls";
+import { tabs as inbox } from "./tabs/inbox";
 import { tabs as notifications } from "./tabs/notifications";
 
 /** Các trang có sẵn của island (Expanded.tsx). Tab đăng ký thêm không được trùng id này. */
@@ -45,7 +46,7 @@ export function buildTabs(list: readonly IslandTabDef[], report: (m: string) => 
 }
 
 /** Tab island của các tính năng. File CHUNG: chỉ Phase 0 / người tích hợp sửa. */
-export const ISLAND_TABS: readonly IslandTabDef[] = buildTabs([...calendar, ...controls, ...notifications]);
+export const ISLAND_TABS: readonly IslandTabDef[] = buildTabs([...calendar, ...controls, ...notifications, ...inbox]);
 
 export function findTab(id: string): IslandTabDef | undefined {
   return ISLAND_TABS.find((x) => x.id === id);
