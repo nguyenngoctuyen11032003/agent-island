@@ -1,5 +1,6 @@
 import type { FeatureContext } from "../ipc-registry";
-import { bindCalendar, CAL_ID_RE, COLOR_RE, getCalendarService, type CalSettings } from "../modules/calendar";
+import type { EventOverride, SnoozeChoice } from "../../core/calendar-types";
+import { bindCalendar, bindCalendarSignals, CAL_ID_RE, COLOR_RE, getCalendarService, type CalSettings } from "../modules/calendar";
 import calendarFragment from "../settings-fragments/calendar";
 import { fragmentOf } from "../settings-fragments";
 
@@ -19,6 +20,11 @@ export function register(ctx: FeatureContext): void {
   };
   bindCalendar({ settings, onChange: (st) => ctx.broadcast("calendar:changed", st), log: ctx.log });
   const svc = () => getCalendarService();
+  // Tín hiệu hệ thống cho lõi nhắc/đang họp: hồ sơ yên lặng (DND của người dùng, Pomodoro…; không tính DND do chính lịch giữ) và mic/camera đang dùng.
+  bindCalendarSignals({
+    quiet: () => Date.now() < ctx.settings().dndUntil || ctx.host.dndOwners().some((o) => o !== "calendar"),
+    callActive: () => ctx.host.allActivities().some((a) => a.moduleId === "calls" && a.key === "incall"),
+  });
 
   ctx.handle("calendar:state", () => svc().state());
   ctx.handle("calendar:add", (_e, input) => {
@@ -49,11 +55,58 @@ export function register(ctx: FeatureContext): void {
   ctx.handle("calendar:dismiss", (_e, key) => (isKey(key) ? svc().dismiss(key) : false));
   ctx.handle("calendar:upcoming", (_e, hours) => svc().upcoming(typeof hours === "number" && Number.isFinite(hours) ? hours : 24));
 
-  // Cài đặt không có sự kiện "đổi" cho tính năng: so chữ ký mỗi 10 s (rẻ) để áp N phút / riêng tư ngay.
+  // ---- M3 ----
+  const ACCT_ID = /^[a-f0-9]{16}$/;
+  const CAL_REF = /^[A-Za-z0-9:_.-]{1,80}$/;
+  const rec = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+  const str = (v: unknown, max: number): string | undefined => (typeof v === "string" && v.length <= max ? v : undefined);
+  ctx.handle("calendar:snooze", (_e, key, choice) => (isKey(key) && (choice === 1 || choice === 5 || choice === 10 || choice === "free") ? svc().snooze(key, choice as SnoozeChoice) : false));
+  ctx.handle("calendar:notMeeting", (_e, key) => (isKey(key) ? svc().notMeeting(key) : false));
+  ctx.handle("calendar:missed", () => svc().missed());
+  ctx.handle("calendar:dismissMissed", (_e, key) => (isKey(key) ? svc().dismissMissed(key) : false));
+  ctx.handle("calendar:today", () => svc().today());
+  ctx.handle("calendar:conflicts", () => svc().conflicts());
+  ctx.handle("calendar:prepare", (_e, key) => (isKey(key) ? svc().prepare(key) : null));
+  ctx.handle("calendar:override", (_e, ref, ov) => {
+    const r = str(ref, 520);
+    if (!r || r.split("|").length < 2) return false;
+    if (ov === null) return svc().override(r, null);
+    const o = rec(ov);
+    const clean: EventOverride = {};
+    if (Array.isArray(o.offsets)) clean.offsets = o.offsets.filter((x): x is number => typeof x === "number");
+    if (typeof o.travelMin === "number") clean.travelMin = o.travelMin;
+    if (typeof o.starred === "boolean") clean.starred = o.starred;
+    return svc().override(r, clean);
+  });
+  ctx.handle("calendar:accounts", () => svc().accounts());
+  ctx.handle("calendar:connect", async (_e, provider, opts) => {
+    if (provider !== "google" && provider !== "graph" && provider !== "caldav") return { ok: false, error: "bad-input" };
+    const o = rec(opts);
+    // UI gửi { serverUrl, username, password }; hợp đồng cũ { caldav: {server…} }: nhận cả hai. Client ID/secret lấy từ cài đặt (UI lưu trước khi gọi).
+    const c = Object.keys(rec(o.caldav)).length ? rec(o.caldav) : { server: o.serverUrl, username: o.username, password: o.password, label: o.label };
+    let caldav: { server: string; username: string; password: string; label?: string } | undefined;
+    if (provider === "caldav") {
+      const server = str(c.server, 2048), username = str(c.username, 200), password = str(c.password, 500), label = str(c.label, 60);
+      if (!server || !username || !password || !/^https:\/\//i.test(server)) return { ok: false, error: "bad-input" };
+      caldav = { server, username, password, ...(label ? { label } : {}) };
+    }
+    const accountId = str(o.accountId, 32);
+    if (accountId !== undefined && !ACCT_ID.test(accountId)) return { ok: false, error: "bad-input" };
+    const r = await svc().connect(provider, { scopes: o.scopes === "write" ? "write" : "read", ...(accountId ? { accountId } : {}), ...(caldav ? { caldav } : {}) });
+    // Mã lỗi UI hiểu: thiếu client ID / không có kho khóa → "unavailable".
+    return r.ok ? r : { ok: false, error: r.error === "not-configured" || r.error === "encryption" ? "unavailable" : r.error };
+  });
+  ctx.handle("calendar:disconnect", (_e, id) => (typeof id === "string" && ACCT_ID.test(id) ? svc().disconnect(id) : false));
+  ctx.handle("calendar:toggleCalendar", (_e, id, calId, on) => (typeof id === "string" && ACCT_ID.test(id) && typeof calId === "string" && CAL_REF.test(calId) && typeof on === "boolean" ? svc().toggleCalendar(id, calId, on) : false));
+  ctx.handle("calendar:tasks", () => svc().tasks());
+  ctx.handle("calendar:completeTask", (_e, id, taskId) => (typeof id === "string" && ACCT_ID.test(id) && typeof taskId === "string" && taskId.length > 0 && taskId.length <= 300 ? svc().completeTask(id, taskId) : false));
+  ctx.handle("calendar:tzChange", () => svc().tzChange());
+  ctx.handle("calendar:dismissTz", () => svc().dismissTz());
+
+  // Cài đặt đổi (nhắc, riêng tư, client ID…): áp ngay.
   let sig = JSON.stringify(settings());
-  const poll = setInterval(() => {
+  ctx.onSettings(() => {
     const next = JSON.stringify(settings());
     if (next !== sig) { sig = next; svc().settingsChanged(); }
-  }, 10_000);
-  poll.unref?.();
+  });
 }

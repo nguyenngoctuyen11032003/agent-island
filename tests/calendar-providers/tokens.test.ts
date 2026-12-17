@@ -1,0 +1,84 @@
+import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { createTokenStore, TokenStoreError, type AccountRecord } from "../../src/main/calendar/tokens";
+import { fakeBox, tmpDir } from "./helpers";
+
+const rec = (id: string, over: Partial<AccountRecord> = {}): AccountRecord => ({
+  id, provider: "google", label: "nguoi.dung@example.test", createdAt: 1,
+  secret: { kind: "oauth", accessToken: "ACCESS-TOKEN-AAA", refreshToken: "REFRESH-TOKEN-BBB", expiresAt: 5, scope: "x" },
+  calendars: [{ id: id + ":1", remoteId: "primary", name: "Chính", color: "#112233", enabled: true }], ...over,
+});
+
+describe("kho token", () => {
+  it("lưu rồi đọc lại; tệp không chứa bản rõ của token hay nhãn", () => {
+    const d = tmpDir(), file = join(d, "tokens.json");
+    const s = createTokenStore({ file, box: fakeBox() });
+    s.put(rec("a1"));
+    expect(s.get("a1")?.secret).toMatchObject({ refreshToken: "REFRESH-TOKEN-BBB" });
+    const raw = readFileSync(file, "utf8");
+    for (const bad of ["ACCESS-TOKEN-AAA", "REFRESH-TOKEN-BBB", "nguoi.dung@example.test", "Chính"]) expect(raw).not.toContain(bad);
+  });
+  it("ghi nguyên tử: không để lại tệp tạm", () => {
+    const d = tmpDir();
+    const s = createTokenStore({ file: join(d, "tokens.json"), box: fakeBox() });
+    s.put(rec("a1")); s.put(rec("a2"));
+    expect(readdirSync(d).sort()).toEqual(["tokens.json"]);
+  });
+  it("available() false: put ném lỗi và không ghi gì", () => {
+    const d = tmpDir(), file = join(d, "tokens.json");
+    const s = createTokenStore({ file, box: fakeBox(false) });
+    expect(() => s.put(rec("a1"))).toThrowError(TokenStoreError);
+    try { s.put(rec("a1")); } catch (e) { expect((e as TokenStoreError).code).toBe("encryption-unavailable"); }
+    expect(existsSync(file)).toBe(false);
+    expect(readdirSync(d)).toEqual([]);
+  });
+  it("available() false: get trả undefined, không ném", () => {
+    const d = tmpDir(), file = join(d, "tokens.json");
+    createTokenStore({ file, box: fakeBox() }).put(rec("a1"));
+    const box = fakeBox(false);
+    expect(createTokenStore({ file, box }).get("a1")).toBeUndefined();
+  });
+  it("bền qua lần mở lại và xóa khi remove", () => {
+    const d = tmpDir(), file = join(d, "tokens.json");
+    const box = fakeBox();
+    createTokenStore({ file, box }).put(rec("a1"));
+    const s2 = createTokenStore({ file, box });
+    expect(s2.ids()).toEqual(["a1"]);
+    expect(s2.remove("a1")).toBe(true);
+    expect(s2.remove("a1")).toBe(false);
+    expect(createTokenStore({ file, box }).ids()).toEqual([]);
+    expect(readFileSync(file, "utf8")).not.toContain("REFRESH-TOKEN-BBB");
+  });
+  it("khối mã hỏng của một tài khoản không làm hỏng tài khoản khác", () => {
+    const d = tmpDir(), file = join(d, "tokens.json");
+    const box = fakeBox();
+    const s = createTokenStore({ file, box });
+    s.put(rec("a1")); s.put(rec("a2"));
+    const j = JSON.parse(readFileSync(file, "utf8"));
+    j.accounts.a1.enc = "v1:AAAA";
+    writeFileSync(file, JSON.stringify(j));
+    const s2 = createTokenStore({ file, box });
+    expect(s2.get("a1")).toBeUndefined();
+    expect(s2.get("a2")?.id).toBe("a2");
+  });
+  it("tệp hỏng hoàn toàn: coi như rỗng", () => {
+    const d = tmpDir(), file = join(d, "tokens.json");
+    writeFileSync(file, "{not json");
+    expect(createTokenStore({ file, box: fakeBox() }).ids()).toEqual([]);
+  });
+  it("patch cập nhật và ghi lại", () => {
+    const d = tmpDir(), file = join(d, "tokens.json");
+    const box = fakeBox();
+    const s = createTokenStore({ file, box });
+    s.put(rec("a1"));
+    s.patch("a1", (r) => ({ ...r, needsAuth: true }));
+    expect(createTokenStore({ file, box }).get("a1")?.needsAuth).toBe(true);
+  });
+  it("chỉ chứa id và provider ở phần rõ", () => {
+    const d = tmpDir(), file = join(d, "tokens.json");
+    createTokenStore({ file, box: fakeBox() }).put(rec("a1", { provider: "graph" }));
+    const j = JSON.parse(readFileSync(file, "utf8"));
+    expect(Object.keys(j.accounts.a1).sort()).toEqual(["enc", "provider"]);
+  });
+});

@@ -22,6 +22,8 @@ export interface CalItemExtra {
   starred?: boolean;
   /** Có địa điểm vật lý (không phải link họp): dùng cho thời gian di chuyển. */
   physicalLocation?: boolean;
+  /** Tài liệu/link đính kèm (https, tối đa 5) cho thẻ Chuẩn bị; chỉ nhà cung cấp có tài khoản mới điền. */
+  links?: Array<{ label: string; url: string }>;
 }
 
 // ---------------------------------------------------------------- Quy tắc nhắc (mục 7.2)

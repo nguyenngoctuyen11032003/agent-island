@@ -1,14 +1,23 @@
-import { safeStorage, shell } from "electron";
+import { powerMonitor, safeStorage, shell } from "electron";
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { request as httpsRequest, type Agent } from "node:https";
 import { join } from "node:path";
 import {
-  activeReminders, applyPrivacy, currentMeeting, maskUrl, nextBackoffMs, nextWakeAt, normalizeIcalUrl, pruneDismissed, reminderPriority, toItems, upcoming,
+  applyPrivacy, maskUrl, nextBackoffMs, nextWakeAt, normalizeIcalUrl, pruneDismissed, toItems, upcoming,
   type AddError, type CalendarState, type CalErrorCode, type CalItem, type CalStatus, type FetchErrorCode, type UpcomingEvent,
 } from "../../core/calendar-model";
+import {
+  DEFAULT_REMINDER_SETTINGS, DEFAULT_WORK_HOURS, type ActiveReminder, type EventOverride, type MissedMeeting, type PrepareCard, type ReminderSettings,
+  type CalendarAccountSummary, type SnoozeChoice, type TaskItem, type TimelineEntry, type TimezoneChange, type WorkHours,
+} from "../../core/calendar-types";
+import { detectTzChange, findConflicts } from "../../core/calendar-conflicts";
+import { learnNotMeeting, meetingState } from "../../core/calendar-meeting";
+import { deliverable, missedOnWake, overrideKey, planReminders, releaseFreeSnoozes, snoozeUntil } from "../../core/calendar-remind";
+import { afterMeetingWakeAt, buildPrepareCard, buildTimeline, PREPARE_LEAD_MS, prepareCardDue } from "../../core/calendar-timeline";
 import { expand, parseIcs } from "../../core/ical";
 import { isAllowedMeetingUrl } from "../../core/meeting-link";
+import { createAccountEngine, type AccountEngine, type ConnectOpts, type ConnectResult } from "../calendar/engine";
 import { DATA_DIR } from "../paths";
 import type { MainModule, ModuleContext } from "./host";
 
@@ -88,7 +97,15 @@ export type { AddError, CalendarState, CalendarSummary, CalErrorCode, CalStatus,
 /** Điểm nghe cho hộp thư (M2): mỗi nhắc lịch được ghi lại một lần trước khi hiện. Lỗi của người nghe không ảnh hưởng island. */
 export const calendarTap: { reminder?: (r: { key: string; title: string; start: number; end: number; allDay: boolean; location: string; joinable: boolean; at: number }) => void } = {};
 
-export interface CalSettings { remindMin: number; refreshMin: number; hideTitlesPrivate: boolean; dndInMeeting: boolean; privacy: boolean; language: "vi" | "en" }
+export interface CalSettings {
+  remindMin: number; refreshMin: number; hideTitlesPrivate: boolean; dndInMeeting: boolean; privacy: boolean; language: "vi" | "en";
+  /** M3: thiếu thì suy từ remindMin (bản cài đặt cũ). */
+  reminders?: ReminderSettings;
+  workHours?: WorkHours;
+  prepareCard?: boolean;
+  /** Client ID công khai do người dùng tự nhập (không đóng gói sẵn). */
+  googleClientId?: string; googleClientSecret?: string; msClientId?: string;
+}
 
 export interface Crypto { available(): boolean; encrypt(s: string): string; decrypt(s: string): string }
 
@@ -101,6 +118,14 @@ export interface ServiceDeps {
   settings(): CalSettings;
   onChange(s: CalendarState): void;
   log(m: string): void;
+  /** Hồ sơ yên lặng đang bật (không làm phiền do người dùng/Pomodoro…; KHÔNG tính DND do chính module lịch giữ). */
+  quiet?(): boolean;
+  /** Mic/camera đang được ứng dụng khác dùng (module Calls). */
+  callActive?(): boolean;
+  /** Múi giờ máy hiện tại (IANA). */
+  zone?(): string;
+  /** Tài khoản Google / Microsoft / CalDAV (M3). Thiếu = chỉ có iCal. */
+  accounts?: AccountEngine;
 }
 
 interface StoredCal { id: string; name: string; color: string; enabled: boolean; enc: string; masked: string }
@@ -149,6 +174,36 @@ export function createCalendarService(d: ServiceDeps) {
   let liveKeys = new Set<string>();
   const firstSeen = new Map<string, number>();
 
+  const EXTRAS = join(d.dataDir, "calendar-extras.json");
+  interface Extras { overrides?: Record<string, EventOverride>; notMeeting?: string[]; notMeetingCounts?: Record<string, number>; lastCheckAt?: number; lastZone?: string; tzDismissed?: string }
+  const ex = readJson<Extras>(EXTRAS, {});
+  const overrides = new Map<string, EventOverride>(Object.entries(ex.overrides && typeof ex.overrides === "object" ? ex.overrides : {}).slice(0, 2000));
+  const notMeeting = new Set<string>(Array.isArray(ex.notMeeting) ? ex.notMeeting.filter((x): x is string => typeof x === "string").slice(0, 2000) : []);
+  const notMeetingCounts = new Map<string, number>(Object.entries(ex.notMeetingCounts ?? {}).filter(([, v]) => typeof v === "number").slice(0, 2000));
+  let learned = new Set<string>([...notMeetingCounts].filter(([, n]) => n >= 2).map(([k]) => k));
+  let lastCheckAt = typeof ex.lastCheckAt === "number" && ex.lastCheckAt <= d.now() ? ex.lastCheckAt : d.now();
+  let lastTickAt = d.now();
+  let lastZone = typeof ex.lastZone === "string" ? ex.lastZone : (d.zone?.() ?? "");
+  let tzDismissed = typeof ex.tzDismissed === "string" ? ex.tzDismissed : "";
+  let tzChange: TimezoneChange | null = null;
+  const snoozedUntil = new Map<string, number>();
+  let freeSnoozed = new Set<string>();
+  let missedList: MissedMeeting[] = [];
+  let prevQuiet = false;
+  let lastSaveAt = 0;
+  const announced = new Set<string>();
+  const acctItems = new Map<string, CalItem[]>();
+  let acctTasks: TaskItem[] = [];
+  const acctNext = new Map<string, number>();
+  let acctSummaries: CalendarAccountSummary[] = d.accounts?.accounts() ?? [];
+  let acctBusy = false;
+  let wakeHint: number | undefined;
+  const saveExtras = () => {
+    lastSaveAt = d.now();
+    try { writeJson(EXTRAS, { version: 1, overrides: Object.fromEntries(overrides), notMeeting: [...notMeeting].slice(-2000), notMeetingCounts: Object.fromEntries(notMeetingCounts), lastCheckAt, lastZone, tzDismissed } satisfies Extras & { version: number }); }
+    catch (e) { d.log(`ghi extras lỗi: ${(e as Error).message}`); }
+  };
+
   const saveCals = () => writeJson(FILE, { version: 1, calendars: cals });
   const saveCache = () => writeJson(CACHE, cache);
   const saveDismissed = () => writeJson(DISMISSED, [...dismissed]);
@@ -164,17 +219,34 @@ export function createCalendarService(d: ServiceDeps) {
   const allItems = (): CalItem[] => {
     const out: CalItem[] = [];
     for (const c of cals) if (c.enabled) for (const it of cache[c.id]?.items ?? []) out.push({ ...it, color: c.color });
+    for (const list of acctItems.values()) for (const it of list) out.push(it);
     return out.sort((a, b) => a.start - b.start || a.end - b.end);
   };
   const lang = () => d.settings().language === "en" ? "en" : "vi";
   const privacyOn = () => { const s = d.settings(); return s.privacy && s.hideTitlesPrivate; };
   const busyLabel = () => (lang() === "en" ? "Busy" : "Bận");
 
+  /** Cài đặt nhắc hiệu lực: bản mới nếu có, không thì suy từ remindMin cũ (giữ hành vi cũ: mốc N phút, 2 phút, đúng giờ). */
+  const remSettings = (): ReminderSettings => {
+    const s = d.settings();
+    if (s.reminders) return s.reminders;
+    const m = s.remindMin;
+    return { ...DEFAULT_REMINDER_SETTINGS, offsets: m > 0 ? [...new Set([m, 2, 0])].sort((x, y) => y - x) : [], escalate: false, respectAlarms: false };
+  };
+  const quietNow = () => { try { return d.quiet?.() === true; } catch { return false; } };
+
+  /** Lời nhắc đang áp dụng + thời điểm đổi kế tiếp (thuần theo trạng thái hiện tại). */
+  const plan = (items: CalItem[], now: number) => planReminders({
+    items, now, settings: remSettings(), overrides: overrides, dismissed, snoozedUntil, freeSnoozed, quietNow: quietNow(),
+  });
+  const meetingOf = (items: CalItem[], now: number) => meetingState({ now, items, callActive: d.callActive?.() === true, notMeeting, learnedNotMeeting: learned });
+
   function state(): CalendarState {
     const now = d.now();
     const s = d.settings();
     const items = allItems().filter((x) => x.end > now - PAST_MS);
-    const meeting = currentMeeting(items, now);
+    const pl = plan(items, now);
+    const ms = meetingOf(items, now);
     const staleAfter = Math.max(2, s.refreshMin * 2) * 60_000;
     return {
       calendars: cals.map((c) => {
@@ -185,17 +257,23 @@ export function createCalendarService(d: ServiceDeps) {
         };
       }),
       items: applyPrivacy(items, privacyOn(), busyLabel()),
-      reminders: activeReminders(items, now, s.remindMin, dismissed).map((x) => x.key),
-      inMeeting: !!meeting,
-      meetingKey: meeting?.key,
-      loading: cals.some((c) => runtime(c.id).status === "loading"),
+      reminders: pl.active.map((x) => x.key),
+      activeReminders: pl.active,
+      inMeeting: ms.certainty === "certain" || (ms.certainty === "possible" && ms.reason === "calendar"),
+      meetingCertainty: ms.certainty,
+      meetingKey: ms.key,
+      missed: missedList,
+      conflicts: findConflicts(items),
+      tzChange,
+      accounts: acctSummaries,
+      loading: acctBusy || cals.some((c) => runtime(c.id).status === "loading"),
       encryption: d.crypto.available(),
       running,
       now,
     };
   }
 
-  /** Đẩy hoạt động nhắc (mức 2) + dữ liệu tab + DND khi đang họp lên ModuleHost. */
+  /** Đẩy hoạt động nhắc + dữ liệu tab + DND khi đang họp lên ModuleHost. */
   function publish(st: CalendarState) {
     if (!ctx) return;
     const now = d.now();
@@ -204,21 +282,33 @@ export function createCalendarService(d: ServiceDeps) {
     const byKey = new Map(st.items.map((x) => [x.key, x]));
     const next = new Set<string>();
     const fmt = new Intl.DateTimeFormat(lang() === "en" ? "en-US" : "vi-VN", { hour: "2-digit", minute: "2-digit" });
-    for (const key of st.reminders) {
-      const it = byKey.get(key);
+    // Hồ sơ yên lặng: chỉ lời nhắc vượt được yên lặng (họp trong ≤ 2 phút) hiện ngay; còn lại chờ hết yên lặng.
+    const { show } = deliverable(st.activeReminders ?? [], quietNow());
+    for (const ar of show) {
+      const it = byKey.get(ar.key);
       if (!it) continue;
-      const ak = `remind:${key}`;
+      const ak = `remind:${ar.key}`;
       next.add(ak);
       if (!firstSeen.has(ak)) firstSeen.set(ak, now);
-      try { calendarTap.reminder?.({ key, title: it.title, start: it.start, end: it.end, allDay: it.allDay, location: it.location, joinable: !!it.join, at: now }); } catch { /* bỏ qua */ }
+      const mark = `${ar.key}|${ar.stage}|${ar.offsetMin}`;
+      const fresh = !announced.has(mark);
+      if (fresh) {
+        announced.add(mark);
+        if (announced.size > 500) announced.delete(announced.values().next().value as string);
+        if (ar.sound) ctx.chime("waiting");
+        try { calendarTap.reminder?.({ key: ar.key, title: it.title, start: it.start, end: it.end, allDay: it.allDay, location: it.location, joinable: !!it.join, at: now }); } catch { /* bỏ qua */ }
+      }
       const started = it.start <= now;
       const svc = it.join ? { teams: "Teams", meet: "Google Meet", zoom: "Zoom", webex: "Webex" }[it.join.service] : undefined;
       const lead = lang() === "en" ? (started ? "Started" : "Starts") : started ? "Đã bắt đầu" : "Bắt đầu";
+      // brief: bung ngắn rồi về viên thuốc có đếm ngược; floating/hold: ở lại tới khi xử lý (hold = bung và giữ, mức 4).
+      const brief = ar.presence === "brief";
       ctx.emit({
-        // T-2 phút: mức 4 để không bị Không làm phiền nuốt và giữ notice có nút Tham gia (xem URGENT_MIN).
-        key: ak, priority: reminderPriority(it, now), persistent: true, createdAt: firstSeen.get(ak),
+        key: ak, priority: ar.priority, persistent: !brief, createdAt: firstSeen.get(ak),
+        ...(brief ? { expiresAt: (firstSeen.get(ak) ?? now) + 8_000 } : {}),
+        ...(ar.breaksQuiet ? { breakThrough: true } : {}),
         summary: { icon: "calendar", text: it.title || (lang() === "en" ? "Meeting" : "Cuộc họp"), sub: `${lead} ${fmt.format(it.start)}${svc ? ` · ${svc}` : ""}`, tone: "info", countdownTo: started ? undefined : it.start },
-        data: { key, join: !!it.join },
+        data: { key: ar.key, join: !!it.join, stage: ar.stage },
       });
     }
     for (const k of liveKeys) if (!next.has(k)) { ctx.remove(k); firstSeen.delete(k); }
@@ -258,6 +348,30 @@ export function createCalendarService(d: ServiceDeps) {
     r.nextAt = d.now() + nextBackoffMs(r.failures, d.settings().refreshMin);
   }
 
+  /** Đồng bộ tài khoản (Google/Graph/CalDAV): tuần tự, thay thế toàn bộ sự kiện của từng lịch. Engine tự backoff nên gọi sớm chỉ trả cache. */
+  async function syncAccounts(force = false, only?: string): Promise<void> {
+    const eng = d.accounts;
+    if (!eng) return;
+    acctBusy = true; changed();
+    try {
+      for (const a of eng.accounts()) {
+        if (only && a.id !== only) continue;
+        if (!force && (acctNext.get(a.id) ?? 0) > d.now()) continue;
+        if (a.status === "needs-auth" && !force) continue;
+        try {
+          const out = await eng.syncAccount(a.id, { force });
+          for (const k of [...acctItems.keys()]) if (k.startsWith(`${a.id}\u0000`)) acctItems.delete(k);
+          for (const [calId, r] of Object.entries(out.calendars)) acctItems.set(`${a.id}\u0000${calId}`, r.items);
+          if (out.error) d.log(`đồng bộ tài khoản lỗi: ${out.error}`); // không in nhãn/token
+        } catch (e) { d.log(`đồng bộ tài khoản lỗi: ${(e as Error).name}`); }
+        // Island đang bung (xem lịch/Hôm nay): hỏi mỗi 60 s (đồng bộ tăng dần rẻ, mục 7.7); rảnh: theo chu kỳ cài đặt.
+        acctNext.set(a.id, d.now() + (ctx?.isExpanded() ? 60_000 : Math.max(2, d.settings().refreshMin) * 60_000));
+      }
+      acctSummaries = eng.accounts();
+      acctTasks = eng.tasks();
+    } finally { acctBusy = false; changed(); }
+  }
+
   let inflight: Promise<void> | undefined;
   /** Tải lịch đến hạn (mặc định), tất cả (force) hoặc một id. Tuần tự để không dồn mạng. */
   function refresh(opts: { force?: boolean; id?: string } = {}): Promise<void> {
@@ -270,25 +384,70 @@ export function createCalendarService(d: ServiceDeps) {
         if (!cals.includes(c)) continue; // bị xóa trong lúc chờ
         await refreshOne(c);
       }
+      await syncAccounts(!!opts.force && !opts.id, opts.id);
     })().finally(() => { inflight = undefined; changed(); reschedule(); });
     return inflight;
+  }
+
+  /** Mốc đánh thức kế tiếp của phần nhắc/họp/chuẩn bị/sau họp; luôn bị chặn trên bởi watchdog 60 s (timer có thể không chạy lúc máy ngủ). */
+  function nextTimer(now: number): number {
+    let at = now + 60_000;
+    for (const c of cals) if (c.enabled) at = Math.min(at, Math.max(now, runtime(c.id).nextAt || now));
+    for (const t of acctNext.values()) at = Math.min(at, Math.max(now, t));
+    const items = allItems();
+    const pl = plan(items.filter((x) => x.end > now - PAST_MS), now);
+    const cand = [pl.wakeAt, nextWakeAt(items, now, 0), afterMeetingWakeAt(items, now), wakeHint];
+    for (const it of items) if (!it.allDay && it.start - PREPARE_LEAD_MS > now) cand.push(it.start - PREPARE_LEAD_MS);
+    for (const c of cand) if (c !== undefined && c > now) at = Math.min(at, c);
+    return at;
   }
 
   function reschedule() {
     clearTimeout(timer);
     if (!running) return;
     const now = d.now();
-    let at = now + 15 * 60_000;
-    for (const c of cals) if (c.enabled) at = Math.min(at, runtime(c.id).nextAt || now);
-    const wake = nextWakeAt(allItems(), now, d.settings().remindMin);
-    if (wake !== undefined) at = Math.min(at, wake);
-    timer = setTimeout(tick, Math.min(15 * 60_000, Math.max(1000, at - now)));
+    timer = setTimeout(() => tick("timer"), Math.min(60_000, Math.max(250, nextTimer(now) - now)));
   }
 
-  function tick() {
+  /** Việc phụ của mỗi lần đánh thức: máy vừa dậy/đồng hồ nhảy → tìm họp đã lỡ; hết yên lặng → thả "nhắc khi rảnh"; đổi múi giờ. */
+  function step(reason: "start" | "timer" | "resume" | "change") {
+    const now = d.now();
+    const gap = now - lastTickAt;
+    const woke = reason === "resume" || reason === "start" || gap > 90_000 || gap < -5_000;
+    const items = allItems();
+    if (woke) {
+      const found = missedOnWake({ items, lastCheckAt: Math.min(lastCheckAt, now), now, handled: dismissed, settings: remSettings(), overrides });
+      const have = new Set(missedList.map((m) => m.key));
+      for (const m of found) if (!have.has(m.key)) missedList.push(m);
+    }
+    // Thẻ lỡ chỉ còn nghĩa khi chưa xử lý và họp chưa kết thúc quá 2 giờ; cập nhật "bao lâu trước".
+    missedList = missedList.filter((m) => !dismissed.has(m.key) && now - m.end <= 2 * 3_600_000).map((m) => ({ ...m, minutesAgo: Math.max(0, Math.floor((now - m.start) / 60_000)), ongoing: now < m.end }));
+    const q = quietNow();
+    if (prevQuiet && !q) {
+      const r = releaseFreeSnoozes(freeSnoozed, q, now);
+      freeSnoozed = r.free;
+      for (const [k, t] of r.released) snoozedUntil.set(k, t);
+    }
+    prevQuiet = q;
+    for (const [k, t] of snoozedUntil) if (t < now - 3_600_000) snoozedUntil.delete(k);
+    const zone = d.zone?.() ?? "";
+    if (zone) {
+      if (!lastZone) lastZone = zone;
+      else if (zone !== lastZone) {
+        const ch = detectTzChange(lastZone, zone, now);
+        if (ch && ch.to !== tzDismissed) tzChange = ch;
+        lastZone = zone; saveExtras();
+      }
+    }
+    lastTickAt = now; lastCheckAt = now;
+    if (now - lastSaveAt > 30_000) saveExtras();
+  }
+
+  function tick(reason: "timer" | "resume" | "change" = "timer") {
     try {
+      step(reason);
       changed();
-      if (cals.some((c) => c.enabled && runtime(c.id).nextAt <= d.now())) void refresh();
+      if (cals.some((c) => c.enabled && runtime(c.id).nextAt <= d.now()) || (d.accounts?.accounts().some((a) => a.status !== "needs-auth" && (acctNext.get(a.id) ?? 0) <= d.now()) ?? false)) void refresh();
       else reschedule();
     } catch (e) { d.log(`tick lỗi: ${(e as Error).message}`); reschedule(); }
   }
@@ -296,10 +455,10 @@ export function createCalendarService(d: ServiceDeps) {
   const mainModule: MainModule = {
     id: "calendar",
     requiredPermissions: PERMS,
-    start(c) { ctx = c; running = true; changed(); void refresh({ force: true }); },
+    start(c) { ctx = c; running = true; try { step("start"); } catch (e) { d.log(`start lỗi: ${(e as Error).message}`); } changed(); void refresh({ force: true }); },
     stop() {
-      running = false; clearTimeout(timer);
-      ctx = undefined; liveKeys = new Set(); firstSeen.clear();
+      running = false; clearTimeout(timer); saveExtras();
+      ctx = undefined; liveKeys = new Set(); firstSeen.clear(); announced.clear();
       changed();
     },
   };
@@ -340,6 +499,8 @@ export function createCalendarService(d: ServiceDeps) {
       if (cals.length === before) return false;
       secrets.delete(id); delete cache[id]; rt.delete(id);
       dismissed = new Set([...dismissed].filter((k) => !k.startsWith(`${id}|`)));
+      for (const k of [...overrides.keys()]) if (k.startsWith(`${id}|`)) overrides.delete(k);
+      missedList = missedList.filter((m) => !m.key.startsWith(`${id}|`));
       saveCals(); saveCache(); saveDismissed(); changed(); reschedule();
       return true;
     },
@@ -358,13 +519,104 @@ export function createCalendarService(d: ServiceDeps) {
       dismissed.add(key); saveDismissed(); changed();
       return true;
     },
+    /** Hoãn một lời nhắc: 1/5/10 phút hoặc "free" (nhắc lại khi hồ sơ yên lặng kết thúc). */
+    snooze(key: string, choice: SnoozeChoice): boolean {
+      const it = allItems().find((x) => x.key === key);
+      if (!it || !(choice === 1 || choice === 5 || choice === 10 || choice === "free")) return false;
+      const t = snoozeUntil(choice, d.now());
+      if (t === undefined) freeSnoozed.add(key); else { snoozedUntil.set(key, t); wakeHint = t; }
+      changed(); reschedule();
+      return true;
+    },
+    /** "Tôi không họp": ghi nhớ sự kiện này và học theo uid (hai lần thì lần sau chỉ coi là "có thể"). */
+    notMeeting(key: string): boolean {
+      const it = allItems().find((x) => x.key === key);
+      if (!it) return false;
+      notMeeting.add(key);
+      learned = learnNotMeeting(notMeetingCounts, `${it.calId}|${it.uid}`);
+      saveExtras(); changed();
+      return true;
+    },
+    missed: (): MissedMeeting[] => missedList,
+    dismissMissed(key: string): boolean {
+      const had = missedList.some((m) => m.key === key);
+      if (!had) return false;
+      dismissed = pruneDismissed(dismissed, d.now()); dismissed.add(key); saveDismissed();
+      missedList = missedList.filter((m) => m.key !== key);
+      changed();
+      return true;
+    },
+    conflicts: () => findConflicts(allItems().filter((x) => x.end > d.now())),
+    /** Dòng thời gian hôm nay. `tasks` do tài khoản (Google Tasks, To Do) cung cấp. */
+    today(tasks: Parameters<typeof buildTimeline>[0]["tasks"] = acctTasks): TimelineEntry[] {
+      const now = d.now();
+      const items = applyPrivacy(allItems(), privacyOn(), busyLabel());
+      return buildTimeline({ items, tasks, reminders: plan(allItems(), now).active, conflicts: findConflicts(allItems()), now });
+    },
+    /** Thẻ Chuẩn bị (từ 5 phút trước giờ họp tới khi bắt đầu). `inboxHints` do người tích hợp cấp từ Hộp thư. */
+    prepare(key: string, inboxHints: Array<{ senderName: string; unread: number }> = []): PrepareCard | null {
+      const it = allItems().find((x) => x.key === key);
+      if (!it || d.settings().prepareCard === false || !prepareCardDue(it, d.now())) return null;
+      const priv = applyPrivacy([it], privacyOn(), busyLabel())[0]!;
+      return buildPrepareCard(priv, { inboxHints, links: privacyOn() ? [] : it.links ?? [] });
+    },
+    /** Ghi đè nhắc theo từng sự kiện (khóa calId|uid); null = xóa. */
+    override(uidKey: string, ov: EventOverride | null): boolean {
+      if (!/^[a-f0-9]{16}\|.{1,500}$/.test(uidKey) && !/^[a-z0-9:_-]{1,64}\|.{1,500}$/i.test(uidKey)) return false;
+      if (ov === null) overrides.delete(uidKey);
+      else {
+        const clean: EventOverride = {};
+        if (Array.isArray(ov.offsets)) clean.offsets = ov.offsets.filter((x) => typeof x === "number" && Number.isFinite(x) && x >= 0 && x <= 10_080).slice(0, 8);
+        if (typeof ov.travelMin === "number" && Number.isFinite(ov.travelMin)) clean.travelMin = Math.max(0, Math.min(240, Math.round(ov.travelMin)));
+        if (typeof ov.starred === "boolean") clean.starred = ov.starred;
+        if (overrides.size >= 2000 && !overrides.has(uidKey)) return false;
+        overrides.set(uidKey, clean);
+      }
+      saveExtras(); changed(); reschedule();
+      return true;
+    },
+    tzChange: (): TimezoneChange | null => tzChange,
+    accounts: (): CalendarAccountSummary[] => d.accounts?.accounts() ?? [],
+    tasks: (): TaskItem[] => acctTasks,
+    async connect(provider: "google" | "graph" | "caldav", opts?: ConnectOpts): Promise<ConnectResult> {
+      if (!d.accounts) return { ok: false, error: "not-configured" };
+      const r = await d.accounts.connect(provider, opts);
+      if (r.ok) { acctSummaries = d.accounts.accounts(); changed(); void syncAccounts(true, r.accountId); }
+      return r;
+    },
+    async disconnect(accountId: string): Promise<boolean> {
+      if (!d.accounts) return false;
+      const ok = await d.accounts.disconnect(accountId);
+      for (const k of [...acctItems.keys()]) if (k.startsWith(`${accountId}\u0000`)) acctItems.delete(k);
+      acctTasks = d.accounts.tasks(); acctSummaries = d.accounts.accounts(); acctNext.delete(accountId);
+      changed(); reschedule();
+      return ok;
+    },
+    toggleCalendar(accountId: string, calendarId: string, enabled: boolean): boolean {
+      if (!d.accounts) return false;
+      const ok = d.accounts.toggleCalendar(accountId, calendarId, enabled);
+      if (ok) { if (!enabled) acctItems.delete(`${accountId}\u0000${calendarId}`); acctSummaries = d.accounts.accounts(); changed(); if (enabled) void syncAccounts(true, accountId); }
+      return ok;
+    },
+    async completeTask(accountId: string, id: string): Promise<boolean> {
+      if (!d.accounts) return false;
+      const ok = await d.accounts.completeTask(accountId, id);
+      if (ok) { acctTasks = d.accounts.tasks(); changed(); }
+      return ok;
+    },
+    dismissTz(): boolean { if (!tzChange) return false; tzDismissed = tzChange.to; tzChange = null; saveExtras(); changed(); return true; },
+    /** Máy vừa dậy / đồng hồ đổi: kiểm họp đã lỡ và tính lại ngay. */
+    wake(reason: "resume" | "change" = "resume") { tick(reason); },
     /** Cho Trợ lý: sự kiện trong `hours` giờ tới (tôn trọng chế độ riêng tư). */
     upcoming: (hours: number): UpcomingEvent[] => upcoming(applyPrivacy(allItems(), privacyOn(), busyLabel()), d.now(), hours),
     /** Xóa toàn bộ dữ liệu lịch trên máy. */
     wipe() {
+      if (d.accounts) for (const a of d.accounts.accounts()) void d.accounts.disconnect(a.id);
+      acctItems.clear(); acctTasks = []; acctSummaries = []; acctNext.clear();
       cals = []; secrets.clear(); rt.clear(); dismissed = new Set();
       for (const k of Object.keys(cache)) delete cache[k];
-      for (const f of [FILE, CACHE, DISMISSED]) { try { unlinkSync(f); } catch { /* không có */ } }
+      overrides.clear(); notMeeting.clear(); notMeetingCounts.clear(); learned = new Set(); missedList = []; snoozedUntil.clear(); freeSnoozed = new Set();
+      for (const f of [FILE, CACHE, DISMISSED, EXTRAS]) { try { unlinkSync(f); } catch { /* không có */ } }
       changed(); reschedule();
     },
   };
@@ -375,6 +627,7 @@ export type CalendarService = ReturnType<typeof createCalendarService>;
 // ---------------- Gắn với Electron ----------------
 
 let service: CalendarService | undefined;
+let accountEngine: AccountEngine | undefined;
 let settingsSource: () => CalSettings = () => ({ remindMin: 5, refreshMin: 15, hideTitlesPrivate: true, dndInMeeting: false, privacy: false, language: "vi" });
 let changeSink: (s: CalendarState) => void = () => {};
 let logSink: (m: string) => void = (m) => console.log(`[calendar] ${m}`);
@@ -382,6 +635,22 @@ let logSink: (m: string) => void = (m) => console.log(`[calendar] ${m}`);
 /** features/calendar.ts gọi khi đăng ký IPC để nối cài đặt + kênh đẩy sự kiện. */
 export function bindCalendar(o: { settings(): CalSettings; onChange(s: CalendarState): void; log(m: string): void }) {
   settingsSource = o.settings; changeSink = o.onChange; logSink = o.log;
+}
+
+/** Tín hiệu hệ thống do index/module khác cấp (features/calendar.ts nối): hồ sơ yên lặng và mic/camera. */
+const extra = { quiet: (): boolean => false, callActive: (): boolean => false };
+export function bindCalendarSignals(o: { quiet(): boolean; callActive(): boolean }) { extra.quiet = o.quiet; extra.callActive = o.callActive; }
+
+let resumeHook: (() => void) | undefined;
+function watchPower() {
+  if (resumeHook) return;
+  resumeHook = () => { service?.wake("resume"); };
+  try { powerMonitor.on("resume", resumeHook); powerMonitor.on("unlock-screen", resumeHook); } catch { /* chưa sẵn sàng */ }
+}
+function unwatchPower() {
+  if (!resumeHook) return;
+  try { powerMonitor.removeListener("resume", resumeHook); powerMonitor.removeListener("unlock-screen", resumeHook); } catch { /* đang tắt */ }
+  resumeHook = undefined;
 }
 
 export function getCalendarService(): CalendarService {
@@ -398,6 +667,21 @@ export function getCalendarService(): CalendarService {
     settings: () => settingsSource(),
     onChange: (s) => changeSink(s),
     log: (m) => logSink(m),
+    quiet: () => extra.quiet(),
+    callActive: () => extra.callActive(),
+    zone: () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch { return ""; } },
+    accounts: (accountEngine ??= createAccountEngine({
+      dataDir: DATA_DIR,
+      box: {
+        available: () => { try { return safeStorage.isEncryptionAvailable(); } catch { return false; } },
+        encrypt: (x) => safeStorage.encryptString(x).toString("base64"),
+        decrypt: (x) => safeStorage.decryptString(Buffer.from(x, "base64")),
+      },
+      openExternal: (u) => { if (/^https:\/\//i.test(u)) void shell.openExternal(u); },
+      now: Date.now,
+      clients: () => { const s = settingsSource(); return { googleClientId: s.googleClientId ?? "", googleClientSecret: s.googleClientSecret ?? "", msClientId: s.msClientId ?? "" }; },
+      log: (m) => logSink(m),
+    })),
   });
   return service;
 }
@@ -409,6 +693,6 @@ export const calendar = { getUpcoming: (hours = 24): UpcomingEvent[] => getCalen
 export const mainModule: MainModule | null = {
   id: "calendar",
   requiredPermissions: PERMS,
-  start: (c) => getCalendarService().mainModule.start(c),
-  stop: () => service?.mainModule.stop(),
+  start: (c) => { getCalendarService().mainModule.start(c); watchPower(); },
+  stop: () => { unwatchPower(); service?.mainModule.stop(); },
 };
