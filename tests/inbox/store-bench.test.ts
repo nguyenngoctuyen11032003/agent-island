@@ -42,9 +42,15 @@ function gen(n: number, seed: number): IngestInput[] {
 async function filled(name: string, n: number): Promise<{ s: InboxStore; ingestMs: number }> {
   const s = await InboxStore.open({ persist: true, dir: join(work, name), keyWrapper: fakeWrapper(), now: () => NOW, dayOf: utcDay, maxItems: 50_000 });
   const items = gen(n, n);
-  const t = performance.now();
-  for (let i = 0; i < items.length; i += 100) s.ingestBatch("bench", items.slice(i, i + 100));
-  const ingestMs = performance.now() - t;
+  // Nhường event loop giữa các lô: trên runner CI 10 000 item mất ~62 giây liên tục, quá hạn 60 giây của RPC vitest
+  // (`[vitest-worker]: Timeout calling "onTaskUpdate"`). Chỉ cộng thời gian ingest thật, không tính phần nhường.
+  let ingestMs = 0;
+  for (let i = 0; i < items.length; i += 100) {
+    const t = performance.now();
+    s.ingestBatch("bench", items.slice(i, i + 100));
+    ingestMs += performance.now() - t;
+    await new Promise<void>((r) => setImmediate(r));
+  }
   // trạng thái đa dạng như hộp thư thật: 30% đã đọc, 10% đã xử lý
   const ids = s.db().all<{ id: string }>("SELECT id FROM items");
   s.db().tx(() => ids.forEach((r, i) => {
