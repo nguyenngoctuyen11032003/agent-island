@@ -233,6 +233,8 @@ describe("phân loại nhạy cảm (P12 phần phân loại)", () => {
     ["Số tài khoản: 1903 4567 8901 23 Techcombank", "bank"],
     ["Card 4111 1111 1111 1111 was charged $20", "bank"],
     ["Your available balance is $1,204.33", "bank"],
+    ["Vietcombank: +500,000VND tu NGUYEN VAN A", "bank"],
+    ["MoMo: Bạn vừa nhận 200.000đ", "bank"],
     ["Kết quả xét nghiệm máu của bạn đã có tại bệnh viện", "health"],
     ["Your lab results are ready. Log in to view your diagnosis.", "health"],
   ];
@@ -240,6 +242,7 @@ describe("phân loại nhạy cảm (P12 phần phân loại)", () => {
     "Chiều nay họp lúc 3 giờ nhé", "Đơn hàng #12345 đã được giao", "Gọi lại cho anh số 0912 345 678",
     "Giá vé là 1.250.000đ nhé", "PR 4821 merged", "Phòng 1203 tầng 12", "ok", "Hẹn gặp lúc 14:30 ngày 16/12/2026",
     "Ảnh của bạn có 1234 lượt thích", "Build 20261217 passed", "mình đang giao dịch với khách bên kia, lát gọi lại",
+    "Tối nay ăn ở quán gần ACB nhé", "chuyển qua momo cho tiện",
   ];
   it.each(SENSITIVE)("nhạy cảm #%#", (text, want) => {
     expect(classifySensitivity(text)).toBe(want);

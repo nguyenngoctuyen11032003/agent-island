@@ -135,7 +135,9 @@ const W = (words: string) => new RegExp(`(^|[^a-z0-9])(${words})($|[^a-z0-9])`);
 /** Từ khóa OTP mạnh (đã fold) — đủ để coi là OTP dù không thấy số (mã có thể nằm ở ảnh/dòng bị cắt). */
 const OTP_WORDS = W("otp|ma xac thuc|ma xac minh|ma xac nhan|ma dang nhap|ma bao mat|mat khau mot lan|verification code|one[- ]time pass(?:code|word)?|passcode|login code|sign-in code|security code|2fa code|authentication code");
 const CRED_WORDS = W("mat khau|mat ma|password|passwd|pin code|ma pin|private key|recovery code|ma khoi phuc|seed phrase");
-const BANK_WORDS = W("so du|bien dong so du|sd|balance|available balance|stk|so tai khoan|account number|account no|acct|iban|sao ke|statement|ghi no|ghi co|the tin dung|credit card|debit card|card ending|the ket thuc|internet banking|vietcombank|techcombank|vietinbank|bidv|agribank|mb bank|vpbank|tpbank|acb|sacombank|momo|zalopay|vnpay");
+const BANK_WORDS = W("so du|bien dong so du|sd|balance|available balance|stk|so tai khoan|account number|account no|acct|iban|sao ke|statement|ghi no|ghi co|the tin dung|credit card|debit card|card ending|the ket thuc|internet banking");
+/** Tên ngân hàng/ví: một mình không đủ (hay xuất hiện trong chat), phải kèm số tiền hoặc từ giao dịch. */
+const BANK_BRANDS = W("vietcombank|techcombank|vietinbank|bidv|agribank|mb bank|mbbank|vpbank|tpbank|acb|sacombank|momo|zalopay|vnpay|paypal");
 const BANK_TXN = W("giao dich|chuyen khoan|transaction|transfer|nap tien|rut tien|thanh toan|payment|debited|credited|charged");
 const MONEY = /(\d[\d.,]*\s?(?:vnd|d|dong|usd|eur|k)(?![a-z]))|([$€£]\s?\d)|([+-]\s?\d[\d.,]{3,})/;
 const ACCOUNT = /(^|[^a-z0-9])(stk|so tk|tk|so tai khoan|tai khoan|account(?: no| number)?|acct|a\/c)\s*[:#.]?\s*\d[\d -]{5,20}\d/;
@@ -153,7 +155,7 @@ export function classifySensitivity(text: string, opts: ClassifyOptions = {}): S
   if (!s) return "none";
   if (detectOtp(text) !== undefined || OTP_WORDS.test(s)) return "otp";
   if (CRED_WORDS.test(s) || redact(text) !== text) return "credential";
-  if (BANK_WORDS.test(s) || ACCOUNT.test(s) || (BANK_TXN.test(s) && MONEY.test(s))) return "bank";
+  if (BANK_WORDS.test(s) || ACCOUNT.test(s) || ((BANK_TXN.test(s) || BANK_BRANDS.test(s)) && MONEY.test(s))) return "bank";
   for (const m of text.matchAll(CARD)) if (luhnValid(m[0].replace(/\D/g, ""))) return "bank";
   if (HEALTH_WORDS.test(s)) return "health";
   for (const k of opts.sensitiveKeywords ?? []) {
