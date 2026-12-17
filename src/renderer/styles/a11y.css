@@ -1,0 +1,76 @@
+/* Truy cập (M7, Prompt 11.7). NẠP CUỐI CÙNG (sau island.css/settings.css và CSS tính năng) để quy tắc forced-colors thắng.
+   AN TOÀN: diện mạo thường KHÔNG đổi. Mọi quy tắc nằm trong forced-colors, :focus-visible (độ đặc hiệu 0), reduced-motion
+   hoặc lớp tiện ích a11y-* mà màn hình chủ động dùng. Lớp có tiền tố a11y- để không trùng lớp lõi. */
+
+/* ---------- 1. Vòng focus bàn phím tối thiểu 2 px ----------
+   :where() có độ đặc hiệu 0 nên mọi quy tắc :focus-visible hiện có (island.css, settings.css…) vẫn thắng;
+   quy tắc này chỉ phủ các phần tử CHƯA có vòng focus riêng. */
+:where(a[href], button, input, select, textarea, summary, [tabindex]:not([tabindex="-1"]), [role="button"], [role="switch"], [role="tab"], [role="menuitem"], [role="option"], [role="slider"]):focus-visible {
+  outline: var(--ai-focus-width, 2px) solid var(--ai-focus, #6cb4ff);
+  outline-offset: var(--ai-focus-offset, 2px);
+}
+/* Vùng cuộn được nhận focus bàn phím (để cuộn bằng phím mũi tên) cũng phải thấy được. */
+:where([tabindex="0"]:not(button, input, select, textarea, a)):focus-visible { border-radius: var(--ai-r-xs, 6px); }
+
+/* ---------- 2. Focus không bị che ----------
+   scroll-padding/scroll-margin chỉ ảnh hưởng nơi trình duyệt tự cuộn tới phần tử đang focus (Tab, scrollIntoView). */
+:where(*) { scroll-padding-block: var(--ai-sp-8, 32px); }
+:where(:focus-visible) { scroll-margin-block: var(--ai-sp-8, 32px); }
+
+/* ---------- 3. Giảm chuyển động (tổng quát) ----------
+   Theo hệ thống HOẶC cài đặt riêng html[data-motion="reduced"]; html[data-motion="full"] ép bật lại (đồng bộ tokens.css).
+   Chuyển tiếp còn lại rút về 120 ms (fade ngắn), animation chạy một lần gần như tức thì. Lớp a11y-motion-ok để miễn trừ
+   chuyển động THIẾT YẾU (ví dụ vòng tiến độ đang chạy). */
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion="full"]) *:not(.a11y-motion-ok), html:not([data-motion="full"]) *:not(.a11y-motion-ok)::before, html:not([data-motion="full"]) *:not(.a11y-motion-ok)::after {
+    animation-duration: 0.01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important;
+    transition-duration: var(--ai-dur-fast, 120ms) !important; transition-delay: 0s !important; scroll-behavior: auto !important;
+  }
+}
+html[data-motion="reduced"] *:not(.a11y-motion-ok), html[data-motion="reduced"] *:not(.a11y-motion-ok)::before, html[data-motion="reduced"] *:not(.a11y-motion-ok)::after {
+  animation-duration: 0.01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important;
+  transition-duration: var(--ai-dur-fast, 120ms) !important; transition-delay: 0s !important; scroll-behavior: auto !important;
+}
+
+/* ---------- 4. Tương phản cao của Windows (forced-colors) ----------
+   Khung island: viền bằng outline (không đổi kích thước bố cục), bỏ nền mờ/gradient/đổ bóng, focus = Highlight 2 px. */
+@media (forced-colors: active) {
+  .island, .island.expanded, .a11y-fc-frame {
+    background: Canvas; background-image: none; color: CanvasText; box-shadow: none;
+    outline: 1px solid CanvasText; outline-offset: -1px; forced-color-adjust: auto;
+  }
+  .island::before, .island::after { background: none; box-shadow: none; }
+  /* viền bằng outline để không đổi kích thước bố cục */
+  .notice, .btn, .icon-btn, .dock-btn, .ai-btn, .ai-ibtn, .ai-chip, .ai-card, .a11y-fc-surface {
+    outline: 1px solid ButtonText; outline-offset: -1px; background: ButtonFace; color: ButtonText; box-shadow: none; background-image: none;
+  }
+  * { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; text-shadow: none !important; }
+
+  /* focus rõ ràng bằng màu hệ thống */
+  :focus-visible, :where(a, button, input, select, textarea, [tabindex], [role="button"], [role="switch"]):focus-visible {
+    outline: 2px solid Highlight !important; outline-offset: 2px !important;
+  }
+
+  /* trạng thái không chỉ dựa vào màu nền: đang chọn/bật = Highlight */
+  [aria-pressed="true"], [aria-selected="true"], [aria-checked="true"], [aria-current="true"], [aria-current="page"], .a11y-fc-selected {
+    background: Highlight; color: HighlightText; border-color: Highlight; forced-color-adjust: none;
+  }
+  [role="switch"] > *, .ai-toggle-knob, .tg::after { background: ButtonText; forced-color-adjust: none; }
+  [role="switch"][aria-checked="true"] > *, .ai-toggle.is-on .ai-toggle-knob { background: HighlightText; }
+  :disabled, [aria-disabled="true"] { color: GrayText; border-color: GrayText; }
+  input, select, textarea { outline: 1px solid FieldText; outline-offset: -1px; background: Field; color: FieldText; }
+  ::placeholder { color: GrayText; opacity: 1; }
+
+  /* icon SVG: nét/đổ theo màu chữ để không biến mất trên nền hệ thống (hình dạng đã khác nhau theo trạng thái) */
+  svg[stroke]:not([stroke="none"]) { stroke: currentColor; }
+  svg[fill]:not([fill="none"]):not([fill="currentColor"]) { fill: currentColor; }
+  .ai-sr, .a11y-sr-only { forced-color-adjust: none; }
+}
+
+/* ---------- 5. Lớp tiện ích cho màn hình mới ---------- */
+.a11y-sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+/* Vùng bấm tối thiểu 44 px (11.4): thêm vào nút nhỏ; không đổi kích thước hình icon nếu nút có padding/âm margin tự quản. */
+.a11y-hit { min-width: var(--ai-hit, 44px); min-height: var(--ai-hit, 44px); }
+/* Liên kết "Bỏ qua tới nội dung" hiện khi nhận focus bàn phím. */
+.a11y-skip { position: absolute; left: var(--ai-sp-2, 8px); top: var(--ai-sp-2, 8px); transform: translateY(-200%); z-index: var(--ai-z-toast, 90); padding: var(--ai-sp-2, 8px) var(--ai-sp-3, 12px); border-radius: var(--ai-r-sm, 10px); background: var(--ai-surface-3, #2a2a31); color: var(--ai-fg, #f2f2f5); }
+.a11y-skip:focus-visible { transform: none; }

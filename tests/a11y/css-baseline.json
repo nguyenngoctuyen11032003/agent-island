@@ -1,0 +1,35 @@
+{
+  "note": "Đường cơ sở: fontPx = số khai báo font-size px cố định (cản phóng chữ 200%); motion = số transition/keyframes của width|height|box-shadow|top|left|margin|all. Chỉ được giảm.",
+  "totals": {
+    "fontPx": 510,
+    "motion": 15
+  },
+  "fontPx": {
+    "src/renderer/adapters/adapters.css": 13,
+    "src/renderer/island.css": 113,
+    "src/renderer/launcher.css": 8,
+    "src/renderer/remote/remote.css": 11,
+    "src/renderer/settings.css": 57,
+    "src/renderer/shelf.css": 7,
+    "src/renderer/styles/agentx.css": 16,
+    "src/renderer/styles/assistant-privacy.css": 10,
+    "src/renderer/styles/assistant.css": 42,
+    "src/renderer/styles/calendar-m3.css": 29,
+    "src/renderer/styles/calendar.css": 22,
+    "src/renderer/styles/controls.css": 15,
+    "src/renderer/styles/ent.css": 43,
+    "src/renderer/styles/inbox.css": 29,
+    "src/renderer/styles/media-extras.css": 8,
+    "src/renderer/styles/peeks.css": 11,
+    "src/renderer/styles/perm.css": 19,
+    "src/renderer/styles/permq.css": 18,
+    "src/renderer/styles/profiles.css": 28,
+    "src/renderer/styles/today.css": 7,
+    "src/renderer/styles/updates.css": 4
+  },
+  "motion": {
+    "src/renderer/island.css": 9,
+    "src/renderer/settings.css": 3,
+    "src/renderer/styles/assistant.css": 3
+  }
+}
