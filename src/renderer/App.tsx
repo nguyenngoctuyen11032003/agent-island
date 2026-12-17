@@ -1,7 +1,7 @@
 import { AnimatePresence, MotionConfig, motion, useReducedMotion } from "motion/react";
 import { shouldReduceMotion } from "../core/prefs";
 import { isWide, onWide, requestLive, setPinner } from "./liveBus";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { chime } from "./sound";
 import { useNow, useSnapshot } from "./useSnapshot";
 import { useUiSettings } from "./design";
@@ -32,6 +32,7 @@ import { api } from "./ipc-ns";
 import { currentHoverDelay, onHoldChange } from "./live-motion";
 import { powerOf } from "../core/power";
 import { insideIsland } from "../core/hit-zone";
+import { even, noticeHeightOf, pillWidth, tallMaxOf, wideWidth } from "../core/island-size";
 import { reducePin, type PinEvent, type PinKind } from "../core/pin-policy";
 
 type Mode = "pill" | "notice" | "expanded";
@@ -43,8 +44,7 @@ const MAX_H = 468;
  * - Mọi bề rộng là số chẵn: island đứng giữa cửa sổ, bề rộng lẻ làm mép lệch nửa điểm ảnh và chữ bị nhòe.
  * - Khung lớn không cao quá ~72% màn hình (tối đa 680): trên laptop 768 px không che gần hết màn hình như trước.
  */
-const SIZE = { pillH: 36, pillMin: 112, pillMinBusy: 150, pillMax: 380, noticeW: 380, noticeH: 46, panelW: 460, permMaxH: 340, wideW: 600, wideMaxH: 680, wideScreenShare: 0.72 } as const;
-const even = (n: number) => Math.ceil(n / 2) * 2;
+const SIZE = { pillH: 36, noticeW: 380, noticeH: 46, panelW: 460, permMaxH: 340, wideW: 600, wideMaxH: 680, wideScreenShare: 0.72 } as const;
 
 const PEEK_KINDS = new Set(["power", "audio", "lock", "volume"]);
 /** Dữ liệu peek hợp lệ (activity.data của module "peeks", key "peek") → PeekView; sai dạng thì giữ dòng summary. */
@@ -97,6 +97,13 @@ export function App() {
   const [contentH, setContentH] = useState(120);
   const [noticeH, setNoticeH] = useState(128);
   const [pillNat, setPillNat] = useState(0);
+  // Kích thước cửa sổ: lắng nghe resize (đổi màn hình/DPI) thay vì đọc innerWidth một lần lúc render (A1-08).
+  const [{ winW, winH }, setWinSize] = useState(() => ({ winW: window.innerWidth, winH: window.innerHeight }));
+  useEffect(() => {
+    const f = () => setWinSize((p) => (p.winW === window.innerWidth && p.winH === window.innerHeight ? p : { winW: window.innerWidth, winH: window.innerHeight }));
+    window.addEventListener("resize", f);
+    return () => window.removeEventListener("resize", f);
+  }, []);
   const contentRef = useRef<HTMLDivElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const pinnedRef = useRef(false);
@@ -185,7 +192,7 @@ export function App() {
   const [swapped, setSwapped] = useState<string | null>(null);
   const pairKey = `${bubbleId(arb?.primary)}|${bubbleId(arb?.secondary)}`;
   const bubbleChoice = mode === "pill" && uiState.ui.bubbles && arb
-    ? chooseView({ arb, widthAvailable: Math.max(0, (typeof window === "undefined" ? 660 : window.innerWidth) - 24), bubbles: true, prev: prevView.current, swap: swapped === pairKey })
+    ? chooseView({ arb, widthAvailable: Math.max(0, winW - 24), bubbles: true, prev: prevView.current, swap: swapped === pairKey })
     : null;
   const bubblesOn = !!(bubbleChoice && bubbleChoice.view === "bubbles" && bubbleChoice.primary && bubbleChoice.secondary);
   prevView.current = bubblesOn ? "bubbles" : "pill";
@@ -237,9 +244,7 @@ export function App() {
   const [aiWide, setAiWide] = useState(isWide);
   useEffect(() => onWide(setAiWide), []);
   const tall = mode === "expanded" && ((view === "assistant" && aiWide) || !!findTab(view)?.tall);
-  const [winH, setWinH] = useState(() => window.innerHeight);
-  useEffect(() => { const f = () => setWinH(window.innerHeight); window.addEventListener("resize", f); return () => window.removeEventListener("resize", f); }, []);
-  const tallMax = Math.max(MAX_H, Math.min(winH - 24, SIZE.wideMaxH, Math.round((window.screen?.availHeight || winH) * SIZE.wideScreenShare)));
+  const tallMax = tallMaxOf({ winH, availH: window.screen?.availHeight || 0, floor: MAX_H, hardMax: SIZE.wideMaxH, screenShare: SIZE.wideScreenShare });
   useEffect(() => {
     void window.island.invoke("island:expanded", mode === "expanded");
     // Thu lại (kể cả do rời chuột): trả bàn phím cho ứng dụng khác, ô nhập đã biến mất.
@@ -247,11 +252,11 @@ export function App() {
   }, [mode]);
 
   // Thông báo xin quyền: cao theo nội dung (diff/kế hoạch/câu hỏi), không cắt mất nút Cho phép/Từ chối.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (mode !== "notice") return;
     const n = contentRef.current?.querySelector<HTMLElement>(".notice");
     if (!n) return;
-    const measure = () => { const kids = Array.from(n.children) as HTMLElement[]; setNoticeH(kids.reduce((h, k) => h + k.offsetHeight, 0) + 8 * Math.max(0, kids.length - 1) + 18); };
+    const measure = () => { const kids = Array.from(n.children) as HTMLElement[]; setNoticeH(noticeHeightOf(kids.map((k) => k.offsetHeight))); };
     const ro = new ResizeObserver(measure);
     for (const k of Array.from(n.children)) ro.observe(k);
     measure();
@@ -259,7 +264,7 @@ export function App() {
   }, [mode, snap?.permissions.length]);
 
   // Viên thuốc co giãn theo nội dung (như Dynamic Island): đo bề rộng tự nhiên của từng phần, không để khoảng trống thừa.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (mode !== "pill") return;
     const p = contentRef.current?.querySelector<HTMLElement>("button.pill");
     if (!p) return;
@@ -308,13 +313,11 @@ export function App() {
   const peek = peekOf(primary);
 
   // Kích thước theo ba trạng thái.
-  const fallbackW = arb?.secondary ? 300 : arb?.primary ? 220 : 120;
-  const natW = pillNat ? Math.min(SIZE.pillMax, Math.max(arb?.primary ? SIZE.pillMinBusy : SIZE.pillMin, pillNat)) : fallbackW;
-  const pillW = even(layout.notchWidth ? Math.max(layout.notchWidth + 120, natW) : natW);
-  const bubbleSize = bubblesOn ? viewSize("bubbles", { widthAvailable: Math.max(0, window.innerWidth - 24) }) : null;
+  const pillW = pillWidth(pillNat, { hasPrimary: !!arb?.primary, hasSecondary: !!arb?.secondary, notchWidth: layout.notchWidth });
+  const bubbleSize = bubblesOn ? viewSize("bubbles", { widthAvailable: Math.max(0, winW - 24) }) : null;
   const size = bubbleSize ? { w: bubbleSize.w, h: bubbleSize.h, r: bubbleSize.r } : mode === "pill" ? { w: pillW, h: SIZE.pillH, r: SIZE.pillH / 2 }
     : mode === "notice" ? (perms.length ? { w: SIZE.panelW, h: even(Math.min(SIZE.permMaxH, Math.max(128, noticeH))), r: 28 } : { w: SIZE.noticeW, h: SIZE.noticeH, r: SIZE.noticeH / 2 })
-    : tall ? { w: even(Math.min(SIZE.wideW, window.innerWidth - 24)), h: even(Math.min(tallMax, Math.max(150, contentH))), r: 32 }
+    : tall ? { w: wideWidth(SIZE.wideW, winW), h: even(Math.min(tallMax, Math.max(150, contentH))), r: 32 }
     : { w: SIZE.panelW, h: even(Math.min(MAX_H, Math.max(150, contentH))), r: 32 };
 
   // Lò xo kiểu Dynamic Island: bật nhanh, nảy rất nhẹ, dừng sau ~0,3 s (trước ~0,55 s).
@@ -322,10 +325,10 @@ export function App() {
   const fade = reduce ? { duration: 0 } : { duration: 0.14, ease: [0.2, 0.8, 0.2, 1] as [number, number, number, number] };
   const br = layout.floating ? `${size.r}px` : `0px 0px ${size.r}px ${size.r}px`;
 
-  // Thông báo / khung bung: nội dung dàn sẵn ở bề rộng đích và đứng giữa, island chỉ "mở cửa sổ" ra quanh nó.
+  // Viên thuốc / thông báo / khung bung: nội dung dàn sẵn ở bề rộng đích và đứng giữa, island chỉ "mở cửa sổ" ra quanh nó.
   // Nếu để nội dung co giãn theo bề rộng đang chạy thì chữ xuống dòng lại ở từng khung hình: tốn dàn trang, và chiều cao
   // đo được nhảy theo (đo: mở thông báo xin quyền vọt quá 21 px rồi mới co về).
-  const contentBox: React.CSSProperties | undefined = mode === "pill" ? undefined : { left: "50%", right: "auto", width: size.w, marginLeft: -size.w / 2 };
+  const contentBox: React.CSSProperties = { left: "50%", right: "auto", width: size.w, marginLeft: -size.w / 2 };
 
   const onBackground = (e: React.MouseEvent) => { if (e.target === e.currentTarget && mode !== "pill") pin("pin-toggle"); };
 
@@ -333,7 +336,7 @@ export function App() {
   return (
     <LangContext.Provider value={snap.settings.language}>
      <MotionConfig reducedMotion={motionPref === "reduced" ? "always" : motionPref === "full" ? "never" : "user"}>
-      <div className={`stage ${tall ? "tall" : ""} ${motionPref === "reduced" ? "rm" : ""} ${snap.settings.privacy ? "private" : ""} ${snap.settings.glass ? "glass" : ""} ${artCol ? "art-tint" : ""} ${saving ? "eco" : ""}`} style={{ paddingTop: layout.marginTop, ["--tall-h" as string]: `${tallMax}px`, ...themeVars(snap.settings.theme), ...glassVars(snap.settings), ...(artCol ? { ["--ambient" as string]: artCol.glow, ["--art" as string]: artCol.accent, ["--art-deep" as string]: artCol.deep } : {}) }}>
+      <div data-align={layout.contentAlign ?? "center"} className={`stage ${tall ? "tall" : ""} ${motionPref === "reduced" ? "rm" : ""} ${snap.settings.privacy ? "private" : ""} ${snap.settings.glass ? "glass" : ""} ${artCol ? "art-tint" : ""} ${saving ? "eco" : ""}`} style={{ paddingTop: layout.marginTop, ["--tall-h" as string]: `${tallMax}px`, ...themeVars(snap.settings.theme), ...glassVars(snap.settings), ...(artCol ? { ["--ambient" as string]: artCol.glow, ["--art" as string]: artCol.accent, ["--art-deep" as string]: artCol.deep } : {}) }}>
         <motion.div
           ref={setBox}
           className={`island ${mode}${bubblesOn ? " bubbles" : ""}${ghost ? " prf-ghost" : ""}`}

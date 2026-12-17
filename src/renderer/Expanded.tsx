@@ -1,11 +1,7 @@
-import { useCallback, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useRef, useState } from "react";
 import type { Snapshot } from "../core/types";
-import { AgentsTab } from "./AgentsTab";
-import { AssistantTab } from "./AssistantTab";
 import { Home } from "./Home";
-import { ShelfTab, addDropped } from "./ShelfTab";
 import { SystemTab, type SystemState } from "./SystemTab";
-import { ToolsTab } from "./ToolsTab";
 import { useT, type Key } from "./i18n";
 import { Icon } from "./icons";
 import { useMeasured } from "./useMeasured";
@@ -16,6 +12,25 @@ import { orderTabs, tabVisible } from "../core/prefs";
 import { ProfileBadge } from "./profiles/ProfileBadge";
 import { ProfilePopover } from "./profiles/ProfilePopover";
 import { AftercareSection } from "./profiles/AftercareCards";
+
+// Tab nặng nạp theo nhu cầu (A8-10): khởi động island không phải biên dịch Trợ lý/Tác tử/Công cụ/Kệ khi chưa mở.
+const loaders = {
+  assistant: () => import("./AssistantTab"),
+  agents: () => import("./AgentsTab"),
+  tools: () => import("./ToolsTab"),
+  shelf: () => import("./ShelfTab"),
+};
+const AssistantTab = lazy(() => loaders.assistant().then((m) => ({ default: m.AssistantTab })));
+const AgentsTab = lazy(() => loaders.agents().then((m) => ({ default: m.AgentsTab })));
+const ToolsTab = lazy(() => loaders.tools().then((m) => ({ default: m.ToolsTab })));
+const ShelfTab = lazy(() => loaders.shelf().then((m) => ({ default: m.ShelfTab })));
+/** Nạp trước chunk của tab khi rê chuột/focus lên nút dock: bấm vào là có ngay, không thấy khung chờ. */
+const PRELOAD: Record<string, keyof typeof loaders> = { assistant: "assistant", agents: "agents", timer: "tools", notes: "tools", clip: "tools", shelf: "shelf" };
+const preloadTab = (id: string) => { const k = PRELOAD[id]; if (k) void loaders[k]().catch(() => undefined); };
+/** Khung chờ cùng chiều cao tối thiểu với tab: island không nhảy khi chunk về; chỉ animate opacity. */
+function TabSkeleton() {
+  return <div className="tab-skel" aria-busy="true" aria-hidden="true"><i /><i /><i /></div>;
+}
 
 /** Trang có sẵn hoặc id của tab đăng ký trong tabs-registry.ts. */
 export type View = CoreView | (string & {});
@@ -62,6 +77,7 @@ export function Expanded({ snap, now, pinned, view, setView, focusSignal, autoLi
   const onDropAnywhere = async (e: React.DragEvent) => {
     if (view === "shelf" || !e.dataTransfer.files.length) return;
     e.preventDefault();
+    const { addDropped } = await import("./ShelfTab");
     if (await addDropped(e.dataTransfer.files)) { setView("shelf"); setToast(t("shelfAdded")); }
   };
   const go = (v: View) => { setView(view === v ? "home" : v); setDetailId(null); };
@@ -104,11 +120,11 @@ export function Expanded({ snap, now, pinned, view, setView, focusSignal, autoLi
       )}
       {profOpen && <ProfilePopover now={now} foregroundExe={fgExe} onClose={() => setProfOpen(false)} />}
       {view === "home" && snap.profile && <AftercareSection onOpenInbox={() => go("inbox")} />}
-      <div className="scroll">{body()}</div>
+      <div className="scroll"><Suspense fallback={<TabSkeleton />}>{body()}</Suspense></div>
       {toast && <div className="toast" role="status">{toast}</div>}
       <div className="dock" role="toolbar" aria-label="Dock" aria-orientation="horizontal" ref={dockRef} onKeyDown={onDockKey} onFocus={(e) => { const id = (e.target as HTMLElement).dataset.dockId; if (id) setRov(id); }}>
         {dock.filter((b) => b.show).map((b) => (
-          <button key={b.id} type="button" data-dock-id={b.id} tabIndex={tabbable === b.id ? 0 : -1} className={`dock-btn ${view === b.id ? "on" : ""}`} onClick={() => go(b.id)} aria-label={t(b.label)} title={t(b.label)} aria-pressed={view === b.id}>
+          <button key={b.id} type="button" data-dock-id={b.id} tabIndex={tabbable === b.id ? 0 : -1} className={`dock-btn ${view === b.id ? "on" : ""}`} onClick={() => go(b.id)} onPointerEnter={() => preloadTab(b.id)} onFocus={() => preloadTab(b.id)} aria-label={t(b.label)} title={t(b.label)} aria-pressed={view === b.id}>
             {typeof b.icon === "string" ? <Icon name={b.icon} size={18} /> : <b.icon size={18} />}
             {b.badge ? <i className="badge-n">{b.badge}</i> : null}
           </button>

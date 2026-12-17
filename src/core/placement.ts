@@ -57,6 +57,8 @@ export interface PlaceInput {
   window?: WindowSize;
   hotZone?: HotZoneSize;
   islandWidth?: number;
+  /** Island đặt dưới phần vùng làm việc bị chiếm ở mép trên (thanh tác vụ đặt trên). Mac giữ false: island cố ý phủ lên menu bar/tai thỏ. */
+  respectWorkAreaTop?: boolean;
 }
 
 export interface PlaceResult {
@@ -171,6 +173,17 @@ export function notchDropFor(d: PlaceDisplay, prefs: PlacementPrefs): number {
 
 // ------------------------------------------------------------------ tính bounds
 
+/** Bề dày phần mép trên bị hệ điều hành chiếm (taskbar đặt trên): workArea.y - bounds.y, kẹp vào [0, nửa màn hình]. A1-06. */
+export function topInsetOf(d: PlaceDisplay): number {
+  const v = d.workArea.y - d.bounds.y;
+  return Number.isFinite(v) ? clamp(Math.round(v), 0, Math.floor(d.bounds.height / 2)) : 0;
+}
+
+/** Căn lề trong cài đặt → vị trí island trong cửa sổ (renderer dùng để đặt island đúng nơi đã chọn). A1-05. */
+export function contentAlignOf(align: PlaceAlign): "start" | "center" | "end" {
+  return align === "left" ? "start" : align === "right" ? "end" : "center";
+}
+
 export function computePlacement(input: PlaceInput): PlaceResult | null {
   const picked = resolveDisplay(input.displays, input.choice, input.cursor);
   if (!picked) return null;
@@ -186,7 +199,8 @@ export function computePlacement(input: PlaceInput): PlaceResult | null {
   // Rộng: không vượt màn hình; làm tròn xuống theo điểm vật lý để không tràn.
   const w = Math.max(1, Math.min(snapDip(Math.min(size.width, bw), s, "down"), bw));
   const drop = notchDropFor(d, prefs);
-  const dy = clamp(Math.round(prefs.offsetY + drop), 0, bh - 1);
+  const topInset = input.respectWorkAreaTop ? topInsetOf(d) : 0;
+  const dy = clamp(Math.round(topInset + prefs.offsetY + drop), 0, bh - 1);
   const localY = Math.max(0, Math.min(snapDip(dy, s), snapDip(bh - 1, s, "down")));
 
   // Cao: tới đáy vùng làm việc (như positionWindow cũ), trong [minHeight, height], không vượt đáy màn hình.
@@ -204,12 +218,12 @@ export function computePlacement(input: PlaceInput): PlaceResult | null {
   const bounds: PlaceRect = { x: b.x + localX, y: b.y + localY, width: w, height: h };
 
   // Tâm island theo căn chỉnh (cho vùng nóng).
-  const contentAlign = prefs.align === "left" ? "start" : prefs.align === "right" ? "end" : "center";
+  const contentAlign = contentAlignOf(prefs.align);
   const cx = contentAlign === "start" ? bounds.x + body / 2 : contentAlign === "end" ? bounds.x + w - body / 2 : bounds.x + w / 2;
   const hw = Math.round(clamp(fin(hz.widthPx, DEFAULT_HOT_ZONE.widthPx), 40, bw));
   const hh = Math.round(clamp(fin(hz.heightPx, DEFAULT_HOT_ZONE.heightPx), 1, Math.min(40, bh)));
   const hx = Math.round(clamp(cx - hw / 2, b.x, b.x + bw - hw));
-  const hotZone: PlaceRect = { x: hx, y: b.y, width: hw, height: hh };
+  const hotZone: PlaceRect = { x: hx, y: b.y + Math.min(topInset, bh - hh), width: hw, height: hh };
 
   return {
     displayId: d.id,
