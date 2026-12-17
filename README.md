@@ -21,7 +21,7 @@ App **chỉ ra mạng trong các trường hợp dưới đây**, mỗi trườn
 | Lời bài hát (module bật **và** bạn đồng ý) | `lrclib.net` | Tên bài, nghệ sĩ, thời lượng |
 | Kiểm tra cập nhật (module bật hoặc bấm "Kiểm tra ngay") | GitHub Releases | Không gửi dữ liệu của bạn; chỉ tải `latest.json` và trình cài |
 | Lần đầu dùng giọng nói | GitHub (whisper.cpp), Hugging Face (mô hình nhận dạng, giọng đọc Piper) | Không gửi dữ liệu của bạn; chỉ tải tệp, có kiểm SHA-256 |
-| Bạn tạo liên kết cho điện thoại (duyệt quyền, gửi tệp từ Kệ) | Mạng nội bộ của bạn, không ra Internet | Trang duyệt hoặc tệp bạn chọn; liên kết 8 giờ (duyệt) hoặc 10 phút (tệp), mã 128 bit |
+| Bạn tạo liên kết cho điện thoại (duyệt quyền, gửi tệp từ Kệ) | Mạng nội bộ của bạn, không ra Internet | Trang duyệt hoặc tệp bạn chọn. Duyệt quyền: chỉ nghe khi đã ghép thiết bị, HTTPS tự ký, mã ghép dùng một lần hết hạn sau 2 phút (xem `docs/pairing-threat-model.md`). Gửi tệp từ Kệ: liên kết 10 phút |
 | Bạn bật "Môi trường từ xa" trong Cài đặt › Agent | Chỉ trên máy này: 127.0.0.1 (WSL mirrored, `ssh -R`, container) và, riêng WSL NAT, MỘT địa chỉ riêng của giao diện ảo vEthernet (WSL). Không bao giờ 0.0.0.0 hay LAN | Sự kiện hook của agent chạy trong môi trường đó (lệnh, tên dự án, yêu cầu duyệt). Xác thực bằng token riêng mỗi môi trường, thu hồi được; mặc định TẮT |
 
 Giọng nói được nhận dạng **trên máy** (whisper.cpp), không gửi âm thanh đi đâu. Thông báo Windows được chép (nếu bạn đồng ý) chỉ giữ trong bộ nhớ.
@@ -126,7 +126,7 @@ Trên Windows, Codex chạy hook qua PowerShell. Hook ghi vào `hooks.json` có 
 | Tập trung, Ghi chú, Hẹn giờ có chuông, Clipboard (bỏ qua bản copy riêng tư) | ✅ | Clipboard tắt mặc định, chỉ trong RAM. |
 | Kệ tạm, gửi tệp sang điện thoại bằng QR, bảng Share của Windows | ✅ | Gửi thật tới một app đích (Nearby Share, Mail) chưa thử. |
 | Launcher (tìm app, tệp, tính toán, hẹn giờ, giao việc, tìm web) | ✅ | |
-| Duyệt quyền từ điện thoại | ✅ | Chỉ mạng nội bộ. Lệnh nguy hiểm, câu hỏi và kế hoạch luôn phải trả lời trên PC. |
+| Duyệt quyền từ điện thoại | ⚠️ | Đã kiểm bằng máy khách giả (TLS, mã dùng một lần, thu hồi, chống phát lại); **chưa thử với điện thoại và Wi-Fi thật**. Chỉ mạng nội bộ, tắt khi chưa ghép. Lệnh nguy hiểm, câu hỏi và kế hoạch luôn phải trả lời trên PC. |
 | "Luôn cho phép" do island quản lý (phạm vi, hạn, thu hồi), nhật ký quyết định, hàng đợi duyệt nhiều yêu cầu | ✅ | Chạy thật trong app cô lập: tạo quy tắc từ thẻ quyền, lần sau tự duyệt, thu hồi thì hỏi lại, lệnh nguy hiểm luôn hỏi. Chưa thử với Claude Code/Codex thật hủy hook khi trả lời ở terminal. |
 | Agent mới (Gemini CLI, Cursor, Copilot CLI, OpenCode, Aider), môi trường từ xa WSL2/SSH/container | ⚠️ | Có test chuẩn hóa và fuzz máy chủ hook. Chưa thử với công cụ hoặc môi trường thật. Xem `NOTES/agent-compat.md`, `NOTES/agents-remote.md`. |
 | Kiểm tra và cài cập nhật (chỉ khi bạn đồng ý; kiểm SHA-256, và chữ ký Ed25519 khi đã đặt khoá công khai) | ⚠️ | Có test với server giả. Chưa cập nhật thật giữa hai bản phát hành. |

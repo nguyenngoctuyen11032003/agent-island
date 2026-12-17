@@ -14,7 +14,7 @@ const files = walk(SRC);
 const text = new Map(files.map((f) => [rel(f), readFileSync(f, "utf8")]));
 
 /** Cửa sổ chưa chuyển sang secureWebPreferences (file thuộc vùng khác, người tích hợp sẽ đổi): phải có ĐỦ cờ an toàn dạng chữ. Danh sách này chỉ được co lại. */
-const LEGACY_LITERAL = new Set(["src/main/launcher.ts"]);
+const LEGACY_LITERAL = new Set<string>();
 
 describe("secureWebPreferences", () => {
   it("luôn có đủ cờ an toàn, và extra không ghi đè được cờ nguy hiểm", () => {

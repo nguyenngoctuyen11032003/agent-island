@@ -17,6 +17,7 @@ import { publishDisplays } from "./features/place";
 import { registerFeatures } from "./ipc-registry";
 import { FEATURES } from "./features";
 import { installSecurity } from "./security/install";
+import { runCleanupIfRequested } from "./cleanup-cli";
 import { releaseLog } from "./features/release";
 import { handleSecondInstance } from "./single-instance";
 import { attachRendererRecovery } from "./crash-recovery";
@@ -52,9 +53,11 @@ import { createPointerWatch } from "./app/pointer-watch";
 import { createAppScheduling } from "./app/schedule";
 
 let laWire: { handleArgv(argv: readonly string[]): void } | undefined;
-const gotLock = app.requestSingleInstanceLock();
+// Trình gỡ NSIS gọi exe với cờ dọn hook: làm xong rồi thoát, TRƯỚC khóa một-bản (bản đang chạy không được chặn việc gỡ hook).
+const cleanupRun = runCleanupIfRequested(process.argv);
+const gotLock = cleanupRun ? false : app.requestSingleInstanceLock();
 // Bản thứ hai: thoát ngay (app.quit() không dừng code phía dưới). Bản đang chạy đưa island lên; chỉ mở Cài đặt khi có --settings.
-if (!gotLock) app.exit(0);
+if (!gotLock && !cleanupRun) app.exit(0);
 app.on("second-instance", (_e, argv) => { laWire?.handleArgv(argv); handleSecondInstance(cleanArgv(argv), { island: () => ctx.island, openSettings: () => openSettings() }); });
 // M10 / 14.6: bọc ipcMain (kiểm nguồn), quyền trình duyệt, điều hướng, window.open, <webview>, tải xuống. PHẢI chạy trước initModules() và mọi ipcMain.handle.
 const sec = installSecurity({ dev: DEV_UI, log: (m) => releaseLog().write("warn", m), controlsOn: () => ctx.settings.modules.controls === true });

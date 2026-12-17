@@ -20,6 +20,7 @@ import { isAllowedMeetingUrl } from "../../core/meeting-link";
 import { createAccountEngine, type AccountEngine, type ConnectOpts, type ConnectResult } from "../calendar/engine";
 import { DATA_DIR } from "../paths";
 import type { MainModule, ModuleContext } from "./host";
+import { openExternalSafe } from "../security/install";
 
 /**
  * Module "calendar" (Agent D): đọc link iCal bí mật, tải định kỳ ở main, nhắc trước giờ họp, cờ "đang họp".
@@ -668,7 +669,7 @@ export function getCalendarService(): CalendarService {
     },
     fetch: fetchIcs,
     now: Date.now,
-    openExternal: (u) => { void shell.openExternal(u); },
+    openExternal: (u) => { openExternalSafe(u, { schemes: ["https:"] }); },
     settings: () => settingsSource(),
     onChange: (s) => changeSink(s),
     log: (m) => logSink(m),

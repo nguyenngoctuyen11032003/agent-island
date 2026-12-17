@@ -1,5 +1,6 @@
 // Namespace i18n "updates" (Agent G). Dùng: t("updates.<khóa>").
 import { defineNs } from "./define";
+import { UPDATE_ERROR_TEXT, UPDATE_WARNING_TEXT } from "../../core/update-messages";
 
 export default defineNs({
   vi: {
@@ -43,6 +44,14 @@ export default defineNs({
     errHash: "Tệp tải về không khớp SHA-256: đã xóa, không cài.",
     errSize: "Kích thước tệp tải về sai: đã xóa.",
     errOther: "Có lỗi khi cập nhật.",
+    errReplay: UPDATE_ERROR_TEXT["replay"].vi,
+    errExpired: UPDATE_ERROR_TEXT["expired"].vi,
+    errValidity: UPDATE_ERROR_TEXT["bad-validity"].vi,
+    errClock: UPDATE_ERROR_TEXT["clock-skew"].vi,
+    errScheme: UPDATE_ERROR_TEXT["scheme-downgrade"].vi,
+    errSchemeNew: UPDATE_ERROR_TEXT["unsupported-scheme"].vi,
+    errRollback: UPDATE_ERROR_TEXT["rollback-unavailable"].vi,
+    sigLegacy: UPDATE_WARNING_TEXT["legacy-scheme"].vi,
     islandAvailable: "Có bản cập nhật",
   },
   en: {
@@ -86,6 +95,14 @@ export default defineNs({
     errHash: "Download didn't match SHA-256: deleted, not installed.",
     errSize: "Downloaded file has the wrong size: deleted.",
     errOther: "Something went wrong while updating.",
+    errReplay: UPDATE_ERROR_TEXT["replay"].en,
+    errExpired: UPDATE_ERROR_TEXT["expired"].en,
+    errValidity: UPDATE_ERROR_TEXT["bad-validity"].en,
+    errClock: UPDATE_ERROR_TEXT["clock-skew"].en,
+    errScheme: UPDATE_ERROR_TEXT["scheme-downgrade"].en,
+    errSchemeNew: UPDATE_ERROR_TEXT["unsupported-scheme"].en,
+    errRollback: UPDATE_ERROR_TEXT["rollback-unavailable"].en,
+    sigLegacy: UPDATE_WARNING_TEXT["legacy-scheme"].en,
     islandAvailable: "Update available",
   },
 });

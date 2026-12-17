@@ -11,6 +11,10 @@ extraResources:
   - from: build/tray
     to: tray
 asar: true
+# CLI `island` chạy bằng Node hệ thống (fuse RunAsNode TẮT) nên cần các tệp này ngoài app.asar.
+asarUnpack:
+  - dist/main/cli/island*.js
+  - dist/main/core/m9-types.js
 # Electron Fuses (M10, Prompt 14.2): lật cờ nhị phân trong .exe NGAY TRƯỚC khi ký. Kiểm bằng
 # `npx @electron/fuses read --app "release/win-unpacked/Agent Island.exe"`; test: tests/supply/fuses.test.ts.
 # Giải thích từng cờ + xung đột đã biết (CLI island, trình gỡ NSIS): NOTES/sec-supply.md.
