@@ -112,8 +112,10 @@ function build(cfg: CoreCfg, h: ServerHandlers, options: ServerOptions): Server 
     const nowMs = () => Date.now();
     const badAuth = () => { if (!loop) ipFail.hit(src, nowMs()); return fail(401); };
 
-    // Chống trang web bất kỳ (CORS/DNS rebinding).
-    if (req.headers.origin) return fail(403);
+    // Chống trang web bất kỳ (CORS/DNS rebinding). `!== undefined`, không phải truthy: "Origin:" rỗng hay "Origin: null" (iframe sandbox, file://) cũng là trình duyệt.
+    // Trình duyệt luôn gắn Sec-Fetch-* (hook thật là Node http, không bao giờ gắn): có là từ trang web/kết nối do trình duyệt khởi tạo.
+    if (req.headers.origin !== undefined) return fail(403);
+    if (req.headers["sec-fetch-site"] !== undefined || req.headers["sec-fetch-mode"] !== undefined || req.headers["sec-fetch-dest"] !== undefined) return fail(403);
     if (cfg.mode === "remote" && !sourceAllowed(src, cfg.cidr)) return fail(403);
     if (!loop && ipFail.peek(src, nowMs()) >= o.authFailMax) return fail(429);
 
