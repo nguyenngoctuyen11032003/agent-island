@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { chime } from "./sound";
 import { useNow, useSnapshot } from "./useSnapshot";
 import { useUiSettings } from "./design";
+import { useRoster } from "./agents/roster";
 import { KeyHints, useFocusMode, useIslandGestures } from "./input";
 import { Expanded, type View } from "./Expanded";
 import { findTab } from "./tabs-registry";
@@ -67,6 +68,7 @@ export function App() {
   const snap = useSnapshot();
   // M7: data-scheme (island luôn tối), data-motion và --ai-text-scale lên <html> theo settings.features.ui.
   const uiState = useUiSettings({ surface: "island", snapshot: snap });
+  const roster = useRoster(snap ?? undefined);
   const motionPref = snap?.settings.motion ?? "system";
   const reduce = shouldReduceMotion(motionPref, !!useReducedMotion());
   // Rê chuột để bung (mặc định) hay phải bấm; xuyên chuột chỉ có nghĩa khi rê để bung.
@@ -305,7 +307,7 @@ export function App() {
         >
           <AnimatePresence mode="popLayout" initial={false}>
             <motion.div key={mode} ref={contentRef} className="content" style={contentBox} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={fade}>
-              {mode === "pill" && <Pill arb={arb} sessions={snap.sessions} dnd={snap.settings.dnd} now={now} onOpen={() => openActivity(primary)} media={snap.data.media as MediaState | undefined} saving={saving} />}
+              {mode === "pill" && <Pill arb={arb} sessions={snap.sessions} dnd={snap.settings.dnd} now={now} onOpen={() => openActivity(primary)} media={snap.data.media as MediaState | undefined} saving={saving} roster={roster} />}
               {mode === "pill" && snap.settings.modules.inbox === true && <InboxBadge className="inb-pill" counts={(snap.data.inbox as InboxSnapData | undefined)?.counts} topPriority={(snap.data.inbox as InboxSnapData | undefined)?.topPriority} />}
               {mode === "pill" && snap.profile && <ProfileBadge className="prf-pill" />}
               {mode === "pill" && snap.profile?.policy.display === "edge-reveal" && (snap.data.media || snap.profile.hiddenCount > 0) && <MovieEdge media={snap.data.media as never} hiddenCount={snap.profile.hiddenCount} onOpenInbox={openFromClick} />}

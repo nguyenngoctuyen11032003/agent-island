@@ -27,7 +27,8 @@ import { isPowerSaving, onPowerSaving } from "./power";
 import { stopWindowsShare } from "./share-windows";
 import { broker, chatStore, contextAtBySession, contextBySession, ctx, dnd, launcherIndex, log, modOn, mods, settingsListeners, shelf, store, usageTracker } from "./app/context";
 import { initModules } from "./app/modules";
-import { applyEnvelope, pushState } from "./app/snapshot";
+import { applyEnvelope, agentRoster, pushState } from "./app/snapshot";
+import { sessionsAwaitingChildren } from "../core/agent-roster";
 import { agentsSettings, hub, initAgentsHub } from "./app/agents-hub";
 import { createRemoteService } from "./remote/service";
 import { createEnvStore } from "./remote/env-store";
@@ -83,11 +84,18 @@ async function boot() {
   mods.host.onChange = pushState;
   mods.host.chimeFn = (kind) => { if (!dnd() || kind === "waiting") safeSend(ctx.island, "news", { id: "", kind, sound: ctx.settings.sound }); };
 
+  const doneDeferred = new Set<string>();
   store.onChange = (before) => {
     pushState();
+    // Agent chính đã Stop nhưng subagent còn chạy: chưa phải "xong", đừng phát tiếng/thông báo "xong" (M7, roster).
+    const holding = modOn("agents") ? sessionsAwaitingChildren(agentRoster()) : new Set<string>();
     for (const s of store.all()) {
       const was = before.get(s.id)?.state;
-      if (!before.has(s.id) || was === s.state) continue;
+      // Đã hoãn "xong" vì subagent còn chạy: báo khi subagent cuối cùng xong (trạng thái phiên không đổi nữa nên tự nhận biết ở đây).
+      const deferred = doneDeferred.has(s.id) && s.state === "done" && !holding.has(s.id);
+      if (deferred) doneDeferred.delete(s.id);
+      else if (!before.has(s.id) || was === s.state) { if (s.state !== "done") doneDeferred.delete(s.id); continue; }
+      if (s.state === "done" && holding.has(s.id)) { doneDeferred.add(s.id); continue; }
       if (s.state === "ended") hub.perm?.engine.endSession(s.id); // quy tắc "hết phiên" chấm dứt cùng phiên
       // Hộp thư ghi mọi chuyển trạng thái (kể cả khi DND), trừ "Xin quyền" vì đã ghi qua onPermission.
       if ((s.state === "waiting" || s.state === "done") && !(s.waitingMessage ?? "").startsWith("Xin quyền")) inboxTap.agent?.({ type: s.state, sessionId: s.id, project: s.projectName, agent: s.source, at: Date.now() });

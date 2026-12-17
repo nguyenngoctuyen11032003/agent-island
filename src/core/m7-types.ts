@@ -36,7 +36,8 @@ export interface UiSettings {
 export const DEFAULT_UI_SETTINGS: UiSettings = {
   textScale: 100,
   scheme: "system",
-  bubbles: true,
+  // Mặc định TẮT cho tới khi khung FLIP/bong bóng (renderer/island/**) được nối vào App.tsx (xem NOTES/report-M7.md).
+  bubbles: false,
   urgentSound: false,
   haptics: false,
   hotzone: { widthPx: 320, heightPx: 6, delayMs: 120 },

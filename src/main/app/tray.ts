@@ -3,8 +3,9 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { saveSettings } from "../settings";
 import { safeSend } from "../integrate";
-import { ctx, dnd, store } from "./context";
-import { pushState } from "./snapshot";
+import { rosterTooltip } from "../../core/agent-roster";
+import { ctx, dnd, modOn, store } from "./context";
+import { agentRoster, pushState } from "./snapshot";
 import { openAssistant, openLive, openSettings } from "./windows";
 
 // Tệp này nằm sâu hơn index.ts một cấp (dist/main/main/app/): đường dẫn tương đối tới build/ thêm một "../".
@@ -34,7 +35,9 @@ export function refreshTray() {
   if (!ctx.tray) return;
   const live = store.all().filter((s) => s.state !== "ended");
   const waiting = live.filter((s) => s.state === "waiting").length;
-  ctx.tray.setToolTip(`Agent Island — ${live.length} agent${waiting ? `, ${waiting} đang chờ bạn` : ""}${dnd() ? " (không làm phiền)" : ""}`);
+  // Đếm theo đơn vị (agent chính + subagent) và "cần bạn" theo lý do; khi module Agents tắt thì dùng cách đếm phiên cũ.
+  const tip = modOn("agents") ? rosterTooltip(agentRoster(), dnd()) : "";
+  ctx.tray.setToolTip(tip || `Agent Island — ${live.length} agent${waiting ? `, ${waiting} đang chờ bạn` : ""}${dnd() ? " (không làm phiền)" : ""}`);
 }
 
 export function snooze(minutes: number) {

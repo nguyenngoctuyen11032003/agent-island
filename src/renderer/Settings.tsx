@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { ModuleInfo } from "../core/types";
 import type { SettingsGroup, SettingsSection } from "../core/m7-types";
-import { t as tr, type Lang } from "./i18n";
+import { LangContext, t as tr, type Lang } from "./i18n";
 import { Icon } from "./icons";
 import { Onboarding } from "./Onboarding";
 import { ThemePicker } from "./ThemePicker";
@@ -564,6 +564,7 @@ export function Settings() {
   const cur = navOf(page) ?? NAV[0]!;
   const showReset = page !== "about" && page !== "backup" && canReset(page);
   return (
+    <LangContext.Provider value={L}>
     <AdvancedCtx.Provider value={advanced}>
     <div className="shell">
       <aside className="side">
@@ -606,5 +607,6 @@ export function Settings() {
         onCancel={() => flowDispatch({ type: "cancel" })} onConfirm={() => void confirmResetAll()} />
     </div>
     </AdvancedCtx.Provider>
+    </LangContext.Provider>
   );
 }

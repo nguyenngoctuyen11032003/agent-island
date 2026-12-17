@@ -11,6 +11,7 @@ import { AgentAvatar, Icon } from "./icons";
 import { EmptyState } from "./design";
 import type { TurnSummary } from "../core/agent-types";
 import { focusMessage } from "./agents/focus";
+import { RosterPanel, useRoster } from "./agents/roster";
 import { useAgentx, type AgentxApi } from "./agents/hooks";
 import { useTe } from "./agents/i18n";
 import { InsightBannerView } from "./agents/InsightBanner";
@@ -62,6 +63,7 @@ export function AgentsTab(p: { snap: Snapshot; now: number; setToast(m: string):
 
 export function AgentsTabView({ snap, now, setToast, detailId, setDetailId, agentx, actions = NO_ACTIONS }: AgentsTabViewProps) {
   const t = useT();
+  const roster = useRoster(snap);
   const { lang, te } = useTe();
   const [showEnded, setShowEnded] = useState(false);
   const prefs = useMemo(() => readPrefs(snap.settings.features), [snap.settings.features]);
@@ -105,6 +107,7 @@ export function AgentsTabView({ snap, now, setToast, detailId, setDetailId, agen
       {snap.permissions.length > 0 && (
         <PermQueue perms={snap.permissions} sessions={snap.sessions} defaults={permDefaults(snap)} now={now} {...windowActions()} />
       )}
+      {snap.sessions.length > 0 && <RosterPanel roster={roster} now={now} onFocusSession={(id) => setDetailId(id)} onReview={(need) => setDetailId(need.sessionId)} />}
       {banner(insights)}
       <UsageRings usage={snap.usage} now={now} />
       <LaunchBar setToast={setToast} />

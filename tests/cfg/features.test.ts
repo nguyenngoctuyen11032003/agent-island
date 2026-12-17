@@ -102,7 +102,8 @@ describe("feature onb", () => {
     registerOnb(f);
     expect([...handlers.keys()].sort()).toEqual(ONB_CHANNELS.map((c) => `onb:${c}`).sort());
     expect(reg).toHaveBeenCalledOnce();
-    expect(Object.keys(host.status())).toContain(TRY_MODULE_ID);
+    // Module thử là ngầm: host.status() (trang trạng thái module) phải ẩn nó khỏi người dùng (id "onb-*").
+    expect(Object.keys(host.status())).not.toContain(TRY_MODULE_ID);
   });
   it("presets trả 6 preset", () => {
     const { f, call } = ctxOf(mk()); registerOnb(f);
