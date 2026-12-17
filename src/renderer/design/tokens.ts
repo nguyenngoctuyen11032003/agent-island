@@ -29,3 +29,9 @@ export const REDUCED = { duration: DUR.fast / 1000, ease: "linear" } as const;
 export const SPACING = [0, 4, 8, 12, 16, 20, 24, 32, 40] as const;
 export const HIT_MIN = 44;
 export const TYPE_SCALE = { caption: 11, body: 13, title: 15, headline: 18, display: 24 } as const;
+/** Thêm ở M7 (đồng bộ tokens.css): nút nhỏ hiển thị 32 px (vùng bấm vẫn HIT_MIN), vòng focus 2 px, độ mờ khi vô hiệu, co khi nhấn. */
+export const HIT_SM = 32;
+export const FOCUS_WIDTH = 2;
+export const DISABLED_OPACITY = 0.45;
+export const PRESS_SCALE = 0.96;
+export const TEXT_SCALE = { min: 1, max: 2 } as const;
