@@ -11,14 +11,11 @@ import { RemindSettings } from "../remind";
 import { ShelfSettings } from "../shelf/ShelfSettings";
 import { TasksSettings } from "../tasks/TasksSettings";
 import { Group } from "../settings-ui";
-import { defineNs } from "../i18n/define";
+import { dict } from "./tools-i18n";
 import type { SettingsTabDef, SettingsTabProps } from "./types";
 
 /** Trang Cài đặt › Công cụ (M8, Prompt 12): ghép phần cài đặt của từng vùng. Mỗi vùng tự giữ chuỗi và kiểm tra của mình. */
-const dict = defineNs({
-  vi: { launcher: "Tìm nhanh (Launcher)", focus: "Tập trung", tasks: "Việc cần làm", remind: "Lời nhắc", notes: "Ghi chú", clip: "Lịch sử clipboard", shelf: "Kệ tệp (Shelf)", quick: "Công cụ nhanh", saveFail: "Không lưu được cài đặt công cụ." },
-  en: { launcher: "Quick search (Launcher)", focus: "Focus", tasks: "Tasks", remind: "Reminders", notes: "Notes", clip: "Clipboard history", shelf: "Shelf", quick: "Quick tools", saveFail: "Could not save the tools settings." },
-});
+
 
 type Raw = Record<string, unknown> | undefined;
 const mix = <T extends object>(d: T, raw: Raw): T => ({ ...d, ...(raw as Partial<T> | undefined) });

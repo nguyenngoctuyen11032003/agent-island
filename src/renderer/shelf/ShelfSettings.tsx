@@ -40,11 +40,11 @@ export function ShelfSettings({ vi, settings, onSettings }: ShelfSettingsProps) 
         control={<Segmented<ShelfMode> label={t("sMode")} size="sm" disabled={!settings.enabled} value={settings.mode} onChange={(v) => set({ mode: v })}
           options={[{ value: "path", label: t("modePath") }, { value: "copy", label: t("modeCopy") }]} />} />
       <SettingRow label={t("sAutoClean")} description={t("sAutoCleanDesc")} controlId="shf-set-clean" disabled={!settings.enabled}
-        control={<select id="shf-set-clean" className="shf-select" disabled={!settings.enabled} value={settings.autoCleanMinutes} onChange={(e) => set({ autoCleanMinutes: Number(e.currentTarget.value) })}>
+        control={<select id="shf-set-clean" aria-label={t("sAutoClean")} className="shf-select" disabled={!settings.enabled} value={settings.autoCleanMinutes} onChange={(e) => set({ autoCleanMinutes: Number(e.currentTarget.value) })}>
           {withCurrent(CLEAN_PRESETS, settings.autoCleanMinutes).map((m) => <option key={m} value={m}>{minutesLabel(t, m)}</option>)}
         </select>} />
       <SettingRow label={t("sMaxCopy")} description={t("sMaxCopyDesc")} controlId="shf-set-max" disabled={!settings.enabled}
-        control={<select id="shf-set-max" className="shf-select" disabled={!settings.enabled} value={settings.maxCopyMB} onChange={(e) => set({ maxCopyMB: Number(e.currentTarget.value) })}>
+        control={<select id="shf-set-max" aria-label={t("sMaxCopy")} className="shf-select" disabled={!settings.enabled} value={settings.maxCopyMB} onChange={(e) => set({ maxCopyMB: Number(e.currentTarget.value) })}>
           {withCurrent(COPY_PRESETS, settings.maxCopyMB).map((m) => <option key={m} value={m}>{mbLabel(t, m)}</option>)}
         </select>} />
       <SettingRow label={t("sShowSize")} description={t("sShowSizeDesc")} control={<Toggle checked={settings.showSize} onChange={(v) => set({ showSize: v })} label={t("sShowSize")} />} />

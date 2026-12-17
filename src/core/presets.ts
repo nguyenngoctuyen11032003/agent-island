@@ -11,7 +11,7 @@ export type { PresetDef, PresetId };
 /** Tab có sẵn trên dock (src/renderer/dock-tabs.ts CORE_DOCK) và tab tính năng (src/renderer/tabs/*.ts). Test đối chiếu với nguồn thật. */
 export const KNOWN_TABS: readonly string[] = [
   "assistant", "agents", "timer", "notes", "clip", "shelf", "system",
-  "calendar", "controls", "mirror", "inbox", "notifications", "lyrics", "study", "today",
+  "calendar", "controls", "mirror", "inbox", "notifications", "lyrics", "study", "today", "quick",
 ];
 
 /** Id module cài đặt (DEFAULTS.modules trong src/main/settings.ts). Test đối chiếu với nguồn thật. */

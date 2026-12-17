@@ -114,7 +114,7 @@ export function ShelfTab({ items, setToast, settings }: { items: ShelfItem[]; se
         <Segmented<ShelfMode> label={sh("addMode")} size="sm" value={mode} onChange={(v) => { touched.current = true; setMode(v); }}
           options={[{ value: "path", label: sh("modePath") }, { value: "copy", label: sh("modeCopy") }]} />
         <Button size="sm" variant="secondary" icon="plus" title={sh("addFilesTip")} onClick={() => picker.current?.click()}>{sh("addFiles")}</Button>
-        <input ref={picker} className="shf-file" type="file" multiple tabIndex={-1} aria-hidden="true" onChange={(e) => { const f = e.currentTarget.files; if (f && f.length) void add([...f]); e.currentTarget.value = ""; }} />
+        <input ref={picker} className="shf-file" type="file" multiple tabIndex={-1} aria-hidden="true" aria-label={sh("addFiles")} onChange={(e) => { const f = e.currentTarget.files; if (f && f.length) void add([...f]); e.currentTarget.value = ""; }} />
       </div>
       <p className="shf-hint">{mode === "copy" ? sh("modeCopyDesc") : sh("modePathDesc")}</p>
       <div className={`shelf-drop ${over ? "over" : ""}`} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={onDrop}>{t("dropHere")}</div>

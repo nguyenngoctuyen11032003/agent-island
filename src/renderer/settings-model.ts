@@ -69,6 +69,7 @@ export function textScaleOf(pct: unknown): { scale: number; big: boolean } {
 
 /** Trang tính năng tự vẽ hàng riêng nên chỉ mục chỉ biết trang: từ khóa mô tả những gì có trong trang. */
 export const PAGE_KEYWORDS: Readonly<Record<string, string[]>> = {
+  tools: ["công cụ", "tools", "launcher", "tìm nhanh", "tập trung", "focus", "việc cần làm", "tasks", "nhắc", "reminder", "ghi chú", "notes", "clipboard", "shelf", "kệ", "chụp màn hình", "chọn màu"],
   general: ["ngôn ngữ", "language", "màn hình", "display", "khởi động", "startup", "autostart", "pin", "battery", "tiết kiệm", "power saver"],
   features: ["module", "tính năng", "bật tắt", "chức năng", "features", "on off"],
   backup: ["xuất", "nhập", "export", "import", "sao lưu", "backup", "đặt lại", "reset", "chuyển máy", "json"],

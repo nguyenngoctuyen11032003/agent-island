@@ -58,7 +58,7 @@ describe("shelf: chia sẻ đồng thời", () => {
     try {
     const a = join(dir, "a.txt"); writeFileSync(a, "a");
     const b = join(dir, "b.txt"); writeFileSync(b, "b");
-    shelf.add([a, b]);
+    await shelf.add([a, b]);
     const [x, y] = await Promise.all(shelf.list().map((i) => shelf.share(i.id)));
     expect(new URL(x!.url).port).toBe(new URL(y!.url).port);
     // Cả hai liên kết đều dùng được
