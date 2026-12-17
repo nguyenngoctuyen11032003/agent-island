@@ -1,0 +1,66 @@
+/* Công cụ nhanh (tiền tố qkt-). Chỉ dùng token --ai-*: không viết cứng màu và khoảng cách. Chỉ animate transform/opacity. */
+.qkt { display: flex; flex-direction: column; gap: var(--ai-sp-3); min-width: 0; }
+.qkt-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(14em, 1fr)); gap: var(--ai-sp-3); }
+.qkt-card { min-width: 0; border: 1px solid var(--ai-line); border-radius: var(--ai-r-md); background: var(--ai-surface-2); }
+.qkt-card.is-open { grid-column: 1 / -1; border-color: var(--ai-line-strong); }
+.qkt-card.is-off { opacity: var(--ai-disabled-opacity); }
+.qkt-card-head { display: flex; align-items: center; gap: var(--ai-sp-3); width: 100%; min-height: var(--ai-hit); padding: var(--ai-sp-3); border: 0; border-radius: inherit; background: transparent; color: var(--ai-fg); font: inherit; text-align: start; cursor: pointer; }
+.qkt-card-head:hover:not(:disabled) { background: var(--ai-surface-hover); }
+.qkt-card-head:active:not(:disabled) { transform: scale(var(--ai-press-scale)); }
+.qkt-card-head:focus-visible, .qkt-swatch:focus-visible, .qkt-repo:focus-visible, .qkt-input:focus-visible { outline: var(--ai-focus-width) solid var(--ai-focus); outline-offset: var(--ai-focus-offset); }
+.qkt-card-head:disabled { cursor: default; }
+.qkt-card-icon { flex: none; display: inline-flex; align-items: center; justify-content: center; color: var(--ai-accent); }
+.qkt-card-text { display: flex; flex-direction: column; min-width: 0; }
+.qkt-card-name { font-size: calc(var(--ai-fs-body) * var(--ai-text-scale)); font-weight: var(--ai-fw-medium); }
+.qkt-card-desc { font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); line-height: var(--ai-lh-body); color: var(--ai-fg-muted); overflow-wrap: anywhere; }
+.qkt-card-body { padding: var(--ai-sp-3); border-top: 1px solid var(--ai-line); }
+.qkt-status { margin: 0; min-height: calc(var(--ai-fs-caption) * var(--ai-lh-body) * var(--ai-text-scale)); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); color: var(--ai-fg-muted); overflow-wrap: anywhere; }
+.qkt-note { margin: var(--ai-sp-2) 0 0; font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); line-height: var(--ai-lh-body); color: var(--ai-fg-muted); overflow-wrap: anywhere; }
+.qkt-warn { color: var(--ai-warning); }
+.qkt-result { margin: var(--ai-sp-2) 0 0; min-height: var(--ai-hit-sm); font-size: calc(var(--ai-fs-body) * var(--ai-text-scale)); color: var(--ai-fg); overflow-wrap: anywhere; }
+.qkt-path { font-family: var(--ai-font-mono); overflow-wrap: anywhere; }
+.qkt-label { display: block; margin-bottom: var(--ai-sp-2); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); color: var(--ai-fg-muted); }
+.qkt-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.qkt-input { flex: 1 1 10em; min-width: 0; min-height: var(--ai-hit); padding: 0 var(--ai-sp-3); border: 1px solid var(--ai-line-strong); border-radius: var(--ai-r-sm); background: var(--ai-surface-1); color: var(--ai-fg); font: inherit; font-size: calc(var(--ai-fs-body) * var(--ai-text-scale)); }
+.qkt-input[aria-invalid="true"] { border-color: var(--ai-danger); }
+.qkt-add-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--ai-sp-2); }
+.qkt-add { margin-top: var(--ai-sp-3); }
+.qkt-title { margin: 0 0 var(--ai-sp-2); font-size: calc(var(--ai-fs-title) * var(--ai-text-scale)); font-weight: var(--ai-fw-semibold); color: var(--ai-fg); }
+.qkt-settings { display: flex; flex-direction: column; gap: var(--ai-sp-4); }
+.qkt-chips { display: flex; flex-wrap: wrap; gap: var(--ai-sp-2); }
+.qkt-suggest { display: flex; align-items: center; flex-wrap: wrap; gap: var(--ai-sp-3); }
+
+/* Chọn màu */
+.qkt-color { display: flex; flex-direction: column; align-items: flex-start; gap: var(--ai-sp-2); }
+.qkt-values { margin: 0; display: grid; gap: var(--ai-sp-1); }
+.qkt-value { display: flex; align-items: center; gap: var(--ai-sp-3); }
+.qkt-value dt { min-width: 3em; font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); color: var(--ai-fg-muted); }
+.qkt-value dd { margin: 0; display: inline-flex; align-items: center; gap: var(--ai-sp-2); font-size: calc(var(--ai-fs-body) * var(--ai-text-scale)); }
+.qkt-value code { font-family: var(--ai-font-mono); user-select: text; }
+.qkt-chip-color { display: inline-block; width: var(--ai-sp-5); height: var(--ai-sp-5); border: 1px solid var(--ai-line-strong); border-radius: var(--ai-r-xs); }
+.qkt-sub { align-self: stretch; }
+.qkt-sub-title { margin: var(--ai-sp-2) 0 var(--ai-sp-1); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); font-weight: var(--ai-fw-medium); color: var(--ai-fg-muted); }
+.qkt-swatches { display: flex; flex-wrap: wrap; gap: var(--ai-sp-2); }
+/* Ô màu nhỏ nhưng vùng bấm đủ lớn nhờ viền trong suốt. */
+.qkt-swatch { width: var(--ai-hit-sm); height: var(--ai-hit-sm); padding: 0; border: 1px solid var(--ai-line-strong); border-radius: var(--ai-r-sm); cursor: pointer; }
+.qkt-swatch:hover { transform: scale(1.08); }
+.qkt-swatch:active { transform: scale(var(--ai-press-scale)); }
+
+/* Đồng hồ */
+.qkt-clock-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(12em, 1fr)); gap: var(--ai-sp-2); }
+.qkt-clock { display: grid; grid-template-columns: 1fr auto; align-items: start; gap: var(--ai-sp-2); padding: var(--ai-sp-3); border: 1px solid var(--ai-line); border-radius: var(--ai-r-sm); background: var(--ai-surface-1); }
+.qkt-clock.is-night { background: var(--ai-surface-3); }
+.qkt-clock-main { display: flex; flex-direction: column; min-width: 0; }
+.qkt-clock-city { font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); color: var(--ai-fg-muted); overflow-wrap: anywhere; }
+.qkt-clock-time { font-size: calc(var(--ai-fs-headline) * var(--ai-text-scale)); font-weight: var(--ai-fw-semibold); font-variant-numeric: var(--ai-num); color: var(--ai-fg); }
+.qkt-clock-meta { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: var(--ai-sp-1) var(--ai-sp-3); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); color: var(--ai-fg-muted); }
+
+/* Repo */
+.qkt-repos { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--ai-sp-1); }
+.qkt-repo { display: flex; flex-direction: column; width: 100%; min-height: var(--ai-hit); padding: var(--ai-sp-2) var(--ai-sp-3); border: 1px solid var(--ai-line); border-radius: var(--ai-r-sm); background: var(--ai-surface-1); color: var(--ai-fg); font: inherit; text-align: start; cursor: pointer; }
+.qkt-repo:hover { background: var(--ai-surface-hover); }
+.qkt-repo-name { font-size: calc(var(--ai-fs-body) * var(--ai-text-scale)); }
+.qkt-repo-dir { font-family: var(--ai-font-mono); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); color: var(--ai-fg-muted); overflow-wrap: anywhere; }
+
+@media (prefers-reduced-motion: reduce) { .qkt-swatch:hover, .qkt-swatch:active, .qkt-card-head:active:not(:disabled) { transform: none; } }
+@media (forced-colors: active) { .qkt-card.is-open, .qkt-card-head:focus-visible { outline: 2px solid Highlight; } .qkt-swatch { forced-color-adjust: none; border-color: CanvasText; } }
