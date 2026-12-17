@@ -128,3 +128,14 @@ export function genEvents(rnd: () => number, n: number, base = Date.UTC(2026, 11
   }
   return { events: out, logicals, copies, dups, bad };
 }
+
+/** Chữ ký trạng thái độc lập khóa: mỗi item = lớp id (id + alias) + nội dung hợp nhất (đã giải mã). */
+export function storeSignature(s: import("../../src/main/inbox/store").InboxStore): string[] {
+  return s.exportAll({ includeAliases: true }).map((r) => JSON.stringify([
+    [r.id, ...r.aliases].sort(), r.title, r.preview, r.channels, r.routes, r.receivedAt, r.priority, r.state,
+    r.sourceId, r.externalId ?? null, r.kind, r.sensitivity, r.conversationTitle ?? null,
+  ])).sort();
+}
+export const utcDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+/** Giờ cố định dùng chung cho tiến trình con và cha (sau mọi receivedAt của genEvents). */
+export const CHILD_NOW = Date.UTC(2026, 11, 17, 10, 0, 0);
