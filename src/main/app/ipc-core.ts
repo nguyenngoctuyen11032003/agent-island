@@ -50,6 +50,5 @@ export function registerCoreIpc() {
   h("pomodoro:cancel", () => mods.pomodoroMod.cancel());
   h("notes:save", (_e, text: string) => { try { return { ok: true, file: saveNote(ctx.settings.notesDir, String(text)) }; } catch (e) { return { ok: false, message: (e as Error).message }; } });
   h("notes:open-dir", () => shell.openPath(ctx.settings.notesDir || defaultNotesDir()));
-  h("clip:copy", (_e, id: number) => mods.clipboardMod.copy(id));
-  h("clip:clear", () => mods.clipboardMod.clear());
+  // clip:copy / clip:clear do feature `clip` (features/clip.ts) đăng ký.
 }

@@ -58,37 +58,91 @@ export function buildResults(query: string, d: BuildDeps): Built {
 
 /* ---------------------------------------------------------------- Cửa sổ */
 
+/**
+ * Mục tiêu mở < 150 ms (LAUNCHER_OPEN_BUDGET_MS). Cách làm:
+ *  - TẠO SẴN cửa sổ ẩn lúc rảnh (prewarmLauncher, gọi sau khi app sẵn sàng): renderer tải và dựng xong trước khi người dùng bấm phím.
+ *  - Bấm phím chỉ còn: đặt vị trí + show + focus + gửi "launcher:reset" (không dựng lại, không tải lại).
+ *  - Lần bấm đầu khi chưa prewarm (lạnh): tạo cửa sổ và hiện ở `ready-to-show` (khung đầu tiên đã vẽ), không chờ did-finish-load.
+ * Đo: openStats() trả thời gian từ lúc gọi toggleLauncher đến lúc cửa sổ hiện (ms) của lần mở gần nhất.
+ */
 let win: BrowserWindow | null = null;
 let last: Built = { items: [], actions: [] };
+let lastUrl = "";
+let showListener: (() => void) | null = null;
+let hideListener: (() => void) | null = null;
+const stats = { cold: 0, warm: 0, lastMs: 0, lastCold: false, opens: 0 };
+const WIN_W = 660;
 
 export function launcherVisible() { return !!win && !win.isDestroyed() && win.isVisible(); }
+/** Cửa sổ đã được tạo sẵn (ẩn hoặc hiện)? */
+export function launcherCreated() { return !!win && !win.isDestroyed(); }
+export function openStats() { return { ...stats }; }
+/** Gọi mỗi khi launcher vừa hiện / vừa ẩn (feature `lnc` dùng để làm nóng nguồn và quên kết quả cũ). */
+export function setLauncherListeners(onShow: (() => void) | null, onHide: (() => void) | null = null) { showListener = onShow; hideListener = onHide; }
 
 function create(rendererUrl: string): BrowserWindow {
   const w = new BrowserWindow({
-    width: 660, height: 440, show: false, frame: false, transparent: true, resizable: false, movable: false, skipTaskbar: true,
+    width: WIN_W, height: 720, show: false, frame: false, transparent: true, resizable: false, movable: false, skipTaskbar: true,
     alwaysOnTop: true, fullscreenable: false, hasShadow: false, backgroundColor: "#00000000", title: "Agent Island — Launcher",
     webPreferences: { preload: join(__dirname, "preload.js"), contextIsolation: true, sandbox: true },
   });
   w.setAlwaysOnTop(true, "screen-saver");
   w.on("blur", () => { if (!w.isDestroyed() && w.isVisible() && !w.webContents.isDevToolsOpened()) w.hide(); });
+  w.on("hide", () => { if (win === w) { last = { items: [], actions: [] }; try { hideListener?.(); } catch { /* bỏ qua */ } } });
   w.on("closed", () => { if (win === w) win = null; });
   w.webContents.on("render-process-gone", () => { if (!w.isDestroyed()) w.destroy(); });
+  lastUrl = rendererUrl;
   void w.loadURL(rendererUrl);
   return w;
 }
 
-export function toggleLauncher(rendererUrl: string) {
-  if (launcherVisible()) return void win!.hide();
-  if (!win || win.isDestroyed()) win = create(rendererUrl);
-  const w = win;
-  const d = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
-  w.setPosition(Math.round(d.workArea.x + (d.workArea.width - 660) / 2), Math.round(d.workArea.y + d.workArea.height * 0.2));
-  last = { items: [], actions: [] };
-  const show = () => { if (w.isDestroyed()) return; w.show(); w.focus(); w.webContents.send("launcher:reset"); };
-  if (w.webContents.isLoading()) w.webContents.once("did-finish-load", show); else show();
+/** Tạo sẵn cửa sổ ẩn (idempotent). Không hiện, không lấy focus. */
+export function prewarmLauncher(rendererUrl: string) {
+  if (launcherCreated()) return;
+  win = create(rendererUrl);
 }
 
+/** Hủy cửa sổ tạo sẵn (khi Launcher bị tắt trong Cài đặt) để trả RAM. */
+export function destroyLauncher() {
+  const w = win;
+  win = null;
+  if (w && !w.isDestroyed()) w.destroy();
+}
+
+function place(w: BrowserWindow) {
+  const d = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+  w.setPosition(Math.round(d.workArea.x + (d.workArea.width - WIN_W) / 2), Math.round(d.workArea.y + d.workArea.height * 0.2));
+}
+
+export function toggleLauncher(rendererUrl: string, prefill?: string) {
+  if (launcherVisible()) return void win!.hide();
+  const t0 = performance.now();
+  const cold = !launcherCreated();
+  if (cold) win = create(rendererUrl);
+  const w = win!;
+  place(w);
+  last = { items: [], actions: [] };
+  let done = false;
+  const show = () => {
+    if (done || w.isDestroyed()) return;
+    done = true;
+    w.show(); w.focus(); w.webContents.send("launcher:reset");
+    if (prefill) w.webContents.send("lnc:prefill", prefill);
+    const ms = performance.now() - t0;
+    stats.lastMs = Math.round(ms * 10) / 10; stats.lastCold = cold; stats.opens++;
+    if (cold) stats.cold = stats.lastMs; else stats.warm = stats.lastMs;
+    try { showListener?.(); } catch { /* bỏ qua */ }
+  };
+  if (!cold && !w.webContents.isLoading()) show();
+  else { w.once("ready-to-show", show); w.webContents.once("did-finish-load", show); }
+}
+
+/** Điền sẵn chữ vào ô nhập của launcher đang hiện (renderer nghe `lnc:prefill`). */
+export function prefillLauncher(text: string) { if (win && !win.isDestroyed()) win.webContents.send("lnc:prefill", text); }
+
 export function hideLauncher() { if (win && !win.isDestroyed()) win.hide(); }
+/** Địa chỉ trang đã dùng để tạo cửa sổ (để nơi khác tạo lại đúng trang). */
+export function launcherUrl() { return lastUrl; }
 
 export function setLast(b: Built) { last = b; }
 

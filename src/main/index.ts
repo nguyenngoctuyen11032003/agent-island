@@ -44,6 +44,7 @@ import { registerCoreIpc } from "./app/ipc-core";
 import { registerAssistantIpc } from "./app/ipc-assistant";
 import { registerSettingsIpc } from "./app/ipc-settings";
 import { registerLauncherIpc } from "./app/ipc-launcher";
+import { wireTools } from "./app/tools-wire";
 import { registerShelfIpc } from "./app/ipc-shelf";
 import { startPerfReport } from "./app/perf";
 import { createPointerWatch } from "./app/pointer-watch";
@@ -245,6 +246,7 @@ async function boot() {
   registerSettingsIpc();
   registerShelfIpc();
   registerLauncherIpc();
+  wireTools(); // M8: nối Launcher/ghi chú/việc/nhắc (cấu hình phải sẵn trước khi feature đăng ký)
   ctx.featureStatus = await registerFeatures(FEATURES, {
     ipc: ipcMain, settings: () => ctx.settings, host: mods.host, log,
     onSettings: (cb) => { settingsListeners.add(cb); return () => { settingsListeners.delete(cb); }; },

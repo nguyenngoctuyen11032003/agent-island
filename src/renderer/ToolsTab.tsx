@@ -6,9 +6,29 @@ import { useTe } from "./ent/i18n";
 import { useT } from "./i18n";
 import { Icon } from "./icons";
 import { useKeyboardGrab } from "./keyboard";
+import { ClipPanel } from "./clip";
+import { FocusPanel } from "./focus";
+import { NotesPanel } from "./notes";
+import { RemindersPanel } from "./remind";
+import { TasksPanel } from "./tasks/TasksPanel";
+import { DEFAULT_FOCUS_SETTINGS, type FocusSettings } from "../core/m8-types";
 
 interface Pomo { mode: "idle" | "focus" | "break" | "timer"; endsAt: number; label?: string; sessionsToday: number }
 interface Clip { id: number; text: string; ts: number }
+
+/** Việc chưa xong làm gợi ý tên việc cho phiên tập trung (nạp khi mở tab, làm mới khi việc đổi). */
+function useTaskSuggestions(enabled: boolean): Array<{ id: string; title: string }> {
+  const [list, setList] = useState<Array<{ id: string; title: string }>>([]);
+  useEffect(() => {
+    if (!enabled) return;
+    let live = true;
+    const load = () => { void window.island.task.invoke<Array<{ id: string; title: string; done: boolean }>>("list").then((r) => { if (live && Array.isArray(r)) setList(r.filter((t) => !t.done).slice(0, 6).map((t) => ({ id: t.id, title: t.title }))); }).catch(() => undefined); };
+    load();
+    const off = window.island.task.on("changed", load);
+    return () => { live = false; off(); };
+  }, [enabled]);
+  return list;
+}
 
 export function ToolsTab({ snap, now, only }: { snap: Snapshot; now: number; only: "timer" | "notes" | "clip" }) {
   const t = useT();
@@ -22,6 +42,10 @@ export function ToolsTab({ snap, now, only }: { snap: Snapshot; now: number; onl
   const pomo = opt?.p ?? real;
   const clips = (snap.data.clipboard as { items: Clip[] } | undefined)?.items ?? [];
   const mods = snap.settings.modules;
+  const focusCfg: FocusSettings = { ...DEFAULT_FOCUS_SETTINGS, ...(snap.settings.features?.focus as Partial<FocusSettings> | undefined) };
+  const tasksOn = (snap.settings.features?.tasks as { enabled?: boolean } | undefined)?.enabled !== false;
+  const notesOn = (snap.settings.features?.notes as { enabled?: boolean } | undefined)?.enabled !== false;
+  const suggestions = useTaskSuggestions(only === "timer" && focusCfg.enabled && focusCfg.askTask && tasksOn);
   const sched = (snap.data.schedule as { items: Array<{ id: number; kind: string; at: number; text: string; repeat: string }> } | undefined)?.items ?? [];
   const [note, setNote] = useState("");
   const [msg, setMsg] = useState("");
@@ -43,7 +67,10 @@ export function ToolsTab({ snap, now, only }: { snap: Snapshot; now: number; onl
 
   return (
     <div className="tools">
-      {only === "timer" && mods.pomodoro !== false && (
+      {only === "timer" && mods.pomodoro !== false && focusCfg.enabled && (
+        <section className="card tool-card fcs-in-tab"><FocusPanel settings={focusCfg} minutes={snap.settings.focusMinutes} suggestions={suggestions} /></section>
+      )}
+      {only === "timer" && mods.pomodoro !== false && !focusCfg.enabled && (
         <section className={`card tool-card focus-hero ${pomo && pomo.mode !== "idle" ? `on ${pomo.mode}` : ""}`}>
           {/* Trang đã có tiêu đề "Tập trung": thẻ không lặp lại tiêu đề, đồng hồ lớn là trọng tâm. */}
           <div className="fh-main">
@@ -63,6 +90,18 @@ export function ToolsTab({ snap, now, only }: { snap: Snapshot; now: number; onl
           )}
         </section>
       )}
+      {only === "timer" && mods.pomodoro !== false && focusCfg.enabled && !(pomo && pomo.mode !== "idle") && (
+        <section className="card tool-card"><div className="fh-chips">
+          <button className="chip-btn" onClick={begin("break", snap.settings.breakMinutes)}><Icon name="coffee" size={13} />{t("startBreak")} {snap.settings.breakMinutes}′</button>
+          {[5, 10, 15].map((m) => <button key={m} className="chip-btn" onClick={begin("timer", m, `${m}′`)}><Icon name="timer" size={13} />{m}′</button>)}
+        </div></section>
+      )}
+      {only === "timer" && tasksOn && (
+        <section className="card tool-card"><TasksPanel onFocus={(task) => { void window.island.focus.invoke("start", { task: task.title, taskId: task.id }); }} /></section>
+      )}
+      {only === "timer" && (snap.settings.features?.tasks as { remindersEnabled?: boolean } | undefined)?.remindersEnabled !== false && (
+        <section className="card tool-card"><RemindersPanel /></section>
+      )}
       {only === "timer" && (
         <section className="card tool-card">
           <div className="sec"><Icon name="calendar" size={13} /> {t("schedules")}</div>
@@ -76,7 +115,8 @@ export function ToolsTab({ snap, now, only }: { snap: Snapshot; now: number; onl
           )}
         </section>
       )}
-      {only === "notes" && mods.notes !== false && (
+      {only === "notes" && mods.notes !== false && notesOn && <section className="card tool-card"><NotesPanel /></section>}
+      {only === "notes" && mods.notes !== false && !notesOn && (
         <section className="card tool-card note-card">
           <textarea ref={ref} className="input sens" rows={3} value={note} placeholder={t("notePh")} onPointerDown={grab} onChange={(e) => setNote(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) void saveNote(); }} />
           <div className="row-btns">
@@ -86,20 +126,8 @@ export function ToolsTab({ snap, now, only }: { snap: Snapshot; now: number; onl
           </div>
         </section>
       )}
-      {/* Trang đã có tiêu đề "Clipboard": thẻ không lặp lại tiêu đề. */}
-      {only === "clip" && <section className="card tool-card">
-        {mods.clipboard ? (
-          <>
-            <ul className="clips">
-              {clips.slice(0, 6).map((c) => (
-                <li key={c.id}><span className="grow sens" title={c.text}>{c.text.replace(/\s+/g, " ").slice(0, 70)}</span><Button size="sm" variant="ghost" onClick={() => window.island.invoke("clip:copy", c.id)}>{t("copy")}</Button></li>
-              ))}
-            </ul>
-            {clips.length > 0 ? <Button size="sm" variant="ghost" onClick={() => window.island.invoke("clip:clear")}>{t("clear")}</Button>
-              : <EmptyState icon="clip" title={te("toolsClipEmpty")} hint={te("toolsClipEmptyHint")} />}
-          </>
-        ) : <div className="sub">{t("clipOff")}</div>}
-      </section>}
+      {/* Trang đã có tiêu đề "Clipboard": ClipPanel tự giải thích khi đang tắt (mặc định tắt, riêng tư). */}
+      {only === "clip" && <section className="card tool-card"><ClipPanel /></section>}
     </div>
   );
 }

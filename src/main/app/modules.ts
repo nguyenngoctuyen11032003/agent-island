@@ -1,4 +1,6 @@
-import { BrowserWindow } from "electron";
+import { BrowserWindow, safeStorage } from "electron";
+import { createClipForegroundApp } from "../clip/foreground-app";
+import { DATA_DIR } from "../paths";
 import { ModuleHost } from "../modules/host";
 import { featureModules } from "../modules";
 import { createMedia } from "../modules/media";
@@ -24,7 +26,15 @@ export function initModules() {
   const callsMod = (mods.callsMod = createCalls(host));
   const systemMod = (mods.systemMod = createSystem(host, () => store.all().filter((s) => s.state !== "ended" && s.pid).map((s) => s.pid!)));
   const pomodoroMod = (mods.pomodoroMod = createPomodoro());
-  const clipboardMod = (mods.clipboardMod = createClipboard(host));
+  const clipboardMod = (mods.clipboardMod = createClipboard(host, {
+    // Mã hóa lịch sử clipboard khi người dùng bật "lưu đĩa": không có safeStorage thì không bao giờ ghi nội dung ra đĩa.
+    secretBox: {
+      available: () => { try { return safeStorage.isEncryptionAvailable(); } catch { return false; } },
+      encrypt: (s) => safeStorage.encryptString(s),
+      decrypt: (b) => safeStorage.decryptString(b),
+    },
+    foreground: createClipForegroundApp({ dir: DATA_DIR }),
+  }));
   const assistantMod = (mods.assistantMod = createAssistant((ev) => safeSend(ctx.island, "assistant:event", ev), () => store.all(), () => ctx.settings));
   const scheduleMod = (mods.scheduleMod = createSchedule((q) => assistantMod.ask(q)));
   /** Tiết kiệm pin: phần trăm pin lấy từ dữ liệu module Hệ thống (đã đọc sẵn), không chạy thêm PowerShell. */

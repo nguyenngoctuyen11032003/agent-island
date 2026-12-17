@@ -1,0 +1,32 @@
+/* CSS "shelf" M8 (tools-shelf) — phần MỚI của Shelf, tiền tố shf-: thanh chọn chế độ, dòng dung lượng/chế độ/hạn, Cài đặt Shelf.
+   Lớp cũ (shelf-*) vẫn ở src/renderer/shelf.css (do ShelfTab.tsx import). Tự nạp vào island và Cài đặt qua import.meta.glob (feature-styles.*.ts).
+   Chỉ token var(--ai-*): không #hex/rgb()/px cho màu và khoảng cách; chỉ chuyển màu (không animate bố cục). */
+.shf-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--ai-sp-2); }
+.shf-file { display: none; }
+.shf-hint { margin: 0; color: var(--ai-fg-muted); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); line-height: var(--ai-lh-body); }
+
+.shf-meta { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--ai-sp-1); }
+.shf-mode { position: relative; display: inline-flex; align-items: center; padding: 0 var(--ai-sp-2); border: 1px solid var(--ai-line-strong); border-radius: var(--ai-r-pill); background: transparent; color: var(--ai-fg-muted); font: inherit; font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); line-height: 1.6; cursor: pointer; transition: background-color var(--ai-dur-fast) var(--ai-ease-out), color var(--ai-dur-fast) var(--ai-ease-out); }
+/* vùng bấm ≥ 44 px dù nút thấp (không làm cao dòng) */
+.shf-mode::after { content: ""; position: absolute; inset: calc(var(--ai-sp-3) * -1) calc(var(--ai-sp-1) * -1); }
+.shf-mode:hover { background: var(--ai-surface-hover); color: var(--ai-fg); }
+.shf-mode.is-copy { border-color: var(--accent, var(--ai-accent)); color: var(--ai-fg); }
+.shf-mode:disabled { opacity: .5; cursor: default; }
+.shf-mode:focus-visible { outline: var(--ai-focus-width) solid var(--ai-focus); outline-offset: var(--ai-focus-offset); }
+.shf-left { font-variant-numeric: tabular-nums; }
+.shf-note { margin-top: calc(var(--ai-sp-1) / 2); color: var(--ai-warning); }
+.shf-total { color: var(--ai-fg-muted); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); font-variant-numeric: tabular-nums; }
+
+/* Cài đặt › Công cụ › Shelf */
+.shf-settings { display: flex; flex-direction: column; gap: var(--ai-sp-3); }
+.shf-set-title { margin: 0; font-size: calc(var(--ai-fs-title) * var(--ai-text-scale)); font-weight: var(--ai-fw-semibold); color: var(--ai-fg); }
+.shf-set-note { margin: 0; font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); line-height: var(--ai-lh-body); color: var(--ai-fg-muted); }
+.shf-select { min-height: var(--ai-hit); max-width: 100%; padding: 0 var(--ai-sp-3); border: 1px solid var(--ai-line-strong); border-radius: var(--ai-r-sm); background: var(--ai-surface-2); color: var(--ai-fg); font: inherit; font-size: calc(var(--ai-fs-body) * var(--ai-text-scale)); }
+.shf-select:focus-visible { outline: var(--ai-focus-width) solid var(--ai-focus); outline-offset: var(--ai-focus-offset); }
+.shf-select:disabled { opacity: .5; }
+
+@media (prefers-reduced-motion: reduce) { .shf-mode { transition: none; } }
+@media (forced-colors: active) {
+  .shf-mode { border-color: ButtonText; }
+  .shf-mode.is-copy { border-color: Highlight; }
+}

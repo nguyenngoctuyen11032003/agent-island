@@ -3,7 +3,9 @@ import { existsSync } from "node:fs";
 import { DATA_DIR } from "../paths";
 import { launchAgent, type LaunchAgent } from "../launch";
 import { shareWithWindows } from "../share-windows";
-import { alive } from "../integrate";
+import { alive, safeSend } from "../integrate";
+import { fragmentOf } from "../settings-fragments";
+import shelfFragment from "../settings-fragments/shelf";
 import { ctx, shelf, store } from "./context";
 import { createTrayIcon } from "./tray";
 
@@ -11,12 +13,25 @@ import { createTrayIcon } from "./tray";
 export function registerShelfIpc() {
   const h = ipcMain.handle.bind(ipcMain);
   const fileIcons = new Map<string, Electron.NativeImage>();
-  // Shelf: tham chiếu tệp; kéo ra bằng startDrag của hệ điều hành; gửi sang điện thoại bằng liên kết 10 phút.
+  // Shelf: giữ đường dẫn (mặc định) hoặc sao chép vào shelf-copies; kéo ra bằng startDrag của hệ điều hành; gửi sang điện thoại bằng liên kết 10 phút.
+  // Kênh cũ `shelf:*` vẫn chạy (tương thích); kênh mới `shf:*` ở features/shf.ts dùng cùng đối tượng `shelf`.
+  shelf.configure({ settings: () => fragmentOf(ctx.settings, shelfFragment) });
+  // Biểu tượng tệp cho hình kéo: startDrag phải gọi đồng bộ khi bắt đầu kéo nên lấy sẵn mỗi khi kệ đổi; mục đã rời kệ bị bỏ khỏi bộ nhớ đệm.
+  const warmIcons = () => {
+    const live = new Set(shelf.items.map((i) => i.id));
+    for (const id of [...fileIcons.keys()]) if (!live.has(id)) fileIcons.delete(id);
+    for (const i of shelf.items) {
+      if (fileIcons.has(i.id) || warming.has(i.id)) continue;
+      warming.add(i.id);
+      app.getFileIcon(i.path, { size: "normal" }).then((img) => { if (live.has(i.id)) fileIcons.set(i.id, img); }).catch(() => { /* dùng biểu tượng mặc định khi kéo */ }).finally(() => warming.delete(i.id));
+    }
+  };
+  const warming = new Set<string>();
+  shelf.subscribe(warmIcons);
+  warmIcons();
   h("shelf:add", async (_e, paths: unknown) => {
     const list = Array.isArray(paths) ? paths.filter((p): p is string => typeof p === "string").slice(0, 50) : [];
-    const added = shelf.add(list);
-    for (const i of added) { try { fileIcons.set(i.id, await app.getFileIcon(i.path, { size: "normal" })); } catch { /* dùng biểu tượng mặc định khi kéo */ } }
-    return added.length;
+    return (await shelf.add(list)).added.length;
   });
   h("shelf:remove", (_e, id: string) => { fileIcons.delete(id); shelf.remove(String(id)); return true; });
   h("shelf:clear", () => { fileIcons.clear(); shelf.clear(); return true; });
@@ -35,10 +50,13 @@ export function registerShelfIpc() {
   ipcMain.on("shelf:drag", (event, id: string) => {
     const i = shelf.get(String(id));
     if (!i || !existsSync(i.path)) return;
+    // i.path = tệp gốc (mode path) hoặc bản sao trong shelf-copies (mode copy). startDrag không bao giờ làm hỏng tệp: kéo thất bại chỉ bỏ qua.
     const icon = fileIcons.get(i.id) ?? createTrayIcon().resize({ width: 32, height: 32 });
     try { event.sender.startDrag({ file: i.path, icon }); } catch { /* bỏ qua */ }
   });
   h("agent:launch", (_e, agent: LaunchAgent, task: string) => launchAgent(agent, task, store.all()));
+  // Tab công cụ nhanh muốn mở tab khác của island (today, calendar, study…): chỉ nhận id chữ thường ngắn, island tự bỏ id không có.
+  h("open:tab", (_e, id: unknown) => (typeof id === "string" && /^[a-z][a-z0-9-]{0,31}$/.test(id) ? safeSend(ctx.island, "open-tab", id) : false));
   h("open:data", () => shell.openPath(DATA_DIR));
   // Chỉ mở URL web (trình duyệt) hoặc HIỆN file trong thư mục: không bao giờ chạy file do agent chỉ định.
   h("open:link", (_e, link: unknown) => {

@@ -9,6 +9,7 @@ import { useRoster } from "./agents/roster";
 import { BubblePair } from "./island/index";
 import { chooseView, viewSize } from "../core/island-view";
 import type { IslandView } from "../core/m7-types";
+import { IslandRecDot } from "./notes";
 import { KeyHints, useFocusMode, useIslandGestures } from "./input";
 import { Expanded, type View } from "./Expanded";
 import { findTab } from "./tabs-registry";
@@ -319,6 +320,7 @@ export function App() {
           onClick={onBackground}
           onContextMenu={(e) => { e.preventDefault(); void window.island.invoke("menu:context"); }}
         >
+          <IslandRecDot />
           <AnimatePresence mode="popLayout" initial={false}>
             <motion.div key={mode} ref={contentRef} className="content" style={contentBox} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={fade}>
               {bubblesOn && bubbleChoice?.primary && bubbleChoice.secondary && <BubblePair primary={bubbleChoice.primary} secondary={bubbleChoice.secondary} onActivate={(a) => openActivity(a)} onSwap={() => setSwapped(swapped === pairKey ? null : pairKey)} />}
