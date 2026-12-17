@@ -5,6 +5,7 @@ import { setIslandTall } from "../window";
 import { alive } from "../integrate";
 import { saveNote, defaultNotesDir } from "../modules/notes";
 import { broker, ctx, mods, store } from "./context";
+import { studyActiveSubject } from "../modules/ent";
 import { snapshot } from "./snapshot";
 import { buildMenu, snooze } from "./tray";
 import { keyboard, openSettings } from "./windows";
@@ -39,7 +40,7 @@ export function registerCoreIpc() {
   // Module
   h("media:cmd", (_e, c: unknown) => { if (c === "toggle" || c === "next" || c === "prev") mods.mediaMod.command(c); });
   h("media:seek", (_e, sec: unknown) => { if (typeof sec === "number") mods.mediaMod.seek(sec); });
-  h("pomodoro:begin", (_e, mode: "focus" | "break" | "timer", minutes: number, label?: string) => mods.pomodoroMod.begin(mode, Math.max(1, Math.min(600, minutes)), label));
+  h("pomodoro:begin", (_e, mode: "focus" | "break" | "timer", minutes: number, label?: string, subject?: unknown) => mods.pomodoroMod.begin(mode, Math.max(1, Math.min(600, minutes)), label, mode === "focus" ? (typeof subject === "string" && /^[a-z0-9_-]{1,32}$/.test(subject) ? subject : studyActiveSubject()) : undefined));
   h("pomodoro:cancel", () => mods.pomodoroMod.cancel());
   h("notes:save", (_e, text: string) => { try { return { ok: true, file: saveNote(ctx.settings.notesDir, String(text)) }; } catch (e) { return { ok: false, message: (e as Error).message }; } });
   h("notes:open-dir", () => shell.openPath(ctx.settings.notesDir || defaultNotesDir()));
