@@ -14,7 +14,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { randomBytes } from "node:crypto";
 import type { AddressInfo, Socket } from "node:net";
 import type { NetIface, PairingCoreApi, PairingLogEntry, PairingSettings } from "../../core/m7-types";
-import { assertListenable, isPrivateAddress, listInterfaces, normalizeAddress } from "./net";
+import { assertListenable, listInterfaces, normalizeAddress, sourceAllowed } from "./net";
 import { HOLD_MS, pageCsp, pickLang, renderPage } from "./page";
 import { phoneItems, phoneMode, liveOnly, type Listed } from "./view";
 
@@ -133,6 +133,18 @@ export function createPhoneServer(opts: PhoneServerOptions): PhoneServer {
   const holds = new Map<string, number>();
   const logAt = new Map<string, number>();
 
+  /** Danh sách giao diện (nhớ vài giây: gọi mỗi kết nối mới, không để kẻ quét làm tốn CPU). */
+  let ifaceCache: { at: number; list: NetIface[] } | null = null;
+  const sourceOk = (remote: string): boolean => {
+    const t = clock();
+    if (!ifaceCache || t - ifaceCache.at > 3000 || t < ifaceCache.at) {
+      let list: NetIface[] = [];
+      try { list = ifaces(); } catch { /* không đọc được: giữ luật "mạng riêng" */ }
+      ifaceCache = { at: t, list };
+    }
+    return sourceAllowed(remote, address, ifaceCache.list);
+  };
+
   const hostHeader = () => (address.includes(":") ? `[${address}]` : address) + `:${boundPort}`;
 
   function log(e: Omit<PairingLogEntry, "at">, throttleKey?: string, everyMs = 0) {
@@ -245,6 +257,7 @@ export function createPhoneServer(opts: PhoneServerOptions): PhoneServer {
     const method = req.method ?? "GET";
 
     if (path === "/" && method === "GET") {
+      log({ kind: "connect", remote, detail: "tải trang ghép đôi" }, `page|${remote}`, 60_000);
       const nonce = randomBytes(16).toString("base64");
       const html = renderPage({ lang: pickLang(req.headers["accept-language"] as string | undefined), nonce, fingerprint: opts.tls?.fingerprint ?? "" });
       return send(res, 200, html, "text/html; charset=utf-8", { "content-security-policy": pageCsp(nonce) });
@@ -332,7 +345,7 @@ export function createPhoneServer(opts: PhoneServerOptions): PhoneServer {
     const now = clock();
     const remote = normalizeAddress(req.socket.remoteAddress ?? "");
     try {
-      if (!isPrivateAddress(remote)) { log({ kind: "reject", remote, detail: "nguồn ngoài mạng nội bộ" }, `ext|${remote}`, 30_000); return fail(res, 403, "forbidden", {}, true); }
+      if (!sourceOk(remote)) { log({ kind: "reject", remote, detail: "nguồn ngoài mạng của giao diện đã chọn" }, `ext|${remote}`, 30_000); return fail(res, 403, "forbidden", {}, true); }
       if (!getSettings().enabled) return fail(res, 403, "disabled", {}, true);
       if (bad.over(remote, now, limits.badPerMinute)) { log({ kind: "lockout", remote, detail: "quá nhiều yêu cầu lỗi" }, `badlock|${remote}`, 60_000); return fail(res, 429, "rate", {}, true); }
       if (!general.hit(remote, now, limits.ratePerMinute)) return fail(res, 429, "rate", {}, true);
@@ -383,8 +396,10 @@ export function createPhoneServer(opts: PhoneServerOptions): PhoneServer {
       srv.maxRequestsPerSocket = 100;
       srv.on("connection", (sock: Socket) => {
         const r = normalizeAddress(sock.remoteAddress ?? "");
+        // Chặn TRƯỚC bắt tay TLS: máy ngoài mạng con của giao diện đã chọn không lấy được cả chứng chỉ.
+        if (!sourceOk(r)) { log({ kind: "reject", remote: r, detail: "nguồn ngoài mạng của giao diện đã chọn (chặn trước bắt tay TLS)" }, `ext|${r}`, 30_000); sock.destroy(); return; }
         const n = (perRemote.get(r) ?? 0) + 1;
-        if (n > limits.maxConnPerRemote) { sock.destroy(); return; }
+        if (n > limits.maxConnPerRemote) { log({ kind: "reject", remote: r, detail: "quá nhiều kết nối đồng thời từ một nguồn" }, `conn|${r}`, 30_000); sock.destroy(); return; }
         perRemote.set(r, n);
         sockets.add(sock);
         sock.once("close", () => {
@@ -393,7 +408,13 @@ export function createPhoneServer(opts: PhoneServerOptions): PhoneServer {
           if (left <= 0) perRemote.delete(r); else perRemote.set(r, left);
         });
       });
-      srv.on("tlsClientError", (_e, sock) => { sock.destroy(); });
+      srv.on("tlsClientError", (e, sock) => {
+        // Bắt tay TLS hỏng: máy khách không dùng TLS (gửi HTTP trần), TLS quá cũ, hoặc bỏ giữa chừng vì không tin chứng chỉ.
+        const code = String((e as NodeJS.ErrnoException)?.code ?? "").replace(/[^A-Z0-9_]/gi, "").slice(0, 40);
+        const r = normalizeAddress(sock.remoteAddress ?? "");
+        log({ kind: "reject", remote: r, detail: `bắt tay TLS thất bại${code ? ` (${code})` : ""}` }, `tls|${r}`, 30_000);
+        sock.destroy();
+      });
       srv.on("clientError", (_e, sock) => { sock.destroy(); });
       await new Promise<void>((resolve, reject) => {
         srv.once("error", reject);

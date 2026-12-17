@@ -30,6 +30,11 @@ import { redact } from "./redact";
 
 /** Hạn của nonce duyệt quyền. */
 export const NONCE_TTL_MS = 30_000;
+/**
+ * Đồng hồ máy bị chỉnh LÙI quá chừng này so với lúc cấp mã/nonce thì mã/nonce coi như hết hạn (nếu không, chỉnh lùi đồng hồ
+ * một giờ sẽ kéo dài hạn của nonce thêm một giờ). Dung sai nhỏ để NTP hiệu chỉnh vài trăm ms không làm hỏng yêu cầu hợp lệ.
+ */
+export const CLOCK_BACK_TOLERANCE_MS = 2_000;
 /** Số thiết bị đã ghép tối đa. */
 export const MAX_PAIRED_DEVICES = 8;
 /** Cửa sổ đếm lần sai theo nguồn. */
@@ -181,10 +186,10 @@ const clip = (s: string, n: number) => Array.from(s).slice(0, n).join("");
 
 // ---------------------------------------------------------------- lõi
 
-interface CodeState { code: string; digest: string; expiresAt: number; wrong: number }
+interface CodeState { code: string; digest: string; startedAt: number; expiresAt: number; wrong: number }
 interface ExpiredCode { digest: string; until: number }
 interface FailState { fails: number[]; lockedUntil: number; last: number }
-interface NonceRec { deviceId: string; digest: string; expiresAt: number }
+interface NonceRec { deviceId: string; digest: string; issuedAt: number; expiresAt: number }
 
 export function createPairingCore(opts: PairingCoreOptions): PairingCore {
   const { store } = opts;
@@ -279,7 +284,7 @@ export function createPairingCore(opts: PairingCoreOptions): PairingCore {
   let expiredCode: ExpiredCode | null = null;
 
   const expireIfDue = (now: number): void => {
-    if (codeState && now >= codeState.expiresAt) {
+    if (codeState && (now >= codeState.expiresAt || now < codeState.startedAt - CLOCK_BACK_TOLERANCE_MS)) {
       expiredCode = { digest: codeState.digest, until: now + EXPIRED_CODE_MEMORY_MS };
       codeState = null;
     }
@@ -338,7 +343,7 @@ export function createPairingCore(opts: PairingCoreOptions): PairingCore {
     for (const [k, v] of nonces) if (v.deviceId === deviceId) nonces.delete(k);
   };
   const pruneNonces = (now: number): void => {
-    for (const [k, v] of nonces) if (now >= v.expiresAt) nonces.delete(k);
+    for (const [k, v] of nonces) if (now >= v.expiresAt || now < v.issuedAt - CLOCK_BACK_TOLERANCE_MS) nonces.delete(k);
   };
 
   // ---- API -----------------------------------------------------------------
@@ -351,7 +356,7 @@ export function createPairingCore(opts: PairingCoreOptions): PairingCore {
     startPairing(now) {
       if (!canPair()) throw new PairingError("device-limit", `đã ghép tối đa ${maxDevices} thiết bị`);
       const code = genCode();
-      codeState = { code, digest: codeDigest(code), expiresAt: now + PAIRING_CODE_TTL_MS, wrong: 0 };
+      codeState = { code, digest: codeDigest(code), startedAt: now, expiresAt: now + PAIRING_CODE_TTL_MS, wrong: 0 };
       expiredCode = null; // mã thay mã: mã cũ không còn được nhận ra nữa
       emit("pair-start", now, { detail: "mở ghép đôi" });
       return { code, expiresAt: codeState.expiresAt };
@@ -463,7 +468,7 @@ export function createPairingCore(opts: PairingCoreOptions): PairingCore {
         for (const [k, v] of nonces) if (v.deviceId === deviceId) { nonces.delete(k); break; }
       }
       if (nonces.size >= MAX_NONCES) nonces.delete(nonces.keys().next().value as string);
-      nonces.set(key, { deviceId, digest: nonceDigest(nonce), expiresAt: now + NONCE_TTL_MS });
+      nonces.set(key, { deviceId, digest: nonceDigest(nonce), issuedAt: now, expiresAt: now + NONCE_TTL_MS });
       return grant(nonce);
     },
 
@@ -479,6 +484,7 @@ export function createPairingCore(opts: PairingCoreOptions): PairingCore {
       };
       if (!rec) return reject("không có/đã dùng/sai thiết bị hoặc yêu cầu");
       if (now >= rec.expiresAt) { nonces.delete(key); return reject("hết hạn"); }
+      if (now < rec.issuedAt - CLOCK_BACK_TOLERANCE_MS) { nonces.delete(key); return reject("đồng hồ máy bị chỉnh lùi"); }
       if (!eq) return reject("sai nonce");
       nonces.delete(key); // dùng một lần
       if (!devices.has(rec.deviceId)) return reject("thiết bị đã bị thu hồi");
