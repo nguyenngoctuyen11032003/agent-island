@@ -1010,6 +1010,8 @@ svg { shape-rendering: geometricPrecision; }
   background: color-mix(in srgb, var(--fg) 9%, transparent); transition: background var(--ai-dur-fast) ease, transform var(--ai-dur-fast) ease; }
 .pm-btn:hover { background: color-mix(in srgb, var(--art, var(--accent)) 30%, transparent); }
 .pm-btn:active { transform: scale(var(--ai-press-scale)); }
+/* Nút nhạc và thanh âm lượng dùng chung một ô bề rộng cố định: cuộn chỉnh âm lượng không làm viên thuốc co giãn (A1-15). */
+.pm-ctrls, .pm-vol { --pm-slot: 92px; box-sizing: border-box; min-width: var(--pm-slot); justify-content: center; }
 .pm-vol { display: inline-flex; align-items: center; gap: 6px; color: var(--fg); font-size: var(--is-fs-115); font-weight: 600; font-variant-numeric: tabular-nums; }
 .pm-vol b { min-width: 20px; text-align: right; }
 .pm-vol em { font-style: normal; font-weight: 500; color: var(--mut); white-space: nowrap; }
