@@ -11,7 +11,8 @@ import { configureTasks, taskService } from "../features/task";
 import { configureRmd, refreshRmd, stopRmd } from "../features/rmd";
 import { connectLauncher } from "../features/lnc";
 import { bindQuickDeps } from "../features/qt";
-import { getInbox } from "../features/inbox";
+import { getInbox } from "../modules/inbox";
+import { getClipService } from "../modules/clipboard";
 import { launcherVisible, prefillLauncher, toggleLauncher } from "../launcher";
 import { ctx, mods } from "./context";
 import { pushNotification } from "../modules/notifications";
@@ -75,6 +76,11 @@ export function wireTools(): void {
       },
       open: () => { openTab("calendar"); return { ok: true, message: "" }; },
     },
+    clipboard: {
+      // Chỉ trả mục đã được lọc khi lưu (không có mật khẩu/OTP/khóa); tắt lịch sử thì rỗng.
+      search: (q, limit) => (getClipService()?.search(q) ?? []).slice(0, limit).map((i) => ({ id: String(i.id), title: i.text.replace(/\s+/g, " ").trim().slice(0, 80), sub: i.app, icon: "clip" })),
+      open: (id) => ({ ok: getClipService()?.copy(Number(id)) ?? false, message: "" }),
+    },
     addTask: (title) => { const r = taskService()?.add({ title, quick: true }); return r?.ok ? { ok: true } : { ok: false, message: vi() ? "Không thêm được việc (tính năng đang tắt?)." : "Could not add the task (is it turned off?)." }; },
     addNote: async (text) => { const r = await saveQuickNote(text); return r.ok ? { ok: true } : { ok: false, message: r.message }; },
     confirmMail: async (f) => {
@@ -93,6 +99,6 @@ export function wireTools(): void {
       const err = await shell.openPath(file);
       return err ? { ok: false, message: err } : { ok: true, message: vi() ? "Đã mở sự kiện trong ứng dụng Lịch; bạn tự bấm Lưu." : "Opened the event in your Calendar app; press Save yourself." };
     },
-  } as never);
+  });
   bindQuickDeps({ convert: (q) => { const r = convertUnits(q); return r ? { ok: true, text: r.line } : null; } });
 }

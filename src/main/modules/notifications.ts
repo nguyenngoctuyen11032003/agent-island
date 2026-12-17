@@ -1,5 +1,6 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { detectOtp, dndReason, maskOtp, missedText, MissedTracker, pendingText, vipMatch } from "../../core/notif-rules";
+import { suppressFocusNotification } from "../focus/suppress";
 import { fragmentOf } from "../settings-fragments";
 import notifFragment from "../settings-fragments/notifications";
 import type { MainModule, ModuleContext, ModuleHost } from "./host";
@@ -325,6 +326,8 @@ function startMirror(r: Run) {
     try { notifTap.add?.(a); } catch { /* hộp thư lỗi không được làm hỏng island */ }
     if (a.replay) return; // phát lại để bù tin: chỉ hộp thư nhận, island không báo lại
     if (isMuted(r.ctx, a.app)) return;
+    // Đang tập trung và ứng dụng nằm trong danh sách chặn: chỉ không hiện trên island (hộp thư đã nhận ở trên nên không mất tin).
+    if (suppressFocusNotification([a.app, a.aumid ?? ""])) return;
     ingest(r, { source: "windows", app: a.app, title: a.title || a.app, body: a.title ? a.body : "", at: a.at, winId: a.winId, ...(a.aumid ? { aumid: a.aumid } : {}) });
   });
   r.proc = proc;
