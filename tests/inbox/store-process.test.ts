@@ -57,6 +57,10 @@ async function openDisk(dir: string): Promise<InboxStore> {
   return InboxStore.open({ persist: true, dir, keyWrapper: fakeWrapper(), now: () => CHILD_NOW, dayOf: utcDay, busyTimeoutMs: 300 });
 }
 
+/** Nhường event loop của worker vitest giữa các lô: 3000 ingest đồng bộ lên SQLite đĩa mất >60 giây trên runner CI,
+ *  worker không trả lời RPC nên vitest báo `[vitest-worker]: Timeout calling "onTaskUpdate"` dù mọi test đều xanh. */
+const nhuongLoop = () => new Promise<void>((r) => setImmediate(r));
+
 describe("P2 sập giữa chừng: tiến trình con bị SIGKILL ở điểm ngẫu nhiên", () => {
   it("mọi sự kiện đã ack đều có sau khi mở lại; reconcile hết pending; phát lại (catch-up) cho kết quả như P1", async () => {
     const N = 3000;
@@ -90,7 +94,7 @@ describe("P2 sập giữa chừng: tiến trình con bị SIGKILL ở điểm ng
       expect(s.listPending()).toEqual([]);
       // catch-up: nguồn phát lại toàn bộ (kể cả phần chưa ack)
       const g = genEvents(mulberry32(seed), N);
-      for (const e of g.events) s.ingest(e.input);
+      for (const [k, e] of g.events.entries()) { s.ingest(e.input); if (k % 100 === 99) await nhuongLoop(); }
       const ref = await InboxStore.open({ persist: false, now: () => CHILD_NOW, dayOf: utcDay });
       for (const e of g.events) ref.ingest(e.input);
       expect(storeSignature(s), `seed ${seed}`).toEqual(storeSignature(ref));
