@@ -7,4 +7,5 @@
 //    vào chunk dùng chung và bản build luôn nạp chunk đó TRƯỚC CSS của entry. Query khác nhau làm mỗi
 //    cửa sổ có bản riêng, nằm trong CSS của entry theo đúng thứ tự import.
 // a11y.css bị loại khỏi glob: nó phải nạp CUỐI CÙNG (import tường minh ở entry) để forced-colors/giảm chuyển động thắng.
-import.meta.glob(["./styles/*.css", "!./styles/a11y.css"], { eager: true, query: "?island" });
+// launcher.css bị loại: chỉ cửa sổ Launcher nạp (launcher-main.tsx import tường minh); island không dùng lớp lnc-, còn Cài đặt vẫn nạp vì tab Công cụ có LauncherSettings (A10-10).
+import.meta.glob(["./styles/*.css", "!./styles/a11y.css", "!./styles/launcher.css"], { eager: true, query: "?island" });
