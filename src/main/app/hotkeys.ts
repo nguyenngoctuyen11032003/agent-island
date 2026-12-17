@@ -1,6 +1,7 @@
 import { globalShortcut } from "electron";
 import { toggleLauncher } from "../launcher";
 import { safeSend } from "../integrate";
+import { applyFocusHotkey } from "../features/input";
 import { profileApi } from "../modules/profile";
 import { fragmentOf } from "../settings-fragments";
 import profilesFragment from "../settings-fragments/profiles";
@@ -20,4 +21,6 @@ export function registerHotkeys() {
   reg(ctx.settings.launcherHotkey, () => { launcherIndex.resume(); void launcherIndex.refresh(); toggleLauncher(rendererUrl("launcher.html")); });
   if (modOn("profile")) reg(fragmentOf(ctx.settings, profilesFragment).hotkey, () => { profileApi.cycle(); });
   if (modOn("assistant")) { reg(ctx.settings.assistantHotkey, openAssistant); reg(ctx.settings.voiceHotkey, openVoice); }
+  // unregisterAll() ở đầu hàm cũng gỡ phím focus của M7: đăng ký lại ở cuối.
+  applyFocusHotkey();
 }

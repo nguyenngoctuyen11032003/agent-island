@@ -68,7 +68,7 @@
   /* ---- màu: chữ (đã kiểm AA trên --ai-bg và --ai-surface-1..3, xem tests/design) ---- */
   --ai-fg: #f2f2f5;
   --ai-fg-muted: #a6a6b0;
-  --ai-fg-faint: #8a8a94;
+  --ai-fg-faint: #94949e;
   --ai-fg-on-accent: #000000;
   --ai-fg-on-deny: #ffffff;
   --ai-knob: #ffffff;
@@ -134,9 +134,9 @@
   --ai-fg-muted: #4a4a55;
   --ai-fg-faint: #62626d;
   --ai-fg-on-accent: #ffffff;
-  --ai-accent: #0a64c8;
+  --ai-accent: #085cb8;
   --ai-accent-hover: #0852a5;
-  --ai-accent-soft: rgba(10, 100, 200, 0.12);
+  --ai-accent-soft: rgba(8, 92, 184, 0.12);
   --ai-info: #0a64c8;
   --ai-success: #12703a;
   --ai-success-soft: rgba(18, 112, 58, 0.12);
@@ -144,7 +144,7 @@
   --ai-warning-soft: rgba(138, 83, 0, 0.12);
   --ai-danger: #b3261e;
   --ai-danger-soft: rgba(179, 38, 30, 0.1);
-  --ai-stale: #7a6a00;
+  --ai-stale: #756600;
   --ai-allow: #12703a;
   --ai-allow-hover: #0e5a2e;
   --ai-deny: #b3261e;

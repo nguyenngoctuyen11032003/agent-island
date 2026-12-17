@@ -77,7 +77,7 @@ const TEXT = ["--ai-fg", "--ai-fg-muted", "--ai-fg-faint", "--ai-accent", "--ai-
 const SURF = ["--ai-bg", "--ai-surface-1", "--ai-surface-2", "--ai-surface-3"];
 
 /** Cặp token HIỆN trượt AA (ghi trong NOTES/a11y.md mục YÊU CẦU CHO NGƯỜI TÍCH HỢP). Khi ui-design sửa token, xóa dòng tương ứng; test đỏ nếu danh sách lỗi thời. */
-const KNOWN_FAIL: Record<"dark" | "light", string[]> = { dark: ["--ai-fg-faint on --ai-surface-3"], light: ["--ai-stale on --ai-surface-3"] };
+const KNOWN_FAIL: Record<"dark" | "light", string[]> = { dark: [], light: [] };
 
 function failures(tokens: Record<string, string>): string[] {
   const out: string[] = [];

@@ -11,7 +11,9 @@ import { fragmentOf } from "./settings-fragments";
 import peeksSettings from "./settings-fragments/peeks";
 import { startServer } from "./server";
 import { drainSpool } from "./spool";
-import { createIslandWindow, positionWindow } from "./window";
+import { createIslandWindow } from "./window";
+import { bindPlacement, createIslandPlacement } from "./placement";
+import { publishDisplays } from "./features/place";
 import { registerFeatures } from "./ipc-registry";
 import { FEATURES } from "./features";
 import { configureMediaPermissions } from "./features/controls";
@@ -164,7 +166,14 @@ async function boot() {
   try { const t = join(DATA_DIR, "hook.js"); if (existsSync(t)) copyFileSync(hookJsSource(), t); } catch { /* bỏ qua */ }
 
   ctx.island = createIslandWindow();
-  positionWindow(ctx.island, ctx.settings);
+  ctx.placement = createIslandPlacement({
+    getWindow: () => (alive(ctx.island) ? ctx.island : null),
+    getSettings: () => ctx.settings,
+    onPlaced: () => ctx.fullscreenWatch?.refresh(),
+    onDisplays: publishDisplays,
+  });
+  bindPlacement(ctx.placement);
+  ctx.placement.refresh();
   ctx.island.setContentProtection(ctx.settings.hideFromCapture);
   ctx.island.loadURL(rendererUrl("index.html"));
   ctx.island.once("ready-to-show", () => ctx.island?.showInactive());
@@ -190,10 +199,7 @@ async function boot() {
   ctx.tray.on("right-click", () => ctx.tray?.setContextMenu(buildMenu()));
   registerHotkeys();
   app.setLoginItemSettings({ openAtLogin: ctx.settings.autostart });
-  const reposition = () => { if (alive(ctx.island)) positionWindow(ctx.island, ctx.settings); ctx.fullscreenWatch?.refresh(); };
-  screen.on("display-metrics-changed", reposition);
-  screen.on("display-added", reposition);
-  screen.on("display-removed", reposition);
+  ctx.placement.start(); // theo dõi display-metrics-changed/added/removed (thay cho 3 dòng screen.on cũ)
 
   ctx.fullscreenWatch = createFullscreenWatch({
     config: () => { const p = fragmentOf(ctx.settings, peeksSettings); return { enabled: p.avoidFullscreen, exceptions: p.fullscreenExceptions }; },
@@ -244,4 +250,4 @@ async function boot() {
 
 if (gotLock) void app.whenReady().then(boot).then(() => setTimeout(prewarmFocus, 4000));
 app.on("window-all-closed", () => { /* chạy nền với tray */ });
-app.on("before-quit", () => { ctx.fullscreenWatch?.stop(); mods.doubleCtrl.stop(); stopFocus(); mods.ttsMod.stop(); chatStore.flush(); if (!ctx.settings.shelfKeep) shelf.clear(); shelf.stop(); stopWindowsShare(); launcherIndex.clear(); broker.releaseAll(); hub.perm?.rules.flush(); store.flush(); globalShortcut.unregisterAll(); mods.voiceMod.stop(); void mods.host.stopAll(); });
+app.on("before-quit", () => { ctx.placement?.stop(); ctx.fullscreenWatch?.stop(); mods.doubleCtrl.stop(); stopFocus(); mods.ttsMod.stop(); chatStore.flush(); if (!ctx.settings.shelfKeep) shelf.clear(); shelf.stop(); stopWindowsShare(); launcherIndex.clear(); broker.releaseAll(); hub.perm?.rules.flush(); store.flush(); globalShortcut.unregisterAll(); mods.voiceMod.stop(); void mods.host.stopAll(); });

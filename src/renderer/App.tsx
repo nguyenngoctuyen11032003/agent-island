@@ -1,9 +1,11 @@
 import { AnimatePresence, MotionConfig, motion, useReducedMotion } from "motion/react";
 import { shouldReduceMotion } from "../core/prefs";
 import { isWide, onWide, requestLive, setPinner } from "./liveBus";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { chime } from "./sound";
 import { useNow, useSnapshot } from "./useSnapshot";
+import { useUiSettings } from "./design";
+import { KeyHints, useFocusMode, useIslandGestures } from "./input";
 import { Expanded, type View } from "./Expanded";
 import { findTab } from "./tabs-registry";
 import { AgentNotice, GenericNotice } from "./Notice";
@@ -63,6 +65,8 @@ function glassVars(s: { glassBlur: number; glassTint: number; glassShine: number
 
 export function App() {
   const snap = useSnapshot();
+  // M7: data-scheme (island luôn tối), data-motion và --ai-text-scale lên <html> theo settings.features.ui.
+  const uiState = useUiSettings({ surface: "island", snapshot: snap });
   const motionPref = snap?.settings.motion ?? "system";
   const reduce = shouldReduceMotion(motionPref, !!useReducedMotion());
   // Rê chuột để bung (mặc định) hay phải bấm; xuyên chuột chỉ có nghĩa khi rê để bung.
@@ -146,6 +150,22 @@ export function App() {
   const expanded = pinned || (hoverOpen && (wasExpanded.current || !(permsPending && arb?.mode === "notice")));
   wasExpanded.current = expanded;
   const mode: Mode = expanded ? "expanded" : arb?.mode === "notice" ? "notice" : "pill";
+  // M7 (11.4): cử chỉ touchpad/cảm ứng (chỉ khi con trỏ đang trên island) + chế độ tập trung bàn phím (phím tắt toàn cục).
+  const swipeTab = (dir: 1 | -1) => {
+    const ids = Array.from(boxRef.current?.querySelectorAll<HTMLElement>("button.dock-btn[data-dock-id]") ?? []).map((b) => b.dataset.dockId ?? "").filter((id) => id && id !== "settings" && id !== "pin");
+    const i = ids.indexOf(view);
+    if (ids.length) setView(ids[(Math.max(0, i) + dir + ids.length) % ids.length] as View);
+  };
+  const g = useIslandGestures({
+    enabled: !!snap, gestures: uiState.ui.gestures, expanded,
+    onSwipeTab: swipeTab, onExpand: () => setPinned(true), onCollapse: () => { setPinned(false); setHoverOpen(false); },
+  });
+  const focusPinned = useRef(false);
+  const focus = useFocusMode((on) => {
+    if (on) { focusPinned.current = !pinnedRef.current; setPinned(true); }
+    else if (focusPinned.current) { focusPinned.current = false; setPinned(false); }
+  });
+  const setBox = useCallback((el: HTMLDivElement | null) => { (boxRef as { current: HTMLDivElement | null }).current = el; g.ref(el); }, [g.ref]);
   useHandheld();
   useGamepadNav({ onBack: () => setPinned(false) });
   // Hồ sơ yên lặng (phim, trình chiếu, game, ngủ, vắng mặt): không có gì để báo thì viên thuốc gần như tàng hình, rê chuột vào vẫn hiện lại.
@@ -275,7 +295,7 @@ export function App() {
      <MotionConfig reducedMotion={motionPref === "reduced" ? "always" : motionPref === "full" ? "never" : "user"}>
       <div className={`stage ${tall ? "tall" : ""} ${motionPref === "reduced" ? "rm" : ""} ${snap.settings.privacy ? "private" : ""} ${snap.settings.glass ? "glass" : ""} ${artCol ? "art-tint" : ""} ${saving ? "eco" : ""}`} style={{ paddingTop: layout.marginTop, ["--tall-h" as string]: `${tallMax}px`, ...themeVars(snap.settings.theme), ...glassVars(snap.settings), ...(artCol ? { ["--ambient" as string]: artCol.glow, ["--art" as string]: artCol.accent, ["--art-deep" as string]: artCol.deep } : {}) }}>
         <motion.div
-          ref={boxRef}
+          ref={setBox}
           className={`island ${mode}${ghost ? " prf-ghost" : ""}`}
           initial={false}
           animate={{ width: size.w, height: size.h, borderRadius: br }}
@@ -303,6 +323,7 @@ export function App() {
             </motion.div>
           </AnimatePresence>
         </motion.div>
+        <KeyHints visible={focus.active} />
       </div>
      </MotionConfig>
     </LangContext.Provider>

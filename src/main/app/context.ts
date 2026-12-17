@@ -11,6 +11,7 @@ import { LauncherIndex } from "../launcher-index";
 import { ChatStore } from "../chat-store";
 import { Shelf } from "../shelf";
 import type { FeatureStatus } from "../ipc-registry";
+import type { PlacementController } from "../placement";
 import type { PointerWatch } from "./pointer-watch";
 import type { FullscreenWatch } from "../modules/fullscreen-watch";
 import type { ModuleHost } from "../modules/host";
@@ -48,6 +49,8 @@ export const ctx = {
   fullscreenWatch: null as FullscreenWatch | null,
   /** Dò con trỏ rời island (chỉ chạy khi chuột trên island hoặc island đang bung). Dựng trong boot(). */
   pointerWatch: null as PointerWatch | null,
+  /** Đặt vị trí island theo Cài đặt (màn hình, căn lề, offset, DPI). Dựng trong boot(). */
+  placement: null as PlacementController | null,
 };
 
 export const modOn = (id: string) => ctx.settings.modules[id] !== false;
