@@ -111,6 +111,8 @@ export function App() {
   useEffect(() => { void window.island.invoke("island:pinned", pinned); void window.island.invoke("island:hit", inside); if (!pinned) void window.island.invoke("island:keyboard", false); }, [pinned]);
   useEffect(() => window.island.onToggle(() => setPinned((p) => !p)), []);
   useEffect(() => { setPinner(() => setPinned(true)); return () => setPinner(null); }, []);
+  // Chuột rời hẳn cửa sổ island: Windows không gửi mousemove/mouseout cho cửa sổ không nhận focus, nên tiến trình chính báo.
+  useEffect(() => window.island.onPointerOut(() => { if (insideRef.current) { insideRef.current = false; setInside(false); void window.island.invoke("island:hit", false); } }), []);
   useEffect(() => window.island.onCollapse(() => { setPinned(false); setHoverOpen(false); }), []);
   useEffect(() => window.island.onOpenTab((id) => {
     if (id === "voice") { setView("assistant"); setAutoListen((n) => n + 1); }

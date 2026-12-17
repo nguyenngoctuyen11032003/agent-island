@@ -514,6 +514,16 @@ async function boot() {
   // Mất focus bàn phím thì trả lại trạng thái không-focus.
   island.on("blur", () => island?.setFocusable(false));
   island.webContents.on("before-input-event", (_e, input) => { if (input.type === "keyDown" && input.key === "Escape") safeSend(island, "collapse"); });
+  // Con trỏ rời hẳn cửa sổ island thì Windows không gửi mouseout/mousemove (cửa sổ không focus, xuyên chuột): island sẽ kẹt ở trạng thái bung.
+  // Kiểm tra vị trí con trỏ định kỳ; khi vừa ra ngoài báo renderer vài lần (phòng một lần bị nuốt).
+  let outTicks = 0;
+  setInterval(() => {
+    if (!alive(island) || !island.isVisible()) return;
+    const p = screen.getCursorScreenPoint(), b = island.getBounds();
+    const out = p.x < b.x || p.x >= b.x + b.width || p.y < b.y || p.y >= b.y + b.height;
+    if (!out) { outTicks = 0; return; }
+    if (outTicks < 3) { outTicks++; safeSend(island, "pointer-out"); }
+  }, 120).unref();
   // Renderer crash: cho chuột đi xuyên trong lúc tải lại; chống vòng lặp crash + ghi log đã che bí mật.
   attachRendererRecovery(island.webContents, { name: "island", log: releaseLog(), before: () => { if (alive(island)) island.setIgnoreMouseEvents(true, { forward: true }); } });
 
