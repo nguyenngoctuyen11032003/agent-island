@@ -3,10 +3,11 @@ import { statfsSync } from "node:fs";
 import { app, powerMonitor } from "electron";
 import type { MainModule, ModuleContext, ModuleHost } from "./host";
 import { runPs, writeScript } from "./ps";
-import { ecoMs } from "../power";
+import { isPowerSaving, isSystemPaused, onSystemPause } from "../power";
+import { batteryIntervalMs, systemTickMs } from "../../core/poll-pace";
 
 /**
- * Hiệu năng máy. CPU/RAM/ổ đĩa bằng Node thuần; pin bằng WMI mỗi 60 s; tiến trình ngốn CPU chỉ truy vấn khi cần
+ * Hiệu năng máy. CPU/RAM/ổ đĩa bằng Node thuần; pin bằng WMI (PowerShell) 5 phút/lần; tiến trình ngốn CPU chỉ truy vấn khi cần
  * (đang bung hoặc khi cảnh báo). Nhiệt độ: Windows KHÔNG đọc được ổn định nếu không có driver/quyền admin => "không khả dụng";
  * macOS dùng powerMonitor.getCurrentThermalState().
  */
@@ -55,6 +56,8 @@ export interface SystemState {
 export function createSystem(host: ModuleHost, getAgentPids: () => number[]): MainModule {
   let timer: NodeJS.Timeout | undefined;
   let battTimer: NodeJS.Timeout | undefined;
+  let offPause: (() => void) | undefined;
+  let alive = false;
   let prev = cpus();
   let cpuHighSince = 0;
   let lastAlert = 0;
@@ -108,18 +111,18 @@ export function createSystem(host: ModuleHost, getAgentPids: () => number[]): Ma
         const j = JSON.parse(await runPs(battScript, [], 10000)) as { pct?: number; charging?: boolean; mins?: number };
         battery = j.pct === undefined ? undefined : { pct: j.pct, charging: !!j.charging, mins: j.mins ?? 0 };
       });
-      // Tiết kiệm pin: đọc pin (một lần chạy PowerShell) 3 phút/lần thay vì 1 phút.
-      let battAt = 0;
-      const battTick = () => { const now = Date.now(); if (now - battAt < ecoMs(60_000) - 1000) return; battAt = now; void readBattery(); };
-      battTimer = setInterval(battTick, 60_000); battTick();
+      // Pin (một lần chạy PowerShell): 5 phút/lần (tiết kiệm pin 15 phút), dừng khi khóa/ngủ.
+      const battSchedule = () => {
+        if (battTimer) clearTimeout(battTimer);
+        battTimer = undefined;
+        if (!alive || isSystemPaused()) return;
+        battTimer = setTimeout(async () => { await readBattery(); battSchedule(); }, batteryIntervalMs(isPowerSaving()));
+      };
+      alive = true;
+      void readBattery(); battSchedule();
 
-      let tickAt = 0;
       const tick = host.guard("system", async () => {
         const now = Date.now();
-        // Thu gọn: 12 s/lần; đang bung: 2 s/lần (vòng lặp gọi mỗi 2 s, bỏ qua lượt thừa).
-        // Tiết kiệm pin: lúc thu gọn 36 s/lần (đang bung giữ nguyên để số liệu vẫn sống).
-        if (!ctx.isExpanded() && now - tickAt < ecoMs(12_000)) return;
-        tickAt = now;
         const raw = cpuNow();
         cpuHist.push(raw); if (cpuHist.length > 3) cpuHist.shift();
         const cpu = Math.round(cpuHist.reduce((a, b) => a + b, 0) / cpuHist.length);
@@ -155,9 +158,24 @@ export function createSystem(host: ModuleHost, getAgentPids: () => number[]): Ma
           ctx.chime("done");
         }
       });
-      timer = setInterval(tick, 2000);
-      void tick();
+      // Nhịp kiểm tra rẻ 2 s (chỉ so thời gian, không spawn) để bắt kịp lúc island bung; việc nặng chạy theo systemTickMs:
+      // 2 s khi bung, ≥12 s khi thu gọn (36 s tiết kiệm pin), dừng khi khóa/ngủ.
+      let lastRun = 0;
+      const schedule = () => {
+        if (timer) clearTimeout(timer);
+        timer = undefined;
+        if (!alive) return;
+        const ms = systemTickMs({ expanded: ctx.isExpanded(), saving: isPowerSaving(), paused: isSystemPaused() });
+        if (ms === null) return;
+        timer = setTimeout(async () => {
+          const due = systemTickMs({ expanded: ctx.isExpanded(), saving: isPowerSaving(), paused: isSystemPaused() });
+          if (due !== null && Date.now() - lastRun >= due - 100) { lastRun = Date.now(); await tick(); }
+          schedule();
+        }, Math.min(ms, 2000));
+      };
+      offPause = onSystemPause((p) => { if (!p) { void tick(); void readBattery(); } schedule(); battSchedule(); });
+      lastRun = Date.now(); void tick(); schedule();
     },
-    stop() { if (timer) clearInterval(timer); if (battTimer) clearInterval(battTimer); timer = battTimer = undefined; state = undefined; },
+    stop() { alive = false; offPause?.(); offPause = undefined; if (timer) clearTimeout(timer); if (battTimer) clearTimeout(battTimer); timer = battTimer = undefined; state = undefined; },
   };
 }

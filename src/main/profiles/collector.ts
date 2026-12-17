@@ -53,6 +53,8 @@ export interface SignalCollector {
   poke(): void;
   /** Tính lại onIslandMonitor với mẫu tiền cảnh cuối (khi màn hình/vị trí island đổi); phát nếu có đổi. */
   refreshForeground(): void;
+  /** Đổi nhịp poll cửa sổ trước mặt (ms); null = tạm dừng (máy ngủ). */
+  setForegroundPace(ms: number | null): void;
   /** Signals tại thời điểm này (không phát). */
   snapshot(): Signals;
   /** Thư mục gốc thư viện game đã quét (cache; rỗng nếu tắt quét hoặc chưa xong). */
@@ -126,6 +128,7 @@ export function createSignalCollector(deps: CollectorDeps): SignalCollector {
     if (safe(inp.scanLibraries, true)) void library.get().catch(() => { /* quét lỗi: giữ cache cũ */ });
   };
 
+  let lastPace: number | null | undefined;
   return {
     start() {
       if (running) return;
@@ -135,6 +138,7 @@ export function createSignalCollector(deps: CollectorDeps): SignalCollector {
         ? deps.createForeground(onFg)
         : createForegroundWatch({ probe: deps.probe, onChange: onFg, intervalMs: deps.foregroundIntervalMs, islandMonitor: deps.islandMonitor, log: deps.log });
       watch.start();
+      if (lastPace !== undefined) watch.setPace?.(lastPace);
       hb = setInterval(emit, heartbeatMs);
       capTimer = setInterval(() => { void doCapture(); }, captureEveryMs);
       libTimer = setInterval(doLibrary, 10 * 60_000);
@@ -152,6 +156,7 @@ export function createSignalCollector(deps: CollectorDeps): SignalCollector {
     },
     poke: emit,
     refreshForeground: () => watch?.refresh(),
+    setForegroundPace: (ms) => { lastPace = ms; watch?.setPace?.(ms); },
     snapshot,
     getLibraries: () => (safe(inp.scanLibraries, true) ? library.cached() : []),
     refreshLibraries: () => library.refresh(),

@@ -5,7 +5,8 @@ import { clearOverride, cycleOverride, excludeApp, explainBecause, initialEngine
 import type { AftercareCard, Profile, ProfileId, ProfileSettings, ProfileSnapshot, ProfileState, ProfileView, Signals } from "../../core/profile-types";
 import { ctx as appCtx, mods } from "../app/context";
 import { alive } from "../integrate";
-import { isPowerSaving } from "../power";
+import { foregroundIntervalMs } from "../../core/poll-pace";
+import { isPowerSaving, onPowerSaving } from "../power";
 import { createSignalCollector, type SignalCollector } from "../profiles/collector";
 import { fragmentOf } from "../settings-fragments";
 import profilesFragment from "../settings-fragments/profiles";
@@ -172,12 +173,24 @@ export const mainModule: MainModule = {
     };
     rt = r;
     const on = (ev: string, fn: () => void) => { (powerMonitor as unknown as { on(e: string, f: () => void): void }).on(ev, fn); unsub.push(() => (powerMonitor as unknown as { removeListener(e: string, f: () => void): void }).removeListener(ev, fn)); };
-    on("lock-screen", () => { locked = true; collector.poke(); });
-    on("unlock-screen", () => { locked = false; collector.poke(); });
-    on("resume", () => { collector.poke(); });
+    // Nhịp poll cửa sổ trước mặt: 500 ms thường; nới khi tiết kiệm pin / rảnh tay / khóa màn hình; dừng khi máy ngủ.
+    let suspended = false;
+    const retune = () => {
+      let idleSec = 0;
+      try { idleSec = powerMonitor.getSystemIdleTime(); } catch { /* không đọc được: coi như đang dùng */ }
+      collector.setForegroundPace(foregroundIntervalMs({ saving: isPowerSaving(), locked, idleSec, suspended }));
+    };
+    on("lock-screen", () => { locked = true; retune(); collector.poke(); });
+    on("unlock-screen", () => { locked = false; retune(); collector.poke(); });
+    on("suspend", () => { suspended = true; retune(); });
+    on("resume", () => { suspended = false; retune(); collector.poke(); });
+    const retuneTimer = setInterval(retune, 30_000);
+    (retuneTimer as { unref?: () => void }).unref?.();
+    unsub.push(() => clearInterval(retuneTimer), onPowerSaving(retune));
     const onDisplay = () => collector.refreshForeground();
     screen.on("display-metrics-changed", onDisplay);
     unsub.push(() => screen.removeListener("display-metrics-changed", onDisplay));
+    retune();
     collector.start();
     compute(r);
   },
