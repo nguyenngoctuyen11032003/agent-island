@@ -1,4 +1,5 @@
 import type { TimezoneChange } from "../../core/calendar-types";
+import { Button } from "../design";
 import { Icon } from "../icons";
 import { useTc } from "./i18n";
 
@@ -7,13 +8,13 @@ export function TzBanner({ change, onDismiss }: { change: TimezoneChange; onDism
   const { t } = useTc();
   return (
     <div className="cal-banner" role="status">
-      <span className="gicon" aria-hidden="true"><Icon name="history" size={15} /></span>
+      <span className="cal-ic" aria-hidden="true"><Icon name="history" size={16} /></span>
       <p className="cal-banner-tx">
         <b>{t("tzTitle")}</b>
         <span className="cal-tz-zones">{change.from} → {change.to}</span>
         <span>{t("tzBody")}</span>
       </p>
-      <button type="button" className="btn small" onClick={onDismiss}>{t("tzDismiss")}</button>
+      <Button size="sm" onClick={onDismiss}>{t("tzDismiss")}</Button>
     </div>
   );
 }

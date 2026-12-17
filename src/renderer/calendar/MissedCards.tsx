@@ -1,5 +1,6 @@
 import { timeOf } from "./format";
 import { agoParts } from "./m3-model";
+import { Button, IconButton } from "../design";
 import { Icon } from "../icons";
 import { useTc, type Tc } from "./i18n";
 import type { MissedMeeting } from "../../core/calendar-types";
@@ -21,11 +22,11 @@ export function MissedCards({ items, onJoin, onDismiss }: { items: readonly Miss
         const title = m.title || t("untitled");
         return (
           <div key={m.key} className="cal-missed" role="group" aria-label={title}>
-            <span className="gicon warn" aria-hidden="true"><Icon name="history" size={16} /></span>
+            <span className="cal-ic warn" aria-hidden="true"><Icon name="history" size={16} /></span>
             <p className="cal-missed-tx">{t("missedLine", { title, time: timeOf(m.start, lang), ago: agoText(t, m.minutesAgo) })}</p>
             <div className="cal-missed-acts">
-              {m.ongoing && m.joinable && <button type="button" className="btn primary small" onClick={() => onJoin(m.key)}><Icon name="camera" size={13} />{t("joinNow")}</button>}
-              <button type="button" className="icon-btn round" onClick={() => onDismiss(m.key)} aria-label={`${t("dismiss")}: ${title}`} title={t("dismiss")}><Icon name="x" size={13} /></button>
+              {m.ongoing && m.joinable && <Button variant="primary" size="sm" icon="camera" onClick={() => onJoin(m.key)}>{t("joinNow")}</Button>}
+              <IconButton icon="x" label={`${t("dismiss")}: ${title}`} onClick={() => onDismiss(m.key)} />
             </div>
           </div>
         );

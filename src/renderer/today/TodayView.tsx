@@ -14,6 +14,7 @@ import { NowCard, nowEventOfEntry } from "../calendar/NowCard";
 import { Empty, Skeleton } from "../calendar/Placeholders";
 import { PrepareCardView } from "../calendar/PrepareCardView";
 import { TzBanner } from "../calendar/TzBanner";
+import { Button, ErrorState, IconButton } from "../design";
 import { Icon } from "../icons";
 import { TimelineRow } from "./TimelineRow";
 
@@ -69,9 +70,7 @@ export function TodayView(p: TodayViewProps) {
         <h2>{t("today")}</h2>
         <span className="cal-date">{dayLabel(now, lang)}</span>
       </div>
-      <button type="button" className="icon-btn round cal-refresh" onClick={p.onRefresh} aria-label={t("refresh")} title={t("refresh")} disabled={!!state?.loading} aria-busy={!!state?.loading}>
-        <Icon name="history" size={15} />
-      </button>
+      <IconButton className="cal-refresh" icon="history" label={t("refresh")} onClick={p.onRefresh} loading={!!state?.loading} />
     </header>
   );
 
@@ -80,7 +79,7 @@ export function TodayView(p: TodayViewProps) {
     return (
       <div className="cal today">
         {header}
-        <Empty icon="warn" tone="warn" title={t("todayError")} hint={t("todayErrorHint")} action={<button type="button" className="btn small" onClick={p.onRetry}>{t("retry")}</button>} />
+        <ErrorState title={t("todayError")} detail={t("todayErrorHint")} fix={t("errorFix")} retryLabel={t("retry")} onRetry={p.onRetry} />
       </div>
     );
   }
@@ -111,7 +110,7 @@ export function TodayView(p: TodayViewProps) {
           {offline.offline && <p className="cal-note warn"><Icon name="warn" size={12} /><span>{t("offlineNote")}{offline.since !== undefined ? ` ${t("offlineSince", { time: timeOf(offline.since, lang) })}` : ""}</span></p>}
           {offline.needsAuth.map((a) => (
             <p key={a.id} className="cal-note warn"><Icon name="warn" size={12} /><span>{t("needsAuthNote", { name: a.label })}</span>
-              <button type="button" className="btn small" onClick={p.onOpenSettings}>{t("fixInSettings")}</button></p>
+              <Button size="sm" onClick={p.onOpenSettings}>{t("fixInSettings")}</Button></p>
           ))}
         </div>
       )}
@@ -136,7 +135,7 @@ export function TodayView(p: TodayViewProps) {
       {empty ? (
         hasSource
           ? <Empty icon="calendar" title={t("todayEmpty")} hint={t("todayEmptyHint")} />
-          : <Empty icon="calendar" title={t("emptyNoCal")} hint={t("emptyNoCalHint")} action={<button type="button" className="btn primary small" onClick={p.onOpenSettings}><Icon name="plus" size={13} />{t("openSettings")}</button>} />
+          : <Empty icon="calendar" title={t("emptyNoCal")} hint={t("emptyNoCalHint")} action={<Button variant="primary" size="sm" icon="plus" onClick={p.onOpenSettings}>{t("openSettings")}</Button>} />
       ) : (
         <section className="today-tl-wrap" aria-label={t("timelineLabel")}>
           {groups.allDay.length > 0 && (

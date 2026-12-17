@@ -73,15 +73,21 @@ describe("SnoozeMenu", () => {
 
 describe("NowCard (M3)", () => {
   const base = { x: nowEvent(), now: NOW, reminding: true, onJoin: noop, onDismiss: noop };
-  it("có nút Tham gia, Hoãn, 'Tôi không họp' khi cha truyền onNotMeeting", () => {
+  it("có nút Tham gia, Hoãn; 'Tôi không họp' và 'Bỏ qua' nằm trong menu \"…\" khi cha truyền onNotMeeting", () => {
     const html = inLang("vi", h(NowCard, { ...base, reminder: reminder(), onSnooze: noop, onNotMeeting: noop }));
     expect(html).toContain("Tham gia");
     expect(html).toContain("Hoãn");
-    expect(html).toContain("Tôi không họp");
+    expect(html).toContain('aria-label="Thêm hành động"');
+    expect(html).not.toContain("Tôi không họp");
+    const open = inLang("vi", h(NowCard, { ...base, reminder: reminder(), onSnooze: noop, onNotMeeting: noop, moreOpen: true }));
+    expect(open).toContain("Tôi không họp");
+    expect(open).toContain("Bỏ qua");
+    expect((open.match(/role="menuitem"/g) ?? []).length).toBe(2);
   });
   it("không đoán họp thì không có 'Tôi không họp'", () => {
     const html = inLang("vi", h(NowCard, { ...base, reminder: reminder(), onSnooze: noop }));
     expect(html).not.toContain("Tôi không họp");
+    expect(inLang("vi", h(NowCard, { ...base, reminder: reminder(), onSnooze: noop, moreOpen: true }))).not.toContain("Tôi không họp");
   });
   it("hiện giai đoạn nhắc, trạng thái giữ và vượt chế độ yên lặng bằng chữ", () => {
     const html = text(inLang("vi", h(NowCard, { ...base, x: nowEvent({ start: NOW + 2 * MIN, end: NOW + 32 * MIN }), reminder: reminder({ travelMin: 15 }), onSnooze: noop })));
@@ -241,10 +247,11 @@ describe("TodayView", () => {
   it("thẻ nổi bật cho buổi đang diễn ra, kèm cảnh báo xung đột liên quan", () => {
     const items = [{ key: "a", title: "Họp A" }, { key: "b", title: "Họp B" }] as CalendarState["items"];
     const cs: Conflict[] = [{ a: "a", b: "b", overlapStart: NOW, overlapEnd: NOW + 10 * MIN }];
-    const html = text(view({ entries: [ev({ key: "a", title: "Họp A", at: NOW - 5 * MIN, end: NOW + 25 * MIN, join: true, conflict: true })], state: state({ items, meetingKey: "a", meetingCertainty: "certain" }), conflicts: cs }));
+    const raw = view({ entries: [ev({ key: "a", title: "Họp A", at: NOW - 5 * MIN, end: NOW + 25 * MIN, join: true, conflict: true })], state: state({ items, meetingKey: "a", meetingCertainty: "certain" }), conflicts: cs });
+    const html = text(raw);
     expect(html).toContain("Đang diễn ra");
     expect(html).toContain("Họp A trùng giờ với Họp B");
-    expect(html).toContain("Tôi không họp");
+    expect(raw).toContain('aria-label="Thêm hành động"');   // "Tôi không họp" nằm trong menu "…"
   });
   it("thẻ Chuẩn bị chỉ hiện khi bật tùy chọn", () => {
     const card: PrepareCard = { key: "a", title: "Họp A", start: NOW + 3 * MIN, attendees: 4, links: [], inboxHints: [] };

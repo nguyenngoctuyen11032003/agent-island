@@ -12,6 +12,7 @@ import { Empty, Skeleton } from "./calendar/Placeholders";
 import { TzBanner } from "./calendar/TzBanner";
 import { dayLabel, timeOf } from "./calendar/format";
 import { useCalendar } from "./calendar/useCalendar";
+import { Button, ErrorState, IconButton } from "./design";
 import { LangContext, useT } from "./i18n";
 import { Icon } from "./icons";
 import { api } from "./ipc-ns";
@@ -33,11 +34,11 @@ export function CalendarTab({ now, setToast, snap }: IslandTabProps) {
   const names = useMemo(() => new Map(state?.calendars.map((c) => [c.id, c.name]) ?? []), [state]);
   const buckets = useMemo(() => dayBuckets(state?.items ?? [], now), [state, now]);
 
-  if (failed) return <Empty icon="warn" tone="warn" title={t("calendar.errorLoad")} action={<button className="btn small" onClick={reload}>{t("calendar.retry")}</button>} />;
+  if (failed) return <ErrorState title={t("calendar.errorLoad")} detail={tc("todayErrorHint")} fix={tc("errorFix")} retryLabel={t("calendar.retry")} onRetry={reload} />;
   if (!state) return <Skeleton label={t("calendar.loading")} />;
   if (!state.calendars.length) {
     return <Empty icon="calendar" title={t("calendar.emptyNoCal")} hint={t("calendar.emptyNoCalHint")}
-      action={<button className="btn primary small" onClick={() => void window.island.invoke("app:settings", "#calendar")}><Icon name="plus" size={13} />{t("calendar.openSettings")}</button>} />;
+      action={<Button variant="primary" size="sm" icon="plus" onClick={() => void window.island.invoke("app:settings", "#calendar")}>{t("calendar.openSettings")}</Button>} />;
   }
 
   const enabled = state.calendars.filter((c) => c.enabled);
@@ -69,9 +70,7 @@ export function CalendarTab({ now, setToast, snap }: IslandTabProps) {
           <h2>{t("calendar.today")}</h2>
           <span className="cal-date">{dayLabel(now, lang)}</span>
         </div>
-        <button className="icon-btn round cal-refresh" onClick={refresh} aria-label={t("calendar.refresh")} title={t("calendar.refresh")} disabled={state.loading} aria-busy={state.loading}>
-          <Icon name="history" size={15} />
-        </button>
+        <IconButton className="cal-refresh" icon="history" label={t("calendar.refresh")} onClick={refresh} loading={state.loading} />
       </header>
 
       {(moduleOff || broken.length > 0 || oldest !== undefined) && (
