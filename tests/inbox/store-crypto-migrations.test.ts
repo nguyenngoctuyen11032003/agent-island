@@ -76,7 +76,7 @@ describe("crypto: DEK, seal/open AES-256-GCM, HMAC", () => {
   });
 });
 
-const PINNED: Array<[number, string]> = [[1, "dc9845636706"]];
+const PINNED: Array<[number, string]> = [[1, "783cbd4307fa"]];
 const V2: Migration = { version: 2, name: "add-note", sql: "ALTER TABLE items ADD COLUMN note TEXT NOT NULL DEFAULT ''" };
 const V3: Migration = { version: 3, name: "add-tbl", sql: "CREATE TABLE extra (k TEXT PRIMARY KEY, v INTEGER NOT NULL) STRICT" };
 
@@ -94,7 +94,7 @@ describe("migrations (P17)", () => {
     // CHECK cứng: nhạy cảm ⇒ không vào AI
     db.exec("INSERT INTO sources (id,type,channel,reliability,created_at) VALUES ('s','t','api','high',1)");
     expect(() => db.run(
-      "INSERT INTO items (id,source_id,logical_source,route,routes,channels,reliability,kind,dedupe_key,priority,state_at,sensitivity,ai_eligible,received_at,captured_at,expires_at) VALUES ('i','s','x','r','[]','[]','high','message','d',1,1,'otp',1,1,1,1)",
+      "INSERT INTO items (id,source_id,logical_source,route,routes,channels,channel,content_id,reliability,kind,dedupe_key,priority,state_at,sensitivity,ai_eligible,received_at,captured_at,expires_at) VALUES ('i','s','x','r','[]','[]','api','i','high','message','d',1,1,'otp',1,1,1,1)",
     )).toThrow(/CHECK/);
   });
 
@@ -104,7 +104,7 @@ describe("migrations (P17)", () => {
     await migrate(db1, { appVersion: "0.1.0", now: 1, migrations: [MIGRATIONS[0]] });
     db1.exec("INSERT INTO sources (id,type,channel,reliability,created_at) VALUES ('s','t','api','high',1)");
     for (let i = 0; i < 50; i++) {
-      db1.run("INSERT INTO items (id,source_id,logical_source,route,routes,channels,reliability,kind,dedupe_key,priority,state_at,received_at,captured_at,expires_at) VALUES (?,'s','x','r','[\"r\"]','[\"api\"]','high','message',?,1,1,?,?,?)", `i${i}`, `d${i}`, i, i, i + 100);
+      db1.run("INSERT INTO items (id,source_id,logical_source,route,routes,channels,channel,content_id,reliability,kind,dedupe_key,priority,state_at,received_at,captured_at,expires_at) VALUES (?,'s','x','r','[\"r\"]','[\"api\"]','api','c','high','message',?,1,1,?,?,?)", `i${i}`, `d${i}`, i, i, i + 100);
     }
     db1.close();
     const db = openSqlite(f); dbs.push(db);

@@ -10,6 +10,7 @@ export interface Migration { version: number; name: string; sql?: string; up?(db
 
 /** Khác thiết kế mục 5 (có chủ ý, ghi ở NOTES/inbox-store.md):
  *  - items.routes: JSON mảng mọi "đường" đã thấy tin (để gộp giao hoán khi route của bản thắng thay route gốc).
+ *  - items.channel / items.content_id: kênh và id của bản sao đang giữ nội dung (để chọn bản thắng xác định khi gộp).
  *  - conversations.external_key lưu HMAC của khóa nguồn (khóa toast suy từ tiêu đề = tên người gửi). */
 const INIT_SQL = `
 CREATE TABLE schema_migrations (
@@ -80,6 +81,8 @@ CREATE TABLE items (
   route         TEXT NOT NULL,
   routes        TEXT NOT NULL,
   channels      TEXT NOT NULL,
+  channel       TEXT NOT NULL,
+  content_id    TEXT NOT NULL,
   reliability   TEXT NOT NULL CHECK (reliability IN ('high','medium','best-effort')),
   external_id   TEXT,
   conversation_id TEXT REFERENCES conversations(id) ON DELETE SET NULL,
