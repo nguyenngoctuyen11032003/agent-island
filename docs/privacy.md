@@ -6,7 +6,7 @@
 > - Ngày hiệu lực: `<điền khi phát hành>`. Tên pháp nhân/người chịu trách nhiệm và địa chỉ liên hệ: `<điền khi phát hành>`.
 > - Văn bản này mô tả **đúng những gì mã nguồn hiện làm** (đối chiếu từng câu với `NOTES/sec-privacy.md` và danh sách kết nối trong `src/core/priv-connections.ts`). Mã đổi thì văn bản phải đổi; test `tests/priv/net-scan.test.ts` sẽ báo đỏ khi có kết nối mạng mới chưa được khai báo, đó là lúc cập nhật mục 3.
 > - **Cần tham khảo ý kiến pháp lý** (luật bảo vệ dữ liệu cá nhân của nơi bạn phát hành: GDPR, CCPA, Nghị định 13/2023/NĐ-CP…) trước khi phát hành thương mại hoặc rộng rãi. Văn bản này không phải tư vấn pháp lý.
-> - Các câu có dấu **[xác minh]** phụ thuộc phần việc do nhánh khác thực hiện (xem `NOTES/sec-privacy.md`); chỉ giữ lại khi đã kiểm chứng ở bản phát hành.
+> - Các câu có dấu đã kiểm chứng bằng test; xem `NOTES/sec-privacy.md`.
 
 ---
 
@@ -30,7 +30,7 @@ Tất cả nằm trong thư mục dữ liệu của Island, trừ khi ghi khác.
 |---|---|---|---|
 | Cài đặt | Lựa chọn của bạn | Tệp trong thư mục dữ liệu | Tới khi bạn xóa |
 | Hộp thư hợp nhất | Thông báo Windows và tin từ agent gom lại | Mặc định **chỉ trong bộ nhớ**. Nếu bạn bật lưu: cơ sở dữ liệu trên máy, nội dung mã hóa | Theo cài đặt (mặc định 7 ngày khi bật lưu) |
-| Mã xác thực (OTP) | Mã một lần nhận ra trong thông báo | **Chỉ trong bộ nhớ**, không ghi đĩa, không đưa vào trợ lý AI, không vào nhật ký | Tự xóa sau thời gian bạn đặt (mặc định 5 phút) **[xác minh]** |
+| Mã xác thực (OTP) | Mã một lần nhận ra trong thông báo | **Chỉ trong bộ nhớ**, không ghi đĩa, không đưa vào trợ lý AI, không vào nhật ký | Tự xóa sau thời gian bạn đặt (mặc định 5 phút) |
 | Lịch | Tiêu đề, giờ, địa điểm, link họp | Bản lưu tạm mã hóa; link iCal và token đăng nhập mã hóa | Cửa sổ 7 ngày qua đến 14 ngày tới |
 | Clipboard | Văn bản bạn sao chép (tắt sẵn) | Bộ nhớ, hoặc tệp mã hóa nếu bạn bật lưu; bỏ qua trình quản lý mật khẩu và chuỗi giống mật khẩu/khóa | Theo cài đặt |
 | Việc cần làm, ghi chú, tập trung, Kệ | Những gì bạn tự nhập | Tệp trên máy. Ghi chú Markdown nằm trong thư mục **bạn chọn** | Tới khi bạn xóa |
@@ -75,7 +75,7 @@ Quyền ghi (`calendar.events`, `tasks`, `Calendars.ReadWrite`, `Tasks.ReadWrite
 
 ## 1.5. Chia sẻ màn hình
 
-Island nhận biết khi bạn đang chia sẻ màn hình (từ tín hiệu có sẵn của hộp thư) và, nếu bật **Che số và mã khi chia sẻ màn hình**, che OTP và số thẻ **[xác minh]**. Đây là lớp che bổ sung, không thay thế việc bạn tự kiểm tra trước khi chia sẻ.
+Island nhận biết khi bạn đang chia sẻ màn hình (từ tín hiệu có sẵn của hộp thư) và, nếu bật **Che số và mã khi chia sẻ màn hình**, che OTP và số thẻ. Đây là lớp che bổ sung, không thay thế việc bạn tự kiểm tra trước khi chia sẻ.
 
 ## 1.6. Xuất và xóa dữ liệu của bạn
 

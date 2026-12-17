@@ -29,6 +29,7 @@ Giọng nói được nhận dạng **trên máy** (whisper.cpp), không gửi �
 ## Bảo mật
 
 - Báo lỗ hổng **riêng tư** theo [`SECURITY.md`](SECURITY.md) (đừng mở issue công khai).
+- Island gửi/lưu gì và kết nối tới đâu: [`docs/privacy.md`](docs/privacy.md); mô hình đe dọa ghép đôi điện thoại: [`docs/pairing-threat-model.md`](docs/pairing-threat-model.md).
 - Bản phát hành đi kèm SHA-256 (`SHA256SUMS`) và SBOM CycloneDX; cách tự kiểm SHA-256, chữ ký Ed25519 và xử lý cảnh báo SmartScreen: [`docs/releases/PROCESS.md`](docs/releases/PROCESS.md#kiểm-tra-bản-tải-về-dành-cho-người-dùng-cuối).
 - Trình cài hiện **chưa ký số** (Authenticode); chính sách ký khi có chứng chỉ: [`CODE_SIGNING_POLICY.md`](CODE_SIGNING_POLICY.md).
 - App đóng gói bật Electron Fuses (tắt `ELECTRON_RUN_AS_NODE`, `NODE_OPTIONS`, `--inspect`; chỉ nạp mã từ `app.asar`).
