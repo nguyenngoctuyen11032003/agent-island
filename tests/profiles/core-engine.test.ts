@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Profile, ProfileSettings, Signals } from "../../src/core/profile-types";
 import {
-  clearOverride, cycleOverride, excludeApp, explainBecause, explainOverlays, initialEngineState, learnWrong, profileView, resolvePolicy, setOverride, step,
+  clearOverride, cycleOverride, restoreOverride, excludeApp, explainBecause, explainOverlays, initialEngineState, learnWrong, profileView, resolvePolicy, setOverride, step,
 } from "../../src/core/profile-engine";
 import { mergeProfiles } from "../../src/core/profile-detect";
 import { deepFreeze, fg, settings, sig, Sim, T0 } from "./core-helpers";
@@ -550,5 +550,24 @@ describe("tính xác định, tuần tự hóa, không đột biến", () => {
     sim.at(0, s); sim.at(3 * S, s);
     expect(sim.primary).toBe("game");
     expect(sim.last.state.reasons).toEqual([{ kind: "game-app", detail: "hades" }]);
+  });
+});
+
+describe("khôi phục ghi đè sau khi khởi động lại (A3-03)", () => {
+  const now = T0 + 10 * MIN;
+  it("còn hạn và hồ sơ còn tồn tại thì nạp lại", () => {
+    const o = restoreOverride({ profile: "focus", until: now + 5 * MIN, setAt: T0 }, mergeProfiles(settings()), now);
+    expect(o).toEqual({ profile: "focus", until: now + 5 * MIN, setAt: T0 });
+    const st = { ...initialEngineState(now), override: o };
+    expect(step(st, sig(), settings()).state.primary).toBe("focus");
+  });
+  it("hết hạn, id không có, kiểu sai, hạn quá xa thì bỏ", () => {
+    const ps = mergeProfiles(settings());
+    expect(restoreOverride({ profile: "focus", until: now - 1, setAt: T0 }, ps, now)).toBeUndefined();
+    expect(restoreOverride({ profile: "custom:deadbeef", until: now + MIN, setAt: T0 }, ps, now)).toBeUndefined();
+    expect(restoreOverride({ profile: "focus", until: "x" }, ps, now)).toBeUndefined();
+    expect(restoreOverride({ profile: "focus", until: now + 13 * 60 * MIN, setAt: T0 }, ps, now)).toBeUndefined();
+    expect(restoreOverride(null, ps, now)).toBeUndefined();
+    expect(restoreOverride({ profile: "dark-overlay", until: now + MIN, setAt: T0 }, ps, now)).toBeUndefined();
   });
 });

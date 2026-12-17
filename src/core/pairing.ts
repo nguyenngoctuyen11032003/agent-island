@@ -509,6 +509,8 @@ export function createPairingCore(opts: PairingCoreOptions): PairingCore {
       return true;
     },
 
+    persisted: () => !dirty,
+
     revokeAll() {
       const ids = [...devices.keys()];
       if (!ids.length) return [];

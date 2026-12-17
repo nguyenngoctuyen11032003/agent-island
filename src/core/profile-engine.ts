@@ -188,6 +188,16 @@ export function setOverride(prev: EngineState, profile: ProfileId, minutes: numb
   const m = Number.isFinite(minutes) ? Math.min(OVERRIDE_MAX_MINUTES, Math.max(OVERRIDE_MIN_MINUTES, Math.round(minutes))) : 60;
   return { ...prev, override: { profile, until: now + m * MIN_MS, setAt: now } };
 }
+/** Nạp lại ghi đè đã lưu (qua khởi động lại): chỉ nhận nếu đúng kiểu, hồ sơ chính còn tồn tại và còn hạn (tối đa OVERRIDE_MAX_MINUTES). */
+export function restoreOverride(raw: unknown, profiles: Profile[], now: number): ProfileOverride | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.profile !== "string" || typeof r.until !== "number" || !Number.isFinite(r.until)) return undefined;
+  if (r.until <= now || r.until > now + OVERRIDE_MAX_MINUTES * MIN_MS) return undefined;
+  if (!profiles.some((p) => p.id === r.profile && p.kind === "primary")) return undefined;
+  const setAt = typeof r.setAt === "number" && Number.isFinite(r.setAt) ? r.setAt : now;
+  return { profile: r.profile as ProfileId, until: r.until, setAt };
+}
 export function clearOverride(prev: EngineState): EngineState {
   const { override: _drop, ...rest } = prev;
   void _drop;

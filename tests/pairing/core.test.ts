@@ -320,9 +320,11 @@ describe("thu hồi", () => {
     expect(core.revoke(p.id)).toBe(true);
     expect(core.authenticate(p.id, p.secret, "10.0.0.1", T0 + 5001)).toBeNull();
     expect(store.devices).toHaveLength(1); // đĩa còn bản cũ
+    expect(core.persisted()).toBe(false); // A6-08: thu hồi chưa xuống đĩa phải báo được
     store.failSave = false;
     core.prune(T0 + 6000);
     expect(store.devices).toHaveLength(0);
+    expect(core.persisted()).toBe(true);
   });
 });
 

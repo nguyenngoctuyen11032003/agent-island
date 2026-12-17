@@ -69,6 +69,10 @@ export function createIslandWindow(): BrowserWindow {
   win.setAlwaysOnTop(true, "screen-saver");
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   win.setIgnoreMouseEvents(true, { forward: true });
+  // Island hiện: không giảm tốc (hoạt ảnh mượt, nhận tin tức thì). Island ẩn (toàn màn hình...): cho Chromium giảm tốc và báo
+  // document.hidden để các vòng poll ở renderer dừng (A8-08). backgroundThrottling:false cố định sẽ khiến document.hidden không bao giờ đúng.
+  win.on("hide", () => { if (!win.isDestroyed()) win.webContents.setBackgroundThrottling(true); });
+  win.on("show", () => { if (!win.isDestroyed()) win.webContents.setBackgroundThrottling(false); });
   return win;
 }
 

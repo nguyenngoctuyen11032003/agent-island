@@ -5,6 +5,8 @@ import { fragmentOf } from "../settings-fragments";
 import notifFragment from "../settings-fragments/notifications";
 import type { MainModule, ModuleContext, ModuleHost } from "./host";
 import { spawnPs, writeScript } from "./ps";
+import { settingsListeners } from "../app/context";
+import { createSelfRemoved } from "../inbox/self-removed";
 
 /**
  * Module "notifications" (Agent F): trung tâm thông báo của island.
@@ -177,7 +179,7 @@ let hostRef: ModuleHost | undefined;
 export function bindHost(h: ModuleHost) { hostRef = h; }
 
 interface Run {
-  ctx: ModuleContext; center: NotificationCenter; proc?: ChildProcessWithoutNullStreams; access: AccessStatus; timer?: NodeJS.Timeout;
+  ctx: ModuleContext; center: NotificationCenter; proc?: ChildProcessWithoutNullStreams; access: AccessStatus; timer?: NodeJS.Timeout; wake?: NodeJS.Timeout; unlisten?: () => void;
   missed: MissedTracker; snoozed: Set<NodeJS.Timeout>;
   publish(): void; announce(e: Entry): void;
 }
@@ -256,7 +258,7 @@ export function notifDismiss(id: string): boolean {
   if (!run) return false;
   const e = run.center.remove(id);
   if (!e) return false;
-  if (e.winId !== undefined) writeCmd(`remove:${e.winId}`);
+  if (e.winId !== undefined) removeWin(e.winId);
   run.ctx.remove("latest");
   run.publish();
   return true;
@@ -266,7 +268,7 @@ export function notifDismiss(id: string): boolean {
 export function notifClear(): number {
   if (!run) return 0;
   const all = run.center.clear();
-  for (const e of all) if (e.winId !== undefined) writeCmd(`remove:${e.winId}`);
+  for (const e of all) if (e.winId !== undefined) removeWin(e.winId);
   run.ctx.remove("latest");
   // Đã xem và xóa hết: không còn "tin chờ" của đợt Không làm phiền này.
   run.missed.clearCount();
@@ -314,6 +316,10 @@ export function notifOpen(id: string): boolean {
   return true;
 }
 
+const selfRemoved = createSelfRemoved();
+/** Gỡ toast Windows do chính island đóng; ghi nhớ để `gone` kèm theo không bị tính là "đã đọc" ở hộp thư. */
+function removeWin(winId: number) { selfRemoved.mark(winId); writeCmd(`remove:${winId}`); }
+
 function writeCmd(c: string) {
   const p = run?.proc;
   if (p && !p.stdin.destroyed && p.exitCode === null) p.stdin.write(c + "\n");
@@ -327,7 +333,7 @@ function startMirror(r: Run) {
     const m = parseWinLine(line);
     if (!m) return;
     if ("access" in m) { notifTap.access?.(m.access); r.access = (["Allowed", "Denied", "Unspecified"].includes(m.access) ? m.access : "error") as AccessStatus; r.publish(); return; }
-    if ("gone" in m) { notifTap.gone?.(m.gone); if (r.center.removeWin(m.gone)) r.publish(); return; }
+    if ("gone" in m) { const byUser = selfRemoved.filterGone(m.gone); if (byUser.length) notifTap.gone?.(byUser); if (r.center.removeWin(m.gone)) r.publish(); return; }
     const a = m.add;
     try { notifTap.add?.(a); } catch { /* hộp thư lỗi không được làm hỏng island */ }
     if (a.replay) return; // phát lại để bù tin: chỉ hộp thư nhận, island không báo lại
@@ -393,14 +399,35 @@ export const mainModule: MainModule | null = {
     };
     run = r;
     if (fragmentOf(ctx.settings(), notifFragment).mirrorWindows) startMirror(r);
-    // Cài đặt / Không làm phiền không có sự kiện đổi cho module: so mỗi 2 s (chỉ đọc vài giá trị).
-    r.timer = setInterval(() => { notifSync(); if (run === r) tick(r); }, 2000);
+    // Cài đặt đổi → áp dụng ngay (A8-06, thay vòng 2 s). Hẹn thêm một lần đúng lúc hết Không làm phiền;
+    // phần còn lại (DND do module khác giữ, mã hết hạn) chỉ cần nhịp nền thưa.
+    const sync = () => {
+      if (run !== r) return;
+      notifSync(); tick(r);
+      if (r.wake) { clearTimeout(r.wake); r.wake = undefined; }
+      const until = ctx.settings().dndUntil;
+      if (until > Date.now()) { r.wake = setTimeout(sync, Math.min(until - Date.now() + 50, 2 ** 31 - 1)); r.wake.unref?.(); }
+    };
+    settingsListeners.add(sync);
+    r.unlisten = () => { settingsListeners.delete(sync); };
+    // Nhịp nền: chỉ nhanh (2 s) khi đang Không làm phiền / còn tin chờ (cần bắt lúc module khác nhả DND); rảnh thì 10 s.
+    const beat = () => {
+      if (run !== r) return;
+      tick(r);
+      r.timer = setTimeout(beat, dndNow(ctx) || r.missed.pending() ? 2000 : 10_000);
+      r.timer.unref?.();
+    };
+    r.timer = setTimeout(beat, 2000);
+    r.timer.unref?.();
+    sync();
     r.publish();
   },
   stop() {
     const r = run; run = undefined;
     if (!r) return;
-    if (r.timer) clearInterval(r.timer);
+    if (r.timer) clearTimeout(r.timer);
+    if (r.wake) clearTimeout(r.wake);
+    r.unlisten?.();
     for (const t of r.snoozed) clearTimeout(t);
     r.snoozed.clear();
     const p = r.proc; r.proc = undefined; p?.kill();

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Snapshot } from "../core/types";
 import { shallowEqual, shareStructure } from "../core/share-structure";
+import { setVisibleInterval } from "./visible-interval";
 
 /**
  * Kho bản chụp dùng chung (A8-09): MỘT đăng ký IPC cho mọi hook, bản mới được chia sẻ cấu trúc với bản cũ để nhánh không đổi giữ
@@ -52,14 +53,13 @@ export function useSnapshotSelector<T>(select: (s: Snapshot | null) => T, isEqua
   return useSyncExternalStore(subscribe, get, get);
 }
 
-/** Đồng hồ 1 giây, chỉ chạy khi `active` (rảnh thì không đánh thức CPU). */
+/** Đồng hồ 1 giây, chỉ chạy khi `active` và trang đang hiện (rảnh/ẩn thì không đánh thức CPU). */
 export function useNow(active: boolean): number {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     if (!active) return;
     setNow(Date.now());
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
+    return setVisibleInterval(() => setNow(Date.now()), 1000);
   }, [active]);
   return now;
 }
