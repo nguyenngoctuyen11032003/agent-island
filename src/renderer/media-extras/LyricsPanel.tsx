@@ -7,7 +7,8 @@ import { useT, type Key } from "../i18n";
 import { Icon } from "../icons";
 import { api } from "../ipc-ns";
 import type { IslandTabProps } from "../tabs-registry";
-import { currentLines, trackKey, viewOf } from "./lyrics-view";
+import { cacheKey } from "../../core/lyrics-lrc";
+import { currentLines, listenLyricsOffset, trackKey, viewOf } from "./lyrics-view";
 
 type LyricsResult = Awaited<ReturnType<IslandApi["media"]["methods"]["lyrics"]>>;
 
@@ -23,6 +24,9 @@ export function LyricsPanel({ snap, now, setToast }: IslandTabProps) {
   const [res, setRes] = useState<{ key: string; r: LyricsResult } | null>(null);
   const [nonce, setNonce] = useState(0);
   const color = useArtColor(media?.art);
+  // Chỉnh lệch lời ở thẻ nhạc: main áp lệch khi trả lời, nên tải lại ngay để lời dịch theo (không đợi đổi bài).
+  const track = media ? cacheKey(media.title, media.artist, media.dur) : "";
+  useEffect(() => listenLyricsOffset((k) => { if (k === track) setNonce((n) => n + 1); }), [track]);
 
   useEffect(() => {
     if (!key || !media) return;

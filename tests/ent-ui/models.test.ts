@@ -14,12 +14,12 @@ import { audio, card, chip, gameState, hud, MIN, NOW, sessions, study } from "./
 
 describe("media-model: nút theo caps", () => {
   it("thiếu caps = nhóm cơ bản như cũ (trước/phát/sau; tua khi biết thời lượng)", () => {
-    expect(controlsFor(undefined, true, true)).toEqual({ prev: true, toggle: true, next: true, seek: true });
+    expect(controlsFor(undefined, true, true)).toEqual({ prev: true, toggle: true, next: true, seek: true, shuffle: false, repeat: false });
     expect(controlsFor(undefined, false, false).seek).toBe(false);
   });
   it("có caps: chỉ hiện nút được hỗ trợ", () => {
-    expect(controlsFor(["toggle"], true, true)).toEqual({ prev: false, toggle: true, next: false, seek: false });
-    expect(controlsFor(["next", "prev", "seek"], true, true)).toEqual({ prev: true, toggle: false, next: true, seek: true });
+    expect(controlsFor(["toggle"], true, true)).toEqual({ prev: false, toggle: true, next: false, seek: false, shuffle: false, repeat: false });
+    expect(controlsFor(["next", "prev", "seek"], true, true)).toEqual({ prev: true, toggle: false, next: true, seek: true, shuffle: false, repeat: false });
     expect(controlsFor(["toggle", "seek"], true, false).seek).toBe(false);
   });
   it("phát/dừng: 'pause' chỉ hợp lệ khi đang phát, 'play' chỉ khi đang dừng (không để nút chết)", () => {
@@ -27,7 +27,7 @@ describe("media-model: nút theo caps", () => {
     expect(controlsFor(["pause"], false, false).toggle).toBe(false);
     expect(controlsFor(["play"], false, false).toggle).toBe(true);
     expect(controlsFor(["play"], true, false).toggle).toBe(false);
-    expect(controlsFor([], true, true)).toEqual({ prev: false, toggle: false, next: false, seek: false });
+    expect(controlsFor([], true, true)).toEqual({ prev: false, toggle: false, next: false, seek: false, shuffle: false, repeat: false });
   });
 });
 

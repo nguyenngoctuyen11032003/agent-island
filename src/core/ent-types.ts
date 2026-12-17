@@ -25,6 +25,10 @@ export interface MediaStateExt {
   sessions?: MediaSessionBrief[];
   /** Người dùng đã ghim phiên này làm chính (không tự đổi theo phiên đang phát). */
   pinned?: boolean;
+  /** Trình phát đang xáo trộn (SMTC IsShuffleActive); thiếu = không rõ. */
+  shuffle?: boolean;
+  /** Chế độ lặp (SMTC AutoRepeatMode): off | all (List) | one (Track); thiếu = không rõ. */
+  repeat?: "off" | "all" | "one";
 }
 
 /** Mục tiêu tương phản chữ/nền khi tô island theo màu bìa (WCAG AA). */

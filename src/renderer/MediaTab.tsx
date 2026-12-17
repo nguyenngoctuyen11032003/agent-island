@@ -2,12 +2,13 @@ import { useMemo, useRef, useState, type CSSProperties, type WheelEventHandler }
 import { cacheKey } from "../core/lyrics-lrc";
 import type { LyricsSourceInfo, MediaStateExt } from "../core/ent-types";
 import { useArtColor } from "./art";
-import { EmptyState } from "./design";
+import { EmptyState, IconButton } from "./design";
 import { artTheme } from "./ent/contrast";
 import { mediaM5, sendMediaCmd } from "./ent/client";
 import { useMasterPeak, useReducedMotion, useEntSettings } from "./ent/hooks";
 import { useTe } from "./ent/i18n";
 import { controlsFor, seekKeyStep, sessionChips } from "./ent/media-model";
+import { emitLyricsOffset } from "./media-extras/lyrics-view";
 import { LyricsOffsetRow, LyricsSourcesList, PeakWave, SessionSwitcher } from "./ent/MediaParts";
 import { sanitizeSources } from "./ent/sanitize";
 import { useT } from "./i18n";
@@ -37,7 +38,9 @@ const Skip = ({ back }: { back?: boolean }) => (
 );
 
 /** Ghi đè tạm thời phía giao diện (phản hồi ngay khi bấm), hết hiệu lực khi trình phát gửi trạng thái mới hoặc sau 3 s. */
-interface Optimistic { playing?: boolean; pos?: number; setAt: number; baseAt: number }
+interface Optimistic { playing?: boolean; pos?: number; shuffle?: boolean; repeat?: RepeatMode; setAt: number; baseAt: number }
+type RepeatMode = "off" | "all" | "one";
+const NEXT_REPEAT: Record<RepeatMode, RepeatMode> = { off: "all", all: "one", one: "off" };
 
 /** Cài đặt/nguồn tùy chọn cho MediaCard (test hoặc người tích hợp đã có sẵn). Không truyền thì thẻ tự đọc cài đặt "ent" một lần. */
 export interface MediaCardEnt {
@@ -52,7 +55,7 @@ export interface MediaCardEnt {
 /** Trạng thái trống của khối nhạc (ba trạng thái 11.6): ai dựng màn hình nhạc mà chưa có bài thì dùng cái này thay cho khoảng trắng. */
 export function MediaEmpty() {
   const t = useT();
-  return <EmptyState icon="music" title={t("nothingPlaying")} hint={t("media.nothingHint" as never)} />;
+  return <EmptyState icon="music" title={t("nothingPlaying")} hint={t("media.nothingHint")} />;
 }
 
 /**
@@ -84,14 +87,26 @@ export function MediaCard({ m, now, ent, onWheel }: { m: MediaState; now: number
   const pos = Math.max(0, Math.min(m.dur || Infinity, basePos + (playing ? (Math.max(now, Date.now()) - baseAt) / 1000 : 0)));
   const shown = scrub ?? pos;
   const pct = m.dur ? Math.min(100, (shown / m.dur) * 100) : 0;
+  const shuffleOn = live?.shuffle ?? m.shuffle ?? false;
+  const repeatMode: RepeatMode = live?.repeat ?? m.repeat ?? "off";
   const ctl = controlsFor(m.caps, playing, m.dur > 0);
   const chips = sessionChips(m.sessions, m.id);
   const reduced = useReducedMotion();
   const peak = useMasterPeak({ enabled: visualizer && playing, expanded: true });
 
   const cmd = (c: "toggle" | "next" | "prev") => () => {
-    if (c === "toggle") setOpt({ playing: !playing, pos, setAt: Date.now(), baseAt: m.at });
+    if (c === "toggle") setOpt({ playing: !playing, pos, shuffle: shuffleOn, repeat: repeatMode, setAt: Date.now(), baseAt: m.at });
     sendMediaCmd(c);
+  };
+  const toggleShuffle = () => {
+    const on = !shuffleOn;
+    setOpt({ playing, pos, shuffle: on, repeat: repeatMode, setAt: Date.now(), baseAt: m.at });
+    void window.island.invoke("media:shuffle", on);
+  };
+  const cycleRepeat = () => {
+    const mode = NEXT_REPEAT[repeatMode];
+    setOpt({ playing, pos, shuffle: shuffleOn, repeat: mode, setAt: Date.now(), baseAt: m.at });
+    void window.island.invoke("media:repeat", mode);
   };
   // Space phát/tạm dừng ở bất cứ đâu trong thẻ trừ khi đang ở nút/ô nhập (nút tự xử lý Space) và thanh tua (có phím riêng bên dưới).
   const onCardKey = (e: React.KeyboardEvent) => {
@@ -104,7 +119,7 @@ export function MediaCard({ m, now, ent, onWheel }: { m: MediaState; now: number
   const seekTo = (sec: number) => {
     if (!ctl.seek) return;
     const v = Math.max(0, Math.min(m.dur ? m.dur - 0.5 : sec, sec));
-    setOpt({ playing, pos: v, setAt: Date.now(), baseAt: m.at });
+    setOpt({ playing, pos: v, shuffle: shuffleOn, repeat: repeatMode, setAt: Date.now(), baseAt: m.at });
     void window.island.invoke("media:seek", v);
   };
   const secAt = (clientX: number) => { const r = trackRef.current!.getBoundingClientRect(); return Math.max(0, Math.min(1, (clientX - r.left) / r.width)) * m.dur; };
@@ -118,7 +133,7 @@ export function MediaCard({ m, now, ent, onWheel }: { m: MediaState; now: number
   const setOffset = (ms: number) => {
     const prev = offset;
     setOffLocal((o) => ({ ...o, [trackId]: ms }));
-    void Promise.resolve().then(() => mediaM5.lyricsOffset(trackId, ms)).then((ok) => { if (!ok) setOffLocal((o) => ({ ...o, [trackId]: prev })); }, () => setOffLocal((o) => ({ ...o, [trackId]: prev })));
+    void Promise.resolve().then(() => mediaM5.lyricsOffset(trackId, ms)).then((ok) => { if (!ok) setOffLocal((o) => ({ ...o, [trackId]: prev })); else emitLyricsOffset(trackId, ms); }, () => setOffLocal((o) => ({ ...o, [trackId]: prev })));
   };
   const loadSources = () => {
     if (ent?.sources !== undefined || srcLoaded.list) return;
@@ -168,10 +183,16 @@ export function MediaCard({ m, now, ent, onWheel }: { m: MediaState; now: number
       <div className="ctrls">
         {ctl.seek ? <button className="ctl sm" onClick={() => seekTo(pos - 10)} aria-label={t("back10")} title={t("back10")}><Skip back /></button> : <span />}
         {ctl.prev ? <button className="ctl" onClick={cmd("prev")} aria-label={t("prev")} title={t("prev")}><Icon name="prev" size={26} /></button> : <span />}
-        {ctl.toggle ? <button className="ctl main" onClick={cmd("toggle")} aria-label={t("play")} title={t("play")}><Icon name={playing ? "pause" : "play"} size={30} /></button> : <span />}
+        {ctl.toggle ? <button className="ctl main" onClick={cmd("toggle")} aria-label={playing ? t("media.pauseAria") : t("media.playAria")} title={playing ? t("media.pauseAria") : t("media.playAria")}><Icon name={playing ? "pause" : "play"} size={30} /></button> : <span />}
         {ctl.next ? <button className="ctl" onClick={cmd("next")} aria-label={t("next")} title={t("next")}><Icon name="next" size={26} /></button> : <span />}
         {ctl.seek ? <button className="ctl sm" onClick={() => seekTo(pos + 10)} aria-label={t("fwd10")} title={t("fwd10")}><Skip /></button> : <span />}
       </div>
+      {(ctl.shuffle || ctl.repeat) && (
+        <div className="ent-mc-modes" role="group" aria-label={t("media.modes")}>
+          {ctl.shuffle && <IconButton icon="shuffle" label={t("media.shuffle")} active={shuffleOn} onClick={toggleShuffle} />}
+          {ctl.repeat && <IconButton icon={repeatMode === "one" ? "repeat1" : "repeat"} label={t(repeatMode === "one" ? "media.repeatOne" : repeatMode === "all" ? "media.repeatAll" : "media.repeatOff")} active={repeatMode !== "off"} onClick={cycleRepeat} />}
+        </div>
+      )}
       <details className="ent-mc-more" onToggle={(e) => { if ((e.currentTarget as HTMLDetailsElement).open) loadSources(); }}>
         <summary>{te("lyricsMore")}</summary>
         <LyricsOffsetRow valueMs={offset} onChange={setOffset} />
