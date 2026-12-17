@@ -10,14 +10,18 @@ import { ClaudeStreamParser } from "./parse-claude";
  * An toàn: thư mục trung lập, TẮT mọi công cụ (`--tools ""`; chỉ bật WebSearch/WebFetch khi người dùng bật tra web),
  * không nạp MCP (`--strict-mcp-config` không kèm --mcp-config), tắt skill/lệnh gạch chéo, không lưu phiên,
  * AGENT_ISLAND_INTERNAL=1 để hook của Agent Island bỏ qua tiến trình này.
+ * Phòng thủ nhiều lớp: ngoài `--tools ""`, công cụ ghi/chạy lệnh còn bị cấm tường minh (`--disallowedTools`, cờ có trong `claude --help` 2.1.348),
+ * nên dù một bản CLI sau này đổi nghĩa của `--tools` thì Bash/Edit/Write… vẫn bị từ chối.
+ * KHÔNG dùng: --permission-mode, --dangerously-skip-permissions, --add-dir, --mcp-config (xem providers/safety.ts, có test chặn).
  */
+export const CLAUDE_DENY_TOOLS = "Bash,Edit,Write,NotebookEdit,Task,Agent,PowerShell,MultiEdit";
 export interface ClaudeRunCfg { model?: string; effort?: string; system: string; web: boolean }
 
 export function claudeArgs(c: ClaudeRunCfg): string[] {
   const web = "WebSearch,WebFetch";
   const args = ["-p", "--output-format", "stream-json", "--include-partial-messages", "--verbose",
     "--no-session-persistence", "--disable-slash-commands", "--strict-mcp-config",
-    "--tools", c.web ? web : "", "--system-prompt", c.system];
+    "--tools", c.web ? web : "", "--disallowedTools", CLAUDE_DENY_TOOLS, "--system-prompt", c.system];
   if (c.web) args.push("--allowedTools", web);
   if (c.model && isModelId(c.model)) args.push("--model", c.model);
   if (c.effort && (CLAUDE_EFFORTS as readonly string[]).includes(c.effort)) args.push("--effort", c.effort);
@@ -49,7 +53,7 @@ export function createClaudeProvider(ctx: ProviderCtx, deps: CliDeps = {}): Chat
     },
     async *run(req: RunRequest): AsyncIterable<StreamEvent> {
       const s = ctx.settings();
-      const { status, bin } = await det.get();
+      const { status, bin } = await det.getFast();
       if (!bin) { yield { t: "error", code: "not_installed", message: status.error ?? "Chưa cài Claude Code." }; return; }
       if (status.loggedIn === false) { yield { t: "error", code: "not_logged_in", message: "Claude Code chưa đăng nhập.", hint: LOGIN_HINT.claude }; return; }
       yield* streamCli({

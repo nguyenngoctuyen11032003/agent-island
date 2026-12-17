@@ -195,3 +195,16 @@ describe("PermissionBroker: trả lời trùng và race", () => {
     expect(res.body).toBeUndefined();
   });
 });
+
+describe("PermissionBroker: hàng đợi (M6-queue; chi tiết ở tests/permq/)", () => {
+  it("view có expiresAt = createdAt + 590 s, agent theo nguồn; decideBatch chỉ duyệt yêu cầu không nguy hiểm", () => {
+    const b = new PermissionBroker();
+    const r1 = fakeRes(), r2 = fakeRes();
+    const ok = b.add("s", { tool_name: "Bash", tool_input: { command: "npm test" } }, r1 as never);
+    const bad = b.add("s", { tool_name: "Bash", tool_input: { command: "rm -rf /tmp/x" } }, r2 as never);
+    expect(ok.expiresAt).toBe(ok.createdAt + 590_000);
+    expect(ok.agent).toBe("claude");
+    expect(b.decideBatch([ok.id, bad.id], "allow")).toEqual({ done: [ok.id], skipped: [bad.id] });
+    expect(r2.body).toBeUndefined();
+  });
+});

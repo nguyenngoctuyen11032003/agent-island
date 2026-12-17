@@ -27,6 +27,8 @@ export interface AssistantSettings {
   customModels: CustomModelSetting[];
   /** Thay danh sách mặc định của provider (models.ts) nếu có. */
   modelOverrides: Partial<Record<ProviderId, ModelSpecSetting[]>>;
+  /** M6: cho phép đưa tin hộp thư (từng mục do người dùng chọn, không nhạy cảm) vào ngữ cảnh. Mặc định TẮT. */
+  inboxContext: boolean;
 }
 
 const PROVIDERS = ["claude", "codex"] as const;
@@ -66,6 +68,7 @@ export const ASSISTANT_DEFAULTS: AssistantSettings = {
   timeoutSec: 300,
   customModels: [],
   modelOverrides: {},
+  inboxContext: false,
 };
 
 const assistant = defineFragment<AssistantSettings>({
@@ -93,6 +96,7 @@ const assistant = defineFragment<AssistantSettings>({
       timeoutSec: int(r.timeoutSec, 30, 1800, fb.timeoutSec),
       customModels: custom,
       modelOverrides: overrides,
+      inboxContext: r.inboxContext === true ? true : "inboxContext" in r ? false : fb.inboxContext,
     };
   },
   dataNotice: {

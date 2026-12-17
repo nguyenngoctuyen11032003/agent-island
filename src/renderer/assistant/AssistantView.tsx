@@ -17,6 +17,8 @@ import { pickAuto, type AutoPick } from "./auto-model";
 import { chatReducer, initialChat, lastUser, modelChangeIds, type ChatAct, type UiMessage } from "./chat-state";
 import { Composer, type ComposerHandle } from "./Composer";
 import { Drawer } from "./Drawer";
+import { Outgoing } from "./OutgoingRow";
+import { toChoice } from "./outgoing-model";
 import type { ErrorAction } from "./errors";
 import { fmt, useFrameBatch, useOnline, usePrefs, useProviders } from "./hooks";
 import { orbAction, routeProblem, routeTranscript, type MicMode } from "./live-mic";
@@ -48,6 +50,10 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
   const [draft, setDraft] = useState<ModelChoice>(prefs.model);
   const [confirm, setConfirm] = useState<{ q: string; opts: ChatSendOptions; from: ProviderId; to: ProviderId } | null>(null);
   const [failed, setFailed] = useState<ProviderId | undefined>();
+  // "Sẽ gửi": mục hộp thư được chọn CHO LƯỢT NÀY (không nhớ lại; mặc định không có mục nào).
+  const [inboxPick, setInboxPick] = useState<string[]>([]);
+  const choiceRef = useRef(toChoice(prefs.ctx, inboxPick));
+  choiceRef.current = toChoice(prefs.ctx, inboxPick);
   const [cli, setCli] = useState<{ found: boolean } | null>(null);
   const [jump, setJump] = useState(false);
   // giọng nói
@@ -241,7 +247,8 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
     stick.current = true; setJump(false);
     speakRef.current = mode === "voice" || !!settings.speak;
     dispatch({ type: "waiting" });
-    const r = await io.send(live$.current.convId, q, mode, opts);
+    const r = await io.send(live$.current.convId, q, mode, { ...opts, context: choiceRef.current });
+    setInboxPick([]);
     if (!r.ok) { dispatch({ type: "sendFailed" }); setToast(r.message || t("assistant.sendFailed")); }
   }, [settings.speak, setToast, t]);
 
@@ -261,7 +268,8 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
     if (!convId || !q || live$.current.busy) return;
     stick.current = true;
     dispatch({ type: "waiting" });
-    const r = await io.regenerate(convId, opts);
+    const r = await io.regenerate(convId, { ...opts, context: choiceRef.current });
+    setInboxPick([]);
     if (r.ok) return;
     dispatch({ type: "sendFailed" });
     // Kênh chat:regenerate chưa có (Agent A chưa xong): gửi lại như một tin mới thay vì báo lỗi thô.
@@ -527,6 +535,7 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
               <button type="button" className="aix-link" onClick={() => setPicker(true)}>{t("assistant.override")}</button>
             </div>
           )}
+          <Outgoing convId={st.convId} text={text} ctx={prefs.ctx} onCtx={(c) => updatePrefs((p) => ({ ...p, ctx: c }))} inboxPick={inboxPick} onInboxPick={setInboxPick} disabled={busy || !online} />
           <Composer ref={composerRef} text={text} setText={(s) => { setText(s); if (confirm) setConfirm(null); }} onSubmit={submit} onStop={stop} busy={busy} stopping={st.status === "stopping"}
             dictating={dictating} micState={mic.state} micLevel={mic.level} onDictate={toggleDictate} onLive={() => setLive(true)} grab={grab} maxH={140} />
         </div>

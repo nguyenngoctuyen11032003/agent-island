@@ -176,7 +176,7 @@ export const PERM_CHANNELS = [
 export const REMOTE_CHANNELS = ["list", "create", "revoke", "script", "status"] as const;
 
 /** `agentx:*` — trải nghiệm phiên. */
-export const AGENTX_CHANNELS = ["insights", "pin", "rename", "hideOld", "dismissInsight"] as const;
+export const AGENTX_CHANNELS = ["insights", "pin", "rename", "hideOld", "dismissInsight", "setView"] as const;
 
 // ---------------------------------------------------------------- Môi trường từ xa (10.4)
 
@@ -251,6 +251,8 @@ export interface AgentsSettings {
   };
   remote: { enabled: boolean; wslMode: "auto" | "mirrored" | "nat" };
   adapters: Record<AgentId, boolean>;
+  /** Điện thoại: cho phép duyệt lệnh NGUY HIỂM bằng hai bước. Mặc định TẮT cho tới khi có ghép đôi thiết bị (M7). */
+  phone: { allowDanger: boolean };
 }
 
 export const DEFAULT_AGENTS_SETTINGS: AgentsSettings = {
@@ -261,6 +263,7 @@ export const DEFAULT_AGENTS_SETTINGS: AgentsSettings = {
   sessions: { pinned: [], aliases: {}, groupByProject: true, hideOlderHours: 0, onlyNeedsMe: false },
   remote: { enabled: false, wslMode: "auto" },
   adapters: { claude: true, codex: true, gemini: false, cursor: false, copilot: false, opencode: false, aider: false },
+  phone: { allowDanger: false },
 };
 
 // ---------------------------------------------------------------- Chuyển tiếp qua phong bì hook

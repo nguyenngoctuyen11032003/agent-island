@@ -1,3 +1,4 @@
+import { DEFAULT_CTX, type CtxPrefs } from "./outgoing-model";
 import { isProvider, isValidModelId, type ModelChoice, type ModelRef } from "./models";
 
 /** Sở thích chỉ thuộc giao diện Trợ lý (lưu localStorage, dùng chung island + Cài đặt cùng origin). */
@@ -12,10 +13,12 @@ export interface AssistantPrefs {
   custom: ModelRef[];
   /** Model theo hội thoại (dự phòng khi chat:set-model chưa có ở main). */
   conv: Record<string, ModelRef>;
+  /** Nguồn ngữ cảnh gửi kèm câu hỏi (công tắc hàng "Sẽ gửi"). Mặc định bật như trước; hộp thư không nằm ở đây (chọn tay từng lượt). */
+  ctx: CtxPrefs;
 }
 
 export const PREFS_KEY = "agent-island.assistant.prefs.v1";
-export const DEFAULT_PREFS: AssistantPrefs = { model: "auto", auto: true, showCost: false, pins: [], custom: [], conv: {} };
+export const DEFAULT_PREFS: AssistantPrefs = { model: "auto", auto: true, showCost: false, pins: [], custom: [], conv: {}, ctx: { ...DEFAULT_CTX } };
 const MAX_CONV = 300;
 
 function ref(v: unknown): ModelRef | null {
@@ -36,7 +39,9 @@ export function parsePrefs(raw: string | null): AssistantPrefs {
   if (o.conv && typeof o.conv === "object") {
     for (const [k, v] of Object.entries(o.conv as Record<string, unknown>).slice(-MAX_CONV)) { const r = ref(v); if (r && k.length <= 100) conv[k] = r; }
   }
-  return { model, ...(effort ? { effort } : {}), auto: o.auto !== false, showCost: o.showCost === true, pins, custom, conv };
+  const c = o.ctx && typeof o.ctx === "object" ? (o.ctx as Record<string, unknown>) : {};
+  const ctx: CtxPrefs = { agents: c.agents !== false, calendar: c.calendar !== false };
+  return { model, ...(effort ? { effort } : {}), auto: o.auto !== false, showCost: o.showCost === true, pins, custom, conv, ctx };
 }
 
 export function loadPrefs(): AssistantPrefs {

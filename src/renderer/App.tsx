@@ -7,6 +7,7 @@ import { useNow, useSnapshot } from "./useSnapshot";
 import { Expanded, type View } from "./Expanded";
 import { findTab } from "./tabs-registry";
 import { AgentNotice, GenericNotice } from "./Notice";
+import { permDefaults } from "./permq/defaults";
 import { Pill } from "./Pill";
 import { InboxBadge } from "./InboxTab";
 import { ProfileBadge } from "./profiles/ProfileBadge";
@@ -243,7 +244,8 @@ export function App() {
   const sessionOf = (id?: string) => snap?.sessions.find((s) => s.id === id);
   const primary = arb?.primary;
   const agentSession = primary?.moduleId === "agents" ? sessionOf((primary.data as { sessionId?: string } | undefined)?.sessionId) : undefined;
-  const perms = (snap?.permissions ?? []).filter((p) => p.sessionId === agentSession?.id);
+  // M6: hàng đợi thấy MỌI yêu cầu (mọi phiên), không chỉ của phiên đang nổi: yêu cầu cũ không bị chôn dưới yêu cầu mới.
+  const perms = agentSession ? (snap?.permissions ?? []) : [];
   const peek = peekOf(primary);
 
   // Kích thước theo ba trạng thái.
@@ -289,7 +291,7 @@ export function App() {
               {mode === "pill" && snap.profile?.policy.display === "edge-reveal" && (snap.data.media || snap.profile.hiddenCount > 0) && <MovieEdge media={snap.data.media as never} hiddenCount={snap.profile.hiddenCount} onOpenInbox={openFromClick} />}
               {mode === "pill" && snap.settings.modules.chips === true && ((snap.data.chips as unknown[] | undefined)?.length ?? 0) > 0 && <ProgressChips variant="pill" />}
               {mode === "notice" && primary && (agentSession
-                ? <AgentNotice session={agentSession} now={now} perms={perms} onOpen={openFromClick} />
+                ? <AgentNotice session={agentSession} now={now} perms={perms} onOpen={openFromClick} sessions={snap?.sessions} defaults={snap ? permDefaults(snap) : undefined} />
                 : peek
                   ? <div className="notice" onClick={openFromClick}><div className="notice-row"><PeekView data={peek} /></div></div>
                   : reminderOf(primary)

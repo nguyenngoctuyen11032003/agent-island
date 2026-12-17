@@ -13,10 +13,35 @@ export type IslandAction =
   | { type: "open"; query: string }
   | { type: "search"; query: string };
 
+/**
+ * Chính sách từng loại hành động. `Record` đầy đủ + `confirm: true` (kiểu literal) nên thêm một loại hành động mới mà QUÊN
+ * khai báo ở đây là lỗi biên dịch, và không thể đặt "tự chạy". Mọi hành động đều phải qua thẻ xác nhận trên island.
+ * `external`: tác động ra ngoài island (mở app/tệp, mở trình duyệt, khởi chạy agent). Các hành động gửi tin / tạo sự kiện / gửi email
+ * (nếu sau này có) phải là loại `external`, chỉ là NHÁP có nút xác nhận, và `describeAction` phải hiện đủ nội dung nháp.
+ */
+export type ActionEffect = "local" | "external";
+export const ACTION_POLICY: Record<IslandAction["type"], { effect: ActionEffect; confirm: true }> = {
+  remind: { effect: "local", confirm: true },
+  ask: { effect: "local", confirm: true },
+  timer: { effect: "local", confirm: true },
+  note: { effect: "local", confirm: true },
+  agent: { effect: "external", confirm: true },
+  open: { effect: "external", confirm: true },
+  search: { effect: "external", confirm: true },
+};
+/** Luôn true: không có hành động nào được chạy mà thiếu xác nhận của người dùng. */
+export const requiresConfirmation = (a: IslandAction): true => ACTION_POLICY[a.type].confirm;
+export const hasExternalEffect = (a: IslandAction): boolean => ACTION_POLICY[a.type].effect === "external";
+
 const FENCE = /```island-action\s*([\s\S]*?)```/g;
 const MAX_TEXT = 300;
 
-const clean = (v: unknown, max = MAX_TEXT) => String(v ?? "").replace(/[\u0000-\u001f]+/g, " ").trim().slice(0, max);
+/**
+ * Làm sạch văn bản đề xuất: bỏ ký tự điều khiển (xuống dòng → khoảng trắng) và ký tự định dạng vô hình / đảo chiều chữ
+ * (U+200B–U+200F, U+202A–U+202E, U+2060–U+2064, U+2066–U+2069, U+FEFF): thẻ xác nhận phải hiện ĐÚNG những gì sẽ chạy, không để nội dung
+ * bị che hoặc đảo thứ tự hiển thị.
+ */
+const clean = (v: unknown, max = MAX_TEXT) => String(v ?? "").replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/g, "").trim().slice(0, max);
 
 /** Kiểm tra một đề xuất thô (từ mô hình hoặc từ renderer). Trả null nếu không hợp lệ. */
 export function validateAction(raw: unknown, now = Date.now()): IslandAction | null {

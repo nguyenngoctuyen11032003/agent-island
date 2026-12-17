@@ -81,6 +81,50 @@ describe("reducer: thuộc tính (property test tự viết)", () => {
   });
 });
 
+describe("lệnh đang chạy (M6-queue)", () => {
+  /** Chuỗi ngẫu nhiên dày đặc (vượt 200 mục) có tool_end ngẫu nhiên; một lệnh dài mở từ đầu không bao giờ đóng. */
+  function longRun(seed: number) {
+    const r = rng(seed);
+    let s: Session | undefined = reduce(undefined, { sessionId: "p", type: "prompt", ts: 1_000, source: "cli" });
+    s = reduce(s, { sessionId: "p", type: "tool_start", ts: 1_001, source: "cli", toolName: "Bash", toolUseId: "LONG" });
+    let ts = 2_000;
+    const n = 150 + Math.floor(r() * 250);
+    for (let i = 0; i < n; i++) {
+      ts += 1 + Math.floor(r() * 50);
+      const agentId = r() < 0.5 ? "sub" : undefined;
+      s = reduce(s, { sessionId: "p", type: "tool_start", ts, source: "cli", toolName: "Read", toolUseId: `r${i}`, agentId });
+      if (r() < 0.9) { ts += 1; s = reduce(s, { sessionId: "p", type: "tool_end", ts, source: "cli", toolName: "Read", toolUseId: `r${i}`, agentId, ok: true }); }
+    }
+    return { s: s!, last: ts };
+  }
+
+  it("mục 'đang chạy' của lệnh dài không bao giờ bị cắt khỏi timeline, dù có hàng trăm sự kiện khác", () => {
+    for (let seed = 1; seed <= 150; seed++) {
+      const { s } = longRun(seed);
+      expect(s.timeline.length, `seed ${seed}`).toBeLessThanOrEqual(200);
+      expect(s.timeline.find((t) => t.toolUseId === "LONG")?.open, `seed ${seed}`).toBe(true);
+    }
+  }, 30_000);
+
+  it("PID còn sống + còn mục mở: không bao giờ stale dù im lặng cả ngày", () => {
+    for (let seed = 1; seed <= 150; seed++) {
+      const { s, last } = longRun(seed);
+      for (const dt of [STALE_MS * 2, 3600_000, 24 * 3600_000]) expect(tick(s, { now: last + dt, staleMs: STALE_MS, pidAlive: true }).state, `seed ${seed}`).toBe("running");
+    }
+  }, 30_000);
+
+  it("PostToolUse của lệnh dài đến muộn: trở lại bình thường (đóng đúng mục, ngưỡng thường áp dụng lại)", () => {
+    for (let seed = 1; seed <= 100; seed++) {
+      const { s, last } = longRun(seed);
+      let n = reduce(s, { sessionId: "p", type: "tool_end", ts: last + 60 * 60_000, source: "cli", toolName: "Bash", toolUseId: "LONG", ok: true });
+      expect(n.timeline.find((t) => t.toolUseId === "LONG")?.open, `seed ${seed}`).toBe(false);
+      n = tick(n, { now: last + 60 * 60_000 + STALE_MS + 1, staleMs: STALE_MS, pidAlive: true });
+      // còn mục mở khác (tool_start ngẫu nhiên không có tool_end)? thì vẫn running; hết mục mở thì stale theo ngưỡng thường
+      expect(n.state, `seed ${seed}`).toBe(n.timeline.some((t) => t.open) ? "running" : "stale");
+    }
+  }, 30_000);
+});
+
 describe("đồng hồ lệch", () => {
   it("hook gửi ts ở tương lai xa: chuẩn hóa về giờ hiện tại, không đóng băng phiên", () => {
     const now = Date.now();

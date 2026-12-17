@@ -3,11 +3,12 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { dataDir } from "../main/paths";
 import type { FocusResult, FocusTarget } from "./index";
+import { MESSAGES, parseWindowDump, pickWindow } from "./window-pick";
 
 /**
- * Best-effort: đi ngược chuỗi tiến trình cha của PID Claude để tìm cửa sổ cấp cao nhất có tiêu đề
- * (Windows Terminal, conhost, Code.exe...). Với VS Code, nếu cùng một Code.exe có nhiều cửa sổ
- * thì chọn cửa sổ có tiêu đề chứa tên project.
+ * Phần gọi Win32 (mỏng): tiến trình PowerShell sống lâu trả danh sách cửa sổ + chuỗi tiến trình cha (một dòng JSON thuần ASCII)
+ * và đưa một cửa sổ lên trước (khôi phục nếu đang thu nhỏ). MỌI quyết định chọn cửa sổ nằm ở window-pick.ts (thuần, có test).
+ * Giao thức một dòng vào/một dòng ra: "list<TAB>pid" → JSON; "raise<TAB>hwnd" → ok | fail | gone; "ping" → pong.
  */
 const SCRIPT = String.raw`
 Add-Type @"
@@ -16,16 +17,20 @@ public static class W {
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c);
   [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
   [DllImport("user32.dll")] public static extern int GetWindowTextLength(IntPtr h);
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
   [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] public static extern IntPtr MonitorFromWindow(IntPtr h, uint f);
   [DllImport("user32.dll")] public static extern bool BringWindowToTop(IntPtr h);
   [DllImport("user32.dll")] public static extern bool AttachThreadInput(uint a, uint b, bool f);
   [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
   [DllImport("kernel32.dll")] public static extern uint GetCurrentThreadId();
-  // Vượt foreground lock: nhấn/nhả Alt, rồi AttachThreadInput nếu vẫn bị chặn.
+  [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint a, bool i, uint pid);
+  [DllImport("kernel32.dll", CharSet=CharSet.Unicode)] static extern bool QueryFullProcessImageName(IntPtr h, uint f, StringBuilder s, ref uint n);
+  // Vượt foreground lock: nhấn/nhả Alt, rồi AttachThreadInput nếu vẫn bị chặn. Cửa sổ thu nhỏ được khôi phục (SW_RESTORE) trước.
   public static bool Raise(IntPtr h) {
     if (IsIconic(h)) ShowWindow(h, 9);
     keybd_event(0x12, 0, 0, UIntPtr.Zero); keybd_event(0x12, 0, 2, UIntPtr.Zero);
@@ -37,57 +42,70 @@ public static class W {
     finally { if (att) AttachThreadInput(me, fg, false); }
     return GetForegroundWindow() == h;
   }
-  // Chuỗi tiến trình cha bằng Toolhelp32 (vài ms), thay cho Get-CimInstance từng cấp (~100 ms mỗi cấp).
+  public static string RaiseH(long h) { var p = new IntPtr(h); if (!IsWindow(p)) return "gone"; return Raise(p) ? "ok" : "fail"; }
   [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)] struct PE { public uint dwSize, cntUsage, th32ProcessID; public IntPtr th32DefaultHeapID; public uint th32ModuleID, cntThreads, th32ParentProcessID; public int pcPriClassBase; public uint dwFlags; [MarshalAs(UnmanagedType.ByValTStr, SizeConst=260)] public string szExeFile; }
   [DllImport("kernel32.dll", SetLastError=true)] static extern IntPtr CreateToolhelp32Snapshot(uint f, uint p);
   [DllImport("kernel32.dll", CharSet=CharSet.Unicode)] static extern bool Process32FirstW(IntPtr s, ref PE e);
   [DllImport("kernel32.dll", CharSet=CharSet.Unicode)] static extern bool Process32NextW(IntPtr s, ref PE e);
   [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
-  public static List<int> Chain(int pid) {
+  // Chuỗi tiến trình cha bằng Toolhelp32 (vài ms). alive = PID còn trong bảng tiến trình.
+  static List<int> Chain(int pid, out bool alive) {
     var par = new Dictionary<int,int>();
     IntPtr s = CreateToolhelp32Snapshot(2, 0);
     var e = new PE(); e.dwSize = (uint)Marshal.SizeOf(typeof(PE));
     if (Process32FirstW(s, ref e)) { do { par[(int)e.th32ProcessID] = (int)e.th32ParentProcessID; } while (Process32NextW(s, ref e)); }
     CloseHandle(s);
+    alive = pid > 0 && par.ContainsKey(pid);
     var r = new List<int>(); int cur = pid;
     for (int g = 0; cur > 0 && g < 12; g++) { r.Add(cur); int p; if (!par.TryGetValue(cur, out p) || p == cur) break; cur = p; }
     return r;
   }
+  static string J(string s) {
+    var sb = new StringBuilder("\""); 
+    foreach (char c in s) { if (c == '"' || c == '\\') sb.Append('\\').Append(c); else if (c < 32 || c > 126) sb.Append("\\u").Append(((int)c).ToString("x4")); else sb.Append(c); }
+    return sb.Append('"').ToString();
+  }
+  static string Exe(int pid, Dictionary<int,string> cache) {
+    string v; if (cache.TryGetValue(pid, out v)) return v;
+    v = "";
+    IntPtr h = OpenProcess(0x1000, false, (uint)pid);
+    if (h != IntPtr.Zero) {
+      try { var sb = new StringBuilder(520); uint n = (uint)sb.Capacity; if (QueryFullProcessImageName(h, 0, sb, ref n)) { var p = sb.ToString(); int k = p.LastIndexOf('\\'); v = (k >= 0 ? p.Substring(k + 1) : p).ToLowerInvariant(); } }
+      finally { CloseHandle(h); }
+    }
+    cache[pid] = v; return v;
+  }
   delegate bool EnumProc(IntPtr h, IntPtr l);
   [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc p, IntPtr l);
-  public static List<object[]> All() {
-    var r = new List<object[]>();
+  // Một dòng JSON thuần ASCII: {"alive":bool,"chain":[...],"wins":[{h,p,t,e,m,z,d}]}. EnumWindows trả theo thứ tự z (trên cùng trước).
+  public static string Dump(int pid) {
+    bool alive; var chain = Chain(pid, out alive);
+    var sb = new StringBuilder("{\"alive\":" + (alive ? "true" : "false") + ",\"chain\":[" + string.Join(",", chain) + "],\"wins\":[");
+    var cache = new Dictionary<int,string>(); int z = 0; bool first = true;
     EnumWindows((h, l) => {
       if (!IsWindowVisible(h)) return true;
       int n = GetWindowTextLength(h); if (n == 0) return true;
-      var sb = new StringBuilder(n + 1); GetWindowText(h, sb, sb.Capacity);
-      uint pid; GetWindowThreadProcessId(h, out pid);
-      r.Add(new object[] { h, (int)pid, sb.ToString() }); return true; }, IntPtr.Zero);
-    return r;
+      var t = new StringBuilder(n + 1); GetWindowText(h, t, t.Capacity);
+      uint wp; GetWindowThreadProcessId(h, out wp);
+      if (!first) sb.Append(','); first = false;
+      sb.Append("{\"h\":" + h.ToInt64() + ",\"p\":" + wp + ",\"t\":" + J(t.ToString()) + ",\"e\":" + J(Exe((int)wp, cache)) + ",\"m\":" + (IsIconic(h) ? 1 : 0) + ",\"z\":" + (z++) + ",\"d\":" + MonitorFromWindow(h, 2).ToInt64() + "}");
+      return true; }, IntPtr.Zero);
+    return sb.Append("]}").ToString();
   }
 }
 "@
-function Focus([int]$ProcId, [string]$Project, [int]$Vscode) {
-  $wins = [W]::All()
-  if ($Vscode -eq 1) {
-    $c = $wins | Where-Object { $_[2] -like "*$Project*" -and $_[2] -like "*Visual Studio Code*" } | Select-Object -First 1
-    if ($c) { if ([W]::Raise($c[0])) { return "ok:vscode" } else { return "fail" } }
-  }
-  foreach ($id in [W]::Chain($ProcId)) {
-    $c = $wins | Where-Object { $_[1] -eq $id } | Select-Object -First 1
-    if ($c) { if ([W]::Raise($c[0])) { return "ok:" + $c[2] } else { return "fail" } }
-  }
-  if ($Vscode -eq 1) {
-    $c = $wins | Where-Object { $_[2] -like "*Visual Studio Code*" } | Select-Object -First 1
-    if ($c) { if ([W]::Raise($c[0])) { return "ok:vscode-any" } else { return "fail" } }
-  }
-  return "none"
-}
-# Tiến trình chạy sẵn: mỗi dòng vào là một yêu cầu "pid<TAB>vscode<TAB>project", trả một dòng kết quả.
+# Tiến trình chạy sẵn: mỗi dòng vào là một yêu cầu, trả đúng một dòng.
 [Console]::Out.WriteLine("ready")
 while ($null -ne ($line = [Console]::In.ReadLine())) {
-  $a = $line.Split([char]9, 3)
-  try { $r = Focus ([int]$a[0]) ($a[2]) ([int]$a[1]) } catch { $r = "fail" }
+  $a = $line.Split([char]9, 2)
+  try {
+    switch ($a[0]) {
+      "list" { $r = [W]::Dump([int]$a[1]) }
+      "raise" { $r = [W]::RaiseH([long]$a[1]) }
+      "ping" { $r = "pong" }
+      default { $r = "error" }
+    }
+  } catch { $r = "error" }
   [Console]::Out.WriteLine($r)
 }
 `;
@@ -131,24 +149,36 @@ function getWorker(): ChildProcessWithoutNullStreams {
 
 /** Khởi động sẵn tiến trình focus (gọi lúc app rảnh) để lần bấm đầu tiên cũng nhanh. */
 export function prewarmFocus(): void {
-  try { const w = getWorker(); queue.push(() => {}); w.stdin.write("0\t0\t\n"); } catch { /* bỏ qua */ }
+  try { const w = getWorker(); queue.push(() => {}); w.stdin.write("ping\n"); } catch { /* bỏ qua */ }
 }
 export function stopFocusWorker(): void { worker?.kill(); worker = null; }
 
-export function focusWindow(t: FocusTarget): Promise<FocusResult> {
+/** Gửi một yêu cầu một dòng, nhận một dòng; null = quá hạn / tiến trình chết (và tiến trình bị dừng để lần sau dựng lại). */
+function ask(line: string, ms = 8000): Promise<string | null> {
   return new Promise((resolve) => {
-    if (!t.pid && !t.vscode) return resolve({ ok: false, message: "Không biết tiến trình của phiên này" });
     let w: ChildProcessWithoutNullStreams;
-    try { w = getWorker(); } catch { return resolve({ ok: false, message: "Không thể focus cửa sổ" }); }
-    const timer = setTimeout(() => { const i = queue.indexOf(done); if (i >= 0) queue.splice(i, 1); stopFocusWorker(); resolve({ ok: false, message: "Không thể focus cửa sổ" }); }, 8000);
-    function done(line: string | null) {
-      clearTimeout(timer);
-      // "fail": thấy cửa sổ nhưng Windows chặn đưa lên trước; "none": không thấy.
-      resolve(line?.startsWith("ok:") ? { ok: true, message: "" }
-        : line === "fail" ? { ok: false, message: "Windows chặn đưa cửa sổ lên trên; hãy bấm vào cửa sổ terminal" }
-        : { ok: false, message: "Không tìm thấy cửa sổ của phiên này" });
-    }
+    try { w = getWorker(); } catch { return resolve(null); }
+    const timer = setTimeout(() => { const i = queue.indexOf(done); if (i >= 0) queue.splice(i, 1); stopFocusWorker(); resolve(null); }, ms);
+    function done(r: string | null) { clearTimeout(timer); resolve(r); }
     queue.push(done);
-    w.stdin.write(`${Math.trunc(t.pid ?? 0)}\t${t.vscode ? 1 : 0}\t${t.projectName.replace(/[\t\r\n]/g, " ")}\n`);
+    w.stdin.write(line + "\n");
   });
+}
+
+export async function focusWindow(t: FocusTarget): Promise<FocusResult> {
+  const remote = !!t.envLabel;
+  const pid = !remote && Number.isInteger(t.pid) && (t.pid as number) > 0 ? (t.pid as number) : 0;
+  const dump = parseWindowDump(await ask(`list\t${pid}`));
+  if (!dump) return { ok: false, message: "Không thể focus cửa sổ", reason: "error" };
+  const pick = pickWindow({
+    windows: dump.windows, chain: remote ? [] : dump.chain, alive: pid ? dump.alive : undefined, ...(pid ? { pid } : {}),
+    projectName: t.projectName, vscode: t.vscode, ...(t.title ? { sessionTitle: t.title } : {}), ...(t.envLabel ? { envLabel: t.envLabel } : {}),
+  });
+  if (!pick.ok) return { ok: false, message: pick.message, reason: pick.reason };
+  const r = await ask(`raise\t${pick.win.hwnd}`);
+  // "gone": cửa sổ đóng giữa lúc liệt kê và lúc đưa lên; "fail": thấy cửa sổ nhưng Windows chặn đưa lên trước.
+  if (r === "ok") return pick.ambiguous ? { ok: true, message: MESSAGES.ambiguous, reason: "ambiguous" } : { ok: true, message: "" };
+  if (r === "gone") return { ok: false, message: MESSAGES.closed, reason: "closed" };
+  if (r === "fail") return { ok: false, message: MESSAGES.blocked, reason: "blocked" };
+  return { ok: false, message: "Không thể focus cửa sổ", reason: "error" };
 }

@@ -9,6 +9,8 @@ import { VOICE_DIR } from "../modules/voice";
 import { safeSend } from "../integrate";
 import { chatStore, ctx, inTempDir, launcherIndex, mods, store } from "./context";
 import { findOnPc, runAction } from "./actions";
+import { getInbox } from "../modules/inbox";
+import { setInboxContextSource } from "../chat-context";
 import { pushState } from "./snapshot";
 
 /** Giọng đọc tiếng Việt offline (Piper). Sự kiện đi chung kênh voice:event, type "tts"; trạng thái sẵn sàng đi kèm snapshot. */
@@ -52,6 +54,7 @@ export function registerAssistantIpc() {
   const chat = new ChatController({
     store: chatStore, emit: (ev) => safeSend(ctx.island, "chat:event", ev), runAction,
     converse: (o) => assistantMod.converse(o),
+    outgoing: (o) => assistantMod.preview(o),
     projects: () => [...new Set(store.all().filter((s) => !/assistant-cwd/i.test(s.cwd ?? "") && !inTempDir(s.cwd) && !ctx.settings.hiddenProjects.includes(s.projectName)).map((s) => s.projectName))].slice(0, 30),
     preview: (a) => {
       if (a.type === "agent") return a.project ? (resolveProject(a.project, store.all()) ? `Dự án: ${a.project}` : "Không tìm thấy dự án này") : undefined;
@@ -63,6 +66,18 @@ export function registerAssistantIpc() {
     },
   });
   registerChatIpc(chat, chatStore, (u) => void shell.openExternal(u));
+  // M6: "Sẽ gửi: …" (cùng hàm ghép với lượt gửi thật) và quyền hạn thực sự của CLI trợ lý.
+  h("chat:preview", (_e, convId: unknown, text: unknown, context: unknown) => chat.preview(typeof convId === "string" ? convId.slice(0, 200) : null, typeof text === "string" ? text.slice(0, 8000) : "", context));
+  h("chat:safety", () => assistantMod.safety());
+  // Tin hộp thư chỉ vào ngữ cảnh khi người dùng bật `assistant.inboxContext` VÀ chọn từng mục; tin nhạy cảm không bao giờ vào.
+  setInboxContextSource({
+    list: () => (getInbox()?.list({ filter: "all", limit: 20 }).items ?? []).map((i) => ({ id: i.id, label: `${i.sourceLabel}: ${i.sensitive ? "Tin mới" : (i.title || "Tin mới")}`.slice(0, 80), sensitive: i.sensitive })),
+    read: (ids) => {
+      const items = getInbox()?.list({ filter: "all", limit: 50 }).items ?? [];
+      return ids.map((id) => items.find((i) => i.id === id)).filter((i): i is NonNullable<typeof i> => !!i && !i.sensitive)
+        .map((i) => ({ id: i.id, label: i.title, text: `${i.senderName ?? ""}\n${i.title}\n${i.preview}`.trim() }));
+    },
+  });
   h("schedule:remove", (_e, id: number) => scheduleMod.remove(id));
   h("schedule:dismiss", (_e, id: number, firedAt: number) => scheduleMod.dismiss(id, firedAt));
   h("app:icons", () => appIcons());

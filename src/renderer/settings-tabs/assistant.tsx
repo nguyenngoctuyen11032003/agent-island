@@ -4,6 +4,7 @@ import { fmt, usePrefs } from "../assistant/hooks";
 import { LOGIN_CMD } from "../assistant/errors";
 import { mergeCustom, modelKey, providerState, togglePin, type ModelChoice } from "../assistant/models";
 import { ProviderIcon, StatusDot } from "../assistant/ProviderIcon";
+import { SafetyPanel } from "../assistant/SafetyPanel";
 import * as io from "../assistant/transport";
 import { Group, Num, Row, TextIn, Toggle } from "../settings-ui";
 import type { SettingsTabDef, SettingsTabProps } from "./types";
@@ -97,6 +98,10 @@ function AssistantSettings({ settings, t, setFeature, setMsg }: SettingsTabProps
       <Row title={t("assistant.s_timeout")} desc={has("timeoutSec") ? t("assistant.s_timeoutDesc") : t("assistant.s_needProvider")}>
         {has("timeoutSec") ? <Num v={Number(feat.timeoutSec) || 300} min={30} max={1800} unit={t("assistant.s_seconds")} set={(n) => void setFeature("assistant", { timeoutSec: n })} /> : <input disabled value="—" aria-label={t("assistant.s_timeout")} readOnly />}
       </Row>
+      <Row title={t("assistant.s_inboxCtx")} desc={has("inboxContext") ? t("assistant.s_inboxCtxDesc") : t("assistant.s_needProvider")}>
+        <Toggle on={feat.inboxContext === true} onChange={(v) => void setFeature("assistant", { inboxContext: v })} label="inboxContext" />
+      </Row>
+      <SafetyPanel />
       <Row title={t("assistant.s_clear")} desc={t("assistant.s_clearDesc")}>
         <button type="button" className={arm ? "danger" : ""} onClick={() => void clearHistory()}>{arm ? t("assistant.s_clearSure") : t("assistant.s_clearBtn")}</button>
       </Row>

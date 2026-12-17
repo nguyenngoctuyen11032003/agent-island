@@ -1,7 +1,7 @@
 import { app, BrowserWindow, globalShortcut, ipcMain, powerMonitor, screen, session, Tray } from "electron";
-import { copyFileSync, existsSync, mkdirSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { codexPermissionExtras } from "../adapters/codex";
+import { adapterFor } from "../adapters/registry";
 import { isDesktopAppRunning } from "../adapters/desktop";
 import { claudeUsage, contextOf } from "../core/usage";
 import { prewarmFocus, stopFocus } from "../platform";
@@ -20,16 +20,22 @@ import { handleSecondInstance } from "./single-instance";
 import { attachRendererRecovery } from "./crash-recovery";
 import { createFullscreenWatch } from "./modules/fullscreen-watch";
 import { inboxTap } from "./modules/inbox";
-import { alive, applyCodexExtras, cleanArgv, codexResponse, safeSend } from "./integrate";
+import { alive, applyCodexExtras, cleanArgv, safeSend } from "./integrate";
 import { isPowerSaving, onPowerSaving } from "./power";
 import { stopWindowsShare } from "./share-windows";
-import { broker, chatStore, contextBySession, ctx, dnd, launcherIndex, log, modOn, mods, phone, settingsListeners, shelf, store, usageTracker } from "./app/context";
+import { broker, chatStore, contextAtBySession, contextBySession, ctx, dnd, launcherIndex, log, modOn, mods, phone, settingsListeners, shelf, store, usageTracker } from "./app/context";
 import { initModules } from "./app/modules";
 import { applyEnvelope, pushState } from "./app/snapshot";
+import { agentsSettings, hub, initAgentsHub } from "./app/agents-hub";
+import { createRemoteService } from "./remote/service";
+import { createEnvStore } from "./remote/env-store";
+import type { ServerHandlers } from "./server";
+import type { RemoteEnv } from "../core/agent-types";
+import { decisionOutput } from "../core/permission-info";
 import { buildMenu, createTrayIcon } from "./app/tray";
 import { hookJsSource, openSettings, rendererUrl } from "./app/windows";
 import { registerHotkeys } from "./app/hotkeys";
-import { sanitize, syncBackground } from "./app/settings-apply";
+import { applySettings, sanitize, syncBackground } from "./app/settings-apply";
 import { endDeadCodexSessions, enrich } from "./app/enrich";
 import { registerCoreIpc } from "./app/ipc-core";
 import { registerAssistantIpc } from "./app/ipc-assistant";
@@ -80,6 +86,7 @@ async function boot() {
     for (const s of store.all()) {
       const was = before.get(s.id)?.state;
       if (!before.has(s.id) || was === s.state) continue;
+      if (s.state === "ended") hub.perm?.engine.endSession(s.id); // quy tắc "hết phiên" chấm dứt cùng phiên
       // Hộp thư ghi mọi chuyển trạng thái (kể cả khi DND), trừ "Xin quyền" vì đã ghi qua onPermission.
       if ((s.state === "waiting" || s.state === "done") && !(s.waitingMessage ?? "").startsWith("Xin quyền")) inboxTap.agent?.({ type: s.state, sessionId: s.id, project: s.projectName, agent: s.source, at: Date.now() });
       if ((s.state === "waiting" || s.state === "done") && !dnd() && !s.hidden && !ctx.settings.hiddenProjects.includes(s.projectName)) safeSend(ctx.island, "news", { id: s.id, kind: s.state, sound: ctx.settings.sound });
@@ -89,37 +96,62 @@ async function boot() {
   shelf.onChange = pushState;
   phone.onChange = pushState;
 
+  initAgentsHub({ pushState, broadcast: (ch, d) => { for (const w of BrowserWindow.getAllWindows()) safeSend(w, ch, d); }, applySettings });
+  const handlers: ServerHandlers = {
+    onEvent: (env, remote) => applyEnvelope(env, remote),
+    onStatus: (status) => {
+      if (!modOn("agents")) return;
+      let changed = usageTracker.set("claude", claudeUsage(status));
+      const sid = typeof status.session_id === "string" ? status.session_id : "";
+      const context = contextOf(status); // (trước đây tên biến là ctx; đổi để không che đối tượng ctx dùng chung)
+      if (sid && context !== undefined && Math.round(contextBySession.get(sid) ?? -1) !== Math.round(context)) {
+        if (contextBySession.size > 200) { const old = contextBySession.keys().next().value as string; contextBySession.delete(old); contextAtBySession.delete(old); }
+        contextBySession.set(sid, context);
+        changed = true;
+      }
+      if (sid && context !== undefined) contextAtBySession.set(sid, Date.now());
+      if (changed) pushState();
+    },
+    onPermission: (env, res, remote) => onPermission(env, res, remote),
+  };
+  const onPermission = (env: Parameters<ServerHandlers["onPermission"]>[0], res: Parameters<ServerHandlers["onPermission"]>[1], remote?: RemoteEnv) => {
+    if (!ctx.settings.approveFromIsland || !modOn("agents")) { res.writeHead(200); return void res.end("{}"); }
+    // Adapter của agent (Claude, Codex, Copilot…): chuẩn hóa câu trả lời đúng schema của công cụ đó; agent không có quyền ⇒ để terminal hỏi.
+    const a = adapterFor(env.agent ?? "claude");
+    if (!a?.permission || (agentsSettings().adapters as Record<string, boolean>)[a.id] === false) { res.writeHead(200); return void res.end("{}"); }
+    const p = (env.payload ?? {}) as Record<string, unknown>;
+    const sessionId = String(p.session_id ?? p.sessionId ?? "");
+    const tool = String(p.tool_name ?? p.toolName ?? "");
+    const source = a.id === "claude" ? "claude" : "codex";
+    const wrapped = a.permission.wrapResponse ? a.permission.wrapResponse(res) : res;
+    // Quy tắc "Luôn cho phép" / danh sách an toàn: tự duyệt (engine đã ghi nhật ký), KHÔNG đưa vào hàng đợi. Lệnh nguy hiểm luôn hỏi.
+    const input = p.tool_input && typeof p.tool_input === "object" && !Array.isArray(p.tool_input) ? (p.tool_input as Record<string, unknown>) : {};
+    const d = hub.perm?.engine.evaluate({ sessionId, agent: a.id, tool, input, cwd: String(p.cwd ?? ""), env: remote?.label });
+    if (d?.action === "allow") {
+      try { wrapped.writeHead(200, { "content-type": "application/json" }); wrapped.end(decisionOutput("allow", p, {}, source)); } catch { /* hook đã đi */ }
+      return;
+    }
+    applyEnvelope({ ...env, payload: { session_id: sessionId, cwd: p.cwd, transcript_path: p.transcript_path, hook_event_name: "Notification", notification_type: "permission_prompt", message: `Xin quyền: ${tool}` } }, remote);
+    // Broker chỉ phân biệt "claude" (có câu hỏi) và còn lại (cho phép/từ chối đơn giản).
+    const req = broker.add(sessionId, p, wrapped, source, { agent: a.id, envLabel: remote?.label });
+    if (a.id !== "claude") applyCodexExtras(req, a.permission.extras(p));
+    inboxTap.agent?.({ type: "permission", sessionId, project: String(p.cwd ?? "").split(/[\\/]/).filter(Boolean).pop() ?? "", agent: a.id, tool, at: Date.now(), requestId: req.id });
+  };
   try {
-    await startServer(ctx.settings.port, token, {
-      onEvent: applyEnvelope,
-      onStatus: (status) => {
-        if (!modOn("agents")) return;
-        let changed = usageTracker.set("claude", claudeUsage(status));
-        const sid = typeof status.session_id === "string" ? status.session_id : "";
-        const context = contextOf(status); // (trước đây tên biến là ctx; đổi để không che đối tượng ctx dùng chung)
-        if (sid && context !== undefined && Math.round(contextBySession.get(sid) ?? -1) !== Math.round(context)) {
-          if (contextBySession.size > 200) contextBySession.delete(contextBySession.keys().next().value as string);
-          contextBySession.set(sid, context);
-          changed = true;
-        }
-        if (changed) pushState();
-      },
-      onPermission: (env, res) => {
-        if (!ctx.settings.approveFromIsland || !modOn("agents")) { res.writeHead(200); return void res.end("{}"); }
-        const p = (env.payload ?? {}) as Record<string, unknown>;
-        const sessionId = String(p.session_id ?? "");
-        applyEnvelope({ ...env, payload: { session_id: sessionId, cwd: p.cwd, transcript_path: p.transcript_path, hook_event_name: "Notification", notification_type: "permission_prompt", message: `Xin quyền: ${String(p.tool_name ?? "")}` } });
-        if (env.agent === "codex") {
-          // Codex: hiển thị lệnh/diff theo định dạng Codex; trả lời đúng schema Codex (hết hạn → chuỗi rỗng, Codex tự hỏi ở terminal).
-          const req = broker.add(sessionId, p, codexResponse(res), "codex");
-          applyCodexExtras(req, codexPermissionExtras(p));
-          inboxTap.agent?.({ type: "permission", sessionId, project: String(p.cwd ?? "").split(/[\\/]/).filter(Boolean).pop() ?? "", agent: "codex", tool: String(p.tool_name ?? ""), at: Date.now(), requestId: req.id });
-        } else {
-          const req = broker.add(sessionId, p, res, "claude");
-          inboxTap.agent?.({ type: "permission", sessionId, project: String(p.cwd ?? "").split(/[\\/]/).filter(Boolean).pop() ?? "", agent: "claude", tool: String(p.tool_name ?? ""), at: Date.now(), requestId: req.id });
-        }
-      },
+    // Môi trường từ xa (WSL2/SSH/container): mặc định TẮT; token riêng cho mỗi môi trường, chỉ lưu băm (src/main/remote).
+    hub.remote = createRemoteService({
+      store: createEnvStore({ file: join(DATA_DIR, "remote-envs.json") }),
+      hookSource: () => readFileSync(hookJsSource(), "utf8"),
+      settings: () => agentsSettings().remote,
+      port: () => ctx.settings.port,
+      handlers,
+      log: (m) => log(`[remote] ${m}`),
     });
+    await startServer(ctx.settings.port, token, handlers, { verifyEnv: (id, t) => hub.remote!.verifyEnv(id, t) });
+    void hub.remote.sync();
+    const stopWatch = hub.remote.startWatch();
+    settingsListeners.add((next, prev) => { if (JSON.stringify(agentsSettings(next).remote) !== JSON.stringify(agentsSettings(prev).remote)) void hub.remote?.sync(); });
+    app.once("will-quit", () => { stopWatch(); void hub.remote?.stop(); });
   } catch (e) {
     console.error("Không mở được server cục bộ:", (e as Error).message);
   }
@@ -182,7 +214,7 @@ async function boot() {
   // Máy ngủ thì dừng hẳn, dậy thì chạy bù một lần; tiết kiệm pin thì quét thưa (60 s thay vì 20 s).
   let tickCount = 0;
   const sweep = async () => {
-    if (modOn("agents")) { store.sweep(); enrich(); }
+    if (modOn("agents")) { store.sweep(); enrich(); hub.agentx?.tick(); }
     if (modOn("agents") && ++tickCount % 3 === 1) ctx.desktopRunning = await isDesktopAppRunning(); // spawn tiến trình: ~60 s/lần
     pushState();
   };
@@ -213,4 +245,4 @@ async function boot() {
 
 if (gotLock) void app.whenReady().then(boot).then(() => setTimeout(prewarmFocus, 4000));
 app.on("window-all-closed", () => { /* chạy nền với tray */ });
-app.on("before-quit", () => { ctx.fullscreenWatch?.stop(); mods.doubleCtrl.stop(); stopFocus(); mods.ttsMod.stop(); chatStore.flush(); if (!ctx.settings.shelfKeep) shelf.clear(); shelf.stop(); stopWindowsShare(); launcherIndex.clear(); phone.stop(); broker.releaseAll(); store.flush(); globalShortcut.unregisterAll(); mods.voiceMod.stop(); void mods.host.stopAll(); });
+app.on("before-quit", () => { ctx.fullscreenWatch?.stop(); mods.doubleCtrl.stop(); stopFocus(); mods.ttsMod.stop(); chatStore.flush(); if (!ctx.settings.shelfKeep) shelf.clear(); shelf.stop(); stopWindowsShare(); launcherIndex.clear(); phone.stop(); broker.releaseAll(); hub.perm?.rules.flush(); store.flush(); globalShortcut.unregisterAll(); mods.voiceMod.stop(); void mods.host.stopAll(); });

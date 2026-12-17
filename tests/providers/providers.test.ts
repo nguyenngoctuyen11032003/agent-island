@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { ChatProvider, ProviderStatus, StreamEvent } from "../../src/core/provider-types";
-import { claudeArgs, createClaudeProvider, parseClaudeLogin, type ProviderCtx } from "../../src/main/providers/claude-cli";
+import { CLAUDE_DENY_TOOLS, claudeArgs, createClaudeProvider, parseClaudeLogin, type ProviderCtx } from "../../src/main/providers/claude-cli";
 import { codexArgs, codexStdin, createCodexProvider, parseCodexLogin } from "../../src/main/providers/codex-cli";
 import { transcript, type CliDeps } from "../../src/main/providers/cli-base";
 import { ProviderRegistry } from "../../src/main/providers/registry";
@@ -27,9 +27,9 @@ const req = (signal = new AbortController().signal, over = {}) => ({ convId: "c"
 describe("tham số CLI (đã kiểm chứng bằng --help)", () => {
   it("claude: tắt công cụ/MCP/lệnh, không lưu phiên; model + effort hợp lệ mới được thêm", () => {
     const a = claudeArgs({ model: "opus", effort: "xhigh", system: "S", web: false });
-    expect(a).toEqual(["-p", "--output-format", "stream-json", "--include-partial-messages", "--verbose", "--no-session-persistence", "--disable-slash-commands", "--strict-mcp-config", "--tools", "", "--system-prompt", "S", "--model", "opus", "--effort", "xhigh"]);
+    expect(a).toEqual(["-p", "--output-format", "stream-json", "--include-partial-messages", "--verbose", "--no-session-persistence", "--disable-slash-commands", "--strict-mcp-config", "--tools", "", "--disallowedTools", CLAUDE_DENY_TOOLS, "--system-prompt", "S", "--model", "opus", "--effort", "xhigh"]);
     expect(claudeArgs({ model: "--dangerously-skip-permissions", effort: "ultra", system: "S", web: true })).toEqual(
-      ["-p", "--output-format", "stream-json", "--include-partial-messages", "--verbose", "--no-session-persistence", "--disable-slash-commands", "--strict-mcp-config", "--tools", "WebSearch,WebFetch", "--system-prompt", "S", "--allowedTools", "WebSearch,WebFetch"]);
+      ["-p", "--output-format", "stream-json", "--include-partial-messages", "--verbose", "--no-session-persistence", "--disable-slash-commands", "--strict-mcp-config", "--tools", "WebSearch,WebFetch", "--disallowedTools", CLAUDE_DENY_TOOLS, "--system-prompt", "S", "--allowedTools", "WebSearch,WebFetch"]);
   });
   it("codex: read-only, không duyệt, không web/plugin/hook/config người dùng; prompt qua stdin '-' ở cuối", () => {
     const a = codexArgs({ model: "gpt-6-luna", effort: "low", web: false, cwd: "C:\\n" });

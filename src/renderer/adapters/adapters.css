@@ -1,0 +1,72 @@
+/* CSS "adapters" — vùng M6-adapters (Cài đặt › Agent). Mọi lớp dưới tiền tố .adp- (test chặn selector ngoài tiền tố).
+   Tệp nằm trong vùng của mình; người tích hợp chép/chuyển thành src/renderer/styles/adapters.css để được nạp tự động
+   (feature-styles.*.ts dùng import.meta.glob("./styles/*.css")). Màu khai báo bằng biến --adp-* với giá trị cụ thể
+   (Cài đặt nền tối #121216); test tests/adapters/ui.test.ts kiểm tương phản ≥ 4,5:1 cho mọi cặp chữ/nền. */
+
+.adp {
+  --adp-bg: #121216; --adp-card: #181820; --adp-line: #2a2a33;
+  --adp-fg: #ececf1; --adp-mut: #a6a6b1;
+  --adp-ok: #5fe39b; --adp-warn: #ffbd5c; --adp-err: #ff9088;
+  --adp-accent: #4aa3ff; --adp-on-accent: #04111f; --adp-link: #7cb9ff;
+  margin-bottom: 20px; color: var(--adp-fg);
+}
+.adp-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 6px 4px; }
+.adp-title { margin: 0; font-size: 13px; font-weight: 600; color: var(--adp-fg); }
+.adp-intro { margin: 0 0 10px 4px; font-size: 12px; line-height: 1.5; color: var(--adp-mut); }
+.adp-state { padding: 14px; border: 1px solid var(--adp-line); border-radius: 12px; background: var(--adp-bg); font-size: 12.5px; color: var(--adp-mut); }
+.adp-state-err { color: var(--adp-err); display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+.adp-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.adp-item { display: flex; gap: 14px; justify-content: space-between; align-items: flex-start; padding: 12px 14px; background: var(--adp-bg); border: 1px solid var(--adp-line); border-radius: 12px; }
+.adp-main { min-width: 0; flex: 1; display: grid; gap: 4px; }
+.adp-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.adp-name { font-size: 14px; font-weight: 600; color: var(--adp-fg); }
+.adp-level { font-size: 11px; font-weight: 600; line-height: 1.3; padding: 2px 8px; border-radius: 999px; border: 1px solid currentColor; }
+.adp-level-hooks { color: var(--adp-ok); }
+.adp-level-process { color: var(--adp-warn); }
+.adp-level-none { color: var(--adp-mut); }
+.adp-meta, .adp-hook { font-size: 12.5px; color: var(--adp-fg); }
+.adp-muted, .adp-k, .adp-hint { color: var(--adp-mut); }
+.adp-hint { font-size: 12px; }
+.adp-tone-ok { color: var(--adp-ok); }
+.adp-tone-warn { color: var(--adp-warn); }
+.adp-tone-muted { color: var(--adp-mut); }
+.adp-caps { list-style: none; margin: 2px 0 0; padding: 0; display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--adp-mut); }
+.adp-caps b { color: var(--adp-fg); font-weight: 600; }
+.adp-limit { margin: 4px 0 0; font-size: 12px; line-height: 1.5; color: var(--adp-warn); }
+.adp-err { margin: 4px 0 0; font-size: 12px; line-height: 1.5; color: var(--adp-err); overflow-wrap: anywhere; }
+.adp-note-ok, .adp-note-warn, .adp-note-error { margin-top: 4px; font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.adp-note-ok { color: var(--adp-ok); }
+.adp-note-warn { color: var(--adp-warn); }
+.adp-note-error { color: var(--adp-err); }
+.adp-doc { justify-self: start; margin-top: 2px; font-size: 12px; color: var(--adp-link); text-decoration: underline; text-underline-offset: 2px; border-radius: 4px; }
+
+.adp-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; flex: none; }
+
+.adp-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 32px; padding: 4px 14px; border-radius: 999px; border: 1px solid var(--adp-line); background: var(--adp-card); color: var(--adp-fg); font: inherit; font-size: 12.5px; font-weight: 600; line-height: 1.25; cursor: pointer; transition: background-color .15s ease-out; }
+.adp-btn:hover:not(:disabled) { background: #23232d; }
+.adp-btn:disabled { opacity: .6; cursor: default; }
+.adp-btn-main { background: var(--adp-accent); color: var(--adp-on-accent); border-color: var(--adp-accent); }
+.adp-btn-main:hover:not(:disabled) { background: #7cb9ff; }
+.adp-btn-danger { color: var(--adp-err); }
+.adp-btn-danger.armed { background: var(--adp-err); color: #1c0503; border-color: var(--adp-err); }
+.adp-btn-danger.armed:hover:not(:disabled) { background: #ffb0a9; }
+
+.adp-sw { position: relative; width: 42px; height: 24px; flex: none; padding: 0; border: 0; border-radius: 99px; background: #3a3a45; cursor: pointer; }
+.adp-sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: transform .15s ease-out; }
+.adp-sw.on { background: #1e8f54; }
+.adp-sw.on::after { transform: translateX(18px); }
+
+.adp a:focus-visible, .adp button:focus-visible { outline: 2px solid var(--adp-accent); outline-offset: 2px; }
+
+@media (max-width: 560px) {
+  .adp-item { flex-direction: column; }
+  .adp-actions { flex-direction: row; align-items: center; flex-wrap: wrap; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .adp-btn, .adp-sw::after { transition: none; }
+}
+@media (forced-colors: active) {
+  .adp-level, .adp-btn, .adp-item { border-color: CanvasText; }
+  .adp-sw { border: 1px solid CanvasText; }
+}
