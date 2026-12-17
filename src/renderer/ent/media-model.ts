@@ -3,7 +3,7 @@ import type { MediaCap, MediaSessionBrief } from "../../core/ent-types";
 import { clipText } from "./format";
 import { LYRICS_OFFSET_MAX } from "./settings-model";
 
-export interface Controls { prev: boolean; toggle: boolean; next: boolean; seek: boolean }
+export interface Controls { prev: boolean; toggle: boolean; next: boolean; seek: boolean; shuffle: boolean; repeat: boolean }
 
 /**
  * Nút nào hiện. Thiếu `caps` (module cũ) = nhóm cơ bản như trước: trước/phát-dừng/sau, tua khi biết thời lượng.
@@ -11,9 +11,9 @@ export interface Controls { prev: boolean; toggle: boolean; next: boolean; seek:
  * ("pause" khi đang phát, "play" khi đang dừng); tua (thanh kéo và ±10 s) cần "seek" và biết thời lượng.
  */
 export function controlsFor(caps: readonly MediaCap[] | undefined, playing: boolean, hasDuration: boolean): Controls {
-  if (!caps) return { prev: true, toggle: true, next: true, seek: hasDuration };
+  if (!caps) return { prev: true, toggle: true, next: true, seek: hasDuration, shuffle: false, repeat: false };
   const has = (c: MediaCap) => caps.includes(c);
-  return { prev: has("prev"), next: has("next"), toggle: has("toggle") || (playing ? has("pause") : has("play")), seek: has("seek") && hasDuration };
+  return { prev: has("prev"), next: has("next"), toggle: has("toggle") || (playing ? has("pause") : has("play")), seek: has("seek") && hasDuration, shuffle: has("shuffle"), repeat: has("repeat") };
 }
 
 export interface SessionChip { id: string; label: string; title: string; playing: boolean; active: boolean }
