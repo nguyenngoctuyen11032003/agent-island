@@ -6,7 +6,7 @@
    :where() có độ đặc hiệu 0 nên mọi quy tắc :focus-visible hiện có (island.css, settings.css…) vẫn thắng;
    quy tắc này chỉ phủ các phần tử CHƯA có vòng focus riêng. */
 :where(a[href], button, input, select, textarea, summary, [tabindex]:not([tabindex="-1"]), [role="button"], [role="switch"], [role="tab"], [role="menuitem"], [role="option"], [role="slider"]):focus-visible {
-  outline: var(--ai-focus-width, 2px) solid var(--ai-focus, #6cb4ff);
+  outline: var(--ai-focus-width, 2px) solid var(--ai-focus);
   outline-offset: var(--ai-focus-offset, 2px);
 }
 /* Vùng cuộn được nhận focus bàn phím (để cuộn bằng phím mũi tên) cũng phải thấy được. */
@@ -72,5 +72,5 @@ html[data-motion="reduced"] *:not(.a11y-motion-ok), html[data-motion="reduced"] 
 /* Vùng bấm tối thiểu 44 px (11.4): thêm vào nút nhỏ; không đổi kích thước hình icon nếu nút có padding/âm margin tự quản. */
 .a11y-hit { min-width: var(--ai-hit, 44px); min-height: var(--ai-hit, 44px); }
 /* Liên kết "Bỏ qua tới nội dung" hiện khi nhận focus bàn phím. */
-.a11y-skip { position: absolute; left: var(--ai-sp-2, 8px); top: var(--ai-sp-2, 8px); transform: translateY(-200%); z-index: var(--ai-z-toast, 90); padding: var(--ai-sp-2, 8px) var(--ai-sp-3, 12px); border-radius: var(--ai-r-sm, 10px); background: var(--ai-surface-3, #2a2a31); color: var(--ai-fg, #f2f2f5); }
+.a11y-skip { position: absolute; left: var(--ai-sp-2, 8px); top: var(--ai-sp-2, 8px); transform: translateY(-200%); z-index: var(--ai-z-toast, 90); padding: var(--ai-sp-2, 8px) var(--ai-sp-3, 12px); border-radius: var(--ai-r-sm, 10px); background: var(--ai-surface-3); color: var(--ai-fg); }
 .a11y-skip:focus-visible { transform: none; }
