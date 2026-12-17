@@ -27,6 +27,7 @@ function sh(cmd: string, args: string[]): Promise<string> {
 }
 
 export async function focusWindow(t: FocusTarget): Promise<FocusResult> {
+  if (t.envLabel) return { ok: false, message: "Phiên này chạy ở môi trường khác (WSL/SSH/container) nên không tìm được cửa sổ của nó trên máy này.", reason: "remote" };
   let app = t.vscode ? "Visual Studio Code" : "";
   let pid = t.pid ?? 0;
   for (let i = 0; i < 12 && pid > 1 && !app; i++) {
@@ -34,7 +35,7 @@ export async function focusWindow(t: FocusTarget): Promise<FocusResult> {
     app = appFor(cmd) ?? "";
     pid = parseInt((await sh("ps", ["-o", "ppid=", "-p", String(pid)])).trim(), 10) || 0;
   }
-  if (!app) return { ok: false, message: "Không tìm thấy ứng dụng terminal của phiên này" };
+  if (!app) return { ok: false, message: "Không tìm thấy ứng dụng terminal của phiên này", reason: "not-found" };
   await sh("osascript", ["-e", `tell application "${app}" to activate`]);
   return { ok: true, message: `Đã mở ${app}` };
 }

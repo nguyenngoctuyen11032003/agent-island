@@ -1,12 +1,20 @@
-import { useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useKeyboardGrab } from "./keyboard";
-import type { Snapshot, SessionView } from "../core/types";
+import type { Snapshot } from "../core/types";
 import { PermCard } from "./Notice";
 import { UsageRings } from "./UsageRings";
 import { Timeline } from "./Timeline";
-import { actionText, elapsed, SOURCE_LABEL, ACTIVE_ORDER } from "./format";
+import { elapsed } from "./format";
 import { useT } from "./i18n";
-import { AgentAvatar, FocusIcon, HideIcon, Icon } from "./icons";
+import { AgentAvatar, Icon } from "./icons";
+import type { TurnSummary } from "../core/agent-types";
+import { focusMessage } from "./agents/focus";
+import { useAgentx, type AgentxApi } from "./agents/hooks";
+import { useTe } from "./agents/i18n";
+import { InsightBannerView } from "./agents/InsightBanner";
+import { buildList, prefsKey, readPrefs, type Row } from "./agents/session-model";
+import { RowChips, SessionGroups, SessionToolbarView, type RowActions } from "./agents/SessionList";
+import type { AgentxState } from "./agents/client";
 
 /** Khởi chạy agent trên một tác vụ trong terminal mới (thư mục của phiên gần nhất). */
 function LaunchBar({ setToast }: { setToast(m: string): void }) {
@@ -32,24 +40,66 @@ function LaunchBar({ setToast }: { setToast(m: string): void }) {
   );
 }
 
-export function AgentsTab({ snap, now, setToast, detailId, setDetailId }: { snap: Snapshot; now: number; setToast(m: string): void; detailId: string | null; setDetailId(id: string | null): void }) {
+/** Hành động của M6-session mà AgentsTab cần (do `useAgentx()` cung cấp; test đưa bản giả). */
+export type AgentxActions = Pick<AgentxApi, "dismiss" | "pin" | "rename" | "hideOld" | "setView">;
+const NO_ACTIONS: AgentxActions = { dismiss: async () => false, pin: async () => false, rename: async () => false, hideOld: async () => false, setView: async () => false };
+
+export interface AgentsTabViewProps {
+  snap: Snapshot; now: number; setToast(m: string): void; detailId: string | null; setDetailId(id: string | null): void;
+  /** Cảnh báo + tóm tắt từ `window.island.agentx.invoke("insights")` (thiếu = không có). */
+  agentx?: AgentxState;
+  actions?: AgentxActions;
+}
+
+/** Tab Agent: lấy dữ liệu M6 qua IPC `agentx` (thiếu cầu IPC thì chạy như cũ, không cảnh báo/tóm tắt). */
+export function AgentsTab(p: { snap: Snapshot; now: number; setToast(m: string): void; detailId: string | null; setDetailId(id: string | null): void }) {
+  const ax = useAgentx();
+  return <AgentsTabView {...p} agentx={ax.state} actions={ax} />;
+}
+
+export function AgentsTabView({ snap, now, setToast, detailId, setDetailId, agentx, actions = NO_ACTIONS }: AgentsTabViewProps) {
   const t = useT();
+  const { lang, te } = useTe();
   const [showEnded, setShowEnded] = useState(false);
-  const visible = snap.sessions.filter((s) => !s.hidden);
-  const live = visible.filter((s) => s.state !== "ended").sort((a, b) => ACTIVE_ORDER.indexOf(a.state) - ACTIVE_ORDER.indexOf(b.state) || b.startedAt - a.startedAt);
-  const ended = visible.filter((s) => s.state === "ended").sort((a, b) => (b.endedAt ?? 0) - (a.endedAt ?? 0));
+  const prefs = useMemo(() => readPrefs(snap.settings.features), [snap.settings.features]);
+  // Lựa chọn hiển thị đổi ngay (lạc quan) rồi mới lưu; cài đặt thật đổi (từ Cài đặt/phiên khác) thì bỏ lựa chọn cục bộ.
+  const [view, setView] = useState<{ groupByProject?: boolean; onlyNeedsMe?: boolean }>({});
+  const key = prefsKey(prefs);
+  useEffect(() => setView({}), [key]);
+  const eff = { ...prefs, ...view };
+  const model = useMemo(() => buildList(snap.sessions, eff, snap.permissions, now), [snap.sessions, snap.permissions, eff.groupByProject, eff.onlyNeedsMe, eff.hideOlderHours, eff.pinned, eff.aliases, now]); // eslint-disable-line react-hooks/exhaustive-deps
+  const summaries = useMemo(() => new Map<string, TurnSummary>((agentx?.summaries ?? []).map((m) => [m.sessionId, m])), [agentx?.summaries]);
+  const rows = useMemo(() => new Map<string, Row>([...model.groups.flatMap((g) => g.rows), ...model.ended].map((r) => [r.s.id, r])), [model]);
+  const nameOf = (id: string) => rows.get(id)?.name ?? prefs.aliases[id] ?? snap.sessions.find((x) => x.id === id)?.displayName ?? "?";
   const detail = detailId ? snap.sessions.find((s) => s.id === detailId) : undefined;
+  const insights = (agentx?.insights ?? []).filter((i) => snap.sessions.some((s) => s.id === i.sessionId && !s.hidden));
 
-  const focus = async (s: SessionView, e: React.MouseEvent) => {
+  const focus = async (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    const r = await window.island.invoke<{ ok: boolean; message: string }>("session:focus", s.id);
-    if (r.message) setToast(r.message);
+    const r = await window.island.invoke<{ ok: boolean; message: string; reason?: string }>("session:focus", id);
+    const m = focusMessage(r, lang);
+    if (m) setToast(m);
   };
-  const hide = (s: SessionView, e: React.MouseEvent) => { e.stopPropagation(); void window.island.invoke("session:hide", s.id); };
+  const rowActions: RowActions = {
+    open: (id) => setDetailId(id),
+    focus: (row, e) => void focus(row.s.id, e),
+    hide: (id, e) => { e.stopPropagation(); void window.island.invoke("session:hide", id); },
+    pin: async (id, on) => { if (!(await actions.pin(id, on))) setToast(te("saveFail")); },
+    rename: (id, name) => actions.rename(id, name),
+  };
+  const setViewPref = (patch: { groupByProject?: boolean; onlyNeedsMe?: boolean }) => { setView((v) => ({ ...v, ...patch })); void actions.setView(patch); };
+  const banner = (list: typeof insights): ReactNode => (
+    <InsightBannerView insights={list} usage={snap.usage} now={now} lang={lang} te={te} nameOf={nameOf} onDismiss={(id) => void actions.dismiss(id)} onOpen={(id) => setDetailId(id)} />
+  );
 
-  if (detail) return <Timeline s={detail} now={now} onFocus={(e) => focus(detail, e)} />;
+  if (detail) {
+    const row = rows.get(detail.id);
+    const sum = detail.state === "done" ? summaries.get(detail.id) : undefined;
+    return <Timeline s={{ ...detail, displayName: row?.name ?? detail.displayName }} now={now} onFocus={(e) => void focus(detail.id, e)} summary={sum} banner={banner(insights.filter((i) => i.sessionId === detail.id))} />;
+  }
   return (
     <>
+      {/* M6-QUEUE: khối thẻ quyền dưới đây do người tích hợp thay bằng <PermQueue …/> của agent queue; giữ nguyên chỗ này. */}
       {snap.permissions.map((p) => {
         const owner = snap.sessions.find((x) => x.id === p.sessionId);
         return (
@@ -59,37 +109,31 @@ export function AgentsTab({ snap, now, setToast, detailId, setDetailId }: { snap
           </div>
         );
       })}
+      {/* M6-QUEUE-END */}
+      {banner(insights)}
       <UsageRings usage={snap.usage} now={now} />
       <LaunchBar setToast={setToast} />
-      {live.length === 0 && <div className="empty">{t("noAgents")}<small>{t("noAgentsHint")}</small></div>}
-      <ul className="rows">
-        {live.map((s) => (
-          <li key={s.id} className={`row agent-row ${s.state}`} onClick={() => setDetailId(s.id)}>
-            <AgentAvatar state={s.state} label={t(s.state)} source={s.source} />
-            <div className="grow">
-              <div className="title"><span className="nm">{s.displayName}</span>{(s.source === "codex" || s.source === "unknown") && <span className="src">{SOURCE_LABEL[s.source]}</span>}</div>
-              <div className="sub sens" title={actionText(s, now, t)}>{actionText(s, now, t)}</div>
-            </div>
-            <div className="meta"><span className="time">{elapsed(s, now)}</span>{s.context !== undefined && <span className={`ctx ${s.context >= 85 ? "hot" : ""}`} title={t("contextFull")}>{Math.round(s.context)}%</span>}</div>
-            <div className="row-acts">
-              <button className="icon-btn round hide-btn" onClick={(e) => hide(s, e)} aria-label={t("hide")} title={t("hide")}><HideIcon /></button>
-              <button className="icon-btn round" onClick={(e) => focus(s, e)} aria-label={t("focus")} title={t("focus")}><FocusIcon size={15} /></button>
-            </div>
-          </li>
-        ))}
-      </ul>
-      {ended.length > 0 && (
+      {(model.liveCount > 0 || model.ended.length > 0 || model.hiddenOld > 0) && (
+        <SessionToolbarView te={te} groupByProject={eff.groupByProject} onlyNeedsMe={eff.onlyNeedsMe} needsCount={model.needsCount} hideOlderHours={eff.hideOlderHours} hiddenOld={model.hiddenOld}
+          onGroup={(v) => setViewPref({ groupByProject: v })} onNeeds={(v) => setViewPref({ onlyNeedsMe: v })} onHideOld={(h) => void actions.hideOld(h).then((ok) => { if (!ok) setToast(te("saveFail")); })} />
+      )}
+      {model.liveCount === 0 && <div className="empty">{t("noAgents")}<small>{t("noAgentsHint")}</small></div>}
+      {model.liveCount > 0 && model.groups.length === 0 && eff.onlyNeedsMe && (
+        <div className="ax-empty" role="status">{te("noNeeds")}<button type="button" className="ax-toggle" onClick={() => setViewPref({ onlyNeedsMe: false })}>{te("showAll")}</button></div>
+      )}
+      <SessionGroups groups={model.groups} now={now} summaries={summaries} mixedAgents={model.mixedAgents} actions={rowActions} te={te} />
+      {model.ended.length > 0 && (
         <div className="history">
-          <button className={`hist-toggle ${showEnded ? "open" : ""}`} onClick={() => setShowEnded((v) => !v)} aria-expanded={showEnded}><span>{t("history")}</span><span className="count">{ended.length}</span><Icon name="chev" size={13} /></button>
+          <button className={`hist-toggle ${showEnded ? "open" : ""}`} onClick={() => setShowEnded((v) => !v)} aria-expanded={showEnded}><span>{t("history")}</span><span className="count">{model.ended.length}</span><Icon name="chev" size={13} /></button>
           {showEnded && (
             <>
               <button className="link right" onClick={() => window.island.invoke("history:clear")}>{t("clearHistory")}</button>
               <ul className="rows">
-                {ended.map((s) => (
-                  <li key={s.id} className="row agent-row ended" onClick={() => setDetailId(s.id)}>
-                    <AgentAvatar state="ended" label={t("ended")} source={s.source} />
-                    <div className="grow"><div className="title"><span className="nm">{s.displayName}</span>{(s.source === "codex" || s.source === "unknown") && <span className="src">{SOURCE_LABEL[s.source]}</span>}</div><div className="sub sens">{s.taskTitle ?? s.title ?? "—"}</div></div>
-                    <span className="time">{elapsed(s, now)}</span>
+                {model.ended.map((r) => (
+                  <li key={r.s.id} className="row agent-row ended" onClick={() => setDetailId(r.s.id)}>
+                    <AgentAvatar state="ended" label={t("ended")} source={r.s.source} />
+                    <div className="grow"><div className="title"><span className="nm">{r.name}</span><RowChips row={r} showAgent={model.mixedAgents} te={te} /></div><div className="sub sens">{r.s.taskTitle ?? r.s.title ?? "—"}</div></div>
+                    <span className="time">{elapsed(r.s, now)}</span>
                   </li>
                 ))}
               </ul>
