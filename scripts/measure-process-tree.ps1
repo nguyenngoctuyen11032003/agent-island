@@ -1,9 +1,15 @@
 param([string]$Repo, [int]$Warm = 20, [int]$Secs = 60, [string]$Out, [string]$Profile = "")
 $ErrorActionPreference = 'Stop'
 $electron = Join-Path $Repo 'node_modules\electron\dist\electron.exe'
-if ($Profile) { New-Item -ItemType Directory -Force $Profile | Out-Null; $env:USERPROFILE = $Profile }
+$argsList = @(".")
+if ($Profile) {
+  # Hồ sơ sạch: dữ liệu và userData riêng (không đụng dữ liệu thật, không tranh khóa single-instance của bản đang chạy).
+  New-Item -ItemType Directory -Force $Profile | Out-Null
+  $env:AGENT_ISLAND_HOME = Join-Path $Profile "data"
+  $argsList += "--user-data-dir=$(Join-Path $Profile "userdata")"
+}
 $t0 = Get-Date
-$p = Start-Process -FilePath $electron -ArgumentList '.' -WorkingDirectory $Repo -PassThru
+$p = Start-Process -FilePath $electron -ArgumentList $argsList -WorkingDirectory $Repo -PassThru
 function Tree($rootId) {
   $all = Get-CimInstance Win32_Process | Select-Object ProcessId, ParentProcessId, Name, WorkingSetSize, KernelModeTime, UserModeTime, CommandLine
   $ids = New-Object System.Collections.Generic.HashSet[int]; [void]$ids.Add($rootId)

@@ -22,6 +22,18 @@ Cấu hình **B = hồ sơ thật của người dùng** (`~/.agent-island/confi
 | Số tiến trình | ≤ 4 thường trú, không PowerShell | **14** (4 Electron + 5 PowerShell + 5 conhost) | ❌ |
 | CPU, % của MỘT lõi, trung bình 60 s | ≤ 0,3% | **8,56%** | ❌ |
 
+
+Cấu hình **A = mặc định sạch** (`AGENT_ISLAND_HOME` + `--user-data-dir` riêng, nên không đụng dữ liệu thật; chạy trên bản đã tách `index.ts`, hành vi không đổi so với main):
+
+| Chỉ số | Mục tiêu | Đo được (A) | Đạt? |
+|---|---|---|---|
+| Working set cây tiến trình (trung bình / đỉnh 60 s) | ≤ 150 MB | **696 MB / 699 MB** | ❌ |
+| Số tiến trình | ≤ 4 thường trú | **11** (5 Electron + 3 PowerShell + 3 conhost) | ❌ |
+| CPU, % của MỘT lõi | ≤ 0,3% | **3,66%** | ❌ |
+
+Phân rã (A): main 120,1 MB · gpu 93,1 · utility 49,7 · renderer ×2 176,4 · **PowerShell ×3 238,4** · conhost ×3 21,6.
+Lưu ý: A có **2 renderer** vì lần chạy đầu của hồ sơ mới tự mở cửa sổ hướng dẫn làm quen (Cài đặt), nên con số cao hơn trạng thái dùng thường ngày; bản chạy trong lúc bản cài của người dùng cũng đang chạy (cùng máy, tranh CPU). Ngay cả khi mặc định, 3 PowerShell thường trú (hệ thống, media, focus/pin) đã ≈ 260 MB.
+
 Phân rã RAM (B, mẫu cuối):
 
 | Loại | Số | MB |
@@ -40,7 +52,7 @@ Một lần chạy ngắn hơn (6 s, cùng cấu hình B) cho 782 MB, 14 tiến 
 ## Giới hạn của phép đo (phải đọc)
 
 1. **Working set, không phải private working set.** `WorkingSetSize` của từng tiến trình Electron tính cả trang chia sẻ (DLL, mã Chromium), nên tổng **đếm trùng** và cao hơn RAM thật. Con số tuyệt đối bị thổi phồng; xu hướng trước/sau vẫn so sánh được nếu cùng một phương pháp. Mục tiêu 150 MB của Prompt định nghĩa bằng private working set: **chưa đo đúng định nghĩa đó**. Việc của PR hạ tầng perf: dùng `app.getAppMetrics()` (`memory.privateBytes`) bên trong app.
-2. **Chưa đo cấu hình mặc định sạch (A).** Chạy với `USERPROFILE` trỏ thư mục khác làm Electron thoát ngay (mã 0, không log); chưa tìm ra lý do và không đào thêm. PR perf sẽ thêm biến `AGENT_ISLAND_HOME` chính thức để đo hồ sơ sạch và để chạy e2e. Cho tới lúc đó, **số của cấu hình mặc định là "chưa đo"**.
+2. **Cấu hình mặc định sạch (A) đã đo sau khi thêm `AGENT_ISLAND_HOME`** (mục trên). Cách thử ban đầu bằng `USERPROFILE` làm Electron thoát im lặng, không rõ nguyên nhân, đã bỏ.
 3. "Idle" ở đây là nền thật của người dùng (đang mở các app khác), không phải môi trường cô lập: CPU 8,56% gồm cả công việc thật của các module (Peeks đọc 150 ms/lần, thông báo 1,5 s/lần, hệ thống, key-tap).
 4. **Không đo được trên máy này (cần việc thủ công hoặc hạ tầng chưa có):**
    - số lần đánh thức CPU mỗi giây (cần Windows Performance Recorder hoặc ETW);
