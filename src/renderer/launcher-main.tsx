@@ -4,7 +4,7 @@ import { createRoot } from "react-dom/client";
 import { Launcher } from "./Launcher";
 import { LiveRegion, useUiSettings } from "./design";
 import "./launcher.css";
-import "./styles/a11y.css";
+import "./styles/a11y.css?launcher";
 
 function Root() {
   useUiSettings();

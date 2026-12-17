@@ -9,6 +9,6 @@ import { ErrorBoundary } from "./ErrorBoundary";
 import { LiveRegion } from "./design";
 // CSS riêng của từng tính năng: phải import SAU island.css (xem feature-styles.island.ts).
 import "./feature-styles.island";
-import "./styles/a11y.css";
+import "./styles/a11y.css?island";
 
 createRoot(document.getElementById("root")!).render(<ErrorBoundary island><LiveRegion><App /></LiveRegion></ErrorBoundary>);

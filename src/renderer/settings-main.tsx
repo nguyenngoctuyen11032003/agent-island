@@ -9,7 +9,7 @@ import { ErrorBoundary } from "./ErrorBoundary";
 import { LiveRegion } from "./design";
 // CSS riêng của từng tính năng cũng dùng cho trang Cài đặt của tính năng đó: import SAU settings.css.
 import "./feature-styles.settings";
-import "./styles/a11y.css";
+import "./styles/a11y.css?settings";
 
 // Màu/cỡ chữ của Cài đặt do Settings.tsx tự áp từ settings.features.ui (cửa sổ này không nhận state đẩy).
 createRoot(document.getElementById("root")!).render(<ErrorBoundary><LiveRegion><Settings /></LiveRegion></ErrorBoundary>);
