@@ -16,7 +16,9 @@ export function registerCoreIpc() {
   h("island:pinned", (_e, _pinned: boolean) => {
     // Esc thu island chỉ khi island đang nhận bàn phím (before-input-event): không chiếm phím Esc của mọi ứng dụng.
   });
-  h("island:expanded", (_e, open: boolean) => { mods.host.expanded = open; ctx.manualOpen = open; });
+  // Renderer coi chuột đang ở trên island (kể cả khi island xuyên chuột và island:hit=false): bật dò con trỏ rời.
+  h("island:inside", (_e, inside: unknown) => { if (typeof inside === "boolean") ctx.pointerWatch?.set({ hit: inside }); });
+  h("island:expanded", (_e, open: boolean) => { mods.host.expanded = open; ctx.manualOpen = open; ctx.pointerWatch?.set({ expanded: open === true }); });
   h("island:keyboard", (_e, take: boolean) => keyboard(take));
   h("island:tall", (_e, on: unknown) => { if (alive(ctx.island)) setIslandTall(ctx.island, ctx.settings, on === true); });
   h("state:get", () => snapshot());
