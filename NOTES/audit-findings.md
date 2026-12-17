@@ -133,7 +133,7 @@ Không có IPC trùng kênh, preload/global.d.ts khớp 36 namespace, tab không
 
 | Mã | P | file:dòng | Vấn đề | Sửa |
 | --- | --- | --- | --- | --- |
-| A10-01 | P1 | main/settings.ts:126; modules/host.ts:113 | `DEFAULTS.modules` thiếu `liveactivity`; host `!== false` nên module tự chạy | thêm `liveactivity:false` |
+| A10-01 | ~~P1~~ sai | main/settings.ts:126; modules/host.ts:113 | `DEFAULTS.modules` thiếu `liveactivity`; host `!== false` nên module tự chạy | thêm `liveactivity:false` | — KIỂM LẠI: `liveactivity: true` đã có ở settings.ts:126, báo cáo nhầm |
 | A10-02 | P1 | main/adapters/service.ts:129; agents-hub.ts:51 | `pollProcesses` không ai gọi → opencode/aider không bao giờ sinh sự kiện | nối vào vòng quét |
 | A10-03 | P2 | fullscreen-watch.ts:120; profiles/foreground.ts:153 | hai PS thường trú trùng probe foreground | dùng chung một probe |
 | A10-04..10 | P3 | controls.css:5; inbox.css:173/peeks.css:14; island.css mirror; assistant.css z-index; FeatureBoundary log; launcher.css glob | chú thích sai thứ tự nạp, `.ntf` định nghĩa đôi, z-index cứng, lỗi renderer không vào log main | sửa |
