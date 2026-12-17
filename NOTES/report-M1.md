@@ -1,6 +1,6 @@
 # Báo cáo M1 (Đáng tin)
 
-Nhánh tích hợp cục bộ: `integration/m0-m1`. Chưa push, chưa merge vào `main`.
+Đã vào `main` qua PR #78 (ký cập nhật), #80 (duyệt quyền, lọc bí mật), #76 (thiết kế hộp thư). CI trên GitHub không chạy được lúc merge (lỗi thanh toán của tài khoản); kiểm tra dựa trên chạy local.
 Chi tiết kỹ thuật: `NOTES/update-signing.md`, `NOTES/permission-robustness.md`, `docs/releases/SIGNING.md`.
 
 ## Đã làm (≤ 8 gạch)
@@ -71,7 +71,7 @@ Không có số "tốc độ" cho M1; bằng chứng là test.
 5. Xác nhận trần timeout hook thực tế của Claude Code và Codex theo tài liệu bản bạn đang dùng.
 6. Quyết có mở rộng `redact` cho mật khẩu URL chứa `@` hoặc `/` không (đổi lại có thể che nhầm).
 7. Quyết ba điểm của `inbox-design.md` trước M2: bỏ Node 20 khỏi CI (đổi 22 và 24); mặc định lưu bền hộp thư tắt hay bật; chấp nhận mất hộp thư cũ khi không giải mã được, và có cho FTS5 không mã hóa hay không. `node:sqlite` trong Electron x64/ARM64 **chưa kiểm chứng chạy thật**.
-8. Merge: tôi chưa push hay merge gì. Thứ tự gợi ý: `docs/m0-baseline-plan` → `feat/split-index` → `feat/update-signing`, `feat/island-state`, `feat/permission-robustness` → các commit tích hợp (hoặc cả nhánh `integration/m0-m1` thành các PR nhỏ bằng `/split-to-prs`). Cần bạn cho phép trước khi push.
+8. Kiểm tra và xử lý lỗi thanh toán/hạn mức GitHub Actions để CI chạy lại, rồi chạy lại CI trên `main`. PR #83 vẫn draft chờ bạn thử chuột thật.
 
 ## Gói tiếp theo
 

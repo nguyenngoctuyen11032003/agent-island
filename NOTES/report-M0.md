@@ -1,6 +1,6 @@
 # Báo cáo M0 (Nền)
 
-Nhánh tích hợp cục bộ: `integration/m0-m1`. Chưa push, chưa merge vào `main` (còn ở `4804723`).
+Các phần M0 đã vào `main` qua PR #75–#81. **Gạch 6 và 7 bên dưới (nối Scheduler, dò con trỏ theo nhu cầu) nằm ở PR #83, đang để draft, CHƯA vào `main`**, vì chưa thử bằng chuột thật. CI trên GitHub không chạy được lúc merge (lỗi thanh toán của tài khoản, không phải lỗi mã); kiểm tra dựa trên chạy local.
 Máy đo: Acer Nitro AN515-57, Windows 11, một màn hình, có pin (không đo lúc rút sạc). Chi tiết số đo gốc: `NOTES/perf-baseline.md`.
 
 ## Đã làm (≤ 8 gạch)
@@ -10,13 +10,13 @@ Máy đo: Acer Nitro AN515-57, Windows 11, một màn hình, có pin (không đo
 3. Máy trạng thái hiển thị thuần `src/core/island-state.ts` (57 test, kiểm bất biến). **Chưa nối vào app.**
 4. Bộ lập lịch thuần `src/core/scheduler.ts` (gộp đánh thức, eco, paused/resume, đổi giờ; 40 test).
 5. Hạ tầng đo: `AGENT_ISLAND_HOME`, `npm run perf` (private bytes qua `app.getAppMetrics()`, so với ngân sách, `--enforce`), `src/core/perf-summary.ts`.
-6. Nối Scheduler vào app: quét phiên 20 s, hết hạn DND 30 s, quét Codex 30 s chạy trên một bộ lập lịch; máy ngủ thì dừng, dậy thì chạy bù một lần; tiết kiệm pin thì quét thưa (`app/schedule.ts`).
-7. Thay vòng `setInterval` 120 ms dò con trỏ bằng dò theo nhu cầu: chỉ chạy khi chuột trên island hoặc island đang bung (`app/pointer-watch.ts`, kênh mới `island:inside`).
+6. (PR #83, draft, chưa merge) Nối Scheduler vào app: quét phiên 20 s, hết hạn DND 30 s, quét Codex 30 s chạy trên một bộ lập lịch; máy ngủ thì dừng, dậy thì chạy bù một lần; tiết kiệm pin thì quét thưa (`app/schedule.ts`).
+7. (PR #83, draft, chưa merge) Thay vòng `setInterval` 120 ms dò con trỏ bằng dò theo nhu cầu: chỉ chạy khi chuột trên island hoặc island đang bung (`app/pointer-watch.ts`, kênh mới `island:inside`).
 8. `OWNERSHIP.md` cập nhật ở nhánh riêng `docs/ownership-m0-m1`: ai giữ file nào trong lượt này.
 
 ## Số đo trước và sau
 
-Cùng máy, cùng `npm run perf` (hồ sơ sạch, chỉ tiến trình Electron, **private bytes**, khởi động 30 s rồi lấy mẫu). "Trước" = commit `aa56641` dựng trong worktree riêng, "Sau" = `e0c1f6e`. Mỗi bên đo ba lần.
+Phần "Sau" đo trên nhánh có PR #83. Cùng máy, cùng `npm run perf` (hồ sơ sạch, chỉ tiến trình Electron, **private bytes**, khởi động 30 s rồi lấy mẫu). "Trước" = commit `aa56641` dựng trong worktree riêng, "Sau" = `e0c1f6e`. Mỗi bên đo ba lần.
 
 | Chỉ số | Ngân sách | Trước (3 lần) | Sau (3 lần) | Nhận xét |
 |---|---|---|---|---|
@@ -37,8 +37,8 @@ Cùng máy, cùng `npm run perf` (hồ sơ sạch, chỉ tiến trình Electron,
 | Máy trạng thái island (thuần) | ✅ phần thuần | 57 test, kiểm bất biến |
 | Máy trạng thái island nối vào `App.tsx` | ⚠️ chưa nối | cần thử chuột thật (hover, rời nhanh, đa màn hình). Hover hiện vẫn là logic cũ trong `App.tsx` |
 | Scheduler (thuần) | ✅ | 40 test với `FakeClock` |
-| Scheduler nối vào main | ✅ chạy thử | 8 test `app-schedule` (đồng hồ giả, `powerMonitor` giả) + app khởi động thật trong `npm run perf`. Suspend/resume thật trên máy ⚠️ chưa thử |
-| Dò con trỏ theo nhu cầu | ⚠️ | 8 test `pointer-watch`; app chạy được. **Chưa thử rời chuột thật** để thấy island thu lại |
+| Scheduler nối vào main (PR #83, chưa merge) | ✅ chạy thử trên nhánh | 8 test `app-schedule` (đồng hồ giả, `powerMonitor` giả) + app khởi động thật trong `npm run perf`. Suspend/resume thật trên máy ⚠️ chưa thử |
+| Dò con trỏ theo nhu cầu (PR #83, chưa merge) | ⚠️ | 8 test `pointer-watch`; app chạy được. **Chưa thử rời chuột thật** để thấy island thu lại |
 | `AGENT_ISLAND_HOME`, `npm run perf` | ✅ | chạy thật nhiều lần, ghi JSON, so ngân sách |
 | Toàn bộ kiểm tra tại đầu nhánh | ✅ | typecheck sạch; **125 file, 1810 test pass, 3 skipped**; `npm run build` xong |
 | RAM ≤ 150 MB | ❌ | Electron riêng đã ~165–170 MB; cộng 3–5 PowerShell thường trú thì cả cây 700–820 MB (working set, bị đếm trùng) |
