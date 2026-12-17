@@ -15,6 +15,12 @@ const EVENT_TIMEOUT = 500;
 /** Nhỏ hơn timeout 600 s trong hooks.json: tự trả về terminal trước khi Codex giết hook. */
 const DECISION_TIMEOUT = 590000;
 
+/** AGENT_ISLAND_DECISION_TIMEOUT_MS chỉ để rút ngắn (dùng cho test); không bao giờ kéo dài quá hạn mặc định. */
+function decisionTimeout() {
+  const v = Number(process.env.AGENT_ISLAND_DECISION_TIMEOUT_MS);
+  return Number.isFinite(v) && v > 0 ? Math.min(v, DECISION_TIMEOUT) : DECISION_TIMEOUT;
+}
+
 const obj = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
 
 /** Chỉ giữ behavior allow/deny (+message). Bản TS tương đương: src/adapters/codex.ts sanitizeCodexDecision. */
@@ -26,7 +32,11 @@ function sanitizeDecision(raw) {
   const d = obj(h.decision);
   if (d.behavior !== "allow" && d.behavior !== "deny") return "";
   const decision = { behavior: d.behavior };
-  if (d.behavior === "deny") decision.message = typeof d.message === "string" && d.message ? d.message.slice(0, 300) : "Người dùng đã từ chối từ Agent Island.";
+  // Giống shorten(message, 300) của bản TS: gộp khoảng trắng, cắt 299 ký tự + "…". (Bản TS còn che bí mật; thông điệp này do chính app tạo.)
+  if (d.behavior === "deny") {
+    const flat = typeof d.message === "string" ? d.message.replace(/\s+/g, " ").trim() : "";
+    decision.message = flat ? (flat.length > 300 ? flat.slice(0, 299) + "…" : flat) : "Người dùng đã từ chối từ Agent Island.";
+  }
   return JSON.stringify({ hookSpecificOutput: { hookEventName: "PermissionRequest", decision } });
 }
 
@@ -46,9 +56,13 @@ function buildEnvelope(payload, env, ts, ppid) {
 }
 
 function run() {
-  const home = path.join(os.homedir(), ".agent-island");
+  // Cùng quy tắc với src/main/paths.ts (AGENT_ISLAND_HOME tuyệt đối, không thì ~/.agent-island).
+  const home = (() => { const v = (process.env.AGENT_ISLAND_HOME || "").trim(); return v && path.isAbsolute(v) ? v : path.join(os.homedir(), ".agent-island"); })();
   const started = Date.now();
   const done = () => process.exit(0);
+  // Lưới an toàn cuối: lỗi bất ngờ nào cũng thoát 0, không in gì (Codex tự hỏi ở terminal).
+  process.on("uncaughtException", done);
+  process.on("unhandledRejection", done);
   // Phiên do chính Agent Island chạy (trợ lý) không phải agent của bạn.
   if (process.env.AGENT_ISLAND_INTERNAL) return done();
 
@@ -89,7 +103,7 @@ function run() {
           path: wantsDecision ? "/permission" : "/event",
           method: "POST",
           headers: { "content-type": "application/json", "content-length": Buffer.byteLength(body), "x-agent-island-token": token },
-          timeout: wantsDecision ? DECISION_TIMEOUT : EVENT_TIMEOUT,
+          timeout: wantsDecision ? decisionTimeout() : EVENT_TIMEOUT,
         },
         (res) => {
           let out = "";

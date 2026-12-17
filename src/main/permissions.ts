@@ -7,6 +7,9 @@ export { isDangerous } from "../core/danger";
 export type { Decision, DecideOptions };
 export type PermissionRequest = PermissionView;
 
+/** Kết nối của hook đã đóng / đã ghi xong (sự kiện 'close' có thể chưa kịp phát). Thuộc tính vắng (response bọc/giả) coi như còn sống. */
+const gone = (res: ServerResponse) => res.destroyed === true || res.writableEnded === true || res.socket?.destroyed === true;
+
 /** Giữ các yêu cầu quyền đang chờ (kết nối HTTP của hook mở sẵn). */
 export class PermissionBroker {
   private seq = 0;
@@ -42,6 +45,8 @@ export class PermissionBroker {
       res.end("{}");
       return req;
     }
+    // Hook đã bỏ đi trước khi kịp giữ (hủy ngay, terminal đã trả lời): đừng giữ yêu cầu "ma" mà 'close' sẽ không bao giờ dọn.
+    if (gone(res)) return req;
     this.pending.set(req.id, { req, res, payload, source });
     // Người dùng trả lời ở terminal => hook bị Claude Code hủy => kết nối đóng.
     res.on("close", () => {
@@ -72,11 +77,18 @@ export class PermissionBroker {
         o.always = true;
       }
     }
+    // Gỡ trước khi ghi: lần trả lời thứ hai (island + điện thoại, bấm đúp) thấy không còn và trả false.
     this.pending.delete(id);
-    p.res.writeHead(200, { "content-type": "application/json" });
-    p.res.end(decisionOutput(decision, p.payload, o, p.source));
+    let delivered = false;
+    if (!gone(p.res)) {
+      try {
+        p.res.writeHead(200, { "content-type": "application/json" });
+        p.res.end(decisionOutput(decision, p.payload, o, p.source));
+        delivered = true;
+      } catch { /* kết nối chết giữa chừng: coi như không trả lời được */ }
+    }
     this.onChange();
-    return true;
+    return delivered;
   }
 
   /** Khi tắt app: trả về terminal hết. */

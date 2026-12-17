@@ -73,6 +73,8 @@ export function startServer(port: number, token: string, h: ServerHandlers, opti
       }
       try {
         if (req.url === "/permission") {
+          // Client đã bỏ đi trước khi ta xử lý: 'close' sẽ không phát nữa, đừng đếm/giữ một yêu cầu không ai nghe.
+          if (res.destroyed || res.socket?.destroyed) return;
           pending++;
           res.once("close", () => { pending--; });
           return h.onPermission(env, res);
