@@ -69,3 +69,21 @@ Server nội bộ, PermissionBroker, i18n: đã kiểm, ổn.
 | A8-11 | P2 | AgentsTab.tsx:130; ShelfTab | danh sách chưa ảo hóa | cắt N + xem thêm / content-visibility |
 | A8-12 | P2 | ent.ts, la/ws.ts, phone/* | timer rải rác | gom Scheduler |
 | A8-13..18 | P3 | ps.ts, ent.ts, schedule.ts:40, assistant.ts:261, tls.ts:193, tools-wire.ts:49, island.css | ghi đồng bộ/không nguyên tử, execFileSync icacls, backdrop-filter toast, animation vô hạn | sửa theo từng dòng |
+
+## A7 Icon / token / a11y (số đếm xấp xỉ bằng grep)
+183 hex/rgb cứng ngoài tokens.css (island.css 123, settings.css 13, assistant.css 10); 125 biến `--is-c-*` hex song song với `--ai-*`; 2 emoji-icon; 5 export icon không dùng; nút chỉ-icon thiếu nhãn: 0; vùng chạm <44px còn ở `prf-icon-btn`, 2 nút assistant.
+
+| Mã | P | file:dòng | Vấn đề | Sửa |
+| --- | --- | --- | --- | --- |
+| A7-01 | P1 | island.css:9-133 | bảng màu `--is-c-*` hex ngoài `--ai-*`, đổi theme không đổi island | ánh xạ sang `--ai-*` |
+| A7-03 | P1 | format.ts:7 | màu `ended` #55555c ≈2.8:1 trên nền đen | nâng ≥ #767680 |
+| A7-02 | P2 | format.ts:7; themes.ts; ThemePicker | màu trạng thái hex trong TS, forced-colors không ghi đè | dùng `var(--ai-*)` |
+| A7-04 | P2 | tokens.css:75,146 | `fg-faint` trên `surface-hover` 4.17/4.28 < 4.5 | chỉnh token + mở rộng test |
+| A7-05 | P2 | tokens.css:100 | chữ trắng trên `allow-hover` 4.58:1 sát ngưỡng | làm đậm |
+| A7-06 | P2 | tokens.css:149,70 | viền ô nhập `--ai-line` 1.1–1.9:1 | dùng line-strong, nâng tương phản |
+| A7-07 | P2 | island.css:251,594,656,754; settings.css:134,241; assistant.css:40; inbox.css:17; launcher.css:10 | `outline:none` trên ô nhập | `:focus-within` / outline 2px |
+| A7-09 | P2 | icons.tsx, agents/icons, roster/icons, ProviderIcon, LiveIcon | độ dày nét không thống nhất, không snapSize | một `<Svg>` chung |
+| A7-15 | P2 | Pill.tsx:127; 10 lớp nút ngoài IconButton | không ép nhãn | chuyển sang IconButton + quét tĩnh |
+| A7-16 | P2 | prf-icon-btn, aix-pick-btn, aix-think-btn | vùng chạm <44px | `::after` 44px |
+| A7-19 | P2 | a11y.css:37 | forced-colors chưa kiểm bằng mắt | kiểm sau A7-01 |
+| A7-08,10..14,17,18,20 | P3 | icons.tsx, controls/icons, appIcons, FeatureBoundary:19, MediaTab:25, LyricsPanel:109, a11y.css, NOTES/a11y.md | mã chết strokeWidth, icon lệch lưới/trùng, ký tự `⚠ ♪` làm icon, spinner reduced-motion, tài liệu lỗi thời | sửa/gom |
