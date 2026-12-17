@@ -240,6 +240,19 @@ Việc các nhánh agent của lượt này đã sửa (đã được người t
 
 Điều chỉnh khi rà soát: `tests/rails/ownership.test.ts` kiểm danh sách file chung và 8 agent; thêm agent mới phải sửa cả test đó (việc của người tích hợp).
 
+## Vùng của M2 (hộp thư hợp nhất): ba agent làm song song, người tích hợp nối
+
+Hợp đồng chung (đã chốt, chỉ người tích hợp đổi): `src/core/inbox-types.ts`, `src/core/inbox-ipc.ts`, `src/main/inbox/source.ts`.
+
+| Vùng | Ai giữ | File |
+|---|---|---|
+| M2-core (thuần) | agent core | `src/core/inbox-{normalize,decide,digest,health,remind}.ts`, `tests/inbox/core-*.test.ts` |
+| M2-store (lưu trữ) | agent store | `src/main/inbox/{sqlite,migrations,crypto,store,search}.ts`, `tests/inbox/store-*.test.ts` |
+| M2-ui (giao diện) | agent ui | `src/renderer/InboxTab.tsx`, `src/renderer/inbox/**`, `src/renderer/i18n/inbox.ts`, `src/renderer/styles/inbox.css`, `src/renderer/types/inbox.d.ts`, `tests/inbox-ui/**` |
+| M2-nối | người tích hợp | `src/main/features/inbox.ts`, `src/main/inbox/{service,sources/**}.ts`, `src/main/settings-fragments/inbox.ts`, đăng ký tab/feature/settings, `index.ts`, `tests/inbox/wire-*.test.ts` |
+
+Agent không sửa file chung; cần đổi thì ghi vào `NOTES/inbox-<vùng>.md` mục "YÊU CẦU CHO NGƯỜI TÍCH HỢP".
+
 ## Ma trận namespace
 
 | Agent | IPC (main) | window.island.<ns> | i18n ns | settings.features.<ns> | Module nền |

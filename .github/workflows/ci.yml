@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node: ["20", "24"]
+        node: ["22", "24"]
     # Không đặt ELECTRON_SKIP_BINARY_DOWNLOAD: tests/assistant.test.ts nạp module import "electron",
     # mà electron/index.js báo lỗi ngay khi thiếu binary.
     steps:

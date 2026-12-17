@@ -1,0 +1,78 @@
+import type { DecisionReason, EffectiveState, InboxKind, Reliability, SourceStatus, HealthReason } from "./inbox-types";
+
+/**
+ * Hợp đồng giữa main (features/inbox.ts) và renderer (tab Hộp thư). Thuần kiểu, không import electron.
+ * Main trả BẢN XEM (InboxView), không bao giờ trả InboxItem thô: nội dung đã che/cắt, không có khóa, không có payload mã hóa.
+ */
+
+/** Kênh IPC (ns "inbox"): window.island.inbox.invoke("list", ...) ↔ ipcMain "inbox:list". Sự kiện đẩy: "changed". */
+export const INBOX_CHANNELS = ["list", "mark", "markAll", "snooze", "explain", "health", "selfTest", "wipe", "settings", "setSettings", "digest", "open"] as const;
+export type InboxChannel = (typeof INBOX_CHANNELS)[number];
+
+export type InboxFilter = "all" | "urgent" | "people" | "work" | "other" | "silenced";
+export interface InboxQuery { filter: InboxFilter; text?: string; limit: number; offset?: number; includeHandled?: boolean }
+
+/** Một dòng trong danh sách (đã nhóm theo cuộc trò chuyện ở phía renderer bằng conversationId). */
+export interface InboxView {
+  id: string;
+  kind: InboxKind;
+  logicalSource: string;
+  /** Tên hiển thị của nguồn ("Zalo", "Gmail"…). */
+  sourceLabel: string;
+  conversationId?: string;
+  conversationTitle?: string;
+  senderName?: string;
+  vip: boolean;
+  /** Rỗng khi nhạy cảm: giao diện hiện "Tin từ <sourceLabel>". */
+  title: string;
+  preview: string;
+  sensitive: boolean;
+  receivedAt: number;
+  priority: 0 | 1 | 2 | 3 | 4;
+  state: EffectiveState;
+  silenced: boolean;
+  snoozedUntil?: number;
+  reliability: Reliability;
+  /** Nút hợp lệ cho dòng này (chỉ hiện "reply" khi có kênh chính thức). */
+  actions: Array<"open" | "reply" | "mark-read" | "snooze" | "mute-conversation" | "to-task" | "to-event" | "copy-code">;
+}
+export interface InboxCounts { total: number; unread: number; urgentUnread: number; silenced: number; held: number }
+export interface InboxListResult { items: InboxView[]; counts: InboxCounts; query: InboxQuery }
+
+export type InboxMarkAction = "read" | "unread" | "handled" | "dismissed" | "pin" | "unpin" | "mute-conversation" | "unmute-conversation" | "always-important" | "never-show-kind";
+export interface InboxExplain { id: string; verdict: string; priority: number; score: number; reasons: DecisionReason[]; steps: Array<{ at: number; verdict: string; reasons: DecisionReason[] }> }
+
+export interface InboxHealthView {
+  sourceId: string;
+  label: string;
+  status: SourceStatus;
+  reason?: HealthReason;
+  reliability: Reliability;
+  lastEventAt?: number;
+  lastSuccessAt?: number;
+  /** Câu tiếng Việt cho người dùng ("Zalo đang tắt thông báo trong Windows…"); renderer có thể dịch lại theo reason. */
+  message?: string;
+  /** Liên kết sửa nhanh nếu có (chỉ ms-settings:… hoặc https). */
+  fixUri?: string;
+}
+export interface InboxSelfTestResult { ok: boolean; latencyMs?: number; error?: string }
+export interface InboxDigest { since: number; total: number; groups: Array<{ key: string; label: string; count: number; topPriority: number; sourceLabel: string; itemIds: string[] }> }
+
+export interface InboxSettings {
+  /** Lưu bền vào SQLite (mã hóa). Mặc định false cho tới khi người dùng bật, kèm lời giải thích. */
+  persist: boolean;
+  retentionDaysMessages: number;   // mặc định 7
+  retentionDaysCalendar: number;   // mặc định 30
+  maxItems: number;                // mặc định 20000
+  vipNames: string[];
+  keywords: string[];
+  sensitiveKeywords: string[];
+  /** Nhắc lại tin khẩn chưa xử lý (phút), tối đa 3 lần. Mặc định [15, 30, 30]. */
+  remindMinutes: number[];
+  maskWhenSharing: boolean;
+}
+export const DEFAULT_INBOX_SETTINGS: InboxSettings = {
+  persist: false, retentionDaysMessages: 7, retentionDaysCalendar: 30, maxItems: 20000,
+  vipNames: [], keywords: [], sensitiveKeywords: ["otp", "mã xác thực", "mật khẩu", "password", "verification code"],
+  remindMinutes: [15, 30, 30], maskWhenSharing: true,
+};
