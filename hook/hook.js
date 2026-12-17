@@ -13,8 +13,9 @@ const HOME = (() => { const v = (process.env.AGENT_ISLAND_HOME || "").trim(); re
 const started = Date.now();
 // `hook.js --status`: dùng làm status line của Claude Code (nhận JSON có rate_limits/context_window). Không bao giờ in gì.
 const STATUS = process.argv.includes("--status");
-// `hook.js --source codex`: sự kiện đến từ Codex (cùng định dạng hook của Claude Code).
-const AGENT = process.argv.includes("codex") && process.argv.includes("--source") ? "codex" : "claude";
+// `hook.js --source <agent>`: sự kiện đến từ agent khác (cùng định dạng hook của Claude Code). Chỉ nhận id đã biết; mặc định "claude".
+const KNOWN_AGENTS = ["claude", "codex", "gemini", "cursor", "copilot", "opencode", "aider"];
+const AGENT = (() => { const i = process.argv.indexOf("--source"); const v = i >= 0 ? process.argv[i + 1] : ""; return KNOWN_AGENTS.includes(v) ? v : "claude"; })();
 
 function done() {
   process.exit(0);

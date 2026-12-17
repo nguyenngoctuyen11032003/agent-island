@@ -42,6 +42,10 @@ export interface AgentEvent {
   title?: string;
   /** Thông tin môi trường để gắn nhãn nguồn / focus cửa sổ. */
   host?: HostInfo;
+  /** Agent gửi sự kiện (M6); thiếu = "claude". */
+  agent?: import("./agent-types").AgentId;
+  /** Nhãn môi trường từ xa đã xác thực (WSL: Ubuntu, ssh: máy-chủ); chỉ island gắn sau khi kiểm token môi trường. */
+  envLabel?: string;
 }
 
 export interface HostInfo {
@@ -108,6 +112,10 @@ export interface Session {
   seen: string[];
   /** true nếu người dùng ẩn dòng này. */
   hidden?: boolean;
+  /** Agent của phiên (M6); thiếu = suy từ `source`. */
+  agent?: import("./agent-types").AgentId;
+  /** Nhãn môi trường từ xa (M6). */
+  envLabel?: string;
 }
 
 export const MAX_TIMELINE = 200;
@@ -137,6 +145,11 @@ export interface PermissionView {
   always?: boolean;
   /** Tool đang xin: để biết là kế hoạch (ExitPlanMode) hay câu hỏi. */
   link?: string;
+  /** Phân loại nguy hiểm chi tiết (M6): nhóm để giao diện giải thích lý do. `danger` luôn bằng `dangerInfo.dangerous` khi có. */
+  dangerInfo?: import("./agent-types").DangerReport;
+  /** Agent và nhãn môi trường của yêu cầu (M6). */
+  agent?: import("./agent-types").AgentId;
+  envLabel?: string;
 }
 
 /** Một mục trên kệ (tham chiếu tệp, không sao chép). */
