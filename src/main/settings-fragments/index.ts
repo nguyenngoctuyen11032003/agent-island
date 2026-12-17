@@ -12,6 +12,7 @@ import quick from "./quick";
 import shelf from "./shelf";
 import tasks from "./tasks";
 import inbox from "./inbox";
+import la from "./la";
 import media from "./media";
 import notifications from "./notifications";
 import peeks from "./peeks";
@@ -23,7 +24,7 @@ import ui from "./ui";
 import updates from "./updates";
 
 /** Danh sách mảnh cài đặt. File CHUNG: chỉ Phase 0 / người tích hợp sửa. */
-export const FRAGMENTS: readonly SettingsFragment<object>[] = [assistant, codex, calendar, controls, peeks, notifications, media, updates, inbox, profiles, ent, agents, ui, pairing, lnc, focus, tasks, notes, clip, shelf, quick];
+export const FRAGMENTS: readonly SettingsFragment<object>[] = [assistant, codex, calendar, controls, peeks, notifications, media, updates, inbox, profiles, ent, agents, ui, pairing, lnc, focus, tasks, notes, clip, shelf, quick, la];
 
 export type FeatureSettings = Record<string, object>;
 
