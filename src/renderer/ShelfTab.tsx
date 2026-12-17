@@ -136,7 +136,7 @@ export function ShelfTab({ items, setToast, settings }: { items: ShelfItem[]; se
       )}
       <ul className="shelf-list">
         {entries.map((i) => { const [stem, ext] = splitName(i.name, i.dir); return (
-          <li key={i.id} className={`shelf-row ${i.missing ? "missing" : ""}`} draggable={!i.missing} title={i.missing ? undefined : sh("dragTip")}
+          <li key={i.id} className={`shelf-row ${i.missing ? "missing" : ""}`} draggable={!i.missing} title={i.missing ? undefined : i.mode === "path" ? `${sh("dragTip")}. ${sh("dragCtrl")}` : sh("dragTip")}
             onDragStart={(e) => { e.preventDefault(); if (!i.missing) window.island.shelfDrag(i.id); }}>
             <div className="shelf-name">
               <b title={i.source}>{i.dir && <FolderIcon />}<span className="shelf-stem">{stem}</span>{ext && <span className="shelf-ext">{ext}</span>}</b>
