@@ -167,7 +167,7 @@ describe("LivePanel (container) và tab", () => {
   it("tab: đăng ký id live, icon live, chỉ hiện khi bật hoặc có activity, badge là số activity", () => {
     const tab = tabs[0]!;
     expect(tabs).toHaveLength(1);
-    expect(tab.id).toBe("live");
+    expect(tab.id).toBe("liveact");
     expect(tab.icon).toBe("live");
     expect(tab.show(snap({ la: false }))).toBe(false);
     expect(tab.show(snap({ la: true }))).toBe(true);

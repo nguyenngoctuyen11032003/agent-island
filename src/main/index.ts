@@ -45,15 +45,17 @@ import { registerAssistantIpc } from "./app/ipc-assistant";
 import { registerSettingsIpc } from "./app/ipc-settings";
 import { registerLauncherIpc } from "./app/ipc-launcher";
 import { wireTools } from "./app/tools-wire";
+import { wireLiveActivity } from "./app/la-wire";
 import { registerShelfIpc } from "./app/ipc-shelf";
 import { startPerfReport } from "./app/perf";
 import { createPointerWatch } from "./app/pointer-watch";
 import { createAppScheduling } from "./app/schedule";
 
+let laWire: { handleArgv(argv: readonly string[]): void } | undefined;
 const gotLock = app.requestSingleInstanceLock();
 // Bản thứ hai: thoát ngay (app.quit() không dừng code phía dưới). Bản đang chạy đưa island lên; chỉ mở Cài đặt khi có --settings.
 if (!gotLock) app.exit(0);
-app.on("second-instance", (_e, argv) => { handleSecondInstance(cleanArgv(argv), { island: () => ctx.island, openSettings: () => openSettings() }); });
+app.on("second-instance", (_e, argv) => { laWire?.handleArgv(argv); handleSecondInstance(cleanArgv(argv), { island: () => ctx.island, openSettings: () => openSettings() }); });
 // Không cửa sổ nào được điều hướng sang trang khác (ví dụ thả file vào island) hay mở cửa sổ mới.
 app.on("web-contents-created", (_e, wc) => {
   // Cho phép tải lại chính trang đó (ErrorBoundary, vite HMR); chặn mọi trang khác (file thả vào, liên kết).
@@ -246,6 +248,9 @@ async function boot() {
   registerSettingsIpc();
   registerShelfIpc();
   registerLauncherIpc();
+  const la = wireLiveActivity(); // M9: Live Activity API (cổng mặc định TẮT)
+  laWire = la;
+  la.handleArgv(process.argv);
   wireTools(); // M8: nối Launcher/ghi chú/việc/nhắc (cấu hình phải sẵn trước khi feature đăng ký)
   ctx.featureStatus = await registerFeatures(FEATURES, {
     ipc: ipcMain, settings: () => ctx.settings, host: mods.host, log,

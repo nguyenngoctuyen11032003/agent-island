@@ -113,7 +113,7 @@ describe("ranh giới vùng", () => {
     }
   });
   it("tab live được đăng ký trong tabs-registry (người tích hợp nối)", () => {
-    expect(read("src/renderer/tabs/live.tsx")).toContain('id: "live"');
+    expect(read("src/renderer/tabs/live.tsx")).toContain('id: "liveact"');
     expect(read("src/renderer/tabs-registry.ts")).toContain("tabs/live");
   });
 });

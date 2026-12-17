@@ -3,7 +3,7 @@ import { LivePanel } from "../live";
 import type { IslandTabDef } from "../tabs-registry";
 
 /**
- * Tab island "live" (M9, Prompt 13.1): danh sách Live Activity do công cụ/plugin/connector đẩy lên.
+ * Tab island "liveact" (M9, Prompt 13.1): danh sách Live Activity do công cụ/plugin/connector đẩy lên.
  * Chỉ hiện khi người dùng đã bật cổng Live Activity (Cài đặt › Live Activity) hoặc đang có activity; mặc định không hiện.
  * Nhãn "live.title" cần namespace `live` đăng ký trong i18n.ts (NOTES/la-ui.md); chưa đăng ký thì i18n trả về chính khóa.
  */
@@ -15,7 +15,7 @@ const countOf = (data: unknown): number => {
 
 export const tabs: IslandTabDef[] = [
   {
-    id: "live",
+    id: "liveact",
     icon: "live",
     label: "live.title" as unknown as Key,
     order: 70,
