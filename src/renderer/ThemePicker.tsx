@@ -13,7 +13,7 @@ export function ThemePicker({ value, lang, onPick }: { value: string; lang: "vi"
   const pick = (id: string) => { if (id === picked) return; setPicked(id); onPick(id); };
   const move = (dir: number) => { const i = THEMES.findIndex((t) => t.id === picked); const n = THEMES[(i + dir + THEMES.length) % THEMES.length]!; pick(n.id); document.getElementById(`theme-${n.id}`)?.focus(); };
   return (
-    <div className="themes v2" role="radiogroup" aria-label="Theme"
+    <div className="themes v2" role="radiogroup" aria-label={lang === "vi" ? "Chủ đề màu" : "Theme"}
       onKeyDown={(e) => { if (e.key === "ArrowRight" || e.key === "ArrowDown") { e.preventDefault(); move(1); } if (e.key === "ArrowLeft" || e.key === "ArrowUp") { e.preventDefault(); move(-1); } }}>
       {THEMES.map((t) => {
         const on = picked === t.id;

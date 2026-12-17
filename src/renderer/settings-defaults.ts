@@ -23,9 +23,8 @@ export function fmtDefault(v: unknown, w: DefaultWords, unit?: string, labels?: 
   if (typeof v === "boolean") return v ? w.on : w.off;
   if (typeof v === "number") return !unit ? String(v) : unit === "%" || unit.startsWith(" ") ? `${v}${unit}` : `${v} ${unit}`;
   if (typeof v === "string") {
-    if (v === "") return w.empty;
     if (labels && labels[v]) return labels[v]!;
-    return v;
+    return v === "" ? w.empty : v;
   }
   return w.empty;
 }

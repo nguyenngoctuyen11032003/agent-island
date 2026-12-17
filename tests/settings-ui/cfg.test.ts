@@ -99,3 +99,15 @@ describe("đặt lại toàn bộ: phải qua hộp thoại xác nhận", () => 
     expect(u).toEqual({ phase: "error", message: "unsupported" });
   });
 });
+
+describe("cfgErrKind", () => {
+  it("phân loại lỗi để chọn câu thông báo", async () => {
+    const { cfgErrKind } = await import("../../src/renderer/settings-cfg");
+    expect(cfgErrKind(new CfgUnsupported()).kind).toBe("unsupported");
+    expect(cfgErrKind(new Error("bad-json")).kind).toBe("bad-json");
+    expect(cfgErrKind(new Error("too-big")).kind).toBe("too-big");
+    expect(cfgErrKind(new Error("Error invoking remote method 'cfg:export': Error: No handler registered for 'cfg:export'")).kind).toBe("unsupported");
+    expect(cfgErrKind(new Error("boom"))).toEqual({ kind: "other", message: "boom" });
+    expect(cfgErrKind("chuỗi").kind).toBe("other");
+  });
+});

@@ -113,3 +113,14 @@ export async function runResetAll(state: ResetFlow, api: Pick<CfgApi, "resetAll"
   try { await api.resetAll(); s = resetFlowReducer(s, { type: "ok" }); } catch (e) { s = resetFlowReducer(s, { type: "fail", message: e instanceof CfgUnsupported ? "unsupported" : String((e as Error)?.message ?? e) }); }
   return s;
 }
+
+export type CfgErrKind = "unsupported" | "bad-json" | "too-big" | "other";
+/** Phân loại lỗi của lớp cfg để chọn câu thông báo; `message` là chi tiết thô (chỉ hiện khi kind = other). */
+export function cfgErrKind(e: unknown): { kind: CfgErrKind; message: string } {
+  if (e instanceof CfgUnsupported) return { kind: "unsupported", message: "" };
+  const message = String((e as Error)?.message ?? e);
+  if (message === "bad-json" || message === "too-big") return { kind: message, message };
+  // Kênh chưa được đăng ký ở main (người tích hợp chưa nối): Electron báo "No handler registered for 'cfg:…'".
+  if (/no handler registered/i.test(message)) return { kind: "unsupported", message };
+  return { kind: "other", message };
+}
