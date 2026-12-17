@@ -250,7 +250,7 @@ async function boot() {
   app.once("will-quit", () => { scheduling.stop(); ctx.pointerWatch?.stop(); });
 
   registerCoreIpc();
-  registerAssistantIpc();
+  assistantStop = registerAssistantIpc().stop;
   registerSettingsIpc();
   registerShelfIpc();
   registerLauncherIpc();
@@ -271,4 +271,5 @@ async function boot() {
 
 if (gotLock) void app.whenReady().then(boot).then(() => setTimeout(prewarmFocus, 4000));
 app.on("window-all-closed", () => { /* chạy nền với tray */ });
-app.on("before-quit", () => { ctx.placement?.stop(); ctx.fullscreenWatch?.stop(); mods.doubleCtrl.stop(); stopFocus(); mods.ttsMod.stop(); chatStore.flush(); if (!ctx.settings.shelfKeep) shelf.clear(); shelf.stop(); stopWindowsShare(); launcherIndex.clear(); broker.releaseAll(); hub.perm?.rules.flush(); store.flush(); globalShortcut.unregisterAll(); mods.voiceMod.stop(); void mods.host.stopAll(); });
+let assistantStop: (() => Promise<void>) | undefined;
+app.on("before-quit", () => { void assistantStop?.().catch(() => {}); ctx.placement?.stop(); ctx.fullscreenWatch?.stop(); mods.doubleCtrl.stop(); stopFocus(); mods.ttsMod.stop(); chatStore.flush(); if (!ctx.settings.shelfKeep) shelf.clear(); shelf.stop(); stopWindowsShare(); launcherIndex.clear(); broker.releaseAll(); hub.perm?.rules.flush(); store.flush(); globalShortcut.unregisterAll(); mods.voiceMod.stop(); void mods.host.stopAll(); });

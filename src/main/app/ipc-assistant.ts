@@ -42,7 +42,8 @@ function openPathFor(query: string): string | undefined {
 }
 
 /** IPC trợ lý: assistant:*, chat:* (qua registerChatIpc), schedule:*, app:icons, tts:*, voice:*. */
-export function registerAssistantIpc() {
+/** Trả về hàm dừng sạch (hủy lượt đang stream, kill cây tiến trình con) để main gọi khi thoát. */
+export function registerAssistantIpc(): { stop: () => Promise<void> } {
   const h = ipcMain.handle.bind(ipcMain);
   const { assistantMod, ttsMod, voiceMod, scheduleMod } = mods;
   h("assistant:models", async () => { try { return { ok: true, models: await assistantMod.models() }; } catch (e) { return { ok: false, message: (e as Error).message }; } });
@@ -105,4 +106,5 @@ export function registerAssistantIpc() {
     try { const r = await voiceMod.transcribe(Buffer.from(wav), voicePrefs()); return { ok: true, ...r }; }
     catch (e) { return { ok: false, message: (e as Error).message }; }
   });
+  return { stop: () => chat.stop() };
 }
