@@ -364,7 +364,8 @@ export function createCalendarService(d: ServiceDeps) {
           for (const [calId, r] of Object.entries(out.calendars)) acctItems.set(`${a.id}\u0000${calId}`, r.items);
           if (out.error) d.log(`đồng bộ tài khoản lỗi: ${out.error}`); // không in nhãn/token
         } catch (e) { d.log(`đồng bộ tài khoản lỗi: ${(e as Error).name}`); }
-        acctNext.set(a.id, d.now() + Math.max(2, d.settings().refreshMin) * 60_000);
+        // Island đang bung (xem lịch/Hôm nay): hỏi mỗi 60 s (đồng bộ tăng dần rẻ, mục 7.7); rảnh: theo chu kỳ cài đặt.
+        acctNext.set(a.id, d.now() + (ctx?.isExpanded() ? 60_000 : Math.max(2, d.settings().refreshMin) * 60_000));
       }
       acctSummaries = eng.accounts();
       acctTasks = eng.tasks();
@@ -392,6 +393,7 @@ export function createCalendarService(d: ServiceDeps) {
   function nextTimer(now: number): number {
     let at = now + 60_000;
     for (const c of cals) if (c.enabled) at = Math.min(at, Math.max(now, runtime(c.id).nextAt || now));
+    for (const t of acctNext.values()) at = Math.min(at, Math.max(now, t));
     const items = allItems();
     const pl = plan(items.filter((x) => x.end > now - PAST_MS), now);
     const cand = [pl.wakeAt, nextWakeAt(items, now, 0), afterMeetingWakeAt(items, now), wakeHint];
