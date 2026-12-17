@@ -11,10 +11,10 @@
 
 /* ---- tìm kiếm + bộ lọc ---- */
 .inb-top { display: flex; flex-direction: column; gap: var(--ai-sp-1); }
-.inb-search { display: flex; align-items: center; gap: var(--ai-sp-2); min-height: var(--ai-hit); padding: 0 var(--ai-sp-1) 0 var(--ai-sp-3); border-radius: var(--ai-r-md); background: var(--ai-surface-1); color: var(--ai-fg-muted); border: 1px solid transparent; transition: border-color var(--ai-dur-fast) linear; }
-.inb-search:focus-within { border-color: var(--ai-accent); }
+.inb-search { display: flex; align-items: center; gap: var(--ai-sp-2); min-height: var(--ai-hit); padding: 0 var(--ai-sp-1) 0 var(--ai-sp-3); border-radius: var(--ai-r-md); background: var(--ai-surface-1); color: var(--ai-fg-muted); border: 1px solid var(--ai-field-line); transition: border-color var(--ai-dur-fast) linear; }
+.inb-search:focus-within { border-color: var(--ai-accent); outline: var(--ai-focus-width) solid var(--ai-focus); outline-offset: var(--ai-focus-offset); }
 .inb-search svg { flex: none; }
-.inb-search input { flex: 1; min-width: 0; min-height: var(--ai-hit); border: 0; outline: none; background: none; color: var(--ai-fg); font: inherit; font-size: calc(var(--ai-fs-body) * var(--ai-text-scale)); }
+.inb-search input { flex: 1; min-width: 0; min-height: var(--ai-hit); border: 0; background: none; color: var(--ai-fg); font: inherit; font-size: calc(var(--ai-fs-body) * var(--ai-text-scale)); }
 .inb-search input::placeholder { color: var(--ai-fg-faint); }
 .inb-search input::-webkit-search-cancel-button { display: none; }
 /* Hàng bộ lọc: chip cao 36 px + đệm dọc 4 px = vùng bấm 44 px; cuộn ngang khi hẹp (cuộn một chiều, không lồng cuộn dọc). */
