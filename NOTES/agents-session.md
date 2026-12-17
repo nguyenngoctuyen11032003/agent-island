@@ -54,7 +54,7 @@ createAgentxService({
   setView({ groupByProject?, onlyNeedsMe? }): boolean
 }
 // src/renderer/agents: useAgentx(), InsightBannerView/InsightBanner, TurnSummaryLineView/TurnSummaryLine, SessionToolbarView, AgentRow, SessionGroups,
-//   buildList/readPrefs (session-model), focusMessage, agentxApi/onAgentx (client). Export từ src/renderer/agents/index.ts.
+//   buildList/readPrefs (session-model), focusMessage, agentxApi/onAgentx (client).
 // AgentsTab giữ nguyên chữ ký; AgentsTabView({ snap, now, setToast, detailId, setDetailId, agentx?: { insights, summaries }, actions? }) là bản thuần để test.
 ```
 
