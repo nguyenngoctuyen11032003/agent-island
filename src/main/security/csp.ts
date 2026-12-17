@@ -5,8 +5,9 @@
  * không object/embed (`object-src 'none'`), không `<base>` (`base-uri 'none'`), không form (`form-action 'none'`), không khung con (`frame-src 'none'`).
  * Bản dev (`vite` đang chạy, chỉ khi `!app.isPackaged`): thêm đúng máy chủ vite ở localhost:5173 và script nội tuyến của React Fast Refresh.
  *
- * `style-src 'unsafe-inline'`: GIỮ cho cả hai bản, vì giao diện ghi `style` của phần tử qua React (`style={{…}}`) và vite dev nhúng CSS
- * bằng thẻ <style>; nới `style-src` chỉ cho phép CSS (không chạy được mã). Đã thử siết: xem NOTES/sec-electron.md.
+ * `style-src 'unsafe-inline'`: GIỮ cho cả hai bản. Đã thử `style-src 'self'` trên bản build chạy trong Electron thật: island và Cài đặt khởi động,
+ * hiển thị, không vi phạm; nhưng CHƯA duyệt hết mọi tab/chuỗi `style=` (ví dụ SVG mã QR chèn bằng dangerouslySetInnerHTML ở Kệ) và vite dev nhúng CSS bằng
+ * thẻ <style>, nên chưa siết. Nới `style-src` chỉ cho phép CSS (không chạy được mã script). Việc còn lại: duyệt từng tab rồi bỏ nó ở bản prod.
  *
  * `frame-ancestors` KHÔNG hợp lệ khi đặt bằng <meta> (trình duyệt bỏ qua, in cảnh báo), nên không nằm ở đây; nó có ở `CSP_HEADER_EXTRA`
  * (gắn vào phản hồi HTTP của máy chủ dev bằng session.webRequest) và trang bản build chặn khung bằng `frame-src 'none'` + `will-frame-navigate`.
