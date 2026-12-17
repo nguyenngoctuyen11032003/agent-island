@@ -19,6 +19,7 @@ import { releaseLog } from "./features/release";
 import { handleSecondInstance } from "./single-instance";
 import { attachRendererRecovery } from "./crash-recovery";
 import { createFullscreenWatch } from "./modules/fullscreen-watch";
+import { inboxTap } from "./modules/inbox";
 import { alive, applyCodexExtras, cleanArgv, codexResponse, safeSend } from "./integrate";
 import { isPowerSaving, onPowerSaving } from "./power";
 import { stopWindowsShare } from "./share-windows";
@@ -79,6 +80,8 @@ async function boot() {
     for (const s of store.all()) {
       const was = before.get(s.id)?.state;
       if (!before.has(s.id) || was === s.state) continue;
+      // Hộp thư ghi mọi chuyển trạng thái (kể cả khi DND), trừ "Xin quyền" vì đã ghi qua onPermission.
+      if ((s.state === "waiting" || s.state === "done") && !(s.waitingMessage ?? "").startsWith("Xin quyền")) inboxTap.agent?.({ type: s.state, sessionId: s.id, project: s.projectName, agent: s.source, at: Date.now() });
       if ((s.state === "waiting" || s.state === "done") && !dnd() && !s.hidden && !ctx.settings.hiddenProjects.includes(s.projectName)) safeSend(ctx.island, "news", { id: s.id, kind: s.state, sound: ctx.settings.sound });
     }
   };
@@ -110,7 +113,11 @@ async function boot() {
           // Codex: hiển thị lệnh/diff theo định dạng Codex; trả lời đúng schema Codex (hết hạn → chuỗi rỗng, Codex tự hỏi ở terminal).
           const req = broker.add(sessionId, p, codexResponse(res), "codex");
           applyCodexExtras(req, codexPermissionExtras(p));
-        } else broker.add(sessionId, p, res, "claude");
+          inboxTap.agent?.({ type: "permission", sessionId, project: String(p.cwd ?? "").split(/[\\/]/).filter(Boolean).pop() ?? "", agent: "codex", tool: String(p.tool_name ?? ""), at: Date.now(), requestId: req.id });
+        } else {
+          const req = broker.add(sessionId, p, res, "claude");
+          inboxTap.agent?.({ type: "permission", sessionId, project: String(p.cwd ?? "").split(/[\\/]/).filter(Boolean).pop() ?? "", agent: "claude", tool: String(p.tool_name ?? ""), at: Date.now(), requestId: req.id });
+        }
       },
     });
   } catch (e) {

@@ -1,0 +1,416 @@
+import { fold } from "../../core/notif-rules";
+import { decide, explain, ShowWindow, toDecideItem, type DecideContext, type DecideRules } from "../../core/inbox-decide";
+import { buildDigest, type DigestItem } from "../../core/inbox-digest";
+import { initialHealth, localDay, reduceHealth, toHealthView, type HealthState } from "../../core/inbox-health";
+import { logicalSourceOf, normalize, sourceLabel, type KeyedHash, type NormalizedItem } from "../../core/inbox-normalize";
+import { initRemind, policyFrom, remindStep } from "../../core/inbox-remind";
+import type {
+  InboxCounts, InboxDigest, InboxExplain, InboxHealthView, InboxListResult, InboxMarkAction, InboxQuery, InboxSelfTestResult, InboxSettings, InboxView,
+} from "../../core/inbox-ipc";
+import type { Decision, DeepLink, HealthReason, InboxItem, RawInboxItem } from "../../core/inbox-types";
+import type { Source, SourceContext, WakeReason } from "./source";
+import type { IngestInput, InboxStore, StoredItem } from "./store";
+
+/**
+ * Dịch vụ hộp thư (M2): ghép lõi thuần (normalize, decide, remind, digest, health) với kho (InboxStore) và các nguồn.
+ * Thứ tự bất biến: nhập vào kho TRƯỚC (ghi trước, hiển thị sau), rồi mới quyết định hiển thị. Không import electron:
+ * mọi thứ phụ thuộc hệ điều hành đi vào qua ServiceDeps để test được.
+ */
+export interface QuietContext { dnd: boolean; dndOwners: string[]; quietProfile?: boolean; locked: boolean; screenShare: boolean; fullscreen: boolean }
+
+export interface ServiceDeps {
+  store: InboxStore;
+  sources: Source[];
+  settings(): InboxSettings;
+  saveSettings(patch: Partial<InboxSettings>): InboxSettings;
+  now?: () => number;
+  rand?: () => number;
+  keyedHash?: KeyedHash;
+  log(msg: string): void;
+  /** Ngữ cảnh hiện tại để quyết định (DND, họp, khóa máy…). */
+  context(): QuietContext;
+  /** Số đếm đổi: setData cho viên thuốc + phát inbox:changed. */
+  onChanged(counts: InboxCounts, topPriority: number): void;
+  /** Nhắc lại tin khẩn chưa xử lý: hiện lên island (nút "Mở" dẫn tới hộp thư). */
+  remind(view: InboxView): void;
+  /** Mở app gốc của tin (aumid/uri đã kiểm). */
+  openLink(link: DeepLink): boolean;
+  /** Mở trang sửa nhanh (ms-settings: hoặc https:). */
+  openFix(uri: string): void;
+}
+
+const FIX_URI: Partial<Record<HealthReason, string>> = {
+  "permission-revoked": "ms-settings:privacy-notifications",
+  "app-notifications-off": "ms-settings:notifications",
+};
+const MIN = 60_000;
+
+export function createInboxService(d: ServiceDeps) {
+  const now = d.now ?? Date.now;
+  const rand = d.rand ?? Math.random;
+  const store = d.store;
+  const showWindow = new ShowWindow();
+  const health = new Map<string, HealthState>();
+  const srcById = new Map(d.sources.map((s) => [s.id, s]));
+  let started = false;
+  let lastTickAt = now();
+  let wasQuiet = false;
+  let quietSince = 0;
+  let digestWindow: { since: number; until: number } | undefined;
+  const digestShown = new Set<string>();
+
+  const settings = () => d.settings();
+  const rules = (): DecideRules => ({ rules: [], vipNames: settings().vipNames, keywords: settings().keywords });
+  const day = (at = now()) => localDay(at);
+
+  // ------------------------------------------------------------------ sức khỏe nguồn
+  const healthOf = (s: Source): HealthState => {
+    let h = health.get(s.id);
+    if (!h) { h = { health: initialHealth(s.id, s.health().connectionMode, s.reliability, day()), startedAt: now() }; health.set(s.id, h); }
+    return h;
+  };
+  const healthEvent = (s: Source, e: Parameters<typeof reduceHealth>[1]) => {
+    const next = reduceHealth(healthOf(s), e, s.backoff, rand);
+    health.set(s.id, next);
+    try { const { counters: _c, sourceId: _id, ...rest } = next.health; store.saveHealth(s.id, rest); } catch (err) { d.log(`ghi sức khỏe nguồn lỗi: ${(err as Error).message}`); }
+  };
+
+  // ------------------------------------------------------------------ hiển thị
+  const labelOf = (logical: string) => { const l = sourceLabel(logical); return logical.startsWith("app:") ? l.replace(/(^|\s)(\p{L})/gu, (_m, sp: string, c: string) => sp + c.toUpperCase()) : l; };
+  const toView = (it: StoredItem): InboxView => {
+    const sensitive = it.sensitivity !== "none";
+    const at = now();
+    const v: InboxView = {
+      id: it.id, kind: it.kind, logicalSource: it.logicalSource, sourceLabel: labelOf(it.logicalSource),
+      vip: !!it.sender?.vip, title: sensitive ? "" : it.title, preview: sensitive ? "" : it.preview, sensitive,
+      receivedAt: it.receivedAt, priority: it.priority, state: it.snoozedUntil !== undefined && it.snoozedUntil > at ? "snoozed" : it.state,
+      silenced: it.silenced || it.decision.verdict === "silent", reliability: it.reliability,
+      actions: it.actions.filter((a) => a !== "reply" || it.channels.some((c) => c === "api" || c === "imap")),
+    };
+    if (it.conversationId) v.conversationId = it.conversationId;
+    if (it.conversationTitle) v.conversationTitle = it.conversationTitle;
+    if (!sensitive && it.sender?.name) v.senderName = it.sender.name;
+    if (it.snoozedUntil !== undefined) v.snoozedUntil = it.snoozedUntil;
+    return v;
+  };
+  const topPriority = (c: InboxCounts) => (c.urgentUnread > 0 ? 3 : c.unread > 0 ? 1 : 0);
+  const changed = () => { try { const c = store.counts(); d.onChanged(c, topPriority(c)); } catch (e) { d.log(`đếm hộp thư lỗi: ${(e as Error).message}`); } };
+
+  // ------------------------------------------------------------------ nhập và quyết định
+  /** Theo dõi hồ sơ yên lặng; gọi cả khi có tin (để mốc bắt đầu không bị lệch tới lần tick kế) lẫn mỗi phút. */
+  const observeQuiet = (at: number) => {
+    const q = d.context();
+    const quiet = q.dnd || !!q.quietProfile || q.locked || q.screenShare || q.fullscreen;
+    if (quiet && !wasQuiet) quietSince = at;
+    if (!quiet && wasQuiet) digestWindow = { since: quietSince, until: at };
+    wasQuiet = quiet;
+  };
+  const decideContext = (n: NormalizedItem, vipSeen: number): DecideContext => {
+    const q = d.context(), at = now();
+    observeQuiet(at);
+    return {
+      at, dnd: q.dnd, dndOwners: q.dndOwners, locked: q.locked, screenShare: q.screenShare, fullscreen: q.fullscreen,
+      ...(q.quietProfile !== undefined ? { quietProfile: q.quietProfile } : {}),
+      storm: showWindow.counts(n.sourceId, n.conversation?.id, at),
+      recentFromSender2m: vipSeen, mutes: store.activeMutes(at).map((m) => ({ scope: m.scope === "source" ? "source" : m.scope, target: m.target, ...(m.until !== undefined ? { until: m.until } : {}) })),
+      rulesVersion: 1, builtinRulesVersion: 1,
+    } as DecideContext;
+  };
+
+  const decideAndRecord = (n: NormalizedItem, itemId: string, vip: boolean, reliability: Source["reliability"], recent: number): Decision => {
+    const ctx = decideContext(n, recent);
+    const item = toDecideItem(n, { id: itemId, vip, reliability });
+    const dec = decide(item, ctx, rules());
+    const { seq: _s, ...rest } = dec;
+    const stored = store.recordDecision(itemId, rest);
+    if (dec.verdict === "show") showWindow.record(n.sourceId, n.conversation?.id, ctx.at);
+    return stored;
+  };
+
+  const isVip = (name: string | undefined) => {
+    if (!name) return false;
+    const f = fold(name);
+    return settings().vipNames.some((v) => { const g = fold(v); return g.length > 0 && f.includes(g); });
+  };
+
+  const toIngest = (n: NormalizedItem, raw: RawInboxItem, src: Source, secret?: { code: string; until: number }): IngestInput => {
+    const sensitive = n.sensitivity !== "none";
+    const input: IngestInput = {
+      sourceId: n.sourceId, channel: n.channel, reliability: src.reliability, logicalSource: n.logicalSource,
+      kind: n.kind, receivedAt: n.receivedAt,
+      matchText: sensitive ? n.textNorm : `${raw.title ?? ""} ${raw.body ?? ""}`,
+      title: n.title, preview: n.preview, deepLink: n.deepLink,
+      actions: ["open", "mark-read", "snooze", ...(n.conversation ? (["mute-conversation"] as const) : []), ...(secret ? (["copy-code"] as const) : [])],
+      priority: n.hintPriority ?? 1, sensitivity: n.sensitivity, aiEligible: n.aiEligible, alreadyReadAtSource: n.alreadyReadAtSource,
+    };
+    if (n.aumid ?? raw.routeHint) input.routeHint = (n.aumid ?? raw.routeHint) as string;
+    if (src.accountId) input.accountId = src.accountId;
+    if (n.externalId) input.externalId = n.externalId;
+    if (n.sourceTs !== undefined) input.sourceTs = n.sourceTs;
+    if (n.sender && n.sender.name) input.sender = { name: n.sender.name, ...(n.sender.handle ? { handle: n.sender.handle } : {}), vip: isVip(n.sender.name) };
+    if (n.conversation) input.conversation = { key: n.conversation.externalKey, kind: n.conversation.kind, keyQuality: n.conversation.keyQuality, ...(n.conversation.title ? { title: n.conversation.title } : {}) };
+    if (secret) { input.otpCode = secret.code; input.sensitiveUntil = secret.until; } else if (n.sensitiveUntil !== undefined) input.sensitiveUntil = n.sensitiveUntil;
+    return input;
+  };
+
+  const ingestOne = (raw: RawInboxItem, src: Source): { ack: { durable: boolean; outcome: "stored" | "merged" | "replayed" | "rejected"; itemId?: string }; stored?: boolean } => {
+    const at = now();
+    const res = normalize(raw, { now: at, ...(d.keyedHash ? { keyedHash: d.keyedHash } : {}), sensitiveKeywords: settings().sensitiveKeywords });
+    if (!res.ok) { store.countRejected(raw.sourceId || src.id, res.code); return { ack: { durable: false, outcome: "rejected" } }; }
+    const n = res.item;
+    const r = store.ingest(toIngest(n, raw, src, res.secret));
+    if (r.outcome === "rejected" || !r.itemId) return { ack: { durable: r.durable, outcome: "rejected" } };
+    const ack = { durable: r.durable, outcome: r.outcome, itemId: r.itemId };
+    if (r.outcome === "stored") {
+      try {
+        const vip = isVip(n.sender?.name);
+        const dec = decideAndRecord(n, r.itemId, vip, src.reliability, 0);
+        const it = store.get(r.itemId);
+        if (it) {
+          const rem = initRemind({ priority: dec.priority, state: it.state, silenced: dec.verdict === "silent", verdict: dec.verdict, receivedAt: n.receivedAt, remind: { count: 0 } }, policyFrom(settings().remindMinutes));
+          if (rem.nextAt !== undefined) store.setRemind(r.itemId, rem);
+        }
+      } catch (e) {
+        // Đã ghi vào kho (verdict "pending"): reconcile ở lần khởi động sau sẽ quyết định lại. Không mất tin.
+        d.log(`quyết định hiển thị lỗi (tin đã lưu): ${(e as Error).message}`);
+      }
+    }
+    changed();
+    return { ack, stored: r.outcome === "stored" };
+  };
+
+  // ------------------------------------------------------------------ nguồn
+  const contextFor = (s: Source, ctl: AbortController): SourceContext => ({
+    sourceId: s.id,
+    now,
+    get cursor() { return store.cursor(s.id); },
+    signal: ctl.signal,
+    emit: async (raw) => {
+      if (ctl.signal.aborted) return { durable: false, outcome: "rejected" as const };
+      try { const { ack } = ingestOne(raw, s); if (ack.outcome === "stored" || ack.outcome === "merged") healthEvent(s, { type: "data", at: now() }); return ack; }
+      catch (e) { d.log(`nhập tin lỗi (${s.id}): ${(e as Error).message}`); return { durable: false, outcome: "rejected" as const }; }
+    },
+    emitBatch: async (raws, opts) => {
+      if (ctl.signal.aborted) return raws.map(() => ({ durable: false, outcome: "rejected" as const }));
+      const acks = raws.map((r) => { try { return ingestOne(r, s).ack; } catch { return { durable: false, outcome: "rejected" as const }; } });
+      if (opts?.cursor !== undefined) { try { store.ingestBatch(s.id, [], { cursor: opts.cursor }); } catch (e) { d.log(`ghi con trỏ lỗi: ${(e as Error).message}`); } }
+      healthEvent(s, { type: "data", at: now() });
+      return acks;
+    },
+    markReadAtSource: async (ids) => { try { store.markReadAtSource(s.id, ids); changed(); } catch (e) { d.log(`đánh dấu đã đọc lỗi: ${(e as Error).message}`); } },
+    reportHealth: (h) => {
+      const at = now();
+      if (h.status === "ok") healthEvent(s, { type: "success", at });
+      else if (h.status === "disabled") healthEvent(s, { type: "disable", at });
+      else if (h.reason) healthEvent(s, { type: "failure", at, reason: h.reason, ...(h.detail ? { detail: h.detail } : {}) });
+    },
+    touchSuccess: () => healthEvent(s, { type: "success", at: now() }),
+    log: (m) => d.log(`[${s.id}] ${m}`),
+  });
+  const controllers = new Map<string, AbortController>();
+
+  const startSource = async (s: Source) => {
+    const ctl = new AbortController();
+    controllers.set(s.id, ctl);
+    healthEvent(s, { type: "start", at: now() });
+    try { await s.start(contextFor(s, ctl)); }
+    catch (e) { healthEvent(s, { type: "failure", at: now(), reason: "unknown", detail: (e as Error).message.slice(0, 120) }); d.log(`khởi động nguồn ${s.id} lỗi: ${(e as Error).message}`); }
+  };
+  const stopSource = async (s: Source, why: Parameters<Source["stop"]>[0]) => {
+    controllers.get(s.id)?.abort(); controllers.delete(s.id);
+    try { await s.stop(why); } catch (e) { d.log(`dừng nguồn ${s.id} lỗi: ${(e as Error).message}`); }
+  };
+
+  /** Quyết định lại cho mọi tin còn "pending" (app sập giữa ghi và quyết định) TRƯỚC khi start nguồn. */
+  const reconcile = () => {
+    let n = 0;
+    for (const it of store.listPending()) {
+      try {
+        const norm = pendingToDecideItem(it);
+        const ctx = decideContext({ sourceId: it.sourceId, conversation: it.conversationId ? { id: it.conversationId } : undefined } as unknown as NormalizedItem, 0);
+        const dec = decide(norm, ctx, rules());
+        const { seq: _s, ...rest } = dec;
+        store.recordDecision(it.id, rest);
+        n++;
+      } catch (e) { d.log(`reconcile lỗi: ${(e as Error).message}`); }
+    }
+    return n;
+  };
+  const pendingToDecideItem = (it: StoredItem) => ({
+    id: it.id, sourceId: it.sourceId, logicalSource: it.logicalSource, kind: it.kind, title: it.title, preview: it.preview, sensitivity: it.sensitivity,
+    receivedAt: it.receivedAt, reliability: it.reliability, ...(it.conversationId ? { conversationId: it.conversationId } : {}),
+    ...(it.sender ? { senderKey: it.sender.key, senderName: it.sender.name, vip: it.sender.vip } : {}),
+    ...(it.priority > 1 ? { hintPriority: it.priority } : {}),
+  });
+
+  // ------------------------------------------------------------------ vòng đời
+  async function start() {
+    if (started) return;
+    started = true;
+    try { const bad = store.verifyInvariants(); if (bad.length) d.log(`kho hộp thư: bất biến lệch: ${bad.join("; ")}`); } catch { /* bỏ qua */ }
+    try { store.purge(); } catch (e) { d.log(`purge lỗi: ${(e as Error).message}`); }
+    const n = reconcile();
+    if (n) d.log(`đã quyết định lại ${n} tin còn chờ sau lần tắt đột ngột`);
+    for (const s of d.sources) await startSource(s);
+    for (const s of d.sources) void s.catchUp({ reason: "startup", since: lastTickAt }).catch(() => undefined);
+    changed();
+  }
+  async function stop(why: Parameters<Source["stop"]>[0] = "app-quit") {
+    if (!started) return;
+    started = false;
+    for (const s of d.sources) await stopSource(s, why);
+  }
+
+  /** Gọi mỗi phút (bộ lập lịch của app). */
+  function tick() {
+    if (!started) return;
+    const at = now();
+    // Hoãn hết hạn → tin hiện lại đúng một lần.
+    try { if (store.takeDueSnoozes().length) changed(); } catch (e) { d.log(`hoãn lỗi: ${(e as Error).message}`); }
+    // Nhắc lại tin khẩn chưa xử lý (15', 30', 30', tối đa 3 lần).
+    try {
+      const policy = policyFrom(settings().remindMinutes);
+      for (const it of store.dueReminders()) {
+        const step = remindStep({ priority: it.priority, state: it.state, silenced: it.silenced, ...(it.snoozedUntil !== undefined ? { snoozedUntil: it.snoozedUntil } : {}), verdict: it.decision.verdict, receivedAt: it.receivedAt, remind: it.remind }, at, policy);
+        store.setRemind(it.id, step.remind);
+        if (step.fire) d.remind(toView(it));
+      }
+    } catch (e) { d.log(`nhắc lại lỗi: ${(e as Error).message}`); }
+    for (const s of d.sources) healthEvent(s, { type: "tick", at });
+    try { store.expireSearchIndex(); } catch { /* bỏ qua */ }
+    // Hồ sơ yên lặng vừa kết thúc → mở cửa sổ tóm tắt "Bạn đã bỏ lỡ".
+    observeQuiet(at);
+    lastTickAt = at;
+    if (new Date(at).getMinutes() === 0) { try { store.purge(); changed(); } catch { /* bỏ qua */ } }
+  }
+
+  /** Máy dậy/mở khóa/có mạng lại: bù tin đã lỡ. Nhập idempotent nên chạy trùng không nhân đôi. */
+  async function catchUpAll(reason: WakeReason) {
+    if (!started) return;
+    const since = lastTickAt;
+    for (const s of d.sources) {
+      try { const r = await s.catchUp({ reason, since }); if (r.error) healthEvent(s, { type: "failure", at: now(), reason: r.error }); else healthEvent(s, { type: "success", at: now() }); }
+      catch (e) { d.log(`bù tin ${s.id} lỗi: ${(e as Error).message}`); }
+    }
+    tick();
+  }
+
+  // ------------------------------------------------------------------ API cho IPC
+  const list = (q: InboxQuery): InboxListResult => {
+    const r = store.query(q);
+    return { items: r.items.map(toView), counts: r.counts, query: q };
+  };
+
+  const mark = (id: string, action: InboxMarkAction): boolean => {
+    const it = store.get(id);
+    if (!it) return false;
+    let ok = true;
+    switch (action) {
+      case "read": ok = store.setState(id, "read"); break;
+      case "unread": ok = store.setState(id, "seen"); break;
+      case "handled": ok = store.setState(id, "handled"); break;
+      case "dismissed": ok = store.setState(id, "dismissed"); break;
+      case "pin": case "unpin": ok = !!it.conversationId && store.setPinned(it.conversationId, action === "pin"); break;
+      case "mute-conversation": ok = !!it.conversationId && store.muteConversation(it.conversationId, "forever"); break;
+      case "unmute-conversation": ok = !!it.conversationId && store.muteConversation(it.conversationId, null); break;
+      case "always-important": {
+        const name = it.sender?.name;
+        if (name) d.saveSettings({ vipNames: [...new Set([...settings().vipNames, name])] }); else ok = false;
+        break;
+      }
+      case "never-show-kind": store.setMute("logical_source", it.logicalSource, "mute", null, "user"); break;
+    }
+    changed();
+    return ok;
+  };
+
+  const markAll = (action: "read" | "handled", ids?: string[]): number => {
+    const target = ids ?? store.query({ filter: "all", limit: 500 }).items.filter((i) => i.state === "new" || i.state === "seen").map((i) => i.id);
+    let n = 0;
+    for (const id of target) if (store.setState(id, action)) n++;
+    changed();
+    return n;
+  };
+
+  const snooze = (ids: string[], until: number): boolean => {
+    let ok = true;
+    for (const id of ids) ok = store.snooze(id, until) && ok;
+    changed();
+    return ok;
+  };
+
+  const explainItem = (id: string): InboxExplain | null => {
+    const decs = store.decisions(id);
+    return decs.length ? explain(id, decs) : null;
+  };
+
+  const healthViews = (): InboxHealthView[] =>
+    d.sources.map((s) => {
+      const h = healthOf(s).health;
+      const live = s.health();
+      const merged = { ...h, ...(live.detail && !h.detail ? { detail: live.detail } : {}), counters: store.counters(s.id, day()) };
+      const v = toHealthView(merged, s.id === "windows-toast" ? "Thông báo Windows" : s.id === "agent" ? "Agent (Claude, Codex)" : s.id === "calendar" ? "Lịch" : s.id);
+      const fix = h.reason ? FIX_URI[h.reason] : undefined;
+      return fix && s.id === "windows-toast" ? { ...v, fixUri: fix } : v;
+    });
+
+  const selfTest = async (): Promise<InboxSelfTestResult> => {
+    const s = d.sources.find((x) => typeof x.selfTest === "function");
+    if (!s) return { ok: false, error: "Không có nguồn nào hỗ trợ thông báo thử" };
+    try {
+      const r = await s.selfTest!();
+      if (!r.ok) healthEvent(s, { type: "failure", at: now(), reason: r.reason ?? "unknown", ...(r.detail ? { detail: r.detail } : {}) });
+      return r.ok ? { ok: true, ...(r.latencyMs !== undefined ? { latencyMs: r.latencyMs } : {}) } : { ok: false, error: r.detail ?? r.reason ?? "unknown" };
+    } catch (e) { return { ok: false, error: (e as Error).message }; }
+  };
+
+  const wipe = async (): Promise<boolean> => {
+    const was = started;
+    if (was) await stop("restart");
+    try { await store.wipe(); } catch (e) { d.log(`xóa hộp thư lỗi: ${(e as Error).message}`); return false; }
+    digestShown.clear(); digestWindow = undefined;
+    if (was) await start();
+    changed();
+    return true;
+  };
+
+  const digest = (): InboxDigest | null => {
+    if (!digestWindow) return null;
+    const items: DigestItem[] = store.query({ filter: "all", limit: 500, includeHandled: false }).items.map((i) => ({
+      id: i.id, logicalSource: i.logicalSource, ...(i.sender ? { senderKey: i.sender.key, senderName: i.sender.name } : {}),
+      priority: i.priority, receivedAt: i.receivedAt, verdict: i.decision.verdict, state: i.state, sensitivity: i.sensitivity,
+    }));
+    const r = buildDigest(items, { ...digestWindow, already: digestShown });
+    return r.total ? r : null;
+  };
+
+  const open = (idOrFix: string): boolean => {
+    if (idOrFix.startsWith("fix:")) {
+      const s = srcById.get(idOrFix.slice(4));
+      const reason = s ? healthOf(s).health.reason : undefined;
+      const uri = s && s.id === "windows-toast" && reason ? FIX_URI[reason] : undefined;
+      if (!uri || !/^(ms-settings:|https:)/.test(uri)) return false;
+      d.openFix(uri);
+      return true;
+    }
+    const it = store.get(idOrFix);
+    if (!it) return false;
+    const ok = d.openLink(it.deepLink);
+    if (ok) store.setState(it.id, "read");
+    changed();
+    return ok;
+  };
+
+  const otpCode = (id: string) => store.otpCode(id);
+
+  return {
+    start, stop, tick, catchUpAll, list, mark, markAll, snooze, explain: explainItem, health: healthViews, selfTest, wipe, digest, open, otpCode,
+    settings: () => settings(), setSettings: (p: Partial<InboxSettings>) => d.saveSettings(p),
+    counts: () => store.counts(),
+    /** Chỉ cho test. */
+    _ingest: (raw: RawInboxItem, src: Source) => ingestOne(raw, src),
+    _item: (id: string): InboxItem | undefined => store.get(id),
+    _logical: logicalSourceOf,
+  };
+}
+export type InboxService = ReturnType<typeof createInboxService>;

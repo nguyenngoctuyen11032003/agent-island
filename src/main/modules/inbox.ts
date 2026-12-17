@@ -1,0 +1,159 @@
+import { spawn } from "node:child_process";
+import { app, powerMonitor, safeStorage, shell } from "electron";
+import { join } from "node:path";
+import type { InboxCounts, InboxSettings, InboxView } from "../../core/inbox-ipc";
+import type { DeepLink } from "../../core/inbox-types";
+import { ctx as appCtx, dnd, mods } from "../app/context";
+import { createInboxService, type InboxService } from "../inbox/service";
+import { createAgentSource, type AgentEvent } from "../inbox/sources/agent";
+import { createCalendarSource } from "../inbox/sources/calendar";
+import { createWindowsToastSource, type ToastHooks } from "../inbox/sources/windows-toast";
+import type { Source } from "../inbox/source";
+import { InboxStore } from "../inbox/store";
+import type { KeyWrapper } from "../inbox/crypto";
+import { DATA_DIR } from "../paths";
+import { fragmentOf } from "../settings-fragments";
+import inboxFragment from "../settings-fragments/inbox";
+import { calendarTap } from "./calendar";
+import type { MainModule, ModuleContext } from "./host";
+import { notifResync, notifTap, validAumid } from "./notifications";
+import { runPs, writeScript } from "./ps";
+
+/**
+ * Module "inbox" (M2): dựng kho (SQLite mã hóa), 3 nguồn (thông báo Windows, agent, lịch) và dịch vụ hộp thư.
+ * Đây là chỗ DUY NHẤT của hộp thư biết tới electron; lõi (src/core/inbox-*), kho và dịch vụ đều chạy được ngoài Electron.
+ * Cầu nối với phần còn lại của app: notifTap/calendarTap (điểm nghe sẵn có), inboxTap.agent (index.ts), binding từ features/inbox.ts.
+ */
+export interface InboxBinding {
+  /** Lưu cài đặt hộp thư (qua đường cài đặt chung); trả giá trị đã kiểm. */
+  patchSettings(p: Partial<InboxSettings>): InboxSettings;
+  /** Phát sự kiện tới mọi cửa sổ. */
+  broadcast(channel: string, data?: unknown): void;
+}
+
+/** Điểm nghe cho index.ts: sự kiện agent (chờ, xong, xin quyền). Trước khi module chạy: bỏ qua. */
+export const inboxTap: { agent?: (e: AgentEvent) => void } = {};
+
+let binding: InboxBinding | undefined;
+let current: { svc: InboxService; store: InboxStore } | undefined;
+export const bindInbox = (b: InboxBinding) => { binding = b; };
+export const getInbox = (): InboxService | undefined => current?.svc;
+/** Chế độ kho, để hiện trạng thái (ví dụ "đang ở RAM vì không có khóa"). */
+export const inboxMode = (): { mode: string; reason?: string; orphanedTo?: string } | undefined =>
+  current ? { mode: current.store.mode as string, ...(current.store.memoryReason ? { reason: current.store.memoryReason } : {}), ...(current.store.orphanedTo ? { orphanedTo: current.store.orphanedTo } : {}) } : undefined;
+
+const URI_SCHEMES = new Set(["https:", "mailto:", "tg:", "ms-teams:", "slack:", "discord:", "zalo:", "ms-settings:"]);
+export const safeUri = (u: string): boolean => {
+  if (typeof u !== "string" || u.length > 2048 || /[\u0000-\u001f]/.test(u)) return false;
+  try { return URI_SCHEMES.has(new URL(u).protocol); } catch { return false; }
+};
+
+/** safeStorage (DPAPI) bọc khóa dữ liệu; không có khóa hệ điều hành thì kho tự chạy ở RAM. */
+const keyWrapper: KeyWrapper = {
+  available: () => { try { return safeStorage.isEncryptionAvailable(); } catch { return false; } },
+  wrap: (s) => safeStorage.encryptString(s).toString("base64"),
+  unwrap: (b) => safeStorage.decryptString(Buffer.from(b, "base64")),
+};
+
+// Toast thử mượn AUMID của PowerShell (luôn có sẵn, luôn được phép). Marker chỉ gồm chữ/số/gạch ngang.
+const TEST_TOAST = String.raw`
+param([string]$Marker)
+$null=[Windows.UI.Notifications.ToastNotificationManager,Windows.UI.Notifications,ContentType=WindowsRuntime]
+$null=[Windows.Data.Xml.Dom.XmlDocument,Windows.Data.Xml.Dom.XmlDocument,ContentType=WindowsRuntime]
+if($Marker -notmatch '^[A-Za-z0-9-]{1,40}$'){ exit 2 }
+$x=New-Object Windows.Data.Xml.Dom.XmlDocument
+$x.LoadXml("<toast><visual><binding template='ToastGeneric'><text>$Marker</text><text>Kiem tra hop thu Agent Island</text></binding></visual></toast>")
+$id='{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe'
+[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($id).Show([Windows.UI.Notifications.ToastNotification]::new($x))
+`;
+
+const toastHooks: ToastHooks = {
+  platform: process.platform,
+  attach(h) {
+    notifTap.add = (a) => h.add({ winId: a.winId, app: a.app, ...(a.aumid ? { aumid: a.aumid } : {}), title: a.title, body: a.body, at: a.at, ...(a.replay ? { replay: true } : {}) });
+    notifTap.gone = h.gone;
+    notifTap.access = h.access;
+    notifTap.exit = h.exit;
+    return () => { notifTap.add = undefined; notifTap.gone = undefined; notifTap.access = undefined; notifTap.exit = undefined; };
+  },
+  resync: () => notifResync(),
+  async showTestToast(marker) {
+    if (process.platform !== "win32" || !/^[A-Za-z0-9-]{1,40}$/.test(marker)) return false;
+    try { await runPs(writeScript("inbox-test-toast.ps1", TEST_TOAST), [marker], 10_000); return true; } catch { return false; }
+  },
+};
+
+function openLink(link: DeepLink): boolean {
+  if (link.kind === "aumid") {
+    if (!validAumid(link.aumid) || process.platform !== "win32") return false;
+    const p = spawn("explorer.exe", [`shell:AppsFolder\\${link.aumid}`], { windowsHide: true, detached: true, stdio: "ignore" });
+    p.on("error", () => { /* bỏ qua */ });
+    p.unref();
+    return true;
+  }
+  if (link.kind === "uri" && safeUri(link.uri)) { void shell.openExternal(link.uri).catch(() => { /* bỏ qua */ }); return true; }
+  return false;
+}
+
+let timer: NodeJS.Timeout | undefined;
+let unsub: Array<() => void> = [];
+let locked = false;
+
+export const mainModule: MainModule = {
+  id: "inbox",
+  requiredPermissions: ["Hộp thư dùng thông báo Windows đã bật ở mục Trung tâm thông báo (tùy chọn) và dữ liệu của chính app; không cần quyền thêm."],
+  async start(mctx: ModuleContext) {
+    const s = fragmentOf(mctx.settings(), inboxFragment);
+    const store = await InboxStore.open({
+      persist: s.persist, dir: join(DATA_DIR, "inbox"), keyWrapper, appVersion: app.getVersion(), maxItems: s.maxItems,
+      retention: { messageDays: s.retentionDaysMessages, calendarDays: s.retentionDaysCalendar },
+    });
+    if (store.orphanedTo) mctx.log(`hộp thư cũ không giải mã được, đã đổi tên: ${store.orphanedTo}`);
+    if (store.memoryReason && s.persist) mctx.log(`đang chạy ở RAM (${store.memoryReason}): tin sẽ mất khi tắt app`);
+
+    const toast = createWindowsToastSource(toastHooks, validAumid);
+    const agent = createAgentSource();
+    const cal = createCalendarSource();
+    const sources: Source[] = [toast, agent, cal];
+
+    const svc = createInboxService({
+      store, sources,
+      settings: () => fragmentOf(appCtx.settings, inboxFragment),
+      saveSettings: (p) => binding?.patchSettings(p) ?? fragmentOf(appCtx.settings, inboxFragment),
+      log: (m) => mctx.log(m),
+      context: () => ({
+        dnd: dnd(), dndOwners: mods.host.dndOwners(), locked, screenShare: false,
+        fullscreen: !!appCtx.fullscreenWatch?.isFullscreen(),
+      }),
+      onChanged: (counts: InboxCounts, topPriority: number) => { mctx.setData({ counts, topPriority }); binding?.broadcast("inbox:changed", { counts }); },
+      remind: (v: InboxView) => {
+        mctx.emit({ key: `remind|${v.id}`, priority: 3, persistent: false, expiresAt: Date.now() + 12_000,
+          summary: { icon: "bell", text: v.sensitive ? v.sourceLabel : v.title || v.sourceLabel, sub: `${v.sourceLabel} · chưa xử lý`, tone: "wait" }, data: { id: v.id } });
+      },
+      openLink,
+      openFix: (uri) => { void shell.openExternal(uri).catch(() => { /* bỏ qua */ }); },
+    });
+    current = { svc, store };
+
+    inboxTap.agent = (e) => agent.push(e);
+    calendarTap.reminder = (r) => cal.push(r);
+    const on = (ev: string, fn: () => void) => { (powerMonitor as unknown as { on(e: string, f: () => void): void }).on(ev, fn); unsub.push(() => (powerMonitor as unknown as { removeListener(e: string, f: () => void): void }).removeListener(ev, fn)); };
+    on("lock-screen", () => { locked = true; try { store.dropSearchIndex(); } catch { /* bỏ qua */ } });
+    on("unlock-screen", () => { locked = false; void svc.catchUpAll("unlock"); });
+    on("resume", () => { void svc.catchUpAll("resume"); });
+
+    await svc.start();
+    timer = setInterval(() => { try { svc.tick(); } catch (err) { mctx.log(`tick lỗi: ${(err as Error).message}`); } }, 60_000);
+    timer.unref?.();
+  },
+  async stop() {
+    if (timer) clearInterval(timer);
+    timer = undefined;
+    for (const u of unsub) u();
+    unsub = [];
+    inboxTap.agent = undefined;
+    calendarTap.reminder = undefined;
+    const c = current; current = undefined;
+    if (c) { try { await c.svc.stop(); } catch { /* đang tắt */ } try { c.store.close(); } catch { /* đang tắt */ } }
+  },
+};

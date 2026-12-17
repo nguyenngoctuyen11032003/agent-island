@@ -57,8 +57,8 @@
 .inb-row { box-sizing: border-box; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 2px solid transparent; background-clip: padding-box; border-radius: 16px; background-color: rgba(255,255,255,.035); cursor: pointer; transition: background-color .12s ease-out; }
 .inb-row:hover { background-color: rgba(255,255,255,.06); }
 .inb-row.sel { background-color: color-mix(in srgb, var(--accent) 16%, transparent); }
-.inb-row.urgent { box-shadow: inset 3px 0 0 #ffb347; } .inb-row.critical { box-shadow: inset 3px 0 0 #ff6b6b; }
-.inb-row.vip:not(.urgent):not(.critical) { box-shadow: inset 3px 0 0 var(--accent); }
+.inb-row.urgent { background-color: color-mix(in srgb, #ffb347 9%, transparent); } .inb-row.critical { background-color: color-mix(in srgb, #ff6b6b 13%, transparent); }
+.inb-row.vip:not(.urgent):not(.critical) { background-color: color-mix(in srgb, var(--accent) 8%, transparent); }
 .inb-row.child { padding-left: 28px; background-color: rgba(255,255,255,.02); }
 .inb-row.child .inb-avatar { width: 22px; height: 22px; font-size: 10.5px; }
 .inb-row.done .inb-title, .inb-row.done .inb-preview { opacity: .6; }
@@ -126,6 +126,7 @@
 
 /* ---- huy hiệu viên thuốc (InboxBadge) ---- */
 .inb-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; font-size: 10.5px; font-weight: 700; font-style: normal; font-variant-numeric: tabular-nums; line-height: 1; background: var(--accent); color: #04111f; }
+.inb-badge.inb-pill { position: absolute; top: 50%; right: 8px; transform: translateY(-50%); z-index: 3; pointer-events: none; }
 .inb-badge.urgent { background: #ffb347; color: #2a1600; }
 .inb-badge.critical { background: #ff5d5d; color: #fff; }
 
@@ -143,7 +144,7 @@
 @media (forced-colors: active) {
   .inb-row { border-color: CanvasText; }
   .inb-row.sel { outline: 3px solid Highlight; outline-offset: -3px; }
-  .inb-row.urgent, .inb-row.critical { border-left-width: 4px; }
+  .inb-row.urgent, .inb-row.critical { outline: 2px solid CanvasText; outline-offset: -2px; }
   .inb-filter.on { outline: 2px solid Highlight; }
   .inb-badge, .inb-unread-dot, .inb-dot { forced-color-adjust: none; }
 }

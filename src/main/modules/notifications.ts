@@ -26,11 +26,21 @@ function Await($op,$t){$n=$asTask.MakeGenericMethod($t).Invoke($null,@($op));if(
 function Out($o){ [Console]::Out.WriteLine(($o|ConvertTo-Json -Compress -Depth 4)); [Console]::Out.Flush() }
 $l=[Windows.UI.Notifications.Management.UserNotificationListener]::Current
 $listT=[System.Collections.Generic.IReadOnlyList[Windows.UI.Notifications.UserNotification]]
-$known=$null; $lastAccess=''
+$known=$null; $lastAccess=''; $resync=$false
+function EmitAdd($n,$replay){
+  try {
+    $b=$n.Notification.Visual.GetBinding([Windows.UI.Notifications.KnownNotificationBindings]::ToastGeneric)
+    $tx=@(); if($b){ $tx=@($b.GetTextElements()|%{ [string]$_.Text }) }
+    $app=''; $aumid=''
+    try { $app=[string]$n.AppInfo.DisplayInfo.DisplayName; $aumid=[string]$n.AppInfo.AppUserModelId } catch {}
+    Out @{add=@{id=[int64]$n.Id;app=$app;aumid=$aumid;title=($tx|Select-Object -First 1);body=(($tx|Select-Object -Skip 1) -join [string][char]10);at=$n.CreationTime.ToUnixTimeMilliseconds();replay=$replay}}
+  } catch {}
+}
 while(-not [AiNIn]::Closed){
   $cmd=$null
   while([AiNIn]::Q.TryDequeue([ref]$cmd)){
     if($cmd -match '^remove:(\d{1,10})$'){ try { $l.RemoveNotification([uint32]$Matches[1]) } catch {} }
+    elseif($cmd -eq 'resync'){ $resync=$true }
   }
   $acc=[string]$l.GetAccessStatus()
   if($acc -ne $lastAccess){ $lastAccess=$acc; Out @{access=$acc} }
@@ -38,19 +48,17 @@ while(-not [AiNIn]::Closed){
   $list=Await ($l.GetNotificationsAsync([Windows.UI.Notifications.NotificationKinds]::Toast)) $listT
   if($list -ne $null){
     $ids=@{}; foreach($n in $list){ $ids[[string]$n.Id]=1 }
-    if($known -eq $null){ $known=$ids }  # Thông báo đã có lúc bật: không phải tin mới.
+    if($known -eq $null){
+      # Thông báo đã có lúc bật: không phải tin mới. Riêng lệnh resync (máy vừa dậy/mở khóa): phát lại TẤT CẢ cho hộp thư (nhập lũy đẳng), island không báo lại.
+      if($resync){ foreach($n in $list){ EmitAdd $n $true }; $resync=$false }
+      $known=$ids
+    }
     else {
       $gone=@($known.Keys|?{ -not $ids.ContainsKey($_) })
       if($gone.Count){ Out @{gone=$gone} }
       foreach($n in $list){
         if($known.ContainsKey([string]$n.Id)){ continue }
-        try {
-          $b=$n.Notification.Visual.GetBinding([Windows.UI.Notifications.KnownNotificationBindings]::ToastGeneric)
-          $tx=@(); if($b){ $tx=@($b.GetTextElements()|%{ [string]$_.Text }) }
-          $app=''; $aumid=''
-          try { $app=[string]$n.AppInfo.DisplayInfo.DisplayName; $aumid=[string]$n.AppInfo.AppUserModelId } catch {}
-          Out @{add=@{id=[int64]$n.Id;app=$app;aumid=$aumid;title=($tx|Select-Object -First 1);body=(($tx|Select-Object -Skip 1) -join [string][char]10);at=$n.CreationTime.ToUnixTimeMilliseconds()}}
-        } catch {}
+        EmitAdd $n $false
       }
       $known=$ids
     }
@@ -91,7 +99,8 @@ export function validAumid(s: unknown): s is string {
   return typeof s === "string" && s.length > 0 && s.length <= 256 && /^[A-Za-z0-9._\-{}\\!]+$/.test(s) && !s.includes("..");
 }
 
-export type WinLine = { access: string } | { gone: number[] } | { add: { winId: number; app: string; aumid?: string; title: string; body: string; at: number } };
+export type WinAdd = { winId: number; app: string; aumid?: string; title: string; body: string; at: number; replay?: boolean };
+export type WinLine = { access: string } | { gone: number[] } | { add: WinAdd };
 
 /** Một dòng JSON từ tiến trình đọc thông báo (dữ liệu từ app khác: không tin cậy). */
 export function parseWinLine(line: string, now = Date.now()): WinLine | undefined {
@@ -111,7 +120,7 @@ export function parseWinLine(line: string, now = Date.now()): WinLine | undefine
     const at = typeof a.at === "number" && Number.isFinite(a.at) && a.at > 0 ? Math.min(a.at, now) : now;
     const title = clip(a.title, 200), body = clip(a.body, 600), app = clip(a.app, 80);
     if (!title && !body) return undefined;
-    return { add: { winId, app, ...(validAumid(a.aumid) ? { aumid: a.aumid } : {}), title, body, at } };
+    return { add: { winId, app, ...(validAumid(a.aumid) ? { aumid: a.aumid } : {}), title, body, at, ...(a.replay === true ? { replay: true } : {}) } };
   }
   return undefined;
 }
@@ -150,6 +159,12 @@ export class NotificationCenter {
 }
 
 export type AccessStatus = "unsupported" | "off" | "starting" | "Allowed" | "Denied" | "Unspecified" | "error";
+
+/**
+ * Điểm nghe cho hộp thư (M2): thấy MỌI toast trước khi lọc tắt tiếng/ẩn của island, để "ghi trước, hiển thị sau".
+ * Chỉ gọi từ tiến trình đọc thông báo; không đổi hành vi của island khi không ai nghe.
+ */
+export const notifTap: { add?: (a: WinAdd) => void; gone?: (winIds: number[]) => void; access?: (status: string) => void; exit?: (code: number | null) => void } = {};
 
 let hostRef: ModuleHost | undefined;
 export function bindHost(h: ModuleHost) { hostRef = h; }
@@ -304,20 +319,30 @@ function startMirror(r: Run) {
     if (run !== r) return;
     const m = parseWinLine(line);
     if (!m) return;
-    if ("access" in m) { r.access = (["Allowed", "Denied", "Unspecified"].includes(m.access) ? m.access : "error") as AccessStatus; r.publish(); return; }
-    if ("gone" in m) { if (r.center.removeWin(m.gone)) r.publish(); return; }
+    if ("access" in m) { notifTap.access?.(m.access); r.access = (["Allowed", "Denied", "Unspecified"].includes(m.access) ? m.access : "error") as AccessStatus; r.publish(); return; }
+    if ("gone" in m) { notifTap.gone?.(m.gone); if (r.center.removeWin(m.gone)) r.publish(); return; }
     const a = m.add;
+    try { notifTap.add?.(a); } catch { /* hộp thư lỗi không được làm hỏng island */ }
+    if (a.replay) return; // phát lại để bù tin: chỉ hộp thư nhận, island không báo lại
     if (isMuted(r.ctx, a.app)) return;
     ingest(r, { source: "windows", app: a.app, title: a.title || a.app, body: a.title ? a.body : "", at: a.at, winId: a.winId, ...(a.aumid ? { aumid: a.aumid } : {}) });
   });
   r.proc = proc;
   proc.on("exit", (code) => {
     if (run !== r || r.proc !== proc) return;
-    r.proc = undefined; r.access = "error"; r.publish();
+    r.proc = undefined; r.access = "error"; r.publish(); notifTap.exit?.(code);
     // Chỉ phần chép thông báo Windows hỏng: báo lỗi module (⚠) để người dùng biết, thông báo nội bộ dừng theo.
     const err = new Error(`Tiến trình đọc thông báo Windows đã thoát (mã ${code ?? "?"})`);
     if (hostRef) { hostRef.fail("notifications", err); hostRef.onChange(); } else r.ctx.log(err.message);
   });
+}
+
+/** Bảo tiến trình đọc phát lại toàn bộ toast đang nằm trong Action Center (sau khi dậy/mở khóa) để hộp thư bù tin đã lỡ. */
+export function notifResync(): boolean {
+  const p = run?.proc;
+  if (!p || p.stdin.destroyed || p.exitCode !== null) return false;
+  p.stdin.write("resync\n");
+  return true;
 }
 
 /** Đồng bộ phần chép thông báo Windows với cài đặt (gọi khi settings đổi). */

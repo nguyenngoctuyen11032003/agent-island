@@ -61,7 +61,7 @@ export interface RegistryOptions {
 
 export type FeatureStatus = { ok: true; channels: string[] } | { ok: false; error: string; channels: string[] };
 
-const CHANNEL = /^[a-z][a-z0-9-]*:[a-z0-9][a-z0-9:-]*$/;
+const CHANNEL = /^[a-z][a-z0-9-]*:[a-zA-Z0-9][a-zA-Z0-9:-]*$/;
 const MAX_CHANNEL = 64;
 
 function checkChannel(def: FeatureDef, channel: string) {

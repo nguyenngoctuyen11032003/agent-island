@@ -2,6 +2,7 @@ import assistant from "./assistant";
 import calendar from "./calendar";
 import codex from "./codex";
 import controls from "./controls";
+import inbox from "./inbox";
 import media from "./media";
 import notifications from "./notifications";
 import peeks from "./peeks";
@@ -10,7 +11,7 @@ import { record } from "./validate";
 import updates from "./updates";
 
 /** Danh sách mảnh cài đặt. File CHUNG: chỉ Phase 0 / người tích hợp sửa. */
-export const FRAGMENTS: readonly SettingsFragment<object>[] = [assistant, codex, calendar, controls, peeks, notifications, media, updates];
+export const FRAGMENTS: readonly SettingsFragment<object>[] = [assistant, codex, calendar, controls, peeks, notifications, media, updates, inbox];
 
 export type FeatureSettings = Record<string, object>;
 

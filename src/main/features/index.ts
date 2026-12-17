@@ -2,6 +2,7 @@ import type { FeatureDef } from "../ipc-registry";
 import * as calendar from "./calendar";
 import * as codex from "./codex";
 import * as controls from "./controls";
+import * as inbox from "./inbox";
 import * as mediaExtras from "./media-extras";
 import * as notifications from "./notifications";
 import * as peeks from "./peeks";
@@ -20,5 +21,6 @@ export const FEATURES: readonly FeatureDef[] = [
   { id: "peeks", prefixes: ["peeks:"], register: peeks.register }, // Agent F
   { id: "notifications", prefixes: ["notif:"], register: notifications.register }, // Agent F
   { id: "media-extras", prefixes: ["media:"], register: mediaExtras.register }, // Agent F
+  { id: "inbox", prefixes: ["inbox:"], register: inbox.register }, // M2
   { id: "release", prefixes: ["update:", "platform:"], register: release.register }, // Agent G
 ];

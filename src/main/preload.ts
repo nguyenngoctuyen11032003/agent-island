@@ -11,8 +11,8 @@ const on = (ch: string) => (cb: (data: any) => void) => {
  * Cửa sổ chạy sandbox nên preload KHÔNG import được file khác: danh sách này phải khớp tay với tiền tố trong
  * src/main/features/index.ts (test tests/rails/ipc-registry.test.ts kiểm tra). Chỉ Phase 0 / người tích hợp sửa.
  */
-const NAMESPACES = ["chat", "providers", "codex", "calendar", "controls", "mirror", "peeks", "notif", "media", "update", "platform"];
-const NAME = /^[a-z0-9][a-z0-9:-]{0,62}$/;
+const NAMESPACES = ["chat", "providers", "codex", "calendar", "controls", "mirror", "peeks", "notif", "media", "update", "platform", "inbox"];
+const NAME = /^[a-zA-Z0-9][a-zA-Z0-9:-]{0,62}$/;
 const bridge = (ns: string) => ({
   invoke: (name: string, ...args: unknown[]) => (typeof name === "string" && NAME.test(name) ? ipcRenderer.invoke(`${ns}:${name}`, ...args) : Promise.reject(new Error(`Tên kênh không hợp lệ: ${String(name)}`))),
   on: (event: string, cb: (data: any) => void) => {

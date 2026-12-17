@@ -85,6 +85,9 @@ export function fetchIcs(url: string, o: FetchOpts = {}): Promise<FetchResult> {
 
 export type { AddError, CalendarState, CalendarSummary, CalErrorCode, CalStatus, FetchErrorCode } from "../../core/calendar-model";
 
+/** Điểm nghe cho hộp thư (M2): mỗi nhắc lịch được ghi lại một lần trước khi hiện. Lỗi của người nghe không ảnh hưởng island. */
+export const calendarTap: { reminder?: (r: { key: string; title: string; start: number; end: number; allDay: boolean; location: string; joinable: boolean; at: number }) => void } = {};
+
 export interface CalSettings { remindMin: number; refreshMin: number; hideTitlesPrivate: boolean; dndInMeeting: boolean; privacy: boolean; language: "vi" | "en" }
 
 export interface Crypto { available(): boolean; encrypt(s: string): string; decrypt(s: string): string }
@@ -207,6 +210,7 @@ export function createCalendarService(d: ServiceDeps) {
       const ak = `remind:${key}`;
       next.add(ak);
       if (!firstSeen.has(ak)) firstSeen.set(ak, now);
+      try { calendarTap.reminder?.({ key, title: it.title, start: it.start, end: it.end, allDay: it.allDay, location: it.location, joinable: !!it.join, at: now }); } catch { /* bỏ qua */ }
       const started = it.start <= now;
       const svc = it.join ? { teams: "Teams", meet: "Google Meet", zoom: "Zoom", webex: "Webex" }[it.join.service] : undefined;
       const lead = lang() === "en" ? (started ? "Started" : "Starts") : started ? "Đã bắt đầu" : "Bắt đầu";
