@@ -25,7 +25,6 @@ import type { MainModule } from "./host";
  */
 const API = "https://api.anthropic.com/v1";
 const SECRETS = join(DATA_DIR, "secrets.json");
-const HISTORY = join(DATA_DIR, "assistant-history.json");
 
 export interface ChatMsg { role: "user" | "assistant"; content: string; ts: number }
 
@@ -256,10 +255,6 @@ interface AsstSettings extends SettingsLike {
 
 export function createAssistant(emit: (ev: unknown) => void, getSessions: () => Session[], getSettings: () => AsstSettings) {
   initProviders(getSettings);
-  let history: ChatMsg[] = [];
-  try { if (existsSync(HISTORY)) history = JSON.parse(readFileSync(HISTORY, "utf8")); } catch { history = []; }
-  const save = () => { try { writeFileSync(HISTORY, JSON.stringify(history.slice(-100))); } catch { /* bỏ qua */ } };
-  let abort: AbortController | undefined;
   let usedToday = { day: "", tokens: 0 };
   // Ngày theo giờ địa phương (yyyy-mm-dd), không theo UTC.
   const day = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
@@ -280,31 +275,7 @@ export function createAssistant(emit: (ev: unknown) => void, getSessions: () => 
     let model = st.assistantModel;
     if (!model) model = (await models())[0]?.id ?? "";
     if (!model) throw new Error("Không lấy được danh sách model.");
-    return streamApi(key, buildRequest(model, history, question, agentData), onDelta, signal);
-  }
-
-  async function send(id: number, rawQuestion: string, withAgents: boolean) {
-    const st = getSettings();
-    const fail = (message: string) => emit({ id, type: "error", message });
-    if (usedToday.day !== day()) usedToday = { day: day(), tokens: 0 };
-    if (st.assistantDailyTokens && usedToday.tokens >= st.assistantDailyTokens) return fail("Đã chạm giới hạn token hôm nay (đổi ở Cài đặt).");
-    abort = new AbortController();
-    const question = sanitizeForModel(rawQuestion).text;
-    const agentData = withAgents ? agentContext(getSessions()) : undefined;
-    const onDelta = (text: string) => emit({ id, type: "delta", text });
-    try {
-      const r = st.assistantProvider === "api"
-        ? await viaApi(question, agentData, onDelta, abort.signal)
-        : await runCli({ system: systemPrompt(new Date(), st.assistantWeb), prompt: cliPrompt(history, question, agentData), model: assistantSettings(st).models.claude || undefined, web: st.assistantWeb, onDelta, signal: abort.signal });
-      usedToday.tokens += r.tokens;
-      const { text, actions } = extractActions(r.text);
-      history.push({ role: "user", content: rawQuestion, ts: Date.now() }, { role: "assistant", content: text, ts: Date.now() });
-      save();
-      emit({ id, type: "done", text, actions, tokensToday: usedToday.tokens });
-    } catch (e) {
-      if ((e as Error).name === "AbortError") { emit({ id, type: "done", aborted: true, text: "", actions: [] }); return; }
-      fail((e as Error).message);
-    }
+    return streamApi(key, buildRequest(model, [], question, agentData), onDelta, signal);
   }
 
 
@@ -398,12 +369,11 @@ export function createAssistant(emit: (ev: unknown) => void, getSessions: () => 
     return st.installed ? { found: true, path: st.binaryPath, version: st.version } : { found: false };
   }
 
-  const mod: MainModule & { send: typeof send; ask: typeof ask; converse: typeof converse; preview: typeof preview; safety: typeof safety; models: typeof models; cliStatus: typeof cliStatus; stopStream(): void; history(): ChatMsg[]; clear(): void; hasKey(): boolean } = {
+  const mod: MainModule & { ask: typeof ask; converse: typeof converse; preview: typeof preview; safety: typeof safety; models: typeof models; cliStatus: typeof cliStatus; hasKey(): boolean } = {
     id: "assistant",
     requiredPermissions: ["Không cần quyền hệ điều hành. Kết nối CLI: chạy `claude` có sẵn trên máy bạn; hoặc API: gửi câu hỏi tới api.anthropic.com bằng key của bạn"],
-    start() {}, stop() { abort?.abort(); },
-    send, ask, converse, preview, safety, models, cliStatus, stopStream() { abort?.abort(); },
-    history: () => history, clear() { history = []; save(); }, hasKey: () => !!getKey(),
+    start() {}, stop() {},
+    ask, converse, preview, safety, models, cliStatus, hasKey: () => !!getKey(),
   };
   return mod;
 }
