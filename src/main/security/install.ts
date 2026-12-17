@@ -40,7 +40,12 @@ export function openExternalSafe(url: unknown, opts?: ExternalOptions): boolean 
   return true;
 }
 
+const hardened = new WeakSet<Session>();
+
+/** Idempotent theo từng session (gọi lại không nhân đôi trình nghe). */
 export function hardenSession(ses: Session, deps: SecurityDeps, ctx: TrustContext): void {
+  if (hardened.has(ses)) return;
+  hardened.add(ses);
   const urlOf = (wc: WebContents | null, u?: string) => u ?? wc?.getURL();
   ses.setPermissionRequestHandler((wc, permission, cb, details) => {
     const d = details as unknown as { requestingUrl?: string; isMainFrame?: boolean; mediaTypes?: string[] };
@@ -86,13 +91,17 @@ function guardWebContents(wc: WebContents, deps: SecurityDeps, ctx: TrustContext
   wc.on("select-bluetooth-device", (e, _l, cb) => { e.preventDefault(); cb(""); });
 }
 
-/** Cài mọi lớp bảo vệ. Idempotent về phía ipcMain (guardIpcMain nhận biết đã bọc). */
+/**
+ * Cài mọi lớp bảo vệ. Gọi MỘT lần ở mức module trong index.ts (trước `initModules()` và mọi `ipcMain.handle`, không cần đợi `ready`):
+ * ipcMain được bọc ngay; session mặc định được siết khi nó được tạo (`session-created`) hoặc ngay khi `ready`.
+ * Idempotent về phía ipcMain (guardIpcMain nhận biết đã bọc).
+ */
 export function installSecurity(deps: SecurityDeps): { ctx: TrustContext; trust: (e: unknown, channel: string) => boolean } {
   const ctx = appTrustContext(deps.dev);
   const g = guardIpcMain(ipcMain as never, { ctx, isAppWindow, log: deps.log });
   app.on("web-contents-created", (_e, wc) => guardWebContents(wc, deps, ctx));
-  hardenSession(session.defaultSession, deps, ctx);
   app.on("session-created", (ses) => hardenSession(ses, deps, ctx));
+  void app.whenReady().then(() => hardenSession(session.defaultSession, deps, ctx));
   return { ctx, trust: (e, channel) => g.check(e as never, channel) };
 }
 
