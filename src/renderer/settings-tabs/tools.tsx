@@ -10,7 +10,6 @@ import { QuickSettings } from "../quick";
 import { RemindSettings } from "../remind";
 import { ShelfSettings } from "../shelf/ShelfSettings";
 import { TasksSettings } from "../tasks/TasksSettings";
-import { Group } from "../settings-ui";
 import { dict } from "./tools-i18n";
 import type { SettingsTabDef, SettingsTabProps } from "./types";
 
@@ -19,6 +18,11 @@ import type { SettingsTabDef, SettingsTabProps } from "./types";
 
 type Raw = Record<string, unknown> | undefined;
 const mix = <T extends object>(d: T, raw: Raw): T => ({ ...d, ...(raw as Partial<T> | undefined) });
+
+/** Mỗi vùng công cụ tự dựng các khối cài đặt (design-system) của mình; trang chỉ thêm tiêu đề, không bọc thêm thẻ. */
+function Block({ title, children }: { title: string; children: React.ReactNode }) {
+  return <section className="tls-sec"><h2 className="tls-h">{title}</h2>{children}</section>;
+}
 
 function ToolsSettingsPage({ settings, lang, setFeature, setMsg }: SettingsTabProps) {
   const vi = lang === "vi";
@@ -34,21 +38,21 @@ function ToolsSettingsPage({ settings, lang, setFeature, setMsg }: SettingsTabPr
   const quick = useMemo(() => ({ enabled: [], groups: [], clocks: [], shotDir: "", ...(f.quick ?? {}) }) as Parameters<typeof QuickSettings>[0]["settings"], [f.quick]);
   return (
     <>
-      <Group title={k.launcher}><LauncherSettings vi={vi} settings={lnc} onSettings={save("lnc")} /></Group>
-      <Group title={k.focus}><FocusSettings vi={vi} settings={focus} onSettings={save("focus")} /></Group>
-      <Group title={k.tasks}><TasksSettings vi={vi} settings={tasks} onSettings={save("tasks")} /></Group>
-      <Group title={k.remind}><RemindSettings vi={vi} settings={tasks} onSettings={save("tasks")} /></Group>
-      <Group title={k.notes}><NotesSettings vi={vi} settings={notes} onSettings={save("notes")} /></Group>
-      <Group title={k.clip}><ClipSettings vi={vi} settings={clip} onSettings={save("clip")} /></Group>
-      <Group title={k.shelf}><ShelfSettings vi={vi} settings={shelf} onSettings={save("shelf")} /></Group>
-      <Group title={k.quick}><QuickSettings vi={vi} settings={quick} onSettings={save("quick")} /></Group>
+      <Block title={k.launcher}><LauncherSettings vi={vi} settings={lnc} onSettings={save("lnc")} /></Block>
+      <Block title={k.focus}><FocusSettings vi={vi} settings={focus} onSettings={save("focus")} /></Block>
+      <Block title={k.tasks}><TasksSettings vi={vi} settings={tasks} onSettings={save("tasks")} /></Block>
+      <Block title={k.remind}><RemindSettings vi={vi} settings={tasks} onSettings={save("tasks")} /></Block>
+      <Block title={k.notes}><NotesSettings vi={vi} settings={notes} onSettings={save("notes")} /></Block>
+      <Block title={k.clip}><ClipSettings vi={vi} settings={clip} onSettings={save("clip")} /></Block>
+      <Block title={k.shelf}><ShelfSettings vi={vi} settings={shelf} onSettings={save("shelf")} /></Block>
+      <Block title={k.quick}><QuickSettings vi={vi} settings={quick} onSettings={save("quick")} /></Block>
     </>
   );
 }
 
 export const tab: SettingsTabDef = {
   id: "tools",
-  label: "page.tools" as Key,
+  label: "tools.page" as Key,
   icon: ({ size }) => <Icon name="tools" size={size} />,
   c1: "var(--ai-accent)", c2: "var(--ai-accent)",
   Component: ToolsSettingsPage,

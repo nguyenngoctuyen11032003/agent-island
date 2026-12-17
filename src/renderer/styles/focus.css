@@ -59,3 +59,6 @@
   .fcs-bar { border: 1px solid CanvasText; }
   .fcs-bar-fill { background: Highlight; }
 }
+
+/* Trong tab Công cụ trang đã có tiêu đề "Tập trung": giữ tiêu đề cho trình đọc màn hình nhưng không hiện lặp. */
+.tool-card .fcs-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
