@@ -129,7 +129,7 @@ export function createSystem(host: ModuleHost, getAgentPids: () => number[]): Ma
         const tm = totalmem(), fm = freemem();
         let disk: Pick<SystemState, "diskFreeGb" | "diskTotalGb"> = {};
         try { const s = statfsSync(process.platform === "win32" ? "C:\\" : "/"); disk = { diskFreeGb: +(s.bavail * s.bsize / 1e9).toFixed(0), diskTotalGb: +(s.blocks * s.bsize / 1e9).toFixed(0) }; } catch { /* bỏ qua */ }
-        let thermal = "không khả dụng";
+        let thermal = "unavailable"; // mã; renderer tự dịch
         try { if (process.platform === "darwin") thermal = powerMonitor.getCurrentThermalState(); } catch { /* bỏ qua */ }
         const s = ctx.settings();
         const ramPct = Math.round((1 - fm / tm) * 100);
