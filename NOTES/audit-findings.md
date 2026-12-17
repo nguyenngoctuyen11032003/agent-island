@@ -17,3 +17,55 @@
 | A4-10 | P3 | Chips.tsx:304-316 | countdown thiếu role/fallback tone | thêm |
 | A4-11 | P3 | PeekView.tsx:275 | ARIA đọc lặp | bỏ trùng |
 | A4-12 | P3 | MediaTab.tsx:55 | khóa i18n ép `as never` | khai báo vào kiểu Key |
+
+## A1 Island lõi
+`IslandFrame`/`ViewSwitch`/`flip.ts` và `core/island-state.ts` chưa nối vào App.
+
+| Mã | P | file:dòng | Vấn đề | Sửa |
+| --- | --- | --- | --- | --- |
+| A1-01 | P1 | App.tsx:318; island.css:152 | animate width/height/borderRadius bằng spring, `will-change: width,height` (cửa sổ vẽ phần mềm) | dùng IslandFrame (FLIP), bỏ will-change |
+| A1-04 | P1 | App.tsx:198,307,133; index.ts:194 | island ghim bằng click có thể kẹt mở (không thu khi click ngoài/blur) | thu khi blur/click ngoài hoặc nối island-state |
+| A1-02 | P2 | App.tsx:270,288,325 | pill đo lại sau commit → nhảy hai nhịp, chữ xuống dòng khi co giãn | đo bằng useLayoutEffect |
+| A1-03 | P2 | App.tsx:103 | vùng chuột không phủ mép trên (marginTop 8) → thu nhầm; vào/ra cùng hình chữ nhật | mở top, vùng ra rộng hơn |
+| A1-05 | P2 | core/placement.ts:188; island.css:151 | contentAlign không áp, island lệch ~330px khi đặt sát trái/phải | truyền contentAlign vào layout |
+| A1-06 | P2 | placement.ts:193; window.ts:38 | taskbar ở mép trên bị đè (dùng bounds.y) | dùng workArea.y |
+| A1-09 | P2 | island.css:266,450,803 | transition width trên thanh tiến độ | scaleX |
+| A1-07 | P3 | window.ts:35 | notch chỉ darwin | ghi giới hạn |
+| A1-08 | P3 | App.tsx:165,217 | innerWidth không lắng nghe resize | gộp winW |
+| A1-10 | P3 | island.css:603 | glow-field blur + animate background-position | opacity/tĩnh |
+| A1-11 | P3 | App.tsx:227 | noticeH đo bằng useEffect | useLayoutEffect |
+| A1-12/13/14 | P3 | App.tsx / island.css | px và màu cứng nhân đôi giữa JS/CSS, palette `--is-*` ngoài `--ai-*` | gom biến |
+| A1-15 | P3 | Pill.tsx:187 | cuộn âm lượng đổi bề rộng pill | min-width |
+| A1-16 | P3 | App.tsx:141 | chính sách về home 800 ms khó đoán | ghi chú |
+
+## A2 Agent + duyệt quyền
+Server nội bộ, PermissionBroker, i18n: đã kiểm, ổn.
+
+| Mã | P | file:dòng | Vấn đề | Sửa |
+| --- | --- | --- | --- | --- |
+| A2-01 | P1 | main/preload.ts:26 | `invoke` trần ngoài allowlist; handler không kiểm senderFrame | allowlist tường minh, kiểm senderFrame ở kênh nhạy cảm |
+| A2-02 | P2 | AgentsTab.tsx:30 | launch không có busy → mở 2 terminal; không try/catch | busy + try/finally |
+| A2-03 | P2 | Timeline.tsx:21,42 | thiếu class `sens` ở chế độ riêng tư | thêm |
+| A2-04 | P2 | main/launch.ts:54; ipc-core.ts:28 | chuỗi launch tiếng Việt cứng từ main | trả mã reason |
+| A2-05 | P2 | Notice.tsx:166 | một yêu cầu quyền không có Countdown | thêm |
+| A2-06 | P2 | PermQueue.tsx:33; Notice.tsx:96 | hết hạn vẫn bật nút | vô hiệu nút khi expired |
+| A2-07..14 | P3 | Notice.tsx:115; AgentsTab.tsx:128,78; remote/store.ts:178; remote/script.ts:117; LogView.tsx:27; UsageRings.tsx:82; Timeline.tsx:14 | timer không cleanup, xóa lịch sử không xác nhận, revoke lỗi im lặng, token không kiểm định dạng, sens/aria/i18n nhỏ | sửa theo từng dòng |
+
+## A8 Hiệu năng / độ tin cậy (đọc tĩnh, chưa đo)
+Ước tính 6–9 tiến trình thường trú (vượt 4), ~11 setInterval, 3–5 PowerShell thường trú.
+
+| Mã | P | file:dòng | Vấn đề | Sửa |
+| --- | --- | --- | --- | --- |
+| A8-01 | P1 | main/index.ts:71; island.css:462 | tắt GPU nhưng glass dùng blur + animation 22 s vô hạn | tắt khi thu gọn/idle |
+| A8-02 | P1 | modules/calls.ts:38 | spawn reg.exe ×2 mỗi 5 s | tăng chu kỳ, pause khi ẩn/khóa |
+| A8-03 | P1 | modules/system.ts:108 | PowerShell đọc pin mỗi 60 s; tick 2 s luôn chạy | powerMonitor; tick theo expanded |
+| A8-04 | P1 | profiles/foreground.ts:67 | PS poll 500 ms thường trú | nới chu kỳ khi lock/idle/pin |
+| A8-05 | P2 | modules/peeks.ts:110; fullscreen-watch.ts:120 | PS poll 150/500 ms | ≥500–1000 ms; hợp nhất probe |
+| A8-06 | P2 | modules/notifications.ts:391 | interval 2 s so cài đặt | dùng onSettingsChanged |
+| A8-07 | P2 | app/schedule.ts | timer rải rác không pause khi suspend/lock | gom vào Scheduler |
+| A8-08 | P2 | main/window.ts:62 | backgroundThrottling:false; interval renderer không dừng khi ẩn | dừng poll khi ẩn |
+| A8-09 | P2 | renderer/useSnapshot.ts | toàn bộ Snapshot re-render | selector/so sánh nông |
+| A8-10 | P2 | renderer/Expanded.tsx:3 | tab nặng import tĩnh | React.lazy |
+| A8-11 | P2 | AgentsTab.tsx:130; ShelfTab | danh sách chưa ảo hóa | cắt N + xem thêm / content-visibility |
+| A8-12 | P2 | ent.ts, la/ws.ts, phone/* | timer rải rác | gom Scheduler |
+| A8-13..18 | P3 | ps.ts, ent.ts, schedule.ts:40, assistant.ts:261, tls.ts:193, tools-wire.ts:49, island.css | ghi đồng bộ/không nguyên tử, execFileSync icacls, backdrop-filter toast, animation vô hạn | sửa theo từng dòng |
