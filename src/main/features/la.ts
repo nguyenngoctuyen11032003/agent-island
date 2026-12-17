@@ -2,6 +2,7 @@ import { join } from "node:path";
 import { validateManifest } from "../../core/la-manifest";
 import { LA_CHANNELS, LA_CONNECTOR_IDS, LA_PERMISSIONS, type LaConnector, type LaConnectorId, type LaPermission, type LaPluginView, type LaResult, type LaSecretStore, type PluginManifest } from "../../core/m9-types";
 import type { FeatureContext } from "../ipc-registry";
+import type { MainModule } from "../modules/host";
 import { createLaRuntime, type LaRuntime, type LaRuntimeDeps } from "../la/runtime";
 import { handleIslandUrl, registerProtocol, type IslandUrlDeps, type ProtocolApp, type ProtocolRegistrar } from "../la/protocol";
 import { createLaSecretStore, LaSecretError, type LaSecretBox } from "../la/secrets";
@@ -77,6 +78,17 @@ export function attachLaProtocol(app: ProtocolApp, deps: IslandUrlDeps, opts: { 
   try { protocol.apply(getLaRuntime().settings().protocol); } catch { /* bỏ qua */ }
   return protocol;
 }
+
+/**
+ * Module `liveactivity` dạng LƯỜI: an toàn để import trong modules/index.ts dù chưa gọi setLaPaths/setLaSecretStore
+ * (runtime chỉ được tạo khi module start hoặc feature register).
+ */
+export const laModule: MainModule = {
+  id: "liveactivity",
+  requiredPermissions: [],
+  start: (c) => getLaRuntime().module.start(c),
+  stop: () => (runtime ? runtime.module.stop() : undefined),
+};
 
 // ───────────────────────── Kiểm tham số ─────────────────────────
 const bad = (what: string): never => { throw new Error(`Tham số không hợp lệ: ${what}`); };

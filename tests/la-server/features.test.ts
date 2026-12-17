@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_LA_SETTINGS, LA_CHANNELS, type LaConnector, type LaPluginView, type LaSettings } from "../../src/core/m9-types";
-import { attachLaProtocol, CHANNELS, getLaRuntime, register, registerConnectors, resetLaRuntimeForTests, setLaPaths, setLaSecretBox, setLaSecretStore } from "../../src/main/features/la";
+import { attachLaProtocol, CHANNELS, laModule, getLaRuntime, register, registerConnectors, resetLaRuntimeForTests, setLaPaths, setLaSecretBox, setLaSecretStore } from "../../src/main/features/la";
 import type { FeatureContext } from "../../src/main/ipc-registry";
 import { ModuleHost } from "../../src/main/modules/host";
 import { DEFAULTS, type Settings } from "../../src/main/settings";
@@ -148,6 +148,17 @@ describe("feature la: IPC", () => {
     // cài đặt không đổi phần la → không làm gì
     c.settingsCbs[0]!(next, next);
     await c.f.host.stopModule("liveactivity");
+  });
+
+  it("laModule (lười): stop trước khi có runtime không tạo gì; start/stop qua host thật", async () => {
+    await laModule.stop();
+    const settings = mkSettings({ enabled: true });
+    const host = new ModuleHost(() => settings);
+    host.register(laModule);
+    await host.startModule("liveactivity");
+    expect(getLaRuntime().status().listening).toBe(true);
+    await host.stopModule("liveactivity");
+    expect(getLaRuntime().status().listening).toBe(false);
   });
 
   it("attachLaProtocol: chỉ đăng ký khi cài đặt `protocol` bật; xử lý argv", async () => {
