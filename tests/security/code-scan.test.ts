@@ -28,8 +28,9 @@ describe("shell.openExternal: mọi chỗ gọi đã được duyệt", () => {
     "src/main/features/controls.ts": { n: 1, why: "settingsUri(page) chỉ trả ms-settings: trong danh sách trắng" },
     "src/main/features/lnc.ts": { n: 1, why: "regex ^https?:// ngay trước khi mở" },
     "src/main/features/notifications.ts": { n: 1, why: "hằng ms-settings:privacy-notifications" },
+    "src/main/features/release.ts": { n: 1, why: "trang Releases dựng từ hằng DEFAULT_FEED (đề xuất quay về bản trước), sau hộp thoại xác nhận" },
     "src/main/launcher.ts": { n: 1, why: "searchUrl() dựng từ hằng + encode" },
-    "src/main/modules/calendar.ts": { n: 2, why: "một cái https-only; một cái chuyển cho engine (URL OAuth do engine dựng; link họp qua isAllowedMeetingUrl)" },
+    "src/main/modules/calendar.ts": { n: 1, why: "https-only (engine tài khoản); cái còn lại đã chuyển sang openExternalSafe" },
     "src/main/modules/inbox.ts": { n: 2, why: "safeUri() (danh sách lược đồ) và openFix với URI do app tạo" },
   };
   it("không có chỗ gọi nào ngoài danh sách; số lượng khớp", () => {

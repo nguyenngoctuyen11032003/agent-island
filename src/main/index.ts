@@ -59,7 +59,7 @@ const gotLock = cleanupRun ? false : app.requestSingleInstanceLock();
 // Bản thứ hai: thoát ngay (app.quit() không dừng code phía dưới). Bản đang chạy đưa island lên; chỉ mở Cài đặt khi có --settings.
 if (!gotLock && !cleanupRun) app.exit(0);
 app.on("second-instance", (_e, argv) => { laWire?.handleArgv(argv); handleSecondInstance(cleanArgv(argv), { island: () => ctx.island, openSettings: () => openSettings() }); });
-// M10 / 14.6: bọc ipcMain (kiểm nguồn), quyền trình duyệt, điều hướng, window.open, <webview>, tải xuống. PHẢI chạy trước initModules() và mọi ipcMain.handle.
+// M10 / 14.6: bọc ipcMain (kiểm nguồn), quyền trình duyệt, điều hướng, window.open, webview, tải xuống. PHẢI chạy trước initModules() và mọi ipcMain.handle.
 const sec = installSecurity({ dev: DEV_UI, log: (m) => releaseLog().write("warn", m), controlsOn: () => ctx.settings.modules.controls === true });
 // Bản chạy từ mã nguồn dùng AppUserModelID riêng: nếu trùng với bản đã cài, Windows ghép nút thanh tác vụ vào
 // shortcut của bản cài (Start Menu) và hiện icon cũ của nó thay vì icon cửa sổ hiện tại.
