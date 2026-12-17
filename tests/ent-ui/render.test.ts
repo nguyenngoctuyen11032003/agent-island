@@ -29,7 +29,7 @@ const card_ = (m = media(), e: Record<string, unknown> = ent, lang: "vi" | "en" 
 describe("MediaCard (M5)", () => {
   it("thiếu caps: giữ nhóm nút cũ (trước, phát/dừng, sau, ±10 s, thanh tua kéo được)", () => {
     const html = card_();
-    for (const l of ["Bài trước", "Phát / tạm dừng", "Bài kế", "Lùi 10 giây", "Tới 10 giây"]) expect(html).toContain(`aria-label="${l}"`);
+    for (const l of ["Bài trước", "Tạm dừng", "Bài kế", "Lùi 10 giây", "Tới 10 giây"]) expect(html).toContain(`aria-label="${l}"`);
     expect(html).toContain('role="slider"');
   });
   it("có caps: ẩn nút không hỗ trợ (không nút chết), thanh tua chỉ đọc khi không có 'seek'", () => {
