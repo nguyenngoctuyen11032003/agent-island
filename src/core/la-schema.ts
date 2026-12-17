@@ -73,8 +73,8 @@ function snapshot(root: Record<string, unknown>, limit: number): Snap {
           for (let i = 0; i < v.length; i++) {
             const el = v[i];
             if (el === undefined) throw BAD;
+            if (i > 0) bytes += 1; // dấu phẩy
             arr.push(walk(el, depth + 1));
-            bytes += 1;
             if (bytes > limit) { reason = "too_large"; throw BAD; }
           }
           return arr;
@@ -82,12 +82,13 @@ function snapshot(root: Record<string, unknown>, limit: number): Snap {
         if (!isPlainObject(v)) throw BAD;
         const o = Object.create(null) as Record<string, unknown>;
         bytes += 2;
+        let count = 0;
         for (const k of Object.keys(v)) {
           if (k.length > limit) { reason = "too_large"; throw BAD; }
           const el = v[k];
           if (el === undefined) continue;
           if (depth === 0) top = k;
-          bytes += byteLength(JSON.stringify(k)) + 2;
+          bytes += byteLength(JSON.stringify(k)) + 1 + (count++ > 0 ? 1 : 0); // "khóa" + ":" + dấu phẩy
           o[k] = walk(el, depth + 1);
           if (bytes > limit) { reason = "too_large"; throw BAD; }
         }
