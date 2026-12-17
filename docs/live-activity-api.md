@@ -258,7 +258,7 @@ Cơ sở: `http://127.0.0.1:<cổng>` (mặc định `47841`). Host **cố đị
 | `POST /v1/webhook/:provider` | Webhook của tích hợp CI (không dùng token plugin). | HMAC/token nhà cung cấp |
 <!-- /contract:routes -->
 
-> **Chưa xác nhận ở thời điểm viết (sẽ cập nhật theo bản phát hành):** dạng thân phản hồi khi thành công của `POST`/`DELETE`, dạng thân của `GET /v1/activities` và `GET /v1/health`, và việc `health` có đòi token hay không. Hợp đồng chắc chắn là: **mã HTTP 2xx = thành công**; lỗi có mã trong bảng mục 10 và thân JSON chứa các trường `code`, `message`, `field?`, `retryAfterSec?` (đối tượng `LaError`). Đừng phụ thuộc vào thân phản hồi thành công; chỉ dựa vào mã trạng thái.
+> **Phản hồi (đã kiểm với máy chủ thật):** `POST /v1/activities` thành công trả `200 {"ok":true,"id":"<id>"}`; `DELETE /v1/activities/:id` trả `200 {"ok":true}` và **idempotent** (id không tồn tại vẫn 200); `GET /v1/activities` trả `{"activities":[…]}` chỉ gồm activity của chính plugin gọi; `GET /v1/health` (không cần token) trả `{"ok":true,"v":1}`. Lỗi luôn có dạng `{"error":{"code","message","field?","retryAfterSec?"}}`, riêng 429 có thêm header `Retry-After`. **`Content-Type: application/json` là bắt buộc** cho request có thân (thiếu → `bad_json`, 400). `Origin` có mặt (trình duyệt) hoặc `Host` không phải `127.0.0.1:<cổng>`/`localhost:<cổng>` → `forbidden`, 403.
 
 ### curl (bash / Git Bash)
 

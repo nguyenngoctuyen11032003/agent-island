@@ -84,7 +84,8 @@ export async function startReferenceServer(): Promise<Harness> {
       }
       if (m && req.method === "DELETE") {
         const id = decodeURIComponent(m[1] as string);
-        return store.remove(plugin.id, id) ? send(res, 200, { ok: true }) : fail(res, "not_found", "Không có activity này");
+        store.remove(plugin.id, id); // idempotent như máy chủ thật
+        return send(res, 200, { ok: true });
       }
       return fail(res, "method_not_allowed", "Sai phương thức");
     } catch {
