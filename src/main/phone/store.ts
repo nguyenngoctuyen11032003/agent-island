@@ -1,0 +1,152 @@
+/**
+ * Lưu trữ tệp cho lõi ghép đôi (cổng `PairingStorePort`, src/core/pairing.ts).
+ *  - `paired-devices.json`: chỉ BĂM của bí mật thiết bị + siêu dữ liệu; ghi nguyên tử (tmp → rename), quyền chỉ chủ sở hữu (0o600).
+ *  - `phone-log.ndjson`: một JSON mỗi dòng; chặn kích thước (xoay vòng: khi quá lớn thì giữ nửa mới nhất).
+ * KHÔNG bao giờ ghi bí mật gốc, mã ghép hay nonce: lõi không đưa chúng xuống đây, và cửa này còn lọc lại theo danh sách trường cho phép.
+ * Mọi hàm đọc không ném: tệp thiếu/hỏng → rỗng (và tệp hỏng được đổi tên `.corrupt` để điều tra, không bị ghi đè âm thầm).
+ */
+import { randomBytes } from "node:crypto";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import type { PairingLogEntry, PairingLogKind } from "../../core/m7-types";
+import type { PairingStorePort, StoredPhoneDevice } from "../../core/pairing";
+import { DATA_DIR } from "../paths";
+
+/** Nguồn ngẫu nhiên mật mã cho production (CSPRNG của hệ điều hành). Lõi (src/core/pairing.ts) không import node:* nên nhận hàm này qua `randomBytes`. */
+export const systemRandomBytes = (n: number): Uint8Array => randomBytes(n);
+
+export const DEVICES_FILE_NAME = "paired-devices.json";
+export const PHONE_LOG_FILE_NAME = "phone-log.ndjson";
+const MAX_LOG_BYTES = 512 * 1024;
+const MAX_LOG_LINES = 2000;
+const KINDS = new Set<PairingLogKind>(["pair-start", "pair-ok", "pair-fail", "connect", "decide", "revoke", "lockout", "reject"]);
+
+export interface FilePairingStoreOptions {
+  dir?: string;
+  maxLogBytes?: number;
+  maxLogLines?: number;
+}
+
+const str = (v: unknown, max: number): string | undefined => (typeof v === "string" && v ? v.slice(0, max) : undefined);
+
+function cleanDevice(d: unknown): StoredPhoneDevice | null {
+  if (!d || typeof d !== "object") return null;
+  const x = d as Record<string, unknown>;
+  const id = str(x.id, 64);
+  const secretHash = str(x.secretHash, 64);
+  if (!id || !/^[A-Za-z0-9_-]+$/.test(id) || !secretHash || !/^[0-9a-f]{64}$/.test(secretHash)) return null;
+  if (typeof x.pairedAt !== "number" || !Number.isFinite(x.pairedAt) || typeof x.lastSeenAt !== "number" || !Number.isFinite(x.lastSeenAt)) return null;
+  return { id, name: str(x.name, 200) ?? "Điện thoại", pairedAt: x.pairedAt, lastSeenAt: x.lastSeenAt, keyFingerprint: str(x.keyFingerprint, 64) ?? "", secretHash };
+}
+
+function cleanEntry(e: unknown): PairingLogEntry | null {
+  if (!e || typeof e !== "object") return null;
+  const x = e as Record<string, unknown>;
+  if (typeof x.at !== "number" || !Number.isFinite(x.at) || typeof x.kind !== "string" || !KINDS.has(x.kind as PairingLogKind)) return null;
+  const out: PairingLogEntry = { at: x.at, kind: x.kind as PairingLogKind };
+  const deviceId = str(x.deviceId, 64), deviceName = str(x.deviceName, 200), remote = str(x.remote, 64), detail = str(x.detail, 400);
+  if (deviceId) out.deviceId = deviceId;
+  if (deviceName) out.deviceName = deviceName;
+  if (remote) out.remote = remote;
+  if (detail) out.detail = detail;
+  return out;
+}
+
+export function createFilePairingStore(options: FilePairingStoreOptions = {}): PairingStorePort {
+  const dir = options.dir ?? DATA_DIR;
+  const devicesFile = join(dir, DEVICES_FILE_NAME);
+  const logFile = join(dir, PHONE_LOG_FILE_NAME);
+  const maxBytes = options.maxLogBytes ?? MAX_LOG_BYTES;
+  const maxLines = options.maxLogLines ?? MAX_LOG_LINES;
+
+  const ensureDir = () => mkdirSync(dir, { recursive: true });
+  const lock = (p: string) => { try { chmodSync(p, 0o600); } catch { /* Windows: dùng ACL mặc định của thư mục người dùng */ } };
+
+  /** Ghi nguyên tử: tmp cùng thư mục rồi rename (đè lên tệp cũ). */
+  const writeAtomic = (file: string, content: string) => {
+    ensureDir();
+    const tmp = `${file}.${process.pid}.tmp`;
+    try {
+      writeFileSync(tmp, content, { mode: 0o600 });
+      lock(tmp);
+      renameSync(tmp, file);
+    } catch (err) {
+      try { unlinkSync(tmp); } catch { /* không có tmp */ }
+      throw err;
+    }
+  };
+
+  const readEntries = (): PairingLogEntry[] => {
+    let raw: string;
+    try { raw = readFileSync(logFile, "utf8"); } catch { return []; }
+    const out: PairingLogEntry[] = [];
+    for (const line of raw.split("\n")) {
+      if (!line.trim()) continue;
+      try {
+        const e = cleanEntry(JSON.parse(line));
+        if (e) out.push(e);
+      } catch { /* dòng dở/hỏng: bỏ */ }
+    }
+    return out;
+  };
+  const writeEntries = (list: PairingLogEntry[]) => writeAtomic(logFile, list.map((e) => JSON.stringify(e)).join("\n") + (list.length ? "\n" : ""));
+
+  return {
+    loadDevices() {
+      if (!existsSync(devicesFile)) return [];
+      try {
+        const data = JSON.parse(readFileSync(devicesFile, "utf8")) as { devices?: unknown };
+        if (!data || !Array.isArray(data.devices)) throw new Error("sai dạng");
+        const seen = new Set<string>();
+        const out: StoredPhoneDevice[] = [];
+        for (const d of data.devices) {
+          const c = cleanDevice(d);
+          if (c && !seen.has(c.id)) { seen.add(c.id); out.push(c); }
+        }
+        return out;
+      } catch {
+        // Hỏng: giữ lại để điều tra, trả rỗng (an toàn: không thiết bị nào xác thực được, người dùng ghép lại).
+        try { renameSync(devicesFile, devicesFile + ".corrupt"); } catch { /* bỏ */ }
+        return [];
+      }
+    },
+
+    saveDevices(devices) {
+      const clean = devices.map(cleanDevice).filter((d): d is StoredPhoneDevice => !!d);
+      writeAtomic(devicesFile, JSON.stringify({ version: 1, devices: clean }, null, 2));
+    },
+
+    appendLog(e) {
+      const c = cleanEntry(e);
+      if (!c) return;
+      ensureDir();
+      let size = 0;
+      try { size = statSync(logFile).size; } catch { /* chưa có */ }
+      if (size > maxBytes) {
+        const keep = readEntries().slice(-Math.floor(maxLines / 2));
+        writeEntries(keep);
+      }
+      const fresh = !existsSync(logFile);
+      appendFileSync(logFile, JSON.stringify(c) + "\n", { mode: 0o600 });
+      if (fresh) lock(logFile);
+    },
+
+    readLog(limit) {
+      const n = Math.max(0, Math.floor(limit) || 0);
+      return n === 0 ? [] : readEntries().slice(-n).reverse();
+    },
+
+    clearLog() {
+      const n = readEntries().length;
+      try { unlinkSync(logFile); } catch { /* chưa có */ }
+      return n;
+    },
+
+    pruneLog(olderThan, maxEntries) {
+      const all = readEntries();
+      if (!all.length) return;
+      const keep = all.filter((e) => e.at >= olderThan).slice(-Math.max(1, maxEntries));
+      if (keep.length !== all.length) writeEntries(keep);
+    },
+  };
+}
