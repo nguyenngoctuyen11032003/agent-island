@@ -26,18 +26,13 @@ export interface DataSourceView {
 
 /** Mảnh cài đặt có `dataNotice` mà KHÔNG phải một nguồn dữ liệu riêng (đã nằm trong nguồn khác hoặc không đọc/lưu gì), kèm lý do. */
 export const NS_NOT_A_SOURCE: Readonly<Record<string, string>> = {
-  assistant: "gộp vào nguồn assistant",
   codex: "gộp vào nguồn agents (chỉ đọc số giới hạn dùng)",
   controls: "đọc trạng thái máy khi tab mở, không lưu",
   ent: "đọc phiên phát/âm lượng/tải CPU, không lưu nội dung",
-  media: "gộp vào nguồn lyrics",
   peeks: "đọc trạng thái pin/phím khóa, không lưu",
-  pairing: "gộp vào nguồn phone",
-  priv: "gộp vào nguồn otp",
   quick: "chỉ chạy khi bạn bấm, ảnh lưu vào thư mục bạn chọn",
   ui: "chỉ lựa chọn hiển thị",
   updates: "xem mục kết nối: cập nhật",
-  lnc: "gộp vào nguồn launcher",
 };
 
 const rec = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
