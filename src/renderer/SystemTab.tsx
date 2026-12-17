@@ -1,3 +1,4 @@
+import { Skeleton } from "./design";
 import { useT } from "./i18n";
 import { Icon } from "./icons";
 
@@ -8,10 +9,10 @@ export interface SystemState {
 }
 
 const tone = (v: number) => (v >= 90 ? "hot" : v >= 70 ? "warm" : "");
-const TONE_C: Record<string, string> = { hot: "#ff5d6c", warm: "#ffb020", "": "var(--accent)" };
+const TONE_C: Record<string, string> = { hot: "var(--ai-danger)", warm: "var(--ai-warning)", "": "var(--accent, var(--ai-accent))" };
 
 /** Ô đo gọn kiểu widget iOS: vòng nhỏ bên trái, số lớn + nhãn bên phải. Ba ô nằm một hàng, cả trang không cần cuộn. */
-function Tile({ label, pct, value, sub }: { label: string; pct: number; value: string; sub: string }) {
+function Tile({ label, pct, value, sub, hotText }: { label: string; pct: number; value: string; sub: string; hotText: string }) {
   const r = 15, c = 2 * Math.PI * r, p = Math.max(0, Math.min(100, pct));
   const tn = tone(p);
   return (
@@ -22,7 +23,7 @@ function Tile({ label, pct, value, sub }: { label: string; pct: number; value: s
       </svg>
       <div className="gt-txt">
         <span className="gt-lbl">{label}</span>
-        <span className="gt-num">{value}</span>
+        <span className="gt-num">{value}{tn ? <><span className="ent-sys-warn"><Icon name="warn" size={11} /></span><span className="ent-sr"> ({hotText})</span></> : null}</span>
         <span className="gt-sub">{sub}</span>
       </div>
     </div>
@@ -31,15 +32,16 @@ function Tile({ label, pct, value, sub }: { label: string; pct: number; value: s
 
 export function SystemTab({ s }: { s?: SystemState }) {
   const t = useT();
-  if (!s) return <div className="empty">…</div>;
+  // Đang chờ số liệu đầu tiên: khung xương (không còn dấu "…" trần).
+  if (!s) return <div className="sys v2"><Skeleton rows={3} label={t("controls.loading" as never)} /></div>;
   const diskPct = s.diskTotalGb ? 100 - ((s.diskFreeGb ?? 0) / s.diskTotalGb) * 100 : undefined;
   const maxCpu = Math.max(1, ...s.top.map((p) => p.cpu));
   return (
     <div className="sys v2">
       <section className="gtiles">
-        <Tile label={t("cpu")} pct={s.cpu} value={`${s.cpu}%`} sub={t("cpuLoad")} />
-        <Tile label={t("ram")} pct={s.ramUsedPct} value={`${Math.round(s.ramUsedPct)}%`} sub={`${s.ramUsedGb}/${s.ramTotalGb} GB`} />
-        {diskPct !== undefined && <Tile label={t("disk")} pct={diskPct} value={`${Math.round(diskPct)}%`} sub={`${s.diskFreeGb} GB ${t("free")}`} />}
+        <Tile label={t("cpu")} pct={s.cpu} value={`${s.cpu}%`} sub={t("cpuLoad")} hotText={t("controls.usageHigh" as never)} />
+        <Tile label={t("ram")} pct={s.ramUsedPct} value={`${Math.round(s.ramUsedPct)}%`} sub={`${s.ramUsedGb}/${s.ramTotalGb} GB`} hotText={t("controls.usageHigh" as never)} />
+        {diskPct !== undefined && <Tile label={t("disk")} pct={diskPct} value={`${Math.round(diskPct)}%`} sub={`${s.diskFreeGb} GB ${t("free")}`} hotText={t("controls.usageHigh" as never)} />}
       </section>
       {/* Chỉ hiện thông tin có thật: pin (nếu có), nhiệt độ (nếu Windows cho đọc). */}
       {(s.battery || (s.thermal && s.thermal !== "không khả dụng")) && (
@@ -57,7 +59,7 @@ export function SystemTab({ s }: { s?: SystemState }) {
                 {p.icon ? <img className="p-ic" src={p.icon} alt="" width={24} height={24} /> : <span className="p-av" aria-hidden="true"><Icon name="system" size={14} /></span>}
                 <div className="grow">
                   <div className="p-name" title={p.name}>{p.title ?? p.name}{(p.count ?? 1) > 1 && <span className="p-count"> ({p.count})</span>}{p.agent && <em className="src">{t("fromClaude")}</em>}</div>
-                  <div className="p-bar"><i style={{ width: `${(p.cpu / maxCpu) * 100}%` }} /></div>
+                  <div className="p-bar"><i className="ent-sys-fill ent-sys-fill" style={{ transform: `scaleX(${p.cpu / maxCpu})` }} /></div>
                 </div>
                 <span className="mono p-val">{p.cpu}%<small>{p.ramMb} MB</small></span>
               </li>

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { ShelfItem } from "../core/types";
+import { Button, IconButton } from "./design";
 import { useT } from "./i18n";
 import { Icon, snapSize, strokeFor } from "./icons";
 import "./shelf.css";
@@ -68,14 +69,14 @@ export function ShelfTab({ items, setToast }: { items: ShelfItem[]; setToast(m: 
       {share?.s.ok && share.s.qr && (
         <div className="shelf-qr">
           <div className="qr" dangerouslySetInnerHTML={{ __html: share.s.qr }} />
-          <div className="shelf-qr-tx"><b>{t("scanToDownload")}</b><small>{t("shareNote")} · {mins} {t("minShort")}</small><button className="btn small" onClick={() => setShare(null)}>{t("close")}</button></div>
+          <div className="shelf-qr-tx"><b>{t("scanToDownload")}</b><small>{t("shareNote")} · {mins} {t("minShort")}</small><Button size="sm" onClick={() => setShare(null)}>{t("close")}</Button></div>
         </div>
       )}
       {share && !share.s.ok && (
         <div className="shelf-err" role="alert">
           <Icon name="warn" size={13} />
           <span>{share.s.message || `${t("sendToPhone")}: ${t("featureError").toLowerCase()}`}</span>
-          <button className="icon-btn round" aria-label={t("close")} title={t("close")} onClick={() => setShare(null)}><Icon name="x" size={12} /></button>
+          <IconButton icon="x" size={14} label={t("close")} onClick={() => setShare(null)} />
         </div>
       )}
       <ul className="shelf-list">
@@ -86,17 +87,17 @@ export function ShelfTab({ items, setToast }: { items: ShelfItem[]; setToast(m: 
               <b title={i.path}>{i.dir && <FolderIcon />}<span className="shelf-stem">{stem}</span>{ext && <span className="shelf-ext">{ext}</span>}</b>
               <small>{i.missing ? t("fileMissing") : i.dir ? t("folder") : human(i.size)}</small>
             </div>
-            {!i.dir && !i.missing && <button className="btn small" disabled={sending !== null} aria-busy={sending === i.id || undefined} onClick={() => void send(i.id)}>{t("sendToPhone")}</button>}
-            {!i.missing && <button className="btn small" onClick={() => act("shelf:reveal", i.id)}>{t("reveal")}</button>}
-            <button className="icon-btn round" aria-label={`${t("remove")}: ${i.name}`} title={t("remove")} onClick={() => act("shelf:remove", i.id)}><Icon name="x" size={12} /></button>
+            {!i.dir && !i.missing && <Button size="sm" variant="primary" disabled={sending !== null && sending !== i.id} loading={sending === i.id} onClick={() => void send(i.id)}>{t("sendToPhone")}</Button>}
+            {!i.missing && <Button size="sm" variant="ghost" onClick={() => act("shelf:reveal", i.id)}>{t("reveal")}</Button>}
+            <IconButton icon="x" size={14} label={`${t("remove")}: ${i.name}`} onClick={() => act("shelf:remove", i.id)} />
           </li>
         ); })}
       </ul>
       {items.length > 0 && (
         <div className="shelf-actions">
-          {isWindows && <button className="btn small" disabled={sharing || !items.some((i) => !i.missing)} title={t("shareWindowsTip")} onClick={shareAll}>{t("shareWindows")}</button>}
+          {isWindows && <Button size="sm" variant="ghost" loading={sharing} disabled={!items.some((i) => !i.missing)} title={t("shareWindowsTip")} onClick={shareAll}>{t("shareWindows")}</Button>}
           <span className="grow" />
-          <button className="link" onClick={() => act("shelf:clear")}>{t("clearShelf")}</button>
+          <Button size="sm" variant="ghost" onClick={() => act("shelf:clear")}>{t("clearShelf")}</Button>
         </div>
       )}
     </div>

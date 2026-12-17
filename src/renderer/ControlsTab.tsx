@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ControlsCommand } from "../main/modules/controls-win/types";
 import type { IslandTabProps } from "./tabs-registry";
+import { EmptyState, ErrorState, Skeleton } from "./design";
 import { useT } from "./i18n";
 import { api } from "./ipc-ns";
 import { reasonKey } from "./controls/format";
@@ -19,33 +20,39 @@ export function ControlsTab({ setToast, focusSignal }: IslandTabProps) {
   const { server, ov, run, failed, retry } = useControls();
   const [open, setOpen] = useState<"wifi" | "bluetooth" | null>(null);
   const [showApps, setShowApps] = useState(true);
+  // Lỗi của lệnh gần nhất: hiện thành dòng cố định (toast chỉ thoáng qua) cho tới khi một lệnh khác thành công.
+  const [lastError, setLastError] = useState<string | null>(null);
   const root = useRef<HTMLDivElement>(null);
 
   useEffect(() => { void Promise.resolve().then(() => api("controls").config()).then((c) => setShowApps(c?.appVolumes !== false)).catch(() => {}); }, []);
   useEffect(() => { if (focusSignal) root.current?.focus(); }, [focusSignal]);
 
   const exec = useCallback((cmd: ControlsCommand, key?: string, value?: unknown) => {
-    void run(cmd, key, value).then((r) => { if (!r.ok) setToast(fill(t("controls.failed"), { r: t(reasonKey(r.reason)) })); });
+    void run(cmd, key, value).then((r) => {
+      if (r.ok) { setLastError(null); return; }
+      const msg = fill(t("controls.failed"), { r: t(reasonKey(r.reason)) });
+      setLastError(msg);
+      setToast(msg);
+    });
   }, [run, setToast, t]);
 
   if (!server && failed) {
     return (
-      <div className="ctl-root ctl-fail" role="alert">
-        <p className="ctl-note warn">{t("controls.readFailed")}</p>
-        <button type="button" className="btn small" onClick={retry}>{t("controls.mirrorRetry")}</button>
+      <div className="ctl-root ctl-fail">
+        <ErrorState title={t("controls.readFailed")} fix={t("controls.readFailedFix")} retryLabel={t("controls.mirrorRetry")} onRetry={retry} />
       </div>
     );
   }
-  // Khung chờ tĩnh có cùng bố cục (2 ô + thẻ âm thanh) để dữ liệu về không làm island nhảy chiều cao hai lần.
+  // Khung xương có cùng bố cục (2 ô + thẻ âm thanh) để dữ liệu về không làm island nhảy chiều cao hai lần.
   if (!server) {
     return (
-      <div className="ctl-root" role="status" aria-busy="true" aria-label={t("controls.loading")}>
-        <div className="ctl-tiles"><div className="ctl-tile skel" /><div className="ctl-tile skel" /></div>
-        <div className="card ctl-sound"><div className="ctl-skel"><i /><i /></div></div>
+      <div className="ctl-root" aria-busy="true">
+        <div className="ctl-tiles" aria-hidden="true"><div className="ctl-tile skel" /><div className="ctl-tile skel" /></div>
+        <Skeleton rows={3} label={t("controls.loading")} />
       </div>
     );
   }
-  if (server.audio.reason === "module-off") return <div className="empty">{t("controls.reason-module-off")}</div>;
+  if (server.audio.reason === "module-off") return <div className="ctl-root"><EmptyState icon="gear" title={t("controls.reason-module-off")} hint={t("controls.moduleOffHint")} /></div>;
 
   const { wifi, bluetooth: bt, audio } = server;
   const wifiOn = view(wifi.radio === "on", ov, "wifi");
@@ -84,6 +91,7 @@ export function ControlsTab({ setToast, focusSignal }: IslandTabProps) {
           toggleLabel={`${t("controls.bluetooth")} (B)`} expandLabel={open === "bluetooth" ? t("controls.hideList") : t("controls.showList")}
           onToggle={toggleBt} onExpand={() => setOpen(open === "bluetooth" ? null : "bluetooth")} />
       </div>
+      {lastError && <p className="ctl-note warn" role="alert">{lastError}</p>}
       {open === "wifi" && <WifiList id="ctl-wifi-list" wifi={wifi} pending={(ov["wifi-net"]?.value as string | undefined) ?? null} run={exec} />}
       {open === "bluetooth" && <BluetoothList id="ctl-bt-list" bt={bt} />}
       <SoundCard audio={audio} ov={ov} run={exec} showApps={showApps} />
