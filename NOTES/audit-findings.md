@@ -137,3 +137,12 @@ Không có IPC trùng kênh, preload/global.d.ts khớp 36 namespace, tab không
 | A10-02 | P1 | main/adapters/service.ts:129; agents-hub.ts:51 | `pollProcesses` không ai gọi → opencode/aider không bao giờ sinh sự kiện | nối vào vòng quét |
 | A10-03 | P2 | fullscreen-watch.ts:120; profiles/foreground.ts:153 | hai PS thường trú trùng probe foreground | dùng chung một probe |
 | A10-04..10 | P3 | controls.css:5; inbox.css:173/peeks.css:14; island.css mirror; assistant.css z-index; FeatureBoundary log; launcher.css glob | chú thích sai thứ tự nạp, `.ntf` định nghĩa đôi, z-index cứng, lỗi renderer không vào log main | sửa |
+
+## A9 Ứng viên rác (cho Pha 4; chưa xóa gì)
+- Mồ côi ở prod (chỉ test dùng): `renderer/a11y/*` (6 file), `core/contrast.ts`, `core/island-state.ts`, `renderer/profiles/Chips.tsx`, `main/profiles/system.ts`; barrel không ai import: `main/remind/index.ts`, `renderer/agents/index.ts`, `renderer/phone/index.ts`.
+- Export hàm/component không dùng: các hook i18n (`useTa`, `useLic`, `useLid`, `useHt`, `useOt`, `useTr`, `useTk`), `BackIcon`, `FlipIcon`, `ControlsTabIcon`, `MirrorTabIcon`, `SourceIcon`, `AppIcon`, `LncRow`, `PermissionBoxes`, `ResultPill`, nhiều hàm core/ical.ts.
+- Phụ thuộc: không có phụ thuộc rác. Test skip: đều có điều kiện, không trùng.
+- `.gitkeep` thừa ở tests/{assistant-ui,calendar,codex,controls,hardening,peeks-media,providers,release} và NOTES/img/agent-roster.
+- Khóa i18n mồ côi (cao): `askPh nowPlaying tapToTalk voiceDownload noVietVoice` (i18n.ts), `notChecked`, `islandAvailable`, `loadingAria`, `alwaysDangerNone`, `kSelect`, `placeGroup`, `repeatDaily`, `repeatWeekdays`, `phoneTitle`, `phoneDanger`, `scope_command`, `exp_session`, `devLoading`.
+- CSS class mồ côi (vừa): nhóm `wz-*` của wizard cũ trong settings.css; `ai-hist*`, `gauge*`, `pill-dnd`… trong island.css.
+- NOTES: giữ báo cáo cuối/hợp đồng; chuyển lịch sử (report-M0..M9, *-plan, prompt-ra-soat…) sang docs/archive; tham chiếu hỏng tới game-compat.md, notification-capture.md, redact-eval.md, x-spec.md; số liệu test mâu thuẫn giữa final-report/hardening-report/audit-baseline.
