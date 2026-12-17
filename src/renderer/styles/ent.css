@@ -250,9 +250,7 @@ html.ent-handheld :focus { outline: calc(var(--ai-focus-width) * 1.5) solid var(
 /* Thanh tiến độ chip: biết phần trăm thì tô bằng scaleX (không đổi width). */
 .ent-bar:not(.ind) i { width: 100%; transform-origin: left center; transition: transform var(--ai-dur-base) var(--ai-ease-out); }
 
-/* Trạng thái bật không chỉ dựa vào màu: chip phiên/chủ đề đang chọn có viền trong dày */
-.ent-sess-chip.on, .ent-subj-chip.on { box-shadow: inset 0 0 0 2px var(--ai-fg-on-accent); }
-.ent-subj-chip.on { box-shadow: inset 0 0 0 2px var(--accent, var(--ai-accent)); }
+/* Nút đang xử lý/vô hiệu: con trỏ riêng, không chỉ làm mờ */
 .ent-b:disabled, .ent-b[aria-busy="true"] { cursor: not-allowed; }
 .ent-b[aria-busy="true"] { opacity: .6; cursor: progress; }
 
