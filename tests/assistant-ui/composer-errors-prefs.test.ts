@@ -25,6 +25,9 @@ describe("errors", () => {
     expect(classifyError("x", "rate_limited")).toBe("rate_limited");
     expect(classifyError("Chưa thấy Claude CLI. Cài Claude Code")).toBe("not_installed");
     expect(classifyError("spawn claude ENOENT")).toBe("not_installed");
+    expect(classifyError("TypeError: fetch failed")).toBe("offline");
+    expect(classifyError("Đã chạm giới hạn token hôm nay (đổi ở Cài đặt).")).toBe("failed");
+    expect(classifyError("usage limit reached")).toBe("rate_limited");
     expect(classifyError("Invalid API key · Please run /login")).toBe("not_logged_in");
     expect(classifyError("429 Too Many Requests")).toBe("rate_limited");
     expect(classifyError("Request timed out")).toBe("timeout");
