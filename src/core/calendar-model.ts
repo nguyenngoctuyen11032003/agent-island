@@ -3,7 +3,7 @@
  * cờ "đang họp", chia ngày, dữ liệu cho Trợ lý, backoff. Không I/O, không Electron.
  */
 import type { Occurrence } from "./ical";
-import type { CalItemExtra } from "./calendar-types";
+import type { ActiveReminder, CalendarAccountSummary, CalItemExtra, Conflict, MeetingCertainty, MissedMeeting, TimezoneChange } from "./calendar-types";
 import { findMeetingLink, type MeetingLink, type MeetingService } from "./meeting-link";
 
 const MIN = 60_000;
@@ -181,4 +181,14 @@ export interface CalendarState {
   /** Module nền đang chạy (tải định kỳ + nhắc). */
   running: boolean;
   now: number;
+  // ---- M3 (tùy chọn: bản cũ không có; renderer phải chịu được thiếu) ----
+  /** Chi tiết lời nhắc đang hiện (giai đoạn, mức, có giữ không). `reminders` ở trên vẫn là danh sách khóa. */
+  activeReminders?: ActiveReminder[];
+  meetingCertainty?: MeetingCertainty;
+  /** Cuộc họp đã lỡ (máy ngủ/tắt), chưa bị bỏ qua. */
+  missed?: MissedMeeting[];
+  conflicts?: Conflict[];
+  /** Múi giờ máy đổi và người dùng chưa bấm bỏ qua. */
+  tzChange?: TimezoneChange | null;
+  accounts?: CalendarAccountSummary[];
 }
