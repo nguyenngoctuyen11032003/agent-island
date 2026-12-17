@@ -82,7 +82,8 @@ export function register(ctx: FeatureContext): void {
   ctx.handle("calendar:connect", async (_e, provider, opts) => {
     if (provider !== "google" && provider !== "graph" && provider !== "caldav") return { ok: false, error: "bad-input" };
     const o = rec(opts);
-    const c = rec(o.caldav);
+    // UI gửi { serverUrl, username, password }; hợp đồng cũ { caldav: {server…} }: nhận cả hai. Client ID/secret lấy từ cài đặt (UI lưu trước khi gọi).
+    const c = Object.keys(rec(o.caldav)).length ? rec(o.caldav) : { server: o.serverUrl, username: o.username, password: o.password, label: o.label };
     let caldav: { server: string; username: string; password: string; label?: string } | undefined;
     if (provider === "caldav") {
       const server = str(c.server, 2048), username = str(c.username, 200), password = str(c.password, 500), label = str(c.label, 60);
@@ -91,7 +92,9 @@ export function register(ctx: FeatureContext): void {
     }
     const accountId = str(o.accountId, 32);
     if (accountId !== undefined && !ACCT_ID.test(accountId)) return { ok: false, error: "bad-input" };
-    return svc().connect(provider, { scopes: o.scopes === "write" ? "write" : "read", ...(accountId ? { accountId } : {}), ...(caldav ? { caldav } : {}) });
+    const r = await svc().connect(provider, { scopes: o.scopes === "write" ? "write" : "read", ...(accountId ? { accountId } : {}), ...(caldav ? { caldav } : {}) });
+    // Mã lỗi UI hiểu: thiếu client ID / không có kho khóa → "unavailable".
+    return r.ok ? r : { ok: false, error: r.error === "not-configured" || r.error === "encryption" ? "unavailable" : r.error };
   });
   ctx.handle("calendar:disconnect", (_e, id) => (typeof id === "string" && ACCT_ID.test(id) ? svc().disconnect(id) : false));
   ctx.handle("calendar:toggleCalendar", (_e, id, calId, on) => (typeof id === "string" && ACCT_ID.test(id) && typeof calId === "string" && CAL_REF.test(calId) && typeof on === "boolean" ? svc().toggleCalendar(id, calId, on) : false));
