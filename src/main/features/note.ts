@@ -35,6 +35,8 @@ let service: NoteService | null = null;
 export function configureNote(o: NoteIntegration): void { Object.assign(integration, o); }
 /** Đăng ký lại phím tắt ghi nhanh theo cài đặt (idempotent). Gọi cuối registerHotkeys(), vì unregisterAll() đã gỡ nó. */
 export function applyNoteHotkey(): void { service?.applyHotkey(); }
+/** Dịch vụ ghi chú đang chạy (cho Launcher). */
+export const noteService = (): NoteService | null => service;
 /** Lưu một ghi nhanh từ nơi khác (Launcher tiền tố "n "): gắn thẻ ứng dụng đã lấy lúc bấm phím tắt, không cần đặt tên. */
 export function saveQuickNote(text: string): Promise<NoteReply<{ note: NoteMeta }>> {
   return service ? service.saveQuick(text) : Promise.resolve({ ok: false, code: "unavailable", message: "Ghi chú chưa sẵn sàng." });

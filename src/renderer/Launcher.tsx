@@ -23,6 +23,9 @@ export function Launcher() {
   const focusInput = useCallback(() => { input.current?.focus(); setConfirmFocused(false); }, []);
   useEffect(() => window.island.onLauncherReset(() => { ctl.reset(); setConfirmFocused(false); input.current?.focus(); sync(); }), [ctl, sync]);
 
+  // Ghi nhanh (phím tắt ghi chú): main hiện launcher với chữ điền sẵn, ví dụ "n ".
+  useEffect(() => window.island.lnc.on("prefill", (text: unknown) => { if (typeof text === "string") { ctl.setQuery(text.slice(0, 500)); input.current?.focus(); } }), [ctl]);
+
   const typed = s.q.trim();
   const settled = s.resQ === s.q;
   const draft = s.res?.draft;

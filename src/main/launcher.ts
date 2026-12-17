@@ -82,7 +82,7 @@ export function setLauncherListeners(onShow: (() => void) | null, onHide: (() =>
 
 function create(rendererUrl: string): BrowserWindow {
   const w = new BrowserWindow({
-    width: WIN_W, height: 440, show: false, frame: false, transparent: true, resizable: false, movable: false, skipTaskbar: true,
+    width: WIN_W, height: 720, show: false, frame: false, transparent: true, resizable: false, movable: false, skipTaskbar: true,
     alwaysOnTop: true, fullscreenable: false, hasShadow: false, backgroundColor: "#00000000", title: "Agent Island — Launcher",
     webPreferences: { preload: join(__dirname, "preload.js"), contextIsolation: true, sandbox: true },
   });
@@ -114,7 +114,7 @@ function place(w: BrowserWindow) {
   w.setPosition(Math.round(d.workArea.x + (d.workArea.width - WIN_W) / 2), Math.round(d.workArea.y + d.workArea.height * 0.2));
 }
 
-export function toggleLauncher(rendererUrl: string) {
+export function toggleLauncher(rendererUrl: string, prefill?: string) {
   if (launcherVisible()) return void win!.hide();
   const t0 = performance.now();
   const cold = !launcherCreated();
@@ -127,6 +127,7 @@ export function toggleLauncher(rendererUrl: string) {
     if (done || w.isDestroyed()) return;
     done = true;
     w.show(); w.focus(); w.webContents.send("launcher:reset");
+    if (prefill) w.webContents.send("lnc:prefill", prefill);
     const ms = performance.now() - t0;
     stats.lastMs = Math.round(ms * 10) / 10; stats.lastCold = cold; stats.opens++;
     if (cold) stats.cold = stats.lastMs; else stats.warm = stats.lastMs;
@@ -135,6 +136,9 @@ export function toggleLauncher(rendererUrl: string) {
   if (!cold && !w.webContents.isLoading()) show();
   else { w.once("ready-to-show", show); w.webContents.once("did-finish-load", show); }
 }
+
+/** Điền sẵn chữ vào ô nhập của launcher đang hiện (renderer nghe `lnc:prefill`). */
+export function prefillLauncher(text: string) { if (win && !win.isDestroyed()) win.webContents.send("lnc:prefill", text); }
 
 export function hideLauncher() { if (win && !win.isDestroyed()) win.hide(); }
 /** Địa chỉ trang đã dùng để tạo cửa sổ (để nơi khác tạo lại đúng trang). */

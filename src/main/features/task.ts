@@ -94,6 +94,10 @@ export function registerTasks(f: FeatureContext, opt: TaskFeatureOptions): TaskS
   return svc;
 }
 
+let current: TaskService | null = null;
+/** Dịch vụ việc đang chạy (cho Launcher và nơi khác trong main). */
+export const taskService = (): TaskService | null => current;
+
 export function register(f: FeatureContext): void {
-  registerTasks(f, { path: join(DATA_DIR, "tasks.json") });
+  current = registerTasks(f, { path: join(DATA_DIR, "tasks.json") });
 }

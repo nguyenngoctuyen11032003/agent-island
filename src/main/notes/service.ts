@@ -84,6 +84,10 @@ export interface NoteService {
   handlers: Record<"list" | "get" | "save" | "remove" | "export" | "quick" | "voiceStart" | "voiceStop" | "open" | "checkHotkey", (e: unknown, ...args: unknown[]) => Promise<unknown> | unknown>;
   /** Lưu ghi nhanh từ nơi khác (vd. Launcher tiền tố "n "): không cần tên, gắn thẻ ứng dụng đã lấy lúc bấm phím tắt (nếu bật). */
   saveQuick(text: string): Promise<NoteReply<{ note: NoteMeta }>>;
+  /** Tìm ghi chú cho Launcher (nội bộ main, không qua IPC). Rỗng nếu ghi chú tắt hoặc lỗi. */
+  search(query: string, limit: number): Promise<Array<{ id: string; title: string; snippet?: string }>>;
+  /** Mở ghi chú bằng ứng dụng mặc định (alt: hiện trong thư mục). */
+  openNote(id: string, alt: boolean): Promise<boolean>;
   /** Đồng bộ đăng ký phím tắt với cài đặt; gọi lại bất cứ lúc nào (idempotent). */
   applyHotkey(): void;
   recording(): RecordingState;
@@ -302,6 +306,18 @@ export function createNoteService(d: NoteServiceDeps): NoteService {
   return {
     handlers,
     saveQuick,
+    async search(query, limit) {
+      if (!enabled()) return [];
+      try { const r = await d.store.list({ query, limit }); return r.notes.slice(0, limit).map((n) => ({ id: n.id, title: n.title, snippet: n.snippet })); } catch { return []; }
+    },
+    async openNote(id, alt) {
+      if (!enabled()) return false;
+      try {
+        const path = await d.store.filePath(id);
+        if (alt) { d.showInFolder?.(path); return !!d.showInFolder; }
+        return d.openPath ? !(await d.openPath(path)) : false;
+      } catch { return false; }
+    },
     applyHotkey,
     recording,
     cancelVoice() {
