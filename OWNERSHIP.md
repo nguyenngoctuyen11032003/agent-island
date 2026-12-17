@@ -247,9 +247,9 @@ Hợp đồng chung (đã chốt, chỉ người tích hợp đổi): `src/core/
 | Vùng | Ai giữ | File |
 |---|---|---|
 | M2-core (thuần) | agent core | `src/core/inbox-{normalize,decide,digest,health,remind}.ts`, `tests/inbox/core-*.test.ts` |
-| M2-store (lưu trữ) | agent store | `src/main/inbox/{sqlite,migrations,crypto,store,search}.ts`, `tests/inbox/store-*.test.ts` |
+| M2-store (lưu trữ) | agent store | `src/main/inbox/{sqlite,migrations,crypto,store,search}.ts`, `tests/inbox/store-*.{test.ts,ts}` (kèm `store-helpers.ts`, `store-child.ts`) |
 | M2-ui (giao diện) | agent ui | `src/renderer/InboxTab.tsx`, `src/renderer/inbox/**`, `src/renderer/i18n/inbox.ts`, `src/renderer/styles/inbox.css`, `src/renderer/types/inbox.d.ts`, `tests/inbox-ui/**` |
-| M2-nối | người tích hợp | `src/main/features/inbox.ts`, `src/main/inbox/{service,sources/**}.ts`, `src/main/settings-fragments/inbox.ts`, đăng ký tab/feature/settings, `index.ts`, `tests/inbox/wire-*.test.ts` |
+| M2-nối | người tích hợp | `src/main/features/inbox.ts`, `src/main/modules/inbox.ts`, `src/main/inbox/{service,sources/**}.ts`, `src/main/settings-fragments/inbox.ts`, đăng ký tab/feature/settings, `index.ts`, `tests/inbox/wire-*.test.ts` |
 
 Agent không sửa file chung; cần đổi thì ghi vào `NOTES/inbox-<vùng>.md` mục "YÊU CẦU CHO NGƯỜI TÍCH HỢP".
 
