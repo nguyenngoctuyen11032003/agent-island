@@ -1,4 +1,4 @@
-import { app, BrowserWindow, globalShortcut, ipcMain, screen, session, Tray } from "electron";
+import { app, BrowserWindow, globalShortcut, ipcMain, powerMonitor, screen, session, Tray } from "electron";
 import { copyFileSync, existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { codexPermissionExtras } from "../adapters/codex";
@@ -20,7 +20,7 @@ import { handleSecondInstance } from "./single-instance";
 import { attachRendererRecovery } from "./crash-recovery";
 import { createFullscreenWatch } from "./modules/fullscreen-watch";
 import { alive, applyCodexExtras, cleanArgv, codexResponse, safeSend } from "./integrate";
-import { isPowerSaving } from "./power";
+import { isPowerSaving, onPowerSaving } from "./power";
 import { stopWindowsShare } from "./share-windows";
 import { broker, chatStore, contextBySession, ctx, dnd, launcherIndex, log, modOn, mods, phone, settingsListeners, shelf, store, usageTracker } from "./app/context";
 import { initModules } from "./app/modules";
@@ -35,6 +35,8 @@ import { registerAssistantIpc } from "./app/ipc-assistant";
 import { registerSettingsIpc } from "./app/ipc-settings";
 import { registerShelfIpc } from "./app/ipc-shelf";
 import { startPerfReport } from "./app/perf";
+import { createPointerWatch } from "./app/pointer-watch";
+import { createAppScheduling } from "./app/schedule";
 
 const gotLock = app.requestSingleInstanceLock();
 // Bản thứ hai: thoát ngay (app.quit() không dừng code phía dưới). Bản đang chạy đưa island lên; chỉ mở Cài đặt khi có --settings.
@@ -133,15 +135,14 @@ async function boot() {
   ctx.island.on("blur", () => ctx.island?.setFocusable(false));
   ctx.island.webContents.on("before-input-event", (_e, input) => { if (input.type === "keyDown" && input.key === "Escape") safeSend(ctx.island, "collapse"); });
   // Con trỏ rời hẳn cửa sổ island thì Windows không gửi mouseout/mousemove (cửa sổ không focus, xuyên chuột): island sẽ kẹt ở trạng thái bung.
-  // Kiểm tra vị trí con trỏ định kỳ; khi vừa ra ngoài báo renderer vài lần (phòng một lần bị nuốt).
-  let outTicks = 0;
-  setInterval(() => {
-    if (!alive(ctx.island) || !ctx.island.isVisible()) return;
-    const p = screen.getCursorScreenPoint(), b = ctx.island.getBounds();
-    const out = p.x < b.x || p.x >= b.x + b.width || p.y < b.y || p.y >= b.y + b.height;
-    if (!out) { outTicks = 0; return; }
-    if (outTicks < 3) { outTicks++; safeSend(ctx.island, "pointer-out"); }
-  }, 120).unref();
+  // Chỉ dò vị trí con trỏ khi renderer báo chuột đang trên island hoặc island đang bung (app/pointer-watch.ts); nhàn rỗi thì không có timer nào.
+  ctx.pointerWatch = createPointerWatch({
+    isAlive: () => alive(ctx.island),
+    isVisible: () => !!ctx.island?.isVisible(),
+    cursor: () => screen.getCursorScreenPoint(),
+    bounds: () => ctx.island!.getBounds(),
+    sendOut: () => safeSend(ctx.island, "pointer-out"),
+  });
   // Renderer crash: cho chuột đi xuyên trong lúc tải lại; chống vòng lặp crash + ghi log đã che bí mật.
   attachRendererRecovery(ctx.island.webContents, { name: "island", log: releaseLog(), before: () => { if (alive(ctx.island)) ctx.island.setIgnoreMouseEvents(true, { forward: true }); } });
 
@@ -170,20 +171,21 @@ async function boot() {
 
   await mods.host.sync(ctx.settings.modules);
 
-  // Quét định kỳ (không polling dày): PID, stale, transcript, app desktop.
-  let tickCount = 0, ecoSkip = 0;
-  const periodic = async () => {
-    // Tiết kiệm pin: quét 60 s/lần thay vì 20 s (bỏ 2 trong 3 lượt).
-    if (isPowerSaving() && ++ecoSkip % 3 !== 0) return;
+  // Quét định kỳ gom vào một bộ lập lịch (app/schedule.ts): PID, stale, transcript, app desktop; hết hạn DND; phiên Codex chết.
+  // Máy ngủ thì dừng hẳn, dậy thì chạy bù một lần; tiết kiệm pin thì quét thưa (60 s thay vì 20 s).
+  let tickCount = 0;
+  const sweep = async () => {
     if (modOn("agents")) { store.sweep(); enrich(); }
     if (modOn("agents") && ++tickCount % 3 === 1) ctx.desktopRunning = await isDesktopAppRunning(); // spawn tiến trình: ~60 s/lần
     pushState();
   };
-  setInterval(periodic, 20_000);
-  void periodic();
-  setInterval(() => { if (!dnd() && ctx.settings.dndUntil) { ctx.settings = { ...ctx.settings, dndUntil: 0 }; pushState(); } }, 30_000);
-  // Phiên Codex chết (hook không có PID của Codex): ~30 s/lần hỏi còn tiến trình codex không + độ im lặng.
-  setInterval(() => { void endDeadCodexSessions(); }, 30_000);
+  const scheduling = createAppScheduling({
+    power: powerMonitor, isPowerSaving, onPowerSaving, sweep, log,
+    dndExpiry: () => { if (!dnd() && ctx.settings.dndUntil) { ctx.settings = { ...ctx.settings, dndUntil: 0 }; pushState(); } },
+    codexSweep: () => endDeadCodexSessions(),
+  });
+  scheduling.start();
+  app.once("will-quit", () => { scheduling.stop(); ctx.pointerWatch?.stop(); });
 
   registerCoreIpc();
   registerAssistantIpc();

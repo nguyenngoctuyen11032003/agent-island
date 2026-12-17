@@ -109,6 +109,8 @@ export function App() {
   }, [inside, openOnHover, passThrough, holdTick]);
 
   useEffect(() => { void window.island.invoke("island:pinned", pinned); void window.island.invoke("island:hit", inside); if (!pinned) void window.island.invoke("island:keyboard", false); }, [pinned]);
+  // Báo main chuột đang trên island để nó dò con trỏ rời (không dò khi nhàn rỗi).
+  useEffect(() => { void window.island.invoke("island:inside", inside); }, [inside]);
   useEffect(() => window.island.onToggle(() => setPinned((p) => !p)), []);
   useEffect(() => { setPinner(() => setPinned(true)); return () => setPinner(null); }, []);
   // Chuột rời hẳn cửa sổ island: Windows không gửi mousemove/mouseout cho cửa sổ không nhận focus, nên tiến trình chính báo.

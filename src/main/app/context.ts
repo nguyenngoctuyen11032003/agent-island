@@ -12,6 +12,7 @@ import { LauncherIndex } from "../launcher-index";
 import { ChatStore } from "../chat-store";
 import { Shelf } from "../shelf";
 import type { FeatureStatus } from "../ipc-registry";
+import type { PointerWatch } from "./pointer-watch";
 import type { FullscreenWatch } from "../modules/fullscreen-watch";
 import type { ModuleHost } from "../modules/host";
 import type { createMedia } from "../modules/media";
@@ -46,6 +47,8 @@ export const ctx = {
   hotkeyFailed: [] as string[],
   /** Tiến trình nền tuỳ chọn: tránh toàn màn hình (Cài đặt › Peeks). Dựng trong boot(). */
   fullscreenWatch: null as FullscreenWatch | null,
+  /** Dò con trỏ rời island (chỉ chạy khi chuột trên island hoặc island đang bung). Dựng trong boot(). */
+  pointerWatch: null as PointerWatch | null,
 };
 
 export const modOn = (id: string) => ctx.settings.modules[id] !== false;
