@@ -1,5 +1,5 @@
 import { shell } from "electron";
-import type { IslandAction } from "../../core/actions";
+import { isBlockedOpenPath, type IslandAction } from "../../core/actions";
 import { launchAgent } from "../launch";
 import { searchEntries } from "../launcher-index";
 import { saveNote } from "../modules/notes";
@@ -18,12 +18,11 @@ export async function runAction(a: IslandAction): Promise<{ ok: boolean; message
     case "note": try { saveNote(ctx.settings.notesDir, a.text); return { ok: true, message: "Đã lưu ghi chú" }; } catch (e) { return { ok: false, message: (e as Error).message }; }
     case "agent": { const r = await launchAgent(a.agent, a.task, store.all(), a.project); return { ok: r.ok, message: r.message }; }
     case "open": {
-      // Chỉ mục có thể chưa dựng (launcher chưa mở lần nào): dựng ngay rồi mới tìm.
-      if (!launcherIndex.ready()) { launcherIndex.resume(); await launcherIndex.refresh(); }
-      const hit = findOnPc(a.query);
-      if (!hit) return { ok: false, message: `Không tìm thấy “${a.query}” trên máy.` };
-      const err = await shell.openPath(hit.path);
-      return err ? { ok: false, message: err } : { ok: true, message: `Đã mở ${hit.name}` };
+      // Chỉ mở ĐÚNG đường dẫn đã xem trước lúc tạo thẻ (không tìm lại): tránh mở thứ khác với thứ người dùng đã thấy.
+      if (!a.path) return { ok: false, message: "Chưa xem trước được đích cần mở." };
+      if (isBlockedOpenPath(a.path)) return { ok: false, message: "Trợ lý không mở tệp thực thi/kịch bản; hãy tự mở nếu bạn tin tưởng." };
+      const err = await shell.openPath(a.path);
+      return err ? { ok: false, message: err } : { ok: true, message: `Đã mở ${a.path.split(/[\\/]/).pop() ?? a.path}` };
     }
     case "search": void shell.openExternal(`https://duckduckgo.com/?q=${encodeURIComponent(a.query)}`); return { ok: true, message: "Đã mở trình duyệt" };
   }
