@@ -30,6 +30,8 @@ export interface ProfilesSettingsViewProps {
   setMsg(m: string): void;
   /** Mở sẵn khung sửa của hồ sơ này (test). */
   openId?: ProfileId;
+  /** Phím tắt đã dùng ở nơi khác (phát hiện trùng khi ghi phím Hồ sơ). */
+  otherHotkeys?: Array<{ label: string; v: string }>;
 }
 
 /** Ô giờ: gõ tự do, chỉ lưu khi rời ô (giờ sai định dạng bị bỏ, quay về giá trị cũ). */
@@ -42,7 +44,7 @@ function TimeIn({ v, label, onCommit }: { v: number; label: string; onCommit(min
 const DEFAULT_SLEEP = { startMin: 23 * 60, endMin: 7 * 60, days: [...ALL_DAYS] };
 
 /** Nội dung trang Cài đặt › Hồ sơ (thuần: dữ liệu và hành động qua props). Trang nối sẵn: settings-tabs/profiles.tsx. */
-export function ProfilesSettingsView({ lang, settings: s, profiles, actions, onChanged, setMsg, openId }: ProfilesSettingsViewProps) {
+export function ProfilesSettingsView({ lang, settings: s, profiles, actions, onChanged, setMsg, openId, otherHotkeys = [] }: ProfilesSettingsViewProps) {
   const t: Tp = makeTp(lang);
   const [live, setLive] = useState("");
   const primary = orderProfiles(profiles, s.priority);
@@ -138,7 +140,7 @@ export function ProfilesSettingsView({ lang, settings: s, profiles, actions, onC
         )}
         {away && <Row title={t("s_away")} desc={t("s_awayDesc")}><Num v={away.rule.idleMinutes ?? 10} min={1} max={240} unit={t("s_minutes")} set={(n) => void saveProfile({ ...away, rule: { ...away.rule, idleMinutes: n } })} /></Row>}
         {lowBat && <Row title={t("s_battery")} desc={t("s_batteryDesc")}><Num v={lowBat.rule.batteryBelow ?? 15} min={3} max={50} unit={t("s_percent")} set={(n) => void saveProfile({ ...lowBat, rule: { ...lowBat.rule, batteryBelow: n } })} /></Row>}
-        <Row title={t("s_hotkey")} desc={t("s_hotkeyDesc")}><HotkeyInput v={s.hotkey} onChange={(hotkey) => void apply({ hotkey })} vi={lang === "vi"} others={[]} /></Row>
+        <Row title={t("s_hotkey")} desc={t("s_hotkeyDesc")}><HotkeyInput v={s.hotkey} onChange={(hotkey) => void apply({ hotkey })} vi={lang === "vi"} others={otherHotkeys} /></Row>
         <Row title={t("s_scan")} desc={t("s_scanDesc")}><Toggle on={s.scanLibraries} onChange={(v) => void apply({ scanLibraries: v })} label={t("s_scan")} /></Row>
         <Row title={t("s_aftercare")} desc={t("s_aftercareDesc")}><Toggle on={s.aftercare} onChange={(v) => void apply({ aftercare: v })} label={t("s_aftercare")} /></Row>
         <Row note title={t("s_shareNote")} />
