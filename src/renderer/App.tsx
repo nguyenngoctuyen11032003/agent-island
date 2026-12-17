@@ -31,6 +31,7 @@ import { ReminderNotice, reminderOf } from "./calendar/ReminderNotice";
 import { api } from "./ipc-ns";
 import { currentHoverDelay, onHoldChange } from "./live-motion";
 import { powerOf } from "../core/power";
+import { reducePin, type PinEvent, type PinKind } from "../core/pin-policy";
 
 type Mode = "pill" | "notice" | "expanded";
 const MAX_H = 468;
@@ -80,7 +81,14 @@ export function App() {
   const passThrough = openOnHover && snap?.settings.passThrough === true;
   const [inside, setInside] = useState(false);
   const [hoverOpen, setHoverOpen] = useState(false);
-  const [pinned, setPinned] = useState(false);
+  // Ghim mềm (bấm mở) tự thu khi chuột rời / bấm ngoài / mất focus; ghim cứng (nút Pin...) chỉ thu khi bỏ ghim (core/pin-policy).
+  const [pinKind, setPinKind] = useState<PinKind>("none");
+  const pinned = pinKind !== "none";
+  const hardPinned = pinKind === "hard";
+  const pin = useCallback((ev: PinEvent) => setPinKind((k) => reducePin(k, ev)), []);
+  const setPinned = useCallback((v: boolean | ((p: boolean) => boolean)) => {
+    setPinKind((k) => { const want = typeof v === "function" ? v(k !== "none") : v; return want ? (k === "none" ? "hard" : k) : "none"; });
+  }, []);
   const [toast, setToast] = useState<string | null>(null);
   const [view, setView] = useState<View>("home");
   const [autoListen, setAutoListen] = useState(0);
@@ -126,7 +134,21 @@ export function App() {
   useEffect(() => { void window.island.invoke("island:pinned", pinned); void window.island.invoke("island:hit", inside); if (!pinned) void window.island.invoke("island:keyboard", false); }, [pinned]);
   // Báo main chuột đang trên island để nó dò con trỏ rời (không dò khi nhàn rỗi).
   useEffect(() => { void window.island.invoke("island:inside", inside); }, [inside]);
-  useEffect(() => window.island.onToggle(() => setPinned((p) => !p)), []);
+  // Ghim mềm (bấm mở): chuột rời island 600 ms, bấm ra ngoài hoặc cửa sổ mất focus thì thu lại (A1-04).
+  useEffect(() => {
+    if (pinKind !== "soft" || inside) return;
+    const t = setTimeout(() => pin("pointer-leave"), 600);
+    return () => clearTimeout(t);
+  }, [pinKind, inside, pin]);
+  useEffect(() => {
+    if (pinKind !== "soft") return;
+    const down = (e: PointerEvent) => { if (!boxRef.current?.contains(e.target as Node)) pin("outside-click"); };
+    const blur = () => pin("blur");
+    document.addEventListener("pointerdown", down, true);
+    window.addEventListener("blur", blur);
+    return () => { document.removeEventListener("pointerdown", down, true); window.removeEventListener("blur", blur); };
+  }, [pinKind, pin]);
+  useEffect(() => window.island.onToggle(() => pin("pin-toggle")), []);
   useEffect(() => { setPinner(() => setPinned(true)); return () => setPinner(null); }, []);
   // Chuột rời hẳn cửa sổ island: Windows không gửi mousemove/mouseout cho cửa sổ không nhận focus, nên tiến trình chính báo.
   useEffect(() => window.island.onPointerOut(() => { if (insideRef.current) { insideRef.current = false; setInside(false); void window.island.invoke("island:hit", false); } }), []);
@@ -174,7 +196,7 @@ export function App() {
   };
   const g = useIslandGestures({
     enabled: !!snap, gestures: uiState.ui.gestures, expanded,
-    onSwipeTab: swipeTab, onExpand: () => setPinned(true), onCollapse: () => { setPinned(false); setHoverOpen(false); },
+    onSwipeTab: swipeTab, onExpand: () => pin("click-open"), onCollapse: () => { setPinned(false); setHoverOpen(false); },
   });
   const focusPinned = useRef(false);
   const focus = useFocusMode((on) => {
@@ -195,7 +217,7 @@ export function App() {
     void window.island.invoke("island:hit", insideRef.current && capture);
   }, [capture]);
   // Bấm viên thuốc/thông báo: rê-để-bung thì ghim như trước; tắt rê-để-bung thì mở tới khi chuột rời đi.
-  const openFromClick = () => { if (openOnHover) setPinned(true); else setHoverOpen(true); };
+  const openFromClick = () => { if (openOnHover) pin("click-open"); else setHoverOpen(true); };
   // Bấm hoạt động trên island thu gọn (viên thuốc / thông báo): mở đúng trang của nó.
   const openActivity = (a?: Activity) => {
     const n = notifOf(a);
@@ -304,7 +326,7 @@ export function App() {
   // đo được nhảy theo (đo: mở thông báo xin quyền vọt quá 21 px rồi mới co về).
   const contentBox: React.CSSProperties | undefined = mode === "pill" ? undefined : { left: "50%", right: "auto", width: size.w, marginLeft: -size.w / 2 };
 
-  const onBackground = (e: React.MouseEvent) => { if (e.target === e.currentTarget && mode !== "pill") setPinned((p) => !p); };
+  const onBackground = (e: React.MouseEvent) => { if (e.target === e.currentTarget && mode !== "pill") pin("pin-toggle"); };
 
   if (!snap || !arb) return null;
   return (
@@ -337,7 +359,7 @@ export function App() {
                     ? <ReminderNotice a={primary} now={now} onOpen={() => openActivity(primary)} />
                     : <GenericNotice a={primary} now={now} onOpen={() => openActivity(primary)} />)}
               {mode === "expanded" && (
-                <Expanded snap={snap} now={now} pinned={pinned} view={view} setView={setView} focusSignal={focusSignal} autoListen={autoListen} onHeight={setContentH} onPin={() => setPinned((p) => !p)} toast={toast} setToast={setToast} />
+                <Expanded snap={snap} now={now} pinned={hardPinned} view={view} setView={setView} focusSignal={focusSignal} autoListen={autoListen} onHeight={setContentH} onPin={() => pin("pin-toggle")} toast={toast} setToast={setToast} />
               )}
             </motion.div>
           </AnimatePresence>
