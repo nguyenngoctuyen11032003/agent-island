@@ -230,6 +230,8 @@ export interface LaConnectorDeps {
   secrets: LaSecretStore;
   now(): number;
   log(msg: string): void;
+  /** Báo lỗi nặng không tự gỡ được (sai token 401, dịch vụ từ chối…): supervisor gọi `stop()` rồi khởi động lại (tối đa LA_CONNECTOR_MAX_RESTARTS) hoặc tắt và hiện `reason`. `reason` là câu ngắn KHÔNG chứa token/nội dung. */
+  fail(reason: string): void;
 }
 export interface LaWebhookRequest { headers: Record<string, string | undefined>; /** Thân thô, chưa parse (cần để kiểm HMAC). */ body: string }
 /** Trả `ok:true,value:null` = bỏ qua sự kiện (không phải lỗi). */
