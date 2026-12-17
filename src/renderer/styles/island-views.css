@@ -19,7 +19,8 @@
 }
 
 /* Cửa sổ nền đặc: được scale (FLIP) quanh mép trên-giữa; bo góc được JS bù theo tỉ lệ. */
-.iv-clip {
+/* `.iv-frame >` để thắng lớp chủ đề `.island` (position: relative; will-change: width, height) khi nó được gắn lên cửa sổ nền. */
+.iv-frame > .iv-clip {
   position: absolute;
   inset: 0;
   overflow: hidden;

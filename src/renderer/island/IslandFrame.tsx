@@ -20,6 +20,12 @@ export interface IslandFrameProps {
   /** Hai góc trên vuông (island dính mép trên màn hình, `layout.floating === false`). */
   flatTop?: boolean;
   className?: string;
+  /**
+   * Lớp CSS gắn lên CỬA SỔ NỀN (`.iv-clip`, phần được scale) chứ không phải khung bố cục: đặt các lớp chủ đề hiện có ở đây
+   * (vd `island pill`, `island expanded`) để nền/bóng/bo góc của chúng co giãn theo cửa sổ. Bỏ qua khi `view === "bubbles"`
+   * (bong bóng tự vẽ nền riêng).
+   */
+  clipClassName?: string;
   style?: CSSProperties;
   frameRef?: Ref<HTMLDivElement>;
   onClick?: (e: MouseEvent<HTMLDivElement>) => void;
@@ -41,7 +47,7 @@ type Flip = { sx: number; sy: number; r: number };
  *  - Ẩn: giữ cỡ cuối cùng, mờ 120 ms rồi `visibility: hidden` (CSS). Ra/vào Ẩn không FLIP.
  * Không dùng filter/blur hay box-shadow động; bóng tĩnh do CSS lo.
  */
-export function IslandFrame({ view, size, contentKey, children, reduced: reducedProp, flatTop = false, className, style, frameRef, onClick, onContextMenu, ...rest }: IslandFrameProps) {
+export function IslandFrame({ view, size, contentKey, children, reduced: reducedProp, flatTop = false, className, clipClassName, style, frameRef, onClick, onContextMenu, ...rest }: IslandFrameProps) {
   const reduced = useReducedPref(reducedProp);
   const hidden = view === "hidden";
   // Khi Ẩn, giữ cỡ cuối để mờ dần đúng chỗ thay vì co về 0.
@@ -76,12 +82,12 @@ export function IslandFrame({ view, size, contentKey, children, reduced: reduced
     const noFlip = reduced || hidden || p.view === "hidden" || eff.w <= 0 || eff.h <= 0 || p.size.w <= 0 || p.size.h <= 0;
     if (noFlip) {
       from.current = { sx: 1, sy: 1, r: eff.r };
-      progress.set(1); apply(1);
+      progress.jump(1); apply(1);
       return;
     }
     // Cỡ đang thấy (có thể đang giữa một lần FLIP khác) → tỉ lệ so với cỡ đích mới.
     from.current = { sx: flipScale(p.size.w * c.sx, eff.w), sy: flipScale(p.size.h * c.sy, eff.h), r: c.r };
-    progress.set(0); apply(0);
+    progress.jump(0); apply(0);
     const kind = transitionKind(p.view, view);
     const spring = p.view === "bubbles" || view === "bubbles" ? SPRING.bubble : kind === "far" ? SPRING.smooth : SPRING.snappy;
     run.current = animate(progress, 1, { ...spring, onUpdate: apply });
@@ -105,7 +111,7 @@ export function IslandFrame({ view, size, contentKey, children, reduced: reduced
       onContextMenu={onContextMenu}
       {...rest}
     >
-      <motion.div className="iv-clip" style={{ scaleX: sx, scaleY: sy, borderRadius: radius }}>
+      <motion.div className={`iv-clip${clipClassName && !bubbles ? ` ${clipClassName}` : ""}`} style={{ scaleX: sx, scaleY: sy, borderRadius: radius }}>
         <div className="iv-bg" aria-hidden="true" data-solid={bubbles ? "off" : "on"} />
         <motion.div className="iv-comp" style={{ width: eff.w, height: eff.h, scaleX: isx, scaleY: isy }}>
           <ViewSwitch viewKey={contentKey ?? view} reduced={reduced}>{hidden ? null : children}</ViewSwitch>
