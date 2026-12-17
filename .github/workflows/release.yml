@@ -117,7 +117,7 @@ jobs:
           test -f "$installer"
           url="https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/Agent-Island-Setup-${version}.exe"
           node scripts/make-update-manifest.mjs --file "$installer" --version "$version" --url "$url" \
-            --notes "docs/releases/${GITHUB_REF_NAME}.md" --out release/latest.json
+            --notes "docs/releases/${GITHUB_REF_NAME}.md" --out release/latest.json --valid-days 60
           # Chốt chặn: đã điền UPDATE_PUBLIC_KEY mà latest.json thiếu/sai chữ ký thì DỪNG, không phát hành bản mọi app sẽ từ chối.
           node scripts/release-check.mjs --manifest release/latest.json
 
@@ -125,8 +125,9 @@ jobs:
           node scripts/sbom.mjs --out "release/Agent-Island-${version}.sbom.cdx.json"
           node scripts/sbom.mjs --out "release/Agent-Island-${version}.sbom-full.cdx.json" --all
 
-          # SHA256SUMS: băm của mọi tệp đính kèm (trừ chính nó). Kiểm bằng: sha256sum -c SHA256SUMS
-          (cd release && sha256sum "Agent-Island-Setup-${version}.exe" latest.json \
+          # SHA256SUMS: băm trình cài và SBOM. KHÔNG gồm latest.json: tệp đó được ký Ed25519 và làm mới hằng tháng
+          # (.github/workflows/refresh-manifest.yml) nên băm của nó đổi theo thời gian. Kiểm bằng: sha256sum -c SHA256SUMS
+          (cd release && sha256sum "Agent-Island-Setup-${version}.exe" \
             "Agent-Island-${version}.sbom.cdx.json" "Agent-Island-${version}.sbom-full.cdx.json" > SHA256SUMS)
 
           {
@@ -145,7 +146,7 @@ jobs:
             else
               printf '\nlatest.json đã ký Ed25519.\n'
             fi
-            printf '\nĐính kèm: `SHA256SUMS` (băm các tệp), SBOM CycloneDX (`*.sbom.cdx.json` chạy thật, `*.sbom-full.cdx.json` gồm công cụ build).\n'
+            printf '\nĐính kèm: `SHA256SUMS` (băm trình cài và SBOM), SBOM CycloneDX (`*.sbom.cdx.json` chạy thật, `*.sbom-full.cdx.json` gồm công cụ build).\n'
           } > release/notes.md
 
       - name: Tạo GitHub Release

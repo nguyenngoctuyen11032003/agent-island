@@ -13,7 +13,7 @@ Nhánh `feat/sec-supply`. Ngày chạy thử: 2026-12-18, Windows 11, Node 24.19
 | CLI `island` với RunAsNode tắt | ⚠️ shim `ELECTRON_RUN_AS_NODE` của M9 không chạy được; đề xuất đã thử bằng Node hệ thống (✅ chạy), chờ chủ dự án quyết |
 | `npm audit --omit=dev` | ✅ 0 lỗ hổng; **nhưng** mù với Electron (devDependency được đóng gói): Electron 38.8.6 có 32 khuyến cáo (9 high) ❌ chưa sửa |
 | Kiểm giấy phép, SBOM, audit-gate: chạy thật trên repo thật | ✅ |
-| `ci.yml` / `release.yml` / `dependabot.yml` | ⚠️ chỉ kiểm bằng test văn bản + chạy từng script bằng tay; **chưa chạy trên runner GitHub**, bước SignPath **chưa từng chạy** (không có tài khoản) |
+| `ci.yml` / `release.yml` / `refresh-manifest.yml` / `dependabot.yml` | ⚠️ chỉ kiểm bằng test văn bản + chạy từng script bằng tay; **chưa chạy trên runner GitHub**, bước SignPath **chưa từng chạy** (không có tài khoản) |
 | Electronegativity | ✅ chạy thật: 41 phát hiện, không có mức HIGH (xem bảng) |
 | Tài liệu (CODE_SIGNING_POLICY, SECURITY, signpath-application, PROCESS) | ✅ viết; ⚠️ cần chủ dự án điền `<tên>`/email, KHÔNG nộp đơn |
 
@@ -146,7 +146,11 @@ npm + github-actions, hằng tuần (thứ Hai 06:00 giờ VN), gom nhóm (`elec
 - Quyền: workflow `permissions: {}`; job xin `contents: write` + `actions: read`.
 - ⚠️ **Chưa chạy trên runner.** Chỉ có test văn bản. Điểm rủi ro cần xem ở lần chạy đầu: `env` cấp job dùng `secrets`/`vars` trong biểu thức `&&`; tên tệp trong zip SignPath; cấu hình "Artifact Configuration" phía SignPath (gốc `zip-file` chứa `pe-file`).
 - Chưa kiểm `sha256sum` trên runner Windows (Git Bash có sẵn; lệnh dùng cú pháp chuẩn).
-- Thay đổi workflow do **sec-update** đề xuất: lúc tôi kết thúc, `origin/feat/sec-update` **chưa có** (`git branch -r` chỉ có `feat/sec-contract`, `main`). **Người tích hợp sẽ áp** các thay đổi workflow đó (manifest v2: `seq`/`expiresAt`, công tắc khóa phụ…) lên `release.yml` hiện tại sau khi đọc `NOTES/sec-update.md`. Điểm nối dự kiến: bước "SHA-256, latest.json, SBOM…" (lệnh `make-update-manifest.mjs`/`release-check.mjs --manifest`).
+- Thay đổi workflow do **sec-update** đề xuất (`NOTES/sec-update.md` mục 1, đọc từ `origin/feat/sec-update`): **đã áp** ở nhánh này:
+  - (a) `release.yml`: `make-update-manifest.mjs … --valid-days 60` (cờ có sẵn ở script trên nhánh sec-update; script hiện ở nhánh này bỏ qua cờ lạ nên không vỡ trước khi gộp);
+  - (b) workflow mới `.github/workflows/refresh-manifest.yml` (làm mới `latest.json` ngày 5 hằng tháng; ghim SHA, `permissions` tối thiểu; bỏ qua khi không có `UPDATE_SIGNING_KEY`). **Phụ thuộc cờ `--refresh` của script trên `feat/sec-update`**: chỉ chạy đúng sau khi gộp hai nhánh. ⚠️ chưa chạy thật.
+  - Hệ quả tôi tự thêm: `SHA256SUMS` **không** chứa `latest.json` (mỗi tháng nó bị ký lại nên băm đổi).
+  - Chưa áp mục 1c (đặt `UPDATE_MIN_SCHEME = 2` trong `src/main/updater.ts`): sau bản v2 có khóa đầu tiên; ngoài vùng tôi.
 
 ## 4. Tài liệu
 - `CODE_SIGNING_POLICY.md`: theo mẫu SignPath Foundation (vai trò Authors/Reviewers/Approvers với chỗ `<tên>`, riêng tư, MFA, phạm vi chỉ ký trình cài build từ workflow). **Dòng ghi công "Free code signing provided by SignPath.io, certificate by SignPath Foundation" nằm trong khối chú thích HTML** (cả ở tệp này lẫn README), kèm ghi rõ "THÊM SAU KHI ĐƯỢC DUYỆT"; đầu tệp ghi "Trạng thái: CHƯA ký". Test giữ điều này (không hiển thị).
@@ -198,13 +202,13 @@ Không có phát hiện về `nodeIntegration`, `contextIsolation` tắt, `webSe
 4. **`grantFileProtocolExtraPrivileges`**: nếu muốn `false`, chuyển nạp renderer sang giao thức tùy biến `app://` (sec-electron: `windows.ts`/`window.ts`/CSP/`web-contents-created`); sau đó đổi `electron-builder.yml` và `tests/supply/fuses.test.ts` (`WANT.grantFileProtocolExtraPrivileges`), thử lại bằng bộ thử cô lập.
 5. **`--remote-debugging-port` ở bản đóng gói** (mục 1, giới hạn): quyết định có chặn không (sec-electron).
 6. **`openExternal`/AUXCLICK/CSP** (mục 5): chuyển cho sec-electron: một hàm `safeOpenExternal`; kiểm `launcher.ts:167`, `ipc-assistant.ts:68`.
-7. **Áp thay đổi workflow của sec-update** (`NOTES/sec-update.md` ở `origin/feat/sec-update`, lúc tôi kết thúc chưa có) vào `release.yml`; vị trí gợi ý: bước "SHA-256, latest.json, SBOM…". Sau khi áp, chạy `node scripts/release-check.mjs --manifest <latest.json>` và `npx vitest run tests/supply tests/release`.
+7. **Gộp `feat/sec-update` và `feat/sec-supply`**: workflow đã áp phần đề xuất của sec-update (mục 3); `refresh-manifest.yml` cần script `--refresh` của sec-update. Sau khi gộp, chạy `npx vitest run tests/supply tests/release`; làm các mục sec-update còn lại (UI, `UPDATE_MIN_SCHEME`) theo `NOTES/sec-update.md`.
 8. **Cấu hình trên GitHub (chủ dự án, không làm bằng mã được):** bật *Private vulnerability reporting* + *Dependabot security updates*; tạo nhãn `dependencies`, `github-actions`; bảo vệ nhánh `main`; điền `<tên>`/email vào `CODE_SIGNING_POLICY.md` và `SECURITY.md`; đọc `docs/signpath-application.md` rồi tự nộp đơn nếu muốn. Chỉ bỏ chú thích dòng ghi công SignPath (README + `CODE_SIGNING_POLICY.md`) sau khi có bản ký thật; test `tests/supply/docs.test.ts` đang giữ chúng ở dạng chú thích và sẽ cần cập nhật lúc đó.
 9. **`.gitignore`**: thêm `/sbom` và `license-report.json` nếu chạy `npm run sbom`/`npm run licenses -- --json` trên máy (tôi không sửa `.gitignore`, ngoài vùng).
 10. **`package.json`**: tôi chỉ thêm 4 script (`audit:prod`, `audit:electron`, `licenses`, `sbom`); không đụng dependencies. `package.json` không có khóa `build` (cấu hình ở `electron-builder.yml`).
 11. **Trước khi gộp**: chạy CI thật một lần cho job `supply` và (trên nhánh thử, với tag `v0.0.0-rc.0` ở kho phụ hoặc `workflow_dispatch` tạm) toàn bộ `release.yml`; tôi chưa làm được vì không có runner.
 
 ## Kết quả chạy (2026-12-18)
-- `npx vitest run tests/supply tests/release`: **14 tệp, 235 test đạt** (supply 76 = dependabot 5, docs 13, workflows 19, licenses 19, fuses 9, audit-sbom 11; release 159 không đổi). Trong đó khối đọc fuse từ `release\win-unpacked` có chạy (máy này đã build bản đóng gói); ở máy chưa build thì tự bỏ qua.
+- `npx vitest run tests/supply tests/release`: **14 tệp, 238 test đạt** (supply 79 = dependabot 5, docs 13, workflows 22, licenses 19, fuses 9, audit-sbom 11; release 159 không đổi). Trong đó khối đọc fuse từ `release\win-unpacked` có chạy (máy này đã build bản đóng gói); ở máy chưa build thì tự bỏ qua.
 - `npm run typecheck`: đạt.
 - `node scripts/check-licenses.mjs` (repo thật): đạt. `node scripts/audit-gate.mjs --omit dev --level high`: đạt (0). `node scripts/audit-gate.mjs --only electron --level high` (không `--report`): thoát 1 (đúng, xem mục 5).

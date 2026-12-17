@@ -66,7 +66,7 @@ PowerShell, trong thư mục chứa tệp đã tải:
 Get-FileHash .\Agent-Island-Setup-X.Y.Z.exe -Algorithm SHA256
 ```
 
-So chuỗi in ra với dòng "SHA-256" trong ghi chú Release (hoặc với tệp `SHA256SUMS`). **Phải trùng từng ký tự.** Khác → xóa tệp, đừng chạy, và báo theo `SECURITY.md`. Có tệp `SHA256SUMS` cạnh trình cài thì kiểm cả loạt bằng Git Bash: `sha256sum -c SHA256SUMS`.
+So chuỗi in ra với dòng "SHA-256" trong ghi chú Release (hoặc với tệp `SHA256SUMS`). **Phải trùng từng ký tự.** Khác → xóa tệp, đừng chạy, và báo theo `SECURITY.md`. Có tệp `SHA256SUMS` (băm trình cài và SBOM) cạnh trình cài thì kiểm cả loạt bằng Git Bash: `sha256sum -c SHA256SUMS`. `latest.json` không nằm trong đó vì được ký Ed25519 và làm mới hằng tháng (mục 3).
 
 Lưu ý giới hạn: SHA-256 chỉ chứng minh tệp bạn tải giống tệp được ghi trên trang Release. Nếu ai đó chiếm được cả trang Release thì họ sửa được cả hai. Chữ ký (mục 2 và 3) bảo vệ tốt hơn.
 

@@ -147,3 +147,22 @@ describe("release.yml", () => {
     });
   });
 });
+
+describe("refresh-manifest.yml (đề xuất của sec-update)", () => {
+  const w = workflows["refresh-manifest.yml"] ?? "";
+  it("chạy theo lịch hằng tháng + chạy tay, quyền tối thiểu", () => {
+    expect(w).toMatch(/cron:\s*"0 3 5 \* \*"/);
+    expect(w).toMatch(/workflow_dispatch/);
+    expect(w).toMatch(/^permissions: \{\}/m);
+    expect(w).toMatch(/permissions:\s*\n\s+contents:\s*write/);
+  });
+  it("bỏ qua khi không có khóa ký; kiểm manifest trước khi tải lên", () => {
+    expect(w).toMatch(/-z "\$UPDATE_SIGNING_KEY"[\s\S]*exit 0/);
+    expect(w.indexOf("release-check.mjs --manifest")).toBeLessThan(w.indexOf("gh release upload"));
+  });
+  it("SHA256SUMS không chứa latest.json (bị ký lại hằng tháng)", () => {
+    const line = /sha256sum "Agent-Island-Setup[^\n]*\n[^\n]*SHA256SUMS\)/.exec(release)?.[0] ?? "";
+    expect(line).not.toBe("");
+    expect(line).not.toMatch(/latest\.json/);
+  });
+});
