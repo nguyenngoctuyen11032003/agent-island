@@ -267,6 +267,18 @@ Hợp đồng chung (đã chốt, chỉ người tích hợp đổi): `src/core/
 
 Agent không sửa file chung; cần đổi thì ghi vào `NOTES/calendar-<vùng>.md` mục "YÊU CẦU CHO NGƯỜI TÍCH HỢP".
 
+## Vùng của M4 (hồ sơ ngữ cảnh và trọng tài)
+
+Hợp đồng: `src/core/profile-types.ts` (người tích hợp giữ). Agent không sửa file chung; cần đổi thì ghi vào `NOTES/profile-<vùng>.md` mục "YÊU CẦU CHO NGƯỜI TÍCH HỢP".
+
+| Vùng | Ai giữ | File |
+|---|---|---|
+| M4-core (nhận diện, máy trạng thái) | agent core | `src/core/profile-detect.ts`, `src/core/profile-engine.ts`, `tests/profiles/core-*.test.ts` |
+| M4-policy (chính sách, trọng tài) | agent policy | `src/core/profile-policy.ts`, `src/core/profile-aftercare.ts`, `src/core/arbiter.ts`, `tests/arbiter*.test.ts`, `tests/profiles/policy-*.test.ts` |
+| M4-signals (tín hiệu Windows) | agent signals | `src/main/profiles/**`, `tests/profiles-signals/**` |
+| M4-ui (giao diện) | agent ui | `src/renderer/profiles/**`, `src/renderer/i18n/profiles.ts`, `src/renderer/styles/profiles*.css`, `src/renderer/settings-tabs/profiles.tsx`, `tests/profiles-ui/**` |
+| M4-nối | người tích hợp | `src/main/modules/profile.ts`, `src/main/features/profile.ts`, `src/main/settings-fragments/profiles.ts`, `src/main/app/snapshot.ts`, đăng ký module/feature/preload/tab |
+
 ## Ma trận namespace
 
 | Agent | IPC (main) | window.island.<ns> | i18n ns | settings.features.<ns> | Module nền |
