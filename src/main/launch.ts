@@ -50,23 +50,27 @@ export function resolveProject(name: string, sessions: Array<{ projectName: stri
   return hit?.cwd ?? null;
 }
 
-export async function launchAgent(agent: LaunchAgent, task: string, sessions: Parameters<typeof launchFolder>[0] & Parameters<typeof resolveProject>[1], project?: string): Promise<{ ok: boolean; message: string }> {
-  if (!LAUNCH_AGENTS.includes(agent)) return { ok: false, message: "Agent không hợp lệ." };
-  if (!validTask(task)) return { ok: false, message: "Tác vụ không hợp lệ (trống, quá dài, hoặc bắt đầu bằng “-”)." };
-  if (process.platform !== "win32") return { ok: false, message: "Khởi chạy từ island hiện chỉ hỗ trợ Windows." };
-  if (!(await which(agent))) return { ok: false, message: `Không tìm thấy lệnh “${agent}” trong PATH.` };
+/** Mã kết quả khởi chạy: renderer dịch theo ngôn ngữ (message tiếng Việt giữ lại cho trợ lý/giọng nói). */
+export type LaunchReason = "badAgent" | "badTask" | "winOnly" | "notFound" | "unknownProject" | "failed" | "opened";
+export interface LaunchResult { ok: boolean; message: string; reason?: LaunchReason; detail?: string }
+
+export async function launchAgent(agent: LaunchAgent, task: string, sessions: Parameters<typeof launchFolder>[0] & Parameters<typeof resolveProject>[1], project?: string): Promise<LaunchResult> {
+  if (!LAUNCH_AGENTS.includes(agent)) return { ok: false, message: "Agent không hợp lệ.", reason: "badAgent" };
+  if (!validTask(task)) return { ok: false, message: "Tác vụ không hợp lệ (trống, quá dài, hoặc bắt đầu bằng “-”).", reason: "badTask" };
+  if (process.platform !== "win32") return { ok: false, message: "Khởi chạy từ island hiện chỉ hỗ trợ Windows.", reason: "winOnly" };
+  if (!(await which(agent))) return { ok: false, message: `Không tìm thấy lệnh “${agent}” trong PATH.`, reason: "notFound", detail: agent };
   let folder = launchFolder(sessions, agent);
   if (project) {
     const found = resolveProject(project, sessions);
-    if (!found) return { ok: false, message: `Không biết dự án “${project}”. Chỉ giao việc được cho dự án đã từng chạy Claude/Codex trên máy này.` };
+    if (!found) return { ok: false, message: `Không biết dự án “${project}”. Chỉ giao việc được cho dự án đã từng chạy Claude/Codex trên máy này.`, reason: "unknownProject", detail: project };
     folder = found;
   }
   const plan = buildLaunch(agent, task, folder);
-  if (!plan || !existsSync(folder)) return { ok: false, message: "Không khởi chạy được." };
+  if (!plan || !existsSync(folder)) return { ok: false, message: "Không khởi chạy được.", reason: "failed" };
   try {
     const child = spawn(plan.file, plan.args, { cwd: plan.cwd, env: { ...process.env, ...plan.env }, detached: true, stdio: "ignore" });
     child.on("error", () => {});
     child.unref();
-    return { ok: true, message: `Đã mở ${agent} trong ${folder}` };
-  } catch (e) { return { ok: false, message: (e as Error).message }; }
+    return { ok: true, message: `Đã mở ${agent} trong ${folder}`, reason: "opened", detail: folder };
+  } catch (e) { return { ok: false, message: (e as Error).message, reason: "failed" }; }
 }
