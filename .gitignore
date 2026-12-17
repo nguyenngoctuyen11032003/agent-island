@@ -11,3 +11,6 @@ agent-island-update*
 
 # Kết quả npm run perf
 perf-result.json
+
+# Rác sinh ra bởi PowerShell
+/Microsoft/
