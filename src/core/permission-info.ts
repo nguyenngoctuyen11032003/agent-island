@@ -30,7 +30,10 @@ const MAX_LINE = 200;
 const str = (v: unknown): string | undefined => (typeof v === "string" ? v : undefined);
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" ? (v as Record<string, unknown>) : {});
 const cut = (t: string, max: number) => (t.length <= max ? t : t.slice(0, max - 1) + "…");
-const line = (kind: DiffLine["kind"], text: string): DiffLine => ({ kind, text: redact(cut(text.replace(/\s+$/, "").replace(/\t/g, "    "), MAX_LINE)) });
+// Che rồi mới cắt: cắt trước có thể chặt đôi một khóa khiến mẫu không còn khớp.
+const line = (kind: DiffLine["kind"], text: string): DiffLine => ({ kind, text: cut(redact(text.replace(/\s+$/, "").replace(/\t/g, "    ")), MAX_LINE) });
+/** Che cả khối nhiều dòng một lần (khóa PEM trải nhiều dòng sẽ không bị che nếu xét từng dòng riêng), rồi tách lại. */
+export const redactLines = (ls: string[]): string[] => (ls.length === 0 ? ls : redact(ls.join("\n")).split("\n"));
 const splitLines = (t: string) => (t === "" ? [] : t.replace(/\r\n/g, "\n").split("\n"));
 
 /** Phần khác nhau của một phép thay thế, kèm một dòng ngữ cảnh mỗi phía (như diff trong editor). */
@@ -47,8 +50,8 @@ export function diffLines(oldText: string, newText: string): DiffLine[] {
   if (removed.length === 0 && added.length === 0) return [];
   const out: DiffLine[] = [];
   if (start > 0) out.push(line(" ", a[start - 1]!));
-  for (const l of removed) out.push(line("-", l));
-  for (const l of added) out.push(line("+", l));
+  for (const l of redactLines(removed)) out.push(line("-", l));
+  for (const l of redactLines(added)) out.push(line("+", l));
   if (end > 0) out.push(line(" ", a[a.length - end]!));
   return out;
 }
@@ -75,11 +78,11 @@ export function questionsOf(input: Record<string, unknown>): Question[] | null {
       const label = str(obj(o).label)?.trim();
       if (!label) return null;
       const description = str(obj(o).description)?.trim();
-      options.push({ label: cut(label, 80), ...(description ? { description: cut(description, 140) } : {}) });
+      options.push({ label: cut(redact(label), 80), ...(description ? { description: cut(redact(description), 140) } : {}) });
     }
     if (!question || options.length === 0) return null;
     const header = str(q.header)?.trim();
-    out.push({ question: cut(question, 300), ...(header ? { header: cut(header, 30) } : {}), multiSelect: q.multiSelect === true, options });
+    out.push({ question: cut(redact(question), 300), ...(header ? { header: cut(redact(header), 30) } : {}), multiSelect: q.multiSelect === true, options });
   }
   return out.length === Math.min(list.length, 4) ? out : null;
 }
@@ -103,7 +106,7 @@ export function permissionExtras(payload: Record<string, unknown>): PermissionEx
     }
     case "WebFetch": {
       x.detail = shorten(str(input.url) ?? "", 200);
-      x.link = str(input.url);
+      x.link = str(input.url) ? redact(str(input.url)!) : undefined; // URL mang token: mở bản đã che còn hơn để lộ ra tooltip/log
       break;
     }
     case "WebSearch":
@@ -132,7 +135,7 @@ export function permissionExtras(payload: Record<string, unknown>): PermissionEx
       const content = str(input.content) ?? "";
       const ls = splitLines(content);
       x.added = ls.length;
-      x.diff = bounded(ls.map((l) => line("+", l)));
+      x.diff = bounded(redactLines(ls).map((l) => line("+", l)));
       x.detail = file ? shorten(file, 200) : "";
       x.link = file;
       break;

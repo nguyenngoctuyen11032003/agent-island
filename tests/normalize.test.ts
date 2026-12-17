@@ -93,3 +93,23 @@ describe("Codex", () => {
     expect(normalizeHook({ v: 1, ts: 1, ppid: 4242, payload: { session_id: "c1", hook_event_name: "UserPromptSubmit", prompt: "hi" } })!.pid).toBe(4242);
   });
 });
+
+describe("normalizeHook: lỗi / thông điệp không để lộ bí mật", () => {
+  const ev = (payload: Record<string, unknown>) => normalizeHook({ v: 1, ts: 1, payload: { session_id: "s", ...payload } });
+  it("StopFailure: lý do lỗi chứa khóa bị che", () => {
+    const e = ev({ hook_event_name: "StopFailure", reason: "Invalid API key sk-abcdefghijklmnopqrstuvwx1234", error: "x" })!;
+    expect(JSON.stringify(e)).not.toContain("abcdefghijklmnopqrstuvwx1234");
+  });
+  it("StopFailure: lý do rất dài bị cắt", () => {
+    const e = ev({ hook_event_name: "StopFailure", reason: "x".repeat(5000) })!;
+    expect(e.message!.length).toBeLessThan(400);
+  });
+  it("Notification / PreToolUse (Bash, WebFetch): không lọt khóa", () => {
+    const n = ev({ hook_event_name: "Notification", message: "dùng token=AbCdEf0123456789 để đăng nhập" })!;
+    expect(JSON.stringify(n)).not.toContain("AbCdEf0123456789");
+    const b = ev({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: "curl -u admin:S3cr3tPass https://x" } })!;
+    expect(JSON.stringify(b)).not.toContain("S3cr3tPass");
+    const w = ev({ hook_event_name: "PreToolUse", tool_name: "WebFetch", tool_input: { url: "https://x/?sig=AbCdEf0123456789xyz" } })!;
+    expect(JSON.stringify(w)).not.toContain("AbCdEf0123456789xyz");
+  });
+});

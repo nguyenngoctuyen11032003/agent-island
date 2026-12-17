@@ -1,5 +1,5 @@
 import { normalizeHook, summarizeTool, type HookEnvelope, type NormalizeOptions } from "./hooks";
-import { permissionExtras, type DiffLine, type PermissionExtras, MAX_DIFF_LINES } from "../core/permission-info";
+import { permissionExtras, redactLines, type DiffLine, type PermissionExtras, MAX_DIFF_LINES } from "../core/permission-info";
 import { redact, shorten } from "../core/redact";
 import type { AgentEvent, HostInfo } from "../core/types";
 
@@ -64,12 +64,20 @@ export function patchFiles(patch: string): string[] {
 
 /** Diff từ patch dạng Codex: dòng bắt đầu bằng +, -, hoặc dấu cách trong các khối @@. */
 export function patchDiff(patch: string): DiffLine[] {
-  const out: DiffLine[] = [];
+  const raws: Array<{ kind: DiffLine["kind"]; text: string }> = [];
   for (const raw of patch.replace(/\r\n/g, "\n").split("\n")) {
     if (raw.startsWith("***") || raw.startsWith("@@")) continue;
     const k = raw[0];
     if (k !== "+" && k !== "-" && k !== " ") continue;
-    out.push({ kind: k, text: redact(raw.slice(1).replace(/\s+$/, "").replace(/\t/g, "    ").slice(0, 200)) });
+    raws.push({ kind: k, text: raw.slice(1) });
+  }
+  // Che từng đoạn liên tiếp cùng loại như một khối (khóa PEM nhiều dòng), rồi mới chuẩn hóa và cắt từng dòng.
+  const out: DiffLine[] = [];
+  for (let i = 0; i < raws.length; ) {
+    let j = i;
+    while (j < raws.length && raws[j]!.kind === raws[i]!.kind) j++;
+    for (const t of redactLines(raws.slice(i, j).map((r) => r.text))) out.push({ kind: raws[i]!.kind, text: redact(t.replace(/\s+$/, "").replace(/\t/g, "    ")).slice(0, 200) });
+    i = j;
   }
   return out;
 }
