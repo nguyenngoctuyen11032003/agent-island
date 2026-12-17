@@ -1,0 +1,47 @@
+/* Huy hiệu + bảng roster agent (src/renderer/agents/roster). Tiền tố ros-. Chỉ dùng token --ai-*; chỉ animate transform/opacity. */
+.ros-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0; }
+
+.ros-badge { display: inline-flex; align-items: center; gap: var(--ai-sp-1); font-family: var(--ai-font); color: var(--ai-fg); line-height: var(--ai-lh-tight); position: relative; }
+.ros-chip { display: inline-flex; align-items: center; gap: var(--ai-sp-1); min-height: var(--ai-sp-5); padding: 0 var(--ai-sp-2) 0 var(--ai-sp-1); border-radius: var(--ai-r-pill); background: var(--ai-surface-2); color: var(--ai-fg-muted); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); font-weight: var(--ai-fw-semibold); font-variant-numeric: var(--ai-num); }
+.ros-n { font-weight: var(--ai-fw-semibold); }
+.ros-none { color: var(--ai-fg-faint); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); }
+
+.ros-k-running { background: var(--ai-accent-soft); color: var(--ai-accent); }
+.ros-k-preparing { color: var(--ai-fg-muted); }
+.ros-k-done { background: var(--ai-success-soft); color: var(--ai-success); }
+.ros-k-failed { background: var(--ai-danger-soft); color: var(--ai-danger); }
+/* CẦN BẠN: nổi nhất — nền đặc theo màu cảnh báo, chữ đen (tương phản AA), viền; hình theo lý do nằm trong chip. */
+.ros-k-needs { background: var(--ai-warning); color: var(--ai-fg-on-accent); }
+.ros-k-needs.ros-r-error { background: var(--ai-danger); }
+.ros-inline .ros-chip { min-height: var(--ai-sp-6); padding: 0 var(--ai-sp-2); font-size: calc(var(--ai-fs-body) * var(--ai-text-scale)); }
+
+/* Nhấp nháy NHẸ chỉ bằng opacity khi có việc cần bạn; tắt khi giảm chuyển động (hệ thống hoặc cài đặt của island). */
+.ros-badge.is-attn .ros-k-needs { animation: ros-attn 1.8s ease-in-out infinite; }
+@keyframes ros-attn { 0%, 100% { opacity: 1; } 50% { opacity: 0.62; } }
+.ros-ic-running { transform-origin: center; }
+.ros-k-running .ros-ic-running { animation: ros-spin 1.6s linear infinite; }
+@keyframes ros-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .ros-badge.is-attn .ros-k-needs, .ros-k-running .ros-ic-running { animation: none; } }
+html[data-motion="reduced"] .ros-badge.is-attn .ros-k-needs, html[data-motion="reduced"] .ros-k-running .ros-ic-running { animation: none; }
+@media (forced-colors: active) { .ros-chip { border: var(--ai-focus-width) solid CanvasText; } .ros-k-needs { forced-color-adjust: none; background: Highlight; color: HighlightText; } }
+
+/* ---- Bảng ---- */
+.ros-panel { display: flex; flex-direction: column; gap: var(--ai-sp-3); font-family: var(--ai-font); color: var(--ai-fg); }
+.ros-head { display: flex; align-items: center; justify-content: space-between; gap: var(--ai-sp-3); flex-wrap: wrap; }
+.ros-summary { color: var(--ai-fg-muted); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); }
+.ros-h { display: flex; align-items: center; gap: var(--ai-sp-2); margin: 0 0 var(--ai-sp-1); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); font-weight: var(--ai-fw-semibold); color: var(--ai-fg-muted); text-transform: none; }
+.ros-needs .ros-h { color: var(--ai-warning); }
+.ros-h-name { color: var(--ai-fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ros-h-count { color: var(--ai-fg-faint); font-weight: var(--ai-fw-regular); }
+.ros-session { display: flex; flex-direction: column; }
+.ros-sessions { display: flex; flex-direction: column; gap: var(--ai-sp-3); }
+.ros-row { display: inline-flex; align-items: center; gap: var(--ai-sp-2); min-width: 0; }
+.ros-row-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ros-row.ros-s-needsYou { color: var(--ai-warning); }
+.ros-row.ros-s-needsYou.ros-r-error { color: var(--ai-danger); }
+.ros-row.ros-s-running { color: var(--ai-accent); }
+.ros-row.ros-s-done { color: var(--ai-success); }
+.ros-row.ros-s-failed { color: var(--ai-danger); }
+.ros-row.ros-s-silent, .ros-row.ros-s-idle, .ros-row.ros-s-preparing { color: var(--ai-fg-muted); }
+.ros-row .ros-row-name { color: var(--ai-fg); }
+.ros-more { margin: var(--ai-sp-1) 0 0; color: var(--ai-fg-faint); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); }

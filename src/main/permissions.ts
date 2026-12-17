@@ -91,6 +91,9 @@ export class PermissionBroker {
       ...(x.link ? { link: x.link } : {}),
       ...(x.dangerInfo ? { dangerInfo: x.dangerInfo } : {}),
       agent: meta.agent ?? source,
+      // Hook PermissionRequest bên trong subagent mang agent_id/agent_type (đã quan sát): roster gắn đúng subagent đó "cần bạn".
+      ...(typeof payload.agent_id === "string" && payload.agent_id ? { agentId: payload.agent_id.slice(0, 200) } : {}),
+      ...(typeof payload.agent_type === "string" && payload.agent_type ? { agentType: payload.agent_type.slice(0, 80) } : {}),
       ...(meta.envLabel ? { envLabel: meta.envLabel } : {}),
     };
     if (unanswerable) {
