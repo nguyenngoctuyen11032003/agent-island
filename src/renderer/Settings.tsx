@@ -16,8 +16,9 @@ import type { SettingsTabProps } from "./settings-tabs/types";
 import { MicSelect, MicTest } from "./MicTest";
 import { EmptyState, ErrorState, Skeleton } from "./design";
 import { ResetAllSheet, SearchBox, SearchResults } from "./settings-chrome";
-import { cfgApi, cfgErrKind, downloadText, exportFileName, IMPORT_MAX_BYTES, resetFlowReducer, runResetAll, type ResetFlow } from "./settings-cfg";
+import { cfgApi, cfgErrKind, IMPORT_MAX_BYTES, resetFlowReducer, runResetAll, type ResetFlow } from "./settings-cfg";
 import { CORE_DEFAULTS, fmtDefault, fmtHotkeyDefault, type DefaultKey } from "./settings-defaults";
+import { MODULES, moduleOn } from "./settings-modules";
 import { FALLBACK_HUE, MOD_HUES, PAGE_HUES, type Hue } from "./settings-hues";
 import { groupLabel, st, type SKey } from "./settings-i18n";
 import { collectEntries, groupOf, navGroups, pageEntry, parseAnchor, readAdvanced, resolveScheme, sectionKeywords, textScaleOf, writeAdvanced } from "./settings-model";
@@ -46,25 +47,6 @@ export function AppIcon({ id }: { id: string }) {
   const m = MOD_HUES[id] ?? { icon: "grid", hue: FALLBACK_HUE };
   return <span className="app-ic" style={tileStyle(m.hue)} aria-hidden="true"><Icon name={m.icon} size={17} /></span>;
 }
-/** ext: module của tính năng mới, chỉ hiện khi agent đã cài đặt thật (có trong moduleInfo). */
-const MODULES: Array<{ id: string; vi: string; en: string; desc: { vi: string; en: string }; ext?: boolean }> = [
-  { id: "agents", vi: "Agent Claude", en: "Claude agents", desc: { vi: "Theo dõi Claude Code: CLI, VS Code, app.", en: "Track Claude Code: CLI, VS Code, app." } },
-  { id: "media", vi: "Nhạc / video", en: "Music / video", desc: { vi: "Thẻ nhạc và nút điều khiển, chỉ hiện khi đang phát.", en: "Now-playing card, shown only while playing." } },
-  { id: "calls", vi: "Cuộc gọi / họp", en: "Calls / meetings", desc: { vi: "Nhận biết mic/camera đang dùng, tự bật Không làm phiền.", en: "Detects mic/camera use, auto Do Not Disturb." } },
-  { id: "system", vi: "Hiệu năng máy", en: "System", desc: { vi: "CPU, RAM, pin, ổ đĩa; cảnh báo khi quá tải.", en: "CPU, RAM, battery, disk; overload alerts." } },
-  { id: "pomodoro", vi: "Đồng hồ tập trung", en: "Focus timer", desc: { vi: "Pomodoro và hẹn giờ; tập trung = Không làm phiền.", en: "Pomodoro and timers; focus = Do Not Disturb." } },
-  { id: "notes", vi: "Ghi chú nhanh", en: "Quick notes", desc: { vi: "Lưu file Markdown vào thư mục bạn chọn.", en: "Save Markdown files to a folder you choose." } },
-  { id: "clipboard", vi: "Lịch sử clipboard", en: "Clipboard history", desc: { vi: "Chỉ trong bộ nhớ, xóa sau 24 giờ.", en: "In memory only, cleared after 24 h." } },
-  { id: "assistant", vi: "Trợ lý Claude + giọng nói", en: "Claude assistant + voice", desc: { vi: "Hỏi đáp, đặt lịch bằng chat hoặc giọng nói.", en: "Q&A and scheduling by chat or voice." } },
-  { id: "codex", ext: true, vi: "Agent Codex", en: "Codex agents", desc: { vi: "Theo dõi phiên Codex, duyệt quyền, giới hạn dùng.", en: "Track Codex sessions, approvals, usage limits." } },
-  { id: "calendar", ext: true, vi: "Lịch & cuộc họp", en: "Calendar & meetings", desc: { vi: "Lịch iCal, nhắc họp với nút Tham gia.", en: "iCal calendars, meeting reminders with Join." } },
-  { id: "controls", ext: true, vi: "Điều khiển nhanh", en: "Quick controls", desc: { vi: "Wi-Fi, Bluetooth, âm thanh, soi webcam.", en: "Wi-Fi, Bluetooth, audio, webcam mirror." } },
-  { id: "peeks", ext: true, vi: "Thông báo nhanh", en: "Peeks", desc: { vi: "Sạc pin, tai nghe, Caps Lock, âm lượng.", en: "Charging, headphones, Caps Lock, volume." } },
-  { id: "notifications", ext: true, vi: "Thông báo", en: "Notifications", desc: { vi: "Thông báo hiện trên island.", en: "Notifications on the island." } },
-  { id: "lyrics", ext: true, vi: "Lời bài hát", en: "Lyrics", desc: { vi: "Lời đồng bộ khi phát nhạc (gọi mạng, mặc định tắt).", en: "Synced lyrics while playing (network, off by default)." } },
-  { id: "updater", ext: true, vi: "Cập nhật", en: "Updates", desc: { vi: "Kiểm tra bản mới khi bạn đồng ý.", en: "Check for new versions with your consent." } },
-];
-
 type CorePage = "general" | "features" | "appearance" | "assistant" | "voice" | "notify" | "hotkeys" | "privacy" | "advanced" | "backup" | "about";
 /** Trang có sẵn, hoặc id trang mới của một tính năng (settings-tabs/index.ts). */
 type Page = CorePage | (string & {});
@@ -245,7 +227,7 @@ export function Settings() {
     try { await cfgApi.resetSection(id); setMsg(ts("reset.sectionDone", { name })); void load(); } catch (e) { setMsg(cfgFail(e, "reset.failed")); }
   });
   const doExport = () => run("export", async () => {
-    try { const text = await cfgApi.exportJson(); const name = exportFileName(); downloadText(name, text); setMsg(ts("backup.exportDone", { name })); } catch (e) { setMsg(cfgFail(e, "backup.failed")); }
+    try { const r = await cfgApi.exportConfig(); if (r.status === "saved") setMsg(ts("backup.exportDone", { count: r.count, path: r.path })); } catch (e) { setMsg(cfgFail(e, "backup.failed")); }
   });
   const doImport = (f: File) => run("import", async () => {
     try {
@@ -350,7 +332,7 @@ export function Settings() {
           const info = d.moduleInfo[m.id];
           return (
             <Row key={m.id} icon={<AppIcon id={m.id} />} title={m[L]} tip={info?.permissions.length ? `${vi ? "Quyền" : "Permissions"}: ${info.permissions.join("; ")}` : undefined} desc={<>{m.desc[L]}{info?.status === "error" && <span className="badge err" role="alert"><Icon name="warn" size={12} />{info.error}</span>}</>}>
-              <Toggle on={s.modules[m.id] !== false} onChange={(v) => set({ modules: { ...s.modules, [m.id]: v } })} label={m[L]} />
+              <Toggle on={moduleOn(s.modules, m.id)} onChange={(v) => set({ modules: { ...s.modules, [m.id]: v } })} label={m[L]} />
             </Row>
           );
         })}

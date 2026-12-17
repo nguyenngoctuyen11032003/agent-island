@@ -2,8 +2,8 @@ import type { SettingsSection } from "../core/m7-types";
 
 /**
  * Lớp mỏng gọi kênh `cfg:*` (do ui-cfg ở main hiện thực): xuất/nhập cấu hình, đặt lại theo mục/toàn bộ.
- * Có thể GIẢ trong test (truyền `CfgTransport`). KHÔNG có đường dẫn tùy ý gửi lên main: xuất trả CHUỖI JSON, nhập nhận CHUỖI;
- * chọn tệp/ghi tệp do renderer làm bằng `<input type=file>` và Blob.
+ * Có thể GIẢ trong test (truyền `CfgTransport`). KHÔNG có đường dẫn tùy ý gửi lên main: xuất do main ghi tệp qua hộp thoại "Lưu",
+ * nhập gửi `{ text }` (renderer đọc tệp bằng `<input type=file>`). Bản vá main trả về được áp qua `settings:set`.
  */
 export interface CfgTransport { invoke<T = unknown>(channel: string, ...args: unknown[]): Promise<T> }
 export class CfgUnsupported extends Error { constructor() { super("cfg-unsupported"); this.name = "CfgUnsupported"; } }
@@ -29,7 +29,8 @@ export function normalizeImportReport(raw: unknown): ImportReport {
   return { accepted: Array.isArray(acc) ? acc.length : num(acc), skippedCount: Array.isArray(sk) ? sk.length : num(sk), skipped: names };
 }
 
-export const IMPORT_MAX_BYTES = 1024 * 1024;
+/** Khớp MAX_IMPORT_BYTES của main (core/settings-export.ts). */
+export const IMPORT_MAX_BYTES = 256 * 1024;
 export type ImportCheck = { ok: true } | { ok: false; reason: "too-big" | "bad-json" };
 /** Kiểm sơ bộ trước khi gửi: đủ nhỏ và là JSON object. (main vẫn kiểm lại; đây chỉ để báo lỗi sớm, dễ hiểu.) */
 export function checkImportText(text: string): ImportCheck {
@@ -38,34 +39,64 @@ export function checkImportText(text: string): ImportCheck {
   return { ok: true };
 }
 
+/** Kết quả xuất: main tự hiện hộp thoại "Lưu" và ghi tệp, renderer chỉ nhận đường dẫn/số mục (hoặc hủy). */
+export type ExportOutcome = { status: "saved"; path: string; count: number } | { status: "canceled" };
+/** Áp bản vá do main trả qua `settings:set` (đã sanitize + validate từng mảnh ở main). */
+export type ApplyPatch = (patch: Record<string, unknown>) => Promise<unknown>;
+export const windowApplyPatch: ApplyPatch = async (patch) => {
+  const inv = (window as unknown as { island?: { invoke?: (ch: string, ...a: unknown[]) => Promise<unknown> } }).island?.invoke;
+  if (!inv) throw new CfgUnsupported();
+  return inv("settings:set", patch);
+};
+
 export interface CfgApi {
   available(): boolean;
   sections(): Promise<SettingsSection[]>;
-  exportJson(): Promise<string>;
+  exportConfig(): Promise<ExportOutcome>;
   importJson(text: string): Promise<ImportReport>;
-  resetSection(id: string): Promise<void>;
-  resetAll(): Promise<void>;
+  resetSection(id: string): Promise<{ changed: string[] }>;
+  resetAll(): Promise<{ changed: string[] }>;
 }
-export function createCfgApi(getTransport: () => CfgTransport | null = () => windowCfgTransport()): CfgApi {
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+const hasKeys = (v: unknown): v is Record<string, unknown> => isObj(v) && Object.keys(v).length > 0;
+const errOf = (r: Record<string, unknown>, fallback: string) => (typeof r.error === "string" && r.error ? r.error : fallback);
+export function createCfgApi(getTransport: () => CfgTransport | null = () => windowCfgTransport(), applyPatch: ApplyPatch = windowApplyPatch): CfgApi {
   const need = () => { const t = getTransport(); if (!t) throw new CfgUnsupported(); return t; };
+  /** Kết quả của resetSection/resetAll: chỉ thành công khi main chấp nhận VÀ bản vá đã được áp. */
+  const applyReset = async (raw: unknown) => {
+    const r = isObj(raw) ? raw : {};
+    if (r.ok !== true) throw new Error(errOf(r, "reset-rejected"));
+    if (hasKeys(r.patch)) await applyPatch(r.patch);
+    return { changed: Array.isArray(r.changed) ? r.changed.map(String) : [] };
+  };
   return {
     available: () => !!getTransport(),
     async sections() {
       const r = await need().invoke<unknown>("sections");
       return Array.isArray(r) ? (r.filter((s) => s && typeof (s as SettingsSection).id === "string") as SettingsSection[]).map((s) => ({ id: s.id, label: String(s.label ?? s.id), keywords: Array.isArray(s.keywords) ? s.keywords.map(String) : [], advanced: s.advanced === true })) : [];
     },
-    async exportJson() {
+    async exportConfig() {
       const r = await need().invoke<unknown>("export");
-      if (typeof r !== "string") throw new Error("export-not-string");
-      return r;
+      if (!isObj(r)) throw new Error("export-bad-reply");
+      if (r.canceled === true) return { status: "canceled" };
+      if (r.ok !== true) throw new Error(errOf(r, "export-failed"));
+      return { status: "saved", path: String(r.path ?? ""), count: typeof r.count === "number" ? r.count : 0 };
     },
     async importJson(text) {
       const c = checkImportText(text);
       if (!c.ok) throw new Error(c.reason);
-      return normalizeImportReport(await need().invoke<unknown>("import", text));
+      // Main đọc `{ text }`; gửi chuỗi trần sẽ làm main mở hộp thoại chọn tệp.
+      const raw = await need().invoke<unknown>("import", { text });
+      const r = isObj(raw) ? raw : {};
+      if (r.canceled === true) return normalizeImportReport({});
+      if (r.ok !== true && typeof r.error === "string") throw new Error(r.error);
+      const report = normalizeImportReport(raw);
+      if (report.accepted > 0 && hasKeys(r.patch)) await applyPatch(r.patch);
+      return report;
     },
-    async resetSection(id) { await need().invoke("resetSection", id); },
-    async resetAll() { await need().invoke("resetAll"); },
+    async resetSection(id) { return applyReset(await need().invoke("resetSection", id)); },
+    // Main chỉ đặt lại khi nhận đúng `true` (đã xác nhận ở giao diện).
+    async resetAll() { return applyReset(await need().invoke("resetAll", true)); },
   };
 }
 export const cfgApi: CfgApi = createCfgApi();
