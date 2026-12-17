@@ -1,0 +1,162 @@
+/* Token thiết kế (M7, Prompt mục 11.3). MỘT nơi duy nhất định nghĩa màu, cỡ chữ, khoảng cách, bo góc, bóng, thời lượng, easing.
+   Quy tắc: CSS của màn hình KHÔNG viết cứng #hex / rgb() / px cho màu và khoảng cách; dùng var(--ai-*).
+   Lưới 8 điểm (4 cho chi tiết nhỏ). Island giữ nền ĐẶC tối (11.3); trang Cài đặt/Launcher theo [data-scheme]. */
+:root {
+  color-scheme: dark;
+
+  /* ---- chữ ---- */
+  --ai-font: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  --ai-font-display: "Segoe UI Variable Display", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  --ai-font-mono: "Cascadia Mono", Consolas, ui-monospace, monospace;
+  --ai-fs-caption: 11px;
+  --ai-fs-body: 13px;
+  --ai-fs-title: 15px;
+  --ai-fs-headline: 18px;
+  --ai-fs-display: 24px;
+  --ai-lh-tight: 1.2;
+  --ai-lh-body: 1.4;
+  --ai-fw-regular: 400;
+  --ai-fw-medium: 500;
+  --ai-fw-semibold: 600;
+  --ai-num: tabular-nums;
+  /* Cỡ chữ nhân theo --ai-text-scale (Cài đặt › Giao diện, 100–200%); mọi cỡ chữ đi qua calc. */
+  --ai-text-scale: 1;
+
+  /* ---- khoảng cách (lưới 4/8) ---- */
+  --ai-sp-1: 4px;
+  --ai-sp-2: 8px;
+  --ai-sp-3: 12px;
+  --ai-sp-4: 16px;
+  --ai-sp-5: 20px;
+  --ai-sp-6: 24px;
+  --ai-sp-8: 32px;
+  --ai-sp-10: 40px;
+  --ai-hit: 44px; /* vùng bấm tối thiểu (11.4) */
+
+  /* ---- bo góc (squircle gần đúng bằng bán kính lớn) ---- */
+  --ai-r-xs: 6px;
+  --ai-r-sm: 10px;
+  --ai-r-md: 14px;
+  --ai-r-lg: 20px;
+  --ai-r-xl: 28px;
+  --ai-r-pill: 999px;
+
+  /* ---- màu: bề mặt (island: đặc, tối gần đen) ---- */
+  --ai-bg: #000000;
+  --ai-surface-1: #17171c;
+  --ai-surface-2: #1d1d23;
+  --ai-surface-3: #2a2a31;
+  --ai-surface-hover: #33333b;
+  --ai-overlay: rgba(0, 0, 0, 0.55);
+  --ai-line: #26262c;
+  --ai-line-strong: #3a3a44;
+
+  /* ---- màu: chữ (đã kiểm AA trên --ai-bg và --ai-surface-1..3, xem tests/design) ---- */
+  --ai-fg: #f2f2f5;
+  --ai-fg-muted: #a6a6b0;
+  --ai-fg-faint: #8a8a94;
+  --ai-fg-on-accent: #000000;
+
+  /* ---- màu: ngữ nghĩa (nhất quán toàn app; luôn kèm icon/chữ, không chỉ dựa vào màu) ---- */
+  --ai-accent: #4aa3ff;
+  --ai-accent-hover: #6cb4ff;
+  --ai-accent-soft: rgba(74, 163, 255, 0.16);
+  --ai-info: #4aa3ff;
+  --ai-success: #3ddc84;
+  --ai-success-soft: rgba(61, 220, 132, 0.16);
+  --ai-warning: #ffb020;
+  --ai-warning-soft: rgba(255, 176, 32, 0.16);
+  --ai-danger: #ff6961;
+  --ai-danger-soft: rgba(255, 105, 97, 0.16);
+  --ai-stale: #e8d36a;
+  --ai-allow: #1f6f44;
+  --ai-allow-hover: #26855a;
+  --ai-deny: #6f2a2a;
+  --ai-deny-hover: #8a3434;
+
+  /* ---- bóng và viền sáng (chỉ dùng cho thẻ tĩnh; KHÔNG animate box-shadow) ---- */
+  --ai-shadow-1: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --ai-shadow-2: 0 6px 20px rgba(0, 0, 0, 0.45);
+  --ai-shadow-3: 0 14px 40px rgba(0, 0, 0, 0.55);
+  --ai-ring: 0 0 0 2px var(--ai-focus);
+  --ai-focus: #6cb4ff;
+  --ai-focus-width: 2px;
+  --ai-focus-offset: 2px;
+
+  /* ---- chuyển động (đồng bộ với tokens.ts; chỉ animate transform và opacity) ---- */
+  --ai-dur-instant: 80ms;
+  --ai-dur-fast: 120ms;
+  --ai-dur-base: 220ms;
+  --ai-dur-slow: 380ms;
+  --ai-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ai-ease-in: cubic-bezier(0.64, 0, 0.78, 0);
+  --ai-ease-inout: cubic-bezier(0.65, 0, 0.35, 1);
+  --ai-ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1); /* xấp xỉ lò xo cho CSS; JS dùng SPRING trong tokens.ts */
+  --ai-press-scale: 0.96;
+
+  /* ---- lớp (z-index) ---- */
+  --ai-z-base: 0;
+  --ai-z-raised: 10;
+  --ai-z-sheet: 50;
+  --ai-z-tooltip: 80;
+  --ai-z-toast: 90;
+}
+
+/* Trang Cài đặt/Launcher có thể sáng. Island KHÔNG đổi theo scheme (giữ đặc, tối). */
+[data-scheme="light"] {
+  color-scheme: light;
+  --ai-bg: #f5f5f7;
+  --ai-surface-1: #ffffff;
+  --ai-surface-2: #f0f0f3;
+  --ai-surface-3: #e4e4e9;
+  --ai-surface-hover: #d9d9df;
+  --ai-overlay: rgba(0, 0, 0, 0.35);
+  --ai-line: #dcdce2;
+  --ai-line-strong: #b9b9c2;
+  --ai-fg: #16161a;
+  --ai-fg-muted: #4a4a55;
+  --ai-fg-faint: #62626d;
+  --ai-fg-on-accent: #ffffff;
+  --ai-accent: #0a64c8;
+  --ai-accent-hover: #0852a5;
+  --ai-accent-soft: rgba(10, 100, 200, 0.12);
+  --ai-info: #0a64c8;
+  --ai-success: #12703a;
+  --ai-success-soft: rgba(18, 112, 58, 0.12);
+  --ai-warning: #8a5300;
+  --ai-warning-soft: rgba(138, 83, 0, 0.12);
+  --ai-danger: #b3261e;
+  --ai-danger-soft: rgba(179, 38, 30, 0.1);
+  --ai-stale: #7a6a00;
+  --ai-allow: #12703a;
+  --ai-allow-hover: #0e5a2e;
+  --ai-deny: #b3261e;
+  --ai-deny-hover: #8f1e18;
+  --ai-focus: #0a64c8;
+  --ai-shadow-1: 0 1px 2px rgba(0, 0, 0, 0.12);
+  --ai-shadow-2: 0 6px 20px rgba(0, 0, 0, 0.16);
+  --ai-shadow-3: 0 14px 40px rgba(0, 0, 0, 0.2);
+}
+
+/* Giảm chuyển động: theo hệ thống HOẶC cài đặt riêng (html[data-motion="reduced"]). Thay lò xo bằng fade ngắn 120 ms. */
+@media (prefers-reduced-motion: reduce) {
+  :root { --ai-dur-base: var(--ai-dur-fast); --ai-dur-slow: var(--ai-dur-fast); --ai-ease-spring: var(--ai-ease-out); --ai-press-scale: 1; }
+}
+html[data-motion="reduced"] { --ai-dur-base: var(--ai-dur-fast); --ai-dur-slow: var(--ai-dur-fast); --ai-ease-spring: var(--ai-ease-out); --ai-press-scale: 1; }
+html[data-motion="full"] { --ai-dur-base: 220ms; --ai-dur-slow: 380ms; }
+
+/* Tương phản cao của Windows: dùng màu hệ thống, bỏ nền mờ/đổ bóng, viền rõ. */
+@media (forced-colors: active) {
+  :root {
+    --ai-bg: Canvas; --ai-surface-1: Canvas; --ai-surface-2: Canvas; --ai-surface-3: ButtonFace; --ai-surface-hover: Highlight;
+    --ai-line: CanvasText; --ai-line-strong: CanvasText; --ai-fg: CanvasText; --ai-fg-muted: CanvasText; --ai-fg-faint: GrayText;
+    --ai-fg-on-accent: HighlightText; --ai-accent: Highlight; --ai-accent-hover: Highlight; --ai-focus: Highlight;
+    --ai-info: Highlight; --ai-success: CanvasText; --ai-warning: CanvasText; --ai-danger: CanvasText; --ai-stale: CanvasText;
+    --ai-shadow-1: none; --ai-shadow-2: none; --ai-shadow-3: none;
+  }
+}
+
+/* Phóng chữ theo cài đặt hệ thống/ứng dụng: dùng rem-giống bằng biến. */
+.ai-text { font-family: var(--ai-font); font-size: calc(var(--ai-fs-body) * var(--ai-text-scale)); line-height: var(--ai-lh-body); color: var(--ai-fg); }
+.ai-num { font-variant-numeric: var(--ai-num); }
+.ai-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
