@@ -1,7 +1,6 @@
-import { useContext, useMemo } from "react";
-import { LangContext, type Lang } from "../i18n";
+import { type Lang } from "../i18n";
 
-/** Chuỗi riêng của vùng "việc cần làm" (vi + en), tự chứa. Biến {n}… chèn bằng fmt. Dùng makeTk ngoài React, useTk trong React. */
+/** Chuỗi riêng của vùng "việc cần làm" (vi + en), tự chứa. Biến {n}… chèn bằng fmt.. */
 export const dict = {
   vi: {
     title: "Việc cần làm",
@@ -157,9 +156,4 @@ export function fmt(s: string, vars?: Vars): string {
 /** Tra thẳng từ dict: chạy được ngoài React. Khóa lạ trả về chính nó. */
 export function makeTk(lang: Lang): Tk {
   return (k, vars) => fmt((dict[lang] as Record<string, string>)[k] ?? (dict.vi as Record<string, string>)[k] ?? k, vars);
-}
-export function useTk(): { lang: Lang; t: Tk } {
-  const lang = useContext(LangContext);
-  const t = useMemo(() => makeTk(lang), [lang]);
-  return { lang, t };
 }

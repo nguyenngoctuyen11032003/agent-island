@@ -42,7 +42,7 @@ interface S {
 interface Data { featureErrors?: Record<string, string>; settings: S; displays: Array<{ id: number; label: string }>; hooks: { installed: boolean; error?: string; codex: "on" | "off" | "missing" | "unreadable" }; projects: string[]; moduleInfo: Record<string, ModuleInfo>; hasApiKey: boolean; hotkeyFailed?: string[] }
 
 const tileStyle = (h: Hue) => ({ ["--c1" as string]: h[0], ["--c2" as string]: h[1] });
-export function AppIcon({ id }: { id: string }) {
+function AppIcon({ id }: { id: string }) {
   if (id === "assistant") return <span className="app-ic logo-ic" aria-hidden="true"><img src={logoUrl} alt="" width={32} height={32} /></span>;
   const m = MOD_HUES[id] ?? { icon: "grid", hue: FALLBACK_HUE };
   return <span className="app-ic" style={tileStyle(m.hue)} aria-hidden="true"><Icon name={m.icon} size={17} /></span>;

@@ -1,6 +1,5 @@
-import { useContext, useMemo } from "react";
 import dict from "../i18n/adapters";
-import { LangContext, type Lang } from "../i18n";
+import { type Lang } from "../i18n";
 
 export type AdpKey = keyof typeof dict.vi;
 export type Vars = Record<string, string | number>;
@@ -23,8 +22,3 @@ export function makeTa(lang: Lang): Ta {
   return (k, vars) => taMaybe(lang, k, vars) ?? k;
 }
 
-export function useTa(): { lang: Lang; t: Ta } {
-  const lang = useContext(LangContext);
-  const t = useMemo(() => makeTa(lang), [lang]);
-  return { lang, t };
-}

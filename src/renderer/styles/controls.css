@@ -2,7 +2,7 @@
    Đặt mọi class dưới tiền tố riêng (ví dụ .controls-…) và dùng biến màu/theme có sẵn (var(--…)); không sửa island.css. */
 
 /* ---- Tab Điều khiển (ControlsTab, controls/*) ----
-   Lưu ý: styles/*.css thực tế nạp TRƯỚC island.css, nên quy tắc đè .btn/.chip/.card phải nặng hơn một class đơn.
+   Lưu ý: styles/*.css nạp SAU island.css (xem main.tsx, feature-styles.island.ts), nên cùng độ ưu tiên thì quy tắc ở đây thắng; chỉ cần selector đủ cụ thể để không đè nhầm .btn/.chip/.card chỗ khác.
    Cửa sổ island dựng bằng CPU: không hoạt ảnh lặp vô hạn, chỉ chuyển transform/opacity/màu ngắn. */
 .ctl-root { display: flex; flex-direction: column; gap: var(--ai-sp-3); padding: calc(var(--ai-sp-1) / 2) calc(var(--ai-sp-1) / 2) var(--ai-sp-2); outline: none; }
 .ctl-fail { align-items: center; padding: var(--ai-sp-6) var(--ai-sp-4) var(--ai-sp-4); text-align: center; }

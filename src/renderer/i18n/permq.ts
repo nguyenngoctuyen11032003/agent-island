@@ -78,7 +78,6 @@ export default defineNs({
     alwaysBroadWarn: "Phạm vi rộng: mọi lệnh khớp sẽ được duyệt không hỏi lại. Bạn có thể thu hồi trong Cài đặt › Agent.",
     alwaysCreate: "Tạo quy tắc và cho phép",
     alwaysCancel: "Không tạo quy tắc",
-    alwaysDangerNone: "Lệnh nguy hiểm không bao giờ có “Luôn cho phép”.",
   },
   en: {
     queueAria: "Permission requests, {i} of {n}",
@@ -147,6 +146,5 @@ export default defineNs({
     alwaysBroadWarn: "Wide scope: every matching command is approved without asking. You can revoke it in Settings › Agent.",
     alwaysCreate: "Create rule and allow",
     alwaysCancel: "Do not create a rule",
-    alwaysDangerNone: "A dangerous command never gets “Always allow”.",
   },
 });

@@ -1,6 +1,5 @@
-import { useContext, useMemo } from "react";
 import dict from "../i18n/remote";
-import { LangContext, type Lang } from "../i18n";
+import { type Lang } from "../i18n";
 
 export type RemoteKey = keyof typeof dict.vi;
 export type Vars = Record<string, string | number>;
@@ -16,8 +15,3 @@ export function makeTr(lang: Lang): Tr {
   return (k, vars) => fmt((dict[lang] as Record<string, string>)[k] ?? (dict.vi as Record<string, string>)[k] ?? k, vars);
 }
 
-export function useTr(): { lang: Lang; t: Tr } {
-  const lang = useContext(LangContext);
-  const t = useMemo(() => makeTr(lang), [lang]);
-  return { lang, t };
-}

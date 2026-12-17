@@ -22,7 +22,6 @@ export default defineNs({
     foundVersion: "Đã tìm thấy · phiên bản {version}",
     notFound: "Chưa tìm thấy trên máy",
     unknownFound: "Chưa rõ (không kiểm tra được)",
-    notChecked: "Chưa kiểm tra",
     // hook
     hookLabel: "Hook",
     hookOn: "Đã cài",
@@ -84,7 +83,6 @@ export default defineNs({
     foundVersion: "Found · version {version}",
     notFound: "Not found on this PC",
     unknownFound: "Unknown (could not check)",
-    notChecked: "Not checked yet",
     hookLabel: "Hook",
     hookOn: "Installed",
     hookOnPerm: "Installed, with approvals from the island",
