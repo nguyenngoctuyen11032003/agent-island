@@ -42,9 +42,15 @@ function gen(n: number, seed: number): IngestInput[] {
 async function filled(name: string, n: number): Promise<{ s: InboxStore; ingestMs: number }> {
   const s = await InboxStore.open({ persist: true, dir: join(work, name), keyWrapper: fakeWrapper(), now: () => NOW, dayOf: utcDay, maxItems: 50_000 });
   const items = gen(n, n);
-  const t = performance.now();
-  for (let i = 0; i < items.length; i += 100) s.ingestBatch("bench", items.slice(i, i + 100));
-  const ingestMs = performance.now() - t;
+  // Nhường event loop giữa các lô: trên runner CI 10 000 item mất ~62 giây liên tục, quá hạn 60 giây của RPC vitest
+  // (`[vitest-worker]: Timeout calling "onTaskUpdate"`). Chỉ cộng thời gian ingest thật, không tính phần nhường.
+  let ingestMs = 0;
+  for (let i = 0; i < items.length; i += 100) {
+    const t = performance.now();
+    s.ingestBatch("bench", items.slice(i, i + 100));
+    ingestMs += performance.now() - t;
+    await new Promise<void>((r) => setImmediate(r));
+  }
   // trạng thái đa dạng như hộp thư thật: 30% đã đọc, 10% đã xử lý
   const ids = s.db().all<{ id: string }>("SELECT id FROM items");
   s.db().tx(() => ids.forEach((r, i) => {
@@ -53,6 +59,9 @@ async function filled(name: string, n: number): Promise<{ s: InboxStore; ingestM
   }));
   return { s, ingestMs };
 }
+
+/** Runner CI (Windows) chậm gấp 3–5 lần máy dev ở phần mã hóa/ghi đĩa: nới hạn riêng của test (đã nhường event loop nên không còn khối đồng bộ quá 60 giây). */
+const HAN_TEST = process.env.CI ? 420_000 : 180_000;
 
 describe("bench hộp thư", () => {
   it("10 000 item trên đĩa (mã hóa cột): truy vấn hộp thư mở trang đầu (100) < 50 ms", async () => {
@@ -78,7 +87,7 @@ describe("bench hộp thư", () => {
     expect(pct(counts, 0.95)).toBeLessThan(50);
     expect(s.verifyInvariants()).toEqual([]);
     s.close();
-  }, 180_000);
+  }, HAN_TEST);
 
   it.skipIf(!process.env.INBOX_BENCH)("20 000 item: dựng chỉ mục tìm kiếm RAM, bộ nhớ chỉ mục, purge", async () => {
     const { s, ingestMs } = await filled("s20k", 20_000);
