@@ -6,19 +6,31 @@ import { Countdown } from "./Chips";
 import { useT, type Key } from "./i18n";
 import { Icon, StateIcon } from "./icons";
 import { api } from "./ipc-ns";
+import type { AlwaysChoice } from "../core/agent-types";
+import { decideVia, windowActions, type Invoke } from "./permq/actions";
+import { useTq } from "./permq/i18n";
+import { canAlways, type DecideOpts, type OnDecide } from "./permq/model";
+import { AlwaysPicker, DangerReasons, GoneNote, PermMeta } from "./permq/PermParts";
+import { PermQueue } from "./permq/PermQueue";
 
 const HOLD_MS = 900;
 
-/** Giữ nút để cho phép lệnh nguy hiểm: không bao giờ cho phép vì lỡ tay. */
-function HoldButton({ label, onDone }: { label: string; onDone(): void }) {
+/**
+ * Giữ nút để cho phép lệnh nguy hiểm: không bao giờ cho phép vì lỡ tay. Giữ chuột/ngón tay HOẶC giữ phím Space/Enter (bàn phím);
+ * nhả sớm thì hủy.
+ */
+function HoldButton({ label, hint, onDone }: { label: string; hint: string; onDone(): void }) {
   const [holding, setHolding] = useState(false);
   const t = useRef<number | undefined>(undefined);
   const stop = () => { clearTimeout(t.current); setHolding(false); };
+  const start = () => { clearTimeout(t.current); setHolding(true); t.current = window.setTimeout(() => { setHolding(false); onDone(); }, HOLD_MS); };
   useEffect(() => () => clearTimeout(t.current), []);
   return (
-    <button className={`btn danger ${holding ? "holding" : ""}`} style={{ ["--hold" as string]: `${HOLD_MS}ms` }}
-      onPointerDown={(e) => { e.stopPropagation(); setHolding(true); t.current = window.setTimeout(() => { setHolding(false); onDone(); }, HOLD_MS); }}
-      onPointerUp={stop} onPointerLeave={stop} onClick={(e) => e.stopPropagation()}>
+    <button className={`btn danger ${holding ? "holding" : ""}`} style={{ ["--hold" as string]: `${HOLD_MS}ms` }} title={hint} aria-label={`${label}. ${hint}`}
+      onPointerDown={(e) => { e.stopPropagation(); start(); }}
+      onPointerUp={stop} onPointerLeave={stop} onBlur={stop} onClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => { if ((e.key === " " || e.key === "Enter") && !e.repeat) { e.preventDefault(); e.stopPropagation(); start(); } }}
+      onKeyUp={(e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); stop(); } }}>
       <span className="hold-fill" /><span className="hold-label">{label}</span>
     </button>
   );
@@ -74,16 +86,41 @@ function QuestionForm({ perm, onSubmit, onDeny }: { perm: PermissionView; onSubm
   );
 }
 
+const windowInvoke: Invoke = (c, ...a) => window.island.invoke(c, ...a);
+
+export interface PermCardProps {
+  perm: PermissionView;
+  /** Mặc định của bộ chọn "Luôn cho phép" (phạm vi + hạn). */
+  defaults?: Partial<AlwaysChoice>;
+  /** Thay cho `window.island.invoke("perm:decide")`: hàng đợi và test truyền vào. Trả `false` = yêu cầu đã không còn. */
+  onDecide?: OnDecide;
+}
+
 /** Lệnh/thay đổi/kế hoạch/câu hỏi đang xin quyền và các nút trả lời. */
-export function PermCard({ perm }: { perm: PermissionView }) {
+export function PermCard({ perm, defaults, onDecide }: PermCardProps) {
   const t = useT();
+  const { t: tq } = useTq();
   // Chỉ gửi một lần: bấm đúp không gửi hai quyết định.
   const [sent, setSent] = useState(false);
-  const send = (d: "allow" | "deny" | "terminal", opts?: { picked?: Pick[]; always?: boolean }) => (e?: React.MouseEvent) => { e?.stopPropagation(); if (sent) return; setSent(true); void window.island.invoke("perm:decide", perm.id, d, opts).finally(() => setTimeout(() => setSent(false), 1500)); };
+  // "gone" = decide trả false (đã trả lời ở terminal/điện thoại hoặc hết hạn): khóa thẻ và nói rõ; "fail" = lỗi gửi, cho thử lại.
+  const [note, setNote] = useState<null | "gone" | "fail">(null);
+  const run: OnDecide = onDecide ?? decideVia(windowInvoke);
+  const decide = (d: "allow" | "deny" | "terminal", opts?: DecideOpts) => {
+    if (sent || note === "gone") return;
+    setSent(true); setNote(null);
+    let gone = false;
+    void Promise.resolve().then(() => run(perm.id, d, opts))
+      .then((r) => { if (r === false) { gone = true; setNote("gone"); } })
+      .catch(() => setNote("fail"))
+      .finally(() => { if (!gone) setTimeout(() => setSent(false), 1500); });
+  };
+  const send = (d: "allow" | "deny" | "terminal", opts?: DecideOpts) => (e?: React.MouseEvent) => { e?.stopPropagation(); decide(d, opts); };
   const isPlan = perm.tool === "ExitPlanMode";
-  if (perm.questions) return <div className="perm"><QuestionForm perm={perm} onSubmit={(picked) => send("allow", { picked })()} onDeny={send("deny")} /></div>;
+  const locked = sent && note === "gone";
+  if (perm.questions) return <div className="perm"><PermMeta perm={perm} />{note && <GoneNote t={tq} kind={note} />}<QuestionForm perm={perm} onSubmit={(picked) => decide("allow", { picked })} onDeny={send("deny")} /></div>;
   return (
     <div className="perm">
+      <PermMeta perm={perm} />
       {perm.diff ? (
         <>
           <div className="diff-head sens">
@@ -94,21 +131,23 @@ export function PermCard({ perm }: { perm: PermissionView }) {
           <DiffView perm={perm} />
         </>
       ) : (
-        <pre className={`cmd sens ${perm.danger ? "danger" : ""} ${isPlan ? "plan" : ""}`}>{perm.danger ? `⚠ ${t("dangerous")}\n` : ""}{isPlan ? `${t("plan")}\n` : ""}{perm.detail}{perm.truncated ? " …" : ""}</pre>
+        <pre className={`cmd sens ${perm.danger ? "danger" : ""} ${isPlan ? "plan" : ""}`}>{isPlan ? `${t("plan")}\n` : ""}{perm.detail}{perm.truncated ? " …" : ""}</pre>
       )}
-      <div className="actions">
+      {perm.danger && <DangerReasons perm={perm} />}
+      {note && <GoneNote t={tq} kind={note} />}
+      <div className="actions pq-actions">
         {perm.truncated ? <span className="trunc-note">{t("truncatedCmd")}</span>
-          : perm.danger ? <HoldButton label={t("holdAllow")} onDone={send("allow")} /> : <button className="btn allow" onClick={send("allow")}>{isPlan ? t("approvePlan") : t("allow")}</button>}
-        {perm.always && !perm.danger && !perm.truncated && <button className="btn" title={t("alwaysHint")} onClick={send("allow", { always: true })}>{t("always")}</button>}
-        <button className="btn deny" onClick={send("deny")}>{t("deny")}</button>
-        <button className="btn" onClick={send("terminal")}>{t("toTerminal")}</button>
+          : perm.danger ? <HoldButton label={t("holdAllow")} hint={tq("holdHint")} onDone={send("allow")} /> : <button className="btn allow" disabled={locked} onClick={send("allow")}>{isPlan ? t("approvePlan") : t("allow")}</button>}
+        {canAlways(perm) && <AlwaysPicker tool={perm.tool} defaults={defaults} disabled={sent} onConfirm={(alwaysChoice) => decide("allow", { alwaysChoice })} />}
+        <button className="btn deny" disabled={locked} onClick={send("deny")}>{t("deny")}</button>
+        <button className="btn" disabled={locked} onClick={send("terminal")}>{t("toTerminal")}</button>
         {perm.link && <button className="btn" title={perm.link} onClick={(e) => { e.stopPropagation(); void window.island.invoke("open:link", perm.link); }}>{t("open")}</button>}
       </div>
     </div>
   );
 }
 
-export function AgentNotice({ session, now, perms, onOpen }: { session: SessionView; now: number; perms: PermissionView[]; onOpen(): void }) {
+export function AgentNotice({ session, now, perms, onOpen, sessions, defaults }: { session: SessionView; now: number; perms: PermissionView[]; onOpen(): void; sessions?: SessionView[]; defaults?: Partial<AlwaysChoice> }) {
   const t = useT();
   const perm = perms[0];
   return (
@@ -121,7 +160,8 @@ export function AgentNotice({ session, now, perms, onOpen }: { session: SessionV
         </div>
         <span className="time">{elapsed(session, now)}</span>
       </div>
-      {perm && <PermCard perm={perm} />}
+      {/* Từ 2 yêu cầu: hàng đợi có "1/3", điều hướng, duyệt hàng loạt có xác nhận; yêu cầu cũ nhất không bị chôn. */}
+      {perms.length >= 2 ? <PermQueue perms={perms} sessions={sessions ?? [session]} defaults={defaults ?? {}} now={now} {...windowActions()} /> : perm && <PermCard perm={perm} defaults={defaults} />}
     </div>
   );
 }

@@ -1,0 +1,91 @@
+/* CSS "permq" — vùng M6-queue (hàng đợi yêu cầu quyền, lý do nguy hiểm, "Luôn cho phép" có phạm vi + hạn). Tự nạp vào island và Cài đặt qua
+   import.meta.glob (feature-styles.*.ts). Mọi selector cấp đầu bắt đầu bằng lớp .pq- (test tests/integrate/cross-check.test.ts chặn trùng lớp lõi).
+   Màu nền/chữ của các khối cảnh báo khai báo thành biến --pq-* để test tương phản (≥ 4,5:1) đọc được. Không hoạt ảnh lặp; chuyển ≤ 150 ms,
+   tắt khi giảm chuyển động. Nút ≥ 28px. */
+
+.pq, .pq-danger, .pq-dialog, .pq-always, .pq-oldest, .pq-notice, .pq-gone, .pq-left {
+  --pq-fg: #f2f2f5;
+  --pq-mut: #b4b4be;
+  --pq-surface: #1d1d23;
+  --pq-danger-fg: #ffb3ad;
+  --pq-danger-bg: #2a1215;
+  --pq-warn-fg: #ffd479;
+  --pq-warn-bg: #2b2210;
+  --pq-ok-fg: #9be3b4;
+  --pq-info-fg: #f2f2f5;
+  --pq-info-bg: #26262e;
+  --pq-focus: #6cb4ff;
+}
+
+.pq { display: flex; flex-direction: column; gap: 8px; min-width: 0; color: var(--fg, var(--pq-fg)); }
+.pq-clip { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pq-sub { color: var(--pq-mut); }
+.pq-row { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* ---- đầu hàng đợi: "1/3", tên phiên, điều hướng ---- */
+.pq-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.pq-pos { flex: none; padding: 1px 9px; border-radius: 999px; background: var(--pq-info-bg); color: var(--pq-info-fg); font: 700 12px ui-monospace, Consolas, monospace; font-variant-numeric: tabular-nums; }
+.pq-who { flex: 1; font-size: 12px; font-weight: 600; }
+.pq-nav { display: flex; gap: 4px; flex: none; }
+.pq-navbtn { width: 28px; height: 28px; border: 0; border-radius: 50%; background: var(--pq-info-bg); color: var(--pq-info-fg); font-size: 16px; line-height: 1; cursor: pointer; transition: background-color .12s ease-out; }
+.pq-navbtn:hover:not(:disabled) { background: #34343e; }
+.pq-navbtn:disabled { opacity: .4; cursor: default; }
+
+/* ---- yêu cầu cũ nhất luôn có lối về ---- */
+.pq-oldest { display: flex; align-items: center; gap: 8px; padding: 4px 10px; border-radius: 10px; background: var(--pq-info-bg); color: var(--pq-info-fg); font-size: 11.5px; }
+.pq-oldest.pq-soon { background: var(--pq-warn-bg); color: var(--pq-warn-fg); }
+.pq-oldest-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.pq-link { flex: none; min-height: 28px; padding: 2px 8px; border: 0; border-radius: 8px; background: transparent; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.pq-behind { color: var(--pq-mut); font-size: 11.5px; }
+
+/* ---- đếm ngược ---- */
+.pq-left { color: var(--pq-mut); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.pq-left.pq-soon { color: var(--pq-warn-fg); font-weight: 700; }
+.pq-left.pq-expired { color: var(--pq-warn-fg); font-weight: 700; }
+
+/* ---- nhãn agent / môi trường ---- */
+.pq-meta { display: flex; gap: 6px; flex-wrap: wrap; }
+.pq-tag { display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 999px; background: var(--pq-info-bg); color: var(--pq-info-fg); font-size: 10.5px; font-weight: 700; white-space: nowrap; }
+.pq-tag-env { background: var(--pq-warn-bg); color: var(--pq-warn-fg); }
+
+/* ---- lý do nguy hiểm ---- */
+.pq-danger { padding: 8px 10px; border-radius: 10px; background: var(--pq-danger-bg); color: var(--pq-danger-fg); font-size: 12px; line-height: 1.45; }
+.pq-danger-head { font-weight: 800; }
+.pq-why { margin-top: 2px; font-weight: 600; }
+.pq-cats { margin: 2px 0 0; padding-left: 18px; }
+.pq-warn { margin-top: 4px; font-size: 11.5px; }
+
+/* ---- đã trả lời ở nơi khác ---- */
+.pq-gone { padding: 6px 10px; border-radius: 10px; background: var(--pq-warn-bg); color: var(--pq-warn-fg); font-size: 12px; font-weight: 600; }
+
+/* ---- thẻ hành động (ghi đè nhẹ khối nút lõi) ---- */
+.pq-actions { flex-wrap: wrap; align-items: center; }
+.pq-always-btn { white-space: nowrap; }
+
+/* ---- bộ chọn Luôn cho phép ---- */
+.pq-always { flex-basis: 100%; display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border-radius: 10px; background: var(--pq-info-bg); color: var(--pq-info-fg); font-size: 12px; }
+.pq-fs { margin: 0; padding: 0; border: 0; min-width: 0; }
+.pq-fs legend { padding: 0; margin-bottom: 2px; color: var(--pq-mut); font-size: 11px; font-weight: 700; }
+.pq-opt { display: flex; align-items: center; gap: 6px; min-height: 28px; cursor: pointer; }
+.pq-opt input { width: 16px; height: 16px; flex: none; accent-color: #4aa3ff; }
+.pq-broad { padding: 4px 8px; border-radius: 8px; background: var(--pq-warn-bg); color: var(--pq-warn-fg); font-size: 11.5px; }
+
+/* ---- duyệt hàng loạt ---- */
+.pq-batch { display: flex; gap: 8px; flex-wrap: wrap; }
+.pq-dialog { padding: 10px 12px; border-radius: 14px; background: var(--pq-surface); color: var(--pq-fg); border: 1px solid #3a3a46; }
+.pq-dlg-title { margin: 0 0 2px; font-size: 13.5px; }
+.pq-dlg-desc { margin: 0 0 6px; color: var(--pq-mut); font-size: 11.5px; line-height: 1.45; }
+.pq-dlg-list { margin: 0 0 8px; padding: 0; list-style: none; max-height: 132px; overflow: auto; display: flex; flex-direction: column; gap: 4px; }
+.pq-dlg-item { display: flex; flex-direction: column; gap: 1px; padding: 4px 8px; border-radius: 8px; background: #111115; }
+.pq-dlg-who { color: var(--pq-mut); font-size: 10.5px; }
+.pq-dlg-cmd { color: #d9d9e0; font: 11.5px/1.4 ui-monospace, "Cascadia Mono", Consolas, monospace; overflow-wrap: anywhere; }
+
+.pq-notice { padding: 6px 10px; border-radius: 10px; background: var(--pq-info-bg); color: var(--pq-info-fg); font-size: 12px; }
+.pq-notice-bad { background: var(--pq-danger-bg); color: var(--pq-danger-fg); }
+
+/* ---- bàn phím: vòng focus thấy được ---- */
+.pq-navbtn:focus-visible, .pq-link:focus-visible, .pq-always-btn:focus-visible, .pq-opt input:focus-visible, .pq-all:focus-visible, .pq-denyall:focus-visible,
+.pq-cancel:focus-visible, .pq-confirm:focus-visible { outline: 2px solid var(--pq-focus); outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) { .pq-navbtn, .pq-link { transition: none; } }
+@media (prefers-contrast: more) { .pq-danger, .pq-dialog { border: 2px solid currentColor; } }
