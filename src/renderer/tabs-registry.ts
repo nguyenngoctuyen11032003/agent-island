@@ -48,7 +48,7 @@ export function buildTabs(list: readonly IslandTabDef[], report: (m: string) => 
 }
 
 /** Tab island của các tính năng. File CHUNG: chỉ Phase 0 / người tích hợp sửa. */
-export const ISLAND_TABS: readonly IslandTabDef[] = buildTabs([...calendar, ...controls, ...notifications, ...inbox, ...today]);
+export const ISLAND_TABS: readonly IslandTabDef[] = buildTabs([...calendar, ...controls, ...notifications, ...inbox, ...study, ...today]);
 
 export function findTab(id: string): IslandTabDef | undefined {
   return ISLAND_TABS.find((x) => x.id === id);
