@@ -146,3 +146,10 @@ Không có IPC trùng kênh, preload/global.d.ts khớp 36 namespace, tab không
 - Khóa i18n mồ côi (cao): `askPh nowPlaying tapToTalk voiceDownload noVietVoice` (i18n.ts), `notChecked`, `islandAvailable`, `loadingAria`, `alwaysDangerNone`, `kSelect`, `placeGroup`, `repeatDaily`, `repeatWeekdays`, `phoneTitle`, `phoneDanger`, `scope_command`, `exp_session`, `devLoading`.
 - CSS class mồ côi (vừa): nhóm `wz-*` của wizard cũ trong settings.css; `ai-hist*`, `gauge*`, `pill-dnd`… trong island.css.
 - NOTES: giữ báo cáo cuối/hợp đồng; chuyển lịch sử (report-M0..M9, *-plan, prompt-ra-soat…) sang docs/archive; tham chiếu hỏng tới game-compat.md, notification-capture.md, redact-eval.md, x-spec.md; số liệu test mâu thuẫn giữa final-report/hardening-report/audit-baseline.
+
+---
+## Trạng thái sửa lỗi (cập nhật sau lượt P0–P1)
+Đã sửa, có test: A6-01, A6-02 (P0); A6-03, A6-04, A5-01, A5-02, A5-03, A5-07, A4-01, A4-02, A4-03, A3-01, A3-02, A2-01 (một phần: danh sách đóng ở preload; kiểm `senderFrame` ở main chưa làm), A10-02, A8-01, A8-02, A8-03, A8-04, A1-03, A1-04, A1-09, A7-03.
+Đính chính: A10-01 là báo cáo sai.
+Hoãn có chủ đích: A1-01 (nối `IslandFrame`/FLIP đổi cấu trúc DOM, cần cổng ảnh chụp — làm riêng), A7-01 (chuyển cả bảng `--is-c-*` sang `--ai-*` — làm riêng, cần ảnh chụp trước/sau).
+Kiểm chứng: `npm run typecheck` sạch; `npx vitest run` toàn bộ: 448 file đạt, 2 bỏ qua; 8075 test đạt, 11 bỏ qua; `npm run build` thành công.
