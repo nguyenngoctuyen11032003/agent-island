@@ -225,6 +225,8 @@ async function boot() {
   });
   syncBackground();
 
+  // M9: Live Activity API (cổng mặc định TẮT). Phải nối TRƯỚC khi module `liveactivity` start (đường dẫn, kho bí mật, connector).
+  laWire = wireLiveActivity();
   await mods.host.sync(ctx.settings.modules);
 
   // Quét định kỳ gom vào một bộ lập lịch (app/schedule.ts): PID, stale, transcript, app desktop; hết hạn DND; phiên Codex chết.
@@ -248,9 +250,7 @@ async function boot() {
   registerSettingsIpc();
   registerShelfIpc();
   registerLauncherIpc();
-  const la = wireLiveActivity(); // M9: Live Activity API (cổng mặc định TẮT)
-  laWire = la;
-  la.handleArgv(process.argv);
+  laWire?.handleArgv(process.argv);
   wireTools(); // M8: nối Launcher/ghi chú/việc/nhắc (cấu hình phải sẵn trước khi feature đăng ký)
   ctx.featureStatus = await registerFeatures(FEATURES, {
     ipc: ipcMain, settings: () => ctx.settings, host: mods.host, log,
