@@ -1,40 +1,67 @@
 import { useContext } from "react";
 import type { CalItem } from "../../core/calendar-model";
+import type { ActiveReminder, SnoozeChoice } from "../../core/calendar-types";
 import { LangContext, useT } from "../i18n";
 import { Icon } from "../icons";
-import { SERVICE_LABEL, minutesUntil, rangeOf } from "./format";
+import { SERVICE_LABEL, minutesUntil, timeOf } from "./format";
+import { useTc } from "./i18n";
+import { stageKey, type EventEntry } from "./m3-model";
+import { SnoozeMenu } from "./SnoozeMenu";
+
+/** Dữ liệu tối thiểu của thẻ nổi bật: lấy được từ CalItem (tab Lịch) hoặc TimelineEntry (tab Hôm nay). */
+export interface NowEvent { key: string; title: string; start: number; end: number; color: string; sub?: string; joinable: boolean }
+
+export const nowEventOf = (x: CalItem): NowEvent => ({ key: x.key, title: x.title, start: x.start, end: x.end, color: x.color, sub: x.join ? SERVICE_LABEL[x.join.service] : x.location, joinable: !!x.join });
+/** `item` (nếu có trong state.items) cho biết dịch vụ họp và địa điểm; entry chỉ biết có link hay không. */
+export const nowEventOfEntry = (e: EventEntry, item?: CalItem): NowEvent => ({
+  key: e.key, title: e.title, start: e.at, end: e.end, color: e.color, sub: item ? (item.join ? SERVICE_LABEL[item.join.service] : item.location) : undefined, joinable: e.join,
+});
 
 /**
- * Thẻ nổi bật: buổi đang diễn ra (thanh tiến độ thời gian) hoặc buổi sắp bắt đầu đang được nhắc (đếm ngược + Bỏ qua).
- * Nút Tham gia luôn là hành động chính.
+ * Thẻ nổi bật: buổi đang diễn ra (thanh tiến độ thời gian) hoặc buổi sắp bắt đầu đang được nhắc (đếm ngược).
+ * Nút Tham gia luôn là hành động chính. M3: chip giai đoạn nhắc, Hoãn (1/5/10 phút/khi rảnh), "Tôi không họp", cảnh báo trùng giờ;
+ * mọi phần M3 chỉ hiện khi cha truyền dữ liệu/hàm tương ứng (state bản cũ vẫn dựng như trước).
  */
-export function NowCard({ x, now, reminding, onJoin, onDismiss }: {
-  x: CalItem; now: number; reminding: boolean; onJoin(key: string): void; onDismiss(key: string): void;
+export function NowCard({ x, now, reminding, onJoin, onDismiss, reminder, onSnooze, onNotMeeting, conflicts }: {
+  x: NowEvent; now: number; reminding: boolean; onJoin(key: string): void; onDismiss(key: string): void;
+  reminder?: ActiveReminder; onSnooze?(choice: SnoozeChoice): void; onNotMeeting?(): void; conflicts?: readonly string[];
 }) {
   const t = useT();
+  const { t: tc } = useTc();
   const lang = useContext(LangContext);
   const live = x.start <= now && now < x.end;
   const pct = live ? Math.min(100, ((now - x.start) / Math.max(1, x.end - x.start)) * 100) : 0;
   const title = x.title || t("calendar.untitled");
-  const sub = x.join ? SERVICE_LABEL[x.join.service] : x.location;
   const mins = live ? minutesUntil(x.end, now) : minutesUntil(x.start, now);
   const lead = live ? t("calendar.now") : `${t("calendar.startsIn")} ${mins} ${t("calendar.min")}`;
+  const chips: string[] = [];
+  if (reminder) {
+    chips.push(tc(stageKey(reminder.stage)));
+    if (reminder.presence === "hold") chips.push(tc("chipHold"));
+    if (reminder.breaksQuiet) chips.push(tc("chipBreaksQuiet"));
+    if (reminder.travelMin > 0) chips.push(tc("chipTravel", { n: reminder.travelMin }));
+  }
+  const clash = (conflicts ?? []).map((c) => c || tc("untitled")).join(", ");
   return (
     <section className={`cal-now${live ? " is-live" : " is-soon"}`} style={{ ["--cal-c" as string]: x.color }} aria-live="polite" aria-label={lead}>
       <div className="cal-now-top">
         <span className="cal-now-lead">{live && <span className="cal-pulse" aria-hidden="true" />}{lead}</span>
-        <span className="cal-now-time">{rangeOf(x, lang)}</span>
+        <span className="cal-now-time">{`${timeOf(x.start, lang)} – ${timeOf(x.end, lang)}`}</span>
       </div>
       <div className="cal-now-title" title={title}>{title}</div>
-      {sub && <div className="cal-now-sub" title={sub}>{sub}</div>}
+      {x.sub && <div className="cal-now-sub" title={x.sub}>{x.sub}</div>}
+      {chips.length > 0 && <ul className="cal-chips" aria-label={tc("reminderState")}>{chips.map((c) => <li key={c} className="cal-chip">{c}</li>)}</ul>}
+      {clash && <p className="cal-now-clash"><Icon name="warn" size={12} />{tc("conflictWith", { name: clash })}</p>}
       {live && (
         <div className="cal-progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)} aria-valuetext={`${mins} ${t("calendar.min")} ${t("calendar.left")}`}>
           <i style={{ transform: `scaleX(${pct / 100})` }} />
         </div>
       )}
       <div className="cal-now-acts">
-        {x.join && <button className="btn primary small" onClick={() => onJoin(x.key)}><Icon name="camera" size={13} />{t("calendar.join")}</button>}
+        {x.joinable && <button className="btn primary small" onClick={() => onJoin(x.key)}><Icon name="camera" size={13} />{t("calendar.join")}</button>}
+        {onSnooze && <SnoozeMenu onPick={onSnooze} />}
         {reminding && <button className="btn small" onClick={() => onDismiss(x.key)}>{t("calendar.dismiss")}</button>}
+        {onNotMeeting && <button className="btn small" onClick={onNotMeeting}>{tc("notMeeting")}</button>}
       </div>
     </section>
   );

@@ -1,7 +1,15 @@
 import { useContext, useMemo, useState } from "react";
 import { dayBuckets, type CalItem } from "../core/calendar-model";
+import { createActions, type ToastKey } from "./calendar/actions";
+import { calendarClient } from "./calendar/client";
+import { ConflictList } from "./calendar/ConflictList";
 import { EventRow } from "./calendar/EventRow";
-import { NowCard } from "./calendar/NowCard";
+import { useTc } from "./calendar/i18n";
+import { conflictLines, conflictPartners, conflictsSoon, mergeM3State, notMeetingTarget, reminderFor } from "./calendar/m3-model";
+import { MissedCards } from "./calendar/MissedCards";
+import { NowCard, nowEventOf } from "./calendar/NowCard";
+import { Empty, Skeleton } from "./calendar/Placeholders";
+import { TzBanner } from "./calendar/TzBanner";
 import { dayLabel, timeOf } from "./calendar/format";
 import { useCalendar } from "./calendar/useCalendar";
 import { LangContext, useT } from "./i18n";
@@ -16,10 +24,11 @@ export function CalendarTab({ now, setToast, snap }: IslandTabProps) {
   const { state, failed, reload } = useCalendar();
   const [open, setOpen] = useState<string | null>(null);
   const cal = api("calendar");
+  const { t: tc } = useTc();
+  const actions = useMemo(() => createActions(calendarClient, { toast: (k: ToastKey) => setToast(tc(k)), reload }), [setToast, tc, reload]);
 
-  const joinFailed = () => setToast(t("calendar.joinFailed"));
-  const join = (key: string) => { void cal.join(key).then((ok) => { if (!ok) joinFailed(); }, joinFailed); };
-  const dismiss = (key: string) => { void cal.dismiss(key).catch(() => {}); };
+  const join = (key: string) => { void actions.join(key); };
+  const dismiss = (key: string) => { void actions.dismiss(key); };
   const refresh = () => { void cal.refresh().catch(() => setToast(t("calendar.errorLoad"))); };
   const names = useMemo(() => new Map(state?.calendars.map((c) => [c.id, c.name]) ?? []), [state]);
   const buckets = useMemo(() => dayBuckets(state?.items ?? [], now), [state, now]);
@@ -40,6 +49,10 @@ export function CalendarTab({ now, setToast, snap }: IslandTabProps) {
   const meeting = state.meetingKey ? state.items.find((x) => x.key === state.meetingKey) : undefined;
   const soon = state.items.find((x) => reminding.has(x.key) && x.key !== meeting?.key);
   const hero = meeting ?? soon;
+  const m3 = mergeM3State(state, {});
+  const heroReminding = !!hero && reminding.has(hero.key);
+  const lines = conflictLines(m3.conflicts, state.items);
+  const soonIds = new Set(conflictLines(conflictsSoon(m3.conflicts, now), state.items).map((l) => l.id));
   const moduleOff = snap.settings.modules.calendar !== true;
   const list = (items: CalItem[]) => (
     <ul className="cal-list">
@@ -73,9 +86,18 @@ export function CalendarTab({ now, setToast, snap }: IslandTabProps) {
         </div>
       )}
 
+      {m3.tz && <TzBanner change={m3.tz} onDismiss={() => void actions.dismissTz()} />}
+      <MissedCards items={m3.missed} onJoin={join} onDismiss={(k) => void actions.dismissMissed(k)} />
+
       {firstLoad ? <Skeleton label={t("calendar.loading")} /> : (
         <>
-          {hero && <NowCard x={hero} now={now} reminding={reminding.has(hero.key)} onJoin={join} onDismiss={dismiss} />}
+          {hero && (
+            <NowCard x={nowEventOf(hero)} now={now} reminding={heroReminding} onJoin={join} onDismiss={dismiss}
+              reminder={reminderFor(state, hero.key)} conflicts={conflictPartners(hero.key, m3.conflicts, state.items)}
+              onSnooze={heroReminding ? (c) => void actions.snooze(hero.key, c) : undefined}
+              onNotMeeting={notMeetingTarget(state) === hero.key ? () => void actions.notMeeting(hero.key) : undefined} />
+          )}
+          <ConflictList lines={lines} soon={soonIds} />
           <section className="cal-day" aria-label={t("calendar.today")}>
             {buckets.today.length ? list(buckets.today) : <p className="cal-none">{t("calendar.emptyToday")}</p>}
           </section>
@@ -85,25 +107,6 @@ export function CalendarTab({ now, setToast, snap }: IslandTabProps) {
           </section>
         </>
       )}
-    </div>
-  );
-}
-
-function Empty({ icon, tone, title, hint, action }: { icon: string; tone?: "warn"; title: string; hint?: string; action?: React.ReactNode }) {
-  return (
-    <div className="cal-empty" role="status">
-      <span className={`gicon${tone ? ` ${tone}` : ""}`} aria-hidden="true"><Icon name={icon} size={18} /></span>
-      <p className="cal-empty-title">{title}</p>
-      {hint && <p className="cal-empty-hint">{hint}</p>}
-      {action}
-    </div>
-  );
-}
-
-function Skeleton({ label }: { label: string }) {
-  return (
-    <div className="cal-skel" role="status" aria-busy="true" aria-label={label}>
-      {[0, 1, 2].map((i) => <div key={i} className="cal-skel-row"><i /><i /></div>)}
     </div>
   );
 }
