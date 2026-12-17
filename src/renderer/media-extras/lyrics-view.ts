@@ -48,3 +48,20 @@ export function viewOf(hasTrack: boolean, r: { status: string; lines?: LrcLine[]
     default: return { kind: "message", key: "error", retry: true };
   }
 }
+
+/** Sự kiện cửa sổ: người dùng vừa lưu lệch lời cho một bài. Main áp lệch lúc trả lời, nên khung lời phải tải lại. */
+export const LYRICS_OFFSET_EVENT = "ai:lyrics-offset";
+type Bus = Pick<EventTarget, "addEventListener" | "removeEventListener" | "dispatchEvent">;
+const defaultBus = (): Bus | undefined => (typeof window === "undefined" ? undefined : window);
+
+export function emitLyricsOffset(key: string, ms: number, bus: Bus | undefined = defaultBus()): void {
+  bus?.dispatchEvent(new CustomEvent(LYRICS_OFFSET_EVENT, { detail: { key, ms } }));
+}
+
+/** Đăng ký nghe; trả hàm hủy. */
+export function listenLyricsOffset(cb: (key: string, ms: number) => void, bus: Bus | undefined = defaultBus()): () => void {
+  if (!bus) return () => {};
+  const on = (e: Event) => { const d = (e as CustomEvent<{ key: string; ms: number }>).detail; if (d) cb(d.key, d.ms); };
+  bus.addEventListener(LYRICS_OFFSET_EVENT, on);
+  return () => bus.removeEventListener(LYRICS_OFFSET_EVENT, on);
+}
