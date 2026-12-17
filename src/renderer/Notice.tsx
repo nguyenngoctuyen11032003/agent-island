@@ -150,15 +150,17 @@ export function PermCard({ perm, defaults, onDecide }: PermCardProps) {
 export function AgentNotice({ session, now, perms, onOpen, sessions, defaults }: { session: SessionView; now: number; perms: PermissionView[]; onOpen(): void; sessions?: SessionView[]; defaults?: Partial<AlwaysChoice> }) {
   const t = useT();
   const perm = perms[0];
+  // Tiêu đề đi theo yêu cầu đầu hàng đợi (cũ nhất), cùng thẻ hàng đợi bên dưới; không phải phiên vừa có động tĩnh mới nhất.
+  const head = (perm && sessions?.find((x) => x.id === perm.sessionId)) || session;
   return (
-    <div className={`notice ${session.state === "waiting" ? "waiting" : "done"}`} onClick={onOpen}>
+    <div className={`notice ${head.state === "waiting" ? "waiting" : "done"}`} onClick={onOpen}>
       <div className="notice-row">
-        <StateIcon state={session.state} size={18} />
+        <StateIcon state={head.state} size={18} />
         <div className="grow">
-          <div className="title">{session.displayName} <span className="src">{SOURCE_LABEL[session.source]}</span></div>
-          <div className="sub">{perm ? `${perm.tool}: ${perm.target}` : actionText(session, now, t)}</div>
+          <div className="title">{head.displayName} <span className="src">{SOURCE_LABEL[head.source]}</span></div>
+          <div className="sub">{perm ? `${perm.tool}: ${perm.target}` : actionText(head, now, t)}</div>
         </div>
-        <span className="time">{elapsed(session, now)}</span>
+        <span className="time">{elapsed(head, now)}</span>
       </div>
       {/* Từ 2 yêu cầu: hàng đợi có "1/3", điều hướng, duyệt hàng loạt có xác nhận; yêu cầu cũ nhất không bị chôn. */}
       {perms.length >= 2 ? <PermQueue perms={perms} sessions={sessions ?? [session]} defaults={defaults ?? {}} now={now} {...windowActions()} /> : perm && <PermCard perm={perm} defaults={defaults} />}

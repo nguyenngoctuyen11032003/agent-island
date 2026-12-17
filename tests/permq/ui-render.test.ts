@@ -239,3 +239,17 @@ describe("các phần nhỏ", () => {
     expect(renderToStaticMarkup(h(PermMetaView, { perm: p(), t: makeTq("vi") }))).toBe("");
   });
 });
+
+describe("AgentNotice: tiêu đề đi theo yêu cầu đầu hàng đợi", () => {
+  it("phiên vừa có động tĩnh khác với phiên của yêu cầu cũ nhất: tiêu đề vẫn là phiên của yêu cầu đầu hàng đợi", async () => {
+    const { AgentNotice } = await import("../../src/renderer/Notice");
+    const sA = { id: "s1", displayName: "Dự án A", state: "waiting", source: "claude", startedAt: 0, lastEventAt: 0 } as unknown as SessionView;
+    const sB = { id: "s2", displayName: "Dự án B", state: "waiting", source: "claude", startedAt: 0, lastEventAt: 0 } as unknown as SessionView;
+    const q = [p({ sessionId: "s1", createdAt: 1, target: "npm test" }), p({ sessionId: "s2", createdAt: 2, target: "git status" })];
+    const html = inLang("vi", h(AgentNotice, { session: sB, now: NOW, perms: q, onOpen: noop, sessions: [sA, sB], defaults: {} }));
+    const title = /<div class="title">([^<]*)/.exec(html)?.[1] ?? "";
+    expect(title).toContain("Dự án A");
+    expect(title).not.toContain("Dự án B");
+    expect(html).toContain("Bash: npm test");
+  });
+});
