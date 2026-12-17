@@ -1,5 +1,6 @@
 // Độ tương phản WCAG cho giao diện tô theo màu bìa (M5-ui). Hàm thuần, không phụ thuộc DOM.
-// DỰ PHÒNG: khi src/core/art-contrast.ts (agent media) có trên main, người tích hợp đổi import của MediaTab.tsx sang bản core (xem NOTES/ent-ui.md).
+// M7: toán tương phản đi qua src/core/art-contrast.ts (đã nối vào thẻ nhạc); file này giữ phần đọc màu CSS và bảng màu theo bìa.
+import { contrastRatio as coreContrast, ensureContrast as coreEnsure, relativeLuminance } from "../../core/art-contrast";
 import { WCAG_AA_LARGE, WCAG_AA_NORMAL } from "../../core/ent-types";
 
 export interface RGB { r: number; g: number; b: number }
@@ -37,40 +38,26 @@ export function rgbToHsl({ r, g, b }: RGB): [number, number, number] {
 
 export const toHex = ({ r, g, b }: RGB): string => `#${[r, g, b].map((v) => clamp(Math.round(v), 0, 255).toString(16).padStart(2, "0")).join("")}`;
 
-/** Độ sáng tương đối theo WCAG 2.x (0 đen … 1 trắng). */
-export function luminance({ r, g, b }: RGB): number {
-  const f = (v: number) => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
-  return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
-}
+/** Độ sáng tương đối theo WCAG 2.x (0 đen … 1 trắng). Tính bằng lõi `core/art-contrast` (một công thức duy nhất cho cả app). */
+export function luminance({ r, g, b }: RGB): number { return relativeLuminance([r, g, b]); }
 
 /** Tỉ lệ tương phản 1..21. Màu không đọc được → 1 (coi như không đạt). */
 export function contrastRatio(a: string | RGB, b: string | RGB): number {
   const x = typeof a === "string" ? parseColor(a) : a, y = typeof b === "string" ? parseColor(b) : b;
   if (!x || !y) return 1;
-  const la = luminance(x), lb = luminance(y);
-  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+  return coreContrast([x.r, x.g, x.b], [y.r, y.g, y.b]);
 }
 
 /**
- * Trả về màu gần `fg` nhất (giữ sắc độ, chỉ đổi độ sáng) sao cho tương phản với `bg` ≥ `min`. Đã đạt thì giữ nguyên (dạng #rrggbb).
- * Không tìm được trong dải độ sáng thì dùng trắng/đen, cái nào tương phản hơn. Màu không đọc được → trắng hoặc đen theo nền.
+ * Trả về màu gần `fg` nhất (giữ sắc độ) sao cho tương phản với `bg` ≥ `min`. Đã đạt thì giữ nguyên (dạng #rrggbb).
+ * Phần tìm màu do lõi `core/art-contrast` làm (trộn tối thiểu về trắng/đen, nhị phân); renderer chỉ đổi chuỗi CSS (hsl/rgb/hex) sang hex.
+ * Màu không đọc được → trắng hoặc đen theo nền.
  */
 export function ensureContrast(fg: string, bg: string, min: number = WCAG_AA_NORMAL): string {
   const back = parseColor(bg) ?? { r: 0, g: 0, b: 0 };
   const front = parseColor(fg);
-  const lightBg = luminance(back) > 0.179;
-  const fallback = () => (contrastRatio("#ffffff", back) >= contrastRatio("#000000", back) ? "#ffffff" : "#000000");
-  if (!front) return fallback();
-  if (contrastRatio(front, back) >= min) return toHex(front);
-  const [h, s, l] = rgbToHsl(front);
-  const dir = lightBg ? -1 : 1;
-  for (let step = 1; step <= 100; step++) {
-    const nl = l + dir * step * 0.01;
-    if (nl < 0 || nl > 1) break;
-    const c = hslToRgb(h, s, nl);
-    if (contrastRatio(c, back) >= min) return toHex(c);
-  }
-  return fallback();
+  if (!front) return contrastRatio("#ffffff", back) >= contrastRatio("#000000", back) ? "#ffffff" : "#000000";
+  return coreEnsure(toHex(front), toHex(back), min);
 }
 
 /** Màu bìa như `ArtColor` của art.ts (chỉ cần accent/deep, dạng chuỗi CSS). */

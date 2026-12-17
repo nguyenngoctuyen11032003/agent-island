@@ -46,7 +46,7 @@ export function ProgressChipsView({ chips, variant = "full", max, onDismiss, onO
             </div>
             {v.indeterminate
               ? <span className="ent-bar ind" role="progressbar" aria-label={v.name} aria-valuetext={t("chipUnknown")}><i /></span>
-              : <span className="ent-bar" role="progressbar" aria-label={v.name} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(v.pct ?? 0)}><i style={{ width: `${v.pct ?? 0}%` }} /></span>}
+              : <span className="ent-bar" role="progressbar" aria-label={v.name} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(v.pct ?? 0)}><i style={{ transform: `scaleX(${Math.min(100, Math.max(0, v.pct ?? 0)) / 100})` }} /></span>}
             {full && meta && <div className="ent-chip-m">{meta}</div>}
           </div>
         );
