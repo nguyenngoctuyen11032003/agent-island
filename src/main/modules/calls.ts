@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import type { MainModule, ModuleContext, ModuleHost } from "./host";
-import { ecoMs } from "../power";
+import { isPowerSaving, isSystemPaused, onSystemPause } from "../power";
+import { callsIntervalMs } from "../../core/poll-pace";
 
 /**
  * Phát hiện đang dùng mic/camera qua registry của Windows (CapabilityAccessManager\ConsentStore).
@@ -41,17 +42,15 @@ const query = (cap: string) => new Promise<string>((res) => execFile("reg.exe", 
 
 export function createCalls(host: ModuleHost): MainModule {
   let timer: NodeJS.Timeout | undefined;
+  let offPause: (() => void) | undefined;
+  let stopFlag: (() => void) | undefined;
   return {
     id: "calls",
     requiredPermissions: ["Không cần quyền: chỉ đọc trạng thái mic/camera đang được ứng dụng khác dùng"],
     start(ctx: ModuleContext) {
       if (process.platform !== "win32") throw new Error("Cuộc gọi: mới hỗ trợ Windows (macOS: TODO)");
-      let tickAt = 0;
-      const tick = host.guard("calls", async () => {
-        // Tiết kiệm pin: đọc registry 15 s/lần thay vì 5 s.
-        const now = Date.now();
-        if (now - tickAt < ecoMs(5000) - 500) return;
-        tickAt = now;
+      let alive = true;
+      const run = host.guard("calls", async () => {
         const [m, c] = await Promise.all([query("microphone"), query("webcam")]);
         const self = process.execPath;
         const apps = [...parseConsent(m, "mic", self), ...parseConsent(c, "cam", self)];
@@ -63,9 +62,19 @@ export function createCalls(host: ModuleHost): MainModule {
         ctx.emit({ key: "incall", priority: 3, persistent: true, createdAt: since, summary: { icon: cam ? "camera" : "mic", text: names ? `${cam ? "Camera" : "Mic"}: ${names}` : "Đang dùng mic", tone: "danger", countdownTo: undefined }, data: { since, apps } });
         ctx.setDnd(true);
       });
-      timer = setInterval(tick, 5000);
-      void tick();
+      // Tự hẹn lượt kế: 10 s (tiết kiệm pin 30 s), dừng hẳn khi máy khóa/ngủ và chạy ngay khi mở khóa.
+      const schedule = () => {
+        if (timer) clearTimeout(timer);
+        timer = undefined;
+        if (!alive) return;
+        const ms = callsIntervalMs({ saving: isPowerSaving(), paused: isSystemPaused() });
+        if (ms === null) return;
+        timer = setTimeout(async () => { await run(); schedule(); }, ms);
+      };
+      offPause = onSystemPause((p) => { if (!p) { void run(); } schedule(); });
+      void run(); schedule();
+      stopFlag = () => { alive = false; };
     },
-    stop() { if (timer) clearInterval(timer); timer = undefined; },
+    stop() { stopFlag?.(); stopFlag = undefined; offPause?.(); offPause = undefined; if (timer) clearTimeout(timer); timer = undefined; },
   };
 }
