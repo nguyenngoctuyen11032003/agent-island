@@ -106,7 +106,7 @@ export function createPermEngine(deps: PermEngineDeps): PermEngine {
     while (remembered.size >= MAX_REMEMBER) remembered.delete(remembered.keys().next().value as string);
     const k = keyOf(r.sessionId, r.tool, detailOf(req.tool, req.input));
     remembered.delete(k);
-    remembered.set(k, { req, project: r.project ?? lastDir(r.cwd), env: r.env, at: t, danger });
+    remembered.set(k, { req, project: r.project ?? lastDir(req.cwd), env: r.env, at: t, danger });
   }
 
   function record(e: RecordInput): void {
@@ -128,7 +128,7 @@ export function createPermEngine(deps: PermEngineDeps): PermEngine {
       if (decision.action === "allow") {
         if (decision.ruleId) deps.rules.touch(decision.ruleId);
         record({
-          sessionId: r.sessionId, agent: r.agent, project: r.project ?? lastDir(r.cwd), tool: r.tool, command: detailOf(req.tool, req.input),
+          sessionId: r.sessionId, agent: r.agent, project: r.project ?? lastDir(req.cwd), tool: r.tool, command: detailOf(req.tool, req.input),
           danger: decision.danger.categories, result: decision.by === "rule" ? "auto-rule" : "auto-safe", by: decision.by, ruleId: decision.ruleId, env: r.env,
         });
       }
