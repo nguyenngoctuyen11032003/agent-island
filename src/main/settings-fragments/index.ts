@@ -17,6 +17,7 @@ import media from "./media";
 import notifications from "./notifications";
 import peeks from "./peeks";
 import pairing from "./pairing";
+import priv from "./priv";
 import profiles from "./profiles";
 import type { SettingsFragment } from "./types";
 import { record } from "./validate";
@@ -24,7 +25,7 @@ import ui from "./ui";
 import updates from "./updates";
 
 /** Danh sách mảnh cài đặt. File CHUNG: chỉ Phase 0 / người tích hợp sửa. */
-export const FRAGMENTS: readonly SettingsFragment<object>[] = [assistant, codex, calendar, controls, peeks, notifications, media, updates, inbox, profiles, ent, agents, ui, pairing, lnc, focus, tasks, notes, clip, shelf, quick, la];
+export const FRAGMENTS: readonly SettingsFragment<object>[] = [assistant, codex, calendar, controls, peeks, notifications, media, updates, inbox, profiles, ent, agents, ui, pairing, lnc, focus, tasks, notes, clip, shelf, quick, la, priv];
 
 export type FeatureSettings = Record<string, object>;
 
