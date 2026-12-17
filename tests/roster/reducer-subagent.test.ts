@@ -270,3 +270,15 @@ describe("thuộc tính ngẫu nhiên (hạt giống cố định)", () => {
     }
   });
 });
+
+describe("mục timeline của subagent khi nó kết thúc không qua SubagentStop", () => {
+  it("hết hạn / đối chiếu đóng luôn mục timeline mở của subagent đó (không làm phiên kẹt 'còn mục mở')", () => {
+    const base = [ev("prompt", BASE), ev("subagent_start", BASE + 1, { agentId: "a" }), ev("tool_start", BASE + 2, { toolName: "Read", toolUseId: "x", agentId: "a" })];
+    const exp = tick(run(base), { now: BASE + 5 * 60 * 60_000, staleMs: 120_000, pidAlive: true });
+    expect(exp.subagents[0]!.endReason).toBe("expired");
+    expect(exp.timeline.some((t) => t.open)).toBe(false);
+    const rec = run([...base, ev("turn_stop", BASE + 20_000, { backgroundTasks: [] })]);
+    expect(rec.subagents[0]!.endReason).toBe("reconciled");
+    expect(rec.timeline.some((t) => t.open && t.agentId === "a")).toBe(false);
+  });
+});

@@ -372,6 +372,11 @@ function trimSubagents(s: Session) {
   s.subagents = s.subagents.filter((x) => !drop.has(x.id));
 }
 
+/** Đóng mục timeline còn mở của một subagent đã kết thúc (kẻo "còn mục mở" làm phiên không bao giờ stale). */
+function closeAgentItems(s: Session, agentId: string, ts: number) {
+  for (const t of s.timeline) if (t.open && t.agentId === agentId) { t.open = false; t.endTs = t.endTs ?? ts; }
+}
+
 /** Phiên kết thúc/chết: subagent còn mở thành "mồ côi" (không bao giờ tính là đang chạy). */
 function orphanSubagents(s: Session, ts: number) {
   for (const x of s.subagents) if (!x.endedAt) { x.endedAt = ts; x.endReason = "orphan"; x.currentAction = undefined; x.openTools = 0; x.waiting = undefined; }
@@ -386,6 +391,7 @@ function expireSubagents(s: Session, now: number): Session {
   for (const x of n.subagents) {
     if (!x.endedAt && now - (x.lastEventAt ?? x.startedAt) > ((x.openTools ?? 0) > 0 ? SUBAGENT_EXPIRE_TOOL_OPEN_MS : SUBAGENT_EXPIRE_MS)) {
       x.endedAt = x.lastEventAt ?? x.startedAt; x.endReason = "expired"; x.currentAction = undefined; x.openTools = 0; x.waiting = undefined;
+      closeAgentItems(n, x.id, x.endedAt);
     }
   }
   trimSubagents(n);
@@ -402,7 +408,7 @@ function reconcileSubagents(s: Session, e: AgentEvent) {
   for (const x of s.subagents) {
     const t = running.get(x.id);
     if (t) { if (t.description && !x.description) x.description = t.description; if (t.agentType && !x.type) x.type = t.agentType; continue; }
-    if (!x.endedAt && x.startedAt < e.ts - RECONCILE_GRACE_MS) { x.endedAt = e.ts; x.endReason = "reconciled"; x.currentAction = undefined; x.openTools = 0; x.waiting = undefined; }
+    if (!x.endedAt && x.startedAt < e.ts - RECONCILE_GRACE_MS) { x.endedAt = e.ts; x.endReason = "reconciled"; x.currentAction = undefined; x.openTools = 0; x.waiting = undefined; closeAgentItems(s, x.id, e.ts); }
   }
   for (const t of running.values()) {
     if (s.subagents.some((x) => x.id === t.id)) continue;
