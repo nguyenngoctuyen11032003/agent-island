@@ -5,7 +5,7 @@ import { useTe } from "./agents/i18n";
 import { TurnSummaryLineView } from "./agents/TurnSummaryLine";
 import { actionText, duration, elapsed, SOURCE_LABEL, tokens } from "./format";
 import { useT } from "./i18n";
-import { FocusIcon, StateIcon } from "./icons";
+import { FocusIcon, Icon, StateIcon } from "./icons";
 
 /** `summary`: tóm tắt lượt vừa xong (M6, chỉ điều có thật); `banner`: cảnh báo của phiên này (InsightBannerView do AgentsTab dựng). */
 export function Timeline({ s, now, onFocus, summary, banner }: { s: SessionView; now: number; onFocus(e: React.MouseEvent): void; summary?: TurnSummary; banner?: ReactNode }) {
@@ -40,7 +40,7 @@ export function Timeline({ s, now, onFocus, summary, banner }: { s: SessionView;
             <li key={it.id} className={`step ${it.kind} ${it.ok === false ? "fail" : ""}`} style={{ paddingLeft: 8 + it.depth * 18 }}>
               <span className="dot" />
               <span className="label" title={it.label}>{it.label}</span>
-              {it.link && <button className="step-open" title={it.link} aria-label="open" onClick={(e) => { e.stopPropagation(); void window.island.invoke("open:link", it.link); }}>↗</button>}
+              {it.link && <button className="step-open ax-step-open" title={it.link} aria-label={te("openLink")} onClick={(e) => { e.stopPropagation(); void window.island.invoke("open:link", it.link); }}><Icon name="link" size={13} /></button>}
               <span className="dur">{dur !== undefined ? duration(dur) : ""}{it.open ? " …" : ""}</span>
             </li>
           );
