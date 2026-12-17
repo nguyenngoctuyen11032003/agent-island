@@ -4,6 +4,7 @@ Số liệu dưới đây là **số đo thật** từ `REDACT_EVAL_PRINT=1 npx 
 
 ## Phương pháp
 - Bộ dữ liệu: `tests/redact/corpus/positive.json` (617 mẫu) và `negative.json` (353 mẫu), sinh bằng `tests/redact/corpus/generate.ts` (PRNG mulberry32, hạt `CORPUS_SEED = 20261218`; test kiểm "sinh lại = đúng bằng JSON đã lưu"). Ghi lại: `REDACT_CORPUS_WRITE=1 npx vitest run tests/redact/corpus.test.ts`.
+- Trong JSON và bảng nhà cung cấp, chuỗi khóa giả được chèn ký tự `¦` (mỗi 5 ký tự) để bộ quét bí mật của GitHub (push protection) không chặn nhầm; test bỏ `¦` khi nạp. Muốn xem khóa nguyên vẹn: đọc kết quả của `generate()`.
 - **Toàn bộ là dữ liệu giả** dựng bằng nối chuỗi/ngẫu nhiên có hạt, không có khóa/token/số thẻ/số tài khoản thật. Thẻ giả dùng đầu số mạng thẻ + chữ số kiểm Luhn tính ra; IBAN giả tính mod-97.
 - Mỗi mẫu dương có `secret` (đoạn phải biến mất sau `redact`) và nhãn `kind`; mẫu được tính là "phát hiện" khi `secret` KHÔNG còn trong đầu ra. Mỗi mẫu âm là câu "trông giống" bí mật (số điện thoại, mã đơn hàng, tiền, ngày, UUID/hash, số seri, số dài thường, văn xuôi, số gần từ khóa, IBAN/thẻ sai kiểm tra) mà **đầu ra phải đúng bằng đầu vào**.
 - Hai tầng mẫu dương: **standard** (biến thể thường gặp: nhiều tiền tố/độ dài/ngôn ngữ/dấu phân cách) và **hard** (cố tình khó: khóa bị chẻ, thẻ nhóm 2 số, mã chữ-số, tiếng Pháp…). Hard KHÔNG có mục tiêu; ghi ra để biết giới hạn.
