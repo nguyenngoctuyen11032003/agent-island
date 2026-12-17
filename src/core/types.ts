@@ -204,7 +204,7 @@ export interface PermissionView {
 /** Một mục trên kệ (tham chiếu tệp, không sao chép). */
 export interface ShelfItem { id: string; name: string; path: string; size: number; dir: boolean; addedAt: number; missing?: boolean }
 
-export interface IslandLayout { marginTop: number; floating: boolean; notchWidth: number }
+export interface IslandLayout { marginTop: number; floating: boolean; notchWidth: number; /** Island đứng đầu/giữa/cuối cửa sổ theo căn lề đã chọn (mặc định giữa). */ contentAlign?: "start" | "center" | "end" }
 
 export interface ModuleInfo { status: "off" | "running" | "error"; error?: string; busyMsPerMin: number; permissions: string[] }
 

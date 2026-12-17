@@ -149,6 +149,9 @@ html, body, #root { margin: 0; height: 100%; background: transparent; overflow: 
 body { font: var(--is-fs-13)/1.35 var(--ai-font); color: var(--fg); user-select: none; -webkit-font-smoothing: antialiased; }
 button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; }
 .stage { display: flex; justify-content: center; align-items: flex-start; height: 100%; }
+/* Căn lề đã chọn trong Cài đặt vị trí: island đứng sát đầu/cuối cửa sổ (cửa sổ đã đặt sát mép màn hình). */
+.stage[data-align="start"] { justify-content: flex-start; }
+.stage[data-align="end"] { justify-content: flex-end; }
 .island { background: var(--is-black); overflow: hidden; position: relative; box-shadow: 0 6px 24px var(--is-k45); }
 .content { position: absolute; inset: 0; }
 .grow { flex: 1; min-width: 0; }
