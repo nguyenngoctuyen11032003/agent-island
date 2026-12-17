@@ -706,6 +706,9 @@ const READ_TOOLS = new Set(["Read", "Grep", "Glob", "LS", "NotebookRead", "read_
 
 const str = (v: unknown): string | undefined => (typeof v === "string" ? v : undefined);
 
+/** Công cụ chạy lệnh shell (Claude: Bash/PowerShell; Codex/Gemini: shell, exec_command…). */
+export const isShellTool = (tool: string): boolean => SHELL_TOOLS.has(tool);
+
 /** Văn bản lệnh của công cụ shell (chuỗi, hoặc mảng argv của Codex). */
 export function shellCommandOf(input: Record<string, unknown>): string {
   const cmd = input.command ?? input.cmd;
