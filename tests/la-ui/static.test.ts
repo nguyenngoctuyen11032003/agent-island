@@ -112,8 +112,8 @@ describe("ranh giới vùng", () => {
       for (const m of code.matchAll(/from\s+["']\.\.\/\.\.\/core\/([\w-]+)["']/g)) expect(["m9-types", "types"], f).toContain(m[1]);
     }
   });
-  it("tab đăng ký một tab id live, không sửa tabs-registry (file chung)", () => {
+  it("tab live được đăng ký trong tabs-registry (người tích hợp nối)", () => {
     expect(read("src/renderer/tabs/live.tsx")).toContain('id: "live"');
-    expect(read("src/renderer/tabs-registry.ts")).not.toContain("tabs/live");
+    expect(read("src/renderer/tabs-registry.ts")).toContain("tabs/live");
   });
 });
