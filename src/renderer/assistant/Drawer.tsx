@@ -2,22 +2,24 @@ import { motion, useReducedMotion } from "motion/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ConversationSummary } from "../../core/chat-types";
 import { useT, type Lang } from "../i18n";
+import { EmptyState, ErrorState, Skeleton } from "../design";
 import { Icon } from "../icons";
+import { fmt } from "./hooks";
 import { cleanTitle, groupHistory } from "./history";
 
 const SPRING = { type: "spring" as const, stiffness: 520, damping: 42, mass: 0.9 };
 
-const ago = (ts: number, now: number, lang: Lang) => {
+const ago = (ts: number, now: number, lang: Lang, t: ReturnType<typeof useT>) => {
   const m = Math.round((now - ts) / 60000);
-  if (m < 1) return lang === "vi" ? "vừa xong" : "just now";
-  if (m < 60) return `${m} ${lang === "vi" ? "phút" : "min"}`;
-  if (m < 1440) return `${Math.round(m / 60)} ${lang === "vi" ? "giờ" : "h"}`;
+  if (m < 1) return t("assistant.agoNow");
+  if (m < 60) return fmt(t("assistant.agoMin"), { n: m });
+  if (m < 1440) return fmt(t("assistant.agoHour"), { n: Math.round(m / 60) });
   return new Date(ts).toLocaleDateString(lang === "vi" ? "vi-VN" : "en-US", { day: "numeric", month: "short" });
 };
 
 /** Ngăn kéo hội thoại: tìm (bỏ dấu), nhóm Hôm nay/Hôm qua/Cũ hơn, đổi tên tại chỗ, xóa (bấm hai lần), xóa tất cả. */
-export function Drawer({ list, currentId, lang, onOpen, onNew, onRename, onDelete, onDeleteAll, onClose, grab }: {
-  list: ConversationSummary[]; currentId: string | null; lang: Lang;
+export function Drawer({ list, status, onRetry, currentId, lang, onOpen, onNew, onRename, onDelete, onDeleteAll, onClose, grab }: {
+  list: ConversationSummary[]; status: "loading" | "ready" | "error"; onRetry(): void; currentId: string | null; lang: Lang;
   onOpen(id: string): void; onNew(): void; onRename(id: string, title: string): void; onDelete(id: string): void; onDeleteAll(): void; onClose(): void;
   grab(): void;
 }) {
@@ -58,7 +60,9 @@ export function Drawer({ list, currentId, lang, onOpen, onNew, onRename, onDelet
           <button type="button" className="ai-ib" onClick={onClose} title={t("assistant.closeHistory")} aria-label={t("assistant.closeHistory")}><Icon name="x" size={14} /></button>
         </div>
         <div className="aix-drawer-list">
-          {list.length === 0 && <div className="ai-muted">{t("assistant.noChats")}</div>}
+          {status === "loading" && list.length === 0 && <Skeleton rows={4} label={t("assistant.loadingChats")} />}
+          {status === "error" && list.length === 0 && <ErrorState title={t("assistant.chatsErr")} detail={t("assistant.chatsErrWhy")} fix={t("assistant.chatsErrFix")} retryLabel={t("assistant.act_retry")} onRetry={onRetry} />}
+          {status === "ready" && list.length === 0 && <EmptyState icon="chat" title={t("assistant.noChats")} hint={t("assistant.noChatsHint")} action={{ label: t("assistant.newChat"), onClick: onNew }} />}
           {list.length > 0 && groups.length === 0 && <div className="ai-muted">{t("assistant.noMatch")}</div>}
           {groups.map((g) => (
             <section key={g.id} aria-label={t(`assistant.${g.id}`)}>
@@ -72,7 +76,7 @@ export function Drawer({ list, currentId, lang, onOpen, onNew, onRename, onDelet
                   ) : (
                     <button type="button" className="aix-conv-main" onClick={() => onOpen(c.id)} aria-current={c.id === currentId ? "true" : undefined}>
                       <span className="aix-conv-t">{c.title}</span>
-                      <span className="aix-conv-s">{ago(c.updatedAt, now, lang)} · {c.count} {t("assistant.msgs")}</span>
+                      <span className="aix-conv-s">{ago(c.updatedAt, now, lang, t)} · {c.count} {t("assistant.msgs")}</span>
                     </button>
                   )}
                   {edit?.id !== c.id && (

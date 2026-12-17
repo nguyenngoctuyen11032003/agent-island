@@ -56,7 +56,7 @@ export function LiveView({ voice, phase, level, caption, canSpeak, ttsLoading, b
           </div>
           <div className="aix-live-dock">
             <button type="button" className={`ai-orb ${phase}`} style={{ ["--lv" as string]: String(1 + level * 0.5) }} onClick={onOrb} aria-label={stateText}><span /><span /><span /></button>
-            <div className="ai-state" aria-live="polite">{stateText}</div>
+            <div className="aix-live-state" aria-live="polite">{stateText}</div>
           </div>
         </>
       )}

@@ -14,12 +14,13 @@ import { useBargeIn } from "../useBargeIn";
 import { MicSession, type MicPrefs, useVoice } from "../voiceClient";
 import { prerollMs } from "../../core/preroll";
 import { pickAuto, type AutoPick } from "./auto-model";
+import { StreamAnnouncer } from "./announce";
 import { chatReducer, initialChat, lastUser, modelChangeIds, type ChatAct, type UiMessage } from "./chat-state";
 import { Composer, type ComposerHandle } from "./Composer";
 import { Drawer } from "./Drawer";
 import { Outgoing } from "./OutgoingRow";
 import { toChoice } from "./outgoing-model";
-import type { ErrorAction } from "./errors";
+import { LOGIN_CMD, type ErrorAction } from "./errors";
 import { fmt, useFrameBatch, useOnline, usePrefs, useProviders } from "./hooks";
 import { orbAction, routeProblem, routeTranscript, type MicMode } from "./live-mic";
 import { LiveView, type LivePhase, type VoiceStatus } from "./LiveView";
@@ -43,6 +44,7 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
   const [st, dispatch] = useReducer(chatReducer, initialChat);
   const push = useFrameBatch<ChatAct>((acts) => dispatch(acts.length === 1 ? acts[0]! : { type: "batch", acts }));
   const [list, setList] = useState<ConversationSummary[]>([]);
+  const [listStatus, setListStatus] = useState<"loading" | "ready" | "error">("loading");
   const [drawer, setDrawer] = useState(false);
   const [picker, setPicker] = useState(false);
   const [text, setText] = useState("");
@@ -139,15 +141,19 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
   const otherOf = useCallback((p: ProviderId): ProviderId | null => PROVIDER_IDS.find((x) => x !== p && prov.models.some((m) => m.provider === x) && usable(stateOf(x))) ?? null, [prov.models, stateOf]);
 
   /* ---------- tải ban đầu + sự kiện ---------- */
-  const refresh = useCallback(async () => setList(await io.list()), []);
+  const refresh = useCallback(async () => {
+    const l = await io.listChecked();
+    if (l === null) setListStatus("error"); else { setList(l); setListStatus("ready"); }
+  }, []);
   const refreshSoon = useRef<ReturnType<typeof setTimeout>>(undefined);
   const scheduleRefresh = useCallback(() => { clearTimeout(refreshSoon.current); refreshSoon.current = setTimeout(() => void refresh(), 150); }, [refresh]);
   useEffect(() => {
     let alive = true;
     void (async () => {
-      const l = await io.list();
+      const checked = await io.listChecked();
       if (!alive) return;
-      setList(l);
+      const l = checked ?? [];
+      setList(l); setListStatus(checked === null ? "error" : "ready");
       const s = await io.status();
       const id = s.busy && s.convId ? s.convId : !live$.current.convId && l[0] && Date.now() - l[0].updatedAt < 6 * 3600_000 ? l[0].id : null;
       if (!id || !alive) return;
@@ -209,6 +215,20 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
     if (live) setCaption((c) => ({ ...c, ai: plainForSpeech(vis) }));
     if (!m.streaming) { say(sp.chunker.flush()); sp.id = null; }
   }, [st.msgs, st.activeId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /* ---------- thông báo cho trình đọc màn hình: theo câu/đoạn (không đọc từng ký tự), lỗi thì khẩn ---------- */
+  const announcer = useRef(new StreamAnnouncer());
+  const [saidPolite, setSaidPolite] = useState("");
+  const [saidAssertive, setSaidAssertive] = useState("");
+  useEffect(() => {
+    const r = announcer.current.update(st.msgs.at(-1)?.role === "assistant" ? (st.msgs.at(-1) as UiMessage) : undefined);
+    if (r.polite.length) setSaidPolite((p) => (p ? p + " " : "") + r.polite.join(" "));
+    if (r.error) {
+      const code = r.error.errorCode ?? "failed", p = t(`models.${r.error.provider ?? curProvider}`);
+      setSaidAssertive(`${fmt(t(`assistant.err_${code}`), { p })} ${fmt(t(`assistant.hint_${code}`), { p, cmd: r.error.hint ?? LOGIN_CMD[r.error.provider ?? curProvider] })}`);
+    }
+  }, [st.msgs]);
+  useEffect(() => { if (st.status === "waiting") { setSaidPolite(""); setSaidAssertive(""); } }, [st.status]);
 
   /* ---------- cuộn ---------- */
   useLayoutEffect(() => { const el = threadRef.current; if (el && stick.current) el.scrollTop = el.scrollHeight; }, [st.msgs, drawer, live]);
@@ -491,13 +511,16 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
 
       {!online && <div className="banner warn aix-banner" role="status">{t("assistant.offline")}</div>}
       {legacyBanner && <div className="banner warn aix-banner">{legacyBanner}</div>}
-      <div className="aix-sr" aria-live="polite">{srStatus}</div>
+      <div className="aix-sr" role="status" aria-live="polite">{srStatus}</div>
+      {/* Câu trả lời đang stream: đọc theo câu/đoạn hoàn chỉnh (khung tin nhắn bên dưới aria-live="off"); lỗi: assertive. */}
+      <div className="aix-sr" aria-live="polite" aria-atomic="false">{saidPolite}</div>
+      <div className="aix-sr" role="alert" aria-live="assertive">{saidAssertive}</div>
 
       {live ? (
         <LiveView voice={voice} phase={phase} level={mic.level} caption={caption} canSpeak={speaker.current.available()} ttsLoading={tts.installing ? tts.progress?.pct ?? 0 : null} barge={barge} last={st.msgs.at(-1)} lang={lang}
           onOrb={orbTap} onEnd={() => setLive(false)} onDecide={(m, i, d) => h.onDecide(m as UiMessage, i, d)} />
       ) : (
-        <div className={`ai-thread aix-thread ${st.msgs.length ? "filled" : ""}`} ref={threadRef} onScroll={onScroll} role="log" aria-label={t("assistant.history")} aria-busy={busy}>
+        <div className={`ai-thread aix-thread ${st.msgs.length ? "filled" : ""}`} ref={threadRef} onScroll={onScroll} role="log" aria-live="off" tabIndex={0} aria-label={t("assistant.history")} aria-busy={busy}>
           {st.msgs.length === 0 ? (
             <div className="ai-hello">
               <AppLogo size={40} />
@@ -543,7 +566,7 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
 
       <AnimatePresence>
         {drawer && (
-          <Drawer list={list} currentId={st.convId} lang={lang} onOpen={(id) => void openConv(id)} onNew={newChat} onRename={(id, v) => void rename(id, v)}
+          <Drawer list={list} status={listStatus} onRetry={() => { setListStatus("loading"); void refresh(); }} currentId={st.convId} lang={lang} onOpen={(id) => void openConv(id)} onNew={newChat} onRename={(id, v) => void rename(id, v)}
             onDelete={(id) => void del(id)} onDeleteAll={() => void delAll()} onClose={() => { setDrawer(false); histBtn.current?.focus({ preventScroll: true }); }}
             grab={() => void window.island.invoke("island:keyboard", true)} />
         )}
