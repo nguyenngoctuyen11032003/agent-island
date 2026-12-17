@@ -36,3 +36,21 @@ export const isUnavailable = (e: unknown): boolean => /No handler registered/i.t
 
 /** Lệnh đăng nhập để người dùng tự chạy trong terminal (hiển thị, không tự chạy) — khớp LOGIN_HINT phía main. */
 export const LOGIN_CMD: Record<ProviderId, string> = { claude: "claude auth login", codex: "codex login" };
+
+/** Lệnh cài đặt (nếu CLI có lệnh cài chính thức; Claude cài bằng trình cài trên trang chủ nên không có lệnh). Khớp INSTALL_HINT phía main. */
+export const INSTALL_CMD: Partial<Record<ProviderId, string>> = { codex: "npm install -g @openai/codex" };
+
+export interface ErrorStep { key: "install" | "terminal" | "login" | "browser" | "recheck"; cmd?: string }
+/**
+ * Hướng dẫn TỪNG BƯỚC khi thiếu CLI / chưa đăng nhập (giao diện chỉ hiển thị và cho sao chép lệnh, không tự chạy).
+ * `loginCmd`: lệnh main gửi kèm lỗi (ưu tiên) hoặc LOGIN_CMD.
+ */
+export function errorSteps(code: UiErrorCode, provider: ProviderId, loginCmd?: string): ErrorStep[] {
+  const login = loginCmd || LOGIN_CMD[provider];
+  if (code === "not_installed") {
+    const install = INSTALL_CMD[provider];
+    return [{ key: "install", ...(install ? { cmd: install } : {}) }, { key: "login", cmd: login }, { key: "recheck" }];
+  }
+  if (code === "not_logged_in") return [{ key: "terminal" }, { key: "login", cmd: login }, { key: "browser" }, { key: "recheck" }];
+  return [];
+}

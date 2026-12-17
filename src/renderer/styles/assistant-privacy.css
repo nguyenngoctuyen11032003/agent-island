@@ -1,0 +1,51 @@
+/* CSS "assistant-privacy" — M6-assistant (xem OWNERSHIP.md). Hàng "Sẽ gửi: …" và các bước xử lý lỗi CLI.
+   Mọi lớp mới có tiền tố .asp-; chỉ dùng biến theme (--fg, --mut, --accent, --wait, --card) → đúng cả 6 theme.
+   Tương phản: chữ --fg / --mut (≥ 6,5:1 trên --card #131318), huy hiệu dùng --wait trên nền pha 14% (≥ 9:1). */
+
+.asp-out { display: flex; flex-direction: column; gap: 4px; padding: 0 2px; font-size: 11.5px; color: var(--fg); }
+.asp-sum { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 24px; padding: 2px 8px; border-radius: 10px; border: 1px solid transparent; background: transparent;
+  color: var(--mut); font: inherit; font-size: 11.5px; text-align: left; cursor: pointer; transition: background .12s ease-out, color .12s ease-out; }
+.asp-sum:hover, .asp-sum[aria-expanded="true"] { background: rgba(255,255,255,.06); color: var(--fg); }
+.asp-sum:focus-visible, .asp-check input:focus-visible, .asp-det summary:focus-visible, .asp-cmd button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.asp-ic { display: inline-grid; flex: none; color: var(--accent); }
+.asp-lbl { flex: none; font-weight: 600; color: var(--fg); }
+.asp-list { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.asp-badge { flex: none; padding: 1px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 600; color: var(--wait); background: color-mix(in srgb, var(--wait) 14%, #000); }
+.asp-chev { display: inline-grid; flex: none; color: var(--mut); transform: rotate(90deg); transition: transform .15s ease-out; }
+.asp-chev.up { transform: rotate(-90deg); }
+
+.asp-body { display: flex; flex-direction: column; gap: 8px; padding: 8px 10px; border-radius: 12px; background: rgba(255,255,255,.05); max-height: 190px; overflow-y: auto; scrollbar-width: thin; }
+.asp-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
+.asp-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+.asp-row.off .asp-name, .asp-row.off .asp-check > span { color: var(--mut); }
+.asp-check { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.asp-check.dis { cursor: not-allowed; color: var(--mut); }
+.asp-check input { width: 14px; height: 14px; margin: 0; accent-color: var(--accent); flex: none; }
+.asp-name { font-weight: 500; }
+.asp-meta { color: var(--mut); font-variant-numeric: tabular-nums; }
+.asp-red { color: var(--wait); font-size: 11px; }
+.asp-det { flex-basis: 100%; }
+.asp-det summary { width: max-content; color: var(--mut); cursor: pointer; border-radius: 5px; font-size: 11px; }
+.asp-det summary:hover, .asp-det[open] summary { color: var(--fg); }
+.asp-sample { margin: 4px 0 0; padding: 6px 8px; border-radius: 8px; background: rgba(0,0,0,.28); color: var(--fg); font: 11px/1.45 ui-monospace, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 90px; overflow: auto; user-select: text; }
+.asp-inbox { display: flex; flex-direction: column; gap: 5px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,.1); }
+.asp-inbox-t { font-weight: 600; }
+.asp-hint { color: var(--mut); line-height: 1.4; }
+.asp-foot { color: var(--mut); font-variant-numeric: tabular-nums; }
+
+/* Hướng dẫn từng bước khi thiếu CLI / chưa đăng nhập */
+.asp-steps { margin: 2px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 5px; color: var(--fg); line-height: 1.45; }
+.asp-steps li::marker { color: var(--mut); font-weight: 600; }
+.asp-cmd { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 3px; }
+.asp-cmd code { padding: 3px 8px; border-radius: 7px; background: rgba(0,0,0,.35); color: var(--fg); font: 11.5px ui-monospace, Consolas, monospace; user-select: text; overflow-wrap: anywhere; }
+
+@media (prefers-reduced-motion: reduce) { .asp-sum, .asp-chev { transition: none; } }
+.asp-sum:where(.stage.rm *), .asp-chev:where(.stage.rm *) { transition: none; }
+
+/* Khối "Quyền hạn thực sự của CLI" (Cài đặt › Trợ lý) */
+.asp-safe { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 12px; background: rgba(255,255,255,.05); }
+.asp-safe-t { margin: 0; font-size: 13px; font-weight: 600; color: var(--fg); }
+.asp-safe-row { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--fg); }
+.asp-safe-row.bad { color: var(--wait); }
+.asp-chip { display: inline-block; padding: 0 8px; border-radius: 999px; font-size: 10.5px; font-weight: 600; color: var(--fg); background: rgba(255,255,255,.1); }
+.asp-safe-row.bad .asp-chip { color: var(--wait); background: color-mix(in srgb, var(--wait) 14%, #000); }

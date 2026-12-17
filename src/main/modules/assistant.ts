@@ -4,9 +4,12 @@ import { join } from "node:path";
 import { extractActions } from "../../core/actions";
 import type { MessageUsage, ProviderId, StreamEvent } from "../../core/provider-types";
 import { ProviderError } from "../providers/errors";
+import { describeProviderSafety, type ProviderSafety } from "../providers/safety";
 import { defaultModel, initProviders, registry, assistantSettings, type SettingsLike } from "../providers/runtime";
 import { DATA_DIR } from "../paths";
 import { redact, shorten } from "../../core/redact";
+import { composeOutgoing, sanitizeForModel, type OutgoingPreview } from "../../core/prompt-guard";
+import { buildParts, describeSources, getInboxContextSource, inboxOptIn, type ContextChoice, type PartsEnv, type SourceInfo } from "../chat-context";
 import type { Session } from "../../core/types";
 import type { UpcomingEvent } from "../../core/calendar-model";
 import { calendar, getCalendarService } from "./calendar";
@@ -113,13 +116,14 @@ export function calendarContext(events: readonly UpcomingEvent[], now = new Date
 }
 
 export function buildRequest(model: string, history: ChatMsg[], question: string, agentData?: string) {
-  const last = agentData ? `${question}\n\n${agentData}` : question;
+  // Cùng một bộ lọc/ghép với khung Chat (composeOutgoing): câu hỏi, tin cũ và dữ liệu agent đều được che trước khi gửi.
+  const c = composeOutgoing({ question, past: history.map((m) => ({ role: m.role, content: m.content })), pastLimit: 10, pastMax: 6000, agents: agentData ? { text: agentData, wrapped: true } : null });
   return {
     model,
     max_tokens: 1024,
     stream: true,
     system: systemPrompt(),
-    messages: [...history.slice(-10).map((m) => ({ role: m.role, content: m.content })), { role: "user" as const, content: last }],
+    messages: c.messages,
     // Không có `tools`: luồng này không có quyền gọi công cụ có tác dụng phụ.
   };
 }
@@ -212,8 +216,10 @@ export async function runCli(o: CliOpts): Promise<{ text: string; tokens: number
 
 /** Ghép lịch sử thành một prompt văn bản (CLI chạy không lưu phiên). */
 export function cliPrompt(history: ChatMsg[], question: string, agentData?: string): string {
-  const past = history.slice(-8).map((m) => `${m.role === "user" ? "Người dùng" : "Trợ lý"}: ${m.content}`).join("\n");
-  return `${past ? `Cuộc trò chuyện trước đó:\n${past}\n\n` : ""}Người dùng: ${agentData ? `${question}\n\n${agentData}` : question}`;
+  const clean = (x: string) => sanitizeForModel(x).text;
+  const past = history.slice(-8).map((m) => `${m.role === "user" ? "Người dùng" : "Trợ lý"}: ${clean(m.content)}`).join("\n");
+  const q = clean(question);
+  return `${past ? `Cuộc trò chuyện trước đó:\n${past}\n\n` : ""}Người dùng: ${agentData ? `${q}\n\n${clean(agentData)}` : q}`;
 }
 
 export type Provider = "cli" | "api";
@@ -230,6 +236,8 @@ export interface ConverseOpts {
   model?: string;
   effort?: string;
   onEvent?(ev: StreamEvent): void;
+  /** Công tắc ngữ cảnh của người dùng cho lượt này (đã qua sanitizeChoice ở ChatController). */
+  context?: ContextChoice;
 }
 export interface ConverseResult {
   text: string;
@@ -281,7 +289,7 @@ export function createAssistant(emit: (ev: unknown) => void, getSessions: () => 
     if (usedToday.day !== day()) usedToday = { day: day(), tokens: 0 };
     if (st.assistantDailyTokens && usedToday.tokens >= st.assistantDailyTokens) return fail("Đã chạm giới hạn token hôm nay (đổi ở Cài đặt).");
     abort = new AbortController();
-    const question = redact(rawQuestion);
+    const question = sanitizeForModel(rawQuestion).text;
     const agentData = withAgents ? agentContext(getSessions()) : undefined;
     const onDelta = (text: string) => emit({ id, type: "delta", text });
     try {
@@ -305,8 +313,8 @@ export function createAssistant(emit: (ev: unknown) => void, getSessions: () => 
    * provider/model/effort do ChatController chọn (theo hội thoại hoặc mặc định trong features.assistant).
    * Kết nối "api" (API key riêng) vẫn chỉ dành cho Claude như trước.
    */
-  function calendarFor(st: AsstSettings, q: string): string {
-    if (st.modules?.calendar !== true || !CALENDAR_HINT.test(q)) return "";
+  function calendarFor(st: AsstSettings): string {
+    if (st.modules?.calendar !== true) return "";
     try {
       const events = calendar.getUpcoming(CAL_HOURS);
       // Chưa thêm lịch nào (hoặc đều tắt): không gửi "không có sự kiện" để trợ lý khỏi kết luận nhầm là người dùng rảnh.
@@ -315,16 +323,36 @@ export function createAssistant(emit: (ev: unknown) => void, getSessions: () => 
     } catch { return ""; }
   }
 
+  /** Môi trường dựng ngữ cảnh: dùng chung cho gửi thật (converse) và xem trước (preview) → không thể lệch nhau. */
+  function partsEnv(st: AsstSettings): PartsEnv {
+    return {
+      agentsEnabled: st.assistantWithAgents !== false,
+      agents: () => agentContext(getSessions()),
+      calendarEnabled: st.modules?.calendar === true,
+      calendar: () => calendarFor(st),
+      calendarHint: CALENDAR_HINT,
+      inboxOptIn: inboxOptIn(st),
+      inbox: getInboxContextSource(),
+    };
+  }
+
+  /**
+   * "Sẽ gửi: …" cho giao diện: đúng những gì converse() sẽ ghép (cùng buildParts + composeOutgoing), không chạy mô hình,
+   * không tốn token. Kênh IPC đề xuất: chat:preview (xem NOTES/agents-assistant.md).
+   */
+  function preview(o: { question: string; past?: Array<{ role: "user" | "assistant"; content: string }>; context?: ContextChoice }): OutgoingPreview & { sources: SourceInfo[] } {
+    const env = partsEnv(getSettings());
+    const c = composeOutgoing(buildParts(env, { question: o.question, past: o.past, choice: o.context }));
+    return { items: c.items, total: c.total, sources: describeSources(env, { question: o.question, choice: o.context }) };
+  }
+
   async function converse(o: ConverseOpts): Promise<ConverseResult> {
     const st = getSettings();
     const a = assistantSettings(st);
     if (usedToday.day !== day()) usedToday = { day: day(), tokens: 0 };
     if (st.assistantDailyTokens && usedToday.tokens >= st.assistantDailyTokens) throw new Error("Đã chạm giới hạn token hôm nay (đổi ở Cài đặt).");
-    // Kèm trạng thái các agent (dữ liệu, không phải chỉ dẫn) để trợ lý trả lời được "agent của tôi đang làm gì".
-    let question = st.assistantWithAgents !== false ? `${redact(o.question)}\n\n${agentContext(getSessions())}` : redact(o.question);
-    // Kèm lịch sắp tới khi module Lịch bật và câu hỏi có vẻ về lịch (chế độ riêng tư do module Lịch áp sẵn).
-    const cal = calendarFor(st, o.question);
-    if (cal) question += `\n\n${cal}`;
+    // MỘT nơi ghép lời nhắc (composeOutgoing): câu hỏi, tin cũ, trạng thái agent, lịch, hộp thư đã chọn đều qua sanitizeForModel.
+    const { messages } = composeOutgoing(buildParts(partsEnv(st), { question: o.question, past: o.past, choice: o.context }));
     const system = chatSystemPrompt({ web: st.assistantWeb, mode: o.mode, projects: o.projects });
     const provider: ProviderId = o.provider ?? a.provider;
     const effort = o.effort ?? (a.effort || undefined);
@@ -333,24 +361,26 @@ export function createAssistant(emit: (ev: unknown) => void, getSessions: () => 
       if (!key) throw new Error("Chưa có API key. Vào Cài đặt › Trợ lý để nhập, hoặc dùng kết nối CLI.");
       const model = o.model || st.assistantModel || (await models())[0]?.id || "";
       if (!model) throw new Error("Không lấy được danh sách model.");
-      const messages = [...o.past.slice(-CHAT_PAST).map((m) => ({ role: m.role, content: m.content.slice(0, CHAT_MSG_MAX) })), { role: "user" as const, content: question }];
       const r = await streamApi(key, { model, max_tokens: o.mode === "voice" ? 400 : 4096, stream: true, system, messages }, o.onDelta, o.signal);
       usedToday.tokens += r.tokens;
       return { ...extractActions(r.text), tokens: r.tokens, provider, model };
     }
     const model = o.model ?? a.models[provider];
-    const r = await runProvider(provider, {
-      system, model, effort, signal: o.signal, onDelta: o.onDelta, onEvent: o.onEvent,
-      messages: [...o.past.slice(-CHAT_PAST).map((m) => ({ role: m.role, content: m.content.slice(0, CHAT_MSG_MAX) })), { role: "user" as const, content: question }],
-    });
+    const r = await runProvider(provider, { system, model, effort, signal: o.signal, onDelta: o.onDelta, onEvent: o.onEvent, messages });
     usedToday.tokens += r.tokens;
     return { ...extractActions(r.text), tokens: r.tokens, usage: r.usage, thinking: r.thinking, provider, model };
+  }
+
+  /** Quyền hạn thực sự của từng CLI (suy ra từ đối số thật) cho Cài đặt. Kênh IPC đề xuất: chat:safety. */
+  function safety(): Record<ProviderId, ProviderSafety> {
+    const web = !!getSettings().assistantWeb;
+    return { claude: describeProviderSafety("claude", { web }), codex: describeProviderSafety("codex", { web }) };
   }
 
   /** Hỏi một lần, không ghi lịch sử, không đề xuất hành động: dùng cho lịch "hỏi Claude". */
   async function ask(question: string): Promise<string> {
     const st = getSettings();
-    const q = redact(question);
+    const q = sanitizeForModel(question).text;
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), 120_000);
     try {
@@ -368,11 +398,11 @@ export function createAssistant(emit: (ev: unknown) => void, getSessions: () => 
     return st.installed ? { found: true, path: st.binaryPath, version: st.version } : { found: false };
   }
 
-  const mod: MainModule & { send: typeof send; ask: typeof ask; converse: typeof converse; models: typeof models; cliStatus: typeof cliStatus; stopStream(): void; history(): ChatMsg[]; clear(): void; hasKey(): boolean } = {
+  const mod: MainModule & { send: typeof send; ask: typeof ask; converse: typeof converse; preview: typeof preview; safety: typeof safety; models: typeof models; cliStatus: typeof cliStatus; stopStream(): void; history(): ChatMsg[]; clear(): void; hasKey(): boolean } = {
     id: "assistant",
     requiredPermissions: ["Không cần quyền hệ điều hành. Kết nối CLI: chạy `claude` có sẵn trên máy bạn; hoặc API: gửi câu hỏi tới api.anthropic.com bằng key của bạn"],
     start() {}, stop() { abort?.abort(); },
-    send, ask, converse, models, cliStatus, stopStream() { abort?.abort(); },
+    send, ask, converse, preview, safety, models, cliStatus, stopStream() { abort?.abort(); },
     history: () => history, clear() { history = []; save(); }, hasKey: () => !!getKey(),
   };
   return mod;

@@ -61,6 +61,22 @@ export class Detector {
     return r;
   }
 
+  /**
+   * Dùng cho lúc GỬI câu hỏi: kết quả dò còn dùng được thì trả NGAY (kể cả đã quá hạn 60 s) và làm mới ở nền,
+   * để không phải chờ thêm hai lần chạy CLI (`--version`, trạng thái đăng nhập) trước mỗi lượt hỏi sau khi đã im lặng một phút.
+   * Chỉ tái dùng bản dò "tốt" (đã cài và chưa bị báo chưa đăng nhập): cache xấu luôn dò lại ngay vì người dùng có thể vừa cài/đăng nhập.
+   */
+  async getFast(): Promise<{ status: ProviderStatus; bin: Resolved | null }> {
+    const key = this.customPath();
+    const c = this.cache;
+    if (c && c.key === key && c.bin && c.status.installed && c.status.loggedIn !== false && (this.deps.now ?? Date.now)() - c.at >= DETECT_TTL) {
+      this.pending ??= this.probe(key).finally(() => { this.pending = null; });
+      void this.pending.then((r) => { this.cache = { ...r, at: (this.deps.now ?? Date.now)(), key }; }, () => undefined);
+      return c;
+    }
+    return this.get();
+  }
+
   private async probe(custom: string): Promise<{ status: ProviderStatus; bin: Resolved | null }> {
     const bin = await (this.deps.find ?? findBinary)(this.name, custom);
     if (!bin) {

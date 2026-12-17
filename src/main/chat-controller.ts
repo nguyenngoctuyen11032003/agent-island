@@ -3,6 +3,8 @@ import { EFFORTS, type ChatSendOptions, type ChatStreamPayload, type MessageUsag
 import { isModelId } from "./providers/models";
 import { isProviderId } from "./providers/registry";
 import { emitStream as runtimeEmitStream } from "./providers/runtime";
+import { sanitizeChoice, type ContextChoice } from "./chat-context";
+import type { OutgoingPreview } from "../core/prompt-guard";
 import { titleFrom, type ChatStore, type ChatAction, type ChatMessage, type ConversationSummary } from "./chat-store";
 
 export type ChatMode = "text" | "voice";
@@ -23,6 +25,8 @@ export interface ConverseIn {
   model?: string;
   effort?: string;
   onEvent?(ev: StreamEvent): void;
+  /** Công tắc ngữ cảnh của người dùng cho lượt này (trạng thái agent / lịch / mục hộp thư đã chọn). */
+  context?: ContextChoice;
 }
 export interface ConverseOut { text: string; actions: IslandAction[]; tokens: number; usage?: MessageUsage; thinking?: string; provider?: ProviderId; model?: string }
 
@@ -34,6 +38,8 @@ export interface ChatDeps {
   /** Mô tả đích thực mà hành động sẽ tác động (ví dụ tên app tìm được), để hiện trên thẻ xác nhận. */
   preview(a: IslandAction): string | undefined;
   emit(ev: ChatEvent): void;
+  /** "Sẽ gửi: …" — assistant.preview (cùng hàm ghép với converse). Không có → chat:preview trả null. */
+  outgoing?(o: { question: string; past: Past; context?: ContextChoice }): OutgoingPreview & { sources?: unknown[] };
   /** Kênh chat:stream. Mặc định: runtime.emitStream (features/providers.ts gắn vào cửa sổ). */
   emitStream?(p: ChatStreamPayload): void;
   /** Nhịp gộp delta trên chat:stream (30–60 ms). */
@@ -45,12 +51,16 @@ const DEFAULT_THROTTLE = 40;
 
 type Fail = { ok: false; message: string };
 
+/** ChatSendOptions (hợp đồng chung) + công tắc ngữ cảnh của M6-assistant. Trường `context` đi qua cùng tham số thứ 4 của chat:send / chat:regenerate. */
+export type ChatSendOptionsX = ChatSendOptions & { context?: ContextChoice };
+
 /** Kiểm tra tham số tùy chọn từ renderer (không tin renderer): provider whitelist, model đúng dạng id, effort whitelist. */
-export function sanitizeSendOptions(raw: unknown): ChatSendOptions | Fail {
+export function sanitizeSendOptions(raw: unknown): ChatSendOptionsX | Fail {
   if (raw === undefined || raw === null) return {};
   if (typeof raw !== "object" || Array.isArray(raw)) return { ok: false, message: "Tùy chọn không hợp lệ." };
   const r = raw as Record<string, unknown>;
-  const out: ChatSendOptions = {};
+  const out: ChatSendOptionsX = {};
+  if (r.context !== undefined) out.context = sanitizeChoice(r.context);
   if (r.provider !== undefined) { if (!isProviderId(r.provider)) return { ok: false, message: "Provider không hợp lệ." }; out.provider = r.provider; }
   if (r.model !== undefined) { if (typeof r.model !== "string" || (r.model !== "" && !isModelId(r.model))) return { ok: false, message: "Tên model không hợp lệ." }; out.model = r.model; }
   if (r.effort !== undefined) { if (!(EFFORTS as readonly unknown[]).includes(r.effort)) return { ok: false, message: "Mức effort không hợp lệ." }; out.effort = r.effort as ChatSendOptions["effort"]; }
@@ -113,12 +123,12 @@ export class ChatController {
    * Chọn provider/model cho lượt này: tùy chọn gửi kèm > model đã nhớ của hội thoại > cài đặt.
    * Lựa chọn tường minh được nhớ cho hội thoại; không bao giờ tự đổi provider khi lỗi.
    */
-  private pick(convId: string, opts: ChatSendOptions): { provider?: ProviderId; model?: string; effort?: string } {
+  private pick(convId: string, opts: ChatSendOptionsX): { provider?: ProviderId; model?: string; effort?: string; context?: ContextChoice } {
     const conv = this.d.store.get(convId)!;
     const provider = opts.provider ?? conv.provider;
     const model = opts.model !== undefined ? opts.model : provider && provider === conv.provider ? conv.model : undefined;
     if (provider && (opts.provider !== undefined || opts.model !== undefined)) this.d.store.setModel(convId, model ?? "", provider);
-    return { provider, model, effort: opts.effort };
+    return { provider, model, effort: opts.effort, ...(opts.context ? { context: opts.context } : {}) };
   }
 
   /** Bắt đầu một lượt. Trả về ngay; kết quả tới qua `emit` (chat:event) và chat:stream. */
@@ -171,6 +181,17 @@ export class ChatController {
     return { ok: true, convId: conv.id, assistantMsg };
   }
 
+  /**
+   * "Sẽ gửi: …": những gì lượt tiếp theo của hội thoại `convId` (null = hội thoại mới) sẽ gửi cho mô hình, kèm các nguồn bật/tắt được.
+   * Không chạy mô hình. Kênh IPC đề xuất: chat:preview(convId, text, context). Trả null nếu chưa nối `outgoing`.
+   */
+  preview(convId: string | null, textIn: string, contextIn?: unknown): (OutgoingPreview & { sources?: unknown[] }) | null {
+    if (!this.d.outgoing) return null;
+    const question = String(textIn ?? "").slice(0, MAX_QUESTION);
+    const conv = convId ? this.d.store.get(convId) : undefined;
+    return this.d.outgoing({ question, past: conv ? toPast(conv.messages) : [], context: sanitizeChoice(contextIn) });
+  }
+
   /** Nhớ model/provider cho hội thoại (người dùng đổi ở bộ chọn model). "" = để CLI tự chọn. */
   setModel(convId: string, model: unknown, provider: unknown): { ok: true } | Fail {
     if (!isProviderId(provider)) return { ok: false, message: "Provider không hợp lệ." };
@@ -179,7 +200,7 @@ export class ChatController {
     return { ok: true };
   }
 
-  private async run(convId: string, msgId: string, question: string, past: Past, mode: ChatMode, sel: { provider?: ProviderId; model?: string; effort?: string }, ctl: AbortController) {
+  private async run(convId: string, msgId: string, question: string, past: Past, mode: ChatMode, sel: { provider?: ProviderId; model?: string; effort?: string; context?: ContextChoice }, ctl: AbortController) {
     let acc = "";
     let meta: { model?: string; provider?: ProviderId } = { ...(sel.model !== undefined ? { model: sel.model } : {}), ...(sel.provider ? { provider: sel.provider } : {}) };
     const sink = this.d.emitStream ?? runtimeEmitStream;
@@ -189,6 +210,7 @@ export class ChatController {
       const r = await this.d.converse({
         question, past, mode, projects: this.d.projects(), signal: ctl.signal,
         ...(sel.provider ? { provider: sel.provider } : {}), ...(sel.model !== undefined ? { model: sel.model } : {}), ...(sel.effort ? { effort: sel.effort } : {}),
+        ...(sel.context ? { context: sel.context } : {}),
         onDelta: (t) => { acc += t; this.d.emit({ type: "delta", convId, msgId, text: t }); stream.push({ t: "delta", text: t }); },
         onEvent: (ev) => { if (ev.t === "thinking" || ev.t === "usage") stream.push(ev); },
       });

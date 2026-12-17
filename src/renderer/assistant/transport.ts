@@ -1,4 +1,6 @@
 import type { Conversation, ConversationSummary } from "../../core/chat-types";
+import type { ContextChoice, OutgoingPreviewResult } from "../../core/prompt-guard";
+import { parsePreview } from "./outgoing-model";
 import type { ChatSendOptions, ChatStreamPayload, ModelInfo, ProviderId, ProviderStatus } from "../../core/provider-types";
 import { api, onEvent } from "../ipc-ns";
 import type { LegacyEvent } from "./chat-state";
@@ -23,7 +25,8 @@ export const getModels = (): Promise<ModelInfo[] | null> => soft(() => chat.mode
  * AGENT_ISLAND_MOCK_CHAT=1: main dùng provider giả cho chính chat:send (hội thoại được lưu, tạo lại, dừng… như thật) —
  * giao diện không cần đường riêng.
  */
-export async function send(convId: string | null, text: string, mode: "text" | "voice", opts: ChatSendOptions): Promise<Result> {
+export type SendOpts = ChatSendOptions & { context?: ContextChoice };
+export async function send(convId: string | null, text: string, mode: "text" | "voice", opts: SendOpts): Promise<Result> {
   try {
     const r = await chat.send(convId, text, mode, opts);
     return r?.ok ? { ok: true } : { ok: false, message: r?.message };
@@ -32,12 +35,36 @@ export async function send(convId: string | null, text: string, mode: "text" | "
   }
 }
 
+/**
+ * "Sẽ gửi: …": chat:preview(convId, text, context) → những gì lượt tiếp theo sẽ gửi cho mô hình (không chạy mô hình, không tốn token).
+ * Kênh chưa nối / lỗi / sai hình → null (giao diện ẩn hàng "Sẽ gửi" thay vì báo lỗi).
+ */
+export async function preview(convId: string | null, text: string, context: ContextChoice): Promise<OutgoingPreviewResult | null> {
+  try {
+    const call = (chat as unknown as Record<string, ((...a: unknown[]) => Promise<unknown>) | undefined>)["preview"];
+    return parsePreview(await call?.(convId, text, context));
+  } catch { return null; }
+}
+
+export interface SafetyInfo { sandbox: "read-only" | "restricted" | "unknown"; tools: string[]; webSearch: boolean; note: string; violations: string[] }
+/** chat:safety → { claude, codex }: quyền hạn thực sự của CLI (Cài đặt › Trợ lý). Chưa nối / sai hình → null. */
+export async function safety(): Promise<Record<ProviderId, SafetyInfo> | null> {
+  try {
+    const call = (chat as unknown as Record<string, ((...a: unknown[]) => Promise<unknown>) | undefined>)["safety"];
+    const r = (await call?.()) as Record<string, Partial<SafetyInfo> | undefined> | null | undefined;
+    const one = (x: Partial<SafetyInfo> | undefined): SafetyInfo | null => (x && (x.sandbox === "read-only" || x.sandbox === "restricted" || x.sandbox === "unknown") && Array.isArray(x.tools) && typeof x.note === "string"
+      ? { sandbox: x.sandbox, tools: x.tools.filter((t): t is string => typeof t === "string").slice(0, 20), webSearch: x.webSearch === true, note: x.note.slice(0, 600), violations: Array.isArray(x.violations) ? x.violations.filter((v): v is string => typeof v === "string").slice(0, 10) : [] } : null);
+    const claude = one(r?.claude), codex = one(r?.codex);
+    return claude && codex ? { claude, codex } : null;
+  } catch { return null; }
+}
+
 export async function stop(): Promise<void> {
   try { await chat.stop(); } catch { /* đã dừng / chưa có kênh */ }
 }
 
 /** Tạo lại câu trả lời cho câu hỏi cuối đã lưu (có thể với model khác). */
-export async function regenerate(convId: string, opts: ChatSendOptions): Promise<Result> {
+export async function regenerate(convId: string, opts: SendOpts): Promise<Result> {
   try {
     const r = await chat.regenerate(convId, opts);
     return r && (r as { ok?: boolean }).ok === false ? { ok: false, message: (r as { message?: string }).message } : { ok: true };
