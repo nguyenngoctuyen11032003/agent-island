@@ -79,7 +79,7 @@ export function NotificationsTab({ snap, now, setToast }: IslandTabProps) {
       {items.length === 0 ? (
         <EmptyState icon="bell" title={tk("notifications.empty")} hint={tk("notifications.emptyHint")} />
       ) : (
-        <ul className="ntf-list">
+        <ul className="ntf-list" aria-label={tk("notifications.listLabel")}>
           {items.map((x) => {
             const win = x.source === "windows";
             // MỘT hành động chính hiện sẵn: chép mã (nếu có) hoặc mở ứng dụng; "Nhắc lại" (và "Mở" khi đã có nút Chép mã) nằm trong menu "…".
@@ -89,7 +89,7 @@ export function NotificationsTab({ snap, now, setToast }: IslandTabProps) {
             return (
               <li key={x.id} className={`ntf-item ${x.tone ?? ""} ${x.vip ? "vip" : ""}`}>
                 <button type="button" className="ntf-main" onClick={() => open(x)} disabled={!win} title={win ? tk("notifications.openHint") : undefined}
-                  aria-label={win ? `${tk("notifications.open")}: ${x.app}` : undefined}>
+                  aria-label={win ? [`${tk("notifications.open")}: ${x.app}`, x.title, x.body].filter(Boolean).join(" — ") : undefined}>
                   <span className="ntf-app">
                     <span className="ntf-from"><span className="ntf-name" title={x.app}>{x.app}</span>{x.vip && <em className="ntf-vip">{tk("notifications.vipTag")}</em>}</span>
                     <i>{ago(x.at)}</i>

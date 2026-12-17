@@ -265,14 +265,14 @@ export function Settings() {
       <>
         <Group title={vi ? "Ngôn ngữ" : "Language"}>
           <Row title={vi ? "Ngôn ngữ" : "Language"} kw="language|tieng viet|english" def={dv("language", undefined, { vi: "Tiếng Việt", en: "English" })} desc={s.languageAuto ? (vi ? "Theo ngôn ngữ hiển thị của Windows: tiếng Việt nếu Windows ưu tiên tiếng Việt, còn lại tiếng Anh." : "Follows Windows' display language: Vietnamese if Windows prefers it, English otherwise.") : (vi ? "Ngôn ngữ của toàn bộ giao diện app." : "The language of the whole app interface.")}>
-            <select value={s.languageAuto ? "system" : s.language} onChange={(e) => set(e.target.value === "system" ? { languageAuto: true } : { language: e.target.value as Lang, languageAuto: false })}>
+            <select aria-label={vi ? "Ngôn ngữ" : "Language"} value={s.languageAuto ? "system" : s.language} onChange={(e) => set(e.target.value === "system" ? { languageAuto: true } : { language: e.target.value as Lang, languageAuto: false })}>
               <option value="system">{vi ? "Theo Windows" : "Same as Windows"}</option><option value="vi">Tiếng Việt</option><option value="en">English</option>
             </select>
           </Row>
         </Group>
         <Group title={vi ? "Hiển thị & khởi động" : "Display & startup"}>
           <Row title={vi ? "Màn hình hiển thị" : "Display"} desc={vi ? "Màn hình đặt island." : "Which screen hosts the island."} def={dv("display", undefined, { primary: vi ? "Màn hình chính" : "Primary" })}>
-            <select value={String(s.display)} onChange={(e) => set({ display: e.target.value === "primary" || e.target.value === "cursor" ? e.target.value : Number(e.target.value) })}>
+            <select aria-label={vi ? "Màn hình hiển thị" : "Display"} value={String(s.display)} onChange={(e) => set({ display: e.target.value === "primary" || e.target.value === "cursor" ? e.target.value : Number(e.target.value) })}>
               <option value="primary">{vi ? "Màn hình chính" : "Primary"}</option><option value="cursor">{vi ? "Màn hình có chuột" : "Cursor display"}</option>
               {d.displays.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
             </select>
@@ -316,7 +316,7 @@ export function Settings() {
             <Toggle on={s.openOnHover && s.passThrough} disabled={!s.openOnHover} onChange={(v) => { if (s.openOnHover) void set({ passThrough: v }); }} label="pass-through" />
           </Row>
           <Row title={vi ? "Hoạt ảnh" : "Motion"} kw="animation|reduced motion|giam chuyen dong" def={dv("motion", undefined, { system: vi ? "Theo Windows" : "Same as Windows" })} desc={vi ? "“Theo Windows” giảm hoạt ảnh khi tắt Hiệu ứng hoạt ảnh trong Windows." : "“Same as Windows” reduces motion when Windows' animation effects are off."}>
-            <select value={s.motion} onChange={(e) => set({ motion: e.target.value as S["motion"] })}>
+            <select aria-label={vi ? "Hoạt ảnh" : "Motion"} value={s.motion} onChange={(e) => set({ motion: e.target.value as S["motion"] })}>
               <option value="system">{vi ? "Theo Windows" : "Same as Windows"}</option><option value="reduced">{vi ? "Giảm" : "Reduced"}</option><option value="full">{vi ? "Đầy đủ" : "Full"}</option>
             </select>
           </Row>
@@ -351,7 +351,7 @@ export function Settings() {
                 {cli === null ? <span className="spin" role="status" aria-label={vi ? "Đang kiểm tra" : "Checking"} /> : cli.found ? <Ok>{vi ? "Đã kết nối" : "Connected"}{cli.version ? ` · ${cli.version}` : ""}</Ok> : <span className="err">{vi ? "Không thấy lệnh `claude`" : "`claude` not found"}</span>}
               </Row>
               <Row title="Model" def={dv("assistantModel", undefined, { "": vi ? "Mặc định của Claude CLI" : "Claude CLI default" })} desc={vi ? "Model Claude dùng để trả lời." : "The Claude model used to answer."}>
-                <select value={s.assistantModel} onChange={(e) => set({ assistantModel: e.target.value })}>
+                <select aria-label="Model" value={s.assistantModel} onChange={(e) => set({ assistantModel: e.target.value })}>
                   <option value="">{vi ? "Mặc định của Claude CLI" : "Claude CLI default"}</option>
                   <option value="claude-fable-5-2">Fable 5.2 — {vi ? "mạnh nhất" : "most capable"}</option>
                   <option value="claude-opus-5-5">Opus 5.5</option>
@@ -373,7 +373,7 @@ export function Settings() {
               </Row>
               <Row title="Model" desc={vi ? "Model lấy từ API key của bạn; bấm Tải danh sách để chọn." : "Models come from your API key; press Load to pick one."}>
                 <div className="inline">
-                  <select value={s.assistantModel} onChange={(e) => set({ assistantModel: e.target.value })}>
+                  <select aria-label="Model" value={s.assistantModel} onChange={(e) => set({ assistantModel: e.target.value })}>
                     <option value="">{vi ? "(model đầu tiên từ API)" : "(first model from API)"}</option>
                     {models.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
                     {s.assistantModel && !models.some((m) => m.id === s.assistantModel) && <option value={s.assistantModel}>{s.assistantModel}</option>}
@@ -404,7 +404,7 @@ export function Settings() {
           {voice === null ? <span className="spin" role="status" aria-label={vi ? "Đang kiểm tra" : "Checking"} /> : voice.ready ? <Ok>{voice.active ? `${voice.active.model} · ${voice.active.gpu ? "GPU" : "CPU"}` : (vi ? "Đã cài" : "Installed")}</Ok> : voice.installing ? <span className="muted" role="status">{vi ? "Đang tải…" : "Downloading…"}</span> : <span className="muted">{vi ? "Chưa cài" : "Not installed"}</span>}
         </Row>
         <Row title={vi ? "Chất lượng" : "Quality"} def={dv("voiceQuality", undefined, { auto: vi ? "Tự động" : "Automatic" })} desc={vi ? "Chính xác: nghe đúng dấu và từ hơn hẳn, cần GPU NVIDIA để nhanh (~0,5–1 s mỗi câu; CPU ~20 s). Nhanh: nhẹ, hay sai dấu khi mic nhỏ hoặc ồn." : "Accurate: far fewer mistakes, needs an NVIDIA GPU to be fast (~0.5–1 s per sentence; CPU ~20 s). Fast: light, more errors with quiet or noisy mics."}>
-          <select value={s.voiceQuality} onChange={(e) => void set({ voiceQuality: e.target.value as S["voiceQuality"] }).then(refreshVoice)}>
+          <select aria-label={vi ? "Chất lượng" : "Quality"} value={s.voiceQuality} onChange={(e) => void set({ voiceQuality: e.target.value as S["voiceQuality"] }).then(refreshVoice)}>
             <option value="auto">{vi ? "Tự động" : "Automatic"}</option>
             <option value="accurate">{vi ? "Chính xác (large-v3-turbo)" : "Accurate (large-v3-turbo)"}</option>
             <option value="fast">{vi ? "Nhanh (small)" : "Fast (small)"}</option>
