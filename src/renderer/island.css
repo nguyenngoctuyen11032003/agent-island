@@ -1129,6 +1129,6 @@ html[data-motion="reduced"] .stage *, html[data-motion="reduced"] .stage *::befo
   .stage:not(.rm) .island:not(.expanded) .eq b { animation: calm-bar 1.2s steps(1, end) infinite; }
   .stage:not(.rm) .island:not(.expanded) .dots i { animation: calm-blink 1.2s steps(1, end) infinite; }
 }
-.island.prf-ghost *, .island.prf-ghost *::before, .island.prf-ghost *::after { animation-play-state: paused !important; }
+
 .stage.glass.eco .island::after { filter: none; opacity: .4; }
 

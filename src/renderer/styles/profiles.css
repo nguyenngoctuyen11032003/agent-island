@@ -177,3 +177,5 @@ html[data-motion="reduced"] .prf-pop .prf-b, html[data-motion="reduced"] .prf-ch
 .prf-ghost { opacity: 0.04; transition: opacity var(--ai-dur-fast) var(--ai-ease-out); }
 .prf-ghost:hover, .prf-ghost:focus-within { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { .prf-ghost { transition: none; } }
+/* Hồ sơ yên lặng: dừng mọi animation của island (đỡ CPU khi gần như vô hình). */
+.prf-ghost *, .prf-ghost *::before, .prf-ghost *::after { animation-play-state: paused !important; }
