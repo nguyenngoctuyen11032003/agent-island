@@ -1,0 +1,55 @@
+/* Vùng tools-remind: bảng "Lời nhắc" và phần Cài đặt. Tiền tố lớp: rmd-. Chỉ dùng token var(--ai-*). */
+
+.rmd-panel { display: flex; flex-direction: column; gap: var(--ai-sp-4); color: var(--ai-fg); font-size: var(--ai-fs-body); line-height: var(--ai-lh-body); }
+.rmd-title { margin: 0; font-size: var(--ai-fs-title); font-weight: var(--ai-fw-semibold); }
+.rmd-intro, .rmd-hint, .rmd-privacy { margin: 0; color: var(--ai-fg-muted); font-size: var(--ai-fs-caption); line-height: var(--ai-lh-body); }
+.rmd-privacy { padding-top: var(--ai-sp-1); }
+
+/* ---- Ô gõ ---- */
+.rmd-form { display: flex; flex-direction: column; gap: var(--ai-sp-2); }
+.rmd-label { color: var(--ai-fg-muted); font-size: var(--ai-fs-caption); font-weight: var(--ai-fw-medium); }
+.rmd-form-row { display: flex; flex-wrap: wrap; gap: var(--ai-sp-3); align-items: center; }
+.rmd-input { flex: 1 1 14em; min-width: 0; min-height: var(--ai-hit); box-sizing: border-box; padding: var(--ai-sp-2) var(--ai-sp-4);
+  border: var(--ai-stroke) solid var(--ai-line-strong); border-radius: var(--ai-r-md); background: var(--ai-surface-2); color: var(--ai-fg);
+  font: inherit; font-size: calc(var(--ai-fs-body) * var(--ai-text-scale)); }
+.rmd-input::placeholder { color: var(--ai-fg-faint); }
+.rmd-input:focus-visible { outline: var(--ai-focus-width) solid var(--ai-focus); outline-offset: var(--ai-focus-offset); }
+
+/* ---- Xem trước ---- */
+.rmd-preview { min-height: var(--ai-sp-6); }
+.rmd-pv { display: flex; flex-direction: column; gap: var(--ai-sp-1); padding: var(--ai-sp-3) var(--ai-sp-4); border: var(--ai-stroke) solid var(--ai-line);
+  border-inline-start-width: var(--ai-sp-1); border-radius: var(--ai-r-md); background: var(--ai-surface-1); }
+.rmd-pv-high { border-color: var(--ai-success); }
+.rmd-pv-medium { border-color: var(--ai-warning); background: var(--ai-warning-soft); }
+.rmd-pv-low, .rmd-pv-fail { border-color: var(--ai-danger); background: var(--ai-danger-soft); }
+.rmd-pv-head { margin: 0; font-weight: var(--ai-fw-semibold); }
+.rmd-pv-eta { color: var(--ai-fg-muted); font-weight: var(--ai-fw-regular); }
+.rmd-pv-text { margin: 0; overflow-wrap: anywhere; }
+.rmd-pv-conf { margin: 0; }
+.rmd-notes { margin: 0; padding-inline-start: var(--ai-sp-5); color: var(--ai-fg); font-size: var(--ai-fs-caption); line-height: var(--ai-lh-body); }
+.rmd-check { margin: 0; color: var(--ai-warning); font-size: var(--ai-fs-caption); font-weight: var(--ai-fw-medium); }
+.rmd-msg { margin: 0; font-size: var(--ai-fs-caption); font-weight: var(--ai-fw-medium); }
+.rmd-msg-ok { color: var(--ai-success); }
+.rmd-msg-error { color: var(--ai-danger); }
+
+/* ---- Danh sách ---- */
+.rmd-block { display: flex; flex-direction: column; gap: var(--ai-sp-2); }
+.rmd-sub { margin: 0; color: var(--ai-fg-muted); font-size: var(--ai-fs-caption); font-weight: var(--ai-fw-semibold); }
+.rmd-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--ai-sp-2); }
+.rmd-item { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ai-sp-2) var(--ai-sp-4); padding: var(--ai-sp-3) var(--ai-sp-4);
+  border: var(--ai-stroke) solid var(--ai-line); border-radius: var(--ai-r-md); background: var(--ai-surface-1); }
+.rmd-item-done { opacity: 0.85; }
+.rmd-item-main { flex: 1 1 12em; min-width: 0; }
+.rmd-item-text { margin: 0; font-weight: var(--ai-fw-medium); overflow-wrap: anywhere; }
+.rmd-item-sub { margin: 0; color: var(--ai-fg-muted); font-size: var(--ai-fs-caption); }
+.rmd-item-act { flex: none; display: flex; flex-wrap: wrap; gap: var(--ai-sp-1); }
+
+/* ---- Cài đặt ---- */
+.rmd-settings-note { margin: 0; color: var(--ai-fg-muted); font-size: var(--ai-fs-caption); line-height: var(--ai-lh-body); }
+
+@media (forced-colors: active) {
+  .rmd-input, .rmd-pv, .rmd-item { border-color: CanvasText; background: Canvas; color: CanvasText; }
+  .rmd-input:focus-visible { outline-color: Highlight; }
+  .rmd-pv-medium, .rmd-pv-low, .rmd-pv-fail { border-color: Highlight; }
+}
+@media (prefers-reduced-motion: reduce) { .rmd-panel * { transition: none !important; animation: none !important; } }
