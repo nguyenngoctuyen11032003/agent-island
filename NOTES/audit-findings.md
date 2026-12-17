@@ -115,3 +115,25 @@ i18n khớp khóa, đủ ba trạng thái, iCal xử lý TZID/DST: đã kiểm, 
 | A3-07 | P2 | NotificationsTab.tsx:91 | aria-label thay nội dung toast | label gồm app+tiêu đề+nội dung |
 | A3-11 | P3 | notifications.ts:373 | OTP hiện nguyên ở pill 6 s; title có thể chứa mã | che mã ngay từ đầu |
 | A3-06,08,09,10 | P3 | features/profile.ts:48; inbox.ts:132; calendar.ts:20; CalendarTab.tsx:39; useToday.ts:10 | builtinPatch đóng băng, chuỗi VN cứng ở main, ErrorState đè dữ liệu, ngày cũ qua nửa đêm | sửa |
+
+## A6 Cài đặt / onboarding / điện thoại
+`phone.allowDanger` mặc định TẮT (đã xác nhận); lõi ghép đôi (TTL 2 phút, khóa sai) ổn; i18n phone/onboarding khớp.
+
+| Mã | P | file:dòng | Vấn đề | Sửa |
+| --- | --- | --- | --- | --- |
+| A6-01 | P0 | renderer/settings-cfg.ts:59 ↔ main/features/cfg.ts:26 | "Xuất cấu hình": main tự ghi file rồi trả `{ok,path,count}`, renderer đòi chuỗi → báo lỗi dù file đã ghi | thống nhất hợp đồng |
+| A6-02 | P0 | settings-cfg.ts:65-68; Settings.tsx:245-259; cfg.ts:42 | Nhập/Đặt lại mục/Đặt lại tất cả: renderer bỏ qua `patch`, không gọi `settings:set`, vẫn báo xong → không đổi gì | áp `patch` qua `settings:set` |
+| A6-03 | P1 | settings-cfg.ts:65 ↔ cfg.ts:43 | gửi chuỗi nhưng main đọc `arg.text` → mở hộp thoại chọn tệp ngoài ý muốn | gửi `{text}` |
+| A6-04 | P1 | Settings.tsx:50; main/settings.ts:124; ent/EntSettingsView.tsx | module audio/chips/study mặc định tắt và không có công tắc; inbox/profile/game/liveactivity không tắt được | thêm công tắc module |
+| A6-05..09 | P2 | main/settings.ts:176-185; Settings.tsx select; core/pairing.ts:236; profiles/ProfilesSettingsView.tsx:141 | config hỏng ghi đè không sao lưu/không schemaVersion; mất phím tùy chỉnh; select thiếu aria-label; revoke báo true khi ghi lỗi; HotkeyInput profile không phát hiện trùng | sửa |
+| A6-10..16 | P3 | agent-types.ts:255; main/phone.ts:54; hotkeys.ts:22; settings-cfg.ts:32; Settings.tsx:199; main/index.ts:263; ThemePicker/HotkeyInput | `agents.phone.allowDanger` thừa, PhoneLink mặc định allowDanger=true (chỉ test), onboarded mất khi đóng bằng X,… | sửa |
+
+## A10 Dò bug chéo
+Không có IPC trùng kênh, preload/global.d.ts khớp 36 namespace, tab không đăng ký đôi, i18n 62/62 khớp.
+
+| Mã | P | file:dòng | Vấn đề | Sửa |
+| --- | --- | --- | --- | --- |
+| A10-01 | P1 | main/settings.ts:126; modules/host.ts:113 | `DEFAULTS.modules` thiếu `liveactivity`; host `!== false` nên module tự chạy | thêm `liveactivity:false` |
+| A10-02 | P1 | main/adapters/service.ts:129; agents-hub.ts:51 | `pollProcesses` không ai gọi → opencode/aider không bao giờ sinh sự kiện | nối vào vòng quét |
+| A10-03 | P2 | fullscreen-watch.ts:120; profiles/foreground.ts:153 | hai PS thường trú trùng probe foreground | dùng chung một probe |
+| A10-04..10 | P3 | controls.css:5; inbox.css:173/peeks.css:14; island.css mirror; assistant.css z-index; FeatureBoundary log; launcher.css glob | chú thích sai thứ tự nạp, `.ntf` định nghĩa đôi, z-index cứng, lỗi renderer không vào log main | sửa |
