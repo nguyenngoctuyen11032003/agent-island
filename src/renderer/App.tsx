@@ -6,6 +6,9 @@ import { chime } from "./sound";
 import { useNow, useSnapshot } from "./useSnapshot";
 import { useUiSettings } from "./design";
 import { useRoster } from "./agents/roster";
+import { BubblePair } from "./island/index";
+import { chooseView, viewSize } from "../core/island-view";
+import type { IslandView } from "../core/m7-types";
 import { KeyHints, useFocusMode, useIslandGestures } from "./input";
 import { Expanded, type View } from "./Expanded";
 import { findTab } from "./tabs-registry";
@@ -152,6 +155,16 @@ export function App() {
   const expanded = pinned || (hoverOpen && (wasExpanded.current || !(permsPending && arb?.mode === "notice")));
   wasExpanded.current = expanded;
   const mode: Mode = expanded ? "expanded" : arb?.mode === "notice" ? "notice" : "pill";
+  // M7 (11.1): hai bong bóng khi có đúng hai hoạt động, đủ chỗ và người dùng bật ui.bubbles (mặc định TẮT). Chỉ thay viên thuốc; panel/thông báo giữ nguyên.
+  const bubbleId = (a?: Activity) => (a ? `${a.moduleId}:${a.key}` : "");
+  const prevView = useRef<IslandView>("pill");
+  const [swapped, setSwapped] = useState<string | null>(null);
+  const pairKey = `${bubbleId(arb?.primary)}|${bubbleId(arb?.secondary)}`;
+  const bubbleChoice = mode === "pill" && uiState.ui.bubbles && arb
+    ? chooseView({ arb, widthAvailable: Math.max(0, (typeof window === "undefined" ? 660 : window.innerWidth) - 24), bubbles: true, prev: prevView.current, swap: swapped === pairKey })
+    : null;
+  const bubblesOn = !!(bubbleChoice && bubbleChoice.view === "bubbles" && bubbleChoice.primary && bubbleChoice.secondary);
+  prevView.current = bubblesOn ? "bubbles" : "pill";
   // M7 (11.4): cử chỉ touchpad/cảm ứng (chỉ khi con trỏ đang trên island) + chế độ tập trung bàn phím (phím tắt toàn cục).
   const swipeTab = (dir: 1 | -1) => {
     const ids = Array.from(boxRef.current?.querySelectorAll<HTMLElement>("button.dock-btn[data-dock-id]") ?? []).map((b) => b.dataset.dockId ?? "").filter((id) => id && id !== "settings" && id !== "pin");
@@ -274,7 +287,8 @@ export function App() {
   const fallbackW = arb?.secondary ? 300 : arb?.primary ? 220 : 120;
   const natW = pillNat ? Math.min(SIZE.pillMax, Math.max(arb?.primary ? SIZE.pillMinBusy : SIZE.pillMin, pillNat)) : fallbackW;
   const pillW = even(layout.notchWidth ? Math.max(layout.notchWidth + 120, natW) : natW);
-  const size = mode === "pill" ? { w: pillW, h: SIZE.pillH, r: SIZE.pillH / 2 }
+  const bubbleSize = bubblesOn ? viewSize("bubbles", { widthAvailable: Math.max(0, window.innerWidth - 24) }) : null;
+  const size = bubbleSize ? { w: bubbleSize.w, h: bubbleSize.h, r: bubbleSize.r } : mode === "pill" ? { w: pillW, h: SIZE.pillH, r: SIZE.pillH / 2 }
     : mode === "notice" ? (perms.length ? { w: SIZE.panelW, h: even(Math.min(SIZE.permMaxH, Math.max(128, noticeH))), r: 28 } : { w: SIZE.noticeW, h: SIZE.noticeH, r: SIZE.noticeH / 2 })
     : tall ? { w: even(Math.min(SIZE.wideW, window.innerWidth - 24)), h: even(Math.min(tallMax, Math.max(150, contentH))), r: 32 }
     : { w: SIZE.panelW, h: even(Math.min(MAX_H, Math.max(150, contentH))), r: 32 };
@@ -298,7 +312,7 @@ export function App() {
       <div className={`stage ${tall ? "tall" : ""} ${motionPref === "reduced" ? "rm" : ""} ${snap.settings.privacy ? "private" : ""} ${snap.settings.glass ? "glass" : ""} ${artCol ? "art-tint" : ""} ${saving ? "eco" : ""}`} style={{ paddingTop: layout.marginTop, ["--tall-h" as string]: `${tallMax}px`, ...themeVars(snap.settings.theme), ...glassVars(snap.settings), ...(artCol ? { ["--ambient" as string]: artCol.glow, ["--art" as string]: artCol.accent, ["--art-deep" as string]: artCol.deep } : {}) }}>
         <motion.div
           ref={setBox}
-          className={`island ${mode}${ghost ? " prf-ghost" : ""}`}
+          className={`island ${mode}${bubblesOn ? " bubbles" : ""}${ghost ? " prf-ghost" : ""}`}
           initial={false}
           animate={{ width: size.w, height: size.h, borderRadius: br }}
           transition={spring}
@@ -307,11 +321,12 @@ export function App() {
         >
           <AnimatePresence mode="popLayout" initial={false}>
             <motion.div key={mode} ref={contentRef} className="content" style={contentBox} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={fade}>
-              {mode === "pill" && <Pill arb={arb} sessions={snap.sessions} dnd={snap.settings.dnd} now={now} onOpen={() => openActivity(primary)} media={snap.data.media as MediaState | undefined} saving={saving} roster={roster} />}
-              {mode === "pill" && snap.settings.modules.inbox === true && <InboxBadge className="inb-pill" counts={(snap.data.inbox as InboxSnapData | undefined)?.counts} topPriority={(snap.data.inbox as InboxSnapData | undefined)?.topPriority} />}
-              {mode === "pill" && snap.profile && <ProfileBadge className="prf-pill" />}
-              {mode === "pill" && snap.profile?.policy.display === "edge-reveal" && (snap.data.media || snap.profile.hiddenCount > 0) && <MovieEdge media={snap.data.media as never} hiddenCount={snap.profile.hiddenCount} onOpenInbox={openFromClick} />}
-              {mode === "pill" && snap.settings.modules.chips === true && ((snap.data.chips as unknown[] | undefined)?.length ?? 0) > 0 && <ProgressChips variant="pill" />}
+              {bubblesOn && bubbleChoice?.primary && bubbleChoice.secondary && <BubblePair primary={bubbleChoice.primary} secondary={bubbleChoice.secondary} onActivate={(a) => openActivity(a)} onSwap={() => setSwapped(swapped === pairKey ? null : pairKey)} />}
+              {mode === "pill" && !bubblesOn && <Pill arb={arb} sessions={snap.sessions} dnd={snap.settings.dnd} now={now} onOpen={() => openActivity(primary)} media={snap.data.media as MediaState | undefined} saving={saving} roster={roster} />}
+              {mode === "pill" && !bubblesOn && snap.settings.modules.inbox === true && <InboxBadge className="inb-pill" counts={(snap.data.inbox as InboxSnapData | undefined)?.counts} topPriority={(snap.data.inbox as InboxSnapData | undefined)?.topPriority} />}
+              {mode === "pill" && !bubblesOn && snap.profile && <ProfileBadge className="prf-pill" />}
+              {mode === "pill" && !bubblesOn && snap.profile?.policy.display === "edge-reveal" && (snap.data.media || snap.profile.hiddenCount > 0) && <MovieEdge media={snap.data.media as never} hiddenCount={snap.profile.hiddenCount} onOpenInbox={openFromClick} />}
+              {mode === "pill" && !bubblesOn && snap.settings.modules.chips === true && ((snap.data.chips as unknown[] | undefined)?.length ?? 0) > 0 && <ProgressChips variant="pill" />}
               {mode === "notice" && primary && (agentSession
                 ? <AgentNotice session={agentSession} now={now} perms={perms} onOpen={openFromClick} sessions={snap?.sessions} defaults={snap ? permDefaults(snap) : undefined} />
                 : peek
