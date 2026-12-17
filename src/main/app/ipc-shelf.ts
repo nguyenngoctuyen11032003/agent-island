@@ -2,13 +2,12 @@ import { app, ipcMain, shell } from "electron";
 import { existsSync } from "node:fs";
 import { DATA_DIR } from "../paths";
 import { launchAgent, type LaunchAgent } from "../launch";
-import { buildResults, hideLauncher, runItem, setLast } from "../launcher";
 import { shareWithWindows } from "../share-windows";
 import { alive } from "../integrate";
-import { ctx, launcherIndex, modOn, mods, shelf, store } from "./context";
+import { ctx, shelf, store } from "./context";
 import { createTrayIcon } from "./tray";
 
-/** IPC kệ tệp, launcher, điện thoại, mở liên kết: shelf:*, launcher:*, agent:launch, open:*. */
+/** IPC kệ tệp, mở liên kết: shelf:*, agent:launch, open:*. (launcher:* đã chuyển sang ipc-launcher.ts — vùng agent tools-launcher.) */
 export function registerShelfIpc() {
   const h = ipcMain.handle.bind(ipcMain);
   const fileIcons = new Map<string, Electron.NativeImage>();
@@ -39,20 +38,6 @@ export function registerShelfIpc() {
     const icon = fileIcons.get(i.id) ?? createTrayIcon().resize({ width: 32, height: 32 });
     try { event.sender.startDrag({ file: i.path, icon }); } catch { /* bỏ qua */ }
   });
-  h("launcher:query", (_e, q: unknown) => {
-    const built = buildResults(typeof q === "string" ? q.slice(0, 500) : "", { apps: launcherIndex.apps, files: launcherIndex.files, focusMinutes: ctx.settings.focusMinutes, vi: ctx.settings.language === "vi" });
-    setLast(built);
-    return { items: built.items, indexing: !launcherIndex.ready() };
-  });
-  h("launcher:run", async (_e, id: unknown, alt: unknown) => {
-    const r = await runItem(Number(id), alt === true, {
-      startTimer: (minutes, label) => { if (!modOn("pomodoro")) return false; mods.pomodoroMod.begin("timer", minutes, label); return true; },
-      startAgent: (agent, task) => launchAgent(agent, task, store.all()),
-    });
-    if (r.ok) hideLauncher();
-    return r;
-  });
-  h("launcher:hide", () => hideLauncher());
   h("agent:launch", (_e, agent: LaunchAgent, task: string) => launchAgent(agent, task, store.all()));
   h("open:data", () => shell.openPath(DATA_DIR));
   // Chỉ mở URL web (trình duyệt) hoặc HIỆN file trong thư mục: không bao giờ chạy file do agent chỉ định.
