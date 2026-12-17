@@ -48,4 +48,30 @@ Icon giao diện (`src/renderer/icons.tsx` và các `icons.tsx` của từng khu
 - **LRCLIB** (https://lrclib.net): lời bài hát. API công khai, không cần khóa. Chỉ gửi tên bài, nghệ sĩ và thời lượng.
 - **GitHub Releases**: kiểm tra và tải bản cập nhật. Chỉ chạy khi người dùng bật hoặc bấm "Kiểm tra ngay".
 
+## Kiểm giấy phép tự động (M10)
+
+`scripts/check-licenses.mjs` đọc `package-lock.json`, đối chiếu từng gói với danh sách giấy phép tương thích GPL-3.0-or-later trong `scripts/license-policy.json` và chạy trong CI (job `supply`) lẫn `release.yml`. Ngoại lệ phải ghi lý do trong chính tệp chính sách. Kết quả lần kiểm 2026-12-18 (488 gói trong lock, gồm công cụ build):
+
+| Giấy phép | Số gói |
+|---|---|
+| MIT | 395 |
+| ISC | 44 |
+| BSD-3-Clause | 17 |
+| Apache-2.0 | 10 |
+| BlueOak-1.0.0 | 9 |
+| BSD-2-Clause | 6 |
+| 0BSD, Python-2.0, CC-BY-4.0 | 1 mỗi loại |
+| Biểu thức OR (`MIT OR CC0-1.0`, `WTFPL OR MIT`, `WTFPL OR ISC`) | 3 |
+| WTFPL (chỉ `truncate-utf8-bytes`, phụ thuộc gián tiếp của công cụ build, **không** đi kèm bản phát hành) | 1, có ngoại lệ ghi lý do |
+
+Không có giấy phép lạ, thiếu, hoặc không tương thích (GPL-2.0-only, SSPL, giấy phép "non-commercial"…) trong phụ thuộc chạy thật. SBOM chạy thật (`npm run sbom`, CycloneDX) liệt kê 8 gói; `tslib` (0BSD) nằm trong lock không đánh dấu dev (phụ thuộc tùy chọn của framer-motion) nên vẫn được ghi ở bảng trên.
+
+## Công cụ quét bảo mật (chạy bằng `npx`, không nằm trong dependencies)
+
+| Công cụ | Phiên bản đã dùng | Giấy phép | Dùng để |
+|---|---|---|---|
+| [Electronegativity](https://github.com/doyensec/electronegativity) (`@doyensec/electronegativity`) | 1.10.3 | Apache-2.0 | Quét cấu hình/mẫu mã không an toàn của Electron (kết quả: `NOTES/sec-supply.md`) |
+| `@electron/fuses` | 1.8.0 (đi kèm electron-builder 26) | MIT | Lật và đọc Electron Fuses khi đóng gói |
+| `npm audit`, `npm sbom` | npm 11 | Artistic-2.0 (npm) | Khuyến cáo lỗ hổng, SBOM CycloneDX |
+
 Cập nhật bảng này mỗi khi thêm dependency. Danh sách đầy đủ của bản đang cài: `npm ls --omit=dev --all`.
