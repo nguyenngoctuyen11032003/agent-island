@@ -66,13 +66,15 @@ describe("PhoneLink (HTTP thật)", () => {
     expect((await fetch(base + "/list", { method: "POST" })).status).toBe(405);
     expect((await fetch(base + "/nope")).status).toBe(404);
   });
-  it("không bao giờ cho phép lệnh nguy hiểm / câu hỏi từ điện thoại, kể cả khi gọi thẳng", async () => {
+  it("không bao giờ cho phép lệnh nguy hiểm bằng một chạm / kế hoạch từ điện thoại, kể cả khi gọi thẳng", async () => {
     const broker = new FakeBroker();
     broker.items = [perm({ id: 5, danger: true, detail: "rm -rf x" }), perm({ id: 6, tool: "ExitPlanMode" })];
     const { base } = await open(broker);
     const list = await (await fetch(base + "/list")).json();
-    expect(list.map((x: { pc: boolean }) => x.pc)).toEqual([true, true]);
-    for (const id of [5, 6]) expect((await fetch(base + "/decide", { method: "POST", body: JSON.stringify({ id, decision: "allow" }) })).status).toBe(409);
+    // Lệnh nguy hiểm: có nút nhưng allow cần xác nhận hai bước (xem tests/permq/phone.test.ts); kế hoạch: chỉ trả lời trên PC.
+    expect(list.map((x: { pc: boolean }) => x.pc)).toEqual([false, true]);
+    expect((await fetch(base + "/decide", { method: "POST", body: JSON.stringify({ id: 5, decision: "allow" }) })).status).toBe(403);
+    expect((await fetch(base + "/decide", { method: "POST", body: JSON.stringify({ id: 6, decision: "allow" }) })).status).toBe(409);
     expect(broker.decided).toEqual([]);
   });
   it("quyết định lạ hoặc JSON hỏng bị từ chối; sau stop() liên kết chết ngay", async () => {
