@@ -35,6 +35,20 @@ async function main(): Promise<void> {
   } else if (mode === "count") {
     out(`COUNT ${s.query({ filter: "all", limit: 1, includeHandled: true }).total}`);
     s.close();
+  } else if (mode === "bench") {
+    const n = Number(nS);
+    const t0 = performance.now();
+    for (let i = 0; i < n; i += 100) {
+      s.ingestBatch("bench", Array.from({ length: Math.min(100, n - i) }, (_, j) => input({ externalId: `b-${i + j}`, priority: ((i + j) % 5) as 0, receivedAt: CHILD_NOW - (i + j) * 30_000, conversation: { key: `c${(i + j) % 40}`, kind: "dm", keyQuality: "exact", title: "Nhóm" } })));
+    }
+    const ingestMs = performance.now() - t0;
+    const times: number[] = [];
+    s.query({ filter: "all", limit: 100 });
+    for (let k = 0; k < 50; k++) { const t = performance.now(); s.query({ filter: "all", limit: 100 }); times.push(performance.now() - t); }
+    times.sort((a, b) => a - b);
+    const f = (x: number) => x.toFixed(2);
+    out(`BENCH node=${process.versions.node} electron=${process.versions.electron ?? "-"} items=${n} ingestMs=${Math.round(ingestMs)} queryAll100 p50=${f(times[24]!)} p95=${f(times[47]!)} max=${f(times[49]!)}`);
+    s.close();
   } else if (mode === "smoke") {
     const raw = new DatabaseSync(":memory:");
     const v = (raw.prepare("select sqlite_version() v").get() as { v: string }).v;

@@ -111,7 +111,7 @@ CREATE TABLE items (
 ) STRICT;
 CREATE UNIQUE INDEX uq_items_ext     ON items(source_id, external_id) WHERE external_id IS NOT NULL;
 CREATE INDEX idx_items_open          ON items(priority DESC, received_at DESC) WHERE state IN ('new','seen');
-CREATE INDEX idx_items_list          ON items(received_at DESC);
+CREATE INDEX idx_items_rank          ON items(priority DESC, received_at DESC, id DESC);
 CREATE INDEX idx_items_conv          ON items(conversation_id, received_at DESC);
 CREATE INDEX idx_items_dedupe        ON items(dedupe_key, received_at);
 CREATE INDEX idx_items_source        ON items(source_id, received_at DESC);

@@ -172,4 +172,12 @@ describe.skipIf(!exe)("Smoke trong Node của Electron (ELECTRON_RUN_AS_NODE)", 
     const m = /items=(\d+) logicals=(\d+)/.exec(line)!;
     expect(m[1]).toBe(m[2]);
   }, 60_000);
+
+  it.skipIf(!process.env.INBOX_BENCH)("bench 10 000 item trong Node của Electron", async () => {
+    const c = run(["bench", join(work, "electron-bench"), "1", "10000"], { exe, env: { ELECTRON_RUN_AS_NODE: "1" } });
+    await c.exited;
+    const line = c.lines.find((l) => l.startsWith("BENCH")) ?? c.lines.join(" | ");
+    console.log(`[electron bench] ${line}`);
+    expect(line).toMatch(/^BENCH /);
+  }, 300_000);
 });

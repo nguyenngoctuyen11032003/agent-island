@@ -179,6 +179,7 @@ interface Keys { id: string; route: string; senderKey: string | null; dedupeKey:
 
 export class InboxStore {
   private readonly codes = new Map<string, { code: string; until: number }>();
+  private readonly convTitles = new Map<string, string | undefined>();
   private readonly index: SearchIndex;
   private readonly now: () => number;
   private readonly dayOf: (ms: number) => string;
@@ -287,6 +288,7 @@ export class InboxStore {
   close(): void {
     this.index.drop();
     this.codes.clear();
+    this.convTitles.clear();
     this.sql.close();
     this.cipher.dispose();
   }
@@ -295,6 +297,7 @@ export class InboxStore {
   async wipe(): Promise<void> {
     this.index.drop();
     this.codes.clear();
+    this.convTitles.clear();
     try {
       this.sql.exec("DELETE FROM items; DELETE FROM conversations; DELETE FROM health_counters; DELETE FROM source_health; DELETE FROM sources; DELETE FROM accounts; DELETE FROM mutes; DELETE FROM rules; DELETE FROM meta;");
       if (this.mode === "disk") this.sql.exec("PRAGMA wal_checkpoint(TRUNCATE); VACUUM;");
@@ -955,9 +958,15 @@ export class InboxStore {
     else if (typeof t === "string") { try { p = JSON.parse(t) as InboxPayload; } catch { decryptError = true; } }
     let convTitle: string | undefined;
     if (r.conversation_id) {
-      const c = this.sql.get<{ title_enc: Uint8Array | null }>("SELECT title_enc FROM conversations WHERE id = ?", r.conversation_id);
-      const ct = c ? this.openText("conversations", "title_enc", r.conversation_id, c.title_enc) : null;
-      if (typeof ct === "string") convTitle = ct;
+      // Tên cuộc trò chuyện chỉ ghi lúc tạo ⇒ đệm bản giải mã (RAM, xóa khi wipe/đóng).
+      if (this.convTitles.has(r.conversation_id)) convTitle = this.convTitles.get(r.conversation_id);
+      else {
+        const c = this.sql.get<{ title_enc: Uint8Array | null }>("SELECT title_enc FROM conversations WHERE id = ?", r.conversation_id);
+        const ct = c ? this.openText("conversations", "title_enc", r.conversation_id, c.title_enc) : null;
+        if (typeof ct === "string") convTitle = ct;
+        if (this.convTitles.size > 5000) this.convTitles.clear();
+        if (ct !== DECRYPT_FAIL) this.convTitles.set(r.conversation_id, convTitle);
+      }
     }
     let decision: DecisionSummary = { seq: 0, verdict: r.verdict as Verdict, reasons: [], at: r.captured_at };
     if (withDecision) {

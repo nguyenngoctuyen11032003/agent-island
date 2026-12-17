@@ -76,7 +76,7 @@ describe("crypto: DEK, seal/open AES-256-GCM, HMAC", () => {
   });
 });
 
-const PINNED: Array<[number, string]> = [[1, "783cbd4307fa"]];
+const PINNED: Array<[number, string]> = [[1, "451956e33b0b"]];
 const V2: Migration = { version: 2, name: "add-note", sql: "ALTER TABLE items ADD COLUMN note TEXT NOT NULL DEFAULT ''" };
 const V3: Migration = { version: 3, name: "add-tbl", sql: "CREATE TABLE extra (k TEXT PRIMARY KEY, v INTEGER NOT NULL) STRICT" };
 

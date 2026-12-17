@@ -47,7 +47,7 @@ export function openSqlite(path: string, opts: OpenOptions = {}): SqliteDb {
     if (!memory) raw.exec("PRAGMA journal_mode = WAL");
     raw.exec(
       "PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON; PRAGMA trusted_schema = OFF; PRAGMA secure_delete = ON;" +
-      "PRAGMA wal_autocheckpoint = 1000; PRAGMA journal_size_limit = 8388608; PRAGMA temp_store = MEMORY;",
+      "PRAGMA wal_autocheckpoint = 1000; PRAGMA journal_size_limit = 8388608; PRAGMA temp_store = MEMORY; PRAGMA cache_size = -8192;",
     );
     // Chiếm khóa ngay: bản thứ hai nhận SQLITE_BUSY sau timeout (mục 10.4).
     if (!memory && opts.exclusive !== false) raw.exec("BEGIN IMMEDIATE; COMMIT;");
