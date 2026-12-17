@@ -67,7 +67,13 @@ export function toItems(occ: readonly Occurrence[], calId: string, color: string
     const it: CalItem = {
       key: `${calId}|${o.uid}|${o.start}`, calId, uid: o.uid, start: o.start, end: o.end, allDay: o.allDay,
       title: o.title.slice(0, 200), location: (o.location.split("\n")[0] ?? "").slice(0, 200), color, busy: o.busy,
+      provider: "ical", response: "none",
     };
+    if (o.alarms?.length) it.alarms = o.alarms.slice(0, 10);
+    if (o.attendees > 0) it.attendees = o.attendees;
+    if (o.tentative) it.tentative = true;
+    if (o.starred) it.starred = true;
+    if (o.physicalLocation) it.physicalLocation = true;
     if (join) it.join = join;
     return it;
   });
