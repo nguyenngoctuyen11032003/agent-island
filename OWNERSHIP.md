@@ -279,6 +279,19 @@ Hợp đồng: `src/core/profile-types.ts` (người tích hợp giữ). Agent k
 | M4-ui (giao diện) | agent ui | `src/renderer/profiles/**`, `src/renderer/i18n/profiles.ts`, `src/renderer/styles/profiles*.css`, `src/renderer/settings-tabs/profiles.tsx`, `tests/profiles-ui/**` |
 | M4-nối | người tích hợp | `src/main/modules/profile.ts`, `src/main/features/profile.ts`, `src/main/settings-fragments/profiles.ts`, `src/main/app/snapshot.ts`, đăng ký module/feature/preload/tab |
 
+## Vùng của M5 (giải trí: media, âm thanh, game, chip, học tập)
+
+Hợp đồng: `src/core/ent-types.ts` (người tích hợp giữ). Agent không sửa file chung; cần đổi thì ghi vào `NOTES/ent-<vùng>.md` mục "YÊU CẦU CHO NGƯỜI TÍCH HỢP".
+
+| Vùng | Ai giữ | File |
+|---|---|---|
+| M5-media | agent media | `src/main/modules/media.ts`, `src/main/modules/lyrics.ts`, `src/core/lyrics-lrc.ts`, `src/core/art-contrast.ts`, `tests/media-pro/**` |
+| M5-audio | agent audio | `src/main/audio/**`, `tests/audio/**` |
+| M5-game | agent game | `src/core/ent-game.ts`, `src/main/game/**`, `tests/game/**` |
+| M5-work | agent work | `src/core/ent-study.ts`, `src/main/chips/**`, `src/main/study/**`, `src/main/modules/pomodoro.ts`, `tests/work/**` |
+| M5-ui | agent ui | `src/renderer/MediaTab.tsx`, `src/renderer/ent/**`, `src/renderer/i18n/ent.ts`, `src/renderer/styles/ent*.css`, `src/renderer/settings-tabs/ent.tsx`, `tests/ent-ui/**` |
+| M5-nối | người tích hợp | `src/main/modules/{audio,game,chips,study}.ts`, `src/main/features/{ent,media-extras}.ts`, `src/main/settings-fragments/ent.ts`, đăng ký module/feature/preload/tab |
+
 ## Ma trận namespace
 
 | Agent | IPC (main) | window.island.<ns> | i18n ns | settings.features.<ns> | Module nền |
