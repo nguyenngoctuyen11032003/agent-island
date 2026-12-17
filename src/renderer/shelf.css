@@ -1,37 +1,45 @@
-/* Kệ tạm (ShelfTab.tsx). File này nạp TRƯỚC island.css nên quy tắc đè .btn/.icon-btn phải nặng hơn một class đơn. */
-.shelf { display: flex; flex-direction: column; gap: 8px; padding: 2px 2px 6px; }
-.shelf-drop { border: 1.5px dashed rgba(255,255,255,.2); border-radius: 14px; padding: 14px; text-align: center; color: var(--mut, #9a9aa6); font-size: 12.5px; transition: background-color .15s ease-out, border-color .15s ease-out, color .15s ease-out; }
-.shelf-drop.over { background: color-mix(in srgb, var(--accent, #4aa3ff) 14%, transparent); border-color: var(--accent, #4aa3ff); color: var(--fg, #fff); }
-.shelf-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+/* Kệ tạm (ShelfTab.tsx). Dùng token --ai-* và thành phần design/ (ai-btn, ai-ibtn). */
+.shelf { display: flex; flex-direction: column; gap: var(--ai-sp-2); padding: calc(var(--ai-sp-1) / 2) calc(var(--ai-sp-1) / 2) var(--ai-sp-2); }
+.shelf-drop { border: 1.5px dashed color-mix(in srgb, var(--ai-fg) 20%, transparent); border-radius: var(--ai-r-md); padding: var(--ai-sp-4); text-align: center; color: var(--ai-fg-muted); font-size: calc(var(--ai-fs-body) * var(--ai-text-scale)); transition: background-color var(--ai-dur-fast) var(--ai-ease-out), border-color var(--ai-dur-fast) var(--ai-ease-out), color var(--ai-dur-fast) var(--ai-ease-out); }
+.shelf-drop.over { background: color-mix(in srgb, var(--accent, var(--ai-accent)) 14%, transparent); border-color: var(--accent, var(--ai-accent)); color: var(--ai-fg); }
+.shelf-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--ai-sp-2); }
 .shelf-list:empty { display: none; }
-.shelf-row { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 6px 8px 6px 12px; border-radius: 14px; background: rgba(255,255,255,.06); cursor: grab; transition: background-color .15s ease-out; }
-.shelf-row:hover { background: rgba(255,255,255,.09); }
+.shelf-row { display: flex; align-items: center; gap: var(--ai-sp-2); min-height: 48px; padding: var(--ai-sp-2) var(--ai-sp-2) var(--ai-sp-2) var(--ai-sp-3); border-radius: var(--ai-r-md); background: color-mix(in srgb, var(--ai-fg) 6%, transparent); cursor: grab; transition: background-color var(--ai-dur-fast) var(--ai-ease-out); }
+.shelf-row:hover { background: color-mix(in srgb, var(--ai-fg) 9%, transparent); }
 .shelf-row.missing { cursor: default; }
-.shelf-row.missing:hover { background: rgba(255,255,255,.06); }
+.shelf-row.missing:hover { background: color-mix(in srgb, var(--ai-fg) 6%, transparent); }
 /* tệp đã mất: chỉ làm mờ tên, nút Bỏ vẫn rõ vì là việc duy nhất còn làm được */
 .shelf-row.missing .shelf-name { opacity: .55; }
 .shelf-name { flex: 1; min-width: 0; line-height: 1.3; }
-.shelf-name b { display: flex; align-items: center; min-width: 0; font-size: 12.5px; white-space: nowrap; }
-.shelf-name b svg { flex: none; margin-right: 6px; color: var(--mut, #9a9aa6); }
+.shelf-name b { display: flex; align-items: center; min-width: 0; font-size: calc(var(--ai-fs-body) * var(--ai-text-scale)); white-space: nowrap; }
+.shelf-name b svg { flex: none; margin-right: var(--ai-sp-2); color: var(--ai-fg-muted); }
 .shelf-stem { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .shelf-ext { flex: none; }
-.shelf-name small { display: block; color: var(--mut, #8d8d99); font-size: 11px; font-variant-numeric: tabular-nums; }
-.shelf .shelf-row .btn.small { flex: none; min-height: 28px; padding: 4px 10px; font-size: 11.5px; }
-.shelf .shelf-row .btn.small[aria-busy="true"] { opacity: .6; }
-.shelf .icon-btn.round { flex: none; }
-.shelf-qr { display: flex; gap: 14px; align-items: center; padding: 10px; border-radius: 14px; background: rgba(255,255,255,.06); }
-.shelf-qr .qr { width: 132px; flex: none; background: #fff; border-radius: 10px; padding: 5px; }
+.shelf-name small { display: block; color: var(--ai-fg-muted); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); font-variant-numeric: tabular-nums; }
+.shelf .shelf-row .ai-btn { flex: none; }
+.shelf .ai-ibtn { flex: none; }
+.shelf-qr { display: flex; gap: var(--ai-sp-4); align-items: center; padding: var(--ai-sp-3); border-radius: var(--ai-r-md); background: color-mix(in srgb, var(--ai-fg) 6%, transparent); }
+.shelf-qr .qr { width: 132px; flex: none; background: var(--ai-fg); border-radius: var(--ai-r-sm); padding: var(--ai-sp-1); }
 .shelf-qr .qr svg { display: block; width: 100%; height: auto; }
-.shelf-qr-tx { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
-.shelf-qr-tx b { font-size: 13.5px; }
-.shelf-qr-tx small { color: var(--mut, #9a9aa6); font-size: 11.5px; line-height: 1.4; }
-.shelf-qr-tx .btn { margin-top: 6px; }
-.shelf-err { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 10px; border-radius: 12px; font-size: 12px; line-height: 1.4; color: #ffc98a; background: rgba(255,179,71,.1); }
+.shelf-qr-tx { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: var(--ai-sp-1); }
+.shelf-qr-tx b { font-size: calc(var(--ai-fs-body) * var(--ai-text-scale)); }
+.shelf-qr-tx small { color: var(--ai-fg-muted); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); line-height: 1.4; }
+.shelf-qr-tx .ai-btn { margin-top: var(--ai-sp-2); }
+.shelf-err { display: flex; align-items: center; gap: var(--ai-sp-2); padding: var(--ai-sp-2) var(--ai-sp-2) var(--ai-sp-2) var(--ai-sp-3); border-radius: var(--ai-r-md); font-size: calc(var(--ai-fs-body) * var(--ai-text-scale)); line-height: 1.4; color: var(--ai-warning); background: color-mix(in srgb, var(--ai-warning) 10%, transparent); }
 .shelf-err svg { flex: none; }
 .shelf-err span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.shelf-err .icon-btn.round { width: 24px; height: 24px; color: var(--fg, #fff); }
+.shelf-err .ai-ibtn { color: var(--ai-fg); }
 
-.shelf-actions { display: flex; align-items: center; gap: 8px; margin-top: 2px; }
+.shelf-actions { display: flex; align-items: center; gap: var(--ai-sp-2); margin-top: calc(var(--ai-sp-1) / 2); }
 .shelf-actions .grow { flex: 1; }
-.shelf button:focus-visible { outline: 2px solid var(--accent, #4aa3ff); outline-offset: 2px; }
+.shelf button:focus-visible { outline: var(--ai-focus-width) solid var(--ai-focus); outline-offset: var(--ai-focus-offset); }
 @media (prefers-reduced-motion: reduce) { .shelf-drop, .shelf-row { transition: none; } }
+
+/* M7 (ui-media): trạng thái kéo-thả không chỉ dựa vào màu; hàng nút xuống dòng khi chữ phóng to; forced-colors */
+.shelf-drop.over { border-style: solid; }
+.shelf-actions { flex-wrap: wrap; }
+@media (forced-colors: active) {
+  .shelf-drop, .shelf-row, .shelf-qr, .shelf-err { border: 1px solid CanvasText; }
+  .shelf-drop.over { border-color: Highlight; }
+  .shelf-qr .qr { forced-color-adjust: none; }
+}
