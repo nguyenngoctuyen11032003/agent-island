@@ -1,0 +1,41 @@
+/* Lịch sử clipboard M8 (vùng tools-clip). Tiền tố lớp: clp-. Chỉ dùng token var(--ai-*): không viết cứng màu/khoảng cách. Chỉ animate transform/opacity. */
+
+.clp, .clp-set { display: flex; flex-direction: column; gap: var(--ai-sp-3); min-width: 0; }
+.clp-head { display: flex; align-items: center; justify-content: space-between; gap: var(--ai-sp-3); flex-wrap: wrap; }
+.clp-title { margin: 0; font-size: calc(var(--ai-fs-title) * var(--ai-text-scale)); font-weight: var(--ai-fw-semibold); color: var(--ai-fg); }
+.clp-privacy, .clp-set-intro, .clp-set-note { margin: 0; font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); line-height: var(--ai-lh-body); color: var(--ai-fg-muted); overflow-wrap: anywhere; }
+.clp-stats { margin: 0; font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); color: var(--ai-fg-muted); }
+.clp-skip { color: var(--ai-fg-faint); }
+
+/* Chip trạng thái: có chấm màu VÀ chữ (không chỉ dựa vào màu). */
+.clp-state { display: inline-flex; align-items: center; gap: var(--ai-sp-2); padding: var(--ai-sp-1) var(--ai-sp-3); border: var(--ai-stroke) solid var(--ai-line); border-radius: var(--ai-r-pill); background: var(--ai-surface-2); color: var(--ai-fg); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); }
+.clp-state-dot { width: var(--ai-sp-2); height: var(--ai-sp-2); border-radius: var(--ai-r-pill); background: var(--ai-fg-faint); flex: none; }
+.clp-state.is-ram .clp-state-dot { background: var(--ai-info); }
+.clp-state.is-enc .clp-state-dot { background: var(--ai-success); }
+.clp-state.is-warn { border-color: var(--ai-warning); }
+.clp-state.is-warn .clp-state-dot { background: var(--ai-warning); }
+
+.clp-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--ai-sp-2); }
+.clp-item { display: flex; align-items: center; justify-content: space-between; gap: var(--ai-sp-3); flex-wrap: wrap; padding: var(--ai-sp-3); border: var(--ai-stroke) solid var(--ai-line); border-radius: var(--ai-r-md); background: var(--ai-surface-1); }
+.clp-item.is-pinned { border-color: var(--ai-accent); background: var(--ai-accent-soft); }
+.clp-main { display: flex; flex-direction: column; gap: var(--ai-sp-1); flex: 1 1 14em; min-width: 0; }
+.clp-text { color: var(--ai-fg); font-size: calc(var(--ai-fs-body) * var(--ai-text-scale)); line-height: var(--ai-lh-body); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.clp-meta { color: var(--ai-fg-muted); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); }
+.clp-actions { display: flex; align-items: center; gap: var(--ai-sp-2); flex: none; flex-wrap: wrap; }
+.clp-foot { display: flex; justify-content: flex-end; }
+
+/* Cài đặt */
+.clp-select, .clp-input { min-height: var(--ai-hit); max-width: 100%; padding: 0 var(--ai-sp-3); border: var(--ai-stroke) solid var(--ai-line-strong); border-radius: var(--ai-r-sm); background: var(--ai-surface-2); color: var(--ai-fg); font: inherit; font-size: calc(var(--ai-fs-body) * var(--ai-text-scale)); }
+.clp-select:focus-visible, .clp-input:focus-visible { outline: var(--ai-focus-width) solid var(--ai-focus); outline-offset: var(--ai-focus-offset); }
+.clp-input[aria-invalid="true"] { border-color: var(--ai-danger); }
+.clp-input { flex: 1 1 12em; min-width: 0; }
+.clp-apps { list-style: none; margin: 0 0 var(--ai-sp-3); padding: 0; display: flex; flex-wrap: wrap; gap: var(--ai-sp-2); }
+.clp-app { display: inline-flex; align-items: center; gap: var(--ai-sp-1); padding: 0 var(--ai-sp-1) 0 var(--ai-sp-3); border: var(--ai-stroke) solid var(--ai-line); border-radius: var(--ai-r-pill); background: var(--ai-surface-2); color: var(--ai-fg); font-family: var(--ai-font-mono); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); }
+.clp-app-name { overflow-wrap: anywhere; }
+.clp-add { display: flex; align-items: center; gap: var(--ai-sp-2); flex-wrap: wrap; }
+.clp-set-err { margin: var(--ai-sp-2) 0 0; color: var(--ai-danger); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); }
+
+@media (forced-colors: active) {
+  .clp-item.is-pinned { outline: var(--ai-focus-width) solid Highlight; }
+  .clp-state-dot { background: CanvasText; forced-color-adjust: none; }
+}
