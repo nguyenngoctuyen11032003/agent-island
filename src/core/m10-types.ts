@@ -29,7 +29,7 @@ export const UPDATE_HEALTHY_AFTER_MS = 60_000;
 // ───────────────────────── 14.4 Dữ liệu nhạy cảm ─────────────────────────
 export const REDACT_KINDS = ["api-key", "jwt", "db-url", "private-key", "otp", "card", "bank-account", "password", "token", "email", "phone"] as const;
 export type RedactKind = (typeof REDACT_KINDS)[number];
-/** Mục tiêu đo (14.7): tỉ lệ phát hiện với dữ liệu giả có định dạng đã biết; dương tính giả phải được GHI NHẬN (NOTES/redact-eval.md), không bị giấu. */
+/** Mục tiêu đo (14.7): tỉ lệ phát hiện với dữ liệu giả có định dạng đã biết; dương tính giả phải được GHI NHẬN (NOTES/redact-eval.md, tài liệu do sec-redact tạo khi đo xong), không bị giấu. */
 export const REDACT_TARGET_DETECTION = 0.99;
 export const REDACT_MASK = "••••";
 
