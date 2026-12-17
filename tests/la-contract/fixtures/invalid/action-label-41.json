@@ -1,0 +1,20 @@
+{
+  "description": "nhãn nút dài 41",
+  "grants": [
+    "liveActivity.write"
+  ],
+  "input": {
+    "id": "a1",
+    "kind": "alert",
+    "title": "Tiêu đề",
+    "expiresIn": 30,
+    "actions": [
+      {
+        "id": "a",
+        "label": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      }
+    ]
+  },
+  "code": "bad_schema",
+  "field": "actions[0].label"
+}

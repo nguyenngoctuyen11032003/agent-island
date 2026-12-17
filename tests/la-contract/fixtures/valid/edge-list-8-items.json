@@ -1,0 +1,47 @@
+{
+  "description": "list đúng 8 mục, nhãn và giá trị 80 ký tự",
+  "grants": [
+    "liveActivity.write"
+  ],
+  "input": {
+    "id": "a1",
+    "kind": "list",
+    "title": "Tiêu đề",
+    "expiresIn": 30,
+    "items": [
+      {
+        "label": "00000000000000000000000000000000000000000000000000000000000000000000000000000000",
+        "value": "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv"
+      },
+      {
+        "label": "11111111111111111111111111111111111111111111111111111111111111111111111111111111",
+        "value": "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv"
+      },
+      {
+        "label": "22222222222222222222222222222222222222222222222222222222222222222222222222222222",
+        "value": "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv"
+      },
+      {
+        "label": "33333333333333333333333333333333333333333333333333333333333333333333333333333333",
+        "value": "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv"
+      },
+      {
+        "label": "44444444444444444444444444444444444444444444444444444444444444444444444444444444",
+        "value": "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv"
+      },
+      {
+        "label": "55555555555555555555555555555555555555555555555555555555555555555555555555555555",
+        "value": "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv"
+      },
+      {
+        "label": "66666666666666666666666666666666666666666666666666666666666666666666666666666666",
+        "value": "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv"
+      },
+      {
+        "label": "77777777777777777777777777777777777777777777777777777777777777777777777777777777",
+        "value": "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv"
+      }
+    ]
+  },
+  "expect": {}
+}

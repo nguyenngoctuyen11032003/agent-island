@@ -1,0 +1,16 @@
+{
+  "description": "privacy private",
+  "grants": [
+    "liveActivity.write"
+  ],
+  "input": {
+    "id": "a1",
+    "kind": "status",
+    "title": "Tiêu đề",
+    "expiresIn": 30,
+    "privacy": "private"
+  },
+  "expect": {
+    "privacy": "private"
+  }
+}

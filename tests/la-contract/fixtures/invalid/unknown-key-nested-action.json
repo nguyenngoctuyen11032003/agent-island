@@ -1,0 +1,23 @@
+{
+  "description": "khóa lạ trong actions[0]",
+  "grants": [
+    "liveActivity.write",
+    "actions.callback",
+    "priority.high"
+  ],
+  "input": {
+    "id": "a1",
+    "kind": "alert",
+    "title": "Tiêu đề",
+    "expiresIn": 30,
+    "actions": [
+      {
+        "id": "a",
+        "label": "A",
+        "icon": "x"
+      }
+    ]
+  },
+  "code": "bad_schema",
+  "field": "actions[0].icon"
+}

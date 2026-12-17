@@ -1,0 +1,22 @@
+{
+  "description": "status đủ trường",
+  "grants": [
+    "liveActivity.write"
+  ],
+  "input": {
+    "v": 1,
+    "id": "full-s",
+    "kind": "status",
+    "title": "Đang chạy",
+    "subtitle": "ổn",
+    "icon": "check",
+    "tone": "done",
+    "expiresIn": 45
+  },
+  "expect": {
+    "tone": "done",
+    "icon": {
+      "name": "check"
+    }
+  }
+}

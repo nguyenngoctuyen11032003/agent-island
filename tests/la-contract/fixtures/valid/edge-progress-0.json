@@ -1,0 +1,16 @@
+{
+  "description": "progress = 0 (biên dưới)",
+  "grants": [
+    "liveActivity.write"
+  ],
+  "input": {
+    "id": "a1",
+    "kind": "progress",
+    "title": "Tiêu đề",
+    "expiresIn": 30,
+    "progress": 0
+  },
+  "expect": {
+    "progress": 0
+  }
+}

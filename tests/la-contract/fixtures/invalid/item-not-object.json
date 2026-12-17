@@ -1,0 +1,17 @@
+{
+  "description": "mục là chuỗi",
+  "grants": [
+    "liveActivity.write"
+  ],
+  "input": {
+    "id": "a1",
+    "kind": "list",
+    "title": "Tiêu đề",
+    "expiresIn": 30,
+    "items": [
+      "a"
+    ]
+  },
+  "code": "bad_schema",
+  "field": "items[0]"
+}
