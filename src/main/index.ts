@@ -70,6 +70,10 @@ app.setAppUserModelId(app.isPackaged ? "vn.ics.agent-island" : "vn.ics.agent-isl
 // viên thuốc chỉ chạy từng đợt ngắn (src/renderer/live-motion.ts) thay vì bật lại GPU.
 app.disableHardwareAcceleration();
 app.commandLine.appendSwitch("renderer-process-limit", "1");
+// renderer-process-limit không đủ: island + launcher ẩn vẫn ra 2 tiến trình Tab. process-per-site gộp mọi cửa sổ file:// vào 1 renderer.
+app.commandLine.appendSwitch("process-per-site");
+// GPU chạy trong tiến trình Browser (đã tắt tăng tốc phần cứng, tiến trình GPU riêng chỉ tốn ~28 MB).
+app.commandLine.appendSwitch("in-process-gpu");
 
 // Dựng module sau các lệnh app.* ở trên (đúng thứ tự cũ).
 initModules();
