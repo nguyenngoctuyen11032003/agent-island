@@ -28,7 +28,7 @@ export function LiveView({ voice, phase, level, caption, canSpeak, ttsLoading, b
         <div className="ai-setup">
           <div className="sub wrap">{t("assistant.voiceNotReady")}</div>
           {voice.installing
-            ? <div><div className="m-bar"><i style={{ width: `${voice.progress?.pct ?? 0}%` }} /></div><div className="sub">{t("assistant.installing")}: {voice.progress?.step} {voice.progress?.pct ?? 0}%</div></div>
+            ? <div><div className="m-bar"><i style={{ transform: `scaleX(${Math.min(100, Math.max(0, voice.progress?.pct ?? 0)) / 100})` }} /></div><div className="sub">{t("assistant.installing")}: {voice.progress?.step} {voice.progress?.pct ?? 0}%</div></div>
             : voice.error
               ? <button type="button" className="btn primary small" onClick={() => void window.island.invoke("voice:ensure")}><Icon name="download" size={14} /> {t("assistant.act_retry")}</button>
               : <div className="sub">{t("assistant.preparing")}</div>}
