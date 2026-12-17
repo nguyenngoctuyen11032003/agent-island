@@ -23,3 +23,6 @@ Kiểm chứng hiển thị sau khi đổi cờ: chụp màn hình thật (CopyF
 
 Sàn đo được: Electron trần (1 cửa sổ trong suốt, cùng cờ) = Browser 81 + Utility 13,5 + Tab 22 = ~117 MB. Ứng dụng đang +58 MB ở Browser (heap V8 ~23 MB, 417 module nạp sẵn) và +14 MB ở Tab. Ngân sách 150 MB còn vượt ~41 MB; muốn đạt cần nạp lười nhiều module main (rủi ro rộng, ngoài vùng lượt này).
 Đánh đổi: một renderer chung nghĩa là renderer sập thì island và launcher cùng sập (đã có xử lý `render-process-gone` của launcher).
+
+## Quyết định cuối về cờ khởi động
+Giữ `process-per-site` (5 → 4 tiến trình, đạt ngân sách ≤ 4). Bỏ `in-process-gpu`: lãi ròng chỉ ~10 MB RAM nhưng GPU lỗi sẽ kéo sập cả tiến trình Browser. RAM còn vượt ngân sách (~190–200 MB so với 150 MB): Electron trần đã ~117 MB; phần còn lại cần nạp lười hàng loạt module main — rủi ro rộng, để lại làm riêng.
