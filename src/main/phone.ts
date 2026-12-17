@@ -14,9 +14,9 @@ export interface PhoneBroker {
   decide(id: number, decision: "allow" | "deny"): boolean;
 }
 
-/** Yêu cầu nào được phép trả lời từ điện thoại: không phải lệnh nguy hiểm, câu hỏi hay kế hoạch (những thứ đó phải xem kỹ trên PC). */
+/** Yêu cầu nào được phép trả lời từ điện thoại: không phải lệnh nguy hiểm, bị cắt (đuôi lệnh bị ẩn), câu hỏi hay kế hoạch (những thứ đó phải xem kỹ trên PC). */
 export function phoneAnswerable(p: PermissionView): boolean {
-  return !p.danger && !p.questions && p.tool !== "ExitPlanMode" && p.tool !== "AskUserQuestion";
+  return !p.danger && !p.truncated && !p.questions && p.tool !== "ExitPlanMode" && p.tool !== "AskUserQuestion";
 }
 
 /** Dạng gọn gửi tới điện thoại. */
@@ -101,15 +101,22 @@ export class PhoneLink {
     const ip = this.address();
     if (!ip) throw new Error(vi ? "Không thấy mạng Wi-Fi/LAN nội bộ." : "No local Wi-Fi/LAN network found.");
     this.stop();
-    this.token = randomBytes(16).toString("base64url");
+    const token = randomBytes(16).toString("base64url");
+    this.token = token;
     const server = createServer((req, res) => this.handle(req, res));
     await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(0, "0.0.0.0", resolve); });
+    // Trong lúc chờ mở cổng, có start()/stop() khác chen vào: bản này đã bị thay thế, đóng ngay để không rò cổng mở.
+    if (this.token !== token) {
+      server.closeAllConnections?.();
+      server.close();
+      throw new Error(vi ? "Liên kết điện thoại đã bị thay thế." : "The phone link was replaced.");
+    }
     this.server = server;
     this.expiresAt = Date.now() + PHONE_LIFETIME_MS;
     this.expiry = setTimeout(() => this.stop(), PHONE_LIFETIME_MS);
     this.expiry.unref();
     const port = (server.address() as { port: number }).port;
-    const url = `http://${ip}:${port}/p/${this.token}`;
+    const url = `http://${ip}:${port}/p/${token}`;
     this.onChange();
     return { url, qr: qrSvg(url), expiresAt: this.expiresAt };
   }
@@ -145,7 +152,7 @@ export class PhoneLink {
         // "null"/số/mảng là JSON hợp lệ: truy cập j.id sẽ ném lỗi trong listener và làm sập tiến trình chính.
         if (!j || typeof j !== "object" || Array.isArray(j)) return send(400);
         const id = Number(j.id);
-        const pending = this.broker.list().find((p) => p.id === id);
+        const pending = this.enabled() ? this.broker.list().find((p) => p.id === id) : undefined;
         if (!pending || !phoneAnswerable(pending) || (j.decision !== "allow" && j.decision !== "deny")) return send(409);
         return send(this.broker.decide(id, j.decision) ? 200 : 409, "{}", "application/json");
       });

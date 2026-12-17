@@ -216,6 +216,30 @@ tests/{arbiter,barge,hooks-config,launch,normalize,permission-info,permissions,p
 NOTES/hardening-report.md
 ```
 
+## Vùng của lượt M0–M1 (người tích hợp giữ, agent không sửa)
+
+Lượt M0–M1 (nhánh tích hợp `integration/m0-m1`) thêm các vùng dưới đây. Chỉ **người tích hợp** được sửa chúng; agent khác cần đổi thì ghi vào "YÊU CẦU CHO NGƯỜI TÍCH HỢP" trong `NOTES/<slug>.md`.
+Bảng này cố ý không dùng khối ```files``` và không có tiêu đề dạng `## X ·`, để `scripts/ownership-lib.mjs` vẫn chỉ thấy 8 agent A–H.
+
+| Vùng | Ai giữ | Ghi chú |
+|---|---|---|
+| `src/main/index.ts` (còn ~200 dòng: khởi động và nối dây) | người tích hợp | File chung như trước. Logic đã chuyển sang `src/main/app/**`. |
+| `src/main/app/**` (context, modules, snapshot, tray, actions, windows, hotkeys, settings-apply, enrich, ipc-*, perf, schedule, pointer-watch) | người tích hợp | Cùng quy tắc file chung: trạng thái dùng chung nằm ở `app/context.ts` (`ctx`). Kênh IPC mới thêm ở `app/ipc-*.ts` hoặc theo feature, không thêm vào `index.ts`. |
+| `src/core/island-state.ts`, `src/core/scheduler.ts`, `src/core/perf-summary.ts` | người tích hợp | Hàm thuần, có test ở `tests/core/**`. Đổi chữ ký phải đi qua người tích hợp. |
+| `tests/core/**`, `tests/paths.test.ts` | người tích hợp | Test của ba file core trên và của `src/main/app/{schedule,pointer-watch}.ts`. |
+| `scripts/perf-run.mjs`, `scripts/measure-process-tree.ps1`, `NOTES/perf-baseline.md`, `NOTES/improvement-plan.md`, `NOTES/report-*.md`, `NOTES/inbox-design.md` | người tích hợp | Đo hiệu năng, kế hoạch, báo cáo, thiết kế hộp thư. |
+| `src/main/integrate.ts` | người tích hợp | Cầu nối main ↔ broker (`ResLike`, `codexResponse`). Trước đây không thuộc ai. |
+| `src/main/paths.ts` (`dataDir`, `AGENT_ISLAND_HOME`) | H · hardening | Giữ nguyên chủ cũ; lượt này người tích hợp chỉ thêm `dataDir()` và test. |
+
+Việc các nhánh agent của lượt này đã sửa (đã được người tích hợp gộp, ghi lại để biết ai đụng vào đâu):
+
+- `feat/split-index`: chỉ `src/main/index.ts` và `src/main/app/**` (không đổi hành vi).
+- `feat/update-signing` (vùng G): `updater.ts`, `update-verify.ts`, `features/release.ts`, `scripts/{gen-update-key,make-update-manifest,release-check}.mjs`, `.github/workflows/release.yml`, `docs/releases/SIGNING.md`, `tests/release/**`.
+- `feat/permission-robustness` (vùng H, và hai file của C): `hook/hook.js`, `src/core/{danger,redact,permission-info}.ts`, `src/main/{permissions,phone,server}.ts`, `src/adapters/hooks.ts`, `tests/hardening/**`; ngoài vùng H còn `hook/codex-hook.js` và `src/adapters/codex.ts` (vùng C). Người giữ vùng C cần xem lại hai file này.
+- `feat/island-state`: chỉ `src/core/{island-state,scheduler}.ts` và `tests/core/**` (chưa nối vào app).
+
+Điều chỉnh khi rà soát: `tests/rails/ownership.test.ts` kiểm danh sách file chung và 8 agent; thêm agent mới phải sửa cả test đó (việc của người tích hợp).
+
 ## Ma trận namespace
 
 | Agent | IPC (main) | window.island.<ns> | i18n ns | settings.features.<ns> | Module nền |

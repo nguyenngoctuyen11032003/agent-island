@@ -3,5 +3,11 @@ node_modules
 /release
 *.log
 
+# Khóa ký bản cập nhật: tuyệt đối không đưa vào kho mã
+*.pem
+*.key
+agent-island-update*
+!tests/**/fixtures/**
+
 # Kết quả npm run perf
 perf-result.json

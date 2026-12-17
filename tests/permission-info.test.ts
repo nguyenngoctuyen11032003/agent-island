@@ -98,3 +98,41 @@ describe("validPicks / decisionOutput", () => {
     expect(decisionOutput("terminal", payload)).toBe("{}");
   });
 });
+
+describe("permissionExtras: bí mật không lọt ra UI", () => {
+  const PEM = "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7\nVJTUt9Us8cKjMzEfYyjiWA4R4/M2bS1GB4t7NXp98C3SC6dVMvDuictGeurT8jNb\n-----END PRIVATE KEY-----";
+  const all = (x: ReturnType<typeof permissionExtras>) => JSON.stringify(x);
+
+  it("Write: khóa PEM nhiều dòng bị che cả khối (không che từng dòng riêng lẻ)", () => {
+    const x = permissionExtras({ tool_name: "Write", tool_input: { file_path: "C:\\k\\id.pem", content: PEM } });
+    expect(all(x)).not.toContain("MIIEvQIBADANBgkq");
+    expect(all(x)).not.toContain("VJTUt9Us8cKjMzEf");
+  });
+
+  it("Edit: khối PEM bị xóa/thêm cũng bị che", () => {
+    const x = permissionExtras({ tool_name: "Edit", tool_input: { file_path: "a", old_string: "x\n" + PEM, new_string: "x" } });
+    expect(all(x)).not.toContain("VJTUt9Us8cKjMzEf");
+    const y = permissionExtras({ tool_name: "MultiEdit", tool_input: { file_path: "a", edits: [{ old_string: "x", new_string: PEM }] } });
+    expect(all(y)).not.toContain("VJTUt9Us8cKjMzEf");
+  });
+
+  it("WebFetch: URL mang token không lọt vào detail lẫn link", () => {
+    const x = permissionExtras({ tool_name: "WebFetch", tool_input: { url: "https://api.x/v1?token=AbCdEf0123456789&page=1" } });
+    expect(all(x)).not.toContain("AbCdEf0123456789");
+  });
+
+  it("AskUserQuestion: bí mật trong câu hỏi / lựa chọn không lọt ra UI", () => {
+    const q = questionsOf({ questions: [{ question: "Dùng khóa sk-abcdefghijklmnopqrstuvwx?", header: "password=hunter2hunter2", options: [{ label: "OPENAI_API_KEY=abcd1234efgh5678", description: "token: AbCdEf0123456789" }] }] });
+    expect(JSON.stringify(q)).not.toMatch(/abcdefghijklmnopqrstuvwx|hunter2hunter2|abcd1234efgh5678|AbCdEf0123456789/);
+  });
+
+  it("Bash chứa heredoc khóa PEM: detail không còn thân khóa", () => {
+    const x = permissionExtras({ tool_name: "Bash", tool_input: { command: `cat > k.pem <<'EOF'\n${PEM}\nEOF` } });
+    expect(all(x)).not.toContain("VJTUt9Us8cKjMzEf");
+  });
+
+  it("diff của Edit chỉ khác giá trị bí mật vẫn không tiết lộ giá trị", () => {
+    const x = permissionExtras({ tool_name: "Edit", tool_input: { file_path: "a.env", old_string: "API_KEY=oldsecretvalue123", new_string: "API_KEY=newsecretvalue456" } });
+    expect(all(x)).not.toMatch(/oldsecretvalue123|newsecretvalue456/);
+  });
+});

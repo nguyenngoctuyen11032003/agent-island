@@ -8,7 +8,7 @@ import type { FeatureContext } from "../ipc-registry";
 import { DATA_DIR } from "../paths";
 import { fragmentOf } from "../settings-fragments";
 import updates from "../settings-fragments/updates";
-import { bindUpdater, DEFAULT_FEED, emitStatus, getUpdater, UPDATE_PUBLIC_KEY, UpdateService } from "../updater";
+import { bindUpdater, DEFAULT_FEED, emitStatus, getUpdater, parsePublicKey, UPDATE_PUBLIC_KEY, UpdateService } from "../updater";
 
 /**
  * Feature "release" (Agent G) — IPC update:*, platform:*. Không kênh nào nhận tham số (bỏ qua mọi tham số gửi kèm).
@@ -39,6 +39,12 @@ function friendlyCrashNotice(logFile: string) {
   }).show();
 }
 
+/** Khóa công khai đang dùng (biến môi trường chỉ để thử, xem README) và trạng thái của nó: "invalid" = đã điền nhưng hỏng → check() báo bad-key. */
+function updateKey() {
+  const key = process.env.AGENT_ISLAND_UPDATE_PUBKEY?.trim() || UPDATE_PUBLIC_KEY;
+  return { key, state: key === "" ? "not-configured" as const : parsePublicKey(key).ok ? "configured" as const : "invalid" as const };
+}
+
 export function register(ctx: FeatureContext): void {
   const lg = releaseLog();
   installProcessHandlers(process, lg, friendlyCrashNotice);
@@ -50,12 +56,14 @@ export function register(ctx: FeatureContext): void {
   lg.write("info", `khởi động ${app.getVersion()} (${app.isPackaged ? "đã đóng gói" : "dev"}, Electron ${process.versions.electron})`);
 
   const feed = feedConfig();
+  const uk = updateKey();
+  if (uk.state === "invalid") lg.write("error", "khóa công khai cập nhật cấu hình hỏng: mọi lần kiểm tra cập nhật sẽ bị từ chối (bad-key)");
   bindUpdater(() => new UpdateService({
     currentVersion: app.getVersion(),
     feedUrl: feed.url,
     allowLoopbackHttp: feed.allowLoopbackHttp,
     downloadDir: join(app.getPath("userData"), "updates"),
-    publicKey: process.env.AGENT_ISLAND_UPDATE_PUBKEY?.trim() || UPDATE_PUBLIC_KEY,
+    publicKey: uk.key,
     allowPrerelease: () => fragmentOf(ctx.settings(), updates).allowPrerelease,
     // Trình cài có giao diện, tách khỏi app (app thoát ngay sau đó). Không shell, không tham số im lặng.
     launchInstaller: (file) => new Promise<void>((ok, fail) => {
@@ -91,7 +99,9 @@ export function register(ctx: FeatureContext): void {
     electron: process.versions.electron,
     logDir: LOG_DIR,
     feedHost: safeHost(feed.url),
-    signedFeed: !!(process.env.AGENT_ISLAND_UPDATE_PUBKEY?.trim() || UPDATE_PUBLIC_KEY),
+    signedFeed: uk.state !== "not-configured",
+    /** "not-configured" | "configured" | "invalid" (renderer chưa dùng; xem NOTES/update-signing.md). */
+    updateKey: uk.state,
     autostart: autostartStatus(electronAutostart(app), !!ctx.settings().autostart),
   }));
   ctx.handle("platform:open-logs", async () => {

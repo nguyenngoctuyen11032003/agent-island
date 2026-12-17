@@ -1,4 +1,4 @@
-import { createHash, createPublicKey, verify } from "node:crypto";
+import { createHash, createPublicKey, verify, type KeyObject } from "node:crypto";
 import { createReadStream, mkdirSync, readdirSync, renameSync, rmSync } from "node:fs";
 import { open } from "node:fs/promises";
 import { join } from "node:path";
@@ -13,7 +13,11 @@ import type { MainModule, ModuleContext } from "./modules/host";
  * Module nền "updater" (mặc định tắt) = đồng ý kiểm tra định kỳ; nút "Kiểm tra ngay" = đồng ý một lần.
  */
 
-/** Khóa công khai Ed25519 (base64 32 byte) để kiểm chữ ký latest.json. Rỗng = chưa cấu hình: chỉ kiểm SHA-256 qua HTTPS. */
+/**
+ * Khóa công khai Ed25519 (base64 32 byte) để kiểm chữ ký latest.json. Rỗng = chưa cấu hình: chỉ kiểm SHA-256 qua HTTPS
+ * (UI hiện "Chưa cấu hình khóa ký"). Đã điền mà hỏng = LỖI (bad-key), không bao giờ âm thầm bỏ qua chữ ký.
+ * Quy trình đặt khóa: docs/releases/SIGNING.md.
+ */
 export const UPDATE_PUBLIC_KEY = "";
 export const DEFAULT_FEED = "https://github.com/nguyenngoctuyen11032003/agent-island/releases/latest/download/latest.json";
 
@@ -23,7 +27,7 @@ const MAX_FEED_BYTES = 256 * 1024;
 const MAX_REDIRECTS = 5;
 
 export type SignatureState = "valid" | "not-configured";
-export type ErrorCode = "bad-feed" | "network" | "bad-manifest" | "bad-signature" | "not-available" | "busy" | "size-mismatch" | "hash-mismatch" | "io" | "not-ready" | "launch-failed";
+export type ErrorCode = "bad-feed" | "network" | "bad-manifest" | "bad-signature" | "bad-key" | "not-available" | "busy" | "size-mismatch" | "hash-mismatch" | "io" | "not-ready" | "launch-failed";
 
 export type UpdateStatus =
   | { state: "idle"; current: string }
@@ -41,8 +45,13 @@ export interface UpdaterDeps {
   currentVersion: string;
   feedUrl: string;
   downloadDir: string;
-  /** Khóa công khai Ed25519 base64 (32 byte). Có khóa → bắt buộc chữ ký hợp lệ. */
+  /** Khóa công khai Ed25519 base64 (32 byte). Có khóa (kể cả hỏng) → bắt buộc chữ ký hợp lệ; khóa hỏng → bad-key. */
   publicKey?: string;
+  /**
+   * Bắt buộc chữ ký. Mặc định = có điền publicKey. `true` mà chưa có khóa → fail-closed (bad-key) thay vì rơi về chỉ-SHA-256.
+   * `false` không hạ được yêu cầu khi đã có khóa (khóa đã cấu hình là luôn bắt buộc).
+   */
+  requireSignature?: boolean;
   allowLoopbackHttp?: boolean;
   allowPrerelease?: () => boolean;
   /** Chạy trình cài có giao diện (main: spawn tách rời, mảng tham số, không shell). */
@@ -54,15 +63,37 @@ export interface UpdaterDeps {
 }
 
 const SPKI_ED25519 = Buffer.from("302a300506032b6570032100", "hex");
+const STRICT_B64 = /^[A-Za-z0-9+/]+={0,2}$/;
+
+/** Giải base64 nghiêm ngặt: Buffer.from(…, "base64") bỏ qua ký tự lạ nên phải mã hóa lại và so khớp từng ký tự. */
+function strictBase64(s: unknown): Buffer | null {
+  if (typeof s !== "string" || !STRICT_B64.test(s)) return null;
+  const b = Buffer.from(s, "base64");
+  return b.toString("base64") === s ? b : null;
+}
+
+export type PublicKeyResult = { ok: true; key: KeyObject } | { ok: false; error: string };
+
+/** Đọc khóa công khai cấu hình (base64 thô 32 byte). Sai dạng → lỗi tiếng Việt rõ ràng, không bao giờ ném. */
+export function parsePublicKey(publicKeyB64: string): PublicKeyResult {
+  const raw = strictBase64(publicKeyB64);
+  if (!raw) return { ok: false, error: "Khóa công khai cập nhật không phải base64 hợp lệ" };
+  if (raw.length !== 32) return { ok: false, error: `Khóa công khai cập nhật phải đúng 32 byte (đang ${raw.length})` };
+  try {
+    return { ok: true, key: createPublicKey({ key: Buffer.concat([SPKI_ED25519, raw]), format: "der", type: "spki" }) };
+  } catch {
+    return { ok: false, error: "Khóa công khai cập nhật không đọc được" };
+  }
+}
 
 export function verifyManifestSignature(m: UpdateManifest, publicKeyB64: string): boolean {
   try {
-    const raw = Buffer.from(publicKeyB64, "base64");
-    if (raw.length !== 32 || !m.sig) return false;
-    const key = createPublicKey({ key: Buffer.concat([SPKI_ED25519, raw]), format: "der", type: "spki" });
-    return verify(null, Buffer.from(canonicalPayload(m), "utf8"), key, Buffer.from(m.sig, "base64"));
+    const k = parsePublicKey(publicKeyB64);
+    const sig = strictBase64(m.sig);
+    if (!k.ok || !sig || sig.length !== 64) return false;
+    return verify(null, Buffer.from(canonicalPayload(m), "utf8"), k.key, sig);
   } catch {
-    return false;
+    return false; // gồm cả canonicalPayload ném lỗi (trường có xuống dòng)
   }
 }
 
@@ -134,9 +165,19 @@ export class UpdateService {
     return { state: "available", current: this.d.currentVersion, checkedAt: this.now(), version: m.version, notes: m.notes, releasedAt: m.releasedAt, size: m.size, signature: this.signature };
   }
 
+  /** "required" = có khóa hợp lệ (bắt buộc chữ ký); "none" = chưa cấu hình (chỉ SHA-256); lỗi = khóa hỏng/thiếu dù bắt buộc. */
+  private checkKeyConfig(): "required" | "none" | UpdateError {
+    const key = this.d.publicKey ?? "";
+    if (key === "") return this.d.requireSignature ? new UpdateError("bad-key", "Bắt buộc chữ ký nhưng khóa công khai cập nhật chưa cấu hình: từ chối mọi bản cập nhật") : "none";
+    const pk = parsePublicKey(key);
+    return pk.ok ? "required" : new UpdateError("bad-key", `${pk.error}: từ chối mọi bản cập nhật (không bỏ qua kiểm chữ ký)`);
+  }
+
   async check(): Promise<UpdateStatus> {
     if (this.busy) return this.st;
     if (!checkUrl(this.d.feedUrl, this.policy)) return this.fail(new UpdateError("bad-feed", "Địa chỉ kiểm tra cập nhật không hợp lệ (cần https)"));
+    const keyMode = this.checkKeyConfig();
+    if (keyMode instanceof UpdateError) return this.fail(keyMode); // cấu hình khóa hỏng: dừng trước khi chạm mạng
     this.busy = true;
     this.set({ state: "checking", current: this.d.currentVersion });
     const ac = new AbortController();
@@ -150,8 +191,8 @@ export class UpdateService {
       const parsed = parseManifest(json, this.policy);
       if (!parsed.ok) throw new UpdateError("bad-manifest", parsed.error);
       const m = parsed.manifest;
-      if (this.d.publicKey) {
-        if (!verifyManifestSignature(m, this.d.publicKey)) throw new UpdateError("bad-signature", "Chữ ký bản cập nhật không hợp lệ");
+      if (keyMode === "required") {
+        if (!verifyManifestSignature(m, this.d.publicKey ?? "")) throw new UpdateError("bad-signature", "Chữ ký bản cập nhật không hợp lệ");
         this.signature = "valid";
       } else this.signature = "not-configured";
       const decision = decideUpdate({ current: this.d.currentVersion, manifest: m, allowPrerelease: this.d.allowPrerelease?.() ?? false });

@@ -1,7 +1,16 @@
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 
-export const DATA_DIR = join(homedir(), ".agent-island");
+/**
+ * Thư mục dữ liệu. AGENT_ISLAND_HOME chỉ dùng để thử nghiệm và đo hiệu năng trên hồ sơ sạch (không đụng dữ liệu thật).
+ * Chỉ nhận đường dẫn tuyệt đối; rỗng hoặc tương đối thì dùng mặc định. Lưu ý: nó KHÔNG đổi ~/.claude và ~/.codex
+ * (đặt thêm CLAUDE_CONFIG_DIR và CODEX_HOME nếu thử cài hook).
+ */
+export function dataDir(env: NodeJS.ProcessEnv = process.env): string {
+  const v = env.AGENT_ISLAND_HOME?.trim();
+  return v && isAbsolute(v) ? v : join(homedir(), ".agent-island");
+}
+export const DATA_DIR = dataDir();
 export const TOKEN_FILE = join(DATA_DIR, "token");
 export const CONFIG_FILE = join(DATA_DIR, "config.json");
 export const SPOOL_FILE = join(DATA_DIR, "spool.ndjson");

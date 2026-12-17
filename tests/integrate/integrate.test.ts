@@ -150,3 +150,31 @@ describe("quyền media (configureMediaPermissions với micOk)", () => {
     expect(allowMedia({ permission: "notifications", isIsland: true, mediaTypes: undefined, controlsOn: true })).toBe(false);
   });
 });
+
+describe("codexResponse: trạng thái kết nối của response gốc phải lộ ra cho PermissionBroker", () => {
+  const fake = (over: Record<string, unknown> = {}) => ({ writeHead: () => ({}), end: () => ({}), on: () => ({}), destroyed: false, writableEnded: false, socket: { destroyed: false }, ...over }) as unknown as ResLike;
+
+  it("phản chiếu destroyed / writableEnded / socket.destroyed theo thời gian thực (getter, không chụp một lần)", () => {
+    const raw = fake() as unknown as Record<string, unknown> & { socket: { destroyed: boolean } };
+    const w = codexResponse(raw as unknown as ResLike) as unknown as { destroyed?: boolean; writableEnded?: boolean; socket?: { destroyed: boolean } };
+    expect(w.destroyed).toBe(false);
+    expect(w.writableEnded).toBe(false);
+    raw.destroyed = true;
+    raw.writableEnded = true;
+    raw.socket.destroyed = true;
+    expect(w.destroyed).toBe(true);
+    expect(w.writableEnded).toBe(true);
+    expect(w.socket?.destroyed).toBe(true);
+  });
+
+  it("broker: yêu cầu Codex có kết nối đã chết thì decide() trả false, không báo thành công giả", async () => {
+    const { PermissionBroker } = await import("../../src/main/permissions");
+    const writes: string[] = [];
+    const raw = { destroyed: false, writableEnded: false, socket: { destroyed: false }, writeHead: () => ({}), end: (b?: string) => { writes.push(String(b)); return {}; }, on: () => ({}) };
+    const b = new PermissionBroker();
+    const req = b.add("s1", { tool_name: "Bash", tool_input: { command: "ls" } }, codexResponse(raw as unknown as ResLike) as never, "codex");
+    raw.socket.destroyed = true; // hook Codex đã bỏ đi nhưng sự kiện 'close' chưa phát
+    expect(b.decide(req.id, "allow")).toBe(false);
+    expect(writes).toEqual([]);
+  });
+});
