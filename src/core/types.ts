@@ -46,7 +46,21 @@ export interface AgentEvent {
   agent?: import("./agent-types").AgentId;
   /** Nhãn môi trường từ xa đã xác thực (WSL: Ubuntu, ssh: máy-chủ); chỉ island gắn sau khi kiểm token môi trường. */
   envLabel?: string;
+  /** Hook Stop của Claude Code kèm danh sách việc nền còn chạy (đã quan sát: `background_tasks`). Có mảng (kể cả rỗng) = nguồn sự thật để đối chiếu subagent. */
+  backgroundTasks?: BackgroundTask[];
 }
+
+/** Một việc nền còn chạy do hook Stop báo (chỉ giữ trường đã quan sát, đã rút gọn). */
+export interface BackgroundTask {
+  id: string;
+  type?: string;
+  status?: string;
+  description?: string;
+  agentType?: string;
+}
+
+/** Vì sao một agent cần người dùng (suy từ yêu cầu quyền, thông báo, AskUserQuestion, ExitPlanMode). */
+export type WaitReason = "permission" | "question" | "plan" | "input";
 
 export interface HostInfo {
   entrypoint?: string;
@@ -69,13 +83,35 @@ export interface TimelineItem {
   /** 0 = phiên chính, 1 = trong subagent. */
   depth: number;
   open?: boolean;
+  /** Mục thuộc subagent nào (subagent_start/stop): để đóng đúng mục khi nhiều subagent chạy song song. */
+  agentId?: string;
 }
+
+/** Vì sao một subagent không còn "đang chạy": stop = có SubagentStop; reconciled = hook Stop báo không còn trong việc nền;
+ *  orphan = phiên kết thúc/ngắt khi nó còn mở; expired = im lặng quá lâu (mất SubagentStop). */
+export type SubagentEnd = "stop" | "reconciled" | "orphan" | "expired";
 
 export interface Subagent {
   id: string;
   type?: string;
   startedAt: number;
   endedAt?: number;
+  /** Sự kiện cuối cùng của chính subagent này (tool, chờ…); thiếu = chỉ biết lúc bắt đầu. */
+  lastEventAt?: number;
+  /** Việc đang làm (tool đang mở). */
+  currentAction?: string;
+  /** Số tool đang mở trong subagent. */
+  openTools?: number;
+  toolCalls?: number;
+  /** Mô tả việc (từ `background_tasks` của hook Stop). */
+  description?: string;
+  /** Tool cuối cùng đã kết thúc có lỗi không (suy ra: dùng để gắn "thất bại" khi nó dừng ngay sau đó). */
+  lastToolFailed?: boolean;
+  /** Đang chờ người dùng (thông báo/quyền gắn đúng agent_id). */
+  waiting?: { reason: WaitReason; since: number; message?: string };
+  endReason?: SubagentEnd;
+  /** true = dựng lại từ tool/Stop/quyền vì mất SubagentStart. */
+  inferred?: boolean;
 }
 
 export interface SessionStats {
@@ -99,6 +135,12 @@ export interface Session {
   taskTitle?: string;
   title?: string;
   waitingMessage?: string;
+  /** Lý do đang chờ người dùng và từ khi nào; `waitingAgentId` có khi thông báo đến từ một subagent. */
+  waitingReason?: WaitReason;
+  waitingSince?: number;
+  waitingAgentId?: string;
+  /** Lượt vừa rồi kết thúc bằng lỗi (StopFailure); xóa khi có prompt mới. */
+  failure?: { at: number; message?: string };
   startedAt: number;
   lastEventAt: number;
   turnStartedAt?: number;
@@ -120,6 +162,8 @@ export interface Session {
 
 export const MAX_TIMELINE = 200;
 export const MAX_SEEN = 64;
+/** Số subagent ĐÃ XONG giữ lại mỗi phiên: không để mảng lớn dần vô hạn khi một phiên sinh hàng nghìn subagent. */
+export const MAX_SUBAGENTS_DONE = 200;
 export const HISTORY_MS = 24 * 60 * 60 * 1000;
 
 /** Phiên gửi sang renderer (bỏ trường nội bộ `seen`). */
@@ -145,6 +189,9 @@ export interface PermissionView {
   always?: boolean;
   /** Tool đang xin: để biết là kế hoạch (ExitPlanMode) hay câu hỏi. */
   link?: string;
+  /** Yêu cầu đến từ một subagent (hook PermissionRequest mang `agent_id`/`agent_type`, đã quan sát); thiếu = agent chính. */
+  agentId?: string;
+  agentType?: string;
   /** Phân loại nguy hiểm chi tiết (M6): nhóm để giao diện giải thích lý do. `danger` luôn bằng `dangerInfo.dangerous` khi có. */
   dangerInfo?: import("./agent-types").DangerReport;
   /** Agent và nhãn môi trường của yêu cầu (M6). */

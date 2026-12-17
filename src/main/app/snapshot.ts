@@ -4,6 +4,7 @@ import type { RemoteEnv } from "../../core/agent-types";
 import { readOriginator } from "../../adapters/codex-sessions";
 import { arbitrate, nextWake } from "../../core/arbiter";
 import type { Activity } from "../../core/activity";
+import { buildRoster, rosterActivities, type AgentRoster } from "../../core/agent-roster";
 import type { Session, SessionView, Snapshot } from "../../core/types";
 import { defaultNotesDir } from "../modules/notes";
 import { layoutFor, pickDisplay } from "../window";
@@ -30,7 +31,17 @@ export function views(): SessionView[] {
   });
 }
 
-/** Module Agent đẩy hoạt động theo bảng ưu tiên: chờ=4, xong=2, đang chạy=1. */
+/** Roster agent (đếm theo đơn vị: phiên + subagent) từ phiên đang hiển thị và yêu cầu quyền đang chờ. Dùng chung cho hoạt động, `data.roster` và khay. */
+export function agentRoster(now = Date.now()): AgentRoster {
+  if (!modOn("agents")) return buildRoster([], [], now);
+  const perms = ctx.settings.approveFromIsland ? broker.list() : [];
+  return buildRoster(views().filter((s) => !s.hidden), perms, now);
+}
+
+/**
+ * Module Agent đẩy hoạt động theo bảng ưu tiên: chờ=4 (mỗi phiên), cần bạn=3 (gộp, gồm cả subagent), xong=2, đang chạy=1.
+ * `running.count` = số AGENT đang chạy (gồm subagent), không phải số phiên; `data.roster` chứa bảng điểm danh đầy đủ.
+ */
 export function agentActivities(): Activity[] {
   if (!modOn("agents")) return [];
   const out: Activity[] = [];
@@ -39,8 +50,7 @@ export function agentActivities(): Activity[] {
     if (s.state === "waiting") out.push({ moduleId: "agents", key: `wait:${s.id}`, priority: 4, persistent: true, createdAt: s.lastEventAt, summary: { icon: "agent", text: s.displayName, sub: s.waitingMessage, tone: "wait" }, data: { sessionId: s.id, source: s.source } });
     if (s.state === "done" && s.doneAt) out.push({ moduleId: "agents", key: `done:${s.id}`, priority: 2, persistent: false, createdAt: s.doneAt, expiresAt: s.doneAt + ctx.settings.collapseSec * 1000 + 500, summary: { icon: "check", text: s.displayName, sub: s.taskTitle, tone: "done" }, data: { sessionId: s.id, source: s.source } });
   }
-  const running = vs.filter((s) => s.state === "running");
-  if (running.length) out.push({ moduleId: "agents", key: "running", priority: 1, persistent: true, createdAt: Math.min(...running.map((s) => s.turnStartedAt ?? s.startedAt)), summary: { icon: "agent", text: running.length === 1 ? running[0]!.displayName : `${running.length} đang chạy`, sub: running.length === 1 ? running[0]!.currentAction : undefined, tone: "run" }, data: { count: running.length, sources: [...new Set(running.map((s) => s.source))] } });
+  out.push(...rosterActivities(agentRoster()));
   return out;
 }
 
@@ -78,7 +88,7 @@ export function snapshot(): Snapshot {
     },
     layout: layoutFor(d, settings),
     desktop: { running: ctx.desktopRunning },
-    arb, ...(profile ? { profile } : {}), usage: modOn("agents") ? usageTracker.list() : [], shelf: shelf.list(), moduleInfo: host.status(), data: host.dataAll(), now,
+    arb, ...(profile ? { profile } : {}), usage: modOn("agents") ? usageTracker.list() : [], shelf: shelf.list(), moduleInfo: host.status(), data: { ...host.dataAll(), ...(modOn("agents") ? { roster: agentRoster(now) } : {}) }, now,
   };
 }
 

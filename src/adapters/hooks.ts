@@ -1,6 +1,6 @@
 import { redact, shorten } from "../core/redact";
 import { basename } from "../core/path";
-import type { AgentEvent, AgentSource, EventType, HostInfo } from "../core/types";
+import type { AgentEvent, AgentSource, BackgroundTask, EventType, HostInfo } from "../core/types";
 
 /** Phong bì hook.js gửi tới server (và ghi vào spool). */
 export interface HookEnvelope {
@@ -162,9 +162,12 @@ export function normalizeHook(env: HookEnvelope, opts: NormalizeOptions = { stor
       break;
     case "Stop":
       ev.message = shorten(str(p.last_assistant_message), 60) || undefined;
+      // Claude Code kèm danh sách việc nền còn chạy (đã quan sát trên bản 2.1.348): nguồn sự thật để đối chiếu subagent bị mất sự kiện.
+      ev.backgroundTasks = parseBackgroundTasks(p.background_tasks);
       break;
     case "StopFailure":
       ev.message = `Lỗi: ${shorten(str(p.reason) ?? str(p.error), 200) || "không rõ"}`;
+      ev.ok = false; // lượt kết thúc vì lỗi (API/giới hạn): reducer gắn `failure` để island báo "cần bạn".
       break;
     case "SessionStart":
       ev.message = shorten(str(p.source), 60) || undefined;
@@ -172,6 +175,22 @@ export function normalizeHook(env: HookEnvelope, opts: NormalizeOptions = { stor
   }
   // Subagent: agent_id trên các hook khác cũng đánh dấu bên trong subagent.
   return ev;
+}
+
+/** Tối đa số việc nền đọc từ một hook Stop (chống payload khổng lồ). */
+const MAX_BACKGROUND_TASKS = 200;
+
+/** `background_tasks` của hook Stop → danh sách đã làm sạch; không phải mảng → undefined (không đối chiếu gì). */
+export function parseBackgroundTasks(v: unknown): BackgroundTask[] | undefined {
+  if (!Array.isArray(v)) return undefined;
+  const out: BackgroundTask[] = [];
+  for (const raw of v.slice(0, MAX_BACKGROUND_TASKS)) {
+    const o = obj(raw);
+    const id = str(o.id);
+    if (!id || id.length > 200) continue;
+    out.push({ id, type: str(o.type), status: str(o.status), description: shorten(str(o.description), 80) || undefined, agentType: str(o.agent_type) });
+  }
+  return out;
 }
 
 /** Thời điểm sự kiện: ts của hook, trừ khi thiếu/hỏng hoặc ở tương lai xa (đồng hồ lệch) thì dùng giờ hiện tại. */
