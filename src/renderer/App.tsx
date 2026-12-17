@@ -31,6 +31,7 @@ import { ReminderNotice, reminderOf } from "./calendar/ReminderNotice";
 import { api } from "./ipc-ns";
 import { currentHoverDelay, onHoldChange } from "./live-motion";
 import { powerOf } from "../core/power";
+import { insideIsland } from "../core/hit-zone";
 import { reducePin, type PinEvent, type PinKind } from "../core/pin-policy";
 
 type Mode = "pill" | "notice" | "expanded";
@@ -108,7 +109,7 @@ export function App() {
   useEffect(() => {
     const move = (e: MouseEvent) => {
       const r = boxRef.current?.getBoundingClientRect();
-      const hit = !!r && e.clientX >= r.left - 4 && e.clientX <= r.right + 4 && e.clientY >= r.top && e.clientY <= r.bottom + 4;
+      const hit = !!r && insideIsland(r, e.clientX, e.clientY, insideRef.current);
       if (hit !== insideRef.current) { insideRef.current = hit; setInside(hit); void window.island.invoke("island:hit", hit && captureRef.current); }
     };
     // Chuột rời cửa sổ thật nhanh (không có mousemove "bên ngoài"): coi như đã ra khỏi island.
