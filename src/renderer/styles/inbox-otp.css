@@ -1,0 +1,25 @@
+/* CSS "inbox-otp" — dải Mã xác thực (M10, vùng sec-redact). Tự nạp qua import.meta.glob như inbox.css.
+   Tiền tố .inb-otp*; chỉ token var(--ai-*), không màu/khoảng cách/thời lượng viết cứng; chỉ chuyển transform/opacity/màu.
+   Mã luôn kèm chữ (tiêu đề + ghi chú), không chỉ dựa vào màu. */
+
+.inb-otp { display: flex; flex-direction: column; gap: var(--ai-sp-2); }
+.inb-otp-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--ai-sp-2); }
+.inb-otp-item { display: flex; align-items: center; gap: var(--ai-sp-3); padding: var(--ai-sp-2) var(--ai-sp-3); border-radius: var(--ai-r-md); background: var(--ai-accent-soft); color: var(--ai-fg); border: 1px solid var(--ai-accent); }
+.inb-otp-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--ai-sp-1); }
+.inb-otp-title { font-weight: var(--ai-fw-semibold); overflow-wrap: anywhere; font-size: calc(var(--ai-fs-body) * var(--ai-text-scale)); line-height: var(--ai-lh-body); }
+.inb-otp-code { font-family: var(--ai-font-mono); font-size: calc(var(--ai-fs-body) * var(--ai-text-scale) * 1.5); font-weight: var(--ai-fw-semibold); font-variant-numeric: var(--ai-num); letter-spacing: 0.12em; user-select: text; overflow-wrap: anywhere; }
+.inb-otp-code.hidden { color: var(--ai-fg-muted); user-select: none; }
+.inb-otp-note { color: var(--ai-fg-muted); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); line-height: var(--ai-lh-body); overflow-wrap: anywhere; }
+.inb-otp-item .ai-btn { flex: none; transition: transform var(--ai-dur-fast) var(--ai-ease-out), opacity var(--ai-dur-fast) linear; }
+.inb-otp-item .ai-btn:active:not(:disabled) { transform: scale(var(--ai-press-scale)); }
+
+.inb-otp-item button:focus-visible { outline: var(--ai-focus-width) solid var(--ai-focus); outline-offset: var(--ai-focus-offset); }
+@media (prefers-reduced-motion: reduce) {
+  .inb-otp-item .ai-btn { transition: none; }
+  .inb-otp-item .ai-btn:active:not(:disabled) { transform: none; }
+}
+.inb-otp-item .ai-btn:is(.rm *) { transition: none; }
+@media (forced-colors: active) {
+  .inb-otp-item { border: 1px solid CanvasText; background: Canvas; }
+  .inb-otp-code { color: CanvasText; }
+}

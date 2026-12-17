@@ -19,3 +19,18 @@ export function onInboxChanged(cb: (d: Events["changed"]) => void): () => void {
   const b = bridge();
   return b ? b.on("changed", cb) : () => {};
 }
+
+// ---- Mã xác thực (M10, sec-redact) ----
+// `src/renderer/types/inbox.d.ts` là file chung (không thuộc vùng sec-redact) nên chưa có `otp`/`copyCode`; khai báo kiểu cục bộ ở đây.
+// Khi người tích hợp thêm hai phương thức vào inbox.d.ts thì có thể gộp vào `inbox`. Mã CHỈ đi qua `inbox:otp` (null khi đang ẩn).
+import type { InboxOtpView } from "../../core/inbox-ipc";
+
+export interface InboxOtpApi {
+  otp(): Promise<InboxOtpView[]>;
+  copyCode(id: string): Promise<boolean>;
+}
+
+export const inboxOtp: InboxOtpApi = {
+  otp: () => { const b = bridge(); return b ? (b.invoke("otp") as Promise<InboxOtpView[]>) : Promise.reject(new Error("inbox bridge missing")); },
+  copyCode: (id) => { const b = bridge(); return b ? (b.invoke("copyCode", id) as Promise<boolean>) : Promise.reject(new Error("inbox bridge missing")); },
+};
