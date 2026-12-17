@@ -11,7 +11,7 @@ import { decideVia, windowActions, type Invoke } from "./permq/actions";
 import { useTq } from "./permq/i18n";
 import { canAlways, isPermExpired, type DecideOpts, type OnDecide } from "./permq/model";
 import { AlwaysPicker, DangerReasons, GoneNote, PermMeta } from "./permq/PermParts";
-import { PermQueue } from "./permq/PermQueue";
+import { PermQueue, Countdown as PermCountdown } from "./permq/PermQueue";
 
 const HOLD_MS = 900;
 
@@ -152,6 +152,7 @@ export function PermCard({ perm, defaults, onDecide, now }: PermCardProps) {
 
 export function AgentNotice({ session, now, perms, onOpen, sessions, defaults }: { session: SessionView; now: number; perms: PermissionView[]; onOpen(): void; sessions?: SessionView[]; defaults?: Partial<AlwaysChoice> }) {
   const t = useT();
+  const { t: tq } = useTq();
   const perm = perms[0];
   // Tiêu đề đi theo yêu cầu đầu hàng đợi (cũ nhất), cùng thẻ hàng đợi bên dưới; không phải phiên vừa có động tĩnh mới nhất.
   const head = (perm && sessions?.find((x) => x.id === perm.sessionId)) || session;
@@ -166,7 +167,7 @@ export function AgentNotice({ session, now, perms, onOpen, sessions, defaults }:
         <span className="time">{elapsed(head, now)}</span>
       </div>
       {/* Từ 2 yêu cầu: hàng đợi có "1/3", điều hướng, duyệt hàng loạt có xác nhận; yêu cầu cũ nhất không bị chôn. */}
-      {perms.length >= 2 ? <PermQueue perms={perms} sessions={sessions ?? [session]} defaults={defaults ?? {}} now={now} {...windowActions()} /> : perm && <PermCard perm={perm} defaults={defaults} now={now} />}
+      {perms.length >= 2 ? <PermQueue perms={perms} sessions={sessions ?? [session]} defaults={defaults ?? {}} now={now} {...windowActions()} /> : perm && <><PermCard perm={perm} defaults={defaults} now={now} /><PermCountdown perm={perm} now={now} t={tq} /></>}
     </div>
   );
 }
