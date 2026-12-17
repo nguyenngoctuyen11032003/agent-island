@@ -12,10 +12,15 @@ import { spawnPs, writeScript } from "./ps";
  * 2. (Tùy chọn, mặc định TẮT, cần đồng ý) chép thông báo Windows bằng UserNotificationListener.
  *    Đã kiểm trên Windows 11 (bản cài không đóng gói, như NSIS): GetAccessStatus() = Allowed khi người dùng bật
  *    "Cho phép ứng dụng truy cập thông báo"; đọc + xóa toast được; sự kiện NotificationChanged KHÔNG dùng được
- *    (0x80070490) → đọc lại 1,5 s/lần. Windows chỉ cho đọc phần hiển thị (app, chữ): KHÔNG trả lời/bấm nút thay
+ *    (0x80070490) → đọc lại 100–300 ms/lần (xem NOTIF_POLL_*). Windows chỉ cho đọc phần hiển thị (app, chữ): KHÔNG trả lời/bấm nút thay
  *    được → bấm thông báo chỉ MỞ app gửi nó. Không ghi đĩa, không ghi log nội dung. Chi tiết: NOTES/peeks-media.md.
  */
-const WIN_PROBE = String.raw`
+/** Chu kỳ đọc: ngắn khi vừa có thay đổi/đang hoạt động (toast hiện nhanh trong hộp thư), dài hơn khi rảnh lâu để tiết kiệm CPU. */
+export const NOTIF_POLL_ACTIVE_MS = 100;
+export const NOTIF_POLL_IDLE_MS = 300;
+/** Sau chừng này ms không có thay đổi thì chuyển sang chu kỳ rảnh. */
+export const NOTIF_ACTIVE_WINDOW_MS = 120_000;
+export const WIN_PROBE = String.raw`
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
 Add-Type -AssemblyName System.Runtime.WindowsRuntime
 $null=[Windows.UI.Notifications.Management.UserNotificationListener,Windows.UI.Notifications,ContentType=WindowsRuntime]
@@ -27,7 +32,7 @@ function Await($op,$t){$n=$asTask.MakeGenericMethod($t).Invoke($null,@($op));if(
 function Out($o){ [Console]::Out.WriteLine(($o|ConvertTo-Json -Compress -Depth 4)); [Console]::Out.Flush() }
 $l=[Windows.UI.Notifications.Management.UserNotificationListener]::Current
 $listT=[System.Collections.Generic.IReadOnlyList[Windows.UI.Notifications.UserNotification]]
-$known=$null; $lastAccess=''; $resync=$false
+$known=$null; $lastAccess=''; $resync=$false; $lastAct=[Environment]::TickCount
 function EmitAdd($n,$replay){
   try {
     $b=$n.Notification.Visual.GetBinding([Windows.UI.Notifications.KnownNotificationBindings]::ToastGeneric)
@@ -40,6 +45,7 @@ function EmitAdd($n,$replay){
 while(-not [AiNIn]::Closed){
   $cmd=$null
   while([AiNIn]::Q.TryDequeue([ref]$cmd)){
+    $lastAct=[Environment]::TickCount
     if($cmd -match '^remove:(\d{1,10})$'){ try { $l.RemoveNotification([uint32]$Matches[1]) } catch {} }
     elseif($cmd -eq 'resync'){ $resync=$true }
   }
@@ -56,15 +62,15 @@ while(-not [AiNIn]::Closed){
     }
     else {
       $gone=@($known.Keys|?{ -not $ids.ContainsKey($_) })
-      if($gone.Count){ Out @{gone=$gone} }
+      if($gone.Count){ $lastAct=[Environment]::TickCount; Out @{gone=$gone} }
       foreach($n in $list){
         if($known.ContainsKey([string]$n.Id)){ continue }
-        EmitAdd $n $false
+        $lastAct=[Environment]::TickCount; EmitAdd $n $false
       }
       $known=$ids
     }
   }
-  for($i=0;$i -lt 15 -and [AiNIn]::Q.IsEmpty -and -not [AiNIn]::Closed;$i++){ Start-Sleep -Milliseconds 100 }
+  if([AiNIn]::Q.IsEmpty -and -not [AiNIn]::Closed){ if(([Environment]::TickCount - $lastAct) -lt ${NOTIF_ACTIVE_WINDOW_MS}){ Start-Sleep -Milliseconds ${NOTIF_POLL_ACTIVE_MS} } else { Start-Sleep -Milliseconds ${NOTIF_POLL_IDLE_MS} } }
 }
 `;
 
