@@ -9,7 +9,7 @@ import {
 } from "../../core/calendar-model";
 import {
   DEFAULT_REMINDER_SETTINGS, DEFAULT_WORK_HOURS, type ActiveReminder, type EventOverride, type MissedMeeting, type PrepareCard, type ReminderSettings,
-  type SnoozeChoice, type TimelineEntry, type TimezoneChange, type WorkHours,
+  type CalendarAccountSummary, type SnoozeChoice, type TaskItem, type TimelineEntry, type TimezoneChange, type WorkHours,
 } from "../../core/calendar-types";
 import { detectTzChange, findConflicts } from "../../core/calendar-conflicts";
 import { learnNotMeeting, meetingState } from "../../core/calendar-meeting";
@@ -17,6 +17,7 @@ import { deliverable, missedOnWake, overrideKey, planReminders, releaseFreeSnooz
 import { afterMeetingWakeAt, buildPrepareCard, buildTimeline, PREPARE_LEAD_MS, prepareCardDue } from "../../core/calendar-timeline";
 import { expand, parseIcs } from "../../core/ical";
 import { isAllowedMeetingUrl } from "../../core/meeting-link";
+import { createAccountEngine, type AccountEngine, type ConnectOpts, type ConnectResult } from "../calendar/engine";
 import { DATA_DIR } from "../paths";
 import type { MainModule, ModuleContext } from "./host";
 
@@ -102,6 +103,8 @@ export interface CalSettings {
   reminders?: ReminderSettings;
   workHours?: WorkHours;
   prepareCard?: boolean;
+  /** Client ID công khai do người dùng tự nhập (không đóng gói sẵn). */
+  googleClientId?: string; googleClientSecret?: string; msClientId?: string;
 }
 
 export interface Crypto { available(): boolean; encrypt(s: string): string; decrypt(s: string): string }
@@ -121,6 +124,8 @@ export interface ServiceDeps {
   callActive?(): boolean;
   /** Múi giờ máy hiện tại (IANA). */
   zone?(): string;
+  /** Tài khoản Google / Microsoft / CalDAV (M3). Thiếu = chỉ có iCal. */
+  accounts?: AccountEngine;
 }
 
 interface StoredCal { id: string; name: string; color: string; enabled: boolean; enc: string; masked: string }
@@ -187,6 +192,11 @@ export function createCalendarService(d: ServiceDeps) {
   let prevQuiet = false;
   let lastSaveAt = 0;
   const announced = new Set<string>();
+  const acctItems = new Map<string, CalItem[]>();
+  let acctTasks: TaskItem[] = [];
+  const acctNext = new Map<string, number>();
+  let acctSummaries: CalendarAccountSummary[] = d.accounts?.accounts() ?? [];
+  let acctBusy = false;
   let wakeHint: number | undefined;
   const saveExtras = () => {
     lastSaveAt = d.now();
@@ -209,6 +219,7 @@ export function createCalendarService(d: ServiceDeps) {
   const allItems = (): CalItem[] => {
     const out: CalItem[] = [];
     for (const c of cals) if (c.enabled) for (const it of cache[c.id]?.items ?? []) out.push({ ...it, color: c.color });
+    for (const list of acctItems.values()) for (const it of list) out.push(it);
     return out.sort((a, b) => a.start - b.start || a.end - b.end);
   };
   const lang = () => d.settings().language === "en" ? "en" : "vi";
@@ -254,7 +265,8 @@ export function createCalendarService(d: ServiceDeps) {
       missed: missedList,
       conflicts: findConflicts(items),
       tzChange,
-      loading: cals.some((c) => runtime(c.id).status === "loading"),
+      accounts: acctSummaries,
+      loading: acctBusy || cals.some((c) => runtime(c.id).status === "loading"),
       encryption: d.crypto.available(),
       running,
       now,
@@ -336,6 +348,29 @@ export function createCalendarService(d: ServiceDeps) {
     r.nextAt = d.now() + nextBackoffMs(r.failures, d.settings().refreshMin);
   }
 
+  /** Đồng bộ tài khoản (Google/Graph/CalDAV): tuần tự, thay thế toàn bộ sự kiện của từng lịch. Engine tự backoff nên gọi sớm chỉ trả cache. */
+  async function syncAccounts(force = false, only?: string): Promise<void> {
+    const eng = d.accounts;
+    if (!eng) return;
+    acctBusy = true; changed();
+    try {
+      for (const a of eng.accounts()) {
+        if (only && a.id !== only) continue;
+        if (!force && (acctNext.get(a.id) ?? 0) > d.now()) continue;
+        if (a.status === "needs-auth" && !force) continue;
+        try {
+          const out = await eng.syncAccount(a.id, { force });
+          for (const k of [...acctItems.keys()]) if (k.startsWith(`${a.id}\u0000`)) acctItems.delete(k);
+          for (const [calId, r] of Object.entries(out.calendars)) acctItems.set(`${a.id}\u0000${calId}`, r.items);
+          if (out.error) d.log(`đồng bộ tài khoản lỗi: ${out.error}`); // không in nhãn/token
+        } catch (e) { d.log(`đồng bộ tài khoản lỗi: ${(e as Error).name}`); }
+        acctNext.set(a.id, d.now() + Math.max(2, d.settings().refreshMin) * 60_000);
+      }
+      acctSummaries = eng.accounts();
+      acctTasks = eng.tasks();
+    } finally { acctBusy = false; changed(); }
+  }
+
   let inflight: Promise<void> | undefined;
   /** Tải lịch đến hạn (mặc định), tất cả (force) hoặc một id. Tuần tự để không dồn mạng. */
   function refresh(opts: { force?: boolean; id?: string } = {}): Promise<void> {
@@ -348,6 +383,7 @@ export function createCalendarService(d: ServiceDeps) {
         if (!cals.includes(c)) continue; // bị xóa trong lúc chờ
         await refreshOne(c);
       }
+      await syncAccounts(!!opts.force && !opts.id, opts.id);
     })().finally(() => { inflight = undefined; changed(); reschedule(); });
     return inflight;
   }
@@ -409,7 +445,7 @@ export function createCalendarService(d: ServiceDeps) {
     try {
       step(reason);
       changed();
-      if (cals.some((c) => c.enabled && runtime(c.id).nextAt <= d.now())) void refresh();
+      if (cals.some((c) => c.enabled && runtime(c.id).nextAt <= d.now()) || (d.accounts?.accounts().some((a) => a.status !== "needs-auth" && (acctNext.get(a.id) ?? 0) <= d.now()) ?? false)) void refresh();
       else reschedule();
     } catch (e) { d.log(`tick lỗi: ${(e as Error).message}`); reschedule(); }
   }
@@ -510,7 +546,7 @@ export function createCalendarService(d: ServiceDeps) {
     },
     conflicts: () => findConflicts(allItems().filter((x) => x.end > d.now())),
     /** Dòng thời gian hôm nay. `tasks` do tài khoản (Google Tasks, To Do) cung cấp. */
-    today(tasks: Parameters<typeof buildTimeline>[0]["tasks"] = []): TimelineEntry[] {
+    today(tasks: Parameters<typeof buildTimeline>[0]["tasks"] = acctTasks): TimelineEntry[] {
       const now = d.now();
       const items = applyPrivacy(allItems(), privacyOn(), busyLabel());
       return buildTimeline({ items, tasks, reminders: plan(allItems(), now).active, conflicts: findConflicts(allItems()), now });
@@ -538,6 +574,34 @@ export function createCalendarService(d: ServiceDeps) {
       return true;
     },
     tzChange: (): TimezoneChange | null => tzChange,
+    accounts: (): CalendarAccountSummary[] => d.accounts?.accounts() ?? [],
+    tasks: (): TaskItem[] => acctTasks,
+    async connect(provider: "google" | "graph" | "caldav", opts?: ConnectOpts): Promise<ConnectResult> {
+      if (!d.accounts) return { ok: false, error: "not-configured" };
+      const r = await d.accounts.connect(provider, opts);
+      if (r.ok) { acctSummaries = d.accounts.accounts(); changed(); void syncAccounts(true, r.accountId); }
+      return r;
+    },
+    async disconnect(accountId: string): Promise<boolean> {
+      if (!d.accounts) return false;
+      const ok = await d.accounts.disconnect(accountId);
+      for (const k of [...acctItems.keys()]) if (k.startsWith(`${accountId}\u0000`)) acctItems.delete(k);
+      acctTasks = d.accounts.tasks(); acctSummaries = d.accounts.accounts(); acctNext.delete(accountId);
+      changed(); reschedule();
+      return ok;
+    },
+    toggleCalendar(accountId: string, calendarId: string, enabled: boolean): boolean {
+      if (!d.accounts) return false;
+      const ok = d.accounts.toggleCalendar(accountId, calendarId, enabled);
+      if (ok) { if (!enabled) acctItems.delete(`${accountId}\u0000${calendarId}`); acctSummaries = d.accounts.accounts(); changed(); if (enabled) void syncAccounts(true, accountId); }
+      return ok;
+    },
+    async completeTask(accountId: string, id: string): Promise<boolean> {
+      if (!d.accounts) return false;
+      const ok = await d.accounts.completeTask(accountId, id);
+      if (ok) { acctTasks = d.accounts.tasks(); changed(); }
+      return ok;
+    },
     dismissTz(): boolean { if (!tzChange) return false; tzDismissed = tzChange.to; tzChange = null; saveExtras(); changed(); return true; },
     /** Máy vừa dậy / đồng hồ đổi: kiểm họp đã lỡ và tính lại ngay. */
     wake(reason: "resume" | "change" = "resume") { tick(reason); },
@@ -545,6 +609,8 @@ export function createCalendarService(d: ServiceDeps) {
     upcoming: (hours: number): UpcomingEvent[] => upcoming(applyPrivacy(allItems(), privacyOn(), busyLabel()), d.now(), hours),
     /** Xóa toàn bộ dữ liệu lịch trên máy. */
     wipe() {
+      if (d.accounts) for (const a of d.accounts.accounts()) void d.accounts.disconnect(a.id);
+      acctItems.clear(); acctTasks = []; acctSummaries = []; acctNext.clear();
       cals = []; secrets.clear(); rt.clear(); dismissed = new Set();
       for (const k of Object.keys(cache)) delete cache[k];
       overrides.clear(); notMeeting.clear(); notMeetingCounts.clear(); learned = new Set(); missedList = []; snoozedUntil.clear(); freeSnoozed = new Set();
@@ -559,6 +625,7 @@ export type CalendarService = ReturnType<typeof createCalendarService>;
 // ---------------- Gắn với Electron ----------------
 
 let service: CalendarService | undefined;
+let accountEngine: AccountEngine | undefined;
 let settingsSource: () => CalSettings = () => ({ remindMin: 5, refreshMin: 15, hideTitlesPrivate: true, dndInMeeting: false, privacy: false, language: "vi" });
 let changeSink: (s: CalendarState) => void = () => {};
 let logSink: (m: string) => void = (m) => console.log(`[calendar] ${m}`);
@@ -601,6 +668,18 @@ export function getCalendarService(): CalendarService {
     quiet: () => extra.quiet(),
     callActive: () => extra.callActive(),
     zone: () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch { return ""; } },
+    accounts: (accountEngine ??= createAccountEngine({
+      dataDir: DATA_DIR,
+      box: {
+        available: () => { try { return safeStorage.isEncryptionAvailable(); } catch { return false; } },
+        encrypt: (x) => safeStorage.encryptString(x).toString("base64"),
+        decrypt: (x) => safeStorage.decryptString(Buffer.from(x, "base64")),
+      },
+      openExternal: (u) => { if (/^https:\/\//i.test(u)) void shell.openExternal(u); },
+      now: Date.now,
+      clients: () => { const s = settingsSource(); return { googleClientId: s.googleClientId ?? "", googleClientSecret: s.googleClientSecret ?? "", msClientId: s.msClientId ?? "" }; },
+      log: (m) => logSink(m),
+    })),
   });
   return service;
 }
