@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { InboxFilter, InboxView } from "../core/inbox-ipc";
-import { Icon } from "./icons";
+import { Button, EmptyState, ErrorState, IconButton, Skeleton } from "./design";
 import { inbox } from "./inbox/client";
 import { createDebouncer } from "./inbox/debounce";
 import { ExplainPopover } from "./inbox/ExplainPopover";
 import { HealthStrip } from "./inbox/HealthStrip";
 import { SearchIcon } from "./inbox/icons";
 import { useTi, type InboxKey } from "./inbox/i18n";
-import { ItemRow, ROW_HEIGHT, rowDomId } from "./inbox/ItemRow";
+import { ItemRow, rowDomId, rowHeightFor } from "./inbox/ItemRow";
 import { isFieldTarget, keyAction, moveSelection } from "./inbox/keys";
 import { MissedCard } from "./inbox/MissedCard";
+import { MoreMenu } from "./inbox/MoreMenu";
 import { canSnooze, flattenGroups, groupByConversation, matchesFilter, primaryAction, type FlatRow } from "./inbox/model";
 import { useInbox } from "./inbox/useInbox";
 import { VirtualList, type VirtualListHandle } from "./inbox/VirtualList";
@@ -26,6 +27,8 @@ const HOUR = 3_600_000;
  * Tab "Hộp thư" (Gói 2, vùng M2-ui): một danh sách hợp nhất thay cho các tab thông báo/lịch rời rạc.
  * Bộ lọc, tìm kiếm (debounce), nhóm theo cuộc trò chuyện, danh sách ảo hóa (10.000 tin vẫn ~15 nút DOM),
  * phím tắt J/K/E/H/Enter chỉ khi tab đang giữ focus, Source Health, "Bạn đã bỏ lỡ", "Vì sao tôi thấy điều này".
+ * M7 (ui-inbox): token --ai-*, thành phần design/, ba trạng thái (trống/đang tải/lỗi), hành động chính duy nhất ("Mở"/"Trả lời") + "Đã xử lý",
+ * phần còn lại trong menu "…", IME không lọc khi đang soạn, aria-live báo số tin chưa đọc, chiều cao hàng theo --ai-text-scale.
  */
 export function InboxTab({ now, setToast, focusSignal }: IslandTabProps) {
   const { t, lang } = useTi();
@@ -39,6 +42,8 @@ export function InboxTab({ now, setToast, focusSignal }: IslandTabProps) {
   const list = useRef<VirtualListHandle>(null);
   const root = useRef<HTMLDivElement>(null);
   const lastIndex = useRef(-1);
+  const composing = useRef(false);
+  const [scale, setScale] = useState(1);
   const grabbed = useRef(false);
   const debounce = useRef(createDebouncer<string>((v) => setText(v.trim()), SEARCH_DEBOUNCE_MS));
   useEffect(() => () => debounce.current.cancel(), []);
@@ -56,6 +61,14 @@ export function InboxTab({ now, setToast, focusSignal }: IslandTabProps) {
   const sel: FlatRow | undefined = selIndex >= 0 ? rows[selIndex] : undefined;
 
   useEffect(() => { if (focusSignal > 0) list.current?.focus(); }, [focusSignal]);
+  // Phóng chữ (--ai-text-scale) làm hàng cao lên: hàng ảo hóa có chiều cao cố định nên phải nhân theo cùng hệ số, nếu không chữ bị cắt.
+  useEffect(() => {
+    const el = root.current;
+    const v = el ? parseFloat(getComputedStyle(el).getPropertyValue("--ai-text-scale")) : NaN;
+    const n = Number.isFinite(v) && v > 0 ? v : 1;
+    if (n !== scale) setScale(n);
+  });
+  const rowHeight = rowHeightFor(scale);
 
   const fail = useCallback(() => setToast(t("actionFailed")), [setToast, t]);
   const idsOf = (r: FlatRow): string[] => (r.type === "group" && !expanded.has(r.group.key) ? r.group.items.map((x) => x.id) : [r.item.id]);
@@ -82,6 +95,8 @@ export function InboxTab({ now, setToast, focusSignal }: IslandTabProps) {
   const onKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
     const act = keyAction({ key: e.key, ctrlKey: e.ctrlKey, altKey: e.altKey, metaKey: e.metaKey, inField: isFieldTarget(e.target) });
     if (!act) return;
+    // Phím chữ trong menu "…" / hộp thoại là của menu, không phải của danh sách.
+    if (e.target !== e.currentTarget && (e.target as HTMLElement).closest?.("[role=menu], [role=dialog]") && act !== "next" && act !== "prev") return;
     // Enter trên một nút là bấm nút đó, không phải "mở tin".
     if (act === "open" && e.target !== e.currentTarget && (e.target as HTMLElement).closest?.("button")) return;
     if (explainId && act !== "next" && act !== "prev") return;
@@ -119,6 +134,7 @@ export function InboxTab({ now, setToast, focusSignal }: IslandTabProps) {
   const digestIds = data.digest?.groups.flatMap((g) => g.itemIds) ?? [];
   const readAll = () => void inbox.markAll("read", digestIds).then((n) => { setToast(t("missedReadDone", { n })); data.dropDigest(); data.reload(); }, fail);
   const snoozeDigest = () => void inbox.snooze(digestIds, Date.now() + HOUR).then((ok) => { setToast(t(ok ? "snoozedToast" : "actionFailed")); if (ok) data.dropDigest(); data.reload(); }, fail);
+  const openNotifySettings = () => void window.island.invoke("app:settings", "#notify").catch(() => setToast(t("actionFailed")));
   const wipe = () => inbox.wipe().then((ok) => { setToast(t(ok ? "wipeDone" : "actionFailed")); setSelKey(null); data.reload(); }, fail);
 
   const counts = data.result?.counts;
@@ -132,9 +148,15 @@ export function InboxTab({ now, setToast, focusSignal }: IslandTabProps) {
           <SearchIcon size={14} />
           <span className="inb-sr">{t("search")}</span>
           <input type="search" value={query} placeholder={t("searchPh")} spellCheck={false} maxLength={200}
-            onChange={(e) => { setQuery(e.target.value); debounce.current.call(e.target.value); }}
-            onKeyDown={(e) => { if (e.key === "Escape" && query) { e.stopPropagation(); setQuery(""); debounce.current.cancel(); setText(""); } if (e.key === "ArrowDown") { e.preventDefault(); list.current?.focus(); select(moveSelection(selIndex, 1, rows.length)); } }} />
-          {query && <button type="button" className="icon-btn round" onClick={() => { setQuery(""); debounce.current.cancel(); setText(""); }} aria-label={t("clearSearch")} title={t("clearSearch")}><Icon name="x" size={12} /></button>}
+            onChange={(e) => { setQuery(e.target.value); if (!composing.current && !(e.nativeEvent as InputEvent).isComposing) debounce.current.call(e.target.value); }}
+            onCompositionStart={() => { composing.current = true; }}
+            onCompositionEnd={(e) => { composing.current = false; debounce.current.call(e.currentTarget.value); }}
+            onKeyDown={(e) => {
+              if (composing.current || e.nativeEvent.isComposing) return; // IME đang soạn: Esc/mũi tên thuộc về bộ gõ
+              if (e.key === "Escape" && query) { e.stopPropagation(); setQuery(""); debounce.current.cancel(); setText(""); }
+              if (e.key === "ArrowDown") { e.preventDefault(); list.current?.focus(); select(moveSelection(selIndex, 1, rows.length)); }
+            }} />
+          {query && <IconButton icon="x" label={t("clearSearch")} size={14} onClick={() => { setQuery(""); debounce.current.cancel(); setText(""); }} />}
         </label>
         <div className="inb-filters" role="group" aria-label={t("filterLabel")}>
           {FILTERS.map((f) => (
@@ -145,20 +167,21 @@ export function InboxTab({ now, setToast, focusSignal }: IslandTabProps) {
         </div>
       </div>
 
+      <span className="inb-sr" role="status" aria-live="polite" aria-atomic="true">{counts && counts.unread > 0 ? t("badge", { n: counts.unread }) : ""}</span>
+
       <HealthStrip health={data.health} now={now} onToast={setToast} />
 
       {data.digest && <MissedCard digest={data.digest} onSeeAll={seeAll} onReadAll={readAll} onSnooze={snoozeDigest} onDismiss={data.dropDigest} />}
 
-      {data.status === "loading" ? <Skeleton label={t("loading")} />
+      {data.status === "loading" ? <div className="inb-skel"><Skeleton rows={4} label={t("loading")} /></div>
         : data.status === "error" ? (
-          <State icon="warn" tone="warn" title={t("errorLoad")} hint={t("errorHint")} role="alert"
-            action={<button type="button" className="btn small" onClick={data.reload}><Icon name="history" size={12} />{t("retry")}</button>} />
+          <ErrorState title={t("errorLoad")} detail={t("errorHint")} fix={t("errorFix")} retryLabel={t("retry")} onRetry={data.reload} />
         ) : rows.length === 0 ? (
-          text ? <State icon="bell" title={t("emptySearch", { q: text })} action={<button type="button" className="btn small" onClick={seeAll}>{t("showAll")}</button>} />
-            : filter !== "all" ? <State icon="bell" title={t("emptyFilter")} hint={t("emptyFilterHint")} action={<button type="button" className="btn small" onClick={() => setF("all")}>{t("showAll")}</button>} />
-            : <State icon="bell" title={t("empty")} hint={t("emptyHint")} />
+          text ? <EmptyState icon="bell" title={t("emptySearch", { q: text })} hint={t("emptySearchHint")} action={{ label: t("showAll"), onClick: seeAll }} />
+            : filter !== "all" ? <EmptyState icon="bell" title={t("emptyFilter")} hint={t("emptyFilterHint")} action={{ label: t("showAll"), onClick: () => setF("all") }} />
+            : <EmptyState icon="bell" title={t("empty")} hint={t("emptyHint")} action={{ label: t("emptyAction"), onClick: openNotifySettings }} />
         ) : (
-          <VirtualList ref={list} count={rows.length} rowHeight={ROW_HEIGHT} label={t("listLabel")} activeId={sel ? rowDomId(sel.rowKey) : undefined}
+          <VirtualList ref={list} count={rows.length} rowHeight={rowHeight} label={t("listLabel")} activeId={sel ? rowDomId(sel.rowKey) : undefined}
             onNearEnd={data.loadMore}
             renderRow={(i, style) => {
               const r = rows[i]!;
@@ -168,18 +191,18 @@ export function InboxTab({ now, setToast, focusSignal }: IslandTabProps) {
       {data.status === "ready" && data.refreshing && data.hasMore && <p className="inb-more" role="status">{t("loadingMore")}</p>}
 
       {sel && data.status === "ready" && rows.length > 0 && (
-        <div className="inb-actbar" role="toolbar" aria-label={t("moreActions")}>
+        <div className="inb-actbar" role="toolbar" aria-label={t("selectedActions")}>
           {primary && (
-            <button type="button" className="btn small primary" onClick={() => open(sel.item)} title={t(primary === "reply" ? "replyHint" : primary === "openConversation" ? "openConversationHint" : "open")}>
-              <Icon name={primary === "reply" ? "chat" : "link"} size={12} />{t(primary)}
-            </button>
+            <Button variant="primary" size="sm" icon={primary === "reply" ? "chat" : "link"} onClick={() => open(sel.item)} title={t(primary === "reply" ? "replyHint" : primary === "openConversation" ? "openConversationHint" : "open")}>
+              {t(primary)}
+            </Button>
           )}
-          <button type="button" className="btn small" onClick={() => handled(sel)} aria-keyshortcuts="E"><Icon name="tick" size={12} />{t("markHandled")}</button>
-          {canSnooze(sel.item) && <button type="button" className="btn small" onClick={() => snooze(sel)} aria-keyshortcuts="H"><Icon name="timer" size={12} />{t("snooze1h")}</button>}
+          <Button size="sm" icon="tick" onClick={() => handled(sel)} aria-keyshortcuts="E">{t("markHandled")}</Button>
           <span className="grow" />
-          <button type="button" className="icon-btn round" onClick={() => setExplainId(sel.item.id)} aria-label={t("why")} title={t("why")} aria-haspopup="dialog" aria-expanded={explainId === sel.item.id}>
-            <Icon name="sparkle" size={14} />
-          </button>
+          <MoreMenu label={t("moreActions")} placement="up" items={[
+            ...(canSnooze(sel.item) ? [{ id: "snooze", label: t("snooze1h"), icon: "timer", shortcut: "H", onSelect: () => snooze(sel) }] : []),
+            { id: "why", label: t("why"), icon: "sparkle", onSelect: () => setExplainId(sel.item.id) },
+          ]} />
         </div>
       )}
 
@@ -187,27 +210,8 @@ export function InboxTab({ now, setToast, focusSignal }: IslandTabProps) {
 
       <footer className="inb-foot">
         <span className="inb-hint">{t("shortcuts")}</span>
-        <ConfirmButton className="btn small inb-wipe" label={t("wipe")} confirm={t("wipeConfirm")} onConfirm={wipe} />
+        <ConfirmButton className="inb-wipe" label={t("wipe")} confirm={t("wipeConfirm")} onConfirm={wipe} />
       </footer>
-    </div>
-  );
-}
-
-function State({ icon, tone, title, hint, action, role = "status" }: { icon: string; tone?: "warn"; title: string; hint?: string; action?: React.ReactNode; role?: "status" | "alert" }) {
-  return (
-    <div className="inb-state" role={role}>
-      <span className={`gicon${tone ? ` ${tone}` : ""}`} aria-hidden="true"><Icon name={icon} size={18} /></span>
-      <p className="inb-state-title">{title}</p>
-      {hint && <p className="inb-state-hint">{hint}</p>}
-      {action}
-    </div>
-  );
-}
-
-function Skeleton({ label }: { label: string }) {
-  return (
-    <div className="inb-skel" role="status" aria-busy="true" aria-label={label}>
-      {[0, 1, 2, 3].map((i) => <div key={i} className="inb-skel-row"><i /><span><i /><i /></span></div>)}
     </div>
   );
 }
