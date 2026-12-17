@@ -101,3 +101,17 @@ Markdown không XSS; quyền CLI an toàn (`--tools ""`, `-s read-only`); i18n �
 | A5-06 | P2 | core/voice-intent.ts:11; AssistantView.tsx:322 | giọng "ok/ừ" xác nhận được thẻ `open`/`search` | không cho giọng xác nhận `open`; cụm rõ ràng |
 | A5-07 | P2 | modules/assistant.ts:291 | `send` cũ không hủy lượt trước (mã chết) | xóa cùng A5-03 |
 | A5-08..13 | P3 | assistant.ts:100; voice.ts:186; chat-controller.ts:258; Markdown.tsx:57; styles/launcher.css; launcher.ts | streamApi không timeout, installZip không kiểm ok, `failed` là trạng thái cuối, table thiếu role, launcher cắt dòng, hai đường launcher song song | sửa theo từng dòng |
+
+## A3 Hộp thư / lịch / hồ sơ / thông báo
+i18n khớp khóa, đủ ba trạng thái, iCal xử lý TZID/DST: đã kiểm, ổn.
+
+| Mã | P | file:dòng | Vấn đề | Sửa |
+| --- | --- | --- | --- | --- |
+| A3-01 | P1 | renderer/inbox/useInbox.ts:6,74; main/features/inbox.ts:37 | cuộn quá 400 tin: limit >500 rơi về 100, danh sách teo, tin cũ mất | dùng offset, nối trang |
+| A3-02 | P1 | main/modules/notifications.ts:67; useInbox.ts:8,66 | toast→hộp thư 1,2–1,4 s (poll PS ≤1,5 s + throttle 400 ms cuối) | giảm chu kỳ ≤100 ms, throttle leading+trailing |
+| A3-03 | P2 | modules/profile.ts:135; core/profile-engine.ts:187 | ghi đè hồ sơ mất khi khởi động lại | lưu override+until |
+| A3-04 | P2 | notifications.ts:253; windows-toast.ts:86; store.ts:733 | đóng toast ở island bị tính "đã đọc" | bỏ qua `gone` do chính lệnh remove |
+| A3-05 | P2 | main/features/profile.ts:29 | `patch()` không await/catch, báo ok giả | await + try/catch |
+| A3-07 | P2 | NotificationsTab.tsx:91 | aria-label thay nội dung toast | label gồm app+tiêu đề+nội dung |
+| A3-11 | P3 | notifications.ts:373 | OTP hiện nguyên ở pill 6 s; title có thể chứa mã | che mã ngay từ đầu |
+| A3-06,08,09,10 | P3 | features/profile.ts:48; inbox.ts:132; calendar.ts:20; CalendarTab.tsx:39; useToday.ts:10 | builtinPatch đóng băng, chuỗi VN cứng ở main, ErrorState đè dữ liệu, ngày cũ qua nửa đêm | sửa |
