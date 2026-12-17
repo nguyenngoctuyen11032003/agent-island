@@ -1076,8 +1076,8 @@ button:focus-visible, [role="button"]:focus-visible, .seek.scrub:focus-visible {
 .icon-btn:disabled:active, .dock-btn:disabled:active, .ctl:disabled:active, .orb:disabled:active, .live-btn:disabled:active, .ai-ib:disabled:active, .ai-tool:disabled:active, .chip-btn:disabled:active, .fh-go:disabled:active { transform: none; }
 /* Nút chỉ có chữ dài (tiếng Việt có dấu, chữ phóng 200%): không tràn khỏi cha. */
 .btn, .chip, .chip-btn, .hist-toggle, .tab, .app-tag, .qopt { max-width: 100%; }
-.chip, .chip-btn, .hist-toggle, .app-tag { min-width: 0; overflow: hidden; white-space: nowrap; }
-.chip-btn, .hist-toggle { text-overflow: ellipsis; }
+.chip, .app-tag { min-width: 0; overflow: hidden; white-space: nowrap; }
+.chip-btn, .hist-toggle { min-width: 0; white-space: nowrap; } /* không overflow:hidden: sẽ cắt lớp giả ::after tạo vùng bấm 44 px */
 .vtitle { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-inline: 1px; margin-inline: -1px; } /* 1 px đệm: overflow:hidden không cắt nét chữ vượt mép (chữ nghiêng/đậm, letter-spacing âm) */
 
 /* ===== M7: Giảm chuyển động (Prompt 11.2) =====
