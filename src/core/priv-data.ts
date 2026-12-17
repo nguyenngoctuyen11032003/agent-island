@@ -1,13 +1,12 @@
 /**
  * Phân loại và an toàn đường dẫn cho "Dữ liệu trên máy bạn": kiểm kê, Xuất dữ liệu, Xóa toàn bộ dữ liệu (Prompt 14.5).
- * THUẦN: không electron, không fs (chỉ node:path để so sánh đường dẫn). Phần I/O nằm ở src/main/priv/**.
+ * THUẦN: không electron, không fs (đường dẫn xử lý bằng chuỗi, không node:path để renderer cũng dùng được). Phần I/O nằm ở src/main/priv/**.
  *
  * Nguyên tắc an toàn:
  *  - DANH SÁCH CHO PHÉP khi xuất: chỉ tệp có luật `export !== "none"` mới có thể ra bản xuất; tệp lạ KHÔNG BAO GIỜ được xuất.
  *  - Bí mật (token, khóa, tệp mã hóa, băm token) luôn `secret: true` và `export: "none"`. Test khóa điều này (tests/priv/catalog.test.ts).
  *  - Xóa: chỉ trong thư mục dữ liệu của app; `isInside`/`hasDotDot` là phép kiểm văn bản, phần `realpath` do lớp I/O làm thêm.
  */
-import { isAbsolute, join, parse, relative, resolve, sep } from "node:path";
 import { redact } from "./redact";
 import type { PrivDataItem, PrivDataKind } from "./m10-types";
 
@@ -132,21 +131,47 @@ export function classifyData(rel: string, isDir = false): Classified {
 export function hasDotDot(p: string): boolean {
   return p.split(/[\\/]+/).some((s) => s === "..");
 }
-/** `child` nằm trong `root` (hoặc bằng root nếu `orSelf`). So sánh văn bản sau chuẩn hóa; Windows không phân biệt hoa thường. */
-export function isInside(root: string, child: string, orSelf = false): boolean {
-  const ci = process.platform === "win32";
-  const a = resolve(root), b = resolve(child);
-  const rel = relative(ci ? a.toLowerCase() : a, ci ? b.toLowerCase() : b);
-  if (rel === "") return orSelf;
-  return !rel.startsWith("..") && !isAbsolute(rel);
+interface SplitPath { root: string; segs: string[]; win: boolean }
+/** Tách đường dẫn TUYỆT ĐỐI (Windows `C:\\..`, UNC `\\\\máy\\chia-sẻ`, hoặc POSIX `/..`) thành gốc + đoạn, đã gỡ `.` và `..`. Tương đối → null. */
+function splitPath(p: string): SplitPath | null {
+  if (typeof p !== "string" || p === "") return null;
+  const n = p.replace(/\\/g, "/");
+  let root: string, rest: string, win: boolean;
+  const drive = /^([A-Za-z]:)(?:\/|$)/.exec(n);
+  if (drive) { root = drive[1]!.toLowerCase(); rest = n.slice(2); win = true; }
+  else if (n.startsWith("//")) {
+    const m = /^\/\/([^/]+)\/([^/]+)/.exec(n);
+    if (!m) return null;
+    root = ("//" + m[1] + "/" + m[2]).toLowerCase(); rest = n.slice(m[0].length); win = true;
+  } else if (n.startsWith("/")) { root = "/"; rest = n; win = false; }
+  else return null;
+  const segs: string[] = [];
+  for (const seg of rest.split("/")) {
+    if (seg === "" || seg === ".") continue;
+    if (seg === "..") segs.pop(); else segs.push(seg);
+  }
+  return { root, segs, win };
 }
-export const isRootPath = (p: string): boolean => { const r = resolve(p); return parse(r).root === r; };
+/** Đường dẫn tuyệt đối (Windows hoặc POSIX). */
+export const isAbsolutePath = (p: string): boolean => splitPath(p) !== null;
+const joinPath = (...parts: string[]): string => parts.map((x, i) => (i === 0 ? x.replace(/[\\/]+$/, "") : x.replace(/^[\\/]+|[\\/]+$/g, ""))).join("/");
+/** `child` nằm trong `root` (hoặc bằng root nếu `orSelf`). So sánh văn bản sau chuẩn hóa; đường dẫn kiểu Windows không phân biệt hoa thường. */
+export function isInside(root: string, child: string, orSelf = false): boolean {
+  const a = splitPath(root), b = splitPath(child);
+  if (!a || !b) return false;
+  const ci = a.win || b.win;
+  const eq = (x: string, y: string) => (ci ? x.toLowerCase() === y.toLowerCase() : x === y);
+  if (!eq(a.root, b.root) || b.segs.length < a.segs.length) return false;
+  for (let i = 0; i < a.segs.length; i++) if (!eq(a.segs[i]!, b.segs[i]!)) return false;
+  return b.segs.length > a.segs.length || orSelf;
+}
+export const isRootPath = (p: string): boolean => { const x = splitPath(p); return !!x && x.segs.length === 0; };
 export const samePath = (a: string, b: string): boolean => isInside(a, b, true) && isInside(b, a, true);
 
 /** Rút gọn đường dẫn để hiển thị: thư mục nhà → `~`, dấu `/`. Không bao giờ dùng để kiểm tra an toàn. */
 export function shortPath(p: string, home: string): string {
   const norm = (s: string) => s.replace(/\\/g, "/").replace(/\/+$/, "");
-  const ci = process.platform === "win32";
+  const ci = /^[A-Za-z]:|^[\\/]{2}/.test(home);
   const pp = norm(p), hh = norm(home);
   if (hh && (ci ? pp.toLowerCase() : pp) === (ci ? hh.toLowerCase() : hh)) return "~";
   if (hh && (ci ? pp.toLowerCase() : pp).startsWith((ci ? hh.toLowerCase() : hh) + "/")) return "~" + pp.slice(hh.length);
@@ -154,18 +179,21 @@ export function shortPath(p: string, home: string): string {
 }
 
 /** Đường dẫn bên trong thư mục dữ liệu → tên tương đối chuẩn hóa dấu `/`. */
-export const relInside = (root: string, p: string): string => relative(resolve(root), resolve(p)).split(sep).join("/");
+export function relInside(root: string, p: string): string {
+  const a = splitPath(root), b = splitPath(p);
+  return a && b ? b.segs.slice(a.segs.length).join("/") : "";
+}
 
 /**
  * Thư mục dữ liệu có đủ an toàn để XÓA bên trong không? Từ chối: không tuyệt đối, có `..`, gốc ổ đĩa, thư mục nhà, tổ tiên của
  * thư mục nhà, `~/.claude`, `~/.codex` (kể cả khi AGENT_ISLAND_HOME bị đặt sai thành những chỗ đó).
  */
 export function dataDirProblem(dataDir: string, home: string, protectedDirs: readonly string[] = []): string | null {
-  if (typeof dataDir !== "string" || dataDir === "" || !isAbsolute(dataDir)) return "not-absolute";
+  if (typeof dataDir !== "string" || dataDir === "" || !isAbsolutePath(dataDir)) return "not-absolute";
   if (hasDotDot(dataDir)) return "dotdot";
   if (isRootPath(dataDir)) return "root";
   if (isInside(dataDir, home, true)) return "contains-home"; // = home hoặc tổ tiên của home
-  for (const p of [join(home, ".claude"), join(home, ".codex"), ...protectedDirs]) {
+  for (const p of [joinPath(home, ".claude"), joinPath(home, ".codex"), ...protectedDirs]) {
     if (isInside(p, dataDir, true) || isInside(dataDir, p, true)) return "protected";
   }
   return null;
@@ -215,16 +243,16 @@ export function externalLocations(s: ExternalSnapshot, home: string, dataDir: st
   const f = (s.features ?? {}) as Record<string, Record<string, unknown> | undefined>;
   const out: PrivDataItemX[] = [];
   const add = (kind: PrivDataKind, p: unknown, note: string) => {
-    if (typeof p !== "string" || p.trim() === "" || !isAbsolute(p) || hasDotDot(p)) return;
+    if (typeof p !== "string" || p.trim() === "" || !isAbsolutePath(p) || hasDotDot(p)) return;
     if (isInside(dataDir, p, true)) return;
     out.push({ kind, path: shortPath(p, home), bytes: 0, secret: false, action: "elsewhere", dir: true, note });
   };
-  const notesDir = typeof f.notes?.dir === "string" && f.notes.dir.trim() ? (f.notes.dir as string) : typeof s.notesDir === "string" && s.notesDir.trim() ? s.notesDir : join(home, "Documents", "AgentIsland-Notes");
+  const notesDir = typeof f.notes?.dir === "string" && f.notes.dir.trim() ? (f.notes.dir as string) : typeof s.notesDir === "string" && s.notesDir.trim() ? s.notesDir : joinPath(home, "Documents", "AgentIsland-Notes");
   add("notes", notesDir, "ext_notes");
   add("notes", f.notes?.exportDir, "ext_notes_export");
   add("other", f.quick?.shotDir, "ext_shots");
   add("other", (f.la as { integrations?: { downloads?: { dir?: unknown } } } | undefined)?.integrations?.downloads?.dir, "ext_downloads");
-  out.push({ kind: "other", path: shortPath(join(claudeDir, "settings.json"), home), bytes: 0, secret: false, action: "elsewhere", note: "ext_claude" });
-  out.push({ kind: "other", path: shortPath(join(codexDir, "hooks.json"), home), bytes: 0, secret: false, action: "elsewhere", note: "ext_codex" });
+  out.push({ kind: "other", path: shortPath(joinPath(claudeDir, "settings.json"), home), bytes: 0, secret: false, action: "elsewhere", note: "ext_claude" });
+  out.push({ kind: "other", path: shortPath(joinPath(codexDir, "hooks.json"), home), bytes: 0, secret: false, action: "elsewhere", note: "ext_codex" });
   return out;
 }

@@ -12,7 +12,7 @@
 import type { NetConnectionId, NetConnectionView } from "./m10-types";
 
 /** Bản mở rộng tương thích hợp đồng: `local` = island KHÔNG tự gọi mạng (chỉ chạy công cụ có sẵn trên máy). */
-export interface NetConnectionViewX extends NetConnectionView { local?: boolean }
+export interface NetConnectionViewX extends NetConnectionView { local?: boolean; /** Chỉ mở/gọi khi người dùng bấm nút (rồi tự đóng): luôn `enabled=false`. */ onDemand?: boolean }
 
 /** Phần cài đặt đã gộp mà lõi đọc (Settings của main, hoặc bản sao renderer). Không bao giờ chứa bí mật. */
 export interface ConnSettingsSnapshot {
@@ -127,12 +127,15 @@ export function hostOnly(input: unknown): string {
 }
 const hostsOf = (xs: readonly unknown[] | undefined): string[] => [...new Set((xs ?? []).map(hostOnly).filter(Boolean))].sort();
 
+/** Dòng chỉ chạy khi người dùng bấm nút (rồi tự đóng/xong): luôn `enabled=false`, `onDemand=true`. */
+export const ON_DEMAND_ROWS: readonly ConnRowSlug[] = ["voice_local", "phone_link", "shelf_share", "voice_dl", "tts_dl"];
+
 interface Row {
   slug: ConnRowSlug; id: NetConnectionId; direction: NetConnectionView["direction"]; hosts: string[]; enabled: boolean; settingsPage?: string; local?: boolean;
 }
 const view = (r: Row): NetConnectionViewX => ({
   id: r.id, label: `conn_${r.slug}`, direction: r.direction, hosts: r.hosts, purpose: `conn_${r.slug}_p`, sends: `conn_${r.slug}_s`, enabled: r.enabled,
-  ...(r.settingsPage ? { settingsPage: r.settingsPage } : {}), ...(r.local ? { local: true } : {}),
+  ...(r.settingsPage ? { settingsPage: r.settingsPage } : {}), ...(r.local ? { local: true } : {}), ...(ON_DEMAND_ROWS.includes(r.slug) ? { onDemand: true } : {}),
 });
 
 /** Miền cố định của một dòng, lấy từ sổ đăng ký (cùng nguồn với test quét mã). */
