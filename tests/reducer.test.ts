@@ -135,3 +135,22 @@ describe("tick: stale / ended", () => {
     expect(tick(o, { now: 5_000, staleMs: 120_000, pidAlive: false }).state).toBe("ended");
   });
 });
+
+describe("tick: ngưỡng lệnh dài (M6-queue)", () => {
+  const o = run([ev("prompt", 1_000), ev("tool_start", 1_000, { toolName: "Bash", toolUseId: "b" })]);
+  it("không rõ PID: ngưỡng x10 nhưng có trần 4 giờ", () => {
+    expect(tick(o, { now: 1_000 + 3_600_000 * 4 - 1, staleMs: 3_600_000 }).state).toBe("running");
+    expect(tick(o, { now: 1_000 + 3_600_000 * 4 + 1, staleMs: 3_600_000 }).state).toBe("stale");
+  });
+  it("PostToolUse không kèm tool_use_id vẫn đóng mục mở cùng tên tool", () => {
+    const s = run([ev("prompt", 1), ev("tool_start", 2, { toolName: "Bash" }), ev("tool_end", 3, { toolName: "Bash", ok: true })]);
+    expect(s.timeline.filter((t) => t.kind === "tool")).toHaveLength(1);
+    expect(s.timeline.some((t) => t.open)).toBe(false);
+  });
+  it("timeline đầy: cắt mục ĐÃ ĐÓNG trước, giữ mục đang mở", () => {
+    let s: Session | undefined = reduce(undefined, ev("tool_start", 1, { toolName: "Bash", toolUseId: "long" }));
+    for (let i = 2; i <= 260; i++) { s = reduce(s, ev("tool_start", i, { toolName: "Read", toolUseId: `t${i}` })); s = reduce(s, ev("tool_end", i, { toolName: "Read", toolUseId: `t${i}`, ok: true })); }
+    expect(s!.timeline.length).toBe(200);
+    expect(s!.timeline.find((t) => t.toolUseId === "long")!.open).toBe(true);
+  });
+});

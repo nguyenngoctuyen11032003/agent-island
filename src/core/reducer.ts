@@ -76,7 +76,11 @@ export function reduce(prev: Session | undefined, e: AgentEvent): Session {
     }
 
     case "tool_end": {
-      const item = e.toolUseId ? s.timeline.find((t) => t.toolUseId === e.toolUseId) : undefined;
+      const item = e.toolUseId
+        ? s.timeline.find((t) => t.toolUseId === e.toolUseId)
+        // Không có tool_use_id (agent/phiên bản không gửi): đóng mục mở CŨ NHẤT cùng tên tool và cùng cấp (agent chính/subagent),
+        // nếu không mục "đang chạy" mở mãi và làm lệch ngưỡng stale.
+        : e.toolName ? s.timeline.find((t) => t.kind === "tool" && t.open && t.toolName === e.toolName && !t.toolUseId && t.depth === (e.agentId ? 1 : 0)) : undefined;
       if (item) {
         item.endTs = e.durationMs ? item.ts + e.durationMs : e.ts;
         item.ok = e.ok;
@@ -173,6 +177,12 @@ export interface Probe {
 export const CLOCK_SKEW_MS = 60_000;
 /** Chờ duyệt mà không biết PID: sau staleMs x hệ số này không có dấu hiệu sống thì coi là stale. */
 const WAITING_STALE_FACTOR = 10;
+/**
+ * Còn tool/subagent đang mở (PreToolUse chưa có PostToolUse) mà KHÔNG biết PID: ngưỡng stale = staleMs x hệ số này, nhưng không quá
+ * TOOL_OPEN_STALE_MAX_MS (và không bao giờ dưới staleMs). PID biết là còn sống thì không bao giờ stale vì lệnh dài.
+ */
+export const TOOL_OPEN_STALE_FACTOR = 10;
+export const TOOL_OPEN_STALE_MAX_MS = 4 * 60 * 60 * 1000;
 
 export function tick(s: Session, p: Probe): Session {
   if (s.state === "ended") return s;
@@ -191,7 +201,7 @@ export function tick(s: Session, p: Probe): Session {
   const lastSign = Math.max(s.lastEventAt, p.transcriptMtime ?? 0);
   // Tool còn mở (Bash/build dài): PID sống thì không stale; không rõ PID thì ngưỡng x10.
   const toolOpen = s.timeline.some((t) => t.open);
-  const staleMs = toolOpen ? (p.pidAlive === true ? Infinity : p.staleMs * 10) : p.staleMs;
+  const staleMs = toolOpen ? (p.pidAlive === true ? Infinity : Math.max(p.staleMs, Math.min(p.staleMs * TOOL_OPEN_STALE_FACTOR, TOOL_OPEN_STALE_MAX_MS))) : p.staleMs;
   // Chờ duyệt: PID sống thì chờ bao lâu cũng được; không biết PID thì không được kẹt "chờ bạn" mãi.
   if (s.state === "waiting" && p.pidAlive !== true && p.now - lastSign > p.staleMs * WAITING_STALE_FACTOR) {
     const n = clone(s);
@@ -243,7 +253,20 @@ function addItem(s: Session, it: Omit<TimelineItem, "id">, _e: AgentEvent) {
   s.timeline.push({ ...item, id: `${it.ts}-${counter++}` });
   // Giữ theo thứ tự thời gian dù sự kiện đến muộn.
   s.timeline.sort((a, b) => a.ts - b.ts);
-  if (s.timeline.length > MAX_TIMELINE) s.timeline.splice(0, s.timeline.length - MAX_TIMELINE);
+  trimTimeline(s);
+}
+
+/**
+ * Cắt về MAX_TIMELINE mục: bỏ mục ĐÃ ĐÓNG cũ nhất trước. Mục còn mở (lệnh dài, subagent) là bằng chứng "phiên đang làm việc"
+ * cho `tick`; cắt mất nó thì phiên đang build 30 phút bị gắn "stale" sai. Chỉ khi toàn bộ là mục mở mới bỏ mục mở cũ nhất.
+ */
+function trimTimeline(s: Session) {
+  let extra = s.timeline.length - MAX_TIMELINE;
+  if (extra <= 0) return;
+  const drop = new Set<number>();
+  for (let i = 0; i < s.timeline.length && drop.size < extra; i++) if (!s.timeline[i]!.open) drop.add(i);
+  for (let i = 0; i < s.timeline.length && drop.size < extra; i++) drop.add(i);
+  s.timeline = s.timeline.filter((_, i) => !drop.has(i));
 }
 
 function closeOpenItems(s: Session, ts: number) {
