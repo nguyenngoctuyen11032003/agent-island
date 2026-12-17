@@ -1,6 +1,5 @@
-import { useContext, useMemo } from "react";
-import { LangContext, type Lang } from "../i18n";
 import { defineNs } from "../i18n/define";
+import { connDict } from "./i18n-conn";
 
 /**
  * Chuỗi riêng của trang Riêng tư (M10, 14.5), vi + en, tự chứa. Biến {n}… chèn bằng fmt.
@@ -8,7 +7,7 @@ import { defineNs } from "../i18n/define";
  * Khóa `src_<nguồn>_r|_w`, `keep_*` khớp core/priv-sources.ts. Người tích hợp: dùng makeTp/useTp (không cần đăng ký NAMESPACES),
  * hoặc thêm `priv` vào NAMESPACES (src/renderer/i18n.ts) và REQUIRED_NS (tests/rails/i18n.test.ts).
  */
-export const dict = defineNs({
+const own = defineNs({
   vi: {
     // ── khung trang ──
     title: "Riêng tư & dữ liệu",
@@ -121,7 +120,7 @@ export const dict = defineNs({
     wipeWord: "XÓA",
     wiping: "Đang xóa…",
     wipeDone: "Đã xóa {n} mục. Island đang khởi động lại.",
-    wipePartial: "Chưa xóa hết: {n} mục không xóa được (đang được dùng hoặc không có quyền). Island sẽ khởi động lại; hãy thử xóa lại.",
+    wipePartial: "Chưa xóa hết: đã xóa {n} mục, còn một số mục không xóa được (đang được dùng hoặc không có quyền). Island sẽ khởi động lại; hãy thử xóa lại.",
     wipeErr_confirm_required: "Chưa xác nhận nên chưa xóa gì.",
     wipeErr_busy: "Đang có thao tác khác, hãy đợi một chút.",
     wipeErr_other: "Không xóa được: thư mục dữ liệu không an toàn để xóa hoặc không đọc được. Chưa có gì bị xóa.",
@@ -327,7 +326,7 @@ export const dict = defineNs({
     wipeWord: "DELETE",
     wiping: "Deleting…",
     wipeDone: "Deleted {n} items. Island is restarting.",
-    wipePartial: "Not everything was deleted: {n} items could not be removed (in use or no permission). Island will restart; try deleting again.",
+    wipePartial: "Not everything was deleted: {n} items were removed, but some could not be (in use or no permission). Island will restart; try deleting again.",
     wipeErr_confirm_required: "Not confirmed, so nothing was deleted.",
     wipeErr_busy: "Another action is running, please wait a moment.",
     wipeErr_other: "Could not delete: the data folder is unsafe to delete or unreadable. Nothing was deleted.",
@@ -425,19 +424,20 @@ export const dict = defineNs({
   },
 });
 
+/** Từ điển đầy đủ của trang: chuỗi chung + từng dòng kết nối. */
+export const dict = { vi: { ...own.vi, ...connDict.vi }, en: { ...own.en, ...connDict.en } };
+
+export type Lang = "vi" | "en";
 export type TpKey = keyof typeof dict.vi;
 export type Vars = Record<string, string | number>;
-export type Tp = (k: TpKey, vars?: Vars) => string;
+export type Tp = (k: TpKey | (string & {}), vars?: Vars) => string;
 
 export function fmt(s: string, vars?: Vars): string {
   return vars ? s.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m)) : s;
 }
-export function makeTp(lang: Lang): Tp {
-  return (k, vars) => fmt((dict[lang] as Record<string, string>)[k] ?? (dict.vi as Record<string, string>)[k] ?? k, vars);
-}
-export function useTp(): { lang: Lang; t: Tp } {
-  const lang = useContext(LangContext);
-  const t = useMemo(() => makeTp(lang), [lang]);
-  return { lang, t };
+/** Hàm dịch của trang: không phụ thuộc context, nhận `vi` từ props. Thiếu khóa en → rơi về vi → rơi về chính khóa. */
+export function makeTp(vi: boolean): Tp {
+  const d = (vi ? dict.vi : dict.en) as Record<string, string>;
+  return (k, vars) => fmt(d[k] ?? (dict.vi as Record<string, string>)[k] ?? k, vars);
 }
 export default dict;
