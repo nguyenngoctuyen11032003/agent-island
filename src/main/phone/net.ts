@@ -6,8 +6,11 @@ import { execFile } from "node:child_process";
 import { isIP } from "node:net";
 import { networkInterfaces, type NetworkInterfaceInfo } from "node:os";
 import type { NetIface } from "../../core/m7-types";
+import { ipBytes } from "./tls";
 
 export type { NetIface };
+/** `NetIface` + mặt nạ mạng con (nếu hệ điều hành cho biết). Tách riêng để không đổi hợp đồng `m7-types`. */
+export type NetIfaceEx = NetIface & { netmask?: string };
 
 // ---------------------------------------------------------------- địa chỉ
 
@@ -33,6 +36,31 @@ export const isPrivateAddress = (a: string): boolean => {
   return /^f[cd][0-9a-f]{2}:/i.test(n);
 };
 
+// ---------------------------------------------------------------- nguồn kết nối có cùng mạng con không
+
+/** `a` và `b` có cùng tiền tố mạng theo `mask` không? `null` nếu một trong ba giá trị không phải địa chỉ/mặt nạ hợp lệ hoặc khác họ địa chỉ. */
+export function sameNetwork(a: string, b: string, mask: string): boolean | null {
+  const x = ipBytes(normalizeAddress(a)), y = ipBytes(normalizeAddress(b)), m = ipBytes(mask);
+  if (!x || !y || !m || x.length !== y.length) return null;
+  if (m.length !== x.length) return null;
+  for (let i = 0; i < x.length; i++) if (((x[i]! ^ y[i]!) & m[i]!) !== 0) return false;
+  return true;
+}
+
+/**
+ * Nguồn `remote` có được phép nói chuyện với máy chủ đang nghe ở `listenAddress` không?
+ * Luật: phải là địa chỉ mạng riêng VÀ (nếu biết mặt nạ của giao diện đang nghe) cùng mạng con với giao diện đó.
+ * Mặt nạ có mà hỏng → từ chối (đóng khi không chắc). Không có mặt nạ (nguồn liệt kê giả/cũ) → giữ luật "mạng riêng".
+ */
+export function sourceAllowed(remote: string, listenAddress: string, all: NetIface[]): boolean {
+  const r = normalizeAddress(remote);
+  if (!isPrivateAddress(r)) return false;
+  const own = all.find((i) => normalizeAddress(i.address) === normalizeAddress(listenAddress)) as NetIfaceEx | undefined;
+  const mask = own?.netmask;
+  if (!own || !mask) return true;
+  return sameNetwork(r, own.address, mask) === true;
+}
+
 // ---------------------------------------------------------------- liệt kê giao diện
 
 const VIRTUAL_NAME = /vethernet|vmware|virtualbox|vbox|wsl|hyper-?v|docker|default switch|vmnet|virbr|\bveth|\bbr-|loopback|isatap|teredo|6to4|bluetooth|npcap|host-only|\bvpn\b|tap-windows|\btap\d|\btun\d|wireguard|tailscale|zerotier|hamachi|virtual/i;
@@ -44,15 +72,15 @@ export function likelyVirtual(name: string, mac?: string): boolean {
 }
 
 /** Liệt kê mọi địa chỉ (bỏ IPv6 link-local vì cần vùng). `src` tiêm được để test. */
-export function listInterfaces(src: () => NodeJS.Dict<NetworkInterfaceInfo[]> = networkInterfaces): NetIface[] {
-  const out: NetIface[] = [];
+export function listInterfaces(src: () => NodeJS.Dict<NetworkInterfaceInfo[]> = networkInterfaces): NetIfaceEx[] {
+  const out: NetIfaceEx[] = [];
   for (const [name, list] of Object.entries(src())) {
     for (const i of list ?? []) {
       // Node 18.0–18.3 trả family là số 4/6; bản hiện nay là chuỗi.
       const fam = i.family as string | number;
       const family: "IPv4" | "IPv6" = fam === 4 || fam === "IPv4" ? "IPv4" : "IPv6";
       if (family === "IPv6" && /^fe80:/i.test(i.address)) continue;
-      out.push({ name, address: i.address, family, internal: i.internal, likelyVirtual: likelyVirtual(name, i.mac) });
+      out.push({ name, address: i.address, family, internal: i.internal, likelyVirtual: likelyVirtual(name, i.mac), ...(i.netmask ? { netmask: i.netmask } : {}) });
     }
   }
   return out;

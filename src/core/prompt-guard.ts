@@ -9,7 +9,8 @@
  *
  * Hiệu năng: mọi lượng từ lặp đều bị chặn trên, mọi mẫu neo bằng lookbehind → thời gian tuyến tính (có test 1 MB).
  */
-import { redact } from "./redact";
+import { REDACT_MASK } from "./m10-types";
+import { redact, type RedactOptions } from "./redact";
 
 export type RedactionKind = "otp" | "password" | "recovery-code" | "card" | "token" | "secret-key" | "id-number" | "iban";
 export interface Redaction { kind: RedactionKind; count: number }
@@ -114,7 +115,8 @@ export function ibanValid(raw: string): boolean {
 
 /* ---------- token / khóa (redact.ts) ---------- */
 const KEY_MARKERS = /PRIVATE KEY\*\*\*|\bsk-\*\*\*|\bsk_\*\*\*|AKIA\*\*\*|AIza\*\*\*|GOCSPX-\*\*\*|\bSK\*\*\*|\bkey-\*\*\*|b64\*\*\*|pypi-\*\*\*|npm_\*\*\*|hf_\*\*\*|dckr_pat_\*\*\*|SG\.\*\*\*|(?:api[_-]?key|secret|private[_-]?key|access[_-]?key|signing[_-]?key)[\w.-]*["']?=\*\*\*/gi;
-const STARS = /\*\*\*/g;
+// Dấu che cũ (***) và dấu che M10 (REDACT_MASK) đều được đếm là một lần che.
+const STARS = new RegExp(`\\*\\*\\*|${REDACT_MASK}`, "g");
 const count = (s: string, re: RegExp) => { let n = 0; for (const _ of s.matchAll(re)) n++; return n; };
 
 /**
@@ -127,9 +129,9 @@ const SENT_SPLIT = /([\uE000-\uE007])/;
 const MARK_BY_SENT = new Map(Object.entries(SENT).map(([k, v]) => [v, MARK[k as keyof typeof MARK]]));
 
 /** redact() từng đoạn nằm giữa các dấu che (không để mẫu của redact nuốt dấu che). */
-function redactAround(text: string): string {
-  if (!SENT_RE.test(text)) return redact(text);
-  return text.split(SENT_SPLIT).map((part, i) => (i % 2 ? part : redact(part))).join("");
+function redactAround(text: string, o: RedactOptions = {}): string {
+  if (!SENT_RE.test(text)) return redact(text, o);
+  return text.split(SENT_SPLIT).map((part, i) => (i % 2 ? part : redact(part, o))).join("");
 }
 
 export function sanitizeForModel(input: string, opts: SanitizeOptions = {}): SanitizeResult {
@@ -220,7 +222,7 @@ export function sanitizeForModel(input: string, opts: SanitizeOptions = {}): San
   run("iban", (t, mark) => replace(t, IBAN, (m) => (ibanValid(m[0]) ? mark : null)));
 
   if (!off.has("token") || !off.has("secret-key")) {
-    const red = redactAround(text);
+    const red = redactAround(text, off.has("otp") ? { skip: ["otp"] } : {});
     if (red !== text) {
       const total = Math.max(0, count(red, STARS) - count(text, STARS));
       const keys = Math.max(0, count(red, KEY_MARKERS) - count(text, KEY_MARKERS));

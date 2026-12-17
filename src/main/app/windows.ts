@@ -9,7 +9,9 @@ import { ctx, DEV } from "./context";
 import { pushState } from "./snapshot";
 
 // Các tệp trong app/ nằm sâu hơn index.ts một cấp (dist/main/main/app/): đường dẫn tương đối thêm một "../".
-export const rendererUrl = (page: string) => (DEV ? `http://localhost:5173/${page}` : pathToFileURL(join(__dirname, "../../../renderer", page)).href);
+/** Chế độ dev (máy chủ vite) CHỈ khi chạy từ mã nguồn: bản đóng gói bỏ qua AGENT_ISLAND_DEV (không ai ép được nó nạp trang từ localhost). */
+export const DEV_UI = DEV && !app.isPackaged;
+export const rendererUrl = (page: string) => (DEV_UI ? `http://localhost:5173/${page}` : pathToFileURL(join(__dirname, "../../../renderer", page)).href);
 export const hookJsSource = () => (app.isPackaged ? join(process.resourcesPath, "hook", "hook.js") : join(__dirname, "../../../../hook/hook.js"));
 
 export function openSettings(hash = "") {
@@ -24,7 +26,9 @@ export function openSettings(hash = "") {
   win.on("closed", () => { if (ctx.settingsWin === win) ctx.settingsWin = null; if (Object.keys(ctx.glassPreview).length) { ctx.glassPreview = {}; pushState(); } });
   win.webContents.on("did-fail-load", (_e, code, desc, url) => {
     console.error(`Không tải được trang Cài đặt (${code} ${desc}): ${url}`);
-    void win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(`<body style="font:14px system-ui;background:#0a0a0c;color:#eee;padding:24px">Không tải được trang Cài đặt (${code} ${desc}).<br><small>${url}</small></body>`)}`);
+    // Trang lỗi nằm trong cửa sổ có preload: mọi chuỗi chèn vào PHẢI được thoát HTML (url/desc do nơi khác quyết định) và không có script.
+    const esc = (v: unknown) => String(v).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+    void win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(`<body style="font:14px system-ui;background:#0a0a0c;color:#eee;padding:24px">Không tải được trang Cài đặt (${esc(code)} ${esc(desc)}).<br><small>${esc(url)}</small></body>`)}`);
   });
   attachRendererRecovery(win.webContents, { name: "settings", log: releaseLog() });
   void win.loadURL(rendererUrl("settings.html") + hash);

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const ROOT = join(__dirname, "..", "..", "src", "renderer", "styles");
-const FILES = ["inbox", "calendar", "calendar-m3", "today", "profiles"];
+const FILES = ["inbox", "inbox-otp", "calendar", "calendar-m3", "today", "profiles"];
 const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "");
 
 describe.each(FILES)("styles/%s.css", (name) => {

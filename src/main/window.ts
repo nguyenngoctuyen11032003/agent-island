@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { Settings } from "./settings";
 import { contentAlignOf, normalizePrefs } from "../core/placement";
+import { secureWebPreferences } from "./security/web-prefs";
 
 export const WIN_W = 560;
 export const WIN_H = 500;
@@ -64,7 +65,7 @@ export function createIslandWindow(): BrowserWindow {
     alwaysOnTop: true,
     fullscreenable: false,
     backgroundColor: "#00000000",
-    webPreferences: { preload: join(__dirname, "preload.js"), contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false },
+    webPreferences: secureWebPreferences({ preload: join(__dirname, "preload.js"), backgroundThrottling: false }),
   });
   win.setAlwaysOnTop(true, "screen-saver");
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
@@ -132,7 +133,7 @@ export function createSettingsWindow(s: Settings): BrowserWindow {
     // Liquid Glass: Windows 11 vẽ nền acrylic thật (mờ hình nền phía sau); trang dùng nền bán trong suốt.
     backgroundColor: s.glass && process.platform === "win32" ? "#00000000" : "#0a0a0c",
     ...(s.glass && process.platform === "win32" ? { backgroundMaterial: "acrylic" as const } : {}),
-    webPreferences: { preload: join(__dirname, "preload.js"), contextIsolation: true, sandbox: true },
+    webPreferences: secureWebPreferences({ preload: join(__dirname, "preload.js") }),
   });
   let shown = false;
   const reveal = () => { if (shown || win.isDestroyed()) return; shown = true; bringToFront(win); };

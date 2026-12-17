@@ -78,6 +78,10 @@ export default defineNs({
     s_data: "Dữ liệu", s_wipeDesc: "Xóa mọi tin, lịch sử quyết định và chỉ mục tìm kiếm. Không hoàn tác được.",
     s_loading: "Đang tải cài đặt hộp thư…", s_loadFail: "Không đọc được cài đặt hộp thư (dịch vụ hộp thư chưa chạy).", s_saveFail: "Không lưu được, thử lại",
     s_saved: "Đã lưu",
+    // M10: mã xác thực (OTP)
+    otp: "Mã xác thực", otpFrom: "Mã xác thực từ {n}", otpRegion: "Mã xác thực đang chờ", otpCopy: "Sao chép",
+    otpCopyLabel: "Sao chép mã xác thực", otpCopyLabelFrom: "Sao chép mã xác thực từ {n}", otpCopied: "Đã sao chép", otpCopyFailed: "Không sao chép được",
+    otpMasked: "Mã đã bị ẩn khi chia sẻ màn hình", otpMaskedCode: "Mã đã ẩn", otpExpires: "Mã tự xóa sau {m} phút", otpExpiresSoon: "Mã tự xóa sau chưa đầy 1 phút",
   },
   en: {
     title: "Inbox",
@@ -144,5 +148,9 @@ export default defineNs({
     s_data: "Data", s_wipeDesc: "Deletes every message, decision history and the search index. This can't be undone.",
     s_loading: "Loading inbox settings…", s_loadFail: "Couldn't read inbox settings (the inbox service isn't running).", s_saveFail: "Couldn't save, try again",
     s_saved: "Saved",
+    // M10: one-time codes (OTP)
+    otp: "Verification code", otpFrom: "Verification code from {n}", otpRegion: "Pending verification codes", otpCopy: "Copy",
+    otpCopyLabel: "Copy verification code", otpCopyLabelFrom: "Copy verification code from {n}", otpCopied: "Copied", otpCopyFailed: "Couldn't copy",
+    otpMasked: "Code hidden while screen sharing", otpMaskedCode: "Code hidden", otpExpires: "Code deletes itself in {m} min", otpExpiresSoon: "Code deletes itself in under 1 min",
   },
 });

@@ -6,7 +6,7 @@ import type { DecisionReason, EffectiveState, InboxKind, Reliability, SourceStat
  */
 
 /** Kênh IPC (ns "inbox"): window.island.inbox.invoke("list", ...) ↔ ipcMain "inbox:list". Sự kiện đẩy: "changed". */
-export const INBOX_CHANNELS = ["list", "mark", "markAll", "snooze", "explain", "health", "selfTest", "wipe", "settings", "setSettings", "digest", "open"] as const;
+export const INBOX_CHANNELS = ["list", "mark", "markAll", "snooze", "explain", "health", "selfTest", "wipe", "settings", "setSettings", "digest", "open", "otp", "copyCode"] as const;
 export type InboxChannel = (typeof INBOX_CHANNELS)[number];
 
 export type InboxFilter = "all" | "urgent" | "people" | "work" | "other" | "silenced";
@@ -33,9 +33,19 @@ export interface InboxView {
   silenced: boolean;
   snoozedUntil?: number;
   reliability: Reliability;
+  /**
+   * Tin có mã xác thực (OTP) còn hiệu lực trong RAM: CHỈ tên nơi gửi + hạn, KHÔNG BAO GIỜ có mã (mã lấy riêng qua kênh `otp`,
+   * và không có khi đang che). Hết hạn (otpTtlMin) hoặc app tắt → trường này biến mất, không còn gì để hiện.
+   */
+  otp?: { issuer?: string; expiresAt: number };
   /** Nút hợp lệ cho dòng này (chỉ hiện "reply" khi có kênh chính thức). */
   actions: Array<"open" | "reply" | "mark-read" | "snooze" | "mute-conversation" | "to-task" | "to-event" | "copy-code">;
 }
+/**
+ * Mã xác thực để hiển thị/sao chép (kênh `otp`). `code` = null khi đang che (chia sẻ màn hình + `maskOnShare`): khi đó main KHÔNG gửi mã
+ * sang renderer. Đây là kênh DUY NHẤT mang mã ra khỏi main; mọi kênh khác (list, explain, digest, settings…) không bao giờ có mã.
+ */
+export interface InboxOtpView { id: string; issuer?: string; code: string | null; masked: boolean; receivedAt: number; expiresAt: number }
 export interface InboxCounts { total: number; unread: number; urgentUnread: number; silenced: number; held: number }
 export interface InboxListResult { items: InboxView[]; counts: InboxCounts; query: InboxQuery }
 

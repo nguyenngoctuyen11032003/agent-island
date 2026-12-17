@@ -11,6 +11,8 @@ import { TabsEditor } from "./TabsEditor";
 import { AdvancedCtx, ConfirmButton, Group, Num, Ok, Progress, Row, Slider, TextIn, Toggle } from "./settings-ui";
 import { api } from "./ipc-ns";
 import { SETTINGS_TABS } from "./settings-tabs";
+import { PrivacyCenter } from "./priv";
+import { DEFAULT_PRIV_SETTINGS, type PrivSettings } from "../core/m10-types";
 import { FeatureBoundary } from "./FeatureBoundary";
 import type { SettingsTabProps } from "./settings-tabs/types";
 import { MicSelect, MicTest } from "./MicTest";
@@ -475,6 +477,13 @@ export function Settings() {
           <Row title={vi ? "Ẩn island khỏi ảnh chụp / quay màn hình" : "Hide from screenshots / recordings"} def={dv("hideFromCapture")} desc={vi ? "Windows 10 2004+; hiệu quả tùy phần mềm quay." : "Windows 10 2004+; depends on the recorder."}><Toggle on={s.hideFromCapture} onChange={(v) => set({ hideFromCapture: v })} label="capture" /></Row>
           <Row title={vi ? "Giữ tệp trên Kệ khi mở lại app" : "Keep Shelf files across restarts"} def={dv("shelfKeep")} desc={vi ? "Kệ chỉ lưu đường dẫn, không sao chép tệp. Tắt: kệ trống mỗi lần mở app." : "The Shelf stores paths only, never copies. Off: the Shelf starts empty each time."}><Toggle on={s.shelfKeep} onChange={(v) => set({ shelfKeep: v })} label="shelf keep" /></Row>
         </Group>
+        <PrivacyCenter
+          vi={vi}
+          settings={{ ...DEFAULT_PRIV_SETTINGS, ...((d?.settings.features?.priv ?? {}) as Partial<PrivSettings>) }}
+          onSettings={(next) => void set({ features: { priv: { ...next } } })}
+          snapshot={{ modules: s.modules, assistantProvider: s.assistantProvider, approveFromIsland: s.approveFromIsland, features: d?.settings.features ?? {} } as never}
+          onGoto={(p) => { setQuery(""); setPage(p as Page); }}
+        />
       </>
     ),
     advanced: (

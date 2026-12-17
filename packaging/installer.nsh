@@ -4,8 +4,8 @@
 ; (node_modules/app-builder-lib/templates/nsis/{installSection,uninstaller}.nsh).
 
 !macro customInstall
-  ; Script dọn hook dùng khi gỡ cài đặt (chạy bằng chính Agent Island.exe ở chế độ Node).
-  File "/oname=$INSTDIR\resources\uninstall-cleanup.cjs" "${PROJECT_DIR}\packaging\uninstall-cleanup.cjs"
+  ; Lệnh `island` (CLI Live Activity): shim gọi Node của hệ thống (>= 18), đặt cạnh exe. Không tự thêm vào PATH.
+  File "/oname=$INSTDIR\island.cmd" "${PROJECT_DIR}\packaging\island.cmd"
 !macroend
 
 !macro customUnInstall
@@ -17,10 +17,9 @@
 
     ; Hỏi trước khi gỡ hook (mặc định: KHÔNG). Gỡ im lặng (/S) → giữ nguyên.
     ${If} ${Cmd} `MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Gỡ cả hook của Agent Island khỏi Claude Code (~/.claude/settings.json) và Codex (~/.codex/hooks.json)?$\r$\n$\r$\nChỉ gỡ đúng mục của Agent Island, có bản sao lưu.$\r$\n$\r$\nRemove Agent Island hooks from Claude Code and Codex too?" /SD IDNO IDYES`
-      System::Call 'Kernel32::SetEnvironmentVariable(t "ELECTRON_RUN_AS_NODE", t "1")'
-      nsExec::ExecToLog '"$INSTDIR\${APP_EXECUTABLE_FILENAME}" "$INSTDIR\resources\uninstall-cleanup.cjs" --hooks'
+      ; Fuse RunAsNode TẮT: chính app xử lý cờ (src/main/cleanup-cli.ts), gỡ hook rồi thoát.
+      nsExec::ExecToLog '"$INSTDIR\${APP_EXECUTABLE_FILENAME}" --agent-island-cleanup-hooks'
       Pop $0
-      System::Call 'Kernel32::SetEnvironmentVariable(t "ELECTRON_RUN_AS_NODE", i 0)'
       DetailPrint "Gỡ hook: mã thoát $0"
     ${EndIf}
 

@@ -1,0 +1,42 @@
+# Dependabot (M10, sec-supply): cập nhật phụ thuộc npm và GitHub Actions. Gom nhóm để PR gọn;
+# bản vá bảo mật luôn được đề xuất riêng ngoài lịch (Dependabot security updates, bật ở Settings › Code security).
+# Electron + electron-builder có nhóm riêng (kể cả bản chính): nâng Electron cần thử app đóng gói + fuse (xem NOTES/sec-supply.md).
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Asia/Ho_Chi_Minh
+    open-pull-requests-limit: 5
+    labels: ["dependencies"]
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      # Electron + công cụ đóng gói đi chung một PR riêng, tách khỏi phần còn lại: cần thử app đóng gói + fuse trước khi gộp.
+      electron-toolchain:
+        patterns: ["electron", "electron-builder"]
+      runtime-minor-patch:
+        dependency-type: production
+        update-types: ["minor", "patch"]
+      dev-minor-patch:
+        dependency-type: development
+        update-types: ["minor", "patch"]
+        exclude-patterns: ["electron", "electron-builder"]
+
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Asia/Ho_Chi_Minh
+    open-pull-requests-limit: 5
+    labels: ["dependencies", "github-actions"]
+    commit-message:
+      prefix: "chore(ci)"
+    groups:
+      github-actions:
+        patterns: ["*"]

@@ -14,3 +14,9 @@ perf-result.json
 
 # Rác sinh ra bởi PowerShell
 /Microsoft/
+# Khóa ký / báo cáo cục bộ (M10)
+*.pem
+*.key
+agent-island-*.pem
+/sbom
+license-report.json

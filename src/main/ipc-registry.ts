@@ -52,6 +52,11 @@ export interface RegistryDeps {
   log(msg: string): void;
   /** Đăng ký nghe thay đổi cài đặt (index.ts gọi sau mỗi lần lưu). */
   onSettings(cb: (next: Settings, prev: Settings) => void): () => void;
+  /**
+   * M10 / 14.6 (phòng thủ nhiều lớp): kiểm nguồn của MỖI lời gọi kênh feature (trang của app, khung chính, cửa sổ của app).
+   * `false` => handler không chạy, Promise bị reject. Vắng => không kiểm ở lớp này (lớp `guardIpcMain` quanh ipcMain vẫn kiểm).
+   */
+  trust?(e: unknown, channel: string): boolean;
 }
 
 export interface RegistryOptions {
@@ -93,6 +98,7 @@ async function registerOne(def: FeatureDef, deps: RegistryDeps, timeoutMs: numbe
       checkChannel(def, channel);
       // Lỗi trong handler: ghi log kèm id feature (đã có tên kênh), rồi ném tiếp để renderer nhận reject như ipcMain bình thường.
       const wrapped = (e: IpcMainInvokeEvent, ...args: unknown[]) => {
+        if (deps.trust && !deps.trust(e, channel)) throw new Error(`[${def.id}] IPC bị từ chối: nguồn không phải trang của app (${channel})`);
         const fail = (err: unknown) => { deps.log(`[${def.id}] lỗi ở ${channel}: ${(err as Error)?.message ?? String(err)}`); throw err; };
         try { const r = fn(e, ...args); return r instanceof Promise ? r.catch(fail) : r; } catch (err) { return fail(err); }
       };

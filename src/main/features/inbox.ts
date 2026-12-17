@@ -7,7 +7,7 @@ import inboxFragment from "../settings-fragments/inbox";
 
 /**
  * IPC "inbox:*" (M2). Lớp mỏng: kiểm kiểu/độ dài mọi tham số rồi gọi dịch vụ ở modules/inbox.ts.
- * Renderer không nhận mã OTP, deepLink hay chữ của tin nhạy cảm (service.toView đã loại).
+ * Renderer không nhận deepLink hay chữ của tin nhạy cảm (service.toView đã loại). Mã OTP chỉ ra qua `inbox:otp` (RAM, null khi che).
  * Module tắt/chưa chạy → trả giá trị rỗng, không ném.
  */
 const ID = /^[A-Za-z0-9:_|.-]{1,200}$/;
@@ -65,5 +65,8 @@ export function register(ctx: FeatureContext): void {
     return fragmentOf({ features }, inboxFragment);
   });
   ctx.handle("inbox:digest", () => svc()?.digest() ?? null);
+  // M10: mã xác thực. `otp` là kênh DUY NHẤT trả mã (null khi đang che chia sẻ màn hình); `copyCode` chép trong main, mã không đi qua renderer.
+  ctx.handle("inbox:otp", () => svc()?.otpViews() ?? []);
+  ctx.handle("inbox:copyCode", (_e, id: unknown) => (isId(id) ? svc()?.copyCode(id) ?? false : false));
   ctx.handle("inbox:open", (_e, id: unknown) => (typeof id === "string" && (FIX.test(id) || isId(id)) ? svc()?.open(id) ?? false : false));
 }

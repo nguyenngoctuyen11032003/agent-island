@@ -5,8 +5,9 @@ import { initialHealth, localDay, reduceHealth, toHealthView, type HealthState }
 import { logicalSourceOf, normalize, sourceLabel, type KeyedHash, type NormalizedItem } from "../../core/inbox-normalize";
 import { initRemind, policyFrom, remindStep } from "../../core/inbox-remind";
 import type {
-  InboxCounts, InboxDigest, InboxExplain, InboxHealthView, InboxListResult, InboxMarkAction, InboxQuery, InboxSelfTestResult, InboxSettings, InboxView,
+  InboxCounts, InboxDigest, InboxExplain, InboxHealthView, InboxListResult, InboxMarkAction, InboxOtpView, InboxQuery, InboxSelfTestResult, InboxSettings, InboxView,
 } from "../../core/inbox-ipc";
+import { OTP_TTL_DEFAULT_MIN, OTP_TTL_MAX_MIN } from "../../core/m10-types";
 import type { Decision, DeepLink, HealthReason, InboxItem, RawInboxItem } from "../../core/inbox-types";
 import type { Source, SourceContext, WakeReason } from "./source";
 import type { IngestInput, InboxStore, StoredItem } from "./store";
@@ -37,6 +38,15 @@ export interface ServiceDeps {
   openLink(link: DeepLink): boolean;
   /** Mở trang sửa nhanh (ms-settings: hoặc https:). */
   openFix(uri: string): void;
+  /** M10: `PrivSettings.otpTtlMin` (phút; mặc định 5, tối đa 30). Mã OTP tự xóa khỏi RAM sau ngần này. */
+  otpTtlMin?(): number;
+  /** M10: `PrivSettings.maskOnShare` (mặc định true): che mã khi đang chia sẻ màn hình. */
+  maskOnShare?(): boolean;
+  /**
+   * M10: chép văn bản (mã) vào clipboard THEO CÁCH RIÊNG TƯ (không vào lịch sử clipboard của island, tự xóa sau một lúc nếu clipboard
+   * vẫn là mã đó). Thiếu → không chép được (copyCode trả false). Dịch vụ không bao giờ ghi/log nội dung này.
+   */
+  copyText?(text: string): boolean;
 }
 
 const FIX_URI: Partial<Record<HealthReason, string>> = {
@@ -62,6 +72,13 @@ export function createInboxService(d: ServiceDeps) {
   const settings = () => d.settings();
   const rules = (): DecideRules => ({ rules: [], vipNames: settings().vipNames, keywords: settings().keywords });
   const day = (at = now()) => localDay(at);
+  const otpTtlMs = () => {
+    const m = d.otpTtlMin?.();
+    const min = typeof m === "number" && Number.isFinite(m) ? Math.min(OTP_TTL_MAX_MIN, Math.max(1, Math.floor(m))) : OTP_TTL_DEFAULT_MIN;
+    return min * MIN;
+  };
+  /** Che mã khi đang chia sẻ màn hình (và người dùng không tắt `maskOnShare`). */
+  const maskNow = () => (d.maskOnShare?.() ?? true) && d.context().screenShare;
 
   // ------------------------------------------------------------------ sức khỏe nguồn
   const healthOf = (s: Source): HealthState => {
@@ -91,6 +108,8 @@ export function createInboxService(d: ServiceDeps) {
     if (it.conversationTitle) v.conversationTitle = it.conversationTitle;
     if (!sensitive && it.sender?.name) v.senderName = it.sender.name;
     if (it.snoozedUntil !== undefined) v.snoozedUntil = it.snoozedUntil;
+    // OTP còn hạn: chỉ nơi gửi + hạn (KHÔNG có mã). Chỉ tin sensitivity="otp" mới tra RAM (không tốn truy vấn cho tin thường).
+    if (it.sensitivity === "otp") { const o = store.otpInfo(it.id); if (o) v.otp = { ...(o.issuer ? { issuer: o.issuer } : {}), expiresAt: o.until }; }
     return v;
   };
   const topPriority = (c: InboxCounts) => (c.urgentUnread > 0 ? 3 : c.unread > 0 ? 1 : 0);
@@ -133,7 +152,7 @@ export function createInboxService(d: ServiceDeps) {
     return settings().vipNames.some((v) => { const g = fold(v); return g.length > 0 && f.includes(g); });
   };
 
-  const toIngest = (n: NormalizedItem, raw: RawInboxItem, src: Source, secret?: { code: string; until: number }): IngestInput => {
+  const toIngest = (n: NormalizedItem, raw: RawInboxItem, src: Source, secret?: { code: string; until: number; issuer?: string }): IngestInput => {
     const sensitive = n.sensitivity !== "none";
     const input: IngestInput = {
       sourceId: n.sourceId, channel: n.channel, reliability: src.reliability, logicalSource: n.logicalSource,
@@ -149,13 +168,13 @@ export function createInboxService(d: ServiceDeps) {
     if (n.sourceTs !== undefined) input.sourceTs = n.sourceTs;
     if (n.sender && n.sender.name) input.sender = { name: n.sender.name, ...(n.sender.handle ? { handle: n.sender.handle } : {}), vip: isVip(n.sender.name) };
     if (n.conversation) input.conversation = { key: n.conversation.externalKey, kind: n.conversation.kind, keyQuality: n.conversation.keyQuality, ...(n.conversation.title ? { title: n.conversation.title } : {}) };
-    if (secret) { input.otpCode = secret.code; input.sensitiveUntil = secret.until; } else if (n.sensitiveUntil !== undefined) input.sensitiveUntil = n.sensitiveUntil;
+    if (secret) { input.otpCode = secret.code; if (secret.issuer) input.otpIssuer = secret.issuer; input.sensitiveUntil = secret.until; } else if (n.sensitiveUntil !== undefined) input.sensitiveUntil = n.sensitiveUntil;
     return input;
   };
 
   const ingestOne = (raw: RawInboxItem, src: Source): { ack: { durable: boolean; outcome: "stored" | "merged" | "replayed" | "rejected"; itemId?: string }; stored?: boolean } => {
     const at = now();
-    const res = normalize(raw, { now: at, ...(d.keyedHash ? { keyedHash: d.keyedHash } : {}), sensitiveKeywords: settings().sensitiveKeywords });
+    const res = normalize(raw, { now: at, ...(d.keyedHash ? { keyedHash: d.keyedHash } : {}), sensitiveKeywords: settings().sensitiveKeywords, codeTtlMs: otpTtlMs() });
     if (!res.ok) { store.countRejected(raw.sourceId || src.id, res.code); return { ack: { durable: false, outcome: "rejected" } }; }
     const n = res.item;
     const r = store.ingest(toIngest(n, raw, src, res.secret));
@@ -278,6 +297,7 @@ export function createInboxService(d: ServiceDeps) {
     } catch (e) { d.log(`nhắc lại lỗi: ${(e as Error).message}`); }
     for (const s of d.sources) healthEvent(s, { type: "tick", at });
     try { store.expireSearchIndex(); } catch { /* bỏ qua */ }
+    try { store.sweepOtp(); } catch { /* bỏ qua */ }
     // Hồ sơ yên lặng vừa kết thúc → mở cửa sổ tóm tắt "Bạn đã bỏ lỡ".
     observeQuiet(at);
     lastTickAt = at;
@@ -308,8 +328,8 @@ export function createInboxService(d: ServiceDeps) {
     switch (action) {
       case "read": ok = store.setState(id, "read"); break;
       case "unread": ok = store.setState(id, "seen"); break;
-      case "handled": ok = store.setState(id, "handled"); break;
-      case "dismissed": ok = store.setState(id, "dismissed"); break;
+      case "handled": ok = store.setState(id, "handled"); store.dropOtp(id); break;
+      case "dismissed": ok = store.setState(id, "dismissed"); store.dropOtp(id); break;
       case "pin": case "unpin": ok = !!it.conversationId && store.setPinned(it.conversationId, action === "pin"); break;
       case "mute-conversation": ok = !!it.conversationId && store.muteConversation(it.conversationId, "forever"); break;
       case "unmute-conversation": ok = !!it.conversationId && store.muteConversation(it.conversationId, null); break;
@@ -403,8 +423,29 @@ export function createInboxService(d: ServiceDeps) {
 
   const otpCode = (id: string) => store.otpCode(id);
 
+  /**
+   * Mã xác thực còn hạn để hiện trong tab (kênh `inbox:otp`). Khi đang che (chia sẻ màn hình + maskOnShare) `code` = null và mã KHÔNG rời main.
+   * RAM thuần: không đụng DB khi không có mã nào; không log.
+   */
+  const otpViews = (): InboxOtpView[] => {
+    const masked = maskNow();
+    return store.otpActive().map((o) => ({
+      id: o.id, ...(o.issuer ? { issuer: o.issuer } : {}), code: masked ? null : o.code, masked, receivedAt: o.receivedAt, expiresAt: o.until,
+    }));
+  };
+
+  /** Chép mã vào clipboard (cơ chế riêng tư do `copyText` lo). Không bao giờ trả/ghi mã; trả true khi đã chép. */
+  const copyCode = (id: string): boolean => {
+    const o = store.otpInfo(id);
+    if (!o || !d.copyText) return false;
+    let ok = false;
+    try { ok = d.copyText(o.code) === true; } catch { ok = false; }
+    if (ok) { try { store.setState(id, "read"); changed(); } catch { /* bỏ qua */ } }
+    return ok;
+  };
+
   return {
-    start, stop, tick, catchUpAll, list, mark, markAll, snooze, explain: explainItem, health: healthViews, selfTest, wipe, digest, open, otpCode,
+    start, stop, tick, catchUpAll, list, mark, markAll, snooze, explain: explainItem, health: healthViews, selfTest, wipe, digest, open, otpCode, otpViews, copyCode,
     settings: () => settings(), setSettings: (p: Partial<InboxSettings>) => d.saveSettings(p),
     counts: () => store.counts(),
     /** Chỉ cho test. */
