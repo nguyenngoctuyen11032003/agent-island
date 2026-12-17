@@ -1,0 +1,64 @@
+/* Vùng tools-notes (M8 12.3): bảng ghi chú + cài đặt. Tiền tố lớp: nte-. Chỉ dùng token var(--ai-*); chỉ animate transform/opacity. */
+
+.nte-panel, .nte-settings { display: flex; flex-direction: column; gap: var(--ai-sp-3); min-width: 0; color: var(--ai-fg); font-family: var(--ai-font); font-size: calc(var(--ai-fs-body) * var(--ai-text-scale)); line-height: var(--ai-lh-body); }
+
+/* ---- ô ghi nhanh ---- */
+.nte-quick { display: flex; flex-direction: column; gap: var(--ai-sp-2); }
+.nte-textarea, .nte-input { width: 100%; box-sizing: border-box; padding: var(--ai-sp-2) var(--ai-sp-3); border: var(--ai-stroke) solid var(--ai-line-strong); border-radius: var(--ai-r-sm);
+  background: var(--ai-surface-2); color: var(--ai-fg); font: inherit; }
+.nte-textarea { resize: vertical; min-height: calc(var(--ai-hit) * 1.5); max-height: calc(var(--ai-hit) * 6); }
+.nte-input { min-height: var(--ai-hit-sm); min-width: calc(var(--ai-slider-w) * 1.5); }
+.nte-textarea::placeholder, .nte-input::placeholder { color: var(--ai-fg-faint); }
+.nte-textarea:focus-visible, .nte-input:focus-visible { outline: var(--ai-focus-width) solid var(--ai-focus); outline-offset: var(--ai-focus-offset); }
+.nte-input[aria-invalid="true"] { border-color: var(--ai-danger); }
+.nte-btns { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ai-sp-2); }
+
+/* ---- đang ghi âm: chấm đỏ + đồng hồ + mức âm ---- */
+.nte-recbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ai-sp-2) var(--ai-sp-3); padding: var(--ai-sp-2) var(--ai-sp-3); border-radius: var(--ai-r-sm); background: var(--ai-danger-soft); }
+.nte-rectext { flex: 1 1 auto; min-width: 0; color: var(--ai-fg); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); }
+.nte-clock { font-variant-numeric: var(--ai-num); color: var(--ai-fg); font-weight: var(--ai-fw-medium); }
+.nte-rec-dot { display: inline-block; flex: none; width: var(--ai-sp-3); height: var(--ai-sp-3); border-radius: var(--ai-r-pill); background: var(--ai-danger); animation: nte-pulse 1.4s var(--ai-ease-inout) infinite; }
+@keyframes nte-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+.nte-meter { flex: 1 1 100%; height: var(--ai-sp-1); border-radius: var(--ai-r-pill); background: var(--ai-surface-3); overflow: hidden; }
+.nte-meter > i { display: block; width: 100%; height: 100%; background: var(--ai-danger); transform-origin: left center; transform: scaleX(0); transition: transform var(--ai-dur-fast) var(--ai-ease-out); }
+
+/* ---- thông báo, trạng thái trống/lỗi ---- */
+.nte-status:empty { display: none; }
+.nte-muted { margin: 0; color: var(--ai-fg-muted); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); }
+.nte-err { margin: 0; color: var(--ai-danger); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); }
+.nte-err p { margin: 0 0 var(--ai-sp-2); }
+
+/* ---- danh sách ---- */
+.nte-list { display: flex; flex-direction: column; gap: var(--ai-sp-1); margin: 0; padding: 0; list-style: none; }
+.nte-item { border-radius: var(--ai-r-sm); background: var(--ai-surface-1); }
+.nte-item.is-open { background: var(--ai-surface-2); }
+.nte-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--ai-sp-1) var(--ai-sp-2); width: 100%; box-sizing: border-box; min-height: var(--ai-hit); padding: var(--ai-sp-2) var(--ai-sp-3);
+  border: 0; border-radius: var(--ai-r-sm); background: transparent; color: var(--ai-fg); font: inherit; text-align: left; cursor: pointer; -webkit-app-region: no-drag; }
+.nte-row:hover { background: var(--ai-surface-hover); }
+.nte-row:focus-visible { outline: var(--ai-focus-width) solid var(--ai-focus); outline-offset: calc(var(--ai-focus-offset) * -1); }
+.nte-title { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; font-weight: var(--ai-fw-medium); }
+.nte-badge { flex: none; padding: 0 var(--ai-sp-2); border-radius: var(--ai-r-pill); background: var(--ai-accent-soft); color: var(--ai-fg); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); }
+.nte-meta, .nte-snippet { flex: 1 1 100%; overflow-wrap: anywhere; color: var(--ai-fg-muted); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); }
+.nte-snippet { color: var(--ai-fg-faint); }
+.nte-detail { display: flex; flex-direction: column; gap: var(--ai-sp-2); padding: 0 var(--ai-sp-3) var(--ai-sp-3); }
+.nte-body { margin: 0; max-height: calc(var(--ai-hit) * 5); overflow: auto; padding: var(--ai-sp-2) var(--ai-sp-3); border-radius: var(--ai-r-xs); background: var(--ai-surface-1);
+  color: var(--ai-fg); font-family: var(--ai-font); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); white-space: pre-wrap; overflow-wrap: anywhere; }
+.nte-confirm { padding: var(--ai-sp-2) var(--ai-sp-3); border-radius: var(--ai-r-xs); background: var(--ai-danger-soft); }
+.nte-confirm p { margin: 0 0 var(--ai-sp-2); }
+
+/* ---- cài đặt ---- */
+.nte-pathfield { display: flex; flex-direction: column; gap: var(--ai-sp-1); min-width: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion="full"]) .nte-rec-dot { animation: none; }
+  html:not([data-motion="full"]) .nte-meter > i { transition: none; }
+}
+html[data-motion="reduced"] .nte-rec-dot { animation: none; }
+html[data-motion="reduced"] .nte-meter > i { transition: none; }
+
+@media (forced-colors: active) {
+  .nte-textarea, .nte-input, .nte-item, .nte-row, .nte-body, .nte-recbar { border: var(--ai-stroke) solid ButtonText; }
+  .nte-rec-dot, .nte-meter > i { forced-color-adjust: none; background: Highlight; }
+  .nte-row:hover { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+  .nte-row:hover .nte-meta, .nte-row:hover .nte-snippet { color: HighlightText; }
+}
