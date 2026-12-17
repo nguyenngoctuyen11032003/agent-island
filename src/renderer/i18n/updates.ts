@@ -43,7 +43,6 @@ export default defineNs({
     errHash: "Tệp tải về không khớp SHA-256: đã xóa, không cài.",
     errSize: "Kích thước tệp tải về sai: đã xóa.",
     errOther: "Có lỗi khi cập nhật.",
-    islandAvailable: "Có bản cập nhật",
   },
   en: {
     page: "Updates",
@@ -86,6 +85,5 @@ export default defineNs({
     errHash: "Download didn't match SHA-256: deleted, not installed.",
     errSize: "Downloaded file has the wrong size: deleted.",
     errOther: "Something went wrong while updating.",
-    islandAvailable: "Update available",
   },
 });
