@@ -49,6 +49,9 @@ export class DownloadTracker {
   private recentFinals: Array<{ name: string; at: number }> = [];
   private readonly pushedSig = new Map<string, string>();
   private readonly lastAttempt = new Map<string, number>();
+  private readonly pushedTitle = new Map<string, string>();
+  /** Tên cuối vừa dùng để hoàn tất một tệp: sự kiện đổi tên tới tên đó đến sau không được tính cho tệp khác. */
+  private consumed = new Map<string, number>();
   private seq = 0;
   private lastTick = 0;
   private pendingWake = Infinity;
@@ -105,7 +108,7 @@ export class DownloadTracker {
     for (const id of [...this.pushedSig.keys(), ...this.lastAttempt.keys()].filter((v, i, a) => a.indexOf(v) === i)) {
       try { this.sink.remove(id); } catch { /* bỏ qua */ }
     }
-    this.pushedSig.clear(); this.lastAttempt.clear(); this.byPartial.clear(); this.done = []; this.recentFinals = []; this.pendingWake = Infinity;
+    this.pushedSig.clear(); this.lastAttempt.clear(); this.pushedTitle.clear(); this.consumed.clear(); this.byPartial.clear(); this.done = []; this.recentFinals = []; this.pendingWake = Infinity;
   }
 
   // ───────────── nội bộ ─────────────
@@ -133,6 +136,8 @@ export class DownloadTracker {
   }
 
   private onFinal(name: string, now: number): void {
+    const used = this.consumed.get(name);
+    if (used !== undefined && now - used < DL_GRACE_MS) return;
     this.recentFinals = [...this.recentFinals.filter((r) => now - r.at < DL_GRACE_MS && r.name !== name), { name, at: now }].slice(-RECENT_FINALS_MAX);
     const v = [...this.byPartial.values()].filter((d) => d.state === "vanished").sort((a, b) => a.vanishedAt - b.vanishedAt)[0];
     if (v && this.o.stat(name) !== null) { this.recentFinals = this.recentFinals.filter((r) => r.name !== name); this.complete(v, name, now); }
@@ -150,6 +155,9 @@ export class DownloadTracker {
   private complete(d: Dl, finalName: string, now: number): void {
     this.byPartial.delete(d.partial);
     d.state = "done"; d.doneAt = now; d.finalName = finalName;
+    this.recentFinals = this.recentFinals.filter((r) => r.name !== finalName);
+    this.consumed.set(finalName, now);
+    for (const [k, at] of this.consumed) if (now - at >= DL_GRACE_MS) this.consumed.delete(k);
     this.done = [d, ...this.done].slice(0, 16);
   }
 
@@ -175,7 +183,7 @@ export class DownloadTracker {
     for (const id of [...this.pushedSig.keys()]) {
       if (!want.has(id)) {
         try { this.sink.remove(id); } catch { /* bỏ qua */ }
-        this.pushedSig.delete(id); this.lastAttempt.delete(id);
+        this.pushedSig.delete(id); this.lastAttempt.delete(id); this.pushedTitle.delete(id);
       }
     }
     this.pendingWake = Infinity;
@@ -184,12 +192,13 @@ export class DownloadTracker {
       const sig = JSON.stringify(input.kind === "status" ? { ...input, expiresIn: 0 } : input);
       if (this.pushedSig.get(id) === sig) continue;
       const last = this.lastAttempt.get(id);
-      const due = last === undefined || input.kind === "status" || now - last >= DL_UPDATE_MS;
+      // Chỉ thay đổi kích thước mới bị gộp; đổi tên hiển thị hoặc sang "đã xong" đẩy ngay.
+      const due = last === undefined || input.kind === "status" || this.pushedTitle.get(id) !== input.title || now - last >= DL_UPDATE_MS;
       if (!due) { this.pendingWake = Math.min(this.pendingWake, (last as number) + DL_UPDATE_MS); continue; }
       this.lastAttempt.set(id, now);
       let ok = false;
       try { ok = this.sink.push(input); } catch { ok = false; }
-      if (ok) this.pushedSig.set(id, sig);
+      if (ok) { this.pushedSig.set(id, sig); this.pushedTitle.set(id, input.title); }
       else this.pendingWake = Math.min(this.pendingWake, now + DL_UPDATE_MS); // bị từ chối: thử lại sau, không dồn
     }
   }
