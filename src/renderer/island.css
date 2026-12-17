@@ -149,7 +149,7 @@ html, body, #root { margin: 0; height: 100%; background: transparent; overflow: 
 body { font: var(--is-fs-13)/1.35 var(--ai-font); color: var(--fg); user-select: none; -webkit-font-smoothing: antialiased; }
 button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; }
 .stage { display: flex; justify-content: center; align-items: flex-start; height: 100%; }
-.island { background: var(--is-black); overflow: hidden; position: relative; box-shadow: 0 6px 24px var(--is-k45); will-change: width, height; }
+.island { background: var(--is-black); overflow: hidden; position: relative; box-shadow: 0 6px 24px var(--is-k45); }
 .content { position: absolute; inset: 0; }
 .grow { flex: 1; min-width: 0; }
 .sub, .title, .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -945,7 +945,7 @@ svg { shape-rendering: geometricPrecision; }
 /* Đổi cỡ khung trợ lý mượt */
 .ai > :not(.ai-head) { transition: opacity .16s ease; }
 .ai.morph > :not(.ai-head) { opacity: 0; transition-duration: var(--ai-dur-instant); }
-.stage .island { will-change: width, height; }
+/* A1-01: bỏ will-change width/height (không phải thuộc tính compositor, chỉ tốn bộ nhớ); khung đổi cỡ vẫn bằng spring width/height, nối IslandFrame (FLIP) hoãn vì rủi ro hồi quy. */
 @media (prefers-reduced-motion: reduce) { .ai > :not(.ai-head) { transition: none; } }
 
 /* Khi đã có tin nhắn: khung tin nhắn giữ chiều cao cố định, nên island không co giãn theo từng dòng chữ mới */
