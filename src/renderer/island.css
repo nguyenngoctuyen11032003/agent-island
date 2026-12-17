@@ -328,7 +328,7 @@ body { font-size: var(--is-fs-135); }
 .dock-btn { position: relative; width: 38px; height: 38px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; color: var(--is-c-cfd0d8); background: transparent; transition: background .15s, color .15s, transform var(--ai-dur-fast); }
 .dock-btn:hover { background: var(--is-w10); color: var(--is-white); } .dock-btn:active { transform: scale(var(--ai-press-scale)); }
 .dock-btn.on { background: var(--accent); color: var(--is-on-accent); }
-.badge-n { position: absolute; top: -2px; right: -2px; min-width: 16px; height: 16px; padding: 0 var(--ai-sp-1); border-radius: 8px; background: var(--is-c-ff5d5d); color: var(--is-white); font-size: var(--is-fs-10); font-style: normal; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
+.badge-n { --bs: min(var(--ai-text-scale), 1.4); /* huy hiệu số trên icon: chỉ phóng tới 140 % để không che icon 38 px */ position: absolute; top: -2px; right: -2px; min-width: calc(16px * var(--bs)); height: calc(16px * var(--bs)); padding: 0 var(--ai-sp-1); border-radius: calc(8px * var(--bs)); background: var(--is-c-ff5d5d); color: var(--is-white); font-size: calc(10px * var(--bs)); font-style: normal; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
 .dock .grow { flex: 1; }
 
 /* thẻ nhạc */
@@ -723,10 +723,11 @@ body { font-family: var(--ai-font); }
 .ai-orb.waiting span, .ai-orb.transcribing span { filter: saturate(.55); }
 @keyframes aiorb { 0%, 100% { transform: scale(1.12); } 50% { transform: scale(1.3); } } @keyframes aispin { to { transform: rotate(360deg); } }
 .ai-state { font-size: var(--is-fs-14); font-weight: 600; }
+/* Trùng tên với EmptyState của design (components.css: flex cột, padding 24/16): Trợ lý (LiveView) dùng .ai-state làm dòng trạng thái chữ thuần, nên trả về như trước M7. */
+.ai-state:not(:has(*)) { display: block; padding: 0; gap: 0; } /* chỉ chữ thuần (không có icon/tiêu đề con như EmptyState) */
 .ai-cap { max-width: 100%; display: flex; flex-direction: column; gap: var(--ai-sp-1); padding: 0 var(--ai-sp-2); } .ai-you { color: var(--mut); font-size: var(--is-fs-12); } .ai-said { font-size: var(--is-fs-135); line-height: 1.5; max-height: 92px; overflow-y: auto; }
 .ai-warn { font-size: var(--is-fs-115); color: var(--is-c-ffd28a); background: var(--is-rgba-255-190-80-10); border: 1px solid var(--is-rgba-255-190-80-28); border-radius: var(--ai-r-sm); padding: 5px 10px; }
 .ai-live-foot { margin-top: auto; width: 100%; display: flex; align-items: center; justify-content: space-between; gap: var(--ai-sp-2); }
-.ai-toggle { display: inline-flex; align-items: center; gap: 6px; font-size: var(--is-fs-12); color: var(--mut); cursor: pointer; } .ai-toggle input { accent-color: var(--accent); }
 .ai-end { background: var(--is-c-c0392b) !important; color: var(--is-white) !important; border-color: var(--is-c-c0392b) !important; }
 .ai-setup { display: flex; flex-direction: column; gap: var(--ai-sp-2); align-items: center; padding: 18px 10px; }
 /* Markdown trong bong bóng */

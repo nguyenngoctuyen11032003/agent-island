@@ -17,7 +17,7 @@ import { releaseHold, setHold, setMediaPill, useLiveMotion, wheelTicks, wheelVol
 let currentMedia: MediaState | undefined;
 const artOf = (a: Activity) => (a.moduleId === "media" ? currentMedia ?? (a.data as MediaState | undefined) : undefined);
 
-const TONE: Record<string, string> = { run: "#4aa3ff", wait: "#ffb020", done: "#3ddc84", warn: "#e8d36a", danger: "#ff6a6a", info: "var(--accent)" };
+const TONE: Record<string, string> = { run: "var(--ai-accent)", wait: "var(--ai-warning)", done: "var(--ai-success)", warn: "var(--ai-stale)", danger: "var(--ai-danger)", info: "var(--accent)" };
 const LIVE_ICONS = new Set(["agent", "music", "mic", "camera", "focus"]);
 
 /** Agent đang chạy: vòng xoay + vạch sóng, kèm số phiên — nhìn qua biết ngay bao nhiêu agent đang làm. */
@@ -48,7 +48,7 @@ function Left({ a, now }: { a: Activity; now: number }) {
   if (a.moduleId === "agents" && a.key === "running") {
     return (
       <span className="pl" style={{ color: c }}>
-        <RunRing n={d?.count ?? 1} color={c ?? "#4aa3ff"} />
+        <RunRing n={d?.count ?? 1} color={c ?? "var(--ai-accent)"} />
         {d?.sources?.map((s) => <SourceBadge key={s} src={s} size={16} />)}
       </span>
     );
@@ -69,7 +69,7 @@ function Right({ a, now, alone }: { a: Activity; now: number; alone: boolean }) 
   if (alone) return <Wave active={LIVE_ICONS.has(a.summary.icon)} color={c} bars={4} size={16} />;
   // Hoạt động phụ luôn gọn: chỉ icon (ảnh bìa / icon ứng dụng / vòng xoay + số), không chen tên dài vào chỗ hẹp.
   const d = a.moduleId === "agents" ? (a.data as { source?: AgentSource; count?: number } | undefined) : undefined;
-  if (a.moduleId === "agents" && a.key === "running") return <span className="pr compact" title={a.summary.text}><RunRing n={d?.count ?? 1} color={c ?? "#4aa3ff"} /></span>;
+  if (a.moduleId === "agents" && a.key === "running") return <span className="pr compact" title={a.summary.text}><RunRing n={d?.count ?? 1} color={c ?? "var(--ai-accent)"} /></span>;
   if (!a.summary.countdownTo) {
     return (
       <span className="pr compact" style={{ color: media ? "var(--fg)" : c }} title={a.summary.text}>
@@ -179,7 +179,7 @@ export function Pill({ arb, sessions, dnd, now, onOpen, media, saving = false }:
   const pausedMedia = hasMedia && !mediaActive && !arb.primary ? media : undefined;
 
   return (
-    <button className={`pill ${playing ? "" : "still"} ${showCtrls ? "has-ctrls" : ""}`} onClick={onOpen} aria-label="Agent Island"
+    <button className={`pill ${playing ? "" : "still"} ${showCtrls ? "has-ctrls" : ""}`} onClick={onOpen} aria-label={arb.primary?.summary.text ? `Agent Island: ${arb.primary.summary.text}` : "Agent Island"}
       onPointerEnter={() => setHovered(true)} onPointerLeave={() => { setHovered(false); releaseHold(); }} onWheel={onWheel}>
       {pausedMedia ? (
         <>

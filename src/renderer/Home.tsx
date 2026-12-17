@@ -101,7 +101,7 @@ export function Home({ snap, now, openView, setToast }: { snap: Snapshot; now: n
             <span className="gicon danger pulse"><Icon name={call!.apps.some((a) => a.kind === "cam") ? "camera" : "mic"} size={16} /></span>
             <div className="grow"><div className="title">{t("callNow")}</div><div className="sub">{[...new Set(call!.apps.map((a) => a.app))].join(", ")}</div></div>
             <span className="time">{duration(now - Math.min(...call!.apps.map((a) => a.since)))}</span>
-            <Wave active color="#ff6a6a" bars={4} size={18} />
+            <Wave active color="var(--ai-danger)" bars={4} size={18} />
           </div>
           <div className="sub">{t("dnd")}</div>
         </section>
