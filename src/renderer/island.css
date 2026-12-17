@@ -1120,3 +1120,6 @@ html[data-motion="reduced"] .stage *, html[data-motion="reduced"] .stage *::befo
   .av-dot { background: Canvas; }
   .badge { outline: 1px solid ButtonText; outline-offset: -1px; }
 }
+
+/* Hai bong bóng (M7): khung island trong suốt, từng bong bóng có nền đặc riêng (iv-bubble). */
+.stage .island.bubbles, .stage.glass .island.bubbles, .stage.glass .island.pill.bubbles { background: transparent; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; border-color: transparent; }

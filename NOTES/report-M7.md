@@ -46,7 +46,7 @@ Gói 7 (Prompt mục 11, 14.3, 16.2, 16.3) cộng thêm việc sửa đếm agen
 - `claude -p` không phát `Notification`/`AskUserQuestion`/`ExitPlanMode`/`StopFailure`, nên lý do "câu hỏi/kế hoạch/thông tin" suy ra từ mã (⚠️), "quyền" đã thử thật.
 
 ## Rủi ro / chưa nối
-- **Khung FLIP + bong bóng chưa nối vào `App.tsx`** (`chooseView`, `IslandFrame`, `BubblePair` đã viết và có 70 test). Đổi cỡ island vẫn dùng animate width/height của framer-motion. Công tắc "Hai bong bóng" tạm ẩn, mặc định TẮT. Nên làm ở một PR riêng vì rủi ro cao.
+- **Hai bong bóng đã nối (PR sau M7)**: `chooseView` + `BubblePair` thay viên thuốc khi có đúng hai hoạt động khác module, đủ chỗ và bật "Hai bong bóng" (mặc định TẮT); thử thật: hẹn giờ + agent → hai bong bóng, bấm bong bóng phụ đổi chính/phụ, bấm bong bóng chính mở island. **Khung `IslandFrame` (FLIP) vẫn chưa nối**: đổi cỡ island vẫn dùng animate width/height của framer-motion.
 - Cuộn chuột đổi âm lượng vẫn do `Pill.tsx` xử lý (vùng nhạc), chưa dùng vùng `data-gesture-zone="music"`.
 - `hotzone` (vùng nóng mép trên) đã lưu cài đặt, chưa có phần đọc để mở island.
 - Căn nội dung island trái/phải (`contentAlign`) chưa áp lên giao diện: tránh bật căn trái/phải cho tới khi nối.
