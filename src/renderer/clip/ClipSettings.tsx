@@ -54,7 +54,7 @@ export function ClipSettings({ vi, settings, onSettings, api }: ClipSettingsProp
           control={<Slider label={t("maxItems")} min={ITEMS_LIMITS.min} max={ITEMS_LIMITS.max} step={ITEMS_LIMITS.step} value={s.maxItems} format={(n) => t("items", { n })} disabled={!s.enabled} onChange={(n) => set({ maxItems: n })} />} />
         <SettingRow label={t("ttl")} description={t("ttlDesc")} disabled={!s.enabled} controlId="clp-ttl"
           control={
-            <select id="clp-ttl" className="clp-select" value={ttl} disabled={!s.enabled} onChange={(e) => set({ ttlMinutes: Number(e.currentTarget.value) })}>
+            <select id="clp-ttl" className="clp-select" aria-label={t("ttl")} value={ttl} disabled={!s.enabled} onChange={(e) => set({ ttlMinutes: Number(e.currentTarget.value) })}>
               {TTL_OPTIONS.map((m) => <option key={m} value={m}>{t(TTL_KEY[m]!)}</option>)}
             </select>
           } />
