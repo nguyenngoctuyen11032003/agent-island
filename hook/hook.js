@@ -2,6 +2,10 @@
 // Agent Island hook: nhanh, im lặng, luôn thoát 0.
 // Claude Code truyền JSON sự kiện qua stdin. Gửi POST tới app (<=500 ms); nếu lỗi thì ghi vào spool.
 // Riêng PermissionRequest (chỉ khi bật "duyệt từ island"): chờ quyết định và in ra stdout.
+// Chạy trong WSL2/SSH/container (M6-remote, mục 10.4): đặt AGENT_ISLAND_HOST/PORT/ENV_ID/ENV_TOKEN thì gửi tới island bằng TOKEN RIÊNG của môi trường
+// (header x-agent-island-env-token + envId trong phong bì), không đọc token chính của máy. Sự kiện thường gửi hỏng thì vào spool CỤC BỘ của
+// môi trường này (hook từ xa không phát lại spool; island chỉ phát lại spool cùng máy). Quyền thất bại thì rơi về terminal như cũ.
+// Giữ cú pháp cũ (không ?. ??) vì hook có thể chạy bằng Node cũ trên máy từ xa.
 "use strict";
 const fs = require("fs");
 const os = require("os");
@@ -23,6 +27,32 @@ function done() {
 // Lưới an toàn cuối: lỗi bất ngờ nào cũng thoát 0 và không in gì (terminal tự hỏi), không bao giờ làm Claude Code thấy hook lỗi.
 process.on("uncaughtException", done);
 process.on("unhandledRejection", done);
+
+/** Host từ xa được phép nhận token: localhost, host.docker.internal, IPv4 loopback hoặc RIÊNG (RFC 1918). Bản sao của isSafeHookHost trong src/core/remote-env.ts (có test đối chiếu). */
+function safeHost(h) {
+  if (h === "localhost" || h === "host.docker.internal") return true;
+  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(h);
+  if (!m) return false;
+  const o = [];
+  for (let i = 1; i <= 4; i++) { if (m[i].length > 1 && m[i][0] === "0") return false; const n = Number(m[i]); if (n > 255) return false; o.push(n); }
+  return o[0] === 127 || o[0] === 10 || (o[0] === 172 && o[1] >= 16 && o[1] <= 31) || (o[0] === 192 && o[1] === 168);
+}
+/**
+ * null = chạy cục bộ (hành vi cũ). Có bất kỳ biến AGENT_ISLAND_{HOST,PORT,ENV_ID,ENV_TOKEN} => chế độ từ xa:
+ * hợp lệ => {host,port,envId,token}; sai/thiếu => {invalid:true}: KHÔNG gửi đi đâu (token không bao giờ tới host lạ), không rơi về token chính.
+ */
+function remoteTarget() {
+  const e = process.env;
+  const host = (e.AGENT_ISLAND_HOST || "").trim();
+  const portS = (e.AGENT_ISLAND_PORT || "").trim();
+  const envId = (e.AGENT_ISLAND_ENV_ID || "").trim();
+  const token = (e.AGENT_ISLAND_ENV_TOKEN || "").trim();
+  if (!host && !portS && !envId && !token) return null;
+  const port = portS ? (/^\d{1,5}$/.test(portS) ? Number(portS) : 0) : 47631;
+  const h = host || "127.0.0.1";
+  if (!safeHost(h) || !(port >= 1 && port <= 65535) || !/^[A-Za-z0-9_-]{1,64}$/.test(envId) || !/^[A-Za-z0-9_-]{16,256}$/.test(token)) return { invalid: true };
+  return { host: h, port: port, envId: envId, token: token, approve: e.AGENT_ISLAND_APPROVE !== "0" };
+}
 
 /** Hạn chờ quyết định: nhỏ hơn timeout 600 s trong settings.json để tự trả về terminal trước khi Claude Code giết hook. */
 const DECISION_TIMEOUT_MAX = 590000;
@@ -71,6 +101,7 @@ function main() {
       vscode: Object.keys(process.env).some((k) => k.startsWith("VSCODE_")),
     };
     const claudePid = parseInt(process.env.CLAUDE_PID || "", 10);
+    const remote = remoteTarget();
     const envelope = {
       v: 1,
       agent: AGENT,
@@ -80,27 +111,35 @@ function main() {
       env,
       payload,
     };
-    const cfg = readJson(path.join(HOME, "config.json")) || {};
-    const token = (() => { try { return fs.readFileSync(path.join(HOME, "token"), "utf8").trim(); } catch { return ""; } })();
-    const port = cfg.port || 47631;
-    if (STATUS) return sendStatus(payload, cfg, token);
+    if (remote && !remote.invalid) envelope.envId = remote.envId;
+    // Chế độ từ xa: không đọc config/token chính của máy này (đó là của island cục bộ, nếu có).
+    const cfg = remote ? {} : readJson(path.join(HOME, "config.json")) || {};
+    const token = remote ? "" : (() => { try { return fs.readFileSync(path.join(HOME, "token"), "utf8").trim(); } catch { return ""; } })();
+    const port = remote && !remote.invalid ? remote.port : cfg.port || 47631;
+    if (STATUS) return remote ? done() : sendStatus(payload, cfg, token); // số liệu hạn mức của máy khác không trộn vào island này
     const wantsDecision = payload.hook_event_name === "PermissionRequest";
-    if (wantsDecision && !cfg.approveFromIsland) return done(); // để terminal tự hỏi
+    // Từ xa: luôn hỏi island (island tự trả {} nếu đang tắt duyệt từ island); đặt AGENT_ISLAND_APPROVE=0 để để terminal hỏi luôn.
+    if (wantsDecision && (remote ? remote.invalid || !remote.approve : !cfg.approveFromIsland)) return done(); // để terminal tự hỏi
 
     const body = JSON.stringify(envelope);
+    if (remote && remote.invalid) return spool(body); // cấu hình từ xa sai: không gửi đi đâu
+    const headers = { "content-type": "application/json", "content-length": Buffer.byteLength(body) };
+    if (remote) { headers["x-agent-island-env-token"] = remote.token; headers["x-agent-island-env-id"] = remote.envId; }
+    else headers["x-agent-island-token"] = token;
     const req = http.request(
       {
-        host: "127.0.0.1",
+        host: remote ? remote.host : "127.0.0.1",
         port,
         path: wantsDecision ? "/permission" : "/event",
         method: "POST",
-        headers: { "content-type": "application/json", "content-length": Buffer.byteLength(body), "x-agent-island-token": token },
-        timeout: wantsDecision ? decisionTimeout() : 500,
+        headers,
+        timeout: wantsDecision ? decisionTimeout() : remote ? 1500 : 500,
       },
       (res) => {
         let out = "";
         res.setEncoding("utf8");
-        res.on("data", (c) => (out += c));
+        // Quyết định hợp lệ chỉ vài trăm byte: phần thừa bị bỏ (thân bị cắt thì validDecision từ chối => terminal), tránh phình bộ nhớ vì phản hồi khổng lồ.
+        res.on("data", (c) => { if (out.length < 1048576) out += c; });
         res.on("end", () => {
           if (res.statusCode !== 200) return wantsDecision ? done() : spool(body);
           const answer = wantsDecision ? validDecision(out) : "";
@@ -114,6 +153,13 @@ function main() {
     const fail = () => (wantsDecision ? done() : spool(body));
     req.on("timeout", () => { req.destroy(); fail(); });
     req.on("error", fail);
+    // Từ xa: gói bị tường lửa thả (không từ chối) sẽ treo tới hạn chờ quyết định (590 s): giới hạn riêng thời gian KẾT NỐI.
+    if (remote) req.on("socket", (s) => {
+      if (!s.connecting) return;
+      const t = setTimeout(() => req.destroy(), 3000);
+      s.once("connect", () => clearTimeout(t));
+      s.once("close", () => clearTimeout(t));
+    });
     req.end(body);
   } catch {
     done();
