@@ -42,6 +42,17 @@ export function nextFlip(f: MotionFacts): number {
   return phase < PULSE_MS ? PULSE_MS - phase : PULSE_EVERY_MS - phase;
 }
 
+/**
+ * Giảm chuyển động hay không, cùng thứ tự ưu tiên với design/tokens.css và island.css: ép "Đầy đủ" (html[data-motion=full]) thắng hệ điều hành;
+ * "Giảm" (html[data-motion=reduced] hoặc .stage.rm do Cài đặt › Chuyển động) thắng; còn lại theo prefers-reduced-motion.
+ */
+export function motionReduced(o: { os: boolean; attr?: string | null; stageReduced?: boolean }): boolean {
+  if (o.attr === "full") return false;
+  if (o.attr === "reduced" || o.stageReduced) return true;
+  return o.os;
+}
+const reducedNow = (): boolean => typeof document !== "undefined" && motionReduced({ os: !!reducedQuery()?.matches, attr: document.documentElement.dataset.motion, stageReduced: !!document.querySelector(".stage.rm") });
+
 const reducedQuery = () => (typeof window !== "undefined" && window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null);
 
 /** true khi hoạt ảnh lặp được chạy. `sig` đổi (trạng thái mới) thì chạy lại một đợt. */
@@ -57,9 +68,12 @@ export function useLiveMotion(sig: string, hovered: boolean, saving: boolean): b
     const mq = reducedQuery();
     document.addEventListener("visibilitychange", rerender);
     mq?.addEventListener?.("change", rerender);
-    return () => { document.removeEventListener("visibilitychange", rerender); mq?.removeEventListener?.("change", rerender); };
+    // Cài đặt › Chuyển động đổi html[data-motion]: tính lại ngay, không đợi lần vẽ sau.
+    const mo = typeof MutationObserver !== "undefined" ? new MutationObserver(rerender) : null;
+    mo?.observe(document.documentElement, { attributes: true, attributeFilter: ["data-motion"] });
+    return () => { document.removeEventListener("visibilitychange", rerender); mq?.removeEventListener?.("change", rerender); mo?.disconnect(); };
   }, []);
-  const facts: MotionFacts = { now: Date.now(), triggeredAt, hovered, saving, reduced: !!reducedQuery()?.matches, hidden: document.hidden };
+  const facts: MotionFacts = { now: Date.now(), triggeredAt, hovered, saving, reduced: reducedNow(), hidden: document.hidden };
   const playing = livePlaying(facts);
   const wait = nextFlip(facts);
   useEffect(() => {
