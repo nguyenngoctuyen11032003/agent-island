@@ -1,4 +1,5 @@
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
+import type { MediaCap, MediaSessionBrief, MediaStateExt } from "../../core/ent-types";
 import type { MainModule, ModuleContext, ModuleHost } from "./host";
 import { spawnPs, writeScript } from "./ps";
 import { isPowerSaving, onPowerSaving } from "../power";
@@ -6,10 +7,22 @@ import { isPowerSaving, onPowerSaving } from "../power";
 /**
  * Media qua System Media Transport Controls (WinRT) cho mọi trình phát, gồm cả trình duyệt.
  * Tiến trình PowerShell thường trú (đọc mỗi 1,5 s trong tiến trình đó, chỉ in khi có thay đổi).
- * Ảnh bìa: đọc Thumbnail của phiên phát (khi đổi bài), gửi dạng data URL. macOS chưa làm.
+ * M5: liệt kê MỌI phiên (GetSessions), chọn phiên chính (ghim > đang phát gần nhất > phiên hệ thống > đã phát gần nhất),
+ * `caps` thật từ GetPlaybackInfo().Controls, id ổn định = FNV-1a 32 bit của SourceAppUserModelId (xem mediaSessionId).
+ * Lệnh qua stdin: toggle | next | prev | seek:<giây> | select:<id> (rỗng = bỏ ghim) | auto:1|0 | eco:1|0.
+ * Điều khiển chỉ qua API SMTC của đúng phiên chính, KHÔNG giả lập phím vào cửa sổ khác.
+ * Ảnh bìa: đọc Thumbnail của phiên chính (khi đổi bài), gửi dạng data URL. macOS chưa làm.
  * Tiết kiệm pin: lệnh "eco:1" giãn nhịp đọc còn 4 s/lần ("eco:0" trả về 1,5 s); lệnh điều khiển vẫn xử lý ngay.
+ *
+ * Giao thức dòng JSON (PowerShell → app), mỗi dòng một đối tượng:
+ *   { none: true }                                  không còn phiên nào
+ *   { primary, pinned, sessions: [{ id, app, title, artist, status, pos, dur, mask, sys, ps, lp }] }
+ *   { art: "data:image/...", key }                  ảnh bìa của phiên chính (key = app|title|artist)
+ * `mask` là bit điều khiển thô (MEDIA_CAP_BITS), `sys` = phiên hệ thống (GetCurrentSession), `ps` = mốc bắt đầu Playing (ms),
+ * `lp` = lần cuối thấy Playing (ms). Việc chọn phiên chính nằm ở script (để lệnh áp ngay đúng phiên); TS có bản thuần
+ * pickPrimary giống hệt luật đó làm dự phòng và để test.
  */
-const SCRIPT = String.raw`
+export const MEDIA_SCRIPT = String.raw`
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
 Add-Type -AssemblyName System.Runtime.WindowsRuntime
 $null=[Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager,Windows.Media.Control,ContentType=WindowsRuntime]
@@ -35,64 +48,258 @@ function Art($p){
     return 'data:'+$ct+';base64,'+[Convert]::ToBase64String($b)
   } catch { return '' }
 }
+# Id ổn định của phiên: FNV-1a 32 bit trên các đơn vị UTF-16 của SourceAppUserModelId (khớp mediaSessionId bên TS).
+function Fnv($s){ $h=[uint64]2166136261; foreach($ch in $s.ToCharArray()){ $h=(($h -bxor [uint64][int]$ch) * [uint64]16777619) -band [uint64]4294967295 }; return ('{0:x8}' -f [uint32]$h) }
+# Bit điều khiển thô (khớp MEDIA_CAP_BITS): 1 play, 2 pause, 4 toggle, 8 next, 16 prev, 32 seek, 64 shuffle, 128 repeat.
+function Mask($inf){ $c=$inf.Controls; $k=0
+  if($c.IsPlayEnabled){$k+=1}; if($c.IsPauseEnabled){$k+=2}; if($c.IsPlayPauseToggleEnabled){$k+=4}; if($c.IsNextEnabled){$k+=8}
+  if($c.IsPreviousEnabled){$k+=16}; if($c.IsPlaybackPositionEnabled){$k+=32}; if($c.IsShuffleEnabled){$k+=64}; if($c.IsRepeatEnabled){$k+=128}
+  return $k }
+# Chọn phiên chính (khớp pickPrimary bên TS): ghim > Playing bắt đầu gần nhất (hòa: phiên hệ thống) > phiên hệ thống > đã phát gần nhất > cuối danh sách.
+function Pick($list,$pin,$auto){
+  if($pin){ foreach($e in $list){ if($e.id -eq $pin){ return $e } } }
+  $best=$null
+  if($auto){
+    foreach($e in $list){ if($e.status -eq 'Playing'){ if(-not $best -or $e.ps -gt $best.ps -or ($e.ps -eq $best.ps -and $e.sys -and -not $best.sys)){ $best=$e } } }
+    if($best){ return $best }
+  }
+  foreach($e in $list){ if($e.sys){ return $e } }
+  foreach($e in $list){ if($e.lp -gt 0 -and (-not $best -or $e.lp -gt $best.lp)){ $best=$e } }
+  if($best){ return $best }
+  if($list.Count -gt 0){ return $list[$list.Count-1] }
+  return $null
+}
 $m=Await ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager])
 $last=''; $lp=0; $la=0; $ls=''; $artKey=''; $artTry=0; $eco=$false
+$pinned=''; $auto=$true; $since=@{}; $lastPlay=@{}; $curS=$null
 while($true){
   # App đã thoát (stdin đóng, kể cả khi bị kill): tự thoát, không để tiến trình mồ côi.
   if([In]::Closed){ exit }
   $cmd=$null; $acted=$false
   while([In]::Q.TryDequeue([ref]$cmd)){
     if($cmd -like 'eco:*'){ $eco=($cmd -eq 'eco:1'); continue }
-    $s=$m.GetCurrentSession()
+    if($cmd -like 'auto:*'){ $auto=($cmd -ne 'auto:0'); $last=''; continue }
+    if($cmd -like 'select:*'){ $pinned=$cmd.Substring(7).Trim(); $last=''; continue }
+    $s=$curS; if(-not $s){ $s=$m.GetCurrentSession() }
     if($s){
       $acted=$true
       if($cmd -like 'seek:*'){ $sec=0.0; if([double]::TryParse($cmd.Substring(5),[Globalization.NumberStyles]::Float,[Globalization.CultureInfo]::InvariantCulture,[ref]$sec)){ [void]$s.TryChangePlaybackPositionAsync([long]($sec*10000000)) } }
-      else { switch($cmd){ 'toggle'{[void]$s.TryTogglePlayPauseAsync()} 'next'{[void]$s.TrySkipNextAsync()} 'prev'{[void]$s.TrySkipPreviousAsync()} } }
+      else { switch($cmd){
+        'toggle'{
+          $inf=$s.GetPlaybackInfo(); $c=$inf.Controls
+          if($c.IsPlayPauseToggleEnabled){ [void]$s.TryTogglePlayPauseAsync() }
+          elseif([string]$inf.PlaybackStatus -eq 'Playing' -and $c.IsPauseEnabled){ [void]$s.TryPauseAsync() }
+          elseif($c.IsPlayEnabled){ [void]$s.TryPlayAsync() }
+          else { [void]$s.TryTogglePlayPauseAsync() } }
+        'next'{[void]$s.TrySkipNextAsync()}
+        'prev'{[void]$s.TrySkipPreviousAsync()} } }
     }
   }
   # Vừa điều khiển: đợi trình phát cập nhật rồi gửi trạng thái mới ngay (không chờ hết chu kỳ).
   if($acted){ Start-Sleep -Milliseconds 220; $last='' }
-  $s=$m.GetCurrentSession()
-  if($s){
-    $p=Await ($s.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties])
-    if(-not $p){ Start-Sleep -Milliseconds 1500; continue }
-    $pi=$s.GetPlaybackInfo(); $tl=$s.GetTimelineProperties()
-    $o=@{app=$s.SourceAppUserModelId;title=$p.Title;artist=$p.Artist;status=[string]$pi.PlaybackStatus;pos=[int]$tl.Position.TotalSeconds;dur=[int]$tl.EndTime.TotalSeconds}
+  $nowMs=[DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+  $sys=$m.GetCurrentSession(); $sysApp=''; if($sys){ $sysApp=$sys.SourceAppUserModelId }
+  $list=New-Object System.Collections.ArrayList; $seen=@{}
+  foreach($x in $m.GetSessions()){
+    $app=[string]$x.SourceAppUserModelId; $id=Fnv $app; $base=$id; $n=0
+    while($seen.ContainsKey($id)){ $n++; $id=$base+'-'+$n }
+    $seen[$id]=1
+    $inf=$x.GetPlaybackInfo(); $st=[string]$inf.PlaybackStatus; $tl=$x.GetTimelineProperties()
+    if($st -eq 'Playing'){ if(-not $since.ContainsKey($id) -or $since[$id] -eq 0){ $since[$id]=$nowMs }; $lastPlay[$id]=$nowMs } else { $since[$id]=0 }
+    $pr=Await ($x.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties])
+    $ti=''; $ar=''; if($pr){ $ti=[string]$pr.Title; $ar=[string]$pr.Artist }
+    $lpv=0; if($lastPlay.ContainsKey($id)){ $lpv=$lastPlay[$id] }
+    [void]$list.Add([pscustomobject]@{id=$id;app=$app;title=$ti;artist=$ar;status=$st;pos=[int]$tl.Position.TotalSeconds;dur=[int]$tl.EndTime.TotalSeconds;mask=(Mask $inf);sys=($app -eq $sysApp);ps=[long]$since[$id];lp=[long]$lpv;obj=$x;props=$pr})
+  }
+  foreach($k in @($since.Keys)){ if(-not $seen.ContainsKey($k)){ $since.Remove($k); $lastPlay.Remove($k) } }
+  # Phiên được ghim đã biến mất: bỏ ghim.
+  if($pinned -and -not $seen.ContainsKey($pinned)){ $pinned=''; $last='' }
+  $prim=Pick $list $pinned $auto
+  $curS=$null; if($prim){ $curS=$prim.obj }
+  if($prim -and -not $prim.props){ Start-Sleep -Milliseconds 1500; continue }
+  if($prim){
+    $sess=@(); foreach($e in $list){ $sess+=,@{id=$e.id;app=$e.app;title=$e.title;artist=$e.artist;status=$e.status;pos=$e.pos;dur=$e.dur;mask=$e.mask;sys=[int]$e.sys;ps=$e.ps;lp=$e.lp} }
+    $o=@{primary=$prim.id;pinned=[bool]($pinned -and $pinned -eq $prim.id);sessions=$sess}
   } else { $o=@{none=$true} }
   # Ảnh bìa: chỉ đọc khi đổi bài; trình duyệt thường cập nhật ảnh sau tên bài nên thử lại vài lần.
-  if($s){
-    $tk=($o.app,$o.title,$o.artist) -join '|'
+  if($prim){
+    $tk=($prim.app,$prim.title,$prim.artist) -join '|'
     if($tk -ne $artKey){ $artKey=$tk; $artTry=0 }
     if($artTry -ge 0 -and $artTry -lt 6){
       $artTry++
-      $a=Art $p
+      $a=Art $prim.props
       if($a){ $artTry=-1; [Console]::Out.WriteLine((@{art=$a;key=$tk}|ConvertTo-Json -Compress)); [Console]::Out.Flush() }
     }
   }
-  $j=$o|ConvertTo-Json -Compress
-  $key=($o.app,$o.title,$o.artist,$o.status,[int]($o.pos/10),$o.none) -join '|'
-  $nowMs=[DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+  $j=$o|ConvertTo-Json -Compress -Depth 4
+  if($prim){ $key=($prim.id,$prim.title,$prim.artist,$prim.status,[int]($prim.pos/10),$pinned,$auto,(($list|%{$_.id+':'+$_.title+':'+$_.artist+':'+$_.status+':'+$_.mask}) -join ';')) -join '|' } else { $key='none' }
   $jump=$false
-  if($s){ $exp=$lp; if($ls -eq 'Playing'){ $exp=$lp+($nowMs-$la)/1000 }; if([Math]::Abs($o.pos-$exp) -gt 3){ $jump=$true } }
-  if($key -ne $last -or $jump){ $last=$key; if($s){ $lp=$o.pos; $la=$nowMs; $ls=$o.status }; [Console]::Out.WriteLine($j); [Console]::Out.Flush() }
+  if($prim){ $exp=$lp; if($ls -eq 'Playing'){ $exp=$lp+($nowMs-$la)/1000 }; if([Math]::Abs($prim.pos-$exp) -gt 3){ $jump=$true } }
+  if($key -ne $last -or $jump){ $last=$key; if($prim){ $lp=$prim.pos; $la=$nowMs; $ls=$prim.status }; [Console]::Out.WriteLine($j); [Console]::Out.Flush() }
   # Ngủ theo nhịp 100 ms: lệnh mới (phát/tạm dừng/tua) được xử lý gần như tức thì.
   $nap=15; if($eco){ $nap=40 }
   for($i=0; $i -lt $nap -and [In]::Q.IsEmpty -and -not [In]::Closed; $i++){ Start-Sleep -Milliseconds 100 }
 }
 `;
 
-export interface MediaState { app: string; title: string; artist: string; status: string; pos: number; dur: number; at: number; art?: string }
+// ---------------------------------------------------------------- Kiểu + hàm thuần (test được, không đụng PowerShell)
+
+export interface MediaState extends MediaStateExt { app: string; title: string; artist: string; status: string; pos: number; dur: number; at: number; art?: string }
+
+/** Bit điều khiển thô script gửi lên (`mask`) → MediaCap. */
+export const MEDIA_CAP_BITS = { play: 1, pause: 2, toggle: 4, next: 8, prev: 16, seek: 32, shuffle: 64, repeat: 128 } as const;
+
+/**
+ * caps thật từ bit điều khiển SMTC. `toggle` bật khi phiên cho phép bất kỳ cách đổi phát/dừng nào
+ * (nút phát/dừng luôn có đường thực hiện: toggle, hoặc pause/play riêng). "like" không có trong SMTC nên không bao giờ xuất hiện.
+ */
+export function capsFromMask(mask: unknown): MediaCap[] {
+  const k = typeof mask === "number" && Number.isFinite(mask) ? Math.trunc(mask) & 255 : 0;
+  const has = (b: number) => (k & b) !== 0;
+  const caps: MediaCap[] = [];
+  if (has(MEDIA_CAP_BITS.play)) caps.push("play");
+  if (has(MEDIA_CAP_BITS.pause)) caps.push("pause");
+  if (has(MEDIA_CAP_BITS.toggle | MEDIA_CAP_BITS.play | MEDIA_CAP_BITS.pause)) caps.push("toggle");
+  if (has(MEDIA_CAP_BITS.next)) caps.push("next");
+  if (has(MEDIA_CAP_BITS.prev)) caps.push("prev");
+  if (has(MEDIA_CAP_BITS.seek)) caps.push("seek");
+  if (has(MEDIA_CAP_BITS.shuffle)) caps.push("shuffle");
+  if (has(MEDIA_CAP_BITS.repeat)) caps.push("repeat");
+  return caps;
+}
+
+/** Id phiên ổn định: FNV-1a 32 bit trên đơn vị UTF-16 của SourceAppUserModelId → 8 ký tự hex (script PowerShell tính y hệt). */
+export function mediaSessionId(appUserModelId: string): string {
+  let h = 2166136261;
+  for (let i = 0; i < appUserModelId.length; i++) h = Math.imul(h ^ appUserModelId.charCodeAt(i), 16777619) >>> 0;
+  return h.toString(16).padStart(8, "0");
+}
+
+/** Phiên SMTC sau khi parse (trường thô; MediaSessionBrief là bản rút gọn gửi giao diện). */
+export interface MediaSessionRaw {
+  id: string;
+  rawApp: string;
+  app: string;
+  title: string;
+  artist: string;
+  status: string;
+  pos: number;
+  dur: number;
+  caps: MediaCap[];
+  /** Phiên hệ thống chọn (GetCurrentSession). */
+  sys: boolean;
+  /** Mốc (ms) phiên bắt đầu Playing lần gần nhất; 0 nếu không đang phát. */
+  playingSince: number;
+  /** Lần cuối thấy Playing (ms); 0 nếu chưa từng. */
+  lastPlayedAt: number;
+}
+export type PickableSession = Pick<MediaSessionRaw, "id" | "status" | "sys" | "playingSince" | "lastPlayedAt">;
+
+/**
+ * Chọn phiên chính. Thứ tự:
+ *  1. phiên người dùng ghim (`pinnedId`) nếu còn tồn tại;
+ *  2. (khi `auto`) phiên đang Playing bắt đầu gần nhất; hòa thì ưu tiên phiên hệ thống, rồi phiên đứng trước;
+ *  3. phiên hệ thống (GetCurrentSession);
+ *  4. phiên có lần phát cuối gần nhất;
+ *  5. phiên cuối danh sách.
+ * Ghim đã biến mất thì coi như không ghim. `auto=false`: bỏ bước 2 (chỉ theo phiên hệ thống chọn).
+ */
+export function pickPrimary<T extends PickableSession>(sessions: readonly T[], pinnedId?: string | null, auto = true): T | undefined {
+  if (!sessions.length) return undefined;
+  if (pinnedId) { const p = sessions.find((s) => s.id === pinnedId); if (p) return p; }
+  if (auto) {
+    let best: T | undefined;
+    for (const s of sessions) {
+      if (s.status !== "Playing") continue;
+      if (!best || s.playingSince > best.playingSince || (s.playingSince === best.playingSince && s.sys && !best.sys)) best = s;
+    }
+    if (best) return best;
+  }
+  const sys = sessions.find((s) => s.sys);
+  if (sys) return sys;
+  let recent: T | undefined;
+  for (const s of sessions) if (s.lastPlayedAt > 0 && (!recent || s.lastPlayedAt > recent.lastPlayedAt)) recent = s;
+  return recent ?? sessions[sessions.length - 1];
+}
 
 const friendly = (app: string) => (/spotify/i.test(app) ? "Spotify" : /chrome/i.test(app) ? "Chrome" : /msedge/i.test(app) ? "Edge" : /firefox/i.test(app) ? "Firefox" : /zune|music/i.test(app) ? "Media Player" : app.replace(/\.exe$/i, ""));
 
-type FullState = MediaState & { rawApp: string };
-const publicState = ({ rawApp: _r, ...m }: FullState): MediaState => m;
+/** Khóa ảnh bìa theo bài (khớp `key` script gửi cùng dòng art). */
+export const artKeyOf = (rawApp: string, title: string, artist: string) => [rawApp, title, artist].join("|");
 
-export function createMedia(host: ModuleHost): MainModule & { command(c: "toggle" | "next" | "prev"): void; seek(sec: number): void } {
+export type FullState = MediaState & { rawApp: string };
+export type ParsedMedia =
+  | { kind: "art"; key: string; url: string }
+  | { kind: "none" }
+  | { kind: "state"; state: FullState; sessions: MediaSessionBrief[]; raw: MediaSessionRaw[] }
+  | { kind: "ignore" };
+
+const MAX_SESSIONS = 16;
+const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : Number(v) || 0);
+const str = (v: unknown, max: number) => (typeof v === "string" ? v : v == null ? "" : String(v)).slice(0, max);
+const ART_RE = /^data:image\/(png|jpe?g|gif|webp|bmp);base64,/i;
+
+function parseSession(x: unknown): MediaSessionRaw | undefined {
+  if (!x || typeof x !== "object") return undefined;
+  const j = x as Record<string, unknown>;
+  const id = str(j.id, 24);
+  if (!/^[0-9a-f]{8}(-\d{1,2})?$/.test(id)) return undefined;
+  const rawApp = str(j.app, 300);
+  return {
+    id, rawApp, app: friendly(rawApp), title: str(j.title, 500), artist: str(j.artist, 500), status: str(j.status, 20),
+    pos: Math.max(0, num(j.pos)), dur: Math.max(0, num(j.dur)), caps: capsFromMask(j.mask),
+    sys: j.sys === true || j.sys === 1, playingSince: Math.max(0, num(j.ps)), lastPlayedAt: Math.max(0, num(j.lp)),
+  };
+}
+
+/**
+ * Đọc một dòng JSON từ script. Thuần và KHÔNG ném lỗi (dòng hỏng → "ignore").
+ * Phiên chính lấy theo `primary` của script; thiếu/lạc thì dự phòng bằng pickPrimary.
+ */
+export function parseMediaLine(line: string, now: number = Date.now()): ParsedMedia {
+  let j: unknown;
+  try { j = JSON.parse(line); } catch { return { kind: "ignore" }; }
+  if (!j || typeof j !== "object" || Array.isArray(j)) return { kind: "ignore" };
+  const o = j as Record<string, unknown>;
+  if (typeof o.art === "string") {
+    if (!ART_RE.test(o.art)) return { kind: "ignore" };
+    return { kind: "art", key: String(o.key ?? ""), url: o.art };
+  }
+  if (o.none) return { kind: "none" };
+  const raw = (Array.isArray(o.sessions) ? o.sessions : []).slice(0, MAX_SESSIONS).map(parseSession).filter((s): s is MediaSessionRaw => !!s);
+  if (!raw.length) return { kind: "none" };
+  const pinnedFlag = o.pinned === true;
+  const named = typeof o.primary === "string" ? raw.find((s) => s.id === o.primary) : undefined;
+  const prim = named ?? pickPrimary(raw, null);
+  if (!prim || !prim.title) return { kind: "none" };
+  const sessions: MediaSessionBrief[] = raw.map((s) => ({ id: s.id, app: s.app, title: s.title, artist: s.artist, playing: s.status === "Playing", caps: s.caps }));
+  const state: FullState = {
+    rawApp: prim.rawApp, app: prim.app, title: prim.title, artist: prim.artist, status: prim.status, pos: prim.pos, dur: prim.dur, at: now,
+    id: prim.id, caps: prim.caps, sessions, pinned: pinnedFlag && named === prim,
+  };
+  return { kind: "state", state, sessions, raw };
+}
+
+const publicState = ({ rawApp: _r, ...m }: FullState): MediaState => m;
+const ID_RE = /^[0-9a-f]{8}(-\d{1,2})?$/;
+
+export interface MediaModule extends MainModule {
+  command(c: "toggle" | "next" | "prev"): void;
+  seek(sec: number): void;
+  /** Ghim phiên làm chính (id từ sessions()); null = bỏ ghim, quay về tự chọn. false nếu id lạ hoặc script chưa chạy. */
+  select(id: string | null): boolean;
+  /** Các phiên SMTC đang có (rỗng khi không có phiên). */
+  sessions(): MediaSessionBrief[];
+  /** EntSettings.media.autoPrimary: false = chỉ theo phiên hệ thống chọn. */
+  setAuto(on: boolean): void;
+}
+
+export function createMedia(host: ModuleHost): MediaModule {
   let proc: ChildProcessWithoutNullStreams | undefined;
   /** Ảnh bìa theo bài (app|title|artist), chỉ giữ bài gần nhất. */
   let art: { key: string; url: string } | undefined;
   let last: FullState | undefined;
+  let briefs: MediaSessionBrief[] = [];
   let unEco: (() => void) | undefined;
   const send = (line: string) => { if (proc && !proc.stdin.destroyed && proc.exitCode === null) proc.stdin.write(line + "\n"); };
   return {
@@ -100,7 +307,7 @@ export function createMedia(host: ModuleHost): MainModule & { command(c: "toggle
     requiredPermissions: ["Không cần quyền đặc biệt (đọc phiên phát của Windows)"],
     start(ctx: ModuleContext) {
       if (process.platform !== "win32") throw new Error("Media: mới hỗ trợ Windows (macOS: TODO)");
-      const script = writeScript("media.ps1", SCRIPT);
+      const script = writeScript("media.ps1", MEDIA_SCRIPT);
       const publish = (full: FullState) => {
         last = full;
         const st = publicState(full);
@@ -109,26 +316,33 @@ export function createMedia(host: ModuleHost): MainModule & { command(c: "toggle
         else ctx.remove("now");
       };
       proc = spawnPs(script, host.guard("media", (line: string) => {
-        const j = JSON.parse(line) as Record<string, unknown>;
-        if (typeof j.art === "string") {
-          if (!/^data:image\/(png|jpe?g|gif|webp|bmp);base64,/i.test(j.art)) return;
-          art = { key: String(j.key ?? ""), url: j.art };
-          const k = last ? [last.rawApp, last.title, last.artist].join("|") : "";
-          if (last && k === art.key) publish({ ...last, art: art.url });
+        const r = parseMediaLine(line);
+        if (r.kind === "ignore") return;
+        if (r.kind === "art") {
+          art = { key: r.key, url: r.url };
+          if (last && artKeyOf(last.rawApp, last.title, last.artist) === art.key) publish({ ...last, art: art.url });
           return;
         }
-        if (j.none || !j.title) { last = undefined; ctx.remove("now"); ctx.setData(undefined); return; }
-        const rawApp = String(j.app ?? "");
-        const key = [rawApp, String(j.title), String(j.artist ?? "")].join("|");
-        const full = { rawApp, app: friendly(rawApp), title: String(j.title), artist: String(j.artist ?? ""), status: String(j.status ?? ""), pos: Number(j.pos) || 0, dur: Number(j.dur) || 0, at: Date.now(), ...(art?.key === key ? { art: art.url } : {}) };
-        publish(full);
+        if (r.kind === "none") { last = undefined; briefs = []; ctx.remove("now"); ctx.setData(undefined); return; }
+        briefs = r.sessions;
+        const s = r.state;
+        publish({ ...s, ...(art?.key === artKeyOf(s.rawApp, s.title, s.artist) ? { art: art.url } : {}) });
       }));
       proc.on("exit", () => { if (proc) host.fail("media", new Error("Tiến trình media đã thoát")); });
       send(`eco:${isPowerSaving() ? 1 : 0}`);
       unEco = onPowerSaving((on) => send(`eco:${on ? 1 : 0}`));
     },
-    stop() { unEco?.(); unEco = undefined; const p = proc; proc = undefined; art = undefined; last = undefined; p?.kill(); },
+    stop() { unEco?.(); unEco = undefined; const p = proc; proc = undefined; art = undefined; last = undefined; briefs = []; p?.kill(); },
     command(c) { send(c); },
     seek(sec) { if (Number.isFinite(sec) && sec >= 0 && proc && !proc.stdin.destroyed && proc.exitCode === null) proc.stdin.write(`seek:${sec.toFixed(1)}\n`); },
+    select(id) {
+      if (!proc || proc.stdin.destroyed || proc.exitCode !== null) return false;
+      if (id === null) { send("select:"); return true; }
+      if (typeof id !== "string" || !ID_RE.test(id) || !briefs.some((b) => b.id === id)) return false;
+      send(`select:${id}`);
+      return true;
+    },
+    sessions() { return briefs.map((b) => ({ ...b, caps: [...b.caps] })); },
+    setAuto(on) { send(`auto:${on ? 1 : 0}`); },
   };
 }

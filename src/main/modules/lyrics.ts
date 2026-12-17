@@ -1,6 +1,7 @@
 import { mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { cacheKey, normalizeTrack, parseLrc, pickBest, type LrcLine, type LyricsRecord } from "../../core/lyrics-lrc";
+import type { LyricsSourceInfo } from "../../core/ent-types";
+import { applyOffset, cacheKey, clampOffset, normalizeTrack, parseLrc, pickBest, type LrcLine, type LyricsRecord } from "../../core/lyrics-lrc";
 import { DATA_DIR } from "../paths";
 import type { MainModule } from "./host";
 
@@ -18,7 +19,20 @@ const MAX_BODY = 512 * 1024;
 const MISS_TTL_MS = 24 * 3600_000;
 
 export type LyricsStatus = "ok" | "notfound" | "instrumental" | "off" | "consent" | "error" | "busy";
-export interface LyricsResult { status: LyricsStatus; lines?: LrcLine[]; plain?: string; cached?: boolean; error?: string }
+export interface LyricsResult {
+  status: LyricsStatus;
+  lines?: LrcLine[];
+  plain?: string;
+  cached?: boolean;
+  error?: string;
+  /** Có trên mọi kết quả mang lời (`lines`/`plain`): lời chỉ hiển thị ở trạng thái MỞ RỘNG, không bao giờ ở pill/thu gọn. */
+  expandedOnly?: true;
+  /** Khóa bài (cacheKey) để lưu/tra offset theo bài trong EntSettings.media.lyricsOffsets; chỉ có khi status "ok". */
+  key?: string;
+  /** Offset tay (ms) đã áp vào `lines` (0 = không chỉnh). */
+  offsetMs?: number;
+}
+type RawResult = Omit<LyricsResult, "expandedOnly" | "key" | "offsetMs">;
 interface CacheFile { v: 1; at: number; found: boolean; synced?: string | null; plain?: string | null; instrumental?: boolean }
 
 export interface LyricsDeps {
@@ -28,9 +42,25 @@ export interface LyricsDeps {
   /** Module bật + người dùng đã đồng ý. */
   allowed(): "ok" | "off" | "consent";
   cacheDays(): number;
+  /** Offset tay (ms, đã lưu ở settings) của bài có khóa `trackKey` (cacheKey); thiếu = không chỉnh. */
+  offsetFor?(trackKey: string): number;
 }
 
-function toResult(c: CacheFile, cached: boolean): LyricsResult {
+/**
+ * Nguồn lời đang dùng, liệt kê trung thực: CHỈ LRCLIB. Ứng dụng không tự tải lời từ nguồn nào khác.
+ * `enabled` do người gọi truyền (module bật + đã đồng ý); mặc định true để chỉ dùng cho hiển thị danh mục.
+ */
+export function lyricsSources(enabled = true): LyricsSourceInfo[] {
+  return [{
+    id: "lrclib",
+    name: "LRCLIB",
+    url: "https://lrclib.net",
+    license: "Lời do người đóng góp LRCLIB cung cấp; quyền sao chép lời thuộc chủ sở hữu bài hát. Agent Island chỉ hiển thị cục bộ và lưu cache trên máy bạn, không phân phối lại. Không tự tải lời từ nguồn khác.",
+    enabled,
+  }];
+}
+
+function toResult(c: CacheFile, cached: boolean): RawResult {
   if (!c.found) return { status: "notfound", cached };
   if (c.instrumental) return { status: "instrumental", cached };
   const lines = parseLrc(c.synced ?? "").lines;
@@ -51,7 +81,8 @@ async function getJson(f: typeof fetch, url: string): Promise<{ status: number; 
 const isRecord = (x: unknown): x is LyricsRecord => !!x && typeof x === "object" && typeof (x as LyricsRecord).trackName === "string";
 
 export function createLyricsService(d: LyricsDeps) {
-  const inflight = new Map<string, Promise<LyricsResult>>();
+  const inflight = new Map<string, Promise<RawResult>>();
+  let swept: Promise<number> | undefined;
   let backoffUntil = 0;
   const file = (key: string) => join(d.dir, `${key}.json`);
 
@@ -64,7 +95,7 @@ export function createLyricsService(d: LyricsDeps) {
     } catch { return undefined; }
   }
 
-  async function lookup(title: string, artist: string, dur: number, key: string): Promise<LyricsResult> {
+  async function lookup(title: string, artist: string, dur: number, key: string): Promise<RawResult> {
     const hit = await readCache(key);
     if (hit) return toResult(hit, true);
     if (d.now() < backoffUntil) return { status: "busy" };
@@ -89,24 +120,66 @@ export function createLyricsService(d: LyricsDeps) {
     return toResult(c, false);
   }
 
+  /** Xóa tệp cache quá hạn (tìm thấy: `cacheDays`; không thấy: 24 giờ; tệp hỏng cũng xóa). Trả số tệp đã xóa. */
+  async function sweepNow(): Promise<number> {
+    let n = 0;
+    try {
+      for (const f of await readdir(d.dir)) {
+        if (!/^[a-f0-9]{32}\.json$/.test(f)) continue;
+        try {
+          const c = JSON.parse(await readFile(join(d.dir, f), "utf8")) as CacheFile;
+          const ttl = c?.v === 1 && typeof c.at === "number" ? (c.found ? d.cacheDays() * 86400_000 : MISS_TTL_MS) : -1;
+          if (ttl >= 0 && d.now() - c.at < ttl) continue;
+        } catch { /* hỏng/không đọc được: xóa */ }
+        await rm(join(d.dir, f), { force: true }); n++;
+      }
+    } catch { /* chưa có thư mục */ }
+    return n;
+  }
+
+  /** Kết quả mang lời có `expandedOnly`; kèm `key` bài và đã áp offset tay của bài. */
+  function finish(r: RawResult, key?: string): LyricsResult {
+    const out: LyricsResult = { ...r, ...(r.lines || r.plain ? { expandedOnly: true as const } : {}), ...(key && r.status === "ok" ? { key } : {}) };
+    if (key && r.status === "ok" && r.lines?.length) {
+      let off = 0;
+      try { off = clampOffset(d.offsetFor?.(key)); } catch { off = 0; }
+      if (off) { out.lines = applyOffset(r.lines, off); out.offsetMs = off; }
+    }
+    return out;
+  }
+
   return {
     /** Tra lời cho bài đang phát. Không bao giờ ném lỗi. */
     async get(rawTitle: unknown, rawArtist: unknown, rawDur: unknown): Promise<LyricsResult> {
       const allowed = d.allowed();
-      if (allowed !== "ok") return { status: allowed };
-      if (typeof rawTitle !== "string" || typeof rawArtist !== "string") return { status: "error", error: "tham số" };
+      if (allowed !== "ok") return finish({ status: allowed });
+      if (typeof rawTitle !== "string" || typeof rawArtist !== "string") return finish({ status: "error", error: "tham số" });
       const dur = typeof rawDur === "number" && Number.isFinite(rawDur) && rawDur > 0 && rawDur <= 3600 ? rawDur : 0;
       const { title, artist } = normalizeTrack(rawTitle, rawArtist);
-      if (!title) return { status: "notfound" };
+      if (!title) return finish({ status: "notfound" });
       const key = cacheKey(title, artist, dur);
+      // Dọn cache quá hạn đúng một lần, ở lần tra đầu tiên sau khi khởi động.
+      swept ??= sweepNow();
+      await swept;
       const running = inflight.get(key);
-      if (running) return running;
+      if (running) return finish(await running, key);
       const p = lookup(title, artist, dur, key)
-        .catch((e: Error) => ({ status: "error" as const, error: e?.name === "TimeoutError" ? "timeout" : String(e?.message ?? e).slice(0, 120) }))
+        .catch((e: Error): RawResult => ({ status: "error", error: e?.name === "TimeoutError" ? "timeout" : String(e?.message ?? e).slice(0, 120) }))
         .finally(() => inflight.delete(key));
       inflight.set(key, p);
-      return p;
+      return finish(await p, key);
     },
+    /** Khóa bài dùng cho offset (cùng cách chuẩn hóa như get). */
+    trackKey(rawTitle: string, rawArtist: string, rawDur: number): string | undefined {
+      const { title, artist } = normalizeTrack(String(rawTitle ?? ""), String(rawArtist ?? ""));
+      if (!title) return undefined;
+      const dur = Number.isFinite(rawDur) && rawDur > 0 && rawDur <= 3600 ? rawDur : 0;
+      return cacheKey(title, artist, dur);
+    },
+    /** Danh mục nguồn lời (chỉ LRCLIB); `enabled` theo trạng thái bật + đồng ý hiện tại. */
+    sources(): LyricsSourceInfo[] { return lyricsSources(d.allowed() === "ok"); },
+    /** Dọn thủ công cache quá hạn (tự chạy một lần ở lần tra đầu). */
+    sweep(): Promise<number> { return sweepNow(); },
     /** Xóa toàn bộ cache lời trên đĩa. */
     async clear(): Promise<number> {
       let n = 0;

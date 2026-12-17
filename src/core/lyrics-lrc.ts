@@ -50,6 +50,30 @@ export function parseLrc(raw: unknown): LrcDoc {
   return { lines, offsetMs };
 }
 
+/** Giới hạn chỉnh lệch tay theo bài (ms), khớp kênh media:lyricsOffset (-10000..10000). */
+export const LYRICS_OFFSET_MIN = -10000;
+export const LYRICS_OFFSET_MAX = 10000;
+
+/** Ép offset hợp lệ: số hữu hạn, làm tròn ms, kẹp trong [-10000, 10000]; không hợp lệ → 0. */
+export function clampOffset(ms: unknown): number {
+  const n = typeof ms === "number" ? ms : Number(ms);
+  if (!Number.isFinite(n)) return 0;
+  return Math.max(LYRICS_OFFSET_MIN, Math.min(LYRICS_OFFSET_MAX, Math.round(n)));
+}
+
+/**
+ * Chỉnh lệch lời BẰNG TAY theo bài. Quy ước: `ms` dương = lời hiện MUỘN hơn (đẩy mọi mốc về sau, dùng khi lời chạy sớm so với tiếng),
+ * âm = hiện SỚM hơn. (Ngược với thẻ [offset:] trong tệp LRC, thẻ đó đã được parseLrc áp sẵn.)
+ * Thuần: trả mảng MỚI, không sửa đầu vào; mốc không âm, làm tròn mili-giây, giữ thứ tự theo thời gian (ổn định khi bằng nhau).
+ */
+export function applyOffset(lines: readonly LrcLine[], ms: number): LrcLine[] {
+  const shift = clampOffset(ms) / 1000;
+  return lines
+    .map((l, i) => ({ t: Math.max(0, Math.round((l.t + shift) * 1000) / 1000), text: l.text, i }))
+    .sort((a, b) => a.t - b.t || a.i - b.i)
+    .map(({ t, text }) => ({ t, text }));
+}
+
 /** Chỉ số dòng đang hát tại `pos` giây (−1 khi chưa tới dòng đầu). Tìm nhị phân. */
 export function lineIndexAt(lines: readonly LrcLine[], pos: number): number {
   let lo = 0, hi = lines.length - 1, ans = -1;
