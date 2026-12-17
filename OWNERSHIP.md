@@ -253,6 +253,20 @@ Hợp đồng chung (đã chốt, chỉ người tích hợp đổi): `src/core/
 
 Agent không sửa file chung; cần đổi thì ghi vào `NOTES/inbox-<vùng>.md` mục "YÊU CẦU CHO NGƯỜI TÍCH HỢP".
 
+## Vùng của M3 (lịch và lịch trình): bốn agent làm song song, người tích hợp nối
+
+Hợp đồng chung (đã chốt, chỉ người tích hợp đổi): `src/core/calendar-types.ts` (và phần `CalItem` trong `src/core/calendar-model.ts`).
+
+| Vùng | Ai giữ | File |
+|---|---|---|
+| M3-ical (trình phân tích) | agent ical | `src/core/ical.ts`, `tests/calendar/ical-m3*.test.ts`, `tests/calendar/fixtures/m3/**` |
+| M3-core (logic thuần) | agent core | `src/core/calendar-{remind,meeting,conflicts,timeline}.ts`, `tests/calendar/core-*.test.ts` |
+| M3-providers (Google, Graph, CalDAV, OAuth) | agent providers | `src/main/calendar/**`, `tests/calendar-providers/**` |
+| M3-ui (giao diện) | agent ui | `src/renderer/TodayTab.tsx`, `src/renderer/CalendarTab.tsx`, `src/renderer/calendar/**`, `src/renderer/today/**`, `src/renderer/i18n/calendar.ts`, `src/renderer/styles/calendar*.css`, `src/renderer/settings-tabs/calendar.tsx`, `tests/calendar-ui/**` |
+| M3-nối | người tích hợp | `src/main/modules/calendar.ts`, `src/main/features/calendar.ts`, `src/main/settings-fragments/calendar.ts`, `src/core/calendar-model.ts` (`toItems`), đăng ký tab/feature/settings, `tests/calendar/wire-*.test.ts` |
+
+Agent không sửa file chung; cần đổi thì ghi vào `NOTES/calendar-<vùng>.md` mục "YÊU CẦU CHO NGƯỜI TÍCH HỢP".
+
 ## Ma trận namespace
 
 | Agent | IPC (main) | window.island.<ns> | i18n ns | settings.features.<ns> | Module nền |

@@ -3,6 +3,7 @@
  * cờ "đang họp", chia ngày, dữ liệu cho Trợ lý, backoff. Không I/O, không Electron.
  */
 import type { Occurrence } from "./ical";
+import type { CalItemExtra } from "./calendar-types";
 import { findMeetingLink, type MeetingLink, type MeetingService } from "./meeting-link";
 
 const MIN = 60_000;
@@ -18,7 +19,7 @@ export const REMIND_GRACE_MS = 10 * MIN;
 export const URGENT_MIN = 2;
 
 /** Một lần xuất hiện đã rút gọn: dữ liệu duy nhất rời khỏi bộ parser. */
-export interface CalItem {
+export interface CalItem extends CalItemExtra {
   /** `${calId}|${uid}|${start}` — đổi giờ thì đổi khóa. */
   key: string;
   calId: string;
