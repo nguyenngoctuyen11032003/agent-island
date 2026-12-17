@@ -38,6 +38,7 @@
 @keyframes ob-enter { from { opacity: 0; transform: translateY(var(--ai-sp-2)); } to { opacity: 1; transform: none; } }
 .ob-h1 { margin: 0 0 var(--ai-sp-3); font-family: var(--ai-font-display); font-size: calc(var(--ai-fs-display) * var(--ai-text-scale)); line-height: var(--ai-lh-tight); font-weight: var(--ai-fw-semibold); overflow-wrap: anywhere; }
 .ob-h1:focus { outline: none; } .ob-h1:focus-visible { outline: var(--ai-focus-width) solid var(--ai-focus); }
+.ob-h2, .ob-h3 { text-transform: none; letter-spacing: normal; }
 .ob-h2 { margin: 0 0 var(--ai-sp-2); font-size: var(--ob-fs-title); font-weight: var(--ai-fw-semibold); }
 .ob-h3 { margin: 0; flex: 1 1 auto; min-width: 0; font-size: var(--ob-fs-title); font-weight: var(--ai-fw-semibold); overflow-wrap: anywhere; }
 .ob-stack { display: flex; flex-direction: column; gap: var(--ai-sp-4); }
@@ -106,6 +107,9 @@
 .ob-nav-end { display: flex; align-items: center; gap: var(--ai-sp-2); flex-wrap: wrap; margin-inline-start: auto; }
 .ob-hint { margin: 0 auto; color: var(--ai-fg-faint); font-size: var(--ob-fs-small); }
 .ob-foot .ob-in:has(.ob-msg) { display: flex; }
+
+/* Cửa sổ thấp (hoặc chữ phóng to): bớt dòng gợi ý ở chân trang để nhường chỗ cho nội dung. */
+@media (max-height: 48rem) { .ob-hint { display: none; } .ob-head { padding-block: var(--ai-sp-2); } .ob-foot { padding-block: var(--ai-sp-2); } }
 
 /* ---- giảm chuyển động, tương phản cao ---- */
 @media (prefers-reduced-motion: reduce) {
