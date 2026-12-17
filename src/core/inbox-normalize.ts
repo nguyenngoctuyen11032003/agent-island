@@ -7,9 +7,10 @@ import { detectOtp, fold } from "./notif-rules";
 import { redact, shorten } from "./redact";
 import { CHANNEL_RANK } from "./inbox-types";
 import type {
-  CaptureChannel, ConversationKind, DeepLink, InboxItem, InboxKind, ItemState, Priority, RawInboxItem, Sensitivity,
+  CaptureChannel, ConversationKind, DeepLink, InboxItem, InboxKind, ItemState, RawInboxItem, Sensitivity,
 } from "./inbox-types";
 import { DEFAULT_INBOX_SETTINGS } from "./inbox-ipc";
+import type { Priority } from "./activity";
 
 export const PREVIEW_MAX = 200;
 export const TITLE_MAX = 120;
