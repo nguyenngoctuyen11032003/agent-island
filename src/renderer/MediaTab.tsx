@@ -1,5 +1,14 @@
 import { useRef, useState, type CSSProperties } from "react";
+import { cacheKey } from "../core/lyrics-lrc";
+import type { LyricsSourceInfo, MediaStateExt } from "../core/ent-types";
 import { useArtColor } from "./art";
+import { artTheme } from "./ent/contrast";
+import { mediaM5, sendMediaCmd } from "./ent/client";
+import { useMasterPeak, useReducedMotion, useEntSettings } from "./ent/hooks";
+import { useTe } from "./ent/i18n";
+import { controlsFor, sessionChips } from "./ent/media-model";
+import { LyricsOffsetRow, LyricsSourcesList, PeakWave, SessionSwitcher } from "./ent/MediaParts";
+import { sanitizeSources } from "./ent/sanitize";
 import { useT } from "./i18n";
 import { Icon } from "./icons";
 import { Wave } from "./Wave";
@@ -7,7 +16,8 @@ import { Wave } from "./Wave";
 /** Kiểu đồng hồ trình phát: 0:02, 17:52, 1:02:03. */
 const clock = (sec: number) => { const s = Math.max(0, Math.floor(sec)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = String(s % 60).padStart(2, "0"); return h ? `${h}:${String(m).padStart(2, "0")}:${r}` : `${m}:${r}`; };
 
-export interface MediaState { app: string; title: string; artist: string; status: string; pos: number; dur: number; at: number; art?: string }
+/** Trạng thái media (host.dataOf("media")). Các trường của MediaStateExt (M5) đều tùy chọn: thiếu = module cũ, giao diện như trước. */
+export interface MediaState extends MediaStateExt { app: string; title: string; artist: string; status: string; pos: number; dur: number; at: number; art?: string }
 
 /** Ảnh bìa: ảnh thật nếu trình phát cung cấp; không có thì chữ cái đầu trên nền gradient. */
 export function Cover({ m, size, radius }: { m: Pick<MediaState, "title" | "art">; size: number; radius: number }) {
@@ -28,12 +38,35 @@ const Skip = ({ back }: { back?: boolean }) => (
 /** Ghi đè tạm thời phía giao diện (phản hồi ngay khi bấm), hết hiệu lực khi trình phát gửi trạng thái mới hoặc sau 3 s. */
 interface Optimistic { playing?: boolean; pos?: number; setAt: number; baseAt: number }
 
-/** Thẻ nhạc kiểu iPhone: ảnh bìa, tên bài, sóng âm theo màu ảnh, thanh tua kéo được, lùi/tới 10 giây, nút phản hồi tức thì. */
-export function MediaCard({ m, now }: { m: MediaState; now: number }) {
+/** Cài đặt/nguồn tùy chọn cho MediaCard (test hoặc người tích hợp đã có sẵn). Không truyền thì thẻ tự đọc cài đặt "ent" một lần. */
+export interface MediaCardEnt {
+  tint?: boolean;
+  visualizer?: boolean;
+  /** Lệch lời theo bài (ms), khóa = cacheKey(title, artist, dur). */
+  offsets?: Record<string, number>;
+  /** Danh sách nguồn lời; null = đang tải. Không truyền thì tải khi mở mục "Lời bài hát". */
+  sources?: LyricsSourceInfo[] | null;
+}
+
+/**
+ * Thẻ nhạc kiểu iPhone: ảnh bìa, tên bài, sóng âm theo màu ảnh, thanh tua kéo được, lùi/tới 10 giây, nút phản hồi tức thì.
+ * M5: chỉ hiện nút trình phát hỗ trợ (`caps`), chuyển phiên khi có nhiều phiên, màu theo bìa luôn đạt WCAG AA,
+ * chỉnh lệch lời ±0,5 s và danh sách nguồn lời.
+ */
+export function MediaCard({ m, now, ent }: { m: MediaState; now: number; ent?: MediaCardEnt }) {
   const t = useT();
-  const col = useArtColor(m.art);
+  const { t: te } = useTe();
+  const cfg = useEntSettings(!ent).settings.media;
+  const tint = ent?.tint ?? cfg.tintFromCover;
+  const visualizer = ent?.visualizer ?? cfg.visualizer;
+  const artCol = useArtColor(m.art);
+  const col = tint ? artCol : null;
+  const theme = col ? artTheme(col) : null;
   const [opt, setOpt] = useState<Optimistic | null>(null);
   const [scrub, setScrub] = useState<number | null>(null);
+  const [selFailed, setSelFailed] = useState(false);
+  const [offLocal, setOffLocal] = useState<Record<string, number>>({});
+  const [srcLoaded, setSrcLoaded] = useState<{ list: LyricsSourceInfo[] | null; failed: boolean }>({ list: null, failed: false });
   const trackRef = useRef<HTMLDivElement>(null);
   // Trình phát đã gửi trạng thái mới (m.at đổi) hoặc quá 3 s: bỏ ghi đè.
   const live = opt && opt.baseAt === m.at && Date.now() - opt.setAt < 3000 ? opt : null;
@@ -43,48 +76,85 @@ export function MediaCard({ m, now }: { m: MediaState; now: number }) {
   const pos = Math.max(0, Math.min(m.dur || Infinity, basePos + (playing ? (Math.max(now, Date.now()) - baseAt) / 1000 : 0)));
   const shown = scrub ?? pos;
   const pct = m.dur ? Math.min(100, (shown / m.dur) * 100) : 0;
+  const ctl = controlsFor(m.caps, playing, m.dur > 0);
+  const chips = sessionChips(m.sessions, m.id);
+  const reduced = useReducedMotion();
+  const peak = useMasterPeak({ enabled: visualizer && playing, expanded: true });
+
   const cmd = (c: "toggle" | "next" | "prev") => () => {
     if (c === "toggle") setOpt({ playing: !playing, pos, setAt: Date.now(), baseAt: m.at });
-    void window.island.invoke("media:cmd", c);
+    sendMediaCmd(c);
   };
   const seekTo = (sec: number) => {
+    if (!ctl.seek) return;
     const v = Math.max(0, Math.min(m.dur ? m.dur - 0.5 : sec, sec));
     setOpt({ playing, pos: v, setAt: Date.now(), baseAt: m.at });
     void window.island.invoke("media:seek", v);
   };
   const secAt = (clientX: number) => { const r = trackRef.current!.getBoundingClientRect(); return Math.max(0, Math.min(1, (clientX - r.left) / r.width)) * m.dur; };
-  const vars = col ? { ["--art" as string]: col.accent, ["--art-deep" as string]: col.deep, ["--art-glow" as string]: col.glow } : {};
+  const select = (id: string | null) => {
+    setSelFailed(false);
+    void Promise.resolve().then(() => mediaM5.select(id)).then((ok) => { if (!ok) setSelFailed(true); }, () => setSelFailed(true));
+  };
+
+  const trackId = cacheKey(m.title, m.artist, m.dur);
+  const offset = offLocal[trackId] ?? (ent?.offsets ?? cfg.lyricsOffsets)[trackId] ?? 0;
+  const setOffset = (ms: number) => {
+    const prev = offset;
+    setOffLocal((o) => ({ ...o, [trackId]: ms }));
+    void Promise.resolve().then(() => mediaM5.lyricsOffset(trackId, ms)).then((ok) => { if (!ok) setOffLocal((o) => ({ ...o, [trackId]: prev })); }, () => setOffLocal((o) => ({ ...o, [trackId]: prev })));
+  };
+  const loadSources = () => {
+    if (ent?.sources !== undefined || srcLoaded.list) return;
+    setSrcLoaded({ list: null, failed: false });
+    void Promise.resolve().then(() => mediaM5.lyricsSources()).then((l) => setSrcLoaded({ list: sanitizeSources(l), failed: false }), () => setSrcLoaded({ list: null, failed: true }));
+  };
+  const sources = ent?.sources !== undefined ? ent.sources : srcLoaded.list;
+
+  const vars: Record<string, string> = col ? { "--art": col.accent, "--art-deep": col.deep, "--art-glow": col.glow } : {};
+  if (theme) { vars["--ent-txt"] = theme.text; vars["--ent-sub"] = theme.sub; vars["--ent-bar"] = theme.bar; vars["--ent-track"] = theme.track; vars["--ent-on-bar"] = theme.onBar; }
+  const barLabel = t("seek");
   return (
-    <section className={`card media-card ${col ? "tinted" : ""}`} style={vars}>
+    <section className={`card media-card ent-mc ${col ? "tinted" : ""}`} style={vars as CSSProperties}>
       <div className="media-top">
         <Cover m={m} size={58} radius={14} />
         <div className="grow">
           <div className="title big sens">{m.title}</div>
           <div className="sub sens">{m.artist && <span className="artist">{m.artist}</span>}<span className="app-tag" title={m.app}>{m.app}</span></div>
         </div>
-        <Wave active={playing} bars={5} size={22} color={col ? "var(--art)" : "var(--accent)"} />
+        {visualizer ? <PeakWave peak={peak} reduced={reduced || !playing} /> : <Wave active={playing} bars={5} size={22} color={col ? "var(--ent-bar, var(--art))" : "var(--accent)"} />}
       </div>
+      <SessionSwitcher chips={chips} pinned={m.pinned === true} failed={selFailed} onSelect={select} />
       {m.dur > 0 && (
         <div className="seek-row">
           <span className="mono">{clock(shown)}</span>
-          <div ref={trackRef} className={`seek scrub ${scrub !== null ? "active" : ""}`} role="slider" tabIndex={0} aria-label={t("seek")} aria-valuemin={0} aria-valuemax={Math.round(m.dur)} aria-valuenow={Math.round(shown)}
-            onPointerDown={(e) => { e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId); setScrub(secAt(e.clientX)); }}
-            onPointerMove={(e) => { if (scrub !== null) setScrub(secAt(e.clientX)); }}
-            onPointerUp={(e) => { if (scrub === null) return; const v = secAt(e.clientX); setScrub(null); seekTo(v); }}
-            onPointerCancel={() => setScrub(null)}
-            onKeyDown={(e) => { if (e.key === "ArrowRight") seekTo(pos + 5); if (e.key === "ArrowLeft") seekTo(pos - 5); }}>
-            <i style={{ width: `${pct}%` }} /><b style={{ left: `${pct}%` }} />
-          </div>
+          {ctl.seek ? (
+            <div ref={trackRef} className={`seek scrub ${scrub !== null ? "active" : ""}`} role="slider" tabIndex={0} aria-label={barLabel} aria-valuemin={0} aria-valuemax={Math.round(m.dur)} aria-valuenow={Math.round(shown)}
+              onPointerDown={(e) => { e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId); setScrub(secAt(e.clientX)); }}
+              onPointerMove={(e) => { if (scrub !== null) setScrub(secAt(e.clientX)); }}
+              onPointerUp={(e) => { if (scrub === null) return; const v = secAt(e.clientX); setScrub(null); seekTo(v); }}
+              onPointerCancel={() => setScrub(null)}
+              onKeyDown={(e) => { if (e.key === "ArrowRight") seekTo(pos + 5); if (e.key === "ArrowLeft") seekTo(pos - 5); }}>
+              <i style={{ width: `${pct}%` }} /><b style={{ left: `${pct}%` }} />
+            </div>
+          ) : (
+            <div className="seek" role="progressbar" aria-label={barLabel} aria-valuemin={0} aria-valuemax={Math.round(m.dur)} aria-valuenow={Math.round(shown)}><i style={{ width: `${pct}%` }} /></div>
+          )}
           <span className="mono">-{clock(m.dur - shown)}</span>
         </div>
       )}
       <div className="ctrls">
-        {m.dur > 0 ? <button className="ctl sm" onClick={() => seekTo(pos - 10)} aria-label={t("back10")}><Skip back /></button> : <span />}
-        <button className="ctl" onClick={cmd("prev")} aria-label={t("prev")}><Icon name="prev" size={26} /></button>
-        <button className="ctl main" onClick={cmd("toggle")} aria-label={t("play")}><Icon name={playing ? "pause" : "play"} size={30} /></button>
-        <button className="ctl" onClick={cmd("next")} aria-label={t("next")}><Icon name="next" size={26} /></button>
-        {m.dur > 0 ? <button className="ctl sm" onClick={() => seekTo(pos + 10)} aria-label={t("fwd10")}><Skip /></button> : <span />}
+        {ctl.seek ? <button className="ctl sm" onClick={() => seekTo(pos - 10)} aria-label={t("back10")}><Skip back /></button> : <span />}
+        {ctl.prev ? <button className="ctl" onClick={cmd("prev")} aria-label={t("prev")}><Icon name="prev" size={26} /></button> : <span />}
+        {ctl.toggle ? <button className="ctl main" onClick={cmd("toggle")} aria-label={t("play")}><Icon name={playing ? "pause" : "play"} size={30} /></button> : <span />}
+        {ctl.next ? <button className="ctl" onClick={cmd("next")} aria-label={t("next")}><Icon name="next" size={26} /></button> : <span />}
+        {ctl.seek ? <button className="ctl sm" onClick={() => seekTo(pos + 10)} aria-label={t("fwd10")}><Skip /></button> : <span />}
       </div>
+      <details className="ent-mc-more" onToggle={(e) => { if ((e.currentTarget as HTMLDetailsElement).open) loadSources(); }}>
+        <summary>{te("lyricsMore")}</summary>
+        <LyricsOffsetRow valueMs={offset} onChange={setOffset} />
+        <LyricsSourcesList sources={sources} failed={ent?.sources === undefined && srcLoaded.failed} onRetry={() => { setSrcLoaded({ list: null, failed: false }); loadSources(); }} />
+      </details>
     </section>
   );
 }
