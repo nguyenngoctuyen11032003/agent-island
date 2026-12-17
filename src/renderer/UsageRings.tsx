@@ -2,6 +2,9 @@ import { useEffect, useState } from "react";
 import { liveCodexWindows } from "../core/codex-usage";
 import type { UsageInfo, UsageWindow } from "../core/usage";
 import { useT } from "./i18n";
+import { clock } from "./agents/format";
+import { useTe } from "./agents/i18n";
+import { resetText } from "./agents/insight-model";
 import { api, onEvent } from "./ipc-ns";
 
 const label = (m: number) => (m === 300 ? "5h" : m === 10080 ? "7d" : m === 1440 ? "24h" : m >= 43200 ? "30d" : `${Math.round(m / 60)}h`);
@@ -12,15 +15,18 @@ function span(mins: number): string {
   return h >= 48 ? `${Math.round(h / 24)}d` : `${h}h${String(Math.round(mins % 60)).padStart(2, "0")}`;
 }
 
-function Ring({ w, now }: { w: UsageWindow; now: number }) {
+function Ring({ w, now, agent }: { w: UsageWindow; now: number; agent: string }) {
   const t = useT();
+  const { lang, te } = useTe();
   const used = Math.min(100, w.used);
   const R = 11, C = 2 * Math.PI * R;
   const tone = w.used >= 90 ? "hot" : w.used >= 70 ? "warm" : "ok";
   const resetIn = w.resetsAt ? Math.max(0, (w.resetsAt * 1000 - now) / 60_000) : undefined;
-  const tip = [`${label(w.minutes)}: ${Math.round(w.used)}%`, resetIn !== undefined ? `${t("resetsIn")} ${span(resetIn)}` : "", w.fullIn !== undefined ? `${t("fullIn")} ~${span(w.fullIn)}` : ""].filter(Boolean).join(" · ");
+  const at = w.resetsAt ? resetText(w.resetsAt, now, lang) : "";
+  const tip = [`${label(w.minutes)}: ${Math.round(w.used)}%`, resetIn !== undefined ? `${t("resetsIn")} ${span(resetIn)} (${at})` : "", w.fullIn !== undefined ? `${t("fullIn")} ~${span(w.fullIn)}` : ""].filter(Boolean).join(" · ");
+  const aria = [te("usageRingAria", { agent: AGENT_LABEL[agent] ?? agent, win: label(w.minutes), pct: Math.round(w.used) }), resetIn !== undefined ? `${t("resetsIn")} ${span(resetIn)} (${at})` : "", w.fullIn !== undefined ? `${t("fullIn")} ~${span(w.fullIn)}` : ""].filter(Boolean).join(", ");
   return (
-    <div className={`ring ${tone}`} title={tip}>
+    <div className={`ring ${tone}`} title={tip} role="img" aria-label={aria}>
       <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden>
         <circle cx="14" cy="14" r={R} className="ring-bg" />
         <circle cx="14" cy="14" r={R} className="ring-fg" strokeDasharray={C} strokeDashoffset={C * (1 - used / 100)} transform="rotate(-90 14 14)" />
@@ -61,6 +67,7 @@ function useCodexUsage(): UsageInfo | null {
 /** Giới hạn dùng của gói (5 giờ, tuần) cho Claude và Codex. Số cũ hơn 15 phút được đánh dấu mờ. Không có số thì không hiện gì. */
 export function UsageRings({ usage, now }: { usage: UsageInfo[]; now: number }) {
   const t = useT();
+  const { lang, te } = useTe();
   const codex = useCodexUsage();
   const rows = usage.slice();
   if (codex && !rows.some((u) => u.agent === "codex")) {
@@ -72,9 +79,10 @@ export function UsageRings({ usage, now }: { usage: UsageInfo[]; now: number }) 
   return (
     <div className="usage">
       {rows.map((u) => (
-        <div key={u.agent} className={`usage-row ${now - u.updated > 15 * 60_000 ? "stale" : ""}`} title={now - u.updated > 15 * 60_000 ? t("usageStale") : undefined}>
+        <div key={u.agent} className={`usage-row ${now - u.updated > 15 * 60_000 ? "stale" : ""}`}
+          title={[te(u.agent === "codex" ? "usageSrcTranscript" : "usageSrcStatusline"), te("usageUpdated", { time: clock(u.updated, lang) }), now - u.updated > 15 * 60_000 ? t("usageStale") : ""].filter(Boolean).join(" · ")}>
           <span className="usage-agent">{AGENT_LABEL[u.agent] ?? u.agent}</span>
-          {u.windows.map((w) => <Ring key={w.minutes} w={w} now={now} />)}
+          {u.windows.map((w) => <Ring key={w.minutes} w={w} now={now} agent={u.agent} />)}
         </div>
       ))}
     </div>
