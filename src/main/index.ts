@@ -43,6 +43,7 @@ import { endDeadCodexSessions, enrich } from "./app/enrich";
 import { registerCoreIpc } from "./app/ipc-core";
 import { registerAssistantIpc } from "./app/ipc-assistant";
 import { registerSettingsIpc } from "./app/ipc-settings";
+import { registerLauncherIpc } from "./app/ipc-launcher";
 import { registerShelfIpc } from "./app/ipc-shelf";
 import { startPerfReport } from "./app/perf";
 import { createPointerWatch } from "./app/pointer-watch";
@@ -243,6 +244,7 @@ async function boot() {
   registerAssistantIpc();
   registerSettingsIpc();
   registerShelfIpc();
+  registerLauncherIpc();
   ctx.featureStatus = await registerFeatures(FEATURES, {
     ipc: ipcMain, settings: () => ctx.settings, host: mods.host, log,
     onSettings: (cb) => { settingsListeners.add(cb); return () => { settingsListeners.delete(cb); }; },

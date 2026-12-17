@@ -17,6 +17,14 @@ import * as place from "./place";
 import * as perm from "./perm";
 import * as profile from "./profile";
 import * as providers from "./providers";
+import * as lncF from "./lnc";
+import * as focusF from "./focus";
+import * as taskF from "./task";
+import * as rmdF from "./rmd";
+import * as noteF from "./note";
+import * as clipF from "./clip";
+import * as shfF from "./shf";
+import * as qtF from "./qt";
 import * as release from "./release";
 import * as remote from "./remote";
 
@@ -45,4 +53,12 @@ export const FEATURES: readonly FeatureDef[] = [
   { id: "cfg", prefixes: ["cfg:"], register: cfg.register }, // M7
   { id: "pair", prefixes: ["pair:"], register: pair.register }, // M7
   { id: "onb", prefixes: ["onb:"], register: onb.register }, // M7
+  { id: "lnc", prefixes: ["lnc:"], register: lncF.register }, // M8
+  { id: "focus", prefixes: ["focus:"], register: focusF.register }, // M8
+  { id: "task", prefixes: ["task:"], register: taskF.register }, // M8
+  { id: "rmd", prefixes: ["rmd:"], register: rmdF.register }, // M8
+  { id: "note", prefixes: ["note:"], register: noteF.register }, // M8
+  { id: "clip", prefixes: ["clip:"], register: clipF.register }, // M8
+  { id: "shf", prefixes: ["shf:"], register: shfF.register }, // M8
+  { id: "qt", prefixes: ["qt:"], register: qtF.register }, // M8
 ];
