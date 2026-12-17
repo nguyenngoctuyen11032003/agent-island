@@ -172,6 +172,7 @@ describe("2. sau ghép: khóa riêng từng thiết bị; TLS có ghim; không H
       s.on("error", (e) => resolve("error:" + (e as NodeJS.ErrnoException).code));
       setTimeout(() => { s.destroy(); resolve("timeout"); }, 3000).unref();
     });
+    // Trên Node 24 + Windows kết quả thật là "error:ERR_SSL_TLSV1_ALERT_PROTOCOL_VERSION" (máy chủ từ chối); "local-refused" chỉ khi OpenSSL cục bộ không đưa TLS 1.1 ra.
     expect(old.startsWith("connected")).toBe(false);
   });
 
