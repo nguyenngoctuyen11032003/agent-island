@@ -9,7 +9,7 @@ import { ageOf, isSensitive, isValidPluginName, losesWrite, parseHosts, permKey,
 const K = (s: string) => s as TlKey;
 
 /** Hộp kiểm quyền: mỗi quyền một hộp RIÊNG (không có "chọn tất cả"); quyền nhạy cảm gắn nhãn Nhạy cảm. */
-export function PermissionBoxes({ t, value, onChange, legend, disabled }: { t: Tl; value: readonly LaPermission[]; onChange(next: LaPermission[]): void; legend: string; disabled?: boolean }) {
+function PermissionBoxes({ t, value, onChange, legend, disabled }: { t: Tl; value: readonly LaPermission[]; onChange(next: LaPermission[]): void; legend: string; disabled?: boolean }) {
   return (
     <fieldset className="lva-perms" disabled={disabled}>
       <legend className="lva-legend">{legend}</legend>

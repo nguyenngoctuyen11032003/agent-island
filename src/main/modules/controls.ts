@@ -148,7 +148,7 @@ function unsupportedAdapter(): ControlsAdapter {
   };
 }
 
-export function createControlsAdapter(env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): ControlsAdapter {
+function createControlsAdapter(env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): ControlsAdapter {
   if (env.AGENT_ISLAND_MOCK_CONTROLS === "1") return createMockAdapter({ latencyMs: 150 });
   return platform === "win32" ? createWindowsControlsAdapter() : unsupportedAdapter();
 }

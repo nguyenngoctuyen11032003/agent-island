@@ -44,7 +44,7 @@ function RowImpl({ row, index, selected, enterLabel, altLabel, onPick, onHover }
     </div>
   );
 }
-export const LncRow = memo(RowImpl, rowPropsEqual);
+const LncRow = memo(RowImpl, rowPropsEqual);
 
 // ───────────────────────── Danh sách theo nhóm ─────────────────────────
 export interface ResultListProps {

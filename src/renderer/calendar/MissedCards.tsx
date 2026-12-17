@@ -5,7 +5,7 @@ import { Icon } from "../icons";
 import { useTc, type Tc } from "./i18n";
 import type { MissedMeeting } from "../../core/calendar-types";
 
-export function agoText(t: Tc, min: number): string {
+function agoText(t: Tc, min: number): string {
   const a = agoParts(min);
   if (a.unit === "now") return t("agoNow");
   if (a.unit === "min") return t("agoMin", { n: a.m });

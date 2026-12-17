@@ -20,7 +20,7 @@ export interface LogViewProps {
   onRetry(): void;
 }
 
-export function ResultPill({ t, result }: { t: Tp; result: DecisionResult }) {
+function ResultPill({ t, result }: { t: Tp; result: DecisionResult }) {
   return <span className={`perm-res perm-res-${resultTone(result)}`}>{t(RESULT_KEY[result])}</span>;
 }
 
