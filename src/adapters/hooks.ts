@@ -162,10 +162,10 @@ export function normalizeHook(env: HookEnvelope, opts: NormalizeOptions = { stor
       ev.message = shorten(str(p.last_assistant_message), 60) || undefined;
       break;
     case "StopFailure":
-      ev.message = `Lỗi: ${str(p.reason) ?? str(p.error) ?? "không rõ"}`;
+      ev.message = `Lỗi: ${shorten(str(p.reason) ?? str(p.error), 200) || "không rõ"}`;
       break;
     case "SessionStart":
-      ev.message = str(p.source);
+      ev.message = shorten(str(p.source), 60) || undefined;
       break;
   }
   // Subagent: agent_id trên các hook khác cũng đánh dấu bên trong subagent.

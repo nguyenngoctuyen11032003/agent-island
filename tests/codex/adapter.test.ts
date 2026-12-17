@@ -110,3 +110,17 @@ describe("duyệt quyền Codex", () => {
     expect(sanitizeCodexDecision(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", decision: { behavior: "allow" } } }))).toBe("");
   });
 });
+
+describe("codex: bí mật không lọt ra UI", () => {
+  const PEM = "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7\nVJTUt9Us8cKjMzEfYyjiWA4R4/M2bS1GB4t7NXp98C3SC6dVMvDuictGeurT8jNb\n-----END PRIVATE KEY-----";
+  it("apply_patch thêm file khóa PEM: diff che cả khối", () => {
+    const patch = ["*** Begin Patch", "*** Add File: C:\\k\\id.pem", ...PEM.split("\n").map((l) => "+" + l), "*** End Patch"].join("\n");
+    const x = codexPermissionExtras({ tool_name: "apply_patch", tool_input: { command: ["apply_patch", patch] } });
+    expect(JSON.stringify(x)).not.toContain("VJTUt9Us8cKjMzEf");
+    expect(JSON.stringify(x)).not.toContain("MIIEvQIBADANBgkq");
+  });
+  it("shell có mật khẩu dạng curl -u: detail bị che", () => {
+    const x = codexPermissionExtras({ tool_name: "shell", tool_input: { command: ["bash", "-lc", "curl -u admin:S3cr3tPass https://x"] } });
+    expect(JSON.stringify(x)).not.toContain("S3cr3tPass");
+  });
+});

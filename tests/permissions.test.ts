@@ -73,3 +73,125 @@ describe("PermissionBroker với Codex", () => {
     expect(b.decide(d.id, "allow", { always: true })).toBe(false);
   });
 });
+
+describe("PermissionBroker: trả lời trùng và race", () => {
+  const bash = { tool_name: "Bash", tool_input: { command: "npm test" } };
+
+  it("ID duy nhất, tăng dần qua nhiều phiên và cùng phiên", () => {
+    const b = new PermissionBroker();
+    const ids = ["a", "a", "b", "b", "c"].map((s) => b.add(s, bash, fakeRes() as never).id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids).toEqual([...ids].sort((x, y) => x - y));
+    expect(b.list().map((p) => p.id)).toEqual(ids);
+  });
+
+  it("quyết định một yêu cầu không ảnh hưởng yêu cầu khác (kể cả cùng phiên)", () => {
+    const b = new PermissionBroker();
+    const rs = [fakeRes(), fakeRes(), fakeRes()];
+    const qs = rs.map((r) => b.add("same", bash, r as never));
+    expect(b.decide(qs[1]!.id, "deny")).toBe(true);
+    expect(rs[0]!.body).toBeUndefined();
+    expect(rs[2]!.body).toBeUndefined();
+    expect(JSON.parse(rs[1]!.body!).hookSpecificOutput.decision.behavior).toBe("deny");
+    expect(b.list().map((p) => p.id)).toEqual([qs[0]!.id, qs[2]!.id]);
+    expect(b.decide(qs[2]!.id, "allow")).toBe(true);
+    expect(JSON.parse(rs[2]!.body!).hookSpecificOutput.decision.behavior).toBe("allow");
+    expect(rs[0]!.body).toBeUndefined();
+  });
+
+  it("decide hai lần cùng id: chỉ lần đầu thắng, lần hai trả false và KHÔNG ghi thêm lên response", () => {
+    const b = new PermissionBroker();
+    let writes = 0; let ends = 0;
+    const res = fakeRes();
+    const wh = res.writeHead; const en = res.end;
+    res.writeHead = (c) => { writes++; wh(c); };
+    res.end = (x) => { ends++; en(x); };
+    const q = b.add("s", bash, res as never);
+    expect(b.decide(q.id, "allow")).toBe(true);
+    const first = res.body;
+    expect(b.decide(q.id, "deny")).toBe(false);
+    expect(b.decide(q.id, "allow")).toBe(false);
+    expect(b.decide(q.id, "terminal")).toBe(false);
+    expect({ writes, ends, body: res.body }).toEqual({ writes: 1, ends: 1, body: first });
+    expect(JSON.parse(res.body!).hookSpecificOutput.decision.behavior).toBe("allow");
+  });
+
+  it("island và điện thoại trả lời cùng lúc: ai trước thắng, nơi còn lại nhận false", () => {
+    const b = new PermissionBroker();
+    const res = fakeRes();
+    const q = b.add("s", bash, res as never);
+    const phone = (id: number) => b.decide(id, "allow");
+    const island = (id: number) => b.decide(id, "deny");
+    expect([phone(q.id), island(q.id)]).toEqual([true, false]);
+    expect(JSON.parse(res.body!).hookSpecificOutput.decision.behavior).toBe("allow");
+  });
+
+  it("race: 'close' (hook bị hủy) tới trước decide → decide trả false, không ghi gì", () => {
+    const b = new PermissionBroker();
+    const res = fakeRes();
+    const q = b.add("s", bash, res as never);
+    res.emit("close");
+    expect(b.decide(q.id, "allow")).toBe(false);
+    expect(res.body).toBeUndefined();
+    expect(res.status).toBeUndefined();
+  });
+
+  it("race: decide trước rồi 'close' sau → close không phát onChange lần nữa, không lỗi", () => {
+    const b = new PermissionBroker();
+    let changes = 0;
+    const res = fakeRes();
+    const q = b.add("s", bash, res as never);
+    b.onChange = () => { changes++; };
+    b.decide(q.id, "allow");
+    const afterDecide = changes;
+    res.emit("close");
+    expect(changes).toBe(afterDecide);
+    expect(b.list()).toHaveLength(0);
+  });
+
+  it("kết nối đã bị hủy nhưng sự kiện 'close' chưa tới: decide trả false (không báo thành công giả) và dọn yêu cầu", () => {
+    const b = new PermissionBroker();
+    const res = Object.assign(fakeRes(), { destroyed: false });
+    const q = b.add("s", bash, res as never);
+    res.destroyed = true; // socket đã chết, 'close' sẽ phát sau (nextTick)
+    expect(b.decide(q.id, "allow")).toBe(false);
+    expect(res.body).toBeUndefined();
+    expect(b.list()).toHaveLength(0);
+  });
+
+  it("ghi lên response ném lỗi → decide trả false, không làm sập, yêu cầu được dọn", () => {
+    const b = new PermissionBroker();
+    const res = fakeRes();
+    res.end = () => { throw new Error("write after end"); };
+    const q = b.add("s", bash, res as never);
+    expect(() => b.decide(q.id, "allow")).not.toThrow();
+    expect(b.list()).toHaveLength(0);
+  });
+
+  it("thêm yêu cầu khi kết nối đã đóng: không giữ yêu cầu 'ma' trong danh sách", () => {
+    const b = new PermissionBroker();
+    const res = Object.assign(fakeRes(), { destroyed: true });
+    b.add("s", bash, res as never);
+    expect(b.list()).toHaveLength(0);
+  });
+
+  it("releaseAll trả về terminal cho tất cả và không ghi hai lần", () => {
+    const b = new PermissionBroker();
+    const rs = [fakeRes(), fakeRes()];
+    rs.forEach((r) => b.add("s", bash, r as never));
+    b.releaseAll();
+    b.releaseAll();
+    expect(rs.map((r) => r.body)).toEqual(["{}", "{}"]);
+    expect(b.list()).toHaveLength(0);
+  });
+
+  it("decision không hợp lệ từ renderer bị từ chối và yêu cầu vẫn còn", () => {
+    const b = new PermissionBroker();
+    const res = fakeRes();
+    const q = b.add("s", bash, res as never);
+    expect(b.decide(q.id, "yes" as never)).toBe(false);
+    expect(b.decide(NaN, "allow")).toBe(false);
+    expect(b.list()).toHaveLength(1);
+    expect(res.body).toBeUndefined();
+  });
+});

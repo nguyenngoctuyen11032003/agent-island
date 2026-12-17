@@ -36,6 +36,10 @@ export interface ResLike {
   writeHead(status: number, headers?: Record<string, string>): unknown;
   end(body?: string): unknown;
   on(ev: "close", fn: () => void): unknown;
+  /** Trạng thái kết nối của response gốc (nếu có): PermissionBroker dùng để biết hook đã bỏ đi chưa. */
+  readonly destroyed?: boolean;
+  readonly writableEnded?: boolean;
+  readonly socket?: { destroyed?: boolean } | null;
 }
 
 /**
@@ -53,6 +57,10 @@ export function codexResponse<T extends ResLike>(res: T): T {
       return wrap;
     },
     on: (ev: "close", fn: () => void) => { res.on(ev, fn); return wrap; },
+    // Getter: trạng thái phải đọc mới mỗi lần (kết nối có thể chết sau khi bọc).
+    get destroyed() { return res.destroyed; },
+    get writableEnded() { return res.writableEnded; },
+    get socket() { return res.socket; },
   };
   return wrap as T;
 }

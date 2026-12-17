@@ -4,7 +4,7 @@ Bản phát hành do workflow `.github/workflows/release.yml` tạo khi đẩy t
 
 ## Chuẩn bị một lần
 
-1. **Khóa ký `latest.json`** (khuyến nghị, không bắt buộc):
+1. **Khóa ký `latest.json`** (khuyến nghị, không bắt buộc; hướng dẫn từng bước, xoay khóa khi lộ: [`SIGNING.md`](SIGNING.md)):
    ```bash
    node scripts/gen-update-key.mjs ~/agent-island-update.pem
    ```
@@ -33,7 +33,7 @@ Bản phát hành do workflow `.github/workflows/release.yml` tạo khi đẩy t
    - kiểm tag, version và ghi chú;
    - chạy typecheck và test;
    - build NSIS;
-   - tạo `.exe.sha256` và `latest.json` (ký Ed25519 nếu có khóa);
+   - tạo `.exe.sha256` và `latest.json` (ký Ed25519 nếu có khóa), rồi chạy `release-check.mjs --manifest`: đã điền `UPDATE_PUBLIC_KEY` mà thiếu/sai chữ ký thì dừng;
    - tạo GitHub Release. Tag có hậu tố như `-beta.1` được đánh dấu pre-release.
 8. Tải trình cài từ Release về một máy sạch, so SHA-256, rồi cài thử (xem "Kiểm tra sau phát hành").
 

@@ -101,6 +101,13 @@ describe("sanitizeDecision của hook trùng khớp bản TS", () => {
     JSON.stringify({ hookSpecificOutput: { hookEventName: "PermissionRequest", decision: { behavior: "deny" } } }),
     JSON.stringify({ hookSpecificOutput: { hookEventName: "PermissionRequest", decision: { behavior: "deny", message: "x" } } }),
     JSON.stringify({ hookSpecificOutput: { hookEventName: "PermissionRequest", decision: { behavior: "ask" } } }),
+    JSON.stringify({ hookSpecificOutput: { hookEventName: "PermissionRequest", decision: { behavior: "deny", message: "dòng 1\n\n  dòng 2\t\tx" } } }),
+    JSON.stringify({ hookSpecificOutput: { hookEventName: "PermissionRequest", decision: { behavior: "deny", message: "x".repeat(500) } } }),
+    JSON.stringify({ hookSpecificOutput: { hookEventName: "PermissionRequest", decision: { behavior: "deny", message: "   " } } }),
+    JSON.stringify({ hookSpecificOutput: { hookEventName: "PermissionRequest", decision: { behavior: "deny", message: 42 } } }),
+    JSON.stringify({ hookSpecificOutput: { hookEventName: "PermissionRequest", decision: { behavior: "allow", message: "bỏ qua" } } }),
+    JSON.stringify({ hookSpecificOutput: { hookEventName: "PermissionRequest" } }),
+    JSON.stringify([]), "null", "",
     "{}", "rác",
   ])("%s", (raw) => expect(hookMod.sanitizeDecision(raw)).toBe(sanitizeCodexDecision(raw)));
 });
