@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { addHooks, hookCommand, isInstalled, PERMISSION_EVENT } from "../../src/cli/hooks-config";
 import { addCodexHooks, codexHookCommand } from "../../src/cli/codex-hooks-config";
-import { checkHooks, repairHook, type HookPaths } from "../../src/main/hooks-repair/check";
+import { checkHooks, repairHook, targetRecognizable, type HookPaths } from "../../src/main/hooks-repair/check";
 import { createDeclineStore, runHookCheck, type FlowDeps } from "../../src/main/hooks-repair/flow";
 import type { HookCheck } from "../../src/main/hooks-repair/check";
 import type { HookDrift, RepairChoice } from "../../src/core/startup-hooks";
@@ -179,5 +179,19 @@ describe("kiểm hook khi khởi động: HỎI trước khi ghi", () => {
     expect(createDeclineStore(file).has("codex", "abcd1234")).toBe(false);
     writeFileSync(file, "{hỏng"); rmSync(file + ".bak", { force: true });
     expect(createDeclineStore(file).has("claude", "abcd1234")).toBe(false);   // hỏng → coi như chưa từ chối, không ném
+  });
+
+  it("hook.js đích có đường dẫn KHÔNG chứa 'agent-island' (thư mục dữ liệu tùy chỉnh): không tự sửa vì mục ghi ra sẽ không còn nhận diện/gỡ được", async () => {
+    seedOld();
+    const odd: HookPaths = { ...paths, hookTarget: join(root, "du-lieu", "hook.js") };
+    expect(targetRecognizable(odd.hookTarget)).toBe(false);
+    expect(checkHooks(odd).every((c) => !!c.error && !c.drift)).toBe(true);
+    const c0 = readFileSync(paths.claudeSettings, "utf8");
+    const f = flow("update", { paths: odd });
+    const out = await runHookCheck(f.deps);
+    expect(out.map((o) => o.action)).toEqual(["unreadable", "unreadable"]);
+    expect(f.asked).toEqual([]);
+    expect(readFileSync(paths.claudeSettings, "utf8")).toBe(c0);
+    expect(repairHook("claude", odd, { withPermission: true }, { copyHook: () => {}, hasNode: () => true })).toEqual({ ok: false, error: "hook-target-not-recognizable" });
   });
 });

@@ -31,9 +31,19 @@ export interface CheckDeps {
   scriptExists?: (p: string) => boolean;
 }
 
+/**
+ * Mục của Agent Island được nhận diện bằng chuỗi MARK trong lệnh hook (cả khi gỡ hook). Nếu hook.js đích có đường dẫn không chứa MARK
+ * (AGENT_ISLAND_HOME tùy chỉnh, chỉ dùng khi thử), hook ghi ra sẽ không còn được nhận diện/gỡ được → không tự sửa, chỉ báo.
+ */
+export const targetRecognizable = (hookTarget: string): boolean => hookTarget.toLowerCase().includes(CLAUDE_MARK);
+
 export function checkHooks(p: HookPaths, d: CheckDeps = {}): HookCheck[] {
   const scriptExists = d.scriptExists ?? ((x: string) => existsSync(x));
   const out: HookCheck[] = [];
+  if (!targetRecognizable(p.hookTarget)) {
+    const error = `đường dẫn hook.js không chứa "${CLAUDE_MARK}" (thư mục dữ liệu tùy chỉnh): không tự sửa hook`;
+    return [{ agent: "claude", file: p.claudeSettings, error }, { agent: "codex", file: p.codexHooks, error }];
+  }
   try {
     const { data } = readSettings(p.claudeSettings);
     const cmd = hookCommand(p.hookTarget);
@@ -56,6 +66,7 @@ export interface RepairDeps {
 
 /** Sửa hook của MỘT agent theo trạng thái lệch đã phát hiện (giữ nguyên việc có hook xin quyền hay không). Không ném. */
 export function repairHook(agent: HookAgent, p: HookPaths, drift: Pick<HookDrift, "withPermission">, d: RepairDeps): RepairResult {
+  if (!targetRecognizable(p.hookTarget)) return { ok: false, error: "hook-target-not-recognizable" };
   try {
     d.copyHook();
     if (agent === "claude") {
