@@ -138,3 +138,89 @@ export function describeProviderSafety(id: ProviderId, opts: { web?: boolean; ar
       : `Codex chạy -s read-only, approval_policy="never" (lệnh cần quyền ghi bị chặn, không hỏi), không nạp cấu hình/plugin/hook/MCP của bạn, thư mục trung lập, không lưu phiên.${shell ? " Công cụ shell còn bật: có thể ĐỌC tệp trên máy." : " Công cụ shell đã tắt: mô hình chỉ trả lời văn bản."}${webOn ? " Tra web đang bật: truy vấn có thể mang thông tin ra ngoài." : ""}`,
   };
 }
+
+/* ======================================================================================================================
+ * CHẾ ĐỘ LÀM VIỆC (agent mode) — bảng cờ RIÊNG, tách hẳn đường chat ở trên (đường chat KHÔNG đổi, tests/providers/safety.test.ts giữ nguyên).
+ * Chế độ làm việc CHO PHÉP công cụ ghi/chạy lệnh (đó là mục đích của nó) nhưng không bao giờ cho phép bỏ qua duyệt quyền:
+ * mọi cờ bỏ-qua-quyền/nới sandbox vẫn bị cấm; token/khóa không được lên dòng lệnh. Dùng để kiểm lại đối số TRƯỚC KHI spawn (phòng thủ nhiều lớp).
+ * ==================================================================================================================== */
+
+/** Cờ cấm tuyệt đối trong chế độ làm việc (Claude + Codex). */
+const AGENT_FORBIDDEN = new Set([
+  "--dangerously-skip-permissions", "--allow-dangerously-skip-permissions", "--dangerously-bypass-approvals-and-sandbox", "--dangerously-bypass-hook-trust",
+  "--yolo", "--full-auto", "--approve-for-me", "--add-dir", "--plugin-dir", "--plugin-url", "--worktree", "-w", "--agents", "--settings", "--chrome",
+  "--cloud", "--bg", "--background", "--remote-control", "--betas", "--permission-prompts", "--allow-account-switch", "--teleport", "--tmux",
+]);
+const AGENT_VALUE_FLAGS = new Set(["--model", "-m", "--effort", "--output-format", "--input-format", "--append-system-prompt", "--system-prompt", "--permission-prompt-tool", "--permission-mode", "--setting-sources", "--mcp-config", "-C", "--cd", "--color", "--disable", "--enable", "--allowedTools", "--allowed-tools", "-c", "--config", "-s", "--sandbox"]);
+/** Khóa -c của Codex mà chế độ làm việc được đặt. */
+const AGENT_CODEX_KEYS: Array<[RegExp, (v: string) => boolean]> = [
+  [/^approval_policy$/, (v) => v === "never"],
+  [/^model_reasoning_effort$/, (v) => /^[a-z]{2,12}$/.test(v)],
+  [/^mcp_servers\.agent-island-cu\.(command|args|env_vars)$/, () => true],
+];
+/** Công cụ được cho phép trước (--allowedTools): chỉ MCP điều khiển máy của app, KHÔNG BAO GIỜ Bash/Edit/Write. */
+const CU_ALLOW = /^mcp__agent-island-cu(__[a-z_]+)?$/;
+/** Chuỗi trông như khóa/token trên dòng lệnh (kể cả trong JSON cấu hình MCP). */
+const SECRET_ARG = /sk-ant-[A-Za-z0-9_-]{8,}|sk-[A-Za-z0-9]{20,}|Bearer\s+[A-Za-z0-9._-]{12,}|(?<![A-Za-z0-9])[A-Fa-f0-9]{40,}(?![A-Za-z0-9])/;
+
+/**
+ * Lý do một danh sách đối số của CHẾ ĐỘ LÀM VIỆC nới quyền (rỗng = chấp nhận được).
+ * `provider` quyết định bảng cờ: claude (stream-json hai chiều, duyệt qua `--permission-prompt-tool stdio`) hoặc codex (`exec --json`).
+ */
+export function agentUnsafeReasons(provider: ProviderId, args: readonly string[]): string[] {
+  const out: string[] = [];
+  let sawPrompt = false, sawApproval = false;
+  let sandboxOk = provider === "claude";
+  for (let i = 0; i < args.length; i++) {
+    const raw = args[i]!;
+    const eq = raw.startsWith("--") ? raw.indexOf("=") : -1;
+    const flag = eq > 0 ? raw.slice(0, eq) : raw;
+    const hasNext = eq <= 0 && i + 1 < args.length;
+    const val = eq > 0 ? raw.slice(eq + 1) : args[i + 1];
+    if (AGENT_FORBIDDEN.has(flag)) { out.push(`cờ bị cấm ${flag}`); if (hasNext && AGENT_VALUE_FLAGS.has(flag)) i++; continue; }
+    if (flag === "--permission-mode") {
+      // Chỉ acceptEdits (hoặc mặc định/manual). bypassPermissions/auto/dontAsk/plan bị chặn: auto/dontAsk tự quyết thay người dùng.
+      if (val !== "acceptEdits" && val !== "default" && val !== "manual") out.push(`--permission-mode ${val ?? ""}`);
+      if (hasNext) i++;
+    } else if (flag === "--permission-prompt-tool") {
+      if (val !== "stdio") out.push(`--permission-prompt-tool ${val ?? ""} (chỉ stdio)`); else sawPrompt = true;
+      if (hasNext) i++;
+    } else if (flag === "-s" || flag === "--sandbox") {
+      if (val !== "read-only" && val !== "workspace-write") out.push(`sandbox ${val ?? ""} (chỉ read-only/workspace-write)`); else sandboxOk = true;
+      if (hasNext) i++;
+    } else if (flag === "--allowedTools" || flag === "--allowed-tools") {
+      for (const x of list(val)) if (!CU_ALLOW.test(x)) out.push(`--allowedTools ${x} (chỉ công cụ điều khiển máy của app)`);
+      if (hasNext) i++;
+    } else if (flag === "--tools") {
+      out.push("--tools (chế độ làm việc dùng bộ công cụ mặc định của Claude Code)");
+      if (hasNext) i++;
+    } else if (flag === "--mcp-config") {
+      try {
+        const j = JSON.parse(val ?? "") as { mcpServers?: Record<string, unknown> };
+        const names = Object.keys(j.mcpServers ?? {});
+        if (names.length === 0 || names.some((n) => n !== "agent-island-cu")) out.push(`--mcp-config chứa máy chủ lạ (${names.join(",")})`);
+      } catch { out.push("--mcp-config không phải JSON do app dựng"); }
+      if (hasNext) i++;
+    } else if (flag === "-c" || flag === "--config") {
+      const kv = unq(val ?? "");
+      const j = kv.indexOf("=");
+      const key = j < 0 ? kv : kv.slice(0, j).trim();
+      const v = j < 0 ? "" : unq(kv.slice(j + 1).trim());
+      const rule = AGENT_CODEX_KEYS.find(([re]) => re.test(key));
+      if (!rule) out.push(`-c ${key} (khóa cấu hình không nằm trong danh sách cho phép)`);
+      else if (!rule[1](v)) out.push(`-c ${key}=${v}`);
+      else if (key === "approval_policy") sawApproval = true;
+      if (hasNext) i++;
+    } else if (/^--(?:disable|enable)$/.test(flag)) {
+      if (flag === "--enable" && val === "computer_use") out.push("--enable computer_use");
+      if (hasNext) i++;
+    } else if (AGENT_VALUE_FLAGS.has(flag) && hasNext) i++;
+  }
+  if (provider === "claude" && !sawPrompt) out.push("thiếu --permission-prompt-tool stdio (duyệt quyền phải đi qua app)");
+  if (provider === "codex" && !sawApproval) out.push('thiếu -c approval_policy="never"');
+  if (provider === "codex" && !sandboxOk) out.push("thiếu -s read-only|workspace-write");
+  // Lời nhắc hệ thống dài và cấu hình MCP (đã kiểm riêng) không phải nơi chứa khóa: quét phần còn lại + cả hai.
+  const flat = args.filter((_, i) => !(i > 0 && args[i - 1] === "--append-system-prompt"));
+  if (flat.some((a) => SECRET_ARG.test(a))) out.push("có chuỗi giống khóa/token trên dòng lệnh");
+  return out;
+}
