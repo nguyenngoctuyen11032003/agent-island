@@ -6,7 +6,6 @@
     "src/renderer/settings-tabs/agents.tsx": 2,
     "src/renderer/settings-tabs/assistant.tsx": 2,
     "src/renderer/settings-tabs/calendar.tsx": 2,
-    "src/renderer/settings-tabs/codex.tsx": 2,
     "src/renderer/settings-tabs/controls.tsx": 2,
     "src/renderer/settings-tabs/ent.tsx": 2,
     "src/renderer/settings-tabs/inbox.tsx": 2,

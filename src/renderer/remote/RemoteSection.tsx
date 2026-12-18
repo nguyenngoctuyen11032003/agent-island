@@ -103,7 +103,6 @@ function NewEnv({ t, busy, error, onCreate }: { t: Tr; busy: boolean; error: str
   const [label, setLabel] = useState("");
   return (
     <form className="rmt-new" onSubmit={(e) => { e.preventDefault(); if (!busy) void onCreate(kind, label); }}>
-      <h4>{t("newTitle")}</h4>
       <div className="rmt-new-row">
         <label className="rmt-lab">{t("newKind")}
           <select value={kind} onChange={(e) => setKind(e.target.value as RemoteKind)}>
@@ -144,7 +143,7 @@ function WslInfo({ t, st }: { t: Tr; st: RemoteStatus }) {
   );
 }
 
-/** Phần giao diện thuần (test bằng react-dom/server). */
+/** Phần giao diện thuần (test bằng react-dom/server). Bốn Group chuẩn của trang Cài đặt: bật/chế độ, trình nghe, danh sách, thêm mới. */
 export function RemoteSectionView(p: RemoteSectionViewProps) {
   const t = useMemo(() => makeTr(p.lang), [p.lang]);
   const { ui } = p;
@@ -165,30 +164,36 @@ export function RemoteSectionView(p: RemoteSectionViewProps) {
           <p className="rmt-hint" id="rmt-title">{t("intro")}</p>
           {ui.load === "loading" && <div className="rmt-state"><Skeleton rows={3} label={t("loading")} /></div>}
           {ui.load === "error" && <div className="rmt-state"><ErrorState title={t("loadError")} fix={t("loadErrorFix")} retryLabel={t("retry")} onRetry={p.onRefresh} /></div>}
-          {ui.status && (
-            <>
-              <WslInfo t={t} st={ui.status} />
-              <h4>{t("listenerTitle")}</h4>
-              <p className="rmt-hint" role="status">{listenerText(t, ui.status.listener)}</p>
-              {ui.status.firewallCommand && ui.status.listener.state === "listening" && (
-                <div className="rmt-field">
-                  <label htmlFor="rmt-fw">{t("firewallTitle")}</label>
-                  <p className="rmt-hint">{t("firewallHint")}</p>
-                  <input id="rmt-fw" className="rmt-mono" readOnly value={ui.status.firewallCommand} onFocus={(e) => e.currentTarget.select()} />
-                </div>
-              )}
-            </>
-          )}
+          {ui.status && <WslInfo t={t} st={ui.status} />}
+        </div>
+      </Group>
+      {ui.status && (
+        <Group title={t("listenerTitle")}>
+          <div className="rmt-body">
+            <p className="rmt-hint" role="status">{listenerText(t, ui.status.listener)}</p>
+            {ui.status.firewallCommand && ui.status.listener.state === "listening" && (
+              <div className="rmt-field">
+                <label htmlFor="rmt-fw">{t("firewallTitle")}</label>
+                <p className="rmt-hint">{t("firewallHint")}</p>
+                <input id="rmt-fw" className="rmt-mono" readOnly value={ui.status.firewallCommand} onFocus={(e) => e.currentTarget.select()} />
+              </div>
+            )}
+          </div>
+        </Group>
+      )}
+      <Group title={t("envsTitle")}>
+        <div className="rmt-body">
           {ui.created && <SecretPanel lang={p.lang} secret={ui.created} onCopy={p.onCopy} onClose={p.onDismissCreated} />}
-          <h4>{t("envsTitle")}</h4>
           {ui.envs.length === 0 ? <div className="rmt-state"><EmptyState icon="link" title={t("envsEmpty")} hint={t("envsEmptyHint")} /></div> : (
             <ul className="rmt-list" aria-label={t("envsTitle")}>
               {ui.envs.map((e) => <EnvRow key={e.id} env={e} t={t} now={p.now} onRevoke={p.onRevoke} />)}
             </ul>
           )}
-          <NewEnv t={t} busy={ui.busy} error={ui.createError} onCreate={p.onCreate} />
           <p className="rmt-hint">{t("privacyNote")}</p>
         </div>
+      </Group>
+      <Group title={t("newTitle")}>
+        <div className="rmt-body"><NewEnv t={t} busy={ui.busy} error={ui.createError} onCreate={p.onCreate} /></div>
       </Group>
     </div>
   );

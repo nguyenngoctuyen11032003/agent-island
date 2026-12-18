@@ -79,6 +79,7 @@ export function CodexSettings({ settings, t, lang, setFeature, setMsg }: Setting
   if (!st) return <div className="inline" role="status" aria-busy="true" style={{ justifyContent: "flex-start", padding: "var(--ai-sp-3)" }}><span className="spin" aria-hidden="true" />{t("codex.loading")}</div>;
 
   const noCodex = !st.dirExists && !st.cliVersion;
+  const approveOn = settings.approveFromIsland === true; // theo cài đặt hiện tại (st chỉ nạp lúc mở trang nên có thể cũ)
   const h = st.hooks;
   const run = async (kind: "install" | "uninstall") => {
     setBusy(kind);
@@ -117,8 +118,8 @@ export function CodexSettings({ settings, t, lang, setFeature, setMsg }: Setting
         <Row title={t("codex.permissions")} desc={t("codex.permissionsDesc")}>
           <Toggle on={prefs.permissions} onChange={(v) => void setFeature("codex", { permissions: v })} label={t("codex.permissions")} />
         </Row>
-        <Row title={t("codex.approveRow")} desc={st.approveFromIsland ? t("codex.approveOn") : t("codex.approveOff")}>
-          {st.approveFromIsland ? <Mark ok>{t("codex.stOn")}</Mark> : <button onClick={() => goSec("chung")}>{t("codex.openGeneral")}</button>}
+        <Row title={t("codex.approveRow")} desc={approveOn ? t("codex.approveOn") : t("codex.approveOff")}>
+          {approveOn ? <Mark ok>{t("codex.stOn")}</Mark> : <button onClick={() => goSec("chung")}>{t("codex.openGeneral")}</button>}
         </Row>
       </Group>
 
