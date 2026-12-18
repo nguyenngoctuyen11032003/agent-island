@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { readJsonSafe, writeJsonAtomic } from "./safe-fs";
+import { readJsonSafe, writeJsonAtomic, type FileCodec } from "./safe-fs";
+import { dataCodec } from "./secure/data-codec";
 import type { IslandAction } from "../core/actions";
 import type { ProviderId } from "../core/provider-types";
 
@@ -31,23 +32,30 @@ const MAX_THINKING = 24_000;
 export class ChatStore {
   private convs = new Map<string, Conversation>();
   private timer?: NodeJS.Timeout;
+  /** Chưa nạp xong thì KHÔNG được ghi (kẻo đè tệp thật bằng danh sách trống). */
+  private loaded = false;
 
-  constructor(private file: string | null = null, private writeDelayMs = 400) { this.load(); }
+  /** `deferLoad`: bản chạy thật nạp sau khi khóa dữ liệu mở xong (`boot()` gọi `load()`); mặc định nạp ngay như cũ. */
+  constructor(private file: string | null = null, private writeDelayMs = 400, private codec: FileCodec = dataCodec, deferLoad = false) { if (!deferLoad) this.load(); else this.loaded = !file; }
 
-  private load() {
-    if (!this.file) return;
+  load() {
+    if (!this.file) { this.loaded = true; return; }
+    this.loaded = true;
     // M11: file hỏng/cụt → tự khôi phục từ chat.json.bak (báo qua safe-fs); chưa có file → bắt đầu trống; không bao giờ làm sập app.
-    const arr = readJsonSafe<Conversation[]>(this.file, { label: "chat", shape: (v) => (Array.isArray(v) ? (v as Conversation[]) : undefined) }).value;
+    const r = readJsonSafe<Conversation[]>(this.file, { label: "chat", codec: this.codec, shape: (v) => (Array.isArray(v) ? (v as Conversation[]) : undefined) });
+    const arr = r.value;
     if (!arr) return;
     try { for (const c of arr) if (c && typeof c.id === "string" && Array.isArray(c.messages)) this.convs.set(c.id, migrate(c)); } catch { /* phần tử lạ: giữ những gì đã nạp */ }
+    // Tệp chữ thường cũ → ghi lại ngay dạng mã hóa (.bak chữ thường được giữ một lần).
+    if (r.reencode) this.flush();
   }
 
   /** Ghi tạm rồi đổi tên: tắt máy giữa chừng không làm hỏng file cũ. */
   flush() {
     clearTimeout(this.timer);
-    if (!this.file) return;
+    if (!this.file || !this.loaded) return;
     // Ghi hay (mỗi ~400 ms khi đang stream): chỉ xoay .bak tối đa 1 lần/2 phút.
-    try { writeJsonAtomic(this.file, [...this.convs.values()], { backup: { minIntervalMs: 120_000 } }); } catch { /* đĩa lỗi: bỏ qua */ }
+    try { writeJsonAtomic(this.file, [...this.convs.values()], { backup: { minIntervalMs: 120_000 }, codec: this.codec }); } catch { /* đĩa lỗi: bỏ qua */ }
   }
 
   private dirty() { clearTimeout(this.timer); this.timer = setTimeout(() => this.flush(), this.writeDelayMs); }

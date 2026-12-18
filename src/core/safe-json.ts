@@ -16,7 +16,8 @@
  *     KHÔNG ghi đè file chính.
  */
 
-export type ParseFailKind = "empty" | "truncated" | "syntax" | "shape" | "too-large" | "unreadable";
+/** `undecryptable`: tệp mang tiền tố mã hóa nghỉ (AIENC1:) nhưng không giải mã được (khác tài khoản Windows, khóa mất, hỏng, hoặc DPAPI không khả dụng). */
+export type ParseFailKind = "empty" | "truncated" | "syntax" | "shape" | "too-large" | "unreadable" | "undecryptable";
 export type AttemptState = "ok" | "missing" | ParseFailKind;
 
 export type ParseResult<T> =
@@ -90,7 +91,7 @@ export interface Decision {
   problem?: ParseFailKind;
 }
 
-const BAD: ReadonlySet<AttemptState> = new Set<AttemptState>(["empty", "truncated", "syntax", "shape", "too-large"]);
+const BAD: ReadonlySet<AttemptState> = new Set<AttemptState>(["empty", "truncated", "syntax", "shape", "too-large", "undecryptable"]);
 
 export function decideSource(a: Attempts): Decision {
   const m = a.main.state;
@@ -105,8 +106,8 @@ export function decideSource(a: Attempts): Decision {
 
 // ---- thông báo -------------------------------------------------------------------------------------------------------
 
-const PROBLEM_VI: Record<ParseFailKind, string> = { empty: "rỗng", truncated: "bị cắt cụt", syntax: "sai cú pháp", shape: "sai cấu trúc", "too-large": "quá lớn", unreadable: "đang bị khóa" };
-const PROBLEM_EN: Record<ParseFailKind, string> = { empty: "empty", truncated: "truncated", syntax: "malformed", shape: "unexpected structure", "too-large": "too large", unreadable: "locked" };
+const PROBLEM_VI: Record<ParseFailKind, string> = { empty: "rỗng", truncated: "bị cắt cụt", syntax: "sai cú pháp", shape: "sai cấu trúc", "too-large": "quá lớn", unreadable: "đang bị khóa", undecryptable: "không giải mã được (khác tài khoản Windows?)" };
+const PROBLEM_EN: Record<ParseFailKind, string> = { empty: "empty", truncated: "truncated", syntax: "malformed", shape: "unexpected structure", "too-large": "too large", unreadable: "locked", undecryptable: "undecryptable (different Windows account?)" };
 
 export interface RecoveryLike { kind: "restored" | "lost"; label: string; from?: "tmp" | "bak"; problem: ParseFailKind }
 

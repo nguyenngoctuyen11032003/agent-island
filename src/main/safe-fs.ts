@@ -10,6 +10,10 @@
  * bản khôi phục thành file chính, và BÁO qua callback + bộ nghe toàn cục (`onRecovery`) — "đã khôi phục từ bản sao lưu" hoặc "mất, bắt đầu trống".
  * File chính KHÔNG tồn tại = cài mới/đặt lại: không sống lại từ .bak. File bị khóa lúc đọc (không phải hỏng) KHÔNG bị cách ly hay ghi đè.
  * Định dạng dữ liệu lưu không đổi: chỉ thêm file `.bak` (và `.corrupt…` khi có sự cố) cạnh file chính.
+ *
+ * MÃ HÓA NGHỈ (tùy chọn, `codec`): kho dữ liệu người dùng (phiên, hội thoại) truyền `FileCodec` để ghi `AIENC1:<base64>` thay vì JSON chữ thường.
+ * ĐỌC luôn nhận cả hai dạng (tệp cũ chữ thường đọc được; kết quả đặt `reencode` để kho ghi lại dạng mã hóa ngay). Tệp có tiền tố mã hóa mà giải mã
+ * hỏng = `undecryptable`: KHÔNG bị ghi đè hay xóa — chép/đổi tên thành `<file>.unreadable-<ts>`, dùng `.bak` nếu giải mã được, không thì bắt đầu trống.
  */
 import * as nodeFs from "node:fs";
 import { basename, dirname } from "node:path";
@@ -36,6 +40,18 @@ export function durableWriteFileSync(path: string, data: string | Buffer, opts: 
     nodeFs.writeFileSync(fd, data);
     try { nodeFs.fsyncSync(fd); } catch { /* một số hệ tệp không hỗ trợ fsync: bỏ qua, đổi tên vẫn nguyên tử */ }
   } finally { nodeFs.closeSync(fd); }
+}
+
+/** Mã hóa nghỉ cho tệp văn bản (hiện thực: `secure/vault.ts`). Đồng bộ: khóa dữ liệu đã được mở sẵn lúc khởi động. */
+export interface FileCodec {
+  /** Có đang mã hóa khi ghi không (false: DPAPI không khả dụng → ghi chữ thường như cũ). */
+  active(): boolean;
+  /** `raw` có tiền tố mã hóa không. */
+  isEncoded(raw: string): boolean;
+  /** Mã hóa văn bản (không đổi nếu `!active()`). */
+  encode(text: string): string;
+  /** Giải mã; ném lỗi nếu hỏng/sai khóa/không khả dụng. */
+  decode(raw: string): string;
 }
 
 export const nodeOps: SafeFsOps = {
@@ -109,6 +125,8 @@ export interface WriteOptions {
   sleep?: (ms: number) => void;
   /** Đường dẫn file tạm (mặc định `<file>.tmp`). */
   tmpPath?: string;
+  /** Mã hóa nghỉ cho `writeJsonAtomic` và cho kiểm tra .bak mặc định. */
+  codec?: FileCodec;
 }
 
 const lastBackup = new Map<string, number>();
@@ -132,7 +150,13 @@ function rotateBackup(ops: SafeFsOps, target: string, o: WriteOptions, now: numb
     let text: string | undefined;
     if (typeof o.existingCheck === "function") { if (!o.existingCheck(target)) return; }
     else if (o.existingCheck === "nonempty") { if (!ops.statSync || ops.statSync(target).size <= 0) return; }
-    else { text = ops.readFileSync(target, "utf8"); if (!parseJsonText(text).ok) return; }
+    else {
+      text = ops.readFileSync(target, "utf8");
+      // Tệp chính đã mã hóa: chỉ xoay khi giải mã được và JSON hợp lệ; .bak giữ nguyên dạng mã hóa (chép thô, không bao giờ ghi bản rõ).
+      let plain = text;
+      if (o.codec?.isEncoded(text)) { try { plain = o.codec.decode(text); } catch { return; } }
+      if (!parseJsonText(plain).ok) return;
+    }
     if (ops.copyFileSync) ops.copyFileSync(target, bakTmp);
     else if (text !== undefined) ops.writeFileSync(bakTmp, text);
     else return;
@@ -182,7 +206,8 @@ export function writeAtomic(file: string, data: string | Buffer, o: WriteOptions
 export interface JsonWriteOptions extends WriteOptions { space?: number }
 /** `JSON.stringify` rồi `writeAtomic`. Định dạng giữ như người gọi vốn dùng (truyền `space`). */
 export function writeJsonAtomic(file: string, value: unknown, o: JsonWriteOptions = {}): void {
-  writeAtomic(file, JSON.stringify(value, null, o.space), o);
+  const json = JSON.stringify(value, null, o.space);
+  writeAtomic(file, o.codec ? o.codec.encode(json) : json, o);
 }
 
 // ---- đọc có tự sửa -------------------------------------------------------------------------------------------------------
@@ -196,6 +221,8 @@ export interface ReadJsonOptions<T> {
   label?: string;
   fs?: SafeFsOps;
   now?: () => number;
+  /** Mã hóa nghỉ: nhận cả tệp mã hóa lẫn tệp chữ thường cũ. */
+  codec?: FileCodec;
   /** Tên file cách ly cho bản hỏng; `false` = không giữ. Mặc định `<file>.corrupt`. */
   quarantine?: false | ((file: string, now: number) => string);
   /** Ghi lại bản khôi phục thành file chính (mặc định bật). */
@@ -217,11 +244,13 @@ export interface ReadResult<T> {
   fresh: boolean;
   /** File chính bị khóa/không đọc được lúc này (không phải hỏng). */
   unreadable: boolean;
+  /** Có `codec` đang bật mà dữ liệu vừa đọc đến từ văn bản chữ thường (tệp cũ/.bak chữ thường): kho nên ghi lại ngay để chuyển sang dạng mã hóa. */
+  reencode: boolean;
   quarantinedTo?: string;
   event?: RecoveryEvent;
 }
 
-interface Got<T> extends Attempt<T> { raw?: string }
+interface Got<T> extends Attempt<T> { raw?: string; plain?: boolean }
 
 function attempt<T>(ops: SafeFsOps, path: string, o: ReadJsonOptions<T>, retries: number, sleep: (ms: number) => void): Got<T> {
   for (let i = 0; ; i++) {
@@ -229,8 +258,11 @@ function attempt<T>(ops: SafeFsOps, path: string, o: ReadJsonOptions<T>, retries
       if (!ops.existsSync(path)) return { state: "missing" };
       if (o.maxBytes !== undefined && ops.statSync && ops.statSync(path).size > o.maxBytes) return { state: "too-large" };
       const raw = ops.readFileSync(path, "utf8");
-      const r = parseJsonText<T>(raw, o.shape);
-      return r.ok ? { state: "ok", value: r.value, raw } : { state: r.kind };
+      let text = raw;
+      const enc = !!o.codec?.isEncoded(raw);
+      if (enc) { try { text = o.codec!.decode(raw); } catch { return { state: "undecryptable" }; } }
+      const r = parseJsonText<T>(text, o.shape);
+      return r.ok ? { state: "ok", value: r.value, raw, plain: !enc } : { state: r.kind };
     } catch (e) {
       if (errCode(e) === "ENOENT") return { state: "missing" };
       if (i < retries && TRANSIENT.has(errCode(e))) { sleep(20); continue; }
@@ -247,16 +279,17 @@ export function readJsonSafe<T = unknown>(file: string, o: ReadJsonOptions<T> = 
   const retries = o.readRetries ?? 2;
   const sleep = o.sleep ?? sleepSync;
   const main = attempt(ops, target, o, retries, sleep);
-  if (main.state === "ok") return { value: main.value, source: "main", restored: false, lost: false, fresh: false, unreadable: false };
+  if (main.state === "ok") return { value: main.value, source: "main", restored: false, lost: false, fresh: false, unreadable: false, reencode: !!o.codec?.active() && main.plain === true };
   const tmp = main.state === "missing" ? undefined : attempt(ops, `${target}.tmp`, o, 0, sleep);
   const bak = main.state === "missing" ? undefined : attempt(ops, `${target}.bak`, o, 0, sleep);
   const d = decideSource({ main, tmp, bak });
-  const base: ReadResult<T> = { value: undefined, source: "none", restored: false, lost: false, fresh: d.fresh, unreadable: main.state === "unreadable" };
+  const base: ReadResult<T> = { value: undefined, source: "none", restored: false, lost: false, fresh: d.fresh, unreadable: main.state === "unreadable", reencode: false };
   if (d.fresh) return base;
 
   const label = o.label ?? basename(file);
   let quarantinedTo: string | undefined;
-  const qName = o.quarantine === false ? undefined : (o.quarantine ?? ((f: string) => `${f}.corrupt`))(target, now);
+  // Không giải mã được ≠ hỏng: tên riêng `.unreadable-<ts>` để người dùng nhận ra và cứu (đổi tên lại khi đăng nhập đúng tài khoản Windows).
+  const qName = o.quarantine === false ? undefined : main.state === "undecryptable" ? `${target}.unreadable-${now}` : (o.quarantine ?? ((f: string) => `${f}.corrupt`))(target, now);
   const chosen = d.use === "none" ? undefined : d.use === "tmp" ? tmp : bak;
 
   const canRepair = !!chosen && d.repairMain && o.repair !== false && chosen.raw !== undefined;
@@ -276,5 +309,5 @@ export function readJsonSafe<T = unknown>(file: string, o: ReadJsonOptions<T> = 
   if (d.restored) event = { at: now, file: target, label, kind: "restored", from: d.use as "tmp" | "bak", problem, ...(quarantinedTo ? { quarantinedTo } : {}) };
   else if (d.lost) event = { at: now, file: target, label, kind: "lost", problem, ...(quarantinedTo ? { quarantinedTo } : {}) };
   if (event) { emitRecovery(event); try { o.onRecover?.(event); } catch { /* idem */ } }
-  return { ...base, value: chosen?.value, source: d.use, restored: d.restored, lost: d.lost, ...(quarantinedTo ? { quarantinedTo } : {}), ...(event ? { event } : {}) };
+  return { ...base, value: chosen?.value, source: d.use, restored: d.restored, lost: d.lost, reencode: !!o.codec?.active() && !!chosen && chosen.plain === true, ...(quarantinedTo ? { quarantinedTo } : {}), ...(event ? { event } : {}) };
 }

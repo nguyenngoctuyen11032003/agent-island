@@ -62,6 +62,7 @@ export const DATA_RULES: readonly DataRule[] = [
   R("calendar-ical-links", /^calendars\.json$/, "calendar", { secret: true, export: "none", skip: "encrypted" }),
   R("remote-envs", /^remote-envs\.json$/, "secrets", { secret: true, export: "none", skip: "secret" }),
   R("paired-devices", /^paired-devices\.json$/, "secrets", { secret: true, export: "none", skip: "secret" }),
+  R("vault-key", /^vault\.key(?:\.bak)?(?:\.unreadable-\d+)?$/, "secrets", { secret: true, export: "none", skip: "encrypted" }),
   R("tls-key", /^phone-tls-key\.pem$/, "secrets", { secret: true, export: "none", skip: "secret" }),
   R("clip-store", /^clip\.bin$/, "clipboard", { secret: true, export: "none", skip: "encrypted" }),
   R("inbox", /^inbox$/, "inbox", { secret: true, expand: true, export: "none", skip: "encrypted" }),
