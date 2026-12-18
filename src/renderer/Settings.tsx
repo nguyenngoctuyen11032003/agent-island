@@ -11,6 +11,8 @@ import { prettyAccelerator } from "../core/hotkey";
 import { TabsEditor } from "./TabsEditor";
 import { AdvancedCtx, ConfirmButton, Group, Num, Ok, Progress, Row, Slider, TextIn, Toggle } from "./settings-ui";
 import { api } from "./ipc-ns";
+import { shareStructure } from "../core/share-structure";
+import { setVisibleInterval } from "./visible-interval";
 import { syncHtmlLang } from "./html-lang";
 import { SETTINGS_TABS } from "./settings-tabs";
 import { PrivacyCenter } from "./priv";
@@ -132,9 +134,10 @@ export function Settings() {
   const searchRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
-  const load = () => window.island.invoke<Data>("settings:get").then((x) => { setD(x); setLoadErr(""); }, (e: unknown) => setLoadErr(String((e as Error)?.message ?? e)));
+  const load = () => window.island.invoke<Data>("settings:get").then((x) => { setD((prev) => shareStructure(prev, x)); setLoadErr(""); }, (e: unknown) => setLoadErr(String((e as Error)?.message ?? e)));
   useEffect(() => { void window.island.invoke<{ found: boolean; version?: string; path?: string }>("assistant:cli-status").then(setCli); void window.island.invoke("voice:status").then(setVoice); void window.island.invoke("tts:status").then(setTts); return window.island.onVoice((ev) => { if (ev.type === "voice") { setVoice((v) => ({ ...v, ...ev.status })); if (!ev.status.installing) void refreshVoice(); } if (ev.type === "tts") setTts((v) => ({ ...v, ...ev.status })); }); }, []);
-  useEffect(() => { void load(); const i = setInterval(load, 5000); return () => clearInterval(i); }, []);
+  // Hỏi lại cấu hình mỗi 5 s CHỈ khi cửa sổ hiện; bản y hệt giữ nguyên tham chiếu nên không render lại cả trang Cài đặt.
+  useEffect(() => { void load(); return setVisibleInterval(() => void load(), 5000); }, []);
   // Cửa sổ đang mở mà được gọi lại với "#welcome": mở hướng dẫn làm quen.
   useEffect(() => window.island.onRoute((h) => { if (h === "#welcome") setWelcome(true); else if (NAV.some((n) => `#${n.id}` === h)) { setQuery(""); setPage(h.slice(1) as Page); } }), []);
   useEffect(() => { document.body.classList.toggle("glass", !!d?.settings.glass); }, [d?.settings.glass]);

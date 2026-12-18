@@ -379,6 +379,12 @@ body { font-family: var(--ai-font); }
 .pr .cover { box-shadow: 0 0 0 1px color-mix(in srgb, var(--ai-wash) 12%, transparent); font-size: var(--is-fs-11); animation: none; }
 /* Hiệu năng: lớp ánh sáng chỉ chuyển động khi island mở rộng; viên thuốc tĩnh (không vẽ lại liên tục). */
 .stage.glass .island::after { will-change: auto; }
+/* Đang mở/thu (IslandFrame đặt data-flip) và khi đã mở: đưa lớp ánh sáng lên lớp riêng. Bo góc của khung đổi mỗi khung hình nên khung nền vẽ lại mỗi khung;
+   nếu ánh sáng (gradient lớn) nằm chung lớp đó thì bị vẽ lại theo (đo: raster ~1090 -> ~600 ms/giây khi đổi tab). Viền phản quang mờ đi trong lúc chạy
+   (mask-composite vẽ lại mỗi khung) rồi hiện lại khi xong. Viên thuốc nhàn rỗi không giữ lớp thừa. */
+.iv-frame[data-flip] .island::after, .stage.glass .island.expanded::after { will-change: transform; }
+.stage.glass .island::before { transition: opacity .18s var(--ease-out, ease-out); }
+.iv-frame[data-flip] .island::before { opacity: 0; transition-duration: .06s; }
 /* Ánh sáng sau kính để tĩnh: animation trên lớp làm mờ bắt vẽ lại toàn khung mỗi frame (25 fps → 144 fps khi bỏ). */
 
 
