@@ -1,0 +1,233 @@
+import { mkdtempSync, readFileSync, rmSync, existsSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { StreamEvent } from "../../src/core/provider-types";
+import { claudeArgs, claudeLiveArgs, createClaudeProvider } from "../../src/main/providers/claude-cli";
+import { LiveSession, type LiveSpec } from "../../src/main/providers/claude-live";
+import { unsafeReasons } from "../../src/main/providers/safety";
+
+const FAKE = join(__dirname, "fake-live-cli.cjs");
+const dirs: string[] = [];
+const sessions: LiveSession[] = [];
+afterEach(() => { for (const s of sessions.splice(0)) s.close(); for (const d of dirs.splice(0)) { try { rmSync(d, { recursive: true, force: true, maxRetries: 8, retryDelay: 100 }); } catch { /* Windows còn giữ tệp: bỏ qua */ } } });
+const tmp = () => { const d = mkdtempSync(join(tmpdir(), "ai-live-")); dirs.push(d); return d; };
+
+function spec(env: Record<string, string> = {}, over: Partial<LiveSpec> = {}): LiveSpec {
+  return { key: "k", exe: process.execPath, args: [FAKE], cwd: tmp(), env: { ...process.env, AGENT_ISLAND_INTERNAL: "1", ...env }, model: "", ...over };
+}
+const turn = (messages: Array<{ role: "user" | "assistant"; content: string }>, extra: { convId?: string; signal?: AbortSignal; timeoutMs?: number } = {}) => ({
+  convId: extra.convId ?? "c1", messages, fullText: `FULL:${messages.map((m) => m.content).join("|")}`, deltaText: messages.at(-1)!.content,
+  signal: extra.signal ?? new AbortController().signal, timeoutMs: extra.timeoutMs ?? 10_000,
+});
+async function collect(it: AsyncIterable<StreamEvent>): Promise<StreamEvent[]> { const o: StreamEvent[] = []; for await (const e of it) o.push(e); return o; }
+const text = (evs: StreamEvent[]) => evs.filter((e) => e.t === "delta").map((e) => (e as { text: string }).text).join("");
+const lines = (f: string) => (existsSync(f) ? readFileSync(f, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as Record<string, any>) : []);
+const mk = (d?: ConstructorParameters<typeof LiveSession>[0]) => { const s = new LiveSession({ stallMs: 400, drainMs: 1000, ...d }); sessions.push(s); return s; };
+
+describe("claudeLiveArgs: không nới quyền", () => {
+  it("giữ nguyên rào an toàn của claudeArgs, chỉ thêm --input-format stream-json", () => {
+    const a = claudeArgs({ system: "s", web: false });
+    const l = claudeLiveArgs({ system: "s", web: false });
+    expect(l.slice(0, a.length)).toEqual(a);
+    expect(l.slice(a.length)).toEqual(["--input-format", "stream-json"]);
+    expect(unsafeReasons(l)).toEqual([]);
+    expect(l).toContain("--tools"); expect(l[l.indexOf("--tools") + 1]).toBe("");
+    expect(l).toContain("--strict-mcp-config"); expect(l).not.toContain("--mcp-config");
+    expect(l).toContain("--no-session-persistence");
+  });
+  it("bật tra web vẫn chỉ WebSearch/WebFetch; model không nằm trong đối số (đổi tại chỗ)", () => {
+    const l = claudeLiveArgs({ system: "s", web: true, model: "sonnet" });
+    expect(unsafeReasons(l)).toEqual([]);
+    expect(l).not.toContain("--model");
+  });
+});
+
+describe("LiveSession (CLI giả stream-json)", () => {
+  it("nhiều lượt trong MỘT tiến trình: lượt sau chỉ gửi câu mới, ngữ cảnh do CLI giữ", async () => {
+    const log = join(tmp(), "l.ndjson");
+    const s = mk();
+    const sp = spec({ FAKE_LOG: log });
+    const e1 = await collect(s.run(sp, turn([{ role: "user", content: "một" }])));
+    expect(e1[0]).toEqual({ t: "start" });
+    expect(e1.at(-1)).toMatchObject({ t: "done" });
+    expect(text(e1)).toBe("t1w0 t1w1 t1w2 t1w3 ");
+    const e2 = await collect(s.run(sp, turn([{ role: "user", content: "một" }, { role: "assistant", content: "t1w0 t1w1 t1w2 t1w3" }, { role: "user", content: "hai" }])));
+    expect(text(e2)).toBe("t2w0 t2w1 t2w2 t2w3 ");
+    const ls = lines(log);
+    expect(new Set(ls.map((l) => l.pid)).size).toBe(1);
+    expect(ls.filter((l) => l.ev === "start")).toHaveLength(1);
+    const users = ls.filter((l) => l.ev === "user").map((l) => l.content);
+    expect(users).toEqual(["một", "hai"]);
+    expect(ls.find((l) => l.ev === "start")!.internal).toBe("1");
+  });
+
+  it("warm chỉ dựng tiến trình + initialize: KHÔNG gửi lời nhắn nào cho model; lượt đầu dùng lại tiến trình đã warm", async () => {
+    const log = join(tmp(), "l.ndjson");
+    const s = mk();
+    const sp = spec({ FAKE_LOG: log });
+    s.warm(sp);
+    await new Promise((r) => setTimeout(r, 300));
+    expect(lines(log).filter((l) => l.ev === "user")).toHaveLength(0);
+    expect(lines(log).some((l) => l.ev === "control_request" && l.sub === "initialize")).toBe(true);
+    const marks: string[] = [];
+    await collect(s.run(sp, { ...turn([{ role: "user", content: "alo" }]), trace: (n, x) => marks.push(n + (x?.warm ? ":warm" : ":cold")) }));
+    expect(marks).toContain("sent:warm");
+    expect(lines(log).filter((l) => l.ev === "start")).toHaveLength(1);
+  });
+
+  it("lệch ngữ cảnh (hội thoại khác / tạo lại) → dựng lại và gửi cả lịch sử một lần", async () => {
+    const log = join(tmp(), "l.ndjson");
+    const s = mk();
+    const sp = spec({ FAKE_LOG: log });
+    await collect(s.run(sp, turn([{ role: "user", content: "a" }])));
+    // Tạo lại: lịch sử ngắn hơn số tin tiến trình đã nhận.
+    await collect(s.run(sp, turn([{ role: "user", content: "a2" }])));
+    const ls = lines(log);
+    expect(ls.filter((l) => l.ev === "start")).toHaveLength(2);
+    expect(ls.filter((l) => l.ev === "user").map((l) => l.content)).toEqual(["a", "FULL:a2"]);
+    // Hội thoại khác với lịch sử có sẵn: cả lịch sử.
+    await collect(s.run(sp, turn([{ role: "user", content: "x" }, { role: "assistant", content: "y" }, { role: "user", content: "z" }], { convId: "c2" })));
+    expect(lines(log).filter((l) => l.ev === "user").at(-1)!.content).toBe("FULL:x|y|z");
+  });
+
+  it("đổi model tại chỗ bằng set_model (không dựng lại); model lạ → lỗi rõ", async () => {
+    const log = join(tmp(), "l.ndjson");
+    const s = mk();
+    await collect(s.run(spec({ FAKE_LOG: log }, { model: "sonnet" }), turn([{ role: "user", content: "a" }])));
+    const evs = await collect(s.run(spec({ FAKE_LOG: log }, { model: "opus" }), turn([{ role: "user", content: "a" }, { role: "assistant", content: "t1w0 t1w1 t1w2 t1w3" }, { role: "user", content: "b" }])));
+    expect(evs.at(-1)).toMatchObject({ t: "done" });
+    const ls = lines(log);
+    expect(ls.filter((l) => l.ev === "start")).toHaveLength(1);
+    expect(ls.find((l) => l.ev === "start")!.args).toContain("sonnet");
+    expect(ls.some((l) => l.sub === "set_model" && l.model === "opus")).toBe(true);
+    const bad = await collect(s.run(spec({ FAKE_LOG: log }, { model: "bogus" }), turn([{ role: "user", content: "a" }, { role: "assistant", content: "x" }, { role: "user", content: "b" }, { role: "assistant", content: "t2w0 t2w1 t2w2 t2w3" }, { role: "user", content: "c" }])));
+    expect(bad.at(-1)).toMatchObject({ t: "error", code: "failed" });
+  });
+
+  it("hủy giữa chừng (barge-in): phát cancelled NGAY, interrupt đúng cách; lượt kế dùng tiến trình cũ", async () => {
+    const log = join(tmp(), "l.ndjson");
+    const s = mk();
+    const sp = spec({ FAKE_LOG: log, FAKE_WORDS: "20", FAKE_DELAY: "15" });
+    const ctl = new AbortController();
+    const got: StreamEvent[] = [];
+    const t0 = Date.now();
+    let cancelledAt = 0;
+    for await (const e of s.run(sp, turn([{ role: "user", content: "dài" }], { signal: ctl.signal }))) {
+      got.push(e);
+      if (e.t === "delta" && got.filter((x) => x.t === "delta").length === 2) ctl.abort();
+      if (e.t === "error") cancelledAt = Date.now() - t0;
+    }
+    expect(got.at(-1)).toMatchObject({ t: "error", code: "cancelled" });
+    expect(cancelledAt).toBeLessThan(250);
+    const e2 = await collect(s.run(spec({ FAKE_LOG: log, FAKE_WORDS: "3" }), turn([{ role: "user", content: "dài" }, { role: "assistant", content: "t1w0 t1w1" }, { role: "user", content: "tiếp" }])));
+    expect(e2.at(-1)).toMatchObject({ t: "done" });
+    const ls = lines(log);
+    expect(ls.some((l) => l.sub === "interrupt")).toBe(true);
+    expect(new Set(ls.map((l) => l.pid)).size).toBe(1);
+    expect(ls.filter((l) => l.ev === "user").map((l) => l.content).at(-1)).toBe("tiếp");
+  });
+
+  it("tiến trình chết trước khi trả lời → dựng lại và gửi lại MỘT lần (kèm cả lịch sử)", async () => {
+    const log = join(tmp(), "l.ndjson");
+    const flag = join(tmp(), "died");
+    const s = mk();
+    const evs = await collect(s.run(spec({ FAKE_LOG: log, FAKE_DIE_ONCE_FILE: flag }), turn([{ role: "user", content: "ơi" }])));
+    expect(evs.at(-1)).toMatchObject({ t: "done" });
+    expect(text(evs)).toContain("t1w0");
+    const ls = lines(log);
+    expect(ls.filter((l) => l.ev === "start")).toHaveLength(2);
+    expect(ls.filter((l) => l.ev === "user")).toHaveLength(2);
+  });
+
+  it("chết lặp lại → báo lỗi, không thử mãi (đúng 2 lần gửi)", async () => {
+    const log = join(tmp(), "l.ndjson");
+    const s = mk();
+    const evs = await collect(s.run(spec({ FAKE_LOG: log, FAKE_DIE_ON_TURN: "1" }), turn([{ role: "user", content: "ơi" }])));
+    expect(evs.at(-1)).toMatchObject({ t: "error", code: "failed" });
+    expect(lines(log).filter((l) => l.ev === "user")).toHaveLength(2);
+  });
+
+  it("treo (không có dòng nào) → timeout, giết tiến trình; lượt sau chạy tiến trình mới", async () => {
+    const log = join(tmp(), "l.ndjson");
+    const s = mk({ stallMs: 300 });
+    const evs = await collect(s.run(spec({ FAKE_LOG: log, FAKE_HANG_ON_TURN: "1" }), turn([{ role: "user", content: "x" }])));
+    expect(evs.at(-1)).toMatchObject({ t: "error", code: "timeout" });
+    const e2 = await collect(s.run(spec({ FAKE_LOG: log }), turn([{ role: "user", content: "x" }])));
+    expect(e2.at(-1)).toMatchObject({ t: "done" });
+    expect(new Set(lines(log).map((l) => l.pid)).size).toBe(2);
+  });
+
+  it("không chạy được CLI → not_installed", async () => {
+    const s = mk();
+    const evs = await collect(s.run(spec({}, { exe: join(tmp(), "khong-co.exe"), args: [] }), turn([{ role: "user", content: "x" }])));
+    expect(evs.at(-1)).toMatchObject({ t: "error", code: "not_installed" });
+  });
+
+  it("khóa cấu hình undefined (idleMs/stallMs) không ghi đè mặc định → tiến trình KHÔNG bị tắt ngay sau lượt đầu", async () => {
+    const log = join(tmp(), "l.ndjson");
+    const s = mk({ idleMs: undefined, stallMs: undefined, spawn: undefined });
+    const sp = spec({ FAKE_LOG: log });
+    await collect(s.run(sp, turn([{ role: "user", content: "a" }])));
+    await new Promise((r) => setTimeout(r, 150));
+    expect(s.alive).toBe(true);
+    await collect(s.run(sp, turn([{ role: "user", content: "a" }, { role: "assistant", content: "t1w0 t1w1 t1w2 t1w3" }, { role: "user", content: "b" }])));
+    expect(new Set(lines(log).map((l) => l.pid)).size).toBe(1);
+  });
+
+  it("bên nhận thoát vòng lặp ngay khi gặp done (như runProvider): ngữ cảnh vẫn được ghi sổ, lượt sau chỉ gửi câu mới", async () => {
+    const log = join(tmp(), "l.ndjson");
+    const s = mk();
+    const sp = spec({ FAKE_LOG: log });
+    for await (const e of s.run(sp, turn([{ role: "user", content: "a" }]))) if (e.t === "done") break;
+    for await (const e of s.run(sp, turn([{ role: "user", content: "a" }, { role: "assistant", content: "t1w0 t1w1 t1w2 t1w3" }, { role: "user", content: "b" }]))) if (e.t === "done") break;
+    expect(lines(log).filter((l) => l.ev === "user").map((l) => l.content)).toEqual(["a", "b"]);
+    expect(new Set(lines(log).map((l) => l.pid)).size).toBe(1);
+  });
+
+  it("rảnh quá hạn → tự tắt; close() khi đang trả lời thì đợi xong lượt", async () => {
+    const log = join(tmp(), "l.ndjson");
+    const s = mk({ idleMs: 150 });
+    await collect(s.run(spec({ FAKE_LOG: log }), turn([{ role: "user", content: "a" }])));
+    expect(s.alive).toBe(true);
+    await new Promise((r) => setTimeout(r, 500));
+    expect(s.alive).toBe(false);
+    const s2 = mk();
+    const it2 = s2.run(spec({ FAKE_LOG: log, FAKE_WORDS: "6", FAKE_DELAY: "20" }), turn([{ role: "user", content: "b" }]));
+    const out: StreamEvent[] = [];
+    for await (const e of it2) { out.push(e); if (out.length === 2) s2.close(); }
+    expect(out.at(-1)).toMatchObject({ t: "done" });
+    await new Promise((r) => setTimeout(r, 100));
+    expect(s2.alive).toBe(false);
+  });
+});
+
+describe("createClaudeProvider: đường Live", () => {
+  let cwd = "";
+  beforeEach(() => { cwd = tmp(); });
+  const prov = (env: Record<string, string>) => {
+    const bin = { exe: process.execPath, prefixArgs: [FAKE], env };
+    const p = createClaudeProvider({ settings: () => ({ timeoutSec: 20, web: false, claudePath: "", codexPath: "", models: {}, modelOverrides: { claude: [], codex: [] }, customModels: [] } as never), cwd: () => cwd },
+      { find: async () => bin as never, exec: async (_e, a) => (a.includes("--version") ? { code: 0, out: "2.1.348" } : { code: 0, out: '{"loggedIn":true}' }), liveStallMs: 400 });
+    return p;
+  };
+  it("req.live → tiến trình bền vững; không live → vẫn dùng đường cũ (một tiến trình mỗi lượt)", async () => {
+    const log = join(tmp(), "l.ndjson");
+    const p = prov({ FAKE_LOG: log });
+    const ctl = new AbortController();
+    const base = { convId: "c1", model: "", system: "S", signal: ctl.signal };
+    const a = await collect(p.run({ ...base, messages: [{ role: "user", content: "một" }], live: true }));
+    expect(a.at(-1), JSON.stringify(a)).toMatchObject({ t: "done" });
+    const b = await collect(p.run({ ...base, messages: [{ role: "user", content: "một" }, { role: "assistant", content: "t1w0 t1w1 t1w2 t1w3" }, { role: "user", content: "hai" }], live: true }));
+    expect(b.at(-1)).toMatchObject({ t: "done" });
+    expect(new Set(lines(log).map((l) => l.pid)).size).toBe(1);
+    p.endLive?.();
+  });
+  it("CLI không hiểu cờ (thoát ngay) → lượt đó quay về đường cũ thay vì báo lỗi", async () => {
+    const p = prov({ FAKE_STARTUP_EXIT: "2" });
+    const evs = await collect(p.run({ convId: "c", model: "", system: "S", signal: new AbortController().signal, messages: [{ role: "user", content: "x" }], live: true }));
+    // Đường cũ cũng dùng CLI giả này nên cũng lỗi; điều cần kiểm: không treo, lỗi trả về đúng MỘT lần ở cuối.
+    expect(evs.filter((e) => e.t === "error" || e.t === "done")).toHaveLength(1);
+    expect(evs.filter((e) => e.t === "start")).toHaveLength(1);
+  });
+});

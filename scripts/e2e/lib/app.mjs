@@ -131,7 +131,7 @@ export async function startScenario(name, opts = {}) {
   S.skip = (why) => finish({ skipped: why, skipClose: true });
   S.run = async (body) => {
     // Chó canh: kịch bản treo thì vẫn đóng app êm rồi báo lỗi (run.mjs chỉ kill cứng sau khi chó canh đã có cơ hội).
-    const limit = Number(process.env.E2E_TIMEOUT_MS) || opts.timeoutMs || 300_000;
+    const limit = Math.max(Number(process.env.E2E_TIMEOUT_MS) || 0, opts.timeoutMs || 0) || 300_000; // kịch bản dài tự nâng hạn của mình
     const dog = setTimeout(() => { ok("kịch bản xong trong hạn " + limit / 1000 + " s", false, "quá hạn"); void finish(); }, limit);
     dog.unref?.();
     try { await body(S); clearTimeout(dog); await finish(); }

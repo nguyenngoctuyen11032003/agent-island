@@ -4,6 +4,7 @@ import * as agentx from "./agentx";
 import * as calendar from "./calendar";
 import * as codex from "./codex";
 import * as controls from "./controls";
+import * as cuF from "./cu";
 import * as ent from "./ent";
 import * as cfg from "./cfg";
 import * as inbox from "./inbox";
@@ -77,4 +78,5 @@ export const FEATURES: readonly FeatureDef[] = [
   { id: "orb", prefixes: ["orb:"], register: orbF.register }, // ux-smart-ui
   { id: "work", prefixes: ["work:"], register: workF.register }, // h-agent: chế độ làm việc
   { id: "trouble", prefixes: ["trouble:"], register: troubleF.register }, // g12-docs
+  { id: "cu", prefixes: ["cu:"], register: cuF.register }, // h-cu
 ];

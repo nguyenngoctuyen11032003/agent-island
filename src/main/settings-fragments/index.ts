@@ -2,6 +2,7 @@ import assistant from "./assistant";
 import calendar from "./calendar";
 import codex from "./codex";
 import controls from "./controls";
+import cu from "./cu";
 import agents from "./agents";
 import clip from "./clip";
 import ent from "./ent";
@@ -28,7 +29,7 @@ import updates from "./updates";
 import work from "./work";
 
 /** Danh sách mảnh cài đặt. File CHUNG: chỉ Phase 0 / người tích hợp sửa. */
-export const FRAGMENTS: readonly SettingsFragment<object>[] = [assistant, codex, calendar, controls, peeks, notifications, media, updates, inbox, profiles, ent, agents, ui, pairing, lnc, focus, tasks, notes, clip, shelf, quick, la, priv, smart, startup, work];
+export const FRAGMENTS: readonly SettingsFragment<object>[] = [assistant, codex, calendar, controls, peeks, notifications, media, updates, inbox, profiles, ent, agents, ui, pairing, lnc, focus, tasks, notes, clip, shelf, quick, la, priv, smart, startup, cu, work];
 
 export type FeatureSettings = Record<string, object>;
 

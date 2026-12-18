@@ -1,0 +1,208 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { tr } from "./tr";
+import type { CuAuditRecord, CuStatusView, FocusInfo } from "../../src/core/cu";
+import type { CuExecutor, Guard } from "../../src/main/cu/guard";
+import type { HelperClient } from "../../src/main/cu/helper";
+import { createCuService, PROMPT_TIMEOUT_MS, STOPPED_LINGER_MS, type CuService, type CuSettingsView, type ServiceDeps } from "../../src/main/cu/service";
+
+interface World {
+  svc: CuService; calls: string[]; audit: CuAuditRecord[]; emitted: CuStatusView[]; rendered: CuStatusView[]; set: CuSettingsView & { platform: NodeJS.Platform };
+  w: { hotkeyOk: boolean; helperFails: boolean; secure: boolean; user: boolean; helperExit: (() => void) | null; handle: Guard["handle"] | null; power: ((r: "lock" | "suspend" | "shutdown") => void) | null; press: (() => void) | null; focus: FocusInfo | null; execs: string[]; helperClosed: number; serverClosed: number; protect: boolean[] };
+}
+const ts = new Date("2026-12-18T10:00:00Z").getTime();
+
+function world(over: Partial<CuSettingsView & { platform: NodeJS.Platform }> = {}): World {
+  const calls: string[] = []; const audit: CuAuditRecord[] = []; const emitted: CuStatusView[] = []; const rendered: CuStatusView[] = [];
+  const set = { enabled: true, level: "ask-medium" as const, maxMinutes: 30, hotkey: "Ctrl+Alt+Shift+S", maxActionsPerMin: 60, platform: "win32" as NodeJS.Platform, ...over };
+  const w: World["w"] = { hotkeyOk: true, helperFails: false, secure: false, user: false, helperExit: null, handle: null, power: null, press: null, focus: null, execs: [], helperClosed: 0, serverClosed: 0, protect: [] };
+  let n = 0;
+  const helper: HelperClient = {
+    alive: true,
+    call: async (cmd) => (cmd === "desktop" ? { ok: true, secure: w.secure } : { ok: true }),
+    close: () => { w.helperClosed++; },
+    onExit: (cb) => { w.helperExit = cb; },
+  };
+  const executor: CuExecutor = {
+    execute: async (a) => { w.execs.push(a.type); return { text: "ok" }; },
+    focusInfo: async () => w.focus,
+    userState: async () => ({ user: w.user, secure: w.secure }),
+    mark: async () => { calls.push("mark"); },
+    release: async () => { calls.push("release"); },
+    info: () => ({ width: 1430, height: 804 }),
+  };
+  const deps: ServiceDeps = {
+    platform: set.platform, settings: () => set, lang: () => "en", now: () => Date.now(), sleep: async () => undefined, newId: () => `id${++n}`,
+    setTimeout: (f, ms) => setTimeout(f, ms), clearTimeout: (h) => clearTimeout(h), setInterval: (f, ms) => setInterval(f, ms), clearInterval: (h) => clearInterval(h),
+    openHelper: async () => { calls.push("openHelper"); if (w.helperFails) throw new Error("ps missing"); return helper; },
+    makeExecutor: () => executor,
+    startServer: async (handle) => { w.handle = handle; calls.push("server"); return { port: 4321, token: "t".repeat(64), close: async () => { w.serverClosed++; } }; },
+    registerHotkey: (acc, cb) => { calls.push(`hotkey:${acc}`); w.press = cb; return w.hotkeyOk; },
+    unregisterHotkey: (acc) => { calls.push(`unhotkey:${acc}`); },
+    overlay: { render: (s) => rendered.push(s), avoid: () => undefined, dispose: () => undefined },
+    audit: (r) => audit.push(r), onPower: (cb) => { w.power = cb; return () => { w.power = null; }; }, protect: (on) => { w.protect.push(on); }, emit: (s) => emitted.push(s), log: () => undefined,
+  };
+  return { svc: createCuService(deps), calls, audit, emitted, rendered, set, w };
+}
+
+beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(ts); });
+afterEach(() => { vi.useRealTimers(); });
+const tick = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+
+describe("điều kiện bắt đầu: không bao giờ tự bắt đầu, mặc định tắt", () => {
+  it("tạo dịch vụ không chạm gì: không helper, không máy chủ, không phím tắt; canStart theo cài đặt", () => {
+    const x = world(); expect(x.calls).toEqual([]); expect(x.svc.status()).toMatchObject({ supported: true, enabled: true, canStart: true, session: null, prompt: null });
+    expect(world({ enabled: false }).svc.status()).toMatchObject({ canStart: false, blocker: "disabled" });
+    expect(world({ platform: "linux" }).svc.status()).toMatchObject({ supported: false, canStart: false, blocker: "unsupported" });
+  });
+  it("tính năng tắt / không phải Windows → từ chối, không mở gì", async () => {
+    const a = world({ enabled: false }); expect(await a.svc.start()).toMatchObject({ ok: false, reason: "disabled" }); expect(a.calls).toEqual([]);
+    const b = world({ platform: "darwin" }); expect(await b.svc.start()).toMatchObject({ ok: false, reason: "unsupported" }); expect(b.calls).toEqual([]);
+  });
+  it("KHÔNG đăng ký được phím dừng → không bắt đầu, không mở helper/máy chủ", async () => {
+    const x = world(); x.w.hotkeyOk = false;
+    expect(await x.svc.start()).toMatchObject({ ok: false, reason: "hotkey-unavailable" }); expect(x.calls).toEqual(["hotkey:Ctrl+Alt+Shift+S"]); expect(x.svc.status().session).toBeNull();
+  });
+  it("phím dừng cấu hình không hợp lệ/đụng phím hệ thống → không bắt đầu", async () => {
+    const x = world({ hotkey: "Alt+F4" }); expect(await x.svc.start()).toMatchObject({ ok: false, reason: "hotkey-unavailable" }); expect(x.calls).toEqual([]);
+  });
+  it("helper không mở được → hoàn tác: bỏ đăng ký phím, không máy chủ", async () => {
+    const x = world(); x.w.helperFails = true;
+    expect(await x.svc.start()).toMatchObject({ ok: false, reason: "helper-failed" }); expect(x.calls).toContain("unhotkey:Ctrl+Alt+Shift+S"); expect(x.calls).not.toContain("server"); expect(x.svc.status().canStart).toBe(true);
+  });
+  it("đang ở desktop bảo mật → không bắt đầu", async () => {
+    const x = world(); x.w.secure = true; expect(await x.svc.start()).toMatchObject({ ok: false, reason: "secure-desktop" }); expect(x.w.helperClosed).toBe(1); expect(x.calls).toContain("unhotkey:Ctrl+Alt+Shift+S");
+  });
+  it("mức không hợp lệ bị từ chối; không bắt đầu hai phiên", async () => {
+    const x = world(); expect(await x.svc.start({ level: "yolo" })).toMatchObject({ ok: false, reason: "invalid" }); expect(x.calls).toEqual(["hotkey:Ctrl+Alt+Shift+S", "unhotkey:Ctrl+Alt+Shift+S"].slice(0, 0));
+    expect((await x.svc.start()).ok).toBe(true); expect(await x.svc.start()).toMatchObject({ ok: false, reason: "already-running" });
+  });
+});
+
+describe("phiên chạy", () => {
+  it("bắt đầu: armed, có cổng+token, bảo vệ chụp bật, overlay vẽ, nhật ký có sự kiện", async () => {
+    const x = world(); const r = await x.svc.start({ level: "ask-high", minutes: 10 });
+    expect(r.ok).toBe(true); const s = x.svc.status();
+    expect(s.session).toMatchObject({ state: "armed", level: "ask-high", remainingMs: 10 * 60_000, actionCount: 0 }); expect(s.canStart).toBe(false);
+    expect(x.svc.connection()).toEqual({ port: 4321, token: "t".repeat(64) }); expect(x.w.protect).toEqual([true]);
+    expect(x.rendered.at(-1)?.session?.state).toBe("armed"); expect(x.audit.some((a) => a.type === "session" && /Bắt đầu/.test(a.summary))).toBe(true);
+  });
+  it("thời hạn kẹp theo cài đặt (maxMinutes) và trần 120", async () => {
+    const x = world({ maxMinutes: 5 }); await x.svc.start({ minutes: 60 }); expect(x.svc.status().session!.remainingMs).toBe(5 * 60_000);
+  });
+  it("hành động đi qua người gác → running + đếm + nhật ký", async () => {
+    const x = world({ level: "ask-high" }); await x.svc.start({ level: "ask-high" });
+    expect(x.svc.status().session).toMatchObject({ state: "armed", actionCount: 0 });
+    expect(await x.w.handle!(...tr("move", { x: 1, y: 1 }))).toMatchObject({ ok: true });
+    expect(x.svc.status().session).toMatchObject({ state: "running", actionCount: 1 });
+    expect(x.audit.at(-1)).toMatchObject({ type: "move", decision: "auto", ok: true });
+  });
+  it("phím tắt dừng khẩn cấp: dừng ngay, dọn helper/máy chủ/phím/bảo vệ chụp", async () => {
+    const x = world(); await x.svc.start(); x.w.press!();
+    const s = x.svc.status(); expect(s.session?.state).toBe("stopped"); expect(s.session?.stopReason).toBe("hotkey"); expect(s.lastStop?.reason).toBe("hotkey");
+    await tick(5); expect(x.w.helperClosed).toBe(1); expect(x.w.serverClosed).toBe(1); expect(x.calls).toContain("unhotkey:Ctrl+Alt+Shift+S"); expect(x.w.protect).toEqual([true, false]); expect(x.svc.connection()).toBeNull();
+    await tick(STOPPED_LINGER_MS + 10); expect(x.svc.status().session).toBeNull(); expect(x.svc.status().canStart).toBe(true);
+    expect(await x.w.handle!(...tr("screenshot", {}))).toMatchObject({ ok: false });
+  });
+  it("dừng phiên: nhả chuột/phím còn giữ (release) TRƯỚC khi đóng helper; máy chủ nhận info() kích thước ảnh", async () => {
+    const x = world(); await x.svc.start(); x.w.press!(); await tick(10);
+    expect(x.calls).toContain("release"); expect(x.w.helperClosed).toBe(1);
+  });
+  it("hết hạn → tự dừng (expired) và dọn", async () => {
+    const x = world(); await x.svc.start({ minutes: 1 }); await tick(60_000 + 50);
+    expect(x.svc.status().session).toMatchObject({ state: "stopped", stopReason: "expired" }); expect(x.w.helperClosed).toBe(1); expect(x.svc.status().lastStop?.reason).toBe("expired");
+  });
+  it("hết hạn do người gác phát hiện trước vẫn được dọn", async () => {
+    const x = world({ level: "ask-high" }); await x.svc.start({ minutes: 1 }); await tick(60_000);
+    expect(await x.w.handle!(...tr("screenshot", {}))).toMatchObject({ ok: false, code: "expired" }); await tick(20);
+    expect(x.w.helperClosed).toBe(1); expect(x.svc.status().lastStop?.reason).toBe("expired");
+  });
+  it("gia hạn: chỉ khi phiên còn sống, có trần; phiên dừng không hồi sinh", async () => {
+    const x = world(); await x.svc.start({ minutes: 5 }); x.svc.extend(10); expect(x.svc.status().session!.remainingMs).toBe(15 * 60_000);
+    x.svc.extend(100_000); expect(x.svc.status().session!.remainingMs).toBe(120 * 60_000); x.svc.extend("x"); x.svc.extend(-3);
+    x.svc.stop(); x.svc.extend(10); expect(x.svc.status().session!.state).toBe("stopped"); expect(x.svc.status().session!.remainingMs).toBe(0);
+  });
+  it("khóa máy / ngủ / tắt máy → dừng đúng lý do", async () => {
+    for (const [why, reason] of [["lock", "lock"], ["suspend", "suspend"], ["shutdown", "shutdown"]] as const) {
+      const x = world(); await x.svc.start(); x.w.power!(why); expect(x.svc.status().session?.stopReason).toBe(reason);
+    }
+  });
+  it("helper chết giữa phiên → dừng (helper-died)", async () => {
+    const x = world(); await x.svc.start(); x.w.helperExit!(); expect(x.svc.status().session?.stopReason).toBe("helper-died");
+  });
+  it("desktop bảo mật xuất hiện (poll) → dừng", async () => {
+    const x = world(); await x.svc.start(); x.w.secure = true; await tick(400); expect(x.svc.status().session?.stopReason).toBe("secure-desktop");
+  });
+  it("dừng nhiều lần là vô hại (idempotent)", async () => {
+    const x = world(); await x.svc.start(); x.svc.stop(); x.svc.stop(); x.w.press!(); await tick(5); expect(x.w.helperClosed).toBe(1); expect(x.w.serverClosed).toBe(1);
+  });
+  it("sau khi dừng có thể bắt đầu phiên mới (kể cả đang hiện thẻ 'đã dừng')", async () => {
+    const x = world(); await x.svc.start(); x.svc.stop(); const r = await x.svc.start(); expect(r.ok).toBe(true); expect(x.svc.status().session?.state).toBe("armed");
+  });
+});
+
+describe("thẻ duyệt, tạm dừng khi người dùng chạm máy", () => {
+  async function running() {
+    const x = world(); await x.svc.start({ level: "ask-medium" });
+    return x;
+  }
+  it("hành động vừa: thẻ chờ ở status.prompt; allow → chạy; id sai/không hợp lệ bị bỏ qua", async () => {
+    const x = await running(); const p = x.w.handle!(...tr("click", { x: 1, y: 1 })); await tick(10);
+    const pr = x.svc.status().prompt!; expect(pr).toMatchObject({ kind: "action", risk: "medium" }); expect(pr.expiresAt).toBe(Date.now() - 10 + PROMPT_TIMEOUT_MS);
+    expect(await x.svc.approve("zzz", "allow")).toBe(false); expect(await x.svc.approve(pr.id, "maybe")).toBe(false); expect(await x.svc.approve(5, "allow")).toBe(false);
+    expect(x.w.execs).toEqual([]);
+    expect(await x.svc.approve(pr.id, "allow")).toBe(true);
+    // executor giả không có khung → chạy qua executor giả: ok
+    expect(await p).toMatchObject({ ok: true }); expect(x.w.execs).toEqual(["click"]); expect(x.svc.status().prompt).toBeNull();
+  });
+  it("deny → không chạy", async () => {
+    const x = await running(); const p = x.w.handle!(...tr("click", { x: 1, y: 1 })); await tick(10);
+    await x.svc.approve(x.svc.status().prompt!.id, "deny"); expect(await p).toMatchObject({ ok: false, code: "denied" }); expect(x.w.execs).toEqual([]);
+  });
+  it("HẾT GIỜ thẻ (60 s) = từ chối, không chạy", async () => {
+    const x = await running(); const p = x.w.handle!(...tr("key", { keys: "win+r" })); await tick(10);
+    await tick(PROMPT_TIMEOUT_MS + 10); expect(await p).toMatchObject({ ok: false, code: "approval-timeout" }); expect(x.w.execs).toEqual([]); expect(x.svc.status().prompt).toBeNull();
+  });
+  it("dừng phiên khi đang chờ thẻ → thẻ bị từ chối, không chạy", async () => {
+    const x = await running(); const p = x.w.handle!(...tr("click", { x: 1, y: 1 })); await tick(10);
+    x.w.press!(); expect(await p).toMatchObject({ ok: false }); expect(x.w.execs).toEqual([]);
+  });
+  it("người dùng chạm máy giữa các hành động → TẠM DỪNG + thẻ Tiếp tục/Dừng; hành động bị từ chối paused", async () => {
+    const x = world({ level: "ask-high" }); await x.svc.start({ level: "ask-high" });
+    expect((await x.w.handle!(...tr("move", { x: 1, y: 1 }))).ok).toBe(true); // armed → running
+    x.w.user = true; await tick(400);
+    const s = x.svc.status(); expect(s.session).toMatchObject({ state: "paused", pauseReason: "user-input" }); expect(s.prompt).toMatchObject({ kind: "resume" });
+    expect(await x.w.handle!(...tr("move", { x: 1, y: 1 }))).toMatchObject({ ok: false, code: "paused" });
+    x.w.user = false; await x.svc.approve(s.prompt!.id, "allow"); await tick(5);
+    expect(x.svc.status().session!.state).toBe("running"); expect((await x.w.handle!(...tr("move", { x: 1, y: 1 }))).ok).toBe(true);
+  });
+  it("Tiếp tục bị từ chối hoặc không trả lời (60 s) → dừng phiên", async () => {
+    const x = world(); await x.svc.start({ level: "ask-high" }); await x.w.handle!(...tr("move", { x: 1, y: 1 })); x.w.user = true; await tick(400);
+    await x.svc.approve(x.svc.status().prompt!.id, "deny"); await tick(5); expect(x.svc.status().session?.stopReason).toBe("denied-resume");
+    const y = world(); await y.svc.start({ level: "ask-high" }); await y.w.handle!(...tr("move", { x: 1, y: 1 })); y.w.user = true; await tick(400); y.w.user = false;
+    await tick(PROMPT_TIMEOUT_MS + 50); expect(y.svc.status().session?.stopReason).toBe("denied-resume");
+  });
+  it("trước hành động đầu tiên (armed) thao tác của người dùng KHÔNG gây tạm dừng", async () => {
+    const x = world(); await x.svc.start({ level: "ask-high" }); x.w.user = true; await tick(500); expect(x.svc.status().session!.state).toBe("armed");
+  });
+  it("tạm dừng khi đang chờ thẻ hành động → thẻ hành động bị từ chối, hiện thẻ tiếp tục", async () => {
+    const x = world(); await x.svc.start({ level: "ask-medium" }); await x.w.handle!(...tr("screenshot", {}));
+    const p = x.w.handle!(...tr("click", { x: 1, y: 1 })); await tick(10);
+    // thẻ đang chờ → poll bị tạm ngưng; mô phỏng người gác phát hiện chạm máy bằng cách bấm "deny" rồi gọi lại
+    await x.svc.approve(x.svc.status().prompt!.id, "deny"); expect(await p).toMatchObject({ code: "denied" });
+  });
+});
+
+describe("đề xuất phiên từ trợ lý", () => {
+  it("đồng ý → bắt đầu phiên; từ chối/hết giờ → không; tính năng tắt → không hiện thẻ", async () => {
+    const x = world(); const p = x.svc.propose(15); await tick(5);
+    expect(x.svc.status().prompt).toMatchObject({ kind: "propose", minutes: 15 }); await x.svc.approve(x.svc.status().prompt!.id, "allow");
+    expect(await p).toBe(true); expect(x.svc.status().session).toMatchObject({ state: "armed", remainingMs: 15 * 60_000 });
+    const y = world(); const q = y.svc.propose(); await tick(5); await y.svc.approve(y.svc.status().prompt!.id, "deny"); expect(await q).toBe(false); expect(y.calls).toEqual([]);
+    const z = world(); const r = z.svc.propose(); await tick(PROMPT_TIMEOUT_MS + 10); expect(await r).toBe(false); expect(z.calls).toEqual([]);
+    expect(await world({ enabled: false }).svc.propose()).toBe(false);
+  });
+});
+
+describe("dispose", () => {
+  it("dừng phiên và đóng overlay", async () => { const x = world(); await x.svc.start(); x.svc.dispose(); await tick(5); expect(x.svc.status().session?.stopReason).toBe("shutdown"); expect(x.w.helperClosed).toBe(1); });
+});

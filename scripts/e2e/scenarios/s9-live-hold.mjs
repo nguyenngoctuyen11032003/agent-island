@@ -7,7 +7,7 @@ import { pressKey } from "../lib/cdp.mjs";
 import { mouse, waitPillCalm } from "../lib/ui.mjs";
 import { startScenario, sleep } from "../lib/app.mjs";
 
-const S = await startScenario("s9-live-hold");
+const S = await startScenario("s9-live-hold", { timeoutMs: 720_000 }); // nhiều bước chờ thật (ân hạn, đếm ngược): hạn rộng để không đỏ giả khi máy tải
 await S.run(async () => {
   await S.start({ extraEnv: { AGENT_ISLAND_VOICE_DIR: join(process.platform === "win32" ? "Z:\\" : "/proc/none", "khong-ton-tai", "voice") } });
   await sleep(3500);

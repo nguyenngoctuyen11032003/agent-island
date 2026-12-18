@@ -68,6 +68,8 @@ export function createCodexProvider(ctx: ProviderCtx, deps: CliDeps & { readCach
     refresh: () => det.refresh(),
     detect: async () => (await det.get()).status,
     listModels: models,
+    /** `codex exec` không có chế độ bền vững: khởi động trước chỉ là dò CLI/đăng nhập (không tốn token) để lượt đầu không phải chờ hai lần chạy lệnh. */
+    async warm() { await det.get(); },
     async *run(req: RunRequest): AsyncIterable<StreamEvent> {
       const s = ctx.settings();
       const { status, bin } = await det.getFast();
@@ -80,6 +82,7 @@ export function createCodexProvider(ctx: ProviderCtx, deps: CliDeps & { readCach
         const m = (await models()).find((x) => x.id === req.model);
         if (m?.effortLevels && !m.effortLevels.includes(effort)) effort = undefined;
       }
+      req.trace?.("sent", { warm: false, fresh: true });
       yield* streamCli({
         provider: "codex", bin, cwd: ctx.cwd(), timeoutMs: s.timeoutSec * 1000, signal: req.signal, deps,
         args: codexArgs({ model: req.model, effort, web: s.web, cwd: ctx.cwd() }),
