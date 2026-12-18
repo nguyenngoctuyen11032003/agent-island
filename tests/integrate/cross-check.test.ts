@@ -43,7 +43,7 @@ describe("kiểm tra chéo sau tích hợp", () => {
   it("lớp CSS cấp đầu của tính năng không trùng lớp trong CSS lõi", () => {
     const core = walk("src/renderer", /\.css$/).filter((f) => !f.includes("/styles/")).map((f) => stripCss(read(f)));
     // .srow.cal-s-row: cố ý tinh chỉnh dòng Cài đặt, luôn đi kèm lớp cal-s-*.
-    const allowed = new Set(["srow"]);
+    const allowed = new Set(["srow", "iv-frame", "iv-bg"]); // iv-*: island.css bổ sung lớp của IslandFrame đã nối (A1-01)
     const clashes: string[] = [];
     for (const f of walk("src/renderer/styles", /\.css$/)) {
       // a11y.css là lớp chồng xuyên suốt (forced-colors, focus-visible, giảm chuyển động) nên CỐ Ý nhắm vào lớp lõi.

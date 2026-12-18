@@ -13,6 +13,7 @@ const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 
 export class FakeCore implements PairingCoreApi {
   clock = 1_000_000;
+  persisted(): boolean { return true; }
   code: string | undefined;
   expiresAt = 0;
   devices = new Map<string, { dev: PhoneDevice; hash: string }>();
