@@ -61,7 +61,7 @@ export function describeSources(snap: ConnSettingsSnapshot): DataSourceView[] {
     { id: "focus", enabled: flag(focus.enabled, true), defaultOn: true, keep: { kind: "until-delete" }, settingsPage: "tools" },
     { id: "shelf", enabled: flag(shelf.enabled, true), defaultOn: true, variant: shelfCopy ? "copy" : "path", keep: shelfCopy && cleanMin > 0 ? { kind: "minutes", n: cleanMin } : { kind: "until-delete" }, settingsPage: "general" },
     { id: "lyrics", enabled: mod("lyrics", false) && flag(media.lyricsConsent, false), defaultOn: false, keep: { kind: "days", n: num(media.lyricsCacheDays, 30) }, settingsPage: "peeks" },
-    { id: "agents", enabled: mod("agents", true), defaultOn: true, variant: logOn ? "log" : "nolog", keep: logOn ? { kind: "days", n: num(dlog.keepDays, 30) } : { kind: "session" }, settingsPage: "agents" },
+    { id: "agents", enabled: mod("agents", false), defaultOn: false, variant: logOn ? "log" : "nolog", keep: logOn ? { kind: "days", n: num(dlog.keepDays, 30) } : { kind: "session" }, settingsPage: "agents" },
     { id: "assistant", enabled: mod("assistant", true), defaultOn: true, keep: { kind: "until-delete" }, settingsPage: "assistant" },
     { id: "phone", enabled: flag(phone.enabled, false), defaultOn: false, keep: { kind: "days", n: num(phone.logKeepDays, 30) }, settingsPage: "agents" },
     { id: "la", enabled: flag(la.enabled, false) && mod("liveactivity", true), defaultOn: false, keep: { kind: "until-delete" }, settingsPage: "live" },

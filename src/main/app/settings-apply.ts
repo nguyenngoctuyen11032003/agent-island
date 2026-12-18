@@ -7,6 +7,7 @@ import { alive } from "../integrate";
 import { resolveLanguage, sanitizeMotion, sanitizeTabIds } from "../../core/prefs";
 import { HOTKEY_KEYS, isValidAccelerator } from "../../core/hotkey";
 import { sanitizePowerMode } from "../../core/power";
+import { isAgentsPref } from "../../core/first-run";
 import { canRegisterAutostart, setUserAutostart } from "../autostart";
 import { broker, ctx, log, modOn, mods, settingsListeners, store } from "./context";
 import { registerHotkeys } from "./hotkeys";
@@ -46,6 +47,7 @@ export function sanitize(n: Settings, prev: Settings): Settings {
     // Phím tắt từ renderer (settings:set): chỉ nhận "" hoặc tổ hợp hợp lệ, sai thì giữ giá trị cũ.
     ...(Object.fromEntries(HOTKEY_KEYS.map((k) => [k, isValidAccelerator(n[k]) ? n[k] : prev[k]])) as Pick<Settings, (typeof HOTKEY_KEYS)[number]>),
     powerSaver: sanitizePowerMode(n.powerSaver, prev.powerSaver),
+    agentsPref: isAgentsPref(n.agentsPref) ? n.agentsPref : prev.agentsPref ?? "unset",
   };
 }
 

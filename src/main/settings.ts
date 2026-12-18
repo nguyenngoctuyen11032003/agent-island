@@ -5,6 +5,7 @@ import { readJsonSafe, writeAtomic, writeJsonAtomic } from "./safe-fs";
 import { loadFeatures, type FeatureSettings } from "./settings-fragments";
 import { applyHotkeyDefaults, DEFAULT_HOTKEYS } from "../core/hotkey";
 import type { PowerMode } from "../core/power";
+import { migrateAgentsPref, type AgentsPref } from "../core/first-run";
 
 /** Phiên bản lược đồ config.json. Tăng khi đổi cấu trúc cần chuyển đổi; thêm bước vào migrateConfigSchema. */
 export const CONFIG_SCHEMA_VERSION = 1;
@@ -49,6 +50,8 @@ export interface Settings {
   assistantDailyTokens: number;
   /** Đã xem màn hình chào lần đầu chưa. */
   onboarded: boolean;
+  /** Ai quyết định hiện chức năng Agent (module `agents`): xem core/first-run.ts. Cài mới = "unset" (ẩn, tự hiện khi có phiên Claude/Codex thật). */
+  agentsPref: AgentsPref;
   /** Mã giao diện (xem renderer/themes.ts). */
   theme: string;
   /** "cli": dùng `claude` đã đăng nhập sẵn trên máy; "api": dùng API key riêng. */
@@ -130,7 +133,7 @@ export const DEFAULTS: Settings = {
   dndUntil: 0,
   language: "vi",
   accent: "#4aa3ff",
-  modules: { agents: true, media: true, calls: true, system: true, pomodoro: true, notes: true, clipboard: false, assistant: true,
+  modules: { agents: false, media: true, calls: true, system: true, pomodoro: true, notes: true, clipboard: false, assistant: true,
     // Module tính năng mới (src/main/modules/index.ts): mặc định tắt, người dùng tự bật.
     calendar: false, controls: false, peeks: false, notifications: false, lyrics: false, updater: false, codex: false, inbox: true, profile: true, audio: false, game: true, chips: false, study: false, liveactivity: true },
   privacyMode: false,
@@ -145,6 +148,7 @@ export const DEFAULTS: Settings = {
   assistantHotkey: DEFAULT_HOTKEYS.assistantHotkey,
   assistantDailyTokens: 0,
   onboarded: false,
+  agentsPref: "unset",
   theme: "classic",
   assistantProvider: "cli",
   voiceLang: "vi",
@@ -246,6 +250,8 @@ export function loadSettings(): Settings {
   try {
     const j = sanitizeLoaded(r.value) as Record<string, unknown> & { modules?: Record<string, boolean>; features?: unknown };
     migrateConfigSchema(j);
+    // Người dùng cũ (đã có cấu hình): giữ nguyên nút Agent như hiện tại; cài mới (không có tệp) mới mặc định ẩn.
+    migrateAgentsPref(j);
     // Một lần: bỏ các phím tắt mặc định cũ (không đụng phím người dùng tự đặt).
     migrateHotkeysReset1(j);
     // Cấu hình cũ chưa có languageAuto: người dùng đã có ngôn ngữ tường minh -> giữ nguyên, không ép theo Windows.

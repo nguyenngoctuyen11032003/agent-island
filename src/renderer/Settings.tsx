@@ -335,7 +335,7 @@ export function Settings() {
             </select>
           </Row>
           <Row title={vi ? "Tab trên island" : "Island tabs"} desc={vi ? "Thứ tự và tab hiện trên thanh dưới. Tab chỉ có khi có dữ liệu (Agent, Clipboard, Kệ) vẫn chờ tới lúc đó." : "Order and which tabs show in the bottom bar. Tabs that need content (Agents, Clipboard, Shelf) still wait for it."} stack>
-            <TabsEditor lang={L} order={s.tabOrder} hidden={s.hiddenTabs} onChange={(p) => void set(p)} />
+            <TabsEditor lang={L} order={s.tabOrder} hidden={s.hiddenTabs} skip={moduleOn(s.modules, "agents") ? [] : ["agents"]} onChange={(p) => void set(p)} />
           </Row>
         </Group>
       </>
@@ -363,7 +363,7 @@ export function Settings() {
     notify: (
       <>
         <Group title={vi ? "Thông báo" : "Notifications"}>
-          <Row title={vi ? "Âm báo & phiên agent" : "Sound & agent sessions"} desc={vi ? "Âm báo và ngưỡng “im lặng” của phiên agent nằm ở trang Agent › Chung." : "The sound alert and the “silent” threshold for agent sessions live in Agent › General."}><button className="btn" onClick={() => gotoPage("#agents")}>{vi ? "Mở Agent" : "Open Agent"}</button></Row>
+          {moduleOn(s.modules, "agents") && <Row title={vi ? "Âm báo & phiên agent" : "Sound & agent sessions"} desc={vi ? "Âm báo và ngưỡng “im lặng” của phiên agent nằm ở trang Agent › Chung." : "The sound alert and the “silent” threshold for agent sessions live in Agent › General."}><button className="btn" onClick={() => gotoPage("#agents")}>{vi ? "Mở Agent" : "Open Agent"}</button></Row>}
           <Row title={vi ? "Tự thu lại sau" : "Auto-collapse after"} def={dv("collapseSec", "s")} desc={vi ? "Island tự thu gọn sau số giây này khi có thông báo." : "The island closes itself after this many seconds on a notice."}><Num v={s.collapseSec} min={2} max={60} set={(n) => set({ collapseSec: n })} unit="s" /></Row>
           <Row title={vi ? "Cảnh báo CPU từ" : "CPU alert at"} def={dv("cpuThreshold", "%")} desc={vi ? "Cảnh báo khi CPU vượt mức này." : "Alert when CPU load goes above this."}><Num v={s.cpuThreshold} min={50} max={100} set={(n) => set({ cpuThreshold: n })} unit="%" /></Row>
           <Row title={vi ? "Cảnh báo RAM từ" : "RAM alert at"} def={dv("ramThreshold", "%")} desc={vi ? "Cảnh báo khi RAM vượt mức này." : "Alert when memory use goes above this."}><Num v={s.ramThreshold} min={50} max={100} set={(n) => set({ ramThreshold: n })} unit="%" /></Row>
@@ -478,7 +478,7 @@ export function Settings() {
           {GROUPED.map((g) => (
             <div key={g.group} className="nav-g" role="group" aria-labelledby={`ng-${g.group}`}>
               <div className="nav-gh" id={`ng-${g.group}`}>{groupLabel(L, g.group)}</div>
-              {g.pages.map((n) => <button key={n.id} className={`nav ${page === n.id && !searching ? "on" : ""}`} onClick={() => { setQuery(""); setPage(n.id); setSecJump(null); }} title={n[L]} aria-label={n[L]} aria-current={page === n.id && !searching ? "page" : undefined}><span className="nav-ic" style={tileStyle(n.hue)} aria-hidden="true">{typeof n.icon === "string" ? <Icon name={n.icon} size={14} /> : <n.icon size={14} />}</span><span className="nav-t">{n[L]}</span></button>)}
+              {g.pages.filter((n) => n.id !== "agents" || moduleOn(s.modules, "agents") || page === "agents").map((n) => <button key={n.id} className={`nav ${page === n.id && !searching ? "on" : ""}`} onClick={() => { setQuery(""); setPage(n.id); setSecJump(null); }} title={n[L]} aria-label={n[L]} aria-current={page === n.id && !searching ? "page" : undefined}><span className="nav-ic" style={tileStyle(n.hue)} aria-hidden="true">{typeof n.icon === "string" ? <Icon name={n.icon} size={14} /> : <n.icon size={14} />}</span><span className="nav-t">{n[L]}</span></button>)}
             </div>
           ))}
         </nav>

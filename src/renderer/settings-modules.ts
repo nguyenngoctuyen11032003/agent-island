@@ -1,6 +1,6 @@
 /** ext: module của tính năng mới, chỉ hiện khi agent đã cài đặt thật (có trong moduleInfo). */
 export const MODULES: Array<{ id: string; vi: string; en: string; desc: { vi: string; en: string }; ext?: boolean; /** Mặc định khi khóa chưa có (khớp DEFAULTS.modules). */ defOn?: boolean }> = [
-  { id: "agents", vi: "Theo dõi Claude Code", en: "Claude Code monitoring", desc: { vi: "Theo dõi phiên Claude Code (CLI, VS Code, app) và duyệt quyền ngay trên island.", en: "Track Claude Code sessions (CLI, VS Code, app) and approve permissions on the island." } },
+  { id: "agents", defOn: false, vi: "Theo dõi Claude Code", en: "Claude Code monitoring", desc: { vi: "Theo dõi phiên Claude Code (CLI, VS Code, app) và duyệt quyền ngay trên island.", en: "Track Claude Code sessions (CLI, VS Code, app) and approve permissions on the island." } },
   { id: "media", vi: "Nhạc / video", en: "Music / video", desc: { vi: "Thẻ nhạc và nút điều khiển, chỉ hiện khi đang phát.", en: "Now-playing card, shown only while playing." } },
   { id: "calls", vi: "Cuộc gọi / họp", en: "Calls / meetings", desc: { vi: "Nhận biết mic/camera đang dùng, tự bật Không làm phiền.", en: "Detects mic/camera use, auto Do Not Disturb." } },
   { id: "system", vi: "Hiệu năng máy", en: "System", desc: { vi: "CPU, RAM, pin, ổ đĩa; cảnh báo khi quá tải.", en: "CPU, RAM, battery, disk; overload alerts." } },
