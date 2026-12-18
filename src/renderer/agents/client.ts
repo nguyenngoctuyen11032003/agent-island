@@ -19,6 +19,8 @@ export const EMPTY_STATE: AgentxState = { insights: [], summaries: [] };
 export const agentxApi = {
   /** Cảnh báo đang có + tóm tắt gần nhất mỗi phiên. */
   insights: (): Promise<unknown> => call("insights"),
+  /** Bản đầy đủ của phiên đã xong/ẩn (ảnh chụp chỉ có bản cắt gọn). */
+  detail: (sessionId: string): Promise<unknown> => call("detail", sessionId),
   pin: (sessionId: string, on: boolean): Promise<unknown> => call("pin", sessionId, on),
   rename: (sessionId: string, name: string): Promise<unknown> => call("rename", sessionId, name),
   hideOld: (hours: number): Promise<unknown> => call("hideOld", hours),

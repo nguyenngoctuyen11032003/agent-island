@@ -1,16 +1,18 @@
 /**
  * Lưu trữ tệp cho lõi ghép đôi (cổng `PairingStorePort`, src/core/pairing.ts).
- *  - `paired-devices.json`: chỉ BĂM của bí mật thiết bị + siêu dữ liệu; ghi nguyên tử (tmp → rename), quyền chỉ chủ sở hữu (0o600).
+ *  - `paired-devices.json`: chỉ BĂM của bí mật thiết bị + siêu dữ liệu; ghi nguyên tử qua safe-fs (tmp → fsync → rename), quyền chỉ chủ sở hữu (0o600).
+ *    KHÔNG `.bak`: sao lưu sẽ làm sống lại thiết bị đã thu hồi khi tệp chính hỏng; chỉ dùng bản `.tmp` ghi dở dang hợp lệ (luôn là bản MỚI hơn).
  *  - `phone-log.ndjson`: một JSON mỗi dòng; chặn kích thước (xoay vòng: khi quá lớn thì giữ nửa mới nhất).
  * KHÔNG bao giờ ghi bí mật gốc, mã ghép hay nonce: lõi không đưa chúng xuống đây, và cửa này còn lọc lại theo danh sách trường cho phép.
  * Mọi hàm đọc không ném: tệp thiếu/hỏng → rỗng (và tệp hỏng được đổi tên `.corrupt` để điều tra, không bị ghi đè âm thầm).
  */
 import { randomBytes } from "node:crypto";
-import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, statSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import type { PairingLogEntry, PairingLogKind } from "../../core/m7-types";
 import type { PairingStorePort, StoredPhoneDevice } from "../../core/pairing";
 import { DATA_DIR } from "../paths";
+import { readJsonSafe, writeAtomic as safeWriteAtomic, writeJsonAtomic, type SafeFsOps } from "../safe-fs";
 
 /** Nguồn ngẫu nhiên mật mã cho production (CSPRNG của hệ điều hành). Lõi (src/core/pairing.ts) không import node:* nên nhận hàm này qua `randomBytes`. */
 export const systemRandomBytes = (n: number): Uint8Array => randomBytes(n);
@@ -25,6 +27,8 @@ export interface FilePairingStoreOptions {
   dir?: string;
   maxLogBytes?: number;
   maxLogLines?: number;
+  /** Chỉ để test chèn lỗi/mất điện (mặc định fs thật). */
+  fs?: SafeFsOps;
 }
 
 const str = (v: unknown, max: number): string | undefined => (typeof v === "string" && v ? v.slice(0, max) : undefined);
@@ -62,19 +66,8 @@ export function createFilePairingStore(options: FilePairingStoreOptions = {}): P
   const ensureDir = () => mkdirSync(dir, { recursive: true });
   const lock = (p: string) => { try { chmodSync(p, 0o600); } catch { /* Windows: dùng ACL mặc định của thư mục người dùng */ } };
 
-  /** Ghi nguyên tử: tmp cùng thư mục rồi rename (đè lên tệp cũ). */
-  const writeAtomic = (file: string, content: string) => {
-    ensureDir();
-    const tmp = `${file}.${process.pid}.tmp`;
-    try {
-      writeFileSync(tmp, content, { mode: 0o600 });
-      lock(tmp);
-      renameSync(tmp, file);
-    } catch (err) {
-      try { unlinkSync(tmp); } catch { /* không có tmp */ }
-      throw err;
-    }
-  };
+  /** Ghi nguyên tử + fsync (safe-fs), không `.bak`. */
+  const writeAtomic = (file: string, content: string) => safeWriteAtomic(file, content, { mode: 0o600, backup: false, ...(options.fs ? { fs: options.fs } : {}) });
 
   const readEntries = (): PairingLogEntry[] => {
     let raw: string;
@@ -93,27 +86,27 @@ export function createFilePairingStore(options: FilePairingStoreOptions = {}): P
 
   return {
     loadDevices() {
-      if (!existsSync(devicesFile)) return [];
-      try {
-        const data = JSON.parse(readFileSync(devicesFile, "utf8")) as { devices?: unknown };
-        if (!data || !Array.isArray(data.devices)) throw new Error("sai dạng");
-        const seen = new Set<string>();
-        const out: StoredPhoneDevice[] = [];
-        for (const d of data.devices) {
-          const c = cleanDevice(d);
-          if (c && !seen.has(c.id)) { seen.add(c.id); out.push(c); }
-        }
-        return out;
-      } catch {
-        // Hỏng: giữ lại để điều tra, trả rỗng (an toàn: không thiết bị nào xác thực được, người dùng ghép lại).
-        try { renameSync(devicesFile, devicesFile + ".corrupt"); } catch { /* bỏ */ }
-        return [];
-      }
+      // Hỏng: bản hỏng được giữ lại (`.corrupt`) để điều tra; không còn bản hợp lệ thì trả rỗng (an toàn: không thiết bị nào xác thực được, người dùng ghép lại).
+      const r = readJsonSafe<StoredPhoneDevice[]>(devicesFile, {
+        label: "phone-devices", ...(options.fs ? { fs: options.fs } : {}),
+        shape: (v) => {
+          const devs = (v as { devices?: unknown } | null)?.devices;
+          if (!Array.isArray(devs)) return undefined;
+          const seen = new Set<string>();
+          const out: StoredPhoneDevice[] = [];
+          for (const d of devs) {
+            const c = cleanDevice(d);
+            if (c && !seen.has(c.id)) { seen.add(c.id); out.push(c); }
+          }
+          return out;
+        },
+      });
+      return r.value ?? [];
     },
 
     saveDevices(devices) {
       const clean = devices.map(cleanDevice).filter((d): d is StoredPhoneDevice => !!d);
-      writeAtomic(devicesFile, JSON.stringify({ version: 1, devices: clean }, null, 2));
+      writeJsonAtomic(devicesFile, { version: 1, devices: clean }, { space: 2, mode: 0o600, backup: false, ...(options.fs ? { fs: options.fs } : {}) });
     },
 
     appendLog(e) {
