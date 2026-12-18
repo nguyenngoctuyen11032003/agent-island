@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { POWER_MODES, powerOf, sanitizePowerMode, type PowerMode, type PowerState } from "../../core/power";
 import type { Key } from "../i18n";
 import { Group, Row } from "../settings-ui";
+import { setVisibleInterval } from "../visible-interval";
 import type { SettingsTabDef, SettingsTabProps } from "./types";
 
 /**
@@ -17,9 +18,8 @@ function PowerSettings({ settings, t: tr, reload }: SettingsTabProps) {
   useEffect(() => {
     let alive = true;
     const load = () => void window.island.invoke<{ data?: Record<string, unknown> }>("state:get").then((s) => { if (alive) setSt(powerOf(s?.data?.power)); }, () => undefined);
-    load();
-    const iv = setInterval(load, 5000);
-    return () => { alive = false; clearInterval(iv); };
+    const stop = setVisibleInterval(load, 5000);
+    return () => { alive = false; stop(); };
   }, [mode]);
   const set = async (m: PowerMode) => { await window.island.invoke("settings:set", { powerSaver: m }); reload(); };
   const facts = st ? [st.onBattery ? t("peeks.saverOnBattery") : t("peeks.saverOnAc"), st.pct !== undefined ? `${t("peeks.saverBattery")} ${st.pct}%` : ""].filter(Boolean).join(" · ") : "";
