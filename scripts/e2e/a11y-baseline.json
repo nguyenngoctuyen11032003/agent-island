@@ -93,12 +93,6 @@
    "settings/dark/18|tiny-target|div.sc > div.hk > div.hk-box.bad > button.hk-x"
   ],
   "settings/dark/19": [
-   "settings/dark/19|clickable-not-focusable|li.prv-src > div.prv-conn-head > span.prv-chips > span.ai-chip.ai-tone-accent",
-   "settings/dark/19|clickable-not-focusable|li.prv-src > div.prv-conn-head > span.prv-chips > span.ai-chip.ai-tone-neutral",
-   "settings/dark/19|clickable-not-focusable|ul.prv-conn-list > li.prv-conn.prv-conn-demand > div.prv-conn-head > span.ai-chip.ai-tone-neutral",
-   "settings/dark/19|clickable-not-focusable|ul.prv-conn-list > li.prv-conn.prv-conn-local > div.prv-conn-head > span.ai-chip.ai-tone-neutral",
-   "settings/dark/19|clickable-not-focusable|ul.prv-conn-list > li.prv-conn.prv-conn-off > div.prv-conn-head > span.ai-chip.ai-tone-neutral",
-   "settings/dark/19|clickable-not-focusable|ul.prv-conn-list > li.prv-conn.prv-conn-on > div.prv-conn-head > span.ai-chip.ai-tone-accent",
    "settings/dark/19|tiny-target|div.ai-srow-main > div.ai-srow-control > span.ai-slider > input"
   ],
   "settings/light/03": [
@@ -127,12 +121,6 @@
    "settings/light/18|tiny-target|div.sc > div.hk > div.hk-box.bad > button.hk-x"
   ],
   "settings/light/19": [
-   "settings/light/19|clickable-not-focusable|li.prv-src > div.prv-conn-head > span.prv-chips > span.ai-chip.ai-tone-accent",
-   "settings/light/19|clickable-not-focusable|li.prv-src > div.prv-conn-head > span.prv-chips > span.ai-chip.ai-tone-neutral",
-   "settings/light/19|clickable-not-focusable|ul.prv-conn-list > li.prv-conn.prv-conn-demand > div.prv-conn-head > span.ai-chip.ai-tone-neutral",
-   "settings/light/19|clickable-not-focusable|ul.prv-conn-list > li.prv-conn.prv-conn-local > div.prv-conn-head > span.ai-chip.ai-tone-neutral",
-   "settings/light/19|clickable-not-focusable|ul.prv-conn-list > li.prv-conn.prv-conn-off > div.prv-conn-head > span.ai-chip.ai-tone-neutral",
-   "settings/light/19|clickable-not-focusable|ul.prv-conn-list > li.prv-conn.prv-conn-on > div.prv-conn-head > span.ai-chip.ai-tone-accent",
    "settings/light/19|tiny-target|div.ai-srow-main > div.ai-srow-control > span.ai-slider > input"
   ]
  }
