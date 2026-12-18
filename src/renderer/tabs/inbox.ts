@@ -1,15 +1,20 @@
 import { InboxTab } from "../InboxTab";
+import { NotificationsTab } from "../NotificationsTab";
 import type { InboxCounts } from "../../core/inbox-ipc";
+import { inboxPanes } from "../../core/dock-smart";
 import { InboxIcon } from "../inbox/icons";
+import { dockCtx, ruleOf } from "../dock-visibility";
 import type { Key } from "../i18n";
+import { mergedTab } from "./merged";
 import type { IslandTabDef } from "../tabs-registry";
 
 /** Dữ liệu main đẩy vào snap.data.inbox (đề xuất, xem NOTES/inbox-ui.md): số đếm cho huy hiệu dock/viên thuốc. */
 export interface InboxSnapData { counts?: InboxCounts; topPriority?: number }
 
 /**
- * Tab island "inbox" (vùng M2-ui): hiện khi module Hộp thư bật; chấm số = số tin chưa đọc (dock tự hiện, App.tsx gắn
- * InboxBadge riêng cho viên thuốc). Nhãn "inbox.title" cần namespace "inbox" trong i18n.ts (yêu cầu người tích hợp).
+ * Nút chủ "Hộp thư" (vùng M2-ui): MỘT nút chứa Hộp thư và Thông báo (công tắc chỉ hiện khi cả hai module bật).
+ * Chỉ hiện khi có tin chưa đọc hoặc thông báo đang giữ; chấm số = tổng hai loại (App.tsx gắn InboxBadge riêng cho viên thuốc).
+ * Nhãn "inbox.title" cần namespace "inbox" trong i18n.ts.
  */
 export const tabs: IslandTabDef[] = [
   {
@@ -18,8 +23,11 @@ export const tabs: IslandTabDef[] = [
     label: "inbox.title" as Key,
     order: 35,
     tall: true,
-    show: (s) => s.settings.modules.inbox === true,
-    badge: (s) => (s.data.inbox as InboxSnapData | undefined)?.counts?.unread || undefined,
-    Component: InboxTab,
+    show: (s) => ruleOf("inbox", s).show,
+    badge: (s) => ruleOf("inbox", s).badge,
+    Component: mergedTab([
+      { id: "inbox", label: "inbox.title" as Key, Component: InboxTab, enabled: (p) => inboxPanes(dockCtx(p.snap)).inbox, hasItems: (p) => dockCtx(p.snap).inboxUnread > 0 },
+      { id: "notifications", label: "notifications.title", Component: NotificationsTab, enabled: (p) => inboxPanes(dockCtx(p.snap)).notifications, hasItems: (p) => dockCtx(p.snap).notifCount > 0 },
+    ]),
   },
 ];
