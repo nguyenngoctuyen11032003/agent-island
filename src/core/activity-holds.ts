@@ -98,14 +98,14 @@ export type AutoTrigger =
   | "pointer-leave" | "pointer-out" | "outside-click" | "blur" | "hover-timeout" | "notice-end" | "watchdog" | "idle-collapse"
   | "profile-change" | "settings-change" | "notification" | "hook-update" | "display-off" | "display-change" | "pin-toggle-auto";
 /** Thu gọn có chủ ý của người dùng (nút, phím tắt, khay, cử chỉ, bắt đầu chụp). */
-export type UserTrigger = "hotkey" | "tray" | "gesture" | "gamepad" | "button" | "capture-start" | "background-click";
+export type UserTrigger = "hotkey" | "tray" | "gesture" | "gamepad" | "button" | "capture-start" | "background-click" | "unpin";
 /** Island BUỘC phải biến mất (toàn màn hình, game, ẩn khi chụp, ghi đè theo ứng dụng): hoạt động phải đi tiếp ở Orb/nền. */
 export type ForcedTrigger = "fullscreen" | "game" | "capture-hide" | "app-override";
 
 export type CollapseTrigger = AutoTrigger | UserTrigger | ForcedTrigger | "esc";
 
 export const AUTO_TRIGGERS: readonly AutoTrigger[] = ["pointer-leave", "pointer-out", "outside-click", "blur", "hover-timeout", "notice-end", "watchdog", "idle-collapse", "profile-change", "settings-change", "notification", "hook-update", "display-off", "display-change", "pin-toggle-auto"];
-export const USER_TRIGGERS: readonly UserTrigger[] = ["hotkey", "tray", "gesture", "gamepad", "button", "capture-start", "background-click"];
+export const USER_TRIGGERS: readonly UserTrigger[] = ["hotkey", "tray", "gesture", "gamepad", "button", "capture-start", "background-click", "unpin"];
 export const FORCED_TRIGGERS: readonly ForcedTrigger[] = ["fullscreen", "game", "capture-hide", "app-override"];
 
 /**
@@ -116,12 +116,25 @@ export const FORCED_TRIGGERS: readonly ForcedTrigger[] = ["fullscreen", "game", 
  */
 export type CollapseDecision = "ignore" | "collapse" | "to-orb" | "consume";
 
+/**
+ * Sự kiện PHỤ "chuột/focus rời island" (không phải thông báo/hook): khi đang Live mà KHÔNG ghim thì island được phép thu về Orb (Live vẫn chạy)
+ * thay vì đứng mở đè lên việc người dùng. Đang ghim thì phía gọi không đưa các sự kiện này tới đây (ghim cứng không tự thu; ghim mềm bỏ ghim).
+ */
+export const LIVE_SOFT_TRIGGERS: readonly AutoTrigger[] = ["pointer-leave", "pointer-out", "outside-click", "blur", "hover-timeout"];
+/** Các hold chỉ là "bản thân cuộc trò chuyện" (Live + đang nghĩ + đang đọc): không có gì khác (bản nháp, kéo thả, quyền chờ, ghi hình) cần island đứng yên. */
+const VOICE_ONLY: readonly HoldReason[] = ["live", "reply", "speech"];
+
 /** Hoạt động mà cây trợ lý phải còn sống (mic/loa/barge-in nằm trong đó): thu island thì sang Orb, không gỡ cây. */
 const needsBackground = (h: Holds) => isHeld(h, "live") || isHeld(h, "speech");
 
 export function decideCollapse(h: Holds, trigger: CollapseTrigger): CollapseDecision {
   if (trigger === "esc") return isHeld(h, "live") ? "consume" : "collapse";
-  if ((AUTO_TRIGGERS as readonly string[]).includes(trigger)) return isHeld(h) ? "ignore" : "collapse";
+  if ((AUTO_TRIGGERS as readonly string[]).includes(trigger)) {
+    if (!isHeld(h)) return "collapse";
+    // Chỉ còn cuộc trò chuyện Live (không bản nháp/kéo thả/quyền chờ...): chuột/focus rời ⇒ thu về Orb, Live tiếp tục (người dùng chạm Orb để mở lại).
+    if (isHeld(h, "live") && h.every((x) => VOICE_ONLY.includes(x.reason)) && (LIVE_SOFT_TRIGGERS as readonly string[]).includes(trigger)) return "to-orb";
+    return "ignore";
+  }
   // Chủ ý hoặc hệ thống buộc: không ngắt; cần giữ tiếng nói thì sang Orb.
   return needsBackground(h) ? "to-orb" : "collapse";
 }

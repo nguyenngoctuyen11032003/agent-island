@@ -9,6 +9,7 @@ import type { Snapshot } from "../../core/types";
 import { voiceDecision, voiceConfirmable } from "../../core/voice-intent";
 import { appendDictation } from "../../core/voice-engine";
 import { liveIdle } from "../../core/activity-holds";
+import { END_ASK_WINDOW_MS, endReplies, endStep } from "../../core/voice-end-intent";
 import { liveErrorPolicy } from "../../core/voice-live-policy";
 import { announceActivityEnd, getAssistantDraft, setAssistantDraft, setHold, touchHold } from "../holds";
 import { PermQueue } from "../permq/PermQueue";
@@ -122,6 +123,9 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
   const liveErrs = useRef(0);
   const micMode = useRef<MicMode>(null);
   const noSpeech = useRef(0);
+  /** i-live: người dùng nói ý kết thúc ("kết thúc đi", "tạm biệt"...): trợ lý chào ngắn rồi tự dừng sạch. `endAsk` = lúc trợ lý hỏi lại "bạn muốn dừng chứ?" (0 = không chờ). */
+  const [ending, setEnding] = useState(false);
+  const endAsk = useRef(0);
   Speaker.piperReady = !!snap.settings.ttsReady;
   const voiceLang: Lang = settings.voiceLang === "en" ? "en" : "vi";
   const speaker = useRef<Speaker>(null!);
@@ -368,7 +372,7 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
   const stop = () => { if (st.status === "stopping") return; dispatch({ type: "stopping" }); hush(); void io.stop(); };
 
   /* ---------- micro ---------- */
-  const mic = useVoice(useCallback((s: string) => {
+  const onTranscript = useCallback((s: string) => {
     const mode = micMode.current;
     micMode.current = null;
     const { convId, msgs } = live$.current;
@@ -389,8 +393,30 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
       if (mode === "live" || mode === "oneshot") say([reply]);
       return;
     }
+    if (mode === "live") {
+      const step = endStep(s, endAsk.current > 0 && performance.now() - endAsk.current < END_ASK_WINDOW_MS);
+      endAsk.current = 0;
+      if (step !== "chat") {
+        const R = endReplies(voiceLang);
+        const ai = step === "end" ? R.farewell : step === "ask" ? R.ask : R.stay;
+        if (step === "ask") endAsk.current = performance.now();
+        setCaption({ you: s, ai });
+        if (step === "end") setEnding(true);
+        say([ai]);
+        return;
+      }
+    }
     send(s, "voice");
-  }, [send, say, t]), useCallback((m: string) => {
+  }, [send, say, t, voiceLang]);
+  const onTranscriptRef = useRef(onTranscript);
+  onTranscriptRef.current = onTranscript;
+  // Chỉ để KIỂM THỬ bằng CDP (như `ai:smart-preview`): đưa một câu "vừa nghe được" vào đúng đường xử lý lời nói của Live (không cần micro/whisper thật).
+  useEffect(() => {
+    const f = (e: Event) => { const d = (e as CustomEvent<unknown>).detail; if (typeof d === "string" && live$.current.live) { micMode.current = "live"; onTranscriptRef.current(d); } };
+    window.addEventListener("ai:live-transcript", f);
+    return () => window.removeEventListener("ai:live-transcript", f);
+  }, []);
+  const mic = useVoice(onTranscript, useCallback((m: string) => {
     const mode = micMode.current;
     micMode.current = null;
     if (mode === "dictate") setDictating(false);
@@ -445,11 +471,24 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
     if (voice.ready) listen("oneshot"); else { pinIsland(); setLive(true); }
   }, [autoListen, voice?.ready]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (!live || !voice?.ready || busy || speaking || mic.state !== "idle" || liveMicState === "opening") return;
+    if (!live || ending || !voice?.ready || busy || speaking || mic.state !== "idle" || liveMicState === "opening") return;
     // Vừa nghe loa xong thì chờ một nhịp ngắn cho đuôi tiếng vọng tắt (tránh tự nghe loa); lượt nghe đầu tiên/sau lỗi thì mở gần như ngay.
     const id = setTimeout(() => { if (live$.current.live && !live$.current.busy) listen("live"); }, liveListenDelay(performance.now() - quietSince.current));
     return () => clearTimeout(id);
-  }, [live, voice?.ready, busy, speaking, mic.state, liveMicState]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [live, ending, voice?.ready, busy, speaking, mic.state, liveMicState]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Chào xong (hoặc không có giọng: sau một nhịp ngắn) thì dừng sạch theo đường dừng hiện có (live-end, tắt mic, thả Orb); có trần an toàn.
+  useEffect(() => {
+    if (!ending) return;
+    if (!live) { setEnding(false); return; }
+    if (speaking) return;
+    const id = setTimeout(() => { setEnding(false); setLive(false); }, speaker.current.available() ? 350 : 1600);
+    return () => clearTimeout(id);
+  }, [ending, speaking, live]);
+  useEffect(() => {
+    if (!ending) return;
+    const id = setTimeout(() => { setEnding(false); setLive(false); }, 15_000);
+    return () => clearTimeout(id);
+  }, [ending]);
   useEffect(() => {
     // Lần đầu: tự tải nhận dạng + giọng đọc ở nền (main bỏ qua nếu đã có đủ).
     if (live) {
@@ -465,6 +504,7 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
     if (micMode.current === "live") { micMode.current = null; mic.cancel(); }
     // Bấm Kết thúc khi trợ lý còn đang trả lời: dừng đọc VÀ không đọc tiếp các câu stream về sau đó.
     speakRef.current = false;
+    endAsk.current = 0;
     hush(); noSpeech.current = 0; setCaption({ you: "", ai: "" });
   }, [live]); // eslint-disable-line react-hooks/exhaustive-deps
   const phase: LivePhase = mic.state === "listening" ? "listening" : mic.state === "transcribing" ? "transcribing" : speaking ? "speaking" : busy ? "thinking" : "waiting";
