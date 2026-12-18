@@ -5,6 +5,7 @@ import assistant from "./i18n/assistant";
 import calendar from "./i18n/calendar";
 import codex from "./i18n/codex";
 import controls from "./i18n/controls";
+import cu from "./i18n/cu";
 import media from "./i18n/media";
 import models from "./i18n/models";
 import notifications from "./i18n/notifications";
@@ -95,7 +96,7 @@ export const CORE = {
 } as const;
 
 /** Namespace của từng tính năng (mỗi file một agent sở hữu). Thêm namespace mới = yêu cầu người tích hợp. */
-export const NAMESPACES = { assistant, models, codex, calendar, controls, peeks, notifications, media, updates, platform, inbox, profiles, ent, agents, quick, tools, live, health, smart, trouble };
+export const NAMESPACES = { assistant, models, codex, calendar, controls, peeks, notifications, media, updates, platform, inbox, profiles, ent, agents, quick, tools, live, health, smart, trouble, cu };
 type Ns = typeof NAMESPACES;
 type NsKey = { [N in keyof Ns]: `${N & string}.${keyof Ns[N]["vi"] & string}` }[keyof Ns];
 

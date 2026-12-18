@@ -39,9 +39,9 @@ describe("alias trang đã gộp", () => {
     expect(pageOfTab("agents")).toBe("agents");
     expect(pageOfTab("calendar")).toBe("calendar");
   });
-  it("thanh bên: nhóm AI & Agent chỉ còn Trợ lý AI và Agent", () => {
+  it("thanh bên: nhóm AI & Agent gồm Trợ lý AI, Agent và Điều khiển máy", () => {
     const g = navGroups(NAV_IDS.map((id) => ({ id }))).find((x) => x.group === "agent");
-    expect(g?.pages.map((p) => p.id)).toEqual(["assistant", "agents"]);
+    expect(g?.pages.map((p) => p.id)).toEqual(["assistant", "agents", "cu"]);
     expect(st("vi", "group.agent")).toBe("AI & Agent");
     expect(st("vi", "page.assistant")).toBe("Trợ lý AI");
     for (const id of PAGE_ORDER) expect(PAGE_ALIAS[id], id).toBeUndefined();
