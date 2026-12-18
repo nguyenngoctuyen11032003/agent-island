@@ -20,7 +20,8 @@ describe("kho reminders.json", () => {
     expect(s.add({ id: "a", text: "x", trigger: { kind: "time", at: T0 + MIN }, createdAt: T0 })).toBe(true);
     expect(s.add({ id: "b", text: "y", trigger: { kind: "app", app: "Code" }, createdAt: T0 })).toBe(true);
     expect(s.add({ id: "a", text: "trùng", trigger: { kind: "time", at: T0 + 2 * MIN }, createdAt: T0 })).toBe(false);
-    expect(readdirSync(join(file, ".."))).toEqual(["reminders.json"]);
+    // M11: safe-fs thêm reminders.json.bak (bản trước); điều cần chứng minh là KHÔNG còn file .tmp.
+    expect(readdirSync(join(file, "..")).filter((n) => n !== "reminders.json.bak")).toEqual(["reminders.json"]);
     const again = createReminderStore({ file, now: () => T0 });
     expect(again.list().map((r) => r.id)).toEqual(["a", "b"]);
     expect(again.get("b")?.trigger).toEqual({ kind: "app", app: "code.exe" });

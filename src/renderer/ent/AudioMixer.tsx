@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { AudioApp, AudioDevice, AudioState } from "../../core/ent-types";
 import { audio } from "./client";
-import { batteryDevices, fromPercent, toPercent, trackActivity, unavailableReason, visibleApps } from "./audio-model";
+import { batteryDevices, fromPercent, recoveringOf, toPercent, trackActivity, unavailableReason, visibleApps } from "./audio-model";
 import { clipText } from "./format";
 import { useAudio, useEntSettings, useMasterPeak, useNow, useReducedMotion, type LoadStatus } from "./hooks";
 import { useTe } from "./i18n";
@@ -41,15 +41,15 @@ export function VolumeSlider({ value, label, disabled, onCommit }: { value: numb
   );
 }
 
-export function VolumeRow({ name, volume, muted, master, onVolume, onMute }: { name: string; volume: number; muted: boolean; master?: boolean; onVolume(v: number): void; onMute(m: boolean): void }) {
+export function VolumeRow({ name, volume, muted, master, disabled, onVolume, onMute }: { name: string; volume: number; muted: boolean; master?: boolean; disabled?: boolean; onVolume(v: number): void; onMute(m: boolean): void }) {
   const { t } = useTe();
   const shown = clipText(name, 28);
   return (
     <div className={`ent-vol${master ? " master" : ""}${muted ? " muted" : ""}`}>
       <span className="ent-vol-n" title={name}>{shown}</span>
-      <VolumeSlider value={volume} label={t("volumeOf", { name })} onCommit={onVolume} />
+      <VolumeSlider value={volume} label={t("volumeOf", { name })} disabled={disabled} onCommit={onVolume} />
       <output className="ent-vol-v" aria-hidden="true">{toPercent(volume)}%</output>
-      <button type="button" className="ent-b ent-b-sq ent-mute" aria-pressed={muted} aria-label={t(muted ? "unmuteOf" : "muteOf", { name })} title={t(muted ? "unmuteOf" : "muteOf", { name })} onClick={() => onMute(!muted)}><SpeakerIcon muted={muted} /></button>
+      <button type="button" className="ent-b ent-b-sq ent-mute" aria-pressed={muted} aria-label={t(muted ? "unmuteOf" : "muteOf", { name })} title={t(muted ? "unmuteOf" : "muteOf", { name })} disabled={disabled} onClick={() => onMute(!muted)}><SpeakerIcon muted={muted} /></button>
     </div>
   );
 }
@@ -100,6 +100,14 @@ export function AudioMixerView(p: AudioMixerViewProps) {
   }
   if (!state.available) {
     const reason = unavailableReason(state);
+    const rec = recoveringOf(state);
+    if (reason === "recovering") {
+      return (
+        <section className="ent-am recovering" aria-label={t("mixerTitle")} aria-busy="true">
+          <div className="ent-empty" role="status"><b>{t("mixerUnavailable")}</b><span>{t("mixerRecovering", { attempt: rec?.attempt ?? 1, maxAttempts: rec?.maxAttempts ?? 1 })}</span></div>
+        </section>
+      );
+    }
     return (
       <section className="ent-am" aria-label={t("mixerTitle")}>
         <div className="ent-empty" role="status">
@@ -113,22 +121,25 @@ export function AudioMixerView(p: AudioMixerViewProps) {
   const { rows, hidden } = visibleApps(state.apps, p.lastActive ?? {}, p.now, { expanded: p.showAll });
   const bats = batteryDevices(state.devices);
   const peak = p.peak ?? 0;
+  // Helper âm thanh đang được chạy lại: giữ dữ liệu cũ nhưng làm mờ + khóa điều khiển (lệnh sẽ không tới được), kèm dòng trạng thái.
+  const rec = recoveringOf(state);
   return (
-    <section className="ent-am" aria-label={t("mixerTitle")}>
+    <section className={`ent-am${rec ? " recovering" : ""}`} aria-label={t("mixerTitle")} {...(rec ? { "aria-busy": true } : {})}>
       <header className="ent-h">
         <b>{t("mixerTitle")}</b>
         {p.visualizer && <span className="ent-meter" role="img" aria-label={t("meterLabel")}><PeakWave peak={peak} reduced={p.reduced} size={16} /></span>}
       </header>
+      {rec && <div className="ent-hint ent-recovering" role="status">{t("mixerRecovering", rec)}</div>}
       {bats.length > 0 && (
         <ul className="ent-bats" aria-label={t("batteryList")}>
           {bats.map((d) => <li key={d.id} className={(d.battery ?? 100) <= 20 ? "warn" : ""}><Icon name="battery" size={14} /><span>{t("batteryOf", { name: clipText(d.name, 26), n: d.battery ?? 0 })}</span></li>)}
         </ul>
       )}
-      <VolumeRow master name={t("masterName")} volume={state.master.volume} muted={state.master.muted} onVolume={(v) => void actions.setVolume("master", v)} onMute={(m) => void actions.setMute("master", m)} />
+      <VolumeRow master disabled={!!rec} name={t("masterName")} volume={state.master.volume} muted={state.master.muted} onVolume={(v) => void actions.setVolume("master", v)} onMute={(m) => void actions.setMute("master", m)} />
       {rows.length === 0 ? <div className="ent-hint" role="status">{t("noApps")}</div> : (
         <div className="ent-apps" role="list" aria-label={t("appsTitle")}>
           {rows.map((a: AudioApp) => (
-            <div role="listitem" key={a.id}><VolumeRow name={a.name} volume={a.volume} muted={a.muted} onVolume={(v) => void actions.setVolume(a.id, v)} onMute={(m) => void actions.setMute(a.id, m)} /></div>
+            <div role="listitem" key={a.id}><VolumeRow disabled={!!rec} name={a.name} volume={a.volume} muted={a.muted} onVolume={(v) => void actions.setVolume(a.id, v)} onMute={(m) => void actions.setMute(a.id, m)} /></div>
           ))}
         </div>
       )}
@@ -139,7 +150,7 @@ export function AudioMixerView(p: AudioMixerViewProps) {
       {state.devices.length > 0 && (
         <div className="ent-dev">
           <div className="ent-src-h">{t("devicesTitle")}</div>
-          <ul className="ent-dev-list">{state.devices.map((d) => <DeviceItem key={d.id} d={d} canSwitch={state.canSwitchDevice} onPick={(id) => void actions.setDevice(id)} />)}</ul>
+          <ul className="ent-dev-list">{state.devices.map((d) => <DeviceItem key={d.id} d={d} canSwitch={state.canSwitchDevice && !rec} onPick={(id) => void actions.setDevice(id)} />)}</ul>
           {p.deviceError && <div className="ent-err-line" role="alert">{p.deviceError}</div>}
           <p className={`ent-note${state.canSwitchDevice ? " warn" : ""}`}>{t(state.canSwitchDevice ? "deviceUnofficial" : "deviceOffHint")}</p>
         </div>

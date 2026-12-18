@@ -190,6 +190,8 @@ export function createCalendarService(d: ServiceDeps) {
   const snoozedUntil = new Map<string, number>();
   let freeSnoozed = new Set<string>();
   let missedList: MissedMeeting[] = [];
+  /** Họp lỡ đã chuyển vào hộp thư (mỗi key một lần). */
+  const missedTapped = new Set<string>();
   let prevQuiet = false;
   let lastSaveAt = 0;
   const announced = new Set<string>();
@@ -420,7 +422,17 @@ export function createCalendarService(d: ServiceDeps) {
     if (woke) {
       const found = missedOnWake({ items, lastCheckAt: Math.min(lastCheckAt, now), now, handled: dismissed, settings: remSettings(), overrides });
       const have = new Set(missedList.map((m) => m.key));
-      for (const m of found) if (!have.has(m.key)) missedList.push(m);
+      for (const m of found) {
+        if (have.has(m.key)) continue;
+        missedList.push(m);
+        // Họp trôi qua (hoặc đã bắt đầu) lúc máy ngủ: đưa vào hộp thư MỘT lần mỗi key để vào "Bạn đã bỏ lỡ" (idempotent theo remind|<key> phía hộp thư).
+        if (!missedTapped.has(m.key)) {
+          missedTapped.add(m.key);
+          if (missedTapped.size > 500) missedTapped.delete(missedTapped.values().next().value as string);
+          const it = items.find((x) => x.key === m.key);
+          try { calendarTap.reminder?.({ key: m.key, title: m.title, start: m.start, end: m.end, allDay: false, location: it?.location ?? "", joinable: m.joinable, at: m.start }); } catch { /* hộp thư lỗi không được làm hỏng lịch */ }
+        }
+      }
     }
     // Thẻ lỡ chỉ còn nghĩa khi chưa xử lý và họp chưa kết thúc quá 2 giờ; cập nhật "bao lâu trước".
     missedList = missedList.filter((m) => !dismissed.has(m.key) && now - m.end <= 2 * 3_600_000).map((m) => ({ ...m, minutesAgo: Math.max(0, Math.floor((now - m.start) / 60_000)), ongoing: now < m.end }));
@@ -617,7 +629,7 @@ export function createCalendarService(d: ServiceDeps) {
       acctItems.clear(); acctTasks = []; acctSummaries = []; acctNext.clear();
       cals = []; secrets.clear(); rt.clear(); dismissed = new Set();
       for (const k of Object.keys(cache)) delete cache[k];
-      overrides.clear(); notMeeting.clear(); notMeetingCounts.clear(); learned = new Set(); missedList = []; snoozedUntil.clear(); freeSnoozed = new Set();
+      overrides.clear(); notMeeting.clear(); notMeetingCounts.clear(); learned = new Set(); missedList = []; missedTapped.clear(); snoozedUntil.clear(); freeSnoozed = new Set();
       for (const f of [FILE, CACHE, DISMISSED, EXTRAS]) { try { unlinkSync(f); } catch { /* không có */ } }
       changed(); reschedule();
     },

@@ -8,7 +8,8 @@ import { clock, DAY, faultyFs, HOUR, NOW, rule, tmp, useTmpCleanup } from "./hel
 
 useTmpCleanup();
 const open = (dir: string, c = clock(), fs?: PermFs) => ({ c, store: createRuleStore({ file: join(dir, "perm-rules.json"), now: c, fs }) });
-const files = (dir: string) => readdirSync(dir).sort();
+// M11: safe-fs thêm `<file>.bak` (bản trước) cạnh file chính; các kiểm tra "không để rác" nhắm vào .tmp/.corrupt nên bỏ .bak khỏi danh sách.
+const files = (dir: string) => readdirSync(dir).filter((f) => !f.endsWith(".bak")).sort();
 
 describe("rule-store: cơ bản và lưu bền", () => {
   it("thêm, liệt kê, thu hồi; mở lại đọc đúng", () => {

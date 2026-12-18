@@ -18,3 +18,8 @@ export const InboxIcon = ({ size = 18 }: { size: number }) => (
 export const SearchIcon = ({ size = 14 }: { size?: number }) => (
   <Svg size={size}><circle cx="10.5" cy="10.5" r="6" /><path d="m15 15 4.5 4.5" /></Svg>
 );
+
+/** Phong bì (thư điện tử). */
+export const MailIcon = ({ size = 16 }: { size?: number }) => (
+  <Svg size={size}><rect x="3.5" y="5.5" width="17" height="13" rx="3" /><path d="m4.5 8 7.5 5.5L19.5 8" /></Svg>
+);

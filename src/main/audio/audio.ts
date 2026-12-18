@@ -1,4 +1,5 @@
 import type { AudioApp, AudioDevice, AudioState } from "../../core/ent-types";
+import { createRecoveryTracker, type RecoveryInfo } from "../../core/recovery-backoff";
 import { createRealLauncher, type AudioHelperHandle, type AudioLauncher } from "./helper";
 
 /**
@@ -131,7 +132,12 @@ export interface AudioDeps {
   deviceTimeoutMs?: number;
 }
 
+/** Trạng thái âm thanh khi helper đang được khôi phục: giữ dữ liệu lần cuối (để giao diện làm mờ thay vì trống) + thông tin thử lại. */
+export type AudioStateRecovering = AudioState & { recovering?: RecoveryInfo }; // AudioState (core/ent-types) đã có `recovering`; giữ tên cũ cho nơi dùng
+
 export interface AudioService {
+  /** Thông tin khôi phục helper (phase "recovering" = đã chết, đang chờ chạy lại với backoff). */
+  recovery(): RecoveryInfo;
   start(): void;
   stop(): void;
   /** Cache mới nhất; null khi chưa chạy/chưa có dữ liệu. */
@@ -168,8 +174,8 @@ export function createAudioService(deps: AudioDeps = {}): AudioService {
   let gaveUp = false;
   let handle: AudioHelperHandle | null = null;
   let launchedAllow = false;
-  let healthySince = 0;
-  let failures = 0;
+  // Đếm lần chết, lùi dần, "sống đủ lâu thì khỏe lại" và trạng thái "đang khôi phục": lõi thuần src/core/recovery-backoff.ts.
+  const tracker = createRecoveryTracker({ backoff: { delaysMs: delays }, maxAttempts: delays.length, healthyAfterMs: HEALTHY_AFTER_MS, now });
   let restartTimer: ReturnType<typeof setTimeout> | null = null;
   let meterWanted = false;
   let cache: AudioState | null = null;
@@ -215,7 +221,8 @@ export function createAudioService(deps: AudioDeps = {}): AudioService {
     if (h !== handle) return; // thế hệ helper cũ
     const msg = parseAudioLine(line);
     if (!msg) { log(`audio: bỏ dòng lạ: ${line.slice(0, 80)}`); return; }
-    if (healthySince === 0) healthySince = now();
+    tracker.ready();
+    clearRecovering();
     switch (msg.kind) {
       case "ready": return;
       case "list": setCache(mergeState(cache, msg, { now: now(), canSwitchDevice: launchedAllow })); return;
@@ -229,6 +236,27 @@ export function createAudioService(deps: AudioDeps = {}): AudioService {
         return;
       case "err": log(`audio: helper báo lỗi (${msg.cmd ?? "?"}): ${msg.msg}`); return;
     }
+  }
+
+  /**
+   * Helper chết, đang chờ chạy lại: GIỮ dữ liệu lần cuối (không để giao diện trống) và gắn `recovering` (lần thứ mấy, thử lại sau bao lâu).
+   * Chưa từng có dữ liệu thì báo `available:false, reason:"recovering"`. Giao diện dùng `recovering` để làm mờ điều khiển + hiện "đang khôi phục".
+   */
+  function markRecovering(): void {
+    const info = tracker.info();
+    cache = cache && cache.available
+      ? ({ ...cache, at: now(), recovering: info } as AudioStateRecovering)
+      : ({ ...unavailable("recovering", now()), recovering: info } as AudioStateRecovering);
+    lastSig = ""; // buộc phát
+    scheduleEmit();
+  }
+  /** Helper đã sống lại (có dữ liệu): bỏ cờ `recovering`. */
+  function clearRecovering(): void {
+    if (!cache || !("recovering" in cache)) return;
+    const { recovering: _r, ...rest } = cache as AudioStateRecovering;
+    cache = rest.reason === "recovering" ? null : rest;
+    lastSig = "";
+    if (cache) scheduleEmit();
   }
 
   function giveUp(): void {
@@ -245,12 +273,11 @@ export function createAudioService(deps: AudioDeps = {}): AudioService {
     handle = null;
     failPending("helper-exited");
     if (!running) return;
-    if (healthySince && now() - healthySince > HEALTHY_AFTER_MS) failures = 0; // sống đủ lâu thì coi như khỏe lại
-    healthySince = 0;
-    failures++;
-    log(`audio: helper thoát (code=${code}) lần ${failures}${stderr ? `: ${stderr.slice(0, 200)}` : ""}`);
-    if (failures > delays.length) { giveUp(); return; }
-    restartTimer = setTimeout(() => { restartTimer = null; if (running) spawnHelper(); }, delays[failures - 1] ?? 1000);
+    const d = tracker.died(`thoát (code=${code})`);
+    log(`audio: helper thoát (code=${code}) lần ${tracker.info().attempt}${stderr ? `: ${stderr.slice(0, 200)}` : ""}`);
+    if (d.action === "give-up") { giveUp(); return; }
+    markRecovering();
+    restartTimer = setTimeout(() => { restartTimer = null; if (running) spawnHelper(); }, d.delayMs);
   }
 
   function spawnHelper(): void {
@@ -261,13 +288,14 @@ export function createAudioService(deps: AudioDeps = {}): AudioService {
       h = launch({ allowSwitch: launchedAllow });
     } catch (e) {
       log(`audio: không sinh được helper: ${String(e)}`);
-      failures++;
-      if (failures > delays.length) { giveUp(); return; }
-      restartTimer = setTimeout(() => { restartTimer = null; if (running) spawnHelper(); }, delays[failures - 1] ?? 1000);
+      const d = tracker.died(`không sinh được: ${String(e)}`);
+      if (d.action === "give-up") { giveUp(); return; }
+      markRecovering();
+      restartTimer = setTimeout(() => { restartTimer = null; if (running) spawnHelper(); }, d.delayMs);
       return;
     }
     handle = h;
-    healthySince = 0;
+    tracker.launched();
     h.onLine((l) => onMessage(h, l));
     h.onExit((code, err) => onDeath(h, code, err));
     send("list");
@@ -292,8 +320,8 @@ export function createAudioService(deps: AudioDeps = {}): AudioService {
       if (running) return;
       running = true;
       gaveUp = false;
-      failures = 0;
       if (platform !== "win32") { cache = unavailable("not-windows", now()); lastSig = ""; scheduleEmit(); return; }
+      tracker.start();
       spawnHelper();
     },
     stop() {
@@ -305,9 +333,10 @@ export function createAudioService(deps: AudioDeps = {}): AudioService {
       cache = null;
       lastSig = "";
       lastEmitAt = -Infinity;
-      healthySince = 0;
+      tracker.stop();
     },
     state: () => cache,
+    recovery: () => tracker.info(),
     refresh() { if (handle) send("list"); },
     setVolume(id, volume) {
       const sid = sanitizeId(id);
@@ -370,7 +399,7 @@ export function createAudioService(deps: AudioDeps = {}): AudioService {
       if (!running || gaveUp || platform !== "win32") return;
       if (allowNow() === launchedAllow) return;
       stopHelper();
-      failures = 0;
+      tracker.start();
       spawnHelper();
     },
     onChange(cb) {

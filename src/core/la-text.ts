@@ -4,6 +4,8 @@
  * Giữ nguyên emoji (kể cả ZWJ, VS16) và dấu tổ hợp (chuẩn hóa NFC, tối đa 3 dấu tổ hợp liên tiếp).
  */
 
+import { redact } from "./redact";
+
 const WS_CONTROLS = new Set([0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x85, 0x2028, 0x2029]);
 
 function isSpaceLike(cp: number): boolean {
@@ -32,9 +34,23 @@ function isStripped(cp: number): boolean {
 const MARK_RE = /^\p{M}$/u;
 const MAX_MARK_RUN = 3;
 
-/** Làm sạch + chuẩn hóa NFC + trim. Không cắt độ dài (người gọi tự kiểm giới hạn). Không ném. */
+/**
+ * Làm sạch + chuẩn hóa NFC + trim. Không cắt độ dài (người gọi tự kiểm giới hạn). Không ném. LŨY ĐẲNG: cleanText(cleanText(x)) === cleanText(x).
+ * Chuẩn hóa NFC có thể ĐỔI số dấu tổ hợp (ví dụ U+0344 → U+0308 U+0301 nở 1 thành 2) nên một lượt chưa chắc giữ trần MAX_MARK_RUN dấu liên tiếp:
+ * lặp tới điểm cố định (thường đúng một lượt; tối đa 4 lượt, mỗi lượt không làm chuỗi dài thêm quá mức).
+ */
 export function cleanText(input: string): string {
   if (typeof input !== "string") return "";
+  let cur = cleanOnce(input);
+  for (let i = 0; i < 4; i++) {
+    const next = cleanOnce(cur);
+    if (next === cur) break;
+    cur = next;
+  }
+  return cur;
+}
+
+function cleanOnce(input: string): string {
   let out = "";
   let markRun = 0;
   let lastSpace = false;
@@ -64,9 +80,12 @@ export function codePointLength(s: string): number {
   return n;
 }
 
-/** Cắt chuỗi hiển thị của tên khóa lạ để đưa vào `field` của lỗi (không chứa điều khiển, ngắn). */
+/**
+ * Cắt chuỗi hiển thị của tên khóa lạ để đưa vào `field` của lỗi (không chứa điều khiển, ngắn).
+ * Tên khóa do người gửi chọn nên có thể chính là một bí mật (khóa API/token dùng làm tên khóa): che trước khi đưa vào lỗi/log.
+ */
 export function safeFieldName(key: string): string {
-  return cleanText(cleanText(String(key).slice(0, 80)).slice(0, 40));
+  return redact(cleanText(cleanText(String(key).slice(0, 80)).slice(0, 40)));
 }
 
 export function isPlainObject(v: unknown): v is Record<string, unknown> {

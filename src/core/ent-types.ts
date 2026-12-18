@@ -60,10 +60,14 @@ export interface AudioDevice {
   battery?: number;
   bluetooth?: boolean;
 }
+/** Trạng thái chạy lại helper (cùng hình với RecoveryInfo ở recovery-backoff.ts, chỉ phần giao diện cần). */
+export interface AudioRecovering { phase: "idle" | "starting" | "running" | "recovering" | "failed"; attempt: number; maxAttempts: number; retryInMs?: number }
 export interface AudioState {
   available: boolean;
-  /** Lý do khi `available` sai: "not-windows" | "helper-failed" | "off". */
+  /** Lý do khi `available` sai: "not-windows" | "helper-failed" | "off" | "recovering" (helper chết, chưa từng có dữ liệu, đang chạy lại). */
   reason?: string;
+  /** Có mặt khi helper âm thanh vừa chết và đang được chạy lại: dữ liệu bên dưới là bản cuối còn giữ (giao diện làm mờ + hiện "đang khôi phục"). */
+  recovering?: AudioRecovering;
   master: { volume: number; muted: boolean; peak: number };
   apps: AudioApp[];
   devices: AudioDevice[];

@@ -17,6 +17,7 @@ import { dict as quick } from "./quick/i18n";
 import { dict as tools } from "./settings-tabs/tools-i18n";
 import { dict as live } from "./live/i18n";
 import updates from "./i18n/updates";
+import { dict as health } from "./health/i18n";
 
 export type Lang = "vi" | "en";
 
@@ -91,7 +92,7 @@ export const CORE = {
 } as const;
 
 /** Namespace của từng tính năng (mỗi file một agent sở hữu). Thêm namespace mới = yêu cầu người tích hợp. */
-export const NAMESPACES = { assistant, models, codex, calendar, controls, peeks, notifications, media, updates, platform, inbox, profiles, ent, agents, quick, tools, live };
+export const NAMESPACES = { assistant, models, codex, calendar, controls, peeks, notifications, media, updates, platform, inbox, profiles, ent, agents, quick, tools, live, health };
 type Ns = typeof NAMESPACES;
 type NsKey = { [N in keyof Ns]: `${N & string}.${keyof Ns[N]["vi"] & string}` }[keyof Ns];
 

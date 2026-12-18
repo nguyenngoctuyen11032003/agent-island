@@ -39,6 +39,8 @@
 .ai-chip { position: relative; display: inline-flex; align-items: center; gap: var(--ai-sp-1); min-height: var(--ai-chip-h); padding: 0 var(--ai-sp-2); border-radius: var(--ai-r-pill);
   font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); background: var(--ai-surface-1); color: var(--ai-fg-muted); max-width: 100%;
   transition: transform var(--ai-dur-fast) var(--ai-ease-out); }
+/* Chip hiển thị (span/div) không phải điều khiển: con trỏ thường, không giả vờ bấm được. Chỉ <button class="ai-chip"> mới là bàn tay. */
+span.ai-chip, div.ai-chip, li.ai-chip { cursor: default; }
 button.ai-chip::after { content: ""; position: absolute; inset: calc((var(--ai-chip-h) - var(--ai-hit)) / 2) 0; }
 .ai-chip-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ai-chip.ai-tone-accent { background: var(--ai-accent-soft); color: var(--ai-accent); }

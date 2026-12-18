@@ -178,6 +178,7 @@ function build(cfg: CoreCfg, h: ServerHandlers, options: ServerOptions): Server 
         const v: unknown = JSON.parse(Buffer.concat(chunks).toString("utf8"));
         if (!isObj(v) || (v.payload !== undefined && !isObj(v.payload))) return fail(400);
         env = v as unknown as HookEnvelope;
+        sanitizeEnvelope(v);
       } catch {
         return fail(400);
       }
@@ -221,9 +222,32 @@ function build(cfg: CoreCfg, h: ServerHandlers, options: ServerOptions): Server 
   return server;
 }
 
+/**
+ * Chỉ nhận kết quả đúng hợp đồng: object thuần (không phải Promise/mảng/giá trị nguyên thủy), có `id` hợp lệ KHỚP với id đã khai và `label` là chuỗi.
+ * Bất kỳ thứ gì khác (kể cả `true`, Promise của verify bất đồng bộ) là KHÔNG xác thực: trước đây mọi giá trị truthy đều được coi là đã xác thực.
+ */
 function safeVerify(fn: ServerOptions["verifyEnv"], id: string, token: string): RemoteEnv | null {
   if (!fn) return null;
-  try { return fn(id, token) ?? null; } catch { return null; }
+  try {
+    const r: unknown = fn(id, token);
+    if (!isObj(r) || typeof (r as { then?: unknown }).then === "function") return null;
+    if (typeof r.id !== "string" || r.id !== id || !ENV_ID_RE.test(r.id) || typeof r.label !== "string") return null;
+    return r as unknown as RemoteEnv;
+  } catch { return null; }
+}
+
+/**
+ * Trường phụ của phong bì do hook tự khai (có thể sai kiểu): bỏ trường sai kiểu thay vì để adapter ném lỗi và làm MẤT sự kiện hợp lệ
+ * (ví dụ `env.entrypoint` là số làm `detectSource` ném TypeError → sự kiện bị bỏ lặng lẽ). Không từ chối yêu cầu: `payload` mới là thứ bắt buộc.
+ */
+function sanitizeEnvelope(e: Record<string, unknown>): void {
+  const num = (v: unknown): boolean => typeof v === "number" && Number.isFinite(v);
+  for (const k of ["ts", "claudePid", "ppid"]) if (e[k] !== undefined && !num(e[k])) delete e[k];
+  const host = e.env;
+  if (host === undefined) return;
+  if (!isObj(host)) { delete e.env; return; }
+  for (const k of ["entrypoint", "termProgram"]) if (host[k] !== undefined && typeof host[k] !== "string") delete host[k];
+  for (const k of ["wtSession", "vscode"]) if (host[k] !== undefined && typeof host[k] !== "boolean") delete host[k];
 }
 
 function listen(server: Server, port: number, host: string): Promise<Server> {

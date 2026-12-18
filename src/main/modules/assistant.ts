@@ -1,6 +1,6 @@
 import { idleAbort } from "../../core/net-timeout";
 import { safeStorage } from "electron";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { extractActions } from "../../core/actions";
 import type { MessageUsage, ProviderId, StreamEvent } from "../../core/provider-types";
@@ -15,6 +15,7 @@ import type { Session } from "../../core/types";
 import type { UpcomingEvent } from "../../core/calendar-model";
 import { calendar, getCalendarService } from "./calendar";
 import type { MainModule } from "./host";
+import { readSecretsFile, writeSecretsFile } from "./small-stores";
 
 /**
  * Trợ lý Claude, hai cách kết nối:
@@ -164,7 +165,7 @@ export async function streamApi(key: string, body: unknown, onDelta: (t: string)
 }
 
 function readSecrets(): { key?: string } {
-  try { return JSON.parse(readFileSync(SECRETS, "utf8")); } catch { return {}; }
+  return readSecretsFile(SECRETS);
 }
 export function getKey(): string | undefined {
   const k = readSecrets().key;
@@ -173,9 +174,9 @@ export function getKey(): string | undefined {
 }
 export function setKey(key: string | null) {
   mkdirSync(DATA_DIR, { recursive: true });
-  if (!key) return writeFileSync(SECRETS, "{}");
+  if (!key) return writeSecretsFile(SECRETS, null);
   if (!safeStorage.isEncryptionAvailable()) throw new Error("Kho khóa hệ điều hành không khả dụng");
-  writeFileSync(SECRETS, JSON.stringify({ key: safeStorage.encryptString(key).toString("base64") }), { mode: 0o600 });
+  writeSecretsFile(SECRETS, safeStorage.encryptString(key).toString("base64"));
 }
 
 export { ProviderError };

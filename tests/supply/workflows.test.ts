@@ -61,9 +61,10 @@ describe("mọi workflow", () => {
 
 describe("ci.yml", () => {
   const supply = jobText(ci, "supply");
-  it("còn job quality cũ (typecheck, test, build)", () => {
+  it("còn job quality cũ (typecheck, test, build); test chạy qua test:win (chữ ổ đĩa viết hoa)", () => {
     const q = jobText(ci, "quality");
-    for (const s of ["npm run typecheck", "npm test", "npm run build"]) expect(q).toContain(s);
+    for (const s of ["npm run typecheck", "npm run test:win", "npm run build"]) expect(q).toContain(s);
+    expect(q).not.toMatch(/^\s*- run: npm test\s*$/m);
   });
   it("job supply có npm audit, kiểm giấy phép và SBOM CycloneDX lưu artifact", () => {
     expect(supply).toMatch(/audit-gate\.mjs --omit dev --level high/);

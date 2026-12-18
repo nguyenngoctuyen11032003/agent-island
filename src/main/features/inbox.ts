@@ -65,6 +65,8 @@ export function register(ctx: FeatureContext): void {
     return fragmentOf({ features }, inboxFragment);
   });
   ctx.handle("inbox:digest", () => svc()?.digest() ?? null);
+  // Đóng thẻ "Bạn đã bỏ lỡ": các tin trong đó không hiện lại ở lần hỏi sau (không đổi trạng thái tin). Trả số tin đã đánh dấu.
+  ctx.handle("inbox:dismissDigest", () => svc()?.dismissDigest() ?? 0);
   // M10: mã xác thực. `otp` là kênh DUY NHẤT trả mã (null khi đang che chia sẻ màn hình); `copyCode` chép trong main, mã không đi qua renderer.
   ctx.handle("inbox:otp", () => svc()?.otpViews() ?? []);
   ctx.handle("inbox:copyCode", (_e, id: unknown) => (isId(id) ? svc()?.copyCode(id) ?? false : false));

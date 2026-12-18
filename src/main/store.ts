@@ -1,8 +1,8 @@
-import { existsSync, readFileSync, statSync, writeFileSync, mkdirSync } from "node:fs";
-import { dirname } from "node:path";
+import { existsSync, statSync } from "node:fs";
 import { reduce, resolvePermissionWait, tick } from "../core/reducer";
 import { HISTORY_MS, type AgentEvent, type AgentSource, type Session } from "../core/types";
 import { SESSIONS_FILE } from "./paths";
+import { readJsonSafe, writeJsonAtomic } from "./safe-fs";
 
 export type { SessionView } from "../core/types";
 
@@ -30,8 +30,10 @@ export class SessionStore {
   constructor(private file = SESSIONS_FILE) {}
 
   load() {
+    // M11: hỏng/cụt → khôi phục từ sessions.json.bak; chưa có file → trống.
+    const arr = readJsonSafe<Session[]>(this.file, { label: "sessions", shape: (v) => (Array.isArray(v) ? (v as Session[]) : undefined) }).value;
     try {
-      const arr = JSON.parse(readFileSync(this.file, "utf8")) as Session[];
+      if (!arr) throw new Error("trống");
       const now = Date.now();
       for (const s of arr) {
         if (isFakeSession(s.id)) continue;
@@ -127,10 +129,8 @@ export class SessionStore {
   }
 
   flush() {
-    try {
-      mkdirSync(dirname(this.file), { recursive: true });
-      writeFileSync(this.file, JSON.stringify(this.all().filter((x) => !isFakeSession(x.id))));
-    } catch { /* đĩa lỗi: bỏ qua */ }
+    // Trước đây ghi thẳng (chết giữa chừng = file cụt); nay ghi tạm → đổi tên. .bak xoay tối đa 5 phút/lần.
+    try { writeJsonAtomic(this.file, this.all().filter((x) => !isFakeSession(x.id)), { backup: { minIntervalMs: 300_000 } }); } catch { /* đĩa lỗi: bỏ qua */ }
   }
 
   static exists(file = SESSIONS_FILE) { return existsSync(file); }

@@ -188,3 +188,9 @@ html[data-motion="reduced"] .inb-row, html[data-motion="reduced"] .inb-filter, h
 .ntf .ntf-pending b { color: var(--ai-accent); }
 .ntf button:focus-visible { outline: var(--ai-focus-width) solid var(--ai-focus); outline-offset: var(--ai-focus-offset); }
 @media (forced-colors: active) { .ntf .ntf-item { border: 1px solid CanvasText; } .ntf .ntf-item.warn, .ntf .ntf-item.danger, .ntf .ntf-item.done, .ntf .ntf-item.vip { box-shadow: none; border-width: 3px; } }
+
+/* Thanh "N chưa đọc · Đánh dấu tất cả đã đọc" (chỉ hiện khi còn tin chưa đọc). */
+.inb-bulk { display: flex; align-items: center; justify-content: space-between; gap: var(--ai-sp-2); padding: 0 var(--ai-sp-1); color: var(--ai-fg-muted); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); }
+.inb-bulk-btn { min-height: var(--ai-hit); padding: 0 var(--ai-sp-3); border: 0; border-radius: var(--ai-r-md); background: transparent; color: var(--ai-accent); font: inherit; font-weight: var(--ai-fw-semibold); cursor: pointer; }
+.inb-bulk-btn:hover { background: color-mix(in srgb, var(--ai-accent) 12%, transparent); }
+.inb-bulk-btn:focus-visible { outline: var(--ai-focus-width) solid var(--ai-accent); outline-offset: 1px; }

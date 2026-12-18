@@ -1,12 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { copyFile, mkdir } from "node:fs/promises";
-import { constants, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { constants, existsSync, lstatSync, readdirSync, rmSync, statSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import type { ShelfItem } from "../../core/types";
 import { DEFAULT_SHELF_SETTINGS, type ShelfMode, type ShelfSettings, type ShelfStats } from "../../core/m8-types";
 import { decideMode, expiryFor, isExpired, nextExpiry, SHELF_MAX_ITEMS, sumStats, timerDelay, type ShelfNote, type ShelfSkip } from "../../core/shelf-core";
 import { classify, copyDirFor, copyPathFor, isCopyRoot, isOwnCopyPath } from "./paths";
 
+import { readJsonSafe, writeJsonAtomic } from "../safe-fs";
 /**
  * Một mục của kệ. `path` là đường dẫn THỰC DÙNG (kéo ra, chia sẻ): tệp gốc khi mode "path", bản sao khi mode "copy".
  * `source` luôn là tệp/thư mục gốc người dùng thả vào — Shelf KHÔNG BAO GIỜ xóa nó.
@@ -94,9 +95,10 @@ export class ShelfStore {
   // ───────────────────────── lưu/đọc ─────────────────────────
   private load() {
     if (!this.file) return;
+    // M11: nạp tự sửa (hỏng/cụt → shelf.json.bak, báo qua safe-fs). Chưa có file hoặc không phải mảng → kệ trống.
+    const raw = readJsonSafe<unknown[]>(this.file, { label: "shelf", shape: (v) => (Array.isArray(v) ? v : undefined) }).value;
+    if (!raw) return;
     try {
-      const raw = JSON.parse(readFileSync(this.file, "utf8")) as unknown;
-      if (!Array.isArray(raw)) return;
       const out: ShelfRecord[] = [];
       for (const r of raw as Array<Partial<ShelfRecord>>) {
         if (!r || typeof r !== "object" || typeof r.path !== "string" || typeof r.id !== "string" || !isAbsolute(r.path)) continue;
@@ -118,7 +120,8 @@ export class ShelfStore {
 
   private save() {
     if (!this.file) return;
-    try { mkdirSync(dirname(this.file), { recursive: true }); writeFileSync(this.file, JSON.stringify(this.items.map(({ missing: _m, ...i }) => i))); } catch { /* im lặng */ }
+    // Trước đây ghi thẳng (chết giữa chừng = file cụt); nay ghi tạm → đổi tên + .bak.
+    try { writeJsonAtomic(this.file, this.items.map(({ missing: _m, ...i }) => i), { backup: { minIntervalMs: 60_000 } }); } catch { /* im lặng */ }
   }
 
   // ───────────────────────── xóa bản sao (chỉ do Shelf tạo) ─────────────────────────

@@ -43,7 +43,7 @@ Free code signing provided by [SignPath.io](https://about.signpath.io/), certifi
 ## Yêu cầu
 
 - Windows 10/11 (đã kiểm chứng trên Windows 11). Code có nhánh macOS nhưng **chưa kiểm chứng**.
-- Node.js 20+ (CI chạy Node 20 và 24).
+- Node.js 22+ (CI chạy Node 22 và 24).
 - Claude Code (đã thử 2.1.347–2.1.348) và/hoặc Codex CLI (đã thử 0.166.0) nếu muốn theo dõi hoặc dùng làm trợ lý.
 
 ## Cài đặt và chạy
@@ -56,7 +56,8 @@ npm install
 npm run build          # tsc (main) + vite (renderer)
 npm start              # build rồi chạy app (khay hệ thống + island)
 npm run dev            # chạy với vite dev server
-npm test               # vitest (Windows: chạy từ đường dẫn ổ viết hoa `D:\…`; `d:\…` làm vitest báo "No test suite found")
+npm run test:win      # vitest, tự chuẩn hóa chữ ổ đĩa viết hoa (`D:\…`; `d:\…` làm vitest báo "No test suite found")
+npm run qa            # typecheck + test + cổng lõi + quét bí mật (xem CONTRIBUTING.md, docs/qa-matrix.md)
 npm run simulate       # bơm sự kiện giả khi app đang chạy, không cần Claude
 AGENT_ISLAND_MOCK_CHAT=1 npm run dev   # trợ lý dùng provider giả, không tốn token
 ```

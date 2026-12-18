@@ -126,7 +126,7 @@ export function createSettingsWindow(s: Settings): BrowserWindow {
     minHeight: 440,
     x: Math.round(d.workArea.x + (d.workArea.width - w) / 2),
     y: d.workArea.y + top,
-    title: "Agent Island — Cài đặt",
+    title: "Agent Island",
     ...devWindowIcon(),
     autoHideMenuBar: true,
     show: false,

@@ -227,7 +227,7 @@ export const GROUP_ICON: Record<LauncherGroupId, string> = {
   calc: "tools", units: "tools", zones: "history", web: "link", agent: "agent", timer: "timer", draft: "compose",
 };
 /** Tên icon có trong renderer/icons.tsx (một test đối chiếu với file đó). Tên lạ từ nguồn ngoài rơi về icon của nhóm. */
-export const KNOWN_ICONS: ReadonlySet<string> = new Set(["agent", "check", "music", "mic", "camera", "warn", "focus", "coffee", "timer", "bell", "play", "pause", "system", "chat", "tools", "note", "live", "shelf", "clip", "phone", "gear", "pin", "send", "battery", "moon", "sparkle", "trash", "calendar", "speaker", "download", "shield", "grid", "plus", "history", "compose", "keyboard", "palette", "link"]);
+export const KNOWN_ICONS: ReadonlySet<string> = new Set(["agent", "check", "music", "mic", "camera", "warn", "focus", "coffee", "timer", "bell", "play", "pause", "system", "chat", "tools", "note", "live", "shelf", "clip", "phone", "gear", "sliders", "pin", "send", "battery", "moon", "sparkle", "trash", "calendar", "speaker", "download", "shield", "grid", "plus", "history", "compose", "keyboard", "palette", "link"]);
 /** Icon hiển thị: `ext:.pdf` thành nhãn đuôi tệp; tên không có trong bộ icon thành icon của nhóm. */
 export function iconFor(row: Pick<LauncherRow, "icon" | "group">): { kind: "icon"; name: string } | { kind: "ext"; text: string } {
   const ic = row.icon ?? "";

@@ -18,7 +18,7 @@ export const MAX_SHOWN = 50;
 /** Tên icon có trong icons.tsx của island (test kiểm khớp với file thật). Tên lạ → icon mặc định theo loại. */
 export const KNOWN_ICONS: ReadonlySet<string> = new Set([
   "agent", "check", "music", "mic", "camera", "warn", "focus", "coffee", "timer", "bell", "play", "pause", "next", "prev", "system", "chat", "tools", "note", "live",
-  "shelf", "clip", "phone", "gear", "pin", "send", "battery", "moon", "sparkle", "stop", "x", "trash", "back", "tick", "calendar", "speaker", "download", "shield", "grid",
+  "shelf", "clip", "phone", "gear", "sliders", "pin", "send", "battery", "moon", "sparkle", "stop", "x", "trash", "back", "tick", "calendar", "speaker", "download", "shield", "grid",
   "chev", "plus", "expand", "shrink", "history", "compose", "keyboard", "palette", "link", "shuffle", "repeat", "repeat1",
 ]);
 export const KIND_ICON: Record<LaKind, string> = { progress: "download", timer: "timer", status: "sparkle", list: "grid", alert: "warn" };

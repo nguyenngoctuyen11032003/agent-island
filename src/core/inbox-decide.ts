@@ -179,6 +179,9 @@ export function decide(it: DecideItem, ctx: DecideContext, rules: DecideRules, s
   const prioRule = matched.find((r) => r.action.priority !== undefined);
   const verdictRule = matched.find((r) => r.action.verdict !== undefined);
   let priority = scoreToPriority(score);
+  // Tin của agent: "đã xong việc" chỉ là thông tin (tối đa mức 2) và "đang chờ bạn" tối đa mức 3; chỉ yêu cầu duyệt quyền (hint 4) mới được "Rất khẩn".
+  // Tránh việc bonus "gửi lặp" cộng dồn khi agent báo xong liên tục làm cả loạt tin "xong việc" thành khẩn.
+  if (it.kind === "agent") priority = Math.min(priority, ((it.hintPriority ?? 2) >= 4 ? 4 : (it.hintPriority ?? 2) === 3 ? 3 : 2)) as Priority;
   if (prioRule) {
     priority = prioRule.action.priority!;
     if (!reasons.some((x) => x.ruleId === prioRule.id)) add("user-rule", undefined, { ruleId: prioRule.id, params: { origin: prioRule.origin } });

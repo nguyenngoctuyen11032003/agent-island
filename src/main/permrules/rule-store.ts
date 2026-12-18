@@ -1,12 +1,12 @@
 /**
  * Kho quy tắc "Luôn cho phép" (JSON nguyên tử). KHÔNG import electron; đường dẫn, đồng hồ, fs tiêm vào.
  *  - Ghi: file tạm → rename (không bao giờ để lại file nửa chừng). Lỗi ghi KHÔNG ném: bộ nhớ vẫn đúng, `lastError()` báo lỗi.
- *  - Đọc: kiểm hình dạng từng phần tử (phần tử sai bị bỏ); file hỏng → đổi tên `<file>.corrupt-<ms>` và bắt đầu rỗng.
+ *  - Đọc: kiểm hình dạng từng phần tử (phần tử sai bị bỏ); file hỏng → dùng `.tmp`/`.bak` nếu có (qua safe-fs), bản hỏng đổi tên `<file>.corrupt-<ms>`; không còn bản nào thì bắt đầu rỗng.
  *  - `touch` (đếm lần dùng) ghi gộp: tối đa một lần ghi / 2 giây, phần còn lại ghi ở lần thay đổi kế tiếp hoặc `flush()` (gọi khi thoát app).
  */
 import { FOREVER_REMIND_DAYS, MAX_PERM_RULES, type PermRule, type RuleExpiry } from "../../core/agent-types";
 import { dueForReview, isPermRule, withExpiry } from "../../core/perm-rules";
-import { realFs, writeAtomic, type PermFs } from "./fs";
+import { readJsonVia, realFs, writeAtomic, type PermFs } from "./fs";
 
 export interface RuleStoreOptions {
   file: string;
@@ -52,18 +52,17 @@ export function createRuleStore(opts: RuleStoreOptions): RuleStore {
   const msg = (e: unknown) => (e instanceof Error ? e.message : String(e)).slice(0, 200);
 
   function load(): void {
-    let text: string;
-    try {
-      if (!fs.existsSync(file)) return;
-      text = fs.readFileSync(file, "utf8");
-    } catch (e) { err = msg(e); return; }
-    let parsed: unknown;
-    try { parsed = JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text); } catch { parsed = undefined; }
-    const list = Array.isArray(parsed) ? parsed : parsed && typeof parsed === "object" && Array.isArray((parsed as { rules?: unknown }).rules) ? (parsed as { rules: unknown[] }).rules : null;
-    if (list === null) {
-      try { fs.renameSync(file, `${file}.corrupt-${now()}`); } catch (e) { err = msg(e); }
-      return;
-    }
+    // Đọc qua safe-fs: file chính hỏng/cụt → dùng `.tmp` hợp lệ hoặc `.bak` (phía ghi đã giữ `.bak`), cách ly bản hỏng thành `<file>.corrupt-<ms>`,
+    // sửa lại file chính và báo sự cố cho trang Sức khỏe. File chính KHÔNG tồn tại = chưa có quy tắc nào (không hồi sinh từ `.bak`).
+    const r = readJsonVia<unknown[]>(fs, file, {
+      label: "perm-rules",
+      shape: (v) => (Array.isArray(v) ? v : v && typeof v === "object" && Array.isArray((v as { rules?: unknown }).rules) ? (v as { rules: unknown[] }).rules : undefined),
+      quarantine: (f, t) => `${f}.corrupt-${t}`,
+      now,
+    });
+    if (r.unreadable) err = "không đọc được file quy tắc (đang bị khóa?)";
+    const list = r.value;
+    if (!list) return;
     const seen = new Set<string>();
     for (const item of list) {
       if (!isPermRule(item) || seen.has(item.id)) continue;

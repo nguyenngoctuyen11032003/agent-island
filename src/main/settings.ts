@@ -1,6 +1,7 @@
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { CONFIG_FILE, DATA_DIR, TOKEN_FILE } from "./paths";
+import { readJsonSafe, writeAtomic, writeJsonAtomic } from "./safe-fs";
 import { loadFeatures, type FeatureSettings } from "./settings-fragments";
 import { applyHotkeyDefaults, DEFAULT_HOTKEYS } from "../core/hotkey";
 import type { PowerMode } from "../core/power";
@@ -236,12 +237,11 @@ function quarantineConfig(): void {
 }
 
 export function loadSettings(): Settings {
-  let text: string;
-  try { text = readFileSync(CONFIG_FILE, "utf8").replace(/^\uFEFF/, ""); } catch { return { ...DEFAULTS, features: loadFeatures(undefined) }; } // chưa có config: cài mới
+  // M11: đọc có tự sửa — file chính hỏng/cụt → file tạm hợp lệ → config.json.bak; báo qua safe-fs (onRecovery). Chưa có file = cài mới.
+  const r = readJsonSafe<Record<string, unknown>>(CONFIG_FILE, { label: "settings", shape: (v) => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : undefined) });
+  if (r.value === undefined) return { ...DEFAULTS, features: loadFeatures(undefined) };
   try {
-    const parsed: unknown = JSON.parse(text);
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("config không phải đối tượng");
-    const j = sanitizeLoaded(parsed as Record<string, unknown>) as Record<string, unknown> & { modules?: Record<string, boolean>; features?: unknown };
+    const j = sanitizeLoaded(r.value) as Record<string, unknown> & { modules?: Record<string, boolean>; features?: unknown };
     migrateConfigSchema(j);
     // Một lần: bỏ các phím tắt mặc định cũ (không đụng phím người dùng tự đặt).
     migrateHotkeysReset1(j);
@@ -256,11 +256,8 @@ export function loadSettings(): Settings {
 }
 
 export function saveSettings(s: Settings): void {
-  mkdirSync(DATA_DIR, { recursive: true });
-  // Ghi nguyên tử (tmp rồi rename): hook.js đọc config.json mỗi lần chạy, không được thấy file dở.
-  const tmp = CONFIG_FILE + ".tmp";
-  writeFileSync(tmp, JSON.stringify(s, null, 2));
-  renameSync(tmp, CONFIG_FILE);
+  // Ghi nguyên tử (tmp → fsync → rename) + xoay config.json.bak: hook.js đọc config.json mỗi lần chạy, không được thấy file dở.
+  writeJsonAtomic(CONFIG_FILE, s, { space: 2 });
 }
 
 /** Token ngẫu nhiên, chỉ chủ sở hữu đọc được. */
@@ -271,7 +268,7 @@ export function ensureToken(): string {
     if (t.length >= 32) return t;
   }
   const t = randomBytes(24).toString("hex");
-  writeFileSync(TOKEN_FILE, t, { mode: 0o600 });
+  writeAtomic(TOKEN_FILE, t, { mode: 0o600, backup: false }); // không sao lưu: bản sao thứ hai của bí mật không có lợi, và hook tự đọc lại token
   try { chmodSync(TOKEN_FILE, 0o600); } catch { /* Windows: dùng ACL mặc định của thư mục người dùng */ }
   return t;
 }

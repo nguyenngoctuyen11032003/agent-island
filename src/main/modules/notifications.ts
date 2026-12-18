@@ -7,6 +7,7 @@ import type { MainModule, ModuleContext, ModuleHost } from "./host";
 import { spawnPs, writeScript } from "./ps";
 import { settingsListeners } from "../app/context";
 import { createSelfRemoved } from "../inbox/self-removed";
+import { createHelperSupervisor, type HelperSupervisor } from "../../core/recovery-supervisor";
 
 /**
  * Module "notifications" (Agent F): trung tâm thông báo của island.
@@ -57,9 +58,12 @@ while(-not [AiNIn]::Closed){
   $list=Await ($l.GetNotificationsAsync([Windows.UI.Notifications.NotificationKinds]::Toast)) $listT
   if($list -ne $null){
     $ids=@{}; foreach($n in $list){ $ids[[string]$n.Id]=1 }
+    # Lệnh resync (máy vừa dậy/mở khóa, hoặc tiến trình vừa được chạy lại sau khi chết): phát lại TẤT CẢ cho hộp thư (nhập lũy đẳng), island không báo lại.
+    # Xử lý ở MỌI lượt (trước đây chỉ khi $known còn rỗng nên lệnh gửi sau lượt đầu bị bỏ qua).
+    $replayed=$false
+    if($resync){ foreach($n in $list){ EmitAdd $n $true }; $resync=$false; $replayed=$true }
     if($known -eq $null){
-      # Thông báo đã có lúc bật: không phải tin mới. Riêng lệnh resync (máy vừa dậy/mở khóa): phát lại TẤT CẢ cho hộp thư (nhập lũy đẳng), island không báo lại.
-      if($resync){ foreach($n in $list){ EmitAdd $n $true }; $resync=$false }
+      # Thông báo đã có lúc bật: không phải tin mới.
       $known=$ids
     }
     else {
@@ -67,6 +71,7 @@ while(-not [AiNIn]::Closed){
       if($gone.Count){ $lastAct=[Environment]::TickCount; Out @{gone=$gone} }
       foreach($n in $list){
         if($known.ContainsKey([string]$n.Id)){ continue }
+        if($replayed){ continue }
         $lastAct=[Environment]::TickCount; EmitAdd $n $false
       }
       $known=$ids
@@ -179,7 +184,9 @@ let hostRef: ModuleHost | undefined;
 export function bindHost(h: ModuleHost) { hostRef = h; }
 
 interface Run {
-  ctx: ModuleContext; center: NotificationCenter; proc?: ChildProcessWithoutNullStreams; access: AccessStatus; wake?: NodeJS.Timeout; unlisten?: () => void;
+  ctx: ModuleContext; center: NotificationCenter; proc?: ChildProcessWithoutNullStreams; access: AccessStatus;
+  /** Giám sát tiến trình đọc thông báo Windows (chết → chạy lại có backoff); có mặt = phần chép thông báo đang bật. */
+  sup?: HelperSupervisor; accessReal?: AccessStatus; wake?: NodeJS.Timeout; unlisten?: () => void;
   missed: MissedTracker; snoozed: Set<NodeJS.Timeout>; codeTimers: Set<NodeJS.Timeout>; offDnd?: () => void;
   publish(): void; announce(e: Entry): void;
 }
@@ -330,31 +337,68 @@ function writeCmd(c: string) {
   if (p && !p.stdin.destroyed && p.exitCode === null) p.stdin.write(c + "\n");
 }
 
+/** Trạng thái hiển thị theo giám sát: đang chạy → trạng thái quyền thật; đang chạy lại → "starting"; bỏ cuộc → "error". */
+export function accessForPhase(phase: string, real: AccessStatus | undefined, prev: AccessStatus): AccessStatus {
+  if (phase === "running") return real ?? prev;
+  if (phase === "starting" || phase === "recovering") return "starting";
+  if (phase === "failed") return "error";
+  return prev;
+}
+
 function startMirror(r: Run) {
   if (process.platform !== "win32") { r.access = "unsupported"; return; }
   r.access = "starting";
-  const proc = spawnPs(writeScript("notifications.ps1", WIN_PROBE), (line) => {
-    if (run !== r) return;
-    const m = parseWinLine(line);
-    if (!m) return;
-    if ("access" in m) { notifTap.access?.(m.access); r.access = (["Allowed", "Denied", "Unspecified"].includes(m.access) ? m.access : "error") as AccessStatus; r.publish(); return; }
-    if ("gone" in m) { const byUser = selfRemoved.filterGone(m.gone); if (byUser.length) notifTap.gone?.(byUser); if (r.center.removeWin(m.gone)) r.publish(); return; }
-    const a = m.add;
-    try { notifTap.add?.(a); } catch { /* hộp thư lỗi không được làm hỏng island */ }
-    if (a.replay) return; // phát lại để bù tin: chỉ hộp thư nhận, island không báo lại
-    if (isMuted(r.ctx, a.app)) return;
-    // Đang tập trung và ứng dụng nằm trong danh sách chặn: chỉ không hiện trên island (hộp thư đã nhận ở trên nên không mất tin).
-    if (suppressFocusNotification([a.app, a.aumid ?? ""])) return;
-    ingest(r, { source: "windows", app: a.app, title: a.title || a.app, body: a.title ? a.body : "", at: a.at, winId: a.winId, ...(a.aumid ? { aumid: a.aumid } : {}) });
+  let recovered = false; // đã từng chết và được chạy lại: lần "ready" kế tiếp cần phát lại toast để bù những gì lỡ trong lúc chết
+  r.sup = createHelperSupervisor({
+    start: (h) => {
+      const proc = spawnPs(writeScript("notifications.ps1", WIN_PROBE), (line) => {
+        if (run !== r || r.proc !== proc) return;
+        const m = parseWinLine(line);
+        if (!m) return;
+        h.ready();
+        if ("access" in m) {
+          notifTap.access?.(m.access);
+          r.accessReal = (["Allowed", "Denied", "Unspecified"].includes(m.access) ? m.access : "error") as AccessStatus;
+          r.access = r.sup?.info().phase === "running" ? r.accessReal : r.access;
+          r.publish();
+          if (recovered) { recovered = false; notifResync(); }
+          return;
+        }
+        if ("gone" in m) { const byUser = selfRemoved.filterGone(m.gone); if (byUser.length) notifTap.gone?.(byUser); if (r.center.removeWin(m.gone)) r.publish(); return; }
+        const a = m.add;
+        try { notifTap.add?.(a); } catch { /* hộp thư lỗi không được làm hỏng island */ }
+        if (a.replay) return; // phát lại để bù tin: chỉ hộp thư nhận, island không báo lại
+        if (isMuted(r.ctx, a.app)) return;
+        // Đang tập trung và ứng dụng nằm trong danh sách chặn: chỉ không hiện trên island (hộp thư đã nhận ở trên nên không mất tin).
+        if (suppressFocusNotification([a.app, a.aumid ?? ""])) return;
+        ingest(r, { source: "windows", app: a.app, title: a.title || a.app, body: a.title ? a.body : "", at: a.at, winId: a.winId, ...(a.aumid ? { aumid: a.aumid } : {}) });
+      });
+      r.proc = proc;
+      proc.on("exit", (code) => {
+        if (run !== r || r.proc !== proc) return; // tắt chủ động (notifSync/stop) không phải "chết"
+        r.proc = undefined;
+        notifTap.exit?.(code);
+        recovered = true;
+        h.died(`mã ${code ?? "?"}`);
+      });
+      proc.on("error", (e) => { if (run === r) h.died(`lỗi: ${e.message}`); });
+      return { stop: () => { try { proc.kill(); } catch { /* đã thoát */ } } };
+    },
+    backoff: { baseMs: 1000, maxMs: 30_000 },
+    maxAttempts: 8,
+    log: (m) => r.ctx.log(`[notifications] ${m}`),
+    onState: (info) => {
+      if (run !== r) return;
+      r.access = accessForPhase(info.phase, r.accessReal, r.access);
+      r.publish();
+      if (info.phase === "failed") {
+        // Chạy lại mãi không được: báo lỗi module (⚠) như trước đây, thông báo nội bộ dừng theo.
+        const err = new Error(`Tiến trình đọc thông báo Windows liên tục thoát (${info.lastReason ?? "không rõ"}); đã ngừng thử lại`);
+        if (hostRef) { hostRef.fail("notifications", err); hostRef.onChange(); } else r.ctx.log(err.message);
+      }
+    },
   });
-  r.proc = proc;
-  proc.on("exit", (code) => {
-    if (run !== r || r.proc !== proc) return;
-    r.proc = undefined; r.access = "error"; r.publish(); notifTap.exit?.(code);
-    // Chỉ phần chép thông báo Windows hỏng: báo lỗi module (⚠) để người dùng biết, thông báo nội bộ dừng theo.
-    const err = new Error(`Tiến trình đọc thông báo Windows đã thoát (mã ${code ?? "?"})`);
-    if (hostRef) { hostRef.fail("notifications", err); hostRef.onChange(); } else r.ctx.log(err.message);
-  });
+  r.sup.start();
 }
 
 /** Bảo tiến trình đọc phát lại toàn bộ toast đang nằm trong Action Center (sau khi dậy/mở khóa) để hộp thư bù tin đã lỡ. */
@@ -370,8 +414,8 @@ export function notifSync(): void {
   const r = run;
   if (!r) return;
   const want = fragmentOf(r.ctx.settings(), notifFragment).mirrorWindows;
-  if (want && !r.proc) { startMirror(r); r.publish(); }
-  if (!want && r.proc) { const p = r.proc; r.proc = undefined; p.kill(); r.access = "off"; notifTap.access?.("off"); r.center.removeSource("windows"); r.publish(); }
+  if (want && !r.sup) { startMirror(r); r.publish(); }
+  if (!want && r.sup) { const sup = r.sup; r.sup = undefined; r.proc = undefined; r.accessReal = undefined; sup.stop(); r.access = "off"; notifTap.access?.("off"); r.center.removeSource("windows"); r.publish(); }
 }
 
 export const mainModule: MainModule | null = {
@@ -430,7 +474,7 @@ export const mainModule: MainModule | null = {
     r.unlisten?.();
     for (const t of r.snoozed) clearTimeout(t);
     r.snoozed.clear();
-    const p = r.proc; r.proc = undefined; p?.kill();
+    const sup = r.sup; r.sup = undefined; r.proc = undefined; sup?.stop(); // dừng giám sát (kèm kill tiến trình) trước khi xóa trung tâm
     r.center.clear();
   },
 };

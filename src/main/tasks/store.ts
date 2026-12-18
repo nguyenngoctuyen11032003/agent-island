@@ -1,13 +1,13 @@
 /**
  * Lưu cục bộ `tasks.json` (đường dẫn truyền vào; không import electron).
- *  - Ghi nguyên tử: tệp tạm cùng thư mục rồi rename.
+ *  - Ghi nguyên tử: tệp tạm cùng thư mục → fsync → rename, kèm `.bak` (safe-fs, M11); tệp hỏng/cụt → khôi phục từ .bak (báo qua safe-fs).
  *  - Tệp hỏng (JSON sai, quá trần kích thước, hình dạng sai) → đổi tên thành `<tên>.corrupt-<ms>` rồi bắt đầu rỗng; dữ liệu không bị ghi đè.
  *  - Từng phần tử được kiểm hình dạng (normalizeTask); phần tử hỏng bị bỏ, và bản gốc được sao thành `.corrupt-<ms>` để không mất dữ liệu.
  *  - Trần: kích thước tệp (2 MiB) và số việc (TASK_MAX_COUNT).
  * Dữ liệu: { version, tasks, base (mốc đồng bộ cuối), hidden (remoteId đã xóa cục bộ), syncedAt }.
  */
-import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { copyFileSync } from "node:fs";
+import { readJsonSafe, writeAtomic } from "../safe-fs";
 import type { TaskItem } from "../../core/m8-types";
 import { normalizeTask, REMOTE_SOURCES, TASK_MAX_COUNT, type RemoteSource } from "../../core/task-model";
 import type { SyncBase } from "../../core/task-merge";
@@ -57,22 +57,22 @@ export function createTaskStore(o: { path: string; now?: () => number; log?: (m:
   const now = o.now ?? Date.now;
   const log = o.log ?? (() => {});
   let cache: TaskFile | null = null;
-  const quarantine = (why: string, copy: boolean): void => {
+  const quarantine = (why: string): void => {
     const dest = `${o.path}.corrupt-${now()}`;
-    try { if (copy) copyFileSync(o.path, dest); else renameSync(o.path, dest); log(`tasks: ${why}, đã giữ bản gốc ở ${dest}`); } catch { /* không giữ được thì thôi, không chặn */ }
+    try { copyFileSync(o.path, dest); log(`tasks: ${why}, đã giữ bản gốc ở ${dest}`); } catch { /* không giữ được thì thôi, không chặn */ }
   };
   const read = (): TaskFile => {
-    if (!existsSync(o.path)) return emptyFile();
-    try {
-      if (statSync(o.path).size > TASKS_FILE_MAX_BYTES) { quarantine("tệp quá lớn", false); return emptyFile(); }
-      const parsed = parseTaskFile(JSON.parse(readFileSync(o.path, "utf8")));
-      if (!parsed) { quarantine("hình dạng tệp sai", false); return emptyFile(); }
-      if (parsed.dropped > 0) quarantine(`bỏ ${parsed.dropped} phần tử hỏng`, true);
-      return parsed.file;
-    } catch {
-      quarantine("JSON hỏng", false);
-      return emptyFile();
-    }
+    let dropped = 0;
+    const r = readJsonSafe<TaskFile>(o.path, {
+      label: "tasks", now, maxBytes: TASKS_FILE_MAX_BYTES,
+      shape: (raw) => { const p = parseTaskFile(raw); if (!p) return undefined; dropped = p.dropped; return p.file; },
+      quarantine: (f, t) => `${f}.corrupt-${t}`,
+    });
+    if (r.lost) log(`tasks: tệp hỏng và không có bản sao lưu, đã giữ bản gốc ở ${r.quarantinedTo ?? "(không giữ được)"}`);
+    else if (r.restored) log(`tasks: tệp hỏng, đã khôi phục từ bản sao lưu${r.quarantinedTo ? `; bản hỏng giữ ở ${r.quarantinedTo}` : ""}`);
+    if (!r.value) return emptyFile();
+    if (r.source === "main" && dropped > 0) quarantine(`bỏ ${dropped} phần tử hỏng`);
+    return r.value;
   };
   return {
     load() {
@@ -84,14 +84,10 @@ export function createTaskStore(o: { path: string; now?: () => number; log?: (m:
       cache = next;
       const json = JSON.stringify(next);
       if (Buffer.byteLength(json) > TASKS_FILE_MAX_BYTES) { log("tasks: vượt trần kích thước tệp, không ghi"); return false; }
-      const tmp = `${o.path}.tmp-${process.pid}`;
       try {
-        mkdirSync(dirname(o.path), { recursive: true });
-        writeFileSync(tmp, json, { encoding: "utf8", mode: 0o600 });
-        renameSync(tmp, o.path);
+        writeAtomic(o.path, json, { mode: 0o600, now, backup: { minIntervalMs: 60_000 } });
         return true;
       } catch {
-        try { unlinkSync(tmp); } catch { /* không có thì thôi */ }
         log("tasks: ghi tệp lỗi");
         return false;
       }

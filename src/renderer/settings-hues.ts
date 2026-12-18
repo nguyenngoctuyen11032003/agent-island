@@ -18,7 +18,7 @@ export const MOD_HUES: Readonly<Record<string, { icon: string; hue: Hue }>> = {
   calls: { icon: "phone", hue: ["#4fe08a", "#1fae5b"] }, system: { icon: "system", hue: ["#8e9bb0", "#56627a"] },
   pomodoro: { icon: "timer", hue: ["#ffb347", "#ff7a1a"] }, notes: { icon: "note", hue: ["#ffd75e", "#f0a91c"] },
   clipboard: { icon: "clip", hue: ["#9c8cff", "#5b4be0"] }, assistant: { icon: "sparkle", hue: ["#c38bff", "#5b7cff"] },
-  calendar: { icon: "calendar", hue: ["#ff7a7a", "#e0433f"] }, controls: { icon: "grid", hue: ["#5ad1ff", "#1f8fe0"] },
+  calendar: { icon: "calendar", hue: ["#ff7a7a", "#e0433f"] }, controls: { icon: "sliders", hue: ["#5ad1ff", "#1f8fe0"] },
   peeks: { icon: "bell", hue: ["#ffb36b", "#f07a1c"] }, notifications: { icon: "bell", hue: ["#ff8a65", "#f0452b"] },
   lyrics: { icon: "music", hue: ["#ff7ab8", "#d6338a"] }, updater: { icon: "download", hue: ["#7ee0a1", "#26a85a"] },
   codex: { icon: "agent", hue: ["#a5b4c8", "#56627a"] },

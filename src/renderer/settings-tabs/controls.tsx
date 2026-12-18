@@ -33,4 +33,4 @@ function ControlsSettings({ settings, t: tk, setFeature }: SettingsTabProps) {
   );
 }
 
-export const tab: SettingsTabDef | null = { id: "controls", label: "controls.settingsTitle", icon: "grid", c1: "#5ac8fa", c2: "#2f7de1", Component: ControlsSettings };
+export const tab: SettingsTabDef | null = { id: "controls", label: "controls.settingsTitle", icon: "sliders", c1: "#5ac8fa", c2: "#2f7de1", Component: ControlsSettings };

@@ -57,6 +57,11 @@ const FIX_URI: Partial<Record<HealthReason, string>> = {
   "app-notifications-off": "ms-settings:notifications",
 };
 const MIN = 60_000;
+/** Khoảng im lặng của bộ quan sát (không có tick/tin) dài hơn mức này = máy đã ngủ/treo: không biết yên lặng bắt đầu lúc nào. */
+const OBSERVE_GAP_MS = 3 * MIN;
+/** Trần số lời nhắc lại bắn lên island trong MỘT phút trượt (tick() còn được gọi thêm khi dậy/mở khóa/có mạng); phần còn lại để nhịp sau, không mất. */
+export const MAX_REMINDS_PER_MIN = 3;
+const DIGEST_PAGE = 500;
 
 export function createInboxService(d: ServiceDeps) {
   const now = d.now ?? Date.now;
@@ -70,6 +75,8 @@ export function createInboxService(d: ServiceDeps) {
   let lastTickAt = now();
   let wasQuiet = false;
   let quietSince = 0;
+  let lastObservedAt = now();
+  const remindFired: number[] = [];
   let digestWindow: { since: number; until: number } | undefined;
   const digestShown = new Set<string>();
 
@@ -91,9 +98,13 @@ export function createInboxService(d: ServiceDeps) {
     return h;
   };
   const healthEvent = (s: Source, e: Parameters<typeof reduceHealth>[1]) => {
+    const prev = healthOf(s).health;
     const next = reduceHealth(healthOf(s), e, s.backoff, rand);
     health.set(s.id, next);
     try { const { counters: _c, sourceId: _id, ...rest } = next.health; store.saveHealth(s.id, rest); } catch (err) { d.log(`ghi sức khỏe nguồn lỗi: ${(err as Error).message}`); }
+    // Trạng thái/lý do ĐỔI ⇒ báo giao diện ngay (inbox:changed → renderer hỏi lại inbox:health) thay vì chờ vòng hỏi 60 s;
+    // lỗi lặp y hệt (cùng trạng thái, cùng lý do) không báo lại để khỏi làm phiền.
+    if (next.health.status !== prev.status || next.health.reason !== prev.reason) changed();
   };
 
   // ------------------------------------------------------------------ hiển thị
@@ -124,9 +135,12 @@ export function createInboxService(d: ServiceDeps) {
   const observeQuiet = (at: number) => {
     const q = d.context();
     const quiet = q.dnd || !!q.quietProfile || q.locked || q.screenShare || q.fullscreen;
-    if (quiet && !wasQuiet) quietSince = at;
+    // Máy vừa ngủ/treo (lần quan sát trước quá xa): yên lặng có thể đã bắt đầu NGAY SAU lần quan sát cuối còn "không yên lặng"
+    // (khóa máy rồi ngủ trong chưa tới một phút thì chưa có tick nào thấy). Lấy mốc đó để tin đến đêm qua không rơi khỏi "Bạn đã bỏ lỡ".
+    if (quiet && !wasQuiet) quietSince = at - lastObservedAt > OBSERVE_GAP_MS ? lastObservedAt : at;
     if (!quiet && wasQuiet) digestWindow = { since: quietSince, until: at };
     wasQuiet = quiet;
+    lastObservedAt = at;
   };
   const decideContext = (n: NormalizedItem, vipSeen: number): DecideContext => {
     const q = d.context(), at = now();
@@ -211,11 +225,11 @@ export function createInboxService(d: ServiceDeps) {
     emit: async (raw) => {
       if (ctl.signal.aborted) return { durable: false, outcome: "rejected" as const };
       try { const { ack } = ingestOne(raw, s); if (ack.outcome === "stored" || ack.outcome === "merged") healthEvent(s, { type: "data", at: now() }); return ack; }
-      catch (e) { d.log(`nhập tin lỗi (${s.id}): ${(e as Error).message}`); return { durable: false, outcome: "rejected" as const }; }
+      catch (e) { return storeFailed(s, e); }
     },
     emitBatch: async (raws, opts) => {
       if (ctl.signal.aborted) return raws.map(() => ({ durable: false, outcome: "rejected" as const }));
-      const acks = raws.map((r) => { try { return ingestOne(r, s).ack; } catch { return { durable: false, outcome: "rejected" as const }; } });
+      const acks = raws.map((r) => { try { return ingestOne(r, s).ack; } catch (e) { return storeFailed(s, e); } });
       if (opts?.cursor !== undefined) { try { store.ingestBatch(s.id, [], { cursor: opts.cursor }); } catch (e) { d.log(`ghi con trỏ lỗi: ${(e as Error).message}`); } }
       healthEvent(s, { type: "data", at: now() });
       return acks;
@@ -225,12 +239,20 @@ export function createInboxService(d: ServiceDeps) {
       const at = now();
       if (h.status === "ok") healthEvent(s, { type: "success", at });
       else if (h.status === "disabled") healthEvent(s, { type: "disable", at });
-      else if (h.reason) healthEvent(s, { type: "failure", at, reason: h.reason, ...(h.detail ? { detail: h.detail } : {}) });
+      else if (h.reason) healthEvent(s, { type: "failure", at, reason: h.reason, ...(h.detail ? { detail: h.detail } : {}), ...(h.nextRetryAt !== undefined && h.nextRetryAt > at ? { retryAfterMs: h.nextRetryAt - at } : {}) });
     },
     touchSuccess: () => healthEvent(s, { type: "success", at: now() }),
     log: (m) => d.log(`[${s.id}] ${m}`),
   });
   const controllers = new Map<string, AbortController>();
+  /** Nguồn vừa gặp lỗi GHI vào kho: nhịp tick kế tiếp gọi catchUp cho tới khi ghi được (tin không rơi mất âm thầm). */
+  const retryCatchUp = new Set<string>();
+  const storeFailed = (s: Source, e: unknown) => {
+    retryCatchUp.add(s.id);
+    d.log(`nhập tin lỗi (${s.id}): ${(e as Error).message}`);
+    healthEvent(s, { type: "failure", at: now(), reason: "unknown", detail: "Không ghi được vào hộp thư, đang thử lại" });
+    return { durable: false, outcome: "rejected" as const, transient: true as const };
+  };
 
   const startSource = async (s: Source) => {
     const ctl = new AbortController();
@@ -254,6 +276,7 @@ export function createInboxService(d: ServiceDeps) {
         const dec = decide(norm, ctx, rules());
         const { seq: _s, ...rest } = dec;
         store.recordDecision(it.id, rest);
+        if (dec.verdict === "show") showWindow.record(it.sourceId, it.conversationId, ctx.at); // trần chống bão áp dụng cả khi quyết định lại sau sập
         n++;
       } catch (e) { d.log(`reconcile lỗi: ${(e as Error).message}`); }
     }
@@ -290,15 +313,35 @@ export function createInboxService(d: ServiceDeps) {
     const at = now();
     // Hoãn hết hạn → tin hiện lại đúng một lần.
     try { if (store.takeDueSnoozes().length) changed(); } catch (e) { d.log(`hoãn lỗi: ${(e as Error).message}`); }
-    // Nhắc lại tin khẩn chưa xử lý (15', 30', 30', tối đa 3 lần).
+    // Nhắc lại tin khẩn chưa xử lý (15', 30', 30', tối đa 3 lần). Chống bão nhắc: sau bão tin hoặc sau khi máy ngủ có thể có hàng
+    // chục tin khẩn cùng quá hạn; mỗi phút chỉ bắn ≤ MAX_REMINDS_PER_MIN lời nhắc, mỗi cuộc trò chuyện một lời (các tin còn lại của
+    // cuộc đó được tính là đã nhắc cùng), phần chưa tới lượt giữ nguyên hạn để nhịp sau bắn tiếp — không bỏ rơi, không dội cùng lúc.
     try {
       const policy = policyFrom(settings().remindMinutes);
-      for (const it of store.dueReminders()) {
+      const due = store.dueReminders().sort((a, b) => b.priority - a.priority || (a.remind.nextAt ?? 0) - (b.remind.nextAt ?? 0));
+      const firedGroups = new Set<string>();
+      while (remindFired.length && remindFired[0]! <= at - MIN) remindFired.shift();
+      for (const it of due) {
         const step = remindStep({ priority: it.priority, state: it.state, silenced: it.silenced, ...(it.snoozedUntil !== undefined ? { snoozedUntil: it.snoozedUntil } : {}), verdict: it.decision.verdict, receivedAt: it.receivedAt, remind: it.remind }, at, policy);
+        if (step.fire) {
+          const group = it.conversationId ?? `src:${it.sourceId}`;
+          if (!firedGroups.has(group)) {
+            if (remindFired.length >= MAX_REMINDS_PER_MIN) continue;
+            firedGroups.add(group); remindFired.push(at);
+            store.setRemind(it.id, step.remind);
+            d.remind(toView(it));
+            continue;
+          }
+        }
         store.setRemind(it.id, step.remind);
-        if (step.fire) d.remind(toView(it));
       }
     } catch (e) { d.log(`nhắc lại lỗi: ${(e as Error).message}`); }
+    // Kho vừa lỗi ghi: kéo lại tin của nguồn đó (toast: Action Center; agent/lịch: hàng đợi giữ trong nguồn). Idempotent nên thử lại bao nhiêu lần cũng được.
+    for (const id of [...retryCatchUp]) {
+      retryCatchUp.delete(id);
+      const s = srcById.get(id);
+      if (s) void s.catchUp({ reason: "timer", since: lastTickAt }).then((r) => { if (r.error) healthEvent(s, { type: "failure", at: now(), reason: r.error }); }, () => undefined);
+    }
     for (const s of d.sources) healthEvent(s, { type: "tick", at });
     try { store.expireSearchIndex(); } catch { /* bỏ qua */ }
     try { store.sweepOtp(); } catch { /* bỏ qua */ }
@@ -398,14 +441,31 @@ export function createInboxService(d: ServiceDeps) {
     return true;
   };
 
+  /** Mọi tin còn mở (new/seen/read), phân trang qua trần 500 của một truy vấn: bản tóm tắt không được cắt tin. */
+  const openItems = (): StoredItem[] => {
+    const out: StoredItem[] = [];
+    for (let offset = 0; ; offset += DIGEST_PAGE) {
+      const page = store.query({ filter: "all", limit: DIGEST_PAGE, offset, includeHandled: false });
+      out.push(...page.items);
+      if (page.items.length < DIGEST_PAGE || out.length >= page.total) break;
+    }
+    return out;
+  };
   const digest = (): InboxDigest | null => {
     if (!digestWindow) return null;
-    const items: DigestItem[] = store.query({ filter: "all", limit: 500, includeHandled: false }).items.map((i) => ({
+    const items: DigestItem[] = openItems().map((i) => ({
       id: i.id, logicalSource: i.logicalSource, ...(i.sender ? { senderKey: i.sender.key, senderName: i.sender.name } : {}),
       priority: i.priority, receivedAt: i.receivedAt, verdict: i.decision.verdict, state: i.state, sensitivity: i.sensitivity,
     }));
     const r = buildDigest(items, { ...digestWindow, already: digestShown });
     return r.total ? r : null;
+  };
+  /** Người dùng đã xem/đóng thẻ "Bạn đã bỏ lỡ": các tin trong đó không hiện lại ở lần hỏi sau (không đổi trạng thái tin, không xóa gì). */
+  const dismissDigest = (): number => {
+    const r = digest();
+    if (!r) return 0;
+    for (const g of r.groups) for (const id of g.itemIds) digestShown.add(id);
+    return r.total;
   };
 
   const open = (idOrFix: string): boolean => {
@@ -449,7 +509,7 @@ export function createInboxService(d: ServiceDeps) {
   };
 
   return {
-    start, stop, tick, catchUpAll, list, mark, markAll, snooze, explain: explainItem, health: healthViews, selfTest, wipe, digest, open, otpCode, otpViews, copyCode,
+    start, stop, tick, catchUpAll, list, mark, markAll, snooze, explain: explainItem, health: healthViews, selfTest, wipe, digest, dismissDigest, open, otpCode, otpViews, copyCode,
     settings: () => settings(), setSettings: (p: Partial<InboxSettings>) => d.saveSettings(p),
     counts: () => store.counts(),
     /** Chỉ cho test. */

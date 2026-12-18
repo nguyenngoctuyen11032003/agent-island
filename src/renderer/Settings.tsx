@@ -56,7 +56,7 @@ type Page = CorePage | (string & {});
 interface NavItem { id: Page; group: SettingsGroup; icon: string | React.ComponentType<{ size: number }>; vi: string; en: string; hue: Hue }
 /** Mỗi mục có ô icon màu riêng như Cài đặt của iPhone: nhìn màu là nhận ra trang. Nhóm của từng trang: settings-model.ts (GROUP_OF_PAGE). */
 const CORE_NAV: Array<Omit<NavItem, "group" | "hue"> & { id: CorePage }> = [
-  { id: "general", icon: "gear", vi: "Chung", en: "General" },
+  { id: "general", icon: "sliders", vi: "Chung", en: "General" },
   { id: "features", icon: "grid", vi: "Tính năng", en: "Features" },
   { id: "backup", icon: "download", vi: st("vi", "page.backup"), en: st("en", "page.backup") },
   { id: "appearance", icon: "palette", vi: st("vi", "page.appearance"), en: st("en", "page.appearance") },

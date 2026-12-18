@@ -6,7 +6,7 @@ import type { DecisionReason, EffectiveState, InboxKind, Reliability, SourceStat
  */
 
 /** Kênh IPC (ns "inbox"): window.island.inbox.invoke("list", ...) ↔ ipcMain "inbox:list". Sự kiện đẩy: "changed". */
-export const INBOX_CHANNELS = ["list", "mark", "markAll", "snooze", "explain", "health", "selfTest", "wipe", "settings", "setSettings", "digest", "open", "otp", "copyCode"] as const;
+export const INBOX_CHANNELS = ["list", "mark", "markAll", "snooze", "explain", "health", "selfTest", "wipe", "settings", "setSettings", "digest", "dismissDigest", "open", "otp", "copyCode"] as const;
 export type InboxChannel = (typeof INBOX_CHANNELS)[number];
 
 export type InboxFilter = "all" | "urgent" | "people" | "work" | "other" | "silenced";

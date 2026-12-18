@@ -14,6 +14,8 @@ export type AgentEvent =
 const AGENT_LABEL: Record<string, string> = { claude: "Claude", codex: "Codex", gemini: "Gemini", cursor: "Cursor", copilot: "Copilot", opencode: "OpenCode", aider: "Aider", cli: "Claude", vscode: "Claude", desktop: "Claude", unknown: "Claude" };
 
 const BACKOFF: BackoffPolicy = { baseMs: 1_000, capMs: 30_000, jitter: "full", resetAfterSuccess: true, honorRetryAfter: false };
+/** Trần hàng đợi giữ tin (RAM): hàng chục byte/tin nên 5.000 tin chỉ vài trăm KB; quá trần mới bỏ (cực hiếm: kho hỏng kéo dài hàng giờ). */
+const QUEUE_MAX = 5_000;
 
 export function agentEventToRaw(e: AgentEvent): RawInboxItem {
   const agent = "agent" in e && e.agent ? e.agent : "claude";
@@ -44,9 +46,11 @@ export interface AgentSource extends Source { push(e: AgentEvent): void }
 export function createAgentSource(): AgentSource {
   let ctx: SourceContext | undefined;
   let lastEventAt: number | undefined;
-  const queue: RawInboxItem[] = []; // tin đến trước khi nguồn start (khởi động): không được mất
+  const queue: RawInboxItem[] = []; // tin đến trước khi nguồn start, hoặc kho vừa không ghi được: không được mất (hook không có nơi đọc lại)
 
-  const flush = () => { const c = ctx; if (!c) return; while (queue.length) void c.emit(queue.shift()!); };
+  const enqueue = (raw: RawInboxItem) => { if (queue.length < QUEUE_MAX) queue.push(raw); };
+  const send = (c: SourceContext, raw: RawInboxItem) => { void c.emit(raw).then((a) => { if (a.transient) enqueue(raw); }, () => enqueue(raw)); };
+  const flush = () => { const c = ctx; if (!c) return; while (queue.length) send(c, queue.shift()!); };
   return {
     id: "agent", type: "agent", channel: "hook", reliability: "high", backoff: BACKOFF, requiredPermissions: [],
     async start(c) { if (ctx) return; ctx = c; c.touchSuccess(); flush(); },
@@ -54,7 +58,7 @@ export function createAgentSource(): AgentSource {
     push(e) {
       lastEventAt = e.at;
       const raw = agentEventToRaw(e);
-      if (ctx) void ctx.emit(raw); else if (queue.length < 200) queue.push(raw);
+      if (ctx) send(ctx, raw); else enqueue(raw);
     },
     health(): Omit<SourceHealth, "counters" | "sourceId"> {
       return { status: ctx ? "ok" : "starting", connectionMode: "Hook Claude Code / Codex", reliability: "high", lastEventAt, lastSuccessAt: ctx ? ctx.now() : undefined, consecutiveFailures: 0 };
