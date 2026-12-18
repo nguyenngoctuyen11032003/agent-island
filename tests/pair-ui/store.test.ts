@@ -231,3 +231,27 @@ describe("kho trạng thái", () => {
     expect(s.get().notice!.seq).toBeGreaterThan(a);
   });
 });
+
+describe("thu hồi nhưng chưa lưu được ra đĩa (A6-08)", () => {
+  it("revoke thành công trong bộ nhớ mà status báo devicesPersisted=false → error revokeSave", async () => {
+    const { api, state } = fake({}, { devices: [dev("a")] });
+    (api.revoke as ReturnType<typeof vi.fn>).mockImplementation(async (id: string) => { state.devices = state.devices.filter((d) => d.id !== id); state.status = st({ devicesPersisted: false }); return true; });
+    const s = createPhoneStore(api);
+    await s.refresh();
+    await s.revoke("a");
+    expect(s.get().error).toBe("revokeSave");
+  });
+  it("revokeAll tương tự; lưu được thì không báo lỗi", async () => {
+    const { api, state } = fake({}, { devices: [dev("a")] });
+    (api.revokeAll as ReturnType<typeof vi.fn>).mockImplementation(async () => { state.devices = []; state.status = st({ devicesPersisted: false }); return ["a"]; });
+    const s = createPhoneStore(api);
+    await s.refresh();
+    await s.revokeAll();
+    expect(s.get().error).toBe("revokeSave");
+    const ok = fake({}, { devices: [dev("b")] });
+    const s2 = createPhoneStore(ok.api);
+    await s2.refresh();
+    await s2.revoke("b");
+    expect(s2.get().error).toBeNull();
+  });
+});

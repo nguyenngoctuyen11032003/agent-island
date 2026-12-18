@@ -109,6 +109,7 @@ export function createPairController(deps: PairControllerDeps): PairController {
     if (tls?.ok) st.certFingerprint = tls.fingerprint;
     if (publicNet !== undefined) st.publicNetwork = publicNet;
     if (ps.lockedUntil !== undefined) st.lockedUntil = ps.lockedUntil;
+    if (!core.persisted()) st.devicesPersisted = false;
     return st;
   }
 
