@@ -18,7 +18,10 @@ Ngày: 2026-12-19. Nhánh `feat/i-integ` (gộp `i-tts`, `i-stt`, `i-live`, `i-h
 |---|---|
 | typecheck, build | ✅ |
 | vitest toàn bộ | ✅ 12 027 đạt / 14 bỏ qua, 0 đỏ |
-| E2E | xem mục kết quả cuối báo cáo của bước tích hợp |
+| E2E (s1–s7, s9-notif 31/31, s9-live-hold 42/42, s10-*, s11, s12-first-run 25, s12-quota 28, s12-orb-chat 35, s12-i-yt 12, s12-hover 22/22 với con trỏ thật) | ✅ |
+| Ảnh chuẩn giao diện | ✅ 128 ảnh cập nhật (tab Agent có khối Hạn mức, trang Phím tắt có phím Orb) |
+
+Lưu ý khi chạy e2e trên máy thật: con trỏ chuột đang nằm giữa màn hình sẽ làm island mở do hover (hành vi mới đúng); đặt con trỏ ở góc trước khi chạy. Khi gộp, tôi đưa kiểm tra ý kết thúc bằng lời lên trước đường khớp tên ứng dụng (nếu không "kết thúc đi" rơi vào đường mở app).
 
 ## Chưa đạt / chưa thử thật
 - ⚠️ Giọng nói, nghe tiếng Anh và bộ gõ chỉ đo bằng giọng tổng hợp; cần người thật thử (danh sách câu ở `NOTES/i-stt.md`). Phát âm chưa nghe bằng tai (`scripts/tts-compare.mjs` sinh WAV để so).
