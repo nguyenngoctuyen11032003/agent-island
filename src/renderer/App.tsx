@@ -1,4 +1,4 @@
-import { AnimatePresence, MotionConfig, motion, useReducedMotion } from "motion/react";
+import { MotionConfig, useReducedMotion } from "motion/react";
 import { shouldReduceMotion } from "../core/prefs";
 import { isWide, onWide, requestLive, setPinner } from "./liveBus";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -6,7 +6,7 @@ import { chime } from "./sound";
 import { useNow, useSnapshot } from "./useSnapshot";
 import { useUiSettings } from "./design";
 import { useRoster } from "./agents/roster";
-import { BubblePair } from "./island/index";
+import { BubblePair, IslandFrame } from "./island/index";
 import { chooseView, viewSize } from "../core/island-view";
 import type { IslandView } from "../core/m7-types";
 import { IslandRecDot } from "./notes";
@@ -211,6 +211,8 @@ export function App() {
     if (on) { focusPinned.current = !pinnedRef.current; setPinned(true); }
     else if (focusPinned.current) { focusPinned.current = false; setPinned(false); }
   });
+  // Chỉ nhận phần tử thật: nội dung cũ đang mờ đi (ViewSwitch) gỡ ref sau khi nội dung mới đã gắn, không được xóa nhầm.
+  const setContent = useCallback((el: HTMLDivElement | null) => { if (el) (contentRef as { current: HTMLDivElement | null }).current = el; }, []);
   const setBox = useCallback((el: HTMLDivElement | null) => { (boxRef as { current: HTMLDivElement | null }).current = el; g.ref(el); }, [g.ref]);
   useHandheld();
   useGamepadNav({ onBack: () => setPinned(false) });
@@ -320,35 +322,29 @@ export function App() {
     : tall ? { w: wideWidth(SIZE.wideW, winW), h: even(Math.min(tallMax, Math.max(150, contentH))), r: 32 }
     : { w: SIZE.panelW, h: even(Math.min(MAX_H, Math.max(150, contentH))), r: 32 };
 
-  // Lò xo kiểu Dynamic Island: bật nhanh, nảy rất nhẹ, dừng sau ~0,3 s (trước ~0,55 s).
-  const spring = reduce ? { duration: 0 } : { type: "spring" as const, stiffness: 560, damping: 40, mass: 0.9 };
-  const fade = reduce ? { duration: 0 } : { duration: 0.14, ease: [0.2, 0.8, 0.2, 1] as [number, number, number, number] };
-  const br = layout.floating ? `${size.r}px` : `0px 0px ${size.r}px ${size.r}px`;
+  // Đổi cỡ: IslandFrame dàn bố cục ngay ở cỡ đích rồi FLIP bằng transform (A1-01), không animate width/height/border-radius.
+  const frameView: IslandView = bubblesOn ? "bubbles" : mode === "pill" ? "pill" : mode === "notice" ? "medium" : "expanded";
 
-  // Viên thuốc / thông báo / khung bung: nội dung dàn sẵn ở bề rộng đích và đứng giữa, island chỉ "mở cửa sổ" ra quanh nó.
-  // Nếu để nội dung co giãn theo bề rộng đang chạy thì chữ xuống dòng lại ở từng khung hình: tốn dàn trang, và chiều cao
-  // đo được nhảy theo (đo: mở thông báo xin quyền vọt quá 21 px rồi mới co về).
-  const contentBox: React.CSSProperties = { left: "50%", right: "auto", width: size.w, marginLeft: -size.w / 2 };
-
-  const onBackground = (e: React.MouseEvent) => { if (e.target === e.currentTarget && mode !== "pill") pin("pin-toggle"); };
+  const onBackground = (e: React.MouseEvent) => { if (e.target === boxRef.current && mode !== "pill") pin("pin-toggle"); };
 
   if (!snap || !arb) return null;
   return (
     <LangContext.Provider value={snap.settings.language}>
      <MotionConfig reducedMotion={motionPref === "reduced" ? "always" : motionPref === "full" ? "never" : "user"}>
       <div data-align={layout.contentAlign ?? "center"} className={`stage ${tall ? "tall" : ""} ${motionPref === "reduced" ? "rm" : ""} ${snap.settings.privacy ? "private" : ""} ${snap.settings.glass ? "glass" : ""} ${artCol ? "art-tint" : ""} ${saving ? "eco" : ""}`} style={{ paddingTop: layout.marginTop, ["--tall-h" as string]: `${tallMax}px`, ...themeVars(snap.settings.theme), ...glassVars(snap.settings), ...(artCol ? { ["--ambient" as string]: artCol.glow, ["--art" as string]: artCol.accent, ["--art-deep" as string]: artCol.deep } : {}) }}>
-        <motion.div
-          ref={setBox}
-          className={`island ${mode}${bubblesOn ? " bubbles" : ""}${ghost ? " prf-ghost" : ""}`}
-          initial={false}
-          animate={{ width: size.w, height: size.h, borderRadius: br }}
-          transition={spring}
+        <IslandFrame
+          view={frameView}
+          size={size}
+          contentKey={mode}
+          reduced={reduce}
+          flatTop={!layout.floating}
+          clipRef={setBox}
+          clipClassName={`island ${mode}${bubblesOn ? " bubbles" : ""}${ghost ? " prf-ghost" : ""}`}
           onClick={onBackground}
           onContextMenu={(e) => { e.preventDefault(); void window.island.invoke("menu:context"); }}
         >
           <IslandRecDot />
-          <AnimatePresence mode="popLayout" initial={false}>
-            <motion.div key={mode} ref={contentRef} className="content" style={contentBox} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={fade}>
+            <div ref={setContent} className="content">
               {bubblesOn && bubbleChoice?.primary && bubbleChoice.secondary && <BubblePair primary={bubbleChoice.primary} secondary={bubbleChoice.secondary} onActivate={(a) => openActivity(a)} onSwap={() => setSwapped(swapped === pairKey ? null : pairKey)} />}
               {mode === "pill" && !bubblesOn && <Pill arb={arb} sessions={snap.sessions} dnd={snap.settings.dnd} now={now} onOpen={() => openActivity(primary)} media={snap.data.media as MediaState | undefined} saving={saving} roster={roster} />}
               {mode === "pill" && !bubblesOn && snap.settings.modules.inbox === true && <InboxBadge className="inb-pill" counts={(snap.data.inbox as InboxSnapData | undefined)?.counts} topPriority={(snap.data.inbox as InboxSnapData | undefined)?.topPriority} />}
@@ -365,9 +361,8 @@ export function App() {
               {mode === "expanded" && (
                 <Expanded snap={snap} now={now} pinned={hardPinned} view={view} setView={setView} focusSignal={focusSignal} autoListen={autoListen} onHeight={setContentH} onPin={() => pin("pin-toggle")} toast={toast} setToast={setToast} />
               )}
-            </motion.div>
-          </AnimatePresence>
-        </motion.div>
+            </div>
+        </IslandFrame>
         <KeyHints visible={focus.active} />
       </div>
      </MotionConfig>

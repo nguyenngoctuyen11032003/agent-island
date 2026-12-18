@@ -54,3 +54,17 @@ describe("nạp lại phiên cũ", () => {
     expect(s.get("alive")!.state).toBe("running");
   });
 });
+
+describe("permissionResolved (E2E-06)", () => {
+  it("phiên đang chờ quyền -> running và phát onChange; phiên khác/không chờ thì im lặng", () => {
+    const st = new SessionStore(file);
+    st.apply({ sessionId: "a", type: "notification", ts: 1, source: "cli", notificationType: "permission_prompt", message: "x" });
+    expect(st.get("a")?.state).toBe("waiting");
+    let n = 0; st.onChange = () => { n++; };
+    st.permissionResolved("a");
+    expect(st.get("a")?.state).toBe("running");
+    expect(n).toBe(1);
+    st.permissionResolved("a"); st.permissionResolved("zzz");
+    expect(n).toBe(1);
+  });
+});

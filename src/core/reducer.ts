@@ -336,6 +336,18 @@ function closeOpenItems(s: Session, ts: number, keepSubagents = false) {
   for (const t of s.timeline) if (t.open && !(live && t.agentId && live.has(t.agentId))) { t.open = false; t.endTs = t.endTs ?? ts; }
 }
 
+/**
+ * Người dùng đã trả lời thẻ quyền (Cho phép/Từ chối) ở island/điện thoại: phiên thôi "chờ" ngay, không đợi sự kiện kế tiếp
+ * (tool được duyệt có thể chạy rất lâu mới có PostToolUse). Chỉ đổi khi đang chờ vì quyền; trả về chính `s` nếu không đổi.
+ */
+export function resolvePermissionWait(prev: Session): Session {
+  if (prev.state !== "waiting" || prev.waitingReason !== "permission") return prev;
+  const s = clone(prev);
+  s.state = "running";
+  clearWait(s);
+  return s;
+}
+
 function clearWait(s: Session) {
   s.waitingMessage = undefined;
   s.waitingReason = undefined;

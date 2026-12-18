@@ -1,5 +1,6 @@
 import type { ForegroundFacts, ScreenShare, Signals } from "../../core/profile-types";
 import { realRegQuery, readCapture, type CaptureResult } from "./capture";
+import { sharedForegroundProbe } from "./foreground-shared";
 import { createForegroundWatch, type ForegroundProbe, type ForegroundWatch, type Rect } from "./foreground";
 import { createGameLibrary, type GameLibrary } from "./game-library";
 
@@ -136,7 +137,7 @@ export function createSignalCollector(deps: CollectorDeps): SignalCollector {
       const onFg = (f: ForegroundFacts | null, q: number) => { fg = f; qns = q; emit(); };
       watch = deps.createForeground
         ? deps.createForeground(onFg)
-        : createForegroundWatch({ probe: deps.probe, onChange: onFg, intervalMs: deps.foregroundIntervalMs, islandMonitor: deps.islandMonitor, log: deps.log });
+        : createForegroundWatch({ probe: deps.probe ?? (process.platform === "win32" ? sharedForegroundProbe() : undefined), onChange: onFg, intervalMs: deps.foregroundIntervalMs, islandMonitor: deps.islandMonitor, log: deps.log });
       watch.start();
       if (lastPace !== undefined) watch.setPace?.(lastPace);
       hb = setInterval(emit, heartbeatMs);

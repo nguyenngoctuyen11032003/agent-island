@@ -17,7 +17,7 @@ import "./phone.css";
 
 const LOG_PAGE = 20;
 const ERROR_KEY: Record<ErrorCode, PhoneKey> = {
-  start: "errStart", cancel: "errCancel", rename: "errRename", revoke: "errRevoke", revokeAll: "errRevokeAll", iface: "errIface", logClear: "errLogClear", settings: "errSettings", refresh: "errRefresh",
+  start: "errStart", cancel: "errCancel", rename: "errRename", revoke: "errRevoke", revokeAll: "errRevokeAll", revokeSave: "errRevokeSave", iface: "errIface", logClear: "errLogClear", settings: "errSettings", refresh: "errRefresh",
 };
 const BUCKET_KEY: Record<CountdownBucket, PhoneKey | null> = { gt1m: null, lt1m: "liveLt1m", lt30s: "liveLt30s", lt10s: "liveLt10s", expired: "liveExpired" };
 const NOTICE_KEY: Record<Notice["kind"], PhoneKey> = { paired: "livePaired", renamed: "liveRenamed", revoked: "liveRevoked", revokedAll: "liveRevokedAll", cancelled: "liveCancelled", logCleared: "liveLogCleared" };

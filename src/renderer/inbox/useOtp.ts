@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { InboxOtpView } from "../../core/inbox-ipc";
 import { inboxOtp, onInboxChanged } from "./client";
+import { setVisibleInterval } from "../visible-interval";
 
 /** Khi đang có mã chờ: hỏi lại main mỗi 2 giây để thấy ngay lúc bắt đầu/kết thúc chia sẻ màn hình (mã bị ẩn/hiện lại). */
 export const OTP_POLL_MS = 2_000;
@@ -38,10 +39,10 @@ export function useOtp(): OtpData {
   const earliest = items.length ? Math.min(...items.map((x) => x.expiresAt)) : 0;
   useEffect(() => {
     if (!items.length) return undefined;
-    const poll = setInterval(reload, OTP_POLL_MS);
+    const stopPoll = setVisibleInterval(reload, OTP_POLL_MS);
     const wait = Math.max(0, earliest - Date.now()) + EXPIRE_SLACK_MS;
     const expire = setTimeout(reload, wait);
-    return () => { clearInterval(poll); clearTimeout(expire); };
+    return () => { stopPoll(); clearTimeout(expire); };
   }, [items.length, earliest, reload]);
 
   return { items, now, reload };

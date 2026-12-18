@@ -6,6 +6,7 @@ import { PlacementSettings } from "../placement";
 import type { UiPlacement } from "../placement";
 import { Group, Row, Toggle } from "../settings-ui";
 import type { Key } from "../i18n";
+import { applySchemeNow } from "../settings-model";
 import dict from "./appearance-i18n";
 import type { SettingsTabDef, SettingsTabProps } from "./types";
 
@@ -25,7 +26,9 @@ function AppearancePage(p: SettingsTabProps) {
   const { settings, lang, setFeature, setMsg } = p;
   const k = dict[lang];
   const ui = useMemo(() => norm(settings.features?.ui), [settings.features?.ui]);
-  const save = (patch: Record<string, unknown>) => { void setFeature("ui", patch).catch(() => setMsg(k.saveFail)); };
+  const save = (patch: Record<string, unknown>) => {
+    if (patch.scheme !== undefined && typeof document !== "undefined") applySchemeNow(document.documentElement, patch.scheme, !!window.matchMedia?.("(prefers-color-scheme: light)").matches);
+    void setFeature("ui", patch).catch(() => setMsg(k.saveFail)); };
   // Thanh trượt cỡ chữ: hiện ngay, nhưng chỉ lưu khi dừng kéo (tránh ghi file cài đặt mỗi bước).
   const [scale, setScale] = useState<number | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);

@@ -73,7 +73,7 @@ describe("contrast.ts: tỉ lệ WCAG", () => {
 const css = readFileSync(join(ROOT, "src/renderer/design/tokens.css"), "utf8");
 const dark = readTokens(css, ":root");
 const light = { ...dark, ...readTokens(css, '[data-scheme="light"]') };
-const TEXT = ["--ai-fg", "--ai-fg-muted", "--ai-fg-faint", "--ai-accent", "--ai-success", "--ai-warning", "--ai-danger", "--ai-stale"];
+const TEXT = ["--ai-fg", "--ai-fg-muted", "--ai-fg-faint", "--ai-accent", "--ai-success", "--ai-warning", "--ai-danger", "--ai-stale", "--ai-fg-soft", "--ai-accent-fg", "--ai-success-fg", "--ai-warning-fg", "--ai-danger-fg", "--ai-accent-2"];
 const SURF = ["--ai-bg", "--ai-surface-1", "--ai-surface-2", "--ai-surface-3", "--ai-surface-hover"];
 
 /** Cặp token HIỆN trượt AA (ghi trong NOTES/a11y.md mục YÊU CẦU CHO NGƯỜI TÍCH HỢP). Khi ui-design sửa token, xóa dòng tương ứng; test đỏ nếu danh sách lỗi thời. */
@@ -84,6 +84,10 @@ const FG_ON: Array<[string, string]> = [
   ["--ai-fg-on-accent", "--ai-accent"], ["--ai-fg-on-accent", "--ai-accent-hover"],
   ["--ai-fg-on-deny", "--ai-deny"], ["--ai-fg-on-deny", "--ai-deny-hover"],
   ["--ai-fg-on-deny", "--ai-allow"], ["--ai-fg-on-deny", "--ai-allow-hover"],
+  // A7-01: bảng màu island chuyển sang token; chữ trên nền lõm/nền tint/nút nguy hiểm đặc.
+  ["--ai-fg", "--ai-surface-sunken"], ["--ai-fg-soft", "--ai-surface-sunken"], ["--ai-fg-muted", "--ai-surface-sunken"],
+  ["--ai-accent-fg", "--ai-info-surface"], ["--ai-fg", "--ai-info-surface"], ["--ai-danger-fg", "--ai-danger-surface"], ["--ai-fg", "--ai-danger-surface"],
+  ["--ai-fg-on-deny", "--ai-danger-strong"],
 ];
 
 function failures(tokens: Record<string, string>): string[] {
@@ -95,7 +99,7 @@ function failures(tokens: Record<string, string>): string[] {
 
 describe("token tokens.css đạt AA (Prompt 11.3)", () => {
   it("đọc được đủ token", () => {
-    for (const k of [...TEXT, ...SURF, "--ai-fg-on-accent"]) { expect(dark[k], k).toBeTruthy(); expect(parseColor(light[k]!), `light ${k}`).not.toBeNull(); }
+    for (const k of [...TEXT, ...SURF, "--ai-fg-on-accent", "--ai-surface-sunken", "--ai-info-surface", "--ai-danger-surface", "--ai-danger-strong"]) { expect(dark[k], k).toBeTruthy(); expect(parseColor(light[k]!), `light ${k}`).not.toBeNull(); }
   });
   for (const scheme of ["dark", "light"] as const) {
     it(`scheme ${scheme === "dark" ? "island tối" : "sáng"}: các cặp trượt AA đúng bằng danh sách đã biết`, () => {

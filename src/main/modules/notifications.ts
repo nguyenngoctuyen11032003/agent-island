@@ -179,8 +179,8 @@ let hostRef: ModuleHost | undefined;
 export function bindHost(h: ModuleHost) { hostRef = h; }
 
 interface Run {
-  ctx: ModuleContext; center: NotificationCenter; proc?: ChildProcessWithoutNullStreams; access: AccessStatus; timer?: NodeJS.Timeout; wake?: NodeJS.Timeout; unlisten?: () => void;
-  missed: MissedTracker; snoozed: Set<NodeJS.Timeout>;
+  ctx: ModuleContext; center: NotificationCenter; proc?: ChildProcessWithoutNullStreams; access: AccessStatus; wake?: NodeJS.Timeout; unlisten?: () => void;
+  missed: MissedTracker; snoozed: Set<NodeJS.Timeout>; codeTimers: Set<NodeJS.Timeout>; offDnd?: () => void;
   publish(): void; announce(e: Entry): void;
 }
 let run: Run | undefined;
@@ -197,6 +197,11 @@ function ingest(r: Run, n: Omit<Entry, "id" | "vip" | "code" | "recvAt">): Entry
   const vip = vipMatch(f.vipList, n) !== undefined;
   const code = detectOtp(`${n.title}\n${n.body}`);
   const e = r.center.add({ ...n, ...(vip ? { vip: true } : {}), ...(code ? { code } : {}), recvAt: Date.now() });
+  // Che mã OTP đúng lúc hết hạn (không cần nhịp nền).
+  if (code) {
+    const t = setTimeout(() => { r.codeTimers.delete(t); if (run === r) tick(r); }, CODE_TTL_MS + 100);
+    t.unref?.(); r.codeTimers.add(t);
+  }
   r.announce(e);
   r.publish();
   return e;
@@ -366,7 +371,7 @@ export function notifSync(): void {
   if (!r) return;
   const want = fragmentOf(r.ctx.settings(), notifFragment).mirrorWindows;
   if (want && !r.proc) { startMirror(r); r.publish(); }
-  if (!want && r.proc) { const p = r.proc; r.proc = undefined; p.kill(); r.access = "off"; r.center.removeSource("windows"); r.publish(); }
+  if (!want && r.proc) { const p = r.proc; r.proc = undefined; p.kill(); r.access = "off"; notifTap.access?.("off"); r.center.removeSource("windows"); r.publish(); }
 }
 
 export const mainModule: MainModule | null = {
@@ -375,7 +380,7 @@ export const mainModule: MainModule | null = {
   start(ctx: ModuleContext) {
     const center = new NotificationCenter();
     const r: Run = {
-      ctx, center, access: "off", missed: new MissedTracker(), snoozed: new Set(),
+      ctx, center, access: "off", missed: new MissedTracker(), snoozed: new Set(), codeTimers: new Set(),
       publish: () => { if (run === r) ctx.setData({ items: notifList(), access: r.access, pending: r.missed.pending() }); },
       announce: (e) => {
         const s = ctx.settings();
@@ -410,22 +415,17 @@ export const mainModule: MainModule | null = {
     };
     settingsListeners.add(sync);
     r.unlisten = () => { settingsListeners.delete(sync); };
-    // Nhịp nền: chỉ nhanh (2 s) khi đang Không làm phiền / còn tin chờ (cần bắt lúc module khác nhả DND); rảnh thì 10 s.
-    const beat = () => {
-      if (run !== r) return;
-      tick(r);
-      r.timer = setTimeout(beat, dndNow(ctx) || r.missed.pending() ? 2000 : 10_000);
-      r.timer.unref?.();
-    };
-    r.timer = setTimeout(beat, 2000);
-    r.timer.unref?.();
+    // Module khác giữ/nhả DND (tập trung, họp, cuộc gọi): host báo bằng sự kiện, không còn nhịp nền 2 s/10 s (A8-06).
+    r.offDnd = hostRef?.onDndChange(() => { if (run === r) tick(r); });
     sync();
     r.publish();
   },
   stop() {
     const r = run; run = undefined;
     if (!r) return;
-    if (r.timer) clearTimeout(r.timer);
+    r.offDnd?.();
+    for (const t of r.codeTimers) clearTimeout(t);
+    r.codeTimers.clear();
     if (r.wake) clearTimeout(r.wake);
     r.unlisten?.();
     for (const t of r.snoozed) clearTimeout(t);

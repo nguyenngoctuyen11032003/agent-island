@@ -5,6 +5,7 @@ import { pairApi, type PairApi } from "./client";
 import { safeHttpsUrl } from "./model";
 import { PhoneSectionView } from "./PhoneView";
 import { createPhoneStore } from "./store";
+import { setVisibleInterval } from "../visible-interval";
 
 export interface PhoneSectionLiveProps {
   lang: Lang;
@@ -45,9 +46,9 @@ export function PhoneSectionLive({ lang, permEnabled, settings: given, onSetting
 
   const active = !!ui.status?.code;
   useEffect(() => {
-    const tick = setInterval(() => setNow(Date.now()), active ? 1000 : 30_000);
-    const poll = setInterval(() => { void store.refresh(); }, active ? 2000 : 30_000);
-    return () => { clearInterval(tick); clearInterval(poll); };
+    const stopTick = setVisibleInterval(() => setNow(Date.now()), active ? 1000 : 30_000);
+    const stopPoll = setVisibleInterval(() => { void store.refresh(); }, active ? 2000 : 30_000);
+    return () => { stopTick(); stopPoll(); };
   }, [store, active]);
   useEffect(() => { void store.refresh(); void store.loadLog(); }, [store]);
   const seq = ui.notice?.seq ?? 0;

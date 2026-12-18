@@ -27,3 +27,24 @@ Launcher mở sau 36–48 ms (đo ở E2E).
 ## Việc người dùng cần tự làm / chưa kiểm
 - Xuất cấu hình ra tệp qua hộp thoại Windows thật (tự động hóa bị chặn); nhạc/SMTC thật (shuffle/repeat), cuộc gọi, cài/gỡ bộ cài trên máy sạch, forced-colors (tương phản cao) bằng mắt, Esc/click-ra-ngoài trên island thật.
 - CI GitHub: xem trạng thái thanh toán; bằng chứng ở đây là chạy cục bộ.
+
+---
+# Đợt 2 (chore/polish-2): phần còn lại
+
+## Đã làm thêm
+- A1-01: `.island` dùng `IslandFrame` (FLIP chỉ transform/opacity); số lần dàn trang mỗi lần chuyển giảm (pill→mở 46→21, mở→pill 44→6). Tỉ lệ khung đúng hạn KHÔNG cải thiện (máy vẽ phần mềm nhiễu, cả hai bản dưới 95 %); cần đo lại trên máy có GPU.
+- A7-01: xóa bảng 125 biến `--is-*`; island.css 0 màu cứng (trước 122); thêm 18 token `--ai-*` đủ hai scheme, kiểm AA; gate màu toàn repo 179 → 57. Ảnh chuẩn island làm lại (36 ảnh), cổng hồi quy hình ảnh chạy được và ổn định (36/36 hai lần liên tiếp).
+- A2-01: đã có `guardIpcMain` từ PR #108 bọc mọi `ipcMain.handle/on/once` (chỉ nhận khung chính của cửa sổ app) — coi là xong.
+- `schemaVersion` cho config + migration; lỗi lưu thu hồi thiết bị hiện lên UI; chuỗi system/inbox theo ngôn ngữ; `<html lang>`; sáng/tối áp ngay; phím tắt module tắt mờ; timeout API trợ lý/giọng nói; thẻ `failed` có Thử lại.
+- Toast→hộp thư: đo thật toast Windows phát hiện sau 320–360 ms (lần nguội 554 ms) bằng script riêng; phần island p95 12 ms; tổng ước tính ~400 ms (< 500 ms). E2E-07 là do cô lập (mirror thông báo tắt), đã sửa trạng thái nguồn. E2E-06 là lỗi thật, đã sửa (phiên hết `waiting` ngay sau Allow/Deny).
+- Poll renderer dừng khi island ẩn (13 hook); bỏ nhịp nền 2 s/10 s của thông báo (DND theo sự kiện).
+- Hợp nhất probe tiền cảnh (fullscreen + hồ sơ dùng chung một PowerShell), focus worker khởi động lười và tự tắt sau 2 phút; PowerShell thường trú 4 → 3, cả cây 12 → 9 tiến trình.
+
+## Số đo cuối (`npm run perf`)
+RAM 176,9 MB (ngân sách 150 ❌), CPU 0,08 % ✅, đánh thức 0/s ✅, 4 tiến trình Electron ✅ (Browser 92,3; GPU 29,0; Utility 13,5; Tab 39,8).
+
+## Còn lại có chủ đích
+- RAM ~177 MB: Electron trần ~117 MB; nạp lười module main chỉ lãi vài MB (đo), rủi ro cao; cờ `NetworkServiceInProcess2`/`in-process-gpu`/`js-flags` đã thử và gỡ (xem `audit-perf.md`).
+- Tỉ lệ khung đúng hạn < 95 % trên máy vẽ phần mềm; cần đo trên máy có GPU.
+- Ảnh chuẩn trang Cài đặt (`settings-*`) chưa làm mới; khởi động → island ≤ 1,5 s chưa chứng minh được (số đo dao động theo tải); A6-13/14/16, A8-07/A8-12 (gom timer vào Scheduler) bỏ.
+- Ba test ngưỡng thời gian (`store-bench` 80 ms/50 ms, `la-core/fuzz` 8,3 s/6 s, `pairing/properties` timeout 5 s) lỗi trên máy này khi chạy toàn bộ; xác minh `store-bench` và `fuzz` cũng lỗi ở commit main trước đợt 2 (không do đợt này); `properties` đạt khi nới timeout. Nên nới ngưỡng hoặc chạy trên runner ổn định.

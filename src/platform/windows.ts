@@ -2,6 +2,7 @@ import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { dataDir } from "../main/paths";
+import { createIdleTimer } from "../main/app/idle-timer";
 import type { FocusResult, FocusTarget } from "./index";
 import { MESSAGES, parseWindowDump, pickWindow } from "./window-pick";
 
@@ -122,6 +123,8 @@ function ensureScript(): string {
 
 // Một PowerShell sống lâu: kiểu C# chỉ biên dịch một lần (trước đây mỗi lần bấm mất ~2–3 s: khởi động + biên dịch + WMI).
 let worker: ChildProcessWithoutNullStreams | null = null;
+/** Không ai nhờ focus trong 2 phút thì tắt PowerShell thường trú (≈70 MB); lần sau dựng lại lười (hover island dựng sẵn). */
+const idle = createIdleTimer(120_000, () => stopFocusWorker());
 let buf = "";
 let ready = false;
 const queue: Array<(line: string | null) => void> = [];
@@ -149,15 +152,16 @@ function getWorker(): ChildProcessWithoutNullStreams {
 
 /** Khởi động sẵn tiến trình focus (gọi lúc app rảnh) để lần bấm đầu tiên cũng nhanh. */
 export function prewarmFocus(): void {
-  try { const w = getWorker(); queue.push(() => {}); w.stdin.write("ping\n"); } catch { /* bỏ qua */ }
+  try { if (worker && worker.exitCode === null) { idle.touch(); return; } const w = getWorker(); idle.touch(); queue.push(() => {}); w.stdin.write("ping\n"); } catch { /* bỏ qua */ }
 }
-export function stopFocusWorker(): void { worker?.kill(); worker = null; }
+export function stopFocusWorker(): void { idle.cancel(); worker?.kill(); worker = null; }
 
 /** Gửi một yêu cầu một dòng, nhận một dòng; null = quá hạn / tiến trình chết (và tiến trình bị dừng để lần sau dựng lại). */
 function ask(line: string, ms = 8000): Promise<string | null> {
   return new Promise((resolve) => {
     let w: ChildProcessWithoutNullStreams;
     try { w = getWorker(); } catch { return resolve(null); }
+    idle.touch();
     const timer = setTimeout(() => { const i = queue.indexOf(done); if (i >= 0) queue.splice(i, 1); stopFocusWorker(); resolve(null); }, ms);
     function done(r: string | null) { clearTimeout(timer); resolve(r); }
     queue.push(done);

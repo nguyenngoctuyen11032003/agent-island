@@ -20,13 +20,13 @@ export const AdvancedCtx = createContext(false);
  * def: dòng "Mặc định: …" đã định dạng sẵn (xem settings-defaults.ts). kw: từ khóa tìm kiếm phụ, ngăn bằng "|" (vi + en).
  * adv: mục kỹ thuật, chỉ hiện ở chế độ Nâng cao (và chỉ tìm thấy khi đó).
  */
-export function Row({ title, desc, children, stack, tip, icon, note, def, kw: _kw, adv }: { title: string; desc?: React.ReactNode; children?: React.ReactNode; stack?: boolean; tip?: string; icon?: React.ReactNode; note?: boolean; def?: string; kw?: string; adv?: boolean }) {
+export function Row({ title, desc, children, stack, tip, icon, note, def, kw: _kw, adv, off }: { off?: string; title: string; desc?: React.ReactNode; children?: React.ReactNode; stack?: boolean; tip?: string; icon?: React.ReactNode; note?: boolean; def?: string; kw?: string; adv?: boolean }) {
   // Row KHÔNG dùng hook: test của các vùng khác gọi Row như hàm thường để đọc cây phần tử. Cờ nâng cao đọc bằng Consumer.
   const body = (
     <RowTitle.Provider value={title}>
-    <div className={["srow", stack && "stack", note && "note"].filter(Boolean).join(" ")} title={tip} data-sid={note ? undefined : slug(title)} tabIndex={note ? undefined : -1}>
+    <div className={["srow", stack && "stack", note && "note", off && "off"].filter(Boolean).join(" ")} title={tip} data-sid={note ? undefined : slug(title)} tabIndex={note ? undefined : -1}>
       {icon}
-      <div className="stx"><div className="st">{title}</div>{desc && <div className="sd">{desc}</div>}{def && <div className="sdef">{def}</div>}</div>
+      <div className="stx"><div className="st">{title}</div>{desc && <div className="sd">{desc}</div>}{off && <div className="sd soff">{off}</div>}{def && <div className="sdef">{def}</div>}</div>
       {children && <div className={stack ? "sfull" : "sc"}>{children}</div>}
     </div>
     </RowTitle.Provider>

@@ -9,6 +9,7 @@ import { api } from "../ipc-ns";
 import type { IslandTabProps } from "../tabs-registry";
 import { cacheKey } from "../../core/lyrics-lrc";
 import { currentLines, listenLyricsOffset, trackKey, viewOf } from "./lyrics-view";
+import { setVisibleInterval } from "../visible-interval";
 
 type LyricsResult = Awaited<ReturnType<IslandApi["media"]["methods"]["lyrics"]>>;
 
@@ -94,8 +95,7 @@ function Synced({ lines, media, now: snapNow }: { lines: { t: number; text: stri
     setTick(Date.now());
     if (media.status !== "Playing") return;
     // Hẹn giờ 5 lần/giây (không dùng rAF 60 lần/giây chỉ để bỏ qua phần lớn khung hình); dừng khi cửa sổ ẩn.
-    const id = setInterval(() => { if (!document.hidden) setTick(Date.now()); }, 200);
-    return () => clearInterval(id);
+    return setVisibleInterval(() => setTick(Date.now()), 200);
   }, [media.status, media.pos, media.at]);
   const { index, progress } = useMemo(() => currentLines(lines, media, tick), [lines, media, tick]);
   const wrap = useRef<HTMLDivElement>(null);

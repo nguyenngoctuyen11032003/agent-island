@@ -95,6 +95,8 @@ export interface PairStatus {
   publicNetwork?: boolean;
   tlsOk: boolean;
   lockedUntil?: number;
+  /** false khi lần ghi danh sách thiết bị ra đĩa gần nhất lỗi (thu hồi mới chỉ có trong bộ nhớ). Vắng = bình thường. */
+  devicesPersisted?: boolean;
 }
 export interface NetIface { name: string; address: string; family: "IPv4" | "IPv6"; internal: boolean; likelyVirtual: boolean }
 
