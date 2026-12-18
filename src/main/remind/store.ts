@@ -1,13 +1,13 @@
 /**
  * Kho lời nhắc (JSON nguyên tử). KHÔNG import electron; đường dẫn, đồng hồ, fs tiêm vào.
- *  - Ghi: file tạm → đổi tên (không bao giờ để lại file nửa chừng). Lỗi ghi KHÔNG ném: bộ nhớ vẫn đúng, `lastError()` báo lỗi.
- *  - Đọc: kiểm hình dạng từng phần tử (phần tử hỏng bị bỏ); file hỏng hoàn toàn → đổi tên `<file>.corrupt-<ms>` và bắt đầu rỗng.
+ *  - Ghi: file tạm → fsync → đổi tên + `.bak` (safe-fs, M11); không bao giờ để lại file nửa chừng. Lỗi ghi KHÔNG ném: bộ nhớ vẫn đúng, `lastError()` báo lỗi.
+ *  - Đọc: kiểm hình dạng từng phần tử (phần tử hỏng bị bỏ); file hỏng → khôi phục từ .bak (báo qua safe-fs); không còn bản nào → đổi tên `<file>.corrupt-<ms>` và bắt đầu rỗng.
  *  - Dọn: nhắc một lần đã bắn giữ tối đa 30 ngày và 50 mục.
  */
 import { MAX_FIRED_HISTORY, FIRED_RETENTION_MS, REMINDER_ID_MAX, type StoredReminder } from "../../core/rmd-types";
 import { MAX_REMINDER_TEXT } from "../../core/rmd-parse";
 import { normExe } from "../../core/rmd-apps";
-import { realFs, writeAtomic, type PermFs } from "../permrules/fs";
+import { readJsonVia, realFs, writeAtomic, type PermFs } from "../permrules/fs";
 
 export interface ReminderStoreOptions { file: string; now: () => number; fs?: PermFs }
 
@@ -62,24 +62,20 @@ export function createReminderStore(opts: ReminderStoreOptions): ReminderStore {
   const msg = (e: unknown) => (e instanceof Error ? e.message : String(e)).slice(0, 200);
 
   function load(): void {
-    let text: string;
-    try {
-      if (!fs.existsSync(file)) return;
-      text = fs.readFileSync(file, "utf8");
-    } catch (e) { err = msg(e); return; }
-    let parsed: unknown;
-    try { parsed = JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text); } catch { parsed = undefined; }
-    const list = Array.isArray(parsed) ? parsed : parsed && typeof parsed === "object" && Array.isArray((parsed as { items?: unknown }).items) ? (parsed as { items: unknown[] }).items : null;
-    if (list === null) {
-      try { fs.renameSync(file, `${file}.corrupt-${now()}`); } catch (e) { err = msg(e); }
-      return;
-    }
+    const r = readJsonVia<unknown[]>(fs, file, {
+      label: "remind", now,
+      shape: (p) => (Array.isArray(p) ? p : p && typeof p === "object" && Array.isArray((p as { items?: unknown }).items) ? (p as { items: unknown[] }).items : undefined),
+      quarantine: (f, t) => `${f}.corrupt-${t}`,
+    });
+    if (r.unreadable && r.value === undefined) err = "không đọc được reminders.json (đang bị khóa?)";
+    const list = r.value;
+    if (!list) return;
     const seen = new Set<string>();
     for (const x of list) {
-      const r = sanitize(x);
-      if (!r || seen.has(r.id)) continue;
-      seen.add(r.id);
-      items.push(r);
+      const rem = sanitize(x);
+      if (!rem || seen.has(rem.id)) continue;
+      seen.add(rem.id);
+      items.push(rem);
     }
   }
 
