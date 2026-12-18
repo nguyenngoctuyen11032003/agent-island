@@ -24,7 +24,7 @@ function UpdatesPage({ settings, lang, t, setFeature, setMsg, reload }: Settings
   const act = async (id: ActionId) => {
     const u = api("update");
     try {
-      const next = id === "check" ? await u.check() : id === "download" || id === "retry" ? await u.download() : id === "install" ? await u.install() : await u.dismiss();
+      const next = id === "check" ? await u.check() : id === "download" || id === "retry" ? await u.download() : id === "install" ? await u.install() : id === "openRelease" ? await u["open-release"]() : await u.dismiss();
       setSt(next);
     } catch (e) {
       setMsg((e as Error).message);
@@ -56,7 +56,7 @@ function UpdatesPage({ settings, lang, t, setFeature, setMsg, reload }: Settings
         <Row title={t("updates.autoTitle")} desc={t("updates.autoDesc")}><Toggle on={auto} onChange={(v) => void setAuto(v)} label="updater" /></Row>
         <Row title={t("updates.interval")}><Num v={f.intervalHours ?? 24} min={6} max={168} unit={t("updates.hours")} set={(n) => void setFeature("updates", { intervalHours: n })} /></Row>
         <Row title={t("updates.prerelease")} desc={t("updates.prereleaseDesc")}><Toggle on={!!f.allowPrerelease} onChange={(v) => void setFeature("updates", { allowPrerelease: v })} label="prerelease" /></Row>
-        <Row title={t("updates.privacy")} desc={info?.feedHost || "github.com"} />
+        <Row title={t(info?.portable ? "updates.privacyPortable" : "updates.privacy")} desc={info?.feedHost || "github.com"} />
       </Group>
       <Group title={t("platform.group")}>
         <Row title={t("platform.version")} desc={info ? `${info.version} · ${t(info.packaged ? "platform.packaged" : "platform.dev")} · Electron ${info.electron} · ${info.platform}-${info.arch}` : t("platform.loading")} />

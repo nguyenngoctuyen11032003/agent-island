@@ -53,6 +53,11 @@ export default defineNs({
     errRollback: UPDATE_ERROR_TEXT["rollback-unavailable"].vi,
     sigLegacy: UPDATE_WARNING_TEXT["legacy-scheme"].vi,
     islandAvailable: "Có bản cập nhật",
+    portableBody: "Tải bản portable: bạn đang dùng bản không cần cài nên app không tự cập nhật. Mở trang tải, lấy tệp zip portable, thoát Agent Island rồi giải nén đè lên thư mục này.",
+    openRelease: "Mở trang tải",
+    privacyPortable: "Bản portable chỉ tải latest.json để biết có bản mới; không tải hay chạy gì khác. Máy chủ:",
+    errPortable: UPDATE_ERROR_TEXT["portable"].vi,
+    errOpen: UPDATE_ERROR_TEXT["open-failed"].vi,
   },
   en: {
     page: "Updates",
@@ -104,5 +109,10 @@ export default defineNs({
     errRollback: UPDATE_ERROR_TEXT["rollback-unavailable"].en,
     sigLegacy: UPDATE_WARNING_TEXT["legacy-scheme"].en,
     islandAvailable: "Update available",
+    portableBody: "Get the portable build: this copy needs no installer, so the app won't update itself. Open the download page, get the portable zip, quit Agent Island, then unzip over this folder.",
+    openRelease: "Open download page",
+    privacyPortable: "The portable build only downloads latest.json to learn about new versions; nothing else is downloaded or run. Server:",
+    errPortable: UPDATE_ERROR_TEXT["portable"].en,
+    errOpen: UPDATE_ERROR_TEXT["open-failed"].en,
   },
 });

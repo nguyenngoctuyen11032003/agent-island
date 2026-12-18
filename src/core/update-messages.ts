@@ -7,6 +7,8 @@ export const UPDATE_ERROR_CODES = [
   "bad-feed", "network", "bad-manifest", "bad-signature", "bad-key", "not-available", "busy", "size-mismatch", "hash-mismatch", "io", "not-ready", "launch-failed",
   // M10
   "replay", "expired", "bad-validity", "clock-skew", "scheme-downgrade", "unsupported-scheme", "cancelled", "rollback-unavailable",
+  // H-portable
+  "portable", "open-failed",
 ] as const;
 export type UpdateErrorCode = (typeof UPDATE_ERROR_CODES)[number];
 
@@ -33,6 +35,8 @@ export const UPDATE_ERROR_TEXT: Record<UpdateErrorCode, { vi: string; en: string
   "unsupported-scheme": { vi: "Bản cập nhật dùng định dạng ký mới hơn app này hiểu. Hãy tải bản cài mới từ trang Release.", en: "The update uses a newer signing format than this app understands. Install a fresh build from the Release page." },
   cancelled: { vi: "Đã hủy cài đặt.", en: "Installation cancelled." },
   "rollback-unavailable": { vi: "Không có bản trước để quay về. Hãy tải bản cài từ trang Release.", en: "No previous version to roll back to. Download an installer from the Release page." },
+  portable: { vi: "Bản portable không tự cài bộ cài. Hãy tải zip portable mới từ trang Release rồi giải nén đè.", en: "The portable build does not run the installer. Download the new portable zip from the Release page and unzip over this folder." },
+  "open-failed": { vi: "Không mở được trình duyệt. Hãy mở trang Release của dự án bằng tay.", en: "Could not open the browser. Open the project's Release page manually." },
 };
 
 export const UPDATE_WARNING_TEXT: Record<UpdateWarning, { vi: string; en: string }> = {
