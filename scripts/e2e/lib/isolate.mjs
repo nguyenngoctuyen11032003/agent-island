@@ -82,12 +82,14 @@ export const REAL_HOME_DIRS = () => {
 };
 
 /** Tạo thư mục tạm + cấu hình. Gọi `cleanup()` ở cuối (an toàn: chỉ xóa đúng thư mục mình tạo, tên bắt đầu `ai-e2e-`). */
-export function makeIsolation({ prefix = "ai-e2e-", config = {}, port, language = "vi", files = {} } = {}) {
+export function makeIsolation({ prefix = "ai-e2e-", config = {}, port, language = "vi", files = {}, minimal = false } = {}) {
   const tmp = mkdtempSync(join(tmpdir(), prefix));
   const L = layoutOf(tmp);
   for (const d of ["home", "userData", "profile", "claude", "codex", "appdata", "local"]) mkdirSync(L[d], { recursive: true });
   // `config` có thể là hàm (L, port) => ghi đè, để cấu hình tham chiếu thư mục tạm (vd thư mục ghi chú).
-  const cfg = mergeConfig(baseConfig({ port, language }), typeof config === "function" ? config(L, port) : config);
+  const over = typeof config === "function" ? config(L, port) : config;
+  // minimal: cấu hình MẶC ĐỊNH của app (chỉ bỏ hướng dẫn làm quen, đặt cổng, tắt tự khởi động) — dùng cho đo hiệu năng/soak thay vì cấu hình rút gọn của E2E.
+  const cfg = minimal ? { port, onboarded: true, autostart: false, approveFromIsland: true, ...over } : mergeConfig(baseConfig({ port, language }), over);
   writeFileSync(join(L.home, "config.json"), JSON.stringify(cfg));
   for (const [rel, content] of Object.entries(files)) { const f = join(tmp, rel); mkdirSync(join(f, ".."), { recursive: true }); writeFileSync(f, content); }
   const cleanup = () => {

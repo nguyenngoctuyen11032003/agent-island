@@ -47,12 +47,12 @@ export function killOwnTree(child) {
  * @param {Record<string,string>} [o.files]  tệp tạo sẵn trong thư mục tạm (đường dẫn tương đối)
  * @param {boolean} [o.keepTmp]
  */
-export async function launchApp({ config = {}, language = "vi", extraEnv = {}, extraArgs = [], exe, files = {}, keepTmp = false, prefix = "ai-e2e-", waitWindow = true, log = () => {} } = {}) {
+export async function launchApp({ config = {}, language = "vi", extraEnv = {}, extraArgs = [], exe, files = {}, keepTmp = false, prefix = "ai-e2e-", waitWindow = true, minimal = false, log = () => {} } = {}) {
   const packaged = !!exe;
   if (!packaged) assertBuilt();
   const port = await freePort();
   const cdpPort = await freePort();
-  const iso = makeIsolation({ prefix, config, port, language, files });
+  const iso = makeIsolation({ prefix, config, port, language, files, minimal });
   const env = buildEnv(process.env, iso, { extra: extraEnv });
   const args = [...(packaged ? [] : [ROOT]), `--user-data-dir=${iso.userData}`, `--remote-debugging-port=${cdpPort}`, "--remote-allow-origins=*", ...extraArgs];
   try { assertIsolated(env, args, iso.tmp, { realHome: REAL_HOME_DIRS() }); } catch (e) { iso.cleanup(); throw e; }

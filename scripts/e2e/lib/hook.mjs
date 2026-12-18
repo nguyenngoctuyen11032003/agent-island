@@ -16,7 +16,8 @@ export const ev = {
   prompt: (sid, cwd, prompt) => ({ hook_event_name: "UserPromptSubmit", session_id: sid, cwd, prompt }),
   preTool: (sid, cwd, tool, input, id) => ({ hook_event_name: "PreToolUse", session_id: sid, cwd, tool_name: tool, tool_input: input, tool_use_id: id }),
   postTool: (sid, cwd, tool, id, durationMs = 400) => ({ hook_event_name: "PostToolUse", session_id: sid, cwd, tool_name: tool, tool_input: {}, tool_response: {}, tool_use_id: id, duration_ms: durationMs }),
-  notification: (sid, cwd, message) => ({ hook_event_name: "Notification", session_id: sid, cwd, message, notification_type: "idle_prompt" }),
+  /** `type` = notification_type: "idle_prompt" (chỉ nhắc) hoặc "permission_prompt"/"agent_needs_input" (cần người dùng ⇒ phiên chuyển waiting). */
+  notification: (sid, cwd, message, type = "idle_prompt") => ({ hook_event_name: "Notification", session_id: sid, cwd, message, notification_type: type }),
   stop: (sid, cwd, message = "Xong", backgroundTasks) => ({ hook_event_name: "Stop", session_id: sid, cwd, last_assistant_message: message, ...(backgroundTasks ? { background_tasks: backgroundTasks } : {}) }),
   subagentStart: (sid, cwd, agentId, agentType = "general-purpose") => ({ hook_event_name: "SubagentStart", session_id: sid, cwd, agent_id: agentId, agent_type: agentType }),
   subagentStop: (sid, cwd, agentId, agentType = "general-purpose") => ({ hook_event_name: "SubagentStop", session_id: sid, cwd, agent_id: agentId, agent_type: agentType }),
