@@ -34,6 +34,8 @@ import { nearBottom } from "./scroll";
 import * as io from "./transport";
 
 let handledListen = 0;
+/** Số tin dựng một lượt ở cuối cuộc trò chuyện (và mỗi lần bấm "Hiện … tin cũ hơn"). */
+const RENDER_WINDOW = 60;
 const SWITCH_CODES = new Set(["not_installed", "not_logged_in", "rate_limited"]);
 
 export function AssistantView({ snap, focusSignal, autoListen, setToast }: { snap: Snapshot; focusSignal: number; autoListen: number; setToast(m: string): void }) {
@@ -49,6 +51,9 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
   const [list, setList] = useState<ConversationSummary[]>([]);
   const [listStatus, setListStatus] = useState<"loading" | "ready" | "error">("loading");
   const [drawer, setDrawer] = useState(false);
+  // Cuộc trò chuyện dài: chỉ dựng phần cuối (RENDER_WINDOW tin), tin cũ hơn mở dần bằng nút: mở cuộc 160 tin không còn dựng ~8000 node một lượt.
+  const [shown, setShown] = useState(RENDER_WINDOW);
+  const olderAnchor = useRef<{ h: number; top: number } | null>(null);
   const [picker, setPicker] = useState(false);
   const [text, setText] = useState("");
   const [editing, setEditing] = useState(false);
@@ -234,6 +239,14 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
   useEffect(() => { if (st.status === "waiting") { setSaidPolite(""); setSaidAssertive(""); } }, [st.status]);
 
   /* ---------- cuộn ---------- */
+  useEffect(() => { setShown(RENDER_WINDOW); }, [st.convId]);
+  // Mở thêm tin cũ ở đầu danh sách: giữ nguyên vị trí đang đọc (bù chiều cao mới thêm).
+  useLayoutEffect(() => {
+    const a = olderAnchor.current, el = threadRef.current;
+    if (a && el) { el.scrollTop = a.top + (el.scrollHeight - a.h); }
+    olderAnchor.current = null;
+  }, [shown]);
+  const showOlder = () => { const el = threadRef.current; if (el) olderAnchor.current = { h: el.scrollHeight, top: el.scrollTop }; stick.current = false; setShown((n) => n + RENDER_WINDOW); };
   useLayoutEffect(() => { const el = threadRef.current; if (el && stick.current) el.scrollTop = el.scrollHeight; }, [st.msgs, drawer, live]);
   // Khung tin nhắn đổi kích thước (ô nhập giãn nhiều dòng, ghi chú phía trên ô nhập hiện/ẩn, bật khung rộng, island đang mở ra):
   // nếu đang bám đáy thì bám tiếp, không thì tin mới nhất bị ô nhập che mất mà không có sự kiện cuộn nào để sửa.
@@ -550,11 +563,16 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
               <div className="sub wrap">{t("assistant.greetSub")}</div>
               <div className="ai-chips">{sugg.map((s) => <button type="button" key={s} onClick={() => send(s, "text")}>{s}</button>)}</div>
             </div>
-          ) : st.msgs.map((m) => (
+          ) : (<>
+            {st.msgs.length > shown && (
+              <button type="button" className="aix-older" onClick={showOlder}>{fmt(t("assistant.showOlder"), { n: Math.min(RENDER_WINDOW, st.msgs.length - shown) })}</button>
+            )}
+            {st.msgs.slice(Math.max(0, st.msgs.length - shown)).map((m) => (
             <MessageItem key={m.id} m={m as UiMessage} lang={lang} isLastUser={m.id === lastUserId} isLastAssistant={m.id === lastAsstId} busy={busy}
               showModel={changed.has(m.id)} modelLabel={labelOf(m.model)} showCost={prefs.showCost} provider={(m as UiMessage).provider ?? curProvider}
               other={(m as UiMessage).suggest?.provider ?? (m.error ? otherOf((m as UiMessage).provider ?? curProvider) : other)} h={h} />
-          ))}
+            ))}
+          </>)}
         </div>
       )}
       {!live && (

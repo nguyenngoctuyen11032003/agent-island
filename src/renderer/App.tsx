@@ -323,7 +323,8 @@ export function App() {
   }, [mode, !!snap]);
 
   const hasCountdown = !!(arb?.primary?.summary.countdownTo || arb?.secondary?.summary.countdownTo);
-  const now = useNow(mode !== "pill" || hasCountdown);
+  // Chỉ viên thuốc có đếm ngược và thông báo cần giây ở cấp App; island bung để từng tab tự đếm (Tick) nên App không render lại mỗi giây.
+  const now = useNow(mode === "notice" || (mode === "pill" && hasCountdown));
   const layout = snap?.layout ?? { marginTop: 8, floating: true, notchWidth: 0 };
 
   const sessionOf = (id?: string) => snap?.sessions.find((s) => s.id === id);
@@ -378,7 +379,7 @@ export function App() {
                     ? <ReminderNotice a={primary} now={now} onOpen={() => openActivity(primary)} />
                     : <GenericNotice a={primary} now={now} onOpen={() => openActivity(primary)} />)}
               {mode === "expanded" && (
-                <Expanded snap={snap} now={now} pinned={hardPinned} view={view} setView={setView} focusSignal={focusSignal} autoListen={autoListen} onHeight={setContentH} onPin={() => pin("pin-toggle")} toast={toast} setToast={setToast} />
+                <Expanded snap={snap} pinned={hardPinned} view={view} setView={setView} focusSignal={focusSignal} autoListen={autoListen} onHeight={setContentH} onPin={() => pin("pin-toggle")} toast={toast} setToast={setToast} />
               )}
             </div>
         </IslandFrame>

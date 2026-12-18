@@ -40,7 +40,13 @@ describe("hoạt ảnh thu gọn dùng chung lưới thưa", () => {
 
   it("mọi chỉ báo của pill, notice và hàng agent đều có quy tắc calm", () => {
     const b = calmBlock();
-    for (const sel of [".rr-arc", ".rr i", ".wave.on i", ".ic-run path", ".ic-wait", ".av.running::after"]) expect(b, sel).toContain(sel);
+    for (const sel of [".rr-arc", ".rr i", ".wave.on i", ".ic-run i", ".ic-wait", ".av.running::after"]) expect(b, sel).toContain(sel);
+  });
+
+  it("icon đang chạy là phần tử HTML animate transform (lên lớp compositor), không phải path SVG", () => {
+    expect(css).not.toMatch(/\.ic-run path/);
+    expect(css).toMatch(/\.ic-run i\s*\{[^}]*will-change:\s*transform/);
+    expect(readFileSync(join(__dirname, "..", "..", "src", "renderer", "icons.tsx"), "utf8")).not.toMatch(/className="ic-run"><path/);
   });
 
   it("thời lượng bằng 1,2 s, dùng steps(1, end) và độ trễ là bội của 0,1 s (cùng một lưới)", () => {

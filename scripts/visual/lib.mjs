@@ -49,7 +49,7 @@ export function baseConfig({ port, language = "vi" }) {
  * Khởi động app đã build trong môi trường cô lập.
  * @returns {Promise<{ child: import("node:child_process").ChildProcess, tmp: string, home: string, port: number, cdpPort: number, token: string, targets(): Promise<any[]>, close(): Promise<void> }>}
  */
-export async function launchApp({ config = {}, language = "vi", keepTmp = false, log = () => {} } = {}) {
+export async function launchApp({ config = {}, language = "vi", keepTmp = false, log = () => {}, seed = null } = {}) {
   const exe = electronPath();
   const tmp = mkdtempSync(join(tmpdir(), "agent-island-visual-"));
   const home = join(tmp, "data");
@@ -57,6 +57,7 @@ export async function launchApp({ config = {}, language = "vi", keepTmp = false,
   const cdpPort = await freePort();
   for (const d of ["data", "userdata", "profile", "claude", "codex", "appdata", "local"]) mkdirSync(join(tmp, d), { recursive: true });
   writeFileSync(join(home, "config.json"), JSON.stringify({ ...baseConfig({ port, language }), ...config }));
+  if (seed) seed(home); // ghi dữ liệu mồi (ví dụ conversations.json) trước khi app khởi động
   const env = {
     ...process.env,
     AGENT_ISLAND_HOME: home,
