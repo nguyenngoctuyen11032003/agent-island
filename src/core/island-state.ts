@@ -65,6 +65,9 @@ export const DEFAULT_ISLAND_CONFIG: Readonly<IslandConfig> = Object.freeze({
   transientTtlMs: 30_000,
 });
 
+/** Số hold tối đa (chặn rò nếu nơi gọi quên `release`). */
+export const MAX_HOLDS = 16;
+
 export interface ActivityRec { key: string; priority: Priority; persistent: boolean }
 
 export interface IslandState {
@@ -85,6 +88,11 @@ export interface IslandState {
   /** Key việc mức 4 đang hiện bằng chip trong toàn màn hình (null = chưa hiện). */
   readonly urgentChip: string | null;
   readonly activities: readonly ActivityRec[];
+  /**
+   * Hoạt động người dùng ĐANG THAM GIA (Live, đang trả lời, đang gõ, kéo thả...: core/activity-holds.ts). Còn hold thì mọi cách TỰ ĐỘNG đóng
+   * (hover-out, watchdog, notice-end) bị bỏ qua; chỉ Esc / phím tắt / ghim / toàn màn hình (có chủ ý hoặc hệ thống buộc) mới đóng.
+   */
+  readonly holds: readonly string[];
   /** id bộ hẹn → hạn chót (cùng hệ quy chiếu với `now`). */
   readonly timers: Readonly<Record<string, number>>;
   /** Lần cuối có bằng chứng người dùng còn đó (cho watchdog). */
@@ -120,7 +128,10 @@ export type IslandEvent =
   /** Bằng chứng người dùng đang dùng panel mà không đổi niềm tin về chuột (gõ phím, cuộn...). */
   | { type: "heartbeat" }
   | { type: "expand-full" }
-  | { type: "shrink-full" };
+  | { type: "shrink-full" }
+  /** Bắt đầu / kết thúc một hoạt động cần giữ island mở (theo khóa, idempotent). `release` có thể đến kèm `error`: giống nhau, luôn thả. */
+  | { type: "hold"; key: string }
+  | { type: "release"; key?: string };
 
 export type IslandEffect =
   | { type: "arm-timer"; id: string; ms: number }
@@ -139,7 +150,7 @@ export interface TransitionResult { state: IslandState; effects: IslandEffect[] 
 export function createIslandState(now = 0): IslandState {
   return {
     mode: "idle", open: null, full: false, pinned: false, pointer: false, focused: false, dragging: false, fullscreen: false,
-    suppressHover: false, urgentChip: null, activities: [], timers: {}, lastLifeAt: now, lastNow: now, modeSince: now,
+    suppressHover: false, urgentChip: null, activities: [], holds: [], timers: {}, lastLifeAt: now, lastNow: now, modeSince: now,
   };
 }
 
@@ -183,8 +194,10 @@ export function checkInvariants(s: IslandState, cfgIn: Partial<IslandConfig> = {
   if (s.mode === "compact" && !s.activities.some((a) => a.priority >= 1)) return "compact không có hoạt động";
   if (s.open !== null && s.timers[TIMER.watchdog] === undefined) return "đang mở mà không có watchdog";
   if (s.open === null && s.timers[TIMER.watchdog] !== undefined) return "watchdog thừa khi không mở";
-  if (s.open !== null && s.open !== "notice" && !s.pointer && s.timers[TIMER.hoverOut] === undefined) return "mở theo chuột nhưng chuột không ở trong và không có hẹn thoát";
+  if (s.open !== null && s.open !== "notice" && !s.pointer && s.holds.length === 0 && s.timers[TIMER.hoverOut] === undefined) return "mở theo chuột nhưng chuột không ở trong và không có hẹn thoát";
   if (s.open !== "notice" && s.timers[TIMER.notice] !== undefined) return "bộ hẹn notice thừa";
+  if (s.holds.length > MAX_HOLDS) return "quá nhiều hold";
+  if (new Set(s.holds).size !== s.holds.length) return "trùng hold";
   if (s.open !== null || s.pinned || s.fullscreen) { if (s.timers[TIMER.hoverIn] !== undefined) return "hover-in thừa"; }
   if (s.activities.length > MAX_ACTIVITIES) return "quá nhiều hoạt động";
   const keys = new Set<string>();
@@ -204,14 +217,14 @@ export function checkInvariants(s: IslandState, cfgIn: Partial<IslandConfig> = {
 }
 
 /** Bản nháp có thể sửa, chỉ tồn tại trong một lần transition. */
-type Draft = { -readonly [K in Exclude<keyof IslandState, "activities" | "timers">]: IslandState[K] } & { activities: ActivityRec[]; timers: Record<string, number> };
+type Draft = { -readonly [K in Exclude<keyof IslandState, "activities" | "timers" | "holds">]: IslandState[K] } & { activities: ActivityRec[]; holds: string[]; timers: Record<string, number> };
 
 class Run {
   s: Draft;
   effects: IslandEffect[] = [];
   reason: string;
   constructor(prev: IslandState, public now: number, public cfg: IslandConfig, reason: string) {
-    this.s = { ...prev, activities: [...prev.activities], timers: { ...prev.timers } };
+    this.s = { ...prev, activities: [...prev.activities], holds: [...prev.holds], timers: { ...prev.timers } };
     this.reason = reason;
   }
 
@@ -228,6 +241,7 @@ class Run {
   }
   life(): void { this.s.lastLifeAt = this.now; }
   canOpen(): boolean { return !this.s.pinned && !this.s.fullscreen; }
+  held(): boolean { return this.s.holds.length > 0; }
   hasUrgent(): boolean { return this.s.activities.some(isUrgent); }
 
   close(reason: string): void { this.s.open = null; this.s.full = false; this.s.focused = false; this.reason = reason; }
@@ -266,15 +280,17 @@ class Run {
     if (id === TIMER.hoverIn) {
       if (s.pointer && c.openOnHover && !s.dragging && s.open === null && this.canOpen()) { this.open("hover"); this.reason = "hover"; }
     } else if (id === TIMER.hoverOut) {
-      if (s.open !== null && !s.pointer && !s.pinned) this.close("hover-out");
+      if (s.open !== null && !s.pointer && !s.pinned && !this.held()) this.close("hover-out");
     } else if (id === TIMER.watchdog) {
       if (s.open === null || s.pinned) return;
       const limit = s.focused ? c.focusIdleMs : c.watchdogMs;
       const idle = this.now - s.lastLifeAt;
-      if (idle >= limit) { this.close("watchdog"); s.pointer = false; s.suppressHover = false; } // không còn bằng chứng: coi như chuột đã mất
+      // Đang giữ hoạt động: người dùng đang tham gia (nói chuyện, đọc...) dù không chạm chuột/phím: watchdog không đóng, chỉ hẹn lại.
+      if (this.held()) { this.life(); this.arm(TIMER.watchdog, c.watchdogMs); }
+      else if (idle >= limit) { this.close("watchdog"); s.pointer = false; s.suppressHover = false; } // không còn bằng chứng: coi như chuột đã mất
       else this.arm(TIMER.watchdog, limit - idle);
     } else if (id === TIMER.notice) {
-      if (s.open === "notice") this.close("notice-end");
+      if (s.open === "notice" && !this.held()) this.close("notice-end");
     } else if (id.startsWith(ACT_PREFIX)) {
       this.removeActivity(id.slice(ACT_PREFIX.length)); this.reason = "activity-expired";
     }
@@ -307,7 +323,9 @@ class Run {
     } else {
       if (s.open !== "notice") this.cancel(TIMER.notice);
       if (!this.has(TIMER.watchdog)) this.arm(TIMER.watchdog, this.cfg.watchdogMs);
-      if (s.open !== "notice" && !s.pointer && !this.has(TIMER.hoverOut)) this.arm(TIMER.hoverOut, this.cfg.leaveDelayMs);
+      if (s.open !== "notice" && !s.pointer && !this.held() && !this.has(TIMER.hoverOut)) this.arm(TIMER.hoverOut, this.cfg.leaveDelayMs);
+      // Hold vừa thả: bộ hẹn "notice" đã bị bỏ qua lúc đang giữ thì hẹn lại để notice không kẹt mở.
+      if (s.open === "notice" && !this.held() && !this.has(TIMER.notice)) this.arm(TIMER.notice, this.cfg.noticeMs);
     }
     if (s.open !== null || s.pinned || s.fullscreen) this.cancel(TIMER.hoverIn);
     // Giữ thứ tự: pinned thì không có watchdog (đã cancel ở nhánh open === null).
@@ -430,6 +448,17 @@ export function transition(prev: IslandState, event: IslandEvent, nowIn: number,
       break;
     case "shrink-full":
       s.full = false; run.life();
+      break;
+    case "hold":
+      if (!s.holds.includes(event.key)) { s.holds.push(event.key); while (s.holds.length > MAX_HOLDS) s.holds.shift(); }
+      run.life();
+      break;
+    case "release":
+      // Không kèm khóa: thả hết (hoạt động kết thúc / lỗi / hệ thống buộc dừng). Luôn thả được, không bao giờ kẹt.
+      if (event.key === undefined) s.holds.length = 0; else { const i = s.holds.indexOf(event.key); if (i >= 0) s.holds.splice(i, 1); }
+      run.life();
+      // Thả hold cuối khi chuột không còn trong island: bắt đầu đếm thoát như bình thường (không đóng đột ngột ngay lúc xong việc).
+      if (s.open !== null && s.open !== "notice" && !s.pointer && !s.holds.length) run.arm(TIMER.hoverOut, cfg.leaveDelayMs);
       break;
   }
 
