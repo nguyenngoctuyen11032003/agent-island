@@ -12,6 +12,8 @@ export interface OnbSettingsView {
   notifOn: boolean;
   claudeHookInstalled: boolean;
   ui: UiSettings;
+  /** Tự khởi động cùng Windows (mặc định bật). */
+  autostart?: boolean;
 }
 
 /** Mọi thứ một bước cần để vẽ và hành động. */

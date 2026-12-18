@@ -55,6 +55,13 @@ export function StepFeel({ ctx }: { ctx: StepCtx }) {
           options={DELAY_CHOICES.map((d) => ({ value: d, label: t(DELAY_KEY[d]) }))} />
       </Card>
 
+      <Card as="section" className="ob-card" aria-label={t("autoTitle")}>
+        <div className="ob-row">
+          <div className="ob-row-text"><h3 className="ob-h3">{t("autoTitle")}</h3><p className="ob-note">{t("autoHint")}</p></div>
+          <Toggle checked={view.autostart !== false} label={t("autoLabel")} onChange={(v) => { void ctx.save({ autostart: v }).catch((e) => setErr(errorText(e, t("fSaveErr")))); }} />
+        </div>
+      </Card>
+
       <Card as="section" className="ob-card" aria-label={t("soundTitle")}>
         <div className="ob-row">
           <div className="ob-row-text"><h3 className="ob-h3">{t("soundTitle")}</h3><p className="ob-note">{t("soundHint")}</p></div>

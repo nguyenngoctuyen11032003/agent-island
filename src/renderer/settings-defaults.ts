@@ -6,7 +6,7 @@ import { DEFAULT_HOTKEYS, prettyAccelerator } from "../core/hotkey";
  * tests/settings-ui/defaults.test.ts đọc file main và báo lệch.
  */
 export const CORE_DEFAULTS = {
-  port: 47631, sound: true, collapseSec: 6, staleSec: 120, storePrompt: true, autostart: false, display: "primary",
+  port: 47631, sound: true, collapseSec: 6, staleSec: 120, storePrompt: true, autostart: true, display: "primary",
   notchOffset: 0, language: "vi", privacyMode: false, hideFromCapture: false, cpuThreshold: 90, ramThreshold: 90, notesDir: "",
   focusMinutes: 25, breakMinutes: 5, assistantModel: "", assistantDailyTokens: 0, theme: "classic", assistantProvider: "cli",
   voiceLang: "vi", voiceQuality: "auto", voiceMic: "", voiceNoise: false, voiceGpu: true, assistantWithAgents: true, bargeIn: true,

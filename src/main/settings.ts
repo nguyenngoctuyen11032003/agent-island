@@ -121,7 +121,7 @@ export const DEFAULTS: Settings = {
   hiddenProjects: [],
   projectNames: {},
   hotkey: DEFAULT_HOTKEYS.hotkey,
-  autostart: false,
+  autostart: true, // mặc định BẬT (người dùng đồng ý); chỉ đăng ký thật ở bản đóng gói, tôn trọng việc tắt trong Windows Settings
   display: "primary",
   approveFromIsland: false,
   notchOffset: 0,
