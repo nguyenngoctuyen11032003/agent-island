@@ -1,0 +1,15 @@
+# Bản portable (zip) của Agent Island — Gói 12.
+# Dựng:  npx electron-builder --win zip --config packaging/portable/electron-builder.portable.yml
+#        (thêm --config.directories.output=<thư mục tạm> khi chỉ đo thử, để không ghi đè release/)
+# Kế thừa (đường dẫn tính từ thư mục dự án) toàn bộ electron-builder.yml (Fuses, asar, electronLanguages, extraResources…), chỉ đổi đích thành zip,
+# đặt tên tệp riêng và thêm tệp hướng dẫn cạnh .exe. KHÔNG đổi bộ cài NSIS.
+extends: electron-builder.yml
+win:
+  target:
+    - target: zip
+      arch: x64
+  artifactName: Agent-Island-Portable-${version}-win-x64.zip
+# Tệp hướng dẫn nằm cạnh "Agent Island.exe" trong zip.
+extraFiles:
+  - from: packaging/portable/files
+    to: .

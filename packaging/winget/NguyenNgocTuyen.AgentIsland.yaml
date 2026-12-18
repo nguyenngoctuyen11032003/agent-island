@@ -1,0 +1,7 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.version.1.9.0.schema.json
+# MANIFEST MẪU (winget schema 1.9.0) — CHƯA NỘP. Sinh bản thật bằng: node scripts/make-winget-manifest.mjs (xem docs/packaging.md).
+PackageIdentifier: NguyenNgocTuyen.AgentIsland
+PackageVersion: 0.1.0
+DefaultLocale: en-US
+ManifestType: version
+ManifestVersion: 1.9.0
