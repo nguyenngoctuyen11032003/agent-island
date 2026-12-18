@@ -97,8 +97,11 @@ export interface WriteOptions {
   mode?: number;
   /** Xoay `<file>.bak` từ file chính hợp lệ trước khi đè. Mặc định bật. `minIntervalMs`: tối đa một lần xoay trong khoảng này (file ghi dày). */
   backup?: boolean | { minIntervalMs?: number };
-  /** File chính hiện tại phải thế nào mới được chép thành .bak: "json" (mặc định, parse được) hoặc "nonempty" (dữ liệu nhị phân/đã mã hóa). */
-  existingCheck?: "json" | "nonempty";
+  /**
+   * File chính hiện tại phải thế nào mới được chép thành .bak: "json" (mặc định, parse được), "nonempty" (nhị phân), hoặc hàm tự kiểm
+   * (nhận đường dẫn file chính; ví dụ giải mã thử dữ liệu đã mã hóa). Không đạt → giữ nguyên .bak cũ.
+   */
+  existingCheck?: "json" | "nonempty" | ((file: string) => boolean);
   fs?: SafeFsOps;
   now?: () => number;
   /** Số lần thử lại khi đổi tên gặp EPERM/EBUSY (mặc định 4, chờ 15·2^n ms). */
@@ -127,7 +130,8 @@ function rotateBackup(ops: SafeFsOps, target: string, o: WriteOptions, now: numb
     const bak = `${target}.bak`, bakTmp = `${bak}.tmp`;
     // Chỉ xoay khi file chính đang hợp lệ: không bao giờ để bản hỏng đè mất bản sao lưu tốt.
     let text: string | undefined;
-    if (o.existingCheck === "nonempty") { if (!ops.statSync || ops.statSync(target).size <= 0) return; }
+    if (typeof o.existingCheck === "function") { if (!o.existingCheck(target)) return; }
+    else if (o.existingCheck === "nonempty") { if (!ops.statSync || ops.statSync(target).size <= 0) return; }
     else { text = ops.readFileSync(target, "utf8"); if (!parseJsonText(text).ok) return; }
     if (ops.copyFileSync) ops.copyFileSync(target, bakTmp);
     else if (text !== undefined) ops.writeFileSync(bakTmp, text);

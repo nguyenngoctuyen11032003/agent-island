@@ -1,14 +1,18 @@
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { readFileSync, rmSync } from "node:fs";
 import type { ClipItem } from "../../core/m8-types";
+import { decideSource, type Attempt, type AttemptState } from "../../core/safe-json";
+import { emitRecovery, writeAtomic } from "../safe-fs";
 import type { SecretBox } from "./types";
 
 /** fs tối thiểu cho kho lưu (truyền vào để test bằng bộ nhớ). */
 export interface ClipFs {
   /** null nếu chưa có file. */
   read(path: string): Buffer | null;
-  /** Ghi nguyên tử: ghi file tạm rồi đổi tên. */
-  writeAtomic(path: string, data: Buffer): void;
+  /**
+   * Ghi nguyên tử: ghi file tạm rồi đổi tên (bản thật còn xoay `<path>.bak`). `existingOk`: file hiện tại còn dùng được không
+   * (giải mã thử) — chỉ khi đạt mới được chép thành .bak, để bản hỏng không đè bản sao lưu tốt.
+   */
+  writeAtomic(path: string, data: Buffer, opts?: { existingOk?: (current: Buffer) => boolean }): void;
   remove(path: string): void;
 }
 
@@ -16,18 +20,14 @@ export const nodeClipFs: ClipFs = {
   read(p) {
     try { return readFileSync(p); } catch (e) { if ((e as NodeJS.ErrnoException).code === "ENOENT") return null; throw e; }
   },
-  writeAtomic(p, data) {
-    mkdirSync(dirname(p), { recursive: true });
-    const tmp = `${p}.${process.pid}.tmp`;
-    try {
-      writeFileSync(tmp, data, { mode: 0o600 });
-      renameSync(tmp, p);
-    } catch (e) {
-      try { rmSync(tmp, { force: true }); } catch { /* bỏ qua */ }
-      throw e;
-    }
+  writeAtomic(p, data, opts) {
+    writeAtomic(p, data, {
+      mode: 0o600,
+      existingCheck: opts?.existingOk ? (f) => { try { return opts.existingOk!(readFileSync(f)); } catch { return false; } } : "nonempty",
+      backup: { minIntervalMs: 60_000 },
+    });
   },
-  remove(p) { rmSync(p, { force: true }); },
+  remove(p) { rmSync(p, { force: true }); rmSync(`${p}.bak`, { force: true }); rmSync(`${p}.tmp`, { force: true }); },
 };
 
 const VERSION = 1;
@@ -57,21 +57,47 @@ function validItems(raw: unknown): ClipItem[] {
  */
 export function createClipPersist(o: { file: string; box?: SecretBox; fs: ClipFs }) {
   const canEncrypt = (): boolean => { try { return !!o.box && o.box.available(); } catch { return false; } };
+  /** Giải mã + kiểm hình dạng một file lịch sử → trạng thái cho `decideSource`. */
+  const attempt = (path: string): Attempt<ClipItem[]> => {
+    let buf: Buffer | null;
+    try { buf = o.fs.read(path); } catch { return { state: "unreadable" }; }
+    if (!buf) return { state: "missing" };
+    if (buf.length === 0) return { state: "empty" };
+    let json: unknown;
+    try { json = JSON.parse(o.box!.decrypt(buf)); } catch { return { state: "syntax" as AttemptState }; }
+    const j = json as { v?: unknown; items?: unknown } | null;
+    if (!j || typeof j !== "object" || j.v !== VERSION || !Array.isArray(j.items)) return { state: "shape" };
+    return { state: "ok", value: validItems(json) };
+  };
+  /** Còn giải mã + đúng hình dạng không (cho phép xoay .bak). */
+  const decodable = (b: Buffer): boolean => { try { const j = JSON.parse(o.box!.decrypt(b)) as { v?: unknown; items?: unknown } | null; return !!j && j.v === VERSION && Array.isArray(j.items); } catch { return false; } };
+
   return {
     canEncrypt,
     load(): ClipItem[] {
       if (!canEncrypt()) return [];
       try {
-        const buf = o.fs.read(o.file);
-        if (!buf || buf.length === 0) return [];
-        return validItems(JSON.parse(o.box!.decrypt(buf)));
+        const main = attempt(o.file);
+        if (main.state === "ok") return main.value!;
+        if (main.state === "missing") return [];
+        // Hỏng/không giải mã được: thử bản sao lưu. Không cách ly/ghi đè file chính ở đây (không giải mã được có thể do khóa tạm thời
+        // chưa sẵn sàng); lần lưu sau chỉ xoay .bak khi file chính còn giải mã được nên .bak tốt không bị đè.
+        const bak = attempt(`${o.file}.bak`);
+        const d = decideSource({ main, bak });
+        const now = Date.now();
+        if (d.restored) {
+          emitRecovery({ at: now, file: o.file, label: "clip", kind: "restored", from: "bak", problem: d.problem ?? "syntax" });
+          return bak.value ?? [];
+        }
+        if (d.lost) emitRecovery({ at: now, file: o.file, label: "clip", kind: "lost", problem: d.problem ?? "syntax" });
+        return [];
       } catch { return []; }
     },
     /** true nếu đã ghi. Không mã hóa được/lỗi ghi → false (không để lại bản rõ). */
     save(items: readonly ClipItem[]): boolean {
       if (!canEncrypt()) return false;
       try {
-        o.fs.writeAtomic(o.file, o.box!.encrypt(JSON.stringify({ v: VERSION, items })));
+        o.fs.writeAtomic(o.file, o.box!.encrypt(JSON.stringify({ v: VERSION, items })), { existingOk: decodable });
         return true;
       } catch { return false; }
     },
