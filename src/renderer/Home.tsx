@@ -19,7 +19,7 @@ function Ring({ pct, children }: { pct: number; children: React.ReactNode }) {
   return (
     <div className="ring">
       <svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r={r} className="ring-bg" /><circle cx="32" cy="32" r={r} className="ring-fg" strokeDasharray={c} strokeDashoffset={c * (1 - pct)} transform="rotate(-90 32 32)" /></svg>
-      <div className="ring-in">{children}</div>
+      <div className="ring-in" data-overlap-ok="icon/số nằm trong vòng tiến độ theo thiết kế">{children}</div>
     </div>
   );
 }

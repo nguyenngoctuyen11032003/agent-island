@@ -58,7 +58,7 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; background: 
 .notice-row { display: flex; align-items: center; gap: 10px; }
 .notice.waiting { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ai-warning) 35%, transparent); border-radius: inherit; }
 .notice.waiting .ic-wait { animation: blink 1.6s ease-in-out infinite; }
-.cmd { margin: 0; padding: 6px var(--ai-sp-2); border-radius: 8px; background: var(--ai-surface-sunken); color: var(--ai-fg-soft); font: var(--is-fs-115)/1.4 var(--ai-font-mono); max-height: 40px; overflow: hidden; white-space: pre-wrap; word-break: break-all; }
+.cmd { margin: 0; padding: 6px var(--ai-sp-2); border-radius: 8px; background: var(--ai-surface-sunken); color: var(--ai-fg-soft); font: var(--is-fs-115)/1.4 var(--ai-font-mono); max-height: calc(var(--ai-sp-10) * var(--ai-text-scale)); overflow: hidden; white-space: pre-wrap; word-break: break-all; }
 .actions { display: flex; gap: var(--ai-sp-2); }
 .btn { font-size: var(--is-fs-12); }
 .btn.small { display: inline-flex; gap: 5px; align-items: center; }
@@ -169,13 +169,12 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; background: 
 .island.expanded { background: radial-gradient(120% 70% at 50% -10%, color-mix(in srgb, var(--accent) 16%, var(--bg)) 0%, var(--bg) 62%); }
 body { font-size: var(--is-fs-135); }
 
-/* viên thuốc */
-.pill { gap: var(--ai-sp-2); padding: 0 10px; justify-content: space-between; }
-.pill-gap { flex: 1; min-width: 14px; }
-.pl, .pr { display: inline-flex; align-items: center; gap: 7px; max-width: 46%; font-size: var(--is-fs-125); font-weight: 600; }
+/* viên thuốc — quy tắc bố cục chung (UX-C): MỘT hàng flex, cụm nội dung nằm GIỮA, khoảng cách giữa các mục là `gap` (token), không dùng
+   space-between / phần tử đệm co giãn / margin lẻ. Viên thuốc co theo nội dung (App.tsx đo bề rộng tự nhiên); phần dư (bề rộng tối thiểu) chia đều hai bên.
+   Huy hiệu/chấm định vị tuyệt đối đặt cạnh viên thuốc (huy hiệu hộp thư, chấm ghi âm) có VÙNG ĐỆM riêng ở đệm phải của viên thuốc (xem khối "vùng đệm" ở cuối khối viên thuốc). */
+.pill { gap: var(--ai-sp-2); padding: 0 var(--ai-sp-3); justify-content: center; }
+.pl, .pr { display: inline-flex; align-items: center; gap: var(--ai-sp-2); max-width: 46%; font-size: var(--is-fs-125); font-weight: 600; }
 .badge { display: inline-flex; width: 24px; height: 24px; border-radius: 50%; align-items: center; justify-content: center; flex: none; }
-.pill-empty { margin: 0 auto; }
-.pill .pill-count { margin: 0 var(--ai-sp-1); }
 .wave { display: inline-flex; align-items: center; gap: 2.5px; }
 .wave i { width: 3px; height: 100%; border-radius: 3px; background: currentColor; transform: scaleY(.28); transform-origin: center; opacity: .85; }
 .wave.on i { animation-name: wave; animation-iteration-count: infinite; animation-timing-function: ease-in-out; }
@@ -284,7 +283,7 @@ body { font-size: var(--is-fs-135); }
 .btn:disabled { opacity: .4; cursor: default; }
 
 /* Giới hạn dùng + context */
-.usage { display: flex; flex-direction: column; gap: 6px; margin: 0 var(--ai-sp-1) var(--ai-sp-2); padding: var(--ai-sp-2) 10px; border-radius: var(--ai-r-md); background: color-mix(in srgb, var(--ai-wash) 5%, transparent); }
+.usage { display: flex; flex-direction: column; gap: 6px; margin: 0 0 var(--ai-sp-2); padding: var(--ai-sp-2) 10px; border-radius: var(--ai-r-md); background: color-mix(in srgb, var(--ai-wash) 5%, transparent); }
 .usage-row { display: flex; align-items: center; gap: 14px; } .usage-row.stale { opacity: .5; }
 .usage-agent { font-size: var(--is-fs-11); font-weight: 700; color: var(--ai-fg-muted); min-width: 44px; }
 .ring { display: flex; align-items: center; gap: 7px; }
@@ -296,7 +295,7 @@ body { font-size: var(--is-fs-135); }
 
 .step-open { margin-left: 6px; padding: 0 6px; border-radius: var(--ai-r-xs); background: transparent; color: var(--ai-fg-muted); font-size: var(--is-fs-12); } .step-open:hover { background: color-mix(in srgb, var(--ai-wash) 10%, transparent); color: var(--ai-fg-on-deny); }
 
-.launch { display: flex; gap: 6px; margin: 0 var(--ai-sp-1) var(--ai-sp-2); }
+.launch { display: flex; gap: 6px; margin: 0 0 var(--ai-sp-2); }
 .launch select, .launch input { padding: 5px 9px; border-radius: var(--ai-r-sm); border: 1px solid color-mix(in srgb, var(--ai-wash) 12%, transparent); background: var(--ai-surface-sunken); color: inherit; font-size: var(--is-fs-12); }
 .launch input { flex: 1; min-width: 0; }
 
@@ -466,7 +465,7 @@ body { font-family: var(--ai-font); }
 @keyframes av-spin { to { transform: rotate(360deg); } }
 
 /* Thanh giao việc kiểu "Hỏi Gemini": một viên kính; khi gõ phát sáng dải gradient chuyển động bên dưới. */
-.launch { align-items: center; gap: 6px; margin: 2px 2px 10px; padding: 5px 5px 5px 6px; border-radius: var(--ai-r-pill); border: 1px solid var(--mirror-rim);
+.launch { align-items: center; gap: 6px; margin: 0 0 var(--ai-sp-2); padding: 5px 5px 5px 6px; border-radius: var(--ai-r-pill); border: 1px solid var(--mirror-rim);
   background: linear-gradient(180deg, color-mix(in srgb, var(--fg) 10%, transparent), color-mix(in srgb, var(--fg) 4%, transparent));
   box-shadow: inset 0 1px 0 var(--mirror-hi), 0 4px 14px color-mix(in srgb, var(--ai-shade) 20%, transparent); }
 .launch input { border: 0; background: transparent; padding: 6px var(--ai-sp-1); font-size: var(--is-fs-13); outline: none; }
@@ -732,7 +731,8 @@ svg { shape-rendering: geometricPrecision; }
 
 /* ===== Viên thuốc co theo nội dung: từng phần giữ bề rộng tự nhiên (đo được), chữ dài thì cắt ở 200px ===== */
 .pill > * { flex-shrink: 0; }
-.pill > .pill-gap { flex: 1 1 22px; min-width: 22px; }
+/* Cụm trái (.pl) và cụm phải cách nhau một nhịp lớn hơn `gap` một bậc (sp-2 + sp-1 = 12px), cố định, không co giãn. */
+.pill > .pl + * { margin-inline-start: var(--ai-sp-1); }
 .pl, .pr { max-width: 200px; }
 .pl .chip-text, .pr .chip-text { min-width: 0; }
 
@@ -789,6 +789,8 @@ svg { shape-rendering: geometricPrecision; }
 /* Chữ chính co lại khi chật (không tràn mép); hoạt động phụ chỉ là icon */
 .pill > .pl { flex-shrink: 1; min-width: 0; }
 .pr.compact { gap: 0; max-width: none; }
+
+/* (Vùng đệm cho huy hiệu/chấm neo của viên thuốc nằm ở styles/island-views.css: lõi không được nhắc tới lớp của tính năng khác.) */
 
 /* ===== Trợ lý: tiêu đề chỉ hiện khi câu hỏi đầu đã khuất; thanh cuộn mảnh, không mũi tên ===== */
 .ai .ai-head .ai-title { opacity: 0; transform: translateY(3px); transition: opacity .18s ease, transform .18s ease; }
