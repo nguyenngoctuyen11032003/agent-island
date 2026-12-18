@@ -1,8 +1,7 @@
 import { CalendarTab } from "../CalendarTab";
-import type { CalendarState } from "../../core/calendar-model";
 import type { IslandTabDef } from "../tabs-registry";
 
-/** Tab island "calendar" (Agent D): hiện khi module Lịch bật; chấm số = số cuộc họp đang được nhắc. */
+/** Ngăn Lịch của nút chủ "today" (tabs/today.ts). Giữ id "calendar" để open-tab/nhắc họp vẫn mở thẳng được; không có nút riêng. */
 export const tabs: IslandTabDef[] = [
   {
     id: "calendar",
@@ -10,8 +9,8 @@ export const tabs: IslandTabDef[] = [
     label: "calendar.title",
     order: 30,
     tall: true,
-    show: (s) => s.settings.modules.calendar === true,
-    badge: (s) => (s.data.calendar as CalendarState | undefined)?.reminders.length || undefined,
+    mergedInto: "today",
+    show: () => false,
     Component: CalendarTab,
   },
 ];

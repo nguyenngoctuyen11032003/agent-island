@@ -116,10 +116,10 @@ describe("feature onb", () => {
     expect(r.ok).toBe(true);
     expect(r.ids).toEqual(["coder"]);
     expect(r.patch.modules).toMatchObject({ codex: true });
-    expect(r.patch.hiddenTabs).toContain("calendar");
+    expect(r.patch.hiddenTabs).toContain("today");
     const custom = ctxOf(mk({ hiddenTabs: ["clip"] })); registerOnb(custom.f);
     const r2 = custom.call("onb:applyPreset", ["coder"]) as { patch: { hiddenTabs?: string[] } };
-    expect(r2.patch.hiddenTabs ?? ["clip"]).not.toContain("calendar");
+    expect(r2.patch.hiddenTabs ?? ["clip"]).not.toContain("today");
   });
   it("tryNotification/tryMeeting/tryMusic: đẩy đúng MỘT hoạt động thử vào host, có hạn, không ghi nguồn thật", async () => {
     const s = mk();

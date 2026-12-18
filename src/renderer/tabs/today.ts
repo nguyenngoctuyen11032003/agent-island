@@ -1,19 +1,25 @@
+import { CalendarTab } from "../CalendarTab";
 import { TodayTab } from "../TodayTab";
-import type { CalendarState } from "../../core/calendar-model";
+import { ruleOf } from "../dock-visibility";
+import { mergedTab } from "./merged";
 import type { IslandTabDef } from "../tabs-registry";
 
 /**
- * Tab island "today" (vùng M3-ui): dòng thời gian Hôm nay. Hiện khi module Lịch bật; không có chấm số (tab Lịch đã có).
- * Nhãn dùng khóa "calendar.today" (đã có). Người tích hợp đăng ký trong tabs-registry.ts (xem NOTES/calendar-ui.md).
+ * Nút chủ "Lịch" (vùng M3-ui): MỘT nút chứa hai ngăn, Hôm nay (mở đầu) và Lịch. Hiện khi module Lịch bật;
+ * chấm số = số cuộc họp đang được nhắc. Quy tắc hiện nằm trong core/dock-smart.ts.
  */
 export const tabs: IslandTabDef[] = [
   {
     id: "today",
-    icon: "check",
-    label: "calendar.today",
+    icon: "calendar",
+    label: "calendar.title",
     order: 29,
     tall: true,
-    show: (s) => s.settings.modules.calendar === true,
-    Component: TodayTab,
+    show: (s) => ruleOf("today", s).show,
+    badge: (s) => ruleOf("today", s).badge,
+    Component: mergedTab([
+      { id: "today", label: "calendar.today", Component: TodayTab },
+      { id: "calendar", label: "calendar.title", Component: CalendarTab },
+    ]),
   },
 ];

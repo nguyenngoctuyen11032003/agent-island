@@ -36,7 +36,7 @@ describe("presets: dữ liệu", () => {
     expect([...KNOWN_PROFILES].sort()).toEqual([...real].sort());
   });
   it("tab của preset có module tương ứng trong chính preset (không hiện tab rỗng)", () => {
-    const need: Record<string, string> = { calendar: "calendar", today: "calendar", controls: "controls", mirror: "controls", inbox: "inbox", notifications: "notifications", lyrics: "lyrics", study: "study", agents: "agents", assistant: "assistant", timer: "pomodoro", notes: "notes", clip: "clipboard", system: "system" };
+    const need: Record<string, string> = { today: "calendar", controls: "controls", inbox: "inbox", lyrics: "lyrics", study: "study", agents: "agents", assistant: "assistant", timer: "pomodoro", notes: "notes", clip: "clipboard", system: "system" };
     for (const p of PRESETS) for (const t of p.tabs) if (need[t]) expect(p.modules.includes(need[t]!) || DEFAULTS.modules[need[t]!] === true, `${p.id}: tab ${t} cần module ${need[t]}`).toBe(true);
   });
   it("preset không chạm bí mật/đồng ý: nguồn presets.ts không nhắc khóa, token, consent, đường dẫn", () => {
@@ -87,7 +87,7 @@ describe("applyPresets", () => {
     const p2 = applyPresets(input(), ["coder"], { hideOthers: true });
     const hidden = new Set(p2.hiddenTabs);
     for (const t of presetById("coder")!.tabs) expect(hidden.has(t)).toBe(false);
-    expect(hidden.has("calendar")).toBe(true);
+    expect(hidden.has("today")).toBe(true);
     expect(hidden.has("home")).toBe(false);
   });
   it("idempotent: áp lần hai trên kết quả lần một không đổi gì", () => {
@@ -107,5 +107,19 @@ describe("applyPresets", () => {
     const snap = JSON.stringify(s);
     applyPresets(s, ["coder", "office"], { hideOthers: true });
     expect(JSON.stringify(s)).toBe(snap);
+  });
+});
+
+describe("presets: lĩnh vực + tab ngữ cảnh", () => {
+  it("mỗi nhóm chỉ gồm tab thật, không gồm tab đã gộp; chọn tất cả thì hợp đủ", () => {
+    const all = applyPresets(input(), PRESETS.map((p) => p.id));
+    const want = new Set(PRESETS.flatMap((p) => p.tabs));
+    expect(new Set(all.tabOrder)).toEqual(want);
+    for (const t of ["calendar", "notifications", "mirror"]) expect(want.has(t)).toBe(false);
+  });
+  it("hideOthers không ẩn tab ngữ cảnh (agent, clip, kệ, hộp thư, lyrics, liveact)", () => {
+    const p = applyPresets(input(), ["gamer"], { hideOthers: true });
+    for (const t of ["agents", "clip", "shelf", "inbox", "lyrics", "liveact"]) expect(p.hiddenTabs, t).not.toContain(t);
+    expect(p.hiddenTabs).toContain("study");
   });
 });

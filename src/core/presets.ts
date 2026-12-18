@@ -3,15 +3,19 @@
  * Mỗi preset CHỈ bật vài mục để giao diện sạch; mọi thứ khác vẫn nằm trong Cài đặt.
  * Preset không bao giờ đụng bí mật, tài khoản, sự đồng ý (consent) hay đường dẫn: chỉ module, tab trên dock và hồ sơ ngữ cảnh.
  */
+import { CONTEXT_TABS } from "./dock-smart";
 import { PRESET_IDS, type PresetDef, type PresetId } from "./m7-types";
 
 export { PRESET_IDS };
 export type { PresetDef, PresetId };
 
-/** Tab có sẵn trên dock (src/renderer/dock-tabs.ts CORE_DOCK) và tab tính năng (src/renderer/tabs/*.ts). Test đối chiếu với nguồn thật. */
+/**
+ * Tab có nút riêng trên dock (src/renderer/dock-tabs.ts CORE_DOCK + tab tính năng src/renderer/tabs/*.ts, trừ tab đã gộp).
+ * "today" là nút Lịch (chứa Hôm nay + Lịch), "inbox" chứa Hộp thư + Thông báo, "controls" chứa Điều khiển + Gương. Test đối chiếu với nguồn thật.
+ */
 export const KNOWN_TABS: readonly string[] = [
   "assistant", "agents", "timer", "notes", "clip", "shelf", "system",
-  "calendar", "controls", "mirror", "inbox", "notifications", "lyrics", "study", "today", "quick", "liveact",
+  "today", "controls", "inbox", "lyrics", "study", "quick", "liveact",
 ];
 
 /** Id module cài đặt (DEFAULTS.modules trong src/main/settings.ts). Test đối chiếu với nguồn thật. */
@@ -23,19 +27,24 @@ export const KNOWN_MODULES: readonly string[] = [
 /** Hồ sơ ngữ cảnh dựng sẵn (BUILTIN_PRIMARY + BUILTIN_OVERLAYS trong profile-types.ts). */
 export const KNOWN_PROFILES: readonly string[] = ["normal", "meeting", "focus", "presenting", "movie", "game", "sleep", "away", "low-battery", "private-share"];
 
+/**
+ * Mỗi nhóm = bộ tab chuyên biệt của lĩnh vực đó; chọn nhiều nhóm thì hợp (union). Tab ngữ cảnh (CONTEXT_TABS: agent, clip, kệ, hộp thư,
+ * lời bài hát, live activity) vẫn tự hiện khi có dữ liệu dù không thuộc nhóm nào. Bộ lõi 4 nút (Trợ lý, Hẹn giờ, Ghi chú, Hệ thống)
+ * là mặc định cho mọi người nên các nhóm chỉ giữ phần liên quan.
+ */
 export const PRESETS: readonly PresetDef[] = [
-  // Lập trình: phiên agent, trợ lý, đồng hồ tập trung, ghi chú, tài nguyên máy.
-  { id: "coder", modules: ["agents", "codex", "assistant", "pomodoro", "notes", "system"], tabs: ["agents", "assistant", "timer", "notes", "system"], profiles: ["focus", "meeting"] },
-  // Văn phòng: lịch và việc hôm nay, hộp thư, thông báo, họp.
-  { id: "office", modules: ["calendar", "inbox", "notifications", "profile", "pomodoro", "notes", "assistant"], tabs: ["today", "calendar", "inbox", "notifications", "timer", "notes", "assistant"], profiles: ["meeting", "presenting", "focus"] },
+  // Lập trình: phiên agent, trợ lý, đồng hồ tập trung, ghi chú, tài nguyên máy, lịch sử clipboard cho đoạn mã.
+  { id: "coder", modules: ["agents", "codex", "assistant", "pomodoro", "notes", "system", "clipboard"], tabs: ["agents", "assistant", "timer", "notes", "system", "clip"], profiles: ["focus", "meeting"] },
+  // Văn phòng: lịch + việc hôm nay, hộp thư và thông báo, họp, clipboard.
+  { id: "office", modules: ["calendar", "inbox", "notifications", "profile", "pomodoro", "notes", "assistant", "clipboard"], tabs: ["today", "inbox", "timer", "notes", "assistant", "clip"], profiles: ["meeting", "presenting", "focus"] },
   // Học sinh, sinh viên: hạn nộp bài, Pomodoro theo môn, lịch, ghi chú.
-  { id: "student", modules: ["study", "pomodoro", "calendar", "notes", "assistant"], tabs: ["study", "timer", "calendar", "notes", "assistant"], profiles: ["focus"] },
-  // Sáng tạo: clipboard, kệ tạm, điều khiển nhanh (soi webcam), chip tiến độ.
-  { id: "creative", modules: ["clipboard", "controls", "chips", "notes", "assistant"], tabs: ["clip", "shelf", "controls", "mirror", "notes", "assistant"], profiles: ["focus", "presenting"] },
-  // Game thủ: hồ sơ Game, âm thanh, thông báo nhanh, tài nguyên máy.
-  { id: "gamer", modules: ["game", "audio", "peeks", "media", "system"], tabs: ["system", "shelf"], profiles: ["game"] },
-  // Giải trí: nhạc, lời bài hát (vẫn cần đồng ý riêng để gọi mạng), âm thanh, hồ sơ Xem phim.
-  { id: "entertainment", modules: ["media", "lyrics", "audio", "peeks"], tabs: ["lyrics", "shelf"], profiles: ["movie"] },
+  { id: "student", modules: ["study", "pomodoro", "calendar", "notes", "assistant"], tabs: ["study", "timer", "today", "notes", "assistant"], profiles: ["focus"] },
+  // Sáng tạo: clipboard, kệ tạm, điều khiển nhanh (kèm gương webcam), chip tiến độ.
+  { id: "creative", modules: ["clipboard", "controls", "chips", "notes", "assistant"], tabs: ["clip", "shelf", "controls", "notes", "assistant"], profiles: ["focus", "presenting"] },
+  // Game thủ: hồ sơ Game, âm thanh, điều khiển nhanh, tài nguyên máy.
+  { id: "gamer", modules: ["game", "audio", "peeks", "media", "system", "controls"], tabs: ["system", "controls", "assistant"], profiles: ["game"] },
+  // Giải trí: nhạc, lời bài hát (vẫn cần đồng ý riêng để gọi mạng), âm thanh, điều khiển nhanh, hồ sơ Xem phim.
+  { id: "entertainment", modules: ["media", "lyrics", "audio", "peeks", "controls"], tabs: ["lyrics", "controls", "shelf", "assistant"], profiles: ["movie"] },
 ];
 
 export function presetById(id: string): PresetDef | undefined {
@@ -94,7 +103,8 @@ export function applyPresets(settings: PresetInput, ids: readonly string[], opts
 
   const hidden = Array.isArray(settings.hiddenTabs) ? settings.hiddenTabs : [];
   let nextHidden = hidden.filter((t) => !wanted.includes(t));
-  if (opts.hideOthers) for (const t of KNOWN_TABS) if (!wanted.includes(t) && !nextHidden.includes(t)) nextHidden.push(t);
+  // Tab ngữ cảnh không bị ẩn: chúng tự hiện khi có dữ liệu thật và tự biến mất khi hết.
+  if (opts.hideOthers) for (const t of KNOWN_TABS) if (!wanted.includes(t) && !CONTEXT_TABS.includes(t) && !nextHidden.includes(t)) nextHidden.push(t);
   nextHidden = [...new Set(nextHidden)];
   if (JSON.stringify(nextHidden) !== JSON.stringify(hidden)) patch.hiddenTabs = nextHidden;
 

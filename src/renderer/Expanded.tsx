@@ -8,6 +8,7 @@ import { useMeasured } from "./useMeasured";
 import { FeatureBoundary } from "./FeatureBoundary";
 import { ISLAND_TABS, findTab, type CoreView, type IslandTabDef } from "./tabs-registry";
 import { CORE_DOCK } from "./dock-tabs";
+import { buildDockButtons } from "./dock-visibility";
 import { orderTabs, tabVisible } from "../core/prefs";
 import { ProfileBadge } from "./profiles/ProfileBadge";
 import { ProfilePopover } from "./profiles/ProfilePopover";
@@ -48,27 +49,8 @@ export function Expanded({ snap, now, pinned, view, setView, focusSignal, autoLi
   const [fgExe, setFgExe] = useState("");
   const toggleProf = () => { if (!profOpen) void window.island.profile.invoke("foreground").then((x: unknown) => setFgExe(typeof x === "string" ? x : ""), () => setFgExe("")); setProfOpen((v) => !v); };
   const ref = useMeasured(useCallback((h: number) => onHeight(h), [onHeight]));
-  const m = snap.settings.modules;
-  const on = (id: string) => m[id] !== false;
-  const visible = snap.sessions.filter((s) => !s.hidden);
-  const live = visible.filter((s) => s.state !== "ended").length;
-  const clips = (snap.data.clipboard as { items: unknown[] } | undefined)?.items?.length ?? 0;
-
-  // Nút chỉ hiện khi có lý do: chưa có dữ liệu thì chưa cần nút.
-  const core: Record<string, Pick<DockBtn, "show" | "badge">> = {
-    assistant: { show: on("assistant") },
-    agents: { badge: live || undefined, show: on("agents") && visible.length > 0 },
-    timer: { show: on("pomodoro") },
-    notes: { show: on("notes") },
-    clip: { show: on("clipboard") && clips > 0 },
-    shelf: { badge: snap.shelf.length || undefined, show: snap.shelf.length > 0 || view === "shelf" },
-    system: { show: on("system") },
-  };
-  const unordered: DockBtn[] = [
-    ...CORE_DOCK.map((x): DockBtn => ({ ...x, ...core[x.id]!, show: core[x.id]?.show ?? false })),
-    // Tab của các tính năng (tabs-registry.ts): một tab lỗi khi tính show/badge không làm mất cả dock.
-    ...ISLAND_TABS.map((x): DockBtn => { try { return { id: x.id, icon: x.icon, label: x.label, badge: x.badge?.(snap), show: x.show(snap) }; } catch { return { id: x.id, icon: x.icon, label: x.label, show: false }; } }),
-  ];
+  // Nút chỉ hiện khi có lý do (quy tắc thông minh: core/dock-smart.ts): lõi phổ quát + tab theo ngữ cảnh/lĩnh vực.
+  const unordered: DockBtn[] = buildDockButtons(snap, [...CORE_DOCK, ...ISLAND_TABS]);
   // Cài đặt › Chung › Tab: thứ tự và tab ẩn (tab đang mở luôn hiện).
   const hidden = snap.settings.hiddenTabs ?? [];
   const dock = orderTabs(unordered, snap.settings.tabOrder ?? []).map((b) => ({ ...b, show: tabVisible(b.id, view, b.show, hidden) }));
