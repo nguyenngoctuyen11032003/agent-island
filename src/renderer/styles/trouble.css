@@ -1,0 +1,22 @@
+/* Trang Khắc phục sự cố (Gói 12). Tiền tố tb-. Chỉ token --ai-*: không viết cứng màu/khoảng cách. Không hoạt ảnh riêng (vòng xoay của Button do design lo). */
+.tb-root { display: flex; flex-direction: column; gap: var(--ai-sp-5); min-width: 0; }
+.tb-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--ai-sp-3); }
+.tb-head > .tb-intro { flex: 1 1 16rem; min-width: 0; }
+.tb-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--ai-sp-2); }
+.tb-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; margin: 0; }
+.tb-intro, .tb-note, .tb-time { margin: 0; font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); line-height: var(--ai-lh-body); color: var(--ai-fg-muted); overflow-wrap: anywhere; }
+.tb-body { display: flex; flex-direction: column; gap: var(--ai-sp-3); min-width: 0; }
+.tb-live:empty, .tb-fixnote:empty { display: none; }
+.tb-meta { display: flex; align-items: center; flex-wrap: wrap; gap: var(--ai-sp-2); margin: 0; }
+.tb-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--ai-sp-2); }
+.tb-item { display: flex; align-items: flex-start; gap: var(--ai-sp-3); min-width: 0; padding: var(--ai-sp-3); border: 1px solid var(--ai-line); border-radius: var(--ai-r-md); background: var(--ai-surface-2); }
+.tb-item > .ai-chip { flex: none; }
+.tb-item-bad { border-color: var(--ai-danger); }
+.tb-item-warn { border-color: var(--ai-warning); }
+.tb-item-main { display: flex; flex-direction: column; gap: var(--ai-sp-2); min-width: 0; flex: 1 1 auto; }
+.tb-text, .tb-how { margin: 0; font-size: calc(var(--ai-fs-body) * var(--ai-text-scale)); line-height: var(--ai-lh-body); color: var(--ai-fg); overflow-wrap: anywhere; }
+.tb-how { font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); color: var(--ai-fg-muted); }
+.tb-how-label { font-weight: var(--ai-fw-semibold); color: var(--ai-fg); }
+.tb-fixes { display: flex; flex-wrap: wrap; gap: var(--ai-sp-2); }
+.tb-ok { font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); color: var(--ai-success-fg); }
+.tb-bad { margin: 0; font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); color: var(--ai-danger-fg); overflow-wrap: anywhere; }
