@@ -14,7 +14,7 @@ import { orderTabs, tabVisible } from "../core/prefs";
 import { ProfileBadge } from "./profiles/ProfileBadge";
 import { ProfilePopover } from "./profiles/ProfilePopover";
 import { AftercareSection } from "./profiles/AftercareCards";
-import { Tick, needsSeconds, SEC_STEP, MIN_STEP } from "./Tick";
+import { Tick, needsSeconds, pomoRunning, SEC_STEP, MIN_STEP } from "./Tick";
 
 // Tab nặng nạp theo nhu cầu (A8-10): khởi động island không phải biên dịch Trợ lý/Tác tử/Công cụ/Kệ khi chưa mở.
 const loaders = {
@@ -89,7 +89,7 @@ export function Expanded({ snap, pinned, view, setView, focusSignal, autoListen,
     switch (view) {
       case "assistant": return <AssistantTab snap={snap} focusSignal={focusSignal} autoListen={autoListen} setToast={setToast} />;
       case "agents": return <Tick step={sec}>{(now) => <AgentsTab snap={snap} now={now} setToast={setToast} detailId={detailId} setDetailId={setDetailId} />}</Tick>;
-      case "timer": case "notes": case "clip": return <Tick step={sec}>{(now) => <ToolsTab snap={snap} now={now} only={view as "timer" | "notes" | "clip"} />}</Tick>;
+      case "timer": case "notes": case "clip": return <Tick step={pomoRunning(snap) ? SEC_STEP : MIN_STEP}>{(now) => <ToolsTab snap={snap} now={now} only={view as "timer" | "notes" | "clip"} />}</Tick>;
       case "shelf": return <ShelfTab items={snap.shelf} setToast={setToast} />;
       case "system": return <SystemTab s={snap.data.system as SystemState | undefined} />;
       default: return <Tick step={sec}>{(now) => <Home snap={snap} now={now} setToast={setToast} openView={(v, id) => { setView(v); setDetailId(id ?? null); }} />}</Tick>;

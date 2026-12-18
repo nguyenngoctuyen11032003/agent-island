@@ -6,10 +6,14 @@ import { useClock } from "./useSnapshot";
 export const SEC_STEP = 1000;
 export const MIN_STEP = 60_000;
 
+export function pomoRunning(snap: Snapshot): boolean {
+  const pomo = snap.data.pomodoro as { mode?: string } | undefined;
+  return !!pomo && !!pomo.mode && pomo.mode !== "idle";
+}
+
 /** Có thứ gì đang đếm theo giây không (phiên đang chạy, Pomodoro, cuộc gọi, nhạc đang phát)? */
 export function needsSeconds(snap: Snapshot): boolean {
-  const pomo = snap.data.pomodoro as { mode?: string } | undefined;
-  if (pomo && pomo.mode && pomo.mode !== "idle") return true;
+  if (pomoRunning(snap)) return true;
   if (snap.sessions.some((s) => !s.hidden && (s.state === "running" || s.state === "waiting" || s.state === "stale"))) return true;
   const calls = snap.data.calls as { apps?: unknown[] } | undefined;
   if (calls?.apps && calls.apps.length > 0) return true;
