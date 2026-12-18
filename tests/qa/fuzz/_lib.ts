@@ -56,7 +56,7 @@ export function leakedAny(haystack: string, secrets: readonly string[]): string[
 export interface Capture { text(): string; uncaught: unknown[]; stop(): void }
 export function capture(): Capture {
   const lines: string[] = [];
-  const o = { so: process.stdout.write, se: process.stderr.write, ...Object.fromEntries((["log", "info", "warn", "error", "debug"] as const).map((k) => [k, console[k]])) } as Record<string, never>;
+  const o = { so: process.stdout.write, se: process.stderr.write, ...Object.fromEntries((["log", "info", "warn", "error", "debug"] as const).map((k) => [k, console[k]])) } as unknown as Record<string, never>;
   const take = (...a: unknown[]): boolean => { lines.push(a.map((x) => (typeof x === "string" ? x : Buffer.isBuffer(x) ? x.toString("utf8") : (() => { try { return JSON.stringify(x); } catch { return String(x); } })())).join(" ")); return true; };
   (process.stdout as unknown as { write: unknown }).write = take;
   (process.stderr as unknown as { write: unknown }).write = take;

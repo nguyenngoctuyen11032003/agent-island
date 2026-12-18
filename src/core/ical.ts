@@ -20,6 +20,14 @@ const MIN = 60_000;
 /** Số VEVENT tối đa giữ lại từ một tệp (tệp 5 MB thật chỉ cỡ vài chục nghìn). */
 const MAX_EVENTS = 100_000;
 const MAX_PERIODS = 50_000;
+/**
+ * Ngân sách "đơn vị công việc" cho MỘT lần expand() trên mọi chuỗi lặp (chống khuếch đại: N sự kiện × MAX_PERIODS —
+ * 2.000 sự kiện WEEKLY;BYDAY=7 ngày;COUNT lớn từ năm 1 từng mất 152 s, MONTHLY;BYSETPOS 50 s). Mỗi chu kỳ tốn
+ * `periodCost` đơn vị (xấp xỉ tỉ lệ thời gian CPU, ~1 µs/đơn vị đo trên máy dev) nên trường hợp xấu nhất ≈ vài giây.
+ * Đếm bằng số học thuần, không dùng đồng hồ → kết quả tất định. Người dùng thật (vài trăm chuỗi COUNT, mỗi chuỗi ≤ vài trăm
+ * chu kỳ trước cửa sổ) còn cách trần hàng chục lần.
+ */
+const MAX_TOTAL_WORK = 1_000_000;
 /** Trần số lần xuất hiện của MỘT chuỗi lặp trong một lần mở rộng, và của cả lịch. */
 const MAX_PER_EVENT = 10_000;
 const MAX_OCCURRENCES = 100_000;
@@ -483,7 +491,7 @@ function yearDaysByWeekno(r: Rule, y: number, defaultWd: number): number[] {
  * Mở rộng quy tắc trên giờ tường. Luôn gồm `start` (lần đầu). Trả các lần có wall trong [fromWall, toWall].
  * `untilOk(wall)` kiểm UNTIL (cần múi giờ nên do người gọi cung cấp).
  */
-export function expandRule(r: Rule, start: number, fromWall: number, toWall: number, untilOk: (wall: number) => boolean, limit = MAX_PER_EVENT): number[] {
+export function expandRule(r: Rule, start: number, fromWall: number, toWall: number, untilOk: (wall: number) => boolean, limit = MAX_PER_EVENT, work?: { left: number }): number[] {
   const tod = mod(start, DAY);
   const startDay = start - tod;
   const sd = new Date(startDay);
@@ -495,8 +503,13 @@ export function expandRule(r: Rule, start: number, fromWall: number, toWall: num
   if (r.count === 1) return out;
 
   // Không COUNT → nhảy thẳng tới gần cửa sổ (an toàn cho DTSTART rất cũ).
+  // Có COUNT: vẫn nhảy được khi quy tắc "đơn giản" (DAILY/WEEKLY không BYxxx) vì mỗi chu kỳ cho đúng 1 lần
+  // → số lần đã phát = chỉ số chu kỳ; tránh lặp tới MAX_PERIODS cho mỗi sự kiện (2.000 sự kiện DAILY;COUNT=999999
+  // từ 1970 từng mất ~15 s — khuếch đại tuyến tính theo số sự kiện).
+  const simple = (r.freq === "DAILY" || r.freq === "WEEKLY") && !r.byday.length && !r.bymonthday.length && !r.bymonth.length
+    && !r.bysetpos.length && !r.byweekno.length && !r.byyearday.length;
   let p = 0;
-  if (r.count === undefined && fromWall > start) {
+  if ((r.count === undefined || simple) && fromWall > start) {
     const gap = fromWall - startDay;
     const per = r.freq === "DAILY" ? r.interval * DAY : r.freq === "WEEKLY" ? r.interval * 7 * DAY : 0;
     if (per) p = Math.max(0, Math.floor(gap / per) - 1);
@@ -506,9 +519,16 @@ export function expandRule(r: Rule, start: number, fromWall: number, toWall: num
       p = Math.max(0, Math.floor((r.freq === "MONTHLY" ? months : Math.floor(months / 12)) / r.interval) - 1);
     }
   }
+  if (r.count !== undefined && p >= 1) {
+    // Các chu kỳ 1..p-1 đã bị bỏ qua (đều trước cửa sổ) → đã phát p lần (kể cả start).
+    emitted = p;
+    if (emitted >= r.count) return out;
+  }
   const ws0 = startDay - mod(wdOf(startDay) - r.wkst, 7) * DAY;
+  const periodCost = r.freq === "DAILY" ? 1 : r.freq === "WEEKLY" ? 1 + r.byday.length : r.freq === "MONTHLY" ? 2 + 7 * r.byday.length + (r.bymonthday.length ? 6 : 0) : 300;
 
   for (let guard = 0; guard < MAX_PERIODS; guard++, p++) {
+    if (work && (work.left -= periodCost) < 0) return out; // hết ngân sách chung của lần expand() này
     let days: number[];
     let periodStart: number;
     if (r.freq === "DAILY") {
@@ -775,6 +795,7 @@ export function expand(cal: ParsedCalendar, from: number, to: number, opts: Expa
   }
 
   const out: Occurrence[] = [];
+  const work = { left: MAX_TOTAL_WORK };
   const make = (e: RawEvent, uid: string, start: number, end: number, absOk: boolean): Occurrence => {
     e.physical ??= isPhysicalLocation(e.location);
     return {
@@ -820,7 +841,7 @@ export function expand(cal: ParsedCalendar, from: number, to: number, opts: Expa
           : until.kind === "utc" ? wallToUtc(w, zone) <= until.ms
           : until.kind === "date" ? w - mod(w, DAY) <= until.wall
           : w <= until.wall;
-        inst = expandRule(rule, startWall, fromWall, toWall, untilOk).map((w) => ({ wall: w, utc: wallToUtc(w, zone) }));
+        inst = expandRule(rule, startWall, fromWall, toWall, untilOk, undefined, work).map((w) => ({ wall: w, utc: wallToUtc(w, zone) }));
       } else inst = startWall >= fromWall && startWall <= toWall ? [{ wall: startWall, utc: wallToUtc(startWall, zone) }] : [];
       for (const r of m.rdates) {
         const u = toUtc(r);

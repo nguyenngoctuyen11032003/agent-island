@@ -13,7 +13,8 @@ import { LA_ID_RE, LA_LIMITS, LA_PERMISSIONS, LA_URL_HOSTS, type LaPermission } 
 import { forAll, type Gen } from "../_pbt";
 import { fakeSecrets, HOSTILE, leakedAny, makeRng, scale, SEED, TimeBudget, type Rng } from "./_lib";
 
-const N = (n: number): number => Math.round(n * scale());
+/** QA_ONE=1: chạy đúng 1 ca (dùng để tái hiện một ca lỗi: QA_SEED=<hạt in ra trừ độ lệch của test> QA_ONE=1). */
+const N = (n: number): number => (process.env.QA_ONE ? 1 : Math.round(n * scale()));
 const NOW = 1_800_000_000_000;
 
 // ───────────────────────── bộ sinh ─────────────────────────
