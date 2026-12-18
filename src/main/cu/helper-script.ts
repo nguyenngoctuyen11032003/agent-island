@@ -5,7 +5,9 @@
  *
  * Giao thức một dòng vào / một dòng ra, THUẦN ASCII (không lệ thuộc bảng mã console): vào `id<TAB>lệnh<TAB>đối số…`, chuỗi chữ là base64(UTF-8);
  * ra `id<TAB>JSON` (mọi ký tự không phải ASCII được thoát \uXXXX). Số: toạ độ là pixel VẬT LÝ trên desktop ảo (tiến trình tự đặt DPI-aware per-monitor).
- * Lệnh: ping | init <selfPid> | mark | state | desktop | move x y | click x y btn n | drag x1 y1 x2 y2 btn | wheel x y dx dy | text b64 | keys vk,vk,… | focus | windows | raise hwnd
+ * Lệnh: ping | init <selfPid> | mark | state | desktop | pos | move x y | click x y btn n mods | mbtn x y btn down | drag x1 y1 x2 y2 btn mods | wheel x y dx dy mods | text b64 | keys vk,vk,… | hold vk,vk,… ms | release | focus | windows | raise hwnd
+ * Chụp nhanh bằng GDI (BitBlt) NGAY TRONG helper (desktopCapturer có sàn ~450 ms, quá chậm): cap x y w h (chụp + băm) | enc ow oh q (thu nhỏ + JPEG ảnh vừa chụp) | zoom x y w h ow oh q | warm (biên dịch sẵn).
+ * (x<0 = không di chuyển, dùng vị trí con trỏ hiện tại; mods = "-" hoặc danh sách mã phím bổ trợ giữ trong lúc thao tác chuột.)
  */
 export const CU_HELPER_SCRIPT = String.raw`
 $ErrorActionPreference = 'Stop'
@@ -100,25 +102,53 @@ public static class CU {
   static uint Up(string b) { return b == "r" ? 0x10u : b == "m" ? 0x40u : 0x4u; }
   static string Pos() { POINT p; GetCursorPos(out p); return "{\"ok\":true,\"x\":" + p.x + ",\"y\":" + p.y + "}"; }
 
-  public static string Move(int x, int y) { MoveTo(x, y); Thread.Sleep(20); Mark(); return Pos(); }
-  public static string Click(int x, int y, string b, int n) {
-    MoveTo(x, y); Thread.Sleep(40);
-    for (int i = 0; i < n; i++) { Send(new INPUT[] { M(Down(b), 0, 0, 0) }); Thread.Sleep(30); Send(new INPUT[] { M(Up(b), 0, 0, 0) }); if (i + 1 < n) Thread.Sleep(60); }
-    Thread.Sleep(20); Mark(); return Pos();
+  static int[] Mods(string m) { if (string.IsNullOrEmpty(m) || m == "-") return new int[0]; var p = m.Split(','); var r = new int[p.Length]; for (int i = 0; i < p.Length; i++) r[i] = int.Parse(p[i]); return r; }
+  static void ModsDown(int[] v) { if (v.Length == 0) return; var l = new List<INPUT>(); foreach (int k in v) l.Add(K((ushort)k, 0, Ext(k) ? 1u : 0u)); Send(l.ToArray()); Thread.Sleep(15); }
+  static void ModsUp(int[] v) { if (v.Length == 0) return; var l = new List<INPUT>(); for (int i = v.Length - 1; i >= 0; i--) l.Add(K((ushort)v[i], 0, 2u | (Ext(v[i]) ? 1u : 0u))); Send(l.ToArray()); }
+  static bool heldL = false, heldR = false, heldM = false;
+  static void Held(string b, bool on) { if (b == "r") heldR = on; else if (b == "m") heldM = on; else heldL = on; }
+
+  public static string Pos2() { return Pos(); }
+  public static string Move(int x, int y) { MoveTo(x, y); Thread.Sleep(10); Mark(); return Pos(); }
+  public static string Click(int x, int y, string b, int n, string mods) {
+    int[] m = Mods(mods);
+    if (x >= 0 && y >= 0) { MoveTo(x, y); Thread.Sleep(25); }
+    ModsDown(m);
+    try { for (int i = 0; i < n; i++) { Send(new INPUT[] { M(Down(b), 0, 0, 0) }); Thread.Sleep(15); Send(new INPUT[] { M(Up(b), 0, 0, 0) }); if (i + 1 < n) Thread.Sleep(35); } }
+    finally { ModsUp(m); }
+    Thread.Sleep(10); Mark(); return Pos();
   }
-  public static string Drag(int x1, int y1, int x2, int y2, string b) {
-    MoveTo(x1, y1); Thread.Sleep(60);
-    Send(new INPUT[] { M(Down(b), 0, 0, 0) }); Thread.Sleep(80);
-    int steps = 12;
-    for (int i = 1; i <= steps; i++) { MoveTo(x1 + (x2 - x1) * i / steps, y1 + (y2 - y1) * i / steps); Thread.Sleep(15); }
-    Thread.Sleep(60); Send(new INPUT[] { M(Up(b), 0, 0, 0) });
-    Thread.Sleep(20); Mark(); return Pos();
+  public static string Button(int x, int y, string b, bool down) {
+    if (x >= 0 && y >= 0) { MoveTo(x, y); Thread.Sleep(25); }
+    Send(new INPUT[] { M(down ? Down(b) : Up(b), 0, 0, 0) }); Held(b, down);
+    Thread.Sleep(10); Mark(); return Pos();
   }
-  public static string Wheel(int x, int y, int dx, int dy) {
-    if (x >= 0 && y >= 0) { MoveTo(x, y); Thread.Sleep(30); }
-    if (dy != 0) Send(new INPUT[] { M(0x0800, 0, 0, unchecked((uint)(-120 * dy))) });
-    if (dx != 0) { Thread.Sleep(20); Send(new INPUT[] { M(0x1000, 0, 0, unchecked((uint)(120 * dx))) }); }
-    Thread.Sleep(20); Mark(); return Pos();
+  public static string Drag(int x1, int y1, int x2, int y2, string b, string mods) {
+    int[] m = Mods(mods);
+    if (x1 < 0 || y1 < 0) { POINT p; GetCursorPos(out p); x1 = p.x; y1 = p.y; }
+    MoveTo(x1, y1); Thread.Sleep(40);
+    ModsDown(m);
+    try {
+      Send(new INPUT[] { M(Down(b), 0, 0, 0) }); Held(b, true); Thread.Sleep(50);
+      double dist = Math.Sqrt((double)(x2 - x1) * (x2 - x1) + (double)(y2 - y1) * (y2 - y1));
+      int steps = (int)Math.Max(8, Math.Min(90, dist / 10.0));
+      for (int i = 1; i <= steps; i++) { MoveTo(x1 + (int)Math.Round((x2 - x1) * (double)i / steps), y1 + (int)Math.Round((y2 - y1) * (double)i / steps)); Thread.Sleep(6); }
+      Thread.Sleep(40);
+    } finally { Send(new INPUT[] { M(Up(b), 0, 0, 0) }); Held(b, false); ModsUp(m); }
+    Thread.Sleep(10); Mark(); return Pos();
+  }
+  public static string Wheel(int x, int y, int dx, int dy, string mods) {
+    int[] m = Mods(mods);
+    if (x >= 0 && y >= 0) { MoveTo(x, y); Thread.Sleep(25); }
+    ModsDown(m);
+    try {
+      // Mỗi "nấc" = 120 đơn vị (WHEEL_DELTA); gửi từng nấc để ứng dụng cuộn mượt và đúng số dòng.
+      int n = Math.Abs(dy); uint v = unchecked((uint)(dy > 0 ? -120 : 120));
+      for (int i = 0; i < n; i++) { Send(new INPUT[] { M(0x0800, 0, 0, v) }); if ((i & 3) == 3) Thread.Sleep(4); }
+      int h = Math.Abs(dx); uint hv = unchecked((uint)(dx > 0 ? 120 : -120));
+      for (int i = 0; i < h; i++) { Send(new INPUT[] { M(0x1000, 0, 0, hv) }); if ((i & 3) == 3) Thread.Sleep(4); }
+    } finally { ModsUp(m); }
+    Thread.Sleep(10); Mark(); return Pos();
   }
   public static string Text(string s) {
     var list = new List<INPUT>(); int sent = 0;
@@ -140,6 +170,23 @@ public static class CU {
     var up = new List<INPUT>();
     for (int i = vks.Length - 1; i >= 0; i--) up.Add(K((ushort)vks[i], 0, 2u | (Ext(vks[i]) ? 1u : 0u)));
     Send(up.ToArray()); Thread.Sleep(20); Mark(); return "{\"ok\":true}";
+  }
+
+  public static string Hold(int[] vks, int ms) {
+    var down = new List<INPUT>();
+    foreach (int v in vks) down.Add(K((ushort)v, 0, Ext(v) ? 1u : 0u));
+    Send(down.ToArray());
+    try { Thread.Sleep(ms); }
+    finally { var up = new List<INPUT>(); for (int i = vks.Length - 1; i >= 0; i--) up.Add(K((ushort)vks[i], 0, 2u | (Ext(vks[i]) ? 1u : 0u))); Send(up.ToArray()); }
+    Thread.Sleep(10); Mark(); return "{\"ok\":true}";
+  }
+  // Nhả mọi nút chuột còn đang giữ (kết thúc/dừng phiên giữa lúc left_mouse_down) — không bao giờ để chuột kẹt.
+  public static string ReleaseAll() {
+    var l = new List<INPUT>();
+    if (heldL) l.Add(M(0x4, 0, 0, 0)); if (heldR) l.Add(M(0x10, 0, 0, 0)); if (heldM) l.Add(M(0x40, 0, 0, 0));
+    heldL = heldR = heldM = false;
+    try { Send(l.ToArray()); } catch { }
+    return "{\"ok\":true}";
   }
 
   static string J(string s) {
@@ -190,6 +237,66 @@ public static class CU {
   }
 }
 "@
+$script:cap = $false
+function Initialize-Cap {
+  if ($script:cap) { return }
+  Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @"
+using System; using System.Drawing; using System.Drawing.Imaging; using System.Drawing.Drawing2D; using System.IO; using System.Runtime.InteropServices;
+public static class CUCap {
+  [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr h);
+  [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr h, IntPtr dc);
+  [DllImport("gdi32.dll")] static extern bool BitBlt(IntPtr d, int x, int y, int w, int h, IntPtr s, int sx, int sy, int rop);
+  static Bitmap cur; static ImageCodecInfo jpg;
+  static Bitmap Grab(int x, int y, int w, int h) {
+    if (w < 1 || h < 1 || w > 16384 || h > 16384) throw new Exception("kich thuoc chup khong hop le");
+    var bmp = new Bitmap(w, h, PixelFormat.Format32bppRgb);
+    try {
+      using (var g = Graphics.FromImage(bmp)) {
+        IntPtr sd = GetDC(IntPtr.Zero); IntPtr dd = g.GetHdc();
+        try { if (!BitBlt(dd, 0, 0, w, h, sd, x, y, 0x00CC0020 | 0x40000000)) throw new Exception("BitBlt that bai"); }
+        finally { g.ReleaseHdc(dd); ReleaseDC(IntPtr.Zero, sd); }
+      }
+    } catch { bmp.Dispose(); throw; }
+    return bmp;
+  }
+  static uint Hash(Bitmap b) {
+    var bd = b.LockBits(new Rectangle(0, 0, b.Width, b.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppRgb);
+    try {
+      int n = b.Width * b.Height; var arr = new int[n]; Marshal.Copy(bd.Scan0, arr, 0, n);
+      uint hs = 2166136261; for (int i = 0; i < n; i++) { hs = (hs ^ (uint)arr[i]) * 16777619; } return hs;
+    } finally { b.UnlockBits(bd); }
+  }
+  static string Jpeg(Bitmap src, int ow, int oh, int q) {
+    Bitmap outb = src; bool own = false;
+    if (ow != src.Width || oh != src.Height) {
+      outb = new Bitmap(ow, oh, PixelFormat.Format32bppRgb); own = true;
+      using (var g = Graphics.FromImage(outb)) {
+        g.InterpolationMode = InterpolationMode.HighQualityBicubic; g.PixelOffsetMode = PixelOffsetMode.HighQuality; g.SmoothingMode = SmoothingMode.HighQuality; g.CompositingMode = CompositingMode.SourceCopy;
+        g.DrawImage(src, new Rectangle(0, 0, ow, oh), 0, 0, src.Width, src.Height, GraphicsUnit.Pixel);
+      }
+    }
+    try {
+      if (jpg == null) foreach (var c in ImageCodecInfo.GetImageEncoders()) if (c.MimeType == "image/jpeg") jpg = c;
+      var ep = new EncoderParameters(1); ep.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, (long)q);
+      using (var ms = new MemoryStream()) { outb.Save(ms, jpg, ep); return Convert.ToBase64String(ms.ToArray()); }
+    } finally { if (own) outb.Dispose(); }
+  }
+  public static string Cap(int x, int y, int w, int h) {
+    var bmp = Grab(x, y, w, h); uint hs = Hash(bmp);
+    if (cur != null) cur.Dispose(); cur = bmp;
+    return "{\"ok\":true,\"hash\":" + hs + "}";
+  }
+  public static string Enc(int ow, int oh, int q) {
+    if (cur == null) return "{\"ok\":false,\"why\":\"no capture\"}";
+    return "{\"ok\":true,\"w\":" + ow + ",\"h\":" + oh + ",\"data\":\"" + Jpeg(cur, ow, oh, q) + "\"}";
+  }
+  public static string Zoom(int x, int y, int w, int h, int ow, int oh, int q) {
+    using (var b = Grab(x, y, w, h)) return "{\"ok\":true,\"w\":" + ow + ",\"h\":" + oh + ",\"data\":\"" + Jpeg(b, ow, oh, q) + "\"}";
+  }
+}
+"@
+  $script:cap = $true
+}
 $script:uia = $false
 function Get-Focus {
   if (-not $script:uia) {
@@ -228,10 +335,18 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
       'mark' { $r = [CU]::Mark() }
       'state' { $r = [CU]::State() }
       'desktop' { $r = [CU]::Desktop() }
+      'warm' { Initialize-Cap; $r = '{"ok":true}' }
+      'cap' { Initialize-Cap; $r = [CUCap]::Cap([int]$a[2], [int]$a[3], [int]$a[4], [int]$a[5]) }
+      'enc' { Initialize-Cap; $r = [CUCap]::Enc([int]$a[2], [int]$a[3], [int]$a[4]) }
+      'zoom' { Initialize-Cap; $r = [CUCap]::Zoom([int]$a[2], [int]$a[3], [int]$a[4], [int]$a[5], [int]$a[6], [int]$a[7], [int]$a[8]) }
+      'pos' { $r = [CU]::Pos2() }
       'move' { $r = [CU]::Move([int]$a[2], [int]$a[3]) }
-      'click' { $r = [CU]::Click([int]$a[2], [int]$a[3], $a[4], [int]$a[5]) }
-      'drag' { $r = [CU]::Drag([int]$a[2], [int]$a[3], [int]$a[4], [int]$a[5], $a[6]) }
-      'wheel' { $r = [CU]::Wheel([int]$a[2], [int]$a[3], [int]$a[4], [int]$a[5]) }
+      'click' { $r = [CU]::Click([int]$a[2], [int]$a[3], $a[4], [int]$a[5], $a[6]) }
+      'mbtn' { $r = [CU]::Button([int]$a[2], [int]$a[3], $a[4], ($a[5] -eq '1')) }
+      'drag' { $r = [CU]::Drag([int]$a[2], [int]$a[3], [int]$a[4], [int]$a[5], $a[6], $a[7]) }
+      'wheel' { $r = [CU]::Wheel([int]$a[2], [int]$a[3], [int]$a[4], [int]$a[5], $a[6]) }
+      'hold' { $r = [CU]::Hold([int[]]($a[2].Split(',') | ForEach-Object { [int]$_ }), [int]$a[3]) }
+      'release' { $r = [CU]::ReleaseAll() }
       'text' { $r = [CU]::Text([System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($a[2]))) }
       'keys' { $r = [CU]::Keys([int[]]($a[2].Split(',') | ForEach-Object { [int]$_ })) }
       'focus' { $r = Get-Focus }
@@ -245,4 +360,5 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
   }
   [Console]::Out.WriteLine($id + [char]9 + $r)
 }
+[void][CU]::ReleaseAll()
 `;
