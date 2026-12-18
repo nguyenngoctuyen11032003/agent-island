@@ -1,0 +1,131 @@
+/**
+ * Phân loại RỦI RO từng hành động. THUẦN. Thiên về báo thừa hơn bỏ sót (như danger.ts), không phải ranh giới bảo mật duy nhất:
+ * người gác còn có phiên có hạn, người dùng duyệt, phím dừng khẩn cấp và tạm dừng khi người dùng chạm máy.
+ *
+ *  low     chụp / di chuột / cuộn / đợi / liệt kê cửa sổ
+ *  medium  nhấp, kéo, gõ chữ thường, phím thường, mở ứng dụng, chuyển cửa sổ
+ *  high    tổ hợp hệ thống (Win+R, Alt+F4, Ctrl+Shift+Esc, Ctrl+W/Q…), gõ vào ô mật khẩu/UAC/cài đặt bảo mật, vào shell, lệnh phá hủy
+ *  blocked không bao giờ chạy (kể cả khi người dùng duyệt): Ctrl+Alt+Del, Win+L, mở tệp thực thi/đường dẫn tuỳ ý, desktop bảo mật
+ */
+import { classifyDanger } from "../danger";
+import { isModifier } from "./keys";
+import type { CuAction, Risk } from "./types";
+
+/** Thông tin về điều đang nhận phím/chuột (helper trả về). Mọi chuỗi KHÔNG tin cậy, chỉ dùng để so khớp. */
+export interface FocusInfo {
+  isPassword?: boolean;
+  /** Tên/AutomationId/loại điều khiển của ô đang focus (UI Automation). */
+  name?: string;
+  automationId?: string;
+  controlType?: string;
+  windowTitle?: string;
+  /** Tên tiến trình thường, vd. "powershell.exe". */
+  processName?: string;
+  /** Desktop nhận đầu vào không phải desktop thường (UAC/Winlogon). */
+  secureDesktop?: boolean;
+}
+
+export interface RiskAssessment {
+  risk: Risk;
+  /** Mã lý do (ổn định; giao diện dịch): medium | high | high:hotkey | high:shell | high:password | high:uac | high:data-loss | high:security | high:danger-text | blocked:* */
+  reasons: string[];
+  /** Hành động động tới dữ liệu nhạy cảm: KHÔNG ghi chữ đã gõ vào nhật ký, chỉ độ dài. */
+  sensitive: boolean;
+}
+
+const SHELL_EXES = new Set(["cmd.exe", "powershell.exe", "pwsh.exe", "windowsterminal.exe", "wt.exe", "bash.exe", "wsl.exe", "conhost.exe", "mintty.exe", "powershell_ise.exe", "openconsole.exe", "alacritty.exe", "wezterm-gui.exe"]);
+const SHELL_TITLES = /\b(windows powershell|powershell|command prompt|windows terminal|git bash|\bcmd\b|dấu nhắc lệnh|terminal)\b/i;
+const RUN_TITLE = /^(run|chạy)$/i;
+const UAC_TITLE = /(user account control|kiểm soát tài khoản|windows security|bảo mật windows|credential|thông tin xác thực|đăng nhập windows|windows hello)/i;
+const SECURITY_TITLE = /(windows security|bảo mật windows|virus (&|and) threat|bảo vệ khỏi virus|firewall|tường lửa|defender|bitlocker|smartscreen|local security policy|group policy|chính sách bảo mật|device encryption|password manager|trình quản lý mật khẩu|keepass|bitwarden|1password|lastpass)/i;
+const PASSWORD_NAME = /(pass(word|code|phrase)?\b|mật khẩu|mat khau|\bpin\b|\botp\b|\bcvv\b|\bcvc\b|security code|mã bảo mật|mã xác minh|verification code|2fa|credit card|card number|số thẻ)/i;
+
+const SHELL_APP_NAMES = new Set([
+  "cmd", "command prompt", "powershell", "windows powershell", "pwsh", "terminal", "windows terminal", "wt", "bash", "git bash", "wsl", "python", "node", "nodejs", "run", "chạy",
+  "regedit", "registry editor", "mmc", "services", "task scheduler", "computer management", "device manager", "group policy", "gpedit", "secpol", "msconfig", "system configuration", "control panel", "bảng điều khiển",
+]);
+const EXEC_EXT = /\.(exe|com|bat|cmd|ps1|psm1|vbs|vbe|js|jse|wsf|wsh|msi|msp|scr|hta|cpl|dll|reg|lnk|url|jar|py|sh)\b/i;
+
+const WIN_SAFE_KEYS = new Set(["d", "e", "tab", "up", "down", "left", "right", "m"]);
+
+export function isShellContext(f: FocusInfo | null | undefined): boolean {
+  if (!f) return false;
+  const exe = (f.processName ?? "").toLowerCase();
+  return SHELL_EXES.has(exe) || SHELL_TITLES.test(f.windowTitle ?? "") || RUN_TITLE.test((f.windowTitle ?? "").trim());
+}
+export const isPasswordField = (f: FocusInfo | null | undefined): boolean => !!f && (f.isPassword === true || PASSWORD_NAME.test(`${f.name ?? ""} ${f.automationId ?? ""}`));
+export const isUacWindow = (f: FocusInfo | null | undefined): boolean => !!f && (f.secureDesktop === true || UAC_TITLE.test(f.windowTitle ?? "") || (f.processName ?? "").toLowerCase() === "consent.exe");
+export const isSecurityWindow = (f: FocusInfo | null | undefined): boolean => !!f && SECURITY_TITLE.test(f.windowTitle ?? "");
+
+/** Tên ứng dụng mà người dùng/model đưa: chuẩn hoá để so khớp bảng. */
+export const normalizeAppName = (s: string): string => s.toLowerCase().replace(/\s+/g, " ").trim();
+export const appNameHasExecutableShape = (s: string): boolean => EXEC_EXT.test(s) || /[\\/:|<>"*?]/.test(s) || /^\.{1,2}$/.test(s.trim());
+export const isShellApp = (s: string): boolean => SHELL_APP_NAMES.has(normalizeAppName(s));
+
+/** Phím tổ hợp → lý do rủi ro (null = thường). */
+function keyRisk(keys: readonly string[], f: FocusInfo | null | undefined): { risk: Risk; reason: string } | null {
+  const mods = new Set<string>(keys.filter(isModifier));
+  const main = keys.find((k) => !isModifier(k)) ?? null;
+  const has = (...m: string[]) => m.every((x) => mods.has(x));
+  if (has("ctrl", "alt") && main === "delete") return { risk: "blocked", reason: "blocked:secure-attention" };
+  if (has("win") && main === "l") return { risk: "blocked", reason: "blocked:lock" };
+  if (has("win")) return main !== null && mods.size === 1 && WIN_SAFE_KEYS.has(main) ? null : { risk: "high", reason: "high:hotkey" };
+  if (has("alt") && main === "f4") return { risk: "high", reason: "high:data-loss" };
+  if (has("ctrl", "shift") && main === "esc") return { risk: "high", reason: "high:hotkey" };
+  if (has("ctrl", "alt")) return { risk: "high", reason: "high:hotkey" };
+  if (has("ctrl") && !has("shift", "alt") && (main === "w" || main === "q" || main === "f4")) return { risk: "high", reason: "high:data-loss" };
+  if (has("ctrl", "shift") && (main === "delete" || main === "w" || main === "q")) return { risk: "high", reason: "high:data-loss" };
+  if (has("shift") && main === "delete") return { risk: "high", reason: "high:data-loss" };
+  if (main === "enter" && isShellContext(f)) return { risk: "high", reason: "high:shell" };
+  return null;
+}
+
+export function classifyAction(a: CuAction, focus?: FocusInfo | null): RiskAssessment {
+  const f = focus ?? null;
+  const done = (risk: Risk, reasons: string[], sensitive = false): RiskAssessment => ({ risk, reasons, sensitive });
+
+  switch (a.type) {
+    case "screenshot": case "move": case "scroll": case "wait": case "list_windows":
+      // Desktop bảo mật: ngay cả hành động "thấp" cũng vô nghĩa/không an toàn → người gác dừng phiên (kiểm riêng); ở đây vẫn thấp.
+      return done("low", []);
+    case "open_app": {
+      if (appNameHasExecutableShape(a.name)) return done("blocked", ["blocked:exec"]);
+      if (isShellApp(a.name)) return done("high", ["high:shell"]);
+      return done("medium", ["medium"]);
+    }
+    case "focus_window": return done("medium", ["medium"]);
+    case "click": case "drag": {
+      if (isUacWindow(f)) return done("high", ["high:uac"]);
+      if (isSecurityWindow(f)) return done("high", ["high:security"]);
+      return done("medium", ["medium"]);
+    }
+    case "type_text": {
+      const reasons: string[] = [];
+      let sensitive = false;
+      if (isPasswordField(f)) { reasons.push("high:password"); sensitive = true; }
+      if (isUacWindow(f)) { reasons.push("high:uac"); sensitive = true; }
+      if (isSecurityWindow(f)) { reasons.push("high:security"); sensitive = true; }
+      if (isShellContext(f)) reasons.push("high:shell");
+      if (classifyDanger(a.text).dangerous) reasons.push("high:danger-text");
+      return reasons.length ? done("high", reasons, sensitive) : done("medium", ["medium"]);
+    }
+    case "key": {
+      const k = keyRisk(a.keys, f);
+      if (k?.risk === "blocked") return done("blocked", [k.reason]);
+      const reasons: string[] = [];
+      if (k) reasons.push(k.reason);
+      if (isUacWindow(f)) reasons.push("high:uac");
+      else if (isSecurityWindow(f)) reasons.push("high:security");
+      if (isPasswordField(f)) reasons.push("high:password");
+      return reasons.length ? done("high", [...new Set(reasons)], isPasswordField(f) || isUacWindow(f)) : done("medium", ["medium"]);
+    }
+  }
+}
+
+/** Quyết định có phải hỏi người dùng không: cao luôn hỏi (cả hai mức), vừa hỏi ở mức ask-medium, thấp không hỏi, blocked không chạy. */
+export function needsApproval(risk: Risk, level: "ask-medium" | "ask-high"): "run" | "ask" | "block" {
+  if (risk === "blocked") return "block";
+  if (risk === "high") return "ask";
+  if (risk === "medium") return level === "ask-medium" ? "ask" : "run";
+  return "run";
+}
