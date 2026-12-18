@@ -87,7 +87,7 @@ const MODEL_FILE = { fast: "ggml-small-q5_1.bin", accurate: "ggml-large-v3-turbo
 
 /** Cấu hình thăm dò: server chạy trực tiếp (khớp cờ của voice.ts), cho phép đổi mô hình/beam/VAD/gợi ý/tiền xử lý. */
 async function exploreEngine(vdir, spec) {
-  const A = { ...require(join(NOW_DIST, "core", "audio.js")), ...require(join(NOW_DIST, "core", "audio-enhance.js")) };
+  const A = require(join(NOW_DIST, "core", "audio.js"));
   const V = require(join(NOW_DIST, "main", "modules", "voice.js"));
   const gpu = spec.gpu !== false;
   const exeDir = join(vdir, gpu ? "whisper-cuda" : "whisper");
@@ -129,10 +129,7 @@ async function exploreEngine(vdir, spec) {
       else {
         const o = { ...(spec.prep ?? {}) };
         for (const k of ["maxGain", "padStartMs", "padEndMs", "minMs"]) if (spec[k] !== undefined) o[k] = spec[k];
-        let src = pcm;
-        if (spec.denoise === "always") src = A.denoise(src, { over: spec.over, floor: spec.gmin });
-        else if (spec.denoise) src = A.denoiseIfNoisy(src, Number(spec.denoise) || 18, { over: spec.over, floor: spec.gmin }).pcm;
-        const prep = A.prepareSpeech(src, o); speechMs = prep.speechMs; bytes = A.encodeWav16(prep.pcm);
+        const prep = A.prepareSpeech(pcm, o); speechMs = prep.speechMs; bytes = A.encodeWav16(prep.pcm);
       }
       if (speechMs < 250) return { text: "", raw: "", ms: Date.now() - t0, speechMs };
       let raw = await infer(bytes, true), text = V.cleanTranscript(raw);
@@ -186,7 +183,7 @@ async function run() {
         const wav = readFileSync(join(cache, m.file));
         let r;
         try { r = await mod.transcribe(wav, prefs); } catch (e) { r = { text: "", ms: 0, error: String(e.message ?? e) }; }
-        const row = { id: m.id, set: m.set, cat: m.cat, cond: m.cond, ref: m.text, hyp: r.text, raw: r.raw, ms: r.ms, audioMs: m.audioMs, speechMs: r.speechMs, error: r.error };
+        const row = { id: m.id, set: m.set, cat: m.cat, cond: m.cond, ref: m.text, hyp: r.text, raw: r.raw, retried: r.retried, ms: r.ms, audioMs: m.audioMs, speechMs: r.speechMs, error: r.error };
         if (m.set !== "neg") {
           row.wer = M.werCount(m.text, r.text); row.werNt = M.werCountNoTone(m.text, r.text); row.cer = M.cerCount(m.text, r.text);
           const tr = M.termRecall(m.terms, r.text); row.termHit = tr.hit; row.termTotal = tr.total; row.missed = tr.missed;
