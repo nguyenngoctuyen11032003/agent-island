@@ -21,6 +21,7 @@ import { InsightBannerView } from "./agents/InsightBanner";
 import { buildList, prefsKey, readPrefs, type Row } from "./agents/session-model";
 import { RowChips, SessionGroups, SessionToolbarView, type RowActions } from "./agents/SessionList";
 import type { AgentxState } from "./agents/client";
+import { isRealKey } from "./i18n/ime";
 
 /** Khởi chạy agent trên một tác vụ trong terminal mới (thư mục của phiên gần nhất). */
 function LaunchBar({ setToast }: { setToast(m: string): void }) {
@@ -47,7 +48,7 @@ function LaunchBar({ setToast }: { setToast(m: string): void }) {
       <div className="seg" role="radiogroup" aria-label={te("agentPick")}>
         {(["claude", "codex"] as const).map((a) => <button key={a} role="radio" aria-checked={agent === a} className={agent === a ? "on" : ""} onClick={() => setAgent(a)}>{a === "claude" ? "Claude" : "Codex"}</button>)}
       </div>
-      <input ref={ref} value={task} maxLength={4000} placeholder={t("launchPlaceholder")} onMouseDown={grab} onChange={(e) => setTask(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void go(); }} onBlur={() => void window.island.invoke("island:keyboard", false)} />
+      <input ref={ref} value={task} maxLength={4000} placeholder={t("launchPlaceholder")} onMouseDown={grab} onChange={(e) => setTask(e.target.value)} onKeyDown={(e) => { if (isRealKey(e)) void go(); }} onBlur={() => void window.island.invoke("island:keyboard", false)} />
       <button className="send-btn" disabled={!task.trim() || busy} aria-busy={busy} onClick={go} aria-label={t("start")} title={t("start")}><Icon name="send" size={17} /></button>
     </div>
   );
@@ -139,7 +140,7 @@ export function AgentsTabView({ snap, now, setToast, detailId, setDetailId, agen
               <button className="link right" onClick={() => window.island.invoke("history:clear")}>{t("clearHistory")}</button>
               <ul className="rows">
                 {cutEnded(model.ended, endedPages).shown.map((r) => (
-                  <li key={r.s.id} className="row agent-row ended ax-ended" tabIndex={0} onClick={() => setDetailId(r.s.id)} onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); setDetailId(r.s.id); } }}>
+                  <li key={r.s.id} className="row agent-row ended ax-ended" tabIndex={0} onClick={() => setDetailId(r.s.id)} onKeyDown={(e) => { if (e.target === e.currentTarget && (isRealKey(e) || e.key === " ")) { e.preventDefault(); setDetailId(r.s.id); } }}>
                     <AgentAvatar state="ended" label={t("ended")} source={r.s.source} />
                     <div className="grow"><div className="title"><span className="nm">{r.name}</span><RowChips row={r} showAgent={model.mixedAgents} te={te} /></div><div className="sub sens">{r.s.taskTitle ?? r.s.title ?? "—"}</div></div>
                     <span className="time">{elapsed(r.s, now)}</span>

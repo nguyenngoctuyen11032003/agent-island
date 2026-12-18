@@ -1,5 +1,6 @@
 // Phần THUẦN của Launcher mới (không React, không DOM): chuẩn hóa trả lời, dùng lại dòng cũ, phím, chế độ, chuyển đổi kênh cũ.
 import { LAUNCHER_GROUPS, LAUNCHER_MAX_ROWS, type LauncherDraft, type LauncherGroup, type LauncherGroupId, type LauncherMode, type LauncherResponse, type LauncherRow } from "../../core/m8-types";
+import { justEndedComposition } from "../i18n/ime";
 
 const GROUP_SET: ReadonlySet<string> = new Set(LAUNCHER_GROUPS);
 const MODES: readonly LauncherMode[] = ["search", "command", "calc", "task", "note", "mail", "event"];
@@ -166,7 +167,7 @@ export interface LncKeyEvent { key: string; shiftKey?: boolean; altKey?: boolean
  * Màn bản nháp: Enter KHÔNG chạy gì, chỉ chuyển focus tới nút Xác nhận; việc gửi/tạo chỉ do nút Xác nhận.
  */
 export function lncKey(e: LncKeyEvent, c: LncKeyCtx): LncKeyAction {
-  if (e.isComposing || e.keyCode === 229) return { type: "none" };
+  if (e.isComposing || e.keyCode === 229 || justEndedComposition()) return { type: "none" };
   switch (e.key) {
     case "Escape": return c.hasText ? { type: "clear" } : { type: "hide" };
     case "ArrowDown": return c.count ? { type: "move", delta: 1 } : { type: "none" };

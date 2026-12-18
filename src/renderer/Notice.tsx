@@ -12,6 +12,7 @@ import { useTq } from "./permq/i18n";
 import { canAlways, isPermExpired, type DecideOpts, type OnDecide } from "./permq/model";
 import { AlwaysPicker, DangerReasons, GoneNote, PermMeta } from "./permq/PermParts";
 import { PermQueue, Countdown as PermCountdown } from "./permq/PermQueue";
+import { isRealKey } from "./i18n/ime";
 
 const HOLD_MS = 900;
 
@@ -29,8 +30,8 @@ function HoldButton({ label, hint, onDone, disabled }: { label: string; hint: st
     <button className={`btn danger ${holding ? "holding" : ""}`} style={{ ["--hold" as string]: `${HOLD_MS}ms` }} title={hint} aria-label={`${label}. ${hint}`} disabled={disabled}
       onPointerDown={(e) => { e.stopPropagation(); start(); }}
       onPointerUp={stop} onPointerLeave={stop} onBlur={stop} onClick={(e) => e.stopPropagation()}
-      onKeyDown={(e) => { if ((e.key === " " || e.key === "Enter") && !e.repeat) { e.preventDefault(); e.stopPropagation(); start(); } }}
-      onKeyUp={(e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); stop(); } }}>
+      onKeyDown={(e) => { if ((e.key === " " || isRealKey(e)) && !e.repeat) { e.preventDefault(); e.stopPropagation(); start(); } }}
+      onKeyUp={(e) => { if (e.key === " " || isRealKey(e)) { e.preventDefault(); stop(); } }}>
       <span className="hold-fill" /><span className="hold-label">{label}</span>
     </button>
   );

@@ -3,6 +3,7 @@ import type { Lang } from "./i18n";
 import { Button, Sheet } from "./design";
 import { st } from "./settings-i18n";
 import { shouldFilter, splitHighlight, type SearchHit, type SearchResult } from "./settings-ui-search";
+import { isImeKey } from "./i18n/ime";
 
 /* Phần "khung" của trang Cài đặt: ô tìm kiếm, danh sách kết quả, hộp thoại đặt lại toàn bộ. Logic nằm ở settings-model/-cfg (thuần). */
 
@@ -27,7 +28,7 @@ export function SearchBox({ lang, value, onQuery, onEnter, onDown, inputRef }: {
         onCompositionStart={() => { composing.current = true; }}
         onCompositionEnd={(e) => { composing.current = false; onQuery(e.currentTarget.value); }}
         onKeyDown={(e) => {
-          if (e.nativeEvent.isComposing || composing.current) return; // Enter/Esc của bộ gõ thuộc về bộ gõ
+          if (isImeKey(e) || composing.current) return; // Enter/Esc của bộ gõ thuộc về bộ gõ
           if (e.key === "Enter") { e.preventDefault(); onEnter(); }
           else if (e.key === "ArrowDown") { e.preventDefault(); onDown(); }
           else if (e.key === "Escape" && text) { e.preventDefault(); e.stopPropagation(); set(""); }

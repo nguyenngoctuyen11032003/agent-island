@@ -10,6 +10,7 @@ import type { AssistantPrefs } from "./prefs";
 import { ProviderIcon, StatusDot } from "./ProviderIcon";
 
 import { LOGIN_CMD } from "./errors";
+import { isImeKey, isRealKey } from "../i18n/ime";
 const SPRING = { type: "spring" as const, stiffness: 560, damping: 40, mass: 0.9 };
 // Đóng bằng tween ngắn: lò xo phải "lắng" xong mới gỡ popover khỏi DOM (~0,4 s), trong lúc đó nó vẫn che và chặn bấm khung chat.
 const EXIT = { duration: 0.12, ease: "easeOut" as const };
@@ -102,10 +103,10 @@ export function ModelPicker({ choice, onChoose, effort, onEffort, prov, prefs, u
     }
   };
   const onSearchKey = (e: React.KeyboardEvent) => {
-    if (e.nativeEvent.isComposing) return;
+    if (isImeKey(e)) return;
     if (e.key === "ArrowDown") { e.preventDefault(); setActive((a) => (opts.length ? (a + 1) % opts.length : 0)); }
     else if (e.key === "ArrowUp") { e.preventDefault(); setActive((a) => (opts.length ? (a - 1 + opts.length) % opts.length : 0)); }
-    else if (e.key === "Enter") { e.preventDefault(); const o = opts[active]; if (o) choose(o); }
+    else if (isRealKey(e)) { e.preventDefault(); const o = opts[active]; if (o) choose(o); }
   };
 
   const addCustom = () => {

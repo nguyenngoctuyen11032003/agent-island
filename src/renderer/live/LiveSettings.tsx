@@ -5,6 +5,7 @@ import { Icon } from "../icons";
 import { createLaBridge, type LaBridge } from "./bridge";
 import { langOf, makeTl, type Tl } from "./i18n";
 import { parsePort } from "./model";
+import { isRealKey } from "../i18n/ime";
 
 export type StatusState = { kind: "loading" } | { kind: "unknown" } | { kind: "ok"; status: LaStatus };
 
@@ -50,7 +51,7 @@ export function LiveSettingsView({ t, settings, status, portDraft, portError, po
               <span className="lva-host" aria-hidden="true">{LA_HOST}:</span>
               <input id="lva-port" className="lva-input lva-input-port" aria-label={t("s_port")} inputMode="numeric" autoComplete="off" spellCheck={false} maxLength={5} value={portDraft}
                 aria-invalid={portError || undefined} aria-describedby="lva-port-msg"
-                onChange={(e) => onPortDraft(e.target.value)} onBlur={onPortCommit} onKeyDown={(e) => { if (e.key === "Enter") onPortCommit(); }} />
+                onChange={(e) => onPortDraft(e.target.value)} onBlur={onPortCommit} onKeyDown={(e) => { if (isRealKey(e)) onPortCommit(); }} />
             </span>
           } />
         <p id="lva-port-msg" className={`lva-note${portError ? " lva-bad" : ""}`} role="status" aria-live="polite">{portError ? t("s_portBad") : portNotice}</p>
