@@ -54,13 +54,13 @@ Trong app thật (e2e s11: renderer THẬT + Piper THẬT + `--mute-audio`, mode
 Chưa đo trong app: "trước" (A/B trên bản cũ) và `mic` (t6). Tổng hợp "trước" lấy từ ghép ở trên.
 
 ## Đã chạy thật
-- `tests/providers` (99+14), `tests/vfast` (19), `tests/chat-controller`, `assistant*`, `markdown-speech`, `vi-speech`, `barge`, `assistant-ui`, `hardening/preload-allowlist`; `tests/design-gates`, `a11y`, `integrate`, `rails`, `hardening`, `voice`: 54 tệp / 931 đạt, 3 bỏ qua; `npm run typecheck` sạch.
+- `tests/providers` (101, gồm 16 của phiên bền vững), `tests/vfast` (19), `tests/chat-controller`, `assistant*`, `markdown-speech`, `vi-speech`, `barge`, `assistant-ui`, `hardening/preload-allowlist`; `tests/design-gates`, `a11y`, `integrate`, `rails`, `hardening`, `voice`: 54 tệp / 931 đạt, 3 bỏ qua; `npm run typecheck` sạch.
 - E2E app cô lập (CLI giả stream-json): **s10-live-fast 22/22** (warm không gửi gì; 4 lượt + 1 lần dừng giữa chừng trong CÙNG MỘT pid; interrupt; live-end tắt tiến trình; mốc đo không chứa nội dung), **s11-voice-ttfa 6/6**.
 - Bắt được 2 lỗi thật nhờ e2e (đã sửa + test khóa): `idleMs: undefined` ghi đè mặc định (setTimeout NaN → tắt tiến trình ngay), và ghi sổ ngữ cảnh bị bỏ qua khi bên nhận thoát vòng lặp sớm ở `done`.
 
 ## Giới hạn / chưa làm
 - ⚠️ Mic + loa thật chưa thử: cách thử — bật Live, nói "Chào bạn, hôm nay bạn khỏe không?"; kỳ vọng câu đầu ngắn ("Chào bạn,") nghe gần như ngay khi có chữ; nói chen khi đang đọc phải dừng loa ngay và lượt sau vẫn nhớ ngữ cảnh; sau khi loa ngừng mic mở lại không tự nghe loa (nếu bị vọng: tăng `ECHO_TAIL_MS` ở `core/live-timing.ts`). Bật đo: đặt `AGENT_ISLAND_VOICE_TRACE=C:\đường\dẫn\vlat.jsonl` rồi `node scripts/voice-latency.mjs --trace <tệp>`.
-- ⚠️ Số đo `interrupt` trong `voice-latency.mjs --real` lần chạy duy nhất KHÔNG ra kết quả (không nhận được dòng `result` trong 90 s; chưa rõ nguyên nhân, hết hạn mức lượt thật nên không chạy lại). Bằng chứng khác: 3 lần thăm dò thủ công trước đó interrupt hoạt động (≈2 ms phản hồi, `result` sau ≈5 ms) và e2e s10 với CLI giả. An toàn dự phòng: nếu CLI không báo kết thúc lượt bị ngắt sau 3,5 s thì dựng lại tiến trình (có test). Nên thử lại bằng tay một lần khi có hạn mức.
+- ⚠️ Số đo `interrupt` trong `voice-latency.mjs --real` lần chạy duy nhất KHÔNG ra kết quả (không nhận được dòng `result` trong 90 s; chưa rõ nguyên nhân, hết hạn mức lượt thật nên không chạy lại). Bằng chứng khác: 2 lần thăm dò thủ công trước đó interrupt hoạt động (≈2 ms phản hồi, `result` sau ≈5 ms) và e2e s10 với CLI giả. An toàn dự phòng: nếu CLI không báo kết thúc lượt bị ngắt sau 3,5 s thì dựng lại tiến trình (có test). Nên thử lại bằng tay một lần khi có hạn mức.
 - (c) Piper phát dần: không làm. Piper CLI chỉ trả WAV theo câu; `wav→play` đã chỉ 5–7 ms nên bỏ Blob không đáng; lợi ích đo được đến từ câu đầu ngắn + warm. (f) nghe-trong-khi-nói: không làm (rủi ro tự nghe loa).
 - Nền tảng khác Windows chưa thử (Piper chỉ Windows).
 - Persistent chỉ cho Claude, chỉ khi `mode === "voice"`; chat văn bản vẫn một tiến trình mỗi lượt.
