@@ -9,7 +9,7 @@ import { spawnPs, writeScript } from "./ps";
  * Module nền "peeks" (Agent F): MỘT tiến trình PowerShell thường trú chạy vòng lặp C# (Add-Type) đọc
  * pin/sạc (GetSystemPowerStatus), Caps/Num Lock (GetKeyState, bit bật/tắt), thiết bị âm thanh mặc định + âm lượng/tắt tiếng
  * (Core Audio: IMMDeviceEnumerator / IAudioEndpointVolume). Chỉ in một dòng JSON khi có thay đổi; tự thoát khi stdin đóng.
- * Windows không có sự kiện Caps Lock nếu không cài keyboard hook (không cài) → đọc 150 ms/lần (một lệnh rẻ);
+ * Windows không có sự kiện Caps Lock nếu không cài keyboard hook (không cài) → đọc 500 ms/lần (một lệnh rẻ; trước là 150 ms, tốn đánh thức CPU không cần thiết);
  * đã kiểm trên Windows 11: thiếu PeekMessage thì GetKeyState từ luồng nền trả trạng thái cũ.
  * Ý tưởng tham khảo: quiera-island src-tauri/src/platform/windows/peeks.rs (GPL-3.0), viết lại bằng C#/TS.
  */
@@ -73,14 +73,14 @@ public static class AiPeekProbe {
     string devId = null, devName = ""; IAudioEndpointVolume vol = null;
     string last = "", power = ""; int tick = 0;
     while (!closed) {
-      if (tick % 7 == 0) {
+      if (tick % 2 == 0) {
         SPS s; power = "";
         if (GetSystemPowerStatus(out s)) {
           if (s.AC != 255) power += "\"ac\":" + (s.AC == 1 ? "true" : "false") + ",";
           if (s.Pct != 255 && (s.Flag & 128) == 0) power += "\"batt\":" + s.Pct + ",";
         }
       }
-      if (en != null && tick % 2 == 0) {
+      if (en != null) {
         try {
           IMMDevice d; string id = null;
           if (en.GetDefaultAudioEndpoint(0, 0, out d) == 0 && d != null) {
@@ -107,7 +107,7 @@ public static class AiPeekProbe {
       string line = "{" + power + audio + keys + "}";
       if (line != last) { last = line; try { Console.Out.WriteLine(line); Console.Out.Flush(); } catch { return; } }
       tick++;
-      Thread.Sleep(150);
+      Thread.Sleep(500);
     }
   }
 }
