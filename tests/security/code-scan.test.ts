@@ -22,7 +22,7 @@ describe("shell.openExternal: mọi chỗ gọi đã được duyệt", () => {
    */
   const REVIEWED: Record<string, { n: number; why: string }> = {
     "src/main/app/actions.ts": { n: 1, why: "URL DuckDuckGo dựng từ hằng + encodeURIComponent" },
-    "src/main/app/ipc-assistant.ts": { n: 1, why: "bộ mở của chat:link, kênh đã lọc ^https?:// (chat.ts)" },
+    "src/main/app/ipc-assistant.ts": { n: 2, why: "chat:link (kênh đã lọc ^https?:// ở chat.ts) và stt:open-windows-settings (URL cố định ms-settings:privacy-speech, không nhận đối số)" },
     "src/main/app/ipc-shelf.ts": { n: 1, why: "regex ^https?:// ngay trước khi mở" },
     "src/main/app/tools-wire.ts": { n: 1, why: "mailto: do buildMailto dựng và kiểm địa chỉ" },
     "src/main/features/controls.ts": { n: 1, why: "settingsUri(page) chỉ trả ms-settings: trong danh sách trắng" },

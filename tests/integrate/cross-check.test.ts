@@ -44,7 +44,8 @@ describe("kiểm tra chéo sau tích hợp", () => {
     const core = walk("src/renderer", /\.css$/).filter((f) => !f.includes("/styles/")).map((f) => stripCss(read(f)));
     // .srow.cal-s-row: cố ý tinh chỉnh dòng Cài đặt, luôn đi kèm lớp cal-s-*.
     // card-box/err/ai-card: pages-layout.css (ux-layout-pages) CỐ Ý tinh chỉnh bố cục trang ngoài island (làm phẳng thẻ lồng thẻ ở trang Cập nhật, icon+chữ của .err; ai-card chỉ nằm trong :not()).
-    const allowed = new Set(["srow", "iv-frame", "iv-bg", "card-box", "err", "ai-card"]); // iv-*: island.css bổ sung lớp của IslandFrame đã nối (A1-01)
+    // dock/stage (dock.css: dock cuộn ngang, chỉ đổi bố cục .dock) và pill (roster.css: .pill.still tạm dừng vòng xoay chip): CỐ Ý tinh chỉnh lớp lõi, đi kèm lớp con riêng.
+    const allowed = new Set(["srow", "iv-frame", "iv-bg", "card-box", "err", "ai-card", "dock", "stage", "pill"]); // iv-*: island.css bổ sung lớp của IslandFrame đã nối (A1-01)
     const clashes: string[] = [];
     for (const f of walk("src/renderer/styles", /\.css$/)) {
       // a11y.css là lớp chồng xuyên suốt (forced-colors, focus-visible, giảm chuyển động) nên CỐ Ý nhắm vào lớp lõi.
