@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "src/renderer/island.css"
+        ],
+        "createdAt": "2026-12-18T08:04:35.729Z",
+        "reason": "assistant: blockquote kẻ trái 3px trong markdown của bong bóng trợ lý là quy ước chuẩn của blockquote, không phải thẻ trang trí; có từ commit trước phiên này"
+      }
+    ]
+  }
+}

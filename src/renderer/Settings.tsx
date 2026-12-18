@@ -18,7 +18,6 @@ import type { SettingsTabProps } from "./settings-tabs/types";
 import type { ApiModel, CliStatus, Data, S, SettingsCtx, TtsStatus, VoiceStatus } from "./settings-tabs/ctx";
 import { AssistantCore } from "./settings-tabs/assistant-core";
 import { VoiceCore } from "./settings-tabs/voice-core";
-import { HOOK_IN_AGENTS_TAB, HookClaude } from "./settings-tabs/hook-claude";
 import { scrollToSec, sec } from "./settings-tabs/sec";
 import { JumpBar } from "./settings-jump";
 import { EmptyState, ErrorState, Skeleton } from "./design";
@@ -247,6 +246,7 @@ export function Settings() {
     if (end.phase === "done") { setFlow({ phase: "idle" }); setMsg(ts("reset.allDone")); void load(); } else setFlow(end);
   };
 
+  const gotoPage = (p: string) => { const r = resolveRoute(p, NAV_IDS); setQuery(""); setPage((r?.page ?? p) as Page); setSecJump(r?.sec ?? null); };
   const ctx: SettingsCtx = {
     s, d, L, vi, set, load: () => void load(), run, busy, setMsg, failText, ts, dv, dh, working, pctOf, cli, voice, refreshVoice,
     tts, setTts, ttsTest, setTtsTest, models, setModels, key, setKey, saveKey, hook,
@@ -352,15 +352,13 @@ export function Settings() {
         {AssistantCore(ctx)}
         {sec("voice", ts("sec.voice"))}
         {VoiceCore(ctx)}
-        {!HOOK_IN_AGENTS_TAB && HookClaude(ctx)}
       </>
     ),
     notify: (
       <>
         <Group title={vi ? "Thông báo" : "Notifications"}>
-          <Row title={vi ? "Âm báo" : "Sound"} def={dv("sound")} desc={vi ? "Phát âm thanh khi agent cần bạn hoặc vừa xong việc." : "Play a sound when an agent needs you or finishes."}><Toggle on={s.sound} onChange={(v) => set({ sound: v })} label="sound" /></Row>
+          <Row title={vi ? "Âm báo & phiên agent" : "Sound & agent sessions"} desc={vi ? "Âm báo và ngưỡng “im lặng” của phiên agent nằm ở trang Agent › Chung." : "The sound alert and the “silent” threshold for agent sessions live in Agent › General."}><button className="btn" onClick={() => gotoPage("#agents")}>{vi ? "Mở Agent" : "Open Agent"}</button></Row>
           <Row title={vi ? "Tự thu lại sau" : "Auto-collapse after"} def={dv("collapseSec", "s")} desc={vi ? "Island tự thu gọn sau số giây này khi có thông báo." : "The island closes itself after this many seconds on a notice."}><Num v={s.collapseSec} min={2} max={60} set={(n) => set({ collapseSec: n })} unit="s" /></Row>
-          <Row title={vi ? "Coi là im lặng sau" : "Mark as silent after"} def={dv("staleSec", "s")} desc={vi ? "Phiên không có sự kiện quá lâu sẽ hiện là “im lặng”." : "Sessions with no events for this long show as “silent”."}><Num v={s.staleSec} min={30} max={1800} set={(n) => set({ staleSec: n })} unit="s" /></Row>
           <Row title={vi ? "Cảnh báo CPU từ" : "CPU alert at"} def={dv("cpuThreshold", "%")} desc={vi ? "Cảnh báo khi CPU vượt mức này." : "Alert when CPU load goes above this."}><Num v={s.cpuThreshold} min={50} max={100} set={(n) => set({ cpuThreshold: n })} unit="%" /></Row>
           <Row title={vi ? "Cảnh báo RAM từ" : "RAM alert at"} def={dv("ramThreshold", "%")} desc={vi ? "Cảnh báo khi RAM vượt mức này." : "Alert when memory use goes above this."}><Num v={s.ramThreshold} min={50} max={100} set={(n) => set({ ramThreshold: n })} unit="%" /></Row>
         </Group>
