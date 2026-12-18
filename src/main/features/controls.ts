@@ -62,11 +62,11 @@ function makeCaptureGuard(ctx: FeatureContext): CaptureGuard {
 }
 
 /** "shot" | "record" là hai giá trị duy nhất; sai → invalid. */
-export async function startCapture(guard: CaptureGuard, sender: WebContents, mode: unknown): Promise<CommandResult> {
+export async function startCapture(guard: CaptureGuard, sender: WebContents, mode: unknown, windowOf: (wc: WebContents) => BrowserWindow | null = (wc) => BrowserWindow.fromWebContents(wc)): Promise<CommandResult> {
   if (mode !== "shot" && mode !== "record") return { ok: false, reason: "invalid" };
   const svc = controlsService();
   if (!svc) return { ok: false, reason: "module-off" };
-  const win = BrowserWindow.fromWebContents(sender);
+  const win = windowOf(sender);
   guardedWindow = win && !win.isDestroyed() ? win : null;
   guard.begin(mode === "record" ? RECORD_MAX_MS : SHOT_MAX_MS);
   const r = await svc.command({ type: "capture", mode: mode as CaptureMode });

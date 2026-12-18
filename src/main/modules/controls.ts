@@ -4,7 +4,7 @@ import { createWindowsControlsAdapter } from "../../platform/windows-controls";
 import { audioUnavailable } from "./controls-win/audio";
 import { bluetoothUnavailable } from "./controls-win/bluetooth";
 import { airplaneUnavailable, captureUnavailable, displayUnavailable, hotspotUnavailable } from "./controls-win/extras";
-import { createMockAdapter } from "./controls-win/mock";
+import { createMockAdapter, type MockOptions } from "./controls-win/mock";
 import type { CommandResult, ControlsAdapter, ControlsCommand, ControlsState, UnavailableReason } from "./controls-win/types";
 import { wifiUnavailable } from "./controls-win/wifi";
 import type { MainModule } from "./host";
@@ -183,8 +183,14 @@ function unsupportedAdapter(): ControlsAdapter {
   };
 }
 
+/** Chỉ để thử giao diện: AGENT_ISLAND_MOCK_CONTROLS_OPTS là JSON của MockOptions (ví dụ máy để bàn không có độ sáng). JSON hỏng → bỏ qua. */
+export function mockOptions(raw: string | undefined): MockOptions {
+  if (!raw) return {};
+  try { const v: unknown = JSON.parse(raw); return v && typeof v === "object" && !Array.isArray(v) ? (v as MockOptions) : {}; } catch { return {}; }
+}
+
 function createControlsAdapter(env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): ControlsAdapter {
-  if (env.AGENT_ISLAND_MOCK_CONTROLS === "1") return createMockAdapter({ latencyMs: 150 });
+  if (env.AGENT_ISLAND_MOCK_CONTROLS === "1") return createMockAdapter({ latencyMs: 150, ...mockOptions(env.AGENT_ISLAND_MOCK_CONTROLS_OPTS) });
   return platform === "win32" ? createWindowsControlsAdapter() : unsupportedAdapter();
 }
 
