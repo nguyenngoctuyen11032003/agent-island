@@ -57,6 +57,8 @@ export interface Settings {
   voiceHotkey: string;
   /** Mức nhận dạng: "auto" (GPU NVIDIA → Chính xác, không → Nhanh), "fast" (small), "accurate" (large-v3-turbo). */
   voiceQuality: "auto" | "fast" | "accurate";
+  /** Engine nhận dạng: "auto" (whisper nếu đã tải, không thì Windows tạm), "windows" (có sẵn của Windows, âm thanh qua Microsoft), "whisper" (trên máy). */
+  voiceEngine: "auto" | "windows" | "whisper";
   /** Tên mic đã chọn ("" = mặc định của Windows). */
   voiceMic: string;
   /** Bật bộ lọc ồn của trình duyệt (mặc định tắt: lọc ồn làm méo giọng, whisper nghe sai hơn). */
@@ -148,6 +150,7 @@ export const DEFAULTS: Settings = {
   voiceLang: "vi",
   voiceHotkey: DEFAULT_HOTKEYS.voiceHotkey,
   voiceQuality: "auto",
+  voiceEngine: "auto",
   voiceMic: "",
   voiceNoise: false,
   voiceGpu: true,

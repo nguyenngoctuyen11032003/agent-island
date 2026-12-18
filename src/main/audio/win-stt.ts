@@ -174,7 +174,8 @@ export function createWinStt(emit: SttEmit, opts: { dir?: string } = {}) {
   }
 
   /* ---- phiên đọc chính tả đang chạy ---- */
-  let sess: { proc: ChildProcessWithoutNullStreams; tag: string; acc: TranscriptAcc; idle?: ReturnType<typeof setTimeout>; listening: boolean } | null = null;
+  type Sess = { proc: ChildProcessWithoutNullStreams; tag: string; acc: TranscriptAcc; idle?: ReturnType<typeof setTimeout>; listening: boolean };
+  let sess = null as Sess | null;
   const closeSess = () => { const s = sess; sess = null; if (!s) return; if (s.idle) clearTimeout(s.idle); try { s.proc.stdin.write("quit\n"); } catch { /* đã đóng */ } setTimeout(() => { try { s.proc.kill(); } catch { /* đã thoát */ } }, 500).unref?.(); };
 
   async function start(lang: "vi" | "en"): Promise<{ ok: true; tag: string } | { ok: false; reason: WinSttReason; message: string }> {
@@ -188,7 +189,7 @@ export function createWinStt(emit: SttEmit, opts: { dir?: string } = {}) {
     if (!sess) {
       const h = await openHelper(exe, info.tag);
       if (h.error) { try { h.proc.kill(); } catch { /* đã thoát */ } return { ok: false, reason: winSttReason(h.error), message: h.error }; }
-      const s = { proc: h.proc, tag: info.tag, acc: new TranscriptAcc(), listening: false } as NonNullable<typeof sess>;
+      const s = { proc: h.proc, tag: info.tag, acc: new TranscriptAcc(), listening: false } as Sess;
       sess = s;
       let buf = "";
       h.proc.on("exit", () => { if (sess === s) { sess = null; if (s.listening) emit({ type: "stt", kind: "error", reason: "helper", text: "helper-exit" }); } });
