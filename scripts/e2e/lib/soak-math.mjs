@@ -137,6 +137,8 @@ export function cpuByType(rows) {
 /** PowerShell phụ thường trú của app (mỗi loại đúng 1 bản) và loại dựng theo yêu cầu rồi tự tắt (xem docs/soak.md). */
 export const RESIDENT_HELPERS = ["media.ps1", "profile-foreground.ps1", "smart-capture-keys.ps1"];
 export const ON_DEMAND_HELPERS = ["focus.ps1"];
+/** Script khác của app (module tùy chọn, chạy một lần hoặc tự tắt khi rảnh): cho phép xuất hiện, không coi là "lạ". */
+export const OTHER_KNOWN_HELPERS = ["clip-fg.ps1", "input-fg.ps1", "top.ps1", "battery.ps1", "peeks.ps1", "ctrl-tap.ps1", "controls.ps1", "game-xinput.ps1", "notifications.ps1", "audio-helper.ps1", "profile-idle.ps1", "profile.ps1", "inbox-test-toast.ps1", "-Command"];
 /** Thời gian rảnh tối thiểu để chắc chắn helper theo yêu cầu đã tự tắt (focus.ps1 tắt sau 120 s không ai gọi). */
 export const ON_DEMAND_LINGER_MS = 150_000;
 
@@ -148,14 +150,14 @@ export const ON_DEMAND_LINGER_MS = 150_000;
  *  - `onDemandSeen`: helper theo yêu cầu từng xuất hiện (chỉ để báo: tương tác thật/hover làm app dựng helper, không phải rò).
  * `idleMs` = thời gian rảnh ở cuối (0 nếu không có đoạn rảnh).
  */
-export function checkHelpers(rows, { idleMs = 0, resident = RESIDENT_HELPERS, onDemand = ON_DEMAND_HELPERS } = {}) {
+export function checkHelpers(rows, { idleMs = 0, resident = RESIDENT_HELPERS, onDemand = ON_DEMAND_HELPERS, other = OTHER_KNOWN_HELPERS } = {}) {
   const dup = new Map(), unknown = new Set(), seen = new Set();
   for (const r of rows) {
     const c = {};
     for (const k of r.kids ?? []) {
       c[k.script] = (c[k.script] ?? 0) + 1;
       if (onDemand.includes(k.script)) seen.add(k.script);
-      else if (!resident.includes(k.script)) unknown.add(k.script);
+      else if (!resident.includes(k.script) && !other.includes(k.script)) unknown.add(k.script);
     }
     for (const s of resident) if ((c[s] ?? 0) > 1) dup.set(s, Math.max(dup.get(s) ?? 0, c[s]));
   }
