@@ -144,3 +144,21 @@ export function classifyVoiceError(msg: string): VoiceFailure {
 export function failureOfReason(r: string | undefined): VoiceFailure {
   return r === "privacy" ? "privacy-off" : r === "lang" ? "lang-missing" : r === "mic" ? "mic-denied" : "unknown";
 }
+
+/**
+ * Giảm số lần render của giao diện khi vẽ mức mic: làm tròn theo bậc và tối thiểu `minGapMs` giữa hai lần báo
+ * (mic báo ~15 lần/giây, mỗi lần setState làm cả khung trợ lý dựng lại). Về 0 luôn được báo ngay để biểu tượng hạ xuống.
+ */
+export class LevelGate {
+  private last = -1;
+  private at = -1e9;
+  constructor(private steps = 12, private minGapMs = 80) {}
+  /** Trả giá trị cần setState, hoặc null nếu bỏ qua. */
+  push(level: number, nowMs: number): number | null {
+    const q = Math.round(Math.max(0, Math.min(1, level)) * this.steps) / this.steps;
+    if (q === this.last) return null;
+    if (q !== 0 && nowMs - this.at < this.minGapMs) return null;
+    this.last = q; this.at = nowMs;
+    return q;
+  }
+}

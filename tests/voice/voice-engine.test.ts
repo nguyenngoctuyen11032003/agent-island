@@ -118,3 +118,16 @@ describe("giao thức helper Windows", () => {
     expect(winSttReason("helper-timeout")).toBe("helper");
   });
 });
+
+import { LevelGate } from "../../src/core/voice-engine";
+describe("LevelGate", () => {
+  it("làm tròn theo bậc, bỏ qua thay đổi quá dày, luôn báo khi về 0", () => {
+    const g = new LevelGate(10, 80);
+    expect(g.push(0.51, 0)).toBe(0.5);
+    expect(g.push(0.52, 10)).toBeNull();       // cùng bậc
+    expect(g.push(0.8, 30)).toBeNull();        // quá dày
+    expect(g.push(0.8, 100)).toBe(0.8);
+    expect(g.push(0, 110)).toBe(0);            // về 0: báo ngay
+    expect(g.push(2, 400)).toBe(1);            // kẹp 0..1
+  });
+});

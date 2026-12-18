@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { SpeechEndpointer } from "../core/endpoint";
+import { LevelGate } from "../core/voice-engine";
 import { PreRoll } from "../core/preroll";
 import { chime } from "./sound";
 
@@ -191,7 +192,8 @@ export function useVoice(onText: (text: string) => void, onProblem: (msg: string
         await new Promise((r) => setTimeout(r, 140)); // tiếng bíp dài 110 ms: không lọt vào bản ghi
       }
       let h: RecordHandle;
-      try { h = await record(prefs, setLevel, { session: live ?? own, preMs: live ? opts.preMs : 0 }); }
+      const gate = new LevelGate();
+    try { h = await record(prefs, (l) => { const v = gate.push(l, performance.now()); if (v !== null) setLevel(v); }, { session: live ?? own, preMs: live ? opts.preMs : 0 }); }
       catch { onProblem(problemTexts.micDenied); return; }
       handle.current = h;
       setState("listening");
