@@ -19,8 +19,11 @@ describe.each(FILES)("%s", (f) => {
     expect(css).not.toMatch(/animation:[^;]*infinite|@keyframes/);
   });
   it("có nhánh giảm chuyển động (hệ thống và cài đặt riêng) và tương phản cao (forced-colors)", () => {
-    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)/);
-    expect(css).toMatch(/html\[data-motion="reduced"\]/);
+    // Không có chuyển động/animation thì không cần nhánh giảm chuyển động; có thì bắt buộc cả hai nhánh.
+    if (/transition|animation/.test(css)) {
+      expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)/);
+      expect(css).toMatch(/html\[data-motion="reduced"\]/);
+    }
     expect(css).toMatch(/@media \(forced-colors: active\)/);
   });
   it("chữ tiếng Việt có dấu không bị cắt: line-height ≥ 1.2, không chiều cao cố định cho khối chữ", () => {

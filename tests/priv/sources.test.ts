@@ -11,7 +11,7 @@ const base = (): ConnSettingsSnapshot & { features: Record<string, Record<string
 /** Mảnh cài đặt (ns) → nguồn dữ liệu nhận nó. Mảnh mới có dataNotice mà không thêm vào đây hoặc NS_NOT_A_SOURCE thì test đỏ. */
 const NS_TO_SOURCE: Record<string, string> = {
   notifications: "notif", inbox: "inbox", calendar: "calendar", clip: "clip", tasks: "tasks", notes: "notes", focus: "focus", shelf: "shelf",
-  media: "lyrics", agents: "agents", assistant: "assistant", pairing: "phone", la: "la", lnc: "launcher", profiles: "profiles", priv: "otp",
+  media: "lyrics", agents: "agents", assistant: "assistant", pairing: "phone", la: "la", lnc: "launcher", profiles: "profiles", priv: "otp", smart: "smart",
 };
 const get = (list: ReturnType<typeof describeSources>, id: string) => list.find((s) => s.id === id)!;
 
@@ -28,7 +28,7 @@ describe("describeSources", () => {
   it("mỗi nguồn đúng một lần, theo thứ tự, trang cài đặt hợp lệ", () => {
     const list = describeSources(base());
     expect(list.map((s) => s.id)).toEqual([...DATA_SOURCE_IDS]);
-    const pages = new Set(["updates", "calendar", "tools", "peeks", "assistant", "live", "agents", "advanced", "voice", "general", "notify", "inbox", "profiles", "privacy"]);
+    const pages = new Set(["updates", "calendar", "tools", "peeks", "assistant", "live", "agents", "advanced", "voice", "general", "notify", "inbox", "profiles", "privacy", "smart"]);
     for (const s of list) expect(pages.has(s.settingsPage), s.id).toBe(true);
   });
   it("mặc định: nguồn nào bật sẵn, nguồn nào tắt sẵn đúng thực tế", () => {
