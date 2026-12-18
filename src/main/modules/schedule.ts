@@ -1,4 +1,3 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DATA_DIR } from "../paths";
 import { redact } from "../../core/redact";
@@ -6,6 +5,7 @@ import type { Activity } from "../../core/activity";
 import { fragmentOf } from "../settings-fragments";
 import notifFragment from "../settings-fragments/notifications";
 import type { MainModule, ModuleContext } from "./host";
+import { readScheduleFile, writeScheduleFile } from "./small-stores";
 
 /**
  * Lịch nhắc / lịch "hỏi Claude" do bạn xác nhận từ trợ lý. Lưu cục bộ ~/.agent-island/schedules.json.
@@ -36,8 +36,9 @@ export function createSchedule(askOnce: (question: string) => Promise<string>) {
   let nextId = 1;
   let ctx: ModuleContext | undefined;
   let timer: NodeJS.Timeout | undefined;
-  try { if (existsSync(FILE)) { const j = JSON.parse(readFileSync(FILE, "utf8")); items = j.items ?? []; nextId = Math.max(0, ...items.map((i: ScheduleItem) => i.id)) + 1; } } catch { items = []; }
-  const save = () => { try { writeFileSync(FILE, JSON.stringify({ items })); } catch { /* bỏ qua */ } };
+  items = readScheduleFile<ScheduleItem>(FILE);
+  nextId = Math.max(0, ...items.map((i) => i.id)) + 1;
+  const save = () => { writeScheduleFile(FILE, items); };
 
   const publish = () => {
     if (!ctx) return;

@@ -43,7 +43,7 @@ describe("trang Sức khỏe đã nối vào app (Gói 11, qa-integration)", () 
 
   it("main/index.ts nối thông báo khôi phục dữ liệu lúc khởi động", () => {
     const s = src("src/main/index.ts");
-    expect(s).toMatch(/wireRecoveryNotice\(\{[\s\S]*listen: onRecovery/);
+    expect(s).toMatch(/wireRecoveryNotice\(\{[\s\S]*subscribe: onRecovery/);
     expect(s).toMatch(/recoveryNotice\.stop\(\)/);
   });
 });

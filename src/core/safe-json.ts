@@ -115,7 +115,7 @@ const DATA_LABELS: Record<string, readonly [string, string]> = {
   settings: ["Cài đặt", "Settings"], chat: ["Cuộc trò chuyện", "Conversations"], sessions: ["Phiên agent", "Agent sessions"],
   focus: ["Thống kê tập trung", "Focus stats"], clip: ["Lịch sử clipboard", "Clipboard history"], "la-plugins": ["Plugin Live Activity", "Live Activity plugins"],
   "perm-rules": ["Quy tắc quyền", "Permission rules"], remind: ["Nhắc việc", "Reminders"], tasks: ["Việc cần làm", "Tasks"], shelf: ["Kệ thả", "Shelf"],
-  "calendar-tokens": ["Tài khoản lịch", "Calendar accounts"],
+  "calendar-tokens": ["Tài khoản lịch", "Calendar accounts"], "assistant-secrets": ["Khóa API của trợ lý", "Assistant API key"], schedule: ["Lịch hẹn của trợ lý", "Assistant schedule"],
 };
 export const dataLabel = (id: string, vi: boolean): string => DATA_LABELS[id]?.[vi ? 0 : 1] ?? id;
 

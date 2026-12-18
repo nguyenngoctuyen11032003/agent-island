@@ -12,7 +12,7 @@ import { dataLabel, recoveryMessage, type RecoveryLike } from "../../core/safe-j
 export interface NoticeEvent extends RecoveryLike { at?: number }
 export interface RecoveryNoticeDeps {
   /** Đăng ký nghe sự cố (safe-fs `onRecovery`); trả hàm hủy. */
-  listen(fn: (e: NoticeEvent) => void): () => void;
+  subscribe(fn: (e: NoticeEvent) => void): () => void;
   /** Hiện thông báo hệ thống. */
   show(n: { title: string; body: string }): void;
   vi(): boolean;
@@ -74,7 +74,7 @@ export function wireRecoveryNotice(d: RecoveryNoticeDeps): RecoveryNoticeHandle 
     timer = setTimer(fire, wait);
   };
 
-  const off = d.listen((e) => {
+  const off = d.subscribe((e) => {
     if (stopped) return;
     const key = `${e.label}|${e.kind}|${e.problem}`;
     if (seen.has(key)) return;

@@ -85,7 +85,7 @@ async function boot() {
   // M11: dữ liệu vừa tự khôi phục từ bản sao lưu (hoặc bị mất) → MỘT thông báo hệ thống mỗi đợt; trang Sức khỏe nhận sự kiện `health:recovered`.
   // Đăng ký sớm: các kho nạp trước boot() được phát lại cho bộ nghe mới.
   const recoveryNotice = wireRecoveryNotice({
-    listen: onRecovery,
+    subscribe: onRecovery,
     show: (n) => { if (Notification.isSupported()) new Notification(n).show(); },
     vi: () => ctx.settings.language === "vi",
     log: (m) => log(m),

@@ -11,7 +11,7 @@ function harness(opts: { vi?: boolean; windowMs?: number; cooldownMs?: number } 
   let unsub = 0;
   const logs: string[] = [];
   const h = wireRecoveryNotice({
-    listen: (fn) => { handler = fn; return () => { unsub++; }; },
+    subscribe: (fn) => { handler = fn; return () => { unsub++; }; },
     show: (n) => void shown.push(n),
     vi: () => opts.vi ?? true,
     setTimer: (fn, ms) => { const id = nextId++; timers.push({ at: t + ms, fn, id }); return id; },
@@ -90,7 +90,7 @@ describe("thông báo khôi phục dữ liệu (nối ở main/index.ts)", () =>
     y.emit(ev("chat")); y.h.flush();
     expect(y.shown).toHaveLength(1);
     let t = 0;
-    const h = wireRecoveryNotice({ listen: (fn) => { fn(ev("chat")); return () => undefined; }, show: () => { throw new Error("Windows từ chối"); }, vi: () => true, setTimer: (fn) => { fn(); return 1; }, clearTimer: () => undefined, now: () => t++ });
+    const h = wireRecoveryNotice({ subscribe: (fn) => { fn(ev("chat")); return () => undefined; }, show: () => { throw new Error("Windows từ chối"); }, vi: () => true, setTimer: (fn) => { fn(); return 1; }, clearTimer: () => undefined, now: () => t++ });
     expect(() => h.flush()).not.toThrow();
   });
 
