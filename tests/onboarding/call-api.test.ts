@@ -69,6 +69,21 @@ describe("onbApi: gọi kênh onb:* qua transport giả", () => {
     await expect(createOnbApi(none.t).applyPreset(["coder"])).resolves.toBeUndefined();
   });
 
+  it("applyPreset GHI bản vá main trả về qua settings:set (lỗi cũ: bản vá bị bỏ, preset không bao giờ có hiệu lực)", async () => {
+    const patch = { modules: { agents: true, calendar: true }, hiddenTabs: ["clip"], tabOrder: ["agents"] };
+    const f = fake(["onb"], { "onb:applyPreset": { ok: true, ids: ["coder"], patch }, "settings:set": { restartNeeded: false } });
+    await createOnbApi(f.t).applyPreset(["coder"]);
+    expect(f.calls.map((c) => c.key)).toEqual(["onb:applyPreset", "settings:set"]);
+    expect(f.calls[1]!.args).toEqual([patch]);
+    // bản vá rỗng (đã đúng sẵn) thì không ghi gì
+    const empty = fake(["onb"], { "onb:applyPreset": { ok: true, ids: ["coder"], patch: {} } });
+    await createOnbApi(empty.t).applyPreset(["coder"]);
+    expect(empty.calls.map((c) => c.key)).toEqual(["onb:applyPreset"]);
+    // ghi lỗi → báo lỗi (giao diện ở lại bước, cho thử lại)
+    const fail = fake(["onb"], { "onb:applyPreset": { ok: true, patch }, "settings:set": new Error("không ghi được") });
+    await expect(createOnbApi(fail.t).applyPreset(["coder"])).rejects.toThrow("không ghi được");
+  });
+
   it("thiếu namespace onb: lệnh Thử ngay báo OnbUnavailableError, không giả vờ thành công", async () => {
     const { t, calls } = fake([], {});
     const api = createOnbApi(t);

@@ -1,12 +1,17 @@
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { Activity } from "../../core/activity";
+import { isInstalled, nodeAvailable, readSettings } from "../../cli/hooks-config";
+import { CLAUDE_SETTINGS, DATA_DIR, SPOOL_FILE } from "../paths";
 import { applyPresets, cleanPresetIds, PRESETS } from "../../core/presets";
 import type { FeatureContext } from "../ipc-registry";
 import type { MainModule, ModuleContext } from "../modules/host";
 
 /**
  * Feature "onb" (M7, Prompt 16.2): preset theo nhóm người dùng, "Thử ngay" (thông báo, họp, nhạc) và kiểm tra Windows có tắt thông báo không.
- * Kênh (ONB_CHANNELS): presets · applyPreset(ids[]) · tryNotification · tryMeeting · tryMusic · checkNotifAccess.
+ * Kênh (ONB_CHANNELS): presets · applyPreset(ids[]) · tryNotification · tryMeeting · tryMusic · checkNotifAccess · tryClaudeHook (Gói 12).
  *
  * - `applyPreset` KHÔNG tự ghi: trả `{ patch }` để renderer gửi qua `settings:set` (có sanitize + validate).
  * - `try*` đẩy MỘT hoạt động giả (nhãn "Thử"/"Test", tự hết hạn sau TRY_TTL_MS) vào island qua module nhẹ `onb-try` (đăng ký lúc register,
@@ -73,6 +78,88 @@ export function createTrialModule() {
   };
 }
 
+// ---------------------------------------------------------------- "Thử ngay" cho hook Claude Code (Gói 12)
+
+/** Chuỗi sự kiện giả một phiên Claude Code ngắn (đúng tên trường thật của hook Claude Code), id riêng `agent-island-test-…`. */
+export function claudeTestPayloads(sessionId: string, cwd: string, lang: "vi" | "en"): Record<string, unknown>[] {
+  const b = { session_id: sessionId, cwd };
+  return [
+    { ...b, hook_event_name: "SessionStart", source: "startup" },
+    { ...b, hook_event_name: "UserPromptSubmit", prompt: lang === "en" ? "Agent Island: Claude Code connection test" : "Agent Island: thử kết nối Claude Code" },
+    { ...b, hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: "echo agent-island" }, tool_use_id: "test-1" },
+    { ...b, hook_event_name: "PostToolUse", tool_name: "Bash", tool_input: { command: "echo agent-island" }, tool_response: {}, tool_use_id: "test-1" },
+    { ...b, hook_event_name: "Stop", last_assistant_message: "OK" },
+  ];
+}
+
+export interface ClaudeTestDeps {
+  /** hook.js đã cài trong thư mục dữ liệu. */
+  hookJs: string;
+  hasHookFile(): boolean;
+  /** Cấu hình Claude Code đã có mục hook của Agent Island chưa. */
+  hookConfigured(): boolean;
+  hasNode(): boolean;
+  /** Chạy hook với một payload; trả mã thoát (null = lỗi/quá hạn). */
+  run(hookJs: string, payload: Record<string, unknown>): Promise<number | null>;
+  /** Nội dung tệp spool (hook ghi vào đây khi không gửi được tới app). */
+  readSpool(): string;
+  /** Hẹn đóng phiên giả sau `ms` (không giữ tiến trình sống). */
+  later(fn: () => void, ms: number): void;
+  newId(): string;
+  dataDir: string;
+  lang: "vi" | "en";
+  endAfterMs?: number;
+}
+export type ClaudeTestResult = { ok: true; sessionId: string } | { ok: false; error: "not-installed" | "node-missing" | "not-delivered" | "hook-failed"; message: string };
+
+const CLAUDE_MSG = {
+  vi: { "not-installed": "Chưa cài hook Claude Code. Bấm “Cài hook” trước rồi thử lại.", "node-missing": "Không tìm thấy Node.js trên PATH: hook sẽ không chạy. Cài Node.js rồi thử lại.", "not-delivered": "Hook chạy được nhưng island chưa nhận sự kiện (đã ghi vào hàng đợi). Kiểm tra island đang chạy rồi thử lại.", "hook-failed": "Hook thoát với lỗi khi chạy thử." },
+  en: { "not-installed": "The Claude Code hook is not installed. Click “Install hook” first, then try again.", "node-missing": "Node.js was not found on PATH, so the hook cannot run. Install Node.js and try again.", "not-delivered": "The hook ran but the island did not receive the event (it was queued). Make sure the island is running and try again.", "hook-failed": "The hook exited with an error during the test." },
+} as const;
+
+/** Chạy hook THẬT (đúng thứ Claude Code sẽ chạy) với một phiên giả; thấy phiên xuất hiện trên island vài giây rồi tự đóng. */
+export async function runClaudeTest(d: ClaudeTestDeps): Promise<ClaudeTestResult> {
+  const fail = (error: Exclude<ClaudeTestResult, { ok: true }>["error"]): ClaudeTestResult => ({ ok: false, error, message: CLAUDE_MSG[d.lang][error] });
+  if (!d.hasHookFile() || !d.hookConfigured()) return fail("not-installed");
+  if (!d.hasNode()) return fail("node-missing");
+  const sessionId = `agent-island-test-${d.newId()}`;
+  const payloads = claudeTestPayloads(sessionId, join(d.dataDir, "claude-test"), d.lang);
+  for (const p of payloads) if ((await d.run(d.hookJs, p)) !== 0) return fail("hook-failed");
+  if (d.readSpool().includes(sessionId)) return fail("not-delivered");
+  d.later(() => { void d.run(d.hookJs, { session_id: sessionId, cwd: join(d.dataDir, "claude-test"), hook_event_name: "SessionEnd", reason: "other" }); }, d.endAfterMs ?? 6000);
+  return { ok: true, sessionId };
+}
+
+/** Chạy hook.js bằng `node` trên PATH (như Claude Code), payload qua stdin, không shell, tối đa 6 s. */
+function runHook(hookJs: string, payload: Record<string, unknown>): Promise<number | null> {
+  return new Promise((done) => {
+    let finished = false;
+    const end = (c: number | null) => { if (!finished) { finished = true; done(c); } };
+    try {
+      const p = spawn("node", [hookJs], { windowsHide: true, stdio: ["pipe", "ignore", "ignore"], env: { ...process.env, AGENT_ISLAND_INTERNAL: "" } });
+      const t = setTimeout(() => { p.kill(); end(null); }, 6000);
+      p.on("error", () => { clearTimeout(t); end(null); });
+      p.on("close", (c) => { clearTimeout(t); end(c); });
+      p.stdin.on("error", () => { /* hook đã thoát */ });
+      p.stdin.end(JSON.stringify(payload));
+    } catch { end(null); }
+  });
+}
+
+function claudeDeps(lang: "vi" | "en"): ClaudeTestDeps {
+  const hookJs = join(DATA_DIR, "hook.js");
+  return {
+    hookJs, dataDir: DATA_DIR, lang,
+    hasHookFile: () => existsSync(hookJs),
+    hookConfigured: () => { try { return isInstalled(readSettings(CLAUDE_SETTINGS).data); } catch { return false; } },
+    hasNode: () => nodeAvailable(),
+    run: runHook,
+    readSpool: () => { try { return readFileSync(SPOOL_FILE, "utf8"); } catch { return ""; } },
+    later: (fn, ms) => { setTimeout(fn, ms).unref?.(); },
+    newId: () => randomBytes(4).toString("hex"),
+  };
+}
+
 // ---------------------------------------------------------------- Quyền thông báo của Windows
 
 export type NotifAccess = { state: "on" | "off" | "unknown"; reason?: "toasts-disabled" };
@@ -134,4 +221,10 @@ export function register(f: FeatureContext): void {
   f.handle("onb:tryMeeting", () => tryIt("meeting"));
   f.handle("onb:tryMusic", () => tryIt("music"));
   f.handle("onb:checkNotifAccess", () => checkNotifAccess());
+  let claudeBusy = false;
+  f.handle("onb:tryClaudeHook", async () => {
+    if (claudeBusy) return { ok: false as const, error: "busy", message: lang() === "en" ? "A test is already running." : "Đang chạy một lần thử khác." };
+    claudeBusy = true;
+    try { return await runClaudeTest(claudeDeps(lang())); } finally { claudeBusy = false; }
+  });
 }

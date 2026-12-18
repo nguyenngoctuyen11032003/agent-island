@@ -90,6 +90,7 @@ function ClaudeCard({ ctx }: { ctx: StepCtx }) {
         </ActionButton>
       </div>
       <CallStatus state={install.state} okText={t("kInstalled")} />
+      {installed && <TryButton ctx={ctx} fn={() => ctx.api.tryClaudeHook()} />}
     </ConnectCard>
   );
 }

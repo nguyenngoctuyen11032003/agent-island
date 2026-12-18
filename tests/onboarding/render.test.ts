@@ -1,6 +1,6 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Onboarding } from "../../src/renderer/Onboarding";
 import type { StepCtx } from "../../src/renderer/onboarding/ctx";
 import { tr } from "../../src/renderer/onboarding/i18n";
@@ -15,16 +15,16 @@ import { DEFAULT_UI_SETTINGS } from "../../src/core/m7-types";
 
 const never = () => new Promise<never>(() => undefined);
 const api: OnbApi = {
-  presets: never, applyPreset: never, checkNotifAccess: never, openWindowsNotifSettings: never, tryNotification: never, tryMeeting: never, tryMusic: never,
+  presets: never, applyPreset: never, checkNotifAccess: never, openWindowsNotifSettings: never, tryNotification: never, tryMeeting: never, tryMusic: never, tryClaudeHook: never,
   installClaudeHook: never, codexStatus: never, installCodexHook: never, testCodex: never, setSettings: never,
 };
-const D = { settings: { language: "vi" as const, hotkey: "Ctrl+Alt+I", modules: {}, features: {} }, hooks: { installed: false } };
+const D = { settings: { language: "vi" as const, hotkey: "Ctrl+Alt+I", modules: {}, features: {}, onboarded: true }, hooks: { installed: false } };
 
 function ctxFor(actions: OnbAction[] = [], lang: "vi" | "en" = "vi"): StepCtx {
   const state = actions.reduce(reduce, initialState({ lang }));
   return {
     lang, t: (k, v) => tr(lang, k, v), state, dispatch: () => undefined, api,
-    view: { language: lang, hotkey: "Ctrl+Alt+I", notifOn: false, claudeHookInstalled: false, ui: DEFAULT_UI_SETTINGS },
+    view: { language: lang, hotkey: "Ctrl+Alt+I", display: "primary", notifOn: false, claudeHookInstalled: false, ui: DEFAULT_UI_SETTINGS },
     save: () => Promise.resolve(), reload: () => undefined,
   };
 }
@@ -62,6 +62,22 @@ describe("vẽ khung onboarding (SSR, không DOM)", () => {
   });
 });
 
+describe("ngôn ngữ đoán theo hệ thống ở lần đầu (16.2 bước 1)", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const first = { ...D, settings: { ...D.settings, onboarded: undefined } };
+  const render = (d: typeof D | typeof first) => html(createElement(Onboarding, { d: d as never, reload: () => undefined, done: () => undefined, api }));
+  it("lần đầu: Windows tiếng Anh → giao diện tiếng Anh dù cài đặt mặc định là vi; Windows tiếng Việt → tiếng Việt", () => {
+    vi.stubGlobal("navigator", { languages: ["en-US", "vi"], language: "en-US" });
+    expect(render(first)).toContain("Welcome to Agent Island");
+    vi.stubGlobal("navigator", { languages: ["vi-VN"], language: "vi-VN" });
+    expect(render(first)).toContain("Chào mừng đến Agent Island");
+  });
+  it("làm lại từ Cài đặt (đã làm quen): giữ ngôn ngữ người dùng đã chọn, không đoán lại", () => {
+    vi.stubGlobal("navigator", { languages: ["en-US"], language: "en-US" });
+    expect(render(D)).toContain("Chào mừng đến Agent Island");
+  });
+});
+
 describe("vẽ từng bước", () => {
   it("bước 2: chưa tải xong thì hiện khung xương (đang tải), có thông báo chưa chọn nhóm", () => {
     const out = html(createElement(StepRole, { ctx: ctxFor([{ type: "next" }]) }));
@@ -90,13 +106,14 @@ describe("vẽ từng bước", () => {
     expect(html(createElement(StepConnect, { ctx: on }))).toContain("Thử ngay");
   });
 
-  it("bước 4: độ trễ có bốn mức, âm thanh mặc định tắt, giao diện sáng/tối; liên kết vị trí chỉ hiện khi nơi nhúng cho phép", () => {
+  it("bước 4: độ trễ có bốn mức, âm thanh mặc định tắt, giao diện sáng/tối; vị trí island dùng đúng khối của Cài đặt (không còn nút liên kết giả)", () => {
     const out = html(createElement(StepFeel, { ctx: ctxFor() }));
     for (const label of ["Nhanh · 60 ms", "Vừa · 120 ms", "Chậm · 250 ms", "Rất chậm · 400 ms", "Theo Windows", "Tối", "Sáng"]) expect(out).toContain(label);
     expect(out).toMatch(/role="switch" aria-checked="false"[^>]*aria-label="Bật âm thanh cho việc khẩn"/);
+    // Vị trí island: thành phần thật của Cài đặt › Giao diện (PlacementSettings), áp trực tiếp qua place:apply.
+    expect(out).toContain('class="ob-place"');
+    expect(out).toContain("plc-title");
     expect(out).not.toContain("Mở Cài đặt › Giao diện");
-    const c = ctxFor(); c.openSettings = () => undefined;
-    expect(html(createElement(StepFeel, { ctx: c }))).toContain("Mở Cài đặt › Giao diện");
   });
 
   it("bước 5: ba lần thử, cử chỉ, phím tắt đã đặt; đếm số lần đã thử", () => {

@@ -44,6 +44,8 @@
 .ob-stack { display: flex; flex-direction: column; gap: var(--ai-sp-4); }
 .ob-lead { margin: 0; color: var(--ai-fg-muted); max-width: 70ch; text-wrap: pretty; }
 .ob-note { margin: var(--ai-sp-2) 0 0; color: var(--ai-fg-muted); font-size: var(--ob-fs-small); max-width: 70ch; overflow-wrap: anywhere; }
+/* Khối vị trí island: dùng lại PlacementSettings của Cài đặt (lớp plc-*); chỉ cần không tràn khung. */
+.ob-place { min-width: 0; }
 .ob-card { display: flex; flex-direction: column; gap: var(--ai-sp-3); min-width: 0; }
 .ob-card .ob-note { margin: 0; }
 .ob-card-head { display: flex; align-items: center; gap: var(--ai-sp-3); flex-wrap: wrap; }

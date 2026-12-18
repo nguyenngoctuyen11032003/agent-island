@@ -105,6 +105,8 @@ export interface OnbApi {
   tryNotification(): Promise<void>;
   tryMeeting(): Promise<void>;
   tryMusic(): Promise<void>;
+  /** Chạy hook Claude Code THẬT với một phiên giả (thấy trên island vài giây). Ném lỗi có thông điệp nếu chưa cài/không nhận. */
+  tryClaudeHook(): Promise<void>;
   installClaudeHook(): Promise<HookResult>;
   codexStatus(): Promise<CodexView>;
   installCodexHook(): Promise<HookResult>;
@@ -117,7 +119,13 @@ export function createOnbApi(t: OnbTransport = windowTransport()): OnbApi {
   const onb = (name: string, ...args: unknown[]) => t.call("onb", name, ...args);
   return {
     async presets() { return normalizePresets(await onb("presets")); },
-    async applyPreset(ids) { assertOk(await onb("applyPreset", [...ids]), "applyPreset"); },
+    async applyPreset(ids) {
+      const r = await onb("applyPreset", [...ids]);
+      assertOk(r, "applyPreset");
+      // Main chỉ TÍNH bản vá (onb.ts); ghi qua settings:set để có sanitize + validate. Trước đây bước này bị bỏ sót nên preset không bao giờ có hiệu lực.
+      const patch = r && typeof r === "object" ? (r as { patch?: unknown }).patch : undefined;
+      if (patch && typeof patch === "object" && !Array.isArray(patch) && Object.keys(patch).length > 0) await t.raw("settings:set", patch);
+    },
     async checkNotifAccess() {
       // Ưu tiên kênh onb (kèm kiểm ứng dụng bị tắt thông báo); chưa nối thì dùng notif:access sẵn có.
       if (t.has("onb")) return normalizeNotifAccess(await onb("checkNotifAccess"));
@@ -127,6 +135,7 @@ export function createOnbApi(t: OnbTransport = windowTransport()): OnbApi {
     async tryNotification() { assertOk(await onb("tryNotification"), "tryNotification"); },
     async tryMeeting() { assertOk(await onb("tryMeeting"), "tryMeeting"); },
     async tryMusic() { assertOk(await onb("tryMusic"), "tryMusic"); },
+    async tryClaudeHook() { assertOk(await onb("tryClaudeHook"), "tryClaudeHook"); },
     async installClaudeHook() {
       const r = (await t.raw("hooks:install", false)) as Partial<HookResult> | undefined;
       const res = { ok: r?.ok !== false, message: typeof r?.message === "string" ? r.message : "" };
