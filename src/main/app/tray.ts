@@ -31,13 +31,19 @@ export function createTrayIcon() {
   return img;
 }
 
+let lastTip = "";
+
 export function refreshTray() {
   if (!ctx.tray) return;
   const live = store.all().filter((s) => s.state !== "ended");
   const waiting = live.filter((s) => s.state === "waiting").length;
   // Đếm theo đơn vị (agent chính + subagent) và "cần bạn" theo lý do; khi module Agents tắt thì dùng cách đếm phiên cũ.
   const tip = modOn("agents") ? rosterTooltip(agentRoster(), dnd()) : "";
-  ctx.tray.setToolTip(tip || `Agent Island — ${live.length} agent${waiting ? `, ${waiting} đang chờ bạn` : ""}${dnd() ? " (không làm phiền)" : ""}`);
+  const text = tip || `Agent Island — ${live.length} agent${waiting ? `, ${waiting} đang chờ bạn` : ""}${dnd() ? " (không làm phiền)" : ""}`;
+  // setToolTip là lời gọi Win32 đồng bộ: bỏ qua khi chữ không đổi (đa số lần đẩy trạng thái).
+  if (text === lastTip) return;
+  lastTip = text;
+  ctx.tray.setToolTip(text);
 }
 
 export function snooze(minutes: number) {

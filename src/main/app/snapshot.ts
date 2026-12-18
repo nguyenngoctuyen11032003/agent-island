@@ -65,6 +65,9 @@ function arbOverrides(): ArbiterOverrides {
   return { allow: vips.map((v) => ({ kind: "person" as const, value: fold(v) })), deny: [] };
 }
 
+/** Hoạt động của ảnh chụp gần nhất: lịch đánh thức dùng lại thay vì dựng lại cả danh sách phiên lần thứ hai. */
+let lastActivities: { at: number; list: ReturnType<typeof agentActivities> } | undefined;
+
 export function snapshot(): Snapshot {
   const { settings, glassPreview } = ctx;
   const { host, assistantMod, ttsMod } = mods;
@@ -74,6 +77,7 @@ export function snapshot(): Snapshot {
   const allViews = modOn("agents") ? views() : [];
   const roster = modOn("agents") ? agentRoster(now, allViews) : undefined;
   const activities = [...agentActivities(allViews, roster), ...host.allActivities()];
+  lastActivities = { at: now, list: activities };
   // M4: hồ sơ ngữ cảnh. Không có hồ sơ (module tắt hoặc người dùng tắt) → trọng tài chạy đúng như trước.
   const pv = modOn("profile") ? profileView() : undefined;
   const arb = arbitrate({ activities, now, dnd: dnd(), manual: ctx.manualOpen, noticeMs: settings.collapseSec * 1000, dndOwners: host.dndOwners(), ...(pv ? { profile: pv, overrides: arbOverrides() } : {}) });
@@ -102,13 +106,16 @@ export function snapshot(): Snapshot {
 export function pushState() {
   clearTimeout(ctx.sendTimer);
   ctx.sendTimer = setTimeout(() => {
+    lastActivities = undefined;
     if (alive(ctx.island)) ctx.island.webContents.send("state", snapshot());
+    // Khay hệ thống cập nhật một lần cho mỗi đợt gộp (trước đây chạy đồng bộ ở mỗi sự kiện, mỗi lần dựng lại danh sách phiên).
+    refreshTray();
     // Đặt lịch tính lại khi có hoạt động sắp hết hạn / hết bung ngắn.
     clearTimeout(ctx.wakeTimer);
-    const w = nextWake([...agentActivities(), ...mods.host.allActivities()], Date.now(), ctx.settings.collapseSec * 1000);
+    const acts = lastActivities?.list ?? [...agentActivities(), ...mods.host.allActivities()];
+    const w = nextWake(acts, Date.now(), ctx.settings.collapseSec * 1000);
     if (w) ctx.wakeTimer = setTimeout(pushState, Math.max(50, w - Date.now() + 30));
   }, 30);
-  refreshTray();
 }
 
 export const codexOriginator = memoOriginator((p) => readOriginator(p));
