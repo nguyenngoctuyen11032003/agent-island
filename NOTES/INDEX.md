@@ -25,3 +25,4 @@ Ghi chú theo vùng. Tài liệu đã lưu trữ (lịch sử, không còn là h
 - Island và vị trí: `island-state`, `island-views`, `placement`, `ui-island`
 - Cài đặt, onboarding, ghép đôi: `cfg`, `onboarding`, `pairing-*`, `ui-settings`
 - Phát hành và cập nhật: `release*`, `update-signing`
+- Hoạt động đang dùng không bị tự thoát (Live, nháp, kéo thả, quyền): `h-logic`
