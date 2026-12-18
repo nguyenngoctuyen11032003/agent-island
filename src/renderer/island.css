@@ -154,6 +154,11 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; background: 
 .stage[data-align="end"] { justify-content: flex-end; }
 .island { background: var(--is-black); overflow: hidden; position: relative; box-shadow: 0 6px 24px var(--is-k45); }
 .content { position: absolute; inset: 0; }
+/* IslandFrame (A1-01): .island nay là cửa sổ nền .iv-clip (được scale). Nền/bóng/bo góc do chính .island vẽ (kính, màu nghệ sĩ, bong bóng trong suốt), nên lớp nền đặc .iv-bg mặc định của khung tắt đi. */
+.island > .iv-bg { display: none; }
+/* Khung IslandFrame tự căn giữa (margin auto); căn lề start/end của Cài đặt vị trí đưa island sát mép tương ứng. */
+.stage[data-align="start"] .iv-frame { margin-inline: 0 auto; }
+.stage[data-align="end"] .iv-frame { margin-inline: auto 0; }
 .grow { flex: 1; min-width: 0; }
 .sub, .title, .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .title { font-weight: 600; }
@@ -928,7 +933,7 @@ svg { shape-rendering: geometricPrecision; }
 /* Đổi cỡ khung trợ lý mượt */
 .ai > :not(.ai-head) { transition: opacity .16s ease; }
 .ai.morph > :not(.ai-head) { opacity: 0; transition-duration: var(--ai-dur-instant); }
-/* A1-01: bỏ will-change width/height (không phải thuộc tính compositor, chỉ tốn bộ nhớ); khung đổi cỡ vẫn bằng spring width/height, nối IslandFrame (FLIP) hoãn vì rủi ro hồi quy. */
+/* A1-01: island đổi cỡ bằng IslandFrame (FLIP: chỉ transform/opacity), không còn animate width/height và không will-change width/height. */
 @media (prefers-reduced-motion: reduce) { .ai > :not(.ai-head) { transition: none; } }
 
 /* Khi đã có tin nhắn: khung tin nhắn giữ chiều cao cố định, nên island không co giãn theo từng dòng chữ mới */
@@ -998,7 +1003,7 @@ svg { shape-rendering: geometricPrecision; }
 
 /* ===== v7: rà soát độ chính xác bố cục và độ mượt ===== */
 /* Nội dung thông báo / khung bung có bề rộng cố định (App.tsx đặt width + margin-left âm): không dàn lại theo từng khung hình. */
-.island:not(.pill) > .content { will-change: opacity; }
+.island:not(.pill) .content { will-change: opacity; }
 
 /* Dock: đủ 13 nút (11 tab + Cài đặt + Ghim) vẫn nằm gọn trong 460 px. Trước đây nút có padding mặc định của trình duyệt
    nên không co dưới 30 px, hàng nút tràn ra và nút Ghim bị cắt mất. Nút giữ hình tròn khi co (aspect-ratio). */

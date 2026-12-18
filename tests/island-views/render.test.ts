@@ -42,12 +42,12 @@ describe("IslandFrame (render tĩnh)", () => {
     const flat = renderToStaticMarkup(h(IslandFrame, { view: "expanded", size: viewSize("expanded"), flatTop: true, reduced: false }));
     expect(flat).toContain("border-radius:0px 0px 32px 32px / 0px 0px 32px 32px");
   });
-  it("clipClassName gắn lên cửa sổ nền (không phải khung), bỏ qua ở bong bóng", () => {
+  it("clipClassName gắn lên cửa sổ nền (không phải khung), kể cả ở bong bóng", () => {
     const pill = renderToStaticMarkup(h(IslandFrame, { view: "pill", size: viewSize("pill"), reduced: false, clipClassName: "island pill" }));
     expect(pill).toContain('class="iv-clip island pill"');
     expect(pill).toMatch(/class="iv-frame"/);
     const b = renderToStaticMarkup(h(IslandFrame, { view: "bubbles", size: viewSize("bubbles"), reduced: false, clipClassName: "island pill" }));
-    expect(b).toContain('class="iv-clip"');
+    expect(b).toContain('class="iv-clip island pill"');
   });
   it("giảm chuyển động: thuộc tính data-motion=reduced; mặc định full", () => {
     const size = viewSize("pill");
