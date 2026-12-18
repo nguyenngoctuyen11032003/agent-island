@@ -63,3 +63,29 @@ export function useNow(active: boolean): number {
   }, [active]);
   return now;
 }
+
+/**
+ * Đồng hồ dùng chung (một setVisibleInterval 1 giây cho mọi người nghe, tắt khi hết người nghe hoặc trang ẩn).
+ * `stepMs` > 1000 thì hook chỉ báo đổi (và chỉ render lại) khi đã qua đủ bước: tab không hiển thị giây không phải thức mỗi giây.
+ */
+let clockNow = Date.now();
+let clockStop: (() => void) | null = null;
+const clockSubs = new Set<() => void>();
+function subscribeClock(l: () => void) {
+  clockSubs.add(l);
+  if (!clockStop) {
+    clockNow = Date.now();
+    clockStop = setVisibleInterval(() => { clockNow = Date.now(); for (const f of Array.from(clockSubs)) f(); }, 1000);
+  }
+  return () => { clockSubs.delete(l); if (!clockSubs.size) { clockStop?.(); clockStop = null; } };
+}
+const noopSubscribe = () => () => undefined;
+export function useClock(stepMs = 1000, active = true): number {
+  const last = useRef<number>(0);
+  if (last.current === 0) last.current = Date.now();
+  const get = useCallback(() => {
+    if (clockNow - last.current >= stepMs) last.current = clockNow;
+    return last.current;
+  }, [stepMs]);
+  return useSyncExternalStore(active ? subscribeClock : noopSubscribe, get, get);
+}

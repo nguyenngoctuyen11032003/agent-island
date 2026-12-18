@@ -14,6 +14,7 @@ import { orderTabs, tabVisible } from "../core/prefs";
 import { ProfileBadge } from "./profiles/ProfileBadge";
 import { ProfilePopover } from "./profiles/ProfilePopover";
 import { AftercareSection } from "./profiles/AftercareCards";
+import { Tick, needsSeconds, SEC_STEP, MIN_STEP } from "./Tick";
 
 // Tab nặng nạp theo nhu cầu (A8-10): khởi động island không phải biên dịch Trợ lý/Tác tử/Công cụ/Kệ khi chưa mở.
 const loaders = {
@@ -40,8 +41,8 @@ const TITLE: Record<CoreView, Key> = { home: "home", assistant: "assistant", age
 
 interface DockBtn { id: View; icon: IslandTabDef["icon"]; label: Key; badge?: number; show: boolean }
 
-export function Expanded({ snap, now, pinned, view, setView, focusSignal, autoListen, onHeight, onPin, toast, setToast }: {
-  snap: Snapshot; now: number; pinned: boolean; view: View; setView(v: View): void; focusSignal: number; autoListen: number;
+export function Expanded({ snap, pinned, view, setView, focusSignal, autoListen, onHeight, onPin, toast, setToast }: {
+  snap: Snapshot; pinned: boolean; view: View; setView(v: View): void; focusSignal: number; autoListen: number;
   onHeight(h: number): void; onPin(): void; toast: string | null; setToast(m: string | null): void;
 }) {
   const t = useT();
@@ -81,15 +82,17 @@ export function Expanded({ snap, now, pinned, view, setView, focusSignal, autoLi
     els[j]?.focus();
   };
 
+  // `now` không còn đi qua Expanded: mỗi tab có dùng giờ tự bọc trong <Tick> (bước 1 s chỉ khi có số đếm giây, ngược lại 1 phút).
+  const sec = needsSeconds(snap) ? SEC_STEP : MIN_STEP;
   const body = () => {
-    if (ext) return <FeatureBoundary key={ext.id} id={ext.id}><ext.Component snap={snap} now={now} setToast={setToast} focusSignal={focusSignal} /></FeatureBoundary>;
+    if (ext) return <FeatureBoundary key={ext.id} id={ext.id}><Tick step={15_000}>{(now) => <ext.Component snap={snap} now={now} setToast={setToast} focusSignal={focusSignal} />}</Tick></FeatureBoundary>;
     switch (view) {
       case "assistant": return <AssistantTab snap={snap} focusSignal={focusSignal} autoListen={autoListen} setToast={setToast} />;
-      case "agents": return <AgentsTab snap={snap} now={now} setToast={setToast} detailId={detailId} setDetailId={setDetailId} />;
-      case "timer": case "notes": case "clip": return <ToolsTab snap={snap} now={now} only={view as "timer" | "notes" | "clip"} />;
+      case "agents": return <Tick step={sec}>{(now) => <AgentsTab snap={snap} now={now} setToast={setToast} detailId={detailId} setDetailId={setDetailId} />}</Tick>;
+      case "timer": case "notes": case "clip": return <Tick step={sec}>{(now) => <ToolsTab snap={snap} now={now} only={view as "timer" | "notes" | "clip"} />}</Tick>;
       case "shelf": return <ShelfTab items={snap.shelf} setToast={setToast} />;
       case "system": return <SystemTab s={snap.data.system as SystemState | undefined} />;
-      default: return <Home snap={snap} now={now} setToast={setToast} openView={(v, id) => { setView(v); setDetailId(id ?? null); }} />;
+      default: return <Tick step={sec}>{(now) => <Home snap={snap} now={now} setToast={setToast} openView={(v, id) => { setView(v); setDetailId(id ?? null); }} />}</Tick>;
     }
   };
 
@@ -103,7 +106,7 @@ export function Expanded({ snap, now, pinned, view, setView, focusSignal, autoLi
           {snap.settings.dnd && <span className="chip"><Icon name="moon" size={11} /> {t("dnd")}</span>}
         </header>
       )}
-      {profOpen && <ProfilePopover now={now} foregroundExe={fgExe} onClose={() => setProfOpen(false)} />}
+      {profOpen && <Tick step={sec}>{(now) => <ProfilePopover now={now} foregroundExe={fgExe} onClose={() => setProfOpen(false)} />}</Tick>}
       {view === "home" && snap.profile && <AftercareSection onOpenInbox={() => go("inbox")} />}
       <div className="scroll"><Suspense fallback={<TabSkeleton />}>{body()}</Suspense></div>
       {toast && <div className="toast" role="status">{toast}</div>}
