@@ -5,7 +5,12 @@ import { loadFeatures, type FeatureSettings } from "./settings-fragments";
 import { applyHotkeyDefaults, DEFAULT_HOTKEYS } from "../core/hotkey";
 import type { PowerMode } from "../core/power";
 
+/** Phiên bản lược đồ config.json. Tăng khi đổi cấu trúc cần chuyển đổi; thêm bước vào migrateConfigSchema. */
+export const CONFIG_SCHEMA_VERSION = 1;
+
 export interface Settings {
+  /** Phiên bản lược đồ config.json (A6-05). Config cũ không có trường này được coi là bản 0 rồi nâng lên. */
+  schemaVersion: number;
   port: number;
   sound: boolean;
   /** Giây trước khi tự thu lại (done / thông báo). */
@@ -106,6 +111,7 @@ export interface Settings {
 }
 
 export const DEFAULTS: Settings = {
+  schemaVersion: CONFIG_SCHEMA_VERSION,
   port: 47631,
   sound: true,
   collapseSec: 6,
@@ -210,6 +216,20 @@ export function sanitizeLoaded(j: Record<string, unknown>, defaults: object = DE
   return out;
 }
 
+/**
+ * Chuyển đổi lược đồ config theo `schemaVersion` (A6-05). Config cũ (không có trường/trường rác) = bản 0 → nâng lên bản hiện tại;
+ * bản mới hơn (do bản app mới ghi rồi người dùng hạ cấp) giữ nguyên số để không làm hỏng dữ liệu. Bước chuyển đổi tương lai thêm ở đây.
+ */
+export function migrateConfigSchema<T extends Record<string, unknown>>(j: T): T {
+  const o = j as Record<string, unknown>;
+  const v = o.schemaVersion;
+  const ver = typeof v === "number" && Number.isInteger(v) && v >= 0 ? v : 0;
+  if (ver > CONFIG_SCHEMA_VERSION) return j;
+  // (khi có bản 2: if (ver < 2) {...})
+  o.schemaVersion = CONFIG_SCHEMA_VERSION;
+  return j;
+}
+
 /** Config không đọc được thành JSON/đối tượng: đổi tên thành .corrupt (giữ để người dùng cứu dữ liệu) thay vì để lần lưu sau ghi đè mất. */
 function quarantineConfig(): void {
   try { renameSync(CONFIG_FILE, CONFIG_FILE + ".corrupt"); } catch { /* không đổi tên được: bỏ qua */ }
@@ -222,6 +242,7 @@ export function loadSettings(): Settings {
     const parsed: unknown = JSON.parse(text);
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("config không phải đối tượng");
     const j = sanitizeLoaded(parsed as Record<string, unknown>) as Record<string, unknown> & { modules?: Record<string, boolean>; features?: unknown };
+    migrateConfigSchema(j);
     // Một lần: bỏ các phím tắt mặc định cũ (không đụng phím người dùng tự đặt).
     migrateHotkeysReset1(j);
     // Một lần: điền bộ mặc định mới nếu người dùng chưa từng tự đặt phím nào (không ghi đè lựa chọn của họ).
