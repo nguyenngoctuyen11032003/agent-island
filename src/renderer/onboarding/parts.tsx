@@ -3,6 +3,7 @@ import { Button } from "../design";
 import { Icon } from "../icons";
 import type { CallState } from "./call";
 import type { StepCtx } from "./ctx";
+import type { TryOutcome } from "./onbApi";
 import type { OnbKey } from "./i18n";
 import { useCall } from "./useCall";
 
@@ -30,15 +31,21 @@ export function CallStatus({ state, okText }: { state: CallState<unknown>; okTex
   return null;
 }
 
-/** "Thử ngay": ba trạng thái (đang gửi / lỗi rõ ràng / đã gửi). `fn` ném lỗi khi thất bại. */
-export function TryButton({ ctx, fn, onOk, label, okText }: { ctx: StepCtx; fn: () => Promise<void>; onOk?: () => void; label?: string; okText?: string }) {
+/**
+ * "Thử ngay": ba trạng thái (đang gửi / lỗi rõ ràng / đã gửi). `fn` ném lỗi khi thất bại.
+ * Nếu `fn` trả `{ hiddenBy }` (island đang ẩn mục thử vì hồ sơ ngữ cảnh) thì nói đúng sự thật thay vì "Đã gửi" và KHÔNG tính là đã thử.
+ */
+export function TryButton({ ctx, fn, onOk, label, okText }: { ctx: StepCtx; fn: () => Promise<TryOutcome | void>; onOk?: () => void; label?: string; okText?: string }) {
   const { t } = ctx;
   const call = useCall(fn, { fallback: t("tryErr"), unavailable: t("tryUnavailable") });
-  const go = () => { void call.run().then((r) => { if (r.ok) onOk?.(); }); };
+  const go = () => { void call.run().then((r) => { if (r.ok && !r.value?.hiddenBy) onOk?.(); }); };
+  const hiddenBy = call.state.status === "ok" ? call.state.value?.hiddenBy : undefined;
   return (
     <div className="ob-try">
       <ActionButton state={call.state} onClick={go} busyLabel={t("trying")} icon="play">{label ?? t("tryNow")}</ActionButton>
-      <CallStatus state={call.state} okText={okText ?? t("tryOk")} />
+      {hiddenBy !== undefined
+        ? <p className="ob-msg ob-msg-warn" role="status"><Icon name="warn" size={14} /><span>{t("tryHidden", { profile: hiddenBy })}</span></p>
+        : <CallStatus state={call.state} okText={okText ?? t("tryOk")} />}
     </div>
   );
 }

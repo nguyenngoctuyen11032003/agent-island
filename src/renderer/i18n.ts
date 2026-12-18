@@ -1,5 +1,6 @@
 import { createContext, useContext } from "react";
 import { syncHtmlLang } from "./html-lang";
+import { overlayLookup } from "./i18n/locales";
 import assistant from "./i18n/assistant";
 import calendar from "./i18n/calendar";
 import codex from "./i18n/codex";
@@ -101,7 +102,10 @@ export type Key = keyof typeof CORE.vi | NsKey;
 export const LangContext = createContext<Lang>("vi");
 type Dict = Record<string, string | undefined>;
 /** Tra chuỗi: "ns.khoa" → namespace; khóa gốc → CORE. Thiếu bản dịch → tiếng Việt → chính khóa (không bao giờ undefined). */
-export const t = (lang: Lang, k: Key): string => {
+const isBaseLang = (l: string): l is Lang => l === "vi" || l === "en";
+export const t = (lang: Lang | (string & {}), k: Key): string => {
+  // Ngôn ngữ thêm bằng JSON (i18n/locales.ts): thiếu thì rơi về en rồi vi.
+  if (!isBaseLang(lang)) return overlayLookup(lang, k) ?? t("en", k);
   const dot = k.indexOf(".");
   if (dot > 0) {
     const ns = (NAMESPACES as Record<string, { vi: Dict; en: Dict }>)[k.slice(0, dot)];

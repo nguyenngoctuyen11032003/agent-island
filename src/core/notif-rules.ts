@@ -39,6 +39,8 @@ export function vipMatch(list: readonly string[], n: { app: string; title: strin
 
 /** Từ khóa mạnh (đã bỏ dấu): có ở gần một số 4–8 chữ số thì số đó là mã. */
 const STRONG = /(^|[^a-z0-9])(otp|passcode|verification|verify|xac thuc|xac minh|2fa|one[- ]time|security code|login code|sign-in code|ma xac nhan|ma dang nhap|ma bao mat|ma kich hoat|mat khau mot lan|code)($|[^a-z0-9])/g;
+/** Từ đứng ngay trước chữ "code" cho thấy đó KHÔNG phải mã xác thực ("zip code", "promo code", "error code"). */
+const NOT_CODE_KIND = /(^|[^a-z0-9])(zip|postal|post|area|country|dial|dialing|promo|promotion|promotional|discount|coupon|voucher|gift|referral|invite|error|status|exit|color|colour|product|source|tracking)\s*$/;
 /** "mã"/"pin" ngay trước số: "Mã: 4829", "Mã của bạn là 482913". */
 const WEAK_BEFORE = /(^|[^a-z0-9])(ma|pin)( so| cua ban| cua quy khach| la)*\s*[:=]?\s*$/;
 /** Ngay trước số mà là các từ này: không phải mã (số tài khoản, đơn hàng, điện thoại, phòng, phiên bản…). */
@@ -60,6 +62,8 @@ export function detectOtp(text: string): string | undefined {
   const strong: Array<[number, number]> = [];
   for (const m of s.matchAll(STRONG)) {
     const start = m.index + m[1]!.length;
+    // "zip code", "promo code", "error code"…: từ "code" ở đây chỉ loại mã khác, không phải mã xác thực.
+    if (m[2] === "code" && NOT_CODE_KIND.test(s.slice(Math.max(0, start - 20), start))) continue;
     strong.push([start, start + m[2]!.length]);
   }
   for (const m of s.matchAll(CANDIDATE)) {

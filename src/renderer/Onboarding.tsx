@@ -3,7 +3,7 @@ import { DEFAULT_UI_SETTINGS, type UiSettings } from "../core/m7-types";
 import { Button } from "./design";
 import type { OnbSettingsView, StepCtx } from "./onboarding/ctx";
 import { tr, type OnbKey } from "./onboarding/i18n";
-import { canBack, canSkip, finishPatch, initialState, isFirst, isLast, needsPresetApply, ONB_STEPS, progress, reduce, stepId, type OnbInit, type OnbStepId } from "./onboarding/model";
+import { canBack, canSkip, finishPatch, guessLanguage, initialState, isFirst, isLast, needsPresetApply, ONB_STEPS, progress, reduce, stepId, type OnbInit, type OnbStepId } from "./onboarding/model";
 import { createOnbApi, type OnbApi } from "./onboarding/onbApi";
 import { CallStatus, STEP_NAME_KEY } from "./onboarding/parts";
 import { StepConnect } from "./onboarding/StepConnect";
@@ -16,7 +16,7 @@ import "./onboarding/onboarding.css";
 
 /** Phần dữ liệu của Cài đặt mà onboarding dùng (tương thích kiểu `Data` trong Settings.tsx). */
 interface D {
-  settings: { language: "vi" | "en"; hotkey: string; modules: Record<string, boolean>; features?: Record<string, Record<string, unknown> | undefined> };
+  settings: { language: "vi" | "en"; hotkey: string; modules: Record<string, boolean>; features?: Record<string, Record<string, unknown> | undefined>; onboarded?: boolean; display?: "primary" | "cursor" | number };
   hooks: { installed: boolean; error?: string };
 }
 
@@ -27,12 +27,16 @@ function readView(d: D): OnbSettingsView {
   const nf = (s.features?.notifications ?? {}) as { mirrorWindows?: boolean };
   const raw = (s.features?.ui ?? {}) as Partial<UiSettings>;
   const ui: UiSettings = { ...DEFAULT_UI_SETTINGS, ...raw, hotzone: { ...DEFAULT_UI_SETTINGS.hotzone, ...(raw.hotzone ?? {}) } };
-  return { language: s.language, hotkey: s.hotkey ?? "", notifOn: s.modules.notifications === true && nf.mirrorWindows === true, claudeHookInstalled: d.hooks.installed, ui };
+  return { language: s.language, hotkey: s.hotkey ?? "", display: s.display ?? "primary", notifOn: s.modules.notifications === true && nf.mirrorWindows === true, claudeHookInstalled: d.hooks.installed, ui };
 }
 
-function initFrom(view: OnbSettingsView): OnbInit {
+/** Ngôn ngữ của hệ thống (navigator.languages): vi* → vi, còn lại en. */
+const systemLang = () => guessLanguage(typeof navigator !== "undefined" ? navigator.languages ?? [navigator.language] : []);
+
+function initFrom(view: OnbSettingsView, first: boolean): OnbInit {
   return {
-    lang: view.language,
+    // Lần đầu (chưa làm quen): đoán theo hệ thống (16.2 bước 1). Làm lại từ Cài đặt: giữ ngôn ngữ người dùng đã chọn.
+    lang: first ? systemLang() : view.language,
     delayMs: view.ui.hotzone.delayMs,
     sound: view.ui.urgentSound,
     scheme: view.ui.scheme,
@@ -50,12 +54,22 @@ const prefersLight = () => typeof window !== "undefined" && typeof window.matchM
 export function Onboarding({ d, reload, done, openSettings, api: apiProp }: { d: D; reload(): void; done(): void | Promise<void>; openSettings?: (page: string) => void; api?: OnbApi }) {
   const api = useMemo(() => apiProp ?? createOnbApi(), [apiProp]);
   const view = readView(d);
-  const [state, dispatch] = useReducer(reduce, view, (v) => initialState(initFrom(v)));
+  const [first] = useState(() => d.settings.onboarded !== true);
+  const [state, dispatch] = useReducer(reduce, view, (v) => initialState(initFrom(v, first)));
   const lang = state.lang;
   const t = useCallback((key: OnbKey, vars?: Record<string, string | number>) => tr(lang, key, vars), [lang]);
 
   const save = useCallback(async (patch: Record<string, unknown>) => { try { await api.setSettings(patch); } finally { reload(); } }, [api, reload]);
   const ctx: StepCtx = { lang, t, state, dispatch, api, view, save, reload, openSettings };
+
+  // Lần đầu mà ngôn ngữ đoán khác cài đặt: lưu ngay để giao diện cả app cùng ngôn ngữ (đổi được ở bước 1). Chỉ một lần.
+  const guessedSaved = useRef(false);
+  useEffect(() => {
+    if (!first || guessedSaved.current || state.lang === d.settings.language) return;
+    guessedSaved.current = true;
+    void api.setSettings({ language: state.lang, languageAuto: false }).then(reload, () => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const id: OnbStepId = stepId(state);
   const prog = progress(state);
@@ -74,7 +88,7 @@ export function Onboarding({ d, reload, done, openSettings, api: apiProp }: { d:
   }, [state.step]);
 
   // Áp preset khi rời bước "Bạn làm gì?" (chỉ khi đã chọn và khác lần đã áp dụng). Lỗi thì ở lại, nói rõ, cho thử lại hoặc bỏ qua.
-  const apply = useCall(async () => { await api.applyPreset(state.presets); dispatch({ type: "presetsApplied" }); }, { fallback: t("rApplyErr"), unavailable: t("tryUnavailable") });
+  const apply = useCall(async () => { await api.applyPreset(state.presets); dispatch({ type: "presetsApplied" }); reload(); }, { fallback: t("rApplyErr"), unavailable: t("tryUnavailable") });
   const goNext = useCallback(async () => {
     if (state.outcome) return;
     if (isLast(state)) { dispatch({ type: "finish" }); return; }

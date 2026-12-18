@@ -1,0 +1,25 @@
+{
+  "note": "Số chỗ còn xử lý phím Enter trong tệp .tsx mà không chặn bộ gõ (IME). CHỈ được giảm: dùng isRealKey (src/renderer/i18n/ime.ts) rồi cập nhật bảng này.",
+  "files": {
+    "src/renderer/AgentsTab.tsx": 2,
+    "src/renderer/assistant/ModelPicker.tsx": 1,
+    "src/renderer/ent/EntSettingsView.tsx": 1,
+    "src/renderer/focus/FocusView.tsx": 1,
+    "src/renderer/HotkeyInput.tsx": 1,
+    "src/renderer/la-int/ci/CiSettings.tsx": 1,
+    "src/renderer/launcher/LauncherParts.tsx": 1,
+    "src/renderer/launcher/LauncherSettings.tsx": 1,
+    "src/renderer/live/LiveSettings.tsx": 1,
+    "src/renderer/notes/NotesPanel.tsx": 1,
+    "src/renderer/notes/NotesSettings.tsx": 1,
+    "src/renderer/Notice.tsx": 2,
+    "src/renderer/perm/SafeListView.tsx": 1,
+    "src/renderer/Pill.tsx": 1,
+    "src/renderer/priv/WipeDialog.tsx": 1,
+    "src/renderer/profiles/settings/AppList.tsx": 1,
+    "src/renderer/quick/QuickSettings.tsx": 1,
+    "src/renderer/settings-tabs/assistant-core.tsx": 1,
+    "src/renderer/settings-ui.tsx": 2,
+    "src/renderer/ToolsTab.tsx": 1
+  }
+}
