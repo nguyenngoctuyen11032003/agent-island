@@ -1,4 +1,6 @@
 import { defineNs } from "../i18n/define";
+import { interp } from "../i18n/format";
+import { overlayLookup } from "../i18n/locales";
 
 /**
  * Chuỗi của onboarding (vi + en đầy đủ). Người tích hợp đăng ký namespace `onboarding` trong src/renderer/i18n.ts
@@ -199,7 +201,7 @@ const ns = defineNs({
     pGamerD: "PC performance, music, no interruptions.",
     pEntertainment: "Movies and music",
     pEntertainmentD: "Music and video card, quick controls.",
-    rCounts: "{m} features · {t} tabs",
+    rCounts: "{m, plural, one {# feature} other {# features}} · {t, plural, one {# tab} other {# tabs}}",
     rSelected: "{n} selected.",
     rNone: "No group selected: defaults stay as they are.",
     rLoading: "Loading presets",
@@ -305,10 +307,11 @@ export default ns;
 
 export type OnbKey = keyof typeof ns.vi;
 
-/** Tra chuỗi: thiếu bản dịch → tiếng Việt → chính khóa. `vars` thay {tên}. */
-export function tr(lang: "vi" | "en", key: OnbKey, vars?: Record<string, string | number>): string {
-  const dict = ns[lang] as Record<string, string>;
-  let s = dict[key] ?? (ns.vi as Record<string, string>)[key] ?? key;
-  if (vars) for (const [k, v] of Object.entries(vars)) s = s.split(`{${k}}`).join(String(v));
-  return s;
+/**
+ * Tra chuỗi: thiếu bản dịch → tiếng Việt → chính khóa. `vars` thay {tên} và khối số nhiều "{n, plural, one {…} other {…}}" (i18n/format.ts).
+ * Ngôn ngữ thêm bằng JSON (i18n/locales.ts) tra khóa phẳng "onboarding.<khóa>", thiếu thì rơi về en.
+ */
+export function tr(lang: "vi" | "en" | (string & {}), key: OnbKey, vars?: Record<string, string | number>): string {
+  const own = lang === "vi" ? ns.vi[key] : lang === "en" ? ns.en[key] : overlayLookup(lang, `onboarding.${key}`) ?? ns.en[key];
+  return interp(own ?? (ns.vi as Record<string, string>)[key] ?? key, vars, lang);
 }
