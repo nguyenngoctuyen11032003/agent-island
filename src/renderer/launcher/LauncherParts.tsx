@@ -114,7 +114,7 @@ export interface DraftCardProps {
   onConfirm(): void;
   onEdit(): void;
 }
-/** Giá trị trường nháp để HIỂN THỊ ("2026-05-13T15:00" → "15:00, 13/05/2026"); chuỗi gửi đi vẫn giữ nguyên ISO. */
+/** Giá trị trường nháp để HIỂN THỊ ("2026-05-13T15:00" thành "15:00, 13/05/2026"); chuỗi gửi đi vẫn giữ nguyên ISO. */
 export function fieldValue(key: string, v: string): string {
   const m = key === "start" ? /^(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2})/.exec(v) : null;
   return m ? `${m[4]}, ${m[3]}/${m[2]}/${m[1]}` : v;
