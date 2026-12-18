@@ -115,7 +115,8 @@ const JUNK_SENTENCE = new RegExp([
 ].join("|"), "i");
 
 export function cleanTranscript(raw: string): string {
-  const t = raw.replace(/\[[^\]]*\]|\([^)]*\)|♪+/g, " ").replace(/\s+/g, " ").trim();
+  // Whisper khi gặp tiếng ồn/đứt quãng hay lặp một từ vô hạn ("à à à à à…"): từ lặp ≥ 4 lần liên tiếp gộp lại một lần.
+  const t = raw.replace(/\[[^\]]*\]|\([^)]*\)|♪+/g, " ").replace(/\s+/g, " ").replace(/(^|\s)([\p{L}\p{M}]+)(?:[,.]?\s+\2(?![\p{L}\p{M}])){3,}/giu, "$1$2").trim();
   const sentences = t.match(/[^.!?。]+[.!?。]*/g) ?? [];
   const kept: string[] = [];
   for (const s0 of sentences) {

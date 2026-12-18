@@ -3,6 +3,7 @@ import { SpeechEndpointer } from "../core/endpoint";
 import { LevelGate } from "../core/voice-engine";
 import { PreRoll } from "../core/preroll";
 import { chime } from "./sound";
+import { orbAudio } from "./orbAudio";
 
 export type VoiceState = "idle" | "listening" | "transcribing";
 export interface MicPrefs { mic: string; noise: boolean }
@@ -54,7 +55,7 @@ export class MicSession {
   private subs = new Set<(d: Float32Array) => void>();
   private enders = new Set<() => void>();
   closed = false;
-  private constructor(private stream: MediaStream, private ctx: AudioContext, private src: MediaStreamAudioSourceNode, private proc: ScriptProcessorNode) {
+  private constructor(private stream: MediaStream, private ctx: AudioContext, private src: MediaStreamAudioSourceNode, private proc: ScriptProcessorNode, private an: AnalyserNode) {
     this.ring = new PreRoll(ctx.sampleRate, KEEP_MS);
   }
 
@@ -69,7 +70,12 @@ export class MicSession {
     try { stream = await navigator.mediaDevices.getUserMedia({ audio: await micConstraints(p) }); }
     catch (e) { proc.disconnect(); void ctx.close(); const n = (e as { name?: string })?.name; throw new Error(n === "NotFoundError" || n === "OverconstrainedError" ? "missing" : "denied"); }
     const src = ctx.createMediaStreamSource(stream);
-    const s = new MicSession(stream, ctx, src, proc);
+    // Bộ phân tích phổ trên CHÍNH luồng này (không mở mic thứ hai) để quả cầu trò chuyện chuyển động theo giọng thật.
+    const an = ctx.createAnalyser();
+    an.fftSize = 512; an.smoothingTimeConstant = 0.4;
+    src.connect(an);
+    orbAudio.setMic(an);
+    const s = new MicSession(stream, ctx, src, proc, an);
     proc.onaudioprocess = (e) => {
       const d = new Float32Array(e.inputBuffer.getChannelData(0));
       s.ring.push(d);
@@ -97,6 +103,7 @@ export class MicSession {
     this.subs.clear();
     const e = [...this.enders]; this.enders.clear();
     this.proc.onaudioprocess = null;
+    orbAudio.clearMic(this.an);
     this.proc.disconnect(); this.src.disconnect();
     this.stream.getTracks().forEach((t) => t.stop());
     void this.ctx.close();
