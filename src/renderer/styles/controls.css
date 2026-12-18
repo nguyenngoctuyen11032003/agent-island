@@ -89,6 +89,22 @@
 .ctl-skel i:last-child { width: 62%; }
 .ctl-tile.skel { background: color-mix(in srgb, var(--ai-fg) 5%, transparent); }
 
+/* ================= UX-B (ux-ctl): nhóm ô, ô hành động, độ sáng, micro ================= */
+.ctl-root { gap: var(--ai-sp-4); }
+.ctl-group { display: flex; flex-direction: column; gap: var(--ai-sp-2); min-width: 0; }
+.ctl-group > .ctl-sub { margin: 0 0 0 calc(var(--ai-sp-1) / 2); }
+/* số ô lẻ: ô cuối trải hết hàng, không để lỗ trống bên phải */
+.ctl-tiles > .ctl-tile:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.ctl-tile.skel { min-height: 56px; }
+/* ô hành động (chụp/quay): không có trạng thái bật, nhấn là mở công cụ */
+.ctl-tile.action .ctl-tile-ic { background: color-mix(in srgb, var(--accent, var(--ai-accent)) 22%, color-mix(in srgb, var(--ai-fg) 6%, transparent)); color: var(--ai-fg); }
+.ctl-tile.action.busy .ctl-tile-ic { opacity: .6; }
+.ctl-cap-hint { margin: 0; padding: 0 calc(var(--ai-sp-1) / 2); color: var(--ai-fg-muted); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); line-height: 1.35; }
+.ctl-mute.static { pointer-events: none; }
+.ctl-mic .ctl-row-txt { flex: 1; }
+.ctl-mic .ctl-mute { flex: none; }
+.ctl-sound { gap: var(--ai-sp-3); }
+
 /* ---- Tab Gương (MirrorTab) ---- */
 .mirror { display: flex; flex-direction: column; gap: var(--ai-sp-3); padding: calc(var(--ai-sp-1) / 2) calc(var(--ai-sp-1) / 2) var(--ai-sp-2); }
 .mirror-frame { position: relative; aspect-ratio: 16 / 9; border-radius: var(--ai-r-lg); overflow: hidden; background: var(--ai-bg); border: 1px solid color-mix(in srgb, var(--ai-fg) 8%, transparent); display: grid; place-items: center; }

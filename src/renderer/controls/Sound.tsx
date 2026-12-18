@@ -1,7 +1,8 @@
+import type React from "react";
 import type { AudioState, ControlsCommand } from "../../main/modules/controls-win/types";
 import { useT } from "../i18n";
 import { reasonKey } from "./format";
-import { SpeakerIcon, SpeakerMuteIcon } from "./icons";
+import { MicIcon, MicOffIcon, SpeakerIcon, SpeakerMuteIcon, SunIcon } from "./icons";
 import type { Overrides } from "./optimistic";
 import { view } from "./optimistic";
 import { LevelSlider } from "./Slider";
@@ -10,11 +11,13 @@ type Run = (cmd: ControlsCommand, key?: string, value?: unknown) => void;
 
 const speakerLevel = (v: number): 0 | 1 | 2 => (v === 0 ? 0 : v < 50 ? 1 : 2);
 
-export function SoundCard({ audio, ov, run, showApps }: { audio: AudioState; ov: Overrides; run: Run; showApps: boolean }) {
+/** Thẻ "Màn hình & âm thanh": `lead` (độ sáng, nếu máy có) nằm trong CÙNG thẻ để các hàng thanh trượt thẳng hàng và không có hai thẻ đổ bóng chồng nhau. */
+export function SoundCard({ audio, ov, run, showApps, lead }: { audio: AudioState; ov: Overrides; run: Run; showApps: boolean; lead?: React.ReactNode }) {
   const t = useT();
   if (audio.status !== "ok" || !audio.master) {
     return (
       <section className="card ctl-sound" aria-label={t("controls.sound")}>
+        {lead}
         <div className="card-head"><span>{t("controls.sound")}</span></div>
         {audio.status === "loading"
           ? <div className="ctl-skel" role="status" aria-busy="true" aria-label={t("controls.loading")}><i /><i /></div>
@@ -27,7 +30,7 @@ export function SoundCard({ audio, ov, run, showApps }: { audio: AudioState; ov:
   const current = view(audio.outputs.find((o) => o.isDefault)?.id ?? "", ov, "out");
   return (
     <section className="card ctl-sound" aria-label={t("controls.sound")}>
-      <div className="card-head"><span>{t("controls.sound")}</span></div>
+      {lead}
       <div className="ctl-master">
         <button type="button" className={`ctl-mute ${muted ? "on" : ""}`} aria-pressed={muted} title={`${muted ? t("controls.unmute") : t("controls.mute")} (M)`} aria-label={t("controls.mute")}
           onClick={() => run({ type: "mute", muted: !muted }, "mute", !muted)}>
@@ -35,6 +38,7 @@ export function SoundCard({ audio, ov, run, showApps }: { audio: AudioState; ov:
         </button>
         <LevelSlider value={level} muted={muted} label={t("controls.volume")} onSend={(v) => run({ type: "volume", level: v }, "vol", v)} />
       </div>
+      {audio.mic && <MicRow muted={view(audio.mic.muted, ov, "mic")} run={run} />}
       {audio.outputs.length > 1 && (
         <div className="ctl-outputs" role="radiogroup" aria-label={t("controls.output")}>
           {audio.outputs.map((o) => (
@@ -73,5 +77,32 @@ export function SoundCard({ audio, ov, run, showApps }: { audio: AudioState; ov:
         </div>
       )}
     </section>
+  );
+}
+
+/** Micro mặc định của hệ thống: nút tắt/bật tiếng (đọc lại từ Core Audio mỗi giây cùng âm lượng). */
+function MicRow({ muted, run }: { muted: boolean; run: Run }) {
+  const t = useT();
+  const label = muted ? t("controls.micUnmute") : t("controls.micMute");
+  return (
+    <div className="ctl-master ctl-mic">
+      <button type="button" className={`ctl-mute ${muted ? "on" : ""}`} aria-pressed={muted} title={`${label} (C)`} aria-label={t("controls.micMute")}
+        onClick={() => run({ type: "mic-mute", muted: !muted }, "mic", !muted)}>
+        {muted ? <MicOffIcon /> : <MicIcon />}
+      </button>
+      <span className="ctl-row-txt"><b>{t("controls.mic")}</b><small>{muted ? t("controls.micMuted") : t("controls.micOn")}</small></span>
+    </div>
+  );
+}
+
+/** Độ sáng màn hình trong của laptop (WMI). Chỉ vẽ khi máy có; kéo thanh trượt có điều tiết như âm lượng. */
+export function BrightnessRow({ value, ov, run }: { value: number; ov: Overrides; run: Run }) {
+  const t = useT();
+  const level = view(value, ov, "bright");
+  return (
+    <div className="ctl-master ctl-bright">
+      <span className="ctl-mute static" aria-hidden="true"><SunIcon /></span>
+      <LevelSlider value={level} label={t("controls.brightness")} onSend={(v) => run({ type: "brightness", level: v }, "bright", v)} />
+    </div>
   );
 }

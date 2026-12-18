@@ -20,9 +20,26 @@ export function reasonOf(code: unknown): UnavailableReason {
   if (c === "no-radio") return "no-radio";
   if (c === "no-output") return "no-output";
   if (c === "mute-unsupported") return "unsupported";
+  if (c === "no-mic") return "no-mic";
+  if (c === "no-display") return "no-display";
+  if (c === "capture-timeout") return "timeout";
+  if (c === "capture-unsupported") return "unsupported";
+  if (c.startsWith("hotspot:")) return hotspotReason(c) ?? "error";
   return "error";
 }
 
 export function radioOf(v: unknown): "on" | "off" | "disabled" | "unknown" {
   return v === "On" ? "on" : v === "Off" ? "off" : v === "Disabled" ? "disabled" : "unknown";
+}
+
+/** Mã lỗi `hotspot:<Status>` của worker → lý do. */
+function hotspotReason(code: string): UnavailableReason | null {
+  if (!code.startsWith("hotspot:")) return null;
+  const s = code.slice(8);
+  if (s === "NoInternet" || s === "NetworkLimitedConnectivity") return "no-internet";
+  if (s === "OperationInProgress") return "busy";
+  if (s === "WiFiDeviceOff" || s === "BluetoothDeviceOff" || s === "MobileBroadbandDeviceOff") return "no-radio";
+  if (s === "DisabledByGroupPolicy") return "policy";
+  if (s.startsWith("Disabled")) return "unsupported";
+  return "error";
 }
