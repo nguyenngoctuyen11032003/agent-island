@@ -72,8 +72,8 @@ describe("ci.yml", () => {
     expect(supply).toMatch(/actions\/upload-artifact@/);
     expect(supply).toMatch(/\.cdx\.json/);
   });
-  it("audit làm đỏ khi có lỗ hổng nhưng lỗi hạ tầng không làm đỏ: có chế độ báo cáo riêng cho Electron", () => {
-    expect(supply).toMatch(/--only electron --level high --report/);
+  it("audit làm đỏ khi có lỗ hổng nhưng lỗi hạ tầng không làm đỏ: Electron có bước audit riêng là cổng chặn (đã nâng 45)", () => {
+    expect(supply).toMatch(/--only electron --level high(?! --report)/);
     expect(supply).not.toMatch(/continue-on-error:\s*true[\s\S]{0,40}audit-gate\.mjs --omit/);
   });
   it("quyền tối thiểu: chỉ contents: read", () => {

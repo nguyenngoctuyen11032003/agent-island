@@ -29,3 +29,6 @@ Chromium mới làm khác nhau hiển thị chữ/gradient nên cả 124 ảnh c
 ## Việc còn tồn
 1. `safeStorage` → `isAsyncEncryptionAvailable/encryptStringAsync/decryptStringAsync` trước Electron 46 (Dependabot sẽ đề xuất 46; dữ liệu cũ vẫn giải mã được bằng `decryptStringAsync`). Giao diện `SecretBox` hiện đồng bộ nên cần đổi nhiều nơi.
 2. Không có kiểm thử bằng người trên bản cài thật (NSIS) với Electron 45.
+
+## Cập nhật: độ ổn định của công cụ hồi quy hình ảnh (`scripts/visual/run.mjs`)
+Sau khi nâng, ảnh island lệch ngẫu nhiên giữa các lần chạy (vệt sáng góc trên). Nguyên nhân tìm được: chế độ tiết kiệm `.eco` bật theo **nguồn điện của máy** (pin/cắm sạc) và đổi độ sáng lớp ánh sáng nền kính (`opacity .4` so với `.6`). Đã cố định `opacity` đó trong CSS chụp ảnh, đưa con trỏ thật về góc màn hình trước khi chụp, và thay cú bấm giả lập bằng rê chuột + bấm nút Ghim (xem trên). Kết quả: sinh lại 124 ảnh chuẩn rồi chạy lại ngay → **124/124 đạt**.
