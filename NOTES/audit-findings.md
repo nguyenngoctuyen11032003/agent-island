@@ -159,3 +159,5 @@ Kiểm chứng: `npm run typecheck` sạch; `npx vitest run` toàn bộ: 448 fil
 Bỏ có chủ đích: A7-02 (STATE_COLOR giữ hex vì test tương phản tính trực tiếp), A7-16 (đã có ::after 44px).
 Kiểm chứng sau merge: typecheck sạch; vitest toàn bộ 459 file đạt, 2 bỏ qua; build thành công.
 Perf sau P1+P2: RAM 200,5 MB (trước 211,6), CPU 0,08 % (trước 0,16), 5 tiến trình — vẫn vượt ngân sách RAM và số tiến trình; đang điều tra.
+
+Đợt polish-3 (bổ sung): A2-01 xong (guardIpcMain bọc toàn bộ ipcMain từ PR #108, có test), A6-05 (schemaVersion + migrateConfigSchema), A6-08 (UI báo `revokeSave`), A4-05/A3-08/E2E-05 (chữ theo ngôn ngữ), E2E-02/03/04, A6-12, A5-08/09/10. Chưa làm: A6-13/14/16, A1-01, A7-01.

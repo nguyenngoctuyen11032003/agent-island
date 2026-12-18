@@ -16,7 +16,7 @@ export default defineNs({
     toBottom: "Xuống cuối", thinkingNow: "Đang suy nghĩ…", thoughts: "Quá trình suy nghĩ", stopped: "Đã dừng", answeredBy: "Trả lời bởi {m}",
     tokens: "{n} token", cost: "≈ ${c}", waitingFirst: "Đang chờ câu trả lời",
     // thẻ hành động
-    proposed: "Đề xuất", confirm: "Xác nhận", skip: "Bỏ qua", pending: "Chờ bạn xác nhận", done: "Đã thực hiện", dismissed: "Đã bỏ qua", failed: "Không thực hiện được",
+    proposed: "Đề xuất", confirm: "Xác nhận", skip: "Bỏ qua", pending: "Chờ bạn xác nhận", done: "Đã thực hiện", dismissed: "Đã bỏ qua", failed: "Không thực hiện được", retry: "Thử lại",
     // giọng nói
     listening: "Đang nghe…", transcribing: "Đang chép lời…", thinking: "Đang suy nghĩ…", speaking: "Đang nói… cứ nói để chen ngang", speakingTap: "Đang nói… chạm để ngắt", waiting: "Chạm để nói",
     end: "Kết thúc", idleStop: "Đã tắt nói trực tiếp vì lâu không nghe thấy gì.",
@@ -69,7 +69,7 @@ export default defineNs({
     copy: "Copy", copied: "Copied", regenerate: "Regenerate", edit: "Edit", editing: "Editing your last message: send to run it again", cancel: "Cancel",
     toBottom: "Jump to latest", thinkingNow: "Thinking…", thoughts: "Thought process", stopped: "Stopped", answeredBy: "Answered by {m}",
     tokens: "{n} tokens", cost: "≈ ${c}", waitingFirst: "Waiting for the reply",
-    proposed: "Proposed", confirm: "Confirm", skip: "Skip", pending: "Waiting for you", done: "Done", dismissed: "Skipped", failed: "Could not run",
+    proposed: "Proposed", confirm: "Confirm", skip: "Skip", pending: "Waiting for you", done: "Done", dismissed: "Skipped", failed: "Could not run", retry: "Retry",
     listening: "Listening…", transcribing: "Transcribing…", thinking: "Thinking…", speaking: "Speaking… just talk to interrupt", speakingTap: "Speaking… tap to interrupt", waiting: "Tap to talk",
     end: "End", idleStop: "Live mode stopped after a long silence.",
     noTts: "No voice installed for this language: replies appear as text.", getVoice: "Get a voice", voiceDone: "Done.", voiceSkipped: "Skipped.", tapAgent: "Agent tasks need a tap on Confirm.", sayConfirm: "Say “yes” or “no”, or tap:",
