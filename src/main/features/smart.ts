@@ -15,6 +15,7 @@ import smartFragment from "../settings-fragments/smart";
 import { createCaptureKeys } from "../smart/capture-keys";
 import { listCaptureProcesses } from "../smart/process-list";
 import { createSmartService, parseSmartInput, type SmartDeps } from "../smart/service";
+import { captureGuardActive, onCaptureGuardChange } from "./controls";
 
 /**
  * Feature "smart" (ux-smart-core): Island thông minh. Kênh (hợp đồng với ux-smart-ui, giữ ổn định):
@@ -95,10 +96,11 @@ export function register(ctx: FeatureContext): void {
   function reassert(): void {
     const w = island();
     if (!w) return;
-    const on = smartProtect || appCtx.settings.hideFromCapture === true;
+    const on = smartProtect || captureGuardActive() || appCtx.settings.hideFromCapture === true;
     try { w.setContentProtection(on); } catch (e) { ctx.log(`setContentProtection lỗi: ${(e as Error).message}`); }
   }
 
+  onCaptureGuardChange(reassert);
   svc = createSmartService(deps);
   const sync = () => {
     if (settings().enabled) { if (!started) { started = true; svc!.start(); } else svc!.refresh(); }

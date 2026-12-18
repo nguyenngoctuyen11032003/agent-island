@@ -44,6 +44,9 @@ let guardedWindow: BrowserWindow | null = null;
 /** Có phiên chụp/quay do ô Điều khiển nhanh mở đang giữ island ẩn khỏi ảnh? (cho ux-smart-core: nên HOẶC với quy tắc của mình). */
 export function captureGuardActive(): boolean { return guardedProtected; }
 let guardedProtected = false;
+/** Bên khác (Island thông minh) đăng ký để gộp lại bảo vệ chụp sau khi guard đổi trạng thái, tránh hai bên ghi đè nhau. */
+const guardListeners = new Set<() => void>();
+export function onCaptureGuardChange(fn: () => void): void { guardListeners.add(fn); }
 
 function makeCaptureGuard(ctx: FeatureContext): CaptureGuard {
   const guard = createCaptureGuard({
@@ -53,6 +56,7 @@ function makeCaptureGuard(ctx: FeatureContext): CaptureGuard {
       // Trả về giá trị của người dùng khi xong; đang giữ thì luôn bật.
       if (w && !w.isDestroyed()) w.setContentProtection(on || ctx.settings().hideFromCapture === true);
       if (!on) guardedWindow = null;
+      for (const fn of guardListeners) { try { fn(); } catch { /* bên nghe lỗi không được làm hỏng guard */ } }
     },
     poll: async () => controlsService()?.captureActive() ?? null,
   });
