@@ -9,6 +9,7 @@ import { AssistantCore } from "../../src/renderer/settings-tabs/assistant-core";
 import type { SettingsCtx } from "../../src/renderer/settings-tabs/ctx";
 import { HookClaude } from "../../src/renderer/settings-tabs/hook-claude";
 import { sec } from "../../src/renderer/settings-tabs/sec";
+import { PAGE_IDS } from "../../src/renderer/priv/model";
 import { VoiceCore } from "../../src/renderer/settings-tabs/voice-core";
 import { Group, Row } from "../../src/renderer/settings-ui";
 
@@ -45,6 +46,16 @@ describe("alias trang đã gộp", () => {
     expect(st("vi", "page.assistant")).toBe("Trợ lý AI");
     for (const id of PAGE_ORDER) expect(PAGE_ALIAS[id], id).toBeUndefined();
     expect(groupOf("assistant")).toBe("agent");
+  });
+});
+
+describe("nơi gọi cũ vẫn tới được trang", () => {
+  it("mọi trang Trung tâm riêng tư trỏ tới (gồm voice, agents) đều resolve được", () => {
+    for (const id of PAGE_IDS) expect(resolveRoute(id, NAV_IDS), id).not.toBeNull();
+  });
+  it("LiveView/AssistantView vẫn dùng #voice / #assistant", () => {
+    expect(resolveRoute("#voice", NAV_IDS)?.page).toBe("assistant");
+    expect(resolveRoute("#assistant", NAV_IDS)?.page).toBe("assistant");
   });
 });
 

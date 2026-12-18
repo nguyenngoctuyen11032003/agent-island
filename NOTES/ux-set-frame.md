@@ -58,6 +58,17 @@ Tab `codex` (id cũ): `PAGE_ALIAS.codex → agents`; không còn là trang ở t
 - Thanh nhảy trong trang (tự dựng từ mốc `sec`).
 - Test: `tests/settings-ui/frame.test.ts` mới (alias, SECTION_OF_PAGE, nhãn module, khối lõi tìm được hàng, neo xuyên khối); sửa `i18n.test.ts`, `static.test.ts`; `tests/a11y/baseline.json` hạ (đã sinh lại, chỉ giảm).
 
+## ĐÃ CHẠY THẬT
+- ✅ `npm run typecheck`; vitest các vùng settings-ui, a11y, design-gates, rails, integrate, priv, cfg, codex, agentx, assistant-ui, perm-rules, adapters, pair-ui: 93 tệp / 1764 test đạt.
+- ✅ Chạy app cô lập (CDP, dữ liệu tạm): thanh bên còn 21 trang, nhóm "AI & Agent" = Trợ lý AI + Agent; `app:settings` với `#voice` mở Trợ lý AI và cuộn tới mốc `voice`, `#codex` mở Agent, `#assistant`/`#agents` đúng trang; tìm "chen ngang" ra hàng "Nói chen ngang" (Trợ lý AI › Giọng đọc tiếng Việt). Ảnh `settings-14` (Trợ lý AI) và `settings-15` (Agent) xem bằng mắt: không vỡ bố cục.
+- ⚠️ Thanh nhảy chưa kiểm bằng mắt vì trang Agent chưa có mốc `sec()` (chờ ux-set-agent); logic đọc DOM đã chạy nhưng ẩn khi < 2 mốc.
+- ⚠️ Chưa chụp lại ảnh chuẩn (theo yêu cầu).
+
+## GIỚI HẠN
+- Nút "Đặt lại mục này" của trang `notify` chỉ đặt lại mục `notifications` (âm báo, tự thu, peeks); nhóm "Tập trung & ghi chú" cùng trang thuộc mục `timer` nên không bị đặt lại (cần đổi cách chia mục trong settings-export nếu muốn khớp 100%).
+- `staleSec` ("Coi là im lặng sau") và "Âm báo khi agent cần bạn" vẫn ở trang Thông báo: chuyển sang Agent › Chung là việc của ux-set-agent (hàng này nằm trong Settings.tsx; nếu họ cần thì báo ux-set-frame gỡ khỏi trang Thông báo, hoặc cung cấp `AgentGeneral(ctx)` khối thuần).
+- `priv/model.ts` / `core/priv-connections.ts` không phải sửa: `voice`/`agents` vẫn resolve qua alias (có test).
+
 ## YÊU CẦU CHO NGƯỜI TÍCH HỢP
 - Ảnh chuẩn `docs/visual-baseline`: thanh bên bớt 2 trang (voice, codex) nên chỉ số `settings-NN` lệch từ trang 14; chạy `npm run visual:update` sau khi gộp cả 3 nhánh và cập nhật manifest/hash (`tests/design-gates/frame-stats.test.ts` cố định id ảnh). Mình KHÔNG chụp lại.
 - ux-set-visual: thanh nhảy dùng lớp `seg jump-bar` (đã có kiểu `.seg`; hiện chỉ gắn `flex-wrap: wrap` nội tuyến). Nếu muốn dính/đệm riêng thêm quy tắc `.jump-bar` trong settings.css.

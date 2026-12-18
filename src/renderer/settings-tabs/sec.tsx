@@ -15,7 +15,8 @@ export function scrollToSec(pane: HTMLElement, id: string, smooth = true): boole
   const el = pane.querySelector<HTMLElement>(`[data-sec="${CSS.escape(id)}"]`);
   if (!el) return false;
   const top = pane.querySelector<HTMLElement>(".pane-top")?.getBoundingClientRect().height ?? 0;
-  const dy = el.getBoundingClientRect().top - pane.getBoundingClientRect().top - top;
+  const gap = parseFloat(getComputedStyle(document.documentElement).fontSize) / 2; // nửa rem: tiêu đề Group không dính sát thanh trên
+  const dy = el.getBoundingClientRect().top - pane.getBoundingClientRect().top - top - gap;
   const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
   pane.scrollTo({ top: pane.scrollTop + dy, behavior: smooth && !reduced ? "smooth" : "auto" });
   return true;
