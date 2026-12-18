@@ -48,6 +48,23 @@ export function bandsFromLevel(level: number, out: Bands = { level: 0, low: 0, m
   return out;
 }
 
+/**
+ * Cổng ồn nền thích nghi cho từng kênh: nền = giá trị nhỏ nhất gần đây (tụt nhanh, nhích lên chậm ~8 s) nên tiếng quạt/hiss của mic
+ * không làm quả cầu rung khi im lặng, còn giọng nói vẫn nổi lên đủ biên độ. Trả giá trị đã trừ nền và giãn lại về 0..1.
+ */
+export class NoiseFloor {
+  private f: Float32Array;
+  constructor(n: number, private rise = 0.12, private margin = 0.03) { this.f = new Float32Array(n).fill(-1); }
+  gate(i: number, v: number, dt: number): number {
+    let f = this.f[i]!;
+    if (f < 0) f = v; // mẫu đầu tiên làm nền ban đầu
+    this.f[i] = v < f ? v : f + (v - f) * Math.min(1, this.rise * dt);
+    const base = this.f[i]! + this.margin;
+    return v <= base ? 0 : clamp01((v - base) / (1 - base));
+  }
+  floor(i: number) { return this.f[i]!; }
+}
+
 /** Làm mượt theo hằng thời gian: tăng nhanh (attack), giảm chậm (release). tau tính bằng giây. */
 export class Smoother {
   v = 0;

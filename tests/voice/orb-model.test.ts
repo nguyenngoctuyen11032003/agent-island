@@ -142,3 +142,28 @@ describe("OrbDynamics", () => {
     expect(orbModeOf("listening")).toBe("listening"); expect(orbModeOf("transcribing")).toBe("thinking"); expect(orbModeOf("waiting")).toBe("idle"); expect(orbModeOf("speaking", true)).toBe("error");
   });
 });
+
+import { NoiseFloor } from "../../src/core/orb-model";
+describe("NoiseFloor", () => {
+  it("tiếng ồn nền ổn định (0,35) -> 0 sau vài giây; giọng nói (0,8) vẫn nổi lên mạnh", () => {
+    const g = new NoiseFloor(1);
+    let v = 1;
+    for (let i = 0; i < 60 * 3; i++) v = g.gate(0, 0.35, 1 / 60);
+    expect(v).toBe(0);
+    const speech = g.gate(0, 0.8, 1 / 60);
+    expect(speech).toBeGreaterThan(0.55);
+  });
+  it("nền tụt nhanh khi phòng yên hơn", () => {
+    const g = new NoiseFloor(1);
+    for (let i = 0; i < 120; i++) g.gate(0, 0.5, 1 / 60);
+    g.gate(0, 0.1, 1 / 60);
+    expect(g.floor(0)).toBeCloseTo(0.1, 5);
+  });
+  it("nói liên tục 6 giây vẫn không bị nuốt (nền nhích lên chậm)", () => {
+    const g = new NoiseFloor(1);
+    for (let i = 0; i < 60; i++) g.gate(0, 0.1, 1 / 60);
+    let v = 0;
+    for (let i = 0; i < 360; i++) v = g.gate(0, 0.8, 1 / 60);
+    expect(v).toBeGreaterThan(0.1);
+  });
+});

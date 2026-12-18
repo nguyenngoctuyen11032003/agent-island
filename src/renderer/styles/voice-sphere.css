@@ -1,0 +1,16 @@
+/* CSS "voice-sphere" — vỏ của quả cầu trò chuyện (VoiceSphere.tsx; toàn bộ hình vẽ nằm trong canvas, orb-draw.ts).
+   Chỉ định kích thước CỐ ĐỊNH theo ngữ cảnh (không animate width/height → không bố cục lại khi đang chuyển động). Màu qua token. */
+.aix-sphere { position: relative; flex: none; width: 112px; height: 112px; margin: var(--ai-sp-2) 0 var(--ai-sp-1); padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; contain: layout paint size; -webkit-tap-highlight-color: transparent; }
+.aix-sphere::after { content: ""; position: absolute; inset: 4px; border-radius: 50%; } /* vùng bấm ≥ 44 px ngay cả khi thu nhỏ */
+.aix-sphere-cv { display: block; width: 100%; height: 100%; pointer-events: none; }
+.aix-sphere:focus-visible { outline: 2px solid var(--ai-focus); outline-offset: -6px; }
+.aix-sphere:active .aix-sphere-cv { transform: scale(.97); }
+.aix-sphere-cv { transition: transform var(--ai-dur-fast) var(--ai-ease-out); }
+.aix-live:not(.has-feed) .aix-sphere { width: 188px; height: 188px; margin: var(--ai-sp-3) 0 0; }
+.aix-wide .aix-sphere { width: 136px; height: 136px; }
+.aix-wide .aix-live:not(.has-feed) .aix-sphere { width: 248px; height: 248px; }
+.aix-sphere.failed { cursor: default; }
+
+@media (prefers-reduced-motion: reduce) { .aix-sphere-cv { transition: none; } .aix-sphere:active .aix-sphere-cv { transform: none; } }
+:is(.stage.rm, html[data-motion="reduced"]) .aix-sphere-cv { transition: none; }
+:is(.stage.rm, html[data-motion="reduced"]) .aix-sphere:active .aix-sphere-cv { transform: none; }

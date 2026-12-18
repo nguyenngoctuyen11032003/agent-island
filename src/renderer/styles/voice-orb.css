@@ -40,11 +40,8 @@
 .aix .ai-tool.live .aix-vo > i { transition: transform var(--ai-dur-fast) var(--ai-ease-out); }
 .aix .ai-tool.live:hover .aix-vo[data-state="idle"] > i, .aix .ai-tool.live:focus-visible .aix-vo[data-state="idle"] > i { transform: scaleY(min(1, calc(var(--b) + .18))); }
 
-/* lớn: nằm giữa quả cầu của màn trò chuyện */
-.aix-orb-vo { position: absolute; left: 28%; right: 28%; top: 28%; bottom: 28%; display: flex; align-items: center; justify-content: center; pointer-events: none; color: var(--ai-fg-on-deny); z-index: 1; }
-.aix-vo-lg { width: 100%; height: 100%; gap: 8%; }
-.aix-vo-lg > i { width: max(2.5px, 11%); }
-.aix-vo-lg[data-state="listening"]::before { display: none; }
+/* cùng ngôn ngữ thiết kế với quả cầu trò chuyện: thanh chuyển màu cực quang (lam ngọc → tím → hồng) thay vì một màu */
+.aix .ai-tool.live .aix-vo > i { background-image: linear-gradient(to bottom, var(--ai-hue-cyan), var(--ai-hue-violet) 62%, var(--ai-hue-pink)); }
 
 /* giảm chuyển động: giữ trạng thái phân biệt được bằng hình dạng, không animation */
 @media (prefers-reduced-motion: reduce) {

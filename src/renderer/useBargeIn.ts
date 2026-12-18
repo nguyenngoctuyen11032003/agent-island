@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { BargeDetector } from "../core/barge";
+import { orbAudio } from "./orbAudio";
 
 /** Khi `active` (trợ lý đang nói/đang trả lời): mở mic để nghe xem bạn có nói chen không. Phát hiện thì gọi `onBarge` và đóng mic ngay. */
 export function useBargeIn(active: boolean, onBarge: () => void) {
@@ -27,7 +28,8 @@ export function useBargeIn(active: boolean, onBarge: () => void) {
         let sum = 0;
         for (let i = 0; i < buf.length; i++) sum += buf[i]! * buf[i]!;
         const now = performance.now();
-        const hit = det.push(Math.sqrt(sum / buf.length), now - last);
+        // Giọng Piper đo được mức loa ở đầu ra → ngưỡng nói chen theo kịp loa to/nhỏ đột ngột; giọng hệ điều hành thì dùng đường cũ.
+        const hit = det.push(Math.sqrt(sum / buf.length), now - last, orbAudio.ttsRms());
         last = now;
         if (hit && !stopped) { cleanup(); cb.current(); }
       }, 50);
