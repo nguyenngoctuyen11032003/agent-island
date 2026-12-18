@@ -23,6 +23,27 @@ Ngày: 2026-12-18. Nhánh `feat/g12-integration` (gộp `g12-pkg`, `g12-install`
 | Soak sau perf-debt (10,8 phút) | ✅ 5/5 chỉ số; ba soak 14,8 phút: 11 tiến trình phẳng, commit ≤ +3,2 %, handle ≤ −0,1 % |
 | `perf:check` | RAM 159,9 MB (trung vị 160), CPU rảnh 0,19 %, 0 lần đánh thức/giây |
 
+## Cài đặt và thử thật trên laptop này (2026-12-18, Windows 11 10.0.26300, Electron 45.7.0)
+
+Bộ cài `release/Agent-Island-Setup-0.1.0.exe` (114,68 MB, **chưa ký**: chưa có chứng chỉ) build từ `main` sau PR #122. Sao lưu trước ở `Documents\AgentIsland-backup-20261218` (dữ liệu app, `~/.agent-island`, `settings.json` của Claude, `~/.codex`). Máy chưa có bản cài trước, nên đây là cài mới rồi cài đè.
+
+| Kiểm tra | Kết quả |
+|---|---|
+| `npm run dist`; `release-check --artifacts` | ✅ (cảnh báo 114,7 MB > 85 MB như đã nêu) |
+| s8 fuse trên `win-unpacked` | ✅ 10/10 (NODE_OPTIONS, --inspect, toàn vẹn asar, onlyLoadAppFromAsar) |
+| Cài im lặng `/S` per-user | ✅ mã 0; 317 MB trên đĩa; lối tắt Start Menu; mục gỡ cài trong HKCU |
+| Chạy bản đã cài | ✅ island, Launcher và Cài đặt mở; preload đủ namespace gồm `startup`, `trouble`, `smart`, `orb` |
+| Hook thật (`node ~/.agent-island/hook.js`, JSON qua stdin) | ✅ app nhận, phiên xuất hiện trong `state:get`; chạy lại sau cài đè vẫn đạt |
+| `startup:status` | ✅ chế độ `normal`, hook Claude `ok`, Codex `absent` |
+| Trang Khắc phục sự cố: 5 kiểm tra (thông báo, hook, màn hình, phím tắt, toàn màn hình) | ✅ cả 5 trả kết quả |
+| Island thông minh `smart:status` | ✅ `normal`, `keys: true` |
+| Cài đè khi app vừa thoát êm (CDP `Browser.close`) | ✅ mã 0; `config.json`, `token` giữ nguyên hash; `sessions.json` còn; `settings.json` của Claude giống hệt bản sao lưu |
+| Sau cài đè: mở lại + hook | ✅ |
+
+**Số đo thật (hồ sơ thật, nhiều module bật):** Electron rảnh (không mở Cài đặt) main 116–149 MB + renderer 45 + GPU 19 + utility 12 ≈ **192–226 MB**; khi mở Cài đặt, trang Sức khỏe báo ~400–430 MB (vượt ngân sách 150 MB, đúng như cảnh báo của chính trang). Ngân sách 150 MB ⚠️ chưa đạt trên hồ sơ thật. Renderer Launcher dựng ngay khi khởi động (ứng viên hoãn dựng).
+
+**Chưa kiểm được ⚠️:** gỡ cài bằng trình gỡ (cố ý không gỡ để giữ app cho bạn dùng); autostart/Run thật và đăng xuất/đăng nhập (tránh đổi cài đặt của bạn); chế độ an toàn sau tắt bất thường thật; Windows 10; SmartScreen với bộ cài chưa ký (cài im lặng không hiện, cài bằng tay sẽ có cảnh báo); ảnh chụp island qua CDP trên nền trắng không đánh giá được độ tương phản kính.
+
 ## Chưa đạt / giới hạn (nói thẳng)
 
 - ❌ **Kích thước bộ cài 114,6 MB, không đạt ≤ 85 MB**: Chromium của Electron 45 chiếm phần lớn (`Agent Island.exe` nén ~78 MB). Con số 104 MB trong Prompt là của Electron 38. Cần quyết định sản phẩm: chấp nhận ~115 MB.
