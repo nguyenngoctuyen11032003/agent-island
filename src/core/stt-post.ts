@@ -6,6 +6,9 @@
  * để không bao giờ làm hỏng câu đúng. Kiểm thử có câu tiếng Việt thường để chắc không đổi. Tắt cả bộ bằng AGENT_ISLAND_STT_LEGACY=1.
  */
 
+import type { AppCandidate } from "./app-match";
+import { resolveOpenCommand } from "./voice-intent";
+
 /** Ranh giới từ cho chữ Latin/Việt (\b của JS không hiểu chữ có dấu). */
 const L = "(?<![\\p{L}\\p{M}\\p{N}])";
 const R = "(?![\\p{L}\\p{M}\\p{N}])";
@@ -48,6 +51,11 @@ function joinThousands(t: string): string {
 export interface PolishOptions {
   /** Chạy phiên âm tiếng Việt (chỉ khi nói tiếng Việt). */
   vi?: boolean;
+  /**
+   * Danh sách ứng dụng THẬT của máy (bảng dựng sẵn + chỉ mục launcher). Có thì câu lệnh mở ứng dụng ("mở nốt pát", "open note pad") được sửa
+   * tên cho đúng ("Mở Notepad") — chỉ khi khớp theo âm đủ chắc và hơn hẳn ứng dụng thứ hai (xem core/app-match.ts).
+   */
+  apps?: readonly AppCandidate[];
 }
 
 /** Chữ đã qua cleanTranscript → chữ sạch hơn. Chuỗi rỗng giữ rỗng. */
@@ -57,6 +65,10 @@ export function polishTranscript(text: string, o: PolishOptions = {}): string {
   if (o.vi !== false) for (const [r, v] of PHONETIC) t = t.replace(r, v);
   for (const [r, v] of BRAND) t = t.replace(r, v);
   t = collapsePhraseLoops(t).replace(/\s{2,}/g, " ").replace(/\s+([,.;:!?])/g, "$1").trim();
+  if (o.apps?.length) {
+    const r = resolveOpenCommand(t, o.apps);
+    if (r && r.rewrite && r.match.confidence === "high") t = r.text;
+  }
   // Viết hoa chữ cái đầu câu (whisper đôi khi trả chữ thường ở đầu).
   return t.replace(/^(\p{Ll})/u, (c) => c.toUpperCase());
 }

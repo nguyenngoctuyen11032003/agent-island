@@ -17,3 +17,161 @@ export function voiceDecision(text: string): "confirm" | "dismiss" | null {
 
 /** Giọng nói chỉ xác nhận được thẻ an toàn: mở file/tìm web/giao việc cho agent phải bấm tay ("ok" nghe nhầm không được kích hoạt). Bỏ qua thì luôn được. */
 export const voiceConfirmable = (type: string): boolean => type !== "open" && type !== "search" && type !== "agent";
+
+/* ======================================================================================================================
+ * Lệnh MỞ ỨNG DỤNG bằng giọng nói: "mở notepad", "open Notepad", "launch chrome", "chạy Zalo giúp tôi"…
+ *
+ * Nhận dạng giọng hay nghe sai tên ứng dụng ("nốt pát", "not bad", "Notebook"). Ở đây câu được tách thành động từ + tên đã nói +
+ * đuôi lịch sự, rồi tên đã nói được khớp MỜ (theo âm) với danh sách ứng dụng THẬT (bảng dựng sẵn của Windows + chỉ mục launcher).
+ * Chỉ có kết quả khi khớp đủ chắc VÀ hơn hẳn ứng dụng thứ hai; không khớp thì trả null và câu đi tiếp như văn bản bình thường.
+ * Hàm này KHÔNG mở gì cả — chỉ nói "người dùng muốn mở ứng dụng X" (thi hành + xác nhận do nơi gọi, xem main/app/ipc-assistant.ts).
+ * ==================================================================================================================== */
+import { fold, isRespelling, matchApp, phoneKey, phoneSim, type AppCandidate, type AppMatch } from "./app-match";
+
+export interface OpenIntent {
+  /** Động từ chuẩn: "open" | "launch" | "start" | "run" | "switch" (Anh) hoặc "mở" | "chạy" | "khởi động" | "bật" (Việt). */
+  verb: string;
+  lang: "vi" | "en";
+  /** Phần đứng trước động từ ("hãy", "can you"), giữ nguyên khi viết lại câu. */
+  prefix: string;
+  /** Tên ứng dụng như nghe được (chưa sửa). */
+  spoken: string;
+  /** Đuôi lịch sự ("giúp tôi", "please"), giữ nguyên khi viết lại câu. */
+  suffix: string;
+}
+
+/** Động từ (đã bỏ dấu) → động từ chuẩn. Gồm cả cách whisper hay nghe sai ("long"=launch, "opened"=open). */
+const VERBS: Array<[RegExp, string, "vi" | "en"]> = [
+  [/^(open|opened|opening|oben|o pen|ope|oppen)$/, "open", "en"],
+  [/^(launch|launched|launching|lunch|lawnch|lanch|lorn|long)$/, "launch", "en"],
+  [/^(start|started|starting|stat)$/, "start", "en"],
+  [/^(run|running|ran)$/, "run", "en"],
+  [/^(switch to|swich to|switch two|switch|go to|goto)$/, "switch", "en"],
+  [/^(fire up|bring up|pull up)$/, "open", "en"],
+  [/^(mo)$/, "mở", "vi"],
+  [/^(chay)$/, "chạy", "vi"],
+  [/^(khoi dong)$/, "khởi động", "vi"],
+  [/^(bat)$/, "bật", "vi"],
+  [/^(vao)$/, "mở", "vi"],
+];
+/** Mở đầu nhã nhặn/đệm: bỏ qua trước động từ. */
+const LEAD = new Set(["hay", "lam on", "vui long", "xin", "ban oi", "oi", "tro ly", "nho", "giup", "giup toi", "cho toi", "toi muon", "minh muon", "toi can", "please", "hey", "ok", "okay", "can you", "could you", "would you", "can you please", "could you please", "i want to", "i want you to", "i need to", "lets", "let's"]);
+/** Đuôi lịch sự/đệm: bỏ trước khi lấy tên ứng dụng. */
+const TAIL = /\s+(?:(?:giup|cho|gium|dum|giup toi|cho toi|giup minh|cho minh|giup em|nhe|nha|di|ngay|ngay bay gio|bay gio|lien|ra|len|duoc khong|a|nao|please|for me|now|right now|up|thanks|thank you|app|application|ung dung|phan mem)(?=\s|$))+$/;
+
+/** Tách câu thành (động từ, tên đã nói). Không biết gì về danh sách ứng dụng. */
+export function parseOpenIntent(text: string): OpenIntent | null {
+  const words = String(text ?? "").normalize("NFC").replace(/[.,!?…"“”;:]/g, " ").split(/\s+/).filter(Boolean);
+  if (words.length < 2 || words.length > 12) return null;
+  const f = words.map((w) => fold(w));
+  let i = 0;
+  // Bỏ đệm đầu (tối đa 3 cụm).
+  for (let n = 0; n < 3 && i < words.length - 1; n++) {
+    const two = `${f[i]} ${f[i + 1] ?? ""}`.trim(), three = `${two} ${f[i + 2] ?? ""}`.trim();
+    if (LEAD.has(three) && i + 3 < words.length) i += 3;
+    else if (LEAD.has(two) && i + 2 < words.length) i += 2;
+    else if (LEAD.has(f[i]!) && i + 1 < words.length) i += 1;
+    else break;
+  }
+  let verb: string | null = null, lang: "vi" | "en" = "vi", used = 0;
+  for (const span of [2, 1]) {
+    if (i + span >= words.length) continue; // phải còn chỗ cho tên ứng dụng
+    const cand = f.slice(i, i + span).join(" ");
+    const hit = VERBS.find(([re]) => re.test(cand));
+    if (hit) { verb = hit[1]; lang = hit[2]; used = span; break; }
+  }
+  if (!verb || i + used >= words.length) return null;
+  const prefix = words.slice(0, i).join(" ");
+  const rest = words.slice(i + used).join(" ");
+  const tail = TAIL.exec(fold(rest));
+  let spoken = rest, suffix = "";
+  if (tail) {
+    const kept = fold(rest).slice(0, tail.index).trim().split(" ").filter(Boolean).length;
+    const rw = rest.split(/\s+/).filter(Boolean);
+    spoken = rw.slice(0, kept).join(" ");
+    suffix = rw.slice(kept).join(" ");
+  }
+  spoken = spoken.replace(/^(?:ứng dụng|ung dung|app|application|chương trình|phần mềm|the|my)\s+/i, "").trim();
+  if (!spoken || fold(spoken).length < 2) return null;
+  return { verb, lang, prefix, spoken, suffix };
+}
+
+/**
+ * Động từ bị nghe sai nặng ("Cô cần Zalo" = "Open Zalo" giọng Việt, "Mọc Notepad" = "Mở Notepad"): so theo ÂM với các cách đọc quen thuộc của động từ.
+ * Chỉ dùng ở chế độ `loose` (hỏi lại người dùng trước khi mở), KHÔNG dùng để tự sửa chữ — và chỉ khi tên ứng dụng sau nó khớp rất chắc.
+ */
+const VERB_FORMS: Array<[string, "vi" | "en", string[]]> = [
+  ["open", "en", ["open", "ô pần", "ô pen", "o pần", "cô cần", "ô cần"]], ["launch", "en", ["launch", "lân chờ", "lân trờ", "lơn chờ"]], ["start", "en", ["start", "xờ tát", "sờ tát"]],
+  ["mở", "vi", ["mở", "mọc", "mơ", "mợ"]], ["chạy", "vi", ["chạy", "trại", "chày"]], ["khởi động", "vi", ["khởi động", "khởi đông", "thở động"]], ["bật", "vi", ["bật", "bạt"]],
+];
+const LOOSE_VERB_SIM = 0.7;
+
+function parseLooseIntent(text: string, apps: readonly AppCandidate[]): { intent: OpenIntent; match: AppMatch } | null {
+  const words = String(text ?? "").normalize("NFC").replace(/[.,!?…"“”;:]/g, " ").split(/\s+/).filter(Boolean);
+  if (words.length < 2 || words.length > 7) return null;
+  for (const k of [1, 2]) {
+    if (words.length <= k) continue;
+    const head = words.slice(0, k).join(" ");
+    let best: { verb: string; lang: "vi" | "en"; sim: number } | null = null;
+    for (const [verb, lang, forms] of VERB_FORMS) for (const form of forms) {
+      // Cụm 2 từ chỉ nhận khi ĐÚNG một cách đọc đã biết (so theo âm quá dễ nhầm: "tôi dùng" ≈ "khởi động"); 1 từ thì so theo âm.
+      const sim = fold(head) === fold(form) ? 1 : k === 1 && !form.includes(" ") ? phoneSim(head, form) : 0;
+      if (sim >= LOOSE_VERB_SIM && (!best || sim > best.sim)) best = { verb, lang, sim };
+    }
+    if (!best) continue;
+    const rest = words.slice(k).join(" ");
+    const tail = TAIL.exec(fold(rest));
+    let spoken = rest, suffix = "";
+    if (tail) { const kept = fold(rest).slice(0, tail.index).trim().split(" ").filter(Boolean).length; const rw = rest.split(/\s+/).filter(Boolean); spoken = rw.slice(0, kept).join(" "); suffix = rw.slice(kept).join(" "); }
+    spoken = spoken.replace(/^(?:ứng dụng|ung dung|app|application|chương trình|phần mềm|the|my)\s+/i, "").trim();
+    if (!spoken) continue;
+    const match = matchApp(spoken, apps, { lang: best.lang });
+    // Hai bằng chứng: động từ gần âm VÀ tên ứng dụng khớp rất chắc (đúng tên hoặc ≥ HIGH).
+    if (match && match.confidence === "high") return { intent: { verb: best.verb, lang: best.lang, prefix: "", spoken, suffix }, match };
+  }
+  return null;
+}
+
+export interface OpenResolveOptions {
+  /** Cho phép động từ bị nghe sai nặng (chỉ để HỎI LẠI người dùng, không để tự sửa chữ). */
+  loose?: boolean;
+}
+
+export interface OpenResolution {
+  intent: OpenIntent;
+  match: AppMatch;
+  /** Câu đã sửa tên ứng dụng cho đúng ("Mở nốt pát giúp tôi" → "Mở Notepad giúp tôi"). */
+  text: string;
+  /**
+   * Có nên THAY chữ nhận dạng bằng `text` không. Khớp đúng tên quen thuộc ("Launch Chrome", "Switch to VS Code") thì giữ nguyên lời người nói
+   * (không đổi thành "Google Chrome"/"Visual Studio Code"); chỉ sửa khi nghe sai, cách đọc lại/viết lại ("note pad", "crôm", "máy tính"),
+   * hoặc đúng tên nhưng sai hoa thường ("open notepad").
+   */
+  rewrite: boolean;
+}
+
+const VERB_OUT: Record<string, string> = { open: "Open", launch: "Launch", start: "Start", run: "Run", switch: "Switch to" };
+
+/**
+ * "mở nốt pát" + danh sách ứng dụng thật → { ứng dụng, độ chắc, câu đã sửa }. null nếu không phải lệnh mở ứng dụng hoặc không khớp
+ * đủ chắc với ứng dụng nào (tập đóng: không bao giờ trả tên ngoài danh sách).
+ */
+export function resolveOpenCommand(text: string, apps: readonly AppCandidate[], o: OpenResolveOptions = {}): OpenResolution | null {
+  if (!apps.length) return null;
+  let intent = parseOpenIntent(text);
+  let match = intent ? matchApp(intent.spoken, apps, { lang: intent.lang }) : null;
+  let loose = false;
+  if (!match && o.loose) {
+    const l = parseLooseIntent(text, apps);
+    if (l) { intent = l.intent; match = l.match; loose = true; }
+  }
+  if (!intent || !match) return null;
+  const verb = intent.lang === "en" ? VERB_OUT[intent.verb] ?? "Open" : intent.verb.charAt(0).toUpperCase() + intent.verb.slice(1);
+  const lead = intent.prefix ? `${intent.prefix} ${verb.charAt(0).toLowerCase()}${verb.slice(1)}` : verb;
+  const end = /[.!?…]+$/.exec(text.trim())?.[0] ?? "";
+  const t = [lead, match.app.label, intent.suffix].filter(Boolean).join(" ") + end;
+  const fs$ = fold(intent.spoken);
+  const rewrite = !loose && (!match.exact || isRespelling(match.app.label, fs$) || (phoneKey(fs$) === phoneKey(match.app.label) && intent.spoken !== match.app.label));
+  return { intent, match, text: t, rewrite };
+}
+

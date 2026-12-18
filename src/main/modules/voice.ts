@@ -10,7 +10,9 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { encodeWav16, parseWav16, prepareSpeech } from "../../core/audio";
 import { polishTranscript } from "../../core/stt-post";
-import { BASE_PROMPT, buildPrompt, type VocabItem } from "../../core/stt-vocab";
+import type { AppCandidate } from "../../core/app-match";
+import { otherLang, preferOther, shouldTryOtherLang } from "../../core/stt-lang";
+import { BASE_PROMPT, buildPrompt, isPromptEcho, type VocabItem } from "../../core/stt-vocab";
 import { DATA_DIR } from "../paths";
 import type { MainModule } from "./host";
 
@@ -70,6 +72,8 @@ export const VOCAB_PROMPT: Record<VoicePrefs["lang"], string> = {
 const LEGACY = () => process.env.AGENT_ISLAND_STT_LEGACY === "1";
 /** Nguồn tên riêng động (dự án/agent/ứng dụng/lịch) — chỉ truyền cục bộ vào whisper-server, xem core/stt-vocab.ts. */
 export type VocabProvider = () => ReadonlyArray<VocabItem | string>;
+/** Danh sách ứng dụng thật của máy (bảng dựng sẵn + chỉ mục launcher); `weight` cao thì được ưu tiên vào gợi ý. Rỗng = không dùng. */
+export type AppProvider = () => ReadonlyArray<AppCandidate & { weight?: number }>;
 /** Có ít nhất chừng này ms tiếng nói mà kết quả (có gợi ý) rỗng thì nhận dạng lại không gợi ý. */
 const RETRY_NO_HINT_MS = 800;
 const SERVER_START_MS = 60_000;
@@ -118,9 +122,14 @@ async function download(url: string, dest: string, onProgress: (done: number, to
 const JUNK_SENTENCE = new RegExp([
   "^(thank(s| you)( (so much|very much))?( for watching)?|you|bye|obrigad[oa]|gracias|merci|danke)$",
   "^cảm ơn( các bạn| mọi người)?( rất nhiều)?( đã (theo dõi|xem|lắng nghe)( video( này)?)?)?$",
+  "^cảm ơn( các bạn| mọi người)?( đã (theo dõi|xem|lắng nghe)( video( này)?)?)?,? và hẹn gặp lại( các bạn| mọi người)?( (trong|ở) (những|các) (video|tập) (sau|tiếp theo))?$",
   "^hẹn gặp lại( các bạn| mọi người)?( (trong|ở) (những|các) (video|tập) (sau|tiếp theo))?$",
   "subscribe|đăng k[ýí] (cho )?kênh|ghiền mì gõ|bỏ lỡ (những|các) video|video hấp dẫn|like,? share|bấm chuông|nhấn chuông|la la school",
   "subtitles? by|phụ đề (bởi|được)|amara[._]org",
+  // Ảo giác tiếng Anh quen thuộc trên câu ngắn/âm yếu (lời kết video).
+  "^(see you (in the next (video|one)|next time|soon|later)|i'?ll see you (in the next (video|one)|next time|soon))$",
+  "^please (like|subscribe)( and (share|subscribe))?( to (my|the|our) channel)?$|^don'?t forget to (like|subscribe|hit)|^(that'?s|this is) (all|it) for (today|this video)$",
+  "^(thanks|thank you) (so much |very much )?for (watching|listening|joining)( this video| us)?$",
 ].join("|"), "i");
 /**
  * Câu có thể là lời nói THẬT của người đang trò chuyện với trợ lý ("cảm ơn", "cảm ơn bạn", "tạm biệt", "thank you"), nhưng cũng là
@@ -161,7 +170,7 @@ export interface VoiceStatus {
   gpu: { nvidia: boolean; installed: boolean; failed: boolean };
 }
 export interface VoicePrefs { lang: "vi" | "en"; quality: VoiceQuality; gpu: boolean }
-export interface TranscribeResult { text: string; ms: number; model: string; gpu: boolean; speechMs: number; /** Đã chạy lại không gợi ý (đo tần suất). */ retried?: boolean }
+export interface TranscribeResult { text: string; ms: number; model: string; gpu: boolean; speechMs: number; /** Đã chạy lại (không gợi ý / ngôn ngữ thứ hai) — đo tần suất. */ retried?: boolean; /** Ngôn ngữ của kết quả (khác ngôn ngữ chọn nếu đã chuyển sang ngôn ngữ thứ hai). */ lang?: "vi" | "en" }
 export interface DownloadItem { key: string; name: string; size: string; from: string }
 
 /**
@@ -384,6 +393,8 @@ export function createVoice(emit: (ev: unknown) => void) {
 
   /** Nguồn tên riêng động. Mặc định: lấy lười từ trạng thái app (phiên/dự án, chỉ mục ứng dụng) — lỗi hoặc ngoài Electron thì rỗng. */
   let vocabProvider: VocabProvider = defaultVocab;
+  let appProvider: AppProvider = () => [];
+  const appsNow = (): ReadonlyArray<AppCandidate & { weight?: number }> => { try { return appProvider(); } catch { return []; } };
   let vocabCache: { at: number; lang: string; prompt: string } | null = null;
   /** Prompt cho `lang`: bản cũ khi LEGACY; còn lại = phần cố định + tên động (nhớ 20 s: không quét lại mỗi câu). */
   function promptFor(lang: VoicePrefs["lang"]): string {
@@ -392,7 +403,7 @@ export function createVoice(emit: (ev: unknown) => void) {
     if (vocabCache && vocabCache.lang === lang && now - vocabCache.at < 20_000) return vocabCache.prompt;
     let items: ReadonlyArray<VocabItem | string> = [];
     try { items = vocabProvider(); } catch { /* không có nguồn: chỉ dùng phần cố định */ }
-    const prompt = buildPrompt(lang, items) || BASE_PROMPT[lang] || "";
+    const prompt = buildPrompt(lang, items, undefined, appsNow()) || BASE_PROMPT[lang] || "";
     vocabCache = { at: now, lang, prompt };
     return prompt;
   }
@@ -417,19 +428,32 @@ export function createVoice(emit: (ev: unknown) => void) {
     const prompt = promptFor(p.lang);
     const legacy = LEGACY();
     /** Dọn chữ thô → chữ cuối. `conf` (chỉ có từ server) cho phép giữ "cảm ơn"/"tạm biệt" khi chắc là người nói thật. */
-    const finish = (raw: string, conf: Conf | null) => {
+    const finish = (raw: string, conf: Conf | null, lang: VoicePrefs["lang"] = p.lang) => {
       const confident = !legacy && !!conf && prep.speechMs >= 500 && conf.noSpeech < 0.3 && conf.avgLogprob > -0.8;
       const t = cleanTranscript(raw, { confident });
-      return legacy ? t : polishTranscript(t, { vi: p.lang === "vi" });
+      return legacy ? t : polishTranscript(t, { vi: lang === "vi", apps: appsNow() });
     };
     const srv = ensureServer(sel, p.lang);
     if (srv) {
       try {
         let h = await inferServer(srv, bytes, p.lang, prompt);
-        let text = finish(h.text, h.conf), retried = false;
+        let text = finish(h.text, h.conf), retried = false, lang: VoicePrefs["lang"] = p.lang;
+        // Whisper chép lại chính gợi ý (câu ngắn/âm yếu) → coi như không nghe ra.
+        if (!legacy && text && isPromptEcho(text, prompt)) text = "";
+        // Ngôn ngữ thứ hai (core/stt-lang.ts): rỗng hoặc whisper tự thấy đoán → thử ngôn ngữ kia, chọn bản tin cậy hơn.
+        if (!legacy && shouldTryOtherLang({ text, logprob: h.conf?.avgLogprob ?? null }, prep.speechMs)) {
+          const alt = otherLang(p.lang);
+          const altPrompt = promptFor(alt);
+          try {
+            const h2 = await inferServer(srv, bytes, alt, altPrompt);
+            let t2 = finish(h2.text, h2.conf, alt);
+            if (t2 && isPromptEcho(t2, altPrompt)) t2 = "";
+            if (preferOther({ text, logprob: h.conf?.avgLogprob ?? null }, { text: t2, logprob: h2.conf?.avgLogprob ?? null }, alt)) { text = t2; h = h2; lang = alt; retried = true; }
+          } catch { /* ngôn ngữ thứ hai lỗi: giữ kết quả chính */ }
+        }
         // Gợi ý từ vựng đôi khi làm whisper bỏ trắng cả câu dù rõ ràng có tiếng nói: chạy lại không gợi ý.
         if (!text && prep.speechMs >= RETRY_NO_HINT_MS) { retried = true; h = await inferServer(srv, bytes, p.lang, ""); text = finish(h.text, h.conf); }
-        return { text, ms: Date.now() - t0, ...base, retried };
+        return { text, ms: Date.now() - t0, ...base, retried, lang };
       }
       catch { if (server === srv) stopServer(); /* quay về whisper-cli bên dưới */ }
     }
@@ -453,7 +477,7 @@ export function createVoice(emit: (ev: unknown) => void) {
   }
 
   const mod: MainModule & {
-    status: typeof status; install: typeof install; transcribe: typeof transcribe; plan: typeof plan; uninstall(): void; cleanTemp(): void; warm: typeof warm; setVocabProvider(f: VocabProvider): void; active(p: VoicePrefs): { model: string; gpu: boolean } | null;
+    status: typeof status; install: typeof install; transcribe: typeof transcribe; plan: typeof plan; uninstall(): void; cleanTemp(): void; warm: typeof warm; setVocabProvider(f: VocabProvider): void; setAppProvider(f: AppProvider): void; active(p: VoicePrefs): { model: string; gpu: boolean } | null;
   } = {
     id: "voice",
     requiredPermissions: ["Micro (chỉ khi bạn bấm nút mic). Âm thanh được nhận dạng trên máy, không gửi đi và không lưu lại"],
@@ -464,6 +488,7 @@ export function createVoice(emit: (ev: unknown) => void) {
     },
     status, install, transcribe, plan, warm,
     setVocabProvider(f: VocabProvider) { vocabProvider = f; vocabCache = null; },
+    setAppProvider(f: AppProvider) { appProvider = f; vocabCache = null; },
     active(p) { const s = pick(p); return s.exe && s.hasModel ? { model: MODELS[s.model].label, gpu: s.gpu } : null; },
     uninstall() { stopServer(); if (VOICE_DIR === join(DATA_DIR, "voice")) rmSync(VOICE_DIR, { recursive: true, force: true }); disk = undefined; push(); },
   };

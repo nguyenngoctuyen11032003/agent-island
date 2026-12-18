@@ -7,6 +7,9 @@ import { FIRST_CHUNK_MIN, plainForSpeech, SentenceChunker } from "../../core/spe
 import { liveListenDelay } from "../../core/live-timing";
 import type { Snapshot } from "../../core/types";
 import { voiceDecision, voiceConfirmable } from "../../core/voice-intent";
+
+/** Hỏi "Mở X nhé?" bằng giọng: quá thời gian này mà chưa trả lời thì coi như bỏ. */
+const OPEN_APP_TTL_MS = 20_000;
 import { appendDictation } from "../../core/voice-engine";
 import { liveIdle } from "../../core/activity-holds";
 import { liveErrorPolicy } from "../../core/voice-live-policy";
@@ -91,6 +94,8 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
   useEffect(() => { void wk.refresh(); }, [focusSignal]); // eslint-disable-line react-hooks/exhaustive-deps
   const [speaking, setSpeaking] = useState(false);
   const [caption, setCaption] = useState({ you: "", ai: "" });
+  /** Lệnh "mở <ứng dụng>" bằng giọng đang chờ người dùng đồng ý (nói "đồng ý"/"thôi"); hết hạn sau OPEN_APP_TTL_MS. */
+  const pendingApp = useRef<{ label: string; at: number } | null>(null);
   const [dictating, setDictating] = useState(false);
   const barge = settings.bargeIn !== false;
 
@@ -380,6 +385,25 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
     if (route === "dictate") { setDictating(false); setText((x) => appendDictation(x, s)); setTimeout(() => composerRef.current?.focus(true), 50); return; }
     noSpeech.current = 0;
     engaged.current = performance.now();
+    const reply$ = (r: string) => { setCaption({ you: s, ai: r }); if (mode === "live" || mode === "oneshot") say([r]); };
+    // Đang hỏi "Mở X nhé?": câu trả lời ngắn quyết định; câu khác thì bỏ câu hỏi và xử lý như thường.
+    const pa = pendingApp.current;
+    pendingApp.current = null;
+    const da = pa && performance.now() - pa.at < OPEN_APP_TTL_MS ? voiceDecision(s) : null;
+    if (pa && da) {
+      if (da === "dismiss") { reply$(t("assistant.voiceSkipped")); return; }
+      void window.island.invoke<{ ok: boolean }>("voice:open-app-run", pa.label).catch(() => ({ ok: false })).then((r) => reply$(fmt(t(r.ok ? "assistant.openAppDone" : "assistant.openAppFail"), { app: pa.label })));
+      return;
+    }
+    // "mở nốt pát" / "open note pad": khớp mờ với ứng dụng thật của máy (main chỉ tra), rồi HỎI LẠI trước khi mở. Không khớp → như một câu bình thường.
+    if (route === "send") {
+      void window.island.invoke<{ ok: boolean; blocked?: boolean; label?: string }>("voice:open-app", s).catch(() => null).then((r) => {
+        if (r?.ok && r.label) { pendingApp.current = { label: r.label, at: performance.now() }; reply$(fmt(t("assistant.openAppAsk"), { app: r.label })); }
+        else if (r?.blocked && r.label) reply$(fmt(t("assistant.openAppShell"), { app: r.label }));
+        else send(s, "voice");
+      });
+      return;
+    }
     if (route === "decide" && d && last && convId) {
       const doable = pending.filter((x) => d === "dismiss" || voiceConfirmable(x.a.action.type));
       for (const x of doable) void io.decide(convId, last.id, x.i, d);
