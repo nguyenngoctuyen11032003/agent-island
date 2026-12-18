@@ -14,6 +14,8 @@ import { hotkeyRegistry, hotkeyReport, registerHotkeys, testHotkey } from "./hot
 import { applySettings } from "./settings-apply";
 import { snapshot } from "./snapshot";
 import { hookJsSource } from "./windows";
+import { prefAfterUserToggle } from "../../core/first-run";
+import { markFirstRunDone } from "../first-run";
 
 /** IPC cài đặt: system:snooze, settings:*, glass:preview, hotkeys:*, hooks:*. */
 export function registerSettingsIpc() {
@@ -48,7 +50,14 @@ export function registerSettingsIpc() {
   h("hotkeys:status", () => hotkeyReport());
   h("hotkeys:test", (_e, id: unknown) => (typeof id === "string" ? testHotkey(id) : { ok: false, ran: false, status: hotkeyReport() }));
   // features: vá theo từng namespace và kiểm tra bằng validate() của mảnh cài đặt tương ứng.
-  h("settings:set", async (_e, patch: Partial<Settings>) => ({ restartNeeded: await applySettings({ ...ctx.settings, ...patch, ...(patch.modules ? { modules: { ...ctx.settings.modules, ...patch.modules } } : {}), features: patch.features ? mergeFeatures(ctx.settings.features, patch.features) : ctx.settings.features }) }));
+  h("settings:set", async (_e, patch: Partial<Settings>) => {
+    const next = { ...ctx.settings, ...patch, ...(patch.modules ? { modules: { ...ctx.settings.modules, ...patch.modules } } : {}), features: patch.features ? mergeFeatures(ctx.settings.features, patch.features) : ctx.settings.features };
+    // Công tắc Agent do NGƯỜI DÙNG đổi (Cài đặt / Hướng dẫn): nhớ lựa chọn. Tắt tay thì không bao giờ tự bật lại (core/first-run.ts).
+    next.agentsPref = prefAfterUserToggle(ctx.settings.modules.agents === true, next.modules.agents === true, ctx.settings.agentsPref ?? "unset");
+    const restartNeeded = await applySettings(next);
+    if (patch.onboarded === true) markFirstRunDone();
+    return { restartNeeded };
+  });
   h("hooks:install", (_e, permissions: boolean) => {
     try {
       mkdirSync(DATA_DIR, { recursive: true });

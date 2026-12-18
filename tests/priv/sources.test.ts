@@ -33,8 +33,8 @@ describe("describeSources", () => {
   });
   it("mặc định: nguồn nào bật sẵn, nguồn nào tắt sẵn đúng thực tế", () => {
     const list = describeSources(base());
-    for (const id of ["notif", "calendar", "clip", "lyrics", "phone", "la"]) expect(get(list, id).enabled, id).toBe(false);
-    for (const id of ["inbox", "tasks", "notes", "focus", "shelf", "agents", "assistant", "launcher", "profiles", "otp"]) expect(get(list, id).enabled, id).toBe(true);
+    for (const id of ["notif", "calendar", "clip", "lyrics", "phone", "la", "agents"]) expect(get(list, id).enabled, id).toBe(false);
+    for (const id of ["inbox", "tasks", "notes", "focus", "shelf", "assistant", "launcher", "profiles", "otp"]) expect(get(list, id).enabled, id).toBe(true);
     // cờ defaultOn khớp trạng thái mặc định thật của bản cài mới
     for (const s of list) expect(s.defaultOn, s.id).toBe(s.enabled);
   });

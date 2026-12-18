@@ -150,6 +150,8 @@ export function pushState() {
 }
 
 export const codexOriginator = memoOriginator((p) => readOriginator(p));
+/** Cổng tự bật chức năng Agent (app/agents-auto.ts gắn lúc boot; tách ra để snapshot không phụ thuộc settings-apply). */
+export const agentsGate: { autoEnable?: (env: HookEnvelope) => void } = {};
 /** Điểm nghe sau khi một sự kiện agent đã vào kho phiên (notices.ts gắn vào để gỡ thẻ quyền đã được trả lời ở terminal). */
 export const applied: { onEvent?: (ev: AgentEvent) => void } = {};
 /**
@@ -157,6 +159,8 @@ export const applied: { onEvent?: (ev: AgentEvent) => void } = {};
  * LUÔN lấy từ đó (không bao giờ từ phong bì, vì spool cục bộ có thể chứa `envId` tự khai).
  */
 export function applyEnvelope(env: HookEnvelope, remote?: RemoteEnv) {
+  // Chức năng Agent đang ẩn (cài mới): phiên Claude/Codex THẬT đầu tiên tự bật nó (một lần; tắt tay thì không tự bật lại) rồi xử lý tiếp phong bì này.
+  if (!modOn("agents")) agentsGate.autoEnable?.(env);
   if (!modOn("agents")) return;
   // Cờ theo agent (Cài đặt › Agent): claude/codex bật sẵn, agent khác mặc định tắt. Id lạ → normalizeEnvelope trả null.
   const id = env.agent ?? "claude";

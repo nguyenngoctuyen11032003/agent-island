@@ -12,6 +12,8 @@ export type MicPermission = "granted" | "denied" | "prompt" | "unknown";
 /** null = chưa đọc được (lỗi/hết hạn): coi là "chưa rõ", giữ mục hiện để người dùng tự thử thay vì ẩn nhầm. */
 export interface ConnectEnv {
   windows: boolean;
+  /** Chức năng Agent đang bật (hoặc người dùng vừa chọn "có dùng agent lập trình"). Tắt (cài mới) thì mục Claude/Codex không hiện. Bỏ trống = bật (tương thích). */
+  agentsOn?: boolean;
   claude: { found: boolean | null; installed: boolean };
   codex: { found: boolean | null; installed: boolean; nodeMissing: boolean } | null;
   notif: { on: boolean };
@@ -52,11 +54,13 @@ export function connectPlan(env: ConnectEnv, picked: Readonly<Record<ConnectId, 
         else add(id, env.autostart.on, !env.autostart.blocked); // bị tắt trong Windows › Ứng dụng khởi động: tôn trọng, không bật lại
         break;
       case "claude":
+        if (env.agentsOn === false) break; // chưa dùng agent lập trình: không hiện (không cả dòng "không hiện trên máy này")
         // found === null (không đọc được) vẫn hiện; chỉ ẩn khi chắc chắn không có và chưa cài hook.
         if (env.claude.found === false && !env.claude.installed) hide(id, "noClaude");
         else add(id, env.claude.installed, true);
         break;
       case "codex":
+        if (env.agentsOn === false) break;
         if (!env.codex) add(id, false, false); // không đọc được trạng thái: hiện để người dùng thử, không đưa vào "bật tất cả"
         else if (env.codex.found === false && !env.codex.installed) hide(id, "noCodex");
         else if (env.codex.nodeMissing && !env.codex.installed) hide(id, "noNode");
@@ -95,7 +99,7 @@ export function connectCounts(plan: ConnectPlan): { on: number; total: number } 
 // ---------------------------------------------------------------- Dựng môi trường từ ảnh chụp hệ thống
 
 /** Cờ lấy từ cài đặt đã nạp (không cần hỏi hệ thống). */
-export interface EnvFlags { claudeHookInstalled: boolean; notifOn: boolean; modules: Readonly<Record<string, boolean>>; micChecked?: boolean }
+export interface EnvFlags { agentsOn?: boolean; claudeHookInstalled: boolean; notifOn: boolean; modules: Readonly<Record<string, boolean>>; micChecked?: boolean }
 
 export function buildEnv(snap: ConnectSnapshot | null, f: EnvFlags): ConnectEnv {
   const e = snap?.env ?? null;
@@ -104,6 +108,7 @@ export function buildEnv(snap: ConnectSnapshot | null, f: EnvFlags): ConnectEnv 
   const calAccounts = snap?.calendarCount ?? null;
   return {
     windows: e?.windows ?? true,
+    ...(f.agentsOn === undefined ? {} : { agentsOn: f.agentsOn }),
     claude: { found, installed: f.claudeHookInstalled },
     codex: snap?.codex ? { found: snap.codex.found, installed: snap.codex.installed, nodeMissing: snap.codex.nodeMissing } : null,
     notif: { on: f.notifOn },

@@ -6,6 +6,9 @@ import type { ConnectId } from "./model";
 import { OnbUnavailableError, type ConnectSnapshot, type MicTestResult } from "./onbApi";
 
 export type ItemCall = { status: "idle" | "loading" | "ok" } | { status: "error"; message: string; fixKey?: string };
+/** Cài hook Claude/Codex = đồng ý dùng agent lập trình: bật chức năng Agent nếu đang tắt (cài mới mặc định ẩn). */
+async function enableAgents(c: StepCtx): Promise<void> { if (c.view.modules.agents !== true) await c.save({ modules: { agents: true } }); }
+
 const IDLE_CALL: ItemCall = { status: "idle" };
 
 /** Lỗi có kèm khóa cách khắc phục (mỗi mục có một dòng "Cách khắc phục"). */
@@ -64,7 +67,7 @@ export function useConnectSystem(ctx: StepCtx): ConnectSystem {
   }, []);
   useEffect(() => { void refresh(); }, [refresh]);
 
-  const env = buildEnv(snap, { claudeHookInstalled: ctx.view.claudeHookInstalled, notifOn: ctx.view.notifOn, modules: ctx.view.modules, micChecked });
+  const env = buildEnv(snap, { claudeHookInstalled: ctx.view.claudeHookInstalled, notifOn: ctx.view.notifOn, modules: ctx.view.modules, micChecked, agentsOn: ctx.view.modules.agents === true || ctx.state.agents });
   const plan = connectPlan(env, ctx.state.connect);
 
   const set = (id: ConnectId, c: ItemCall) => { if (alive.current) setCalls((p) => ({ ...p, [id]: c })); };
@@ -81,8 +84,9 @@ export function useConnectSystem(ctx: StepCtx): ConnectSystem {
         if (a && !a.on) throw new FixableError(a.blocked ? tt("aBlocked") : tt("aErr"), "aFix");
         break;
       }
-      case "claude": await c.api.installClaudeHook().catch((e) => { throw new FixableError(errorText(e, tt("kErr")), "kFix"); }); c.reload(); break;
+      case "claude": await enableAgents(c); await c.api.installClaudeHook().catch((e) => { throw new FixableError(errorText(e, tt("kErr")), "kFix"); }); c.reload(); break;
       case "codex": {
+        await enableAgents(c);
         const r = await c.api.installCodexHook().catch((e) => { throw new FixableError(errorText(e, tt("xInstallErr")), "xFix"); });
         if (r.message === "nodeMissing") throw new FixableError(tt("xNodeMissing"), "xFix");
         break;

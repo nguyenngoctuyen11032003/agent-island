@@ -47,3 +47,31 @@ describe("nạp config (A6-05)", () => {
     expect((s as unknown as Record<string, unknown>).unknownKey).toBe(1);
   });
 });
+
+describe("chức năng Agent: cài mới ẩn, người dùng cũ giữ nguyên (i-first)", () => {
+  it("không có tệp (cài mới) ⇒ Agent tắt, agentsPref 'unset', chưa làm quen", async () => {
+    const s = await load();
+    expect(s.modules.agents).toBe(false);
+    expect(s.agentsPref).toBe("unset");
+    expect(s.onboarded).toBe(false);
+  });
+  it("config cũ có agents bật ⇒ vẫn bật, agentsPref 'on' (migration không làm mất nút Agent)", async () => {
+    writeFileSync(cfg(), JSON.stringify({ onboarded: true, modules: { agents: true, media: false } }));
+    const s = await load();
+    expect(s.modules.agents).toBe(true); expect(s.agentsPref).toBe("on"); expect(s.modules.media).toBe(false);
+  });
+  it("config cũ KHÔNG có khóa modules.agents ⇒ bật như hành vi cũ", async () => {
+    writeFileSync(cfg(), JSON.stringify({ onboarded: true, port: 47631 }));
+    const s = await load();
+    expect(s.modules.agents).toBe(true); expect(s.agentsPref).toBe("on");
+  });
+  it("config cũ đã tắt Agent ⇒ giữ tắt và đánh dấu 'off' (không tự bật lại)", async () => {
+    writeFileSync(cfg(), JSON.stringify({ onboarded: true, modules: { agents: false } }));
+    const s = await load();
+    expect(s.modules.agents).toBe(false); expect(s.agentsPref).toBe("off");
+  });
+  it("agentsPref đã lưu được giữ nguyên (auto)", async () => {
+    writeFileSync(cfg(), JSON.stringify({ onboarded: true, agentsPref: "auto", modules: { agents: true } }));
+    expect((await load()).agentsPref).toBe("auto");
+  });
+});

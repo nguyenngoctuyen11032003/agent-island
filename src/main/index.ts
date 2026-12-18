@@ -46,6 +46,7 @@ import { registerHotkeys } from "./app/hotkeys";
 import { applySettings, sanitize, syncBackground } from "./app/settings-apply";
 import { endDeadCodexSessions, enrich } from "./app/enrich";
 import { registerCoreIpc } from "./app/ipc-core";
+import { markAgentsAutoReady, wireAgentsAutoEnable } from "./app/agents-auto";
 import { registerAssistantIpc } from "./app/ipc-assistant";
 import { registerSettingsIpc } from "./app/ipc-settings";
 import { registerLauncherIpc } from "./app/ipc-launcher";
@@ -60,6 +61,7 @@ import { createStartupQueue, detectLaunchMode, resolveTierDelays } from "../core
 import { applyBootAutostart, canRegisterAutostart } from "./autostart";
 import { uptime as osUptime } from "node:os";
 import { startupConfig, startupGate } from "./startup";
+import { firstRunDecision, markFirstRunDone, writeFirstRunMarker } from "./first-run";
 
 mark("main-loaded");
 let laWire: { handleArgv(argv: readonly string[]): void } | undefined;
@@ -154,6 +156,7 @@ async function boot() {
   onFatalFlush(() => hub.perm?.rules.flush());
   // Không giữ kệ qua phiên: bỏ các tệp còn sót (lần trước thoát bất thường).
   if (!ctx.settings.shelfKeep) shelf.clear();
+  wireAgentsAutoEnable(); // trước khi spool/server nhận sự kiện: phiên agent thật đầu tiên tự bật chức năng Agent nếu đang ẩn
   const token = ensureToken();
   store.staleMs = ctx.settings.staleSec * 1000;
   store.load();
@@ -319,13 +322,18 @@ async function boot() {
     broadcast: (ch, d) => { for (const w of BrowserWindow.getAllWindows()) safeSend(w, ch, d); },
   });
   for (const [id, st] of Object.entries(ctx.featureStatus)) if (!st.ok) console.error(`Feature ${id} không đăng ký được IPC: ${st.error}`);
-  // Lần đầu chạy: mở hướng dẫn làm quen (chạy lại được ở Cài đặt › Nâng cao).
-  if (!ctx.settings.onboarded || process.env.AGENT_ISLAND_WELCOME) {
+  // Lần đầu chạy của BẢN CÀI/hồ sơ này: mở hướng dẫn làm quen (chạy lại được ở Cài đặt › Giới thiệu). Quyết định theo dấu riêng của hồ sơ app
+  // (src/core/first-run.ts), không chỉ theo `onboarded` trong ~/.agent-island (dữ liệu cũ còn sót không được che mất hướng dẫn của bản cài mới).
+  const fr = firstRunDecision(ctx.settings.onboarded);
+  if (fr.writeMarker) writeFirstRunMarker(fr.writeMarker);
+  if (fr.resetConfigFlag) { ctx.settings = { ...ctx.settings, onboarded: false }; saveSettings(ctx.settings); pushState(); }
+  if (fr.show || process.env.AGENT_ISLAND_WELCOME) {
     openSettings("#welcome");
     // Lần đầu: đóng cửa sổ bằng nút X cũng tính là "đã xem" (giống nút Thoát), không bắt người dùng xem lại ở mỗi lần mở máy; xem lại ở Cài đặt › Giới thiệu.
     const first = ctx.settingsWin;
-    if (!ctx.settings.onboarded) first?.once("closed", () => { if (!ctx.settings.onboarded) { ctx.settings = { ...ctx.settings, onboarded: true }; saveSettings(ctx.settings); pushState(); } });
+    if (fr.show) first?.once("closed", () => { if (!ctx.settings.onboarded) { ctx.settings = { ...ctx.settings, onboarded: true }; saveSettings(ctx.settings); pushState(); } markFirstRunDone(); });
   } else if (process.env.AGENT_ISLAND_SETTINGS) openSettings(process.env.AGENT_ISLAND_SETTINGS.startsWith("#") ? process.env.AGENT_ISLAND_SETTINGS : "");
+  markAgentsAutoReady();
   mark("boot-done");
   startPerfReport(); // chỉ chạy khi có AGENT_ISLAND_PERF_OUT (npm run perf)
 }

@@ -3,7 +3,7 @@ import { DEFAULT_UI_SETTINGS, type UiSettings } from "../core/m7-types";
 import { Button } from "./design";
 import type { OnbSettingsView, StepCtx } from "./onboarding/ctx";
 import { tr, type OnbKey } from "./onboarding/i18n";
-import { canBack, canSkip, finishPatch, guessLanguage, initialState, isFirst, isLast, needsPresetApply, ONB_STEPS, progress, reduce, stepId, type OnbInit, type OnbStepId } from "./onboarding/model";
+import { canBack, canSkip, finishPatch, guessLanguage, initialState, isFirst, isLast, needsAgentsApply, needsPresetApply, ONB_STEPS, progress, reduce, stepId, type OnbInit, type OnbStepId } from "./onboarding/model";
 import { createOnbApi, type OnbApi } from "./onboarding/onbApi";
 import { CallStatus, STEP_NAME_KEY } from "./onboarding/parts";
 import { StepConnect } from "./onboarding/StepConnect";
@@ -34,10 +34,12 @@ function readView(d: D): OnbSettingsView {
 /** Ngôn ngữ của hệ thống (navigator.languages): vi* → vi, còn lại en. */
 const systemLang = () => guessLanguage(typeof navigator !== "undefined" ? navigator.languages ?? [navigator.language] : []);
 
-function initFrom(view: OnbSettingsView, first: boolean): OnbInit {
+function initFrom(view: OnbSettingsView, first: boolean, d0: { languageAuto?: boolean }): OnbInit {
   return {
     // Lần đầu (chưa làm quen): đoán theo hệ thống (16.2 bước 1). Làm lại từ Cài đặt: giữ ngôn ngữ người dùng đã chọn.
-    lang: first ? systemLang() : view.language,
+    // Chưa có chế độ languageAuto (cấu hình rất cũ): đoán theo hệ thống. Có rồi thì main đã chốt ngôn ngữ (theo Windows hoặc lựa chọn của người dùng): dữ liệu cũ không bị ghi đè.
+    lang: first && d0.languageAuto === undefined ? systemLang() : view.language,
+    agents: view.modules.agents === true,
     delayMs: view.ui.hotzone.delayMs,
     sound: view.ui.urgentSound,
     scheme: view.ui.scheme,
@@ -56,7 +58,7 @@ export function Onboarding({ d, reload, done, openSettings, api: apiProp }: { d:
   const api = useMemo(() => apiProp ?? createOnbApi(), [apiProp]);
   const view = readView(d);
   const [first] = useState(() => d.settings.onboarded !== true);
-  const [state, dispatch] = useReducer(reduce, view, (v) => initialState(initFrom(v, first)));
+  const [state, dispatch] = useReducer(reduce, view, (v) => initialState(initFrom(v, first, d.settings)));
   const lang = state.lang;
   const t = useCallback((key: OnbKey, vars?: Record<string, string | number>) => tr(lang, key, vars), [lang]);
 
@@ -93,16 +95,21 @@ export function Onboarding({ d, reload, done, openSettings, api: apiProp }: { d:
   }, [state.step]);
 
   // Áp preset khi rời bước "Bạn làm gì?" (chỉ khi đã chọn và khác lần đã áp dụng). Lỗi thì ở lại, nói rõ, cho thử lại hoặc bỏ qua.
-  const apply = useCall(async () => { await api.applyPreset(state.presets); dispatch({ type: "presetsApplied" }); reload(); }, { fallback: t("rApplyErr"), unavailable: t("tryUnavailable") });
+  // Cũng ghi câu trả lời "Bạn có dùng agent lập trình?" (module agents): có = bật chức năng Agent; không đổi so với cài đặt thì không ghi.
+  const apply = useCall(async () => {
+    if (needsPresetApply(state)) { await api.applyPreset(state.presets); dispatch({ type: "presetsApplied" }); }
+    if (needsAgentsApply(state)) { await api.setSettings({ modules: { agents: state.agents } }); dispatch({ type: "agentsApplied" }); }
+    reload();
+  }, { fallback: t("rApplyErr"), unavailable: t("tryUnavailable") });
   const goNext = useCallback(async () => {
     if (state.outcome) return;
     if (isLast(state)) { dispatch({ type: "finish" }); return; }
-    if (id === "role" && needsPresetApply(state)) { const r = await apply.run(); if (!r.ok) return; }
+    if (id === "role" && (needsPresetApply(state) || needsAgentsApply(state))) { const r = await apply.run(); if (!r.ok) return; }
     dispatch({ type: "next" });
   }, [state, id, apply]);
 
   // Xong hoặc thoát: ghi `onboarded:true` rồi đóng. Lỗi thì giữ màn, cho thử lại.
-  const finishCall = useCall(async () => { await api.setSettings({ ...finishPatch(state) }); await done(); const page = leaveTo.current; leaveTo.current = null; if (page) openSettings?.(page); }, { fallback: t("finishErr") });
+  const finishCall = useCall(async () => { if (needsAgentsApply(state)) await api.setSettings({ modules: { agents: state.agents } }); await api.setSettings({ ...finishPatch(state) }); await done(); const page = leaveTo.current; leaveTo.current = null; if (page) openSettings?.(page); }, { fallback: t("finishErr") });
   const { run: runFinish } = finishCall;
   useEffect(() => { if (state.outcome) void runFinish(); }, [state.outcome, runFinish]);
 

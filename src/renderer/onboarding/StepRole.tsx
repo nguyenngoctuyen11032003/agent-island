@@ -70,6 +70,26 @@ export function StepRole({ ctx }: { ctx: StepCtx }) {
           <span className="ob-note" role="status">{state.presets.length ? t("rSelected", { n: state.presets.length }) : t("rNone")}</span>
         </div>
       )}
+      <Card as="section" className="ob-card" aria-label={t("aqGroup")}>
+        <h3 className="ob-h3" id="ob-aq">{t("aqTitle")}</h3>
+        <ul className="ob-presets" role="group" aria-labelledby="ob-aq">
+          {([true, false] as const).map((yes) => {
+            const on = state.agents === yes;
+            return (
+              <li key={String(yes)}>
+                <button type="button" className={`ob-preset${on ? " is-on" : ""}`} aria-pressed={on} data-agents={yes ? "yes" : "no"} onClick={() => dispatch({ type: "setAgents", value: yes })}>
+                  <span className="ob-preset-icon" aria-hidden="true"><Icon name={yes ? "agent" : "x"} size={20} /></span>
+                  <span className="ob-preset-main">
+                    <span className="ob-preset-name">{t(yes ? "aqYes" : "aqNo")}</span>
+                    <span className="ob-preset-desc">{t(yes ? "aqYesD" : "aqNoD")}</span>
+                  </span>
+                  <span className="ob-preset-check" aria-hidden="true">{on && <Icon name="tick" size={16} />}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </Card>
       <Card as="section" className="ob-card" aria-label={t("rSumTitle")}>
         <h3 className="ob-h3">{t("rSumTitle")}</h3>
         <ul className="ob-chips" aria-live="polite">
