@@ -16,6 +16,8 @@ const LOCK_MS = 10_000;
 export interface CuServerOpts {
   /** Xử lý một hành động đã xác thực. */
   handle(tool: unknown, args: unknown): Promise<CuResult>;
+  /** Thông tin thêm cho GET /v1/health (vd. kích thước ảnh = không gian toạ độ). */
+  info?(): Record<string, unknown> | null;
   token?: string;
   now?(): number;
   log?(msg: string): void;
@@ -61,7 +63,7 @@ export function startCuServer(o: CuServerOpts): Promise<CuServer> {
     }
     fails = 0;
     const url = req.url ?? "";
-    if (url === "/v1/health") return req.method === "GET" ? send(res, 200, { ok: true }) : send(res, 405, { ok: false, code: "invalid", message: "method not allowed" });
+    if (url === "/v1/health") return req.method === "GET" ? send(res, 200, { ok: true, ...(o.info?.() ?? {}) }) : send(res, 405, { ok: false, code: "invalid", message: "method not allowed" });
     if (url !== "/v1/action") return send(res, 404, { ok: false, code: "invalid", message: "not found" });
     if (req.method !== "POST") { res.setHeader("Allow", "POST"); return send(res, 405, { ok: false, code: "invalid", message: "method not allowed" }); }
     if (!/^application\/json\b/i.test(req.headers["content-type"] ?? "")) return send(res, 415, { ok: false, code: "invalid", message: "content-type must be application/json" });

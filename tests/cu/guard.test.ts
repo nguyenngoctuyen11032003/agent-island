@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { tr } from "./tr";
 import { CuSession, RateLimiter, type CuAuditRecord, type FocusInfo, type SessionLevel } from "../../src/core/cu";
 import { createGuard, ExecError, type CuExecutor, type GuardDeps, type Verdict } from "../../src/main/cu/guard";
 
@@ -24,7 +25,7 @@ function rig(level: SessionLevel = "ask-medium", maxPerMin = 60): Rig {
   };
   return r;
 }
-const call = (r: Rig, tool: string, args?: unknown) => createGuard(r.deps).handle(tool, args);
+const call = (r: Rig, tool: string, args?: Record<string, unknown>) => createGuard(r.deps).handle(...tr(tool, args));
 
 describe("guard: phiên", () => {
   it("không có phiên → no-session, không thực thi", async () => {
@@ -110,8 +111,8 @@ describe("guard: duyệt của người dùng", () => {
 describe("guard: tần suất, người dùng chạm máy, desktop bảo mật", () => {
   it("vượt N/phút → rate-limited kèm retryAfterMs, không chạy", async () => {
     const r = rig("ask-high", 3); const g = createGuard(r.deps);
-    for (let i = 0; i < 3; i++) expect((await g.handle("move", { x: 1, y: 1 })).ok).toBe(true);
-    const res = await g.handle("move", { x: 1, y: 1 });
+    for (let i = 0; i < 3; i++) expect((await g.handle(...tr("move", { x: 1, y: 1 }))).ok).toBe(true);
+    const res = await g.handle(...tr("move", { x: 1, y: 1 }));
     expect(res).toMatchObject({ ok: false, code: "rate-limited" }); expect((res as { retryAfterMs: number }).retryAfterMs).toBeGreaterThan(0); expect(r.executed).toHaveLength(3);
   });
   it("người dùng vừa chạm chuột/bàn phím → paused, KHÔNG thực thi, gọi userInput; hành động thấp không mutating (chụp) vẫn chạy", async () => {
@@ -144,7 +145,7 @@ describe("guard: thực thi, lỗi, thứ tự", () => {
     const r = rig("ask-high"); const order: string[] = []; let busy = 0; let max = 0;
     r.ex.execute = async (a) => { busy++; max = Math.max(max, busy); order.push(`s:${a.type}`); await new Promise((x) => setTimeout(x, 15)); order.push(`e:${a.type}`); busy--; return { text: "ok" }; };
     const g = createGuard(r.deps);
-    await Promise.all([g.handle("move", { x: 1, y: 1 }), g.handle("scroll", { direction: "down" }), g.handle("wait", { ms: 0 })]);
+    await Promise.all([g.handle(...tr("move", { x: 1, y: 1 })), g.handle(...tr("scroll", { direction: "down" })), g.handle(...tr("wait", { ms: 0 }))]);
     expect(max).toBe(1); expect(order).toEqual(["s:move", "e:move", "s:scroll", "e:scroll", "s:wait", "e:wait"]);
   });
   it("nhật ký: mỗi hành động một bản ghi, sid ngắn, không lộ token/chữ nhạy cảm", async () => {

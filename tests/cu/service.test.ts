@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { tr } from "./tr";
 import type { CuAuditRecord, CuStatusView, FocusInfo } from "../../src/core/cu";
 import type { CuExecutor, Guard } from "../../src/main/cu/guard";
 import type { HelperClient } from "../../src/main/cu/helper";
@@ -26,6 +27,8 @@ function world(over: Partial<CuSettingsView & { platform: NodeJS.Platform }> = {
     focusInfo: async () => w.focus,
     userState: async () => ({ user: w.user, secure: w.secure }),
     mark: async () => { calls.push("mark"); },
+    release: async () => { calls.push("release"); },
+    info: () => ({ width: 1430, height: 804 }),
   };
   const deps: ServiceDeps = {
     platform: set.platform, settings: () => set, lang: () => "en", now: () => Date.now(), sleep: async () => undefined, newId: () => `id${++n}`,
@@ -89,16 +92,20 @@ describe("phiên chạy", () => {
   it("hành động đi qua người gác → running + đếm + nhật ký", async () => {
     const x = world({ level: "ask-high" }); await x.svc.start({ level: "ask-high" });
     expect(x.svc.status().session).toMatchObject({ state: "armed", actionCount: 0 });
-    expect(await x.w.handle!("move", { x: 1, y: 1 })).toMatchObject({ ok: true });
+    expect(await x.w.handle!(...tr("move", { x: 1, y: 1 }))).toMatchObject({ ok: true });
     expect(x.svc.status().session).toMatchObject({ state: "running", actionCount: 1 });
     expect(x.audit.at(-1)).toMatchObject({ type: "move", decision: "auto", ok: true });
   });
   it("phím tắt dừng khẩn cấp: dừng ngay, dọn helper/máy chủ/phím/bảo vệ chụp", async () => {
     const x = world(); await x.svc.start(); x.w.press!();
     const s = x.svc.status(); expect(s.session?.state).toBe("stopped"); expect(s.session?.stopReason).toBe("hotkey"); expect(s.lastStop?.reason).toBe("hotkey");
-    expect(x.w.helperClosed).toBe(1); expect(x.w.serverClosed).toBe(1); expect(x.calls).toContain("unhotkey:Ctrl+Alt+Shift+S"); expect(x.w.protect).toEqual([true, false]); expect(x.svc.connection()).toBeNull();
+    await tick(5); expect(x.w.helperClosed).toBe(1); expect(x.w.serverClosed).toBe(1); expect(x.calls).toContain("unhotkey:Ctrl+Alt+Shift+S"); expect(x.w.protect).toEqual([true, false]); expect(x.svc.connection()).toBeNull();
     await tick(STOPPED_LINGER_MS + 10); expect(x.svc.status().session).toBeNull(); expect(x.svc.status().canStart).toBe(true);
-    expect(await x.w.handle!("screenshot", {})).toMatchObject({ ok: false });
+    expect(await x.w.handle!(...tr("screenshot", {}))).toMatchObject({ ok: false });
+  });
+  it("dừng phiên: nhả chuột/phím còn giữ (release) TRƯỚC khi đóng helper; máy chủ nhận info() kích thước ảnh", async () => {
+    const x = world(); await x.svc.start(); x.w.press!(); await tick(10);
+    expect(x.calls).toContain("release"); expect(x.w.helperClosed).toBe(1);
   });
   it("hết hạn → tự dừng (expired) và dọn", async () => {
     const x = world(); await x.svc.start({ minutes: 1 }); await tick(60_000 + 50);
@@ -106,7 +113,7 @@ describe("phiên chạy", () => {
   });
   it("hết hạn do người gác phát hiện trước vẫn được dọn", async () => {
     const x = world({ level: "ask-high" }); await x.svc.start({ minutes: 1 }); await tick(60_000);
-    expect(await x.w.handle!("screenshot", {})).toMatchObject({ ok: false, code: "expired" }); await tick(20);
+    expect(await x.w.handle!(...tr("screenshot", {}))).toMatchObject({ ok: false, code: "expired" }); await tick(20);
     expect(x.w.helperClosed).toBe(1); expect(x.svc.status().lastStop?.reason).toBe("expired");
   });
   it("gia hạn: chỉ khi phiên còn sống, có trần; phiên dừng không hồi sinh", async () => {
@@ -126,7 +133,7 @@ describe("phiên chạy", () => {
     const x = world(); await x.svc.start(); x.w.secure = true; await tick(400); expect(x.svc.status().session?.stopReason).toBe("secure-desktop");
   });
   it("dừng nhiều lần là vô hại (idempotent)", async () => {
-    const x = world(); await x.svc.start(); x.svc.stop(); x.svc.stop(); x.w.press!(); expect(x.w.helperClosed).toBe(1); expect(x.w.serverClosed).toBe(1);
+    const x = world(); await x.svc.start(); x.svc.stop(); x.svc.stop(); x.w.press!(); await tick(5); expect(x.w.helperClosed).toBe(1); expect(x.w.serverClosed).toBe(1);
   });
   it("sau khi dừng có thể bắt đầu phiên mới (kể cả đang hiện thẻ 'đã dừng')", async () => {
     const x = world(); await x.svc.start(); x.svc.stop(); const r = await x.svc.start(); expect(r.ok).toBe(true); expect(x.svc.status().session?.state).toBe("armed");
@@ -139,7 +146,7 @@ describe("thẻ duyệt, tạm dừng khi người dùng chạm máy", () => {
     return x;
   }
   it("hành động vừa: thẻ chờ ở status.prompt; allow → chạy; id sai/không hợp lệ bị bỏ qua", async () => {
-    const x = await running(); const p = x.w.handle!("click", { x: 1, y: 1 }); await tick(10);
+    const x = await running(); const p = x.w.handle!(...tr("click", { x: 1, y: 1 })); await tick(10);
     const pr = x.svc.status().prompt!; expect(pr).toMatchObject({ kind: "action", risk: "medium" }); expect(pr.expiresAt).toBe(Date.now() - 10 + PROMPT_TIMEOUT_MS);
     expect(await x.svc.approve("zzz", "allow")).toBe(false); expect(await x.svc.approve(pr.id, "maybe")).toBe(false); expect(await x.svc.approve(5, "allow")).toBe(false);
     expect(x.w.execs).toEqual([]);
@@ -148,38 +155,38 @@ describe("thẻ duyệt, tạm dừng khi người dùng chạm máy", () => {
     expect(await p).toMatchObject({ ok: true }); expect(x.w.execs).toEqual(["click"]); expect(x.svc.status().prompt).toBeNull();
   });
   it("deny → không chạy", async () => {
-    const x = await running(); const p = x.w.handle!("click", { x: 1, y: 1 }); await tick(10);
+    const x = await running(); const p = x.w.handle!(...tr("click", { x: 1, y: 1 })); await tick(10);
     await x.svc.approve(x.svc.status().prompt!.id, "deny"); expect(await p).toMatchObject({ ok: false, code: "denied" }); expect(x.w.execs).toEqual([]);
   });
   it("HẾT GIỜ thẻ (60 s) = từ chối, không chạy", async () => {
-    const x = await running(); const p = x.w.handle!("key", { keys: "win+r" }); await tick(10);
+    const x = await running(); const p = x.w.handle!(...tr("key", { keys: "win+r" })); await tick(10);
     await tick(PROMPT_TIMEOUT_MS + 10); expect(await p).toMatchObject({ ok: false, code: "approval-timeout" }); expect(x.w.execs).toEqual([]); expect(x.svc.status().prompt).toBeNull();
   });
   it("dừng phiên khi đang chờ thẻ → thẻ bị từ chối, không chạy", async () => {
-    const x = await running(); const p = x.w.handle!("click", { x: 1, y: 1 }); await tick(10);
+    const x = await running(); const p = x.w.handle!(...tr("click", { x: 1, y: 1 })); await tick(10);
     x.w.press!(); expect(await p).toMatchObject({ ok: false }); expect(x.w.execs).toEqual([]);
   });
   it("người dùng chạm máy giữa các hành động → TẠM DỪNG + thẻ Tiếp tục/Dừng; hành động bị từ chối paused", async () => {
     const x = world({ level: "ask-high" }); await x.svc.start({ level: "ask-high" });
-    expect((await x.w.handle!("move", { x: 1, y: 1 })).ok).toBe(true); // armed → running
+    expect((await x.w.handle!(...tr("move", { x: 1, y: 1 }))).ok).toBe(true); // armed → running
     x.w.user = true; await tick(400);
     const s = x.svc.status(); expect(s.session).toMatchObject({ state: "paused", pauseReason: "user-input" }); expect(s.prompt).toMatchObject({ kind: "resume" });
-    expect(await x.w.handle!("move", { x: 1, y: 1 })).toMatchObject({ ok: false, code: "paused" });
+    expect(await x.w.handle!(...tr("move", { x: 1, y: 1 }))).toMatchObject({ ok: false, code: "paused" });
     x.w.user = false; await x.svc.approve(s.prompt!.id, "allow"); await tick(5);
-    expect(x.svc.status().session!.state).toBe("running"); expect((await x.w.handle!("move", { x: 1, y: 1 })).ok).toBe(true);
+    expect(x.svc.status().session!.state).toBe("running"); expect((await x.w.handle!(...tr("move", { x: 1, y: 1 }))).ok).toBe(true);
   });
   it("Tiếp tục bị từ chối hoặc không trả lời (60 s) → dừng phiên", async () => {
-    const x = world(); await x.svc.start({ level: "ask-high" }); await x.w.handle!("move", { x: 1, y: 1 }); x.w.user = true; await tick(400);
+    const x = world(); await x.svc.start({ level: "ask-high" }); await x.w.handle!(...tr("move", { x: 1, y: 1 })); x.w.user = true; await tick(400);
     await x.svc.approve(x.svc.status().prompt!.id, "deny"); await tick(5); expect(x.svc.status().session?.stopReason).toBe("denied-resume");
-    const y = world(); await y.svc.start({ level: "ask-high" }); await y.w.handle!("move", { x: 1, y: 1 }); y.w.user = true; await tick(400); y.w.user = false;
+    const y = world(); await y.svc.start({ level: "ask-high" }); await y.w.handle!(...tr("move", { x: 1, y: 1 })); y.w.user = true; await tick(400); y.w.user = false;
     await tick(PROMPT_TIMEOUT_MS + 50); expect(y.svc.status().session?.stopReason).toBe("denied-resume");
   });
   it("trước hành động đầu tiên (armed) thao tác của người dùng KHÔNG gây tạm dừng", async () => {
     const x = world(); await x.svc.start({ level: "ask-high" }); x.w.user = true; await tick(500); expect(x.svc.status().session!.state).toBe("armed");
   });
   it("tạm dừng khi đang chờ thẻ hành động → thẻ hành động bị từ chối, hiện thẻ tiếp tục", async () => {
-    const x = world(); await x.svc.start({ level: "ask-medium" }); await x.w.handle!("screenshot", {});
-    const p = x.w.handle!("click", { x: 1, y: 1 }); await tick(10);
+    const x = world(); await x.svc.start({ level: "ask-medium" }); await x.w.handle!(...tr("screenshot", {}));
+    const p = x.w.handle!(...tr("click", { x: 1, y: 1 })); await tick(10);
     // thẻ đang chờ → poll bị tạm ngưng; mô phỏng người gác phát hiện chạm máy bằng cách bấm "deny" rồi gọi lại
     await x.svc.approve(x.svc.status().prompt!.id, "deny"); expect(await p).toMatchObject({ code: "denied" });
   });
@@ -197,5 +204,5 @@ describe("đề xuất phiên từ trợ lý", () => {
 });
 
 describe("dispose", () => {
-  it("dừng phiên và đóng overlay", async () => { const x = world(); await x.svc.start(); x.svc.dispose(); expect(x.svc.status().session?.stopReason).toBe("shutdown"); expect(x.w.helperClosed).toBe(1); });
+  it("dừng phiên và đóng overlay", async () => { const x = world(); await x.svc.start(); x.svc.dispose(); await tick(5); expect(x.svc.status().session?.stopReason).toBe("shutdown"); expect(x.w.helperClosed).toBe(1); });
 });

@@ -24,6 +24,10 @@ export interface CuExecutor {
   userState(): Promise<UserState>;
   /** Đặt lại mốc "đầu vào cuối là của chúng ta" (sau khi người dùng bấm duyệt/tiếp tục). */
   mark(): Promise<void>;
+  /** Kích thước ẢNH mà model sẽ thấy (không gian toạ độ) của màn hình chính; null nếu chưa biết. */
+  info?(): { width: number; height: number } | null;
+  /** Nhả nút chuột/phím còn giữ (khi phiên kết thúc). */
+  release?(): Promise<void>;
 }
 
 export type Verdict = "allow" | "deny" | "timeout";
@@ -50,11 +54,13 @@ export interface GuardDeps {
 
 export interface Guard {
   handle(tool: unknown, args: unknown): Promise<CuResult>;
+  /** Thông tin cho máy chủ MCP lúc liệt kê công cụ: kích thước ảnh model sẽ thấy. */
+  info(): { display: { width: number; height: number } } | null;
 }
 
 const fail = (code: CuErrorCode, message: string, extra: { retryAfterMs?: number } = {}): CuResult => ({ ok: false, code, message, ...extra });
 
-const MUTATING = new Set(["move", "click", "drag", "scroll", "type_text", "key", "open_app", "focus_window"]);
+const MUTATING = new Set(["move", "click", "mouse_button", "drag", "scroll", "type_text", "key", "hold_key", "open_app", "focus_window"]);
 const PAUSE_MSG = "The user touched the mouse or keyboard, so the session is paused until they choose Continue or Stop. Do not retry; tell the user you are waiting for them.";
 const GONE_MSG: Record<string, string> = {
   "no-session": "No computer-control session is active. The user has to start one in Agent Island. Do not retry.",
@@ -87,7 +93,7 @@ export function createGuard(d: GuardDeps): Guard {
     const lang = d.lang();
 
     // 3. Rủi ro (cần biết ô đang focus khi gõ/nhấn phím/nhấp)
-    const needsFocus = action.type === "type_text" || action.type === "key" || action.type === "click" || action.type === "drag";
+    const needsFocus = action.type === "type_text" || action.type === "key" || action.type === "hold_key" || action.type === "click" || action.type === "mouse_button" || action.type === "drag";
     let focus: FocusInfo | null = null;
     if (needsFocus) { try { focus = await d.executor.focusInfo(); } catch { focus = null; } }
     if (focus?.secureDesktop) { d.stop("secure-desktop"); return fail("secure-desktop", "A secure desktop (UAC / lock screen) is showing. Computer control cannot and must not operate it; the session was stopped. Tell the user."); }
@@ -150,6 +156,7 @@ export function createGuard(d: GuardDeps): Guard {
   }
 
   return {
+    info() { const i = d.executor.info?.(); return i ? { display: { width: i.width, height: i.height } } : null; },
     handle(tool, args) {
       const p = tail.then(() => run(tool, args), () => run(tool, args));
       tail = p.catch(() => undefined);

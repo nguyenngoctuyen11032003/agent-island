@@ -35,7 +35,7 @@ export interface ServiceDeps {
   /** Mở helper (spawn + ready + init); ném khi lỗi. */
   openHelper(): Promise<HelperClient>;
   makeExecutor(helper: HelperClient, alive: () => boolean, avoid: (x: number, y: number) => void): CuExecutor;
-  startServer(handle: Guard["handle"]): Promise<CuServer>;
+  startServer(handle: Guard["handle"], info: Guard["info"]): Promise<CuServer>;
   registerHotkey(accelerator: string, onPress: () => void): boolean;
   unregisterHotkey(accelerator: string): void;
   overlay: OverlayPort;
@@ -177,9 +177,11 @@ export function createCuService(d: ServiceDeps): CuService {
     if (offPower) { try { offPower(); } catch { /* bỏ qua */ } offPower = null; }
     if (pending) settle("pending", pending, "deny");
     if (hotkey) { try { d.unregisterHotkey(hotkey); } catch { /* bỏ qua */ } hotkey = null; }
-    const h = helper, sv = server;
+    const h = helper, sv = server, ex = executor;
     helper = null; server = null; executor = null; current = null;
-    try { h?.close(); } catch { /* đã thoát */ }
+    // Nhả chuột/phím còn giữ (left_mouse_down dở dang) TRƯỚC khi đóng helper: không bao giờ để chuột kẹt.
+    const closeHelper = () => { try { h?.close(); } catch { /* đã thoát */ } };
+    if (ex?.release) void ex.release().then(closeHelper, closeHelper); else closeHelper();
     void sv?.close().catch(() => undefined);
     try { d.protect(false); } catch { /* bỏ qua */ }
   }
@@ -275,11 +277,13 @@ export function createCuService(d: ServiceDeps): CuService {
         stop: (r) => { stop(r); },
         accepted: () => { session?.noteAction(d.now()); },
       });
-      server = await d.startServer((tool, args) => guard.handle(tool, args));
+      server = await d.startServer((tool, args) => guard.handle(tool, args), () => guard.info());
       h.onExit(() => { if (session === sess && sess.alive) stop("helper-died"); });
       offPower = d.onPower((why) => { if (live()) stop(why === "lock" ? "lock" : why === "suspend" ? "suspend" : "shutdown"); });
       d.protect(true);
       await h.call("mark", [], 3000).catch(() => undefined);
+      // Biên dịch sẵn đường chụp nhanh (GDI) ở nền để ảnh đầu tiên không phải chờ.
+      void h.call("warm", [], 20_000).catch(() => undefined);
       armExpiry();
       pollTimer = d.setInterval(() => { void poll(); }, POLL_MS);
       beat = d.setInterval(() => { if (live()) push(); }, 5000);

@@ -14,6 +14,9 @@ export function cuSessionActive(): boolean { return svc?.connection() != null; }
 
 /**
  * Cấu hình MCP cho phiên ĐANG CHẠY (null nếu không có phiên → đừng gắn công cụ điều khiển máy). Có tác dụng phụ: sao chép máy chủ MCP ra ~/.agent-island/cu-mcp.js.
+ * ĐƯỜNG CLI (claude -p, codex exec) dùng công cụ MCP `computer` này (hành động theo lược đồ computer_20251124 + open_app/list_windows/focus_window).
+ * ĐƯỜNG API (khóa Anthropic) dùng công cụ gốc `computer_20251124` của Anthropic nhưng gọi CÙNG backend người gác (POST /v1/action với cùng `args`) — sẽ nối ở đợt sau;
+ * vì vậy mọi kiểm tra an toàn, hỏi duyệt và nhật ký đều giống nhau ở cả hai đường.
  *  - Claude: `spawn("claude", ["-p", …, ...cfg.claudeArgs], { env: { ...process.env, ...cfg.env } })`
  *  - Codex:  `spawn("codex", ["exec", …cfg.codexArgs, …], { env: { ...process.env, ...cfg.env } })`
  */

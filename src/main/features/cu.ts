@@ -28,9 +28,9 @@ export function register(ctx: FeatureContext): void {
   const audit = createAuditStore(undefined, (m) => ctx.log(m));
   const cfg = () => fragmentOf(ctx.settings(), cuFragment);
   const lang = () => (ctx.settings().language === "en" ? "en" : "vi") as "vi" | "en";
-  const overlay = createOverlayPort({ url: rendererUrl("cu-overlay.html"), preload: join(__dirname, "../preload.js") });
+  const overlay = createOverlayPort({ url: rendererUrl("cu-overlay.html"), preload: join(__dirname, "../preload.js"), textScale: () => { const t = (ctx.settings().features as { ui?: { textScale?: unknown } } | undefined)?.ui?.textScale; return typeof t === "number" ? t / 100 : 1; } });
   const restore = (w: BrowserWindow): boolean => w === appCtx.island && ctx.settings().hideFromCapture === true;
-  const protect = (on: boolean) => protectWindows(on, restore);
+  const protect = (on: boolean): number => protectWindows(on, restore);
   const settle = () => new Promise<void>((r) => setTimeout(r, 90));
 
   let svc: CuService;
@@ -43,8 +43,8 @@ export function register(ctx: FeatureContext): void {
     newId: () => randomBytes(6).toString("hex"),
     setTimeout, clearTimeout, setInterval, clearInterval,
     openHelper: openRealHelper,
-    makeExecutor: (h, alive, avoid) => realMakeExecutor(h, alive, avoid, async () => { protect(true); await settle(); }),
-    startServer: (handle) => startCuServer({ handle, log: (m) => ctx.log(m) }),
+    makeExecutor: (h, alive, avoid) => realMakeExecutor(h, alive, avoid, async () => { if (protect(true) > 0) await settle(); }),
+    startServer: (handle, info) => startCuServer({ handle, info, log: (m) => ctx.log(m) }),
     registerHotkey: realHotkeys.registerHotkey,
     unregisterHotkey: realHotkeys.unregisterHotkey,
     overlay,

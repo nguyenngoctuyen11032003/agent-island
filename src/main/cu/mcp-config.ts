@@ -2,6 +2,7 @@
  * Cấu hình để một CLI (Claude Code `claude -p`, Codex `codex exec`) chạy máy chủ MCP của Agent Island.
  * Token KHÔNG nằm trên dòng lệnh: cấu hình chỉ chứa `${AGENT_ISLAND_CU_TOKEN}` (Claude tự mở rộng) / tên biến cần chuyển tiếp (Codex);
  * giá trị thật được truyền qua BIẾN MÔI TRƯỜNG của tiến trình CLI (`env` trong kết quả) — bên gọi đặt nó vào `spawn(..., { env })`.
+ * Đường CLI dùng máy chủ MCP này (công cụ `computer`); đường API (khóa Anthropic) dùng công cụ gốc `computer_20251124` với CÙNG backend người gác (nối ở đợt sau).
  */
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";

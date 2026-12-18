@@ -7,7 +7,7 @@
  */
 import { BrowserWindow, screen } from "electron";
 import { join } from "node:path";
-import { placeOverlay, type Corner, type CuStatusView } from "../../core/cu";
+import { placeOverlay, scaledSize, type Corner, type CuStatusView } from "../../core/cu";
 import { secureWebPreferences } from "../security/web-prefs";
 import type { OverlayPort } from "./service";
 
@@ -23,11 +23,12 @@ export function overlayHeight(s: CuStatusView): number {
   return 72;
 }
 
-export function createOverlayPort(o: { url: string; preload?: string }): OverlayPort {
+export function createOverlayPort(o: { url: string; preload?: string; textScale?: () => number }): OverlayPort {
   let win: BrowserWindow | null = null;
   let corner: Corner = "top-right";
   let last: CuStatusView | null = null;
   let loaded = false;
+  let baseH = 72; // chiều cao CHƯA nhân cỡ chữ của lần render gần nhất
 
   const alive = (w: BrowserWindow | null): w is BrowserWindow => !!w && !w.isDestroyed();
 
@@ -53,7 +54,8 @@ export function createOverlayPort(o: { url: string; preload?: string }): Overlay
 
   function position(w: BrowserWindow, h: number, avoid?: { x: number; y: number } | null) {
     const area = screen.getPrimaryDisplay().workArea;
-    const r = placeOverlay(area, { width: OVERLAY_WIDTH, height: h }, corner, avoid ?? null);
+    const size = scaledSize({ width: OVERLAY_WIDTH, height: h }, o.textScale?.() ?? 1, area);
+    const r = placeOverlay(area, size, corner, avoid ?? null);
     corner = r.corner;
     w.setBounds(r.rect);
   }
@@ -64,6 +66,7 @@ export function createOverlayPort(o: { url: string; preload?: string }): Overlay
       const h = overlayHeight(s);
       if (h === 0) { if (alive(win) && win.isVisible()) win.hide(); return; }
       const w = ensure();
+      baseH = h;
       position(w, h);
       // setContentProtection được áp lại phòng khi cửa sổ vừa tạo/Windows đặt lại.
       w.setContentProtection(true);
@@ -75,7 +78,7 @@ export function createOverlayPort(o: { url: string; preload?: string }): Overlay
     avoid(x, y) {
       if (!alive(win) || !win.isVisible()) return;
       const before = corner;
-      position(win, win.getBounds().height, { x, y });
+      position(win, baseH, { x, y });
       if (before !== corner) win.setAlwaysOnTop(true, "screen-saver");
     },
     dispose() { if (alive(win)) win.destroy(); win = null; },
