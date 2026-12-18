@@ -137,7 +137,7 @@ function CodexCard({ ctx }: { ctx: StepCtx }) {
   );
 }
 
-/** Bước 3: kết nối. Mỗi mục bỏ qua được riêng ("Để sau"); nguồn chưa có thật thì ghi "Sắp có", không dựng nút giả. */
+/** Bước 3: kết nối. Mỗi mục bỏ qua được riêng ("Để sau"); nguồn chưa có thật thì KHÔNG hiện (không nút giả, không mục "sắp có"). */
 export function StepConnect({ ctx }: { ctx: StepCtx }) {
   const { t } = ctx;
   return (
@@ -146,15 +146,6 @@ export function StepConnect({ ctx }: { ctx: StepCtx }) {
       <NotifCard ctx={ctx} />
       <ClaudeCard ctx={ctx} />
       <CodexCard ctx={ctx} />
-      <Card as="section" className="ob-card" aria-label={t("soonTitle")}>
-        <h3 className="ob-h3">{t("soonTitle")}</h3>
-        <p className="ob-note">{t("soonLead")}</p>
-        <ul className="ob-soon">
-          {(["soonGoogle", "soonMicrosoft", "soonTelegram", "soonBrowser"] as const).map((k) => (
-            <li key={k}><span>{t(k)}</span><Chip>{t("soonChip")}</Chip></li>
-          ))}
-        </ul>
-      </Card>
     </div>
   );
 }
