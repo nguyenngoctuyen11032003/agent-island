@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { SpeechEndpointer } from "../core/endpoint";
+import { SpeculationPlanner, SpeechEndpointer } from "../core/endpoint";
 import { LevelGate } from "../core/voice-engine";
 import { PreRoll } from "../core/preroll";
 import { chime } from "./sound";
@@ -40,6 +40,9 @@ export async function micConstraints(p: MicPrefs): Promise<MediaTrackConstraints
   }
   return c;
 }
+
+/** Công tắc lùi cho nhận dạng chạy trước (mặc định bật). */
+const speculateOn = () => { try { return localStorage.getItem("ai.stt.spec") !== "0"; } catch { return true; } };
 
 const MAX_MS = 30_000;
 /** Bộ đệm của phiên mic giữ ngần này âm thanh gần nhất (đủ cho trường hợp nói chen, xem core/preroll.ts). */
@@ -111,10 +114,22 @@ export class MicSession {
   }
 }
 
-export interface Recording { wav: ArrayBuffer; heard: boolean; ms: number }
+export interface Recording {
+  wav: ArrayBuffer; heard: boolean; ms: number;
+  /** Kết quả nhận dạng chạy sớm (khi bạn ngừng nói ≥ 650 ms) còn đúng với bản ghi cuối: dùng luôn, khỏi chờ nhận dạng sau khi dừng. */
+  spec?: Promise<TranscribeReply>;
+}
 export interface RecordHandle { done: Promise<Recording | null>; stop(): void; cancel(): void; /** Đã nghe thấy tiếng nói chưa. */ heard(): boolean }
+/**
+ * Nhận dạng "chạy trước" (speculative): khi bạn im lặng ≥ ms này sau khi đã nói, gửi bản ghi hiện có đi nhận dạng NGAY trong lúc còn chờ
+ * 1,5 s để chắc là bạn đã nói xong. Bạn nói tiếp → bỏ kết quả đó (không cắt ngang, không đổi thời gian chờ). Nói xong thật → chữ đã có sẵn
+ * khi bản ghi dừng. Chỉ chạy cục bộ (cùng đường voice:transcribe). Tắt: localStorage "ai.stt.spec" = "0".
+ */
+
 export interface RecordOpts {
   maxMs?: number;
+  /** Bật nhận dạng chạy trước: hàm nhận WAV, trả kết quả (voice:transcribe). Không có → như cũ. */
+  speculate?: (wav: ArrayBuffer) => Promise<TranscribeReply>;
   /** Phiên mic đang mở sẵn (chế độ nói trực tiếp). Không có / đã đóng → tự mở phiên riêng, xong là đóng. */
   session?: MicSession | null;
   /** Lấy thêm ngần này ms âm thanh TRƯỚC lúc gọi (chỉ khi có phiên mở sẵn). */
@@ -142,13 +157,16 @@ export async function record(p: MicPrefs, onLevel: (l: number) => void, opts: Re
   let resolve!: (r: Recording | null) => void;
   const done = new Promise<Recording | null>((r) => (resolve = r));
 
+  // Nhận dạng chạy trước: chỉ giữ kết quả khi từ lúc gửi đến lúc dừng người nói KHÔNG nói thêm (lastVoiceAt không đổi).
+  const planner = new SpeculationPlanner();
+  let specP: Promise<TranscribeReply> | null = null;
   const finish = (cancel = false) => {
     if (finished) return;
     finished = true;
     unsub();
     if (!shared) session.close();
     onLevel(0);
-    resolve(cancel ? null : { wav: wav16(chunks, rate), heard: ep.heard, ms: (samples / rate) * 1000 });
+    resolve(cancel ? null : { wav: wav16(chunks, rate), heard: ep.heard, ms: (samples / rate) * 1000, ...(specP && planner.valid(ep) ? { spec: specP } : {}) });
   };
   const feed = (d: Float32Array, live: boolean) => {
     if (finished) return;
@@ -159,7 +177,12 @@ export async function record(p: MicPrefs, onLevel: (l: number) => void, opts: Re
     const rms = Math.sqrt(sum / d.length);
     if (live) onLevel(Math.min(1, rms * 8));
     const now = (samples / rate) * 1000;
-    if (ep.push(rms, now) === "stop") finish();
+    if (ep.push(rms, now) === "stop") { finish(); return; }
+    if (opts.speculate && planner.shouldFire(ep, now)) {
+      const p = opts.speculate(wav16(chunks, rate));
+      p.catch(() => { /* lỗi: lúc dừng sẽ nhận dạng lại như thường */ });
+      specP = p;
+    }
   };
 
   if (shared && opts.preMs) for (const d of shared.preroll(opts.preMs)) feed(d, false);
@@ -200,7 +223,7 @@ export function useVoice(onText: (text: string) => void, onProblem: (msg: string
       }
       let h: RecordHandle;
       const gate = new LevelGate();
-    try { h = await record(prefs, (l) => { const v = gate.push(l, performance.now()); if (v !== null) setLevel(v); }, { session: live ?? own, preMs: live ? opts.preMs : 0 }); }
+    try { h = await record(prefs, (l) => { const v = gate.push(l, performance.now()); if (v !== null) setLevel(v); }, { session: live ?? own, preMs: live ? opts.preMs : 0, speculate: speculateOn() ? (wav) => window.island.invoke<TranscribeReply>("voice:transcribe", wav) : undefined }); }
       catch { onProblem(problemTexts.micDenied); return; }
       handle.current = h;
       setState("listening");
@@ -209,7 +232,9 @@ export function useVoice(onText: (text: string) => void, onProblem: (msg: string
       if (!rec) { setState("idle"); return; }
       if (!rec.heard) { setState("idle"); onProblem(problemTexts.noSpeech); return; }
       setState("transcribing");
-      const r = await window.island.invoke<TranscribeReply>("voice:transcribe", rec.wav);
+      // Có chữ chạy trước còn đúng → dùng; hỏng/không có → nhận dạng như thường.
+      let r = rec.spec ? await rec.spec.catch(() => null) : null;
+      if (!r || !r.ok) r = await window.island.invoke<TranscribeReply>("voice:transcribe", rec.wav);
       setState("idle");
       if (!r.ok) onProblem(r.message ?? "Voice error");
       else if (r.text) onText(r.text);

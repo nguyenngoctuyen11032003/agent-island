@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BargeDetector } from "../../src/core/barge";
-import { SpeechEndpointer } from "../../src/core/endpoint";
+import { SpeculationPlanner, SpeechEndpointer } from "../../src/core/endpoint";
 
 /**
  * BỘ TÍN HIỆU THỬ (tổng hợp, có hạt giống → lặp lại được) cho dò điểm kết thúc câu và nói chen.
@@ -134,5 +134,72 @@ describe("bộ tín hiệu thử: nói chen khi loa đang đọc (có tham chi�
     expect(nw.fp).toBeLessThan(0.05);
     expect(old.fp).toBeGreaterThan(0.3); // chứng tỏ kịch bản thật sự gây báo nhầm cho bản cũ
     expect(nw.tp).toBeGreaterThan(0.95);
+  });
+});
+
+describe("bộ tín hiệu thử: độ trễ nói xong → có chữ, nhận dạng chạy trước (speculative) vs chờ dừng rồi mới nhận dạng", () => {
+  /**
+   * Mô hình thời gian (ms, tính từ lúc nói xong): cũ = dừng ghi + thời gian nhận dạng; mới = nếu có lần chạy trước còn đúng thì chữ sẵn ở
+   * max(dừng ghi, lúc gửi + nhận dạng), ngược lại như cũ. Lúc dừng ghi KHÔNG đổi (cùng SpeechEndpointer, cùng silenceMs) nên
+   * số lần cắt nhầm đúng bằng bản cũ theo cấu trúc; bài kiểm này xác nhận điều đó bằng số.
+   * `asr` = thời gian nhận dạng: 575 ms = p50 đo thật trên máy này (RTX 3050, large-v3-turbo q5_0, stt-bench); 2500 ms ≈ máy chỉ có CPU.
+   */
+  function trial(b: Built, asr: number) {
+    const ep = new SpeechEndpointer();
+    const pl = new SpeculationPlanner();
+    let fireAt = -1;
+    for (let k = 0; k < b.levels.length; k++) {
+      const now = (k + 1) * B;
+      const r = ep.push(b.levels[k]!, now);
+      if (r === "stop") {
+        const old = now + asr;
+        const sp = pl.valid(ep) && fireAt >= 0 ? Math.max(now, fireAt + asr) : old;
+        return { cut: now < b.speechEndMs, old: old - b.speechEndMs, nw: sp - b.speechEndMs, fired: pl.runs, used: pl.valid(ep) };
+      }
+      if (pl.shouldFire(ep, now)) fireAt = now;
+    }
+    return null;
+  }
+  function run(mk: (r: () => number) => Built, asr: number, n = 300) {
+    const r = rng(11);
+    let cut = 0, old = 0, nw = 0, cnt = 0, fired = 0, used = 0;
+    for (let i = 0; i < n; i++) {
+      const t = trial(mk(r), asr);
+      if (!t) continue;
+      if (t.cut) { cut++; continue; }
+      old += t.old; nw += t.nw; cnt++; fired += t.fired; used += t.used ? 1 : 0;
+    }
+    return { cut: cut / n, old: old / cnt, nw: nw / cnt, saved: (old - nw) / cnt, runsPerUtt: fired / cnt, usedRate: used / cnt };
+  }
+  const scen: Record<string, (r: () => number) => Built> = {
+    "nói tự nhiên (ngắt cụm 350–700 ms)": (r) => utterance(r, { floor: 0.002, amp: 0.08, words: 8 + Math.floor(r() * 8), phrasePauses: [350 + r() * 350, 350 + r() * 350] }),
+    "ngập ngừng 900–1300 ms giữa câu": (r) => utterance(r, { floor: 0.002, amp: 0.08, words: 10, phrasePauses: [900 + r() * 400] }),
+    "lệnh ngắn": (r) => utterance(r, { floor: 0.003, amp: 0.07, words: 1 + Math.floor(r() * 2) }),
+    "phòng ồn + lách cách": (r) => utterance(r, { floor: 0.02, amp: 0.12, words: 8, phrasePauses: [400 + r() * 300], clickRate: 0.03 }),
+  };
+  const rows: Record<string, Record<number, ReturnType<typeof run>>> = {};
+  for (const [name, mk] of Object.entries(scen)) rows[name] = { 575: run(mk, 575), 2500: run(mk, 2500) };
+
+  it("in bảng (đưa vào NOTES/h-stt.md)", () => {
+    for (const [k, v] of Object.entries(rows)) for (const asr of [575, 2500]) {
+      const x = v[asr]!;
+      console.log(`${k} | nhận dạng ${asr} ms: trễ cũ ${x.old.toFixed(0)} → mới ${x.nw.toFixed(0)} ms (giảm ${x.saved.toFixed(0)} ms) · cắt nhầm ${(x.cut * 100).toFixed(1)}% · gửi ${x.runsPerUtt.toFixed(2)} lần/câu, dùng được ${(x.usedRate * 100).toFixed(0)}%`);
+    }
+    expect(Object.keys(rows).length).toBe(4);
+  });
+  it("giảm ≥ 400 ms độ trễ nói xong → có chữ trên nói tự nhiên và lệnh ngắn (GPU 575 ms), không cắt nhầm thêm", () => {
+    for (const k of ["nói tự nhiên (ngắt cụm 350–700 ms)", "lệnh ngắn", "phòng ồn + lách cách"]) {
+      expect(rows[k]![575]!.saved, k).toBeGreaterThanOrEqual(400);
+      expect(rows[k]![575]!.cut, k).toBe(0);
+    }
+  });
+  it("máy chỉ có CPU (nhận dạng 2,5 s): vẫn giảm ≥ 700 ms", () => {
+    expect(rows["nói tự nhiên (ngắt cụm 350–700 ms)"]![2500]!.saved).toBeGreaterThanOrEqual(700);
+  });
+  it("ngập ngừng giữa câu: không bao giờ tệ hơn bản cũ về độ trễ; số cắt nhầm đúng bằng bản cố định", () => {
+    const v = rows["ngập ngừng 900–1300 ms giữa câu"]!;
+    for (const asr of [575, 2500]) expect(v[asr]!.nw).toBeLessThanOrEqual(v[asr]!.old + 1e-9);
+    const fixed = bench(300, 11, scen["ngập ngừng 900–1300 ms giữa câu"]!, false);
+    expect(v[575]!.cut).toBeCloseTo(fixed.cut, 6);
   });
 });
