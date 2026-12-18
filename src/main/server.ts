@@ -3,6 +3,7 @@ import type { AddressInfo } from "node:net";
 import { timingSafeEqual } from "node:crypto";
 import type { HookEnvelope } from "../adapters/hooks";
 import { ENV_TOKEN_HEADER, type RemoteEnv } from "../core/agent-types";
+import { redactHookIdentity } from "../core/hook-redact";
 import { ipInCidr, isLoopbackAddr, isPrivateAddr, normalizeRemoteAddress } from "../core/remote-env";
 
 export interface ServerHandlers {
@@ -179,6 +180,7 @@ function build(cfg: CoreCfg, h: ServerHandlers, options: ServerOptions): Server 
         if (!isObj(v) || (v.payload !== undefined && !isObj(v.payload))) return fail(400);
         env = v as unknown as HookEnvelope;
         sanitizeEnvelope(v);
+        if (isObj(v.payload)) redactHookIdentity(v.payload); // che bí mật trong cwd/transcript_path/agent_id trước khi vào trạng thái/nhật ký/chẩn đoán
       } catch {
         return fail(400);
       }
