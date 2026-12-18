@@ -42,7 +42,7 @@ export interface SmartService {
   refresh(): void;
   state(): SmartState;
   /** Renderer báo: ghim, trạng thái trợ lý, mức khẩn thông báo. */
-  input(i: { pinned?: boolean; assistant?: SmartAssistantState; attention?: number }): void;
+  input(i: { pinned?: boolean; assistant?: SmartAssistantState; assistantLive?: boolean; fullscreen?: boolean; attention?: number }): void;
   /** Người dùng bấm Orb. */
   expand(): void;
   recentApps(): string[];
@@ -51,11 +51,13 @@ export interface SmartService {
 
 const ASSISTANT: readonly string[] = ["idle", "listening", "speaking", "thinking"];
 /** Kiểm tra dữ liệu `unknown` từ renderer. null = sai. */
-export function parseSmartInput(v: unknown): { pinned?: boolean; assistant?: SmartAssistantState; attention?: number } | null {
+export function parseSmartInput(v: unknown): { pinned?: boolean; assistant?: SmartAssistantState; assistantLive?: boolean; fullscreen?: boolean; attention?: number } | null {
   if (!v || typeof v !== "object" || Array.isArray(v)) return null;
   const r = v as Record<string, unknown>;
-  const out: { pinned?: boolean; assistant?: SmartAssistantState; attention?: number } = {};
+  const out: { pinned?: boolean; assistant?: SmartAssistantState; assistantLive?: boolean; fullscreen?: boolean; attention?: number } = {};
   if ("pinned" in r) { if (typeof r.pinned !== "boolean") return null; out.pinned = r.pinned; }
+  if ("assistantLive" in r) { if (typeof r.assistantLive !== "boolean") return null; out.assistantLive = r.assistantLive; }
+  if ("fullscreen" in r) { if (typeof r.fullscreen !== "boolean") return null; out.fullscreen = r.fullscreen; }
   if ("assistant" in r) { if (typeof r.assistant !== "string" || !ASSISTANT.includes(r.assistant)) return null; out.assistant = r.assistant as SmartAssistantState; }
   if ("attention" in r) { if (typeof r.attention !== "number" || !Number.isFinite(r.attention) || r.attention < 0 || r.attention > 4) return null; out.attention = Math.round(r.attention); }
   return out;
@@ -71,6 +73,7 @@ export function createSmartService(d: SmartDeps): SmartService {
   let procs: Set<string> | null = null;
   let keyEv: KeyEvidence = NO_KEY_EVIDENCE;
   let pinned = false, assistant: SmartAssistantState = "idle", attention = 0;
+  let assistantLive = false, fullscreen = false;
   let unwatchFg: (() => void) | undefined;
   let keys: { stop(): void } | null = null;
   let pollTimer: unknown = null;
@@ -95,7 +98,7 @@ export function createSmartService(d: SmartDeps): SmartService {
     srcs = s.enabled && s.hideOnCapture ? captureSources(procs, fg?.exe ?? "", s.overrides) : [];
     const prof = s.enabled && s.orbOnGame ? d.readProfile() : { game: false, pendingAt: null };
     const input: SmartInput = {
-      settings: s, fgExe: fg?.exe ?? "", game: prof.game, pinned, assistant,
+      settings: s, fgExe: fg?.exe ?? "", game: prof.game, pinned, assistant, assistantLive, fullscreen,
       captureNow: srcs.length > 0 || keyEvidenceActive(keyEv, now), attention,
     };
     const r = decideSmart(input, mem, now);
@@ -193,6 +196,8 @@ export function createSmartService(d: SmartDeps): SmartService {
       if (!running) return;
       if (i.pinned !== undefined) pinned = i.pinned;
       if (i.assistant !== undefined) assistant = i.assistant;
+      if (i.assistantLive !== undefined) assistantLive = i.assistantLive;
+      if (i.fullscreen !== undefined) fullscreen = i.fullscreen;
       if (i.attention !== undefined) attention = i.attention;
       evaluate();
     },

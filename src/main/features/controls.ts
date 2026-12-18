@@ -76,7 +76,7 @@ export async function startCapture(guard: CaptureGuard, sender: WebContents, mod
   const r = await svc.command({ type: "capture", mode: mode as CaptureMode });
   if (!r.ok) { guard.end(); return r; }
   // Lớp phủ đã hiện: thu gọn island để không che vùng người dùng sắp chọn.
-  try { if (!sender.isDestroyed()) sender.send("collapse"); } catch { /* cửa sổ đã đóng */ }
+  try { if (!sender.isDestroyed()) sender.send("collapse", "capture"); } catch { /* cửa sổ đã đóng */ }
   return r;
 }
 

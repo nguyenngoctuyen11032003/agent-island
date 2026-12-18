@@ -11,7 +11,7 @@
 import type { SmartAssistantState, SmartMode, SmartReason, SmartState } from "./smart-types";
 import { overrideFor, type SmartSettings } from "./smart-settings";
 
-export const ENTER_DELAY_MS: Record<SmartReason, number> = { none: 0, game: 300, capture: 0, "assistant-unpinned": 0, fullscreen: 300, user: 0 };
+export const ENTER_DELAY_MS: Record<SmartReason, number> = { none: 0, game: 300, capture: 0, "assistant-unpinned": 0, fullscreen: 0, user: 0 };
 export const EXIT_DELAY_MS: Record<SmartReason, number> = { none: 0, game: 3000, capture: 1500, "assistant-unpinned": 2500, fullscreen: 1500, user: 0 };
 /** Sau khi người dùng bấm Orb/ghim, các quy tắc tự động nghỉ chừng này (trừ ghi đè ứng dụng và ẩn khi chụp). */
 export const EXPAND_GRACE_MS = 10_000;
@@ -27,6 +27,10 @@ export interface SmartInput {
   /** Island đang ghim (cứng hoặc mềm). */
   pinned: boolean;
   assistant: SmartAssistantState;
+  /** Hội thoại giọng nói Live đang mở (kể cả lúc nghỉ giữa hai lượt, khi `assistant` là "idle"). */
+  assistantLive?: boolean;
+  /** Một ứng dụng toàn màn hình đang che màn hình có island (quy tắc "tránh toàn màn hình" bật). Có trợ lý đang chạy thì island → Orb, KHÔNG ẩn hẳn. */
+  fullscreen?: boolean;
   /** Có bằng chứng đang chụp/quay ngay lúc này (tiến trình, cửa sổ tiền cảnh, phím còn hiệu lực). */
   captureNow: boolean;
   /** Mức âm 0..1 và mức khẩn 0..4: chỉ chuyển tiếp vào SmartState. */
@@ -71,9 +75,12 @@ function want(i: SmartInput, protectedNow: boolean, grace: boolean): Want {
   if (protectedNow && s.captureAction === "hide") return { mode: "hidden", reason: "capture" };
   if (ov === "hidden") return { mode: "hidden", reason: "user" };
   if (ov === "orb") return { mode: "orb", reason: "user" };
+  const active = i.assistant !== "idle" || i.assistantLive === true;
+  // Toàn màn hình + trợ lý đang chạy: island không thể ở lại trên ứng dụng toàn màn hình (kể cả ghim), cũng không được ẩn mất (Live sẽ im lặng): Orb nghe/nói tiếp.
+  if (i.fullscreen && active && ov !== "normal") return { mode: "orb", reason: "fullscreen" };
   if (ov === "normal" || grace || i.pinned) return { mode: "normal", reason: "none" };
   if (s.orbOnGame && i.game) return { mode: "orb", reason: "game" };
-  if (s.orbOnAssistantUnpinned && i.assistant !== "idle") return { mode: "orb", reason: "assistant-unpinned" };
+  if (s.orbOnAssistantUnpinned && active) return { mode: "orb", reason: "assistant-unpinned" };
   return { mode: "normal", reason: "none" };
 }
 

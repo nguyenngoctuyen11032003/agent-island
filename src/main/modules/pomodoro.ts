@@ -78,17 +78,20 @@ export function createPomodoro(opts: PomodoroOptions = {}) {
     if (step.state === m && step.events.length === 0) return; // không đổi gì (vd phút không hợp lệ): không công bố lại
     const before = m;
     m = step.state;
+    let ended = false;
     for (const e of step.events) {
       if (e.kind === "record") { try { onFocusDone?.(e.record.subject, e.record.ms); } catch { /* callback của người tích hợp không được làm hỏng đồng hồ */ } }
       if (e.kind === "ended" && ctx) {
         ctx.emit({ key: "end", priority: 2, persistent: false, expiresAt: Date.now() + 15_000, summary: { icon: "bell", text: e.phase === "focus" ? "Hết phiên tập trung" : e.phase === "break" ? "Hết giờ nghỉ" : `Hết giờ: ${before.label ?? "hẹn giờ"}`, tone: "done" } });
-        ctx.chime("done");
+        ended = true;
       }
     }
     arm();
     // Báo sự kiện (record…) TRƯỚC "changed": người nghe nhận trạng thái mới thì thống kê đã cập nhật.
     for (const e of step.events) notify(e);
     publish();
+    // Chuông "hết giờ" SAU publish(): publish() mới tắt DND do chính phiên tập trung bật; chuông phát trước đó bị chính DND đó nuốt (người dùng không nghe thấy hết giờ).
+    if (ended) ctx?.chime("done");
   };
 
   const mod: MainModule & {
