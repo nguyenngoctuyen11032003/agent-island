@@ -2,6 +2,12 @@
 // ("kích hoạt island" = số lần verdict "show" + số lời nhắc lại bắn lên island; đếm từ quyết định đã ghi và từ callback thật),
 // các tin còn lại được GOM (inbox-only + conversation-cooldown/grouped), và không mất tin nào.
 import { afterEach, describe, expect, it } from "vitest";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { InboxStore } from "../../../src/main/inbox/store";
+import { fakeWrapper, utcDay } from "../../inbox/store-helpers";
+import { genStream } from "./stream";
 import { DEFAULT_CAPS } from "../../../src/core/inbox-decide";
 import { MAX_REMINDS_PER_MIN } from "../../../src/main/inbox/service";
 import { BASE, HOUR, MIN, makeRig, toastAt, type Rig } from "./svc-harness";
@@ -139,5 +145,51 @@ describe("mất tin = 0 — gạch 4: bão 500 tin / phút từ một nhóm chat
     expect(r.store.exportAll()).toHaveLength(300);
     expect(showTimes(r).length, "phát lại không tạo thêm lần kích hoạt").toBe(showsBefore);
     expect(r.store.totals().replayed).toBeGreaterThanOrEqual(300);
+  });
+
+  it("bão 500 tin trên kho ĐĨA đã có 10.000 tin: vẫn đủ, đúng trần, và đo chi phí luồng chính mỗi tin (nhập + quyết định + đếm)", async () => {
+    const work = mkdtempSync(join(tmpdir(), "agent-island-qa-storm-"));
+    try {
+      const store = await InboxStore.open({ persist: true, dir: join(work, "inbox"), keyWrapper: fakeWrapper(), now: () => BASE + 8 * HOUR, dayOf: utcDay, maxItems: 100_000 });
+      expect(store.mode).toBe("disk");
+      const pre = genStream(77, 10_000).events.filter((e) => e.role !== "bad");
+      for (let i = 0; i < pre.length; i += 200) { store.ingestBatch("pre", pre.slice(i, i + 200).map((e) => e.input)); await new Promise<void>((res) => setImmediate(res)); }
+      const before = store.exportAll().length;
+      expect(before).toBeGreaterThan(5000);
+      const r = await rig({ store, start: BASE + 8 * HOUR });   // svc.start() quyết định lại các tin ghi sẵn (đang pending)
+      const per: number[] = [];
+      const t0 = r.clock.now() + 5 * MIN;
+      for (let i = 0; i < 500; i++) {
+        const at = t0 + Math.floor((i * 59_000) / 500);
+        r.clock.set(at);
+        const t = performance.now();
+        r.toast(toastAt(100_000 + i, at, { ...GROUP, body: `bão đĩa ${i} số ${i * 13}` }));
+        per.push(performance.now() - t);
+      }
+      per.sort((a, b) => a - b);
+      const total = per.reduce((x, y) => x + y, 0);
+      const p = (q: number) => Math.round(per[Math.min(per.length - 1, Math.floor(per.length * q))]! * 100) / 100;
+      expect(store.exportAll().length - before, "đủ 500 tin mới").toBe(500);
+      expect(maxPerMinute(showTimes(r).filter((t) => t >= t0))).toBeLessThanOrEqual(DEFAULT_CAPS.perConversationPerMin);
+      expect(store.verifyInvariants()).toEqual([]);
+      console.log(`[qa-loss/storm] bão 500 tin trên kho đĩa ${before} tin: p50=${p(0.5)} ms p95=${p(0.95)} max=${p(1)} ms/tin; tổng ${Math.round(total)} ms luồng chính cho 500 tin (≈ ${(total / 590).toFixed(1)}% một lõi trong phút bão)`);
+      expect(p(0.95), "mỗi tin xử lý < 100 ms ở p95 (biên rộng: máy đang chạy nhiều việc)").toBeLessThan(100);
+    } finally { try { rmSync(work, { recursive: true, force: true }); } catch { /* Windows giữ tệp */ } }
+  }, 180_000);
+
+  it("sau SẬP với hàng trăm tin còn 'pending' của một nhóm: quyết định lại vẫn tuân trần chống bão (≤ 3 bung/cuộc trò chuyện/phút), đủ tin", async () => {
+    const r = await rig({ noStart: true });
+    for (let i = 0; i < 300; i++) {
+      r.store.ingest({
+        sourceId: "windows-toast", channel: "windows-toast", reliability: "best-effort", routeHint: "Zalo.App", logicalSource: "zalo", externalId: `pend|${i}`, kind: "message",
+        receivedAt: r.clock.now() - 1000, sender: { name: "Nhóm" }, title: `Nhóm: tin ${i}`, preview: `tin ${i}`, matchText: `tin ${i} chờ`,
+        conversation: { key: "Zalo.App|Nhóm", kind: "dm", keyQuality: "derived", title: "Nhóm" }, priority: 2, sensitivity: "none",
+      });
+    }
+    expect(r.store.listPending()).toHaveLength(300);
+    await r.svc.start();
+    expect(r.store.listPending()).toEqual([]);
+    expect(r.store.exportAll()).toHaveLength(300);
+    expect(showTimes(r).length, "bung tối đa trần của một cuộc trò chuyện").toBeLessThanOrEqual(DEFAULT_CAPS.perConversationPerMin);
   });
 });

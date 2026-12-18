@@ -276,6 +276,7 @@ export function createInboxService(d: ServiceDeps) {
         const dec = decide(norm, ctx, rules());
         const { seq: _s, ...rest } = dec;
         store.recordDecision(it.id, rest);
+        if (dec.verdict === "show") showWindow.record(it.sourceId, it.conversationId, ctx.at); // trần chống bão áp dụng cả khi quyết định lại sau sập
         n++;
       } catch (e) { d.log(`reconcile lỗi: ${(e as Error).message}`); }
     }
