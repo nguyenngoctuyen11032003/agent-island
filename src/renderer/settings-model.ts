@@ -59,6 +59,12 @@ export function resolveScheme(s: unknown, prefersLight: boolean): "dark" | "ligh
   if (s === "dark") return "dark";
   return prefersLight ? "light" : "dark";
 }
+/** Phím tắt phụ thuộc module (main/app/hotkeys.ts chỉ đăng ký khi module bật): trả true nếu module đó đang TẮT (A6-12). */
+const HOTKEY_MODULE: Record<string, string> = { assistantHotkey: "assistant", voiceHotkey: "assistant", liveHotkey: "assistant" };
+export function hotkeyModuleOff(modules: Record<string, boolean> | undefined, key: string): boolean {
+  const m = HOTKEY_MODULE[key];
+  return !!m && modules?.[m] === false;
+}
 /** Áp scheme lên <html> NGAY (không chờ lưu + nạp lại cài đặt): bấm là đổi trong một khung hình. */
 export function applySchemeNow(root: { dataset: Record<string, string | undefined> }, scheme: unknown, prefersLight: boolean): void {
   root.dataset.scheme = resolveScheme(scheme, prefersLight);

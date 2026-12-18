@@ -131,3 +131,18 @@ describe("applySchemeNow (E2E-02: đổi sáng/tối phản hồi ngay)", () => 
     expect(root.dataset.scheme).toBe("dark");
   });
 });
+
+import { hotkeyModuleOff } from "../../src/renderer/settings-model";
+describe("hotkeyModuleOff (A6-12)", () => {
+  it("phím trợ lý/giọng nói/live mờ khi module assistant tắt", () => {
+    for (const k of ["assistantHotkey", "voiceHotkey", "liveHotkey"]) {
+      expect(hotkeyModuleOff({ assistant: false }, k)).toBe(true);
+      expect(hotkeyModuleOff({ assistant: true }, k)).toBe(false);
+    }
+  });
+  it("phím khác và module chưa khai báo không mờ", () => {
+    expect(hotkeyModuleOff({ assistant: false }, "hotkey")).toBe(false);
+    expect(hotkeyModuleOff({ assistant: false }, "launcherHotkey")).toBe(false);
+    expect(hotkeyModuleOff({}, "assistantHotkey")).toBe(false);
+  });
+});
