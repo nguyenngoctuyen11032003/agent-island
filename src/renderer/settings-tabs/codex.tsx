@@ -3,10 +3,12 @@ import type { Key } from "../i18n";
 import { Icon } from "../icons";
 import { api, onEvent } from "../ipc-ns";
 import { Group, Num, Row, Toggle } from "../settings-ui";
+import { goSec } from "./agent-links";
 import type { SettingsTabDef, SettingsTabProps } from "./types";
 
 /**
- * Trang Cài đặt › Codex — Agent C. Trạng thái Codex + hook, Cài/Gỡ, hướng dẫn /hooks, Kiểm tra kết nối, giới hạn dùng.
+ * Mục Codex của trang Cài đặt › Agent (đã gộp từ trang Codex cũ; `tab = null` nên không còn trang riêng). Bố cục chuẩn:
+ * Cài đặt hook → Trạng thái → Duyệt quyền → Kiểm tra kết nối → Giới hạn dùng → Phiên.
  * Chỉ dùng lớp CSS có sẵn của trang Cài đặt (ok/err/muted/kbd/inline/spin/msg) để khớp 6 theme.
  */
 
@@ -37,7 +39,7 @@ function UsageList({ u, t, lang }: { u: CodexUsageView; t: T; lang: string }) {
   if (u.disabled) return <span className="muted">{t("codex.usageOff")}</span>;
   if (!u.windows.length) return <span className="muted" role="status">{t("codex.usageEmpty")}</span>;
   return (
-    <div role="list" style={{ display: "grid", gap: 8 }}>
+    <div role="list" style={{ display: "grid", gap: "var(--ai-sp-2)" }}>
       {u.windows.map((w) => {
         const name = w.minutes === 300 ? t("codex.w5h") : w.minutes === 10080 ? t("codex.wWeek") : duration(w.minutes, t);
         const used = Math.round(w.used);
@@ -57,7 +59,8 @@ function UsageList({ u, t, lang }: { u: CodexUsageView; t: T; lang: string }) {
   );
 }
 
-function CodexSettings({ settings, t, lang, setFeature, setMsg }: SettingsTabProps) {
+/** Thân mục Codex. KHÔNG tự đặt mốc cuộn: `sec("codex")` do agents.tsx đặt ngay trước. */
+export function CodexSettings({ settings, t, lang, setFeature, setMsg }: SettingsTabProps) {
   const prefs = { readUsage: true, quietMin: 30, permissions: true, ...(settings.features.codex as Partial<CodexPrefs> | undefined) };
   const [st, setSt] = useState<CodexStatusView | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -73,9 +76,10 @@ function CodexSettings({ settings, t, lang, setFeature, setMsg }: SettingsTabPro
   useEffect(() => { void load(); return onEvent("codex", "changed", () => void load()); }, [load]);
 
   if (!st && err) return <div className="eb" role="alert"><b>{t("codex.loadError")}</b><small>{err}</small><button onClick={() => void load()}>{t("codex.retry")}</button></div>;
-  if (!st) return <div className="inline" role="status" aria-busy="true" style={{ justifyContent: "flex-start", padding: 12 }}><span className="spin" aria-hidden="true" />{t("codex.loading")}</div>;
+  if (!st) return <div className="inline" role="status" aria-busy="true" style={{ justifyContent: "flex-start", padding: "var(--ai-sp-3)" }}><span className="spin" aria-hidden="true" />{t("codex.loading")}</div>;
 
   const noCodex = !st.dirExists && !st.cliVersion;
+  const approveOn = settings.approveFromIsland === true; // theo cài đặt hiện tại (st chỉ nạp lúc mở trang nên có thể cũ)
   const h = st.hooks;
   const run = async (kind: "install" | "uninstall") => {
     setBusy(kind);
@@ -91,20 +95,7 @@ function CodexSettings({ settings, t, lang, setFeature, setMsg }: SettingsTabPro
   return (
     <>
       <Group title={t("codex.gInstall")}>
-        {noCodex && <Row title={t("codex.notInstalledTitle")} desc={t("codex.notInstalledDesc")} />}
-        <Row title={t("codex.cli")}>{st.cliVersion ? <Mark ok>{st.cliVersion}</Mark> : <span className="muted">{t("codex.cliMissing")}</span>}</Row>
-        <Row title={t("codex.folder")} desc={st.dirExists ? <span className="kbd">{st.codexDir}</span> : t("codex.folderMissing")}>{st.dirExists ? <Mark ok>{t("codex.stOn")}</Mark> : null}</Row>
-        <Row title={t("codex.node")}>{st.node ? <Mark ok>{t("codex.nodeOk")}</Mark> : <Mark ok={false}>{t("codex.nodeMissing")}</Mark>}</Row>
-      </Group>
-
-      <Group title={t("codex.gHooks")}>
-        <Row title={t("codex.status")} desc={h.error ?? t("codex.statusDesc")}>
-          {h.outdated ? <Mark ok={false}>{t("codex.stOutdated")}</Mark> : h.state === "on" ? <Mark ok>{t("codex.stOnTrust")}</Mark> : h.state === "off" || h.state === "missing" ? <span className="muted">{t(STATE_KEY[h.state])}</span> : <Mark ok={false}>{t(STATE_KEY[h.state])}</Mark>}
-        </Row>
-        <Row title={t("codex.permissions")} desc={<>{t("codex.permissionsDesc")}{prefs.permissions && !st.approveFromIsland && <><br /><span className="err">{t("codex.approveOff")}</span></>}</>}>
-          <Toggle on={prefs.permissions} onChange={(v) => void setFeature("codex", { permissions: v })} label={t("codex.permissions")} />
-        </Row>
-        <Row title={t("codex.manage")}>
+        <Row title={t("codex.manage")} desc={t("codex.manageDesc")}>
           <div className="inline">
             <button className="pri" disabled={!!busy || noCodex || h.state === "unreadable"} onClick={() => void run("install")}>{busy === "install" ? t("codex.working") : h.state === "on" || h.state === "partial" ? t("codex.reinstall") : t("codex.install")}</button>
             <button disabled={!!busy || h.state === "off" || h.state === "missing" || h.state === "unreadable"} onClick={() => void run("uninstall")}>{busy === "uninstall" ? t("codex.working") : t("codex.uninstall")}</button>
@@ -113,7 +104,26 @@ function CodexSettings({ settings, t, lang, setFeature, setMsg }: SettingsTabPro
         <Row title={t("codex.trustTitle")} desc={t("codex.trustDesc")}><span className="kbd">/hooks</span></Row>
       </Group>
 
-      <Group title={t("codex.gTest")}>
+      <Group title={t("codex.gStatus")}>
+        {noCodex && <Row title={t("codex.notInstalledTitle")} desc={t("codex.notInstalledDesc")} />}
+        <Row title={t("codex.cli")}>{st.cliVersion ? <Mark ok>{st.cliVersion}</Mark> : <span className="muted">{t("codex.cliMissing")}</span>}</Row>
+        <Row title={t("codex.folder")} desc={st.dirExists ? <span className="kbd">{st.codexDir}</span> : t("codex.folderMissing")}>{st.dirExists ? <Mark ok>{t("codex.stOn")}</Mark> : null}</Row>
+        <Row title={t("codex.node")}>{st.node ? <Mark ok>{t("codex.nodeOk")}</Mark> : <Mark ok={false}>{t("codex.nodeMissing")}</Mark>}</Row>
+        <Row title={t("codex.status")} desc={h.error ?? t("codex.statusDesc")}>
+          {h.outdated ? <Mark ok={false}>{t("codex.stOutdated")}</Mark> : h.state === "on" ? <Mark ok>{t("codex.stOnTrust")}</Mark> : h.state === "off" || h.state === "missing" ? <span className="muted">{t(STATE_KEY[h.state])}</span> : <Mark ok={false}>{t(STATE_KEY[h.state])}</Mark>}
+        </Row>
+      </Group>
+
+      <Group title={t("codex.gApprove")}>
+        <Row title={t("codex.permissions")} desc={t("codex.permissionsDesc")}>
+          <Toggle on={prefs.permissions} onChange={(v) => void setFeature("codex", { permissions: v })} label={t("codex.permissions")} />
+        </Row>
+        <Row title={t("codex.approveRow")} desc={approveOn ? t("codex.approveOn") : t("codex.approveOff")}>
+          {approveOn ? <Mark ok>{t("codex.stOn")}</Mark> : <button onClick={() => goSec("chung")}>{t("codex.openGeneral")}</button>}
+        </Row>
+      </Group>
+
+      <Group title={t("codex.gTestG")}>
         <Row title={t("codex.gTest")} desc={t("codex.testDesc")}>
           <button disabled={!!busy} aria-busy={busy === "test"} onClick={() => void runTest()}>{busy === "test" ? t("codex.testRunning") : t("codex.testRun")}</button>
         </Row>
@@ -129,21 +139,39 @@ function CodexSettings({ settings, t, lang, setFeature, setMsg }: SettingsTabPro
         )}
       </Group>
 
-      <Group title={t("codex.gUsage")}>
+      <Group title={t("codex.gUsageG")}>
         <Row title={t("codex.readUsage")} desc={t("codex.readUsageDesc")}><Toggle on={prefs.readUsage} onChange={(v) => void setFeature("codex", { readUsage: v }).then(load)} label={t("codex.readUsage")} /></Row>
         <Row title={t("codex.gUsage")} stack>
-          <div style={{ display: "grid", gap: 8 }}>
+          <div style={{ display: "grid", gap: "var(--ai-sp-2)" }}>
             {usage ? <UsageList u={usage} t={t} lang={lang} /> : <span className="muted">{t("codex.usageEmpty")}</span>}
             <div className="inline"><button onClick={() => void load()}>{t("codex.refresh")}</button></div>
           </div>
         </Row>
       </Group>
 
-      <Group title={t("codex.gSessions")}>
+      <Group title={t("codex.gSessionsG")}>
         <Row title={t("codex.quiet")} desc={t("codex.quietDesc")}><Num v={prefs.quietMin} min={5} max={1440} unit={t("codex.minutes")} set={(n) => void setFeature("codex", { quietMin: n })} /></Row>
       </Group>
     </>
   );
 }
 
-export const tab: SettingsTabDef = { id: "codex", label: "codex.tab", icon: "agent", c1: "#a5b4c8", c2: "#56627a", Component: CodexSettings };
+/**
+ * Chỉ mục tìm kiếm của mục Codex (hàm thuần, không hook): CÙNG tiêu đề Group/Row và CÙNG thứ tự với `CodexSettings`
+ * (hàng "Chưa thấy Codex" chỉ hiện có điều kiện nên không đưa vào). tests/codex/merge.test.ts giữ hai bên khớp.
+ */
+export function codexIndex(t: T) {
+  return (
+    <>
+      <Group title={t("codex.gInstall")}><Row title={t("codex.manage")} desc={t("codex.manageDesc")} /><Row title={t("codex.trustTitle")} desc={t("codex.trustDesc")} /></Group>
+      <Group title={t("codex.gStatus")}><Row title={t("codex.cli")} /><Row title={t("codex.folder")} /><Row title={t("codex.node")} /><Row title={t("codex.status")} desc={t("codex.statusDesc")} /></Group>
+      <Group title={t("codex.gApprove")}><Row title={t("codex.permissions")} desc={t("codex.permissionsDesc")} /><Row title={t("codex.approveRow")} /></Group>
+      <Group title={t("codex.gTestG")}><Row title={t("codex.gTest")} desc={t("codex.testDesc")} /></Group>
+      <Group title={t("codex.gUsageG")}><Row title={t("codex.readUsage")} desc={t("codex.readUsageDesc")} /><Row title={t("codex.gUsage")} /></Group>
+      <Group title={t("codex.gSessionsG")}><Row title={t("codex.quiet")} desc={t("codex.quietDesc")} /></Group>
+    </>
+  );
+}
+
+/** Đã gộp vào trang Agent (agents.tsx › mục `codex`): không đăng ký trang riêng nữa (index.ts lọc giá trị rỗng). */
+export const tab: SettingsTabDef | null = null;

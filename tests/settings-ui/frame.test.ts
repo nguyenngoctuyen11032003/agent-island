@@ -7,7 +7,7 @@ import { st } from "../../src/renderer/settings-i18n";
 import { SETTINGS_TABS } from "../../src/renderer/settings-tabs";
 import { AssistantCore } from "../../src/renderer/settings-tabs/assistant-core";
 import type { SettingsCtx } from "../../src/renderer/settings-tabs/ctx";
-import { HookClaude } from "../../src/renderer/settings-tabs/hook-claude";
+import { ApproveOnIsland, HookClaude } from "../../src/renderer/settings-tabs/hook-claude";
 import { sec } from "../../src/renderer/settings-tabs/sec";
 import { PAGE_IDS } from "../../src/renderer/priv/model";
 import { VoiceCore } from "../../src/renderer/settings-tabs/voice-core";
@@ -94,7 +94,9 @@ describe("khối lõi tách khỏi Settings.tsx vẫn tìm được từng hàng
   it("AssistantCore / VoiceCore / HookClaude là hàm thuần trả Group → Row", () => {
     expect(titles(AssistantCore(ctx), "assistant")).toEqual(expect.arrayContaining(["Cách kết nối", "Model", "Giới hạn token / ngày"]));
     expect(titles(VoiceCore(ctx), "assistant")).toEqual(expect.arrayContaining(["Chất lượng", "Micro", "Nói chen ngang", "Đọc to câu trả lời"]));
-    expect(titles(HookClaude(ctx), "agents")).toEqual(expect.arrayContaining(["Cài đặt hook", "Allow / Deny ngay trên island"]));
+    expect(titles(HookClaude(ctx), "agents")).toEqual(expect.arrayContaining(["Trạng thái hook Claude Code", "Cài đặt hook Claude Code"]));
+    // Allow / Deny trên island đã chuyển sang mục Chung của trang Agent (ux-set-agent): khối riêng.
+    expect(titles(ApproveOnIsland(ctx), "agents")).toEqual(["Allow / Deny ngay trên island"]);
   });
   it("tiêu đề Group làm section; mốc sec() không sinh hàng", () => {
     const e = collectEntries([sec("voice", "Giọng nói"), VoiceCore(ctx)] as never, "assistant", { Row, Group });
@@ -109,8 +111,9 @@ describe("khối lõi tách khỏi Settings.tsx vẫn tìm được từng hàng
     const seen = new Map<string, number>();
     const a = collectEntries(VoiceCore(ctx) as never, "assistant", { Row, Group }, seen);
     const b = collectEntries(HookClaude(ctx) as never, "assistant", { Row, Group }, seen);
-    const anchors = [...a, ...b].filter((x) => x.label === "Trạng thái").map((x) => x.anchor);
-    expect(anchors).toEqual(["trang-thai", "trang-thai#2", "trang-thai#3"]);
+    const c = collectEntries(HookClaude(ctx) as never, "assistant", { Row, Group }, seen);
+    expect(a.filter((x) => x.label === "Trạng thái").map((x) => x.anchor)).toEqual(["trang-thai", "trang-thai#2"]);
+    expect([...b, ...c].filter((x) => x.label === "Cài đặt hook Claude Code").map((x) => x.anchor)).toEqual(["cai-dat-hook-claude-code", "cai-dat-hook-claude-code#2"]);
   });
   it("mọi nhóm của khung đều có trang", () => {
     for (const g of SETTINGS_GROUPS) expect(Object.values(GROUP_OF_PAGE)).toContain(g);
