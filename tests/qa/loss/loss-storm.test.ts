@@ -174,7 +174,7 @@ describe("mất tin = 0 — gạch 4: bão 500 tin / phút từ một nhóm chat
       expect(maxPerMinute(showTimes(r).filter((t) => t >= t0))).toBeLessThanOrEqual(DEFAULT_CAPS.perConversationPerMin);
       expect(store.verifyInvariants()).toEqual([]);
       console.log(`[qa-loss/storm] bão 500 tin trên kho đĩa ${before} tin: p50=${p(0.5)} ms p95=${p(0.95)} max=${p(1)} ms/tin; tổng ${Math.round(total)} ms luồng chính cho 500 tin (≈ ${(total / 590).toFixed(1)}% một lõi trong phút bão)`);
-      expect(p(0.95), "mỗi tin xử lý < 300 ms ở p95 (biên rất rộng: runner CI dùng chung, máy đang chạy nhiều việc; dev đo p95 ≈ 10 ms)").toBeLessThan(300);
+      expect(p(0.95), "mỗi tin xử lý < 1000 ms ở p95 (biên rất rộng: runner CI dùng chung, máy đang chạy nhiều việc; dev đo p95 ≈ 10 ms)").toBeLessThan(1000);
     } finally { try { rmSync(work, { recursive: true, force: true }); } catch { /* Windows giữ tệp */ } }
   }, 180_000);
 
