@@ -16,6 +16,7 @@ import { createCaptureKeys } from "../smart/capture-keys";
 import { listCaptureProcesses } from "../smart/process-list";
 import { createSmartService, parseSmartInput, type SmartDeps } from "../smart/service";
 import { captureGuardActive, onCaptureGuardChange } from "./controls";
+import { cuSessionActive } from "../cu";
 import { onOrbReport } from "./orb";
 
 /**
@@ -33,6 +34,13 @@ const smartListeners = new Set<() => void>();
 /** Island thông minh đang giữ cửa sổ ở chế độ nào (orb/ẩn) — main/index.ts dùng để quy tắc "tránh toàn màn hình" không ẩn mất Orb khi chơi game. */
 export function smartHolds(): SmartState["mode"] { return lastSmart?.mode ?? "normal"; }
 export function onSmartChange(fn: () => void): void { smartListeners.add(fn); }
+let smartSvc: ReturnType<typeof createSmartService> | undefined;
+let smartStarted = false;
+/**
+ * Báo Island thông minh: có ứng dụng toàn màn hình đang che island. Trợ lý đang chạy (Live) thì island chuyển sang Orb thay vì bị ẩn (ẩn ⇒ Chromium giảm tốc cửa sổ, Live im).
+ * Trả true nếu dịch vụ thông minh đang chạy (sẽ tự đưa Orb ra); false = tắt (nơi gọi quyết định giữ island hiện hay ẩn).
+ */
+export function smartFullscreen(on: boolean): boolean { if (!smartSvc || !smartStarted) return false; smartSvc.input({ fullscreen: on }); return true; }
 
 export function register(ctx: FeatureContext): void {
   const settings = () => fragmentOf(ctx.settings(), smartFragment);
@@ -103,15 +111,16 @@ export function register(ctx: FeatureContext): void {
   function reassert(): void {
     const w = island();
     if (!w) return;
-    const on = smartProtect || captureGuardActive() || appCtx.settings.hideFromCapture === true;
+    const on = smartProtect || captureGuardActive() || appCtx.settings.hideFromCapture === true || cuSessionActive(); // phiên điều khiển máy luôn ẩn app khỏi ảnh chụp (không giành quyền với người gác cu)
     try { w.setContentProtection(on); } catch (e) { ctx.log(`setContentProtection lỗi: ${(e as Error).message}`); }
   }
 
   onCaptureGuardChange(reassert);
   svc = createSmartService(deps);
+  smartSvc = svc;
   const sync = () => {
-    if (settings().enabled) { if (!started) { started = true; svc!.start(); } else svc!.refresh(); }
-    else if (started) { started = false; svc!.stop(); }
+    if (settings().enabled) { if (!started) { started = true; smartStarted = true; svc!.start(); } else svc!.refresh(); }
+    else if (started) { started = false; smartStarted = false; svc!.stop(); }
     reassert();
   };
 
@@ -139,7 +148,7 @@ export function register(ctx: FeatureContext): void {
     return next;
   });
   // Orb (renderer) là nguồn duy nhất cho: đang ghim, trạng thái trợ lý nghe/nói/nghĩ. Chuyển thẳng vào lõi để quy tắc "bỏ ghim lúc đang nói chuyện → orb, vẫn nghe/nói" có dữ liệu thật.
-  onOrbReport((r) => { svc?.input({ pinned: r.pinned, assistant: r.assistant }); });
+  onOrbReport((r) => { svc?.input({ pinned: r.pinned, assistant: r.assistant, assistantLive: r.assistantLive }); });
   ctx.handle("smart:input", (_e, v: unknown) => {
     const i = parseSmartInput(v);
     if (!i) return false;

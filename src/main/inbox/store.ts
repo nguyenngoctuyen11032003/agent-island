@@ -213,7 +213,7 @@ export class InboxStore {
     if (!o.persist || !o.dir) return InboxStore.openMemory(o, "persist-off");
     const wrapper = o.keyWrapper;
     let avail = false;
-    try { avail = !!wrapper?.available(); } catch { avail = false; }
+    try { avail = !!(await wrapper?.available()); } catch { avail = false; }
     if (!wrapper || !avail) return InboxStore.openMemory(o, "key-unavailable");
 
     const dir = o.dir;
@@ -230,7 +230,7 @@ export class InboxStore {
       // 2) Khóa dữ liệu. Không mở được ⇒ DB cũ thành .orphan-*, KHÔNG BAO GIỜ rơi về bản rõ.
       let km: KeyMaterial | null = null;
       let keyBroken = false;
-      try { km = readKeyFile(keyPath, wrapper); } catch (e) {
+      try { km = await readKeyFile(keyPath, wrapper); } catch (e) {
         if (!(e instanceof KeyUnavailableError)) throw e;
         keyBroken = true;
       }
@@ -240,7 +240,7 @@ export class InboxStore {
           orphanedTo = orphanFiles(dir, now(), keyBroken);
           db = openDb();
         }
-        try { km = createKeyFile(keyPath, wrapper); } catch { db.close(); return InboxStore.openMemory(o, "key-unavailable"); }
+        try { km = await createKeyFile(keyPath, wrapper); } catch { db.close(); return InboxStore.openMemory(o, "key-unavailable"); }
       }
 
       // 3) Migration (sao lưu trước khi nâng; chặn hạ cấp).
@@ -770,6 +770,22 @@ export class InboxStore {
       for (const ext of externalIds) {
         const id = this.resolveId(sha32(`v1|${sourceId}|${ext}`));
         if (id) n += this.sql.run("UPDATE items SET state = 'read', state_at = ? WHERE id = ? AND state IN ('new','seen')", this.now(), id).changes;
+      }
+      return n;
+    });
+  }
+  /**
+   * Đổi trạng thái các item của một nguồn theo TIỀN TỐ external_id (agent: "perm|<phiên>|", "waiting|<phiên>|"…; tiền tố bắt đầu bằng "=" là khớp đúng cả chuỗi). `to` = "read": chỉ new/seen (đã xem);
+   * `to` = "handled": cả read (tình huống đã qua: đã trả lời/phiên kết thúc, không còn gì để làm). Trả số item đổi.
+   */
+  setStateByExternalPrefix(sourceId: string, prefixes: string[], to: "read" | "handled"): number {
+    const esc = (s: string) => s.replace(/[\\%_]/g, "\\$&");
+    const from = to === "read" ? "('new','seen')" : "('new','seen','read')";
+    return this.sql.tx(() => {
+      let n = 0;
+      for (const p of prefixes) {
+        const exact = p.startsWith("="); // "=perm|<phiên>|7": đúng một mục (không khớp "…|70")
+        n += this.sql.run(`UPDATE items SET state = ?, state_at = ? WHERE source_id = ? AND external_id LIKE ? ESCAPE '\\' AND state IN ${from}`, to, this.now(), sourceId, exact ? esc(p.slice(1)) : `${esc(p)}%`).changes;
       }
       return n;
     });

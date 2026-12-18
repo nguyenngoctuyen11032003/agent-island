@@ -4,6 +4,7 @@ import { Icon } from "../icons";
 import { Group, Row, Toggle } from "../settings-ui";
 import type { Tp } from "./i18n";
 import { effectiveList, validateSafeEntry } from "./model";
+import { isRealKey } from "../i18n/ime";
 
 export interface SafeListViewProps {
   t: Tp;
@@ -24,7 +25,7 @@ export function AddCommandForm({ t, existing, onAdd }: { t: Tp; existing: readon
   return (
     <div className="perm-add">
       <input className="perm-input" value={text} maxLength={120} placeholder={t("safeAddPlaceholder")} aria-label={t("safeAddLabel")} aria-invalid={err ? true : undefined} aria-describedby={err ? "perm-add-err" : undefined}
-        onChange={(e) => { setText(e.target.value); setErr(null); }} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); submit(); } }} />
+        onChange={(e) => { setText(e.target.value); setErr(null); }} onKeyDown={(e) => { if (isRealKey(e)) { e.preventDefault(); submit(); } }} />
       <button type="button" className="perm-btn" disabled={!text.trim()} onClick={submit}>{t("safeAdd")}</button>
       {err && <p id="perm-add-err" className="perm-note perm-err" role="alert">{err}</p>}
     </div>

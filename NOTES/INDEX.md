@@ -14,7 +14,7 @@ Ghi chú theo vùng. Tài liệu đã lưu trữ (lịch sử, không còn là h
 - `phase0-spec.md`, `*-spec.md` — hợp đồng theo tính năng (calendar, controls, codex-monitor, providers, release, assistant-ui, peeks-media).
 
 ## Theo vùng
-- Agent: `agent-compat`, `agent-roster`, `agents-*`, `permission-robustness`, `ui-agents`
+- Agent: `agent-compat`, `agent-roster`, `agents-*`, `permission-robustness`, `ui-agents`, `h-notif`
 - Hộp thư và thông báo: `inbox-*`, `ui-inbox`
 - Lịch: `calendar*`
 - Media và giải trí: `ent-*`, `peeks-media*`, `ui-media`
@@ -25,3 +25,4 @@ Ghi chú theo vùng. Tài liệu đã lưu trữ (lịch sử, không còn là h
 - Island và vị trí: `island-state`, `island-views`, `placement`, `ui-island`
 - Cài đặt, onboarding, ghép đôi: `cfg`, `onboarding`, `pairing-*`, `ui-settings`
 - Phát hành và cập nhật: `release*`, `update-signing`
+- Hoạt động đang dùng không bị tự thoát (Live, nháp, kéo thả, quyền): `h-logic`

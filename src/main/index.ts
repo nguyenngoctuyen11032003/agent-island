@@ -12,10 +12,11 @@ import { fragmentOf } from "./settings-fragments";
 import peeksSettings from "./settings-fragments/peeks";
 import { startServer } from "./server";
 import { drainSpool } from "./spool";
-import { createIslandWindow } from "./window";
+import { createIslandWindow, setKeepAliveWhenHidden } from "./window";
 import { bindOrb, bindPlacement, createIslandOrb, createIslandPlacement } from "./placement";
 import { publishDisplays } from "./features/place";
-import { onSmartChange, smartHolds } from "./features/smart";
+import { onSmartChange, smartFullscreen, smartHolds } from "./features/smart";
+import { lastOrbReport, onOrbReport } from "./features/orb";
 import { registerFeatures } from "./ipc-registry";
 import { installSecurity } from "./security/install";
 import { runCleanupIfRequested } from "./cleanup-cli";
@@ -24,15 +25,15 @@ import { handleSecondInstance } from "./single-instance";
 import { attachRendererRecovery, onFatalFlush } from "./crash-recovery";
 import { giveUpNoticeText, wireRecoveryNotice } from "./health/recovery-notice";
 import { onRecovery } from "./safe-fs";
+import { initDataVault } from "./secure/boot";
 import { createFullscreenWatch } from "./modules/fullscreen-watch";
-import { inboxTap } from "./modules/inbox";
 import { alive, applyCodexExtras, cleanArgv, safeSend } from "./integrate";
 import { isPowerSaving, onPowerSaving } from "./power";
 import { stopWindowsShare } from "./share-windows";
 import { broker, chatStore, contextAtBySession, contextBySession, ctx, dnd, launcherIndex, log, modOn, mods, settingsListeners, shelf, store, usageTracker } from "./app/context";
 import { initModules } from "./app/modules";
-import { applyEnvelope, agentRoster, pushState } from "./app/snapshot";
-import { sessionsAwaitingChildren } from "../core/agent-roster";
+import { applied, applyEnvelope, pushState } from "./app/snapshot";
+import { createAgentNotices } from "./app/notices";
 import { agentsSettings, hub, initAgentsHub } from "./app/agents-hub";
 import { createRemoteService } from "./remote/service";
 import { createEnvStore } from "./remote/env-store";
@@ -117,7 +118,7 @@ async function boot() {
   ctx.island.webContents.on("did-finish-load", () => { mark("island-loaded"); pushState(); if (process.env.AGENT_ISLAND_TAB) setTimeout(() => safeSend(ctx.island, "open-tab", process.env.AGENT_ISLAND_TAB), 500); });
   // Mất focus bàn phím thì trả lại trạng thái không-focus.
   ctx.island.on("blur", () => ctx.island?.setFocusable(false));
-  ctx.island.webContents.on("before-input-event", (_e, input) => { if (input.type === "keyDown" && input.key === "Escape") safeSend(ctx.island, "collapse"); });
+  ctx.island.webContents.on("before-input-event", (_e, input) => { if (input.type === "keyDown" && input.key === "Escape") safeSend(ctx.island, "collapse", "esc"); });
   // Con trỏ rời hẳn cửa sổ island thì Windows không gửi mouseout/mousemove (cửa sổ không focus, xuyên chuột): island sẽ kẹt ở trạng thái bung.
   // Chỉ dò vị trí con trỏ khi renderer báo chuột đang trên island hoặc island đang bung (app/pointer-watch.ts); nhàn rỗi thì không có timer nào.
   ctx.pointerWatch = createPointerWatch({
@@ -145,6 +146,9 @@ async function boot() {
   });
   app.once("will-quit", () => recoveryNotice.stop());
   // Lỗi chưa bắt (release.ts đã cài bộ xử lý): đẩy nốt dữ liệu còn nằm trong bộ nhớ xuống đĩa. Hộp thư SQLite không cần (mỗi ingest là một giao dịch).
+  // Mã hóa nghỉ (DPAPI): mở khóa dữ liệu (Async, một lần) TRƯỚC khi nạp sessions.json / conversations.json. Không mở được → dữ liệu giữ dạng cũ, không mất gì.
+  await initDataVault((m) => log(m));
+  chatStore.load();
   onFatalFlush(() => store.flush());
   onFatalFlush(() => chatStore.flush());
   onFatalFlush(() => hub.perm?.rules.flush());
@@ -160,28 +164,15 @@ async function boot() {
   mods.host.onChange = pushState;
   mods.host.chimeFn = (kind) => { if (!dnd() || kind === "waiting") safeSend(ctx.island, "news", { id: "", kind, sound: ctx.settings.sound }); };
 
-  const doneDeferred = new Set<string>();
-  store.onChange = (before) => {
-    pushState();
-    // Agent chính đã Stop nhưng subagent còn chạy: chưa phải "xong", đừng phát tiếng/thông báo "xong" (M7, roster).
-    const holding = modOn("agents") ? sessionsAwaitingChildren(agentRoster()) : new Set<string>();
-    for (const s of store.all()) {
-      const was = before.get(s.id)?.state;
-      // Đã hoãn "xong" vì subagent còn chạy: báo khi subagent cuối cùng xong (trạng thái phiên không đổi nữa nên tự nhận biết ở đây).
-      const deferred = doneDeferred.has(s.id) && s.state === "done" && !holding.has(s.id);
-      if (deferred) doneDeferred.delete(s.id);
-      else if (!before.has(s.id) || was === s.state) { if (s.state !== "done") doneDeferred.delete(s.id); continue; }
-      if (s.state === "done" && holding.has(s.id)) { doneDeferred.add(s.id); continue; }
-      if (s.state === "ended") hub.perm?.engine.endSession(s.id); // quy tắc "hết phiên" chấm dứt cùng phiên
-      // Hộp thư ghi mọi chuyển trạng thái (kể cả khi DND), trừ "Xin quyền" vì đã ghi qua onPermission.
-      if ((s.state === "waiting" || s.state === "done") && !(s.waitingMessage ?? "").startsWith("Xin quyền")) inboxTap.agent?.({ type: s.state, sessionId: s.id, project: s.projectName, agent: s.source, at: Date.now() });
-      if ((s.state === "waiting" || s.state === "done") && !dnd() && !s.hidden && !ctx.settings.hiddenProjects.includes(s.projectName)) safeSend(ctx.island, "news", { id: s.id, kind: s.state, sound: ctx.settings.sound });
-    }
-  };
+  // Thông báo của agent (core/notify-class.ts, app/notices.ts): chỉ báo điều thật sự cần bạn (chờ duyệt / hỏi bước tiếp); xong thường thì im lặng.
+  const notices = createAgentNotices();
+  store.onChange = (before) => { pushState(); notices.onStoreChange(before); };
+  applied.onEvent = (ev) => notices.onEvent(ev);
   broker.onChange = pushState;
   shelf.onChange = pushState;
 
   initAgentsHub({ pushState, broadcast: (ch, d) => { for (const w of BrowserWindow.getAllWindows()) safeSend(w, ch, d); }, applySettings });
+  notices.attach();
   const handlers: ServerHandlers = {
     onEvent: (env, remote) => applyEnvelope(env, remote),
     onStatus: (status) => {
@@ -216,11 +207,12 @@ async function boot() {
       try { wrapped.writeHead(200, { "content-type": "application/json" }); wrapped.end(decisionOutput("allow", p, {}, source)); } catch { /* hook đã đi */ }
       return;
     }
-    applyEnvelope({ ...env, payload: { session_id: sessionId, cwd: p.cwd, transcript_path: p.transcript_path, hook_event_name: "Notification", notification_type: "permission_prompt", message: `Xin quyền: ${tool}` } }, remote);
+    // Mang theo agent_id/agent_type: quyền của subagent được ghi đúng subagent đó (không dồn vào agent chính).
+    applyEnvelope({ ...env, payload: { session_id: sessionId, cwd: p.cwd, transcript_path: p.transcript_path, hook_event_name: "Notification", notification_type: "permission_prompt", message: `Xin quyền: ${tool}`, ...(typeof p.agent_id === "string" && p.agent_id ? { agent_id: p.agent_id } : {}), ...(typeof p.agent_type === "string" && p.agent_type ? { agent_type: p.agent_type } : {}) } }, remote);
     // Broker chỉ phân biệt "claude" (có câu hỏi) và còn lại (cho phép/từ chối đơn giản).
     const req = broker.add(sessionId, p, wrapped, source, { agent: a.id, envLabel: remote?.label });
     if (a.id !== "claude") applyCodexExtras(req, a.permission.extras(p));
-    inboxTap.agent?.({ type: "permission", sessionId, project: String(p.cwd ?? "").split(/[\\/]/).filter(Boolean).pop() ?? "", agent: a.id, tool, at: Date.now(), requestId: req.id });
+    notices.onPermission(req, String(p.cwd ?? "").split(/[\\/]/).filter(Boolean).pop() ?? "", a.id);
   };
   try {
     // Môi trường từ xa (WSL2/SSH/container): mặc định TẮT; token riêng cho mỗi môi trường, chỉ lưu băm (src/main/remote).
@@ -255,14 +247,18 @@ async function boot() {
 
   // Toàn màn hình: ẩn island, TRỪ khi Island thông minh đang thu về Orb (chơi game) — khi đó Orb phải còn hiện. Đang ở chế độ "ẩn" của smart thì không tự hiện lại.
   let fsActive = false;
+  // Trợ lý đang nói chuyện (Live) thì KHÔNG ẩn cửa sổ (ẩn ⇒ Chromium giảm tốc/ngắt, Live im): báo Island thông minh để đưa Orb ra, Orb nghe/nói tiếp.
   const applyFullscreen = () => {
     if (!alive(ctx.island)) return;
+    smartFullscreen(fsActive);
     const held = smartHolds();
-    if (fsActive && held !== "orb") ctx.island.hide();
+    if (fsActive && held !== "orb") { if (lastOrbReport().assistantLive) ctx.island.showInactive(); else ctx.island.hide(); }
     else if (!fsActive && held === "hidden") return;
     else ctx.island.showInactive();
   };
   onSmartChange(applyFullscreen);
+  onOrbReport(() => { if (fsActive) applyFullscreen(); });
+  setKeepAliveWhenHidden(() => lastOrbReport().assistantLive);
   ctx.fullscreenWatch = createFullscreenWatch({
     config: () => { const p = fragmentOf(ctx.settings, peeksSettings); return { enabled: p.avoidFullscreen, exceptions: p.fullscreenExceptions }; },
     islandMonitor: () => {

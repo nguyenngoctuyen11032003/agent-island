@@ -1,7 +1,7 @@
 export {};
 declare global {
   /** Namespace IPC mà preload cho phép (khớp NAMESPACES trong src/main/preload.ts). */
-  type IslandNsName = "chat" | "providers" | "codex" | "calendar" | "controls" | "mirror" | "peeks" | "notif" | "media" | "update" | "platform" | "inbox" | "profile" | "audio" | "game" | "chips" | "study" | "perm" | "adapters" | "remote" | "agentx" | "input" | "place" | "cfg" | "onb" | "pair" | "lnc" | "focus" | "task" | "rmd" | "note" | "clip" | "shf" | "qt" | "la" | "priv" | "health" | "smart" | "orb" | "startup" | "trouble";
+  type IslandNsName = "chat" | "providers" | "codex" | "calendar" | "controls" | "mirror" | "peeks" | "notif" | "media" | "update" | "platform" | "inbox" | "profile" | "audio" | "game" | "chips" | "study" | "perm" | "adapters" | "remote" | "agentx" | "input" | "place" | "cfg" | "onb" | "pair" | "lnc" | "focus" | "task" | "rmd" | "note" | "clip" | "shf" | "qt" | "la" | "priv" | "health" | "smart" | "orb" | "startup" | "trouble" | "cu" | "work";
   interface IslandNsBridge {
     invoke<T = unknown>(name: string, ...args: unknown[]): Promise<T>;
     on(event: string, cb: (data: any) => void): () => void;
@@ -19,7 +19,7 @@ declare global {
       onNews(cb: (n: { id: string; kind: "waiting" | "done"; sound: boolean }) => void): () => void;
       onToast(cb: (m: string) => void): () => void;
       onToggle(cb: () => void): () => void;
-      onCollapse(cb: () => void): () => void;
+      onCollapse(cb: (why?: string) => void): () => void;
       onPointerOut(cb: () => void): () => void;
       onOpenTab(cb: (tab: string) => void): () => void;
       onToggleTab(cb: (tab: string) => void): () => void;

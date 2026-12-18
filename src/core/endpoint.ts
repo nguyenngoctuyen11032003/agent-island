@@ -48,6 +48,13 @@ export class SpeechEndpointer {
     return s[Math.floor((s.length - 1) * 0.1)]!;
   }
 
+  /** Lúc (ms từ khi mở mic) có tiếng nói gần nhất; 0 nếu chưa nghe thấy. Đổi giá trị = người nói đã nói tiếp. */
+  get lastVoiceAt(): number { return this.lastVoice; }
+  /** Đã im lặng bao lâu (ms) tính đến `elapsedMs`; -1 nếu chưa nghe thấy tiếng nói nào. */
+  quietFor(elapsedMs: number): number { return this.heard ? Math.max(0, elapsedMs - this.lastVoice) : -1; }
+  /** Đã nói được bao lâu (ms) từ chữ đầu đến lúc có tiếng nói gần nhất. */
+  get spokenMs(): number { return this.heard ? this.lastVoice - this.firstVoice : 0; }
+
   /** Im lặng cần có (ms) để coi là hết câu ở thời điểm này. */
   silenceNeeded(): number {
     if (!this.o.adaptive) return this.o.silenceMs;
@@ -86,4 +93,25 @@ export class SpeechEndpointer {
     if (!this.heard && elapsedMs >= this.o.noSpeechMs) return "stop";
     return elapsedMs >= this.o.maxMs ? "stop" : "continue";
   }
+}
+
+/**
+ * Khi nào gửi nhận dạng "chạy trước" (thuần, dùng chung cho voiceClient và bộ đo): người nói đã nói (≥ `minSpokenMs`; mặc định chỉ cần đã nghe thấy tiếng, vì main bỏ qua bản ghi < 0,25 s có tiếng nên lần gửi thừa gần như miễn phí), rồi im lặng ≥ `afterMs`
+ * (còn xa mức `silenceMs` để kết thúc câu) → gửi bản ghi hiện có đi nhận dạng ngay, không đợi tới lúc dừng.
+ * Nếu người nói nói tiếp (lastVoiceAt đổi) thì kết quả đó không còn đúng → `valid()` trả false và có thể gửi lần nữa ở lần im lặng sau (tối đa `maxRuns`).
+ * Không đổi lúc dừng ghi âm: không thể cắt ngang người nói; chỉ giấu thời gian nhận dạng vào khoảng chờ.
+ */
+export class SpeculationPlanner {
+  runs = 0;
+  private voiceAt = -1;
+  constructor(private readonly afterMs = 650, private readonly minSpokenMs = 0, private readonly maxRuns = 3) {}
+
+  shouldFire(ep: SpeechEndpointer, nowMs: number): boolean {
+    if (this.runs >= this.maxRuns || ep.quietFor(nowMs) < this.afterMs || ep.spokenMs < this.minSpokenMs || ep.lastVoiceAt === this.voiceAt) return false;
+    this.runs++;
+    this.voiceAt = ep.lastVoiceAt;
+    return true;
+  }
+  /** Lần gửi gần nhất còn đúng với bản ghi lúc này (người nói không nói thêm kể từ đó)? */
+  valid(ep: SpeechEndpointer): boolean { return this.voiceAt >= 0 && this.voiceAt === ep.lastVoiceAt; }
 }

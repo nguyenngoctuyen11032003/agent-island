@@ -33,7 +33,7 @@ function mergeAgents(raw: unknown): AgentsSettings {
   return {
     ...d, ...r,
     rules: { ...d.rules, ...r.rules }, insight: { ...d.insight, ...r.insight, anomaly: { ...d.insight.anomaly, ...r.insight?.anomaly } },
-    sessions: { ...d.sessions, ...r.sessions }, remote: { ...d.remote, ...r.remote }, adapters: { ...d.adapters, ...r.adapters }, phone: { ...d.phone, ...r.phone },
+    sessions: { ...d.sessions, ...r.sessions }, remote: { ...d.remote, ...r.remote }, adapters: { ...d.adapters, ...r.adapters }, notify: { ...d.notify, ...r.notify },
   } as AgentsSettings;
 }
 
@@ -62,6 +62,7 @@ function insightGroup(a: AgentsSettings, k: K, save: Save): ReactNode {
   const ins = a.insight;
   return (
     <Group title={k("insightTitle")}>
+      <Row title={k("notifyOnDone")} desc={k("notifyOnDoneD")}><Toggle on={a.notify.onDone} onChange={(v) => save({ notify: { ...a.notify, onDone: v } })} label="notifyOnDone" /></Row>
       <Row title={k("summary")} desc={k("summaryD")}><Toggle on={ins.completionSummary} onChange={(v) => save({ insight: { ...ins, completionSummary: v } })} label="summary" /></Row>
       <Row title={k("contextWarn")} desc={k("contextWarnD")}><Num v={ins.contextWarnPct} min={50} max={99} unit="%" set={(n) => save({ insight: { ...ins, contextWarnPct: n } })} /></Row>
       <Row title={k("usageWarn")} desc={k("usageWarnD")}><Toggle on={ins.usageWarn} onChange={(v) => save({ insight: { ...ins, usageWarn: v } })} label="usage" /></Row>

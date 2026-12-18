@@ -133,3 +133,17 @@ describe("pomodoro gắn môn học", () => {
     p.stop();
   });
 });
+
+describe("pomodoro: chuông hết giờ không bị chính DND của phiên tập trung nuốt", () => {
+  it("setDnd(false) xảy ra TRƯỚC chime('done') khi phiên tập trung kết thúc", () => {
+    const order: string[] = [];
+    const c = { ...ctxMock(), setDnd: (on: boolean) => { order.push(`dnd:${on}`); }, chime: (k: string) => { order.push(`chime:${k}`); } } as unknown as ModuleContext;
+    const p = createPomodoro();
+    p.start(c);
+    p.begin("focus", 25, "Học");
+    vi.advanceTimersByTime(25 * MIN + 1000);
+    expect(order.lastIndexOf("chime:done")).toBeGreaterThan(order.lastIndexOf("dnd:false"));
+    expect(order.filter((x) => x === "chime:done")).toHaveLength(1);
+    p.stop();
+  });
+});

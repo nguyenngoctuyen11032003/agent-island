@@ -1,5 +1,5 @@
 /**
- * Máy chủ HTTPS cho duyệt quyền từ điện thoại (Prompt 14.3). Thay `PhoneLink` HTTP trần của `src/main/phone.ts`.
+ * Máy chủ HTTPS cho duyệt quyền từ điện thoại (Prompt 14.3). Thay `PhoneLink` HTTP trần cũ (đã xóa ở Gói H).
  *
  * Mô hình: chỉ nghe MỘT địa chỉ (giao diện người dùng chọn), TLS tự ký, mỗi yêu cầu (trừ trang và /pair) xác thực bằng
  * deviceId + secret qua `core.authenticate`; mọi quyết định cần nonce một lần (`core.issueNonce`/`consumeNonce`).

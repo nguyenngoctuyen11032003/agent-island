@@ -13,6 +13,8 @@ import { defaultPatch, effectiveProvider, migrateChoice, readStoredPrefs, refres
 import { sec } from "./sec";
 import type { SettingsCtx } from "./ctx";
 import "./assistant-settings.css";
+import { isRealKey } from "../i18n/ime";
+import { WorkSettings } from "../assistant/WorkSettings";
 
 /**
  * Group "Kết nối & model" của trang Trợ lý AI: một hàng Nhà cung cấp (Claude + Codex: trạng thái + đường dẫn), một hàng Model mặc định
@@ -33,7 +35,7 @@ export function AssistantCore(c: SettingsCtx): ReactNode {
         {s.assistantProvider === "api" && (
           <Row title="API key" desc={d.hasApiKey ? (vi ? "Đã lưu, mã hóa bằng kho khóa của hệ điều hành." : "Stored, encrypted by the OS keystore.") : (vi ? "Chưa có. Dùng API tính phí riêng, chỉ gửi câu hỏi tới api.anthropic.com." : "None yet. Billed API; only your question goes to api.anthropic.com.")}>
             <div className="inline">
-              <input type="password" placeholder="sk-ant-…" aria-label="API key" autoComplete="off" spellCheck={false} value={key} onChange={(e) => setKey(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && key.trim()) void saveKey(); }} />
+              <input type="password" placeholder="sk-ant-…" aria-label="API key" autoComplete="off" spellCheck={false} value={key} onChange={(e) => setKey(e.target.value)} onKeyDown={(e) => { if (isRealKey(e) && key.trim()) void saveKey(); }} />
               <button disabled={!key.trim() || busy === "key"} onClick={() => void saveKey()}>{busy === "key" ? working : (vi ? "Lưu" : "Save")}</button>
               {d.hasApiKey && <ConfirmButton label={vi ? "Xóa" : "Remove"} confirm={vi ? "Xóa key?" : "Remove key?"} onConfirm={async () => { await window.island.invoke("assistant:set-key", null); void load(); }} />}
             </div>
@@ -51,6 +53,7 @@ export function AssistantCore(c: SettingsCtx): ReactNode {
         <Row title={t("assistant.safeTitle")} desc={t("assistant.safeDesc")} stack><div className="asx-box"><SafetyPanel embedded /></div></Row>
         <Row title={t("assistant.s_clear")} desc={t("assistant.s_clearDesc")}><ClearHistory c={c} /></Row>
       </Group>
+      {WorkSettings(c)}
     </>
   );
 }

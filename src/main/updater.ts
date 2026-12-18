@@ -6,6 +6,7 @@ import { resolve, sep } from "node:path";
 import type { UpdateKeySet } from "../core/m10-types";
 import type { InstallerRef } from "../core/update-rollback";
 import { type UpdateErrorCode, type UpdateWarning } from "../core/update-messages";
+import { portableReleasePageUrl } from "../core/update-portable";
 import { checkReplay, checkSchemeAllowed, checkValidity, commitSeen, EMPTY_SEEN, type KeySlot, type UpdateSeenState } from "../core/update-policy";
 import { canonicalPayload, checkUrl, decideUpdate, hashMatches, parseManifest, schemeOf, type UpdateManifest, type UrlPolicy } from "../core/update-verify";
 import type { MainModule, ModuleContext } from "./modules/host";
@@ -50,7 +51,7 @@ export type UpdateStatus =
   | { state: "up-to-date"; current: string; checkedAt: number; refused?: "downgrade" | "prerelease" | "invalid-current" }
   /** Feed trả 404/410: kho chưa có bản phát hành nào (hoặc repo private). Không phải lỗi: hiện trung tính. */
   | { state: "no-release"; current: string; checkedAt: number }
-  | { state: "available"; current: string; checkedAt: number; version: string; notes?: string; releasedAt?: string; size: number; signature: SignatureState; scheme?: 1 | 2; warnings?: UpdateWarning[] }
+  | { state: "available"; current: string; checkedAt: number; version: string; notes?: string; releasedAt?: string; size: number; signature: SignatureState; scheme?: 1 | 2; warnings?: UpdateWarning[]; /** Đang chạy bản portable: không tải/cài bộ cài, chỉ mở trang Release (openReleasePage). */ portable?: true }
   | { state: "downloading"; current: string; version: string; received: number; total: number }
   | { state: "ready"; current: string; version: string; signature: SignatureState; scheme?: 1 | 2; warnings?: UpdateWarning[] }
   | { state: "installing"; current: string; version: string }
@@ -81,6 +82,13 @@ export interface UpdaterDeps {
   beforeInstall?(info: { from: string; to: string; notes?: string; canRollback: boolean }): boolean | Promise<boolean>;
   allowLoopbackHttp?: boolean;
   allowPrerelease?: () => boolean;
+  /**
+   * Đang chạy bản portable (zip): vẫn kiểm bản mới nhưng KHÔNG tải/chạy bộ cài NSIS (sẽ cài thêm bản thứ hai cạnh bản portable).
+   * Thay vào đó `openReleasePage()` mở trang Release của phiên bản mới qua `openExternal` (chỉ https dựng từ hằng, xem core/update-portable.ts).
+   */
+  portable?: boolean;
+  /** Mở URL bằng trình duyệt hệ thống (main: openExternalSafe, chỉ https). Trả true nếu đã mở. */
+  openExternal?(url: string): boolean;
   /** Chạy trình cài có giao diện (main: spawn tách rời, mảng tham số, không shell). */
   launchInstaller(file: string): void | Promise<void>;
   quit(): void;
@@ -219,7 +227,7 @@ export class UpdateService {
   }
 
   private availableStatus(m: UpdateManifest): UpdateStatus {
-    return { state: "available", current: this.d.currentVersion, checkedAt: this.now(), version: m.version, notes: m.notes, releasedAt: m.releasedAt, size: m.size, signature: this.signature, scheme: schemeOf(m), ...(this.warnings.length ? { warnings: this.warnings } : {}) };
+    return { state: "available", current: this.d.currentVersion, checkedAt: this.now(), version: m.version, notes: m.notes, releasedAt: m.releasedAt, size: m.size, signature: this.signature, scheme: schemeOf(m), ...(this.warnings.length ? { warnings: this.warnings } : {}), ...(this.d.portable ? { portable: true as const } : {}) };
   }
   private readyStatus(m: UpdateManifest): UpdateStatus {
     return { state: "ready", current: this.d.currentVersion, version: m.version, signature: this.signature, scheme: schemeOf(m), ...(this.warnings.length ? { warnings: this.warnings } : {}) };
@@ -359,6 +367,7 @@ export class UpdateService {
 
   /** Tải bản đã kiểm (chỉ khi người dùng bấm). Sau lỗi tải có thể gọi lại (manifest được giữ). */
   async download(): Promise<UpdateStatus> {
+    if (this.d.portable) return this.fail(new UpdateError("portable", "Bản portable không tải bộ cài"));
     const m = this.manifest;
     const retry = this.st.state === "error" && this.st.canRetryDownload;
     if (!m || (this.st.state !== "available" && !retry)) return this.fail(new UpdateError("not-available", "Chưa có bản cập nhật để tải"));
@@ -390,6 +399,7 @@ export class UpdateService {
 
   /** Cài (chỉ khi người dùng bấm): báo trước, băm lại tệp ngay trước khi chạy để chặn tệp bị tráo sau khi tải. */
   async install(): Promise<UpdateStatus> {
+    if (this.d.portable) return this.fail(new UpdateError("portable", "Bản portable không chạy bộ cài"));
     const m = this.manifest, file = this.file;
     if (this.st.state !== "ready" || !m || !file) return this.fail(new UpdateError("not-ready", "Chưa có bản cập nhật đã kiểm tra"));
     if (this.busy) return this.st;
@@ -425,6 +435,7 @@ export class UpdateService {
    * Đây là hạ cấp phiên bản có chủ đích nên không áp quy tắc "từ chối hạ cấp" của check().
    */
   async rollbackTo(ref: InstallerRef): Promise<UpdateStatus> {
+    if (this.d.portable) return this.fail(new UpdateError("portable", "Bản portable không chạy bộ cài"));
     if (this.busy) return this.st;
     this.busy = true;
     const ac = new AbortController();
@@ -453,6 +464,20 @@ export class UpdateService {
       clearTimeout(timer);
       this.busy = false;
     }
+  }
+
+  /**
+   * Bản portable, đang có bản mới: mở trang Release của đúng phiên bản (chỉ khi người dùng bấm). URL dựng từ feed cố định + số
+   * phiên bản đã qua kiểm semver; không tải gì, không đụng tệp đang chạy. Giữ nguyên trạng thái "available" khi mở được.
+   */
+  openReleasePage(): UpdateStatus {
+    const m = this.manifest;
+    if (!this.d.portable || this.st.state !== "available" || !m) return this.fail(new UpdateError("not-available", "Chưa có bản cập nhật để mở"));
+    const url = portableReleasePageUrl(this.d.feedUrl, m.version);
+    if (!url) return this.fail(new UpdateError("bad-feed", "Không dựng được địa chỉ trang Release (cần feed GitHub https)"));
+    let opened = false;
+    try { opened = !!this.d.openExternal?.(url); } catch { opened = false; }
+    return opened ? this.st : this.fail(new UpdateError("open-failed", "Không mở được trình duyệt"));
   }
 
   /** Ẩn thông báo hiện tại ("Để sau"); không xóa tệp đã tải, không cài gì. */

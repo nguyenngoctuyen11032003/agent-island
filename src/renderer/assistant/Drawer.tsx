@@ -6,6 +6,7 @@ import { EmptyState, ErrorState, Skeleton } from "../design";
 import { Icon } from "../icons";
 import { fmt } from "./hooks";
 import { cleanTitle, groupHistory } from "./history";
+import { isImeKey } from "../i18n/ime";
 
 const SPRING = { type: "spring" as const, stiffness: 520, damping: 42, mass: 0.9 };
 
@@ -72,7 +73,7 @@ export function Drawer({ list, status, onRetry, currentId, lang, onOpen, onNew, 
                   {edit?.id === c.id ? (
                     <input className="aix-conv-edit" autoFocus value={edit.v} maxLength={80} aria-label={t("assistant.renamePh")} placeholder={t("assistant.renamePh")}
                       onChange={(e) => setEdit({ id: c.id, v: e.target.value })} onBlur={commitRename}
-                      onKeyDown={(e) => { if (e.nativeEvent.isComposing) return; if (e.key === "Enter") { e.preventDefault(); commitRename(); } if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setEdit(null); } }} />
+                      onKeyDown={(e) => { if (isImeKey(e)) return; if (e.key === "Enter") { e.preventDefault(); commitRename(); } if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setEdit(null); } }} />
                   ) : (
                     <button type="button" className="aix-conv-main" onClick={() => onOpen(c.id)} aria-current={c.id === currentId ? "true" : undefined}>
                       <span className="aix-conv-t">{c.title}</span>

@@ -213,6 +213,22 @@ export class PermissionBroker {
     return out;
   }
 
+  /**
+   * Yêu cầu đã qua (island thấy sự kiện chứng tỏ người dùng đã trả lời ở terminal: lời nhắc mới, công cụ đó đã chạy xong, phiên kết thúc…)
+   * mà kết nối của hook chưa đóng: gỡ thẻ (không còn "thẻ ma") và trả `{}` cho hook = để terminal tự hỏi, y như hết giờ.
+   * KHÔNG BAO GIỜ allow/deny thay người dùng. Ghi nhận là "đóng" (terminal đã trả lời). Trả false nếu yêu cầu không còn.
+   */
+  release(id: number): boolean {
+    const p = this.take(id);
+    if (!p) return false;
+    if (!gone(p.res)) {
+      try { p.res.writeHead(200, { "content-type": "application/json" }); p.res.end("{}"); } catch { /* hook đã đi */ }
+    }
+    this.safe(() => this.onClosed(p.req, "closed"));
+    this.onChange();
+    return true;
+  }
+
   /** Khi tắt app: trả về terminal hết. */
   releaseAll() {
     for (const id of [...this.pending.keys()]) this.decideAs(id, "terminal", {}, "system");

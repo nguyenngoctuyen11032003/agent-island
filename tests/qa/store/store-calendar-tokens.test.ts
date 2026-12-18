@@ -16,37 +16,38 @@ const rec = (id: string, secretText: string): AccountRecord => ({
 } as unknown as AccountRecord);
 
 describe("kho token lịch + safe-fs", () => {
-  it("cắt cụt ở nhiều vị trí → nạp lại tài khoản từ .bak; .bak/file không chứa token rõ", () => {
+  it("cắt cụt ở nhiều vị trí → nạp lại tài khoản từ .bak; .bak/file không chứa token rõ", async () => {
     const file = join(dir, "tokens.json"), box = fakeBox();
     const t1 = fakeSecret(), t2 = fakeSecret();
     const s = createTokenStore({ file, box });
-    s.put(rec("a1", t1)); s.put(rec("a2", t2));
+    s.put(rec("a1", t1)); s.put(rec("a2", t2)); await s.flushed();
     for (const f of [file, `${file}.bak`]) { const raw = readFileSync(f, "utf8"); expect(raw).not.toContain(t1); expect(raw).not.toContain(t2); }
     const full = readFileSync(file), bak = readFileSync(`${file}.bak`);
     for (let k = 0; k < full.length; k += 13) {
       writeFileSync(file, full.subarray(0, k)); writeFileSync(`${file}.bak`, bak); resetRecoveries();
-      const again = createTokenStore({ file, box });
+      const again = createTokenStore({ file, box }); await again.ready();
       expect(again.ids(), `cắt ${k}`).toEqual(["a1"]);
       expect(again.get("a1")?.secret).toMatchObject({ accessToken: t1 });
       expect(recentRecoveries()[0]).toMatchObject({ label: "calendar-tokens", kind: "restored" });
     }
   });
-  it("remove xóa luôn .bak (token đã xóa không nằm lại ở bản sao lưu)", () => {
+  it("remove xóa luôn .bak (token đã xóa không nằm lại ở bản sao lưu)", async () => {
     const file = join(dir, "tokens.json"), box = fakeBox();
     const s = createTokenStore({ file, box });
-    s.put(rec("a1", fakeSecret())); s.put(rec("a2", fakeSecret()));
+    s.put(rec("a1", fakeSecret())); s.put(rec("a2", fakeSecret())); await s.flushed();
     expect(existsSync(`${file}.bak`)).toBe(true);
     expect(s.remove("a1")).toBe(true);
     expect(existsSync(`${file}.bak`)).toBe(false);
-    expect(createTokenStore({ file, box }).ids()).toEqual(["a2"]);
+    expect((await (async () => { const x = createTokenStore({ file, box }); await x.ready(); return x; })()).ids()).toEqual(["a2"]);
   });
-  it("ghi lỗi → TokenStoreError write-failed (hành vi cũ); tệp hỏng không .bak → trống + báo lost", () => {
+  it("ghi lỗi → flushed() báo false (trước đây put ném write-failed); tệp hỏng không .bak → trống + báo lost", async () => {
     const file = join(dir, "tokens.json");
     writeFileSync(file, "{ hỏng");
     expect(createTokenStore({ file, box: fakeBox() }).ids()).toEqual([]);
     expect(recentRecoveries()[0]).toMatchObject({ kind: "lost" });
     const bad = createTokenStore({ file: join(dir, "x.json", "sub", "tokens.json"), box: fakeBox() });
     writeFileSync(join(dir, "x.json"), "file chặn thư mục");
-    expect(() => bad.put(rec("a1", fakeSecret()))).toThrowError(/write-failed/);
+    bad.put(rec("a1", fakeSecret()));
+    expect(await bad.flushed()).toBe(false);
   });
 });

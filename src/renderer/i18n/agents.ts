@@ -5,6 +5,7 @@ export default defineNs({
   vi: {
     page: "Agent", secGeneral: "Chung", secClaude: "Claude Code", secCodex: "Codex", secOthers: "Agent khác", secRemote: "Từ xa & điện thoại", saveFail: "Không lưu được cài đặt.",
     insightTitle: "Tóm tắt và cảnh báo phiên",
+    notifyOnDone: "Báo cả khi agent chạy xong mà không cần tôi", notifyOnDoneD: "Mặc định TẮT: island chỉ báo khi agent đang chờ bạn (quyền, câu hỏi, duyệt kế hoạch) hoặc đã dừng mà đang hỏi bạn làm tiếp. Bật để có thêm popup + âm thanh mỗi khi một lượt chạy xong bình thường.",
     summary: "Tóm tắt khi xong một lượt", summaryD: "Một dòng kết quả thật (thành công, lỗi, cần bạn), số file đổi, thời gian. Chỉ hiện điều hook thực sự cung cấp.",
     contextWarn: "Cảnh báo cửa sổ ngữ cảnh", contextWarnD: "Báo khi ngữ cảnh của phiên đạt mức này (đọc từ status line của Claude Code).",
     usageWarn: "Cảnh báo hạn mức", usageWarnD: "Báo khi hạn mức 5 giờ/tuần sắp hết hoặc đang tiêu nhanh bất thường.",
@@ -15,7 +16,6 @@ export default defineNs({
     scope_command: "Đúng lệnh này trong dự án", scope_tool_project: "Mọi lệnh của công cụ trong dự án", scope_tool_dir: "Mọi lệnh của công cụ trong một thư mục",
     defExpiry: "Hạn mặc định",
     exp_session: "Hết phiên", exp_1h: "1 giờ", exp_1d: "1 ngày", exp_forever: "Vĩnh viễn (nhắc xem lại sau 30 ngày)",
-    phoneDangerD: "Tắt mặc định. Liên kết điện thoại hiện là HTTP trên mạng nội bộ nên chỉ nên bật khi bạn tin mạng đó. Lệnh nguy hiểm luôn cần hai bước xác nhận.",
     sessionsTitle: "Phiên và âm báo",
     sound: "Âm báo khi agent cần bạn", soundD: "Phát âm thanh khi agent cần bạn hoặc vừa xong việc. Cũng là công tắc âm báo chung của island (hẹn giờ, lịch…).",
     stale: "Coi là im lặng sau", staleD: "Phiên không có sự kiện quá lâu sẽ hiện là “im lặng”.",
@@ -25,6 +25,7 @@ export default defineNs({
   en: {
     page: "Agents", secGeneral: "General", secClaude: "Claude Code", secCodex: "Codex", secOthers: "Other agents", secRemote: "Remote & phone", saveFail: "Could not save the setting.",
     insightTitle: "Session summaries and warnings",
+    notifyOnDone: "Also notify when an agent finishes without needing me", notifyOnDoneD: "OFF by default: the island only notifies when an agent is waiting for you (permission, question, plan approval) or stopped while asking you what to do next. Turn on to also get a popup and sound whenever a turn finishes normally.",
     summary: "Summary when a turn finishes", summaryD: "One real result line (success, error, needs you), files changed, duration. Only what the hook actually provides.",
     contextWarn: "Context window warning", contextWarnD: "Warn when the session context reaches this level (read from Claude Code's status line).",
     usageWarn: "Usage limit warning", usageWarnD: "Warn when the 5-hour/weekly limit is nearly used up or burning unusually fast.",
@@ -35,7 +36,6 @@ export default defineNs({
     scope_command: "Exactly this command in the project", scope_tool_project: "Any command of the tool in the project", scope_tool_dir: "Any command of the tool in a folder",
     defExpiry: "Default expiry",
     exp_session: "Until the session ends", exp_1h: "1 hour", exp_1d: "1 day", exp_forever: "Forever (review reminder after 30 days)",
-    phoneDangerD: "Off by default. The phone link is plain HTTP on your local network, so only enable it if you trust that network. Dangerous commands always need two confirmation steps.",
     sessionsTitle: "Sessions and sound",
     sound: "Sound when an agent needs you", soundD: "Play a sound when an agent needs you or finishes. This is also the island's master sound switch (timers, calendar…).",
     stale: "Mark as silent after", staleD: "Sessions with no events for this long show as “silent”.",

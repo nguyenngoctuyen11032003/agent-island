@@ -100,7 +100,7 @@ describe("controls:capture", () => {
     const g = guard(); const s = sender();
     await expect(startCapture(g, s, "shot", () => win())).resolves.toEqual({ ok: true });
     expect(g.begin).toHaveBeenCalledTimes(1);
-    expect((s as unknown as { send: { mock: { calls: unknown[][] } } }).send.mock.calls).toEqual([["collapse"]]);
+    expect((s as unknown as { send: { mock: { calls: unknown[][] } } }).send.mock.calls).toEqual([["collapse", "capture"]]);
     expect(g.end).not.toHaveBeenCalled();
     const g2 = guard();
     await startCapture(g2, sender(), "record", () => win());

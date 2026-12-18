@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { captureAccelerator, isModifierKey, prettyAccelerator, sameAccelerator } from "../core/hotkey";
 import { Icon } from "./icons";
 import { useRowTitle } from "./settings-ui";
+import { isRealKey } from "./i18n/ime";
 
 const isMac = navigator.platform.toLowerCase().includes("mac");
 
@@ -21,7 +22,7 @@ export function HotkeyInput({ v, onChange, vi, failed, others }: { v: string; on
   const clash = !rec && v && failed?.some((f) => sameAccelerator(f, v));
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    if (!rec) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setRec(true); } return; }
+    if (!rec) { if (isRealKey(e) || e.key === " ") { e.preventDefault(); setRec(true); } return; }
     // Tab phải thoát được khỏi ô đang ghi (trước đây bị nuốt: bàn phím kẹt trong ô cho tới khi nhấn Esc).
     if (e.key === "Tab") { setRec(false); setHeld(""); setErr(""); return; }
     e.preventDefault(); e.stopPropagation();

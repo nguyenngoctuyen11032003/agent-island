@@ -30,10 +30,8 @@ describe("routeProblem: mic báo lỗi / không nghe thấy gì", () => {
   it("nói trực tiếp: mic bị chặn → tắt ngay", () => {
     expect(routeProblem("live", true, 0)).toBe("end");
   });
-  it("nói trực tiếp: im lặng 3 lần liên tiếp → tắt; ít hơn → nghe tiếp", () => {
-    expect(routeProblem("live", false, 1)).toBe("retry");
-    expect(routeProblem("live", false, 2)).toBe("retry");
-    expect(routeProblem("live", false, 3)).toBe("idle-end");
+  it("nói trực tiếp: im lặng KHÔNG tự tắt theo số lượt (hạn im lặng tính theo thời gian, có báo trước: core/activity-holds liveIdle)", () => {
+    for (const n of [1, 2, 3, 10, 100]) expect(routeProblem("live", false, n)).toBe("retry");
   });
 });
 

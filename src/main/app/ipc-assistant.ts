@@ -9,7 +9,7 @@ import { appIcons } from "../appicons";
 import { registerChatIpc } from "../chat";
 import { ChatController } from "../chat-controller";
 import { resolveProject } from "../launch";
-import { setKey } from "../modules/assistant";
+import { refreshKeyState, setKey } from "../modules/assistant";
 import { VOICE_DIR } from "../modules/voice";
 import { safeSend } from "../integrate";
 import { chatStore, ctx, inTempDir, launcherIndex, mods, store } from "./context";
@@ -17,6 +17,7 @@ import { findOnPc, runAction } from "./actions";
 import { getInbox } from "../modules/inbox";
 import { setInboxContextSource } from "../chat-context";
 import { pushState } from "./snapshot";
+import { logRenderer, traceEnabled, traceFor } from "../chat-trace";
 
 /** Giọng đọc tiếng Việt offline (Piper). Sự kiện đi chung kênh voice:event, type "tts"; trạng thái sẵn sàng đi kèm snapshot. */
 let ensuring = false;
@@ -78,12 +79,17 @@ function openPathFor(query: string): string | undefined {
 export function registerAssistantIpc(): { stop: () => Promise<void> } {
   const h = ipcMain.handle.bind(ipcMain);
   const { assistantMod, ttsMod, voiceMod, scheduleMod } = mods;
+  // Cờ "đã có khóa API dùng được" (đọc đồng bộ ở snapshot): giải mã Async một lần lúc khởi động, rồi đẩy lại trạng thái.
+  void refreshKeyState().then(() => pushState()).catch(() => {});
   h("assistant:models", async () => { try { return { ok: true, models: await assistantMod.models() }; } catch (e) { return { ok: false, message: (e as Error).message }; } });
-  h("assistant:set-key", (_e, key: string | null) => { try { setKey(key); pushState(); return { ok: true }; } catch (e) { return { ok: false, message: (e as Error).message }; } });
+  h("assistant:set-key", async (_e, key: string | null) => { try { await setKey(key); pushState(); return { ok: true }; } catch (e) { return { ok: false, message: (e as Error).message }; } });
   h("assistant:cli-status", () => assistantMod.cliStatus());
   const chat = new ChatController({
     store: chatStore, emit: (ev) => safeSend(ctx.island, "chat:event", ev), runAction,
     converse: (o) => assistantMod.converse(o),
+    warmLive: async (o) => { await Promise.all([assistantMod.warmLive(o), ctx.settings.voiceLang === "vi" ? ttsMod.warm() : undefined]); },
+    endLive: () => assistantMod.endLive(),
+    traceFor,
     outgoing: (o) => assistantMod.preview(o),
     projects: () => [...new Set(store.all().filter((s) => !/assistant-cwd/i.test(s.cwd ?? "") && !inTempDir(s.cwd) && !ctx.settings.hiddenProjects.includes(s.projectName)).map((s) => s.projectName))].slice(0, 30),
     openPath: (q) => { const p = openPathFor(q); return p && !isBlockedOpenPath(p) ? p : undefined; },
@@ -100,6 +106,11 @@ export function registerAssistantIpc(): { stop: () => Promise<void> } {
   // M6: "Sẽ gửi: …" (cùng hàm ghép với lượt gửi thật) và quyền hạn thực sự của CLI trợ lý.
   h("chat:preview", (_e, convId: unknown, text: unknown, context: unknown) => chat.preview(typeof convId === "string" ? convId.slice(0, 200) : null, typeof text === "string" ? text.slice(0, 8000) : "", context));
   h("chat:safety", () => assistantMod.safety());
+  // h-vfast: nói trực tiếp. live-warm = khởi động trước CLI + giọng đọc (không gửi câu hỏi); live-end = tắt tiến trình bền vững.
+  h("chat:live-warm", (_e, o: unknown) => chat.warmLive(o));
+  h("chat:live-end", () => chat.endLive());
+  h("chat:trace-on", () => traceEnabled());
+  h("chat:trace-log", (_e, p: unknown) => logRenderer(p));
   // Tin hộp thư chỉ vào ngữ cảnh khi người dùng bật `assistant.inboxContext` VÀ chọn từng mục; tin nhạy cảm không bao giờ vào.
   setInboxContextSource({
     list: () => (getInbox()?.list({ filter: "all", limit: 20 }).items ?? []).map((i) => ({ id: i.id, label: `${i.sourceLabel}: ${i.sensitive ? "Tin mới" : (i.title || "Tin mới")}`.slice(0, 80), sensitive: i.sensitive })),
@@ -117,7 +128,8 @@ export function registerAssistantIpc(): { stop: () => Promise<void> } {
   h("tts:uninstall", () => ttsMod.uninstall());
   h("tts:speak", async (_e, text: unknown) => {
     if (typeof text !== "string") return { ok: false, message: "bad input" };
-    try { const wav = await ttsMod.speak(text); return { ok: true, wav: new Uint8Array(wav) }; } catch (e) { return { ok: false, message: (e as Error).message }; }
+    const t0 = performance.now();
+    try { const wav = await ttsMod.speak(text); return { ok: true, wav: new Uint8Array(wav), ms: Math.round(performance.now() - t0) }; } catch (e) { return { ok: false, message: (e as Error).message }; }
   });
   const voicePrefs = () => ({ lang: ctx.settings.voiceLang, quality: ctx.settings.voiceQuality, gpu: ctx.settings.voiceGpu });
   h("voice:status", () => {
@@ -156,5 +168,5 @@ export function registerAssistantIpc(): { stop: () => Promise<void> } {
   h("stt:open-windows-settings", () => { void shell.openExternal("ms-settings:privacy-speech"); return true; });
   autoFetchVoice();
   app.on("before-quit", () => winStt?.dispose());
-  return { stop: () => chat.stop() };
+  return { stop: async () => { await chat.stop(); try { assistantMod.endLive(true); } catch { /* chưa có */ } } };
 }

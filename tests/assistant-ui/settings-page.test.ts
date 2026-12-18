@@ -39,12 +39,17 @@ function order(node: ReactNode): string[] {
 
 describe("Group Kết nối & model: một hàng Nhà cung cấp, một hàng Model", () => {
   const rows = order(AssistantCore(mk()));
-  it("đúng một Group, một hàng Nhà cung cấp, một hàng Model mặc định, không còn hàng Claude CLI/Model cũ", () => {
-    expect(rows.filter((r) => r.startsWith("## "))).toEqual(["## Kết nối & model"]);
-    expect(rows.filter((r) => r === "Nhà cung cấp")).toHaveLength(1);
-    expect(rows.filter((r) => /^Model/.test(r))).toEqual(["Model mặc định"]);
+  // Trang còn hai nhóm của Chế độ làm việc (h-agent) nằm SAU nhóm Kết nối & model; các kiểm tra "đúng một hàng" áp cho riêng nhóm đầu.
+  const next = rows.findIndex((r, i) => i > 0 && r.startsWith("## "));
+  const conn = rows.slice(0, next < 0 ? rows.length : next);
+  it("nhóm đầu: đúng một hàng Nhà cung cấp, một hàng Model mặc định, không còn hàng Claude CLI/Model cũ; sau đó là hai nhóm Chế độ làm việc", () => {
+    expect(rows.filter((r) => r.startsWith("## "))).toEqual(["## Kết nối & model", "## Chế độ làm việc (trợ lý làm việc thật trên máy)", "## Dùng khóa API cho điều khiển máy (tính phí)"]);
+    expect(conn.filter((r) => r === "Nhà cung cấp")).toHaveLength(1);
+    expect(conn.filter((r) => /^Model/.test(r))).toEqual(["Model mặc định"]);
+    expect(rows.filter((r) => r === "Nhà cung cấp")).toHaveLength(1); // hàng của Chế độ làm việc mang tên khác, không trùng
     expect(rows).not.toContain("Claude CLI");
     expect(rows).not.toContain("Trạng thái");
+    expect(rows).toContain("Bật Chế độ làm việc");
   });
   it("gom đủ: cách kết nối (chỉ Claude), tra web, token/ngày, timeout, hộp thư, quyền hạn CLI, xóa lịch sử", () => {
     for (const r of ["Cách kết nối Claude", "Cho phép tra web (chỉ đọc)", "Giới hạn token / ngày", "Thời gian chờ tối đa", "Cho phép đưa tin hộp thư vào ngữ cảnh", "Quyền hạn thực sự của CLI", "Xóa lịch sử trò chuyện"]) expect(rows, r).toContain(r);

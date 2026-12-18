@@ -53,6 +53,12 @@
 .pq-meta { display: flex; gap: var(--ai-sp-2); flex-wrap: wrap; }
 .pq-tag { display: inline-flex; align-items: center; padding: 0 var(--ai-sp-2); border-radius: var(--ai-r-pill); background: var(--pq-info-bg); color: var(--pq-info-fg); font-size: var(--pq-fs-s); font-weight: var(--ai-fw-semibold); line-height: var(--ai-lh-body); white-space: nowrap; }
 .pq-tag-env { background: var(--pq-warn-bg); color: var(--pq-warn-fg); }
+.pq-seen-root .ic-wait { animation: none; }
+.pq-tag-sub { box-shadow: inset 0 0 0 1px currentColor; }
+/* ---- trạng thái "đã xem, chưa quyết" và hành động mở terminal của thông báo agent ---- */
+.pq-seen { display: inline-flex; align-items: center; gap: var(--ai-sp-1); align-self: flex-start; padding: 0 var(--ai-sp-2); border-radius: var(--ai-r-pill); background: var(--pq-info-bg); color: var(--pq-info-fg); font-size: var(--pq-fs-s); font-weight: var(--ai-fw-semibold); line-height: var(--ai-lh-body); box-shadow: inset 0 0 0 1px currentColor; }
+.pq-term { display: flex; align-items: center; gap: var(--ai-sp-2); flex-wrap: wrap; margin-top: var(--ai-sp-2); font-size: var(--pq-fs-m); line-height: var(--ai-lh-body); }
+.pq-term-note { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 
 /* ---- lý do nguy hiểm (icon + chữ + viền, không chỉ màu) ---- */
 .pq-danger { padding: var(--ai-sp-2) var(--ai-sp-3); border-radius: var(--ai-r-sm); background: var(--pq-danger-bg); color: var(--pq-danger-fg); box-shadow: inset 0 0 0 1px var(--pq-danger-fg); font-size: var(--pq-fs-m); line-height: var(--ai-lh-body); }
@@ -98,6 +104,6 @@ html[data-motion="reduced"] .pq-navbtn, html[data-motion="reduced"] .pq-link { t
 html[data-motion="reduced"] .pq-navbtn:active:not(:disabled) { transform: none; }
 @media (prefers-contrast: more) { .pq-danger, .pq-dialog { border: 2px solid currentColor; } }
 @media (forced-colors: active) {
-  .pq-danger, .pq-dialog, .pq-always, .pq-gone, .pq-notice, .pq-broad, .pq-oldest, .pq-pos, .pq-tag, .pq-navbtn { border: 1px solid CanvasText; forced-color-adjust: auto; }
+  .pq-danger, .pq-dialog, .pq-always, .pq-gone, .pq-notice, .pq-broad, .pq-oldest, .pq-pos, .pq-tag, .pq-seen, .pq-navbtn { border: 1px solid CanvasText; forced-color-adjust: auto; }
   .pq-link { text-decoration-thickness: 2px; }
 }

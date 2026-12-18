@@ -6,12 +6,15 @@ import { Countdown } from "./Chips";
 import { useT, type Key } from "./i18n";
 import { Icon, StateIcon } from "./icons";
 import { api } from "./ipc-ns";
-import type { AlwaysChoice } from "../core/agent-types";
+import type { AckPayload, AlwaysChoice } from "../core/agent-types";
+import { ackKey } from "../core/notify-class";
+import { agentxApi } from "./agents/client";
 import { decideVia, windowActions, type Invoke } from "./permq/actions";
 import { useTq } from "./permq/i18n";
 import { canAlways, isPermExpired, type DecideOpts, type OnDecide } from "./permq/model";
 import { AlwaysPicker, DangerReasons, GoneNote, PermMeta } from "./permq/PermParts";
 import { PermQueue, Countdown as PermCountdown } from "./permq/PermQueue";
+import { isRealKey } from "./i18n/ime";
 
 const HOLD_MS = 900;
 
@@ -29,8 +32,8 @@ function HoldButton({ label, hint, onDone, disabled }: { label: string; hint: st
     <button className={`btn danger ${holding ? "holding" : ""}`} style={{ ["--hold" as string]: `${HOLD_MS}ms` }} title={hint} aria-label={`${label}. ${hint}`} disabled={disabled}
       onPointerDown={(e) => { e.stopPropagation(); start(); }}
       onPointerUp={stop} onPointerLeave={stop} onBlur={stop} onClick={(e) => e.stopPropagation()}
-      onKeyDown={(e) => { if ((e.key === " " || e.key === "Enter") && !e.repeat) { e.preventDefault(); e.stopPropagation(); start(); } }}
-      onKeyUp={(e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); stop(); } }}>
+      onKeyDown={(e) => { if ((e.key === " " || isRealKey(e)) && !e.repeat) { e.preventDefault(); e.stopPropagation(); start(); } }}
+      onKeyUp={(e) => { if (e.key === " " || isRealKey(e)) { e.preventDefault(); stop(); } }}>
       <span className="hold-fill" /><span className="hold-label">{label}</span>
     </button>
   );
@@ -150,22 +153,84 @@ export function PermCard({ perm, defaults, onDecide, now }: PermCardProps) {
   );
 }
 
+/** Gửi "đã đọc" cho main (hộp thư đánh dấu đã đọc, popup đóng). Lỗi/thiếu cầu → bỏ qua: nhấp vẫn mở island như cũ. */
+export function sendAck(p: AckPayload): void {
+  void Promise.resolve().then(() => agentxApi.ack(p)).catch(() => { /* không có cầu: bỏ qua */ });
+}
+
+/**
+ * Nhấp một hoạt động trên viên thuốc/chip/bong bóng = đã đọc: agent → các phiên liên quan; module khác → chính hoạt động đó (chỉ loại thoáng qua mới bị ẩn).
+ * Hoạt động chạy nền ("N agent đang chạy") không phải thông báo nên không đánh dấu gì.
+ */
+export function ackActivity(a?: Activity): void {
+  if (!a) return;
+  const d = (a.data ?? {}) as { sessionId?: unknown; ackKey?: unknown; needs?: unknown; id?: unknown };
+  if (a.moduleId === "agents") {
+    if (typeof d.sessionId === "string") sendAck({ kind: "agent", sessionId: d.sessionId, ...(typeof d.ackKey === "string" ? { ackKey: d.ackKey } : {}) });
+    else if (Array.isArray(d.needs)) for (const n of d.needs.slice(0, 10)) { const sid = (n as { sessionId?: unknown } | null)?.sessionId; if (typeof sid === "string") sendAck({ kind: "agent", sessionId: sid }); }
+    return;
+  }
+  if (a.persistent) return;
+  sendAck({ kind: "activity", moduleId: a.moduleId, key: a.key, createdAt: a.createdAt, ...(typeof d.id === "string" ? { id: d.id } : {}) });
+}
+
+/** Khóa "đã xem" của thông báo phiên đang hiện (khớp snapshot.ts): chờ bạn / cần làm tiếp / xong. */
+export function noticeAckKey(s: SessionView): string | undefined {
+  if (s.state === "waiting") return ackKey("wait", s.id, s.waitingSince ?? s.lastEventAt);
+  if (s.state === "done" && s.doneAt) return ackKey(s.followUp || s.failure ? "ask" : "done", s.id, s.doneAt);
+  return undefined;
+}
+
+/** Agent đang hỏi ở terminal (không có thẻ để trả lời trên island) hoặc dừng để hỏi bạn làm tiếp: nút THẬT mở cửa sổ của phiên, không nút giả. */
+function TerminalRow({ session, note }: { session: SessionView; note: string }) {
+  const { t: tq } = useTq();
+  const [fail, setFail] = useState(false);
+  const open = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setFail(false);
+    sendAck({ kind: "agent", sessionId: session.id, ...(noticeAckKey(session) ? { ackKey: noticeAckKey(session)! } : {}) });
+    void window.island.invoke<{ ok: boolean }>("session:focus", session.id).then((r) => { if (!r?.ok) setFail(true); }, () => setFail(true));
+  };
+  return (
+    <div className="pq-term">
+      <span className="pq-term-note">{fail ? tq("focusFail") : note}</span>
+      <button type="button" className="btn small" title={tq("openTerminalHint")} onClick={open}>{tq("openTerminal")}</button>
+    </div>
+  );
+}
+
 export function AgentNotice({ session, now, perms, onOpen, sessions, defaults }: { session: SessionView; now: number; perms: PermissionView[]; onOpen(): void; sessions?: SessionView[]; defaults?: Partial<AlwaysChoice> }) {
   const t = useT();
   const { t: tq } = useTq();
   const perm = perms[0];
   // Tiêu đề đi theo yêu cầu đầu hàng đợi (cũ nhất), cùng thẻ hàng đợi bên dưới; không phải phiên vừa có động tĩnh mới nhất.
   const head = (perm && sessions?.find((x) => x.id === perm.sessionId)) || session;
+  const waiting = head.state === "waiting";
+  const hasCard = perms.some((p) => p.sessionId === head.id);
+  const askNext = head.state === "done" && (!!head.followUp || !!head.failure);
+  // Nhấp = đã đọc: hộp thư đánh dấu đã đọc, huy hiệu giảm. Thẻ quyền/câu hỏi chưa quyết chỉ chuyển "đã xem, chưa quyết" (vẫn chờ; không tự cho phép/từ chối).
+  const [seenLocal, setSeenLocal] = useState(false);
+  const seen = waiting && (head.noticeSeen === true || seenLocal);
+  const click = () => {
+    if (waiting) setSeenLocal(true);
+    const k = noticeAckKey(head);
+    sendAck({ kind: "agent", sessionId: head.id, ...(k ? { ackKey: k } : {}) });
+    onOpen();
+  };
+  const subText = perm ? `${perm.tool}: ${perm.target}` : askNext ? (head.followUp?.excerpt ?? head.failure?.message ?? tq("askFailed")) : actionText(head, now, t);
   return (
-    <div className={`notice ${head.state === "waiting" ? "waiting" : "done"}`} onClick={onOpen}>
+    <div className={`notice ${waiting ? "waiting" : "done"}${askNext ? " ask" : ""}${seen ? " pq-seen-root" : ""}`} onClick={click}>
       <div className="notice-row">
         <StateIcon state={head.state} size={18} />
         <div className="grow">
           <div className="title">{head.displayName} <span className="src">{SOURCE_LABEL[head.source]}</span></div>
-          <div className="sub">{perm ? `${perm.tool}: ${perm.target}` : actionText(head, now, t)}</div>
+          <div className="sub">{subText}</div>
         </div>
         <span className="time">{elapsed(head, now)}</span>
       </div>
+      {seen && <span className="pq-seen" role="status" title={tq("seenUndecidedHint")}>{tq("seenUndecided")}</span>}
+      {waiting && !hasCard && <TerminalRow session={head} note={tq("answerAtTerminal")} />}
+      {askNext && <TerminalRow session={head} note={head.followUp ? tq("askNext") : tq("askFailed")} />}
       {/* Từ 2 yêu cầu: hàng đợi có "1/3", điều hướng, duyệt hàng loạt có xác nhận; yêu cầu cũ nhất không bị chôn. */}
       {perms.length >= 2 ? <PermQueue perms={perms} sessions={sessions ?? [session]} defaults={defaults ?? {}} now={now} {...windowActions()} /> : perm && <><PermCard perm={perm} defaults={defaults} now={now} /><PermCountdown perm={perm} now={now} t={tq} /></>}
     </div>
@@ -188,8 +253,11 @@ function CopyCode({ a }: { a: Activity }) {
 
 /** Thông báo chung cho mọi module (cảnh báo hệ thống, hết giờ...). */
 export function GenericNotice({ a, now, onOpen }: { a: Activity; now: number; onOpen(): void }) {
+  // Nhấp = đã đọc: thông báo thoáng qua tự đóng, mục hộp thư tương ứng (Windows toast, nhắc việc) đánh dấu đã đọc.
+  const id = (a.data as { id?: unknown } | undefined)?.id;
+  const click = () => { sendAck({ kind: "activity", moduleId: a.moduleId, key: a.key, createdAt: a.createdAt, ...(typeof id === "string" ? { id } : {}) }); onOpen(); };
   return (
-    <div className="notice" onClick={onOpen}>
+    <div className="notice" onClick={click}>
       <div className="notice-row">
         <span className={`gicon ${a.summary.tone ?? ""}`}><Icon name={a.summary.icon} size={18} /></span>
         <div className="grow">

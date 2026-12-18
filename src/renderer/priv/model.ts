@@ -80,5 +80,5 @@ export const exportErrKey = (e: unknown): string => {
 export const wipeErrKey = (e: unknown): string => (e === "confirm-required" ? "wipeErr_confirm_required" : e === "busy" ? "wipeErr_busy" : "wipeErr_other");
 
 /** Tên trang cài đặt → khóa chuỗi (trang lạ → null, giao diện ẩn nút). */
-export const PAGE_IDS = ["updates", "calendar", "tools", "peeks", "assistant", "live", "agents", "advanced", "voice", "general", "notify", "inbox", "profiles", "privacy", "smart"] as const;
+export const PAGE_IDS = ["updates", "calendar", "tools", "peeks", "assistant", "live", "agents", "advanced", "voice", "general", "notify", "inbox", "profiles", "privacy", "smart", "cu"] as const;
 export const pageKey = (p: unknown): string | null => ((PAGE_IDS as readonly string[]).includes(p as string) ? `page_${p as string}` : null);

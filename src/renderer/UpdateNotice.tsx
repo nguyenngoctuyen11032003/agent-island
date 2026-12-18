@@ -6,7 +6,7 @@ import type { Key } from "./i18n";
  * (biến thể compact). Mọi hành động đều do người dùng bấm: không có nút nào tự chạy.
  */
 
-export type ActionId = "check" | "download" | "retry" | "install" | "later";
+export type ActionId = "check" | "download" | "retry" | "install" | "later" | "openRelease";
 export interface NoticeModel {
   tone: "neutral" | "info" | "progress" | "ok" | "error";
   title: Key;
@@ -33,6 +33,8 @@ const ERR: Record<string, Key> = {
   "unsupported-scheme": "updates.errSchemeNew",
   "rollback-unavailable": "updates.errRollback",
   cancelled: "updates.errOther",
+  portable: "updates.errPortable",
+  "open-failed": "updates.errOpen",
 };
 
 export function noticeModel(s: UpdateStatusView): NoticeModel {
@@ -44,7 +46,10 @@ export function noticeModel(s: UpdateStatusView): NoticeModel {
       return { tone: "ok", title, actions: [{ id: "check" }] };
     }
     case "no-release": return { tone: "neutral", title: "updates.noRelease", body: "updates.noReleaseBody", actions: [{ id: "check" }] };
-    case "available": return { tone: "info", title: "updates.available", version: s.version, actions: [{ id: "download", primary: true }, { id: "later" }] };
+    case "available":
+      // Bản portable: không có "Tải về" (sẽ kéo bộ cài NSIS); chỉ nút mở trang Release, hiện khi dùng được.
+      if (s.portable) return { tone: "info", title: "updates.available", body: "updates.portableBody", version: s.version, actions: [{ id: "openRelease", primary: true }, { id: "later" }] };
+      return { tone: "info", title: "updates.available", version: s.version, actions: [{ id: "download", primary: true }, { id: "later" }] };
     case "downloading": return { tone: "progress", title: "updates.downloading", version: s.version, busy: true, progress: s.total > 0 ? Math.min(1, s.received / s.total) : 0, actions: [] };
     case "ready": return { tone: "ok", title: "updates.ready", version: s.version, actions: [{ id: "install", primary: true }, { id: "later" }] };
     case "installing": return { tone: "progress", title: "updates.installing", version: s.version, busy: true, actions: [] };
@@ -63,7 +68,7 @@ export function formatBytes(n: number): string {
   return `${(n / 1024 / 1024 / 1024).toFixed(2)} GB`;
 }
 
-const LABEL: Record<ActionId, Key> = { check: "updates.check", download: "updates.download", retry: "updates.retry", install: "updates.install", later: "updates.later" };
+const LABEL: Record<ActionId, Key> = { check: "updates.check", download: "updates.download", retry: "updates.retry", install: "updates.install", later: "updates.later", openRelease: "updates.openRelease" };
 
 export interface UpdateNoticeProps {
   status: UpdateStatusView;
@@ -84,7 +89,7 @@ export function UpdateNotice({ status, t, lang, onAction, compact }: UpdateNotic
         <div className="upd-tx">
           <div className="upd-title">{t(m.title)}{m.version && <b className="upd-ver">{m.version}</b>}</div>
           {m.body && <div className="upd-sub">{t(m.body)}</div>}
-          {!compact && status.state === "available" && (
+          {!compact && status.state === "available" && !status.portable && (
             <div className="upd-sub">{t("updates.size")}: {formatBytes(status.size)}{status.releasedAt ? ` · ${new Date(status.releasedAt).toLocaleDateString(lang)}` : ""}</div>
           )}
           {!compact && sig && <div className={`upd-sub upd-sig ${sig === "valid" ? "ok" : ""}`}>{t(sig === "valid" ? "updates.sigValid" : "updates.sigNone")}</div>}

@@ -211,7 +211,7 @@ body { font-size: var(--is-fs-135); }
 .dock-btn { position: relative; width: 38px; height: 38px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; color: var(--ai-fg-soft); background: transparent; transition: background .15s, color .15s, transform var(--ai-dur-fast); }
 .dock-btn:hover { background: color-mix(in srgb, var(--ai-wash) 10%, transparent); color: var(--ai-fg-on-deny); } .dock-btn:active { transform: scale(var(--ai-press-scale)); }
 .dock-btn.on { background: var(--accent); color: var(--ai-fg-on-accent); }
-.badge-n { --bs: min(var(--ai-text-scale), 1.4); /* huy hiệu số trên icon: chỉ phóng tới 140 % để không che icon 38 px */ position: absolute; top: -2px; right: -2px; min-width: calc(16px * var(--bs)); height: calc(16px * var(--bs)); padding: 0 var(--ai-sp-1); border-radius: calc(8px * var(--bs)); background: var(--ai-danger); color: var(--ai-fg-on-deny); font-size: calc(10px * var(--bs)); font-style: normal; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
+.badge-n { --bs: min(var(--ai-text-scale), 1.4); /* huy hiệu số trên icon: chỉ phóng tới 140 % để không che icon 38 px */ position: absolute; top: -2px; right: -2px; min-width: calc(16px * var(--bs)); height: calc(16px * var(--bs)); padding: 0 var(--ai-sp-1); border-radius: calc(8px * var(--bs)); background: var(--ai-danger-strong); color: var(--ai-fg-on-deny); font-size: calc(10px * var(--bs)); font-style: normal; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
 .dock .grow { flex: 1; }
 
 /* thẻ nhạc */

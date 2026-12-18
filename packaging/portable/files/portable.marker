@@ -1,0 +1,1 @@
+Agent Island portable build. Tệp đánh dấu: app đọc tệp này để biết đang chạy bản portable (không có trình gỡ cài) nên cập nhật chỉ mở trang Release. Đừng xóa. Xem docs/packaging.md.

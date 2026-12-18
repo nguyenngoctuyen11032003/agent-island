@@ -47,7 +47,7 @@ describe("mọi lệnh gọi mạng và miền trong src/main đều đã khai b
     expect(stale, "Miền đã khai báo nhưng không còn trong mã").toEqual([]);
   });
 
-  it("chỉ một nơi được bind mọi giao diện (LAN): chia sẻ Kệ, chỉ khi người dùng bấm (PhoneLink cũ đã đổi sang nghe giao diện được truyền vào, M10)", () => {
+  it("chỉ một nơi được bind mọi giao diện (LAN): chia sẻ Kệ, chỉ khi người dùng bấm (PhoneLink cũ đã xóa ở Gói H)", () => {
     expect(found.filter((x) => x.prims.includes("wide-bind")).map((x) => x.f)).toEqual(["src/main/shelf/share.ts"]);
   });
 

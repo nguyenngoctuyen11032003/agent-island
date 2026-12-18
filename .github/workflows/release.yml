@@ -1,6 +1,9 @@
 # Phát hành: đẩy tag vX.Y.Z (trùng "version" trong package.json) → build trình cài NSIS trên Windows,
 # (tùy chọn) ký Authenticode qua SignPath, tạo .exe.sha256 + latest.json (bộ cập nhật trong app đọc tệp này) + SBOM + SHA256SUMS,
 # rồi tạo GitHub Release với ghi chú docs/releases/vX.Y.Z.md. Quy trình đầy đủ: docs/releases/PROCESS.md.
+# Cùng job còn dựng bản PORTABLE (zip, `npm run dist:portable`, tên Agent-Island-Portable-<ver>-win-x64.zip) và đính vào Release kèm
+# .zip.sha256 + dòng trong SHA256SUMS. Zip KHÔNG đi qua SignPath (chỉ bộ cài được ký); app bản portable chỉ mở trang Release khi có bản mới
+# (src/core/update-portable.ts), không tải bộ cài. Tên tệp zip phải khớp portableAssetName(): có test + `release-check.mjs --packaging`.
 #
 # Ký số (đều TÙY CHỌN — thiếu thì vẫn phát hành được, ghi chú phát hành ghi rõ "CHƯA ký"):
 #   CSC_LINK, CSC_KEY_PASSWORD  chứng chỉ Authenticode của chính chủ dự án (.pfx base64 hoặc URL) — electron-builder tự ký.
@@ -47,6 +50,8 @@ jobs:
       - run: npm ci
       - name: Kiểm tag, version và ghi chú phát hành
         run: node scripts/release-check.mjs "${{ github.ref_name }}"
+      - name: Kiểm cấu hình đóng gói (locale, asar, portable, winget mẫu, release.yml)
+        run: node scripts/release-check.mjs --packaging
       - run: npm run typecheck
       - run: npm test
 
@@ -104,6 +109,25 @@ jobs:
           cp "signed/Agent-Island-Setup-${version}.exe" "release/Agent-Island-Setup-${version}.exe"
       # ---------------------------------------------------------------------------------------------------------------------
 
+      # --- Bản portable (zip) --------------------------------------------------------------------------------------------
+      # Dựng SAU khối ký để không đụng bộ cài đã ký (electron-builder dựng lại win-unpacked nhưng không xóa tệp khác trong release/).
+      # Zip không được ký SignPath; nếu có CSC_LINK thì electron-builder ký .exe bên trong như bộ cài.
+      - name: Build bản portable (zip)
+        shell: bash
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+        run: |
+          if [ -z "$CSC_LINK" ]; then export CSC_IDENTITY_AUTO_DISCOVERY=false; unset CSC_LINK CSC_KEY_PASSWORD; fi
+          version="${GITHUB_REF_NAME#v}"
+          npm run dist:portable -- --publish never
+          test -f "release/Agent-Island-Portable-${version}-win-x64.zip"
+
+      # Kiểm bản dựng: locale, asar, hook, trần dung lượng bộ cài + zip portable (đủ portable.marker/README/exe, tên khớp phiên bản).
+      - name: Kiểm bản dựng (bộ cài + portable)
+        run: node scripts/release-check.mjs --artifacts release --require-portable
+      # ---------------------------------------------------------------------------------------------------------------------
+
       # SHA-256 và latest.json PHẢI tính SAU khi ký (ký làm đổi byte của tệp).
       - name: SHA-256, latest.json, SBOM, SHA256SUMS, ghi chú phát hành
         shell: bash
@@ -114,7 +138,9 @@ jobs:
         run: |
           version="${GITHUB_REF_NAME#v}"
           installer="release/Agent-Island-Setup-${version}.exe"
+          portable="release/Agent-Island-Portable-${version}-win-x64.zip"
           test -f "$installer"
+          test -f "$portable"
           url="https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/Agent-Island-Setup-${version}.exe"
           node scripts/make-update-manifest.mjs --file "$installer" --version "$version" --url "$url" \
             --notes "docs/releases/${GITHUB_REF_NAME}.md" --out release/latest.json --valid-days 60
@@ -125,15 +151,18 @@ jobs:
           node scripts/sbom.mjs --out "release/Agent-Island-${version}.sbom.cdx.json"
           node scripts/sbom.mjs --out "release/Agent-Island-${version}.sbom-full.cdx.json" --all
 
-          # SHA256SUMS: băm trình cài và SBOM. KHÔNG gồm latest.json: tệp đó được ký Ed25519 và làm mới hằng tháng
+          # SHA256SUMS: băm trình cài, zip portable và SBOM. KHÔNG gồm latest.json: tệp đó được ký Ed25519 và làm mới hằng tháng
           # (.github/workflows/refresh-manifest.yml) nên băm của nó đổi theo thời gian. Kiểm bằng: sha256sum -c SHA256SUMS
-          (cd release && sha256sum "Agent-Island-Setup-${version}.exe" \
+          # Zip portable: .sha256 cùng định dạng với .exe.sha256 ("<hash>  <tên>") để người dùng kiểm tay.
+          (cd release && sha256sum "Agent-Island-Portable-${version}-win-x64.zip" > "Agent-Island-Portable-${version}-win-x64.zip.sha256")
+          (cd release && sha256sum "Agent-Island-Setup-${version}.exe" "Agent-Island-Portable-${version}-win-x64.zip" \
             "Agent-Island-${version}.sbom.cdx.json" "Agent-Island-${version}.sbom-full.cdx.json" > SHA256SUMS)
 
           {
             cat "docs/releases/${GITHUB_REF_NAME}.md"
             printf '\n---\n'
             printf 'SHA-256 (`Agent-Island-Setup-%s.exe`): `%s`\n\n' "$version" "$(cut -d' ' -f1 "$installer.sha256")"
+            printf 'SHA-256 (`Agent-Island-Portable-%s-win-x64.zip`, bản không cần cài; app bản portable không tự cập nhật, chỉ mở trang này): `%s`\n\n' "$version" "$(cut -d' ' -f1 "$portable.sha256")"
             if [ "$SIGNED_SIGNPATH" = "true" ]; then
               printf 'Trình cài đã ký Authenticode qua SignPath Foundation (chứng chỉ do SignPath Foundation cấp). Xem CODE_SIGNING_POLICY.md.\n'
             elif [ "$SIGNED_CSC" = "true" ]; then
@@ -146,7 +175,7 @@ jobs:
             else
               printf '\nlatest.json đã ký Ed25519.\n'
             fi
-            printf '\nĐính kèm: `SHA256SUMS` (băm trình cài và SBOM), SBOM CycloneDX (`*.sbom.cdx.json` chạy thật, `*.sbom-full.cdx.json` gồm công cụ build).\n'
+            printf '\nĐính kèm: `SHA256SUMS` (băm trình cài, zip portable và SBOM), SBOM CycloneDX (`*.sbom.cdx.json` chạy thật, `*.sbom-full.cdx.json` gồm công cụ build).\n'
           } > release/notes.md
 
       - name: Tạo GitHub Release
@@ -160,6 +189,8 @@ jobs:
           gh release create "$GITHUB_REF_NAME" \
             "release/Agent-Island-Setup-${version}.exe" \
             "release/Agent-Island-Setup-${version}.exe.sha256" \
+            "release/Agent-Island-Portable-${version}-win-x64.zip" \
+            "release/Agent-Island-Portable-${version}-win-x64.zip.sha256" \
             release/latest.json \
             release/SHA256SUMS \
             "release/Agent-Island-${version}.sbom.cdx.json" \

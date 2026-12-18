@@ -3,6 +3,8 @@
 //   node scripts/release-check.mjs v0.2.0
 // - tag đúng dạng vX.Y.Z[-pre] và trùng "version" trong package.json
 // - có ghi chú phát hành docs/releases/<tag>.md, không rỗng, không còn chỗ trống của mẫu (TODO)
+// Gói H (h-portable): `--packaging` kiểm thêm cấu hình portable (tên tài sản, tệp đánh dấu, release.yml dựng + đính zip);
+//   `--artifacts <thư mục> [--require-portable]` kiểm thêm zip portable (tên, phiên bản khớp bộ cài, có portable.marker/README/exe ở gốc).
 // Sau khi tạo latest.json (CI chạy thêm):
 //   node scripts/release-check.mjs --manifest release/latest.json
 // - UPDATE_PUBLIC_KEY trong src/main/updater.ts đã điền → latest.json BẮT BUỘC có sig và sig phải khớp khóa đó
@@ -12,7 +14,7 @@
 //   chữ ký khớp khóa CHÍNH hoặc khóa PHỤ (UPDATE_BACKUP_PUBLIC_KEY); ký bằng khóa phụ = đang XOAY khóa → cảnh báo to.
 //   Khóa phụ khai báo mà hỏng/trùng khóa chính → dừng.
 import { createPublicKey, verify } from "node:crypto";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { canonicalPayload, SCHEME_V1, SCHEME_V2 } from "./make-update-manifest.mjs";
@@ -180,6 +182,79 @@ export function runtimeExternals(root) {
   return [...found].sort();
 }
 
+/** Tên tài sản Release (PHẢI khớp src/core/update-portable.ts: portableAssetName/installerAssetName; có test đối chiếu). */
+export const PORTABLE_ZIP_RE = /^Agent-Island-Portable-(.+)-win-x64\.zip$/;
+export const PORTABLE_MARKER_NAME = "portable.marker";
+
+/**
+ * Liệt kê tên mục trong zip bằng cách đọc thư mục trung tâm (không giải nén, không phụ thuộc ngoài).
+ * Chỉ hỗ trợ zip thường (không zip64): đủ cho bản portable (~150 MB, vài trăm tệp). Lỗi định dạng → ném Error tiếng Việt.
+ */
+export function listZipEntries(file) {
+  const size = statSync(file).size;
+  const fd = openSync(file, "r");
+  try {
+    const tailLen = Math.min(size, 65_557);
+    const tail = Buffer.alloc(tailLen);
+    readSync(fd, tail, 0, tailLen, size - tailLen);
+    let eocd = -1;
+    for (let i = tailLen - 22; i >= 0; i--) if (tail.readUInt32LE(i) === 0x06054b50) { eocd = i; break; }
+    if (eocd < 0) throw new Error("không phải tệp zip (thiếu bản ghi cuối)");
+    const count = tail.readUInt16LE(eocd + 10), cdSize = tail.readUInt32LE(eocd + 12), cdOff = tail.readUInt32LE(eocd + 16);
+    if (count === 0xffff || cdSize === 0xffffffff || cdOff === 0xffffffff) throw new Error("zip64 chưa được hỗ trợ khi kiểm tên mục");
+    if (cdOff + cdSize > size) throw new Error("thư mục trung tâm của zip nằm ngoài tệp (zip cụt?)");
+    const cd = Buffer.alloc(cdSize);
+    readSync(fd, cd, 0, cdSize, cdOff);
+    const names = [];
+    for (let p = 0, n = 0; n < count; n++) {
+      if (p + 46 > cd.length || cd.readUInt32LE(p) !== 0x02014b50) throw new Error("thư mục trung tâm của zip hỏng");
+      const nameLen = cd.readUInt16LE(p + 28), extraLen = cd.readUInt16LE(p + 30), commentLen = cd.readUInt16LE(p + 32);
+      names.push(cd.toString("utf8", p + 46, p + 46 + nameLen));
+      p += 46 + nameLen + extraLen + commentLen;
+    }
+    return names;
+  } finally { closeSync(fd); }
+}
+
+/** Kiểm các zip portable trong `dir`. `version` = phiên bản của bộ cài (nếu có) để đối chiếu. */
+export function checkPortableZip(dir, { version = null, required = false, capMB = 170 } = {}) {
+  const errors = [], warnings = [];
+  const zips = existsSync(dir) ? readdirSync(dir).filter((f) => /^Agent-Island-Portable-.*\.zip$/.test(f)) : [];
+  if (!zips.length) {
+    (required ? errors : warnings).push("Không thấy Agent-Island-Portable-<ver>-win-x64.zip trong thư mục bản dựng");
+    return { errors, warnings };
+  }
+  if (zips.length > 1) errors.push(`Có ${zips.length} zip portable (${zips.join(", ")}): chỉ được một`);
+  for (const z of zips) {
+    const m = PORTABLE_ZIP_RE.exec(z);
+    if (!m) { errors.push(`Tên zip portable "${z}" không đúng quy ước Agent-Island-Portable-<ver>-win-x64.zip (app và workflow tìm theo tên này)`); continue; }
+    if (version && m[1] !== version) errors.push(`Zip portable ${z} khác phiên bản bộ cài (${version})`);
+    const full = join(dir, z), mb = statSync(full).size / 1_000_000;
+    if (mb > capMB) errors.push(`Zip portable ${mb.toFixed(1)} MB vượt trần chống thoái lui ${capMB} MB`);
+    try {
+      const names = new Set(listZipEntries(full));
+      for (const need of ["Agent Island.exe", PORTABLE_MARKER_NAME, "README-portable.txt", "resources/hook/hook.js", "resources/app.asar"]) {
+        if (!names.has(need)) errors.push(`Zip portable thiếu "${need}" ở đúng vị trí (app nhận biết bản portable bằng ${PORTABLE_MARKER_NAME} cạnh exe)`);
+      }
+      if (names.has("Uninstall Agent Island.exe")) errors.push("Zip portable có trình gỡ cài NSIS: app sẽ không nhận ra là portable");
+    } catch (e) { errors.push(`Không đọc được ${z}: ${e.message}`); }
+  }
+  return { errors, warnings };
+}
+
+/** release.yml phải dựng + kiểm + đính zip portable. Trả danh sách lỗi. */
+export function checkReleaseWorkflow(root) {
+  const wf = join(root, ".github", "workflows", "release.yml");
+  if (!existsSync(wf)) return ["Thiếu .github/workflows/release.yml"];
+  const t = readFileSync(wf, "utf8");
+  const errors = [];
+  if (!/npm run dist:portable\b/.test(t)) errors.push("release.yml chưa dựng bản portable (npm run dist:portable)");
+  if (!/release-check\.mjs --packaging\b/.test(t)) errors.push("release.yml chưa chạy release-check.mjs --packaging");
+  if (!/release-check\.mjs --artifacts\b/.test(t)) errors.push("release.yml chưa chạy release-check.mjs --artifacts");
+  if (!/Agent-Island-Portable-\$\{version\}-win-x64\.zip/.test(t)) errors.push("release.yml chưa nhắc tệp Agent-Island-Portable-${version}-win-x64.zip (đính Release/SHA256SUMS)");
+  return errors;
+}
+
 /** Danh sách lỗi cấu hình đóng gói (rỗng = đạt). */
 export function checkPackaging(root = process.cwd()) {
   const errors = [];
@@ -218,7 +293,10 @@ export function checkPackaging(root = process.cwd()) {
     if (!/^extends:\s*electron-builder\.yml\s*$/m.test(p)) errors.push("cấu hình portable phải extends: electron-builder.yml (không nhân đôi cấu hình)");
     if (!/target:\s*zip\b/.test(p)) errors.push("cấu hình portable phải có target zip");
     if (!existsSync(join(root, "packaging", "portable", "files", "README-portable.txt"))) errors.push("Thiếu packaging/portable/files/README-portable.txt");
+    if (!/artifactName:\s*Agent-Island-Portable-\$\{version\}-win-x64\.zip\s*$/m.test(p)) errors.push("artifactName portable phải là Agent-Island-Portable-${version}-win-x64.zip (app và workflow tìm theo tên này)");
+    if (!existsSync(join(root, "packaging", "portable", "files", PORTABLE_MARKER_NAME))) errors.push(`Thiếu packaging/portable/files/${PORTABLE_MARKER_NAME} (app nhận biết bản portable bằng tệp này)`);
   }
+  errors.push(...checkReleaseWorkflow(root));
   try {
     for (const e of validateManifests(readTemplates(join(root, "packaging", "winget")))) errors.push(`winget mẫu: ${e}`);
   } catch (e) { errors.push(`winget mẫu: ${e.message}`); }
@@ -231,7 +309,7 @@ export function checkPackaging(root = process.cwd()) {
  * Lỗi cứng: locale thừa, asar lẫn gói renderer/bản đồ nguồn, bộ cài vượt trần chống thoái lui.
  * Cảnh báo: vượt ngân sách mục tiêu (85 MB) nhưng còn dưới trần.
  */
-export function checkArtifacts(dir, { capMB = 125, budgetMB = DEFAULT_BUDGET_MB } = {}) {
+export function checkArtifacts(dir, { capMB = 125, budgetMB = DEFAULT_BUDGET_MB, requirePortable = false } = {}) {
   const errors = [], warnings = [];
   const unpacked = existsSync(join(dir, "win-unpacked")) ? join(dir, "win-unpacked") : dir;
   if (!existsSync(join(unpacked, "resources"))) return { errors: [`${unpacked} không phải thư mục win-unpacked (thiếu resources/)`], warnings, report: null };
@@ -254,6 +332,9 @@ export function checkArtifacts(dir, { capMB = 125, budgetMB = DEFAULT_BUDGET_MB 
     if (mb > capMB) errors.push(`Bộ cài ${mb.toFixed(1)} MB vượt trần chống thoái lui ${capMB} MB`);
     else if (r.overBudget) warnings.push(`Bộ cài ${mb.toFixed(1)} MB chưa đạt mục tiêu ${budgetMB} MB (lý do và số đo: NOTES/g12-pkg.md, docs/packaging.md)`);
   } else warnings.push("Không thấy Agent-Island-Setup-*.exe: bỏ qua kiểm kích thước bộ cài");
+  const ver = exes.length ? /^Agent-Island-Setup-(.+)\.exe$/.exec(exes[0])?.[1] ?? null : null;
+  const pz = checkPortableZip(dir, { version: ver, required: requirePortable });
+  errors.push(...pz.errors); warnings.push(...pz.warnings);
   return { errors, warnings, report: r };
 }
 
@@ -264,7 +345,8 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     if (errors.length) process.exit(1);
     console.log("✓ cấu hình đóng gói (locale, asar, portable, winget mẫu) đạt");
   } else if (process.argv[2] === "--artifacts") {
-    const { errors, warnings } = checkArtifacts(process.argv[3] ?? "release");
+    const dirArg = process.argv[3] && !process.argv[3].startsWith("--") ? process.argv[3] : "release";
+    const { errors, warnings } = checkArtifacts(dirArg, { requirePortable: process.argv.includes("--require-portable") });
     for (const w of warnings) console.warn(`! ${w}`);
     for (const e of errors) console.error(`✗ ${e}`);
     if (errors.length) process.exit(1);

@@ -485,6 +485,28 @@ export function createInboxService(d: ServiceDeps) {
     return ok;
   };
 
+  /**
+   * Việc của agent đã được xem / đã qua: đánh dấu các mục hộp thư của PHIÊN đó (loại: perm = xin quyền, waiting, ask = cần làm tiếp, done).
+   * `read` = người dùng đã xem (nhấp vào thông báo); `handled` = tình huống đã qua (đã trả lời, phiên kết thúc): không còn huy hiệu và không còn trong danh sách mở.
+   * `requestId` chỉ với perm: chỉ yêu cầu đó. Trả số mục đổi.
+   */
+  const markAgent = (sessionId: string, kinds: ReadonlyArray<"perm" | "waiting" | "ask" | "done">, to: "read" | "handled", requestId?: number): number => {
+    if (!sessionId || sessionId.length > 200) return 0;
+    const prefixes = kinds.map((k) => (k === "perm" && requestId !== undefined ? `=perm|${sessionId}|${requestId}` : `${k}|${sessionId}|`));
+    let n = 0;
+    try { n = store.setStateByExternalPrefix("agent", prefixes, to); } catch (e) { d.log(`đánh dấu mục agent lỗi: ${(e as Error).message}`); }
+    if (n > 0) changed();
+    return n;
+  };
+
+  /** Tin của một nguồn (theo external_id phía nguồn) đã được xem trên island: new/seen → read. Trả số mục đổi. */
+  const markExternal = (sourceId: string, externalIds: string[]): number => {
+    let n = 0;
+    try { n = store.markReadAtSource(sourceId, externalIds); } catch (e) { d.log(`đánh dấu đã đọc lỗi: ${(e as Error).message}`); }
+    if (n > 0) changed();
+    return n;
+  };
+
   const otpCode = (id: string) => store.otpCode(id);
 
   /**
@@ -509,7 +531,7 @@ export function createInboxService(d: ServiceDeps) {
   };
 
   return {
-    start, stop, tick, catchUpAll, list, mark, markAll, snooze, explain: explainItem, health: healthViews, selfTest, wipe, digest, dismissDigest, open, otpCode, otpViews, copyCode,
+    start, stop, tick, catchUpAll, list, mark, markAll, markAgent, markExternal, snooze, explain: explainItem, health: healthViews, selfTest, wipe, digest, dismissDigest, open, otpCode, otpViews, copyCode,
     settings: () => settings(), setSettings: (p: Partial<InboxSettings>) => d.saveSettings(p),
     counts: () => store.counts(),
     /** Chỉ cho test. */

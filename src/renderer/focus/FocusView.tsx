@@ -5,6 +5,7 @@ import { Icon } from "../icons";
 import type { Lang } from "../i18n";
 import type { Tl } from "./i18n";
 import { fmtClock, fmtDuration, goalProgress, msLeft, taskLabel, weekChart, weekdayLabels } from "./model";
+import { isRealKey } from "../i18n/ime";
 
 export interface FocusSuggestion { id?: string; title: string }
 export type LoadState = "loading" | "ready" | "error";
@@ -89,7 +90,7 @@ export function FocusView(p: FocusViewProps) {
         <input id="fcs-task-input" ref={p.taskRef} className="fcs-input" type="text" value={p.task} maxLength={80} placeholder={t("taskPlaceholder")} autoComplete="off" spellCheck={false}
           disabled={state.phase === "break"}
           onFocus={p.onTaskFocus} onChange={(e) => p.onTask(e.target.value)} onBlur={p.onTaskCommit}
-          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (running) p.onTaskCommit(); else p.onStart(); } }} />
+          onKeyDown={(e) => { if (isRealKey(e)) { e.preventDefault(); if (running) p.onTaskCommit(); else p.onStart(); } }} />
       </div>
 
       <div className="fcs-actions">

@@ -5,6 +5,7 @@ import { Button, IconButton } from "../design";
 import { useT } from "../i18n";
 import { Icon } from "../icons";
 import { api } from "../ipc-ns";
+import { sendAck } from "../Notice";
 import { calendarClient } from "./client";
 import { useTc } from "./i18n";
 import { notMeetingTarget } from "./m3-model";
@@ -38,7 +39,7 @@ export function ReminderNotice({ a, now, onOpen }: { a: Activity; now: number; o
   const stop = (fn: () => void) => (e: React.MouseEvent) => { e.stopPropagation(); fn(); };
   const done = (p: Promise<boolean>) => { void p.then(() => setSnoozing(false), () => setSnoozing(false)); };
   return (
-    <div className="notice cal-remind" onClick={onOpen}>
+    <div className="notice cal-remind" onClick={() => { sendAck({ kind: "activity", moduleId: a.moduleId, key: a.key, createdAt: a.createdAt, ...(r ? { id: r.key } : {}) }); onOpen(); }}>
       <div className="notice-row">
         {!(r && snoozing) && <span className={`gicon ${a.summary.tone ?? ""}`}><Icon name={a.summary.icon} size={18} /></span>}
         {r && snoozing ? (

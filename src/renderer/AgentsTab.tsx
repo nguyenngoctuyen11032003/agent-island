@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useKeyboardGrab } from "./keyboard";
+import { sendAck } from "./Notice";
 import type { Snapshot } from "../core/types";
 import { PermQueue, windowActions } from "./permq";
 import { permDefaults } from "./permq/defaults";
@@ -21,6 +22,7 @@ import { InsightBannerView } from "./agents/InsightBanner";
 import { buildList, prefsKey, readPrefs, type Row } from "./agents/session-model";
 import { RowChips, SessionGroups, SessionToolbarView, type RowActions } from "./agents/SessionList";
 import type { AgentxState } from "./agents/client";
+import { isRealKey } from "./i18n/ime";
 
 /** Khởi chạy agent trên một tác vụ trong terminal mới (thư mục của phiên gần nhất). */
 function LaunchBar({ setToast }: { setToast(m: string): void }) {
@@ -47,7 +49,7 @@ function LaunchBar({ setToast }: { setToast(m: string): void }) {
       <div className="seg" role="radiogroup" aria-label={te("agentPick")}>
         {(["claude", "codex"] as const).map((a) => <button key={a} role="radio" aria-checked={agent === a} className={agent === a ? "on" : ""} onClick={() => setAgent(a)}>{a === "claude" ? "Claude" : "Codex"}</button>)}
       </div>
-      <input ref={ref} value={task} maxLength={4000} placeholder={t("launchPlaceholder")} onMouseDown={grab} onChange={(e) => setTask(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void go(); }} onBlur={() => void window.island.invoke("island:keyboard", false)} />
+      <input ref={ref} value={task} maxLength={4000} placeholder={t("launchPlaceholder")} onMouseDown={grab} onChange={(e) => setTask(e.target.value)} onKeyDown={(e) => { if (isRealKey(e)) void go(); }} onBlur={() => void window.island.invoke("island:keyboard", false)} />
       <button className="send-btn" disabled={!task.trim() || busy} aria-busy={busy} onClick={go} aria-label={t("start")} title={t("start")}><Icon name="send" size={17} /></button>
     </div>
   );
@@ -71,6 +73,8 @@ export function AgentsTab(p: { snap: Snapshot; now: number; setToast(m: string):
 }
 
 export function AgentsTabView({ snap, now, setToast, detailId, setDetailId, agentx, actions = NO_ACTIONS }: AgentsTabViewProps) {
+  // Mở một phiên từ danh sách/roster = đã xem thông báo của phiên đó: hộp thư đánh dấu đã đọc (thẻ quyền chưa quyết vẫn chờ).
+  const openDetail = (id: string | null) => { if (id) sendAck({ kind: "agent", sessionId: id }); setDetailId(id); };
   const t = useT();
   const roster = useRoster(snap);
   const { lang, te } = useTe();
@@ -97,7 +101,7 @@ export function AgentsTabView({ snap, now, setToast, detailId, setDetailId, agen
     if (m) setToast(m);
   };
   const rowActions: RowActions = {
-    open: (id) => setDetailId(id),
+    open: (id) => openDetail(id),
     focus: (row, e) => void focus(row.s.id, e),
     hide: (id, e) => { e.stopPropagation(); void window.island.invoke("session:hide", id); },
     pin: async (id, on) => { if (!(await actions.pin(id, on))) setToast(te("saveFail")); },
@@ -105,7 +109,7 @@ export function AgentsTabView({ snap, now, setToast, detailId, setDetailId, agen
   };
   const setViewPref = (patch: { groupByProject?: boolean; onlyNeedsMe?: boolean }) => { setView((v) => ({ ...v, ...patch })); void actions.setView(patch); };
   const banner = (list: typeof insights): ReactNode => (
-    <InsightBannerView insights={list} usage={snap.usage} now={now} lang={lang} te={te} nameOf={nameOf} onDismiss={(id) => void actions.dismiss(id)} onOpen={(id) => setDetailId(id)} />
+    <InsightBannerView insights={list} usage={snap.usage} now={now} lang={lang} te={te} nameOf={nameOf} onDismiss={(id) => void actions.dismiss(id)} onOpen={(id) => openDetail(id)} />
   );
 
   if (detail) {
@@ -118,7 +122,7 @@ export function AgentsTabView({ snap, now, setToast, detailId, setDetailId, agen
       {snap.permissions.length > 0 && (
         <PermQueue perms={snap.permissions} sessions={snap.sessions} defaults={permDefaults(snap)} now={now} {...windowActions()} />
       )}
-      {snap.sessions.length > 0 && <RosterPanel roster={roster} now={now} onFocusSession={(id) => setDetailId(id)} onReview={(need) => setDetailId(need.sessionId)} />}
+      {snap.sessions.length > 0 && <RosterPanel roster={roster} now={now} onFocusSession={(id) => openDetail(id)} onReview={(need) => openDetail(need.sessionId)} />}
       {banner(insights)}
       <UsageRings usage={snap.usage} now={now} />
       <LaunchBar setToast={setToast} />
@@ -139,7 +143,7 @@ export function AgentsTabView({ snap, now, setToast, detailId, setDetailId, agen
               <button className="link right" onClick={() => window.island.invoke("history:clear")}>{t("clearHistory")}</button>
               <ul className="rows">
                 {cutEnded(model.ended, endedPages).shown.map((r) => (
-                  <li key={r.s.id} className="row agent-row ended ax-ended" tabIndex={0} onClick={() => setDetailId(r.s.id)} onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); setDetailId(r.s.id); } }}>
+                  <li key={r.s.id} className="row agent-row ended ax-ended" tabIndex={0} onClick={() => openDetail(r.s.id)} onKeyDown={(e) => { if (e.target === e.currentTarget && (isRealKey(e) || e.key === " ")) { e.preventDefault(); openDetail(r.s.id); } }}>
                     <AgentAvatar state="ended" label={t("ended")} source={r.s.source} />
                     <div className="grow"><div className="title"><span className="nm">{r.name}</span><RowChips row={r} showAgent={model.mixedAgents} te={te} /></div><div className="sub sens">{r.s.taskTitle ?? r.s.title ?? "—"}</div></div>
                     <span className="time">{elapsed(r.s, now)}</span>

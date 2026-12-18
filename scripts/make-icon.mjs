@@ -304,10 +304,10 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     writeFileSync(join(out, "icon.png"), encodePng(drawIcon(512, { shape: "circle" }), 512, 512));
     writeFileSync(join(out, "logo.svg"), buildSvg({ shape: "circle" }));
     writeFileSync(join(out, "logo-mark.svg"), buildSvg({ shape: "none" }));
-    // Icon khay hệ thống: tray.png (16) + các bản @1.25x…@3x; Electron tự chọn theo tỉ lệ màn hình (laptop thường 125–150%).
+    // Icon khay hệ thống: HÌNH TRÒN như huy hiệu trợ lý (theo yêu cầu người dùng); tray.png (16) + các bản @1.25x…@3x; Electron tự chọn theo tỉ lệ màn hình (laptop thường 125–150%).
     const trayDir = join(out, "tray");
     mkdirSync(trayDir, { recursive: true });
-    for (const [n, suffix] of [[16, ""], [20, "@1.25x"], [24, "@1.5x"], [32, "@2x"], [40, "@2.5x"], [48, "@3x"]]) writeFileSync(join(trayDir, `tray${suffix}.png`), encodePng(drawIcon(n, { shape: "tray" }), n, n));
+    for (const [n, suffix] of [[16, ""], [20, "@1.25x"], [24, "@1.5x"], [32, "@2x"], [40, "@2.5x"], [48, "@3x"]]) writeFileSync(join(trayDir, `tray${suffix}.png`), encodePng(drawIcon(n, { shape: "circle" }), n, n));
     writeFileSync(join(root, "src", "renderer", "logo.png"), encodePng(drawIcon(512, { shape: "circle" }), 512, 512));
     console.log(`Đã ghi ${join(out, "icon.ico")} (${SIZES.join(", ")}), icon.png 512, logo.svg, logo-mark.svg và src/renderer/logo.png`);
   }

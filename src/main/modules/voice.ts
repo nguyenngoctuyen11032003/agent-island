@@ -9,6 +9,8 @@ import { join } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { encodeWav16, parseWav16, prepareSpeech } from "../../core/audio";
+import { polishTranscript } from "../../core/stt-post";
+import { BASE_PROMPT, buildPrompt, type VocabItem } from "../../core/stt-vocab";
 import { DATA_DIR } from "../paths";
 import type { MainModule } from "./host";
 
@@ -61,6 +63,13 @@ export const VOCAB_PROMPT: Record<VoicePrefs["lang"], string> = {
   vi: "Trợ lý Agent Island: nhắc lịch, cuộc họp, hẹn giờ, tập trung, phiên agent, Claude, Codex, kiểm thử, CPU, email, tóm tắt.",
   en: "Agent Island assistant: reminders, meetings, timers, focus, agent sessions, Claude, Codex, tests, CPU, email, summary.",
 };
+/**
+ * AGENT_ISLAND_STT_LEGACY=1: tắt toàn bộ cải tiến độ chính xác của đợt h-stt (gợi ý động, lọc theo độ tin cậy, hậu xử lý chữ)
+ * và chạy đúng như trước — công tắc lùi nếu có ca nhận dạng tệ đi trên máy thật.
+ */
+const LEGACY = () => process.env.AGENT_ISLAND_STT_LEGACY === "1";
+/** Nguồn tên riêng động (dự án/agent/ứng dụng/lịch) — chỉ truyền cục bộ vào whisper-server, xem core/stt-vocab.ts. */
+export type VocabProvider = () => ReadonlyArray<VocabItem | string>;
 /** Có ít nhất chừng này ms tiếng nói mà kết quả (có gợi ý) rỗng thì nhận dạng lại không gợi ý. */
 const RETRY_NO_HINT_MS = 800;
 const SERVER_START_MS = 60_000;
@@ -111,18 +120,34 @@ const JUNK_SENTENCE = new RegExp([
   "^cảm ơn( các bạn| mọi người)?( rất nhiều)?( đã (theo dõi|xem|lắng nghe)( video( này)?)?)?$",
   "^hẹn gặp lại( các bạn| mọi người)?( (trong|ở) (những|các) (video|tập) (sau|tiếp theo))?$",
   "subscribe|đăng k[ýí] (cho )?kênh|ghiền mì gõ|bỏ lỡ (những|các) video|video hấp dẫn|like,? share|bấm chuông|nhấn chuông|la la school",
-  "subtitles? by|phụ đề (bởi|được)|amara\\.org",
+  "subtitles? by|phụ đề (bởi|được)|amara[._]org",
 ].join("|"), "i");
+/**
+ * Câu có thể là lời nói THẬT của người đang trò chuyện với trợ lý ("cảm ơn", "cảm ơn bạn", "tạm biệt", "thank you"), nhưng cũng là
+ * câu whisper hay bịa trên tiếng ồn. Chỉ bỏ khi KHÔNG có bằng chứng chắc là có tiếng nói (xem `confident` ở dưới).
+ */
+const WEAK_JUNK = /^(thank(s| you)( (so much|very much))?|you|bye|cảm ơn( rất nhiều)?|hẹn gặp lại)$/i;
 
-export function cleanTranscript(raw: string): string {
+export interface CleanOptions {
+  /** Có bằng chứng chắc là lời nói thật (đủ dài, whisper tin chắc) → giữ "cảm ơn", "tạm biệt"… thay vì coi là ảo giác. */
+  confident?: boolean;
+}
+
+export function cleanTranscript(raw: string, o: CleanOptions = {}): string {
   // Whisper khi gặp tiếng ồn/đứt quãng hay lặp một từ vô hạn ("à à à à à…"): từ lặp ≥ 4 lần liên tiếp gộp lại một lần.
-  const t = raw.replace(/\[[^\]]*\]|\([^)]*\)|♪+/g, " ").replace(/\s+/g, " ").replace(/(^|\s)([\p{L}\p{M}]+)(?:[,.]?\s+\2(?![\p{L}\p{M}])){3,}/giu, "$1$2").trim();
+  // "Amara.org" có dấu chấm làm bộ tách câu cắt đôi dòng phụ đề: nối lại trước khi tách.
+  const t = raw.replace(/amara\.org/gi, "amara_org").replace(/\[[^\]]*\]|\([^)]*\)|♪+/g, " ").replace(/\s+/g, " ").replace(/(^|\s)([\p{L}\p{M}]+)(?:[,.]?\s+\2(?![\p{L}\p{M}])){3,}/giu, "$1$2").trim();
   const sentences = t.match(/[^.!?。]+[.!?。]*/g) ?? [];
   const kept: string[] = [];
+  const onlySentence = sentences.length === 1;
   for (const s0 of sentences) {
     const s = s0.trim();
     const core = s.replace(/[.!?。,\s-]+$/g, "").trim();
-    if (!core || JUNK_SENTENCE.test(core)) continue;
+    if (!core || JUNK_SENTENCE.test(core)) {
+      // Câu duy nhất, ngắn, kiểu lời cảm ơn/chào: giữ khi chắc là người nói thật.
+      if (core && o.confident && onlySentence && WEAK_JUNK.test(core)) { kept.push(s); continue; }
+      continue;
+    }
     if (kept.length && kept[kept.length - 1]!.replace(/[.!?。\s]+$/, "").toLowerCase() === core.toLowerCase()) continue;
     kept.push(s);
   }
@@ -136,8 +161,24 @@ export interface VoiceStatus {
   gpu: { nvidia: boolean; installed: boolean; failed: boolean };
 }
 export interface VoicePrefs { lang: "vi" | "en"; quality: VoiceQuality; gpu: boolean }
-export interface TranscribeResult { text: string; ms: number; model: string; gpu: boolean; speechMs: number }
+export interface TranscribeResult { text: string; ms: number; model: string; gpu: boolean; speechMs: number; /** Đã chạy lại không gợi ý (đo tần suất). */ retried?: boolean }
 export interface DownloadItem { key: string; name: string; size: string; from: string }
+
+/**
+ * Nguồn tên mặc định, lấy từ trạng thái app đã có (không đọc đĩa, không gọi mạng): tên dự án của các phiên agent gần đây.
+ * Cố ý KHÔNG đưa cả danh sách ứng dụng của Launcher vào: chưa có thứ hạng theo mức dùng thì chỉ là nhiễu trong khoảng prompt rất ngắn
+ * (nguồn có xếp hạng — ứng dụng hay mở, tên trong lịch — gắn qua `setVocabProvider`). Nạp lười để module này vẫn chạy được ngoài Electron (test, bench).
+ */
+function defaultVocab(): VocabItem[] {
+  const out: VocabItem[] = [];
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const c = require("../app/context") as { store?: { all(): Array<{ cwd?: string; projectName?: string; lastEventAt?: number }> } };
+    const sessions = (c.store?.all() ?? []).slice().sort((a, b) => (b.lastEventAt ?? 0) - (a.lastEventAt ?? 0)).slice(0, 8);
+    for (const x of sessions) { const n = x.projectName || (x.cwd ? x.cwd.split(/[\\/]/).filter(Boolean).pop() : ""); if (n) out.push({ text: n, weight: 3 }); }
+  } catch { /* không có context (chạy ngoài app) */ }
+  return out;
+}
 
 export function createVoice(emit: (ev: unknown) => void) {
   let installing = false;
@@ -298,7 +339,8 @@ export function createVoice(emit: (ev: unknown) => void) {
     s.ready = (async () => {
       s.port = await freePort();
       if (server !== s) throw new Error("đã huỷ");
-      const proc = spawn(exe, [...flags(sel, lang), "--host", "127.0.0.1", "--port", String(s.port)], { cwd: join(exe, ".."), windowsHide: true, stdio: "ignore" });
+      // -nlp: verbose_json (để lấy độ tin cậy từng đoạn) mặc định tính thêm xác suất ngôn ngữ = thêm một lượt encoder, +≈500 ms/câu (đo trên máy này).
+      const proc = spawn(exe, [...flags(sel, lang), ...(LEGACY() ? [] : ["-nlp"]), "--host", "127.0.0.1", "--port", String(s.port)], { cwd: join(exe, ".."), windowsHide: true, stdio: "ignore" });
       s.proc = proc;
       let exited = false;
       proc.on("error", () => { exited = true; });
@@ -317,18 +359,42 @@ export function createVoice(emit: (ev: unknown) => void) {
     return s;
   }
 
-  async function inferServer(s: Server, wav: Uint8Array, lang: string, hint = true): Promise<string> {
+  /** Độ tin cậy do whisper-server báo (verbose_json); null nếu không có (whisper-cli). */
+  interface Conf { avgLogprob: number; noSpeech: number; segments: number }
+  interface Heard { text: string; conf: Conf | null }
+  async function inferServer(s: Server, wav: Uint8Array, lang: string, prompt: string): Promise<Heard> {
     await s.ready;
+    const legacy = LEGACY();
     const fd = new FormData();
     fd.append("file", new Blob([new Uint8Array(wav)], { type: "audio/wav" }), "utt.wav");
     fd.append("language", lang);
-    if (hint) fd.append("prompt", VOCAB_PROMPT[lang as VoicePrefs["lang"]] ?? "");
-    fd.append("response_format", "json");
+    if (prompt) fd.append("prompt", prompt);
+    fd.append("response_format", legacy ? "json" : "verbose_json");
     const r = await fetch(`http://127.0.0.1:${s.port}/inference`, { method: "POST", body: fd, signal: AbortSignal.timeout(120_000) });
-    const j = (await r.json().catch(() => ({}))) as { text?: string; error?: string };
+    const j = (await r.json().catch(() => ({}))) as { text?: string; error?: string; segments?: Array<{ text?: string; avg_logprob?: number; no_speech_prob?: number }> };
     if (!r.ok || j.error || typeof j.text !== "string") throw new Error(`whisper-server lỗi (${r.status}): ${j.error ?? ""}`.slice(0, 200));
     touch(s);
-    return j.text;
+    const segs = Array.isArray(j.segments) ? j.segments : [];
+    if (legacy || !segs.length) return { text: j.text, conf: null };
+    // Đoạn mà whisper vừa cho xác suất "không có tiếng nói" cao vừa tự chấm thấp = ảo giác trên tiếng ồn (quy tắc của chính whisper.cpp), bỏ đoạn đó.
+    const live = segs.filter((g) => !((g.no_speech_prob ?? 0) > 0.6 && (g.avg_logprob ?? 0) < -1.0));
+    const nz = (f: (g: (typeof segs)[number]) => number) => (live.length ? live.reduce((a, g) => a + f(g), 0) / live.length : 0);
+    return { text: live.map((g) => g.text ?? "").join(""), conf: { avgLogprob: nz((g) => g.avg_logprob ?? 0), noSpeech: nz((g) => g.no_speech_prob ?? 0), segments: live.length } };
+  }
+
+  /** Nguồn tên riêng động. Mặc định: lấy lười từ trạng thái app (phiên/dự án, chỉ mục ứng dụng) — lỗi hoặc ngoài Electron thì rỗng. */
+  let vocabProvider: VocabProvider = defaultVocab;
+  let vocabCache: { at: number; lang: string; prompt: string } | null = null;
+  /** Prompt cho `lang`: bản cũ khi LEGACY; còn lại = phần cố định + tên động (nhớ 20 s: không quét lại mỗi câu). */
+  function promptFor(lang: VoicePrefs["lang"]): string {
+    if (LEGACY()) return VOCAB_PROMPT[lang] ?? "";
+    const now = Date.now();
+    if (vocabCache && vocabCache.lang === lang && now - vocabCache.at < 20_000) return vocabCache.prompt;
+    let items: ReadonlyArray<VocabItem | string> = [];
+    try { items = vocabProvider(); } catch { /* không có nguồn: chỉ dùng phần cố định */ }
+    const prompt = buildPrompt(lang, items) || BASE_PROMPT[lang] || "";
+    vocabCache = { at: now, lang, prompt };
+    return prompt;
   }
 
   /** Bắt đầu nạp mô hình sẵn (gọi khi bấm mic) để lúc nói xong chỉ còn bước nhận dạng. */
@@ -348,19 +414,28 @@ export function createVoice(emit: (ev: unknown) => void) {
     // Dưới 0,25 s có tiếng: chỉ là tiếng động, không đưa vào whisper (tránh câu bịa).
     if (prep.speechMs < 250) return { text: "", ms: Date.now() - t0, ...base };
     const bytes = encodeWav16(prep.pcm);
+    const prompt = promptFor(p.lang);
+    const legacy = LEGACY();
+    /** Dọn chữ thô → chữ cuối. `conf` (chỉ có từ server) cho phép giữ "cảm ơn"/"tạm biệt" khi chắc là người nói thật. */
+    const finish = (raw: string, conf: Conf | null) => {
+      const confident = !legacy && !!conf && prep.speechMs >= 500 && conf.noSpeech < 0.3 && conf.avgLogprob > -0.8;
+      const t = cleanTranscript(raw, { confident });
+      return legacy ? t : polishTranscript(t, { vi: p.lang === "vi" });
+    };
     const srv = ensureServer(sel, p.lang);
     if (srv) {
       try {
-        let text = cleanTranscript(await inferServer(srv, bytes, p.lang));
+        let h = await inferServer(srv, bytes, p.lang, prompt);
+        let text = finish(h.text, h.conf), retried = false;
         // Gợi ý từ vựng đôi khi làm whisper bỏ trắng cả câu dù rõ ràng có tiếng nói: chạy lại không gợi ý.
-        if (!text && prep.speechMs >= RETRY_NO_HINT_MS) text = cleanTranscript(await inferServer(srv, bytes, p.lang, false));
-        return { text, ms: Date.now() - t0, ...base };
+        if (!text && prep.speechMs >= RETRY_NO_HINT_MS) { retried = true; h = await inferServer(srv, bytes, p.lang, ""); text = finish(h.text, h.conf); }
+        return { text, ms: Date.now() - t0, ...base, retried };
       }
       catch { if (server === srv) stopServer(); /* quay về whisper-cli bên dưới */ }
     }
     const tmp = join(VOICE_DIR, `utt-${Date.now()}.wav`);
     writeFileSync(tmp, bytes);
-    const args = (s: Sel, hint = true) => [...flags(s, p.lang), ...(hint ? ["--prompt", VOCAB_PROMPT[p.lang]] : []), "-f", tmp, "-np"];
+    const args = (s: Sel, hint = true) => [...flags(s, p.lang), ...(hint && prompt ? ["--prompt", prompt] : []), "-f", tmp, "-np"];
     try {
       let out: string;
       try { out = await run(sel.exe!, args(sel), sel.gpu); }
@@ -371,14 +446,14 @@ export function createVoice(emit: (ev: unknown) => void) {
         if (!sel.exe) throw e;
         out = await run(sel.exe, args(sel), false);
       }
-      let text = cleanTranscript(out);
-      if (!text && prep.speechMs >= RETRY_NO_HINT_MS) text = cleanTranscript(await run(sel.exe!, args(sel, false), sel.gpu));
-      return { text, ms: Date.now() - t0, model: MODELS[sel.model].label, gpu: sel.gpu, speechMs: prep.speechMs };
+      let text = finish(out, null), retried = false;
+      if (!text && prep.speechMs >= RETRY_NO_HINT_MS) { retried = true; text = finish(await run(sel.exe!, args(sel, false), sel.gpu), null); }
+      return { text, ms: Date.now() - t0, model: MODELS[sel.model].label, gpu: sel.gpu, speechMs: prep.speechMs, retried };
     } finally { rmSync(tmp, { force: true }); }
   }
 
   const mod: MainModule & {
-    status: typeof status; install: typeof install; transcribe: typeof transcribe; plan: typeof plan; uninstall(): void; cleanTemp(): void; warm: typeof warm; active(p: VoicePrefs): { model: string; gpu: boolean } | null;
+    status: typeof status; install: typeof install; transcribe: typeof transcribe; plan: typeof plan; uninstall(): void; cleanTemp(): void; warm: typeof warm; setVocabProvider(f: VocabProvider): void; active(p: VoicePrefs): { model: string; gpu: boolean } | null;
   } = {
     id: "voice",
     requiredPermissions: ["Micro (chỉ khi bạn bấm nút mic). Âm thanh được nhận dạng trên máy, không gửi đi và không lưu lại"],
@@ -388,6 +463,7 @@ export function createVoice(emit: (ev: unknown) => void) {
       try { for (const f of readdirSync(VOICE_DIR)) if (/^utt-\d+\.wav$/.test(f)) rmSync(join(VOICE_DIR, f), { force: true }); } catch { /* chưa có thư mục */ }
     },
     status, install, transcribe, plan, warm,
+    setVocabProvider(f: VocabProvider) { vocabProvider = f; vocabCache = null; },
     active(p) { const s = pick(p); return s.exe && s.hasModel ? { model: MODELS[s.model].label, gpu: s.gpu } : null; },
     uninstall() { stopServer(); if (VOICE_DIR === join(DATA_DIR, "voice")) rmSync(VOICE_DIR, { recursive: true, force: true }); disk = undefined; push(); },
   };

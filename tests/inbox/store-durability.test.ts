@@ -130,7 +130,7 @@ describe("InboxStore trên đĩa: chế độ mở, khóa, mồ côi (P14, P18 c
     const s = await disk(d);
     s.ingest(input());
     s.close();
-    createKeyFile(join(d, "inbox.key"), fakeWrapper());
+    await createKeyFile(join(d, "inbox.key"), fakeWrapper());
     const s2 = await disk(d);
     expect(s2.orphanedTo).toBeDefined();
     expect(s2.query({ filter: "all", limit: 10 }).total).toBe(0);

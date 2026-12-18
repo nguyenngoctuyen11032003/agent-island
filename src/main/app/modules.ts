@@ -1,4 +1,5 @@
-import { BrowserWindow, safeStorage } from "electron";
+import { BrowserWindow } from "electron";
+import { syncBox } from "../secure/boot";
 import { createClipForegroundApp } from "../clip/foreground-app";
 import { DATA_DIR } from "../paths";
 import { ModuleHost } from "../modules/host";
@@ -29,9 +30,9 @@ export function initModules() {
   const clipboardMod = (mods.clipboardMod = createClipboard(host, {
     // Mã hóa lịch sử clipboard khi người dùng bật "lưu đĩa": không có safeStorage thì không bao giờ ghi nội dung ra đĩa.
     secretBox: {
-      available: () => { try { return safeStorage.isEncryptionAvailable(); } catch { return false; } },
-      encrypt: (s) => safeStorage.encryptString(s),
-      decrypt: (b) => safeStorage.decryptString(b),
+      available: () => syncBox.available(),
+      encrypt: (s) => Buffer.from(syncBox.encrypt(s), "utf8"),
+      decrypt: (b) => syncBox.decrypt(b),
     },
     foreground: createClipForegroundApp({ dir: DATA_DIR }),
   }));

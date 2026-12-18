@@ -1,3 +1,4 @@
+import { justEndedComposition } from "./i18n/ime";
 import launcherI18n from "./i18n/launcher";
 
 /** Phần thuần của Launcher (kiểm thử được không cần DOM). */
@@ -11,7 +12,7 @@ export function lt(lang: LauncherLang, key: Key, vars?: Record<string, string | 
 }
 
 /** Bộ gõ (Telex/VNI, CJK) đang ghép chữ: phím lúc đó thuộc về bộ gõ, Launcher không được xử lý (Enter chọn dấu ≠ mở kết quả). */
-export const isComposing = (e: { isComposing?: boolean; keyCode?: number }): boolean => !!e.isComposing || e.keyCode === 229;
+export const isComposing = (e: { isComposing?: boolean; keyCode?: number }): boolean => !!e.isComposing || e.keyCode === 229 || justEndedComposition();
 
 export type LauncherKeyAction =
   | { type: "none" }

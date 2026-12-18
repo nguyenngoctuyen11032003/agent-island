@@ -152,7 +152,7 @@ export const PROTECTED_TOP: readonly string[] = ["port", "notesDir", "hiddenProj
  * DANH SÁCH CHO PHÉP cho từng namespace: đường dẫn chấm tới LÁ (giá trị đơn hoặc mảng đơn giản).
  * Cố ý KHÔNG có: khóa/ID/mật khẩu ứng dụng (calendar.google*, msClientId), đường dẫn (assistant.claudePath/codexPath, chips.downloadsDir),
  * đồng ý (notifications.mirrorConsent/mirrorWindows, media.lyricsConsent), danh sách cá nhân (vipList, mutedApps, vipNames, keywords, subjects,
- * aliases, pinned, custom, corrections, excludedApps), lệnh an toàn (agents.safeList), điều khiển từ xa/ghép đôi (agents.remote, agents.phone, pairing).
+ * aliases, pinned, custom, corrections, excludedApps), lệnh an toàn (agents.safeList), điều khiển từ xa/ghép đôi (agents.remote, pairing).
  */
 export const FEATURE_EXPORT: Readonly<Record<string, readonly string[]>> = {
   calendar: ["remindMin", "refreshMin", "hideTitlesPrivate", "dndInMeeting", "prepareCard", "afterMeetingHints",
@@ -174,7 +174,7 @@ export const FEATURE_EXPORT: Readonly<Record<string, readonly string[]>> = {
   agents: ["rules.defaultExpiry", "rules.defaultScope", "decisionLog.enabled", "decisionLog.keepDays",
     "insight.completionSummary", "insight.contextWarnPct", "insight.usageWarn",
     "insight.anomaly.enabled", "insight.anomaly.repeatFail", "insight.anomaly.longRunMin",
-    "sessions.groupByProject", "sessions.hideOlderHours", "sessions.onlyNeedsMe"],
+    "sessions.groupByProject", "sessions.hideOlderHours", "sessions.onlyNeedsMe", "notify.onDone"],
   assistant: ["provider", "models.claude", "models.codex", "effort", "timeoutSec"],
   // M7 (mảnh `ui` do người tích hợp thêm; nếu chưa đăng ký thì các đường dẫn này bị bỏ qua).
   ui: ["textScale", "scheme", "bubbles", "urgentSound", "haptics", "hotzone.widthPx", "hotzone.heightPx", "hotzone.delayMs",

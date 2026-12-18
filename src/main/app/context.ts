@@ -58,7 +58,8 @@ export const modOn = (id: string) => ctx.settings.modules[id] !== false;
 export const store = new SessionStore();
 export const broker = new PermissionBroker();
 export const launcherIndex = new LauncherIndex();
-export const chatStore = new ChatStore(join(DATA_DIR, "conversations.json"));
+// Nạp sau khi khóa dữ liệu (mã hóa nghỉ) đã mở: boot() gọi `chatStore.load()` ngay sau `initDataVault()`.
+export const chatStore = new ChatStore(join(DATA_DIR, "conversations.json"), 400, undefined, true);
 export const shelf = new Shelf(join(DATA_DIR, "shelf.json"));
 export const usageTracker = new UsageTracker();
 export const contextBySession = new Map<string, number>();

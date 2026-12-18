@@ -1,0 +1,33 @@
+/* Điều khiển máy (gói h-cu): trang Cài đặt. Tiền tố cu-; chỉ token --ai-*. Overlay có CSS riêng ở cu/overlay.css. */
+.cu-intro { display: flex; flex-direction: column; gap: var(--ai-sp-2); padding: var(--ai-sp-3) var(--ai-sp-4); min-width: 0; font-size: calc(var(--ai-fs-body) * var(--ai-text-scale)); line-height: var(--ai-lh-body); color: var(--ai-fg-soft); }
+.cu-intro p { margin: 0; overflow-wrap: anywhere; }
+.cu-intro ul { margin: 0; padding-left: var(--ai-sp-5); display: flex; flex-direction: column; gap: var(--ai-sp-1); }
+.cu-intro li { overflow-wrap: anywhere; }
+.cu-intro .cu-unsupported { color: var(--ai-warning); font-weight: var(--ai-fw-medium); }
+
+.cu-levels { display: flex; flex-direction: column; gap: var(--ai-sp-2); width: 100%; min-width: 0; }
+.cu-level { display: flex; flex-direction: column; align-items: flex-start; gap: var(--ai-sp-1); width: 100%; min-width: 0; padding: var(--ai-sp-3) var(--ai-sp-4); text-align: left; border: var(--ai-stroke) solid var(--ai-line); border-radius: var(--ai-r-md); background: var(--ai-surface-2); color: var(--ai-fg); cursor: pointer; font: inherit; }
+.cu-level:hover:not(:disabled) { background: var(--ai-surface-hover); }
+.cu-level.on { border-color: var(--ai-accent); background: var(--ai-accent-soft); }
+.cu-level:disabled { opacity: var(--ai-disabled-opacity); cursor: default; }
+.cu-level:focus-visible { outline: var(--ai-focus-width) solid var(--ai-focus); outline-offset: var(--ai-focus-offset); }
+.cu-level-t { font-weight: var(--ai-fw-semibold); overflow-wrap: anywhere; }
+.cu-level-d { font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); line-height: var(--ai-lh-body); color: var(--ai-fg-muted); overflow-wrap: anywhere; }
+
+.cu-actions { display: inline-flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: var(--ai-sp-2); min-width: 0; }
+.cu-state { display: inline-block; width: var(--ai-sp-3); height: var(--ai-sp-3); border-radius: var(--ai-r-pill); background: var(--ai-fg-faint); }
+.cu-state[data-state="running"] { background: var(--ai-danger); }
+.cu-state[data-state="armed"] { background: var(--ai-warning); }
+.cu-state[data-state="paused"] { background: var(--ai-info); }
+.cu-num { font-family: var(--ai-font-mono); font-variant-numeric: tabular-nums; color: var(--ai-fg); }
+.cu-cur { display: block; min-width: 0; overflow-wrap: anywhere; color: var(--ai-fg-soft); }
+
+.cu-log { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; min-width: 0; }
+.cu-log-row { display: flex; flex-direction: column; gap: var(--ai-sp-1); padding: var(--ai-sp-2) var(--ai-sp-4); border-top: var(--ai-stroke) solid var(--ai-line); min-width: 0; }
+.cu-log-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--ai-sp-2); min-width: 0; font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); }
+.cu-log-time { font-family: var(--ai-font-mono); font-variant-numeric: tabular-nums; color: var(--ai-fg-muted); }
+.cu-log-act { font-weight: var(--ai-fw-medium); color: var(--ai-fg); }
+.cu-log-dec { color: var(--ai-fg-soft); }
+.cu-log-dec.bad { color: var(--ai-danger); }
+.cu-log-sum { min-width: 0; font-size: calc(var(--ai-fs-body) * var(--ai-text-scale)); line-height: var(--ai-lh-body); color: var(--ai-fg-soft); overflow-wrap: anywhere; }
+.cu-log-len { color: var(--ai-fg-muted); }

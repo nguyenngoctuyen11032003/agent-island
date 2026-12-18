@@ -172,11 +172,19 @@ export const PERM_CHANNELS = [
 /** `adapters:*` — thêm/gỡ hook của từng agent. */
 // (ADAPTERS_CHANNELS ở trên)
 
+/**
+ * `agentx:ack` — người dùng NHẤP vào một thông báo trên island/roster = đã đọc (hộp thư đánh dấu đã đọc, huy hiệu giảm, popup đóng).
+ * Thẻ quyền/câu hỏi chưa quyết định chỉ được đánh dấu "đã xem" (vẫn chờ).
+ */
+export type AckPayload =
+  | { kind: "agent"; sessionId: string; ackKey?: string }
+  | { kind: "activity"; moduleId: string; key: string; createdAt: number; id?: string };
+
 /** `remote:*` — môi trường WSL2/SSH/container gửi sự kiện về island. */
 export const REMOTE_CHANNELS = ["list", "create", "revoke", "script", "status"] as const;
 
 /** `agentx:*` — trải nghiệm phiên. */
-export const AGENTX_CHANNELS = ["insights", "pin", "rename", "hideOld", "dismissInsight", "setView", "detail"] as const;
+export const AGENTX_CHANNELS = ["insights", "pin", "rename", "hideOld", "dismissInsight", "setView", "detail", "ack"] as const;
 
 // ---------------------------------------------------------------- Môi trường từ xa (10.4)
 
@@ -251,8 +259,11 @@ export interface AgentsSettings {
   };
   remote: { enabled: boolean; wslMode: "auto" | "mirrored" | "nat" };
   adapters: Record<AgentId, boolean>;
-  /** Điện thoại: cho phép duyệt lệnh NGUY HIỂM bằng hai bước. Mặc định TẮT cho tới khi có ghép đôi thiết bị (M7). */
-  phone: { allowDanger: boolean };
+  /**
+   * Thông báo của agent. Mặc định island CHỈ báo điều thật sự cần bạn: agent đang chặn chờ (quyền/câu hỏi/kế hoạch) hoặc đã dừng mà đang hỏi/đề nghị bước tiếp.
+   * `onDone` = báo cả khi agent chạy xong mà không cần bạn (popup + âm thanh + mục hộp thư). Mặc định TẮT.
+   */
+  notify: { onDone: boolean };
 }
 
 export const DEFAULT_AGENTS_SETTINGS: AgentsSettings = {
@@ -263,7 +274,7 @@ export const DEFAULT_AGENTS_SETTINGS: AgentsSettings = {
   sessions: { pinned: [], aliases: {}, groupByProject: true, hideOlderHours: 0, onlyNeedsMe: false },
   remote: { enabled: false, wslMode: "auto" },
   adapters: { claude: true, codex: true, gemini: false, cursor: false, copilot: false, opencode: false, aider: false },
-  phone: { allowDanger: false },
+  notify: { onDone: false },
 };
 
 // ---------------------------------------------------------------- Chuyển tiếp qua phong bì hook

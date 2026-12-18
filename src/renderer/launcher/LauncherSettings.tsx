@@ -5,6 +5,7 @@ import { Banner, Button, IconButton, Section, SettingRow, Toggle } from "../desi
 import { HotkeyInput } from "../HotkeyInput";
 import { GROUP_KEY, makeLt } from "./i18n";
 import { addFolder, hotkeyConflict, MAX_FOLDERS, removeFolder, setSource } from "./settings-model";
+import { isRealKey } from "../i18n/ime";
 
 export interface LncSettingsApi { invoke<T = unknown>(name: string, ...args: unknown[]): Promise<T> }
 
@@ -106,7 +107,7 @@ export function LauncherSettings({ vi, settings, onSettings, launcherHotkey, oth
           )}
         <div className="lnc-folder-add">
           <input className="lnc-folder-in" value={path} placeholder={t("sFolderPlaceholder")} aria-label={t("sFolderInput")} aria-invalid={pathErr ? true : undefined} aria-describedby={pathErr ? "lnc-folder-err" : undefined} spellCheck={false} autoComplete="off" maxLength={420}
-            onChange={(e) => { setPath(e.target.value); if (pathErr) setPathErr(""); }} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); onAdd(); } }} />
+            onChange={(e) => { setPath(e.target.value); if (pathErr) setPathErr(""); }} onKeyDown={(e) => { if (isRealKey(e)) { e.preventDefault(); onAdd(); } }} />
           <Button icon="plus" disabled={!path.trim()} onClick={onAdd}>{t("sFolderAdd")}</Button>
         </div>
         {pathErr && <p id="lnc-folder-err" className="lnc-set-err" role="alert">{pathErr}</p>}

@@ -4,6 +4,7 @@ import type { Lang } from "../i18n";
 import { ConfirmButton, Group, Num, Row, TextIn, Toggle } from "../settings-ui";
 import { makeTe } from "./i18n";
 import { MAX_SUBJECTS } from "./settings-model";
+import { isRealKey } from "../i18n/ime";
 
 export const SUBJECT_COLORS = ["#7b8cff", "#3ddc84", "#ffb347", "#ff7ab8", "#2ec4d6", "#b07cff", "#ff6b6b", "#9aa5b8"] as const;
 
@@ -37,7 +38,7 @@ function SubjectsEditor({ lang, subjects, onChange }: { lang: Lang; subjects: St
       ))}
       {subjects.length < MAX_SUBJECTS && (
         <div className="ent-subj-row">
-          <input className="ent-subj-new" aria-label={t("s_subjectNew")} placeholder={t("s_subjectNew")} value={name} maxLength={40} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(); } }} />
+          <input className="ent-subj-new" aria-label={t("s_subjectNew")} placeholder={t("s_subjectNew")} value={name} maxLength={40} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (isRealKey(e)) { e.preventDefault(); add(); } }} />
           <button type="button" disabled={!name.trim()} onClick={add}>{t("s_subjectAdd")}</button>
         </div>
       )}

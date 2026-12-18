@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
-import { app, powerMonitor, safeStorage, shell } from "electron";
+import { app, powerMonitor, shell } from "electron";
+import { seal } from "../secure/electron-seal";
 import { sysClip } from "../clip-api";
 import { join } from "node:path";
 import type { InboxCounts, InboxSettings, InboxView } from "../../core/inbox-ipc";
@@ -38,7 +39,11 @@ export interface InboxBinding {
 }
 
 /** Điểm nghe cho index.ts: sự kiện agent (chờ, xong, xin quyền). Trước khi module chạy: bỏ qua. */
-export const inboxTap: { agent?: (e: AgentEvent) => void } = {};
+export const inboxTap: {
+  agent?: (e: AgentEvent) => void;
+  /** Việc của agent đã được xem (read) / đã qua (handled): xem InboxService.markAgent. Trước khi module chạy: bỏ qua. */
+  agentMark?: (sessionId: string, kinds: ReadonlyArray<"perm" | "waiting" | "ask" | "done">, to: "read" | "handled", requestId?: number) => number;
+} = {};
 
 let binding: InboxBinding | undefined;
 let current: { svc: InboxService; store: InboxStore } | undefined;
@@ -56,9 +61,9 @@ export const safeUri = (u: string): boolean => {
 
 /** safeStorage (DPAPI) bọc khóa dữ liệu; không có khóa hệ điều hành thì kho tự chạy ở RAM. */
 const keyWrapper: KeyWrapper = {
-  available: () => { try { return safeStorage.isEncryptionAvailable(); } catch { return false; } },
-  wrap: (s) => safeStorage.encryptString(s).toString("base64"),
-  unwrap: (b) => safeStorage.decryptString(Buffer.from(b, "base64")),
+  available: () => seal.available(),
+  wrap: (s) => seal.seal(s),
+  unwrap: (b) => seal.open(b),
 };
 
 // Toast thử mượn AUMID của PowerShell (luôn có sẵn, luôn được phép). Marker chỉ gồm chữ/số/gạch ngang.
@@ -153,6 +158,7 @@ export const mainModule: MainModule = {
     current = { svc, store };
 
     inboxTap.agent = (e) => agent.push(e);
+    inboxTap.agentMark = (sid, kinds, to, rid) => svc.markAgent(sid, kinds, to, rid);
     calendarTap.reminder = (r) => cal.push(r);
     const on = (ev: string, fn: () => void) => { (powerMonitor as unknown as { on(e: string, f: () => void): void }).on(ev, fn); unsub.push(() => (powerMonitor as unknown as { removeListener(e: string, f: () => void): void }).removeListener(ev, fn)); };
     on("lock-screen", () => { locked = true; try { store.dropSearchIndex(); } catch { /* bỏ qua */ } });
@@ -169,6 +175,7 @@ export const mainModule: MainModule = {
     for (const u of unsub) u();
     unsub = [];
     inboxTap.agent = undefined;
+    inboxTap.agentMark = undefined;
     calendarTap.reminder = undefined;
     copier?.flush(); copier = undefined; // đang giữ mã trên clipboard thì xóa ngay (chỉ khi vẫn là mã đó)
     const c = current; current = undefined;

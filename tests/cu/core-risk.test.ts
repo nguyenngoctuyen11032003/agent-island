@@ -1,0 +1,104 @@
+import { describe, expect, it } from "vitest";
+import { classifyAction, needsApproval, parseToolCall, type CuAction, type FocusInfo } from "../../src/core/cu";
+import { prng } from "./core-helpers";
+
+const act = (tool: string, args?: unknown): CuAction => { const r = parseToolCall(tool, args); if (!r.ok) throw new Error(r.message); return r.action; };
+const C = (action: string, rest: Record<string, unknown> = {}) => ({ action, ...rest });
+const key = (k: string, f?: FocusInfo) => classifyAction(act("computer", C("key", { text: k })), f);
+const click = (xy: [number, number] = [1, 1]) => act("computer", C("left_click", { coordinate: xy }));
+const typed = (text: string) => act("computer", C("type", { text }));
+
+describe("rủi ro THẤP: chụp/di chuột/cuộn/đợi/liệt kê", () => {
+  for (const a of [act("computer", C("screenshot")), act("computer", C("cursor_position")), act("computer", C("zoom", { region: [0, 0, 10, 10] })), act("computer", C("mouse_move", { coordinate: [1, 1] })), act("computer", C("scroll", { scroll_direction: "down" })), act("computer", C("wait", { duration: 0.01 })), act("list_windows")]) {
+    it(a.type, () => expect(classifyAction(a)).toMatchObject({ risk: "low", sensitive: false }));
+  }
+});
+
+describe("rủi ro VỪA: nhấp, kéo, gõ chữ thường, phím thường, mở app, chuyển cửa sổ", () => {
+  it("các hành động", () => {
+    for (const a of [click(), act("computer", C("double_click", { coordinate: [1, 1] })), act("computer", C("triple_click", { coordinate: [1, 1] })), act("computer", C("right_click", { coordinate: [1, 1] })), act("computer", C("middle_click", { coordinate: [1, 1] })),
+      act("computer", C("left_click", { coordinate: [1, 1], text: "shift" })), act("computer", C("left_click_drag", { start_coordinate: [1, 1], coordinate: [5, 5] })), act("computer", C("left_mouse_down", { coordinate: [1, 1] })), act("computer", C("left_mouse_up")),
+      typed("xin chào"), act("computer", C("hold_key", { text: "shift", duration: 1 })), act("open_app", { name: "Paint" }), act("open_app", { name: "Notepad" }), act("focus_window", { title: "x" })]) expect(classifyAction(a).risk, a.type).toBe("medium");
+    for (const k of ["a", "enter", "tab", "ctrl+c", "ctrl+v", "ctrl+s", "ctrl+z", "alt+tab", "f5", "esc", "delete", "win+d", "win+e", "ctrl+shift+t", "ctrl+a"]) expect(key(k).risk, k).toBe("medium");
+  });
+});
+
+describe("rủi ro CAO: tổ hợp hệ thống / mất dữ liệu", () => {
+  it("Win+R, Win+X, Win+I, Alt+F4, Ctrl+Shift+Esc, Ctrl+W/Q/F4, Shift+Delete, Ctrl+Alt+bất kỳ", () => {
+    for (const k of ["win+r", "win+x", "win+i", "win+s", "alt+f4", "ctrl+shift+esc", "ctrl+w", "ctrl+q", "ctrl+f4", "shift+delete", "ctrl+alt+t", "ctrl+shift+delete", "win"]) {
+      const r = key(k); expect(r.risk, k).toBe(k === "win" ? "high" : "high"); expect(r.reasons[0]).toMatch(/^high/);
+    }
+    expect(key("win+r").reasons).toContain("high:hotkey");
+    expect(key("alt+f4").reasons).toContain("high:data-loss");
+  });
+  it("CHẶN hẳn: Ctrl+Alt+Del, Win+L (kể cả giấu trong chuỗi phím hoặc hold_key)", () => {
+    expect(key("ctrl+alt+delete").risk).toBe("blocked"); expect(key("win+l").risk).toBe("blocked"); expect(key("Control_L+alt+Delete").risk).toBe("blocked");
+    expect(key("a Return ctrl+alt+Delete").risk).toBe("blocked");
+    expect(classifyAction(act("computer", C("hold_key", { text: "win+l", duration: 1 }))).risk).toBe("blocked");
+  });
+  it("chuỗi phím và hold_key lấy mức rủi ro CAO NHẤT của các tổ hợp; tên xdotool cũng được phân loại", () => {
+    expect(key("Down Down Return").risk).toBe("medium");
+    expect(key("a b alt+F4").risk).toBe("high");
+    expect(key("super").risk).toBe("high"); expect(key("Super_L+r").risk).toBe("high"); expect(key("Alt_L+F4").risk).toBe("high");
+    expect(classifyAction(act("computer", C("hold_key", { text: "alt+F4", duration: 1 }))).risk).toBe("high");
+    expect(classifyAction(act("computer", C("hold_key", { text: "w", duration: 1 }))).risk).toBe("medium");
+  });
+  it("nhấp/nhấn chuột trong cửa sổ UAC hoặc bảo mật = cao, cả left_mouse_down", () => {
+    expect(classifyAction(act("computer", C("left_mouse_down")), { windowTitle: "User Account Control" }).risk).toBe("high");
+    expect(classifyAction(act("computer", C("left_click_drag", { coordinate: [1, 1] })), { windowTitle: "Windows Security" }).risk).toBe("high");
+  });
+  it("mở shell/công cụ hệ thống = cao; tệp thực thi/đường dẫn = chặn", () => {
+    for (const n of ["cmd", "PowerShell", "Windows Terminal", "regedit", "Command Prompt", "Run", "Control Panel"]) expect(classifyAction(act("open_app", { name: n })), n).toMatchObject({ risk: "high", reasons: ["high:shell"] });
+    for (const n of ["evil.exe", "C:\\Windows\\System32\\cmd.exe", "run.bat", "x.ps1", "a/b", "../x", "setup.msi", "calc.exe ", "http://evil", "\\\\srv\\share\\a", "a.lnk"]) expect(classifyAction(act("open_app", { name: n })).risk, n).toBe("blocked");
+  });
+  it("gõ vào ô mật khẩu / UAC / cài đặt bảo mật = cao + nhạy cảm", () => {
+    const t = typed("hunter2");
+    expect(classifyAction(t, { isPassword: true })).toMatchObject({ risk: "high", sensitive: true, reasons: ["high:password"] });
+    expect(classifyAction(t, { name: "Mật khẩu" })).toMatchObject({ risk: "high", sensitive: true });
+    expect(classifyAction(t, { automationId: "txtPassword" }).risk).toBe("high");
+    expect(classifyAction(t, { name: "Enter your PIN" }).risk).toBe("high");
+    expect(classifyAction(t, { windowTitle: "User Account Control" })).toMatchObject({ risk: "high", sensitive: true });
+    expect(classifyAction(t, { secureDesktop: true }).risk).toBe("high");
+    expect(classifyAction(t, { windowTitle: "Windows Security" })).toMatchObject({ risk: "high" });
+    expect(classifyAction(t, { windowTitle: "Bảo mật Windows" }).risk).toBe("high");
+    expect(classifyAction(t, { name: "Search", windowTitle: "Notepad" }).risk).toBe("medium");
+  });
+  it("gõ/Enter trong shell hoặc hộp Run = cao", () => {
+    expect(classifyAction(typed("dir"), { processName: "powershell.exe" })).toMatchObject({ risk: "high", reasons: ["high:shell"] });
+    expect(classifyAction(typed("dir"), { windowTitle: "Run" }).risk).toBe("high");
+    expect(key("enter", { processName: "cmd.exe" }).risk).toBe("high");
+    expect(key("enter", { processName: "notepad.exe" }).risk).toBe("medium");
+  });
+  it("chữ trông như lệnh phá hủy = cao (danger.ts)", () => {
+    expect(classifyAction(typed("rm -rf /")).reasons).toContain("high:danger-text");
+    expect(classifyAction(typed("Remove-Item -Recurse -Force C:\\Windows")).risk).toBe("high");
+    expect(classifyAction(typed("Hôm nay trời đẹp")).risk).toBe("medium");
+  });
+  it("nhấp trong cửa sổ UAC/bảo mật = cao", () => {
+    expect(classifyAction(click(), { windowTitle: "User Account Control" })).toMatchObject({ risk: "high", reasons: ["high:uac"] });
+    expect(classifyAction(click(), { windowTitle: "Windows Security" }).risk).toBe("high");
+  });
+});
+
+describe("needsApproval: bảng mức phiên × rủi ro", () => {
+  it("ask-medium: hỏi vừa+cao; ask-high: chỉ hỏi cao; thấp luôn chạy; blocked không bao giờ chạy", () => {
+    expect(needsApproval("low", "ask-medium")).toBe("run"); expect(needsApproval("low", "ask-high")).toBe("run");
+    expect(needsApproval("medium", "ask-medium")).toBe("ask"); expect(needsApproval("medium", "ask-high")).toBe("run");
+    expect(needsApproval("high", "ask-medium")).toBe("ask"); expect(needsApproval("high", "ask-high")).toBe("ask");
+    expect(needsApproval("blocked", "ask-medium")).toBe("block"); expect(needsApproval("blocked", "ask-high")).toBe("block");
+  });
+  it("thuộc tính: KHÔNG có mức nào cho rủi ro cao/blocked chạy không hỏi", () => {
+    const r = prng(3);
+    const tools = [["computer", C("left_click", { coordinate: [1, 1] })], ["computer", C("type", { text: "x" })], ["computer", C("key", { text: "win+r" })], ["computer", C("key", { text: "alt+f4" })], ["computer", C("hold_key", { text: "alt+f4", duration: 1 })], ["computer", C("left_mouse_down")], ["open_app", { name: "cmd" }], ["computer", C("key", { text: "a" })]] as const;
+    for (let i = 0; i < 500; i++) {
+      const [t, a] = r.pick(tools);
+      const f: FocusInfo = { isPassword: r.chance(0.3), windowTitle: r.pick(["", "Notepad", "User Account Control", "Run"]), processName: r.pick(["", "cmd.exe", "paint.exe"]) };
+      const res = classifyAction(act(t, a), f);
+      for (const level of ["ask-medium", "ask-high"] as const) {
+        const d = needsApproval(res.risk, level);
+        if (res.risk === "high") expect(d).toBe("ask");
+        if (res.risk === "blocked") expect(d).toBe("block");
+      }
+    }
+  });
+});

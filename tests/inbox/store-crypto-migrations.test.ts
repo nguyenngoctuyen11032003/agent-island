@@ -16,11 +16,11 @@ afterEach(() => {
 });
 
 describe("crypto: DEK, seal/open AES-256-GCM, HMAC", () => {
-  it("tạo file khóa nguyên tử, đọc lại cùng DEK; file không chứa DEK dạng rõ", () => {
+  it("tạo file khóa nguyên tử, đọc lại cùng DEK; file không chứa DEK dạng rõ", async () => {
     const d = tmp(); const p = join(d, "inbox.key");
-    const k = createKeyFile(p, fakeWrapper());
+    const k = await createKeyFile(p, fakeWrapper());
     expect(k.dek.length).toBe(32);
-    const again = readKeyFile(p, fakeWrapper());
+    const again = await readKeyFile(p, fakeWrapper());
     expect(again && Buffer.compare(again.dek, k.dek)).toBe(0);
     const txt = readFileSync(p, "utf8");
     expect(JSON.parse(txt)).toMatchObject({ v: 1, keyId: 1 });
@@ -29,13 +29,13 @@ describe("crypto: DEK, seal/open AES-256-GCM, HMAC", () => {
     expect(existsSync(p + ".tmp")).toBe(false);
   });
 
-  it("chưa có file ⇒ null; unwrap lỗi ⇒ KeyUnavailableError; file hỏng ⇒ KeyUnavailableError", () => {
+  it("chưa có file ⇒ null; unwrap lỗi ⇒ KeyUnavailableError; file hỏng ⇒ KeyUnavailableError", async () => {
     const d = tmp(); const p = join(d, "inbox.key");
-    expect(readKeyFile(p, fakeWrapper())).toBeNull();
-    createKeyFile(p, fakeWrapper());
-    expect(() => readKeyFile(p, brokenWrapper())).toThrow(KeyUnavailableError);
+    expect(await readKeyFile(p, fakeWrapper())).toBeNull();
+    await createKeyFile(p, fakeWrapper());
+    await expect(readKeyFile(p, brokenWrapper())).rejects.toThrow(KeyUnavailableError);
     require("node:fs").writeFileSync(p, "{không phải json");
-    expect(() => readKeyFile(p, fakeWrapper())).toThrow(KeyUnavailableError);
+    await expect(readKeyFile(p, fakeWrapper())).rejects.toThrow(KeyUnavailableError);
   });
 
   it("seal/open khứ hồi; định dạng [ver][keyId][nonce12][ct][tag16]; nonce ngẫu nhiên", () => {

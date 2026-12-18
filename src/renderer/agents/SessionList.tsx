@@ -10,6 +10,7 @@ import { PencilIcon } from "./icons";
 import { useTe, type Te } from "./i18n";
 import { HIDE_OLD_CHOICES, renameChanged, renameKeyAction, rowKeyAction, type Group, type Row } from "./session-model";
 import { TurnSummaryLineView } from "./TurnSummaryLine";
+import { isImeKey } from "../i18n/ime";
 
 // ---------------------------------------------------------------- thanh công cụ
 
@@ -77,7 +78,7 @@ function RenameField({ initial, te, onDone }: { initial: string; te: Te; onDone(
         onMouseDown={(e) => e.stopPropagation()}
         onKeyDown={(e) => {
           e.stopPropagation(); // không để Enter/Space/F2 chạm vào phím tắt của hàng
-          const a = renameKeyAction(e.key, e.nativeEvent.isComposing);
+          const a = renameKeyAction(e.key, isImeKey(e));
           if (a === "commit") { e.preventDefault(); finish(e.currentTarget.value); } else if (a === "cancel") { e.preventDefault(); finish(null); }
         }}
         onBlur={(e) => finish(e.currentTarget.value)} />

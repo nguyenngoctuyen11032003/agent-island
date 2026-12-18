@@ -50,8 +50,8 @@ describe("quét mã: mọi new BrowserWindow", () => {
     }
   }
 
-  it("tìm thấy cả 3 cửa sổ của app (island, Cài đặt, launcher) và không thêm cửa sổ lạ", () => {
-    expect(wins.map((w) => w.file).sort()).toEqual(["src/main/launcher.ts", "src/main/window.ts", "src/main/window.ts"]);
+  it("tìm thấy cả 4 cửa sổ của app (island, Cài đặt, launcher, overlay điều khiển máy) và không thêm cửa sổ lạ", () => {
+    expect(wins.map((w) => w.file).sort()).toEqual(["src/main/cu/overlay.ts", "src/main/launcher.ts", "src/main/window.ts", "src/main/window.ts"]);
   });
 
   it("mỗi cửa sổ dùng secureWebPreferences(...) hoặc (ngoại lệ có tên) literal đủ cờ", () => {

@@ -33,10 +33,13 @@ export function DangerReasons({ perm }: { perm: PermissionView }) {
 /** Nhãn agent và môi trường (WSL/SSH/container) của yêu cầu. */
 export function PermMetaView({ perm, t }: { perm: PermissionView; t: Tq }) {
   const agent = perm.agent ? AGENT_NAMES[perm.agent] ?? perm.agent : null;
-  if (!agent && !perm.envLabel) return null;
+  // Yêu cầu từ một subagent (hook PermissionRequest mang agent_id/agent_type): gắn nhãn "Agent con: X" để biết ai xin.
+  const sub = perm.agentId ? (perm.agentType || perm.agentId.slice(0, 8)) : null;
+  if (!agent && !perm.envLabel && !sub) return null;
   return (
     <div className="pq-meta">
       {agent && <span className="pq-tag" aria-label={t("agentLabel", { name: agent })}>{agent}</span>}
+      {sub && <span className="pq-tag pq-tag-sub" aria-label={t("subTagAria", { name: sub })}>{t("subTag", { name: sub })}</span>}
       {perm.envLabel && <span className="pq-tag pq-tag-env" aria-label={t("envLabel", { name: perm.envLabel })}>{perm.envLabel}</span>}
     </div>
   );

@@ -46,7 +46,7 @@ export const NET_HOST_REGISTRY: Readonly<Record<string, HostEntry>> = {
   "huggingface.co": { kind: "connect", rows: ["tts_dl", "voice_dl"], note: "mô hình giọng nói tải một lần khi bạn bấm Tải" },
   "*.huggingface.co": { kind: "redirect", rows: ["tts_dl", "voice_dl"], note: "Hugging Face chuyển hướng tệp lớn sang CDN" },
   "lrclib.net": { kind: "connect", rows: ["lyrics"], note: "lời bài hát" },
-  "api.anthropic.com": { kind: "connect", rows: ["assistant_api"], note: "trợ lý dùng khóa API riêng của bạn" },
+  "api.anthropic.com": { kind: "connect", rows: ["assistant_api", "work_api"], note: "trợ lý dùng khóa API riêng của bạn" },
   "api.linear.app": { kind: "connect", rows: ["la_linear"], note: "connector Linear (chỉ đọc)" },
   "accounts.google.com": { kind: "connect", rows: ["cal_google"], note: "đăng nhập Google (OAuth)" },
   "oauth2.googleapis.com": { kind: "connect", rows: ["cal_google", "tasks_google"], note: "đổi/làm mới/thu hồi token Google" },
@@ -74,6 +74,9 @@ export const NET_CALL_SITES: Readonly<Record<string, CallSite>> = {
   "src/main/modules/lyrics.ts": { primitives: ["fetch"], rows: ["lyrics"], why: "LRCLIB: tên bài, nghệ sĩ, thời lượng" },
   "src/main/features/media-extras.ts": { primitives: ["fetch"], rows: ["lyrics"], why: "đưa fetch toàn cục cho module lời bài hát" },
   "src/main/modules/assistant.ts": { primitives: ["fetch"], rows: ["assistant_api"], why: "API Anthropic khi chọn nhà cung cấp API" },
+  "src/main/features/work.ts": { primitives: ["fetch"], rows: ["work_api"], why: "đưa fetch toàn cục cho đường API của Chế độ làm việc (chỉ chạy khi bạn tự bật và xác nhận tính phí)" },
+  "src/main/providers/agent/api-loop.ts": { primitives: ["fetch"], rows: ["work_api"], why: "Messages API của Anthropic cho điều khiển máy bằng khóa API (mặc định tắt, tính phí theo lượng dùng)" },
+  "src/main/providers/agent/cu-link.ts": { primitives: ["fetch"], rows: ["cu_server"], why: "gọi cổng điều khiển máy 127.0.0.1 của chính app (loopback, token riêng mỗi phiên)" },
   "src/main/modules/tts.ts": { primitives: ["fetch"], rows: ["tts_dl"], why: "tải giọng đọc Piper một lần khi bạn bấm" },
   "src/main/modules/voice.ts": { primitives: ["fetch", "listen"], rows: ["voice_dl", "voice_local"], why: "tải mô hình khi bạn bấm; máy chủ nhận dạng chỉ 127.0.0.1" },
   "src/main/calendar/http.ts": { primitives: ["http-request"], rows: ["cal_google", "cal_graph", "cal_caldav"], why: "HTTP cho nhà cung cấp lịch có tài khoản" },
@@ -92,16 +95,16 @@ export const NET_CALL_SITES: Readonly<Record<string, CallSite>> = {
   "src/main/la/server.ts": { primitives: ["fetch", "listen", "websocket"], rows: ["la_server"], why: "cổng Live Activity chỉ 127.0.0.1" },
   "src/main/la/ws.ts": { primitives: ["websocket"], rows: ["la_server"], why: "WebSocket máy chủ cho cổng Live Activity" },
   "src/main/server.ts": { primitives: ["listen"], rows: ["hook_server"], why: "máy chủ hook 127.0.0.1" },
+  "src/main/cu/server.ts": { primitives: ["listen"], rows: ["cu_server"], why: "cổng điều khiển máy 127.0.0.1, chỉ mở trong phiên do bạn bắt đầu, token riêng mỗi phiên" },
   "src/main/phone/server.ts": { primitives: ["fetch", "listen"], rows: ["phone_pair"], why: "HTTPS ghép đôi điện thoại, chỉ giao diện bạn chọn" },
   "src/main/phone/page.ts": { primitives: ["fetch"], rows: ["phone_pair"], why: "mã chạy TRONG trình duyệt điện thoại, gọi lại chính máy này" },
-  "src/main/phone.ts": { primitives: ["fetch", "listen", "wide-bind"], rows: ["phone_link"], why: "liên kết duyệt quyền cũ (HTTP trong LAN, 10 phút, chỉ khi bạn bấm)" },
   "src/main/shelf/share.ts": { primitives: ["listen", "wide-bind"], rows: ["shelf_share"], why: "liên kết chia sẻ tệp 10 phút trong LAN, chỉ khi bạn bấm" },
 };
 
 /** Hằng khóa i18n của từng dòng (kiểm bằng test: mọi khóa phát ra đều có trong từ điển vi+en). */
 export const CONN_ROW_SLUGS = [
   "update", "cal_google", "cal_graph", "cal_ical", "cal_caldav", "tasks_google", "tasks_ms", "lyrics", "assistant_api", "assistant_cli",
-  "la_ci", "la_obs", "la_ha", "la_jira", "la_linear", "la_server", "hook_server", "voice_local", "phone_pair", "phone_link", "shelf_share", "voice_dl", "tts_dl",
+  "la_ci", "la_obs", "la_ha", "la_jira", "la_linear", "la_server", "hook_server", "voice_local", "phone_pair", "shelf_share", "voice_dl", "tts_dl", "cu_server", "work_cli", "work_api",
 ] as const;
 export type ConnRowSlug = (typeof CONN_ROW_SLUGS)[number];
 
@@ -128,7 +131,7 @@ export function hostOnly(input: unknown): string {
 const hostsOf = (xs: readonly unknown[] | undefined): string[] => [...new Set((xs ?? []).map(hostOnly).filter(Boolean))].sort();
 
 /** Dòng chỉ chạy khi người dùng bấm nút (rồi tự đóng/xong): luôn `enabled=false`, `onDemand=true`. */
-export const ON_DEMAND_ROWS: readonly ConnRowSlug[] = ["voice_local", "phone_link", "shelf_share", "voice_dl", "tts_dl"];
+export const ON_DEMAND_ROWS: readonly ConnRowSlug[] = ["voice_local", "shelf_share", "voice_dl", "tts_dl"];
 
 interface Row {
   slug: ConnRowSlug; id: NetConnectionId; direction: NetConnectionView["direction"]; hosts: string[]; enabled: boolean; settingsPage?: string; local?: boolean;
@@ -160,6 +163,8 @@ export function describeConnections(snap: ConnSettingsSnapshot, rt: ConnRuntime 
   const laOn = on(la.enabled) && modOn("liveactivity", true);
   const apiMode = snap?.assistantProvider === "api";
   const assistantOn = modOn("assistant", true);
+  const work = rec(f.work), workApi = rec(work.api);
+  const workOn = on(work.enabled);
 
   const rows: Row[] = [
     { slug: "update", id: "update", direction: "out", hosts: hostsForRow("update"), enabled: modOn("updater"), settingsPage: "updates" },
@@ -181,10 +186,12 @@ export function describeConnections(snap: ConnSettingsSnapshot, rt: ConnRuntime 
     { slug: "hook_server", id: "other", direction: "in-loopback", hosts: [], enabled: true, settingsPage: "advanced" },
     { slug: "voice_local", id: "other", direction: "in-loopback", hosts: [], enabled: false, settingsPage: "voice" },
     { slug: "phone_pair", id: "phone-lan", direction: "in-lan", hosts: [], enabled: on(pairing.enabled), settingsPage: "agents" },
-    { slug: "phone_link", id: "other", direction: "in-lan", hosts: [], enabled: false, settingsPage: "agents" },
     { slug: "shelf_share", id: "other", direction: "in-lan", hosts: [], enabled: false, settingsPage: "general" },
     { slug: "voice_dl", id: "other", direction: "out", hosts: hostsForRow("voice_dl"), enabled: false, settingsPage: "voice" },
     { slug: "tts_dl", id: "other", direction: "out", hosts: hostsForRow("tts_dl"), enabled: false, settingsPage: "voice" },
+    { slug: "cu_server", id: "other", direction: "in-loopback", hosts: [], enabled: false, settingsPage: "cu" },
+    { slug: "work_cli", id: "assistant-cli", direction: "out", hosts: [], enabled: workOn, settingsPage: "assistant", local: true },
+    { slug: "work_api", id: "providers", direction: "out", hosts: hostsForRow("work_api"), enabled: workOn && on(workApi.enabled) && on(workApi.acknowledged), settingsPage: "assistant" },
   ];
   return rows.map(view);
 }

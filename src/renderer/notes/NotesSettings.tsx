@@ -5,6 +5,7 @@ import { HotkeyInput } from "../HotkeyInput";
 import { createNoteApi, type NoteApi } from "./api";
 import { hotkeyReasonKey, isFullPath } from "./model";
 import { useNotesT } from "./use-notes-t";
+import { isRealKey } from "../i18n/ime";
 
 export interface NotesSettingsProps {
   /** Tiếng Việt? (như PlacementSettings của các vùng khác). */
@@ -31,7 +32,7 @@ function PathField({ id, value, label, describedBy, invalidText, onCommit }: { i
   return (
     <div className="nte-pathfield">
       <input id={id} className="nte-input" type="text" spellCheck={false} autoComplete="off" value={draft} aria-label={label} aria-describedby={describedBy} aria-invalid={bad || undefined}
-        placeholder={"C:\\"} onChange={(e) => setDraft(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); commit(); } }} />
+        placeholder={"C:\\"} onChange={(e) => setDraft(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (isRealKey(e)) { e.preventDefault(); commit(); } }} />
       {bad && <p className="nte-err" role="alert">{invalidText}</p>}
     </div>
   );
