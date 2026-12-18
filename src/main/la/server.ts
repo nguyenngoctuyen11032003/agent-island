@@ -144,7 +144,9 @@ export function createLaServer(deps: LaServerDeps): LaServer {
     return { ok: true, value: { id: r.value.id } };
   };
 
-  type Body = { ok: true; text: string } | { ok: false; reason: "too_large" | "aborted" };
+  // Giải mã UTF-8 NGHIÊM: byte hỏng không được lặng lẽ thành U+FFFD rồi lọt vào activity/HMAC. ignoreBOM giữ BOM (JSON.parse sẽ từ chối như trước).
+  const strictUtf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+  type Body = { ok: true; text: string } | { ok: false; reason: "too_large" | "aborted" | "bad_utf8" };
   const readBody = (req: IncomingMessage, max: number): Promise<Body> => new Promise((resolve) => {
     const cl = req.headers["content-length"];
     if (cl !== undefined && (!/^\d{1,12}$/.test(cl) || Number(cl) > max)) { resolve({ ok: false, reason: "too_large" }); return; }
@@ -163,7 +165,11 @@ export function createLaServer(deps: LaServerDeps): LaServer {
       if (total > max) { chunks.length = 0; finish({ ok: false, reason: "too_large" }); return; }
       chunks.push(c);
     };
-    const onEnd = (): void => finish({ ok: true, text: Buffer.concat(chunks).toString("utf8") });
+    const onEnd = (): void => {
+      let text: string;
+      try { text = strictUtf8.decode(Buffer.concat(chunks)); } catch { finish({ ok: false, reason: "bad_utf8" }); return; }
+      finish({ ok: true, text });
+    };
     const onErr = (): void => finish({ ok: false, reason: "aborted" });
     const onClose = (): void => { if (!req.complete) finish({ ok: false, reason: "aborted" }); };
     req.on("data", onData); req.on("end", onEnd); req.on("error", onErr); req.on("close", onClose); req.on("aborted", onClose);
@@ -204,7 +210,7 @@ export function createLaServer(deps: LaServerDeps): LaServer {
       const lim = webhookLimiter.take(param, now());
       if (!lim.ok) return fail(req, res, "webhook", { code: "rate_limited", message: "Webhook quá nhanh", retryAfterSec: lim.retryAfterSec }, true);
       const b = await readBody(req, maxWebhookBody);
-      if (!b.ok) return b.reason === "too_large" ? fail(req, res, "webhook", { code: "too_large", message: "Thân request quá lớn" }, true) : undefined;
+      if (!b.ok) return b.reason === "too_large" ? fail(req, res, "webhook", { code: "too_large", message: "Thân request quá lớn" }, true) : b.reason === "bad_utf8" ? fail(req, res, "webhook", { code: "bad_json", message: "Thân request không phải UTF-8 hợp lệ" }) : undefined;
       const headers: Record<string, string | undefined> = {};
       for (const [k, v] of Object.entries(req.headers)) headers[k] = Array.isArray(v) ? v[0] : v;
       let r: LaResult<unknown>;
@@ -235,7 +241,7 @@ export function createLaServer(deps: LaServerDeps): LaServer {
     // push
     if (!isJson(req.headers)) return fail(req, res, route, { code: "bad_json", message: "Content-Type phải là application/json" }, true);
     const b = await readBody(req, maxBody);
-    if (!b.ok) return b.reason === "too_large" ? fail(req, res, route, { code: "too_large", message: "Thân request quá lớn" }, true) : undefined;
+    if (!b.ok) return b.reason === "too_large" ? fail(req, res, route, { code: "too_large", message: "Thân request quá lớn" }, true) : b.reason === "bad_utf8" ? fail(req, res, route, { code: "bad_json", message: "Thân request không phải UTF-8 hợp lệ" }) : undefined;
     let json: unknown;
     try { json = JSON.parse(b.text); } catch { return fail(req, res, route, { code: "bad_json", message: "Thân request không phải JSON hợp lệ" }); }
     const r = deps.service.push(pluginId, json, { t0 });

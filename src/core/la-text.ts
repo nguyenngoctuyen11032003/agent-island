@@ -4,6 +4,8 @@
  * Giữ nguyên emoji (kể cả ZWJ, VS16) và dấu tổ hợp (chuẩn hóa NFC, tối đa 3 dấu tổ hợp liên tiếp).
  */
 
+import { redact } from "./redact";
+
 const WS_CONTROLS = new Set([0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x85, 0x2028, 0x2029]);
 
 function isSpaceLike(cp: number): boolean {
@@ -78,9 +80,12 @@ export function codePointLength(s: string): number {
   return n;
 }
 
-/** Cắt chuỗi hiển thị của tên khóa lạ để đưa vào `field` của lỗi (không chứa điều khiển, ngắn). */
+/**
+ * Cắt chuỗi hiển thị của tên khóa lạ để đưa vào `field` của lỗi (không chứa điều khiển, ngắn).
+ * Tên khóa do người gửi chọn nên có thể chính là một bí mật (khóa API/token dùng làm tên khóa): che trước khi đưa vào lỗi/log.
+ */
 export function safeFieldName(key: string): string {
-  return cleanText(cleanText(String(key).slice(0, 80)).slice(0, 40));
+  return redact(cleanText(cleanText(String(key).slice(0, 80)).slice(0, 40)));
 }
 
 export function isPlainObject(v: unknown): v is Record<string, unknown> {

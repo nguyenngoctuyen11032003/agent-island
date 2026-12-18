@@ -161,7 +161,7 @@ describe("fuzz la-schema — validateActivity", () => {
       stats.err++;
       if (res.error.code === "internal") throw new Error(`mã 'internal' với đầu vào JSON: ${JSON.stringify(input)?.slice(0, 160)}`);
       const wire = JSON.stringify(res.error);
-      const leaked = leakedAny(wire, [S.sk, S.ant, S.gh, S.private]);
+      const leaked = leakedAny(wire, S.all); // gồm cả khóa bí mật dùng làm TÊN KHÓA lạ (field của lỗi)
       if (leaked.length) throw new Error(`lỗi chứa nội dung gieo vào: ${leaked.join(",")} → ${wire.slice(0, 120)}`);
       if (res.error.message.length > 200) throw new Error("thông báo lỗi dài bất thường");
     }, { runs: N(12_000), seed: SEED + 10, name: "validateActivity" });
@@ -411,7 +411,7 @@ describe("fuzz la-manifest + la-token", () => {
       }
       if (res.error.code === "internal") throw new Error(`'internal' với đầu vào JSON: ${JSON.stringify(input)?.slice(0, 160)}`);
       const wire = JSON.stringify(res.error);
-      const leaked = leakedAny(wire.replace(JSON.stringify(res.error.field ?? ""), ""), [S.sk, S.ant, S.gh, S.private]);
+      const leaked = leakedAny(wire, S.all);
       if (leaked.length) throw new Error(`lỗi chứa nội dung gieo vào ${leaked.join(",")}: ${wire.slice(0, 120)}`);
     }, { runs: N(10_000), seed: SEED + 41, name: "validateManifest" });
     expect(ok).toBeGreaterThan(100);
