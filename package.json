@@ -37,7 +37,9 @@
     "perf:check": "node scripts/perf-check.mjs",
     "e2e": "node scripts/e2e/run.mjs",
     "soak": "node scripts/soak.mjs",
-    "qa": "npm run typecheck && npm run test:win && npm run gate:core && npm run scan:secrets"
+    "qa": "npm run typecheck && npm run test:win && npm run gate:core && npm run scan:secrets",
+    "test:loss": "node scripts/test-win.mjs tests/qa/loss",
+    "test:fuzz": "node scripts/test-win.mjs tests/qa/fuzz --testTimeout=600000"
   },
   "dependencies": {
     "motion": "^15.0.2",
