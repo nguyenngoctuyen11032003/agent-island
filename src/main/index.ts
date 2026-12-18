@@ -1,4 +1,4 @@
-import { app, BrowserWindow, globalShortcut, ipcMain, powerMonitor, screen, session, Tray } from "electron";
+import { app, BrowserWindow, globalShortcut, ipcMain, Notification, powerMonitor, screen, session, Tray } from "electron";
 import { copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { adapterFor } from "../adapters/registry";
@@ -20,7 +20,9 @@ import { installSecurity } from "./security/install";
 import { runCleanupIfRequested } from "./cleanup-cli";
 import { releaseLog } from "./features/release";
 import { handleSecondInstance } from "./single-instance";
-import { attachRendererRecovery } from "./crash-recovery";
+import { attachRendererRecovery, onFatalFlush } from "./crash-recovery";
+import { giveUpNoticeText, wireRecoveryNotice } from "./health/recovery-notice";
+import { onRecovery } from "./safe-fs";
 import { createFullscreenWatch } from "./modules/fullscreen-watch";
 import { inboxTap } from "./modules/inbox";
 import { alive, applyCodexExtras, cleanArgv, safeSend } from "./integrate";
@@ -80,6 +82,19 @@ initModules();
 async function boot() {
   mkdirSync(DATA_DIR, { recursive: true });
   ctx.settings = sanitize(ctx.settings, ctx.settings);
+  // M11: dữ liệu vừa tự khôi phục từ bản sao lưu (hoặc bị mất) → MỘT thông báo hệ thống mỗi đợt; trang Sức khỏe nhận sự kiện `health:recovered`.
+  // Đăng ký sớm: các kho nạp trước boot() được phát lại cho bộ nghe mới.
+  const recoveryNotice = wireRecoveryNotice({
+    listen: onRecovery,
+    show: (n) => { if (Notification.isSupported()) new Notification(n).show(); },
+    vi: () => ctx.settings.language === "vi",
+    log: (m) => log(m),
+  });
+  app.once("will-quit", () => recoveryNotice.stop());
+  // Lỗi chưa bắt (release.ts đã cài bộ xử lý): đẩy nốt dữ liệu còn nằm trong bộ nhớ xuống đĩa. Hộp thư SQLite không cần (mỗi ingest là một giao dịch).
+  onFatalFlush(() => store.flush());
+  onFatalFlush(() => chatStore.flush());
+  onFatalFlush(() => hub.perm?.rules.flush());
   // Không giữ kệ qua phiên: bỏ các tệp còn sót (lần trước thoát bất thường).
   if (!ctx.settings.shelfKeep) shelf.clear();
   const token = ensureToken();
@@ -203,7 +218,12 @@ async function boot() {
     sendOut: () => safeSend(ctx.island, "pointer-out"),
   });
   // Renderer crash: cho chuột đi xuyên trong lúc tải lại; chống vòng lặp crash + ghi log đã che bí mật.
-  attachRendererRecovery(ctx.island.webContents, { name: "island", log: releaseLog(), before: () => { if (alive(ctx.island)) ctx.island.setIgnoreMouseEvents(true, { forward: true }); } });
+  attachRendererRecovery(ctx.island.webContents, {
+    name: "island", log: releaseLog(),
+    before: () => { if (alive(ctx.island)) ctx.island.setIgnoreMouseEvents(true, { forward: true }); },
+    // Bỏ cuộc tạm thời (sập liên tục): báo người dùng một lần, app tự thử lại sau 1 phút.
+    onGiveUp: () => { try { if (Notification.isSupported()) new Notification({ title: "Agent Island", body: giveUpNoticeText(ctx.settings.language === "vi") }).show(); } catch { /* không có thông báo thì thôi: log đã ghi */ } },
+  });
 
   ctx.tray = new Tray(createTrayIcon());
   ctx.tray.setContextMenu(buildMenu());

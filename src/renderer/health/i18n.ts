@@ -6,6 +6,7 @@ import { defineNs } from "../i18n/define";
  */
 const own = defineNs({
   vi: {
+    page: "Sức khỏe & chẩn đoán",
     title: "Sức khỏe và hiệu năng",
     intro: "Island đang dùng bao nhiêu bộ nhớ và CPU, module nào đang bận, nguồn dữ liệu nào đang gặp vấn đề. Số liệu chỉ được đo khi trang này mở.",
     loading: "Đang đo…",
@@ -75,6 +76,7 @@ const own = defineNs({
     exporting: "Đang dựng báo cáo…",
   },
   en: {
+    page: "Health & diagnostics",
     title: "Health and performance",
     intro: "How much memory and CPU Island uses, which modules are busy, and which data sources have problems. Numbers are only measured while this page is open.",
     loading: "Measuring…",

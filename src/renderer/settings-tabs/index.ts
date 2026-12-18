@@ -5,6 +5,7 @@ import { tab as calendar } from "./calendar";
 import { tab as codex } from "./codex";
 import { tab as controls } from "./controls";
 import { tab as ent } from "./ent";
+import { tab as health } from "./health";
 import { tab as inbox } from "./inbox";
 import { tab as live } from "./live";
 import { tab as profiles } from "./profiles";
@@ -16,4 +17,4 @@ import { tab as updates } from "./updates";
 import { tab as power } from "./power";
 
 /** Trang Cài đặt của các tính năng (stub null bị bỏ qua). File CHUNG: chỉ Phase 0 / người tích hợp sửa. */
-export const SETTINGS_TABS: readonly SettingsTabDef[] = [appearance, assistant, agents, codex, calendar, controls, peeks, notifications, inbox, profiles, ent, tools, live, updates, power].filter((x): x is SettingsTabDef => !!x);
+export const SETTINGS_TABS: readonly SettingsTabDef[] = [appearance, assistant, agents, codex, calendar, controls, peeks, notifications, inbox, profiles, ent, tools, live, updates, power, health].filter((x): x is SettingsTabDef => !!x);

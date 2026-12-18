@@ -17,11 +17,11 @@ export const GROUP_OF_PAGE: Readonly<Record<string, SettingsGroup>> = {
   assistant: "agent", voice: "agent", agents: "agent", codex: "agent",
   hotkeys: "hotkeys",
   privacy: "privacy",
-  advanced: "advanced",
+  advanced: "advanced", health: "advanced",
   about: "about", updates: "about",
 };
 /** Thứ tự trang trong nhóm (trang không nêu đứng sau, giữ thứ tự đăng ký). */
-export const PAGE_ORDER: readonly string[] = ["general", "features", "tools", "live", "backup", "appearance", "notify", "inbox", "peeks", "calendar", "profiles", "ent", "controls", "assistant", "voice", "agents", "codex", "hotkeys", "privacy", "advanced", "about", "updates"];
+export const PAGE_ORDER: readonly string[] = ["general", "features", "tools", "live", "backup", "appearance", "notify", "inbox", "peeks", "calendar", "profiles", "ent", "controls", "assistant", "voice", "agents", "codex", "hotkeys", "privacy", "advanced", "health", "about", "updates"];
 
 export function groupOf(pageId: string, explicit?: SettingsGroup): SettingsGroup {
   if (explicit && (SETTINGS_GROUPS as readonly string[]).includes(explicit)) return explicit;
@@ -99,6 +99,7 @@ export const PAGE_KEYWORDS: Readonly<Record<string, string[]>> = {
   hotkeys: ["phím tắt", "hotkey", "shortcut", "bàn phím", "keyboard", "ctrl", "alt", "launcher", "tìm nhanh", "ctrl hai lần", "double ctrl"],
   privacy: ["riêng tư", "privacy", "che", "blur", "ảnh chụp", "screenshot", "quay màn hình", "capture", "kệ", "shelf", "prompt"],
   advanced: ["nâng cao", "advanced", "cổng", "port", "nhật ký", "logs", "dự án", "projects", "ẩn dự án", "kỹ thuật", "technical"],
+  health: ["sức khỏe", "health", "chẩn đoán", "diagnostics", "hiệu năng", "performance", "bộ nhớ", "ram", "cpu", "khôi phục", "recovery", "sao lưu", "backup", "báo cáo lỗi", "bug report", "nhật ký", "logs", "xuất", "export", "fps", "module lỗi"],
   about: ["giới thiệu", "about", "phiên bản", "version", "thư mục dữ liệu", "data folder", "hướng dẫn", "tour", "thoát", "quit"],
   updates: ["cập nhật", "update", "phiên bản", "version", "tự khởi động", "autostart", "nhật ký", "logs", "bản mới"],
 };
