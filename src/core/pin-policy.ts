@@ -28,3 +28,13 @@ export function reducePin(kind: PinKind, ev: PinEvent): PinKind {
       return kind === "soft" ? "none" : kind;
   }
 }
+
+/**
+ * Phím tắt kiểu bật/tắt (bung/thu island, mở/đóng trợ lý, nói): lần 1 mở, lần 2 thu hẳn lại.
+ * `tab` = tab mà phím muốn mở ("assistant" cho trợ lý/nói); không có = phím bung/thu chung.
+ * Đang mở (ghim hay chỉ rê chuột): phím chung luôn thu; phím của tab chỉ thu khi đang đúng tab đó, ngược lại chuyển sang tab.
+ */
+export function decideToggle(shown: { expanded: boolean; view: string }, tab?: string): "open" | "collapse" {
+  if (!shown.expanded) return "open";
+  return tab === undefined || shown.view === tab ? "collapse" : "open";
+}
