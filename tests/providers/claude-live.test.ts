@@ -14,7 +14,7 @@ afterEach(() => { for (const s of sessions.splice(0)) s.close(); for (const d of
 const tmp = () => { const d = mkdtempSync(join(tmpdir(), "ai-live-")); dirs.push(d); return d; };
 
 function spec(env: Record<string, string> = {}, over: Partial<LiveSpec> = {}): LiveSpec {
-  return { key: "k", exe: process.execPath, args: [FAKE], cwd: tmp(), env: { ...process.env, AGENT_ISLAND_INTERNAL: "1", ...env }, model: "", ...over };
+  return { key: "k", exe: process.execPath, args: [FAKE, "--input-format", "stream-json"], cwd: tmp(), env: { ...process.env, AGENT_ISLAND_INTERNAL: "1", ...env }, model: "", ...over };
 }
 const turn = (messages: Array<{ role: "user" | "assistant"; content: string }>, extra: { convId?: string; signal?: AbortSignal; timeoutMs?: number } = {}) => ({
   convId: extra.convId ?? "c1", messages, fullText: `FULL:${messages.map((m) => m.content).join("|")}`, deltaText: messages.at(-1)!.content,
