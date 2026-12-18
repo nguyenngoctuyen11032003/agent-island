@@ -1,0 +1,34 @@
+/* Dock cuộn ngang (feat/dock-scroll). Nhóm nút tab nằm trong `.dock-scroll` (cuộn được, không hiện thanh cuộn);
+   huy hiệu hồ sơ, Cài đặt, Ghim nằm trong `.dock-fixed` luôn cố định bên phải. Logic: useDockScroll.ts + dock-scroll.ts.
+   Chỉ transform/scrollLeft chuyển động; khung dock không đổi kích thước khi cuộn. Bộ chọn có thêm `.dock` để thắng island.css
+   bất kể thứ tự nạp. */
+.dock { min-width: 0; gap: 6px; }
+.dock .dock-scroll {
+  flex: 0 1 auto; min-width: 0;
+  overflow-x: auto; overflow-y: hidden; overscroll-behavior: contain;
+  scrollbar-width: none; -ms-overflow-style: none;
+  touch-action: pan-x;
+  cursor: grab; user-select: none; -webkit-user-select: none;
+  /* chừa chỗ cho bóng của nút đang chọn (bị cắt nếu không có), bù bằng margin âm để bố cục dock không đổi */
+  padding: 8px 3px 16px; margin: -8px -3px -16px;
+  --fl: 0px; --fr: 0px;
+  -webkit-mask-image: linear-gradient(to right, transparent 0, black var(--fl), black calc(100% - var(--fr)), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0, black var(--fl), black calc(100% - var(--fr)), transparent 100%);
+}
+.dock .dock-scroll::-webkit-scrollbar { display: none; width: 0; height: 0; }
+/* mờ dần chỉ ở mép còn nội dung bị che (useDockScroll đặt data-fade-l/r) */
+.dock .dock-scroll[data-fade-l="1"] { --fl: 22px; }
+.dock .dock-scroll[data-fade-r="1"] { --fr: 22px; }
+.dock .dock-scroll.dragging { cursor: grabbing; }
+.dock .dock-scroll.dragging .dock-btn { pointer-events: none; }
+.dock .dock-track { display: flex; align-items: center; gap: 6px; width: max-content; padding: 0; }
+.dock .dock-fixed { display: flex; align-items: center; gap: 6px; flex: none; margin-left: auto; }
+.dock .dock-track .dock-btn, .dock .dock-fixed .dock-btn { flex: none; width: 38px; height: 38px; min-width: 38px; max-height: none; aspect-ratio: auto; }
+.dock .dock-btn { cursor: pointer; }
+/* vùng bấm mở rộng (::after) không được tràn khỏi hàng nút đang cuộn */
+.dock .dock-track .dock-btn { --hit-w: 100%; }
+/* Quy tắc cũ ép nút co lại khi đủ 13 nút; giờ nút giữ cỡ cố định và dock cuộn */
+.dock:has(> .dock-btn:nth-child(11)), .dock:has(> .dock-btn:nth-child(13)) { gap: 6px; }
+
+@media (prefers-reduced-motion: reduce) { .dock .dock-scroll { scroll-behavior: auto; } }
+html[data-motion="reduced"] .dock .dock-scroll, .stage.rm .dock .dock-scroll { scroll-behavior: auto; }

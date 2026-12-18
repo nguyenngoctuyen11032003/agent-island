@@ -5,6 +5,7 @@ import { SystemTab, type SystemState } from "./SystemTab";
 import { useT, type Key } from "./i18n";
 import { Icon } from "./icons";
 import { useMeasured } from "./useMeasured";
+import { useDockScroll } from "./useDockScroll";
 import { FeatureBoundary } from "./FeatureBoundary";
 import { ISLAND_TABS, findTab, type CoreView, type IslandTabDef } from "./tabs-registry";
 import { CORE_DOCK } from "./dock-tabs";
@@ -65,6 +66,8 @@ export function Expanded({ snap, now, pinned, view, setView, focusSignal, autoLi
   const go = (v: View) => { setView(view === v ? "home" : v); setDetailId(null); };
   // Dock là thanh công cụ (WAI-ARIA toolbar): một điểm dừng Tab, di chuyển giữa các nút bằng ←/→/Home/End (roving tabindex).
   const dockRef = useRef<HTMLDivElement>(null);
+  const dockScrollRef = useRef<HTMLDivElement>(null);
+  useDockScroll(dockScrollRef, view);
   const [rov, setRov] = useState<string | null>(null);
   const dockIds = [...dock.filter((b) => b.show).map((b) => b.id as string), "settings", "pin"];
   const tabbable = rov && dockIds.includes(rov) ? rov : dockIds.includes(view) ? view : dockIds[0];
@@ -105,16 +108,19 @@ export function Expanded({ snap, now, pinned, view, setView, focusSignal, autoLi
       <div className="scroll"><Suspense fallback={<TabSkeleton />}>{body()}</Suspense></div>
       {toast && <div className="toast" role="status">{toast}</div>}
       <div className="dock" role="toolbar" aria-label="Dock" aria-orientation="horizontal" ref={dockRef} onKeyDown={onDockKey} onFocus={(e) => { const id = (e.target as HTMLElement).dataset.dockId; if (id) setRov(id); }}>
+        <div className="dock-scroll" ref={dockScrollRef}><div className="dock-track">
         {dock.filter((b) => b.show).map((b) => (
           <button key={b.id} type="button" data-dock-id={b.id} tabIndex={tabbable === b.id ? 0 : -1} className={`dock-btn ${view === b.id ? "on" : ""}`} onClick={() => go(b.id)} onPointerEnter={() => preloadTab(b.id)} onFocus={() => preloadTab(b.id)} aria-label={t(b.label)} title={t(b.label)} aria-pressed={view === b.id}>
             {typeof b.icon === "string" ? <Icon name={b.icon} size={18} /> : <b.icon size={18} />}
             {b.badge ? <i className="badge-n">{b.badge}</i> : null}
           </button>
         ))}
-        <span className="grow" />
+        </div></div>
+        <div className="dock-fixed">
         {snap.profile && <ProfileBadge expanded open={profOpen} onClick={toggleProf} />}
         <button type="button" data-dock-id="settings" tabIndex={tabbable === "settings" ? 0 : -1} className="dock-btn" onClick={() => { if (pinned) onPin(); void window.island.invoke("app:settings"); }} aria-label={t("settings")} title={t("settings")}><Icon name="gear" size={18} /></button>
         <button type="button" data-dock-id="pin" tabIndex={tabbable === "pin" ? 0 : -1} className={`dock-btn ${pinned ? "on" : ""}`} onClick={onPin} aria-label={t("pin")} title={pinned ? t("unpin") : t("pin")} aria-pressed={pinned}><Icon name="pin" size={18} /></button>
+        </div>
       </div>
     </div>
   );
