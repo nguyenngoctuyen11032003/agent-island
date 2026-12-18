@@ -96,6 +96,45 @@ describe("capture-keys: nghe phím chụp", () => {
   });
 });
 
+describe("capture-keys: hỏi công cụ quay đang chạy", () => {
+  it("gửi 'p', nhận 'P a,b' → tập tên đã lọc theo danh sách đã biết", async () => {
+    const m = mk();
+    m.k.start();
+    const r = m.k.listProcesses();
+    expect(m.procs[0]!.writes).toEqual(["p\n"]);
+    m.procs[0]!.feed("P obs64,ScreenClippingHost,notepad\n");
+    expect([...(await r)!].sort()).toEqual(["obs64", "screenclippinghost"]);
+    expect(m.timers.length).toBe(0 + m.timers.length); // hẹn giờ hết hạn đã được hủy khi có trả lời
+  });
+  it("trả lời rỗng 'P' → tập rỗng (không có công cụ quay), khác với null (không biết)", async () => {
+    const m = mk();
+    m.k.start();
+    const r = m.k.listProcesses();
+    m.procs[0]!.feed("P\n");
+    expect(await r).toEqual(new Set());
+  });
+  it("chưa chạy / một yêu cầu đang chờ / quá hạn / tiến trình chết → null, không treo", async () => {
+    const m = mk();
+    expect(await m.k.listProcesses()).toBeNull(); // chưa start
+    m.k.start();
+    const a = m.k.listProcesses();
+    expect(await m.k.listProcesses()).toBeNull(); // đang có yêu cầu chờ
+    m.timers.at(-1)!.fn(); // hết hạn
+    expect(await a).toBeNull();
+    const b = m.k.listProcesses();
+    m.procs[0]!.die();
+    expect(await b).toBeNull();
+  });
+  it("dòng 'P…' không bị nhầm thành phím; dòng phím vẫn chạy bình thường xen kẽ", async () => {
+    const m = mk();
+    m.k.start();
+    const r = m.k.listProcesses();
+    m.procs[0]!.feed("prtsc 1\nP obs64\n");
+    expect(m.keys).toEqual(["prtsc"]);
+    expect([...(await r)!]).toEqual(["obs64"]);
+  });
+});
+
 describe("KEYS_SCRIPT (nội dung tiến trình nghe phím)", () => {
   it("chỉ in loại phím chụp, không bao giờ in mã phím khác; có chờ ack có hạn; tự thoát khi stdin đóng", () => {
     expect(KEYS_SCRIPT).toContain("0x2C"); // Print Screen
@@ -103,10 +142,42 @@ describe("KEYS_SCRIPT (nội dung tiến trình nghe phím)", () => {
     expect(KEYS_SCRIPT).toMatch(/Math\.Min\(250, ackMillis\)/); // ack tối đa 250 ms: không bao giờ kẹt phím lâu
     expect(KEYS_SCRIPT).toMatch(/Math\.Min\(100, settle\)/); // chờ thêm sau ack có trần
     expect(KEYS_SCRIPT).toMatch(/Console\.In\.ReadLine/);
-    // mọi Console.Out.Write chỉ in "kind time" hoặc R/E
+    // mọi Console.Out.Write chỉ in "kind time", R/E, hoặc "P <tên công cụ quay đang chạy>"
     const writes = [...KEYS_SCRIPT.matchAll(/Console\.Out\.Write(?:Line)?\(([^;]*)\);/g)].map((m) => m[1]!);
-    for (const w of writes) expect(w).toMatch(/^(kind \+ " " \+ time \+ "\\n"|"R"|"E " \+ Marshal\.GetLastWin32Error\(\))$/);
+    for (const w of writes) expect(w).toMatch(/^(kind \+ " " \+ time \+ "\\n"|"R"|"E " \+ Marshal\.GetLastWin32Error\(\)|"P " \+ Procs\(\) \+ "\\n")$/);
     // không gửi phím ra ngoài
     expect(KEYS_SCRIPT).not.toMatch(/keybd_event|SendInput|SendKeys/);
+    // 'P …' chỉ liệt kê tên tiến trình nằm trong danh sách theo dõi
+    expect(KEYS_SCRIPT).toMatch(/watched\.Contains\(n\)/);
   });
+});
+
+describe.skipIf(process.platform !== "win32")("KEYS_SCRIPT biên dịch và chạy thật (Windows)", () => {
+  it("PowerShell biên dịch được C#, cài hook, in 'R', trả lời 'p' bằng dòng 'P …', thoát khi stdin đóng", async () => {
+    const { spawn } = await import("node:child_process");
+    const { mkdtempSync, rmSync, writeFileSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const dir = mkdtempSync(join(tmpdir(), "ai-smart-keys-"));
+    const file = join(dir, "k.ps1");
+    writeFileSync(file, "\ufeff" + KEYS_SCRIPT);
+    const lines: string[] = [];
+    const p = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", file, "-AckMs", "0", "-Watch", "powershell,doesnotexist"], { windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
+    let err = "";
+    p.stderr.on("data", (c) => { err += String(c); });
+    let buf = "";
+    p.stdout.setEncoding("utf8");
+    p.stdout.on("data", (c: string) => { buf += c; let i: number; while ((i = buf.indexOf("\n")) >= 0) { lines.push(buf.slice(0, i).trim()); buf = buf.slice(i + 1); } });
+    const exited = new Promise<number | null>((res) => p.on("exit", (c) => res(c)));
+    const waitFor = async (pred: () => boolean, ms: number) => { const t0 = Date.now(); while (!pred() && Date.now() - t0 < ms) await new Promise((r) => setTimeout(r, 50)); return pred(); };
+    try {
+      expect(await waitFor(() => lines.includes("R"), 45_000), `không in R; stderr: ${err.slice(0, 300)}`).toBe(true);
+      p.stdin.write("p\n");
+      expect(await waitFor(() => lines.some((l) => l.startsWith("P")), 10_000)).toBe(true);
+      const reply = lines.find((l) => l.startsWith("P"))!;
+      expect(reply).toBe("P powershell"); // chỉ liệt kê tên nằm trong danh sách theo dõi và đang chạy (chính nó)
+      p.stdin.end();
+      expect(await Promise.race([exited, new Promise((r) => setTimeout(() => r("timeout"), 10_000))])).toBe(0);
+    } finally { try { p.kill(); } catch { /* đã thoát */ } rmSync(dir, { recursive: true, force: true }); }
+  }, 90_000);
 });

@@ -71,9 +71,10 @@ async function main() {
     console.log(label, JSON.stringify({ ...out.trials[label], rows: undefined }));
   }
   try {
-    await trials("ack-60ms", 60, 12);
-    await trials("khong-ack-0ms (đối chứng)", 0, 12);
-  await trials("main-bận-100ms (ack 250ms)", 250, 4, 100);
+    await trials("mac-dinh: ack 60ms + settle 12ms", 60, 20, 0, 12);
+    await trials("ack 60ms, khong settle", 60, 12, 0, 0);
+    await trials("khong ack (doi chung)", 0, 12, 0, 0);
+    await trials("main ban 100ms (ack toi da 250ms)", 250, 4, 100, 12);
   } catch (e) { out.error = String(e?.stack ?? e); console.log("LỖI", out.error); }
   sampler.stop();
   writeFileSync(process.env.SMART_MEASURE_OUT, JSON.stringify(out, null, 1));

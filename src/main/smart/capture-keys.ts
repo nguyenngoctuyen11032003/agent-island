@@ -1,4 +1,5 @@
 import { spawn as nodeSpawn } from "node:child_process";
+import { CAPTURE_TOOLS, procNameSet } from "../../core/smart-capture";
 import { parseKeyLine, type CaptureKeyKind } from "../../core/smart-keys";
 import { writeScript } from "../modules/ps";
 
@@ -18,12 +19,15 @@ export const DEFAULT_ACK_MS = 60;
 export const DEFAULT_SETTLE_MS = 12;
 
 export const KEYS_SCRIPT = String.raw`
-param([int]$AckMs = 60, [int]$TestVk = 0, [int]$SettleMs = 12)
+param([int]$AckMs = 60, [int]$TestVk = 0, [int]$SettleMs = 12, [string]$Watch = '')
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
 Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
 using System.Threading;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Text;
 public static class AiCapKeys {
   delegate IntPtr HookProc(int code, IntPtr w, IntPtr l);
   [StructLayout(LayoutKind.Sequential)] struct KbInfo { public uint vk; public uint scan; public uint flags; public uint time; public IntPtr extra; }
@@ -40,6 +44,13 @@ public static class AiCapKeys {
   static int ackMs = 60, testVk = 0, settleMs = 12;
   static uint lastVk = 0;
   static readonly AutoResetEvent ack = new AutoResetEvent(false);
+  static readonly HashSet<string> watched = new HashSet<string>();
+  // Tên (chữ thường, không .exe) của các công cụ quay đang chạy trong danh sách theo dõi. Một lần ~10-20 ms trong chính tiến trình này (rẻ hơn nhiều so với chạy tasklist).
+  static string Procs() {
+    var sb = new StringBuilder(); var seen = new HashSet<string>();
+    try { foreach (var p in Process.GetProcesses()) { try { string n = p.ProcessName.ToLowerInvariant(); if (watched.Contains(n) && seen.Add(n)) { if (sb.Length > 0) sb.Append(','); sb.Append(n); } } catch {} finally { p.Dispose(); } } } catch {}
+    return sb.ToString();
+  }
   static bool Down(int vk) { return (GetAsyncKeyState(vk) & 0x8000) != 0; }
   static void Emit(string kind, uint time) {
     ack.Reset();
@@ -70,10 +81,11 @@ public static class AiCapKeys {
     hook = SetWindowsHookEx(13, proc, GetModuleHandle(null), 0);
     return hook != IntPtr.Zero;
   }
-  public static void Run(int ackMillis, int vk, int settle) {
+  public static void Run(int ackMillis, int vk, int settle, string names) {
+    foreach (var n in names.Split(',')) { var t = n.Trim().ToLowerInvariant(); if (t.Length > 0 && t.Length < 64) watched.Add(t); }
     ackMs = Math.Max(0, Math.Min(250, ackMillis)); testVk = vk; settleMs = Math.Max(0, Math.Min(100, settle));
     var watch = new Thread(() => {
-      try { string line; while ((line = Console.In.ReadLine()) != null) { if (line.Trim() == "a") ack.Set(); } } catch {}
+      try { string line; while ((line = Console.In.ReadLine()) != null) { string c = line.Trim(); if (c == "a") ack.Set(); else if (c == "p") ThreadPool.QueueUserWorkItem(_ => { try { Console.Out.Write("P " + Procs() + "\n"); Console.Out.Flush(); } catch {} }); } } catch {}
       Environment.Exit(0);
     });
     watch.IsBackground = true; watch.Start();
@@ -88,7 +100,7 @@ public static class AiCapKeys {
   }
 }
 '@
-[AiCapKeys]::Run($AckMs, $TestVk, $SettleMs)
+[AiCapKeys]::Run($AckMs, $TestVk, $SettleMs, $Watch)
 `;
 
 /** Phần của ChildProcess mà watcher dùng (để test bằng đối tượng giả). */
@@ -117,7 +129,17 @@ export interface CaptureKeysOptions {
   /** Chỉ dùng cho kiểm thử/đo: mã phím ảo phụ cũng được coi là "prtsc" (vd 0x87 = F24, không ứng dụng nào dùng). */
   testVk?: number;
 }
-export interface CaptureKeys { start(): void; stop(): void; running(): boolean }
+export interface CaptureKeys {
+  start(): void;
+  stop(): void;
+  running(): boolean;
+  /** Hỏi tiến trình nghe phím xem công cụ quay nào đang chạy (rẻ: ~10–20 ms trong tiến trình đó). null = không hỏi được (chưa chạy/chết/quá hạn). */
+  listProcesses(): Promise<Set<string> | null>;
+}
+
+/** Tên tiến trình công cụ quay cần theo dõi (chỉ loại "process"), truyền cho script. */
+const WATCH_NAMES = CAPTURE_TOOLS.filter((t) => t.trigger === "process").flatMap((t) => t.exes).join(",");
+const PROC_TIMEOUT_MS = 2500;
 
 const MAX_RESTARTS = 5, RESTART_WINDOW_MS = 120_000, STABLE_MS = 60_000;
 
@@ -127,12 +149,14 @@ export function createCaptureKeys(o: CaptureKeysOptions): CaptureKeys {
   const setTimer = o.setTimer ?? ((fn: () => void, ms: number) => setTimeout(fn, ms));
   const clearTimer = o.clearTimer ?? ((h: unknown) => clearTimeout(h as NodeJS.Timeout));
   const ackMs = Math.max(0, Math.min(250, Math.trunc(o.ackMs ?? DEFAULT_ACK_MS)));
-  const spawnProc = o.spawn ?? (() => nodeSpawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", writeScript("smart-capture-keys.ps1", KEYS_SCRIPT), "-AckMs", String(ackMs), "-TestVk", String(Math.trunc(o.testVk ?? 0)), "-SettleMs", String(Math.max(0, Math.min(100, Math.trunc(o.settleMs ?? DEFAULT_SETTLE_MS))))], { windowsHide: true, stdio: ["pipe", "pipe", "pipe"] }) as unknown as KeysProcess);
+  const spawnProc = o.spawn ?? (() => nodeSpawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", writeScript("smart-capture-keys.ps1", KEYS_SCRIPT), "-AckMs", String(ackMs), "-TestVk", String(Math.trunc(o.testVk ?? 0)), "-SettleMs", String(Math.max(0, Math.min(100, Math.trunc(o.settleMs ?? DEFAULT_SETTLE_MS)))), "-Watch", WATCH_NAMES], { windowsHide: true, stdio: ["pipe", "pipe", "pipe"] }) as unknown as KeysProcess);
   let proc: KeysProcess | null = null;
   let wanted = false;
   let restartTimer: unknown = null;
   let crashes: number[] = [];
   let startedAt = 0;
+  let pending: { resolve(v: Set<string> | null): void; timer: unknown } | null = null;
+  const settle = (v: Set<string> | null) => { const q = pending; pending = null; if (q) { clearTimer(q.timer); q.resolve(v); } };
 
   const launch = () => {
     restartTimer = null;
@@ -142,7 +166,7 @@ export function createCaptureKeys(o: CaptureKeysOptions): CaptureKeys {
     proc = p;
     startedAt = now();
     let buf = "", dead = false;
-    const died = (why: string) => { if (dead) return; dead = true; if (proc === p) proc = null; if (wanted) { o.log?.(`capture-keys: ${why}`); onDied(); } };
+    const died = (why: string) => { if (dead) return; dead = true; if (proc === p) proc = null; settle(null); if (wanted) { o.log?.(`capture-keys: ${why}`); onDied(); } };
     p.stdout.setEncoding("utf8");
     p.stdout.on("data", (c: string) => {
       buf += c;
@@ -150,6 +174,7 @@ export function createCaptureKeys(o: CaptureKeysOptions): CaptureKeys {
       let i: number;
       while ((i = buf.indexOf("\n")) >= 0) {
         const line = buf.slice(0, i); buf = buf.slice(i + 1);
+        if (line.startsWith("P") && /^P( .*)?\s*$/.test(line)) { settle(procNameSet(line.slice(1).trim().split(",").filter(Boolean))); continue; }
         const ev = parseKeyLine(line);
         if (!ev) continue;
         try { o.onKey(ev.kind); } catch (e) { o.log?.(`capture-keys: ${(e as Error).message}`); }
@@ -179,8 +204,17 @@ export function createCaptureKeys(o: CaptureKeysOptions): CaptureKeys {
       crashes = [];
       launch();
     },
+    listProcesses() {
+      const p = proc;
+      if (!p || pending) return Promise.resolve(null);
+      return new Promise<Set<string> | null>((resolve) => {
+        pending = { resolve, timer: setTimer(() => settle(null), PROC_TIMEOUT_MS) };
+        try { p.stdin.write("p\n"); } catch { settle(null); }
+      });
+    },
     stop() {
       wanted = false;
+      settle(null);
       if (restartTimer) { clearTimer(restartTimer); restartTimer = null; }
       const p = proc; proc = null;
       if (p) { try { p.stdin.end(); } catch { /* bỏ qua */ } try { p.kill(); } catch { /* đã thoát */ } }

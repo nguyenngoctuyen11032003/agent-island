@@ -34,6 +34,8 @@ export function register(ctx: FeatureContext): void {
   let svc: ReturnType<typeof createSmartService> | undefined;
   let started = false;
   let keysRunning = false;
+  /** Tiến trình nghe phím (nếu đang chạy) cũng trả lời "công cụ quay nào đang chạy" rất rẻ; không có thì dùng tasklist (đắt hơn ~30 lần). */
+  let keysHelper: ReturnType<typeof createCaptureKeys> | null = null;
   /** Island thông minh đang yêu cầu che khỏi ảnh chụp/quay (được cập nhật đồng bộ ngay trong lượt tính, trước khi phát sự kiện). */
   let smartProtect = false;
 
@@ -66,12 +68,13 @@ export function register(ctx: FeatureContext): void {
       const snap = profileSnapshot();
       return { game: snap?.state.primary === "game", pendingAt: snap?.state.pending?.at ?? null };
     },
-    listProcesses: () => listCaptureProcesses(),
+    listProcesses: () => (keysHelper ? keysHelper.listProcesses() : listCaptureProcesses()),
     startKeys(onKey) {
       const k = createCaptureKeys({ onKey, log: (m) => ctx.log(m) });
       k.start();
       keysRunning = true;
-      return { stop: () => { k.stop(); keysRunning = false; } };
+      keysHelper = k;
+      return { stop: () => { k.stop(); keysRunning = false; if (keysHelper === k) keysHelper = null; } };
     },
     paused: () => locked || suspended,
     // Island hiện cho người dùng nhưng vắng trong ảnh; cài đặt "luôn ẩn khỏi ảnh chụp" (hideFromCapture) vẫn được giữ.
@@ -84,7 +87,8 @@ export function register(ctx: FeatureContext): void {
     },
     emit: (s: SmartState) => ctx.broadcast(SMART_CHANNELS.state, s),
     log: (m) => ctx.log(m),
-    pollMs: () => (isPowerSaving() ? 15_000 : 5_000),
+    // 5 s khi hỏi qua tiến trình nghe phím (~15 ms/lần); 10 s khi phải chạy tasklist (~450 ms/lần). Tiết kiệm pin: ×3.
+    pollMs: () => (keysHelper ? 5_000 : 10_000) * (isPowerSaving() ? 3 : 1),
   };
 
   /** Bảo vệ chụp = (đang chụp/quay theo Island thông minh) HOẶC (người dùng chọn luôn ẩn khỏi ảnh chụp). */

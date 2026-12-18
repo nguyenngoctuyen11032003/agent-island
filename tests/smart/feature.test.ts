@@ -17,7 +17,7 @@ vi.mock("../../src/main/profiles/foreground-shared", () => ({
   sharedForegroundProbe: () => ({ start: (_o: unknown, onLine: (l: string) => void) => { h.fgCb = onLine; return () => { h.fgCb = undefined; }; } }),
 }));
 vi.mock("../../src/main/smart/process-list", () => ({ listCaptureProcesses: async () => new Set<string>() }));
-vi.mock("../../src/main/smart/capture-keys", () => ({ createCaptureKeys: () => ({ start() {}, stop() {}, running: () => true }) }));
+vi.mock("../../src/main/smart/capture-keys", () => ({ createCaptureKeys: () => ({ start() {}, stop() {}, running: () => true, listProcesses: async () => new Set<string>() }) }));
 
 import { SMART_CHANNELS } from "../../src/core/smart-types";
 import { register } from "../../src/main/features/smart";
