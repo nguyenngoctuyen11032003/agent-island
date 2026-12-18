@@ -1,6 +1,8 @@
 import { MotionConfig, useReducedMotion } from "motion/react";
 import { shouldReduceMotion } from "../core/prefs";
 import { isWide, onWide, requestLive, setPinner } from "./liveBus";
+import { measurePillNatural } from "./island/pill-measure";
+import { noticeHeightFor, permMaxHeightFor, pillHeightFor, readTextScale } from "./island/text-scale-size";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { chime } from "./sound";
 import { useNow, useSnapshot } from "./useSnapshot";
@@ -345,30 +347,7 @@ export function App() {
     if (mode !== "pill") return;
     const p = contentRef.current?.querySelector<HTMLElement>("button.pill");
     if (!p) return;
-    // Bề rộng tự nhiên của một phần: phần có chữ (.pl/.pr) có thể đang bị bóp (flex-shrink) theo bề rộng viên thuốc hiện tại,
-    // nên lấy bề rộng chữ thật (scrollWidth) thay vì bề rộng đang hiển thị; nếu không viên thuốc không bao giờ nở lại
-    // (vd rê chuột hiện nút nhạc làm tên bài bị cắt còn "Nơi nà…").
-    const natural = (k: HTMLElement) => {
-      const ks = getComputedStyle(k);
-      const margins = (e: HTMLElement) => { const s = getComputedStyle(e); return (parseFloat(s.marginLeft) || 0) + (parseFloat(s.marginRight) || 0); };
-      let full = k.getBoundingClientRect().width;
-      if (k.classList.contains("pl") || k.classList.contains("pr")) {
-        // Cộng từng phần con: chữ lấy bề rộng đầy đủ, icon/vòng xoay không co dưới nội dung của nó nên bề rộng đang có là thật.
-        const parts = Array.from(k.children) as HTMLElement[];
-        full = parts.reduce((t, c) => t + (c.classList.contains("chip-text") ? c.scrollWidth + 0.5 : c.getBoundingClientRect().width) + margins(c), 0)
-          + (parseFloat(ks.columnGap) || 0) * Math.max(0, parts.length - 1);
-      }
-      const max = parseFloat(ks.maxWidth);
-      return Math.min(full, Number.isFinite(max) ? max : Infinity) + (parseFloat(ks.marginLeft) || 0) + (parseFloat(ks.marginRight) || 0);
-    };
-    const measure = () => {
-      const kids = Array.from(p.children) as HTMLElement[];
-      if (!kids.length) return;
-      const cs = getComputedStyle(p);
-      const gap = parseFloat(cs.columnGap) || 0;
-      const w = kids.reduce((t, k) => t + (k.classList.contains("pill-gap") ? 22 : natural(k)), 0) + gap * (kids.length - 1) + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
-      setPillNat(Math.ceil(w));
-    };
+    const measure = () => { const w = measurePillNatural(p); if (w > 0) setPillNat(w); };
     const ro = new ResizeObserver(measure);
     const watch = () => { ro.disconnect(); for (const k of Array.from(p.children)) ro.observe(k); measure(); };
     // subtree + characterData: chữ đổi (tên bài mới, đồng hồ đếm) không làm đổi kích thước hộp đang bị bóp, ResizeObserver không thấy.
@@ -392,8 +371,10 @@ export function App() {
   // Kích thước theo ba trạng thái.
   const pillW = pillWidth(pillNat, { hasPrimary: !!arb?.primary, hasSecondary: !!arb?.secondary, notchWidth: layout.notchWidth });
   const bubbleSize = bubblesOn ? viewSize("bubbles", { widthAvailable: Math.max(0, winW - 24) }) : null;
-  const size = orb.view.disc ? { w: ORB_BODY, h: ORB_BODY, r: ORB_BODY / 2 } : bubbleSize ? { w: bubbleSize.w, h: bubbleSize.h, r: bubbleSize.r } : mode === "pill" ? { w: pillW, h: SIZE.pillH, r: SIZE.pillH / 2 }
-    : mode === "notice" ? (perms.length ? { w: SIZE.panelW, h: even(Math.min(SIZE.permMaxH, Math.max(128, noticeH))), r: 28 } : { w: SIZE.noticeW, h: SIZE.noticeH, r: SIZE.noticeH / 2 })
+  const ts = readTextScale();
+  const pillH = pillHeightFor(ts, SIZE.pillH), noticeH2 = noticeHeightFor(ts, SIZE.noticeH), permMaxH = permMaxHeightFor(ts, winH, SIZE.permMaxH);
+  const size = orb.view.disc ? { w: ORB_BODY, h: ORB_BODY, r: ORB_BODY / 2 } : bubbleSize ? { w: bubbleSize.w, h: bubbleSize.h, r: bubbleSize.r } : mode === "pill" ? { w: pillW, h: pillH, r: SIZE.pillH / 2 }
+    : mode === "notice" ? (perms.length ? { w: SIZE.panelW, h: even(Math.min(permMaxH, Math.max(128, noticeH))), r: 28 } : { w: SIZE.noticeW, h: noticeH2, r: noticeH2 / 2 })
     : tall ? { w: wideWidth(SIZE.wideW, winW), h: even(Math.min(tallMax, Math.max(150, contentH))), r: 32 }
     : { w: SIZE.panelW, h: even(Math.min(MAX_H, Math.max(150, contentH))), r: 32 };
 
