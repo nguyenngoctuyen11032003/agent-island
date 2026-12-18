@@ -48,5 +48,15 @@ describe("parseEventDraft", () => {
     expect(parseEventDraft("a 12am", now).time).toBe("00:00");
     expect(parseEventDraft("a 12pm", now).time).toBe("12:00");
   });
+  it("giờ theo buổi trong ngày (sáng/trưa/chiều/tối/đêm) không rơi vào tiêu đề", () => {
+    const r = parseEventDraft("họp nhóm 3 giờ chiều mai", now);
+    expect(r.time).toBe("15:00"); expect(r.title).toBe("họp nhóm"); expect(r.date).toBe("2026-05-13");
+    expect(parseEventDraft("ăn tối 7h tối", now).time).toBe("19:00");
+    expect(parseEventDraft("họp 9 giờ sáng", now).time).toBe("09:00");
+    expect(parseEventDraft("nghỉ 1 giờ trưa", now).time).toBe("13:00");
+    expect(parseEventDraft("nghỉ 12 giờ trưa", now).time).toBe("12:00");
+    expect(parseEventDraft("xem phim 11h đêm", now).time).toBe("23:00");
+    expect(parseEventDraft("họp 9h30 sáng", now).time).toBe("09:30");
+  });
   it("chỉ tiêu đề", () => expect(parseEventDraft("review hợp đồng", now)).toEqual({ title: "review hợp đồng", date: "", time: "", durationMin: 30 }));
 });

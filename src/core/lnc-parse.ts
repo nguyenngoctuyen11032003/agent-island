@@ -76,15 +76,23 @@ const WEEKDAYS: Array<[RegExp, number]> = [
 
 /** Giờ: 3pm, 3:30pm, 15:00, 15h, 9h30. Trả về giờ HH:mm và đoạn đã dùng để cắt khỏi tiêu đề. */
 function findTime(s: string): { time: string; span: [number, number] } | null {
-  const re = /(?<![\d:/.-])(?:(\d{1,2}):(\d{2})\s*(am|pm)?|(\d{1,2})\s*(am|pm)|(\d{1,2})\s*(?:h|giờ|gio)(?:\s*(\d{2}))?)(?![\p{L}\d])/iu;
+  const re = /(?<![\d:/.-])(?:(\d{1,2}):(\d{2})\s*(am|pm)?|(\d{1,2})\s*(am|pm)|(\d{1,2})\s*(?:h|giờ|gio)(?:\s*(\d{2}))?(?:\s+(sáng|sang|trưa|trua|chiều|chieu|tối|toi|đêm|dem))?)(?![\p{L}\d])/iu;
   const m = re.exec(s);
   if (!m) return null;
   let h: number, mi: number;
   if (m[1] !== undefined) { h = +m[1]; mi = +m[2]!; if (m[3]) h = to24(h, m[3]); }
   else if (m[4] !== undefined) { h = to24(+m[4], m[5]!); mi = 0; }
-  else { h = +m[6]!; mi = m[7] ? +m[7] : 0; }
+  else { h = +m[6]!; mi = m[7] ? +m[7] : 0; if (m[8]) h = dayPart(h, m[8]); }
   if (h > 23 || mi > 59 || h < 0) return null;
   return { time: `${pad(h)}:${pad(mi)}`, span: [m.index, m.index + m[0].length] };
+}
+/** "3 giờ chiều" → 15; "8 giờ tối" → 20; "1 giờ trưa" → 13; "12 giờ trưa" → 12; "11 giờ đêm" → 23, "2 giờ đêm" → 2; "9 giờ sáng" → 9. */
+function dayPart(h: number, part: string): number {
+  const p = part.toLowerCase();
+  if (p === "chiều" || p === "chieu" || p === "tối" || p === "toi") return h >= 1 && h < 12 ? h + 12 : h;
+  if (p === "trưa" || p === "trua") return h >= 1 && h <= 4 ? h + 12 : h;
+  if (p === "đêm" || p === "dem") return h >= 6 && h < 12 ? h + 12 : h === 12 ? 0 : h;
+  return h === 12 ? 0 : h; // sáng
 }
 function to24(h: number, ap: string): number {
   const pm = ap.toLowerCase() === "pm";
