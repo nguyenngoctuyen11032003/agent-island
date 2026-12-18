@@ -88,7 +88,9 @@ export class LiveSession {
   private closeWhenIdle = false;
   private readonly d: Required<Pick<LiveDeps, "idleMs" | "stallMs" | "drainMs">> & LiveDeps;
   constructor(d: LiveDeps = {}) {
-    this.d = { idleMs: 4 * 60_000, stallMs: 60_000, drainMs: 3000, ...d };
+    // Bỏ các khóa undefined (nếu không, `idleMs: undefined` ghi đè mặc định → setTimeout(NaN) = 1 ms).
+    const set = Object.fromEntries(Object.entries(d).filter(([, v]) => v !== undefined)) as LiveDeps;
+    this.d = { idleMs: 4 * 60_000, stallMs: 60_000, drainMs: 3000, ...set };
   }
 
   get alive(): boolean { return !!this.p && !this.p.dead; }
@@ -273,8 +275,16 @@ export class LiveSession {
         for (;;) {
           while (queue.length) {
             const ev = queue.shift()!;
+            if (ev.t === "done" || ev.t === "error") {
+              // Ghi sổ TRƯỚC khi trả sự kiện cuối: bên nhận thường thoát vòng lặp ngay khi gặp done/error (generator bị return() tại yield).
+              if (turn.settled && !box.death) { p.convId = o.convId; p.n = len + (turn.text.trim() ? 1 : 0); }
+              p.turn = null;
+              if (this.closeWhenIdle) this.kill(); else this.armIdle();
+              outcome = "done";
+              yield ev;
+              break;
+            }
             yield ev;
-            if (ev.t === "done" || ev.t === "error") { outcome = "done"; break; }
           }
           if (box.death) { outcome = "died"; break; }
           if (turn.settled && !queue.length) break;
@@ -298,13 +308,7 @@ export class LiveSession {
         }
       }
 
-      if (outcome === "done") {
-        const settledOk = turn.settled && !box.death;
-        if (settledOk) { p.convId = o.convId; p.n = len + (turn.text.trim() ? 1 : 0); }
-        p.turn = null;
-        if (this.closeWhenIdle) this.kill(); else this.armIdle();
-        return;
-      }
+      if (outcome === "done") return;
       if (outcome === "cancelled") {
         p.convId = o.convId; p.n = len + (turn.text.trim() ? 1 : 0);
         this.armIdle();

@@ -4,11 +4,16 @@
 //      FAKE_DIE_ONCE_FILE (tệp cờ: nếu chưa có thì tạo rồi thoát mã 3 ngay khi nhận lượt đầu — chỉ chết một lần giữa nhiều tiến trình),
 //      FAKE_STARTUP_EXIT (thoát ngay với mã này, kèm stderr).
 const fs = require("fs");
+const argv0 = process.argv.slice(2);
+if (argv0.includes("--version")) { console.log("2.1.348 (Claude Code)"); process.exit(0); }
+if (argv0[0] === "auth") { console.log('{"loggedIn":true}'); process.exit(0); }
 if (process.env.FAKE_STARTUP_EXIT) { process.stderr.write("error: unknown option '--input-format'\n"); process.exit(Number(process.env.FAKE_STARTUP_EXIT)); }
 const log = (o) => { if (process.env.FAKE_LOG) fs.appendFileSync(process.env.FAKE_LOG, JSON.stringify({ pid: process.pid, ...o }) + "\n"); };
 log({ ev: "start", args: process.argv.slice(2), internal: process.env.AGENT_ISLAND_INTERNAL });
 const words = Number(process.env.FAKE_WORDS || 4), delay = Number(process.env.FAKE_DELAY || 0);
 let turn = 0, cur = null, model = "default";
+const bootAt = Date.now();
+const startup = Number(process.env.FAKE_STARTUP_MS || 0), firstTokenMs = Number(process.env.FAKE_FIRST_TOKEN_MS || 0);
 const out = (o) => process.stdout.write(JSON.stringify(o) + "\n");
 const delta = (t) => out({ type: "stream_event", event: { type: "content_block_delta", delta: { type: "text_delta", text: t } } });
 function reply(n, text) {
@@ -51,7 +56,7 @@ process.stdin.on("data", (d) => {
       if (Number(process.env.FAKE_DIE_ON_TURN) === turn) { process.stderr.write("boom\n"); process.exit(3); }
       if (Number(process.env.FAKE_HANG_ON_TURN) === turn) continue;
       out({ type: "system", subtype: "init" });
-      reply(turn, j.message.content);
+      setTimeout(() => reply(turn, j.message.content), firstTokenMs + (turn === 1 ? Math.max(0, startup - (Date.now() - bootAt)) : 0));
     }
   }
 });

@@ -164,6 +164,27 @@ describe("LiveSession (CLI giả stream-json)", () => {
     expect(evs.at(-1)).toMatchObject({ t: "error", code: "not_installed" });
   });
 
+  it("khóa cấu hình undefined (idleMs/stallMs) không ghi đè mặc định → tiến trình KHÔNG bị tắt ngay sau lượt đầu", async () => {
+    const log = join(tmp(), "l.ndjson");
+    const s = mk({ idleMs: undefined, stallMs: undefined, spawn: undefined });
+    const sp = spec({ FAKE_LOG: log });
+    await collect(s.run(sp, turn([{ role: "user", content: "a" }])));
+    await new Promise((r) => setTimeout(r, 150));
+    expect(s.alive).toBe(true);
+    await collect(s.run(sp, turn([{ role: "user", content: "a" }, { role: "assistant", content: "t1w0 t1w1 t1w2 t1w3" }, { role: "user", content: "b" }])));
+    expect(new Set(lines(log).map((l) => l.pid)).size).toBe(1);
+  });
+
+  it("bên nhận thoát vòng lặp ngay khi gặp done (như runProvider): ngữ cảnh vẫn được ghi sổ, lượt sau chỉ gửi câu mới", async () => {
+    const log = join(tmp(), "l.ndjson");
+    const s = mk();
+    const sp = spec({ FAKE_LOG: log });
+    for await (const e of s.run(sp, turn([{ role: "user", content: "a" }]))) if (e.t === "done") break;
+    for await (const e of s.run(sp, turn([{ role: "user", content: "a" }, { role: "assistant", content: "t1w0 t1w1 t1w2 t1w3" }, { role: "user", content: "b" }]))) if (e.t === "done") break;
+    expect(lines(log).filter((l) => l.ev === "user").map((l) => l.content)).toEqual(["a", "b"]);
+    expect(new Set(lines(log).map((l) => l.pid)).size).toBe(1);
+  });
+
   it("rảnh quá hạn → tự tắt; close() khi đang trả lời thì đợi xong lượt", async () => {
     const log = join(tmp(), "l.ndjson");
     const s = mk({ idleMs: 150 });
