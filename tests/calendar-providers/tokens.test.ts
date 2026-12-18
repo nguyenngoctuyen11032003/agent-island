@@ -23,7 +23,7 @@ describe("kho token", () => {
     const d = tmpDir();
     const s = createTokenStore({ file: join(d, "tokens.json"), box: fakeBox() });
     s.put(rec("a1")); s.put(rec("a2"));
-    expect(readdirSync(d).sort()).toEqual(["tokens.json"]);
+    expect(readdirSync(d).filter((n) => n !== "tokens.json.bak").sort()).toEqual(["tokens.json"]); // M11: safe-fs thêm .bak; điều cần chứng minh là không còn .tmp
   });
   it("available() false: put ném lỗi và không ghi gì", () => {
     const d = tmpDir(), file = join(d, "tokens.json");

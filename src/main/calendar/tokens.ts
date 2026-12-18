@@ -1,10 +1,10 @@
 /**
- * Kho tài khoản/token mã hóa bằng SecretBox trong MỘT tệp JSON (đường dẫn tiêm vào). Ghi nguyên tử (tmp rồi rename,
- * mode 0o600). Không bao giờ ghi bản rõ: khi `available()` false thì `put` ném TokenStoreError. Không log.
+ * Kho tài khoản/token mã hóa bằng SecretBox trong MỘT tệp JSON (đường dẫn tiêm vào). Ghi nguyên tử (tmp → fsync → rename,
+ * mode 0o600) + `.bak` mã hóa (safe-fs, M11; `remove` xóa luôn bản sao lưu); nạp tự sửa khi tệp hỏng. Không bao giờ ghi bản rõ: khi `available()` false thì `put` ném TokenStoreError. Không log.
  * Phần rõ trong tệp chỉ có id và provider; mọi thứ khác (nhãn email, danh sách lịch, token, mật khẩu ứng dụng) nằm trong khối mã.
  */
-import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { rmSync } from "node:fs";
+import { readJsonSafe, writeJsonAtomic } from "../safe-fs";
 import type { SecretBox } from "./types";
 
 export type Secret =
@@ -50,25 +50,17 @@ export interface TokenStore {
 
 export function createTokenStore(o: { file: string; box: SecretBox }): TokenStore {
   let data: FileShape = { v: 1, accounts: {} };
-  try {
-    if (existsSync(o.file)) {
-      const j = JSON.parse(readFileSync(o.file, "utf8")) as Partial<FileShape>;
-      if (j && typeof j === "object" && j.accounts && typeof j.accounts === "object") {
-        for (const [id, e] of Object.entries(j.accounts)) if (e && typeof e.enc === "string" && typeof e.provider === "string") data.accounts[id] = { provider: e.provider, enc: e.enc };
-      }
-    }
-  } catch { data = { v: 1, accounts: {} }; }
+  const r = readJsonSafe<Partial<FileShape>>(o.file, { label: "calendar-tokens", shape: (v) => (v && typeof v === "object" && !Array.isArray(v) && (v as Partial<FileShape>).accounts && typeof (v as Partial<FileShape>).accounts === "object" ? (v as Partial<FileShape>) : undefined) });
+  if (r.value) {
+    for (const [id, e] of Object.entries(r.value.accounts ?? {})) if (e && typeof e.enc === "string" && typeof e.provider === "string") data.accounts[id] = { provider: e.provider, enc: e.enc };
+  }
 
-  const persist = () => {
-    try { mkdirSync(dirname(o.file), { recursive: true }); } catch { /* đã có */ }
-    const tmp = `${o.file}.tmp`;
+  /** `purge`: sau khi xóa tài khoản, không để token đã xóa nằm lại ở .bak (kể cả .tmp dở dang). */
+  const persist = (purge = false) => {
     try {
-      writeFileSync(tmp, JSON.stringify(data), { mode: 0o600 });
-      renameSync(tmp, o.file);
-    } catch {
-      try { unlinkSync(tmp); } catch { /* không có */ }
-      throw new TokenStoreError("write-failed");
-    }
+      writeJsonAtomic(o.file, data, { mode: 0o600, backup: purge ? false : { minIntervalMs: 60_000 } });
+      if (purge) { rmSync(`${o.file}.bak`, { force: true }); rmSync(`${o.file}.tmp`, { force: true }); }
+    } catch { throw new TokenStoreError("write-failed"); }
   };
   const decode = (id: string): AccountRecord | undefined => {
     const e = data.accounts[id];
@@ -93,7 +85,7 @@ export function createTokenStore(o: { file: string; box: SecretBox }): TokenStor
     remove(id) {
       if (!(id in data.accounts)) return false;
       delete data.accounts[id];
-      persist();
+      persist(true);
       return true;
     },
   };
