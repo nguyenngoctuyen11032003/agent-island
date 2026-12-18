@@ -6,7 +6,10 @@ import type { StepCtx } from "../../src/renderer/onboarding/ctx";
 import { tr } from "../../src/renderer/onboarding/i18n";
 import { initialState, reduce, replay, type OnbAction } from "../../src/renderer/onboarding/model";
 import type { OnbApi } from "../../src/renderer/onboarding/onbApi";
-import { StepConnect } from "../../src/renderer/onboarding/StepConnect";
+import { StepConnectView } from "../../src/renderer/onboarding/StepConnect";
+import { StepDone } from "../../src/renderer/onboarding/StepDone";
+import { buildEnv, connectPlan, type ConnectEnv } from "../../src/renderer/onboarding/connectItems";
+import type { ConnectSystem } from "../../src/renderer/onboarding/useConnectSystem";
 import { StepFeel } from "../../src/renderer/onboarding/StepFeel";
 import { StepRole } from "../../src/renderer/onboarding/StepRole";
 import { StepTry } from "../../src/renderer/onboarding/StepTry";
@@ -17,15 +20,27 @@ const never = () => new Promise<never>(() => undefined);
 const api: OnbApi = {
   presets: never, applyPreset: never, checkNotifAccess: never, openWindowsNotifSettings: never, tryNotification: never, tryMeeting: never, tryMusic: never,
   installClaudeHook: never, codexStatus: never, installCodexHook: never, testCodex: never, setSettings: never,
+  connectSnapshot: never, probeMic: never, testMic: never,
 };
-const D = { settings: { language: "vi" as const, hotkey: "Ctrl+Alt+I", modules: {}, features: {} }, hooks: { installed: false } };
+const D = { settings: { language: "vi" as const, hotkey: "Ctrl+Alt+I", launcherHotkey: "Ctrl+Space", modules: {}, features: {} }, hooks: { installed: false } };
 
 function ctxFor(actions: OnbAction[] = [], lang: "vi" | "en" = "vi"): StepCtx {
   const state = actions.reduce(reduce, initialState({ lang }));
   return {
     lang, t: (k, v) => tr(lang, k, v), state, dispatch: () => undefined, api,
-    view: { language: lang, hotkey: "Ctrl+Alt+I", notifOn: false, claudeHookInstalled: false, ui: DEFAULT_UI_SETTINGS },
+    view: { language: lang, hotkey: "Ctrl+Alt+I", notifOn: false, claudeHookInstalled: false, ui: DEFAULT_UI_SETTINGS, modules: {}, hotkeys: { launcher: "Ctrl+Space", assistant: "", voice: "" } },
     save: () => Promise.resolve(), reload: () => undefined,
+  };
+}
+const FULL_ENV: ConnectEnv = {
+  windows: true, claude: { found: true, installed: false }, codex: { found: true, installed: false, nodeMissing: false }, notif: { on: false },
+  autostart: { canRegister: true, on: false, blocked: false }, mic: { devices: 1, permission: "prompt" }, calendar: { on: false, accounts: 0 }, inbox: { available: true, on: true, sources: 0 },
+};
+function sysFor(env: ConnectEnv, ctx: StepCtx, over: Partial<ConnectSystem> = {}): ConnectSystem {
+  return {
+    loading: false, error: null, env, plan: connectPlan(env, ctx.state.connect),
+    calls: { autostart: { status: "idle" }, claude: { status: "idle" }, codex: { status: "idle" }, notif: { status: "idle" }, mic: { status: "idle" }, calendar: { status: "idle" }, inbox: { status: "idle" } },
+    refresh: async () => undefined, enable: async () => true, enableAll: async () => ({ ok: 0, total: 0 }), bulkBusy: false, bulkResult: null, micResult: null, ...over,
   };
 }
 const html = (el: ReturnType<typeof createElement>) => renderToStaticMarkup(el);
@@ -33,11 +48,11 @@ const html = (el: ReturnType<typeof createElement>) => renderToStaticMarkup(el);
 describe("vẽ khung onboarding (SSR, không DOM)", () => {
   const page = html(createElement(Onboarding, { d: D, reload: () => undefined, done: () => undefined, api }));
 
-  it("bước 1: tiêu đề nhận focus được, thanh tiến độ 1/5 có giá trị truy cập được, vùng aria-live polite", () => {
+  it("bước 1: tiêu đề nhận focus được, thanh tiến độ 1/6 có giá trị truy cập được, vùng aria-live polite", () => {
     expect(page).toContain('<h1 class="ob-h1" tabindex="-1">Chào mừng đến Agent Island</h1>');
-    expect(page).toMatch(/role="progressbar"[^>]*aria-valuemin="1"[^>]*aria-valuemax="5"[^>]*aria-valuenow="1"/);
-    expect(page).toContain("Bước 1 trên 5: Chào bạn");
-    expect(page).toContain(">1/5<");
+    expect(page).toMatch(/role="progressbar"[^>]*aria-valuemin="1"[^>]*aria-valuemax="6"[^>]*aria-valuenow="1"/);
+    expect(page).toContain("Bước 1 trên 6: Chào bạn");
+    expect(page).toContain(">1/6<");
     expect(page).toMatch(/aria-live="polite"/);
   });
 
@@ -50,13 +65,13 @@ describe("vẽ khung onboarding (SSR, không DOM)", () => {
 
   it("danh sách bước: bước hiện tại aria-current=step, bước chưa tới bị khóa", () => {
     expect(page.match(/aria-current="step"/g)).toHaveLength(1);
-    expect(page.match(/class="ob-stepbtn"[^>]*disabled=""/g)?.length ?? 0).toBe(5); // bước hiện tại + 4 bước chưa tới đều không bấm được
+    expect(page.match(/class="ob-stepbtn"[^>]*disabled=""/g)?.length ?? 0).toBe(6); // bước hiện tại + 5 bước chưa tới đều không bấm được
   });
 
   it("ngôn ngữ en cho ra tiếng Anh; nhóm chọn một là radiogroup có đúng một radio được chọn", () => {
     const en = html(createElement(Onboarding, { d: { ...D, settings: { ...D.settings, language: "en" } }, reload: () => undefined, done: () => undefined, api }));
     expect(en).toContain("Welcome to Agent Island");
-    expect(en).toContain("Step 1 of 5: Welcome");
+    expect(en).toContain("Step 1 of 6: Welcome");
     expect(page).toContain('role="radiogroup"');
     expect(page.match(/role="radio" aria-checked="true"/g)).toHaveLength(1);
   });
@@ -70,23 +85,64 @@ describe("vẽ từng bước", () => {
     expect(out).toContain("Chưa chọn nhóm nào");
   });
 
-  it("bước 3: mỗi kết nối nói rõ SẼ ĐỌC GÌ và LƯU Ở ĐÂU, có Để sau, các nguồn chưa có ghi Sắp có (không có nút giả)", () => {
-    const out = html(createElement(StepConnect, { ctx: ctxFor() }));
-    expect(out.match(/<dt>Sẽ đọc<\/dt>/g)).toHaveLength(3);
-    expect(out.match(/<dt>Lưu ở<\/dt>/g)).toHaveLength(3);
-    expect(out.match(/Để sau/g)?.length).toBeGreaterThanOrEqual(3);
-    for (const name of ["Google", "Microsoft", "Telegram"]) expect(out).toContain(name);
-    expect(out.match(/Sắp có/g)?.length).toBeGreaterThanOrEqual(4);
-    expect(out).toContain("~/.claude/settings.json");
-    expect(out).toContain("role=\"switch\"");
-    expect(out).toContain("Cài hook");
+  it("bước 3 (chưa đọc xong trạng thái): hiện khung xương, không có nút giả", () => {
+    const out = html(createElement(StepConnectView, { ctx: ctxFor(), sys: sysFor(FULL_ENV, ctxFor(), { loading: true }) }));
+    expect(out).toContain("Đang đọc trạng thái máy");
+    expect(out).not.toContain("Bật tất cả đề xuất");
   });
 
-  it("bước 3: nút Thử ngay của thông báo chỉ hiện khi đã bật; khi bật thì có Thử ngay", () => {
-    expect(html(createElement(StepConnect, { ctx: ctxFor() }))).not.toContain("Thử ngay");
+  it("bước 3: mỗi mục dùng được có thẻ riêng: Sẽ đọc / Lưu ở, Để sau, nút bật một chạm và nút Bật tất cả đề xuất", () => {
+    const c = ctxFor(); c.openSettings = () => undefined;
+    const out = html(createElement(StepConnectView, { ctx: c, sys: sysFor(FULL_ENV, c) }));
+    expect(out.match(/<dt>Sẽ đọc<\/dt>/g)).toHaveLength(7);
+    expect(out.match(/<dt>Lưu ở<\/dt>/g)).toHaveLength(7);
+    for (const title of ["Khởi động cùng Windows", "Hook cho Claude Code", "Hook cho Codex", "Thông báo Windows", "Micro và giọng nói", "Lịch", "Hộp thư"]) expect(out).toContain(title);
+    expect(out).toContain("Bật tất cả đề xuất");
+    expect(out).toContain("Sẽ bật: Khởi động cùng Windows, Hook cho Claude Code, Hook cho Codex, Thông báo Windows.");
+    expect(out.match(/Để sau/g)?.length).toBeGreaterThanOrEqual(7);
+    expect(out).toContain("Kiểm tra micro");
+    expect(out).toContain("~/.claude/settings.json");
+    expect(out).not.toContain("Sắp có");
+    expect(out).not.toContain("Không hiện trên máy này");
+  });
+
+  it("bước 3: mục không dùng được bị ẩn kèm lý do ngắn; mục đã bật có chip Đã bật và rời khỏi 'bật tất cả'", () => {
+    const env: ConnectEnv = { ...FULL_ENV, claude: { found: false, installed: false }, codex: { found: true, installed: false, nodeMissing: true }, autostart: { canRegister: true, on: true, blocked: false }, mic: { devices: 0, permission: "unknown" } };
+    const out = html(createElement(StepConnectView, { ctx: ctxFor(), sys: sysFor(env, ctxFor()) }));
+    expect(out).toContain("Không hiện trên máy này");
+    expect(out).toContain("chưa thấy Claude Code");
+    expect(out).toContain("cần Node.js");
+    expect(out).toContain("không thấy thiết bị thu âm");
+    expect(out.match(/aria-label="Hook cho Claude Code"/g) ?? []).toHaveLength(0);
+    expect(out).toContain("Đã bật");
+    expect(out).toContain("Sẽ bật: Thông báo Windows.");
+  });
+
+  it("bước 3: nút Thử ngay của thông báo chỉ hiện khi đã bật (kiểm quyền Windows kèm theo)", () => {
+    expect(html(createElement(StepConnectView, { ctx: ctxFor(), sys: sysFor(FULL_ENV, ctxFor()) }))).not.toContain("Kiểm tra quyền");
     const on = ctxFor();
     on.view = { ...on.view, notifOn: true };
-    expect(html(createElement(StepConnect, { ctx: on }))).toContain("Thử ngay");
+    const out = html(createElement(StepConnectView, { ctx: on, sys: sysFor({ ...FULL_ENV, notif: { on: true } }, on) }));
+    expect(out).toContain("Đang kiểm tra quyền của Windows");
+  });
+
+  it("bước 3: lỗi một mục báo rõ kèm cách khắc phục, không ảnh hưởng thẻ khác", () => {
+    const c = ctxFor();
+    const sys = sysFor(FULL_ENV, c);
+    sys.calls.autostart = { status: "error", message: "Không bật được khởi động cùng Windows", fixKey: "aFix" };
+    const out = html(createElement(StepConnectView, { ctx: c, sys }));
+    expect(out).toContain('role="alert"');
+    expect(out).toContain("Cách khắc phục: thử lại");
+    expect(out.match(/role="alert"/g)).toHaveLength(1);
+  });
+
+  it("bước 3: en đủ chữ; lỗi đọc trạng thái có nút Thử lại", () => {
+    const c = ctxFor([], "en");
+    const out = html(createElement(StepConnectView, { ctx: c, sys: sysFor(FULL_ENV, c, { error: "boom" }) }));
+    expect(out).toContain("Turn on all recommended");
+    expect(out).toContain("Start with Windows");
+    expect(out).toContain("Could not read this PC");
+    expect(out).toContain("Retry");
   });
 
   it("bước 4: độ trễ có bốn mức, âm thanh mặc định tắt, giao diện sáng/tối; liên kết vị trí chỉ hiện khi nơi nhúng cho phép", () => {
@@ -94,6 +150,7 @@ describe("vẽ từng bước", () => {
     for (const label of ["Nhanh · 60 ms", "Vừa · 120 ms", "Chậm · 250 ms", "Rất chậm · 400 ms", "Theo Windows", "Tối", "Sáng"]) expect(out).toContain(label);
     expect(out).toMatch(/role="switch" aria-checked="false"[^>]*aria-label="Bật âm thanh cho việc khẩn"/);
     expect(out).not.toContain("Mở Cài đặt › Giao diện");
+    expect(out).not.toContain("Khởi động cùng Windows"); // đã chuyển sang bước Kết nối nhanh
     const c = ctxFor(); c.openSettings = () => undefined;
     expect(html(createElement(StepFeel, { ctx: c }))).toContain("Mở Cài đặt › Giao diện");
   });
@@ -106,6 +163,29 @@ describe("vẽ từng bước", () => {
     expect(out).toContain("Ctrl");
   });
 
+  it("bước 2: có 'Chọn tất cả' và tóm tắt 'Sẽ hiện các tab' theo lựa chọn (mặc định 4 nút phổ quát)", () => {
+    const none = html(createElement(StepRole, { ctx: ctxFor([{ type: "next" }]) }));
+    expect(none).toContain("Sẽ hiện các tab");
+    for (const tab of ["Trợ lý", "Hẹn giờ", "Ghi chú", "Hệ thống"]) expect(none).toContain(`<li class="ob-tab">${tab}</li>`);
+    expect(none).toContain("Chưa chọn nhóm nào: giữ bộ mặc định phổ quát");
+    const some = html(createElement(StepRole, { ctx: ctxFor([{ type: "next" }, { type: "setPresets", ids: ["office", "student"] }]) }));
+    expect(some).toContain("Thêm theo lựa chọn: Lịch, Học tập");
+    expect(html(createElement(StepRole, { ctx: ctxFor([{ type: "next" }, { type: "setPresets", ids: ["coder"] }]) }))).toContain("không cần thêm nút nào");
+    const en = html(createElement(StepRole, { ctx: ctxFor([{ type: "next" }, { type: "setPresets", ids: ["office"] }], "en") }));
+    expect(en).toContain("Tabs that will show");
+    expect(en).toContain("Added by your choice: Calendar");
+  });
+
+  it("bước 6: tổng kết có tab, nhóm, kết nối, ngôn ngữ và phím tắt thật; phím chưa đặt ghi rõ", () => {
+    const out = html(createElement(StepDone, { ctx: ctxFor([{ type: "setPresets", ids: ["coder"] }]) }));
+    expect(out).toContain("Tab trên island");
+    expect(out).toContain("Lập trình");
+    expect(out).toContain("Phím tắt chính");
+    expect(out).toContain("Ctrl");
+    expect(out).toContain("chưa đặt");
+    expect(out).toContain("Cài đặt › Giới thiệu");
+  });
+
   it("bước 1: có nút chọn ngôn ngữ và dòng đoán theo Windows", () => {
     const out = html(createElement(StepWelcome, { ctx: ctxFor() }));
     expect(out).toContain("Tiếng Việt");
@@ -116,7 +196,11 @@ describe("vẽ từng bước", () => {
   it("mọi bước vẽ được ở cả vi và en mà không ném lỗi", () => {
     for (const lang of ["vi", "en"] as const) {
       const ctx = ctxFor([], lang);
-      for (const C of [StepWelcome, StepRole, StepConnect, StepFeel, StepTry]) expect(() => html(createElement(C, { ctx }))).not.toThrow();
+      for (const C of [StepWelcome, StepRole, StepFeel, StepTry, StepDone]) expect(() => html(createElement(C, { ctx }))).not.toThrow();
+    }
+    for (const lang of ["vi", "en"] as const) {
+      const ctx = ctxFor([], lang);
+      expect(() => html(createElement(StepConnectView, { ctx, sys: sysFor(FULL_ENV, ctx) }))).not.toThrow();
     }
     expect(replay([{ type: "next" }]).step).toBe(1);
   });

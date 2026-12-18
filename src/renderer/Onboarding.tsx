@@ -7,6 +7,7 @@ import { canBack, canSkip, finishPatch, initialState, isFirst, isLast, needsPres
 import { createOnbApi, type OnbApi } from "./onboarding/onbApi";
 import { CallStatus, STEP_NAME_KEY } from "./onboarding/parts";
 import { StepConnect } from "./onboarding/StepConnect";
+import { StepDone } from "./onboarding/StepDone";
 import { StepFeel } from "./onboarding/StepFeel";
 import { StepRole } from "./onboarding/StepRole";
 import { StepTry } from "./onboarding/StepTry";
@@ -16,18 +17,18 @@ import "./onboarding/onboarding.css";
 
 /** Phần dữ liệu của Cài đặt mà onboarding dùng (tương thích kiểu `Data` trong Settings.tsx). */
 interface D {
-  settings: { language: "vi" | "en"; hotkey: string; autostart?: boolean; modules: Record<string, boolean>; features?: Record<string, Record<string, unknown> | undefined> };
+  settings: { language: "vi" | "en"; hotkey: string; launcherHotkey?: string; assistantHotkey?: string; voiceHotkey?: string; autostart?: boolean; modules: Record<string, boolean>; features?: Record<string, Record<string, unknown> | undefined> };
   hooks: { installed: boolean; error?: string };
 }
 
-const TITLE_KEY: readonly OnbKey[] = ["wTitle", "rTitle", "cTitle", "fTitle", "tTitle"];
+const TITLE_KEY: readonly OnbKey[] = ["wTitle", "rTitle", "cTitle", "fTitle", "tTitle", "dTitle"];
 
 function readView(d: D): OnbSettingsView {
   const s = d.settings;
   const nf = (s.features?.notifications ?? {}) as { mirrorWindows?: boolean };
   const raw = (s.features?.ui ?? {}) as Partial<UiSettings>;
   const ui: UiSettings = { ...DEFAULT_UI_SETTINGS, ...raw, hotzone: { ...DEFAULT_UI_SETTINGS.hotzone, ...(raw.hotzone ?? {}) } };
-  return { language: s.language, hotkey: s.hotkey ?? "", notifOn: s.modules.notifications === true && nf.mirrorWindows === true, claudeHookInstalled: d.hooks.installed, ui, autostart: s.autostart !== false };
+  return { language: s.language, hotkey: s.hotkey ?? "", notifOn: s.modules.notifications === true && nf.mirrorWindows === true, claudeHookInstalled: d.hooks.installed, ui, autostart: s.autostart !== false, modules: s.modules, hotkeys: { launcher: s.launcherHotkey ?? "", assistant: s.assistantHotkey ?? "", voice: s.voiceHotkey ?? "" } };
 }
 
 function initFrom(view: OnbSettingsView): OnbInit {
@@ -43,7 +44,7 @@ function initFrom(view: OnbSettingsView): OnbInit {
 const prefersLight = () => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-color-scheme: light)").matches;
 
 /**
- * Onboarding lần đầu (Prompt 16.2): năm bước, xong dưới 3 phút. Mô hình bước thuần ở onboarding/model.ts;
+ * Onboarding lần đầu (Prompt 16.2): sáu bước, xong dưới 3 phút. Mô hình bước thuần ở onboarding/model.ts;
  * file này chỉ là khung: tiến độ, điều hướng, focus + thông báo bước mới, thoát/hoàn tất.
  * `done` = nơi nhúng ghi `onboarded:true` rồi đóng màn này (Settings.tsx); `api` cho phép thay bằng bản giả khi thử.
  */
@@ -55,7 +56,10 @@ export function Onboarding({ d, reload, done, openSettings, api: apiProp }: { d:
   const t = useCallback((key: OnbKey, vars?: Record<string, string | number>) => tr(lang, key, vars), [lang]);
 
   const save = useCallback(async (patch: Record<string, unknown>) => { try { await api.setSettings(patch); } finally { reload(); } }, [api, reload]);
-  const ctx: StepCtx = { lang, t, state, dispatch, api, view, save, reload, openSettings };
+  // "Mở Cài đặt › …" từ một thẻ: thoát hướng dẫn (ghi onboarded:true) rồi mới chuyển trang, nên ghi nhớ trang đích cho tới khi `done` xong.
+  const leaveTo = useRef<string | null>(null);
+  const openPage = useCallback((page: string) => { leaveTo.current = page; dispatch({ type: "exit" }); }, []);
+  const ctx: StepCtx = { lang, t, state, dispatch, api, view, save, reload, ...(openSettings ? { openSettings: openPage } : {}) };
 
   const id: OnbStepId = stepId(state);
   const prog = progress(state);
@@ -83,7 +87,7 @@ export function Onboarding({ d, reload, done, openSettings, api: apiProp }: { d:
   }, [state, id, apply]);
 
   // Xong hoặc thoát: ghi `onboarded:true` rồi đóng. Lỗi thì giữ màn, cho thử lại.
-  const finishCall = useCall(async () => { await api.setSettings({ ...finishPatch(state) }); await done(); }, { fallback: t("finishErr") });
+  const finishCall = useCall(async () => { await api.setSettings({ ...finishPatch(state) }); await done(); const page = leaveTo.current; leaveTo.current = null; if (page) openSettings?.(page); }, { fallback: t("finishErr") });
   const { run: runFinish } = finishCall;
   useEffect(() => { if (state.outcome) void runFinish(); }, [state.outcome, runFinish]);
 
@@ -95,7 +99,7 @@ export function Onboarding({ d, reload, done, openSettings, api: apiProp }: { d:
 
   const scheme = state.feel.scheme === "system" ? (prefersLight() ? "light" : "dark") : state.feel.scheme;
   const finishing = state.outcome !== null;
-  const body = [<StepWelcome key="w" ctx={ctx} />, <StepRole key="r" ctx={ctx} />, <StepConnect key="c" ctx={ctx} />, <StepFeel key="f" ctx={ctx} />, <StepTry key="t" ctx={ctx} />][state.step];
+  const body = [<StepWelcome key="w" ctx={ctx} />, <StepRole key="r" ctx={ctx} />, <StepConnect key="c" ctx={ctx} />, <StepFeel key="f" ctx={ctx} />, <StepTry key="t" ctx={ctx} />, <StepDone key="d" ctx={ctx} />][state.step];
   const stepLabel = (i: number) => t(STEP_NAME_KEY[i] ?? "stepWelcome");
 
   return (

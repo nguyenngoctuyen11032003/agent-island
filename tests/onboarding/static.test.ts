@@ -9,7 +9,8 @@ const read = (f: string) => readFileSync(join(DIR, f), "utf8");
 const tsx = files.filter((f) => f.endsWith(".tsx"));
 const css = read("onboarding.css").replace(/\/\*[\s\S]*?\*\//g, "");
 const shell = readFileSync("src/renderer/Onboarding.tsx", "utf8");
-const sources = [...tsx.map((f) => [f, read(f)] as const), ["Onboarding.tsx", shell] as const];
+const ts = files.filter((f) => f.endsWith(".ts") && f !== "i18n.ts");
+const sources = [...tsx.map((f) => [f, read(f)] as const), ...ts.map((f) => [f, read(f)] as const), ["Onboarding.tsx", shell] as const];
 const placeholders = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]!).sort();
 
 describe("chuỗi vi + en", () => {
@@ -24,7 +25,7 @@ describe("chuỗi vi + en", () => {
   });
   it("bản vi dùng tiếng Việt có dấu, bản en không lẫn dấu tiếng Việt (trừ tên ngôn ngữ)", () => {
     const diacritic = /[ăâđêôơưáàảãạấầẩẫậắằẳẵặéèẻẽẹếềểễệíìỉĩịóòỏõọốồổỗộớờởỡợúùủũụứừửữựýỳỷỹỵ]/i;
-    for (const [k, v] of Object.entries(vi)) if ((v.match(/[A-Za-zÀ-ỹ]{2,}/g)?.length ?? 0) >= 4 && !["langVi", "langEn", "soonGoogle", "soonMicrosoft", "soonTelegram", "kTitle", "xTitle"].includes(k)) expect(diacritic.test(v), `vi.${k}`).toBe(true);
+    for (const [k, v] of Object.entries(vi)) if ((v.match(/[A-Za-zÀ-ỹ]{2,}/g)?.length ?? 0) >= 4 && !["langVi", "langEn", "kTitle", "xTitle"].includes(k)) expect(diacritic.test(v), `vi.${k}`).toBe(true);
     for (const [k, v] of Object.entries(en)) if (!["langVi"].includes(k)) expect(diacritic.test(v), `en.${k}`).toBe(false);
   });
   it("không emoji / ký tự đặc biệt làm icon trong chuỗi", () => {

@@ -94,4 +94,4 @@ export function ChoiceGroup<V extends string | number>({ label, value, options, 
   );
 }
 
-export const STEP_NAME_KEY: readonly OnbKey[] = ["stepWelcome", "stepRole", "stepConnect", "stepFeel", "stepTry"];
+export const STEP_NAME_KEY: readonly OnbKey[] = ["stepWelcome", "stepRole", "stepConnect", "stepFeel", "stepTry", "stepDone"];

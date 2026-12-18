@@ -1,21 +1,22 @@
 /**
  * Mô hình bước của onboarding (Prompt 16.2): máy trạng thái THUẦN, không React, không IPC.
  * Giao diện chỉ gửi hành động vào `reduce` rồi vẽ lại theo trạng thái; việc gọi IPC nằm ở onbApi.ts.
- * Năm bước: chào + ngôn ngữ · bạn làm gì · kết nối · vị trí và độ nhạy · thử trực tiếp.
+ * Sáu bước: chào + ngôn ngữ · bạn làm gì · kết nối nhanh · vị trí và độ nhạy · thử trực tiếp · tổng kết.
  */
 import { langFromLocales } from "../../core/lang";
 import { PRESET_IDS, DEFAULT_UI_SETTINGS, type PresetId, type Scheme } from "../../core/m7-types";
 
 export type Lang = "vi" | "en";
 
-export const ONB_STEPS = ["welcome", "role", "connect", "feel", "try"] as const;
+export const ONB_STEPS = ["welcome", "role", "connect", "feel", "try", "done"] as const;
 export type OnbStepId = (typeof ONB_STEPS)[number];
 export const STEP_COUNT = ONB_STEPS.length;
 
 /** Bước nào bỏ qua được (nút "Bỏ qua"). Bước chào không có gì để bỏ qua: chỉ "Tiếp tục". */
-export const SKIPPABLE: Readonly<Record<OnbStepId, boolean>> = { welcome: false, role: true, connect: true, feel: true, try: true };
+export const SKIPPABLE: Readonly<Record<OnbStepId, boolean>> = { welcome: false, role: true, connect: true, feel: true, try: true, done: false };
 
-export const CONNECT_IDS = ["notif", "claude", "codex"] as const;
+/** Thứ tự hiện trên thẻ "Kết nối nhanh". Mục nào dùng được trên máy này do connectItems.ts quyết định. */
+export const CONNECT_IDS = ["autostart", "claude", "codex", "notif", "mic", "calendar", "inbox"] as const;
 export type ConnectId = (typeof CONNECT_IDS)[number];
 /** unset = chưa đụng tới · on = đã bật/cài · skipped = người dùng chọn "Để sau". */
 export type ConnectState = "unset" | "on" | "skipped";
@@ -31,7 +32,7 @@ export const SCHEME_CHOICES: readonly Scheme[] = ["system", "dark", "light"];
 export interface FeelState { delayMs: DelayChoice; sound: boolean; scheme: Scheme }
 
 export interface OnbState {
-  /** Chỉ số bước hiện tại (0..4). */
+  /** Chỉ số bước hiện tại (0..5). */
   step: number;
   /** Bước xa nhất đã tới: chỉ cho nhảy lại tới đó (không nhảy tắt về phía trước). */
   furthest: number;
@@ -56,6 +57,7 @@ export type OnbAction =
   | { type: "finish" }
   | { type: "setLang"; lang: Lang }
   | { type: "togglePreset"; id: PresetId }
+  | { type: "setPresets"; ids: readonly PresetId[] }
   | { type: "presetsApplied" }
   | { type: "setConnect"; id: ConnectId; value: ConnectState }
   | { type: "setFeel"; patch: Partial<FeelState> }
@@ -83,7 +85,7 @@ export function initialState(init: OnbInit = {}): OnbState {
     lang: init.lang ?? "vi",
     presets: [],
     appliedKey: "",
-    connect: { notif: "unset", claude: "unset", codex: "unset", ...init.connect },
+    connect: { autostart: "unset", claude: "unset", codex: "unset", notif: "unset", mic: "unset", calendar: "unset", inbox: "unset", ...init.connect },
     feel: { delayMs: nearestDelay(init.delayMs ?? DEFAULT_UI_SETTINGS.hotzone.delayMs), sound: init.sound ?? DEFAULT_UI_SETTINGS.urgentSound, scheme: init.scheme ?? DEFAULT_UI_SETTINGS.scheme },
     tried: { notification: false, meeting: false, music: false },
     skipped: [],
@@ -157,6 +159,10 @@ export function reduce(s: OnbState, a: OnbAction): OnbState {
       const presets = s.presets.includes(a.id) ? s.presets.filter((p) => p !== a.id) : PRESET_IDS.filter((p) => p === a.id || s.presets.includes(p));
       return { ...s, presets };
     }
+    case "setPresets": {
+      const presets = PRESET_IDS.filter((p) => a.ids.includes(p));
+      return presetKey(presets) === presetKey(s.presets) ? s : { ...s, presets };
+    }
     case "presetsApplied": return { ...s, appliedKey: presetKey(s.presets) };
     case "setConnect": return s.connect[a.id] === a.value ? s : { ...s, connect: { ...s.connect, [a.id]: a.value } };
     case "setFeel": {
@@ -174,24 +180,25 @@ export function replay(actions: readonly OnbAction[], init?: OnbInit): OnbState 
 
 // ---------------------------------------------------------------- Đo "đường tối thiểu"
 
-/** Chuỗi hành động ít nhất để xong: chọn một nhóm rồi bấm Tiếp tục ở mọi bước (6 thao tác). */
+/** Chuỗi hành động ít nhất để xong: chọn một nhóm rồi bấm Tiếp tục ở mọi bước (7 thao tác). */
 export const MINIMAL_PATH: readonly OnbAction[] = [
   { type: "next" }, // chào → bạn làm gì
   { type: "togglePreset", id: "coder" },
   { type: "next" }, // → kết nối
   { type: "next" }, // → vị trí và độ nhạy
   { type: "next" }, // → thử trực tiếp
+  { type: "next" }, // → tổng kết
   { type: "finish" },
 ];
-/** Đường rút gọn hơn nữa: bỏ qua mọi thứ (không chọn nhóm) = 5 thao tác. */
-export const SKIP_ALL_PATH: readonly OnbAction[] = [{ type: "next" }, { type: "skip" }, { type: "skip" }, { type: "skip" }, { type: "skip" }];
+/** Đường rút gọn hơn nữa: bỏ qua mọi thứ (không chọn nhóm), tới tổng kết rồi bấm Bắt đầu = 6 thao tác. */
+export const SKIP_ALL_PATH: readonly OnbAction[] = [{ type: "next" }, { type: "skip" }, { type: "skip" }, { type: "skip" }, { type: "skip" }, { type: "finish" }];
 
 /**
  * Ước lượng thời gian (giây) theo MÔ HÌNH, không phải đo người thật: mỗi thao tác tốn CLICK_S, mỗi bước đã tới tốn
  * thời gian đọc READ_S[bước]. Dùng để chứng minh khả năng "dưới 3 phút" (180 s) cho đường tối thiểu và đường điển hình.
  */
 export const CLICK_S = 3;
-export const READ_S: Readonly<Record<OnbStepId, number>> = { welcome: 8, role: 15, connect: 30, feel: 15, try: 30 };
+export const READ_S: Readonly<Record<OnbStepId, number>> = { welcome: 8, role: 15, connect: 30, feel: 15, try: 30, done: 10 };
 export const TARGET_S = 180;
 export function estimateSeconds(actions: readonly OnbAction[], init?: OnbInit): number {
   const end = replay(actions, init);

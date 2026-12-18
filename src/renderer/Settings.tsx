@@ -222,7 +222,7 @@ export function Settings() {
   });
   const working = vi ? "Đang chạy…" : "Working…";
   const pctOf = (p?: { step: string; pct: number }) => Math.round(p?.pct ?? 0);
-  if (welcome) return <Onboarding d={d} reload={load} done={async () => { await set({ onboarded: true }); location.hash = ""; setWelcome(false); }} />;
+  if (welcome) return <Onboarding d={d} reload={load} done={async () => { await set({ onboarded: true }); location.hash = ""; setWelcome(false); }} openSettings={(p) => { if (NAV.some((n) => n.id === p)) { setQuery(""); setPage(p as Page); } }} />;
 
   // ---- đặt lại, xuất/nhập cấu hình (lớp cfgApi; không đường dẫn tùy ý lên main) ----
   const cfgOn = cfgApi.available();

@@ -47,6 +47,8 @@ nsis:
   oneClick: false
   perMachine: false
   allowToChangeInstallationDirectory: true
+  # Trang kết thúc có ô "Chạy Agent Island" (mặc định tích): lần chạy đầu mở ngay hướng dẫn làm quen (src/main/index.ts, !onboarded).
+  runAfterFinish: true
   # Trình cài/gỡ tùy biến (Agent G): dọn hook khi gỡ, xoá tự khởi động.
   include: packaging/installer.nsh
   artifactName: Agent-Island-Setup-${version}.exe

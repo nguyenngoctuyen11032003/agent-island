@@ -13,7 +13,7 @@ const SCHEME_KEY: Record<Scheme, OnbKey> = { system: "scSystem", dark: "scDark",
 /**
  * Bước 4: vị trí và độ nhạy. Mỗi lựa chọn áp NGAY (không chờ Tiếp tục) vào mảnh cài đặt `ui`:
  * độ trễ rê chuột (ui.hotzone.delayMs), âm thanh (ui.urgentSound, mặc định tắt), sáng/tối (ui.scheme).
- * Vị trí island: chưa có thành phần PlacementSettings nên chỉ liên kết sang Cài đặt.
+ * Vị trí island: chưa có thành phần PlacementSettings nên chỉ liên kết sang Cài đặt. "Khởi động cùng Windows" nằm ở bước Kết nối nhanh (một chỗ duy nhất).
  */
 export function StepFeel({ ctx }: { ctx: StepCtx }) {
   const { t, state, dispatch, view } = ctx;
@@ -53,13 +53,6 @@ export function StepFeel({ ctx }: { ctx: StepCtx }) {
         <p className="ob-note">{t("delayHint")}</p>
         <ChoiceGroup<DelayChoice> label={t("delayGroup")} value={state.feel.delayMs} onChange={(v) => change({ delayMs: v })}
           options={DELAY_CHOICES.map((d) => ({ value: d, label: t(DELAY_KEY[d]) }))} />
-      </Card>
-
-      <Card as="section" className="ob-card" aria-label={t("autoTitle")}>
-        <div className="ob-row">
-          <div className="ob-row-text"><h3 className="ob-h3">{t("autoTitle")}</h3><p className="ob-note">{t("autoHint")}</p></div>
-          <Toggle checked={view.autostart !== false} label={t("autoLabel")} onChange={(v) => { void ctx.save({ autostart: v }).catch((e) => setErr(errorText(e, t("fSaveErr")))); }} />
-        </div>
       </Card>
 
       <Card as="section" className="ob-card" aria-label={t("soundTitle")}>

@@ -306,8 +306,12 @@ async function boot() {
   });
   for (const [id, st] of Object.entries(ctx.featureStatus)) if (!st.ok) console.error(`Feature ${id} không đăng ký được IPC: ${st.error}`);
   // Lần đầu chạy: mở hướng dẫn làm quen (chạy lại được ở Cài đặt › Nâng cao).
-  if (!ctx.settings.onboarded || process.env.AGENT_ISLAND_WELCOME) openSettings("#welcome");
-  else if (process.env.AGENT_ISLAND_SETTINGS) openSettings(process.env.AGENT_ISLAND_SETTINGS.startsWith("#") ? process.env.AGENT_ISLAND_SETTINGS : "");
+  if (!ctx.settings.onboarded || process.env.AGENT_ISLAND_WELCOME) {
+    openSettings("#welcome");
+    // Lần đầu: đóng cửa sổ bằng nút X cũng tính là "đã xem" (giống nút Thoát), không bắt người dùng xem lại ở mỗi lần mở máy; xem lại ở Cài đặt › Giới thiệu.
+    const first = ctx.settingsWin;
+    if (!ctx.settings.onboarded) first?.once("closed", () => { if (!ctx.settings.onboarded) { ctx.settings = { ...ctx.settings, onboarded: true }; saveSettings(ctx.settings); pushState(); } });
+  } else if (process.env.AGENT_ISLAND_SETTINGS) openSettings(process.env.AGENT_ISLAND_SETTINGS.startsWith("#") ? process.env.AGENT_ISLAND_SETTINGS : "");
   mark("boot-done");
   startPerfReport(); // chỉ chạy khi có AGENT_ISLAND_PERF_OUT (npm run perf)
 }
