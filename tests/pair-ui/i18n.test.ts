@@ -20,7 +20,7 @@ describe("i18n phone", () => {
       ...["tls", "disabled", "need_perm", "need_iface", "iface_missing"].map((b) => `pairBlock_${b}`),
       ...["empty", "long", "dup", "chars", "failed"].map((r) => `nameErr_${r}`),
       "t_never", "t_now", "t_min", "t_hour", "t_day",
-      "errStart", "errCancel", "errRename", "errRevoke", "errRevokeAll", "errIface", "errLogClear", "errSettings", "errRefresh",
+      "errStart", "errCancel", "errRename", "errRevoke", "errRevokeAll", "errRevokeSave", "errIface", "errLogClear", "errSettings", "errRefresh",
     ];
     for (const lang of ["vi", "en"] as const) for (const k of need) expect(trMaybe(lang, k), `${lang}.${k}`).not.toBeNull();
   });

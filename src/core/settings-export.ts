@@ -141,10 +141,10 @@ export const TOP_EXPORT: Readonly<Record<string, Check>> = {
  */
 export const TOP_FORBIDDEN: readonly string[] = [
   "port", "approveFromIsland", "notesDir", "hiddenProjects", "projectNames", "voiceMic", "dndUntil", "systemAlertSnoozeUntil",
-  "onboarded", "hotkeysReset1", "hotkeysDefaults2", "features", "modules",
+  "onboarded", "hotkeysReset1", "hotkeysDefaults2", "schemaVersion", "features", "modules",
 ];
 /** Khóa cấp gốc không bao giờ bị đặt lại (đường dẫn, dữ liệu người dùng, cờ trạng thái máy). */
-export const PROTECTED_TOP: readonly string[] = ["port", "notesDir", "hiddenProjects", "projectNames", "dndUntil", "systemAlertSnoozeUntil", "onboarded", "hotkeysReset1", "hotkeysDefaults2", "features", "modules"];
+export const PROTECTED_TOP: readonly string[] = ["port", "notesDir", "hiddenProjects", "projectNames", "dndUntil", "systemAlertSnoozeUntil", "onboarded", "hotkeysReset1", "hotkeysDefaults2", "schemaVersion", "features", "modules"];
 
 // ---------------------------------------------------------------- Trường trong `features.<ns>`
 

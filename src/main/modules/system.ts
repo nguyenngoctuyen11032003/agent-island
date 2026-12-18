@@ -2,8 +2,10 @@ import { cpus, freemem, totalmem } from "node:os";
 import { statfsSync } from "node:fs";
 import { app, powerMonitor } from "electron";
 import type { MainModule, ModuleContext, ModuleHost } from "./host";
+import { ctx as appCtx } from "../app/context";
 import { runPs, writeScript } from "./ps";
 import { isPowerSaving, isSystemPaused, onSystemPause } from "../power";
+import { alertReasons, culpritText, systemPermissionNote } from "../../core/system-alert-text";
 import { batteryIntervalMs, systemTickMs } from "../../core/poll-pace";
 
 /**
@@ -52,6 +54,8 @@ export interface SystemState {
   /** Quá tải kéo dài (đã lọc nhiễu): dùng để hiện thẻ cảnh báo, không nhấp nháy theo đỉnh tức thời. */
   hot: boolean;
 }
+
+const langNow = (): "vi" | "en" => (appCtx.settings?.language === "en" ? "en" : "vi");
 
 export function createSystem(host: ModuleHost, getAgentPids: () => number[]): MainModule {
   let timer: NodeJS.Timeout | undefined;
@@ -102,7 +106,7 @@ export function createSystem(host: ModuleHost, getAgentPids: () => number[]): Ma
 
   return {
     id: "system",
-    requiredPermissions: ["Không cần quyền admin. Nhiệt độ cảm biến: không đọc (cần driver/quyền admin)"],
+    get requiredPermissions() { return [systemPermissionNote(langNow())]; },
     start(ctx: ModuleContext) {
       if (process.platform === "win32") { topScript = writeScript("top.ps1", TOP); battScript = writeScript("battery.ps1", BATT); }
       let battery: SystemState["battery"];
@@ -141,18 +145,15 @@ export function createSystem(host: ModuleHost, getAgentPids: () => number[]): Ma
         const snoozed = now < s.systemAlertSnoozeUntil;
         state.hot = (!!cpuHighSince && now - cpuHighSince >= 30_000) || ramPct >= s.ramThreshold || (!!battery && !battery.charging && battery.pct < 15);
         ctx.setData(state);
-        const reasons: string[] = [];
-        if (cpuHighSince && now - cpuHighSince >= 30_000) reasons.push(`CPU ${cpu}% liên tục 30 giây`);
-        if (ramPct >= s.ramThreshold) reasons.push(`RAM ${ramPct}%`);
-        if (battery && !battery.charging && battery.pct < 15) reasons.push(`Pin ${battery.pct}%`);
-        if (["serious", "critical"].includes(thermal)) reasons.push(`Áp lực nhiệt: ${thermal}`);
+        const lang: "vi" | "en" = s.language === "en" ? "en" : "vi";
+        const reasons = alertReasons({ cpu, cpuSustained: !!cpuHighSince && now - cpuHighSince >= 30_000, ramPct, ramThreshold: s.ramThreshold, battery, thermal }, lang);
         if (reasons.length && !snoozed && now - lastAlert > 600_000) {
           lastAlert = now;
           const top = await refreshTop();
           state = { ...state, top };
           ctx.setData(state);
           const t = top[0];
-          const culprit = t ? `${t.name} ${t.cpu}% CPU${t.agent ? " (thuộc phiên Claude)" : ""}` : undefined;
+          const culprit = t ? culpritText(t, lang) : undefined;
           ctx.emit({ key: "alert", priority: 4, persistent: false, expiresAt: now + 20_000, summary: { icon: "warn", text: reasons.join(" · "), sub: culprit, tone: "danger" }, data: { reasons, top } });
           // "done": tôn trọng DND ("waiting" luôn kêu kể cả khi DND).
           ctx.chime("done");

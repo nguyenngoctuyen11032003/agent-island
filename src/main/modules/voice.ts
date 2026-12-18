@@ -1,3 +1,4 @@
+import { fetchJsonOk } from "../../core/net-timeout";
 import { downloadName, type Lang } from "../../core/labels";
 import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -184,7 +185,8 @@ export function createVoice(emit: (ev: unknown) => void) {
 
   async function installZip(re: RegExp, dir: string, label: string) {
     progress = { step: `Tìm bản ${label}`, pct: 0 }; push();
-    const rel = (await (await fetch("https://api.github.com/repos/ggml-org/whisper.cpp/releases?per_page=10", { headers: { "user-agent": "agent-island", accept: "application/vnd.github+json" } })).json()) as Array<{ assets: Array<{ name: string; browser_download_url: string; digest?: string }> }>;
+    const rel = await fetchJsonOk<Array<{ assets: Array<{ name: string; browser_download_url: string; digest?: string }> }>>("https://api.github.com/repos/ggml-org/whisper.cpp/releases?per_page=10", { headers: { "user-agent": "agent-island", accept: "application/vnd.github+json" } }, 20_000);
+    if (!Array.isArray(rel)) throw new Error("GitHub trả dữ liệu bản phát hành không hợp lệ");
     const asset = rel.flatMap((r) => r.assets ?? []).find((a) => re.test(a.name));
     if (!asset) throw new Error(`Không thấy bản ${label} trong các bản phát hành gần đây`);
     const want = asset.digest?.replace(/^sha256:/, "");
@@ -204,7 +206,7 @@ export function createVoice(emit: (ev: unknown) => void) {
 
   async function installHf(url: string, file: string, label: string) {
     progress = { step: `Lấy mã kiểm tra ${label}`, pct: 0 }; push();
-    const head = await fetch(url, { method: "HEAD", redirect: "manual", headers: { "user-agent": "agent-island" } });
+    const head = await fetch(url, { method: "HEAD", redirect: "manual", signal: AbortSignal.timeout(20_000), headers: { "user-agent": "agent-island" } });
     const want = (head.headers.get("x-linked-etag") ?? "").replace(/"/g, "");
     if (!/^[0-9a-f]{64}$/.test(want)) throw new Error(`Hugging Face không cung cấp SHA-256 cho ${label}; dừng để an toàn`);
     const dest = join(VOICE_DIR, file), part = dest + ".part";
