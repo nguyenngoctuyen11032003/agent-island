@@ -5,6 +5,12 @@ directories:
 files:
   - dist/**
   - package.json
+  - "!**/*.map"
+  - "!**/*.d.ts"
+# Chỉ giữ locale Chromium cho 2 ngôn ngữ giao diện (vi, en): bỏ ~40 MB tệp .pak thừa.
+electronLanguages:
+  - vi
+  - en-US
 extraResources:
   - from: hook
     to: hook
