@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'" />
+<title>CU-TARGET</title>
+<style>
+  * { box-sizing: border-box; font-family: "Segoe UI", sans-serif; }
+  body { margin: 0; padding: 12px; background: #fff; color: #111; font-size: 14px; user-select: none; }
+  h1 { margin: 0 0 8px; font-size: 15px; }
+  .row { display: flex; gap: 8px; margin-bottom: 8px; align-items: center; }
+  button { padding: 8px 14px; font-size: 14px; }
+  #zone, #dbl, #ctx { border: 2px solid #345; height: 46px; padding: 4px; flex: 1; text-align: center; line-height: 36px; }
+  #inp, #pw { user-select: text; } #inp { width: 100%; font-size: 16px; padding: 6px; user-select: text; }
+  #ta { width: 100%; height: 56px; font-size: 14px; user-select: text; }
+  #scroller { height: 110px; overflow: auto; border: 2px solid #345; user-select: none; }
+  #scroller div { height: 24px; padding: 2px 6px; }
+  #pad { position: relative; height: 130px; border: 2px dashed #345; margin-top: 8px; }
+  #knob { position: absolute; left: 10px; top: 40px; width: 46px; height: 46px; background: #c33; color: #fff; text-align: center; line-height: 46px; border-radius: 6px; cursor: grab; }
+  #out { font: 12px Consolas, monospace; white-space: pre-wrap; margin-top: 6px; user-select: text; }
+</style>
+</head>
+<body>
+<h1>Cửa sổ đích kiểm thử điều khiển máy</h1>
+<div class="row"><button id="btnA">Nút A</button><button id="btnB">Nút B</button><span id="cnt">A=0 B=0</span></div>
+<div class="row"><div id="dbl">nhấp đúp</div><div id="ctx">nhấp phải</div></div>
+<div class="row"><input id="inp" aria-label="Ô nhập" placeholder="gõ vào đây" autocomplete="off" /></div>
+<div class="row"><input id="pw" type="password" aria-label="Mật khẩu" placeholder="mật khẩu" style="width:100%;font-size:16px;padding:6px" /></div>
+<div class="row"><textarea id="ta" aria-label="Vùng văn bản"></textarea></div>
+<div id="scroller"></div>
+<div id="pad"><div id="knob">kéo</div></div>
+<div id="out"></div>
+<script>
+  const ev = (window.__ev = []);
+  const push = (t, e, extra) => ev.push({ t, x: e.clientX, y: e.clientY, sx: e.screenX, sy: e.screenY, b: e.button, trusted: e.isTrusted, at: Date.now(), ...extra });
+  const $ = (id) => document.getElementById(id);
+  let a = 0, b = 0;
+  $("btnA").addEventListener("click", (e) => { a++; $("cnt").textContent = `A=${a} B=${b}`; push("clickA", e); });
+  $("btnB").addEventListener("click", (e) => { b++; $("cnt").textContent = `A=${a} B=${b}`; push("clickB", e); });
+  $("dbl").addEventListener("dblclick", (e) => { $("dbl").textContent = "đã nhấp đúp"; push("dbl", e); });
+  $("ctx").addEventListener("contextmenu", (e) => { e.preventDefault(); $("ctx").textContent = "đã nhấp phải"; push("ctx", e); });
+  window.addEventListener("keydown", (e) => ev.push({ t: "key", key: e.key, ctrl: e.ctrlKey, shift: e.shiftKey, alt: e.altKey, at: Date.now() }));
+  const sc = $("scroller");
+  for (let i = 1; i <= 60; i++) { const d = document.createElement("div"); d.textContent = "Dòng " + i; sc.appendChild(d); }
+  sc.addEventListener("scroll", () => { window.__scrollTop = sc.scrollTop; });
+  const knob = $("knob"), pad = $("pad");
+  let drag = null;
+  knob.addEventListener("mousedown", (e) => { drag = { dx: e.clientX - knob.offsetLeft - pad.getBoundingClientRect().left, dy: e.clientY - knob.offsetTop - pad.getBoundingClientRect().top }; push("down", e); e.preventDefault(); });
+  window.addEventListener("mousemove", (e) => { if (!drag) return; const r = pad.getBoundingClientRect(); knob.style.left = Math.max(0, Math.min(r.width - 52, e.clientX - r.left - drag.dx)) + "px"; knob.style.top = Math.max(0, Math.min(r.height - 52, e.clientY - r.top - drag.dy)) + "px"; });
+  window.addEventListener("mouseup", (e) => { if (drag) { push("up", e, { left: knob.offsetLeft, top: knob.offsetTop }); drag = null; } });
+  const rect = (id) => { const r = $(id).getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; };
+  window.__state = () => ({
+    a, b, dbl: $("dbl").textContent, ctx: $("ctx").textContent, inp: $("inp").value, pw: $("pw").value, ta: $("ta").value, scrollTop: sc.scrollTop,
+    knob: { left: knob.offsetLeft, top: knob.offsetTop }, focused: document.activeElement && document.activeElement.id, hasFocus: document.hasFocus(),
+    dpr: devicePixelRatio, win: { sx: window.screenX, sy: window.screenY, iw: innerWidth, ih: innerHeight },
+    rects: { btnA: rect("btnA"), btnB: rect("btnB"), dbl: rect("dbl"), ctx: rect("ctx"), inp: rect("inp"), pw: rect("pw"), ta: rect("ta"), scroller: rect("scroller"), knob: rect("knob"), pad: rect("pad") },
+  });
+</script>
+</body>
+</html>
