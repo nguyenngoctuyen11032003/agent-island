@@ -230,3 +230,18 @@ export function buildDiagnostics(i: DiagInput): DiagBundle {
 
 /** Tên file gợi ý: không chứa giờ/phút để không lộ múi giờ chính xác; chỉ ngày. */
 export const diagFileName = (at: number): string => `agent-island-chan-doan-${new Date(at).toISOString().slice(0, 10)}.json`;
+
+// ---- hợp đồng kênh IPC (tiền tố `health:`) -----------------------------------------------------------------------------------
+
+/** Kênh invoke: snapshot · preview · export. Sự kiện main → renderer: `health:recovered` (DiagRecovery). */
+export const HEALTH_CHANNELS = ["health:snapshot", "health:preview", "health:export"] as const;
+export type HealthChannel = (typeof HEALTH_CHANNELS)[number];
+export const HEALTH_EVENTS = ["health:recovered"] as const;
+
+/** Tùy chọn người dùng chọn cho mỗi lần xem trước/xuất. */
+export interface DiagOptions { includeLogs: boolean; fps?: number }
+export const DEFAULT_DIAG_OPTIONS: DiagOptions = { includeLogs: true };
+
+export interface HealthPreview { ok: true; bytes: number; redaction: DiagBundle["redaction"]; truncated: boolean; /** Phần đầu của gói (đúng nội dung sẽ ghi), tối đa 16 KB. */ excerpt: string }
+export type HealthExportResult = { ok: true; path: string; bytes: number } | { ok: false; canceled: true } | { ok: false; error: "bad-arg" | "busy" | "write-failed" | "no-dialog" };
+export const PREVIEW_EXCERPT = 16 * 1024;
