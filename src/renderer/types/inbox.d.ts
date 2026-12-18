@@ -25,6 +25,8 @@ declare global {
         setSettings(patch: Partial<InboxSettings>): Promise<InboxSettings>;
         /** Tóm tắt "Bạn đã bỏ lỡ" đang chờ (null = không có). */
         digest(): Promise<InboxDigest | null>;
+        /** Đóng thẻ "Bạn đã bỏ lỡ" có ghi nhớ: lần hỏi `digest` kế không trả lại các tin đó. Trả số tin đã đánh dấu. */
+        dismissDigest(): Promise<number>;
         /** Mở tin (deepLink do main giữ) hoặc "fix:<sourceId>" = mở fixUri mà MAIN đang giữ cho nguồn đó. */
         open(id: string): Promise<boolean>;
       };

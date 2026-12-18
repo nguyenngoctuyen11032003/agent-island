@@ -131,10 +131,12 @@ export function InboxTab({ now, setToast, focusSignal }: IslandTabProps) {
   };
 
   const setF = (f: InboxFilter) => { setFilter(f); setSelKey(null); lastIndex.current = -1; list.current?.toTop(); };
-  const seeAll = () => { setQuery(""); setText(""); debounce.current.cancel(); setF("all"); data.dropDigest(); };
+  // Đóng thẻ "Bạn đã bỏ lỡ" CÓ ghi nhớ ở main (không thì lần hỏi 60 s sau thẻ lại hiện); lỗi IPC chỉ làm thẻ hiện lại, không phải lỗi người dùng.
+  const dismissDigest = () => { void inbox.dismissDigest().catch(() => undefined); data.dropDigest(); };
+  const seeAll = () => { setQuery(""); setText(""); debounce.current.cancel(); setF("all"); dismissDigest(); };
   const digestIds = data.digest?.groups.flatMap((g) => g.itemIds) ?? [];
-  const readAll = () => void inbox.markAll("read", digestIds).then((n) => { setToast(t("missedReadDone", { n })); data.dropDigest(); data.reload(); }, fail);
-  const snoozeDigest = () => void inbox.snooze(digestIds, Date.now() + HOUR).then((ok) => { setToast(t(ok ? "snoozedToast" : "actionFailed")); if (ok) data.dropDigest(); data.reload(); }, fail);
+  const readAll = () => { void inbox.dismissDigest().catch(() => undefined); void inbox.markAll("read", digestIds).then((n) => { setToast(t("missedReadDone", { n })); data.dropDigest(); data.reload(); }, fail); };
+  const snoozeDigest = () => { void inbox.dismissDigest().catch(() => undefined); void inbox.snooze(digestIds, Date.now() + HOUR).then((ok) => { setToast(t(ok ? "snoozedToast" : "actionFailed")); if (ok) data.dropDigest(); data.reload(); }, fail); };
   const openNotifySettings = () => void window.island.invoke("app:settings", "#notify").catch(() => setToast(t("actionFailed")));
   const wipe = () => inbox.wipe().then((ok) => { setToast(t(ok ? "wipeDone" : "actionFailed")); setSelKey(null); data.reload(); }, fail);
 
@@ -174,7 +176,7 @@ export function InboxTab({ now, setToast, focusSignal }: IslandTabProps) {
 
       <HealthStrip health={data.health} now={now} onToast={setToast} />
 
-      {data.digest && <MissedCard digest={data.digest} onSeeAll={seeAll} onReadAll={readAll} onSnooze={snoozeDigest} onDismiss={data.dropDigest} />}
+      {data.digest && <MissedCard digest={data.digest} onSeeAll={seeAll} onReadAll={readAll} onSnooze={snoozeDigest} onDismiss={dismissDigest} />}
 
       {data.status === "loading" ? <div className="inb-skel"><Skeleton rows={4} label={t("loading")} /></div>
         : data.status === "error" ? (
