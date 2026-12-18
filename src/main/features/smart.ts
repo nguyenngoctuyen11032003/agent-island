@@ -16,6 +16,7 @@ import { createCaptureKeys } from "../smart/capture-keys";
 import { listCaptureProcesses } from "../smart/process-list";
 import { createSmartService, parseSmartInput, type SmartDeps } from "../smart/service";
 import { captureGuardActive, onCaptureGuardChange } from "./controls";
+import { onOrbReport } from "./orb";
 
 /**
  * Feature "smart" (ux-smart-core): Island thông minh. Kênh (hợp đồng với ux-smart-ui, giữ ổn định):
@@ -27,6 +28,12 @@ import { captureGuardActive, onCaptureGuardChange } from "./controls";
  *    `level` (mức âm mic) KHÔNG đi qua main: Orb tự đọc tại renderer.
  *  - smart:status → { state, sources, recent, keys }: cho trang Cài đặt (đang ẩn vì ai, ứng dụng gần đây để thêm vào bảng ghi đè).
  */
+let lastSmart: SmartState | null = null;
+const smartListeners = new Set<() => void>();
+/** Island thông minh đang giữ cửa sổ ở chế độ nào (orb/ẩn) — main/index.ts dùng để quy tắc "tránh toàn màn hình" không ẩn mất Orb khi chơi game. */
+export function smartHolds(): SmartState["mode"] { return lastSmart?.mode ?? "normal"; }
+export function onSmartChange(fn: () => void): void { smartListeners.add(fn); }
+
 export function register(ctx: FeatureContext): void {
   const settings = () => fragmentOf(ctx.settings(), smartFragment);
   const island = () => (appCtx.island && alive(appCtx.island) ? appCtx.island : null);
@@ -86,7 +93,7 @@ export function register(ctx: FeatureContext): void {
       if (hidden) { hiddenByUs = true; w.hide(); }
       else if (hiddenByUs) { hiddenByUs = false; if (!appCtx.fullscreenWatch?.isFullscreen()) w.showInactive(); }
     },
-    emit: (s: SmartState) => ctx.broadcast(SMART_CHANNELS.state, s),
+    emit: (s: SmartState) => { lastSmart = s; ctx.broadcast(SMART_CHANNELS.state, s); for (const fn of smartListeners) { try { fn(); } catch { /* người nghe lỗi không được làm hỏng kênh */ } } },
     log: (m) => ctx.log(m),
     // 5 s khi hỏi qua tiến trình nghe phím (~15 ms/lần); 10 s khi phải chạy tasklist (~450 ms/lần). Tiết kiệm pin: ×3.
     pollMs: () => (keysHelper ? 5_000 : 10_000) * (isPowerSaving() ? 3 : 1),
@@ -131,6 +138,8 @@ export function register(ctx: FeatureContext): void {
     void applySettings({ ...cur, features });
     return next;
   });
+  // Orb (renderer) là nguồn duy nhất cho: đang ghim, trạng thái trợ lý nghe/nói/nghĩ. Chuyển thẳng vào lõi để quy tắc "bỏ ghim lúc đang nói chuyện → orb, vẫn nghe/nói" có dữ liệu thật.
+  onOrbReport((r) => { svc?.input({ pinned: r.pinned, assistant: r.assistant }); });
   ctx.handle("smart:input", (_e, v: unknown) => {
     const i = parseSmartInput(v);
     if (!i) return false;

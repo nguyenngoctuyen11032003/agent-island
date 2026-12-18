@@ -11,6 +11,7 @@ import * as input from "./input";
 import * as mediaExtras from "./media-extras";
 import * as notifications from "./notifications";
 import * as onb from "./onb";
+import * as orbF from "./orb";
 import * as pair from "./pair";
 import * as peeks from "./peeks";
 import * as place from "./place";
@@ -69,4 +70,5 @@ export const FEATURES: readonly FeatureDef[] = [
   { id: "priv", prefixes: ["priv:"], register: privF.register }, // M10
   { id: "health", prefixes: ["health:"], register: healthF.register }, // M11
   { id: "smart", prefixes: ["smart:"], register: smartF.register }, // UX-B
+  { id: "orb", prefixes: ["orb:"], register: orbF.register }, // ux-smart-ui
 ];
