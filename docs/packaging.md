@@ -85,12 +85,24 @@ Khác biệt so với bản cài:
 | Hook Claude Code/Codex | trỏ vào thư mục cài | trỏ vào thư mục giải nén: đừng di chuyển/xóa khi hook còn bật |
 | Gỡ | trình gỡ dọn hook + mục khởi động | tự xóa thư mục; tắt hook trong Cài đặt › Agent TRƯỚC khi xóa |
 | Lệnh `island` trong PATH | có | không |
-| Cập nhật tự động | tải và chạy Setup.exe | **không phù hợp** (nó tải bộ cài): thay thư mục bằng zip mới |
+| Cập nhật | kiểm bản mới, tải + kiểm SHA-256 + chạy Setup.exe | **vẫn kiểm** bản mới (cùng luật riêng tư), nhưng KHÔNG tải/chạy bộ cài: nút "Mở trang tải" mở trang Release của bản mới; người dùng tải zip, thoát app, giải nén đè (mục 4.1) |
 | Dung lượng tải | 114,64 MB (LZMA) | 143,4 MB (deflate: zip lớn hơn 7z) |
 
 Vì sao dữ liệu không nằm cạnh: `hook.js` của agent tìm token/cổng ở `~/.agent-island` (biến `AGENT_ISLAND_HOME` chỉ có trong môi trường của chính app, agent không thừa hưởng). Dời dữ liệu đi nơi khác sẽ làm hook mất kết nối. Hook hỏng không chặn agent (thoát êm).
 
 Kiểm đã chạy thật (zip dựng thử → giải nén vào thư mục tạm → chạy cô lập): 10/10 mục đạt (xem `NOTES/g12-pkg.md`). Chưa thử trên máy sạch/Windows 10.
+
+### 4.1 Cập nhật của bản portable (Gói H)
+
+**Nhận biết "đang chạy bản portable"** (không registry): `packaging/portable/files/portable.marker` được `extraFiles` chép cạnh `Agent Island.exe` trong zip. `src/core/update-portable.ts › detectPortable`: portable ⇔ app đã đóng gói **và** có `portable.marker` cạnh exe **và** không có `Uninstall Agent Island.exe` (trình gỡ NSIS; giải nén zip đè lên thư mục đã cài thì thực chất là bản cài, vẫn dùng luồng bộ cài). `win-unpacked` và bản dev không có dấu nên không bao giờ là portable. Main tính một lần lúc khởi động (`features/release.ts`), truyền vào `UpdateService({ portable })` và `platform:info.portable`.
+
+**Hành vi**: `check()` y hệt (chỉ gọi mạng khi người dùng bật kiểm định kỳ hoặc bấm "Kiểm tra ngay"; cùng kiểm chữ ký/hạn dùng/chống hạ cấp). Khi có bản mới, trạng thái `available` mang `portable: true`: `download()`, `install()`, `rollbackTo()` bị từ chối (mã `portable`, không chạm mạng, không chạy gì); thẻ cập nhật chỉ có **"Mở trang tải"** + "Để sau". `update:open-release` → `UpdateService.openReleasePage()` mở `https://github.com/<chủ>/<kho>/releases/tag/v<version>` (suy từ feed cố định + số phiên bản đã qua kiểm semver, mở bằng `openExternalSafe` chỉ cho `https:`). Không có quản lý hook/rollback ở bản portable (`RollbackManager` không tạo).
+
+**Vì sao mở trang Release thay vì tự tải zip về Tải xuống + kiểm SHA-256?** (1) `latest.json` đã ký chỉ chứa SHA-256 của **bộ cài**; muốn kiểm zip phải đổi lược đồ manifest đã ký (đụng chữ ký, `seq`, app cũ) hoặc tin một băm không ký: yếu hơn mức đang có. (2) Tự tải = thêm đường ghi tệp + xử lý tệp zip 143 MB, Mark-of-the-Web, thư mục Tải xuống tùy máy: nhiều bề mặt lỗi hơn mà người dùng vẫn phải tự thoát app và giải nén đè (app không thể thay chính tệp đang chạy). (3) Trang Release cho người dùng thấy ghi chú, `SHA256SUMS` và `.zip.sha256` ngay cạnh tệp. Nếu sau này muốn tự tải: đưa băm/URL zip vào manifest v2 (`portable: { url, sha256, size }`, nằm trong phần được ký) rồi dùng lại `fetchVerified`.
+
+**Tên tài sản** (cố định, một nguồn: `portableAssetName()` / `installerAssetName()` trong `update-portable.ts`): `Agent-Island-Portable-<version>-win-x64.zip` và `Agent-Island-Setup-<version>.exe`, kèm `.sha256`. Test `tests/release/update-portable.test.ts` đối chiếu với `artifactName` của hai cấu hình electron-builder và với `release.yml`; `release-check.mjs --packaging` cũng chặn lệch tên.
+
+**Quy trình phát hành** (`.github/workflows/release.yml`): `--packaging` trước typecheck/test → build NSIS → (khối ký SignPath, không đổi) → `npm run dist:portable -- --publish never` → `release-check.mjs --artifacts release --require-portable` (zip đúng tên, đúng phiên bản bộ cài, có `portable.marker`/`README-portable.txt`/`Agent Island.exe`/`hook.js`/`app.asar` ở đúng chỗ, không có trình gỡ, ≤ 170 MB) → `.zip.sha256`, dòng trong `SHA256SUMS` và ghi chú Release → `gh release create` đính zip + `.zip.sha256`. Zip **không** đi qua SignPath (chỉ bộ cài được ký; `.exe` bên trong zip chỉ được ký nếu có `CSC_LINK`). Zip không nằm trong `latest.json` (manifest chỉ mô tả bộ cài).
 
 ## 5. winget (manifest mẫu, CHƯA nộp)
 
@@ -123,7 +135,7 @@ Lưu ý với winget: nó cài bằng `/S`. Trình cài/gỡ không được b�
 | --- | --- |
 | `<tag>` | tag đúng dạng, trùng `version`, có ghi chú `docs/releases/<tag>.md` (như cũ) |
 | `--manifest <latest.json>` | chữ ký cập nhật (như cũ) |
-| `--packaging` | `electronLanguages` ⊇ {en-US, vi} và ≤ 4 mục; `perMachine: false`; đích nsis; asar bật; có Fuses; `hook` trong `extraResources`; `files` loại `.map`/`.d.ts`; gói nạp ở tiến trình chính không bị loại, gói chỉ ở renderer bị loại; cấu hình portable; 3 manifest winget hợp lệ; có tài liệu này |
-| `--artifacts <thư mục>` | bản đã dựng: không locale thừa, asar không `.map`/`.d.ts`/gói đã gộp, có `hook.js`; bộ cài ≤ 125 MB (lỗi cứng chống thoái lui), > 85 MB thì cảnh báo |
+| `--packaging` | `electronLanguages` ⊇ {en-US, vi} và ≤ 4 mục; `perMachine: false`; đích nsis; asar bật; có Fuses; `hook` trong `extraResources`; `files` loại `.map`/`.d.ts`; gói nạp ở tiến trình chính không bị loại, gói chỉ ở renderer bị loại; cấu hình portable (đích zip, `artifactName`, `README-portable.txt`, `portable.marker`); `release.yml` có dựng portable + chạy `--packaging`/`--artifacts` + nhắc tên zip; 3 manifest winget hợp lệ; có tài liệu này |
+| `--artifacts <thư mục> [--require-portable]` | bản đã dựng: không locale thừa, asar không `.map`/`.d.ts`/gói đã gộp, có `hook.js`; bộ cài ≤ 125 MB (lỗi cứng chống thoái lui), > 85 MB thì cảnh báo; zip portable (nếu có, hoặc bắt buộc khi có `--require-portable`): tên đúng quy ước, phiên bản khớp bộ cài, đọc thư mục trung tâm zip thấy đủ `portable.marker`/README/exe/hook/asar ở gốc, không có trình gỡ, ≤ 170 MB |
 
-Test: `tests/release/packaging.test.ts`.
+Test: `tests/release/packaging.test.ts`, `tests/release/update-portable.test.ts`.

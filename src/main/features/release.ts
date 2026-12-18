@@ -1,8 +1,10 @@
 import { spawn } from "node:child_process";
-import { join } from "node:path";
+import { existsSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { app, dialog, Notification, shell } from "electron";
 import { langFromLocales } from "../../core/lang";
 import { UPDATE_HEALTHY_AFTER_MS } from "../../core/m10-types";
+import { detectPortable } from "../../core/update-portable";
 import { resolveUpdateConfig } from "../../core/update-config";
 import { UPDATE_DIALOG_TEXT } from "../../core/update-messages";
 import type { BootDecision } from "../../core/update-rollback";
@@ -13,12 +15,14 @@ import { DATA_DIR } from "../paths";
 import { fragmentOf } from "../settings-fragments";
 import updates from "../settings-fragments/updates";
 import { bindUpdater, DEFAULT_FEED, emitStatus, getUpdater, parsePublicKey, UPDATE_BACKUP_PUBLIC_KEY, UPDATE_MIN_SCHEME, UPDATE_PUBLIC_KEY, UpdateService } from "../updater";
+import { openExternalSafe } from "../security/install";
 import { RollbackManager } from "../updater/rollback";
 import { createFileSeenStore } from "../updater/state-store";
 
 /**
  * Feature "release" (Agent G) — IPC update:*, platform:*. Không kênh nào nhận tham số (bỏ qua mọi tham số gửi kèm).
- *   update:status | update:check | update:reinstall | update:download | update:install | update:dismiss  → UpdateStatus
+ *   update:status | update:check | update:reinstall | update:download | update:install | update:dismiss | update:open-release  → UpdateStatus
+ *   (bản portable: download/install bị từ chối, open-release mở trang Release của bản mới; xem core/update-portable.ts)
  *   sự kiện update:status (mọi cửa sổ)
  *   platform:info → phiên bản, đóng gói hay dev, tự khởi động thật, thư mục log
  *   platform:open-logs → mở thư mục log
@@ -101,7 +105,11 @@ export function register(ctx: FeatureContext): void {
 
   // Giữ bản cũ + rollback: chỉ ở bản đóng gói (dev khởi động lại liên tục, không có trình cài để quay về).
   const updatesDir = join(app.getPath("userData"), "updates");
-  const mgr = app.isPackaged ? new RollbackManager({ stateFile: join(DATA_DIR, "update-rollback.json"), downloadDir: updatesDir, log: (l, t) => lg.write(l, t) }) : null;
+  // Bản portable (tệp đánh dấu cạnh .exe, không có trình gỡ): không có bộ cài để quay về/cập nhật tại chỗ.
+  const exeDir = dirname(process.execPath);
+  const portable = detectPortable({ packaged: app.isPackaged, exeDir, hasFile: (n) => existsSync(join(exeDir, n)) });
+  if (portable) lg.write("info", "chạy bản portable: cập nhật chỉ mở trang Release, không chạy bộ cài");
+  const mgr = app.isPackaged && !portable ? new RollbackManager({ stateFile: join(DATA_DIR, "update-rollback.json"), downloadDir: updatesDir, log: (l, t) => lg.write(l, t) }) : null;
   if (mgr) {
     const decision = mgr.startup(app.getVersion());
     app.on("before-quit", () => mgr.markCleanExit());
@@ -115,6 +123,8 @@ export function register(ctx: FeatureContext): void {
     feedUrl: cfg.feedUrl,
     allowLoopbackHttp: cfg.allowLoopbackHttp,
     allowedHosts: cfg.allowedHosts,
+    portable,
+    openExternal: (u) => openExternalSafe(u, { schemes: ["https:"] }),
     downloadDir: updatesDir,
     publicKey: cfg.keys.primary,
     backupPublicKey: cfg.keys.backup,
@@ -156,10 +166,13 @@ export function register(ctx: FeatureContext): void {
   ctx.handle("update:download", () => svc().download());
   ctx.handle("update:install", () => svc().install());
   ctx.handle("update:dismiss", () => svc().dismiss());
+  ctx.handle("update:open-release", () => svc().openReleasePage());
 
   ctx.handle("platform:info", () => ({
     version: app.getVersion(),
     packaged: app.isPackaged,
+    /** Chạy từ zip portable (không có bộ cài): Cài đặt › Cập nhật đổi nút Tải về thành "Mở trang tải". */
+    portable,
     platform: process.platform,
     arch: process.arch,
     electron: process.versions.electron,
