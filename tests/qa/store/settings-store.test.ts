@@ -30,13 +30,14 @@ describe("settings + safe-fs", () => {
     const full = readFileSync(cfg());
     const bak = readFileSync(`${cfg()}.bak`);
     const { recentRecoveries, resetRecoveries } = await sfs();
-    for (let k = 0; k < full.length; k += 41) { // bước 41 để test nhanh; test safe-fs đã quét từng byte
+    const step = process.env.QA_RUNS ? 41 : Math.max(41, Math.ceil(full.length / 12)); // ~12 vị trí (runner CI Windows chậm vì mỗi lần cách ly file hỏng là một lần đổi tên); test safe-fs đã quét từng byte
+    for (let k = 0; k < full.length; k += step) {
       writeFileSync(cfg(), full.subarray(0, k)); writeFileSync(`${cfg()}.bak`, bak); resetRecoveries();
       const s = m.loadSettings();
       expect(s.port, `cắt ${k}`).toBe(40011);
       expect(recentRecoveries()[0]).toMatchObject({ label: "settings", kind: "restored", from: "bak" });
     }
-  });
+  }, 90_000);
   it("config hỏng và không có .bak → mặc định + bản hỏng giữ ở .corrupt + báo 'lost'", async () => {
     writeFileSync(cfg(), "{ không phải json");
     const m = await mod();
