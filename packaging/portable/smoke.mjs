@@ -65,6 +65,26 @@ try {
     let mounted = false, why = "";
     try { await waitFor(c, "!!document.querySelector('#root') && document.querySelector('#root').querySelectorAll('*').length > 3", 20000, "React đã dựng giao diện"); mounted = true; } catch (e) { why = String(e.message ?? e).slice(0, 120); }
     ok("renderer đã dựng giao diện (React gắn vào #root)", mounted, why);
+    // Gói H: app nhận ra bản portable (tệp đánh dấu cạnh exe) và trang Cài đặt › Cập nhật hiện đúng chế độ. Không gọi mạng.
+    const hasMarker = existsSync(join(root, "portable.marker"));
+    const info = await c.body(`return await window.island.platform.invoke("info")`).catch(() => null);
+    ok(`platform:info.portable = ${hasMarker} (có portable.marker cạnh exe: ${hasMarker})`, !!info && info.portable === hasMarker, JSON.stringify(info && { portable: info.portable, packaged: info.packaged }));
+    if (o.zip) ok("zip portable: có portable.marker cạnh exe", hasMarker);
+    await c.body(`return await window.island.invoke("app:settings")`).catch(() => null);
+    const st = await app.waitPage(/settings\.html/, 20000, "settings");
+    if (st) {
+      try {
+        await waitFor(st, "!!document.querySelector('button.nav')", 20000, "thanh bên Cài đặt");
+        await st.body(`const b=[...document.querySelectorAll('button.nav')].find(n=>/Cập nhật|Updates/.test(n.textContent)); if(b) b.click(); return !!b`);
+        await waitFor(st, "/Cập nhật|Updates/.test(document.body.innerText) && !!document.querySelector('.upd-card')", 15000, "trang Cập nhật");
+        const txt = await st.body(`return document.body.innerText`);
+        const btns = await st.body(`return [...document.querySelectorAll('.upd-card button')].map(b=>b.textContent.trim())`);
+        ok("Cập nhật: dòng riêng tư nói rõ chế độ portable (chỉ có khi nhận ra portable)", /Bản portable|portable build/i.test(txt) === hasMarker, `portableText=${/Bản portable|portable build/i.test(txt)}`);
+        ok("Cập nhật: chưa tự gọi mạng (chỉ nút Kiểm tra ngay, không có Tải về/Cài đặt giả)", btns.length === 1 && /Kiểm tra|Check/.test(btns[0]) , btns.join("|"));
+        if (process.env.SMOKE_SHOT) await st.screenshot(process.env.SMOKE_SHOT);
+      } catch (e) { ok("trang Cài đặt › Cập nhật dựng được", false, String(e.message ?? e).slice(0, 160)); }
+      st.close();
+    } else ok("mở được cửa sổ Cài đặt", false);
     c.close();
   } else ok("kết nối được renderer", false);
   const closed = await app.close();

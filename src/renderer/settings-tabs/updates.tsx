@@ -59,7 +59,7 @@ function UpdatesPage({ settings, lang, t, setFeature, setMsg, reload }: Settings
         <Row title={t(info?.portable ? "updates.privacyPortable" : "updates.privacy")} desc={info?.feedHost || "github.com"} />
       </Group>
       <Group title={t("platform.group")}>
-        <Row title={t("platform.version")} desc={info ? `${info.version} · ${t(info.packaged ? "platform.packaged" : "platform.dev")} · Electron ${info.electron} · ${info.platform}-${info.arch}` : t("platform.loading")} />
+        <Row title={t("platform.version")} desc={info ? `${info.version} · ${t(info.packaged ? (info.portable ? "platform.portable" : "platform.packaged") : "platform.dev")} · Electron ${info.electron} · ${info.platform}-${info.arch}` : t("platform.loading")} />
         <Row title={t("platform.autostart")} desc={<span className={as && !as.inSync ? "err" : undefined}>{asText}</span>} />
         <Row title={t("platform.logs")} desc={t("platform.logsDesc")}><button type="button" onClick={() => void openLogs()}>{t("platform.openLogs")}</button></Row>
       </Group>
