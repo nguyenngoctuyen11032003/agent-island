@@ -2,40 +2,58 @@
  * Kiểu dùng chung cho "Điều khiển máy" (Computer Use, gói H-cu). THUẦN: không import electron/fs.
  * Hợp đồng giữa: lõi (src/core/cu), người gác (src/main/cu), máy chủ MCP (src/mcp/cu-server) và giao diện (renderer).
  *
- * Toạ độ trong MỌI hành động là toạ độ ẢNH CHỤP MỚI NHẤT mà trợ lý nhận được (đã thu nhỏ, cạnh dài ≤ 1280 px);
+ * Toạ độ trong MỌI hành động là toạ độ ẢNH CHỤP MỚI NHẤT mà trợ lý nhận được (đã thu nhỏ, cạnh dài ≤ 1568 px, ≤ ~1,15 megapixel);
  * người gác đổi sang toạ độ màn hình thật (coords.ts). Mọi chuỗi đến từ model là dữ liệu KHÔNG tin cậy.
  */
 
-export const CU_TOOL_NAMES = [
-  "screenshot", "click", "double_click", "right_click", "move", "drag", "scroll", "type_text", "key", "open_app", "list_windows", "focus_window", "wait",
-] as const;
+export const CU_TOOL_NAMES = ["computer", "open_app", "list_windows", "focus_window"] as const;
 export type CuToolName = (typeof CU_TOOL_NAMES)[number];
+
+/** Các `action` của công cụ `computer` — khớp bộ hành động của công cụ computer-use của Anthropic (computer_20251124). */
+export const COMPUTER_ACTIONS = [
+  "screenshot", "cursor_position", "mouse_move", "left_click", "right_click", "middle_click", "double_click", "triple_click",
+  "left_click_drag", "left_mouse_down", "left_mouse_up", "scroll", "type", "key", "hold_key", "wait", "zoom",
+] as const;
+export type ComputerActionName = (typeof COMPUTER_ACTIONS)[number];
 
 export type MouseButton = "left" | "right" | "middle";
 
 export const LIMITS = {
-  /** Cạnh dài tối đa của ảnh chụp gửi cho model (px). */
-  maxImageEdge: 1280,
+  /** Cạnh dài tối đa của ảnh chụp gửi cho model (px): càng nét model càng chính xác, nhưng không vượt ngưỡng model xử lý tốt. */
+  maxImageEdge: 1568,
+  /** Tổng số điểm ảnh tối đa (~1,15 megapixel): 16:9 → 1430×804. */
+  maxImagePixels: 1_150_000,
   /** Độ dài chuỗi (gõ chữ, tên ứng dụng, tiêu đề). */
   maxText: 4000,
   maxAppName: 120,
   maxWaitMs: 10_000,
+  /** Giữ phím tối đa (ms). */
+  maxHoldMs: 10_000,
   /** Số "nấc" cuộn tối đa một lần gọi. */
-  maxScroll: 30,
+  maxScroll: 100,
   /** Toạ độ ảnh tối đa chấp nhận (chặn số khổng lồ trước khi so với ảnh thật). */
   maxCoord: 32_768,
   maxKeys: 6,
+  /** Số tổ hợp tối đa trong một chuỗi phím kiểu xdotool ("Down Down Return"). */
+  maxKeySeq: 8,
+  /** Đợi khung hình ổn định sau hành động (ms): tối đa, và tối đa khi mở ứng dụng. */
+  settleMaxMs: 600,
+  settleOpenMs: 2_000,
 } as const;
 
-/** Hành động đã kiểm tra, toạ độ vẫn là toạ độ ảnh. */
+/** Hành động đã kiểm tra, toạ độ vẫn là toạ độ ảnh. `mods`: phím bổ trợ (đã chuẩn hoá) GIỮ trong lúc nhấp/cuộn/kéo. */
 export type CuAction =
   | { type: "screenshot"; display: number }
+  | { type: "cursor_position" }
   | { type: "move"; x: number; y: number }
-  | { type: "click"; x: number; y: number; button: MouseButton; double: boolean }
-  | { type: "drag"; fromX: number; fromY: number; toX: number; toY: number }
-  | { type: "scroll"; x: number | null; y: number | null; dx: number; dy: number }
+  | { type: "click"; x: number | null; y: number | null; button: MouseButton; count: 1 | 2 | 3; mods: string[] }
+  | { type: "mouse_button"; down: boolean; x: number | null; y: number | null }
+  | { type: "drag"; fromX: number | null; fromY: number | null; toX: number; toY: number; mods: string[] }
+  | { type: "scroll"; x: number | null; y: number | null; dx: number; dy: number; mods: string[] }
   | { type: "type_text"; text: string }
-  | { type: "key"; keys: string[] }
+  | { type: "key"; keys: string[]; then: string[][] }
+  | { type: "hold_key"; keys: string[]; ms: number }
+  | { type: "zoom"; x1: number; y1: number; x2: number; y2: number }
   | { type: "open_app"; name: string }
   | { type: "list_windows" }
   | { type: "focus_window"; id: number | null; title: string | null }
@@ -62,7 +80,7 @@ export type CuErrorCode =
   | "invalid" | "no-session" | "paused" | "stopped" | "expired" | "denied" | "approval-timeout" | "rate-limited"
   | "blocked" | "secure-desktop" | "no-screenshot" | "not-found" | "failed" | "unsupported" | "unauthorized" | "too-large";
 
-export interface CuImage { data: string; mimeType: "image/png"; width: number; height: number }
+export interface CuImage { data: string; mimeType: "image/png" | "image/jpeg"; width: number; height: number }
 
 export type CuResult =
   | { ok: true; text: string; image?: CuImage }

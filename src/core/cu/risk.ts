@@ -2,8 +2,8 @@
  * Phân loại RỦI RO từng hành động. THUẦN. Thiên về báo thừa hơn bỏ sót (như danger.ts), không phải ranh giới bảo mật duy nhất:
  * người gác còn có phiên có hạn, người dùng duyệt, phím dừng khẩn cấp và tạm dừng khi người dùng chạm máy.
  *
- *  low     chụp / di chuột / cuộn / đợi / liệt kê cửa sổ
- *  medium  nhấp, kéo, gõ chữ thường, phím thường, mở ứng dụng, chuyển cửa sổ
+ *  low     chụp / phóng to vùng ảnh / vị trí con trỏ / di chuột / cuộn / đợi / liệt kê cửa sổ
+ *  medium  nhấp (kể cả nhấn/nhả nút chuột), kéo, gõ chữ thường, phím thường, mở ứng dụng, chuyển cửa sổ
  *  high    tổ hợp hệ thống (Win+R, Alt+F4, Ctrl+Shift+Esc, Ctrl+W/Q…), gõ vào ô mật khẩu/UAC/cài đặt bảo mật, vào shell, lệnh phá hủy
  *  blocked không bao giờ chạy (kể cả khi người dùng duyệt): Ctrl+Alt+Del, Win+L, mở tệp thực thi/đường dẫn tuỳ ý, desktop bảo mật
  */
@@ -85,7 +85,7 @@ export function classifyAction(a: CuAction, focus?: FocusInfo | null): RiskAsses
   const done = (risk: Risk, reasons: string[], sensitive = false): RiskAssessment => ({ risk, reasons, sensitive });
 
   switch (a.type) {
-    case "screenshot": case "move": case "scroll": case "wait": case "list_windows":
+    case "screenshot": case "cursor_position": case "zoom": case "move": case "scroll": case "wait": case "list_windows":
       // Desktop bảo mật: ngay cả hành động "thấp" cũng vô nghĩa/không an toàn → người gác dừng phiên (kiểm riêng); ở đây vẫn thấp.
       return done("low", []);
     case "open_app": {
@@ -94,7 +94,7 @@ export function classifyAction(a: CuAction, focus?: FocusInfo | null): RiskAsses
       return done("medium", ["medium"]);
     }
     case "focus_window": return done("medium", ["medium"]);
-    case "click": case "drag": {
+    case "click": case "drag": case "mouse_button": {
       if (isUacWindow(f)) return done("high", ["high:uac"]);
       if (isSecurityWindow(f)) return done("high", ["high:security"]);
       return done("medium", ["medium"]);
@@ -109,11 +109,16 @@ export function classifyAction(a: CuAction, focus?: FocusInfo | null): RiskAsses
       if (classifyDanger(a.text).dangerous) reasons.push("high:danger-text");
       return reasons.length ? done("high", reasons, sensitive) : done("medium", ["medium"]);
     }
-    case "key": {
-      const k = keyRisk(a.keys, f);
-      if (k?.risk === "blocked") return done("blocked", [k.reason]);
+    case "key": case "hold_key": {
+      const combos = a.type === "key" ? [a.keys, ...a.then] : [a.keys];
+      let worst: { risk: Risk; reason: string } | null = null;
+      for (const c of combos) {
+        const k = keyRisk(c, f);
+        if (k?.risk === "blocked") return done("blocked", [k.reason]);
+        if (k && !worst) worst = k;
+      }
       const reasons: string[] = [];
-      if (k) reasons.push(k.reason);
+      if (worst) reasons.push(worst.reason);
       if (isUacWindow(f)) reasons.push("high:uac");
       else if (isSecurityWindow(f)) reasons.push("high:security");
       if (isPasswordField(f)) reasons.push("high:password");

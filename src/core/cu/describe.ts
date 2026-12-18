@@ -21,13 +21,25 @@ export function describeAction(a: CuAction, o: DescribeOpts): string {
   const vi = o.lang === "vi";
   switch (a.type) {
     case "screenshot": return vi ? "Chụp màn hình" : "Take a screenshot";
+    case "cursor_position": return vi ? "Đọc vị trí con trỏ" : "Read the cursor position";
+    case "zoom": return vi ? `Phóng to vùng (${a.x1}, ${a.y1})–(${a.x2}, ${a.y2})` : `Zoom into region (${a.x1}, ${a.y1})–(${a.x2}, ${a.y2})`;
     case "move": return vi ? `Di chuột tới (${a.x}, ${a.y})` : `Move the mouse to (${a.x}, ${a.y})`;
     case "click": {
       const b = BUTTON[o.lang][a.button]!;
-      if (a.double) return vi ? `Nhấp đúp tại (${a.x}, ${a.y})` : `Double-click at (${a.x}, ${a.y})`;
-      return vi ? `Nhấp chuột ${b} tại (${a.x}, ${a.y})` : `${b[0]!.toUpperCase()}${b.slice(1)}-click at (${a.x}, ${a.y})`;
+      const at = a.x === null || a.y === null ? (vi ? "tại vị trí con trỏ" : "at the cursor") : `${vi ? "tại" : "at"} (${a.x}, ${a.y})`;
+      const mod = a.mods.length ? ` [${a.mods.join("+")}]` : "";
+      if (a.count === 3) return vi ? `Nhấp ba lần ${at}${mod}` : `Triple-click ${at}${mod}`;
+      if (a.count === 2) return vi ? `Nhấp đúp ${at}${mod}` : `Double-click ${at}${mod}`;
+      return vi ? `Nhấp chuột ${b} ${at}${mod}` : `${b[0]!.toUpperCase()}${b.slice(1)}-click ${at}${mod}`;
     }
-    case "drag": return vi ? `Kéo từ (${a.fromX}, ${a.fromY}) tới (${a.toX}, ${a.toY})` : `Drag from (${a.fromX}, ${a.fromY}) to (${a.toX}, ${a.toY})`;
+    case "mouse_button": {
+      const at = a.x === null || a.y === null ? (vi ? "tại vị trí con trỏ" : "at the cursor") : `${vi ? "tại" : "at"} (${a.x}, ${a.y})`;
+      return a.down ? (vi ? `Nhấn giữ chuột trái ${at}` : `Hold the left mouse button ${at}`) : (vi ? `Nhả chuột trái ${at}` : `Release the left mouse button ${at}`);
+    }
+    case "drag": {
+      const from = a.fromX === null || a.fromY === null ? (vi ? "vị trí con trỏ" : "the cursor") : `(${a.fromX}, ${a.fromY})`;
+      return vi ? `Kéo từ ${from} tới (${a.toX}, ${a.toY})` : `Drag from ${from} to (${a.toX}, ${a.toY})`;
+    }
     case "scroll": {
       const dir = a.dy < 0 ? (vi ? "lên" : "up") : a.dy > 0 ? (vi ? "xuống" : "down") : a.dx < 0 ? (vi ? "sang trái" : "left") : (vi ? "sang phải" : "right");
       const n = Math.abs(a.dy || a.dx);
@@ -39,7 +51,8 @@ export function describeAction(a: CuAction, o: DescribeOpts): string {
       const p = previewText(a.text, false, 60) ?? "";
       return vi ? `Gõ “${p}” (${n} ký tự)` : `Type “${p}” (${n} characters)`;
     }
-    case "key": return vi ? `Nhấn phím ${a.keys.join("+")}` : `Press ${a.keys.join("+")}`;
+    case "key": { const all = [a.keys, ...a.then].map((c) => c.join("+")).join(" "); return vi ? `Nhấn phím ${all}` : `Press ${all}`; }
+    case "hold_key": return vi ? `Giữ phím ${a.keys.join("+")} trong ${a.ms} ms` : `Hold ${a.keys.join("+")} for ${a.ms} ms`;
     case "open_app": return vi ? `Mở ứng dụng “${sanitizeLine(a.name, 60)}”` : `Open the app “${sanitizeLine(a.name, 60)}”`;
     case "list_windows": return vi ? "Liệt kê cửa sổ đang mở" : "List open windows";
     case "focus_window": return vi ? `Chuyển sang cửa sổ ${a.id !== null ? `#${a.id}` : `“${sanitizeLine(a.title ?? "", 60)}”`}` : `Switch to window ${a.id !== null ? `#${a.id}` : `“${sanitizeLine(a.title ?? "", 60)}”`}`;

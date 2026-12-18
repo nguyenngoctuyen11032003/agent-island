@@ -105,7 +105,7 @@ describe("nhật ký kiểm toán", () => {
     expect(parseLine(line)).toMatchObject({ sid: "s1", decision: "approved" });
   });
   it("hành động nhạy cảm: mô tả chỉ có độ dài, KHÔNG có chữ đã gõ", () => {
-    const a = act("type_text", { text: "MatKhauBiMat123!" });
+    const a = act("computer", { action: "type", text: "MatKhauBiMat123!" });
     const s = describeAction(a, { lang: "vi", hideText: true });
     expect(s).toBe("Gõ 16 ký tự (nội dung ẩn)"); expect(s).not.toMatch(/MatKhau/);
     expect(describeAction(a, { lang: "en", hideText: true })).toMatch(/16 characters/);

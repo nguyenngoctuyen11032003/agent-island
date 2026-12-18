@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { placeOverlay, cornerRect, AVOID_PAD } from "../../src/core/cu";
+import { placeOverlay, cornerRect, scaledSize, AVOID_PAD } from "../../src/core/cu";
 import { prng } from "./core-helpers";
 
 const area = { x: 0, y: 0, width: 1920, height: 1040 };
@@ -23,5 +23,19 @@ describe("vị trí overlay", () => {
       const anyFree = (["top-right", "bottom-right", "bottom-left", "top-left"] as const).some((c) => { const q = cornerRect(a, sz, c); return !(p.x >= q.x - AVOID_PAD && p.x < q.x + q.width + AVOID_PAD && p.y >= q.y - AVOID_PAD && p.y < q.y + q.height + AVOID_PAD); });
       if (anyFree) expect(hit).toBe(false);
     }
+  });
+});
+
+describe("kích thước overlay theo cỡ chữ", () => {
+  const base = { width: 380, height: 230 };
+  it("100% giữ nguyên; 150% nhân 1,5", () => {
+    expect(scaledSize(base, 1, area)).toEqual(base);
+    expect(scaledSize(base, 1.5, area)).toEqual({ width: 570, height: 345 });
+  });
+  it("kẹp trong 1–2 lần và không vượt 90% vùng làm việc; giá trị lạ về 1", () => {
+    expect(scaledSize(base, 5, area)).toEqual({ width: 760, height: 460 });
+    expect(scaledSize(base, 0.2, area)).toEqual(base);
+    expect(scaledSize(base, Number.NaN, area)).toEqual(base);
+    expect(scaledSize(base, 2, { width: 600, height: 400 })).toEqual({ width: 540, height: 360 });
   });
 });

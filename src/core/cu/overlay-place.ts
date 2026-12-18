@@ -24,3 +24,9 @@ export function placeOverlay(area: Rect, size: { width: number; height: number }
   }
   return { rect: cur, corner: current };
 }
+
+/** Cỡ chữ càng lớn thì thẻ càng phải rộng/cao (không thì chữ bị cắt); giới hạn trong 90% vùng làm việc. */
+export function scaledSize(base: { width: number; height: number }, scale: number, area: { width: number; height: number }): { width: number; height: number } {
+  const f = Number.isFinite(scale) ? Math.min(2, Math.max(1, scale)) : 1;
+  return { width: Math.min(Math.round(base.width * f), Math.floor(area.width * 0.9)), height: Math.min(Math.round(base.height * f), Math.floor(area.height * 0.9)) };
+}

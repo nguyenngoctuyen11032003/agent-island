@@ -1,9 +1,12 @@
 /**
  * Kiểm tra đầu vào CHẶT của một lời gọi công cụ → CuAction. THUẦN. Mọi thứ từ model là không tin cậy:
- * từ chối trường lạ, kiểu sai, số không nguyên/âm/vượt biên, chuỗi quá dài, ký tự điều khiển. Thông báo lỗi bằng tiếng Anh (model đọc).
+ * từ chối trường lạ, kiểu sai, số không nguyên/âm/vượt biên, chuỗi quá dài, ký tự điều khiển. Thông báo lỗi bằng tiếng Anh, cụ thể để model tự sửa.
+ *
+ * Công cụ `computer` khớp công cụ computer-use của Anthropic (computer_20251124): `action` + `coordinate` [x,y], `start_coordinate`, `text`,
+ * `scroll_direction`, `scroll_amount`, `duration` (giây), `region` [x1,y1,x2,y2]. Toạ độ là pixel của ẢNH CHỤP gần nhất.
  */
-import { parseKeyCombo } from "./keys";
-import { CU_TOOL_NAMES, LIMITS, type CuAction, type CuToolName, type MouseButton } from "./types";
+import { isModifier, parseKeyCombo, parseKeySequence } from "./keys";
+import { COMPUTER_ACTIONS, CU_TOOL_NAMES, LIMITS, type ComputerActionName, type CuAction, type CuToolName, type MouseButton } from "./types";
 import { hasHiddenChars } from "./untrusted";
 
 export type ParseResult = { ok: true; action: CuAction } | { ok: false; message: string };
@@ -16,7 +19,7 @@ const isPlain = (v: unknown): v is Record<string, unknown> => {
 };
 
 function check(args: Record<string, unknown>, allowed: readonly string[], required: readonly string[]): string | null {
-  for (const k of Object.keys(args)) if (!allowed.includes(k)) return `unknown field "${k.slice(0, 30)}"`;
+  for (const k of Object.keys(args)) if (!allowed.includes(k)) return `unknown field "${k.slice(0, 30)}" (this call accepts: ${allowed.join(", ")})`;
   for (const k of required) if (args[k] === undefined) return `missing field "${k}"`;
   return null;
 }
@@ -37,73 +40,125 @@ function text(v: unknown, name: string, min: number, max: number): string | { er
 export function isToolName(v: unknown): v is CuToolName {
   return typeof v === "string" && (CU_TOOL_NAMES as readonly string[]).includes(v);
 }
+export const isComputerAction = (v: unknown): v is ComputerActionName => typeof v === "string" && (COMPUTER_ACTIONS as readonly string[]).includes(v);
 
-/** tool + args (đúng dạng của MCP server) → CuAction. */
-export function parseToolCall(tool: unknown, rawArgs: unknown): ParseResult {
-  if (!isToolName(tool)) return bad("unknown tool");
-  const args = rawArgs === undefined || rawArgs === null ? {} : rawArgs;
-  if (!isPlain(args)) return bad("arguments must be an object");
-  const C = LIMITS.maxCoord;
-  const num = (name: string, lo = 0, hi = C): number | ParseResult => { const r = int(args[name], name, lo, hi); return typeof r === "number" ? r : bad(r); };
-  const pair = (): { x: number; y: number } | ParseResult => {
-    const x = num("x"); if (typeof x !== "number") return x;
-    const y = num("y"); if (typeof y !== "number") return y;
-    return { x, y };
-  };
-  const isErr = (r: unknown): r is ParseResult => !!r && typeof r === "object" && "ok" in (r as object);
+/** `[x, y]` số nguyên không âm. */
+function point(v: unknown, name: string): { x: number; y: number } | string {
+  if (!Array.isArray(v) || v.length !== 2) return `${name} must be an array [x, y] of two integers`;
+  const x = int(v[0], `${name}[0]`, 0, LIMITS.maxCoord); if (typeof x !== "number") return x;
+  const y = int(v[1], `${name}[1]`, 0, LIMITS.maxCoord); if (typeof y !== "number") return y;
+  return { x, y };
+}
 
-  switch (tool) {
+/** Phím bổ trợ giữ trong lúc nhấp/cuộn/kéo: `text` = "shift" | "ctrl" | "ctrl+shift"… */
+function modifiers(v: unknown): string[] | string {
+  if (v === undefined) return [];
+  const t = text(v, "text", 1, 64); if (typeof t !== "string") return t.err;
+  const r = parseKeyCombo(t);
+  if (!r.ok) return r.message;
+  if (!r.keys.every(isModifier)) return 'for mouse actions "text" holds modifier keys only (shift, ctrl, alt, super), e.g. "shift" or "ctrl+shift"';
+  return r.keys;
+}
+
+const FIELDS = {
+  none: ["action"], display: ["action", "display"], coord: ["action", "coordinate"], click: ["action", "coordinate", "text"],
+  drag: ["action", "coordinate", "start_coordinate", "text"], scroll: ["action", "coordinate", "scroll_direction", "scroll_amount", "text"],
+  text: ["action", "text"], hold: ["action", "text", "duration"], wait: ["action", "duration"], zoom: ["action", "region"],
+} as const;
+
+function parseComputer(args: Record<string, unknown>): ParseResult {
+  const act = args.action;
+  if (!isComputerAction(act)) return bad(`action must be one of: ${COMPUTER_ACTIONS.join(", ")}`);
+  const opt = (name: string): { x: number; y: number } | null | string => (args[name] === undefined ? null : point(args[name], name));
+  switch (act) {
     case "screenshot": {
-      const e = check(args, ["display"], []); if (e) return bad(e);
+      const e = check(args, FIELDS.display, []); if (e) return bad(e);
       let display = 0;
       if (args.display !== undefined) { const d = int(args.display, "display", 0, 7); if (typeof d !== "number") return bad(d); display = d; }
       return { ok: true, action: { type: "screenshot", display } };
     }
-    case "move": case "double_click": case "right_click": {
-      const e = check(args, ["x", "y"], ["x", "y"]); if (e) return bad(e);
-      const p = pair(); if (isErr(p)) return p;
-      if (tool === "move") return { ok: true, action: { type: "move", ...p } };
-      return { ok: true, action: { type: "click", ...p, button: tool === "right_click" ? "right" : "left", double: tool === "double_click" } };
+    case "cursor_position": { const e = check(args, FIELDS.none, []); return e ? bad(e) : { ok: true, action: { type: "cursor_position" } }; }
+    case "mouse_move": {
+      const e = check(args, FIELDS.coord, ["coordinate"]); if (e) return bad(e);
+      const p = point(args.coordinate, "coordinate"); if (typeof p === "string") return bad(p);
+      return { ok: true, action: { type: "move", ...p } };
     }
-    case "click": {
-      const e = check(args, ["x", "y", "button"], ["x", "y"]); if (e) return bad(e);
-      const p = pair(); if (isErr(p)) return p;
-      let button: MouseButton = "left";
-      if (args.button !== undefined) {
-        if (args.button !== "left" && args.button !== "right" && args.button !== "middle") return bad('button must be "left", "right" or "middle"');
-        button = args.button;
-      }
-      return { ok: true, action: { type: "click", ...p, button, double: false } };
+    case "left_click": case "right_click": case "middle_click": case "double_click": case "triple_click": {
+      const e = check(args, FIELDS.click, []); if (e) return bad(e);
+      const p = opt("coordinate"); if (typeof p === "string") return bad(p);
+      const mods = modifiers(args.text); if (typeof mods === "string") return bad(mods);
+      const button: MouseButton = act === "right_click" ? "right" : act === "middle_click" ? "middle" : "left";
+      const count = act === "double_click" ? 2 : act === "triple_click" ? 3 : 1;
+      return { ok: true, action: { type: "click", x: p?.x ?? null, y: p?.y ?? null, button, count, mods } };
     }
-    case "drag": {
-      const e = check(args, ["start_x", "start_y", "end_x", "end_y"], ["start_x", "start_y", "end_x", "end_y"]); if (e) return bad(e);
-      const a = num("start_x"), b = num("start_y"), c = num("end_x"), d = num("end_y");
-      for (const r of [a, b, c, d]) if (typeof r !== "number") return r;
-      return { ok: true, action: { type: "drag", fromX: a as number, fromY: b as number, toX: c as number, toY: d as number } };
+    case "left_mouse_down": case "left_mouse_up": {
+      const e = check(args, FIELDS.coord, []); if (e) return bad(e);
+      const p = opt("coordinate"); if (typeof p === "string") return bad(p);
+      return { ok: true, action: { type: "mouse_button", down: act === "left_mouse_down", x: p?.x ?? null, y: p?.y ?? null } };
+    }
+    case "left_click_drag": {
+      const e = check(args, FIELDS.drag, ["coordinate"]); if (e) return bad(e);
+      const to = point(args.coordinate, "coordinate"); if (typeof to === "string") return bad(to);
+      const from = opt("start_coordinate"); if (typeof from === "string") return bad(from);
+      const mods = modifiers(args.text); if (typeof mods === "string") return bad(mods);
+      return { ok: true, action: { type: "drag", fromX: from?.x ?? null, fromY: from?.y ?? null, toX: to.x, toY: to.y, mods } };
     }
     case "scroll": {
-      const e = check(args, ["direction", "amount", "x", "y"], ["direction"]); if (e) return bad(e);
-      const dir = args.direction;
-      if (dir !== "up" && dir !== "down" && dir !== "left" && dir !== "right") return bad('direction must be "up", "down", "left" or "right"');
+      const e = check(args, FIELDS.scroll, ["scroll_direction"]); if (e) return bad(e);
+      const dir = args.scroll_direction;
+      if (dir !== "up" && dir !== "down" && dir !== "left" && dir !== "right") return bad('scroll_direction must be "up", "down", "left" or "right"');
       let amount = 3;
-      if (args.amount !== undefined) { const a = int(args.amount, "amount", 1, LIMITS.maxScroll); if (typeof a !== "number") return bad(a); amount = a; }
-      if ((args.x === undefined) !== (args.y === undefined)) return bad("x and y must be given together");
-      let x: number | null = null, y: number | null = null;
-      if (args.x !== undefined) { const p = pair(); if (isErr(p)) return p; x = p.x; y = p.y; }
+      if (args.scroll_amount !== undefined) { const a = int(args.scroll_amount, "scroll_amount", 1, LIMITS.maxScroll); if (typeof a !== "number") return bad(a); amount = a; }
+      const p = opt("coordinate"); if (typeof p === "string") return bad(p);
+      const mods = modifiers(args.text); if (typeof mods === "string") return bad(mods);
       const dx = dir === "left" ? -amount : dir === "right" ? amount : 0;
       const dy = dir === "up" ? -amount : dir === "down" ? amount : 0;
-      return { ok: true, action: { type: "scroll", x, y, dx, dy } };
+      return { ok: true, action: { type: "scroll", x: p?.x ?? null, y: p?.y ?? null, dx, dy, mods } };
     }
-    case "type_text": {
-      const e = check(args, ["text"], ["text"]); if (e) return bad(e);
+    case "type": {
+      const e = check(args, FIELDS.text, ["text"]); if (e) return bad(e);
       const t = text(args.text, "text", 1, LIMITS.maxText); if (typeof t !== "string") return bad(t.err);
       return { ok: true, action: { type: "type_text", text: t } };
     }
     case "key": {
-      const e = check(args, ["keys"], ["keys"]); if (e) return bad(e);
-      const k = parseKeyCombo(args.keys); if (!k.ok) return bad(k.message);
-      return { ok: true, action: { type: "key", keys: k.keys } };
+      const e = check(args, FIELDS.text, ["text"]); if (e) return bad(e);
+      const k = parseKeySequence(args.text); if (!k.ok) return bad(k.message);
+      return { ok: true, action: { type: "key", keys: k.combos[0]!, then: k.combos.slice(1) } };
     }
+    case "hold_key": {
+      const e = check(args, FIELDS.hold, ["text", "duration"]); if (e) return bad(e);
+      const k = parseKeyCombo(args.text); if (!k.ok) return bad(k.message);
+      const d = args.duration;
+      if (typeof d !== "number" || !Number.isFinite(d) || d < 0) return bad("duration must be a number of seconds (0 to 10)");
+      if (d > LIMITS.maxHoldMs / 1000) return bad(`duration is at most ${LIMITS.maxHoldMs / 1000} seconds`);
+      return { ok: true, action: { type: "hold_key", keys: k.keys, ms: Math.round(d * 1000) } };
+    }
+    case "wait": {
+      const e = check(args, FIELDS.wait, ["duration"]); if (e) return bad(e);
+      const d = args.duration;
+      if (typeof d !== "number" || !Number.isFinite(d) || d < 0) return bad("duration must be a number of seconds (0 to 10)");
+      if (d > LIMITS.maxWaitMs / 1000) return bad(`duration is at most ${LIMITS.maxWaitMs / 1000} seconds; call wait again if you need longer`);
+      return { ok: true, action: { type: "wait", ms: Math.round(d * 1000) } };
+    }
+    case "zoom": {
+      const e = check(args, FIELDS.zoom, ["region"]); if (e) return bad(e);
+      const r = args.region;
+      if (!Array.isArray(r) || r.length !== 4) return bad("region must be an array [x1, y1, x2, y2] of four integers (screenshot pixels, x2 > x1, y2 > y1)");
+      const n: number[] = [];
+      for (let i = 0; i < 4; i++) { const v = int(r[i], `region[${i}]`, 0, LIMITS.maxCoord); if (typeof v !== "number") return bad(v); n.push(v); }
+      if (n[2]! <= n[0]! || n[3]! <= n[1]!) return bad("region must satisfy x2 > x1 and y2 > y1");
+      return { ok: true, action: { type: "zoom", x1: n[0]!, y1: n[1]!, x2: n[2]!, y2: n[3]! } };
+    }
+  }
+}
+
+/** tool + args (đúng dạng của MCP server) → CuAction. */
+export function parseToolCall(tool: unknown, rawArgs: unknown): ParseResult {
+  if (!isToolName(tool)) return bad(`unknown tool (use one of: ${CU_TOOL_NAMES.join(", ")})`);
+  const args = rawArgs === undefined || rawArgs === null ? {} : rawArgs;
+  if (!isPlain(args)) return bad("arguments must be an object");
+  switch (tool) {
+    case "computer": return parseComputer(args);
     case "open_app": {
       const e = check(args, ["name"], ["name"]); if (e) return bad(e);
       const t = text(args.name, "name", 1, LIMITS.maxAppName); if (typeof t !== "string") return bad(t.err);
@@ -123,11 +178,6 @@ export function parseToolCall(tool: unknown, rawArgs: unknown): ParseResult {
       const t = text(args.title, "title", 1, 200); if (typeof t !== "string") return bad(t.err);
       if (hasHiddenChars(t)) return bad("title must be plain text");
       return { ok: true, action: { type: "focus_window", id: null, title: t.trim() } };
-    }
-    case "wait": {
-      const e = check(args, ["ms"], ["ms"]); if (e) return bad(e);
-      const ms = int(args.ms, "ms", 0, LIMITS.maxWaitMs); if (typeof ms !== "number") return bad(ms);
-      return { ok: true, action: { type: "wait", ms } };
     }
   }
 }
