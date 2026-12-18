@@ -47,7 +47,7 @@ export function killOwnTree(child) {
  * @param {Record<string,string>} [o.files]  tệp tạo sẵn trong thư mục tạm (đường dẫn tương đối)
  * @param {boolean} [o.keepTmp]
  */
-export async function launchApp({ config = {}, language = "vi", extraEnv = {}, extraArgs = [], exe, files = {}, keepTmp = false, prefix = "ai-e2e-", waitWindow = true, minimal = false, log = () => {} } = {}) {
+export async function launchApp({ config = {}, language = "vi", extraEnv = {}, extraArgs = [], exe, files = {}, keepTmp = false, prefix = "ai-e2e-", waitWindow = true, minimal = false, allowEnv = [], log = () => {} } = {}) {
   const packaged = !!exe;
   if (!packaged) assertBuilt();
   const port = await freePort();
@@ -55,7 +55,7 @@ export async function launchApp({ config = {}, language = "vi", extraEnv = {}, e
   const iso = makeIsolation({ prefix, config, port, language, files, minimal });
   const env = buildEnv(process.env, iso, { extra: extraEnv });
   const args = [...(packaged ? [] : [ROOT]), `--user-data-dir=${iso.userData}`, `--remote-debugging-port=${cdpPort}`, "--remote-allow-origins=*", ...extraArgs];
-  try { assertIsolated(env, args, iso.tmp, { realHome: REAL_HOME_DIRS() }); } catch (e) { iso.cleanup(); throw e; }
+  try { assertIsolated(env, args, iso.tmp, { realHome: REAL_HOME_DIRS(), allow: allowEnv }); } catch (e) { iso.cleanup(); throw e; }
   const child = spawn(exe ?? electronExe(), args, { cwd: iso.profile, env, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
   let out = ""; const cap = (d) => { out = (out + d).slice(-8000); };
   child.stdout.on("data", cap); child.stderr.on("data", cap);

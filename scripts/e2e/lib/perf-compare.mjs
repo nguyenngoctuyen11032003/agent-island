@@ -53,3 +53,18 @@ export function makeBaseline(result, machine, extra = {}) {
     ...extra,
   };
 }
+
+/** Trung vị từng chỉ số của nhiều lần đo (giảm nhiễu máy dùng chung); lấy nền (byType, when…) từ lần đo có RAM trung bình ở giữa. */
+export function medianResult(results) {
+  if (!results.length) throw new Error("không có lần đo nào");
+  const med = (a) => { const v = a.filter((x) => Number.isFinite(x)).sort((x, y) => x - y); if (!v.length) return 0; const m = v.length >> 1; return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2; };
+  const byRam = [...results].sort((a, b) => a.summary.privateMB.mean - b.summary.privateMB.mean);
+  const base = structuredClone(byRam[(byRam.length - 1) >> 1]);
+  const S = (r) => r.summary;
+  S(base).privateMB = { ...S(base).privateMB, mean: med(results.map((r) => S(r).privateMB.mean)), max: med(results.map((r) => S(r).privateMB.max)) };
+  S(base).cpuPercentMean = med(results.map((r) => S(r).cpuPercentMean));
+  S(base).idleWakeupsPerSecMean = med(results.map((r) => S(r).idleWakeupsPerSecMean ?? 0));
+  S(base).processCount = med(results.map((r) => S(r).processCount));
+  base.runs = results.length;
+  return base;
+}

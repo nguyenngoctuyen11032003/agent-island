@@ -36,6 +36,22 @@ if (!page) { console.error("Lỗi hạ tầng: không nối được CDP tới i
 const inv = (ch, ...a) => page.body(`return await window.island.invoke(${JSON.stringify(ch)}, ...${JSON.stringify(a)})`);
 const t0 = Date.now();
 let stop = false;
+/** Ngủ nhưng thức ngay khi `stop` (tránh chờ trọn chu kỳ dài sau khi hết giờ tải). */
+const nap = async (ms) => { const end = Date.now() + ms; while (!stop && Date.now() < end) await sleep(Math.min(1000, end - Date.now())); };
+
+// Giữ máy KHÔNG ngủ trong lúc soak (chỉ trong tiến trình con này, tự hết hiệu lực khi nó chết; không đổi cấu hình nguồn của hệ thống).
+// Lần chạy thật đầu tiên bị máy ngủ ~17 phút giữa đoạn rảnh cuối làm kiểm tra sức khỏe hỏng — xem docs/soak.md.
+let awake = null;
+if (!argv.includes("--no-keepawake") && process.platform === "win32") {
+  const code = "Add-Type -Namespace W -Name P -MemberDefinition '[DllImport(\"kernel32.dll\")] public static extern uint SetThreadExecutionState(uint f);'; while ($true) { [void][W.P]::SetThreadExecutionState(0x80000001); Start-Sleep -Seconds 30 }";
+  awake = spawn("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", code], { stdio: "ignore", windowsHide: true });
+  awake.on("error", () => { awake = null; });
+}
+const stopAwake = () => { try { awake?.kill(); } catch { /* đã thoát */ } };
+process.on("exit", stopAwake);
+const gaps = []; // khoảng khựng bất thường giữa hai mẫu (máy ngủ/treo): ghi lại để người đọc biết số liệu bị ảnh hưởng
+let lastEnd = Date.now();
+function noteGap(where) { const now = Date.now(), gap = now - lastEnd; lastEnd = now; if (gap > Math.max(4 * intervalS * 1000, 60_000)) { gaps.push({ at: new Date().toISOString(), where, seconds: Math.round(gap / 1000) }); log(`⚠ KHỰNG ${Math.round(gap / 1000)} s giữa hai mẫu (${where}) — máy ngủ/bận? số liệu quanh mốc này không đáng tin`); } }
 
 // ---------------------------------------------------------------- lấy mẫu cây tiến trình
 const psFile = join(dirname(fileURLToPath(import.meta.url)), "e2e", "lib", "sample-tree.ps1");
@@ -111,7 +127,7 @@ async function permLoop() {
   if (permEveryS <= 0) return;
   let n = 0;
   while (!stop) {
-    await sleep(permEveryS * 1000);
+    await nap(permEveryS * 1000);
     if (stop) break;
     n++; stats.perms++;
     const s = sessions[n % sessions.length];
@@ -127,7 +143,7 @@ async function permLoop() {
 async function settingsLoop() {
   if (settingsEveryMin <= 0) return;
   while (!stop) {
-    await sleep(settingsEveryMin * 60_000);
+    await nap(settingsEveryMin * 60_000);
     if (stop) break;
     try {
       stats.settingsCycles++;
@@ -147,6 +163,7 @@ while (Date.now() - t0 < total) {
   const a = Date.now();
   if (app.exited()) { log("APP ĐÃ THOÁT GIỮA CHỪNG"); break; }
   const row = await takeSample();
+  noteGap("tải");
   if (row && Date.now() - lastPrint > 60_000) {
     lastPrint = Date.now();
     const done = rawSamples.length;
@@ -161,15 +178,16 @@ const loadEnd = Date.now();
 if (idleTailMin > 0 && !app.exited()) {
   log(`dừng tải, đo rảnh thêm ${idleTailMin} phút`);
   const tEnd = Date.now() + idleTailMin * 60_000;
-  while (Date.now() < tEnd) { const a = Date.now(); await takeSample(); await sleep(Math.max(0, intervalS * 1000 - (Date.now() - a))); }
+  while (Date.now() < tEnd) { const a = Date.now(); await takeSample(); noteGap("rảnh"); await sleep(Math.max(0, intervalS * 1000 - (Date.now() - a))); }
 }
 const appAlive = !app.exited();
 let healthy = false, exceptions = page.exceptions.length;
-try { healthy = !!(await inv("state:get")); } catch { /* app không trả lời */ }
+for (let i = 0; i < 3 && !healthy; i++) { try { healthy = !!(await inv("state:get")); } catch { await sleep(5000); /* app chưa kịp trả lời (vừa hết khựng?) */ } }
 const hookUp = await sendEvent({ port: app.port, token: app.token, payload: hookEv.prompt("soak-final", "C:\\work\\final", "kiểm tra cuối") }).then((r) => r.status === 200).catch(() => false);
 const lastPids = rawSamples.at(-1)?.pids ?? [];
 page.close();
 const closeInfo = await app.close();
+stopAwake();
 await sleep(1500);
 const orphan = await aliveAny(lastPids);
 
@@ -202,6 +220,7 @@ if (idleRows.length >= 2) {
 }
 if (ld.enough) console.log(`Độ trễ gửi sự kiện (ms): p50 ${ld.p50.map((x) => f(x, 0)).join("→")}, p95 ${ld.p95.map((x) => f(x, 0)).join("→")}, p99 ${ld.p99.map((x) => f(x, 0)).join("→")} — ${ld.verdict === "drift" ? "DRIFT" : "ổn"}`);
 console.log(`Tải: ${stats.sent} sự kiện (ok ${stats.ok}, từ chối ${stats.rejected}, lỗi mạng ${stats.errors}); hook.js thật ${stats.hooksReal} (lỗi ${stats.hooksRealFail}); quyền ${stats.permsDecided}/${stats.perms} đã quyết; Cài đặt mở/đóng ${stats.settingsClosed}/${stats.settingsCycles}.`);
+if (gaps.length) console.log(`⚠ Có ${gaps.length} khoảng khựng: ` + gaps.map((g) => `${g.seconds}s (${g.where})`).join(", ") + " — nên chạy lại.");
 console.log(`Cuối: app còn sống ${appAlive}, IPC trả lời ${healthy}, máy chủ hook trả lời ${hookUp}, ngoại lệ JS ${exceptions}, thoát êm ${closeInfo.graceful} (mã ${closeInfo.exitCode}), tiến trình mồ côi sau thoát ${orphan.length}${orphan.length ? " " + orphan.join(",") : ""}.`);
 const last = rawSamples.at(-1);
 if (last) console.log("Phân rã cuối: " + Object.entries(last.byType).map(([t, e]) => `${t}×${e.count} ${f(e.wsPrivMB, 0)}MB`).join(", "));
@@ -214,7 +233,7 @@ mkdirSync(dirname(outFile), { recursive: true });
 writeFileSync(outFile, JSON.stringify({
   when: new Date().toISOString(), node: process.version, platform: process.platform, arch: process.arch, profile, seed,
   config: { totalMs: total, warmMs: warm, intervalS, rate, nSessions, permEveryS, settingsEveryMin, hookEvery, churn },
-  stats, evaluation: ev, latency: ld, idleTailMin, health: { appAlive, healthy, hookUp, exceptions, closeInfo, orphan }, pass,
+  stats, evaluation: ev, latency: ld, idleTailMin, gaps, health: { appAlive, healthy, hookUp, exceptions, closeInfo, orphan }, pass,
   samples: rows.map((r) => ({ t: r.t - rows[0].t, procs: r.procs, wsPrivMB: +r.wsPrivMB.toFixed(2), privMB: +r.privMB.toFixed(2), wsMB: +r.wsMB.toFixed(2), handles: r.handles, cpuPct: +r.cpuPct.toFixed(3), sessions: r.sessions, perms: r.perms, snapBytes: r.snapBytes })),
 }, null, 1));
 console.log("Số liệu thô: " + outFile);

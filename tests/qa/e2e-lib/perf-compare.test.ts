@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { forAll, g, envSeed } from "../_pbt";
 // @ts-expect-error script .mjs không có khai báo kiểu
-import { LIMIT_PCT, METRICS, compare, judge, machineInfo, makeBaseline, sameMachine } from "../../../scripts/e2e/lib/perf-compare.mjs";
+import { LIMIT_PCT, METRICS, compare, judge, machineInfo, makeBaseline, medianResult, sameMachine } from "../../../scripts/e2e/lib/perf-compare.mjs";
 
 const SEED = envSeed() ?? 20261218;
 const summary = (o: Record<string, unknown> = {}) => ({ memoryBasis: "private", privateMB: { mean: 400, max: 420 }, cpuPercentMean: 2, idleWakeupsPerSecMean: 3, processCount: 5, byType: {}, samples: 30, ...o });
@@ -81,5 +81,31 @@ describe("makeBaseline / machineInfo / sameMachine", () => {
     expect(sameMachine(machine, { ...machine, ramGB: 15 })).toBe(true);
     expect(sameMachine(machine, { ...machine, cpu: "khác" })).toBe(false);
     expect(sameMachine(undefined, machine)).toBe(false);
+  });
+});
+
+describe("medianResult (nhiều lần đo → trung vị)", () => {
+  const mk = (ram: number, max: number, cpu: number, procs = 4) => ({ when: "w" + ram, summary: { privateMB: { mean: ram, max }, cpuPercentMean: cpu, idleWakeupsPerSecMean: 0, processCount: procs, byType: { Browser: { count: 1, privateMB: ram / 2 } } } });
+  it("lấy trung vị từng chỉ số, loại bỏ lần đo ngoại lai", () => {
+    const m = medianResult([mk(185, 200, 2.3), mk(209, 243, 3.7), mk(400, 900, 40)]);
+    expect(m.summary.privateMB.mean).toBe(209);
+    expect(m.summary.privateMB.max).toBe(243);
+    expect(m.summary.cpuPercentMean).toBe(3.7);
+    expect(m.runs).toBe(3);
+  });
+  it("một lần đo ⇒ giữ nguyên; hai lần ⇒ trung bình hai giá trị giữa; không mutate đầu vào", () => {
+    const a = mk(100, 120, 1), b = mk(200, 260, 3);
+    expect(medianResult([a]).summary.privateMB.mean).toBe(100);
+    const m = medianResult([a, b]);
+    expect(m.summary.privateMB.mean).toBe(150);
+    expect(m.summary.cpuPercentMean).toBe(2);
+    expect(a.summary.privateMB.mean).toBe(100);
+  });
+  it("rỗng ⇒ ném lỗi rõ ràng", () => { expect(() => medianResult([])).toThrow(); });
+  it("thuộc tính: trung vị luôn nằm trong [min, max] của các lần đo", async () => {
+    await forAll(g.array(g.int(50, 500), 1, 9), (xs: number[]) => {
+      const m = medianResult(xs.map((x) => mk(x, x + 10, x / 100)));
+      return m.summary.privateMB.mean >= Math.min(...xs) && m.summary.privateMB.mean <= Math.max(...xs);
+    }, { seed: SEED, name: "median trong biên", runs: 100 });
   });
 });

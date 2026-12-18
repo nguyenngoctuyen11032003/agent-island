@@ -44,9 +44,9 @@ export function buildEnv(base, L, { platform = process.platform, systemRoot = ba
 
 /**
  * Chốt chặn an toàn TRƯỚC khi chạy app: ném lỗi nếu có đường dẫn dữ liệu nằm ngoài thư mục tạm hoặc trùng thư mục thật của người dùng.
- * `args` là danh sách đối số dòng lệnh của app (kiểm --user-data-dir).
+ * `args` là danh sách đối số dòng lệnh của app (kiểm --user-data-dir). `allow`: biến thuộc danh sách "phải vắng" mà kịch bản CÓ CHỦ ĐÍCH đặt (vd thử fuse: ELECTRON_RUN_AS_NODE).
  */
-export function assertIsolated(env, args, tmp, { realHome = [] } = {}) {
+export function assertIsolated(env, args, tmp, { realHome = [], allow = [] } = {}) {
   const errs = [];
   for (const k of PATH_ENV_KEYS) {
     if (!env[k]) errs.push(`${k} chưa đặt`);
@@ -57,7 +57,7 @@ export function assertIsolated(env, args, tmp, { realHome = [] } = {}) {
   else if (!isInside(ud.slice("--user-data-dir=".length), tmp)) errs.push("--user-data-dir nằm ngoài thư mục tạm");
   for (const r of realHome) for (const k of PATH_ENV_KEYS) if (env[k] && isInside(env[k], r)) errs.push(`${k} trỏ vào thư mục thật ${r}`);
   // AGENT_ISLAND_SETTINGS do kịch bản chủ động đặt (mở sẵn trang Cài đặt) nên không nằm trong danh sách phải vắng mặt.
-  for (const k of SCRUB_ENV_KEYS) if (k !== "AGENT_ISLAND_SETTINGS" && env[k] !== undefined) errs.push(`${k} chưa được xóa khỏi môi trường`);
+  for (const k of SCRUB_ENV_KEYS) if (k !== "AGENT_ISLAND_SETTINGS" && !allow.includes(k) && env[k] !== undefined) errs.push(`${k} chưa được xóa khỏi môi trường`);
   if (errs.length) throw new Error("Cô lập KHÔNG đạt: " + errs.join("; "));
   return true;
 }

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { forAll, g, envSeed } from "../_pbt";
 import { contrastRatio as coreContrast } from "../../../src/core/contrast";
 // @ts-expect-error script .mjs không có khai báo kiểu
-import { DESCRIBE_FOCUS, KNOWN_ROLES, collectInPage, collectSource, contrast, diffBaseline, evaluate, evaluateTabs, findingKey, isLargeText, over, parseColor, stats, tabSequence, textContrast } from "../../../scripts/e2e/lib/a11y.mjs";
+import { DESCRIBE_FOCUS, KNOWN_ROLES, backdropsFor, collectInPage, collectSource, contrast, diffBaseline, evaluate, evaluateTabs, findingKey, isLargeText, over, parseColor, stats, tabSequence, textContrast } from "../../../scripts/e2e/lib/a11y.mjs";
 
 const SEED = envSeed() ?? 20261218;
 const hex = (r: number, gr: number, b: number) => "#" + [r, gr, b].map((v) => v.toString(16).padStart(2, "0")).join("");
@@ -99,6 +99,8 @@ describe("evaluate: luật", () => {
     expect(rules(raw([el(base)]))).toContain("contrast");
     expect(rules(raw([el({ ...base, fontPx: 26 })]))).not.toContain("contrast");
     expect(rules(raw([el({ ...base, bgUnknown: "background-image" })]))).not.toContain("contrast");
+    // thành phần vô hiệu hóa được miễn (WCAG 1.4.3)
+    expect(rules(raw([el({ ...base, inDisabled: true })]))).not.toContain("contrast");
     expect(rules(raw([el({ ...base, fg: "rgb(0, 0, 0)" })]))).not.toContain("contrast");
   });
   it("thống kê: đếm tên, đoạn chữ đo được/không đo được, tỉ lệ thấp nhất", () => {
@@ -114,6 +116,34 @@ describe("evaluate: luật", () => {
   });
   it("danh sách vai trò hợp lệ có các vai trò đang dùng trong app", () => {
     for (const r of ["button", "tab", "tablist", "dialog", "combobox", "listbox", "option", "switch", "radiogroup", "status", "alert"]) expect(KNOWN_ROLES.has(r), r).toBe(true);
+  });
+});
+
+
+describe("sau khi sửa dương tính giả (bản quét thật đầu tiên)", () => {
+  it("con của nút (thừa hưởng cursor:pointer) không bị báo là 'bấm được nhưng không nhận Tab'", () => {
+    expect(rules(raw([el({ cursor: "pointer", inInteractive: true })]))).not.toContain("clickable-not-focusable");
+    expect(rules(raw([el({ cursor: "pointer", inInteractive: false })]))).toContain("clickable-not-focusable");
+    // con thừa hưởng cursor từ cha pointer không phải điểm bấm riêng
+    expect(rules(raw([el({ cursor: "pointer", cursorInherited: true })]))).not.toContain("clickable-not-focusable");
+  });
+  it("aria-controls trỏ vào vùng chưa dựng khi aria-expanded=false là hợp lệ; khi đang mở hoặc thiếu aria-expanded thì là lỗi", () => {
+    const b = (aria: Record<string, string>) => el({ role: "button", interactive: true, focusable: true, name: "x", aria, refs: { "aria-controls": [false] }, rect: [0, 0, 40, 40] });
+    expect(rules(raw([b({ "aria-expanded": "false", "aria-controls": "p" })]))).not.toContain("dangling-ref");
+    expect(rules(raw([b({ "aria-expanded": "true", "aria-controls": "p" })]))).toContain("dangling-ref");
+    expect(rules(raw([b({ "aria-controls": "p" })]))).toContain("dangling-ref");
+  });
+  it("chữ tô bằng gradient (không đọc được màu thật) đánh dấu không đo được, không báo tương phản bừa", () => {
+    expect(rules(raw([el({ text: "Agent Island", fg: "rgb(0, 0, 0)", layers: ["rgb(0, 0, 0)"], opacity: 1, fontPx: 15, weight: 700, bgUnknown: "text-fill-transparent" })]))).not.toContain("contrast");
+  });
+  it("nền phía sau lớp trong suốt cuối cùng theo giao diện: tối ⇒ đen, sáng ⇒ trắng", () => {
+    expect(backdropsFor("dark")).toEqual([{ r: 0, g: 0, b: 0, a: 1 }]);
+    expect(backdropsFor("light")).toEqual([{ r: 255, g: 255, b: 255, a: 1 }]);
+    expect(backdropsFor(undefined)).toEqual(backdropsFor("dark"));
+    // chữ trắng mờ trên lớp kính trong suốt: đạt trên canvas tối, hỏng trên canvas sáng — kết luận phụ thuộc đúng giao diện của trang
+    const e = el({ text: "Nhãn", fg: "rgb(255, 255, 255)", layers: ["rgba(255, 255, 255, 0.04)"], opacity: 1, fontPx: 13, weight: 400 });
+    expect(rules(raw([e], { scheme: "dark" }))).not.toContain("contrast");
+    expect(rules(raw([e], { scheme: "light" }))).toContain("contrast");
   });
 });
 

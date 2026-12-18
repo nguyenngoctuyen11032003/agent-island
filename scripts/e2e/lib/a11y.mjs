@@ -5,8 +5,8 @@
 //   2) `evaluate` chạy ở Node (THUẦN, có test): áp luật, tính tỉ lệ tương phản WCAG, trả danh sách phát hiện.
 // Thứ tự Tab/bàn phím: `tabSequence` lái bằng Input.dispatchKeyEvent (xem scenarios/s7-a11y.mjs).
 //
-// Giới hạn đã biết (ghi ở NOTES/qa-e2e.md): không thay thế đầy đủ axe-core (không có luật bố cục/landmark nâng cao); nền có ảnh/gradient được
-// đánh dấu "không đo được" thay vì đoán; nền kính (trong suốt) được ghép lên cả nền đen lẫn nền trắng và lấy tỉ lệ tệ nhất.
+// Giới hạn đã biết (ghi ở NOTES/qa-e2e.md): không thay thế đầy đủ axe-core (không có luật bố cục/landmark nâng cao); nền có ảnh/gradient và chữ tô
+// bằng gradient được đánh dấu "không đo được" thay vì đoán; lớp nền trong suốt cuối cùng được ghép lên nền đen (giao diện tối) hoặc trắng (giao diện sáng).
 
 // ----------------------------------------------------------------------------------------------- màu + tương phản (thuần)
 const NAMED = { white: [255, 255, 255], black: [0, 0, 0], transparent: [0, 0, 0, 0] };
@@ -180,9 +180,18 @@ export function collectInPage() {
       rec.refs = {};
       for (const n of ["aria-controls", "aria-labelledby", "aria-describedby", "aria-owns", "aria-activedescendant"]) if (rec.aria[n]) rec.refs[n] = rec.aria[n].split(/\s+/).map((id) => !!document.getElementById(id));
     }
+    // Con của phần tử tương tác thừa hưởng cursor:pointer nhưng không phải điểm bấm riêng.
+    // cursor kế thừa: chỉ phần tử TẠO RA con trỏ bàn tay (cha không phải pointer) mới là điểm bấm.
+    // Thành phần vô hiệu hóa được WCAG miễn tương phản (1.4.3 "inactive component").
+    rec.inDisabled = !!e.closest(":disabled, [aria-disabled=true], .is-disabled, fieldset:disabled");
+    rec.cursorInherited = !!e.parentElement && getComputedStyle(e.parentElement).cursor === "pointer";
+    rec.inInteractive = !!e.parentElement?.closest("button, a[href], [role=button], [role=tab], [role=menuitem], [role=checkbox], [role=switch], [role=radio], [role=option], [role=link], label, summary, select, [tabindex]");
     if (own && !ariaHidden) {
       const { layers, unknown, opacity } = layersOf(e);
-      rec.text = own.slice(0, 40); rec.fg = s.color; rec.layers = layers; rec.bgUnknown = unknown; rec.opacity = opacity;
+      // Chữ tô bằng gradient (background-clip:text, -webkit-text-fill-color:transparent): màu chữ thật không đọc được từ `color`.
+      const fill = s.webkitTextFillColor;
+      const fillTransparent = !!fill && /rgba?\(\s*0\s*,\s*0\s*,\s*0\s*,\s*0\s*\)|transparent/.test(fill);
+      rec.text = own.slice(0, 40); rec.fg = fill && !fillTransparent ? fill : s.color; rec.layers = layers; rec.bgUnknown = unknown || (fillTransparent ? "text-fill-transparent" : null); rec.opacity = opacity;
       rec.fontPx = parseFloat(s.fontSize); rec.weight = parseInt(s.fontWeight, 10) || 400;
     }
     els.push(rec);
@@ -205,7 +214,11 @@ export const SEVERITY = { "no-name": "critical", "dup-id": "critical", "bad-role
  * @param {object} [o]  { minTarget: 24 (px, WCAG 2.2 AA 2.5.8), backdrops }
  * @returns {{rule:string,severity:string,sel:string,detail:string}[]}
  */
+/** Nền "canvas" phía sau lớp trong suốt cuối cùng: theo giao diện (tối ⇒ đen, sáng ⇒ trắng). Island kính được coi là tối. */
+export const backdropsFor = (scheme) => (scheme === "light" ? [{ r: 255, g: 255, b: 255, a: 1 }] : [{ r: 0, g: 0, b: 0, a: 1 }]);
+
 export function evaluate(raw, { minTarget = 24, backdrops, checkDocument = true } = {}) {
+  backdrops = backdrops ?? backdropsFor(raw.scheme);
   const out = [];
   const add = (rule, sel, detail) => out.push({ rule, severity: SEVERITY[rule] ?? "minor", sel, detail });
   if (checkDocument) {
@@ -221,11 +234,12 @@ export function evaluate(raw, { minTarget = 24, backdrops, checkDocument = true 
     if (e.nameSrc === "placeholder" && !e.aria["aria-label"]) add("placeholder-only", e.sel, "ô nhập chỉ có placeholder làm tên (biến mất khi gõ)");
     // Phần tử HTML gốc (input/select/textarea) đã có trạng thái nội tại; chỉ đòi thuộc tính ARIA cho phần tử tự gán vai trò.
     if (!["input", "select", "textarea", "progress", "meter"].includes(e.tag)) for (const a of REQUIRED_ARIA[e.role] ?? []) if (!(a in e.aria)) add("required-aria", e.sel, `${e.role} thiếu ${a}`);
-    for (const [k, v] of Object.entries(e.refs ?? {})) v.forEach((ok, i) => { if (!ok) add("dangling-ref", e.sel, `${k} trỏ tới id không tồn tại (#${i + 1})`); });
+    // aria-controls trỏ vào vùng chưa dựng khi đang thu gọn (aria-expanded="false") là mẫu hợp lệ (axe cũng miễn).
+    for (const [k, v] of Object.entries(e.refs ?? {})) v.forEach((ok, i) => { if (!ok && !(k === "aria-controls" && e.aria["aria-expanded"] === "false")) add("dangling-ref", e.sel, `${k} trỏ tới id không tồn tại (#${i + 1})`); });
     if (e.tabindex !== null && e.tabindex > 0) add("positive-tabindex", e.sel, `tabindex=${e.tabindex} làm rối thứ tự Tab`);
     if (e.interactive && e.focusable && !e.disabled && (e.rect[2] < minTarget || e.rect[3] < minTarget)) add("tiny-target", e.sel, `vùng bấm ${e.rect[2]}×${e.rect[3]} px < ${minTarget}`);
-    if (e.cursor === "pointer" && !e.interactive && !e.focusable && e.tag !== "label") add("clickable-not-focusable", e.sel, "trỏ chuột dạng bàn tay nhưng không thể nhận Tab/không có vai trò (nghi vấn: thao tác chỉ bằng chuột)");
-    if (e.text && e.fg && !e.bgUnknown) {
+    if (e.cursor === "pointer" && !e.cursorInherited && !e.interactive && !e.focusable && !e.inInteractive && e.tag !== "label") add("clickable-not-focusable", e.sel, "trỏ chuột dạng bàn tay nhưng không thể nhận Tab/không có vai trò (nghi vấn: thao tác chỉ bằng chuột)");
+    if (e.text && e.fg && !e.bgUnknown && !e.inDisabled) {
       const r = textContrast({ color: e.fg, layers: e.layers, opacity: e.opacity }, backdrops);
       if (r) {
         const need = isLargeText(e.fontPx, e.weight) ? 3 : 4.5;
@@ -237,12 +251,13 @@ export function evaluate(raw, { minTarget = 24, backdrops, checkDocument = true 
 }
 /** Thống kê: số phần tử nhìn thấy, tương tác, có tên; số đo tương phản đã tính và số bị bỏ qua (nền ảnh). */
 export function stats(raw, { backdrops } = {}) {
+  backdrops = backdrops ?? backdropsFor(raw.scheme);
   let visible = 0, interactive = 0, named = 0, text = 0, measured = 0, unmeasured = 0, minRatio = Infinity;
   for (const e of raw.els) {
     if (e.ariaHidden) continue;
     visible++;
     if (e.interactive) { interactive++; if (e.name) named++; }
-    if (e.text && e.fg) { text++; if (e.bgUnknown) unmeasured++; else { const r = textContrast({ color: e.fg, layers: e.layers, opacity: e.opacity }, backdrops); if (r) { measured++; minRatio = Math.min(minRatio, r.ratio); } else unmeasured++; } }
+    if (e.text && e.fg) { text++; if (e.inDisabled) { /* miễn */ } else if (e.bgUnknown) unmeasured++; else { const r = textContrast({ color: e.fg, layers: e.layers, opacity: e.opacity }, backdrops); if (r) { measured++; minRatio = Math.min(minRatio, r.ratio); } else unmeasured++; } }
   }
   return { visible, interactive, named, text, measured, unmeasured, minRatio: Number.isFinite(minRatio) ? minRatio : null };
 }
@@ -265,12 +280,14 @@ export const DESCRIBE_FOCUS = `(() => {
   if (!e || e === document.body || e === document.documentElement) return { body: true };
   const cs = (x) => getComputedStyle(x);
   const sig = (x) => { const s = cs(x); return [s.outlineStyle, s.outlineWidth, s.outlineColor, s.boxShadow, s.borderColor, s.backgroundColor, s.color, s.transform, s.opacity, s.filter].join("|"); };
-  const withFocus = sig(e);
+  const chain = (x) => { const a = [x]; for (let p = x.parentElement, i = 0; p && i < 3; p = p.parentElement, i++) a.push(p); return a; };
+  const sigAll = (x) => chain(x).map(sig).join("||");
+  const withFocus = sigAll(e);
   const s = cs(e);
   const outline = s.outlineStyle !== "none" && parseFloat(s.outlineWidth) > 0 && !/rgba?\\([^)]*,\\s*0\\)/.test(s.outlineColor);
   const shadow = s.boxShadow && s.boxShadow !== "none";
   // So với trạng thái không focus (blur rồi focus lại): thay đổi bất kỳ ở viền/bóng/nền/màu = có dấu hiệu.
-  e.blur(); const without = sig(e); e.focus({ focusVisible: true });
+  e.blur(); const without = sigAll(e); e.focus({ focusVisible: true });
   const r = e.getBoundingClientRect();
   const roleAttr = e.getAttribute("role");
   const label = e.getAttribute("aria-label") || (e.innerText || e.value || e.getAttribute("title") || "").trim().replace(/\\s+/g, " ").slice(0, 40);

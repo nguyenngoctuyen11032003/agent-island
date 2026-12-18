@@ -5,14 +5,14 @@
 //   node scripts/perf-check.mjs                    đọc perf-result.json có sẵn và so
 //   node scripts/perf-check.mjs --run              chạy scripts/perf-run.mjs (cần đã build) rồi so
 //   node scripts/perf-check.mjs --update-baseline  ghi đường cơ sở từ kết quả (MỘT lần đo thật, ghi cả máy đo)
-// Tùy chọn: --result <tệp>  --baseline <tệp>  --limit <phần trăm, mặc định 10>  --secs <giây lấy mẫu>  --warm <giây khởi động>  --strict-machine
+// Tùy chọn: --runs <N: với --run, đo N lần và so TRUNG VỊ — nên dùng ≥3 trên máy dùng chung vì một lần đo dao động >10%>  --result <tệp>  --baseline <tệp>  --limit <phần trăm, mặc định 10>  --secs <giây lấy mẫu>  --warm <giây khởi động>  --strict-machine
 // Mã thoát: 0 đạt; 1 có chỉ số xấu đi; 2 thiếu dữ liệu/lỗi hạ tầng.
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { LIMIT_PCT, compare, machineInfo, makeBaseline } from "./e2e/lib/perf-compare.mjs";
+import { LIMIT_PCT, compare, machineInfo, makeBaseline, medianResult } from "./e2e/lib/perf-compare.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const argv = process.argv.slice(2);
@@ -23,12 +23,23 @@ const baselineFile = resolve(opt("baseline", join(root, "scripts", "perf-baselin
 const limit = Number(opt("limit", String(LIMIT_PCT)));
 
 if (flag("run")) {
-  const args = [join(root, "scripts", "perf-run.mjs"), "--out", resultFile];
-  if (opt("secs")) args.push("--secs", opt("secs"));
-  if (opt("warm")) args.push("--warm", opt("warm"));
-  console.log("Chạy scripts/perf-run.mjs …");
-  const r = spawnSync(process.execPath, args, { stdio: "inherit", cwd: root });
-  if (r.status !== 0 && !existsSync(resultFile)) { console.error("perf-run thất bại."); process.exit(2); }
+  const runs = Math.max(1, Math.round(Number(opt("runs", "1"))) || 1);
+  const each = [];
+  for (let i = 0; i < runs; i++) {
+    const out = runs === 1 ? resultFile : join(os.tmpdir(), `ai-perf-run${i + 1}-${process.pid}.json`);
+    const args = [join(root, "scripts", "perf-run.mjs"), "--out", out];
+    if (opt("secs")) args.push("--secs", opt("secs"));
+    if (opt("warm")) args.push("--warm", opt("warm"));
+    console.log(`Chạy scripts/perf-run.mjs${runs > 1 ? ` (lần ${i + 1}/${runs})` : ""} …`);
+    const r = spawnSync(process.execPath, args, { stdio: "inherit", cwd: root });
+    if (r.status !== 0 && !existsSync(out)) { console.error("perf-run thất bại."); process.exit(2); }
+    if (runs > 1) { each.push(JSON.parse(readFileSync(out, "utf8"))); try { unlinkSync(out); } catch { /* đã xóa */ } }
+  }
+  if (runs > 1) {
+    const sm = each.map((r) => `${r.summary.privateMB.mean.toFixed(0)} MB/${r.summary.cpuPercentMean.toFixed(2)}%`).join(", ");
+    console.log(`\n${runs} lần đo (RAM TB/CPU): ${sm} → so TRUNG VỊ`);
+    writeFileSync(resultFile, JSON.stringify(medianResult(each), null, 2));
+  }
 }
 if (!existsSync(resultFile)) { console.error(`Không có ${resultFile}: chạy \`npm run perf\` hoặc dùng --run.`); process.exit(2); }
 const result = JSON.parse(readFileSync(resultFile, "utf8"));

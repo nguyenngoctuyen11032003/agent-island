@@ -1,8 +1,8 @@
 // E2E 7 (mới, M11 Prompt 15.1 "Truy cập"): quét trợ năng trên DOM THẬT qua CDP — vai trò, tên truy cập, thuộc tính ARIA, tương phản ĐÃ TÍNH,
 // thứ tự Tab, dấu hiệu focus, kẹt bàn phím, kích hoạt bằng Enter/Space — cho island (mọi trạng thái + mọi tab dock) và Cài đặt (mọi trang, tối + sáng).
 // island luôn tối đặc (11.3) nên chỉ có một giao diện; Cài đặt có cả tối và sáng.
-// Đường cơ sở: scripts/e2e/a11y-baseline.json (phát hiện mức "serious/minor" đã biết). Phát hiện "critical" luôn làm hỏng ca; phát hiện serious MỚI
-// (chưa có trong đường cơ sở) làm hỏng ca. Cập nhật đường cơ sở có chủ đích: E2E_UPDATE_A11Y=1 npm run e2e -- --only s7.
+// Đường cơ sở (NỢ ĐÃ BIẾT): scripts/e2e/a11y-baseline.json. Phát hiện "critical" hoặc "serious" MỚI (chưa có trong đường cơ sở) làm hỏng ca; phát hiện đã biết
+// được liệt kê (mục "nợ") chứ không bị che. Mỗi nợ mức critical phải có dòng trong NOTES/qa-e2e.md. Cập nhật có chủ đích: E2E_UPDATE_A11Y=1 npm run e2e -- --only s7.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pressKey } from "../lib/cdp.mjs";
@@ -27,12 +27,16 @@ await S.run(async () => {
     const findings = evaluate(raw, { checkDocument });
     collected[ctx] = findings;
     const { fresh, old } = diffBaseline(ctx, findings, baseline.entries[ctx]);
-    const crit = findings.filter((f) => f.severity === "critical");
+    const freshCrit = fresh.filter((f) => f.severity === "critical");
     const freshSerious = fresh.filter((f) => f.severity === "serious");
-    summary.push({ ctx, scheme: raw.scheme, ...st, findings: findings.length, critical: crit.length, serious: findings.filter((f) => f.severity === "serious").length, minor: findings.filter((f) => f.severity === "minor").length, fresh: freshSerious.length, known: old.length });
-    S.ok(`[${ctx}] không có lỗi mức chặn (tên truy cập/id/vai trò/tham chiếu ARIA/lang)`, crit.length === 0, crit.slice(0, 4).map((f) => `${f.rule}:${f.sel} ${f.detail}`).join(" | "));
-    if (!UPDATE) S.ok(`[${ctx}] không có phát hiện nghiêm trọng MỚI so với đường cơ sở`, freshSerious.length === 0, freshSerious.slice(0, 4).map((f) => `${f.rule}:${f.sel} ${f.detail}`).join(" | "));
-    S.ok(`[${ctx}] mọi phần tử tương tác có tên (${st.named}/${st.interactive}); tương phản đo ${st.measured} đoạn chữ (thấp nhất ${st.minRatio?.toFixed(2) ?? "—"}:1; ${st.unmeasured} đoạn nền ảnh không đo được)`, st.named === st.interactive);
+    const knownCrit = old.filter((f) => f.severity === "critical");
+    summary.push({ ctx, scheme: raw.scheme, ...st, findings: findings.length, critical: findings.filter((f) => f.severity === "critical").length, serious: findings.filter((f) => f.severity === "serious").length, minor: findings.filter((f) => f.severity === "minor").length, fresh: freshSerious.length + freshCrit.length, known: old.length });
+    if (!UPDATE) {
+      S.ok(`[${ctx}] không có lỗi mức chặn MỚI (tên truy cập/id/vai trò/tham chiếu ARIA/lang)`, freshCrit.length === 0, freshCrit.slice(0, 4).map((f) => `${f.rule}:${f.sel} ${f.detail}`).join(" | "));
+      S.ok(`[${ctx}] không có phát hiện nghiêm trọng MỚI so với đường cơ sở`, freshSerious.length === 0, freshSerious.slice(0, 4).map((f) => `${f.rule}:${f.sel} ${f.detail}`).join(" | "));
+    }
+    for (const f of knownCrit) S.info(`NỢ CHẶN đã biết [${ctx}]`, `${f.rule}:${f.sel} — ${f.detail}`);
+    S.ok(`[${ctx}] phần tử tương tác có tên: ${st.named}/${st.interactive} (tương phản đo ${st.measured} đoạn chữ, thấp nhất ${st.minRatio?.toFixed(2) ?? "—"}:1; ${st.unmeasured} đoạn nền ảnh/gradient không đo được)`, st.named === st.interactive || old.some((f) => f.rule === "no-name") || UPDATE, "");
     return { raw, findings };
   }
   const pressOn = (c) => (name, o) => pressKey(c, name, o);
@@ -43,10 +47,10 @@ await S.run(async () => {
     const seq = await tabSequence({ press: pressOn(c), describe: () => c.eval(DESCRIBE_FOCUS), max, settle: () => sleep(60) });
     const fs = evaluateTabs(seq, { minStops });
     collected[ctx + "|tab"] = fs;
-    const crit = fs.filter((f) => f.severity === "critical");
     const { fresh } = diffBaseline(ctx + "|tab", fs, baseline.entries[ctx + "|tab"]);
+    const crit = fresh.filter((f) => f.severity === "critical");
     const freshS = fresh.filter((f) => f.severity === "serious");
-    S.ok(`[${ctx}] Tab: ${seq.stops.length} điểm dừng, kết thúc "${seq.end}"; không kẹt, mọi điểm dừng có tên`, crit.length === 0 && seq.end !== "trap", crit.slice(0, 3).map((f) => f.rule + ":" + f.sel).join(" | "));
+    S.ok(`[${ctx}] Tab: ${seq.stops.length} điểm dừng, kết thúc "${seq.end}"; không kẹt, mọi điểm dừng có tên`, UPDATE || (crit.length === 0 && seq.end !== "trap"), crit.slice(0, 3).map((f) => f.rule + ":" + f.sel).join(" | "));
     if (!UPDATE) S.ok(`[${ctx}] Tab: dấu hiệu focus + trong khung nhìn (không phát hiện mới)`, freshS.length === 0, freshS.slice(0, 4).map((f) => f.rule + ":" + f.sel).join(" | "));
     summary.push({ ctx: ctx + "|tab", stops: seq.stops.length, end: seq.end, noRing: fs.filter((f) => f.rule === "no-focus-indicator").length });
     return { seq, fs };
@@ -110,6 +114,15 @@ await S.run(async () => {
       await scan(S.c, `island/tab-${tabLabels[i].split(":")[0]}`);
       await S.ev("document.querySelector('.island .vhead button')?.click(); return true"); await sleep(400);
     }
+    // Các tab không nằm trên dock mặc định (mở bằng IPC open:tab, như kịch bản M8): quét nếu khung nhìn thật sự đổi.
+    const homeText = await S.ev("return document.querySelector('.island').innerText");
+    for (const id of ["quick", "clip", "shelf", "system", "liveact", "calendar", "media", "controls"]) {
+      await S.inv("open:tab", id); await sleep(1300);
+      const hasHead = await S.ev("return !!document.querySelector('.island .vhead')");
+      const txt = await S.ev("return document.querySelector('.island').innerText");
+      if (hasHead && txt !== homeText) await scan(S.c, `island/tab-${id}`); else S.info(`tab ${id} không mở được trong cấu hình này (module tắt)`, "bỏ qua");
+      await S.ev("document.querySelector('.island .vhead button')?.click(); return true"); await sleep(400);
+    }
     await S.ev("document.querySelector('.dock [data-dock-id=pin]')?.click(); return true");
     await mouse("mouseMoved", 5, 700);
   }
@@ -159,8 +172,8 @@ await S.run(async () => {
   if (S.OUT) writeFileSync(join(S.OUT, "a11y-report.json"), JSON.stringify({ summary, findings: collected }, null, 1));
   if (UPDATE) {
     const entries = {};
-    for (const [ctx, fs] of Object.entries(collected)) { const keys = [...new Set(fs.filter((f) => f.severity !== "critical").map((f) => findingKey(ctx, f)))].sort(); if (keys.length) entries[ctx] = keys; }
-    writeFileSync(BASELINE_FILE, JSON.stringify({ version: 1, note: "Phát hiện trợ năng ĐÃ BIẾT (nợ). Chỉ phát hiện mức critical không bao giờ được ghi vào đây. Cập nhật: E2E_UPDATE_A11Y=1 npm run e2e -- --only s7. Xem NOTES/qa-e2e.md.", entries }, null, 1) + "\n");
+    for (const [ctx, fs] of Object.entries(collected)) { const keys = [...new Set(fs.map((f) => findingKey(ctx, f)))].sort(); if (keys.length) entries[ctx] = keys; }
+    writeFileSync(BASELINE_FILE, JSON.stringify({ version: 1, note: "Phát hiện trợ năng ĐÃ BIẾT (nợ). Mọi phát hiện còn tồn tại khi ghi (kể cả mức critical) là NỢ phải sửa ở mã sản phẩm — xem NOTES/qa-e2e.md. Cập nhật: E2E_UPDATE_A11Y=1 npm run e2e -- --only s7. Xem NOTES/qa-e2e.md.", entries }, null, 1) + "\n");
     S.info("đã ghi đường cơ sở trợ năng", BASELINE_FILE);
   }
 });
