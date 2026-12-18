@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { adapterFor } from "../adapters/registry";
 import { isDesktopAppRunning } from "../adapters/desktop";
 import { claudeUsage, contextOf } from "../core/usage";
-import { prewarmFocus, stopFocus } from "../platform";
+import { stopFocus } from "../platform";
 import { DATA_DIR } from "./paths";
 import { ensureToken } from "./settings";
 import { fragmentOf } from "./settings-fragments";
@@ -268,7 +268,7 @@ async function boot() {
   startPerfReport(); // chỉ chạy khi có AGENT_ISLAND_PERF_OUT (npm run perf)
 }
 
-if (gotLock) void app.whenReady().then(boot).then(() => setTimeout(prewarmFocus, 4000));
+if (gotLock) void app.whenReady().then(boot);
 app.on("window-all-closed", () => { /* chạy nền với tray */ });
 let assistantStop: (() => Promise<void>) | undefined;
 app.on("before-quit", () => { void assistantStop?.().catch(() => {}); ctx.placement?.stop(); ctx.fullscreenWatch?.stop(); mods.doubleCtrl.stop(); stopFocus(); mods.ttsMod.stop(); chatStore.flush(); if (!ctx.settings.shelfKeep) shelf.clear(); shelf.stop(); stopWindowsShare(); launcherIndex.clear(); broker.releaseAll(); hub.perm?.rules.flush(); store.flush(); globalShortcut.unregisterAll(); mods.voiceMod.stop(); void mods.host.stopAll(); });
