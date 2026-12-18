@@ -2,7 +2,8 @@
 // Kiểm: server whisper lên, câu tiếng Việt ra đúng (WER thấp), tiếng ồn thuần ra RỖNG (không bịa), "Cảm ơn rất nhiều" không bị coi là ảo giác,
 // thuật ngữ Claude/GitHub được viết đúng, công tắc lùi AGENT_ISLAND_STT_LEGACY=1 vẫn chạy.
 // Cô lập: thư mục giọng nói tạm chỉ chứa liên kết tới whisper/mô hình ĐÃ TẢI SẴN trong ~/.agent-island/voice (chỉ đọc). Không có Piper/mô hình → BỎ QUA.
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -24,12 +25,21 @@ const cases = [
   { id: "dai", text: "Hãy mở thư mục dự án, tìm tệp cấu hình rồi cho tôi biết dòng nào đang gây ra lỗi khởi động", cond: "clean", maxWer: 0.2 },
   { id: "ten", text: "Anh Nguyễn Văn Hùng vừa nhắn tin", cond: "noise10", maxWer: 0.35 },
   { id: "cam-on", text: "Cảm ơn rất nhiều", cond: "clean", mustHave: /cảm\s*ơn/i },
+  // Gói I (i-stt): tiếng Anh nói với trợ lý (giọng SAPI David/Zira có sẵn trong Windows) — lệnh mở ứng dụng + lệnh thường; ngôn ngữ chọn vẫn là tiếng Việt.
+  { id: "en-app", text: "Open Notepad", voice: "en", cond: "clean", mustHave: /open\s+notepad/i },
+  { id: "en-cmd", text: "Start a timer for five minutes", voice: "en", cond: "clean", maxWer: 0.35 },
+  { id: "en-cmd2", text: "What is on my calendar today", voice: "en", cond: "clean", maxWer: 0.35 },
   { id: "brand", text: "Nhờ Claude xem lại đoạn code trên GitHub", say: "Nhờ Clốt xem lại đoạn cốt trên Ghít hấp", cond: "clean", mustHave: /claude|github/i, optional: true },
 ];
 const b64 = [];
 for (const c of cases) {
   const raw = join(work, `${c.id}.wav`);
-  await piperSay(piperDir, model, c.say ?? c.text, raw);
+  if (c.voice === "en") {
+    const jobs = join(work, `${c.id}.json`);
+    writeFileSync(jobs, JSON.stringify([{ file: raw, text: c.text, voice: "Microsoft David Desktop", rate: 0 }]));
+    const r = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", join(S.ROOT, "scripts/stt-bench/sapi-say.ps1"), "-Jobs", jobs], { windowsHide: true });
+    if (r.status !== 0 || !existsSync(raw)) { c.skip = true; b64.push(""); continue; }
+  } else await piperSay(piperDir, model, c.say ?? c.text, raw);
   const { rate, x } = readWavMono16(readFileSync(raw));
   const { x: y } = applyCondition(resample(x, rate, 16000, 1), c.cond, rng(7));
   b64.push(wavBytes(y).toString("base64"));
@@ -46,6 +56,7 @@ await S.run(async () => {
   const lat = [];
   for (let i = 0; i < cases.length; i++) {
     const c = cases[i];
+    if (c.skip) { S.info(`${c.id}`, "bỏ qua (không có giọng SAPI)"); continue; }
     const r = await tr(b64[i]);
     S.info(`${c.id}`, `ok=${r.ok} ms=${r.ms} model=${r.model} gpu=${r.gpu} → “${r.text}”`);
     if (r.ms) lat.push(r.ms);

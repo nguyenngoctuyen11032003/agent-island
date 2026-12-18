@@ -9,6 +9,8 @@
  * (whisper chỉ giữ ~224 token cuối của prompt; đoạn dài còn làm nó dễ lặp lại).
  */
 
+import { isUsefulAppName } from "./app-match";
+
 export type VoiceLang = "vi" | "en";
 
 /** Phần cố định: câu dẫn có dấu đủ + từ thuật ngữ hay nói với trợ lý. */
@@ -76,11 +78,38 @@ export function pickVocab(items: ReadonlyArray<VocabItem | string>, base: string
   return out;
 }
 
-/** Prompt cuối cùng cho whisper. Phần động đứng CUỐI (gần âm thanh nhất nên có sức nặng nhất). */
-export function buildPrompt(lang: VoiceLang, dynamic: ReadonlyArray<VocabItem | string> = [], maxChars = MAX_PROMPT_CHARS): string {
+/** Tổng độ dài (ký tự) danh sách ứng dụng trong prompt. 120 → làm tệ tiếng Việt (WER +1,9 điểm, "cảm ơn" bị bịa); 70 = ngang không có (đo, NOTES/i-stt.md). */
+export const MAX_APP_CHARS = 70;
+/** Trần độ dài prompt khi có thêm danh sách ứng dụng. */
+export const MAX_PROMPT_CHARS_APPS = 420;
+
+/** Tên ứng dụng cho prompt: đã lọc rác (tài liệu/công cụ phụ), xếp ưu tiên (bảng dựng sẵn > quen thuộc > còn lại), cắt theo độ dài. */
+export function pickApps(apps: ReadonlyArray<{ label: string; weight?: number }>, base = "", maxChars = MAX_APP_CHARS): string[] {
+  return pickVocab(apps.filter((a) => isUsefulAppName(a.label)).map((a) => ({ text: a.label, weight: a.weight ?? 1 })), base, maxChars);
+}
+
+/**
+ * Prompt cuối cùng cho whisper. Thứ tự: phần cố định, danh sách ứng dụng (dạng LIỆT KÊ, không phải câu lệnh — câu lệnh mẫu như "Mở Notepad."
+ * làm whisper bịa lại chính nó trên câu ngắn: đã đo), rồi tên riêng. Phần động đứng CUỐI (gần âm thanh nhất nên có sức nặng nhất).
+ */
+export function buildPrompt(lang: VoiceLang, dynamic: ReadonlyArray<VocabItem | string> = [], maxChars = MAX_PROMPT_CHARS, apps: ReadonlyArray<{ label: string; weight?: number }> = []): string {
   const base = BASE_PROMPT[lang] ?? BASE_PROMPT.vi;
-  const names = pickVocab(dynamic, base, Math.min(MAX_DYNAMIC_CHARS, Math.max(0, maxChars - base.length - 24)));
-  if (!names.length) return base;
+  const appNames = apps.length ? pickApps(apps, base, MAX_APP_CHARS) : [];
+  const withApps = appNames.length ? `${base} ${lang === "vi" ? "Ứng dụng" : "Apps"}: ${appNames.join(", ")}.` : base;
+  const limit = appNames.length ? Math.max(maxChars, MAX_PROMPT_CHARS_APPS) : maxChars;
+  const names = pickVocab(dynamic, withApps + " " + appNames.join(" "), Math.min(MAX_DYNAMIC_CHARS, Math.max(0, limit - withApps.length - 24)));
+  if (!names.length) return withApps;
   const lead = lang === "vi" ? "Tên riêng hay gặp" : "Names you may hear";
-  return `${base} ${lead}: ${names.join(", ")}.`;
+  return `${withApps} ${lead}: ${names.join(", ")}.`;
+}
+
+/**
+ * Chữ nhận dạng chỉ là đoạn chép lại của prompt (whisper "đọc" gợi ý thay vì nghe): ≥ 2 từ và nằm gọn trong prompt.
+ * Dùng để bỏ kết quả và chạy lại không gợi ý. Một từ đơn ("Notepad") là lời nói thật, không tính.
+ */
+export function isPromptEcho(text: string, prompt: string): boolean {
+  if (!prompt) return false;
+  const fold = (x: string) => x.normalize("NFD").replace(/\p{M}+/gu, "").replace(/đ/gi, "d").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  const t = fold(text);
+  return t.split(" ").length >= 2 && (` ${fold(prompt)} `).includes(` ${t} `);
 }
