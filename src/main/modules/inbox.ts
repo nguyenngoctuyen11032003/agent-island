@@ -20,7 +20,7 @@ import { skipClipHistory } from "./clipboard";
 import { calendarTap } from "./calendar";
 import { profileQuiet, profileScreenShare } from "./profile";
 import type { MainModule, ModuleContext } from "./host";
-import { notifResync, notifTap, validAumid } from "./notifications";
+import { notifAccess, notifResync, notifTap, validAumid } from "./notifications";
 import { runPs, writeScript } from "./ps";
 
 /**
@@ -81,6 +81,7 @@ const toastHooks: ToastHooks = {
     return () => { notifTap.add = undefined; notifTap.gone = undefined; notifTap.access = undefined; notifTap.exit = undefined; };
   },
   resync: () => notifResync(),
+  accessNow: () => notifAccess().status,
   async showTestToast(marker) {
     if (process.platform !== "win32" || !/^[A-Za-z0-9-]{1,40}$/.test(marker)) return false;
     try { await runPs(writeScript("inbox-test-toast.ps1", TEST_TOAST), [marker], 10_000); return true; } catch { return false; }

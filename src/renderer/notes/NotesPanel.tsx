@@ -5,6 +5,7 @@ import type { Tn } from "./i18n";
 import { clock, failText, formatWhen, previewText } from "./model";
 import { useNotesLang, useNotesT } from "./use-notes-t";
 import { useNoteVoice, type NoteVoiceOutcome } from "./use-note-voice";
+import { setVisibleInterval } from "../visible-interval";
 
 export interface NotesPanelProps {
   /** Tiêm cầu IPC (mặc định window.island.note). */
@@ -133,9 +134,8 @@ export function NotesPanel({ api: apiProp, vi, searchDelayMs = 200 }: NotesPanel
   // Đồng hồ đếm giờ ghi âm: chỉ chạy trong lúc đang ghi.
   useEffect(() => {
     if (voice.phase !== "rec") return;
-    const h = setInterval(() => setNow(Date.now()), 1000);
     setNow(Date.now());
-    return () => clearInterval(h);
+    return setVisibleInterval(() => setNow(Date.now()), 1000);
   }, [voice.phase]);
 
   const submit = async () => {

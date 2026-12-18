@@ -35,6 +35,7 @@ export class ModuleHost {
   private activities = new Map<string, Activity>();
   private data = new Map<string, unknown>();
   private dnd = new Set<string>();
+  private dndListeners = new Set<() => void>();
   onChange: () => void = () => {};
   chimeFn: (k: "waiting" | "done") => void = () => {};
   expanded = false;
@@ -53,7 +54,7 @@ export class ModuleHost {
       },
       remove: (key) => { if (this.activities.delete(`${id}|${key}`)) this.onChange(); },
       setData: (d) => { this.data.set(id, d); this.onChange(); },
-      setDnd: (on) => { const had = this.dnd.has(id); if (on) this.dnd.add(id); else this.dnd.delete(id); if (had !== on) this.onChange(); },
+      setDnd: (on) => { const had = this.dnd.has(id); if (on) this.dnd.add(id); else this.dnd.delete(id); if (had !== on) { this.fireDnd(); this.onChange(); } },
       chime: (k) => this.chimeFn(k),
       isExpanded: () => this.expanded,
       log: (m) => this.logFn(`[${id}] ${m}`),
@@ -79,7 +80,7 @@ export class ModuleHost {
     e.status = "off";
     for (const k of [...this.activities.keys()]) if (k.startsWith(id + "|")) this.activities.delete(k);
     this.data.delete(id);
-    this.dnd.delete(id);
+    if (this.dnd.delete(id)) this.fireDnd();
     this.onChange();
   }
 
@@ -92,7 +93,7 @@ export class ModuleHost {
     this.logFn(`[${id}] LỖI: ${e.error}`);
     try { void e.mod.stop(); } catch { /* bỏ qua */ }
     for (const k of [...this.activities.keys()]) if (k.startsWith(id + "|")) this.activities.delete(k);
-    this.dnd.delete(id);
+    if (this.dnd.delete(id)) this.fireDnd();
   }
 
   /** Bọc callback của module để bắt lỗi và đo thời gian chạy. */
@@ -122,6 +123,9 @@ export class ModuleHost {
   dataOf(id: string) { return this.data.get(id); }
   dataAll(): Record<string, unknown> { return Object.fromEntries(this.data); }
   dndRequested(): boolean { return this.dnd.size > 0; }
+  /** Nghe thay đổi bộ giữ DND của module (thay cho việc hỏi lại theo chu kỳ, A8-06). Trả hàm gỡ. */
+  onDndChange(fn: () => void): () => void { this.dndListeners.add(fn); return () => { this.dndListeners.delete(fn); }; }
+  private fireDnd() { for (const f of [...this.dndListeners]) { try { f(); } catch { /* người nghe lỗi không được làm hỏng module khác */ } } }
   /** Các module đang giữ DND (để trọng tài không ẩn chính chúng). */
   dndOwners(): string[] { return [...this.dnd]; }
   status(): Record<string, { status: ModuleStatus; error?: string; busyMsPerMin: number; permissions: string[] }> {

@@ -9,6 +9,7 @@ import { remoteClient, type RemoteClient } from "./client";
 import { makeTr, type Tr } from "./i18n";
 import { createRemoteStore, lastSeenKey, type CreatedSecret, type RemoteUiState } from "./store";
 import "./remote.css";
+import { setVisibleInterval } from "../visible-interval";
 
 export interface RemoteSettingsValue { enabled: boolean; wslMode: "auto" | "mirrored" | "nat" }
 
@@ -211,8 +212,8 @@ export function RemoteSection({ lang, settings, save, client = remoteClient }: {
     // Cài đặt đổi: main đồng bộ listener (async) nên làm mới sau một nhịp; làm mới định kỳ để "thấy lần cuối" và địa chỉ vEthernet không cũ.
     void store.refresh();
     const first = setTimeout(() => { void store.refresh(); }, 800);
-    const id = setInterval(() => { setNow(Date.now()); void store.refresh(); }, 30_000);
-    return () => { clearTimeout(first); clearInterval(id); };
+    const stop = setVisibleInterval(() => { setNow(Date.now()); void store.refresh(); }, 30_000);
+    return () => { clearTimeout(first); stop(); };
   }, [store, settings.enabled, settings.wslMode]);
   return (
     <RemoteSectionView

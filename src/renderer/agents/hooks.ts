@@ -2,6 +2,7 @@
 // Thiếu cầu IPC → trạng thái "error" và dữ liệu rỗng (tab Agent vẫn chạy bình thường, chỉ không có cảnh báo/tóm tắt).
 import { useCallback, useEffect, useRef, useState } from "react";
 import { agentxApi, EMPTY_STATE, onAgentx, sanitizeState, type AgentxState } from "./client";
+import { setVisibleInterval } from "../visible-interval";
 
 export type AgentxStatus = "loading" | "ready" | "error";
 export const POLL_MS = 30_000;
@@ -36,8 +37,8 @@ export function useAgentx(enabled = true): AgentxApi {
     };
     const off = onAgentx("changed", (x) => { pushed.current++; apply(x); });
     load();
-    const timer = setInterval(load, POLL_MS);
-    return () => { live = false; off(); clearInterval(timer); };
+    const stopPoll = setVisibleInterval(load, POLL_MS);
+    return () => { live = false; off(); stopPoll(); };
   }, [enabled, tick]);
 
   const reload = useCallback(() => setTick((n) => n + 1), []);

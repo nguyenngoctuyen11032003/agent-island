@@ -6,6 +6,7 @@ import { clock } from "./agents/format";
 import { useTe } from "./agents/i18n";
 import { resetText } from "./agents/insight-model";
 import { api, onEvent } from "./ipc-ns";
+import { setVisibleInterval } from "./visible-interval";
 
 const label = (m: number) => (m === 300 ? "5h" : m === 10080 ? "7d" : m === 1440 ? "24h" : m >= 43200 ? "30d" : `${Math.round(m / 60)}h`);
 
@@ -56,10 +57,10 @@ function useCodexUsage(): UsageInfo | null {
     let alive = true;
     const load = () => { api("codex").usage().then((r) => { if (alive) setV(codexWindows(r)); }, () => { if (alive) setV(null); }); };
     load();
-    const timer = setInterval(load, CODEX_POLL);
+    const stopPoll = setVisibleInterval(load, CODEX_POLL);
     let off = () => {};
     try { off = onEvent("codex", "changed", load); } catch { /* kênh chưa có */ }
-    return () => { alive = false; clearInterval(timer); off(); };
+    return () => { alive = false; stopPoll(); off(); };
   }, []);
   return v ? { agent: "codex", ...v } : null;
 }

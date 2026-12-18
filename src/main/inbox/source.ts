@@ -36,7 +36,7 @@ export interface CatchUpRequest {
 }
 export interface CatchUpResult { fetched: number; complete: boolean; error?: HealthReason }
 
-export interface SelfTestResult { ok: boolean; latencyMs?: number; reason?: HealthReason; detail?: string }
+export interface SelfTestResult { ok: boolean; /** Nguồn chưa sẵn sàng (tắt, chưa cấp quyền): không tính là lỗi sức khỏe. */ notReady?: boolean; latencyMs?: number; reason?: HealthReason; detail?: string }
 
 export interface BackoffPolicy {
   baseMs: number;              // vd 2_000

@@ -379,7 +379,7 @@ export function createInboxService(d: ServiceDeps) {
     if (!s) return { ok: false, error: "Không có nguồn nào hỗ trợ thông báo thử" };
     try {
       const r = await s.selfTest!();
-      if (!r.ok) healthEvent(s, { type: "failure", at: now(), reason: r.reason ?? "unknown", ...(r.detail ? { detail: r.detail } : {}) });
+      if (!r.ok && !r.notReady) healthEvent(s, { type: "failure", at: now(), reason: r.reason ?? "unknown", ...(r.detail ? { detail: r.detail } : {}) });
       return r.ok ? { ok: true, ...(r.latencyMs !== undefined ? { latencyMs: r.latencyMs } : {}) } : { ok: false, error: r.detail ?? r.reason ?? "unknown" };
     } catch (e) { return { ok: false, error: (e as Error).message }; }
   };

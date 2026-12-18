@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { reduce, tick } from "../src/core/reducer";
+import { reduce, resolvePermissionWait, tick } from "../src/core/reducer";
 import type { AgentEvent, Session } from "../src/core/types";
 
 const ev = (type: AgentEvent["type"], ts: number, extra: Partial<AgentEvent> = {}): AgentEvent => ({ sessionId: "s1", type, ts, source: "cli", cwd: "C:\\work\\demo", ...extra });
@@ -152,5 +152,23 @@ describe("tick: ngưỡng lệnh dài (M6-queue)", () => {
     for (let i = 2; i <= 260; i++) { s = reduce(s, ev("tool_start", i, { toolName: "Read", toolUseId: `t${i}` })); s = reduce(s, ev("tool_end", i, { toolName: "Read", toolUseId: `t${i}`, ok: true })); }
     expect(s!.timeline.length).toBe(200);
     expect(s!.timeline.find((t) => t.toolUseId === "long")!.open).toBe(true);
+  });
+});
+
+describe("E2E-06: trả lời thẻ quyền thì phiên hết chờ ngay", () => {
+  it("đang chờ vì quyền (tool còn mở, chưa có PostToolUse) -> running, xóa thông tin chờ", () => {
+    const s = run([ev("prompt", 1), ev("tool_start", 2, { toolName: "Bash", toolUseId: "a" }), ev("notification", 3, { notificationType: "permission_prompt", message: "cần quyền" })]);
+    expect(s.state).toBe("waiting");
+    const r = resolvePermissionWait(s);
+    expect(r.state).toBe("running");
+    expect(r.waitingReason).toBeUndefined();
+    expect(r.waitingSince).toBeUndefined();
+    expect(r.waitingMessage).toBeUndefined();
+  });
+  it("không đổi gì khi không chờ, hoặc chờ vì lý do khác (hỏi người dùng)", () => {
+    const run1 = run([ev("prompt", 1)]);
+    expect(resolvePermissionWait(run1)).toBe(run1);
+    const ask = run([ev("prompt", 1), ev("notification", 2, { notificationType: "elicitation_dialog", message: "chọn" })]);
+    expect(resolvePermissionWait(ask)).toBe(ask);
   });
 });

@@ -70,6 +70,8 @@ export function initAgentsHub(deps: HubDeps) {
   perm.log.prune();
   // Mọi điểm kết thúc của một thẻ quyền đều vào nhật ký (broker đã kiểm điều kiện; ở đây chỉ ghi và tạo quy tắc).
   broker.onDecided = (v, result, opts, by) => {
+    // Allow/Deny: phiên hết "chờ" ngay (còn thẻ quyền khác của cùng phiên thì giữ). "terminal" = người dùng sẽ trả lời ở terminal: giữ nguyên.
+    if (result !== "terminal" && !broker.list().some((x) => x.sessionId === v.sessionId)) store.permissionResolved(v.sessionId);
     if (result === "allow" && opts.alwaysChoice) {
       const r = perm.engine.addFromDecision(v, opts.alwaysChoice, by === "phone" ? "phone" : "island");
       if (!r.ok) log(`[perm] không tạo được quy tắc: ${r.error}`);

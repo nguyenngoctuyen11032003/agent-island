@@ -115,7 +115,7 @@ describe("hợp đồng mã nguồn UI mã xác thực", () => {
   const src = (f: string) => readFileSync(join(__dirname, "..", "..", "src", "renderer", f), "utf8");
   it("useOtp chỉ chạy bộ hẹn giờ khi đang có mã (không mã → không timer)", () => {
     const s = src("inbox/useOtp.ts");
-    expect(s).toMatch(/if \(!items\.length\) return undefined;[\s\S]*setInterval/);
+    expect(s).toMatch(/if \(!items\.length\) return undefined;[\s\S]*(setInterval|setVisibleInterval)/);
   });
   it("không ghi mã ra storage/console", () => {
     for (const f of ["inbox/useOtp.ts", "inbox/OtpStrip.tsx", "inbox/client.ts"]) {

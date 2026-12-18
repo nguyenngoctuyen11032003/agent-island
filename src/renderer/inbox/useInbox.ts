@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { InboxDigest, InboxFilter, InboxHealthView, InboxListResult } from "../../core/inbox-ipc";
 import { inbox, onInboxChanged } from "./client";
 import { fetchPages } from "./pages";
+import { setVisibleInterval } from "../visible-interval";
 
 /** Số tin mỗi trang; cuộn gần cuối thì xin thêm một trang (offset, nối ở renderer, mỗi lần IPC ≤ PAGE nên không chạm trần 500 của main). */
 export const PAGE = 200;
@@ -76,8 +77,8 @@ export function useInbox(filter: InboxFilter, text: string): InboxData {
       fire();                                            // leading: tải ngay
       arm();
     });
-    const poll = setInterval(side, HEALTH_POLL_MS);
-    return () => { off(); clearInterval(poll); if (timer) clearTimeout(timer); };
+    const stopPoll = setVisibleInterval(side, HEALTH_POLL_MS);
+    return () => { off(); stopPoll(); if (timer) clearTimeout(timer); };
   }, [side]);
 
   const reload = useCallback(() => { setStatus((s) => (s === "error" ? "loading" : s)); setTick((x) => x + 1); side(); }, [side]);

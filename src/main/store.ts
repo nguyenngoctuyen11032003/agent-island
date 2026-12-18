@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, statSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
-import { reduce, tick } from "../core/reducer";
+import { reduce, resolvePermissionWait, tick } from "../core/reducer";
 import { HISTORY_MS, type AgentEvent, type AgentSource, type Session } from "../core/types";
 import { SESSIONS_FILE } from "./paths";
 
@@ -46,6 +46,17 @@ export class SessionStore {
     const before = new Map(this.sessions);
     const next = reduce(this.sessions.get(e.sessionId), e);
     this.sessions.set(e.sessionId, next);
+    this.changed(before);
+  }
+
+  /** Thẻ quyền của phiên đã được trả lời: bỏ trạng thái "chờ" ngay (E2E-06). */
+  permissionResolved(id: string) {
+    const s = this.sessions.get(id);
+    if (!s) return;
+    const next = resolvePermissionWait(s);
+    if (next === s) return;
+    const before = new Map(this.sessions);
+    this.sessions.set(id, next);
     this.changed(before);
   }
 

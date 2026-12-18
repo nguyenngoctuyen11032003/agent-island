@@ -159,9 +159,9 @@ describe("module Thông báo: Không làm phiền, tin ưu tiên, tin lỡ, nh�
     vi.useFakeTimers();
     const mod = await import("../../src/main/modules/notifications");
     const acts = new Map<string, { priority: number; breakThrough?: boolean; summary: { text: string; sub?: string }; data?: unknown }>();
-    const st = { dndUntil: 0, owners: [] as string[] };
+    const st = { dndUntil: 0, owners: [] as string[], subs: new Set<() => void>(), fire() { for (const f of [...this.subs]) f(); } };
     const settings = { dndUntil: 0, language: "vi", privacyMode: false, features: { notifications: { ...notifFragment.defaults, vipList: ["Teams"] } } };
-    mod.bindHost({ dndRequested: () => st.owners.length > 0, dndOwners: () => st.owners, fail: () => {}, onChange: () => {} } as never);
+    mod.bindHost({ dndRequested: () => st.owners.length > 0, dndOwners: () => st.owners, onDndChange: (f: () => void) => { st.subs.add(f); return () => { st.subs.delete(f); }; }, fail: () => {}, onChange: () => {} } as never);
     const ctx = {
       settings: () => ({ ...settings, dndUntil: st.dndUntil }),
       emit: (a: { key: string } & Record<string, unknown>) => acts.set(a.key, a as never),
@@ -190,7 +190,7 @@ describe("module Thông báo: Không làm phiền, tin ưu tiên, tin lỡ, nh�
     expect(acts.get("latest")).toMatchObject({ breakThrough: true, summary: { text: "Microsoft Teams", sub: "Tin ưu tiên" } });
     expect(acts.get("pending")?.summary.text).toBe("2 tin chờ");
     st.owners = [];
-    vi.advanceTimersByTime(2100);
+    st.fire(); // host báo nhả DND bằng sự kiện (A8-06), không cần chờ nhịp nền
     expect(acts.has("pending")).toBe(false);
     expect(acts.get("latest")?.summary).toMatchObject({ text: "Bạn có 2 tin trong lúc tập trung", sub: "Zalo, Microsoft Teams" });
     expect(acts.get("latest")?.data).toEqual({ id: "missed", source: "island" });
