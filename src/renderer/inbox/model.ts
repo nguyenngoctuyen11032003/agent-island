@@ -134,3 +134,18 @@ export function badgeFromCounts(c: InboxCounts | undefined, topPriority?: number
   }
   return { count, tone: (c?.urgentUnread ?? 0) > 0 ? "urgent" : "normal" };
 }
+
+/** Biểu tượng avatar theo LOẠI tin (không dùng chữ cái đầu của tên nguồn): tên icon trong bộ chung, hoặc "mail" (icon riêng của Hộp thư). */
+export type AvatarGlyph = "agent" | "mail" | "calendar" | "bell" | "system" | "phone" | "chat";
+export function avatarGlyph(kind: string): AvatarGlyph {
+  switch (kind) {
+    case "agent": return "agent";
+    case "email": return "mail";
+    case "invite": return "calendar";
+    case "reminder": return "bell";
+    case "system": return "system";
+    case "missed-call": return "phone";
+    case "message": case "mention": return "chat";
+    default: return "bell";
+  }
+}

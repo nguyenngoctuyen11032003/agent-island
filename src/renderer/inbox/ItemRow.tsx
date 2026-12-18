@@ -1,7 +1,9 @@
 import { memo } from "react";
 import { relTime } from "../media-extras/notif-view";
 import type { InboxKey } from "./i18n";
-import { displayPreview, displayTitle, priorityTone, stateKey, type FlatRow } from "./model";
+import { Icon } from "../icons";
+import { MailIcon } from "./icons";
+import { avatarGlyph, displayPreview, displayTitle, priorityTone, stateKey, type FlatRow } from "./model";
 
 /** Chiều cao cơ sở của một hàng (px, chữ 100%): khớp .inb-row trong styles/inbox.css; list ảo hóa tính theo số này × hệ số phóng chữ (rowHeightFor). */
 export const ROW_HEIGHT = 56;
@@ -36,7 +38,7 @@ export const ItemRow = memo(function ItemRow({ row, index, setSize, selected, ex
     <div id={rowDomId(row.rowKey)} role="option" aria-selected={selected} aria-setsize={setSize} aria-posinset={index + 1}
       aria-expanded={many ? expanded : undefined} className={cls} style={style}
       onClick={() => onPick(index, row)}>
-      <span className="inb-avatar" aria-hidden="true">{(x.sourceLabel || "?").slice(0, 1).toUpperCase()}</span>
+      <span className="inb-avatar" aria-hidden="true">{avatarGlyph(x.kind) === "mail" ? <MailIcon size={row.type === "child" ? 12 : 16} /> : <Icon name={avatarGlyph(x.kind)} size={row.type === "child" ? 12 : 16} />}</span>
       <span className="inb-body">
         <span className="inb-meta">
           <span className="inb-src">{x.sourceLabel}</span>
