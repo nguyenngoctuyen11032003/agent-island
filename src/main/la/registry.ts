@@ -1,17 +1,16 @@
 /**
  * Sổ plugin: bản ghi `LaPluginRecord[]` trong tệp riêng `la-plugins.json` (đường dẫn tiêm vào).
  *  - Đĩa chỉ giữ BĂM token + 8 ký tự đầu; token thật chỉ trả MỘT LẦN lúc tạo/xoay.
- *  - Ghi nguyên tử (tmp rồi rename), quyền 0600 khi hệ điều hành hỗ trợ.
+ *  - Ghi nguyên tử (tmp → fsync → rename) + `la-plugins.json.bak` (safe-fs, M11), quyền 0600 khi hệ điều hành hỗ trợ; nạp tự sửa khi hỏng.
  *  - `touch(lastSeenAt)` chỉ ghi nhớ trong RAM, ghi đĩa gộp (tối đa 1 lần/phút, lúc có thao tác kế tiếp hoặc `flush()`); không timer.
  *  - Thu hồi/tắt/mất quyền → gọi `onRevoke`/`onPermissions` NGAY để dịch vụ xóa activity.
  * Không import electron.
  */
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
 import { isPublicHostname, slugToId } from "../../core/la-manifest";
 import { cleanText, codePointLength } from "../../core/la-text";
 import { generateToken, hashToken, looksLikeToken, tokenPrefix, verifyToken } from "../../core/la-token";
+import { readJsonSafe, writeJsonAtomic } from "../safe-fs";
 import { LA_PERMISSIONS, type LaError, type LaErrorCode, type LaPermission, type LaPluginRecord, type LaPluginState, type LaPluginView, type LaResult, type PluginManifest, LA_SENSITIVE_PERMISSIONS } from "../../core/m9-types";
 
 export const LA_MAX_PLUGINS = 32;
@@ -110,32 +109,25 @@ export function createLaRegistry(opts: RegistryOpts = {}): LaRegistry {
   let dirty = false;
   let lastPersist = 0;
 
-  if (opts.file && existsSync(opts.file)) {
-    try {
-      const j = JSON.parse(readFileSync(opts.file, "utf8")) as { plugins?: unknown };
-      if (j && Array.isArray(j.plugins)) {
-        const seen = new Set<string>();
-        for (const x of j.plugins.slice(0, 256)) {
-          const r = sanitizeRecord(x);
-          if (r && !seen.has(r.id)) { seen.add(r.id); records.push(r); }
-        }
+  if (opts.file) {
+    const r = readJsonSafe<{ plugins: unknown[] }>(opts.file, { label: "la-plugins", shape: (v) => (v && typeof v === "object" && Array.isArray((v as { plugins?: unknown }).plugins) ? (v as { plugins: unknown[] }) : undefined) });
+    if (r.lost) log("la-plugins.json hỏng và không có bản sao lưu: bắt đầu rỗng (bản hỏng giữ ở .corrupt)");
+    else if (r.restored) log("la-plugins.json hỏng: đã khôi phục từ bản sao lưu");
+    if (r.value) {
+      const seen = new Set<string>();
+      for (const x of r.value.plugins.slice(0, 256)) {
+        const rec = sanitizeRecord(x);
+        if (rec && !seen.has(rec.id)) { seen.add(rec.id); records.push(rec); }
       }
-    } catch { log("la-plugins.json hỏng: bỏ qua và bắt đầu rỗng"); records = []; }
+    }
   }
 
   const persist = (): void => {
     dirty = false;
     lastPersist = now();
     if (!opts.file) return;
-    const tmp = `${opts.file}.${process.pid}.tmp`;
-    try {
-      mkdirSync(dirname(opts.file), { recursive: true });
-      writeFileSync(tmp, JSON.stringify({ v: 1, plugins: records }, null, 2), { mode: 0o600 });
-      renameSync(tmp, opts.file);
-    } catch {
-      try { unlinkSync(tmp); } catch { /* không có */ }
-      log("Không ghi được la-plugins.json");
-    }
+    try { writeJsonAtomic(opts.file, { v: 1, plugins: records }, { space: 2, mode: 0o600, now, backup: { minIntervalMs: 60_000 } }); }
+    catch { log("Không ghi được la-plugins.json"); }
   };
   const stateOf = (r: LaPluginRecord): LaPluginState => (r.revokedAt !== undefined ? "revoked" : r.enabled ? "active" : "disabled");
   const copy = (r: LaPluginRecord): LaPluginRecord => ({ ...r, permissions: [...r.permissions], networkHosts: [...r.networkHosts] });
