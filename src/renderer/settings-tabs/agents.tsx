@@ -14,7 +14,7 @@ import { sec } from "./sec";
 import type { SettingsTabDef, SettingsTabProps } from "./types";
 
 /**
- * Trang Cài đặt › Theo dõi agent. Các mục (mốc `sec`) theo thứ tự, mỗi cài đặt chỉ nằm MỘT nơi:
+ * Trang Cài đặt › Agent. Các mục (mốc `sec`) theo thứ tự, mỗi cài đặt chỉ nằm MỘT nơi:
  *  - `chung`   : Allow/Deny trên island, quy tắc "Luôn cho phép" + nhật ký, mặc định phạm vi/hạn, tóm tắt & cảnh báo, phiên (âm báo, im lặng, ẩn phiên cũ);
  *  - `claude`  : hook Claude Code (cài/gỡ/trạng thái; MỘT chỗ cài duy nhất);
  *  - `codex`   : toàn bộ trang Codex cũ (alias `#codex` cuộn tới mốc này);

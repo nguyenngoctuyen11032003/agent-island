@@ -1,9 +1,9 @@
-// Namespace i18n "agents" (M6, người tích hợp): trang Cài đặt › Theo dõi agent (Chung, Claude Code, Codex, Agent khác, Từ xa & điện thoại). Dùng: t("agents.<khóa>").
+// Namespace i18n "agents" (M6, người tích hợp): trang Cài đặt › Agent (Chung, Claude Code, Codex, Agent khác, Từ xa & điện thoại). Dùng: t("agents.<khóa>").
 import { defineNs } from "./define";
 
 export default defineNs({
   vi: {
-    page: "Theo dõi agent", secGeneral: "Chung", secClaude: "Claude Code", secCodex: "Codex", secOthers: "Agent khác", secRemote: "Từ xa & điện thoại", saveFail: "Không lưu được cài đặt.",
+    page: "Agent", secGeneral: "Chung", secClaude: "Claude Code", secCodex: "Codex", secOthers: "Agent khác", secRemote: "Từ xa & điện thoại", saveFail: "Không lưu được cài đặt.",
     insightTitle: "Tóm tắt và cảnh báo phiên",
     summary: "Tóm tắt khi xong một lượt", summaryD: "Một dòng kết quả thật (thành công, lỗi, cần bạn), số file đổi, thời gian. Chỉ hiện điều hook thực sự cung cấp.",
     contextWarn: "Cảnh báo cửa sổ ngữ cảnh", contextWarnD: "Báo khi ngữ cảnh của phiên đạt mức này (đọc từ status line của Claude Code).",
@@ -23,7 +23,7 @@ export default defineNs({
     projNames: "Tên hiển thị và ẩn dự án", projNamesD: "Đổi tên hoặc ẩn một dự án trong danh sách phiên: nằm ở trang Nâng cao.", openAdvanced: "Mở Nâng cao",
   },
   en: {
-    page: "Agent monitoring", secGeneral: "General", secClaude: "Claude Code", secCodex: "Codex", secOthers: "Other agents", secRemote: "Remote & phone", saveFail: "Could not save the setting.",
+    page: "Agents", secGeneral: "General", secClaude: "Claude Code", secCodex: "Codex", secOthers: "Other agents", secRemote: "Remote & phone", saveFail: "Could not save the setting.",
     insightTitle: "Session summaries and warnings",
     summary: "Summary when a turn finishes", summaryD: "One real result line (success, error, needs you), files changed, duration. Only what the hook actually provides.",
     contextWarn: "Context window warning", contextWarnD: "Warn when the session context reaches this level (read from Claude Code's status line).",
