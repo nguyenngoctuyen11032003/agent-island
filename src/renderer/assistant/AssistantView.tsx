@@ -410,6 +410,20 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
       void window.island.invoke<{ ok: boolean }>("voice:open-app-run", pa.label).catch(() => ({ ok: false })).then((r) => reply$(fmt(t(r.ok ? "assistant.openAppDone" : "assistant.openAppFail"), { app: pa.label })));
       return;
     }
+    // Ý KẾT THÚC/NGHỈ có ưu tiên hơn "mở app": "kết thúc đi" không được rơi vào đường khớp tên ứng dụng.
+    if (route === "send" && mode === "live") {
+      const step = endStep(s, endAsk.current > 0 && performance.now() - endAsk.current < END_ASK_WINDOW_MS);
+      endAsk.current = 0;
+      if (step !== "chat") {
+        const R = endReplies(voiceLang);
+        const ai = step === "end" ? R.farewell : step === "ask" ? R.ask : R.stay;
+        if (step === "ask") endAsk.current = performance.now();
+        setCaption({ you: s, ai });
+        if (step === "end") setEnding(true);
+        say([ai]);
+        return;
+      }
+    }
     // "mở nốt pát" / "open note pad": khớp mờ với ứng dụng thật của máy (main chỉ tra), rồi HỎI LẠI trước khi mở. Không khớp → như một câu bình thường.
     if (route === "send") {
       void window.island.invoke<{ ok: boolean; blocked?: boolean; label?: string }>("voice:open-app", s).catch(() => null).then((r) => {
@@ -427,19 +441,6 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
       setCaption({ you: s, ai: reply });
       if (mode === "live" || mode === "oneshot") say([reply]);
       return;
-    }
-    if (mode === "live") {
-      const step = endStep(s, endAsk.current > 0 && performance.now() - endAsk.current < END_ASK_WINDOW_MS);
-      endAsk.current = 0;
-      if (step !== "chat") {
-        const R = endReplies(voiceLang);
-        const ai = step === "end" ? R.farewell : step === "ask" ? R.ask : R.stay;
-        if (step === "ask") endAsk.current = performance.now();
-        setCaption({ you: s, ai });
-        if (step === "end") setEnding(true);
-        say([ai]);
-        return;
-      }
     }
     send(s, "voice");
   }, [send, say, t, voiceLang]);

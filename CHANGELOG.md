@@ -6,6 +6,22 @@
 
 ## [Chưa phát hành]
 
+### Gói I — dùng thật, tinh chỉnh (2026-12-19)
+
+#### Thêm
+- Phím tắt toàn cục "Trò chuyện với AI (bóng)": Orb với phiên mới, bong bóng phụ đề; đổi/xóa phím trong Cài đặt.
+- Kết thúc Live bằng lời ("nghỉ ngơi đi", "kết thúc đi", "stop listening"…), có hỏi lại khi mơ hồ.
+- Khối "Hạn mức" cho Claude và Codex (5 giờ, tuần, token hôm nay); nối status line Claude có hoàn tác.
+- Chuẩn hóa văn bản đọc tiếng Việt (số, ngày, tiền, đơn vị, từ mượn); nhận dạng tiếng Anh và tên ứng dụng, mở app bằng giọng có xác nhận.
+- Điều khiển máy: `ui_elements` (UI Automation), `batch`, xác minh sau thao tác.
+
+#### Thay đổi
+- Bỏ ghim khi đang Live ⇒ thu về Orb, cuộc trò chuyện vẫn tiếp tục.
+- Island luôn hiện khi xem YouTube/video; "ẩn khi ứng dụng khác toàn màn hình" mặc định tắt.
+- Cài lần đầu luôn mở Hướng dẫn làm quen; Agent ẩn mặc định, tự hiện khi dùng.
+- Sửa island chớp bắt/xuyên chuột làm nhấp trượt.
+- Sửa Codex bị từ chối mọi công cụ điều khiển máy.
+
 ### Gói H — dùng thật được (2026-12-19)
 
 #### Thêm
