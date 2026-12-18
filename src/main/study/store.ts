@@ -1,10 +1,12 @@
 /**
  * Học tập (M5): lưu bền + dịch vụ. KHÔNG import "electron": thư mục dữ liệu, fs, đồng hồ đều truyền vào.
- * File: `<dir>/study.json` (ghi nguyên tử: ghi file tạm rồi đổi tên). File hỏng/quá lớn thì đổi tên thành
- * `study.json.corrupt-<thời điểm>` và bắt đầu rỗng. Thư mục ghi chú CHỈ ĐỌC.
+ * File: `<dir>/study.json`: ghi nguyên tử qua safe-fs (tmp → fsync → đổi tên) + `.bak` xoay (≥ 5 phút/lần); file hỏng/cụt/quá lớn
+ * thì khôi phục từ `.tmp`/`.bak` hợp lệ (báo trang Sức khỏe), bản hỏng được giữ thành `study.json.corrupt-<thời điểm>`;
+ * không còn bản nào dùng được thì bắt đầu rỗng. Thư mục ghi chú CHỈ ĐỌC.
  */
 import * as nodeFs from "node:fs";
 import { join } from "node:path";
+import { nodeOps, readJsonSafe, writeAtomic, type SafeFsOps } from "../safe-fs";
 import type { DeadlineItem, Flashcard, StudyState, StudySubject } from "../../core/ent-types";
 import {
   type CalendarLike, type FocusLog, DEFAULT_EASE, DEFAULT_MAX_NEW_PER_DAY,
@@ -42,6 +44,20 @@ export interface StudyFs {
   unlinkSync(p: string): void;
 }
 const defaultFs = nodeFs as unknown as StudyFs;
+
+/** `StudyFs` (tiêm được) → tầng fs của safe-fs. fs thật dùng `nodeOps` (có fsync); fs giả (test) được bọc, thiếu `existsSync` thì suy từ `statSync`. */
+function opsOf(fs: StudyFs): SafeFsOps {
+  if (fs === defaultFs) return nodeOps;
+  return {
+    readFileSync: (p, enc) => fs.readFileSync(p, enc),
+    writeFileSync: (p, d) => fs.writeFileSync(p, String(d)),
+    renameSync: (a, b) => fs.renameSync(a, b),
+    unlinkSync: (p) => fs.unlinkSync(p),
+    existsSync: (p) => { try { fs.statSync(p); return true; } catch { return false; } },
+    mkdirSync: (p, o) => fs.mkdirSync(p, o),
+    statSync: (p) => fs.statSync(p),
+  };
+}
 
 // ---------------------------------------------------------------- Dữ liệu lưu
 
@@ -158,24 +174,14 @@ export function openStudyStore(dir: string, fs: StudyFs = defaultFs, now: () => 
   let corruptBackup: string | undefined;
   try { fs.mkdirSync(dir, { recursive: true }); } catch { /* ghi sau sẽ báo lỗi */ }
 
-  let text: string | undefined;
-  try {
-    const st = fs.statSync(file);
-    if (st.size > MAX_STORE_BYTES) throw new Error("quá lớn");
-    text = fs.readFileSync(file, "utf8");
-  } catch (e) {
-    const code = (e as { code?: string }).code;
-    if (code !== "ENOENT") text = "\u0000bad"; // không đọc được/quá lớn: coi như hỏng
-  }
-  if (text !== undefined) {
-    try {
-      data = sanitizeData(JSON.parse(text));
-    } catch {
-      const bak = `${file}.corrupt-${now()}`;
-      try { fs.renameSync(file, bak); corruptBackup = bak; } catch { /* thôi */ }
-      data = emptyData();
-    }
-  }
+  const ops = opsOf(fs);
+  const r = readJsonSafe<StudyData>(file, {
+    fs: ops, now, label: "study", maxBytes: MAX_STORE_BYTES,
+    quarantine: (f, t) => `${f}.corrupt-${t}`,
+    shape: (v) => (v !== null && typeof v === "object" && !Array.isArray(v) ? sanitizeData(v) : undefined),
+  });
+  if (r.value) data = r.value;
+  corruptBackup = r.quarantinedTo;
 
   const store: StudyStore = {
     get data() { return data; },
@@ -188,15 +194,10 @@ export function openStudyStore(dir: string, fs: StudyFs = defaultFs, now: () => 
         json = JSON.stringify(data);
         if (json.length > MAX_STORE_BYTES) return false;
       }
-      const tmp = `${file}.${now()}.tmp`;
       try {
-        fs.writeFileSync(tmp, json);
-        fs.renameSync(tmp, file);
+        writeAtomic(file, json, { fs: ops, now, backup: { minIntervalMs: 300_000 } });
         return true;
-      } catch {
-        try { fs.unlinkSync(tmp); } catch { /* không có thì thôi */ }
-        return false;
-      }
+      } catch { return false; }
     },
   };
   return store;

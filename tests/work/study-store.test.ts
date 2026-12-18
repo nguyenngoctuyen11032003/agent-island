@@ -94,7 +94,7 @@ describe("lưu bền", () => {
     const s = mk();
     s.addCard("a", "b");
     s.addCard("c", "d");
-    expect(readdirSync(dir)).toEqual([STUDY_FILE]);
+    expect(readdirSync(dir).filter((f) => !f.endsWith(".bak"))).toEqual([STUDY_FILE]); // `.bak` là bản sao lưu cố ý (safe-fs)
     expect(JSON.parse(readFileSync(join(dir, STUDY_FILE), "utf8")).cards).toHaveLength(2);
   });
   it("đổi tên thất bại giữa chừng: file cũ nguyên vẹn, file tạm bị dọn, bộ nhớ vẫn giữ", () => {

@@ -8,9 +8,10 @@
 import { X509Certificate, createPrivateKey, generateKeyPairSync, randomBytes, sign } from "node:crypto";
 import { createSecureContext } from "node:tls";
 import { isIP } from "node:net";
-import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
+import { nodeOps, writeAtomic, type SafeFsOps } from "../safe-fs";
 
 export const CERT_VALIDITY_DAYS = 365;
 /** Tái sinh khi còn ít hơn số ngày này. */
@@ -182,9 +183,11 @@ export interface SecretFiles {
 export interface FileStoreOptions {
   /** Windows: đặt ACL chỉ người dùng hiện tại bằng `icacls` (best-effort). Mặc định true. */
   restrictAcl?: boolean;
+  /** Chỉ để test chèn lỗi/mất điện (mặc định fs thật). */
+  fs?: SafeFsOps;
 }
 
-/** Ghi nguyên tử (tmp + rename), quyền 0600 trên POSIX và ACL một người dùng trên Windows (best-effort, lỗi bị bỏ qua). */
+/** Ghi nguyên tử qua safe-fs (tmp → fsync → rename), KHÔNG `.bak` (khóa riêng), quyền 0600 trên POSIX và ACL một người dùng trên Windows (best-effort, lỗi bị bỏ qua). ACL đặt lên tệp tạm TRƯỚC khi đổi tên. */
 export function fileSecretFiles(dir: string, opts: FileStoreOptions = {}): SecretFiles {
   const acl = (p: string) => {
     if (process.platform !== "win32" || opts.restrictAcl === false) return;
@@ -197,13 +200,8 @@ export function fileSecretFiles(dir: string, opts: FileStoreOptions = {}): Secre
       try { return readFileSync(join(dir, name), "utf8"); } catch { return null; }
     },
     write(name, data) {
-      mkdirSync(dir, { recursive: true });
-      const target = join(dir, name);
-      const tmp = `${target}.${process.pid}.tmp`;
-      writeFileSync(tmp, data, { mode: 0o600 });
-      try { chmodSync(tmp, 0o600); } catch { /* Windows */ }
-      acl(tmp);
-      renameSync(tmp, target);
+      const base = opts.fs ?? nodeOps;
+      writeAtomic(join(dir, name), data, { mode: 0o600, backup: false, fs: { ...base, writeFileSync: (p, d, o) => { base.writeFileSync(p, d, o); acl(p); } } });
     },
   };
 }
