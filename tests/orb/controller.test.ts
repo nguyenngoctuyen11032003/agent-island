@@ -264,3 +264,51 @@ describe("placement controller nhường cửa sổ khi orb đang giữ", () => 
     expect(w.bounds().width).toBe(660);
   });
 });
+
+describe("bóng trò chuyện (enter chat)", () => {
+  it("enter({chat}): cửa sổ rộng thêm về phía có chỗ, Orb đứng đúng chỗ cũ; leave trả side về null", async () => {
+    const { ORB_CHAT_EXTRA, orbBoxOf } = await import("../../src/core/orb-geometry");
+    const plain = setup();
+    const p = plain.c.enter(undefined);
+    expect(p.ok && p.side).toBeFalsy();
+    const { c, w, restoreIsland } = setup();
+    const r = c.enter(undefined, { chat: true });
+    expect(r.ok && r.side).toBe("right");
+    expect(w.bounds()).toMatchObject({ y: 0, width: ORB_WINDOW + ORB_CHAT_EXTRA, height: ORB_WINDOW });
+    expect(orbBoxOf(w.bounds(), c.chatSide)).toEqual(plain.w.bounds());
+    expect(c.chatSide).toBe("right");
+    c.leave();
+    expect(c.chatSide).toBeNull();
+    expect(restoreIsland).toHaveBeenCalled();
+  });
+  it("vào lại không chat thì cửa sổ co về ORB_WINDOW (bỏ bong bóng, Orb đứng nguyên)", () => {
+    const { c, w } = setup();
+    c.enter(undefined, { chat: true });
+    c.enter(undefined);
+    expect(w.bounds()).toMatchObject({ width: ORB_WINDOW, height: ORB_WINDOW });
+    expect(c.chatSide).toBeNull();
+  });
+  it("kéo thả ở chế độ chat: giữ cỡ rộng, neo theo tâm ORB (không theo tâm cửa sổ rộng), trả side", () => {
+    const { c, w, sc, tm } = setup();
+    c.enter({ edge: "top", t: 0.5, display: 1 }, { chat: true });
+    sc.cursor = { x: 200, y: 400 };
+    expect(c.dragStart().ok).toBe(true);
+    tm.tick();
+    const mid = w.bounds();
+    expect(mid.width).toBeGreaterThan(ORB_WINDOW);
+    const d = c.drop();
+    expect(d.ok).toBe(true);
+    if (d.ok) { expect(d.side).toBeDefined(); expect(d.bounds.width).toBeGreaterThan(ORB_WINDOW); }
+    tm.tick(20);
+    const f = w.bounds();
+    expect(f.x).toBeGreaterThanOrEqual(0);
+    expect(f.x + f.width).toBeLessThanOrEqual(1536);
+  });
+  it("reapply (đổi màn hình) giữ cỡ chat", () => {
+    const { c, w } = setup();
+    c.enter(undefined, { chat: true });
+    const before = w.bounds();
+    expect(c.reapply()).not.toBeNull();
+    expect(w.bounds()).toEqual(before);
+  });
+});

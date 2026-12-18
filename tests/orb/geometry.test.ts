@@ -221,3 +221,33 @@ describe("OrbReport", () => {
     expect(sameOrbReport(a, { ...a, assistant: "thinking" })).toBe(false);
   });
 });
+
+describe("bóng trò chuyện: cửa sổ rộng chứa bong bóng", () => {
+  const wa = { x: 0, y: 0, width: 1536, height: 824 };
+  it("Orb đứng nguyên chỗ; mở rộng về phía còn nhiều chỗ", async () => {
+    const { chatRect, orbBoxOf, ORB_CHAT_EXTRA, ORB_WINDOW } = await import("../../src/core/orb-geometry");
+    const mid = { x: 716, y: 0, width: ORB_WINDOW, height: ORB_WINDOW };
+    const a = chatRect(mid, wa);
+    expect(a.side).toBe("right");
+    expect(a.rect).toEqual({ x: 716, y: 0, width: ORB_WINDOW + ORB_CHAT_EXTRA, height: ORB_WINDOW });
+    expect(orbBoxOf(a.rect, a.side)).toEqual(mid);
+    const rightEdge = { x: wa.width - ORB_WINDOW, y: 300, width: ORB_WINDOW, height: ORB_WINDOW };
+    const b = chatRect(rightEdge, wa);
+    expect(b.side).toBe("left");
+    expect(b.rect.x).toBe(rightEdge.x - ORB_CHAT_EXTRA);
+    expect(orbBoxOf(b.rect, b.side)).toEqual(rightEdge);
+  });
+  it("không bao giờ tràn ra ngoài vùng làm việc; chỗ quá hẹp một phía thì đổi phía", async () => {
+    const { chatRect, ORB_WINDOW, ORB_CHAT_MIN } = await import("../../src/core/orb-geometry");
+    const nearRight = { x: wa.width - ORB_WINDOW - 60, y: 0, width: ORB_WINDOW, height: ORB_WINDOW };
+    const r = chatRect(nearRight, wa, "right");
+    expect(r.side).toBe("left"); // bên phải chỉ còn 60 px < ORB_CHAT_MIN
+    expect(r.rect.x).toBeGreaterThanOrEqual(wa.x);
+    expect(r.rect.x + r.rect.width).toBeLessThanOrEqual(wa.x + wa.width);
+    expect(ORB_CHAT_MIN).toBeGreaterThan(60);
+    const tiny = { x: 0, y: 0, width: 300, height: 200 };
+    const t = chatRect({ x: 50, y: 0, width: ORB_WINDOW, height: ORB_WINDOW }, tiny);
+    expect(t.rect.x).toBeGreaterThanOrEqual(0);
+    expect(t.rect.x + t.rect.width).toBeLessThanOrEqual(300);
+  });
+});
