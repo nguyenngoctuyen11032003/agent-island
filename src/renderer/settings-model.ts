@@ -9,7 +9,7 @@ import { slug, type SearchEntry } from "./settings-ui-search";
 /** Trang → nhóm (Prompt 16.3). Trang lạ (tab tính năng mới) dùng `group` của chính tab, không có thì rơi vào "general". */
 export const GROUP_OF_PAGE: Readonly<Record<string, SettingsGroup>> = {
   general: "general", features: "general", backup: "general", tools: "general", live: "general",
-  appearance: "appearance",
+  appearance: "appearance", smart: "appearance",
   notify: "notifications", inbox: "notifications", peeks: "notifications",
   calendar: "calendar",
   profiles: "profiles",
@@ -21,7 +21,7 @@ export const GROUP_OF_PAGE: Readonly<Record<string, SettingsGroup>> = {
   about: "about", updates: "about",
 };
 /** Thứ tự trang trong nhóm (trang không nêu đứng sau, giữ thứ tự đăng ký). */
-export const PAGE_ORDER: readonly string[] = ["general", "features", "tools", "live", "backup", "appearance", "notify", "inbox", "peeks", "calendar", "profiles", "ent", "controls", "assistant", "agents", "hotkeys", "privacy", "advanced", "health", "about", "updates"];
+export const PAGE_ORDER: readonly string[] = ["general", "features", "tools", "live", "backup", "appearance", "smart", "notify", "inbox", "peeks", "calendar", "profiles", "ent", "controls", "assistant", "agents", "hotkeys", "privacy", "advanced", "health", "about", "updates"];
 
 /**
  * Trang cũ đã gộp vào trang khác (không còn trong thanh bên) → trang đích + mục (`sec`, xem settings-tabs/sec.tsx) để cuộn tới.
@@ -48,7 +48,7 @@ export const pageOfTab = (tabId: string): string => PAGE_ALIAS[tabId]?.page ?? t
  * Sao lưu, Cập nhật, Sức khỏe, Công cụ trực tiếp) thì không có nút. Giọng nói đã gộp vào Trợ lý nên cùng mục "assistant".
  */
 export const SECTION_OF_PAGE: Readonly<Record<string, string>> = {
-  general: "general", features: "modules", tools: "timer", appearance: "appearance",
+  general: "general", features: "modules", tools: "timer", appearance: "appearance", smart: "smart",
   notify: "notifications", inbox: "inbox", peeks: "notifications", calendar: "calendar", profiles: "profiles",
   ent: "media", controls: "controls", assistant: "assistant", agents: "agent", hotkeys: "hotkeys", privacy: "privacy", advanced: "advanced",
 };
@@ -115,6 +115,7 @@ export const PAGE_KEYWORDS: Readonly<Record<string, string[]>> = {
   features: ["module", "tính năng", "bật tắt", "chức năng", "features", "on off"],
   backup: ["xuất", "nhập", "export", "import", "sao lưu", "backup", "đặt lại", "reset", "chuyển máy", "json"],
   appearance: ["chủ đề", "theme", "màu", "colour", "kính", "glass", "liquid glass", "hover", "rê chuột", "hoạt ảnh", "motion", "tab", "dock", "cỡ chữ", "text size", "sáng", "tối", "light", "dark", "scheme"],
+  smart: ["island thông minh", "smart island", "orb", "chụp màn hình", "screenshot", "quay màn hình", "recording", "game", "ẩn khi chụp", "trợ lý bỏ ghim"],
   notify: ["âm báo", "sound", "cpu", "ram", "cảnh báo", "alert", "tập trung", "focus", "pomodoro", "ghi chú", "notes", "thông báo", "notifications", "vip", "otp", "dnd", "không làm phiền"],
   inbox: ["hộp thư", "mail", "tin nhắn", "message", "nguồn", "source", "retention", "lưu trữ", "từ khóa"],
   peeks: ["sạc", "charging", "tai nghe", "headphones", "caps lock", "âm lượng", "volume", "xem nhanh", "peek"],
