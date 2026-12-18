@@ -25,8 +25,8 @@ jobs:
       fail-fast: false
       matrix:
         node: ["22", "24"]
-    # Không đặt ELECTRON_SKIP_BINARY_DOWNLOAD: tests/assistant.test.ts nạp module import "electron",
-    # mà electron/index.js báo lỗi ngay khi thiếu binary.
+    # Từ Electron 42 gói `electron` không còn tải binary ở postinstall: bước "Tải binary Electron" bên dưới.
+    # tests/assistant.test.ts nạp module import "electron", mà electron/index.js báo lỗi ngay khi thiếu binary.
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -37,6 +37,8 @@ jobs:
           node-version: ${{ matrix.node }}
           cache: npm
       - run: npm ci
+      - name: Tải binary Electron
+        run: node node_modules/electron/install.js
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
@@ -68,9 +70,9 @@ jobs:
         run: node scripts/audit-gate.mjs --omit dev --level high
 
       # Electron nằm ở devDependencies nhưng được đóng gói vào bản cài, nên `--omit=dev` không thấy lỗ hổng của nó.
-      # Chạy ở chế độ BÁO CÁO (không đỏ) cho tới khi nâng Electron; bỏ `--report` để thành cổng chặn. Xem NOTES/sec-supply.md.
-      - name: npm audit (Electron, chế độ báo cáo)
-        run: node scripts/audit-gate.mjs --only electron --level high --report
+      # Đã nâng Electron 45: khuyến cáo mức cao trở lên làm CI đỏ (cổng chặn). Xem NOTES/electron-45.md.
+      - name: npm audit (Electron, mức ≥ high)
+        run: node scripts/audit-gate.mjs --only electron --level high
 
       - name: Kiểm giấy phép phụ thuộc (tương thích GPL-3.0-or-later)
         run: node scripts/check-licenses.mjs --json license-report.json

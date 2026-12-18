@@ -137,8 +137,13 @@ async function islandScenes(app, lang) {
     // Bung ra (bấm: ghim). Chỉ bấm khi viên thuốc đã yên (>= 2 s liên tục là viên thuốc), để cú bấm không rơi vào một thông báo.
     let calm = 0;
     for (let i = 0; i < 150 && calm < 20; i++) { calm = (await c.eval("!!document.querySelector('.island.pill')")) ? calm + 1 : 0; await sleep(100); }
+    // Electron >= 45: cú bấm giả lập qua CDP không được Windows cấp quyền foreground nên cửa sổ mất focus ngay và island tự thu lại.
+    // Bấm thật (đã thử bằng chuột thật) vẫn ghim bình thường. Ở đây: rê chuột để bung ra, rồi bấm nút Ghim (DOM) để giữ.
     await clickIsland(c);
     await waitFor(c, "!!document.querySelector('.island.expanded .dock')", 10_000, "island bung ra");
+    await c.eval("(() => { const b = [...document.querySelectorAll('.island .dock .dock-btn')].pop(); const pinned = b && /pin|ghim/i.test(b.getAttribute('aria-label') ?? '') && b.getAttribute('aria-pressed') === 'true'; if (b && !pinned) b.click(); })()");
+    await sleep(1200);
+    await waitFor(c, "!!document.querySelector('.island.expanded .dock')", 10_000, "island vẫn bung sau khi ghim");
     // Nếu mở thẳng vào một trang con (không phải trang chủ) thì quay về trang chủ.
     if (await c.eval("!!document.querySelector('.island .vhead')")) { await c.eval("document.querySelector('.island .vhead button')?.click()"); await waitFor(c, "!document.querySelector('.island .vhead')", 5000, "về trang chủ"); }
     await sleep(600);

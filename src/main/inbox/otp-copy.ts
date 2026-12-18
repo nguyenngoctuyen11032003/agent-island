@@ -11,7 +11,8 @@
  * cùng với văn bản (mỗi lần ghi làm sạch clipboard trước), nên Lịch sử clipboard của Windows (Win+V) / đồng bộ clipboard đám mây
  * VẪN có thể thấy mã trong lúc nó nằm trên clipboard. Cần trợ giúp gốc (native) để đặt cờ đó.
  */
-export interface OtpClipboard { readText(): string; writeText(text: string): void; clear(): void }
+/** Electron >= 45: đọc/ghi clipboard trả Promise; test và bản cũ có thể đồng bộ. Cả hai đều được chấp nhận. */
+export interface OtpClipboard { readText(): string | Promise<string>; writeText(text: string): void | Promise<void>; clear(): void | Promise<void> }
 export interface OtpCopyDeps {
   clipboard: OtpClipboard;
   /** Báo cho lịch sử clipboard của island bỏ qua đúng chuỗi này (module clipboard: `skipClipHistory`). */
@@ -35,7 +36,12 @@ export function createOtpCopier(deps: OtpCopyDeps) {
     held = undefined;
     if (timer !== undefined) { clearT(timer); timer = undefined; }
     if (code === undefined) return false;
-    try { if (deps.clipboard.readText() === code) { deps.clipboard.clear(); return true; } } catch { /* clipboard bận: bỏ qua */ }
+    try {
+      const cur = deps.clipboard.readText();
+      if (typeof cur === "string") { if (cur === code) { void Promise.resolve(deps.clipboard.clear()).catch(() => { /* bỏ qua */ }); return true; } return false; }
+      // Bất đồng bộ: xóa khi đọc xong (trả false ngay vì chưa biết kết quả).
+      void cur.then((v) => { if (v === code) return deps.clipboard.clear(); return undefined; }).catch(() => { /* clipboard bận: bỏ qua */ });
+    } catch { /* clipboard bận: bỏ qua */ }
     return false;
   };
 
@@ -45,7 +51,7 @@ export function createOtpCopier(deps: OtpCopyDeps) {
       sweep(); // mã cũ (nếu còn) được dọn trước khi chép mã mới
       try {
         deps.skipHistory?.(code);
-        deps.clipboard.writeText(code);
+        void Promise.resolve(deps.clipboard.writeText(code)).catch(() => { /* clipboard bận */ });
       } catch { return false; }
       held = code;
       timer = setT(() => { timer = undefined; sweep(); }, ms);

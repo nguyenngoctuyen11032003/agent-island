@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
-import { app, clipboard, powerMonitor, safeStorage, shell } from "electron";
+import { app, powerMonitor, safeStorage, shell } from "electron";
+import { sysClip } from "../clip-api";
 import { join } from "node:path";
 import type { InboxCounts, InboxSettings, InboxView } from "../../core/inbox-ipc";
 import type { DeepLink } from "../../core/inbox-types";
@@ -141,7 +142,7 @@ export const mainModule: MainModule = {
       otpTtlMin: () => fragmentOf(appCtx.settings, privFragment).otpTtlMin,
       maskOnShare: () => fragmentOf(appCtx.settings, privFragment).maskOnShare,
       copyText: (text) => (copier ??= createOtpCopier({
-        clipboard: { readText: () => clipboard.readText(), writeText: (t) => clipboard.writeText(t), clear: () => clipboard.clear() },
+        clipboard: sysClip,
         skipHistory: skipClipHistory,
       })).copy(text),
     });
