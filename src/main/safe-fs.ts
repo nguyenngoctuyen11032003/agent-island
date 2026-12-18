@@ -138,7 +138,10 @@ function rotateBackup(ops: SafeFsOps, target: string, o: WriteOptions, now: numb
     else return;
     ops.renameSync(bakTmp, bak);
     lastBackup.set(target, now);
-  } catch { /* sao lưu là tùy chọn: lỗi sao lưu không được chặn việc lưu dữ liệu */ }
+  } catch {
+    // sao lưu là tùy chọn: lỗi sao lưu không được chặn việc lưu dữ liệu; chỉ dọn file tạm của bản sao lưu.
+    try { ops.unlinkSync(`${target}.bak.tmp`); } catch { /* không có */ }
+  }
 }
 
 export class SafeWriteError extends Error {

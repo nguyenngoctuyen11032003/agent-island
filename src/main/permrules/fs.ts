@@ -1,5 +1,6 @@
 /** Tập con của `node:fs` mà dịch vụ quy tắc dùng (tiêm vào để test dùng thư mục tạm hoặc fs giả có lỗi). */
 import * as nodeFs from "node:fs";
+import { durableWriteFileSync, nodeOps, readJsonSafe, writeAtomic as safeWriteAtomic, type ReadJsonOptions, type ReadResult, type SafeFsOps } from "../safe-fs";
 
 export interface PermFs {
   readFileSync(path: string, enc: "utf8"): string;
@@ -14,7 +15,7 @@ export interface PermFs {
 
 export const realFs: PermFs = {
   readFileSync: (p, enc) => nodeFs.readFileSync(p, enc),
-  writeFileSync: (p, d) => nodeFs.writeFileSync(p, d),
+  writeFileSync: (p, d) => durableWriteFileSync(p, d), // fsync trước khi đổi tên (M11)
   appendFileSync: (p, d) => nodeFs.appendFileSync(p, d),
   renameSync: (a, b) => nodeFs.renameSync(a, b),
   unlinkSync: (p) => nodeFs.unlinkSync(p),
@@ -26,15 +27,29 @@ export const realFs: PermFs = {
 /** Thư mục cha của đường dẫn (cả \ và /), không cần `node:path`. */
 export const dirOf = (p: string): string => { const i = Math.max(p.lastIndexOf("\\"), p.lastIndexOf("/")); return i <= 0 ? "." : p.slice(0, i); };
 
-/** Ghi nguyên tử: ghi file tạm cùng thư mục rồi đổi tên đè lên. Ném lỗi nếu thất bại (người gọi tự bắt). */
-export function writeAtomic(fs: PermFs, file: string, data: string): void {
-  fs.mkdirSync(dirOf(file), { recursive: true });
-  const tmp = `${file}.tmp`;
-  try {
-    fs.writeFileSync(tmp, data);
-    fs.renameSync(tmp, file);
-  } catch (e) {
-    try { fs.unlinkSync(tmp); } catch { /* bỏ qua */ }
-    throw e;
-  }
+/** PermFs (tiêm vào, test dùng fs giả) → tầng của safe-fs. fs thật dùng thẳng `nodeOps`. */
+export function safeOps(fs: PermFs): SafeFsOps {
+  if (fs === realFs) return nodeOps;
+  return {
+    readFileSync: (p, e) => fs.readFileSync(p, e),
+    writeFileSync: (p, d) => fs.writeFileSync(p, String(d)),
+    renameSync: (a, b) => fs.renameSync(a, b),
+    unlinkSync: (p) => fs.unlinkSync(p),
+    existsSync: (p) => fs.existsSync(p),
+    mkdirSync: (p, o) => fs.mkdirSync(p, o),
+    statSync: (p) => fs.statSync(p),
+  };
+}
+
+/**
+ * Ghi nguyên tử: file tạm cùng thư mục → fsync → xoay `<file>.bak` (từ bản đang hợp lệ, tối đa 1 lần/phút) → đổi tên đè lên.
+ * Ném lỗi nếu thất bại (người gọi tự bắt); file chính giữ nguyên bản cũ.
+ */
+export function writeAtomic(fs: PermFs, file: string, data: string, opts: { backup?: boolean } = {}): void {
+  safeWriteAtomic(file, data, { fs: safeOps(fs), backup: opts.backup === false ? false : { minIntervalMs: 60_000 } });
+}
+
+/** Đọc JSON với phương án dự phòng (.tmp/.bak) và tự sửa, qua PermFs. Không ném. */
+export function readJsonVia<T>(fs: PermFs, file: string, o: Omit<ReadJsonOptions<T>, "fs"> = {}): ReadResult<T> {
+  return readJsonSafe<T>(file, { ...o, fs: safeOps(fs) });
 }

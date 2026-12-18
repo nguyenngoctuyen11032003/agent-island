@@ -121,6 +121,13 @@ describe("lỗi khi ghi: file chính giữ nguyên bản cũ", () => {
     const blocker = fresh(); writeFileSync(blocker, "x");
     expect(() => writeJsonAtomic(join(blocker, "sub", "x.json"), A)).toThrow(SafeWriteError);
   });
+  it("MỌI lần đổi tên đều lỗi: không để rác (.tmp, .bak.tmp), file chính nguyên vẹn", () => {
+    const f = fresh(); writeJsonAtomic(f, A);
+    const ops: SafeFsOps = { ...nodeOps, renameSync: () => { throw ioErr("EXDEV"); } };
+    expect(() => writeJsonAtomic(f, B, { fs: ops })).toThrow(SafeWriteError);
+    expect(readdirSync(join(f, ".."))).toEqual(["data.json"]);
+    expect(JSON.parse(read(f))).toEqual(A);
+  });
   it("lỗi sao lưu (không chép được .bak) KHÔNG chặn việc lưu dữ liệu", () => {
     const f = fresh(); writeJsonAtomic(f, A);
     const ops: SafeFsOps = { ...nodeOps, copyFileSync: () => { throw ioErr("EACCES"); } };

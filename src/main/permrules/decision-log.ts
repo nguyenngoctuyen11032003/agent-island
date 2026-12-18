@@ -105,7 +105,7 @@ export function createDecisionLog(opts: DecisionLogOptions): DecisionLog {
   };
   const rewrite = (file: string, entries: DecisionLogEntry[]) => {
     if (entries.length === 0) { try { if (fs.existsSync(file)) fs.unlinkSync(file); } catch (e) { err = msg(e); } return; }
-    try { writeAtomic(fs, file, entries.map((e) => JSON.stringify(e)).join("\n") + "\n"); } catch (e) { err = msg(e); }
+    try { writeAtomic(fs, file, entries.map((e) => JSON.stringify(e)).join("\n") + "\n", { backup: false }); } catch (e) { err = msg(e); } // ndjson: đã tự bỏ dòng hỏng khi đọc, không cần .bak
   };
 
   function prune(): number {
