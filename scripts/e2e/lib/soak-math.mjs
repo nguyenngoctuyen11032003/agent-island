@@ -134,35 +134,37 @@ export function cpuByType(rows) {
   return out;
 }
 
-/** PowerShell phụ thường trú của app (mỗi loại đúng 1 bản) và loại dựng theo yêu cầu rồi tự tắt (xem docs/soak.md). */
+/** PowerShell phụ thường trú của app (mỗi loại đúng 1 bản). */
 export const RESIDENT_HELPERS = ["media.ps1", "profile-foreground.ps1", "smart-capture-keys.ps1"];
-export const ON_DEMAND_HELPERS = ["focus.ps1"];
+/**
+ * Dấu hiệu "có tương tác từ ngoài" tới app cô lập: soak KHÔNG bao giờ rê chuột/bấm phím vào island, nên các helper dựng khi
+ * hover/bung island (focus.ps1: hover; top.ps1: tab Hệ thống khi bung) hoặc khi bấm mic (whisper-server.exe, tar.exe giải nén runtime)
+ * chỉ xuất hiện khi người dùng/tiến trình khác trên cùng màn hình đang chạm vào cửa sổ island hoặc nhấn phím tắt toàn cục.
+ * Chúng tự tắt (focus.ps1 sau 120 s rảnh) nên không phải rò rỉ, nhưng làm số đo vô giá trị ⇒ phải chạy lại, không kết luận.
+ */
+export const INTERFERENCE_SCRIPTS = ["focus.ps1", "top.ps1"];
+export const INTERFERENCE_PROCS = ["whisper-server.exe", "whisper-cli.exe", "tar.exe", "piper.exe"];
 /** Script khác của app (module tùy chọn, chạy một lần hoặc tự tắt khi rảnh): cho phép xuất hiện, không coi là "lạ". */
-export const OTHER_KNOWN_HELPERS = ["clip-fg.ps1", "input-fg.ps1", "top.ps1", "battery.ps1", "peeks.ps1", "ctrl-tap.ps1", "controls.ps1", "game-xinput.ps1", "notifications.ps1", "audio-helper.ps1", "profile-idle.ps1", "profile.ps1", "inbox-test-toast.ps1", "-Command"];
-/** Thời gian rảnh tối thiểu để chắc chắn helper theo yêu cầu đã tự tắt (focus.ps1 tắt sau 120 s không ai gọi). */
-export const ON_DEMAND_LINGER_MS = 150_000;
+export const OTHER_KNOWN_HELPERS = ["clip-fg.ps1", "input-fg.ps1", "battery.ps1", "peeks.ps1", "ctrl-tap.ps1", "controls.ps1", "game-xinput.ps1", "notifications.ps1", "audio-helper.ps1", "profile-idle.ps1", "profile.ps1", "inbox-test-toast.ps1", "-Command"];
 
 /**
  * Kiểm tra họ tiến trình con PowerShell qua cả phiên soak.
- *  - `dup`: script thường trú xuất hiện > 1 bản trong cùng một mẫu (rò/sinh đôi).
- *  - `unknown`: script lạ (không thuộc thường trú/theo yêu cầu).
- *  - `lingering`: helper theo yêu cầu còn ở mẫu cuối dù đã rảnh ≥ ON_DEMAND_LINGER_MS (không tự tắt).
- *  - `onDemandSeen`: helper theo yêu cầu từng xuất hiện (chỉ để báo: tương tác thật/hover làm app dựng helper, không phải rò).
- * `idleMs` = thời gian rảnh ở cuối (0 nếu không có đoạn rảnh).
+ *  - `dup`: script thường trú xuất hiện > 1 bản trong cùng một mẫu (rò/sinh đôi) ⇒ lỗi.
+ *  - `unknown`: script lạ (không thuộc danh sách đã biết) ⇒ lỗi.
+ *  - `interference`: dấu hiệu tương tác ngoài (xem trên) ⇒ kết quả KHÔNG dùng được (`clean: false`), chạy lại.
+ * `typeByPid` của mẫu cho tên tiến trình không phải PowerShell (whisper-server.exe…).
  */
-export function checkHelpers(rows, { idleMs = 0, resident = RESIDENT_HELPERS, onDemand = ON_DEMAND_HELPERS, other = OTHER_KNOWN_HELPERS } = {}) {
-  const dup = new Map(), unknown = new Set(), seen = new Set();
+export function checkHelpers(rows, { resident = RESIDENT_HELPERS, other = OTHER_KNOWN_HELPERS } = {}) {
+  const dup = new Map(), unknown = new Set(), interference = new Set();
   for (const r of rows) {
     const c = {};
     for (const k of r.kids ?? []) {
       c[k.script] = (c[k.script] ?? 0) + 1;
-      if (onDemand.includes(k.script)) seen.add(k.script);
+      if (INTERFERENCE_SCRIPTS.includes(k.script)) interference.add(k.script);
       else if (!resident.includes(k.script) && !other.includes(k.script)) unknown.add(k.script);
     }
     for (const s of resident) if ((c[s] ?? 0) > 1) dup.set(s, Math.max(dup.get(s) ?? 0, c[s]));
+    for (const ty of Object.values(r.typeByPid ?? {})) if (INTERFERENCE_PROCS.includes(String(ty).toLowerCase())) interference.add(String(ty));
   }
-  const last = rows.at(-1)?.kids ?? [];
-  const lingering = idleMs >= ON_DEMAND_LINGER_MS ? onDemand.filter((s) => last.some((k) => k.script === s)) : [];
-  const ok = dup.size === 0 && unknown.size === 0 && lingering.length === 0;
-  return { ok, dup: Object.fromEntries(dup), unknown: [...unknown], lingering, onDemandSeen: [...seen] };
+  return { ok: dup.size === 0 && unknown.size === 0, clean: interference.size === 0, dup: Object.fromEntries(dup), unknown: [...unknown], interference: [...interference] };
 }

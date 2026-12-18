@@ -169,28 +169,31 @@ describe("checkHelpers: họ PowerShell phụ", () => {
   const kid = (script: string, pid: number) => ({ pid, script, born: 0 });
   const RES = ["media.ps1", "profile-foreground.ps1", "smart-capture-keys.ps1"];
   const base = () => RES.map((s, i) => kid(s, 10 + i));
-  it("đủ 3 helper thường trú, mỗi loại 1 bản ⇒ ổn", () => {
-    expect(checkHelpers([{ kids: base() }, { kids: base() }]).ok).toBe(true);
+  it("đủ 3 helper thường trú, mỗi loại 1 bản ⇒ ổn và sạch", () => {
+    const r = checkHelpers([{ kids: base() }, { kids: base() }]);
+    expect(r.ok).toBe(true); expect(r.clean).toBe(true);
   });
-  it("sinh đôi một helper thường trú ⇒ báo lỗi (đây là rò thật)", () => {
+  it("sinh đôi một helper thường trú ⇒ lỗi (đây là rò thật)", () => {
     const r = checkHelpers([{ kids: base() }, { kids: [...base(), kid("media.ps1", 99)] }]);
     expect(r.ok).toBe(false);
     expect(r.dup).toEqual({ "media.ps1": 2 });
   });
-  it("script lạ ⇒ báo lỗi", () => {
+  it("script lạ ⇒ lỗi; script đã biết của module tùy chọn thì không", () => {
     const r = checkHelpers([{ kids: [...base(), kid("evil.ps1", 5)] }]);
     expect(r.ok).toBe(false);
     expect(r.unknown).toEqual(["evil.ps1"]);
+    expect(checkHelpers([{ kids: [...base(), kid("battery.ps1", 6), kid("-Command", 7)] }]).ok).toBe(true);
   });
-  it("focus.ps1 xuất hiện giữa chừng nhưng đã tắt ở mẫu cuối sau rảnh đủ lâu ⇒ ổn (chỉ báo đã thấy)", () => {
-    const r = checkHelpers([{ kids: base() }, { kids: [...base(), kid("focus.ps1", 50)] }, { kids: base() }], { idleMs: 200_000 });
+  it("focus.ps1/top.ps1 xuất hiện ⇒ nhiễu từ ngoài (clean=false), không bị tính là rò", () => {
+    const r = checkHelpers([{ kids: base() }, { kids: [...base(), kid("focus.ps1", 50), kid("top.ps1", 51)] }, { kids: base() }]);
     expect(r.ok).toBe(true);
-    expect(r.onDemandSeen).toEqual(["focus.ps1"]);
+    expect(r.clean).toBe(false);
+    expect(r.interference.sort()).toEqual(["focus.ps1", "top.ps1"]);
   });
-  it("focus.ps1 còn ở mẫu cuối dù đã rảnh ≥ 150 s ⇒ không tự tắt ⇒ lỗi; chưa rảnh đủ lâu thì chưa kết luận", () => {
-    const rows = [{ kids: base() }, { kids: [...base(), kid("focus.ps1", 50)] }];
-    expect(checkHelpers(rows, { idleMs: 200_000 }).lingering).toEqual(["focus.ps1"]);
-    expect(checkHelpers(rows, { idleMs: 200_000 }).ok).toBe(false);
-    expect(checkHelpers(rows, { idleMs: 60_000 }).ok).toBe(true);
+  it("whisper-server.exe / tar.exe trong cây tiến trình ⇒ nhiễu từ ngoài", () => {
+    const r = checkHelpers([{ kids: base(), typeByPid: { 1: "main", 2: "whisper-server.exe" } }]);
+    expect(r.clean).toBe(false);
+    expect(r.interference).toEqual(["whisper-server.exe"]);
+    expect(checkHelpers([{ kids: base(), typeByPid: { 1: "main", 2: "renderer", 3: "conhost.exe" } }]).clean).toBe(true);
   });
 });

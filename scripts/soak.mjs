@@ -225,10 +225,10 @@ if (idleRows.length >= 2) {
   const parts = Object.entries(byTy).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${f(v, 1)}%`);
   if (parts.length) console.log("CPU theo loại tiến trình (đoạn tải sau khởi động, % một lõi): " + parts.join(", "));
 }
-// Họ PowerShell phụ: thường trú đúng 1 bản/loại, không script lạ, helper theo yêu cầu (focus.ps1) phải tự tắt sau đoạn rảnh.
-const idleMs = idleRows.length >= 2 ? idleRows.at(-1).t - idleRows[0].t + intervalS * 1000 : 0;
-const hp = checkHelpers(rows, { idleMs });
-console.log(`PowerShell phụ: ${hp.ok ? "ổn" : "BẤT THƯỜNG"} — sinh đôi ${JSON.stringify(hp.dup)}, script lạ [${hp.unknown.join(", ")}], còn sót sau rảnh [${hp.lingering.join(", ")}]; helper theo yêu cầu từng thấy [${hp.onDemandSeen.join(", ")}]${hp.onDemandSeen.length ? " (tương tác/hover đã tới app, tự tắt sau 2 phút rảnh)" : ""}.`);
+// Họ PowerShell phụ: thường trú đúng 1 bản/loại, không script lạ; helper dựng theo tương tác (focus.ps1, whisper-server…) = nhiễu từ ngoài.
+const hp = checkHelpers(rows);
+console.log(`PowerShell phụ: ${hp.ok ? "ổn" : "BẤT THƯỜNG"} — sinh đôi ${JSON.stringify(hp.dup)}, script lạ [${hp.unknown.join(", ")}].`);
+if (!hp.clean) console.log(`⚠ NHIỄU TỪ NGOÀI: thấy [${hp.interference.join(", ")}] — soak không bao giờ hover/bấm phím vào island, nên có người dùng/tiến trình khác trên máy đang chạm vào cửa sổ island hoặc nhấn phím tắt toàn cục. Số đo vô giá trị: chạy lại khi máy yên.`);
 if (ld.enough) console.log(`Độ trễ gửi sự kiện (ms): p50 ${ld.p50.map((x) => f(x, 0)).join("→")}, p95 ${ld.p95.map((x) => f(x, 0)).join("→")}, p99 ${ld.p99.map((x) => f(x, 0)).join("→")} — ${ld.verdict === "drift" ? "DRIFT" : "ổn"}`);
 console.log(`Tải: ${stats.sent} sự kiện (ok ${stats.ok}, từ chối ${stats.rejected}, lỗi mạng ${stats.errors}); hook.js thật ${stats.hooksReal} (lỗi ${stats.hooksRealFail}); quyền ${stats.permsDecided}/${stats.perms} đã quyết; Cài đặt mở/đóng ${stats.settingsClosed}/${stats.settingsCycles}.`);
 if (gaps.length) console.log(`⚠ Có ${gaps.length} khoảng khựng: ` + gaps.map((g) => `${g.seconds}s (${g.where})`).join(", ") + " — nên chạy lại.");
@@ -237,8 +237,8 @@ const last = rawSamples.at(-1);
 if (last) console.log("Phân rã cuối: " + Object.entries(last.byType).map(([t, e]) => `${t}×${e.count} ${f(e.wsPrivMB, 0)}MB`).join(", "));
 
 const healthOk = appAlive && healthy && hookUp && exceptions === 0 && closeInfo.graceful && orphan.length === 0 && stats.errors === 0;
-const pass = ev.enough && ev.pass && healthOk && hp.ok && (!ld.enough || ld.verdict !== "drift");
-console.log(`\nKẾT LUẬN: ${pass ? "ĐẠT — drift ≤ 10% ở mọi chỉ số, app khỏe" : "KHÔNG ĐẠT: " + [!ev.enough && "thiếu mẫu", ev.enough && !ev.pass && "có chỉ số drift > 10%", !healthOk && "kiểm tra sức khỏe cuối hỏng", !hp.ok && "họ PowerShell phụ bất thường", ld.enough && ld.verdict === "drift" && "độ trễ drift"].filter(Boolean).join("; ")}`);
+const pass = ev.enough && ev.pass && healthOk && hp.ok && hp.clean && (!ld.enough || ld.verdict !== "drift");
+console.log(`\nKẾT LUẬN: ${pass ? "ĐẠT — drift ≤ 10% ở mọi chỉ số, app khỏe" : "KHÔNG ĐẠT: " + [!ev.enough && "thiếu mẫu", ev.enough && !ev.pass && "có chỉ số drift > 10%", !healthOk && "kiểm tra sức khỏe cuối hỏng", !hp.ok && "họ PowerShell phụ bất thường", !hp.clean && "NHIỄU từ ngoài (chạy lại)", ld.enough && ld.verdict === "drift" && "độ trễ drift"].filter(Boolean).join("; ")}`);
 
 mkdirSync(dirname(outFile), { recursive: true });
 writeFileSync(outFile, JSON.stringify({
@@ -248,4 +248,4 @@ writeFileSync(outFile, JSON.stringify({
   samples: rows.map((r) => ({ t: r.t - rows[0].t, procs: r.procs, wsPrivMB: +r.wsPrivMB.toFixed(2), privMB: +r.privMB.toFixed(2), wsMB: +r.wsMB.toFixed(2), handles: r.handles, cpuPct: +r.cpuPct.toFixed(3), sessions: r.sessions, perms: r.perms, snapBytes: r.snapBytes, kids: r.kids })),
 }, null, 1));
 console.log("Số liệu thô: " + outFile);
-process.exit(pass ? 0 : ev.enough ? 1 : 2);
+process.exit(pass ? 0 : ev.enough && hp.clean ? 1 : 2);
