@@ -1,4 +1,5 @@
 import { orbAudio } from "./orbAudio";
+import { traceMark } from "./assistant/voice-trace";
 
 /**
  * Đọc to từng câu, xếp hàng; báo khi đã đọc xong hết.
@@ -33,7 +34,7 @@ export class Speaker {
     this.queue++;
     const end = () => this.done();
     // Giọng hệ điều hành không tách được luồng âm thanh: quả cầu dùng đường bao GIẢ LẬP, nảy theo ranh giới từ (xem orbAudio.ts).
-    u.onstart = () => orbAudio.setTtsSim(true);
+    u.onstart = () => { traceMark("play"); orbAudio.setTtsSim(true); };
     u.onboundary = () => orbAudio.boundary();
     u.onend = () => { if (this.queue <= 1) orbAudio.setTtsSim(false); end(); };
     u.onerror = () => { if (this.queue <= 1) orbAudio.setTtsSim(false); end(); };
@@ -44,7 +45,9 @@ export class Speaker {
     const g = this.gen;
     this.queue++;
     // Tổng hợp ngay (song song với câu đang phát), phát theo đúng thứ tự.
-    const wav = window.island.invoke<{ ok: boolean; wav?: Uint8Array }>("tts:speak", text).catch(() => ({ ok: false } as { ok: boolean; wav?: Uint8Array }));
+    const wav = window.island.invoke<{ ok: boolean; wav?: Uint8Array; ms?: number }>("tts:speak", text)
+      .then((r) => { traceMark("wav", r.ms !== undefined ? { synthMs: r.ms, chars: text.length } : undefined); return r; })
+      .catch(() => ({ ok: false } as { ok: boolean; wav?: Uint8Array }));
     this.chain = this.chain.then(async () => {
       const r = await wav;
       if (g !== this.gen || !r.ok || !r.wav) return this.done();
@@ -56,6 +59,7 @@ export class Speaker {
         const fin = () => { URL.revokeObjectURL(url); if (this.audio === a) this.audio = null; res(); };
         a.onended = fin; a.onerror = fin; a.onpause = () => { if (a.currentTime < a.duration) fin(); };
         // Nối bộ phân tích phổ THẬT của tiếng đang phát cho quả cầu TRƯỚC khi phát (không nối được thì <audio> phát thẳng như cũ).
+        a.addEventListener("playing", () => traceMark("play"), { once: true });
         void orbAudio.tapAudio(a).then(() => a.play()).catch(fin);
       });
       this.done();

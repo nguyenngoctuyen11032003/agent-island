@@ -27,6 +27,10 @@ export interface ConverseIn {
   onEvent?(ev: StreamEvent): void;
   /** Công tắc ngữ cảnh của người dùng cho lượt này (trạng thái agent / lịch / mục hộp thư đã chọn). */
   context?: ContextChoice;
+  /** Hội thoại của lượt này (tiến trình bền vững của chế độ nói trực tiếp dùng để biết ngữ cảnh còn đồng bộ không). */
+  convId?: string;
+  /** Ghi mốc đo độ trễ; chỉ có khi bật AGENT_ISLAND_VOICE_TRACE. */
+  trace?: (name: string, extra?: Record<string, unknown>) => void;
 }
 export interface ConverseOut { text: string; actions: IslandAction[]; tokens: number; usage?: MessageUsage; thinking?: string; provider?: ProviderId; model?: string }
 
@@ -46,10 +50,18 @@ export interface ChatDeps {
   emitStream?(p: ChatStreamPayload): void;
   /** Nhịp gộp delta trên chat:stream (30–60 ms). */
   streamThrottleMs?: number;
+  /** Nhịp riêng cho chế độ giọng nói (mặc định 16 ms): chữ đến tai nhanh hơn, giao diện vẫn gộp theo khung hình. */
+  voiceThrottleMs?: number;
+  /** Khởi động trước phiên nói trực tiếp (chỉ dựng tiến trình, không gửi câu hỏi) / kết thúc. */
+  warmLive?(o: { provider?: ProviderId; model?: string; effort?: string; projects: string[] }): Promise<void>;
+  endLive?(): void;
+  /** Nhà máy hàm đo độ trễ theo tin nhắn (undefined = không đo). */
+  traceFor?(msgId: string): ConverseIn["trace"];
 }
 
 const MAX_QUESTION = 8000;
 const DEFAULT_THROTTLE = 40;
+const VOICE_THROTTLE = 16;
 
 type Fail = { ok: false; message: string };
 
@@ -81,10 +93,13 @@ class StreamBatcher {
   private delta = "";
   private thinking = "";
   private timer: ReturnType<typeof setTimeout> | null = null;
+  private sentDelta = false;
   constructor(private out: (ev: StreamEvent) => void, private ms: number) {}
   push(ev: StreamEvent) {
     if (ev.t === "delta" || ev.t === "thinking") {
       if (ev.t === "delta") this.delta += ev.text; else this.thinking += ev.text;
+      // Chữ ĐẦU TIÊN đi ngay (không chờ hết nhịp gộp): đó là mốc để đọc to câu đầu sớm.
+      if (ev.t === "delta" && !this.sentDelta) { this.sentDelta = true; this.flush(); return; }
       this.timer ??= setTimeout(() => this.flush(), this.ms);
       return;
     }
@@ -195,6 +210,22 @@ export class ChatController {
     return this.d.outgoing({ question, past: conv ? toPast(conv.messages) : [], context: sanitizeChoice(contextIn) });
   }
 
+  /**
+   * Chế độ nói trực tiếp bắt đầu: khởi động trước tiến trình trả lời (không gửi câu hỏi, không tốn token).
+   * Provider/model theo hội thoại hiện có (nếu có), nếu không thì theo cài đặt.
+   */
+  async warmLive(optsIn?: unknown): Promise<{ ok: boolean }> {
+    if (!this.d.warmLive) return { ok: false };
+    const raw = optsIn && typeof optsIn === "object" ? (optsIn as Record<string, unknown>) : {};
+    const conv = typeof raw.convId === "string" ? this.d.store.get(raw.convId.slice(0, 200)) : undefined;
+    const provider = isProviderId(raw.provider) ? raw.provider : conv?.provider;
+    const model = typeof raw.model === "string" && (raw.model === "" || isModelId(raw.model)) ? raw.model : provider && provider === conv?.provider ? conv?.model : undefined;
+    const effort = (EFFORTS as readonly unknown[]).includes(raw.effort) ? (raw.effort as string) : undefined;
+    try { await this.d.warmLive({ ...(provider ? { provider } : {}), ...(model !== undefined ? { model } : {}), ...(effort ? { effort } : {}), projects: this.d.projects() }); return { ok: true }; }
+    catch { return { ok: false }; }
+  }
+  endLive(): { ok: true } { try { this.d.endLive?.(); } catch { /* không có gì để tắt */ } return { ok: true }; }
+
   /** Nhớ model/provider cho hội thoại (người dùng đổi ở bộ chọn model). "" = để CLI tự chọn. */
   setModel(convId: string, model: unknown, provider: unknown): { ok: true } | Fail {
     if (!isProviderId(provider)) return { ok: false, message: "Provider không hợp lệ." };
@@ -207,13 +238,19 @@ export class ChatController {
     let acc = "";
     let meta: { model?: string; provider?: ProviderId } = { ...(sel.model !== undefined ? { model: sel.model } : {}), ...(sel.provider ? { provider: sel.provider } : {}) };
     const sink = this.d.emitStream ?? runtimeEmitStream;
-    const stream = new StreamBatcher((ev) => sink({ ...ev, convId, msgId, ...meta } as ChatStreamPayload), this.d.streamThrottleMs ?? DEFAULT_THROTTLE);
+    const trace = this.d.traceFor?.(msgId);
+    let sentFirst = false;
+    const stream = new StreamBatcher((ev) => {
+      if (ev.t === "delta" && !sentFirst) { sentFirst = true; trace?.("streamOut"); }
+      sink({ ...ev, convId, msgId, ...meta } as ChatStreamPayload);
+    }, mode === "voice" ? (this.d.voiceThrottleMs ?? VOICE_THROTTLE) : (this.d.streamThrottleMs ?? DEFAULT_THROTTLE));
+    trace?.("run");
     stream.push({ t: "start" });
     try {
       const r = await this.d.converse({
         question, past, mode, projects: this.d.projects(), signal: ctl.signal,
         ...(sel.provider ? { provider: sel.provider } : {}), ...(sel.model !== undefined ? { model: sel.model } : {}), ...(sel.effort ? { effort: sel.effort } : {}),
-        ...(sel.context ? { context: sel.context } : {}),
+        ...(sel.context ? { context: sel.context } : {}), convId, ...(trace ? { trace } : {}),
         onDelta: (t) => { acc += t; this.d.emit({ type: "delta", convId, msgId, text: t }); stream.push({ t: "delta", text: t }); },
         onEvent: (ev) => { if (ev.t === "thinking" || ev.t === "usage") stream.push(ev); },
       });
