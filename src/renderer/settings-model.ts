@@ -59,6 +59,10 @@ export function resolveScheme(s: unknown, prefersLight: boolean): "dark" | "ligh
   if (s === "dark") return "dark";
   return prefersLight ? "light" : "dark";
 }
+/** Áp scheme lên <html> NGAY (không chờ lưu + nạp lại cài đặt): bấm là đổi trong một khung hình. */
+export function applySchemeNow(root: { dataset: Record<string, string | undefined> }, scheme: unknown, prefersLight: boolean): void {
+  root.dataset.scheme = resolveScheme(scheme, prefersLight);
+}
 /** Cỡ chữ 100–200 (%) → hệ số nhân và cờ "rất lớn" (≥150%: hàng xếp dọc để điều khiển không tràn). */
 export function textScaleOf(pct: unknown): { scale: number; big: boolean } {
   const n = typeof pct === "number" && Number.isFinite(pct) ? Math.min(200, Math.max(100, Math.round(pct))) : 100;

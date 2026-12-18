@@ -116,3 +116,18 @@ describe("mục mức trang và từ khóa từ cfg:sections", () => {
     expect(searchSettings([e], "ical").hits).toHaveLength(1);
   });
 });
+
+import { applySchemeNow } from "../../src/renderer/settings-model";
+describe("applySchemeNow (E2E-02: đổi sáng/tối phản hồi ngay)", () => {
+  it("đặt data-scheme lên root không chờ vòng nạp lại", () => {
+    const root = { dataset: {} as Record<string, string> };
+    applySchemeNow(root, "light", false);
+    expect(root.dataset.scheme).toBe("light");
+    applySchemeNow(root, "dark", true);
+    expect(root.dataset.scheme).toBe("dark");
+    applySchemeNow(root, "system", true);
+    expect(root.dataset.scheme).toBe("light");
+    applySchemeNow(root, "system", false);
+    expect(root.dataset.scheme).toBe("dark");
+  });
+});

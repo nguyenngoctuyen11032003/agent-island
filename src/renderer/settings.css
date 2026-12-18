@@ -73,6 +73,9 @@ button:focus-visible, select:focus-visible, input:focus-visible, .tg:focus-visib
 .nav-gh { padding: 0 10px var(--ai-sp-1); color: var(--ai-fg-faint); font-size: var(--st-fs-cap); font-weight: var(--ai-fw-semibold); letter-spacing: .02em; }
 .nav { flex: none; display: flex; align-items: center; gap: 11px; height: calc(36px * var(--ai-text-scale)); min-height: 36px; padding: 0 10px; border: 0; border-radius: var(--ai-r-md); background: transparent; color: var(--ai-fg-muted); font-size: var(--st-fs); text-align: left; white-space: nowrap; transition: background-color var(--ai-dur-fast), color var(--ai-dur-fast), transform var(--ai-dur-fast) var(--ai-ease-out); }
 .nav span { overflow: hidden; text-overflow: ellipsis; } .nav .nav-t { flex: 1; min-width: 0; }
+/* E2E-03: nhãn dài (vd. "Peeks, toàn màn hình & lời bài hát") xuống tối đa 2 dòng thay vì bị cắt; hàng cao thêm theo. */
+.nav { height: auto; padding-top: 6px; padding-bottom: 6px; }
+.nav .nav-t { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; line-height: 1.25; text-overflow: clip; }
 .nav:hover { background: var(--ai-surface-2); color: var(--ai-fg); }
 .nav.on { background: var(--fill); box-shadow: inset 0 1px 0 var(--hi), 0 0 0 1px var(--rim); color: var(--ai-fg); font-weight: var(--ai-fw-semibold); }
 .nav:active { transform: scale(var(--ai-press-scale)); }

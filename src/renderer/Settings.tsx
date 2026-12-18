@@ -10,6 +10,7 @@ import { prettyAccelerator } from "../core/hotkey";
 import { TabsEditor } from "./TabsEditor";
 import { AdvancedCtx, ConfirmButton, Group, Num, Ok, Progress, Row, Slider, TextIn, Toggle } from "./settings-ui";
 import { api } from "./ipc-ns";
+import { syncHtmlLang } from "./html-lang";
 import { SETTINGS_TABS } from "./settings-tabs";
 import { PrivacyCenter } from "./priv";
 import { DEFAULT_PRIV_SETTINGS, type PrivSettings } from "../core/m10-types";
@@ -176,6 +177,7 @@ export function Settings() {
 
   const searching = query.trim() !== "";
   const L: Lang = d?.settings.language ?? "vi";
+  useEffect(() => { syncHtmlLang(L); }, [L]);
   const vi = L === "vi";
   const ts = (k: SKey, v?: Record<string, string | number>) => st(L, k, v);
   const setAdvanced = (on: boolean) => { setAdvancedState(on); writeAdvanced(typeof localStorage === "undefined" ? null : localStorage, on); };
