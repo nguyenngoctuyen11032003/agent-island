@@ -12,10 +12,11 @@ import { fragmentOf } from "./settings-fragments";
 import peeksSettings from "./settings-fragments/peeks";
 import { startServer } from "./server";
 import { drainSpool } from "./spool";
-import { createIslandWindow } from "./window";
+import { createIslandWindow, setKeepAliveWhenHidden } from "./window";
 import { bindOrb, bindPlacement, createIslandOrb, createIslandPlacement } from "./placement";
 import { publishDisplays } from "./features/place";
-import { onSmartChange, smartHolds } from "./features/smart";
+import { onSmartChange, smartFullscreen, smartHolds } from "./features/smart";
+import { lastOrbReport, onOrbReport } from "./features/orb";
 import { registerFeatures } from "./ipc-registry";
 import { installSecurity } from "./security/install";
 import { runCleanupIfRequested } from "./cleanup-cli";
@@ -117,7 +118,7 @@ async function boot() {
   ctx.island.webContents.on("did-finish-load", () => { mark("island-loaded"); pushState(); if (process.env.AGENT_ISLAND_TAB) setTimeout(() => safeSend(ctx.island, "open-tab", process.env.AGENT_ISLAND_TAB), 500); });
   // Mất focus bàn phím thì trả lại trạng thái không-focus.
   ctx.island.on("blur", () => ctx.island?.setFocusable(false));
-  ctx.island.webContents.on("before-input-event", (_e, input) => { if (input.type === "keyDown" && input.key === "Escape") safeSend(ctx.island, "collapse"); });
+  ctx.island.webContents.on("before-input-event", (_e, input) => { if (input.type === "keyDown" && input.key === "Escape") safeSend(ctx.island, "collapse", "esc"); });
   // Con trỏ rời hẳn cửa sổ island thì Windows không gửi mouseout/mousemove (cửa sổ không focus, xuyên chuột): island sẽ kẹt ở trạng thái bung.
   // Chỉ dò vị trí con trỏ khi renderer báo chuột đang trên island hoặc island đang bung (app/pointer-watch.ts); nhàn rỗi thì không có timer nào.
   ctx.pointerWatch = createPointerWatch({
@@ -255,14 +256,18 @@ async function boot() {
 
   // Toàn màn hình: ẩn island, TRỪ khi Island thông minh đang thu về Orb (chơi game) — khi đó Orb phải còn hiện. Đang ở chế độ "ẩn" của smart thì không tự hiện lại.
   let fsActive = false;
+  // Trợ lý đang nói chuyện (Live) thì KHÔNG ẩn cửa sổ (ẩn ⇒ Chromium giảm tốc/ngắt, Live im): báo Island thông minh để đưa Orb ra, Orb nghe/nói tiếp.
   const applyFullscreen = () => {
     if (!alive(ctx.island)) return;
+    smartFullscreen(fsActive);
     const held = smartHolds();
-    if (fsActive && held !== "orb") ctx.island.hide();
+    if (fsActive && held !== "orb") { if (lastOrbReport().assistantLive) ctx.island.showInactive(); else ctx.island.hide(); }
     else if (!fsActive && held === "hidden") return;
     else ctx.island.showInactive();
   };
   onSmartChange(applyFullscreen);
+  onOrbReport(() => { if (fsActive) applyFullscreen(); });
+  setKeepAliveWhenHidden(() => lastOrbReport().assistantLive);
   ctx.fullscreenWatch = createFullscreenWatch({
     config: () => { const p = fragmentOf(ctx.settings, peeksSettings); return { enabled: p.avoidFullscreen, exceptions: p.fullscreenExceptions }; },
     islandMonitor: () => {

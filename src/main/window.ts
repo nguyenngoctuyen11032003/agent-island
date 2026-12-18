@@ -72,10 +72,15 @@ export function createIslandWindow(): BrowserWindow {
   win.setIgnoreMouseEvents(true, { forward: true });
   // Island hiện: không giảm tốc (hoạt ảnh mượt, nhận tin tức thì). Island ẩn (toàn màn hình...): cho Chromium giảm tốc và báo
   // document.hidden để các vòng poll ở renderer dừng (A8-08). backgroundThrottling:false cố định sẽ khiến document.hidden không bao giờ đúng.
-  win.on("hide", () => { if (!win.isDestroyed()) win.webContents.setBackgroundThrottling(true); });
+  // Trừ khi trợ lý đang nói chuyện (Live): ẩn cửa sổ mà bị giảm tốc thì barge-in/hẹn giờ của Live chạy 1 lần/giây, hội thoại hỏng âm thầm.
+  win.on("hide", () => { if (!win.isDestroyed()) win.webContents.setBackgroundThrottling(!keepAliveWhenHidden()); });
   win.on("show", () => { if (!win.isDestroyed()) win.webContents.setBackgroundThrottling(false); });
   return win;
 }
+
+let keepAliveWhenHidden: () => boolean = () => false;
+/** Đặt hàm cho biết có hoạt động đang chạy trong renderer island mà không được giảm tốc khi cửa sổ bị ẩn (Live). */
+export function setKeepAliveWhenHidden(f: () => boolean): void { keepAliveWhenHidden = f; }
 
 /**
  * Cửa sổ island luôn có cỡ đủ cho khung trợ lý mở rộng: phần trống trong suốt và cho bấm xuyên, nên không tốn gì,
