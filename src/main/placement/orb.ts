@@ -1,6 +1,6 @@
 import {
-  ORB_WINDOW, anchorBounds, dragRect, nearestDisplay, orbCenter, parseAnchor, pickOrbDisplay, snapAnchor, snapFrames,
-  type OrbAnchor, type OrbDisplay, type OrbPoint, type OrbRect,
+  ORB_WINDOW, anchorBounds, chatRect, dragRect, nearestDisplay, orbBoxOf, orbCenter, parseAnchor, pickOrbDisplay, snapAnchor, snapFrames,
+  type OrbAnchor, type OrbDisplay, type OrbPoint, type OrbRect, type OrbSide,
 } from "../../core/orb-geometry";
 import { sameRect } from "../../core/placement";
 
@@ -10,6 +10,7 @@ import { sameRect } from "../../core/placement";
  * Renderer điều phối (chỉ nó biết khi nào hoạt ảnh xong, tức lúc cửa sổ được phép đổi cỡ mà không nháy):
  *   enter(anchor) → cửa sổ thu về ORB_WINDOW × ORB_WINDOW dính một cạnh vùng làm việc.
  *   dragStart()/drop() → main bám con trỏ bằng vòng hẹn giờ CHỈ trong lúc kéo (không có timer khi nhàn rỗi), thả thì trượt vào cạnh/góc gần nhất.
+ *   enter(anchor, { chat: true }) → như trên nhưng cửa sổ rộng thêm ORB_CHAT_EXTRA về phía còn chỗ để chứa bong bóng phụ đề; Orb đứng nguyên chỗ cũ.
  *   leave() → trả cửa sổ về vị trí island theo Cài đặt (placement controller).
  *   reapply() → màn hình cắm/rút/đổi DPI: đặt lại theo neo (màn hình biến mất thì sang màn hình gần nhất).
  */
@@ -43,14 +44,17 @@ export interface OrbWindowDeps {
   size?: number;
 }
 
-export type OrbEnter = { ok: true; anchor: OrbAnchor; bounds: OrbRect } | { ok: false; error: "no-window" | "no-display" };
-export type OrbDrop = { ok: true; anchor: OrbAnchor; bounds: OrbRect } | { ok: false };
+export type OrbEnter = { ok: true; anchor: OrbAnchor; bounds: OrbRect; /** Phía có bong bóng (chỉ khi chat). */ side?: OrbSide } | { ok: false; error: "no-window" | "no-display" };
+export type OrbDrop = { ok: true; anchor: OrbAnchor; bounds: OrbRect; side?: OrbSide } | { ok: false };
+export interface OrbEnterOpts { chat?: boolean }
 
 export interface OrbWindowController {
   /** Cửa sổ đang ở chế độ orb: placement controller KHÔNG được đặt lại cỡ island. */
   readonly active: boolean;
   readonly dragging: boolean;
-  enter(rawAnchor?: unknown): OrbEnter;
+  enter(rawAnchor?: unknown, opts?: OrbEnterOpts): OrbEnter;
+  /** Phía có bong bóng khi đang ở chế độ chat (null: không chat). */
+  readonly chatSide: OrbSide | null;
   leave(): { ok: boolean };
   dragStart(): { ok: boolean };
   drop(): OrbDrop;
@@ -80,6 +84,8 @@ export function createOrbWindowController(deps: OrbWindowDeps): OrbWindowControl
   let grab: OrbPoint = { x: 0, y: 0 };
   let dragStartedAt = 0;
   let lastDrag: OrbRect | null = null;
+  let chat: OrbSide | null = null;
+  let dragSize = { width: size, height: size };
 
   const win = () => { const w = deps.getWindow(); return w && !w.isDestroyed() ? w : null; };
   const stopTimer = () => { if (timer !== null) { clear(timer); timer = null; } };
@@ -98,8 +104,9 @@ export function createOrbWindowController(deps: OrbWindowDeps): OrbWindowControl
   const api: OrbWindowController = {
     get active() { return active; },
     get dragging() { return dragging; },
+    get chatSide() { return chat; },
     anchor: () => (cur ? { ...cur } : null),
-    enter(raw) {
+    enter(raw, opts) {
       const w = win();
       if (!w) return { ok: false, error: "no-window" };
       const ds = displays();
@@ -108,14 +115,17 @@ export function createOrbWindowController(deps: OrbWindowDeps): OrbWindowControl
       const d = pickOrbDisplay(ds, want.display, orbCenter(w.getBounds()));
       if (!d) return { ok: false, error: "no-display" };
       const a: OrbAnchor = { edge: want.edge, t: want.t, display: d.id };
-      const b = anchorBounds(a, d, size);
+      const base = anchorBounds(a, d, size);
       finishDrag();
+      const c = opts?.chat === true ? chatRect(base, d.workArea) : null;
+      const b = c ? c.rect : base;
       place(w, b);
-      active = true; cur = a;
-      return { ok: true, anchor: { ...a }, bounds: b };
+      active = true; cur = a; chat = c ? c.side : null;
+      return c ? { ok: true, anchor: { ...a }, bounds: b, side: c.side } : { ok: true, anchor: { ...a }, bounds: b };
     },
     leave() {
       finishDrag();
+      chat = null;
       if (!active) return { ok: true };
       active = false;
       try { deps.restoreIsland(); } catch (e) { deps.log?.(`[orb] restoreIsland: ${(e as Error).message}`); return { ok: false }; }
@@ -127,12 +137,13 @@ export function createOrbWindowController(deps: OrbWindowDeps): OrbWindowControl
       finishDrag();
       const c = deps.screen.getCursorScreenPoint(), b = w.getBounds();
       grab = { x: c.x - b.x, y: c.y - b.y };
+      dragSize = { width: b.width, height: b.height };
       dragging = true; dragStartedAt = now();
       const tick = () => {
         const ww = win();
         if (!ww || !dragging) { finishDrag(); return; }
         if (now() - dragStartedAt > maxDragMs) { api.drop(); return; }
-        const r = dragRect(deps.screen.getCursorScreenPoint(), grab, { width: size, height: size }, displays());
+        const r = dragRect(deps.screen.getCursorScreenPoint(), grab, dragSize, displays());
         if (!lastDrag || lastDrag.x !== r.x || lastDrag.y !== r.y) { ww.setBounds(r); lastDrag = r; }
       };
       timer = set(tick, frameMs);
@@ -144,12 +155,15 @@ export function createOrbWindowController(deps: OrbWindowDeps): OrbWindowControl
       finishDrag();
       const from = w.getBounds();
       const ds = displays();
-      const c = orbCenter(from);
+      const c = orbCenter(chat ? orbBoxOf(from, chat, size) : from);
       const d = nearestDisplay(ds, c);
       if (!d) return { ok: false };
       const a = snapAnchor(c, d, size);
-      const to = anchorBounds(a, d, size);
+      const base = anchorBounds(a, d, size);
+      const cr = chat ? chatRect(base, d.workArea) : null;
+      const to = cr ? cr.rect : base;
       cur = a;
+      if (cr) chat = cr.side;
       const n = Math.max(1, Math.round(snapMs / frameMs));
       const frames = snapFrames(from, to, n);
       let i = 0;
@@ -160,21 +174,24 @@ export function createOrbWindowController(deps: OrbWindowDeps): OrbWindowControl
         if (f) ww.setBounds(f);
         if (i >= frames.length) { stopTimer(); place(ww, to); }
       }, frameMs);
-      return { ok: true, anchor: { ...a }, bounds: to };
+      return cr ? { ok: true, anchor: { ...a }, bounds: to, side: cr.side } : { ok: true, anchor: { ...a }, bounds: to };
     },
     reapply() {
       const w = win();
       if (!active || !w || !cur) return null;
       if (dragging) return null;
       const ds = displays();
-      const d = pickOrbDisplay(ds, cur.display, orbCenter(w.getBounds()));
+      const d = pickOrbDisplay(ds, cur.display, orbCenter(chat ? orbBoxOf(w.getBounds(), chat, size) : w.getBounds()));
       if (!d) return null;
       cur = { ...cur, display: d.id };
-      const b = anchorBounds(cur, d, size);
+      const base = anchorBounds(cur, d, size);
+      const cr = chat ? chatRect(base, d.workArea, chat) : null;
+      const b = cr ? cr.rect : base;
+      if (cr) chat = cr.side;
       place(w, b);
       return b;
     },
-    stop() { finishDrag(); active = false; },
+    stop() { finishDrag(); active = false; chat = null; },
   };
   return api;
 }

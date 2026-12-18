@@ -9,11 +9,18 @@ import type { SmartAssistantState } from "../../core/smart-types";
  * Tín hiệu: `.ai-live` (đang ở chế độ nói trực tiếp), `.aix-sphere.<pha>` + `--lv` (nút quả cầu của LiveView) (pha, mức mic), `.ai-thread[aria-busy="true"]` (đang trả lời).
  * Giới hạn: phụ thuộc tên lớp CSS của LiveView (có test canh); xem YÊU CẦU CHO NGƯỜI TÍCH HỢP trong NOTES/ux-smart-ui.md.
  */
-export interface AssistantActivity { live: boolean; busy: boolean; assistant: SmartAssistantState; level: number }
-export const IDLE_ACTIVITY: AssistantActivity = { live: false, busy: false, assistant: "idle", level: 0 };
+export interface AssistantActivity {
+  live: boolean; busy: boolean; assistant: SmartAssistantState; level: number;
+  /** Phụ đề cho bóng trò chuyện: lời bạn / lời AI (màn Live), câu trả lời mới nhất (ô nhập), mic lỗi. Chữ cắt ở TEXT_CAP ký tự cuối. */
+  you: string; ai: string; reply: string; failed: boolean;
+}
+export const IDLE_ACTIVITY: AssistantActivity = { live: false, busy: false, assistant: "idle", level: 0, you: "", ai: "", reply: "", failed: false };
+/** Chỉ đọc phần cuối của chữ dài (câu trả lời stream dài hàng nghìn ký tự): bong bóng chỉ hiện vài câu cuối. */
+const TEXT_CAP = 600;
 
-export interface ProbeEl { className?: string; style?: { getPropertyValue(k: string): string }; getAttribute?(k: string): string | null }
-export interface ProbeRoot { querySelector(sel: string): ProbeEl | null }
+export interface ProbeEl { className?: string; textContent?: string | null; style?: { getPropertyValue(k: string): string }; getAttribute?(k: string): string | null }
+export interface ProbeRoot { querySelector(sel: string): ProbeEl | null; querySelectorAll?(sel: string): ArrayLike<ProbeEl> }
+const textOf = (el: ProbeEl | null | undefined): string => { const t = String(el?.textContent ?? "").replace(/\s+/g, " ").trim(); return t.length > TEXT_CAP ? t.slice(t.length - TEXT_CAP) : t; };
 
 const PHASES = ["listening", "speaking", "transcribing", "thinking"] as const;
 
@@ -30,10 +37,17 @@ export function readAssistantActivity(root: ProbeRoot): AssistantActivity {
   const cls = String(orb?.className ?? "").split(/\s+/);
   const ph = PHASES.find((p) => cls.includes(p));
   const assistant: SmartAssistantState = ph === "listening" ? "listening" : ph === "speaking" ? "speaking" : ph === "thinking" || ph === "transcribing" ? "thinking" : live && busy ? "thinking" : "idle";
-  return { live, busy, assistant, level: levelFromVar(orb?.style?.getPropertyValue("--lv")) };
+  let reply = "";
+  if (!live && root.querySelectorAll) { const all = root.querySelectorAll(".aix-row.assistant .bubble.assistant"); reply = textOf(all[all.length - 1]); }
+  return {
+    live, busy, assistant, level: levelFromVar(orb?.style?.getPropertyValue("--lv")),
+    you: live ? textOf(root.querySelector(".aix-lv-you")) : "", ai: live ? textOf(root.querySelector(".aix-lv-ai")) : "", reply,
+    failed: cls.includes("failed"),
+  };
 }
 
-const sameAct = (a: AssistantActivity, b: AssistantActivity) => a.live === b.live && a.busy === b.busy && a.assistant === b.assistant && Math.abs(a.level - b.level) < 0.03;
+const sameAct = (a: AssistantActivity, b: AssistantActivity) => a.live === b.live && a.busy === b.busy && a.assistant === b.assistant && Math.abs(a.level - b.level) < 0.03
+  && a.you === b.you && a.ai === b.ai && a.reply === b.reply && a.failed === b.failed;
 
 /**
  * Theo dõi `root` (phần tử chứa island bung) khi `enabled`. Gom các thay đổi DOM vào một lần đọc mỗi ~66 ms.
@@ -48,7 +62,7 @@ export function useAssistantActivity(rootRef: RefObject<HTMLElement | null>, ena
     const read = () => { timer = undefined; const n = readAssistantActivity(root); setAct((p) => (sameAct(p, n) ? p : n)); };
     const schedule = () => { if (timer === undefined) timer = setTimeout(read, 66); };
     const mo = new MutationObserver(schedule);
-    mo.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "style", "aria-busy"] });
+    mo.observe(root, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["class", "style", "aria-busy"] });
     read();
     return () => { mo.disconnect(); if (timer !== undefined) clearTimeout(timer); };
   }, [rootRef, enabled]);

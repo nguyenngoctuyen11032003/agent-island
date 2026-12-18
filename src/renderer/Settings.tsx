@@ -9,6 +9,7 @@ import { Onboarding } from "./Onboarding";
 import { ThemePicker } from "./ThemePicker";
 import { HotkeyInput } from "./HotkeyInput";
 import { prettyAccelerator } from "../core/hotkey";
+import { DEFAULT_ORB_CHAT, parseOrbChatSettings } from "../core/orb-chat";
 import { TabsEditor } from "./TabsEditor";
 import { AdvancedCtx, ConfirmButton, Group, Num, Ok, Progress, Row, Slider, TextIn, Toggle } from "./settings-ui";
 import { api } from "./ipc-ns";
@@ -188,7 +189,13 @@ export function Settings() {
   if (!d) return <div className="boot" role="status"><Skeleton rows={5} label={st("vi", "state.loading")} /></div>;
   const s = d.settings;
   const HOTKEYS = { hotkey: vi ? "Bung/thu" : "Toggle", launcherHotkey: "Launcher", liveHotkey: vi ? "Nói trực tiếp" : "Talk live", assistantHotkey: vi ? "Mở trợ lý" : "Open assistant", voiceHotkey: vi ? "Nói" : "Voice" } as const;
-  const hotkeyOthers = (self: keyof typeof HOTKEYS) => (Object.keys(HOTKEYS) as Array<keyof typeof HOTKEYS>).filter((k) => k !== self && s[k]).map((k) => ({ label: HOTKEYS[k], v: s[k] }));
+  const orbChat = parseOrbChatSettings(s.features?.orbchat);
+  const orbChatLabel = vi ? "Trò chuyện với AI (bóng)" : "Chat with AI (orb)";
+  const hotkeyOthers = (self: keyof typeof HOTKEYS | "orbchat") => [
+    ...(Object.keys(HOTKEYS) as Array<keyof typeof HOTKEYS>).filter((k) => k !== self && s[k]).map((k) => ({ label: HOTKEYS[k], v: s[k] })),
+    ...(self !== "orbchat" && orbChat.hotkey ? [{ label: orbChatLabel, v: orbChat.hotkey }] : []),
+  ];
+  const setOrbChat = (patch: Partial<typeof orbChat>) => set({ features: { orbchat: patch } } as unknown as Partial<S>);
   const failText = (e: unknown) => String((e as Error)?.message ?? e);
   /** "Mặc định: …" cho hàng có khóa trong CORE_DEFAULTS. */
   const W = { on: ts("def.on"), off: ts("def.off"), empty: ts("def.empty") };
@@ -264,13 +271,23 @@ export function Settings() {
   const hotkeyRows = (
     <>
       <Row note title={vi ? "Mặc định dùng Ctrl + Alt + phím ít bị trùng. Bấm vào ô rồi nhấn tổ hợp phím để đổi; Esc để hủy, Backspace hoặc nút xóa để bỏ phím tắt." : "Defaults use Ctrl + Alt + a rarely used key. Click a box and press a key combo to change it; Esc cancels, Backspace or the clear button removes the shortcut."} />
-      <HotkeyStatusPanel vi={vi} rev={[s.hotkey, s.assistantHotkey, s.liveHotkey, s.voiceHotkey, s.launcherHotkey, JSON.stringify(s.modules), d.hotkeyFailed?.join()].join("|")} />
+      <HotkeyStatusPanel vi={vi} rev={[s.hotkey, s.assistantHotkey, s.liveHotkey, s.voiceHotkey, s.launcherHotkey, orbChat.hotkey, orbChat.enabled, JSON.stringify(s.modules), d.hotkeyFailed?.join()].join("|")} />
       {/Windows/.test(navigator.userAgent) && <Row title={vi ? "Nhấn Ctrl hai lần để bung / thu" : "Double-tap Ctrl to toggle"} kw="double ctrl|ctrl hai lan" def={dv("doubleCtrl")} desc={vi ? "Nhấn rồi thả Ctrl hai lần thật nhanh. Cần một tiến trình nền nhỏ (~70 MB RAM), nên mặc định tắt." : "Press and release Ctrl twice quickly. Needs a small background process (~70 MB RAM), so it is off by default."}><Toggle on={s.doubleCtrl === true} onChange={(v) => set({ doubleCtrl: v })} label="double-ctrl" /></Row>}
-      <Row title={vi ? "Bung / thu island" : "Toggle island"} desc={vi ? "Mở rộng hoặc thu gọn island từ bất kỳ ứng dụng nào." : "Open or close the island from any app."} def={dh("hotkey")}><HotkeyInput v={s.hotkey} vi={vi} failed={d.hotkeyFailed} others={hotkeyOthers("hotkey")} onChange={(v) => set({ hotkey: v })} /></Row>
-      <Row off={hkOff("assistantHotkey")} title={vi ? "Mở trợ lý" : "Open assistant"} desc={vi ? "Mở khung trò chuyện với trợ lý Claude." : "Open the Claude assistant chat."} def={dh("assistantHotkey")}><HotkeyInput v={s.assistantHotkey} vi={vi} failed={d.hotkeyFailed} others={hotkeyOthers("assistantHotkey")} onChange={(v) => set({ assistantHotkey: v })} /></Row>
-      <Row off={hkOff("liveHotkey")} title={vi ? "Nói chuyện trực tiếp với AI" : "Talk live with AI"} def={dh("liveHotkey")} desc={vi ? `Mở ngay chế độ nói chuyện bằng giọng với AI (mic mở liên tục).${s.liveHotkey ? "" : " Mặc định để trống để không vô tình bật mic; gợi ý: Ctrl + Alt + Shift + L."}` : `Jump straight into a voice conversation (the mic stays on).${s.liveHotkey ? "" : " Empty by default so the mic never opens by accident; try Ctrl + Alt + Shift + L."}`}><HotkeyInput v={s.liveHotkey} vi={vi} failed={d.hotkeyFailed} others={hotkeyOthers("liveHotkey")} onChange={(v) => set({ liveHotkey: v })} /></Row>
-      <Row off={hkOff("voiceHotkey")} title={vi ? "Nói để ra lệnh" : "Push to talk"} def={dh("voiceHotkey")} desc={vi ? "Mic chỉ mở khi bạn bấm, tự đóng khi bạn ngừng nói." : "The mic opens only when you press, closes when you stop talking."}><HotkeyInput v={s.voiceHotkey} vi={vi} failed={d.hotkeyFailed} others={hotkeyOthers("voiceHotkey")} onChange={(v) => set({ voiceHotkey: v })} /></Row>
-      <Row title={vi ? "Tìm nhanh (launcher)" : "Quick search (launcher)"} desc={vi ? "Mở ô tìm nhanh ứng dụng, tệp và lệnh." : "Open the quick search for apps, files and commands."} def={dh("launcherHotkey")}><HotkeyInput v={s.launcherHotkey} vi={vi} failed={d.hotkeyFailed} others={hotkeyOthers("launcherHotkey")} onChange={(v) => set({ launcherHotkey: v })} /></Row>
+      <Row title={vi ? "Bung / thu island" : "Toggle island"} desc={vi ? "Mở rộng hoặc thu gọn island từ bất kỳ ứng dụng nào." : "Open or close the island from any app."} def={dh("hotkey")}><HotkeyInput v={s.hotkey} vi={vi} failed={d.hotkeyFailed} others={hotkeyOthers("hotkey")} def={String(CORE_DEFAULTS.hotkey)} onChange={(v) => set({ hotkey: v })} /></Row>
+      <Row off={hkOff("assistantHotkey")} title={vi ? "Mở trợ lý" : "Open assistant"} desc={vi ? "Mở khung trò chuyện với trợ lý Claude." : "Open the Claude assistant chat."} def={dh("assistantHotkey")}><HotkeyInput v={s.assistantHotkey} vi={vi} failed={d.hotkeyFailed} others={hotkeyOthers("assistantHotkey")} def={String(CORE_DEFAULTS.assistantHotkey)} onChange={(v) => set({ assistantHotkey: v })} /></Row>
+      <Row off={hkOff("liveHotkey")} title={vi ? "Nói chuyện trực tiếp với AI" : "Talk live with AI"} def={dh("liveHotkey")} desc={vi ? `Mở ngay chế độ nói chuyện bằng giọng với AI (mic mở liên tục).${s.liveHotkey ? "" : " Mặc định để trống để không vô tình bật mic; gợi ý: Ctrl + Alt + Shift + L."}` : `Jump straight into a voice conversation (the mic stays on).${s.liveHotkey ? "" : " Empty by default so the mic never opens by accident; try Ctrl + Alt + Shift + L."}`}><HotkeyInput v={s.liveHotkey} vi={vi} failed={d.hotkeyFailed} others={hotkeyOthers("liveHotkey")} def={String(CORE_DEFAULTS.liveHotkey)} onChange={(v) => set({ liveHotkey: v })} /></Row>
+      <Row off={hkOff("voiceHotkey")} title={vi ? "Nói để ra lệnh" : "Push to talk"} def={dh("voiceHotkey")} desc={vi ? "Mic chỉ mở khi bạn bấm, tự đóng khi bạn ngừng nói." : "The mic opens only when you press, closes when you stop talking."}><HotkeyInput v={s.voiceHotkey} vi={vi} failed={d.hotkeyFailed} others={hotkeyOthers("voiceHotkey")} def={String(CORE_DEFAULTS.voiceHotkey)} onChange={(v) => set({ voiceHotkey: v })} /></Row>
+      <Row off={hkOff("orbChatHotkey")} title={orbChatLabel} kw="orb|bong|bóng|tro chuyen|new chat|phien moi" def={ts("def.label", { v: fmtHotkeyDefault(DEFAULT_ORB_CHAT.hotkey, W) })}
+        desc={vi ? "Mở bóng AI nhỏ gọn với PHIÊN TRÒ CHUYỆN MỚI và nghe ngay (nếu có giọng nói, không thì hiện ô nhập). Nhấn lần nữa để thu bóng; phiên được lưu như mọi hội thoại." : "Opens a small AI orb with a NEW conversation and starts listening (or shows a compact input when voice is unavailable). Press again to close; the session is saved like any chat."}>
+        <Toggle on={orbChat.enabled} onChange={(v) => void setOrbChat({ enabled: v })} label="orb-chat" />
+      </Row>
+      {orbChat.enabled && <Row title={vi ? "Phím tắt Trò chuyện với AI (bóng)" : "Chat with AI (orb) shortcut"} desc={vi ? "Bấm vào ô rồi nhấn tổ hợp phím để đổi; có cảnh báo nếu trùng phím của Windows hoặc phím đã dùng." : "Click the box and press a combo to change it; warns if it clashes with a Windows or already used shortcut."}>
+        <HotkeyInput v={orbChat.hotkey} vi={vi} failed={d.hotkeyFailed} others={hotkeyOthers("orbchat")} def={DEFAULT_ORB_CHAT.hotkey} onChange={(v) => void setOrbChat({ hotkey: v })} />
+      </Row>}
+      {orbChat.enabled && <Row title={vi ? "Nghe ngay khi mở bóng" : "Listen as soon as the orb opens"} desc={vi ? "Tắt: bóng luôn mở ô nhập gọn, mic không tự mở." : "Off: the orb always opens the compact input and the mic never opens by itself."}>
+        <Toggle on={orbChat.listen} onChange={(v) => void setOrbChat({ listen: v })} label="orb-chat-listen" />
+      </Row>}
+      <Row title={vi ? "Tìm nhanh (launcher)" : "Quick search (launcher)"} desc={vi ? "Mở ô tìm nhanh ứng dụng, tệp và lệnh." : "Open the quick search for apps, files and commands."} def={dh("launcherHotkey")}><HotkeyInput v={s.launcherHotkey} vi={vi} failed={d.hotkeyFailed} others={hotkeyOthers("launcherHotkey")} def={String(CORE_DEFAULTS.launcherHotkey)} onChange={(v) => set({ launcherHotkey: v })} /></Row>
     </>
   );
   const pages: Record<CorePage, React.ReactNode> = {

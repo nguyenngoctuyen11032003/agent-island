@@ -259,6 +259,8 @@ body.glass .pane-top { background: color-mix(in srgb, var(--ai-bg) 6%, transpare
 .hk-x:focus-visible { outline: var(--ai-focus-width) solid var(--ai-focus); outline-offset: 1px; }
 .sc button.hk-x { height: 22px; padding: 0; border: 0; background: none; box-shadow: none; border-radius: 6px; } .sc button.hk-x:hover { background: var(--st-tint-2); }
 .hk-err { font-size: var(--st-fs-sm); color: var(--ai-danger); max-width: 300px; text-align: right; }
+.hk-warn { font-size: var(--st-fs-sm); color: var(--ai-warning-fg); max-width: 300px; text-align: right; }
+.sc button.hk-reset, .hk-reset { height: auto; padding: 2px 0; border: 0; background: none; box-shadow: none; color: var(--ai-accent); font-size: var(--st-fs-sm); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; } .hk-reset:focus-visible { outline: var(--ai-focus-width) solid var(--ai-focus); outline-offset: 2px; }
 
 /* thử mic (Cài đặt › Giọng nói) */
 .mictest { display: flex; flex-direction: column; gap: var(--ai-sp-2); }

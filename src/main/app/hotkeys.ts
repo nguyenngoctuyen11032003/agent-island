@@ -8,9 +8,11 @@ import { fragmentOf } from "../settings-fragments";
 import profilesFragment from "../settings-fragments/profiles";
 import lncFragment from "../settings-fragments/lnc";
 import notesFragment from "../settings-fragments/notes";
+import orbChatFragment from "../settings-fragments/orbchat";
+import { ORB_CHAT_OFF_REASON } from "../../core/orb-chat";
 import { createHotkeyRegistry, type HotkeySpec, type HotkeyStatus } from "../../core/hotkey-registry";
 import { ctx, launcherIndex, modOn } from "./context";
-import { rendererUrl, toggleTab } from "./windows";
+import { rendererUrl, toggleOrbChat, toggleTab } from "./windows";
 
 /** Bộ điều phối duy nhất của phím tắt toàn cục (core/hotkey-registry): đổi phím / bật tắt chức năng chỉ đăng ký lại phần thay đổi. */
 export const hotkeyRegistry = createHotkeyRegistry({ gs: globalShortcut, now: () => Date.now(), log: (m) => console.warn(m) });
@@ -23,11 +25,14 @@ export function hotkeySpecs(): HotkeySpec[] {
   const s = ctx.settings;
   const asst = modOn("assistant");
   const lnc = fragmentOf(s, lncFragment).enabled;
+  const oc = fragmentOf(s, orbChatFragment);
   return [
     { id: "hotkey", accelerator: s.hotkey, enabled: true, run: () => { safeSend(ctx.island, "toggle"); } },
     { id: "assistantHotkey", accelerator: s.assistantHotkey, enabled: asst, offReason: OFF_ASSISTANT, run: () => toggleTab("assistant") },
     { id: "liveHotkey", accelerator: s.liveHotkey, enabled: asst, offReason: OFF_ASSISTANT, run: () => toggleTab("live") },
     { id: "voiceHotkey", accelerator: s.voiceHotkey, enabled: asst, offReason: OFF_ASSISTANT, run: () => toggleTab("voice") },
+    // Bóng trò chuyện: renderer quyết định mở (phiên MỚI) hay đóng, vì chỉ nó biết bóng đang mở hay chưa (core/orb-chat.ts decideOrbChat).
+    { id: "orbChatHotkey", accelerator: oc.hotkey, enabled: asst && oc.enabled, offReason: asst ? ORB_CHAT_OFF_REASON : OFF_ASSISTANT, run: () => toggleOrbChat() },
     { id: "launcherHotkey", accelerator: s.launcherHotkey, enabled: lnc, offReason: OFF_LAUNCHER, run: () => { launcherIndex.resume(); void launcherIndex.refresh(); toggleLauncher(rendererUrl("launcher.html")); } },
     { id: "profileHotkey", accelerator: modOn("profile") ? fragmentOf(s, profilesFragment).hotkey : "", enabled: modOn("profile"), run: () => { profileApi.cycle(); } },
   ];
@@ -65,6 +70,7 @@ export function testHotkey(id: string): { ok: boolean; ran: boolean; status: Hot
   const status = hotkeyReport();
   const st = status.find((x) => x.id === id);
   if (!st || st.state !== "registered") return { ok: false, ran: false, status };
+  if (id === "orbChatHotkey") { toggleOrbChat({ test: true }); return { ok: true, ran: true, status }; }
   if (id === "liveHotkey" || id === "voiceHotkey" || !hotkeyRegistry.status().some((x) => x.id === id)) return { ok: true, ran: false, status };
   return { ok: hotkeyRegistry.trigger(id), ran: true, status };
 }

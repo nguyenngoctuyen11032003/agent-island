@@ -12,7 +12,9 @@ export const Composer = forwardRef<ComposerHandle, {
   text: string; setText(s: string): void; onSubmit(): void; onStop(): void;
   busy: boolean; stopping: boolean; dictating: boolean; preparing?: boolean; micState: string; micLevel: number;
   onDictate(): void; onLive(): void; grab(): void; maxH: number;
-}>(function Composer({ text, setText, onSubmit, onStop, busy, stopping, dictating, preparing, micState, micLevel, onDictate, onLive, grab, maxH }, ref) {
+  /** Gợi ý phím tắt của bóng trò chuyện, nối vào tooltip nút Live ("… · Bóng trò chuyện (Ctrl + Alt + Shift + O)"). */
+  liveHint?: string;
+}>(function Composer({ text, setText, onSubmit, onStop, busy, stopping, dictating, preparing, micState, micLevel, onDictate, onLive, grab, maxH, liveHint }, ref) {
   const t = useT();
   const ta = useRef<HTMLTextAreaElement>(null);
   useImperativeHandle(ref, () => ({ focus: (toEnd) => { const el = ta.current; if (!el) return; el.focus({ preventScroll: true }); if (toEnd) el.setSelectionRange(el.value.length, el.value.length); } }), []);
@@ -44,7 +46,7 @@ export const Composer = forwardRef<ComposerHandle, {
           {dictating && micState === "listening" ? <Wave active bars={4} size={16} /> : (dictating && micState === "transcribing") || preparing ? <span className="dots"><i /><i /><i /></span> : <Icon name="mic" size={18} />}
         </button>
         {/* Sóng âm = TRÒ CHUYỆN TRỰC TIẾP: hội thoại giọng hai chiều người và AI. */}
-        <button type="button" className="ai-tool live" onClick={onLive} title={t("assistant.liveTip")} aria-label={t("assistant.live")}><VoiceOrb state="idle" /></button>
+        <button type="button" className="ai-tool live" onClick={onLive} title={liveHint ? `${t("assistant.liveTip")} · ${liveHint}` : t("assistant.liveTip")} aria-label={t("assistant.live")}><VoiceOrb state="idle" /></button>
         {busy
           ? <button type="button" className={`ai-send stop ${stopping ? "wait" : ""}`} onClick={onStop} disabled={stopping} aria-label={stopping ? t("assistant.stopping") : t("assistant.stop")} title={stopping ? t("assistant.stopping") : t("assistant.stop")}><Icon name="stop" size={13} /></button>
           : <button type="button" className="ai-send" onClick={onSubmit} disabled={!text.trim()} aria-label={t("assistant.send")} title={t("assistant.send")}><Icon name="send" size={15} /></button>}
