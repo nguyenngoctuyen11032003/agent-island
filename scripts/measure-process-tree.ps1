@@ -40,7 +40,7 @@ $wall = ((Get-Date) - $tStart).TotalSeconds
 $cpuPct = (($cpuEnd - $cpuStart) / 1e7) / $wall * 100   # 100ns -> s ; % của MỘT lõi
 $procs = $last | ForEach-Object {
   $type = if ($_.CommandLine -match '--type=([a-z-]+)') { $Matches[1] } elseif ($_.Name -match 'electron') { 'main' } else { $_.Name }
-  [pscustomobject]@{ name = $_.Name; type = $type; mb = [math]::Round($_.WorkingSetSize / 1MB, 1); pid = $_.ProcessId }
+  [pscustomobject]@{ name = $_.Name; type = $type; mb = [math]::Round($_.WorkingSetSize / 1MB, 1); pid = $_.ProcessId; script = $(if ($_.CommandLine -match '([A-Za-z0-9._-]+\.ps1)') { $Matches[1] } else { '' }) }
 }
 $res = [pscustomobject]@{
   readySeconds = $ready; warmSeconds = $Warm; sampleSeconds = $Secs
