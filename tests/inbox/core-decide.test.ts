@@ -52,6 +52,14 @@ describe("điểm và mức", () => {
     const ag = decide(item({ kind: "agent", logicalSource: "agent", hintPriority: 4 }), ctx(), RULES);
     expect(codes(ag)).toContain("agent-permission"); expect(ag.priority).toBe(4);
   });
+  it("tin agent: 'xong việc' không bao giờ vượt mức 2 dù gửi lặp/VIP/từ khóa; 'đang chờ' tối đa 3; chỉ xin quyền mới đạt 4", () => {
+    const heavy = { vip: true, mentionsMe: true } as Partial<DecideItem>;
+    const done = decide(item({ kind: "agent", logicalSource: "agent", hintPriority: 2, ...heavy }), ctx({ recentFromSender2m: 5 }), RULES);
+    expect(done.priority).toBeLessThanOrEqual(2);
+    const waiting = decide(item({ kind: "agent", logicalSource: "agent", hintPriority: 3, ...heavy }), ctx({ recentFromSender2m: 5 }), RULES);
+    expect(waiting.priority).toBeLessThanOrEqual(3);
+    expect(decide(item({ kind: "agent", logicalSource: "agent", hintPriority: 4 }), ctx(), RULES).priority).toBe(4);
+  });
   it("tín hiệu giảm: quảng cáo, AUMID ồn, ít tương tác", () => {
     const base = decide(item(), ctx(), RULES).score;
     const promo = decide(item({ preview: "Flash sale giảm giá 50% hôm nay" }), ctx(), RULES);

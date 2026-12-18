@@ -22,6 +22,7 @@ export { InboxBadge } from "./inbox/InboxBadge";
 
 const FILTERS: InboxFilter[] = ["all", "urgent", "people", "work", "other", "silenced"];
 const SEARCH_DEBOUNCE_MS = 250;
+const READ_DWELL_MS = 900;
 const HOUR = 3_600_000;
 
 /**
@@ -74,12 +75,25 @@ export function InboxTab({ now, setToast, focusSignal }: IslandTabProps) {
   const fail = useCallback(() => setToast(t("actionFailed")), [setToast, t]);
   const idsOf = (r: FlatRow): string[] => (r.type === "group" && !expanded.has(r.group.key) ? r.group.items.map((x) => x.id) : [r.item.id]);
 
+  // Xem một tin = đã đọc: bấm vào hàng đánh dấu ngay; chọn bằng bàn phím (J/K, mũi tên) đánh dấu sau khi dừng lại một nhịp, để lướt qua không làm mất tin chưa đọc.
+  const readTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => { if (readTimer.current) clearTimeout(readTimer.current); }, []);
+  const reloadRef = useRef(data.reload);
+  reloadRef.current = data.reload;
+  const markRead = useCallback((r: FlatRow) => {
+    const ids = (r.type === "group" ? r.group.items : [r.item]).filter((x) => x.state === "new" || x.state === "seen").map((x) => x.id);
+    if (ids.length === 0) return;
+    const p = ids.length > 1 ? inbox.markAll("read", ids).then((n) => n > 0) : inbox.mark(ids[0]!, "read");
+    void p.then((ok) => { if (ok) reloadRef.current(); }, () => undefined);
+  }, []);
   const select = (i: number) => {
     const r = rows[i];
     if (!r) return;
     setSelKey(r.rowKey);
     lastIndex.current = i;
     list.current?.reveal(i);
+    if (readTimer.current) clearTimeout(readTimer.current);
+    readTimer.current = setTimeout(() => markRead(r), READ_DWELL_MS);
   };
   const toggleGroup = (key: string) => setExpanded((s) => { const n = new Set(s); if (n.has(key)) n.delete(key); else n.add(key); return n; });
   const open = (x: InboxView) => void inbox.open(x.id).then((ok) => { if (!ok) setToast(t("openFailed")); }, () => setToast(t("openFailed")));
@@ -113,7 +127,8 @@ export function InboxTab({ now, setToast, focusSignal }: IslandTabProps) {
     setSelKey(r.rowKey);
     lastIndex.current = i;
     if (r.type === "group" && r.group.items.length > 1) toggleGroup(r.group.key);
-  }, []);
+    markRead(r);
+  }, [markRead]);
 
   // Island mặc định không nhận bàn phím (không cướp focus app khác): chỉ xin khi người dùng bấm vào tab, trả khi focus rời tab.
   // Sau khi cửa sổ nhận bàn phím mới focus được: ô nhập thì focus ô nhập, chỗ khác thì focus danh sách (để J/K chạy ngay).
@@ -133,6 +148,7 @@ export function InboxTab({ now, setToast, focusSignal }: IslandTabProps) {
   const setF = (f: InboxFilter) => { setFilter(f); setSelKey(null); lastIndex.current = -1; list.current?.toTop(); };
   // Đóng thẻ "Bạn đã bỏ lỡ" CÓ ghi nhớ ở main (không thì lần hỏi 60 s sau thẻ lại hiện); lỗi IPC chỉ làm thẻ hiện lại, không phải lỗi người dùng.
   const dismissDigest = () => { void inbox.dismissDigest().catch(() => undefined); data.dropDigest(); };
+  const markAllRead = () => void inbox.markAll("read").then((n) => { setToast(t("missedReadDone", { n })); data.reload(); }, fail);
   const seeAll = () => { setQuery(""); setText(""); debounce.current.cancel(); setF("all"); dismissDigest(); };
   const digestIds = data.digest?.groups.flatMap((g) => g.itemIds) ?? [];
   const readAll = () => { void inbox.dismissDigest().catch(() => undefined); void inbox.markAll("read", digestIds).then((n) => { setToast(t("missedReadDone", { n })); data.dropDigest(); data.reload(); }, fail); };
@@ -171,6 +187,13 @@ export function InboxTab({ now, setToast, focusSignal }: IslandTabProps) {
       </div>
 
       <span className="inb-sr" role="status" aria-live="polite" aria-atomic="true">{counts && counts.unread > 0 ? t("badge", { n: counts.unread }) : ""}</span>
+
+      {counts && counts.unread > 0 && (
+        <div className="inb-bulk">
+          <span className="inb-bulk-n">{t("unreadN", { n: counts.unread })}</span>
+          <button type="button" className="inb-bulk-btn" onClick={markAllRead}>{t("markAllRead")}</button>
+        </div>
+      )}
 
       <OtpStrip onToast={setToast} />
 

@@ -34,7 +34,7 @@ export default defineNs({
     now: "vừa xong", minAgo: "{n} phút", hourAgo: "{n} giờ", dayAgo: "{n} ngày",
     // Bạn đã bỏ lỡ
     missedTitle: "Bạn đã bỏ lỡ", missedSummary: "{n} tin khi bạn vắng mặt", missedSeeAll: "Xem tất cả", missedReadAll: "Đánh dấu đã đọc tất cả", missedSnooze: "Hoãn 1 giờ",
-    missedDismiss: "Ẩn thẻ tóm tắt", missedReadDone: "Đã đánh dấu đã đọc {n} tin",
+    missedDismiss: "Ẩn thẻ tóm tắt", missedReadDone: "Đã đánh dấu đã đọc {n} tin", markAllRead: "Đánh dấu tất cả đã đọc",
     // sức khỏe nguồn
     healthLabel: "Tình trạng nguồn tin", healthIssues: "{n} nguồn cần chú ý", healthStale: "chưa đồng bộ được {n} phút",
     fix_reauth: "đăng nhập lại", fix_openSettings: "bật lại thông báo trong Windows", fix_openApp: "mở ứng dụng nguồn", fixNow: "Sửa ngay",
@@ -109,7 +109,7 @@ export default defineNs({
     rel_best: "This source may miss messages",
     now: "just now", minAgo: "{n} min", hourAgo: "{n} h", dayAgo: "{n} d",
     missedTitle: "You missed", missedSummary: "{n} messages while you were away", missedSeeAll: "See all", missedReadAll: "Mark all as read", missedSnooze: "Snooze 1 hour",
-    missedDismiss: "Hide summary", missedReadDone: "Marked {n} messages as read",
+    missedDismiss: "Hide summary", missedReadDone: "Marked {n} messages as read", markAllRead: "Mark all as read",
     healthLabel: "Source status", healthIssues: "{n} sources need attention", healthStale: "not synced for {n} min",
     fix_reauth: "sign in again", fix_openSettings: "turn notifications back on in Windows", fix_openApp: "open the source app", fixNow: "Fix now",
     st_degraded: "unstable", st_failing: "failing", "st_needs-auth": "needs sign-in",
