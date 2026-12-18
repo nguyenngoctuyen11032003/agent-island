@@ -29,6 +29,7 @@ import * as qtF from "./qt";
 import * as laF from "./la";
 import * as privF from "./priv";
 import * as healthF from "./health";
+import * as startupF from "./startup";
 import * as smartF from "./smart";
 import * as release from "./release";
 import * as remote from "./remote";
@@ -69,6 +70,7 @@ export const FEATURES: readonly FeatureDef[] = [
   { id: "la", prefixes: ["la:"], register: laF.register }, // M9
   { id: "priv", prefixes: ["priv:"], register: privF.register }, // M10
   { id: "health", prefixes: ["health:"], register: healthF.register }, // M11
+  { id: "startup", prefixes: ["startup:"], register: startupF.register }, // g12-install
   { id: "smart", prefixes: ["smart:"], register: smartF.register }, // UX-B
   { id: "orb", prefixes: ["orb:"], register: orbF.register }, // ux-smart-ui
 ];

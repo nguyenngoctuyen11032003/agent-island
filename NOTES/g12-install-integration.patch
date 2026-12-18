@@ -1,0 +1,41 @@
+diff --git a/src/main/index.ts b/src/main/index.ts
+index c8166db..fc5dab4 100644
+--- a/src/main/index.ts
++++ b/src/main/index.ts
+@@ -54,6 +54,7 @@ import { registerShelfIpc } from "./app/ipc-shelf";
+ import { startPerfReport } from "./app/perf";
+ import { createPointerWatch } from "./app/pointer-watch";
+ import { createAppScheduling } from "./app/schedule";
++import { startupGate } from "./startup";
+ 
+ let laWire: { handleArgv(argv: readonly string[]): void } | undefined;
+ // Trình gỡ NSIS gọi exe với cờ dọn hook: làm xong rồi thoát, TRƯỚC khóa một-bản (bản đang chạy không được chặn việc gỡ hook).
+@@ -305,7 +306,7 @@ async function boot() {
+   startPerfReport(); // chỉ chạy khi có AGENT_ISLAND_PERF_OUT (npm run perf)
+ }
+ 
+-if (gotLock) void app.whenReady().then(boot);
++if (gotLock) void app.whenReady().then(() => startupGate()).then(boot);
+ app.on("window-all-closed", () => { /* chạy nền với tray */ });
+ let assistantStop: (() => Promise<void>) | undefined;
+ app.on("before-quit", () => { void assistantStop?.().catch(() => {}); ctx.placement?.stop(); ctx.fullscreenWatch?.stop(); mods.doubleCtrl.stop(); stopFocus(); mods.ttsMod.stop(); chatStore.flush(); if (!ctx.settings.shelfKeep) shelf.clear(); shelf.stop(); stopWindowsShare(); launcherIndex.clear(); broker.releaseAll(); hub.perm?.rules.flush(); store.flush(); globalShortcut.unregisterAll(); mods.voiceMod.stop(); void mods.host.stopAll(); });
+diff --git a/src/main/settings-fragments/index.ts b/src/main/settings-fragments/index.ts
+index b882c77..0ba11cd 100644
+--- a/src/main/settings-fragments/index.ts
++++ b/src/main/settings-fragments/index.ts
+@@ -20,13 +20,14 @@ import pairing from "./pairing";
+ import priv from "./priv";
+ import profiles from "./profiles";
+ import smart from "./smart";
++import startup from "./startup";
+ import type { SettingsFragment } from "./types";
+ import { record } from "./validate";
+ import ui from "./ui";
+ import updates from "./updates";
+ 
+ /** Danh sách mảnh cài đặt. File CHUNG: chỉ Phase 0 / người tích hợp sửa. */
+-export const FRAGMENTS: readonly SettingsFragment<object>[] = [assistant, codex, calendar, controls, peeks, notifications, media, updates, inbox, profiles, ent, agents, ui, pairing, lnc, focus, tasks, notes, clip, shelf, quick, la, priv, smart];
++export const FRAGMENTS: readonly SettingsFragment<object>[] = [assistant, codex, calendar, controls, peeks, notifications, media, updates, inbox, profiles, ent, agents, ui, pairing, lnc, focus, tasks, notes, clip, shelf, quick, la, priv, smart, startup];
+ 
+ export type FeatureSettings = Record<string, object>;
+ 
