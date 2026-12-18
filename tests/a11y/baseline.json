@@ -3,8 +3,8 @@
   "total": {
     "a": 0,
     "b": 0,
-    "c": 13,
-    "d": 10
+    "c": 12,
+    "d": 3
   },
   "files": {
     "src/renderer/AgentsTab.tsx": {
@@ -25,23 +25,11 @@
       "c": 3,
       "d": 0
     },
-    "src/renderer/Launcher.tsx": {
-      "a": 0,
-      "b": 0,
-      "c": 1,
-      "d": 0
-    },
     "src/renderer/Notice.tsx": {
       "a": 0,
       "b": 0,
       "c": 2,
       "d": 0
-    },
-    "src/renderer/Settings.tsx": {
-      "a": 0,
-      "b": 0,
-      "c": 0,
-      "d": 7
     },
     "src/renderer/ToolsTab.tsx": {
       "a": 0,
