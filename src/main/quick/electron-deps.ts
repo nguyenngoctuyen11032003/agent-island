@@ -1,5 +1,6 @@
 /** Phần QuickDeps chạm Electron/hệ thống (M8). Mọi thứ chỉ chạy khi người dùng bấm; không timer, không nền. */
-import { app, BrowserWindow, clipboard, desktopCapturer, dialog, screen } from "electron";
+import { app, BrowserWindow, desktopCapturer, dialog, screen } from "electron";
+import { sysClip } from "../clip-api";
 import { execFile, spawn } from "node:child_process";
 import { existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -67,7 +68,7 @@ export function createElectronDeps(log: (m: string) => void): QuickDeps {
     homeDir: () => homedir(),
     picturesDir: () => app.getPath("pictures"),
     recentRepos: () => recentRepos(),
-    clipboardWrite: (t) => clipboard.writeText(t),
+    clipboardWrite: (t) => sysClip.writeText(t),
     skipClipHistory,
     isDir,
     exists: existsSync,

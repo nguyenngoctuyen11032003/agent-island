@@ -1,4 +1,5 @@
-import { app, BrowserWindow, globalShortcut, shell, clipboard } from "electron";
+import { app, BrowserWindow, globalShortcut, shell } from "electron";
+import { sysClip } from "../clip-api";
 import { mkdir, readFile, readdir, rename, stat, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { IpcMainInvokeEvent } from "electron";
@@ -119,7 +120,7 @@ export function register(f: FeatureContext): void {
     openPath: (p) => shell.openPath(p),
     showInFolder: (p) => shell.showItemInFolder(p),
     openExternal: async (url) => { if (/^https?:\/\//i.test(url)) await shell.openExternal(url); },
-    copyText: (t) => clipboard.writeText(t),
+    copyText: (t) => sysClip.writeText(t),
     startTimer: (m, l) => (extras.startTimer ? extras.startTimer(m, l) : modOn("pomodoro") ? (mods.pomodoroMod.begin("timer", m, l), true) : false),
     startAgent: (a, t) => (extras.startAgent ? extras.startAgent(a, t) : launchAgent(a, t, store.all())),
     runCommand: (id, arg) => (extras.runCommand ? extras.runCommand(id, arg) : commandRunner(id, arg)),

@@ -1,4 +1,5 @@
-import { clipboard, shell } from "electron";
+import { shell } from "electron";
+import { sysClip } from "../clip-api";
 import type { FeatureContext } from "../ipc-registry";
 import { skipClipHistory } from "../modules/clipboard";
 import { bindHost, notifAccess, notifClear, notifCode, notifDismiss, notifList, notifOpen, notifSnooze, pushNotification } from "../modules/notifications";
@@ -29,9 +30,9 @@ export function register(ctx: FeatureContext): void {
     if (!code) return false;
     // Không vào lịch sử clipboard của island; tự xóa sau 60 s nếu người dùng chưa chép thứ khác.
     skipClipHistory(code);
-    clipboard.writeText(code);
+    sysClip.writeText(code);
     clearTimeout(clipTimer);
-    clipTimer = setTimeout(() => { try { if (clipboard.readText() === code) clipboard.clear(); } catch { /* bỏ qua */ } }, CODE_CLIP_MS);
+    clipTimer = setTimeout(() => { void sysClip.readText().then((cur) => { if (cur === code) sysClip.clear(); }, () => { /* bỏ qua */ }); }, CODE_CLIP_MS);
     clipTimer.unref?.();
     return true;
   });

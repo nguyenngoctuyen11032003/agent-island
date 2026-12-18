@@ -2,7 +2,7 @@
 
 Dynamic Island nhỏ ở giữa mép trên màn hình Windows. Island cho bạn biết các agent **Claude Code** (CLI, extension VS Code, app Claude) và **Codex** đang làm gì: bao nhiêu agent, project nào, nguồn nào, đang chạy, chờ bạn duyệt, đã xong hay im lặng bất thường. Bạn duyệt quyền ngay trên island. Ngoài ra island có trợ lý chat qua Claude CLI hoặc Codex CLI, cùng các module tiện ích: lịch họp, điều khiển nhanh, peeks, thông báo, nhạc có lời, giọng nói, ghi chú, hẹn giờ, kệ tệp, launcher.
 
-- **Electron 38 + TypeScript + React 19 + Motion.** Giao diện và ý tưởng tham khảo [Quiera Island](https://github.com/quierapro/quiera-island) (GPL-3.0), viết lại bằng TypeScript, không chép mã. Vì vậy dự án theo **GPL-3.0-or-later** (xem `LICENSE`, `THIRD_PARTY_NOTICES.md`).
+- **Electron 45 + TypeScript + React 19 + Motion.** Giao diện và ý tưởng tham khảo [Quiera Island](https://github.com/quierapro/quiera-island) (GPL-3.0), viết lại bằng TypeScript, không chép mã. Vì vậy dự án theo **GPL-3.0-or-later** (xem `LICENSE`, `THIRD_PARTY_NOTICES.md`).
 - **Không làm phiền:** tắt Agent Island thì Claude và Codex vẫn chạy bình thường. Hook luôn thoát mã 0, không in gì, và ghi dự phòng vào spool khi app tắt.
 - **Module độc lập:** mỗi tính năng bật/tắt riêng ở Cài đặt › Tính năng. Module lỗi tự tắt và hiện ⚠, module khác vẫn chạy. Các module mới (Lịch, Điều khiển, Peeks, Thông báo, Lời bài hát, Cập nhật, Codex) **mặc định tắt**.
 

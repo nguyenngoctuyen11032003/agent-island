@@ -9,6 +9,7 @@
 // Tùy chọn: --langs vi,en  --dprs 1,2  --schemes dark,light  --only <chuỗi con của mã ảnh, nhiều giá trị cách nhau dấu phẩy>
 //           --scenes island,settings  --baseline <thư mục>  --out <thư mục>  --keep (giữ dữ liệu tạm)  --strict (thiếu ảnh cục bộ cũng là lỗi)
 // Mã thoát: 0 đạt; 1 có ảnh khác/thiếu ảnh chuẩn; 2 lỗi hạ tầng (chưa build, app không lên, CDP lỗi).
+import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { compareImages, decodePng, encodePng, pixelHash } from "./png.mjs";
@@ -35,7 +36,9 @@ const MANIFEST = join(BASELINE, "manifest.json");
 const log = (...a) => console.log(...a);
 const SETTLE_CSS = `
   *,*::before,*::after{animation-duration:.001s!important;animation-delay:0s!important;animation-iteration-count:1!important;animation-fill-mode:both!important;transition-duration:0s!important;transition-delay:0s!important;caret-color:transparent!important;scroll-behavior:auto!important}
-  html{background:#3a3d46!important}`;
+  html{background:#3a3d46!important}
+  /* Chế độ tiết kiệm (.eco) bật theo nguồn điện của máy (pin/cắm sạc): cố định độ sáng nền kính để ảnh không phụ thuộc đang cắm sạc hay không. */
+  .stage.glass .island::after{opacity:.6!important}`;
 
 const wanted = (id) => !ONLY.length || ONLY.some((s) => id.includes(s));
 
@@ -137,6 +140,8 @@ async function islandScenes(app, lang) {
     // Bung ra (bấm: ghim). Chỉ bấm khi viên thuốc đã yên (>= 2 s liên tục là viên thuốc), để cú bấm không rơi vào một thông báo.
     let calm = 0;
     for (let i = 0; i < 150 && calm < 20; i++) { calm = (await c.eval("!!document.querySelector('.island.pill')")) ? calm + 1 : 0; await sleep(100); }
+    // Electron >= 45: cú bấm giả lập qua CDP không được Windows cấp quyền foreground nên cửa sổ mất focus ngay và island tự thu lại.
+    // Bấm thật (đã thử bằng chuột thật) vẫn ghim bình thường. Ở đây: rê chuột để bung ra, rồi bấm nút Ghim (DOM) để giữ.
     await clickIsland(c);
     await waitFor(c, "!!document.querySelector('.island.expanded .dock')", 10_000, "island bung ra");
     // Bấm viên thuốc có thể chỉ mở tạm (thu lại khi chuột rời/đổi khung nhìn): ghim hẳn bằng nút Ghim để ảnh ổn định.
@@ -216,7 +221,14 @@ const rel = (p) => relative(ROOT, p).split("\\").join("/");
 const fileOf = (dir, id) => join(dir, ...id.split("/")) + ".png";
 const walkPngs = (dir) => { const o = []; if (!existsSync(dir)) return o; for (const n of readdirSync(dir)) { if (n === ".out" || n === "_local") continue; const p = join(dir, n); if (statSync(p).isDirectory()) o.push(...walkPngs(p)); else if (n.endsWith(".png")) o.push(p); } return o; };
 
+/** Ánh sáng viền island và trạng thái hover bám theo con trỏ THẬT của máy: đưa nó về góc trên trái để ảnh không phụ thuộc vị trí chuột. */
+function parkCursor() {
+  if (process.platform !== "win32") return;
+  try { spawnSync("powershell", ["-NoProfile", "-Command", "Add-Type -TypeDefinition 'using System.Runtime.InteropServices;public class PC{[DllImport(\"user32.dll\")]public static extern bool SetCursorPos(int x,int y);}'; [PC]::SetCursorPos(0,0) | Out-Null"], { stdio: "ignore", timeout: 15_000 }); } catch { /* không đưa được: bỏ qua */ }
+}
+
 async function main() {
+  parkCursor();
   mkdirSync(BASELINE, { recursive: true });
   rmSync(OUT, { recursive: true, force: true });
   mkdirSync(OUT, { recursive: true });

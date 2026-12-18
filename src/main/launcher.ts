@@ -1,4 +1,5 @@
-import { BrowserWindow, clipboard, screen, shell } from "electron";
+import { BrowserWindow, screen, shell } from "electron";
+import { sysClip } from "./clip-api";
 import { secureWebPreferences } from "./security/web-prefs";
 import { join } from "node:path";
 import { calculate, formatNumber, kindOfExt, looksLikeMath, parseAgent, parseKind, parseTimer, parseWeb, searchUrl, KIND_EXT } from "../core/launcher";
@@ -162,7 +163,7 @@ export async function runItem(id: number, alt: boolean, deps: RunDeps): Promise<
       const err = await shell.openPath(a.path);
       return err ? { ok: false, message: err } : { ok: true, message: "" };
     }
-    case "copy": clipboard.writeText(a.text); return { ok: true, message: "" };
+    case "copy": sysClip.writeText(a.text); return { ok: true, message: "" };
     case "timer": return deps.startTimer(a.minutes, a.label) ? { ok: true, message: "" } : { ok: false, message: "Module Hẹn giờ đang tắt." };
     case "agent": return deps.startAgent(a.agent, a.task);
     case "web": void shell.openExternal(a.url); return { ok: true, message: "" };
