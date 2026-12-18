@@ -1,12 +1,17 @@
 import { execFile } from "node:child_process";
+import { existsSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import type { Activity } from "../../core/activity";
 import { applyPresets, cleanPresetIds, PRESETS } from "../../core/presets";
+import { AUTOSTART_ARGS, canRegisterAutostart, readLoginState, type LoginItemApi } from "../autostart";
 import type { FeatureContext } from "../ipc-registry";
 import type { MainModule, ModuleContext } from "../modules/host";
 
 /**
  * Feature "onb" (M7, Prompt 16.2): preset theo nhóm người dùng, "Thử ngay" (thông báo, họp, nhạc) và kiểm tra Windows có tắt thông báo không.
- * Kênh (ONB_CHANNELS): presets · applyPreset(ids[]) · tryNotification · tryMeeting · tryMusic · checkNotifAccess.
+ * Kênh (ONB_CHANNELS): presets · applyPreset(ids[]) · tryNotification · tryMeeting · tryMusic · checkNotifAccess · env.
+ * `env` (thẻ "Kết nối nhanh"): chỉ ĐỌC trạng thái hệ thống (tự khởi động có đăng ký được không và đang bật không; có thư mục ~/.claude không).
  *
  * - `applyPreset` KHÔNG tự ghi: trả `{ patch }` để renderer gửi qua `settings:set` (có sanitize + validate).
  * - `try*` đẩy MỘT hoạt động giả (nhãn "Thử"/"Test", tự hết hạn sau TRY_TTL_MS) vào island qua module nhẹ `onb-try` (đăng ký lúc register,
@@ -106,6 +111,30 @@ export async function checkNotifAccess(platform: NodeJS.Platform = process.platf
   } catch { return { state: "unknown" }; }
 }
 
+// ---------------------------------------------------------------- Môi trường cho "Kết nối nhanh"
+
+export interface OnbEnv {
+  windows: boolean;
+  /** canRegister: bản NSIS đã cài. on: mục đăng nhập đang bật thật. blocked: có mục nhưng người dùng đã tắt trong Windows › Ứng dụng khởi động. */
+  autostart: { canRegister: boolean; on: boolean; blocked: boolean };
+  /** Có thư mục ~/.claude (dấu hiệu đã dùng Claude Code, kể cả khi lệnh `claude` không nằm trong PATH). */
+  claudeDir: boolean;
+}
+
+/** Đọc trạng thái từ hệ thống; mọi nguồn lỗi → giá trị an toàn (không ném). Tách khỏi Electron để test bằng đối tượng giả. */
+export function readOnbEnv(i: { platform: NodeJS.Platform; isPackaged: boolean; env: NodeJS.ProcessEnv; app?: LoginItemApi; execPath?: string; claudeDirExists?: boolean }): OnbEnv {
+  const canRegister = canRegisterAutostart({ isPackaged: i.isPackaged, env: i.env, platform: i.platform });
+  let on = false, blocked = false;
+  if (canRegister && i.app) {
+    try {
+      const st = readLoginState(i.app, { ...(i.execPath ? { path: i.execPath } : {}), args: [...AUTOSTART_ARGS] });
+      on = st.registered && st.enabled;
+      blocked = st.registered && !st.enabled;
+    } catch { /* không đọc được: coi là chưa bật */ }
+  }
+  return { windows: i.platform === "win32", autostart: { canRegister, on, blocked }, claudeDir: i.claudeDirExists ?? existsSync(join(homedir(), ".claude")) };
+}
+
 // ---------------------------------------------------------------- Đăng ký kênh
 
 export function register(f: FeatureContext): void {
@@ -134,4 +163,8 @@ export function register(f: FeatureContext): void {
   f.handle("onb:tryMeeting", () => tryIt("meeting"));
   f.handle("onb:tryMusic", () => tryIt("music"));
   f.handle("onb:checkNotifAccess", () => checkNotifAccess());
+  f.handle("onb:env", () => {
+    const { app } = require("electron") as typeof import("electron");
+    return readOnbEnv({ platform: process.platform, isPackaged: app.isPackaged, env: process.env, app, execPath: process.execPath });
+  });
 }
