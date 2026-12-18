@@ -1,5 +1,6 @@
 // Bộ chứa overlay: đọc cu:status + sự kiện cu:state, đếm giờ cục bộ, bật nút Cho phép sau APPROVE_DELAY_MS. Không tự chạy hành động nào ngoài approve/session-stop.
 import { useEffect, useMemo, useState } from "react";
+import { textScaleOf } from "../launcher-ui";
 import { useLauncherEnv } from "../launcher/useLauncherEnv";
 import { cuClient } from "./client";
 import { makeCuT } from "./i18n";
@@ -20,11 +21,21 @@ export function useApproveReady(id: string | null): boolean {
 }
 
 export function CuOverlay() {
-  const { lang } = useLauncherEnv();
+  const { lang, sync } = useLauncherEnv();
   const t = useMemo(() => makeCuT(lang), [lang]);
   const { status, setStatus, now } = useCuStatus();
   const p = promptOf(status);
   const ready = useApproveReady(p?.id ?? null);
+  // Overlay là cửa sổ sống lâu (ẩn/hiện theo phiên): đọc lại ngôn ngữ/cỡ chữ/giao diện mỗi khi trạng thái đổi dạng để theo kịp Cài đặt.
+  const shape = `${status?.session?.state ?? "none"}|${p?.id ?? ""}`;
+  // useLauncherEnv đọc settings.ui (không tồn tại); cỡ chữ và chế độ sáng/tối thật nằm ở settings.features.ui nên tự áp ở đây.
+  useEffect(() => {
+    sync();
+    void window.island.invoke<{ settings?: { features?: { ui?: { textScale?: unknown } } } }>("state:get").then((s) => {
+      const scale = textScaleOf(s?.settings?.features?.ui?.textScale);
+      if (scale) document.documentElement.style.setProperty("--ai-text-scale", scale);
+    }, () => undefined);
+  }, [shape, sync]);
   return (
     <OverlayView t={t} status={status} now={now} allowReady={ready}
       onApprove={(id, decision) => { void cuClient.approve(id, decision); }}
