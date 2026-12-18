@@ -24,7 +24,7 @@ const MAX_CONV = 300;
 function ref(v: unknown): ModelRef | null {
   if (!v || typeof v !== "object") return null;
   const r = v as Record<string, unknown>;
-  return isProvider(r.provider) && typeof r.id === "string" && isValidModelId(r.id) ? { provider: r.provider, id: r.id } : null;
+  return isProvider(r.provider) && typeof r.id === "string" && (r.id === "" || isValidModelId(r.id)) ? { provider: r.provider, id: r.id } : null;
 }
 
 /** Đọc từ chuỗi JSON bất kỳ (có thể hỏng / bị sửa tay): luôn trả về giá trị hợp lệ. */
