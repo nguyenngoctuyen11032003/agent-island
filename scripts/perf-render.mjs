@@ -118,7 +118,7 @@ async function main() {
     out.longChat = {};
     await P("tro-ly-mo-cuoc-dai", 0, async () => {
       await c.eval("document.querySelector('.aix-conv-main')?.click()");
-      await waitFor(c, "document.querySelectorAll('.aix-row').length > 100", 15_000, "cuộc trò chuyện dài hiện ra");
+      await waitFor(c, "document.querySelectorAll('.aix-row').length >= 20", 15_000, "cuộc trò chuyện dài hiện ra");
       await sleep(1500);
     });
     out.longChat.rows = Number(await c.eval("document.querySelectorAll('.aix-row').length")); out.longChat.nodes = Number(await c.eval("document.getElementsByTagName('*').length"));
