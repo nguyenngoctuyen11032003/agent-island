@@ -12,6 +12,10 @@ updates:
       timezone: Asia/Ho_Chi_Minh
     open-pull-requests-limit: 5
     labels: ["dependencies"]
+    ignore:
+      # @types/node phải khớp Node thật của Electron 45 (24.x); chỉ nâng cùng Electron.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
     commit-message:
       prefix: "chore(deps)"
     groups:

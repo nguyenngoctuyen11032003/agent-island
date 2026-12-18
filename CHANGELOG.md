@@ -6,6 +6,22 @@
 
 ## [Chưa phát hành]
 
+### Gói H — dùng thật được (2026-12-19)
+
+#### Thêm
+- **Điều khiển máy** (mặc định tắt, mỗi phiên do người dùng bắt đầu, phím dừng khẩn cấp) và **chế độ làm việc** (hỏi/tự sửa/toàn quyền; lệnh nguy hiểm luôn hỏi) chạy bằng CLI `claude`/`codex` đã đăng nhập, không phát sinh phí thêm.
+- Bản **portable** (zip + SHA256) trong quy trình phát hành; updater nhận biết bản portable.
+- Mã hóa `sessions.json`/`conversations.json` (`AIENC1`), khóa dữ liệu bảo vệ bằng DPAPI không đồng bộ.
+- Trò chuyện Live nhanh hơn (tiến trình `claude` bền vững, dự phòng Claude↔Codex) và nhận dạng giọng chính xác hơn.
+
+#### Thay đổi
+- Thông báo: nhấp là đã đọc; chỉ báo việc thật (cần duyệt/cần chọn/cần làm tiếp); quyền của agent con gom thành một thẻ.
+- Live không còn bị thoát do rê chuột, mất focus, thông báo hay hộp quyền; toàn màn hình chuyển sang Orb.
+- Icon app và khay hệ thống hình tròn.
+
+#### Xóa
+- PhoneLink cũ (`src/main/phone.ts`) và cài đặt `agents.phone.allowDanger`.
+
 ### Gói 12 — Tài liệu và trang Khắc phục sự cố (đang làm, nhánh `feat/g12-docs`)
 
 #### Thêm
