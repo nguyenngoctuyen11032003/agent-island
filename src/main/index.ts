@@ -128,7 +128,11 @@ async function boot() {
     isVisible: () => !!ctx.island?.isVisible(),
     cursor: () => screen.getCursorScreenPoint(),
     bounds: () => ctx.island!.getBounds(),
-    sendOut: () => safeSend(ctx.island, "pointer-out"),
+    // Báo renderer VÀ phát mouseLeave vào Chromium: cửa sổ đang xuyên chuột không nhận WM_MOUSELEAVE nên nút vừa rê qua kẹt trạng thái :hover.
+    sendOut: () => {
+      safeSend(ctx.island, "pointer-out");
+      try { if (alive(ctx.island)) ctx.island.webContents.sendInputEvent({ type: "mouseLeave", x: -1, y: -1 }); } catch { /* cửa sổ đang đóng */ }
+    },
   });
   // Renderer crash: cho chuột đi xuyên trong lúc tải lại; chống vòng lặp crash + ghi log đã che bí mật.
   attachRendererRecovery(ctx.island.webContents, {

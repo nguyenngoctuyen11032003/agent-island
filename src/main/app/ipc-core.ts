@@ -1,4 +1,4 @@
-import { app, ipcMain, shell } from "electron";
+import { app, ipcMain, screen, shell } from "electron";
 import { focusWindow, prewarmFocus } from "../../platform";
 import type { Decision } from "../permissions";
 import { setIslandTall } from "../window";
@@ -14,6 +14,18 @@ import { keyboard, openSettings } from "./windows";
 export function registerCoreIpc() {
   const h = ipcMain.handle.bind(ipcMain);
   h("island:hit", (_e, hit: unknown) => { if (typeof hit === "boolean" && alive(ctx.island)) ctx.island.setIgnoreMouseEvents(!hit, { forward: true }); });
+  // Vị trí con trỏ thật (DIP, toạ độ màn hình): renderer xét lại vùng hit khi island đổi cỡ dưới con trỏ đứng yên (không có mousemove).
+  // refresh=true: nếu con trỏ nằm trong cửa sổ island thì bơm một mouseMove tại đúng chỗ đó vào renderer (không dịch con trỏ thật) để Chromium
+  // cập nhật :hover cho nút vừa hiện/di chuyển dưới con trỏ (hoạt ảnh transform không tự làm mới hover; đo: có lần tới 884 ms mới có hover).
+  h("island:cursor", (_e, refresh: unknown) => {
+    if (!alive(ctx.island)) return null;
+    const p = screen.getCursorScreenPoint();
+    if (refresh === true && ctx.island.isVisible()) {
+      const b = ctx.island.getContentBounds(), x = Math.round(p.x - b.x), y = Math.round(p.y - b.y);
+      if (x >= 0 && y >= 0 && x < b.width && y < b.height) ctx.island.webContents.sendInputEvent({ type: "mouseMove", x, y });
+    }
+    return { x: p.x, y: p.y };
+  });
   h("island:pinned", (_e, _pinned: boolean) => {
     // Esc thu island chỉ khi island đang nhận bàn phím (before-input-event): không chiếm phím Esc của mọi ứng dụng.
   });
