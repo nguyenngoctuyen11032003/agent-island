@@ -51,10 +51,11 @@ describe("sessions.json: mã hóa nghỉ", () => {
     expect(s.all().map((x) => x.id)).toEqual(["legacy-1"]);
     expect(readFileSync(file, "utf8").startsWith(ENC_PREFIX)).toBe(true); // đã chuyển ngay khi nạp
     expect(JSON.parse(readFileSync(`${file}.bak`, "utf8"))[0].id).toBe("legacy-1"); // .bak chữ thường giữ một lần
-    // "khởi động lại": lần ghi đầu của tiến trình mới xoay .bak từ tệp chính (đã mã hóa)
+    // "khởi động lại" (lần nạp kế tiếp): .bak chữ thường được thay bằng bản mã hóa NGAY khi nạp, không cần chờ lần ghi
     resetRecoveries();
-    const s2 = new SessionStore(file); s2.load(); s2.flush();
+    const s2 = new SessionStore(file); s2.load();
     expect(readFileSync(`${file}.bak`, "utf8").startsWith(ENC_PREFIX)).toBe(true);
+    expect(readFileSync(`${file}.bak`, "utf8")).not.toContain("legacy-1");
     expect(new SessionStore(file).all()).toEqual([]);
     const s3 = new SessionStore(file); s3.load();
     expect(s3.all().map((x) => x.id)).toEqual(["legacy-1"]);
@@ -132,6 +133,7 @@ describe("conversations.json (ChatStore): mã hóa nghỉ", () => {
     expect(raw).not.toContain("hunter2");
     expect(JSON.parse(readFileSync(`${file}.bak`, "utf8"))[0].id).toBe("c1");
     const c2 = new ChatStore(file);
+    expect(readFileSync(`${file}.bak`, "utf8").startsWith(ENC_PREFIX)).toBe(true); // lần nạp kế tiếp: .bak chữ thường → mã hóa
     expect(c2.get("c1")?.title).toBe("Chuyện");
     const m = c2.create(); c2.append(m.id, { role: "user", content: "tin mới" }); c2.flush();
     expect(new ChatStore(file).list().length).toBe(2);
@@ -196,5 +198,20 @@ describe("mất điện giả lập tại MỌI thao tác ghi (mã hóa)", () =>
       },
     );
     expect(points).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe("encryptPlainBackup", () => {
+  it("không đụng .bak đã mã hóa (kể cả bản khác khóa) và không đụng khi tệp chính không đọc được", async () => {
+    const dir = fresh(), file = join(dir, "sessions.json");
+    bindDataVault(await vaultFor(dir));
+    writeJsonAtomic(file, [sess("a")], { codec: dataCodec });
+    writeFileSync(`${file}.bak`, "AIENC1:khac-khoa");
+    new SessionStore(file).load();
+    expect(readFileSync(`${file}.bak`, "utf8")).toBe("AIENC1:khac-khoa");
+    // tệp chính hỏng: .bak chữ thường phải còn nguyên (đang là bản cứu duy nhất)
+    writeFileSync(file, "AIENC1:hong"); writeFileSync(`${file}.bak`, JSON.stringify([sess("tu-bak")]));
+    const s = new SessionStore(file); s.load();
+    expect(s.all().map((x) => x.id)).toEqual(["tu-bak"]);
   });
 });

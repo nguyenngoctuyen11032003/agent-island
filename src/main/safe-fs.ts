@@ -311,3 +311,23 @@ export function readJsonSafe<T = unknown>(file: string, o: ReadJsonOptions<T> = 
   if (event) { emitRecovery(event); try { o.onRecover?.(event); } catch { /* idem */ } }
   return { ...base, value: chosen?.value, source: d.use, restored: d.restored, lost: d.lost, reencode: !!o.codec?.active() && !!chosen && chosen.plain === true, ...(quarantinedTo ? { quarantinedTo } : {}), ...(event ? { event } : {}) };
 }
+
+/**
+ * Sau khi di chuyển sang mã hóa nghỉ, `<file>.bak` chữ thường của bản cũ được giữ MỘT lần (phòng người dùng mất dữ liệu nếu có sự cố ngay lúc di chuyển).
+ * Gọi ở lần nạp kế tiếp, khi tệp chính ĐÃ mã hóa và đọc tốt: thay `.bak` chữ thường bằng bản chép thô của tệp chính (cùng dữ liệu, dạng mã hóa).
+ * Chỉ động khi tệp chính giải mã + parse được và `.bak` tồn tại mà KHÔNG phải dạng mã hóa. Không bao giờ ném. Trả true nếu đã thay.
+ */
+export function encryptPlainBackup(file: string, codec: FileCodec, fs: SafeFsOps = nodeOps): boolean {
+  try {
+    const target = resolveLink(fs, file);
+    const bak = `${target}.bak`;
+    if (!codec.active() || !fs.existsSync(target) || !fs.existsSync(bak) || !fs.copyFileSync) return false;
+    const main = fs.readFileSync(target, "utf8");
+    if (!codec.isEncoded(main) || !parseJsonText(codec.decode(main)).ok) return false;
+    if (codec.isEncoded(fs.readFileSync(bak, "utf8"))) return false; // đã mã hóa: giữ nguyên (kể cả bản không giải mã được bằng khóa này)
+    const tmp = `${bak}.tmp`;
+    fs.copyFileSync(target, tmp);
+    fs.renameSync(tmp, bak);
+    return true;
+  } catch { try { fs.unlinkSync(`${resolveLink(fs, file)}.bak.tmp`); } catch { /* không có */ } return false; }
+}

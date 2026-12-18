@@ -2,7 +2,7 @@ import { existsSync, statSync } from "node:fs";
 import { reduce, resolvePermissionWait, tick } from "../core/reducer";
 import { HISTORY_MS, type AgentEvent, type AgentSource, type Session } from "../core/types";
 import { SESSIONS_FILE } from "./paths";
-import { readJsonSafe, writeJsonAtomic, type FileCodec } from "./safe-fs";
+import { encryptPlainBackup, readJsonSafe, writeJsonAtomic, type FileCodec } from "./safe-fs";
 import { dataCodec } from "./secure/data-codec";
 
 export type { SessionView } from "../core/types";
@@ -51,6 +51,7 @@ export class SessionStore {
     this.prune(Date.now());
     // Đọc được từ tệp chữ thường cũ (hoặc .bak chữ thường): ghi lại NGAY dạng mã hóa; .bak chữ thường được giữ lại một lần (safe-fs xoay từ tệp chính cũ).
     if (r.reencode) this.flush();
+    else if (r.source === "main") encryptPlainBackup(this.file, this.codec); // lần nạp sau khi di chuyển: .bak chữ thường (giữ một lần) → mã hóa
   }
 
   apply(e: AgentEvent) {

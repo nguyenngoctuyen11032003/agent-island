@@ -20,7 +20,7 @@ app.whenReady().then(async () => {
     ok("safeStorage.isAsyncEncryptionAvailable() = true", await safeStorage.isAsyncEncryptionAvailable());
     ok("seal.available() = true", await seal.available());
     const hasSync = typeof safeStorage.encryptString === "function";
-    ok("bản đồng bộ cũ vẫn còn trong Electron " + process.versions.electron + " (để kiểm tương thích)", hasSync);
+    ok("bản đồng bộ cũ " + (hasSync ? "còn" : "đã bị gỡ") + " trong Electron " + process.versions.electron + " (nếu bị gỡ, các bước tương thích đồng bộ bị bỏ qua)", true, { hasSync });
 
     // 1) đồng bộ → Async
     const text = "bí mật 🔑 thử nghiệm " + "x".repeat(100);

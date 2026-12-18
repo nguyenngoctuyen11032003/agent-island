@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { readJsonSafe, writeJsonAtomic, type FileCodec } from "./safe-fs";
+import { encryptPlainBackup, readJsonSafe, writeJsonAtomic, type FileCodec } from "./safe-fs";
 import { dataCodec } from "./secure/data-codec";
 import type { IslandAction } from "../core/actions";
 import type { ProviderId } from "../core/provider-types";
@@ -48,6 +48,7 @@ export class ChatStore {
     try { for (const c of arr) if (c && typeof c.id === "string" && Array.isArray(c.messages)) this.convs.set(c.id, migrate(c)); } catch { /* phần tử lạ: giữ những gì đã nạp */ }
     // Tệp chữ thường cũ → ghi lại ngay dạng mã hóa (.bak chữ thường được giữ một lần).
     if (r.reencode) this.flush();
+    else if (r.source === "main") encryptPlainBackup(this.file, this.codec); // lần nạp sau khi di chuyển: .bak chữ thường (giữ một lần) → mã hóa
   }
 
   /** Ghi tạm rồi đổi tên: tắt máy giữa chừng không làm hỏng file cũ. */

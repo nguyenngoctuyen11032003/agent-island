@@ -124,12 +124,15 @@ Mọi dữ liệu nằm trong `~/.agent-island/`:
 |---|---|
 | `config.json`, `token` | Cài đặt và token server |
 | `spool.ndjson` | Sự kiện hook khi app tắt, có xoay vòng |
-| `sessions.json` | Phiên agent |
-| `conversations.json`, `chats.json` | Hội thoại trợ lý |
+| `sessions.json` | Phiên agent, mã hoá bằng khoá Windows của bạn (`AIENC1:…`) |
+| `conversations.json`, `chats.json` | Hội thoại trợ lý, mã hoá như trên |
+| `vault.key` | Khoá dữ liệu, được Windows (DPAPI) bảo vệ; **đừng xoá** khi chưa sao lưu |
 | `calendars.json` | Link lịch, đã mã hoá |
 | `lyrics/` | Cache lời bài hát |
 | `logs/` | Log xoay vòng, đã che bí mật |
 | `hook.js`, `codex-hook.js` | Bản chép của hook |
+
+Phiên và hội thoại chỉ mở được khi đăng nhập đúng tài khoản Windows này. Nếu chuyển sang tài khoản/máy khác (hoặc mất `vault.key`), app **không xoá gì**: tệp không đọc được được giữ lại với tên `*.unreadable-<số>` cạnh tệp gốc, app khởi động trống; đăng nhập lại đúng tài khoản rồi đổi tên các tệp đó về tên cũ là cứu được. Tệp `.bak` chữ thường của bản cũ chỉ còn tồn tại tới lần ghi sao lưu kế tiếp. **Xuất dữ liệu** (Cài đặt › Riêng tư) cho ra bản chữ thường đọc được để mang sang máy khác: hãy giữ thư mục đó ở nơi an toàn.
 
 Prompt và lệnh chỉ lưu tối đa 80 ký tự; tắt hẳn được trong Cài đặt. Khi gỡ cài đặt, trình gỡ hỏi có xoá thư mục này không (mặc định giữ).
 
