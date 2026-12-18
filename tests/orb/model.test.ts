@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  BLOBS, ORB_FPS, attentionOf, followLevel, frameTransforms, orbParams, paramVars, shapeLevel, speechEnvelope, statusKeyOf,
+  BLOBS, ORB_FPS, ORB_FPS_REST, beat, waveAt, attentionOf, followLevel, frameTransforms, orbParams, paramVars, shapeLevel, speechEnvelope, statusKeyOf,
   type OrbProps,
 } from "../../src/renderer/orb/model";
 
@@ -8,7 +8,7 @@ const base: OrbProps = { mode: "orb", assistant: "idle", level: 0, attention: 0,
 const P = (o: Partial<OrbProps> = {}) => orbParams({ ...base, ...o });
 
 describe("orbParams: trạng thái nghỉ", () => {
-  it("thở chậm, không sóng, không vòng lặp JS", () => {
+  it("thở chậm, không sóng, bộ hẹn giờ thưa (8 khung/giây)", () => {
     const p = P();
     expect(p.visible).toBe(true);
     expect(p.motion).toBe("rest");
@@ -18,7 +18,9 @@ describe("orbParams: trạng thái nghỉ", () => {
     expect(p.breathAmp).toBeLessThanOrEqual(0.05);
     expect(p.rippleMs).toBe(0);
     expect(p.pulseAmp).toBe(0);
-    expect(p.loop).toBe(false);
+    expect(p.loop).toBe(true);
+    expect(p.fps).toBe(ORB_FPS_REST);
+    expect(p.fps).toBeLessThanOrEqual(10);
     expect(p.tone).toBe("accent");
   });
   it("không hiện khi mode khác orb", () => {
@@ -35,6 +37,8 @@ describe("orbParams: thông báo 1–4", () => {
       expect(ps[i]!.pulseAmp).toBeGreaterThan(ps[i - 1]!.pulseAmp);
     }
     expect(ps.every((p) => p.rippleMs > 0 && p.pulseMs > 0)).toBe(true);
+    expect(ps.every((p) => p.fps > ORB_FPS_REST && p.fps <= ORB_FPS)).toBe(true);
+    for (let i = 1; i < ps.length; i++) expect(ps[i]!.fps).toBeGreaterThanOrEqual(ps[i - 1]!.fps);
   });
   it("mức 3 màu cảnh báo, mức 4 màu nguy hiểm, còn lại màu nhấn", () => {
     expect([0, 1, 2, 3, 4].map((a) => P({ attention: a as OrbProps["attention"] }).tone)).toEqual(["accent", "accent", "accent", "warn", "danger"]);
@@ -53,8 +57,8 @@ describe("orbParams: trợ lý", () => {
     expect(p.motion).toBe("listen");
     expect(p.loop).toBe(true);
     expect(p.levelGain).toBeGreaterThan(0);
-    expect(p.fps).toBe(ORB_FPS);
-    expect(p.fps).toBeLessThanOrEqual(30);
+    expect(p.fps).toBeGreaterThanOrEqual(20);
+    expect(p.fps).toBeLessThanOrEqual(ORB_FPS);
   });
   it("nói: rìa biến dạng, không thở CSS (tránh xung đột transform)", () => {
     const p = P({ assistant: "speaking" });
@@ -63,10 +67,10 @@ describe("orbParams: trợ lý", () => {
     expect(p.waveAmp).toBeGreaterThan(0);
     expect(p.breathMs).toBe(0);
   });
-  it("nghĩ: xoáy chậm bằng CSS, nhanh hơn nghỉ, không cần vòng lặp JS", () => {
+  it("nghĩ: xoáy nhanh hơn nghỉ, nhiều khung/giây hơn nghỉ", () => {
     const p = P({ assistant: "thinking" });
     expect(p.motion).toBe("think");
-    expect(p.loop).toBe(false);
+    expect(p.fps).toBeGreaterThan(ORB_FPS_REST);
     expect(p.swirlMs).toBeGreaterThan(0);
     expect(p.swirlMs).toBeLessThan(P().swirlMs);
   });
@@ -174,6 +178,76 @@ describe("speechEnvelope / frameTransforms", () => {
   });
 });
 
+describe("khung hình: thở, nhịp đập, sóng, xoáy", () => {
+  const sweep = (p: ReturnType<typeof P>, ms: number, step = 13) => { const out = []; for (let t = 0; t < ms; t += step) out.push(frameTransforms(p, t, 0.4)); return out; };
+  it("thở: scale trong [1-amp, 1+amp], bắt đầu ở đáy, đạt đỉnh giữa chu kỳ, tuần hoàn", () => {
+    const p = P();
+    const f0 = frameTransforms(p, 0, 0).breath, fh = frameTransforms(p, p.breathMs / 2, 0).breath, fT = frameTransforms(p, p.breathMs, 0).breath;
+    expect(f0).toBeCloseTo(1 - p.breathAmp, 9);
+    expect(fh).toBeCloseTo(1 + p.breathAmp, 9);
+    expect(fT).toBeCloseTo(f0, 9);
+    for (const f of sweep(p, p.breathMs * 2)) { expect(f.breath).toBeGreaterThanOrEqual(1 - p.breathAmp - 1e-9); expect(f.breath).toBeLessThanOrEqual(1 + p.breathAmp + 1e-9); }
+  });
+  it("quầng sáng dao động 72–100 % của glow, không vượt 1", () => {
+    const p = P({ attention: 4 });
+    for (const f of sweep(p, p.breathMs)) { expect(f.halo).toBeLessThanOrEqual(1); expect(f.halo).toBeGreaterThanOrEqual(p.glow * 0.72 - 1e-9); expect(f.halo).toBeLessThanOrEqual(p.glow + 1e-9); }
+  });
+  it("nói: không thở (scale 1), quầng không dao động", () => {
+    const p = P({ assistant: "speaking" });
+    for (const f of sweep(p, 3000)) { expect(f.breath).toBe(1); expect(f.halo).toBeCloseTo(p.glow, 9); }
+  });
+  it("nhịp đập: hai nhịp mỗi chu kỳ, biên độ ≤ pulseAmp, về đúng 1 ở cuối chu kỳ", () => {
+    const p = P({ attention: 4 });
+    const vals = sweep(p, p.pulseMs, 5).map((f) => f.pulse);
+    expect(Math.max(...vals)).toBeLessThanOrEqual(1 + p.pulseAmp + 1e-9);
+    expect(Math.max(...vals)).toBeGreaterThan(1 + p.pulseAmp * 0.9);
+    expect(Math.min(...vals)).toBeGreaterThanOrEqual(1);
+    let peaks = 0;
+    for (let i = 1; i < vals.length - 1; i++) if (vals[i]! > vals[i - 1]! && vals[i]! >= vals[i + 1]! && vals[i]! > 1 + p.pulseAmp * 0.3) peaks++;
+    expect(peaks).toBe(2);
+    expect(frameTransforms(p, p.pulseMs * 0.9, 0).pulse).toBe(1);
+    expect(frameTransforms(P(), 1234, 0).pulse).toBe(1);
+  });
+  it("beat luôn trong [0,1], tuần hoàn, kể cả pha âm", () => {
+    for (let x = -3; x < 3; x += 0.013) { const v = beat(x); expect(v).toBeGreaterThanOrEqual(0); expect(v).toBeLessThanOrEqual(1); expect(beat(x + 1)).toBeCloseTo(v, 9); }
+    expect(beat(0.1)).toBe(1);
+    expect(beat(0.32)).toBeCloseTo(0.55, 9);
+  });
+  it("sóng lan: không có thông báo → ẩn; có → hai vòng lệch nửa chu kỳ, nở tới 1,6×, mờ dần về 0", () => {
+    expect(frameTransforms(P(), 777, 0).waves.every((w) => w.opacity === 0)).toBe(true);
+    const p = P({ attention: 2 });
+    const a = frameTransforms(p, 0, 0).waves, b = frameTransforms(p, p.rippleMs / 2, 0).waves;
+    expect(a[0].scale).toBe(1);
+    expect(a[0].opacity).toBeCloseTo(0.6, 9);
+    expect(a[1].opacity).toBeCloseTo(0.6 - 0.52 * (0.5 / 0.7), 6);
+    expect(b[1].scale).toBeCloseTo(a[0].scale, 6);
+    expect(b[0].opacity).toBeCloseTo(a[1].opacity, 6);
+    for (let x = 0; x < 1; x += 0.01) { const w = waveAt(x); expect(w.scale).toBeGreaterThanOrEqual(1); expect(w.scale).toBeLessThanOrEqual(1.6 + 1e-9); expect(w.opacity).toBeGreaterThanOrEqual(0); expect(w.opacity).toBeLessThanOrEqual(0.6 + 1e-9); }
+    expect(waveAt(0.9999).opacity).toBeLessThan(0.001);
+  });
+  it("xoáy: các lớp chẵn quay ngược, chu kỳ khác nhau, góc luôn trong (-360, 360)", () => {
+    const p = P();
+    const f = frameTransforms(p, p.swirlMs / 4, 0);
+    expect(f.blobs[0]!.swirl).toBeCloseTo(90, 6);
+    expect(f.blobs[1]!.swirl).toBeLessThan(0);
+    expect(f.blobs[2]!.swirl).toBeGreaterThan(f.blobs[0]!.swirl);
+    for (const fr of sweep(p, 90_000, 997)) for (const b of fr.blobs) { expect(Math.abs(b.swirl)).toBeLessThan(360); expect(Number.isFinite(b.swirl)).toBe(true); }
+  });
+  it("giảm chuyển động → hàm vẫn an toàn nhưng không có chu kỳ: mọi thứ đứng yên", () => {
+    const p = P({ reducedMotion: true, attention: 4, assistant: "speaking" });
+    const f = frameTransforms({ ...p, motion: "rest" }, 4321, 0);
+    expect(f.breath).toBe(1);
+    expect(f.pulse).toBe(1);
+    expect(f.waves.every((w) => w.opacity === 0)).toBe(true);
+    expect(f.blobs.every((b) => b.swirl === 0)).toBe(true);
+  });
+  it("đầu vào xấu (NaN/âm) không sinh NaN", () => {
+    const f = frameTransforms(P({ attention: 4 }), Number.NaN, Number.NaN);
+    for (const v of [f.body, f.core, f.breath, f.pulse, f.halo, ...f.waves.flatMap((w) => [w.scale, w.opacity]), ...f.blobs.flatMap((b) => [b.sx, b.sy, b.rot, b.swirl])]) expect(Number.isFinite(v)).toBe(true);
+    expect(Number.isFinite(frameTransforms(P({ attention: 4 }), -5000, 0.5).pulse)).toBe(true);
+  });
+});
+
 describe("attentionOf", () => {
   it("yêu cầu quyền chờ → 4, bất kể gì khác", () => {
     expect(attentionOf({ permissionsPending: 1 })).toBe(4);
@@ -197,13 +271,14 @@ describe("statusKeyOf / paramVars", () => {
     expect(["idle", "listening", "speaking", "thinking"].map((a) => statusKeyOf(a as never))).toEqual(["idle", "listening", "speaking", "thinking"]);
     expect(statusKeyOf("khác" as never)).toBe("idle");
   });
-  it("biến CSS chỉ là số/thời gian/px viền, không có màu", () => {
+  it("biến CSS chỉ là số/px viền, không có màu, không có chu kỳ hoạt ảnh CSS", () => {
     for (const s of [{}, { attention: 4 }, { assistant: "speaking" }, { reducedMotion: true }] as Array<Partial<OrbProps>>) {
       const v = paramVars(P(s));
       for (const [k, val] of Object.entries(v)) {
         expect(k.startsWith("--sorb-")).toBe(true);
-        expect(val).toMatch(/^-?\d+(\.\d+)?(ms|px)?$/);
+        expect(val).toMatch(/^-?\d+(\.\d+)?(px)?$/);
       }
+      expect(Object.keys(v).some((k) => /ripple|breath|swirl|pulse/.test(k))).toBe(false);
     }
   });
 });

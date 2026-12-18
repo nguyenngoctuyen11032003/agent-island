@@ -105,12 +105,11 @@ describe("Orb: dựng tĩnh", () => {
     expect(html({ attention: 3 })).toMatch(/data-tone="warn"[^>]*data-att="3"/);
     expect(html({ assistant: "speaking" })).toContain('data-motion="speak"');
   });
-  it("biến CSS tham số có mặt trên gốc; giảm chuyển động: không có chu kỳ hoạt ảnh", () => {
-    const on = html({ attention: 2 });
-    expect(on).toContain("--sorb-ripple:3400ms");
-    const off = html({ attention: 2, reducedMotion: true });
-    expect(off).toContain("--sorb-ripple:0ms");
-    expect(off).toContain("--sorb-breath:0ms");
+  it("biến CSS tĩnh có mặt trên gốc; giảm chuyển động: viền dày hơn, không còn bộ hẹn giờ", () => {
+    expect(html({ attention: 2 })).toContain("--sorb-ring-w:1px");
+    const off = html({ attention: 4, reducedMotion: true });
+    expect(off).toContain("--sorb-ring-w:3px");
+    expect(off).toContain('data-anim="off"');
   });
   it("các lớp trang trí đều aria-hidden (trình đọc màn hình chỉ thấy một nút)", () => {
     const h = html();
@@ -161,6 +160,19 @@ describe("cổng thiết kế riêng cho Orb", () => {
       if (/@/.test(sel)) continue;
       for (const part of sel.split(",")) if (/\.(iv-frame|island|stage)\b/.test(part)) expect(part, part).toMatch(/\.sorb-/);
     }
+  });
+  it("không dùng CSS keyframes/animation (chuyển động do bộ hẹn giờ JS: xem model.ts về chi phí ở 144 Hz)", () => {
+    const css = read(join(ORB_DIR, "orb.css")).replace(/\/\*[\s\S]*?\*\//g, "").replace(/animation:\s*none[^;]*;/g, "");
+    expect(css).not.toMatch(/@keyframes/);
+    expect(css).not.toMatch(/animation(-name|-duration)?\s*:/);
+  });
+  it("bộ hẹn giờ Orb chỉ ghi transform/opacity và dừng khi ẩn", () => {
+    const tsx = read(join(ORB_DIR, "Orb.tsx"));
+    const writes = Array.from(tsx.matchAll(/\.style\.([a-zA-Z]+)\s*=/g)).map((m) => m[1]);
+    expect(new Set(writes)).toEqual(new Set(["transform", "opacity"]));
+    expect(tsx).toContain("visibilitychange");
+    expect(tsx).not.toMatch(/requestAnimationFrame/);
+    expect(tsx).toMatch(/clearTimeout/);
   });
   it("chỉ animate transform/opacity: không có transition/animation trên thuộc tính bố cục", () => {
     const css = read(join(ORB_DIR, "orb.css"));
