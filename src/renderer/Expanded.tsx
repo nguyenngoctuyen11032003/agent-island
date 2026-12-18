@@ -1,6 +1,8 @@
 import { lazy, Suspense, useCallback, useRef, useState } from "react";
 import type { Snapshot } from "../core/types";
 import { Home } from "./Home";
+import { isHeld } from "../core/activity-holds";
+import { useHolds } from "./holds";
 import { SystemTab, type SystemState } from "./SystemTab";
 import { useT, type Key } from "./i18n";
 import { Icon } from "./icons";
@@ -57,6 +59,9 @@ export function Expanded({ snap, pinned, view, setView, focusSignal, autoListen,
   const hidden = snap.settings.hiddenTabs ?? [];
   const dock = orderTabs(unordered, snap.settings.tabOrder ?? []).map((b) => ({ ...b, show: tabVisible(b.id, view, b.show, hidden) }));
   const ext = findTab(view);
+  // Live/giọng đọc đang chạy: cây trợ lý (mic/loa nằm trong đó) KHÔNG được gỡ khi người dùng mở tab khác — giữ ẩn, Live tiếp tục.
+  const holds = useHolds();
+  const keepAssistant = view !== "assistant" && !ext && (isHeld(holds, "live") || isHeld(holds, "speech"));
   // Thả tệp vào bất kỳ chỗ nào của island đang bung: vào kệ và mở tab Kệ.
   const onDropAnywhere = async (e: React.DragEvent) => {
     if (view === "shelf" || !e.dataTransfer.files.length) return;
@@ -87,7 +92,7 @@ export function Expanded({ snap, pinned, view, setView, focusSignal, autoListen,
   const body = () => {
     if (ext) return <FeatureBoundary key={ext.id} id={ext.id}><Tick step={15_000}>{(now) => <ext.Component snap={snap} now={now} setToast={setToast} focusSignal={focusSignal} />}</Tick></FeatureBoundary>;
     switch (view) {
-      case "assistant": return <AssistantTab snap={snap} focusSignal={focusSignal} autoListen={autoListen} setToast={setToast} />;
+      case "assistant": return null; // dựng riêng ở assistantMount để cùng một thể hiện khi chuyển tab lúc đang Live
       case "agents": return <Tick step={sec}>{(now) => <AgentsTab snap={snap} now={now} setToast={setToast} detailId={detailId} setDetailId={setDetailId} />}</Tick>;
       case "timer": case "notes": case "clip": return <Tick step={pomoRunning(snap) ? SEC_STEP : MIN_STEP}>{(now) => <ToolsTab snap={snap} now={now} only={view as "timer" | "notes" | "clip"} />}</Tick>;
       case "shelf": return <ShelfTab items={snap.shelf} setToast={setToast} />;
@@ -108,7 +113,9 @@ export function Expanded({ snap, pinned, view, setView, focusSignal, autoListen,
       )}
       {profOpen && <Tick step={sec}>{(now) => <ProfilePopover now={now} foregroundExe={fgExe} onClose={() => setProfOpen(false)} />}</Tick>}
       {view === "home" && snap.profile && <AftercareSection onOpenInbox={() => go("inbox")} />}
-      <div className="scroll"><Suspense fallback={<TabSkeleton />}>{body()}</Suspense></div>
+      <div className="scroll"><Suspense fallback={<TabSkeleton />}>{body()}</Suspense>
+        {(view === "assistant" && !ext) || keepAssistant ? <div className="assistant-mount" style={{ display: view === "assistant" ? "contents" : "none" }}><Suspense fallback={<TabSkeleton />}><AssistantTab snap={snap} focusSignal={focusSignal} autoListen={autoListen} setToast={setToast} /></Suspense></div> : null}
+      </div>
       {toast && <div className="toast" role="status">{toast}</div>}
       <div className="dock" role="toolbar" aria-label="Dock" aria-orientation="horizontal" ref={dockRef} onKeyDown={onDockKey} onFocus={(e) => { const id = (e.target as HTMLElement).dataset.dockId; if (id) setRov(id); }}>
         <div className="dock-scroll" ref={dockScrollRef}><div className="dock-track">
