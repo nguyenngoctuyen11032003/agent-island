@@ -42,6 +42,8 @@ export function windowTransport(w: { island?: Record<string, unknown> } = (typeo
 
 export type NotifAccessLevel = "allowed" | "denied" | "unsupported" | "unknown";
 export interface NotifAccess { level: NotifAccessLevel; /** Ứng dụng đang bị Windows tắt thông báo (nếu kênh trả về). */ blockedApps: string[] }
+/** Kết quả một lần "Thử ngay": `hiddenBy` có mặt khi island ĐANG ẨN mục thử vì hồ sơ ngữ cảnh (Họp, Tập trung, Game, Vắng mặt…): giá trị là tên hồ sơ. */
+export interface TryOutcome { hiddenBy?: string }
 export interface HookResult { ok: boolean; message: string }
 export interface CodexView { found: boolean; installed: boolean; partial: boolean; version: string | null; nodeMissing: boolean }
 export interface CodexTest { ok: boolean; failed: string[] }
@@ -102,9 +104,9 @@ export interface OnbApi {
   applyPreset(ids: readonly PresetId[]): Promise<void>;
   checkNotifAccess(): Promise<NotifAccess>;
   openWindowsNotifSettings(): Promise<void>;
-  tryNotification(): Promise<void>;
-  tryMeeting(): Promise<void>;
-  tryMusic(): Promise<void>;
+  tryNotification(): Promise<TryOutcome>;
+  tryMeeting(): Promise<TryOutcome>;
+  tryMusic(): Promise<TryOutcome>;
   /** Chạy hook Claude Code THẬT với một phiên giả (thấy trên island vài giây). Ném lỗi có thông điệp nếu chưa cài/không nhận. */
   tryClaudeHook(): Promise<void>;
   installClaudeHook(): Promise<HookResult>;
@@ -115,8 +117,24 @@ export interface OnbApi {
   setSettings(patch: Record<string, unknown>): Promise<void>;
 }
 
-export function createOnbApi(t: OnbTransport = windowTransport()): OnbApi {
+/** Hình dạng phần của `state:get` mà ta cần: danh sách mục bị arbiter ẩn và tên hồ sơ đang bật. */
+interface StateLike { arb?: { hidden?: Array<{ key?: unknown; shown?: unknown }> }; data?: { profile?: { primary?: { name?: unknown } } } }
+
+/** Sau khi gửi mục thử: island có thật sự hiện nó không? (hồ sơ Họp/Game/Vắng mặt… có thể ẩn). Không đọc được trạng thái thì coi như hiện. */
+export async function checkTryVisible(t: Pick<OnbTransport, "raw">, key: string, settleMs: number): Promise<TryOutcome> {
+  if (settleMs > 0) await new Promise((r) => setTimeout(r, settleMs));
+  try {
+    const st = (await t.raw("state:get")) as StateLike | undefined;
+    const hidden = st?.arb?.hidden?.find((h) => h.key === key && h.shown === false);
+    if (!hidden) return {};
+    const name = st?.data?.profile?.primary?.name;
+    return { hiddenBy: typeof name === "string" && name ? name : "?" };
+  } catch { return {}; }
+}
+
+export function createOnbApi(t: OnbTransport = windowTransport(), opts: { settleMs?: number } = {}): OnbApi {
   const onb = (name: string, ...args: unknown[]) => t.call("onb", name, ...args);
+  const settleMs = opts.settleMs ?? 400;
   return {
     async presets() { return normalizePresets(await onb("presets")); },
     async applyPreset(ids) {
@@ -132,9 +150,9 @@ export function createOnbApi(t: OnbTransport = windowTransport()): OnbApi {
       return normalizeNotifAccess(await t.call("notif", "access"));
     },
     async openWindowsNotifSettings() { await t.call("notif", "open-settings"); },
-    async tryNotification() { assertOk(await onb("tryNotification"), "tryNotification"); },
-    async tryMeeting() { assertOk(await onb("tryMeeting"), "tryMeeting"); },
-    async tryMusic() { assertOk(await onb("tryMusic"), "tryMusic"); },
+    async tryNotification() { assertOk(await onb("tryNotification"), "tryNotification"); return checkTryVisible(t, "try:notification", settleMs); },
+    async tryMeeting() { assertOk(await onb("tryMeeting"), "tryMeeting"); return checkTryVisible(t, "try:meeting", settleMs); },
+    async tryMusic() { assertOk(await onb("tryMusic"), "tryMusic"); return checkTryVisible(t, "try:music", settleMs); },
     async tryClaudeHook() { assertOk(await onb("tryClaudeHook"), "tryClaudeHook"); },
     async installClaudeHook() {
       const r = (await t.raw("hooks:install", false)) as Partial<HookResult> | undefined;

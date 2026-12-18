@@ -71,3 +71,19 @@ describe("OnbApi.tryClaudeHook", () => {
     await expect(createOnbApi(fake({ ok: false, error: "not-installed", message: "Chưa cài hook" })).tryClaudeHook()).rejects.toThrow("Chưa cài hook");
   });
 });
+
+describe("module thử: mỗi lần thử chỉ một mục trên island", () => {
+  it("bấm thử loại khác thì mục thử trước đó bị gỡ (không xếp hàng che nhau)", async () => {
+    const { createTrialModule } = await import("../../src/main/features/onb");
+    const emitted: string[] = [], removed: string[] = [];
+    const t = createTrialModule();
+    await t.mod.start({ emit: (a: { key: string }) => emitted.push(a.key), remove: (k: string) => removed.push(k) } as never);
+    t.emit("meeting", "vi", 1000);
+    t.emit("music", "vi", 2000);
+    expect(emitted).toEqual(["try:meeting", "try:music"]);
+    expect(removed).toEqual(["try:meeting"]);
+    t.emit("music", "vi", 3000); // cùng loại: thay thế, không gỡ ai
+    expect(removed).toEqual(["try:meeting"]);
+    t.mod.stop();
+  });
+});

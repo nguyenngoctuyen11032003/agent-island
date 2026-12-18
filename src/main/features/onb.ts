@@ -63,6 +63,14 @@ export function createTrialModule() {
     emit(kind: TryKind, lang: "vi" | "en", now: number = Date.now()): { expiresAt: number } | undefined {
       if (!ctx) return undefined;
       const a = trialActivity(kind, lang, now);
+      // Mỗi lần thử là MỘT mục duy nhất trên island: bỏ các mục thử khác (đang chờ trong hàng đợi sẽ che mục vừa bấm, nhất là nhạc có ưu tiên thấp hơn họp/tin).
+      for (const other of ["try:notification", "try:meeting", "try:music"]) {
+        if (other === a.key || !timers.has(other)) continue;
+        clearTimeout(timers.get(other));
+        timers.delete(other);
+        last.delete(other);
+        ctx.remove(other);
+      }
       const prev = last.get(a.key);
       if (prev !== undefined && now - prev < RATE_MS) return { expiresAt: a.expiresAt ?? now + TRY_TTL_MS };
       last.set(a.key, now);
@@ -136,7 +144,7 @@ function runHook(hookJs: string, payload: Record<string, unknown>): Promise<numb
     let finished = false;
     const end = (c: number | null) => { if (!finished) { finished = true; done(c); } };
     try {
-      const p = spawn("node", [hookJs], { windowsHide: true, stdio: ["pipe", "ignore", "ignore"], env: { ...process.env, AGENT_ISLAND_INTERNAL: "" } });
+      const p = spawn("node", [hookJs], { windowsHide: true, stdio: ["pipe", "ignore", "ignore"], env: { ...process.env, AGENT_ISLAND_INTERNAL: "", CLAUDE_CODE_ENTRYPOINT: "cli" } });
       const t = setTimeout(() => { p.kill(); end(null); }, 6000);
       p.on("error", () => { clearTimeout(t); end(null); });
       p.on("close", (c) => { clearTimeout(t); end(c); });

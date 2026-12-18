@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { callReducer, errorText, type CallState } from "../../src/renderer/onboarding/call";
 import {
-  assertOk, createOnbApi, normalizeCodex, normalizeNotifAccess, normalizePresets, OnbUnavailableError, windowTransport, type OnbTransport,
+  assertOk, checkTryVisible, createOnbApi, normalizeCodex, normalizeNotifAccess, normalizePresets, OnbUnavailableError, windowTransport, type OnbTransport,
 } from "../../src/renderer/onboarding/onbApi";
 
 describe("trạng thái một lệnh gọi (trống · tải · lỗi)", () => {
@@ -93,12 +93,13 @@ describe("onbApi: gọi kênh onb:* qua transport giả", () => {
   });
 
   it("lệnh thử: thành công khi không ném; ok:false → lỗi kèm thông điệp", async () => {
-    const { t, calls } = fake(["onb"], { "onb:tryNotification": true, "onb:tryMeeting": { ok: true }, "onb:tryMusic": { ok: false, error: "no-media" } });
-    const api = createOnbApi(t);
-    await api.tryNotification();
-    await api.tryMeeting();
+    const { t, calls } = fake(["onb"], { "onb:tryNotification": true, "onb:tryMeeting": { ok: true }, "onb:tryMusic": { ok: false, error: "no-media" }, "state:get": { arb: { hidden: [] } } });
+    const api = createOnbApi(t, { settleMs: 0 });
+    expect(await api.tryNotification()).toEqual({});
+    expect(await api.tryMeeting()).toEqual({});
     await expect(api.tryMusic()).rejects.toThrow("no-media");
-    expect(calls.map((c) => c.key)).toEqual(["onb:tryNotification", "onb:tryMeeting", "onb:tryMusic"]);
+    // sau mỗi lần gửi thành công, đọc state:get để biết island có hiện mục thử không; gửi lỗi thì không đọc
+    expect(calls.map((c) => c.key)).toEqual(["onb:tryNotification", "state:get", "onb:tryMeeting", "state:get", "onb:tryMusic"]);
   });
 
   it("checkNotifAccess: ưu tiên onb; chưa có onb thì dùng notif:access sẵn có", async () => {
@@ -172,5 +173,27 @@ describe("onbApi: gọi kênh onb:* qua transport giả", () => {
     expect(await t.raw("settings:set", { a: 1 })).toEqual(["settings:set", { a: 1 }]);
     await expect(t.call("nope", "x")).rejects.toBeInstanceOf(OnbUnavailableError);
     await expect(windowTransport({}).raw("x")).rejects.toBeInstanceOf(OnbUnavailableError);
+  });
+});
+
+describe("Thử ngay: island có thật sự hiện mục thử? (hồ sơ Họp/Game/Vắng mặt có thể ẩn)", () => {
+  const raw = (st: unknown): Pick<OnbTransport, "raw"> => ({ raw: async () => { if (st instanceof Error) throw st; return st; } });
+  it("không bị ẩn → {} (đã hiện)", async () => {
+    expect(await checkTryVisible(raw({ arb: { hidden: [] } }), "try:music", 0)).toEqual({});
+    expect(await checkTryVisible(raw({ arb: { hidden: [{ key: "try:meeting", shown: false }] } }), "try:music", 0)).toEqual({});
+    expect(await checkTryVisible(raw({ arb: { hidden: [{ key: "try:music", shown: true }] } }), "try:music", 0)).toEqual({});
+  });
+  it("bị hồ sơ ẩn → hiện tên hồ sơ (không nói 'đã gửi' khi chẳng thấy gì)", async () => {
+    const st = { arb: { hidden: [{ key: "try:notification", shown: false }] }, data: { profile: { primary: { name: "Vắng mặt" } } } };
+    expect(await checkTryVisible(raw(st), "try:notification", 0)).toEqual({ hiddenBy: "Vắng mặt" });
+    expect(await checkTryVisible(raw({ arb: { hidden: [{ key: "try:notification", shown: false }] } }), "try:notification", 0)).toEqual({ hiddenBy: "?" });
+  });
+  it("không đọc được trạng thái → coi như hiện (không báo oan)", async () => {
+    expect(await checkTryVisible(raw(new Error("x")), "try:music", 0)).toEqual({});
+    expect(await checkTryVisible(raw(undefined), "try:music", 0)).toEqual({});
+  });
+  it("tryNotification/tryMeeting/tryMusic trả kết quả đó", async () => {
+    const t = fake(["onb"], { "onb:tryMusic": { ok: true }, "state:get": { arb: { hidden: [{ key: "try:music", shown: false }] }, data: { profile: { primary: { name: "Game" } } } } });
+    expect(await createOnbApi(t.t, { settleMs: 0 }).tryMusic()).toEqual({ hiddenBy: "Game" });
   });
 });

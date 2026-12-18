@@ -6,7 +6,7 @@
 //
 //   npm run build && node tests/onboarding/manual/onboarding-timing.mjs [--lang vi|en] [--path min|full|both] [--shots <thư-mục>]
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { launchApp, sleep } from "../../../scripts/e2e/lib/app.mjs";
 
 const argv = process.argv.slice(2);
@@ -27,13 +27,17 @@ async function waitUntil(c, expr, ms = 15000, what = expr) {
 const click = (c, sel, nth = 0) => c.eval(`(() => { const e = document.querySelectorAll(${JSON.stringify(sel)})[${nth}]; if (!e) return false; e.click(); return true; })()`);
 const clickText = (c, sel, re) => c.eval(`(() => { const e = [...document.querySelectorAll(${JSON.stringify(sel)})].find((b) => new RegExp(${JSON.stringify(re)}, "i").test(b.textContent || "")); if (!e) return false; e.click(); return true; })()`);
 const step = (c) => c.eval("Number(document.querySelector('.ob-stepitem.is-cur .ob-stepnum')?.textContent)");
+const shotStep = async (c, name) => { if (SHOTS) await c.screenshot(join(resolve(SHOTS), `${LANG}-${name}.png`)).catch(() => {}); };
 const next = async (c, to) => { await click(c, ".ob-nav-end button:last-child"); await waitUntil(c, `Number(document.querySelector('.ob-stepitem.is-cur .ob-stepnum')?.textContent) === ${to}`, 10000, `bước ${to}`); };
 
 async function run(pathName) {
   const app = await launchApp({
-    language: LANG, prefix: "ai-onb-",
+    // Tên thư mục tạm có "agent-island" để lệnh hook mang dấu nhận diện như đường dẫn thật (~/.agent-island/hook.js).
+    language: LANG, prefix: "ai-agent-island-onb-",
     // Cấu hình ban đầu: CHƯA làm quen (onboarded:false) nên app tự mở onboarding.
     config: (L, port) => ({ port, onboarded: false, language: "vi", languageAuto: false, motion: "reduced", autostart: false, modules: { notifications: false } }),
+    // Môi trường cô lập rút gọn PATH: thêm thư mục của Node đang chạy script này để hook (lệnh `node`) chạy được như trên máy người dùng.
+    extraEnv: { PATH: `${dirname(process.execPath)};${join(process.env.SystemRoot || "C:\\Windows", "System32")};${process.env.SystemRoot || "C:\\Windows"}` },
     log: () => {},
   });
   const t = {};
@@ -50,10 +54,14 @@ async function run(pathName) {
     const island = await app.waitPage(/index\.html/, 10000, "island");
     const islandText = () => island.eval("document.body.innerText || ''");
     const T = Date.now();
-    const lap = (k) => { t[k] = Date.now() - T; };
+    let prev = T;
+    const lap = (k) => { const n = Date.now(); t[k] = n - prev; prev = n; };
 
     // Bước 1
     ok(`[${pathName}] bước 1 hiện`, (await step(s)) === 1);
+    const sys = await s.eval("JSON.stringify(navigator.languages)");
+    const h1 = await s.eval("document.querySelector('.ob-h1')?.textContent || ''");
+    ok(`[${pathName}] ngôn ngữ lần đầu đoán theo hệ thống ${sys}`, (/vi/i.test(sys.split(",")[0] ?? "") ? /Chào/.test(h1) : /Welcome/.test(h1)), h1);
     if (pathName === "full") {
       // Đổi ngôn ngữ sang en rồi về lại (chọn có chủ đích), kiểm ghi cấu hình.
       await clickText(s, ".ob-choice", "English");
@@ -62,11 +70,13 @@ async function run(pathName) {
       await clickText(s, ".ob-choice", "Tiếng Việt");
       await waitUntil(s, "document.querySelector('.ob-h1')?.textContent?.includes('Chào')", 8000, "chữ về tiếng Việt");
     }
+    await shotStep(s, `${pathName}-step1`);
     await next(s, 2); lap("bước 1→2");
 
     // Bước 2
     if (pathName === "full") { await click(s, ".ob-preset", 0); await click(s, ".ob-preset", 1); } else await click(s, ".ob-preset", 0);
     await waitUntil(s, "document.querySelectorAll('.ob-preset.is-on').length >= 1", 4000);
+    await shotStep(s, `${pathName}-step2`);
     await next(s, 3); lap("bước 2→3 (áp preset)");
 
     // Bước 3
@@ -77,14 +87,21 @@ async function run(pathName) {
       const before = await islandText();
       const tTry = Date.now();
       await click(s, ".ob-card .ob-try button", 0);
+      if (process.env.ONB_DEBUG) for (let i = 0; i < 8; i++) { await sleep(250); console.log("  island:", JSON.stringify((await islandText()).slice(0, 80)), JSON.stringify(await s.eval("document.querySelector('.ob-card .ob-try')?.innerText")), JSON.stringify(await island.eval("document.visibilityState"))); }
       try { await waitUntil(island, "/mẫu|sample/i.test(document.body.innerText || '')", 6000, "thông báo thử hiện trên island"); t["Thử ngay thông báo → hiện trên island (ms)"] = Date.now() - tTry; ok(`[${pathName}] "Thử ngay" thông báo hiện thật trên island`, true, `${t["Thử ngay thông báo → hiện trên island (ms)"]} ms`); }
       catch { ok(`[${pathName}] "Thử ngay" thông báo hiện thật trên island`, false, "không thấy chữ mẫu trên island: " + (await islandText()).slice(0, 120)); }
       if (SHOTS) { await island.screenshot(join(resolve(SHOTS), `${LANG}-${pathName}-island-try.png`)).catch(() => {}); }
-      // cài hook Claude Code + Codex
+      // cài hook Claude Code, rồi "Thử ngay" cho hook (chạy hook thật với phiên giả)
       await clickText(s, ".ob-card button", "Cài hook|Install hook");
       await waitUntil(s, "/Đã cài hook|Hook installed|installed/i.test(document.body.innerText)", 10000, "đã cài hook Claude");
-      lap("bước 3 (bật thông báo + thử + cài hook Claude)");
+      const tHook = Date.now();
+      await s.eval(`(() => { const card = [...document.querySelectorAll('.ob-card')].find((c) => /Claude Code/.test(c.querySelector('h3')?.textContent || '')); card?.querySelector('.ob-try button')?.click(); })()`);
+      try { await waitUntil(island, "window.island.invoke('state:get').then((st) => /agent-island-test|claude-test/i.test(JSON.stringify(st)))", 12000, "phiên thử Claude có trong trạng thái island"); ok(`[${pathName}] "Thử ngay" hook Claude Code: phiên giả hiện thật trên island`, true, `${Date.now() - tHook} ms`); }
+      catch { ok(`[${pathName}] "Thử ngay" hook Claude Code: phiên giả hiện thật trên island`, false, (await islandText()).slice(0, 160)); }
+      if (SHOTS) await island.screenshot(join(resolve(SHOTS), `${LANG}-${pathName}-island-claude.png`)).catch(() => {});
+      lap("  trong đó: bật thông báo + Thử ngay + cài hook Claude");
     }
+    await shotStep(s, `${pathName}-step3`);
     await next(s, 4); lap("bước 3→4");
 
     // Bước 4
@@ -92,16 +109,24 @@ async function run(pathName) {
       await clickText(s, ".ob-choice", "Nhanh|Fast"); await sleep(150);
       await clickText(s, ".ob-choice", "Tối|Dark"); await sleep(150);
     }
+    await shotStep(s, `${pathName}-step4`);
     await next(s, 5); lap("bước 4→5");
 
     // Bước 5
     if (pathName === "full") {
-      for (const n of [0, 1, 2]) { await click(s, ".ob-trygrid .ob-try button", n); await sleep(250); }
+      for (const [n, re, name] of [[0, "(^|\\n)\\d+:\\d\\d", "họp giả"], [1, "mẫu|sample", "tin nhắn giả"], [2, "bài hát|song", "bài nhạc giả"]]) {
+        await click(s, ".ob-trygrid .ob-try button", n);
+        try { await waitUntil(island, `/${re}/i.test(document.body.innerText || '')`, 6000, name); ok(`[${pathName}] thử ${name} hiện trên island`, true); }
+        catch { ok(`[${pathName}] thử ${name} hiện trên island`, false, (await islandText()).slice(0, 160)); }
+        if (SHOTS) await island.screenshot(join(resolve(SHOTS), `${LANG}-${pathName}-island-try${n}.png`)).catch(() => {});
+        await sleep(300);
+      }
       await waitUntil(s, "/3 trên 3|3 of 3|Xong!|All done/i.test(document.body.innerText)", 8000, "đã thử đủ 3").catch(() => {});
     }
+    await shotStep(s, `${pathName}-step5`);
     await click(s, ".ob-nav-end button:last-child");
     await waitUntil(s, "!document.querySelector('.ob')", 10000, "onboarding đóng"); lap("bước 5→xong");
-    t["TỔNG thời gian máy (ms)"] = Date.now() - T;
+    t["TỔNG thời gian máy từ bước 1 (ms)"] = Date.now() - T;
 
     // Kết quả thật
     const cfg = JSON.parse(readFileSync(join(app.home, "config.json"), "utf8"));
