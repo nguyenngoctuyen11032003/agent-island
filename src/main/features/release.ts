@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { join } from "node:path";
 import { app, dialog, Notification, shell } from "electron";
+import { langFromLocales } from "../../core/lang";
 import { UPDATE_HEALTHY_AFTER_MS } from "../../core/m10-types";
 import { resolveUpdateConfig } from "../../core/update-config";
 import { UPDATE_DIALOG_TEXT } from "../../core/update-messages";
@@ -41,7 +42,9 @@ function updateConfig() {
   });
 }
 
-const vi = () => !app.getLocale().toLowerCase().startsWith("en");
+// Ngôn ngữ đã resolve của app (cài đặt người dùng hoặc theo Windows); trước khi register() chạy thì theo locale Windows.
+let viNow = (): boolean => langFromLocales([app.getLocale()]) === "vi";
+const vi = () => viNow();
 const pick = (t: { vi: string; en: string }) => (vi() ? t.vi : t.en);
 
 function friendlyCrashNotice(logFile: string) {
@@ -81,6 +84,7 @@ async function offerRollback(d: Extract<BootDecision, { action: "offer-rollback"
 }
 
 export function register(ctx: FeatureContext): void {
+  viNow = () => ctx.settings().language === "vi";
   const lg = releaseLog();
   installProcessHandlers(process, lg, friendlyCrashNotice);
   // Ghi lại mọi lần renderer/tiến trình con dừng bất thường (index.ts vẫn tự tải lại cửa sổ).

@@ -31,3 +31,17 @@ describe("i18n gộp", () => {
     expect(t("en", "khongCo" as never)).toBe("khongCo");
   });
 });
+
+import onb from "../../src/renderer/onboarding/i18n";
+import { TRAY_TEXT } from "../../src/core/tray-text";
+
+describe("bảng i18n ngoài renderer chung", () => {
+  it("onboarding: vi và en cùng khóa, không rỗng", () => {
+    expect(Object.keys(onb.en).sort()).toEqual(Object.keys(onb.vi).sort());
+    for (const v of [...Object.values(onb.vi), ...Object.values(onb.en)]) expect(String(v).trim()).not.toBe("");
+  });
+  it("tray: vi và en cùng khóa, không rỗng", () => {
+    expect(Object.keys(TRAY_TEXT.en).sort()).toEqual(Object.keys(TRAY_TEXT.vi).sort());
+    for (const v of [...Object.values(TRAY_TEXT.vi), ...Object.values(TRAY_TEXT.en)]) expect(v.trim()).not.toBe("");
+  });
+});

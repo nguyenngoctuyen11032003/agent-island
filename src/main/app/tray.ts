@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { saveSettings } from "../settings";
 import { safeSend } from "../integrate";
 import { rosterTooltip } from "../../core/agent-roster";
+import { TRAY_TEXT, trayTip } from "../../core/tray-text";
 import { ctx, dnd, modOn, store } from "./context";
 import { agentRoster, pushState } from "./snapshot";
 import { openAssistant, openLive, openSettings } from "./windows";
@@ -31,13 +32,17 @@ export function createTrayIcon() {
   return img;
 }
 
+let menuKey = "";
 export function refreshTray() {
   if (!ctx.tray) return;
   const live = store.all().filter((s) => s.state !== "ended");
   const waiting = live.filter((s) => s.state === "waiting").length;
   // Đếm theo đơn vị (agent chính + subagent) và "cần bạn" theo lý do; khi module Agents tắt thì dùng cách đếm phiên cũ.
-  const tip = modOn("agents") ? rosterTooltip(agentRoster(), dnd()) : "";
-  ctx.tray.setToolTip(tip || `Agent Island — ${live.length} agent${waiting ? `, ${waiting} đang chờ bạn` : ""}${dnd() ? " (không làm phiền)" : ""}`);
+  const tip = modOn("agents") ? rosterTooltip(agentRoster(), dnd(), ctx.settings.language) : "";
+  ctx.tray.setToolTip(tip || trayTip(ctx.settings.language, live.length, waiting, dnd()));
+  // Menu dựng sẵn theo ngôn ngữ + trạng thái không làm phiền: chỉ dựng lại khi một trong hai đổi.
+  const key = `${ctx.settings.language}|${dnd()}`;
+  if (key !== menuKey) { menuKey = key; ctx.tray.setContextMenu(buildMenu()); }
 }
 
 export function snooze(minutes: number) {
@@ -47,15 +52,17 @@ export function snooze(minutes: number) {
 }
 
 export function buildMenu(): Menu {
+  const t = TRAY_TEXT[ctx.settings.language === "en" ? "en" : "vi"];
+  menuKey = `${ctx.settings.language}|${dnd()}`;
   return Menu.buildFromTemplate([
-    { label: "Bung / thu island", click: () => safeSend(ctx.island, "toggle") },
-    { label: "Trò chuyện với trợ lý…", click: openAssistant },
-    { label: "Nói chuyện trực tiếp với AI", click: openLive },
-    { label: "Cài đặt…", click: () => openSettings() },
+    { label: t.toggle, click: () => safeSend(ctx.island, "toggle") },
+    { label: t.assistant, click: openAssistant },
+    { label: t.live, click: openLive },
+    { label: t.settings, click: () => openSettings() },
     { type: "separator" },
-    { label: dnd() ? "Bật lại thông báo" : "Tạm tắt thông báo 30 phút", click: () => snooze(dnd() ? 0 : 30) },
-    ...(dnd() ? [] : [{ label: "Tạm tắt thông báo 1 giờ", click: () => snooze(60) }]),
+    { label: dnd() ? t.resume : t.snooze30, click: () => snooze(dnd() ? 0 : 30) },
+    ...(dnd() ? [] : [{ label: t.snooze60, click: () => snooze(60) }]),
     { type: "separator" },
-    { label: "Thoát", click: () => app.quit() },
+    { label: t.quit, click: () => app.quit() },
   ]);
 }

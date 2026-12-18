@@ -4,7 +4,8 @@
  */
 
 export type MotionPref = "system" | "reduced" | "full";
-export type Lang = "vi" | "en";
+import { resolveLanguage as resolveLangCore, type Lang } from "./lang";
+export type { Lang };
 
 /** Trang chủ luôn đứng đầu và không ẩn được: island luôn mở vào đó. */
 export const HOME_TAB = "home";
@@ -52,15 +53,9 @@ export function moveTab(all: readonly string[], id: string, dir: -1 | 1): string
   return list;
 }
 
-/** Ngôn ngữ giao diện: theo Windows (tiếng Việt nếu hệ thống ưu tiên tiếng Việt, ngược lại tiếng Anh) hoặc giá trị đã chọn. */
+/** Ngôn ngữ giao diện: theo Windows (vi* → vi, còn lại — kể cả không đọc được — tiếng Anh) hoặc giá trị đã chọn. */
 export function resolveLanguage(auto: boolean, chosen: Lang, systemLangs: readonly string[]): Lang {
-  if (!auto) return chosen;
-  for (const l of systemLangs) {
-    const base = l.toLowerCase().split(/[-_]/)[0];
-    if (base === "vi") return "vi";
-    if (base === "en") return "en";
-  }
-  return systemLangs.length ? "en" : chosen;
+  return resolveLangCore(auto ? "auto" : chosen, systemLangs);
 }
 
 export function sanitizeMotion(v: unknown): MotionPref {

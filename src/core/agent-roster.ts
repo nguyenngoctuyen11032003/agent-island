@@ -310,8 +310,10 @@ export function rosterActivities(r: AgentRoster): Activity[] {
 }
 
 /** Dòng tooltip khay hệ thống (tiếng Việt, như phần còn lại của main): "Agent Island — 11 agent, 2 cần bạn". */
-export function rosterTooltip(r: AgentRoster, dnd = false): string {
+export function rosterTooltip(r: AgentRoster, dnd = false, lang: "vi" | "en" = "vi"): string {
   const n = r.active;
-  const head = n === 0 ? "Agent Island — không có agent đang chạy" : `Agent Island — ${n} agent${r.subagentsActive ? ` (${r.subagentsActive} subagent)` : ""}`;
-  return `${head}${r.attention ? `, ${r.totals.needsYou} cần bạn` : ""}${dnd ? " (không làm phiền)" : ""}`;
+  const vi = lang !== "en";
+  const sub = r.subagentsActive ? ` (${r.subagentsActive} subagent)` : "";
+  const head = n === 0 ? (vi ? "Agent Island — không có agent đang chạy" : "Agent Island — no agents running") : `Agent Island — ${n} agent${!vi && n !== 1 ? "s" : ""}${sub}`;
+  return `${head}${r.attention ? (vi ? `, ${r.totals.needsYou} cần bạn` : `, ${r.totals.needsYou} need you`) : ""}${dnd ? (vi ? " (không làm phiền)" : " (do not disturb)") : ""}`;
 }

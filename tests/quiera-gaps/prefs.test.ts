@@ -28,7 +28,7 @@ describe("ngôn ngữ và chuyển động", () => {
     expect(resolveLanguage(true, "en", ["vi-VN", "en-US"])).toBe("vi");
     expect(resolveLanguage(true, "vi", ["fr-FR", "en-US"])).toBe("en");
     expect(resolveLanguage(true, "vi", ["ja-JP"])).toBe("en");
-    expect(resolveLanguage(true, "vi", [])).toBe("vi");
+    expect(resolveLanguage(true, "vi", [])).toBe("en");
     expect(resolveLanguage(false, "vi", ["en-US"])).toBe("vi");
   });
   it("mức chuyển động", () => {

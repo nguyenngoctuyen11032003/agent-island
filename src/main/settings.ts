@@ -170,7 +170,7 @@ export const DEFAULTS: Settings = {
   openOnHover: true,
   passThrough: false,
   motion: "system",
-  languageAuto: false,
+  languageAuto: true,
   tabOrder: [],
   hiddenTabs: [],
   shelfKeep: true,
@@ -245,6 +245,8 @@ export function loadSettings(): Settings {
     migrateConfigSchema(j);
     // Một lần: bỏ các phím tắt mặc định cũ (không đụng phím người dùng tự đặt).
     migrateHotkeysReset1(j);
+    // Cấu hình cũ chưa có languageAuto: người dùng đã có ngôn ngữ tường minh -> giữ nguyên, không ép theo Windows.
+    if (typeof j.languageAuto !== "boolean") j.languageAuto = false;
     // Một lần: điền bộ mặc định mới nếu người dùng chưa từng tự đặt phím nào (không ghi đè lựa chọn của họ).
     applyHotkeyDefaults(j);
     const modules = j.modules && typeof j.modules === "object" && !Array.isArray(j.modules) ? j.modules : {};

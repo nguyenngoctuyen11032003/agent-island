@@ -3,6 +3,7 @@
  * Giao diện chỉ gửi hành động vào `reduce` rồi vẽ lại theo trạng thái; việc gọi IPC nằm ở onbApi.ts.
  * Năm bước: chào + ngôn ngữ · bạn làm gì · kết nối · vị trí và độ nhạy · thử trực tiếp.
  */
+import { langFromLocales } from "../../core/lang";
 import { PRESET_IDS, DEFAULT_UI_SETTINGS, type PresetId, type Scheme } from "../../core/m7-types";
 
 export type Lang = "vi" | "en";
@@ -64,12 +65,7 @@ export type OnbAction =
 
 /** Đoán ngôn ngữ từ danh sách ngôn ngữ của hệ thống (navigator.languages): vi* → vi, còn lại en. */
 export function guessLanguage(locales: readonly string[] | undefined): Lang {
-  for (const l of locales ?? []) {
-    const base = String(l).toLowerCase().split(/[-_]/)[0];
-    if (base === "vi") return "vi";
-    if (base === "en") return "en";
-  }
-  return "en";
+  return langFromLocales(locales);
 }
 
 /** Mức độ trễ gần nhất trong DELAY_CHOICES (giá trị cũ trong cài đặt có thể là số bất kỳ). */
