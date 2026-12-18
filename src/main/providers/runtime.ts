@@ -64,6 +64,9 @@ export interface ChatControl {
   regenerate(convId: string, opts?: unknown): unknown;
   /** Tự kiểm tra model/provider (tham số đến thẳng từ IPC). */
   setModel(convId: string, model: unknown, provider: unknown): unknown;
+  /** (h-vfast) Khởi động trước / kết thúc phiên nói trực tiếp. */
+  warmLive?(o: unknown): unknown;
+  endLive?(): unknown;
 }
 let controller: ChatControl | null = null;
 export function setChatController(c: ChatControl | null) { controller = c; }
