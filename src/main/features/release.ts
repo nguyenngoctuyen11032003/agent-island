@@ -6,7 +6,7 @@ import { UPDATE_HEALTHY_AFTER_MS } from "../../core/m10-types";
 import { resolveUpdateConfig } from "../../core/update-config";
 import { UPDATE_DIALOG_TEXT } from "../../core/update-messages";
 import type { BootDecision } from "../../core/update-rollback";
-import { autostartStatus, electronAutostart } from "../autostart";
+import { AUTOSTART_ARGS, canRegisterAutostart, autostartStatus, electronAutostart } from "../autostart";
 import { installProcessHandlers, RotatingLog } from "../crash-recovery";
 import type { FeatureContext } from "../ipc-registry";
 import { DATA_DIR } from "../paths";
@@ -170,7 +170,7 @@ export function register(ctx: FeatureContext): void {
     updateKey: ks,
     /** Có khóa phụ để xoay khi nghi lộ khóa chính. */
     updateBackupKey: !!cfg.keys.backup,
-    autostart: autostartStatus(electronAutostart(app), !!ctx.settings().autostart),
+    autostart: autostartStatus(canRegisterAutostart({ isPackaged: app.isPackaged, env: process.env, platform: process.platform }) ? electronAutostart(app, { args: [...AUTOSTART_ARGS] }) : { isEnabled: () => !!ctx.settings().autostart, setEnabled: () => {} }, !!ctx.settings().autostart),
   }));
   ctx.handle("platform:open-logs", async () => {
     const err = await shell.openPath(LOG_DIR);

@@ -16,7 +16,7 @@ import "./onboarding/onboarding.css";
 
 /** Phần dữ liệu của Cài đặt mà onboarding dùng (tương thích kiểu `Data` trong Settings.tsx). */
 interface D {
-  settings: { language: "vi" | "en"; hotkey: string; modules: Record<string, boolean>; features?: Record<string, Record<string, unknown> | undefined> };
+  settings: { language: "vi" | "en"; hotkey: string; autostart?: boolean; modules: Record<string, boolean>; features?: Record<string, Record<string, unknown> | undefined> };
   hooks: { installed: boolean; error?: string };
 }
 
@@ -27,7 +27,7 @@ function readView(d: D): OnbSettingsView {
   const nf = (s.features?.notifications ?? {}) as { mirrorWindows?: boolean };
   const raw = (s.features?.ui ?? {}) as Partial<UiSettings>;
   const ui: UiSettings = { ...DEFAULT_UI_SETTINGS, ...raw, hotzone: { ...DEFAULT_UI_SETTINGS.hotzone, ...(raw.hotzone ?? {}) } };
-  return { language: s.language, hotkey: s.hotkey ?? "", notifOn: s.modules.notifications === true && nf.mirrorWindows === true, claudeHookInstalled: d.hooks.installed, ui };
+  return { language: s.language, hotkey: s.hotkey ?? "", notifOn: s.modules.notifications === true && nf.mirrorWindows === true, claudeHookInstalled: d.hooks.installed, ui, autostart: s.autostart !== false };
 }
 
 function initFrom(view: OnbSettingsView): OnbInit {
