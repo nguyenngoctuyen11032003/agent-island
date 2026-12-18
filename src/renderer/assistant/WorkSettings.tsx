@@ -22,14 +22,14 @@ export function WorkSettings(c: SettingsCtx): ReactNode {
       {sec("work", t("sGroup"))}
       <Group title={t("sGroup")}>
         <Row title={t("sEnable")} desc={t("sEnableD")}><Toggle on={w.enabled} onChange={(v) => void save({ enabled: v })} label={t("sEnable")} /></Row>
-        <Row title={t("sLevel")} desc={t(w.level === "ask" ? "lvAskD" : w.level === "edits" ? "lvEditsD" : "lvFullD")}>
+        <Row title={t("sLevel")} desc={t(w.level === "ask" ? "lvAskD" : w.level === "edits" ? "lvEditsD" : "lvFullD")} stack>
           <Seg label={t("sLevel")} value={w.level} options={AGENT_LEVELS.map((l) => ({ id: l, label: t(levelName[l]) }))} onPick={(l) => void save({ level: l })} />
         </Row>
-        <Row title={t("sProvider")} desc={t("sProvD")}>
+        <Row title={t("sProvider")} desc={t("sProvD")} stack>
           <Seg label={t("sProvider")} value={w.provider} options={[{ id: "auto", label: t("sProvAuto") }, { id: "claude", label: t("sProvClaude") }, { id: "codex", label: t("sProvCodex") }]} onPick={(p) => void save({ provider: p })} />
         </Row>
         <Row title={t("sModel")} desc={t("sModelD")}><TextIn v={w.model} placeholder="opus" label={t("sModel")} onCommit={(v) => void save({ model: v })} /></Row>
-        <Row title={t("sEffort")}>
+        <Row title={t("sEffort")} stack>
           <Seg label={t("sEffort")} value={w.effort} options={[{ id: "", label: t("sEffortAuto") }, ...CLAUDE_EFFORT_LEVELS.map((e) => ({ id: e as string, label: e }))]} onPick={(e) => void save({ effort: e })} />
         </Row>
         <Row title={t("sMinutes")} desc={t("sLimitsD")}><Num v={w.maxMinutes} min={B.maxMinutes.min} max={B.maxMinutes.max} set={(n) => void save({ maxMinutes: n })} /></Row>

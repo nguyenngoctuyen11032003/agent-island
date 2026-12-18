@@ -63,6 +63,7 @@ const DENY_MSG = {
 /** Một yêu cầu: trả phán quyết. Không bao giờ ném lỗi (lỗi ⇒ từ chối). */
 export function askApproval(d: ApprovalDeps, r: ApprovalReq): { verdict: Promise<Verdict>; cancel(): void } {
   let cancelled = false;
+  let stopping = false;
   let permId: number | undefined;
   let release: (() => void) | undefined;
   const verdict = new Promise<Verdict>((resolve) => {
@@ -96,6 +97,7 @@ export function askApproval(d: ApprovalDeps, r: ApprovalReq): { verdict: Promise
           } catch { behavior = ""; }
           // "{}" = hết giờ/đóng/để terminal hỏi: ở chế độ làm việc KHÔNG có terminal ⇒ từ chối.
           if (behavior === "allow") finish({ behavior: "allow", ...(updatedInput ? { updatedInput } : {}), permId });
+          else if (stopping) finish({ behavior: "deny", message: DENY_MSG.stopped, permId, reason: "stopped" });
           else finish({ behavior: "deny", message: behavior === "deny" ? DENY_MSG.user : DENY_MSG.timeout, permId, reason: behavior === "deny" ? "user" : "timeout" });
           queueMicrotask(() => closeCb?.());
           return res;
@@ -109,7 +111,7 @@ export function askApproval(d: ApprovalDeps, r: ApprovalReq): { verdict: Promise
       if (!settled) {
         d.onAsk?.({ permId: view.id, tool: r.tool, input: r.input, danger: view.danger, expiresAt: Date.now() + r.timeoutMs });
         timer = d.setTimeout(() => { if (!settled) { try { d.broker.release(view.id); } catch { /* bỏ qua */ } finish({ behavior: "deny", message: DENY_MSG.timeout, permId, reason: "timeout" }); } }, r.timeoutMs);
-        release = () => { if (permId !== undefined) { try { d.broker.release(permId); } catch { /* bỏ qua */ } } finish({ behavior: "deny", message: DENY_MSG.stopped, permId, reason: "stopped" }); };
+        release = () => { stopping = true; if (permId !== undefined) { try { d.broker.release(permId); } catch { /* bỏ qua */ } } finish({ behavior: "deny", message: DENY_MSG.stopped, permId, reason: "stopped" }); };
         if (cancelled) release();
       }
     } catch {

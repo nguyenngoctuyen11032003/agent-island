@@ -1,14 +1,17 @@
 /* Chế độ làm việc của trợ lý (h-agent). Tiền tố wk-; chỉ dùng token --ai-*; chỉ animate transform/opacity. */
-.wk { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+.wk { flex: 0 1 auto; max-height: 21rem; overflow: hidden; display: flex; flex-direction: column; min-height: 0; min-width: 0; }
 .wk-head { display: flex; align-items: center; gap: var(--ai-sp-2); padding: var(--ai-sp-2) var(--ai-sp-3); flex-wrap: wrap; min-width: 0; }
 .wk-head .grow { flex: 1 1 auto; }
 .wk-title { margin: 0; font-size: calc(var(--ai-fs-title) * var(--ai-text-scale)); font-weight: var(--ai-fw-semibold); color: var(--ai-fg); }
-.wk-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: var(--ai-sp-2) var(--ai-sp-3) var(--ai-sp-3); display: flex; flex-direction: column; gap: var(--ai-sp-2); overscroll-behavior: contain; }
+.wk-body { scrollbar-width: thin; flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: var(--ai-sp-2) var(--ai-sp-3) var(--ai-sp-3); display: flex; flex-direction: column; gap: var(--ai-sp-2); overscroll-behavior: contain; }
 .wk-body:focus-visible { outline: var(--ai-focus-width) solid var(--ai-focus); outline-offset: calc(var(--ai-focus-offset) * -1); }
 .wk-intro { margin: 0; font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); line-height: var(--ai-lh-body); color: var(--ai-fg-muted); }
 .wk-mut { color: var(--ai-fg-muted); }
 .wk-hint { font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); line-height: var(--ai-lh-body); color: var(--ai-fg-muted); }
 .wk-pad { padding: 0 var(--ai-sp-3) var(--ai-sp-2); }
+
+/* Vùng nhìn của island chỉ cao khoảng 21rem (bên trên dock): khung cuộn nằm giữa đầu và chân; chế độ rộng cho thêm chỗ. */
+.aix-wide .wk { max-height: 32rem; }
 
 /* Biểu mẫu giao việc */
 .wk-form { display: flex; flex-direction: column; gap: var(--ai-sp-2); min-width: 0; }
@@ -30,7 +33,7 @@
 .wk-check-t { font-size: calc(var(--ai-fs-body) * var(--ai-text-scale)); color: var(--ai-fg); }
 .wk-warn { padding: var(--ai-sp-2) var(--ai-sp-3); border-radius: var(--ai-r-sm); background: var(--ai-warning-soft); }
 .wk-row { display: flex; align-items: center; gap: var(--ai-sp-2); flex-wrap: wrap; }
-.wk-actions { padding: var(--ai-sp-2) var(--ai-sp-3) var(--ai-sp-3); }
+.wk-actions { padding: var(--ai-sp-1) var(--ai-sp-3) var(--ai-sp-2); }
 .wk-go { gap: var(--ai-sp-2); }
 .wk-prov { display: flex; align-items: center; gap: var(--ai-sp-2); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); color: var(--ai-fg); }
 
@@ -69,7 +72,7 @@
 .wk-code { display: block; padding: var(--ai-sp-1) var(--ai-sp-2); border-radius: var(--ai-r-xs); background: var(--ai-surface-3); font-family: var(--ai-font-mono); user-select: text; overflow-wrap: anywhere; }
 .wk-sum-h { font-weight: var(--ai-fw-semibold); font-size: calc(var(--ai-fs-body) * var(--ai-text-scale)); color: var(--ai-fg); }
 .wk-sum-b { font-size: calc(var(--ai-fs-body) * var(--ai-text-scale)); line-height: var(--ai-lh-body); color: var(--ai-fg); white-space: pre-wrap; overflow-wrap: anywhere; }
-.wk-follow { display: flex; align-items: center; gap: var(--ai-sp-2); padding: var(--ai-sp-2) var(--ai-sp-3) var(--ai-sp-3); }
+.wk-follow { display: flex; align-items: center; gap: var(--ai-sp-2); padding: var(--ai-sp-1) var(--ai-sp-3); }
 .wk-follow input { flex: 1 1 auto; resize: none; }
 
 /* Cài đặt */

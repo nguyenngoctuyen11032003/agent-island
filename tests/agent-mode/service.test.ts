@@ -152,6 +152,8 @@ describe("Claude: lệnh chạy + duyệt qua island", () => {
     expect(p.killed).toBeGreaterThan(0);
     expect(r.broker.list()).toHaveLength(0);
     expect(last(r)).toMatchObject({ state: "stopped", stopReason: "user" });
+    // Thẻ quyền đang chờ ghi "đã từ chối" (không phải "hết giờ") và CLI nhận lời từ chối kiểu dừng.
+    expect(last(r).items.find((i) => i.k === "perm")).toMatchObject({ state: "denied" });
     expect(r.svc.stop()).toBe(false);
     // sau khi dừng, dòng muộn của CLI không làm đổi gì
     feedAll(p, L.delta("muộn"));

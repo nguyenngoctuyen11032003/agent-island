@@ -55,7 +55,7 @@ export function WorkView({ onBack, speak }: { onBack(): void; speak?(text: strin
   return (
     <div className="wk">
       <div className="wk-head">
-        <button type="button" className="ai-ib" onClick={onBack} aria-label={t("back")} title={t("back")}><Icon name="back" size={16} /></button>
+        <button type="button" className="ai-ib" onClick={onBack} aria-label={t("back")} title={t("back")}><Icon name="x" size={16} /></button>
         <h2 className="wk-title">{t("title")}</h2>
         {showRun && run && <StateBadge run={run} t={t} />}
         <span className="grow" />
@@ -65,7 +65,7 @@ export function WorkView({ onBack, speak }: { onBack(): void; speak?(text: strin
       </div>
 
       {showRun && run ? (
-        <RunPanel run={run} t={t} speak={speak} onNew={() => { setDismissed(run.id); setErr(null); }} />
+        <RunPanel run={run} t={t} speak={speak} onNew={() => { if (isActiveState(run.state)) void workApi.stop(); setDismissed(run.id); setErr(null); }} />
       ) : (
         <div className="wk-body">
           {failed && !status && <div className="wk-note warn" role="alert">{t("startFail_generic")}</div>}
@@ -168,10 +168,9 @@ function Meter({ run, t }: { run: AgentRunView; t: Wt }) {
 export function RunPanel({ run, t, speak, onNew }: { run: AgentRunView; t: Wt; speak?(s: string): void; onNew(): void }) {
   const [follow, setFollow] = useState("");
   const [copied, setCopied] = useState(false);
-  const end = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
-  useEffect(() => { if (stick.current) end.current?.scrollIntoView({ block: "end" }); }, [run.items.length, run.items.at(-1)?.k === "text" ? (run.items.at(-1) as { text: string }).text.length : 0]);
+  useEffect(() => { const el = body.current; if (stick.current && el) el.scrollTop = el.scrollHeight; }, [run.items.length, run.items.at(-1)?.k === "text" ? (run.items.at(-1) as { text: string }).text.length : 0]);
   const ended = isEndedState(run.state);
   return (
     <>
@@ -180,14 +179,13 @@ export function RunPanel({ run, t, speak, onNew }: { run: AgentRunView; t: Wt; s
         onScroll={() => { const el = body.current; if (el) stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40; }}>
         {run.items.map((it) => <Item key={it.id} it={it} t={t} />)}
         {run.error && <ErrorBox run={run} t={t} />}
-        {ended && run.summary && (
+        {(ended || run.state === "followup") && run.summary && (
           <div className="wk-sum" role="status">
             <div className="wk-sum-h">{t("summary")}</div>
             <div className="wk-sum-b">{run.summary}</div>
             {speak && <div className="wk-row"><button type="button" className="aix-mini" onClick={() => speak(spokenSummary(run))}>{t("speak")}</button></div>}
           </div>
         )}
-        <div ref={end} />
       </div>
       {run.state === "followup" && (
         <form className="wk-follow" onSubmit={(e) => { e.preventDefault(); if (follow.trim()) { void workApi.send(follow); setFollow(""); } }}>
@@ -197,7 +195,7 @@ export function RunPanel({ run, t, speak, onNew }: { run: AgentRunView; t: Wt; s
         </form>
       )}
       {run.state === "done" && run.provider === "codex" && <div className="wk-hint wk-pad">{t("codexNoFollow")}</div>}
-      {ended && (
+      {(ended || run.state === "followup") && (
         <div className="wk-row wk-actions">
           <button type="button" className="aix-mini" onClick={() => { void navigator.clipboard.writeText(logText(run)); setCopied(true); setTimeout(() => setCopied(false), 1800); }}>{copied ? t("copied") : t("copyLog")}</button>
           <button type="button" className="aix-mini pri" onClick={onNew}>{t("newTask")}</button>

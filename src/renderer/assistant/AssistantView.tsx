@@ -593,14 +593,14 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
 
   return (
     <div className={`assistant ai aix ${wide ? "aix-wide" : ""} ${drawer ? "drawer-open" : ""} ${morph ? "morph" : ""}`}>
-      <div className="ai-head aix-head">
+      {!work && <div className="ai-head aix-head">
         <button ref={histBtn} type="button" className="ai-ib" onClick={() => { setPicker(false); setDrawer(true); void refresh(); }} title={t("assistant.history")} aria-label={t("assistant.history")} aria-expanded={drawer}><Icon name="history" size={16} /></button>
         {!live && <ModelPicker choice={choice} onChoose={choose} effort={prefs.effort} onEffort={(e) => updatePrefs((p) => ({ ...p, effort: e }))} prov={{ ...prov, recheck }} prefs={prefs} updatePrefs={updatePrefs} open={picker} setOpen={setPicker} grab={() => void window.island.invoke("island:keyboard", true)} />}
         {live && <span className="grow" />}
-        {workOk && !live && <button type="button" className={`ai-ib ${work ? "on" : ""}`} onClick={() => setWork((v) => !v)} title={tw("open")} aria-label={tw("open")} aria-pressed={work}><Icon name="tools" size={15} /></button>}
+        {workOk && !live && <button type="button" className="ai-ib" onClick={() => setWork(true)} title={tw("open")} aria-label={tw("open")}><Icon name="tools" size={15} /></button>}
         <button type="button" className="ai-ib" onClick={toggleWide} title={t(wide ? "assistant.shrink" : "assistant.expand")} aria-label={t(wide ? "assistant.shrink" : "assistant.expand")} aria-pressed={wide}><Icon name={wide ? "shrink" : "expand"} size={15} /></button>
         <button type="button" className="ai-ib" onClick={newChat} title={t("assistant.newChat")} aria-label={t("assistant.newChat")}><Icon name="compose" size={16} /></button>
-      </div>
+      </div>}
 
       {!online && <div className="banner warn aix-banner" role="status">{t("assistant.offline")}</div>}
       {legacyBanner && <div className="banner warn aix-banner">{legacyBanner}</div>}
