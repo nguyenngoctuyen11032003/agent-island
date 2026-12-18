@@ -349,7 +349,8 @@ describe("thu hồi và riêng tư", () => {
       expect(logs, `log chứa ${bad}`).not.toContain(bad);
     }
     expect(r.logs.length).toBeGreaterThan(0);
-    expect(readdirSync(r.dir).sort()).toEqual(["calendar-accounts-cache.json", "calendar-accounts.json"]);
+    // M11: safe-fs thêm calendar-accounts.json.bak (cũng mã hóa; kiểm "không có bản rõ" ở trên đã quét cả .bak)
+    expect(readdirSync(r.dir).filter((n) => !n.endsWith(".bak")).sort()).toEqual(["calendar-accounts-cache.json", "calendar-accounts.json"]);
     expect(JSON.parse(readFileSync(join(r.dir, "calendar-accounts.json"), "utf8")).accounts[id]).toBeDefined();
   });
 });

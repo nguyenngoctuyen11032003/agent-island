@@ -1,6 +1,5 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
-import { dirname } from "node:path";
+import { readJsonSafe, writeJsonAtomic } from "./safe-fs";
 import type { IslandAction } from "../core/actions";
 import type { ProviderId } from "../core/provider-types";
 
@@ -37,22 +36,18 @@ export class ChatStore {
 
   private load() {
     if (!this.file) return;
-    try {
-      const arr = JSON.parse(readFileSync(this.file, "utf8")) as Conversation[];
-      for (const c of arr) if (c && typeof c.id === "string" && Array.isArray(c.messages)) this.convs.set(c.id, migrate(c));
-    } catch { /* chưa có hoặc hỏng: bắt đầu trống, không làm sập app */ }
+    // M11: file hỏng/cụt → tự khôi phục từ chat.json.bak (báo qua safe-fs); chưa có file → bắt đầu trống; không bao giờ làm sập app.
+    const arr = readJsonSafe<Conversation[]>(this.file, { label: "chat", shape: (v) => (Array.isArray(v) ? (v as Conversation[]) : undefined) }).value;
+    if (!arr) return;
+    try { for (const c of arr) if (c && typeof c.id === "string" && Array.isArray(c.messages)) this.convs.set(c.id, migrate(c)); } catch { /* phần tử lạ: giữ những gì đã nạp */ }
   }
 
   /** Ghi tạm rồi đổi tên: tắt máy giữa chừng không làm hỏng file cũ. */
   flush() {
     clearTimeout(this.timer);
     if (!this.file) return;
-    try {
-      mkdirSync(dirname(this.file), { recursive: true });
-      const tmp = `${this.file}.tmp`;
-      writeFileSync(tmp, JSON.stringify([...this.convs.values()]));
-      renameSync(tmp, this.file);
-    } catch { /* đĩa lỗi: bỏ qua */ }
+    // Ghi hay (mỗi ~400 ms khi đang stream): chỉ xoay .bak tối đa 1 lần/2 phút.
+    try { writeJsonAtomic(this.file, [...this.convs.values()], { backup: { minIntervalMs: 120_000 } }); } catch { /* đĩa lỗi: bỏ qua */ }
   }
 
   private dirty() { clearTimeout(this.timer); this.timer = setTimeout(() => this.flush(), this.writeDelayMs); }
