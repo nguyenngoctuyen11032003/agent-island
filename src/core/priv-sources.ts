@@ -7,7 +7,7 @@
 import type { ConnSettingsSnapshot } from "./priv-connections";
 
 export const DATA_SOURCE_IDS = [
-  "notif", "inbox", "calendar", "clip", "tasks", "notes", "focus", "shelf", "lyrics", "agents", "assistant", "phone", "la", "launcher", "profiles", "otp",
+  "notif", "inbox", "calendar", "clip", "tasks", "notes", "focus", "shelf", "lyrics", "agents", "assistant", "phone", "la", "launcher", "profiles", "smart", "otp",
 ] as const;
 export type DataSourceId = (typeof DATA_SOURCE_IDS)[number];
 
@@ -43,7 +43,7 @@ export function describeSources(snap: ConnSettingsSnapshot): DataSourceView[] {
   const m = rec(snap?.modules), f = rec(snap?.features);
   const mod = (id: string, d: boolean): boolean => (typeof m[id] === "boolean" ? (m[id] as boolean) : d);
   const inbox = rec(f.inbox), cal = rec(f.calendar), clip = rec(f.clip), tasks = rec(f.tasks), notes = rec(f.notes), focus = rec(f.focus), shelf = rec(f.shelf);
-  const media = rec(f.media), agents = rec(f.agents), phone = rec(f.pairing), la = rec(f.la), lnc = rec(f.lnc), prof = rec(f.profiles), priv = rec(f.priv);
+  const media = rec(f.media), agents = rec(f.agents), phone = rec(f.pairing), la = rec(f.la), lnc = rec(f.lnc), prof = rec(f.profiles), priv = rec(f.priv), smart = rec(f.smart);
   const dlog = rec(agents.decisionLog);
   const persistInbox = flag(inbox.persist, false), persistClip = flag(clip.persist, false);
   const shelfCopy = shelf.mode === "copy";
@@ -66,6 +66,7 @@ export function describeSources(snap: ConnSettingsSnapshot): DataSourceView[] {
     { id: "la", enabled: flag(la.enabled, false) && mod("liveactivity", true), defaultOn: false, keep: { kind: "until-delete" }, settingsPage: "live" },
     { id: "launcher", enabled: flag(lnc.enabled, true), defaultOn: true, variant: flag(lnc.frecency, true) ? "history" : "nohistory", keep: flag(lnc.frecency, true) ? { kind: "until-delete" } : { kind: "none" }, settingsPage: "tools" },
     { id: "profiles", enabled: flag(prof.enabled, true), defaultOn: true, keep: { kind: "session" }, settingsPage: "profiles" },
+    { id: "smart", enabled: flag(smart.enabled, true), defaultOn: true, keep: { kind: "session" }, settingsPage: "smart" },
     { id: "otp", enabled: true, defaultOn: true, keep: { kind: "minutes", n: num(priv.otpTtlMin, 5) }, settingsPage: "privacy" },
   ];
 }

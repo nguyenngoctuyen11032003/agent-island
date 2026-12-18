@@ -140,43 +140,46 @@
   --ai-z-toast: 90;
 }
 
-/* Trang Cài đặt/Launcher có thể sáng. Island mặc định tối (resolveScheme theo surface); mọi màu island đi qua token nên đổi scheme là đổi được island. */
+/* Trang Cài đặt/Launcher có thể sáng. Island mặc định tối (resolveScheme theo surface); mọi màu island đi qua token nên đổi scheme là đổi được island.
+   Bảng sáng kiểu ChatGPT: nền trắng thuần, thanh bên/khối phụ xám rất nhạt trung tính (không ngả xanh), hàng chọn/rê xám nhạt,
+   chữ chính gần đen, chữ phụ xám trung tính, viền mảnh trung tính, bóng rất nhẹ. Accent và màu ngữ nghĩa giữ nguyên.
+   Tương phản (tests/a11y/contrast.test.ts): chữ ≥ 4,5:1 trên bg/surface-1..3 (fg-muted/faint cả trên surface-hover); viền ô nhập và vòng focus ≥ 3:1. */
 [data-scheme="light"] {
   color-scheme: light;
-  --ai-bg: #f5f5f7;
+  --ai-bg: #ffffff;
   --ai-surface-1: #ffffff;
-  --ai-surface-2: #f0f0f3;
-  --ai-surface-3: #e4e4e9;
-  --ai-surface-hover: #d9d9df;
+  --ai-surface-2: #f7f7f7;
+  --ai-surface-3: #ececec;
+  --ai-surface-hover: #e3e3e3;
   --ai-overlay: rgba(0, 0, 0, 0.35);
-  --ai-line: #dcdce2;
-  --ai-line-strong: #b9b9c2;
-  --ai-field-line: #767682;
-  --ai-fg: #16161a;
-  --ai-fg-muted: #4a4a55;
-  --ai-fg-faint: #5a5a65;
+  --ai-line: #e5e5e5;
+  --ai-line-strong: #cbcbcb;
+  --ai-field-line: #858585;
+  --ai-fg: #0d0d0d;
+  --ai-fg-muted: #565656;
+  --ai-fg-faint: #636363;
   --ai-fg-on-accent: #ffffff;
   --ai-accent: #085cb8;
   --ai-accent-hover: #0852a5;
-  --ai-accent-soft: rgba(8, 92, 184, 0.12);
+  --ai-accent-soft: rgba(8, 92, 184, 0.1);
   --ai-info: #0a64c8;
   --ai-success: #12703a;
-  --ai-success-soft: rgba(18, 112, 58, 0.12);
+  --ai-success-soft: rgba(18, 112, 58, 0.1);
   --ai-warning: #8a5300;
-  --ai-warning-soft: rgba(138, 83, 0, 0.12);
+  --ai-warning-soft: rgba(138, 83, 0, 0.1);
   --ai-danger: #b3261e;
-  --ai-danger-soft: rgba(179, 38, 30, 0.1);
+  --ai-danger-soft: rgba(179, 38, 30, 0.08);
   --ai-stale: #756600;
   --ai-allow: #12703a;
   --ai-allow-hover: #0e5a2e;
   --ai-deny: #b3261e;
   --ai-deny-hover: #8f1e18;
   --ai-focus: #0a64c8;
-  --ai-surface-sunken: #e9e9ee;
-  --ai-info-surface: #e4eefb;
+  --ai-surface-sunken: #f3f3f3;
+  --ai-info-surface: #e8f0fb;
   --ai-danger-surface: #fdeceb;
   --ai-danger-strong: #b3261e;
-  --ai-fg-soft: #34343d;
+  --ai-fg-soft: #2f2f2f;
   --ai-accent-fg: #0a4a96;
   --ai-accent-2: #4651c4;
   --ai-success-fg: #0d5a2e;
@@ -188,9 +191,9 @@
   --ai-hue-lilac: #6b46c1;
   --ai-hue-pink: #b81d85;
   --ai-wash: #000000;
-  --ai-shadow-1: 0 1px 2px rgba(0, 0, 0, 0.12);
-  --ai-shadow-2: 0 6px 20px rgba(0, 0, 0, 0.16);
-  --ai-shadow-3: 0 14px 40px rgba(0, 0, 0, 0.2);
+  --ai-shadow-1: 0 1px 2px rgba(0, 0, 0, 0.06);
+  --ai-shadow-2: 0 4px 16px rgba(0, 0, 0, 0.08);
+  --ai-shadow-3: 0 12px 32px rgba(0, 0, 0, 0.12);
 }
 
 /* Giảm chuyển động: theo hệ thống HOẶC cài đặt riêng (html[data-motion="reduced"]). Thay lò xo bằng fade ngắn 120 ms.

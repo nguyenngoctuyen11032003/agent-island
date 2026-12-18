@@ -1,0 +1,45 @@
+/* Trang Cài đặt › Trợ lý AI (ux-set-assist). Lớp tiền tố .asx-; màu/khoảng cách/bo góc chỉ qua var(--ai-*) và var(--st-*) của settings.css. */
+
+/* Tiêu đề phụ trong một Group (Nghe · Nói · Nâng cao): cùng lề với hàng, ngăn bằng đường kẻ như các hàng. */
+.asx-sub { margin: 0; padding: var(--ai-sp-3) var(--ai-sp-4) var(--ai-sp-2); font-size: var(--st-fs-cap); font-weight: var(--ai-fw-semibold); letter-spacing: .04em; color: var(--ai-fg-muted); border-bottom: 1px solid var(--st-line); background: color-mix(in srgb, var(--ai-fg) 3%, transparent); }
+.asx-sub:not(:first-child) { border-top: 1px solid var(--st-line); }
+.srow + .asx-sub { border-top: 0; }
+
+/* Hàng Nhà cung cấp: mỗi nhà cung cấp một thẻ (tên + trạng thái / đường dẫn / ghi chú), xếp dọc, giãn đều bằng gap token. */
+.asx-box { display: flex; flex-direction: column; gap: var(--ai-sp-3); }
+.asx-box .asx-safe-list { gap: var(--ai-sp-4); }
+.asx-box .asx-prov { display: flex; flex-direction: column; align-items: stretch; gap: var(--ai-sp-3); margin: 0; padding: 0; list-style: none; }
+.asx-prov-i { display: flex; flex-direction: column; gap: var(--ai-sp-2); padding: var(--ai-sp-3); border-radius: var(--ai-r-md); background: var(--ai-surface-2); }
+.asx-prov-h { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ai-sp-2); min-width: 0; font-size: var(--st-fs-sm); }
+.asx-prov-h b { font-size: var(--st-fs); font-weight: var(--ai-fw-semibold); }
+.asx-prov-h .sd { margin: 0; }
+.asx-chip { display: inline-block; padding: 0 var(--ai-sp-2); border-radius: var(--ai-r-pill); font-size: var(--st-fs-cap); font-weight: var(--ai-fw-semibold); color: var(--ai-fg); background: var(--ai-surface-3); }
+.asx-prov-f { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ai-sp-2); }
+.asx-prov-f > input { flex: 1 1 14em; min-width: 0; width: auto; }
+.asx-prov-n { margin: 0; overflow-wrap: anywhere; }
+.asx-prov-n.err { color: var(--ai-danger); }
+.asx-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ai-sp-2); }
+
+/* Nút trong hàng xếp dọc (.sfull) không có kiểu của .sc: dùng cùng kiểu với nút ở hàng thường. */
+.asx-box button:not(.tg), .asx-foot button { height: var(--st-ctl-h); padding: 0 var(--ai-sp-4); border-radius: var(--ai-r-pill); border: 1px solid var(--rim); background: var(--fill); box-shadow: inset 0 1px 0 var(--hi); color: inherit; font: inherit; font-size: var(--st-fs-sm); font-weight: var(--ai-fw-medium); white-space: nowrap; cursor: pointer; }
+.asx-box button:not(.tg):hover:not(:disabled), .asx-foot button:hover:not(:disabled) { background: var(--st-tint-2); }
+.asx-box button:disabled, .asx-foot button:disabled { opacity: .5; cursor: default; }
+
+/* Khối "Quyền hạn thực sự của CLI": tên + nhãn cùng một dòng (không giãn hết bề ngang), ghi chú cách đều bằng gap. */
+.asx-safe-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ai-sp-2); }
+
+/* Ghim model: dãy chip nhỏ, rút gọn khi hẹp. */
+.asx-pins { display: flex; flex-wrap: wrap; gap: var(--ai-sp-2); justify-content: flex-end; }
+.asx-pins button { display: inline-flex; align-items: center; gap: var(--ai-sp-1); font-size: var(--st-fs-cap); }
+
+/* Hàng phím tắt: chuỗi phím chỉ đọc. */
+.asx-keys { display: flex; flex-wrap: wrap; gap: var(--ai-sp-2) var(--ai-sp-4); margin: var(--ai-sp-1) 0 0; padding: 0; list-style: none; }
+.asx-keys li { display: inline-flex; align-items: center; gap: var(--ai-sp-2); font-size: var(--st-fs-sm); color: var(--ai-fg-muted); }
+.asx-keys kbd { font: inherit; font-size: var(--st-fs-cap); padding: 0 var(--ai-sp-2); border-radius: var(--ai-r-xs); background: var(--ai-surface-3); color: var(--ai-fg); }
+
+@media (forced-colors: active) {
+  .asx-chip, .asx-keys kbd, .asx-prov-i { border: 1px solid CanvasText; }
+}
+
+/* Chữ rất lớn (≥150%): hàng xếp dọc nên ô chọn mic dùng hết bề ngang, tên thiết bị không bị cắt (settings.css giới hạn 260 px ở bố cục thường). */
+html[data-text-big] .srow .sc select.asx-mic { max-width: 100%; }

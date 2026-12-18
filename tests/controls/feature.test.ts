@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { allowMedia, register, settingsUri } from "../../src/main/features/controls";
+import { allowMedia, register, settingsUri, startCapture } from "../../src/main/features/controls";
+import type { CaptureGuard } from "../../src/main/modules/controls-win/capture-guard";
 import type { FeatureContext } from "../../src/main/ipc-registry";
 import { mainModule } from "../../src/main/modules/controls";
 import { loadFeatures } from "../../src/main/settings-fragments";
@@ -10,7 +11,7 @@ function ctx() {
   const handlers = new Map<string, (...a: unknown[]) => unknown>();
   const send = vi.fn();
   const settings = { features: loadFeatures(undefined), modules: { controls: true } };
-  const c = { id: "controls", settings: () => settings, host: {} as never, handle: (ch: string, fn: (...a: unknown[]) => unknown) => handlers.set(ch, fn), send, broadcast: vi.fn(), log: vi.fn() } as unknown as FeatureContext;
+  const c = { id: "controls", settings: () => settings, onSettings: () => () => {}, host: {} as never, handle: (ch: string, fn: (...a: unknown[]) => unknown) => handlers.set(ch, fn), send, broadcast: vi.fn(), log: vi.fn() } as unknown as FeatureContext;
   register(c);
   const call = (ch: string, ...a: unknown[]) => handlers.get(ch)!({} as never, ...a);
   return { handlers, send, call, settings };
@@ -21,7 +22,7 @@ afterEach(() => { void mainModule?.stop(); });
 describe("feature controls (IPC)", () => {
   it("chỉ đăng ký kênh trong tiền tố controls:/mirror:", () => {
     const { handlers } = ctx();
-    expect([...handlers.keys()].sort()).toEqual(["controls:cmd", "controls:config", "controls:open-settings", "controls:state", "controls:watch"]);
+    expect([...handlers.keys()].sort()).toEqual(["controls:capture", "controls:cmd", "controls:config", "controls:open-settings", "controls:state", "controls:watch"]);
   });
 
   it("module tắt → trạng thái module-off, lệnh bị từ chối", async () => {
@@ -73,5 +74,48 @@ describe("allowMedia (quyền camera/mic)", () => {
     expect(allowMedia({ permission: "media", isIsland: true, mediaTypes: undefined, controlsOn: true })).toBe(true);
     expect(allowMedia({ permission: "media", isIsland: true, mediaTypes: ["unknown"], controlsOn: false })).toBe(true);
     expect(allowMedia({ permission: "media", isIsland: true, mediaTypes: ["audio", "video"], controlsOn: false })).toBe(false);
+  });
+});
+
+describe("controls:capture", () => {
+  const guard = () => ({ begin: vi.fn(), end: vi.fn(), active: vi.fn(() => false), dispose: vi.fn() }) satisfies CaptureGuard;
+  const sender = () => ({ isDestroyed: () => false, send: vi.fn() }) as never;
+  const win = () => ({ isDestroyed: () => false, setContentProtection: vi.fn() }) as never;
+
+  it("chế độ lạ → invalid, không mở gì, không bật bảo vệ", async () => {
+    const g = guard();
+    for (const bad of [undefined, null, "video", "SHOT", 1, { mode: "shot" }, ["shot"]]) await expect(startCapture(g, sender(), bad, () => win())).resolves.toEqual({ ok: false, reason: "invalid" });
+    expect(g.begin).not.toHaveBeenCalled();
+  });
+
+  it("module tắt → module-off", async () => {
+    const g = guard();
+    await expect(startCapture(g, sender(), "shot", () => win())).resolves.toEqual({ ok: false, reason: "module-off" });
+    expect(g.begin).not.toHaveBeenCalled();
+  });
+
+  it("module bật: bật bảo vệ TRƯỚC khi mở Snipping Tool, thu gọn island khi thành công; quay giữ lâu hơn chụp", async () => {
+    const { settings } = ctx();
+    await mainModule!.start({ settings: () => settings } as never);
+    const g = guard(); const s = sender();
+    await expect(startCapture(g, s, "shot", () => win())).resolves.toEqual({ ok: true });
+    expect(g.begin).toHaveBeenCalledTimes(1);
+    expect((s as unknown as { send: { mock: { calls: unknown[][] } } }).send.mock.calls).toEqual([["collapse"]]);
+    expect(g.end).not.toHaveBeenCalled();
+    const g2 = guard();
+    await startCapture(g2, sender(), "record", () => win());
+    expect(g2.begin.mock.calls[0]![0]).toBeGreaterThan(g.begin.mock.calls[0]![0] as number);
+  });
+
+  it("mở thất bại → tắt bảo vệ ngay và không thu gọn island", async () => {
+    const { settings } = ctx();
+    process.env.AGENT_ISLAND_MOCK_CONTROLS_OPTS = JSON.stringify({ capture: { status: "ok", shot: true, record: false } });
+    await mainModule!.start({ settings: () => settings } as never);
+    delete process.env.AGENT_ISLAND_MOCK_CONTROLS_OPTS;
+    const g = guard(); const s = sender();
+    await expect(startCapture(g, s, "record", () => win())).resolves.toEqual({ ok: false, reason: "unsupported" });
+    expect(g.begin).toHaveBeenCalledTimes(1);
+    expect(g.end).toHaveBeenCalledTimes(1);
+    expect((s as unknown as { send: { mock: { calls: unknown[][] } } }).send.mock.calls).toEqual([]);
   });
 });

@@ -9,19 +9,49 @@ import { slug, type SearchEntry } from "./settings-ui-search";
 /** Trang → nhóm (Prompt 16.3). Trang lạ (tab tính năng mới) dùng `group` của chính tab, không có thì rơi vào "general". */
 export const GROUP_OF_PAGE: Readonly<Record<string, SettingsGroup>> = {
   general: "general", features: "general", backup: "general", tools: "general", live: "general",
-  appearance: "appearance",
+  appearance: "appearance", smart: "appearance",
   notify: "notifications", inbox: "notifications", peeks: "notifications",
   calendar: "calendar",
   profiles: "profiles",
   ent: "media", controls: "media",
-  assistant: "agent", voice: "agent", agents: "agent", codex: "agent",
+  assistant: "agent", agents: "agent",
   hotkeys: "hotkeys",
   privacy: "privacy",
   advanced: "advanced", health: "advanced",
   about: "about", updates: "about",
 };
 /** Thứ tự trang trong nhóm (trang không nêu đứng sau, giữ thứ tự đăng ký). */
-export const PAGE_ORDER: readonly string[] = ["general", "features", "tools", "live", "backup", "appearance", "notify", "inbox", "peeks", "calendar", "profiles", "ent", "controls", "assistant", "voice", "agents", "codex", "hotkeys", "privacy", "advanced", "health", "about", "updates"];
+export const PAGE_ORDER: readonly string[] = ["general", "features", "tools", "live", "backup", "appearance", "smart", "notify", "inbox", "peeks", "calendar", "profiles", "ent", "controls", "assistant", "agents", "hotkeys", "privacy", "advanced", "health", "about", "updates"];
+
+/**
+ * Trang cũ đã gộp vào trang khác (không còn trong thanh bên) → trang đích + mục (`sec`, xem settings-tabs/sec.tsx) để cuộn tới.
+ * Kênh `app:settings` chỉ nhận /^#[a-z]+$/ (ipc-core.ts) nên khóa phải là chữ thường không dấu. Tab đăng ký bằng id cũ (ví dụ "codex")
+ * được vẽ ở CUỐI trang đích (xem Settings.tsx) cho tới khi tệp của nó tự gộp vào trang đích và bỏ đăng ký (tab = null).
+ */
+export const PAGE_ALIAS: Readonly<Record<string, { page: string; sec?: string }>> = {
+  voice: { page: "assistant", sec: "voice" },
+  codex: { page: "agents", sec: "codex" },
+};
+/** "#voice" / "voice" → trang thật + mục; trang không biết → null. `pageIds` là id các trang đang có trong thanh bên. */
+export function resolveRoute(hash: string, pageIds: Iterable<string>): { page: string; sec?: string } | null {
+  const id = hash.startsWith("#") ? hash.slice(1) : hash;
+  const ids = new Set(pageIds);
+  if (ids.has(id)) return { page: id };
+  const a = PAGE_ALIAS[id];
+  return a && ids.has(a.page) ? { ...a } : null;
+}
+/** Trang của một tab đăng ký (id cũ đã gộp thì theo trang đích). */
+export const pageOfTab = (tabId: string): string => PAGE_ALIAS[tabId]?.page ?? tabId;
+
+/**
+ * Trang → id mục của "Đặt lại mục này" (cfg:sections, core/settings-export.ts; KHÔNG đổi id mục ở đó). Trang không có mục (Giới thiệu,
+ * Sao lưu, Cập nhật, Sức khỏe, Công cụ trực tiếp) thì không có nút. Giọng nói đã gộp vào Trợ lý nên cùng mục "assistant".
+ */
+export const SECTION_OF_PAGE: Readonly<Record<string, string>> = {
+  general: "general", features: "modules", tools: "timer", appearance: "appearance", smart: "smart",
+  notify: "notifications", inbox: "inbox", peeks: "notifications", calendar: "calendar", profiles: "profiles",
+  ent: "media", controls: "controls", assistant: "assistant", agents: "agent", hotkeys: "hotkeys", privacy: "privacy", advanced: "advanced",
+};
 
 export function groupOf(pageId: string, explicit?: SettingsGroup): SettingsGroup {
   if (explicit && (SETTINGS_GROUPS as readonly string[]).includes(explicit)) return explicit;
@@ -85,6 +115,7 @@ export const PAGE_KEYWORDS: Readonly<Record<string, string[]>> = {
   features: ["module", "tính năng", "bật tắt", "chức năng", "features", "on off"],
   backup: ["xuất", "nhập", "export", "import", "sao lưu", "backup", "đặt lại", "reset", "chuyển máy", "json"],
   appearance: ["chủ đề", "theme", "màu", "colour", "kính", "glass", "liquid glass", "hover", "rê chuột", "hoạt ảnh", "motion", "tab", "dock", "cỡ chữ", "text size", "sáng", "tối", "light", "dark", "scheme"],
+  smart: ["island thông minh", "smart island", "orb", "chụp màn hình", "screenshot", "quay màn hình", "recording", "game", "ẩn khi chụp", "trợ lý bỏ ghim"],
   notify: ["âm báo", "sound", "cpu", "ram", "cảnh báo", "alert", "tập trung", "focus", "pomodoro", "ghi chú", "notes", "thông báo", "notifications", "vip", "otp", "dnd", "không làm phiền"],
   inbox: ["hộp thư", "mail", "tin nhắn", "message", "nguồn", "source", "retention", "lưu trữ", "từ khóa"],
   peeks: ["sạc", "charging", "tai nghe", "headphones", "caps lock", "âm lượng", "volume", "xem nhanh", "peek"],
@@ -92,10 +123,8 @@ export const PAGE_KEYWORDS: Readonly<Record<string, string[]>> = {
   profiles: ["hồ sơ", "profile", "ngữ cảnh", "context", "game", "học", "làm việc"],
   ent: ["giải trí", "entertainment", "game", "trò chơi", "phim", "video", "nhạc", "lyrics", "lời bài hát", "media"],
   controls: ["wifi", "wi-fi", "bluetooth", "âm thanh", "audio", "webcam", "soi", "điều khiển nhanh", "quick controls", "mirror"],
-  assistant: ["trợ lý", "assistant", "claude", "api key", "model", "cli", "hook", "token", "allow", "deny", "duyệt"],
-  voice: ["giọng nói", "voice", "mic", "micro", "whisper", "tts", "đọc to", "speak", "nhận dạng", "gpu"],
-  agents: ["agent", "quyền", "permission", "quy tắc", "rule", "nhật ký", "log", "thông báo agent", "hàng đợi"],
-  codex: ["codex", "openai", "phiên", "session"],
+  assistant: ["trợ lý", "assistant", "claude", "codex", "api key", "model", "cli", "token", "giọng nói", "voice", "mic", "micro", "whisper", "tts", "đọc to", "speak", "nhận dạng", "gpu", "piper", "nói chen ngang", "lịch sử trò chuyện"],
+  agents: ["agent", "claude code", "codex", "openai", "hook", "allow", "deny", "duyệt", "quyền", "permission", "quy tắc", "rule", "nhật ký", "log", "thông báo agent", "hàng đợi", "phiên", "session", "im lặng", "giới hạn dùng", "điện thoại", "ghép đôi", "từ xa", "wsl", "ssh"],
   hotkeys: ["phím tắt", "hotkey", "shortcut", "bàn phím", "keyboard", "ctrl", "alt", "launcher", "tìm nhanh", "ctrl hai lần", "double ctrl"],
   privacy: ["riêng tư", "privacy", "che", "blur", "ảnh chụp", "screenshot", "quay màn hình", "capture", "kệ", "shelf", "prompt"],
   advanced: ["nâng cao", "advanced", "cổng", "port", "nhật ký", "logs", "dự án", "projects", "ẩn dự án", "kỹ thuật", "technical"],

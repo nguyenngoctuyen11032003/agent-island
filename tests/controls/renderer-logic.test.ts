@@ -82,10 +82,16 @@ describe("keyAction", () => {
     expect(keyAction(ev("ArrowDown"))).toBe("vol-down");
     expect(keyAction(ev("w"))).toBe("wifi");
     expect(keyAction(ev("b"))).toBe("bluetooth");
+    expect(keyAction(ev("h"))).toBe("hotspot");
+    expect(keyAction(ev("A"))).toBe("airplane");
+    expect(keyAction(ev("c"))).toBe("mic");
+    expect(keyAction(ev("s"))).toBe("shot");
+    expect(keyAction(ev("R"))).toBe("record");
     expect(keyAction(ev("x"))).toBeNull();
   });
   it("bỏ qua khi đang gõ / đang ở thanh trượt / có phím bổ trợ", () => {
     expect(keyAction(ev("m", { tag: "INPUT" }))).toBeNull();
+    for (const k of ["h", "a", "c", "s", "r"]) { expect(keyAction(ev(k, { tag: "INPUT" }))).toBeNull(); expect(keyAction(ev(k, { ctrl: true }))).toBeNull(); expect(keyAction(ev(k, { meta: true }))).toBeNull(); }
     expect(keyAction(ev("ArrowUp", { tag: "INPUT" }))).toBeNull();
     expect(keyAction(ev("m", { tag: "SELECT" }))).toBeNull();
     expect(keyAction(ev("m", { editable: true }))).toBeNull();

@@ -1,6 +1,8 @@
 import { MotionConfig, useReducedMotion } from "motion/react";
 import { shouldReduceMotion } from "../core/prefs";
 import { isWide, onWide, requestLive, setPinner } from "./liveBus";
+import { measurePillNatural } from "./island/pill-measure";
+import { noticeHeightFor, permMaxHeightFor, pillHeightFor, readTextScale } from "./island/text-scale-size";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { chime } from "./sound";
 import { useNow, useSnapshot } from "./useSnapshot";
@@ -34,9 +36,14 @@ import { powerOf } from "../core/power";
 import { insideIsland } from "../core/hit-zone";
 import { even, noticeHeightOf, pillWidth, tallMaxOf, wideWidth } from "../core/island-size";
 import { reducePin, type PinEvent, type PinKind } from "../core/pin-policy";
+import { ORB_BODY, ORB_WINDOW, insideOrb } from "../core/orb-geometry";
+import { OrbHost, attentionOf, orbDragState, orbReport, smartExpand, useAssistantActivity, useOrb, useSmartState } from "./orb";
 
 type Mode = "pill" | "notice" | "expanded";
 const MAX_H = 468;
+/** ux-smart-ui: chờ tối đa bấy lâu (ms) sau khi bỏ ghim lúc trợ lý đang nói chuyện để main quyết định thu về orb; và đợi bấy lâu khi trợ lý đã im thì thôi giữ. */
+const ORB_GRACE_MS = 800;
+const ORB_KEEP_IDLE_MS = 2500;
 /**
  * Hệ kích thước của island (px): một chỗ duy nhất, mọi trạng thái lấy từ đây.
  * - Bề rộng chỉ có ba nấc cho khung có nội dung: thông báo gọn 380, khung chuẩn 460 (thông báo xin quyền dùng chung nấc này
@@ -77,6 +84,20 @@ export function App() {
   const roster = useRoster(snap ?? undefined);
   const motionPref = snap?.settings.motion ?? "system";
   const reduce = shouldReduceMotion(motionPref, !!useReducedMotion());
+  // ---- ux-smart-ui: Island thông minh → Orb (xem src/renderer/orb/ và NOTES/ux-smart-ui.md) ----
+  const smart = useSmartState();
+  // Người dùng bấm/rê dừng trên Orb: bung ngay (ghi đè cục bộ) tới khi chế độ của main đổi.
+  const [orbOverride, setOrbOverride] = useState(false);
+  useEffect(() => { setOrbOverride(false); }, [smart.mode]);
+  const orb = useOrb(smart.mode === "orb" && !orbOverride ? "orb" : "normal", reduce, (snap?.layout.contentAlign ?? "center") === "center");
+  const keepRef = useRef(false); // đang giữ cây trợ lý khi thu về orb (cập nhật ở phần tính chế độ, bên dưới)
+  const [keepTick, setKeepTick] = useState(0);
+  const orbHitRef = useRef<HTMLElement | null>(null);
+  const orbInsideRef = useRef(false);
+  const orbUi = useRef({ active: false, hidden: false });
+  const lastMouse = useRef<{ sx: number; sy: number } | null>(null);
+  orbUi.current.active = orb.active;
+  orbUi.current.hidden = smart.mode === "hidden";
   // Rê chuột để bung (mặc định) hay phải bấm; xuyên chuột chỉ có nghĩa khi rê để bung.
   const openOnHover = snap?.settings.openOnHover !== false;
   const passThrough = openOnHover && snap?.settings.passThrough === true;
@@ -115,12 +136,21 @@ export function App() {
   // Chuột xuyên qua phần trong suốt: chỉ bật bắt chuột khi con trỏ nằm trên island.
   useEffect(() => {
     const move = (e: MouseEvent) => {
+      lastMouse.current = { sx: e.screenX, sy: e.screenY };
+      // Orb / ẩn (ux-smart-ui): dò chuột theo hình tròn của Orb; ẩn thì không bắt chuột.
+      if (orbUi.current.hidden || orbUi.current.active) {
+        if (orbDragState.active) return;
+        const r = orbUi.current.hidden ? null : orbHitRef.current?.getBoundingClientRect();
+        const hit = !!r && insideOrb(r, e.clientX, e.clientY, orbInsideRef.current);
+        if (hit !== orbInsideRef.current) { orbInsideRef.current = hit; void window.island.invoke("island:hit", hit); }
+        return;
+      }
       const r = boxRef.current?.getBoundingClientRect();
       const hit = !!r && insideIsland(r, e.clientX, e.clientY, insideRef.current);
       if (hit !== insideRef.current) { insideRef.current = hit; setInside(hit); void window.island.invoke("island:hit", hit && captureRef.current); }
     };
     // Chuột rời cửa sổ thật nhanh (không có mousemove "bên ngoài"): coi như đã ra khỏi island.
-    const leave = (e: MouseEvent) => { if (e.relatedTarget === null && insideRef.current) { insideRef.current = false; setInside(false); void window.island.invoke("island:hit", false); } };
+    const leave = (e: MouseEvent) => { if (orbUi.current.active || orbUi.current.hidden) { if (e.relatedTarget === null && orbInsideRef.current && !orbDragState.active) { orbInsideRef.current = false; void window.island.invoke("island:hit", false); } return; } if (e.relatedTarget === null && insideRef.current) { insideRef.current = false; setInside(false); void window.island.invoke("island:hit", false); } };
     window.addEventListener("mousemove", move);
     document.addEventListener("mouseout", leave);
     return () => { window.removeEventListener("mousemove", move); document.removeEventListener("mouseout", leave); };
@@ -144,10 +174,10 @@ export function App() {
   useEffect(() => { void window.island.invoke("island:inside", inside); }, [inside]);
   // Ghim mềm (bấm mở): chuột rời island 600 ms, bấm ra ngoài hoặc cửa sổ mất focus thì thu lại (A1-04).
   useEffect(() => {
-    if (pinKind !== "soft" || inside) return;
+    if (pinKind !== "soft" || inside || orb.active) return; // đang bung ra từ orb: chuột còn ở chỗ orb cũ, chưa tính là "rời"
     const t = setTimeout(() => pin("pointer-leave"), 600);
     return () => clearTimeout(t);
-  }, [pinKind, inside, pin]);
+  }, [pinKind, inside, pin, orb.active]);
   useEffect(() => {
     if (pinKind !== "soft") return;
     const down = (e: PointerEvent) => { if (!boxRef.current?.contains(e.target as Node)) pin("outside-click"); };
@@ -157,6 +187,26 @@ export function App() {
     return () => { document.removeEventListener("pointerdown", down, true); window.removeEventListener("blur", blur); };
   }, [pinKind, pin]);
   useEffect(() => window.island.onToggle(() => pin("pin-toggle")), []);
+  // ---- ux-smart-ui: vào orb thì thu island (bỏ ghim, bỏ rê-để-bung); bung lại từ orb; đồng bộ chuột sau khi bung ----
+  const orbWanted = smart.mode === "orb" && !orbOverride;
+  useEffect(() => { if (orbWanted) { setPinned(false); setHoverOpen(false); setInside(false); insideRef.current = false; } }, [orbWanted]); // eslint-disable-line react-hooks/exhaustive-deps
+  const expandFromOrb = useCallback(() => {
+    setOrbOverride(true);
+    smartExpand();
+    // Orb ở chỗ khác island: chuột không nằm trên island sau khi bung nên ghim cứng; ở ngay giữa-trên (chỗ island) thì ghim mềm như bấm viên thuốc.
+    const a = orb.anchor;
+    pin(a.edge === "top" && Math.abs(a.t - 0.5) < 0.12 ? "click-open" : "pin-toggle");
+  }, [orb.anchor, pin]);
+  const wasOrb = useRef(false);
+  useEffect(() => {
+    const was = wasOrb.current;
+    wasOrb.current = orb.active;
+    orbInsideRef.current = false;
+    if (!was || orb.active) return;
+    const m = lastMouse.current, r = boxRef.current?.getBoundingClientRect();
+    if (!m || !r || !insideIsland(r, m.sx - window.screenX, m.sy - window.screenY, false)) return;
+    insideRef.current = true; setInside(true); void window.island.invoke("island:hit", captureRef.current);
+  }, [orb.active]);
   useEffect(() => { setPinner(() => setPinned(true)); return () => setPinner(null); }, []);
   // Chuột rời hẳn cửa sổ island: Windows không gửi mousemove/mouseout cho cửa sổ không nhận focus, nên tiến trình chính báo.
   useEffect(() => window.island.onPointerOut(() => { if (insideRef.current) { insideRef.current = false; setInside(false); void window.island.invoke("island:hit", false); } }), []);
@@ -168,7 +218,7 @@ export function App() {
     setPinned(true); setFocusSignal((n) => n + 1);
   }), []);
   // Thu lại thì về trang chủ lần sau.
-  useEffect(() => { if (!pinned && !hoverOpen) { const t = setTimeout(() => setView("home"), 800); return () => clearTimeout(t); } }, [pinned, hoverOpen]);
+  useEffect(() => { if (!pinned && !hoverOpen && !keepRef.current) { const t = setTimeout(() => setView("home"), 800); return () => clearTimeout(t); } }, [pinned, hoverOpen, keepTick]);
   useEffect(() => window.island.onToast((m) => setToast(m)), []);
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(null), 3500); return () => clearTimeout(t); }, [toast]);
   useEffect(() => window.island.onNews((n) => { if (n.sound) chime(n.kind); }), []);
@@ -183,15 +233,42 @@ export function App() {
   // Có yêu cầu quyền đang chờ: rê chuột không bung danh sách (nút sẽ biến mất dưới con trỏ).
   // Yêu cầu quyền tới chỉ chặn việc *mở* bằng rê chuột, không thu panel đang mở (giữ bản nháp đang gõ).
   const wasExpanded = useRef(false);
-  const expanded = pinned || (hoverOpen && (wasExpanded.current || !(permsPending && arb?.mode === "notice")));
+  const wantExpanded = pinned || (hoverOpen && (wasExpanded.current || !(permsPending && arb?.mode === "notice")));
+  // ---- ux-smart-ui: trợ lý đang nói chuyện thì KHÔNG để cây AssistantView bị gỡ (mic/TTS/barge-in chạy trong đó) ----
+  const stageRef = useRef<HTMLDivElement>(null);
+  const act = useAssistantActivity(stageRef, view === "assistant");
+  const assistantHot = view === "assistant" && (act.live || act.busy);
+  // Bỏ ghim lúc trợ lý đang nói chuyện: giữ island bung thêm một chút để chờ main quyết định thu về orb (khỏi gỡ cây trợ lý rồi mới thu).
+  const graceRef = useRef(0);
+  const prevWant = useRef(false);
+  const t0 = performance.now();
+  if (prevWant.current && !wantExpanded && !orb.active && assistantHot && graceRef.current === 0) graceRef.current = t0 + ORB_GRACE_MS;
+  if (wantExpanded || !assistantHot) graceRef.current = 0;
+  const grace = graceRef.current > t0;
+  prevWant.current = wantExpanded || grace;
+  useEffect(() => { if (!grace) return; const t = setTimeout(() => setKeepTick((n) => n + 1), Math.max(0, graceRef.current - performance.now()) + 20); return () => clearTimeout(t); }, [grace, keepTick]);
+  const keepLatch = useRef(false);
+  if (!orb.active) keepLatch.current = assistantHot;
+  const keepAlive = orb.active && keepLatch.current;
+  keepRef.current = keepAlive;
+  // Trợ lý đã xong việc (không còn nói chuyện/trả lời) thì thôi giữ: cây trợ lý gỡ như cũ.
+  useEffect(() => {
+    if (!keepAlive || assistantHot) return;
+    const t = setTimeout(() => { keepLatch.current = false; setKeepTick((n) => n + 1); }, ORB_KEEP_IDLE_MS);
+    return () => clearTimeout(t);
+  }, [keepAlive, assistantHot]);
+  // Đang co về đĩa/orb (disc): island không bung, kể cả khi còn ghim.
+  const expanded = !orb.view.disc && (wantExpanded || grace);
   wasExpanded.current = expanded;
   const mode: Mode = expanded ? "expanded" : arb?.mode === "notice" ? "notice" : "pill";
+  // Nội dung thật sự dựng: đang ở đĩa/orb thì rỗng, trừ khi phải giữ trợ lý (ẩn).
+  const cmode: Mode | "orb" = orb.view.disc ? (keepAlive ? "expanded" : "orb") : mode;
   // M7 (11.1): hai bong bóng khi có đúng hai hoạt động, đủ chỗ và người dùng bật ui.bubbles (mặc định TẮT). Chỉ thay viên thuốc; panel/thông báo giữ nguyên.
   const bubbleId = (a?: Activity) => (a ? `${a.moduleId}:${a.key}` : "");
   const prevView = useRef<IslandView>("pill");
   const [swapped, setSwapped] = useState<string | null>(null);
   const pairKey = `${bubbleId(arb?.primary)}|${bubbleId(arb?.secondary)}`;
-  const bubbleChoice = mode === "pill" && uiState.ui.bubbles && arb
+  const bubbleChoice = mode === "pill" && !orb.view.disc && uiState.ui.bubbles && arb
     ? chooseView({ arb, widthAvailable: Math.max(0, winW - 24), bubbles: true, prev: prevView.current, swap: swapped === pairKey })
     : null;
   const bubblesOn = !!(bubbleChoice && bubbleChoice.view === "bubbles" && bubbleChoice.primary && bubbleChoice.secondary);
@@ -270,30 +347,7 @@ export function App() {
     if (mode !== "pill") return;
     const p = contentRef.current?.querySelector<HTMLElement>("button.pill");
     if (!p) return;
-    // Bề rộng tự nhiên của một phần: phần có chữ (.pl/.pr) có thể đang bị bóp (flex-shrink) theo bề rộng viên thuốc hiện tại,
-    // nên lấy bề rộng chữ thật (scrollWidth) thay vì bề rộng đang hiển thị; nếu không viên thuốc không bao giờ nở lại
-    // (vd rê chuột hiện nút nhạc làm tên bài bị cắt còn "Nơi nà…").
-    const natural = (k: HTMLElement) => {
-      const ks = getComputedStyle(k);
-      const margins = (e: HTMLElement) => { const s = getComputedStyle(e); return (parseFloat(s.marginLeft) || 0) + (parseFloat(s.marginRight) || 0); };
-      let full = k.getBoundingClientRect().width;
-      if (k.classList.contains("pl") || k.classList.contains("pr")) {
-        // Cộng từng phần con: chữ lấy bề rộng đầy đủ, icon/vòng xoay không co dưới nội dung của nó nên bề rộng đang có là thật.
-        const parts = Array.from(k.children) as HTMLElement[];
-        full = parts.reduce((t, c) => t + (c.classList.contains("chip-text") ? c.scrollWidth + 0.5 : c.getBoundingClientRect().width) + margins(c), 0)
-          + (parseFloat(ks.columnGap) || 0) * Math.max(0, parts.length - 1);
-      }
-      const max = parseFloat(ks.maxWidth);
-      return Math.min(full, Number.isFinite(max) ? max : Infinity) + (parseFloat(ks.marginLeft) || 0) + (parseFloat(ks.marginRight) || 0);
-    };
-    const measure = () => {
-      const kids = Array.from(p.children) as HTMLElement[];
-      if (!kids.length) return;
-      const cs = getComputedStyle(p);
-      const gap = parseFloat(cs.columnGap) || 0;
-      const w = kids.reduce((t, k) => t + (k.classList.contains("pill-gap") ? 22 : natural(k)), 0) + gap * (kids.length - 1) + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
-      setPillNat(Math.ceil(w));
-    };
+    const measure = () => { const w = measurePillNatural(p); if (w > 0) setPillNat(w); };
     const ro = new ResizeObserver(measure);
     const watch = () => { ro.disconnect(); for (const k of Array.from(p.children)) ro.observe(k); measure(); };
     // subtree + characterData: chữ đổi (tên bài mới, đồng hồ đếm) không làm đổi kích thước hộp đang bị bóp, ResizeObserver không thấy.
@@ -304,7 +358,7 @@ export function App() {
   }, [mode, !!snap]);
 
   const hasCountdown = !!(arb?.primary?.summary.countdownTo || arb?.secondary?.summary.countdownTo);
-  const now = useNow(mode !== "pill" || hasCountdown);
+  const now = useNow(mode !== "pill" || (hasCountdown && !orb.active));
   const layout = snap?.layout ?? { marginTop: 8, floating: true, notchWidth: 0 };
 
   const sessionOf = (id?: string) => snap?.sessions.find((s) => s.id === id);
@@ -317,13 +371,28 @@ export function App() {
   // Kích thước theo ba trạng thái.
   const pillW = pillWidth(pillNat, { hasPrimary: !!arb?.primary, hasSecondary: !!arb?.secondary, notchWidth: layout.notchWidth });
   const bubbleSize = bubblesOn ? viewSize("bubbles", { widthAvailable: Math.max(0, winW - 24) }) : null;
-  const size = bubbleSize ? { w: bubbleSize.w, h: bubbleSize.h, r: bubbleSize.r } : mode === "pill" ? { w: pillW, h: SIZE.pillH, r: SIZE.pillH / 2 }
-    : mode === "notice" ? (perms.length ? { w: SIZE.panelW, h: even(Math.min(SIZE.permMaxH, Math.max(128, noticeH))), r: 28 } : { w: SIZE.noticeW, h: SIZE.noticeH, r: SIZE.noticeH / 2 })
+  const ts = readTextScale();
+  const pillH = pillHeightFor(ts, SIZE.pillH), noticeH2 = noticeHeightFor(ts, SIZE.noticeH), permMaxH = permMaxHeightFor(ts, winH, SIZE.permMaxH);
+  const size = orb.view.disc ? { w: ORB_BODY, h: ORB_BODY, r: ORB_BODY / 2 } : bubbleSize ? { w: bubbleSize.w, h: bubbleSize.h, r: bubbleSize.r } : mode === "pill" ? { w: pillW, h: pillH, r: SIZE.pillH / 2 }
+    : mode === "notice" ? (perms.length ? { w: SIZE.panelW, h: even(Math.min(permMaxH, Math.max(128, noticeH))), r: 28 } : { w: SIZE.noticeW, h: noticeH2, r: noticeH2 / 2 })
     : tall ? { w: wideWidth(SIZE.wideW, winW), h: even(Math.min(tallMax, Math.max(150, contentH))), r: 32 }
     : { w: SIZE.panelW, h: even(Math.min(MAX_H, Math.max(150, contentH))), r: 32 };
 
+  // Cỡ bung cuối cùng: khi giữ cây trợ lý dưới đĩa orb, nội dung vẫn dàn ở cỡ này (không bị dàn lại trong ô 60 px).
+  const lastBig = useRef(size);
+  if (!orb.view.disc) lastBig.current = size;
   // Đổi cỡ: IslandFrame dàn bố cục ngay ở cỡ đích rồi FLIP bằng transform (A1-01), không animate width/height/border-radius.
   const frameView: IslandView = bubblesOn ? "bubbles" : mode === "pill" ? "pill" : mode === "notice" ? "medium" : "expanded";
+
+  // Orb: pha/mức mic THẬT của trợ lý (đọc từ giao diện trợ lý đang dựng) ưu tiên hơn số liệu main; mức khẩn lấy mức cao hơn.
+  const orbAssistant = act.assistant !== "idle" ? act.assistant : smart.assistant;
+  const orbLevel = act.assistant !== "idle" ? act.level : smart.level;
+  const orbAttention = Math.max(smart.attention, attentionOf({ permissionsPending: snap?.permissions.length ?? 0, arbMode: arb?.mode, primaryPriority: arb?.primary?.priority })) as 0 | 1 | 2 | 3 | 4;
+  // Báo main những điều chỉ renderer biết (lõi Island thông minh dùng cho quy tắc "bỏ ghim lúc nói chuyện → orb").
+  useEffect(() => {
+    const t = setTimeout(() => orbReport({ pinned, expanded: mode === "expanded", assistantLive: act.live, assistant: act.assistant, orbShown: orb.view.orbShown }), 120);
+    return () => clearTimeout(t);
+  }, [pinned, mode, act.live, act.assistant, orb.view.orbShown]);
 
   const onBackground = (e: React.MouseEvent) => { if (e.target === boxRef.current && mode !== "pill") pin("pin-toggle"); };
 
@@ -331,38 +400,48 @@ export function App() {
   return (
     <LangContext.Provider value={snap.settings.language}>
      <MotionConfig reducedMotion={motionPref === "reduced" ? "always" : motionPref === "full" ? "never" : "user"}>
-      <div data-align={layout.contentAlign ?? "center"} className={`stage ${tall ? "tall" : ""} ${motionPref === "reduced" ? "rm" : ""} ${snap.settings.privacy ? "private" : ""} ${snap.settings.glass ? "glass" : ""} ${artCol ? "art-tint" : ""} ${saving ? "eco" : ""}`} style={{ paddingTop: layout.marginTop, ["--tall-h" as string]: `${tallMax}px`, ...themeVars(snap.settings.theme), ...glassVars(snap.settings), ...(artCol ? { ["--ambient" as string]: artCol.glow, ["--art" as string]: artCol.accent, ["--art-deep" as string]: artCol.deep } : {}) }}>
+      <div ref={stageRef} data-align={layout.contentAlign ?? "center"} className={`stage ${smart.mode === "hidden" ? "sorb-hidden" : ""} ${tall ? "tall" : ""} ${motionPref === "reduced" ? "rm" : ""} ${snap.settings.privacy ? "private" : ""} ${snap.settings.glass ? "glass" : ""} ${artCol ? "art-tint" : ""} ${saving ? "eco" : ""}`} style={{ paddingTop: layout.marginTop, ["--tall-h" as string]: `${tallMax}px`, ...themeVars(snap.settings.theme), ...glassVars(snap.settings), ...(artCol ? { ["--ambient" as string]: artCol.glow, ["--art" as string]: artCol.accent, ["--art-deep" as string]: artCol.deep } : {}) }}>
         <IslandFrame
           view={frameView}
           size={size}
-          contentKey={mode}
+          contentKey={cmode}
+          contentSize={orb.view.disc && keepAlive ? lastBig.current : undefined}
           reduced={reduce}
           flatTop={!layout.floating}
           clipRef={setBox}
-          clipClassName={`island ${mode}${bubblesOn ? " bubbles" : ""}${ghost ? " prf-ghost" : ""}`}
+          clipClassName={`island ${orb.view.disc ? "sorb-disc" : mode}${bubblesOn ? " bubbles" : ""}${ghost ? " prf-ghost" : ""}`}
+          className={`sorb-dy${orb.view.frameGone ? " sorb-gone" : ""}`}
+          style={orb.view.disc ? { transform: `translateY(${ORB_WINDOW / 2 - layout.marginTop - ORB_BODY / 2}px)` } : undefined}
           onClick={onBackground}
           onContextMenu={(e) => { e.preventDefault(); void window.island.invoke("menu:context"); }}
         >
           <IslandRecDot />
             <div ref={setContent} className="content">
               {bubblesOn && bubbleChoice?.primary && bubbleChoice.secondary && <BubblePair primary={bubbleChoice.primary} secondary={bubbleChoice.secondary} onActivate={(a) => openActivity(a)} onSwap={() => setSwapped(swapped === pairKey ? null : pairKey)} />}
-              {mode === "pill" && !bubblesOn && <Pill arb={arb} sessions={snap.sessions} dnd={snap.settings.dnd} now={now} onOpen={() => openActivity(primary)} media={snap.data.media as MediaState | undefined} saving={saving} roster={roster} />}
-              {mode === "pill" && !bubblesOn && snap.settings.modules.inbox === true && <InboxBadge className="inb-pill" counts={(snap.data.inbox as InboxSnapData | undefined)?.counts} topPriority={(snap.data.inbox as InboxSnapData | undefined)?.topPriority} />}
-              {mode === "pill" && !bubblesOn && snap.profile && <ProfileBadge className="prf-pill" />}
-              {mode === "pill" && !bubblesOn && snap.profile?.policy.display === "edge-reveal" && (snap.data.media || snap.profile.hiddenCount > 0) && <MovieEdge media={snap.data.media as never} hiddenCount={snap.profile.hiddenCount} onOpenInbox={openFromClick} />}
-              {mode === "pill" && !bubblesOn && snap.settings.modules.chips === true && ((snap.data.chips as unknown[] | undefined)?.length ?? 0) > 0 && <ProgressChips variant="pill" />}
-              {mode === "notice" && primary && (agentSession
+              {cmode === "pill" && !bubblesOn && <Pill arb={arb} sessions={snap.sessions} dnd={snap.settings.dnd} now={now} onOpen={() => openActivity(primary)} media={snap.data.media as MediaState | undefined} saving={saving} roster={roster} />}
+              {cmode === "pill" && !bubblesOn && snap.settings.modules.inbox === true && <InboxBadge className="inb-pill" counts={(snap.data.inbox as InboxSnapData | undefined)?.counts} topPriority={(snap.data.inbox as InboxSnapData | undefined)?.topPriority} />}
+              {cmode === "pill" && !bubblesOn && snap.profile && <ProfileBadge className="prf-pill" />}
+              {cmode === "pill" && !bubblesOn && snap.profile?.policy.display === "edge-reveal" && (snap.data.media || snap.profile.hiddenCount > 0) && <MovieEdge media={snap.data.media as never} hiddenCount={snap.profile.hiddenCount} onOpenInbox={openFromClick} />}
+              {cmode === "pill" && !bubblesOn && snap.settings.modules.chips === true && ((snap.data.chips as unknown[] | undefined)?.length ?? 0) > 0 && <ProgressChips variant="pill" />}
+              {cmode === "notice" && primary && (agentSession
                 ? <AgentNotice session={agentSession} now={now} perms={perms} onOpen={openFromClick} sessions={snap?.sessions} defaults={snap ? permDefaults(snap) : undefined} />
                 : peek
                   ? <div className="notice" onClick={openFromClick}><div className="notice-row"><PeekView data={peek} /></div></div>
                   : reminderOf(primary)
                     ? <ReminderNotice a={primary} now={now} onOpen={() => openActivity(primary)} />
                     : <GenericNotice a={primary} now={now} onOpen={() => openActivity(primary)} />)}
-              {mode === "expanded" && (
+              {cmode === "expanded" && (
                 <Expanded snap={snap} now={now} pinned={hardPinned} view={view} setView={setView} focusSignal={focusSignal} autoListen={autoListen} onHeight={setContentH} onPin={() => pin("pin-toggle")} toast={toast} setToast={setToast} />
               )}
             </div>
         </IslandFrame>
+        {orb.view.orbMounted && (
+          <OrbHost
+            shown={orb.view.orbShown} place={orb.view.windowed ? "windowed" : "inline"} inlineTop={0} hitRef={orbHitRef}
+            assistant={orbAssistant} level={orbLevel} attention={orbAttention} reducedMotion={reduce}
+            onExpand={expandFromOrb} onAnchor={orb.setAnchor} onContextMenu={() => void window.island.invoke("menu:context")}
+          />
+        )}
         <KeyHints visible={focus.active} />
       </div>
      </MotionConfig>

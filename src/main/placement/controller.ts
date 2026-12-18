@@ -103,6 +103,10 @@ export interface ControllerDeps {
   setTimer?(fn: () => void, ms: number): unknown;
   clearTimer?(h: unknown): void;
   size?: WindowSize;
+  /** Orb (ux-smart-ui): trả true khi cửa sổ đang ở chế độ orb — KHÔNG đặt lại cỡ/vị trí island (sẽ làm bung orb ra cả cửa sổ lớn). */
+  hold?(): boolean;
+  /** Khi `hold()` đang chặn mà màn hình/cài đặt đổi: để orb tự đặt lại theo neo của nó. */
+  onHeld?(): void;
 }
 
 export interface PlacementController {
@@ -133,6 +137,7 @@ export function createPlacementController(deps: ControllerDeps): PlacementContro
   const run = (cfg: PlaceConfig): PlaceResult | null => {
     const win = deps.getWindow();
     if (!win) return null;
+    if (deps.hold?.()) { try { deps.onHeld?.(); } catch { /* orb lỗi không được làm hỏng vị trí */ } return null; }
     let r: PlaceResult | null = null;
     try { r = applyPlacement(win, deps.screen, cfg, size); } catch { r = null; }
     if (r) { lastResult = r; try { deps.onPlaced?.(r); } catch { /* người nghe lỗi không được làm hỏng vị trí */ } }

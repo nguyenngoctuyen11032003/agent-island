@@ -17,15 +17,15 @@ function ControlsSettings({ settings, t: tk, setFeature }: SettingsTabProps) {
       {!moduleOn && <div className="ctl-s-banner" role="status">{t("controls.reason-module-off")}</div>}
       <Group title={t("controls.mirror")}>
         <Row title={t("controls.setMirrorFlip")} desc={t("controls.setMirrorFlipDesc")}>
-          <Toggle on={f.mirrorFlip} onChange={(v) => set({ mirrorFlip: v })} label={t("controls.setMirrorFlip")} />
+          <Toggle on={f.mirrorFlip} onChange={(v) => set({ mirrorFlip: v })} disabled={!moduleOn} label={t("controls.setMirrorFlip")} />
         </Row>
       </Group>
       <Group title={t("controls.title")}>
         <Row title={t("controls.setWifiScan")} desc={t("controls.setWifiScanDesc")}>
-          <Toggle on={f.wifiScan} onChange={(v) => set({ wifiScan: v })} label={t("controls.setWifiScan")} />
+          <Toggle on={f.wifiScan} onChange={(v) => set({ wifiScan: v })} disabled={!moduleOn} label={t("controls.setWifiScan")} />
         </Row>
         <Row title={t("controls.setAppVolumes")} desc={t("controls.setAppVolumesDesc")}>
-          <Toggle on={f.appVolumes} onChange={(v) => set({ appVolumes: v })} label={t("controls.setAppVolumes")} />
+          <Toggle on={f.appVolumes} onChange={(v) => set({ appVolumes: v })} disabled={!moduleOn} label={t("controls.setAppVolumes")} />
         </Row>
       </Group>
       <p className="sd ctl-s-privacy">{t("controls.setPrivacy")}</p>

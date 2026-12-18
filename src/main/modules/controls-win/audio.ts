@@ -30,7 +30,7 @@ export function parseAudio(raw: unknown): AudioState {
   }
   const order = (x: AudioApp) => (x.key === "system" ? 0 : x.active ? 2 : 1);
   const list = [...apps.values()].sort((a, b) => order(b) - order(a) || a.name.localeCompare(b.name)).slice(0, MAX_APPS);
-  const out: AudioState = { status: "ok", master, outputs, apps: list };
+  const out: AudioState = { status: "ok", master, outputs, apps: list, mic: isRecord(raw.mic) ? { muted: raw.mic.muted === true } : null };
   if (typeof raw.appsError === "string" && raw.appsError) out.appsError = true;
   return out;
 }

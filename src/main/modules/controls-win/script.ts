@@ -8,6 +8,9 @@
  *    Đọc cấu trúc bằng offset (WLAN_AVAILABLE_NETWORK = 628 byte, WLAN_INTERFACE_INFO = 532 byte; wlanapi.h).
  * Phần PowerShell: WinRT Windows.Devices.Radios.Radio (đọc/bật/tắt Wi-Fi + Bluetooth) và DeviceInformation
  * (thiết bị Bluetooth đã ghép + pin DEVPKEY_Bluetooth_Battery). Không ghi log tên thiết bị/SSID.
+ * UX-B (ux-ctl) thêm: Mobile Hotspot (WinRT NetworkOperatorTetheringManager), Chế độ máy bay (mọi Radio WinRT), độ sáng
+ * màn hình laptop (WMI root/wmi), tắt tiếng micro (Core Audio, thiết bị ghi) và Chụp/Quay màn hình bằng Snipping Tool
+ * (mở lớp phủ qua giao thức ms-screenclip:, chuyển chế độ quay bằng UI Automation, phát hiện phiên bằng lớp cửa sổ).
  *
  * Tham khảo cách tiếp cận (không chép mã): quiera-island src-tauri/src/platform/windows/{controls,bluetooth}.rs (GPL-3.0).
  * File này được sinh từ nguyên mẫu đã chạy thật trên Windows 11; KHÔNG dùng dấu backtick trong nội dung (template literal).
@@ -123,6 +126,41 @@ public static class Audio {
     return n; }
 }
 
+public static class Mic {
+  static IMMDevice DefaultCapture() { IMMDevice d; return Enum2().GetDefaultAudioEndpoint(1, 1, out d) == 0 ? d : null; }
+  static IMMDeviceEnumerator Enum2() { return (IMMDeviceEnumerator)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("BCDE0395-E52F-467C-8E3D-C4579291692E"))); }
+  static IAudioEndpointVolume Epv(IMMDevice d) { object o; Guid g = new Guid("5CDF2C82-841E-4546-9722-0CF74078229A"); int hr = d.Activate(ref g, 23, IntPtr.Zero, out o); if (hr != 0) Marshal.ThrowExceptionForHR(hr); return (IAudioEndpointVolume)o; }
+  /** -1: không có micro; 0: đang bật; 1: đang tắt tiếng. */
+  public static int State() { var d = DefaultCapture(); if (d == null) return -1; bool m; int hr = Epv(d).GetMute(out m); if (hr != 0) return -1; return m ? 1 : 0; }
+  public static void SetMute(bool m) { var d = DefaultCapture(); if (d == null) throw new Exception("no-mic"); Guid ctx = Guid.Empty; int hr = Epv(d).SetMute(m, ref ctx); if (hr != 0) Marshal.ThrowExceptionForHR(hr); }
+}
+
+public static class Snip {
+  public delegate bool EnumCb(IntPtr h, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumWindows(EnumCb cb, IntPtr l);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] static extern int GetWindowThreadProcessId(IntPtr h, out int pid);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n);
+  [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  /** Cửa sổ đang hiện có lớp cls (và thuộc tiến trình pid nếu pid > 0); trả handle hoặc 0. */
+  public static long Find(string cls, int pid) {
+    long found = 0;
+    EnumWindows((h, l) => { if (!IsWindowVisible(h)) return true; var sb = new System.Text.StringBuilder(128); GetClassName(h, sb, 128); if (sb.ToString() != cls) return true;
+      int p; GetWindowThreadProcessId(h, out p); if (pid > 0 && p != pid) return true; found = h.ToInt64(); return false; }, IntPtr.Zero);
+    return found;
+  }
+  public static int PidOf(long h) { int p; GetWindowThreadProcessId(new IntPtr(h), out p); return p; }
+  /** Lớp phủ chụp (SnipOverlayRootWindow) hoặc thanh đang quay (RecordingAreaIndicatorWindow) của Snipping Tool đang hiện. */
+  public static bool Active() { return Find("SnipOverlayRootWindow", 0) != 0 || Find("RecordingAreaIndicatorWindow", 0) != 0; }
+  public static void Close(long h) { PostMessage(new IntPtr(h), 0x10, IntPtr.Zero, IntPtr.Zero); }
+  /** Chuỗi UTF-16 có nằm trong tệp không (dò khả năng quay của SnippingTool.exe mà không cần biết số phiên bản). */
+  public static bool FileHas(string path, string text) {
+    byte[] h = System.IO.File.ReadAllBytes(path); byte[] n = System.Text.Encoding.Unicode.GetBytes(text);
+    for (int i = 0; i + n.Length <= h.Length; i++) { if (h[i] != n[0]) continue; int j = 1; while (j < n.Length && h[i + j] == n[j]) j++; if (j == n.Length) return true; }
+    return false;
+  }
+}
+
 public static class Wlan {
   [DllImport("wlanapi.dll")] static extern int WlanOpenHandle(int ver, IntPtr r, out int neg, out IntPtr h);
   [DllImport("wlanapi.dll")] static extern int WlanCloseHandle(IntPtr h, IntPtr r);
@@ -175,6 +213,9 @@ function Await($op, [Type]$type, [int]$ms = 6000) {
 }
 [void][Windows.Devices.Radios.Radio, Windows.System.Devices, ContentType = WindowsRuntime]
 [void][Windows.Devices.Enumeration.DeviceInformation, Windows.Devices.Enumeration, ContentType = WindowsRuntime]
+[void][Windows.Networking.Connectivity.NetworkInformation, Windows.Networking.Connectivity, ContentType = WindowsRuntime]
+[void][Windows.Networking.NetworkOperators.NetworkOperatorTetheringManager, Windows.Networking.NetworkOperators, ContentType = WindowsRuntime]
+[void][Windows.Management.Deployment.PackageManager, Windows.Management.Deployment, ContentType = WindowsRuntime]
 $RadioList = [System.Collections.Generic.IReadOnlyList[Windows.Devices.Radios.Radio]]
 $DevList = [Windows.Devices.Enumeration.DeviceInformationCollection]
 $BT_PROTOCOL = '{e0cbf06c-cd8b-4647-bb8a-263b43f0f974}'
@@ -194,8 +235,9 @@ function Find-Devices([string]$aqs, [string[]]$keys, $kind) {
 }
 
 function Op-Audio {
-  $out = @{ master = $null; outputs = @(); apps = @(); appsError = $null }
+  $out = @{ master = $null; outputs = @(); apps = @(); appsError = $null; mic = $null }
   $out.master = [AgentIsland.Audio]::Master()
+  try { $ms = [AgentIsland.Mic]::State(); if ($ms -ge 0) { $out.mic = @{ muted = ($ms -eq 1) } } } catch { }
   $out.outputs = @([AgentIsland.Audio]::Outputs())
   try { $out.apps = @([AgentIsland.Audio]::Apps()) } catch { $out.appsError = $_.Exception.Message }
   return $out
@@ -236,6 +278,129 @@ function Op-SetRadio([string]$kind, [bool]$on) {
   if ($res.ToString() -ne 'Allowed') { throw ('access:' + $res) }
   return $r.State.ToString()
 }
+
+# ---- Mobile Hotspot (WinRT NetworkOperatorTetheringManager, không cần quyền quản trị) ----
+function Get-Tether {
+  $p = [Windows.Networking.Connectivity.NetworkInformation]::GetInternetConnectionProfile()
+  if (-not $p) { return $null }
+  return @{ profile = $p; mgr = [Windows.Networking.NetworkOperators.NetworkOperatorTetheringManager]::CreateFromConnectionProfile($p) }
+}
+function Op-Hotspot {
+  $t = Get-Tether
+  if (-not $t) { return @{ noProfile = $true } }
+  $cap = [Windows.Networking.NetworkOperators.NetworkOperatorTetheringManager]::GetTetheringCapabilityFromConnectionProfile($t.profile).ToString()
+  $m = $t.mgr
+  return @{ capability = $cap; state = $m.TetheringOperationalState.ToString(); clients = [int]$m.ClientCount; max = [int]$m.MaxClientCount }
+}
+function Op-SetHotspot([bool]$on) {
+  $t = Get-Tether
+  if (-not $t) { throw 'hotspot:NoInternet' }
+  $cap = [Windows.Networking.NetworkOperators.NetworkOperatorTetheringManager]::GetTetheringCapabilityFromConnectionProfile($t.profile).ToString()
+  if ($cap -ne 'Enabled') { throw ('hotspot:' + $cap) }
+  $m = $t.mgr
+  $state = $m.TetheringOperationalState.ToString()
+  if ($state -eq 'InTransition') { throw 'hotspot:OperationInProgress' }
+  if (($on -and $state -eq 'On') -or ((-not $on) -and $state -eq 'Off')) { return $state }
+  $op = if ($on) { $m.StartTetheringAsync() } else { $m.StopTetheringAsync() }
+  $res = Await $op ([Windows.Networking.NetworkOperators.NetworkOperatorTetheringOperationResult]) 25000
+  if ($res.Status.ToString() -ne 'Success') { throw ('hotspot:' + $res.Status) }
+  return $m.TetheringOperationalState.ToString()
+}
+
+# ---- Chế độ máy bay: tắt/bật mọi Radio WinRT (Wi-Fi, Bluetooth, di động…). Nhớ bộ phát nào đang bật để trả lại đúng ----
+$script:apWasOn = @()
+function Op-Airplane {
+  $all = Await ([Windows.Devices.Radios.Radio]::GetRadiosAsync()) $RadioList
+  return @{ radios = @(foreach ($r in $all) { @{ kind = $r.Kind.ToString(); state = $r.State.ToString() } }) }
+}
+function Op-SetAirplane([bool]$on, $only) {
+  $access = Await ([Windows.Devices.Radios.Radio]::RequestAccessAsync()) ([Windows.Devices.Radios.RadioAccessStatus])
+  if ($access.ToString() -ne 'Allowed') { throw ('access:' + $access) }
+  $all = Await ([Windows.Devices.Radios.Radio]::GetRadiosAsync()) $RadioList
+  $fail = $null
+  if ($on) { $script:apWasOn = @(foreach ($r in $all) { if ($r.State.ToString() -eq 'On' -and (-not $only -or (@($only) -contains $r.Kind.ToString()))) { $r.Kind.ToString() } }) }
+  foreach ($r in $all) {
+    $k = $r.Kind.ToString(); $st = $r.State.ToString()
+    if ($only -and (@($only) -notcontains $k)) { continue } # chỉ để kiểm thử an toàn trên một loại bộ phát; app không gửi kinds
+    if ($on) { if ($st -ne 'On') { continue }; $target = [Windows.Devices.Radios.RadioState]::Off }
+    else {
+      if ($st -ne 'Off') { continue }
+      # Không biết bộ phát nào bật trước đó (ứng dụng khởi động lại giữa chừng): chỉ trả lại Wi-Fi, Bluetooth và di động.
+      $want = if ($script:apWasOn.Count -gt 0) { $script:apWasOn -contains $k } else { @('WiFi', 'Bluetooth', 'MobileBroadband') -contains $k }
+      if (-not $want) { continue }
+      $target = [Windows.Devices.Radios.RadioState]::On
+    }
+    try {
+      $res = Await ($r.SetStateAsync($target)) ([Windows.Devices.Radios.RadioAccessStatus]) 10000
+      if ($res.ToString() -ne 'Allowed' -and -not $fail) { $fail = 'access:' + $res }
+    } catch { if (-not $fail) { $fail = [string]$_.Exception.Message } }
+  }
+  if (-not $on) { $script:apWasOn = @() }
+  if ($fail) { throw $fail }
+  return $true
+}
+
+# ---- Độ sáng màn hình trong (WMI root/wmi; chỉ laptop) ----
+function Get-BrightnessInst($cls) { return @(Get-CimInstance -Namespace root/wmi -ClassName $cls -ErrorAction Stop) | Where-Object { $_.Active } | Select-Object -First 1 }
+function Op-Display {
+  try { $b = Get-BrightnessInst 'WmiMonitorBrightness' } catch { return @{ supported = $false } }
+  if (-not $b) { return @{ supported = $false } }
+  return @{ supported = $true; current = [int]$b.CurrentBrightness; levels = @($b.Level | Sort-Object -Unique | ForEach-Object { [int]$_ }) }
+}
+function Op-SetBrightness([int]$level) {
+  $m = Get-BrightnessInst 'WmiMonitorBrightnessMethods'
+  if (-not $m) { throw 'no-display' }
+  $lv = [Math]::Max(0, [Math]::Min(100, $level))
+  [void](Invoke-CimMethod -InputObject $m -MethodName WmiSetBrightness -Arguments @{ Timeout = [uint32]1; Brightness = [byte]$lv } -ErrorAction Stop)
+  return $true
+}
+
+# ---- Chụp / quay màn hình bằng Snipping Tool ----
+function Op-CaptureCaps {
+  $shot = Test-Path 'Registry::HKEY_CLASSES_ROOT\ms-screenclip'
+  $record = $false
+  try {
+    $pm = New-Object Windows.Management.Deployment.PackageManager
+    $pkg = $pm.FindPackagesForUser('', 'Microsoft.ScreenSketch_8wekyb3d8bbwe') | Select-Object -First 1
+    if ($pkg) {
+      $exe = Join-Path $pkg.InstalledLocation.Path 'SnippingTool\SnippingTool.exe'
+      if (Test-Path $exe) { $record = [AgentIsland.Snip]::FileHas($exe, 'RecordingAreaIndicatorWindow') }
+    }
+  } catch { }
+  return @{ shot = $shot; record = $record }
+}
+function Op-CaptureActive { return [AgentIsland.Snip]::Active() }
+function Op-Capture([bool]$record) {
+  $ov = [AgentIsland.Snip]::Find('SnipOverlayRootWindow', 0)
+  if (-not $ov) {
+    $psi = New-Object System.Diagnostics.ProcessStartInfo 'ms-screenclip:'
+    $psi.UseShellExecute = $true
+    [void][System.Diagnostics.Process]::Start($psi)
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    while (-not $ov -and $sw.ElapsedMilliseconds -lt 8000) { Start-Sleep -Milliseconds 80; $ov = [AgentIsland.Snip]::Find('SnipOverlayRootWindow', 0) }
+    if (-not $ov) { throw 'capture-timeout' }
+  }
+  $pid2 = [AgentIsland.Snip]::PidOf($ov)
+  # Snipping Tool nhớ chế độ lần dùng trước: luôn đặt lại đúng chế độ cần (công tắc CaptureModeToggleSwitch: bật = quay phim).
+  Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+  $sw = [Diagnostics.Stopwatch]::StartNew()
+  $toggle = $null
+  $cond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::AutomationIdProperty, 'CaptureModeToggleSwitch')
+  while (-not $toggle -and $sw.ElapsedMilliseconds -lt 4000) {
+    $xw = [AgentIsland.Snip]::Find('XamlWindow', $pid2)
+    if ($xw) { $root = [System.Windows.Automation.AutomationElement]::FromHandle([IntPtr]$xw); $toggle = $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $cond) }
+    if (-not $toggle) { Start-Sleep -Milliseconds 100 }
+  }
+  if (-not $toggle) {
+    if (-not $record) { return @{ mode = 'shot'; toggle = $false } } # bản Snipping Tool cũ chỉ chụp ảnh: không có công tắc, đúng chế độ rồi
+    [AgentIsland.Snip]::Close($ov)
+    throw 'capture-unsupported'
+  }
+  $tp = $toggle.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern)
+  $isRec = ($tp.Current.ToggleState.ToString() -eq 'On')
+  if ($isRec -ne $record) { $tp.Toggle(); Start-Sleep -Milliseconds 150 }
+  return @{ mode = $(if ($record) { 'record' } else { 'shot' }); toggle = $true }
+}
 function First-Interface { $ifs = @([AgentIsland.Wlan]::Interfaces()); if ($ifs.Count -eq 0) { throw 'no-interface' }; return $ifs[0].id }
 
 function Invoke-Op($req) {
@@ -245,6 +410,16 @@ function Invoke-Op($req) {
     'wifi' { return Op-Wifi $req.scan }
     'bluetooth' { return Op-Bluetooth }
     'set-radio' { return Op-SetRadio ([string]$req.kind) ([bool]$req.on) }
+    'hotspot' { return Op-Hotspot }
+    'set-hotspot' { return Op-SetHotspot ([bool]$req.on) }
+    'airplane' { return Op-Airplane }
+    'set-airplane' { return Op-SetAirplane ([bool]$req.on) $req.kinds }
+    'display' { return Op-Display }
+    'set-brightness' { return Op-SetBrightness ([int]$req.level) }
+    'set-mic-mute' { [AgentIsland.Mic]::SetMute([bool]$req.muted); return $true }
+    'capture-caps' { return Op-CaptureCaps }
+    'capture-active' { return Op-CaptureActive }
+    'capture' { return Op-Capture ([bool]$req.record) }
     'wifi-connect' { [AgentIsland.Wlan]::Connect((First-Interface), [string]$req.profile); return $true }
     'wifi-disconnect' { [AgentIsland.Wlan]::Disconnect((First-Interface)); return $true }
     'set-volume' { [AgentIsland.Audio]::SetVolume([int]$req.level); return $true }

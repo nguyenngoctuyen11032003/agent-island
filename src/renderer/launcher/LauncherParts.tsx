@@ -114,6 +114,11 @@ export interface DraftCardProps {
   onConfirm(): void;
   onEdit(): void;
 }
+/** Giá trị trường nháp để HIỂN THỊ ("2026-05-13T15:00" thành "15:00, 13/05/2026"); chuỗi gửi đi vẫn giữ nguyên ISO. */
+export function fieldValue(key: string, v: string): string {
+  const m = key === "start" ? /^(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2})/.exec(v) : null;
+  return m ? `${m[4]}, ${m[3]}/${m[2]}/${m[1]}` : v;
+}
 export function DraftCard({ draft, t, ready, busy, confirmRef, onConfirm, onEdit }: DraftCardProps) {
   const id = useId();
   const entries = Object.entries(draft.fields).filter(([, v]) => v !== "");
@@ -124,7 +129,7 @@ export function DraftCard({ draft, t, ready, busy, confirmRef, onConfirm, onEdit
       <p id={`${id}-n`} className="lnc-draft-note">{t(mail ? "draftMailNote" : "draftEventNote")}</p>
       {entries.length === 0
         ? <p className="lnc-draft-empty">{t("draftEmpty")}</p>
-        : <dl className="lnc-fields">{entries.map(([k, v]) => <div key={k} className="lnc-field"><dt>{fieldLabel(t, k)}</dt><dd>{v}</dd></div>)}</dl>}
+        : <dl className="lnc-fields">{entries.map(([k, v]) => <div key={k} className="lnc-field"><dt>{fieldLabel(t, k)}</dt><dd>{fieldValue(k, v)}</dd></div>)}</dl>}
       {!ready && <p className="lnc-draft-note" role="status">{t("draftPending")}</p>}
       <div className="lnc-draft-actions">
         <Button ref={confirmRef} variant="primary" icon="check" disabled={!ready || busy || entries.length === 0} loading={busy} onMouseDown={(e) => e.preventDefault()} onClick={onConfirm}>{t(mail ? "confirmMail" : "confirmEvent")}</Button>

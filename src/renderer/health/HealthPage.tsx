@@ -51,7 +51,7 @@ function Processes({ s, t }: { s: HealthSnapshot; t: Tp }) {
         <div className="hl-scroll" role="region" aria-label={t("secProc")} tabIndex={0}>
           <table className="hl-table">
             <caption className="hl-sr">{t("secProc")}</caption>
-            <thead><tr><th scope="col">{t("colType")}</th><th scope="col">{t("colPid")}</th><th scope="col" className="hl-num">{t("colRam")}</th><th scope="col" className="hl-num">{t("colCpu")}</th><th scope="col" className="hl-num">{t("colWake")}</th></tr></thead>
+            <thead><tr><th scope="col">{t("colType")}</th><th scope="col" className="hl-num">{t("colPid")}</th><th scope="col" className="hl-num">{t("colRam")}</th><th scope="col" className="hl-num">{t("colCpu")}</th><th scope="col" className="hl-num">{t("colWake")}</th></tr></thead>
             <tbody>
               {s.processes.map((p) => (
                 <tr key={p.pid}><th scope="row">{p.type}</th><td className="hl-num">{p.pid}</td><td className="hl-num">{formatMB(p.workingSetMB)}</td><td className="hl-num">{formatMB(p.cpuPercent)}</td><td className="hl-num">{p.idleWakeups !== undefined ? formatMB(p.idleWakeups) : "–"}</td></tr>

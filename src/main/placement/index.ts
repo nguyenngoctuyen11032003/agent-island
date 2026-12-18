@@ -5,8 +5,10 @@ import {
   type ControllerDeps, type PlacementController, type ScreenLike,
 } from "./controller";
 import type { PlaceResult } from "../../core/placement";
+import { createOrbWindowController, type OrbScreenLike, type OrbWindowController, type OrbWindowDeps } from "./orb";
 
 export * from "./controller";
+export * from "./orb";
 
 /** `screen` thật của Electron dưới dạng ScreenLike (kiểu của Electron gần như khớp; ép kiểu ở đúng một chỗ). */
 export const realScreen = (): ScreenLike => screen as unknown as ScreenLike;
@@ -29,3 +31,18 @@ let bound: PlacementController | null = null;
 /** Người tích hợp gắn controller một lần (index.ts) để feature `place` áp/ xem thử được. */
 export function bindPlacement(c: PlacementController | null): void { bound = c; }
 export function boundPlacement(): PlacementController | null { return bound; }
+
+/** `screen` thật của Electron dưới dạng OrbScreenLike. */
+export const realOrbScreen = (): OrbScreenLike => screen as unknown as OrbScreenLike;
+
+/**
+ * Điều khiển cửa sổ orb dùng `screen` thật. Người tích hợp (index.ts): tạo MỘT lần sau `ctx.placement`, truyền `hold`/`onHeld`
+ * của nó vào `createIslandPlacement` (xem NOTES/ux-smart-ui.md) và gắn bằng `bindOrb`.
+ */
+export function createIslandOrb(opts: Omit<OrbWindowDeps, "screen">): OrbWindowController {
+  return createOrbWindowController({ ...opts, screen: realOrbScreen() });
+}
+
+let boundOrbCtl: OrbWindowController | null = null;
+export function bindOrb(c: OrbWindowController | null): void { boundOrbCtl = c; }
+export function boundOrb(): OrbWindowController | null { return boundOrbCtl; }
