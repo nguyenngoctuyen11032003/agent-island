@@ -7,7 +7,7 @@ export type Hue = readonly [string, string];
 /** Trang có sẵn của Cài đặt. */
 export const PAGE_HUES: Readonly<Record<string, Hue>> = {
   general: ["#9aa3b2", "#5f6878"], features: ["#5ab0ff", "#2f6bff"], appearance: ["#ff8bd0", "#b04bff"], assistant: ["#c38bff", "#6b5bff"],
-  voice: ["#ff6b8b", "#e8325c"], notify: ["#ff8a65", "#f0452b"], hotkeys: ["#7ee0e0", "#2f9dd0"], privacy: ["#4fe08a", "#1fae5b"],
+  notify: ["#ff8a65", "#f0452b"], hotkeys: ["#7ee0e0", "#2f9dd0"], privacy: ["#4fe08a", "#1fae5b"],
   advanced: ["#8e9bb0", "#4a5468"], backup: ["#7ee0a1", "#26a85a"], about: ["#5ab0ff", "#7b5bff"],
 };
 export const FALLBACK_HUE: Hue = ["#8e9bb0", "#56627a"];

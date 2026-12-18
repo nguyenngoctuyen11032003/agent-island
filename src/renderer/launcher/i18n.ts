@@ -64,6 +64,7 @@ export const lncDict = defineNs({
     fieldWhere: "Địa điểm",
     fieldLocation: "Địa điểm",
     fieldDuration: "Thời lượng",
+    fieldDurationMin: "Thời lượng (phút)",
     fieldAttendees: "Người tham dự",
     // Trạng thái
     loading: "Đang tìm…",
@@ -194,6 +195,7 @@ export const lncDict = defineNs({
     fieldWhere: "Where",
     fieldLocation: "Location",
     fieldDuration: "Duration",
+    fieldDurationMin: "Duration (min)",
     fieldAttendees: "Attendees",
     loading: "Searching…",
     indexing: "Building the index, file results will appear when done.",

@@ -3,7 +3,7 @@
  "note": "Phát hiện trợ năng ĐÃ BIẾT (nợ). Mọi phát hiện còn tồn tại khi ghi (kể cả mức critical) là NỢ phải sửa ở mã sản phẩm — xem NOTES/qa-e2e.md. Cập nhật: E2E_UPDATE_A11Y=1 npm run e2e -- --only s7. Xem NOTES/qa-e2e.md.",
  "entries": {
   "island/notice-perm": [
-   "island/notice-perm|clickable-not-focusable|div#root > div.stage.rm > div.iv-frame > div.iv-clip.island"
+   "island/notice-perm|clickable-not-focusable|div#root > div.stage.rm > div.iv-frame.sorb-dy > div.iv-clip.island"
   ],
   "island/expanded-home": [
    "island/expanded-home|clickable-not-focusable|div.home > section.card.agents-card > ul.rows > li.row.agent-row",

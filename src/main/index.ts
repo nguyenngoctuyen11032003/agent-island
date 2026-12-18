@@ -13,8 +13,9 @@ import peeksSettings from "./settings-fragments/peeks";
 import { startServer } from "./server";
 import { drainSpool } from "./spool";
 import { createIslandWindow } from "./window";
-import { bindPlacement, createIslandPlacement } from "./placement";
+import { bindOrb, bindPlacement, createIslandOrb, createIslandPlacement } from "./placement";
 import { publishDisplays } from "./features/place";
+import { onSmartChange, smartHolds } from "./features/smart";
 import { registerFeatures } from "./ipc-registry";
 import { installSecurity } from "./security/install";
 import { runCleanupIfRequested } from "./cleanup-cli";
@@ -94,7 +95,12 @@ async function boot() {
   const startup = createStartupQueue(launchMode, { setTimeout: (fn, ms) => setTimeout(fn, ms) }, (m) => log(m));
   mark("island-create");
   ctx.island = createIslandWindow();
+  // ux-smart-ui: cửa sổ orb. placement KHÔNG đặt lại cỡ island khi đang ở orb; màn hình đổi thì orb tự đặt lại theo neo.
+  const orbWin = createIslandOrb({ getWindow: () => (alive(ctx.island) ? ctx.island : null), restoreIsland: () => { ctx.placement?.refresh(); }, log });
+  bindOrb(orbWin);
   ctx.placement = createIslandPlacement({
+    hold: () => orbWin.active,
+    onHeld: () => { orbWin.reapply(); },
     getWindow: () => (alive(ctx.island) ? ctx.island : null),
     getSettings: () => ctx.settings,
     onPlaced: () => ctx.fullscreenWatch?.refresh(),
@@ -245,6 +251,16 @@ async function boot() {
   registerHotkeys();
   ctx.placement.start(); // theo dõi display-metrics-changed/added/removed (thay cho 3 dòng screen.on cũ)
 
+  // Toàn màn hình: ẩn island, TRỪ khi Island thông minh đang thu về Orb (chơi game) — khi đó Orb phải còn hiện. Đang ở chế độ "ẩn" của smart thì không tự hiện lại.
+  let fsActive = false;
+  const applyFullscreen = () => {
+    if (!alive(ctx.island)) return;
+    const held = smartHolds();
+    if (fsActive && held !== "orb") ctx.island.hide();
+    else if (!fsActive && held === "hidden") return;
+    else ctx.island.showInactive();
+  };
+  onSmartChange(applyFullscreen);
   ctx.fullscreenWatch = createFullscreenWatch({
     config: () => { const p = fragmentOf(ctx.settings, peeksSettings); return { enabled: p.avoidFullscreen, exceptions: p.fullscreenExceptions }; },
     islandMonitor: () => {
@@ -252,7 +268,7 @@ async function boot() {
       const r = screen.dipToScreenRect(null, screen.getDisplayMatching(ctx.island.getBounds()).bounds);
       return { x: r.x, y: r.y, w: r.width, h: r.height };
     },
-    onChange: (fs) => { if (!alive(ctx.island)) return; if (fs) ctx.island.hide(); else ctx.island.showInactive(); },
+    onChange: (fs) => { fsActive = fs; applyFullscreen(); },
     log,
   });
   // M9: Live Activity API (cổng mặc định TẮT). Phải nối TRƯỚC khi module `liveactivity` start (đường dẫn, kho bí mật, connector).

@@ -4,8 +4,10 @@ import { defineNs } from "./define";
 
 export default defineNs({
   vi: {
-    title: "Agent được theo dõi",
-    intro: "Island chỉ theo dõi agent qua hook chính thức của từng công cụ (hoặc tiến trình đang chạy). Không đọc màn hình, không bắt phím.",
+    title: "Agent khác",
+    intro: "Gemini, Cursor, Copilot, OpenCode, Aider. Island chỉ theo dõi qua hook chính thức của từng công cụ (hoặc tiến trình đang chạy), không đọc màn hình, không bắt phím. Claude Code và Codex có mục riêng.",
+    refreshRow: "Kiểm tra lại các agent",
+    refreshRowD: "Quét lại xem công cụ nào đã có trên máy và hook đã cài chưa.",
     refresh: "Làm mới",
     refreshing: "Đang kiểm tra…",
     refreshAria: "Làm mới trạng thái các agent",
@@ -29,12 +31,6 @@ export default defineNs({
     hookOff: "Chưa cài",
     hookOutdated: "Đường dẫn hook đã đổi, hãy cài lại",
     hookNone: "Không dùng hook",
-    // khả năng
-    capPerm: "Duyệt quyền từ island",
-    capUsage: "Đọc mức dùng",
-    capInstall: "Cài tự động",
-    capYes: "Có",
-    capNo: "Không",
     // nút
     install: "Cài hook",
     reinstall: "Cài lại",
@@ -67,8 +63,10 @@ export default defineNs({
     limit_process: "Công cụ này không có hook chính thức: island chỉ biết tiến trình đang chạy hay đã kết thúc (báo xong khi thoát). Không biết đang làm gì, không duyệt quyền được.",
   },
   en: {
-    title: "Tracked agents",
-    intro: "The island follows agents only through each tool's official hooks (or its running process). It never reads the screen or captures keystrokes.",
+    title: "Other agents",
+    intro: "Gemini, Cursor, Copilot, OpenCode, Aider. The island follows them only through each tool's official hooks (or its running process), never the screen or keystrokes. Claude Code and Codex have their own sections.",
+    refreshRow: "Re-check agents",
+    refreshRowD: "Scan again for tools on this PC and whether the hook is installed.",
     refresh: "Refresh",
     refreshing: "Checking…",
     refreshAria: "Refresh the status of all agents",
@@ -89,11 +87,6 @@ export default defineNs({
     hookOff: "Not installed",
     hookOutdated: "The hook path changed, please reinstall",
     hookNone: "No hook used",
-    capPerm: "Approve from island",
-    capUsage: "Usage readout",
-    capInstall: "Automatic install",
-    capYes: "Yes",
-    capNo: "No",
     install: "Install hook",
     reinstall: "Reinstall",
     uninstall: "Remove hook",

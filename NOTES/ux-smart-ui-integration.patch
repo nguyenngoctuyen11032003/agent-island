@@ -1,0 +1,70 @@
+diff --git a/src/main/features/index.ts b/src/main/features/index.ts
+index a054c63..9335638 100644
+--- a/src/main/features/index.ts
++++ b/src/main/features/index.ts
+@@ -11,6 +11,7 @@ import * as input from "./input";
+ import * as mediaExtras from "./media-extras";
+ import * as notifications from "./notifications";
+ import * as onb from "./onb";
++import * as orbF from "./orb";
+ import * as pair from "./pair";
+ import * as peeks from "./peeks";
+ import * as place from "./place";
+@@ -67,4 +68,5 @@ export const FEATURES: readonly FeatureDef[] = [
+   { id: "la", prefixes: ["la:"], register: laF.register }, // M9
+   { id: "priv", prefixes: ["priv:"], register: privF.register }, // M10
+   { id: "health", prefixes: ["health:"], register: healthF.register }, // M11
++  { id: "orb", prefixes: ["orb:"], register: orbF.register }, // ux-smart-ui
+ ];
+diff --git a/src/main/index.ts b/src/main/index.ts
+index 4026912..f61af60 100644
+--- a/src/main/index.ts
++++ b/src/main/index.ts
+@@ -12,7 +12,7 @@ import peeksSettings from "./settings-fragments/peeks";
+ import { startServer } from "./server";
+ import { drainSpool } from "./spool";
+ import { createIslandWindow } from "./window";
+-import { bindPlacement, createIslandPlacement } from "./placement";
++import { bindOrb, bindPlacement, createIslandOrb, createIslandPlacement } from "./placement";
+ import { publishDisplays } from "./features/place";
+ import { registerFeatures } from "./ipc-registry";
+ import { FEATURES } from "./features";
+@@ -193,7 +193,12 @@ async function boot() {
+   try { const t = join(DATA_DIR, "hook.js"); if (existsSync(t)) copyFileSync(hookJsSource(), t); } catch { /* bỏ qua */ }
+ 
+   ctx.island = createIslandWindow();
++  // ux-smart-ui: cửa sổ orb. placement KHÔNG đặt lại cỡ island khi đang ở orb; màn hình đổi thì orb tự đặt lại theo neo.
++  const orbWin = createIslandOrb({ getWindow: () => (alive(ctx.island) ? ctx.island : null), restoreIsland: () => { ctx.placement?.refresh(); }, log });
++  bindOrb(orbWin);
+   ctx.placement = createIslandPlacement({
++    hold: () => orbWin.active,
++    onHeld: () => { orbWin.reapply(); },
+     getWindow: () => (alive(ctx.island) ? ctx.island : null),
+     getSettings: () => ctx.settings,
+     onPlaced: () => ctx.fullscreenWatch?.refresh(),
+diff --git a/src/main/preload.ts b/src/main/preload.ts
+index 7b5f9bc..1eb9af3 100644
+--- a/src/main/preload.ts
++++ b/src/main/preload.ts
+@@ -11,7 +11,7 @@ const on = (ch: string) => (cb: (data: any) => void) => {
+  * Cửa sổ chạy sandbox nên preload KHÔNG import được file khác: danh sách này phải khớp tay với tiền tố trong
+  * src/main/features/index.ts (test tests/rails/ipc-registry.test.ts kiểm tra). Chỉ Phase 0 / người tích hợp sửa.
+  */
+-const NAMESPACES = ["chat", "providers", "codex", "calendar", "controls", "mirror", "peeks", "notif", "media", "update", "platform", "inbox", "profile", "audio", "game", "chips", "study", "perm", "adapters", "remote", "agentx", "input", "place", "cfg", "onb", "pair", "lnc", "focus", "task", "rmd", "note", "clip", "shf", "qt", "la", "priv", "health"];
++const NAMESPACES = ["chat", "providers", "codex", "calendar", "controls", "mirror", "peeks", "notif", "media", "update", "platform", "inbox", "profile", "audio", "game", "chips", "study", "perm", "adapters", "remote", "agentx", "input", "place", "cfg", "onb", "pair", "lnc", "focus", "task", "rmd", "note", "clip", "shf", "qt", "la", "priv", "health", "orb"];
+ const RAW_INVOKE: ReadonlySet<string> = new Set(["agent:launch", "app:quit", "app:settings", "assistant:cli-status", "assistant:set-key", "chat:link", "glass:preview", "history:clear", "hooks:install", "hooks:uninstall", "hotkeys:pause", "hotkeys:resume", "island:expanded", "island:hit", "island:inside", "island:keyboard", "island:pinned", "launcher:hide", "launcher:query", "launcher:run", "media:cmd", "media:seek", "media:shuffle", "media:repeat", "menu:context", "notes:open-dir", "notes:save", "open:data", "open:link", "open:tab", "perm:decide", "pomodoro:begin", "pomodoro:cancel", "schedule:dismiss", "schedule:remove", "session:focus", "session:hide", "settings:get", "settings:set", "shelf:share-windows", "state:get", "system:snooze", "tts:install", "tts:speak", "tts:status", "tts:uninstall", "voice:ensure", "voice:install", "voice:prefs", "voice:status", "voice:transcribe", "voice:uninstall", "voice:warm"]);
+ const NAME = /^[a-zA-Z0-9][a-zA-Z0-9:-]{0,62}$/;
+ const bridge = (ns: string) => ({
+diff --git a/src/renderer/global.d.ts b/src/renderer/global.d.ts
+index e63824e..d25da4c 100644
+--- a/src/renderer/global.d.ts
++++ b/src/renderer/global.d.ts
+@@ -1,7 +1,7 @@
+ export {};
+ declare global {
+   /** Namespace IPC mà preload cho phép (khớp NAMESPACES trong src/main/preload.ts). */
+-  type IslandNsName = "chat" | "providers" | "codex" | "calendar" | "controls" | "mirror" | "peeks" | "notif" | "media" | "update" | "platform" | "inbox" | "profile" | "audio" | "game" | "chips" | "study" | "perm" | "adapters" | "remote" | "agentx" | "input" | "place" | "cfg" | "onb" | "pair" | "lnc" | "focus" | "task" | "rmd" | "note" | "clip" | "shf" | "qt" | "la" | "priv" | "health";
++  type IslandNsName = "chat" | "providers" | "codex" | "calendar" | "controls" | "mirror" | "peeks" | "notif" | "media" | "update" | "platform" | "inbox" | "profile" | "audio" | "game" | "chips" | "study" | "perm" | "adapters" | "remote" | "agentx" | "input" | "place" | "cfg" | "onb" | "pair" | "lnc" | "focus" | "task" | "rmd" | "note" | "clip" | "shf" | "qt" | "la" | "priv" | "health" | "orb";
+   interface IslandNsBridge {
+     invoke<T = unknown>(name: string, ...args: unknown[]): Promise<T>;
+     on(event: string, cb: (data: any) => void): () => void;

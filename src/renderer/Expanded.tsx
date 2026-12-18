@@ -115,7 +115,7 @@ export function Expanded({ snap, pinned, view, setView, focusSignal, autoListen,
         {dock.filter((b) => b.show).map((b) => (
           <button key={b.id} type="button" data-dock-id={b.id} tabIndex={tabbable === b.id ? 0 : -1} className={`dock-btn ${view === b.id ? "on" : ""}`} onClick={() => go(b.id)} onPointerEnter={() => preloadTab(b.id)} onFocus={() => preloadTab(b.id)} aria-label={t(b.label)} title={t(b.label)} aria-pressed={view === b.id}>
             {typeof b.icon === "string" ? <Icon name={b.icon} size={18} /> : <b.icon size={18} />}
-            {b.badge ? <i className="badge-n">{b.badge}</i> : null}
+            {b.badge ? <i className="badge-n" data-overlap-ok="own:huy hiệu số bám góc icon của chính nút dock (mẫu app badge); không chạm nút bên cạnh">{b.badge}</i> : null}
           </button>
         ))}
         </div></div>

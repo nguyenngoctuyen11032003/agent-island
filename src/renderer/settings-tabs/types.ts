@@ -1,6 +1,7 @@
-import type { ComponentType } from "react";
+import type { ComponentType, ReactNode } from "react";
 import type { SettingsGroup } from "../../core/m7-types";
 import type { Key, Lang } from "../i18n";
+import type { SettingsCtx } from "./ctx";
 
 /** Dữ liệu cài đặt renderer nhận từ settings:get (chỉ phần tab tính năng cần). */
 export interface SettingsTabProps {
@@ -13,6 +14,8 @@ export interface SettingsTabProps {
   /** Hiện một dòng thông báo ở đầu trang. */
   setMsg(m: string): void;
   reload(): void;
+  /** Ngữ cảnh lõi của khung Cài đặt (xem ctx.ts): tab gọi trực tiếp các khối lõi `AssistantCore(ctx)`, `VoiceCore(ctx)`, `HookClaude(ctx)`. */
+  ctx: SettingsCtx;
 }
 
 export interface SettingsTabDef {
@@ -27,4 +30,10 @@ export interface SettingsTabDef {
   Component: ComponentType<SettingsTabProps>;
   /** Nhóm trong thanh bên (Prompt 16.3). Bỏ trống = theo GROUP_OF_PAGE trong settings-model.ts, trang lạ rơi vào "general". Tab trùng id trang có sẵn không dùng trường này. */
   group?: SettingsGroup;
+  /**
+   * Tùy chọn: hàm THUẦN (không hook) trả cây `Row`/`Group` mô phỏng đúng thứ tự hàng trong `Component`, chỉ để lập chỉ mục tìm kiếm
+   * từng hàng (collectEntries không đi vào thành phần hàm). Không có thì trang chỉ tìm được ở mức trang. Neo hàng = slug(tiêu đề) nên
+   * tiêu đề trong `index` PHẢI trùng tiêu đề hàng thật, và thứ tự phải khớp thứ tự trên màn hình (neo trùng tên đánh số "x#2" theo thứ tự).
+   */
+  index?(p: SettingsTabProps): ReactNode;
 }

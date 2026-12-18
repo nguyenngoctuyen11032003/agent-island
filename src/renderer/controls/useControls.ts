@@ -4,7 +4,8 @@ import { api, onEvent } from "../ipc-ns";
 import { begin, prune, settle, type Overrides } from "./optimistic";
 
 const LEASE_RENEW_MS = 3000;
-const PENDING_MAX_MS = 20_000;
+/** Hotspot có thể mất tới 30 s (main chờ 25–30 s): giá trị chờ không được hết hạn trước lệnh. */
+const PENDING_MAX_MS = 40_000;
 
 const isState = (s: unknown): s is ControlsState => {
   const x = s as Partial<ControlsState> | null | undefined;

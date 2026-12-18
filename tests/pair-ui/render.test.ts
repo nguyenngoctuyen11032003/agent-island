@@ -78,8 +78,8 @@ describe("PhoneSection: công tắc, mô hình đe dọa", () => {
   });
   it("chưa bật 'Allow / Deny trên island' (props.enabled=false): nhắc và chặn ghép", () => {
     const html = view({ permEnabled: false });
-    expect(html).toContain("Cần bật “Allow / Deny trên island” ở trên");
-    expect(html).toContain("Bật “Allow / Deny trên island” ở trên trước khi ghép.");
+    expect(html).toContain("Cần bật “Allow / Deny ngay trên island” ở trên");
+    expect(html).toContain("Bật “Allow / Deny ngay trên island” ở trên trước khi ghép.");
   });
 });
 

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { failureOfReason } from "../core/voice-engine";
 import { failureText } from "./assistant/voice-problems";
 import { useT } from "./i18n";
+import "./settings-tabs/assistant-settings.css";
 import { listMics, record, type RecordHandle, type TranscribeReply } from "./voiceClient";
 
 /** Chọn mic (lưu theo TÊN thiết bị; "" = mặc định của Windows). */
@@ -16,7 +17,7 @@ export function MicSelect({ value, onChange, vi }: { value: string; onChange(v: 
   }, []);
   const missing = value && !mics.some((m) => m.label === value);
   return (
-    <select value={value} onChange={(e) => onChange(e.target.value)} aria-label={vi ? "Micro" : "Microphone"}>
+    <select className="asx-mic" value={value} onChange={(e) => onChange(e.target.value)} aria-label={vi ? "Micro" : "Microphone"}>
       <option value="">{vi ? "Mặc định của Windows" : "Windows default"}</option>
       {mics.map((m) => <option key={m.id} value={m.label}>{m.label}</option>)}
       {missing && <option value={value}>{value} ({vi ? "không thấy" : "not found"})</option>}

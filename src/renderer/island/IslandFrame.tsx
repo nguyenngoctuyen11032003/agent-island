@@ -17,6 +17,11 @@ export interface IslandFrameProps {
   children?: ReactNode;
   /** Ghi đè giảm chuyển động. */
   reduced?: boolean;
+  /**
+   * Cỡ dàn bố cục của nội dung (`.iv-comp`), mặc định = cỡ đích. Orb dùng nó để GIỮ cây nội dung (vd trợ lý đang nói chuyện) ở cỡ cũ,
+   * ẩn dưới khung đã thu về đĩa tròn, nên nội dung không bị dàn lại trong ô 60 px và không mất trạng thái.
+   */
+  contentSize?: ViewSize;
   /** Hai góc trên vuông (island dính mép trên màn hình, `layout.floating === false`). */
   flatTop?: boolean;
   className?: string;
@@ -49,7 +54,7 @@ type Flip = { sx: number; sy: number; r: number };
  *  - Ẩn: giữ cỡ cuối cùng, mờ 120 ms rồi `visibility: hidden` (CSS). Ra/vào Ẩn không FLIP.
  * Không dùng filter/blur hay box-shadow động; bóng tĩnh do CSS lo.
  */
-export function IslandFrame({ view, size, contentKey, children, reduced: reducedProp, flatTop = false, className, clipClassName, clipRef, style, frameRef, onClick, onContextMenu, ...rest }: IslandFrameProps) {
+export function IslandFrame({ view, size, contentKey, contentSize, children, reduced: reducedProp, flatTop = false, className, clipClassName, clipRef, style, frameRef, onClick, onContextMenu, ...rest }: IslandFrameProps) {
   const reduced = useReducedPref(reducedProp);
   const hidden = view === "hidden";
   // Khi Ẩn, giữ cỡ cuối để mờ dần đúng chỗ thay vì co về 0.
@@ -124,7 +129,7 @@ export function IslandFrame({ view, size, contentKey, children, reduced: reduced
     >
       <motion.div ref={clipRef} className={`iv-clip${clipClassName ? ` ${clipClassName}` : ""}`} style={{ scaleX: sx, scaleY: sy, borderRadius: radius }}>
         <div className="iv-bg" aria-hidden="true" data-solid={bubbles ? "off" : "on"} />
-        <motion.div className="iv-comp" style={{ width: eff.w, height: eff.h, scaleX: isx, scaleY: isy }}>
+        <motion.div className="iv-comp" style={{ width: contentSize?.w ?? eff.w, height: contentSize?.h ?? eff.h, scaleX: isx, scaleY: isy }}>
           <ViewSwitch viewKey={contentKey ?? view} reduced={reduced}>{hidden ? null : children}</ViewSwitch>
         </motion.div>
       </motion.div>

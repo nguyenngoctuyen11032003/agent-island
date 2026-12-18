@@ -40,7 +40,7 @@ function RunRing({ n, color }: { n: number; color: string }) {
 function SourceBadge({ src, size = 20 }: { src?: AgentSource; size?: number }) {
   const icons = useAppIcons();
   const url = src ? icons[src] : undefined;
-  return url ? <img className="src-ic" src={url} alt="" width={size} height={size} draggable={false} /> : null;
+  return url ? <img className="src-ic" data-overlap-ok="own:các biểu tượng nơi chạy xếp chồng nhẹ (-6px) theo thiết kế" src={url} alt="" width={size} height={size} draggable={false} /> : null;
 }
 
 function Left({ a, now, roster }: { a: Activity; now: number; roster?: AgentRoster }) {
@@ -200,13 +200,11 @@ export function Pill({ arb, sessions, dnd, now, onOpen, media, saving = false, r
       {pausedMedia ? (
         <>
           <span className="pl" style={{ color: "var(--fg)" }}><Cover m={pausedMedia} size={22} radius={6} /><span className="chip-text">{pausedMedia.title}</span></span>
-          <span className="pill-gap" />
           {volNode || ctrls}
         </>
       ) : arb.primary ? (
         <>
           <Left a={arb.primary} now={now} roster={roster} />
-          <span className="pill-gap" />
           {arb.secondary && !(roster && arb.primary.moduleId === "agents" && arb.secondary.moduleId === "agents") ? (
             <>
               <Right a={arb.secondary} now={now} alone={false} roster={roster} />

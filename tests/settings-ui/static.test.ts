@@ -4,7 +4,7 @@ import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { SETTINGS_GROUPS } from "../../src/core/m7-types";
-import { GROUP_OF_PAGE, navGroups } from "../../src/renderer/settings-model";
+import { GROUP_OF_PAGE, navGroups, pageOfTab } from "../../src/renderer/settings-model";
 import { SETTINGS_TABS } from "../../src/renderer/settings-tabs";
 import { AdvancedCtx, Group, Ok, Row, RowTitleReset, Toggle } from "../../src/renderer/settings-ui";
 
@@ -58,7 +58,7 @@ describe("mã nguồn Cài đặt: không ký tự đặc biệt làm icon, nút
 
 describe("nhóm trang", () => {
   it("mọi tab tính năng thuộc một nhóm đã biết (không rơi vào nhóm mặc định âm thầm)", () => {
-    for (const t of SETTINGS_TABS) expect(GROUP_OF_PAGE[t.id] ?? t.group, `tab "${t.id}" chưa có nhóm`).toBeTruthy();
+    for (const t of SETTINGS_TABS) expect(GROUP_OF_PAGE[pageOfTab(t.id)] ?? t.group, `tab "${t.id}" chưa có nhóm`).toBeTruthy();
   });
   it("trang có sẵn + tab phủ đủ 11 nhóm của Prompt 16.3 theo đúng thứ tự", () => {
     const ids = [...new Set([...Object.keys(GROUP_OF_PAGE), ...SETTINGS_TABS.map((t) => t.id)])];
@@ -66,7 +66,7 @@ describe("nhóm trang", () => {
   });
   it("Settings.tsx liệt kê đủ trang có sẵn trong GROUP_OF_PAGE (trừ trang chỉ do tab đăng ký)", () => {
     const src = read("Settings.tsx");
-    for (const id of ["general", "features", "backup", "appearance", "assistant", "voice", "notify", "hotkeys", "privacy", "advanced", "about"]) expect(src, id).toContain(`id: "${id}"`);
+    for (const id of ["general", "features", "backup", "appearance", "assistant", "notify", "hotkeys", "privacy", "advanced", "about"]) expect(src, id).toContain(`id: "${id}"`);
   });
 });
 
