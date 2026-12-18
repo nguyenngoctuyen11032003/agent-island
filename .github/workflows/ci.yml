@@ -1,6 +1,9 @@
 # CI: typecheck + test + build trên Windows cho mọi PR và mỗi lần đẩy lên main (Phase 0, Agent G mở rộng: matrix Node).
 # M10 (sec-supply): thêm job `supply` — npm audit, kiểm giấy phép phụ thuộc, SBOM CycloneDX. Actions ghim theo SHA commit
 # (ghi tag ở comment; Dependabot github-actions tự đề xuất bản mới).
+# M11 (qa-ci): job `gates` (cổng test lõi + quét bí mật, chạy trên Linux để chứng minh script chạy mọi nơi), `quality` dùng
+# `npm run test:win`, job `ci-ok` gom kết quả thành MỘT check bắt buộc cho nhánh main.
+# KHÔNG có job E2E/perf: xem ghi chú ở cuối tệp (lý do + đề xuất) và docs/qa-matrix.md.
 name: CI
 
 on:
@@ -40,7 +43,8 @@ jobs:
       - name: Tải binary Electron
         run: node node_modules/electron/install.js
       - run: npm run typecheck
-      - run: npm test
+      # test:win = vitest run với thư mục làm việc chuẩn hóa chữ ổ đĩa viết hoa (scripts/test-win.mjs); mã thoát của vitest được giữ nguyên.
+      - run: npm run test:win
       - run: npm run build
       # PR từ nhánh feat/<slug>: kiểm tra agent chỉ sửa file mình sở hữu (OWNERSHIP.md). Chạy một lần là đủ.
       - name: Ownership
@@ -50,6 +54,40 @@ jobs:
           HEAD_REF: ${{ github.head_ref }}
           BASE_REF: ${{ github.base_ref }}
         run: node scripts/check-ownership.mjs "$HEAD_REF" HEAD --base "origin/$BASE_REF" --skip-unknown
+
+  # Cổng chất lượng không cần node_modules (script không phụ thuộc npm) nên chạy nhanh trên Linux, đồng thời kiểm script chạy được ngoài Windows.
+  gates:
+    name: Cổng chất lượng (test lõi · quét bí mật)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+
+      # Mỗi src/core/*.ts có ≥ 1 test nhập nó; "bảng chốt" (scripts/core-test-baseline.json) chỉ được giảm. Đây là phủ theo TÊN MODULE,
+      # không phải độ phủ dòng ≥ 90% của Prompt 15.5 (cần @vitest/coverage-v8, chưa được duyệt). Báo cáo ghi vào tóm tắt của job.
+      - name: Cổng test lõi (bảng chốt)
+        if: github.event_name != 'pull_request'
+        run: npm run gate:core
+      # PR: ngoài bảng chốt còn kiểm "PR sửa src/core phải thêm/sửa tệp dưới tests/". Miễn trừ hiếm (sửa chú thích…): dòng
+      # "Miễn test core: <lý do>" trong mô tả PR; mô tả đi qua biến môi trường (không nội suy vào lệnh shell).
+      - name: Cổng test lõi (bảng chốt + PR sửa core phải kèm test)
+        if: github.event_name == 'pull_request'
+        shell: bash
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          CORE_GATE_WAIVER: ${{ github.event.pull_request.body }}
+        run: node scripts/core-test-gate.mjs --diff "origin/$BASE_REF"
+
+      # Quét bí mật mọi tệp được git theo dõi (mẫu khóa API/PEM/JWT/token…; danh sách cho phép có lý do ở scripts/secret-scan-allowlist.json).
+      # Chỉ in tệp:dòng + loại + dấu vân, KHÔNG in giá trị. Không quét lịch sử git.
+      - name: Quét bí mật
+        run: npm run scan:secrets
 
   # Chuỗi cung ứng: chỉ cần package.json + package-lock.json (không cài node_modules, không tải Electron) nên nhanh và rẻ.
   supply:
@@ -91,3 +129,24 @@ jobs:
             license-report.json
           retention-days: 30
           if-no-files-found: error
+
+  # Một check duy nhất để đặt làm "bắt buộc" trong Settings › Branches (mọi job trên đều phải xanh; job bị bỏ qua/hủy cũng tính là chưa đạt).
+  ci-ok:
+    name: CI đạt
+    if: ${{ always() }}
+    needs: [quality, gates, supply]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Mọi job phải thành công
+        shell: bash
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          echo "$NEEDS" | node -e 'const n=JSON.parse(require("fs").readFileSync(0,"utf8"));const bad=Object.entries(n).filter(([,v])=>v.result!=="success");for(const [k,v] of Object.entries(n))console.log(k+": "+v.result);if(bad.length){console.error("Chưa đạt: "+bad.map(([k])=>k).join(", "));process.exit(1)}'
+
+# ── Vì sao KHÔNG có job E2E/perf ở đây (M11, qa-ci) ──────────────────────────────────────────────────────────────────────────────
+# • perf:check so với baseline đo trên một máy cụ thể (NOTES/perf-baseline.md); runner dùng chung biến động theo máy chủ ảo nên cổng "xấu đi > 10%"
+#   sẽ đỏ/xanh ngẫu nhiên — đúng loại cổng chập chờn cần tránh. Chỉ nối khi có runner cố định hoặc đã đo độ dao động trên runner (đề xuất ở NOTES/qa-ci.md).
+# • e2e (scripts/e2e, nhánh qa-e2e) chạy Electron thật + CDP; chưa được chạy thử trên windows-latest nên chưa dám đặt làm cổng. Đề xuất job
+#   `continue-on-error: true` kèm artifact báo cáo nằm ở NOTES/qa-ci.md; bỏ continue-on-error sau ≥ 20 lần chạy liên tiếp ổn định.
