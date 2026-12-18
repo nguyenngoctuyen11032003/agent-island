@@ -6,8 +6,8 @@
       "width": 508,
       "height": 296,
       "dpr": 1,
-      "hash": "c0c4a9703bfc7587688b696a87b26c50a4ff0bd4dc257ddc2456d5559aca046d",
-      "bytes": 47824,
+      "hash": "a0958ab5f0bed923f0a107fc38a79b3e59196852ec8cfb72d59a4103f33f04e6",
+      "bytes": 48138,
       "store": "git"
     },
     "en/expanded-home@2x": {
@@ -15,8 +15,8 @@
       "width": 1016,
       "height": 592,
       "dpr": 2,
-      "hash": "caf81324e697311e0fb7ecf1c03b5d78dbccc164c421aa5331f9d55b429d4117",
-      "bytes": 126125,
+      "hash": "0a481b620943baa2864948ba624aa5cb21cddabe81bab97db4161d96db8f55ed",
+      "bytes": 127005,
       "store": "git"
     },
     "en/notice-perm@1x": {
@@ -24,8 +24,8 @@
       "width": 508,
       "height": 232,
       "dpr": 1,
-      "hash": "6dd398ebdea5335a0ce137fe9f4e719d5e23017f29dc8cbed4a0c841247e5d8f",
-      "bytes": 39594,
+      "hash": "d3b8a24beffafc8d770d2e38d91a37ef42f11cbb9b418dd6a0cbc24f114dedf3",
+      "bytes": 39555,
       "store": "git"
     },
     "en/notice-perm@2x": {
@@ -33,44 +33,44 @@
       "width": 1016,
       "height": 464,
       "dpr": 2,
-      "hash": "71f3dd09f6c252e277fa90949e2c5635287996e046ea62467be829bb8796a245",
-      "bytes": 110034,
+      "hash": "ca31ac99bc9e9cce0745707b6bdc8c0a126e79554192c5676d06a741cb333f37",
+      "bytes": 109838,
       "store": "git"
     },
     "en/pill-busy@1x": {
       "label": "Viên thuốc, hai phiên (một đang chạy)",
-      "width": 202,
+      "width": 216,
       "height": 88,
       "dpr": 1,
-      "hash": "950529dbc48cf24d27a69feeb703d9e9db45265dd45baeccddff931ed9edd89d",
-      "bytes": 8458,
+      "hash": "499542d1fb6f47629876e6c8fec2bf393b5dad8afc3a35f7a01ae67b958744b3",
+      "bytes": 8584,
       "store": "git"
     },
     "en/pill-busy@2x": {
       "label": "Viên thuốc, hai phiên (một đang chạy)",
-      "width": 404,
+      "width": 432,
       "height": 176,
       "dpr": 2,
-      "hash": "b638f2ade4fb3b482fb69e2ef30b2f244880beade035c61eb2aaa5f8076e5a6d",
-      "bytes": 21659,
+      "hash": "7590f7ada049ab02be11c5b66214edf562f67a37d568cfe3f94bd959c01a65b2",
+      "bytes": 21743,
       "store": "git"
     },
     "en/pill-idle@1x": {
       "label": "Viên thuốc, không có phiên",
-      "width": 168,
+      "width": 160,
       "height": 88,
       "dpr": 1,
-      "hash": "c02585dd0c567d5a2f4462f67e7edb49a9fc9623c313f554a9fc603a2d6521d4",
-      "bytes": 6217,
+      "hash": "bad77f01fb4c27980121bcd3ad1c4d41e95d95744d0bcb7bc961f909f8966dea",
+      "bytes": 5999,
       "store": "git"
     },
     "en/pill-idle@2x": {
       "label": "Viên thuốc, không có phiên",
-      "width": 336,
+      "width": 320,
       "height": 176,
       "dpr": 2,
-      "hash": "4d171e4f0378dc4f28a0081c31dc79a69b90f9522fe251e40d089b029a98cdb7",
-      "bytes": 16654,
+      "hash": "a7d92ec222a6c0dd3540860a9c903671c8e77b72ebe8b2775cdf2c73a4a6ffe7",
+      "bytes": 16113,
       "store": "git"
     },
     "en/settings-01@1x": {
@@ -78,8 +78,8 @@
       "width": 892,
       "height": 603,
       "dpr": 1,
-      "hash": "36969903b9559bd99fde0de7a996e1d2c3eaaf091a66cb9102684459787840e6",
-      "bytes": 91577,
+      "hash": "bb21b25f3aba2dd9842ad60b8420c52da3a58e6a2888ee2ab02e8d982a706b89",
+      "bytes": 92288,
       "store": "git"
     },
     "en/settings-01@2x": {
@@ -87,8 +87,8 @@
       "width": 1784,
       "height": 1206,
       "dpr": 2,
-      "hash": "a49e7248bf73835e2bcd864d663ef742d7049e5927b31c5bfda5136c0bf230f3",
-      "bytes": 249639,
+      "hash": "65b419218fcd5a4b5b28c083e66b8febe1f15c82a940832abc2bc5388d418528",
+      "bytes": 253950,
       "store": "local"
     },
     "en/settings-02@1x": {
@@ -96,8 +96,8 @@
       "width": 892,
       "height": 603,
       "dpr": 1,
-      "hash": "55bd029edbe67c94f1c8914d507c1a0877497fbb4175a1110760c6e92ace725a",
-      "bytes": 119079,
+      "hash": "9173e204c4bd0c2c6b68890f6534a56f5e97dcb444e5c8dc43cf2c66ebc53a23",
+      "bytes": 119250,
       "store": "git"
     },
     "en/settings-02@2x": {
@@ -105,8 +105,8 @@
       "width": 1784,
       "height": 1206,
       "dpr": 2,
-      "hash": "30538456a9a306565ee438d2299de73b3bd8c54eac4b65c494d5d7d6ca2886dd",
-      "bytes": 309990,
+      "hash": "629be7258320e9bc2788cbc9111ea6a6ee9486bad8fce60b16a79301c850b82e",
+      "bytes": 312411,
       "store": "local"
     },
     "en/settings-03@1x": {
@@ -114,8 +114,8 @@
       "width": 892,
       "height": 603,
       "dpr": 1,
-      "hash": "4aa12a58b5b45811aa159d45b071ef854f92925a8a20479bb7baaa5296b18e17",
-      "bytes": 77897,
+      "hash": "21a0197a178ae511ea6a31ef7ec8028f65bef830bc1455add1b0dbc0a3eaf9ae",
+      "bytes": 87363,
       "store": "git"
     },
     "en/settings-03@2x": {
@@ -123,8 +123,8 @@
       "width": 1784,
       "height": 1206,
       "dpr": 2,
-      "hash": "0f1f35eaba9ea5bcc271a8e0bef135150978c3e85adfcd1268dc2fb558648c56",
-      "bytes": 208422,
+      "hash": "8897a95528581e1486aeb154f5ec6df2136113f3d13ef8865e1d9335111d5e1f",
+      "bytes": 231315,
       "store": "local"
     },
     "en/settings-04@1x": {
@@ -132,8 +132,8 @@
       "width": 892,
       "height": 603,
       "dpr": 1,
-      "hash": "cd76a66b4b9ae6727a0339be01b71bdb40fbba9c4064fd9d69a328292a90b6f4",
-      "bytes": 80141,
+      "hash": "cbbed37d8cf7467bdf2b275041734e7befca1c1ecc3996ba73ac2c82f1b7a3f1",
+      "bytes": 86763,
       "store": "git"
     },
     "en/settings-04@2x": {
@@ -141,8 +141,8 @@
       "width": 1784,
       "height": 1206,
       "dpr": 2,
-      "hash": "c2a226adf4c724a0f9561d73f3436c296e8838935c561db3cf6182c56d9d6b9b",
-      "bytes": 210200,
+      "hash": "f9f91b0ac35566f656186ce586e6a157f8e19f15a00ae4893bd8bea88dd0c7af",
+      "bytes": 224434,
       "store": "local"
     },
     "en/settings-05@1x": {
@@ -150,8 +150,8 @@
       "width": 892,
       "height": 603,
       "dpr": 1,
-      "hash": "1b399d8ac127184f1048e83a12ffdaaf2ecd36133ceeecfb70a3cd98ac08d9bc",
-      "bytes": 76563,
+      "hash": "42c652bc0c8048cb869c555077603aa26b120e04b857e140792a54ebd921b536",
+      "bytes": 76902,
       "store": "git"
     },
     "en/settings-05@2x": {
@@ -159,8 +159,8 @@
       "width": 1784,
       "height": 1206,
       "dpr": 2,
-      "hash": "5fd1d178419be63f2e1064b46fc0acbb0464b21f03d88cb0cfef68d93ca65db5",
-      "bytes": 191168,
+      "hash": "4bf08b6d41fbbe68a56cd7cb49ec80ac4d755d2d4d460eb2f14cd007c79b7d64",
+      "bytes": 193540,
       "store": "local"
     },
     "en/settings-06@1x": {
@@ -168,8 +168,8 @@
       "width": 892,
       "height": 603,
       "dpr": 1,
-      "hash": "f768ed38fa6ec6a7b50eb6f01700f34ec957fb14322666af9049886a2002c4d3",
-      "bytes": 121413,
+      "hash": "03d65e19ec3868934bcb32caeb40c34e6a23d0a5582b26fa9fbabddbc2f4297e",
+      "bytes": 130293,
       "store": "git"
     },
     "en/settings-06@2x": {
@@ -177,170 +177,170 @@
       "width": 1784,
       "height": 1206,
       "dpr": 2,
-      "hash": "9b137bf2738e7aeb127a0487211eaabf5c78aff2bc5d2adf58763a744a2ee0c4",
-      "bytes": 315318,
+      "hash": "fbf661aef2a8d860ffb2019c9036e58af6a5a5332cb499985ae16f6efa9c7043",
+      "bytes": 357312,
       "store": "local"
     },
     "en/settings-07@1x": {
-      "label": "Cài đặt: Notifications & focus",
+      "label": "Cài đặt: Smart island",
       "width": 892,
       "height": 603,
       "dpr": 1,
-      "hash": "a75699de33db094a0e2a48cdd20e23eaee011bba1abff55a63a69b66329b726e",
-      "bytes": 84871,
+      "hash": "9e2a2d2d6b35a6338c13c18b99c395fb9dcd97577bf3d23137df36d708c8b760",
+      "bytes": 105208,
       "store": "git"
     },
     "en/settings-07@2x": {
+      "label": "Cài đặt: Smart island",
+      "width": 1784,
+      "height": 1206,
+      "dpr": 2,
+      "hash": "d56eef3937f904f76f339e4d463eb100078a4005d5aef7f7e624d65e35cb4a68",
+      "bytes": 275045,
+      "store": "local"
+    },
+    "en/settings-08@1x": {
+      "label": "Cài đặt: Notifications & focus",
+      "width": 892,
+      "height": 603,
+      "dpr": 1,
+      "hash": "6e3124f08557c32b4a964205d79114001c61e1f323a057e6a5094efc9fe9def2",
+      "bytes": 90793,
+      "store": "git"
+    },
+    "en/settings-08@2x": {
       "label": "Cài đặt: Notifications & focus",
       "width": 1784,
       "height": 1206,
       "dpr": 2,
-      "hash": "20b155f868ba8f6eb9837197ebe0854e947a59986461202a0bccc3feccacd780",
-      "bytes": 224399,
-      "store": "local"
-    },
-    "en/settings-08@1x": {
-      "label": "Cài đặt: Inbox",
-      "width": 892,
-      "height": 603,
-      "dpr": 1,
-      "hash": "0c4d70b77215e69daa95c4f0110963f73870f60f22a58695a9e91a9ed66f39b4",
-      "bytes": 85399,
-      "store": "git"
-    },
-    "en/settings-08@2x": {
-      "label": "Cài đặt: Inbox",
-      "width": 1784,
-      "height": 1206,
-      "dpr": 2,
-      "hash": "82ae554ebac0fbf127487ff3f0352fe18c45513beb3e99ab18894329c9d36280",
-      "bytes": 231862,
+      "hash": "3ac4b610c52ce9dbac6e7a123c11c0e7ad3f4768bc8959e0c021abd884d973c0",
+      "bytes": 239917,
       "store": "local"
     },
     "en/settings-09@1x": {
-      "label": "Cài đặt: Peeks, full screen & lyrics",
+      "label": "Cài đặt: Inbox",
       "width": 892,
       "height": 603,
       "dpr": 1,
-      "hash": "815b0738e1b8a452b0c0999ed1bde1c9dbb11a07727e56c2cd9a09a3fb4536c8",
-      "bytes": 97340,
+      "hash": "910030aac89125bce753dab185e5af0853159ef612c83d844b1ffe384918d68d",
+      "bytes": 85612,
       "store": "git"
     },
     "en/settings-09@2x": {
+      "label": "Cài đặt: Inbox",
+      "width": 1784,
+      "height": 1206,
+      "dpr": 2,
+      "hash": "e1c1c1182fc33610a267afe152fec3aeaaeee73a13a3846ac0cedeab7b913924",
+      "bytes": 235021,
+      "store": "local"
+    },
+    "en/settings-10@1x": {
+      "label": "Cài đặt: Peeks, full screen & lyrics",
+      "width": 892,
+      "height": 603,
+      "dpr": 1,
+      "hash": "f1b17f35597948f592ac1d3a669f4d447c96483e57c8335c3a83666cb6c609ea",
+      "bytes": 98852,
+      "store": "git"
+    },
+    "en/settings-10@2x": {
       "label": "Cài đặt: Peeks, full screen & lyrics",
       "width": 1784,
       "height": 1206,
       "dpr": 2,
-      "hash": "06b26c39668b007d79860ef2546235b9c9e3f2d945951a3b9ce75fd2443a12fa",
-      "bytes": 253081,
-      "store": "local"
-    },
-    "en/settings-10@1x": {
-      "label": "Cài đặt: Calendar",
-      "width": 892,
-      "height": 603,
-      "dpr": 1,
-      "hash": "a838c35b13199ac9b97168dac6bc9f2699fa4a53f968304e9d618b9a96d76382",
-      "bytes": 91397,
-      "store": "git"
-    },
-    "en/settings-10@2x": {
-      "label": "Cài đặt: Calendar",
-      "width": 1784,
-      "height": 1206,
-      "dpr": 2,
-      "hash": "448a6bbb28b8730da5013a9de7071255bf5bdd0bcbfd41f89951ea2227a9a439",
-      "bytes": 242881,
+      "hash": "be5db5e00e0816a347dd9d37fa1afa0d9e204b02c317998740e15f3b70faa888",
+      "bytes": 259180,
       "store": "local"
     },
     "en/settings-11@1x": {
-      "label": "Cài đặt: Profiles",
+      "label": "Cài đặt: Calendar",
       "width": 892,
       "height": 603,
       "dpr": 1,
-      "hash": "2a62d4f70f22d3181605de1cbf6b9023cc7d62e57b3b38ff9b551b3e3c178fa3",
-      "bytes": 90497,
+      "hash": "1438f0b839a75349e1b1172577e72933b5894f6850de589cf41e353d1ebe8688",
+      "bytes": 91622,
       "store": "git"
     },
     "en/settings-11@2x": {
+      "label": "Cài đặt: Calendar",
+      "width": 1784,
+      "height": 1206,
+      "dpr": 2,
+      "hash": "05593d598ab432b50e791244d6248d324bd6d5e474f6ce97088b281b967efd72",
+      "bytes": 245696,
+      "store": "local"
+    },
+    "en/settings-12@1x": {
+      "label": "Cài đặt: Profiles",
+      "width": 892,
+      "height": 603,
+      "dpr": 1,
+      "hash": "6e3b3dd9210180f426f371a477907775984429b463eea82610aa9ace63635ba3",
+      "bytes": 90617,
+      "store": "git"
+    },
+    "en/settings-12@2x": {
       "label": "Cài đặt: Profiles",
       "width": 1784,
       "height": 1206,
       "dpr": 2,
-      "hash": "87d0b79ec1713da7bab69fa6e488f23c39c72280dc1de3f266a9dd6364a1eeea",
-      "bytes": 227718,
-      "store": "local"
-    },
-    "en/settings-12@1x": {
-      "label": "Cài đặt: Entertainment",
-      "width": 892,
-      "height": 603,
-      "dpr": 1,
-      "hash": "d859b0efe90004f45bc802dcb4509342cb027680509e2f30ac01cd3618fbcf2d",
-      "bytes": 103395,
-      "store": "git"
-    },
-    "en/settings-12@2x": {
-      "label": "Cài đặt: Entertainment",
-      "width": 1784,
-      "height": 1206,
-      "dpr": 2,
-      "hash": "d6377327bf2580ffc55594aecc673c896d98f637081a1e105f459dc44c159ba0",
-      "bytes": 259803,
+      "hash": "5e194bb9b12d482084130a11d21d797ccbe7f4c3385e0449116657cd502d3d9c",
+      "bytes": 231074,
       "store": "local"
     },
     "en/settings-13@1x": {
-      "label": "Cài đặt: Controls & Mirror",
+      "label": "Cài đặt: Entertainment",
       "width": 892,
       "height": 603,
       "dpr": 1,
-      "hash": "6915a98b13216ddf7d1d97acc9ef5597ed6fcd7e63e83a743818eb09b7745f9f",
-      "bytes": 77826,
+      "hash": "a34cfbda5447ce2fb94e91eb09df1c93754ae42af297fb06fc71635188b57bda",
+      "bytes": 105226,
       "store": "git"
     },
     "en/settings-13@2x": {
+      "label": "Cài đặt: Entertainment",
+      "width": 1784,
+      "height": 1206,
+      "dpr": 2,
+      "hash": "fd65103b544f80e3af7060de94e825e3fd005fc5a6b9bba60686af3aad99b36f",
+      "bytes": 267292,
+      "store": "local"
+    },
+    "en/settings-14@1x": {
+      "label": "Cài đặt: Controls & Mirror",
+      "width": 892,
+      "height": 603,
+      "dpr": 1,
+      "hash": "f3574210eb3fd21812c26a17656f3827894ce0aef1d9a373216ca025568e46d8",
+      "bytes": 82621,
+      "store": "git"
+    },
+    "en/settings-14@2x": {
       "label": "Cài đặt: Controls & Mirror",
       "width": 1784,
       "height": 1206,
       "dpr": 2,
-      "hash": "3aed3f3f02ebc7f1b8024ee04de5a03338bde1ac778e944f70aa0b454832d460",
-      "bytes": 196824,
-      "store": "local"
-    },
-    "en/settings-14@1x": {
-      "label": "Cài đặt: Assistant",
-      "width": 892,
-      "height": 603,
-      "dpr": 1,
-      "hash": "f68dc281362eae5c7128d858373bc565e304234b6bee8c670056fab9fc4523b3",
-      "bytes": 93112,
-      "store": "git"
-    },
-    "en/settings-14@2x": {
-      "label": "Cài đặt: Assistant",
-      "width": 1784,
-      "height": 1206,
-      "dpr": 2,
-      "hash": "d3287b845e2677973cac185b08361929050a142527e4f331c5322f706671c55f",
-      "bytes": 250741,
+      "hash": "fcfd93001302e50d18b7840881e532d9f5d005ca440d0d20bafdf9dccec5c2cb",
+      "bytes": 208947,
       "store": "local"
     },
     "en/settings-15@1x": {
-      "label": "Cài đặt: Voice",
+      "label": "Cài đặt: AI assistant",
       "width": 892,
       "height": 603,
       "dpr": 1,
-      "hash": "72e4be95840c72ca8ff78471896044b9e99cc4ad9d1ea34ca6a73537fe4e0630",
-      "bytes": 111610,
+      "hash": "e86641029182f3bf61b0324a1d9e8387c9e93c5ed608d76884f82487486e00d7",
+      "bytes": 85721,
       "store": "git"
     },
     "en/settings-15@2x": {
-      "label": "Cài đặt: Voice",
+      "label": "Cài đặt: AI assistant",
       "width": 1784,
       "height": 1206,
       "dpr": 2,
-      "hash": "08de322b53db31dbf4f24dcb4c97bc16b8314dd67eda0a42c394e96ea4bfb3ca",
-      "bytes": 284172,
+      "hash": "f64f80a8f06bbe30eb26b2f6ac36c38e6b9c08409a32694024c0aab219df120f",
+      "bytes": 222220,
       "store": "local"
     },
     "en/settings-16@1x": {
@@ -348,8 +348,8 @@
       "width": 892,
       "height": 603,
       "dpr": 1,
-      "hash": "4d48ec3054914d844813177f1d8e00832d78aa7746847eafb597085d115cdc33",
-      "bytes": 95392,
+      "hash": "7d5d1766f1c9a0bac74b60a9c4265e669021dd00acda81c3dc27c01a05278d5c",
+      "bytes": 91829,
       "store": "git"
     },
     "en/settings-16@2x": {
@@ -357,80 +357,80 @@
       "width": 1784,
       "height": 1206,
       "dpr": 2,
-      "hash": "b5f99e52e2e74c1c72d1c1c0415d099083f809b8170b01080bc691fdad86c1f4",
-      "bytes": 254734,
+      "hash": "0fc34b21763106a3e200b4766bd1436c6d65a4da0dc84ca2e9d25a861cf13f43",
+      "bytes": 242233,
       "store": "local"
     },
     "en/settings-17@1x": {
-      "label": "Cài đặt: Codex",
+      "label": "Cài đặt: Shortcuts",
       "width": 892,
       "height": 603,
       "dpr": 1,
-      "hash": "d860a4094fc4b081a2dbda088215e07d67e4fdc5a610ecee62e436270cba4b06",
-      "bytes": 90152,
+      "hash": "82d3f6b1a0f647e5c0f3d9b51f4c2310e806cc027934691c7512285594a28bc0",
+      "bytes": 103508,
       "store": "git"
     },
     "en/settings-17@2x": {
-      "label": "Cài đặt: Codex",
+      "label": "Cài đặt: Shortcuts",
       "width": 1784,
       "height": 1206,
       "dpr": 2,
-      "hash": "0696545dc905642453136e90e0c45863803c8e9e1719fa4c470f5380c4a11253",
-      "bytes": 251143,
+      "hash": "e7cca27a208ea853fcdc99a527b1fde244988a6099f7d8f1c88a04206f0cc159",
+      "bytes": 273512,
       "store": "local"
     },
     "en/settings-18@1x": {
-      "label": "Cài đặt: Shortcuts",
-      "width": 892,
-      "height": 603,
-      "dpr": 1,
-      "hash": "f0971d55e913c1a16210eb038473a478c52a2d70c96c476bd19b5fa5912c406e",
-      "bytes": 103343,
-      "store": "git"
-    },
-    "en/settings-18@2x": {
-      "label": "Cài đặt: Shortcuts",
-      "width": 1784,
-      "height": 1206,
-      "dpr": 2,
-      "hash": "4ca5a795b5376034e43f16f235c926cbc94447d9113153b350ece4081462db53",
-      "bytes": 270248,
-      "store": "local"
-    },
-    "en/settings-19@1x": {
       "label": "Cài đặt: Privacy & data",
       "width": 892,
       "height": 603,
       "dpr": 1,
-      "hash": "6980f486af0f8ede2207958873eef8fc82c7377d0fddedaf3680fe518f6d9bac",
+      "hash": "5de9146800e75a5855d3cd1833a0a2354995d2828b5406b11ff46b9af1669a65",
       "bytes": 95004,
       "store": "git"
     },
-    "en/settings-19@2x": {
+    "en/settings-18@2x": {
       "label": "Cài đặt: Privacy & data",
       "width": 1784,
       "height": 1206,
       "dpr": 2,
-      "hash": "2383ad51a457523c274e11560ffcb3c663bdd17fa8c69b23ec20dcf8ac975a5a",
-      "bytes": 254501,
+      "hash": "b91f8f0469c6582509a9d3f1a57dbc8ce626a17b7b0da0f65f410046cd3527d6",
+      "bytes": 257383,
       "store": "local"
     },
-    "en/settings-20@1x": {
+    "en/settings-19@1x": {
       "label": "Cài đặt: Advanced",
       "width": 892,
       "height": 603,
       "dpr": 1,
-      "hash": "2dd0894ba29089748fbb70ea0f727dbe924badc966eeb92886fd2468a05fe4f3",
-      "bytes": 79151,
+      "hash": "57564084fa8c6584e807e7af3b0853f1ad2114923e62bc1dd5884c103822a144",
+      "bytes": 79689,
       "store": "git"
     },
-    "en/settings-20@2x": {
+    "en/settings-19@2x": {
       "label": "Cài đặt: Advanced",
       "width": 1784,
       "height": 1206,
       "dpr": 2,
-      "hash": "50efb33af57e8aede97a23e5181150d6fdc6dc84a5dc70ca3fd042cc0174af30",
-      "bytes": 200280,
+      "hash": "8a6eee2c4e2ed4af714f79d23e61d071def6144d3ed8846b45fc59f3756ba03a",
+      "bytes": 202263,
+      "store": "local"
+    },
+    "en/settings-20@1x": {
+      "label": "Cài đặt: Health & diagnostics",
+      "width": 892,
+      "height": 603,
+      "dpr": 1,
+      "hash": "0a7161bc3655ee621280abe1f9ba1eb73b28a625c109b15b0ccb88178e1ac85e",
+      "bytes": 82407,
+      "store": "git"
+    },
+    "en/settings-20@2x": {
+      "label": "Cài đặt: Health & diagnostics",
+      "width": 1784,
+      "height": 1206,
+      "dpr": 2,
+      "hash": "1d03d5fd43e319b114713fd7c5cf5a8468efdc2389c5727f78dcb980a80d1382",
+      "bytes": 220793,
       "store": "local"
     },
     "en/settings-21@1x": {
@@ -438,8 +438,8 @@
       "width": 892,
       "height": 603,
       "dpr": 1,
-      "hash": "c8eaaccfb997332233be359b119d865fe129fe12738320e829f2bea2cd51c1a7",
-      "bytes": 82154,
+      "hash": "f1a0c26242114f65df7fdb39f37ce8ba410fbe7103c1080a0a9186345da92782",
+      "bytes": 82309,
       "store": "git"
     },
     "en/settings-21@2x": {
@@ -447,8 +447,8 @@
       "width": 1784,
       "height": 1206,
       "dpr": 2,
-      "hash": "1a30065f7441415a2b749380ddc9337d0ced0ce7ac7c431b3ded41e4f289bbcc",
-      "bytes": 227778,
+      "hash": "18bd4f2d2198dfc6efe049d253e6e516b280aca833de75a283552e877e530b81",
+      "bytes": 230476,
       "store": "local"
     },
     "en/settings-22@1x": {
@@ -456,8 +456,8 @@
       "width": 892,
       "height": 603,
       "dpr": 1,
-      "hash": "572e659a47b19494088942b55c9d388b911826ec8440acd5f1cabeace9c8f6f7",
-      "bytes": 81400,
+      "hash": "42471fbe7b954fdbb35797641fb05e1e0f89616a1744173dcedc12b284d74a64",
+      "bytes": 85141,
       "store": "git"
     },
     "en/settings-22@2x": {
@@ -465,8 +465,8 @@
       "width": 1784,
       "height": 1206,
       "dpr": 2,
-      "hash": "025042fa7ed561f276afb2173588d6d5ebcf7e58aaebbc69c18e0c0a364aaf9b",
-      "bytes": 219507,
+      "hash": "d4888784339266fc9b1752898c017f900c3951d8c74f95b80e2fa61dd78324b2",
+      "bytes": 230059,
       "store": "local"
     },
     "en/tab-01@1x": {
@@ -474,8 +474,8 @@
       "width": 508,
       "height": 520,
       "dpr": 1,
-      "hash": "b0aa8a8d30048537765cb9d1087d0c915dbd53b71c21f59e39fe433721e574d4",
-      "bytes": 89407,
+      "hash": "9d35898927f569973ad55a57cf814f48537113a0756669289202622c7351300d",
+      "bytes": 89703,
       "store": "git"
     },
     "en/tab-01@2x": {
@@ -483,8 +483,8 @@
       "width": 1016,
       "height": 1040,
       "dpr": 2,
-      "hash": "20afb05c108a02e3d183236440e7ac82c3cca6c36f0b9425bb9779dcfee0afa6",
-      "bytes": 243391,
+      "hash": "30c74cf147dab4136596015c14dece1025ef0cb1f4e8fe275418c940e645a7c9",
+      "bytes": 244224,
       "store": "local"
     },
     "en/tab-02@1x": {
@@ -492,8 +492,8 @@
       "width": 508,
       "height": 520,
       "dpr": 1,
-      "hash": "473aba3d91a1bbe9c1a17b3952c9a6c3b85f6c7dd1c935fd22b643158b1f31c0",
-      "bytes": 84801,
+      "hash": "434cbcc55f10ae8e766624ab504344ed4f6c54d6e12957c7ba3fafb3f3dd4939",
+      "bytes": 85436,
       "store": "git"
     },
     "en/tab-02@2x": {
@@ -501,8 +501,8 @@
       "width": 1016,
       "height": 1040,
       "dpr": 2,
-      "hash": "7db0fb47e40bb662f67a068388c9da0a7253794bcd3b7a433c4b058a9f37517f",
-      "bytes": 232916,
+      "hash": "77cbf5a16ccbe90c0e9c7580e14472674d9fa3074a98858715438b0a49f63cc6",
+      "bytes": 233577,
       "store": "local"
     },
     "en/tab-03@1x": {
@@ -510,8 +510,8 @@
       "width": 508,
       "height": 520,
       "dpr": 1,
-      "hash": "f88abe9a7377c2e3626d057beb5010a2de22cbc23ea60f4f719d56dc7feebd47",
-      "bytes": 63780,
+      "hash": "d81b25923de88cccabbe047e65a77988592fd4a7c857313b12d8f4728830e640",
+      "bytes": 64056,
       "store": "git"
     },
     "en/tab-03@2x": {
@@ -519,8 +519,8 @@
       "width": 1016,
       "height": 1040,
       "dpr": 2,
-      "hash": "fbe7a71e4e157fdea8a399da827f9ba2a95cb7d379ac64e08a6fb7fc36579a32",
-      "bytes": 172103,
+      "hash": "db9facfea52bda0cd10bf257763ef142fe905383060f125788218156705e30a7",
+      "bytes": 172820,
       "store": "local"
     },
     "en/tab-04@1x": {
@@ -528,8 +528,8 @@
       "width": 508,
       "height": 478,
       "dpr": 1,
-      "hash": "1b96cf0ea86f0d5e47780515cde27810eb48bcf6855c3564fccf2908d034f702",
-      "bytes": 56579,
+      "hash": "a31588caf5cb90d5616457ce5364144d310e340077bbb880e33edfa028291e94",
+      "bytes": 56833,
       "store": "git"
     },
     "en/tab-04@2x": {
@@ -537,8 +537,8 @@
       "width": 1016,
       "height": 956,
       "dpr": 2,
-      "hash": "090a9fde5e396cd017ea8dfb948fb49a5ace3897209c3e10c75e2cbc5163f2de",
-      "bytes": 144387,
+      "hash": "65dd5bbe259242abdf1785cba59174825142180ecf02174a655b49ebbe91d8b6",
+      "bytes": 145085,
       "store": "local"
     },
     "en/tab-05@1x": {
@@ -546,8 +546,8 @@
       "width": 648,
       "height": 674,
       "dpr": 1,
-      "hash": "371d539561c7c569fca857a2e701cdef0e1b2a6402140fe505890a028009b52a",
-      "bytes": 80698,
+      "hash": "dd8b7d1578761b82da823ea82b9cf43d5635dfcc31bfa8c4a01552156b56040a",
+      "bytes": 83706,
       "store": "git"
     },
     "en/tab-05@2x": {
@@ -555,8 +555,8 @@
       "width": 1296,
       "height": 1348,
       "dpr": 2,
-      "hash": "0c149924e6acfef138ee40daa4c22ec7941c0224d44ba2997cb747e6730b1212",
-      "bytes": 229178,
+      "hash": "e61ab649fe458f6ab1977b0edaf2bc1dfcfdd95840982efb55863a9ef9a4c424",
+      "bytes": 238889,
       "store": "local"
     },
     "vi/expanded-home@1x": {
@@ -564,8 +564,8 @@
       "width": 508,
       "height": 296,
       "dpr": 1,
-      "hash": "4e3166dfb275fa037ee44e53776985bcf94dbc393dc5c9e8574dd43a3ea31568",
-      "bytes": 48077,
+      "hash": "8d32e0f5840e8d8143776d9448b498f873d00a75d4e2e705f86627a0daa807e5",
+      "bytes": 48391,
       "store": "git"
     },
     "vi/expanded-home@2x": {
@@ -573,8 +573,8 @@
       "width": 1016,
       "height": 592,
       "dpr": 2,
-      "hash": "98f14cdf5c6effc7e8faa4da74169782605258f149efc0824a3520319e6d97af",
-      "bytes": 126701,
+      "hash": "1b9d4c40e8983f15644767a85496c2b9105ed87205acdf508b09e51aac3d04f4",
+      "bytes": 127584,
       "store": "git"
     },
     "vi/notice-perm@1x": {
@@ -582,8 +582,8 @@
       "width": 508,
       "height": 232,
       "dpr": 1,
-      "hash": "9c83a498a3bba3d333530138775c725ab0e2540ffc91df1241fb29a4e7c7d806",
-      "bytes": 40534,
+      "hash": "0183a59b610ec8a892793263ebfebb8355608ea515480abe146edbc42378eb41",
+      "bytes": 40522,
       "store": "git"
     },
     "vi/notice-perm@2x": {
@@ -591,44 +591,44 @@
       "width": 1016,
       "height": 464,
       "dpr": 2,
-      "hash": "9ce4a70dda0382ffb43910c507d2d67472c7da80d4deeb3e68729028dc0b60cc",
-      "bytes": 111542,
+      "hash": "28dbb791cdaf156a01a88d54b2ccfc864ee2851af03f40e7705b027a9efcd9bb",
+      "bytes": 111336,
       "store": "git"
     },
     "vi/pill-busy@1x": {
       "label": "Viên thuốc, hai phiên (một đang chạy)",
-      "width": 202,
+      "width": 216,
       "height": 88,
       "dpr": 1,
-      "hash": "950529dbc48cf24d27a69feeb703d9e9db45265dd45baeccddff931ed9edd89d",
-      "bytes": 8458,
+      "hash": "499542d1fb6f47629876e6c8fec2bf393b5dad8afc3a35f7a01ae67b958744b3",
+      "bytes": 8584,
       "store": "git"
     },
     "vi/pill-busy@2x": {
       "label": "Viên thuốc, hai phiên (một đang chạy)",
-      "width": 404,
+      "width": 432,
       "height": 176,
       "dpr": 2,
-      "hash": "b638f2ade4fb3b482fb69e2ef30b2f244880beade035c61eb2aaa5f8076e5a6d",
-      "bytes": 21659,
+      "hash": "7590f7ada049ab02be11c5b66214edf562f67a37d568cfe3f94bd959c01a65b2",
+      "bytes": 21743,
       "store": "git"
     },
     "vi/pill-idle@1x": {
       "label": "Viên thuốc, không có phiên",
-      "width": 168,
+      "width": 160,
       "height": 88,
       "dpr": 1,
-      "hash": "c02585dd0c567d5a2f4462f67e7edb49a9fc9623c313f554a9fc603a2d6521d4",
-      "bytes": 6217,
+      "hash": "bad77f01fb4c27980121bcd3ad1c4d41e95d95744d0bcb7bc961f909f8966dea",
+      "bytes": 5999,
       "store": "git"
     },
     "vi/pill-idle@2x": {
       "label": "Viên thuốc, không có phiên",
-      "width": 336,
+      "width": 320,
       "height": 176,
       "dpr": 2,
-      "hash": "4d171e4f0378dc4f28a0081c31dc79a69b90f9522fe251e40d089b029a98cdb7",
-      "bytes": 16654,
+      "hash": "a7d92ec222a6c0dd3540860a9c903671c8e77b72ebe8b2775cdf2c73a4a6ffe7",
+      "bytes": 16113,
       "store": "git"
     },
     "vi/settings-01@1x": {
@@ -636,8 +636,8 @@
       "width": 892,
       "height": 603,
       "dpr": 1,
-      "hash": "830719153b0b2fe984b5742fa997c83559a06a548d99f19af359c6bf89eb2358",
-      "bytes": 90354,
+      "hash": "ae4ea6a35a33124370f8bdda3a40d34f7f380a35a0233955541bfd4d18d733d8",
+      "bytes": 90743,
       "store": "git"
     },
     "vi/settings-01@2x": {
@@ -645,8 +645,8 @@
       "width": 1784,
       "height": 1206,
       "dpr": 2,
-      "hash": "3ec1462c3209ccf9500de73af6acef4c4ae3c7cf4aafe7dcb50d6fa0a4f5d4cf",
-      "bytes": 242803,
+      "hash": "dbb9df3951b2501f40a6d536aeb61705ced7de106b19d212368920648681a6ce",
+      "bytes": 244769,
       "store": "local"
     },
     "vi/settings-02@1x": {
@@ -654,8 +654,8 @@
       "width": 892,
       "height": 603,
       "dpr": 1,
-      "hash": "8809c4143bc1558daf7647529c7df287498bdc36a572698924cac9209619a8ca",
-      "bytes": 122406,
+      "hash": "7981a6090d3f1963bd207cb4e2f0db2c48cf0f59c3d8806ba8205fdfc3cb7c4f",
+      "bytes": 128152,
       "store": "git"
     },
     "vi/settings-02@2x": {
@@ -663,8 +663,8 @@
       "width": 1784,
       "height": 1206,
       "dpr": 2,
-      "hash": "a69db98c3bde340c7f4d5e353cef1980ff6f7a6466c0b43d99b9f2090d10148d",
-      "bytes": 315386,
+      "hash": "725ff70e4ddd76f13d6c6b601950a25b513ce099d4f56eec5c6ee4b5193468bf",
+      "bytes": 332547,
       "store": "local"
     },
     "vi/settings-03@1x": {
@@ -672,8 +672,8 @@
       "width": 892,
       "height": 603,
       "dpr": 1,
-      "hash": "d1762a1fce616ace41cc7b3b147206c71793962f81c7286721596247a19062ea",
-      "bytes": 76821,
+      "hash": "411005d18b7fccf5a7c685fba3e8d02bfe37ac85220a9118824254c3110103e0",
+      "bytes": 88232,
       "store": "git"
     },
     "vi/settings-03@2x": {
@@ -681,8 +681,8 @@
       "width": 1784,
       "height": 1206,
       "dpr": 2,
-      "hash": "62798662e01fd5f17856ac1ce139227e320cd9e210fbc2841ffdd701b562f822",
-      "bytes": 200264,
+      "hash": "0d0ad7db4da3e2ab2bc2ffb80c7fd70a6c55d0a372d65d9efabe42733697808d",
+      "bytes": 228503,
       "store": "local"
     },
     "vi/settings-04@1x": {
@@ -690,8 +690,8 @@
       "width": 892,
       "height": 603,
       "dpr": 1,
-      "hash": "87b9aebf4bb43c002bb01bf215e343805a383e2cb7b7c54c59b88623cf488fcd",
-      "bytes": 83854,
+      "hash": "8a718cda5ff4db70d20bdd7781b88e428012881341d58e3e4d7f78e5bc41c60a",
+      "bytes": 90563,
       "store": "git"
     },
     "vi/settings-04@2x": {
@@ -699,8 +699,8 @@
       "width": 1784,
       "height": 1206,
       "dpr": 2,
-      "hash": "450aaf12c075ae5277e85e1880697b4452303de0e54cac4ad2f5492f566c9497",
-      "bytes": 219484,
+      "hash": "936bb88f8e075b71bd14a8e813217b1c6c895aac9c2ffe32c5e7eb855a3b319c",
+      "bytes": 233884,
       "store": "local"
     },
     "vi/settings-05@1x": {
@@ -708,8 +708,8 @@
       "width": 892,
       "height": 603,
       "dpr": 1,
-      "hash": "66d0e3f3596d13d84a1d120df8fa0675c764e489ccaf8cd48c9a42a731e3d2c7",
-      "bytes": 73930,
+      "hash": "153a1ab95486f6aa121e7ab737db9d308ee879a335e978220bc99fcd9c22220e",
+      "bytes": 74262,
       "store": "git"
     },
     "vi/settings-05@2x": {
@@ -717,8 +717,8 @@
       "width": 1784,
       "height": 1206,
       "dpr": 2,
-      "hash": "57b1cf928e53719f38079b9a2f0155c608b7c19baae0b636f7eff2924e406da0",
-      "bytes": 188813,
+      "hash": "13f38bbae076c06f62a3db59bcf490a294999d5958b1a2ff628de2dc637a3a73",
+      "bytes": 191196,
       "store": "local"
     },
     "vi/settings-06@1x": {
@@ -726,8 +726,8 @@
       "width": 892,
       "height": 603,
       "dpr": 1,
-      "hash": "148d28fb826f40cbda886013a8d6cebb3fe24f2dad971eb4576602a78b23cbb7",
-      "bytes": 124218,
+      "hash": "4196c4504da9ffa4bd9e441b3b5cc2abe2f9b2e8ea6ee9e27451287389ec4cd3",
+      "bytes": 133397,
       "store": "git"
     },
     "vi/settings-06@2x": {
@@ -735,170 +735,170 @@
       "width": 1784,
       "height": 1206,
       "dpr": 2,
-      "hash": "f56937fb38bfb2e445f1d0ccdd5b26a861bd57061ff96b09dc0f8c8172c431f1",
-      "bytes": 318329,
+      "hash": "3e3281138126e54ee56d28ef4d481c80ecd94f2abac137229993f39201934c69",
+      "bytes": 359507,
       "store": "local"
     },
     "vi/settings-07@1x": {
-      "label": "Cài đặt: Thông báo & tập trung",
+      "label": "Cài đặt: Island thông minh",
       "width": 892,
       "height": 603,
       "dpr": 1,
-      "hash": "430473ff1b06d266729bb196a5a78b1cc0ddb5a6e2e3de6cb6a9f9d5d95d52d0",
-      "bytes": 86128,
+      "hash": "af3f1af79922fb4f8c099e6515855d3b331de75249e3084433e5512dd16be989",
+      "bytes": 101966,
       "store": "git"
     },
     "vi/settings-07@2x": {
+      "label": "Cài đặt: Island thông minh",
+      "width": 1784,
+      "height": 1206,
+      "dpr": 2,
+      "hash": "b456bc9e8021884ae7f7199adea7d0b59e89da507bcb1fff0585fecaddce1fa4",
+      "bytes": 266446,
+      "store": "local"
+    },
+    "vi/settings-08@1x": {
+      "label": "Cài đặt: Thông báo & tập trung",
+      "width": 892,
+      "height": 603,
+      "dpr": 1,
+      "hash": "415c4ddcce48d6b1e4ce011b8d5126f2d7892e8a779adeaa0d32a7a4b33bd8d6",
+      "bytes": 92896,
+      "store": "git"
+    },
+    "vi/settings-08@2x": {
       "label": "Cài đặt: Thông báo & tập trung",
       "width": 1784,
       "height": 1206,
       "dpr": 2,
-      "hash": "a9ed994dcebbd2fa493d492e0122b1df8defb6b89ef640e0a493e3173a046aba",
-      "bytes": 225396,
-      "store": "local"
-    },
-    "vi/settings-08@1x": {
-      "label": "Cài đặt: Hộp thư",
-      "width": 892,
-      "height": 603,
-      "dpr": 1,
-      "hash": "34e31333d12b8fa9d87924bd1f83546a9edef5f6196f2956a49b420327f35878",
-      "bytes": 82139,
-      "store": "git"
-    },
-    "vi/settings-08@2x": {
-      "label": "Cài đặt: Hộp thư",
-      "width": 1784,
-      "height": 1206,
-      "dpr": 2,
-      "hash": "c47dc59046794fedfc479a84ce4379b398ed8c62d3a82980cc30dc0bfbafdfb1",
-      "bytes": 219616,
+      "hash": "bdb1f416275ece5ce33aa9cceab9ab2672fbf2867ad508043718638d45e84838",
+      "bytes": 242768,
       "store": "local"
     },
     "vi/settings-09@1x": {
-      "label": "Cài đặt: Peeks, toàn màn hình & lời bài hát",
+      "label": "Cài đặt: Hộp thư",
       "width": 892,
       "height": 603,
       "dpr": 1,
-      "hash": "005f82c48feef291b88e56c6892ae326d75aa0f697a54c1e6a9de5ea53e0c36e",
-      "bytes": 99722,
+      "hash": "a8b93869e4b132bac91785f90e9ff8f11cb0fd31ba919afa04e0380cab5b2e47",
+      "bytes": 82504,
       "store": "git"
     },
     "vi/settings-09@2x": {
+      "label": "Cài đặt: Hộp thư",
+      "width": 1784,
+      "height": 1206,
+      "dpr": 2,
+      "hash": "4b3bcd9a27cb26a3600510f9547725d265b624ba4841aa9067cd95189af0fe83",
+      "bytes": 222711,
+      "store": "local"
+    },
+    "vi/settings-10@1x": {
+      "label": "Cài đặt: Peeks, toàn màn hình & lời bài hát",
+      "width": 892,
+      "height": 603,
+      "dpr": 1,
+      "hash": "db662b1c107c0354d21127f563186b107c58f597a94e237944f1b8300dc43394",
+      "bytes": 100481,
+      "store": "git"
+    },
+    "vi/settings-10@2x": {
       "label": "Cài đặt: Peeks, toàn màn hình & lời bài hát",
       "width": 1784,
       "height": 1206,
       "dpr": 2,
-      "hash": "b141b322d105e889a2c4366dacedbe060767855ecaae58201cc621ce8003ac1a",
-      "bytes": 256161,
-      "store": "local"
-    },
-    "vi/settings-10@1x": {
-      "label": "Cài đặt: Lịch",
-      "width": 892,
-      "height": 603,
-      "dpr": 1,
-      "hash": "a361a865462be71aee4a1acde892b1447247d8ef4e12e69a203d8fa1d5df66a2",
-      "bytes": 91298,
-      "store": "git"
-    },
-    "vi/settings-10@2x": {
-      "label": "Cài đặt: Lịch",
-      "width": 1784,
-      "height": 1206,
-      "dpr": 2,
-      "hash": "ccf9971c52a0b025257b66d34df3b7ba87d147f5fc8036592ee63be536314a38",
-      "bytes": 239134,
+      "hash": "26db6ad8a057421a4147082a0812348e1891db9d3b3953d584a9e61de3ea2337",
+      "bytes": 260488,
       "store": "local"
     },
     "vi/settings-11@1x": {
-      "label": "Cài đặt: Hồ sơ",
+      "label": "Cài đặt: Lịch",
       "width": 892,
       "height": 603,
       "dpr": 1,
-      "hash": "c3765e954d5712a791882e383b0d6ea784ad4e0217f60ce5270ba5fee3d72341",
-      "bytes": 91095,
+      "hash": "a3afaa4fa9e92575552e1f33893d8d19f6f2dc499c572cebb09c788ca76e3c8b",
+      "bytes": 91440,
       "store": "git"
     },
     "vi/settings-11@2x": {
+      "label": "Cài đặt: Lịch",
+      "width": 1784,
+      "height": 1206,
+      "dpr": 2,
+      "hash": "2b230f26afdbfd8713e58daeb20399b1d2303609a0bf9e7bc2e8d2277cb2f6ec",
+      "bytes": 242195,
+      "store": "local"
+    },
+    "vi/settings-12@1x": {
+      "label": "Cài đặt: Hồ sơ",
+      "width": 892,
+      "height": 603,
+      "dpr": 1,
+      "hash": "f5e3dd5a9c9ef6291b634eacbb9b7ddee460176a1e87972d7891150d944bb0e9",
+      "bytes": 91105,
+      "store": "git"
+    },
+    "vi/settings-12@2x": {
       "label": "Cài đặt: Hồ sơ",
       "width": 1784,
       "height": 1206,
       "dpr": 2,
-      "hash": "0ca6060f8ab79103f14966df3c3f913b27a7c170c9b7e801fbc63e448527aed7",
-      "bytes": 227431,
-      "store": "local"
-    },
-    "vi/settings-12@1x": {
-      "label": "Cài đặt: Giải trí",
-      "width": 892,
-      "height": 603,
-      "dpr": 1,
-      "hash": "7f52fc0ac2381e4e2689dd7db4f2feff0ae9be28d034dd2b2c05d54322aa3235",
-      "bytes": 97942,
-      "store": "git"
-    },
-    "vi/settings-12@2x": {
-      "label": "Cài đặt: Giải trí",
-      "width": 1784,
-      "height": 1206,
-      "dpr": 2,
-      "hash": "d31fdaacb60c0cbcdbf65eda50e4285ff8d03c5d76ea7c07243ca494b77e2253",
-      "bytes": 253547,
+      "hash": "378f28b4e8b2b7f51c1d925d0f0bfb4fe3c0844494bc093300b232970303850d",
+      "bytes": 230539,
       "store": "local"
     },
     "vi/settings-13@1x": {
-      "label": "Cài đặt: Điều khiển & Gương",
+      "label": "Cài đặt: Giải trí",
       "width": 892,
       "height": 603,
       "dpr": 1,
-      "hash": "efdba05b173bf4e3519d13e6d861d9cdccab65b9ae329d24d418fa930a021686",
-      "bytes": 78159,
+      "hash": "85027364f5108e79e7faba996432e19ef186a49bb69108486d865c61d2d24725",
+      "bytes": 100021,
       "store": "git"
     },
     "vi/settings-13@2x": {
+      "label": "Cài đặt: Giải trí",
+      "width": 1784,
+      "height": 1206,
+      "dpr": 2,
+      "hash": "fcdad3681cc35555b23013b83ce5381e01f4632441ab530c14066d3033a807ad",
+      "bytes": 260546,
+      "store": "local"
+    },
+    "vi/settings-14@1x": {
+      "label": "Cài đặt: Điều khiển & Gương",
+      "width": 892,
+      "height": 603,
+      "dpr": 1,
+      "hash": "60091a6993fb7ddaba441e0e454973b9b5a73a5e021feb96660b6fe68c983654",
+      "bytes": 82796,
+      "store": "git"
+    },
+    "vi/settings-14@2x": {
       "label": "Cài đặt: Điều khiển & Gương",
       "width": 1784,
       "height": 1206,
       "dpr": 2,
-      "hash": "ab2922e5edd3240404691dbee83a05079789a0114847edc1be0c11a6ded0579b",
-      "bytes": 196120,
-      "store": "local"
-    },
-    "vi/settings-14@1x": {
-      "label": "Cài đặt: Trợ lý",
-      "width": 892,
-      "height": 603,
-      "dpr": 1,
-      "hash": "16721ffcbabd66bd25dc046272b4edb1b48531b7e8384326e1b77b3e06ab9fa9",
-      "bytes": 98967,
-      "store": "git"
-    },
-    "vi/settings-14@2x": {
-      "label": "Cài đặt: Trợ lý",
-      "width": 1784,
-      "height": 1206,
-      "dpr": 2,
-      "hash": "7f5e0a698c2170a76369eb71a6043a58cb0e032ee3a5bf8a8ae7855b4b9f7388",
-      "bytes": 260013,
+      "hash": "143866e60f78808f42971816ac66a834bc67e2f6099f0b5d2f71f809f77f70af",
+      "bytes": 208003,
       "store": "local"
     },
     "vi/settings-15@1x": {
-      "label": "Cài đặt: Giọng nói",
+      "label": "Cài đặt: Trợ lý AI",
       "width": 892,
       "height": 603,
       "dpr": 1,
-      "hash": "60ac2a57bc7f498cf095b4f23b253ecf23bfe9c0ddb2eb4193be84621b51bb2b",
-      "bytes": 110107,
+      "hash": "3fd83de42be2dea7677e8ed798fbb125ed8d0dd64cc14c2430f6f4162f861f58",
+      "bytes": 91544,
       "store": "git"
     },
     "vi/settings-15@2x": {
-      "label": "Cài đặt: Giọng nói",
+      "label": "Cài đặt: Trợ lý AI",
       "width": 1784,
       "height": 1206,
       "dpr": 2,
-      "hash": "a6d8d61d20ddfb15f19299d5c8042af8c658dbd30b3041fe5064a5886277c79a",
-      "bytes": 278698,
+      "hash": "27d394d8e7d040db281e475cb19b550db8b95572df97c61dd1f35747b3801270",
+      "bytes": 229990,
       "store": "local"
     },
     "vi/settings-16@1x": {
@@ -906,8 +906,8 @@
       "width": 892,
       "height": 603,
       "dpr": 1,
-      "hash": "d9a15e7f841c7438108028d72993f5208e8a114affdbe00d8e7bee1781e1fea1",
-      "bytes": 94623,
+      "hash": "b93d39784ed29a7a3039cc30ba5edc820f884056cc302aaea52c3e768ba24530",
+      "bytes": 91275,
       "store": "git"
     },
     "vi/settings-16@2x": {
@@ -915,80 +915,80 @@
       "width": 1784,
       "height": 1206,
       "dpr": 2,
-      "hash": "f1fc590dc4a1dadc688a7fc518094b0880251d35cdf457bc20e9f8ebcb9b8976",
-      "bytes": 246905,
+      "hash": "77945458881a14c0c93608c3585b53b9c3ee30ce83c7d3b1b298496d46246e54",
+      "bytes": 235463,
       "store": "local"
     },
     "vi/settings-17@1x": {
-      "label": "Cài đặt: Codex",
+      "label": "Cài đặt: Phím tắt",
       "width": 892,
       "height": 603,
       "dpr": 1,
-      "hash": "5d6f4e815a37ff62d58601cc5f88af68009767d56d5a63582c0e1cab3fcdb2ad",
-      "bytes": 91440,
+      "hash": "05a1c684c651338b57ebdc25151f804f7211c6861d8f7bf38dfbc96251a6b03e",
+      "bytes": 106868,
       "store": "git"
     },
     "vi/settings-17@2x": {
-      "label": "Cài đặt: Codex",
+      "label": "Cài đặt: Phím tắt",
       "width": 1784,
       "height": 1206,
       "dpr": 2,
-      "hash": "a69472a5f61d24cc2432beccc89e16bbed94a6a8eb309a36693208c24fb3132c",
-      "bytes": 249156,
+      "hash": "096b0b181a973f48869c40bdf62b26873b45b580fabaa89209ab02d17b295034",
+      "bytes": 274641,
       "store": "local"
     },
     "vi/settings-18@1x": {
-      "label": "Cài đặt: Phím tắt",
+      "label": "Cài đặt: Riêng tư & dữ liệu",
       "width": 892,
       "height": 603,
       "dpr": 1,
-      "hash": "78b88268069eaac5a936cfdc53c99ece7f22b5e81a883f964fc5229245dfad23",
-      "bytes": 106745,
+      "hash": "7c9347662ea307ed106a28d251946e70af61c742c23045f6f2afdfd46ec969b5",
+      "bytes": 99298,
       "store": "git"
     },
     "vi/settings-18@2x": {
-      "label": "Cài đặt: Phím tắt",
+      "label": "Cài đặt: Riêng tư & dữ liệu",
       "width": 1784,
       "height": 1206,
       "dpr": 2,
-      "hash": "693e576670a517f9736c926d3600e5cd7bb444b0165fdf874bb15168188b97d9",
-      "bytes": 271344,
+      "hash": "e8e8cd9d60e648597b572c6781b818a8f2877aedfa3d551437ab592de1bc043b",
+      "bytes": 267788,
       "store": "local"
     },
     "vi/settings-19@1x": {
-      "label": "Cài đặt: Riêng tư & dữ liệu",
+      "label": "Cài đặt: Nâng cao",
       "width": 892,
       "height": 603,
       "dpr": 1,
-      "hash": "9dacde72d3408fa9f6ded7264da534f7e6701350cf8c017b3fa3a1226944e78e",
-      "bytes": 99669,
+      "hash": "d8e64619dfb058346cdb4fb3f9ef92559dbc2d86854e62253fc5ed80c04d55e3",
+      "bytes": 79289,
       "store": "git"
     },
     "vi/settings-19@2x": {
-      "label": "Cài đặt: Riêng tư & dữ liệu",
+      "label": "Cài đặt: Nâng cao",
       "width": 1784,
       "height": 1206,
       "dpr": 2,
-      "hash": "fd85445f1d98249266f0aef6a5979eb8d59fada9cd11307adc60fbb5f3288a5f",
-      "bytes": 266663,
+      "hash": "80a373879dbd57b75ddaf7bb6dfd40375fc15d19be88f831ab6e2bcfeb93968c",
+      "bytes": 199492,
       "store": "local"
     },
     "vi/settings-20@1x": {
-      "label": "Cài đặt: Nâng cao",
+      "label": "Cài đặt: Sức khỏe & chẩn đoán",
       "width": 892,
       "height": 603,
       "dpr": 1,
-      "hash": "f27501c33cbeb15b5a8bad3238f9c7517a1dd78d501241571a00614257f75ae3",
-      "bytes": 78711,
+      "hash": "8c2df0f239143480ea0caa103886e7e16f2871041601fe7bb25f937620516ec7",
+      "bytes": 83896,
       "store": "git"
     },
     "vi/settings-20@2x": {
-      "label": "Cài đặt: Nâng cao",
+      "label": "Cài đặt: Sức khỏe & chẩn đoán",
       "width": 1784,
       "height": 1206,
       "dpr": 2,
-      "hash": "e51e967e5bf7f6ebd692049e8ad6141677539e9b058e7da074e946cba58c1e8b",
-      "bytes": 197023,
+      "hash": "735ea01afe1f9f57a1cbd08fbdddfc8fc6b42321f79ac8b3eed6b640bdd95b27",
+      "bytes": 222125,
       "store": "local"
     },
     "vi/settings-21@1x": {
@@ -996,8 +996,8 @@
       "width": 892,
       "height": 603,
       "dpr": 1,
-      "hash": "d54de9926b3eea392797d398fc2be3ce4a3e2195a5e0b3a281f53eb239c890a4",
-      "bytes": 83712,
+      "hash": "24c9fd1261555c79d6d95e01d0fd80d5f508f5683b8e4e8f409f28a3f59b4439",
+      "bytes": 83860,
       "store": "git"
     },
     "vi/settings-21@2x": {
@@ -1005,8 +1005,8 @@
       "width": 1784,
       "height": 1206,
       "dpr": 2,
-      "hash": "c1f8f388f50065266b4ec139a400bb81499cdf00407aeaf5e56820ff4dd6d7c9",
-      "bytes": 229610,
+      "hash": "2cd40fa274a88386a3ee6a940db9527a2c683bf9f5f97ed9d86ce3075b2214c1",
+      "bytes": 232522,
       "store": "local"
     },
     "vi/settings-22@1x": {
@@ -1014,8 +1014,8 @@
       "width": 892,
       "height": 603,
       "dpr": 1,
-      "hash": "68803e7c5d3f6f5a07d9a0c14dc24f97dc65cddb8014964376625f24cc9b4d87",
-      "bytes": 81854,
+      "hash": "0012e07b265b47aaf283a4b4836e4ae73dc4b2cf665febbc87fe0805f3fbc1a4",
+      "bytes": 85498,
       "store": "git"
     },
     "vi/settings-22@2x": {
@@ -1023,8 +1023,8 @@
       "width": 1784,
       "height": 1206,
       "dpr": 2,
-      "hash": "be540e59a3605d79cf0b343563cd653753c041ec3a9710ace736ccf0e97f7650",
-      "bytes": 218139,
+      "hash": "3b212569c3d8e19a7acc3f176eda96902ec3c8435e3ff56681c1e2884bf24d7e",
+      "bytes": 229593,
       "store": "local"
     },
     "vi/tab-01@1x": {
@@ -1032,8 +1032,8 @@
       "width": 508,
       "height": 520,
       "dpr": 1,
-      "hash": "b6ec7b4e928f794f1ff3b42b464439fec3b0953919eff313c15b02344eecad0c",
-      "bytes": 91213,
+      "hash": "98acaffed44e8ab059b7878736beff432df9df1000ae51486914b5b8135a9e5f",
+      "bytes": 91510,
       "store": "git"
     },
     "vi/tab-01@2x": {
@@ -1041,8 +1041,8 @@
       "width": 1016,
       "height": 1040,
       "dpr": 2,
-      "hash": "bca93f13687e826e8a18f0563bd11f187a0e04e20a732a0fc443a951abc3f665",
-      "bytes": 245879,
+      "hash": "f70d8f343e002d258f1ffa89c8a9b236f4dde86b2f974f97977977c4f3393eb8",
+      "bytes": 246708,
       "store": "local"
     },
     "vi/tab-02@1x": {
@@ -1050,8 +1050,8 @@
       "width": 508,
       "height": 520,
       "dpr": 1,
-      "hash": "6a6c06449de629843f783425236adacfb4769d0f418370918a0dbdbfb9e1ac28",
-      "bytes": 91144,
+      "hash": "40b955ae4ac5bdd02275a53464df8769f2972747ecfb407a2afbb7acec2fb444",
+      "bytes": 91988,
       "store": "git"
     },
     "vi/tab-02@2x": {
@@ -1059,8 +1059,8 @@
       "width": 1016,
       "height": 1040,
       "dpr": 2,
-      "hash": "7628cf1873f567dad097b8882864a6305a75598bca1efd8e23ad479aa5b44b7b",
-      "bytes": 249032,
+      "hash": "c3b0ff8815261331d20d9f9514a479ab4d5e6f1c087a683925abab7d51b58928",
+      "bytes": 250167,
       "store": "local"
     },
     "vi/tab-03@1x": {
@@ -1068,8 +1068,8 @@
       "width": 508,
       "height": 520,
       "dpr": 1,
-      "hash": "cbcc15ed205dd0828a9fc1d92daeadd5aefd75209a96c38b6b9db35447d33e2d",
-      "bytes": 66723,
+      "hash": "dc8133a20e9a225c05239db2c55d2c0a472210e4a2a6a355af25e5a62b6c1be1",
+      "bytes": 67009,
       "store": "git"
     },
     "vi/tab-03@2x": {
@@ -1077,8 +1077,8 @@
       "width": 1016,
       "height": 1040,
       "dpr": 2,
-      "hash": "8187437b71393f6db71e5585d72c075126c74f5a3d27e87ad3b7362043eb3405",
-      "bytes": 177834,
+      "hash": "819a0669d9e7ce765d6c59346573b092b91186df3a444d8e779722bcb25ad73b",
+      "bytes": 178580,
       "store": "local"
     },
     "vi/tab-04@1x": {
@@ -1086,8 +1086,8 @@
       "width": 508,
       "height": 478,
       "dpr": 1,
-      "hash": "3433c595b5128c97349af929e05ebe6964fe705cf403709a3871cee2cf5646bb",
-      "bytes": 56711,
+      "hash": "ab91f78be66d369c9a5e9913a5a24d6dfbb3ebecdf8fe3ab576c420a7c956831",
+      "bytes": 56924,
       "store": "git"
     },
     "vi/tab-04@2x": {
@@ -1095,8 +1095,8 @@
       "width": 1016,
       "height": 956,
       "dpr": 2,
-      "hash": "442c672eca554ceb38396b4460eba4f165249887af365d6ad08aa559d377daf2",
-      "bytes": 143942,
+      "hash": "190b50e0fe4e40636e3c68a32f6878beb8aed1f164c570a1c42fe08a8cba3d61",
+      "bytes": 144643,
       "store": "local"
     },
     "vi/tab-05@1x": {
@@ -1104,8 +1104,8 @@
       "width": 648,
       "height": 674,
       "dpr": 1,
-      "hash": "9197f43b4d83f0fc758580798ccce731dcc727f3ec10f18017674a501573ecdd",
-      "bytes": 80894,
+      "hash": "9d7aea78043478e752609598c15d418adba296ef7ac5e156491c7ed60d87f0ee",
+      "bytes": 84896,
       "store": "git"
     },
     "vi/tab-05@2x": {
@@ -1113,8 +1113,8 @@
       "width": 1296,
       "height": 1348,
       "dpr": 2,
-      "hash": "98cd2010969ec8d6f2a79c898aba78ad04647de3636c85f90c185a7497d638e0",
-      "bytes": 228582,
+      "hash": "8ad68f9168ad3f20f3460224eea2217958f3b72f695a079698e193f9081066d8",
+      "bytes": 240701,
       "store": "local"
     }
   },
