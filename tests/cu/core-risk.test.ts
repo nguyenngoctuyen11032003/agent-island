@@ -102,3 +102,14 @@ describe("needsApproval: bảng mức phiên × rủi ro", () => {
     }
   });
 });
+
+describe("classifyAction (gói I): ui_elements, batch", () => {
+  it("ui_elements là chỉ đọc = thấp", () => { expect(classifyAction({ type: "ui_elements", query: null, max: 60, windowId: null })).toMatchObject({ risk: "low" }); });
+  it("batch: mức xấu nhất của các bước (chặn thắng); ô mật khẩu làm bước gõ thành cao/nhạy cảm", () => {
+    const c = (type: "click") => ({ type, x: 1, y: 1, button: "left" as const, count: 1 as const, mods: [] });
+    expect(classifyAction({ type: "batch", steps: [c("click"), { type: "type_text", text: "hi" }] }).risk).toBe("medium");
+    expect(classifyAction({ type: "batch", steps: [c("click"), { type: "key", keys: ["alt", "f4"], then: [] }] }).risk).toBe("high");
+    expect(classifyAction({ type: "batch", steps: [{ type: "key", keys: ["ctrl", "alt", "delete"], then: [] }, c("click")] }).risk).toBe("blocked");
+    const pw = classifyAction({ type: "batch", steps: [c("click"), { type: "type_text", text: "x" }] }, { isPassword: true }); expect(pw.risk).toBe("high"); expect(pw.sensitive).toBe(true);
+  });
+});

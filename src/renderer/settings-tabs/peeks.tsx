@@ -2,16 +2,16 @@ import { useEffect, useState } from "react";
 import type { PeekKind } from "../../core/peek-rules";
 import type { Key } from "../i18n";
 import { api } from "../ipc-ns";
-import { Group, Row, Slider, TextIn, Toggle } from "../settings-ui";
+import { Group, Row, Slider, Toggle } from "../settings-ui";
 import type { SettingsTabDef, SettingsTabProps } from "./types";
 
 /**
  * Trang Cài đặt "Peeks, toàn màn hình & lời bài hát" (Agent F).
  * Công tắc module (peeks, lyrics) lưu qua settings:set { modules }, phần còn lại qua setFeature("peeks" | "media").
  */
-interface PeeksF { power: boolean; audio: boolean; locks: boolean; volume: boolean; showMs: number; avoidFullscreen: boolean; fullscreenExceptions: string[] }
+interface PeeksF { power: boolean; audio: boolean; locks: boolean; volume: boolean; showMs: number }
 interface MediaF { lyricsConsent: boolean; lyricsCacheDays: number }
-const PEEKS_DEF: PeeksF = { power: true, audio: true, locks: true, volume: true, showMs: 2500, avoidFullscreen: true, fullscreenExceptions: [] };
+const PEEKS_DEF: PeeksF = { power: true, audio: true, locks: true, volume: true, showMs: 2500 };
 const MEDIA_DEF: MediaF = { lyricsConsent: false, lyricsCacheDays: 30 };
 
 export async function setModule(id: string, on: boolean): Promise<void> {
@@ -52,15 +52,6 @@ function PeeksSettings({ settings, t: tr, setFeature, setMsg, reload }: Settings
         ))}
         <Row title={t("peeks.showMs")} desc={t("peeks.quietNote")}>
           <Slider v={Math.round(f.showMs / 1000)} min={1} max={8} unit="s" label={t("peeks.showMs")} onCommit={(n) => void setFeature("peeks", { showMs: Math.round(n * 1000) })} />
-        </Row>
-      </Group>
-
-      <Group title={t("peeks.groupFs")}>
-        <Row title={t("peeks.avoidFs")} desc={t("peeks.avoidFsDesc")}>
-          <Toggle on={f.avoidFullscreen} onChange={(v) => void setFeature("peeks", { avoidFullscreen: v })} label={t("peeks.avoidFs")} />
-        </Row>
-        <Row title={t("peeks.fsExceptions")} desc={t("peeks.fsExceptionsDesc")} stack>
-          <TextIn v={f.fullscreenExceptions.join(", ")} placeholder="vlc.exe, obs64" onCommit={(s) => void setFeature("peeks", { fullscreenExceptions: parseList(s) })} />
         </Row>
       </Group>
 

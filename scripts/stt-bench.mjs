@@ -10,6 +10,7 @@
 // Cô lập: dữ liệu tạm (AGENT_ISLAND_HOME + thư mục giọng nói tạm chỉ chứa liên kết tới mô hình/whisper đã tải sẵn trong
 // ~/.agent-island/voice — CHỈ ĐỌC, không ghi gì vào đó). Cần `npm run build:main` trước (dùng dist/main cho thước đo).
 // HẠN CHẾ: âm thanh là giọng tổng hợp (Piper vi, 1 giọng + đổi tốc độ/cao độ + nhiễu/vang/nhỏ tiếng) → KHÔNG phải WER giọng người thật.
+import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -29,7 +30,11 @@ const flag = (n, d) => { const i = argv.indexOf(`--${n}`); return i >= 0 ? argv[
 const flags = (n) => argv.flatMap((a, i) => (a === `--${n}` ? [argv[i + 1]] : []));
 
 const SPLIT = flag("split", "all");
-const corpus = JSON.parse(readFileSync(join(ROOT, "scripts/stt-bench/corpus.vi.json"), "utf8")).sentences;
+const CORPUS_VI = JSON.parse(readFileSync(join(ROOT, "scripts/stt-bench/corpus.vi.json"), "utf8")).sentences;
+const CORPUS_EN = JSON.parse(readFileSync(join(ROOT, "scripts/stt-bench/corpus.en.json"), "utf8")).sentences;
+/** --corpus vi (mặc định, bộ 95 câu của Gói H) | en (bộ tiếng Anh + song ngữ + tên ứng dụng của Gói I). Mỗi bộ nên có thư mục --cache riêng. */
+const CORPUS = flag("corpus", "vi");
+const corpus = CORPUS === "en" ? CORPUS_EN : CORPUS_VI;
 const ADVERSE = ["quiet", "noise10", "reverb", "noise5", "quietnoise"];
 const SPEEDS = [0.85, 1.0, 1.15], PITCHES = [0.92, 1.0, 1.1];
 
@@ -37,6 +42,7 @@ const SPEEDS = [0.85, 1.0, 1.15], PITCHES = [0.92, 1.0, 1.1];
 async function gen() {
   const cache = ensureDir(resolve(flag("cache", join(tmpdir(), "stt-bench"))));
   const piperDir = join(REAL, "tts", "piper"), model = join(REAL, "tts", "vi_VN-vais1000-medium.onnx");
+  const SAPI_VOICES = ["Microsoft David Desktop", "Microsoft Zira Desktop"];
   if (!existsSync(join(piperDir, "piper.exe")) || !existsSync(model)) throw new Error(`Không thấy Piper/giọng Việt trong ${join(REAL, "tts")} (tải qua Cài đặt › Giọng nói › đọc to)`);
   const raw = ensureDir(join(cache, "raw")), out = ensureDir(join(cache, "wav"));
   const manifest = [];
@@ -52,15 +58,24 @@ async function gen() {
   // TTS song song 4 luồng (mỗi câu một lần: set clean/adverse dùng chung giọng).
   const rawKey = (t) => join(raw, `${t.s.id}-${t.speed}.wav`);
   const uniq = [...new Map(todo.map((t) => [rawKey(t), t])).values()];
+  const isSapi = (t) => t.s.voice === "en";
   let k = 0;
-  await Promise.all(Array.from({ length: 4 }, async () => { for (;;) { const t = uniq[k++]; if (!t) return; if (!existsSync(rawKey(t))) await piperSay(piperDir, model, t.s.say ?? t.s.text, rawKey(t), { lengthScale: t.speed }); } }));
+  const piperTodo = uniq.filter((t) => !isSapi(t));
+  await Promise.all(Array.from({ length: 4 }, async () => { for (;;) { const t = piperTodo[k++]; if (!t) return; if (!existsSync(rawKey(t))) await piperSay(piperDir, model, t.s.say ?? t.s.text, rawKey(t), { lengthScale: t.speed }); } }));
+  // Giọng Anh bản ngữ: Windows SAPI (David/Zira xen kẽ), tốc độ -2/0/+2 tương ứng 1,15/1/0,85.
+  const sapiJobs = uniq.filter((t) => isSapi(t) && !existsSync(rawKey(t))).map((t, i) => ({ file: rawKey(t), text: t.s.say ?? t.s.text, voice: SAPI_VOICES[hashSeed(t.s.id) % 2], rate: t.speed === 0.85 ? -2 : t.speed === 1.15 ? 2 : 0 }));
+  if (sapiJobs.length) {
+    const jf = join(cache, "sapi-jobs.json");
+    writeFileSync(jf, JSON.stringify(sapiJobs));
+    await new Promise((res, rej) => { const p = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", join(ROOT, "scripts/stt-bench/sapi-say.ps1"), "-Jobs", jf], { windowsHide: true, stdio: "inherit" }); p.on("error", rej); p.on("close", (c) => (c === 0 ? res() : rej(new Error("SAPI lỗi " + c)))); });
+  }
   for (const t of todo) {
     const { rate, x } = readWavMono16(readFileSync(rawKey(t)));
     const speech = resample(x, rate, 16000, t.pitch);
     const r = rng(t.seed);
     const { x: y } = applyCondition(speech, t.cond, r);
     writeFileSync(join(out, `${t.id}.wav`), wavBytes(y));
-    manifest.push({ id: t.id, set: t.set, cat: t.s.cat, cond: t.cond, text: t.s.text, terms: t.s.terms ?? [], speed: t.speed, pitch: t.pitch, audioMs: Math.round((y.length / 16000) * 1000), file: `wav/${t.id}.wav` });
+    manifest.push({ id: t.id, set: t.set, cat: t.s.cat, cond: t.cond, text: t.s.text, terms: t.s.terms ?? [], app: t.s.app, lang: t.s.lang, speed: t.speed, pitch: t.pitch, audioMs: Math.round((y.length / 16000) * 1000), file: `wav/${t.id}.wav` });
   }
   const r = rng(12345);
   for (const c of negativeClips(r)) {
@@ -79,7 +94,6 @@ function inSplit(m) {
 }
 
 /* ---------------------------------------------------------------- explore: whisper-server trực tiếp với cờ tuỳ ý */
-import { spawn } from "node:child_process";
 import { createServer } from "node:net";
 const freePort = () => new Promise((res, rej) => { const s = createServer(); s.listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => res(p)); }); s.on("error", rej); });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -96,7 +110,7 @@ async function exploreEngine(vdir, spec) {
   const bs = String(spec.bs ?? 5);
   const args = ["-m", join(vdir, MODEL_FILE[spec.quality === "fast" ? "fast" : "accurate"]), "-l", lang, "-nt", "-nth", String(spec.nth ?? 0.6), "-bs", bs, "-bo", String(spec.bo ?? bs),
     ...(spec.vad === 0 ? [] : ["--vad", "-vm", join(vdir, "ggml-silero-v6.2.0.bin"), "-vt", String(spec.vt ?? 0.35), "-vp", String(spec.vp ?? 500), "-vsd", String(spec.vsd ?? 1000)]),
-    "-t", String(gpu ? 4 : spec.threads ?? 6), ...(spec.fa === 0 ? ["-nfa"] : [])];
+    "-t", String(gpu ? 4 : spec.threads ?? 6), ...(spec.fa === 0 ? ["-nfa"] : []), ...(spec.conf ? ["-nlp"] : []), ...(spec.ac ? ["-ac", String(spec.ac)] : [])];
   const port = await freePort();
   const proc = spawn(exe, [...args, "--host", "127.0.0.1", "--port", String(port)], { cwd: join(exe, ".."), windowsHide: true, stdio: "ignore" });
   const end = Date.now() + 90_000;
@@ -111,14 +125,17 @@ async function exploreEngine(vdir, spec) {
   const infer = async (bytes, hint) => {
     const fd = new FormData();
     fd.append("file", new Blob([bytes], { type: "audio/wav" }), "u.wav");
-    fd.append("language", lang); fd.append("response_format", "json");
+    fd.append("language", spec.langOf ? spec.langOf : lang); fd.append("response_format", spec.conf ? "verbose_json" : "json");
     const pr = promptFor(hint); if (pr) fd.append("prompt", pr);
     if (spec.temp !== undefined) fd.append("temperature", String(spec.temp));
     const r = await fetch(`http://127.0.0.1:${port}/inference`, { method: "POST", body: fd });
     const j = await r.json();
     if (typeof j.text !== "string") throw new Error(j.error ?? "lỗi server");
+    const sg = Array.isArray(j.segments) ? j.segments : [];
+    lastConf = sg.length ? { lp: sg.reduce((a, g) => a + (g.avg_logprob ?? 0), 0) / sg.length, ns: sg.reduce((a, g) => a + (g.no_speech_prob ?? 0), 0) / sg.length, n: sg.length } : null;
     return j.text;
   };
+  let lastConf = null;
   return {
     async transcribe(wav) {
       const t0 = Date.now();
@@ -133,8 +150,9 @@ async function exploreEngine(vdir, spec) {
       }
       if (speechMs < 250) return { text: "", raw: "", ms: Date.now() - t0, speechMs };
       let raw = await infer(bytes, true), text = V.cleanTranscript(raw);
+      const conf = lastConf;
       if (!text && spec.retry !== 0 && speechMs >= 800) { raw = await infer(bytes, false); text = V.cleanTranscript(raw); }
-      return { text, raw, ms: Date.now() - t0, speechMs };
+      return { text, raw, ms: Date.now() - t0, speechMs, conf };
     },
     stop() { try { proc.kill(); } catch { /* đã thoát */ } },
     active: () => ({ model: spec.quality ?? "accurate", gpu }),
@@ -172,7 +190,12 @@ async function run() {
       const { dist: _d, label, ...prefs } = spec;
       let mod;
       if (prefs.engine === "explore") mod = await exploreEngine(vdir, prefs);
-      else { const vm = require(join(dist, "main", "modules", "voice.js")); mod = vm.createVoice(() => {}); mod.warm(prefs); }
+      else {
+        const vm = require(join(dist, "main", "modules", "voice.js")); mod = vm.createVoice(() => {});
+        // apps=1: nguồn ứng dụng GIẢ (scripts/stt-bench/apps.mock.json) như launcherIndex thật của máy → gợi ý động + sửa tên nghe sai. Bản dist cũ không có setAppProvider.
+        if (prefs.apps && mod.setAppProvider) { const m = JSON.parse(readFileSync(join(ROOT, "scripts/stt-bench/apps.mock.json"), "utf8")); const list = [...m.builtin.map((label) => ({ label, source: "builtin", weight: 3 })), ...m.startMenu.map((label) => ({ label, source: "index", weight: 1 }))]; mod.setAppProvider(() => list); }
+        mod.warm(prefs);
+      }
       // Chạy nóng: một bản ghi bỏ kết quả (nạp mô hình) — thời gian nạp không tính vào độ trễ từng câu.
       const warmClip = manifest.find((m) => m.set === "clean");
       const t0 = Date.now();
@@ -183,7 +206,7 @@ async function run() {
         const wav = readFileSync(join(cache, m.file));
         let r;
         try { r = await mod.transcribe(wav, prefs); } catch (e) { r = { text: "", ms: 0, error: String(e.message ?? e) }; }
-        const row = { id: m.id, set: m.set, cat: m.cat, cond: m.cond, ref: m.text, hyp: r.text, raw: r.raw, retried: r.retried, ms: r.ms, audioMs: m.audioMs, speechMs: r.speechMs, error: r.error };
+        const row = { id: m.id, set: m.set, cat: m.cat, cond: m.cond, app: m.app, lang: m.lang, ref: m.text, hyp: r.text, raw: r.raw, retried: r.retried, outLang: r.lang, ms: r.ms, audioMs: m.audioMs, speechMs: r.speechMs, conf: r.conf, error: r.error };
         if (m.set !== "neg") {
           row.wer = M.werCount(m.text, r.text); row.werNt = M.werCountNoTone(m.text, r.text); row.cer = M.cerCount(m.text, r.text);
           const tr = M.termRecall(m.terms, r.text); row.termHit = tr.hit; row.termTotal = tr.total; row.missed = tr.missed;

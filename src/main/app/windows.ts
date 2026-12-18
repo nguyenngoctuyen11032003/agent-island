@@ -1,7 +1,7 @@
 import { app } from "electron";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { bringToFront, createSettingsWindow } from "../window";
+import { bringToFront, createSettingsWindow, ensureFocus } from "../window";
 import { alive, safeSend } from "../integrate";
 import { attachRendererRecovery } from "../crash-recovery";
 import { releaseLog } from "../features/release";
@@ -19,9 +19,11 @@ export function openSettings(hash = "") {
   if (ctx.settingsWin && !ctx.settingsWin.isDestroyed()) {
     if (hash) ctx.settingsWin.webContents.send("settings:route", hash);
     bringToFront(ctx.settingsWin);
+    if (hash === "#welcome") ensureFocus(ctx.settingsWin);
     return;
   }
-  const win = createSettingsWindow(ctx.settings);
+  // Hướng dẫn lần đầu (#welcome): bảo đảm có focus + nằm trên cùng (xem ensureFocus).
+  const win = createSettingsWindow(ctx.settings, hash === "#welcome");
   ctx.settingsWin = win;
   win.on("closed", () => { if (ctx.settingsWin === win) ctx.settingsWin = null; if (Object.keys(ctx.glassPreview).length) { ctx.glassPreview = {}; pushState(); } });
   win.webContents.on("did-fail-load", (_e, code, desc, url) => {
@@ -56,6 +58,15 @@ export function openLive() {
  */
 export function toggleTab(id: "assistant" | "live" | "voice") {
   safeSend(ctx.island, "toggle-tab", id);
+}
+
+/**
+ * Phím tắt "Trò chuyện với AI (bóng)": gửi yêu cầu bật/tắt cho renderer (kênh orb:chat). Renderer biết bóng đang mở hay chưa:
+ * chưa mở → mở Orb với phiên trò chuyện MỚI; đang mở → đóng. Island đang ẩn không nhận bàn phím nên chỉ ô nhập gọn mới xin bàn phím (renderer).
+ */
+export function toggleOrbChat(opts?: { test?: boolean }) {
+  // test (nút "Thử" ở Cài đặt): mở ô nhập gọn, KHÔNG tự mở mic (như liveHotkey/voiceHotkey).
+  safeSend(ctx.island, "orb:chat", { op: "toggle", ...(opts?.test ? { test: true } : {}) });
 }
 
 export function openVoice() {

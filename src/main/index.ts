@@ -46,6 +46,7 @@ import { registerHotkeys } from "./app/hotkeys";
 import { applySettings, sanitize, syncBackground } from "./app/settings-apply";
 import { endDeadCodexSessions, enrich } from "./app/enrich";
 import { registerCoreIpc } from "./app/ipc-core";
+import { markAgentsAutoReady, wireAgentsAutoEnable } from "./app/agents-auto";
 import { registerAssistantIpc } from "./app/ipc-assistant";
 import { registerSettingsIpc } from "./app/ipc-settings";
 import { registerLauncherIpc } from "./app/ipc-launcher";
@@ -60,6 +61,7 @@ import { createStartupQueue, detectLaunchMode, resolveTierDelays } from "../core
 import { applyBootAutostart, canRegisterAutostart } from "./autostart";
 import { uptime as osUptime } from "node:os";
 import { startupConfig, startupGate } from "./startup";
+import { firstRunDecision, markFirstRunDone, writeFirstRunMarker } from "./first-run";
 
 mark("main-loaded");
 let laWire: { handleArgv(argv: readonly string[]): void } | undefined;
@@ -126,7 +128,11 @@ async function boot() {
     isVisible: () => !!ctx.island?.isVisible(),
     cursor: () => screen.getCursorScreenPoint(),
     bounds: () => ctx.island!.getBounds(),
-    sendOut: () => safeSend(ctx.island, "pointer-out"),
+    // Báo renderer VÀ phát mouseLeave vào Chromium: cửa sổ đang xuyên chuột không nhận WM_MOUSELEAVE nên nút vừa rê qua kẹt trạng thái :hover.
+    sendOut: () => {
+      safeSend(ctx.island, "pointer-out");
+      try { if (alive(ctx.island)) ctx.island.webContents.sendInputEvent({ type: "mouseLeave", x: -1, y: -1 }); } catch { /* cửa sổ đang đóng */ }
+    },
   });
   // Renderer crash: cho chuột đi xuyên trong lúc tải lại; chống vòng lặp crash + ghi log đã che bí mật.
   attachRendererRecovery(ctx.island.webContents, {
@@ -154,6 +160,7 @@ async function boot() {
   onFatalFlush(() => hub.perm?.rules.flush());
   // Không giữ kệ qua phiên: bỏ các tệp còn sót (lần trước thoát bất thường).
   if (!ctx.settings.shelfKeep) shelf.clear();
+  wireAgentsAutoEnable(); // trước khi spool/server nhận sự kiện: phiên agent thật đầu tiên tự bật chức năng Agent nếu đang ẩn
   const token = ensureToken();
   store.staleMs = ctx.settings.staleSec * 1000;
   store.load();
@@ -245,7 +252,7 @@ async function boot() {
   registerHotkeys();
   ctx.placement.start(); // theo dõi display-metrics-changed/added/removed (thay cho 3 dòng screen.on cũ)
 
-  // Toàn màn hình: ẩn island, TRỪ khi Island thông minh đang thu về Orb (chơi game) — khi đó Orb phải còn hiện. Đang ở chế độ "ẩn" của smart thì không tự hiện lại.
+  // Toàn màn hình (chỉ khi người dùng BẬT "ẩn khi toàn màn hình" ở Island thông minh; mặc định tắt): ẩn island, TRỪ khi Island thông minh đang thu về Orb (chơi game) — khi đó Orb phải còn hiện. Đang ở chế độ "ẩn" của smart thì không tự hiện lại.
   let fsActive = false;
   // Trợ lý đang nói chuyện (Live) thì KHÔNG ẩn cửa sổ (ẩn ⇒ Chromium giảm tốc/ngắt, Live im): báo Island thông minh để đưa Orb ra, Orb nghe/nói tiếp.
   const applyFullscreen = () => {
@@ -260,7 +267,7 @@ async function boot() {
   onOrbReport(() => { if (fsActive) applyFullscreen(); });
   setKeepAliveWhenHidden(() => lastOrbReport().assistantLive);
   ctx.fullscreenWatch = createFullscreenWatch({
-    config: () => { const p = fragmentOf(ctx.settings, peeksSettings); return { enabled: p.avoidFullscreen, exceptions: p.fullscreenExceptions }; },
+    config: () => { const p = fragmentOf(ctx.settings, peeksSettings); return { enabled: p.avoidFullscreen, exceptions: p.fullscreenExceptions, includeMedia: p.fullscreenIncludeMedia }; },
     islandMonitor: () => {
       if (!alive(ctx.island)) return undefined;
       const r = screen.dipToScreenRect(null, screen.getDisplayMatching(ctx.island.getBounds()).bounds);
@@ -319,13 +326,18 @@ async function boot() {
     broadcast: (ch, d) => { for (const w of BrowserWindow.getAllWindows()) safeSend(w, ch, d); },
   });
   for (const [id, st] of Object.entries(ctx.featureStatus)) if (!st.ok) console.error(`Feature ${id} không đăng ký được IPC: ${st.error}`);
-  // Lần đầu chạy: mở hướng dẫn làm quen (chạy lại được ở Cài đặt › Nâng cao).
-  if (!ctx.settings.onboarded || process.env.AGENT_ISLAND_WELCOME) {
+  // Lần đầu chạy của BẢN CÀI/hồ sơ này: mở hướng dẫn làm quen (chạy lại được ở Cài đặt › Giới thiệu). Quyết định theo dấu riêng của hồ sơ app
+  // (src/core/first-run.ts), không chỉ theo `onboarded` trong ~/.agent-island (dữ liệu cũ còn sót không được che mất hướng dẫn của bản cài mới).
+  const fr = firstRunDecision(ctx.settings.onboarded);
+  if (fr.writeMarker) writeFirstRunMarker(fr.writeMarker);
+  if (fr.resetConfigFlag) { ctx.settings = { ...ctx.settings, onboarded: false }; saveSettings(ctx.settings); pushState(); }
+  if (fr.show || process.env.AGENT_ISLAND_WELCOME) {
     openSettings("#welcome");
     // Lần đầu: đóng cửa sổ bằng nút X cũng tính là "đã xem" (giống nút Thoát), không bắt người dùng xem lại ở mỗi lần mở máy; xem lại ở Cài đặt › Giới thiệu.
     const first = ctx.settingsWin;
-    if (!ctx.settings.onboarded) first?.once("closed", () => { if (!ctx.settings.onboarded) { ctx.settings = { ...ctx.settings, onboarded: true }; saveSettings(ctx.settings); pushState(); } });
+    if (fr.show) first?.once("closed", () => { if (!ctx.settings.onboarded) { ctx.settings = { ...ctx.settings, onboarded: true }; saveSettings(ctx.settings); pushState(); } markFirstRunDone(); });
   } else if (process.env.AGENT_ISLAND_SETTINGS) openSettings(process.env.AGENT_ISLAND_SETTINGS.startsWith("#") ? process.env.AGENT_ISLAND_SETTINGS : "");
+  markAgentsAutoReady();
   mark("boot-done");
   startPerfReport(); // chỉ chạy khi có AGENT_ISLAND_PERF_OUT (npm run perf)
 }

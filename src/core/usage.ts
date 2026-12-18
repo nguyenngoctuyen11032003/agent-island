@@ -65,6 +65,9 @@ export class UsageTracker {
   private samples = new Map<string, Array<[number, number]>>();
   private all = new Map<string, UsageInfo>();
 
+  /** Gọi khi dữ liệu của một agent đổi (để lưu số cuối cùng ra đĩa; chạy sau mỗi `set` có thay đổi, không chặn). */
+  onChange?: (agent: string, info: UsageInfo | undefined) => void;
+
   constructor(private now: () => number = Date.now) {}
 
   /** true nếu thứ island hiển thị đã đổi. */
@@ -87,7 +90,9 @@ export class UsageTracker {
     const before = JSON.stringify(this.all.get(agent)?.windows ?? []);
     if (live.length) this.all.set(agent, { agent, windows: live, updated: now });
     else this.all.delete(agent);
-    return before !== JSON.stringify(live);
+    const changed = before !== JSON.stringify(live);
+    if (changed) { try { this.onChange?.(agent, this.all.get(agent)); } catch { /* không để lỗi ở người nghe làm hỏng nhận số liệu */ } }
+    return changed;
   }
 
   list(): UsageInfo[] {

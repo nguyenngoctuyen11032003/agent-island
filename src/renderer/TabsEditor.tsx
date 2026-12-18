@@ -11,12 +11,14 @@ import { RowTitleReset, Toggle } from "./settings-ui";
  * Tab chỉ hiện khi có dữ liệu (Agent, Clipboard, Kệ…) vẫn theo quy tắc đó; ẩn ở đây thì không bao giờ hiện,
  * trừ khi chính island mở tab đó (thông báo, phím tắt).
  */
-export function TabsEditor({ lang, order, hidden, onChange }: {
+export function TabsEditor({ lang, order, hidden, onChange, skip = [] }: {
   lang: Lang; order: string[]; hidden: string[];
+  /** Nút không liệt kê (ví dụ "agents" khi chức năng Agent đang tắt). */
+  skip?: readonly string[];
   onChange(patch: { tabOrder?: string[]; hiddenTabs?: string[] }): void;
 }) {
   const vi = lang === "vi";
-  const tabs = orderTabs(allDockTabs(), order);
+  const tabs = orderTabs(allDockTabs().filter((x) => !skip.includes(x.id)), order);
   const ids = tabs.map((x) => x.id);
   // Sau khi đổi chỗ, tiêu điểm đi theo tab vừa chuyển (trước đây ở lại vị trí cũ, tức là nhảy sang tab khác).
   const list = useRef<HTMLUListElement>(null);

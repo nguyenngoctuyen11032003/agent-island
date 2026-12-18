@@ -1,10 +1,15 @@
 import { app, BrowserWindow, ipcMain, shell } from "electron";
+import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pickEngine, type VoiceEnginePref } from "../../core/voice-engine";
 import { createWinStt } from "../audio/win-stt";
 import { DATA_DIR } from "../paths";
 import { isBlockedOpenPath } from "../../core/actions";
+import { isShellLikeApp } from "../../core/app-match";
+import { resolveOpenCommand } from "../../core/voice-intent";
+import { findApp } from "../cu/apps";
+import { voiceApps } from "./voice-apps";
 import { appIcons } from "../appicons";
 import { registerChatIpc } from "../chat";
 import { ChatController } from "../chat-controller";
@@ -146,6 +151,30 @@ export function registerAssistantIpc(): { stop: () => Promise<void> } {
   h("voice:warm", () => { voiceMod.warm(voicePrefs()); return true; });
   // Mở trò chuyện / bấm mic lần đầu: tự tải phần còn thiếu ở nền, không bắt vào Cài đặt bấm "Tải về".
   h("voice:ensure", () => { ensureVoice(); return true; });
+  // Giọng nói biết tên ứng dụng của máy này: gợi ý nhận dạng + sửa tên nghe sai (xem core/app-match.ts).
+  voiceMod.setAppProvider(voiceApps);
+  /**
+   * "mở nốt pát" → ứng dụng thật nào? CHỈ TRA, không mở gì. Chỉ trả nhãn có trong danh sách (bảng dựng sẵn + chỉ mục launcher);
+   * ứng dụng dòng lệnh/hệ thống (PowerShell, Command Prompt, Registry Editor…) không bao giờ mở bằng giọng nói.
+   */
+  h("voice:open-app", (_e, text: unknown) => {
+    if (typeof text !== "string" || text.length > 300) return { ok: false };
+    const r = resolveOpenCommand(text, voiceApps(), { loose: true }); // chỉ để HỎI LẠI: cho phép động từ nghe sai nặng
+    if (!r) return { ok: false };
+    if (isShellLikeApp(r.match.app.label)) return { ok: false, blocked: true, label: r.match.app.label };
+    return { ok: true, label: r.match.app.label, confidence: r.match.confidence, text: r.text };
+  });
+  /** Mở ứng dụng SAU KHI người dùng xác nhận (hỏi lại bằng giọng/caption ở renderer). Nhận lại nhãn, tra lại ở đây: không nhận đường dẫn/lệnh. */
+  h("voice:open-app-run", async (_e, label: unknown) => {
+    if (typeof label !== "string") return { ok: false };
+    const hit = voiceApps().find((a) => a.label === label);
+    if (!hit || isShellLikeApp(hit.label)) return { ok: false };
+    const m = findApp(hit.label, launcherIndex.apps);
+    if (!m) return { ok: false };
+    if (m.kind === "builtin") { const c = spawn(m.exe, [], { detached: true, stdio: "ignore", windowsHide: false }); c.on("error", () => { /* không có ứng dụng */ }); c.unref(); return { ok: true }; }
+    const err = await shell.openPath(m.path);
+    return { ok: !err };
+  });
   h("voice:transcribe", async (_e, wav: ArrayBuffer) => {
     try { const r = await voiceMod.transcribe(Buffer.from(wav), voicePrefs()); return { ok: true, ...r }; }
     catch (e) { return { ok: false, message: (e as Error).message }; }

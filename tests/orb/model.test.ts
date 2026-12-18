@@ -282,3 +282,30 @@ describe("statusKeyOf / paramVars", () => {
     }
   });
 });
+
+describe("bóng trò chuyện (chat): sóng theo biên độ", () => {
+  it("không chat: nghe không có sóng lan (hành vi cũ giữ nguyên)", () => {
+    const p = P({ assistant: "listening" });
+    expect(p.rippleMs).toBe(0);
+    expect(p.levelWaves).toBe(false);
+  });
+  it("chat + nghe: sóng sonar lan, sáng theo tiếng (im thì mờ, to thì sáng)", () => {
+    const p = P({ assistant: "listening", chat: true });
+    expect(p.rippleMs).toBeGreaterThan(0);
+    expect(p.levelWaves).toBe(true);
+    const quiet = frameTransforms(p, 700, 0), loud = frameTransforms(p, 700, 1);
+    expect(loud.waves[0].opacity).toBeGreaterThan(quiet.waves[0].opacity);
+    expect(loud.body).toBeGreaterThan(quiet.body);
+    for (const w of [...quiet.waves, ...loud.waves]) { expect(w.opacity).toBeGreaterThanOrEqual(0); expect(w.opacity).toBeLessThanOrEqual(1); expect(w.scale).toBeLessThanOrEqual(1.6 + 1e-9); }
+  });
+  it("chat + nói: sóng lan đều; nghĩ: xoáy (không thêm sóng); lỗi cảnh báo giữ nguyên chu kỳ sóng cảnh báo", () => {
+    expect(P({ assistant: "speaking", chat: true }).rippleMs).toBeGreaterThan(0);
+    expect(P({ assistant: "thinking", chat: true }).rippleMs).toBe(0);
+    expect(P({ assistant: "listening", chat: true, attention: 3 }).rippleMs).toBe(P({ attention: 3 }).rippleMs);
+  });
+  it("giảm chuyển động: chat không bật vòng lặp nào", () => {
+    const p = P({ assistant: "listening", chat: true, reducedMotion: true });
+    expect(p.loop).toBe(false);
+    expect(p.animated).toBe(false);
+  });
+});

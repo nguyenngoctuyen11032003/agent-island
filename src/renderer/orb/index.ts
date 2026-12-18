@@ -8,3 +8,5 @@ export { phaseReduce, phaseView, initialPhase, type OrbPhase, type OrbWant } fro
 export { orbReport, loadAnchor, saveAnchor } from "./bridge";
 export { orbDragState } from "./drag-state";
 export { useOrbLabels, orbLabels, orbAriaLabel } from "./labels";
+export { OrbBubble, type OrbBubbleProps } from "./OrbBubble";
+export { useOrbChat, useOrbChatOpen, orbChatOpenNow, orbChatLabels, useOrbChatLabels, type OrbChatCtl, type OrbChatDeps, type OrbChatStatus } from "./useOrbChat";

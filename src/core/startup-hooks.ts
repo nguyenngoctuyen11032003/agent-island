@@ -102,7 +102,8 @@ export function analyzeHooks(i: DriftInput): HookDrift {
   const have = new Set(found.map((f) => f.event));
   if (need.some((e) => !have.has(e))) reasons.add("events");
   if (paths.some((p) => !i.scriptExists(p))) reasons.add("script-missing");
-  if (oursStatus && i.expectedStatusCommand !== undefined && sl !== i.expectedStatusCommand) {
+  // Phần nối status line gốc của người dùng (` --chain <base64url>`) không phải là "lệch": chỉ so phần lệnh của Agent Island.
+  if (oursStatus && i.expectedStatusCommand !== undefined && sl!.replace(/ --chain [A-Za-z0-9_-]+\s*$/, "") !== i.expectedStatusCommand) {
     reasons.add("status-line");
     const p = extractScriptPath(sl!);
     if (p && !paths.some((x) => samePath(x, p))) paths.push(p);

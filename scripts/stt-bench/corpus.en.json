@@ -1,0 +1,860 @@
+{
+ "_doc": "Bộ câu thử tiếng Anh/song ngữ/tên ứng dụng cho stt-bench (sinh bởi make-corpus-en.mjs). voice=en: SAPI David/Zira (giọng Anh bản ngữ); voice=vi: Piper tiếng Việt (vnen = tiếng Anh nói giọng Việt: say là phiên âm). app = nhãn đúng trong apps.mock.json.",
+ "sentences": [
+  {
+   "id": "enapp01",
+   "cat": "enapp",
+   "lang": "en",
+   "voice": "en",
+   "text": "Open Notepad",
+   "terms": [
+    "Notepad"
+   ],
+   "app": "Notepad"
+  },
+  {
+   "id": "enapp02",
+   "cat": "enapp",
+   "lang": "en",
+   "voice": "en",
+   "text": "Launch Chrome",
+   "terms": [
+    "Google Chrome"
+   ],
+   "app": "Google Chrome"
+  },
+  {
+   "id": "enapp03",
+   "cat": "enapp",
+   "lang": "en",
+   "voice": "en",
+   "text": "Open Calculator",
+   "terms": [
+    "Calculator"
+   ],
+   "app": "Calculator"
+  },
+  {
+   "id": "enapp04",
+   "cat": "enapp",
+   "lang": "en",
+   "voice": "en",
+   "text": "Open File Explorer",
+   "terms": [
+    "File Explorer"
+   ],
+   "app": "File Explorer"
+  },
+  {
+   "id": "enapp05",
+   "cat": "enapp",
+   "lang": "en",
+   "voice": "en",
+   "text": "Open Paint",
+   "terms": [
+    "Paint"
+   ],
+   "app": "Paint"
+  },
+  {
+   "id": "enapp06",
+   "cat": "enapp",
+   "lang": "en",
+   "voice": "en",
+   "text": "Switch to VS Code",
+   "terms": [
+    "Visual Studio Code"
+   ],
+   "app": "Visual Studio Code"
+  },
+  {
+   "id": "enapp07",
+   "cat": "enapp",
+   "lang": "en",
+   "voice": "en",
+   "text": "Start Excel",
+   "terms": [
+    "Excel"
+   ],
+   "app": "Excel"
+  },
+  {
+   "id": "enapp08",
+   "cat": "enapp",
+   "lang": "en",
+   "voice": "en",
+   "text": "Open Word",
+   "terms": [
+    "Word"
+   ],
+   "app": "Word"
+  },
+  {
+   "id": "enapp09",
+   "cat": "enapp",
+   "lang": "en",
+   "voice": "en",
+   "text": "Launch Spotify",
+   "terms": [
+    "Spotify"
+   ],
+   "app": "Spotify"
+  },
+  {
+   "id": "enapp10",
+   "cat": "enapp",
+   "lang": "en",
+   "voice": "en",
+   "text": "Open Task Manager",
+   "terms": [
+    "Task Manager"
+   ],
+   "app": "Task Manager"
+  },
+  {
+   "id": "enapp11",
+   "cat": "enapp",
+   "lang": "en",
+   "voice": "en",
+   "text": "Open Microsoft Edge",
+   "terms": [
+    "Microsoft Edge"
+   ],
+   "app": "Microsoft Edge"
+  },
+  {
+   "id": "enapp12",
+   "cat": "enapp",
+   "lang": "en",
+   "voice": "en",
+   "text": "Launch Discord",
+   "terms": [
+    "Discord"
+   ],
+   "app": "Discord"
+  },
+  {
+   "id": "enapp13",
+   "cat": "enapp",
+   "lang": "en",
+   "voice": "en",
+   "text": "Open PowerPoint",
+   "terms": [
+    "PowerPoint"
+   ],
+   "app": "PowerPoint"
+  },
+  {
+   "id": "enapp14",
+   "cat": "enapp",
+   "lang": "en",
+   "voice": "en",
+   "text": "Start Zalo",
+   "terms": [
+    "Zalo"
+   ],
+   "app": "Zalo"
+  },
+  {
+   "id": "enapp15",
+   "cat": "enapp",
+   "lang": "en",
+   "voice": "en",
+   "text": "Open Snipping Tool",
+   "terms": [
+    "Snipping Tool"
+   ],
+   "app": "Snipping Tool"
+  },
+  {
+   "id": "enapp16",
+   "cat": "enapp",
+   "lang": "en",
+   "voice": "en",
+   "text": "Launch OBS Studio",
+   "terms": [
+    "OBS Studio"
+   ],
+   "app": "OBS Studio"
+  },
+  {
+   "id": "enapp17",
+   "cat": "enapp",
+   "lang": "en",
+   "voice": "en",
+   "text": "Open Command Prompt",
+   "terms": [
+    "Command Prompt"
+   ],
+   "app": "Command Prompt"
+  },
+  {
+   "id": "enapp18",
+   "cat": "enapp",
+   "lang": "en",
+   "voice": "en",
+   "text": "Run Docker Desktop",
+   "terms": [
+    "Docker Desktop"
+   ],
+   "app": "Docker Desktop"
+  },
+  {
+   "id": "enapp19",
+   "cat": "enapp",
+   "lang": "en",
+   "voice": "en",
+   "text": "Open Outlook",
+   "terms": [
+    "Outlook"
+   ],
+   "app": "Outlook (classic)"
+  },
+  {
+   "id": "enapp20",
+   "cat": "enapp",
+   "lang": "en",
+   "voice": "en",
+   "text": "Open the calculator please",
+   "terms": [
+    "Calculator"
+   ],
+   "app": "Calculator"
+  },
+  {
+   "id": "enapp21",
+   "cat": "enapp",
+   "lang": "en",
+   "voice": "en",
+   "text": "Could you open Notepad for me",
+   "terms": [
+    "Notepad"
+   ],
+   "app": "Notepad"
+  },
+  {
+   "id": "enapp22",
+   "cat": "enapp",
+   "lang": "en",
+   "voice": "en",
+   "text": "Launch Google Chrome",
+   "terms": [
+    "Google Chrome"
+   ],
+   "app": "Google Chrome"
+  },
+  {
+   "id": "viapp01",
+   "cat": "viapp",
+   "lang": "vi",
+   "voice": "vi",
+   "text": "Mở Notepad",
+   "say": "Mở nốt pát",
+   "terms": [
+    "Notepad"
+   ],
+   "app": "Notepad"
+  },
+  {
+   "id": "viapp02",
+   "cat": "viapp",
+   "lang": "vi",
+   "voice": "vi",
+   "text": "Mở Paint",
+   "say": "Mở pên",
+   "terms": [
+    "Paint"
+   ],
+   "app": "Paint"
+  },
+  {
+   "id": "viapp03",
+   "cat": "viapp",
+   "lang": "vi",
+   "voice": "vi",
+   "text": "Mở máy tính",
+   "terms": [
+    "máy tính"
+   ],
+   "app": "Calculator"
+  },
+  {
+   "id": "viapp04",
+   "cat": "viapp",
+   "lang": "vi",
+   "voice": "vi",
+   "text": "Chạy Chrome",
+   "say": "Chạy crôm",
+   "terms": [
+    "Google Chrome"
+   ],
+   "app": "Google Chrome"
+  },
+  {
+   "id": "viapp05",
+   "cat": "viapp",
+   "lang": "vi",
+   "voice": "vi",
+   "text": "Khởi động Zalo",
+   "say": "Khởi động da lô",
+   "terms": [
+    "Zalo"
+   ],
+   "app": "Zalo"
+  },
+  {
+   "id": "viapp06",
+   "cat": "viapp",
+   "lang": "vi",
+   "voice": "vi",
+   "text": "Mở File Explorer",
+   "say": "Mở phai ích xờ plo rờ",
+   "terms": [
+    "File Explorer"
+   ],
+   "app": "File Explorer"
+  },
+  {
+   "id": "viapp07",
+   "cat": "viapp",
+   "lang": "vi",
+   "voice": "vi",
+   "text": "Mở Word",
+   "say": "Mở guốt",
+   "terms": [
+    "Word"
+   ],
+   "app": "Word"
+  },
+  {
+   "id": "viapp08",
+   "cat": "viapp",
+   "lang": "vi",
+   "voice": "vi",
+   "text": "Bật Spotify",
+   "say": "Bật xờ pót ti phai",
+   "terms": [
+    "Spotify"
+   ],
+   "app": "Spotify"
+  },
+  {
+   "id": "viapp09",
+   "cat": "viapp",
+   "lang": "vi",
+   "voice": "vi",
+   "text": "Mở trình duyệt Chrome",
+   "say": "Mở trình duyệt crôm",
+   "terms": [
+    "Google Chrome"
+   ],
+   "app": "Google Chrome"
+  },
+  {
+   "id": "viapp10",
+   "cat": "viapp",
+   "lang": "vi",
+   "voice": "vi",
+   "text": "Mở Excel",
+   "say": "Mở éc xeo",
+   "terms": [
+    "Excel"
+   ],
+   "app": "Excel"
+  },
+  {
+   "id": "viapp11",
+   "cat": "viapp",
+   "lang": "vi",
+   "voice": "vi",
+   "text": "Mở ứng dụng Notepad",
+   "say": "Mở ứng dụng nốt pát",
+   "terms": [
+    "Notepad"
+   ],
+   "app": "Notepad"
+  },
+  {
+   "id": "viapp12",
+   "cat": "viapp",
+   "lang": "vi",
+   "voice": "vi",
+   "text": "Mở Task Manager",
+   "say": "Mở tát mê nơ giờ",
+   "terms": [
+    "Task Manager"
+   ],
+   "app": "Task Manager"
+  },
+  {
+   "id": "viapp13",
+   "cat": "viapp",
+   "lang": "vi",
+   "voice": "vi",
+   "text": "Mở Visual Studio Code",
+   "say": "Mở vi du ồ xờ tiu đi ô cốt",
+   "terms": [
+    "Visual Studio Code"
+   ],
+   "app": "Visual Studio Code"
+  },
+  {
+   "id": "viapp14",
+   "cat": "viapp",
+   "lang": "vi",
+   "voice": "vi",
+   "text": "Mở Cốc Cốc",
+   "terms": [
+    "Cốc Cốc"
+   ],
+   "app": "Cốc Cốc"
+  },
+  {
+   "id": "mix01",
+   "cat": "mix",
+   "lang": "mix",
+   "voice": "vi",
+   "text": "Mở ứng dụng Notepad giúp tôi",
+   "say": "Mở ứng dụng nốt pát giúp tôi",
+   "terms": [
+    "Notepad"
+   ],
+   "app": "Notepad"
+  },
+  {
+   "id": "mix02",
+   "cat": "mix",
+   "lang": "mix",
+   "voice": "vi",
+   "text": "Mở File Explorer cho tôi",
+   "say": "Mở phai ích xờ plo rờ cho tôi",
+   "terms": [
+    "File Explorer"
+   ],
+   "app": "File Explorer"
+  },
+  {
+   "id": "mix03",
+   "cat": "mix",
+   "lang": "mix",
+   "voice": "vi",
+   "text": "Chạy Notepad nhé",
+   "say": "Chạy nốt pát nhé",
+   "terms": [
+    "Notepad"
+   ],
+   "app": "Notepad"
+  },
+  {
+   "id": "mix04",
+   "cat": "mix",
+   "lang": "mix",
+   "voice": "vi",
+   "text": "Hãy mở Visual Studio Code",
+   "say": "Hãy mở vi du ồ xờ tiu đi ô cốt",
+   "terms": [
+    "Visual Studio Code"
+   ],
+   "app": "Visual Studio Code"
+  },
+  {
+   "id": "mix05",
+   "cat": "mix",
+   "lang": "mix",
+   "voice": "vi",
+   "text": "Open Zalo giúp tôi",
+   "say": "ô pần da lô giúp tôi",
+   "terms": [
+    "Zalo"
+   ],
+   "app": "Zalo"
+  },
+  {
+   "id": "mix06",
+   "cat": "mix",
+   "lang": "mix",
+   "voice": "vi",
+   "text": "Launch Notepad nhé",
+   "say": "lân chờ nốt pát nhé",
+   "terms": [
+    "Notepad"
+   ],
+   "app": "Notepad"
+  },
+  {
+   "id": "mix07",
+   "cat": "mix",
+   "lang": "mix",
+   "voice": "vi",
+   "text": "Mở Discord đi",
+   "say": "Mở đít cót đi",
+   "terms": [
+    "Discord"
+   ],
+   "app": "Discord"
+  },
+  {
+   "id": "mix08",
+   "cat": "mix",
+   "lang": "mix",
+   "voice": "vi",
+   "text": "Khởi động OBS Studio",
+   "say": "Khởi động ô bi ét xờ tiu đi ô",
+   "terms": [
+    "OBS Studio"
+   ],
+   "app": "OBS Studio"
+  },
+  {
+   "id": "encmd01",
+   "cat": "encmd",
+   "lang": "en",
+   "voice": "en",
+   "text": "Start a timer for five minutes",
+   "terms": [
+    "timer",
+    "five minutes"
+   ]
+  },
+  {
+   "id": "encmd02",
+   "cat": "encmd",
+   "lang": "en",
+   "voice": "en",
+   "text": "Remind me to call mom at three PM",
+   "terms": [
+    "remind",
+    "mom"
+   ]
+  },
+  {
+   "id": "encmd03",
+   "cat": "encmd",
+   "lang": "en",
+   "voice": "en",
+   "text": "What is on my calendar today",
+   "terms": [
+    "calendar"
+   ]
+  },
+  {
+   "id": "encmd04",
+   "cat": "encmd",
+   "lang": "en",
+   "voice": "en",
+   "text": "Summarize my unread email",
+   "terms": [
+    "summarize",
+    "email"
+   ]
+  },
+  {
+   "id": "encmd05",
+   "cat": "encmd",
+   "lang": "en",
+   "voice": "en",
+   "text": "Stop",
+   "terms": [
+    "stop"
+   ]
+  },
+  {
+   "id": "encmd06",
+   "cat": "encmd",
+   "lang": "en",
+   "voice": "en",
+   "text": "Turn on focus mode",
+   "terms": [
+    "focus"
+   ]
+  },
+  {
+   "id": "encmd07",
+   "cat": "encmd",
+   "lang": "en",
+   "voice": "en",
+   "text": "Take a note buy milk and eggs",
+   "terms": [
+    "note",
+    "milk"
+   ]
+  },
+  {
+   "id": "encmd08",
+   "cat": "encmd",
+   "lang": "en",
+   "voice": "en",
+   "text": "Switch to the Claude Code session",
+   "terms": [
+    "Claude",
+    "session"
+   ]
+  },
+  {
+   "id": "encmd09",
+   "cat": "encmd",
+   "lang": "en",
+   "voice": "en",
+   "text": "Ask Codex to fix the failing test",
+   "terms": [
+    "Codex",
+    "test"
+   ]
+  },
+  {
+   "id": "encmd10",
+   "cat": "encmd",
+   "lang": "en",
+   "voice": "en",
+   "text": "What time is it",
+   "terms": [
+    "time"
+   ]
+  },
+  {
+   "id": "encmd11",
+   "cat": "encmd",
+   "lang": "en",
+   "voice": "en",
+   "text": "Thank you",
+   "terms": [
+    "thank"
+   ]
+  },
+  {
+   "id": "encmd12",
+   "cat": "encmd",
+   "lang": "en",
+   "voice": "en",
+   "text": "Cancel",
+   "terms": [
+    "cancel"
+   ]
+  },
+  {
+   "id": "encmd13",
+   "cat": "encmd",
+   "lang": "en",
+   "voice": "en",
+   "text": "Yes please",
+   "terms": [
+    "yes"
+   ]
+  },
+  {
+   "id": "encmd14",
+   "cat": "encmd",
+   "lang": "en",
+   "voice": "en",
+   "text": "Set a timer for ten minutes",
+   "terms": [
+    "timer"
+   ]
+  },
+  {
+   "id": "encmd15",
+   "cat": "encmd",
+   "lang": "en",
+   "voice": "en",
+   "text": "Open a new pull request on GitHub",
+   "terms": [
+    "pull request",
+    "GitHub"
+   ]
+  },
+  {
+   "id": "encmd16",
+   "cat": "encmd",
+   "lang": "en",
+   "voice": "en",
+   "text": "How is the weather today",
+   "terms": [
+    "weather"
+   ]
+  },
+  {
+   "id": "encmd17",
+   "cat": "encmd",
+   "lang": "en",
+   "voice": "en",
+   "text": "Play some music",
+   "terms": [
+    "music"
+   ]
+  },
+  {
+   "id": "encmd18",
+   "cat": "encmd",
+   "lang": "en",
+   "voice": "en",
+   "text": "Go back to the previous session",
+   "terms": [
+    "session"
+   ]
+  },
+  {
+   "id": "encmd19",
+   "cat": "encmd",
+   "lang": "en",
+   "voice": "en",
+   "text": "No",
+   "terms": [
+    "no"
+   ]
+  },
+  {
+   "id": "encmd20",
+   "cat": "encmd",
+   "lang": "en",
+   "voice": "en",
+   "text": "Okay",
+   "terms": [
+    "okay"
+   ]
+  },
+  {
+   "id": "vnen01",
+   "cat": "vnen",
+   "lang": "en",
+   "voice": "vi",
+   "text": "Open Notepad",
+   "say": "ô pần nốt pát",
+   "terms": [
+    "Notepad"
+   ],
+   "app": "Notepad"
+  },
+  {
+   "id": "vnen02",
+   "cat": "vnen",
+   "lang": "en",
+   "voice": "vi",
+   "text": "Launch Chrome",
+   "say": "lân chờ crôm",
+   "terms": [
+    "Google Chrome"
+   ],
+   "app": "Google Chrome"
+  },
+  {
+   "id": "vnen03",
+   "cat": "vnen",
+   "lang": "en",
+   "voice": "vi",
+   "text": "Open Calculator",
+   "say": "ô pần can quy lây tờ",
+   "terms": [
+    "Calculator"
+   ],
+   "app": "Calculator"
+  },
+  {
+   "id": "vnen04",
+   "cat": "vnen",
+   "lang": "en",
+   "voice": "vi",
+   "text": "Open Paint",
+   "say": "ô pần pên",
+   "terms": [
+    "Paint"
+   ],
+   "app": "Paint"
+  },
+  {
+   "id": "vnen05",
+   "cat": "vnen",
+   "lang": "en",
+   "voice": "vi",
+   "text": "Open File Explorer",
+   "say": "ô pần phai ích xờ plo rờ",
+   "terms": [
+    "File Explorer"
+   ],
+   "app": "File Explorer"
+  },
+  {
+   "id": "vnen06",
+   "cat": "vnen",
+   "lang": "en",
+   "voice": "vi",
+   "text": "Start a timer for five minutes",
+   "say": "xờ tát ây tai mờ phô phai min nịt",
+   "terms": [
+    "timer",
+    "five minutes"
+   ]
+  },
+  {
+   "id": "vnen07",
+   "cat": "vnen",
+   "lang": "en",
+   "voice": "vi",
+   "text": "Open Zalo",
+   "say": "ô pần da lô",
+   "terms": [
+    "Zalo"
+   ],
+   "app": "Zalo"
+  },
+  {
+   "id": "vnen08",
+   "cat": "vnen",
+   "lang": "en",
+   "voice": "vi",
+   "text": "Open Excel",
+   "say": "ô pần éc xeo",
+   "terms": [
+    "Excel"
+   ],
+   "app": "Excel"
+  },
+  {
+   "id": "vnen09",
+   "cat": "vnen",
+   "lang": "en",
+   "voice": "vi",
+   "text": "Launch Spotify",
+   "say": "lân chờ xờ pót ti phai",
+   "terms": [
+    "Spotify"
+   ],
+   "app": "Spotify"
+  },
+  {
+   "id": "vnen10",
+   "cat": "vnen",
+   "lang": "en",
+   "voice": "vi",
+   "text": "Open Word",
+   "say": "ô pần guốt",
+   "terms": [
+    "Word"
+   ],
+   "app": "Word"
+  },
+  {
+   "id": "vnen11",
+   "cat": "vnen",
+   "lang": "en",
+   "voice": "vi",
+   "text": "Launch Discord",
+   "say": "lân chờ đít cót",
+   "terms": [
+    "Discord"
+   ],
+   "app": "Discord"
+  },
+  {
+   "id": "vnen12",
+   "cat": "vnen",
+   "lang": "en",
+   "voice": "vi",
+   "text": "Switch to VS Code",
+   "say": "xúyt tu vi ét cốt",
+   "terms": [
+    "Visual Studio Code"
+   ],
+   "app": "Visual Studio Code"
+  }
+ ]
+}

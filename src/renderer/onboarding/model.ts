@@ -38,6 +38,10 @@ export interface OnbState {
   furthest: number;
   lang: Lang;
   presets: readonly PresetId[];
+  /** "Bạn có dùng agent lập trình?": có = bật chức năng Agent (module agents). Mặc định theo cài đặt hiện tại (cài mới = không). */
+  agents: boolean;
+  /** Giá trị `agents` đã ghi thật vào cài đặt (so với `agents` để biết có cần ghi lại không). */
+  agentsApplied: boolean;
   /** Khóa các preset đã áp dụng thật (để không gọi lại khi chưa đổi lựa chọn). "" = chưa áp dụng. */
   appliedKey: string;
   connect: Readonly<Record<ConnectId, ConnectState>>;
@@ -59,6 +63,8 @@ export type OnbAction =
   | { type: "togglePreset"; id: PresetId }
   | { type: "setPresets"; ids: readonly PresetId[] }
   | { type: "presetsApplied" }
+  | { type: "setAgents"; value: boolean }
+  | { type: "agentsApplied" }
   | { type: "setConnect"; id: ConnectId; value: ConnectState }
   | { type: "setFeel"; patch: Partial<FeelState> }
   | { type: "tried"; kind: TryKind };
@@ -76,7 +82,7 @@ export function nearestDelay(ms: number): DelayChoice {
   return DELAY_CHOICES.reduce((best, c) => (Math.abs(c - v) < Math.abs(best - v) ? c : best), DELAY_CHOICES[0] as DelayChoice);
 }
 
-export interface OnbInit { lang?: Lang; delayMs?: number; sound?: boolean; scheme?: Scheme; connect?: Partial<Record<ConnectId, ConnectState>> }
+export interface OnbInit { lang?: Lang; agents?: boolean; delayMs?: number; sound?: boolean; scheme?: Scheme; connect?: Partial<Record<ConnectId, ConnectState>> }
 
 export function initialState(init: OnbInit = {}): OnbState {
   return {
@@ -84,6 +90,8 @@ export function initialState(init: OnbInit = {}): OnbState {
     furthest: 0,
     lang: init.lang ?? "vi",
     presets: [],
+    agents: init.agents === true,
+    agentsApplied: init.agents === true,
     appliedKey: "",
     connect: { autostart: "unset", claude: "unset", codex: "unset", notif: "unset", mic: "unset", calendar: "unset", inbox: "unset", ...init.connect },
     feel: { delayMs: nearestDelay(init.delayMs ?? DEFAULT_UI_SETTINGS.hotzone.delayMs), sound: init.sound ?? DEFAULT_UI_SETTINGS.urgentSound, scheme: init.scheme ?? DEFAULT_UI_SETTINGS.scheme },
@@ -105,6 +113,8 @@ export const canSkip = (s: OnbState) => !isFinished(s) && SKIPPABLE[stepId(s)];
 export const presetKey = (ids: readonly PresetId[]) => PRESET_IDS.filter((p) => ids.includes(p)).join(",");
 /** Có cần gọi applyPreset khi rời bước "Bạn làm gì?" không (đã chọn và khác lần đã áp dụng). */
 export const needsPresetApply = (s: OnbState) => s.presets.length > 0 && presetKey(s.presets) !== s.appliedKey;
+/** Có cần ghi lựa chọn "dùng agent lập trình" khi rời bước "Bạn làm gì?" không (đã đổi so với cài đặt). */
+export const needsAgentsApply = (s: OnbState) => s.agents !== s.agentsApplied;
 export const triedCount = (s: OnbState) => TRY_KINDS.filter((k) => s.tried[k]).length;
 
 export interface Progress { current: number; total: number; ratio: number }
@@ -157,13 +167,16 @@ export function reduce(s: OnbState, a: OnbAction): OnbState {
     case "togglePreset": {
       if (!PRESET_IDS.includes(a.id)) return s;
       const presets = s.presets.includes(a.id) ? s.presets.filter((p) => p !== a.id) : PRESET_IDS.filter((p) => p === a.id || s.presets.includes(p));
-      return { ...s, presets };
+      // Chọn nhóm "Lập trình" = có dùng agent lập trình (bỏ chọn nhóm không tự tắt: người dùng đã chọn ở câu hỏi riêng).
+      return { ...s, presets, agents: s.agents || (a.id === "coder" && presets.includes("coder")) };
     }
     case "setPresets": {
       const presets = PRESET_IDS.filter((p) => a.ids.includes(p));
-      return presetKey(presets) === presetKey(s.presets) ? s : { ...s, presets };
+      return presetKey(presets) === presetKey(s.presets) ? s : { ...s, presets, agents: s.agents || presets.includes("coder") };
     }
     case "presetsApplied": return { ...s, appliedKey: presetKey(s.presets) };
+    case "setAgents": return s.agents === a.value ? s : { ...s, agents: a.value };
+    case "agentsApplied": return s.agentsApplied === s.agents ? s : { ...s, agentsApplied: s.agents };
     case "setConnect": return s.connect[a.id] === a.value ? s : { ...s, connect: { ...s.connect, [a.id]: a.value } };
     case "setFeel": {
       const delayMs = a.patch.delayMs !== undefined ? nearestDelay(a.patch.delayMs) : s.feel.delayMs;

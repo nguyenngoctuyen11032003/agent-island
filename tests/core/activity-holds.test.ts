@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   AUTO_TRIGGERS, FORCED_TRIGGERS, HOLD_MAX_IDLE_MS, HOLD_REASONS, LIVE_IDLE_LIMIT_MS, LIVE_IDLE_WARN_MS, NO_HOLDS, USER_TRIGGERS,
-  acquire, clampLimit, decideCollapse, expire, isHeld, liveIdle, nextExpiryAt, release, sync, touch,
+  acquire, clampLimit, decideCollapse, LIVE_SOFT_TRIGGERS, expire, isHeld, liveIdle, nextExpiryAt, release, sync, touch,
   type CollapseTrigger, type HoldReason, type Holds,
 } from "../../src/core/activity-holds";
 
@@ -31,7 +31,25 @@ describe("activity-holds: cơ bản", () => {
 describe("activity-holds: cổng thu gọn decideCollapse", () => {
   const live = acquire(NO_HOLDS, "live", 0);
   it("sự kiện phụ khi đang giữ: bỏ qua; khi rảnh: thu như cũ", () => {
-    for (const t of AUTO_TRIGGERS) { expect(decideCollapse(live, t)).toBe("ignore"); expect(decideCollapse(NO_HOLDS, t)).toBe("collapse"); }
+    const draft = acquire(NO_HOLDS, "draft", 0);
+    for (const t of AUTO_TRIGGERS) { expect(decideCollapse(draft, t)).toBe("ignore"); expect(decideCollapse(NO_HOLDS, t)).toBe("collapse"); }
+    // Live: sự kiện phụ KHÔNG liên quan chuột/focus (thông báo, hook, đổi hồ sơ...) vẫn bỏ qua
+    for (const t of AUTO_TRIGGERS.filter((x) => !LIVE_SOFT_TRIGGERS.includes(x))) expect(decideCollapse(live, t)).toBe("ignore");
+  });
+  it("Live + chuột/focus rời (không ghim): thu về Orb, Live KHÔNG ngắt; còn bản nháp/kéo thả/quyền chờ thì đứng yên", () => {
+    for (const t of LIVE_SOFT_TRIGGERS) {
+      expect(decideCollapse(live, t)).toBe("to-orb");
+      expect(decideCollapse(acquire(acquire(live, "reply", 0), "speech", 0), t)).toBe("to-orb"); // AI đang nghĩ/nói: Orb vẫn tiếp tục, không cắt câu
+      for (const r of ["draft", "drag", "permission", "capture", "pointer"] as const) expect(decideCollapse(acquire(live, r, 0), t), `${t}+${r}`).toBe("ignore");
+      expect(decideCollapse(acquire(NO_HOLDS, "speech", 0), t)).toBe("ignore"); // không Live: giữ chính sách cũ
+    }
+  });
+  it("bỏ ghim khi Live (unpin): sang Orb; không Live thì thu thường", () => {
+    expect(decideCollapse(live, "unpin")).toBe("to-orb");
+    expect(decideCollapse(acquire(live, "speech", 0), "unpin")).toBe("to-orb");
+    expect(decideCollapse(acquire(live, "permission", 0), "unpin")).toBe("to-orb");
+    expect(decideCollapse(NO_HOLDS, "unpin")).toBe("collapse");
+    expect(decideCollapse(acquire(NO_HOLDS, "draft", 0), "unpin")).toBe("collapse");
   });
   it("người dùng chủ ý thu / hệ thống buộc ẩn lúc Live: sang Orb, KHÔNG ngắt", () => {
     for (const t of [...USER_TRIGGERS, ...FORCED_TRIGGERS]) { expect(decideCollapse(live, t)).toBe("to-orb"); expect(decideCollapse(NO_HOLDS, t)).toBe("collapse"); }
@@ -97,7 +115,10 @@ describe("activity-holds: test thuộc tính (chuỗi sự kiện ngẫu nhiên,
         else {
           const d = decideCollapse(h, op.t);
           checked++;
-          if ((AUTO_TRIGGERS as readonly string[]).includes(op.t)) expect(d, `seed ${seed} #${i} ${op.t}`).toBe(isHeld(h) ? "ignore" : "collapse");
+          if ((AUTO_TRIGGERS as readonly string[]).includes(op.t)) {
+            const soft = isHeld(h, "live") && h.every((x) => x.reason === "live" || x.reason === "reply" || x.reason === "speech") && (LIVE_SOFT_TRIGGERS as readonly string[]).includes(op.t);
+            expect(d, `seed ${seed} #${i} ${op.t}`).toBe(!isHeld(h) ? "collapse" : soft ? "to-orb" : "ignore");
+          }
           if (isHeld(h, "live") && op.t !== "esc") expect(d, `seed ${seed} #${i} ${op.t}`).not.toBe("collapse");
           if (isHeld(h, "live")) expect(d).not.toBe("collapse");
           if (!isHeld(h)) expect(d).toBe("collapse");

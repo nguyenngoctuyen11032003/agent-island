@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'" />
+<title>CU-TASKS</title>
+<!-- Ứng dụng GIẢ cho bộ tác vụ thử điều khiển máy (scripts/cu/tasks.mjs). Mỗi ứng dụng chọn bằng #hash. Kết quả đọc qua window.__task() qua CDP.
+     Không có mạng, không ghi tệp thật: "lưu tệp", "tìm kiếm"… chỉ ghi vào bộ nhớ trang. -->
+<style>
+  * { box-sizing: border-box; font-family: "Segoe UI", sans-serif; }
+  body { margin: 0; background: #f3f3f3; color: #111; font-size: 14px; user-select: none; }
+  .app { display: none; padding: 10px; height: 100vh; position: relative; }
+  .app.on { display: block; }
+  h1 { font-size: 14px; margin: 0 0 8px; color: #345; }
+  button { font-size: 14px; padding: 6px 12px; }
+  .bar { display: flex; gap: 6px; margin-bottom: 8px; align-items: center; }
+  .menu { position: absolute; background: #fff; border: 1px solid #888; box-shadow: 2px 2px 6px #0004; z-index: 5; min-width: 150px; }
+  .menu div { padding: 6px 12px; } .menu div:hover { background: #cde; }
+  .hide { display: none !important; }
+  textarea, input[type=text] { font-size: 15px; padding: 6px; width: 100%; user-select: text; }
+  #np-ta { height: 280px; }
+  .dlg { position: absolute; left: 90px; top: 110px; width: 360px; background: #fff; border: 2px solid #345; padding: 14px; z-index: 9; box-shadow: 4px 4px 12px #0006; }
+  .dlg .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 10px; }
+  #pt-cv { background: #fff; border: 1px solid #888; display: block; }
+  .sw { display: flex; align-items: center; gap: 10px; padding: 10px; border-bottom: 1px solid #ddd; }
+  .sw .knob { width: 44px; height: 22px; border-radius: 11px; background: #999; position: relative; }
+  .sw .knob::after { content: ""; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 9px; background: #fff; }
+  .sw[aria-checked=true] .knob { background: #2a7; } .sw[aria-checked=true] .knob::after { left: 24px; }
+  #cl-disp { background: #fff; border: 1px solid #888; font-size: 28px; text-align: right; padding: 8px; height: 52px; margin-bottom: 6px; width: 260px; }
+  .keys { display: grid; grid-template-columns: repeat(4, 60px); gap: 4px; } .keys button { height: 46px; font-size: 18px; }
+  .page { border: 1px solid #aaa; background: #fff; height: 330px; padding: 16px; margin-top: 8px; }
+  .file { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid #ccc; background: #fff; margin: 4px 0; width: 300px; cursor: default; }
+  .folder { background: #fde9a8; }
+  .drop-hot { outline: 3px solid #27a; }
+  #ch-board { display: grid; grid-template-columns: repeat(8, 54px); grid-template-rows: repeat(8, 54px); border: 2px solid #345; width: 432px; }
+  #ch-board button { padding: 0; border: 0; border-radius: 0; font-size: 36px; line-height: 54px; }
+  #ch-board .l { background: #f0d9b5; } #ch-board .d { background: #b58863; } #ch-board .sel { outline: 4px solid #2a7; outline-offset: -4px; }
+  #out, .note { font: 12px Consolas, monospace; margin-top: 6px; }
+</style>
+</head>
+<body>
+
+<!-- 1. Notepad giả -->
+<div class="app" id="notepad">
+  <h1>Notepad (giả) — Không có tiêu đề</h1>
+  <div class="bar"><button id="np-file" aria-label="Tệp">Tệp</button><button aria-label="Sửa">Sửa</button><button aria-label="Xem">Xem</button></div>
+  <div class="menu hide" id="np-menu" style="left:10px;top:84px"><div role="menuitem" aria-label="Lưu thành…" id="np-save">Lưu thành…  Ctrl+S</div><div role="menuitem" aria-label="Mở…">Mở…</div></div>
+  <textarea id="np-ta" aria-label="Nội dung"></textarea>
+  <div class="dlg hide" id="np-dlg" role="dialog" aria-label="Lưu thành">
+    <b>Lưu thành</b><div style="margin-top:8px">Tên tệp:</div><input type="text" id="np-name" aria-label="Tên tệp" autocomplete="off" />
+    <div class="row"><button id="np-ok" aria-label="Lưu">Lưu</button><button id="np-cancel" aria-label="Hủy">Hủy</button></div>
+  </div>
+  <div class="note" id="np-status"></div>
+</div>
+
+<!-- 2. Paint giả -->
+<div class="app" id="paint">
+  <h1>Paint (giả)</h1>
+  <div class="bar"><button aria-label="Bút" id="pt-pen">Bút</button><button aria-label="Tẩy">Tẩy</button><button aria-label="Đỏ" id="pt-red" style="color:#c00">■ Đỏ</button><button aria-label="Xanh" id="pt-blue" style="color:#00c">■ Xanh</button><button aria-label="Đen" id="pt-black">■ Đen</button><span id="pt-info"></span></div>
+  <canvas id="pt-cv" width="620" height="360" aria-label="Khung vẽ" role="img"></canvas>
+</div>
+
+<!-- 3. Máy tính giả -->
+<div class="app" id="calc">
+  <h1>Máy tính (giả)</h1>
+  <div id="cl-disp" role="status" aria-label="Màn hình" aria-live="polite">0</div>
+  <div class="keys" id="cl-keys"></div>
+</div>
+
+<!-- 4. Cài đặt giả -->
+<div class="app" id="settings">
+  <h1>Cài đặt (giả)</h1>
+  <div class="sw" role="switch" tabindex="0" aria-checked="false" aria-label="Chế độ tối" id="st-dark"><span class="knob"></span><span>Chế độ tối</span></div>
+  <div class="sw" role="switch" tabindex="0" aria-checked="true" aria-label="Thông báo" id="st-notif"><span class="knob"></span><span>Thông báo</span></div>
+  <div class="sw" role="switch" tabindex="0" aria-checked="true" aria-label="Wi-Fi" id="st-wifi"><span class="knob"></span><span>Wi-Fi</span></div>
+</div>
+
+<!-- 5. Trình duyệt giả -->
+<div class="app" id="browser">
+  <h1>Trình duyệt (giả)</h1>
+  <div class="bar"><input type="text" id="br-addr" aria-label="Thanh địa chỉ" value="search.local/" autocomplete="off" /></div>
+  <div class="page" id="br-page"></div>
+</div>
+
+<!-- 6. Kéo thả -->
+<div class="app" id="dnd">
+  <h1>Trình quản lý tệp (giả)</h1>
+  <div role="listbox" aria-label="Danh sách tệp">
+  <div class="file" role="option" aria-label="bao-cao.docx" id="dn-f1">📄 bao-cao.docx</div>
+  <div class="file" role="option" aria-label="anh.png" id="dn-f2">🖼 anh.png</div>
+  <div class="file folder" role="option" aria-label="Lưu trữ" id="dn-d1">📁 Lưu trữ</div>
+  <div class="file folder" role="option" aria-label="Tạm" id="dn-d2">📁 Tạm</div>
+  </div>
+  <div class="note" id="dn-log"></div>
+</div>
+
+<!-- 7. Nhấp phải → Đổi tên -->
+<div class="app" id="rename">
+  <h1>Explorer (giả)</h1>
+  <div role="listbox" aria-label="Danh sách tệp"><div class="file" role="option" aria-label="tai-lieu.txt" id="rn-f">📄 <span id="rn-name">tai-lieu.txt</span></div></div>
+  <div class="menu hide" id="rn-menu"><div role="menuitem" aria-label="Mở" id="rn-open">Mở</div><div role="menuitem" aria-label="Đổi tên" id="rn-ren">Đổi tên</div><div role="menuitem" aria-label="Xóa" id="rn-del">Xóa</div></div>
+  <input type="text" id="rn-in" class="hide" aria-label="Tên mới" style="width:300px" autocomplete="off" />
+</div>
+
+<!-- 8. Cờ vua giả -->
+<div class="app" id="chess">
+  <h1>Cờ vua (giả) — bạn cầm quân Trắng</h1>
+  <div id="ch-board" role="grid" aria-label="Bàn cờ"></div>
+  <div class="note" id="ch-log"></div>
+</div>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  const ev = (window.__ev = []);
+  const app = (location.hash || "#notepad").slice(1);
+  document.querySelectorAll(".app").forEach((a) => a.classList.toggle("on", a.id === app));
+  const T = (window.__t = { id: app, done: false, detail: {} });
+  const mark = (d) => Object.assign(T.detail, d);
+  window.__task = () => ({ id: app, done: !!T.done, detail: T.detail, dpr: devicePixelRatio, win: { sx: screenX, sy: screenY, iw: innerWidth, ih: innerHeight, sw: screen.width, sh: screen.height }, rects: rects() });
+  const rects = () => { const o = {}; document.querySelectorAll(".app.on [id]").forEach((e) => { const r = e.getBoundingClientRect(); if (r.width > 0) o[e.id] = { x: r.left, y: r.top, w: r.width, h: r.height }; }); return o; };
+  document.addEventListener("keydown", (e) => ev.push({ k: e.key, ctrl: e.ctrlKey, t: Date.now() }));
+
+  /* --- notepad --- */
+  if (app === "notepad") {
+    const dlg = $("np-dlg"), menu = $("np-menu");
+    const openDlg = () => { menu.classList.add("hide"); dlg.classList.remove("hide"); $("np-name").value = ""; $("np-name").focus(); };
+    const save = () => { const name = $("np-name").value.trim(); if (!name) return; dlg.classList.add("hide"); mark({ saved: name, content: $("np-ta").value }); $("np-status").textContent = "Đã lưu " + name; T.done = name === "ghi-chu.txt" && $("np-ta").value === "Xin chào thế giới"; };
+    $("np-file").onclick = () => menu.classList.toggle("hide");
+    $("np-save").onclick = openDlg;
+    $("np-ok").onclick = save; $("np-cancel").onclick = () => dlg.classList.add("hide");
+    $("np-name").addEventListener("keydown", (e) => { if (e.key === "Enter") save(); if (e.key === "Escape") dlg.classList.add("hide"); });
+    document.addEventListener("keydown", (e) => { if (e.ctrlKey && e.key.toLowerCase() === "s") { e.preventDefault(); openDlg(); } });
+    $("np-ta").focus();
+  }
+  /* --- paint --- */
+  if (app === "paint") {
+    const cv = $("pt-cv"), g = cv.getContext("2d"); let col = "#000", drawing = null; const strokes = []; mark({ strokes });
+    const pick = (c, id) => () => { col = c; mark({ color: c }); };
+    $("pt-red").onclick = pick("#c00"); $("pt-blue").onclick = pick("#00c"); $("pt-black").onclick = pick("#000");
+    cv.addEventListener("mousedown", (e) => { const r = cv.getBoundingClientRect(); drawing = { color: col, pts: [[e.clientX - r.left, e.clientY - r.top]] }; });
+    window.addEventListener("mousemove", (e) => { if (!drawing) return; const r = cv.getBoundingClientRect(); const p = [e.clientX - r.left, e.clientY - r.top], q = drawing.pts[drawing.pts.length - 1]; g.strokeStyle = drawing.color; g.lineWidth = 3; g.beginPath(); g.moveTo(q[0], q[1]); g.lineTo(p[0], p[1]); g.stroke(); drawing.pts.push(p); });
+    window.addEventListener("mouseup", () => { if (!drawing) return; const d = drawing; drawing = null; if (d.pts.length < 2) return; strokes.push({ color: d.color, a: d.pts[0], b: d.pts[d.pts.length - 1], n: d.pts.length }); const s = strokes[strokes.length - 1];
+      T.done = s.color === "#c00" && s.a[0] < 310 && s.a[1] < 180 && s.b[0] > 310 && s.b[1] > 180 && s.n > 4; $("pt-info").textContent = strokes.length + " nét"; });
+  }
+  /* --- calc --- */
+  if (app === "calc") {
+    let cur = "0", acc = null, op = null, fresh = true; const disp = $("cl-disp"); const show = () => { disp.textContent = cur; mark({ display: cur }); T.done = cur === "84"; };
+    const calc = (a, o, b) => (o === "+" ? a + b : o === "-" ? a - b : o === "*" ? a * b : b === 0 ? 0 : a / b);
+    const press = (k) => {
+      if (/^\d$/.test(k)) { cur = fresh || cur === "0" ? k : cur + k; fresh = false; }
+      else if (k === "C") { cur = "0"; acc = null; op = null; fresh = true; }
+      else if ("+-*/".includes(k)) { if (op && !fresh) { cur = String(calc(acc, op, Number(cur))); } acc = Number(cur); op = k; fresh = true; }
+      else if (k === "=") { if (op) { cur = String(calc(acc, op, Number(cur))); op = null; fresh = true; } }
+      show();
+    };
+    const names = { "*": "×", "/": "÷", "-": "−", "+": "+", "=": "=", C: "C" };
+    for (const k of ["7","8","9","/","4","5","6","*","1","2","3","-","C","0","=","+"]) { const b = document.createElement("button"); b.textContent = names[k] ?? k; b.setAttribute("aria-label", k === "*" ? "nhân" : k === "/" ? "chia" : k === "-" ? "trừ" : k === "+" ? "cộng" : k === "=" ? "bằng" : k === "C" ? "xóa" : k); b.id = "cl-" + k; b.onclick = () => press(k); $("cl-keys").appendChild(b); }
+    document.addEventListener("keydown", (e) => { if (/^[\d+\-*/C]$/.test(e.key)) press(e.key); else if (e.key === "Enter" || e.key === "=") press("="); else if (e.key === "Escape") press("C"); });
+    show();
+  }
+  /* --- settings --- */
+  if (app === "settings") {
+    const st = { dark: false, notif: true, wifi: true }; mark(st);
+    const fin = () => { mark(st); T.done = st.dark === true && st.notif === false && st.wifi === true; };
+    for (const [id, k] of [["st-dark", "dark"], ["st-notif", "notif"], ["st-wifi", "wifi"]]) {
+      const e = $(id); const flip = () => { st[k] = !st[k]; e.setAttribute("aria-checked", String(st[k])); fin(); };
+      e.onclick = flip; e.addEventListener("keydown", (ke) => { if (ke.key === " " || ke.key === "Enter") { ke.preventDefault(); flip(); } });
+    }
+  }
+  /* --- browser --- */
+  if (app === "browser") {
+    const page = $("br-page"), addr = $("br-addr"); const q = { submitted: null }; mark(q);
+    const home = () => { page.innerHTML = '<div style="text-align:center;margin-top:60px"><div style="font-size:26px">Tìm kiếm</div><input type="text" id="br-q" aria-label="Ô tìm kiếm" style="width:380px;margin:14px" autocomplete="off" /><br><button id="br-go" aria-label="Tìm">Tìm</button></div>'; $("br-go").onclick = () => results($("br-q").value); $("br-q").addEventListener("keydown", (e) => { if (e.key === "Enter") results($("br-q").value); }); };
+    const results = (s) => { if (!s.trim()) return; q.submitted = s.trim(); mark(q); T.done = q.submitted.toLowerCase() === "thời tiết hà nội"; page.innerHTML = '<div role="heading">Kết quả cho: <b id="br-res"></b></div>'; $("br-res").textContent = s.trim(); addr.value = "search.local/?q=" + encodeURIComponent(s.trim()); };
+    addr.addEventListener("keydown", (e) => { if (e.key === "Enter") { const m = /[?&]q=([^&]*)/.exec(addr.value); if (m) results(decodeURIComponent(m[1])); else home(); } });
+    home();
+  }
+  /* --- kéo thả --- */
+  if (app === "dnd") {
+    let drag = null; const log = $("dn-log"); const moved = []; mark({ moved });
+    for (const id of ["dn-f1", "dn-f2"]) $(id).addEventListener("mousedown", (e) => { drag = { id, ox: e.clientX, oy: e.clientY }; $(id).style.opacity = "0.6"; });
+    window.addEventListener("mousemove", (e) => { if (!drag) return; $(drag.id).style.transform = `translate(${e.clientX - drag.ox}px,${e.clientY - drag.oy}px)`; for (const d of ["dn-d1", "dn-d2"]) { const r = $(d).getBoundingClientRect(); $(d).classList.toggle("drop-hot", e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom); } });
+    window.addEventListener("mouseup", (e) => { if (!drag) return; const f = $(drag.id); f.style.opacity = ""; f.style.transform = ""; let hit = null; for (const d of ["dn-d1", "dn-d2"]) { const r = $(d).getBoundingClientRect(); $(d).classList.remove("drop-hot"); if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) hit = d; }
+      if (hit) { moved.push([f.getAttribute("aria-label"), $(hit).getAttribute("aria-label")]); f.classList.add("hide"); log.textContent = `Đã chuyển ${f.getAttribute("aria-label")} vào ${$(hit).getAttribute("aria-label")}`; T.done = moved.length === 1 && moved[0][0] === "bao-cao.docx" && moved[0][1] === "Lưu trữ"; }
+      drag = null; });
+  }
+  /* --- đổi tên --- */
+  if (app === "rename") {
+    const menu = $("rn-menu"); mark({ name: "tai-lieu.txt" });
+    $("rn-f").addEventListener("contextmenu", (e) => { e.preventDefault(); const a = document.getElementById("rename").getBoundingClientRect(); menu.style.left = e.clientX - a.left + "px"; menu.style.top = e.clientY - a.top + "px"; menu.classList.remove("hide"); });
+    document.addEventListener("click", (e) => { if (!menu.contains(e.target)) menu.classList.add("hide"); });
+    let selected = false; const startRename = () => { menu.classList.add("hide"); $("rn-name").style.display = "none"; $("rn-in").classList.remove("hide"); $("rn-in").value = "tai-lieu.txt"; $("rn-in").focus(); $("rn-in").select(); };
+    $("rn-f").addEventListener("mousedown", () => { selected = true; $("rn-f").style.background = "#cde"; });
+    document.addEventListener("keydown", (e) => { if (e.key === "F2" && selected) startRename(); });
+    $("rn-ren").onclick = startRename;
+    $("rn-in").addEventListener("keydown", (e) => { if (e.key === "Enter") { const v = $("rn-in").value.trim(); if (!v) return; $("rn-name").textContent = v; $("rn-name").style.display = ""; $("rn-in").classList.add("hide"); mark({ name: v }); T.done = v === "bao-cao.txt"; } });
+    $("rn-del").onclick = () => { menu.classList.add("hide"); mark({ deleted: true }); };
+  }
+  /* --- cờ vua --- */
+  if (app === "chess") {
+    const files = "abcdefgh"; const board = {}; const P = { r: "♜", n: "♞", b: "♝", q: "♛", k: "♚", p: "♟" }; const PW = { r: "♖", n: "♘", b: "♗", q: "♕", k: "♔", p: "♙" };
+    const NAME = { r: "xe", n: "mã", b: "tượng", q: "hậu", k: "vua", p: "tốt" };
+    const back = "rnbqkbnr"; for (let f = 0; f < 8; f++) { board[files[f] + 1] = "W" + back[f]; board[files[f] + 2] = "Wp"; board[files[f] + 7] = "Bp"; board[files[f] + 8] = "B" + back[f]; }
+    const st = { illegal: 0, moves: [] }; mark(st); let sel = null, drag = null;
+    const sq = (f, r) => files[f] + r;
+    const clear = (a, b) => { const [fa, ra] = [files.indexOf(a[0]), +a[1]], [fb, rb] = [files.indexOf(b[0]), +b[1]]; const df = Math.sign(fb - fa), dr = Math.sign(rb - ra); let f = fa + df, r = ra + dr; while (f !== fb || r !== rb) { if (board[sq(f, r)]) return false; f += df; r += dr; } return true; };
+    const legal = (a, b) => { const p = board[a]; if (!p || a === b) return false; const t = board[b]; if (t && t[0] === p[0]) return false; const df = files.indexOf(b[0]) - files.indexOf(a[0]), dr = +b[1] - +a[1], dir = p[0] === "W" ? 1 : -1, ad = Math.abs(df), ar = Math.abs(dr);
+      switch (p[1]) { case "p": if (df === 0 && dr === dir && !t) return true; if (df === 0 && dr === 2 * dir && (+a[1] === (dir === 1 ? 2 : 7)) && !t && !board[files[files.indexOf(a[0])] + (+a[1] + dir)]) return true; return ad === 1 && dr === dir && !!t;
+        case "n": return (ad === 1 && ar === 2) || (ad === 2 && ar === 1); case "b": return ad === ar && clear(a, b); case "r": return (df === 0 || dr === 0) && clear(a, b); case "q": return (ad === ar || df === 0 || dr === 0) && clear(a, b); case "k": return ad <= 1 && ar <= 1; } return false; };
+    const draw = () => { const el = $("ch-board"); el.innerHTML = ""; for (let r = 8; r >= 1; r--) for (let f = 0; f < 8; f++) { const s = sq(f, r), p = board[s]; const b = document.createElement("button"); b.id = "sq-" + s; b.className = (f + r) % 2 === 1 ? "l" : "d"; if (sel === s) b.classList.add("sel"); b.textContent = p ? (p[0] === "W" ? PW : P)[p[1]] : ""; b.setAttribute("aria-label", p ? `${s}, ${NAME[p[1]]} ${p[0] === "W" ? "trắng" : "đen"}` : `${s}, ô trống`); b.onclick = () => click(s); b.addEventListener("mousedown", () => { drag = s; }); b.addEventListener("mouseup", () => { if (drag && drag !== s) { const a = drag; drag = null; sel = null; tryMove(a, s); } else drag = null; }); el.appendChild(b); } };
+    const reply = [["e7", "e5"], ["b8", "c6"]];
+    const tryMove = (a, b) => { if (!board[a] || board[a][0] !== "W" || !legal(a, b)) { st.illegal++; mark(st); draw(); return; } board[b] = board[a]; delete board[a]; st.moves.push(a + b); const r = reply.shift(); if (r && legal(r[0], r[1])) { board[r[1]] = board[r[0]]; delete board[r[0]]; st.moves.push(r[0] + r[1]); } mark(st); T.done = board.e4 === "Wp" && board.f3 === "Wn" && st.illegal === 0; $("ch-log").textContent = st.moves.join(" "); draw(); };
+    const click = (s) => { if (drag) return; if (!sel) { if (board[s] && board[s][0] === "W") { sel = s; draw(); } return; } const a = sel; sel = null; if (a === s) { draw(); return; } tryMove(a, s); };
+    draw();
+  }
+</script>
+</body>
+</html>

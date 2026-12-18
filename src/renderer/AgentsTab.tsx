@@ -4,7 +4,7 @@ import { sendAck } from "./Notice";
 import type { Snapshot } from "../core/types";
 import { PermQueue, windowActions } from "./permq";
 import { permDefaults } from "./permq/defaults";
-import { UsageRings } from "./UsageRings";
+import { QuotaPanel } from "./agents/QuotaPanel";
 import { Timeline } from "./Timeline";
 import { elapsed } from "./format";
 import { useT } from "./i18n";
@@ -124,7 +124,7 @@ export function AgentsTabView({ snap, now, setToast, detailId, setDetailId, agen
       )}
       {snap.sessions.length > 0 && <RosterPanel roster={roster} now={now} onFocusSession={(id) => openDetail(id)} onReview={(need) => openDetail(need.sessionId)} />}
       {banner(insights)}
-      <UsageRings usage={snap.usage} now={now} />
+      <QuotaPanel usage={snap.usage} now={now} />
       <LaunchBar setToast={setToast} />
       {(model.liveCount > 0 || model.ended.length > 0 || model.hiddenOld > 0) && (
         <SessionToolbarView te={te} groupByProject={eff.groupByProject} onlyNeedsMe={eff.onlyNeedsMe} needsCount={model.needsCount} hideOlderHours={eff.hideOlderHours} hiddenOld={model.hiddenOld}

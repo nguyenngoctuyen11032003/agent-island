@@ -22,6 +22,8 @@ export interface OrbProps {
   level: number;
   attention: 0 | 1 | 2 | 3 | 4;
   reducedMotion: boolean;
+  /** Bóng trò chuyện với AI: nghe/nói có thêm vòng sóng lan, độ sáng sóng theo biên độ âm thanh (xem `levelWaves`). */
+  chat?: boolean;
 }
 
 export type OrbMotion = "rest" | "listen" | "speak" | "think";
@@ -57,6 +59,8 @@ export interface OrbParams {
   /** Hệ số co giãn theo mức mic khi nghe; biên độ biến dạng rìa khi nói. */
   levelGain: number;
   waveAmp: number;
+  /** Độ sáng vòng sóng lan theo mức âm thanh (bóng trò chuyện khi nghe): im thì mờ, to tiếng thì sáng. */
+  levelWaves: boolean;
 }
 
 const clamp01 = (v: number) => (Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0);
@@ -86,7 +90,7 @@ export function orbParams(p: OrbProps): OrbParams {
     visible: p.mode === "orb", motion, attention, tone, animated,
     breathMs: 0, breathAmp: 0, rippleMs: 0, pulseMs: 0, pulseAmp: 0, swirlMs: 0,
     glow: 0.42 + 0.06 * attention, ring: 0.5 + 0.07 * attention, core: 0.5, ringWidth: 1,
-    loop: false, fps: ORB_FPS, levelGain: 0, waveAmp: 0,
+    loop: false, fps: ORB_FPS, levelGain: 0, waveAmp: 0, levelWaves: false,
   } satisfies OrbParams;
 
   if (!animated) {
@@ -109,6 +113,11 @@ export function orbParams(p: OrbProps): OrbParams {
     out.fps = Math.max(out.fps, FPS_SPEAK); out.waveAmp = 0.1; out.breathMs = 0; out.breathAmp = 0; out.glow = clamp01(out.glow + 0.24); out.core = 0.8; out.swirlMs = 16000;
   } else if (motion === "think") {
     out.fps = Math.max(out.fps, FPS_THINK); out.swirlMs = 2800; out.breathMs = 4200; out.breathAmp = 0.02; out.glow = clamp01(out.glow + 0.14); out.core = 0.68;
+  }
+  // Bóng trò chuyện: nghe = sóng "sonar" lan nhẹ, sáng theo tiếng; nói = sóng lan đều hơn; nghĩ = xoáy (như trên).
+  if (p.chat) {
+    if (motion === "listen") { if (out.rippleMs === 0) out.rippleMs = 2600; out.levelWaves = true; out.levelGain = 0.2; }
+    else if (motion === "speak" && out.rippleMs === 0) out.rippleMs = 2000;
   }
   return out;
 }
@@ -193,7 +202,9 @@ export function frameTransforms(p: OrbParams, tMs: number, level: number): Frame
   const pulse = p.pulseMs > 0 ? 1 + p.pulseAmp * beat(t / p.pulseMs) : 1;
   const halo = clamp01(p.glow * (p.breathMs > 0 ? 0.86 - 0.14 * Math.cos((TAU * t) / p.breathMs) : 1));
   const off: WaveXf = { scale: 1, opacity: 0 };
-  const waves: [WaveXf, WaveXf] = p.rippleMs > 0 ? [waveAt(t / p.rippleMs), waveAt(t / p.rippleMs + 0.5)] : [off, off];
+  const wk = p.levelWaves ? 0.22 + 0.78 * lv : 1;
+  const wv = (w: WaveXf): WaveXf => (wk === 1 ? w : { scale: w.scale, opacity: clamp01(w.opacity * wk) });
+  const waves: [WaveXf, WaveXf] = p.rippleMs > 0 ? [wv(waveAt(t / p.rippleMs)), wv(waveAt(t / p.rippleMs + 0.5))] : [off, off];
   return { body, core, breath, pulse, halo, blobs, waves };
 }
 

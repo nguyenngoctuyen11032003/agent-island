@@ -173,8 +173,8 @@ html[data-motion="reduced"] .prf-pop .prf-b, html[data-motion="reduced"] .prf-ch
   .prf-s .prf-b, .prf-pop .prf-b { border: 1px solid ButtonText; }
 }
 
-/* Hồ sơ yên lặng: viên thuốc rảnh việc gần như tàng hình; rê chuột/tập trung bàn phím thì hiện lại (chạm mép trên thấy điều khiển). */
-.prf-ghost { opacity: 0.04; transition: opacity var(--ai-dur-fast) var(--ai-ease-out); }
+/* Hồ sơ yên lặng: viên thuốc rảnh việc mờ đi (vẫn nhìn thấy được); rê chuột/tập trung bàn phím thì hiện lại (chạm mép trên thấy điều khiển). */
+.prf-ghost { opacity: 0.35; transition: opacity var(--ai-dur-fast) var(--ai-ease-out); }
 .prf-ghost:hover, .prf-ghost:focus-within { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { .prf-ghost { transition: none; } }
 /* Hồ sơ yên lặng: dừng mọi animation của island (đỡ CPU khi gần như vô hình). */

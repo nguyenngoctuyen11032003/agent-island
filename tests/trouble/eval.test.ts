@@ -187,11 +187,17 @@ describe("game / toàn màn hình chặn island", () => {
   it("không có gì chặn: ok", () => {
     expect(evalFullscreen(F)).toEqual([{ code: "noFullscreenNow", level: "ok", params: { exe: "code" } }]);
   });
-  it("island đang nhường chỗ → yielding kèm nút Peeks", () => {
-    expect(find(evalFullscreen({ ...F, fg: game, yielding: true }), "yielding")).toMatchObject({ level: "info", params: { exe: "hades" }, fix: ["goto-peeks"] });
+  it("island đang nhường chỗ → yielding kèm nút Island thông minh", () => {
+    expect(find(evalFullscreen({ ...F, fg: game, yielding: true }), "yielding")).toMatchObject({ level: "info", params: { exe: "hades" }, fix: ["goto-smart"] });
   });
-  it("toàn màn hình nhưng tính năng nhường chỗ tắt → avoidOff (warn)", () => {
-    expect(find(evalFullscreen({ ...F, avoid: false, fg: game }), "avoidOff")?.level).toBe("warn");
+  it("toàn màn hình nhưng tính năng nhường chỗ tắt (mặc định) → avoidOff chỉ là thông tin, không phải lỗi", () => {
+    expect(find(evalFullscreen({ ...F, avoid: false, fg: game }), "avoidOff")?.level).toBe("info");
+  });
+  it("trình duyệt/trình phát video toàn màn hình khi nhường chỗ đang bật: island vẫn hiện (mediaExempt), trừ khi bật includeMedia", () => {
+    const yt = { exe: "chrome", covers: true, zoomed: false, ignored: false };
+    expect(codes(evalFullscreen({ ...F, fg: yt }))).toContain("mediaExempt");
+    expect(codes(evalFullscreen({ ...F, fg: { ...yt, exe: "vlc" } }))).toContain("mediaExempt");
+    expect(codes(evalFullscreen({ ...F, fg: yt, includeMedia: true }))).toContain("fullscreenNotYielding");
   });
   it("game Direct3D độc quyền (qns 3): tắt nhường → exclusiveAvoidOff; bật mà không nhường → exclusiveNotYielding", () => {
     expect(codes(evalFullscreen({ ...F, avoid: false, fg: game, qns: 3 }))).toContain("exclusiveAvoidOff");
@@ -238,7 +244,7 @@ describe("bảng mã CODE_LEVELS khớp với những gì evaluator trả", () =
       { items: [{ ...K.items[0]!, registered: false }] }, { items: [{ ...K.items[0]!, valid: false }] }].forEach(k);
     const g = { exe: "hades", covers: true, zoomed: false, ignored: false };
     const f = (o: Partial<FullscreenFacts>) => take("fullscreen", evalFullscreen({ ...F, ...o }));
-    [{}, { probeOk: false }, { fg: g, yielding: true }, { fg: g, exceptions: ["hades"] }, { avoid: false, fg: g, qns: 3 }, { avoid: false, fg: g }, { fg: g, qns: 3 }, { fg: g }, { smartMode: "orb" as const }, { smartMode: "hidden" as const }, { avoid: false }, { selfFg: true }].forEach(f);
+    [{}, { probeOk: false }, { fg: g, yielding: true }, { fg: g, exceptions: ["hades"] }, { avoid: false, fg: g, qns: 3 }, { avoid: false, fg: g }, { fg: { ...g, exe: "chrome" } }, { fg: g, qns: 3 }, { fg: g }, { smartMode: "orb" as const }, { smartMode: "hidden" as const }, { avoid: false }, { selfFg: true }].forEach(f);
     for (const id of TROUBLE_IDS) expect([...sets[id]].sort(), id).toEqual(Object.keys(CODE_LEVELS[id]).sort());
   });
   it("evaluate() dùng đúng evaluator, gộp mức tệ nhất và luôn có ít nhất một dòng", () => {

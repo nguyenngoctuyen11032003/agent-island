@@ -118,7 +118,21 @@ export function bringToFront(win: BrowserWindow) {
   setTimeout(() => { if (!win.isDestroyed()) win.setAlwaysOnTop(false); }, 250);
 }
 
-export function createSettingsWindow(s: Settings): BrowserWindow {
+/**
+ * Windows hay từ chối focus() với tiến trình không phải "ứng dụng đang dùng" (vừa chạy từ trình cài, từ khởi động cùng Windows…).
+ * Cửa sổ quan trọng (Hướng dẫn lần đầu): sau bringToFront, nếu vẫn chưa có focus thì thử lại vài lần, lần cuối dùng thu nhỏ rồi khôi phục
+ * (cách chuẩn để Windows đưa cửa sổ lên trước); không được thì nhấp nháy nút thanh tác vụ để người dùng thấy.
+ */
+export function ensureFocus(win: BrowserWindow, delays: readonly number[] = [250, 700, 1500]): void {
+  delays.forEach((ms, i) => setTimeout(() => {
+    if (win.isDestroyed() || win.isFocused()) return;
+    if (i < delays.length - 1) { win.show(); win.focus(); return; }
+    try { win.minimize(); win.restore(); win.focus(); } catch { /* bỏ qua */ }
+    if (!win.isDestroyed() && !win.isFocused()) win.flashFrame(true);
+  }, ms));
+}
+
+export function createSettingsWindow(s: Settings, focusAfterReveal = false): BrowserWindow {
   const d = pickDisplay(s);
   // Cỡ theo màn hình; đặt thấp hơn vùng island (≈72 px) để thanh tiêu đề không bị che, và không bao giờ cao hơn màn hình.
   const top = 72;
@@ -141,7 +155,7 @@ export function createSettingsWindow(s: Settings): BrowserWindow {
     webPreferences: secureWebPreferences({ preload: join(__dirname, "preload.js") }),
   });
   let shown = false;
-  const reveal = () => { if (shown || win.isDestroyed()) return; shown = true; bringToFront(win); };
+  const reveal = () => { if (shown || win.isDestroyed()) return; shown = true; bringToFront(win); if (focusAfterReveal) ensureFocus(win); };
   win.once("ready-to-show", reveal);
   // Phòng khi ready-to-show không tới (trang lỗi / tải chậm): vẫn hiện cửa sổ sau 1,5 s.
   setTimeout(reveal, 1500);

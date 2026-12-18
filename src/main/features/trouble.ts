@@ -159,6 +159,7 @@ async function fullscreenFacts(f: FeatureContext): Promise<FullscreenFacts> {
     fg: fg ? { exe: fg.exe, covers: fg.covers, zoomed: fg.zoomed, ignored: fg.ignored } : null,
     qns: sample?.qns ?? 0,
     exceptions: peeks.fullscreenExceptions,
+    includeMedia: peeks.fullscreenIncludeMedia,
     smartMode: smartHolds(),
     probeOk: process.platform !== "win32" ? true : sample !== null,
     selfFg: !!fg && isOwnProcess(fg.path, fg.exe),

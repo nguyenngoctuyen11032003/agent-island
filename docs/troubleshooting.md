@@ -137,22 +137,23 @@ Lưu ý khi thử trên một máy có nhiều bản Agent Island cùng chạy (
 
 **Triệu chứng:** island biến mất khi xem video hoặc chơi game; hoặc ngược lại, island đè lên ứng dụng toàn màn hình.
 
-**Nút kiểm tra làm gì:** dò một lần ứng dụng đang ở phía trước (không ghi lại), xem nó có toàn màn hình không, rồi đối chiếu với việc island đang nhường chỗ hay không, kèm công tắc "Nhường chỗ khi app khác toàn màn hình", danh sách ngoại lệ và chế độ Island thông minh (orb, tự ẩn).
+**Nút kiểm tra làm gì:** dò một lần ứng dụng đang ở phía trước (không ghi lại), xem nó có toàn màn hình không, rồi đối chiếu với việc island đang nhường chỗ hay không, kèm công tắc "Ẩn khi ứng dụng khác toàn màn hình" (Cài đặt › Island thông minh, mặc định tắt), danh sách ngoại lệ và chế độ Island thông minh (orb, tự ẩn).
 
 | Mã | Mức | App báo | Cách sửa |
 | --- | --- | --- | --- |
 | `probeFail` | Cần xem | Không dò được ứng dụng đang ở phía trước (PowerShell bị chặn hoặc quá chậm). | Kiểm tra PowerShell có chạy được không (chính sách bảo mật hoặc phần mềm diệt virus); xem trang Sức khỏe & chẩn đoán. |
 | `yielding` | Lưu ý | Island đang nhường chỗ vì {exe} đang toàn màn hình. Thoát toàn màn hình thì island tự hiện lại. | — |
+| `mediaExempt` | Lưu ý | {exe} (trình duyệt/trình phát video) đang toàn màn hình; island vẫn hiện vì “Cả trình duyệt và trình phát video” đang tắt (mặc định). | — |
 | `excepted` | Lưu ý | {exe} đang toàn màn hình nhưng nằm trong danh sách ngoại lệ nên island không nhường chỗ. | — |
-| `exclusiveAvoidOff` | Cần xem | {exe} đang toàn màn hình độc quyền (game Direct3D hoặc trình chiếu) nhưng “Nhường chỗ khi app khác toàn màn hình” đang tắt: island có thể bị che hoặc đè lên ứng dụng. | Bật “Nhường chỗ khi app khác toàn màn hình” ở Cài đặt › Peeks. |
-| `avoidOff` | Cần xem | {exe} đang toàn màn hình nhưng “Nhường chỗ khi app khác toàn màn hình” đang tắt. | Bật “Nhường chỗ khi app khác toàn màn hình” ở Cài đặt › Peeks. |
+| `exclusiveAvoidOff` | Cần xem | {exe} đang toàn màn hình độc quyền (game Direct3D hoặc trình chiếu) nhưng “Ẩn khi ứng dụng khác toàn màn hình” đang tắt: island có thể bị che hoặc đè lên ứng dụng. | Bật “Ẩn khi ứng dụng khác toàn màn hình” ở Cài đặt › Island thông minh (mặc định tắt: island luôn hiện). |
+| `avoidOff` | Lưu ý | {exe} đang toàn màn hình; island vẫn hiện vì “Ẩn khi ứng dụng khác toàn màn hình” đang tắt (mặc định). | Bật “Ẩn khi ứng dụng khác toàn màn hình” ở Cài đặt › Island thông minh (mặc định tắt: island luôn hiện). |
 | `exclusiveNotYielding` | Cần xem | {exe} chạy toàn màn hình độc quyền nhưng island chưa nhường chỗ (có thể game ở màn hình khác với island). | Windows không cho cửa sổ nào hiện lên trên game toàn màn hình độc quyền. Đổi game sang chế độ cửa sổ không viền (Borderless) nếu bạn cần thấy island hoặc orb. |
-| `fullscreenNotYielding` | Cần xem | {exe} đang toàn màn hình nhưng island chưa nhường chỗ (có thể nó ở màn hình khác island, hoặc Island thông minh đang giữ island). | Kiểm tra “Nhường chỗ khi app khác toàn màn hình” và danh sách ngoại lệ ở Cài đặt › Peeks. |
+| `fullscreenNotYielding` | Cần xem | {exe} đang toàn màn hình nhưng island chưa nhường chỗ (có thể nó ở màn hình khác island, hoặc Island thông minh đang giữ island). | Kiểm tra “Ẩn khi ứng dụng khác toàn màn hình” và danh sách ngoại lệ ở Cài đặt › Island thông minh. |
 | `noFullscreenNow` | Ổn | Không có ứng dụng toàn màn hình nào đang chặn island (ứng dụng phía trước: {exe}). | — |
 | `selfForeground` | Lưu ý | Ứng dụng đang ở phía trước lúc này là chính Agent Island (cửa sổ Cài đặt chứa nút bạn vừa bấm), nên chưa thể biết game hay ứng dụng khác có chặn island không. | — |
 | `orbMode` | Lưu ý | Island thông minh đang thu island thành orb (chơi game hoặc trợ lý đang trao đổi). Bấm orb để mở lại. | — |
 | `smartHidden` | Lưu ý | Island thông minh đang ẩn island theo quy tắc bạn đặt. | — |
-| `avoidDisabled` | Lưu ý | “Nhường chỗ khi app khác toàn màn hình” đang tắt: island sẽ không tự ẩn khi bạn xem video hay chơi game toàn màn hình. | — |
+| `avoidDisabled` | Lưu ý | “Ẩn khi ứng dụng khác toàn màn hình” đang tắt: island luôn hiện, kể cả khi bạn xem video hay chơi game toàn màn hình (đây là mặc định). | — |
 
 **Sửa bằng tay:**
 

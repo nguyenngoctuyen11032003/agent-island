@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type MutableRefObject, type PointerEvent as ReactPointerEvent } from "react";
+import { isWindowExit } from "../../core/hit-zone";
 import { ORB_DRAG_SLOP, ORB_DWELL_MS, insideOrb, type OrbAnchor } from "../../core/orb-geometry";
 import { orbDragStart, orbDrop } from "./bridge";
 import { orbDragState } from "./drag-state";
@@ -16,6 +17,9 @@ export interface OrbHostProps extends Omit<OrbProps, "mode"> {
   /** Thả sau khi kéo: neo mới (để nhớ vị trí). */
   onAnchor(a: OrbAnchor): void;
   onContextMenu?(): void;
+  /** Bóng trò chuyện: phía có bong bóng phụ đề (Orb nằm ở phía đối diện của cửa sổ rộng) và tooltip kèm phím tắt. */
+  side?: "left" | "right";
+  hint?: string;
 }
 
 /**
@@ -49,7 +53,7 @@ export function OrbHost({ shown, place, inlineTop, hitRef, onExpand, onAnchor, o
         timer = setTimeout(() => { timer = undefined; if (!drag.current) expandRef.current("hover"); }, ORB_DWELL_MS);
       }
     };
-    const leave = () => { over = false; stop(); lx = NaN; };
+    const leave = (e: MouseEvent) => { if (!isWindowExit(e, window.innerWidth, window.innerHeight)) return; over = false; stop(); lx = NaN; }; // mouseleave giả khi đổi setIgnoreMouseEvents không được huỷ đếm giờ rê dừng
     window.addEventListener("mousemove", move);
     document.addEventListener("mouseleave", leave);
     return () => { stop(); window.removeEventListener("mousemove", move); document.removeEventListener("mouseleave", leave); };

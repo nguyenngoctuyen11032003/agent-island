@@ -11,7 +11,9 @@ app.whenReady().then(() => {
     webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false },
   });
   win.setAlwaysOnTop(true, "floating");
-  win.loadFile(path.join(__dirname, "index.html"));
+  const page = arg("page", "index.html"); // tasks.html = ứng dụng giả của bộ tác vụ (scripts/cu/tasks.mjs), chọn ứng dụng bằng --hash=<id>
+  if (!/^[a-z-]+\.html$/.test(page)) { app.quit(); return; }
+  win.loadFile(path.join(__dirname, page), { hash: arg("hash", "") });
   win.once("ready-to-show", () => { win.showInactive(); win.focus(); });
 });
 app.on("window-all-closed", () => app.quit());

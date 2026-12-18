@@ -57,5 +57,7 @@ export function describeAction(a: CuAction, o: DescribeOpts): string {
     case "list_windows": return vi ? "Liệt kê cửa sổ đang mở" : "List open windows";
     case "focus_window": return vi ? `Chuyển sang cửa sổ ${a.id !== null ? `#${a.id}` : `“${sanitizeLine(a.title ?? "", 60)}”`}` : `Switch to window ${a.id !== null ? `#${a.id}` : `“${sanitizeLine(a.title ?? "", 60)}”`}`;
     case "wait": return vi ? `Đợi ${a.ms} ms` : `Wait ${a.ms} ms`;
+    case "ui_elements": return vi ? `Đọc các nút/ô nhập của cửa sổ${a.query ? ` (lọc “${sanitizeLine(a.query, 40)}”)` : ""}` : `Read the window's buttons/fields${a.query ? ` (filter “${sanitizeLine(a.query, 40)}”)` : ""}`;
+    case "batch": return vi ? `Làm ${a.steps.length} thao tác liền: ${a.steps.map((s, i) => `${i + 1}) ${describeAction(s, o)}`).join("; ")}` : `Do ${a.steps.length} actions in a row: ${a.steps.map((s, i) => `${i + 1}) ${describeAction(s, o)}`).join("; ")}`;
   }
 }

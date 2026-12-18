@@ -51,7 +51,10 @@ export function buildMcpConfigFor(i: McpBuildInput): McpConfig {
   return {
     claudeJson: json,
     claudeArgs: ["--mcp-config", json, "--strict-mcp-config", "--allowedTools", `mcp__${MCP_SERVER_NAME}`],
-    codexArgs: ["-c", `${key}.command=${toml(node)}`, "-c", `${key}.args=[${args.map(toml).join(", ")}]`, "-c", `${key}.env_vars=[${toml(MCP_TOKEN_ENV)}]`],
+    codexArgs: ["-c", `${key}.command=${toml(node)}`, "-c", `${key}.args=[${args.map(toml).join(", ")}]`, "-c", `${key}.env_vars=[${toml(MCP_TOKEN_ENV)}]`,
+      // Codex với approval_policy="never" TỪ CHỐI mọi công cụ MCP ("requires approval, but approval policy is never") → phải duyệt trước CHO RIÊNG máy chủ này.
+      // An toàn: máy chủ là của app, mọi hành động vẫn đi qua guard (phiên, rủi ro, hỏi người dùng, giới hạn, nhật ký).
+      "-c", `${key}.default_tools_approval_mode="approve"`],
     env: { [MCP_TOKEN_ENV]: i.token },
     allowedTools: [`mcp__${MCP_SERVER_NAME}`],
   };

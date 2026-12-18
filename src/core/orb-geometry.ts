@@ -135,6 +135,34 @@ export function snapFrames(from: OrbRect, to: OrbRect, n: number): OrbRect[] {
   return out;
 }
 
+/* ---------------------------------------------------------------- Bóng trò chuyện (phím tắt "Trò chuyện với AI") */
+
+/** Bề ngang thêm cho bong bóng phụ đề cạnh Orb (px). Cửa sổ chỉ rộng ra phía có chỗ, cao vẫn ORB_WINDOW. */
+export const ORB_CHAT_EXTRA = 248;
+/** Bong bóng hẹp hơn mức này thì thử phía bên kia (nếu rộng hơn). */
+export const ORB_CHAT_MIN = 168;
+export type OrbSide = "left" | "right";
+
+/**
+ * Cửa sổ Orb khi có bong bóng phụ đề: hộp orb `base` (ORB_WINDOW vuông, đã dính cạnh) mở rộng NGANG về phía còn nhiều chỗ hơn trong vùng
+ * làm việc `wa`, nên Orb đứng nguyên tại chỗ. `side` là phía có bong bóng. Cửa sổ không bao giờ tràn ra ngoài `wa`.
+ */
+export function chatRect(base: OrbRect, wa: OrbRect, prefer?: OrbSide, extra: number = ORB_CHAT_EXTRA): { rect: OrbRect; side: OrbSide } {
+  const room = { right: Math.max(0, wa.x + wa.width - (base.x + base.width)), left: Math.max(0, base.x - wa.x) };
+  const ex = Math.max(0, fin(extra, ORB_CHAT_EXTRA));
+  let side: OrbSide = prefer ?? (room.right >= room.left ? "right" : "left");
+  if (Math.min(ex, room[side]) < ORB_CHAT_MIN && room[side === "right" ? "left" : "right"] > room[side]) side = side === "right" ? "left" : "right";
+  const add = Math.min(ex, room[side]);
+  const rect: OrbRect = side === "right" ? { x: base.x, y: base.y, width: base.width + add, height: base.height } : { x: base.x - add, y: base.y, width: base.width + add, height: base.height };
+  return { rect, side };
+}
+
+/** Hộp orb (ORB_WINDOW vuông) nằm trong cửa sổ bong bóng `r` ở phía `side` (side = phía có bong bóng). */
+export function orbBoxOf(r: OrbRect, side: OrbSide | null | undefined, size: number = ORB_WINDOW): OrbRect {
+  const w = Math.min(size, r.width);
+  return { x: side === "left" ? r.x + r.width - w : r.x, y: r.y, width: w, height: r.height };
+}
+
 /** Vị trí tâm khối cầu (toạ độ màn hình) của một cửa sổ orb. */
 export const orbCenter = (r: OrbRect): OrbPoint => ({ x: r.x + r.width / 2, y: r.y + r.height / 2 });
 

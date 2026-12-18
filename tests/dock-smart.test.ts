@@ -18,8 +18,11 @@ describe("dock-smart: mặc định gọn", () => {
     expect(s.length).toBeLessThanOrEqual(6);
   });
   it("tab ngữ cảnh hiện đúng khi có dữ liệu và biến mất khi hết", () => {
-    expect(dockRule("agents", ctx({ sessionsVisible: 2, sessionsLive: 1 }))).toEqual({ show: true, badge: 1 });
-    expect(dockRule("agents", ctx()).show).toBe(false);
+    expect(dockRule("agents", ctx({ sessionsVisible: 2, sessionsLive: 1, modules: { agents: true } }))).toEqual({ show: true, badge: 1 });
+    expect(dockRule("agents", ctx({ modules: { agents: true } })).show).toBe(false);
+    // Cài mới: chức năng Agent tắt mặc định ⇒ không có nút Agent dù có phiên (tự bật khi có phiên Claude/Codex thật: core/first-run.ts).
+    expect(DEFAULTS.modules.agents).toBe(false);
+    expect(dockRule("agents", ctx({ sessionsVisible: 2, sessionsLive: 1 })).show).toBe(false);
     expect(dockRule("shelf", ctx({ shelf: 3 }))).toEqual({ show: true, badge: 3 });
     expect(dockRule("clip", ctx({ clips: 4 })).show).toBe(false); // module clipboard mặc định tắt
     expect(dockRule("clip", ctx({ clips: 4, modules: { clipboard: true } })).show).toBe(true);

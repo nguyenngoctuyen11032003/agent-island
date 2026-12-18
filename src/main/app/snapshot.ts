@@ -7,6 +7,7 @@ import type { Activity } from "../../core/activity";
 import { buildRoster, rosterActivities, sessionsAwaitingChildren, type AgentRoster } from "../../core/agent-roster";
 import type { AgentEvent, Session, SessionView, Snapshot } from "../../core/types";
 import { slimSessions } from "../../core/session-slim";
+import { ttsRawFromEnv } from "../../core/tts-normalize-vi";
 import { defaultNotesDir } from "../modules/notes";
 import { layoutFor, pickDisplay } from "../window";
 import { alive, memoOriginator } from "../integrate";
@@ -113,7 +114,7 @@ export function snapshot(): Snapshot {
       language: settings.language, accent: settings.accent, modules: settings.modules, privacy: settings.privacyMode || host.dndRequested(),
       assistantHotkey: settings.assistantHotkey, hasApiKey: assistantMod.hasKey(), notesDir: settings.notesDir || defaultNotesDir(),
       focusMinutes: settings.focusMinutes, breakMinutes: settings.breakMinutes,
-      onboarded: settings.onboarded, theme: settings.theme, assistantProvider: settings.assistantProvider, voiceLang: settings.voiceLang, voiceHotkey: settings.voiceHotkey, speak: settings.speak, ttsReady: ttsMod.status().ready, assistantWeb: settings.assistantWeb, bargeIn: settings.bargeIn,
+      onboarded: settings.onboarded, theme: settings.theme, assistantProvider: settings.assistantProvider, voiceLang: settings.voiceLang, voiceHotkey: settings.voiceHotkey, speak: settings.speak, ttsReady: ttsMod.status().ready, ttsRaw: ttsRawFromEnv(process.env), assistantWeb: settings.assistantWeb, bargeIn: settings.bargeIn,
       openOnHover: settings.openOnHover, passThrough: settings.passThrough, motion: settings.motion, tabOrder: settings.tabOrder, hiddenTabs: settings.hiddenTabs,
       glass: settings.glass, glassBlur: glassPreview.glassBlur ?? settings.glassBlur, glassTint: glassPreview.glassTint ?? settings.glassTint, glassShine: glassPreview.glassShine ?? settings.glassShine, artTint: settings.artTint,
       // Cài đặt theo tính năng (settings.features.<ns>) cho tab island đọc trực tiếp.
@@ -149,6 +150,8 @@ export function pushState() {
 }
 
 export const codexOriginator = memoOriginator((p) => readOriginator(p));
+/** Cổng tự bật chức năng Agent (app/agents-auto.ts gắn lúc boot; tách ra để snapshot không phụ thuộc settings-apply). */
+export const agentsGate: { autoEnable?: (env: HookEnvelope) => void } = {};
 /** Điểm nghe sau khi một sự kiện agent đã vào kho phiên (notices.ts gắn vào để gỡ thẻ quyền đã được trả lời ở terminal). */
 export const applied: { onEvent?: (ev: AgentEvent) => void } = {};
 /**
@@ -156,6 +159,8 @@ export const applied: { onEvent?: (ev: AgentEvent) => void } = {};
  * LUÔN lấy từ đó (không bao giờ từ phong bì, vì spool cục bộ có thể chứa `envId` tự khai).
  */
 export function applyEnvelope(env: HookEnvelope, remote?: RemoteEnv) {
+  // Chức năng Agent đang ẩn (cài mới): phiên Claude/Codex THẬT đầu tiên tự bật nó (một lần; tắt tay thì không tự bật lại) rồi xử lý tiếp phong bì này.
+  if (!modOn("agents")) agentsGate.autoEnable?.(env);
   if (!modOn("agents")) return;
   // Cờ theo agent (Cài đặt › Agent): claude/codex bật sẵn, agent khác mặc định tắt. Id lạ → normalizeEnvelope trả null.
   const id = env.agent ?? "claude";

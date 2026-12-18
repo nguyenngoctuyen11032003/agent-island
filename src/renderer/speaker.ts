@@ -1,5 +1,6 @@
 import { orbAudio } from "./orbAudio";
 import { traceMark } from "./assistant/voice-trace";
+import { prepareForSpeech } from "../core/tts-normalize-vi";
 
 /**
  * Đọc to từng câu, xếp hàng; báo khi đã đọc xong hết.
@@ -9,6 +10,8 @@ import { traceMark } from "./assistant/voice-trace";
 export class Speaker {
   /** Cập nhật từ snapshot: giọng Piper tiếng Việt đã sẵn sàng. */
   static piperReady = false;
+  /** Công tắc khẩn AGENT_ISLAND_TTS_RAW=1 (main báo qua snapshot): giọng hệ điều hành cũng đọc nguyên văn. Piper do main tự xử lý. */
+  static rawText = false;
   private queue = 0;
   private idleCbs: Array<() => void> = [];
   private gen = 0;
@@ -29,7 +32,10 @@ export class Speaker {
     if (this.usePiper()) return this.sayPiper(text);
     const v = this.voice();
     if (!v) return;
-    const u = new SpeechSynthesisUtterance(text);
+    // Giọng hệ điều hành tự đọc số/từ đúng ngôn ngữ của nó; chỉ dọn ký hiệu, markdown, emoji, URL (cổng chung với Piper).
+    const spoken = prepareForSpeech(text, this.lang, { os: true, raw: Speaker.rawText });
+    if (!spoken) return;
+    const u = new SpeechSynthesisUtterance(spoken);
     u.voice = v; u.lang = v.lang; u.rate = this.rate;
     this.queue++;
     const end = () => this.done();

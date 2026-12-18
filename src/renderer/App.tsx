@@ -33,13 +33,15 @@ import { ReminderNotice, reminderOf } from "./calendar/ReminderNotice";
 import { api } from "./ipc-ns";
 import { currentHoverDelay, onHoldChange } from "./live-motion";
 import { powerOf } from "../core/power";
-import { insideIsland } from "../core/hit-zone";
+import { insideIsland, isWindowExit } from "../core/hit-zone";
+import { HIT_RETEST_EVENT, useHitRetest } from "./island/useHitRetest";
 import { even, noticeHeightOf, pillWidth, tallMaxOf, wideWidth } from "../core/island-size";
 import { decideToggle, reducePin, type PinEvent, type PinKind } from "../core/pin-policy";
-import { decideCollapse, isHeld, type CollapseTrigger } from "../core/activity-holds";
+import { acquire, decideCollapse, isHeld, type CollapseTrigger } from "../core/activity-holds";
 import { onActivityEnd, onHoldExpired, useGrace, useHolds, watchDrafts, watchDrag } from "./holds";
 import { ORB_BODY, ORB_WINDOW, insideOrb } from "../core/orb-geometry";
-import { OrbHost, attentionOf, orbDragState, orbReport, smartExpand, useAssistantActivity, useOrb, useSmartState } from "./orb";
+import { OrbBubble, OrbHost, attentionOf, orbChatOpenNow, orbDragState, orbReport, smartExpand, useAssistantActivity, useOrb, useOrbChat, useOrbChatOpen, useSmartState, type OrbChatCtl } from "./orb";
+import { parseOrbChatSettings } from "../core/orb-chat";
 
 type Mode = "pill" | "notice" | "expanded";
 const MAX_H = 468;
@@ -98,11 +100,17 @@ export function App() {
   const holds = useHolds();
   const holdsRef = useRef(holds);
   holdsRef.current = holds;
+  const permsRef = useRef(false); // có yêu cầu quyền đang chờ (cập nhật bên dưới): coi như một hold "permission" khi quyết định thu gọn
+  /** Các hold dùng để QUYẾT ĐỊNH thu gọn: thêm "permission" khi có hộp quyền chờ để hộp quyền không bị thu khuất. */
+  const decisionHolds = () => (permsRef.current ? acquire(holdsRef.current, "permission", 0) : holdsRef.current);
   const [liveOrb, setLiveOrb] = useState(false); // buộc Orb cục bộ (không cần Island thông minh bật) khi người dùng thu island lúc đang Live
   const [forceClosed, setForceClosed] = useState(false); // người dùng CHỦ Ý thu gọn: hold không được giữ mở nữa
   const [noticeOpen, setNoticeOpen] = useState(false); // vừa có hoạt động tự kết thúc vì lỗi/im lặng: hiện island ~12 s kèm lý do
-  const orbWanted = (smart.mode === "orb" && !orbOverride) || liveOrb;
-  const orb = useOrb(orbWanted ? "orb" : "normal", reduce, (snap?.layout.contentAlign ?? "center") === "center");
+  // Bóng trò chuyện với AI (phím tắt, src/renderer/orb/useOrbChat.ts): đang mở thì Orb luôn được muốn, cửa sổ orb rộng hơn để chứa bong bóng phụ đề.
+  const ocOpen = useOrbChatOpen();
+  const ocRef = useRef<OrbChatCtl | null>(null);
+  const orbWanted = (smart.mode === "orb" && !orbOverride) || liveOrb || ocOpen;
+  const orb = useOrb(orbWanted ? "orb" : "normal", reduce, (snap?.layout.contentAlign ?? "center") === "center", ocOpen);
   const keepRef = useRef(false); // đang giữ cây trợ lý khi thu về orb (cập nhật ở phần tính chế độ, bên dưới)
   const [keepTick, setKeepTick] = useState(0);
   const orbHitRef = useRef<HTMLElement | null>(null);
@@ -121,6 +129,7 @@ export function App() {
   const pinned = pinKind !== "none";
   const hardPinned = pinKind === "hard";
   const pin = useCallback((ev: PinEvent) => setPinKind((k) => reducePin(k, ev)), []);
+  const requestCollapseRef = useRef<(t: CollapseTrigger) => unknown>(() => undefined);
   const setPinned = useCallback((v: boolean | ((p: boolean) => boolean)) => {
     setPinKind((k) => { const want = typeof v === "function" ? v(k !== "none") : v; return want ? (k === "none" ? "hard" : k) : "none"; });
   }, []);
@@ -144,6 +153,8 @@ export function App() {
   const boxRef = useRef<HTMLDivElement>(null);
   const pinnedRef = useRef(false);
   pinnedRef.current = pinned;
+  const hardPinnedRef = useRef(false);
+  hardPinnedRef.current = hardPinned;
   const insideRef = useRef(false);
   // Viên thuốc xuyên chuột (passThrough): con trỏ trên viên thuốc vẫn bấm được cửa sổ bên dưới.
   const captureRef = useRef(true);
@@ -165,11 +176,36 @@ export function App() {
       if (hit !== insideRef.current) { insideRef.current = hit; setInside(hit); void window.island.invoke("island:hit", hit && captureRef.current); }
     };
     // Chuột rời cửa sổ thật nhanh (không có mousemove "bên ngoài"): coi như đã ra khỏi island.
-    const leave = (e: MouseEvent) => { if (orbUi.current.active || orbUi.current.hidden) { if (e.relatedTarget === null && orbInsideRef.current && !orbDragState.active) { orbInsideRef.current = false; void window.island.invoke("island:hit", false); } return; } if (e.relatedTarget === null && insideRef.current) { insideRef.current = false; setInside(false); void window.island.invoke("island:hit", false); } };
+    const leave = (e: MouseEvent) => { if (orbUi.current.active || orbUi.current.hidden) { if (isWindowExit(e, window.innerWidth, window.innerHeight) && orbInsideRef.current && !orbDragState.active) { orbInsideRef.current = false; void window.island.invoke("island:hit", false); } return; } if (isWindowExit(e, window.innerWidth, window.innerHeight) && insideRef.current) { insideRef.current = false; setInside(false); void window.island.invoke("island:hit", false); } };
+    // Island đổi chế độ/cỡ dưới con trỏ đứng yên (không có mousemove): xét lại bằng vị trí con trỏ thật do main trả (useHitRetest).
+    const retest = () => { void window.island.invoke("island:cursor", true).then((p) => { const c = p as { x: number; y: number } | null; if (!c) return; const cx = c.x - window.screenX, cy = c.y - window.screenY, inWin = cx >= 0 && cy >= 0 && cx <= window.innerWidth && cy <= window.innerHeight; move({ clientX: inWin ? cx : -1e5, clientY: inWin ? cy : -1e5, screenX: c.x, screenY: c.y } as MouseEvent); }).catch(() => undefined); };
     window.addEventListener("mousemove", move);
+    window.addEventListener(HIT_RETEST_EVENT, retest);
     document.addEventListener("mouseout", leave);
-    return () => { window.removeEventListener("mousemove", move); document.removeEventListener("mouseout", leave); };
+    return () => { window.removeEventListener("mousemove", move); window.removeEventListener(HIT_RETEST_EVENT, retest); document.removeEventListener("mouseout", leave); };
   }, []);
+
+  // Phím tắt / tray / Ctrl hai lần "bung/thu": đang mở (ghim hay chỉ rê chuột) thì thu hẳn, chưa mở thì mở. Trước đây ghim mềm/rê chuột bị
+  // đổi thành ghim cứng nên nhấn lần hai không thu được (core/pin-policy: decideToggle).
+  const shown = useRef({ expanded: false, view: "home" as string });
+  /** Cổng DUY NHẤT thu gọn island (core/activity-holds.ts decideCollapse): sự kiện phụ khi đang giữ hoạt động ⇒ bỏ qua; thu gọn chủ ý khi đang Live ⇒ sang Orb, không gỡ cây trợ lý. */
+  const requestCollapse = useCallback((t: CollapseTrigger) => {
+    const d = decideCollapse(decisionHolds(), t);
+    if (d === "ignore" || d === "consume") return d;
+    if (isHeld(holdsRef.current)) setForceClosed(true);
+    if (d === "to-orb") setLiveOrb(true);
+    setPinned(false); setHoverOpen(false);
+    return d;
+  }, [setPinned]);
+  requestCollapseRef.current = requestCollapse;
+  /** Ghim mềm bị chuột/focus rời: bình thường chỉ bỏ ghim mềm; đang Live thì thu về Orb (Live vẫn chạy, chạm Orb để mở lại). Hộp quyền chờ/bản nháp/kéo thả ⇒ giữ như cũ. */
+  const softUnpin = useCallback((ev: "pointer-leave" | "outside-click" | "blur") => {
+    if (decideCollapse(decisionHolds(), ev) === "to-orb") requestCollapse(ev); else pin(ev);
+  }, [pin, requestCollapse]);
+  /** Nút ghim: BỎ ghim lúc đang Live ⇒ giao diện thu về Orb ngay (cuộc trò chuyện vẫn tiếp tục, không ngắt câu AI đang nói). Có hộp quyền chờ thì ở lại để duyệt. */
+  const togglePin = useCallback(() => {
+    if (hardPinnedRef.current && !permsRef.current && decideCollapse(holdsRef.current, "unpin") === "to-orb") requestCollapse("unpin"); else pin("pin-toggle");
+  }, [pin, requestCollapse]);
 
   // Di chuột vào 120 ms thì bung (xuyên chuột: phải dừng 400 ms, để lướt qua tới tab trình duyệt không bung);
   // rời 600 ms thì thu (trừ khi đang ghim). Tắt "rê để bung": chỉ thu khi rời, mở bằng cú bấm.
@@ -180,7 +216,11 @@ export function App() {
     if (inside && !openOnHover) return;
     const d = inside ? currentHoverDelay(passThrough ? 400 : 120) : 600;
     if (!Number.isFinite(d)) return;
-    const t = setTimeout(() => setHoverOpen(inside), d);
+    const t = setTimeout(() => {
+      // i-live: đang Live, không ghim, chuột rời island đã mở ⇒ thu về Orb (Live tiếp tục), không đứng mở đè lên việc đang làm.
+      if (!inside && shown.current.expanded && !pinnedRef.current && decideCollapse(decisionHolds(), "hover-timeout") === "to-orb") { requestCollapseRef.current("hover-timeout"); return; }
+      setHoverOpen(inside);
+    }, d);
     return () => clearTimeout(t);
   }, [inside, openOnHover, passThrough, holdTick]);
 
@@ -190,31 +230,19 @@ export function App() {
   // Ghim mềm (bấm mở): chuột rời island 600 ms, bấm ra ngoài hoặc cửa sổ mất focus thì thu lại (A1-04).
   useEffect(() => {
     if (pinKind !== "soft" || inside || orb.active) return; // đang bung ra từ orb: chuột còn ở chỗ orb cũ, chưa tính là "rời"
-    const t = setTimeout(() => pin("pointer-leave"), 600);
+    const t = setTimeout(() => softUnpin("pointer-leave"), 600);
     return () => clearTimeout(t);
-  }, [pinKind, inside, pin, orb.active]);
+  }, [pinKind, inside, softUnpin, orb.active]);
   useEffect(() => {
     if (pinKind !== "soft") return;
-    const down = (e: PointerEvent) => { if (!boxRef.current?.contains(e.target as Node)) pin("outside-click"); };
-    const blur = () => pin("blur");
+    const down = (e: PointerEvent) => { if (!boxRef.current?.contains(e.target as Node)) softUnpin("outside-click"); };
+    const blur = () => softUnpin("blur");
     document.addEventListener("pointerdown", down, true);
     window.addEventListener("blur", blur);
     return () => { document.removeEventListener("pointerdown", down, true); window.removeEventListener("blur", blur); };
-  }, [pinKind, pin]);
-  // Phím tắt / tray / Ctrl hai lần "bung/thu": đang mở (ghim hay chỉ rê chuột) thì thu hẳn, chưa mở thì mở. Trước đây ghim mềm/rê chuột bị
-  // đổi thành ghim cứng nên nhấn lần hai không thu được (core/pin-policy: decideToggle).
-  const shown = useRef({ expanded: false, view: "home" as string });
-  /** Cổng DUY NHẤT thu gọn island (core/activity-holds.ts decideCollapse): sự kiện phụ khi đang giữ hoạt động ⇒ bỏ qua; thu gọn chủ ý khi đang Live ⇒ sang Orb, không gỡ cây trợ lý. */
-  const requestCollapse = useCallback((t: CollapseTrigger) => {
-    const d = decideCollapse(holdsRef.current, t);
-    if (d === "ignore" || d === "consume") return d;
-    if (isHeld(holdsRef.current)) setForceClosed(true);
-    if (d === "to-orb") setLiveOrb(true);
-    setPinned(false); setHoverOpen(false);
-    return d;
-  }, [setPinned]);
+  }, [pinKind, softUnpin]);
   /** Rời Orb (người dùng muốn island lại): bỏ Orb cục bộ do Live, tạm nghỉ quy tắc tự động của Island thông minh. */
-  const leaveOrb = useCallback(() => { setLiveOrb(false); setOrbOverride(true); setForceClosed(false); if (orbUi.current.active) smartExpand(); }, []);
+  const leaveOrb = useCallback(() => { ocRef.current?.release(); setLiveOrb(false); setOrbOverride(true); setForceClosed(false); if (orbUi.current.active) smartExpand(); }, []);
   useEffect(() => window.island.onToggle(() => {
     if (decideToggle(shown.current) === "collapse") requestCollapse("hotkey"); else { if (orbUi.current.active) leaveOrb(); pin("pin-hard"); }
   }), []);
@@ -230,6 +258,7 @@ export function App() {
   }, [orbWanted]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (liveOrb && !isHeld(holds, "live") && !isHeld(holds, "speech")) setLiveOrb(false); }, [holds, liveOrb]);
   const expandFromOrb = useCallback(() => {
+    ocRef.current?.release(); // bấm Orb của bóng trò chuyện: island bung ra đúng phiên đang nói, Live vẫn chạy
     setOrbOverride(true);
     setLiveOrb(false); setForceClosed(false);
     smartExpand();
@@ -247,7 +276,7 @@ export function App() {
     if (!m || !r || !insideIsland(r, m.sx - window.screenX, m.sy - window.screenY, false)) return;
     insideRef.current = true; setInside(true); void window.island.invoke("island:hit", captureRef.current);
   }, [orb.active]);
-  useEffect(() => { setPinner(() => setPinned(true)); return () => setPinner(null); }, []);
+  useEffect(() => { setPinner(() => { if (!orbChatOpenNow()) setPinned(true); }); return () => setPinner(null); }, []); // bóng trò chuyện: Live bật lên không được ghim island
   // Chuột rời hẳn cửa sổ island: Windows không gửi mousemove/mouseout cho cửa sổ không nhận focus, nên tiến trình chính báo.
   useEffect(() => window.island.onPointerOut(() => { if (insideRef.current) { insideRef.current = false; setInside(false); void window.island.invoke("island:hit", false); } }), []);
   // Main báo "collapse" khi bấm Esc (before-input-event) hoặc khi bắt đầu chụp/quay. Esc: thành phần bên trong có thể đã dùng nó (đóng bảng chọn, kết thúc Live:
@@ -296,6 +325,7 @@ export function App() {
   }), []);
   useEffect(() => { if (!noticeOpen) return; const t = setTimeout(() => setNoticeOpen(false), 12_000); return () => clearTimeout(t); }, [noticeOpen]);
   useEffect(() => onActivityEnd((why) => {
+    if (ocRef.current?.handleEnd(why)) return; // bóng trò chuyện tự hiện lý do rồi thu, không bung island
     setToast(why);
     if (orbUi.current.active) leaveOrb();
     setView("assistant"); setForceClosed(false); setNoticeOpen(true);
@@ -308,6 +338,16 @@ export function App() {
   const media = st?.artTint && st.modules.media !== false ? (snap?.data.media as MediaState | undefined) : undefined;
   const artCol = useArtColor(media?.status === "Playing" ? media.art : undefined);
   const permsPending = (snap?.permissions.length ?? 0) > 0;
+  permsRef.current = permsPending;
+  // i-live: hộp quyền tới lúc Live đang thu ở Orb (do người dùng bỏ ghim) ⇒ island mở lại ở màn Live để duyệt (không tự duyệt); duyệt xong thì tự thu về Orb nếu vẫn đang Live.
+  const permRaised = useRef(false);
+  useEffect(() => {
+    if (permsPending && liveOrb) { permRaised.current = true; setLiveOrb(false); setForceClosed(false); setView("assistant"); pin("pin-hard"); return; }
+    if (!permsPending && permRaised.current) {
+      permRaised.current = false;
+      if (isHeld(holdsRef.current, "live") && hardPinnedRef.current) requestCollapseRef.current("unpin");
+    }
+  }, [permsPending, liveOrb, pin]);
   // Tiết kiệm pin (module "power"): dừng mọi hoạt ảnh lặp.
   const saving = !!powerOf(snap?.data.power)?.saving;
   // Có yêu cầu quyền đang chờ: rê chuột không bung danh sách (nút sẽ biến mất dưới con trỏ).
@@ -323,7 +363,13 @@ export function App() {
   // ---- ux-smart-ui: trợ lý đang nói chuyện thì KHÔNG để cây AssistantView bị gỡ (mic/TTS/barge-in chạy trong đó) ----
   const stageRef = useRef<HTMLDivElement>(null);
   const act = useAssistantActivity(stageRef, view === "assistant");
-  const assistantHot = view === "assistant" && (act.live || act.busy || isHeld(holds, "live") || isHeld(holds, "speech"));
+  const live = act.live || isHeld(holds, "live");
+  const oc = useOrbChat({
+    settings: parseOrbChatSettings(snap?.settings.features?.orbchat), act, busyHold: live || isHeld(holds, "speech"),
+    prepare: () => { setView("assistant"); setForceClosed(false); setNoticeOpen(false); },
+  });
+  ocRef.current = oc;
+  const assistantHot = view === "assistant" && (act.live || act.busy || isHeld(holds, "live") || isHeld(holds, "speech") || ocOpen);
   // Bỏ ghim lúc trợ lý đang nói chuyện: giữ island bung thêm một chút để chờ main quyết định thu về orb (khỏi gỡ cây trợ lý rồi mới thu).
   const graceRef = useRef(0);
   const prevWant = useRef(false);
@@ -348,10 +394,13 @@ export function App() {
   wasExpanded.current = expanded;
   shown.current = { expanded, view };
   // Thu lại thì về trang chủ lần sau. KHÔNG khi đang giữ hoạt động (holdOpen): gỡ cây trợ lý lúc đó là làm Live/bản nháp biến mất dù island vẫn đang mở.
-  useEffect(() => { if (!pinned && !hoverOpen && !holdOpen && !keepRef.current) { const t = setTimeout(() => setView("home"), 800); return () => clearTimeout(t); } }, [pinned, hoverOpen, holdOpen, keepTick]);
+  useEffect(() => { if (!pinned && !hoverOpen && !holdOpen && !keepRef.current && !ocOpen) { const t = setTimeout(() => { if (!keepRef.current) setView("home"); }, 800); return () => clearTimeout(t); } }, [pinned, hoverOpen, holdOpen, keepTick, ocOpen]); // keepRef đọc lúc hẹn giờ nổ: Orb vừa bật (thu do bỏ ghim/chuột rời lúc Live) thì giữ cây trợ lý, không về trang chủ làm Live biến mất
   const mode: Mode = expanded ? "expanded" : arb?.mode === "notice" ? "notice" : "pill";
   // Nội dung thật sự dựng: đang ở đĩa/orb thì rỗng, trừ khi phải giữ trợ lý (ẩn).
-  const cmode: Mode | "orb" = orb.view.disc ? (keepAlive ? "expanded" : "orb") : mode;
+  // Bóng trò chuyện vừa mở: chờ Orb hiện rồi mới dựng cây trợ lý (ẩn) dưới đĩa, để đĩa đang co không lộ một mảng giao diện trợ lý. Cây đã dựng thì giữ nguyên.
+  const treeUp = useRef(false);
+  const cmode: Mode | "orb" = orb.view.disc ? (keepAlive && (!ocOpen || orb.view.orbShown || treeUp.current) ? "expanded" : "orb") : mode;
+  treeUp.current = cmode === "expanded";
   // M7 (11.1): hai bong bóng khi có đúng hai hoạt động, đủ chỗ và người dùng bật ui.bubbles (mặc định TẮT). Chỉ thay viên thuốc; panel/thông báo giữ nguyên.
   const bubbleId = (a?: Activity) => (a ? `${a.moduleId}:${a.key}` : "");
   const prevView = useRef<IslandView>("pill");
@@ -469,6 +518,8 @@ export function App() {
     : tall ? { w: wideWidth(SIZE.wideW, winW), h: even(Math.min(tallMax, Math.max(150, contentH))), r: 32 }
     : { w: SIZE.panelW, h: even(Math.min(MAX_H, Math.max(150, contentH))), r: 32 };
 
+  useHitRetest(cmode, size.w, size.h); // đổi chế độ/cỡ dưới con trỏ đứng yên: xét lại vùng hit
+
   // Cỡ bung cuối cùng: khi giữ cây trợ lý dưới đĩa orb, nội dung vẫn dàn ở cỡ này (không bị dàn lại trong ô 60 px).
   const lastBig = useRef(size);
   if (!orb.view.disc) lastBig.current = size;
@@ -478,11 +529,11 @@ export function App() {
   // Orb: pha/mức mic THẬT của trợ lý (đọc từ giao diện trợ lý đang dựng) ưu tiên hơn số liệu main; mức khẩn lấy mức cao hơn.
   const orbAssistant = act.assistant !== "idle" ? act.assistant : smart.assistant;
   const orbLevel = act.assistant !== "idle" ? act.level : smart.level;
-  const orbAttention = Math.max(smart.attention, attentionOf({ permissionsPending: snap?.permissions.length ?? 0, arbMode: arb?.mode, primaryPriority: arb?.primary?.priority })) as 0 | 1 | 2 | 3 | 4;
+  const orbAttention = Math.max(smart.attention, attentionOf({ permissionsPending: snap?.permissions.length ?? 0, arbMode: arb?.mode, primaryPriority: arb?.primary?.priority }), oc.status === "error" ? 3 : 0) as 0 | 1 | 2 | 3 | 4;
   // Báo main những điều chỉ renderer biết (lõi Island thông minh dùng cho quy tắc "bỏ ghim lúc nói chuyện → orb").
   // Đang mở vì bộ giữ hoạt động = coi như ghim (để quy tắc "bỏ ghim lúc nói chuyện → orb" không thu island giữa lúc đang nói).
   const heldOpen = holdOpen && expanded;
-  const live = act.live || isHeld(holds, "live");
+
   useEffect(() => {
     const t = setTimeout(() => orbReport({ pinned: pinned || heldOpen, expanded: mode === "expanded", assistantLive: live, assistant: act.assistant, orbShown: orb.view.orbShown }), 120);
     return () => clearTimeout(t);
@@ -525,7 +576,7 @@ export function App() {
                     ? <ReminderNotice a={primary} now={now} onOpen={() => openActivity(primary)} />
                     : <GenericNotice a={primary} now={now} onOpen={() => openActivity(primary)} />)}
               {cmode === "expanded" && (
-                <Expanded snap={snap} pinned={hardPinned} view={view} setView={setView} focusSignal={focusSignal} autoListen={autoListen} onHeight={setContentH} onPin={() => pin("pin-toggle")} toast={toast} setToast={setToast} />
+                <Expanded snap={snap} pinned={hardPinned} view={view} setView={setView} focusSignal={focusSignal} autoListen={autoListen} onHeight={setContentH} onPin={togglePin} toast={toast} setToast={setToast} />
               )}
             </div>
         </IslandFrame>
@@ -534,8 +585,10 @@ export function App() {
             shown={orb.view.orbShown} place={orb.view.windowed ? "windowed" : "inline"} inlineTop={0} hitRef={orbHitRef}
             assistant={orbAssistant} level={orbLevel} attention={orbAttention} reducedMotion={reduce}
             onExpand={expandFromOrb} onAnchor={orb.setAnchor} onContextMenu={() => void window.island.invoke("menu:context")}
+            chat={oc.open} side={orb.side} hint={oc.tip}
           />
         )}
+        {oc.open && orb.view.windowed && orb.view.orbMounted && <OrbBubble oc={oc} side={orb.side} />}
         <KeyHints visible={focus.active} />
       </div>
      </MotionConfig>

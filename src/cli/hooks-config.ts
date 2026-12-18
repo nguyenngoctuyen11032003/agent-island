@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+import { chainStatusLine, isOurStatusCommand, rebaseStatusLine, statusLineState, unchainStatusLine, type StatusLine, type StatusLineState } from "../core/statusline-chain";
 
 /** Sự kiện cần theo dõi. Interrupt/PostToolUseFailure/StopFailure/SubagentStart có trong Claude Code >= 2.1.x (xem README). */
 export const EVENTS = [
@@ -25,7 +26,7 @@ export function hookCommand(hookJs: string): string {
   return `node ${quote(hookJs)}`;
 }
 
-const isOurStatus = (s: Settings["statusLine"]) => typeof s?.command === "string" && s.command.toLowerCase().includes(MARK) && s.command.includes("--status");
+const isOurStatus = (s: Settings["statusLine"]) => isOurStatusCommand(s?.command, MARK);
 const isOurs = (h: HookEntry) => typeof h.command === "string" && h.command.toLowerCase().includes(MARK);
 
 export function readSettings(file: string): { data: Settings; raw: string | null } {
@@ -47,7 +48,7 @@ function stamp() {
 }
 
 /** Pure: thêm hook của Agent Island vào settings, giữ nguyên mọi mục khác. Idempotent. */
-export function addHooks(data: Settings, command: string, withPermission: boolean): Settings {
+export function addHooks(data: Settings, command: string, withPermission: boolean, opts: { chainStatus?: boolean } = {}): Settings {
   const out: Settings = { ...data, hooks: { ...(data.hooks ?? {}) } };
   const events = withPermission ? [...EVENTS, PERMISSION_EVENT] : EVENTS;
   // Gỡ mục cũ của mình trước (đổi đường dẫn / bỏ permission) rồi thêm lại.
@@ -61,15 +62,24 @@ export function addHooks(data: Settings, command: string, withPermission: boolea
     groups.push({ matcher: "*", hooks: [entry] });
     hooks[ev] = groups;
   }
-  // Status line (cho giới hạn dùng + % context): chỉ đặt khi bạn chưa có status line riêng. Nó không in gì nên Claude Code trông như cũ.
+  // Status line (cho giới hạn dùng + % context): chỉ đặt khi bạn chưa có status line riêng (nó không in gì nên Claude Code trông như cũ).
+  // Của ta sẵn rồi → giữ phần nối (nếu có) và chỉ cập nhật lệnh. Của bạn → KHÔNG đụng, trừ khi bạn đã xác nhận nối (opts.chainStatus).
   const next: Settings = { ...cleaned, hooks };
-  if (!data.statusLine || isOurStatus(data.statusLine)) next.statusLine = { type: "command", command: `${command} --status` };
+  const base = `${command} --status`;
+  if (!data.statusLine) next.statusLine = { type: "command", command: base };
+  else if (isOurStatus(data.statusLine)) next.statusLine = rebaseStatusLine(data.statusLine as StatusLine, base);
+  else if (opts.chainStatus) { const c = chainStatusLine(data.statusLine as StatusLine, base); if (c) next.statusLine = c; }
   return next;
 }
 
 /** Pure: gỡ đúng các mục của Agent Island. Nhóm/sự kiện rỗng do mình tạo thì xóa; không thì giữ. */
 export function removeHooks(data: Settings): Settings {
-  if (isOurStatus(data.statusLine)) { const { statusLine: _s, ...rest } = data; data = rest; }
+  if (isOurStatus(data.statusLine)) {
+    // Có nối thì khôi phục NGUYÊN status line gốc của bạn; không thì xóa mục do ta đặt.
+    const back = unchainStatusLine(data.statusLine as StatusLine);
+    if (back) data = { ...data, statusLine: back };
+    else { const { statusLine: _s, ...rest } = data; data = rest; }
+  }
   if (!data.hooks) return data;
   const hooks: Record<string, Group[]> = {};
   for (const [ev, groups] of Object.entries(data.hooks)) {
@@ -141,10 +151,62 @@ export function nodeAvailable(): boolean {
   } catch { return false; }
 }
 
-export function install(file: string, hookJs: string, withPermission: boolean, hasNode: () => boolean = nodeAvailable): { backup: string | null; warning?: string } {
+export function install(file: string, hookJs: string, withPermission: boolean, hasNode: () => boolean = nodeAvailable, opts: { chainStatus?: boolean } = {}): { backup: string | null; warning?: string } {
   const { data, raw } = readSettings(file);
-  const backup = write(file, raw, data, addHooks(data, hookCommand(hookJs), withPermission));
+  const backup = write(file, raw, data, addHooks(data, hookCommand(hookJs), withPermission, opts));
   return hasNode() ? { backup } : { backup, warning: NODE_MISSING_WARNING };
+}
+
+/** Trạng thái status line của settings.json (để giao diện biết có số hạn mức Claude hay không và có thể nối được không). */
+export function statusLineInfo(file: string): { state: StatusLineState; exists: boolean } | { error: string } {
+  try {
+    const { data, raw } = readSettings(file);
+    return { state: statusLineState(data.statusLine as StatusLine | undefined, MARK), exists: raw !== null };
+  } catch (e) { return { error: (e as Error).message }; }
+}
+
+export type StatusChainResult =
+  | { ok: true; changed: boolean; backup: string | null; state: StatusLineState }
+  | { ok: false; error: "unsupported" | "too-long" | "bad-json" | "failed"; message: string };
+
+/**
+ * Bật nhận số hạn mức Claude (người dùng đã xác nhận): chưa có status line → đặt của ta; có status line riêng → NỐI (lệnh gốc được giữ
+ * nguyên trong --chain, gỡ là khôi phục); đã là của ta → chỉ cập nhật đường dẫn. Sao lưu settings.json trước khi ghi; ghi nguyên tử.
+ */
+export function enableStatusChain(file: string, hookJs: string): StatusChainResult {
+  try {
+    const { data, raw } = readSettings(file);
+    const base = `${hookCommand(hookJs)} --status`;
+    const st = statusLineState(data.statusLine as StatusLine | undefined, MARK);
+    if (st === "unsupported") return { ok: false, error: "unsupported", message: "statusLine không phải dạng lệnh" };
+    let next: Settings;
+    if (st === "none") next = { ...data, statusLine: { type: "command", command: base } };
+    else if (st === "ours" || st === "chained") next = { ...data, statusLine: rebaseStatusLine(data.statusLine as StatusLine, base) };
+    else {
+      const c = chainStatusLine(data.statusLine as StatusLine, base);
+      if (!c) return { ok: false, error: "too-long", message: "lệnh status line quá dài để nối" };
+      next = { ...data, statusLine: c };
+    }
+    const backup = write(file, raw, data, next);
+    return { ok: true, changed: JSON.stringify(next) !== JSON.stringify(data), backup, state: statusLineState(next.statusLine as StatusLine | undefined, MARK) };
+  } catch (e) {
+    return { ok: false, error: e instanceof SettingsError ? "bad-json" : "failed", message: (e as Error).message };
+  }
+}
+
+/** Tắt nhận số hạn mức: có nối → khôi phục status line gốc; chỉ của ta → xóa statusLine. Hook sự kiện không đổi. */
+export function disableStatusChain(file: string): StatusChainResult {
+  try {
+    const { data, raw } = readSettings(file);
+    if (!isOurStatus(data.statusLine)) return { ok: true, changed: false, backup: null, state: statusLineState(data.statusLine as StatusLine | undefined, MARK) };
+    const back = unchainStatusLine(data.statusLine as StatusLine);
+    const next: Settings = { ...data };
+    if (back) next.statusLine = back; else delete next.statusLine;
+    const backup = write(file, raw, data, next);
+    return { ok: true, changed: true, backup, state: statusLineState(next.statusLine as StatusLine | undefined, MARK) };
+  } catch (e) {
+    return { ok: false, error: e instanceof SettingsError ? "bad-json" : "failed", message: (e as Error).message };
+  }
 }
 
 export function uninstall(file: string): { backup: string | null; changed: boolean } {

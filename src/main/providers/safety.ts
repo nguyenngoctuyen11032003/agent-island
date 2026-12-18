@@ -157,6 +157,8 @@ const AGENT_CODEX_KEYS: Array<[RegExp, (v: string) => boolean]> = [
   [/^approval_policy$/, (v) => v === "never"],
   [/^model_reasoning_effort$/, (v) => /^[a-z]{2,12}$/.test(v)],
   [/^mcp_servers\.agent-island-cu\.(command|args|env_vars)$/, () => true],
+  // Duyệt trước công cụ của RIÊNG máy chủ của app (Codex "never" từ chối mọi MCP nếu không có); chỉ đúng giá trị "approve", guard của app vẫn chặn từng hành động.
+  [/^mcp_servers\.agent-island-cu\.default_tools_approval_mode$/, (v) => v === "approve"],
 ];
 /** Công cụ được cho phép trước (--allowedTools): chỉ MCP điều khiển máy của app, KHÔNG BAO GIỜ Bash/Edit/Write. */
 const CU_ALLOW = /^mcp__agent-island-cu(__[a-z_]+)?$/;

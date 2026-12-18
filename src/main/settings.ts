@@ -5,6 +5,7 @@ import { readJsonSafe, writeAtomic, writeJsonAtomic } from "./safe-fs";
 import { loadFeatures, type FeatureSettings } from "./settings-fragments";
 import { applyHotkeyDefaults, DEFAULT_HOTKEYS } from "../core/hotkey";
 import type { PowerMode } from "../core/power";
+import { migrateAgentsPref, type AgentsPref } from "../core/first-run";
 
 /** Phiên bản lược đồ config.json. Tăng khi đổi cấu trúc cần chuyển đổi; thêm bước vào migrateConfigSchema. */
 export const CONFIG_SCHEMA_VERSION = 1;
@@ -49,6 +50,8 @@ export interface Settings {
   assistantDailyTokens: number;
   /** Đã xem màn hình chào lần đầu chưa. */
   onboarded: boolean;
+  /** Ai quyết định hiện chức năng Agent (module `agents`): xem core/first-run.ts. Cài mới = "unset" (ẩn, tự hiện khi có phiên Claude/Codex thật). */
+  agentsPref: AgentsPref;
   /** Mã giao diện (xem renderer/themes.ts). */
   theme: string;
   /** "cli": dùng `claude` đã đăng nhập sẵn trên máy; "api": dùng API key riêng. */
@@ -75,6 +78,8 @@ export interface Settings {
   hotkeysReset1?: boolean;
   /** Đã áp bộ phím tắt mặc định bản 2 (core/hotkey.ts DEFAULT_HOTKEYS) một lần. */
   hotkeysDefaults2?: boolean;
+  /** Đã chuyển "ẩn khi ứng dụng khác toàn màn hình" về mặc định mới (TẮT) một lần. */
+  fullscreenAvoidOff1?: boolean;
   /** Cho phép nói chen ngang khi trợ lý đang nói (chế độ nói trực tiếp). */
   bargeIn: boolean;
   /** Đọc to câu trả lời (chỉ khi hệ điều hành có giọng đọc đúng ngôn ngữ). */
@@ -130,7 +135,7 @@ export const DEFAULTS: Settings = {
   dndUntil: 0,
   language: "vi",
   accent: "#4aa3ff",
-  modules: { agents: true, media: true, calls: true, system: true, pomodoro: true, notes: true, clipboard: false, assistant: true,
+  modules: { agents: false, media: true, calls: true, system: true, pomodoro: true, notes: true, clipboard: false, assistant: true,
     // Module tính năng mới (src/main/modules/index.ts): mặc định tắt, người dùng tự bật.
     calendar: false, controls: false, peeks: false, notifications: false, lyrics: false, updater: false, codex: false, inbox: true, profile: true, audio: false, game: true, chips: false, study: false, liveactivity: true },
   privacyMode: false,
@@ -145,6 +150,7 @@ export const DEFAULTS: Settings = {
   assistantHotkey: DEFAULT_HOTKEYS.assistantHotkey,
   assistantDailyTokens: 0,
   onboarded: false,
+  agentsPref: "unset",
   theme: "classic",
   assistantProvider: "cli",
   voiceLang: "vi",
@@ -160,6 +166,7 @@ export const DEFAULTS: Settings = {
   // Cài mới đã mang bộ mặc định hiện tại: hai bước chuyển đổi bên dưới không được chạy lại trên config của chính nó.
   hotkeysReset1: true,
   hotkeysDefaults2: true,
+  fullscreenAvoidOff1: true,
   bargeIn: true,
   speak: false,
   assistantWeb: false,
@@ -198,6 +205,23 @@ export function migrateHotkeysReset1<T extends Record<string, unknown>>(j: T): T
     if (typeof v === "string" && OLD_DEFAULT_HOTKEYS.includes(normAccel(v))) o[k] = "";
   }
   o.hotkeysReset1 = true;
+  return j;
+}
+
+/**
+ * Một lần (cờ fullscreenAvoidOff1): "ẩn khi ứng dụng khác toàn màn hình" từng MẶC ĐỊNH BẬT, nên island biến mất khi xem YouTube/video toàn màn hình.
+ * Mặc định mới là TẮT. Config cũ ghi giá trị `true` không phân biệt được "mặc định chưa từng chỉnh" với "tự bật": coi là mặc định → chuyển sang tắt.
+ * Người dùng tự bật lại sau đó (cờ đã đặt) được giữ nguyên. Trả về cùng đối tượng (đã sửa).
+ */
+export function migrateFullscreenAvoidOff1<T extends Record<string, unknown>>(j: T): T {
+  const o = j as Record<string, unknown>;
+  if (o.fullscreenAvoidOff1) return j;
+  const f = o.features;
+  const peeks = f && typeof f === "object" && !Array.isArray(f) ? (f as Record<string, unknown>).peeks : undefined;
+  if (peeks && typeof peeks === "object" && !Array.isArray(peeks) && (peeks as Record<string, unknown>).avoidFullscreen === true) {
+    (peeks as Record<string, unknown>).avoidFullscreen = false;
+  }
+  o.fullscreenAvoidOff1 = true;
   return j;
 }
 
@@ -246,8 +270,11 @@ export function loadSettings(): Settings {
   try {
     const j = sanitizeLoaded(r.value) as Record<string, unknown> & { modules?: Record<string, boolean>; features?: unknown };
     migrateConfigSchema(j);
+    // Người dùng cũ (đã có cấu hình): giữ nguyên nút Agent như hiện tại; cài mới (không có tệp) mới mặc định ẩn.
+    migrateAgentsPref(j);
     // Một lần: bỏ các phím tắt mặc định cũ (không đụng phím người dùng tự đặt).
     migrateHotkeysReset1(j);
+    migrateFullscreenAvoidOff1(j);
     // Cấu hình cũ chưa có languageAuto: người dùng đã có ngôn ngữ tường minh -> giữ nguyên, không ép theo Windows.
     if (typeof j.languageAuto !== "boolean") j.languageAuto = false;
     // Một lần: điền bộ mặc định mới nếu người dùng chưa từng tự đặt phím nào (không ghi đè lựa chọn của họ).

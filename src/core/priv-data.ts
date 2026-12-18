@@ -86,6 +86,7 @@ export const DATA_RULES: readonly DataRule[] = [
   R("phone-log", /^phone-log\.ndjson$/, "logs", { export: "ndjson" }),
   // ── Bộ nhớ đệm / kỹ thuật: có trong kiểm kê và bị xóa, không xuất ──
   R("calendar-cache", /^calendar-cache\.json$/, "calendar", { export: "none", skip: "cache" }),
+  R("usage-last", /^usage-last\.json$/, "other", { export: "none", skip: "cache" }), // số % hạn mức Claude lần cuối (chỉ số), để còn hiện sau khi mở lại app
   R("lyrics-cache", /^lyrics$/, "other", { export: "none", skip: "cache" }),
   R("voice-models", /^voice$/, "other", { export: "none", skip: "cache" }),
   R("tts-models", /^tts$/, "other", { export: "none", skip: "cache" }),

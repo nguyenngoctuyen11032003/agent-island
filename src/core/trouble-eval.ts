@@ -1,4 +1,5 @@
 import { sameAccelerator } from "./hotkey";
+import { isMediaApp } from "./profile-detect";
 import { makeResult, type CheckResult, type Finding, type TroubleId } from "./trouble-model";
 
 /**
@@ -205,7 +206,7 @@ export function evalHotkeys(f: HotkeysFacts): Finding[] {
 // ---------------------------------------------------------------- Game chặn island
 
 export interface FullscreenFacts {
-  /** "Nhường chỗ khi toàn màn hình" bật (Cài đặt › Peeks). */
+  /** "Nhường chỗ khi toàn màn hình" bật (Cài đặt › Island thông minh, mặc định TẮT). */
   avoid: boolean;
   /** Island đang nhường chỗ ngay lúc này. */
   yielding: boolean;
@@ -214,6 +215,8 @@ export interface FullscreenFacts {
   /** SHQueryUserNotificationState (3 = game Direct3D độc quyền, 4 = trình chiếu). 0 = không đọc được. */
   qns: number;
   exceptions: string[];
+  /** "Cả trình duyệt/trình phát video" (mặc định tắt): bật thì video toàn màn hình cũng làm island ẩn. */
+  includeMedia?: boolean;
   /** Island thông minh đang giữ island ở chế độ nào. */
   smartMode: "normal" | "orb" | "hidden";
   /** Tiến trình dò chạy được (false = PowerShell bị chặn…). */
@@ -231,16 +234,17 @@ export function evalFullscreen(f: FullscreenFacts): Finding[] {
   const covering = !!f.fg && f.fg.covers && !f.fg.zoomed && !f.fg.ignored;
   const shown = exclusive || covering;
   const p = { exe: exe || "?" };
-  if (f.yielding) out.push({ code: "yielding", level: "info", params: p, fix: ["goto-peeks"] });
+  if (f.yielding) out.push({ code: "yielding", level: "info", params: p, fix: ["goto-smart"] });
   else if (shown) {
-    if (excepted) out.push({ code: "excepted", level: "info", params: p, fix: ["goto-peeks"] });
-    else if (!f.avoid) out.push({ code: exclusive ? "exclusiveAvoidOff" : "avoidOff", level: "warn", params: p, fix: ["goto-peeks"] });
-    else out.push({ code: exclusive ? "exclusiveNotYielding" : "fullscreenNotYielding", level: "warn", params: p, fix: ["goto-peeks"] });
+    if (f.avoid && !f.includeMedia && !excepted && !exclusive && isMediaApp(exe)) out.push({ code: "mediaExempt", level: "info", params: p, fix: ["goto-smart"] });
+    else if (excepted) out.push({ code: "excepted", level: "info", params: p, fix: ["goto-smart"] });
+    else if (!f.avoid) out.push({ code: exclusive ? "exclusiveAvoidOff" : "avoidOff", level: exclusive ? "warn" : "info", params: p, fix: ["goto-smart"] });
+    else out.push({ code: exclusive ? "exclusiveNotYielding" : "fullscreenNotYielding", level: "warn", params: p, fix: ["goto-smart"] });
   } else if (f.selfFg) out.push({ code: "selfForeground", level: "info" });
   else out.push({ code: "noFullscreenNow", level: "ok", params: p });
   if (f.smartMode === "orb") out.push({ code: "orbMode", level: "info" });
   else if (f.smartMode === "hidden") out.push({ code: "smartHidden", level: "info" });
-  if (!f.avoid && !shown) out.push({ code: "avoidDisabled", level: "info", fix: ["goto-peeks"] });
+  if (!f.avoid && !shown) out.push({ code: "avoidDisabled", level: "info", fix: ["goto-smart"] });
   return out;
 }
 

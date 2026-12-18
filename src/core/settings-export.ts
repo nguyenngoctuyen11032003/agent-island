@@ -141,10 +141,10 @@ export const TOP_EXPORT: Readonly<Record<string, Check>> = {
  */
 export const TOP_FORBIDDEN: readonly string[] = [
   "port", "approveFromIsland", "notesDir", "hiddenProjects", "projectNames", "voiceMic", "dndUntil", "systemAlertSnoozeUntil",
-  "onboarded", "hotkeysReset1", "hotkeysDefaults2", "schemaVersion", "features", "modules",
+  "onboarded", "hotkeysReset1", "hotkeysDefaults2", "fullscreenAvoidOff1", "schemaVersion", "features", "modules",
 ];
 /** Khóa cấp gốc không bao giờ bị đặt lại (đường dẫn, dữ liệu người dùng, cờ trạng thái máy). */
-export const PROTECTED_TOP: readonly string[] = ["port", "notesDir", "hiddenProjects", "projectNames", "dndUntil", "systemAlertSnoozeUntil", "onboarded", "hotkeysReset1", "hotkeysDefaults2", "schemaVersion", "features", "modules"];
+export const PROTECTED_TOP: readonly string[] = ["port", "notesDir", "hiddenProjects", "projectNames", "dndUntil", "systemAlertSnoozeUntil", "onboarded", "hotkeysReset1", "hotkeysDefaults2", "fullscreenAvoidOff1", "schemaVersion", "features", "modules"];
 
 // ---------------------------------------------------------------- Trường trong `features.<ns>`
 
@@ -160,6 +160,7 @@ export const FEATURE_EXPORT: Readonly<Record<string, readonly string[]>> = {
     "workHours.days", "workHours.startMin", "workHours.endMin"],
   codex: ["readUsage", "quietMin", "permissions"],
   controls: ["mirrorFlip", "wifiScan", "appVolumes"],
+  orbchat: ["enabled", "hotkey", "listen"],
   smart: ["enabled", "hideOnCapture", "captureKeys", "captureAction", "orbOnGame", "orbOnAssistantUnpinned"],
   peeks: ["power", "audio", "locks", "volume", "showMs", "avoidFullscreen", "fullscreenExceptions"],
   notifications: ["showBody", "vipBreakDnd", "missedSummary", "remindersBreakDnd"],
@@ -430,7 +431,7 @@ const SECTIONS: readonly SectionDef[] = [
   { id: "assistant", group: "agent", keywords: ["trợ lý", "assistant", "giọng nói", "voice", "mic", "model", "mô hình", "token", "đọc to", "speak"],
     top: ["assistantProvider", "assistantModel", "assistantDailyTokens", "assistantWithAgents", "assistantWeb", "bargeIn", "speak", "voiceLang", "voiceQuality", "voiceEngine", "voiceNoise", "voiceGpu"],
     modules: ["assistant"], features: { assistant: "*" } },
-  { id: "hotkeys", group: "hotkeys", keywords: ["phím tắt", "hotkey", "shortcut", "bàn phím", "keyboard"], top: ["hotkey", "assistantHotkey", "liveHotkey", "voiceHotkey", "launcherHotkey"], features: { ui: ["focusHotkey"] } },
+  { id: "hotkeys", group: "hotkeys", keywords: ["phím tắt", "hotkey", "shortcut", "bàn phím", "keyboard"], top: ["hotkey", "assistantHotkey", "liveHotkey", "voiceHotkey", "launcherHotkey"], features: { ui: ["focusHotkey"], orbchat: ["enabled", "hotkey", "listen"] } },
   { id: "privacy", group: "privacy", keywords: ["riêng tư", "privacy", "ghi hình", "capture", "chia sẻ màn hình", "screen share", "lưu", "store", "dữ liệu", "data"], top: ["privacyMode", "hideFromCapture", "storePrompt"] },
   { id: "modules", group: "advanced", advanced: true, keywords: ["module", "tính năng", "feature", "bật", "tắt", "toggle"], modules: ["*"] },
   { id: "advanced", group: "advanced", advanced: true, keywords: ["nâng cao", "advanced", "cpu", "ram", "ngưỡng", "threshold", "pin", "battery", "power", "double ctrl", "cập nhật", "update"],
