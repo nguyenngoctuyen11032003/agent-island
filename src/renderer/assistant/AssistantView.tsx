@@ -21,7 +21,7 @@ import { permDefaults } from "../permq/defaults";
 import { useNow } from "../useSnapshot";
 import { useT, type Lang } from "../i18n";
 import { AppLogo, Icon } from "../icons";
-import { isWide, onLiveRequest, onWide, pinIsland, setWide } from "../liveBus";
+import { isWide, onEndLiveRequest, onLiveRequest, onOrbText, onWide, pinIsland, setWide } from "../liveBus";
 import { Speaker } from "../speaker";
 import { flushTrace, initTrace, traceBegin, traceBind, traceMark } from "./voice-trace";
 import { useBargeIn } from "../useBargeIn";
@@ -44,6 +44,8 @@ import { MessageItem, type MessageHandlers } from "./MessageItem";
 import { ModelPicker } from "./ModelPicker";
 import { findModel, providerState, shortName, usable, type ModelChoice } from "./models";
 import { nearBottom } from "./scroll";
+import { parseOrbChatSettings, withHotkey } from "../../core/orb-chat";
+import { orbChatLabels } from "../orb/useOrbChat";
 import * as io from "./transport";
 import { WorkView } from "./WorkView";
 import { useWork } from "./work-hooks";
@@ -197,10 +199,11 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
       const l = checked ?? [];
       setList(l); setListStatus(checked === null ? "error" : "ready");
       const s = await io.status();
+      if (freshRef.current) return; // bóng trò chuyện đã mở phiên MỚI: không nạp lại hội thoại gần nhất (không kéo ngữ cảnh cũ)
       const id = s.busy && s.convId ? s.convId : !live$.current.convId && l[0] && Date.now() - l[0].updatedAt < 6 * 3600_000 ? l[0].id : null;
       if (!id || !alive) return;
       const c = await io.get(id);
-      if (c && alive && (s.busy || !live$.current.convId)) dispatch({ type: "load", conv: c, busy: s.busy && s.convId === c.id });
+      if (c && alive && !freshRef.current && (s.busy || !live$.current.convId)) dispatch({ type: "load", conv: c, busy: s.busy && s.convId === c.id });
     })();
     void window.island.invoke<VoiceStatus>("voice:status").then((v) => alive && setVoice(v), () => undefined);
     const offVoice = window.island.onVoice((ev) => { if (ev?.type === "voice") setVoice((v) => ({ ...(v ?? { ready: false, installing: false }), ...ev.status })); else if (ev?.type === "tts") setTts(ev.status); });
@@ -211,7 +214,12 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
   }, [push, scheduleRefresh]);
   useEffect(() => { if (snap.settings.assistantProvider === "cli" && prov.providers === null) void window.island.invoke<{ found: boolean }>("assistant:cli-status").then(setCli, () => undefined); }, [snap.settings.assistantProvider, prov.providers]);
   useEffect(() => { if (focusSignal && !live$.current.live) setTimeout(() => composerRef.current?.focus(true), 120); }, [focusSignal]);
-  useEffect(() => onLiveRequest(() => { setDrawer(false); setLive(true); }), []);
+  // Bóng trò chuyện với AI (phím tắt): phiên MỚI (`fresh`), có/không bật mic (`live`), dừng Live theo đường chuẩn, và ô nhập gọn gửi chữ vào đúng cuộc hội thoại này.
+  const freshRef = useRef(false);
+  const resetChatRef = useRef<() => void>(() => undefined);
+  const sendRef = useRef<(q: string, mode: "text" | "voice") => void>(() => undefined);
+  useEffect(() => onLiveRequest((r) => { setDrawer(false); if (r.fresh) { freshRef.current = true; resetChatRef.current(); } if (r.live !== false) setLive(true); }), []);
+  useEffect(() => onOrbText((q) => sendRef.current(q, "text")), []);
 
   // Hội thoại mới vừa có id: nhớ model đã chọn cho nó.
   const prevConv = useRef(st.convId);
@@ -239,6 +247,7 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
     for (const c of chunks) { sp.say(c); setSpeaking(true); sp.whenIdle(() => setSpeaking(false)); }
   }, []);
   const hush = useCallback(() => { speaker.current.cancel(); setSpeaking(false); }, []);
+  useEffect(() => onEndLiveRequest(() => { setLive(false); hush(); }), [hush]);
   const speech = useRef<{ id: string | null; len: number; chunker: SentenceChunker }>({ id: null, len: 0, chunker: new SentenceChunker(24, 120, FIRST_CHUNK_MIN) });
   useEffect(() => {
     const sp = speech.current;
@@ -347,6 +356,7 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
     void doSend(q, mode, opts);
   }, [online, resolve, doSend, setToast, t]);
 
+  sendRef.current = send;
   const regenerate = useCallback(async (opts: ChatSendOptions, fallbackResend: boolean) => {
     const convId = live$.current.convId;
     const q = lastUser(live$.current.msgs)?.content;
@@ -617,9 +627,14 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
     if (c.model && c.provider && !prefs.conv[c.id]) updatePrefs((p) => ({ ...p, conv: { ...p.conv, [c.id]: { provider: c.provider!, id: c.model! } } }));
     setDrawer(false);
   };
-  const newChat = () => {
+  /** Cuộc hội thoại mới trống (không gửi gì: bản ghi chỉ có khi có tin đầu tiên; phiên cũ vẫn ở danh sách). */
+  const resetChat = () => {
     if (live$.current.busy) void io.stop();
     hush(); dispatch({ type: "reset" }); setDraft(prefs.model); setDrawer(false); setText(""); setEditing(false); setConfirm(null);
+  };
+  resetChatRef.current = resetChat;
+  const newChat = () => {
+    resetChat();
     setTimeout(() => composerRef.current?.focus(true), 60);
   };
   const del = async (id: string) => {
@@ -672,6 +687,8 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
   const legacyBanner = prov.providers === null
     ? snap.settings.assistantProvider === "cli" && cli && !cli.found ? t("assistant.noCli") : snap.settings.assistantProvider === "api" && !snap.settings.hasApiKey ? t("assistant.noKey") : null
     : null;
+  const orbChatCfg = parseOrbChatSettings(snap.settings.features?.orbchat);
+  const orbChatHint = orbChatCfg.enabled && orbChatCfg.hotkey ? withHotkey(orbChatLabels(lang).tipKey, orbChatCfg.hotkey) : undefined;
   const srStatus = st.status === "waiting" ? t("assistant.thinkingNow") : st.status === "stopping" ? t("assistant.stopping") : "";
   const sugg = [t("assistant.sugg1"), t("assistant.sugg2"), t("assistant.sugg3"), t("assistant.sugg4")];
 
@@ -744,7 +761,7 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
           )}
           <Outgoing convId={st.convId} text={text} ctx={prefs.ctx} onCtx={(c) => updatePrefs((p) => ({ ...p, ctx: c }))} inboxPick={inboxPick} onInboxPick={setInboxPick} disabled={busy || !online} />
           <Composer ref={composerRef} text={text} setText={(s) => { setText(s); if (confirm) setConfirm(null); }} onSubmit={submit} onStop={stop} busy={busy} stopping={st.status === "stopping"}
-            dictating={dictating} preparing={dictPrep} micState={winDict.active ? "listening" : mic.state} micLevel={winDict.active ? 0 : mic.level} onDictate={toggleDictate} onLive={() => setLive(true)} grab={grab} maxH={140} />
+            dictating={dictating} preparing={dictPrep} micState={winDict.active ? "listening" : mic.state} micLevel={winDict.active ? 0 : mic.level} onDictate={toggleDictate} onLive={() => setLive(true)} grab={grab} maxH={140} liveHint={orbChatHint} />
         </div>
       )}
 

@@ -13,6 +13,10 @@ export interface OrbViewProps extends OrbProps {
   /** Chiều cao của đỉnh cửa sổ tới tâm orb khi `inline` (px). */
   inlineTop?: number;
   buttonProps?: ButtonHTMLAttributes<HTMLButtonElement>;
+  /** Bóng trò chuyện: cửa sổ rộng, Orb nằm ở phía đối diện `side` (phía có bong bóng phụ đề). */
+  side?: "left" | "right";
+  /** Tooltip thay cho gợi ý mặc định (ví dụ có kèm phím tắt). */
+  hint?: string;
 }
 
 /** Số liệu mức mic được làm tròn để chế độ giảm chuyển động không vẽ lại ở mỗi mẫu. */
@@ -23,9 +27,9 @@ const quant = (v: number) => Math.round(Math.min(1, Math.max(0, Number.isFinite(
  * Màu lấy từ token của island (`--accent`, `--accent2`, `--bg`, cảnh báo/nguy hiểm cho mức khẩn). Chỉ animate transform/opacity:
  * mọi chuyển động do MỘT bộ hẹn giờ JS ghi (8 khung/giây khi nghỉ, 15–24 khi có thông báo/nghĩ/nghe/nói), tự dừng khi ẩn/giảm chuyển động; tĩnh thì không tốn CPU.
  */
-export const Orb = forwardRef<HTMLButtonElement, OrbViewProps>(function Orb({ shown, dragging, place = "windowed", inlineTop, buttonProps, ...props }, ref) {
+export const Orb = forwardRef<HTMLButtonElement, OrbViewProps>(function Orb({ shown, dragging, place = "windowed", inlineTop, buttonProps, side, hint, ...props }, ref) {
   const labels = useOrbLabels();
-  const params = useMemo(() => orbParams({ ...props, level: props.reducedMotion ? quant(props.level) : 0 }), [props.mode, props.assistant, props.attention, props.reducedMotion, props.reducedMotion ? quant(props.level) : 0]); // eslint-disable-line react-hooks/exhaustive-deps
+  const params = useMemo(() => orbParams({ ...props, level: props.reducedMotion ? quant(props.level) : 0 }), [props.mode, props.assistant, props.attention, props.reducedMotion, props.chat, props.reducedMotion ? quant(props.level) : 0]); // eslint-disable-line react-hooks/exhaustive-deps
   const breath = useRef<HTMLSpanElement>(null), pulse = useRef<HTMLSpanElement>(null), halo = useRef<HTMLSpanElement>(null);
   const waveA = useRef<HTMLSpanElement>(null), waveB = useRef<HTMLSpanElement>(null);
   const lvl = useRef<HTMLSpanElement>(null);
@@ -36,11 +40,11 @@ export const Orb = forwardRef<HTMLButtonElement, OrbViewProps>(function Orb({ sh
   const vars = paramVars(params) as CSSProperties;
   if (place === "inline" && inlineTop !== undefined) (vars as Record<string, string>)["--sorb-top"] = `${inlineTop}px`;
   return (
-    <div className="sorb-root" data-shown={shown ? "true" : "false"} data-place={place} data-anim={params.animated ? "on" : "off"} data-motion={params.motion} data-tone={params.tone} data-att={params.attention} data-drag={dragging ? "true" : "false"} style={vars}>
+    <div className="sorb-root" data-shown={shown ? "true" : "false"} data-place={place} data-anim={params.animated ? "on" : "off"} data-motion={params.motion} data-tone={params.tone} data-att={params.attention} data-drag={dragging ? "true" : "false"} data-chat={props.chat && place === "windowed" ? "true" : undefined} data-side={props.chat && place === "windowed" ? side ?? "right" : undefined} style={vars}>
       <span className="sorb-halo" ref={halo} aria-hidden="true" />
       <span className="sorb-wave sorb-wave-a" ref={waveA} aria-hidden="true" />
       <span className="sorb-wave sorb-wave-b" ref={waveB} aria-hidden="true" />
-      <button type="button" className="sorb" ref={ref} aria-label={orbAriaLabel(labels, props)} title={labels.hint} tabIndex={shown ? 0 : -1} {...buttonProps}>
+      <button type="button" className="sorb" ref={ref} aria-label={orbAriaLabel(labels, props)} title={hint ?? labels.hint} tabIndex={shown ? 0 : -1} {...buttonProps}>
         <span className="sorb-breath" ref={breath} aria-hidden="true">
           <span className="sorb-pulse" ref={pulse}>
             <span className="sorb-lvl" ref={lvl}>
@@ -121,5 +125,5 @@ function useOrbLoop(params: OrbParams, level: number, active: boolean, r: Refs) 
     document.addEventListener("visibilitychange", onVis);
     if (!document.hidden) step();
     return () => { dead = true; if (timer !== undefined) clearTimeout(timer); document.removeEventListener("visibilitychange", onVis); reset(); };
-  }, [on, params.motion, params.fps, params.waveAmp, params.levelGain, params.core, params.breathMs, params.breathAmp, params.swirlMs, params.rippleMs, params.pulseMs, params.pulseAmp, params.glow]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [on, params.motion, params.fps, params.waveAmp, params.levelGain, params.core, params.breathMs, params.breathAmp, params.swirlMs, params.rippleMs, params.pulseMs, params.pulseAmp, params.glow, params.levelWaves]); // eslint-disable-line react-hooks/exhaustive-deps
 }

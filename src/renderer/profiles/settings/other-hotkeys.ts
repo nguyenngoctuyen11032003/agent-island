@@ -22,5 +22,6 @@ export function profileOtherHotkeys(settings: Record<string, unknown>, vi: boole
   const out = HOTKEY_KEYS.map((k) => ({ label: LABELS[k][vi ? 0 : 1], v: str(settings[k]) }));
   out.push({ label: vi ? "Tập trung vào island" : "Focus the island", v: str(feat("input").focusHotkey) });
   out.push({ label: vi ? "Ghi chú nhanh" : "Quick note", v: str(feat("notes").quickHotkey) });
+  out.push({ label: vi ? "Trò chuyện với AI (bóng)" : "Chat with AI (orb)", v: feat("orbchat").enabled === false ? "" : str(feat("orbchat").hotkey) });
   return out.filter((o) => o.v);
 }

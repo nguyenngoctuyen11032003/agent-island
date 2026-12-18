@@ -1,0 +1,128 @@
+/*
+ * Bong bóng cạnh Orb (bóng trò chuyện với AI). Lớp có tiền tố `ocb-`. Màu CHỈ từ token (--ai-*, --accent/--accent2 của chủ đề).
+ * Cửa sổ orb ở chế độ chat rộng hơn ORB_WINDOW: Orb đứng ở một đầu (data-side của .sorb-root = phía CÓ bong bóng), bong bóng chiếm phần còn lại.
+ * Chỉ chuyển tiếp opacity/transform (không @keyframes, không vòng lặp): ẩn thì không tốn CPU. Giảm chuyển động: chỉ opacity, ngắn hơn.
+ */
+.sorb-root[data-chat="true"][data-side="right"] { inset: 0 auto 0 0; width: var(--sorb-win); }
+.sorb-root[data-chat="true"][data-side="left"] { inset: 0 0 0 auto; width: var(--sorb-win); }
+
+.ocb {
+  --ocb-win: 104px;
+  --ocb-a: var(--accent, var(--ai-accent));
+  --ocb-b: var(--accent2, var(--ai-accent-2));
+  --ocb-tone: var(--ocb-a);
+  --ocb-fade: 200ms;
+  --ocb-shift: 8px;
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateX(calc(var(--ocb-shift) * var(--ocb-dir, 1))) scale(0.97);
+  transition: opacity var(--ocb-fade) var(--ai-ease-out), transform var(--ocb-fade) var(--ai-ease-out), visibility 0s linear var(--ocb-fade);
+  contain: layout style;
+}
+.ocb[data-side="right"] { left: var(--ocb-win); right: var(--ai-sp-2); --ocb-dir: -1; transform-origin: left center; }
+.ocb[data-side="left"] { right: var(--ocb-win); left: var(--ai-sp-2); --ocb-dir: 1; transform-origin: right center; justify-content: flex-end; }
+.ocb[data-shown="true"] { opacity: 1; visibility: visible; transform: none; transition-delay: 0s, 0s, 0s; }
+.ocb[data-status="error"], .ocb[data-who="error"] { --ocb-tone: var(--ai-danger); }
+.ocb[data-status="speaking"] { --ocb-tone: var(--ocb-b); }
+
+.ocb-card {
+  position: relative;
+  box-sizing: border-box;
+  max-width: 100%;
+  min-width: 0;
+  max-height: calc(var(--ocb-win) - var(--ai-sp-2));
+  overflow: hidden;
+  padding: var(--ai-sp-2) var(--ai-sp-3);
+  border-radius: var(--ai-r-lg);
+  border: var(--ai-stroke) solid color-mix(in srgb, var(--ocb-tone) 42%, var(--ai-line-strong));
+  background: linear-gradient(135deg, color-mix(in srgb, var(--ocb-a) 24%, var(--ai-surface-1)) 0%, color-mix(in srgb, var(--ocb-b) 18%, var(--ai-surface-1)) 100%);
+  box-shadow: var(--ai-shadow-2);
+  color: var(--ai-fg);
+  font-family: var(--ai-font);
+  pointer-events: none;
+}
+/* Cái đuôi nhỏ hướng về Orb. */
+.ocb-card::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  width: var(--ai-sp-2);
+  height: var(--ai-sp-2);
+  margin-top: calc(var(--ai-sp-2) / -2);
+  background: color-mix(in srgb, var(--ocb-a) 24%, var(--ai-surface-1));
+  border: var(--ai-stroke) solid color-mix(in srgb, var(--ocb-tone) 42%, var(--ai-line-strong));
+  transform: rotate(45deg);
+}
+.ocb[data-side="right"] .ocb-card::before { left: calc(var(--ai-sp-1) / -2 - var(--ai-sp-1)); border-right: 0; border-top: 0; }
+.ocb[data-side="left"] .ocb-card::before { right: calc(var(--ai-sp-1) / -2 - var(--ai-sp-1)); border-left: 0; border-bottom: 0; }
+
+.ocb-head { display: flex; align-items: center; gap: var(--ai-sp-2); min-width: 0; }
+.ocb-dot {
+  flex: none;
+  width: var(--ai-sp-2);
+  height: var(--ai-sp-2);
+  border-radius: 50%;
+  background: var(--ocb-tone);
+  box-shadow: 0 0 0 var(--ai-sp-1) color-mix(in srgb, var(--ocb-tone) 26%, transparent);
+}
+.ocb-state { font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); font-weight: var(--ai-fw-semibold); color: var(--ai-fg-soft); letter-spacing: 0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ocb-text {
+  margin: var(--ai-sp-1) 0 0;
+  font-size: calc(var(--ai-fs-body) * var(--ai-text-scale));
+  line-height: var(--ai-lh-body);
+  color: var(--ai-fg);
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.ocb-who { margin-right: var(--ai-sp-1); font-weight: var(--ai-fw-semibold); color: var(--ai-fg-soft); }
+.ocb-who::after { content: ":"; }
+.ocb[data-who="error"] .ocb-text, .ocb[data-who="note"] .ocb-text { color: var(--ai-fg-soft); }
+
+.ocb-form { display: flex; align-items: center; gap: var(--ai-sp-1); margin-top: var(--ai-sp-2); pointer-events: auto; }
+.ocb-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  box-sizing: border-box;
+  height: var(--ai-hit-sm);
+  padding: 0 var(--ai-sp-3);
+  border-radius: var(--ai-r-pill);
+  border: var(--ai-stroke) solid var(--ai-field-line);
+  background: var(--ai-surface-sunken);
+  color: var(--ai-fg);
+  font: inherit;
+  font-size: calc(var(--ai-fs-body) * var(--ai-text-scale));
+}
+.ocb-input::placeholder { color: var(--ai-fg-muted); }
+.ocb-input:focus-visible { outline: var(--ai-focus-width) solid var(--ai-focus); outline-offset: 0; }
+.ocb-send {
+  flex: none;
+  width: var(--ai-hit-sm);
+  height: var(--ai-hit-sm);
+  border-radius: 50%;
+  border: 0;
+  background: var(--ai-accent);
+  color: var(--ai-fg-on-accent);
+  font: inherit;
+  font-weight: var(--ai-fw-semibold);
+  cursor: pointer;
+}
+.ocb-send:disabled { background: var(--ai-surface-3); color: var(--ai-fg-muted); cursor: default; }
+.ocb-send:focus-visible { outline: var(--ai-focus-width) solid var(--ai-focus); outline-offset: var(--ai-focus-offset); }
+
+@media (prefers-reduced-motion: reduce) {
+  .ocb { --ocb-fade: 120ms; --ocb-shift: 0px; transform: none; transition: opacity var(--ocb-fade) linear, visibility 0s linear var(--ocb-fade); }
+}
+html[data-motion="reduced"] .ocb, .stage.rm .ocb { --ocb-fade: 120ms; --ocb-shift: 0px; transform: none; transition: opacity var(--ocb-fade) linear, visibility 0s linear var(--ocb-fade); }
+@media (forced-colors: active) {
+  .ocb-card { background: Canvas; border: 2px solid CanvasText; color: CanvasText; }
+  .ocb-dot { background: CanvasText; box-shadow: none; }
+}

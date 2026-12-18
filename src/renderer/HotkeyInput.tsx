@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { captureAccelerator, isModifierKey, prettyAccelerator, sameAccelerator } from "../core/hotkey";
+import { HOTKEY_WARNING_TEXT, hotkeyWarning } from "../core/hotkey-reserved";
 import { Icon } from "./icons";
 import { useRowTitle } from "./settings-ui";
 import { isRealKey } from "./i18n/ime";
@@ -7,7 +8,8 @@ import { isRealKey } from "./i18n/ime";
 const isMac = navigator.platform.toLowerCase().includes("mac");
 
 /** Ô ghi phím tắt: bấm vào, nhấn tổ hợp muốn dùng là xong. Backspace/Delete hoặc nút ✕ để xóa; Esc để hủy. */
-export function HotkeyInput({ v, onChange, vi, failed, others }: { v: string; onChange(v: string): void; vi: boolean; failed?: string[]; others: Array<{ label: string; v: string }> }) {
+/** `def`: phím mặc định — có thì hiện nút "Đặt lại" khi khác mặc định. Cảnh báo (không chặn) khi trùng phím của Windows / thao tác quen thuộc. */
+export function HotkeyInput({ v, onChange, vi, failed, others, def }: { v: string; onChange(v: string): void; vi: boolean; failed?: string[]; others: Array<{ label: string; v: string }>; def?: string }) {
   const [rec, setRec] = useState(false);
   const [held, setHeld] = useState("");
   const [err, setErr] = useState("");
@@ -20,6 +22,8 @@ export function HotkeyInput({ v, onChange, vi, failed, others }: { v: string; on
     return () => { void window.island.invoke("hotkeys:resume"); };
   }, [rec]);
   const clash = !rec && v && failed?.some((f) => sameAccelerator(f, v));
+  const warn = !rec && v ? hotkeyWarning(v) : null;
+  const canReset = def !== undefined && !rec && !sameAccelerator(v, def) && !(v === "" && def === "");
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (!rec) { if (isRealKey(e) || e.key === " ") { e.preventDefault(); setRec(true); } return; }
@@ -49,6 +53,8 @@ export function HotkeyInput({ v, onChange, vi, failed, others }: { v: string; on
             : <span className="hk-off">{vi ? "Chưa đặt — bấm để ghi" : "Not set — click to record"}</span>}
         {v && !rec && <button type="button" className="hk-x" title={vi ? "Xóa phím tắt" : "Clear shortcut"} aria-label={`${vi ? "Xóa phím tắt" : "Clear shortcut"}${rowTitle ? `: ${rowTitle}` : ""}`} onMouseDown={(e) => e.preventDefault()} onKeyDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); onChange(""); }}><Icon name="x" size={12} /></button>}
       </div>
+      {def !== undefined && canReset && <button type="button" className="hk-reset" onClick={() => onChange(def)} aria-label={`${vi ? "Đặt lại phím mặc định" : "Reset to default"}${rowTitle ? `: ${rowTitle}` : ""}`}>{vi ? "Đặt lại mặc định" : "Reset to default"}{def ? ` (${prettyAccelerator(def, isMac)})` : ""}</button>}
+      {warn && !err && !clash && <div className="hk-warn" role="status">{HOTKEY_WARNING_TEXT[warn][vi ? "vi" : "en"]}</div>}
       {(err || clash) && <div className="hk-err" role="alert">{err || (vi ? "Không đăng ký được: phím này đang bị ứng dụng khác dùng. Hãy chọn tổ hợp khác." : "Could not register: another app uses this. Pick another combo.")}</div>}
     </div>
   );

@@ -67,8 +67,10 @@ Trên Windows, Codex chạy hook qua PowerShell. Hook ghi vào `hooks.json` có 
   | Nói để ra lệnh (mic chỉ mở khi bấm) | Ctrl+Alt+W |
   | Tìm nhanh (launcher) | Ctrl+Alt+Space |
   | Nói chuyện trực tiếp với AI (mic mở liên tục) | Để trống, để không vô tình bật mic; gợi ý Ctrl+Alt+Shift+L |
+  | Trò chuyện với AI (bóng) | Ctrl+Alt+Shift+O (bật/tắt và đổi phím ở Cài đặt › Phím tắt) |
   | Nhấn Ctrl hai lần để bung / thu | Tắt; chỉ Windows, cần một tiến trình nền (khoảng 70 MB) |
 
+  - **Trò chuyện với AI (bóng):** nhấn phím từ bất kỳ ứng dụng nào → island KHÔNG bung mà hiện một quả cầu (Orb) nhỏ kèm bong bóng phụ đề, mở với **cuộc hội thoại MỚI trống** (không kéo ngữ cảnh cũ; hội thoại cũ vẫn ở danh sách). Có giọng nói thì nghe ngay (trạng thái đang nghe / nghĩ / nói / lỗi hiện rõ, chữ tự mờ dần); không có giọng thì hiện ô nhập gọn (gõ, Enter gửi, Esc đóng). Nhấn phím lần nữa để thu bóng (phiên được lưu); nhấn khi đang Live ở phiên khác thì sang phiên mới, phiên cũ vẫn được lưu. Bấm vào quả cầu để bung khung chat đầy đủ mà Live vẫn chạy; nói "kết thúc đi" thì AI tự dừng và bóng thu lại. Ở Cài đặt › Phím tắt có công tắc bật/tắt, ô ghi phím (cảnh báo nếu trùng phím của Windows hoặc phím đã dùng, nút Đặt lại mặc định / xóa) và tùy chọn "Nghe ngay khi mở bóng".
   - Trong khung trợ lý: Ctrl+/ mở bộ chọn model, Ctrl+Shift+M nói để nhập chữ. Esc thu island lại.
   - Phím bị ứng dụng khác chiếm thì Cài đặt báo rõ phím nào không đăng ký được.
   - Cập nhật từ bản cũ: nếu bạn chưa từng tự đặt phím nào thì app điền bộ mặc định trên một lần; đã tự đặt dù chỉ một phím thì giữ nguyên lựa chọn của bạn.

@@ -1,8 +1,23 @@
-/** Yêu cầu "mở chế độ nói trực tiếp" (phím tắt / menu khay) gửi tới tab Trợ lý, kể cả khi tab chưa được dựng. */
-let pending = false;
-const subs = new Set<() => void>();
-export function requestLive() { if (subs.size) subs.forEach((f) => f()); else pending = true; }
-export function onLiveRequest(f: () => void) { subs.add(f); if (pending) { pending = false; queueMicrotask(f); } return () => { subs.delete(f); }; }
+/**
+ * Yêu cầu "mở chế độ nói trực tiếp" (phím tắt / menu khay / bóng trò chuyện) gửi tới tab Trợ lý, kể cả khi tab chưa được dựng.
+ * `fresh`: bắt đầu bằng cuộc hội thoại MỚI trống (bóng trò chuyện: phiên cũ vẫn nằm trong danh sách, không kéo ngữ cảnh cũ).
+ * `live: false`: chỉ mở phiên mới, không bật mic (chế độ ô nhập gọn khi không có giọng nói).
+ */
+export interface LiveRequest { fresh?: boolean; live?: boolean }
+let pending: LiveRequest | null = null;
+const subs = new Set<(r: LiveRequest) => void>();
+export function requestLive(r: LiveRequest = {}) { if (subs.size) subs.forEach((f) => f(r)); else pending = r; }
+export function onLiveRequest(f: (r: LiveRequest) => void) { subs.add(f); if (pending) { const p = pending; pending = null; queueMicrotask(() => f(p)); } return () => { subs.delete(f); }; }
+
+/** Yêu cầu kết thúc Live (đường dừng chuẩn của AssistantView: setLive(false), nhả hold, lưu phiên) từ bóng trò chuyện khi người dùng bấm phím lần nữa. */
+const endSubs = new Set<() => void>();
+export function requestEndLive() { endSubs.forEach((f) => f()); }
+export function onEndLiveRequest(f: () => void) { endSubs.add(f); return () => { endSubs.delete(f); }; }
+
+/** Chữ người dùng gõ ở ô nhập gọn của bóng trò chuyện → gửi như tin nhắn thường vào cuộc hội thoại hiện tại của AssistantView (false: chưa có AssistantView). */
+const textSubs = new Set<(q: string) => void>();
+export function sendOrbText(q: string): boolean { if (!textSubs.size) return false; textSubs.forEach((f) => f(q)); return true; }
+export function onOrbText(f: (q: string) => void) { textSubs.add(f); return () => { textSubs.delete(f); }; }
 
 /** Ghim island (để nó không tự thu khi chuột rời đi) trong lúc đang nói trực tiếp. App đăng ký hàm này. */
 let pinner: (() => void) | null = null;

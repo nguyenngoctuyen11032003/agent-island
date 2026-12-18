@@ -4,7 +4,7 @@ import { DEFAULT_ORB_REPORT, parseOrbReport, sameOrbReport, type OrbReport } fro
 
 /**
  * Feature "orb" (ux-smart-ui): cửa sổ island ở chế độ orb.
- * Kênh (renderer → main): enter(anchor?) → {ok, anchor, bounds} · leave() · drag-start() · drop() → {ok, anchor, bounds} · report(OrbReport).
+ * Kênh (renderer → main): enter(anchor?, { chat? }) → {ok, anchor, bounds} · leave() · drag-start() · drop() → {ok, anchor, bounds} · report(OrbReport).
  * Renderer điều phối (xem src/renderer/orb/useOrb.ts); main chỉ đổi cỡ/vị trí cửa sổ và bám con trỏ trong lúc kéo.
  * `report` là những điều chỉ renderer biết (đang ghim, đang nói chuyện trực tiếp...): lõi Island thông minh đăng ký `onOrbReport`.
  * Cần controller đã `bindOrb(...)` (index.ts, người tích hợp); chưa gắn → mọi kênh trả { ok: false, error: "unavailable" } và renderer tự rơi về orb vẽ trong cửa sổ lớn.
@@ -22,7 +22,11 @@ export const lastOrbReport = (): OrbReport => last;
 
 export function register(f: FeatureContext): void {
   const unavailable = { ok: false, error: "unavailable" } as const;
-  f.handle("orb:enter", (_e, anchor?: unknown) => { const c = boundOrb(); return c ? c.enter(anchor) : unavailable; });
+  f.handle("orb:enter", (_e, anchor?: unknown, opts?: unknown) => {
+    const c = boundOrb();
+    // chat: cửa sổ rộng thêm để chứa bong bóng phụ đề (bóng trò chuyện với AI). Chỉ nhận đúng `true`.
+    return c ? c.enter(anchor, { chat: !!opts && typeof opts === "object" && (opts as { chat?: unknown }).chat === true }) : unavailable;
+  });
   f.handle("orb:leave", () => { const c = boundOrb(); return c ? c.leave() : unavailable; });
   f.handle("orb:drag-start", () => { const c = boundOrb(); return c ? c.dragStart() : unavailable; });
   f.handle("orb:drop", () => { const c = boundOrb(); return c ? c.drop() : unavailable; });
