@@ -49,7 +49,6 @@ describe("describeConnections: mặc định", () => {
     expect(list.filter((c) => c.enabled).map((c) => c.label).sort()).toEqual(["conn_assistant_cli", "conn_hook_server"]);
     // cổng LAN mở theo yêu cầu không bao giờ hiện "đang bật"
     expect(row(list, "shelf_share").enabled).toBe(false);
-    expect(row(list, "phone_link").enabled).toBe(false);
     expect(row(list, "assistant_cli").local).toBe(true);
     expect(row(list, "hook_server").direction).toBe("in-loopback");
   });
@@ -145,12 +144,11 @@ describe("describeConnections: nhiều tổ hợp cài đặt", () => {
     s.modules!.liveactivity = false;
     expect(describeConnections(s).filter((c) => c.label.startsWith("conn_la_")).every((c) => !c.enabled)).toBe(true);
   });
-  it("điện thoại: ghép đôi theo pairing.enabled; liên kết cũ và chia sẻ Kệ chỉ mở theo yêu cầu (không bao giờ 'đang bật')", () => {
+  it("điện thoại: ghép đôi theo pairing.enabled; chia sẻ Kệ chỉ mở theo yêu cầu (không bao giờ 'đang bật')", () => {
     const s = base();
     expect(get(s, "phone_pair").enabled).toBe(false);
     s.features.pairing!.enabled = true; s.approveFromIsland = true;
     expect(get(s, "phone_pair")).toMatchObject({ enabled: true, direction: "in-lan", id: "phone-lan" });
-    expect(get(s, "phone_link")).toMatchObject({ enabled: false, direction: "in-lan" });
     expect(get(s, "shelf_share").direction).toBe("in-lan");
   });
   it("tải mô hình giọng nói: luôn là 'chỉ khi bạn bấm' (enabled=false), có miền thật", () => {

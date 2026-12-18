@@ -4,46 +4,7 @@ import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Server } from "node:http";
-import type { PermissionView } from "../../src/core/types";
-import { PhoneLink } from "../../src/main/phone";
 import { Shelf } from "../../src/main/shelf";
-
-const perm: PermissionView = { id: 1, sessionId: "s", tool: "Bash", target: "npm test", detail: "npm test", danger: false, createdAt: 0 };
-const broker = { decided: [] as unknown[], list: () => [perm], decide(id: number, d: string) { this.decided.push([id, d]); return true; } };
-
-describe("phone: đầu vào xấu không làm sập tiến trình chính", () => {
-  let link: PhoneLink | null = null;
-  afterEach(() => { link?.stop(); link = null; });
-
-  it("body JSON hợp lệ nhưng không phải object (null, số, mảng) trả 400, không ném lỗi", async () => {
-    const errors: unknown[] = [];
-    const onErr = (e: unknown) => errors.push(e);
-    process.on("uncaughtException", onErr);
-    try {
-      link = new PhoneLink(broker, () => true, () => "127.0.0.1");
-      const { url } = await link.start();
-      for (const body of ["null", "42", "[]", '"x"']) {
-        const r = await fetch(url + "/decide", { method: "POST", body });
-        expect(r.status, body).toBe(400);
-      }
-      await new Promise((r) => setTimeout(r, 50));
-      expect(errors).toEqual([]);
-    } finally {
-      process.off("uncaughtException", onErr);
-    }
-  });
-
-  it("đường dẫn ngoài (traversal, mã hóa %2e) đều 404", async () => {
-    link = new PhoneLink(broker, () => true, () => "127.0.0.1");
-    const { url } = await link.start();
-    const origin = new URL(url).origin;
-    const token = new URL(url).pathname.split("/")[2]!;
-    for (const p of [`/p/${token}/../../etc/passwd`, `/p/${token}/%2e%2e/x`, `/p/${token}/list/..`]) {
-      const r = await fetch(origin + p);
-      expect([404, 400], p).toContain(r.status);
-    }
-  });
-});
 
 describe("shelf: chia sẻ đồng thời", () => {
   let dir = "";

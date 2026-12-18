@@ -33,7 +33,7 @@ function mergeAgents(raw: unknown): AgentsSettings {
   return {
     ...d, ...r,
     rules: { ...d.rules, ...r.rules }, insight: { ...d.insight, ...r.insight, anomaly: { ...d.insight.anomaly, ...r.insight?.anomaly } },
-    sessions: { ...d.sessions, ...r.sessions }, remote: { ...d.remote, ...r.remote }, adapters: { ...d.adapters, ...r.adapters }, phone: { ...d.phone, ...r.phone },
+    sessions: { ...d.sessions, ...r.sessions }, remote: { ...d.remote, ...r.remote }, adapters: { ...d.adapters, ...r.adapters },
   } as AgentsSettings;
 }
 
