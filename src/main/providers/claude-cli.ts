@@ -1,6 +1,7 @@
-import type { ChatProvider, ModelInfo, RunRequest, StreamEvent } from "../../core/provider-types";
+import type { ChatProvider, ModelInfo, RunRequest, StreamEvent, WarmRequest } from "../../core/provider-types";
 import type { AssistantSettings } from "../settings-fragments/assistant";
-import { Detector, streamCli, transcript, type CliDeps, type ExecResult } from "./cli-base";
+import { Detector, childEnv, streamCli, transcript, type CliDeps, type ExecResult } from "./cli-base";
+import { LiveSession, type LiveSpec } from "./claude-live";
 import { LOGIN_HINT } from "./errors";
 import { buildModelList, CLAUDE_EFFORTS, DEFAULT_MODELS, isModelId } from "./models";
 import { ClaudeStreamParser } from "./parse-claude";
@@ -28,6 +29,14 @@ export function claudeArgs(c: ClaudeRunCfg): string[] {
   return args;
 }
 
+/**
+ * Đối số cho tiến trình bền vững của chế độ nói trực tiếp: Y HỆT claudeArgs (cùng rào an toàn: không công cụ, không MCP, không lưu phiên)
+ * cộng `--input-format stream-json` (đã kiểm `claude --help` 2.1.348). Model KHÔNG nằm ở đây: LiveSession thêm `--model` lúc dựng và đổi bằng set_model.
+ */
+export function claudeLiveArgs(c: ClaudeRunCfg): string[] {
+  return [...claudeArgs({ ...c, model: undefined }), "--input-format", "stream-json"];
+}
+
 /** `claude auth status --json` → {"loggedIn": bool, …} (thoát 1 khi chưa đăng nhập). Không gọi model, không tốn token. */
 export function parseClaudeLogin(r: ExecResult): boolean | "unknown" {
   const i = r.out.indexOf("{");
@@ -36,16 +45,47 @@ export function parseClaudeLogin(r: ExecResult): boolean | "unknown" {
   return typeof j.loggedIn === "boolean" ? j.loggedIn : "unknown";
 }
 
+type LiveSessionDeps = NonNullable<ConstructorParameters<typeof LiveSession>[0]>;
+
 export interface ProviderCtx {
   settings(): AssistantSettings & { web: boolean; legacyClaudeModel?: string };
   cwd(): string;
 }
 
-export function createClaudeProvider(ctx: ProviderCtx, deps: CliDeps = {}): ChatProvider & { refresh(): void } {
+/** Tắt tiến trình bền vững (về lại mỗi lượt một `claude -p`): AGENT_ISLAND_LIVE_PERSIST=0. */
+const livePersistOn = () => process.env.AGENT_ISLAND_LIVE_PERSIST !== "0";
+const BROKEN_MS = 10 * 60_000;
+
+export function createClaudeProvider(ctx: ProviderCtx, deps: CliDeps & { liveSpawn?: LiveSessionDeps["spawn"]; liveIdleMs?: number; liveStallMs?: number } = {}): ChatProvider & { refresh(): void } {
   const det = new Detector("claude", "claude", () => ctx.settings().claudePath, ["auth", "status", "--json"], parseClaudeLogin, deps);
+  const live = new LiveSession({ spawn: deps.liveSpawn, idleMs: deps.liveIdleMs, stallMs: deps.liveStallMs, log: deps.log });
+  // CLI quá cũ không hiểu --input-format (hoặc bản lỗi): lần đầu thất bại → dùng lại cách cũ một lúc, không thử đi thử lại.
+  let brokenUntil = 0;
+  const now = () => (deps.now ?? Date.now)();
+  const liveSpec = (bin: NonNullable<Awaited<ReturnType<Detector["getFast"]>>["bin"]>, s: ReturnType<ProviderCtx["settings"]>, r: { model?: string; effort?: string; system: string }): LiveSpec => {
+    const cfg = { effort: r.effort, system: r.system, web: s.web };
+    return {
+      key: JSON.stringify([bin.exe, bin.prefixArgs ?? [], ctx.cwd(), r.effort ?? "", r.system, s.web]),
+      exe: bin.exe, args: [...(bin.prefixArgs ?? []), ...claudeLiveArgs(cfg)], cwd: ctx.cwd(), env: childEnv(bin),
+      model: r.model && isModelId(r.model) ? r.model : "",
+    };
+  };
+  const oneShot = (req: RunRequest, s: ReturnType<ProviderCtx["settings"]>, bin: NonNullable<Awaited<ReturnType<Detector["getFast"]>>["bin"]>) => (req.trace?.("sent", { warm: false, fresh: true }), streamCli({
+    provider: "claude", bin, cwd: ctx.cwd(), timeoutMs: s.timeoutSec * 1000, signal: req.signal, deps,
+    args: claudeArgs({ model: req.model, effort: req.effort, system: req.system ?? "", web: s.web }),
+    stdin: transcript(req.messages),
+    parser: new ClaudeStreamParser(),
+  }));
   return {
     id: "claude",
     refresh: () => det.refresh(),
+    async warm(w: WarmRequest) {
+      if (!livePersistOn() || now() < brokenUntil) { await det.get(); return; }
+      const { status, bin } = await det.get();
+      if (!bin || status.loggedIn === false) return;
+      live.warm(liveSpec(bin, ctx.settings(), w));
+    },
+    endLive: (force?: boolean) => live.close(force),
     detect: async () => (await det.get()).status,
     listModels: async (): Promise<ModelInfo[]> => {
       const s = ctx.settings();
@@ -56,12 +96,30 @@ export function createClaudeProvider(ctx: ProviderCtx, deps: CliDeps = {}): Chat
       const { status, bin } = await det.getFast();
       if (!bin) { yield { t: "error", code: "not_installed", message: status.error ?? "Chưa cài Claude Code." }; return; }
       if (status.loggedIn === false) { yield { t: "error", code: "not_logged_in", message: "Claude Code chưa đăng nhập.", hint: LOGIN_HINT.claude }; return; }
-      yield* streamCli({
-        provider: "claude", bin, cwd: ctx.cwd(), timeoutMs: s.timeoutSec * 1000, signal: req.signal, deps,
-        args: claudeArgs({ model: req.model, effort: req.effort, system: req.system ?? "", web: s.web }),
-        stdin: transcript(req.messages),
-        parser: new ClaudeStreamParser(),
-      });
+      if (req.live && livePersistOn() && now() >= brokenUntil) {
+        const msgs = req.messages.filter((m) => m.content.trim());
+        const last = msgs.at(-1);
+        if (last) {
+          let sawDelta = false;
+          const t = req.trace;
+          for await (const ev of live.run(liveSpec(bin, s, { model: req.model, effort: req.effort, system: req.system ?? "" }), {
+            convId: req.convId, messages: msgs, fullText: transcript(msgs), deltaText: last.content,
+            signal: req.signal, timeoutMs: s.timeoutSec * 1000, trace: t,
+          })) {
+            if (ev.t === "delta") sawDelta = true;
+            // Chết ngay từ đầu cả hai lần (cờ không được hỗ trợ…): quay về cách cũ cho lượt này và một lúc sau đó.
+            if (ev.t === "error" && ev.code === "failed" && !sawDelta && !req.signal.aborted) {
+              brokenUntil = now() + BROKEN_MS;
+              deps.log?.(`[claude] tiến trình bền vững lỗi (${ev.message}); dùng chế độ mỗi lượt một tiến trình trong 10 phút`);
+              for await (const e2 of oneShot(req, s, bin)) if (e2.t !== "start") yield e2;
+              return;
+            }
+            yield ev;
+          }
+          return;
+        }
+      }
+      yield* oneShot(req, s, bin);
     },
   };
 }

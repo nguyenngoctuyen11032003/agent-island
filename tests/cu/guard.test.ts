@@ -1,0 +1,155 @@
+import { describe, expect, it, vi } from "vitest";
+import { tr } from "./tr";
+import { CuSession, RateLimiter, type CuAuditRecord, type FocusInfo, type SessionLevel } from "../../src/core/cu";
+import { createGuard, ExecError, type CuExecutor, type GuardDeps, type Verdict } from "../../src/main/cu/guard";
+
+interface Rig { deps: GuardDeps; audit: CuAuditRecord[]; executed: string[]; approvals: Array<Parameters<GuardDeps["approve"]>[0]>; sess: CuSession; set: { verdict: Verdict; focus: FocusInfo | null; user: boolean; secure: boolean; execError: Error | null }; ex: CuExecutor; stops: string[]; pauses: number; clock: { t: number } }
+
+function rig(level: SessionLevel = "ask-medium", maxPerMin = 60): Rig {
+  const clock = { t: 1_000_000 };
+  const sess = new CuSession({ id: "abcdef123456", level, now: clock.t, durationMs: 30 * 60_000 });
+  const audit: CuAuditRecord[] = []; const executed: string[] = []; const approvals: Rig["approvals"] = []; const stops: string[] = [];
+  const set = { verdict: "allow" as Verdict, focus: null as FocusInfo | null, user: false, secure: false, execError: null as Error | null };
+  const ex: CuExecutor = {
+    execute: vi.fn(async (a) => { if (set.execError) throw set.execError; executed.push(a.type); return a.type === "screenshot" ? { text: "shot", image: { data: "AAAA", mimeType: "image/png" as const, width: 10, height: 10 } } : { text: "ok" }; }),
+    focusInfo: vi.fn(async () => set.focus),
+    userState: vi.fn(async () => ({ user: set.user, secure: set.secure })),
+    mark: vi.fn(async () => undefined),
+  };
+  const r: Rig = { audit, executed, approvals, sess, set, ex, stops, pauses: 0, clock, deps: null as never };
+  r.deps = {
+    session: () => sess, executor: ex, limiter: new RateLimiter({ maxPerMin, minGapMs: 0 }),
+    approve: async (p) => { approvals.push(p); return set.verdict; },
+    audit: (rec) => audit.push(rec), now: () => clock.t, sleep: async (ms) => { clock.t += ms; }, lang: () => "en",
+    current: () => undefined, userInput: () => { r.pauses++; sess.pause("user-input", clock.t); }, stop: (why) => { stops.push(why); sess.stop(why); }, accepted: () => { sess.noteAction(clock.t); },
+  };
+  return r;
+}
+const call = (r: Rig, tool: string, args?: Record<string, unknown>) => createGuard(r.deps).handle(...tr(tool, args));
+
+describe("guard: phiên", () => {
+  it("không có phiên → no-session, không thực thi", async () => {
+    const r = rig(); r.deps.session = () => null;
+    expect(await call(r, "screenshot")).toMatchObject({ ok: false, code: "no-session" }); expect(r.executed).toEqual([]);
+  });
+  it("tạm dừng / đã dừng / hết hạn → từ chối đúng mã, không thực thi", async () => {
+    const r = rig(); r.sess.pause("user-input", r.clock.t);
+    expect(await call(r, "screenshot")).toMatchObject({ ok: false, code: "paused" });
+    r.sess.stop("user"); expect(await call(r, "screenshot")).toMatchObject({ ok: false, code: "stopped" });
+    const r2 = rig(); r2.clock.t += 31 * 60_000; expect(await call(r2, "screenshot")).toMatchObject({ ok: false, code: "expired" });
+    expect(r.executed.length + r2.executed.length).toBe(0);
+  });
+  it("armed → running sau hành động đầu tiên", async () => {
+    const r = rig(); await call(r, "screenshot"); expect(r.sess.state).toBe("running"); expect(r.sess.actionCount).toBe(1);
+  });
+});
+
+describe("guard: đầu vào", () => {
+  it("không hợp lệ → invalid, ghi nhật ký, không hỏi, không chạy", async () => {
+    const r = rig();
+    for (const [t, a] of [["click", { x: "a", y: 1 }], ["nope", {}], ["type_text", { text: "x".repeat(5000) }], ["wait", { ms: 99999 }], ["click", { x: 1, y: 1, extra: 1 }]] as const) {
+      expect(await call(r, t, a)).toMatchObject({ ok: false, code: "invalid" });
+    }
+    expect(r.approvals).toEqual([]); expect(r.executed).toEqual([]); expect(r.audit.every((a) => a.decision === "invalid")).toBe(true);
+  });
+});
+
+describe("guard: mức phiên × rủi ro", () => {
+  it("ask-medium: thấp tự chạy; vừa PHẢI hỏi; cao PHẢI hỏi", async () => {
+    const r = rig("ask-medium");
+    await call(r, "screenshot"); expect(r.approvals).toHaveLength(0);
+    await call(r, "move", { x: 1, y: 1 }); expect(r.approvals).toHaveLength(0);
+    await call(r, "click", { x: 1, y: 1 }); expect(r.approvals).toHaveLength(1); expect(r.approvals[0]).toMatchObject({ kind: "action", risk: "medium" });
+    await call(r, "key", { keys: "alt+f4" }); expect(r.approvals).toHaveLength(2); expect(r.approvals[1]).toMatchObject({ risk: "high" });
+    expect(r.executed).toEqual(["screenshot", "move", "click", "key"]);
+  });
+  it("ask-high: vừa tự chạy, nhưng CAO vẫn phải hỏi (không có mức nào bỏ qua)", async () => {
+    const r = rig("ask-high");
+    await call(r, "click", { x: 1, y: 1 }); await call(r, "type_text", { text: "xin chào" }); expect(r.approvals).toHaveLength(0);
+    for (const [t, a] of [["key", { keys: "win+r" }], ["key", { keys: "ctrl+w" }], ["open_app", { name: "cmd" }], ["key", { keys: "ctrl+shift+esc" }]] as const) await call(r, t, a);
+    expect(r.approvals).toHaveLength(4); expect(r.approvals.every((p) => p.risk === "high")).toBe(true);
+  });
+  it("blocked: không bao giờ hỏi, không bao giờ chạy, kể cả khi verdict=allow", async () => {
+    const r = rig("ask-high"); r.set.verdict = "allow";
+    for (const [t, a] of [["key", { keys: "ctrl+alt+delete" }], ["key", { keys: "win+l" }], ["open_app", { name: "evil.exe" }], ["open_app", { name: "C:\\x\\y" }]] as const) expect(await call(r, t, a)).toMatchObject({ ok: false, code: "blocked" });
+    expect(r.approvals).toEqual([]); expect(r.executed).toEqual([]); expect(r.audit.at(-1)).toMatchObject({ decision: "blocked", ok: false });
+  });
+});
+
+describe("guard: duyệt của người dùng", () => {
+  it("từ chối → không chạy, nhật ký denied", async () => {
+    const r = rig(); r.set.verdict = "deny";
+    expect(await call(r, "click", { x: 1, y: 1 })).toMatchObject({ ok: false, code: "denied" }); expect(r.executed).toEqual([]); expect(r.audit.at(-1)).toMatchObject({ decision: "denied" });
+  });
+  it("HẾT GIỜ = TỪ CHỐI (không tự duyệt)", async () => {
+    const r = rig(); r.set.verdict = "timeout";
+    const res = await call(r, "key", { keys: "win+r" });
+    expect(res).toMatchObject({ ok: false, code: "approval-timeout" }); expect(r.executed).toEqual([]); expect(r.audit.at(-1)).toMatchObject({ decision: "approval-timeout" });
+    expect((res as { message: string }).message).toMatch(/NOT performed/);
+  });
+  it("duyệt xong nhưng phiên đã dừng trong lúc chờ → không chạy", async () => {
+    const r = rig(); r.deps.approve = async () => { r.sess.stop("hotkey"); return "allow"; };
+    expect(await call(r, "click", { x: 1, y: 1 })).toMatchObject({ ok: false, code: "stopped" }); expect(r.executed).toEqual([]);
+  });
+  it("được duyệt → chạy, mark lại mốc đầu vào người dùng, nhật ký approved", async () => {
+    const r = rig(); expect(await call(r, "click", { x: 1, y: 1 })).toMatchObject({ ok: true });
+    expect(r.ex.mark).toHaveBeenCalled(); expect(r.audit.at(-1)).toMatchObject({ decision: "approved", ok: true });
+  });
+  it("gõ vào ô mật khẩu: cao + nhạy cảm; thẻ KHÔNG có chữ; nhật ký KHÔNG có chữ, chỉ độ dài", async () => {
+    const r = rig("ask-high"); r.set.focus = { isPassword: true, windowTitle: "Sign in" };
+    await call(r, "type_text", { text: "SuperSecret123!" });
+    expect(r.approvals[0]).toMatchObject({ risk: "high", preview: null, textLength: 15 }); expect(r.approvals[0]!.reasons).toContain("high:password");
+    const rec = r.audit.at(-1)!; expect(rec.sensitive).toBe(true); expect(rec.textLength).toBe(15);
+    expect(JSON.stringify(r.audit)).not.toMatch(/SuperSecret/); expect(JSON.stringify(r.approvals)).not.toMatch(/SuperSecret/);
+  });
+  it("gõ chữ thường: thẻ có xem trước đã che bí mật", async () => {
+    const r = rig(); await call(r, "type_text", { text: "key sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789ABCDEF ok" });
+    expect(r.approvals[0]!.preview).toMatch(/ok$/); expect(r.approvals[0]!.preview).not.toMatch(/abcdefghijklmnopqrstuvwxyz0123456789/);
+  });
+});
+
+describe("guard: tần suất, người dùng chạm máy, desktop bảo mật", () => {
+  it("vượt N/phút → rate-limited kèm retryAfterMs, không chạy", async () => {
+    const r = rig("ask-high", 3); const g = createGuard(r.deps);
+    for (let i = 0; i < 3; i++) expect((await g.handle(...tr("move", { x: 1, y: 1 }))).ok).toBe(true);
+    const res = await g.handle(...tr("move", { x: 1, y: 1 }));
+    expect(res).toMatchObject({ ok: false, code: "rate-limited" }); expect((res as { retryAfterMs: number }).retryAfterMs).toBeGreaterThan(0); expect(r.executed).toHaveLength(3);
+  });
+  it("người dùng vừa chạm chuột/bàn phím → paused, KHÔNG thực thi, gọi userInput; hành động thấp không mutating (chụp) vẫn chạy", async () => {
+    const r = rig("ask-high"); r.set.user = true;
+    expect(await call(r, "click", { x: 1, y: 1 })).toMatchObject({ ok: false, code: "paused" });
+    expect(r.pauses).toBe(1); expect(r.executed).toEqual([]);
+    const r2 = rig(); r2.set.user = true; expect((await call(r2, "screenshot")).ok).toBe(true);
+  });
+  it("desktop bảo mật (UAC/khóa) → dừng phiên + thông báo, không thực thi", async () => {
+    const r = rig("ask-high"); r.set.secure = true;
+    expect(await call(r, "move", { x: 1, y: 1 })).toMatchObject({ ok: false, code: "secure-desktop" }); expect(r.stops).toEqual(["secure-desktop"]); expect(r.executed).toEqual([]);
+    const r2 = rig("ask-high"); r2.set.focus = { secureDesktop: true };
+    expect(await call(r2, "type_text", { text: "a" })).toMatchObject({ code: "secure-desktop" }); expect(r2.stops).toEqual(["secure-desktop"]);
+  });
+});
+
+describe("guard: thực thi, lỗi, thứ tự", () => {
+  it("trả ảnh của screenshot", async () => {
+    const r = rig(); const res = await call(r, "screenshot");
+    expect(res).toMatchObject({ ok: true, image: { mimeType: "image/png", width: 10 } });
+  });
+  it("ExecError giữ mã; lỗi lạ → failed, thông điệp đã làm sạch (không lộ ký tự điều khiển)", async () => {
+    const r = rig("ask-high"); r.set.execError = new ExecError("no-screenshot", "Take a screenshot first");
+    expect(await call(r, "move", { x: 1, y: 1 })).toMatchObject({ code: "no-screenshot" });
+    r.set.execError = new Error("boom\u202e\u0007 secret"); const res = await call(r, "move", { x: 1, y: 1 });
+    expect(res).toMatchObject({ ok: false, code: "failed" }); expect((res as { message: string }).message).not.toMatch(/\u202e|\u0007/);
+    expect(r.audit.at(-1)).toMatchObject({ decision: "error", ok: false });
+  });
+  it("tuần tự: hai lời gọi đồng thời không chạy chồng nhau và giữ thứ tự", async () => {
+    const r = rig("ask-high"); const order: string[] = []; let busy = 0; let max = 0;
+    r.ex.execute = async (a) => { busy++; max = Math.max(max, busy); order.push(`s:${a.type}`); await new Promise((x) => setTimeout(x, 15)); order.push(`e:${a.type}`); busy--; return { text: "ok" }; };
+    const g = createGuard(r.deps);
+    await Promise.all([g.handle(...tr("move", { x: 1, y: 1 })), g.handle(...tr("scroll", { direction: "down" })), g.handle(...tr("wait", { ms: 0 }))]);
+    expect(max).toBe(1); expect(order).toEqual(["s:move", "e:move", "s:scroll", "e:scroll", "s:wait", "e:wait"]);
+  });
+  it("nhật ký: mỗi hành động một bản ghi, sid ngắn, không lộ token/chữ nhạy cảm", async () => {
+    const r = rig(); await call(r, "screenshot"); await call(r, "click", { x: 1, y: 1 });
+    expect(r.audit).toHaveLength(2); expect(r.audit[0]).toMatchObject({ sid: "abcdef12", decision: "auto", risk: "low", type: "screenshot", ok: true }); expect(r.audit[1]).toMatchObject({ decision: "approved", risk: "medium", type: "click" });
+  });
+});

@@ -7,5 +7,5 @@
     "rootDir": "src",
     "types": ["node"]
   },
-  "include": ["src/main", "src/core", "src/adapters", "src/platform", "src/cli"]
+  "include": ["src/main", "src/core", "src/adapters", "src/platform", "src/cli", "src/mcp"]
 }
