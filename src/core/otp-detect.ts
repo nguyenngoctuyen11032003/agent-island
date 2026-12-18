@@ -41,9 +41,17 @@ const WEAK_BEFORE = new RegExp(
   `|(?<![\\p{L}\\p{N}])${vn("ma")}\\s+(?:${vn("cua")}\\s+(?:${vn("ban")}|${vn("quy khach")})\\s+)?(?:${vn("la")}|[:=])` +
   `|(?<![\\p{L}\\p{N}])${vn("ma")}\\s*[:=])\\s*[:=-]?\\s*$`, "iu");
 
-/** Sau số: "123456 is your … code", "123456 là mã OTP của bạn", "123456 is the code". */
+/**
+ * Sau số: "123456 is your … code", "123456 là mã OTP của bạn", "123456 is the code", và lời mời dùng ngay:
+ * "Enter 123456 to verify your login", "Nhập mã 123456 để xác thực tài khoản". Chỉ nhận khi động từ ĐÍCH là xác thực/đăng nhập
+ * (không nhận "to get 20% off", "để nhận quà").
+ */
 const AFTER = new RegExp(
-  `^\\s*(?:\\(?otp\\)?|(?:(?:is|${vn("la")})\\s+(?:your|the|my|${vn("ma")}|${vn("cua")})\\b[^.\\n]{0,50}?(?:code|pin|otp|passcode|${vn("ma")}|${vn("mat khau")})))`, "iu");
+  `^\\s*(?:\\(?otp\\)?|(?:(?:is|${vn("la")})\\s+(?:your|the|my|${vn("ma")}|${vn("cua")})\\b[^.\\n]{0,50}?(?:code|pin|otp|passcode|${vn("ma")}|${vn("mat khau")}))`
+  + `|(?<inv>(?:to|${vn("de")})\\s+(?:verify|log\\s*in|login|sign\\s*in|confirm|authenticate|activate|complete\\s+(?:your\\s+)?(?:login|sign[- ]?in|verification)|${vn("xac thuc")}|${vn("xac minh")}|${vn("xac nhan")}|${vn("dang nhap")}|${vn("kich hoat")}|${vn("hoan tat")})))`, "iu");
+/** Động từ + "mã/code" ngay trước số: "Use code 123456", "Nhập mã 123456" (chỉ hợp lệ khi AFTER cũng khớp, xem hasContext). */
+const IMPERATIVE_BEFORE = new RegExp(
+  `(?<![\\p{L}\\p{N}])(?:(?:use|enter|type|input|submit)\\s+(?:the\\s+|your\\s+)?(?:code|otp|pin)|(?:${vn("nhap")}|${vn("dung")}|${vn("su dung")}|${vn("dien")})\\s+(?:${vn("ma")}(?:\\s+(?:otp|${vn("xac thuc")}|${vn("xac minh")}))?)?|(?:use|enter|type|input|submit))\\s*[:=]?\\s*$`, "iu");
 
 // ---- loại trừ -----------------------------------------------------------------------------------------------------
 /** Ngay trước số là các từ này: không phải mã (số tài khoản, đơn hàng, điện thoại, phòng, phiên bản…). */
@@ -124,17 +132,26 @@ function hasContext(text: string, start: number, end: number): boolean {
   // 2) cụm yếu ngay trước ("your code is", "mã của bạn là", "code:").
   const weak = WEAK_BEFORE.exec(before);
   if (weak && !NOT_CODE_INSIDE.test(weak[0]) && !NOT_CODE_KIND.test(before.slice(Math.max(0, weak.index - 24), weak.index))) return true;
-  // 3) cụm đứng sau ("123456 is your verification code", "123456 là mã OTP của bạn").
-  if (AFTER.test(after)) return true;
+  // 3) cụm đứng sau ("123456 is your verification code", "123456 là mã OTP của bạn"). Lời mời dùng ("to verify", "để xác thực")
+  //    chỉ tính khi ngay trước số có động từ nhập/dùng ("Enter 123456 to verify", "Nhập mã 123456 để xác thực").
+  const m3 = AFTER.exec(after);
+  if (m3) {
+    if (!m3.groups?.inv || IMPERATIVE_BEFORE.test(before)) return true;
+  }
   // 4) từ khóa mạnh đứng ngay sau số trong cùng câu ("123456 - mã OTP của bạn" đã có ở AFTER; "123456 OTP" ở đây).
   STRONG.lastIndex = 0;
   const s = STRONG.exec(after.slice(0, 40));
   return s !== null && s.index <= 24 && !/[.\n]/.test(after.slice(0, s.index));
 }
 
+const nfc = (s: string): string => (/[\u0300-\u036f]/.test(s) ? s.normalize("NFC") : s);
+
 /** Mọi mã trong chữ (theo thứ tự xuất hiện). `sender`: tên người gửi/ứng dụng nếu biết. */
 export function findOtps(text: string, sender?: string): OtpHit[] {
   if (typeof text !== "string" || text.length < 4) return [];
+  // Chữ tiếng Việt dạng tổ hợp (NFD: "a" + dấu rời, hay gặp khi chép từ macOS/web) phải về dạng dựng sẵn (NFC) thì "mã xác thực" mới khớp.
+  // start/end của kết quả tính trên chuỗi đã chuẩn hóa NFC (giống chuỗi gốc khi nó vốn đã là NFC, trường hợp thường gặp).
+  text = nfc(text);
   const hits: OtpHit[] = [];
   let n = 0;
   let issuer: string | undefined;
@@ -157,6 +174,7 @@ export function detectOtp(text: string, sender?: string): OtpHit | null {
 
 /** Thay mọi mã (kể cả dạng "123 456") bằng mặt nạ, giữ nguyên phần còn lại của câu. */
 export function maskOtps(text: string, mask: string = REDACT_MASK): string {
+  text = nfc(text);
   const hits = findOtps(text);
   if (!hits.length) return text;
   let out = "";
