@@ -1,0 +1,202 @@
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { DEFAULT_SMART_STATE } from "../../src/core/smart-types";
+import { LangContext } from "../../src/renderer/i18n";
+import orbNs from "../../src/renderer/i18n/orb";
+import { IDLE_ACTIVITY, levelFromVar, readAssistantActivity, type ProbeEl, type ProbeRoot } from "../../src/renderer/orb/activity";
+import { orbAriaLabel, orbLabels } from "../../src/renderer/orb/labels";
+import { Orb } from "../../src/renderer/orb/Orb";
+import { parseSmartState } from "../../src/renderer/orb/smart";
+
+const read = (p: string) => readFileSync(p, "utf8");
+const ORB_DIR = "src/renderer/orb";
+const orbSources = () => readdirSync(ORB_DIR).filter((f) => /\.(tsx?|css)$/.test(f)).map((f) => ({ f, s: read(join(ORB_DIR, f)) }));
+
+describe("parseSmartState", () => {
+  it("hợp lệ giữ nguyên, level/attention bị kẹp", () => {
+    const s = parseSmartState({ mode: "orb", reason: "game", captureProtected: true, assistant: "speaking", level: 7, attention: 9 });
+    expect(s).toEqual({ mode: "orb", reason: "game", captureProtected: true, assistant: "speaking", level: 1, attention: 4 });
+    expect(parseSmartState({ level: -3, attention: -2 })).toMatchObject({ level: 0, attention: 0 });
+    expect(parseSmartState({ attention: 2.6 }).attention).toBe(3);
+  });
+  it("rác → trạng thái nền, không ném", () => {
+    for (const v of [null, undefined, 3, "orb", [], { mode: "weird", assistant: 4, level: Number.NaN, attention: "x", captureProtected: "yes" }]) {
+      expect(parseSmartState(v)).toEqual(DEFAULT_SMART_STATE);
+    }
+  });
+  it("từng phần: ghi đè lên nền đã cho", () => {
+    const base = parseSmartState({ mode: "orb", attention: 2 });
+    expect(parseSmartState({ assistant: "listening" }, base)).toMatchObject({ mode: "orb", attention: 2, assistant: "listening" });
+  });
+});
+
+describe("đầu dò hoạt động trợ lý (cầu nối giữ nghe/nói khi thu về orb)", () => {
+  const el = (cls: string, lv?: string, attrs: Record<string, string> = {}): ProbeEl => ({ className: cls, style: { getPropertyValue: (k: string) => (k === "--lv" && lv ? lv : "") }, getAttribute: (k) => attrs[k] ?? null });
+  const root = (m: Record<string, ProbeEl | null>): ProbeRoot => ({ querySelector: (sel) => m[sel] ?? null });
+  it("không có gì → rỗi", () => { expect(readAssistantActivity(root({}))).toEqual(IDLE_ACTIVITY); });
+  it("đang nói chuyện trực tiếp: pha + mức mic từ --lv", () => {
+    const a = readAssistantActivity(root({ ".ai-live": el("ai-live"), ".ai-orb": el("ai-orb listening", "1.25") }));
+    expect(a).toMatchObject({ live: true, assistant: "listening" });
+    expect(a.level).toBeCloseTo(0.5, 5);
+  });
+  it("nói / nghĩ / đang chép lời → speaking / thinking / thinking", () => {
+    const f = (c: string) => readAssistantActivity(root({ ".ai-live": el("ai-live"), ".ai-orb": el(`ai-orb ${c}`) })).assistant;
+    expect([f("speaking"), f("thinking"), f("transcribing"), f("waiting")]).toEqual(["speaking", "thinking", "thinking", "idle"]);
+  });
+  it("đang trả lời (aria-busy) nhưng chưa vào chế độ trực tiếp: busy, assistant idle", () => {
+    const a = readAssistantActivity(root({ '.ai-thread[aria-busy="true"]': el("ai-thread") }));
+    expect(a).toMatchObject({ live: false, busy: true, assistant: "idle" });
+  });
+  it("trực tiếp + đang trả lời, không rõ pha → nghĩ", () => {
+    const a = readAssistantActivity(root({ ".ai-live": el("ai-live"), '.ai-thread[aria-busy="true"]': el("ai-thread"), ".ai-orb": el("ai-orb") }));
+    expect(a.assistant).toBe("thinking");
+  });
+  it("levelFromVar: 1→0, 1.5→1, kẹp, rác→0", () => {
+    expect([levelFromVar("1"), levelFromVar("1.5"), levelFromVar("9"), levelFromVar("0.2"), levelFromVar("abc"), levelFromVar(null), levelFromVar("")]).toEqual([0, 1, 1, 0, 0, 0, 0]);
+  });
+
+  /* Canh gác: đầu dò dựa vào tên lớp của giao diện trợ lý. Ai đổi tên mà không cập nhật bộ dò sẽ làm Orb ngừng giữ nghe/nói → test đỏ. */
+  it("LiveView/AssistantView vẫn phát ra đúng các tín hiệu mà đầu dò đọc", () => {
+    const live = read("src/renderer/assistant/LiveView.tsx");
+    expect(live).toContain('"ai-live');
+    expect(live).toMatch(/className=\{`ai-orb \$\{phase\}`\}/);
+    expect(live).toContain('"--lv"');
+    expect(live).toMatch(/String\(1 \+ level \* 0\.5\)/);
+    const view = read("src/renderer/assistant/AssistantView.tsx");
+    expect(view).toMatch(/className=\{`ai-thread[^`]*`\}[^>]*aria-busy=\{busy\}/);
+    for (const ph of ["listening", "speaking", "transcribing", "thinking"]) expect(live).toContain(ph);
+  });
+  it("Mic/TTS/barge-in vẫn nằm trong AssistantView (nên phải giữ cây đó khi thu về orb)", () => {
+    const view = read("src/renderer/assistant/AssistantView.tsx");
+    expect(view).toMatch(/MicSession/);
+    expect(view).toMatch(/Speaker|speaker/);
+    expect(view).toMatch(/useBargeIn/);
+    expect(view).toMatch(/speaker\.current\.cancel\(\)/);
+  });
+});
+
+describe("Orb: dựng tĩnh", () => {
+  const html = (p: Record<string, unknown> = {}, lang: "vi" | "en" = "vi") =>
+    renderToStaticMarkup(createElement(LangContext.Provider, { value: lang }, createElement(Orb, { mode: "orb", assistant: "idle", level: 0, attention: 0, reducedMotion: false, shown: true, ...p } as never)));
+  const textOf = (h: string) => h.replace(/<[^>]*>/g, "").replace(/\s+/g, "");
+  it("là nút có aria-label, KHÔNG có chữ hay biểu tượng", () => {
+    const h = html();
+    expect(h).toMatch(/<button[^>]*class="sorb"[^>]*aria-label="Mở Agent Island — Đang nghỉ"/);
+    expect(textOf(h)).toBe("");
+    expect(h).not.toContain("<svg");
+    expect(h).not.toContain("<img");
+    expect(h).toContain('type="button"');
+  });
+  it("nhãn theo ngôn ngữ và trạng thái (vi/en)", () => {
+    expect(html({ assistant: "listening" }, "en")).toContain('aria-label="Open Agent Island — Listening"');
+    expect(html({ attention: 4, assistant: "speaking" }, "vi")).toContain("Đang nói — Cần xử lý ngay");
+    expect(html({ attention: 1 }, "en")).toContain("New notification");
+  });
+  it("ẩn thì không vào được bằng Tab", () => {
+    expect(html({ shown: false })).toContain('tabindex="-1"');
+    expect(html({ shown: true })).toContain('tabindex="0"');
+  });
+  it("dữ liệu thuộc tính cho CSS: chuyển động/mức/giảm chuyển động", () => {
+    expect(html()).toContain('data-anim="on"');
+    expect(html({ reducedMotion: true })).toContain('data-anim="off"');
+    expect(html({ attention: 3 })).toMatch(/data-tone="warn"[^>]*data-att="3"/);
+    expect(html({ assistant: "speaking" })).toContain('data-motion="speak"');
+  });
+  it("biến CSS tham số có mặt trên gốc; giảm chuyển động: không có chu kỳ hoạt ảnh", () => {
+    const on = html({ attention: 2 });
+    expect(on).toContain("--sorb-ripple:3400ms");
+    const off = html({ attention: 2, reducedMotion: true });
+    expect(off).toContain("--sorb-ripple:0ms");
+    expect(off).toContain("--sorb-breath:0ms");
+  });
+  it("các lớp trang trí đều aria-hidden (trình đọc màn hình chỉ thấy một nút)", () => {
+    const h = html();
+    expect((h.match(/aria-hidden="true"/g) ?? []).length).toBeGreaterThanOrEqual(5);
+    expect(h.match(/<button/g)?.length).toBe(1);
+  });
+});
+
+describe("chuỗi i18n", () => {
+  it("vi và en cùng khóa, không rỗng, khóa không chứa dấu chấm", () => {
+    expect(Object.keys(orbNs.en).sort()).toEqual(Object.keys(orbNs.vi).sort());
+    for (const lang of ["vi", "en"] as const) for (const [k, v] of Object.entries(orbNs[lang])) { expect(k).not.toContain("."); expect(v.trim().length).toBeGreaterThan(0); }
+  });
+  it("en khác vi (không bỏ quên bản dịch)", () => {
+    for (const k of Object.keys(orbNs.vi) as Array<keyof typeof orbNs.vi>) if (k !== "name") expect(orbNs.en[k]).not.toBe(orbNs.vi[k]);
+  });
+  it("nhãn ghép đủ 5 mức × 4 trạng thái, không trùng lặp trong cùng ngôn ngữ", () => {
+    for (const lang of ["vi", "en"] as const) {
+      const l = orbLabels(lang), seen = new Set<string>();
+      for (const a of ["idle", "listening", "speaking", "thinking"] as const) for (const att of [0, 1, 2, 3, 4] as const) {
+        const s = orbAriaLabel(l, { assistant: a, attention: att });
+        expect(s).not.toContain("undefined");
+        expect(seen.has(s)).toBe(false);
+        seen.add(s);
+      }
+    }
+  });
+});
+
+describe("cổng thiết kế riêng cho Orb", () => {
+  it("không màu viết cứng (hex/rgb/hsl) trong CSS/TSX/TS của Orb", () => {
+    for (const { f, s } of orbSources()) {
+      const code = s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
+      expect(code, f).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+      expect(code, f).not.toMatch(/\b(?:rgb|rgba|hsl|hsla|oklch|oklab|lab|lch)\(/);
+    }
+  });
+  it("mọi lớp CSS có tiền tố sorb- (hoặc là .iv-frame/.island/.stage được ghép với sorb-)", () => {
+    const css = read(join(ORB_DIR, "orb.css")).replace(/\/\*[\s\S]*?\*\//g, "");
+    for (const m of css.matchAll(/\.([a-zA-Z][\w-]*)/g)) {
+      const cls = m[1]!;
+      if (/^(\d)/.test(cls)) continue;
+      expect(/^sorb(-|$)/.test(cls) || ["iv-frame", "island", "stage", "rm"].includes(cls), `lớp .${cls}`).toBe(true);
+    }
+    // các lớp của island chỉ được xuất hiện cùng một lớp sorb- trong cùng bộ chọn
+    for (const m of css.matchAll(/([^{}]+)\{/g)) {
+      const sel = m[1]!.trim();
+      if (/@/.test(sel)) continue;
+      for (const part of sel.split(",")) if (/\.(iv-frame|island|stage)\b/.test(part)) expect(part, part).toMatch(/\.sorb-/);
+    }
+  });
+  it("chỉ animate transform/opacity: không có transition/animation trên thuộc tính bố cục", () => {
+    const css = read(join(ORB_DIR, "orb.css"));
+    for (const m of css.matchAll(/transition:\s*([^;]+);/g)) for (const p of m[1]!.replace(/\([^()]*(\([^()]*\))?[^()]*\)/g, "").split(",")) {
+      const prop = p.trim().split(/\s+/)[0]!;
+      // visibility chuyển rời rạc (0s) chỉ để ẩn hẳn khỏi cây truy cập, không phải hoạt ảnh bố cục.
+      expect(["transform", "opacity", "none", "visibility"], `transition ${prop}`).toContain(prop);
+    }
+    // @keyframes: ghép ngoặc để lấy đúng thân (kể cả keyframes viết trên một dòng).
+    for (let i = css.indexOf("@keyframes"); i >= 0; i = css.indexOf("@keyframes", i + 1)) {
+      const open = css.indexOf("{", i), name = css.slice(i + 10, open).trim();
+      let depth = 0, j = open;
+      for (; j < css.length; j++) { if (css[j] === "{") depth++; else if (css[j] === "}" && --depth === 0) break; }
+      const props = Array.from(css.slice(open + 1, j).matchAll(/([a-z-]+)\s*:/g)).map((x) => x[1]!);
+      expect(props.length, name).toBeGreaterThan(0);
+      for (const p of props) expect(["transform", "opacity", "animation-timing-function"], `@keyframes ${name}: ${p}`).toContain(p);
+    }
+  });
+  it("tôn trọng giảm chuyển động và chế độ tương phản cao", () => {
+    const css = read(join(ORB_DIR, "orb.css"));
+    expect(css).toMatch(/prefers-reduced-motion/);
+    expect(css).toMatch(/forced-colors/);
+    expect(css).toMatch(/data-anim="off"/);
+    expect(css).toMatch(/:focus-visible/);
+  });
+  it("lõi thuần không import electron/react/DOM", () => {
+    for (const f of ["src/core/orb-geometry.ts", "src/core/orb-report.ts", "src/renderer/orb/model.ts", "src/renderer/orb/phase.ts"]) {
+      const s = read(f);
+      expect(s, f).not.toMatch(/from "electron"|from "react|document\.|window\./);
+    }
+    expect(read("src/main/placement/orb.ts")).not.toMatch(/from "electron"/);
+  });
+  it("không thêm phụ thuộc: chỉ import tương đối, react hoặc node", () => {
+    for (const { f, s } of orbSources()) for (const m of s.matchAll(/from "([^"]+)"/g)) expect(m[1]!.startsWith(".") || m[1] === "react", `${f}: ${m[1]}`).toBe(true);
+  });
+  it("không dùng emoji", () => {
+    for (const { f, s } of orbSources()) expect(s, f).not.toMatch(/[\u{1F000}-\u{1FFFF}\u{FE0F}]/u);
+  });
+});
