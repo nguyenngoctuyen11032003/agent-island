@@ -225,11 +225,11 @@ export function createInboxService(d: ServiceDeps) {
     emit: async (raw) => {
       if (ctl.signal.aborted) return { durable: false, outcome: "rejected" as const };
       try { const { ack } = ingestOne(raw, s); if (ack.outcome === "stored" || ack.outcome === "merged") healthEvent(s, { type: "data", at: now() }); return ack; }
-      catch (e) { d.log(`nhập tin lỗi (${s.id}): ${(e as Error).message}`); return { durable: false, outcome: "rejected" as const }; }
+      catch (e) { return storeFailed(s, e); }
     },
     emitBatch: async (raws, opts) => {
       if (ctl.signal.aborted) return raws.map(() => ({ durable: false, outcome: "rejected" as const }));
-      const acks = raws.map((r) => { try { return ingestOne(r, s).ack; } catch { return { durable: false, outcome: "rejected" as const }; } });
+      const acks = raws.map((r) => { try { return ingestOne(r, s).ack; } catch (e) { return storeFailed(s, e); } });
       if (opts?.cursor !== undefined) { try { store.ingestBatch(s.id, [], { cursor: opts.cursor }); } catch (e) { d.log(`ghi con trỏ lỗi: ${(e as Error).message}`); } }
       healthEvent(s, { type: "data", at: now() });
       return acks;
@@ -245,6 +245,14 @@ export function createInboxService(d: ServiceDeps) {
     log: (m) => d.log(`[${s.id}] ${m}`),
   });
   const controllers = new Map<string, AbortController>();
+  /** Nguồn vừa gặp lỗi GHI vào kho: nhịp tick kế tiếp gọi catchUp cho tới khi ghi được (tin không rơi mất âm thầm). */
+  const retryCatchUp = new Set<string>();
+  const storeFailed = (s: Source, e: unknown) => {
+    retryCatchUp.add(s.id);
+    d.log(`nhập tin lỗi (${s.id}): ${(e as Error).message}`);
+    healthEvent(s, { type: "failure", at: now(), reason: "unknown", detail: "Không ghi được vào hộp thư, đang thử lại" });
+    return { durable: false, outcome: "rejected" as const, transient: true as const };
+  };
 
   const startSource = async (s: Source) => {
     const ctl = new AbortController();
@@ -327,6 +335,12 @@ export function createInboxService(d: ServiceDeps) {
         store.setRemind(it.id, step.remind);
       }
     } catch (e) { d.log(`nhắc lại lỗi: ${(e as Error).message}`); }
+    // Kho vừa lỗi ghi: kéo lại tin của nguồn đó (toast: Action Center; agent/lịch: hàng đợi giữ trong nguồn). Idempotent nên thử lại bao nhiêu lần cũng được.
+    for (const id of [...retryCatchUp]) {
+      retryCatchUp.delete(id);
+      const s = srcById.get(id);
+      if (s) void s.catchUp({ reason: "timer", since: lastTickAt }).then((r) => { if (r.error) healthEvent(s, { type: "failure", at: now(), reason: r.error }); }, () => undefined);
+    }
     for (const s of d.sources) healthEvent(s, { type: "tick", at });
     try { store.expireSearchIndex(); } catch { /* bỏ qua */ }
     try { store.sweepOtp(); } catch { /* bỏ qua */ }

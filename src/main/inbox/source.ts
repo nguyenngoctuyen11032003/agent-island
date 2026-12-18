@@ -8,6 +8,11 @@ export interface EmitAck {
   durable: boolean;
   outcome: "stored" | "merged" | "replayed" | "rejected";
   itemId?: string;
+  /**
+   * true = KHO tạm thời không ghi được (không phải tin hỏng): nguồn không có nơi đọc lại (hook agent, nhắc lịch) PHẢI giữ tin và gửi lại ở
+   * catchUp (dịch vụ gọi catchUp mỗi nhịp tick cho tới khi ghi được); nguồn đọc lại được (toast: Action Center) chỉ cần để catchUp kéo lại.
+   */
+  transient?: boolean;
 }
 
 export interface SourceContext {

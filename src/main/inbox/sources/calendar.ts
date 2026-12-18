@@ -9,6 +9,8 @@ import type { BackoffPolicy, CatchUpResult, Source, SourceContext } from "../sou
 export interface CalendarReminder { key: string; title: string; start: number; end: number; allDay: boolean; location: string; joinable: boolean; at: number }
 
 const BACKOFF: BackoffPolicy = { baseMs: 5_000, capMs: 300_000, jitter: "full", resetAfterSuccess: true, honorRetryAfter: false };
+/** Trần hàng đợi giữ tin (RAM); xem agent.ts. */
+const QUEUE_MAX = 5_000;
 
 export function reminderToRaw(r: CalendarReminder, lang: Lang = "vi"): RawInboxItem {
   const w = calendarWords(lang);
@@ -34,12 +36,14 @@ export function createCalendarSource(lang: () => Lang = () => "vi"): CalendarSou
   let ctx: SourceContext | undefined;
   let lastEventAt: number | undefined;
   const queue: RawInboxItem[] = [];
-  const flush = () => { const c = ctx; if (!c) return; while (queue.length) void c.emit(queue.shift()!); };
+  const enqueue = (raw: RawInboxItem) => { if (queue.length < QUEUE_MAX) queue.push(raw); };
+  const send = (c: SourceContext, raw: RawInboxItem) => { void c.emit(raw).then((a) => { if (a.transient) enqueue(raw); }, () => enqueue(raw)); };
+  const flush = () => { const c = ctx; if (!c) return; while (queue.length) send(c, queue.shift()!); };
   return {
     id: "calendar", type: "ical", channel: "ical", reliability: "medium", backoff: BACKOFF, requiredPermissions: [],
     async start(c) { if (ctx) return; ctx = c; c.touchSuccess(); flush(); },
     async stop() { ctx = undefined; },
-    push(r) { lastEventAt = r.at; const raw = reminderToRaw(r, lang()); if (ctx) void ctx.emit(raw); else if (queue.length < 200) queue.push(raw); },
+    push(r) { lastEventAt = r.at; const raw = reminderToRaw(r, lang()); if (ctx) send(ctx, raw); else enqueue(raw); },
     health(): Omit<SourceHealth, "counters" | "sourceId"> {
       return { status: ctx ? "ok" : "starting", connectionMode: "Lịch iCal", reliability: "medium", lastEventAt, lastSuccessAt: ctx ? ctx.now() : undefined, consecutiveFailures: 0 };
     },
