@@ -30,3 +30,19 @@ Cây tiến trình (`scripts/measure-process-tree.ps1`, hồ sơ chưa onboard):
 
 ## YÊU CẦU CHO NGƯỜI TÍCH HỢP
 Không có (không sửa ngoài vùng).
+
+## Đợt 2 — RAM tiến trình con (yêu cầu giảm RAM thật)
+Đo riêng (private bytes, `Get-Process`): PowerShell trần `-NoProfile` = **58 MB**; `media.ps1` = **73 MB** (chỉ +15 MB so với PowerShell trần: 58 MB là cái giá của chính powershell.exe, không phải assembly WinRT); mỗi PowerShell kèm 1 conhost ~8 MB.
+
+Đã làm: probe tiền cảnh (`profile-foreground`) chuyển sang **exe C# biên dịch sẵn bằng csc.exe của .NET Framework 4** (`profiles/native-probe.ts`): `winexe`, **16 MB private, không conhost**, thoát êm khi stdin đóng. Biên dịch một lần ở nền (~1 s, hoãn 8 s sau khi dùng lần đầu), lưu `~/.agent-island/bin/profile-fg-<băm>.exe`; chưa có exe/csc lỗi thì dùng PowerShell cũ (cùng một mã C# dùng chung `FOREGROUND_PROBE_CS`). Lần chạy đầu sau cài vẫn dùng PowerShell, từ lần khởi động sau dùng exe.
+
+| Tiến trình (working set, `measure-process-tree.ps1`, cùng hồ sơ) | Trước | Sau |
+| --- | --- | --- |
+| profile-foreground | powershell 70,4 + conhost 7,7 | exe 16,4 (private 16) |
+| Số tiến trình cả cây (hồ sơ chưa onboard) | 8 | 7 |
+| Tổng working set cả cây | 708 / 597 MB (2 lần) | 537 MB |
+Tiết kiệm ≈ 60 MB working set (≈ 50 MB private) cho mỗi phiên chạy. Số tổng dao động theo tải máy; số từng tiến trình ổn định.
+
+Không làm (có lý do): viết lại `media.ps1` thành exe C# (WinRT qua csc + `Windows.Media.winmd`) có thể bớt thêm ~55 MB private + 8 MB conhost, nhưng là bản viết lại ~100 dòng logic chọn phiên/ảnh bìa/điều khiển mà tôi không kiểm chứng được với trình phát thật trong môi trường này; thoát tiến trình media khi nghỉ sẽ làm mất phát hiện nhạc tự động. Là việc tiếp theo hợp lý, cần máy có nhạc để đối chiếu đầu ra hai bản.
+Renderer/GPU: không đổi (cờ Chromium đã thử ở đợt trước; cửa sổ ẩn dùng chung renderer nhờ process-per-site).
+Rủi ro cần biết: exe do app tự biên dịch trong thư mục dữ liệu người dùng; phần mềm diệt vi-rút khắt khe có thể chặn → tự rơi về PowerShell.
