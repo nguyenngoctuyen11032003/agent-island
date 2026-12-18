@@ -9,7 +9,7 @@ export { mean, percentile };
 /** Chuẩn hóa kết quả JSON của sample-tree.ps1 (PowerShell 5.1 có thể đưa một phần tử thành đối tượng đơn). */
 export function normalizeSample(raw) {
   const procs = raw?.procs == null ? [] : Array.isArray(raw.procs) ? raw.procs : [raw.procs];
-  return { t: Number(raw?.t) || 0, procs: procs.map((p) => ({ pid: p.pid, ppid: p.ppid, name: String(p.name ?? ""), type: String(p.type ?? ""), ws: +p.ws || 0, priv: +p.priv || 0, wsPriv: +p.wsPriv || 0, handles: +p.handles || 0, cpu: +p.cpu || 0 })) };
+  return { t: Number(raw?.t) || 0, procs: procs.map((p) => ({ pid: p.pid, ppid: p.ppid, name: String(p.name ?? ""), type: String(p.type ?? ""), ws: +p.ws || 0, priv: +p.priv || 0, wsPriv: +p.wsPriv || 0, handles: +p.handles || 0, cpu: +p.cpu || 0, script: String(p.script ?? ""), born: +p.born || 0 })) };
 }
 
 /** Một dòng số liệu của mẫu: tổng bộ nhớ/handle/số tiến trình + thời gian CPU lũy kế (100 ns). */
@@ -22,7 +22,9 @@ export function summarizeSample(s) {
     const e = (byType[p.type] ??= { count: 0, wsPrivMB: 0 });
     e.count++; e.wsPrivMB += p.wsPriv / MB;
   }
-  return { t: s.t, procs: s.procs.length, wsMB: ws / MB, privMB: priv / MB, wsPrivMB: wsPriv / MB, handles, cpuTime100ns: cpu, cpuByPid, pids: s.procs.map((p) => p.pid), byType };
+  return { t: s.t, procs: s.procs.length, wsMB: ws / MB, privMB: priv / MB, wsPrivMB: wsPriv / MB, handles, cpuTime100ns: cpu, cpuByPid, typeByPid: Object.fromEntries(s.procs.map((p) => [p.pid, p.script ? `${p.type}:${p.script}` : p.type])), pids: s.procs.map((p) => p.pid), byType,
+    // Tiến trình phụ theo script (PowerShell…): để thấy helper nào sinh thêm / khởi động lại giữa các mẫu.
+    kids: s.procs.filter((p) => p.script).map((p) => ({ pid: p.pid, script: p.script, born: p.born })) };
 }
 
 /**
@@ -112,4 +114,22 @@ export function durationMs({ hours, minutes } = {}) {
 export function warmupMs(totalMs, override) {
   if (Number.isFinite(override) && override >= 0) return override;
   return Math.min(totalMs * 0.4, 30 * 60_000, Math.max(3 * 60_000, Math.round(totalMs * 0.1)));
+}
+
+/** CPU (% một lõi, trung bình trên khoảng [t đầu, t cuối] của `rows`) theo loại tiến trình (main/renderer/gpu/… hoặc powershell:script). Cộng theo từng PID như `withCpu`. */
+export function cpuByType(rows) {
+  const out = {};
+  if (rows.length < 2) return out;
+  for (let i = 1; i < rows.length; i++) {
+    const p = rows[i - 1], r = rows[i];
+    for (const [pid, c] of Object.entries(r.cpuByPid ?? {})) {
+      const before = p.cpuByPid?.[pid];
+      const d = before === undefined ? c : Math.max(0, c - before);
+      const ty = r.typeByPid?.[pid] ?? "?";
+      out[ty] = (out[ty] ?? 0) + d;
+    }
+  }
+  const span = rows.at(-1).t - rows[0].t;
+  for (const k of Object.keys(out)) out[k] = span > 0 ? (out[k] / 1e4 / span) * 100 : 0;
+  return out;
 }
