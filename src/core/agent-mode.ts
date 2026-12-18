@@ -157,12 +157,26 @@ export function describeTool(tool: string, input: unknown): string {
   const pick = s(i.command) || s(i.file_path) || s(i.notebook_path) || s(i.url) || s(i.query) || s(i.pattern) || s(i.path) || s(i.description) || s(i.prompt) || s(i.name) || s(i.text) || s(i.keys);
   if (isCuTool(tool)) {
     const base = tool.replace(`mcp__${CU_SERVER}__`, "");
+    if (base === "batch" && Array.isArray(i.actions)) {
+      const parts = i.actions.slice(0, 8).map((x) => (x && typeof x === "object" && typeof (x as Record<string, unknown>).action === "string" ? String((x as Record<string, unknown>).action) : "?"));
+      return cleanAgentText(`batch ${i.actions.length} bước: ${parts.join(" → ")}`, 160);
+    }
     const name = base === "computer" && typeof i.action === "string" ? i.action : base;
     const c = Array.isArray(i.coordinate) && i.coordinate.length === 2 && i.coordinate.every((n) => typeof n === "number") ? (i.coordinate as number[]) : null;
     const at = c ? ` (${c[0]}, ${c[1]})` : typeof i.x === "number" && typeof i.y === "number" ? ` (${i.x}, ${i.y})` : "";
     return cleanAgentText(`${name}${at}${pick ? ` ${pick}` : ""}`, 160);
   }
   return cleanAgentText(pick.replace(/\s+/g, " "), 200);
+}
+
+/**
+ * Một lời gọi công cụ tính là bao nhiêu BƯỚC cho trần số bước: `batch` gộp N hành động nên tính N (trần không bị nới chỉ vì gộp lệnh); công cụ khác tính 1.
+ */
+export function toolStepCost(tool: string, input: unknown): number {
+  if (isCuTool(tool) && /(^|__)batch$/.test(tool) && input && typeof input === "object" && Array.isArray((input as Record<string, unknown>).actions)) {
+    return Math.min(8, Math.max(1, (input as { actions: unknown[] }).actions.length));
+  }
+  return 1;
 }
 
 /** Tên công cụ hiển thị: bỏ tiền tố MCP dài dòng. */

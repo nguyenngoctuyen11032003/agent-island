@@ -35,8 +35,8 @@ describe("cấu hình MCP", () => {
     const s = j.mcpServers["agent-island-cu"]!; expect(s.command).toBe("node"); expect(s.args).toEqual(["C:\\Users\\a b\\.agent-island\\cu-mcp.js", "--port", "5555"]); expect(s.env).toEqual({ [MCP_TOKEN_ENV]: "${AGENT_ISLAND_CU_TOKEN}" });
     expect(cfg.claudeArgs).toEqual(["--mcp-config", cfg.claudeJson, "--strict-mcp-config", "--allowedTools", "mcp__agent-island-cu"]);
   });
-  it("Codex: -c TOML nội tuyến (command, args, env_vars), không token", () => {
-    expect(cfg.codexArgs).toEqual(["-c", 'mcp_servers.agent-island-cu.command="node"', "-c", 'mcp_servers.agent-island-cu.args=["C:\\\\Users\\\\a b\\\\.agent-island\\\\cu-mcp.js", "--port", "5555"]', "-c", 'mcp_servers.agent-island-cu.env_vars=["AGENT_ISLAND_CU_TOKEN"]']);
+  it("Codex: -c TOML nội tuyến (command, args, env_vars, duyệt trước công cụ), không token", () => {
+    expect(cfg.codexArgs).toEqual(["-c", 'mcp_servers.agent-island-cu.command="node"', "-c", 'mcp_servers.agent-island-cu.args=["C:\\\\Users\\\\a b\\\\.agent-island\\\\cu-mcp.js", "--port", "5555"]', "-c", 'mcp_servers.agent-island-cu.env_vars=["AGENT_ISLAND_CU_TOKEN"]', "-c", 'mcp_servers.agent-island-cu.default_tools_approval_mode="approve"']);
   });
   it("token CHỈ nằm ở env; không có trong bất kỳ đối số dòng lệnh nào", () => {
     expect(cfg.env).toEqual({ AGENT_ISLAND_CU_TOKEN: "secret-token-1234567890" });

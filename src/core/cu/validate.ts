@@ -66,7 +66,7 @@ const FIELDS = {
   text: ["action", "text"], hold: ["action", "text", "duration"], wait: ["action", "duration"], zoom: ["action", "region"],
 } as const;
 
-function parseComputer(args: Record<string, unknown>): ParseResult {
+export function parseComputer(args: Record<string, unknown>): ParseResult {
   const act = args.action;
   if (!isComputerAction(act)) return bad(`action must be one of: ${COMPUTER_ACTIONS.join(", ")}`);
   const opt = (name: string): { x: number; y: number } | null | string => (args[name] === undefined ? null : point(args[name], name));
@@ -170,6 +170,36 @@ export function parseToolCall(tool: unknown, rawArgs: unknown): ParseResult {
     case "list_windows": {
       const e = check(args, [], []); if (e) return bad(e);
       return { ok: true, action: { type: "list_windows" } };
+    }
+    case "ui_elements": {
+      const e = check(args, ["query", "max", "window_id"], []); if (e) return bad(e);
+      let query: string | null = null;
+      if (args.query !== undefined) {
+        const t = text(args.query, "query", 1, LIMITS.maxQuery); if (typeof t !== "string") return bad(t.err);
+        if (hasHiddenChars(t)) return bad("query must be plain text");
+        query = t.trim() || null;
+      }
+      let max: number = LIMITS.uiDefaultMax;
+      if (args.max !== undefined) { const m = int(args.max, "max", 1, LIMITS.uiMaxMax); if (typeof m !== "number") return bad(m); max = m; }
+      let windowId: number | null = null;
+      if (args.window_id !== undefined) { const i = int(args.window_id, "window_id", 1, Number.MAX_SAFE_INTEGER); if (typeof i !== "number") return bad(i); windowId = i; }
+      return { ok: true, action: { type: "ui_elements", query, max, windowId } };
+    }
+    case "batch": {
+      const e = check(args, ["actions"], ["actions"]); if (e) return bad(e);
+      const list = args.actions;
+      if (!Array.isArray(list) || list.length < 1) return bad("actions must be a non-empty array of computer actions");
+      if (list.length > LIMITS.maxBatch) return bad(`actions has ${list.length} items; at most ${LIMITS.maxBatch} per batch (split it)`);
+      const steps: CuAction[] = [];
+      for (let i = 0; i < list.length; i++) {
+        const it = list[i];
+        if (!isPlain(it)) return bad(`actions[${i}] must be an object like {"action":"left_click","coordinate":[x,y]}`);
+        if (it.action === "screenshot" || it.action === "zoom") return bad(`actions[${i}]: a batch already returns a screenshot of the final state; call ${String(it.action)} on its own`);
+        const r = parseComputer(it);
+        if (!r.ok) return bad(`actions[${i}]: ${r.message}`);
+        steps.push(r.action);
+      }
+      return { ok: true, action: { type: "batch", steps } };
     }
     case "focus_window": {
       const e = check(args, ["id", "title"], []); if (e) return bad(e);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agentGate, apiRouteAllowed, cleanAgentText, codexSandboxFor, describeTool, pickAgentProvider, AGENT_DEFAULTS } from "../../src/core/agent-mode";
+import { agentGate, apiRouteAllowed, cleanAgentText, codexSandboxFor, describeTool, pickAgentProvider, toolStepCost, AGENT_DEFAULTS } from "../../src/core/agent-mode";
 import { ClaudeAgentParser, CodexAgentParser, resultContent } from "../../src/core/agent-mode-parse";
 import workFragment from "../../src/main/settings-fragments/work";
 import { L } from "./helpers";
@@ -169,5 +169,21 @@ describe("bộ phân tích JSONL của Codex", () => {
   it("turn.failed → turn_end không ok", () => {
     const p = new CodexAgentParser();
     expect(p.feed(JSON.stringify({ type: "turn.failed", error: { message: "boom" } }))[0]).toMatchObject({ w: "turn_end", ok: false, text: "boom" });
+  });
+});
+
+describe("toolStepCost (gói I)", () => {
+  const acts = (n: number) => ({ actions: Array.from({ length: n }, () => ({ action: "key", text: "a" })) });
+  it("batch tính theo số hành động (1–8); công cụ khác tính 1; đầu vào lạ không làm vỡ", () => {
+    expect(toolStepCost("mcp__agent-island-cu__batch", acts(5))).toBe(5);
+    expect(toolStepCost("mcp__agent-island-cu__batch", acts(50))).toBe(8);
+    expect(toolStepCost("mcp__agent-island-cu__batch", acts(0))).toBe(1);
+    for (const bad of [null, undefined, "x", {}, { actions: "x" }, []]) expect(toolStepCost("mcp__agent-island-cu__batch", bad)).toBe(1);
+    expect(toolStepCost("mcp__agent-island-cu__computer", acts(5))).toBe(1);
+    expect(toolStepCost("Bash", acts(5))).toBe(1);
+    expect(toolStepCost("mcp__other__batch", acts(5))).toBe(1); // chỉ công cụ của máy chủ điều khiển máy
+  });
+  it("describeTool tóm tắt batch (một dòng, đã làm sạch)", () => {
+    expect(describeTool("mcp__agent-island-cu__batch", { actions: [{ action: "left_click" }, { action: "type" }, 5] })).toBe("batch 3 bước: left_click → type → ?");
   });
 });

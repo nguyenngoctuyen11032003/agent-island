@@ -89,6 +89,10 @@ await S.run(async () => {
   S.ok("CLI nhận --mcp-config + --strict-mcp-config + --allowedTools mcp__agent-island-cu", argv.includes("--mcp-config") && argv.includes("--strict-mcp-config") && argv[argv.indexOf("--allowedTools") + 1] === "mcp__agent-island-cu", argv.filter((x) => x.startsWith("--")).join(" "));
   S.ok("token CHỈ nằm trong biến môi trường (không trên dòng lệnh)", spawnLog?.tokenEnvLen >= 16 && spawnLog?.tokenInArgv === false && !argv.join(" ").includes("Bearer"), JSON.stringify({ len: spawnLog?.tokenEnvLen, inArgv: spawnLog?.tokenInArgv }));
   S.ok("không có cờ bỏ qua quyền", !argv.some((x) => /dangerously|bypassPermissions|danger-full-access/.test(x)));
+  // Gói I: lời nhắc điều khiển máy mới đi vào CLI thật của app — gọi đúng tên công cụ có thật, dạy quy trình kế hoạch → làm → kiểm chứng và giữ quy tắc an toàn.
+  const sysPrompt = argv[argv.indexOf("--append-system-prompt") + 1] ?? "";
+  S.ok("lời nhắc điều khiển máy: đúng tên công cụ (computer, ui_elements, batch, open_app, list_windows, focus_window), không còn tên bịa", ["`computer`", "`ui_elements`", "`batch`", "`open_app`", "`list_windows`", "`focus_window`"].every((t) => sysPrompt.includes(t)) && !/type_text|`double_click`, `right_click`/.test(sysPrompt), `${sysPrompt.length} ký tự`);
+  S.ok("lời nhắc: kiểm chứng + không lặp y hệt + an toàn (mật khẩu/UAC/xác nhận trước khi xóa-gửi)", /KIỂM CHỨNG/.test(sysPrompt) && /KHÔNG lặp lại y hệt/.test(sysPrompt) && /UAC/.test(sysPrompt) && /không nhập mật khẩu/.test(sysPrompt) && /khi chưa được xác nhận/.test(sysPrompt));
   await clickText(".wk-stop", "/./");
   await waitFor(() => c.eval("!!document.querySelector('.wk-actions')"), 10000);
   await S.ns("cu", "session-stop");

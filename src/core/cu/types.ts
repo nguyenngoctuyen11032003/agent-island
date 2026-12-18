@@ -6,7 +6,7 @@
  * người gác đổi sang toạ độ màn hình thật (coords.ts). Mọi chuỗi đến từ model là dữ liệu KHÔNG tin cậy.
  */
 
-export const CU_TOOL_NAMES = ["computer", "open_app", "list_windows", "focus_window"] as const;
+export const CU_TOOL_NAMES = ["computer", "open_app", "list_windows", "focus_window", "ui_elements", "batch"] as const;
 export type CuToolName = (typeof CU_TOOL_NAMES)[number];
 
 /** Các `action` của công cụ `computer` — khớp bộ hành động của công cụ computer-use của Anthropic (computer_20251124). */
@@ -39,6 +39,15 @@ export const LIMITS = {
   /** Đợi khung hình ổn định sau hành động (ms): tối đa, và tối đa khi mở ứng dụng. */
   settleMaxMs: 600,
   settleOpenMs: 2_000,
+  /** `batch`: số hành động tối đa gộp trong một lời gọi (mỗi hành động vẫn đi qua đủ người gác: rủi ro, duyệt, tần suất, nhật ký). */
+  maxBatch: 8,
+  /** `ui_elements`: số phần tử trả về tối đa, mặc định và biên. */
+  uiDefaultMax: 60,
+  uiMaxMax: 150,
+  maxQuery: 80,
+  /** Cùng một hành động liên tiếp mà màn hình KHÔNG đổi: nhắc từ lần thứ N, từ chối từ lần thứ M (chống kẹt vòng lặp tốn token). */
+  stuckWarnAt: 3,
+  stuckStopAt: 6,
 } as const;
 
 /** Hành động đã kiểm tra, toạ độ vẫn là toạ độ ảnh. `mods`: phím bổ trợ (đã chuẩn hoá) GIỮ trong lúc nhấp/cuộn/kéo. */
@@ -57,7 +66,11 @@ export type CuAction =
   | { type: "open_app"; name: string }
   | { type: "list_windows" }
   | { type: "focus_window"; id: number | null; title: string | null }
-  | { type: "wait"; ms: number };
+  | { type: "wait"; ms: number }
+  /** Đọc cây UI Automation của cửa sổ trước nhất (hoặc cửa sổ `windowId`): nút/ô nhập/menu có TÊN + toạ độ tâm theo ảnh. Chỉ đọc, không ảnh. */
+  | { type: "ui_elements"; query: string | null; max: number; windowId: number | null }
+  /** Gộp 1–8 hành động của `computer` thành một lời gọi; chỉ ảnh cuối. Người gác chạy TỪNG bước như một lời gọi riêng. */
+  | { type: "batch"; steps: CuAction[] };
 
 export type CuActionType = CuAction["type"];
 
@@ -78,7 +91,7 @@ export type PauseReason = "user-input";
 /** Mã lỗi trả về cho trợ lý (ổn định, tiếng Anh vì dành cho model). */
 export type CuErrorCode =
   | "invalid" | "no-session" | "paused" | "stopped" | "expired" | "denied" | "approval-timeout" | "rate-limited"
-  | "blocked" | "secure-desktop" | "no-screenshot" | "not-found" | "failed" | "unsupported" | "unauthorized" | "too-large";
+  | "blocked" | "secure-desktop" | "no-screenshot" | "not-found" | "failed" | "unsupported" | "unauthorized" | "too-large" | "stuck";
 
 export interface CuImage { data: string; mimeType: "image/png" | "image/jpeg"; width: number; height: number }
 

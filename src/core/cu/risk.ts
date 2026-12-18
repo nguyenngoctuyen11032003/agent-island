@@ -85,7 +85,7 @@ export function classifyAction(a: CuAction, focus?: FocusInfo | null): RiskAsses
   const done = (risk: Risk, reasons: string[], sensitive = false): RiskAssessment => ({ risk, reasons, sensitive });
 
   switch (a.type) {
-    case "screenshot": case "cursor_position": case "zoom": case "move": case "scroll": case "wait": case "list_windows":
+    case "screenshot": case "cursor_position": case "zoom": case "move": case "scroll": case "wait": case "list_windows": case "ui_elements":
       // Desktop bảo mật: ngay cả hành động "thấp" cũng vô nghĩa/không an toàn → người gác dừng phiên (kiểm riêng); ở đây vẫn thấp.
       return done("low", []);
     case "open_app": {
@@ -94,6 +94,13 @@ export function classifyAction(a: CuAction, focus?: FocusInfo | null): RiskAsses
       return done("medium", ["medium"]);
     }
     case "focus_window": return done("medium", ["medium"]);
+    case "batch": {
+      // Người gác chạy và phân loại TỪNG bước ngay trước khi chạy (ô focus có thể đổi giữa chừng); đây chỉ là mức xấu nhất theo ô focus hiện tại, để mô tả/kiểm thử.
+      let worst: RiskAssessment = done("low", []);
+      const rank: Record<Risk, number> = { low: 0, medium: 1, high: 2, blocked: 3 };
+      for (const st of a.steps) { const r = classifyAction(st, f); if (rank[r.risk] > rank[worst.risk]) worst = r; if (r.sensitive) worst = { ...worst, sensitive: true }; }
+      return worst;
+    }
     case "click": case "drag": case "mouse_button": {
       if (isUacWindow(f)) return done("high", ["high:uac"]);
       if (isSecurityWindow(f)) return done("high", ["high:security"]);

@@ -212,6 +212,20 @@ describe("trần phiên: dừng + báo, không tự tiếp tục", () => {
     expect(p.killed).toBeGreaterThan(0);
     expect(last(r).items.some((i) => i.k === "note" && i.code === "stop-steps")).toBe(true);
   });
+  it("batch điều khiển máy tính N bước (trần số bước không bị nới chỉ vì gộp lệnh)", async () => {
+    const r = rig({ settings: { maxSteps: 10 } });
+    await r.svc.start({ task: "x", cwd: CWD });
+    const p = r.procs[0]!;
+    const acts = Array.from({ length: 4 }, () => ({ action: "left_click", coordinate: [1, 1] }));
+    feedAll(p, L.tool("b1", "mcp__agent-island-cu__batch", { actions: acts }));
+    await flush();
+    expect(last(r).usage.steps).toBe(4);
+    feedAll(p, L.tool("b2", "mcp__agent-island-cu__batch", { actions: acts }));
+    feedAll(p, L.tool("b3", "mcp__agent-island-cu__batch", { actions: acts })); // 12 > 10
+    await flush();
+    expect(last(r)).toMatchObject({ state: "stopped", stopReason: "steps" });
+    expect(last(r).items.find((i) => i.k === "tool")).toMatchObject({ summary: expect.stringMatching(/batch 4 bước: left_click → left_click/) });
+  });
   it("quá số ảnh chụp ⇒ dừng (screenshots)", async () => {
     const r = rig({ settings: { maxScreenshots: 2 } });
     await r.svc.start({ task: "x", cwd: CWD });

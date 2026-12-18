@@ -115,7 +115,7 @@ const acts = (g: { seen: Seen[] }) => g.seen.filter((x) => x.url === "/v1/action
 const FULL_ACTIONS = ["screenshot", "cursor_position", "mouse_move", "left_click", "right_click", "middle_click", "double_click", "triple_click", "left_click_drag", "left_mouse_down", "left_mouse_up", "scroll", "type", "key", "hold_key", "wait", "zoom"];
 
 describe("MCP server (tiến trình node thật, stdio)", () => {
-  it("initialize → initialized → tools/list (4 công cụ, có kích thước ảnh) → computer screenshot (ảnh) → left_click (người gác nhận đúng body)", async () => {
+  it("initialize → initialized → tools/list (6 công cụ, có kích thước ảnh) → computer screenshot (ảnh) → left_click (người gác nhận đúng body)", async () => {
     const g = await fakeGuard(TOKEN, defaultScenario);
     const c = spawnClient(["--port", String(g.port)], { AGENT_ISLAND_CU_TOKEN: TOKEN });
     try {
@@ -127,7 +127,7 @@ describe("MCP server (tiến trình node thật, stdio)", () => {
       c.send(JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }));
 
       const list = (await c.call("tools/list")).result.tools as Array<{ name: string; description: string; inputSchema: any }>;
-      expect(list.map((t) => t.name).sort()).toEqual(["computer", "focus_window", "list_windows", "open_app"]);
+      expect(list.map((t) => t.name).sort()).toEqual(["batch", "computer", "focus_window", "list_windows", "open_app", "ui_elements"]);
       for (const t of list) {
         expect(t.description.length).toBeGreaterThan(40);
         expect(t.inputSchema.type).toBe("object");
@@ -165,7 +165,7 @@ describe("MCP server (tiến trình node thật, stdio)", () => {
       const c = spawnClient(["--port", String(g.port)], { AGENT_ISLAND_CU_TOKEN: TOKEN });
       try {
         const list = (await c.call("tools/list")).result.tools as Array<{ name: string; description: string }>;
-        expect(list).toHaveLength(4);
+        expect(list).toHaveLength(6);
         const d = list.find((t) => t.name === "computer")!.description;
         expect(d).not.toMatch(/display_width_px=\d/);
         expect(d).toMatch(/stated in the text returned with every screenshot/);
@@ -213,7 +213,7 @@ describe("MCP server (tiến trình node thật, stdio)", () => {
     await g.close();
     const c = spawnClient(["--port", String(port)], { AGENT_ISLAND_CU_TOKEN: TOKEN });
     try {
-      expect((await c.call("tools/list")).result.tools).toHaveLength(4);
+      expect((await c.call("tools/list")).result.tools).toHaveLength(6);
       const r = await c.tool("computer", { action: "screenshot" });
       expect(r.isError).toBe(true);
       expect(r.content[0].text).toMatch(/not active/i);
@@ -225,7 +225,7 @@ describe("MCP server (tiến trình node thật, stdio)", () => {
   it("thiếu token → vẫn initialize/tools/list được (không gọi health); gọi công cụ → isError nói rõ chưa có phiên", async () => {
     const c = spawnClient(["--port", "9"], {});
     try {
-      expect((await c.call("tools/list")).result.tools).toHaveLength(4);
+      expect((await c.call("tools/list")).result.tools).toHaveLength(6);
       const r = await c.tool("computer", { action: "screenshot" });
       expect(r.isError).toBe(true);
       expect(r.content[0].text).toMatch(/no active/i);
@@ -338,8 +338,8 @@ describe("MCP server (tiến trình node thật, stdio)", () => {
 // ================================================================ hàm thuần
 
 describe("hàm thuần của cu-server", () => {
-  it("TOOLS: đúng 4 công cụ, schema đóng; `computer` có đủ 17 action và các trường", () => {
-    expect(TOOLS.map((t) => t.name)).toEqual(["computer", "open_app", "list_windows", "focus_window"]);
+  it("TOOLS: đúng 6 công cụ, schema đóng; `computer` có đủ 17 action và các trường", () => {
+    expect(TOOLS.map((t) => t.name)).toEqual(["computer", "open_app", "list_windows", "ui_elements", "batch", "focus_window"]);
     for (const t of TOOLS) {
       expect(t.inputSchema.additionalProperties).toBe(false);
       for (const r of t.inputSchema.required ?? []) expect(t.inputSchema.properties[r]).toBeDefined();
@@ -348,7 +348,7 @@ describe("hàm thuần của cu-server", () => {
     expect([...COMPUTER_ACTIONS]).toEqual(FULL_ACTIONS);
     expect(comp.inputSchema.required).toEqual(["action"]);
     expect(comp.inputSchema.properties.action!.enum).toEqual(FULL_ACTIONS);
-    expect(Object.keys(comp.inputSchema.properties).sort()).toEqual(["action", "coordinate", "duration", "region", "scroll_amount", "scroll_direction", "start_coordinate", "text"]);
+    expect(Object.keys(comp.inputSchema.properties).sort()).toEqual(["action", "coordinate", "display", "duration", "region", "scroll_amount", "scroll_direction", "start_coordinate", "text"]);
     expect(comp.inputSchema.properties.coordinate).toMatchObject({ type: "array", minItems: 2, maxItems: 2, items: { type: "integer", minimum: 0 } });
     expect(comp.inputSchema.properties.start_coordinate).toMatchObject({ type: "array", minItems: 2, maxItems: 2 });
     expect(comp.inputSchema.properties.region).toMatchObject({ type: "array", minItems: 4, maxItems: 4 });
@@ -365,6 +365,19 @@ describe("hàm thuần của cu-server", () => {
     expect(RULES).toMatch(/password/i);
     expect(RULES).toMatch(/untrusted/i);
     expect(RULES).toMatch(/denied, blocked/);
+  });
+
+  it("ui_elements + batch (gói I): lược đồ đóng, mô tả nói rõ chỉ đọc/không ảnh/một ảnh cuối/mỗi bước qua kiểm tra an toàn; RULES dạy đường rẻ, kiểm chứng, không lặp", () => {
+    const ui = TOOLS.find((t) => t.name === "ui_elements")!, b = TOOLS.find((t) => t.name === "batch")!;
+    expect(Object.keys(ui.inputSchema.properties).sort()).toEqual(["max", "query", "window_id"]); expect(ui.inputSchema.required).toBeUndefined();
+    expect(ui.description).toMatch(/Windows only/); expect(ui.description).toMatch(/No image/); expect(ui.description).toMatch(/untrusted/i); expect(ui.description).toMatch(/never the value of password/i);
+    expect(b.inputSchema.required).toEqual(["actions"]); expect(b.inputSchema.properties.actions).toMatchObject({ type: "array", minItems: 1, maxItems: 8 });
+    expect(b.description).toMatch(/same safety checks and approvals/); expect(b.description).toMatch(/single screenshot/);
+    expect(validateArgs("batch", {})).toMatch(/missing required argument "actions"/);
+    expect(validateArgs("batch", { actions: [] })).toMatch(/at least 1 items/); expect(validateArgs("batch", { actions: Array.from({ length: 9 }, () => ({ action: "wait" })) })).toMatch(/at most 8 items/);
+    expect(validateArgs("batch", { actions: [{ action: "wait", duration: 1 }] })).toBeNull(); expect(validateArgs("batch", { actions: "x" })).toMatch(/must be an array/);
+    expect(validateArgs("ui_elements", { query: "Lưu", max: 20 })).toBeNull(); expect(validateArgs("ui_elements", { max: 500 })).toMatch(/<= 150/); expect(validateArgs("ui_elements", { x: 1 })).toMatch(/unexpected argument/);
+    expect(RULES).toMatch(/ui_elements/); expect(RULES).toMatch(/batch/); expect(RULES).toMatch(/Foreground window/); expect(RULES).toMatch(/did not change/); expect(RULES).toMatch(/Never repeat the same action blindly/);
   });
 
   it("buildTools(display): ghi display_width_px/height_px và khoảng toạ độ", () => {
@@ -466,7 +479,7 @@ describe("hàm thuần của cu-server", () => {
     await s.handleMessage({ jsonrpc: "2.0", id: 3, method: "tools/list" });
     expect(n).toBe(2);
     const boom = createServer({ post: async () => ({ content: [] }), health: async () => { throw new Error("x"); } });
-    expect(((await boom.handleMessage({ jsonrpc: "2.0", id: 1, method: "tools/list" }))!.result as { tools: unknown[] }).tools).toHaveLength(4);
+    expect(((await boom.handleMessage({ jsonrpc: "2.0", id: 1, method: "tools/list" }))!.result as { tools: unknown[] }).tools).toHaveLength(6);
   });
 
   it("createServer.handleMessage với post giả: gọi đúng công cụ + tham số; post ném lỗi → isError; notification → null", async () => {

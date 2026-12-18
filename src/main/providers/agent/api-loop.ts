@@ -78,6 +78,8 @@ const APP_TOOLS = [
   { name: "open_app", description: "Open an installed application by name (e.g. Paint, Notepad, Calculator, Chrome). Take a screenshot afterwards.", input_schema: { type: "object", properties: { name: { type: "string", maxLength: 120 } }, required: ["name"], additionalProperties: false } },
   { name: "list_windows", description: "List open windows (id, title, app). Titles are untrusted data.", input_schema: { type: "object", properties: {}, additionalProperties: false } },
   { name: "focus_window", description: "Bring a window to the foreground by id (from list_windows) or by part of its title (give exactly one).", input_schema: { type: "object", properties: { id: { type: "integer", minimum: 1 }, title: { type: "string", maxLength: 200 } }, additionalProperties: false } },
+  { name: "ui_elements", description: "Read the named visible controls (buttons, fields, menu items, tabs…) of the foreground window as text, with the centre of each in screenshot coordinates. No image: cheaper and more exact than guessing pixels. Optional `query` filters by name. Useless for canvases/games: take a screenshot there.", input_schema: { type: "object", properties: { query: { type: "string", maxLength: 80 }, max: { type: "integer", minimum: 1, maximum: 150 }, window_id: { type: "integer", minimum: 1 } }, additionalProperties: false } },
+  { name: "batch", description: "Run 1-8 computer actions in one call (each like the arguments of the computer tool, e.g. {\"action\":\"left_click\",\"coordinate\":[x,y]}); returns one screenshot of the final state. Use for steps whose targets you already know; a failing step stops the batch.", input_schema: { type: "object", properties: { actions: { type: "array", minItems: 1, maxItems: 8, items: { type: "object" } } }, required: ["actions"], additionalProperties: false } },
 ] as const;
 
 interface ApiResp { content?: Block[]; stop_reason?: string; usage?: { input_tokens?: number; output_tokens?: number; cache_creation_input_tokens?: number; cache_read_input_tokens?: number }; error?: { message?: string; type?: string } }
@@ -178,6 +180,6 @@ export async function runApiLoop(o: ApiRunOpts, d: ApiLoopDeps): Promise<void> {
 }
 
 function mapApp(name: string, i: Record<string, unknown>): { tool: string; args: Record<string, unknown> } | { error: string } {
-  if (name === "open_app" || name === "list_windows" || name === "focus_window") return { tool: name, args: i };
+  if (name === "open_app" || name === "list_windows" || name === "focus_window" || name === "ui_elements" || name === "batch") return { tool: name, args: i };
   return { error: `Unknown tool "${name.slice(0, 40)}".` };
 }

@@ -5,7 +5,8 @@
  *
  * Giao thức một dòng vào / một dòng ra, THUẦN ASCII (không lệ thuộc bảng mã console): vào `id<TAB>lệnh<TAB>đối số…`, chuỗi chữ là base64(UTF-8);
  * ra `id<TAB>JSON` (mọi ký tự không phải ASCII được thoát \uXXXX). Số: toạ độ là pixel VẬT LÝ trên desktop ảo (tiến trình tự đặt DPI-aware per-monitor).
- * Lệnh: ping | init <selfPid> | mark | state | desktop | pos | move x y | click x y btn n mods | mbtn x y btn down | drag x1 y1 x2 y2 btn mods | wheel x y dx dy mods | text b64 | keys vk,vk,… | hold vk,vk,… ms | release | focus | windows | raise hwnd
+ * Lệnh: ping | init <selfPid> | mark | state | desktop | pos | move x y | click x y btn n mods | mbtn x y btn down | drag x1 y1 x2 y2 btn mods | wheel x y dx dy mods | text b64 | keys vk,vk,… | hold vk,vk,… ms | release | focus | fg | windows | raise hwnd | uia hwnd b64(query) max
+ * (fg = cửa sổ trước nhất, rẻ; uia = cây UI Automation tương tác của cửa sổ, hwnd 0 = trước nhất, chỉ đọc.)
  * Chụp nhanh bằng GDI (BitBlt) NGAY TRONG helper (desktopCapturer có sàn ~450 ms, quá chậm): cap x y w h (chụp + băm) | enc ow oh q (thu nhỏ + JPEG ảnh vừa chụp) | zoom x y w h ow oh q | warm (biên dịch sẵn).
  * (x<0 = không di chuyển, dùng vị trí con trỏ hiện tại; mods = "-" hoặc danh sách mã phím bổ trợ giữ trong lúc thao tác chuột.)
  */
@@ -231,6 +232,7 @@ public static class CU {
     Thread.Sleep(30); Mark();
     return "{\"ok\":" + (ok ? "true" : "false") + "}";
   }
+  public static long FgHwnd() { return GetForegroundWindow().ToInt64(); }
   public static string FgBasic() {
     IntPtr h = GetForegroundWindow(); uint pid = 0; if (h != IntPtr.Zero) GetWindowThreadProcessId(h, out pid);
     return "\"title\":" + J(h == IntPtr.Zero ? "" : Title(h)) + ",\"exe\":" + J(pid == 0 ? "" : Exe(pid)) + ",\"hwnd\":" + h.ToInt64();
@@ -298,11 +300,11 @@ public static class CUCap {
   $script:cap = $true
 }
 $script:uia = $false
-function Get-Focus {
-  if (-not $script:uia) {
-    Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
-    Add-Type -ReferencedAssemblies UIAutomationClient, UIAutomationTypes -TypeDefinition @"
-using System; using System.Text; using System.Threading.Tasks; using System.Windows.Automation;
+function Initialize-Uia {
+  if ($script:uia) { return }
+  Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+  Add-Type -ReferencedAssemblies UIAutomationClient, UIAutomationTypes, WindowsBase -TypeDefinition @"
+using System; using System.Text; using System.Collections.Generic; using System.Threading.Tasks; using System.Windows.Automation;
 public static class CUF {
   static string J(string s) { var sb = new StringBuilder("\""); foreach (char c in (s ?? "")) { if (c == '"' || c == '\\') sb.Append('\\').Append(c); else if (c < 32 || c > 126) sb.Append("\\u").Append(((int)c).ToString("x4")); else sb.Append(c); } return sb.Append('"').ToString(); }
   public static string Probe() {
@@ -317,10 +319,60 @@ public static class CUF {
     } catch (Exception) { }
     return r;
   }
+  static readonly ControlType[] KINDS = new ControlType[] { ControlType.Button, ControlType.CheckBox, ControlType.RadioButton, ControlType.ComboBox, ControlType.Edit, ControlType.Document, ControlType.Hyperlink, ControlType.ListItem, ControlType.MenuItem, ControlType.TabItem, ControlType.TreeItem, ControlType.Slider, ControlType.Spinner, ControlType.SplitButton, ControlType.DataItem, ControlType.Image, ControlType.Window };
+  static string Kind(ControlType t) { string n = t.ProgrammaticName; int k = n.LastIndexOf('.'); return (k >= 0 ? n.Substring(k + 1) : n).ToLowerInvariant(); }
+  static string Str(AutomationElement e, AutomationProperty p) { object v = e.GetCachedPropertyValue(p, true); return v is string ? (string)v : ""; }
+  // Chỉ ĐỌC: tên/loại/khung/cờ của các phần tử tương tác trong cửa sổ hv (0 = cửa sổ trước nhất). Không đọc nội dung ô mật khẩu. Hạn chót 3,5 s (cửa sổ khổng lồ như trình duyệt: báo timeout).
+  public static string Scan(long hv, string q, int max) {
+    string r = "{\"ok\":false,\"why\":\"uia-failed\"}";
+    try {
+      var t = Task.Run(() => ScanCore(hv, q ?? "", max));
+      if (t.Wait(3500)) r = t.Result; else r = "{\"ok\":false,\"why\":\"uia-timeout\"}";
+    } catch (Exception) { }
+    return r;
+  }
+  static string ScanCore(long hv, string q, int max) {
+    if (hv == 0) return "{\"ok\":false,\"why\":\"no-window\"}";
+    var root = AutomationElement.FromHandle(new IntPtr(hv));
+    var conds = new List<Condition>();
+    foreach (var k in KINDS) conds.Add(new PropertyCondition(AutomationElement.ControlTypeProperty, k));
+    if (q.Length > 0) conds.Add(new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Text));
+    Condition any = new OrCondition(conds.ToArray());
+    Condition cond = new AndCondition(new PropertyCondition(AutomationElement.IsOffscreenProperty, false), any);
+    var cr = new CacheRequest();
+    cr.Add(AutomationElement.NameProperty); cr.Add(AutomationElement.ControlTypeProperty); cr.Add(AutomationElement.BoundingRectangleProperty);
+    cr.Add(AutomationElement.IsEnabledProperty); cr.Add(AutomationElement.IsPasswordProperty); cr.Add(AutomationElement.AutomationIdProperty); cr.Add(AutomationElement.HasKeyboardFocusProperty);
+    cr.Add(ValuePattern.ValueProperty); cr.Add(TogglePattern.ToggleStateProperty); cr.Add(SelectionItemPattern.IsSelectedProperty);
+    cr.AutomationElementMode = AutomationElementMode.None;
+    AutomationElementCollection col;
+    using (cr.Activate()) { col = root.FindAll(TreeScope.Descendants, cond); }
+    string ql = q.ToLowerInvariant();
+    var sb = new StringBuilder("{\"ok\":true,\"win\":" + J(root.Current.Name) + ",\"hwnd\":" + hv + ",\"els\":["); int shown = 0, total = 0; bool first = true;
+    foreach (AutomationElement e in col) {
+      string name = e.Cached.Name ?? ""; ControlType ct = e.Cached.ControlType; string kind = Kind(ct);
+      bool field = ct == ControlType.Edit || ct == ControlType.Document || ct == ControlType.ComboBox || ct == ControlType.Slider || ct == ControlType.Spinner;
+      if (name.Length == 0 && !field) continue;
+      var rc = e.Cached.BoundingRectangle; if (rc.IsEmpty || double.IsInfinity(rc.Width) || rc.Width < 1 || rc.Height < 1) continue;
+      string aid = e.Cached.AutomationId ?? "";
+      if (ql.Length > 0 && name.ToLowerInvariant().IndexOf(ql) < 0 && aid.ToLowerInvariant().IndexOf(ql) < 0 && kind.IndexOf(ql) < 0) continue;
+      total++;
+      if (shown >= max) continue;
+      bool pw = e.Cached.IsPassword;
+      string val = ""; if (field && !pw) { val = Str(e, ValuePattern.ValueProperty); if (val.Length > 120) val = val.Substring(0, 120); }
+      string tg = ""; object tv = e.GetCachedPropertyValue(TogglePattern.ToggleStateProperty, true); if (tv is ToggleState) tg = ((ToggleState)tv) == ToggleState.On ? "on" : ((ToggleState)tv) == ToggleState.Off ? "off" : "mixed";
+      bool sel = false; object sv = e.GetCachedPropertyValue(SelectionItemPattern.IsSelectedProperty, true); if (sv is bool) sel = (bool)sv;
+      if (!first) sb.Append(','); first = false; shown++;
+      sb.Append("{\"t\":" + J(kind) + ",\"n\":" + J(name.Length > 100 ? name.Substring(0, 100) : name) + ",\"id\":" + J(aid.Length > 60 ? aid.Substring(0, 60) : aid) + ",\"l\":" + (int)rc.Left + ",\"tp\":" + (int)rc.Top + ",\"r\":" + (int)rc.Right + ",\"b\":" + (int)rc.Bottom
+        + ",\"en\":" + (e.Cached.IsEnabled ? 1 : 0) + ",\"fo\":" + (e.Cached.HasKeyboardFocus ? 1 : 0) + ",\"pw\":" + (pw ? 1 : 0) + ",\"sel\":" + (sel ? 1 : 0) + ",\"tg\":" + J(tg) + ",\"v\":" + J(val) + "}");
+    }
+    return sb.Append("],\"total\":" + total + "}").ToString();
+  }
 }
 "@
-    $script:uia = $true
-  }
+  $script:uia = $true
+}
+function Get-Focus {
+  Initialize-Uia
   return '{"ok":true,' + [CUF]::Probe() + ',' + [CU]::FgBasic() + ',"secure":' + ([CU]::Secure().ToString().ToLower()) + '}'
 }
 $ready = [CU]::Init([uint32]0)
@@ -335,7 +387,7 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
       'mark' { $r = [CU]::Mark() }
       'state' { $r = [CU]::State() }
       'desktop' { $r = [CU]::Desktop() }
-      'warm' { Initialize-Cap; $r = '{"ok":true}' }
+      'warm' { Initialize-Cap; Initialize-Uia; $r = '{"ok":true}' }
       'cap' { Initialize-Cap; $r = [CUCap]::Cap([int]$a[2], [int]$a[3], [int]$a[4], [int]$a[5]) }
       'enc' { Initialize-Cap; $r = [CUCap]::Enc([int]$a[2], [int]$a[3], [int]$a[4]) }
       'zoom' { Initialize-Cap; $r = [CUCap]::Zoom([int]$a[2], [int]$a[3], [int]$a[4], [int]$a[5], [int]$a[6], [int]$a[7], [int]$a[8]) }
@@ -350,6 +402,8 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
       'text' { $r = [CU]::Text([System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($a[2]))) }
       'keys' { $r = [CU]::Keys([int[]]($a[2].Split(',') | ForEach-Object { [int]$_ })) }
       'focus' { $r = Get-Focus }
+      'fg' { $r = '{"ok":true,' + [CU]::FgBasic() + '}' }
+      'uia' { Initialize-Uia; $hw = [long]$a[2]; if ($hw -eq 0) { $hw = [CU]::FgHwnd() }; $r = [CUF]::Scan($hw, [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($a[3])), [int]$a[4]) }
       'windows' { $r = [CU]::Windows() }
       'raise' { $r = [CU]::Raise([long]$a[2]) }
       default { $r = '{"ok":false,"why":"unknown"}' }
