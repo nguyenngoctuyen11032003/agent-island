@@ -15,7 +15,7 @@
  *   - Tia sáng bốn cánh bên trái = agent AI; chấm xanh bên phải = đang hoạt động
  *     (cùng màu với chấm trạng thái trong ứng dụng) — đúng bố cục một live activity thu gọn.
  * Mỗi nơi dùng một biến thể hợp với nó:
- *   - Icon ứng dụng (ô squircle): đầy đủ chi tiết; cỡ nhỏ tự giản lược và khớp lưới pixel.
+ *   - Icon ứng dụng (tròn, cùng khung với huy hiệu; ô squircle vẫn còn làm biến thể "tile"): đầy đủ chi tiết; cỡ nhỏ tự giản lược và khớp lưới pixel.
  *   - Huy hiệu tròn trong giao diện: island to, viền đậm, không vòng lan toả — vẫn rõ khi thu về 28px.
  *   - Icon khay: chỉ riêng island, nền trong suốt, chiếm trọn bề ngang — như một Dynamic Island tí hon trên thanh tác vụ.
  * Vẽ bằng hàm khoảng cách có dấu (SDF) + khử răng cưa theo độ phủ, nên nét sạch ở mọi cỡ.
@@ -270,7 +270,7 @@ function previewSheet() {
   const out = Buffer.alloc(W * H * 4);
   const items = [
     { n: 256, shape: "tile", z: 1 }, { n: 256, shape: "circle", z: 1 }, { n: 256, shape: "none", z: 1 },
-    { n: 48, shape: "tile", z: 4 }, { n: 32, shape: "tile", z: 6 }, { n: 24, shape: "tile", z: 8 }, { n: 16, shape: "tile", z: 12 },
+    { n: 48, shape: "circle", z: 4 }, { n: 32, shape: "circle", z: 6 }, { n: 24, shape: "circle", z: 8 }, { n: 16, shape: "circle", z: 12 },
   ];
   for (let row = 0; row < 2; row++) {
     const bg = row === 0 ? [24, 24, 27] : [240, 240, 243];
@@ -293,16 +293,16 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     const dir = resolve(args[1] ?? ".");
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, "logo-preview.png"), previewSheet());
-    writeFileSync(join(dir, "logo-preview.svg"), buildSvg({ shape: "tile" }));
+    writeFileSync(join(dir, "logo-preview.svg"), buildSvg({ shape: "circle" }));
     console.log(`Đã ghi bảng xem thử vào ${dir}`);
   } else {
     const root = join(here, "..");
     const out = resolve(args[0] ?? join(root, "build"));
     mkdirSync(out, { recursive: true });
-    const images = SIZES.map((size) => ({ size, png: encodePng(drawIcon(size), size, size) }));
+    const images = SIZES.map((size) => ({ size, png: encodePng(drawIcon(size, { shape: "circle" }), size, size) }));
     writeFileSync(join(out, "icon.ico"), encodeIco(images));
-    writeFileSync(join(out, "icon.png"), encodePng(drawIcon(512), 512, 512));
-    writeFileSync(join(out, "logo.svg"), buildSvg({ shape: "tile" }));
+    writeFileSync(join(out, "icon.png"), encodePng(drawIcon(512, { shape: "circle" }), 512, 512));
+    writeFileSync(join(out, "logo.svg"), buildSvg({ shape: "circle" }));
     writeFileSync(join(out, "logo-mark.svg"), buildSvg({ shape: "none" }));
     // Icon khay hệ thống: tray.png (16) + các bản @1.25x…@3x; Electron tự chọn theo tỉ lệ màn hình (laptop thường 125–150%).
     const trayDir = join(out, "tray");
