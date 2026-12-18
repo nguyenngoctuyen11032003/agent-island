@@ -95,9 +95,17 @@ export function snapshot(): Snapshot {
   };
 }
 
+/** Mốc yêu cầu đầu tiên đang chờ gửi (0 = không có). Chống đói: bão sự kiện liên tục không được trì hoãn snapshot mãi. */
+let pendingSince = 0;
+const MAX_PUSH_WAIT_MS = 200;
+
 export function pushState() {
+  const t = Date.now();
+  if (pendingSince && t - pendingSince >= MAX_PUSH_WAIT_MS) { refreshTray(); return; } // timer đang chờ sẽ gửi ngay trong ≤ 30 ms
+  if (!pendingSince) pendingSince = t;
   clearTimeout(ctx.sendTimer);
   ctx.sendTimer = setTimeout(() => {
+    pendingSince = 0;
     if (alive(ctx.island)) ctx.island.webContents.send("state", snapshot());
     // Đặt lịch tính lại khi có hoạt động sắp hết hạn / hết bung ngắn.
     clearTimeout(ctx.wakeTimer);

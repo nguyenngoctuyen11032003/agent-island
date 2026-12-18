@@ -72,7 +72,7 @@ function Pick($list,$pin,$auto){
 }
 $m=Await ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager])
 $last=''; $lp=0; $la=0; $ls=''; $artKey=''; $artTry=0; $eco=$false
-$pinned=''; $auto=$true; $since=@{}; $lastPlay=@{}; $curS=$null
+$quiet=0; $pinned=''; $auto=$true; $since=@{}; $lastPlay=@{}; $curS=$null
 while($true){
   # App đã thoát (stdin đóng, kể cả khi bị kill): tự thoát, không để tiến trình mồ côi.
   if([In]::Closed){ exit }
@@ -143,7 +143,10 @@ while($true){
   if($prim){ $exp=$lp; if($ls -eq 'Playing'){ $exp=$lp+($nowMs-$la)/1000 }; if([Math]::Abs($prim.pos-$exp) -gt 3){ $jump=$true } }
   if($key -ne $last -or $jump){ $last=$key; if($prim){ $lp=$prim.pos; $la=$nowMs; $ls=$prim.status }; [Console]::Out.WriteLine($j); [Console]::Out.Flush() }
   # Ngủ theo nhịp 100 ms: lệnh mới (phát/tạm dừng/tua) được xử lý gần như tức thì.
-  $nap=15; if($eco){ $nap=40 }
+  # Nhịp thích ứng: đang phát 1,5 s; không có gì phát quá 30 s thì 3 s (nhẹ CPU khi nghỉ; lệnh điều khiển vẫn xử lý ngay); tiết kiệm pin 4 s.
+  $anyPlay=$false; foreach($e in $list){ if($e.status -eq 'Playing'){ $anyPlay=$true; break } }
+  if($anyPlay){ $quiet=0 } else { $quiet++ }
+  $nap=15; if($quiet -gt 20){ $nap=30 }; if($eco -and $nap -lt 40){ $nap=40 }
   for($i=0; $i -lt $nap -and [In]::Q.IsEmpty -and -not [In]::Closed; $i++){ Start-Sleep -Milliseconds 100 }
 }
 `;
