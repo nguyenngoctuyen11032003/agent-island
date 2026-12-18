@@ -1,0 +1,139 @@
+{
+ "version": 1,
+ "note": "Phát hiện trợ năng ĐÃ BIẾT (nợ). Mọi phát hiện còn tồn tại khi ghi (kể cả mức critical) là NỢ phải sửa ở mã sản phẩm — xem NOTES/qa-e2e.md. Cập nhật: E2E_UPDATE_A11Y=1 npm run e2e -- --only s7. Xem NOTES/qa-e2e.md.",
+ "entries": {
+  "island/notice-perm": [
+   "island/notice-perm|clickable-not-focusable|div#root > div.stage.rm > div.iv-frame > div.iv-clip.island"
+  ],
+  "island/expanded-home": [
+   "island/expanded-home|clickable-not-focusable|div.home > section.card.agents-card > ul.rows > li.row.agent-row",
+   "island/expanded-home|contrast|div.expanded > div.dock > button.dock-btn[data-id=agents] > i.badge-n",
+   "island/expanded-home|contrast|div.expanded > div.dock > button.dock-btn[data-id=inbox] > i.badge-n",
+   "island/expanded-home|tiny-target|div.home > section.card.agents-card > div.card-head > button.link"
+  ],
+  "island/tab-assistant": [
+   "island/tab-assistant|contrast|div.expanded > div.dock > button.dock-btn[data-id=agents] > i.badge-n",
+   "island/tab-assistant|contrast|div.expanded > div.dock > button.dock-btn[data-id=inbox] > i.badge-n"
+  ],
+  "island/tab-agents": [
+   "island/tab-agents|clickable-not-focusable|div.scroll > section.ax-group > ul.rows > li.row.agent-row",
+   "island/tab-agents|contrast|div.expanded > div.dock > button.dock-btn.on[data-id=agents] > i.badge-n",
+   "island/tab-agents|contrast|div.expanded > div.dock > button.dock-btn[data-id=inbox] > i.badge-n",
+   "island/tab-agents|placeholder-only|div.expanded > div.scroll > div.launch.glow-field > input"
+  ],
+  "island/tab-timer": [
+   "island/tab-timer|contrast|div.expanded > div.dock > button.dock-btn[data-id=agents] > i.badge-n",
+   "island/tab-timer|contrast|div.expanded > div.dock > button.dock-btn[data-id=inbox] > i.badge-n"
+  ],
+  "island/tab-notes": [
+   "island/tab-notes|contrast|div.expanded > div.dock > button.dock-btn[data-id=agents] > i.badge-n",
+   "island/tab-notes|contrast|div.expanded > div.dock > button.dock-btn[data-id=inbox] > i.badge-n"
+  ],
+  "island/tab-inbox": [
+   "island/tab-inbox|contrast|div.expanded > div.dock > button.dock-btn.on[data-id=inbox] > i.badge-n",
+   "island/tab-inbox|contrast|div.expanded > div.dock > button.dock-btn[data-id=agents] > i.badge-n"
+  ],
+  "island/tab-quick": [
+   "island/tab-quick|contrast|div.expanded > div.dock > button.dock-btn[data-id=agents] > i.badge-n",
+   "island/tab-quick|contrast|div.expanded > div.dock > button.dock-btn[data-id=inbox] > i.badge-n"
+  ],
+  "island/tab-clip": [
+   "island/tab-clip|contrast|div.expanded > div.dock > button.dock-btn[data-id=agents] > i.badge-n",
+   "island/tab-clip|contrast|div.expanded > div.dock > button.dock-btn[data-id=inbox] > i.badge-n"
+  ],
+  "island/tab-shelf": [
+   "island/tab-shelf|contrast|div.expanded > div.dock > button.dock-btn[data-id=agents] > i.badge-n",
+   "island/tab-shelf|contrast|div.expanded > div.dock > button.dock-btn[data-id=inbox] > i.badge-n"
+  ],
+  "island/tab-system": [
+   "island/tab-system|contrast|div.expanded > div.dock > button.dock-btn[data-id=agents] > i.badge-n",
+   "island/tab-system|contrast|div.expanded > div.dock > button.dock-btn[data-id=inbox] > i.badge-n"
+  ],
+  "island/tab-liveact": [
+   "island/tab-liveact|contrast|div.expanded > div.dock > button.dock-btn[data-id=agents] > i.badge-n",
+   "island/tab-liveact|contrast|div.expanded > div.dock > button.dock-btn[data-id=inbox] > i.badge-n"
+  ],
+  "island/tab-calendar": [
+   "island/tab-calendar|contrast|div.expanded > div.dock > button.dock-btn[data-id=agents] > i.badge-n",
+   "island/tab-calendar|contrast|div.expanded > div.dock > button.dock-btn[data-id=inbox] > i.badge-n"
+  ],
+  "island/tab-media": [
+   "island/tab-media|clickable-not-focusable|div.home > section.card.agents-card > ul.rows > li.row.agent-row",
+   "island/tab-media|contrast|div.expanded > div.dock > button.dock-btn[data-id=agents] > i.badge-n",
+   "island/tab-media|contrast|div.expanded > div.dock > button.dock-btn[data-id=inbox] > i.badge-n",
+   "island/tab-media|tiny-target|div.home > section.card.agents-card > div.card-head > button.link"
+  ],
+  "island/tab-controls": [
+   "island/tab-controls|contrast|div.expanded > div.dock > button.dock-btn[data-id=agents] > i.badge-n",
+   "island/tab-controls|contrast|div.expanded > div.dock > button.dock-btn[data-id=inbox] > i.badge-n"
+  ],
+  "settings/dark/03": [
+   "settings/dark/03|tiny-target|section.ai-section > div.ai-section-body > div.qkt-chips > button.ai-chip.ai-tone-neutral"
+  ],
+  "settings/dark/06": [
+   "settings/dark/06|tiny-target|div.inp-row > div.inp-row-ctl > span.ai-slider > input",
+   "settings/dark/06|tiny-target|div.plc-row > div.plc-row-ctl > span.ai-slider > input",
+   "settings/dark/06|tiny-target|div.srow > div.sc > span.ai-slider > input",
+   "settings/dark/06|tiny-target|div.srow > div.sc > span.sl > input"
+  ],
+  "settings/dark/09": [
+   "settings/dark/09|tiny-target|div.srow > div.sc > span.sl > input"
+  ],
+  "settings/dark/10": [
+   "settings/dark/10|tiny-target|form.cal-s-add > div.cal-s-addrow > span.cal-s-color > button.cal-s-dot"
+  ],
+  "settings/dark/15": [
+   "settings/dark/15|no-name|div.card-box > div.srow > div.sc > select"
+  ],
+  "settings/dark/16": [
+   "settings/dark/16|tiny-target|ul.adp-list > li.adp-item > div.adp-main > a.adp-doc"
+  ],
+  "settings/dark/18": [
+   "settings/dark/18|tiny-target|div.sc > div.hk > div.hk-box > button.hk-x",
+   "settings/dark/18|tiny-target|div.sc > div.hk > div.hk-box.bad > button.hk-x"
+  ],
+  "settings/dark/19": [
+   "settings/dark/19|clickable-not-focusable|li.prv-src > div.prv-conn-head > span.prv-chips > span.ai-chip.ai-tone-accent",
+   "settings/dark/19|clickable-not-focusable|li.prv-src > div.prv-conn-head > span.prv-chips > span.ai-chip.ai-tone-neutral",
+   "settings/dark/19|clickable-not-focusable|ul.prv-conn-list > li.prv-conn.prv-conn-demand > div.prv-conn-head > span.ai-chip.ai-tone-neutral",
+   "settings/dark/19|clickable-not-focusable|ul.prv-conn-list > li.prv-conn.prv-conn-local > div.prv-conn-head > span.ai-chip.ai-tone-neutral",
+   "settings/dark/19|clickable-not-focusable|ul.prv-conn-list > li.prv-conn.prv-conn-off > div.prv-conn-head > span.ai-chip.ai-tone-neutral",
+   "settings/dark/19|clickable-not-focusable|ul.prv-conn-list > li.prv-conn.prv-conn-on > div.prv-conn-head > span.ai-chip.ai-tone-accent",
+   "settings/dark/19|tiny-target|div.ai-srow-main > div.ai-srow-control > span.ai-slider > input"
+  ],
+  "settings/light/03": [
+   "settings/light/03|tiny-target|section.ai-section > div.ai-section-body > div.qkt-chips > button.ai-chip.ai-tone-neutral"
+  ],
+  "settings/light/06": [
+   "settings/light/06|tiny-target|div.inp-row > div.inp-row-ctl > span.ai-slider > input",
+   "settings/light/06|tiny-target|div.plc-row > div.plc-row-ctl > span.ai-slider > input",
+   "settings/light/06|tiny-target|div.srow > div.sc > span.ai-slider > input",
+   "settings/light/06|tiny-target|div.srow > div.sc > span.sl > input"
+  ],
+  "settings/light/09": [
+   "settings/light/09|tiny-target|div.srow > div.sc > span.sl > input"
+  ],
+  "settings/light/10": [
+   "settings/light/10|tiny-target|form.cal-s-add > div.cal-s-addrow > span.cal-s-color > button.cal-s-dot"
+  ],
+  "settings/light/15": [
+   "settings/light/15|no-name|div.card-box > div.srow > div.sc > select"
+  ],
+  "settings/light/16": [
+   "settings/light/16|tiny-target|ul.adp-list > li.adp-item > div.adp-main > a.adp-doc"
+  ],
+  "settings/light/18": [
+   "settings/light/18|tiny-target|div.sc > div.hk > div.hk-box > button.hk-x",
+   "settings/light/18|tiny-target|div.sc > div.hk > div.hk-box.bad > button.hk-x"
+  ],
+  "settings/light/19": [
+   "settings/light/19|clickable-not-focusable|li.prv-src > div.prv-conn-head > span.prv-chips > span.ai-chip.ai-tone-accent",
+   "settings/light/19|clickable-not-focusable|li.prv-src > div.prv-conn-head > span.prv-chips > span.ai-chip.ai-tone-neutral",
+   "settings/light/19|clickable-not-focusable|ul.prv-conn-list > li.prv-conn.prv-conn-demand > div.prv-conn-head > span.ai-chip.ai-tone-neutral",
+   "settings/light/19|clickable-not-focusable|ul.prv-conn-list > li.prv-conn.prv-conn-local > div.prv-conn-head > span.ai-chip.ai-tone-neutral",
+   "settings/light/19|clickable-not-focusable|ul.prv-conn-list > li.prv-conn.prv-conn-off > div.prv-conn-head > span.ai-chip.ai-tone-neutral",
+   "settings/light/19|clickable-not-focusable|ul.prv-conn-list > li.prv-conn.prv-conn-on > div.prv-conn-head > span.ai-chip.ai-tone-accent",
+   "settings/light/19|tiny-target|div.ai-srow-main > div.ai-srow-control > span.ai-slider > input"
+  ]
+ }
+}

@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "when": "2026-12-18T06:08:57.834Z",
+  "app": "0.1.0",
+  "electron": "45.7.0",
+  "platform": "win32",
+  "arch": "x64",
+  "machine": {
+    "cpu": "11th Gen Intel(R) Core(TM) i5-11400H @ 2.70GHz",
+    "logicalCores": 12,
+    "ramGB": 16,
+    "os": "win32 10.0.26300",
+    "arch": "x64"
+  },
+  "warmSeconds": 20,
+  "spanSeconds": 60,
+  "profile": "hồ sơ sạch (scripts/perf-run.mjs: chỉ { onboarded: true }, mọi thứ khác mặc định)",
+  "measured": {
+    "memoryBasis": "private",
+    "privateMB": {
+      "mean": 185.55104166666666,
+      "max": 200.34765625
+    },
+    "cpuPercentMean": 2.3366056218730358,
+    "idleWakeupsPerSecMean": 0,
+    "processCount": 4,
+    "byType": {
+      "Browser": {
+        "count": 1,
+        "privateMB": 84.94921875
+      },
+      "GPU": {
+        "count": 1,
+        "privateMB": 19.03125
+      },
+      "Utility": {
+        "count": 1,
+        "privateMB": 11.5390625
+      },
+      "Tab": {
+        "count": 1,
+        "privateMB": 67.01171875
+      }
+    },
+    "samples": 30
+  },
+  "budgets": [
+    {
+      "metric": "privateMB",
+      "value": 185.55104166666666,
+      "limit": 150
+    },
+    {
+      "metric": "cpuPercentMean",
+      "value": 2.3366056218730358,
+      "limit": 0.3
+    }
+  ],
+  "note": "Đường cơ sở hồi quy (KHÔNG phải ngân sách): perf:check chỉ fail khi xấu đi > 10% so với số này trên máy tương tự. Ngân sách Prompt mục 3.3 xem NOTES/perf-baseline.md.",
+  "commit": "0e52984"
+}
