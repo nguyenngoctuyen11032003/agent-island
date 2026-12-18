@@ -10,7 +10,7 @@ import type { Settings } from "../settings";
 import { alive } from "../integrate";
 import { ctx, inTempDir, mods, store } from "./context";
 import { hooksStatus } from "./enrich";
-import { registerHotkeys } from "./hotkeys";
+import { hotkeyRegistry, hotkeyReport, registerHotkeys, testHotkey } from "./hotkeys";
 import { applySettings } from "./settings-apply";
 import { snapshot } from "./snapshot";
 import { hookJsSource } from "./windows";
@@ -39,8 +39,14 @@ export function registerSettingsIpc() {
     if (alive(ctx.island)) ctx.island.webContents.send("state", snapshot());
   });
   // Đang ghi phím tắt mới: tạm nhả các phím tắt toàn cục để bấm đúng tổ hợp cũ không kích hoạt chức năng.
-  h("hotkeys:pause", () => { globalShortcut.unregisterAll(); return true; });
-  h("hotkeys:resume", () => { registerHotkeys(); return true; });
+  // Cửa sổ Cài đặt đóng giữa chừng khi đang ghi thì renderer không kịp gọi resume: main tự đăng ký lại.
+  let paused = false;
+  const resume = () => { if (!paused) return; paused = false; registerHotkeys(); };
+  h("hotkeys:pause", () => { paused = true; hotkeyRegistry.releaseAll(); globalShortcut.unregisterAll(); ctx.settingsWin?.once("closed", resume); return true; });
+  h("hotkeys:resume", () => { resume(); return true; });
+  // Trạng thái thật của từng phím (đọc lại isRegistered) và nút "Thử".
+  h("hotkeys:status", () => hotkeyReport());
+  h("hotkeys:test", (_e, id: unknown) => (typeof id === "string" ? testHotkey(id) : { ok: false, ran: false, status: hotkeyReport() }));
   // features: vá theo từng namespace và kiểm tra bằng validate() của mảnh cài đặt tương ứng.
   h("settings:set", async (_e, patch: Partial<Settings>) => ({ restartNeeded: await applySettings({ ...ctx.settings, ...patch, ...(patch.modules ? { modules: { ...ctx.settings.modules, ...patch.modules } } : {}), features: patch.features ? mergeFeatures(ctx.settings.features, patch.features) : ctx.settings.features }) }));
   h("hooks:install", (_e, permissions: boolean) => {

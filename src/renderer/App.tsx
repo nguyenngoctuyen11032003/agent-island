@@ -33,7 +33,7 @@ import { currentHoverDelay, onHoldChange } from "./live-motion";
 import { powerOf } from "../core/power";
 import { insideIsland } from "../core/hit-zone";
 import { even, noticeHeightOf, pillWidth, tallMaxOf, wideWidth } from "../core/island-size";
-import { reducePin, type PinEvent, type PinKind } from "../core/pin-policy";
+import { decideToggle, reducePin, type PinEvent, type PinKind } from "../core/pin-policy";
 
 type Mode = "pill" | "notice" | "expanded";
 const MAX_H = 468;
@@ -156,16 +156,34 @@ export function App() {
     window.addEventListener("blur", blur);
     return () => { document.removeEventListener("pointerdown", down, true); window.removeEventListener("blur", blur); };
   }, [pinKind, pin]);
-  useEffect(() => window.island.onToggle(() => pin("pin-toggle")), []);
+  // Phím tắt / tray / Ctrl hai lần "bung/thu": đang mở (ghim hay chỉ rê chuột) thì thu hẳn, chưa mở thì mở. Trước đây ghim mềm/rê chuột bị
+  // đổi thành ghim cứng nên nhấn lần hai không thu được (core/pin-policy: decideToggle).
+  const shown = useRef({ expanded: false, view: "home" as string });
+  useEffect(() => window.island.onToggle(() => {
+    if (decideToggle(shown.current) === "collapse") { setPinned(false); setHoverOpen(false); } else pin("pin-hard");
+  }), []);
   useEffect(() => { setPinner(() => setPinned(true)); return () => setPinner(null); }, []);
   // Chuột rời hẳn cửa sổ island: Windows không gửi mousemove/mouseout cho cửa sổ không nhận focus, nên tiến trình chính báo.
   useEffect(() => window.island.onPointerOut(() => { if (insideRef.current) { insideRef.current = false; setInside(false); void window.island.invoke("island:hit", false); } }), []);
   useEffect(() => window.island.onCollapse(() => { setPinned(false); setHoverOpen(false); }), []);
-  useEffect(() => window.island.onOpenTab((id) => {
+  // Esc thu island đang ghim (nếu thành phần bên trong chưa dùng Esc cho việc khác).
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented && shown.current.expanded && pinnedRef.current) { setPinned(false); setHoverOpen(false); } };
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, []);
+  const openTab = (id: string) => {
     if (id === "voice") { setView("assistant"); setAutoListen((n) => n + 1); }
     else if (id === "live") { setView("assistant"); requestLive(); }
     else setView(id as View);
     setPinned(true); setFocusSignal((n) => n + 1);
+  };
+  useEffect(() => window.island.onOpenTab(openTab), []);
+  // Phím tắt trợ lý / nói: nhấn lần 1 mở tab, lần 2 (đang mở đúng tab đó) thu island lại.
+  useEffect(() => window.island.onToggleTab((id) => {
+    if (decideToggle(shown.current, "assistant") === "collapse") { setPinned(false); setHoverOpen(false); return; }
+    if (id === "assistant") void window.island.invoke("island:keyboard", true);
+    openTab(id);
   }), []);
   // Thu lại thì về trang chủ lần sau.
   useEffect(() => { if (!pinned && !hoverOpen) { const t = setTimeout(() => setView("home"), 800); return () => clearTimeout(t); } }, [pinned, hoverOpen]);
@@ -185,6 +203,7 @@ export function App() {
   const wasExpanded = useRef(false);
   const expanded = pinned || (hoverOpen && (wasExpanded.current || !(permsPending && arb?.mode === "notice")));
   wasExpanded.current = expanded;
+  shown.current = { expanded, view };
   const mode: Mode = expanded ? "expanded" : arb?.mode === "notice" ? "notice" : "pill";
   // M7 (11.1): hai bong bóng khi có đúng hai hoạt động, đủ chỗ và người dùng bật ui.bubbles (mặc định TẮT). Chỉ thay viên thuốc; panel/thông báo giữ nguyên.
   const bubbleId = (a?: Activity) => (a ? `${a.moduleId}:${a.key}` : "");
