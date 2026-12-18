@@ -312,6 +312,7 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
   const doSend = useCallback(async (q: string, mode: "text" | "voice", opts: ChatSendOptions) => {
     stick.current = true; setJump(false);
     speakRef.current = mode === "voice" || !!settings.speak;
+    if (speakRef.current) traceBegin(); // t0: chữ đã sẵn sàng (chỉ ghi khi bật AGENT_ISLAND_VOICE_TRACE)
     dispatch({ type: "waiting" });
     const r = await io.send(live$.current.convId, q, mode, { ...opts, context: choiceRef.current });
     setInboxPick([]);
@@ -380,7 +381,6 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
       if (mode === "live" || mode === "oneshot") say([reply]);
       return;
     }
-    traceBegin();
     send(s, "voice");
   }, [send, say, t]), useCallback((m: string) => {
     const mode = micMode.current;

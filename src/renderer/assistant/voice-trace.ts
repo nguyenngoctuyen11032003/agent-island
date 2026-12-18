@@ -28,7 +28,8 @@ export function traceBind(msgId: string): void { if (cur && !cur.id) cur.id = ms
 /** Ghi mốc (chỉ lần đầu của mỗi tên trong một lượt). */
 export function traceMark(name: string, extra?: Record<string, number>): void {
   if (on === false || !cur) return;
-  if (!cur.marks.some((m) => m[0] === name)) cur.marks.push([name, epoch()]);
+  if (cur.marks.some((m) => m[0] === name)) return;
+  cur.marks.push([name, epoch()]);
   if (extra) Object.assign(cur.extra, extra);
 }
 /** Gửi lượt cho main ghi (khi mở mic lượt kế hoặc sang lượt mới). */

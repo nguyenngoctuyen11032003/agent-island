@@ -17,7 +17,7 @@ import { findOnPc, runAction } from "./actions";
 import { getInbox } from "../modules/inbox";
 import { setInboxContextSource } from "../chat-context";
 import { pushState } from "./snapshot";
-import { epochNow, logRenderer, traceEnabled, traceFor } from "../chat-trace";
+import { logRenderer, traceEnabled, traceFor } from "../chat-trace";
 
 /** Giọng đọc tiếng Việt offline (Piper). Sự kiện đi chung kênh voice:event, type "tts"; trạng thái sẵn sàng đi kèm snapshot. */
 let ensuring = false;
@@ -111,7 +111,6 @@ export function registerAssistantIpc(): { stop: () => Promise<void> } {
   h("chat:live-end", () => chat.endLive());
   h("chat:trace-on", () => traceEnabled());
   h("chat:trace-log", (_e, p: unknown) => logRenderer(p));
-  h("chat:trace-now", () => epochNow());
   // Tin hộp thư chỉ vào ngữ cảnh khi người dùng bật `assistant.inboxContext` VÀ chọn từng mục; tin nhạy cảm không bao giờ vào.
   setInboxContextSource({
     list: () => (getInbox()?.list({ filter: "all", limit: 20 }).items ?? []).map((i) => ({ id: i.id, label: `${i.sourceLabel}: ${i.sensitive ? "Tin mới" : (i.title || "Tin mới")}`.slice(0, 80), sensitive: i.sensitive })),

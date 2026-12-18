@@ -17,7 +17,7 @@ const startup = Number(process.env.FAKE_STARTUP_MS || 0), firstTokenMs = Number(
 const out = (o) => process.stdout.write(JSON.stringify(o) + "\n");
 const delta = (t) => out({ type: "stream_event", event: { type: "content_block_delta", delta: { type: "text_delta", text: t } } });
 function reply(n, text) {
-  const parts = Array.from({ length: words }, (_, i) => `t${n}w${i} `);
+  const parts = process.env.FAKE_REPLY ? process.env.FAKE_REPLY.match(/\S+\s*/g) : Array.from({ length: words }, (_, i) => `t${n}w${i} `);
   let i = 0, acc = "";
   const job = { cancelled: false };
   cur = job;
@@ -32,8 +32,15 @@ function reply(n, text) {
   step();
 }
 let buf = "";
+// Chế độ văn bản (`claude -p` không có --input-format): đọc hết stdin làm câu hỏi, trả lời một lượt rồi thoát.
+const textMode = !argv0.includes("--input-format");
+let all = "";
 process.stdin.setEncoding("utf8");
-process.stdin.on("data", (d) => {
+if (textMode) {
+  process.stdin.on("data", (d) => { all += d; });
+  process.stdin.on("end", () => { log({ ev: "text", content: all }); turn = 1; setTimeout(() => { reply(1, all); const t = setInterval(() => { if (!cur) { clearInterval(t); process.exit(0); } }, 10); }, firstTokenMs + startup); });
+}
+if (!textMode) process.stdin.on("data", (d) => {
   buf += d;
   let i;
   while ((i = buf.indexOf("\n")) >= 0) {
@@ -60,4 +67,4 @@ process.stdin.on("data", (d) => {
     }
   }
 });
-process.stdin.on("end", () => process.exit(0));
+if (!textMode) process.stdin.on("end", () => process.exit(0));
