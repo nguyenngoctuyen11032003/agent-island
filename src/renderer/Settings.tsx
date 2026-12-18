@@ -18,7 +18,9 @@ import type { SettingsTabProps } from "./settings-tabs/types";
 import type { ApiModel, CliStatus, Data, S, SettingsCtx, TtsStatus, VoiceStatus } from "./settings-tabs/ctx";
 import { AssistantCore } from "./settings-tabs/assistant-core";
 import { VoiceCore } from "./settings-tabs/voice-core";
-import { HookClaude } from "./settings-tabs/hook-claude";
+import { HOOK_IN_AGENTS_TAB, HookClaude } from "./settings-tabs/hook-claude";
+import { scrollToSec, sec } from "./settings-tabs/sec";
+import { JumpBar } from "./settings-jump";
 import { EmptyState, ErrorState, Skeleton } from "./design";
 import { ResetAllSheet, SearchBox, SearchResults } from "./settings-chrome";
 import { cfgApi, cfgErrKind, IMPORT_MAX_BYTES, resetFlowReducer, runResetAll, type ResetFlow } from "./settings-cfg";
@@ -26,7 +28,7 @@ import { CORE_DEFAULTS, fmtDefault, fmtHotkeyDefault, type DefaultKey } from "./
 import { MODULES, moduleOn } from "./settings-modules";
 import { FALLBACK_HUE, MOD_HUES, PAGE_HUES, type Hue } from "./settings-hues";
 import { groupLabel, st, type SKey } from "./settings-i18n";
-import { hotkeyModuleOff, collectEntries, groupOf, navGroups, pageEntry, parseAnchor, readAdvanced, resolveScheme, sectionKeywords, textScaleOf, writeAdvanced } from "./settings-model";
+import { hotkeyModuleOff, collectEntries, groupOf, navGroups, pageEntry, pageOfTab, PAGE_ALIAS, parseAnchor, readAdvanced, resolveRoute, resolveScheme, SECTION_OF_PAGE, sectionKeywords, textScaleOf, writeAdvanced } from "./settings-model";
 import { searchSettings, type SearchEntry, type SearchHit } from "./settings-ui-search";
 import { themeOf } from "./themes";
 import logoUrl from "./logo.png";
@@ -38,7 +40,7 @@ function AppIcon({ id }: { id: string }) {
   const m = MOD_HUES[id] ?? { icon: "grid", hue: FALLBACK_HUE };
   return <span className="app-ic" style={tileStyle(m.hue)} aria-hidden="true"><Icon name={m.icon} size={17} /></span>;
 }
-type CorePage = "general" | "features" | "appearance" | "assistant" | "voice" | "notify" | "hotkeys" | "privacy" | "advanced" | "backup" | "about";
+type CorePage = "general" | "features" | "appearance" | "assistant" | "notify" | "hotkeys" | "privacy" | "advanced" | "backup" | "about";
 /** Trang có sẵn, hoặc id trang mới của một tính năng (settings-tabs/index.ts). */
 type Page = CorePage | (string & {});
 interface NavItem { id: Page; group: SettingsGroup; icon: string | React.ComponentType<{ size: number }>; vi: string; en: string; hue: Hue }
@@ -48,8 +50,7 @@ const CORE_NAV: Array<Omit<NavItem, "group" | "hue"> & { id: CorePage }> = [
   { id: "features", icon: "grid", vi: "Tính năng", en: "Features" },
   { id: "backup", icon: "download", vi: st("vi", "page.backup"), en: st("en", "page.backup") },
   { id: "appearance", icon: "palette", vi: st("vi", "page.appearance"), en: st("en", "page.appearance") },
-  { id: "assistant", icon: "chat", vi: "Trợ lý", en: "Assistant" },
-  { id: "voice", icon: "mic", vi: "Giọng nói", en: "Voice" },
+  { id: "assistant", icon: "chat", vi: st("vi", "page.assistant"), en: st("en", "page.assistant") },
   { id: "notify", icon: "bell", vi: "Thông báo & tập trung", en: "Notifications & focus" },
   { id: "hotkeys", icon: "keyboard", vi: st("vi", "page.hotkeys"), en: st("en", "page.hotkeys") },
   { id: "privacy", icon: "shield", vi: "Riêng tư & dữ liệu", en: "Privacy & data" },
@@ -57,12 +58,13 @@ const CORE_NAV: Array<Omit<NavItem, "group" | "hue"> & { id: CorePage }> = [
   { id: "about", icon: "sparkle", vi: st("vi", "page.about"), en: st("en", "page.about") },
 ];
 /** Trang mới của tính năng (id không trùng trang có sẵn); tab trùng id trang có sẵn thì chèn vào cuối trang đó. */
-const EXT_PAGES = SETTINGS_TABS.filter((x) => !CORE_NAV.some((n) => n.id === x.id));
+const EXT_PAGES = SETTINGS_TABS.filter((x) => !CORE_NAV.some((n) => n.id === x.id) && !PAGE_ALIAS[x.id]);
 const NAV: NavItem[] = [
   ...CORE_NAV.map((n) => ({ ...n, group: groupOf(n.id), hue: PAGE_HUES[n.id] ?? FALLBACK_HUE })),
   ...EXT_PAGES.map((x) => ({ id: x.id, group: groupOf(x.id, x.group), icon: x.icon, vi: tr("vi", x.label), en: tr("en", x.label), hue: [x.c1, x.c2] as Hue })),
 ];
 const GROUPED = navGroups(NAV);
+const NAV_IDS = NAV.map((n) => n.id as string);
 
 /** Kéo thử Liquid Glass: đổi biến CSS của khung xem trước trực tiếp (không dựng lại trang) và báo island
  *  đổi theo ngay, tối đa một lần mỗi khung hình. */
@@ -98,7 +100,11 @@ export function Settings() {
   const [d, setD] = useState<Data | null>(null);
   const [msg, setMsg] = useState("");
   const [key, setKey] = useState("");
-  const [page, setPage] = useState<Page>(() => (NAV.some((n) => `#${n.id}` === location.hash) ? (location.hash.slice(1) as Page) : "general"));
+  const initRoute = useRef(resolveRoute(location.hash, NAV_IDS)).current;
+  const [page, setPage] = useState<Page>(() => (initRoute?.page as Page | undefined) ?? "general");
+  /** Mục cần cuộn tới sau khi đổi trang (alias #voice → Trợ lý › Giọng nói…); thử lại vài lần vì tab vẽ nội dung muộn. */
+  const [secJump, setSecJump] = useState<string | null>(initRoute?.sec ?? null);
+  const secTries = useRef(0);
   const [models, setModels] = useState<ApiModel[]>([]);
   const [welcome, setWelcome] = useState(location.hash === "#welcome");
   const [cli, setCli] = useState<CliStatus | null>(null);
@@ -122,7 +128,7 @@ export function Settings() {
   useEffect(() => { void window.island.invoke<CliStatus>("assistant:cli-status").then(setCli); void window.island.invoke("voice:status").then(setVoice); void window.island.invoke("tts:status").then(setTts); return window.island.onVoice((ev) => { if (ev.type === "voice") { setVoice((v) => ({ ...v, ...ev.status })); if (!ev.status.installing) void refreshVoice(); } if (ev.type === "tts") setTts((v) => ({ ...v, ...ev.status })); }); }, []);
   useEffect(() => { void load(); const i = setInterval(load, 5000); return () => clearInterval(i); }, []);
   // Cửa sổ đang mở mà được gọi lại với "#welcome": mở hướng dẫn làm quen.
-  useEffect(() => window.island.onRoute((h) => { if (h === "#welcome") setWelcome(true); else if (NAV.some((n) => `#${n.id}` === h)) { setQuery(""); setPage(h.slice(1) as Page); } }), []);
+  useEffect(() => window.island.onRoute((h) => { if (h === "#welcome") setWelcome(true); else { const r = resolveRoute(h, NAV_IDS); if (r) { setQuery(""); setPage(r.page as Page); setSecJump(r.sec ?? null); } } }), []);
   useEffect(() => { document.body.classList.toggle("glass", !!d?.settings.glass); }, [d?.settings.glass]);
   // Đổi trang: về đầu trang và bỏ thông báo của trang trước (trước đây giữ nguyên vị trí cuộn của trang cũ).
   useEffect(() => { pane.current?.scrollTo(0, 0); setMsg(""); }, [page]);
@@ -162,6 +168,11 @@ export function Settings() {
     setJump(null);
     return () => { clearTimeout(t); el?.classList.remove("hit"); };
   }, [jump, page, d]);
+
+  useEffect(() => {
+    if (!secJump || !pane.current) return;
+    if (scrollToSec(pane.current, secJump, false) || ++secTries.current >= 4) { setSecJump(null); secTries.current = 0; }
+  }, [secJump, page, d]);
 
   const searching = query.trim() !== "";
   const L: Lang = d?.settings.language ?? "vi";
@@ -236,9 +247,13 @@ export function Settings() {
     if (end.phase === "done") { setFlow({ phase: "idle" }); setMsg(ts("reset.allDone")); void load(); } else setFlow(end);
   };
 
+  const ctx: SettingsCtx = {
+    s, d, L, vi, set, load: () => void load(), run, busy, setMsg, failText, ts, dv, dh, working, pctOf, cli, voice, refreshVoice,
+    tts, setTts, ttsTest, setTtsTest, models, setModels, key, setKey, saveKey, hook,
+  };
   const tabProps: SettingsTabProps = {
     settings: s as unknown as SettingsTabProps["settings"], lang: L, t: (k) => tr(L, k), setMsg, reload: () => void load(),
-    setFeature: async (ns, patch) => { await set({ features: { [ns]: patch } } as Partial<S>); },
+    setFeature: async (ns, patch) => { await set({ features: { [ns]: patch } } as Partial<S>); }, ctx,
   };
   const hkOff = (key: string) => (hotkeyModuleOff(s.modules, key) ? (vi ? "Module Trợ lý đang tắt nên phím này chưa có tác dụng. Bật ở Tính năng." : "The Assistant module is off, so this shortcut does nothing yet. Turn it on in Features.") : undefined);
   const hotkeyRows = (
@@ -253,10 +268,6 @@ export function Settings() {
       <Row title={vi ? "Tìm nhanh (launcher)" : "Quick search (launcher)"} desc={vi ? "Mở ô tìm nhanh ứng dụng, tệp và lệnh." : "Open the quick search for apps, files and commands."} def={dh("launcherHotkey")}><HotkeyInput v={s.launcherHotkey} vi={vi} failed={d.hotkeyFailed} others={hotkeyOthers("launcherHotkey")} onChange={(v) => set({ launcherHotkey: v })} /></Row>
     </>
   );
-  const ctx: SettingsCtx = {
-    s, d, L, vi, set, load: () => void load(), run, busy, setMsg, failText, ts, dv, dh, working, pctOf, cli, voice, refreshVoice,
-    tts, setTts, ttsTest, setTtsTest, models, setModels, key, setKey, saveKey, hook,
-  };
   const pages: Record<CorePage, React.ReactNode> = {
     general: (
       <>
@@ -339,10 +350,11 @@ export function Settings() {
     assistant: (
       <>
         {AssistantCore(ctx)}
-        {HookClaude(ctx)}
+        {sec("voice", ts("sec.voice"))}
+        {VoiceCore(ctx)}
+        {!HOOK_IN_AGENTS_TAB && HookClaude(ctx)}
       </>
     ),
-    voice: VoiceCore(ctx),
     notify: (
       <>
         <Group title={vi ? "Thông báo" : "Notifications"}>
@@ -375,7 +387,7 @@ export function Settings() {
           settings={{ ...DEFAULT_PRIV_SETTINGS, ...((d?.settings.features?.priv ?? {}) as Partial<PrivSettings>) }}
           onSettings={(next) => void set({ features: { priv: { ...next } } })}
           snapshot={{ modules: s.modules, assistantProvider: s.assistantProvider, approveFromIsland: s.approveFromIsland, features: d?.settings.features ?? {} } as never}
-          onGoto={(p) => { setQuery(""); setPage(p as Page); }}
+          onGoto={(p) => { const r = resolveRoute(p, NAV_IDS); setQuery(""); setPage((r?.page ?? p) as Page); setSecJump(r?.sec ?? null); }}
         />
       </>
     ),
@@ -438,7 +450,11 @@ export function Settings() {
   const buildIndex = (): SearchEntry[] => {
     const extra = sectionKeywords(sections ?? [], new Set(NAV.map((n) => n.id)));
     const out: SearchEntry[] = NAV.map((n) => pageEntry(n.id, n[L], groupLabel(L, n.group), [n.vi, n.en, ...(extra.get(n.id) ?? [])]));
-    for (const id of Object.keys(pages)) out.push(...collectEntries(pages[id as CorePage], id, { Row, Group }));
+    for (const n of NAV) {
+      const seen = new Map<string, number>(); // neo "x#2" đếm xuyên suốt trang: hàng lõi rồi tới hàng của tab, đúng thứ tự trên màn hình
+      if (n.id in pages) out.push(...collectEntries(pages[n.id as CorePage], n.id, { Row, Group }, seen));
+      for (const x of SETTINGS_TABS) if (pageOfTab(x.id) === n.id && x.index) out.push(...collectEntries(x.index(tabProps), n.id, { Row, Group }, seen));
+    }
     return out;
   };
   const result = searching ? searchSettings(buildIndex(), query, { advanced }) : { hits: [], hiddenAdvanced: 0 };
@@ -446,7 +462,8 @@ export function Settings() {
   const pick = (h: SearchHit) => { setQuery(""); setPage(h.entry.page as Page); setJump(h.entry.anchor ?? ""); };
 
   const cur = navOf(page) ?? NAV[0]!;
-  const showReset = page !== "about" && page !== "backup" && canReset(page);
+  const resetSec = SECTION_OF_PAGE[page];
+  const showReset = !!resetSec && canReset(resetSec);
   return (
     <LangContext.Provider value={L}>
     <AdvancedCtx.Provider value={advanced}>
@@ -457,7 +474,7 @@ export function Settings() {
           {GROUPED.map((g) => (
             <div key={g.group} className="nav-g" role="group" aria-labelledby={`ng-${g.group}`}>
               <div className="nav-gh" id={`ng-${g.group}`}>{groupLabel(L, g.group)}</div>
-              {g.pages.map((n) => <button key={n.id} className={`nav ${page === n.id && !searching ? "on" : ""}`} onClick={() => { setQuery(""); setPage(n.id); }} title={n[L]} aria-label={n[L]} aria-current={page === n.id && !searching ? "page" : undefined}><span className="nav-ic" style={tileStyle(n.hue)} aria-hidden="true">{typeof n.icon === "string" ? <Icon name={n.icon} size={14} /> : <n.icon size={14} />}</span><span className="nav-t">{n[L]}</span></button>)}
+              {g.pages.map((n) => <button key={n.id} className={`nav ${page === n.id && !searching ? "on" : ""}`} onClick={() => { setQuery(""); setPage(n.id); setSecJump(null); }} title={n[L]} aria-label={n[L]} aria-current={page === n.id && !searching ? "page" : undefined}><span className="nav-ic" style={tileStyle(n.hue)} aria-hidden="true">{typeof n.icon === "string" ? <Icon name={n.icon} size={14} /> : <n.icon size={14} />}</span><span className="nav-t">{n[L]}</span></button>)}
             </div>
           ))}
         </nav>
@@ -471,6 +488,7 @@ export function Settings() {
           <SearchBox lang={L} inputRef={searchRef} value={query} onQuery={setQuery}
             onEnter={() => { const h = result.hits[0]; if (h) pick(h); }}
             onDown={() => pane.current?.querySelector<HTMLButtonElement>("button.sx-hit")?.focus()} />
+          {!searching && <JumpBar pane={pane} page={page} label={ts("nav.jump")} />}
           {msg && <div className="msg" role="status"><span className="msg-t">{msg}</span><button type="button" className="msg-x" aria-label={ts("msg.dismiss")} title={ts("msg.dismiss")} onClick={() => setMsg("")}><Icon name="x" size={12} /></button></div>}
         </div></div>
         {searching ? (
@@ -479,10 +497,10 @@ export function Settings() {
           <>
             <header className="pane-head">
               <h1 ref={titleRef} tabIndex={-1}>{cur[L]}</h1>
-              {showReset && <ConfirmButton className="reset-btn" label={ts("reset.section")} confirm={ts("reset.sectionConfirm")} disabled={!!busy} onConfirm={() => resetPage(page, cur[L])} />}
+              {showReset && <ConfirmButton className="reset-btn" label={ts("reset.section")} confirm={ts("reset.sectionConfirm")} disabled={!!busy} onConfirm={() => resetPage(resetSec!, cur[L])} />}
             </header>
             {page in pages ? pages[page as CorePage] : null}
-            {SETTINGS_TABS.filter((x) => x.id === page).map((x) => <FeatureBoundary key={x.id} id={x.id}><x.Component {...tabProps} /></FeatureBoundary>)}
+            {SETTINGS_TABS.filter((x) => pageOfTab(x.id) === page).map((x) => <FeatureBoundary key={x.id} id={x.id}><x.Component {...tabProps} /></FeatureBoundary>)}
           </>
         )}
       </main>
