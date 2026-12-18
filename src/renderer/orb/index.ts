@@ -1,0 +1,10 @@
+export { Orb, type OrbViewProps } from "./Orb";
+export { OrbHost, type OrbHostProps } from "./OrbHost";
+export { useOrb, type OrbController } from "./useOrb";
+export { useSmartState, smartExpand, parseSmartState } from "./smart";
+export { useAssistantActivity, readAssistantActivity, IDLE_ACTIVITY, type AssistantActivity } from "./activity";
+export { orbParams, attentionOf, type OrbProps, type OrbParams } from "./model";
+export { phaseReduce, phaseView, initialPhase, type OrbPhase, type OrbWant } from "./phase";
+export { orbReport, loadAnchor, saveAnchor } from "./bridge";
+export { orbDragState } from "./drag-state";
+export { useOrbLabels, orbLabels, orbAriaLabel } from "./labels";

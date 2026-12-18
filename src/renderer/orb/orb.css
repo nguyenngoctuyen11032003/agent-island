@@ -1,0 +1,201 @@
+/*
+ * Orb (ux-smart-ui): khối cầu thủy tinh nhỏ khi island thu gọn. Lớp có tiền tố `sorb-`.
+ * Màu CHỈ lấy từ token của island: --accent/--accent2/--bg (chủ đề), --ai-wash/--ai-shade, --ai-warning/--ai-danger (mức khẩn).
+ * Chỉ animate transform/opacity. Nghỉ/thông báo/nghĩ chạy bằng CSS keyframes (compositor); nghe/nói do Orb.tsx ghi transform (≤ 30 khung/giây).
+ * Giảm chuyển động (data-anim="off"): không có hoạt ảnh nào; trạng thái thể hiện bằng độ sáng + độ dày viền.
+ */
+.sorb-root {
+  --sorb-body: 60px;
+  --sorb-hit: 64px;
+  --sorb-win: 104px;
+  --sorb-a: var(--accent, var(--ai-accent));
+  --sorb-b: var(--accent2, var(--ai-accent-2));
+  --sorb-bg: var(--bg, var(--ai-bg));
+  --sorb-tone: var(--sorb-a);
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  opacity: 0;
+  transform: scale(0.78);
+  transition: opacity var(--ai-dur-base) var(--ai-ease-out), transform var(--ai-dur-slow) var(--ai-ease-spring);
+  contain: layout style;
+}
+.sorb-root[data-tone="warn"] { --sorb-tone: var(--ai-warning); }
+.sorb-root[data-tone="danger"] { --sorb-tone: var(--ai-danger); }
+.sorb-root[data-shown="true"] { opacity: 1; transform: none; }
+/* Vẽ ngay trong cửa sổ island lớn (main chưa thu cửa sổ): đặt đúng chỗ viên thuốc. */
+.sorb-root[data-place="inline"] {
+  position: absolute;
+  inset: auto;
+  left: 50%;
+  top: var(--sorb-top, 0);
+  width: var(--sorb-win);
+  height: var(--sorb-win);
+  margin-left: calc(var(--sorb-win) / -2);
+}
+.sorb-root[data-anim="off"] { transition: opacity var(--ai-dur-fast) linear; transform: none; }
+.sorb-root > * { grid-area: 1 / 1; }
+
+/* ---- quầng sáng ngoài ---- */
+.sorb-halo {
+  width: calc(var(--sorb-body) * 1.5);
+  height: calc(var(--sorb-body) * 1.5);
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--sorb-tone) 52%, transparent) 0%, color-mix(in srgb, var(--sorb-b) 20%, transparent) 46%, transparent 70%);
+  opacity: var(--sorb-glow, 0.45);
+  will-change: opacity;
+}
+/* ---- vòng sóng lan ra khi có thông báo (attention ≥ 1) ---- */
+.sorb-wave {
+  width: var(--sorb-body);
+  height: var(--sorb-body);
+  border-radius: 50%;
+  box-shadow: 0 0 0 var(--ai-stroke-strong) color-mix(in srgb, var(--sorb-tone) 80%, transparent), inset 0 0 var(--ai-sp-3) color-mix(in srgb, var(--sorb-tone) 35%, transparent);
+  opacity: 0;
+}
+.sorb-root[data-anim="on"][data-att="1"] .sorb-wave-a,
+.sorb-root[data-anim="on"][data-att="2"] .sorb-wave,
+.sorb-root[data-anim="on"][data-att="3"] .sorb-wave,
+.sorb-root[data-anim="on"][data-att="4"] .sorb-wave {
+  animation: sorb-ripple var(--sorb-ripple) cubic-bezier(0.2, 0.6, 0.3, 1) infinite;
+  will-change: transform, opacity;
+}
+.sorb-root[data-anim="on"] .sorb-wave-b { animation-delay: calc(var(--sorb-ripple) / -2); }
+@keyframes sorb-ripple {
+  0% { transform: scale(1); opacity: 0.6; }
+  70% { opacity: 0.08; }
+  100% { transform: scale(1.6); opacity: 0; }
+}
+
+/* ---- nút (vùng bấm ≥ 44 px) ---- */
+.sorb {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--sorb-hit);
+  height: var(--sorb-hit);
+  padding: 0;
+  border-radius: 50%;
+  pointer-events: auto;
+  cursor: pointer;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform var(--ai-dur-base) var(--ai-ease-spring);
+}
+.sorb > * { grid-area: 1 / 1; }
+.sorb:active { transform: scale(var(--ai-press-scale)); }
+.sorb-root[data-drag="true"] .sorb { transform: scale(1.07); cursor: grabbing; }
+.sorb-root[data-anim="off"] .sorb { transition: none; }
+.sorb:focus-visible { outline: var(--ai-focus-width) solid var(--ai-focus); outline-offset: var(--ai-focus-offset); }
+
+/* ---- thân: thở → nhịp đập → co giãn theo mic (mỗi lớp một phần tử để các transform không đè nhau) ---- */
+.sorb-breath, .sorb-pulse, .sorb-lvl { display: grid; place-items: center; width: var(--sorb-body); height: var(--sorb-body); border-radius: 50%; }
+.sorb-breath > *, .sorb-pulse > *, .sorb-lvl > * { grid-area: 1 / 1; }
+.sorb-breath, .sorb-pulse { grid-area: 1 / 1; }
+.sorb-lvl { position: relative; will-change: transform; }
+.sorb-root[data-anim="on"] .sorb-breath { animation: sorb-breathe var(--sorb-breath) ease-in-out infinite; will-change: transform; }
+.sorb-root[data-anim="on"] .sorb-halo { animation: sorb-halo var(--sorb-breath) ease-in-out infinite; }
+.sorb-root[data-anim="on"][data-motion="speak"] .sorb-halo { animation: none; }
+.sorb-root[data-anim="on"][data-att="1"] .sorb-pulse,
+.sorb-root[data-anim="on"][data-att="2"] .sorb-pulse,
+.sorb-root[data-anim="on"][data-att="3"] .sorb-pulse,
+.sorb-root[data-anim="on"][data-att="4"] .sorb-pulse { animation: sorb-beat var(--sorb-pulse) ease-out infinite; will-change: transform; }
+.sorb-root[data-anim="on"][data-motion="speak"] .sorb-breath { animation: none; }
+@keyframes sorb-breathe {
+  0%, 100% { transform: scale(calc(1 - var(--sorb-breath-amp))); }
+  50% { transform: scale(calc(1 + var(--sorb-breath-amp))); }
+}
+@keyframes sorb-halo {
+  0%, 100% { opacity: calc(var(--sorb-glow) * 0.72); }
+  50% { opacity: var(--sorb-glow); }
+}
+/* Nhịp đập hai nhịp (như tim): lên, xuống, lên nhỏ, nghỉ. */
+@keyframes sorb-beat {
+  0%, 46%, 100% { transform: scale(1); }
+  10% { transform: scale(calc(1 + var(--sorb-pulse-amp))); }
+  22% { transform: scale(1); }
+  32% { transform: scale(calc(1 + var(--sorb-pulse-amp) * 0.55)); }
+}
+
+/* ---- khối cầu ---- */
+.sorb-glass, .sorb-blob, .sorb-core, .sorb-gloss { position: absolute; border-radius: 50%; }
+/* Bóng nền mềm dưới khối cầu (tách khối cầu khỏi nền sáng/tối); không có cạnh cứng. */
+.sorb-glass {
+  inset: -10%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--sorb-bg) 62%, transparent) 0%, color-mix(in srgb, var(--sorb-bg) 36%, transparent) 50%, transparent 74%);
+}
+/* Hai "thân" hình củ khoai xoay ngược chiều nhau: hợp của chúng cho đường viền hữu cơ, luôn đổi hình rất chậm. */
+.sorb-blob { inset: 0; }
+.sorb-blob > i { position: absolute; inset: 0; display: block; will-change: transform; }
+.sorb-root[data-anim="on"] .sorb-blob > i { animation: sorb-swirl var(--sorb-swirl) linear infinite; }
+.sorb-b1 > i {
+  inset: -4% -3% -2% -4%;
+  border-radius: 62% 38% 56% 44% / 45% 59% 41% 55%;
+  background: radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--sorb-b) 78%, var(--ai-wash)) 0%, var(--sorb-b) 42%, color-mix(in srgb, var(--sorb-b) 34%, var(--sorb-bg)) 100%);
+}
+.sorb-b2 > i {
+  inset: -2% -5% -4% -2%;
+  border-radius: 41% 59% 46% 54% / 60% 43% 57% 40%;
+  background: radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--sorb-a) 76%, var(--ai-wash)) 0%, var(--sorb-a) 44%, color-mix(in srgb, var(--sorb-a) 36%, var(--sorb-bg)) 100%);
+  opacity: 0.82;
+  animation-direction: reverse;
+}
+/* Hai lớp sáng mềm bên trong (không cạnh cứng): vệt màu trôi quanh lõi. */
+.sorb-b3 > i { inset: 4%; border-radius: 50%; background: radial-gradient(58% 58% at 30% 34%, color-mix(in srgb, var(--sorb-tone) 64%, var(--ai-wash)) 0%, transparent 100%); opacity: 0.85; }
+.sorb-b4 > i { inset: 4%; border-radius: 50%; background: radial-gradient(50% 50% at 70% 68%, color-mix(in srgb, var(--sorb-b) 58%, var(--ai-wash)) 0%, transparent 100%); opacity: 0.7; animation-direction: reverse; }
+.sorb-root[data-anim="on"] .sorb-b2 > i { animation-duration: calc(var(--sorb-swirl) * 1.45); }
+.sorb-root[data-anim="on"] .sorb-b3 > i { animation-duration: calc(var(--sorb-swirl) * 0.7); }
+.sorb-root[data-anim="on"] .sorb-b4 > i { animation-duration: calc(var(--sorb-swirl) * 1.1); }
+@keyframes sorb-swirl { to { transform: rotate(360deg); } }
+/* Lõi sáng bên trong (độ sáng theo trạng thái/mức mic). */
+.sorb-core {
+  inset: 24% 20% 14% 24%;
+  background: radial-gradient(circle at 50% 54%, color-mix(in srgb, var(--ai-wash) 90%, var(--sorb-a)) 0%, color-mix(in srgb, var(--ai-wash) 36%, var(--sorb-a)) 28%, transparent 70%);
+  opacity: var(--sorb-core, 0.5);
+}
+/* Ánh phản chiếu mềm ở góc trên trái. */
+.sorb-gloss {
+  inset: 9% 42% 58% 13%;
+  transform: rotate(-30deg);
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--ai-wash) 62%, transparent) 0%, transparent 100%);
+  opacity: 0.6;
+}
+/* Vòng sáng mảnh bao quanh (cách thân một khe nhỏ). */
+.sorb-ring {
+  width: calc(var(--sorb-body) + var(--ai-sp-3));
+  height: calc(var(--sorb-body) + var(--ai-sp-3));
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 var(--sorb-ring-w, 1px) color-mix(in srgb, var(--sorb-tone) 70%, var(--ai-wash));
+  opacity: var(--sorb-ring, 0.5);
+  pointer-events: none;
+}
+.sorb-root[data-anim="off"] .sorb-ring { opacity: var(--sorb-ring, 0.5); }
+
+/* Giảm chuyển động của hệ thống/ứng dụng: tắt mọi hoạt ảnh (đảm bảo cả khi thuộc tính data-anim chưa kịp cập nhật). */
+@media (prefers-reduced-motion: reduce) {
+  .sorb-root *, .sorb-root *::before, .sorb-root *::after { animation: none !important; }
+}
+html[data-motion="reduced"] .sorb-root *, .stage.rm .sorb-root * { animation: none !important; }
+@media (forced-colors: active) {
+  .sorb-glass, .sorb-blob > i, .sorb-core, .sorb-gloss, .sorb-halo { display: none; }
+  .sorb-ring { box-shadow: none; border: 2px solid CanvasText; opacity: 1; }
+}
+
+/* ---- phần của khung island trong lúc chuyển sang/về orb (đĩa tròn cỡ orb, mờ đi khi cửa sổ đổi cỡ) ---- */
+/* Khung luôn có lớp sorb-dy: dịch dọc về đúng tâm orb khi co về đĩa và trả lại khi bung (transform, có chuyển tiếp). */
+.iv-frame.sorb-dy {
+  transition: opacity var(--iv-fade, var(--ai-dur-fast)) linear, visibility 0s linear 0s, transform var(--ai-dur-slow) var(--ai-ease-out);
+}
+.iv-frame.sorb-gone {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity var(--iv-fade, var(--ai-dur-fast)) linear, visibility 0s linear var(--iv-fade, var(--ai-dur-fast)), transform var(--ai-dur-slow) var(--ai-ease-out);
+}
+.stage.rm .iv-frame.sorb-dy, html[data-motion="reduced"] .iv-frame.sorb-dy { transition: opacity var(--iv-fade, var(--ai-dur-fast)) linear, visibility 0s linear 0s; }
+.island.sorb-disc { box-shadow: 0 var(--ai-sp-1) var(--ai-sp-3) color-mix(in srgb, var(--ai-shade) 45%, transparent); }
+/* Island ẩn hẳn theo Island thông minh (đang chụp/quay màn hình...): mờ nhanh, không bắt chuột. */
+.stage:not(.sorb-hidden) { transition: opacity var(--ai-dur-fast) linear, visibility 0s linear 0s; }
+.stage.sorb-hidden { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity var(--ai-dur-fast) linear, visibility 0s linear var(--ai-dur-fast); }
