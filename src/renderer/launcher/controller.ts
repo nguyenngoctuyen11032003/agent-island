@@ -40,7 +40,10 @@ export interface LncController {
   start(): void;
   /** Cửa sổ vừa được mở lại: xóa mọi thứ, hỏi lại ô rỗng, bỏ trả lời đang bay. */
   reset(): void;
-  setQuery(q: string): void;
+  /** `composing`: đang soạn bằng bộ gõ (IME) thì chỉ cập nhật ô nhập, KHÔNG truy vấn; chốt bằng `commit()` khi compositionend. */
+  setQuery(q: string, composing?: boolean): void;
+  /** Chốt chữ vừa soạn xong (compositionend): truy vấn theo câu hiện tại. */
+  commit(): void;
   select(i: number): void;
   move(delta: 1 | -1): void;
   edge(to: "first" | "last"): void;
@@ -138,13 +141,14 @@ export function createLauncherController(o: LncControllerOpts): LncController {
       state = { ...INITIAL_STATE }; for (const f of [...subs]) f();
       ask("");
     },
-    setQuery(q) {
+    setQuery(q, composing = false) {
       const text = q.slice(0, LAUNCHER_QUERY_MAX_CHARS);
       if (text === state.q) return;
       pendingRun = null;
       set({ q: text, msg: "", error: null });
-      ask(text);
+      if (!composing) ask(text);
     },
+    commit() { if (!disposed) ask(state.q); },
     select(i) { if (i !== state.sel && i >= 0 && i < state.flat.rows.length) set({ sel: i }); },
     move(delta) { const n = state.flat.rows.length; if (n) set({ sel: wrapIndex(state.sel, delta, n) }); },
     edge(to) { const n = state.flat.rows.length; if (n) set({ sel: to === "first" ? 0 : n - 1 }); },

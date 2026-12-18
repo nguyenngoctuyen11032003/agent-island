@@ -77,7 +77,7 @@ export function Launcher() {
         <input ref={input} autoFocus className="lnc-input" value={s.q} placeholder={t("placeholder")} spellCheck={false} autoComplete="off" maxLength={500}
           role="combobox" aria-expanded={results} aria-controls="lnc-list" aria-autocomplete="list" aria-haspopup="listbox"
           aria-activedescendant={results ? optionId(Math.min(s.sel, count - 1)) : undefined} aria-label={t("inputLabel")}
-          onChange={(e) => ctl.setQuery(e.target.value)} onKeyDown={onKeyDown} onFocus={() => setConfirmFocused(false)} />
+          onChange={(e) => ctl.setQuery(e.target.value, (e.nativeEvent as InputEvent).isComposing)} onCompositionEnd={() => ctl.commit()} onKeyDown={onKeyDown} onFocus={() => setConfirmFocused(false)} />
       </div>
       {note && <div className="lnc-note">{note}</div>}
 

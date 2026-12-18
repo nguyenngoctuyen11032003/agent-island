@@ -54,6 +54,7 @@ import { registerShelfIpc } from "./app/ipc-shelf";
 import { startPerfReport } from "./app/perf";
 import { createPointerWatch } from "./app/pointer-watch";
 import { createAppScheduling } from "./app/schedule";
+import { startupGate } from "./startup";
 
 let laWire: { handleArgv(argv: readonly string[]): void } | undefined;
 // Trình gỡ NSIS gọi exe với cờ dọn hook: làm xong rồi thoát, TRƯỚC khóa một-bản (bản đang chạy không được chặn việc gỡ hook).
@@ -305,7 +306,7 @@ async function boot() {
   startPerfReport(); // chỉ chạy khi có AGENT_ISLAND_PERF_OUT (npm run perf)
 }
 
-if (gotLock) void app.whenReady().then(boot);
+if (gotLock) void app.whenReady().then(() => startupGate()).then(boot);
 app.on("window-all-closed", () => { /* chạy nền với tray */ });
 let assistantStop: (() => Promise<void>) | undefined;
 app.on("before-quit", () => { void assistantStop?.().catch(() => {}); ctx.placement?.stop(); ctx.fullscreenWatch?.stop(); mods.doubleCtrl.stop(); stopFocus(); mods.ttsMod.stop(); chatStore.flush(); if (!ctx.settings.shelfKeep) shelf.clear(); shelf.stop(); stopWindowsShare(); launcherIndex.clear(); broker.releaseAll(); hub.perm?.rules.flush(); store.flush(); globalShortcut.unregisterAll(); mods.voiceMod.stop(); void mods.host.stopAll(); });
