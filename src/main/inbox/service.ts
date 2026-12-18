@@ -2,6 +2,7 @@ import { fold } from "../../core/notif-rules";
 import { decide, explain, ShowWindow, toDecideItem, type DecideContext, type DecideRules } from "../../core/inbox-decide";
 import { buildDigest, type DigestItem } from "../../core/inbox-digest";
 import { initialHealth, localDay, reduceHealth, toHealthView, type HealthState } from "../../core/inbox-health";
+import { healthSourceLabel, localSourceLabel, type Lang } from "../../core/inbox-labels";
 import { logicalSourceOf, normalize, sourceLabel, type KeyedHash, type NormalizedItem } from "../../core/inbox-normalize";
 import { initRemind, policyFrom, remindStep } from "../../core/inbox-remind";
 import type {
@@ -47,6 +48,8 @@ export interface ServiceDeps {
    * vẫn là mã đó). Thiếu → không chép được (copyCode trả false). Dịch vụ không bao giờ ghi/log nội dung này.
    */
   copyText?(text: string): boolean;
+  /** Ngôn ngữ giao diện hiện tại (nhãn nguồn, hậu tố nhắc). Thiếu → vi. */
+  lang?(): Lang;
 }
 
 const FIX_URI: Partial<Record<HealthReason, string>> = {
@@ -57,6 +60,7 @@ const MIN = 60_000;
 
 export function createInboxService(d: ServiceDeps) {
   const now = d.now ?? Date.now;
+  const lang = (): Lang => (d.lang?.() === "en" ? "en" : "vi");
   const rand = d.rand ?? Math.random;
   const store = d.store;
   const showWindow = new ShowWindow();
@@ -93,7 +97,7 @@ export function createInboxService(d: ServiceDeps) {
   };
 
   // ------------------------------------------------------------------ hiển thị
-  const labelOf = (logical: string) => { const l = sourceLabel(logical); return logical.startsWith("app:") ? l.replace(/(^|\s)(\p{L})/gu, (_m, sp: string, c: string) => sp + c.toUpperCase()) : l; };
+  const labelOf = (logical: string) => { const l = localSourceLabel(logical, sourceLabel(logical), lang()); return logical.startsWith("app:") ? l.replace(/(^|\s)(\p{L})/gu, (_m, sp: string, c: string) => sp + c.toUpperCase()) : l; };
   const toView = (it: StoredItem): InboxView => {
     const sensitive = it.sensitivity !== "none";
     const at = now();
@@ -369,7 +373,7 @@ export function createInboxService(d: ServiceDeps) {
       const h = healthOf(s).health;
       const live = s.health();
       const merged = { ...h, ...(live.detail && !h.detail ? { detail: live.detail } : {}), counters: store.counters(s.id, day()) };
-      const v = toHealthView(merged, s.id === "windows-toast" ? "Thông báo Windows" : s.id === "agent" ? "Agent (Claude, Codex)" : s.id === "calendar" ? "Lịch" : s.id);
+      const v = toHealthView(merged, healthSourceLabel(s.id, lang()));
       const fix = h.reason ? FIX_URI[h.reason] : undefined;
       return fix && s.id === "windows-toast" ? { ...v, fixUri: fix } : v;
     });
@@ -379,7 +383,7 @@ export function createInboxService(d: ServiceDeps) {
     if (!s) return { ok: false, error: "Không có nguồn nào hỗ trợ thông báo thử" };
     try {
       const r = await s.selfTest!();
-      if (!r.ok) healthEvent(s, { type: "failure", at: now(), reason: r.reason ?? "unknown", ...(r.detail ? { detail: r.detail } : {}) });
+      if (!r.ok && !r.notReady) healthEvent(s, { type: "failure", at: now(), reason: r.reason ?? "unknown", ...(r.detail ? { detail: r.detail } : {}) });
       return r.ok ? { ok: true, ...(r.latencyMs !== undefined ? { latencyMs: r.latencyMs } : {}) } : { ok: false, error: r.detail ?? r.reason ?? "unknown" };
     } catch (e) { return { ok: false, error: (e as Error).message }; }
   };

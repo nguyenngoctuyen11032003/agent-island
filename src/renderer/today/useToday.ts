@@ -3,6 +3,7 @@ import type { CalendarState } from "../../core/calendar-model";
 import type { Conflict, MissedMeeting, PrepareCard, TimelineEntry, TimezoneChange } from "../../core/calendar-types";
 import { calendarClient } from "../calendar/client";
 import { todayStatus, type TodayStatus } from "../calendar/m3-model";
+import { setVisibleInterval } from "../visible-interval";
 
 /** Gom các `calendar:changed` dồn dập (đồng bộ nhiều lịch) thành một lần tải. */
 const THROTTLE_MS = 300;
@@ -45,7 +46,7 @@ export function useToday(state: CalendarState | undefined, stateFailed: boolean,
     return () => clearTimeout(timer);
   }, [state, tick, needMissed, needConflicts, needTz]);
 
-  useEffect(() => { const id = setInterval(() => setTick((x) => x + 1), POLL_MS); return () => clearInterval(id); }, []);
+  useEffect(() => setVisibleInterval(() => setTick((x) => x + 1), POLL_MS), []);
 
   useEffect(() => {
     if (!prepareKey) { setPrepare(null); return; }

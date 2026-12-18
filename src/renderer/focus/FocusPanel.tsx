@@ -6,6 +6,7 @@ import { createFocusApi, type FocusApi } from "./api";
 import { FocusView, type FocusSuggestion, type LoadState } from "./FocusView";
 import { useFt } from "./i18n";
 import { filterSuggestions } from "./model";
+import { setVisibleInterval } from "../visible-interval";
 
 export interface FocusPanelProps {
   /** settings.features.focus (đã gộp với mặc định). */
@@ -61,8 +62,7 @@ export function FocusPanel({ settings = DEFAULT_FOCUS_SETTINGS, suggestions = []
 
   useEffect(() => {
     if (state.phase === "idle") return; // rảnh: không timer
-    const id = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(id);
+    return setVisibleInterval(() => setNow(Date.now()), 1000);
   }, [state.phase]);
 
   const start = () => {

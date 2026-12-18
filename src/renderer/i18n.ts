@@ -1,4 +1,5 @@
 import { createContext, useContext } from "react";
+import { syncHtmlLang } from "./html-lang";
 import assistant from "./i18n/assistant";
 import calendar from "./i18n/calendar";
 import codex from "./i18n/codex";
@@ -108,5 +109,6 @@ export const t = (lang: Lang, k: Key): string => {
 };
 export function useT() {
   const lang = useContext(LangContext);
+  syncHtmlLang(lang); // E2E-04: island/Cài đặt: <html lang> theo ngôn ngữ hiện tại (so sánh rẻ, không ghi khi không đổi)
   return (k: Key) => t(lang, k);
 }

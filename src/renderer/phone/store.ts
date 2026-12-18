@@ -6,7 +6,7 @@ import type { NetIface, PairStatus, PairingLogEntry, PhoneDevice } from "../../c
 import type { PairApi } from "./client";
 import { normalizePublicNetwork, validateDeviceName, validCode, type NameError } from "./model";
 
-export type ErrorCode = "start" | "cancel" | "rename" | "revoke" | "revokeAll" | "iface" | "logClear" | "settings" | "refresh";
+export type ErrorCode = "start" | "cancel" | "rename" | "revoke" | "revokeAll" | "revokeSave" | "iface" | "logClear" | "settings" | "refresh";
 export type NoticeKind = "paired" | "renamed" | "revoked" | "revokedAll" | "cancelled" | "logCleared";
 export interface Notice { seq: number; kind: NoticeKind; name?: string }
 export interface PhoneUiState {
@@ -97,6 +97,9 @@ export function createPhoneStore(api: PairApi): PhoneStore {
     }
   }
 
+  /** Thu hồi đã có hiệu lực trong bộ nhớ nhưng lõi chưa ghi được ra đĩa: báo để người dùng biết thiết bị có thể sống lại sau khi khởi động lại (A6-08). */
+  const flagUnsaved = () => { if (st.status?.devicesPersisted === false) set({ error: "revokeSave" }); };
+
   return {
     get: () => st,
     subscribe: (fn) => { subs.add(fn); return () => { subs.delete(fn); }; },
@@ -119,9 +122,13 @@ export function createPhoneStore(api: PairApi): PhoneStore {
     },
     revoke: async (id) => {
       const name = st.devices.find((d) => d.id === id)?.name;
-      await act(`revoke:${id}`, "revoke", async () => (await api.revoke(id)) !== false, () => notify("revoked", name));
+      const ok = await act(`revoke:${id}`, "revoke", async () => (await api.revoke(id)) !== false, () => notify("revoked", name));
+      if (ok) flagUnsaved();
     },
-    revokeAll: async () => { await act("revokeAll", "revokeAll", async () => { await api.revokeAll(); }, () => notify("revokedAll")); },
+    revokeAll: async () => {
+      const ok = await act("revokeAll", "revokeAll", async () => { await api.revokeAll(); }, () => notify("revokedAll"));
+      if (ok) flagUnsaved();
+    },
     setIface: async (value) => act("iface", "iface", async () => (await api.setIface(value)) !== false),
     loadLog: async () => {
       set({ logLoad: "loading" });

@@ -9,6 +9,7 @@ import { createShelfApi, type AddOutcome, type ShareReply } from "./shelf/api";
 import { leftText, noteText, skipText, useSh, type ShT } from "./shelf/i18n";
 import { useShelf, useShelfSettings } from "./shelf/useShelf";
 import "./shelf.css";
+import { setVisibleInterval } from "./visible-interval";
 
 type Share = ShareReply;
 
@@ -72,7 +73,7 @@ export function ShelfTab({ items, setToast, settings }: { items: ShelfItem[]; se
   const [now, setNow] = useState(Date.now());
   // Một nhịp 15 giây khi có liên kết đang hiện hoặc có bản sao đang đếm ngược; không có thì không timer.
   const ticking = share !== null || entries.some((e) => e.mode === "copy" && e.expiresAt > 0);
-  useEffect(() => { if (!ticking) return; const i = setInterval(() => setNow(Date.now()), 15_000); return () => clearInterval(i); }, [ticking]);
+  useEffect(() => { if (!ticking) return; return setVisibleInterval(() => setNow(Date.now()), 15_000); }, [ticking]);
   useEffect(() => { if (share && !entries.some((i) => i.id === share.id)) setShare(null); }, [entries, share]);
   useEffect(() => { if (share?.s.expiresAt && now > share.s.expiresAt) setShare(null); }, [now, share]);
 

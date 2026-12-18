@@ -63,10 +63,10 @@ function ActionCard({ a, lang, onDecide }: { a: ChatAction; lang: Lang; onDecide
       </div>
       <div className="act-text">{describeAction(a.action, lang)}</div>
       {a.preview && <div className="sub wrap">{a.preview}</div>}
-      {a.state === "pending" && (
+      {(a.state === "pending" || a.state === "failed") && (
         <div className="actions">
-          <button type="button" className="btn primary small" onClick={() => onDecide("confirm")}>{t("assistant.confirm")}</button>
-          <button type="button" className="btn small" onClick={() => onDecide("dismiss")}>{t("assistant.skip")}</button>
+          <button type="button" className="btn primary small" onClick={() => onDecide("confirm")}>{a.state === "failed" ? t("assistant.retry") : t("assistant.confirm")}</button>
+          {a.state === "pending" && <button type="button" className="btn small" onClick={() => onDecide("dismiss")}>{t("assistant.skip")}</button>}
         </div>
       )}
     </div>

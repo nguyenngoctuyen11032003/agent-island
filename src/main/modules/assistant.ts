@@ -1,3 +1,4 @@
+import { idleAbort } from "../../core/net-timeout";
 import { safeStorage } from "electron";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -129,28 +130,37 @@ export function buildRequest(model: string, history: ChatMsg[], question: string
 
 /** Gọi /messages ở dạng stream và gom văn bản; dùng chung cho luồng nhanh (đảo) và khung Chat. */
 export async function streamApi(key: string, body: unknown, onDelta: (t: string) => void, signal: AbortSignal): Promise<{ text: string; tokens: number }> {
-  const r = await fetch(`${API}/messages`, { method: "POST", signal, headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" }, body: JSON.stringify(body) });
-  if (!r.ok || !r.body) throw new Error(`API ${r.status}: ${(await r.text()).slice(0, 160)}`);
-  const reader = r.body.getReader();
-  const dec = new TextDecoder();
-  let buf = "", answer = "", tokens = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buf += dec.decode(value, { stream: true });
-    let i: number;
-    while ((i = buf.indexOf("\n\n")) >= 0) {
-      const block = buf.slice(0, i); buf = buf.slice(i + 2);
-      const data = block.split("\n").find((l) => l.startsWith("data:"))?.slice(5).trim();
-      if (!data) continue;
-      let j: { type: string; delta?: { type?: string; text?: string }; usage?: { output_tokens?: number }; message?: { usage?: { input_tokens?: number } } };
-      try { j = JSON.parse(data); } catch { continue; }
-      if (j.type === "content_block_delta" && j.delta?.type === "text_delta" && j.delta.text) { answer += j.delta.text; onDelta(j.delta.text); }
-      if (j.type === "message_start") tokens += j.message?.usage?.input_tokens ?? 0;
-      if (j.type === "message_delta") tokens += j.usage?.output_tokens ?? 0;
+  // A5-08: không treo mãi khi mạng đứt giữa chừng: 45 s chờ phản hồi đầu, rồi 30 s im lặng giữa các đoạn thì hủy.
+  const guard = idleAbort(signal, 45_000);
+  try {
+    const r = await fetch(`${API}/messages`, { method: "POST", signal: guard.signal, headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" }, body: JSON.stringify(body) });
+    if (!r.ok || !r.body) throw new Error(`API ${r.status}: ${(await r.text()).slice(0, 160)}`);
+    const reader = r.body.getReader();
+    const dec = new TextDecoder();
+    let buf = "", answer = "", tokens = 0;
+    for (;;) {
+      guard.touch();
+      const { done, value } = await reader.read();
+      if (done) break;
+      guard.touch();
+      buf += dec.decode(value, { stream: true });
+      let i: number;
+      while ((i = buf.indexOf("\n\n")) >= 0) {
+        const block = buf.slice(0, i); buf = buf.slice(i + 2);
+        const data = block.split("\n").find((l) => l.startsWith("data:"))?.slice(5).trim();
+        if (!data) continue;
+        let j: { type: string; delta?: { type?: string; text?: string }; usage?: { output_tokens?: number }; message?: { usage?: { input_tokens?: number } } };
+        try { j = JSON.parse(data); } catch { continue; }
+        if (j.type === "content_block_delta" && j.delta?.type === "text_delta" && j.delta.text) { answer += j.delta.text; onDelta(j.delta.text); }
+        if (j.type === "message_start") tokens += j.message?.usage?.input_tokens ?? 0;
+        if (j.type === "message_delta") tokens += j.usage?.output_tokens ?? 0;
+      }
     }
-  }
-  return { text: answer, tokens };
+    return { text: answer, tokens };
+  } catch (e) {
+    if (guard.timedOut()) throw new Error("API không phản hồi (quá thời gian chờ); kiểm tra kết nối mạng rồi thử lại");
+    throw e;
+  } finally { guard.done(); }
 }
 
 function readSecrets(): { key?: string } {

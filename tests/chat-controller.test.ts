@@ -89,6 +89,20 @@ describe("ChatController", () => {
     expect((await c.decide(a.convId, m.id, 1, "confirm"))).toEqual({ ok: false, message: "boom" });
     expect(store.get(a.convId)!.messages[1]!.actions!.map((x) => x.state)).toEqual(["failed", "failed"]);
   });
+  it("thẻ failed do lỗi lúc chạy cho phép Thử lại; thành công thì thành done (A5-10)", async () => {
+    let n = 0;
+    const { c, store, done } = setup({ actions: [{ type: "search", query: "x" }], run: async () => { if (++n === 1) throw new Error("mạng lỗi"); return { ok: true, message: "ok" }; } });
+    const a = c.send(null, "x", "text") as { convId: string };
+    await done();
+    const m = store.get(a.convId)!.messages[1]!;
+    expect((await c.decide(a.convId, m.id, 0, "confirm")).ok).toBe(false);
+    expect(store.get(a.convId)!.messages[1]!.actions![0]!.state).toBe("failed");
+    expect((await c.decide(a.convId, m.id, 0, "confirm")).ok).toBe(true);
+    expect(store.get(a.convId)!.messages[1]!.actions![0]!.state).toBe("done");
+    // đã done thì không chạy lại
+    expect((await c.decide(a.convId, m.id, 0, "confirm")).ok).toBe(false);
+    expect(n).toBe(2);
+  });
   it("open: chưa có đường dẫn xem trước thì không cho xác nhận và không chạy", async () => {
     const { c, store, ran, done } = setup({ actions: [{ type: "open", query: "chrome" }], openPath: undefined });
     const a = c.send(null, "x", "text") as { convId: string };

@@ -7,6 +7,7 @@ import { loadPreview, submitText } from "./actions";
 import type { Preview } from "./model";
 import { RemindersView, type LoadState } from "./RemindersView";
 import { useRemindLang } from "./use-remind-t";
+import { setVisibleInterval } from "../visible-interval";
 
 export interface RemindersPanelProps {
   /** true = tiếng Việt; bỏ trống thì theo ngôn ngữ giao diện (LangContext). */
@@ -67,8 +68,7 @@ export function RemindersPanel({ vi, api, now = Date.now, zone = localZone, pars
   const hasTimed = !!list?.pending.some((r) => r.trigger.kind === "time");
   useEffect(() => {
     if (!hasTimed) return;
-    const h = setInterval(() => setTick(now()), 30_000);
-    return () => clearInterval(h);
+    return setVisibleInterval(() => setTick(now()), 30_000);
   }, [hasTimed, now]);
 
   const submit = useCallback(async () => {

@@ -156,3 +156,10 @@ Thống kê lúc đặt (không tính chú thích): `✓` 12 (Onboarding 6, Sett
 3. **Sau khi gộp các nhánh ui-\***: `npm run build`, rồi `npm run visual` để thấy ảnh nào đổi, xem `docs/visual-baseline/.out/diff/`; nếu đúng chủ ý, `npm run visual:update` và commit `docs/visual-baseline/` (ảnh trong git + `manifest.json`). Tiếp theo `node scripts/visual/gates-baseline.mjs` để khóa phần màu/ký tự đã giảm (nếu có file bị tăng thì sửa mã, không nới đường cơ sở).
 4. **Sửa mục 5.1** (LangContext ở trang Cài đặt) rồi chụp lại ảnh `en/settings-*`.
 5. CI (nếu muốn): chạy `npx vitest run tests/design-gates` ở mọi PR; `npm run visual` chỉ nên là bước thủ công hoặc bước không chặn cho tới khi có ảnh chuẩn chụp trên đúng runner.
+
+## 8. Cập nhật A1-01 / A7-01 (island)
+
+- Cổng island chạy được lại: `run.mjs` và `frames.mjs` nay ghim cứng island bằng nút Ghim ngay sau cú bấm (con trỏ CDP không phải con trỏ thật nên tiến trình chính báo "chuột rời" và island tự thu), và duyệt tab theo `data-dock-id`.
+- Ảnh chuẩn island (36 ảnh: vi/en, DPI 1/2) làm lại sau A1-01 (island đổi cỡ bằng IslandFrame/FLIP) và A7-01 (màu qua token). Hai lần chạy liên tiếp: 36/36 đạt, 0 điểm khác.
+- Khác biệt có chủ ý so với ảnh trước: chữ lệch tối đa 1 px (khung căn giữa ở tọa độ lẻ); các màu lẻ của island gộp về token gần nhất (nút Cho phép/Từ chối, khối lệnh, nền hàng khi rê chuột), lệch vài đơn vị RGB.
+- Island luôn tối (`resolveScheme` theo surface) và nền island lấy từ chủ đề (`--bg`); ép `data-scheme="light"` chỉ đổi màu chữ/token, không đổi nền island, nên cổng chỉ chụp tối.

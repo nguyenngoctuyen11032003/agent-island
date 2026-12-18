@@ -10,6 +10,7 @@ import { prettyAccelerator } from "../core/hotkey";
 import { TabsEditor } from "./TabsEditor";
 import { AdvancedCtx, ConfirmButton, Group, Num, Ok, Progress, Row, Slider, TextIn, Toggle } from "./settings-ui";
 import { api } from "./ipc-ns";
+import { syncHtmlLang } from "./html-lang";
 import { SETTINGS_TABS } from "./settings-tabs";
 import { PrivacyCenter } from "./priv";
 import { DEFAULT_PRIV_SETTINGS, type PrivSettings } from "../core/m10-types";
@@ -23,7 +24,7 @@ import { CORE_DEFAULTS, fmtDefault, fmtHotkeyDefault, type DefaultKey } from "./
 import { MODULES, moduleOn } from "./settings-modules";
 import { FALLBACK_HUE, MOD_HUES, PAGE_HUES, type Hue } from "./settings-hues";
 import { groupLabel, st, type SKey } from "./settings-i18n";
-import { collectEntries, groupOf, navGroups, pageEntry, parseAnchor, readAdvanced, resolveScheme, sectionKeywords, textScaleOf, writeAdvanced } from "./settings-model";
+import { hotkeyModuleOff, collectEntries, groupOf, navGroups, pageEntry, parseAnchor, readAdvanced, resolveScheme, sectionKeywords, textScaleOf, writeAdvanced } from "./settings-model";
 import { searchSettings, type SearchEntry, type SearchHit } from "./settings-ui-search";
 import { themeOf } from "./themes";
 import logoUrl from "./logo.png";
@@ -176,6 +177,7 @@ export function Settings() {
 
   const searching = query.trim() !== "";
   const L: Lang = d?.settings.language ?? "vi";
+  useEffect(() => { syncHtmlLang(L); }, [L]);
   const vi = L === "vi";
   const ts = (k: SKey, v?: Record<string, string | number>) => st(L, k, v);
   const setAdvanced = (on: boolean) => { setAdvancedState(on); writeAdvanced(typeof localStorage === "undefined" ? null : localStorage, on); };
@@ -250,15 +252,16 @@ export function Settings() {
     settings: s as unknown as SettingsTabProps["settings"], lang: L, t: (k) => tr(L, k), setMsg, reload: () => void load(),
     setFeature: async (ns, patch) => { await set({ features: { [ns]: patch } } as Partial<S>); },
   };
+  const hkOff = (key: string) => (hotkeyModuleOff(s.modules, key) ? (vi ? "Module Trợ lý đang tắt nên phím này chưa có tác dụng. Bật ở Tính năng." : "The Assistant module is off, so this shortcut does nothing yet. Turn it on in Features.") : undefined);
   const hotkeyRows = (
     <>
       <Row note title={vi ? "Mặc định dùng Ctrl + Alt + phím ít bị trùng. Bấm vào ô rồi nhấn tổ hợp phím để đổi; Esc để hủy, Backspace hoặc nút xóa để bỏ phím tắt." : "Defaults use Ctrl + Alt + a rarely used key. Click a box and press a key combo to change it; Esc cancels, Backspace or the clear button removes the shortcut."} />
       {!!d.hotkeyFailed?.length && <Row title={vi ? "Có phím tắt không dùng được" : "Some shortcuts don't work"} desc={vi ? `${d.hotkeyFailed.map((k) => prettyAccelerator(k)).join(", ")} đang bị ứng dụng khác chiếm. Ô màu đỏ bên dưới: hãy chọn tổ hợp khác.` : `${d.hotkeyFailed.map((k) => prettyAccelerator(k)).join(", ")} is taken by another app. Pick another combo in the red box below.`} />}
       {/Windows/.test(navigator.userAgent) && <Row title={vi ? "Nhấn Ctrl hai lần để bung / thu" : "Double-tap Ctrl to toggle"} kw="double ctrl|ctrl hai lan" def={dv("doubleCtrl")} desc={vi ? "Nhấn rồi thả Ctrl hai lần thật nhanh. Cần một tiến trình nền nhỏ (~70 MB RAM), nên mặc định tắt." : "Press and release Ctrl twice quickly. Needs a small background process (~70 MB RAM), so it is off by default."}><Toggle on={s.doubleCtrl === true} onChange={(v) => set({ doubleCtrl: v })} label="double-ctrl" /></Row>}
       <Row title={vi ? "Bung / thu island" : "Toggle island"} desc={vi ? "Mở rộng hoặc thu gọn island từ bất kỳ ứng dụng nào." : "Open or close the island from any app."} def={dh("hotkey")}><HotkeyInput v={s.hotkey} vi={vi} failed={d.hotkeyFailed} others={hotkeyOthers("hotkey")} onChange={(v) => set({ hotkey: v })} /></Row>
-      <Row title={vi ? "Mở trợ lý" : "Open assistant"} desc={vi ? "Mở khung trò chuyện với trợ lý Claude." : "Open the Claude assistant chat."} def={dh("assistantHotkey")}><HotkeyInput v={s.assistantHotkey} vi={vi} failed={d.hotkeyFailed} others={hotkeyOthers("assistantHotkey")} onChange={(v) => set({ assistantHotkey: v })} /></Row>
-      <Row title={vi ? "Nói chuyện trực tiếp với AI" : "Talk live with AI"} def={dh("liveHotkey")} desc={vi ? `Mở ngay chế độ nói chuyện bằng giọng với AI (mic mở liên tục).${s.liveHotkey ? "" : " Mặc định để trống để không vô tình bật mic; gợi ý: Ctrl + Alt + Shift + L."}` : `Jump straight into a voice conversation (the mic stays on).${s.liveHotkey ? "" : " Empty by default so the mic never opens by accident; try Ctrl + Alt + Shift + L."}`}><HotkeyInput v={s.liveHotkey} vi={vi} failed={d.hotkeyFailed} others={hotkeyOthers("liveHotkey")} onChange={(v) => set({ liveHotkey: v })} /></Row>
-      <Row title={vi ? "Nói để ra lệnh" : "Push to talk"} def={dh("voiceHotkey")} desc={vi ? "Mic chỉ mở khi bạn bấm, tự đóng khi bạn ngừng nói." : "The mic opens only when you press, closes when you stop talking."}><HotkeyInput v={s.voiceHotkey} vi={vi} failed={d.hotkeyFailed} others={hotkeyOthers("voiceHotkey")} onChange={(v) => set({ voiceHotkey: v })} /></Row>
+      <Row off={hkOff("assistantHotkey")} title={vi ? "Mở trợ lý" : "Open assistant"} desc={vi ? "Mở khung trò chuyện với trợ lý Claude." : "Open the Claude assistant chat."} def={dh("assistantHotkey")}><HotkeyInput v={s.assistantHotkey} vi={vi} failed={d.hotkeyFailed} others={hotkeyOthers("assistantHotkey")} onChange={(v) => set({ assistantHotkey: v })} /></Row>
+      <Row off={hkOff("liveHotkey")} title={vi ? "Nói chuyện trực tiếp với AI" : "Talk live with AI"} def={dh("liveHotkey")} desc={vi ? `Mở ngay chế độ nói chuyện bằng giọng với AI (mic mở liên tục).${s.liveHotkey ? "" : " Mặc định để trống để không vô tình bật mic; gợi ý: Ctrl + Alt + Shift + L."}` : `Jump straight into a voice conversation (the mic stays on).${s.liveHotkey ? "" : " Empty by default so the mic never opens by accident; try Ctrl + Alt + Shift + L."}`}><HotkeyInput v={s.liveHotkey} vi={vi} failed={d.hotkeyFailed} others={hotkeyOthers("liveHotkey")} onChange={(v) => set({ liveHotkey: v })} /></Row>
+      <Row off={hkOff("voiceHotkey")} title={vi ? "Nói để ra lệnh" : "Push to talk"} def={dh("voiceHotkey")} desc={vi ? "Mic chỉ mở khi bạn bấm, tự đóng khi bạn ngừng nói." : "The mic opens only when you press, closes when you stop talking."}><HotkeyInput v={s.voiceHotkey} vi={vi} failed={d.hotkeyFailed} others={hotkeyOthers("voiceHotkey")} onChange={(v) => set({ voiceHotkey: v })} /></Row>
       <Row title={vi ? "Tìm nhanh (launcher)" : "Quick search (launcher)"} desc={vi ? "Mở ô tìm nhanh ứng dụng, tệp và lệnh." : "Open the quick search for apps, files and commands."} def={dh("launcherHotkey")}><HotkeyInput v={s.launcherHotkey} vi={vi} failed={d.hotkeyFailed} others={hotkeyOthers("launcherHotkey")} onChange={(v) => set({ launcherHotkey: v })} /></Row>
     </>
   );

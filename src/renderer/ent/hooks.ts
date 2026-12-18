@@ -8,6 +8,7 @@ import { meterWanted } from "./audio-model";
 import { isDir, isPadKey, moveFocus, type Box, type PadKey } from "./nav-model";
 import { sanitizeAudio, sanitizeChips, sanitizeGame, sanitizeStudy } from "./sanitize";
 import { mergeEnt } from "./settings-model";
+import { setVisibleInterval } from "../visible-interval";
 
 export type LoadStatus = "loading" | "ready" | "error";
 export interface Pushed<T> { status: LoadStatus; data: T | null; reload(): void }
@@ -177,8 +178,7 @@ export function useNow(ms: number): number {
   useEffect(() => {
     if (ms <= 0) return;
     setNow(Date.now());
-    const id = setInterval(() => setNow(Date.now()), ms);
-    return () => clearInterval(id);
+    return setVisibleInterval(() => setNow(Date.now()), ms);
   }, [ms]);
   return now;
 }

@@ -1,3 +1,4 @@
+import { calendarWords, type Lang } from "../../../core/inbox-labels";
 import type { RawInboxItem, SourceHealth } from "../../../core/inbox-types";
 import type { BackoffPolicy, CatchUpResult, Source, SourceContext } from "../source";
 
@@ -9,7 +10,8 @@ export interface CalendarReminder { key: string; title: string; start: number; e
 
 const BACKOFF: BackoffPolicy = { baseMs: 5_000, capMs: 300_000, jitter: "full", resetAfterSuccess: true, honorRetryAfter: false };
 
-export function reminderToRaw(r: CalendarReminder): RawInboxItem {
+export function reminderToRaw(r: CalendarReminder, lang: Lang = "vi"): RawInboxItem {
+  const w = calendarWords(lang);
   const soon = r.start - r.at <= 2 * 60_000;
   return {
     sourceId: "calendar", channel: "ical", routeHint: "ical",
@@ -17,9 +19,9 @@ export function reminderToRaw(r: CalendarReminder): RawInboxItem {
     externalId: `remind|${r.key}`,
     kind: "reminder", logicalSource: "calendar",
     receivedAt: r.at,
-    senderName: "Lịch",
-    conversationKey: `calendar|${r.key.split("|")[0] ?? ""}`, conversationKind: "calendar", conversationTitle: "Lịch",
-    title: r.title || "Cuộc họp",
+    senderName: w.sender,
+    conversationKey: `calendar|${r.key.split("|")[0] ?? ""}`, conversationKind: "calendar", conversationTitle: w.sender,
+    title: r.title || w.meeting,
     body: r.location,
     hintPriority: soon ? 4 : 3,
     deepLink: { kind: "none" },
@@ -28,7 +30,7 @@ export function reminderToRaw(r: CalendarReminder): RawInboxItem {
 
 export interface CalendarSource extends Source { push(r: CalendarReminder): void }
 
-export function createCalendarSource(): CalendarSource {
+export function createCalendarSource(lang: () => Lang = () => "vi"): CalendarSource {
   let ctx: SourceContext | undefined;
   let lastEventAt: number | undefined;
   const queue: RawInboxItem[] = [];
@@ -37,7 +39,7 @@ export function createCalendarSource(): CalendarSource {
     id: "calendar", type: "ical", channel: "ical", reliability: "medium", backoff: BACKOFF, requiredPermissions: [],
     async start(c) { if (ctx) return; ctx = c; c.touchSuccess(); flush(); },
     async stop() { ctx = undefined; },
-    push(r) { lastEventAt = r.at; const raw = reminderToRaw(r); if (ctx) void ctx.emit(raw); else if (queue.length < 200) queue.push(raw); },
+    push(r) { lastEventAt = r.at; const raw = reminderToRaw(r, lang()); if (ctx) void ctx.emit(raw); else if (queue.length < 200) queue.push(raw); },
     health(): Omit<SourceHealth, "counters" | "sourceId"> {
       return { status: ctx ? "ok" : "starting", connectionMode: "Lịch iCal", reliability: "medium", lastEventAt, lastSuccessAt: ctx ? ctx.now() : undefined, consecutiveFailures: 0 };
     },

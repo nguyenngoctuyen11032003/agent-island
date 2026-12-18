@@ -35,7 +35,9 @@ describe("island-views.css", () => {
   it("không có lớp iv- nào trùng với CSS lõi", () => {
     const core = walk("src/renderer", /\.css$/).filter((f) => !f.includes("island-views.css")).map((f) => stripCss(read(f)));
     const tops = new Set([...css.matchAll(/\.(iv-[\w-]+)/g)].map((m) => m[1]!));
-    expect([...tops].filter((c) => core.some((s) => new RegExp(`\\.${c}(?![\\w-])`).test(s)))).toEqual([]);
+    // A1-01: island.css (cầu nối nối IslandFrame vào App) chủ ý nhắc iv-frame (căn lề) và iv-bg (tắt nền đặc vì .island tự vẽ nền).
+    const bridge = new Set(["iv-frame", "iv-bg"]);
+    expect([...tops].filter((c) => !bridge.has(c) && core.some((s) => new RegExp(`\\.${c}(?![\\w-])`).test(s)))).toEqual([]);
   });
   it("chỉ transition opacity/visibility/transform; không animate width/height/box-shadow/filter/blur", () => {
     for (const m of css.matchAll(/transition\s*:([^;]+);/g)) {

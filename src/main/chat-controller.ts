@@ -269,7 +269,7 @@ export class ChatController {
     const msg = this.d.store.get(convId)?.messages.find((m) => m.id === msgId);
     const item = msg?.actions?.[index];
     if (!item) return { ok: false, message: "Không tìm thấy đề xuất." };
-    if (item.state !== "pending") return { ok: false, message: "Đề xuất này đã được xử lý." };
+    if (item.state !== "pending" && !(item.state === "failed" && decision === "confirm")) return { ok: false, message: "Đề xuất này đã được xử lý." };
     if (decision === "dismiss") {
       this.d.store.setActionState(convId, msgId, index, "dismissed");
       this.d.emit({ type: "action", convId, msgId, index, state: "dismissed" });

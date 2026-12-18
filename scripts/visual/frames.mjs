@@ -65,8 +65,11 @@ async function main() {
         await c.eval("window.__fr.start()");
         if (phase === "pill->expanded") {
           await mouse(c, "mouseMoved", x, y); await mouse(c, "mousePressed", x, y); await mouse(c, "mouseReleased", x, y);
+          // Con trỏ CDP không phải con trỏ thật nên tiến trình chính báo "chuột rời" và island tự thu: ghim cứng bằng nút Ghim ngay khi dock hiện.
+          await waitFor(c, "!!document.querySelector('.dock [data-dock-id=pin]')", 5000, "dock hiện");
+          await c.eval("document.querySelector('.dock [data-dock-id=pin]')?.getAttribute('aria-pressed') !== 'true' && document.querySelector('.dock [data-dock-id=pin]').click()");
         } else {
-          await c.eval("[...document.querySelectorAll('.dock .dock-btn')].pop()?.click()"); // bỏ ghim
+          await c.eval("document.querySelector('.dock [data-dock-id=pin]')?.click()"); // bỏ ghim
           await mouse(c, "mouseMoved", 5, 780);
         }
         await sleep(phase === "pill->expanded" ? 1300 : 1700);
