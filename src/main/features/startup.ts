@@ -12,7 +12,7 @@ import { checkHooks, repairHook, type HookPaths } from "../hooks-repair/check";
 import { createDeclineStore, runHookCheck } from "../hooks-repair/flow";
 import type { FeatureContext } from "../ipc-registry";
 import { CLAUDE_SETTINGS, CODEX_HOOKS, DATA_DIR } from "../paths";
-import { lastGate, runStateStore, startupConfig, startupGate } from "../startup";
+import { lastGate, runStateStore, startupConfig, startupGate, startupLog } from "../startup";
 
 /**
  * Feature "startup" (Gói 12 / g12-install). Tiền tố IPC `startup:`:
@@ -88,21 +88,29 @@ export function register(f: FeatureContext): void | Promise<void> {
 
   // Tự khởi động: giữ mục đúng cờ trễ (index.ts cũ ghi mục không có cờ mỗi lần mở/lưu; ghi lại ngay sau đó). Chỉ ghi khi cần.
   const reassertLogin = () => {
-    if (process.platform !== "win32") return;
+    if (process.platform !== "win32" || !app.isPackaged) return;   // bản dev không bao giờ ghi registry
     const r = applyAutostart(electronAutostart(app), !!f.settings().autostart);
-    if (!r.ok) f.log(`tự khởi động: ${r.error}`);
+    if (!r.ok) startupLog(`tự khởi động: ${r.error}`);
   };
   f.onSettings((n, p) => { if (n.autostart !== p.autostart) reassertLogin(); });
-  if (app.isPackaged) reassertLogin();
+  reassertLogin();
 
   // ---- cổng khởi động (muộn nếu chưa nối vào index.ts) -------------------------------------------------------------------
   return startupGate(true).then(async (r) => {
     safe = r.safe;
-    if (r.late && r.safe) await f.host.sync(f.settings().modules).catch((e) => f.log(`dừng module chế độ an toàn lỗi: ${(e as Error).message}`));
+    if (r.late && r.safe) await f.host.sync(f.settings().modules).catch((e) => startupLog(`dừng module chế độ an toàn lỗi: ${(e as Error).message}`));
     if (r.enteredSafe && r.safe) setTimeout(() => { void explainSafeMode(r.safe!); }, 1500).unref();
     else if (r.safe && Notification.isSupported()) {
-      const n = safeNotice(r.safe, vi());
-      setTimeout(() => { try { new Notification({ title: n.title, body: vi() ? `${r.safe!.disabled.length} module đang tạm tắt. Mở Cài đặt › Tính năng để bật lại.` : `${r.safe!.disabled.length} module(s) are temporarily off. Open Settings › Features to turn them back on.` }).show(); } catch { /* không có thông báo thì thôi */ } }, 4000).unref();
+      // Còn ở chế độ an toàn từ lần trước: một thông báo nhẹ; bấm vào để xem giải thích và bật lại tất cả.
+      setTimeout(() => {
+        try {
+          const info = safe;
+          if (!info) return;
+          const n = new Notification({ title: safeNotice(info, vi()).title, body: vi() ? `${info.disabled.length} module đang tạm tắt. Bấm để xem và bật lại.` : `${info.disabled.length} module(s) are temporarily off. Click to review and turn them back on.` });
+          n.on("click", () => { if (safe) void explainSafeMode(safe); });
+          n.show();
+        } catch { /* không có thông báo thì thôi */ }
+      }, 4000).unref();
     }
     const cfg = startupConfig();
     if (cfg.checkHooks) setTimeout(() => { void hookCheck(); }, HOOK_CHECK_DELAY_MS).unref();
@@ -114,14 +122,14 @@ export function register(f: FeatureContext): void | Promise<void> {
     try {
       if (!app.isPackaged && process.env.AGENT_ISLAND_STARTUP_ASK) exit = process.env.AGENT_ISLAND_STARTUP_ASK === "exit-safe"; // chỉ bản dev (thử tự động)
       else exit = (await dialog.showMessageBox({ type: "warning", title: n.title, message: n.message, detail: n.detail, buttons: [n.exitLabel, n.keepLabel], defaultId: 1, cancelId: 1, noLink: true })).response === 0;
-    } catch (e) { f.log(`hộp thoại chế độ an toàn lỗi: ${(e as Error).message}`); }
+    } catch (e) { startupLog(`hộp thoại chế độ an toàn lỗi: ${(e as Error).message}`); }
     if (exit && safe) { const modules = exitSafe(safe, f.settings().modules); persistSafe(undefined); await modulesApply(modules); changed(); }
   }
 
   async function hookCheck(): Promise<void> {
     try {
       await runHookCheck({
-        paths: hookPaths(), declines: createDeclineStore(join(DATA_DIR, "hooks-repair.json"), (m) => f.log(m)), repair: { copyHook }, log: (m) => f.log(m),
+        paths: hookPaths(), declines: createDeclineStore(join(DATA_DIR, "hooks-repair.json"), startupLog), repair: { copyHook }, log: startupLog,
         ask: async (c) => {
           const n = driftNotice(c.drift, tilde(c.file), vi());
           if (!app.isPackaged && process.env.AGENT_ISLAND_STARTUP_ASK && ["update", "later", "never"].includes(process.env.AGENT_ISLAND_STARTUP_ASK)) return process.env.AGENT_ISLAND_STARTUP_ASK as RepairChoice; // chỉ bản dev
@@ -130,6 +138,6 @@ export function register(f: FeatureContext): void | Promise<void> {
         },
       });
       changed();
-    } catch (e) { f.log(`kiểm hook lỗi: ${(e as Error).message}`); }
+    } catch (e) { startupLog(`kiểm hook lỗi: ${(e as Error).message}`); }
   }
 }

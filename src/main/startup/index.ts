@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { DEFAULT_SAFE_POLICY } from "../../core/startup-safe";
 import { SETTLE_MS, isAutostartLaunch } from "../../core/startup-delay";
 import { ctx, mods } from "../app/context";
+import { releaseLog } from "../features/release";
 import { DATA_DIR } from "../paths";
 import startupSettings from "../settings-fragments/startup";
 import { createLifecycle, runGate, settleDown, type GateResult } from "./gate";
@@ -18,13 +19,19 @@ import { createRunStateStore, newRunId } from "./run-state";
 export const RUN_STATE_FILE = join(DATA_DIR, "run-state.json");
 const HEALTHY_MS = DEFAULT_SAFE_POLICY.healthyMs;
 
+/** Ghi nhật ký (đã che bí mật, xoay vòng) và in ra console để thấy khi chạy từ dòng lệnh. */
+export function startupLog(m: string): void {
+  try { releaseLog().write("info", `[startup] ${m}`); } catch { /* log hỏng không làm sập */ }
+  console.log(`[startup] ${m}`);
+}
+
 export const startupConfig = () => startupSettings.validate((ctx.settings.features as Record<string, unknown> | undefined)?.startup, startupSettings.defaults);
 
 let gate: Promise<GateResult> | undefined;
 let last: GateResult | undefined;
 let cancelWait: (() => void) | undefined;
 export const lastGate = (): GateResult | undefined => last;
-export const runStateStore = () => createRunStateStore(RUN_STATE_FILE, (m) => console.warn(`[startup] ${m}`));
+export const runStateStore = () => createRunStateStore(RUN_STATE_FILE, startupLog);
 
 /** Bản dev (chạy từ mã nguồn) giết/chạy lại liên tục là bình thường: không ghi dấu vết trừ khi bật AGENT_ISLAND_STARTUP_GUARD=1 (dùng khi thử). */
 const guardEnabled = () => app.isPackaged || process.env.AGENT_ISLAND_STARTUP_GUARD === "1";
@@ -48,13 +55,13 @@ export function startupGate(late = false): Promise<GateResult> {
       set: (next) => { ctx.settings = { ...ctx.settings, modules: next }; },
     },
     guardEnabled: guardEnabled(), late,
-    log: (m) => console.log(`[startup] ${m}`),
+    log: startupLog,
   }).then((r) => {
     last = r;
     app.removeListener("second-instance", onSecond);
     wireLifecycle(r, store);
     if (isAutostartLaunch(process.argv) && process.platform === "win32") {
-      settleDown({ pid: process.pid, setPriority, low: constants.priority.PRIORITY_BELOW_NORMAL, normal: constants.priority.PRIORITY_NORMAL, ms: SETTLE_MS, setTimer: setTimeout, log: (m) => console.warn(`[startup] ${m}`) });
+      settleDown({ pid: process.pid, setPriority, low: constants.priority.PRIORITY_BELOW_NORMAL, normal: constants.priority.PRIORITY_NORMAL, ms: SETTLE_MS, setTimer: setTimeout, log: startupLog });
     }
     return r;
   });
@@ -63,7 +70,7 @@ export function startupGate(late = false): Promise<GateResult> {
 
 function wireLifecycle(r: GateResult, store: ReturnType<typeof createRunStateStore>) {
   if (!r.guard) return;
-  const life = createLifecycle({ store, runId: r.runId, now: Date.now, healthyMs: HEALTHY_MS, setTimer: setTimeout, clearTimer: (h) => clearTimeout(h as NodeJS.Timeout), log: (m) => console.warn(`[startup] ${m}`) });
+  const life = createLifecycle({ store, runId: r.runId, now: Date.now, healthyMs: HEALTHY_MS, setTimer: setTimeout, clearTimer: (h) => clearTimeout(h as NodeJS.Timeout), log: startupLog });
   life.start();
   app.on("before-quit", life.clean);
   // before-quit KHÔNG phát khi Windows tắt máy/đăng xuất: dùng session-end của cửa sổ. process "exit" phủ app.exit().
