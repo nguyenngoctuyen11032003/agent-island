@@ -6,6 +6,7 @@ import { arbitrate, nextWake } from "../../core/arbiter";
 import type { Activity } from "../../core/activity";
 import { buildRoster, rosterActivities, sessionsAwaitingChildren, type AgentRoster } from "../../core/agent-roster";
 import type { Session, SessionView, Snapshot } from "../../core/types";
+import { slimSessions } from "../../core/session-slim";
 import { defaultNotesDir } from "../modules/notes";
 import { layoutFor, pickDisplay } from "../window";
 import { alive, memoOriginator } from "../integrate";
@@ -32,21 +33,21 @@ export function views(): SessionView[] {
 }
 
 /** Roster agent (đếm theo đơn vị: phiên + subagent) từ phiên đang hiển thị và yêu cầu quyền đang chờ. Dùng chung cho hoạt động, `data.roster` và khay. */
-export function agentRoster(now = Date.now()): AgentRoster {
+export function agentRoster(now = Date.now(), vs: SessionView[] = views()): AgentRoster {
   if (!modOn("agents")) return buildRoster([], [], now);
   const perms = ctx.settings.approveFromIsland ? broker.list() : [];
-  return buildRoster(views().filter((s) => !s.hidden), perms, now);
+  return buildRoster(vs.filter((s) => !s.hidden), perms, now);
 }
 
 /**
  * Module Agent đẩy hoạt động theo bảng ưu tiên: chờ=4 (mỗi phiên), cần bạn=3 (gộp, gồm cả subagent), xong=2, đang chạy=1.
  * `running.count` = số AGENT đang chạy (gồm subagent), không phải số phiên; `data.roster` chứa bảng điểm danh đầy đủ.
  */
-export function agentActivities(): Activity[] {
+export function agentActivities(all: SessionView[] = views(), roster?: AgentRoster): Activity[] {
   if (!modOn("agents")) return [];
   const out: Activity[] = [];
-  const vs = views().filter((s) => !s.hidden);
-  const roster = agentRoster();
+  const vs = all.filter((s) => !s.hidden);
+  roster ??= agentRoster(Date.now(), all);
   // Agent chính đã Stop mà subagent nền còn chạy (hook thật bắn Stop nhiều lần): chưa phải "xong", đừng báo.
   const holding = sessionsAwaitingChildren(roster);
   for (const s of vs) {
@@ -69,14 +70,17 @@ export function snapshot(): Snapshot {
   const { host, assistantMod, ttsMod } = mods;
   const d = pickDisplay(settings);
   const now = Date.now();
-  const activities = [...agentActivities(), ...host.allActivities()];
+  // Một lần dựng danh sách phiên cho cả ảnh chụp (trước đây views() chạy 3 lần mỗi lần đẩy trạng thái).
+  const allViews = modOn("agents") ? views() : [];
+  const roster = modOn("agents") ? agentRoster(now, allViews) : undefined;
+  const activities = [...agentActivities(allViews, roster), ...host.allActivities()];
   // M4: hồ sơ ngữ cảnh. Không có hồ sơ (module tắt hoặc người dùng tắt) → trọng tài chạy đúng như trước.
   const pv = modOn("profile") ? profileView() : undefined;
   const arb = arbitrate({ activities, now, dnd: dnd(), manual: ctx.manualOpen, noticeMs: settings.collapseSec * 1000, dndOwners: host.dndOwners(), ...(pv ? { profile: pv, overrides: arbOverrides() } : {}) });
   if (pv) noteHidden("hidden" in arb ? arb.hidden.filter((h) => h.toInbox).length : 0);
   const profile = pv ? profileSnapshot() : undefined;
   return {
-    sessions: modOn("agents") ? views() : [],
+    sessions: slimSessions(allViews, { pinned: fragmentOf(ctx.settings, agentsFragment).sessions.pinned }),
     permissions: settings.approveFromIsland && modOn("agents") ? broker.list() : [],
     settings: {
       sound: settings.sound, collapseSec: settings.collapseSec, dnd: dnd(), dndUntil: settings.dndUntil, approveFromIsland: settings.approveFromIsland,
@@ -91,7 +95,7 @@ export function snapshot(): Snapshot {
     },
     layout: layoutFor(d, settings),
     desktop: { running: ctx.desktopRunning },
-    arb, ...(profile ? { profile } : {}), usage: modOn("agents") ? usageTracker.list() : [], shelf: shelf.list(), moduleInfo: host.status(), data: { ...host.dataAll(), ...(modOn("agents") ? { roster: agentRoster(now) } : {}) }, now,
+    arb, ...(profile ? { profile } : {}), usage: modOn("agents") ? usageTracker.list() : [], shelf: shelf.list(), moduleInfo: host.status(), data: { ...host.dataAll(), ...(roster ? { roster } : {}) }, now,
   };
 }
 
