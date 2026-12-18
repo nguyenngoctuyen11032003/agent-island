@@ -1016,3 +1016,10 @@ html[data-motion="reduced"] .stage *, html[data-motion="reduced"] .stage *::befo
 .tab-skel i:nth-child(3) { width: 48%; animation-delay: .24s; }
 @keyframes tab-skel-pulse { from { opacity: .35; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .tab-skel i { animation: none; } }
+
+/* Gói I (i-hover): rê vào/nhấn nút phản hồi TỨC THÌ (≤ 1 khung hình). Chỉ lúc rời/nhả mới mờ dần theo transition của từng nút
+   (trước đây đổi nền .15 s khi rê vào nên cảm giác "nhận chậm"). */
+:is(.dock-btn, .ai-tool, .ai-send, .icon-btn, .ctl, .send-btn, .chip-btn, .seg button, .hist-toggle, .pm-btn, .fh-go):is(:hover, :active) { transition-duration: 0s; }
+
+/* Vùng chạm: nút nhỏ có thêm viền đệm vô hình (không đổi bố cục, không chồng sang nút bên cạnh: khoảng cách giữa các nút ≥ 4 px). */
+.ai-tool::after, .ai-send::after { content: ""; position: absolute; inset: -2px; border-radius: inherit; pointer-events: auto; }

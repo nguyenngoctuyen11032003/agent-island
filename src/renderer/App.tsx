@@ -33,7 +33,8 @@ import { ReminderNotice, reminderOf } from "./calendar/ReminderNotice";
 import { api } from "./ipc-ns";
 import { currentHoverDelay, onHoldChange } from "./live-motion";
 import { powerOf } from "../core/power";
-import { insideIsland } from "../core/hit-zone";
+import { insideIsland, isWindowExit } from "../core/hit-zone";
+import { HIT_RETEST_EVENT, useHitRetest } from "./island/useHitRetest";
 import { even, noticeHeightOf, pillWidth, tallMaxOf, wideWidth } from "../core/island-size";
 import { decideToggle, reducePin, type PinEvent, type PinKind } from "../core/pin-policy";
 import { decideCollapse, isHeld, type CollapseTrigger } from "../core/activity-holds";
@@ -165,10 +166,13 @@ export function App() {
       if (hit !== insideRef.current) { insideRef.current = hit; setInside(hit); void window.island.invoke("island:hit", hit && captureRef.current); }
     };
     // Chuột rời cửa sổ thật nhanh (không có mousemove "bên ngoài"): coi như đã ra khỏi island.
-    const leave = (e: MouseEvent) => { if (orbUi.current.active || orbUi.current.hidden) { if (e.relatedTarget === null && orbInsideRef.current && !orbDragState.active) { orbInsideRef.current = false; void window.island.invoke("island:hit", false); } return; } if (e.relatedTarget === null && insideRef.current) { insideRef.current = false; setInside(false); void window.island.invoke("island:hit", false); } };
+    const leave = (e: MouseEvent) => { if (orbUi.current.active || orbUi.current.hidden) { if (isWindowExit(e, window.innerWidth, window.innerHeight) && orbInsideRef.current && !orbDragState.active) { orbInsideRef.current = false; void window.island.invoke("island:hit", false); } return; } if (isWindowExit(e, window.innerWidth, window.innerHeight) && insideRef.current) { insideRef.current = false; setInside(false); void window.island.invoke("island:hit", false); } };
+    // Island đổi chế độ/cỡ dưới con trỏ đứng yên (không có mousemove): xét lại bằng vị trí con trỏ thật do main trả (useHitRetest).
+    const retest = () => { void window.island.invoke("island:cursor", true).then((p) => { const c = p as { x: number; y: number } | null; if (!c) return; const cx = c.x - window.screenX, cy = c.y - window.screenY, inWin = cx >= 0 && cy >= 0 && cx <= window.innerWidth && cy <= window.innerHeight; move({ clientX: inWin ? cx : -1e5, clientY: inWin ? cy : -1e5, screenX: c.x, screenY: c.y } as MouseEvent); }).catch(() => undefined); };
     window.addEventListener("mousemove", move);
+    window.addEventListener(HIT_RETEST_EVENT, retest);
     document.addEventListener("mouseout", leave);
-    return () => { window.removeEventListener("mousemove", move); document.removeEventListener("mouseout", leave); };
+    return () => { window.removeEventListener("mousemove", move); window.removeEventListener(HIT_RETEST_EVENT, retest); document.removeEventListener("mouseout", leave); };
   }, []);
 
   // Di chuột vào 120 ms thì bung (xuyên chuột: phải dừng 400 ms, để lướt qua tới tab trình duyệt không bung);
@@ -468,6 +472,8 @@ export function App() {
     : mode === "notice" ? (perms.length ? { w: SIZE.panelW, h: even(Math.min(permMaxH, Math.max(128, noticeH))), r: 28 } : noticeTerm ? { w: SIZE.panelW, h: even(Math.min(permMaxH, Math.max(noticeH2, noticeH))), r: 28 } : { w: SIZE.noticeW, h: noticeH2, r: noticeH2 / 2 })
     : tall ? { w: wideWidth(SIZE.wideW, winW), h: even(Math.min(tallMax, Math.max(150, contentH))), r: 32 }
     : { w: SIZE.panelW, h: even(Math.min(MAX_H, Math.max(150, contentH))), r: 32 };
+
+  useHitRetest(cmode, size.w, size.h); // đổi chế độ/cỡ dưới con trỏ đứng yên: xét lại vùng hit
 
   // Cỡ bung cuối cùng: khi giữ cây trợ lý dưới đĩa orb, nội dung vẫn dàn ở cỡ này (không bị dàn lại trong ô 60 px).
   const lastBig = useRef(size);
