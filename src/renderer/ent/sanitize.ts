@@ -22,6 +22,10 @@ export function sanitizeAudio(x: unknown): AudioState | null {
   });
   const out: AudioState = { available: r.available, master: { volume: unit(m.volume), muted: m.muted === true, peak: unit(m.peak) }, apps, devices, canSwitchDevice: r.canSwitchDevice === true, at: num(r.at) };
   if (typeof r.reason === "string") out.reason = r.reason;
+  const rc = rec(r.recovering);
+  if (rc.phase === "recovering" || rc.phase === "starting" || rc.phase === "failed") {
+    out.recovering = { phase: rc.phase, attempt: Math.max(0, Math.round(num(rc.attempt))), maxAttempts: Math.max(0, Math.round(num(rc.maxAttempts))), ...(typeof rc.retryInMs === "number" && Number.isFinite(rc.retryInMs) && rc.retryInMs >= 0 ? { retryInMs: rc.retryInMs } : {}) };
+  }
   return out;
 }
 

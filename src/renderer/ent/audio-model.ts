@@ -31,8 +31,17 @@ export function batteryDevices(devices: readonly AudioDevice[]): AudioDevice[] {
   return devices.filter((d) => typeof d.battery === "number").sort((a, b) => Number(b.isDefault) - Number(a.isDefault));
 }
 
-export type UnavailableReason = "not-windows" | "helper-failed" | "off" | "unknown";
-export const unavailableReason = (s: Pick<AudioState, "reason">): UnavailableReason => (s.reason === "not-windows" || s.reason === "helper-failed" || s.reason === "off" ? s.reason : "unknown");
+export type UnavailableReason = "not-windows" | "helper-failed" | "off" | "recovering" | "unknown";
+export const unavailableReason = (s: Pick<AudioState, "reason">): UnavailableReason => (s.reason === "not-windows" || s.reason === "helper-failed" || s.reason === "off" || s.reason === "recovering" ? s.reason : "unknown");
+
+/** Helper đang được chạy lại (có dữ liệu cũ hoặc chưa): trả số lần thử để hiện "đang khôi phục (lần n/N)"; không thì null. Dữ liệu lạ → null. */
+export function recoveringOf(s: Pick<AudioState, "recovering"> | null | undefined): { attempt: number; maxAttempts: number } | null {
+  const r = s?.recovering;
+  if (!r || r.phase !== "recovering") return null;
+  const attempt = Number.isFinite(r.attempt) ? Math.max(1, Math.round(r.attempt)) : 1;
+  const maxAttempts = Number.isFinite(r.maxAttempts) ? Math.max(attempt, Math.round(r.maxAttempts)) : attempt;
+  return { attempt, maxAttempts };
+}
 
 /** Có nên đo mức đỉnh: đủ ba điều kiện (người dùng bật, cửa sổ nhìn thấy, island đang bung). */
 export const meterWanted = (o: { enabled: boolean; visible: boolean; expanded: boolean }) => o.enabled && o.visible && o.expanded;

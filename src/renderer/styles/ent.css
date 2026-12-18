@@ -85,6 +85,8 @@
 /* ---- bộ trộn âm thanh ---- */
 .ent-am { display: flex; flex-direction: column; gap: var(--ai-sp-2); box-sizing: border-box; width: 100%; max-width: 100%; padding: var(--ai-sp-3) var(--ai-sp-4); border-radius: var(--ai-r-lg); color: var(--ai-fg);
   background: var(--card, var(--ai-surface-1)); border: 1px solid var(--ai-line); font-size: calc(var(--ai-fs-body) * var(--ai-text-scale)); line-height: 1.4; }
+.ent-am.recovering .ent-vol, .ent-am.recovering .ent-bats, .ent-am.recovering .ent-dev { opacity: 0.55; }
+.ent-recovering { color: var(--ai-fg-muted); font-weight: var(--ai-fw-medium); }
 .ent-meter { display: inline-flex; align-items: center; color: var(--accent, var(--ai-accent)); }
 .ent-vol { display: grid; grid-template-columns: minmax(70px, 28%) minmax(0, 1fr) 38px 28px; align-items: center; gap: var(--ai-sp-2); min-height: 32px; }
 .ent-vol.master .ent-vol-n { font-weight: var(--ai-fw-semibold); }

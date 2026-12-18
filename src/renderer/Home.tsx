@@ -63,7 +63,7 @@ export function Home({ snap, now, openView, setToast }: { snap: Snapshot; now: n
     const d = new Date(now);
     return (
       <div className="home-empty">
-        <div className="clock">{d.toLocaleTimeString(lang === "vi" ? "vi-VN" : "en-US", { hour: "2-digit", minute: "2-digit" })}</div>
+        <div className="clock">{d.toLocaleTimeString(lang === "vi" ? "vi-VN" : "en-US", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}</div>
         <div className="sub">{d.toLocaleDateString(lang === "vi" ? "vi-VN" : "en-US", { weekday: "long", day: "numeric", month: "long" })}</div>
         <div className="hint">{t("nothingNow")}<small>{t("nothingHint")}</small></div>
       </div>

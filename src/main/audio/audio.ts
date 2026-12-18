@@ -133,7 +133,7 @@ export interface AudioDeps {
 }
 
 /** Trạng thái âm thanh khi helper đang được khôi phục: giữ dữ liệu lần cuối (để giao diện làm mờ thay vì trống) + thông tin thử lại. */
-export type AudioStateRecovering = AudioState & { recovering?: RecoveryInfo };
+export type AudioStateRecovering = AudioState & { recovering?: RecoveryInfo }; // AudioState (core/ent-types) đã có `recovering`; giữ tên cũ cho nơi dùng
 
 export interface AudioService {
   /** Thông tin khôi phục helper (phase "recovering" = đã chết, đang chờ chạy lại với backoff). */
