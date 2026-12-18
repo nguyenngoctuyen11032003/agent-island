@@ -39,5 +39,5 @@ Test: `npm run typecheck` sạch; vitest tests/{codex,agentx,perm-rules,adapters
 2. **ux-set-frame**: `PAGE_ALIAS`/`SECTION_OF_PAGE` không cần đổi. Có thể thêm alias `claude → agents›claude` (kênh chỉ nhận `/^#[a-z]+$/`) nếu nơi nào cần mở thẳng Claude Code.
 3. **ux-set-frame**: `HOOK_IN_AGENTS_TAB` đã `true` → dòng `{!HOOK_IN_AGENTS_TAB && HookClaude(ctx)}` trong Settings.tsx (trang `assistant`) thành mã chết, có thể xoá cùng import `HOOK_IN_AGENTS_TAB`.
 4. **Ngoài vùng — `src/renderer/i18n/permq.ts` (dòng 78, 146)**: "Cài đặt › Agent" vẫn đúng tên trang; chỉ cần nếu muốn trỏ vào mục: "Cài đặt › Agent › Chung".
-5. **`src/renderer/phone/i18n.ts`**: gọi tên công tắc là "Allow / Deny trên island" (thiếu "ngay"); khớp hàng thật nên đổi thành "Allow / Deny ngay trên island" (vi, en "Allow / Deny on the island").
+5. **`src/renderer/phone/i18n.ts`**: gọi tên công tắc là "Allow / Deny trên island" (thiếu "ngay"); khớp hàng thật nên đổi thành "Allow / Deny ngay trên island" (en: "Allow / Deny on the island" thay cho "from the island").
 6. Chạy `npm run visual:update` sau khi gộp cả ba nhánh (thanh bên và trang Agent đổi nhiều).
