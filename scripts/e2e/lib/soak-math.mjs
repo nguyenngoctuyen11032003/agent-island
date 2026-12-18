@@ -133,3 +133,34 @@ export function cpuByType(rows) {
   for (const k of Object.keys(out)) out[k] = span > 0 ? (out[k] / 1e4 / span) * 100 : 0;
   return out;
 }
+
+/** PowerShell phụ thường trú của app (mỗi loại đúng 1 bản) và loại dựng theo yêu cầu rồi tự tắt (xem docs/soak.md). */
+export const RESIDENT_HELPERS = ["media.ps1", "profile-foreground.ps1", "smart-capture-keys.ps1"];
+export const ON_DEMAND_HELPERS = ["focus.ps1"];
+/** Thời gian rảnh tối thiểu để chắc chắn helper theo yêu cầu đã tự tắt (focus.ps1 tắt sau 120 s không ai gọi). */
+export const ON_DEMAND_LINGER_MS = 150_000;
+
+/**
+ * Kiểm tra họ tiến trình con PowerShell qua cả phiên soak.
+ *  - `dup`: script thường trú xuất hiện > 1 bản trong cùng một mẫu (rò/sinh đôi).
+ *  - `unknown`: script lạ (không thuộc thường trú/theo yêu cầu).
+ *  - `lingering`: helper theo yêu cầu còn ở mẫu cuối dù đã rảnh ≥ ON_DEMAND_LINGER_MS (không tự tắt).
+ *  - `onDemandSeen`: helper theo yêu cầu từng xuất hiện (chỉ để báo: tương tác thật/hover làm app dựng helper, không phải rò).
+ * `idleMs` = thời gian rảnh ở cuối (0 nếu không có đoạn rảnh).
+ */
+export function checkHelpers(rows, { idleMs = 0, resident = RESIDENT_HELPERS, onDemand = ON_DEMAND_HELPERS } = {}) {
+  const dup = new Map(), unknown = new Set(), seen = new Set();
+  for (const r of rows) {
+    const c = {};
+    for (const k of r.kids ?? []) {
+      c[k.script] = (c[k.script] ?? 0) + 1;
+      if (onDemand.includes(k.script)) seen.add(k.script);
+      else if (!resident.includes(k.script)) unknown.add(k.script);
+    }
+    for (const s of resident) if ((c[s] ?? 0) > 1) dup.set(s, Math.max(dup.get(s) ?? 0, c[s]));
+  }
+  const last = rows.at(-1)?.kids ?? [];
+  const lingering = idleMs >= ON_DEMAND_LINGER_MS ? onDemand.filter((s) => last.some((k) => k.script === s)) : [];
+  const ok = dup.size === 0 && unknown.size === 0 && lingering.length === 0;
+  return { ok, dup: Object.fromEntries(dup), unknown: [...unknown], lingering, onDemandSeen: [...seen] };
+}

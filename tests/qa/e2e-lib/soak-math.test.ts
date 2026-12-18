@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { forAll, g, envSeed } from "../_pbt";
 // @ts-expect-error script .mjs không có khai báo kiểu
-import { DRIFT_LIMIT_PCT, NOISE_FLOOR, driftOf, durationMs, evaluateDrift, latencyDrift, normalizeSample, slopePerHour, splitHalves, summarizeSample, warmupMs, withCpu } from "../../../scripts/e2e/lib/soak-math.mjs";
+import { DRIFT_LIMIT_PCT, NOISE_FLOOR, checkHelpers, cpuByType, driftOf, durationMs, evaluateDrift, latencyDrift, normalizeSample, slopePerHour, splitHalves, summarizeSample, warmupMs, withCpu } from "../../../scripts/e2e/lib/soak-math.mjs";
 
 const SEED = envSeed() ?? 20261218;
 const MB = 1024 * 1024;
@@ -137,5 +137,60 @@ describe("slopePerHour / latencyDrift", () => {
     expect(latencyDrift(mkLat((i) => (i < 200 ? 10 : 60)), 0, 1000).verdict).toBe("drift");
     expect(latencyDrift(mkLat((i) => 10 + (i % 4)), 0, 1000).verdict).toBe("ok");
     expect(latencyDrift([], 0, 0).enough).toBe(false);
+  });
+});
+
+describe("cpuByType / script PowerShell phụ", () => {
+  it("normalizeSample + summarizeSample giữ tên script và thời điểm sinh của tiến trình PowerShell phụ", () => {
+    const s = summarizeSample(normalizeSample({ t: 10, procs: [proc(1, { type: "main" }), proc(7, { name: "powershell.exe", type: "powershell", script: "media.ps1", born: 1234 })] }));
+    expect(s.kids).toEqual([{ pid: 7, script: "media.ps1", born: 1234 }]);
+    expect(s.typeByPid[7]).toBe("powershell:media.ps1");
+  });
+  it("CPU % theo loại: cộng theo từng PID, tiến trình mới sinh tính từ 0, tiến trình đã thoát không âm", () => {
+    const rows = [
+      { t: 0, cpuByPid: { 1: 0, 2: 0 }, typeByPid: { 1: "main", 2: "renderer" } },
+      // 1 s sau: main dùng 0,5 s CPU; renderer 0,25 s; PID 3 (gpu) mới sinh đã dùng 0,1 s.
+      { t: 1000, cpuByPid: { 1: 5e6, 2: 2.5e6, 3: 1e6 }, typeByPid: { 1: "main", 2: "renderer", 3: "gpu-process" } },
+      // PID 2 thoát (không còn trong mẫu), PID 1 thêm 0,5 s.
+      { t: 2000, cpuByPid: { 1: 1e7, 3: 1e6 }, typeByPid: { 1: "main", 3: "gpu-process" } },
+    ];
+    const c = cpuByType(rows);
+    expect(c.main).toBeCloseTo(50, 5);
+    expect(c.renderer).toBeCloseTo(12.5, 5);
+    expect(c["gpu-process"]).toBeCloseTo(5, 5);
+  });
+  it("ít hơn 2 mẫu ⇒ rỗng", () => {
+    expect(cpuByType([])).toEqual({});
+    expect(cpuByType([{ t: 0, cpuByPid: { 1: 1 }, typeByPid: { 1: "main" } }])).toEqual({});
+  });
+});
+
+describe("checkHelpers: họ PowerShell phụ", () => {
+  const kid = (script: string, pid: number) => ({ pid, script, born: 0 });
+  const RES = ["media.ps1", "profile-foreground.ps1", "smart-capture-keys.ps1"];
+  const base = () => RES.map((s, i) => kid(s, 10 + i));
+  it("đủ 3 helper thường trú, mỗi loại 1 bản ⇒ ổn", () => {
+    expect(checkHelpers([{ kids: base() }, { kids: base() }]).ok).toBe(true);
+  });
+  it("sinh đôi một helper thường trú ⇒ báo lỗi (đây là rò thật)", () => {
+    const r = checkHelpers([{ kids: base() }, { kids: [...base(), kid("media.ps1", 99)] }]);
+    expect(r.ok).toBe(false);
+    expect(r.dup).toEqual({ "media.ps1": 2 });
+  });
+  it("script lạ ⇒ báo lỗi", () => {
+    const r = checkHelpers([{ kids: [...base(), kid("evil.ps1", 5)] }]);
+    expect(r.ok).toBe(false);
+    expect(r.unknown).toEqual(["evil.ps1"]);
+  });
+  it("focus.ps1 xuất hiện giữa chừng nhưng đã tắt ở mẫu cuối sau rảnh đủ lâu ⇒ ổn (chỉ báo đã thấy)", () => {
+    const r = checkHelpers([{ kids: base() }, { kids: [...base(), kid("focus.ps1", 50)] }, { kids: base() }], { idleMs: 200_000 });
+    expect(r.ok).toBe(true);
+    expect(r.onDemandSeen).toEqual(["focus.ps1"]);
+  });
+  it("focus.ps1 còn ở mẫu cuối dù đã rảnh ≥ 150 s ⇒ không tự tắt ⇒ lỗi; chưa rảnh đủ lâu thì chưa kết luận", () => {
+    const rows = [{ kids: base() }, { kids: [...base(), kid("focus.ps1", 50)] }];
+    expect(checkHelpers(rows, { idleMs: 200_000 }).lingering).toEqual(["focus.ps1"]);
+    expect(checkHelpers(rows, { idleMs: 200_000 }).ok).toBe(false);
+    expect(checkHelpers(rows, { idleMs: 60_000 }).ok).toBe(true);
   });
 });

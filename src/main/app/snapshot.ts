@@ -68,6 +68,8 @@ function arbOverrides(): ArbiterOverrides {
 /** Hoạt động của ảnh chụp gần nhất: lịch đánh thức dùng lại thay vì dựng lại cả danh sách phiên lần thứ hai. */
 let lastActivities: { at: number; list: ReturnType<typeof agentActivities> } | undefined;
 
+const takeActivities = () => { const l = lastActivities?.list; lastActivities = undefined; return l; };
+
 export function snapshot(): Snapshot {
   const { settings, glassPreview } = ctx;
   const { host, assistantMod, ttsMod } = mods;
@@ -112,7 +114,7 @@ export function pushState() {
     refreshTray();
     // Đặt lịch tính lại khi có hoạt động sắp hết hạn / hết bung ngắn.
     clearTimeout(ctx.wakeTimer);
-    const acts = lastActivities?.list ?? [...agentActivities(), ...mods.host.allActivities()];
+    const acts = takeActivities() ?? [...agentActivities(), ...mods.host.allActivities()];
     const w = nextWake(acts, Date.now(), ctx.settings.collapseSec * 1000);
     if (w) ctx.wakeTimer = setTimeout(pushState, Math.max(50, w - Date.now() + 30));
   }, 30);
