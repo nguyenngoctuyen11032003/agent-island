@@ -6,7 +6,7 @@ import type { IslandTabDef } from "../tabs-registry";
 export const tabs: IslandTabDef[] = [
   {
     id: "controls",
-    icon: "grid",
+    icon: "sliders",
     label: "controls.title",
     order: 40,
     tall: true,
