@@ -1,0 +1,159 @@
+/**
+ * NGƯỜI GÁC: điểm DUY NHẤT mọi hành động của trợ lý đi qua.
+ *   phiên đang chạy? → kiểm tra đầu vào → rủi ro (theo ô đang focus) → (mức Hỏi: thẻ duyệt, hết giờ = TỪ CHỐI) → giới hạn tần suất →
+ *   người dùng đang chạm máy? / desktop bảo mật? → thực thi → nhật ký.
+ * Hành động chạy TUẦN TỰ (hàng đợi một chỗ). Mọi phụ thuộc (phiên, thực thi, thẻ duyệt, nhật ký, đồng hồ) được truyền vào để kiểm được không cần Electron.
+ */
+import type { CuAction, CuAuditRecord, CuErrorCode, CuImage, CuPromptView, CuResult, FocusInfo, PauseReason, Risk, SessionLevel, StopReason } from "../../core/cu";
+import { classifyAction, describeAction, needsApproval, parseToolCall, previewText, RateLimiter, sanitizeLine, type CuSession, type Lang } from "../../core/cu";
+
+export type ExecOutcome = { text: string; image?: CuImage };
+
+export class ExecError extends Error {
+  constructor(readonly code: CuErrorCode, message: string) { super(message); }
+}
+
+export interface UserState { user: boolean; secure: boolean }
+
+export interface CuExecutor {
+  /** Chạy một hành động ĐÃ được duyệt. Ném ExecError cho lỗi đã biết. */
+  execute(a: CuAction): Promise<ExecOutcome>;
+  /** Ô đang focus + cửa sổ trước nhất (để phân loại rủi ro); null nếu không đọc được. Phải có hạn chót ngắn. */
+  focusInfo(): Promise<FocusInfo | null>;
+  /** Người dùng có vừa chạm chuột/bàn phím không (so với lần giả lập cuối) + desktop bảo mật. */
+  userState(): Promise<UserState>;
+  /** Đặt lại mốc "đầu vào cuối là của chúng ta" (sau khi người dùng bấm duyệt/tiếp tục). */
+  mark(): Promise<void>;
+}
+
+export type Verdict = "allow" | "deny" | "timeout";
+
+export interface GuardDeps {
+  session(): CuSession | null;
+  executor: CuExecutor;
+  limiter: RateLimiter;
+  /** Hiện thẻ duyệt, trả quyết định của người dùng; phải tự từ chối khi hết giờ/phiên dừng. */
+  approve(prompt: Omit<CuPromptView, "id" | "expiresAt">): Promise<Verdict>;
+  audit(rec: CuAuditRecord): void;
+  now(): number;
+  sleep(ms: number): Promise<void>;
+  lang(): Lang;
+  /** Mô tả hành động đang làm (overlay). */
+  current(text: string | null): void;
+  /** Người dùng chạm máy: người điều khiển phiên tạm dừng + hỏi Tiếp tục/Dừng. */
+  userInput(reason: PauseReason): void;
+  /** Dừng cả phiên (desktop bảo mật…). */
+  stop(reason: StopReason): void;
+  /** Sau mỗi hành động được nhận (đếm, chuyển armed → running, thông báo UI). */
+  accepted(): void;
+}
+
+export interface Guard {
+  handle(tool: unknown, args: unknown): Promise<CuResult>;
+}
+
+const fail = (code: CuErrorCode, message: string, extra: { retryAfterMs?: number } = {}): CuResult => ({ ok: false, code, message, ...extra });
+
+const MUTATING = new Set(["move", "click", "drag", "scroll", "type_text", "key", "open_app", "focus_window"]);
+const PAUSE_MSG = "The user touched the mouse or keyboard, so the session is paused until they choose Continue or Stop. Do not retry; tell the user you are waiting for them.";
+const GONE_MSG: Record<string, string> = {
+  "no-session": "No computer-control session is active. The user has to start one in Agent Island. Do not retry.",
+  stopped: "The computer-control session was stopped by the user or by a safety rule. Do not retry; tell the user.",
+  expired: "The computer-control session has expired. Do not retry; tell the user (they can start a new session).",
+  paused: PAUSE_MSG,
+};
+
+export function createGuard(d: GuardDeps): Guard {
+  let tail: Promise<unknown> = Promise.resolve();
+  let seq = 0;
+
+  async function run(tool: unknown, rawArgs: unknown): Promise<CuResult> {
+    const sess = d.session();
+    const base = (): Pick<CuAuditRecord, "ts" | "sid" | "seq"> => ({ ts: d.now(), sid: (sess?.id ?? "-").slice(0, 8), seq: ++seq });
+    const log = (r: Partial<CuAuditRecord> & Pick<CuAuditRecord, "type" | "risk" | "decision" | "ok" | "summary">) => d.audit({ sensitive: false, ...base(), ...r });
+
+    // 1. Phiên
+    if (!sess) return fail("no-session", GONE_MSG["no-session"]!);
+    const gate = sess.canExecute(d.now());
+    if (!gate.ok) {
+      log({ type: "session", risk: "low", decision: "paused", ok: false, summary: `${String(tool).slice(0, 30)}: ${gate.code}`, code: gate.code });
+      return fail(gate.code === "no-session" ? "no-session" : gate.code, GONE_MSG[gate.code]!);
+    }
+
+    // 2. Đầu vào
+    const parsed = parseToolCall(tool, rawArgs);
+    if (!parsed.ok) { log({ type: "session", risk: "low", decision: "invalid", ok: false, summary: `${sanitizeLine(String(tool), 30)}: ${parsed.message}`, code: "invalid" }); return fail("invalid", parsed.message); }
+    const action = parsed.action;
+    const lang = d.lang();
+
+    // 3. Rủi ro (cần biết ô đang focus khi gõ/nhấn phím/nhấp)
+    const needsFocus = action.type === "type_text" || action.type === "key" || action.type === "click" || action.type === "drag";
+    let focus: FocusInfo | null = null;
+    if (needsFocus) { try { focus = await d.executor.focusInfo(); } catch { focus = null; } }
+    if (focus?.secureDesktop) { d.stop("secure-desktop"); return fail("secure-desktop", "A secure desktop (UAC / lock screen) is showing. Computer control cannot and must not operate it; the session was stopped. Tell the user."); }
+    const risk = classifyAction(action, focus);
+    const hide = risk.sensitive;
+    const summary = describeAction(action, { lang, hideText: hide });
+    const textLength = action.type === "type_text" ? Array.from(action.text).length : undefined;
+    const audit = (decision: CuAuditRecord["decision"], ok: boolean, code?: string) => log({ type: action.type, risk: risk.risk, decision, ok, summary, sensitive: hide, ...(textLength !== undefined ? { textLength } : {}), ...(code ? { code } : {}) });
+
+    const decision = needsApproval(risk.risk, sess.level as SessionLevel);
+    if (decision === "block") { audit("blocked", false, risk.reasons[0]); return fail("blocked", `This action is blocked for safety (${risk.reasons[0] ?? "blocked"}) and cannot be approved. Choose another way or ask the user to do it themselves.`); }
+
+    // 4. Hỏi người dùng
+    let how: "auto" | "approved" = "auto";
+    if (decision === "ask") {
+      d.current(summary);
+      const verdict = await d.approve({ kind: "action", risk: risk.risk as Risk, title: summary, reasons: risk.reasons, preview: action.type === "type_text" ? previewText(action.text, hide) : null, textLength: textLength ?? null });
+      if (verdict !== "allow") {
+        audit(verdict === "timeout" ? "approval-timeout" : "denied", false, verdict === "timeout" ? "approval-timeout" : "denied");
+        d.current(null);
+        // Phiên có thể đã dừng/tạm dừng trong lúc chờ.
+        return verdict === "timeout" ? fail("approval-timeout", "The user did not answer in time, so the action was NOT performed (no answer counts as a refusal). Ask the user before trying again.") : fail("denied", "The user denied this action. Do not repeat it; ask the user what to do instead.");
+      }
+      const again = sess.canExecute(d.now());
+      if (!again.ok) { audit("paused", false, again.code); return fail(again.code === "no-session" ? "no-session" : again.code, GONE_MSG[again.code]!); }
+      how = "approved";
+      await d.executor.mark().catch(() => { /* helper chết: userState báo sau */ });
+    }
+
+    // 5. Tần suất
+    const slot = d.limiter.acquire(d.now());
+    if (!slot.ok) { audit("rate-limited", false, "rate-limited"); d.current(null); return fail("rate-limited", `Too many actions per minute. Wait about ${Math.ceil(slot.retryAfterMs / 1000)} s and slow down.`, { retryAfterMs: slot.retryAfterMs }); }
+    const wait = slot.at - d.now();
+    if (wait > 0) await d.sleep(wait);
+
+    // 6. Người dùng chạm máy / desktop bảo mật (chỉ trước hành động có tác dụng lên máy)
+    if (MUTATING.has(action.type)) {
+      let us: UserState;
+      try { us = await d.executor.userState(); } catch { us = { user: false, secure: false }; }
+      if (us.secure) { d.limiter.release(slot.at); d.stop("secure-desktop"); audit("blocked", false, "secure-desktop"); return fail("secure-desktop", "A secure desktop (UAC / lock screen) is showing; the session was stopped. Tell the user."); }
+      if (us.user) { d.limiter.release(slot.at); audit("paused", false, "user-input"); d.userInput("user-input"); d.current(null); return fail("paused", PAUSE_MSG); }
+    }
+
+    // 7. Thực thi
+    d.current(summary);
+    d.accepted();
+    try {
+      const out = await d.executor.execute(action);
+      audit(how, true);
+      return { ok: true, text: out.text, ...(out.image ? { image: out.image } : {}) };
+    } catch (e) {
+      const code: CuErrorCode = e instanceof ExecError ? e.code : "failed";
+      const msg = e instanceof ExecError ? e.message : `The action failed: ${sanitizeLine((e as Error)?.message ?? String(e), 160)}`;
+      audit("error", false, code);
+      if (code === "secure-desktop") d.stop("secure-desktop");
+      return fail(code, msg);
+    } finally {
+      d.current(null);
+    }
+  }
+
+  return {
+    handle(tool, args) {
+      const p = tail.then(() => run(tool, args), () => run(tool, args));
+      tail = p.catch(() => undefined);
+      return p.catch((e) => fail("failed", `Internal error: ${sanitizeLine((e as Error)?.message ?? String(e), 160)}`));
+    },
+  };
+}

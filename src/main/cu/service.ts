@@ -1,0 +1,319 @@
+/**
+ * ĐIỀU PHỐI PHIÊN: gắn lõi (máy trạng thái, nhật ký, giới hạn) với phần cứng/hệ điều hành qua `ServiceDeps` (nên kiểm được bằng đối tượng giả).
+ * Chịu trách nhiệm cho các cam kết an toàn với người dùng:
+ *  - phiên chỉ bắt đầu do NGƯỜI DÙNG gọi start()/xác nhận đề xuất; không bao giờ tự bắt đầu;
+ *  - KHÔNG bắt đầu nếu không đăng ký được phím dừng khẩn cấp toàn cục;
+ *  - hạn giờ; gia hạn chỉ do người dùng; khóa máy/ngủ/desktop bảo mật → dừng;
+ *  - người dùng chạm chuột/bàn phím → TẠM DỪNG + hỏi Tiếp tục/Dừng; thẻ duyệt hết giờ = TỪ CHỐI;
+ *  - dọn sạch mọi thứ khi dừng (helper, máy chủ, phím tắt, bảo vệ chụp màn hình).
+ */
+import { checkStopHotkey, CuSession, DEFAULT_STOP_HOTKEY, RateLimiter, sanitizeLine, sessionDurationMs, type CuAuditRecord, type CuPromptView, type CuSessionView, type CuStartResult, type CuStatusView, type Lang, type SessionLevel, type StopReason } from "../../core/cu";
+import { createGuard, type CuExecutor, type Guard, type Verdict } from "./guard";
+import type { HelperClient } from "./helper";
+import type { CuServer } from "./server";
+
+export interface CuSettingsView { enabled: boolean; level: SessionLevel; maxMinutes: number; hotkey: string; maxActionsPerMin: number }
+
+export interface OverlayPort {
+  /** Cập nhật nội dung/vị trí; view=null → ẩn. */
+  render(status: CuStatusView): void;
+  avoid(x: number, y: number): void;
+  dispose(): void;
+}
+
+export interface ServiceDeps {
+  platform: NodeJS.Platform;
+  settings(): CuSettingsView;
+  lang(): Lang;
+  now(): number;
+  sleep(ms: number): Promise<void>;
+  newId(): string;
+  setTimeout: typeof setTimeout;
+  clearTimeout: typeof clearTimeout;
+  setInterval: typeof setInterval;
+  clearInterval: typeof clearInterval;
+  /** Mở helper (spawn + ready + init); ném khi lỗi. */
+  openHelper(): Promise<HelperClient>;
+  makeExecutor(helper: HelperClient, alive: () => boolean, avoid: (x: number, y: number) => void): CuExecutor;
+  startServer(handle: Guard["handle"]): Promise<CuServer>;
+  registerHotkey(accelerator: string, onPress: () => void): boolean;
+  unregisterHotkey(accelerator: string): void;
+  overlay: OverlayPort;
+  audit(rec: CuAuditRecord): void;
+  /** Khóa máy / ngủ / tắt máy: gọi cb(reason); trả hàm hủy. */
+  onPower(cb: (reason: "lock" | "suspend" | "shutdown") => void): () => void;
+  /** Bật/tắt bảo vệ khỏi ảnh chụp cho mọi cửa sổ của app (trong suốt phiên). */
+  protect(on: boolean): void;
+  emit(status: CuStatusView): void;
+  log(msg: string): void;
+}
+
+export const PROMPT_TIMEOUT_MS = 60_000;
+export const POLL_MS = 150;
+export const STOPPED_LINGER_MS = 3500;
+
+interface Pending { view: CuPromptView; resolve(v: Verdict): void; timer: ReturnType<typeof setTimeout> }
+
+export interface CuService {
+  status(): CuStatusView;
+  start(o?: { level?: unknown; minutes?: unknown }): Promise<CuStartResult>;
+  stop(reason?: StopReason): CuStatusView;
+  extend(minutes: unknown): CuStatusView;
+  /** Người dùng trả lời thẻ đang chờ (id phải khớp). */
+  approve(id: unknown, decision: unknown): Promise<boolean>;
+  /** Trợ lý đề xuất một phiên: hiện thẻ "Cho phép trợ lý điều khiển máy trong N phút?"; true nếu người dùng đồng ý và phiên đã bắt đầu. */
+  propose(minutes?: number): Promise<boolean>;
+  /** Cho tích hợp trợ lý: cổng + token của phiên đang chạy (null nếu không có). */
+  connection(): { port: number; token: string } | null;
+  /** Sau một thao tác thật của người dùng trên giao diện của app: bỏ qua nó khi dò "người dùng chạm máy". */
+  absorbUserInput(): void;
+  dispose(): void;
+}
+
+export function createCuService(d: ServiceDeps): CuService {
+  let session: CuSession | null = null;
+  let helper: HelperClient | null = null;
+  let server: CuServer | null = null;
+  let executor: CuExecutor | null = null;
+  let hotkey: string | null = null;
+  let current: string | null = null;
+  let pending: Pending | null = null;
+  let proposal: Pending | null = null;
+  let starting = false;
+  let lastStop: { reason: StopReason; at: number } | null = null;
+  let expiryTimer: ReturnType<typeof setTimeout> | null = null;
+  let pollTimer: ReturnType<typeof setInterval> | null = null;
+  let hideTimer: ReturnType<typeof setTimeout> | null = null;
+  let beat: ReturnType<typeof setInterval> | null = null;
+  let offPower: (() => void) | null = null;
+  let polling = false;
+  let limiter = new RateLimiter();
+  let finalized: CuSession | null = null;
+
+  const supported = d.platform === "win32";
+  const live = () => !!session?.alive;
+
+  // ------------------------------------------------------------------ nhìn
+  const promptView = (): CuPromptView | null => pending?.view ?? proposal?.view ?? null;
+  function sessionView(): CuSessionView | null {
+    const s = session;
+    if (!s) return null;
+    const now = d.now();
+    return {
+      id: s.id, state: s.state === "off" ? "armed" : s.state, level: s.level, startedAt: s.startedAt, expiresAt: s.expiresAt, remainingMs: s.remainingMs(now),
+      actionCount: s.actionCount, current: s.alive ? current : null, pauseReason: s.pauseReason, stopReason: s.stopReason, prompt: pending?.view ?? null,
+    };
+  }
+  function status(): CuStatusView {
+    const set = d.settings();
+    const blocker = !supported ? "unsupported" : !set.enabled ? "disabled" : null;
+    return {
+      supported, enabled: set.enabled, canStart: blocker === null && !live() && !starting, blocker, session: sessionView(),
+      hotkey: checkStopHotkey(set.hotkey).ok ? set.hotkey : DEFAULT_STOP_HOTKEY, prompt: promptView(), lastStop,
+    };
+  }
+  const push = () => { const s = status(); try { d.overlay.render(s); } catch (e) { d.log(`overlay lỗi: ${(e as Error).message}`); } try { d.emit(s); } catch { /* không có cửa sổ */ } };
+
+  function sessionAudit(summary: string, code?: string, ok = true) {
+    d.audit({ ts: d.now(), sid: (session?.id ?? "-").slice(0, 8), seq: 0, type: "session", risk: "low", decision: "session", ok, summary, sensitive: false, ...(code ? { code } : {}) });
+  }
+
+  // ------------------------------------------------------------------ thẻ
+  function ask(view: Omit<CuPromptView, "id" | "expiresAt">, slot: "pending" | "proposal"): Promise<Verdict> {
+    return new Promise<Verdict>((resolve) => {
+      const id = `p-${d.newId()}`;
+      const full: CuPromptView = { ...view, id, expiresAt: d.now() + PROMPT_TIMEOUT_MS };
+      const entry: Pending = {
+        view: full, resolve,
+        // Hết giờ = TỪ CHỐI, không bao giờ tự duyệt.
+        timer: d.setTimeout(() => settle(slot, entry, "timeout"), PROMPT_TIMEOUT_MS),
+      };
+      if (slot === "pending") { if (pending) settle("pending", pending, "deny"); pending = entry; } else { if (proposal) settle("proposal", proposal, "deny"); proposal = entry; }
+      push();
+    });
+  }
+  function settle(slot: "pending" | "proposal", e: Pending, v: Verdict) {
+    if ((slot === "pending" ? pending : proposal) !== e) return;
+    d.clearTimeout(e.timer);
+    if (slot === "pending") pending = null; else proposal = null;
+    e.resolve(v);
+    push();
+  }
+
+  async function approve(id: unknown, decision: unknown): Promise<boolean> {
+    if (typeof id !== "string" || (decision !== "allow" && decision !== "deny")) return false;
+    const slot: "pending" | "proposal" | null = pending?.view.id === id ? "pending" : proposal?.view.id === id ? "proposal" : null;
+    if (!slot) return false;
+    const e = (slot === "pending" ? pending : proposal)!;
+    // Một thao tác thật của người dùng (nhấp vào thẻ) KHÔNG được coi là "chạm máy trong lúc trợ lý chạy".
+    if (decision === "allow" && slot === "pending") { try { await executor?.mark(); } catch { /* helper chết: poll sẽ báo */ } }
+    settle(slot, e, decision);
+    return true;
+  }
+
+  // ------------------------------------------------------------------ dừng / tạm dừng
+  function finish(s: CuSession, reason: StopReason, why: string) {
+    if (finalized === s) return;
+    finalized = s;
+    lastStop = { reason, at: d.now() };
+    sessionAudit(why, reason);
+    cleanup();
+    // Giữ thẻ "đã dừng" ngắn trên overlay rồi ẩn.
+    if (hideTimer) d.clearTimeout(hideTimer);
+    hideTimer = d.setTimeout(() => { hideTimer = null; if (session === s) session = null; push(); }, STOPPED_LINGER_MS);
+    push();
+  }
+
+  function stop(reason: StopReason = "user"): CuStatusView {
+    const s = session;
+    if (s && s.alive && s.stop(reason)) finish(s, reason, `Kết thúc phiên: ${reason}`);
+    return status();
+  }
+
+  function cleanup() {
+    if (expiryTimer) { d.clearTimeout(expiryTimer); expiryTimer = null; }
+    if (pollTimer) { d.clearInterval(pollTimer); pollTimer = null; }
+    if (beat) { d.clearInterval(beat); beat = null; }
+    if (offPower) { try { offPower(); } catch { /* bỏ qua */ } offPower = null; }
+    if (pending) settle("pending", pending, "deny");
+    if (hotkey) { try { d.unregisterHotkey(hotkey); } catch { /* bỏ qua */ } hotkey = null; }
+    const h = helper, sv = server;
+    helper = null; server = null; executor = null; current = null;
+    try { h?.close(); } catch { /* đã thoát */ }
+    void sv?.close().catch(() => undefined);
+    try { d.protect(false); } catch { /* bỏ qua */ }
+  }
+
+  /** Hết hạn có thể do hàng đợi của người gác phát hiện trước (canExecute → tick): vẫn phải dọn dẹp ở đây. */
+  function checkExpired(): boolean {
+    const s = session;
+    if (!s) return false;
+    s.tick(d.now());
+    if (!s.alive && s.stopReason === "expired") { finish(s, "expired", "Kết thúc phiên: expired"); return true; }
+    return !s.alive;
+  }
+  function armExpiry() {
+    if (expiryTimer) d.clearTimeout(expiryTimer);
+    const s = session; if (!s?.alive) return;
+    // setTimeout tối đa ~24,8 ngày; phiên ≤ 120 phút nên an toàn.
+    expiryTimer = d.setTimeout(() => { if (!checkExpired()) armExpiry(); }, Math.max(1, s.expiresAt - d.now()) + 5);
+  }
+
+  function userInput() {
+    const s = session;
+    if (!s?.alive || s.state === "paused") return;
+    if (!s.pause("user-input", d.now())) return;
+    sessionAudit("Tạm dừng: người dùng chạm chuột/bàn phím", "user-input");
+    if (pending) settle("pending", pending, "deny");
+    push();
+    // Hỏi Tiếp tục / Dừng. Không trả lời / từ chối → dừng phiên.
+    void ask({ kind: "resume", risk: "low", title: d.lang() === "vi" ? "Tiếp tục điều khiển máy?" : "Continue computer control?", reasons: [], preview: null, textLength: null }, "pending").then(async (v) => {
+      if (!session?.alive || session !== s || s.state !== "paused") return;
+      if (v === "allow") { try { await executor?.mark(); } catch { /* bỏ qua */ } s.resume(d.now()); sessionAudit("Tiếp tục phiên"); push(); }
+      else stop("denied-resume");
+    });
+  }
+
+  async function poll() {
+    const s = session, ex = executor;
+    if (polling || !s?.alive || !ex || s.state === "paused" || pending) return;
+    polling = true;
+    try {
+      if (checkExpired()) return;
+      const us = await ex.userState();
+      if (!session?.alive || session !== s) return;
+      if (us.secure) { stop("secure-desktop"); return; }
+      if (s.state === "armed") { await ex.mark(); return; } // chưa có hành động nào: bám theo thao tác của người dùng, không coi là xen vào
+      if (us.user && !pending) userInput();
+    } catch (e) {
+      if (session === s && s.alive) { d.log(`helper lỗi khi dò: ${(e as Error).message}`); stop("helper-died"); }
+    } finally { polling = false; }
+  }
+
+  // ------------------------------------------------------------------ bắt đầu
+  async function start(o: { level?: unknown; minutes?: unknown } = {}): Promise<CuStartResult> {
+    const set = d.settings();
+    const fail = (reason: Extract<CuStartResult, { ok: false }>["reason"], message: string): CuStartResult => ({ ok: false, reason, message });
+    if (!supported) return fail("unsupported", "Computer control is only supported on Windows.");
+    if (!set.enabled) return fail("disabled", "Computer control is turned off in Settings.");
+    if (live() || starting) return fail("already-running", "A session is already running.");
+    const hk = checkStopHotkey(set.hotkey);
+    if (!hk.ok) return fail("hotkey-unavailable", "The emergency-stop shortcut in Settings is not valid.");
+    const level: SessionLevel = o.level === "ask-high" || o.level === "ask-medium" ? o.level : set.level;
+    if (o.level !== undefined && o.level !== "ask-high" && o.level !== "ask-medium") return fail("invalid", "Unknown session level.");
+    starting = true;
+    if (hideTimer) { d.clearTimeout(hideTimer); hideTimer = null; }
+    session = null; finalized = null;
+    let registered = false;
+    const rollback = () => {
+      starting = false;
+      if (registered) { try { d.unregisterHotkey(hk.accelerator); } catch { /* bỏ qua */ } }
+      try { helper?.close(); } catch { /* bỏ qua */ }
+      void server?.close().catch(() => undefined);
+      helper = null; server = null; executor = null; hotkey = null; session = null;
+      try { d.protect(false); } catch { /* bỏ qua */ }
+    };
+    try {
+      // Phím dừng khẩn cấp là điều kiện CẦN: không đăng ký được thì không cho bắt đầu.
+      registered = d.registerHotkey(hk.accelerator, () => { if (live()) stop("hotkey"); });
+      if (!registered) { starting = false; return fail("hotkey-unavailable", `The emergency-stop shortcut ${hk.accelerator} is already used by another program. Choose a different one in Settings.`); }
+      hotkey = hk.accelerator;
+      try { helper = await d.openHelper(); } catch (e) { rollback(); d.log(`helper không mở được: ${(e as Error).message}`); return fail("helper-failed", "Could not start the input helper (PowerShell)."); }
+      const desk = await helper.call("desktop", [], 4000).catch(() => null);
+      if (!desk || desk.secure === true) { rollback(); return fail(desk ? "secure-desktop" : "helper-failed", desk ? "A secure screen (lock screen or permission prompt) is showing." : "The input helper did not respond."); }
+      limiter = new RateLimiter({ maxPerMin: Math.max(1, Math.min(120, set.maxActionsPerMin)), minGapMs: 80 });
+      const h = helper;
+      const sess = new CuSession({ id: d.newId(), level, now: d.now(), durationMs: sessionDurationMs(o.minutes, set.maxMinutes) });
+      session = sess;
+      executor = d.makeExecutor(h, () => !!session?.alive, (x, y) => d.overlay.avoid(x, y));
+      const guard = createGuard({
+        session: () => session, executor, limiter,
+        approve: (p) => ask(p, "pending"),
+        audit: (r) => d.audit(r), now: d.now, sleep: d.sleep, lang: d.lang,
+        current: (t) => { current = t ? sanitizeLine(t, 160) : null; push(); },
+        userInput: () => userInput(),
+        stop: (r) => { stop(r); },
+        accepted: () => { session?.noteAction(d.now()); },
+      });
+      server = await d.startServer((tool, args) => guard.handle(tool, args));
+      h.onExit(() => { if (session === sess && sess.alive) stop("helper-died"); });
+      offPower = d.onPower((why) => { if (live()) stop(why === "lock" ? "lock" : why === "suspend" ? "suspend" : "shutdown"); });
+      d.protect(true);
+      await h.call("mark", [], 3000).catch(() => undefined);
+      armExpiry();
+      pollTimer = d.setInterval(() => { void poll(); }, POLL_MS);
+      beat = d.setInterval(() => { if (live()) push(); }, 5000);
+      starting = false;
+      sessionAudit(`Bắt đầu phiên (${level}, ${Math.round((sess.expiresAt - sess.startedAt) / 60_000)} phút)`);
+      push();
+      return { ok: true, status: status() };
+    } catch (e) {
+      d.log(`bắt đầu phiên lỗi: ${(e as Error).message}`);
+      rollback();
+      return fail("helper-failed", "Could not start the computer-control session.");
+    }
+  }
+
+  return {
+    status,
+    start,
+    stop: (r = "user") => stop(r),
+    extend(minutes) {
+      const m = typeof minutes === "number" && Number.isFinite(minutes) ? Math.min(120, Math.max(1, Math.round(minutes))) : 0;
+      if (m > 0 && session?.alive && session.extend(m * 60_000, d.now()) !== null) { armExpiry(); sessionAudit(`Gia hạn thêm ${m} phút`); push(); }
+      return status();
+    },
+    approve,
+    async propose(minutes = 30) {
+      if (!supported || !d.settings().enabled || live() || starting || proposal) return false;
+      const m = Math.min(120, Math.max(1, Math.round(minutes)));
+      const v = await ask({ kind: "propose", risk: "low", title: d.lang() === "vi" ? `Cho phép trợ lý điều khiển máy trong ${m} phút?` : `Let the assistant control this computer for ${m} minutes?`, reasons: [], preview: null, textLength: null, minutes: m }, "proposal");
+      if (v !== "allow") return false;
+      const r = await start({ minutes: m });
+      return r.ok;
+    },
+    connection: () => (live() && server ? { port: server.port, token: server.token } : null),
+    absorbUserInput() { void executor?.mark().catch(() => undefined); },
+    dispose() { if (live()) stop("shutdown"); if (proposal) settle("proposal", proposal, "deny"); if (hideTimer) d.clearTimeout(hideTimer); try { d.overlay.dispose(); } catch { /* bỏ qua */ } },
+  };
+}
