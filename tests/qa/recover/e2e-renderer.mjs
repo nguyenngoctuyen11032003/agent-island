@@ -25,10 +25,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const now = () => performance.now();
 
 const freePort = () => new Promise((res, rej) => { const s = net.createServer(); s.listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => res(p)); }); s.on("error", rej); });
-const getJson = (url, timeout = 1500) => new Promise((res, rej) => { const q = http.get(url, { timeout }, (r) => { let b = ""; r.on("data", (c) => (b += c)); r.on("end", () => { try { res(JSON.parse(b)); } catch (e) { rej(e); } }); }); q.on("error", rej); q.on("timeout", () => q.destroy(new Error("timeout"))); });
+const getJson = (url, timeout = 400) => new Promise((res, rej) => { const q = http.get(url, { timeout }, (r) => { let b = ""; r.on("data", (c) => (b += c)); r.on("end", () => { try { res(JSON.parse(b)); } catch (e) { rej(e); } }); }); q.on("error", rej); q.on("timeout", () => q.destroy(new Error("timeout"))); });
 
 /** Phiên CDP tới một đích (có hạn thời gian cho từng lệnh: renderer treo thì lệnh không bao giờ trả lời). */
-async function openWs(url, timeout = 1500) {
+async function openWs(url, timeout = 800) {
   const w = new WebSocket(url);
   await new Promise((r, j) => { const t = setTimeout(() => j(new Error("ws timeout")), timeout); w.onopen = () => { clearTimeout(t); r(); }; w.onerror = () => { clearTimeout(t); j(new Error("ws lỗi")); }; });
   let i = 0; const p = new Map();
@@ -108,9 +108,9 @@ async function waitRecovered(t0, app, limitMs) {
     try {
       const tg = await app.island();
       if (tg) {
-        const s = await openWs(tg.webSocketDebuggerUrl, 400);
+        const s = await openWs(tg.webSocketDebuggerUrl, 250);
         try {
-          const r = await s.e("return { rs: document.readyState, m: window.__qaMarker ?? null, root: document.getElementById('root')?.childElementCount ?? 0, api: !!window.island }", 400);
+          const r = await s.e("return { rs: document.readyState, m: window.__qaMarker ?? null, root: document.getElementById('root')?.childElementCount ?? 0, api: !!window.island }", 250);
           if (r.rs === "complete" && r.m === null && r.root > 0 && r.api) { s.close(); return { ms: now() - t0, polls: attempts }; }
         } finally { s.close(); }
       }
@@ -153,10 +153,21 @@ async function oneRound(scenario) {
 
     let t0, p3;
     if (scenario === "crash") {
+      out.t0Wall = Date.now();
       t0 = now();
       void page.c("Page.crash").catch(() => {});
+      // Lần chạy đầu sau build đôi khi lệnh không có hiệu lực (log không có "dừng"): ghi nhận và thử lại một lần, không giấu.
+      const goneCount = () => readLog(app).filter((l) => /renderer "island" dừng/.test(l)).length;
+      const t1 = now();
+      while (goneCount() === 0 && now() - t1 < 3000) await sleep(50);
+      if (goneCount() === 0) {
+        out.crashRetried = true;
+        const tgR = await app.island(); const pr = await openWs(tgR.webSocketDebuggerUrl); await pr.c("Runtime.enable");
+        out.t0Wall = Date.now(); t0 = now(); void pr.c("Page.crash").catch(() => {});
+      }
     } else if (scenario === "kill") {
       if (!pids.length) throw new Error("không lấy được PID renderer");
+      out.t0Wall = Date.now();
       t0 = now();
       for (const pid of pids) process.kill(pid); // chỉ renderer do app này sinh ra
     } else if (scenario === "storm") {
@@ -208,6 +219,9 @@ async function oneRound(scenario) {
       out.ok = !!rec;
     }
     out.log = readLog(app).filter((l) => /renderer|dừng|crash|treo|phản hồi/i.test(l)).map((l) => l.slice(0, 200));
+    const gone = out.log.find((l) => /renderer "island" dừng/.test(l)), rec2 = out.log.map((l) => /đã tạo lại sau (\d+) ms/.exec(l)).find(Boolean);
+    if (gone && out.t0Wall) out.goneEventAfterMs = Date.parse(gone.split(" ")[0]) - out.t0Wall;     // từ lệnh kill tới khi main nhận sự kiện
+    if (rec2) out.recreatedInAppMs = Number(rec2[1]);                                                  // main: render-process-gone → did-finish-load
     page.close();
   } catch (e) {
     out.error = String(e?.message ?? e);
@@ -232,7 +246,8 @@ const summary = {};
 for (const sc of ["crash", "kill"]) {
   const ms = results.filter((r) => r.scenario === sc && r.recoveredMs != null).map((r) => r.recoveredMs).sort((a, b) => a - b);
   const all = results.filter((r) => r.scenario === sc);
-  if (all.length) summary[sc] = { rounds: all.length, recovered: ms.length, min: ms[0] ?? null, median: ms[Math.floor(ms.length / 2)] ?? null, max: ms[ms.length - 1] ?? null, permsKept: all.filter((r) => r.permsAfter === 3).length, hookAnswered: all.filter((r) => r.hookAnswered).length };
+  const inApp = all.map((r) => r.recreatedInAppMs).filter((x) => x != null).sort((a, b) => a - b);
+  if (all.length) summary[sc] = { inApp: inApp.length ? { min: inApp[0], median: inApp[Math.floor(inApp.length / 2)], max: inApp[inApp.length - 1] } : null, retried: all.filter((r) => r.crashRetried).length, rounds: all.length, recovered: ms.length, min: ms[0] ?? null, median: ms[Math.floor(ms.length / 2)] ?? null, max: ms[ms.length - 1] ?? null, permsKept: all.filter((r) => r.permsAfter === 3).length, hookAnswered: all.filter((r) => r.hookAnswered).length };
 }
 console.log("TÓM TẮT " + JSON.stringify(summary));
 if (OUT) writeFileSync(OUT, JSON.stringify({ at: new Date().toISOString(), summary, results }, null, 2));
