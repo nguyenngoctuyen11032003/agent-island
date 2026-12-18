@@ -134,9 +134,9 @@ Ràng buộc: **không chèn DLL, không hook DirectX/bộ nhớ game** (Prompt 
 | ID | Cổng | KQ | Ngày | Phiên bản | Người thử | Bằng chứng hoặc lý do | Bài thử |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | AU-1 | `npm run typecheck` | ✅ | 2026-12-18 | 0.1.0 | AI | Chạy thật ở nhánh `feat/qa-ci`: thoát 0 (khoảng 31 giây), cả `tsconfig.main.json` lẫn `tsconfig.renderer.json`. | không cần |
-| AU-2 | `npm run test:win` (vùng `tests/qa/ci` + `tests/supply`) | ✅ | 2026-12-18 | 0.1.0 | AI | Chạy thật: xem `NOTES/qa-ci.md` (số test, hạt giống). Toàn bộ bộ test không chạy ở nhánh này theo luật M11; người tích hợp chạy toàn bộ. | không cần |
+| AU-2 | `npm run test:win` (vùng `tests/qa/ci` + `tests/supply`) | ✅ | 2026-12-18 | 0.1.0 | AI | Chạy thật: `tests/qa` + `tests/supply`: 195 đạt/1 bỏ qua, trong đó 113 test của `tests/qa/ci` (hạt giống 1503); xem `NOTES/qa-ci.md`. Toàn bộ bộ test không chạy ở nhánh này theo luật M11; người tích hợp chạy toàn bộ. | không cần |
 | AU-3 | `npm run gate:core` (mỗi `src/core/*.ts` có test nhập nó) | ✅ | 2026-12-18 | 0.1.0 | AI | 151 module: 139 có test, 1 chỉ kiểu, 11 chưa test (đã chốt trong `scripts/core-test-baseline.json`, chỉ được giảm). **Không phải độ phủ dòng ≥ 90%** của Prompt 15.5: xem mục lệch Prompt bên dưới. | không cần |
-| AU-4 | `npm run scan:secrets` | ✅ | 2026-12-18 | 0.1.0 | AI | 2009 tệp được git theo dõi; 0 phát hiện chưa được cho phép; 74 giá trị giả có chủ đích được cho phép kèm lý do (`NOTES/qa-ci.md`). Không quét lịch sử git. | không cần |
+| AU-4 | `npm run scan:secrets` | ✅ | 2026-12-18 | 0.1.0 | AI | hơn 2000 tệp được git theo dõi (2025 lúc ghi); 0 phát hiện chưa được cho phép; 74 giá trị giả có chủ đích được cho phép kèm lý do (`NOTES/qa-ci.md`). Không quét lịch sử git. | không cần |
 | AU-5 | CI trên runner GitHub | ⚠️ | chưa thử | 0.1.0 | chưa có | Workflow đã sửa và kiểm bằng test văn bản + chạy từng script cục bộ; **chưa chạy trên runner thật** cho tới khi PR được mở. | không cần |
 | AU-6 | `npm run e2e` / `npm run perf:check` / soak trong CI | ⚠️ | chưa thử | 0.1.0 | chưa có | Cố ý chưa nối vào CI (lý do ở cuối `ci.yml` và `NOTES/qa-ci.md`): chưa chạy thử trên runner; so sánh baseline trên runner dùng chung dễ đỏ/xanh ngẫu nhiên. Soak 72 giờ: ⚠️ cần người dùng chạy (`docs/soak.md` của nhánh `qa-e2e`). | không cần |
 
