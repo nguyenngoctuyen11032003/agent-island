@@ -3,7 +3,6 @@
   "files": {
     "src/renderer/ThemePicker.tsx": 2,
     "src/renderer/ent/EntSettingsView.tsx": 8,
-    "src/renderer/island.css": 122,
     "src/renderer/settings-tabs/agents.tsx": 2,
     "src/renderer/settings-tabs/assistant.tsx": 2,
     "src/renderer/settings-tabs/calendar.tsx": 2,

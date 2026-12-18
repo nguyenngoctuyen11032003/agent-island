@@ -6,8 +6,8 @@
       "width": 508,
       "height": 296,
       "dpr": 1,
-      "hash": "a1c5941ab9733978595bfda99fa9e1f765376d891279ba3641ab228e7cd7b65c",
-      "bytes": 46472,
+      "hash": "94c57f347ec8b3825b7868f65d734a54d885b6589c37af4a41c66da705dfa6b7",
+      "bytes": 45333,
       "store": "git"
     },
     "en/expanded-home@2x": {
@@ -15,44 +15,44 @@
       "width": 1016,
       "height": 592,
       "dpr": 2,
-      "hash": "893404889f53a1c803da099ee1cd05784c88f780a74b61235fc85d77bdc8cf26",
-      "bytes": 122480,
+      "hash": "facd1ddf57d592c9f6c7b00a052fd29225d10c00a304bb4af8cb40a9eac54074",
+      "bytes": 117395,
       "store": "git"
     },
     "en/notice-perm@1x": {
       "label": "Thông báo xin quyền (Bash)",
       "width": 508,
-      "height": 208,
+      "height": 232,
       "dpr": 1,
-      "hash": "6e2ff7aaa205ec9f20bb557e26ea3def5c8f3b673911593cff8e09002ca444ab",
-      "bytes": 35419,
+      "hash": "80612d4402da828761945d569733964ed63058b4dd0acbe33cc7b0d0b8468b4f",
+      "bytes": 37333,
       "store": "git"
     },
     "en/notice-perm@2x": {
       "label": "Thông báo xin quyền (Bash)",
       "width": 1016,
-      "height": 416,
+      "height": 464,
       "dpr": 2,
-      "hash": "1842621e75d494ad74cdc1288e21d57d9e22e22c535f3332190b46a76929bb07",
-      "bytes": 96731,
+      "hash": "2d846fdbb0f498660903ec9c2f44ae3caa73563561d974170d6beac992e1fde2",
+      "bytes": 101194,
       "store": "git"
     },
     "en/pill-busy@1x": {
       "label": "Viên thuốc, hai phiên (một đang chạy)",
-      "width": 226,
+      "width": 202,
       "height": 88,
       "dpr": 1,
-      "hash": "aca1f72ae336335a8b2a93aff172fd4bbff37d603482ed70e93975e0a90ee049",
-      "bytes": 9086,
+      "hash": "7b52d2cda8792b891f08b0c6092a4cb57dafce3dc3ecddceb455abe981c569a1",
+      "bytes": 8174,
       "store": "git"
     },
     "en/pill-busy@2x": {
       "label": "Viên thuốc, hai phiên (một đang chạy)",
-      "width": 452,
+      "width": 404,
       "height": 176,
       "dpr": 2,
-      "hash": "5dccdddd35d3a9dbc94e797bb8b62c20b06a59a6c3be39360d021975799bd1e2",
-      "bytes": 23694,
+      "hash": "0621e9520a9ba3df238a81934ce0a8b791f1976c28259234dbcc5ff76fca2fac",
+      "bytes": 20585,
       "store": "git"
     },
     "en/pill-idle@1x": {
@@ -60,8 +60,8 @@
       "width": 168,
       "height": 88,
       "dpr": 1,
-      "hash": "2fa753b5ab1273e23316e6c6b96a723eb942fd63b415dd59ec0f85dcbf0f2edd",
-      "bytes": 6210,
+      "hash": "0520da74489e5ccd1fe73b32d5918cbc1f9977ca1245a1741287a2470c97fadb",
+      "bytes": 5869,
       "store": "git"
     },
     "en/pill-idle@2x": {
@@ -69,8 +69,8 @@
       "width": 336,
       "height": 176,
       "dpr": 2,
-      "hash": "bbcd95124c5cf77bbe91a884e2356c43c461e54edd6ae3266a6c62278bdec11b",
-      "bytes": 16880,
+      "hash": "f3911cf25062d7202e8cfd37250bb3fe5e41312acb7d4a14a994ef286a7146cd",
+      "bytes": 15594,
       "store": "git"
     },
     "en/settings-01@1x": {
@@ -474,8 +474,8 @@
       "width": 508,
       "height": 520,
       "dpr": 1,
-      "hash": "a4268b3237f3cfda8217ecfcd46d7378c09468576ad14236ef9e30dc18993146",
-      "bytes": 89415,
+      "hash": "8eb7aeeaad4aeacb20cadebc9c8c808c3acd7d7b035cafff541aeafae7af7315",
+      "bytes": 83321,
       "store": "git"
     },
     "en/tab-01@2x": {
@@ -483,8 +483,8 @@
       "width": 1016,
       "height": 1040,
       "dpr": 2,
-      "hash": "17e1854274e66d350c150d36d8c4c4332813eb543897b3823523cb889ba8d11c",
-      "bytes": 242105,
+      "hash": "e3903e31f25cfb117ffcc15ac0553abc13c115b355495ce12de3466fd1754c87",
+      "bytes": 219952,
       "store": "local"
     },
     "en/tab-02@1x": {
@@ -492,8 +492,8 @@
       "width": 508,
       "height": 520,
       "dpr": 1,
-      "hash": "81897f1b0dec2c51fc93aeb04d1f9966ac7d89bdf6cc6a5484d316e26cd74bf3",
-      "bytes": 84803,
+      "hash": "fe5ae07386871e7f0b9bbf9db695ef4c1fae85bc9777573652b7124b07012c0f",
+      "bytes": 78660,
       "store": "git"
     },
     "en/tab-02@2x": {
@@ -501,8 +501,8 @@
       "width": 1016,
       "height": 1040,
       "dpr": 2,
-      "hash": "4278f6b6b134c2d3980567d4869de0773f5be8da35c271c81d714e4bfda67f91",
-      "bytes": 232812,
+      "hash": "fba9e3e97cca9886cf61206e5855d7532d623bad04b4cb026c60239b397e854b",
+      "bytes": 208771,
       "store": "local"
     },
     "en/tab-03@1x": {
@@ -510,8 +510,8 @@
       "width": 508,
       "height": 520,
       "dpr": 1,
-      "hash": "4d449a84ae2ec83fd766b4b5381324de138843bb67dc460e2bf1d3ce09b29f5d",
-      "bytes": 64085,
+      "hash": "0df9d935ce9ea0360c83825861ee997de500ab9fb16c50ce8965b6ef4cee864f",
+      "bytes": 58969,
       "store": "git"
     },
     "en/tab-03@2x": {
@@ -519,8 +519,8 @@
       "width": 1016,
       "height": 1040,
       "dpr": 2,
-      "hash": "e2c0a1da2e0d2ea802994fadbb56a0ec65350041fdc589dd7479d80ce06c083a",
-      "bytes": 171593,
+      "hash": "8276a1e77f4cd5070472b9226fe361372c24521d65743c39046d485105bfe3c3",
+      "bytes": 153251,
       "store": "local"
     },
     "en/tab-04@1x": {
@@ -528,8 +528,8 @@
       "width": 508,
       "height": 478,
       "dpr": 1,
-      "hash": "b9a653e669c7a8d100eb33d765e788d97433d097d39e117d9b7d228ad13cfdbb",
-      "bytes": 57092,
+      "hash": "8271311948541d45de4c92492e9f3d76220177961ef78a8cf7db228ce5d653ff",
+      "bytes": 52979,
       "store": "git"
     },
     "en/tab-04@2x": {
@@ -537,8 +537,8 @@
       "width": 1016,
       "height": 956,
       "dpr": 2,
-      "hash": "1cf3b3f6b61bc2e5a8dfece2c6d0f8af3945bb65044f00c28d34246d32d2aa6d",
-      "bytes": 144976,
+      "hash": "824d235e258c68b1271e7e31f2651fe57ffb4eee2dd507629d5692dfc5c355bd",
+      "bytes": 132211,
       "store": "local"
     },
     "en/tab-05@1x": {
@@ -546,8 +546,8 @@
       "width": 648,
       "height": 674,
       "dpr": 1,
-      "hash": "b8176616832bbea10614197b1e5b6860cc108b60f9a59e87b64e8ab55186bb0c",
-      "bytes": 81349,
+      "hash": "aa5cdc36ad3a1640b1ecc3a9dd858da6711867ad11f2590615e066c09202998b",
+      "bytes": 74462,
       "store": "git"
     },
     "en/tab-05@2x": {
@@ -555,8 +555,8 @@
       "width": 1296,
       "height": 1348,
       "dpr": 2,
-      "hash": "53647564b96c9a6335bfc6c4cc7ad08fcda9bb7a4f58da04fe367e401f0d1124",
-      "bytes": 232655,
+      "hash": "516b0be36e73b2bec6c86aeb189bcaaa9a2436103122592464c69bff4cfcdb90",
+      "bytes": 204492,
       "store": "local"
     },
     "vi/expanded-home@1x": {
@@ -564,8 +564,8 @@
       "width": 508,
       "height": 296,
       "dpr": 1,
-      "hash": "eda5f18660c1a89b4384fbcfbb42640aec7631c70c623cda90bf56971c5a3a6f",
-      "bytes": 46750,
+      "hash": "46b17e6e40585f85920c13b322522fca61a769d8d502f1f784e2f8dab0ab4880",
+      "bytes": 45567,
       "store": "git"
     },
     "vi/expanded-home@2x": {
@@ -573,44 +573,44 @@
       "width": 1016,
       "height": 592,
       "dpr": 2,
-      "hash": "26dc6964ff865eebd7258b08f90f02a9ad0425fc42022ad2c00f264f52909684",
-      "bytes": 123090,
+      "hash": "c9aeb36102ce327282c5b70d2b6d6f1f482eded39ac7aa1987d59c205cef4f03",
+      "bytes": 117946,
       "store": "git"
     },
     "vi/notice-perm@1x": {
       "label": "Thông báo xin quyền (Bash)",
       "width": 508,
-      "height": 208,
+      "height": 232,
       "dpr": 1,
-      "hash": "70c778741380b5bff42843ac130b3d6277a2d3d2d411276d7cc26a645d1514c7",
-      "bytes": 36004,
+      "hash": "717fdbd5ebb0449fd546d36c051b6cdc093e1d1fc3e0af52d0658fb5dffcc90a",
+      "bytes": 38295,
       "store": "git"
     },
     "vi/notice-perm@2x": {
       "label": "Thông báo xin quyền (Bash)",
       "width": 1016,
-      "height": 416,
+      "height": 464,
       "dpr": 2,
-      "hash": "1da88df32ec928a14a11b2c951a0a2d31a4cdc187a7ad0289687ba6bda8e4b29",
-      "bytes": 97396,
+      "hash": "c680115a3501cb5d32b9b627a1e92b96b145d6b536f5583388a814a220215744",
+      "bytes": 102740,
       "store": "git"
     },
     "vi/pill-busy@1x": {
       "label": "Viên thuốc, hai phiên (một đang chạy)",
-      "width": 226,
+      "width": 202,
       "height": 88,
       "dpr": 1,
-      "hash": "aca1f72ae336335a8b2a93aff172fd4bbff37d603482ed70e93975e0a90ee049",
-      "bytes": 9086,
+      "hash": "7b52d2cda8792b891f08b0c6092a4cb57dafce3dc3ecddceb455abe981c569a1",
+      "bytes": 8174,
       "store": "git"
     },
     "vi/pill-busy@2x": {
       "label": "Viên thuốc, hai phiên (một đang chạy)",
-      "width": 452,
+      "width": 404,
       "height": 176,
       "dpr": 2,
-      "hash": "5dccdddd35d3a9dbc94e797bb8b62c20b06a59a6c3be39360d021975799bd1e2",
-      "bytes": 23694,
+      "hash": "0621e9520a9ba3df238a81934ce0a8b791f1976c28259234dbcc5ff76fca2fac",
+      "bytes": 20585,
       "store": "git"
     },
     "vi/pill-idle@1x": {
@@ -618,8 +618,8 @@
       "width": 168,
       "height": 88,
       "dpr": 1,
-      "hash": "2fa753b5ab1273e23316e6c6b96a723eb942fd63b415dd59ec0f85dcbf0f2edd",
-      "bytes": 6210,
+      "hash": "0520da74489e5ccd1fe73b32d5918cbc1f9977ca1245a1741287a2470c97fadb",
+      "bytes": 5869,
       "store": "git"
     },
     "vi/pill-idle@2x": {
@@ -627,8 +627,8 @@
       "width": 336,
       "height": 176,
       "dpr": 2,
-      "hash": "bbcd95124c5cf77bbe91a884e2356c43c461e54edd6ae3266a6c62278bdec11b",
-      "bytes": 16880,
+      "hash": "f3911cf25062d7202e8cfd37250bb3fe5e41312acb7d4a14a994ef286a7146cd",
+      "bytes": 15594,
       "store": "git"
     },
     "vi/settings-01@1x": {
@@ -1032,8 +1032,8 @@
       "width": 508,
       "height": 520,
       "dpr": 1,
-      "hash": "7548ac46bc6849e64b424e5929d63ac30ad7bb1cc0bf9b19458e79884e4a1694",
-      "bytes": 90984,
+      "hash": "5b112529fd2919936fea1d821c306614429004242666ea5da673aea7fc0e8a77",
+      "bytes": 84903,
       "store": "git"
     },
     "vi/tab-01@2x": {
@@ -1041,8 +1041,8 @@
       "width": 1016,
       "height": 1040,
       "dpr": 2,
-      "hash": "f62a95378df78eedb70aee026f0d714a9d47a8cc843462946df4cc84abc9ef5c",
-      "bytes": 245812,
+      "hash": "33b023f3c7132865d5a6772cdac06aaa9feb8623b480bca6b98df016b3c28a14",
+      "bytes": 223984,
       "store": "local"
     },
     "vi/tab-02@1x": {
@@ -1050,8 +1050,8 @@
       "width": 508,
       "height": 520,
       "dpr": 1,
-      "hash": "be3d747beb83f9021ca406fde53cf983cb9b25942f705ded4910127196389935",
-      "bytes": 90740,
+      "hash": "0ee3740f863bb3ce30e47a717c3e4b1346a39eb56ca02da9f57e9f44bb2f59d6",
+      "bytes": 85227,
       "store": "git"
     },
     "vi/tab-02@2x": {
@@ -1059,8 +1059,8 @@
       "width": 1016,
       "height": 1040,
       "dpr": 2,
-      "hash": "c7d8c3241e0e6585bd7a5247ebadd438001bb24799e400400856fbf792b5d256",
-      "bytes": 247399,
+      "hash": "509f338bad428802acc239650ffbd8ac21cdddb13f10650efb59a97f559bf8b4",
+      "bytes": 225673,
       "store": "local"
     },
     "vi/tab-03@1x": {
@@ -1068,8 +1068,8 @@
       "width": 508,
       "height": 520,
       "dpr": 1,
-      "hash": "ce39f59e3c54f93e6c11e2e269b705a0122b5f51d6b5e8dbb0fa14a0454b374e",
-      "bytes": 66818,
+      "hash": "e05506730836e876b00f0f110b077e270f7b9bf43dc2e94fa4b16f2bdc3bdf32",
+      "bytes": 61969,
       "store": "git"
     },
     "vi/tab-03@2x": {
@@ -1077,8 +1077,8 @@
       "width": 1016,
       "height": 1040,
       "dpr": 2,
-      "hash": "47461371fd5f05f79ab1380317e3519b78605431d29ad49cffb07139005a4085",
-      "bytes": 177521,
+      "hash": "53b8e2cdebf6f8dea32610ea053c00847a6ec375cb8245d8f3dbb71d05ada541",
+      "bytes": 158828,
       "store": "local"
     },
     "vi/tab-04@1x": {
@@ -1086,8 +1086,8 @@
       "width": 508,
       "height": 478,
       "dpr": 1,
-      "hash": "2c75cd6c69b13c01a2fb24baf1b6d8d1cf11cb0f4d2bd8bd6fe2a65fb2099465",
-      "bytes": 57098,
+      "hash": "359b8c0cb59946d1f3d619529e081e02ced284b4245995cf3d1e3424725329ec",
+      "bytes": 53075,
       "store": "git"
     },
     "vi/tab-04@2x": {
@@ -1095,8 +1095,8 @@
       "width": 1016,
       "height": 956,
       "dpr": 2,
-      "hash": "14f15977aebaf7b1bd9f7a14281edccfc600a6af1c5beca4c48052a522e2083a",
-      "bytes": 144393,
+      "hash": "313a32870f8ed67139d5d111202b8f4695a473e578bd6e6b874c0a1732de5113",
+      "bytes": 131700,
       "store": "local"
     },
     "vi/tab-05@1x": {
@@ -1104,8 +1104,8 @@
       "width": 648,
       "height": 674,
       "dpr": 1,
-      "hash": "23cab383295b05dee5d87d98c89fcdf3a409afd9cfa435f132882eee7d8704cb",
-      "bytes": 81264,
+      "hash": "3bdb39d7da8f36dc107289ae67dc04676d16240e1a46f549cf0ab39538f952c7",
+      "bytes": 74843,
       "store": "git"
     },
     "vi/tab-05@2x": {
@@ -1113,8 +1113,8 @@
       "width": 1296,
       "height": 1348,
       "dpr": 2,
-      "hash": "6bf7331e2d1aa7e63c4db30a5aa9ec9ea31d01abd69bfd02a856c1288685bddc",
-      "bytes": 231832,
+      "hash": "12e44d3a44bd0b6a1dcc6d95d51ea25b6e607a221e2f71221e91b218b0514b23",
+      "bytes": 204052,
       "store": "local"
     }
   },

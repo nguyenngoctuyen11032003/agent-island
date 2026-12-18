@@ -1,19 +1,8 @@
 {
   "_note": "Ký tự đặc biệt (mũi tên, kỹ thuật, hình học, dingbats) còn dùng trong src/renderer, mỗi file mỗi ký tự. Chỉ được GIẢM; emoji thật phải bằng 0 (không có đường cơ sở).",
   "files": {
-    "src/renderer/FeatureBoundary.tsx": {
-      "⚠": 1
-    },
     "src/renderer/HotkeyInput.tsx": {
       "⌘": 1
-    },
-    "src/renderer/Launcher.tsx": {
-      "↑": 1,
-      "↓": 1,
-      "↵": 3
-    },
-    "src/renderer/MediaTab.tsx": {
-      "♪": 1
     },
     "src/renderer/ToolsTab.tsx": {
       "↻": 1
@@ -34,9 +23,6 @@
     "src/renderer/i18n/models.ts": {
       "↑": 2,
       "↓": 2
-    },
-    "src/renderer/media-extras/LyricsPanel.tsx": {
-      "♪": 1
     },
     "src/renderer/styles/calendar-m3.css": {
       "⌄": 1
