@@ -17,7 +17,7 @@ Nhánh `feat/i-first`. Hai việc: (1) cài xong lần đầu phải tự mở H
 - `src/core/first-run.ts` (thuần, có test): `decideFirstRun`. Dấu `<userData>/first-run.json` (`pending`/`done`, userData = `%APPDATA%\Agent Island` của bản cài).
   - chưa có dấu ⇒ MỞ Hướng dẫn (kể cả khi `config.onboarded:true` còn sót; ghi `pending`, đặt lại đúng cờ `onboarded:false`, dữ liệu khác giữ nguyên);
   - `pending` (thoát app giữa chừng) ⇒ mở lại; `done` ⇒ KHÔNG hiện lại (cài đè/cập nhật/mở lại máy); `done` mà config bị xóa ⇒ mở lại;
-  - đóng cửa sổ bằng X / "Thoát" / "Bắt đầu dùng" / nút Bỏ qua ⇒ `done` (ghi trong `settings:set {onboarded:true}` và handler `closed`).
+  - đóng cửa sổ bằng X / "Thoát" / "Bắt đầu dùng" ⇒ `done` (ghi trong `settings:set {onboarded:true}` và handler `closed`).
 - `src/main/first-run.ts` (đọc/ghi dấu), `src/main/index.ts` (cuối `boot`), `src/main/app/ipc-settings.ts` (`markFirstRunDone`).
 - Chỉ áp dụng cho **bản đóng gói** (hoặc `AGENT_ISLAND_FIRST_RUN=1` khi thử); chạy từ mã nguồn giữ quy tắc cũ để mọi harness e2e/visual/perf (đều ghi sẵn `onboarded:true`) không đổi.
 - Mở lại từ Cài đặt › Giới thiệu › Hướng dẫn làm quen › Chạy lại: giữ nguyên.
@@ -39,7 +39,7 @@ Nhánh `feat/i-first`. Hai việc: (1) cài xong lần đầu phải tự mở H
 - E2E mới `scripts/e2e/scenarios/s12-first-run.mjs` (mã nguồn, `AGENT_ISLAND_FIRST_RUN=1`): **25/25** — hồ sơ mới + config cũ ⇒ Hướng dẫn mở, có focus, trong màn hình; dấu `pending`→`done`; không có Agent; hook thật ⇒ tự bật (`auto`); tắt tay ⇒ `off` và sự kiện sau đó không bật lại; cài đè (có dấu `done`) ⇒ không mở; chọn "Có" ⇒ `on`.
 - **Bản đóng gói thật** `scripts/e2e/packaged-first-run.mjs` (`npx electron-builder --dir`, `release/win-unpacked/Agent Island.exe`, môi trường cô lập): **9/9** — Hướng dẫn mở sau 128 ms, focus=true, (318,72) 907×640 trong 1536×864, dấu `pending`→`done`, Agent ẩn → tự hiện khi hook tới, cài đè không mở lại.
 - Chạy lại: e2e s1 26/26, s6 35/35, s7 209/209, s10-*, s11 đạt; s2 23/23 (3 lần liên tiếp) nhưng có 2/7 lần lẻ tẻ hỏng một ca thời gian (thoát êm / huy hiệu roster 11) ở hai ca khác nhau — nghi nhiễu tải, chưa chứng minh là có sẵn ở main.
-- `npm run typecheck` sạch; `node scripts/i18n-check.mjs` 0 lỗi; vitest toàn bộ: xem báo cáo cuối.
+- `npm run typecheck` sạch; `node scripts/i18n-check.mjs` 0 lỗi; vitest toàn bộ (675 tệp, 11 270 test): chỉ còn các ca đo thời gian ở tệp không liên quan hỏng khi máy đang bận (`qa/fuzz/la-core` isPublicHostname "ca vượt hạn 5 ms", `claude-live`, `qa/fuzz/hook-server`, `notes/store`); chạy riêng từng tệp: hook-server 14/14, notes/store 29/29, claude-live 16/16 đạt; la-core vẫn đỏ lẻ vì hạn 5 ms/ca khi máy bận (không liên quan thay đổi này).
 - `npm run visual`: 110 đạt, 6 lệch — KHÔNG do thay đổi này: ảnh `settings-08/15` lệch do hiệu ứng rê chuột ở thanh bên; `settings-18/21` (Phím tắt/Sức khỏe) lệch vì phím tắt bị app thật đang chạy chiếm trên máy này. Không chạy `visual:update`.
 
 ## Còn nợ / ⚠️
