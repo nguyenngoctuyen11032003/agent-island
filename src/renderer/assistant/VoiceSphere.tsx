@@ -27,7 +27,7 @@ export function VoiceSphere({ mode, level = 0, className = "" }: { mode: OrbMode
     const stage = cv.closest(".stage") as HTMLElement | null;
     const dyn = new OrbDynamics();
     let pal: OrbPalette = FALLBACK_PALETTE;
-    let raf = 0, last = 0, t0 = performance.now(), frames = 0, visible = true, dead = false;
+    let raf = 0, last = 0, due = 0, t0 = performance.now(), frames = 0, visible = true, dead = false;
     const bands: Bands = { level: 0, low: 0, mid: 0, high: 0 };
     const spare = new Float32Array(ORB_BARS);
     const rm = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -77,7 +77,8 @@ export function VoiceSphere({ mode, level = 0, className = "" }: { mode: OrbMode
       raf = requestAnimationFrame(loop);
       const m = modeRef.current;
       const gap = tier > 0 || eco() || m === "idle" || m === "thinking" || m === "error" ? 1000 / 31 : 1000 / 61;
-      if (now - last < gap) return;
+      if (now < due - 3) return;
+      due = now > due + gap ? now + gap : due + gap;
       govern(now);
       frame(now);
     };
