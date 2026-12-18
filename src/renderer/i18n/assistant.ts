@@ -13,7 +13,7 @@ export default defineNs({
     ph: "Hỏi trợ lý…", listeningPh: "Đang nghe…", send: "Gửi", stop: "Dừng", stopping: "Đang hủy…",
     dictate: "Nói để nhập chữ (Ctrl+Shift+M)", live: "Nói chuyện trực tiếp với AI",
     copy: "Sao chép", copied: "Đã chép", regenerate: "Tạo lại", edit: "Sửa", editing: "Đang sửa tin cuối: gửi để chạy lại", cancel: "Hủy",
-    toBottom: "Xuống cuối", thinkingNow: "Đang suy nghĩ…", thoughts: "Quá trình suy nghĩ", stopped: "Đã dừng", answeredBy: "Trả lời bởi {m}",
+    toBottom: "Xuống cuối", showOlder: "Hiện {n} tin cũ hơn", thinkingNow: "Đang suy nghĩ…", thoughts: "Quá trình suy nghĩ", stopped: "Đã dừng", answeredBy: "Trả lời bởi {m}",
     tokens: "{n} token", cost: "≈ ${c}", waitingFirst: "Đang chờ câu trả lời",
     // thẻ hành động
     proposed: "Đề xuất", confirm: "Xác nhận", skip: "Bỏ qua", pending: "Chờ bạn xác nhận", done: "Đã thực hiện", dismissed: "Đã bỏ qua", failed: "Không thực hiện được", retry: "Thử lại",
@@ -74,7 +74,7 @@ export default defineNs({
     ph: "Ask the assistant…", listeningPh: "Listening…", send: "Send", stop: "Stop", stopping: "Stopping…",
     dictate: "Dictate (Ctrl+Shift+M)", live: "Talk live with AI",
     copy: "Copy", copied: "Copied", regenerate: "Regenerate", edit: "Edit", editing: "Editing your last message: send to run it again", cancel: "Cancel",
-    toBottom: "Jump to latest", thinkingNow: "Thinking…", thoughts: "Thought process", stopped: "Stopped", answeredBy: "Answered by {m}",
+    toBottom: "Jump to latest", showOlder: "Show {n} older messages", thinkingNow: "Thinking…", thoughts: "Thought process", stopped: "Stopped", answeredBy: "Answered by {m}",
     tokens: "{n} tokens", cost: "≈ ${c}", waitingFirst: "Waiting for the reply",
     proposed: "Proposed", confirm: "Confirm", skip: "Skip", pending: "Waiting for you", done: "Done", dismissed: "Skipped", failed: "Could not run", retry: "Retry",
     listening: "Listening…", transcribing: "Transcribing…", thinking: "Thinking…", speaking: "Speaking… just talk to interrupt", speakingTap: "Speaking… tap to interrupt", waiting: "Tap to talk",

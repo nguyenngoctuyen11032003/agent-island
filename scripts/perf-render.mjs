@@ -113,7 +113,7 @@ async function main() {
     }
     await c.eval(`document.querySelector('.dock [data-dock-id="${ids[0]}"]')?.click()`); await sleep(500);
     // (d) tab Trợ lý với cuộc trò chuyện dài: mở, nghỉ, cuộn, stream thử; (e) cuộn dock bằng bánh xe.
-    await c.eval(`document.querySelector('.dock [data-dock-id="assistant"]')?.click()`); await sleep(1200);
+    await c.eval(`(() => { const b = document.querySelector('.dock [data-dock-id="assistant"]'); if (b && !b.classList.contains("on")) b.click(); })()`); await sleep(1200);
     await c.eval("document.querySelector('.ai-ib[aria-expanded]')?.click()"); await sleep(600);
     out.longChat = {};
     await P("tro-ly-mo-cuoc-dai", 0, async () => {
