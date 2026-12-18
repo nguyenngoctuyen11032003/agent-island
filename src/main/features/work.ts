@@ -29,7 +29,7 @@ import { AgentService, type ServiceDeps } from "../providers/agent/service";
 export function register(f: FeatureContext): void {
   const set = () => fragmentOf(f.settings(), workFragment);
   const probeOf = (s: { installed: boolean; loggedIn: boolean | "unknown" }): ProviderProbe => ({ installed: s.installed, loggedIn: s.loggedIn });
-  const fakeCli = process.env.AGENT_ISLAND_WORK_FAKE_CLI; // chỉ để thử/e2e: chạy node <tệp> thay cho `claude`
+  const fakeCli = app.isPackaged ? undefined : process.env.AGENT_ISLAND_WORK_FAKE_CLI; // chỉ để thử/e2e (KHÔNG có trong bản đóng gói): chạy node <tệp> thay cho `claude`
 
   const ledger = new PidLedger({ file: join(DATA_DIR, "work-pids.json"), now: Date.now, imageOf: realImageOf, killPid: realKillPid });
   void ledger.reap().then((n) => { if (n) f.log(`[work] đã dọn ${n} tiến trình mồ côi từ lần chạy trước`); }).catch(() => undefined);
