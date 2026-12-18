@@ -9,13 +9,16 @@ import { writeScript } from "../modules/ps";
  *
  * Vì sao có "ack": ảnh chụp Print Screen được lấy ngay khi phím tới hệ thống. Hook chạy TRƯỚC khi phím tới ứng dụng/shell,
  * nên hook in dòng rồi CHỜ (tối đa AckMs) cho tới khi main bật setContentProtection và trả "a\n"; chỉ sau đó mới cho phím đi tiếp.
- * Không có ack thì quá hạn AckMs vẫn cho đi (không bao giờ kẹt phím). Chỉ các phím chụp bị trễ, tối đa AckMs.
+ * Có ack thì chờ thêm SettleMs (12 ms) cho DWM áp bảo vệ; không có ack thì quá hạn AckMs vẫn cho đi (không bao giờ kẹt phím).
+ * Chỉ các phím chụp bị trễ: thường ~14 ms, tối đa AckMs + SettleMs.
  * Độ bền: gỡ rồi cài lại hook mỗi 5 phút; tự thoát khi stdin đóng; chết ngoài ý muốn → chạy lại lùi dần, dồn dập → dừng.
  */
 export const DEFAULT_ACK_MS = 60;
+/** Chờ thêm sau ack để DWM áp bảo vệ trước khi phím được thả đi (đo thật, xem NOTES/ux-smart-core.md). */
+export const DEFAULT_SETTLE_MS = 12;
 
 export const KEYS_SCRIPT = String.raw`
-param([int]$AckMs = 60, [int]$TestVk = 0)
+param([int]$AckMs = 60, [int]$TestVk = 0, [int]$SettleMs = 12)
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
 Add-Type -TypeDefinition @'
 using System;
@@ -34,14 +37,15 @@ public static class AiCapKeys {
   [DllImport("kernel32.dll")] static extern IntPtr GetModuleHandle(string name);
   static HookProc proc;
   static IntPtr hook = IntPtr.Zero;
-  static int ackMs = 60, testVk = 0;
+  static int ackMs = 60, testVk = 0, settleMs = 12;
   static uint lastVk = 0;
   static readonly AutoResetEvent ack = new AutoResetEvent(false);
   static bool Down(int vk) { return (GetAsyncKeyState(vk) & 0x8000) != 0; }
   static void Emit(string kind, uint time) {
     ack.Reset();
     try { Console.Out.Write(kind + " " + time + "\n"); Console.Out.Flush(); } catch { Environment.Exit(0); }
-    ack.WaitOne(ackMs);
+    // Có ack: chờ thêm settleMs cho DWM áp bảo vệ lên khung hình kế tiếp (đo: island vắng khỏi ảnh sau ~5–8 ms kể từ lúc bảo vệ được đặt).
+    if (ack.WaitOne(ackMs) && settleMs > 0) Thread.Sleep(settleMs);
   }
   static IntPtr OnKey(int code, IntPtr w, IntPtr l) {
     if (code >= 0) {
@@ -66,8 +70,8 @@ public static class AiCapKeys {
     hook = SetWindowsHookEx(13, proc, GetModuleHandle(null), 0);
     return hook != IntPtr.Zero;
   }
-  public static void Run(int ackMillis, int vk) {
-    ackMs = Math.Max(0, Math.Min(250, ackMillis)); testVk = vk;
+  public static void Run(int ackMillis, int vk, int settle) {
+    ackMs = Math.Max(0, Math.Min(250, ackMillis)); testVk = vk; settleMs = Math.Max(0, Math.Min(100, settle));
     var watch = new Thread(() => {
       try { string line; while ((line = Console.In.ReadLine()) != null) { if (line.Trim() == "a") ack.Set(); } } catch {}
       Environment.Exit(0);
@@ -84,7 +88,7 @@ public static class AiCapKeys {
   }
 }
 '@
-[AiCapKeys]::Run($AckMs, $TestVk)
+[AiCapKeys]::Run($AckMs, $TestVk, $SettleMs)
 `;
 
 /** Phần của ChildProcess mà watcher dùng (để test bằng đối tượng giả). */
@@ -109,6 +113,7 @@ export interface CaptureKeysOptions {
   setTimer?: (fn: () => void, ms: number) => unknown;
   clearTimer?: (h: unknown) => void;
   ackMs?: number;
+  settleMs?: number;
   /** Chỉ dùng cho kiểm thử/đo: mã phím ảo phụ cũng được coi là "prtsc" (vd 0x87 = F24, không ứng dụng nào dùng). */
   testVk?: number;
 }
@@ -122,7 +127,7 @@ export function createCaptureKeys(o: CaptureKeysOptions): CaptureKeys {
   const setTimer = o.setTimer ?? ((fn: () => void, ms: number) => setTimeout(fn, ms));
   const clearTimer = o.clearTimer ?? ((h: unknown) => clearTimeout(h as NodeJS.Timeout));
   const ackMs = Math.max(0, Math.min(250, Math.trunc(o.ackMs ?? DEFAULT_ACK_MS)));
-  const spawnProc = o.spawn ?? (() => nodeSpawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", writeScript("smart-capture-keys.ps1", KEYS_SCRIPT), "-AckMs", String(ackMs), "-TestVk", String(Math.trunc(o.testVk ?? 0))], { windowsHide: true, stdio: ["pipe", "pipe", "pipe"] }) as unknown as KeysProcess);
+  const spawnProc = o.spawn ?? (() => nodeSpawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", writeScript("smart-capture-keys.ps1", KEYS_SCRIPT), "-AckMs", String(ackMs), "-TestVk", String(Math.trunc(o.testVk ?? 0)), "-SettleMs", String(Math.max(0, Math.min(100, Math.trunc(o.settleMs ?? DEFAULT_SETTLE_MS))))], { windowsHide: true, stdio: ["pipe", "pipe", "pipe"] }) as unknown as KeysProcess);
   let proc: KeysProcess | null = null;
   let wanted = false;
   let restartTimer: unknown = null;

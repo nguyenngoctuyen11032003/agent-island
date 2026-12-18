@@ -101,6 +101,7 @@ describe("KEYS_SCRIPT (nội dung tiến trình nghe phím)", () => {
     expect(KEYS_SCRIPT).toContain("0x2C"); // Print Screen
     expect(KEYS_SCRIPT).toMatch(/ack\.WaitOne\(ackMs\)/);
     expect(KEYS_SCRIPT).toMatch(/Math\.Min\(250, ackMillis\)/); // ack tối đa 250 ms: không bao giờ kẹt phím lâu
+    expect(KEYS_SCRIPT).toMatch(/Math\.Min\(100, settle\)/); // chờ thêm sau ack có trần
     expect(KEYS_SCRIPT).toMatch(/Console\.In\.ReadLine/);
     // mọi Console.Out.Write chỉ in "kind time" hoặc R/E
     const writes = [...KEYS_SCRIPT.matchAll(/Console\.Out\.Write(?:Line)?\(([^;]*)\);/g)].map((m) => m[1]!);

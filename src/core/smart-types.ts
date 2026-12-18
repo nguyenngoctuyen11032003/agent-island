@@ -33,7 +33,17 @@ export const SMART_CHANNELS = {
   expand: "smart:expand",
   /** renderer → main: ghi đè theo ứng dụng */
   setOverride: "smart:set-override",
+  /** renderer → main: báo các thứ chỉ renderer biết (ghim, trạng thái trợ lý, mức khẩn). Xem SmartReport. */
+  input: "smart:input",
+  /** renderer → main: trạng thái chi tiết cho trang Cài đặt. */
+  status: "smart:status",
 } as const;
+
+/**
+ * Renderer báo cho main qua smart:input mỗi khi MỘT trong các giá trị đổi (chỉ gửi trường đổi; main chỉ phát lại smart:state khi kết quả đổi).
+ * `level` (mức âm mic/giọng, đổi liên tục) KHÔNG đi qua main: Orb tự đọc tại renderer; trường `level` trong SmartState do main luôn để 0.
+ */
+export interface SmartReport { pinned?: boolean; assistant?: SmartAssistantState; attention?: 0 | 1 | 2 | 3 | 4 }
 
 export const DEFAULT_SMART_STATE: SmartState = {
   mode: "normal",
