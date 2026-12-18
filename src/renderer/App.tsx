@@ -15,7 +15,7 @@ import { IslandRecDot } from "./notes";
 import { KeyHints, useFocusMode, useIslandGestures } from "./input";
 import { Expanded, type View } from "./Expanded";
 import { findTab } from "./tabs-registry";
-import { AgentNotice, GenericNotice } from "./Notice";
+import { ackActivity, AgentNotice, GenericNotice } from "./Notice";
 import { permDefaults } from "./permq/defaults";
 import { Pill } from "./Pill";
 import { InboxBadge } from "./InboxTab";
@@ -117,6 +117,8 @@ export function App() {
   const [focusSignal, setFocusSignal] = useState(0);
   const [contentH, setContentH] = useState(120);
   const [noticeH, setNoticeH] = useState(128);
+  // Thông báo agent có hàng "Mở terminal" (đang hỏi ở terminal / cần làm tiếp) nhưng không có thẻ quyền: cũng phải cao theo nội dung, không ép về 46 px.
+  const [noticeTerm, setNoticeTerm] = useState(false);
   const [pillNat, setPillNat] = useState(0);
   // Kích thước cửa sổ: lắng nghe resize (đổi màn hình/DPI) thay vì đọc innerWidth một lần lúc render (A1-08).
   const [{ winW, winH }, setWinSize] = useState(() => ({ winW: window.innerWidth, winH: window.innerHeight }));
@@ -326,6 +328,7 @@ export function App() {
   const openFromClick = () => { if (openOnHover) pin("click-open"); else setHoverOpen(true); };
   // Bấm hoạt động trên island thu gọn (viên thuốc / thông báo): mở đúng trang của nó.
   const openActivity = (a?: Activity) => {
+    ackActivity(a); // nhấp = đã đọc (hộp thư + huy hiệu)
     const n = notifOf(a);
     if (n) {
       // Thông báo Windows: mở app đã gửi; không mở được (không có app / không phải Windows) thì mở trang Thông báo.
@@ -354,12 +357,12 @@ export function App() {
     if (mode !== "notice") return;
     const n = contentRef.current?.querySelector<HTMLElement>(".notice");
     if (!n) return;
-    const measure = () => { const kids = Array.from(n.children) as HTMLElement[]; setNoticeH(noticeHeightOf(kids.map((k) => k.offsetHeight))); };
+    const measure = () => { const kids = Array.from(n.children) as HTMLElement[]; setNoticeH(noticeHeightOf(kids.map((k) => k.offsetHeight))); setNoticeTerm(!!n.querySelector(".pq-term")); };
     const ro = new ResizeObserver(measure);
     for (const k of Array.from(n.children)) ro.observe(k);
     measure();
     return () => ro.disconnect();
-  }, [mode, snap?.permissions.length]);
+  }, [mode, snap?.permissions.length, arb?.primary?.key]);
 
   // Viên thuốc co giãn theo nội dung (như Dynamic Island): đo bề rộng tự nhiên của từng phần, không để khoảng trống thừa.
   useLayoutEffect(() => {
@@ -394,7 +397,7 @@ export function App() {
   const ts = readTextScale();
   const pillH = pillHeightFor(ts, SIZE.pillH), noticeH2 = noticeHeightFor(ts, SIZE.noticeH), permMaxH = permMaxHeightFor(ts, winH, SIZE.permMaxH);
   const size = orb.view.disc ? { w: ORB_BODY, h: ORB_BODY, r: ORB_BODY / 2 } : bubbleSize ? { w: bubbleSize.w, h: bubbleSize.h, r: bubbleSize.r } : mode === "pill" ? { w: pillW, h: pillH, r: SIZE.pillH / 2 }
-    : mode === "notice" ? (perms.length ? { w: SIZE.panelW, h: even(Math.min(permMaxH, Math.max(128, noticeH))), r: 28 } : { w: SIZE.noticeW, h: noticeH2, r: noticeH2 / 2 })
+    : mode === "notice" ? (perms.length ? { w: SIZE.panelW, h: even(Math.min(permMaxH, Math.max(128, noticeH))), r: 28 } : noticeTerm ? { w: SIZE.panelW, h: even(Math.min(permMaxH, Math.max(noticeH2, noticeH))), r: 28 } : { w: SIZE.noticeW, h: noticeH2, r: noticeH2 / 2 })
     : tall ? { w: wideWidth(SIZE.wideW, winW), h: even(Math.min(tallMax, Math.max(150, contentH))), r: 32 }
     : { w: SIZE.panelW, h: even(Math.min(MAX_H, Math.max(150, contentH))), r: 32 };
 

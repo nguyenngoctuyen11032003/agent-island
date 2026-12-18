@@ -318,6 +318,20 @@ export function notifCode(id: string): string | undefined {
   return run?.center.get(id)?.code;
 }
 
+/**
+ * Người dùng đã NHẤP vào thông báo trên island = đã đọc: mục tương ứng trong hộp thư đánh dấu đã đọc và popup đóng.
+ * Khác `notifDismiss`: không gỡ toast khỏi trung tâm thông báo Windows, không xóa khỏi danh sách island.
+ */
+export function notifAck(id: string): boolean {
+  const r = run;
+  const e = r?.center.get(id);
+  if (!r || !e) return false;
+  if (e.winId !== undefined) { try { notifTap.gone?.([e.winId]); } catch { /* hộp thư lỗi không được làm hỏng island */ } }
+  r.ctx.remove("latest");
+  r.publish();
+  return true;
+}
+
 /** Mở app đã gửi thông báo (Windows không cho bấm nút / trả lời thay). spawn mảng tham số, không qua shell. */
 export function notifOpen(id: string): boolean {
   const e = run?.center.get(id);

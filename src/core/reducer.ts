@@ -52,6 +52,7 @@ export function reduce(prev: Session | undefined, e: AgentEvent): Session {
         s.doneAt = undefined;
         clearWait(s);
         s.failure = undefined;
+        s.followUp = undefined;
         s.currentAction = undefined;
         if (e.message) s.taskTitle = e.message;
       }
@@ -70,6 +71,7 @@ export function reduce(prev: Session | undefined, e: AgentEvent): Session {
         } else if (s.state !== "waiting") s.state = "running";
         s.currentAction = label;
         s.doneAt = undefined;
+        if (!e.agentId) s.followUp = undefined; // agent chính đã làm tiếp: câu hỏi cũ hết hiệu lực
         if (!s.turnStartedAt) s.turnStartedAt = e.ts;
       }
       const sub = e.agentId ? touchSub(s, e) : undefined;
@@ -139,6 +141,7 @@ export function reduce(prev: Session | undefined, e: AgentEvent): Session {
         s.currentAction = undefined;
         clearWait(s);
         if (e.ok === false) s.failure = { at: e.ts, ...(e.message ? { message: e.message } : {}) };
+        s.followUp = e.followUp && e.ok !== false ? { at: e.ts, kind: e.followUp.kind, excerpt: e.followUp.excerpt } : undefined;
         // Hook Stop có thể xong trong khi subagent nền vẫn chạy: chỉ đóng mục của agent chính, giữ mục của subagent còn mở.
         closeOpenItems(s, e.ts, true);
         if (e.backgroundTasks) reconcileSubagents(s, e);
@@ -151,6 +154,7 @@ export function reduce(prev: Session | undefined, e: AgentEvent): Session {
       if (!timelineOnly && s.state !== "ended") {
         s.state = "idle";
         s.currentAction = undefined;
+        s.followUp = undefined;
         clearWait(s);
         closeOpenItems(s, e.ts, true);
       }
@@ -209,6 +213,7 @@ export function reduce(prev: Session | undefined, e: AgentEvent): Session {
       s.state = "ended";
       s.endedAt = e.ts;
       s.currentAction = undefined;
+      s.followUp = undefined;
       clearWait(s);
       orphanSubagents(s, e.ts);
       closeOpenItems(s, e.ts);

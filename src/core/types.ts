@@ -48,6 +48,10 @@ export interface AgentEvent {
   envLabel?: string;
   /** Hook Stop của Claude Code kèm danh sách việc nền còn chạy (đã quan sát: `background_tasks`). Có mảng (kể cả rỗng) = nguồn sự thật để đối chiếu subagent. */
   backgroundTasks?: BackgroundTask[];
+  /** Chỉ hook Stop của agent chính: tin nhắn cuối đang HỎI/ĐỀ NGHỊ bước tiếp (câu trích ngắn đã che bí mật; không giữ cả tin). Thiếu = không hỏi hoặc chưa biết. */
+  followUp?: import("./notify-class").FollowUp;
+  /** Sự kiện do hệ thống chèn (UserPromptSubmit là `<task-notification>` của tác vụ nền), không phải người dùng gõ: không chứng tỏ người dùng đã trả lời gì. */
+  synthetic?: boolean;
 }
 
 /** Một việc nền còn chạy do hook Stop báo (chỉ giữ trường đã quan sát, đã rút gọn). */
@@ -139,6 +143,8 @@ export interface Session {
   waitingReason?: WaitReason;
   waitingSince?: number;
   waitingAgentId?: string;
+  /** Agent chính dừng mà tin cuối đang hỏi/đề nghị bước tiếp: cần bạn làm tiếp. Xóa khi bạn trả lời (prompt), ngắt, agent tiếp tục làm việc hoặc phiên kết thúc. */
+  followUp?: { at: number; kind: import("./notify-class").FollowUpKind; excerpt: string };
   /** Lượt vừa rồi kết thúc bằng lỗi (StopFailure); xóa khi có prompt mới. */
   failure?: { at: number; message?: string };
   startedAt: number;
@@ -167,7 +173,7 @@ export const MAX_SUBAGENTS_DONE = 200;
 export const HISTORY_MS = 24 * 60 * 60 * 1000;
 
 /** Phiên gửi sang renderer (bỏ trường nội bộ `seen`). */
-export type SessionView = Omit<Session, "seen"> & { displayName: string; /** % đầy của cửa sổ context (từ status line). */ context?: number; /** true = phiên đã xong/ẩn bị cắt gọn trong ảnh chụp (không có dòng thời gian/subagent): lấy chi tiết qua `agentx:detail` (core/session-slim.ts). */ slim?: true };
+export type SessionView = Omit<Session, "seen"> & { displayName: string; /** Thông báo "chờ bạn" của phiên đã được nhấp (đã xem, chưa quyết): tắt chuông/nhấp nháy, vẫn còn chờ. */ noticeSeen?: true; /** % đầy của cửa sổ context (từ status line). */ context?: number; /** true = phiên đã xong/ẩn bị cắt gọn trong ảnh chụp (không có dòng thời gian/subagent): lấy chi tiết qua `agentx:detail` (core/session-slim.ts). */ slim?: true };
 
 export interface PermissionView {
   id: number;

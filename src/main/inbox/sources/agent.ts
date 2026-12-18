@@ -7,8 +7,10 @@ import type { BackoffPolicy, CatchUpResult, Source, SourceContext } from "../sou
  * Yêu cầu duyệt quyền vẫn đi đường riêng tới island (broker); ở đây chỉ GHI LẠI để không bị mất khi DND/họp.
  */
 export type AgentEvent =
-  | { type: "permission"; sessionId: string; project: string; agent: string; tool: string; at: number; requestId?: number }
-  | { type: "waiting" | "done"; sessionId: string; project: string; agent?: string; at: number };
+  | { type: "permission"; sessionId: string; project: string; agent: string; tool: string; at: number; requestId?: number; /** Loại subagent xin quyền (gom vào thẻ phiên); thiếu = agent chính. */ sub?: string; lang?: "vi" | "en" }
+  | { type: "waiting" | "done"; sessionId: string; project: string; agent?: string; at: number; lang?: "vi" | "en" }
+  /** Agent chính đã dừng mà đang hỏi/đề nghị bước tiếp (hoặc lượt lỗi): `excerpt` là câu trích ngắn đã che bí mật. */
+  | { type: "ask"; sessionId: string; project: string; agent?: string; at: number; excerpt?: string; failure?: boolean; lang?: "vi" | "en" };
 
 /** Tên hiển thị theo id agent (M6); `source` cũ ("cli", "vscode"…) rơi về Claude như trước. */
 const AGENT_LABEL: Record<string, string> = { claude: "Claude", codex: "Codex", gemini: "Gemini", cursor: "Cursor", copilot: "Copilot", opencode: "OpenCode", aider: "Aider", cli: "Claude", vscode: "Claude", desktop: "Claude", unknown: "Claude" };
@@ -21,6 +23,12 @@ export function agentEventToRaw(e: AgentEvent): RawInboxItem {
   const agent = "agent" in e && e.agent ? e.agent : "claude";
   const label = AGENT_LABEL[agent] ?? "Agent";
   const permission = e.type === "permission";
+  const en = e.lang === "en";
+  const sub = permission && e.sub !== undefined ? (en ? ` (subagent ${e.sub})` : ` (agent con ${e.sub})`) : "";
+  const title = e.type === "permission" ? (en ? `${label}${sub} asks permission: ${e.tool}` : `${label}${sub} xin quyền: ${e.tool}`)
+    : e.type === "waiting" ? (en ? `${label} is waiting for you` : `${label} đang chờ bạn`)
+    : e.type === "ask" ? (en ? `${label} ${e.failure ? "hit an error" : "is asking you"}${e.excerpt ? `: ${e.excerpt}` : ""}` : `${label} ${e.failure ? "gặp lỗi" : "đang hỏi bạn"}${e.excerpt ? `: ${e.excerpt}` : ""}`)
+    : (en ? `${label} finished` : `${label} đã xong việc`);
   return {
     sourceId: "agent",
     channel: "hook",
@@ -34,9 +42,9 @@ export function agentEventToRaw(e: AgentEvent): RawInboxItem {
     conversationKey: `agent|${e.sessionId}`,
     conversationKind: "agent-session",
     conversationTitle: e.project,
-    title: permission ? `${label} xin quyền: ${e.tool}` : e.type === "waiting" ? `${label} đang chờ bạn` : `${label} đã xong việc`,
+    title,
     body: e.project,
-    hintPriority: permission ? 4 : e.type === "waiting" ? 3 : 2,
+    hintPriority: permission ? 4 : e.type === "waiting" || e.type === "ask" ? 3 : 2,
     deepLink: { kind: "none" },
   };
 }

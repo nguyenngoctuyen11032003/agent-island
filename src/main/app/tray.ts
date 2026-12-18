@@ -7,6 +7,7 @@ import { rosterTooltip } from "../../core/agent-roster";
 import { TRAY_TEXT, trayTip } from "../../core/tray-text";
 import { ctx, dnd, modOn, store } from "./context";
 import { agentRoster, pushState } from "./snapshot";
+import { getInbox } from "../modules/inbox";
 import { openAssistant, openLive, openSettings } from "./windows";
 
 // Tệp này nằm sâu hơn index.ts một cấp (dist/main/main/app/): đường dẫn tương đối tới build/ thêm một "../".
@@ -40,7 +41,11 @@ export function refreshTray() {
   const waiting = live.filter((s) => s.state === "waiting").length;
   // Đếm theo đơn vị (agent chính + subagent) và "cần bạn" theo lý do; khi module Agents tắt thì dùng cách đếm phiên cũ.
   const tip = modOn("agents") ? rosterTooltip(agentRoster(), dnd(), ctx.settings.language) : "";
-  const text = tip || trayTip(ctx.settings.language, live.length, waiting, dnd());
+  // Số tin chưa đọc của hộp thư (cùng số với huy hiệu trên island: popup ↔ hộp thư ↔ roster ↔ khay đồng bộ).
+  let unread = 0;
+  try { unread = modOn("inbox") ? getInbox()?.counts().unread ?? 0 : 0; } catch { /* hộp thư đang đóng */ }
+  const base = tip || trayTip(ctx.settings.language, live.length, waiting, dnd());
+  const text = unread > 0 ? `${base} · ${unread} ${ctx.settings.language === "en" ? "unread" : "chưa đọc"}` : base;
   // Menu dựng sẵn theo ngôn ngữ + trạng thái không làm phiền: chỉ dựng lại khi một trong hai đổi.
   const key = `${ctx.settings.language}|${dnd()}`;
   if (key !== menuKey) { menuKey = key; ctx.tray.setContextMenu(buildMenu()); }

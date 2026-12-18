@@ -5,7 +5,7 @@ import { readOriginator } from "../../adapters/codex-sessions";
 import { arbitrate, nextWake } from "../../core/arbiter";
 import type { Activity } from "../../core/activity";
 import { buildRoster, rosterActivities, sessionsAwaitingChildren, type AgentRoster } from "../../core/agent-roster";
-import type { Session, SessionView, Snapshot } from "../../core/types";
+import type { AgentEvent, Session, SessionView, Snapshot } from "../../core/types";
 import { slimSessions } from "../../core/session-slim";
 import { defaultNotesDir } from "../modules/notes";
 import { layoutFor, pickDisplay } from "../window";
@@ -18,6 +18,8 @@ import { fragmentOf } from "../settings-fragments";
 import inboxFragment from "../settings-fragments/inbox";
 import agentsFragment from "../settings-fragments/agents";
 import { hub } from "./agents-hub";
+import { ackKey, newsKind } from "../../core/notify-class";
+import { isAcked } from "./notice-state";
 
 /** Tên hiển thị: tên tùy chỉnh, thêm hậu tố ngắn khi trùng tên project. */
 export function views(): SessionView[] {
@@ -28,7 +30,8 @@ export function views(): SessionView[] {
   return all.map(({ seen: _seen, ...s }) => {
     const n = nameOf(s as Session);
     const context = contextBySession.get(s.id);
-    return { ...s, ...(context !== undefined && s.state !== "ended" ? { context } : {}), displayName: (counts.get(n) ?? 0) > 1 ? `${n} · ${s.id.slice(0, 4)}` : n };
+    const seen = s.state === "waiting" && isAcked(ackKey("wait", s.id, s.waitingSince ?? s.lastEventAt));
+    return { ...s, ...(context !== undefined && s.state !== "ended" ? { context } : {}), ...(seen ? { noticeSeen: true as const } : {}), displayName: (counts.get(n) ?? 0) > 1 ? `${n} · ${s.id.slice(0, 4)}` : n };
   });
 }
 
@@ -50,9 +53,25 @@ export function agentActivities(all: SessionView[] = views(), roster?: AgentRost
   roster ??= agentRoster(Date.now(), all);
   // Agent chính đã Stop mà subagent nền còn chạy (hook thật bắn Stop nhiều lần): chưa phải "xong", đừng báo.
   const holding = sessionsAwaitingChildren(roster);
+  const notifyOnDone = fragmentOf(ctx.settings, agentsFragment).notify.onDone;
   for (const s of vs) {
-    if (s.state === "waiting") out.push({ moduleId: "agents", key: `wait:${s.id}`, priority: 4, persistent: true, createdAt: s.lastEventAt, summary: { icon: "agent", text: s.displayName, sub: s.waitingMessage, tone: "wait" }, data: { sessionId: s.id, source: s.source } });
-    if (s.state === "done" && s.doneAt && !holding.has(s.id)) out.push({ moduleId: "agents", key: `done:${s.id}`, priority: 2, persistent: false, createdAt: s.doneAt, expiresAt: s.doneAt + ctx.settings.collapseSec * 1000 + 500, summary: { icon: "check", text: s.displayName, sub: s.taskTitle, tone: "done" }, data: { sessionId: s.id, source: s.source } });
+    // CHẶN chờ người (quyền/câu hỏi/kế hoạch): luôn hiện; nhấp vào chỉ đánh dấu "đã xem" (data.seen), vẫn còn chờ cho tới khi bạn quyết định.
+    if (s.state === "waiting") {
+      const k = ackKey("wait", s.id, s.waitingSince ?? s.lastEventAt);
+      out.push({ moduleId: "agents", key: `wait:${s.id}`, priority: 4, persistent: true, createdAt: s.lastEventAt, summary: { icon: "agent", text: s.displayName, sub: s.waitingMessage, tone: "wait" }, data: { sessionId: s.id, source: s.source, ackKey: k, ...(isAcked(k) ? { seen: true } : {}) } });
+    }
+    if (s.state === "done" && s.doneAt && !holding.has(s.id)) {
+      const kind = newsKind(s, notifyOnDone);
+      // CẦN LÀM TIẾP: agent dừng mà đang hỏi/đề nghị bước tiếp (hoặc lượt lỗi). Hiện kèm câu trích; nhấp = đã đọc (popup đóng).
+      if (kind === "ask") {
+        const k = ackKey("ask", s.id, s.doneAt);
+        if (!isAcked(k)) out.push({ moduleId: "agents", key: `ask:${s.id}`, priority: 2, persistent: false, createdAt: s.doneAt, expiresAt: s.doneAt + Math.max(ctx.settings.collapseSec * 1000, 15_000) + 500, summary: { icon: "agent", text: s.displayName, sub: s.followUp?.excerpt ?? s.failure?.message, tone: "wait" }, data: { sessionId: s.id, source: s.source, ackKey: k, ask: true } });
+      } else if (kind === "done") {
+        // THÔNG TIN: chạy xong không cần bạn. Mặc định KHÔNG popup/âm thanh (chỉ bật khi người dùng chọn "Báo cả khi agent chạy xong").
+        const k = ackKey("done", s.id, s.doneAt);
+        if (!isAcked(k)) out.push({ moduleId: "agents", key: `done:${s.id}`, priority: 2, persistent: false, createdAt: s.doneAt, expiresAt: s.doneAt + ctx.settings.collapseSec * 1000 + 500, summary: { icon: "check", text: s.displayName, sub: s.taskTitle, tone: "done" }, data: { sessionId: s.id, source: s.source, ackKey: k } });
+      }
+    }
   }
   out.push(...rosterActivities(roster));
   return out;
@@ -78,7 +97,8 @@ export function snapshot(): Snapshot {
   // Một lần dựng danh sách phiên cho cả ảnh chụp (trước đây views() chạy 3 lần mỗi lần đẩy trạng thái).
   const allViews = modOn("agents") ? views() : [];
   const roster = modOn("agents") ? agentRoster(now, allViews) : undefined;
-  const activities = [...agentActivities(allViews, roster), ...host.allActivities()];
+  // Thông báo thoáng qua (không giữ lại, dưới mức "chờ") mà người dùng đã nhấp = đã đọc: không hiện lại. Thông báo giữ lại/khẩn không bao giờ bị ẩn bằng cách này.
+  const activities = [...agentActivities(allViews, roster), ...host.allActivities()].filter((a) => a.persistent || a.priority >= 4 || !isAcked(`${a.moduleId}:${a.key}:${a.createdAt}`));
   lastActivities = { at: now, list: activities };
   // M4: hồ sơ ngữ cảnh. Không có hồ sơ (module tắt hoặc người dùng tắt) → trọng tài chạy đúng như trước.
   const pv = modOn("profile") ? profileView() : undefined;
@@ -129,6 +149,8 @@ export function pushState() {
 }
 
 export const codexOriginator = memoOriginator((p) => readOriginator(p));
+/** Điểm nghe sau khi một sự kiện agent đã vào kho phiên (notices.ts gắn vào để gỡ thẻ quyền đã được trả lời ở terminal). */
+export const applied: { onEvent?: (ev: AgentEvent) => void } = {};
 /**
  * Áp dụng một phong bì hook. `remote` chỉ có khi máy chủ đã xác thực token riêng của môi trường từ xa: nhãn môi trường
  * LUÔN lấy từ đó (không bao giờ từ phong bì, vì spool cục bộ có thể chứa `envId` tự khai).
@@ -146,4 +168,5 @@ export function applyEnvelope(env: HookEnvelope, remote?: RemoteEnv) {
   const prev = ev.type === "turn_stop" ? store.get(ev.sessionId) : undefined;
   store.apply(ev);
   if (ev.type === "turn_stop") { const next = store.get(ev.sessionId); if (next) hub.agentx?.onTurnStop(next, ev, prev); }
+  try { applied.onEvent?.(ev); } catch { /* thông báo lỗi không được làm hỏng đường nhận sự kiện */ }
 }

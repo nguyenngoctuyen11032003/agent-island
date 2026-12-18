@@ -774,6 +774,22 @@ export class InboxStore {
       return n;
     });
   }
+  /**
+   * Đổi trạng thái các item của một nguồn theo TIỀN TỐ external_id (agent: "perm|<phiên>|", "waiting|<phiên>|"…; tiền tố bắt đầu bằng "=" là khớp đúng cả chuỗi). `to` = "read": chỉ new/seen (đã xem);
+   * `to` = "handled": cả read (tình huống đã qua: đã trả lời/phiên kết thúc, không còn gì để làm). Trả số item đổi.
+   */
+  setStateByExternalPrefix(sourceId: string, prefixes: string[], to: "read" | "handled"): number {
+    const esc = (s: string) => s.replace(/[\\%_]/g, "\\$&");
+    const from = to === "read" ? "('new','seen')" : "('new','seen','read')";
+    return this.sql.tx(() => {
+      let n = 0;
+      for (const p of prefixes) {
+        const exact = p.startsWith("="); // "=perm|<phiên>|7": đúng một mục (không khớp "…|70")
+        n += this.sql.run(`UPDATE items SET state = ?, state_at = ? WHERE source_id = ? AND external_id LIKE ? ESCAPE '\\' AND state IN ${from}`, to, this.now(), sourceId, exact ? esc(p.slice(1)) : `${esc(p)}%`).changes;
+      }
+      return n;
+    });
+  }
   /** Người dùng xóa một item (đếm purged_user). */
   deleteItem(idOrAlias: string): boolean {
     return this.sql.tx(() => {
