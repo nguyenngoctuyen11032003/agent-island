@@ -29,7 +29,9 @@ import { AgentService, type ServiceDeps } from "../providers/agent/service";
 export function register(f: FeatureContext): void {
   const set = () => fragmentOf(f.settings(), workFragment);
   const probeOf = (s: { installed: boolean; loggedIn: boolean | "unknown" }): ProviderProbe => ({ installed: s.installed, loggedIn: s.loggedIn });
-  const fakeCli = app.isPackaged ? undefined : process.env.AGENT_ISLAND_WORK_FAKE_CLI; // chỉ để thử/e2e (KHÔNG có trong bản đóng gói): chạy node <tệp> thay cho `claude`
+  // Chỉ để thử/e2e (KHÔNG có trong bản đóng gói): chạy `<node thật> <tệp>` thay cho `claude`. Dùng node thật (không dùng Electron ở chế độ node).
+  const fakeCli = app.isPackaged || !process.env.AGENT_ISLAND_WORK_FAKE_NODE ? undefined : process.env.AGENT_ISLAND_WORK_FAKE_CLI;
+  const fakeNode = process.env.AGENT_ISLAND_WORK_FAKE_NODE ?? "";
 
   const ledger = new PidLedger({ file: join(DATA_DIR, "work-pids.json"), now: Date.now, imageOf: realImageOf, killPid: realKillPid });
   void ledger.reap().then((n) => { if (n) f.log(`[work] đã dọn ${n} tiến trình mồ côi từ lần chạy trước`); }).catch(() => undefined);
@@ -41,7 +43,7 @@ export function register(f: FeatureContext): void {
     setTimeout: (fn, ms) => { const t = setTimeout(fn, ms); t.unref?.(); return t; },
     clearTimeout: (h) => clearTimeout(h as NodeJS.Timeout),
     binary: async (p): Promise<Resolved | null> => {
-      if (fakeCli && p === "claude") return { exe: process.execPath, prefixArgs: [fakeCli], via: "custom", env: { ELECTRON_RUN_AS_NODE: "1" } };
+      if (fakeCli && p === "claude") return { exe: fakeNode, prefixArgs: [fakeCli], via: "custom" };
       const a = fragmentOf(f.settings(), assistantFragment);
       return findBinary(p, p === "claude" ? a.claudePath : a.codexPath);
     },

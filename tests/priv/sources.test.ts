@@ -11,7 +11,7 @@ const base = (): ConnSettingsSnapshot & { features: Record<string, Record<string
 /** Mảnh cài đặt (ns) → nguồn dữ liệu nhận nó. Mảnh mới có dataNotice mà không thêm vào đây hoặc NS_NOT_A_SOURCE thì test đỏ. */
 const NS_TO_SOURCE: Record<string, string> = {
   notifications: "notif", inbox: "inbox", calendar: "calendar", clip: "clip", tasks: "tasks", notes: "notes", focus: "focus", shelf: "shelf",
-  media: "lyrics", agents: "agents", assistant: "assistant", pairing: "phone", la: "la", lnc: "launcher", profiles: "profiles", priv: "otp", smart: "smart", cu: "cu",
+  media: "lyrics", agents: "agents", assistant: "assistant", pairing: "phone", la: "la", lnc: "launcher", profiles: "profiles", work: "work", priv: "otp", smart: "smart", cu: "cu",
 };
 const get = (list: ReturnType<typeof describeSources>, id: string) => list.find((s) => s.id === id)!;
 
