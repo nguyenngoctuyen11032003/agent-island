@@ -30,7 +30,14 @@
     "audit:prod": "node scripts/audit-gate.mjs --omit dev --level high",
     "audit:electron": "node scripts/audit-gate.mjs --only electron --level high --report",
     "licenses": "node scripts/check-licenses.mjs",
-    "sbom": "node scripts/sbom.mjs --out sbom/agent-island.runtime.cdx.json"
+    "sbom": "node scripts/sbom.mjs --out sbom/agent-island.runtime.cdx.json",
+    "test:win": "node scripts/test-win.mjs",
+    "gate:core": "node scripts/core-test-gate.mjs",
+    "scan:secrets": "node scripts/secret-scan.mjs",
+    "perf:check": "node scripts/perf-check.mjs",
+    "e2e": "node scripts/e2e/run.mjs",
+    "soak": "node scripts/soak.mjs",
+    "qa": "npm run typecheck && npm run test:win && npm run gate:core && npm run scan:secrets"
   },
   "dependencies": {
     "motion": "^15.0.2",
