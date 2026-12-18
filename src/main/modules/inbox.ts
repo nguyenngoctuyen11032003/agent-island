@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { app, clipboard, powerMonitor, safeStorage, shell } from "electron";
 import { join } from "node:path";
 import type { InboxCounts, InboxSettings, InboxView } from "../../core/inbox-ipc";
+import { pendingSuffix } from "../../core/inbox-labels";
 import type { DeepLink } from "../../core/inbox-types";
 import { ctx as appCtx, dnd, mods } from "../app/context";
 import { createInboxService, type InboxService } from "../inbox/service";
@@ -103,10 +104,11 @@ let timer: NodeJS.Timeout | undefined;
 let unsub: Array<() => void> = [];
 let locked = false;
 let copier: OtpCopier | undefined;
+const lang = (): "vi" | "en" => (appCtx.settings?.language === "en" ? "en" : "vi");
 
 export const mainModule: MainModule = {
   id: "inbox",
-  requiredPermissions: ["Hộp thư dùng thông báo Windows đã bật ở mục Trung tâm thông báo (tùy chọn) và dữ liệu của chính app; không cần quyền thêm."],
+  get requiredPermissions() { return [lang() === "en" ? "The inbox uses Windows notifications enabled in Notification Center (optional) and the app's own data; no extra permission needed." : "Hộp thư dùng thông báo Windows đã bật ở mục Trung tâm thông báo (tùy chọn) và dữ liệu của chính app; không cần quyền thêm."]; },
   async start(mctx: ModuleContext) {
     const s = fragmentOf(mctx.settings(), inboxFragment);
     const store = await InboxStore.open({
@@ -118,7 +120,7 @@ export const mainModule: MainModule = {
 
     const toast = createWindowsToastSource(toastHooks, validAumid);
     const agent = createAgentSource();
-    const cal = createCalendarSource();
+    const cal = createCalendarSource(lang);
     const sources: Source[] = [toast, agent, cal];
 
     const svc = createInboxService({
@@ -133,8 +135,9 @@ export const mainModule: MainModule = {
       onChanged: (counts: InboxCounts, topPriority: number) => { mctx.setData({ counts, topPriority }); binding?.broadcast("inbox:changed", { counts }); },
       remind: (v: InboxView) => {
         mctx.emit({ key: `remind|${v.id}`, priority: 3, persistent: false, expiresAt: Date.now() + 12_000,
-          summary: { icon: "bell", text: v.sensitive ? v.sourceLabel : v.title || v.sourceLabel, sub: `${v.sourceLabel} · chưa xử lý`, tone: "wait" }, data: { id: v.id } });
+          summary: { icon: "bell", text: v.sensitive ? v.sourceLabel : v.title || v.sourceLabel, sub: `${v.sourceLabel} · ${pendingSuffix(lang())}`, tone: "wait" }, data: { id: v.id } });
       },
+      lang,
       openLink,
       openFix: (uri) => { void shell.openExternal(uri).catch(() => { /* bỏ qua */ }); },
       // M10 (14.4): TTL mã OTP + che khi chia sẻ màn hình lấy từ mảnh cài đặt `priv`; chép mã không vào lịch sử clipboard, tự xóa sau 30 s.
