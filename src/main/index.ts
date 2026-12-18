@@ -71,6 +71,7 @@ app.disableHardwareAcceleration();
 app.commandLine.appendSwitch("renderer-process-limit", "1");
 // renderer-process-limit không đủ: island + launcher ẩn vẫn ra 2 tiến trình Tab. process-per-site gộp mọi cửa sổ file:// vào 1 renderer.
 app.commandLine.appendSwitch("process-per-site");
+app.commandLine.appendSwitch("enable-features", "NetworkServiceInProcess2");
 // Không dùng in-process-gpu: lãi ròng chỉ ~10 MB nhưng GPU lỗi sẽ kéo sập cả tiến trình Browser (xem NOTES/audit-perf.md).
 
 // Dựng module sau các lệnh app.* ở trên (đúng thứ tự cũ).
