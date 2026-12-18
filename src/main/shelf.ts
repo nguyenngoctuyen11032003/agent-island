@@ -1,6 +1,6 @@
 import type { ShelfItem } from "../core/types";
 import type { ShelfMode, ShelfSettings, ShelfStats } from "../core/m8-types";
-import { lanAddress } from "./phone";
+import { lanAddress } from "./shelf/lan";
 import { ShareService, type ShareInfo } from "./shelf/share";
 import { ShelfStore, type AddResult, type SetModeResult, type ShelfRecord, type ShelfStoreOptions } from "./shelf/store";
 

@@ -1,7 +1,7 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { createReadStream, statSync } from "node:fs";
-import { isLocalPeer, lanAddress, qrSvg } from "../phone";
+import { isLocalPeer, lanAddress, qrSvg } from "./lan";
 
 export const SHARE_LIFETIME_MS = 10 * 60 * 1000;
 const MAX_BAD_PER_MINUTE = 30;

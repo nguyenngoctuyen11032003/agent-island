@@ -3,11 +3,12 @@
  * không HTTP trần, không nghe 0.0.0.0, nguồn ngẫu nhiên là CSPRNG, PhoneLink cũ không được nối, `allowDanger` mặc định TẮT.
  */
 import { describe, expect, it } from "vitest";
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { DEFAULT_PAIRING_SETTINGS } from "../../src/core/m7-types";
 import { DEFAULT_AGENTS_SETTINGS } from "../../src/core/agent-types";
 import pairing from "../../src/main/settings-fragments/pairing";
+import agents from "../../src/main/settings-fragments/agents";
 
 const ROOT = join(__dirname, "..", "..");
 const read = (p: string) => readFileSync(join(ROOT, p), "utf8");
@@ -49,15 +50,13 @@ describe("không HTTP trần, không nghe mọi giao diện", () => {
     expect(listens[0]).toMatch(/host:\s*address\b/);
   });
 
-  it("PhoneLink cũ (HTTP trần) không được tạo ở bất kỳ mã sản phẩm nào; chính nó không còn nghe 0.0.0.0", () => {
-    const prod = walk("src").filter((f) => f !== "src/main/phone.ts");
-    for (const f of prod) {
+  it("PhoneLink cũ (HTTP trần) đã bị xóa: tệp không còn và không mã sản phẩm nào dựng/nhập nó", () => {
+    expect(existsSync("src/main/phone.ts")).toBe(false);
+    for (const f of walk("src")) {
       const raw = read(f);
       if (!raw.includes("PhoneLink")) continue; // nhanh: chỉ tệp có nhắc tới mới cần bỏ chú thích và so khớp
-      expect(code(raw), f).not.toMatch(/new\s+PhoneLink\b/);
-      expect(code(raw), f).not.toMatch(/import[^;]*\bPhoneLink\b[^;]*from\s*["'][^"']*\/phone["']/);
+      expect(code(raw), f).not.toMatch(/\bPhoneLink\b/);
     }
-    expect(code(read("src/main/phone.ts"))).not.toContain('"0.0.0.0"');
   }, 60_000); // quét cả cây src: chậm khi máy đang chạy nhiều tiến trình
 
   it("máy chủ phone/server.ts từ chối khởi động khi không có TLS (không HTTP trần dự phòng)", () => {
@@ -93,7 +92,9 @@ describe("phone.allowDanger mặc định TẮT (khóa bằng test)", () => {
     expect(DEFAULT_PAIRING_SETTINGS.iface).toBe("");
     expect(pairing.defaults.allowDanger).toBe(false);
     expect(pairing.defaults.enabled).toBe(false);
-    expect(DEFAULT_AGENTS_SETTINGS.phone.allowDanger).toBe(false);
+    // Công tắc cũ `agents.phone.allowDanger` (của PhoneLink) đã xóa: không còn trong mặc định, và cài đặt cũ còn khóa đó bị bỏ, không bật được gì.
+    expect("phone" in DEFAULT_AGENTS_SETTINGS).toBe(false);
+    expect("phone" in agents.validate({ phone: { allowDanger: true } }, agents.defaults)).toBe(false);
   });
   it("dữ liệu rác/thiếu/không phải boolean thật không bao giờ bật được allowDanger hay enabled", () => {
     const v = (raw: unknown) => pairing.validate(raw, pairing.defaults);
