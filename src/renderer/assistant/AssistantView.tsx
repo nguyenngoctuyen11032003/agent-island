@@ -123,6 +123,7 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
   const micMode = useRef<MicMode>(null);
   const noSpeech = useRef(0);
   Speaker.piperReady = !!snap.settings.ttsReady;
+  Speaker.rawText = !!snap.settings.ttsRaw;
   const voiceLang: Lang = settings.voiceLang === "en" ? "en" : "vi";
   const speaker = useRef<Speaker>(null!);
   speaker.current ??= new Speaker(voiceLang);
