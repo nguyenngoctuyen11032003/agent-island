@@ -35,7 +35,9 @@ async function run(pathName) {
     // Tên thư mục tạm có "agent-island" để lệnh hook mang dấu nhận diện như đường dẫn thật (~/.agent-island/hook.js).
     language: LANG, prefix: "ai-agent-island-onb-",
     // Cấu hình ban đầu: CHƯA làm quen (onboarded:false) nên app tự mở onboarding.
-    config: (L, port) => ({ port, onboarded: false, language: "vi", languageAuto: false, motion: "reduced", autostart: false, modules: { notifications: false } }),
+    config: (L, port) => ({ port, onboarded: false, language: "vi", languageAuto: false, motion: "reduced", autostart: false, modules: { notifications: false },
+      // Máy thử không có người thao tác nên hồ sơ "Vắng mặt" sẽ ẩn mục thử (đúng thiết kế); tắt riêng hồ sơ đó để thấy mục thử trên island.
+      features: { profiles: { builtinPatch: { away: { enabled: false } } } } }),
     // Môi trường cô lập rút gọn PATH: thêm thư mục của Node đang chạy script này để hook (lệnh `node`) chạy được như trên máy người dùng.
     extraEnv: { PATH: `${dirname(process.execPath)};${join(process.env.SystemRoot || "C:\\Windows", "System32")};${process.env.SystemRoot || "C:\\Windows"}` },
     log: () => {},

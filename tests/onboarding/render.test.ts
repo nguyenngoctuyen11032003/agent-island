@@ -92,7 +92,8 @@ describe("vẽ từng bước", () => {
     expect(out.match(/<dt>Lưu ở<\/dt>/g)).toHaveLength(3);
     expect(out.match(/Để sau/g)?.length).toBeGreaterThanOrEqual(3);
     // UX-C: bỏ thẻ "Sắp có" (Google/Microsoft/Telegram/trình duyệt) vì là tính năng chưa tồn tại, chỉ gây hiểu nhầm
-    for (const name of ["Google", "Microsoft", "Telegram"]) expect(out).not.toContain(name);
+    // (chữ "Telegram/Zalo…" được phép xuất hiện trong lời giải thích thông báo Windows; cấm là THẺ riêng mang tên đó)
+    for (const name of ["Google", "Microsoft", "Telegram"]) { expect(out).not.toContain(`<h3 class="ob-h3">${name}`); expect(out).not.toContain(`aria-label="${name}`); }
     expect(out).not.toMatch(/Sắp có|Coming soon/);
     expect(out).toContain("~/.claude/settings.json");
     expect(out).toContain("role=\"switch\"");
