@@ -40,6 +40,11 @@ async function firstTurn(text) {
   await new Promise((res) => waiting.set("req_1", res));
 }
 
+// Ghi lại dòng lệnh + dấu hiệu token (KHÔNG ghi giá trị token) để test kiểm: token chỉ đi qua biến môi trường.
+{
+  const tok = process.env.AGENT_ISLAND_CU_TOKEN || "";
+  log({ argv: process.argv.slice(2), tokenEnvLen: tok.length, tokenInArgv: tok.length > 0 && process.argv.join(" ").includes(tok) });
+}
 const rl = createInterface({ input: process.stdin });
 let first = true;
 rl.on("line", async (line) => {

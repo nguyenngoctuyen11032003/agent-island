@@ -220,6 +220,16 @@ describe("trần phiên: dừng + báo, không tự tiếp tục", () => {
     await flush();
     expect(last(r)).toMatchObject({ state: "stopped", stopReason: "screenshots" });
   });
+  it("h-cu: mọi hành động trả ảnh mới ⇒ ảnh về cũng tính vào trần ảnh (không chỉ lệnh screenshot)", async () => {
+    const r = rig({ settings: { maxScreenshots: 2 } });
+    await r.svc.start({ task: "x", cwd: CWD });
+    const p = r.procs[0]!;
+    const img = [{ type: "image", source: { type: "base64", media_type: "image/jpeg", data: "AAAA" } }];
+    for (let i = 0; i < 5; i++) feedAll(p, L.tool(`c${i}`, "mcp__agent-island-cu__computer", { action: "left_click", coordinate: [1, 2] }), L.result(`c${i}`, img));
+    await flush();
+    expect(last(r)).toMatchObject({ state: "stopped", stopReason: "screenshots" });
+    expect(last(r).items.find((i) => i.k === "tool")).toMatchObject({ summary: expect.stringContaining("left_click (1, 2)") });
+  });
   it("quá thời gian ⇒ dừng (minutes)", async () => {
     const r = rig({ settings: { maxMinutes: 2 } });
     await r.svc.start({ task: "x", cwd: CWD });

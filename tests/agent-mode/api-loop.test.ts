@@ -27,23 +27,18 @@ describe("chọn phiên bản công cụ theo tài liệu chính thức", () => 
 });
 
 describe("ánh xạ hành động → người gác h-cu", () => {
-  it("các hành động chuẩn", () => {
-    expect(mapAction("left_click", { coordinate: [10, 20] })).toEqual({ tool: "click", args: { x: 10, y: 20, button: "left" } });
-    expect(mapAction("right_click", { coordinate: [1, 2] })).toEqual({ tool: "click", args: { x: 1, y: 2, button: "right" } });
-    expect(mapAction("double_click", { coordinate: [1, 2] })).toEqual({ tool: "double_click", args: { x: 1, y: 2 } });
-    expect(mapAction("left_click_drag", { start_coordinate: [1, 2], coordinate: [3, 4] })).toEqual({ tool: "drag", args: { start_x: 1, start_y: 2, end_x: 3, end_y: 4 } });
-    expect(mapAction("type", { text: "xin chào" })).toEqual({ tool: "type_text", args: { text: "xin chào" } });
-    expect(mapAction("key", { text: "Ctrl+S" })).toEqual({ tool: "key", args: { keys: "ctrl+s" } });
-    expect(mapAction("scroll", { scroll_direction: "down", scroll_amount: 99, coordinate: [5, 6] })).toEqual({ tool: "scroll", args: { direction: "down", amount: 30, x: 5, y: 6 } });
-    expect(mapAction("wait", { duration: 2 })).toEqual({ tool: "wait", args: { ms: 2000 } });
-    expect(mapAction("screenshot", {})).toEqual({ tool: "screenshot", args: {} });
+  it("hợp đồng h-cu: công cụ `computer` nhận nguyên trường của computer_20251124, thêm `action`", () => {
+    expect(mapAction("left_click", { coordinate: [10, 20] })).toEqual({ tool: "computer", args: { action: "left_click", coordinate: [10, 20] } });
+    expect(mapAction("left_click_drag", { start_coordinate: [1, 2], coordinate: [3, 4] })).toEqual({ tool: "computer", args: { action: "left_click_drag", start_coordinate: [1, 2], coordinate: [3, 4] } });
+    expect(mapAction("type", { text: "xin chào" })).toEqual({ tool: "computer", args: { action: "type", text: "xin chào" } });
+    expect(mapAction("scroll", { scroll_direction: "down", scroll_amount: 3, coordinate: [5, 6] })).toMatchObject({ tool: "computer", args: { action: "scroll", scroll_direction: "down" } });
+    expect(mapAction("screenshot", {})).toEqual({ tool: "computer", args: { action: "screenshot" } });
+    for (const a of ["zoom", "hold_key", "wait", "key", "triple_click", "cursor_position", "left_mouse_down"]) expect(mapAction(a, {})).toHaveProperty("tool", "computer");
   });
-  it("đầu vào xấu/hành động lạ ⇒ lỗi, không gọi người gác", () => {
-    expect(mapAction("left_click", { coordinate: "x" })).toHaveProperty("error");
-    expect(mapAction("left_click", { coordinate: [1, "a"] })).toHaveProperty("error");
-    expect(mapAction("zoom", { region: [0, 0, 1, 1] })).toHaveProperty("error");
-    expect(mapAction("hold_key", {})).toHaveProperty("error");
-    expect(mapAction("scroll", { scroll_direction: "sideways" })).toHaveProperty("error");
+  it("hành động lạ ⇒ lỗi, không gọi người gác (kiểm tra trường do người gác h-cu làm)", () => {
+    expect(mapAction("format_disk", {})).toHaveProperty("error");
+    expect(mapAction("", {})).toHaveProperty("error");
+    expect(mapAction("__proto__", {})).toHaveProperty("error");
   });
 });
 
@@ -64,7 +59,7 @@ describe("vòng lặp API (HTTP giả)", () => {
     expect(tools[0]).toEqual({ type: "computer_toolset_20260801", configs: { zoom: { enabled: false } } });
     expect(tools.slice(1).map((t) => t.name)).toEqual(["open_app", "list_windows", "focus_window"]);
     expect(bodies[0]!.body.max_tokens).toBeGreaterThanOrEqual(8192);
-    expect(calls.map((c) => c.tool)).toEqual(["screenshot", "click"]);
+    expect(calls.map((c) => c.tool)).toEqual(["computer", "computer"]);
     const second = (bodies[1]!.body.messages as Array<{ role: string; content: Array<Record<string, unknown>> }>).at(-1)!;
     expect(second.role).toBe("user");
     expect(second.content[0]).toMatchObject({ type: "tool_result", tool_use_id: "u1", toolset_name: "computer" });
@@ -82,7 +77,7 @@ describe("vòng lặp API (HTTP giả)", () => {
     await runApiLoop(o, { fetch: f, sleep });
     expect(seen[0]!.headers["anthropic-beta"]).toBe(BETA_20251124);
     expect((seen[0]!.body.tools as Array<Record<string, unknown>>)[0]).toEqual({ type: "computer_20251124", name: "computer", display_width_px: 1280, display_height_px: 720, display_number: 1 });
-    expect(calls[1]).toEqual({ tool: "move", args: { x: 5, y: 6 } });
+    expect(calls[1]).toEqual({ tool: "computer", args: { action: "mouse_move", coordinate: [5, 6] } });
     const tr = (seen[1]!.body.messages as Array<{ content: Array<Record<string, unknown>> }>).at(-1)!.content[0]!;
     expect(tr.toolset_name).toBeUndefined();
   });
@@ -97,12 +92,14 @@ describe("vòng lặp API (HTTP giả)", () => {
   });
 
   it("dừng ở lỗi hành động đầu tiên: các khối còn lại 'Not executed'", async () => {
-    const { o, calls } = setup();
+    // Người gác h-cu từ chối hành động đầu tiên (tọa độ xấu) ⇒ khối thứ hai không được chạy.
+    const calls: Array<{ tool: string; args: Record<string, unknown> }> = [];
+    const { o } = setup({}, (tool, args) => { calls.push({ tool, args }); return Promise.resolve(args.action === "screenshot" ? shot(calls.length) : { ok: false, text: "invalid coordinate" }); });
     const bodies: Array<Record<string, unknown>> = [];
     const queue = [() => resp([use("a", "left_click", { coordinate: "xấu" }, true), use("b", "left_click", { coordinate: [1, 2] }, true)]), () => resp([{ type: "text", text: "thôi" }], undefined, "end_turn")];
     const f = vi.fn(async (_u: unknown, init?: RequestInit) => { bodies.push(JSON.parse(String(init!.body))); return queue.shift()!(); }) as unknown as typeof fetch;
     await runApiLoop(o, { fetch: f, sleep });
-    expect(calls.map((c) => c.tool)).toEqual(["screenshot"]);
+    expect(calls.map((c) => c.args.action)).toEqual(["screenshot", "left_click"]);
     const results = (bodies[1]!.messages as Array<{ content: Array<{ content: Array<{ text?: string }>; is_error?: boolean }> }>).at(-1)!.content;
     expect(results[0]!.is_error).toBe(true);
     expect(results[1]!.content[0]!.text).toMatch(/Not executed/);
@@ -148,7 +145,7 @@ describe("vòng lặp API (HTTP giả)", () => {
     const { o, ac, calls } = setup();
     const f = vi.fn(async () => { ac.abort(); return resp([use("u", "left_click", { coordinate: [1, 1] }, true)]); }) as unknown as typeof fetch;
     await runApiLoop(o, { fetch: f, sleep });
-    expect(calls.map((c) => c.tool)).toEqual(["screenshot"]);
+    expect(calls.map((c) => c.tool)).toEqual(["computer"]);
   });
 
   it("không có phiên điều khiển máy ⇒ báo, không gọi API", async () => {

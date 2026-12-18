@@ -81,6 +81,7 @@ class Run {
   usage = { steps: 0, screenshots: 0, tokens: 0, costUsd: undefined as number | undefined };
   proc?: AgentProc;
   pending = new Map<string, Pending>();
+  shotCounted = new Set<string>();
   stopReason?: AgentStopReason;
   error?: AgentRunView["error"];
   summary?: string;
@@ -271,8 +272,8 @@ export class AgentService {
       }
       case "tool": {
         r.usage.steps++;
-        const isShot = /(^|__)screenshot$/.test(w.tool) || (w.tool === "computer" && w.input.action === "screenshot");
-        if (isShot) r.usage.screenshots++;
+        const isShot = /(^|__)screenshot$/.test(w.tool) || (/(^|__)computer$/.test(w.tool) && w.input.action === "screenshot");
+        if (isShot) { r.usage.screenshots++; r.shotCounted.add(w.id); }
         const it = this.add(r, { k: "tool", toolId: w.id, tool: toolLabel(w.tool), summary: describeTool(w.tool, w.input), status: "run" });
         r.toolItems.set(w.id, it.id);
         if (r.usage.steps > s.maxSteps) this.stop("steps");
@@ -287,6 +288,12 @@ export class AgentService {
           it.result = cleanAgentText(w.text, 240) || undefined;
           const img = w.images[0];
           if (img) { const t = this.d.thumb(img); if (t) it.thumb = t; }
+        }
+        // h-cu: MỌI hành động điều khiển máy đều trả ảnh mới ⇒ tính vào trần số ảnh khi ảnh về (nếu chưa tính ở lúc gọi).
+        if (w.images.length > 0 && !r.shotCounted.has(w.id)) {
+          r.shotCounted.add(w.id);
+          r.usage.screenshots++;
+          if (r.usage.screenshots > s.maxScreenshots) this.stop("screenshots");
         }
         return;
       }

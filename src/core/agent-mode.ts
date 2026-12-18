@@ -156,8 +156,10 @@ export function describeTool(tool: string, input: unknown): string {
   const s = (v: unknown) => (typeof v === "string" ? v : "");
   const pick = s(i.command) || s(i.file_path) || s(i.notebook_path) || s(i.url) || s(i.query) || s(i.pattern) || s(i.path) || s(i.description) || s(i.prompt) || s(i.name) || s(i.text) || s(i.keys);
   if (isCuTool(tool)) {
-    const name = tool.replace(`mcp__${CU_SERVER}__`, "");
-    const at = typeof i.x === "number" && typeof i.y === "number" ? ` (${i.x}, ${i.y})` : "";
+    const base = tool.replace(`mcp__${CU_SERVER}__`, "");
+    const name = base === "computer" && typeof i.action === "string" ? i.action : base;
+    const c = Array.isArray(i.coordinate) && i.coordinate.length === 2 && i.coordinate.every((n) => typeof n === "number") ? (i.coordinate as number[]) : null;
+    const at = c ? ` (${c[0]}, ${c[1]})` : typeof i.x === "number" && typeof i.y === "number" ? ` (${i.x}, ${i.y})` : "";
     return cleanAgentText(`${name}${at}${pick ? ` ${pick}` : ""}`, 160);
   }
   return cleanAgentText(pick.replace(/\s+/g, " "), 200);

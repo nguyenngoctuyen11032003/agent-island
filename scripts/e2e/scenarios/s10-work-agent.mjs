@@ -11,7 +11,7 @@ const FAKE = resolve(ROOT, "tests", "agent-mode", "fake-claude.mjs");
 await S.run(async () => {
   const log = join(process.env.TEMP || ".", `h-agent-fake-${process.pid}.log`);
   await S.start({
-    config: (L) => ({ features: { work: { enabled: true, cwd: join(L.tmp, "proj"), level: "ask" } } }),
+    config: (L) => ({ features: { cu: { enabled: true }, work: { enabled: true, cwd: join(L.tmp, "proj"), level: "ask" } } }),
     files: { "proj/.keep": "" },
     extraEnv: { AGENT_ISLAND_WORK_FAKE_CLI: FAKE, FAKE_SCENARIO: "perm", FAKE_LOG: log },
   });
@@ -69,6 +69,29 @@ await S.run(async () => {
   const fin = await S.ns("work", "status");
   S.ok("trạng thái phiên = stopped", fin.run?.state === "stopped", String(fin.run?.state));
   await S.shot("s10-4-stopped.png");
+  // ---- Việc 4: nối thật buildMcpConfig() của h-cu (phiên điều khiển máy do "người dùng" bắt đầu; KHÔNG thực hiện hành động nào trên máy)
+  await waitFor(() => c.eval("!!document.querySelector('.wk-actions') || !document.querySelector('.wk-stop')"), 5000);
+  const cuSt = await S.ns("work", "status");
+  S.ok("availability.cu.available (h-cu bật trong cài đặt)", cuSt.availability.cu.available === true, JSON.stringify(cuSt.availability.cu));
+  const started = await S.ns("cu", "session-start", { level: "ask-high", minutes: 5 });
+  S.info("cu:session-start", JSON.stringify(started).slice(0, 200));
+  S.ok("phiên điều khiển máy đã bắt đầu", (await S.ns("cu", "status")).session?.state !== undefined && (await S.ns("cu", "status")).session !== null, JSON.stringify((await S.ns("cu", "status")).session ?? null).slice(0, 160));
+  if (await c.eval("!!document.querySelector('.wk-actions')")) await clickText(".wk-actions button", "/^(Việc mới|New task)$/");
+  await waitFor(() => c.eval("!!document.querySelector('.wk-form')"), 5000);
+  const cuBox = await c.eval("!!document.querySelector('.wk-check input[type=checkbox]')");
+  S.ok("biểu mẫu hiện ô Điều khiển máy", cuBox === true);
+  await c.eval("document.querySelector('.wk-form .wk-check input[type=checkbox]')?.click()");
+  S.ok("giao việc 4 (có điều khiển máy)", await runTask("chỉ kiểm cấu hình, không làm gì"));
+  S.ok("thẻ quyền 4", await waitFor(() => c.eval("!!document.querySelector('.wk-perm.wk-p-pending')"), 15000));
+  const all = readFileSync(log, "utf8").trim().split("\n").map((x) => JSON.parse(x));
+  const spawnLog = all.filter((l) => l.argv).at(-1);
+  const argv = spawnLog?.argv ?? [];
+  S.ok("CLI nhận --mcp-config + --strict-mcp-config + --allowedTools mcp__agent-island-cu", argv.includes("--mcp-config") && argv.includes("--strict-mcp-config") && argv[argv.indexOf("--allowedTools") + 1] === "mcp__agent-island-cu", argv.filter((x) => x.startsWith("--")).join(" "));
+  S.ok("token CHỈ nằm trong biến môi trường (không trên dòng lệnh)", spawnLog?.tokenEnvLen >= 16 && spawnLog?.tokenInArgv === false && !argv.join(" ").includes("Bearer"), JSON.stringify({ len: spawnLog?.tokenEnvLen, inArgv: spawnLog?.tokenInArgv }));
+  S.ok("không có cờ bỏ qua quyền", !argv.some((x) => /dangerously|bypassPermissions|danger-full-access/.test(x)));
+  await clickText(".wk-stop", "/./");
+  await waitFor(() => c.eval("!!document.querySelector('.wk-actions')"), 10000);
+  await S.ns("cu", "session-stop");
   S.ok("không có ngoại lệ trang", S.exceptions().length === 0, JSON.stringify(S.exceptions()).slice(0, 300));
   try { rmSync(log, { force: true }); } catch { /* bỏ qua */ }
 });

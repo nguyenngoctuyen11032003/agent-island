@@ -1,5 +1,6 @@
 import type { AgentImage, AgentWire } from "../../../core/agent-mode-parse";
 import { cleanAgentText } from "../../../core/agent-mode";
+import { COMPUTER_ACTIONS } from "../../../core/cu";
 import type { ApiRunOpts } from "./service";
 import type { CuActionResult } from "./cu-link";
 
@@ -63,38 +64,14 @@ export function trimOldImages(messages: Msg[], keep = KEEP_IMAGES): number {
   return drop.length;
 }
 
-/** Hành động của model → công cụ + tham số của người gác h-cu. null = không hỗ trợ. */
+/**
+ * Hành động của model → yêu cầu cho người gác h-cu. Hợp đồng h-cu (đã gộp): công cụ `computer` nhận ĐÚNG các trường của computer_20251124
+ * (`action`, `coordinate`, `start_coordinate`, `text`, `scroll_direction`, `scroll_amount`, `duration`, `region`), nên chuyển nguyên `input`;
+ * người gác tự kiểm tra (trường lạ, tọa độ ngoài ảnh…) và trả lỗi dễ hiểu cho model.
+ */
 export function mapAction(action: string, i: Record<string, unknown>): { tool: string; args: Record<string, unknown> } | { error: string } {
-  const xy = (c: unknown): { x: number; y: number } | null => (Array.isArray(c) && c.length === 2 && c.every((n) => typeof n === "number" && Number.isFinite(n)) ? { x: c[0] as number, y: c[1] as number } : null);
-  const need = (name: string) => ({ error: `Action "${name}" needs a valid coordinate [x, y].` });
-  switch (action) {
-    case "screenshot": return { tool: "screenshot", args: {} };
-    case "left_click": case "right_click": case "middle_click": case "double_click": {
-      const p = xy(i.coordinate);
-      if (!p) return need(action);
-      if (action === "double_click") return { tool: "double_click", args: p };
-      return { tool: "click", args: { ...p, button: action === "left_click" ? "left" : action === "right_click" ? "right" : "middle" } };
-    }
-    case "mouse_move": { const p = xy(i.coordinate); return p ? { tool: "move", args: p } : need(action); }
-    case "left_click_drag": {
-      const a = xy(i.start_coordinate), b = xy(i.coordinate);
-      return a && b ? { tool: "drag", args: { start_x: a.x, start_y: a.y, end_x: b.x, end_y: b.y } } : need(action);
-    }
-    case "scroll": {
-      const p = xy(i.coordinate);
-      const dir = i.scroll_direction;
-      if (dir !== "up" && dir !== "down" && dir !== "left" && dir !== "right") return { error: "scroll_direction must be up, down, left or right." };
-      const amount = typeof i.scroll_amount === "number" ? Math.max(1, Math.min(30, Math.trunc(i.scroll_amount))) : 3;
-      return { tool: "scroll", args: { direction: dir, amount, ...(p ?? {}) } };
-    }
-    case "type": return typeof i.text === "string" && i.text ? { tool: "type_text", args: { text: i.text } } : { error: "type needs text." };
-    case "key": return typeof i.text === "string" && i.text ? { tool: "key", args: { keys: i.text.toLowerCase().replace(/\s+/g, "") } } : { error: "key needs text." };
-    case "wait": {
-      const s = typeof i.duration === "number" ? i.duration : 1;
-      return { tool: "wait", args: { ms: Math.max(0, Math.min(10_000, Math.round(s * 1000))) } };
-    }
-    default: return { error: `Action "${action.slice(0, 40)}" is not supported on this computer.` };
-  }
+  if (!(COMPUTER_ACTIONS as readonly string[]).includes(action)) return { error: `Action "${cleanAgentText(action, 40)}" is not supported on this computer.` };
+  return { tool: "computer", args: { ...i, action } };
 }
 
 const APP_TOOLS = [
@@ -119,10 +96,10 @@ export async function runApiLoop(o: ApiRunOpts, d: ApiLoopDeps): Promise<void> {
   };
 
   // Ảnh đầu tiên cho biết kích thước hiển thị (công cụ cũ cần khai báo); cũng tiết kiệm một vòng.
-  const first = await o.cu.exec("screenshot", {}, o.signal);
+  const first = await o.cu.exec("computer", { action: "screenshot" }, o.signal);
   if (!first?.ok || !first.image) { end(false, "Could not capture the screen (is the computer-control session running?)."); return; }
   const dims = { w: first.image.width, h: first.image.height };
-  o.emit({ w: "tool", id: "init-shot", tool: "mcp__agent-island-cu__screenshot", input: {}, sub: false });
+  o.emit({ w: "tool", id: "init-shot", tool: "mcp__agent-island-cu__computer", input: {}, sub: false });
   o.emit({ w: "tool_result", id: "init-shot", error: false, text: "", images: [{ mime: first.image.mimeType, data: first.image.data } satisfies AgentImage] });
 
   const computerTool: Block = kind === "toolset"
