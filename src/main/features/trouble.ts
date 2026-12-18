@@ -50,6 +50,13 @@ function foregroundSample(timeoutMs = 4000): Promise<ForegroundSample | null> {
   });
 }
 
+/** Cửa sổ phía trước thuộc chính app này (so đường dẫn tệp chạy; nếu không đọc được đường dẫn thì so tên tiến trình). */
+function isOwnProcess(path: string, exe: string): boolean {
+  const own = process.execPath.toLowerCase();
+  if (path) return path.toLowerCase() === own;
+  return !!exe && own.endsWith(`\\${exe.toLowerCase()}.exe`);
+}
+
 function nodeWorks(): Promise<boolean> {
   return new Promise((done) => {
     try {
@@ -154,6 +161,7 @@ async function fullscreenFacts(f: FeatureContext): Promise<FullscreenFacts> {
     exceptions: peeks.fullscreenExceptions,
     smartMode: smartHolds(),
     probeOk: process.platform !== "win32" ? true : sample !== null,
+    selfFg: !!fg && isOwnProcess(fg.path, fg.exe),
   };
 }
 

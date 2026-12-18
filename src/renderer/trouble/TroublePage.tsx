@@ -5,6 +5,9 @@ import { createTroubleApi, type TroubleApi } from "./api";
 import { makeTp, type Tp } from "./i18n";
 import { ALL_IDS, findingHow, findingText, formatTime, iconOfLevel, runSequential, sortFindings, summarize, toneOfLevel } from "./model";
 
+/** Số giây đếm ngược của "Kiểm tra sau N giây" (đủ để Alt+Tab sang game). */
+export const DELAY_SECONDS = 5;
+
 export type CheckState = { state: "idle" } | { state: "running" } | { state: "done"; result: CheckResult } | { state: "error" };
 export type FixNote = { id: TroubleId; ok: boolean } | null;
 
@@ -17,6 +20,10 @@ export interface TroubleViewProps {
   fixNote: FixNote;
   onRun(id: TroubleId): void;
   onRunAll(): void;
+  /** Mục "toàn màn hình": đếm ngược N giây (để bạn kịp chuyển sang game/ứng dụng cần thử) rồi mới dò. */
+  onRunDelayed?(id: TroubleId): void;
+  /** Số giây còn lại của lần kiểm tra trễ đang đếm ngược (null = không đếm). */
+  countdown?: number | null;
   onFix(id: TroubleId, action: FixAction): void;
 }
 
@@ -25,14 +32,24 @@ function Card({ id, p }: { id: TroubleId; p: TroubleViewProps }) {
   const st = p.checks[id];
   const running = st.state === "running";
   const result = st.state === "done" ? st.result : null;
+  const delayable = id === "fullscreen" && typeof p.onRunDelayed === "function";
+  const counting = id === "fullscreen" && typeof p.countdown === "number";
+  const busyAny = p.allRunning || running;
   return (
     <Section
       title={t(`c_${id}`)}
       description={t(`cd_${id}`)}
-      actions={<Button size="sm" variant={result ? "secondary" : "primary"} icon={result ? "history" : "tick"} loading={running} disabled={p.allRunning && !running} onClick={() => p.onRun(id)}>{running ? t("running") : result ? t("rerun") : t("run")}</Button>}
+      actions={(
+        <div className="tb-actions">
+          {delayable && <Button size="sm" variant="secondary" icon="timer" disabled={busyAny || counting} onClick={() => p.onRunDelayed?.(id)}>{t("runDelayed", { s: DELAY_SECONDS })}</Button>}
+          <Button size="sm" variant={result ? "secondary" : "primary"} icon={result ? "history" : "tick"} loading={running} disabled={(p.allRunning && !running) || counting} onClick={() => p.onRun(id)}>{running ? t("running") : result ? t("rerun") : t("run")}</Button>
+        </div>
+      )}
     >
       <div className="tb-body" data-check={id}>
         {id === "notifications" && <p className="tb-note">{t("notesTest")}</p>}
+        {delayable && <p className="tb-note">{t("delayedNote", { s: DELAY_SECONDS })}</p>}
+        {counting && <p className="tb-note tb-countdown" role="status">{t("delayedHint", { s: p.countdown as number })}</p>}
         <div role="status" aria-live="polite" className="tb-live">
           {st.state === "idle" && <p className="tb-note">{t("never")}</p>}
           {st.state === "error" && <p className="tb-bad" role="alert">{t("failed")}</p>}
@@ -112,9 +129,11 @@ export function TroublePage({ vi, api: apiProp }: TroublePageProps) {
   const [checks, setChecks] = useState<Record<TroubleId, CheckState>>(IDLE);
   const [allRunning, setAllRunning] = useState(false);
   const [fixNote, setFixNote] = useState<FixNote>(null);
+  const [countdown, setCountdown] = useState<number | null>(null);
   const alive = useRef(true);
   const busy = useRef(false);
-  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  const tick = useRef<ReturnType<typeof setInterval> | null>(null);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; if (tick.current) clearInterval(tick.current); }; }, []);
 
   const runOne = useCallback(async (id: TroubleId) => {
     setFixNote(null);
@@ -134,6 +153,21 @@ export function TroublePage({ vi, api: apiProp }: TroublePageProps) {
     setAllRunning(true);
     void runSequential(ALL_IDS, runOne, () => alive.current).finally(() => { busy.current = false; if (alive.current) setAllRunning(false); });
   }, [runOne]);
+  const onRunDelayed = useCallback((id: TroubleId) => {
+    if (busy.current) return;
+    busy.current = true;
+    let left = DELAY_SECONDS;
+    setCountdown(left);
+    tick.current = setInterval(() => {
+      left -= 1;
+      if (!alive.current) { if (tick.current) clearInterval(tick.current); return; }
+      if (left > 0) { setCountdown(left); return; }
+      if (tick.current) clearInterval(tick.current);
+      tick.current = null;
+      setCountdown(null);
+      void runOne(id).finally(() => { busy.current = false; });
+    }, 1000);
+  }, [runOne]);
   const onFix = useCallback((id: TroubleId, action: FixAction) => {
     void api.fix(action).then((ok) => {
       if (!alive.current) return;
@@ -144,5 +178,5 @@ export function TroublePage({ vi, api: apiProp }: TroublePageProps) {
     });
   }, [api, runOne]);
 
-  return <TroubleView t={t} vi={vi} checks={checks} allRunning={allRunning} fixNote={fixNote} onRun={onRun} onRunAll={onRunAll} onFix={onFix} />;
+  return <TroubleView t={t} vi={vi} checks={checks} allRunning={allRunning} fixNote={fixNote} onRun={onRun} onRunAll={onRunAll} onRunDelayed={onRunDelayed} countdown={countdown} onFix={onFix} />;
 }

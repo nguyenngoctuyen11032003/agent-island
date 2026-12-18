@@ -106,6 +106,6 @@ export const CODE_LEVELS: Readonly<Record<TroubleId, Readonly<Record<string, Lev
   hotkeys: { invalid: "bad", duplicate: "bad", taken: "bad", notRegistered: "warn", registeredOk: "ok", noHotkeys: "info", doubleCtrl: "info" },
   fullscreen: {
     probeFail: "warn", yielding: "info", excepted: "info", exclusiveAvoidOff: "warn", avoidOff: "warn", exclusiveNotYielding: "warn", fullscreenNotYielding: "warn",
-    noFullscreenNow: "ok", orbMode: "info", smartHidden: "info", avoidDisabled: "info",
+    noFullscreenNow: "ok", selfForeground: "info", orbMode: "info", smartHidden: "info", avoidDisabled: "info",
   },
 };

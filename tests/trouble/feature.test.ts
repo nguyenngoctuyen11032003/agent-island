@@ -239,6 +239,14 @@ describe("game / toàn màn hình", () => {
   it("không có gì chặn → noFullscreenNow", async () => {
     expect(codes(await runCheck(fc(), "fullscreen"))).toEqual(["noFullscreenNow"]);
   });
+  it("cửa sổ phía trước là chính Agent Island (Cài đặt) → selfForeground thay vì khẳng định không có gì chặn", async () => {
+    h.fgLine = fg({ exe: "electron", path: process.execPath });
+    expect(codes(await runCheck(fc(), "fullscreen"))).toEqual(["selfForeground"]);
+    h.fgLine = fg({ exe: "electron", path: "" }); // không đọc được đường dẫn: so theo tên tệp chạy
+    const own = process.execPath.split(/[\\/]/).pop()!.replace(/\.exe$/i, "").toLowerCase();
+    h.fgLine = fg({ exe: own, path: "" });
+    expect(codes(await runCheck(fc(), "fullscreen"))).toEqual(["selfForeground"]);
+  });
   it("island đang nhường chỗ cho game → yielding kèm tên tiến trình", async () => {
     h.fgLine = game(); h.fullscreen = true;
     expect((await runCheck(fc(), "fullscreen")).findings.find((f) => f.code === "yielding")?.params).toEqual({ exe: "hades" });

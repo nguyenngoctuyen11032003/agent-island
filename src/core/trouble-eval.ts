@@ -218,6 +218,8 @@ export interface FullscreenFacts {
   smartMode: "normal" | "orb" | "hidden";
   /** Tiến trình dò chạy được (false = PowerShell bị chặn…). */
   probeOk: boolean;
+  /** Cửa sổ phía trước chính là Agent Island (ví dụ cửa sổ Cài đặt đang chứa nút bấm): không biết được game/app khác có chặn island không. */
+  selfFg?: boolean;
 }
 
 export function evalFullscreen(f: FullscreenFacts): Finding[] {
@@ -234,7 +236,8 @@ export function evalFullscreen(f: FullscreenFacts): Finding[] {
     if (excepted) out.push({ code: "excepted", level: "info", params: p, fix: ["goto-peeks"] });
     else if (!f.avoid) out.push({ code: exclusive ? "exclusiveAvoidOff" : "avoidOff", level: "warn", params: p, fix: ["goto-peeks"] });
     else out.push({ code: exclusive ? "exclusiveNotYielding" : "fullscreenNotYielding", level: "warn", params: p, fix: ["goto-peeks"] });
-  } else out.push({ code: "noFullscreenNow", level: "ok", params: p });
+  } else if (f.selfFg) out.push({ code: "selfForeground", level: "info" });
+  else out.push({ code: "noFullscreenNow", level: "ok", params: p });
   if (f.smartMode === "orb") out.push({ code: "orbMode", level: "info" });
   else if (f.smartMode === "hidden") out.push({ code: "smartHidden", level: "info" });
   if (!f.avoid && !shown) out.push({ code: "avoidDisabled", level: "info", fix: ["goto-peeks"] });

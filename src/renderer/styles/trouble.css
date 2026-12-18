@@ -2,6 +2,7 @@
 .tb-root { display: flex; flex-direction: column; gap: var(--ai-sp-5); min-width: 0; }
 .tb-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--ai-sp-3); }
 .tb-head > .tb-intro { flex: 1 1 16rem; min-width: 0; }
+.tb-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--ai-sp-2); }
 .tb-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; margin: 0; }
 .tb-intro, .tb-note, .tb-time { margin: 0; font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); line-height: var(--ai-lh-body); color: var(--ai-fg-muted); overflow-wrap: anywhere; }
 .tb-body { display: flex; flex-direction: column; gap: var(--ai-sp-3); min-width: 0; }

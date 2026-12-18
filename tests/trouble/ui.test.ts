@@ -205,6 +205,18 @@ describe("TroubleView (nội dung + a11y)", () => {
     expect(h).toContain("Không làm được");
     expect(html(props({ fixNote: { id: "display", ok: true } }))).toContain("Đã làm xong.");
   });
+  it("mục toàn màn hình có thêm nút \"Kiểm tra sau N giây\" (chỉ khi có onRunDelayed) và hiện đếm ngược", () => {
+    for (const vi of [true, false]) {
+      const t = makeTroubleTp(vi);
+      const h0 = html(props({}, vi));
+      expect(h0).not.toContain(t("runDelayed", { s: 5 }));
+      const h1 = html(props({ onRunDelayed: noop }, vi));
+      expect((h1.match(new RegExp(`>${t("runDelayed", { s: 5 })}<`, "g")) ?? []).length).toBe(1);
+      expect(h1).toContain(t("delayedNote", { s: 5 }));
+      const h2 = html(props({ onRunDelayed: noop, countdown: 3 }, vi));
+      expect(h2).toContain(t("delayedHint", { s: 3 }));
+    }
+  });
   it("thông báo: nói rõ kiểm tra này gửi MỘT thông báo thử", () => {
     expect(html(props())).toContain("gửi MỘT thông báo thử");
     expect(html(props({}, false))).toContain("sends ONE test notification");

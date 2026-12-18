@@ -213,6 +213,9 @@ describe("game / toàn màn hình chặn island", () => {
     expect(codes(evalFullscreen({ ...F, smartMode: "hidden" }))).toContain("smartHidden");
     expect(find(evalFullscreen({ ...F, probeOk: false, fg: null }), "probeFail")?.level).toBe("warn");
     expect(codes(evalFullscreen({ ...F, avoid: false }))).toContain("avoidDisabled");
+    // Cửa sổ phía trước là chính Agent Island: không khẳng định "không có gì chặn"
+    expect(codes(evalFullscreen({ ...F, selfFg: true, fg: { exe: "electron", covers: false, zoomed: true, ignored: false } }))).toEqual(["selfForeground"]);
+    expect(codes(evalFullscreen({ ...F, selfFg: true, yielding: true }))).toContain("yielding");
   });
 });
 
@@ -235,7 +238,7 @@ describe("bảng mã CODE_LEVELS khớp với những gì evaluator trả", () =
       { items: [{ ...K.items[0]!, registered: false }] }, { items: [{ ...K.items[0]!, valid: false }] }].forEach(k);
     const g = { exe: "hades", covers: true, zoomed: false, ignored: false };
     const f = (o: Partial<FullscreenFacts>) => take("fullscreen", evalFullscreen({ ...F, ...o }));
-    [{}, { probeOk: false }, { fg: g, yielding: true }, { fg: g, exceptions: ["hades"] }, { avoid: false, fg: g, qns: 3 }, { avoid: false, fg: g }, { fg: g, qns: 3 }, { fg: g }, { smartMode: "orb" as const }, { smartMode: "hidden" as const }, { avoid: false }].forEach(f);
+    [{}, { probeOk: false }, { fg: g, yielding: true }, { fg: g, exceptions: ["hades"] }, { avoid: false, fg: g, qns: 3 }, { avoid: false, fg: g }, { fg: g, qns: 3 }, { fg: g }, { smartMode: "orb" as const }, { smartMode: "hidden" as const }, { avoid: false }, { selfFg: true }].forEach(f);
     for (const id of TROUBLE_IDS) expect([...sets[id]].sort(), id).toEqual(Object.keys(CODE_LEVELS[id]).sort());
   });
   it("evaluate() dùng đúng evaluator, gộp mức tệ nhất và luôn có ít nhất một dòng", () => {
