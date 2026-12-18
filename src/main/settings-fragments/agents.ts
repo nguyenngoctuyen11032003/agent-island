@@ -37,7 +37,7 @@ const agents = defineFragment<AgentsFragment>({
   defaults: structuredClone(DEFAULT_AGENTS_SETTINGS),
   validate: (raw, fb) => {
     const r = record(raw);
-    const ru = record(r.rules), sl = record(r.safeList), dl = record(r.decisionLog), ins = record(r.insight), an = record(ins.anomaly), se = record(r.sessions), rm = record(r.remote), ad = record(r.adapters), ph = record(r.phone);
+    const ru = record(r.rules), sl = record(r.safeList), dl = record(r.decisionLog), ins = record(r.insight), an = record(ins.anomaly), se = record(r.sessions), rm = record(r.remote), ad = record(r.adapters), ph = record(r.phone), nf = record(r.notify);
     const adapters = { ...fb.adapters } as Record<AgentId, boolean>;
     for (const id of AGENT_IDS) adapters[id] = bool(ad[id], fb.adapters[id]);
     // claude và codex là agent có sẵn: không tắt được bằng cờ này (có công tắc riêng ở module/Cài đặt cũ).
@@ -65,6 +65,7 @@ const agents = defineFragment<AgentsFragment>({
       remote: { enabled: bool(rm.enabled, fb.remote.enabled), wslMode: oneOf(rm.wslMode, ["auto", "mirrored", "nat"] as const, fb.remote.wslMode) },
       adapters,
       phone: { allowDanger: bool(ph.allowDanger, fb.phone.allowDanger) },
+      notify: { onDone: bool(nf.onDone, fb.notify.onDone) },
     };
   },
   dataNotice: {

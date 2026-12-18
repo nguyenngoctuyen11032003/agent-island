@@ -15,7 +15,7 @@ import { IslandRecDot } from "./notes";
 import { KeyHints, useFocusMode, useIslandGestures } from "./input";
 import { Expanded, type View } from "./Expanded";
 import { findTab } from "./tabs-registry";
-import { AgentNotice, GenericNotice } from "./Notice";
+import { ackActivity, AgentNotice, GenericNotice } from "./Notice";
 import { permDefaults } from "./permq/defaults";
 import { Pill } from "./Pill";
 import { InboxBadge } from "./InboxTab";
@@ -326,6 +326,7 @@ export function App() {
   const openFromClick = () => { if (openOnHover) pin("click-open"); else setHoverOpen(true); };
   // Bấm hoạt động trên island thu gọn (viên thuốc / thông báo): mở đúng trang của nó.
   const openActivity = (a?: Activity) => {
+    ackActivity(a); // nhấp = đã đọc (hộp thư + huy hiệu)
     const n = notifOf(a);
     if (n) {
       // Thông báo Windows: mở app đã gửi; không mở được (không có app / không phải Windows) thì mở trang Thông báo.

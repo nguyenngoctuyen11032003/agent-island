@@ -1,4 +1,5 @@
 import { redact, shorten } from "../core/redact";
+import { detectFollowUp } from "../core/notify-class";
 import { basename } from "../core/path";
 import type { AgentEvent, AgentSource, BackgroundTask, EventType, HostInfo } from "../core/types";
 
@@ -143,6 +144,7 @@ export function normalizeHook(env: HookEnvelope, opts: NormalizeOptions = { stor
   switch (hook) {
     case "UserPromptSubmit":
       ev.message = opts.storePrompt ? shorten(promptSummary(str(p.prompt) ?? "")) : "(prompt ẩn)";
+      if (/^\s*(<system-reminder>[\s\S]*?<\/system-reminder>\s*)*<task-notification>/.test(str(p.prompt) ?? "")) ev.synthetic = true;
       break;
     case "PreToolUse":
     case "PostToolUse":
@@ -162,6 +164,8 @@ export function normalizeHook(env: HookEnvelope, opts: NormalizeOptions = { stor
       break;
     case "Stop":
       ev.message = shorten(str(p.last_assistant_message), 60) || undefined;
+      // Tin nhắn cuối đang hỏi/đề nghị bước tiếp? (chỉ lượt của agent chính; chỉ giữ câu trích ngắn đã che bí mật, không giữ cả tin)
+      if (!ev.agentId) { const f = detectFollowUp(str(p.last_assistant_message)); if (f) ev.followUp = f; }
       // Claude Code kèm danh sách việc nền còn chạy (đã quan sát trên bản 2.1.348): nguồn sự thật để đối chiếu subagent bị mất sự kiện.
       ev.backgroundTasks = parseBackgroundTasks(p.background_tasks);
       break;

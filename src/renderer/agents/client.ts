@@ -25,6 +25,8 @@ export const agentxApi = {
   rename: (sessionId: string, name: string): Promise<unknown> => call("rename", sessionId, name),
   hideOld: (hours: number): Promise<unknown> => call("hideOld", hours),
   dismissInsight: (id: string): Promise<unknown> => call("dismissInsight", id),
+  /** Nhấp vào thông báo = đã đọc: hộp thư đánh dấu đã đọc, huy hiệu giảm, popup đóng (thẻ quyền chưa quyết chỉ "đã xem"). Lỗi → bỏ qua (nhấp vẫn mở island như cũ). */
+  ack: (p: import("../../core/agent-types").AckPayload): Promise<unknown> => call("ack", p),
   /** Lưu lựa chọn hiển thị (nhóm theo dự án, chỉ "cần tôi"). Kênh này CHƯA có trong AGENTX_CHANNELS: xem NOTES/agents-session.md; thiếu thì giao diện giữ ở bộ nhớ. */
   setView: (patch: { groupByProject?: boolean; onlyNeedsMe?: boolean }): Promise<unknown> => call("setView", patch),
 };
