@@ -1,7 +1,7 @@
 # Đóng góp cho Agent Island
 
 Cảm ơn bạn đã muốn giúp. Tài liệu này ngắn gọn: các quy tắc bắt buộc, cách chạy kiểm thử, và những gì CI kiểm tự động.
-Giấy phép dự án là GPL-3.0-or-later; không telemetry, không phụ thuộc trả phí (xem README, mục Riêng tư).
+Giấy phép dự án là GPL-3.0-or-later; không telemetry, không phụ thuộc trả phí (xem [README](README.md), mục Riêng tư). Muốn chạy từ mã nguồn: [`docs/development.md`](docs/development.md).
 
 ## Quy tắc bắt buộc
 
@@ -19,8 +19,9 @@ Giấy phép dự án là GPL-3.0-or-later; không telemetry, không phụ thu�
    Khóa đã lỡ đẩy lên git coi như đã lộ: **thu hồi/xoay khóa**, đừng chỉ xóa khỏi tệp.
 5. **Test phải xác định được.** Ngẫu nhiên thì có hạt giống cố định trong CI (`QA_SEED`; xem `tests/qa/_pbt/index.ts`), thời gian dùng đồng hồ giả,
    tránh `setTimeout` thật; nếu buộc phải chạm thời gian thật thì để biên rộng.
-6. **Không thêm phụ thuộc npm** nếu chưa được duyệt (nêu giấy phép + lý do trong PR). Không đổi giấy phép. Không thêm kết nối mạng ra ngoài mà không ghi vào bảng mạng trong README.
+6. **Không thêm phụ thuộc npm** nếu chưa được duyệt (nêu giấy phép + lý do trong PR). Không đổi giấy phép. Không thêm kết nối mạng ra ngoài mà không ghi vào bảng kết nối mạng ở [`docs/user-guide.md`](docs/user-guide.md#riêng-tư-và-kết-nối-mạng) (và `docs/privacy.md`).
 7. **Chỉ sửa tệp trong vùng của mình** nếu bạn là một agent trong `OWNERSHIP.md`; tệp chung do người tích hợp sửa.
+8. **Tài liệu đi cùng mã.** Đổi tính năng người dùng thấy thì cập nhật tài liệu tương ứng ([`docs/user-guide.md`](docs/user-guide.md), [`docs/features.md`](docs/features.md), [`CHANGELOG.md`](CHANGELOG.md)). Mục trạng thái chỉ đánh ✅ khi đã chạy thật. Liên kết tương đối trong tài liệu phải trỏ tới tệp có thật (test `tests/docs/` kiểm). Thêm một mục kiểm hay một mã phát hiện cho trang Khắc phục sự cố thì phải thêm vào [`docs/troubleshooting.md`](docs/troubleshooting.md) và bản tiếng Anh.
 
 Miễn trừ quy tắc 2 chỉ khi PR thật sự không đổi hành vi (sửa chú thích, đổi tên biến cục bộ): thêm vào mô tả PR một dòng
 `Miễn test core: <lý do ≥ 10 ký tự>`. Cổng in lý do ra log; người duyệt PR có thể bác bỏ.
@@ -64,8 +65,12 @@ Một số thứ test tự động không thay được (nhiều màn hình khá
 [`docs/qa-matrix.md`](docs/qa-matrix.md) (kết quả, ✅/⚠️/❌ kèm bằng chứng) và [`docs/qa-manual.md`](docs/qa-manual.md) (các bước thử tay đánh số, có ô dán kết quả).
 Nếu PR của bạn cần thử trên máy thật mà bạn không có máy, ghi rõ trong PR và giữ ⚠️ trong ma trận: **đừng đánh ✅ khi chưa chạy thật.**
 
-## Commit và PR
+## Nhánh, commit và PR
 
-- Commit nhỏ, có tiền tố rõ nghĩa: `feat(...)`, `fix(...)`, `test(...)`, `docs(...)`, `chore(...)`.
+- **Nhánh:** `feat/<slug>` cho tính năng, `fix/<slug>` cho sửa lỗi, `docs/<slug>`, `chore/<slug>`, `test/<slug>` cho phần còn lại; `<slug>` ngắn, chữ thường, nối bằng dấu gạch (ví dụ `feat/g12-docs`). Tách nhánh từ `main`, không đẩy thẳng lên `main`. CI kiểm vùng sở hữu (`OWNERSHIP.md`) cho nhánh `feat/*`.
+- **Vùng sở hữu:** [`OWNERSHIP.md`](OWNERSHIP.md) liệt kê ai giữ tệp nào. Tệp chung (đăng ký IPC, danh sách trang Cài đặt, `README.md`…) chỉ sửa một dòng cho việc đăng ký và nêu rõ trong mô tả PR.
+- **Trước khi mở PR:** chạy `npm run qa` (typecheck, test, cổng core, quét bí mật). Sửa phần giao diện thì chạy thêm `npm run visual` và, với trang Cài đặt, `npm run layout:pages`.
+
+- Commit nhỏ, viết bằng tiếng Việt, có tiền tố rõ nghĩa: `feat(...)`, `fix(...)`, `test(...)`, `docs(...)`, `chore(...)`.
 - Mô tả PR theo mẫu `.github/pull_request_template.md` (đã có các ô kiểm bên trên).
 - Báo lỗ hổng bảo mật theo `SECURITY.md`, **không** mở issue công khai.
