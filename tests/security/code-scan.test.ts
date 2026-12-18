@@ -29,6 +29,7 @@ describe("shell.openExternal: mọi chỗ gọi đã được duyệt", () => {
     "src/main/features/lnc.ts": { n: 1, why: "regex ^https?:// ngay trước khi mở" },
     "src/main/features/notifications.ts": { n: 1, why: "hằng ms-settings:privacy-notifications" },
     "src/main/features/release.ts": { n: 1, why: "trang Releases dựng từ hằng DEFAULT_FEED (đề xuất quay về bản trước), sau hộp thoại xác nhận" },
+    "src/main/features/trouble.ts": { n: 1, why: "WIN_URIS: ba hằng ms-settings: cố định (thông báo, quyền riêng tư thông báo, màn hình), khóa là kiểu đóng" },
     "src/main/launcher.ts": { n: 1, why: "searchUrl() dựng từ hằng + encode" },
     "src/main/modules/calendar.ts": { n: 1, why: "https-only (engine tài khoản); cái còn lại đã chuyển sang openExternalSafe" },
     "src/main/modules/inbox.ts": { n: 2, why: "safeUri() (danh sách lược đồ) và openFix với URI do app tạo" },
