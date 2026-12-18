@@ -39,6 +39,9 @@ import { ModelPicker } from "./ModelPicker";
 import { findModel, providerState, shortName, usable, type ModelChoice } from "./models";
 import { nearBottom } from "./scroll";
 import * as io from "./transport";
+import { WorkView } from "./WorkView";
+import { useWork } from "./work-hooks";
+import { useWt } from "./work-i18n";
 
 let handledListen = 0;
 /** Số tin dựng một lượt ở cuối cuộc trò chuyện (và mỗi lần bấm "Hiện … tin cũ hơn"). */
@@ -79,6 +82,11 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
   const [voice, setVoice] = useState<VoiceStatus | null>(null);
   const [tts, setTts] = useState<{ installing: boolean; progress?: { pct: number } }>({ installing: false });
   const [live, setLive] = useState(false);
+  const [work, setWork] = useState(false);
+  const wk = useWork();
+  const { t: tw } = useWt();
+  const workOk = !!wk.status?.settings.enabled && !!wk.status.availability.available;
+  useEffect(() => { void wk.refresh(); }, [focusSignal]); // eslint-disable-line react-hooks/exhaustive-deps
   const [speaking, setSpeaking] = useState(false);
   const [caption, setCaption] = useState({ you: "", ai: "" });
   const [dictating, setDictating] = useState(false);
@@ -589,6 +597,7 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
         <button ref={histBtn} type="button" className="ai-ib" onClick={() => { setPicker(false); setDrawer(true); void refresh(); }} title={t("assistant.history")} aria-label={t("assistant.history")} aria-expanded={drawer}><Icon name="history" size={16} /></button>
         {!live && <ModelPicker choice={choice} onChoose={choose} effort={prefs.effort} onEffort={(e) => updatePrefs((p) => ({ ...p, effort: e }))} prov={{ ...prov, recheck }} prefs={prefs} updatePrefs={updatePrefs} open={picker} setOpen={setPicker} grab={() => void window.island.invoke("island:keyboard", true)} />}
         {live && <span className="grow" />}
+        {workOk && !live && <button type="button" className={`ai-ib ${work ? "on" : ""}`} onClick={() => setWork((v) => !v)} title={tw("open")} aria-label={tw("open")} aria-pressed={work}><Icon name="tools" size={15} /></button>}
         <button type="button" className="ai-ib" onClick={toggleWide} title={t(wide ? "assistant.shrink" : "assistant.expand")} aria-label={t(wide ? "assistant.shrink" : "assistant.expand")} aria-pressed={wide}><Icon name={wide ? "shrink" : "expand"} size={15} /></button>
         <button type="button" className="ai-ib" onClick={newChat} title={t("assistant.newChat")} aria-label={t("assistant.newChat")}><Icon name="compose" size={16} /></button>
       </div>
@@ -600,7 +609,9 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
       <div className="aix-sr" aria-live="polite" aria-atomic="false">{saidPolite}</div>
       <div className="aix-sr" role="alert" aria-live="assertive">{saidAssertive}</div>
 
-      {live ? (
+      {work && workOk ? (
+        <WorkView onBack={() => setWork(false)} speak={(s) => say([plainForSpeech(s)])} />
+      ) : live ? (
         <LiveView idleSeconds={idleLeft} perms={snap.permissions.length > 0 ? <PermQueue perms={snap.permissions} sessions={snap.sessions} defaults={permDefaults(snap)} now={now} {...windowActions()} /> : null} voice={voice} phase={phase} level={mic.level} micFailed={liveMicState === "failed"} caption={caption} canSpeak={speaker.current.available()} ttsLoading={tts.installing ? tts.progress?.pct ?? 0 : null} barge={barge} last={st.msgs.at(-1)} lang={lang}
           onOrb={orbTap} onEnd={() => setLive(false)} onDecide={(m, i, d) => h.onDecide(m as UiMessage, i, d)} />
       ) : (
@@ -624,7 +635,7 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
           </>)}
         </div>
       )}
-      {!live && (
+      {!live && !work && (
         <div className="aix-bottom">
           {/* Nằm trong khối đáy để luôn neo ngay trên ô nhập, dù ô nhập cao bao nhiêu dòng. */}
           {jump && st.msgs.length > 0 && (
