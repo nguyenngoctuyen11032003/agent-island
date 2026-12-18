@@ -1,6 +1,6 @@
 # Báo cáo Gói 12: đóng gói, cài đặt, onboarding, tài liệu + nợ hiệu năng
 
-Ngày: 2026-12-18. Nhánh `feat/g12-integration` (gộp `g12-pkg`, `g12-install`, `g12-onb`, `g12-docs`, `perf-debt`; `perf-ram` xem mục riêng).
+Ngày: 2026-12-18. Nhánh `feat/g12-integration` (gộp `g12-pkg`, `g12-install`, `g12-onb`, `g12-docs`, `perf-debt`, `perf-ram`).
 
 ## Đã làm
 
@@ -26,7 +26,7 @@ Ngày: 2026-12-18. Nhánh `feat/g12-integration` (gộp `g12-pkg`, `g12-install`
 ## Chưa đạt / giới hạn (nói thẳng)
 
 - ❌ **Kích thước bộ cài 114,6 MB, không đạt ≤ 85 MB**: Chromium của Electron 45 chiếm phần lớn (`Agent Island.exe` nén ~78 MB). Con số 104 MB trong Prompt là của Electron 38. Cần quyết định sản phẩm: chấp nhận ~115 MB.
-- ⚠️ RAM rảnh ~160 MB so với ngân sách 150 MB: heap JS của main chỉ 14,7 MB, phần còn lại là bộ nhớ native của Chromium.
+- ⚠️ RAM rảnh ~160–172 MB (tùy cách đo) so với ngân sách 150 MB; heap JS của main chỉ 14,7 MB, phần còn lại là bộ nhớ native của Chromium (`NOTES/perf-ram.md`). A/B xen kẽ 3 vòng: `--js-flags=--lite-mode` giảm ~18 MB (172→154) nhưng CHƯA áp dụng vì chưa kiểm CPU/độ mượt; các cờ khác không lợi. Ba PowerShell thường trú (~253 MB) nằm ngoài số ngân sách 150 MB. Việc tiếp: áp dụng `--lite-mode` có công tắc env, đo lại.
 - ⚠️ CPU của soak 10–15 phút dao động > 10 % do morph island + máy dùng chung; cần soak dài hơn hoặc ngưỡng theo trung vị.
 - ⚠️ `release.yml` chưa đưa zip portable vào Release; updater chưa nhận ra bản portable.
 - ⚠️ Chạy bộ cài/gỡ thật, registry Run thật, đăng xuất/tắt máy, Windows 10, Focus Assist thật: cần máy sạch (riêng laptop này sẽ thử ở bước cài đặt thật).
