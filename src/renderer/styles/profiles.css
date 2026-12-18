@@ -128,8 +128,8 @@ button.prf-chip:hover { background: color-mix(in srgb, currentColor 20%, transpa
 .prf-s-edit { display: flex; flex-direction: column; gap: var(--ai-sp-3); padding: var(--ai-sp-2) 0 var(--ai-sp-2) 38px; }
 .prf-s-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--ai-sp-3) var(--ai-sp-4); }
 .prf-s-f { display: flex; flex-direction: column; gap: var(--ai-sp-1); min-width: 0; font-size: calc(var(--ai-fs-body) * var(--ai-text-scale)); }
-.prf-s-f > span { color: color-mix(in srgb, currentColor 70%, transparent); }
-.prf-s-f small { color: color-mix(in srgb, currentColor 55%, transparent); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); }
+.prf-s-f > span { color: color-mix(in srgb, currentColor 76%, transparent); }
+.prf-s-f small { color: color-mix(in srgb, currentColor 66%, transparent); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); }
 .prf-s-f.wide { grid-column: 1 / -1; }
 .prf-s-f.check { flex-direction: row; align-items: center; justify-content: space-between; align-self: end; min-height: var(--ai-hit); }
 .prf-s-sub { margin: var(--ai-sp-1) 0 0; font-size: calc(var(--ai-fs-body) * var(--ai-text-scale)); font-weight: var(--ai-fw-semibold); }
