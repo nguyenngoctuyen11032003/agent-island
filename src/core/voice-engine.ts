@@ -139,3 +139,8 @@ export function classifyVoiceError(msg: string): VoiceFailure {
   if (/fetch failed|enotfound|econnreset|etimedout|econnrefused|network|offline/.test(m)) return "offline";
   return "unknown";
 }
+
+/** Lý do engine Windows không chạy được → loại lỗi. */
+export function failureOfReason(r: string | undefined): VoiceFailure {
+  return r === "privacy" ? "privacy-off" : r === "lang" ? "lang-missing" : r === "mic" ? "mic-denied" : "unknown";
+}

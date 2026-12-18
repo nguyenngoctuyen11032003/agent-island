@@ -152,6 +152,8 @@ export function registerAssistantIpc(): { stop: () => Promise<void> } {
   h("stt:stop", async () => ({ text: await getStt().stop() }));
   h("stt:cancel", () => { winStt?.cancel(); return true; });
   h("stt:recheck", () => { getStt().clearCache(); return sttPlan(); });
+  // Mở đúng trang Cài đặt Windows để người dùng tự bật "Nhận dạng giọng nói trực tuyến" (app không tự bật quyền riêng tư).
+  h("stt:open-windows-settings", () => { void shell.openExternal("ms-settings:privacy-speech"); return true; });
   autoFetchVoice();
   app.on("before-quit", () => winStt?.dispose());
   return { stop: () => chat.stop() };

@@ -66,7 +66,7 @@ export class MicSession {
     const proc = ctx.createScriptProcessor(1024, 1, 1);
     proc.connect(ctx.destination); // cần để ScriptProcessor chạy; không ghi gì ra loa
     try { stream = await navigator.mediaDevices.getUserMedia({ audio: await micConstraints(p) }); }
-    catch { proc.disconnect(); void ctx.close(); throw new Error("denied"); }
+    catch (e) { proc.disconnect(); void ctx.close(); const n = (e as { name?: string })?.name; throw new Error(n === "NotFoundError" || n === "OverconstrainedError" ? "missing" : "denied"); }
     const src = ctx.createMediaStreamSource(stream);
     const s = new MicSession(stream, ctx, src, proc);
     proc.onaudioprocess = (e) => {
@@ -175,7 +175,7 @@ export function useVoice(onText: (text: string) => void, onProblem: (msg: string
   const cancel = useCallback(() => handle.current?.cancel(), []);
   useEffect(() => () => handle.current?.cancel(), []);
 
-  const start = useCallback(async (problemTexts: { micDenied: string; noSpeech: string }, opts: { session?: MicSession | null; preMs?: number } = {}) => {
+  const start = useCallback(async (problemTexts: { micDenied: string; micMissing?: string; noSpeech: string }, opts: { session?: MicSession | null; preMs?: number } = {}) => {
     if (busy.current) return;
     busy.current = true;
     let own: MicSession | null = null;
@@ -186,7 +186,7 @@ export function useVoice(onText: (text: string) => void, onProblem: (msg: string
         // Phím tắt / nút mic: mở mic (mất 0,3–1 s) XONG mới báo "nói đi" bằng một tiếng bíp ngắn, rồi mới ghi —
         // trước đây không có tín hiệu nào nên người dùng nói ngay khi island mở và mất chữ đầu câu.
         try { own = await MicSession.open(prefs); }
-        catch { onProblem(problemTexts.micDenied); return; }
+        catch (e) { onProblem((e as Error).message === "missing" && problemTexts.micMissing ? problemTexts.micMissing : problemTexts.micDenied); return; }
         chime("listen");
         await new Promise((r) => setTimeout(r, 140)); // tiếng bíp dài 110 ms: không lọt vào bản ghi
       }
