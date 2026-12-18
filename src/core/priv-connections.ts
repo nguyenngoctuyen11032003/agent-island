@@ -92,6 +92,7 @@ export const NET_CALL_SITES: Readonly<Record<string, CallSite>> = {
   "src/main/la/server.ts": { primitives: ["fetch", "listen", "websocket"], rows: ["la_server"], why: "cổng Live Activity chỉ 127.0.0.1" },
   "src/main/la/ws.ts": { primitives: ["websocket"], rows: ["la_server"], why: "WebSocket máy chủ cho cổng Live Activity" },
   "src/main/server.ts": { primitives: ["listen"], rows: ["hook_server"], why: "máy chủ hook 127.0.0.1" },
+  "src/main/cu/server.ts": { primitives: ["listen"], rows: ["cu_server"], why: "cổng điều khiển máy 127.0.0.1, chỉ mở trong phiên do bạn bắt đầu, token riêng mỗi phiên" },
   "src/main/phone/server.ts": { primitives: ["fetch", "listen"], rows: ["phone_pair"], why: "HTTPS ghép đôi điện thoại, chỉ giao diện bạn chọn" },
   "src/main/phone/page.ts": { primitives: ["fetch"], rows: ["phone_pair"], why: "mã chạy TRONG trình duyệt điện thoại, gọi lại chính máy này" },
   "src/main/phone.ts": { primitives: ["fetch", "listen", "wide-bind"], rows: ["phone_link"], why: "liên kết duyệt quyền cũ (HTTP trong LAN, 10 phút, chỉ khi bạn bấm)" },
@@ -101,7 +102,7 @@ export const NET_CALL_SITES: Readonly<Record<string, CallSite>> = {
 /** Hằng khóa i18n của từng dòng (kiểm bằng test: mọi khóa phát ra đều có trong từ điển vi+en). */
 export const CONN_ROW_SLUGS = [
   "update", "cal_google", "cal_graph", "cal_ical", "cal_caldav", "tasks_google", "tasks_ms", "lyrics", "assistant_api", "assistant_cli",
-  "la_ci", "la_obs", "la_ha", "la_jira", "la_linear", "la_server", "hook_server", "voice_local", "phone_pair", "phone_link", "shelf_share", "voice_dl", "tts_dl",
+  "la_ci", "la_obs", "la_ha", "la_jira", "la_linear", "la_server", "hook_server", "voice_local", "phone_pair", "phone_link", "shelf_share", "voice_dl", "tts_dl", "cu_server",
 ] as const;
 export type ConnRowSlug = (typeof CONN_ROW_SLUGS)[number];
 
@@ -185,6 +186,7 @@ export function describeConnections(snap: ConnSettingsSnapshot, rt: ConnRuntime 
     { slug: "shelf_share", id: "other", direction: "in-lan", hosts: [], enabled: false, settingsPage: "general" },
     { slug: "voice_dl", id: "other", direction: "out", hosts: hostsForRow("voice_dl"), enabled: false, settingsPage: "voice" },
     { slug: "tts_dl", id: "other", direction: "out", hosts: hostsForRow("tts_dl"), enabled: false, settingsPage: "voice" },
+    { slug: "cu_server", id: "other", direction: "in-loopback", hosts: [], enabled: false, settingsPage: "cu" },
   ];
   return rows.map(view);
 }
