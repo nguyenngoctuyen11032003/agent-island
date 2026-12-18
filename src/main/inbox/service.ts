@@ -98,9 +98,13 @@ export function createInboxService(d: ServiceDeps) {
     return h;
   };
   const healthEvent = (s: Source, e: Parameters<typeof reduceHealth>[1]) => {
+    const prev = healthOf(s).health;
     const next = reduceHealth(healthOf(s), e, s.backoff, rand);
     health.set(s.id, next);
     try { const { counters: _c, sourceId: _id, ...rest } = next.health; store.saveHealth(s.id, rest); } catch (err) { d.log(`ghi sức khỏe nguồn lỗi: ${(err as Error).message}`); }
+    // Trạng thái/lý do ĐỔI ⇒ báo giao diện ngay (inbox:changed → renderer hỏi lại inbox:health) thay vì chờ vòng hỏi 60 s;
+    // lỗi lặp y hệt (cùng trạng thái, cùng lý do) không báo lại để khỏi làm phiền.
+    if (next.health.status !== prev.status || next.health.reason !== prev.reason) changed();
   };
 
   // ------------------------------------------------------------------ hiển thị
@@ -235,7 +239,7 @@ export function createInboxService(d: ServiceDeps) {
       const at = now();
       if (h.status === "ok") healthEvent(s, { type: "success", at });
       else if (h.status === "disabled") healthEvent(s, { type: "disable", at });
-      else if (h.reason) healthEvent(s, { type: "failure", at, reason: h.reason, ...(h.detail ? { detail: h.detail } : {}) });
+      else if (h.reason) healthEvent(s, { type: "failure", at, reason: h.reason, ...(h.detail ? { detail: h.detail } : {}), ...(h.nextRetryAt !== undefined && h.nextRetryAt > at ? { retryAfterMs: h.nextRetryAt - at } : {}) });
     },
     touchSuccess: () => healthEvent(s, { type: "success", at: now() }),
     log: (m) => d.log(`[${s.id}] ${m}`),
