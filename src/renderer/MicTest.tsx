@@ -1,4 +1,7 @@
 import { useEffect, useRef, useState } from "react";
+import { failureOfReason } from "../core/voice-engine";
+import { failureText } from "./assistant/voice-problems";
+import { useT } from "./i18n";
 import { listMics, record, type RecordHandle, type TranscribeReply } from "./voiceClient";
 
 /** Chọn mic (lưu theo TÊN thiết bị; "" = mặc định của Windows). */
@@ -33,11 +36,39 @@ export function MicTest({ mic, noise, vi, ready }: { mic: string; noise: boolean
   const [res, setRes] = useState<(TranscribeReply & { heard: boolean }) | null>(null);
   const [url, setUrl] = useState("");
   const h = useRef<RecordHandle | null>(null);
+  const t = useT();
+  const tRef = useRef(t); tRef.current = t;
+  // Engine hiện hành (cùng logic với nút mic): nếu là Windows thì thử bằng chính engine đó, chữ hiện dần khi nói.
+  const [engine, setEngine] = useState<string>("");
+  const [live, setLive] = useState("");
+  const winOn = useRef(false);
+  useEffect(() => { void window.island.invoke<{ engine: string }>("stt:plan").then((p) => setEngine(p.engine), () => setEngine("")); }, [ready]);
+  useEffect(() => window.island.onVoice((ev: { type?: string; kind?: string; text?: string; reason?: string }) => {
+    if (ev?.type !== "stt" || !winOn.current) return;
+    if (ev.kind === "text") setLive(ev.text ?? "");
+    else if (ev.kind === "error") { winOn.current = false; setPhase("idle"); setRes({ ok: false, heard: false, message: failureText(tRef.current, failureOfReason(ev.reason)) }); }
+  }), []);
+  useEffect(() => () => { if (winOn.current) { winOn.current = false; void window.island.invoke("stt:cancel").catch(() => undefined); } }, []);
+  const winStart = async () => {
+    setRes(null); setLive(""); winOn.current = true;
+    const r = await window.island.invoke<{ ok: boolean; reason?: string }>("stt:start").catch(() => ({ ok: false, reason: "helper" }));
+    if (!r.ok) { winOn.current = false; setRes({ ok: false, heard: false, message: failureText(tRef.current, failureOfReason(r.reason)) }); return; }
+    setPhase("rec");
+  };
+  const winStop = async () => {
+    const t0 = performance.now();
+    setPhase("work");
+    const r = await window.island.invoke<{ text?: string }>("stt:stop").catch(() => ({ text: "" }));
+    winOn.current = false;
+    setRes({ ok: true, heard: !!r.text, text: r.text ?? "", model: "Windows", gpu: false, ms: Math.round(performance.now() - t0) });
+    setLive(""); setPhase("idle");
+  };
   const audio = useRef<HTMLAudioElement | null>(null);
   useEffect(() => () => { h.current?.cancel(); audio.current?.pause(); }, []);
   useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
 
   const start = async () => {
+    if (engine === "windows") { await winStart(); return; }
     setRes(null); audio.current?.pause();
     let handle: RecordHandle;
     try { handle = await record({ mic, noise }, setLevel, { maxMs: 15_000 }); }
@@ -67,17 +98,18 @@ export function MicTest({ mic, noise, vi, ready }: { mic: string; noise: boolean
     <div className="mictest">
       <div className="mt-row">
         {phase === "rec"
-          ? <button type="button" className="pri" onClick={() => h.current?.stop()}>{vi ? "Dừng" : "Stop"}</button>
-          : <button className="pri" disabled={!ready || phase === "work"} onClick={() => void start()}>{phase === "work" ? (vi ? "Đang nhận dạng…" : "Recognizing…") : (vi ? "Thử mic" : "Test mic")}</button>}
+          ? <button type="button" className="pri" onClick={() => (winOn.current ? void winStop() : h.current?.stop())}>{vi ? "Dừng" : "Stop"}</button>
+          : <button className="pri" disabled={(!ready && engine !== "windows") || phase === "work"} onClick={() => void start()}>{phase === "work" ? (vi ? "Đang nhận dạng…" : "Recognizing…") : (vi ? "Thử mic" : "Test mic")}</button>}
         <div className="mt-meter" role="meter" aria-label={vi ? "Mức âm" : "Level"} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(level * 100)}><i style={{ width: `${Math.round(level * 100)}%` }} /></div>
         {url && phase === "idle" && <button onClick={play}>{vi ? "Nghe lại" : "Play back"}</button>}
       </div>
-      {!ready && phase === "idle" && !res && <div className="muted mt-note">{vi ? "Cần tải nhận dạng giọng nói ở trên trước khi thử." : "Download speech recognition above before testing."}</div>}
+      {!ready && engine !== "windows" && phase === "idle" && !res && <div className="muted mt-note">{vi ? "Cần tải nhận dạng giọng nói ở trên trước khi thử." : "Download speech recognition above before testing."}</div>}
       {phase === "rec" && <div className="muted mt-note" role="status">{vi ? "Nói một câu, ví dụ “Nhắc tôi ba giờ chiều mai họp nhóm”. Tự dừng khi bạn ngừng nói." : "Say a sentence. It stops when you stop talking."}</div>}
+      {phase === "rec" && live && <div className="mt-out" role="status"><q>{live}</q></div>}
       {res?.ok && res.text && (
         <div className="mt-out" role="status">
           <q>{res.text}</q>
-          <span className="muted">{res.model} · {res.gpu ? "GPU" : "CPU"} · {((res.ms ?? 0) / 1000).toFixed(1).replace(".", vi ? "," : ".")} s</span>
+          <span className="muted">{res.model} · {res.model === "Windows" ? (vi ? "đám mây Microsoft" : "Microsoft cloud") : res.gpu ? "GPU" : "CPU"} · {((res.ms ?? 0) / 1000).toFixed(1).replace(".", vi ? "," : ".")} s</span>
         </div>
       )}
       {hint && <div className={res?.ok ? "muted mt-note" : "err mt-note"} role={res?.ok ? "status" : "alert"}>{hint}</div>}

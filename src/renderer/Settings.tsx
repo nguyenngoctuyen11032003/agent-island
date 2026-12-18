@@ -28,6 +28,7 @@ import { groupLabel, st, type SKey } from "./settings-i18n";
 import { hotkeyModuleOff, collectEntries, groupOf, navGroups, pageEntry, parseAnchor, readAdvanced, resolveScheme, sectionKeywords, textScaleOf, writeAdvanced } from "./settings-model";
 import { searchSettings, type SearchEntry, type SearchHit } from "./settings-ui-search";
 import { themeOf } from "./themes";
+import { VoiceEngineRows } from "./settings-tabs/voice-engine";
 import logoUrl from "./logo.png";
 
 interface S {
@@ -37,7 +38,7 @@ interface S {
   privacyMode: boolean; hideFromCapture: boolean; cpuThreshold: number; ramThreshold: number; notesDir: string;
   focusMinutes: number; breakMinutes: number; assistantModel: string; assistantHotkey: string; liveHotkey: string; assistantWithAgents: boolean; assistantDailyTokens: number;
   launcherHotkey: string; onboarded: boolean; theme: string; assistantProvider: "cli" | "api"; voiceLang: "vi" | "en"; voiceHotkey: string; speak: boolean; bargeIn?: boolean; assistantWeb: boolean;
-  voiceQuality: "auto" | "fast" | "accurate"; voiceMic: string; voiceNoise: boolean; voiceGpu: boolean;
+  voiceQuality: "auto" | "fast" | "accurate"; voiceEngine: "auto" | "windows" | "whisper"; voiceMic: string; voiceNoise: boolean; voiceGpu: boolean;
   glass: boolean; glassBlur: number; glassTint: number; glassShine: number; artTint: boolean;
   features: Record<string, Record<string, unknown>>;
   openOnHover: boolean; passThrough: boolean; motion: "system" | "reduced" | "full"; languageAuto: boolean; doubleCtrl?: boolean;
@@ -409,6 +410,7 @@ export function Settings() {
         <Row title={vi ? "Trạng thái" : "Status"} desc={vi ? "Chạy hoàn toàn trên máy (whisper.cpp). Âm thanh không gửi đi và bị xóa ngay sau khi nhận dạng." : "Runs fully on this PC (whisper.cpp). Audio is never sent and deleted right after."}>
           {voice === null ? <span className="spin" role="status" aria-label={vi ? "Đang kiểm tra" : "Checking"} /> : voice.ready ? <Ok>{voice.active ? `${voice.active.model} · ${voice.active.gpu ? "GPU" : "CPU"}` : (vi ? "Đã cài" : "Installed")}</Ok> : voice.installing ? <span className="muted" role="status">{vi ? "Đang tải…" : "Downloading…"}</span> : <span className="muted">{vi ? "Chưa cài" : "Not installed"}</span>}
         </Row>
+        <VoiceEngineRows engine={s.voiceEngine} onChange={(v) => set({ voiceEngine: v })} vi={vi} ready={!!voice?.ready} installing={!!voice?.installing} def={dv("voiceEngine", undefined, { auto: vi ? "Tự động" : "Automatic" })} />
         <Row title={vi ? "Chất lượng" : "Quality"} def={dv("voiceQuality", undefined, { auto: vi ? "Tự động" : "Automatic" })} desc={vi ? "Chính xác: nghe đúng dấu và từ hơn hẳn, cần GPU NVIDIA để nhanh (~0,5–1 s mỗi câu; CPU ~20 s). Nhanh: nhẹ, hay sai dấu khi mic nhỏ hoặc ồn." : "Accurate: far fewer mistakes, needs an NVIDIA GPU to be fast (~0.5–1 s per sentence; CPU ~20 s). Fast: light, more errors with quiet or noisy mics."}>
           <select aria-label={vi ? "Chất lượng" : "Quality"} value={s.voiceQuality} onChange={(e) => void set({ voiceQuality: e.target.value as S["voiceQuality"] }).then(refreshVoice)}>
             <option value="auto">{vi ? "Tự động" : "Automatic"}</option>

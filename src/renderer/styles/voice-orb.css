@@ -1,0 +1,59 @@
+/* CSS "voice-orb" — biểu tượng Trò chuyện trực tiếp (VoiceOrb.tsx). Tự nạp qua import.meta.glob (feature-styles.*.ts).
+   Chỉ animate transform/opacity; màu qua var(--ai-*) hoặc currentColor; giảm chuyển động theo hệ thống HOẶC Cài đặt (html[data-motion="reduced"]) HOẶC .stage.rm. */
+
+.aix-vo { --vo-w: 2.4px; --vo-gap: 2.6px; --lv: 0; position: relative; display: inline-flex; align-items: center; justify-content: center; gap: var(--vo-gap); height: 20px; color: currentColor; pointer-events: none; }
+.aix-vo > i { display: block; width: var(--vo-w); height: 100%; flex: none; border-radius: var(--ai-r-pill); background: currentColor; transform-origin: 50% 50%; transform: scaleY(var(--s, .3)); }
+/* hình dạng nền (b) và độ nhạy theo mức mic (g) của từng thanh */
+.aix-vo > i:nth-child(1) { --b: .3;  --g: .55; }
+.aix-vo > i:nth-child(2) { --b: .55; --g: .75; }
+.aix-vo > i:nth-child(3) { --b: .9;  --g: .95; }
+.aix-vo > i:nth-child(4) { --b: .55; --g: .75; }
+.aix-vo > i:nth-child(5) { --b: .3;  --g: .55; }
+
+/* nghỉ: tĩnh gọn */
+.aix-vo[data-state="idle"] > i { --s: var(--b); opacity: .92; }
+
+/* nghe: theo mức mic thật; có vòng sáng thở nhẹ để biết đang mở mic */
+.aix-vo[data-state="listening"] > i { --s: min(1, calc(var(--b) * .55 + var(--lv) * var(--g))); transition: transform 90ms linear; }
+.aix-vo[data-state="listening"]::before { content: ""; position: absolute; inset: -7px -9px; border-radius: var(--ai-r-pill); border: 1.5px solid currentColor; opacity: 0; animation: aix-vo-ring 1.8s ease-out infinite; }
+
+/* nghĩ: các thanh co thành chấm, nhịp thở lan từ trái sang phải */
+.aix-vo[data-state="thinking"] > i { --s: .16; animation: aix-vo-think 1.2s ease-in-out infinite; }
+.aix-vo[data-state="thinking"] > i:nth-child(2) { animation-delay: .12s; }
+.aix-vo[data-state="thinking"] > i:nth-child(3) { animation-delay: .24s; }
+.aix-vo[data-state="thinking"] > i:nth-child(4) { animation-delay: .36s; }
+.aix-vo[data-state="thinking"] > i:nth-child(5) { animation-delay: .48s; }
+
+/* nói: sóng lệch pha, mỗi thanh một nhịp riêng nên không đều như máy */
+.aix-vo[data-state="speaking"] > i { animation: aix-vo-talk 1s ease-in-out infinite; }
+.aix-vo[data-state="speaking"] > i:nth-child(1) { animation-duration: 1.05s; animation-delay: -.2s; }
+.aix-vo[data-state="speaking"] > i:nth-child(2) { animation-duration: .8s;  animation-delay: -.5s; }
+.aix-vo[data-state="speaking"] > i:nth-child(3) { animation-duration: 1.2s; animation-delay: -.1s; }
+.aix-vo[data-state="speaking"] > i:nth-child(4) { animation-duration: .9s;  animation-delay: -.65s; }
+.aix-vo[data-state="speaking"] > i:nth-child(5) { animation-duration: 1.1s; animation-delay: -.35s; }
+
+@keyframes aix-vo-ring { 0% { opacity: .55; transform: scale(.86); } 70%, 100% { opacity: 0; transform: scale(1.12); } }
+@keyframes aix-vo-think { 0%, 100% { transform: scaleY(.16); opacity: .4; } 45% { transform: scaleY(.5); opacity: 1; } }
+@keyframes aix-vo-talk { 0%, 100% { transform: scaleY(.28); } 30% { transform: scaleY(.95); } 60% { transform: scaleY(.45); } 80% { transform: scaleY(.75); } }
+
+/* nút Trò chuyện trực tiếp trong ô nhập: lướt chuột thì các thanh nhô lên (báo hiệu "bấm để nói") */
+.aix .ai-tool.live .aix-vo > i { transition: transform var(--ai-dur-fast) var(--ai-ease-out); }
+.aix .ai-tool.live:hover .aix-vo[data-state="idle"] > i, .aix .ai-tool.live:focus-visible .aix-vo[data-state="idle"] > i { transform: scaleY(min(1, calc(var(--b) + .18))); }
+
+/* lớn: nằm giữa quả cầu của màn trò chuyện */
+.aix-orb-vo { position: absolute; left: 28%; right: 28%; top: 28%; bottom: 28%; display: flex; align-items: center; justify-content: center; pointer-events: none; color: var(--ai-fg-on-deny); z-index: 1; }
+.aix-vo-lg { width: 100%; height: 100%; gap: 8%; }
+.aix-vo-lg > i { width: max(2.5px, 11%); }
+.aix-vo-lg[data-state="listening"]::before { display: none; }
+
+/* giảm chuyển động: giữ trạng thái phân biệt được bằng hình dạng, không animation */
+@media (prefers-reduced-motion: reduce) {
+  .aix-vo > i { animation: none !important; transition: none !important; }
+  .aix-vo::before { animation: none !important; opacity: 0 !important; }
+  .aix-vo[data-state="speaking"] > i { --s: calc(var(--b) + .1); }
+  .aix-vo[data-state="thinking"] > i { opacity: .8; }
+}
+:is(.stage.rm, html[data-motion="reduced"]) .aix-vo > i { animation: none !important; transition: none !important; }
+:is(.stage.rm, html[data-motion="reduced"]) .aix-vo::before { animation: none !important; opacity: 0 !important; }
+:is(.stage.rm, html[data-motion="reduced"]) .aix-vo[data-state="speaking"] > i { --s: calc(var(--b) + .1); }
+:is(.stage.rm, html[data-motion="reduced"]) .aix-vo[data-state="thinking"] > i { opacity: .8; }

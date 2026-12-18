@@ -30,6 +30,7 @@ export function sanitize(n: Settings, prev: Settings): Settings {
     glassTint: clampInt(n.glassTint, 35, 100, prev.glassTint),
     glassShine: clampInt(n.glassShine, 0, 100, prev.glassShine),
     voiceQuality: (["auto", "fast", "accurate"] as const).includes(n.voiceQuality) ? n.voiceQuality : prev.voiceQuality,
+    voiceEngine: (["auto", "windows", "whisper"] as const).includes(n.voiceEngine) ? n.voiceEngine : prev.voiceEngine,
     voiceMic: typeof n.voiceMic === "string" ? n.voiceMic.slice(0, 200) : prev.voiceMic,
     voiceNoise: !!n.voiceNoise,
     voiceGpu: n.voiceGpu !== false,

@@ -3,6 +3,8 @@ import { describeAction } from "../../core/actions";
 import type { ChatMessage } from "../../core/chat-types";
 import { useT, type Lang } from "../i18n";
 import { Icon } from "../icons";
+import { orbStateOf } from "../../core/voice-modes";
+import { VoiceOrb } from "./VoiceOrb";
 
 export interface VoiceStatus { ready: boolean; installing: boolean; progress?: { step: string; pct: number }; error?: string; info?: { items: Array<{ name: string; size: string; from: string }> } }
 export type LivePhase = "listening" | "transcribing" | "thinking" | "speaking" | "waiting";
@@ -55,7 +57,7 @@ export function LiveView({ voice, phase, level, caption, canSpeak, ttsLoading, b
             )}
           </div>
           <div className="aix-live-dock">
-            <button type="button" className={`ai-orb ${phase}`} style={{ ["--lv" as string]: String(1 + level * 0.5) }} onClick={onOrb} aria-label={stateText}><span /><span /><span /></button>
+            <button type="button" className={`ai-orb ${phase}`} style={{ ["--lv" as string]: String(1 + level * 0.5) }} onClick={onOrb} aria-label={stateText}><span /><span /><span /><b className="aix-orb-vo"><VoiceOrb state={orbStateOf(phase)} level={level} size="lg" /></b></button>
             <div className="aix-live-state" aria-live="polite">{stateText}</div>
           </div>
         </>

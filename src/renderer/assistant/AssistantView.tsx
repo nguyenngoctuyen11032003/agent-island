@@ -6,6 +6,7 @@ import { PROVIDER_IDS, type ChatSendOptions, type ProviderId } from "../../core/
 import { plainForSpeech, SentenceChunker } from "../../core/speech";
 import type { Snapshot } from "../../core/types";
 import { voiceDecision, voiceConfirmable } from "../../core/voice-intent";
+import { appendDictation } from "../../core/voice-engine";
 import { useT, type Lang } from "../i18n";
 import { AppLogo, Icon } from "../icons";
 import { isWide, onLiveRequest, onWide, pinIsland, setWide } from "../liveBus";
@@ -24,6 +25,8 @@ import { LOGIN_CMD, type ErrorAction } from "./errors";
 import { fmt, useFrameBatch, useOnline, usePrefs, useProviders } from "./hooks";
 import { orbAction, routeProblem, routeTranscript, type MicMode } from "./live-mic";
 import { LiveView, type LivePhase, type VoiceStatus } from "./LiveView";
+import { failureText, hintText, type SttPlan } from "./voice-problems";
+import { useWinDictation } from "./useWinDictation";
 import { MessageItem, type MessageHandlers } from "./MessageItem";
 import { ModelPicker } from "./ModelPicker";
 import { findModel, providerState, shortName, usable, type ModelChoice } from "./models";
@@ -322,7 +325,7 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
     const d = pending.length && convId && last ? voiceDecision(s) : null;
     const route = routeTranscript(mode, d);
     if (route === "drop") return;
-    if (route === "dictate") { setDictating(false); setText((x) => (x ? x.trimEnd() + " " : "") + s); setTimeout(() => composerRef.current?.focus(true), 50); return; }
+    if (route === "dictate") { setDictating(false); setText((x) => appendDictation(x, s)); setTimeout(() => composerRef.current?.focus(true), 50); return; }
     noSpeech.current = 0;
     if (route === "decide" && d && last && convId) {
       const doable = pending.filter((x) => d === "dismiss" || voiceConfirmable(x.a.action.type));
@@ -338,7 +341,7 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
     const mode = micMode.current;
     micMode.current = null;
     if (mode === "dictate") setDictating(false);
-    const denied = m === t("assistant.micDenied");
+    const denied = m === t("assistant.micDenied") || m === t("assistant.micMissing");
     const route = routeProblem(mode, denied, mode === "live" && !denied ? ++noSpeech.current : noSpeech.current);
     if (route === "toast") setToast(m);
     else if (route === "end") { setLive(false); setToast(m); }
@@ -380,7 +383,7 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
     const preMs = session ? prerollMs(performance.now(), quietSince.current, bargeAt.current, firstTurnFrom.current) : 0;
     bargeAt.current = null;
     if (session) firstTurnFrom.current = null;
-    void mic.start({ micDenied: t("assistant.micDenied"), noSpeech: t("assistant.noSpeech") }, { session, preMs });
+    void mic.start({ micDenied: t("assistant.micDenied"), micMissing: t("assistant.micMissing"), noSpeech: t("assistant.noSpeech") }, { session, preMs });
     return true;
   }, [voice?.ready, mic, t]);
   useEffect(() => {
@@ -410,11 +413,30 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
     else if (a === "hush") hush();
     else if (a === "listen") listen("live");
   };
+  /* Đọc chính tả (nút mic) TÁCH khỏi trò chuyện trực tiếp: không bao giờ mở màn trò chuyện, không tự gửi, không đọc to.
+     Engine do main chọn (core/voice-engine.ts): whisper trên máy khi đã tải; chưa tải thì Windows có sẵn (nếu dùng được); không có gì thì tự tải nền và báo tiến độ. */
+  const textRef = useRef(text);
+  textRef.current = text;
+  const winDict = useWinDictation({
+    getText: () => textRef.current, setText,
+    onProblem: (f) => setToast(failureText(t, f)),
+    onEnd: () => { setDictating(false); setTimeout(() => composerRef.current?.focus(true), 50); },
+  });
+  const [dictPrep, setDictPrep] = useState(false);
   const toggleDictate = () => {
-    if (dictating) { mic.stop(); return; }
-    if (!voice?.ready) { setLive(true); return; }
-    if (mic.state !== "idle") return;
-    if (listen("dictate")) setDictating(true);
+    if (live) return; // đang trò chuyện trực tiếp: ô nhập ẩn, hai luồng không lẫn nhau
+    if (dictating) { if (winDict.active) void winDict.stop(); else mic.stop(); return; }
+    if (mic.state !== "idle" || dictPrep) return;
+    setDictPrep(true);
+    void (async () => {
+      try {
+        const plan = await window.island.invoke<SttPlan>("stt:plan");
+        if (plan.engine === "windows") { if (await winDict.start()) setDictating(true); if (plan.interim) setToast(t("assistant.vWinCloud")); }
+        else if (plan.engine === "whisper") { if (listen("dictate")) setDictating(true); }
+        else { void window.island.invoke("voice:ensure").catch(() => undefined); setToast(hintText(t, plan.hint, voice?.progress?.pct)); }
+      } catch { setToast(t("assistant.vErrUnknown")); }
+      finally { setDictPrep(false); }
+    })();
   };
 
   /* ---------- phím tắt: Ctrl+/ mở chọn model, Ctrl+Shift+M đọc chính tả ---------- */
@@ -560,7 +582,7 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
           )}
           <Outgoing convId={st.convId} text={text} ctx={prefs.ctx} onCtx={(c) => updatePrefs((p) => ({ ...p, ctx: c }))} inboxPick={inboxPick} onInboxPick={setInboxPick} disabled={busy || !online} />
           <Composer ref={composerRef} text={text} setText={(s) => { setText(s); if (confirm) setConfirm(null); }} onSubmit={submit} onStop={stop} busy={busy} stopping={st.status === "stopping"}
-            dictating={dictating} micState={mic.state} micLevel={mic.level} onDictate={toggleDictate} onLive={() => setLive(true)} grab={grab} maxH={140} />
+            dictating={dictating} preparing={dictPrep} micState={winDict.active ? "listening" : mic.state} micLevel={winDict.active ? 0 : mic.level} onDictate={toggleDictate} onLive={() => setLive(true)} grab={grab} maxH={140} />
         </div>
       )}
 

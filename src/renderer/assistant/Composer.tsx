@@ -2,6 +2,7 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffec
 import { useT } from "../i18n";
 import { Icon } from "../icons";
 import { Wave } from "../Wave";
+import { VoiceOrb } from "./VoiceOrb";
 import { fitHeight, shouldSubmit, widthChanged } from "./compose-keys";
 
 export interface ComposerHandle { focus(toEnd: boolean): void }
@@ -9,9 +10,9 @@ export interface ComposerHandle { focus(toEnd: boolean): void }
 /** Ô nhập tự giãn: Enter gửi, Shift+Enter xuống dòng, không gửi khi bộ gõ đang ghép dấu; nút mic / nói trực tiếp / gửi / dừng. */
 export const Composer = forwardRef<ComposerHandle, {
   text: string; setText(s: string): void; onSubmit(): void; onStop(): void;
-  busy: boolean; stopping: boolean; dictating: boolean; micState: string; micLevel: number;
+  busy: boolean; stopping: boolean; dictating: boolean; preparing?: boolean; micState: string; micLevel: number;
   onDictate(): void; onLive(): void; grab(): void; maxH: number;
-}>(function Composer({ text, setText, onSubmit, onStop, busy, stopping, dictating, micState, micLevel, onDictate, onLive, grab, maxH }, ref) {
+}>(function Composer({ text, setText, onSubmit, onStop, busy, stopping, dictating, preparing, micState, micLevel, onDictate, onLive, grab, maxH }, ref) {
   const t = useT();
   const ta = useRef<HTMLTextAreaElement>(null);
   useImperativeHandle(ref, () => ({ focus: (toEnd) => { const el = ta.current; if (!el) return; el.focus({ preventScroll: true }); if (toEnd) el.setSelectionRange(el.value.length, el.value.length); } }), []);
@@ -38,10 +39,12 @@ export const Composer = forwardRef<ComposerHandle, {
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => { if (shouldSubmit({ key: e.key, shiftKey: e.shiftKey, altKey: e.altKey, isComposing: e.nativeEvent.isComposing, keyCode: e.keyCode })) { e.preventDefault(); onSubmit(); } }} />
       <div className="ai-tools">
-        <button type="button" className={`ai-tool ${dictating ? "on" : ""}`} onClick={onDictate} title={t("assistant.dictate")} aria-label={t("assistant.dictate")} aria-pressed={dictating} style={{ ["--lvl" as string]: micLevel }}>
-          {dictating && micState === "listening" ? <Wave active bars={4} size={16} /> : dictating && micState === "transcribing" ? <span className="dots"><i /><i /><i /></span> : <Icon name="mic" size={18} />}
+        {/* Mic = ĐỌC CHÍNH TẢ: chữ vào ô nhập, không tự gửi, không đọc to. */}
+        <button type="button" className={`ai-tool dictate ${dictating ? "on" : ""}`} onClick={onDictate} title={dictating ? t("assistant.dictateStop") : t("assistant.dictateTip")} aria-label={dictating ? t("assistant.dictateStop") : t("assistant.dictate")} aria-pressed={dictating} aria-busy={!!preparing} style={{ ["--lvl" as string]: micLevel }}>
+          {dictating && micState === "listening" ? <Wave active bars={4} size={16} /> : (dictating && micState === "transcribing") || preparing ? <span className="dots"><i /><i /><i /></span> : <Icon name="mic" size={18} />}
         </button>
-        <button type="button" className="ai-tool live" onClick={onLive} title={t("assistant.live")} aria-label={t("assistant.live")}><Icon name="live" size={19} /></button>
+        {/* Sóng âm = TRÒ CHUYỆN TRỰC TIẾP: hội thoại giọng hai chiều người và AI. */}
+        <button type="button" className="ai-tool live" onClick={onLive} title={t("assistant.liveTip")} aria-label={t("assistant.live")}><VoiceOrb state="idle" /></button>
         {busy
           ? <button type="button" className={`ai-send stop ${stopping ? "wait" : ""}`} onClick={onStop} disabled={stopping} aria-label={stopping ? t("assistant.stopping") : t("assistant.stop")} title={stopping ? t("assistant.stopping") : t("assistant.stop")}><Icon name="stop" size={13} /></button>
           : <button type="button" className="ai-send" onClick={onSubmit} disabled={!text.trim()} aria-label={t("assistant.send")} title={t("assistant.send")}><Icon name="send" size={15} /></button>}
