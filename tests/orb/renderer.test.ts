@@ -38,12 +38,12 @@ describe("đầu dò hoạt động trợ lý (cầu nối giữ nghe/nói khi t
   const root = (m: Record<string, ProbeEl | null>): ProbeRoot => ({ querySelector: (sel) => m[sel] ?? null });
   it("không có gì → rỗi", () => { expect(readAssistantActivity(root({}))).toEqual(IDLE_ACTIVITY); });
   it("đang nói chuyện trực tiếp: pha + mức mic từ --lv", () => {
-    const a = readAssistantActivity(root({ ".ai-live": el("ai-live"), ".ai-orb": el("ai-orb listening", "1.25") }));
+    const a = readAssistantActivity(root({ ".ai-live": el("ai-live"), ".aix-sphere": el("aix-sphere listening", "1.25") }));
     expect(a).toMatchObject({ live: true, assistant: "listening" });
     expect(a.level).toBeCloseTo(0.5, 5);
   });
   it("nói / nghĩ / đang chép lời → speaking / thinking / thinking", () => {
-    const f = (c: string) => readAssistantActivity(root({ ".ai-live": el("ai-live"), ".ai-orb": el(`ai-orb ${c}`) })).assistant;
+    const f = (c: string) => readAssistantActivity(root({ ".ai-live": el("ai-live"), ".aix-sphere": el(`aix-sphere ${c}`) })).assistant;
     expect([f("speaking"), f("thinking"), f("transcribing"), f("waiting")]).toEqual(["speaking", "thinking", "thinking", "idle"]);
   });
   it("đang trả lời (aria-busy) nhưng chưa vào chế độ trực tiếp: busy, assistant idle", () => {
@@ -51,7 +51,7 @@ describe("đầu dò hoạt động trợ lý (cầu nối giữ nghe/nói khi t
     expect(a).toMatchObject({ live: false, busy: true, assistant: "idle" });
   });
   it("trực tiếp + đang trả lời, không rõ pha → nghĩ", () => {
-    const a = readAssistantActivity(root({ ".ai-live": el("ai-live"), '.ai-thread[aria-busy="true"]': el("ai-thread"), ".ai-orb": el("ai-orb") }));
+    const a = readAssistantActivity(root({ ".ai-live": el("ai-live"), '.ai-thread[aria-busy="true"]': el("ai-thread"), ".aix-sphere": el("aix-sphere") }));
     expect(a.assistant).toBe("thinking");
   });
   it("levelFromVar: 1→0, 1.5→1, kẹp, rác→0", () => {
@@ -62,7 +62,7 @@ describe("đầu dò hoạt động trợ lý (cầu nối giữ nghe/nói khi t
   it("LiveView/AssistantView vẫn phát ra đúng các tín hiệu mà đầu dò đọc", () => {
     const live = read("src/renderer/assistant/LiveView.tsx");
     expect(live).toContain('"ai-live');
-    expect(live).toMatch(/className=\{`ai-orb \$\{phase\}`\}/);
+    expect(live).toMatch(/className=\{`aix-sphere \$\{phase\}/);
     expect(live).toContain('"--lv"');
     expect(live).toMatch(/String\(1 \+ level \* 0\.5\)/);
     const view = read("src/renderer/assistant/AssistantView.tsx");

@@ -1,4 +1,9 @@
-import { ipcMain, shell } from "electron";
+import { app, BrowserWindow, ipcMain, shell } from "electron";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { pickEngine, type VoiceEnginePref } from "../../core/voice-engine";
+import { createWinStt } from "../audio/win-stt";
+import { DATA_DIR } from "../paths";
 import { isBlockedOpenPath } from "../../core/actions";
 import { appIcons } from "../appicons";
 import { registerChatIpc } from "../chat";
@@ -21,18 +26,45 @@ let ensuring = false;
  * theo Chất lượng đã chọn (Tự động + GPU NVIDIA → Chính xác) ở nền, xong là tự dùng.
  * Giọng đọc tiếng Việt (Piper ~80 MB) tải song song. Lỗi thì dừng, người dùng bấm Thử lại.
  */
-function ensureVoice() {
+function ensureVoice(basicOnly = false) {
   if (ensuring) return;
   ensuring = true;
   const { ttsMod, voiceMod } = mods;
   const jobs: Array<Promise<unknown>> = [];
-  if (ctx.settings.voiceLang === "vi" && !ttsMod.status().ready && !ttsMod.status().installing) jobs.push(ttsMod.install());
+  // Piper (giọng đọc tiếng Việt nâng cao) chỉ tải khi người dùng mở trò chuyện; tự tải nền lúc khởi động chỉ lấy phần nhận dạng.
+  if (!basicOnly && ctx.settings.voiceLang === "vi" && !ttsMod.status().ready && !ttsMod.status().installing) jobs.push(ttsMod.install());
   jobs.push((async () => {
     if (voiceMod.status().ready || voiceMod.status().installing) return;
     if (!(await voiceMod.install("fast", false)).ready) return;
-    if (voiceMod.plan(ctx.settings.voiceQuality, ctx.settings.voiceGpu).length) await voiceMod.install(ctx.settings.voiceQuality, ctx.settings.voiceGpu);
+    if (!basicOnly && voiceMod.plan(ctx.settings.voiceQuality, ctx.settings.voiceGpu).length) await voiceMod.install(ctx.settings.voiceQuality, ctx.settings.voiceGpu);
   })());
   void Promise.allSettled(jobs).then(() => { ensuring = false; });
+}
+
+/** Nhận dạng có sẵn của Windows (dựng lười: chỉ khi người dùng dùng đến). Sự kiện đi chung kênh voice:event, type "stt". */
+let winStt: ReturnType<typeof createWinStt> | undefined;
+const getStt = () => (winStt ??= createWinStt((ev) => { for (const w of BrowserWindow.getAllWindows()) safeSend(w, "voice:event", ev); }));
+
+/**
+ * Lần đầu chạy: tự tải nền phần nhận dạng cơ bản (whisper.cpp + mô hình Nhanh ≈ 200 MB), có tiến độ trong Cài đặt › Giọng nói.
+ * Chờ app ổn định vài chục giây để không tranh băng thông/đĩa lúc khởi động; chỉ ghi dấu khi tải xong (lỗi mạng thì lần mở sau thử lại).
+ * Gỡ giọng nói thủ công không bị tải lại: dấu nằm ngoài thư mục voice.
+ */
+function autoFetchVoice(): void {
+  const mark = join(DATA_DIR, "voice-autofetch.json");
+  if (existsSync(mark) || ctx.settings.voiceEngine === "windows") return;
+  const t = setTimeout(() => {
+    if (mods.voiceMod.status().ready || mods.voiceMod.status().installing) { try { mkdirSync(DATA_DIR, { recursive: true }); writeFileSync(mark, "{}"); } catch { /* không ghi được dấu */ } return; }
+    ensureVoice(true);
+    const poll = setInterval(() => {
+      const st = mods.voiceMod.status();
+      if (st.installing) return;
+      clearInterval(poll);
+      if (st.ready) { try { mkdirSync(DATA_DIR, { recursive: true }); writeFileSync(mark, "{}"); } catch { /* không ghi được dấu */ } }
+    }, 5000);
+    poll.unref?.();
+  }, 30_000);
+  t.unref?.();
 }
 
 /** Đường dẫn đích của `open` (chưa dựng chỉ mục thì dựng ở nền và trả undefined: thẻ chưa xác nhận được). */
@@ -106,5 +138,23 @@ export function registerAssistantIpc(): { stop: () => Promise<void> } {
     try { const r = await voiceMod.transcribe(Buffer.from(wav), voicePrefs()); return { ok: true, ...r }; }
     catch (e) { return { ok: false, message: (e as Error).message }; }
   });
+  /* ---- đọc chính tả bằng engine Windows + chọn engine (xem core/voice-engine.ts) ---- */
+  const sttPlan = async () => {
+    const lang = ctx.settings.voiceLang;
+    const pref = ctx.settings.voiceEngine as VoiceEnginePref;
+    const ws = voiceMod.status();
+    // Whisper chỉ chọn riêng thì không cần dò Windows (tránh mở helper vô ích).
+    const windows = pref === "whisper" || (pref === "auto" && ws.ready) ? null : await getStt().probe(lang);
+    return { ...pickEngine({ pref, whisper: { ready: ws.ready, installing: ws.installing }, windows }), pref, windowsReason: windows?.reason, lang };
+  };
+  h("stt:plan", () => sttPlan());
+  h("stt:start", async () => { const p = await sttPlan(); if (p.engine !== "windows") return { ok: false, reason: "engine", engine: p.engine }; return getStt().start(ctx.settings.voiceLang); });
+  h("stt:stop", async () => ({ text: await getStt().stop() }));
+  h("stt:cancel", () => { winStt?.cancel(); return true; });
+  h("stt:recheck", () => { getStt().clearCache(); return sttPlan(); });
+  // Mở đúng trang Cài đặt Windows để người dùng tự bật "Nhận dạng giọng nói trực tuyến" (app không tự bật quyền riêng tư).
+  h("stt:open-windows-settings", () => { void shell.openExternal("ms-settings:privacy-speech"); return true; });
+  autoFetchVoice();
+  app.on("before-quit", () => winStt?.dispose());
   return { stop: () => chat.stop() };
 }

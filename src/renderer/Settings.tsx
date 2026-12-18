@@ -1,3 +1,6 @@
+import { HotkeyStatusPanel } from "./settings-tabs/hotkey-status";
+import { shareStructure } from "../core/share-structure";
+import { setVisibleInterval } from "./visible-interval";
 import { useEffect, useRef, useState } from "react";
 import type { SettingsGroup, SettingsSection } from "../core/m7-types";
 import { LangContext, t as tr, type Lang } from "./i18n";
@@ -123,9 +126,10 @@ export function Settings() {
   const searchRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
-  const load = () => window.island.invoke<Data>("settings:get").then((x) => { setD(x); setLoadErr(""); }, (e: unknown) => setLoadErr(String((e as Error)?.message ?? e)));
+  const load = () => window.island.invoke<Data>("settings:get").then((x) => { setD((prev) => shareStructure(prev, x)); setLoadErr(""); }, (e: unknown) => setLoadErr(String((e as Error)?.message ?? e)));
   useEffect(() => { void window.island.invoke<CliStatus>("assistant:cli-status").then(setCli); void window.island.invoke("voice:status").then(setVoice); void window.island.invoke("tts:status").then(setTts); return window.island.onVoice((ev) => { if (ev.type === "voice") { setVoice((v) => ({ ...v, ...ev.status })); if (!ev.status.installing) void refreshVoice(); } if (ev.type === "tts") setTts((v) => ({ ...v, ...ev.status })); }); }, []);
-  useEffect(() => { void load(); const i = setInterval(load, 5000); return () => clearInterval(i); }, []);
+  // Hỏi lại cấu hình mỗi 5 s CHỈ khi cửa sổ hiện; bản y hệt giữ nguyên tham chiếu nên không render lại cả trang Cài đặt.
+  useEffect(() => { void load(); return setVisibleInterval(() => void load(), 5000); }, []);
   // Cửa sổ đang mở mà được gọi lại với "#welcome": mở hướng dẫn làm quen.
   useEffect(() => window.island.onRoute((h) => { if (h === "#welcome") setWelcome(true); else { const r = resolveRoute(h, NAV_IDS); if (r) { setQuery(""); setPage(r.page as Page); setSecJump(r.sec ?? null); } } }), []);
   useEffect(() => { document.body.classList.toggle("glass", !!d?.settings.glass); }, [d?.settings.glass]);
@@ -216,7 +220,7 @@ export function Settings() {
   });
   const working = vi ? "Đang chạy…" : "Working…";
   const pctOf = (p?: { step: string; pct: number }) => Math.round(p?.pct ?? 0);
-  if (welcome) return <Onboarding d={d} reload={load} done={async () => { await set({ onboarded: true }); location.hash = ""; setWelcome(false); }} />;
+  if (welcome) return <Onboarding d={d} reload={load} done={async () => { await set({ onboarded: true }); location.hash = ""; setWelcome(false); }} openSettings={(p) => { if (NAV.some((n) => n.id === p)) { setQuery(""); setPage(p as Page); } }} />;
 
   // ---- đặt lại, xuất/nhập cấu hình (lớp cfgApi; không đường dẫn tùy ý lên main) ----
   const cfgOn = cfgApi.available();
@@ -260,7 +264,7 @@ export function Settings() {
   const hotkeyRows = (
     <>
       <Row note title={vi ? "Mặc định dùng Ctrl + Alt + phím ít bị trùng. Bấm vào ô rồi nhấn tổ hợp phím để đổi; Esc để hủy, Backspace hoặc nút xóa để bỏ phím tắt." : "Defaults use Ctrl + Alt + a rarely used key. Click a box and press a key combo to change it; Esc cancels, Backspace or the clear button removes the shortcut."} />
-      {!!d.hotkeyFailed?.length && <Row title={vi ? "Có phím tắt không dùng được" : "Some shortcuts don't work"} desc={vi ? `${d.hotkeyFailed.map((k) => prettyAccelerator(k)).join(", ")} đang bị ứng dụng khác chiếm. Ô màu đỏ bên dưới: hãy chọn tổ hợp khác.` : `${d.hotkeyFailed.map((k) => prettyAccelerator(k)).join(", ")} is taken by another app. Pick another combo in the red box below.`} />}
+      <HotkeyStatusPanel vi={vi} rev={[s.hotkey, s.assistantHotkey, s.liveHotkey, s.voiceHotkey, s.launcherHotkey, JSON.stringify(s.modules), d.hotkeyFailed?.join()].join("|")} />
       {/Windows/.test(navigator.userAgent) && <Row title={vi ? "Nhấn Ctrl hai lần để bung / thu" : "Double-tap Ctrl to toggle"} kw="double ctrl|ctrl hai lan" def={dv("doubleCtrl")} desc={vi ? "Nhấn rồi thả Ctrl hai lần thật nhanh. Cần một tiến trình nền nhỏ (~70 MB RAM), nên mặc định tắt." : "Press and release Ctrl twice quickly. Needs a small background process (~70 MB RAM), so it is off by default."}><Toggle on={s.doubleCtrl === true} onChange={(v) => set({ doubleCtrl: v })} label="double-ctrl" /></Row>}
       <Row title={vi ? "Bung / thu island" : "Toggle island"} desc={vi ? "Mở rộng hoặc thu gọn island từ bất kỳ ứng dụng nào." : "Open or close the island from any app."} def={dh("hotkey")}><HotkeyInput v={s.hotkey} vi={vi} failed={d.hotkeyFailed} others={hotkeyOthers("hotkey")} onChange={(v) => set({ hotkey: v })} /></Row>
       <Row off={hkOff("assistantHotkey")} title={vi ? "Mở trợ lý" : "Open assistant"} desc={vi ? "Mở khung trò chuyện với trợ lý Claude." : "Open the Claude assistant chat."} def={dh("assistantHotkey")}><HotkeyInput v={s.assistantHotkey} vi={vi} failed={d.hotkeyFailed} others={hotkeyOthers("assistantHotkey")} onChange={(v) => set({ assistantHotkey: v })} /></Row>

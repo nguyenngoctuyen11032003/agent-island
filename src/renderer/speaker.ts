@@ -1,3 +1,5 @@
+import { orbAudio } from "./orbAudio";
+
 /**
  * Đọc to từng câu, xếp hàng; báo khi đã đọc xong hết.
  * Tiếng Việt: dùng giọng Piper offline (nếu đã cài) qua IPC, phát bằng <audio>. Còn lại: giọng của hệ điều hành.
@@ -30,7 +32,11 @@ export class Speaker {
     u.voice = v; u.lang = v.lang; u.rate = this.rate;
     this.queue++;
     const end = () => this.done();
-    u.onend = end; u.onerror = end;
+    // Giọng hệ điều hành không tách được luồng âm thanh: quả cầu dùng đường bao GIẢ LẬP, nảy theo ranh giới từ (xem orbAudio.ts).
+    u.onstart = () => orbAudio.setTtsSim(true);
+    u.onboundary = () => orbAudio.boundary();
+    u.onend = () => { if (this.queue <= 1) orbAudio.setTtsSim(false); end(); };
+    u.onerror = () => { if (this.queue <= 1) orbAudio.setTtsSim(false); end(); };
     window.speechSynthesis.speak(u);
   }
 
@@ -49,7 +55,8 @@ export class Speaker {
         this.audio = a;
         const fin = () => { URL.revokeObjectURL(url); if (this.audio === a) this.audio = null; res(); };
         a.onended = fin; a.onerror = fin; a.onpause = () => { if (a.currentTime < a.duration) fin(); };
-        a.play().catch(fin);
+        // Nối bộ phân tích phổ THẬT của tiếng đang phát cho quả cầu TRƯỚC khi phát (không nối được thì <audio> phát thẳng như cũ).
+        void orbAudio.tapAudio(a).then(() => a.play()).catch(fin);
       });
       this.done();
     });
@@ -64,6 +71,7 @@ export class Speaker {
     this.audio?.pause(); this.audio = null;
     this.chain = Promise.resolve();
     window.speechSynthesis?.cancel();
+    orbAudio.setTtsSim(false);
     this.notify();
   }
 

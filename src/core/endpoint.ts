@@ -16,6 +16,12 @@ export interface EndpointOptions {
   /** Chưa nghe thấy tiếng nói nào sau ngần này → dừng. */
   noSpeechMs?: number;
   maxMs?: number;
+  /**
+   * Dừng thích nghi (chế độ trò chuyện trực tiếp): thời gian im lặng cần để kết thúc câu phụ thuộc độ dài lời đã nói và khoảng ngắt
+   * dài nhất của chính người nói trong câu này. Câu dài dừng sớm hơn (≈ 1,35 s), câu rất ngắn chờ nguyên 1,5 s, ai hay ngắt quãng
+   * (ngập ngừng) thì được chờ ≥ 1,5× khoảng ngắt dài nhất đã thấy. Mặc định tắt: giữ silenceMs cố định (đọc chính tả).
+   */
+  adaptive?: boolean;
 }
 
 const HIST_MS = 3000;
@@ -26,11 +32,13 @@ export class SpeechEndpointer {
   heard = false;
   private peak = 0;
   private lastVoice = 0;
+  private firstVoice = 0;
+  private maxPause = 0;
   private hist: Array<{ rms: number; t: number; ms: number }> = [];
   private readonly o: Required<EndpointOptions>;
 
   constructor(o: EndpointOptions = {}) {
-    this.o = { minRms: 0.01, silenceMs: 1500, noSpeechMs: 8000, maxMs: 30_000, ...o };
+    this.o = { minRms: 0.01, silenceMs: 1500, noSpeechMs: 8000, maxMs: 30_000, adaptive: false, ...o };
   }
 
   /** Mức nền hiện tại: phân vị 10% của 3 s gần nhất. */
@@ -38,6 +46,14 @@ export class SpeechEndpointer {
     if (!this.hist.length) return 0;
     const s = this.hist.map((b) => b.rms).sort((a, b) => a - b);
     return s[Math.floor((s.length - 1) * 0.1)]!;
+  }
+
+  /** Im lặng cần có (ms) để coi là hết câu ở thời điểm này. */
+  silenceNeeded(): number {
+    if (!this.o.adaptive) return this.o.silenceMs;
+    const span = this.lastVoice - this.firstVoice;
+    const base = span < 800 ? 1500 : span < 2500 ? 1450 : 1350;
+    return Math.min(2000, Math.max(base, this.maxPause * 1.5));
   }
 
   /** Ngưỡng hiện tại (để vẽ/gỡ lỗi). */
@@ -59,11 +75,14 @@ export class SpeechEndpointer {
       if (b.t <= this.lastVoice) continue;
       let sum = 0;
       for (const c of voiced) if (c.t <= b.t && c.t > b.t - DENSE_WIN_MS) sum += c.ms;
-      if (sum >= DENSE_MIN_MS) { this.heard = true; this.lastVoice = b.t; }
+      if (sum >= DENSE_MIN_MS) {
+        if (this.heard) { const gap = b.t - this.lastVoice; if (gap > 250 && gap < 3000) this.maxPause = Math.max(this.maxPause, gap); } else this.firstVoice = b.t;
+        this.heard = true; this.lastVoice = b.t;
+      }
     }
     // Đỉnh chỉ tính từ tiếng nói thật: tiếng lạch cạch không đẩy ngưỡng lên.
     if (this.heard && rms > thr && this.lastVoice === elapsedMs && rms > this.peak) this.peak = rms;
-    if (this.heard && elapsedMs - this.lastVoice > this.o.silenceMs) return "stop";
+    if (this.heard && elapsedMs - this.lastVoice > this.silenceNeeded()) return "stop";
     if (!this.heard && elapsedMs >= this.o.noSpeechMs) return "stop";
     return elapsedMs >= this.o.maxMs ? "stop" : "continue";
   }

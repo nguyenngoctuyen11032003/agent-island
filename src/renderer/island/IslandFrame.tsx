@@ -1,4 +1,4 @@
-import { useRef, type CSSProperties, type MouseEvent, type ReactNode, type Ref } from "react";
+import { useCallback, useRef, type CSSProperties, type MouseEvent, type ReactNode, type Ref } from "react";
 import { animate, motion, useMotionValue, type AnimationPlaybackControls } from "motion/react";
 import type { IslandView } from "../../core/m7-types";
 import { transitionKind, type ViewSize } from "../../core/island-view";
@@ -71,6 +71,14 @@ export function IslandFrame({ view, size, contentKey, contentSize, children, red
   flat.current = flatTop;
   const progress = useMotionValue(1);
   const run = useRef<AnimationPlaybackControls | null>(null);
+  // Cờ `data-flip` (đặt/gỡ thẳng trên DOM, không render lại React) bật suốt lúc FLIP đang chạy: CSS dùng nó để tạm tắt lớp trang trí đắt tiền
+  // (viền phản quang mask-composite) và đưa lớp ánh sáng lên lớp riêng, vì bo góc đổi MỖI khung hình làm vẽ lại cả khung (xem NOTES/perf-render.md).
+  const frameEl = useRef<HTMLDivElement | null>(null);
+  const setFlip = (on: boolean) => { const el = frameEl.current; if (!el) return; if (on) el.setAttribute("data-flip", ""); else el.removeAttribute("data-flip"); };
+  const setFrame = useCallback((el: HTMLDivElement | null) => {
+    frameEl.current = el;
+    if (typeof frameRef === "function") frameRef(el); else if (frameRef) (frameRef as { current: HTMLDivElement | null }).current = el;
+  }, [frameRef]);
 
   const apply = (t: number) => {
     const f = from.current;
@@ -89,7 +97,7 @@ export function IslandFrame({ view, size, contentKey, contentSize, children, red
     const noFlip = reduced || hidden || p.view === "hidden" || eff.w <= 0 || eff.h <= 0 || p.size.w <= 0 || p.size.h <= 0;
     if (noFlip) {
       from.current = { sx: 1, sy: 1, r: eff.r };
-      progress.jump(1); apply(1);
+      progress.jump(1); apply(1); setFlip(false);
       return;
     }
     // Cỡ đang thấy (có thể đang giữa một lần FLIP khác) → tỉ lệ so với cỡ đích mới.
@@ -97,7 +105,8 @@ export function IslandFrame({ view, size, contentKey, contentSize, children, red
     progress.jump(0); apply(0);
     const kind = transitionKind(p.view, view);
     const spring = p.view === "bubbles" || view === "bubbles" ? SPRING.bubble : kind === "far" ? SPRING.smooth : SPRING.snappy;
-    run.current = animate(progress, 1, { ...spring, onUpdate: apply });
+    setFlip(true);
+    run.current = animate(progress, 1, { ...spring, onUpdate: apply, onComplete: () => setFlip(false) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view, eff.w, eff.h, eff.r, reduced, flatTop]);
 
@@ -107,7 +116,7 @@ export function IslandFrame({ view, size, contentKey, contentSize, children, red
   const dur = Math.round(REDUCED.duration * 1000);
   return (
     <div
-      ref={frameRef}
+      ref={setFrame}
       className={`iv-frame${className ? ` ${className}` : ""}`}
       data-view={view}
       data-motion={reduced ? "reduced" : "full"}

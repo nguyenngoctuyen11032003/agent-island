@@ -30,6 +30,8 @@ export interface GateDeps {
   guardEnabled: boolean;
   /** true = chạy muộn (không còn chờ trước boot): bỏ qua bước chờ. */
   late?: boolean;
+  /** true = KHÔNG chờ ở đây: độ trễ khởi động cùng Windows do hàng đợi khởi động theo lớp (core/startup-plan.ts) áp, island hiện ngay. */
+  deferToQueue?: boolean;
   log(m: string): void;
 }
 
@@ -48,7 +50,7 @@ export interface GateResult {
 export async function runGate(d: GateDeps): Promise<GateResult> {
   const policy = d.policy?.() ?? DEFAULT_SAFE_POLICY;
   let delayedMs = 0;
-  if (!d.late) {
+  if (!d.late && !d.deferToQueue) {
     const ms = startupDelayMs(d.argv, d.delaySec());
     if (ms > 0) {
       const t0 = d.now();

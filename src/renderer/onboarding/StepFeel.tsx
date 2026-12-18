@@ -14,7 +14,7 @@ const SCHEME_KEY: Record<Scheme, OnbKey> = { system: "scSystem", dark: "scDark",
 /**
  * Bước 4: vị trí và độ nhạy. Mỗi lựa chọn áp NGAY (không chờ Tiếp tục) vào mảnh cài đặt `ui`:
  * độ trễ rê chuột (ui.hotzone.delayMs), âm thanh (ui.urgentSound, mặc định tắt), sáng/tối (ui.scheme).
- * Vị trí island: dùng ĐÚNG thành phần của Cài đặt › Giao diện (PlacementSettings: màn hình, căn lề, độ lệch, xem trước), áp trực tiếp qua `place:apply`.
+ * Vị trí island: dùng ĐÚNG thành phần của Cài đặt › Giao diện (PlacementSettings: màn hình, căn lề, độ lệch, xem trước), áp trực tiếp qua `place:apply`. "Khởi động cùng Windows" nằm ở bước Kết nối nhanh (một chỗ duy nhất).
  */
 export function StepFeel({ ctx }: { ctx: StepCtx }) {
   const { t, state, dispatch, view } = ctx;

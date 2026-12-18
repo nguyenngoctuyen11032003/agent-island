@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { VIP_SUGGESTIONS } from "../../core/notif-rules";
 import type { Key } from "../i18n";
 import { api } from "../ipc-ns";
+import { setVisibleInterval } from "../visible-interval";
 import { Icon } from "../icons";
 import { Group, Row, TextIn, Toggle } from "../settings-ui";
 import { parseList, setModule } from "./peeks";
@@ -21,9 +22,9 @@ function NotificationsSettings({ settings, t: tr, setFeature, setMsg, reload }: 
   useEffect(() => {
     let live = true;
     const poll = () => void n.access().then((a) => { if (live) setAccess(a.status); }, () => { if (live) setAccess(null); });
-    poll();
-    const id = setInterval(poll, 2000);
-    return () => { live = false; clearInterval(id); };
+    // setVisibleInterval chạy poll ngay rồi mỗi 2 s, và dừng hẳn khi cửa sổ Cài đặt bị ẩn/thu nhỏ.
+    const stop = setVisibleInterval(poll, 2000);
+    return () => { live = false; stop(); };
   }, [on, f.mirrorWindows]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const toggleModule = async (v: boolean) => { await setModule("notifications", v); reload(); };

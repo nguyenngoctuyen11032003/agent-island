@@ -14,6 +14,12 @@ export interface OnbSettingsView {
   notifOn: boolean;
   claudeHookInstalled: boolean;
   ui: UiSettings;
+  /** Tự khởi động cùng Windows (mặc định bật). */
+  autostart?: boolean;
+  /** Module đang bật/tắt (calendar, inbox…): để biết trạng thái thẻ kết nối. */
+  modules: Record<string, boolean>;
+  /** Phím tắt đã đặt ("" = chưa; phím island là `hotkey`): Launcher, Trợ lý, giọng nói. Hiện ở màn tổng kết. */
+  hotkeys: { launcher: string; assistant: string; voice: string };
 }
 
 /** Mọi thứ một bước cần để vẽ và hành động. */
@@ -28,6 +34,6 @@ export interface StepCtx {
   save: (patch: Record<string, unknown>) => Promise<void>;
   /** Nạp lại dữ liệu cài đặt (sau khi cài hook…). */
   reload: () => void;
-  /** Mở một trang Cài đặt (nếu nơi nhúng cho phép); không có thì chỉ hiện chữ hướng dẫn. */
+  /** Thoát hướng dẫn (ghi onboarded) rồi mở một trang Cài đặt (nếu nơi nhúng cho phép); không có thì chỉ hiện chữ hướng dẫn. */
   openSettings?: (page: string) => void;
 }

@@ -9,13 +9,13 @@ const run = (...a: OnbAction[]) => replay(a);
 const NEXT: OnbAction = { type: "next" };
 
 describe("mô hình bước: điều hướng", () => {
-  it("có đúng năm bước theo 16.2 và bắt đầu ở bước 1", () => {
-    expect(ONB_STEPS).toEqual(["welcome", "role", "connect", "feel", "try"]);
-    expect(STEP_COUNT).toBe(5);
+  it("có đúng sáu bước (năm bước 16.2 + tổng kết) và bắt đầu ở bước 1", () => {
+    expect(ONB_STEPS).toEqual(["welcome", "role", "connect", "feel", "try", "done"]);
+    expect(STEP_COUNT).toBe(6);
     const s = initialState();
     expect(s.step).toBe(0);
     expect(stepId(s)).toBe("welcome");
-    expect(progress(s)).toEqual({ current: 1, total: 5, ratio: 0.2 });
+    expect(progress(s)).toEqual({ current: 1, total: 6, ratio: 1 / 6 });
     expect(s.outcome).toBeNull();
   });
 
@@ -23,17 +23,18 @@ describe("mô hình bước: điều hướng", () => {
     expect(run(NEXT).step).toBe(1);
     expect(run(NEXT, { type: "back" }).step).toBe(0);
     expect(run({ type: "back" }).step).toBe(0);
-    const last = run(NEXT, NEXT, NEXT, NEXT);
-    expect(stepId(last)).toBe("try");
+    const last = run(NEXT, NEXT, NEXT, NEXT, NEXT);
+    expect(stepId(last)).toBe("done");
     expect(reduce(last, NEXT)).toBe(last); // bước cuối kết thúc bằng finish, không phải next
-    expect(progress(last)).toEqual({ current: 5, total: 5, ratio: 1 });
+    expect(progress(last)).toEqual({ current: 6, total: 6, ratio: 1 });
   });
 
-  it("bước chào không bỏ qua được; các bước còn lại bỏ qua được", () => {
+  it("bước chào và bước tổng kết không bỏ qua được; bốn bước giữa bỏ qua được", () => {
     const s = initialState();
     expect(canSkip(s)).toBe(false);
     expect(reduce(s, { type: "skip" })).toBe(s);
     for (const n of [1, 2, 3, 4]) expect(canSkip({ ...s, step: n })).toBe(true);
+    expect(canSkip({ ...s, step: 5 })).toBe(false);
   });
 
   it("bỏ qua ghi nhớ bước đã bỏ; Tiếp tục ở lần sau xóa dấu bỏ qua", () => {
@@ -69,12 +70,14 @@ describe("mô hình bước: điều hướng", () => {
   it("hoàn tất chỉ ở bước cuối; bỏ qua bước cuối cũng là hoàn tất", () => {
     const mid = run(NEXT, NEXT);
     expect(reduce(mid, { type: "finish" })).toBe(mid);
-    const atLast = run(NEXT, NEXT, NEXT, NEXT);
+    const atLast = run(NEXT, NEXT, NEXT, NEXT, NEXT);
     const fin = reduce(atLast, { type: "finish" });
     expect(fin.outcome).toBe("completed");
     expect(progress(fin).ratio).toBe(1);
-    const skipped = reduce(atLast, { type: "skip" });
-    expect(skipped.outcome).toBe("completed");
+    // Bước "thử trực tiếp" bỏ qua được nhưng không còn là bước cuối: sang tổng kết chứ không hoàn tất.
+    const skipped = run(NEXT, NEXT, NEXT, NEXT, { type: "skip" });
+    expect(skipped.outcome).toBeNull();
+    expect(stepId(skipped)).toBe("done");
     expect(skipped.skipped).toContain("try");
   });
 
@@ -113,6 +116,17 @@ describe("mô hình bước: lựa chọn", () => {
     expect(s.presets.length).toBeGreaterThan(0);
   });
 
+  it("chọn tất cả / bỏ chọn tất cả (setPresets) theo thứ tự chuẩn, bỏ id lạ, không đổi thì giữ tham chiếu", () => {
+    const s = initialState();
+    const all = reduce(s, { type: "setPresets", ids: PRESET_IDS });
+    expect(all.presets).toEqual([...PRESET_IDS]);
+    expect(reduce(all, { type: "setPresets", ids: [...PRESET_IDS].reverse() })).toBe(all);
+    expect(reduce(all, { type: "setPresets", ids: [] }).presets).toEqual([]);
+    expect(reduce(s, { type: "setPresets", ids: ["gamer", "hacker" as never, "coder"] }).presets).toEqual(["coder", "gamer"]);
+    expect(reduce(s, { type: "setPresets", ids: [] })).toBe(s);
+    expect(needsPresetApply(all)).toBe(true);
+  });
+
   it("chỉ áp preset khi đã chọn và khác lần đã áp dụng", () => {
     let s = initialState();
     expect(needsPresetApply(s)).toBe(false);
@@ -129,7 +143,7 @@ describe("mô hình bước: lựa chọn", () => {
 
   it("kết nối từng mục độc lập; trạng thái khởi tạo lấy từ cài đặt", () => {
     const s = initialState({ connect: { notif: "on" } });
-    expect(s.connect).toEqual({ notif: "on", claude: "unset", codex: "unset" });
+    expect(s.connect).toEqual({ autostart: "unset", claude: "unset", codex: "unset", notif: "on", mic: "unset", calendar: "unset", inbox: "unset" });
     const t = reduce(s, { type: "setConnect", id: "codex", value: "skipped" });
     expect(t.connect.codex).toBe("skipped");
     expect(t.connect.notif).toBe("on");
@@ -176,31 +190,31 @@ describe("mô hình bước: lựa chọn", () => {
 });
 
 describe("đường tối thiểu và thời gian dưới 3 phút", () => {
-  it("đường tối thiểu: 6 thao tác (1 lựa chọn nhóm + 5 lần Tiếp tục/Hoàn tất) và hoàn tất", () => {
-    expect(MINIMAL_PATH).toHaveLength(6);
+  it("đường tối thiểu: 7 thao tác (1 lựa chọn nhóm + 6 lần Tiếp tục/Hoàn tất) và hoàn tất", () => {
+    expect(MINIMAL_PATH).toHaveLength(7);
     const s = replay(MINIMAL_PATH);
     expect(s.outcome).toBe("completed");
     expect(s.presets).toEqual(["coder"]);
     expect(needsPresetApply(s)).toBe(true); // giao diện sẽ gọi applyPreset khi rời bước 2
   });
 
-  it("đường bỏ qua hết: 5 thao tác, vẫn hoàn tất và đánh dấu các bước đã bỏ", () => {
-    expect(SKIP_ALL_PATH).toHaveLength(5);
+  it("đường bỏ qua hết: 6 thao tác, vẫn hoàn tất và đánh dấu các bước đã bỏ", () => {
+    expect(SKIP_ALL_PATH).toHaveLength(6);
     const s = replay([...SKIP_ALL_PATH]);
     expect(s.outcome).toBe("completed");
     expect(s.skipped).toEqual(["role", "connect", "feel", "try"]);
   });
 
-  it("không có đường nào ngắn hơn 5 thao tác (mỗi bước cần ít nhất một lần bấm)", () => {
-    // Duyệt toàn bộ chuỗi hành động điều hướng độ dài ≤ 4: không chuỗi nào hoàn tất.
+  it("không có đường nào ngắn hơn 6 thao tác (mỗi bước cần ít nhất một lần bấm)", () => {
+    // Duyệt toàn bộ chuỗi hành động điều hướng độ dài ≤ 5: không chuỗi nào hoàn tất.
     const nav: OnbAction[] = [NEXT, { type: "skip" }, { type: "back" }, { type: "finish" }];
     const walk = (s: OnbState, depth: number): boolean => {
       if (s.outcome === "completed") return true;
       if (depth === 0) return false;
       return nav.some((a) => walk(reduce(s, a), depth - 1));
     };
-    expect(walk(initialState(), 4)).toBe(false);
-    expect(walk(initialState(), 5)).toBe(true);
+    expect(walk(initialState(), 5)).toBe(false);
+    expect(walk(initialState(), 6)).toBe(true);
   });
 
   it("ước lượng theo mô hình: đường tối thiểu dưới 180 s", () => {
@@ -214,13 +228,13 @@ describe("đường tối thiểu và thời gian dưới 3 phút", () => {
     const typical: OnbAction[] = [
       { type: "setLang", lang: "en" }, NEXT,
       { type: "togglePreset", id: "coder" }, { type: "togglePreset", id: "office" }, { type: "presetsApplied" }, NEXT,
-      { type: "setConnect", id: "notif", value: "on" }, { type: "setConnect", id: "claude", value: "on" }, { type: "setConnect", id: "codex", value: "on" }, NEXT,
+      { type: "setConnect", id: "autostart", value: "on" }, { type: "setConnect", id: "notif", value: "on" }, { type: "setConnect", id: "claude", value: "on" }, { type: "setConnect", id: "codex", value: "on" }, { type: "setConnect", id: "mic", value: "on" }, NEXT,
       { type: "setFeel", patch: { delayMs: 250 } }, { type: "setFeel", patch: { sound: true } }, { type: "setFeel", patch: { scheme: "dark" } }, NEXT,
-      { type: "tried", kind: "meeting" }, { type: "tried", kind: "notification" }, { type: "tried", kind: "music" }, { type: "finish" },
+      { type: "tried", kind: "meeting" }, { type: "tried", kind: "notification" }, { type: "tried", kind: "music" }, NEXT, { type: "finish" },
     ];
     const s = replay(typical);
     expect(s.outcome).toBe("completed");
-    expect(typical.length).toBe(18);
+    expect(typical.length).toBe(21);
     const secs = estimateSeconds(typical);
     expect(secs).toBeLessThan(TARGET_S);
     // thao tác chiếm phần nhỏ, thời gian chủ yếu là đọc

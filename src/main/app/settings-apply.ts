@@ -7,7 +7,8 @@ import { alive } from "../integrate";
 import { resolveLanguage, sanitizeMotion, sanitizeTabIds } from "../../core/prefs";
 import { HOTKEY_KEYS, isValidAccelerator } from "../../core/hotkey";
 import { sanitizePowerMode } from "../../core/power";
-import { broker, ctx, modOn, mods, settingsListeners, store } from "./context";
+import { canRegisterAutostart, setUserAutostart } from "../autostart";
+import { broker, ctx, log, modOn, mods, settingsListeners, store } from "./context";
 import { registerHotkeys } from "./hotkeys";
 import { pushState } from "./snapshot";
 
@@ -29,6 +30,7 @@ export function sanitize(n: Settings, prev: Settings): Settings {
     glassTint: clampInt(n.glassTint, 35, 100, prev.glassTint),
     glassShine: clampInt(n.glassShine, 0, 100, prev.glassShine),
     voiceQuality: (["auto", "fast", "accurate"] as const).includes(n.voiceQuality) ? n.voiceQuality : prev.voiceQuality,
+    voiceEngine: (["auto", "windows", "whisper"] as const).includes(n.voiceEngine) ? n.voiceEngine : prev.voiceEngine,
     voiceMic: typeof n.voiceMic === "string" ? n.voiceMic.slice(0, 200) : prev.voiceMic,
     voiceNoise: !!n.voiceNoise,
     voiceGpu: n.voiceGpu !== false,
@@ -63,7 +65,7 @@ export async function applySettings(raw: Settings) {
   ctx.settings = next;
   saveSettings(ctx.settings);
   store.staleMs = ctx.settings.staleSec * 1000;
-  app.setLoginItemSettings({ openAtLogin: ctx.settings.autostart });
+  if (prev.autostart !== ctx.settings.autostart) { try { setUserAutostart(app, ctx.settings.autostart, canRegisterAutostart({ isPackaged: app.isPackaged, env: process.env, platform: process.platform })); } catch (e) { log(`[autostart] ${(e as Error).message}`); } }
   if (alive(ctx.island)) ctx.island.setContentProtection(ctx.settings.hideFromCapture);
   if (ctx.settingsWin && !ctx.settingsWin.isDestroyed() && process.platform === "win32") {
     try { ctx.settingsWin.setBackgroundMaterial(ctx.settings.glass ? "acrylic" : "none"); ctx.settingsWin.setBackgroundColor(ctx.settings.glass ? "#00000000" : "#0a0a0c"); } catch { /* Windows cũ: bỏ qua */ }

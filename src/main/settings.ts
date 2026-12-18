@@ -57,6 +57,8 @@ export interface Settings {
   voiceHotkey: string;
   /** Mức nhận dạng: "auto" (GPU NVIDIA → Chính xác, không → Nhanh), "fast" (small), "accurate" (large-v3-turbo). */
   voiceQuality: "auto" | "fast" | "accurate";
+  /** Engine nhận dạng: "auto" (whisper nếu đã tải, không thì Windows tạm), "windows" (có sẵn của Windows, âm thanh qua Microsoft), "whisper" (trên máy). */
+  voiceEngine: "auto" | "windows" | "whisper";
   /** Tên mic đã chọn ("" = mặc định của Windows). */
   voiceMic: string;
   /** Bật bộ lọc ồn của trình duyệt (mặc định tắt: lọc ồn làm méo giọng, whisper nghe sai hơn). */
@@ -121,7 +123,7 @@ export const DEFAULTS: Settings = {
   hiddenProjects: [],
   projectNames: {},
   hotkey: DEFAULT_HOTKEYS.hotkey,
-  autostart: false,
+  autostart: true, // mặc định BẬT (người dùng đồng ý); chỉ đăng ký thật ở bản đóng gói, tôn trọng việc tắt trong Windows Settings
   display: "primary",
   approveFromIsland: false,
   notchOffset: 0,
@@ -148,6 +150,7 @@ export const DEFAULTS: Settings = {
   voiceLang: "vi",
   voiceHotkey: DEFAULT_HOTKEYS.voiceHotkey,
   voiceQuality: "auto",
+  voiceEngine: "auto",
   voiceMic: "",
   voiceNoise: false,
   voiceGpu: true,
@@ -170,7 +173,7 @@ export const DEFAULTS: Settings = {
   openOnHover: true,
   passThrough: false,
   motion: "system",
-  languageAuto: false,
+  languageAuto: true,
   tabOrder: [],
   hiddenTabs: [],
   shelfKeep: true,
@@ -245,6 +248,8 @@ export function loadSettings(): Settings {
     migrateConfigSchema(j);
     // Một lần: bỏ các phím tắt mặc định cũ (không đụng phím người dùng tự đặt).
     migrateHotkeysReset1(j);
+    // Cấu hình cũ chưa có languageAuto: người dùng đã có ngôn ngữ tường minh -> giữ nguyên, không ép theo Windows.
+    if (typeof j.languageAuto !== "boolean") j.languageAuto = false;
     // Một lần: điền bộ mặc định mới nếu người dùng chưa từng tự đặt phím nào (không ghi đè lựa chọn của họ).
     applyHotkeyDefaults(j);
     const modules = j.modules && typeof j.modules === "object" && !Array.isArray(j.modules) ? j.modules : {};

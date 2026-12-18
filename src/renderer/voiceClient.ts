@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { SpeechEndpointer } from "../core/endpoint";
+import { LevelGate } from "../core/voice-engine";
 import { PreRoll } from "../core/preroll";
 import { chime } from "./sound";
+import { orbAudio } from "./orbAudio";
 
 export type VoiceState = "idle" | "listening" | "transcribing";
 export interface MicPrefs { mic: string; noise: boolean }
@@ -53,7 +55,7 @@ export class MicSession {
   private subs = new Set<(d: Float32Array) => void>();
   private enders = new Set<() => void>();
   closed = false;
-  private constructor(private stream: MediaStream, private ctx: AudioContext, private src: MediaStreamAudioSourceNode, private proc: ScriptProcessorNode) {
+  private constructor(private stream: MediaStream, private ctx: AudioContext, private src: MediaStreamAudioSourceNode, private proc: ScriptProcessorNode, private an: AnalyserNode) {
     this.ring = new PreRoll(ctx.sampleRate, KEEP_MS);
   }
 
@@ -66,9 +68,14 @@ export class MicSession {
     const proc = ctx.createScriptProcessor(1024, 1, 1);
     proc.connect(ctx.destination); // cần để ScriptProcessor chạy; không ghi gì ra loa
     try { stream = await navigator.mediaDevices.getUserMedia({ audio: await micConstraints(p) }); }
-    catch { proc.disconnect(); void ctx.close(); throw new Error("denied"); }
+    catch (e) { proc.disconnect(); void ctx.close(); const n = (e as { name?: string })?.name; throw new Error(n === "NotFoundError" || n === "OverconstrainedError" ? "missing" : "denied"); }
     const src = ctx.createMediaStreamSource(stream);
-    const s = new MicSession(stream, ctx, src, proc);
+    // Bộ phân tích phổ trên CHÍNH luồng này (không mở mic thứ hai) để quả cầu trò chuyện chuyển động theo giọng thật.
+    const an = ctx.createAnalyser();
+    an.fftSize = 512; an.smoothingTimeConstant = 0.4;
+    src.connect(an);
+    orbAudio.setMic(an);
+    const s = new MicSession(stream, ctx, src, proc, an);
     proc.onaudioprocess = (e) => {
       const d = new Float32Array(e.inputBuffer.getChannelData(0));
       s.ring.push(d);
@@ -96,6 +103,7 @@ export class MicSession {
     this.subs.clear();
     const e = [...this.enders]; this.enders.clear();
     this.proc.onaudioprocess = null;
+    orbAudio.clearMic(this.an);
     this.proc.disconnect(); this.src.disconnect();
     this.stream.getTracks().forEach((t) => t.stop());
     void this.ctx.close();
@@ -175,7 +183,7 @@ export function useVoice(onText: (text: string) => void, onProblem: (msg: string
   const cancel = useCallback(() => handle.current?.cancel(), []);
   useEffect(() => () => handle.current?.cancel(), []);
 
-  const start = useCallback(async (problemTexts: { micDenied: string; noSpeech: string }, opts: { session?: MicSession | null; preMs?: number } = {}) => {
+  const start = useCallback(async (problemTexts: { micDenied: string; micMissing?: string; noSpeech: string }, opts: { session?: MicSession | null; preMs?: number } = {}) => {
     if (busy.current) return;
     busy.current = true;
     let own: MicSession | null = null;
@@ -186,12 +194,13 @@ export function useVoice(onText: (text: string) => void, onProblem: (msg: string
         // Phím tắt / nút mic: mở mic (mất 0,3–1 s) XONG mới báo "nói đi" bằng một tiếng bíp ngắn, rồi mới ghi —
         // trước đây không có tín hiệu nào nên người dùng nói ngay khi island mở và mất chữ đầu câu.
         try { own = await MicSession.open(prefs); }
-        catch { onProblem(problemTexts.micDenied); return; }
+        catch (e) { onProblem((e as Error).message === "missing" && problemTexts.micMissing ? problemTexts.micMissing : problemTexts.micDenied); return; }
         chime("listen");
         await new Promise((r) => setTimeout(r, 140)); // tiếng bíp dài 110 ms: không lọt vào bản ghi
       }
       let h: RecordHandle;
-      try { h = await record(prefs, setLevel, { session: live ?? own, preMs: live ? opts.preMs : 0 }); }
+      const gate = new LevelGate();
+    try { h = await record(prefs, (l) => { const v = gate.push(l, performance.now()); if (v !== null) setLevel(v); }, { session: live ?? own, preMs: live ? opts.preMs : 0 }); }
       catch { onProblem(problemTexts.micDenied); return; }
       handle.current = h;
       setState("listening");

@@ -22,6 +22,7 @@ declare global {
       onCollapse(cb: () => void): () => void;
       onPointerOut(cb: () => void): () => void;
       onOpenTab(cb: (tab: string) => void): () => void;
+      onToggleTab(cb: (tab: string) => void): () => void;
       onAssistant(cb: (ev: any) => void): () => void;
       onVoice(cb: (ev: any) => void): () => void;
       onRoute(cb: (hash: string) => void): () => void;

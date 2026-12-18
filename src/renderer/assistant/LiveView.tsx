@@ -3,13 +3,15 @@ import { describeAction } from "../../core/actions";
 import type { ChatMessage } from "../../core/chat-types";
 import { useT, type Lang } from "../i18n";
 import { Icon } from "../icons";
+import { orbModeOf } from "../../core/orb-model";
+import { VoiceSphere } from "./VoiceSphere";
 
 export interface VoiceStatus { ready: boolean; installing: boolean; progress?: { step: string; pct: number }; error?: string; info?: { items: Array<{ name: string; size: string; from: string }> } }
 export type LivePhase = "listening" | "transcribing" | "thinking" | "speaking" | "waiting";
 
 /** Màn "nói trực tiếp" (giữ nguyên hành vi cũ, chỉ tách khỏi khung chat). */
-export function LiveView({ voice, phase, level, caption, canSpeak, ttsLoading, barge, last, lang, onOrb, onEnd, onDecide }: {
-  voice: VoiceStatus | null; phase: LivePhase; level: number; caption: { you: string; ai: string }; canSpeak: boolean; ttsLoading: number | null; barge: boolean;
+export function LiveView({ voice, phase, level, micFailed = false, caption, canSpeak, ttsLoading, barge, last, lang, onOrb, onEnd, onDecide }: {
+  voice: VoiceStatus | null; phase: LivePhase; level: number; micFailed?: boolean; caption: { you: string; ai: string }; canSpeak: boolean; ttsLoading: number | null; barge: boolean;
   last: ChatMessage | undefined; lang: Lang; onOrb(): void; onEnd(): void; onDecide(m: ChatMessage, i: number, d: "confirm" | "dismiss"): void;
 }) {
   const t = useT();
@@ -21,7 +23,7 @@ export function LiveView({ voice, phase, level, caption, canSpeak, ttsLoading, b
   const hasFeed = talk || warn;
   // Lời thoại mới / thẻ xác nhận mới: cuộn xuống cuối khung lời thoại (orb + nút luôn ghim ở đáy).
   useLayoutEffect(() => { const el = feedRef.current; if (el) el.scrollTop = el.scrollHeight; }, [caption.you, caption.ai, pending, ttsLoading]);
-  const stateText = phase === "listening" ? t("assistant.listening") : phase === "transcribing" ? t("assistant.transcribing") : phase === "thinking" ? t("assistant.thinking") : phase === "speaking" ? (barge ? t("assistant.speaking") : t("assistant.speakingTap")) : t("assistant.waiting");
+  const stateText = micFailed ? t("assistant.micDenied") : phase === "listening" ? t("assistant.listening") : phase === "transcribing" ? t("assistant.transcribing") : phase === "thinking" ? t("assistant.thinking") : phase === "speaking" ? (barge ? t("assistant.speaking") : t("assistant.speakingTap")) : t("assistant.waiting");
   return (
     <div className={`ai-live aix-live ${talk ? "has-feed" : ""}`}>
       {voice && !voice.ready ? (
@@ -55,7 +57,7 @@ export function LiveView({ voice, phase, level, caption, canSpeak, ttsLoading, b
             )}
           </div>
           <div className="aix-live-dock">
-            <button type="button" className={`ai-orb ${phase}`} style={{ ["--lv" as string]: String(1 + level * 0.5) }} onClick={onOrb} aria-label={stateText}><span /><span /><span /></button>
+            <button type="button" className={`aix-sphere ${phase}${micFailed ? " failed" : ""}`} style={{ ["--lv" as string]: String(1 + level * 0.5) }} onClick={onOrb} aria-label={stateText}><VoiceSphere mode={orbModeOf(phase, micFailed)} level={level} /></button>
             <div className="aix-live-state" aria-live="polite">{stateText}</div>
           </div>
         </>

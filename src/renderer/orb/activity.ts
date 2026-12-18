@@ -6,7 +6,7 @@ import type { SmartAssistantState } from "../../core/smart-types";
  * Mọi tiếng nói/nghe/TTS/barge-in của trợ lý chạy TRONG AssistantView (Speaker, MicSession, useBargeIn): nếu nó bị gỡ khỏi cây thì
  * nghe/nói dừng. Vì vậy khi island thu về orb mà trợ lý còn đang nói chuyện, App GIỮ NGUYÊN cây Expanded (ẩn) và dùng bộ đọc này để
  * (1) biết còn phải giữ, (2) lấy pha + mức mic cho Orb.
- * Tín hiệu: `.ai-live` (đang ở chế độ nói trực tiếp), `.ai-orb.<pha>` + `--lv` (pha, mức mic), `.ai-thread[aria-busy="true"]` (đang trả lời).
+ * Tín hiệu: `.ai-live` (đang ở chế độ nói trực tiếp), `.aix-sphere.<pha>` + `--lv` (nút quả cầu của LiveView) (pha, mức mic), `.ai-thread[aria-busy="true"]` (đang trả lời).
  * Giới hạn: phụ thuộc tên lớp CSS của LiveView (có test canh); xem YÊU CẦU CHO NGƯỜI TÍCH HỢP trong NOTES/ux-smart-ui.md.
  */
 export interface AssistantActivity { live: boolean; busy: boolean; assistant: SmartAssistantState; level: number }
@@ -26,7 +26,7 @@ export function levelFromVar(v: string | null | undefined): number {
 export function readAssistantActivity(root: ProbeRoot): AssistantActivity {
   const live = !!root.querySelector(".ai-live");
   const busy = root.querySelector('.ai-thread[aria-busy="true"]') !== null;
-  const orb = live ? root.querySelector(".ai-orb") : null;
+  const orb = live ? root.querySelector(".aix-sphere") : null;
   const cls = String(orb?.className ?? "").split(/\s+/);
   const ph = PHASES.find((p) => cls.includes(p));
   const assistant: SmartAssistantState = ph === "listening" ? "listening" : ph === "speaking" ? "speaking" : ph === "thinking" || ph === "transcribing" ? "thinking" : live && busy ? "thinking" : "idle";

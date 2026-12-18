@@ -19,7 +19,7 @@ export interface S {
   privacyMode: boolean; hideFromCapture: boolean; cpuThreshold: number; ramThreshold: number; notesDir: string;
   focusMinutes: number; breakMinutes: number; assistantModel: string; assistantHotkey: string; liveHotkey: string; assistantWithAgents: boolean; assistantDailyTokens: number;
   launcherHotkey: string; onboarded: boolean; theme: string; assistantProvider: "cli" | "api"; voiceLang: "vi" | "en"; voiceHotkey: string; speak: boolean; bargeIn?: boolean; assistantWeb: boolean;
-  voiceQuality: "auto" | "fast" | "accurate"; voiceMic: string; voiceNoise: boolean; voiceGpu: boolean;
+  voiceQuality: "auto" | "fast" | "accurate"; voiceEngine: "auto" | "windows" | "whisper"; voiceMic: string; voiceNoise: boolean; voiceGpu: boolean;
   glass: boolean; glassBlur: number; glassTint: number; glassShine: number; artTint: boolean;
   features: Record<string, Record<string, unknown>>;
   openOnHover: boolean; passThrough: boolean; motion: "system" | "reduced" | "full"; languageAuto: boolean; doubleCtrl?: boolean;

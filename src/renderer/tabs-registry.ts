@@ -27,6 +27,8 @@ export interface IslandTabDef {
   /** Tên icon trong icons.tsx, hoặc component icon riêng của tính năng. */
   icon: string | ComponentType<{ size: number }>;
   label: Key;
+  /** Đã gộp vào nút chủ này (dock-smart.ts MERGED_INTO): không có nút riêng nhưng vẫn mở được bằng open-tab/phím tắt. */
+  mergedInto?: string;
   /** Thứ tự trên dock (nhỏ đứng trước); mặc định 100. Tab đăng ký luôn đứng sau các nút có sẵn. */
   order?: number;
   /** Cần khung cao như tab Trợ lý. */

@@ -10,7 +10,9 @@ export class ErrorBoundary extends Component<{ children: ReactNode; island?: boo
   }
   override render() {
     if (!this.state.err) return this.props.children;
-    const vi = !navigator.language.startsWith("en");
+    // <html lang> do syncHtmlLang giữ khớp ngôn ngữ đã chọn; chưa có thì theo ngôn ngữ trình duyệt (= Windows).
+    const hl = document.documentElement.lang;
+    const vi = hl ? hl !== "en" : navigator.language.toLowerCase().startsWith("vi");
     return (
       <div className={this.props.island ? "eb eb-island" : "eb"} role="alert">
         <b>{vi ? "Có lỗi giao diện" : "Something went wrong"}</b>

@@ -6,8 +6,8 @@
       "width": 508,
       "height": 296,
       "dpr": 1,
-      "hash": "a0958ab5f0bed923f0a107fc38a79b3e59196852ec8cfb72d59a4103f33f04e6",
-      "bytes": 48138,
+      "hash": "983813dbed2fd0acfa07ca497a35718c69ac9f0482bdef3439f081466947209a",
+      "bytes": 45816,
       "store": "git"
     },
     "en/expanded-home@2x": {
@@ -492,8 +492,8 @@
       "width": 508,
       "height": 520,
       "dpr": 1,
-      "hash": "9d35898927f569973ad55a57cf814f48537113a0756669289202622c7351300d",
-      "bytes": 89703,
+      "hash": "3ecfcf7ebb734fa9e0d0e29e147c3d3cc88f5da049e5ec9133c9f3cb9c399d18",
+      "bytes": 82467,
       "store": "git"
     },
     "en/tab-01@2x": {
@@ -564,8 +564,8 @@
       "width": 648,
       "height": 674,
       "dpr": 1,
-      "hash": "dd8b7d1578761b82da823ea82b9cf43d5635dfcc31bfa8c4a01552156b56040a",
-      "bytes": 83706,
+      "hash": "0d99d9e688a471bcb56d5f44197e60cd6e0c8750454bdeef7e2a2deaf7def883",
+      "bytes": 72617,
       "store": "git"
     },
     "en/tab-05@2x": {
@@ -582,8 +582,8 @@
       "width": 508,
       "height": 296,
       "dpr": 1,
-      "hash": "8d32e0f5840e8d8143776d9448b498f873d00a75d4e2e705f86627a0daa807e5",
-      "bytes": 48391,
+      "hash": "37793c1d4ac81065288b0b3009f757608236aaaddaa6b0171ca5f8997493becf",
+      "bytes": 46075,
       "store": "git"
     },
     "vi/expanded-home@2x": {
@@ -1068,8 +1068,8 @@
       "width": 508,
       "height": 520,
       "dpr": 1,
-      "hash": "98acaffed44e8ab059b7878736beff432df9df1000ae51486914b5b8135a9e5f",
-      "bytes": 91510,
+      "hash": "bd17c286880ded0edd940ec9907432a647670f52c78e3f2a63afff98e7bfeb19",
+      "bytes": 84335,
       "store": "git"
     },
     "vi/tab-01@2x": {
@@ -1140,8 +1140,8 @@
       "width": 648,
       "height": 674,
       "dpr": 1,
-      "hash": "9d7aea78043478e752609598c15d418adba296ef7ac5e156491c7ed60d87f0ee",
-      "bytes": 84896,
+      "hash": "72b4272b82c69ce7b497839fbd8a84b879e868b698912b3869f7ce5d962a6ca8",
+      "bytes": 74214,
       "store": "git"
     },
     "vi/tab-05@2x": {
@@ -1154,6 +1154,6 @@
       "store": "local"
     }
   },
-  "electron": "45.7.0",
+  "electron": "38.8.6",
   "note": "Ảnh chuẩn do scripts/visual/run.mjs --update tạo. store=git: ảnh nằm trong repo; store=local: chỉ giữ ở _local/ (bỏ qua git) và so bằng băm khi thiếu. Xem NOTES/visual-regression.md."
 }

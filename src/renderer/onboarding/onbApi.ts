@@ -5,6 +5,7 @@
  */
 import type { PresetDef, PresetId } from "../../core/m7-types";
 import { PRESET_IDS } from "../../core/m7-types";
+import type { MicPermission } from "./connectItems";
 
 /** Cách gọi xuống main: `ns` là namespace của preload (window.island.<ns>), `channel` là kênh thô ("hooks:install"). */
 export interface OnbTransport {
@@ -97,6 +98,70 @@ export function normalizeCodex(raw: unknown): CodexView {
   };
 }
 
+/** Kiểm quyền + thiết bị micro (đọc, không thu âm). */
+export interface MicProbe { devices: number | null; permission: MicPermission }
+export type MicTestResult = { ok: true } | { ok: false; reason: "denied" | "noDevice" | "busy" | "unknown" };
+
+/** DOMException.name của getUserMedia → lý do để hiện cách khắc phục. */
+export function micFailReason(name: string | undefined): Extract<MicTestResult, { ok: false }>["reason"] {
+  if (name === "NotAllowedError" || name === "SecurityError") return "denied";
+  if (name === "NotFoundError" || name === "OverconstrainedError") return "noDevice";
+  if (name === "NotReadableError" || name === "AbortError") return "busy";
+  return "unknown";
+}
+
+/** Phần navigator mà thăm dò mic dùng (thay bản giả khi test). */
+export interface MediaLike {
+  mediaDevices?: { enumerateDevices(): Promise<Array<{ kind: string }>>; getUserMedia(c: { audio: boolean }): Promise<{ getTracks(): Array<{ stop(): void }> }> };
+  permissions?: { query(d: { name: string }): Promise<{ state: string }> };
+}
+
+export async function probeMic(nav: MediaLike | undefined = typeof navigator !== "undefined" ? (navigator as unknown as MediaLike) : undefined): Promise<MicProbe> {
+  let devices: number | null = null;
+  let permission: MicPermission = "unknown";
+  try { if (nav?.mediaDevices) devices = (await nav.mediaDevices.enumerateDevices()).filter((d) => d.kind === "audioinput").length; } catch { /* không đọc được */ }
+  try {
+    const st = (await nav?.permissions?.query({ name: "microphone" }))?.state;
+    if (st === "granted" || st === "denied" || st === "prompt") permission = st;
+  } catch { /* trình duyệt không hỗ trợ truy vấn quyền micro */ }
+  return { devices, permission };
+}
+
+/** Mở micro rồi đóng ngay (không thu, không lưu) để xác nhận Windows và app cho phép. */
+export async function openMicOnce(nav: MediaLike | undefined = typeof navigator !== "undefined" ? (navigator as unknown as MediaLike) : undefined): Promise<MicTestResult> {
+  if (!nav?.mediaDevices?.getUserMedia) return { ok: false, reason: "unknown" };
+  try {
+    const stream = await nav.mediaDevices.getUserMedia({ audio: true });
+    for (const t of stream.getTracks()) t.stop();
+    return { ok: true };
+  } catch (e) { return { ok: false, reason: micFailReason((e as { name?: string })?.name) }; }
+}
+
+/** Dữ liệu thô main trả về cho `onb:env`; chuẩn hóa thành giá trị an toàn khi sai dạng. */
+export interface RawOnbEnv { windows: boolean; autostart: { canRegister: boolean; on: boolean; blocked: boolean }; claudeDir: boolean }
+export function normalizeOnbEnv(raw: unknown): RawOnbEnv {
+  const o = (raw && typeof raw === "object" ? raw : {}) as Partial<RawOnbEnv>;
+  const a = (o.autostart && typeof o.autostart === "object" ? o.autostart : {}) as Partial<RawOnbEnv["autostart"]>;
+  return { windows: o.windows === true, autostart: { canRegister: a.canRegister === true, on: a.on === true, blocked: a.blocked === true }, claudeDir: o.claudeDir === true };
+}
+
+/** `assistant:cli-status` → có lệnh `claude` không. */
+export function normalizeClaudeCli(raw: unknown): boolean | null {
+  const o = raw as { found?: unknown } | null | undefined;
+  return o && typeof o.found === "boolean" ? o.found : null;
+}
+
+/** Số tài khoản/lịch từ `calendar:state` (null nếu không đọc được). */
+export function countCalendars(raw: unknown): number | null {
+  const o = raw as { calendars?: unknown; accounts?: unknown } | null | undefined;
+  if (!o || typeof o !== "object") return null;
+  const n = (v: unknown) => (Array.isArray(v) ? v.length : 0);
+  return n(o.calendars) + n(o.accounts);
+}
+
+/** Số nguồn thư từ `inbox:health` (null nếu không đọc được). */
+export function countInboxSources(raw: unknown): number | null { return Array.isArray(raw) ? raw.length : null; }
+
 // ---------------------------------------------------------------- API
 
 export interface OnbApi {
@@ -113,9 +178,23 @@ export interface OnbApi {
   codexStatus(): Promise<CodexView>;
   installCodexHook(): Promise<HookResult>;
   testCodex(): Promise<CodexTest>;
+  /** Đọc trạng thái hệ thống cho thẻ "Kết nối nhanh" (chỉ đọc; từng nguồn lỗi thì giá trị "chưa rõ"). */
+  connectSnapshot(): Promise<ConnectSnapshot>;
+  probeMic(): Promise<MicProbe>;
+  testMic(): Promise<MicTestResult>;
   /** Vá cài đặt cấp cao (language, onboarded, modules, features…). */
   setSettings(patch: Record<string, unknown>): Promise<void>;
 }
+
+export interface ConnectSnapshot {
+  env: RawOnbEnv | null;
+  claudeCli: boolean | null;
+  codex: CodexView | null;
+  mic: MicProbe;
+  calendarCount: number | null;
+  inboxSources: number | null;
+}
+
 
 /** Hình dạng phần của `state:get` mà ta cần: danh sách mục bị arbiter ẩn và tên hồ sơ đang bật. */
 interface StateLike { arb?: { hidden?: Array<{ key?: unknown; shown?: unknown }> }; data?: { profile?: { primary?: { name?: unknown } } } }
@@ -170,6 +249,20 @@ export function createOnbApi(t: OnbTransport = windowTransport(), opts: { settle
       const r = (await t.call("codex", "test")) as { ok?: boolean; steps?: Array<{ id: string; ok: boolean }> } | undefined;
       return { ok: r?.ok === true, failed: (r?.steps ?? []).filter((x) => !x.ok).map((x) => x.id) };
     },
+    async connectSnapshot() {
+      const ok = async <T>(p: () => Promise<T>): Promise<T | null> => { try { return await p(); } catch { return null; } };
+      const [env, cli, codex, mic, cal, inbox] = await Promise.all([
+        ok(async () => normalizeOnbEnv(await onb("env"))),
+        ok(async () => normalizeClaudeCli(await t.raw("assistant:cli-status"))),
+        ok(() => this.codexStatus()),
+        probeMic(),
+        ok(async () => countCalendars(await t.call("calendar", "state"))),
+        ok(async () => countInboxSources(await t.call("inbox", "health"))),
+      ]);
+      return { env, claudeCli: cli, codex, mic, calendarCount: cal, inboxSources: inbox };
+    },
+    probeMic: () => probeMic(),
+    testMic: () => openMicOnce(),
     async setSettings(patch) { await t.raw("settings:set", patch); },
   };
 }

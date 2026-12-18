@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { AUTOSTART_FLAG, DEFAULT_DELAY_SEC, isAutostartLaunch, MAX_DELAY_SEC, resolveDelaySec, startupDelayMs } from "../../src/core/startup-delay";
-import { applyAutostart, AUTOSTART_LOGIN_OPTS, electronAutostart, type AutostartAdapter } from "../../src/main/autostart";
+import { AUTOSTART_LOGIN_OPTS, electronAutostart } from "../../src/main/autostart";
 import startup from "../../src/main/settings-fragments/startup";
 
 describe("trễ khi khởi động cùng Windows", () => {
@@ -30,11 +30,6 @@ describe("trễ khi khởi động cùng Windows", () => {
   });
 });
 
-function fake(initial = false): AutostartAdapter & { writes: boolean[] } {
-  let on = initial; const writes: boolean[] = [];
-  return { writes, isEnabled: () => on, setEnabled: (v) => { writes.push(v); on = v; } };
-}
-
 describe("mục tự khởi động kèm cờ", () => {
   it("electronAutostart mặc định ghi/đọc với args=[--autostart] (để trạng thái ở Cài đặt không báo lệch)", () => {
     const calls: unknown[] = [];
@@ -44,21 +39,6 @@ describe("mục tự khởi động kèm cờ", () => {
     expect(calls).toEqual([["set", { openAtLogin: true, args: [AUTOSTART_FLAG] }], ["get", { args: [AUTOSTART_FLAG] }]]);
     expect(AUTOSTART_LOGIN_OPTS.args).toEqual([AUTOSTART_FLAG]);
   });
-  it("applyAutostart: bật → luôn ghi lại (sửa mục cũ không có cờ)", () => {
-    const a = fake(true);
-    expect(applyAutostart(a, true)).toEqual({ ok: true, changed: true, enabled: true });
-    expect(a.writes).toEqual([true]);
-  });
-  it("applyAutostart: tắt khi hệ thống đã tắt → KHÔNG ghi gì (không đụng registry vô ích)", () => {
-    const a = fake(false);
-    expect(applyAutostart(a, false)).toEqual({ ok: true, changed: false, enabled: false });
-    expect(a.writes).toEqual([]);
-  });
-  it("applyAutostart: tắt khi đang bật → xóa; lỗi adapter → trả lỗi, không ném", () => {
-    const a = fake(true);
-    applyAutostart(a, false);
-    expect(a.writes).toEqual([false]);
-    const bad: AutostartAdapter = { isEnabled: () => false, setEnabled: () => { throw new Error("khóa"); } };
-    expect(applyAutostart(bad, true)).toEqual({ ok: false, error: "khóa" });
-  });
+  // applyAutostart (luôn ghi lại) đã bỏ: một cơ chế duy nhất là applyBootAutostart (tests/startup/startup-plan.test.ts), tôn trọng việc tắt
+  // trong Startup apps và không ghi khi dev/portable.
 });

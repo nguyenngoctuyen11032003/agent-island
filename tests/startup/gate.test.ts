@@ -139,6 +139,11 @@ describe("khởi động trễ", () => {
     expect(r.delayedMs).toBe(8000);
     expect(existsSync(m.file)).toBe(true);
   });
+  it("deferToQueue (cách index.ts dùng): KHÔNG chờ ở cổng, island hiện ngay; vẫn ghi dấu vết; độ trễ do hàng đợi khởi động áp", async () => {
+    const m = machine({ argv: ["app.exe", "--autostart"], delaySec: 8 });
+    const r = await runGate(m.deps({ deferToQueue: true }));
+    expect(m.state.slept).toEqual([]); expect(r.delayedMs).toBe(0); expect(existsSync(m.file)).toBe(true);
+  });
   it("mở bằng tay (không cờ) hoặc delaySec=0 hoặc chạy muộn → không chờ", async () => {
     for (const o of [{ argv: ["app.exe"], delaySec: 8 }, { argv: ["app.exe", "--autostart"], delaySec: 0 }]) {
       const m = machine(o); const r = await runGate(m.deps());

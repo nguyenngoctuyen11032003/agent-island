@@ -10,6 +10,20 @@ export function AppLogo({ size = 40, glow = true }: { size?: number; glow?: bool
   return <img className={`app-logo ${glow ? "glow" : ""}`} src={logoUrl} alt="" width={size} height={size} draggable={false} />;
 }
 
+/** Icon "đang chạy": 3 thanh HTML (không phải SVG) để hoạt ảnh transform: scaleY lên lớp compositor, không bắt tính lại kiểu mỗi khung hình.
+ *  Hình giữ nguyên như bản SVG cũ (viewBox 16: thanh x=3/8/13, cao 6/10/6, đầu bo tròn). */
+function RunBars({ px, color, sw }: { px: number; color: string; sw: number }) {
+  const u = px / 16;
+  const bar = (cx: number, len: number, cls: string) => (
+    <i className={cls} style={{ left: cx * u - sw / 2, top: (8 - len / 2) * u - sw / 2, width: sw, height: len * u + sw }} />
+  );
+  return (
+    <span className="ic-run" aria-hidden="true" style={{ width: px, height: px, color }}>
+      {bar(3, 6, "b1")}{bar(8, 10, "b2")}{bar(13, 6, "b3")}
+    </span>
+  );
+}
+
 /** Mỗi trạng thái một hình khác nhau (không chỉ dựa vào màu). */
 export function StateIcon({ state, size = 14 }: { state: AgentState; size?: number }) {
   const c = STATE_COLOR[state];
@@ -17,9 +31,7 @@ export function StateIcon({ state, size = 14 }: { state: AgentState; size?: numb
   const p = { width: px, height: px, viewBox: "0 0 16 16", fill: "none", stroke: c, strokeWidth: strokeFor(px, 16) * 1.1, shapeRendering: "geometricPrecision" as const, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true };
   switch (state) {
     case "running":
-      return (
-        <svg {...p} className="ic-run"><path className="b1" d="M3 11V5" /><path className="b2" d="M8 13V3" /><path className="b3" d="M13 11V5" /></svg>
-      );
+      return <RunBars px={px} color={c} sw={strokeFor(px, 16) * 1.1} />;
     case "waiting":
       return (
         <svg {...p} className="ic-wait"><path d="M8 1.8 14.2 8 8 14.2 1.8 8Z" /><path d="M8 5v3.4M8 10.8h.01" /></svg>

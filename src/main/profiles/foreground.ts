@@ -1,6 +1,9 @@
 import type { ForegroundFacts } from "../../core/profile-types";
 import { writeScript as defaultWriteScript } from "../modules/ps";
+import { join } from "node:path";
+import { DATA_DIR } from "../paths";
 import { spawnLineProcess, type SpawnFn } from "./line-process";
+import { nativeProbeExe } from "./native-probe";
 
 /**
  * Tín hiệu cửa sổ trước mặt cho bộ nhận diện hồ sơ (M4): một tiến trình PowerShell/C# thường trú, mỗi ~500 ms in MỘT dòng JSON
@@ -63,10 +66,8 @@ export interface ForegroundProbe {
   start(opts: ProbeStartOptions, onLine: (line: string) => void, onExit: (err: Error) => void): () => void;
 }
 
-const PROBE = String.raw`
-param([int]$OwnPid = 0, [int]$IntervalMs = 500)
-[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
-Add-Type -TypeDefinition @'
+/** Mã C# của probe (dùng cho cả bản PowerShell lẫn bản exe biên dịch sẵn bằng csc). */
+export const FOREGROUND_PROBE_CS = String.raw`
 using System;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -115,6 +116,7 @@ public static class AiProfileFg {
     return b.ToString();
   }
   static string B(bool v) { return v ? "true" : "false"; }
+  public static void Main(string[] a) { int own = 0, iv = 500; if (a.Length > 0) int.TryParse(a[0], out own); if (a.Length > 1) int.TryParse(a[1], out iv); Run(own, Math.Max(100, iv)); }
   public static void Run(int own, int interval) {
     SetProcessDPIAware();
     var t = new Thread(() => { try { while (Console.In.ReadLine() != null) {} } catch {} closed = true; }); t.IsBackground = true; t.Start();
@@ -154,6 +156,13 @@ public static class AiProfileFg {
     }
   }
 }
+`;
+
+const PROBE = String.raw`
+param([int]$OwnPid = 0, [int]$IntervalMs = 500)
+[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
+Add-Type -TypeDefinition @'
+` + FOREGROUND_PROBE_CS + String.raw`
 '@
 [AiProfileFg]::Run($OwnPid, $IntervalMs)
 `;
@@ -171,10 +180,15 @@ export interface PowershellForegroundProbeOptions {
 export function powershellForegroundProbe(o: PowershellForegroundProbeOptions = {}): ForegroundProbe {
   return {
     start(opts, onLine, onExit) {
-      const write = o.writeScript ?? defaultWriteScript;
-      const script = write("profile-foreground.ps1", PROBE);
       const interval = Math.max(100, Math.min(5000, Math.trunc(opts.intervalMs)));
       const own = Math.trunc(o.ownPid ?? process.pid);
+      // Đường nhẹ: exe C# biên dịch sẵn (~15 MB, không conhost). Chỉ khi chạy thật (không tiêm writeScript/spawnFn như test); chưa có exe thì PowerShell như cũ.
+      if (!o.writeScript && !o.spawnFn && process.platform === "win32") {
+        const exe = nativeProbeExe(join(DATA_DIR, "bin"), "profile-fg", FOREGROUND_PROBE_CS);
+        if (exe) return spawnLineProcess(exe, [String(own), String(interval)], onLine, onExit);
+      }
+      const write = o.writeScript ?? defaultWriteScript;
+      const script = write("profile-foreground.ps1", PROBE);
       return spawnLineProcess("powershell.exe",
         ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script, "-OwnPid", String(own), "-IntervalMs", String(interval)],
         onLine, onExit, o.spawnFn);

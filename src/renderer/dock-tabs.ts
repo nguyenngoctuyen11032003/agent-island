@@ -15,7 +15,7 @@ export const CORE_DOCK: readonly DockTabInfo[] = [
   { id: "system", icon: "system", label: "system" },
 ];
 
-/** Mọi nút tab theo thứ tự mặc định (có sẵn rồi tới tab tính năng). */
+/** Mọi nút tab theo thứ tự mặc định (có sẵn rồi tới tab tính năng). Tab đã gộp vào nút chủ (mergedInto) không có nút riêng nên không liệt kê. */
 export function allDockTabs(): DockTabInfo[] {
-  return [...CORE_DOCK, ...ISLAND_TABS.map((x) => ({ id: x.id, icon: x.icon, label: x.label }))];
+  return [...CORE_DOCK, ...ISLAND_TABS.filter((x) => !x.mergedInto).map((x) => ({ id: x.id, icon: x.icon, label: x.label }))];
 }

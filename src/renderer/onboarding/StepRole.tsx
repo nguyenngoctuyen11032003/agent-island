@@ -1,18 +1,25 @@
 import { useEffect } from "react";
 import type { PresetDef, PresetId } from "../../core/m7-types";
-import { EmptyState, ErrorState, Skeleton } from "../design";
+import { Button, Card, EmptyState, ErrorState, Skeleton } from "../design";
 import { Icon } from "../icons";
 import type { StepCtx } from "./ctx";
 import type { OnbKey } from "./i18n";
+import { PRESET_IDS } from "../../core/m7-types";
+import { tabSummary } from "./tabSummary";
 import { useCall } from "./useCall";
 
-const LABEL: Record<PresetId, { name: OnbKey; desc: OnbKey; icon: string }> = {
+export const LABEL: Record<PresetId, { name: OnbKey; desc: OnbKey; icon: string }> = {
   coder: { name: "pCoder", desc: "pCoderD", icon: "agent" },
   office: { name: "pOffice", desc: "pOfficeD", icon: "calendar" },
   student: { name: "pStudent", desc: "pStudentD", icon: "note" },
   creative: { name: "pCreative", desc: "pCreativeD", icon: "palette" },
   gamer: { name: "pGamer", desc: "pGamerD", icon: "system" },
   entertainment: { name: "pEntertainment", desc: "pEntertainmentD", icon: "music" },
+};
+
+export const TAB_LABEL: Record<string, OnbKey> = {
+  assistant: "tabAssistant", timer: "tabTimer", notes: "tabNotes", system: "tabSystem", today: "tabToday", controls: "tabControls",
+  study: "tabStudy", inbox: "tabInbox", agents: "tabAgents", clip: "tabClip", shelf: "tabShelf", lyrics: "tabLyrics", quick: "tabQuick", liveact: "tabLiveact",
 };
 
 /** Bước 2: "Bạn làm gì?" — chọn nhiều nhóm (preset). Danh sách tải từ `onb:presets`; áp dụng khi bấm Tiếp tục (xem Onboarding.tsx). */
@@ -50,11 +57,29 @@ export function StepRole({ ctx }: { ctx: StepCtx }) {
     );
   };
 
+  const sum = tabSummary(state.presets);
+  const names = (ids: readonly string[]) => ids.map((id) => t(TAB_LABEL[id] ?? "tabAssistant")).join(", ");
+  const loaded = list.state.status === "ok" && list.state.value.length > 0;
+  const all = state.presets.length === PRESET_IDS.length;
   return (
     <div className="ob-stack">
       <p className="ob-lead">{t("rLead")}</p>
+      {loaded && (
+        <div className="ob-actions">
+          <Button size="sm" variant="secondary" icon={all ? "x" : "tick"} onClick={() => dispatch({ type: "setPresets", ids: all ? [] : PRESET_IDS })}>{all ? t("rClear") : t("rAll")}</Button>
+          <span className="ob-note" role="status">{state.presets.length ? t("rSelected", { n: state.presets.length }) : t("rNone")}</span>
+        </div>
+      )}
+      <Card as="section" className="ob-card" aria-label={t("rSumTitle")}>
+        <h3 className="ob-h3">{t("rSumTitle")}</h3>
+        <ul className="ob-chips" aria-live="polite">
+          {sum.always.map((id) => <li key={id} className="ob-tab">{t(TAB_LABEL[id] ?? "tabAssistant")}</li>)}
+          {sum.chosen.map((id) => <li key={id} className="ob-tab is-extra">{t(TAB_LABEL[id] ?? "tabAssistant")}</li>)}
+        </ul>
+        <p className="ob-note">{sum.chosen.length ? t("rSumExtra", { tabs: names(sum.chosen) }) : state.presets.length ? t("rSumSame") : t("rSumNone")}</p>
+        <p className="ob-note">{t("rSumAuto", { tabs: names(sum.auto) })}</p>
+      </Card>
       {body()}
-      <p className="ob-note" role="status">{state.presets.length ? t("rSelected", { n: state.presets.length }) : t("rNone")}</p>
     </div>
   );
 }

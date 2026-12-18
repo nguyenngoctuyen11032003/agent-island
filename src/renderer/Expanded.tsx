@@ -5,13 +5,16 @@ import { SystemTab, type SystemState } from "./SystemTab";
 import { useT, type Key } from "./i18n";
 import { Icon } from "./icons";
 import { useMeasured } from "./useMeasured";
+import { useDockScroll } from "./useDockScroll";
 import { FeatureBoundary } from "./FeatureBoundary";
 import { ISLAND_TABS, findTab, type CoreView, type IslandTabDef } from "./tabs-registry";
 import { CORE_DOCK } from "./dock-tabs";
+import { buildDockButtons } from "./dock-visibility";
 import { orderTabs, tabVisible } from "../core/prefs";
 import { ProfileBadge } from "./profiles/ProfileBadge";
 import { ProfilePopover } from "./profiles/ProfilePopover";
 import { AftercareSection } from "./profiles/AftercareCards";
+import { Tick, needsSeconds, pomoRunning, SEC_STEP, MIN_STEP } from "./Tick";
 
 // Tab nặng nạp theo nhu cầu (A8-10): khởi động island không phải biên dịch Trợ lý/Tác tử/Công cụ/Kệ khi chưa mở.
 const loaders = {
@@ -38,8 +41,8 @@ const TITLE: Record<CoreView, Key> = { home: "home", assistant: "assistant", age
 
 interface DockBtn { id: View; icon: IslandTabDef["icon"]; label: Key; badge?: number; show: boolean }
 
-export function Expanded({ snap, now, pinned, view, setView, focusSignal, autoListen, onHeight, onPin, toast, setToast }: {
-  snap: Snapshot; now: number; pinned: boolean; view: View; setView(v: View): void; focusSignal: number; autoListen: number;
+export function Expanded({ snap, pinned, view, setView, focusSignal, autoListen, onHeight, onPin, toast, setToast }: {
+  snap: Snapshot; pinned: boolean; view: View; setView(v: View): void; focusSignal: number; autoListen: number;
   onHeight(h: number): void; onPin(): void; toast: string | null; setToast(m: string | null): void;
 }) {
   const t = useT();
@@ -48,27 +51,8 @@ export function Expanded({ snap, now, pinned, view, setView, focusSignal, autoLi
   const [fgExe, setFgExe] = useState("");
   const toggleProf = () => { if (!profOpen) void window.island.profile.invoke("foreground").then((x: unknown) => setFgExe(typeof x === "string" ? x : ""), () => setFgExe("")); setProfOpen((v) => !v); };
   const ref = useMeasured(useCallback((h: number) => onHeight(h), [onHeight]));
-  const m = snap.settings.modules;
-  const on = (id: string) => m[id] !== false;
-  const visible = snap.sessions.filter((s) => !s.hidden);
-  const live = visible.filter((s) => s.state !== "ended").length;
-  const clips = (snap.data.clipboard as { items: unknown[] } | undefined)?.items?.length ?? 0;
-
-  // Nút chỉ hiện khi có lý do: chưa có dữ liệu thì chưa cần nút.
-  const core: Record<string, Pick<DockBtn, "show" | "badge">> = {
-    assistant: { show: on("assistant") },
-    agents: { badge: live || undefined, show: on("agents") && visible.length > 0 },
-    timer: { show: on("pomodoro") },
-    notes: { show: on("notes") },
-    clip: { show: on("clipboard") && clips > 0 },
-    shelf: { badge: snap.shelf.length || undefined, show: snap.shelf.length > 0 || view === "shelf" },
-    system: { show: on("system") },
-  };
-  const unordered: DockBtn[] = [
-    ...CORE_DOCK.map((x): DockBtn => ({ ...x, ...core[x.id]!, show: core[x.id]?.show ?? false })),
-    // Tab của các tính năng (tabs-registry.ts): một tab lỗi khi tính show/badge không làm mất cả dock.
-    ...ISLAND_TABS.map((x): DockBtn => { try { return { id: x.id, icon: x.icon, label: x.label, badge: x.badge?.(snap), show: x.show(snap) }; } catch { return { id: x.id, icon: x.icon, label: x.label, show: false }; } }),
-  ];
+  // Nút chỉ hiện khi có lý do (quy tắc thông minh: core/dock-smart.ts): lõi phổ quát + tab theo ngữ cảnh/lĩnh vực.
+  const unordered: DockBtn[] = buildDockButtons(snap, [...CORE_DOCK, ...ISLAND_TABS]);
   // Cài đặt › Chung › Tab: thứ tự và tab ẩn (tab đang mở luôn hiện).
   const hidden = snap.settings.hiddenTabs ?? [];
   const dock = orderTabs(unordered, snap.settings.tabOrder ?? []).map((b) => ({ ...b, show: tabVisible(b.id, view, b.show, hidden) }));
@@ -83,6 +67,8 @@ export function Expanded({ snap, now, pinned, view, setView, focusSignal, autoLi
   const go = (v: View) => { setView(view === v ? "home" : v); setDetailId(null); };
   // Dock là thanh công cụ (WAI-ARIA toolbar): một điểm dừng Tab, di chuyển giữa các nút bằng ←/→/Home/End (roving tabindex).
   const dockRef = useRef<HTMLDivElement>(null);
+  const dockScrollRef = useRef<HTMLDivElement>(null);
+  useDockScroll(dockScrollRef, view);
   const [rov, setRov] = useState<string | null>(null);
   const dockIds = [...dock.filter((b) => b.show).map((b) => b.id as string), "settings", "pin"];
   const tabbable = rov && dockIds.includes(rov) ? rov : dockIds.includes(view) ? view : dockIds[0];
@@ -96,15 +82,17 @@ export function Expanded({ snap, now, pinned, view, setView, focusSignal, autoLi
     els[j]?.focus();
   };
 
+  // `now` không còn đi qua Expanded: mỗi tab có dùng giờ tự bọc trong <Tick> (bước 1 s chỉ khi có số đếm giây, ngược lại 1 phút).
+  const sec = needsSeconds(snap) ? SEC_STEP : MIN_STEP;
   const body = () => {
-    if (ext) return <FeatureBoundary key={ext.id} id={ext.id}><ext.Component snap={snap} now={now} setToast={setToast} focusSignal={focusSignal} /></FeatureBoundary>;
+    if (ext) return <FeatureBoundary key={ext.id} id={ext.id}><Tick step={15_000}>{(now) => <ext.Component snap={snap} now={now} setToast={setToast} focusSignal={focusSignal} />}</Tick></FeatureBoundary>;
     switch (view) {
       case "assistant": return <AssistantTab snap={snap} focusSignal={focusSignal} autoListen={autoListen} setToast={setToast} />;
-      case "agents": return <AgentsTab snap={snap} now={now} setToast={setToast} detailId={detailId} setDetailId={setDetailId} />;
-      case "timer": case "notes": case "clip": return <ToolsTab snap={snap} now={now} only={view as "timer" | "notes" | "clip"} />;
+      case "agents": return <Tick step={sec}>{(now) => <AgentsTab snap={snap} now={now} setToast={setToast} detailId={detailId} setDetailId={setDetailId} />}</Tick>;
+      case "timer": case "notes": case "clip": return <Tick step={pomoRunning(snap) ? SEC_STEP : MIN_STEP}>{(now) => <ToolsTab snap={snap} now={now} only={view as "timer" | "notes" | "clip"} />}</Tick>;
       case "shelf": return <ShelfTab items={snap.shelf} setToast={setToast} />;
       case "system": return <SystemTab s={snap.data.system as SystemState | undefined} />;
-      default: return <Home snap={snap} now={now} setToast={setToast} openView={(v, id) => { setView(v); setDetailId(id ?? null); }} />;
+      default: return <Tick step={sec}>{(now) => <Home snap={snap} now={now} setToast={setToast} openView={(v, id) => { setView(v); setDetailId(id ?? null); }} />}</Tick>;
     }
   };
 
@@ -118,21 +106,24 @@ export function Expanded({ snap, now, pinned, view, setView, focusSignal, autoLi
           {snap.settings.dnd && <span className="chip"><Icon name="moon" size={11} /> {t("dnd")}</span>}
         </header>
       )}
-      {profOpen && <ProfilePopover now={now} foregroundExe={fgExe} onClose={() => setProfOpen(false)} />}
+      {profOpen && <Tick step={sec}>{(now) => <ProfilePopover now={now} foregroundExe={fgExe} onClose={() => setProfOpen(false)} />}</Tick>}
       {view === "home" && snap.profile && <AftercareSection onOpenInbox={() => go("inbox")} />}
       <div className="scroll"><Suspense fallback={<TabSkeleton />}>{body()}</Suspense></div>
       {toast && <div className="toast" role="status">{toast}</div>}
       <div className="dock" role="toolbar" aria-label="Dock" aria-orientation="horizontal" ref={dockRef} onKeyDown={onDockKey} onFocus={(e) => { const id = (e.target as HTMLElement).dataset.dockId; if (id) setRov(id); }}>
+        <div className="dock-scroll" ref={dockScrollRef}><div className="dock-track">
         {dock.filter((b) => b.show).map((b) => (
           <button key={b.id} type="button" data-dock-id={b.id} tabIndex={tabbable === b.id ? 0 : -1} className={`dock-btn ${view === b.id ? "on" : ""}`} onClick={() => go(b.id)} onPointerEnter={() => preloadTab(b.id)} onFocus={() => preloadTab(b.id)} aria-label={t(b.label)} title={t(b.label)} aria-pressed={view === b.id}>
             {typeof b.icon === "string" ? <Icon name={b.icon} size={18} /> : <b.icon size={18} />}
             {b.badge ? <i className="badge-n" data-overlap-ok="own:huy hiệu số bám góc icon của chính nút dock (mẫu app badge); không chạm nút bên cạnh">{b.badge}</i> : null}
           </button>
         ))}
-        <span className="grow" />
+        </div></div>
+        <div className="dock-fixed">
         {snap.profile && <ProfileBadge expanded open={profOpen} onClick={toggleProf} />}
         <button type="button" data-dock-id="settings" tabIndex={tabbable === "settings" ? 0 : -1} className="dock-btn" onClick={() => { if (pinned) onPin(); void window.island.invoke("app:settings"); }} aria-label={t("settings")} title={t("settings")}><Icon name="gear" size={18} /></button>
         <button type="button" data-dock-id="pin" tabIndex={tabbable === "pin" ? 0 : -1} className={`dock-btn ${pinned ? "on" : ""}`} onClick={onPin} aria-label={t("pin")} title={pinned ? t("unpin") : t("pin")} aria-pressed={pinned}><Icon name="pin" size={18} /></button>
+        </div>
       </div>
     </div>
   );

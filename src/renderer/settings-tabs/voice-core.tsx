@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { MicSelect, MicTest } from "../MicTest";
 import { ConfirmButton, Group, Ok, Progress, Row, Toggle } from "../settings-ui";
 import type { S, SettingsCtx } from "./ctx";
+import { VoiceEngineRows } from "./voice-engine";
 import "./assistant-settings.css";
 
 /**
@@ -27,6 +28,7 @@ export function VoiceCore(c: SettingsCtx): ReactNode {
       </Row>
       {needVoiceDl && <Row title={vi ? "Cần tải thêm" : "To download"} stack desc={<ul className="srcs">{voice?.info?.items.map((i) => <li key={i.name}><b>{i.name}</b> · {i.size} · <span className="muted">{i.from}</span></li>)}</ul>} />}
       {voice?.installing && <div className="srow prog-row"><Progress pct={pctOf(voice.progress)} label={voice.progress?.step || (vi ? "Đang chuẩn bị" : "Preparing")} /></div>}
+      <VoiceEngineRows engine={s.voiceEngine} onChange={(v) => set({ voiceEngine: v })} vi={vi} ready={!!voice?.ready} installing={!!voice?.installing} def={dv("voiceEngine", undefined, { auto: vi ? "Tự động" : "Automatic" })} />
       <Row title={vi ? "Micro" : "Microphone"} def={dv("voiceMic")} desc={vi ? "Chọn mic gần miệng nhất (tai nghe có mic, mic rời). Mic ảo của phần mềm ghi màn hình hay “Stereo Mix” không thu giọng bạn." : "Pick the mic closest to your mouth. Virtual mics from screen recorders or “Stereo Mix” don't capture your voice."}><MicSelect value={s.voiceMic} onChange={(v) => void set({ voiceMic: v })} vi={vi} /></Row>
       <Row title={vi ? "Lọc tiếng ồn" : "Noise filter"} def={dv("voiceNoise")} desc={vi ? "Nên tắt: bộ lọc làm méo giọng nên nhận sai dấu hơn, whisper vốn chịu ồn tốt. Chỉ bật khi phòng rất ồn." : "Best off: the filter distorts speech and causes more mistakes; whisper handles noise well. Turn on only in very loud rooms."}><Toggle on={s.voiceNoise} onChange={(v) => void set({ voiceNoise: v })} label="noise" /></Row>
       <Row title={vi ? "Thử mic" : "Test the mic"} stack desc={vi ? "Nói thử một câu để xem nhận dạng đúng chưa; bấm “Nghe lại” để nghe đúng những gì mic thu được." : "Say a sentence to check recognition; “Play back” lets you hear exactly what the mic captured."}><MicTest mic={s.voiceMic} noise={s.voiceNoise} vi={vi} ready={!!voice?.ready} /></Row>

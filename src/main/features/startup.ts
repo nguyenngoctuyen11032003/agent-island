@@ -5,7 +5,6 @@ import { dirname, join } from "node:path";
 import { exitSafe, enableOne, moduleLabel, safeNotice, syncSafeWithModules, type SafeInfo } from "../../core/startup-safe";
 import { isAutostartLaunch } from "../../core/startup-delay";
 import { driftNotice, type HookAgent, type RepairChoice } from "../../core/startup-hooks";
-import { applyAutostart, electronAutostart } from "../autostart";
 import { applySettings } from "../app/settings-apply";
 import { hookJsSource } from "../app/windows";
 import { checkHooks, repairHook, type HookPaths } from "../hooks-repair/check";
@@ -21,7 +20,7 @@ import { lastGate, runStateStore, startupConfig, startupGate, startupLog } from 
  *   startup:hooks-repair(agent) → người dùng bấm "Cập nhật hook" (đồng ý rõ ràng): sửa có sao lưu
  *   Sự kiện: `startup:changed` (cùng dạng startup:status). Chỉ HỎI/bấm mới ghi vào cấu hình của công cụ khác; không timer thường trú.
  * Việc ở đây: (1) bảo đảm cổng khởi động đã chạy (nếu index.ts chưa nối thì chạy muộn), (2) hộp thoại giải thích chế độ an toàn,
- * (3) giữ mục tự khởi động đúng cờ trễ, (4) kiểm hook sau khi khởi động xong (không chặn).
+ * (3) kiểm hook sau khi khởi động xong (không chặn).
  */
 const HOOK_CHECK_DELAY_MS = 6000;
 const AGENTS: readonly HookAgent[] = ["claude", "codex"];
@@ -85,15 +84,6 @@ export function register(f: FeatureContext): void | Promise<void> {
     persistSafe(s);
     changed();
   });
-
-  // Tự khởi động: giữ mục đúng cờ trễ (index.ts cũ ghi mục không có cờ mỗi lần mở/lưu; ghi lại ngay sau đó). Chỉ ghi khi cần.
-  const reassertLogin = () => {
-    if (process.platform !== "win32" || !app.isPackaged) return;   // bản dev không bao giờ ghi registry
-    const r = applyAutostart(electronAutostart(app), !!f.settings().autostart);
-    if (!r.ok) startupLog(`tự khởi động: ${r.error}`);
-  };
-  f.onSettings((n, p) => { if (n.autostart !== p.autostart) reassertLogin(); });
-  reassertLogin();
 
   // ---- cổng khởi động (muộn nếu chưa nối vào index.ts) -------------------------------------------------------------------
   return startupGate(true).then(async (r) => {

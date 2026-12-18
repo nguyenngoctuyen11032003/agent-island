@@ -13,6 +13,7 @@ import { createRunStateStore, newRunId } from "./run-state";
 /**
  * Nối cổng khởi động vào Electron (g12-install). index.ts (người tích hợp) chỉ cần:
  *     if (gotLock) void app.whenReady().then(startupGate).then(boot);      // thay cho  app.whenReady().then(boot)
+ * Độ trễ khởi động cùng Windows KHÔNG chờ ở cổng nữa (island hiện ngay): boot() áp `startupConfig().delaySec` vào hàng đợi khởi động theo lớp.
  * Chưa nối: feature `startup` (src/main/features/startup.ts) gọi `startupGate(true)` muộn hơn — vẫn ghi dấu vết và vào chế độ an toàn
  * (dừng module đang chạy), chỉ KHÔNG có bước chờ khởi động trễ (phải chặn trước boot()).
  */
@@ -54,7 +55,7 @@ export function startupGate(late = false): Promise<GateResult> {
       // Sửa TRONG BỘ NHỚ (ctx.settings.modules); cài đặt trên đĩa chỉ đổi khi người dùng tự lưu. Danh sách gốc nằm ở run-state.
       set: (next) => { ctx.settings = { ...ctx.settings, modules: next }; },
     },
-    guardEnabled: guardEnabled(), late,
+    guardEnabled: guardEnabled(), late, deferToQueue: !late,
     log: startupLog,
   }).then((r) => {
     last = r;

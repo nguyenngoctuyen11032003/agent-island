@@ -409,3 +409,12 @@ html[data-motion="reduced"] .pane > *, html[data-motion="reduced"] .spin, html[d
   .sdef, .ver, .nav-gh, .muted, .sx-hit-s, .hk-off, .grp h3, .sx-count, .sx-hint, .adv-sw { color: CanvasText; }
   *:focus-visible { outline: 2px solid Highlight; }
 }
+
+/* Trạng thái phím tắt (settings-tabs/hotkey-status.tsx) */
+.hks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--ai-sp-2); }
+.hks-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ai-sp-2); font-size: var(--st-fs-sm); }
+.hks-name { min-width: 150px; color: var(--ai-fg); }
+.hks-key { font-family: inherit; color: var(--ai-fg-faint); }
+.hks-badge.ok { color: var(--ai-success); } .hks-badge.bad { color: var(--ai-danger); } .hks-badge.off { color: var(--ai-fg-faint); }
+.hks-hint, .hks-msg { flex-basis: 100%; color: var(--ai-fg-faint); }
+.hks-test { padding: 2px 10px; }

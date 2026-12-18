@@ -50,6 +50,14 @@ export function openLive() {
   safeSend(ctx.island, "open-tab", "live");
 }
 
+/**
+ * Phím tắt kiểu bật/tắt: renderer biết island đang mở tab đó hay chưa (nhấn lần 1 mở, lần 2 thu lại).
+ * Main không đoán trạng thái, chỉ gửi yêu cầu bật/tắt.
+ */
+export function toggleTab(id: "assistant" | "live" | "voice") {
+  safeSend(ctx.island, "toggle-tab", id);
+}
+
 export function openVoice() {
   safeSend(ctx.island, "open-tab", "voice");
 }

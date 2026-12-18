@@ -1,3 +1,4 @@
+import "./app/compile-cache";
 import { app, BrowserWindow, globalShortcut, ipcMain, Notification, powerMonitor, screen, session, Tray } from "electron";
 import { copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -6,7 +7,7 @@ import { isDesktopAppRunning } from "../adapters/desktop";
 import { claudeUsage, contextOf } from "../core/usage";
 import { stopFocus } from "../platform";
 import { DATA_DIR } from "./paths";
-import { ensureToken } from "./settings";
+import { ensureToken, saveSettings } from "./settings";
 import { fragmentOf } from "./settings-fragments";
 import peeksSettings from "./settings-fragments/peeks";
 import { startServer } from "./server";
@@ -16,7 +17,6 @@ import { bindOrb, bindPlacement, createIslandOrb, createIslandPlacement } from "
 import { publishDisplays } from "./features/place";
 import { onSmartChange, smartHolds } from "./features/smart";
 import { registerFeatures } from "./ipc-registry";
-import { FEATURES } from "./features";
 import { installSecurity } from "./security/install";
 import { runCleanupIfRequested } from "./cleanup-cli";
 import { releaseLog } from "./features/release";
@@ -54,8 +54,13 @@ import { registerShelfIpc } from "./app/ipc-shelf";
 import { startPerfReport } from "./app/perf";
 import { createPointerWatch } from "./app/pointer-watch";
 import { createAppScheduling } from "./app/schedule";
-import { startupGate } from "./startup";
+import { mark } from "./app/startup-marks";
+import { createStartupQueue, detectLaunchMode, resolveTierDelays } from "../core/startup-plan";
+import { applyBootAutostart, canRegisterAutostart } from "./autostart";
+import { uptime as osUptime } from "node:os";
+import { startupConfig, startupGate } from "./startup";
 
+mark("main-loaded");
 let laWire: { handleArgv(argv: readonly string[]): void } | undefined;
 // Trình gỡ NSIS gọi exe với cờ dọn hook: làm xong rồi thoát, TRƯỚC khóa một-bản (bản đang chạy không được chặn việc gỡ hook).
 const cleanupRun = runCleanupIfRequested(process.argv);
@@ -82,8 +87,54 @@ app.commandLine.appendSwitch("process-per-site");
 initModules();
 
 async function boot() {
+  mark("boot-start");
   mkdirSync(DATA_DIR, { recursive: true });
   ctx.settings = sanitize(ctx.settings, ctx.settings);
+  // ƯU TIÊN SỐ 1: island hiện trước. Cửa sổ + trang giao diện được tạo trước mọi việc nặng (kho dữ liệu, server, module, tính năng);
+  // renderer nạp trong tiến trình riêng nên chồng thời gian với phần boot bên dưới. Việc nặng xếp lớp sau khi island hiện (core/startup-plan.ts).
+  const launchMode = detectLaunchMode(process.argv, osUptime());
+  // Độ trễ "khởi động cùng Windows" (Cài đặt › Chung) là mốc của hàng đợi này; cổng ./startup chỉ lo chế độ an toàn, không chờ.
+  const startup = createStartupQueue(launchMode, { setTimeout: (fn, ms) => setTimeout(fn, ms) }, (m) => log(m), resolveTierDelays(launchMode, process.argv, startupConfig().delaySec));
+  mark("island-create");
+  ctx.island = createIslandWindow();
+  // ux-smart-ui: cửa sổ orb. placement KHÔNG đặt lại cỡ island khi đang ở orb; màn hình đổi thì orb tự đặt lại theo neo.
+  const orbWin = createIslandOrb({ getWindow: () => (alive(ctx.island) ? ctx.island : null), restoreIsland: () => { ctx.placement?.refresh(); }, log });
+  bindOrb(orbWin);
+  ctx.placement = createIslandPlacement({
+    hold: () => orbWin.active,
+    onHeld: () => { orbWin.reapply(); },
+    getWindow: () => (alive(ctx.island) ? ctx.island : null),
+    getSettings: () => ctx.settings,
+    onPlaced: () => ctx.fullscreenWatch?.refresh(),
+    onDisplays: publishDisplays,
+  });
+  bindPlacement(ctx.placement);
+  ctx.placement.refresh();
+  ctx.island.setContentProtection(ctx.settings.hideFromCapture);
+  ctx.island.loadURL(rendererUrl("index.html"));
+  ctx.island.once("ready-to-show", () => { mark("island-shown"); ctx.island?.showInactive(); startup.start(); });
+  setTimeout(() => startup.start(), 6_000).unref(); // phòng khi ready-to-show không tới: việc nền vẫn chạy
+  ctx.island.webContents.on("did-finish-load", () => { mark("island-loaded"); pushState(); if (process.env.AGENT_ISLAND_TAB) setTimeout(() => safeSend(ctx.island, "open-tab", process.env.AGENT_ISLAND_TAB), 500); });
+  // Mất focus bàn phím thì trả lại trạng thái không-focus.
+  ctx.island.on("blur", () => ctx.island?.setFocusable(false));
+  ctx.island.webContents.on("before-input-event", (_e, input) => { if (input.type === "keyDown" && input.key === "Escape") safeSend(ctx.island, "collapse"); });
+  // Con trỏ rời hẳn cửa sổ island thì Windows không gửi mouseout/mousemove (cửa sổ không focus, xuyên chuột): island sẽ kẹt ở trạng thái bung.
+  // Chỉ dò vị trí con trỏ khi renderer báo chuột đang trên island hoặc island đang bung (app/pointer-watch.ts); nhàn rỗi thì không có timer nào.
+  ctx.pointerWatch = createPointerWatch({
+    isAlive: () => alive(ctx.island),
+    isVisible: () => !!ctx.island?.isVisible(),
+    cursor: () => screen.getCursorScreenPoint(),
+    bounds: () => ctx.island!.getBounds(),
+    sendOut: () => safeSend(ctx.island, "pointer-out"),
+  });
+  // Renderer crash: cho chuột đi xuyên trong lúc tải lại; chống vòng lặp crash + ghi log đã che bí mật.
+  attachRendererRecovery(ctx.island.webContents, {
+    name: "island", log: releaseLog(),
+    before: () => { if (alive(ctx.island)) ctx.island.setIgnoreMouseEvents(true, { forward: true }); },
+    // Bỏ cuộc tạm thời (sập liên tục): báo người dùng một lần, app tự thử lại sau 1 phút.
+    onGiveUp: () => { try { if (Notification.isSupported()) new Notification({ title: "Agent Island", body: giveUpNoticeText(ctx.settings.language === "vi") }).show(); } catch { /* không có thông báo thì thôi: log đã ghi */ } },
+  });
+
   // M11: dữ liệu vừa tự khôi phục từ bản sao lưu (hoặc bị mất) → MỘT thông báo hệ thống mỗi đợt; trang Sức khỏe nhận sự kiện `health:recovered`.
   // Đăng ký sớm: các kho nạp trước boot() được phát lại cho bộ nghe mới.
   const recoveryNotice = wireRecoveryNotice({
@@ -104,6 +155,7 @@ async function boot() {
   store.load();
   for (const env of drainSpool()) applyEnvelope(env);
   store.sweep();
+  pushState(); // island đã nạp trước khi kho dữ liệu sẵn sàng: đẩy lại trạng thái thật
 
   mods.host.onChange = pushState;
   mods.host.chimeFn = (kind) => { if (!dnd() || kind === "waiting") safeSend(ctx.island, "news", { id: "", kind, sound: ctx.settings.sound }); };
@@ -194,50 +246,11 @@ async function boot() {
   // Giữ bản hook.js đã cài luôn là bản mới nhất của app (chỉ khi đã từng cài).
   try { const t = join(DATA_DIR, "hook.js"); if (existsSync(t)) copyFileSync(hookJsSource(), t); } catch { /* bỏ qua */ }
 
-  ctx.island = createIslandWindow();
-  // ux-smart-ui: cửa sổ orb. placement KHÔNG đặt lại cỡ island khi đang ở orb; màn hình đổi thì orb tự đặt lại theo neo.
-  const orbWin = createIslandOrb({ getWindow: () => (alive(ctx.island) ? ctx.island : null), restoreIsland: () => { ctx.placement?.refresh(); }, log });
-  bindOrb(orbWin);
-  ctx.placement = createIslandPlacement({
-    hold: () => orbWin.active,
-    onHeld: () => { orbWin.reapply(); },
-    getWindow: () => (alive(ctx.island) ? ctx.island : null),
-    getSettings: () => ctx.settings,
-    onPlaced: () => ctx.fullscreenWatch?.refresh(),
-    onDisplays: publishDisplays,
-  });
-  bindPlacement(ctx.placement);
-  ctx.placement.refresh();
-  ctx.island.setContentProtection(ctx.settings.hideFromCapture);
-  ctx.island.loadURL(rendererUrl("index.html"));
-  ctx.island.once("ready-to-show", () => ctx.island?.showInactive());
-  ctx.island.webContents.on("did-finish-load", () => { pushState(); if (process.env.AGENT_ISLAND_TAB) setTimeout(() => safeSend(ctx.island, "open-tab", process.env.AGENT_ISLAND_TAB), 500); });
-  // Mất focus bàn phím thì trả lại trạng thái không-focus.
-  ctx.island.on("blur", () => ctx.island?.setFocusable(false));
-  ctx.island.webContents.on("before-input-event", (_e, input) => { if (input.type === "keyDown" && input.key === "Escape") safeSend(ctx.island, "collapse"); });
-  // Con trỏ rời hẳn cửa sổ island thì Windows không gửi mouseout/mousemove (cửa sổ không focus, xuyên chuột): island sẽ kẹt ở trạng thái bung.
-  // Chỉ dò vị trí con trỏ khi renderer báo chuột đang trên island hoặc island đang bung (app/pointer-watch.ts); nhàn rỗi thì không có timer nào.
-  ctx.pointerWatch = createPointerWatch({
-    isAlive: () => alive(ctx.island),
-    isVisible: () => !!ctx.island?.isVisible(),
-    cursor: () => screen.getCursorScreenPoint(),
-    bounds: () => ctx.island!.getBounds(),
-    sendOut: () => safeSend(ctx.island, "pointer-out"),
-  });
-  // Renderer crash: cho chuột đi xuyên trong lúc tải lại; chống vòng lặp crash + ghi log đã che bí mật.
-  attachRendererRecovery(ctx.island.webContents, {
-    name: "island", log: releaseLog(),
-    before: () => { if (alive(ctx.island)) ctx.island.setIgnoreMouseEvents(true, { forward: true }); },
-    // Bỏ cuộc tạm thời (sập liên tục): báo người dùng một lần, app tự thử lại sau 1 phút.
-    onGiveUp: () => { try { if (Notification.isSupported()) new Notification({ title: "Agent Island", body: giveUpNoticeText(ctx.settings.language === "vi") }).show(); } catch { /* không có thông báo thì thôi: log đã ghi */ } },
-  });
-
   ctx.tray = new Tray(createTrayIcon());
   ctx.tray.setContextMenu(buildMenu());
   ctx.tray.on("click", () => safeSend(ctx.island, "toggle"));
   ctx.tray.on("right-click", () => ctx.tray?.setContextMenu(buildMenu()));
   registerHotkeys();
-  app.setLoginItemSettings({ openAtLogin: ctx.settings.autostart });
   ctx.placement.start(); // theo dõi display-metrics-changed/added/removed (thay cho 3 dòng screen.on cũ)
 
   // Toàn màn hình: ẩn island, TRỪ khi Island thông minh đang thu về Orb (chơi game) — khi đó Orb phải còn hiện. Đang ở chế độ "ẩn" của smart thì không tự hiện lại.
@@ -260,11 +273,20 @@ async function boot() {
     onChange: (fs) => { fsActive = fs; applyFullscreen(); },
     log,
   });
-  syncBackground();
-
   // M9: Live Activity API (cổng mặc định TẮT). Phải nối TRƯỚC khi module `liveactivity` start (đường dẫn, kho bí mật, connector).
   laWire = wireLiveActivity();
-  await mods.host.sync(ctx.settings.modules);
+  // Module nền (PowerShell/helper, phím tắt nền) + đăng ký tự khởi động: chạy SAU khi island đã hiện (lúc đăng nhập: chờ ~5 s).
+  startup.add("modules", "modules", async () => {
+    syncBackground();
+    await mods.host.sync(ctx.settings.modules);
+    mark("modules-started");
+  });
+  startup.add("modules", "autostart", () => {
+    const r = applyBootAutostart(app, { wanted: ctx.settings.autostart, canRegister: canRegisterAutostart({ isPackaged: app.isPackaged, env: process.env, platform: process.platform }), execPath: process.execPath });
+    if (r.error) log(`[autostart] ${r.error}`);
+    // Người dùng đã tắt trong Windows Settings › Startup apps: không bật lại, cài đặt của app khớp theo hệ thống.
+    if (r.settingsAutostart !== ctx.settings.autostart) { ctx.settings = { ...ctx.settings, autostart: r.settingsAutostart }; saveSettings(ctx.settings); pushState(); }
+  });
 
   // Quét định kỳ gom vào một bộ lập lịch (app/schedule.ts): PID, stale, transcript, app desktop; hết hạn DND; phiên Codex chết.
   // Máy ngủ thì dừng hẳn, dậy thì chạy bù một lần; tiết kiệm pin thì quét thưa (60 s thay vì 20 s).
@@ -283,7 +305,7 @@ async function boot() {
     dndExpiry: () => { if (!dnd() && ctx.settings.dndUntil) { ctx.settings = { ...ctx.settings, dndUntil: 0 }; pushState(); } },
     codexSweep: () => endDeadCodexSessions(),
   });
-  scheduling.start();
+  startup.add("sweep", "scheduling", () => scheduling.start()); // lượt quét đầu spawn tiến trình (tasklist…): chờ island hiện xong
   app.once("will-quit", () => { scheduling.stop(); ctx.pointerWatch?.stop(); });
 
   registerCoreIpc();
@@ -293,6 +315,7 @@ async function boot() {
   registerLauncherIpc();
   laWire?.handleArgv(process.argv);
   wireTools(); // M8: nối Launcher/ghi chú/việc/nhắc (cấu hình phải sẵn trước khi feature đăng ký)
+  const { FEATURES } = require("./features") as typeof import("./features"); // ~0,5 s biên dịch: nạp SAU khi cửa sổ island đã được tạo
   ctx.featureStatus = await registerFeatures(FEATURES, {
     ipc: ipcMain, settings: () => ctx.settings, host: mods.host, log, trust: sec.trust,
     onSettings: (cb) => { settingsListeners.add(cb); return () => { settingsListeners.delete(cb); }; },
@@ -301,8 +324,13 @@ async function boot() {
   });
   for (const [id, st] of Object.entries(ctx.featureStatus)) if (!st.ok) console.error(`Feature ${id} không đăng ký được IPC: ${st.error}`);
   // Lần đầu chạy: mở hướng dẫn làm quen (chạy lại được ở Cài đặt › Nâng cao).
-  if (!ctx.settings.onboarded || process.env.AGENT_ISLAND_WELCOME) openSettings("#welcome");
-  else if (process.env.AGENT_ISLAND_SETTINGS) openSettings(process.env.AGENT_ISLAND_SETTINGS.startsWith("#") ? process.env.AGENT_ISLAND_SETTINGS : "");
+  if (!ctx.settings.onboarded || process.env.AGENT_ISLAND_WELCOME) {
+    openSettings("#welcome");
+    // Lần đầu: đóng cửa sổ bằng nút X cũng tính là "đã xem" (giống nút Thoát), không bắt người dùng xem lại ở mỗi lần mở máy; xem lại ở Cài đặt › Giới thiệu.
+    const first = ctx.settingsWin;
+    if (!ctx.settings.onboarded) first?.once("closed", () => { if (!ctx.settings.onboarded) { ctx.settings = { ...ctx.settings, onboarded: true }; saveSettings(ctx.settings); pushState(); } });
+  } else if (process.env.AGENT_ISLAND_SETTINGS) openSettings(process.env.AGENT_ISLAND_SETTINGS.startsWith("#") ? process.env.AGENT_ISLAND_SETTINGS : "");
+  mark("boot-done");
   startPerfReport(); // chỉ chạy khi có AGENT_ISLAND_PERF_OUT (npm run perf)
 }
 

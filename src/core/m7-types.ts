@@ -116,7 +116,7 @@ export interface PresetDef {
 /** `cfg:*` — xuất/nhập cấu hình (không bí mật, không token), đặt lại theo mục. */
 export const CFG_CHANNELS = ["export", "import", "resetSection", "resetAll", "sections"] as const;
 /** `onb:*` — các bước onboarding có "Thử ngay". */
-export const ONB_CHANNELS = ["presets", "applyPreset", "tryNotification", "tryMeeting", "tryMusic", "checkNotifAccess", "tryClaudeHook"] as const;
+export const ONB_CHANNELS = ["presets", "applyPreset", "tryNotification", "tryMeeting", "tryMusic", "checkNotifAccess", "env", "tryClaudeHook"] as const;
 export interface SettingsSection { id: string; label: string; keywords: string[]; advanced?: boolean }
 export const SETTINGS_GROUPS = ["general", "appearance", "notifications", "calendar", "profiles", "media", "agent", "hotkeys", "privacy", "advanced", "about"] as const;
 export type SettingsGroup = (typeof SETTINGS_GROUPS)[number];

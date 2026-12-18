@@ -29,7 +29,7 @@ export function register(f: FeatureContext): void {
     try { dir = app.getPath("downloads"); } catch { return { ok: false as const, error: "no-downloads" }; }
     const pick = await dialog.showSaveDialog({
       title: "Agent Island",
-      defaultPath: join(dir, `agent-island-cau-hinh-${day}.json`),
+      defaultPath: join(dir, `agent-island-${cur().language === "en" ? "config" : "cau-hinh"}-${day}.json`),
       filters: [{ name: "JSON", extensions: ["json"] }],
     });
     if (pick.canceled || !pick.filePath) return { ok: false as const, canceled: true };
