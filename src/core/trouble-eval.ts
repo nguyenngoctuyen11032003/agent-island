@@ -101,13 +101,16 @@ export function evalHooks(f: HooksFacts): Finding[] {
   else if (f.serverOk === true) out.push({ code: "serverOk", level: "ok", params: { port: f.port } });
   if (f.nodeOk === false) out.push({ code: "nodeMissing", level: "bad" });
   const installable = f.agents.filter((a) => a.canInstall);
+  const missing: string[] = [];
   for (const a of installable) {
     if (a.error) out.push({ code: "agentError", level: "warn", params: { name: a.name, error: a.error }, fix: ["goto-agents"] });
     else if (a.installed && a.outdated) out.push({ code: "hookOutdated", level: "warn", params: { name: a.name }, fix: ["goto-agents"] });
     else if (a.installed) out.push({ code: "hookOk", level: "ok", params: { name: a.name } });
-    else if (a.found === false) out.push({ code: "agentNotFound", level: "info", params: { name: a.name } });
+    else if (a.found === false) missing.push(a.name);
     else out.push({ code: "hookMissing", level: "warn", params: { name: a.name }, fix: ["goto-agents"] });
   }
+  // Nhiều agent không có trên máy → MỘT dòng (không để chục dòng "không tìm thấy" lấn át điều quan trọng).
+  if (missing.length) out.push({ code: "agentNotFound", level: "info", params: { name: missing.join(", ") }, fix: ["goto-agents"] });
   if (f.spoolBytes > 0) out.push({ code: "spool", level: "warn", params: { kb: Math.max(1, Math.round(f.spoolBytes / 1024)) }, fix: ["goto-agents"] });
   const anyInstalled = installable.some((a) => a.installed);
   if (anyInstalled) {

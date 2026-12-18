@@ -1,7 +1,8 @@
 /* Trang Khắc phục sự cố (Gói 12). Tiền tố tb-. Chỉ token --ai-*: không viết cứng màu/khoảng cách. Không hoạt ảnh riêng (vòng xoay của Button do design lo). */
 .tb-root { display: flex; flex-direction: column; gap: var(--ai-sp-5); min-width: 0; }
-.tb-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--ai-sp-2); }
-.tb-title { display: flex; align-items: center; gap: var(--ai-sp-2); margin: 0; font-size: calc(var(--ai-fs-title) * var(--ai-text-scale)); font-weight: var(--ai-fw-semibold); line-height: var(--ai-lh-body); color: var(--ai-fg); }
+.tb-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--ai-sp-3); }
+.tb-head > .tb-intro { flex: 1 1 16rem; min-width: 0; }
+.tb-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; margin: 0; }
 .tb-intro, .tb-note, .tb-time { margin: 0; font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); line-height: var(--ai-lh-body); color: var(--ai-fg-muted); overflow-wrap: anywhere; }
 .tb-body { display: flex; flex-direction: column; gap: var(--ai-sp-3); min-width: 0; }
 .tb-live:empty, .tb-fixnote:empty { display: none; }

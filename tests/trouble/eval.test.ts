@@ -91,6 +91,9 @@ describe("hook không hoạt động", () => {
     expect(find(mk({ installed: false }), "hookMissing")).toMatchObject({ level: "warn", fix: ["goto-agents"], params: { name: "Claude Code" } });
     expect(find(mk({ outdated: true }), "hookOutdated")?.level).toBe("warn");
     expect(find(mk({ installed: false, found: false }), "agentNotFound")?.level).toBe("info");
+    // nhiều agent vắng mặt → gộp MỘT dòng
+    const many = evalHooks({ ...H, agents: ["A", "B", "C"].map((n) => ({ id: n, name: n, found: false, canInstall: true, installed: false, outdated: false })) });
+    expect(many.filter((f) => f.code === "agentNotFound")).toEqual([{ code: "agentNotFound", level: "info", params: { name: "A, B, C" }, fix: ["goto-agents"] }]);
     expect(find(mk({ error: "JSON hỏng" }), "agentError")).toMatchObject({ level: "warn", params: { name: "Claude Code", error: "JSON hỏng" } });
   });
   it("agent không cài được hook thì không bị tính (không báo 'chưa cài')", () => {

@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CheckResult, FixAction, TroubleId } from "../../core/trouble-model";
 import { Banner, Button, Chip, Section } from "../design";
-import { Icon } from "../icons";
 import { createTroubleApi, type TroubleApi } from "./api";
 import { makeTp, type Tp } from "./i18n";
 import { ALL_IDS, findingHow, findingText, formatTime, iconOfLevel, runSequential, sortFindings, summarize, toneOfLevel } from "./model";
@@ -81,11 +80,12 @@ export function TroubleView(p: TroubleViewProps) {
   const allDone = sum.checked === ALL_IDS.length;
   return (
     <div className="tb-root">
+      {/* Khung Cài đặt đã vẽ tên trang ở trên: tiêu đề này chỉ dành cho trình đọc màn hình (tránh hiện đôi). */}
+      <h2 className="tb-sr">{t("title")}</h2>
       <header className="tb-head">
-        <h2 className="tb-title"><Icon name="tools" size={20} /> {t("title")}</h2>
+        <p className="tb-intro">{t("intro")}</p>
         <Button size="sm" variant="primary" icon="tick" loading={p.allRunning} onClick={p.onRunAll}>{p.allRunning ? t("running") : t("runAll")}</Button>
       </header>
-      <p className="tb-intro">{t("intro")}</p>
       {allDone && !p.allRunning && (
         <Banner tone={sum.bad > 0 ? "danger" : sum.warn > 0 ? "warning" : "info"} title={sum.bad + sum.warn === 0 ? t("summaryOk", { n: sum.checked }) : t("summaryIssues", { n: sum.checked, bad: sum.bad, warn: sum.warn })} />
       )}

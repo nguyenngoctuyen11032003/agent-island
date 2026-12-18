@@ -60,8 +60,8 @@ export function buildDisplayFacts(a: {
   choice: DisplayFacts["choice"];
   placed?: { displayId: number; fellBack: boolean } | null;
 }): DisplayFacts {
-  const displays: DisplayFact[] = a.displays.map((d) => ({
-    id: d.id, label: (d.label ?? "").trim().slice(0, 60) || `#${d.id}`, primary: d.primary, scale: d.scaleFactor, w: d.bounds.width, h: d.bounds.height, internal: !!d.internal,
+  const displays: DisplayFact[] = a.displays.map((d, i) => ({
+    id: d.id, label: (d.label ?? "").trim().slice(0, 60) || `#${i + 1}`, primary: d.primary, scale: d.scaleFactor, w: d.bounds.width, h: d.bounds.height, internal: !!d.internal,
   }));
   return {
     islandAlive: a.island.alive,
