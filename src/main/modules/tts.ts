@@ -104,6 +104,7 @@ export function createTts(emit: (ev: unknown) => void) {
   // Một tiến trình Piper sống lâu (mô hình chỉ nạp một lần): mỗi dòng chữ vào → một file WAV, Piper in đường dẫn ra stdout.
   let proc: ChildProcessWithoutNullStreams | null = null;
   let buf = "";
+  let warmed = false;
   // Hết hạn thì gỡ khỏi hàng đợi và giết Piper (dòng đến muộn sẽ không bị giao nhầm cho yêu cầu sau).
   const waiters = createLineWaiters(() => { proc?.kill(); });
   function ensure(): ChildProcessWithoutNullStreams {
@@ -121,7 +122,7 @@ export function createTts(emit: (ev: unknown) => void) {
     p.stderr.on("data", () => {});
     p.on("error", () => {});
     p.stdin.on("error", () => {});
-    p.on("close", () => { proc = null; buf = ""; waiters.flush(); });
+    p.on("close", () => { proc = null; buf = ""; warmed = false; waiters.flush(); });
     proc = p;
     return p;
   }
@@ -139,8 +140,18 @@ export function createTts(emit: (ev: unknown) => void) {
     try { return readFileSync(path); } finally { rmSync(path, { force: true }); }
   }
 
+  /**
+   * Khởi động trước khi bắt đầu nói trực tiếp: nạp mô hình + chạy suy luận thử MỘT lần (nhiều trăm ms lần đầu) để câu đầu tiên không phải gánh.
+   * Chỉ chạy trên máy này, không mạng, không tốn token; chữ thử bị bỏ. Gọi nhiều lần an toàn.
+   */
+  async function warm(): Promise<void> {
+    if (warmed || !isReady()) return;
+    warmed = true;
+    try { await speak("Xin chào."); } catch { warmed = false; }
+  }
+
   return {
-    status, install, speak, info: TTS_DOWNLOAD_INFO,
+    status, install, speak, warm, info: TTS_DOWNLOAD_INFO,
     infoFor: (lang: Lang) => ({ ...TTS_DOWNLOAD_INFO, items: TTS_DOWNLOAD_INFO.items.map((i, n) => (n === 1 ? { ...i, name: downloadName(lang, "voice", VOICE) } : i)) }),
     stop() { proc?.kill(); proc = null; },
     uninstall() { proc?.kill(); proc = null; rmSync(TTS_DIR, { recursive: true, force: true }); readyCache = undefined; push(); },
