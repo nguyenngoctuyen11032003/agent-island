@@ -528,8 +528,8 @@
       "width": 508,
       "height": 520,
       "dpr": 1,
-      "hash": "e8f39372b8564cb59a708b2e3c3b60e18cc807fe0254693e35e4c3fba5b21113",
-      "bytes": 77718,
+      "hash": "f9542bc0f519d7c1e0fc6ea8eadea9b1afc8fba4f98d12ad88d2346aa4e70c25",
+      "bytes": 70989,
       "store": "git"
     },
     "en/tab-02@2x": {
@@ -1104,8 +1104,8 @@
       "width": 508,
       "height": 520,
       "dpr": 1,
-      "hash": "ca4702a9c8e0d3eb8ff128a27d8131a765898c535c87b2e4edcba2a29ac96014",
-      "bytes": 84449,
+      "hash": "89470de3507d9ee3855c10415dfc10b3f1d8ed110a28bfd238d7491fb4e94341",
+      "bytes": 73271,
       "store": "git"
     },
     "vi/tab-02@2x": {

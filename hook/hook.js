@@ -17,11 +17,23 @@ const HOME = (() => { const v = (process.env.AGENT_ISLAND_HOME || "").trim(); re
 const started = Date.now();
 // `hook.js --status`: dùng làm status line của Claude Code (nhận JSON có rate_limits/context_window). Không bao giờ in gì.
 const STATUS = process.argv.includes("--status");
+// `hook.js --status --chain <base64url>`: NỐI status line sẵn có của người dùng (xem src/core/statusline-chain.ts): gửi số liệu cho island,
+// rồi chạy lệnh gốc với cùng đầu vào và in lại đúng đầu ra của nó. Lệnh gốc hỏng/quá 4 s thì in những gì đã có; luôn thoát 0.
+const CHAIN = (() => {
+  if (!STATUS) return "";
+  const i = process.argv.indexOf("--chain");
+  const v = i >= 0 ? process.argv[i + 1] || "" : "";
+  if (!/^[A-Za-z0-9_-]{1,4000}$/.test(v)) return "";
+  try { return Buffer.from(v.replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8"); } catch (e) { return ""; }
+})();
 // `hook.js --source <agent>`: sự kiện đến từ agent khác (cùng định dạng hook của Claude Code). Chỉ nhận id đã biết; mặc định "claude".
 const KNOWN_AGENTS = ["claude", "codex", "gemini", "cursor", "copilot", "opencode", "aider"];
 const AGENT = (() => { const i = process.argv.indexOf("--source"); const v = i >= 0 ? process.argv[i + 1] : ""; return KNOWN_AGENTS.includes(v) ? v : "claude"; })();
 
+// Chế độ nối: phần gửi status cho island xong thì chưa thoát ngay, chờ lệnh gốc (xem mainChain).
+let chainWait = null;
 function done() {
+  if (chainWait) return chainWait.statusDone();
   process.exit(0);
 }
 // Lưới an toàn cuối: lỗi bất ngờ nào cũng thoát 0 và không in gì (terminal tự hỏi), không bao giờ làm Claude Code thấy hook lỗi.
@@ -81,10 +93,38 @@ if (process.env.AGENT_ISLAND_INTERNAL) done();
 let input = "";
 process.stdin.setEncoding("utf8");
 process.stdin.on("data", (c) => (input += c));
-process.stdin.on("end", main);
+process.stdin.on("end", () => (CHAIN ? mainChain() : main()));
 process.stdin.on("error", done);
 // Phòng khi stdin không đóng.
 setTimeout(() => { if (!input) done(); }, 3000).unref();
+
+function mainChain() {
+  let out = "";
+  let waitStatus = true;
+  let waitChild = true;
+  let flushed = false;
+  let child = null;
+  const flush = () => {
+    if (flushed) return;
+    flushed = true;
+    try { if (child) child.kill(); } catch (e) { /* đã thoát */ }
+    setTimeout(() => process.exit(0), 1000).unref();
+    try { process.stdout.write(out, () => process.exit(0)); } catch (e) { process.exit(0); }
+  };
+  const check = () => { if (!waitStatus && !waitChild) flush(); };
+  chainWait = { statusDone: () => { waitStatus = false; check(); } };
+  setTimeout(() => { waitStatus = false; waitChild = false; flush(); }, 4000).unref();
+  try {
+    child = require("child_process").spawn(CHAIN, { shell: true, windowsHide: true, stdio: ["pipe", "pipe", "ignore"], env: process.env });
+    child.stdout.setEncoding("utf8");
+    child.stdout.on("data", (c) => { if (out.length < 65536) out += c; });
+    child.on("error", () => { waitChild = false; check(); });
+    child.on("close", () => { waitChild = false; check(); });
+    child.stdin.on("error", () => { /* lệnh gốc không đọc stdin */ });
+    child.stdin.end(input);
+  } catch (e) { waitChild = false; }
+  main();
+}
 
 function readJson(file) {
   try { return JSON.parse(fs.readFileSync(file, "utf8").replace(/^\uFEFF/, "")); } catch { return null; }
