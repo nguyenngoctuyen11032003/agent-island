@@ -79,7 +79,8 @@ Quan sát thật: `--permission-mode acceptEdits` tự cho phép `echo hello > h
 - Đường API (computer-use): vòng lặp có test với `fetch` giả; chưa gọi Anthropic thật (cần khóa + tốn phí). Bảng công cụ theo model ở mục 5. Nếu vòng tích hợp thấy chưa vững thì giữ CLI là đường chính (đã là mặc định).
 - Giọng nói: chưa nối. Có sẵn hàm thuần `voiceApprovable` (giọng không bao giờ duyệt hành động nguy hiểm), `spokenSummary` và nút "Đọc kết quả" thủ công. Giao việc bằng giọng cần xác nhận bằng lời + tự đọc tóm tắt: thuộc `voice-intent.ts` của h-logic (xem YÊU CẦU).
 - Chưa thử tiếng Anh / sáng-tối / DPI & cỡ chữ lớn bằng ảnh (chỉ i18n-parity và gate tĩnh đạt).
-- Biến `AGENT_ISLAND_WORK_FAKE_CLI` (CLI giả cho E2E) chỉ có tác dụng khi `!app.isPackaged`.
+- Biến `AGENT_ISLAND_WORK_FAKE_CLI` + `AGENT_ISLAND_WORK_FAKE_NODE` (CLI giả cho E2E, chạy bằng node thật, không dùng Electron ở chế độ node) chỉ có tác dụng khi `!app.isPackaged`.
+- Trang Riêng tư: thêm nguồn `work` (nhật ký phiên chỉ trong bộ nhớ; chỉ `work-pids.json` trên đĩa) và hai dòng kết nối `work_cli` (qua CLI, cục bộ) và `work_api` (api.anthropic.com, chỉ khi bật + xác nhận tính phí); `NET_CALL_SITES` khai báo `work.ts`, `api-loop.ts`, `cu-link.ts`.
 
 ## 4. Đã thực sự chạy (số thật)
 

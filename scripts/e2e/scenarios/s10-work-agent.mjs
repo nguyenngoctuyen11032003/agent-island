@@ -13,7 +13,7 @@ await S.run(async () => {
   await S.start({
     config: (L) => ({ features: { cu: { enabled: true }, work: { enabled: true, cwd: join(L.tmp, "proj"), level: "ask" } } }),
     files: { "proj/.keep": "" },
-    extraEnv: { AGENT_ISLAND_WORK_FAKE_CLI: FAKE, FAKE_SCENARIO: "perm", FAKE_LOG: log },
+    extraEnv: { AGENT_ISLAND_WORK_FAKE_CLI: FAKE, AGENT_ISLAND_WORK_FAKE_NODE: process.execPath, FAKE_SCENARIO: "perm", FAKE_LOG: log },
   });
   const c = S.c;
   await sleep(2500);
