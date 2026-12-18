@@ -44,3 +44,6 @@ Không đạt (ngân sách ≤ 150 MB; thường trú ≤ 4):
 - Tiến trình thường trú: Electron 3 + media.ps1 + notifications.ps1 + foreground.ps1 (PowerShell nào cũng kèm một conhost, windowsHide đã bật, không bỏ được conhost). Gộp media vào worker khác cần viết lại script C# lớn: chưa làm.
 - Gom timer vào Scheduler (A8-07/A8-12): đánh thức nhàn rỗi đã 0,00 /s, CPU 0,1 %: không cần.
 - Thời gian khởi động→renderer: 2,9-5,2 s trong lần đo (máy đang tải, dao động; trước thay đổi cũng 2,9-4,2 s), mục tiêu 1,5 s chưa chứng minh đạt bằng cách đo này.
+
+## Quyết định tích hợp: không dùng `NetworkServiceInProcess2`
+Chạy dịch vụ mạng trong tiến trình Browser bỏ được tiến trình Utility (~13 MB) nhưng chưa kiểm được các lời gọi `net.fetch` ở main (cập nhật, nhà cung cấp AI, lời bài hát) và là tính năng thử nghiệm của Chromium; số tiến trình Electron vẫn ≤ 4 với Utility. Đã gỡ cờ.
