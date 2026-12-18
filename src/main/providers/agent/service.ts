@@ -1,0 +1,433 @@
+import { homedir } from "node:os";
+import { isAbsolute, parse, resolve } from "node:path";
+import {
+  apiRouteAllowed, cleanAgentText, describeTool, pickAgentProvider, toolLabel,
+  type AgentAvailability, type AgentItem, type AgentLevel, type AgentModeSettings, type AgentProvider, type AgentRunState, type AgentRunView, type AgentStopReason, type AgentUsage, type ProviderPick, type ProviderProbe,
+} from "../../../core/agent-mode";
+import { agentSystemPrompt, claudeAgentArgs, codexAgentArgs, MAX_TASK_CHARS, type CuMcp } from "../../../core/agent-mode-args";
+import { ClaudeAgentParser, CodexAgentParser, type AgentImage, type AgentWire } from "../../../core/agent-mode-parse";
+import type { Resolved } from "../binary";
+import { childEnv } from "../cli-base";
+import { classifyError } from "../errors";
+import { agentUnsafeReasons } from "../safety";
+import { askApproval, denyMessage, type ApprovalDeps, type BrokerPort, type Verdict } from "./bridge";
+import type { CuLink } from "./cu-link";
+import type { AgentProc, AgentProcOpts } from "./process";
+import type { DecideOptions, Decision } from "../../../core/permission-info";
+
+/**
+ * Dịch vụ "Chế độ làm việc": một phiên chạy tại một thời điểm. KHÔNG tự bắt đầu, KHÔNG tự thử lại khi lỗi, KHÔNG gọi model khi người dùng chưa giao việc.
+ * Trần mỗi phiên (thời gian/bước/ảnh) → dừng + báo, không tự tiếp tục. Dọn tiến trình con theo PID khi dừng/thoát app.
+ */
+export interface ServiceDeps {
+  settings(): AgentModeSettings;
+  lang(): "vi" | "en";
+  now(): number;
+  setTimeout(fn: () => void, ms: number): unknown;
+  clearTimeout(h: unknown): void;
+  /** Tìm file chạy của CLI. */
+  binary(p: AgentProvider): Promise<Resolved | null>;
+  probes(): Promise<{ claude?: ProviderProbe; codex?: ProviderProbe }>;
+  spawn(o: AgentProcOpts): AgentProc;
+  broker: BrokerPort;
+  /** Quy tắc "Luôn cho phép" của island (tuỳ chọn). */
+  rule?: ApprovalDeps["rule"];
+  cu: CuLink;
+  /** Ảnh chụp → data URL thu nhỏ để hiển thị (null nếu không làm được). Ảnh gốc không lưu lại. */
+  thumb(img: AgentImage): string | null;
+  emit(view: AgentRunView): void;
+  existsDir(p: string): boolean;
+  home?: string;
+  log(m: string): void;
+  /** Đường API (khóa Anthropic): chỉ gọi khi người dùng bật + xác nhận. Trả hàm chạy vòng lặp. */
+  api?: { key(): Promise<string | undefined>; run(o: ApiRunOpts): Promise<void> };
+  /** Ghi PID vào sổ (dọn khi thoát). */
+  ledger?: { add(pid: number, exe: string): void; remove(pid: number): void };
+}
+
+/** Giao tiếp giữa phiên và vòng lặp API. */
+export interface ApiRunOpts {
+  key: string;
+  task: string;
+  system: string;
+  model: string;
+  signal: AbortSignal;
+  maxSteps: number;
+  maxScreenshots: number;
+  maxTokens: number;
+  maxCostUsd: number;
+  emit(w: AgentWire): void;
+  cu: CuLink;
+}
+
+export type StartInput = { task: string; cwd: string; level?: AgentLevel; cu?: boolean; route?: "cli" | "api"; provider?: "auto" | AgentProvider };
+export type StartResult = { ok: true; id: string } | { ok: false; code: StartFailCode; message?: string };
+export type StartFailCode = "disabled" | "busy" | "empty-task" | "bad-cwd" | "cwd-broad" | "no-provider" | "unsafe-args" | "spawn-failed" | "api-not-ready" | "invalid";
+
+type NewItem = AgentItem extends infer T ? (T extends AgentItem ? Omit<T, "id"> : never) : never;
+const MAX_ITEMS = 400;
+const MAX_ITEM_TEXT = 8000;
+const IDLE_END_MS = 5 * 60_000;
+const EMIT_MS = 60;
+const TERMINAL: readonly AgentRunState[] = ["done", "error", "stopped"];
+export const isTerminal = (s: AgentRunState): boolean => TERMINAL.includes(s);
+
+interface Pending { cancel(): void; permItem: number; toolId?: string }
+
+class Run {
+  items: AgentItem[] = [];
+  nextId = 1;
+  state: AgentRunState = "starting";
+  usage = { steps: 0, screenshots: 0, tokens: 0, costUsd: undefined as number | undefined };
+  proc?: AgentProc;
+  pending = new Map<string, Pending>();
+  shotCounted = new Set<string>();
+  stopReason?: AgentStopReason;
+  error?: AgentRunView["error"];
+  summary?: string;
+  deadlineTimer: unknown;
+  idleTimer: unknown;
+  streaming = false;
+  toolItems = new Map<string, number>();
+  abort = new AbortController();
+  ended = false;
+  textTurn = "";
+  constructor(public id: string, public provider: AgentProvider | "api", public providerReason: AgentRunView["providerReason"], public level: AgentLevel, public cwd: string, public task: string, public startedAt: number, public deadline: number, public cu: boolean, public notes: string[], public canFollowUp: boolean) {}
+}
+
+export class AgentService {
+  private run: Run | null = null;
+  private emitTimer: unknown = null;
+  private seq = 0;
+
+  constructor(private d: ServiceDeps) {}
+
+  /* ---------------------------------------------------------------- trạng thái */
+
+  /** Khả dụng cho giao diện: chỉ hiện lối vào khi bật VÀ có nhà cung cấp dùng được (không nút giả). */
+  async availability(): Promise<AgentAvailability> {
+    const s = this.d.settings();
+    const probes = await this.d.probes().catch(() => ({}) as { claude?: ProviderProbe; codex?: ProviderProbe });
+    const pick = pickAgentProvider(s.provider, probes);
+    const hasKey = s.api.enabled && s.api.acknowledged ? !!(await this.d.api?.key().catch(() => undefined)) : false;
+    return {
+      enabled: s.enabled,
+      available: s.enabled && pick.provider !== null,
+      pick, ...(probes.claude ? { claude: probes.claude } : {}), ...(probes.codex ? { codex: probes.codex } : {}),
+      cu: { available: this.d.cu.available(), active: this.d.cu.active() },
+      apiReady: !!this.d.api && apiRouteAllowed(s.api, hasKey),
+    };
+  }
+
+  view(): AgentRunView | null {
+    const r = this.run;
+    if (!r) return null;
+    const now = this.d.now();
+    const s = this.d.settings();
+    const usage: AgentUsage = { steps: r.usage.steps, screenshots: r.usage.screenshots, elapsedMs: Math.max(0, (r.ended ? this.endedAt(r) : now) - r.startedAt), tokens: r.usage.tokens, ...(r.usage.costUsd !== undefined ? { costUsd: r.usage.costUsd } : {}) };
+    return {
+      id: r.id, state: r.state, provider: r.provider, providerReason: r.providerReason, level: r.level, cwd: r.cwd, task: cleanAgentText(r.task, 400),
+      startedAt: r.startedAt, deadline: r.deadline, usage,
+      limits: { maxMinutes: s.maxMinutes, maxSteps: s.maxSteps, maxScreenshots: s.maxScreenshots, approvalSec: s.approvalSec },
+      items: r.items.slice(), ...(r.stopReason ? { stopReason: r.stopReason } : {}), ...(r.error ? { error: r.error } : {}), ...(r.summary ? { summary: r.summary } : {}),
+      cu: r.cu, notes: r.notes.slice(),
+    };
+  }
+  private endTimes = new WeakMap<Run, number>();
+  private endedAt(r: Run): number { return this.endTimes.get(r) ?? this.d.now(); }
+
+  get busy(): boolean { return !!this.run && !isTerminal(this.run.state); }
+
+  private push() {
+    if (this.emitTimer) return;
+    this.emitTimer = this.d.setTimeout(() => { this.emitTimer = null; const v = this.view(); if (v) { try { this.d.emit(v); } catch { /* cửa sổ đã đóng */ } } }, EMIT_MS);
+  }
+  private flush() {
+    if (this.emitTimer) { this.d.clearTimeout(this.emitTimer); this.emitTimer = null; }
+    const v = this.view();
+    if (v) { try { this.d.emit(v); } catch { /* cửa sổ đã đóng */ } }
+  }
+
+  private add(r: Run, it: NewItem): AgentItem {
+    const item = { ...it, id: r.nextId++ } as AgentItem;
+    r.items.push(item);
+    if (r.items.length > MAX_ITEMS) r.items.splice(0, r.items.length - MAX_ITEMS);
+    r.streaming = false;
+    return item;
+  }
+  private note(r: Run, code: string, text = "") { this.add(r, { k: "note", code, text: cleanAgentText(text, 300) }); }
+
+  /* ---------------------------------------------------------------- bắt đầu */
+
+  async start(inp: StartInput): Promise<StartResult> {
+    const s = this.d.settings();
+    if (!s.enabled) return { ok: false, code: "disabled" };
+    if (this.busy) return { ok: false, code: "busy" };
+    const task = typeof inp.task === "string" ? inp.task.trim().slice(0, MAX_TASK_CHARS) : "";
+    if (!task) return { ok: false, code: "empty-task" };
+    const level: AgentLevel = inp.level ?? s.level;
+    // Thư mục làm việc: do người dùng chọn (không mặc định ~), tuyệt đối, tồn tại, không phải gốc ổ đĩa / thư mục cá nhân.
+    const rawCwd = typeof inp.cwd === "string" ? inp.cwd.trim() : "";
+    const cwd = rawCwd && isAbsolute(rawCwd) ? resolve(rawCwd) : "";
+    if (!cwd || !this.d.existsDir(cwd)) return { ok: false, code: "bad-cwd" };
+    const home = resolve(this.d.home ?? homedir());
+    if (parse(cwd).root.toLowerCase() === cwd.toLowerCase() || cwd.toLowerCase() === home.toLowerCase()) return { ok: false, code: "cwd-broad" };
+
+    const route = inp.route ?? "cli";
+    if (route === "api") return this.startApi(task, cwd, level, s);
+
+    const probes = await this.d.probes().catch(() => ({}) as { claude?: ProviderProbe; codex?: ProviderProbe });
+    const pick: ProviderPick = pickAgentProvider(inp.provider ?? s.provider, probes);
+    if (!pick.provider) return { ok: false, code: "no-provider" };
+    const provider = pick.provider;
+    const bin = await this.d.binary(provider);
+    if (!bin) return { ok: false, code: "no-provider" };
+
+    // Điều khiển máy: chỉ khi người dùng muốn VÀ chính họ đã bắt đầu/đồng ý phiên điều khiển máy (h-cu hỏi). Không bao giờ tự bắt đầu.
+    const notes: string[] = [];
+    let cuMcp: CuMcp | null = null;
+    if (inp.cu) {
+      if (!this.d.cu.active()) { const ok = await this.d.cu.propose(Math.min(s.maxMinutes, 30)); if (!ok) notes.push("cu-declined"); }
+      cuMcp = this.d.cu.active() ? this.d.cu.mcp() : null;
+      if (inp.cu && !cuMcp && !notes.includes("cu-declined")) notes.push("cu-unavailable");
+    }
+    if (provider === "codex") notes.push(level === "ask" ? "codex-ask-readonly" : "codex-no-escalation");
+    if (pick.reason === "claude-unavailable") notes.push("provider-fallback");
+
+    const system = agentSystemPrompt({ lang: this.d.lang(), cwd, cu: !!cuMcp, level, provider });
+    const args = provider === "claude"
+      ? claudeAgentArgs({ level, model: s.model, effort: s.effort, system, userConfig: s.userConfig, userMcp: s.userMcp, cu: cuMcp })
+      : codexAgentArgs({ level, cwd, model: s.model, effort: s.effort, userConfig: s.userConfig, cu: cuMcp });
+    const bad = agentUnsafeReasons(provider, args);
+    if (bad.length) { this.d.log(`[work] đối số bị từ chối: ${bad.join("; ")}`); return { ok: false, code: "unsafe-args", message: bad[0] }; }
+
+    const now = this.d.now();
+    const r = new Run(`w${now.toString(36)}${(++this.seq).toString(36)}`, provider, pick.reason, level, cwd, task, now, now + s.maxMinutes * 60_000, !!cuMcp, notes, provider === "claude");
+    this.run = r;
+    this.add(r, { k: "user", text: cleanAgentText(task, MAX_ITEM_TEXT) });
+    for (const n of notes) this.note(r, n);
+    r.deadlineTimer = this.d.setTimeout(() => this.stop("minutes"), s.maxMinutes * 60_000);
+
+    const env = { ...childEnv(bin), ...(cuMcp?.env ?? {}) };
+    const parser = provider === "claude" ? new ClaudeAgentParser() : new CodexAgentParser();
+    const exeArgs = [...(bin.prefixArgs ?? []), ...args];
+    let proc: AgentProc;
+    try {
+      proc = this.d.spawn({ exe: bin.exe, args: exeArgs, cwd, env, onLine: (l) => this.onLines(r, parser.feed(l)) });
+    } catch (e) {
+      this.finishError(r, "failed", (e as Error).message);
+      return { ok: false, code: "spawn-failed" };
+    }
+    r.proc = proc;
+    if (proc.pid !== undefined) this.d.ledger?.add(proc.pid, bin.exe);
+    r.state = "running";
+    if (provider === "claude") proc.writeLine({ type: "user", message: { role: "user", content: task } });
+    else { proc.writeText(`<instructions>\n${system}\n</instructions>\n\n${task}`); proc.endInput(); }
+    void proc.exited.then((x) => { if (proc.pid !== undefined) this.d.ledger?.remove(proc.pid); this.onExit(r, x, parser); });
+    this.flush();
+    return { ok: true, id: r.id };
+  }
+
+  private async startApi(task: string, cwd: string, level: AgentLevel, s: AgentModeSettings): Promise<StartResult> {
+    const key = await this.d.api?.key().catch(() => undefined);
+    if (!this.d.api || !key || !apiRouteAllowed(s.api, true)) return { ok: false, code: "api-not-ready" };
+    if (!this.d.cu.active()) { const ok = await this.d.cu.propose(Math.min(s.maxMinutes, 30)); if (!ok) return { ok: false, code: "api-not-ready", message: "cu-declined" }; }
+    const now = this.d.now();
+    const r = new Run(`w${now.toString(36)}${(++this.seq).toString(36)}`, "api", "api", level, cwd, task, now, now + s.maxMinutes * 60_000, true, ["api-billed"], false);
+    this.run = r;
+    this.add(r, { k: "user", text: cleanAgentText(task, MAX_ITEM_TEXT) });
+    this.note(r, "api-billed");
+    r.state = "running";
+    r.deadlineTimer = this.d.setTimeout(() => this.stop("minutes"), s.maxMinutes * 60_000);
+    const system = agentSystemPrompt({ lang: this.d.lang(), cwd, cu: true, level, provider: "claude" });
+    void this.d.api.run({
+      key, task, system, model: s.api.model, signal: r.abort.signal, maxSteps: s.maxSteps, maxScreenshots: s.maxScreenshots, maxTokens: s.api.maxTokens, maxCostUsd: s.api.maxCostUsd,
+      emit: (w) => this.onLines(r, [w]), cu: this.d.cu,
+    }).then(() => { if (!r.ended) { r.state = r.state === "error" ? "error" : "done"; this.finalize(r); } }, (e) => { if (!r.ended) this.finishError(r, "failed", (e as Error).message); });
+    this.flush();
+    return { ok: true, id: r.id };
+  }
+
+  /* ---------------------------------------------------------------- sự kiện từ CLI */
+
+  private onLines(r: Run, ws: AgentWire[]) {
+    if (r.ended || this.run !== r) return;
+    for (const w of ws) this.onWire(r, w);
+    this.push();
+  }
+
+  private onWire(r: Run, w: AgentWire) {
+    const s = this.d.settings();
+    switch (w.w) {
+      case "init": return;
+      case "warn": this.note(r, w.code); return;
+      case "text": {
+        if (w.sub) return;
+        const clean = w.text.replace(/\u0000/g, "");
+        const last = r.items[r.items.length - 1];
+        if (w.delta && r.streaming && last?.k === "text") last.text = cleanAgentText(last.text + clean, MAX_ITEM_TEXT);
+        else { this.add(r, { k: "text", text: cleanAgentText(clean, MAX_ITEM_TEXT) }); r.streaming = w.delta; }
+        r.textTurn = (r.streaming ? r.textTurn : "") + clean;
+        return;
+      }
+      case "tool": {
+        r.usage.steps++;
+        const isShot = /(^|__)screenshot$/.test(w.tool) || (/(^|__)computer$/.test(w.tool) && w.input.action === "screenshot");
+        if (isShot) { r.usage.screenshots++; r.shotCounted.add(w.id); }
+        const it = this.add(r, { k: "tool", toolId: w.id, tool: toolLabel(w.tool), summary: describeTool(w.tool, w.input), status: "run" });
+        r.toolItems.set(w.id, it.id);
+        if (r.usage.steps > s.maxSteps) this.stop("steps");
+        else if (isShot && r.usage.screenshots > s.maxScreenshots) this.stop("screenshots");
+        return;
+      }
+      case "tool_result": {
+        const idx = r.toolItems.get(w.id);
+        const it = idx === undefined ? undefined : r.items.find((x) => x.id === idx);
+        if (it?.k === "tool") {
+          if (it.status !== "denied") it.status = w.error ? "err" : "ok";
+          it.result = cleanAgentText(w.text, 240) || undefined;
+          const img = w.images[0];
+          if (img) { const t = this.d.thumb(img); if (t) it.thumb = t; }
+        }
+        // h-cu: MỌI hành động điều khiển máy đều trả ảnh mới ⇒ tính vào trần số ảnh khi ảnh về (nếu chưa tính ở lúc gọi).
+        if (w.images.length > 0 && !r.shotCounted.has(w.id)) {
+          r.shotCounted.add(w.id);
+          r.usage.screenshots++;
+          if (r.usage.screenshots > s.maxScreenshots) this.stop("screenshots");
+        }
+        return;
+      }
+      case "perm": return this.onPerm(r, w);
+      case "perm_cancel": { r.pending.get(w.requestId)?.cancel(); return; }
+      case "turn_end": {
+        if (w.tokens) r.usage.tokens += w.tokens;
+        if (w.costUsd !== undefined) r.usage.costUsd = (r.usage.costUsd ?? 0) + w.costUsd;
+        if (!w.ok) {
+          const text = w.text || (r.provider === "codex" ? "" : "");
+          const c = classifyError(r.provider === "codex" ? "codex" : "claude", { text, tag: w.errorTag, status: w.status });
+          this.finishError(r, c.code, c.message, c.hint);
+          return;
+        }
+        const summary = cleanAgentText(w.text || r.textTurn, 4000);
+        r.summary = summary || r.summary;
+        r.textTurn = "";
+        if (r.canFollowUp) {
+          r.state = "followup";
+          this.clearIdle(r);
+          r.idleTimer = this.d.setTimeout(() => { if (r.state === "followup") { r.proc?.endInput(); } }, IDLE_END_MS);
+        } else { r.state = "done"; r.proc?.endInput(); }
+        return;
+      }
+    }
+  }
+
+  private onPerm(r: Run, w: Extract<AgentWire, { w: "perm" }>) {
+    const s = this.d.settings();
+    const summary = describeTool(w.tool, w.input);
+    const permItem = this.add(r, { k: "perm", permId: 0, tool: toolLabel(w.tool), summary, danger: false, state: "pending" }) as Extract<AgentItem, { k: "perm" }>;
+    const toolIdx = w.toolUseId ? r.toolItems.get(w.toolUseId) : undefined;
+    const call = askApproval({
+      broker: this.d.broker, rule: this.d.rule, cuActive: () => this.d.cu.active(),
+      setTimeout: (fn, ms) => this.d.setTimeout(fn, ms), clearTimeout: (h) => this.d.clearTimeout(h),
+      onAsk: (i) => { permItem.permId = i.permId; permItem.danger = i.danger; permItem.expiresAt = i.expiresAt; if (r.state === "running") r.state = "waiting"; this.push(); },
+      onSettled: (_id, v) => { permItem.state = v.behavior === "allow" ? "allowed" : v.reason === "timeout" ? "expired" : "denied"; this.push(); },
+    }, { sessionId: `work:${r.id}`, level: r.level, cwd: r.cwd, tool: w.tool, input: w.input, timeoutMs: s.approvalSec * 1000, agent: r.provider === "codex" ? "codex" : "claude" });
+    r.pending.set(w.requestId, { cancel: call.cancel, permItem: permItem.id, toolId: w.toolUseId });
+    void call.verdict.then((v) => {
+      r.pending.delete(w.requestId);
+      if (v.behavior === "allow" && v.auto) permItem.state = "auto";
+      if (v.behavior === "deny" && toolIdx !== undefined) { const t = r.items.find((x) => x.id === toolIdx); if (t?.k === "tool") t.status = "denied"; }
+      if (r.state === "waiting" && r.pending.size === 0) r.state = "running";
+      if (!r.ended) this.respond(r, w, v);
+      this.push();
+    });
+  }
+
+  private respond(r: Run, w: Extract<AgentWire, { w: "perm" }>, v: Verdict) {
+    const response = v.behavior === "allow"
+      ? { behavior: "allow", updatedInput: v.updatedInput ?? w.input }
+      : { behavior: "deny", message: v.message };
+    r.proc?.writeLine({ type: "control_response", response: { subtype: "success", request_id: w.requestId, response } });
+  }
+
+  /* ---------------------------------------------------------------- người dùng */
+
+  /** Gửi tin tiếp theo vào phiên đang chờ (chỉ Claude, khi đã xong một lượt). */
+  send(text: unknown): { ok: boolean; code?: string } {
+    const r = this.run;
+    if (!r || r.state !== "followup" || !r.canFollowUp) return { ok: false, code: "not-waiting" };
+    const t = typeof text === "string" ? text.trim().slice(0, MAX_TASK_CHARS) : "";
+    if (!t) return { ok: false, code: "empty-task" };
+    this.clearIdle(r);
+    this.add(r, { k: "user", text: cleanAgentText(t, MAX_ITEM_TEXT) });
+    r.state = "running";
+    if (!r.proc?.writeLine({ type: "user", message: { role: "user", content: t } })) { this.finishError(r, "failed", "stdin closed"); return { ok: false, code: "closed" }; }
+    this.push();
+    return { ok: true };
+  }
+
+  /** Người dùng trả lời một thẻ duyệt ngay trong khung trợ lý (cùng broker với island). */
+  decide(permId: unknown, decision: unknown, opts: unknown): boolean {
+    if (typeof permId !== "number" || !Number.isInteger(permId)) return false;
+    if (decision !== "allow" && decision !== "deny") return false;
+    // Chỉ cho quyết định yêu cầu thuộc phiên đang chạy.
+    const r = this.run;
+    if (!r || ![...r.items].some((i) => i.k === "perm" && i.permId === permId && i.state === "pending")) return false;
+    const o = opts && typeof opts === "object" ? (opts as DecideOptions) : {};
+    return this.d.broker.decide(permId, decision as Decision, { picked: o.picked });
+  }
+
+  /** Dừng ngay: từ chối mọi duyệt đang chờ, giết cả cây tiến trình theo PID. */
+  stop(reason: AgentStopReason = "user"): boolean {
+    const r = this.run;
+    if (!r || r.ended) return false;
+    r.stopReason = reason;
+    this.finalize(r, "stopped");
+    if (reason !== "user") this.note(r, `stop-${reason}`);
+    return true;
+  }
+
+  /** Thoát app: dừng phiên (không chờ). */
+  dispose() { this.stop("quit"); }
+
+  /* ---------------------------------------------------------------- kết thúc */
+
+  private clearIdle(r: Run) { if (r.idleTimer) { this.d.clearTimeout(r.idleTimer); r.idleTimer = undefined; } }
+
+  private finalize(r: Run, state?: AgentRunState) {
+    if (r.ended) return;
+    r.ended = true;
+    this.endTimes.set(r, this.d.now());
+    if (state) r.state = state;
+    else if (!isTerminal(r.state)) r.state = "done";
+    this.clearIdle(r);
+    if (r.deadlineTimer) { this.d.clearTimeout(r.deadlineTimer); r.deadlineTimer = undefined; }
+    for (const p of [...r.pending.values()]) { try { p.cancel(); } catch { /* bỏ qua */ } }
+    r.pending.clear();
+    for (const it of r.items) { if (it.k === "tool" && it.status === "run") it.status = "err"; if (it.k === "perm" && it.state === "pending") it.state = "denied"; }
+    r.abort.abort();
+    try { r.proc?.kill(); } catch { /* đã thoát */ }
+    this.flush();
+  }
+
+  private finishError(r: Run, code: string, message: string, hint?: string) {
+    if (r.ended) return;
+    r.error = { code, message: cleanAgentText(message, 300), ...(hint ? { hint: cleanAgentText(hint, 120) } : {}) };
+    this.finalize(r, "error");
+  }
+
+  private onExit(r: Run, x: { code: number | null; stderr: string; error?: string; truncated: boolean }, parser: ClaudeAgentParser | CodexAgentParser) {
+    if (r.ended || this.run !== r) return;
+    if (x.truncated) return this.finishError(r, "failed", "output-too-large");
+    if (x.error) {
+      const missing = /ENOENT|EACCES|not found/i.test(x.error);
+      return this.finishError(r, missing ? "not_installed" : "failed", x.error);
+    }
+    const completed = r.state === "followup" || r.state === "done" || (parser instanceof CodexAgentParser && parser.finished());
+    if (completed && r.state !== "error") { r.state = "done"; return this.finalize(r, "done"); }
+    const c = classifyError(r.provider === "codex" ? "codex" : "claude", { text: x.stderr || (parser instanceof CodexAgentParser ? parser.lastErrorText() : "") || `exit ${x.code}` });
+    this.finishError(r, c.code, c.message, c.hint);
+  }
+}
+
+export { denyMessage };

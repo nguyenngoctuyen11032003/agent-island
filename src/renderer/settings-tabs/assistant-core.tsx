@@ -14,6 +14,7 @@ import { sec } from "./sec";
 import type { SettingsCtx } from "./ctx";
 import "./assistant-settings.css";
 import { isRealKey } from "../i18n/ime";
+import { WorkSettings } from "../assistant/WorkSettings";
 
 /**
  * Group "Kết nối & model" của trang Trợ lý AI: một hàng Nhà cung cấp (Claude + Codex: trạng thái + đường dẫn), một hàng Model mặc định
@@ -52,6 +53,7 @@ export function AssistantCore(c: SettingsCtx): ReactNode {
         <Row title={t("assistant.safeTitle")} desc={t("assistant.safeDesc")} stack><div className="asx-box"><SafetyPanel embedded /></div></Row>
         <Row title={t("assistant.s_clear")} desc={t("assistant.s_clearDesc")}><ClearHistory c={c} /></Row>
       </Group>
+      {WorkSettings(c)}
     </>
   );
 }
