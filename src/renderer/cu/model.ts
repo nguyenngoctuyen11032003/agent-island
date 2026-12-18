@@ -31,7 +31,7 @@ export const startFailKey = (reason: string | undefined): string => {
 };
 const KNOWN_START_FAIL = new Set(["disabled", "unsupported", "already_running", "hotkey_unavailable", "helper_failed", "secure_desktop", "invalid"]);
 
-const ACT = new Set(["screenshot", "move", "click", "drag", "scroll", "type_text", "key", "open_app", "list_windows", "focus_window", "wait", "session"]);
+const ACT = new Set(["screenshot", "move", "click", "drag", "scroll", "type_text", "key", "open_app", "list_windows", "focus_window", "wait", "ui_elements", "session"]);
 export const actionKey = (type: string): string => `cu.act_${ACT.has(type) ? type : "session"}`;
 const DEC = new Set(["auto", "approved", "denied", "approval_timeout", "blocked", "error", "rate_limited", "invalid", "paused", "session"]);
 export const decisionKey = (d: CuAuditRecord["decision"] | string): string => { const k = norm(d); return DEC.has(k) ? `cu.dec_${k}` : "cu.dec_session"; };

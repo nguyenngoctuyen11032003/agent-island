@@ -153,3 +153,83 @@ describe("guard: thực thi, lỗi, thứ tự", () => {
     expect(r.audit).toHaveLength(2); expect(r.audit[0]).toMatchObject({ sid: "abcdef12", decision: "auto", risk: "low", type: "screenshot", ok: true }); expect(r.audit[1]).toMatchObject({ decision: "approved", risk: "medium", type: "click" });
   });
 });
+
+describe("guard (gói I): ui_elements và batch", () => {
+  const A = (a: Record<string, unknown>) => a;
+  const batch = (r: Rig, actions: Array<Record<string, unknown>>) => createGuard(r.deps).handle("batch", { actions });
+
+  it("ui_elements: chỉ đọc = rủi ro thấp, không hỏi ở cả hai mức; có nhật ký", async () => {
+    for (const lv of ["ask-medium", "ask-high"] as const) {
+      const r = rig(lv); expect(await call(r, "ui_elements", { query: "Lưu" })).toMatchObject({ ok: true }); expect(r.approvals).toHaveLength(0); expect(r.executed).toEqual(["ui_elements"]);
+      expect(r.audit.at(-1)).toMatchObject({ type: "ui_elements", risk: "low", decision: "auto", ok: true });
+    }
+    expect(await call(rig(), "ui_elements", { max: 999 })).toMatchObject({ ok: false, code: "invalid" });
+    expect(await call(rig(), "ui_elements", { query: "a", evil: 1 })).toMatchObject({ ok: false, code: "invalid" });
+  });
+  it("batch: kiểm tra đầu vào TRƯỚC khi chạy bất cứ gì (rỗng, >8, screenshot/zoom bên trong, bước hỏng, tool lồng nhau)", async () => {
+    const r = rig("ask-high");
+    for (const acts of [[], Array.from({ length: 9 }, () => A({ action: "wait", duration: 0.1 })), [A({ action: "left_click", coordinate: [1, 1] }), A({ action: "screenshot" })], [A({ action: "zoom", region: [0, 0, 5, 5] })], [A({ action: "left_click", coordinate: [1, 1] }), A({ action: "left_click" , coordinate: [1, 1], evil: 1 })], [A({ action: "batch", actions: [] })], ["x"]]) {
+      expect(await batch(r, acts as never)).toMatchObject({ ok: false, code: "invalid" });
+    }
+    expect(r.executed).toEqual([]); expect(r.approvals).toEqual([]);
+    expect(await createGuard(r.deps).handle("batch", {})).toMatchObject({ ok: false, code: "invalid" });
+    expect(await createGuard(r.deps).handle("batch", { actions: [A({ action: "wait", duration: 0.1 })], extra: 1 })).toMatchObject({ ok: false, code: "invalid" });
+  });
+  it("batch ở ask-high: chạy tuần tự từng bước qua người gác; chỉ bước CUỐI nhận image:true; một ảnh cuối; nhật ký từng bước", async () => {
+    const r = rig("ask-high"); const opts: unknown[] = [];
+    (r.ex.execute as ReturnType<typeof vi.fn>).mockImplementation(async (a: { type: string }, o?: { image?: boolean }) => { opts.push(o?.image); r.executed.push(a.type); return o?.image === false ? { text: `did ${a.type}` } : { text: `did ${a.type} The screenshot below shows the result (10x10).`, image: { data: "AAAA", mimeType: "image/png" as const, width: 10, height: 10 } }; });
+    const res = await batch(r, [A({ action: "left_click", coordinate: [5, 5] }), A({ action: "type", text: "hi" }), A({ action: "key", text: "Return" })]);
+    expect(res).toMatchObject({ ok: true, image: { data: "AAAA" } }); if (res.ok) { expect(res.text).toMatch(/^Batch of 3 actions done\.\n1\. did click\n2\. did type_text\n3\. did key/); expect(res.text).not.toMatch(/screenshot below/); }
+    expect(r.executed).toEqual(["click", "type_text", "key"]); expect(opts).toEqual([false, false, undefined]);
+    expect(r.audit.map((a) => [a.type, a.decision, a.ok])).toEqual([["click", "auto", true], ["type_text", "auto", true], ["key", "auto", true]]);
+    expect(r.sess.actionCount).toBe(3); // mỗi bước đếm như một hành động (trần phiên/tần suất không bị lách)
+  });
+  it("batch ở ask-medium: duyệt MỘT lần cho cả lô, thẻ liệt kê đủ bước; từ chối → không chạy bước nào; hết giờ = từ chối", async () => {
+    const r = rig("ask-medium"); const acts = [A({ action: "left_click", coordinate: [5, 5] }), A({ action: "type", text: "xin chào" }), A({ action: "key", text: "ctrl+s" })];
+    const ok = await batch(r, acts); expect(ok).toMatchObject({ ok: true }); expect(r.approvals).toHaveLength(1);
+    expect(r.approvals[0]).toMatchObject({ kind: "action", risk: "medium" }); expect(r.approvals[0]!.title).toMatch(/3 actions in a row: 1\) .*click.* 2\) Type .*xin chào.* 3\) Press ctrl\+s/);
+    expect(r.executed).toEqual(["click", "type_text", "key"]); expect(r.audit.map((a) => a.decision)).toEqual(["approved", "approved", "approved"]);
+    const r2 = rig("ask-medium"); r2.set.verdict = "deny"; expect(await batch(r2, acts)).toMatchObject({ ok: false, code: "denied" }); expect(r2.executed).toEqual([]);
+    const r3 = rig("ask-medium"); r3.set.verdict = "timeout"; expect(await batch(r3, acts)).toMatchObject({ ok: false, code: "approval-timeout" }); expect(r3.executed).toEqual([]); expect(r3.audit.at(-1)).toMatchObject({ type: "batch", decision: "approval-timeout" });
+  });
+  it("batch: bước CAO vẫn hỏi riêng dù đã duyệt lô; có bước cao thì KHÔNG có duyệt cả lô (bước vừa hỏi riêng); từ chối bước cao dừng lô, nói rõ đã làm tới đâu", async () => {
+    const r = rig("ask-medium"); r.set.verdict = "deny";
+    const res = await batch(r, [A({ action: "left_click", coordinate: [5, 5] }), A({ action: "key", text: "alt+F4" })]);
+    expect(res).toMatchObject({ ok: false, code: "denied" }); expect(r.executed).toEqual([]); // bước 1 (vừa) hỏi riêng và bị từ chối → chưa chạy gì
+    expect(r.approvals[0]!.risk).toBe("medium"); expect(r.approvals).toHaveLength(1);
+    const r2 = rig("ask-high"); const verdicts: Verdict[] = ["allow"]; r2.deps.approve = async (p) => { r2.approvals.push(p); return verdicts.shift() ?? "deny"; };
+    const res2 = await batch(r2, [A({ action: "left_click", coordinate: [5, 5] }), A({ action: "key", text: "alt+F4" }), A({ action: "left_click", coordinate: [9, 9] })]);
+    expect(r2.approvals).toHaveLength(1); expect(r2.approvals[0]).toMatchObject({ risk: "high" }); expect(r2.approvals[0]!.reasons).toContain("high:data-loss"); // ask-high: bước vừa tự chạy, bước cao hỏi
+    expect(res2).toMatchObject({ ok: true }); // đã allow bước cao
+    const r3 = rig("ask-high"); r3.set.verdict = "deny";
+    const res3 = await batch(r3, [A({ action: "left_click", coordinate: [5, 5] }), A({ action: "key", text: "alt+F4" }), A({ action: "left_click", coordinate: [9, 9] })]);
+    expect(res3).toMatchObject({ ok: false, code: "denied" }); if (!res3.ok) expect(res3.message).toMatch(/Batch stopped at step 2 of 3 .*Steps 1-1 were done.*take a screenshot/s);
+    expect(r3.executed).toEqual(["click"]); // bước 3 KHÔNG chạy sau khi bước 2 bị từ chối
+  });
+  it("batch: bước bị CHẶN → cả lô bị từ chối trước khi chạy bất cứ gì, kể cả khi đứng sau bước vô hại", async () => {
+    const r = rig("ask-high");
+    const res = await batch(r, [A({ action: "left_click", coordinate: [5, 5] }), A({ action: "key", text: "ctrl+alt+Delete" })]);
+    expect(res).toMatchObject({ ok: false, code: "blocked" }); if (!res.ok) expect(res.message).toMatch(/Step 2 of the batch is blocked.*nothing was done/);
+    expect(r.executed).toEqual([]); expect(r.audit.at(-1)).toMatchObject({ decision: "blocked", risk: "blocked" });
+  });
+  it("batch: ô focus ĐỔI giữa chừng sang ô mật khẩu → bước gõ chữ được đánh giá lại và HỎI riêng dù lô đã được duyệt; chữ bị ẩn", async () => {
+    const r = rig("ask-medium"); r.set.verdict = "allow";
+    let n = 0; (r.ex.focusInfo as ReturnType<typeof vi.fn>).mockImplementation(async () => (++n >= 3 ? { isPassword: true, name: "Mật khẩu" } : null)); // 1: kiểm lô, 2: bước nhấp, 3: bước gõ
+    const res = await batch(r, [A({ action: "left_click", coordinate: [5, 5] }), A({ action: "type", text: "matkhau123" })]);
+    expect(res).toMatchObject({ ok: true }); expect(r.approvals).toHaveLength(2); expect(r.approvals[1]).toMatchObject({ risk: "high", preview: null }); expect(r.approvals[1]!.reasons).toContain("high:password");
+    expect(JSON.stringify(r.audit)).not.toContain("matkhau123");
+  });
+  it("batch: lỗi thực thi / tạm dừng giữa chừng dừng lô; không thử lại; phiên dừng giữa lô chặn các bước sau", async () => {
+    const r = rig("ask-high"); let k = 0; (r.ex.execute as ReturnType<typeof vi.fn>).mockImplementation(async (a: { type: string }) => { if (++k === 2) throw new ExecError("not-found", "no such window"); r.executed.push(a.type); return { text: "ok" }; });
+    const res = await batch(r, [A({ action: "left_click", coordinate: [1, 1] }), A({ action: "left_click", coordinate: [2, 2] }), A({ action: "left_click", coordinate: [3, 3] })]);
+    expect(res).toMatchObject({ ok: false, code: "not-found" }); if (!res.ok) expect(res.message).toMatch(/step 2 of 3.*no such window/s); expect(r.executed).toEqual(["click"]);
+    const r2 = rig("ask-high"); let j = 0; (r2.ex.execute as ReturnType<typeof vi.fn>).mockImplementation(async (a: { type: string }) => { r2.executed.push(a.type); if (++j === 1) r2.sess.stop("user"); return { text: "ok" }; });
+    expect(await batch(r2, [A({ action: "left_click", coordinate: [1, 1] }), A({ action: "left_click", coordinate: [2, 2] })])).toMatchObject({ ok: false, code: "stopped" }); expect(r2.executed).toEqual(["click"]);
+    const r3 = rig("ask-high"); r3.set.user = true; expect(await batch(r3, [A({ action: "left_click", coordinate: [1, 1] })])).toMatchObject({ ok: false, code: "paused" }); expect(r3.executed).toEqual([]);
+  });
+  it("batch: tần suất tính TỪNG bước (không lách giới hạn bằng cách gộp)", async () => {
+    const r = rig("ask-high", 2);
+    const res = await batch(r, [A({ action: "left_click", coordinate: [1, 1] }), A({ action: "left_click", coordinate: [2, 2] }), A({ action: "left_click", coordinate: [3, 3] })]);
+    expect(res).toMatchObject({ ok: false, code: "rate-limited" }); expect(r.executed).toEqual(["click", "click"]);
+  });
+});

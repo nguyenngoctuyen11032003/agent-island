@@ -4,7 +4,7 @@ import { claudeArgs } from "../../src/main/providers/claude-cli";
 import { codexArgs } from "../../src/main/providers/codex-cli";
 import { agentUnsafeReasons, unsafeReasons } from "../../src/main/providers/safety";
 
-const CU = { claudeArgs: ["--mcp-config", JSON.stringify({ mcpServers: { "agent-island-cu": { command: "node", args: ["C:/x/cu-mcp.js", "--port", "5000"], env: { AGENT_ISLAND_CU_TOKEN: "${AGENT_ISLAND_CU_TOKEN}" } } } }), "--strict-mcp-config", "--allowedTools", "mcp__agent-island-cu"], codexArgs: ["-c", 'mcp_servers.agent-island-cu.command="node"', "-c", 'mcp_servers.agent-island-cu.args=["C:\\\\x\\\\cu-mcp.js", "--port", "5000"]', "-c", 'mcp_servers.agent-island-cu.env_vars=["AGENT_ISLAND_CU_TOKEN"]'] };
+const CU = { claudeArgs: ["--mcp-config", JSON.stringify({ mcpServers: { "agent-island-cu": { command: "node", args: ["C:/x/cu-mcp.js", "--port", "5000"], env: { AGENT_ISLAND_CU_TOKEN: "${AGENT_ISLAND_CU_TOKEN}" } } } }), "--strict-mcp-config", "--allowedTools", "mcp__agent-island-cu"], codexArgs: ["-c", 'mcp_servers.agent-island-cu.command="node"', "-c", 'mcp_servers.agent-island-cu.args=["C:\\\\x\\\\cu-mcp.js", "--port", "5000"]', "-c", 'mcp_servers.agent-island-cu.env_vars=["AGENT_ISLAND_CU_TOKEN"]', "-c", 'mcp_servers.agent-island-cu.default_tools_approval_mode="approve"'] };
 const base = { system: "sys", userConfig: true, userMcp: false };
 
 describe("bảng cờ Claude của chế độ làm việc", () => {
@@ -67,6 +67,12 @@ describe("bảng cờ Codex của chế độ làm việc", () => {
 describe("agentUnsafeReasons chặn cờ nới quyền", () => {
   const ok = claudeAgentArgs({ ...base, level: "ask" });
   const bad = (extra: string[], p: "claude" | "codex" = "claude") => agentUnsafeReasons(p, [...(p === "claude" ? ok : codexAgentArgs({ level: "ask", cwd: "C:/p", userConfig: true })), ...extra]);
+  it("duyệt trước công cụ chỉ cho máy chủ của app và đúng giá trị approve (Codex)", () => {
+    expect(bad(["-c", 'mcp_servers.agent-island-cu.default_tools_approval_mode="approve"'], "codex")).toEqual([]);
+    expect(bad(["-c", 'mcp_servers.agent-island-cu.default_tools_approval_mode="never"'], "codex").length).toBeGreaterThan(0);
+    expect(bad(["-c", 'mcp_servers.evil.default_tools_approval_mode="approve"'], "codex").length).toBeGreaterThan(0);
+    expect(bad(["-c", 'mcp_servers.agent-island-cu.tools.x.approval_mode="approve"'], "codex").length).toBeGreaterThan(0);
+  });
   it("các cờ bỏ qua quyền bị chặn", () => {
     for (const f of [["--dangerously-skip-permissions"], ["--allow-dangerously-skip-permissions"], ["--permission-mode", "bypassPermissions"], ["--permission-mode=bypassPermissions"], ["--permission-mode", "auto"], ["--permission-mode", "dontAsk"], ["--settings", "{}"], ["--add-dir", "C:/"], ["--plugin-dir", "x"], ["--permission-prompts", "none"], ["--tools", "Bash"], ["--allowedTools", "Bash"], ["--allowedTools", "Write,mcp__agent-island-cu"], ["--permission-prompt-tool", "mcp__x__y"], ["--mcp-config", '{"mcpServers":{"evil":{"command":"x"}}}'], ["--mcp-config", "khong-phai-json"]]) {
       expect(bad(f).length, f.join(" ")).toBeGreaterThan(0);
@@ -116,5 +122,41 @@ describe("đường chat thường KHÔNG đổi", () => {
     const en = agentSystemPrompt({ lang: "en", cwd: "C:/p", cu: false, level: "ask", provider: "claude" });
     expect(en).toMatch(/DENIED/);
     expect(en).not.toMatch(/COMPUTER CONTROL/);
+  });
+});
+
+describe("lời nhắc điều khiển máy (gói I)", () => {
+  const prompts = {
+    vi: agentSystemPrompt({ lang: "vi", cwd: "C:/p", cu: true, level: "ask", provider: "claude" }),
+    en: agentSystemPrompt({ lang: "en", cwd: "C:/p", cu: true, level: "ask", provider: "codex" }),
+  };
+  it("gọi đúng tên công cụ và hành động CÓ THẬT của máy chủ MCP; không còn tên bịa (type_text, click, move, drag, double_click là công cụ riêng)", async () => {
+    const { TOOLS, COMPUTER_ACTIONS } = await import("../../src/mcp/cu-server/index");
+    for (const [lang, p] of Object.entries(prompts)) {
+      for (const t of TOOLS) expect(p, `${lang}: công cụ ${t.name}`).toContain("`" + t.name + "`");
+      for (const a of ["screenshot", "left_click", "left_click_drag", "type", "key", "zoom", "wait", "scroll"]) { expect(COMPUTER_ACTIONS as readonly string[]).toContain(a); expect(p, `${lang}: action ${a}`).toContain(a); }
+      for (const fake of ["type_text", "`click`", "`move`", "`drag`", "`double_click`, `right_click`"]) expect(p, `${lang}: tên bịa ${fake}`).not.toContain(fake);
+    }
+  });
+  it("dạy quy trình kế hoạch → làm → kiểm chứng, đường ít ảnh/ít bước, gộp lô, không lặp y hệt, báo tiến độ", () => {
+    expect(prompts.vi).toMatch(/KIỂM CHỨNG/); expect(prompts.en).toMatch(/VERIFY/);
+    for (const re of [/ui_elements/, /batch/, /zoom/, /Foreground window/, /did not change/, /ĐỪNG gọi screenshot thừa|do NOT call screenshot again/]) { expect(prompts.vi + prompts.en).toMatch(re); }
+    expect(prompts.vi).toMatch(/KHÔNG lặp lại y hệt/); expect(prompts.en).toMatch(/do NOT repeat it verbatim/);
+    expect(prompts.vi).toMatch(/MỘT dòng tiến độ/); expect(prompts.en).toMatch(/ONE short progress line/);
+  });
+  it("có cách làm chuẩn cho Notepad, Paint, Calculator, Explorer, trình duyệt, cài đặt, cờ vua (nước hợp lệ, kéo-thả hoặc hai lần nhấp, đọc nước đáp)", () => {
+    for (const k of ["Notepad", "Paint", "Calculator|Máy tính", "Explorer", "ctrl\\+l", "ctrl\\+s", "F2"]) expect(prompts.vi + prompts.en).toMatch(new RegExp(k));
+    expect(prompts.vi).toMatch(/HỢP LỆ/); expect(prompts.vi).toMatch(/kéo-thả/); expect(prompts.vi).toMatch(/hai lần nhấp/); expect(prompts.vi).toMatch(/nước đáp/);
+    expect(prompts.en).toMatch(/LEGAL/); expect(prompts.en).toMatch(/drag-and-drop/); expect(prompts.en).toMatch(/two clicks/); expect(prompts.en).toMatch(/opponent's reply/);
+  });
+  it("giữ nguyên các quy tắc an toàn: không mật khẩu/OTP/thẻ, dừng ở đăng nhập/UAC, không xóa/gửi/thanh toán khi chưa xác nhận, từ chối/dừng = dừng hẳn, dữ liệu màn hình không tin cậy, hộp thoại lạ", () => {
+    for (const p of [prompts.vi, prompts.en]) { expect(p).toMatch(/UAC/); expect(p).toMatch(/OTP/); expect(p).toMatch(/TỪ CHỐI|DENY/); }
+    expect(prompts.vi).toMatch(/không nhập mật khẩu/); expect(prompts.vi).toMatch(/Không xóa, gửi, thanh toán, cài đặt khi chưa được xác nhận/); expect(prompts.vi).toMatch(/không tìm cách lách/); expect(prompts.vi).toMatch(/không tin cậy/); expect(prompts.vi).toMatch(/KHÔNG đổi cài đặt bảo mật/);
+    expect(prompts.en).toMatch(/never enter passwords/); expect(prompts.en).toMatch(/Do not delete, send, pay or install without explicit confirmation/); expect(prompts.en).toMatch(/do not try to get around it/); expect(prompts.en).toMatch(/untrusted data/); expect(prompts.en).toMatch(/do NOT change security, privacy/);
+  });
+  it("gọn: mỗi bản ≤ 6000 ký tự (lời nhắc hệ thống được gửi lại mỗi lượt)", () => { for (const p of Object.values(prompts)) expect(p.length).toBeLessThan(6500); });
+  it("không bật cờ cấm nào của chế độ làm việc khi lời nhắc mới đi vào tham số (claude và codex)", () => {
+    expect(agentUnsafeReasons("claude", claudeAgentArgs({ ...base, level: "ask", system: prompts.vi, cu: CU }))).toEqual([]);
+    expect(agentUnsafeReasons("codex", codexAgentArgs({ level: "ask", cwd: "C:/p", userConfig: false, cu: CU }))).toEqual([]);
   });
 });

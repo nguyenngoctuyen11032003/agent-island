@@ -166,3 +166,25 @@ describe("untrusted", () => {
     expect(q).not.toMatch(/\n/);
   });
 });
+
+describe("parseToolCall (gói I): ui_elements, batch", () => {
+  it("ui_elements: mặc định, lọc, biên, trường lạ", () => {
+    expect(ok("ui_elements")).toEqual({ type: "ui_elements", query: null, max: LIMITS.uiDefaultMax, windowId: null });
+    expect(ok("ui_elements", { query: "  Lưu ", max: 20, window_id: 7 })).toEqual({ type: "ui_elements", query: "Lưu", max: 20, windowId: 7 });
+    expect(err("ui_elements", { max: 0 })).toMatch(/max must be between 1 and 150/); expect(err("ui_elements", { max: 151 })).toMatch(/between 1 and 150/);
+    expect(err("ui_elements", { max: 1.5 })).toMatch(/integer/); expect(err("ui_elements", { window_id: 0 })).toMatch(/window_id/); expect(err("ui_elements", { query: "" })).toMatch(/must not be empty/);
+    expect(err("ui_elements", { query: "a".repeat(81) })).toMatch(/too long/); expect(err("ui_elements", { query: "a\u202eb" })).toMatch(/plain text/); expect(err("ui_elements", { evil: 1 })).toMatch(/unknown field/);
+  });
+  it("batch: gộp 1–8 hành động computer đã kiểm tra từng cái; lỗi chỉ rõ vị trí; không lồng, không screenshot/zoom", () => {
+    expect(ok("batch", { actions: [C("left_click", { coordinate: [1, 2] }), C("type", { text: "hi" }), C("key", { text: "ctrl+s" })] })).toEqual({
+      type: "batch", steps: [{ type: "click", x: 1, y: 2, button: "left", count: 1, mods: [] }, { type: "type_text", text: "hi" }, { type: "key", keys: ["ctrl", "s"], then: [] }],
+    });
+    expect(ok("batch", { actions: Array.from({ length: LIMITS.maxBatch }, () => C("wait", { duration: 0.1 })) })).toMatchObject({ type: "batch" });
+    expect(err("batch", { actions: [] })).toMatch(/non-empty/); expect(err("batch", { actions: Array.from({ length: LIMITS.maxBatch + 1 }, () => C("wait", { duration: 0.1 })) })).toMatch(/at most 8/);
+    expect(err("batch", { actions: [C("left_click", { coordinate: [1, 2] }), C("left_click", { coordinate: [1] })] })).toMatch(/^actions\[1\]: coordinate/);
+    expect(err("batch", { actions: [C("screenshot")] })).toMatch(/actions\[0\].*already returns a screenshot/); expect(err("batch", { actions: [C("zoom", { region: [0, 0, 9, 9] })] })).toMatch(/call zoom on its own/);
+    expect(err("batch", { actions: [C("batch")] })).toMatch(/action must be one of/); expect(err("batch", { actions: [[]] })).toMatch(/must be an object/); expect(err("batch", { actions: "x" })).toMatch(/non-empty array/);
+    expect(err("batch", { actions: [C("wait", { duration: 1 })], x: 1 })).toMatch(/unknown field/); expect(err("batch", {})).toMatch(/missing field "actions"/);
+    expect(CU_TOOL_NAMES).toContain("batch"); expect(CU_TOOL_NAMES).toContain("ui_elements");
+  });
+});

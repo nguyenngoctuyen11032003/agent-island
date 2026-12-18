@@ -1,7 +1,7 @@
 import { homedir } from "node:os";
 import { isAbsolute, parse, resolve } from "node:path";
 import {
-  apiRouteAllowed, cleanAgentText, describeTool, pickAgentProvider, toolLabel,
+  apiRouteAllowed, cleanAgentText, describeTool, pickAgentProvider, toolLabel, toolStepCost,
   type AgentAvailability, type AgentItem, type AgentLevel, type AgentModeSettings, type AgentProvider, type AgentRunState, type AgentRunView, type AgentStopReason, type AgentUsage, type ProviderPick, type ProviderProbe,
 } from "../../../core/agent-mode";
 import { agentSystemPrompt, claudeAgentArgs, codexAgentArgs, MAX_TASK_CHARS, type CuMcp } from "../../../core/agent-mode-args";
@@ -271,7 +271,7 @@ export class AgentService {
         return;
       }
       case "tool": {
-        r.usage.steps++;
+        r.usage.steps += toolStepCost(w.tool, w.input);
         const isShot = /(^|__)screenshot$/.test(w.tool) || (/(^|__)computer$/.test(w.tool) && w.input.action === "screenshot");
         if (isShot) { r.usage.screenshots++; r.shotCounted.add(w.id); }
         const it = this.add(r, { k: "tool", toolId: w.id, tool: toolLabel(w.tool), summary: describeTool(w.tool, w.input), status: "run" });
