@@ -19,7 +19,7 @@ declare global {
       onNews(cb: (n: { id: string; kind: "waiting" | "done"; sound: boolean }) => void): () => void;
       onToast(cb: (m: string) => void): () => void;
       onToggle(cb: () => void): () => void;
-      onCollapse(cb: () => void): () => void;
+      onCollapse(cb: (why?: string) => void): () => void;
       onPointerOut(cb: () => void): () => void;
       onOpenTab(cb: (tab: string) => void): () => void;
       onToggleTab(cb: (tab: string) => void): () => void;

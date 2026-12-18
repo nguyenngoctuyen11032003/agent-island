@@ -1,16 +1,21 @@
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { describeAction } from "../../core/actions";
 import type { ChatMessage } from "../../core/chat-types";
 import { useT, type Lang } from "../i18n";
 import { Icon } from "../icons";
 import { orbModeOf } from "../../core/orb-model";
 import { VoiceSphere } from "./VoiceSphere";
+import { fmt } from "./hooks";
 
 export interface VoiceStatus { ready: boolean; installing: boolean; progress?: { step: string; pct: number }; error?: string; info?: { items: Array<{ name: string; size: string; from: string }> } }
 export type LivePhase = "listening" | "transcribing" | "thinking" | "speaking" | "waiting";
 
 /** Màn "nói trực tiếp" (giữ nguyên hành vi cũ, chỉ tách khỏi khung chat). */
-export function LiveView({ voice, phase, level, micFailed = false, caption, canSpeak, ttsLoading, barge, last, lang, onOrb, onEnd, onDecide }: {
+export function LiveView({ idleSeconds = null, perms = null, voice, phase, level, micFailed = false, caption, canSpeak, ttsLoading, barge, last, lang, onOrb, onEnd, onDecide }: {
+  /** Còn bao nhiêu giây nữa Live tự kết thúc vì im lặng (null = chưa gần hạn). */
+  idleSeconds?: number | null;
+  /** Hộp quyền đang chờ (PermQueue): vẫn hiện ngay trên màn Live, KHÔNG ngắt âm thanh, không bao giờ tự duyệt. */
+  perms?: ReactNode;
   voice: VoiceStatus | null; phase: LivePhase; level: number; micFailed?: boolean; caption: { you: string; ai: string }; canSpeak: boolean; ttsLoading: number | null; barge: boolean;
   last: ChatMessage | undefined; lang: Lang; onOrb(): void; onEnd(): void; onDecide(m: ChatMessage, i: number, d: "confirm" | "dismiss"): void;
 }) {
@@ -19,7 +24,7 @@ export function LiveView({ voice, phase, level, micFailed = false, caption, canS
   const feedRef = useRef<HTMLDivElement>(null);
   const warn = !canSpeak;
   // Chỉ có dòng cảnh báo "chưa có giọng đọc" thì chưa tính là có lời thoại: orb vẫn lớn ở giữa thay vì dồn xuống đáy dưới một khoảng trống.
-  const talk = !!(caption.you || caption.ai || pending);
+  const talk = !!(caption.you || caption.ai || pending || perms);
   const hasFeed = talk || warn;
   // Lời thoại mới / thẻ xác nhận mới: cuộn xuống cuối khung lời thoại (orb + nút luôn ghim ở đáy).
   useLayoutEffect(() => { const el = feedRef.current; if (el) el.scrollTop = el.scrollHeight; }, [caption.you, caption.ai, pending, ttsLoading]);
@@ -35,10 +40,12 @@ export function LiveView({ voice, phase, level, micFailed = false, caption, canS
               ? <button type="button" className="btn primary small" onClick={() => void window.island.invoke("voice:ensure")}><Icon name="download" size={14} /> {t("assistant.act_retry")}</button>
               : <div className="sub">{t("assistant.preparing")}</div>}
           {voice.error && <div className="banner warn">{voice.error}</div>}
+          {perms && <div className="aix-live-perms" role="region" aria-label={t("assistant.livePerm")}><div className="sub">{t("assistant.livePerm")}</div>{perms}</div>}
         </div>
       ) : (
         <>
           <div className="aix-live-feed sens" ref={feedRef} hidden={!hasFeed}>
+            {perms && <div className="aix-live-perms" role="region" aria-label={t("assistant.livePerm")}><div className="sub">{t("assistant.livePerm")}</div>{perms}</div>}
             {caption.you && <div className="aix-lv-you">{caption.you}</div>}
             {caption.ai && <div className="aix-lv-ai">{caption.ai}</div>}
             {warn && ttsLoading !== null && <div className="ai-warn">{t("assistant.ttsLoading")} {ttsLoading}%</div>}
@@ -59,6 +66,7 @@ export function LiveView({ voice, phase, level, micFailed = false, caption, canS
           <div className="aix-live-dock">
             <button type="button" className={`aix-sphere ${phase}${micFailed ? " failed" : ""}`} style={{ ["--lv" as string]: String(1 + level * 0.5) }} onClick={onOrb} aria-label={stateText}><VoiceSphere mode={orbModeOf(phase, micFailed)} level={level} /></button>
             <div className="aix-live-state" aria-live="polite">{stateText}</div>
+            {idleSeconds !== null && <div className="aix-live-idle sub" role="status">{fmt(t("assistant.idleWarn"), { s: idleSeconds })}</div>}
           </div>
         </>
       )}

@@ -369,3 +369,8 @@
   .aix-act:disabled, .aix-mini:disabled { color: GrayText; border-color: GrayText; }
   .aix-pin { opacity: 1; }
 }
+
+/* ---------- Live: hộp quyền đang chờ + cảnh báo im lặng (h-logic): hiện ngay trên màn Live, không ngắt âm thanh ---------- */
+.aix-live-perms { flex: none; display: flex; flex-direction: column; gap: var(--ai-sp-2); padding: var(--ai-sp-2); border-radius: var(--ai-r-md); background: var(--ai-warning-soft); border: 1px solid color-mix(in srgb, var(--ai-warning) 45%, transparent); }
+.aix-live-perms > .sub { font-weight: var(--ai-fw-semibold); color: var(--ai-fg); }
+.aix-live-idle { text-align: center; color: var(--ai-fg-muted); max-width: 90%; overflow-wrap: anywhere; }
