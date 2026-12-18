@@ -13,15 +13,20 @@ export interface PeeksSettings {
   volume: boolean;
   /** Thời gian hiện mỗi peek (ms). */
   showMs: number;
-  /** Island nhường chỗ khi app khác đang toàn màn hình (game, video, thuyết trình). */
+  /**
+   * Island nhường chỗ (ẩn) khi app khác đang toàn màn hình (game, trình chiếu). TÙY CHỌN, MẶC ĐỊNH TẮT: island luôn hiện trừ khi người dùng bật.
+   * Hiện ở Cài đặt › Island thông minh.
+   */
   avoidFullscreen: boolean;
+  /** Khi bật avoidFullscreen: cả trình duyệt và trình phát video toàn màn hình (YouTube F11, VLC…) cũng làm island ẩn. Mặc định tắt. */
+  fullscreenIncludeMedia: boolean;
   /** Tên tiến trình (vd "vlc.exe", "chrome") không làm island ẩn khi toàn màn hình. */
   fullscreenExceptions: string[];
 }
 
 const peeks = defineFragment<PeeksSettings>({
   ns: "peeks",
-  defaults: { power: true, audio: true, locks: true, volume: true, showMs: 2500, avoidFullscreen: true, fullscreenExceptions: [] },
+  defaults: { power: true, audio: true, locks: true, volume: true, showMs: 2500, avoidFullscreen: false, fullscreenIncludeMedia: false, fullscreenExceptions: [] },
   validate: (raw, fb) => {
     const r = record(raw);
     return {
@@ -31,6 +36,7 @@ const peeks = defineFragment<PeeksSettings>({
       volume: bool(r.volume, fb.volume),
       showMs: int(r.showMs, 1000, 8000, fb.showMs),
       avoidFullscreen: bool(r.avoidFullscreen, fb.avoidFullscreen),
+      fullscreenIncludeMedia: bool(r.fullscreenIncludeMedia, fb.fullscreenIncludeMedia),
       fullscreenExceptions: strList(r.fullscreenExceptions, 40, 64, fb.fullscreenExceptions)
         .map((s) => s.trim().toLowerCase())
         .filter((s) => /^[\p{L}\p{N} ._()-]{1,64}$/u.test(s)),

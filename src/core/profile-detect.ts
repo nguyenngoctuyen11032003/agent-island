@@ -4,9 +4,10 @@
  * Không Electron, không I/O, không Date.now() (mốc thời gian nằm trong `signals`), không đổi đầu vào, cùng đầu vào cùng đầu ra
  * (kể cả khi đảo thứ tự các mảng đầu vào: bằng chứng luôn được sắp theo thứ tự cố định).
  */
-import type {
-  BuiltinOverlayId, BuiltinPrimaryId, Evidence, EvidenceKind, ForegroundFacts, Profile,
-  ProfilePolicy, ProfileRule, ProfileSettings, Signals,
+import {
+  DEFAULT_PROFILE_SETTINGS,
+  type BuiltinOverlayId, type BuiltinPrimaryId, type Evidence, type EvidenceKind, type ForegroundFacts, type Profile,
+  type ProfilePolicy, type ProfileRule, type ProfileSettings, type Signals,
 } from "./profile-types";
 
 // ---------------------------------------------------------------- Chuẩn hóa tên
@@ -24,11 +25,16 @@ export function normPath(s: string): string {
   return String(s ?? "").trim().toLowerCase().replace(/\\/g, "/").replace(/\/+/g, "/").replace(/\/+$/, "");
 }
 
-/** Trình duyệt (không bao giờ là game; xem phim chỉ khi toàn màn hình kèm media đang phát). */
+/** Trình duyệt (không bao giờ là game, và mặc định cũng không phải "xem phim": xem YouTube island vẫn hiện). */
 export const BROWSER_APPS: readonly string[] = [
   "chrome", "msedge", "firefox", "brave", "opera", "opera_gx", "operagx", "vivaldi", "iexplore", "chromium", "arc", "zen", "waterfox", "librewolf", "yandex", "browser",
 ];
 export function isBrowser(exe: string): boolean { return BROWSER_APPS.includes(normApp(exe)); }
+/** Trình duyệt hoặc trình phát video mặc định (vlc, mpv, PotPlayer…): xem video, không bao giờ là "game toàn màn hình". */
+export function isMediaApp(exe: string): boolean {
+  const n = normApp(exe);
+  return n !== "" && (BROWSER_APPS.includes(n) || DEFAULT_PROFILE_SETTINGS.playerApps.includes(n));
+}
 
 // ---------------------------------------------------------------- Hồ sơ dựng sẵn (bảng 8.3)
 
@@ -195,8 +201,10 @@ function movieEv(c: Ctx, rl: ProfileRule, gameExtra: Set<string>): Evidence[] {
   const playing = !!s.media?.playing;
   const videoPlaying = playing && !!s.media?.hasVideo;
   const playerApp = players.has(fgExe);
-  const browserPlaying = isBrowser(fgExe) && playing;
-  if (!(videoPlaying || playerApp || browserPlaying)) return [];
+  // Trình duyệt (YouTube, Netflix web…) KHÔNG phải "xem phim": hồ sơ Xem phim làm island mờ gần như tàng hình (edge-reveal), nên chỉ trình phát
+  // chuyên dụng (danh sách playerApps, người dùng sửa được) mới kích hoạt. Muốn tính trình duyệt là trình phát thì thêm nó vào playerApps.
+  if (isBrowser(fgExe) && !playerApp) return [];
+  if (!(videoPlaying || playerApp)) return [];
   if (playerApp) out.push(ev("player-app", fgExe));
   if (playing) out.push(ev("media-playing", s.media?.exe ? normApp(s.media.exe) : fgExe));
   out.push(ev("fullscreen-video", fgExe));

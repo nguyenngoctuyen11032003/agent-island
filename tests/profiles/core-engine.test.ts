@@ -400,37 +400,37 @@ describe("lớp phủ", () => {
 });
 
 describe("học 'Sai rồi' và loại ứng dụng", () => {
-  const inMovieViaChrome = (st: ProfileSettings) => {
+  const inMovieViaApp = (st: ProfileSettings) => {
     const sim = new Sim(st);
-    const s: Partial<Signals> = { foreground: fg("chrome", { covers: true }), media: { playing: true, hasVideo: true } };
+    const s: Partial<Signals> = { foreground: fg("somevideoapp", { covers: true }), media: { playing: true, hasVideo: true } };
     sim.at(0, s); sim.at(3 * S, s);
     return { sim, s };
   };
 
   it("thêm correction (hồ sơ hiện tại, exe tiền cảnh, bằng chứng chính, instead=normal), lần sau tăng count", () => {
     const st = deepFreeze(settings());
-    const { sim } = inMovieViaChrome(st);
+    const { sim } = inMovieViaApp(st);
     expect(sim.primary).toBe("movie");
-    const c1 = learnWrong(st, sim.last.state, "Chrome.exe", T0 + 10 * S);
-    expect(c1).toEqual([{ profile: "movie", exe: "chrome", instead: "normal", count: 1, evidence: "media-playing", at: T0 + 10 * S }]);
+    const c1 = learnWrong(st, sim.last.state, "SomeVideoApp.exe", T0 + 10 * S);
+    expect(c1).toEqual([{ profile: "movie", exe: "somevideoapp", instead: "normal", count: 1, evidence: "media-playing", at: T0 + 10 * S }]);
     expect(st.corrections).toEqual([]); // không đổi đầu vào
-    const c2 = learnWrong({ ...st, corrections: c1 }, sim.last.state, "chrome", T0 + 20 * S);
-    expect(c2).toEqual([{ profile: "movie", exe: "chrome", instead: "normal", count: 2, evidence: "media-playing", at: T0 + 20 * S }]);
+    const c2 = learnWrong({ ...st, corrections: c1 }, sim.last.state, "somevideoapp", T0 + 20 * S);
+    expect(c2).toEqual([{ profile: "movie", exe: "somevideoapp", instead: "normal", count: 2, evidence: "media-playing", at: T0 + 20 * S }]);
     expect(c1[0]?.count).toBe(1); // bản cũ nguyên vẹn
-    const c3 = learnWrong({ ...st, corrections: c2 }, sim.last.state, "msedge", T0 + 30 * S);
+    const c3 = learnWrong({ ...st, corrections: c2 }, sim.last.state, "othervideoapp", T0 + 30 * S);
     expect(c3).toHaveLength(2);
   });
 
   it("sau khi học thì lần sau không vào hồ sơ đó với cùng ứng dụng và bằng chứng", () => {
-    const { sim } = inMovieViaChrome(settings());
-    const corrections = learnWrong(sim.st, sim.last.state, "chrome", T0 + 5 * S);
-    const { sim: sim2, s } = inMovieViaChrome(settings({ corrections }));
+    const { sim } = inMovieViaApp(settings());
+    const corrections = learnWrong(sim.st, sim.last.state, "somevideoapp", T0 + 5 * S);
+    const { sim: sim2, s } = inMovieViaApp(settings({ corrections }));
     expect(sim2.primary).toBe("normal");
     sim2.at(60 * S, s);
     expect(sim2.primary).toBe("normal");
     // ứng dụng khác vẫn vào bình thường
     const sim3 = new Sim(settings({ corrections }));
-    const s3: Partial<Signals> = { foreground: fg("msedge", { covers: true }), media: { playing: true, hasVideo: true } };
+    const s3: Partial<Signals> = { foreground: fg("othervideoapp", { covers: true }), media: { playing: true, hasVideo: true } };
     sim3.at(0, s3); sim3.at(3 * S, s3);
     expect(sim3.primary).toBe("movie");
   });

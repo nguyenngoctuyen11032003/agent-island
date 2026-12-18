@@ -1,9 +1,16 @@
 import { useEffect, useId, useState } from "react";
 import { applyOverride, MAX_OVERRIDES, normalizeSmartApp, type SmartCaptureAction, type SmartOverrideMode, type SmartSettings as SmartSettingsValue } from "../../core/smart-settings";
+import { isRealKey } from "../i18n/ime";
 import { Button, Card, IconButton, SettingRow, Segmented, Toggle } from "../design";
 import { makeTl, type Tl } from "./i18n";
 
 export interface SmartStatus { state: { captureProtected: boolean; mode: string }; sources: Array<{ id: string; label: string }>; recent: string[]; keys: boolean }
+
+/** Mảnh `peeks` liên quan toàn màn hình (đọc settings.features.peeks). */
+export interface FullscreenPrefs { avoidFullscreen: boolean; fullscreenIncludeMedia: boolean; fullscreenExceptions: string[] }
+export const FULLSCREEN_DEFAULTS: FullscreenPrefs = { avoidFullscreen: false, fullscreenIncludeMedia: false, fullscreenExceptions: [] };
+/** "vlc.exe, OBS64 ,  " → ["vlc.exe", "obs64"] (main kiểm lại). */
+export const parseApps = (s: string): string[] => s.split(",").map((x) => x.trim().toLowerCase()).filter(Boolean);
 
 export interface SmartSettingsProps {
   /** true = tiếng Việt, false = tiếng Anh. */
@@ -12,6 +19,9 @@ export interface SmartSettingsProps {
   settings: SmartSettingsValue;
   /** Lưu toàn bộ mảnh cài đặt mới (setFeature("smart", next)). */
   onSettings(next: SmartSettingsValue): void;
+  /** Công tắc "ẩn khi ứng dụng khác toàn màn hình" (lưu ở features.peeks). Không truyền = không hiện nhóm này. */
+  fullscreen?: FullscreenPrefs;
+  onFullscreen?(patch: Partial<FullscreenPrefs>): void;
 }
 
 type Bridge = { invoke?: (name: string, ...a: unknown[]) => Promise<unknown>; on?: (ev: string, cb: (d: unknown) => void) => () => void };
@@ -38,9 +48,10 @@ function useStatus(enabled: boolean): SmartStatus | null {
 const MODES: SmartOverrideMode[] = ["normal", "orb", "hidden"];
 
 /** Thuần (test được bằng renderToStaticMarkup). */
-export function SmartSettingsView({ t, settings, onSettings, status }: { t: Tl; settings: SmartSettingsValue; onSettings(next: SmartSettingsValue): void; status: SmartStatus | null }) {
+export function SmartSettingsView({ t, settings, onSettings, status, fullscreen, onFullscreen }: { t: Tl; settings: SmartSettingsValue; onSettings(next: SmartSettingsValue): void; status: SmartStatus | null; fullscreen?: FullscreenPrefs; onFullscreen?(patch: Partial<FullscreenPrefs>): void }) {
   const baseId = useId();
   const [draft, setDraft] = useState("");
+  const [fsDraft, setFsDraft] = useState<string | null>(null);
   const set = (patch: Partial<SmartSettingsValue>) => onSettings({ ...settings, ...patch });
   const off = !settings.enabled;
   const draftApp = normalizeSmartApp(draft);
@@ -70,6 +81,28 @@ export function SmartSettingsView({ t, settings, onSettings, status }: { t: Tl; 
         <SettingRow label={t("game")} description={t("gameDesc")} disabled={off} control={<Toggle label={t("game")} checked={settings.orbOnGame} disabled={off} onChange={(v) => set({ orbOnGame: v })} />} />
         <SettingRow label={t("assistant")} description={t("assistantDesc")} disabled={off} control={<Toggle label={t("assistant")} checked={settings.orbOnAssistantUnpinned} disabled={off} onChange={(v) => set({ orbOnAssistantUnpinned: v })} />} />
       </Card>
+
+      {fullscreen && onFullscreen && (
+        <>
+          <h4 className="smt-h">{t("fsTitle")}</h4>
+          <p className="smt-note">{t("fsDesc")}</p>
+          <Card as="section">
+            <SettingRow label={t("fsAvoid")} description={t("fsAvoidDesc")} control={<Toggle label={t("fsAvoid")} checked={fullscreen.avoidFullscreen} onChange={(v) => onFullscreen({ avoidFullscreen: v })} />} />
+            <SettingRow label={t("fsMedia")} description={t("fsMediaDesc")} disabled={!fullscreen.avoidFullscreen} control={<Toggle label={t("fsMedia")} checked={fullscreen.fullscreenIncludeMedia} disabled={!fullscreen.avoidFullscreen} onChange={(v) => onFullscreen({ fullscreenIncludeMedia: v })} />} />
+            <div className="smt-add">
+              <label className="smt-add-label" htmlFor={`${baseId}-fsx`}>{t("fsExceptions")}</label>
+              <div className="smt-add-row">
+                <input id={`${baseId}-fsx`} className="smt-input" type="text" spellCheck={false} autoComplete="off" maxLength={600} placeholder="obs64, hades" aria-label={t("fsExceptionsAria")}
+                  disabled={!fullscreen.avoidFullscreen} value={fsDraft ?? fullscreen.fullscreenExceptions.join(", ")}
+                  onChange={(e) => setFsDraft(e.target.value)}
+                  onBlur={() => { if (fsDraft !== null) { onFullscreen({ fullscreenExceptions: parseApps(fsDraft) }); setFsDraft(null); } }}
+                  onKeyDown={(e) => { if (isRealKey(e)) (e.target as HTMLInputElement).blur(); }} />
+              </div>
+              <p className="smt-note">{t("fsExceptionsDesc")}</p>
+            </div>
+          </Card>
+        </>
+      )}
 
       <h4 className="smt-h">{t("overridesTitle")}</h4>
       <p className="smt-note">{t("overridesDesc")}</p>
@@ -105,7 +138,7 @@ export function SmartSettingsView({ t, settings, onSettings, status }: { t: Tl; 
 }
 
 /** Cài đặt › Island thông minh. Người tích hợp ráp: <SmartSettings vi settings={features.smart} onSettings={(n) => setFeature("smart", n)} /> (CSS: styles/smart.css tự nạp). */
-export function SmartSettings({ vi, settings, onSettings }: SmartSettingsProps) {
+export function SmartSettings({ vi, settings, onSettings, fullscreen, onFullscreen }: SmartSettingsProps) {
   const status = useStatus(settings.enabled);
-  return <SmartSettingsView t={makeTl(vi ? "vi" : "en")} settings={settings} onSettings={onSettings} status={status} />;
+  return <SmartSettingsView t={makeTl(vi ? "vi" : "en")} settings={settings} onSettings={onSettings} status={status} fullscreen={fullscreen} onFullscreen={onFullscreen} />;
 }

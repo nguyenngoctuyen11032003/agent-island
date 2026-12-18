@@ -139,26 +139,27 @@ Note when testing on a PC that runs several Agent Island copies (for example an 
 
 **Symptom:** the island disappears while you watch a video or play a game; or the opposite, the island covers a full-screen app.
 
-**What the check does:** looks once at which app is in front (nothing is recorded), whether it is full screen, then compares that with whether the island is stepping aside, together with the "Step aside for full-screen apps" switch, the exceptions list and Smart island mode (orb, auto-hide).
+**What the check does:** looks once at which app is in front (nothing is recorded), whether it is full screen, then compares that with whether the island is stepping aside, together with the "Hide when another app is full screen" switch (Settings › Smart island, off by default), the exceptions list and Smart island mode (orb, auto-hide).
 
 | Code | Level | What the app says | How to fix |
 | --- | --- | --- | --- |
 | `probeFail` | Look | The app in front could not be detected (PowerShell is blocked or too slow). | Check that PowerShell can run (security policy or antivirus); see the Health & diagnostics page. |
 | `yielding` | Note | The island is stepping aside because {exe} is full screen. When it leaves full screen the island comes back by itself. | — |
+| `mediaExempt` | Note | {exe} (a browser/video player) is full screen; the island stays visible because “Browsers and video players too” is off (the default). | — |
 | `excepted` | Note | {exe} is full screen but is on the exceptions list, so the island does not step aside. | — |
-| `exclusiveAvoidOff` | Look | {exe} is in exclusive full screen (a Direct3D game or a presentation) but “Step aside for full-screen apps” is off: the island may be hidden behind it or cover it. | Turn on “Step aside for full-screen apps” in Settings › Peeks. |
-| `avoidOff` | Look | {exe} is full screen but “Step aside for full-screen apps” is off. | Turn on “Step aside for full-screen apps” in Settings › Peeks. |
+| `exclusiveAvoidOff` | Look | {exe} is in exclusive full screen (a Direct3D game or a presentation) but “Hide when another app is full screen” is off: the island may be hidden behind it or cover it. | Turn on “Hide when another app is full screen” in Settings › Smart island (off by default: the island always stays visible). |
+| `avoidOff` | Note | {exe} is full screen; the island stays visible because “Hide when another app is full screen” is off (the default). | Turn on “Hide when another app is full screen” in Settings › Smart island (off by default: the island always stays visible). |
 | `exclusiveNotYielding` | Look | {exe} is in exclusive full screen but the island has not stepped aside (the game may be on a different screen from the island). | Windows does not let any window appear above an exclusive full-screen game. Switch the game to borderless windowed mode if you need to see the island or the orb. |
-| `fullscreenNotYielding` | Look | {exe} is full screen but the island has not stepped aside (it may be on a different screen, or Smart island is holding the island). | Check “Step aside for full-screen apps” and the exceptions list in Settings › Peeks. |
+| `fullscreenNotYielding` | Look | {exe} is full screen but the island has not stepped aside (it may be on a different screen, or Smart island is holding the island). | Check “Hide when another app is full screen” and the exceptions list in Settings › Smart island. |
 | `noFullscreenNow` | OK | No full-screen app is blocking the island (the app in front: {exe}). | — |
 | `selfForeground` | Note | The app in front right now is Agent Island itself (the Settings window holding the button you just pressed), so it cannot tell whether a game or another app is blocking the island. | — |
 | `orbMode` | Note | Smart island is shrinking the island to an orb (gaming, or the assistant is talking). Click the orb to open it again. | — |
 | `smartHidden` | Note | Smart island is hiding the island under a rule you set. | — |
-| `avoidDisabled` | Note | “Step aside for full-screen apps” is off: the island will not hide when you watch a video or play full screen. | — |
+| `avoidDisabled` | Note | “Hide when another app is full screen” is off: the island always stays visible, even when you watch a video or play full screen (the default). | — |
 
 **Fix by hand:**
 
-- Turn on **Step aside for full-screen apps** in Settings › Peeks, full screen & lyrics.
+- Turn on **Hide when another app is full screen** in Settings › Smart island (off by default).
 - *Exclusive* full-screen games (Direct3D) cover every other window, including the island and the orb: switch the game to borderless windowed mode if you need to see the island.
 - The island is an orb: click the orb to open it again; the rules live in Settings › Smart island.
 

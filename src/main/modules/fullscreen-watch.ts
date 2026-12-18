@@ -1,3 +1,4 @@
+import { isMediaApp } from "../../core/profile-detect";
 import { parseForeground, type ForegroundProbe, type ForegroundSample } from "../profiles/foreground";
 import { sharedForegroundProbe } from "../profiles/foreground-shared";
 
@@ -24,7 +25,15 @@ export interface FgFacts {
   /** Khung màn hình (pixel vật lý) chứa cửa sổ. */
   monitor?: Rect;
 }
-export interface FsConfig { enabled: boolean; exceptions: readonly string[] }
+export interface FsConfig {
+  enabled: boolean;
+  exceptions: readonly string[];
+  /**
+   * true = trình duyệt và trình phát video toàn màn hình (YouTube F11, VLC…) cũng làm island nhường chỗ.
+   * Mặc định false: xem video là lúc island cần còn thấy được, không bao giờ coi trình duyệt/trình phát là "game".
+   */
+  includeMedia?: boolean;
+}
 
 const exeName = (s: string) => s.trim().toLowerCase().replace(/\.exe$/, "");
 const sameRect = (a: Rect, b: Rect) => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
@@ -33,6 +42,7 @@ const sameRect = (a: Rect, b: Rect) => a.x === b.x && a.y === b.y && a.w === b.w
 export function decideFullscreen(f: FgFacts | undefined | null, cfg: FsConfig, island?: Rect): boolean {
   if (!cfg.enabled || !f) return false;
   if (f.exe && cfg.exceptions.some((e) => exeName(e) === exeName(f.exe))) return false;
+  if (!cfg.includeMedia && isMediaApp(f.exe)) return false; // video/trình duyệt toàn màn hình: island vẫn hiện
   if (island && f.monitor && !sameRect(island, f.monitor)) return false;
   if (f.exclusive) return true;
   return f.covers && !f.zoomed && !f.ignored;
