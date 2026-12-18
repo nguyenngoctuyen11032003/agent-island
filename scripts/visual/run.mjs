@@ -139,23 +139,25 @@ async function islandScenes(app, lang) {
     for (let i = 0; i < 150 && calm < 20; i++) { calm = (await c.eval("!!document.querySelector('.island.pill')")) ? calm + 1 : 0; await sleep(100); }
     await clickIsland(c);
     await waitFor(c, "!!document.querySelector('.island.expanded .dock')", 10_000, "island bung ra");
+    // Bấm viên thuốc có thể chỉ mở tạm (thu lại khi chuột rời/đổi khung nhìn): ghim hẳn bằng nút Ghim để ảnh ổn định.
+    if ((await c.eval("document.querySelector('.dock [data-dock-id=pin]')?.getAttribute('aria-pressed')")) !== "true") { await c.eval("document.querySelector('.dock [data-dock-id=pin]')?.click()"); await sleep(500); }
     // Nếu mở thẳng vào một trang con (không phải trang chủ) thì quay về trang chủ.
     if (await c.eval("!!document.querySelector('.island .vhead')")) { await c.eval("document.querySelector('.island .vhead button')?.click()"); await waitFor(c, "!document.querySelector('.island .vhead')", 5000, "về trang chủ"); }
     await sleep(600);
     await grab("expanded-home", "Bung ra, trang chủ");
-    const tabs = JSON.parse(await c.eval("JSON.stringify([...document.querySelectorAll('.dock .dock-btn')].map((b) => b.getAttribute('aria-label')))"));
-    const tabCount = Math.max(0, tabs.length - 2); // hai nút cuối: Cài đặt và Ghim
+    const tabs = JSON.parse(await c.eval("JSON.stringify([...document.querySelectorAll('.dock .dock-btn')].filter((b) => !['settings', 'pin'].includes(b.dataset.dockId)).map((b) => b.getAttribute('aria-label')))"));
+    const tabCount = tabs.length; // bỏ Cài đặt và Ghim
     for (let i = 0; i < tabCount; i++) {
       const id = `${lang}/tab-${String(i + 1).padStart(2, "0")}`;
       if (!wanted(id)) continue;
-      await c.eval(`document.querySelectorAll('.dock .dock-btn')[${i}].click()`);
+      await c.eval(`document.querySelectorAll('.dock .dock-btn:not([data-dock-id=settings]):not([data-dock-id=pin])')[${i}].click()`);
       await sleep(900);
       await grab(`tab-${String(i + 1).padStart(2, "0")}`, `Tab dock: ${tabs[i]}`);
       await c.eval("document.querySelector('.island .vhead button')?.click()"); // về trang chủ
       await sleep(400);
     }
     // Thu lại: bấm nút Ghim.
-    await c.eval("[...document.querySelectorAll('.dock .dock-btn')].pop()?.click()");
+    await c.eval("document.querySelector('.dock [data-dock-id=pin]')?.click()");
     await mouse(c, "mouseMoved", 5, 700);
     await waitFor(c, "!document.querySelector('.island.expanded')", 10_000, "island thu lại");
   } finally { c.close(); }
