@@ -53,7 +53,9 @@ import { registerShelfIpc } from "./app/ipc-shelf";
 import { startPerfReport } from "./app/perf";
 import { createPointerWatch } from "./app/pointer-watch";
 import { createAppScheduling } from "./app/schedule";
+import { mark } from "./app/startup-marks";
 
+mark("main-loaded");
 let laWire: { handleArgv(argv: readonly string[]): void } | undefined;
 // Trình gỡ NSIS gọi exe với cờ dọn hook: làm xong rồi thoát, TRƯỚC khóa một-bản (bản đang chạy không được chặn việc gỡ hook).
 const cleanupRun = runCleanupIfRequested(process.argv);
@@ -80,6 +82,7 @@ app.commandLine.appendSwitch("process-per-site");
 initModules();
 
 async function boot() {
+  mark("boot-start");
   mkdirSync(DATA_DIR, { recursive: true });
   ctx.settings = sanitize(ctx.settings, ctx.settings);
   // M11: dữ liệu vừa tự khôi phục từ bản sao lưu (hoặc bị mất) → MỘT thông báo hệ thống mỗi đợt; trang Sức khỏe nhận sự kiện `health:recovered`.
@@ -192,6 +195,7 @@ async function boot() {
   // Giữ bản hook.js đã cài luôn là bản mới nhất của app (chỉ khi đã từng cài).
   try { const t = join(DATA_DIR, "hook.js"); if (existsSync(t)) copyFileSync(hookJsSource(), t); } catch { /* bỏ qua */ }
 
+  mark("island-create");
   ctx.island = createIslandWindow();
   ctx.placement = createIslandPlacement({
     getWindow: () => (alive(ctx.island) ? ctx.island : null),
@@ -203,8 +207,8 @@ async function boot() {
   ctx.placement.refresh();
   ctx.island.setContentProtection(ctx.settings.hideFromCapture);
   ctx.island.loadURL(rendererUrl("index.html"));
-  ctx.island.once("ready-to-show", () => ctx.island?.showInactive());
-  ctx.island.webContents.on("did-finish-load", () => { pushState(); if (process.env.AGENT_ISLAND_TAB) setTimeout(() => safeSend(ctx.island, "open-tab", process.env.AGENT_ISLAND_TAB), 500); });
+  ctx.island.once("ready-to-show", () => { mark("island-shown"); ctx.island?.showInactive(); });
+  ctx.island.webContents.on("did-finish-load", () => { mark("island-loaded"); pushState(); if (process.env.AGENT_ISLAND_TAB) setTimeout(() => safeSend(ctx.island, "open-tab", process.env.AGENT_ISLAND_TAB), 500); });
   // Mất focus bàn phím thì trả lại trạng thái không-focus.
   ctx.island.on("blur", () => ctx.island?.setFocusable(false));
   ctx.island.webContents.on("before-input-event", (_e, input) => { if (input.type === "keyDown" && input.key === "Escape") safeSend(ctx.island, "collapse"); });
@@ -286,6 +290,7 @@ async function boot() {
   // Lần đầu chạy: mở hướng dẫn làm quen (chạy lại được ở Cài đặt › Nâng cao).
   if (!ctx.settings.onboarded || process.env.AGENT_ISLAND_WELCOME) openSettings("#welcome");
   else if (process.env.AGENT_ISLAND_SETTINGS) openSettings(process.env.AGENT_ISLAND_SETTINGS.startsWith("#") ? process.env.AGENT_ISLAND_SETTINGS : "");
+  mark("boot-done");
   startPerfReport(); // chỉ chạy khi có AGENT_ISLAND_PERF_OUT (npm run perf)
 }
 
