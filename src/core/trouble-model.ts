@@ -24,7 +24,7 @@ export type MainFix = (typeof MAIN_FIXES)[number];
 export const isMainFix = (v: unknown): v is MainFix => typeof v === "string" && (MAIN_FIXES as readonly string[]).includes(v);
 
 /** Trang đích của nút "Mở trang …" (hash dạng #id, id là trang Cài đặt có thật). */
-export const GOTO_PAGES = { "goto-features": "#features", "goto-notify": "#notify", "goto-inbox": "#inbox", "goto-agents": "#agents", "goto-hotkeys": "#hotkeys", "goto-peeks": "#peeks", "goto-general": "#general", "goto-advanced": "#advanced", "goto-health": "#health" } as const;
+export const GOTO_PAGES = { "goto-features": "#features", "goto-notify": "#notify", "goto-inbox": "#inbox", "goto-agents": "#agents", "goto-hotkeys": "#hotkeys", "goto-peeks": "#peeks", "goto-smart": "#smart", "goto-general": "#general", "goto-advanced": "#advanced", "goto-health": "#health" } as const;
 export type GotoFix = keyof typeof GOTO_PAGES;
 export type FixAction = MainFix | GotoFix;
 export const isGotoFix = (v: string): v is GotoFix => Object.prototype.hasOwnProperty.call(GOTO_PAGES, v);
@@ -105,7 +105,7 @@ export const CODE_LEVELS: Readonly<Record<TroubleId, Readonly<Record<string, Lev
   },
   hotkeys: { invalid: "bad", duplicate: "bad", taken: "bad", notRegistered: "warn", registeredOk: "ok", noHotkeys: "info", doubleCtrl: "info" },
   fullscreen: {
-    probeFail: "warn", yielding: "info", excepted: "info", exclusiveAvoidOff: "warn", avoidOff: "warn", exclusiveNotYielding: "warn", fullscreenNotYielding: "warn",
+    probeFail: "warn", yielding: "info", excepted: "info", exclusiveAvoidOff: "warn", avoidOff: "info", mediaExempt: "info", exclusiveNotYielding: "warn", fullscreenNotYielding: "warn",
     noFullscreenNow: "ok", selfForeground: "info", orbMode: "info", smartHidden: "info", avoidDisabled: "info",
   },
 };

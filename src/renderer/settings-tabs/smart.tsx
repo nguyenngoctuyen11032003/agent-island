@@ -1,7 +1,7 @@
 import { DEFAULT_SMART_SETTINGS, type SmartSettings as SmartSettingsValue } from "../../core/smart-settings";
 import { Icon } from "../icons";
 import type { Key } from "../i18n";
-import { SmartSettings } from "../smart/SmartSettings";
+import { FULLSCREEN_DEFAULTS, SmartSettings, type FullscreenPrefs } from "../smart/SmartSettings";
 import type { SettingsTabDef, SettingsTabProps } from "./types";
 
 /**
@@ -10,7 +10,8 @@ import type { SettingsTabDef, SettingsTabProps } from "./types";
  */
 function SmartPage({ settings, lang, setFeature }: SettingsTabProps) {
   const cur: SmartSettingsValue = { ...DEFAULT_SMART_SETTINGS, ...(settings.features.smart as Partial<SmartSettingsValue> | undefined) };
-  return <SmartSettings vi={lang === "vi"} settings={cur} onSettings={(n) => void setFeature("smart", { ...n })} />;
+  const fs: FullscreenPrefs = { ...FULLSCREEN_DEFAULTS, ...(settings.features.peeks as Partial<FullscreenPrefs> | undefined) };
+  return <SmartSettings vi={lang === "vi"} settings={cur} onSettings={(n) => void setFeature("smart", { ...n })} fullscreen={fs} onFullscreen={(p) => void setFeature("peeks", { ...p })} />;
 }
 
 export const tab: SettingsTabDef | null = {

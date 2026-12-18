@@ -163,10 +163,14 @@ describe("Xem phim", () => {
     yes("movie", { foreground: full("MPC-HC64.exe") });
     no("movie", { foreground: fg("vlc") }); // cửa sổ thường
   });
-  it("trình duyệt toàn màn hình chỉ khi media đang phát", () => {
-    yes("movie", { foreground: full("chrome"), media: { playing: true } });
-    no("movie", { foreground: full("chrome"), media: null });
-    no("movie", { foreground: full("msedge"), media: { playing: false, hasVideo: true } });
+  it("trình duyệt (YouTube…) KHÔNG phải xem phim: island vẫn đầy đủ, kể cả toàn màn hình và đang phát video", () => {
+    for (const b of ["chrome", "msedge", "firefox", "brave", "Chrome.exe"]) {
+      no("movie", { foreground: full(b), media: { playing: true } });
+      no("movie", { foreground: full(b), media: { playing: true, hasVideo: true } });
+    }
+  });
+  it("người dùng chủ động thêm trình duyệt vào playerApps thì mới tính là trình phát", () => {
+    yes("movie", { foreground: full("chrome"), media: { playing: true } }, settings({ playerApps: ["chrome"] }));
   });
   it("game thì không phải phim", () => {
     no("movie", { foreground: full("eldenring"), media: { playing: true, hasVideo: true } });
@@ -287,14 +291,14 @@ describe("bỏ qua tiền cảnh ignored, loại ứng dụng, sửa 'Sai rồi'
     expect(ev("meeting", { callApps: [{ exe: "discord", kind: "mic" }, { exe: "teams", kind: "mic" }] }, st)).toEqual([{ kind: "call-app", detail: "teams" }]);
   });
   it("correction (≥1 lần, cùng exe và cùng bằng chứng chính) thì không khớp", () => {
-    const corr = { profile: "movie" as const, exe: "chrome", instead: "normal" as const, count: 1, evidence: "media-playing" as const, at: 1 };
+    const corr = { profile: "movie" as const, exe: "somevideoapp", instead: "normal" as const, count: 1, evidence: "media-playing" as const, at: 1 };
     const st = settings({ corrections: [corr] });
-    const s = { foreground: fg("chrome", { covers: true }), media: { playing: true, hasVideo: true } };
+    const s = { foreground: fg("somevideoapp", { covers: true }), media: { playing: true, hasVideo: true } };
     expect(kinds("movie", s, st)).toEqual([]);
     yes("movie", s, settings()); // không có correction thì khớp
-    yes("movie", { ...s, foreground: fg("msedge", { covers: true }) }, st); // exe khác vẫn khớp
+    yes("movie", { ...s, foreground: fg("othervideoapp", { covers: true }) }, st); // exe khác vẫn khớp
     yes("movie", { foreground: fg("vlc", { covers: true }) }, st); // bằng chứng chính khác (player-app)
-    no("movie", { foreground: fg("msedge", { covers: true }), media: { playing: true } }, settings({ corrections: [{ ...corr, exe: "" }] })); // exe rỗng = mọi ứng dụng
+    no("movie", { foreground: fg("othervideoapp", { covers: true }), media: { playing: true } }, settings({ corrections: [{ ...corr, exe: "" }] })); // exe rỗng = mọi ứng dụng
     yes("movie", s, settings({ corrections: [{ ...corr, count: 0 }] }));
   });
 });

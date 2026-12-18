@@ -235,6 +235,8 @@ describe("phím tắt", () => {
 });
 
 describe("game / toàn màn hình", () => {
+  // Các ca dưới đây xét lúc người dùng ĐÃ bật "ẩn khi ứng dụng khác toàn màn hình" (mặc định mới là tắt).
+  beforeEach(() => { settings = mk({}, { peeks: { avoidFullscreen: true } }); });
   const game = (o: Record<string, unknown> = {}) => fg({ exe: "hades", covers: true, zoomed: false, qns: 5, ...o });
   it("không có gì chặn → noFullscreenNow", async () => {
     expect(codes(await runCheck(fc(), "fullscreen"))).toEqual(["noFullscreenNow"]);
@@ -254,12 +256,12 @@ describe("game / toàn màn hình", () => {
   it("tính năng nhường chỗ tắt + game toàn màn hình → avoidOff; Direct3D độc quyền (qns 3) → exclusive*", async () => {
     settings = mk({}, { peeks: { avoidFullscreen: false } });
     h.fgLine = game();
-    expect(lvl(await runCheck(fc(), "fullscreen"), "avoidOff")).toBe("warn");
+    expect(lvl(await runCheck(fc(), "fullscreen"), "avoidOff")).toBe("info"); // mặc định tắt: island hiện là đúng ý, không phải lỗi
     h.fgLine = game({ qns: 3 });
     expect(lvl(await runCheck(fc(), "fullscreen"), "exclusiveAvoidOff")).toBe("warn");
   });
   it("ngoại lệ và Island thông minh được phản ánh", async () => {
-    settings = mk({}, { peeks: { fullscreenExceptions: ["hades.exe"] } });
+    settings = mk({}, { peeks: { avoidFullscreen: true, fullscreenExceptions: ["hades.exe"] } });
     h.fgLine = game(); h.smart = "orb";
     expect(codes(await runCheck(fc(), "fullscreen"))).toEqual(expect.arrayContaining(["excepted", "orbMode"]));
   });

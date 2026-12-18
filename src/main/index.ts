@@ -245,7 +245,7 @@ async function boot() {
   registerHotkeys();
   ctx.placement.start(); // theo dõi display-metrics-changed/added/removed (thay cho 3 dòng screen.on cũ)
 
-  // Toàn màn hình: ẩn island, TRỪ khi Island thông minh đang thu về Orb (chơi game) — khi đó Orb phải còn hiện. Đang ở chế độ "ẩn" của smart thì không tự hiện lại.
+  // Toàn màn hình (chỉ khi người dùng BẬT "ẩn khi toàn màn hình" ở Island thông minh; mặc định tắt): ẩn island, TRỪ khi Island thông minh đang thu về Orb (chơi game) — khi đó Orb phải còn hiện. Đang ở chế độ "ẩn" của smart thì không tự hiện lại.
   let fsActive = false;
   // Trợ lý đang nói chuyện (Live) thì KHÔNG ẩn cửa sổ (ẩn ⇒ Chromium giảm tốc/ngắt, Live im): báo Island thông minh để đưa Orb ra, Orb nghe/nói tiếp.
   const applyFullscreen = () => {
@@ -260,7 +260,7 @@ async function boot() {
   onOrbReport(() => { if (fsActive) applyFullscreen(); });
   setKeepAliveWhenHidden(() => lastOrbReport().assistantLive);
   ctx.fullscreenWatch = createFullscreenWatch({
-    config: () => { const p = fragmentOf(ctx.settings, peeksSettings); return { enabled: p.avoidFullscreen, exceptions: p.fullscreenExceptions }; },
+    config: () => { const p = fragmentOf(ctx.settings, peeksSettings); return { enabled: p.avoidFullscreen, exceptions: p.fullscreenExceptions, includeMedia: p.fullscreenIncludeMedia }; },
     islandMonitor: () => {
       if (!alive(ctx.island)) return undefined;
       const r = screen.dipToScreenRect(null, screen.getDisplayMatching(ctx.island.getBounds()).bounds);
