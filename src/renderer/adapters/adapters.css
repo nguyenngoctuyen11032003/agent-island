@@ -1,77 +1,33 @@
-/* CSS "adapters" — vùng M6-adapters (Cài đặt › Agent). Mọi lớp dưới tiền tố .adp- (test chặn selector ngoài tiền tố).
-   Tệp nằm trong vùng của mình (component tự import). M7: màu/khoảng cách/bo góc/cỡ chữ đi qua token --ai-*; biến --adp-* chỉ còn là BÍ DANH của token
-   (test tests/adapters/ui.test.ts đọc token qua tests/agents/css-tokens.ts để kiểm tương phản ≥ 4,5:1). Công tắc dùng design/Toggle (.ai-toggle), không còn tự vẽ.
-   Chỉ animate màu nền ngắn/transform; tắt khi giảm chuyển động. Nút nhìn ≥ 32 px, vùng bấm 44 px bằng ::after. Trạng thái luôn có chữ, không chỉ màu. */
+/* CSS "adapters" — mục "Agent khác" của Cài đặt › Agent. Bố cục dùng Group/Row/nút của trang Cài đặt (settings.css) nên chỉ còn các lớp
+   chữ trạng thái dưới tiền tố .adp- (test chặn selector ngoài tiền tố). Màu/khoảng cách/cỡ chữ đi qua token --ai-*; biến --adp-* chỉ là BÍ DANH
+   của token (tests/adapters/ui.test.ts kiểm tương phản ≥ 4,5:1 trên nền thẻ). Không animate gì. Trạng thái luôn có chữ, không chỉ màu. */
 
 .adp {
-  --adp-bg: var(--ai-surface-1); --adp-card: var(--ai-surface-2); --adp-line: var(--ai-line);
-  --adp-fg: var(--ai-fg); --adp-mut: var(--ai-fg-muted);
-  --adp-ok: var(--ai-success); --adp-warn: var(--ai-warning); --adp-err: var(--ai-danger);
-  --adp-accent: var(--ai-accent); --adp-on-accent: var(--ai-fg-on-accent); --adp-link: var(--ai-accent);
+  --adp-bg: var(--ai-surface-1); --adp-fg: var(--ai-fg); --adp-mut: var(--ai-fg-muted);
+  --adp-ok: var(--ai-success); --adp-warn: var(--ai-warning); --adp-err: var(--ai-danger); --adp-link: var(--ai-accent);
   --adp-fs-s: calc(var(--ai-fs-caption) * var(--ai-text-scale));
-  --adp-fs-m: calc(var(--ai-fs-body) * var(--ai-text-scale));
-  --adp-fs-l: calc(var(--ai-fs-title) * var(--ai-text-scale));
-  margin-bottom: var(--ai-sp-5); color: var(--adp-fg);
 }
-.adp-head { display: flex; align-items: center; justify-content: space-between; gap: var(--ai-sp-3); margin: 0 0 var(--ai-sp-2) var(--ai-sp-1); }
-.adp-title { margin: 0; font-size: var(--adp-fs-m); font-weight: var(--ai-fw-semibold); line-height: var(--ai-lh-body); color: var(--adp-fg); }
-.adp-intro { margin: 0 0 var(--ai-sp-3) var(--ai-sp-1); font-size: var(--adp-fs-m); line-height: var(--ai-lh-body); color: var(--adp-mut); }
-.adp-state { padding: var(--ai-sp-4); border: 1px solid var(--adp-line); border-radius: var(--ai-r-md); background: var(--adp-bg); font-size: var(--adp-fs-m); line-height: var(--ai-lh-body); color: var(--adp-mut); }
-
-.adp-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--ai-sp-2); }
-.adp-item { display: flex; gap: var(--ai-sp-4); justify-content: space-between; align-items: flex-start; padding: var(--ai-sp-3) var(--ai-sp-4); background: var(--adp-bg); border: 1px solid var(--adp-line); border-radius: var(--ai-r-md); }
-.adp-main { min-width: 0; flex: 1; display: grid; gap: var(--ai-sp-1); }
-.adp-line { display: flex; align-items: center; gap: var(--ai-sp-2); flex-wrap: wrap; }
-.adp-name { font-size: var(--adp-fs-l); font-weight: var(--ai-fw-semibold); line-height: var(--ai-lh-tight); color: var(--adp-fg); }
-.adp-level { font-size: var(--adp-fs-s); font-weight: var(--ai-fw-semibold); line-height: var(--ai-lh-body); padding: 0 var(--ai-sp-2); border-radius: var(--ai-r-pill); border: 1px solid currentColor; }
+.adp-desc { display: grid; gap: var(--ai-sp-1); }
+.adp-line { display: block; font-size: var(--adp-fs-s); line-height: var(--ai-lh-body); overflow-wrap: anywhere; }
+.adp-line-muted, .adp-k { color: var(--adp-mut); }
+.adp-level { font-weight: var(--ai-fw-semibold); }
 .adp-level-hooks { color: var(--adp-ok); }
 .adp-level-process { color: var(--adp-warn); }
 .adp-level-none { color: var(--adp-mut); }
-.adp-meta, .adp-hook { font-size: var(--adp-fs-m); line-height: var(--ai-lh-body); color: var(--adp-fg); }
-.adp-muted, .adp-k, .adp-hint { color: var(--adp-mut); }
-.adp-hint { font-size: var(--adp-fs-s); line-height: var(--ai-lh-body); }
 .adp-tone-ok { color: var(--adp-ok); }
 .adp-tone-warn { color: var(--adp-warn); }
 .adp-tone-muted { color: var(--adp-mut); }
-.adp-caps { list-style: none; margin: var(--ai-sp-1) 0 0; padding: 0; display: flex; gap: var(--ai-sp-4); flex-wrap: wrap; font-size: var(--adp-fs-s); line-height: var(--ai-lh-body); color: var(--adp-mut); }
-.adp-caps b { color: var(--adp-fg); font-weight: var(--ai-fw-semibold); }
-.adp-limit { margin: var(--ai-sp-1) 0 0; font-size: var(--adp-fs-s); line-height: var(--ai-lh-body); color: var(--adp-warn); }
-.adp-err { margin: var(--ai-sp-1) 0 0; font-size: var(--adp-fs-s); line-height: var(--ai-lh-body); color: var(--adp-err); overflow-wrap: anywhere; }
-.adp-note-ok, .adp-note-warn, .adp-note-error { margin-top: var(--ai-sp-1); font-size: var(--adp-fs-s); line-height: var(--ai-lh-body); overflow-wrap: anywhere; }
+.adp-limit { color: var(--adp-warn); }
+.adp-err { color: var(--adp-err); }
 .adp-note-ok { color: var(--adp-ok); }
 .adp-note-warn { color: var(--adp-warn); }
 .adp-note-error { color: var(--adp-err); }
-.adp-doc { position: relative; justify-self: start; margin-top: var(--ai-sp-1); font-size: var(--adp-fs-s); color: var(--adp-link); text-decoration: underline; text-underline-offset: 2px; border-radius: var(--ai-r-xs); }
-.adp-doc::after { content: ""; position: absolute; inset: calc((var(--ai-sp-8) - var(--ai-hit)) / 2) 0; }
+.adp-doc { position: relative; justify-self: start; font-size: var(--adp-fs-s); color: var(--adp-link); text-decoration: underline; text-underline-offset: 2px; border-radius: var(--ai-r-xs); }
+.adp-doc::after { content: ""; position: absolute; inset: calc((var(--ai-sp-8) - var(--ai-hit)) / 2) 0; } /* vùng bấm 44 px */
+.adp a:focus-visible { outline: var(--ai-focus-width) solid var(--ai-focus); outline-offset: var(--ai-focus-offset); }
 
-.adp-actions { display: flex; flex-direction: column; align-items: flex-end; gap: var(--ai-sp-2); flex: none; }
+.adp-state { padding: var(--ai-sp-4); font-size: var(--adp-fs-s); line-height: var(--ai-lh-body); color: var(--adp-mut); }
 
-.adp-btn { position: relative; display: inline-flex; align-items: center; justify-content: center; min-height: var(--ai-sp-8); padding: var(--ai-sp-1) var(--ai-sp-4); border-radius: var(--ai-r-pill); border: 1px solid var(--adp-line); background: var(--adp-card); color: var(--adp-fg); font: inherit; font-size: var(--adp-fs-m); font-weight: var(--ai-fw-semibold); line-height: var(--ai-lh-body); cursor: pointer;
-  transition: background-color var(--ai-dur-fast) linear, transform var(--ai-dur-fast) var(--ai-ease-out); }
-.adp-btn::after { content: ""; position: absolute; inset: calc((var(--ai-sp-8) - var(--ai-hit)) / 2) 0; } /* vùng bấm 44 px */
-.adp-btn:hover:not(:disabled) { background: var(--ai-surface-hover); }
-.adp-btn:active:not(:disabled) { transform: scale(var(--ai-press-scale)); }
-.adp-btn:disabled { opacity: .6; cursor: not-allowed; }
-.adp-btn[aria-busy="true"] { cursor: progress; }
-.adp-btn-main { background: var(--adp-accent); color: var(--adp-on-accent); border-color: var(--adp-accent); }
-.adp-btn-main:hover:not(:disabled) { background: var(--ai-accent-hover); }
-.adp-btn-danger { color: var(--adp-err); }
-.adp-btn-danger.armed { background: var(--adp-err); color: var(--ai-fg-on-accent); border-color: var(--adp-err); }
-.adp-btn-danger.armed:hover:not(:disabled) { background: var(--adp-err); opacity: .88; }
-
-.adp a:focus-visible, .adp button:focus-visible { outline: var(--ai-focus-width) solid var(--ai-focus); outline-offset: var(--ai-focus-offset); }
-
-@media (max-width: 560px) {
-  .adp-item { flex-direction: column; }
-  .adp-actions { flex-direction: row; align-items: center; flex-wrap: wrap; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .adp-btn { transition: none; } .adp-btn:active:not(:disabled) { transform: none; }
-}
-html[data-motion="reduced"] .adp-btn { transition: none; }
-html[data-motion="reduced"] .adp-btn:active:not(:disabled) { transform: none; }
 @media (forced-colors: active) {
-  .adp-level, .adp-btn, .adp-item, .adp-state { border-color: CanvasText; }
-  .adp-btn-danger.armed { text-decoration: underline; } /* đang chờ xác nhận gỡ: có dấu hiệu ngoài màu */
-  .adp-btn:disabled { color: GrayText; border-color: GrayText; opacity: 1; }
+  .adp-doc { color: LinkText; }
 }

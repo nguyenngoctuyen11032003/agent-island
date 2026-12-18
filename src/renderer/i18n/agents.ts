@@ -1,9 +1,9 @@
-// Namespace i18n "agents" (M6, người tích hợp): trang Cài đặt › Agent (cảnh báo phiên, mặc định quy tắc, điện thoại). Dùng: t("agents.<khóa>").
+// Namespace i18n "agents" (M6, người tích hợp): trang Cài đặt › Theo dõi agent (Chung, Claude Code, Codex, Agent khác, Từ xa & điện thoại). Dùng: t("agents.<khóa>").
 import { defineNs } from "./define";
 
 export default defineNs({
   vi: {
-    page: "Agent", saveFail: "Không lưu được cài đặt.",
+    page: "Theo dõi agent", secGeneral: "Chung", secClaude: "Claude Code", secCodex: "Codex", secOthers: "Agent khác", secRemote: "Từ xa & điện thoại", saveFail: "Không lưu được cài đặt.",
     insightTitle: "Tóm tắt và cảnh báo phiên",
     summary: "Tóm tắt khi xong một lượt", summaryD: "Một dòng kết quả thật (thành công, lỗi, cần bạn), số file đổi, thời gian. Chỉ hiện điều hook thực sự cung cấp.",
     contextWarn: "Cảnh báo cửa sổ ngữ cảnh", contextWarnD: "Báo khi ngữ cảnh của phiên đạt mức này (đọc từ status line của Claude Code).",
@@ -16,11 +16,14 @@ export default defineNs({
     defExpiry: "Hạn mặc định",
     exp_session: "Hết phiên", exp_1h: "1 giờ", exp_1d: "1 ngày", exp_forever: "Vĩnh viễn (nhắc xem lại sau 30 ngày)",
     phoneDangerD: "Tắt mặc định. Liên kết điện thoại hiện là HTTP trên mạng nội bộ nên chỉ nên bật khi bạn tin mạng đó. Lệnh nguy hiểm luôn cần hai bước xác nhận.",
-    sessionsTitle: "Danh sách phiên",
+    sessionsTitle: "Phiên và âm báo",
+    sound: "Âm báo khi agent cần bạn", soundD: "Phát âm thanh khi agent cần bạn hoặc vừa xong việc. Cũng là công tắc âm báo chung của island (hẹn giờ, lịch…).",
+    stale: "Coi là im lặng sau", staleD: "Phiên không có sự kiện quá lâu sẽ hiện là “im lặng”.",
     hideOlder: "Ẩn phiên đã kết thúc sau", hideOlderD: "0 = không ẩn.", hours: "giờ",
+    projNames: "Tên hiển thị và ẩn dự án", projNamesD: "Đổi tên hoặc ẩn một dự án trong danh sách phiên: nằm ở trang Nâng cao.", openAdvanced: "Mở Nâng cao",
   },
   en: {
-    page: "Agents", saveFail: "Could not save the setting.",
+    page: "Agent monitoring", secGeneral: "General", secClaude: "Claude Code", secCodex: "Codex", secOthers: "Other agents", secRemote: "Remote & phone", saveFail: "Could not save the setting.",
     insightTitle: "Session summaries and warnings",
     summary: "Summary when a turn finishes", summaryD: "One real result line (success, error, needs you), files changed, duration. Only what the hook actually provides.",
     contextWarn: "Context window warning", contextWarnD: "Warn when the session context reaches this level (read from Claude Code's status line).",
@@ -33,7 +36,10 @@ export default defineNs({
     defExpiry: "Default expiry",
     exp_session: "Until the session ends", exp_1h: "1 hour", exp_1d: "1 day", exp_forever: "Forever (review reminder after 30 days)",
     phoneDangerD: "Off by default. The phone link is plain HTTP on your local network, so only enable it if you trust that network. Dangerous commands always need two confirmation steps.",
-    sessionsTitle: "Session list",
+    sessionsTitle: "Sessions and sound",
+    sound: "Sound when an agent needs you", soundD: "Play a sound when an agent needs you or finishes. This is also the island's master sound switch (timers, calendar…).",
+    stale: "Mark as silent after", staleD: "Sessions with no events for this long show as “silent”.",
     hideOlder: "Hide ended sessions after", hideOlderD: "0 = never hide.", hours: "h",
+    projNames: "Display names and hidden projects", projNamesD: "Rename or hide a project in the session list: it lives on the Advanced page.", openAdvanced: "Open Advanced",
   },
 });

@@ -96,7 +96,8 @@ describe("AdaptersSectionView (react-dom/server)", () => {
   it("liệt kê đủ agent: tên, mức hỗ trợ, tìm thấy/phiên bản, hook, hạn chế bằng lời thường, liên kết tài liệu", () => {
     const html = view({ status: all });
     const tx = text(html);
-    expect((html.match(/class="adp-item"/g) ?? []).length).toBe(AGENT_IDS.length);
+    expect((html.match(/data-agent="/g) ?? []).length).toBe(AGENT_IDS.length); // mỗi agent MỘT hàng Row của trang Cài đặt
+    expect((html.match(/class="srow/g) ?? []).length).toBeGreaterThanOrEqual(AGENT_IDS.length); // dùng Group/Row chuẩn, không thẻ riêng
     for (const a of listAdapters()) expect(tx).toContain(a.name);
     expect(tx).toContain("Đầy đủ (hook chính thức)");
     expect(tx).toContain("Chỉ theo dõi tiến trình");
@@ -122,21 +123,23 @@ describe("AdaptersSectionView (react-dom/server)", () => {
     expect(html.match(/<button[^>]*aria-busy="true"[^>]*disabled=""|<button[^>]*disabled=""[^>]*aria-busy="true"/g)!.length).toBeGreaterThanOrEqual(2);
     expect(text(view({ status: [st({ id: "gemini", hooksInstalled: true })], confirming: "gemini" }))).toContain("Bấm lần nữa để gỡ");
   });
-  it("công tắc theo dõi chỉ hiện khi có onToggle + giá trị; role=switch + aria-checked", () => {
-    const s = [st({ id: "gemini", name: "Gemini CLI" })];
-    expect(view({ status: s, enabled: { gemini: true } })).not.toContain("role=\"switch\"");
-    const html = view({ status: s, enabled: { gemini: false }, onToggle() {} });
-    expect(html).toContain('role="switch"'); expect(html).toContain('aria-checked="false"'); expect(html).toContain('aria-label="Theo dõi Gemini CLI"');
+  it("công tắc theo dõi CHỈ có ở agent theo dõi tiến trình (cách duy nhất bật dò tiến trình); agent dùng hook không có công tắc", () => {
+    const hookAgent = [st({ id: "gemini", name: "Gemini CLI" })];
+    const procAgent = [st({ id: "aider", name: "Aider", caps: { level: "process", permissions: false, usage: false, install: false } })];
+    expect(view({ status: procAgent, enabled: { aider: true } })).not.toContain("role=\"switch\""); // thiếu onToggle
+    expect(view({ status: hookAgent, enabled: { gemini: false }, onToggle() {} })).not.toContain("role=\"switch\"");
+    const html = view({ status: procAgent, enabled: { aider: false }, onToggle() {} });
+    expect(html).toContain('role="switch"'); expect(html).toContain('aria-checked="false"'); expect(html).toContain('aria-label="Theo dõi Aider"');
   });
   it("trạng thái tải/lỗi/rỗng rõ ràng; lỗi từ agent dùng role=alert; kết quả dùng role=status/alert", () => {
     expect(view({ status: null })).toContain('role="status"');
     const err = view({ status: null, loadError: true });
     expect(err).toContain('role="alert"'); expect(text(err)).toContain("Không đọc được trạng thái các agent"); expect(text(err)).toContain("Thử lại");
     const withErr = view({ status: [st({ id: "gemini", error: "settings.json hỏng" })], notes: { gemini: { kind: "ok", lines: ["Đã cài"] } } });
-    expect(withErr).toContain('class="adp-err" role="alert"'); expect(withErr).toContain('class="adp-note-ok" role="status"');
+    expect(withErr).toContain('class="adp-line adp-err" role="alert"'); expect(withErr).toContain('class="adp-line adp-note-ok" role="status"');
   });
   it("tiếng Anh; tên agent chứa HTML bị thoát ký tự", () => {
-    expect(text(view({ status: [st({ id: "gemini" })] }, "en"))).toContain("Tracked agents");
+    expect(text(view({ status: [st({ id: "gemini" })] }, "en"))).toContain("Other agents");
     expect(view({ status: [st({ id: "gemini", name: '<img src=x onerror="alert(1)">' })] })).not.toContain("<img src=x");
   });
   it("AdaptersSection (nối IPC) dựng được khi thiếu cầu preload (không vỡ)", () => {
@@ -152,39 +155,35 @@ describe("adapters.css", () => {
     for (const l of ["hooks", "process", "none"]) used.add(`adp-level-${l}`);
     for (const k of ["ok", "warn", "muted"]) used.add(`adp-tone-${k}`);
     for (const k of ["ok", "warn", "error"]) used.add(`adp-note-${k}`);
-    expect(used.size).toBeGreaterThan(20);
-    const missing = [...used].filter((c) => !/(-|^adp-(tone|note))$/.test(c) && !new RegExp(`\\.${c}(?![\\w-])`).test(css));
+    used.add("adp-line-muted");
+    expect(used.size).toBeGreaterThan(12);
+    const missing = [...used].filter((c) => !/(-|^adp-(tone|note|line))$/.test(c) && !new RegExp(`\\.${c}(?![\\w-])`).test(css));
     expect(missing).toEqual([]);
     const tops = [...stripCss(css).matchAll(/(?:^|[,}])\s*([.#]?[a-zA-Z][\w-]*)/gm)].map((m) => m[1]!).filter((x) => x.startsWith("."));
-    expect(tops.length).toBeGreaterThan(30);
+    expect(tops.length).toBeGreaterThan(12);
     expect(tops.filter((c) => !c.startsWith(".adp"))).toEqual([]);
   });
   for (const scheme of ["dark", "light"] as const) {
-    it(`tương phản ≥ 4,5:1 cho mọi cặp chữ/nền dùng trong màn hình — --adp-* là bí danh token --ai-* (${scheme})`, () => {
+    it(`tương phản ≥ 4,5:1 cho chữ trạng thái trên nền thẻ của trang Cài đặt — --adp-* là bí danh token --ai-* (${scheme})`, () => {
       const vars = cssVars(css);
       const v = (n: string) => `var(--adp-${n})`;
       const pairs: Array<[string, string, string]> = [
-        ["fg/bg", v("fg"), v("bg")], ["mut/bg", v("mut"), v("bg")], ["ok/bg", v("ok"), v("bg")], ["warn/bg", v("warn"), v("bg")], ["err/bg", v("err"), v("bg")],
-        ["link/bg", v("link"), v("bg")], ["fg/card (nút)", v("fg"), v("card")], ["err/card (nút gỡ)", v("err"), v("card")], ["on-accent/accent (nút Cài)", v("on-accent"), v("accent")],
-        ["nút Cài khi rê chuột", v("on-accent"), "var(--ai-accent-hover)"], ["fg/nút rê chuột", v("fg"), "var(--ai-surface-hover)"],
-        ["nút gỡ khi xác nhận", "var(--ai-fg-on-accent)", v("err")],
-        ["mut/card", v("mut"), v("card")], ["ok/card", v("ok"), v("card")],
+        ["fg/bg", v("fg"), v("bg")], ["mut/bg", v("mut"), v("bg")], ["ok/bg", v("ok"), v("bg")], ["warn/bg", v("warn"), v("bg")], ["err/bg", v("err"), v("bg")], ["link/bg", v("link"), v("bg")],
       ];
       for (const [name, fg, bg] of pairs) expect(ratio(fg, bg, scheme, vars), name).toBeGreaterThanOrEqual(4.5);
     });
   }
-  it("không còn màu viết cứng (#hex / rgb()) trong CSS của vùng; công tắc dùng design/Toggle", () => {
+  it("không còn màu viết cứng (#hex / rgb()) trong CSS của vùng; công tắc/nút dùng Toggle và nút chuẩn của trang Cài đặt", () => {
     expect(stripCss(css)).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(/);
     expect(css).not.toContain(".adp-sw");
+    expect(css).not.toContain(".adp-btn"); // nút do settings.css (.sc button) lo
     expect(resolveHex("var(--ai-bg)")).toBeTruthy();
     expect(tsx).toContain("Toggle");
+    expect(tsx).toContain("Group");
   });
-  it("tuân thủ: focus-visible thấy được, giảm chuyển động, nút ≥ 32px, không hoạt ảnh lặp / transition: all / chữ gradient / kính mờ", () => {
+  it("tuân thủ: focus-visible cho liên kết, không hoạt ảnh/transition, không chữ gradient / kính mờ, màu qua token", () => {
     expect(css).toMatch(/:focus-visible[^{]*\{[^}]*outline:\s*(?:2px|var\(--ai-focus-width\)) solid/);
-    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)/);
-    expect(css).toMatch(/\.adp-btn \{[^}]*min-height: var\(--ai-sp-8\)/);
-    expect(css).toMatch(/\.adp-btn::after/); // vùng bấm 44 px
-    expect(css).toMatch(/html\[data-motion="reduced"\]/);
-    expect(css).not.toMatch(/animation:[^;]*infinite|@keyframes|transition:\s*all|background-clip:\s*text|backdrop-filter/);
+    expect(css).not.toMatch(/animation:|@keyframes|transition:|background-clip:\s*text|backdrop-filter/);
+    expect(css).toMatch(/forced-colors/);
   });
 });

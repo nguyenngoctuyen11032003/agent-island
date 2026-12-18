@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AdapterStatusEx } from "../../adapters/adapter-ui-types";
 import type { AgentId } from "../../core/agent-types";
-import { ErrorState, Skeleton, Toggle } from "../design";
+import { ErrorState, Skeleton } from "../design";
 import type { Lang } from "../i18n";
+import { Group, Row, RowTitleReset, Toggle } from "../settings-ui";
 import { adaptersApi } from "./client";
 import { makeTa, type Ta } from "./i18n";
 import { canUninstall, foundText, hookView, levelKey, limitationText, primaryAction, resultView, sanitizeStatuses, type ResultView } from "./model";
@@ -29,8 +30,6 @@ export interface AdaptersViewProps {
   onRefresh(): void;
 }
 
-const yn = (t: Ta, v: boolean) => (v ? t("capYes") : t("capNo"));
-
 function AgentRow({ s, p, t }: { s: AdapterStatusEx; p: AdaptersViewProps; t: Ta }) {
   const busy = p.busy?.[s.id];
   const hook = hookView(s, t);
@@ -39,65 +38,59 @@ function AgentRow({ s, p, t }: { s: AdapterStatusEx; p: AdaptersViewProps; t: Ta
   const note = p.notes?.[s.id];
   const armed = p.confirming === s.id;
   const on = p.enabled?.[s.id];
-  const hid = `adp-${s.id}`;
+  // Công tắc CHỈ có ở agent chỉ theo dõi tiến trình (aider, opencode): đó là cách duy nhất bật việc dò tiến trình. Agent dùng hook không có công tắc.
+  const toggle = !!p.onToggle && on !== undefined && s.caps.level === "process";
   return (
-    <li className="adp-item" data-agent={s.id} aria-labelledby={`${hid}-n`}>
-      <div className="adp-main">
-        <div className="adp-line">
-          <span className="adp-name" id={`${hid}-n`}>{s.name}</span>
-          <span className={`adp-level adp-level-${s.caps.level}`}>{t(levelKey(s.caps.level))}</span>
-        </div>
-        <div className={`adp-meta ${s.found === false ? "adp-muted" : ""}`}>{foundText(s, t)}</div>
-        {s.found === false && s.caps.install && <div className="adp-hint">{t("findHint")}</div>}
-        {hook && <div className="adp-hook"><span className="adp-k">{t("hookLabel")}:</span> <span className={`adp-tone adp-tone-${hook.tone}`}>{hook.text}</span></div>}
-        {!hook && <div className="adp-hook"><span className="adp-k">{t("hookLabel")}:</span> <span className="adp-tone adp-tone-muted">{t("hookNone")}</span></div>}
-        <ul className="adp-caps" aria-label={s.name}>
-          <li>{t("capPerm")}: <b>{yn(t, s.caps.permissions)}</b></li>
-          <li>{t("capUsage")}: <b>{yn(t, s.caps.usage)}</b></li>
-          <li>{t("capInstall")}: <b>{yn(t, s.caps.install)}</b></li>
-        </ul>
-        {limit && <p className="adp-limit">{limit}</p>}
-        {s.error && <p className="adp-err" role="alert">{s.error}</p>}
-        {note && <div className={`adp-note-${note.kind}`} role={note.kind === "error" ? "alert" : "status"}>{note.lines.map((l, i) => <div key={i}>{l}</div>)}</div>}
-        {s.docsUrl && <a className="adp-doc" href={s.docsUrl} target="_blank" rel="noopener noreferrer" aria-label={t("docsAria", { name: s.name })}>{t("docs")}</a>}
-      </div>
-      <div className="adp-actions">
-        {p.onToggle && on !== undefined && (
-          <Toggle checked={on} label={t("toggleAria", { name: s.name })} onChange={(v) => p.onToggle!(s.id, v)} />
-        )}
+    <Row
+      title={s.name}
+      desc={
+        <span className="adp-desc" data-agent={s.id}>
+          <span className={`adp-line adp-line-${s.found === false ? "muted" : "plain"}`}>{foundText(s, t)} · <span className={`adp-level adp-level-${s.caps.level}`}>{t(levelKey(s.caps.level))}</span></span>
+          {hook && <span className="adp-line"><span className="adp-k">{t("hookLabel")}:</span> <span className={`adp-tone adp-tone-${hook.tone}`}>{hook.text}</span></span>}
+          {s.found === false && s.caps.install && <span className="adp-line adp-k">{t("findHint")}</span>}
+          {limit && <span className="adp-line adp-limit">{limit}</span>}
+          {s.error && <span className="adp-line adp-err" role="alert">{s.error}</span>}
+          {note && <span className={`adp-line adp-note-${note.kind}`} role={note.kind === "error" ? "alert" : "status"}>{note.lines.join(" ")}</span>}
+          {s.docsUrl && <a className="adp-doc" href={s.docsUrl} target="_blank" rel="noopener noreferrer" aria-label={t("docsAria", { name: s.name })}>{t("docs")}</a>}
+        </span>
+      }
+    >
+      <div className="inline">
+        {toggle && <RowTitleReset><Toggle on={on!} label={t("toggleAria", { name: s.name })} onChange={(v) => p.onToggle!(s.id, v)} /></RowTitleReset>}
         {action && (
-          <button type="button" className="adp-btn adp-btn-main" disabled={!!busy} aria-busy={busy === "install" || undefined}
+          <button type="button" className="pri" disabled={!!busy} aria-busy={busy === "install" || undefined}
             aria-label={t(action === "install" ? "installAria" : "reinstallAria", { name: s.name })} onClick={() => p.onInstall(s.id)}>
             {busy === "install" ? t("busyInstall") : t(action === "install" ? "install" : "reinstall")}
           </button>
         )}
         {canUninstall(s) && (
-          <button type="button" className={`adp-btn adp-btn-danger ${armed ? "armed" : ""}`} disabled={!!busy} aria-busy={busy === "uninstall" || undefined}
+          <button type="button" className={`danger ${armed ? "armed" : ""}`} disabled={!!busy} aria-busy={busy === "uninstall" || undefined}
             aria-label={t("uninstallAria", { name: s.name })} onClick={() => p.onUninstall(s.id)}>
             {busy === "uninstall" ? t("busyUninstall") : armed ? t("uninstallConfirm") : t("uninstall")}
           </button>
         )}
       </div>
-    </li>
+    </Row>
   );
 }
 
-/** Phần Cài đặt › Agent (thuần: nhận trạng thái qua props, dễ test bằng react-dom/server). */
+/** Mục "Agent khác" của Cài đặt › Agent (thuần: nhận trạng thái qua props, dễ test bằng react-dom/server). Cùng bố cục Group/Row với các mục khác. */
 export function AdaptersSectionView(p: AdaptersViewProps) {
   const t = makeTa(p.lang);
   return (
-    <section className="adp" aria-labelledby="adp-title">
-      <div className="adp-head">
-        <h3 id="adp-title" className="adp-title">{t("title")}</h3>
-        <button type="button" className="adp-btn" onClick={p.onRefresh} disabled={!!p.refreshing} aria-busy={p.refreshing || undefined} aria-label={t("refreshAria")}>
-          {p.refreshing ? t("refreshing") : t("refresh")}
-        </button>
-      </div>
-      <p className="adp-intro">{t("intro")}</p>
-      {p.status === null && !p.loadError && <div className="adp-state"><Skeleton rows={3} label={t("loading")} /></div>}
-      {p.loadError && p.status === null && <div className="adp-state"><ErrorState title={t("loadError")} fix={t("loadErrorFix")} retryLabel={t("retry")} onRetry={p.onRefresh} /></div>}
-      {p.status !== null && <ul className="adp-list">{p.status.map((s) => <AgentRow key={s.id} s={s} p={p} t={t} />)}</ul>}
-    </section>
+    <div className="adp" role="group" aria-label={t("title")}>
+      <Group title={t("title")}>
+        <Row note title={t("intro")} />
+        {p.status === null && !p.loadError && <div className="adp-state"><Skeleton rows={3} label={t("loading")} /></div>}
+        {p.loadError && p.status === null && <div className="adp-state"><ErrorState title={t("loadError")} fix={t("loadErrorFix")} retryLabel={t("retry")} onRetry={p.onRefresh} /></div>}
+        {p.status !== null && p.status.map((s) => <AgentRow key={s.id} s={s} p={p} t={t} />)}
+        <Row title={t("refreshRow")} desc={t("refreshRowD")}>
+          <button type="button" onClick={p.onRefresh} disabled={!!p.refreshing} aria-busy={p.refreshing || undefined} aria-label={t("refreshAria")}>
+            {p.refreshing ? t("refreshing") : t("refresh")}
+          </button>
+        </Row>
+      </Group>
+    </div>
   );
 }
 
@@ -105,9 +98,9 @@ const noop = () => undefined;
 
 /**
  * Bản nối IPC: gọi window.island.adapters (status/install/uninstall/refresh). Gỡ cần bấm hai lần (4 giây).
- * `enabled`/`onToggle` do trang Cài đặt truyền từ settings.features.agents.adapters.
+ * `hide`: agent đã có mục riêng (Claude Code, Codex) nên không lặp lại ở đây. `enabled`/`onToggle` (settings.features.agents.adapters) chỉ hiện ở agent theo dõi tiến trình.
  */
-export function AdaptersSection({ lang, enabled, onToggle }: { lang: Lang; enabled?: AdaptersViewProps["enabled"]; onToggle?: AdaptersViewProps["onToggle"] }) {
+export function AdaptersSection({ lang, enabled, onToggle, hide = [] }: { lang: Lang; enabled?: AdaptersViewProps["enabled"]; onToggle?: AdaptersViewProps["onToggle"]; hide?: readonly AgentId[] }) {
   const [status, setStatus] = useState<AdapterStatusEx[] | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -142,7 +135,7 @@ export function AdaptersSection({ lang, enabled, onToggle }: { lang: Lang; enabl
 
   return (
     <AdaptersSectionView
-      lang={lang} status={status} loadError={loadError} refreshing={refreshing} busy={busy} notes={notes} confirming={confirming} enabled={enabled}
+      lang={lang} status={status && hide.length ? status.filter((x) => !hide.includes(x.id)) : status} loadError={loadError} refreshing={refreshing} busy={busy} notes={notes} confirming={confirming} enabled={enabled}
       onToggle={onToggle}
       onInstall={(id) => { setNotes((n) => { const { [id]: _d, ...r } = n; return r; }); void act(id, "install"); }}
       onUninstall={(id) => { if (confirming !== id) { setConfirming(id); return; } setConfirming(null); setNotes((n) => { const { [id]: _d, ...r } = n; return r; }); void act(id, "uninstall"); }}
