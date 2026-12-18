@@ -3,7 +3,8 @@ import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, use
 import { visibleText } from "../../core/actions";
 import type { ConversationSummary } from "../../core/chat-types";
 import { PROVIDER_IDS, type ChatSendOptions, type ProviderId } from "../../core/provider-types";
-import { plainForSpeech, SentenceChunker } from "../../core/speech";
+import { FIRST_CHUNK_MIN, plainForSpeech, SentenceChunker } from "../../core/speech";
+import { liveListenDelay } from "../../core/live-timing";
 import type { Snapshot } from "../../core/types";
 import { voiceDecision, voiceConfirmable } from "../../core/voice-intent";
 import { appendDictation } from "../../core/voice-engine";
@@ -18,6 +19,7 @@ import { useT, type Lang } from "../i18n";
 import { AppLogo, Icon } from "../icons";
 import { isWide, onLiveRequest, onWide, pinIsland, setWide } from "../liveBus";
 import { Speaker } from "../speaker";
+import { flushTrace, initTrace, traceBegin, traceBind, traceMark } from "./voice-trace";
 import { useBargeIn } from "../useBargeIn";
 import { MicSession, type MicPrefs, useVoice } from "../voiceClient";
 import { prerollMs } from "../../core/preroll";
@@ -105,6 +107,7 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
   const live$ = useRef({ convId: st.convId, busy, live, msgs: st.msgs, speaking });
   live$.current = { convId: st.convId, busy, live, msgs: st.msgs, speaking };
   const speakRef = useRef(false);
+  const wasLive = useRef(false);
   /** Lần cuối bạn còn "đang trò chuyện" (nói, nghe thấy tiếng, trợ lý đang nghĩ/nói, chạm quả cầu): gốc của hạn im lặng. */
   const engaged = useRef(performance.now());
   /** Số lỗi trợ lý liên tiếp trong lúc nói trực tiếp (liveErrorPolicy). */
@@ -218,11 +221,12 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
     for (const c of chunks) { sp.say(c); setSpeaking(true); sp.whenIdle(() => setSpeaking(false)); }
   }, []);
   const hush = useCallback(() => { speaker.current.cancel(); setSpeaking(false); }, []);
-  const speech = useRef<{ id: string | null; len: number; chunker: SentenceChunker }>({ id: null, len: 0, chunker: new SentenceChunker() });
+  const speech = useRef<{ id: string | null; len: number; chunker: SentenceChunker }>({ id: null, len: 0, chunker: new SentenceChunker(24, 120, FIRST_CHUNK_MIN) });
   useEffect(() => {
     const sp = speech.current;
     if (st.activeId && st.activeId !== sp.id) {
-      sp.id = st.activeId; sp.len = 0; sp.chunker = new SentenceChunker();
+      sp.id = st.activeId; sp.len = 0; sp.chunker = new SentenceChunker(24, 120, FIRST_CHUNK_MIN);
+      traceBind(st.activeId);
       if (live) setCaption({ you: lastUser(st.msgs)?.content ?? "", ai: "" });
     }
     if (!sp.id) return;
@@ -242,7 +246,10 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
     if (!speakRef.current) { if (!m.streaming) sp.id = null; return; }
     const vis = visibleText(m.content);
     if (m.stopped) { sp.id = null; return; }
-    say(sp.chunker.push(vis.slice(sp.len))); sp.len = vis.length;
+    if (vis && sp.len === 0) traceMark("streamIn");
+    const chunks = sp.chunker.push(vis.slice(sp.len)); sp.len = vis.length;
+    if (chunks.length) traceMark("chunk1");
+    say(chunks);
     if (live) setCaption((c) => ({ ...c, ai: plainForSpeech(vis) }));
     if (!m.streaming) { say(sp.chunker.flush()); sp.id = null; liveErrs.current = 0; }
   }, [st.msgs, st.activeId]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -373,6 +380,7 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
       if (mode === "live" || mode === "oneshot") say([reply]);
       return;
     }
+    traceBegin();
     send(s, "voice");
   }, [send, say, t]), useCallback((m: string) => {
     const mode = micMode.current;
@@ -419,6 +427,7 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
     const preMs = session ? prerollMs(performance.now(), quietSince.current, bargeAt.current, firstTurnFrom.current) : 0;
     bargeAt.current = null;
     if (session) firstTurnFrom.current = null;
+    if (mode === "live") { traceMark("mic"); flushTrace("mic"); }
     void mic.start({ micDenied: t("assistant.micDenied"), micMissing: t("assistant.micMissing"), noSpeech: t("assistant.noSpeech") }, { session, preMs });
     return true;
   }, [voice?.ready, mic, t]);
@@ -429,12 +438,22 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
   }, [autoListen, voice?.ready]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!live || !voice?.ready || busy || speaking || mic.state !== "idle" || liveMicState === "opening") return;
-    const id = setTimeout(() => { if (live$.current.live && !live$.current.busy) listen("live"); }, 250);
+    // Vừa nghe loa xong thì chờ một nhịp ngắn cho đuôi tiếng vọng tắt (tránh tự nghe loa); lượt nghe đầu tiên/sau lỗi thì mở gần như ngay.
+    const id = setTimeout(() => { if (live$.current.live && !live$.current.busy) listen("live"); }, liveListenDelay(performance.now() - quietSince.current));
     return () => clearTimeout(id);
   }, [live, voice?.ready, busy, speaking, mic.state, liveMicState]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     // Lần đầu: tự tải nhận dạng + giọng đọc ở nền (main bỏ qua nếu đã có đủ).
-    if (live) { setDrawer(false); setPicker(false); pinIsland(); void window.island.invoke("voice:ensure").catch(() => undefined); return; }
+    if (live) {
+      setDrawer(false); setPicker(false); pinIsland(); void window.island.invoke("voice:ensure").catch(() => undefined);
+      // Khởi động trước tiến trình trả lời + giọng đọc trong lúc bạn chuẩn bị nói (không gửi câu hỏi nào, không tốn token).
+      void initTrace();
+      const w = choice !== "auto" ? resolve("").opts : {};
+      void window.island.chat.invoke("live-warm", { convId: live$.current.convId ?? undefined, ...w }).catch(() => undefined);
+      wasLive.current = true;
+      return;
+    }
+    if (wasLive.current) { wasLive.current = false; void window.island.chat.invoke("live-end").catch(() => undefined); }
     if (micMode.current === "live") { micMode.current = null; mic.cancel(); }
     // Bấm Kết thúc khi trợ lý còn đang trả lời: dừng đọc VÀ không đọc tiếp các câu stream về sau đó.
     speakRef.current = false;

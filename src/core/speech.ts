@@ -29,10 +29,18 @@ const openFence = (t: string) => (t.match(/```/g)?.length ?? 0) % 2 === 1;
  * Gom chữ đang stream thành câu hoàn chỉnh. Câu quá ngắn được gộp với câu sau để giọng đọc không bị giật.
  * `push` trả về các câu đã đủ; `flush` trả phần còn lại khi mô hình trả lời xong.
  */
+/** Câu ĐẦU của mỗi lượt trả lời được đọc ngay khi đủ chừng này ký tự (cụm mở đầu ngắn tự nhiên, ví dụ "Được rồi,"): rút độ trễ tới tiếng đầu tiên. */
+export const FIRST_CHUNK_MIN = 8;
+
 export class SentenceChunker {
   private buf = "";
-  /** `maxChars`: câu dài hơn mà chưa có dấu kết câu thì cắt ở dấu phẩy/chấm phẩy/hai chấm cuối cùng để đọc sớm. */
-  constructor(private minChars = 24, private maxChars = 120) {}
+  private emitted = 0;
+  /**
+   * `maxChars`: câu dài hơn mà chưa có dấu kết câu thì cắt ở dấu phẩy/chấm phẩy/hai chấm cuối cùng để đọc sớm.
+   * `firstMin`: ngưỡng riêng cho phần ĐẦU TIÊN (mặc định = minChars, tức không đổi hành vi); phần đầu còn được cắt ở dấu phẩy/ngắt nhịp ĐẦU TIÊN đủ ngưỡng.
+   */
+  constructor(private minChars = 24, private maxChars = 120, private firstMin = minChars) {}
+  private need() { return this.emitted === 0 ? this.firstMin : this.minChars; }
 
   push(delta: string): string[] {
     this.buf += delta;
@@ -48,9 +56,22 @@ export class SentenceChunker {
       pending += piece;
       // Đang ở trong khối mã chưa đóng: chưa cắt (cắt lúc này thì phần mã còn lại bị đọc to như chữ thường).
       if (openFence(this.buf.slice(0, end))) continue;
-      if (plainForSpeech(pending).length >= this.minChars) { const s = plainForSpeech(pending); if (s) out.push(s); pending = ""; }
+      if (plainForSpeech(pending).length >= this.need()) { const s = plainForSpeech(pending); if (s) { out.push(s); this.emitted++; } pending = ""; }
     }
     this.buf = pending + this.buf.slice(last);
+    // Câu đầu của lượt: chưa tới dấu kết câu nhưng đã có cụm mở đầu đủ ngắn + dấu ngắt nhịp (phẩy, chấm phẩy, hai chấm) → đọc ngay cụm đó.
+    if (this.emitted === 0 && this.firstMin < this.minChars) {
+      for (const m of this.buf.matchAll(/[,;:](?=\s)/g)) {
+        const head = this.buf.slice(0, m.index + 1);
+        if (openFence(head)) break;
+        if (plainForSpeech(head).length >= this.firstMin) {
+          const s = plainForSpeech(head);
+          if (s) { out.push(s); this.emitted++; }
+          this.buf = this.buf.slice(m.index + 1).replace(/^\s+/, "");
+          break;
+        }
+      }
+    }
     // Câu quá dài (mô hình viết một câu dài): đọc trước phần tới dấu phẩy cuối, ngắt hơi tự nhiên ở đó.
     while (plainForSpeech(this.buf).length > this.maxChars) {
       let cut = -1;
@@ -61,7 +82,7 @@ export class SentenceChunker {
       }
       if (cut < 0) break;
       const s = plainForSpeech(this.buf.slice(0, cut));
-      if (s) out.push(s);
+      if (s) { out.push(s); this.emitted++; }
       this.buf = this.buf.slice(cut).replace(/^\s+/, "");
     }
     return out;
