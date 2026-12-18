@@ -1,10 +1,12 @@
 /**
  * Lưu bền thống kê tập trung: `<dir>/focus.json`. KHÔNG import "electron": thư mục, fs, đồng hồ đều truyền vào.
- * Ghi nguyên tử (file tạm rồi đổi tên). JSON hỏng/quá lớn → đổi tên `focus.json.corrupt-<ms>` và bắt đầu rỗng.
+ * Ghi nguyên tử (file tạm rồi đổi tên) + `focus.json.bak` xoay 10 phút/lần (safe-fs, M11). JSON hỏng/quá lớn → khôi phục từ .bak (báo qua safe-fs);
+ * không còn bản nào dùng được → đổi tên `focus.json.corrupt-<ms>` và bắt đầu rỗng.
  */
 import * as nodeFs from "node:fs";
 import { join } from "node:path";
 import { emptyLog, sanitizeLog, type FocusLog } from "../../core/focus-stats";
+import { nodeOps, readJsonSafe, writeAtomic, type SafeFsOps } from "../safe-fs";
 
 export const FOCUS_FILE = "focus.json";
 const MAX_BYTES = 2 * 1024 * 1024;
@@ -27,45 +29,45 @@ export interface FocusStore {
   readonly corruptBackup?: string;
 }
 
+/** FocusFs (tối thiểu, test thay bằng RAM) → tầng của safe-fs. fs thật dùng `nodeOps` (có fsync). */
+function opsOf(fs: FocusFs): SafeFsOps {
+  if (fs === defaultFs) return nodeOps;
+  return {
+    readFileSync: (p, e) => fs.readFileSync(p, e),
+    writeFileSync: (p, d) => fs.writeFileSync(p, String(d)),
+    renameSync: (a, b) => fs.renameSync(a, b),
+    unlinkSync: (p) => fs.unlinkSync(p),
+    mkdirSync: (p, o) => fs.mkdirSync(p, o),
+    existsSync: (p) => { try { fs.statSync(p); return true; } catch { return false; } },
+    statSync: (p) => fs.statSync(p),
+  };
+}
+
 export function openFocusStore(dir: string, fs: FocusFs = defaultFs, now: () => number = Date.now): FocusStore {
   const file = join(dir, FOCUS_FILE);
+  const ops = opsOf(fs);
   let corruptBackup: string | undefined;
   let log = emptyLog();
   try { fs.mkdirSync(dir, { recursive: true }); } catch { /* ghi sau sẽ báo lỗi */ }
 
-  let text: string | undefined;
-  try {
-    if (fs.statSync(file).size > MAX_BYTES) throw new Error("quá lớn");
-    text = fs.readFileSync(file, "utf8");
-  } catch (e) {
-    if ((e as { code?: string }).code !== "ENOENT") text = "\u0000bad"; // không đọc được / quá lớn: coi như hỏng
-  }
-  if (text !== undefined) {
-    try {
-      const raw = JSON.parse(text) as unknown;
-      if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error("không phải đối tượng");
-      log = sanitizeLog(raw, now());
-    } catch {
-      const bak = `${file}.corrupt-${now()}`;
-      try { fs.renameSync(file, bak); corruptBackup = bak; } catch { /* thôi */ }
-      log = emptyLog();
-    }
-  }
+  const r = readJsonSafe<FocusLog>(file, {
+    fs: ops, now, label: "focus", maxBytes: MAX_BYTES,
+    shape: (raw) => (raw && typeof raw === "object" && !Array.isArray(raw) ? sanitizeLog(raw, now()) : undefined),
+    quarantine: (f, t) => `${f}.corrupt-${t}`,
+  });
+  if (r.value) log = r.value;
+  corruptBackup = r.quarantinedTo;
 
   return {
     get log() { return log; },
     set log(v: FocusLog) { log = v; },
     get corruptBackup() { return corruptBackup; },
     save() {
-      const tmp = `${file}.${now()}.tmp`;
       try {
-        fs.writeFileSync(tmp, JSON.stringify(log));
-        fs.renameSync(tmp, file);
+        // Tên file tạm giữ như cũ (`<file>.<ms>.tmp`); safe-fs dọn nó nếu lỗi.
+        writeAtomic(file, JSON.stringify(log), { fs: ops, now, tmpPath: `${file}.${now()}.tmp`, backup: { minIntervalMs: 600_000 } });
         return true;
-      } catch {
-        try { fs.unlinkSync(tmp); } catch { /* không có thì thôi */ }
-        return false;
-      }
+      } catch { return false; }
     },
   };
 }
