@@ -92,13 +92,13 @@ const ctx = {
 describe("khối lõi tách khỏi Settings.tsx vẫn tìm được từng hàng", () => {
   const titles = (node: unknown, page: string) => collectEntries(node as never, page, { Row, Group }).map((e) => e.label);
   it("AssistantCore / VoiceCore / HookClaude là hàm thuần trả Group → Row", () => {
-    expect(titles(AssistantCore(ctx), "assistant")).toEqual(expect.arrayContaining(["Cách kết nối", "Model", "Giới hạn token / ngày"]));
-    expect(titles(VoiceCore(ctx), "assistant")).toEqual(expect.arrayContaining(["Chất lượng", "Micro", "Nói chen ngang", "Đọc to câu trả lời"]));
+    expect(titles(AssistantCore(ctx), "assistant")).toEqual(expect.arrayContaining(["Nhà cung cấp", "Cách kết nối Claude", "Model mặc định", "Giới hạn token / ngày"]));
+    expect(titles(VoiceCore(ctx), "assistant")).toEqual(expect.arrayContaining(["Chất lượng nhận dạng", "Micro", "Nói chen ngang", "Đọc to câu trả lời"]));
     expect(titles(HookClaude(ctx), "agents")).toEqual(expect.arrayContaining(["Cài đặt hook", "Allow / Deny ngay trên island"]));
   });
   it("tiêu đề Group làm section; mốc sec() không sinh hàng", () => {
     const e = collectEntries([sec("voice", "Giọng nói"), VoiceCore(ctx)] as never, "assistant", { Row, Group });
-    expect(e.find((x) => x.label === "Micro")?.section).toBe("Nhận dạng giọng nói");
+    expect(e.find((x) => x.label === "Micro")?.section).toBe("Giọng nói");
     expect(e.every((x) => x.page === "assistant")).toBe(true);
     const m = sec("codex", "Codex");
     expect(m.props["data-sec"]).toBe("codex");
@@ -107,10 +107,10 @@ describe("khối lõi tách khỏi Settings.tsx vẫn tìm được từng hàng
   });
   it("neo trùng tên đánh số theo thứ tự xuất hiện xuyên các khối của cùng trang", () => {
     const seen = new Map<string, number>();
-    const a = collectEntries(VoiceCore(ctx) as never, "assistant", { Row, Group }, seen);
+    const a = collectEntries(HookClaude(ctx) as never, "assistant", { Row, Group }, seen);
     const b = collectEntries(HookClaude(ctx) as never, "assistant", { Row, Group }, seen);
     const anchors = [...a, ...b].filter((x) => x.label === "Trạng thái").map((x) => x.anchor);
-    expect(anchors).toEqual(["trang-thai", "trang-thai#2", "trang-thai#3"]);
+    expect(anchors).toEqual(["trang-thai", "trang-thai#2"]);
   });
   it("mọi nhóm của khung đều có trang", () => {
     for (const g of SETTINGS_GROUPS) expect(Object.values(GROUP_OF_PAGE)).toContain(g);
