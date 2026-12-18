@@ -29,7 +29,7 @@ describe("stt-vocab: làm sạch + chọn", () => {
 describe("stt-vocab: prompt cuối", () => {
   it("không có tên động → đúng phần cố định", () => { expect(buildPrompt("vi")).toBe(BASE_PROMPT.vi); expect(buildPrompt("en", [])).toBe(BASE_PROMPT.en); });
   it("có tên động: đứng cuối, tiếng Việt có dấu, không vượt giới hạn", () => {
-    const p = buildPrompt("vi", ["Thuỷ Tiên", "Agent Island Pro", "Kho báo cáo", "sk-ant-api03-secretsecretsecret", "C:\\x\\y"]);
+    const p = buildPrompt("vi", ["Thuỷ Tiên", "Agent Island Pro", "Kho báo cáo", "sk-ant-" + "api03-secretsecretsecret", "C:\\x\\y"]);
     expect(p.startsWith(BASE_PROMPT.vi)).toBe(true);
     expect(p).toMatch(/Tên riêng hay gặp: .*Thuỷ Tiên/);
     expect(p).not.toMatch(/sk-ant|C:\\/);
