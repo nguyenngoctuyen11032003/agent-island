@@ -6,7 +6,7 @@ import type { StepCtx } from "./ctx";
 import type { OnbKey } from "./i18n";
 import type { ConnectId } from "./model";
 import type { NotifAccess } from "./onbApi";
-import { ActionButton, CallStatus, InfoBlock } from "./parts";
+import { ActionButton, CallStatus, InfoBlock, TryButton } from "./parts";
 import { useCall } from "./useCall";
 import { useConnectSystem, type ConnectSystem, type ItemCall } from "./useConnectSystem";
 
@@ -126,7 +126,9 @@ function extra(ctx: StepCtx, sys: ConnectSystem, item: ConnectItem): ReactNode {
   switch (item.id) {
     case "autostart":
       return sys.env.autostart.blocked ? <p className="ob-msg ob-msg-warn" role="status"><Icon name="warn" size={14} /><span>{t("aBlocked")}</span></p> : null;
-    case "notif": return item.done ? <AccessCheck ctx={ctx} /> : null;
+    case "notif": return item.done ? <><AccessCheck ctx={ctx} /><TryButton ctx={ctx} fn={() => ctx.api.tryNotification()} /></> : null;
+    // Gói 12: "Thử ngay" chạy hook Claude Code THẬT (phiên giả tự đóng), nên chỉ hiện khi hook đã cài.
+    case "claude": return item.done ? <TryButton ctx={ctx} fn={() => ctx.api.tryClaudeHook()} /> : null;
     case "codex": return item.done ? <CodexTest ctx={ctx} /> : null;
     case "mic": {
       const n = sys.env.mic.devices;

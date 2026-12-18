@@ -9,10 +9,10 @@
  * - Chỉ https tới host của nhà cung cấp (loopback http chỉ khi cờ test), từ chối chuyển hướng sang host lạ.
  */
 import { createHash, randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { CalItem } from "../../core/calendar-model";
 import type { AccountStatus, CalendarAccountSummary, ProviderErrorCode, ProviderSyncResult, TaskItem } from "../../core/calendar-types";
+import { readJsonSafe, writeJsonAtomic, type SafeFsOps } from "../safe-fs";
 import { createAuthedFetch } from "./authed";
 import { basicAuthSource, discoverCalDav, syncCalDavCalendar } from "./caldav";
 import { completeGoogleTask, GOOGLE_ENV, GOOGLE_HOSTS, listGoogleCalendars, listGoogleTasks, syncGoogleCalendar, type GoogleEnv } from "./google";
@@ -51,6 +51,8 @@ export interface EngineDeps {
   authTimeoutMs?: number;
   /** Múi giờ dùng khi mở rộng sự kiện lặp của CalDAV (mặc định: múi giờ hệ thống). */
   localZone?: string;
+  /** CHỈ cho test: tầng fs của tệp cache (chèn lỗi/mất điện). */
+  fs?: SafeFsOps;
 }
 
 export interface ConnectOpts {
@@ -137,19 +139,13 @@ export function createAccountEngine(d: EngineDeps): AccountEngine {
   const store: TokenStore = createTokenStore({ file: join(d.dataDir, "calendar-accounts.json"), box: d.box });
   const cacheFile = join(d.dataDir, "calendar-accounts-cache.json");
   const cacheEnc: Record<string, string> = {};
-  try {
-    if (existsSync(cacheFile)) {
-      const j = JSON.parse(readFileSync(cacheFile, "utf8")) as { accounts?: Record<string, unknown> };
-      for (const [k, v] of Object.entries(j.accounts ?? {})) if (typeof v === "string") cacheEnc[k] = v;
-    }
-  } catch { /* cache hỏng: bỏ */ }
+  // Cache dựng lại được từ máy chủ lịch → ghi nguyên tử (tmp → fsync → rename) nhưng KHÔNG `.bak`/`.corrupt`: gỡ tài khoản rồi thì không để bản cũ nằm lại.
+  {
+    const r = readJsonSafe<{ accounts?: Record<string, unknown> }>(cacheFile, { label: "calendar-cache", quarantine: false, ...(d.fs ? { fs: d.fs } : {}), shape: (v) => (v && typeof v === "object" && !Array.isArray(v) ? (v as { accounts?: Record<string, unknown> }) : undefined) });
+    for (const [k, v] of Object.entries(r.value?.accounts ?? {})) if (typeof v === "string") cacheEnc[k] = v;
+  }
   const writeCacheFile = () => {
-    try {
-      mkdirSync(d.dataDir, { recursive: true });
-      const tmp = `${cacheFile}.tmp`;
-      writeFileSync(tmp, JSON.stringify({ v: 1, accounts: cacheEnc }), { mode: 0o600 });
-      renameSync(tmp, cacheFile);
-    } catch { log("cache-write-failed"); try { unlinkSync(`${cacheFile}.tmp`); } catch { /* không có */ } }
+    try { writeJsonAtomic(cacheFile, { v: 1, accounts: cacheEnc }, { mode: 0o600, backup: false, ...(d.fs ? { fs: d.fs } : {}) }); } catch { log("cache-write-failed"); }
   };
   const loadCache = (id: string): AccountCache => {
     const e = cacheEnc[id];

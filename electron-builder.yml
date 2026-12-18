@@ -2,21 +2,34 @@ appId: vn.ics.agent-island
 productName: Agent Island
 directories:
   output: release
+# Gói 12: renderer đã được Vite gộp sẵn (dist/renderer không còn import trần), tiến trình chính chỉ `require`
+# duy nhất `qrcode-generator`. Vì vậy react/react-dom/scheduler/motion* (~25 MB chưa nén) KHÔNG cần nằm trong asar.
+# Kiểm bằng tests/release/packaging.test.ts + scripts/size-report.mjs.
 files:
   - dist/**
   - package.json
   - "!**/*.map"
   - "!**/*.d.ts"
-# Chỉ giữ locale Chromium cho 2 ngôn ngữ giao diện (vi, en): bỏ ~40 MB tệp .pak thừa.
-electronLanguages:
-  - vi
-  - en-US
+  - "!node_modules/react/**"
+  - "!node_modules/react-dom/**"
+  - "!node_modules/scheduler/**"
+  - "!node_modules/motion/**"
+  - "!node_modules/motion-dom/**"
+  - "!node_modules/motion-utils/**"
+  - "!node_modules/framer-motion/**"
+  - "!node_modules/qrcode-generator/{test,README.md,qrcode.d.ts,qrcode_SJIS.js,qrcode_UTF8.js}"
 extraResources:
   - from: hook
     to: hook
   - from: build/tray
     to: tray
 asar: true
+# Gói 12: chỉ giữ locale Chromium của giao diện có thật (vi + en); 53 tệp .pak còn lại ~49 MB chưa nén.
+electronLanguages:
+  - en-US
+  - vi
+# Gói 12: KHÔNG đặt `compression: maximum`. NSIS dùng 7z -mx=9 ở cả hai mức (đọc app-builder-lib/archive.js) nên không đổi gì; zip (đã đo) chỉ nhỏ hơn
+# 0,3 MB (143,43 so với 143,72 MB) nhưng dựng chậm ~7 lần (13 phút so với 2 phút). Xem NOTES/g12-pkg.md.
 # CLI `island` chạy bằng Node hệ thống (fuse RunAsNode TẮT) nên cần các tệp này ngoài app.asar.
 asarUnpack:
   - dist/main/cli/island*.js

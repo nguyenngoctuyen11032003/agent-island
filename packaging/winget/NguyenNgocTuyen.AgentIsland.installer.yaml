@@ -1,0 +1,21 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.9.0.schema.json
+# MANIFEST MẪU (winget schema 1.9.0) — CHƯA NỘP. InstallerSha256 dưới đây là GIÁ TRỊ GIỮ CHỖ (toàn số 0):
+# script scripts/make-winget-manifest.mjs thay bằng SHA-256 của bộ cài thật; kiểm bằng --require-real trước khi nộp.
+PackageIdentifier: NguyenNgocTuyen.AgentIsland
+PackageVersion: 0.1.0
+InstallerLocale: en-US
+MinimumOSVersion: 10.0.0.0
+InstallerType: nullsoft
+Scope: user
+InstallModes:
+- interactive
+- silent
+- silentWithProgress
+UpgradeBehavior: install
+ReleaseDate: 2026-12-18
+Installers:
+- Architecture: x64
+  InstallerUrl: https://github.com/nguyenngoctuyen11032003/agent-island/releases/download/v0.1.0/Agent-Island-Setup-0.1.0.exe
+  InstallerSha256: 0000000000000000000000000000000000000000000000000000000000000000
+ManifestType: installer
+ManifestVersion: 1.9.0

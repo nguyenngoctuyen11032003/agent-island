@@ -8,6 +8,8 @@ export interface OnbSettingsView {
   language: "vi" | "en";
   /** Phím tắt bung/thu island đã đặt ("" = chưa). */
   hotkey: string;
+  /** Màn hình island hiện trên đó (settings.display). */
+  display: "primary" | "cursor" | number;
   /** Module Thông báo bật VÀ đã đồng ý chép thông báo Windows. */
   notifOn: boolean;
   claudeHookInstalled: boolean;

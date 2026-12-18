@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import type { Scheme } from "../../core/m7-types";
 import { Button, Card, Toggle } from "../design";
+import { PlacementSettings, type UiPlacement } from "../placement";
 import { errorText } from "./call";
 import type { StepCtx } from "./ctx";
 import { DELAY_CHOICES, uiPatchFromFeel, type DelayChoice, type FeelState } from "./model";
@@ -13,7 +14,7 @@ const SCHEME_KEY: Record<Scheme, OnbKey> = { system: "scSystem", dark: "scDark",
 /**
  * Bước 4: vị trí và độ nhạy. Mỗi lựa chọn áp NGAY (không chờ Tiếp tục) vào mảnh cài đặt `ui`:
  * độ trễ rê chuột (ui.hotzone.delayMs), âm thanh (ui.urgentSound, mặc định tắt), sáng/tối (ui.scheme).
- * Vị trí island: chưa có thành phần PlacementSettings nên chỉ liên kết sang Cài đặt. "Khởi động cùng Windows" nằm ở bước Kết nối nhanh (một chỗ duy nhất).
+ * Vị trí island: dùng ĐÚNG thành phần của Cài đặt › Giao diện (PlacementSettings: màn hình, căn lề, độ lệch, xem trước), áp trực tiếp qua `place:apply`. "Khởi động cùng Windows" nằm ở bước Kết nối nhanh (một chỗ duy nhất).
  */
 export function StepFeel({ ctx }: { ctx: StepCtx }) {
   const { t, state, dispatch, view } = ctx;
@@ -42,11 +43,11 @@ export function StepFeel({ ctx }: { ctx: StepCtx }) {
     <div className="ob-stack">
       <p className="ob-lead">{t("fLead")}</p>
 
-      <Card as="section" className="ob-card" aria-label={t("plTitle")}>
-        <h3 className="ob-h3">{t("plTitle")}</h3>
-        <p className="ob-note">{t("plBody")}</p>
-        {ctx.openSettings && <div className="ob-actions"><Button size="sm" icon="gear" onClick={() => ctx.openSettings?.("appearance")}>{t("plLink")}</Button></div>}
-      </Card>
+      <div className="ob-place">
+        <PlacementSettings placement={view.ui.placement as UiPlacement} display={view.display}
+          onPlacement={(placement) => { void ctx.save({ features: { ui: { placement } } }).catch((e) => setErr(errorText(e, t("fSaveErr")))); }}
+          onDisplay={(display) => { void ctx.save({ display }).catch((e) => setErr(errorText(e, t("fSaveErr")))); }} />
+      </div>
 
       <Card as="section" className="ob-card" aria-label={t("delayTitle")}>
         <h3 className="ob-h3">{t("delayTitle")}</h3>

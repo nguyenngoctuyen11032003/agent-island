@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import ns, { tr, type OnbKey } from "../../src/renderer/onboarding/i18n";
+import { varsOf } from "../../src/renderer/i18n/format";
 
 const DIR = "src/renderer/onboarding";
 const files = readdirSync(DIR);
@@ -11,7 +12,7 @@ const css = read("onboarding.css").replace(/\/\*[\s\S]*?\*\//g, "");
 const shell = readFileSync("src/renderer/Onboarding.tsx", "utf8");
 const ts = files.filter((f) => f.endsWith(".ts") && f !== "i18n.ts");
 const sources = [...tsx.map((f) => [f, read(f)] as const), ...ts.map((f) => [f, read(f)] as const), ["Onboarding.tsx", shell] as const];
-const placeholders = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]!).sort();
+const placeholders = (s: string) => varsOf(s);
 
 describe("chuỗi vi + en", () => {
   const vi = ns.vi as Record<string, string>;

@@ -167,7 +167,7 @@ export const MAX_SUBAGENTS_DONE = 200;
 export const HISTORY_MS = 24 * 60 * 60 * 1000;
 
 /** Phiên gửi sang renderer (bỏ trường nội bộ `seen`). */
-export type SessionView = Omit<Session, "seen"> & { displayName: string; /** % đầy của cửa sổ context (từ status line). */ context?: number };
+export type SessionView = Omit<Session, "seen"> & { displayName: string; /** % đầy của cửa sổ context (từ status line). */ context?: number; /** true = phiên đã xong/ẩn bị cắt gọn trong ảnh chụp (không có dòng thời gian/subagent): lấy chi tiết qua `agentx:detail` (core/session-slim.ts). */ slim?: true };
 
 export interface PermissionView {
   id: number;

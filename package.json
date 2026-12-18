@@ -28,6 +28,9 @@
     "uninstall-hooks": "node dist/main/cli/index.js uninstall-hooks",
     "simulate": "node dist/main/cli/index.js simulate",
     "dist": "npm run build && electron-builder",
+    "dist:portable": "npm run build && electron-builder --win zip --config packaging/portable/electron-builder.portable.yml",
+    "size": "node scripts/size-report.mjs release/win-unpacked",
+    "check:packaging": "node scripts/release-check.mjs --packaging",
     "icon": "node scripts/make-icon.mjs",
     "perf": "npm run build && node scripts/perf-run.mjs",
     "audit:prod": "node scripts/audit-gate.mjs --omit dev --level high",
@@ -40,7 +43,7 @@
     "perf:check": "node scripts/perf-check.mjs",
     "e2e": "node scripts/e2e/run.mjs",
     "soak": "node scripts/soak.mjs",
-    "qa": "npm run typecheck && npm run test:win && npm run gate:core && npm run scan:secrets",
+    "qa": "npm run typecheck && npm run test:win && npm run gate:core && npm run scan:secrets && npm run check:packaging",
     "test:loss": "node scripts/test-win.mjs tests/qa/loss",
     "test:fuzz": "node scripts/test-win.mjs tests/qa/fuzz --testTimeout=600000"
   },

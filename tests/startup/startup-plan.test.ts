@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AUTOSTART_FLAG, createStartupQueue, detectLaunchMode, FRESH_BOOT_SEC, TIER_DELAY_MS } from "../../src/core/startup-plan";
+import { AUTOSTART_FLAG, createStartupQueue, detectLaunchMode, FRESH_BOOT_SEC, resolveTierDelays, TIER_DELAY_MS } from "../../src/core/startup-plan";
 import { AUTOSTART_ARGS, applyBootAutostart, canRegisterAutostart, planAutostart, readLoginState, setUserAutostart, type LoginItemApi, type LoginState } from "../../src/main/autostart";
 
 function fakeTimers() {
@@ -25,6 +25,26 @@ describe("detectLaunchMode", () => {
   it("máy vừa bật = login dù không có cờ", () => expect(detectLaunchMode(["app.exe"], FRESH_BOOT_SEC - 1)).toBe("login"));
   it("máy chạy lâu, không cờ = normal", () => expect(detectLaunchMode(["app.exe"], 5000)).toBe("normal"));
   it("uptime lỗi = normal", () => expect(detectLaunchMode([], Number.NaN)).toBe("normal"));
+});
+
+describe("resolveTierDelays (độ trễ khởi động cấu hình được gắn vào hàng đợi)", () => {
+  it("có cờ --autostart: lớp đầu = delaySec, các lớp sau nối tiếp; mặc định 8 s", () => {
+    expect(resolveTierDelays("login", ["a", AUTOSTART_FLAG], undefined)).toEqual({ modules: 8_000, sweep: 11_000, housekeeping: 18_000 });
+    expect(resolveTierDelays("login", ["a", AUTOSTART_FLAG], 20)).toEqual({ modules: 20_000, sweep: 23_000, housekeeping: 30_000 });
+    expect(resolveTierDelays("login", ["a", AUTOSTART_FLAG], 9999).modules).toBe(120_000);
+  });
+  it("delaySec = 0 → như mở tay; không cờ → bảng mặc định của chế độ", () => {
+    expect(resolveTierDelays("login", ["a", AUTOSTART_FLAG], 0)).toEqual(TIER_DELAY_MS.normal);
+    expect(resolveTierDelays("login", ["a"], 30)).toEqual(TIER_DELAY_MS.login);
+    expect(resolveTierDelays("normal", ["a"], 30)).toEqual(TIER_DELAY_MS.normal);
+  });
+  it("hàng đợi dùng bảng độ trễ truyền vào", () => {
+    const t = fakeTimers(); const ran: string[] = [];
+    const q = createStartupQueue("login", t, () => {}, resolveTierDelays("login", ["a", AUTOSTART_FLAG], 8));
+    q.add("modules", "m", () => { ran.push("m"); }); q.start();
+    t.advance(7_999); expect(ran).toEqual([]);
+    t.advance(2); expect(ran).toEqual(["m"]);
+  });
 });
 
 describe("createStartupQueue", () => {

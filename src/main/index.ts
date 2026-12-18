@@ -55,9 +55,10 @@ import { startPerfReport } from "./app/perf";
 import { createPointerWatch } from "./app/pointer-watch";
 import { createAppScheduling } from "./app/schedule";
 import { mark } from "./app/startup-marks";
-import { createStartupQueue, detectLaunchMode } from "../core/startup-plan";
+import { createStartupQueue, detectLaunchMode, resolveTierDelays } from "../core/startup-plan";
 import { applyBootAutostart, canRegisterAutostart } from "./autostart";
 import { uptime as osUptime } from "node:os";
+import { startupConfig, startupGate } from "./startup";
 
 mark("main-loaded");
 let laWire: { handleArgv(argv: readonly string[]): void } | undefined;
@@ -92,7 +93,8 @@ async function boot() {
   // ƯU TIÊN SỐ 1: island hiện trước. Cửa sổ + trang giao diện được tạo trước mọi việc nặng (kho dữ liệu, server, module, tính năng);
   // renderer nạp trong tiến trình riêng nên chồng thời gian với phần boot bên dưới. Việc nặng xếp lớp sau khi island hiện (core/startup-plan.ts).
   const launchMode = detectLaunchMode(process.argv, osUptime());
-  const startup = createStartupQueue(launchMode, { setTimeout: (fn, ms) => setTimeout(fn, ms) }, (m) => log(m));
+  // Độ trễ "khởi động cùng Windows" (Cài đặt › Chung) là mốc của hàng đợi này; cổng ./startup chỉ lo chế độ an toàn, không chờ.
+  const startup = createStartupQueue(launchMode, { setTimeout: (fn, ms) => setTimeout(fn, ms) }, (m) => log(m), resolveTierDelays(launchMode, process.argv, startupConfig().delaySec));
   mark("island-create");
   ctx.island = createIslandWindow();
   // ux-smart-ui: cửa sổ orb. placement KHÔNG đặt lại cỡ island khi đang ở orb; màn hình đổi thì orb tự đặt lại theo neo.
@@ -332,7 +334,7 @@ async function boot() {
   startPerfReport(); // chỉ chạy khi có AGENT_ISLAND_PERF_OUT (npm run perf)
 }
 
-if (gotLock) void app.whenReady().then(boot);
+if (gotLock) void app.whenReady().then(() => startupGate()).then(boot);
 app.on("window-all-closed", () => { /* chạy nền với tray */ });
 let assistantStop: (() => Promise<void>) | undefined;
 app.on("before-quit", () => { void assistantStop?.().catch(() => {}); ctx.placement?.stop(); ctx.fullscreenWatch?.stop(); mods.doubleCtrl.stop(); stopFocus(); mods.ttsMod.stop(); chatStore.flush(); if (!ctx.settings.shelfKeep) shelf.clear(); shelf.stop(); stopWindowsShare(); launcherIndex.clear(); broker.releaseAll(); hub.perm?.rules.flush(); store.flush(); globalShortcut.unregisterAll(); mods.voiceMod.stop(); void mods.host.stopAll(); });

@@ -33,16 +33,21 @@ export function createTrayIcon() {
 }
 
 let menuKey = "";
+let lastTip = "";
 export function refreshTray() {
   if (!ctx.tray) return;
   const live = store.all().filter((s) => s.state !== "ended");
   const waiting = live.filter((s) => s.state === "waiting").length;
   // Đếm theo đơn vị (agent chính + subagent) và "cần bạn" theo lý do; khi module Agents tắt thì dùng cách đếm phiên cũ.
   const tip = modOn("agents") ? rosterTooltip(agentRoster(), dnd(), ctx.settings.language) : "";
-  ctx.tray.setToolTip(tip || trayTip(ctx.settings.language, live.length, waiting, dnd()));
+  const text = tip || trayTip(ctx.settings.language, live.length, waiting, dnd());
   // Menu dựng sẵn theo ngôn ngữ + trạng thái không làm phiền: chỉ dựng lại khi một trong hai đổi.
   const key = `${ctx.settings.language}|${dnd()}`;
   if (key !== menuKey) { menuKey = key; ctx.tray.setContextMenu(buildMenu()); }
+  // setToolTip là lời gọi Win32 đồng bộ: bỏ qua khi chữ không đổi (đa số lần đẩy trạng thái).
+  if (text === lastTip) return;
+  lastTip = text;
+  ctx.tray.setToolTip(text);
 }
 
 export function snooze(minutes: number) {

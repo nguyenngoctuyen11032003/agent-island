@@ -4,6 +4,7 @@ import { prettyAccelerator } from "../../core/hotkey";
 import type { StepCtx } from "./ctx";
 import type { OnbKey } from "./i18n";
 import { triedCount, type TryKind } from "./model";
+import type { TryOutcome } from "./onbApi";
 import { TryButton } from "./parts";
 
 const ITEMS: ReadonlyArray<{ kind: TryKind; icon: string; title: OnbKey; body: OnbKey }> = [
@@ -15,7 +16,7 @@ const ITEMS: ReadonlyArray<{ kind: TryKind; icon: string; title: OnbKey; body: O
 /** Bước 5: thử trực tiếp bằng họp giả, tin nhắn giả, bài nhạc giả; kèm giải thích cử chỉ (11.5). */
 export function StepTry({ ctx }: { ctx: StepCtx }) {
   const { t, state, dispatch, api, view } = ctx;
-  const fn: Record<TryKind, () => Promise<void>> = { meeting: () => api.tryMeeting(), notification: () => api.tryNotification(), music: () => api.tryMusic() };
+  const fn: Record<TryKind, () => Promise<TryOutcome>> = { meeting: () => api.tryMeeting(), notification: () => api.tryNotification(), music: () => api.tryMusic() };
   const n = triedCount(state);
   const gestures: OnbKey[] = ["g1", "g2", "g3", "g4", "g5"];
   return (

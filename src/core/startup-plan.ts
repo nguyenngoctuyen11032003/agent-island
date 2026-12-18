@@ -4,7 +4,9 @@
  *    dịch vụ/ứng dụng khác, nên mọi việc nền chờ lâu hơn để không làm chậm đăng nhập (island vẫn hiện ngay).
  *  - "normal": người dùng tự mở app: việc nền chạy sớm.
  */
-export const AUTOSTART_FLAG = "--autostart";
+import { AUTOSTART_FLAG, isAutostartLaunch, resolveDelaySec } from "./startup-delay";
+/** Cờ dòng lệnh của mục tự khởi động: MỘT định nghĩa duy nhất ở startup-delay.ts (Gói 12), dùng lại ở đây. */
+export { AUTOSTART_FLAG };
 /** Máy bật chưa tới ngưỡng này (giây) thì coi như đang khởi động Windows dù không có cờ (vd lối tắt Startup cũ). */
 export const FRESH_BOOT_SEC = 180;
 
@@ -23,6 +25,22 @@ export const TIER_DELAY_MS: Readonly<Record<LaunchMode, Readonly<Record<StartupT
   login: { modules: 5_000, sweep: 8_000, housekeeping: 15_000 },
 };
 
+/**
+ * Độ trễ theo lớp cho lần mở này. Khi app được Windows mở lúc đăng nhập (có cờ --autostart) thì "trễ khởi động" người dùng cấu hình
+ * (Cài đặt › Chung, features.startup.delaySec, mặc định 8 s) chính là mốc của lớp đầu (modules); sweep/housekeeping nối tiếp sau đó.
+ * Đây là bộ hoãn DUY NHẤT: cổng khởi động (src/main/startup) không còn chặn dựng island nữa. delaySec = 0 → như mở tay.
+ * Không có cờ (mở tay, hoặc máy mới bật mà không cờ): bảng TIER_DELAY_MS.
+ */
+export function resolveTierDelays(mode: LaunchMode, argv: readonly string[], rawDelaySec: unknown): Readonly<Record<StartupTier, number>> {
+  if (mode === "login" && isAutostartLaunch(argv)) {
+    const sec = resolveDelaySec(rawDelaySec);
+    if (sec === 0) return TIER_DELAY_MS.normal;
+    const base = sec * 1000;
+    return { modules: base, sweep: base + 3_000, housekeeping: base + 10_000 };
+  }
+  return TIER_DELAY_MS[mode];
+}
+
 export interface Timers {
   setTimeout(fn: () => void, ms: number): unknown;
 }
@@ -36,8 +54,8 @@ export interface StartupQueue {
 
 const GAP_MS = 25;
 
-export function createStartupQueue(mode: LaunchMode, timers: Timers, log: (m: string) => void = () => {}): StartupQueue {
-  const delays = TIER_DELAY_MS[mode];
+export function createStartupQueue(mode: LaunchMode, timers: Timers, log: (m: string) => void = () => {}, delaysOverride?: Readonly<Record<StartupTier, number>>): StartupQueue {
+  const delays = delaysOverride ?? TIER_DELAY_MS[mode];
   const pending: Record<StartupTier, Array<{ name: string; fn: () => void | Promise<void> }>> = { modules: [], sweep: [], housekeeping: [] };
   const armed: Record<StartupTier, boolean> = { modules: false, sweep: false, housekeeping: false };
   const fired: Record<StartupTier, boolean> = { modules: false, sweep: false, housekeeping: false };

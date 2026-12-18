@@ -60,6 +60,14 @@ Rảnh cuối (7 mẫu): RAM riêng 241 MB, handle 6 157, 14 tiến trình, **CP
 ### Quan sát thêm (lần chạy thử thiết kế)
 Một lần chạy thử bỏ giữa chừng (~7 phút) với mỗi phiên ảo bị thay sau 12 lượt cho thấy: **phiên đã kết thúc được giữ 24 giờ** (`HISTORY_MS`) và mỗi phiên chiếm ~7,5 KB trong ảnh chụp `state:get` ⇒ ảnh chụp lớn tuyến tính theo số phiên (lần 2: 14 KB → ~460 KB sau 25 phút với 22 phiên). Với thay phiên liên tục, 72 giờ có thể thành hàng chục MB mỗi lần `state:get`. `--churn 40` giữ mức này vừa phải; ghi nhận để người phụ trách phiên cân nhắc giới hạn số phiên đã kết thúc.
 
+## Cập nhật sau Gói perf-debt (2026-12-18)
+
+- Soak giờ ghi **tên script PowerShell phụ** và đo **CPU theo loại tiến trình**; log mỗi phút có cột "phụ: …".
+- `checkHelpers` báo lỗi nếu helper thường trú (`profile-foreground.ps1`, `media.ps1`, `smart-capture-keys.ps1`) sinh đôi hoặc có script lạ.
+- Nếu thấy `focus.ps1`, `top.ps1`, `whisper-server.exe`, `tar.exe` (dấu hiệu có người/tiến trình khác chạm vào island giữa lúc đo) soak in "NHIỄU TỪ NGOÀI" và **thoát mã 2** (chạy lại), không kết luận đạt/không đạt. Nên chạy soak lúc không ai dùng máy.
+- Kết luận về "2 → 4 PowerShell" của lần 2 ở trên: là helper dựng theo tương tác (`focus.ps1`, `top.ps1`) và tiến trình chạy một lần (`reg.exe`, `Get-Process`), **không phải rò rỉ**. Ba soak 14,8 phút cho 11 tiến trình phẳng, commit +1,4…+3,2 %, handle −0,2…−0,1 %; soak cuối 10,8 phút đạt cả 5 chỉ số.
+- Nợ còn lại: chỉ số CPU của soak 10–15 phút dao động > 10 % (morph island + máy dùng chung); cần soak dài hơn hoặc ngưỡng theo trung vị. Chi tiết: `NOTES/perf-debt.md`.
+
 ## Việc chưa làm
 - ⚠️ **72 giờ**: cần người dùng chạy `npm run soak -- --hours 72 --out docs/soak-72h.json` trên máy cắm điện.
 - Chưa có lần chạy ngắn nào kết luận ĐẠT trọn vẹn (lần 1 hỏng do máy ngủ; lần 2 drift commit/handle vì số PowerShell phụ). Không hạ ngưỡng để "xanh".

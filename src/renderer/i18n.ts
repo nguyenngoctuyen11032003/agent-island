@@ -1,5 +1,6 @@
 import { createContext, useContext } from "react";
 import { syncHtmlLang } from "./html-lang";
+import { overlayLookup } from "./i18n/locales";
 import assistant from "./i18n/assistant";
 import calendar from "./i18n/calendar";
 import codex from "./i18n/codex";
@@ -14,6 +15,7 @@ import ent from "./i18n/ent";
 import agents from "./i18n/agents";
 import profiles from "./i18n/profiles";
 import { dict as smart } from "./smart/i18n";
+import { dict as trouble } from "./trouble/i18n";
 import { dict as quick } from "./quick/i18n";
 import { dict as tools } from "./settings-tabs/tools-i18n";
 import { dict as live } from "./live/i18n";
@@ -93,7 +95,7 @@ export const CORE = {
 } as const;
 
 /** Namespace của từng tính năng (mỗi file một agent sở hữu). Thêm namespace mới = yêu cầu người tích hợp. */
-export const NAMESPACES = { assistant, models, codex, calendar, controls, peeks, notifications, media, updates, platform, inbox, profiles, ent, agents, quick, tools, live, health, smart };
+export const NAMESPACES = { assistant, models, codex, calendar, controls, peeks, notifications, media, updates, platform, inbox, profiles, ent, agents, quick, tools, live, health, smart, trouble };
 type Ns = typeof NAMESPACES;
 type NsKey = { [N in keyof Ns]: `${N & string}.${keyof Ns[N]["vi"] & string}` }[keyof Ns];
 
@@ -101,7 +103,10 @@ export type Key = keyof typeof CORE.vi | NsKey;
 export const LangContext = createContext<Lang>("vi");
 type Dict = Record<string, string | undefined>;
 /** Tra chuỗi: "ns.khoa" → namespace; khóa gốc → CORE. Thiếu bản dịch → tiếng Việt → chính khóa (không bao giờ undefined). */
-export const t = (lang: Lang, k: Key): string => {
+const isBaseLang = (l: string): l is Lang => l === "vi" || l === "en";
+export const t = (lang: Lang | (string & {}), k: Key): string => {
+  // Ngôn ngữ thêm bằng JSON (i18n/locales.ts): thiếu thì rơi về en rồi vi.
+  if (!isBaseLang(lang)) return overlayLookup(lang, k) ?? t("en", k);
   const dot = k.indexOf(".");
   if (dot > 0) {
     const ns = (NAMESPACES as Record<string, { vi: Dict; en: Dict }>)[k.slice(0, dot)];

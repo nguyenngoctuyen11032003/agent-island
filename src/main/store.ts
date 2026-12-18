@@ -19,11 +19,15 @@ function pidAlive(pid: number): boolean {
 export const isFakeSession = (id: string) => /^(demo|sim)-/i.test(id);
 /** Một phiên chưa kết thúc mà đã im lặng quá lâu lúc nạp lại thì không thể còn chạy (app đã tắt giữa chừng). */
 const RESTORE_GRACE_MS = 30 * 60 * 1000;
+/** Chờ tối đa bấy lâu giữa thay đổi đầu tiên và lần ghi đĩa, dù sự kiện cứ đến liên tục. */
+export const SAVE_MAX_WAIT_MS = 5000;
 
 /** Kho phiên trong bộ nhớ + lưu bền JSON; không phụ thuộc Electron. */
 export class SessionStore {
   private sessions = new Map<string, Session>();
   private saveTimer?: NodeJS.Timeout;
+  /** Lúc thay đổi đầu tiên chưa ghi: giới hạn thời gian chờ tối đa để dòng sự kiện liên tục không làm đói lần ghi. */
+  private dirtySince = 0;
   onChange: (prev: Map<string, Session>) => void = () => {};
   staleMs = 120_000;
 
@@ -125,10 +129,16 @@ export class SessionStore {
   private changed(before: Map<string, Session>) {
     this.onChange(before);
     clearTimeout(this.saveTimer);
-    this.saveTimer = setTimeout(() => this.flush(), 1000);
+    const now = Date.now();
+    if (!this.dirtySince) this.dirtySince = now;
+    // Gộp 1 giây, nhưng không quá SAVE_MAX_WAIT_MS kể từ thay đổi đầu tiên (trước đây 3 sự kiện/giây khiến lần ghi không bao giờ chạy).
+    const wait = Math.max(0, Math.min(1000, this.dirtySince + SAVE_MAX_WAIT_MS - now));
+    this.saveTimer = setTimeout(() => this.flush(), wait);
   }
 
   flush() {
+    clearTimeout(this.saveTimer);
+    this.dirtySince = 0;
     // Trước đây ghi thẳng (chết giữa chừng = file cụt); nay ghi tạm → đổi tên. .bak xoay tối đa 5 phút/lần.
     try { writeJsonAtomic(this.file, this.all().filter((x) => !isFakeSession(x.id)), { backup: { minIntervalMs: 300_000 } }); } catch { /* đĩa lỗi: bỏ qua */ }
   }

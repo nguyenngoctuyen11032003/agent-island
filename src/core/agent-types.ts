@@ -176,7 +176,7 @@ export const PERM_CHANNELS = [
 export const REMOTE_CHANNELS = ["list", "create", "revoke", "script", "status"] as const;
 
 /** `agentx:*` — trải nghiệm phiên. */
-export const AGENTX_CHANNELS = ["insights", "pin", "rename", "hideOld", "dismissInsight", "setView"] as const;
+export const AGENTX_CHANNELS = ["insights", "pin", "rename", "hideOld", "dismissInsight", "setView", "detail"] as const;
 
 // ---------------------------------------------------------------- Môi trường từ xa (10.4)
 

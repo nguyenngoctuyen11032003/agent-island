@@ -14,7 +14,8 @@ describe("perf(main): bảo vệ các tối ưu tiến trình chính", () => {
 
   it("gói cài chỉ mang locale vi và en-US, không mang sourcemap", () => {
     const y = readFileSync("electron-builder.yml", "utf8");
-    expect(y).toMatch(/electronLanguages:\s*\n\s*- vi\s*\n\s*- en-US/);
+    expect(y).toMatch(/electronLanguages:\s*\n\s*- (vi|en-US)\s*\n\s*- (vi|en-US)\s*\n(?!\s*- )/); // đúng hai locale: vi và en-US (thứ tự tùy)
+    expect(y).toMatch(/- vi\b/); expect(y).toMatch(/- en-US/);
     expect(y).toContain('"!**/*.map"');
   });
 

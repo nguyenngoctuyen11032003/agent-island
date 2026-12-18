@@ -192,6 +192,7 @@ export function Settings() {
   const failText = (e: unknown) => String((e as Error)?.message ?? e);
   /** "Mặc định: …" cho hàng có khóa trong CORE_DEFAULTS. */
   const W = { on: ts("def.on"), off: ts("def.off"), empty: ts("def.empty") };
+  const startupDelay = Number((s.features?.startup as { delaySec?: unknown } | undefined)?.delaySec ?? 8);
   const dv = (k: DefaultKey, unit?: string, labels?: Record<string, string>) => ts("def.label", { v: fmtDefault(CORE_DEFAULTS[k], W, unit, labels) });
   const dh = (k: DefaultKey) => ts("def.label", { v: fmtHotkeyDefault(String(CORE_DEFAULTS[k]), W) });
   const set = async (patch: Partial<S>) => {
@@ -290,6 +291,7 @@ export function Settings() {
             </select>
           </Row>
           <Row title={vi ? "Khởi động cùng hệ điều hành" : "Start with the OS"} kw="autostart|startup" desc={vi ? "Tự mở Agent Island khi bạn đăng nhập Windows." : "Open Agent Island automatically when you sign in to Windows."} def={dv("autostart")}><Toggle on={s.autostart} onChange={(v) => set({ autostart: v })} label="autostart" /></Row>
+          {s.autostart && <Row title={vi ? "Chờ sau khi đăng nhập" : "Wait after sign-in"} desc={vi ? "Đợi vài giây sau khi đăng nhập rồi mới mở, để máy không bị chậm lúc vừa bật. 0 = mở ngay." : "Wait a few seconds after sign-in before opening, so the PC is not slowed right at startup. 0 = open immediately."}><Num v={startupDelay} min={0} max={120} set={(n) => { void set({ features: { startup: { delaySec: n } } } as Partial<S>); }} unit="s" /></Row>}
           {/Mac/.test(navigator.userAgent) && <Row title={vi ? "Độ lệch tai thỏ (macOS)" : "Notch offset (macOS)"} desc={vi ? "Hạ island xuống để né tai thỏ của màn hình." : "Lower the island to clear the display notch."} def={dv("notchOffset", "px")}><Num v={s.notchOffset} set={(n) => set({ notchOffset: n })} unit="px" /></Row>}
         </Group>
       </>

@@ -3,7 +3,7 @@
  * tên giá trị mặc định = AppUserModelId "vn.ics.agent-island"). Logic tách khỏi Electron để test bằng adapter giả;
  * trình gỡ cài đặt NSIS (packaging/installer.nsh) xóa đúng giá trị đó.
  */
-import { AUTOSTART_FLAG } from "../core/startup-plan";
+import { AUTOSTART_FLAG } from "../core/startup-delay";
 
 export interface AutostartAdapter {
   isEnabled(): boolean;
@@ -16,8 +16,14 @@ export interface LoginItemApi {
   setLoginItemSettings(o: { openAtLogin: boolean; path?: string; args?: string[] }): void;
 }
 
+/**
+ * Tham số mặc định của mục tự khởi động: kèm cờ AUTOSTART_FLAG để app biết lần mở này do Windows đăng nhập (hàng đợi khởi động áp độ trễ
+ * khởi động cấu hình được, core/startup-plan.ts). Mở bằng tay (menu Start, shortcut) KHÔNG có cờ nên không bị trễ.
+ */
+export const AUTOSTART_LOGIN_OPTS: { path?: string; args?: string[] } = { args: [AUTOSTART_FLAG] };
+
 /** Electron yêu cầu truyền cùng path/args cho get và set thì openAtLogin mới đúng. */
-export function electronAutostart(app: LoginItemApi, opts: { path?: string; args?: string[] } = {}): AutostartAdapter {
+export function electronAutostart(app: LoginItemApi, opts: { path?: string; args?: string[] } = AUTOSTART_LOGIN_OPTS): AutostartAdapter {
   return {
     isEnabled: () => { const s = app.getLoginItemSettings({ ...opts }); return s.executableWillLaunchAtLogin ?? s.openAtLogin; },
     setEnabled: (on) => app.setLoginItemSettings({ openAtLogin: on, ...opts }),
@@ -52,8 +58,7 @@ export function autostartStatus(a: AutostartAdapter, wanted: boolean): Autostart
 
 // ---------------------------------------------------------------- Đăng ký thật cho bản đóng gói
 
-
-/** Cờ gắn vào lệnh Run: app biết mình được Windows mở lúc đăng nhập (hoãn việc nặng, xem core/startup-plan.ts). */
+/** Cờ gắn vào lệnh Run: app biết mình được Windows mở lúc đăng nhập (hoãn việc nặng theo độ trễ cấu hình, xem core/startup-plan.ts). */
 export const AUTOSTART_ARGS: readonly string[] = [AUTOSTART_FLAG];
 
 /**
