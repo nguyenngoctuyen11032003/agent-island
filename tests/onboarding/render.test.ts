@@ -70,13 +70,14 @@ describe("vẽ từng bước", () => {
     expect(out).toContain("Chưa chọn nhóm nào");
   });
 
-  it("bước 3: mỗi kết nối nói rõ SẼ ĐỌC GÌ và LƯU Ở ĐÂU, có Để sau, các nguồn chưa có ghi Sắp có (không có nút giả)", () => {
+  it("bước 3: mỗi kết nối nói rõ SẼ ĐỌC GÌ và LƯU Ở ĐÂU, có Để sau, KHÔNG có danh sách Sắp có giả", () => {
     const out = html(createElement(StepConnect, { ctx: ctxFor() }));
     expect(out.match(/<dt>Sẽ đọc<\/dt>/g)).toHaveLength(3);
     expect(out.match(/<dt>Lưu ở<\/dt>/g)).toHaveLength(3);
     expect(out.match(/Để sau/g)?.length).toBeGreaterThanOrEqual(3);
-    for (const name of ["Google", "Microsoft", "Telegram"]) expect(out).toContain(name);
-    expect(out.match(/Sắp có/g)?.length).toBeGreaterThanOrEqual(4);
+    // UX-C: bỏ thẻ "Sắp có" (Google/Microsoft/Telegram/trình duyệt) vì là tính năng chưa tồn tại, chỉ gây hiểu nhầm
+    for (const name of ["Google", "Microsoft", "Telegram"]) expect(out).not.toContain(name);
+    expect(out).not.toMatch(/Sắp có|Coming soon/);
     expect(out).toContain("~/.claude/settings.json");
     expect(out).toContain("role=\"switch\"");
     expect(out).toContain("Cài hook");

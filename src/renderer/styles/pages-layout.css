@@ -1,0 +1,66 @@
+/* Bố cục chung của các trang Cài đặt KHÔNG dùng Group/Row (UX-C, vùng ux-layout-pages).
+   Chỉ token --ai-*; không màu/khoảng cách cứng; không animate. Harness đo: scripts/layout/pages.mjs; cổng tĩnh: tests/design-gates/pages-layout.test.ts.
+
+   1) Gốc lỗi "ô nhập tràn thẻ": cửa sổ Cài đặt không có `box-sizing: border-box` toàn cục (island.css có, settings.css thì không) nên mọi
+      `width: 100%` + padding/viền của các ô nhập tính năng vượt cha. Đặt border-box cho toàn cây của cửa sổ (an toàn: island đã như vậy). */
+#root *, #root *::before, #root *::after { box-sizing: border-box; }
+
+/* 2) "Phương ngữ Section" của hệ thiết kế (Section/SettingRow/Card) trong các trang Công cụ, Live Activity, Sức khỏe, Riêng tư:
+      cùng ngôn ngữ với Group của Cài đặt: tiêu đề nhỏ phía trên, thân là MỘT thẻ bo tròn có viền mảnh, hàng cách nhau bằng đường kẻ. */
+:is(.tls-sec, .lva-page, .hl-root, .prv-root) .ai-section { gap: var(--ai-sp-2); margin: 0 0 var(--ai-sp-5); }
+:is(.tls-sec, .lva-page, .hl-root, .prv-root) .ai-section-head { padding-inline: var(--ai-sp-1); min-height: 0; }
+:is(.tls-sec, .lva-page, .hl-root, .prv-root) .ai-section-title { font-size: var(--st-fs-cap); font-weight: var(--ai-fw-semibold); letter-spacing: -.005em; color: var(--ai-fg-faint); line-height: var(--ai-lh-tight); }
+:is(.tls-sec, .lva-page, .hl-root, .prv-root) .ai-section-desc { padding-inline: var(--ai-sp-1); }
+:is(.tls-sec, .lva-page, .hl-root, .prv-root) .ai-section-body { gap: var(--ai-sp-3); padding: var(--ai-sp-3) var(--ai-sp-4); background: var(--fill), var(--ai-surface-1); border: 1px solid var(--rim); border-radius: var(--ai-r-lg); box-shadow: inset 0 1px 0 var(--hi), var(--ai-shadow-1); min-width: 0; }
+/* Thân chỉ gồm các hàng cài đặt: hàng tự có đệm dọc và đường kẻ, thân chỉ đệm ngang. */
+:is(.tls-sec, .lva-page, .hl-root, .prv-root) .ai-section-body:has(> .ai-srow) { gap: 0; padding-block: 0; }
+:is(.tls-sec, .lva-page, .hl-root, .prv-root) .ai-section-body > .ai-srow { border-bottom-color: var(--st-line); }
+/* Thẻ (ai-card) của các vùng công cụ: cùng bo góc/viền/nền với thẻ Group. */
+.tls-sec .ai-card { background: var(--fill), var(--ai-surface-1); border: 1px solid var(--rim); border-radius: var(--ai-r-lg); box-shadow: inset 0 1px 0 var(--hi), var(--ai-shadow-1); }
+.tls-sec .ai-card .ai-srow:last-child { border-bottom: 0; }
+.tls-sec .ai-card .ai-srow:first-child { padding-top: 0; }
+/* Thẻ nằm trong thẻ: Section/Card lồng nhau không được tự thêm viền/đệm lần nữa. */
+:is(.tls-sec, .lva-page, .hl-root, .prv-root) .ai-section-body .ai-section-body,
+:is(.tls-sec, .lva-page, .hl-root, .prv-root) .ai-card .ai-section-body { padding: 0; border: 0; background: none; box-shadow: none; border-radius: 0; }
+
+/* 3) Tiêu đề khối của từng trang: một cấp duy nhất, không lặp lại tên khối ở tiêu đề con đầu tiên. */
+.tls-sec { margin: 0 0 var(--ai-sp-6); }
+.tls-h, .lva-s-title { margin: 0 0 var(--ai-sp-3); font-size: var(--st-fs-title); font-weight: var(--ai-fw-semibold); color: var(--ai-fg); letter-spacing: -.005em; }
+/* Tiêu đề con đầu tiên của mỗi khối công cụ trùng tên khối (Launcher / Tập trung / Việc cần làm …): ẩn bằng CSS, vẫn là nhãn truy cập của vùng (aria-labelledby). */
+.tls-sec .fcs-title, .tls-sec .shf-set-title, .tls-sec .qkt-title { display: none; }
+.tls-sec > .ai-section:first-of-type > .ai-section-head:first-child:not(:has(.ai-section-actions)),
+.tls-sec > :is(section, div):not(.ai-section, .ai-card) > .ai-section:first-of-type:not(:has(.ai-section-actions)) > .ai-section-head:first-child { display: none; }
+/* Trang Live Activity: tiêu đề h3 đầu tiên trùng tên trang (h1) nên ẩn; các khối sau là tiêu đề cấp khối. */
+.lva-page > :first-child > .lva-s-title { display: none; }
+.lva-page { gap: var(--ai-sp-5); }
+/* Biểu mẫu nằm trong Section cùng tên (Tạo plugin / Nhập từ manifest): tiêu đề h4 bên trong lặp lại tiêu đề Section. */
+.lva-page .ai-section-body > :is(.lva-form, .lva-plugins) > .lva-h:first-child { display: none; }
+
+/* 4) Bảng số liệu (Sức khỏe, Riêng tư): tràn full-bleed trong thẻ, cột số căn phải CẢ tiêu đề lẫn ô (trước đây `.hl-num` thua `th, td` về độ ưu tiên
+      nên ô lệch trái còn tiêu đề căn phải), tiêu đề số được xuống dòng thay vì ép bảng rộng hơn thẻ. */
+:is(.hl-root, .prv-root) .ai-section-body > :is(.hl-scroll, .prv-scroll) { margin-inline: calc(-1 * var(--ai-sp-4)); border: 0; border-radius: 0; }
+:is(.hl-root, .prv-root) .ai-section-body:has(> :is(.hl-scroll, .prv-scroll):only-child) { padding-block: 0; }
+.hl-table td.hl-num, .hl-table th.hl-num { text-align: end; }
+.hl-table thead th.hl-num { white-space: normal; }
+.hl-table th, .hl-table td, .prv-table th, .prv-table td { padding-inline: var(--ai-sp-3); }
+.hl-table thead th, .prv-table thead th { vertical-align: bottom; }
+.prv-table td, .prv-table th[scope="row"] { overflow-wrap: anywhere; }
+
+/* 5) Trang Cập nhật: thẻ trạng thái nằm trong thẻ Group → bỏ viền/nền thứ hai (giữ chấm màu và chữ). */
+.card-box > .upd-wrap .upd-card, .card-box > .upd-card { background: none; border: 0; border-radius: 0; padding: var(--ai-sp-3) var(--ai-sp-4); }
+.card-box > .upd-wrap { padding: 0; }
+
+/* 6) Thẻ trong thẻ: danh sách kết nối / nguồn dữ liệu (Riêng tư) và khe cài đặt từng tích hợp (Live Activity) đã là thẻ, thân Section không thêm một lớp nữa. */
+.prv-root .ai-section-body:has(.prv-conn, .prv-src) { padding: 0; background: none; border: 0; box-shadow: none; border-radius: 0; }
+.lva-conn-slot .ai-card { padding: 0; background: none; border: 0; box-shadow: none; border-radius: 0; }
+.lva-conn-slot .ai-section-body { padding-inline: var(--ai-sp-3); }
+/* Địa chỉ webhook (ô chỉ đọc, dài): đủ rộng để thấy gần hết, hàng tự xuống dòng khi hẹp. */
+.lic-url { min-width: min(100%, 26em); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); text-overflow: ellipsis; }
+
+/* 7) Dấu trạng thái lỗi có icon (`<span class="err"><svg/>chữ</span>`): `.ok` đã là flex có khoảng cách, `.err` thì không nên icon dính sát chữ. */
+.err:has(> svg:first-child) { display: inline-flex; align-items: center; gap: var(--ai-sp-1); }
+
+/* 8) Chữ phóng to (≥ 150 %): bảng số liệu bớt đệm ngang để vừa thẻ, không phải cuộn ngang. */
+html[data-text-big] :is(.hl-table, .prv-table) :is(th, td) { padding-inline: var(--ai-sp-2); }
+/* chữ lớn: cột Kích thước (kèm "· N tệp") được xuống dòng thay vì ép bảng rộng hơn khung */
+html[data-text-big] .prv-table .prv-num { white-space: normal; }

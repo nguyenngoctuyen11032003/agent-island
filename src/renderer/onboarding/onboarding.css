@@ -94,9 +94,7 @@
 .ob-choice:active { transform: scale(var(--ai-press-scale)); }
 .ob-choice.is-on { background: var(--ai-accent-soft); border-color: var(--ai-accent); color: var(--ai-accent); font-weight: var(--ai-fw-semibold); }
 
-/* ---- sắp có, thử trực tiếp, cử chỉ ---- */
-.ob-soon { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: var(--ai-sp-2) var(--ai-sp-4); }
-.ob-soon li { display: inline-flex; align-items: center; gap: var(--ai-sp-2); color: var(--ai-fg-muted); }
+/* ---- thử trực tiếp, cử chỉ ---- */
 .ob-trygrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: var(--ai-sp-3); }
 .ob-gestures { margin: 0; padding-inline-start: 1.2em; display: grid; gap: var(--ai-sp-2); color: var(--ai-fg-muted); }
 .ob-kbd { margin-inline-start: var(--ai-sp-2); padding: 0 var(--ai-sp-2); border: 1px solid var(--ai-line-strong); border-radius: var(--ai-r-xs); background: var(--ai-surface-2); color: var(--ai-fg); font-family: var(--ai-font-mono); font-size: var(--ob-fs-small); white-space: nowrap; }
