@@ -64,3 +64,8 @@
 html[data-text-big] :is(.hl-table, .prv-table) :is(th, td) { padding-inline: var(--ai-sp-2); }
 /* chữ lớn: cột Kích thước (kèm "· N tệp") được xuống dòng thay vì ép bảng rộng hơn khung */
 html[data-text-big] .prv-table .prv-num { white-space: normal; }
+
+/* Khối "Khởi động & an toàn" (src/renderer/startup/StartupCards.tsx): danh sách module đã tạm tắt. */
+.stu-list { display: flex; flex-direction: column; gap: var(--ai-sp-2); width: 100%; }
+.stu-item { display: flex; align-items: center; justify-content: space-between; gap: var(--ai-sp-3); min-width: 0; }
+.stu-item > span { min-width: 0; overflow-wrap: anywhere; }

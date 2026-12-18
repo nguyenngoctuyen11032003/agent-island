@@ -61,6 +61,17 @@ describe("gõ nhanh: không dội IPC mỗi phím", () => {
   });
 });
 
+describe("bộ gõ IME (đang soạn)", () => {
+  it("đang soạn chỉ cập nhật ô nhập, không truy vấn; chốt (compositionend) mới truy vấn đúng câu cuối", async () => {
+    const { bridge, ctl } = make();
+    ctl.setQuery("x", true); ctl.setQuery("xi", true); ctl.setQuery("xin", true);
+    expect(bridge.calls).toHaveLength(0);
+    expect(ctl.getState().q).toBe("xin");
+    ctl.commit();
+    expect(bridge.calls.map((c) => c.q)).toEqual(["xin"]);
+  });
+});
+
 describe("trạng thái chờ, lỗi, chỉ mục", () => {
   it("chờ quá 180 ms mới báo slow (không nháy khung xương); xong thì tắt", async () => {
     const { bridge, timers, ctl } = make();

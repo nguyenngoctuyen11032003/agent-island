@@ -1,0 +1,138 @@
+# Lịch sử thay đổi
+
+Định dạng theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/). Mọi mục dưới đây lấy từ báo cáo giai đoạn trong `NOTES/report-*.md`, `NOTES/electron-45.md` và lịch sử PR trên `main`; số liệu là số đo ở thời điểm viết báo cáo đó. Mục nào chưa kiểm chứng trên máy thật được ghi rõ.
+
+**Trạng thái phát hành:** chưa có bản phát hành nào được đăng (`package.json` ghi `0.1.0`, ghi chú nháp ở [`docs/releases/v0.1.0.md`](docs/releases/v0.1.0.md)). Vì vậy mọi thay đổi nằm dưới **[Chưa phát hành]**, nhóm theo giai đoạn làm việc (mới nhất trước). Khi phát hành, mỗi nhóm sẽ gộp vào mục phiên bản tương ứng.
+
+## [Chưa phát hành]
+
+### Gói 12 — Tài liệu và trang Khắc phục sự cố (đang làm, nhánh `feat/g12-docs`)
+
+#### Thêm
+- Trang **Cài đặt › Nâng cao › Khắc phục sự cố** với năm mục kiểm tra tự động chạy thật trên máy: thông báo không hiện, hook không hoạt động, island sai màn hình, trùng phím tắt, game/toàn màn hình chặn island. Có nút **Kiểm tra tất cả**, nút **Kiểm tra sau 5 giây** cho mục toàn màn hình và nút sửa **Đưa island về đúng màn hình**.
+- `docs/troubleshooting.md` (vi) và `docs/troubleshooting.en.md` (en) với cùng nội dung; `docs/user-guide.md`, `docs/features.md`, `docs/development.md`; `README.en.md`.
+- Test kiểm liên kết tương đối trong tài liệu và kiểm tài liệu khắc phục sự cố khớp với mã trong app (`tests/docs/`).
+
+#### Thay đổi
+- `README.md` viết lại cho người dùng cuối (cài đặt, cập nhật, gỡ cài đặt, hỏi nhanh, riêng tư, ảnh chụp). Nội dung lập trình chuyển sang `docs/development.md`; bảng tính năng, so sánh Quiera và hạn chế sang `docs/features.md`; cách dùng sang `docs/user-guide.md`.
+- `CONTRIBUTING.md` ghi rõ quy ước nhánh `feat/<slug>`, commit và `OWNERSHIP.md`.
+
+### Gói UX — chuẩn hóa Cài đặt, giao diện sáng, Điều khiển nhanh, Island thông minh (2026-12-18, #120)
+
+#### Thêm
+- **Island thông minh:** tự ẩn khỏi ảnh chụp/quay màn hình (Print Screen, Win+Shift+S, Win+Alt+R, Snipping Tool, Game Bar, OBS…); khi chơi game hoặc trợ lý đang trao đổi mà bỏ ghim thì thu thành **Orb**.
+- **Điều khiển nhanh:** Hotspot, Chế độ máy bay, Chụp màn hình, Quay màn hình (Snipping Tool), độ sáng, micro, âm lượng.
+- Đồng hồ island có giây; avatar Hộp thư theo loại tin; nút "Đánh dấu tất cả đã đọc".
+
+#### Thay đổi
+- Cài đặt chuẩn hóa: nhóm "AI & Agent" gồm hai trang (Trợ lý AI, Agent); trang trợ lý gom Claude và Codex vào cùng một hàng nhà cung cấp.
+- Giao diện sáng: nền trắng, thanh bên xám nhạt, thẻ viền mảnh; scheme tối giữ nguyên.
+- Bố cục pill là hàng flex có khoảng cách đều (8–12 px thay vì 7–305 px); huy hiệu hộp thư và chấm ghi âm không còn đè nhau.
+
+#### Sửa
+- Lỗi bố cục island: 264 trên 308 lượt đo vi/en × chữ 100/200% × DPR 1/2 có lỗi, sau gói còn 0. Các trang ngoài island: 456 trạng thái đo, 0 lỗi (14 cảnh báo là chữ cắt "…" có chủ ý ở Launcher).
+- CPU của Orb: 21–49% một lõi (CSS keyframes) xuống khoảng 3% khi nghỉ.
+
+### Gói 11 — Kiểm thử và chất lượng (2026-12-17, #118, #119)
+
+#### Thêm
+- **Sức khỏe & chẩn đoán:** gói chẩn đoán đã che bí mật, bạn tự chọn nơi lưu.
+- Hạ tầng kiểm thử: `tests/qa/_pbt` (kiểm thử thuộc tính, hạt giống `QA_SEED`), `npm run e2e` (7 kịch bản cô lập), quét trợ năng DOM thật, `perf:check`, `soak`, cổng `gate:core`, quét bí mật `scan:secrets`, job `gates` và `ci-ok` trong CI, mẫu PR, `docs/qa-matrix.md`, `docs/qa-manual.md`.
+- Ghi file nguyên tử (tạm → fsync → đổi tên) kèm `.bak` và tự sửa cho 12 kho dữ liệu.
+
+#### Sửa
+- Fuzz tìm và sửa 7 lỗi thật, gồm thuật toán iCal bị khuếch đại (152 s xuống 243 ms) và `verifyEnv` truthy bị coi là đã xác thực.
+- Kiểm thử "mất tin = 0" tìm và sửa 8 lỗi; lời nhắc dội lên island khi bão 500 tin khẩn còn tối đa 3 mỗi phút.
+- Renderer treo (`unresponsive`) trước đây không bao giờ được tạo lại, nay tạo lại khoảng 1 giây sau; renderer sập tạo lại trong khoảng 0,6 giây (trước 0,9 giây).
+
+### Nâng Electron 38.8.6 lên 45.7.0 (2026-12-17, #117)
+
+#### Thay đổi
+- Xử lý các thay đổi phá vỡ của Electron 42–45 (clipboard bất đồng bộ, gói `electron` không tải binary khi cài, quyền `display-capture`…). Cả 124 ảnh chuẩn hồi quy hình ảnh được sinh lại vì Chromium mới hiển thị chữ khác đi.
+- `npm audit` cho gói `electron` không còn khuyến cáo mức cao; CI đổi từ báo cáo sang cổng chặn.
+
+#### Còn tồn
+- `safeStorage` đồng bộ bị đánh dấu sẽ gỡ ở Electron 46: cần chuyển sang API bất đồng bộ trước khi nâng tiếp (`NOTES/electron-45.md`).
+
+### Rà soát, sửa, dọn và tối ưu (2026-12-17, #115, #116)
+
+#### Sửa
+- Hai lỗi P0: xuất, nhập và đặt lại cấu hình không hoạt động đúng; toàn bộ lỗi P1 sửa được an toàn và phần lớn P2 (`NOTES/audit-findings.md`).
+
+#### Thay đổi
+- RAM private khi nhàn rỗi 211,6 MB xuống 177,6 MB (ngân sách 150 MB **vẫn chưa đạt**); số tiến trình Electron 5 xuống 4; CPU 0,07% một lõi.
+- Dọn rác có bằng chứng, chuyển ghi chú lịch sử sang `docs/archive/`, thêm `NOTES/INDEX.md`.
+
+### M10 — Bảo mật, riêng tư, cập nhật, ký số (2026-12-17, #107, #108)
+
+#### Thêm
+- Cập nhật v2 có chữ ký Ed25519 (khóa chính và phụ, chống phát lại, hết hạn, chống hạ cấp), chuỗi cung ứng (Electron Fuses, audit, kiểm giấy phép, SBOM CycloneDX, Dependabot), trung tâm riêng tư ("Island đang kết nối tới đâu", kiểm kê dữ liệu, **Xuất dữ liệu**), che dữ liệu nhạy cảm mở rộng (khóa API nhiều nhà cung cấp, JWT, chuỗi kết nối DB, khóa riêng, thẻ qua Luhn, OTP).
+
+#### Thay đổi
+- Cứng hóa Electron (CSP chặt, kiểm nguồn gọi IPC, từ chối quyền trình duyệt mặc định, chặn điều hướng và `window.open`).
+- Trình gỡ NSIS không còn dựa vào `RunAsNode`.
+
+#### Lưu ý
+- Khóa Ed25519 và chứng chỉ ký số do chủ dự án tự tạo; hằng số khóa công khai trong `src/main/updater.ts` đang trống nên app mới chỉ kiểm SHA-256, chưa kiểm chữ ký. Trình cài hiện chưa ký số.
+
+### M9 — Live Activity API và plugin (2026-12-17, #105, #106)
+
+#### Thêm
+- Máy chủ Live Activity cục bộ (HTTP và WebSocket tự viết, chỉ `127.0.0.1`, xác thực Bearer, mặc định **tắt**), CLI `island` (`push|remove|list|ping|login`), tab "Live", thanh tiến độ trên viên thuốc và sáu tích hợp mẫu chỉ đọc (CI, tải xuống, OBS, Home Assistant, Jira, Linear). Tài liệu ở `docs/live-activity-api.md` và `docs/integrations/`.
+
+### M8 — Launcher, tập trung, ghi chú, clipboard, công cụ nhanh (2026-12-17, #103, #104)
+
+#### Thêm
+- Launcher mới (tiền tố lệnh, tính toán, đổi đơn vị, tìm ghi chú/việc/hộp thư/lịch/clipboard), phiên tập trung, việc cần làm và nhắc bằng câu tự nhiên, ghi chú Markdown kèm ghi âm chuyển chữ cục bộ, clipboard mã hóa (mặc định tắt), Shelf giữ bản sao tệp tạm, công cụ nhanh (chọn màu, đồng hồ thế giới, chụp màn hình).
+
+### M7 — Giao diện, ghép đôi điện thoại, onboarding, Cài đặt (2026-12-17, #100, #101, #102)
+
+#### Thêm
+- Hệ thiết kế token `--ai-*`, onboarding 5 bước, cử chỉ touchpad, chọn màn hình và căn chỉnh vị trí island, ghép đôi điện thoại qua HTTPS tự ký (mã 6 số dùng một lần hết hạn sau 2 phút; mặc định tắt).
+
+#### Sửa
+- Viên thuốc đếm đúng agent và subagent (1 phiên với 10 subagent nay đếm 11 thay vì 1).
+
+### M6 — Nâng cấp theo dõi AI agent (2026-12-17, #98, #99)
+
+#### Thêm
+- Hàng đợi duyệt quyền nhiều yêu cầu, "Luôn cho phép" do island quản lý (phạm vi, hạn, thu hồi), phân loại lệnh nguy hiểm 10 nhóm, lớp `AgentAdapter` (thêm Gemini CLI, Cursor, Copilot CLI, OpenCode, Aider) và môi trường từ xa WSL2/SSH/container (mặc định tắt).
+
+#### Lưu ý
+- Các agent mới và môi trường từ xa chưa thử với công cụ hoặc môi trường thật (chỉ có test chuẩn hóa).
+
+### M2–M5 — Hộp thư, Lịch, Hồ sơ ngữ cảnh, Giải trí (2026-12-16 đến 2026-12-17, #85–#97)
+
+#### Thêm
+- Hộp thư hợp nhất (lõi thuần, kho lưu trữ, giao diện), mở rộng module Lịch, hồ sơ ngữ cảnh (nhận diện ứng dụng đang dùng), và nhóm Giải trí (media nâng cao, âm thanh, game, thẻ học). Chi tiết: `NOTES/inbox-*.md`, `NOTES/calendar*.md`, `NOTES/profile-*.md`, `NOTES/ent-*.md`.
+
+### M1 — Đáng tin (2026-12-16, #76, #78, #80)
+
+#### Thêm
+- Cập nhật có chữ ký Ed25519, fail-closed; công cụ tạo khóa (`scripts/gen-update-key.mjs`) và `docs/releases/SIGNING.md`.
+
+#### Sửa
+- `hook.js` in nguyên thân phản hồi lạ của máy chủ; `decide()` báo thành công giả khi kết nối đã chết; điện thoại duyệt được lệnh bị cắt.
+- `redact` với đầu vào xấu 1 MB từ 238 s xuống 1–50 ms; `danger` từ 89 s xuống 0 ms; bắt thêm các biến thể lệnh nguy hiểm trên Windows.
+
+### M0 — Nền (2026-12-16, #75–#83)
+
+#### Thêm
+- Hạ tầng đo (`AGENT_ISLAND_HOME`, `npm run perf`), máy trạng thái island và bộ lập lịch thuần, `OWNERSHIP.md`.
+
+#### Thay đổi
+- Tách `src/main/index.ts` từ 800 dòng xuống 209 dòng, không đổi hành vi. Vòng dò con trỏ 120 ms được thay bằng dò theo nhu cầu.
+
+#### Lưu ý
+- Ngân sách RAM ≤ 150 MB và không PowerShell thường trú chưa đạt (xem mục Rà soát ở trên).
+
+### Đợt đầu — trợ lý, giọng nói, lịch, Codex, phát hành (2026-12-15 đến 2026-12-16)
+
+#### Thêm
+- Theo dõi phiên Claude Code và Codex trên island, duyệt quyền ngay trên island, trợ lý chat qua Claude CLI hoặc Codex CLI (chọn model, lịch sử, dừng, tạo lại, mở rộng), giọng nói nhận dạng trên máy (whisper.cpp) và đọc trả lời bằng Piper, lịch iCal với nhắc họp và nút Tham gia, điều khiển nhanh (Wi-Fi, Bluetooth, âm lượng), Peeks, thông báo Windows chép vào island kèm "Không bỏ lỡ tin" (tin ưu tiên vượt Không làm phiền, tóm tắt tin lỡ, chép mã OTP), nhạc đang phát, lời bài hát đồng bộ, logo mới, trình cài NSIS và quy trình phát hành.
+
+#### Sửa
+- `config.json` có BOM UTF-8 đọc được; nhiều lỗi nhận dạng giọng nói (mất đầu câu, tiếng ồn, chỉnh VAD); khung nói trực tiếp tự cuộn.
+
+#### Thay đổi
+- Hoạt ảnh "đang diễn ra" chạy từng đợt, có chế độ tiết kiệm pin: CPU khi có một agent đang chạy khoảng 51–65% một lõi xuống khoảng 3–4%.

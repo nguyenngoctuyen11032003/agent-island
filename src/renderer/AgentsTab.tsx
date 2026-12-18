@@ -15,6 +15,7 @@ import { launchText, type LaunchRes } from "./agents/launch-msg";
 import { focusMessage } from "./agents/focus";
 import { RosterPanel, useRoster } from "./agents/roster";
 import { useAgentx, type AgentxApi } from "./agents/hooks";
+import { useSessionDetail } from "./agents/session-detail";
 import { useTe } from "./agents/i18n";
 import { InsightBannerView } from "./agents/InsightBanner";
 import { buildList, prefsKey, readPrefs, type Row } from "./agents/session-model";
@@ -85,7 +86,8 @@ export function AgentsTabView({ snap, now, setToast, detailId, setDetailId, agen
   const summaries = useMemo(() => new Map<string, TurnSummary>((agentx?.summaries ?? []).map((m) => [m.sessionId, m])), [agentx?.summaries]);
   const rows = useMemo(() => new Map<string, Row>([...model.groups.flatMap((g) => g.rows), ...model.ended].map((r) => [r.s.id, r])), [model]);
   const nameOf = (id: string) => rows.get(id)?.name ?? prefs.aliases[id] ?? snap.sessions.find((x) => x.id === id)?.displayName ?? "?";
-  const detail = detailId ? snap.sessions.find((s) => s.id === detailId) : undefined;
+  // Phiên đã xong/ẩn trong ảnh chụp là bản cắt gọn: màn chi tiết lấy bản đầy đủ theo yêu cầu (agentx:detail).
+  const detail = useSessionDetail(detailId ? snap.sessions.find((s) => s.id === detailId) : undefined);
   const insights = (agentx?.insights ?? []).filter((i) => snap.sessions.some((s) => s.id === i.sessionId && !s.hidden));
 
   const focus = async (id: string, e: React.MouseEvent) => {

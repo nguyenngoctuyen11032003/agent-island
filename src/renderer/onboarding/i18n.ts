@@ -1,4 +1,6 @@
 import { defineNs } from "../i18n/define";
+import { interp } from "../i18n/format";
+import { overlayLookup } from "../i18n/locales";
 
 /**
  * Chuỗi của onboarding (vi + en đầy đủ). Người tích hợp đăng ký namespace `onboarding` trong src/renderer/i18n.ts
@@ -73,7 +75,7 @@ const ns = defineNs({
     later: "Để sau",
     nTitle: "Thông báo Windows",
     nToggle: "Chép thông báo Windows lên island",
-    nReads: "Tên ứng dụng, tiêu đề và nội dung các thông báo mới trong trung tâm thông báo Windows.",
+    nReads: "Tên ứng dụng, tiêu đề và nội dung các thông báo mới trong trung tâm thông báo Windows. Telegram, Zalo, Teams, Gmail… được đọc qua đường này, không cần đăng nhập riêng.",
     nStores: "Chỉ trong bộ nhớ (tối đa 50 tin), không ghi đĩa, không ghi log, không gửi đi đâu.",
     nNeeds: "Cần quyền “Cho phép ứng dụng truy cập thông báo” của Windows. Windows không cho trả lời thay ứng dụng: bấm vào tin sẽ mở ứng dụng đó.",
     nChecking: "Đang kiểm tra quyền của Windows",
@@ -93,7 +95,7 @@ const ns = defineNs({
     kReinstall: "Cài lại",
     kInstalling: "Đang cài…",
     kInstalled: "Đã cài hook",
-    kRestart: "Phiên Claude đang mở cần khởi động lại để nhận hook. Muốn thử: mở một phiên Claude Code mới, nó sẽ hiện trên island.",
+    kRestart: "Phiên Claude đang mở cần khởi động lại để nhận hook. Sau khi cài, nút thử sẽ chạy hook thật với một phiên giả: nó hiện trên island vài giây rồi tự đóng.",
     kErr: "Không cài được hook cho Claude Code",
     xTitle: "Hook cho Codex",
     xReads: "Trạng thái phiên Codex (đang chạy, xong) và các yêu cầu quyền, qua hook.",
@@ -112,13 +114,11 @@ const ns = defineNs({
     trying: "Đang gửi…",
     tryOk: "Đã gửi: hãy nhìn lên island.",
     tryErr: "Không thử được",
+    tryHidden: "Island đang ẩn mục thử vì hồ sơ “{profile}” (họp, tập trung, game, vắng mặt…). Đó là hành vi bình thường: mục này sẽ hiện khi bạn quay lại hồ sơ thường.",
     tryUnavailable: "Tính năng thử chưa được nối vào bản này (kênh onb). Bỏ qua được.",
     // 4 vị trí và độ nhạy
     fTitle: "Vị trí và độ nhạy",
-    fLead: "Mặc định đã ổn cho đa số. Chỉnh nhanh ba thứ, còn lại ở Cài đặt.",
-    plTitle: "Vị trí island",
-    plBody: "Mặc định ở giữa mép trên. Lệch trái hoặc phải, né webcam, chọn màn hình: ở Cài đặt › Giao diện.",
-    plLink: "Mở Cài đặt › Giao diện",
+    fLead: "Mặc định đã ổn cho đa số. Chọn màn hình và vị trí island, độ nhạy, âm thanh, sáng hay tối; còn lại ở Cài đặt.",
     delayTitle: "Độ trễ khi rê chuột",
     delayHint: "Thời gian giữ chuột ở mép trên trước khi island bung ra. Ngắn thì nhạy, dài thì ít bung nhầm.",
     delayGroup: "Độ trễ rê chuột",
@@ -140,11 +140,11 @@ const ns = defineNs({
     tTitle: "Thử trực tiếp",
     tLead: "Bấm từng nút rồi nhìn lên mép trên màn hình. Đây chỉ là dữ liệu giả, không mở gì thật.",
     tmTitle: "Cuộc họp giả",
-    tmBody: "Island hiện đếm ngược cuộc họp và bật Không làm phiền.",
+    tmBody: "Island hiện đếm ngược một cuộc họp mẫu, không có trong lịch của bạn.",
     tnTitle: "Tin nhắn giả",
-    tnBody: "Một tin mới hiện trên island, như tin từ Teams hay Zalo.",
+    tnBody: "Một thông báo mẫu hiện trên island, giống tin từ Teams hay Zalo.",
     tuTitle: "Bài nhạc giả",
-    tuBody: "Thẻ nhạc với nút phát, tua, bài kế.",
+    tuBody: "Island hiện một bài hát mẫu (tên bài, nghệ sĩ). Khi bạn phát nhạc thật, thẻ nhạc có nút phát, tua, bài kế.",
     tTried: "Đã thử {n} trên 3",
     tTriedChip: "Đã thử",
     tGestures: "Cử chỉ nên biết",
@@ -199,7 +199,7 @@ const ns = defineNs({
     pGamerD: "PC performance, music, no interruptions.",
     pEntertainment: "Movies and music",
     pEntertainmentD: "Music and video card, quick controls.",
-    rCounts: "{m} features · {t} tabs",
+    rCounts: "{m, plural, one {# feature} other {# features}} · {t, plural, one {# tab} other {# tabs}}",
     rSelected: "{n} selected.",
     rNone: "No group selected: defaults stay as they are.",
     rLoading: "Loading presets",
@@ -219,7 +219,7 @@ const ns = defineNs({
     later: "Later",
     nTitle: "Windows notifications",
     nToggle: "Mirror Windows notifications to the island",
-    nReads: "App name, title and text of new toasts in the Windows notification center.",
+    nReads: "App name, title and text of new toasts in the Windows notification center. Telegram, Zalo, Teams, Gmail… are read this way, with no separate sign-in.",
     nStores: "Memory only (max 50 items), never written to disk or logs, never sent anywhere.",
     nNeeds: "Needs Windows' “Let apps access your notifications” permission. Windows does not let other apps reply: clicking a toast opens its app.",
     nChecking: "Checking Windows permission",
@@ -239,7 +239,7 @@ const ns = defineNs({
     kReinstall: "Reinstall",
     kInstalling: "Installing…",
     kInstalled: "Hook installed",
-    kRestart: "Claude sessions already open must be restarted to pick up the hook. To try it: open a new Claude Code session and it shows on the island.",
+    kRestart: "Claude sessions already open must be restarted to pick up the hook. After installing, the test button runs the real hook with a sample session: it shows on the island for a few seconds, then closes itself.",
     kErr: "Could not install the Claude Code hook",
     xTitle: "Codex hook",
     xReads: "Codex session status (running, done) and permission requests, through a hook.",
@@ -258,12 +258,10 @@ const ns = defineNs({
     trying: "Sending…",
     tryOk: "Sent: look up at the island.",
     tryErr: "Could not run the test",
+    tryHidden: "The island is hiding the test item because of the “{profile}” profile (meeting, focus, game, away…). That is normal: it will show once you are back on the normal profile.",
     tryUnavailable: "The test feature is not wired into this build yet (onb channel). You can skip.",
     fTitle: "Position and sensitivity",
-    fLead: "Defaults suit most people. Tweak three things now, the rest lives in Settings.",
-    plTitle: "Island position",
-    plBody: "Centered on the top edge by default. Shift left or right, dodge the webcam, pick a display: Settings › Appearance.",
-    plLink: "Open Settings › Appearance",
+    fLead: "Defaults suit most people. Pick the display and island position, hover delay, sound and light or dark; the rest lives in Settings.",
     delayTitle: "Hover delay",
     delayHint: "How long the pointer rests at the top edge before the island opens. Short is responsive, long avoids accidental opens.",
     delayGroup: "Hover delay",
@@ -284,11 +282,11 @@ const ns = defineNs({
     tTitle: "Try it live",
     tLead: "Press each button and look at the top edge of your screen. This is fake data and opens nothing real.",
     tmTitle: "Fake meeting",
-    tmBody: "The island shows a meeting countdown and turns on Do Not Disturb.",
+    tmBody: "The island shows a countdown for a sample meeting that is not on your calendar.",
     tnTitle: "Fake message",
-    tnBody: "A new message shows on the island, like one from Teams or Zalo.",
+    tnBody: "A sample notification shows on the island, like one from Teams or Zalo.",
     tuTitle: "Fake song",
-    tuBody: "A music card with play, seek and next.",
+    tuBody: "The island shows a sample song (title, artist). When you play real music, the music card has play, seek and next.",
     tTried: "{n} of 3 tried",
     tTriedChip: "Tried",
     tGestures: "Gestures worth knowing",
@@ -305,10 +303,11 @@ export default ns;
 
 export type OnbKey = keyof typeof ns.vi;
 
-/** Tra chuỗi: thiếu bản dịch → tiếng Việt → chính khóa. `vars` thay {tên}. */
-export function tr(lang: "vi" | "en", key: OnbKey, vars?: Record<string, string | number>): string {
-  const dict = ns[lang] as Record<string, string>;
-  let s = dict[key] ?? (ns.vi as Record<string, string>)[key] ?? key;
-  if (vars) for (const [k, v] of Object.entries(vars)) s = s.split(`{${k}}`).join(String(v));
-  return s;
+/**
+ * Tra chuỗi: thiếu bản dịch → tiếng Việt → chính khóa. `vars` thay {tên} và khối số nhiều "{n, plural, one {…} other {…}}" (i18n/format.ts).
+ * Ngôn ngữ thêm bằng JSON (i18n/locales.ts) tra khóa phẳng "onboarding.<khóa>", thiếu thì rơi về en.
+ */
+export function tr(lang: "vi" | "en" | (string & {}), key: OnbKey, vars?: Record<string, string | number>): string {
+  const own = lang === "vi" ? ns.vi[key] : lang === "en" ? ns.en[key] : overlayLookup(lang, `onboarding.${key}`) ?? ns.en[key];
+  return interp(own ?? (ns.vi as Record<string, string>)[key] ?? key, vars, lang);
 }

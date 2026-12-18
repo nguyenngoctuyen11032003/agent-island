@@ -9,7 +9,7 @@ export { mean, percentile };
 /** Chuẩn hóa kết quả JSON của sample-tree.ps1 (PowerShell 5.1 có thể đưa một phần tử thành đối tượng đơn). */
 export function normalizeSample(raw) {
   const procs = raw?.procs == null ? [] : Array.isArray(raw.procs) ? raw.procs : [raw.procs];
-  return { t: Number(raw?.t) || 0, procs: procs.map((p) => ({ pid: p.pid, ppid: p.ppid, name: String(p.name ?? ""), type: String(p.type ?? ""), ws: +p.ws || 0, priv: +p.priv || 0, wsPriv: +p.wsPriv || 0, handles: +p.handles || 0, cpu: +p.cpu || 0 })) };
+  return { t: Number(raw?.t) || 0, procs: procs.map((p) => ({ pid: p.pid, ppid: p.ppid, name: String(p.name ?? ""), type: String(p.type ?? ""), ws: +p.ws || 0, priv: +p.priv || 0, wsPriv: +p.wsPriv || 0, handles: +p.handles || 0, cpu: +p.cpu || 0, script: String(p.script ?? ""), born: +p.born || 0 })) };
 }
 
 /** Một dòng số liệu của mẫu: tổng bộ nhớ/handle/số tiến trình + thời gian CPU lũy kế (100 ns). */
@@ -22,7 +22,9 @@ export function summarizeSample(s) {
     const e = (byType[p.type] ??= { count: 0, wsPrivMB: 0 });
     e.count++; e.wsPrivMB += p.wsPriv / MB;
   }
-  return { t: s.t, procs: s.procs.length, wsMB: ws / MB, privMB: priv / MB, wsPrivMB: wsPriv / MB, handles, cpuTime100ns: cpu, cpuByPid, pids: s.procs.map((p) => p.pid), byType };
+  return { t: s.t, procs: s.procs.length, wsMB: ws / MB, privMB: priv / MB, wsPrivMB: wsPriv / MB, handles, cpuTime100ns: cpu, cpuByPid, typeByPid: Object.fromEntries(s.procs.map((p) => [p.pid, p.script ? `${p.type}:${p.script}` : p.type])), pids: s.procs.map((p) => p.pid), byType,
+    // Tiến trình phụ theo script (PowerShell…): để thấy helper nào sinh thêm / khởi động lại giữa các mẫu.
+    kids: s.procs.filter((p) => p.script).map((p) => ({ pid: p.pid, script: p.script, born: p.born })) };
 }
 
 /**
@@ -112,4 +114,57 @@ export function durationMs({ hours, minutes } = {}) {
 export function warmupMs(totalMs, override) {
   if (Number.isFinite(override) && override >= 0) return override;
   return Math.min(totalMs * 0.4, 30 * 60_000, Math.max(3 * 60_000, Math.round(totalMs * 0.1)));
+}
+
+/** CPU (% một lõi, trung bình trên khoảng [t đầu, t cuối] của `rows`) theo loại tiến trình (main/renderer/gpu/… hoặc powershell:script). Cộng theo từng PID như `withCpu`. */
+export function cpuByType(rows) {
+  const out = {};
+  if (rows.length < 2) return out;
+  for (let i = 1; i < rows.length; i++) {
+    const p = rows[i - 1], r = rows[i];
+    for (const [pid, c] of Object.entries(r.cpuByPid ?? {})) {
+      const before = p.cpuByPid?.[pid];
+      const d = before === undefined ? c : Math.max(0, c - before);
+      const ty = r.typeByPid?.[pid] ?? "?";
+      out[ty] = (out[ty] ?? 0) + d;
+    }
+  }
+  const span = rows.at(-1).t - rows[0].t;
+  for (const k of Object.keys(out)) out[k] = span > 0 ? (out[k] / 1e4 / span) * 100 : 0;
+  return out;
+}
+
+/** PowerShell phụ thường trú của app (mỗi loại đúng 1 bản). */
+export const RESIDENT_HELPERS = ["media.ps1", "profile-foreground.ps1", "smart-capture-keys.ps1"];
+/**
+ * Dấu hiệu "có tương tác từ ngoài" tới app cô lập: soak KHÔNG bao giờ rê chuột/bấm phím vào island, nên các helper dựng khi
+ * hover/bung island (focus.ps1: hover; top.ps1: tab Hệ thống khi bung) hoặc khi bấm mic (whisper-server.exe, tar.exe giải nén runtime)
+ * chỉ xuất hiện khi người dùng/tiến trình khác trên cùng màn hình đang chạm vào cửa sổ island hoặc nhấn phím tắt toàn cục.
+ * Chúng tự tắt (focus.ps1 sau 120 s rảnh) nên không phải rò rỉ, nhưng làm số đo vô giá trị ⇒ phải chạy lại, không kết luận.
+ */
+export const INTERFERENCE_SCRIPTS = ["focus.ps1", "top.ps1"];
+export const INTERFERENCE_PROCS = ["whisper-server.exe", "whisper-cli.exe", "tar.exe", "piper.exe"];
+/** Script khác của app (module tùy chọn, chạy một lần hoặc tự tắt khi rảnh): cho phép xuất hiện, không coi là "lạ". */
+export const OTHER_KNOWN_HELPERS = ["clip-fg.ps1", "input-fg.ps1", "battery.ps1", "peeks.ps1", "ctrl-tap.ps1", "controls.ps1", "game-xinput.ps1", "notifications.ps1", "audio-helper.ps1", "profile-idle.ps1", "profile.ps1", "inbox-test-toast.ps1", "-Command"];
+
+/**
+ * Kiểm tra họ tiến trình con PowerShell qua cả phiên soak.
+ *  - `dup`: script thường trú xuất hiện > 1 bản trong cùng một mẫu (rò/sinh đôi) ⇒ lỗi.
+ *  - `unknown`: script lạ (không thuộc danh sách đã biết) ⇒ lỗi.
+ *  - `interference`: dấu hiệu tương tác ngoài (xem trên) ⇒ kết quả KHÔNG dùng được (`clean: false`), chạy lại.
+ * `typeByPid` của mẫu cho tên tiến trình không phải PowerShell (whisper-server.exe…).
+ */
+export function checkHelpers(rows, { resident = RESIDENT_HELPERS, other = OTHER_KNOWN_HELPERS } = {}) {
+  const dup = new Map(), unknown = new Set(), interference = new Set();
+  for (const r of rows) {
+    const c = {};
+    for (const k of r.kids ?? []) {
+      c[k.script] = (c[k.script] ?? 0) + 1;
+      if (INTERFERENCE_SCRIPTS.includes(k.script)) interference.add(k.script);
+      else if (!resident.includes(k.script) && !other.includes(k.script)) unknown.add(k.script);
+    }
+    for (const s of resident) if ((c[s] ?? 0) > 1) dup.set(s, Math.max(dup.get(s) ?? 0, c[s]));
+    for (const ty of Object.values(r.typeByPid ?? {})) if (INTERFERENCE_PROCS.includes(String(ty).toLowerCase())) interference.add(String(ty));
+  }
+  return { ok: dup.size === 0 && unknown.size === 0, clean: interference.size === 0, dup: Object.fromEntries(dup), unknown: [...unknown], interference: [...interference] };
 }

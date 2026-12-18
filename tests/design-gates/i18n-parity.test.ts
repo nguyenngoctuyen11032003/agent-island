@@ -7,14 +7,14 @@ import { listFiles } from "../../scripts/visual/gates-lib.mjs";
 
 // Bổ sung cho tests/rails/i18n.test.ts (vốn chỉ kiểm CORE + 14 namespace đã đăng ký):
 //  - mọi tệp i18n khai báo vi/en trong src/renderer, kể cả namespace chưa đăng ký (perm, permq, adapters, remote, agentx…) và tệp mới;
-//  - biến chèn {tên} phải giống nhau giữa vi và en (thiếu biến ở một bên làm hiện chữ trơ hoặc mất số liệu).
+//  - biến chèn {tên} (và {tên, plural, ...} kiểu ICU của i18n/format.ts) phải giống nhau giữa vi và en (thiếu biến ở một bên làm hiện chữ trơ hoặc mất số liệu).
 const ROOT = resolve(__dirname, "..", "..");
 type Dict = { vi: Record<string, string>; en: Record<string, string> };
 const isDict = (v: unknown): v is Dict => {
   const d = v as Dict | null;
   return !!d && typeof d === "object" && !!d.vi && !!d.en && typeof d.vi === "object" && typeof d.en === "object" && Object.values(d.vi).every((x) => typeof x === "string");
 };
-const vars = (s: string) => [...s.matchAll(/\{([A-Za-z_][A-Za-z0-9_]*)\}/g)].map((m) => m[1]).sort();
+const vars = (s: string) => [...s.matchAll(/\{([A-Za-z_][A-Za-z0-9_]*)(?:\}|\s*,\s*plural)/g)].map((m) => m[1]).sort();
 
 // Tệp khai báo từ điển: có dòng "vi: {" hoặc "en: {" ở đầu dòng (cùng cách nhận dạng với defineNs).
 const FILES: string[] = (listFiles(ROOT, "src/renderer", (n: string) => /\.tsx?$/.test(n)) as string[]).filter((f) => /^\s*vi\s*:\s*\{/m.test(readFileSync(resolve(ROOT, f), "utf8")) && /^\s*en\s*:\s*\{/m.test(readFileSync(resolve(ROOT, f), "utf8")));

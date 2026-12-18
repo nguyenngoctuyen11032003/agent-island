@@ -12,10 +12,12 @@
 //   chữ ký khớp khóa CHÍNH hoặc khóa PHỤ (UPDATE_BACKUP_PUBLIC_KEY); ký bằng khóa phụ = đang XOAY khóa → cảnh báo to.
 //   Khóa phụ khai báo mà hỏng/trùng khóa chính → dừng.
 import { createPublicKey, verify } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { join, relative, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { canonicalPayload, SCHEME_V1, SCHEME_V2 } from "./make-update-manifest.mjs";
+import { readTemplates, validateManifests } from "./make-winget-manifest.mjs";
+import { buildReport, DEFAULT_BUDGET_MB } from "./size-report.mjs";
 
 const TAG = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-[0-9A-Za-z.-]+)?$/;
 
@@ -137,8 +139,137 @@ export function checkSigning(manifestPath, root = process.cwd(), now = Date.now(
   return { errors, warnings };
 }
 
+// ---------------------------------------------------------------------------------------------------------------------
+// Gói 12: kiểm đóng gói
+// ---------------------------------------------------------------------------------------------------------------------
+/** Đọc danh sách "  - mục" ngay dưới khóa cấp 1 (YAML phẳng của electron-builder.yml; không cần thư viện YAML). */
+export function yamlTopList(text, key) {
+  const lines = text.split(/\r?\n/);
+  const i = lines.findIndex((l) => l.startsWith(`${key}:`));
+  if (i < 0) return null;
+  const out = [];
+  for (let j = i + 1; j < lines.length; j++) {
+    const m = /^\s+-\s+(.*?)\s*$/.exec(lines[j]);
+    if (m) out.push(m[1].replace(/^["']|["']$/g, ""));
+    else if (lines[j].trim() === "" || lines[j].trim().startsWith("#")) continue;
+    else break;
+  }
+  return out;
+}
+
+/** Mô-đun trần (không phải node:/electron/tương đối) mà mã chạy trong tiến trình chính/CLI/core `import` hoặc `require`. */
+export function runtimeExternals(root) {
+  const found = new Set();
+  const skip = new Set(["renderer"]);
+  const visit = (dir) => {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      const full = join(dir, e.name);
+      if (e.isDirectory()) { if (!(dir === join(root, "src") && skip.has(e.name))) visit(full); }
+      else if (/\.(ts|mts|cts|js|mjs)$/.test(e.name)) {
+        const t = readFileSync(full, "utf8");
+        for (const m of t.matchAll(/(?:from\s+|import\s*\(\s*|require\(\s*)["']([^"']+)["']/g)) {
+          const spec = m[1];
+          if (spec.startsWith(".") || spec.startsWith("node:") || spec === "electron") continue;
+          const parts = spec.split("/");
+          found.add(spec.startsWith("@") ? parts.slice(0, 2).join("/") : parts[0]);
+        }
+      }
+    }
+  };
+  if (existsSync(join(root, "src"))) visit(join(root, "src"));
+  return [...found].sort();
+}
+
+/** Danh sách lỗi cấu hình đóng gói (rỗng = đạt). */
+export function checkPackaging(root = process.cwd()) {
+  const errors = [];
+  const cfgPath = join(root, "electron-builder.yml");
+  if (!existsSync(cfgPath)) return ["Thiếu electron-builder.yml"];
+  const cfg = readFileSync(cfgPath, "utf8");
+  const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+
+  const langs = yamlTopList(cfg, "electronLanguages");
+  if (!langs) errors.push("electron-builder.yml thiếu electronLanguages (mọi ~55 locale Chromium sẽ bị đóng gói, +~49 MB chưa nén)");
+  else {
+    for (const need of ["en-US", "vi"]) if (!langs.includes(need)) errors.push(`electronLanguages phải có ${need} (giao diện vi/en)`);
+    if (langs.length > 4) errors.push(`electronLanguages có ${langs.length} mục: chỉ giữ locale giao diện thật sự dùng (vi, en-US)`);
+  }
+  if (!/^\s+perMachine:\s*false\s*$/m.test(cfg)) errors.push("nsis.perMachine phải là false (cài theo người dùng, không cần quản trị)");
+  if (!/^\s+target:\s*nsis\s*$/m.test(cfg)) errors.push("win.target của cấu hình chính phải là nsis");
+  if (!/^asar:\s*true\s*$/m.test(cfg)) errors.push("asar phải bật (asar: true)");
+  if (!/^electronFuses:/m.test(cfg)) errors.push("electron-builder.yml thiếu khối electronFuses");
+  if (!/from:\s*hook\b/.test(cfg)) errors.push("extraResources phải kèm thư mục hook");
+
+  const files = yamlTopList(cfg, "files") ?? [];
+  if (!files.includes("!**/*.map")) errors.push('files phải loại bản đồ nguồn: "!**/*.map"');
+  if (!files.includes("!**/*.d.ts")) errors.push('files phải loại khai báo kiểu: "!**/*.d.ts"');
+  // Gói chạy THẬT ở tiến trình chính phải còn trong asar; gói còn lại (đã được Vite gộp vào renderer) phải bị loại.
+  const used = new Set(runtimeExternals(root));
+  for (const dep of Object.keys(pkg.dependencies ?? {})) {
+    const excluded = files.some((f) => f === `!node_modules/${dep}/**`);
+    if (used.has(dep) && excluded) errors.push(`"${dep}" được mã chạy trong tiến trình chính/CLI nạp nhưng files đang LOẠI nó khỏi asar: app sẽ lỗi khi chạy`);
+    if (!used.has(dep) && !excluded) errors.push(`"${dep}" chỉ nằm trong bundle renderer nhưng chưa bị loại khỏi asar (files nên có "!node_modules/${dep}/**")`);
+  }
+
+  const portable = join(root, "packaging", "portable", "electron-builder.portable.yml");
+  if (!existsSync(portable)) errors.push("Thiếu packaging/portable/electron-builder.portable.yml (bản portable zip)");
+  else {
+    const p = readFileSync(portable, "utf8");
+    if (!/^extends:\s*electron-builder\.yml\s*$/m.test(p)) errors.push("cấu hình portable phải extends: electron-builder.yml (không nhân đôi cấu hình)");
+    if (!/target:\s*zip\b/.test(p)) errors.push("cấu hình portable phải có target zip");
+    if (!existsSync(join(root, "packaging", "portable", "files", "README-portable.txt"))) errors.push("Thiếu packaging/portable/files/README-portable.txt");
+  }
+  try {
+    for (const e of validateManifests(readTemplates(join(root, "packaging", "winget")))) errors.push(`winget mẫu: ${e}`);
+  } catch (e) { errors.push(`winget mẫu: ${e.message}`); }
+  if (!existsSync(join(root, "docs", "packaging.md"))) errors.push("Thiếu docs/packaging.md");
+  return errors;
+}
+
+/**
+ * Kiểm bản đã dựng trong `dir` (chứa Agent-Island-Setup-*.exe và/hoặc win-unpacked, hoặc chính là win-unpacked).
+ * Lỗi cứng: locale thừa, asar lẫn gói renderer/bản đồ nguồn, bộ cài vượt trần chống thoái lui.
+ * Cảnh báo: vượt ngân sách mục tiêu (85 MB) nhưng còn dưới trần.
+ */
+export function checkArtifacts(dir, { capMB = 125, budgetMB = DEFAULT_BUDGET_MB } = {}) {
+  const errors = [], warnings = [];
+  const unpacked = existsSync(join(dir, "win-unpacked")) ? join(dir, "win-unpacked") : dir;
+  if (!existsSync(join(unpacked, "resources"))) return { errors: [`${unpacked} không phải thư mục win-unpacked (thiếu resources/)`], warnings, report: null };
+  const exes = existsSync(dir) ? readdirSync(dir).filter((f) => /^Agent-Island-Setup-.+\.exe$/.test(f)) : [];
+  const installer = exes.length ? join(dir, exes[0]) : null;
+  const r = buildReport({ root: unpacked, installer, budgetMB });
+  const extra = r.locales.filter((l) => !["en-US", "vi"].includes(l));
+  if (extra.length) errors.push(`Locale Chromium thừa trong bản dựng: ${extra.slice(0, 6).join(", ")}${extra.length > 6 ? "…" : ""}`);
+  if (!r.locales.includes("en-US")) errors.push("Thiếu locale en-US");
+  if (!existsSync(join(unpacked, "resources", "app.asar"))) errors.push("Thiếu resources/app.asar");
+  if (r.asar) {
+    if (r.asar.sourceMaps) errors.push(`app.asar còn ${r.asar.sourceMaps} tệp .map`);
+    if (r.asar.declarations) errors.push(`app.asar còn ${r.asar.declarations} tệp .d.ts`);
+    const bundled = r.asar.modules.filter((m) => /^(react|react-dom|scheduler|motion|motion-dom|motion-utils|framer-motion)$/.test(m));
+    if (bundled.length) errors.push(`app.asar còn gói đã gộp vào renderer: ${bundled.join(", ")}`);
+  }
+  if (!existsSync(join(unpacked, "resources", "hook", "hook.js"))) errors.push("Thiếu resources/hook/hook.js");
+  if (r.installerBytes != null) {
+    const mb = r.installerBytes / 1_000_000;
+    if (mb > capMB) errors.push(`Bộ cài ${mb.toFixed(1)} MB vượt trần chống thoái lui ${capMB} MB`);
+    else if (r.overBudget) warnings.push(`Bộ cài ${mb.toFixed(1)} MB chưa đạt mục tiêu ${budgetMB} MB (lý do và số đo: NOTES/g12-pkg.md, docs/packaging.md)`);
+  } else warnings.push("Không thấy Agent-Island-Setup-*.exe: bỏ qua kiểm kích thước bộ cài");
+  return { errors, warnings, report: r };
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
-  if (process.argv[2] === "--manifest") {
+  if (process.argv[2] === "--packaging") {
+    const errors = checkPackaging();
+    for (const e of errors) console.error(`✗ ${e}`);
+    if (errors.length) process.exit(1);
+    console.log("✓ cấu hình đóng gói (locale, asar, portable, winget mẫu) đạt");
+  } else if (process.argv[2] === "--artifacts") {
+    const { errors, warnings } = checkArtifacts(process.argv[3] ?? "release");
+    for (const w of warnings) console.warn(`! ${w}`);
+    for (const e of errors) console.error(`✗ ${e}`);
+    if (errors.length) process.exit(1);
+    console.log("✓ bản dựng đạt kiểm tra đóng gói");
+  } else if (process.argv[2] === "--manifest") {
     const { errors, warnings } = checkSigning(process.argv[3] ?? "release/latest.json");
     for (const w of warnings) console.warn(`! ${w}`);
     for (const e of errors) console.error(`✗ ${e}`);

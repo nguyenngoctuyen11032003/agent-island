@@ -1,0 +1,28 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.9.0.schema.json
+# MANIFEST MẪU (winget schema 1.9.0) — CHƯA NỘP.
+PackageIdentifier: NguyenNgocTuyen.AgentIsland
+PackageVersion: 0.1.0
+PackageLocale: en-US
+Publisher: Nguyen Ngoc Tuyen
+PublisherUrl: https://github.com/nguyenngoctuyen11032003
+PublisherSupportUrl: https://github.com/nguyenngoctuyen11032003/agent-island/issues
+PackageName: Agent Island
+PackageUrl: https://github.com/nguyenngoctuyen11032003/agent-island
+License: GPL-3.0-or-later
+LicenseUrl: https://github.com/nguyenngoctuyen11032003/agent-island/blob/main/LICENSE
+ShortDescription: A Dynamic Island for Windows that tracks your AI coding agents, notifications and media.
+Description: |-
+  Agent Island is a free, open-source Dynamic Island for Windows laptops. It shows what your Claude Code,
+  Codex and other agents are doing, lets you approve actions, and surfaces notifications, calendar and media.
+  Per-user install, no administrator rights, no telemetry. Unsigned build: Windows SmartScreen may warn on first run.
+Moniker: agent-island
+Tags:
+- agent
+- claude
+- codex
+- dynamic-island
+- notifications
+- productivity
+ReleaseNotesUrl: https://github.com/nguyenngoctuyen11032003/agent-island/releases/tag/v0.1.0
+ManifestType: defaultLocale
+ManifestVersion: 1.9.0
