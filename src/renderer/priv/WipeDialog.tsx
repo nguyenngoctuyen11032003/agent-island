@@ -5,6 +5,7 @@ import type { Load } from "./DataPanel";
 import { ItemFlags } from "./DataPanel";
 import type { Tp } from "./i18n";
 import { confirmMatches, formatBytes, noteKey, splitByAction, totalBytes, wipeErrKey } from "./model";
+import { isRealKey } from "../i18n/ime";
 
 export type WipePhase = "closed" | "review" | "confirm" | "running" | "done";
 export interface WipeDialogProps {
@@ -98,7 +99,7 @@ export function WipeDialog(p: WipeDialogProps) {
             <span>{t("wipeTypeLabel", { word })}</span>
             <input className="prv-input" type="text" autoComplete="off" spellCheck={false} aria-label={t("wipeTypeField", { word })} data-autofocus
               value={p.typed} disabled={running} onChange={(e) => p.onTyped(e.currentTarget.value)}
-              onKeyDown={(e) => { if (e.key === "Enter" && matches && !running) { e.preventDefault(); p.onConfirm(); } }} />
+              onKeyDown={(e) => { if (isRealKey(e) && matches && !running) { e.preventDefault(); p.onConfirm(); } }} />
           </label>
         </>
       )}

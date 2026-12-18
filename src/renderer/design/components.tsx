@@ -2,6 +2,7 @@ import { Fragment, createElement, forwardRef, useEffect, useId, useLayoutEffect,
 import { Icon, snapSize, strokeFor } from "../icons";
 import { keyToNav, moveIndex, typeahead } from "./nav";
 import { SEARCH_IDLE, searchStep, type SearchEvent, type SearchState } from "./search";
+import { isRealKey } from "../i18n/ime";
 
 /**
  * Thành phần dùng chung (M7, Prompt 11.3). Mọi màn hình MỚI/được di chuyển chỉ dùng các thành phần này + token `--ai-*`.
@@ -285,7 +286,7 @@ export function SearchField({ value, onChange, label, clearLabel, placeholder, o
         onCompositionEnd={(e) => feed({ kind: "compositionend", value: e.currentTarget.value }, e.currentTarget.value)}
         onKeyDown={(e) => {
           if (e.key === "Escape" && draft !== "") { e.preventDefault(); e.stopPropagation(); clear(); }
-          else if (e.key === "Enter" && !(e.nativeEvent as KeyboardEvent).isComposing) onSubmit?.(draft);
+          else if (isRealKey(e)) onSubmit?.(draft);
         }} />
       {draft !== "" && !disabled && <IconButton className="ai-search-clear" icon="x" label={clearLabel} size={14} onClick={clear} />}
     </div>

@@ -15,6 +15,7 @@ import { useEffect, useRef, useState } from "react";
 import { api, onEvent } from "./ipc-ns";
 import { releaseHold, setHold, setMediaPill, useLiveMotion, wheelTicks, wheelVolume } from "./live-motion";
 import { pillProgressPercent } from "./live/model";
+import { isRealKey } from "./i18n/ime";
 
 /** Dữ liệu nhạc (có ảnh bìa) lấy từ snapshot, không gửi kèm hoạt động để giảm dung lượng IPC. */
 let currentMedia: MediaState | undefined;
@@ -121,7 +122,7 @@ async function readMasterVolume(): Promise<number | null> {
 function MediaCtrls({ playing, onToggle, onNext }: { playing: boolean; onToggle(): void; onNext(): void }) {
   const t = useT();
   const act = (fn: () => void) => (e: React.SyntheticEvent) => { e.stopPropagation(); e.preventDefault(); fn(); };
-  const key = (fn: () => void) => (e: React.KeyboardEvent) => { if (e.key === "Enter" || e.key === " ") act(fn)(e); };
+  const key = (fn: () => void) => (e: React.KeyboardEvent) => { if (isRealKey(e) || e.key === " ") act(fn)(e); };
   return (
     <span className="pm-ctrls" onPointerEnter={() => setHold(Infinity)} onPointerLeave={() => releaseHold()}>
       <span role="button" tabIndex={0} className="pm-btn" aria-label={t("play")} title={t("play")} onClick={act(onToggle)} onKeyDown={key(onToggle)}><Icon name={playing ? "pause" : "play"} size={15} /></span>

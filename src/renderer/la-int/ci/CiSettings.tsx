@@ -3,6 +3,7 @@ import { LA_HOST, type LaCiSettings, type LaSettings } from "../../../core/m9-ty
 import { Banner, Button, Card, SettingRow, Toggle } from "../../design";
 import { CI_SECRET_NAMES, SECRET_MAX, createLaSecretApi, removeSecret, saveSecret, type LaSecretApi } from "./api";
 import { makeTl, type Tl } from "./i18n";
+import { isRealKey } from "../../i18n/ime";
 
 export interface CiSettingsProps {
   /** true = tiếng Việt, false = tiếng Anh. */
@@ -47,7 +48,7 @@ export function SecretField({ t, api, name, label, id, disabled }: { t: Tl; api:
     <SettingRow label={label} description={t("secretDesc")} controlId={id} disabled={disabled}
       control={<span className="lic-secret">
         <input id={id} aria-label={label} className="lic-input" type="password" autoComplete="off" spellCheck={false} maxLength={SECRET_MAX} value={value} placeholder={t("secretPlaceholder")} disabled={disabled || busy}
-          onChange={(e) => { setValue(e.target.value); setMsg(null); }} onKeyDown={(e) => { if (e.key === "Enter" && value.trim() !== "") void save(); }} />
+          onChange={(e) => { setValue(e.target.value); setMsg(null); }} onKeyDown={(e) => { if (isRealKey(e) && value.trim() !== "") void save(); }} />
         <Button size="sm" variant="primary" disabled={disabled || busy || value.trim() === ""} onClick={() => void save()}>{t("save")}</Button>
         <Button size="sm" variant="ghost" disabled={disabled || busy || saved !== true} onClick={() => void clear()}>{t("clear")}</Button>
       </span>}>

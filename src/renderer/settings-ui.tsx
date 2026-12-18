@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { Icon } from "./icons";
 import { slug } from "./settings-ui-search";
+import { isRealKey } from "./i18n/ime";
 
 /* Khối giao diện dùng chung cho trang Cài đặt (tách từ Settings.tsx ở Phase 0 để các tab tính năng dùng lại, không đổi hành vi). */
 
@@ -101,7 +102,7 @@ export function Num({ v, set, min, max, unit, label }: { v: number; set(n: numbe
     setX(String(n));
     if (n !== v) set(n);
   };
-  return <span className="num"><input type="number" aria-label={name} min={min} max={max} value={x} onFocus={() => setEdit(true)} onChange={(e) => { setEdit(true); setX(e.target.value); }} onBlur={commit} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { setX(String(v)); setEdit(false); } }} />{unit && <em>{unit}</em>}</span>;
+  return <span className="num"><input type="number" aria-label={name} min={min} max={max} value={x} onFocus={() => setEdit(true)} onChange={(e) => { setEdit(true); setX(e.target.value); }} onBlur={commit} onKeyDown={(e) => { if (isRealKey(e)) e.currentTarget.blur(); if (isRealKey(e, "Escape")) { setX(String(v)); setEdit(false); } }} />{unit && <em>{unit}</em>}</span>;
 }
 /** Ô chữ: chỉ lưu khi rời ô / Enter (phím tắt gõ dở không bị đăng ký, chữ không bị mất). */
 export function TextIn({ v, onCommit, className, placeholder, label }: { v: string; onCommit(s: string): void; className?: string; placeholder?: string; label?: string }) {
@@ -112,5 +113,5 @@ export function TextIn({ v, onCommit, className, placeholder, label }: { v: stri
   useEffect(() => { if (!edit) setX(v); }, [v, edit]);
   const commit = () => { setEdit(false); const t = x.trim(); if (t !== v) onCommit(t); };
   return <input className={className} aria-label={name} value={x} placeholder={placeholder} spellCheck={false} onFocus={() => setEdit(true)} onChange={(e) => { setEdit(true); setX(e.target.value); }} onBlur={commit}
-    onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { setX(v); setEdit(false); } }} />;
+    onKeyDown={(e) => { if (isRealKey(e)) e.currentTarget.blur(); if (isRealKey(e, "Escape")) { setX(v); setEdit(false); } }} />;
 }

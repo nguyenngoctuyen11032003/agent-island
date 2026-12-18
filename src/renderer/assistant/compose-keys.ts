@@ -1,8 +1,9 @@
+import { justEndedComposition } from "../i18n/ime";
 /** Có gửi khi nhấn phím này không. Enter gửi, Shift+Enter xuống dòng; KHÔNG gửi khi bộ gõ (Telex/VNI của Windows, IME)
  *  đang ghép chữ: isComposing = true, hoặc keyCode 229 (Chromium báo phím đang được IME xử lý). */
 export function shouldSubmit(e: { key: string; shiftKey: boolean; ctrlKey?: boolean; altKey?: boolean; isComposing?: boolean; keyCode?: number }): boolean {
   if (e.key !== "Enter" || e.shiftKey || e.altKey) return false;
-  if (e.isComposing || e.keyCode === 229) return false;
+  if (e.isComposing || e.keyCode === 229 || justEndedComposition()) return false;
   return true;
 }
 

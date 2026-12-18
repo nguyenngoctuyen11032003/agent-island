@@ -6,6 +6,7 @@ import { clock, failText, formatWhen, previewText } from "./model";
 import { useNotesLang, useNotesT } from "./use-notes-t";
 import { useNoteVoice, type NoteVoiceOutcome } from "./use-note-voice";
 import { setVisibleInterval } from "../visible-interval";
+import { isRealKey } from "../i18n/ime";
 
 export interface NotesPanelProps {
   /** Tiêm cầu IPC (mặc định window.island.note). */
@@ -156,7 +157,7 @@ export function NotesPanel({ api: apiProp, vi, searchDelayMs = 200 }: NotesPanel
       <form className="nte-quick" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
         <textarea className="nte-textarea" aria-label={t("quickLabel")} placeholder={t("quickPlaceholder")} rows={3} value={text} maxLength={20000}
           onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void submit(); } }} />
+          onKeyDown={(e) => { if (isRealKey(e) && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void submit(); } }} />
         <div className="nte-btns">
           <Button type="submit" variant="primary" disabled={!text.trim() || saving} loading={saving}>{t(saving ? "saving" : "save")}</Button>
           {rec

@@ -5,6 +5,7 @@ import { Button, IconButton } from "../design";
 import { Icon } from "../icons";
 import { fieldLabel, GROUP_KEY, type Lt } from "./i18n";
 import { GUIDE, iconFor, MODE_KEY, rowEqual } from "./model";
+import { isRealKey } from "../i18n/ime";
 
 // ───────────────────────── Dòng kết quả ─────────────────────────
 export interface LncRowProps {
@@ -29,7 +30,7 @@ function RowImpl({ row, index, selected, enterLabel, altLabel, onPick, onHover }
   return (
     <div id={optionId(index)} role="option" aria-selected={selected} className={`lnc-row${selected ? " is-on" : ""}`}
       tabIndex={-1} onMouseMove={selected ? undefined : () => onHover(index)} onMouseDown={(e) => e.preventDefault()} onClick={() => onPick(index)}
-      onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onPick(index); } }}>
+      onKeyDown={(e) => { if (isRealKey(e) || e.key === " ") { e.preventDefault(); onPick(index); } }}>
       <span className="lnc-ic" aria-hidden="true">{ic.kind === "ext" ? <span className="lnc-ext">{ic.text}</span> : <Icon name={ic.name} size={16} />}</span>
       <span className="lnc-t">
         <span className="lnc-title" title={row.title}>{row.title}</span>

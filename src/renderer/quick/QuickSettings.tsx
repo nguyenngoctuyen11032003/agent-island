@@ -7,6 +7,7 @@ import { Banner, Button, Chip, Section, SettingRow, Toggle } from "../design";
 import { createQuickApi, type QuickApi } from "./api";
 import { makeTq, type Tq, type TqKey } from "./i18n";
 import { reasonText, toolKey } from "./model";
+import { isRealKey } from "../i18n/ime";
 
 const Clocks = lazy(() => import("./Clocks"));
 
@@ -79,7 +80,7 @@ export function QuickSettingsView({ t, settings, tools, dirDraft, dirError, onGr
           <label className="qkt-label qkt-sr" htmlFor="qkt-shotdir">{t("s_shotDir")}</label>
           <input id="qkt-shotdir" className="qkt-input" value={dirDraft} placeholder={t("shotFolderDefault")} autoComplete="off" spellCheck={false} maxLength={400}
             aria-invalid={dirError ? true : undefined} aria-describedby={dirError ? "qkt-shotdir-err" : undefined}
-            onChange={(e) => onDirDraft(e.target.value)} onBlur={onDirCommit} onKeyDown={(e) => { if (e.key === "Enter") onDirCommit(); }} />
+            onChange={(e) => onDirDraft(e.target.value)} onBlur={onDirCommit} onKeyDown={(e) => { if (isRealKey(e)) onDirCommit(); }} />
           <Button size="sm" icon="shelf" onClick={onDirChoose} disabled={!settings.enabled.includes("screenshot")}>{t("s_shotDirChoose")}</Button>
           <Button size="sm" variant="ghost" onClick={onDirClear} disabled={!settings.shotDir && !dirDraft}>{t("s_shotDirClear")}</Button>
         </div>

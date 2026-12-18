@@ -2,6 +2,7 @@ import { useId, useState } from "react";
 import { Icon } from "../../icons";
 import { addApps, parseExeList, prettyApp, removeApp } from "../model";
 import type { Tp } from "../i18n";
+import { isRealKey } from "../../i18n/ime";
 
 /** Danh sách tên tiến trình (game, trình phát, app họp): chip có nút bỏ + ô thêm (Enter hoặc nút Thêm; dán nhiều tên cách nhau dấu phẩy). */
 export function AppList({ title, desc, list, t, onChange, placeholder }: { title: string; desc?: string; list: readonly string[]; t: Tp; onChange(next: string[]): void; placeholder?: string }) {
@@ -29,7 +30,7 @@ export function AppList({ title, desc, list, t, onChange, placeholder }: { title
       )}
       <div className="prf-s-add">
         <input className="prf-in" value={text} placeholder={placeholder ?? t("s_addAppPh")} aria-label={`${t("s_addApp")}: ${title}`} aria-invalid={bad.length > 0 || undefined} spellCheck={false}
-          onChange={(e) => { setText(e.target.value); if (bad.length) setBad([]); }} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(); } }} />
+          onChange={(e) => { setText(e.target.value); if (bad.length) setBad([]); }} onKeyDown={(e) => { if (isRealKey(e)) { e.preventDefault(); add(); } }} />
         <button type="button" className="prf-b" onClick={add}>{t("s_add")}</button>
       </div>
       {bad.length > 0 && <p className="prf-s-err" role="alert">{t("err_exe_invalid", { bad: bad.join(", ") })}</p>}

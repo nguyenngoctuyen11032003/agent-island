@@ -12,6 +12,7 @@ import { NotesPanel } from "./notes";
 import { RemindersPanel } from "./remind";
 import { TasksPanel } from "./tasks/TasksPanel";
 import { DEFAULT_FOCUS_SETTINGS, type FocusSettings } from "../core/m8-types";
+import { isRealKey } from "./i18n/ime";
 
 interface Pomo { mode: "idle" | "focus" | "break" | "timer"; endsAt: number; label?: string; sessionsToday: number }
 interface Clip { id: number; text: string; ts: number }
@@ -123,7 +124,7 @@ export function ToolsTab({ snap, now, only }: { snap: Snapshot; now: number; onl
       {only === "notes" && mods.notes !== false && notesOn && <section className="card tool-card"><NotesPanel /></section>}
       {only === "notes" && mods.notes !== false && !notesOn && (
         <section className="card tool-card note-card">
-          <textarea ref={ref} className="input sens" rows={3} value={note} placeholder={t("notePh")} onPointerDown={grab} onChange={(e) => setNote(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) void saveNote(); }} />
+          <textarea ref={ref} className="input sens" rows={3} value={note} placeholder={t("notePh")} onPointerDown={grab} onChange={(e) => setNote(e.target.value)} onKeyDown={(e) => { if (isRealKey(e) && (e.ctrlKey || e.metaKey)) void saveNote(); }} />
           <div className="row-btns">
             <Button variant="primary" onClick={saveNote}>{t("save")} <kbd>{te("toolsSaveKey")}</kbd></Button>
             <Button variant="ghost" onClick={() => window.island.invoke("notes:open-dir")}>{t("openFolder")}</Button>
