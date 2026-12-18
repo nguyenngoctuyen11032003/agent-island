@@ -13,6 +13,7 @@ import { join } from "node:path";
 import type { CalItem } from "../../core/calendar-model";
 import type { AccountStatus, CalendarAccountSummary, ProviderErrorCode, ProviderSyncResult, TaskItem } from "../../core/calendar-types";
 import { readJsonSafe, writeJsonAtomic, type SafeFsOps } from "../safe-fs";
+import { createSerialQueue } from "../secure/queue";
 import { createAuthedFetch } from "./authed";
 import { basicAuthSource, discoverCalDav, syncCalDavCalendar } from "./caldav";
 import { completeGoogleTask, GOOGLE_ENV, GOOGLE_HOSTS, listGoogleCalendars, listGoogleTasks, syncGoogleCalendar, type GoogleEnv } from "./google";
@@ -76,6 +77,10 @@ export interface SyncOutput {
 }
 
 export interface AccountEngine {
+  /** Giải mã tài khoản + cache đã lưu vào bộ nhớ (safeStorage Async, một lần). Các hàm async tự chờ; `accounts()`/`tasks()` đồng bộ chỉ đầy đủ sau khi xong. */
+  ready(): Promise<void>;
+  /** Chờ mọi lần ghi (token + cache) đang xếp hàng; dùng khi thoát app để không mất token vừa làm mới. */
+  flushed(): Promise<void>;
   connect(provider: AccountProvider, opts?: ConnectOpts): Promise<ConnectResult>;
   disconnect(accountId: string): Promise<boolean>;
   syncAccount(accountId: string, o?: { force?: boolean }): Promise<SyncOutput>;
@@ -147,11 +152,11 @@ export function createAccountEngine(d: EngineDeps): AccountEngine {
   const writeCacheFile = () => {
     try { writeJsonAtomic(cacheFile, { v: 1, accounts: cacheEnc }, { mode: 0o600, backup: false, ...(d.fs ? { fs: d.fs } : {}) }); } catch { log("cache-write-failed"); }
   };
-  const loadCache = (id: string): AccountCache => {
+  const loadCache = async (id: string): Promise<AccountCache> => {
     const e = cacheEnc[id];
     if (!e || !d.box.available()) return emptyCache();
     try {
-      const c = JSON.parse(d.box.decrypt(e)) as AccountCache;
+      const c = JSON.parse(await d.box.decrypt(e)) as AccountCache;
       return { cursors: c.cursors ?? {}, events: c.events ?? {}, tasks: Array.isArray(c.tasks) ? c.tasks : [], lastSyncAt: c.lastSyncAt };
     } catch { return emptyCache(); }
   };
@@ -159,9 +164,18 @@ export function createAccountEngine(d: EngineDeps): AccountEngine {
     if (!d.box.available()) return;
     const cut = now() - KEEP_PAST_MS;
     for (const m of Object.values(rt.cache.events)) for (const [k, it] of Object.entries(m)) if (it.end < cut) delete m[k];
-    cacheEnc[rt.rec.id] = d.box.encrypt(JSON.stringify(rt.cache));
-    writeCacheFile();
+    // Chụp ngay nội dung (rt.cache còn đổi tiếp), mã hóa Async + ghi nối đuôi hàng đợi: thứ tự ghi giữ đúng thứ tự gọi.
+    const id = rt.rec.id, json = JSON.stringify(rt.cache);
+    void cacheQueue.run(async () => {
+      try {
+        const enc = await d.box.encrypt(json);
+        if (!runtimes.has(id)) return; // tài khoản đã gỡ trong lúc chờ: không ghi lại cache của nó
+        cacheEnc[id] = enc;
+        writeCacheFile();
+      } catch { log("cache-write-failed"); }
+    });
   };
+  const cacheQueue = createSerialQueue();
   const persistRec = (rt: Runtime): boolean => {
     try { store.put(rt.rec); return true; } catch (e) { log(e instanceof TokenStoreError ? `store:${e.code}` : "store:error"); return false; }
   };
@@ -171,12 +185,15 @@ export function createAccountEngine(d: EngineDeps): AccountEngine {
     rec, cache, status: rec.needsAuth ? "needs-auth" : "ok", lastSyncAt: cache.lastSyncAt, failures: 0, nextAt: 0, listAt: 0,
   });
   const addCaldavHost = (server: string) => { try { policy.addHost(new URL(server).hostname, { site: true }); } catch { /* bỏ */ } };
-  for (const id of store.ids()) {
-    const rec = store.get(id);
-    if (!rec) continue;
-    if (rec.secret.kind === "basic") addCaldavHost(rec.secret.server);
-    runtimes.set(id, mkRuntime(rec, loadCache(id)));
-  }
+  const ready: Promise<void> = (async () => {
+    await store.ready();
+    for (const id of store.ids()) {
+      const rec = store.get(id);
+      if (!rec) continue;
+      if (rec.secret.kind === "basic") addCaldavHost(rec.secret.server);
+      runtimes.set(id, mkRuntime(rec, await loadCache(id)));
+    }
+  })().catch(() => { log("ready-failed"); });
 
   // ---- Xác thực
   const clientFor = (p: AccountProvider): OAuthClient => {
@@ -319,6 +336,7 @@ export function createAccountEngine(d: EngineDeps): AccountEngine {
 
   async function connect(provider: AccountProvider, opts: ConnectOpts = {}): Promise<ConnectResult> {
     if (!d.box.available()) return { ok: false, error: "encryption" };
+    await ready;
     const t0 = now();
     let secret: Secret;
     let label = "";
@@ -365,7 +383,7 @@ export function createAccountEngine(d: EngineDeps): AccountEngine {
       else target.rec = { ...target.rec, label };
       mergeCalendars(target, infos);
       target.status = "ok"; target.failures = 0; target.nextAt = 0;
-      if (!persistRec(target)) { await rollback(); return { ok: false, error: "encryption" }; }
+      if (!persistRec(target) || !(await store.flushed())) { await rollback(); return { ok: false, error: "encryption" }; }
       log(`connect ${provider} ok`);
       return { ok: true, accountId: target.rec.id };
     } catch (e) {
@@ -377,6 +395,7 @@ export function createAccountEngine(d: EngineDeps): AccountEngine {
   }
 
   async function disconnect(id: string): Promise<boolean> {
+    await ready;
     const rt = runtimes.get(id);
     if (!rt) return false;
     const s = rt.rec.secret;
@@ -389,15 +408,16 @@ export function createAccountEngine(d: EngineDeps): AccountEngine {
     return true;
   }
 
-  function syncAccount(id: string, o: { force?: boolean } = {}): Promise<SyncOutput> {
+  async function syncAccount(id: string, o: { force?: boolean } = {}): Promise<SyncOutput> {
+    await ready;
     const rt = runtimes.get(id);
-    if (!rt) return Promise.reject(new ProviderError("auth", "unknown-account"));
+    if (!rt) throw new ProviderError("auth", "unknown-account");
     if (!rt.flight) rt.flight = doSync(rt, !!o.force).finally(() => { rt.flight = undefined; });
     return rt.flight;
   }
 
   return {
-    connect, disconnect, syncAccount,
+    ready: () => ready, flushed: async () => { await store.flushed(); await cacheQueue.idle(); }, connect, disconnect, syncAccount,
     accounts: () => [...runtimes.values()].map(summaryOf),
     toggleCalendar(id, calId, enabled) {
       const rt = runtimes.get(id);
@@ -408,6 +428,7 @@ export function createAccountEngine(d: EngineDeps): AccountEngine {
       return true;
     },
     async completeTask(id, taskId) {
+      await ready;
       const rt = runtimes.get(id);
       if (!rt || rt.rec.provider === "caldav") return false;
       const sc = scopesOf(rt.rec.provider, rt.rec.secret);

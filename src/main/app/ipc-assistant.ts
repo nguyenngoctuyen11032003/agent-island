@@ -9,7 +9,7 @@ import { appIcons } from "../appicons";
 import { registerChatIpc } from "../chat";
 import { ChatController } from "../chat-controller";
 import { resolveProject } from "../launch";
-import { setKey } from "../modules/assistant";
+import { refreshKeyState, setKey } from "../modules/assistant";
 import { VOICE_DIR } from "../modules/voice";
 import { safeSend } from "../integrate";
 import { chatStore, ctx, inTempDir, launcherIndex, mods, store } from "./context";
@@ -78,8 +78,10 @@ function openPathFor(query: string): string | undefined {
 export function registerAssistantIpc(): { stop: () => Promise<void> } {
   const h = ipcMain.handle.bind(ipcMain);
   const { assistantMod, ttsMod, voiceMod, scheduleMod } = mods;
+  // Cờ "đã có khóa API dùng được" (đọc đồng bộ ở snapshot): giải mã Async một lần lúc khởi động, rồi đẩy lại trạng thái.
+  void refreshKeyState().then(() => pushState()).catch(() => {});
   h("assistant:models", async () => { try { return { ok: true, models: await assistantMod.models() }; } catch (e) { return { ok: false, message: (e as Error).message }; } });
-  h("assistant:set-key", (_e, key: string | null) => { try { setKey(key); pushState(); return { ok: true }; } catch (e) { return { ok: false, message: (e as Error).message }; } });
+  h("assistant:set-key", async (_e, key: string | null) => { try { await setKey(key); pushState(); return { ok: true }; } catch (e) { return { ok: false, message: (e as Error).message }; } });
   h("assistant:cli-status", () => assistantMod.cliStatus());
   const chat = new ChatController({
     store: chatStore, emit: (ev) => safeSend(ctx.island, "chat:event", ev), runAction,

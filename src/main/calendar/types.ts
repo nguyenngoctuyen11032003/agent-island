@@ -16,7 +16,8 @@ export const DEFAULT_COLOR = "#4f8cff";
 export const COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 
 /** Kho khóa hệ điều hành (Electron safeStorage ở bản chạy thật). */
-export interface SecretBox { available(): boolean; encrypt(s: string): string; decrypt(s: string): string }
+/** `available()` đồng bộ (đọc cờ đã khởi tạo lúc khởi động); mã hóa/giải mã có thể là Promise (safeStorage Async). */
+export interface SecretBox { available(): boolean; encrypt(s: string): string | Promise<string>; decrypt(s: string): string | Promise<string> }
 
 export interface HttpRequest {
   url: string;

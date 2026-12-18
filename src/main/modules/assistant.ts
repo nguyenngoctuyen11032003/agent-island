@@ -1,5 +1,5 @@
 import { idleAbort } from "../../core/net-timeout";
-import { safeStorage } from "electron";
+import { seal } from "../secure/electron-seal";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { extractActions } from "../../core/actions";
@@ -167,16 +167,22 @@ export async function streamApi(key: string, body: unknown, onDelta: (t: string)
 function readSecrets(): { key?: string } {
   return readSecretsFile(SECRETS);
 }
-export function getKey(): string | undefined {
+/** Có khóa API dùng được không (đã thử giải mã). Đọc đồng bộ từ cờ này ở `snapshot()` (gọi rất thường); `refreshKeyState()` cập nhật. */
+let keyUsable = false;
+export const hasKeyCached = (): boolean => keyUsable;
+/** Khóa API (giải mã bằng safeStorage Async; định dạng blob giữ nguyên: bản lưu bằng bản đồng bộ cũ vẫn mở được). */
+export async function getKey(): Promise<string | undefined> {
   const k = readSecrets().key;
   if (!k) return;
-  try { return safeStorage.decryptString(Buffer.from(k, "base64")); } catch { return; }
+  try { return await seal.open(k); } catch { return; }
 }
-export function setKey(key: string | null) {
+export async function refreshKeyState(): Promise<void> { keyUsable = !!(await getKey()); }
+export async function setKey(key: string | null): Promise<void> {
   mkdirSync(DATA_DIR, { recursive: true });
-  if (!key) return writeSecretsFile(SECRETS, null);
-  if (!safeStorage.isEncryptionAvailable()) throw new Error("Kho khóa hệ điều hành không khả dụng");
-  writeSecretsFile(SECRETS, safeStorage.encryptString(key).toString("base64"));
+  if (!key) { writeSecretsFile(SECRETS, null); keyUsable = false; return; }
+  if (!(await seal.available())) throw new Error("Kho khóa hệ điều hành không khả dụng");
+  writeSecretsFile(SECRETS, await seal.seal(key));
+  keyUsable = true;
 }
 
 export { ProviderError };
@@ -271,7 +277,7 @@ export function createAssistant(emit: (ev: unknown) => void, getSessions: () => 
   const day = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 
   async function models(): Promise<Array<{ id: string; name: string }>> {
-    const key = getKey();
+    const key = await getKey();
     if (!key) throw new Error("Chưa có API key");
     const r = await fetch(`${API}/models?limit=50`, { headers: { "x-api-key": key, "anthropic-version": "2023-06-01" } });
     if (!r.ok) throw new Error(`API ${r.status}`);
@@ -280,7 +286,7 @@ export function createAssistant(emit: (ev: unknown) => void, getSessions: () => 
   }
 
   async function viaApi(question: string, agentData: string | undefined, onDelta: (t: string) => void, signal: AbortSignal): Promise<{ text: string; tokens: number }> {
-    const key = getKey();
+    const key = await getKey();
     const st = getSettings();
     if (!key) throw new Error("Chưa có API key. Vào Cài đặt › Trợ lý để nhập, hoặc dùng kết nối CLI.");
     let model = st.assistantModel;
@@ -339,7 +345,7 @@ export function createAssistant(emit: (ev: unknown) => void, getSessions: () => 
     const provider: ProviderId = o.provider ?? a.provider;
     const effort = o.effort ?? (a.effort || undefined);
     if (st.assistantProvider === "api" && provider === "claude") {
-      const key = getKey();
+      const key = await getKey();
       if (!key) throw new Error("Chưa có API key. Vào Cài đặt › Trợ lý để nhập, hoặc dùng kết nối CLI.");
       const model = o.model || st.assistantModel || (await models())[0]?.id || "";
       if (!model) throw new Error("Không lấy được danh sách model.");
@@ -384,7 +390,7 @@ export function createAssistant(emit: (ev: unknown) => void, getSessions: () => 
     id: "assistant",
     requiredPermissions: ["Không cần quyền hệ điều hành. Kết nối CLI: chạy `claude` có sẵn trên máy bạn; hoặc API: gửi câu hỏi tới api.anthropic.com bằng key của bạn"],
     start() {}, stop() {},
-    ask, converse, preview, safety, models, cliStatus, hasKey: () => !!getKey(),
+    ask, converse, preview, safety, models, cliStatus, hasKey: hasKeyCached,
   };
   return mod;
 }

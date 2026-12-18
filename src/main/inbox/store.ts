@@ -213,7 +213,7 @@ export class InboxStore {
     if (!o.persist || !o.dir) return InboxStore.openMemory(o, "persist-off");
     const wrapper = o.keyWrapper;
     let avail = false;
-    try { avail = !!wrapper?.available(); } catch { avail = false; }
+    try { avail = !!(await wrapper?.available()); } catch { avail = false; }
     if (!wrapper || !avail) return InboxStore.openMemory(o, "key-unavailable");
 
     const dir = o.dir;
@@ -230,7 +230,7 @@ export class InboxStore {
       // 2) Khóa dữ liệu. Không mở được ⇒ DB cũ thành .orphan-*, KHÔNG BAO GIỜ rơi về bản rõ.
       let km: KeyMaterial | null = null;
       let keyBroken = false;
-      try { km = readKeyFile(keyPath, wrapper); } catch (e) {
+      try { km = await readKeyFile(keyPath, wrapper); } catch (e) {
         if (!(e instanceof KeyUnavailableError)) throw e;
         keyBroken = true;
       }
@@ -240,7 +240,7 @@ export class InboxStore {
           orphanedTo = orphanFiles(dir, now(), keyBroken);
           db = openDb();
         }
-        try { km = createKeyFile(keyPath, wrapper); } catch { db.close(); return InboxStore.openMemory(o, "key-unavailable"); }
+        try { km = await createKeyFile(keyPath, wrapper); } catch { db.close(); return InboxStore.openMemory(o, "key-unavailable"); }
       }
 
       // 3) Migration (sao lưu trước khi nâng; chặn hạ cấp).

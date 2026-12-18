@@ -225,7 +225,9 @@ describe("lỗi, thu hồi, ngoại tuyến", () => {
     for (let i = 0; i < 3; i++) expect((await r.eng.syncAccount(id, { force: true })).summary.status).toBe("needs-auth");
     expect(s.seen.length).toBe(before);
     // bền qua khởi động lại: vẫn needs-auth, không gọi mạng
+    await r.eng.flushed();
     const r2 = rig(s, { dir: r.dir, box: r.box });
+    await r2.eng.ready();
     expect(r2.eng.accounts()[0]!.status).toBe("needs-auth");
     await r2.eng.syncAccount(id);
     expect(s.seen.length).toBe(before);
@@ -241,6 +243,7 @@ describe("lỗi, thu hồi, ngoại tuyến", () => {
     expect(out.summary.status).toBe("offline-cache");
     expect(Object.values(out.calendars)[0]!.items.map((i) => i.title)).toEqual(["Họp nhóm", "Họp khách hàng"]);
     expect(out.tasks).toHaveLength(1);
+    await r.eng.flushed();
     const r2 = rig(s, { dir: r.dir, box: r.box });
     const out2 = await r2.eng.syncAccount(id, { force: true });
     expect(out2.summary.status).toBe("offline-cache");

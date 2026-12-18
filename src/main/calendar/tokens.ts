@@ -2,9 +2,14 @@
  * Kho tài khoản/token mã hóa bằng SecretBox trong MỘT tệp JSON (đường dẫn tiêm vào). Ghi nguyên tử (tmp → fsync → rename,
  * mode 0o600) + `.bak` mã hóa (safe-fs, M11; `remove` xóa luôn bản sao lưu); nạp tự sửa khi tệp hỏng. Không bao giờ ghi bản rõ: khi `available()` false thì `put` ném TokenStoreError. Không log.
  * Phần rõ trong tệp chỉ có id và provider; mọi thứ khác (nhãn email, danh sách lịch, token, mật khẩu ứng dụng) nằm trong khối mã.
+ *
+ * safeStorage chỉ còn bản Async: `ready()` giải mã MỘT lần lúc khởi động vào bộ nhớ (`get` đồng bộ đọc từ đó); `put` cập nhật bộ nhớ ngay rồi mã hóa + ghi
+ * qua hàng đợi tuần tự (thứ tự ghi đúng thứ tự gọi, không bao giờ để lần ghi cũ đè lần ghi mới). `flushed()` chờ hàng đợi và báo có lỗi ghi không.
+ * Khối mã trong tệp giữ nguyên định dạng cũ (base64 blob safeStorage): bản đồng bộ cũ và bản Async đọc lẫn nhau được.
  */
 import { rmSync } from "node:fs";
 import { readJsonSafe, writeJsonAtomic } from "../safe-fs";
+import { createSerialQueue } from "../secure/queue";
 import type { SecretBox } from "./types";
 
 export type Secret =
@@ -40,9 +45,14 @@ export class TokenStoreError extends Error {
 interface FileShape { v: 1; accounts: Record<string, { provider: AccountProvider; enc: string }> }
 
 export interface TokenStore {
+  /** Giải mã các tài khoản đã lưu vào bộ nhớ. Gọi (và chờ) một lần trước khi dùng `get`. */
+  ready(): Promise<void>;
+  /** Chờ các lần ghi đang xếp hàng; false nếu có lần mã hóa/ghi thất bại kể từ lần `flushed()` trước. */
+  flushed(): Promise<boolean>;
   ids(): string[];
   /** undefined nếu không có, không giải mã được hoặc kho khóa không dùng được. */
   get(id: string): AccountRecord | undefined;
+  /** Cập nhật bộ nhớ ngay, ghi đĩa nối đuôi hàng đợi. Ném TokenStoreError("encryption-unavailable") nếu không có kho khóa. */
   put(rec: AccountRecord): void;
   patch(id: string, fn: (r: AccountRecord) => AccountRecord): boolean;
   remove(id: string): boolean;
@@ -62,28 +72,44 @@ export function createTokenStore(o: { file: string; box: SecretBox }): TokenStor
       if (purge) { rmSync(`${o.file}.bak`, { force: true }); rmSync(`${o.file}.tmp`, { force: true }); }
     } catch { throw new TokenStoreError("write-failed"); }
   };
-  const decode = (id: string): AccountRecord | undefined => {
-    const e = data.accounts[id];
-    if (!e || !o.box.available()) return undefined;
-    try { return JSON.parse(o.box.decrypt(e.enc)) as AccountRecord; } catch { return undefined; }
+  const plain = new Map<string, AccountRecord>();
+  const q = createSerialQueue();
+  let failed = false;
+  const ready = async (): Promise<void> => {
+    if (!o.box.available()) return;
+    for (const [id, e] of Object.entries(data.accounts)) {
+      if (plain.has(id)) continue; // đã có bản mới hơn do put() trước khi ready xong
+      try { plain.set(id, JSON.parse(await o.box.decrypt(e.enc)) as AccountRecord); } catch { /* không giải mã được: giữ nguyên khối mã trong tệp, get() trả undefined */ }
+    }
   };
-  const put = (rec: AccountRecord) => {
+  const put = (rec: AccountRecord): void => {
     if (!o.box.available()) throw new TokenStoreError("encryption-unavailable");
-    data.accounts[rec.id] = { provider: rec.provider, enc: o.box.encrypt(JSON.stringify(rec)) };
-    persist();
+    const id = rec.id, provider = rec.provider, json = JSON.stringify(rec);
+    plain.set(id, rec);
+    void q.run(async () => {
+      try {
+        const enc = await o.box.encrypt(json);
+        if (!plain.has(id)) return; // đã bị gỡ trong lúc chờ: không "sống lại"
+        data.accounts[id] = { provider, enc };
+        persist();
+      } catch { failed = true; }
+    });
   };
   return {
-    ids: () => Object.keys(data.accounts),
-    get: decode,
+    ready,
+    flushed: async () => { await q.idle(); const ok = !failed; failed = false; return ok; },
+    ids: () => [...new Set([...Object.keys(data.accounts), ...plain.keys()])],
+    get: (id) => plain.get(id),
     put,
     patch(id, fn) {
-      const cur = decode(id);
+      const cur = plain.get(id);
       if (!cur) return false;
       put(fn(cur));
       return true;
     },
     remove(id) {
-      if (!(id in data.accounts)) return false;
+      const had = plain.delete(id);
+      if (!(id in data.accounts)) return had;
       delete data.accounts[id];
       persist(true);
       return true;

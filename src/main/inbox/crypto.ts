@@ -2,11 +2,11 @@
 import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes } from "node:crypto";
 import { existsSync, readFileSync, renameSync, writeFileSync, unlinkSync } from "node:fs";
 
-/** Bọc/mở DEK. Bản thật: safeStorage.encryptString/decryptString (base64). Test: bản giả. */
+/** Bọc/mở DEK. Bản thật: `secure/seal.ts` (safeStorage Async, base64). Test: bản giả (đồng bộ hay Promise đều được). */
 export interface KeyWrapper {
-  available(): boolean;
-  wrap(secret: string): string;
-  unwrap(blob: string): string;
+  available(): boolean | Promise<boolean>;
+  wrap(secret: string): string | Promise<string>;
+  unwrap(blob: string): string | Promise<string>;
 }
 
 /** Không đọc được khóa (unwrap lỗi, file hỏng). Store xử lý: đổi tên DB cũ .orphan-*, tạo khóa + DB mới. */
@@ -30,7 +30,7 @@ export function randomKey(keyId = 1): KeyMaterial {
 }
 
 /** Đọc inbox.key. Không có file ⇒ null. File hỏng / unwrap lỗi / DEK sai độ dài ⇒ KeyUnavailableError. */
-export function readKeyFile(path: string, wrapper: KeyWrapper): KeyMaterial | null {
+export async function readKeyFile(path: string, wrapper: KeyWrapper): Promise<KeyMaterial | null> {
   if (!existsSync(path)) return null;
   let j: KeyFileJson;
   try {
@@ -41,7 +41,7 @@ export function readKeyFile(path: string, wrapper: KeyWrapper): KeyMaterial | nu
   if (!j || j.v !== 1 || typeof j.wrapped !== "string" || !Number.isInteger(j.keyId)) throw new KeyUnavailableError("inbox.key sai định dạng");
   let b64: string;
   try {
-    b64 = wrapper.unwrap(j.wrapped);
+    b64 = await wrapper.unwrap(j.wrapped);
   } catch {
     throw new KeyUnavailableError("không mở được khóa hộp thư trên tài khoản này");
   }
@@ -51,9 +51,9 @@ export function readKeyFile(path: string, wrapper: KeyWrapper): KeyMaterial | nu
 }
 
 /** Tạo DEK mới và ghi nguyên tử (tmp + rename). */
-export function createKeyFile(path: string, wrapper: KeyWrapper, keyId = 1): KeyMaterial {
+export async function createKeyFile(path: string, wrapper: KeyWrapper, keyId = 1): Promise<KeyMaterial> {
   const km = randomKey(keyId);
-  const body: KeyFileJson = { v: 1, keyId, wrapped: wrapper.wrap(km.dek.toString("base64")) };
+  const body: KeyFileJson = { v: 1, keyId, wrapped: await wrapper.wrap(km.dek.toString("base64")) };
   const tmp = path + ".tmp";
   writeFileSync(tmp, JSON.stringify(body), { mode: 0o600 });
   renameSync(tmp, path);
