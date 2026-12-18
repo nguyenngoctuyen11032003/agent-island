@@ -34,6 +34,7 @@ import * as smartF from "./smart";
 import * as troubleF from "./trouble";
 import * as release from "./release";
 import * as remote from "./remote";
+import * as workF from "./work";
 
 /**
  * Danh sách feature + tiền tố IPC được cấp. File CHUNG: chỉ Phase 0 / người tích hợp sửa.
@@ -74,5 +75,6 @@ export const FEATURES: readonly FeatureDef[] = [
   { id: "startup", prefixes: ["startup:"], register: startupF.register }, // g12-install
   { id: "smart", prefixes: ["smart:"], register: smartF.register }, // UX-B
   { id: "orb", prefixes: ["orb:"], register: orbF.register }, // ux-smart-ui
+  { id: "work", prefixes: ["work:"], register: workF.register }, // h-agent: chế độ làm việc
   { id: "trouble", prefixes: ["trouble:"], register: troubleF.register }, // g12-docs
 ];

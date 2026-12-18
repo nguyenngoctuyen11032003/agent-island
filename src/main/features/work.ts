@@ -1,0 +1,105 @@
+import { app, BrowserWindow, dialog, nativeImage } from "electron";
+import { existsSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { isAgentLevel, WORK_CHANNELS, type AgentAvailability, type AgentModeSettings, type AgentRunView, type ProviderProbe } from "../../core/agent-mode";
+import type { AgentImage } from "../../core/agent-mode-parse";
+import type { FeatureContext } from "../ipc-registry";
+import { broker } from "../app/context";
+import { hub } from "../app/agents-hub";
+import { fragmentOf } from "../settings-fragments";
+import assistantFragment from "../settings-fragments/assistant";
+import workFragment from "../settings-fragments/work";
+import { getKey } from "../modules/assistant";
+import { DATA_DIR } from "../paths";
+import { findBinary, type Resolved } from "../providers/binary";
+import { registry } from "../providers/runtime";
+import { runApiLoop } from "../providers/agent/api-loop";
+import { createCuLink } from "../providers/agent/cu-link";
+import { PidLedger, realImageOf, realKillPid, spawnAgentProc } from "../providers/agent/process";
+import { AgentService, type ServiceDeps } from "../providers/agent/service";
+
+/**
+ * Feature "work" — CHẾ ĐỘ LÀM VIỆC của trợ lý (h-agent). Tiền tố IPC được cấp: work:
+ *   work:status                       → { availability, run }       (khả dụng + phiên hiện tại; KHÔNG tốn token)
+ *   work:start (task, opts)           → StartResult                 (opts: cwd, level, cu, route, provider — đều được kiểm lại ở service)
+ *   work:send (text) / work:stop / work:decide (permId, "allow"|"deny", opts?) / work:cu-propose / work:pick-dir
+ *   work:state (main → island/Cài đặt) AgentRunView
+ * Mặc định TẮT (settings.features.work.enabled=false): service từ chối bắt đầu khi tắt. Không nhật ký xuống đĩa. Dọn tiến trình con theo PID khi thoát.
+ */
+export function register(f: FeatureContext): void {
+  const set = () => fragmentOf(f.settings(), workFragment);
+  const probeOf = (s: { installed: boolean; loggedIn: boolean | "unknown" }): ProviderProbe => ({ installed: s.installed, loggedIn: s.loggedIn });
+  const fakeCli = process.env.AGENT_ISLAND_WORK_FAKE_CLI; // chỉ để thử/e2e: chạy node <tệp> thay cho `claude`
+
+  const ledger = new PidLedger({ file: join(DATA_DIR, "work-pids.json"), now: Date.now, imageOf: realImageOf, killPid: realKillPid });
+  void ledger.reap().then((n) => { if (n) f.log(`[work] đã dọn ${n} tiến trình mồ côi từ lần chạy trước`); }).catch(() => undefined);
+
+  const deps: ServiceDeps = {
+    settings: set,
+    lang: () => (f.settings().language === "en" ? "en" : "vi"),
+    now: Date.now,
+    setTimeout: (fn, ms) => { const t = setTimeout(fn, ms); t.unref?.(); return t; },
+    clearTimeout: (h) => clearTimeout(h as NodeJS.Timeout),
+    binary: async (p): Promise<Resolved | null> => {
+      if (fakeCli && p === "claude") return { exe: process.execPath, prefixArgs: [fakeCli], via: "custom", env: { ELECTRON_RUN_AS_NODE: "1" } };
+      const a = fragmentOf(f.settings(), assistantFragment);
+      return findBinary(p, p === "claude" ? a.claudePath : a.codexPath);
+    },
+    probes: async () => {
+      if (fakeCli) return { claude: { installed: true, loggedIn: true } };
+      const out: { claude?: ProviderProbe; codex?: ProviderProbe } = {};
+      try { for (const s of await registry().statuses()) out[s.id] = probeOf(s); } catch { /* chưa khởi tạo provider */ }
+      return out;
+    },
+    spawn: (o) => spawnAgentProc(o, { onPid: (pid, exe) => ledger.add(pid, exe), onGone: (pid) => ledger.remove(pid) }),
+    broker,
+    rule: (r) => {
+      try { return hub.perm?.engine.evaluate({ sessionId: r.sessionId, agent: "claude", tool: r.tool, input: r.input, cwd: r.cwd }).action === "allow" ? "allow" : "ask"; } catch { return "ask"; }
+    },
+    cu: createCuLink(),
+    thumb: (img: AgentImage) => {
+      try {
+        const n = nativeImage.createFromBuffer(Buffer.from(img.data, "base64"));
+        if (n.isEmpty()) return null;
+        const { width } = n.getSize();
+        const small = width > 360 ? n.resize({ width: 360, quality: "good" }) : n;
+        return `data:image/jpeg;base64,${small.toJPEG(60).toString("base64")}`;
+      } catch { return null; }
+    },
+    emit: (v: AgentRunView) => f.broadcast(WORK_CHANNELS.state, v),
+    existsDir: (p) => { try { return existsSync(p) && statSync(p).isDirectory(); } catch { return false; } },
+    log: (m) => f.log(m),
+    api: { key: () => getKey(), run: (o) => runApiLoop(o, { fetch, sleep: (ms) => new Promise((r) => setTimeout(r, ms)) }) },
+    ledger,
+  };
+  const svc = new AgentService(deps);
+
+  // Thoát app: dừng phiên + giết theo PID. `app.exit` (cập nhật/khởi động lại) không chạy before-quit nên còn móc vào process 'exit'.
+  app.on("before-quit", () => { svc.dispose(); ledger.killAll(); });
+  process.on("exit", () => { try { ledger.killAll(); } catch { /* đang thoát */ } });
+  // Tắt công tắc khi đang chạy → dừng ngay.
+  f.onSettings((next) => { if (!fragmentOf(next, workFragment).enabled && svc.busy) svc.stop("user"); });
+
+  const str = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : "");
+
+  f.handle(WORK_CHANNELS.status, async (): Promise<{ availability: AgentAvailability; run: AgentRunView | null; settings: AgentModeSettings }> => ({ availability: await svc.availability(), run: svc.view(), settings: set() }));
+  f.handle(WORK_CHANNELS.start, (_e, task: unknown, opts: unknown) => {
+    const o = opts && typeof opts === "object" && !Array.isArray(opts) ? (opts as Record<string, unknown>) : {};
+    return svc.start({
+      task: str(task, 20_000), cwd: str(o.cwd, 400),
+      ...(isAgentLevel(o.level) ? { level: o.level } : {}),
+      cu: o.cu === true,
+      route: o.route === "api" ? "api" : "cli",
+      ...(o.provider === "claude" || o.provider === "codex" ? { provider: o.provider } : {}),
+    });
+  });
+  f.handle(WORK_CHANNELS.send, (_e, text: unknown) => svc.send(text));
+  f.handle(WORK_CHANNELS.stop, () => svc.stop("user"));
+  f.handle(WORK_CHANNELS.decide, (_e, permId: unknown, decision: unknown, opts: unknown) => svc.decide(permId, decision, opts));
+  f.handle(WORK_CHANNELS.cuPropose, async () => { const link = deps.cu; return link.available() ? link.propose(Math.min(set().maxMinutes, 30)) : false; });
+  f.handle(WORK_CHANNELS.pickDir, async (e) => {
+    const win = BrowserWindow.fromWebContents(e.sender);
+    const r = await (win ? dialog.showOpenDialog(win, { properties: ["openDirectory"] }) : dialog.showOpenDialog({ properties: ["openDirectory"] }));
+    return r.canceled || !r.filePaths[0] ? null : r.filePaths[0];
+  });
+}
