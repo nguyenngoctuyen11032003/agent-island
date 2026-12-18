@@ -1,0 +1,139 @@
+import { powerMonitor } from "electron";
+import { foregroundIntervalMs } from "../../core/poll-pace";
+import { applyOverride } from "../../core/smart-settings";
+import { SMART_CHANNELS, type SmartState } from "../../core/smart-types";
+import { applySettings } from "../app/settings-apply";
+import { ctx as appCtx } from "../app/context";
+import { alive } from "../integrate";
+import type { FeatureContext } from "../ipc-registry";
+import { profileSnapshot } from "../modules/profile";
+import { createForegroundWatch } from "../profiles/foreground";
+import { sharedForegroundProbe } from "../profiles/foreground-shared";
+import { isPowerSaving, onPowerSaving } from "../power";
+import { fragmentOf, mergeFeatures } from "../settings-fragments";
+import smartFragment from "../settings-fragments/smart";
+import { createCaptureKeys } from "../smart/capture-keys";
+import { listCaptureProcesses } from "../smart/process-list";
+import { createSmartService, parseSmartInput, type SmartDeps } from "../smart/service";
+
+/**
+ * Feature "smart" (ux-smart-core): Island thông minh. Kênh (hợp đồng với ux-smart-ui, giữ ổn định):
+ *  - smart:state (sự kiện main → mọi cửa sổ): SmartState khi đổi.
+ *  - smart:get → SmartState.
+ *  - smart:expand → SmartState: người dùng bấm Orb, bung ngay (các quy tắc tự động nghỉ 10 s).
+ *  - smart:set-override(app, mode) → SmartAppOverride[] | null: ghi đè theo ứng dụng; mode "auto" xóa; sai tham số → null.
+ *  - smart:input({pinned?, assistant?, attention?}) → boolean: renderer báo ghim / trạng thái trợ lý / mức khẩn (main không biết các thứ này).
+ *    `level` (mức âm mic) KHÔNG đi qua main: Orb tự đọc tại renderer.
+ *  - smart:status → { state, sources, recent, keys }: cho trang Cài đặt (đang ẩn vì ai, ứng dụng gần đây để thêm vào bảng ghi đè).
+ */
+export function register(ctx: FeatureContext): void {
+  const settings = () => fragmentOf(ctx.settings(), smartFragment);
+  const island = () => (appCtx.island && alive(appCtx.island) ? appCtx.island : null);
+  let locked = false, suspended = false;
+  let hiddenByUs = false;
+  let svc: ReturnType<typeof createSmartService> | undefined;
+  let started = false;
+  let keysRunning = false;
+  /** Tiến trình nghe phím (nếu đang chạy) cũng trả lời "công cụ quay nào đang chạy" rất rẻ; không có thì dùng tasklist (đắt hơn ~30 lần). */
+  let keysHelper: ReturnType<typeof createCaptureKeys> | null = null;
+  /** Island thông minh đang yêu cầu che khỏi ảnh chụp/quay (được cập nhật đồng bộ ngay trong lượt tính, trước khi phát sự kiện). */
+  let smartProtect = false;
+
+  // ---- Nguồn tiền cảnh: probe DÙNG CHUNG (không dựng tiến trình mới), nhịp theo cùng chính sách với hồ sơ ngữ cảnh.
+  const paceMs = (): number | null => {
+    let idleSec = 0;
+    try { idleSec = powerMonitor.getSystemIdleTime(); } catch { /* coi như đang dùng */ }
+    return foregroundIntervalMs({ saving: isPowerSaving(), locked, idleSec, suspended });
+  };
+  let watch: ReturnType<typeof createForegroundWatch> | undefined;
+  const retune = () => watch?.setPace(paceMs());
+
+  const deps: SmartDeps = {
+    now: () => Date.now(),
+    setTimer: (fn, ms) => { const t = setTimeout(fn, ms); t.unref?.(); return t; },
+    clearTimer: (h) => clearTimeout(h as NodeJS.Timeout),
+    settings,
+    watchForeground(cb) {
+      const w = createForegroundWatch({
+        probe: sharedForegroundProbe(),
+        onChange: (facts) => cb(facts ? { exe: facts.exe, ignored: facts.ignored } : null),
+        log: (m) => ctx.log(m),
+      });
+      watch = w;
+      w.start();
+      retune();
+      return () => { w.stop(); if (watch === w) watch = undefined; };
+    },
+    readProfile() {
+      const snap = profileSnapshot();
+      return { game: snap?.state.primary === "game", pendingAt: snap?.state.pending?.at ?? null };
+    },
+    listProcesses: () => (keysHelper ? keysHelper.listProcesses() : listCaptureProcesses()),
+    startKeys(onKey) {
+      const k = createCaptureKeys({ onKey, log: (m) => ctx.log(m) });
+      k.start();
+      keysRunning = true;
+      keysHelper = k;
+      return { stop: () => { k.stop(); keysRunning = false; if (keysHelper === k) keysHelper = null; } };
+    },
+    paused: () => locked || suspended,
+    // Island hiện cho người dùng nhưng vắng trong ảnh; cài đặt "luôn ẩn khỏi ảnh chụp" (hideFromCapture) vẫn được giữ.
+    applyProtection: (on) => { smartProtect = on; reassert(); },
+    applyHidden(hidden) {
+      const w = island();
+      if (!w) return;
+      if (hidden) { hiddenByUs = true; w.hide(); }
+      else if (hiddenByUs) { hiddenByUs = false; if (!appCtx.fullscreenWatch?.isFullscreen()) w.showInactive(); }
+    },
+    emit: (s: SmartState) => ctx.broadcast(SMART_CHANNELS.state, s),
+    log: (m) => ctx.log(m),
+    // 5 s khi hỏi qua tiến trình nghe phím (~15 ms/lần); 10 s khi phải chạy tasklist (~450 ms/lần). Tiết kiệm pin: ×3.
+    pollMs: () => (keysHelper ? 5_000 : 10_000) * (isPowerSaving() ? 3 : 1),
+  };
+
+  /** Bảo vệ chụp = (đang chụp/quay theo Island thông minh) HOẶC (người dùng chọn luôn ẩn khỏi ảnh chụp). */
+  function reassert(): void {
+    const w = island();
+    if (!w) return;
+    const on = smartProtect || appCtx.settings.hideFromCapture === true;
+    try { w.setContentProtection(on); } catch (e) { ctx.log(`setContentProtection lỗi: ${(e as Error).message}`); }
+  }
+
+  svc = createSmartService(deps);
+  const sync = () => {
+    if (settings().enabled) { if (!started) { started = true; svc!.start(); } else svc!.refresh(); }
+    else if (started) { started = false; svc!.stop(); }
+    reassert();
+  };
+
+  const on = (ev: string, fn: () => void) => { (powerMonitor as unknown as { on(e: string, f: () => void): void }).on(ev, fn); };
+  on("lock-screen", () => { locked = true; retune(); });
+  on("unlock-screen", () => { locked = false; retune(); });
+  on("suspend", () => { suspended = true; retune(); });
+  on("resume", () => { suspended = false; retune(); });
+  onPowerSaving(retune);
+
+  ctx.onSettings((next, prev) => {
+    if (fragmentOf(next, smartFragment) !== fragmentOf(prev, smartFragment) || next.hideFromCapture !== prev.hideFromCapture) sync();
+    else reassert(); // applySettings vừa đặt lại setContentProtection theo hideFromCapture: đặt lại theo trạng thái thật
+  });
+  setTimeout(sync, 0);
+
+  ctx.handle(SMART_CHANNELS.get, () => svc!.state());
+  ctx.handle(SMART_CHANNELS.expand, () => { svc!.expand(); return svc!.state(); });
+  ctx.handle(SMART_CHANNELS.setOverride, (_e, app: unknown, mode: unknown) => {
+    const cur = ctx.settings();
+    const next = applyOverride(settings().overrides, app, mode);
+    if (!next) return null;
+    const features = mergeFeatures(cur.features, { smart: { overrides: next } });
+    void applySettings({ ...cur, features });
+    return next;
+  });
+  ctx.handle("smart:input", (_e, v: unknown) => {
+    const i = parseSmartInput(v);
+    if (!i) return false;
+    svc!.input(i);
+    return true;
+  });
+  ctx.handle("smart:status", () => ({ state: svc!.state(), sources: svc!.sources().map((s) => ({ id: s.id, label: s.label, how: s.how })), recent: svc!.recentApps(), keys: keysRunning }));
+}
