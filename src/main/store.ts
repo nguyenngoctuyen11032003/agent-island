@@ -2,7 +2,8 @@ import { existsSync, statSync } from "node:fs";
 import { reduce, resolvePermissionWait, tick } from "../core/reducer";
 import { HISTORY_MS, type AgentEvent, type AgentSource, type Session } from "../core/types";
 import { SESSIONS_FILE } from "./paths";
-import { readJsonSafe, writeJsonAtomic } from "./safe-fs";
+import { encryptPlainBackup, readJsonSafe, writeJsonAtomic, type FileCodec } from "./safe-fs";
+import { dataCodec } from "./secure/data-codec";
 
 export type { SessionView } from "../core/types";
 
@@ -31,11 +32,13 @@ export class SessionStore {
   onChange: (prev: Map<string, Session>) => void = () => {};
   staleMs = 120_000;
 
-  constructor(private file = SESSIONS_FILE) {}
+  /** `codec`: mã hóa nghỉ (mặc định bộ mã của app; chưa gắn khóa dữ liệu thì ghi chữ thường như cũ). */
+  constructor(private file = SESSIONS_FILE, private codec: FileCodec = dataCodec) {}
 
   load() {
     // M11: hỏng/cụt → khôi phục từ sessions.json.bak; chưa có file → trống.
-    const arr = readJsonSafe<Session[]>(this.file, { label: "sessions", shape: (v) => (Array.isArray(v) ? (v as Session[]) : undefined) }).value;
+    const r = readJsonSafe<Session[]>(this.file, { label: "sessions", codec: this.codec, shape: (v) => (Array.isArray(v) ? (v as Session[]) : undefined) });
+    const arr = r.value;
     try {
       if (!arr) throw new Error("trống");
       const now = Date.now();
@@ -46,6 +49,9 @@ export class SessionStore {
       }
     } catch { /* chưa có */ }
     this.prune(Date.now());
+    // Đọc được từ tệp chữ thường cũ (hoặc .bak chữ thường): ghi lại NGAY dạng mã hóa; .bak chữ thường được giữ lại một lần (safe-fs xoay từ tệp chính cũ).
+    if (r.reencode) this.flush();
+    else if (r.source === "main") encryptPlainBackup(this.file, this.codec); // lần nạp sau khi di chuyển: .bak chữ thường (giữ một lần) → mã hóa
   }
 
   apply(e: AgentEvent) {
@@ -140,7 +146,7 @@ export class SessionStore {
     clearTimeout(this.saveTimer);
     this.dirtySince = 0;
     // Trước đây ghi thẳng (chết giữa chừng = file cụt); nay ghi tạm → đổi tên. .bak xoay tối đa 5 phút/lần.
-    try { writeJsonAtomic(this.file, this.all().filter((x) => !isFakeSession(x.id)), { backup: { minIntervalMs: 300_000 } }); } catch { /* đĩa lỗi: bỏ qua */ }
+    try { writeJsonAtomic(this.file, this.all().filter((x) => !isFakeSession(x.id)), { backup: { minIntervalMs: 300_000 }, codec: this.codec }); } catch { /* đĩa lỗi: bỏ qua */ }
   }
 
   static exists(file = SESSIONS_FILE) { return existsSync(file); }

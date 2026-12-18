@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { install, uninstall } from "../../cli/hooks-config";
 import { displayLabel } from "../../core/labels";
 import { CLAUDE_SETTINGS, DATA_DIR } from "../paths";
-import { getKey } from "../modules/assistant";
+import { hasKeyCached } from "../modules/assistant";
 import { mergeFeatures } from "../settings-fragments";
 import type { Settings } from "../settings";
 import { alive } from "../integrate";
@@ -28,7 +28,7 @@ export function registerSettingsIpc() {
     projects: [...new Set(store.all().filter((s) => !/assistant-cwd/i.test(s.cwd ?? "") && !inTempDir(s.cwd)).map((s) => s.projectName))],
     moduleInfo: mods.host.status(),
     hotkeyFailed: ctx.hotkeyFailed,
-    hasApiKey: !!getKey(),
+    hasApiKey: hasKeyCached(),
     featureErrors: Object.fromEntries(Object.entries(ctx.featureStatus).flatMap(([id, st]) => (st.ok ? [] : [[id, st.error]]))),
   }));
   // Gộp module theo từng khóa: bật/tắt hai module liên tiếp không làm mất thay đổi trước.

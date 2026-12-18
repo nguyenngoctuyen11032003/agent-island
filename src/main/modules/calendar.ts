@@ -1,4 +1,6 @@
-import { powerMonitor, safeStorage, shell } from "electron";
+import { powerMonitor, shell } from "electron";
+import { seal } from "../secure/electron-seal";
+import { registerQuitFlush } from "../secure/quit";
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { request as httpsRequest, type Agent } from "node:https";
@@ -108,7 +110,8 @@ export interface CalSettings {
   googleClientId?: string; googleClientSecret?: string; msClientId?: string;
 }
 
-export interface Crypto { available(): boolean; encrypt(s: string): string; decrypt(s: string): string }
+/** `available()` đồng bộ (cờ đã khởi tạo lúc khởi động); mã hóa/giải mã có thể là Promise (safeStorage Async). */
+export interface Crypto { available(): boolean; encrypt(s: string): string | Promise<string>; decrypt(s: string): string | Promise<string> }
 
 export interface ServiceDeps {
   dataDir: string;
@@ -211,10 +214,10 @@ export function createCalendarService(d: ServiceDeps) {
   const saveCache = () => writeJson(CACHE, cache);
   const saveDismissed = () => writeJson(DISMISSED, [...dismissed]);
 
-  const secretOf = (c: StoredCal): string | undefined => {
+  const secretOf = async (c: StoredCal): Promise<string | undefined> => {
     let s = secrets.get(c.id);
     if (s) return s;
-    try { s = d.crypto.decrypt(c.enc); } catch { return undefined; }
+    try { s = await d.crypto.decrypt(c.enc); } catch { return undefined; }
     secrets.set(c.id, s);
     return s;
   };
@@ -326,7 +329,7 @@ export function createCalendarService(d: ServiceDeps) {
 
   async function refreshOne(c: StoredCal): Promise<void> {
     const r = runtime(c.id);
-    const url = secretOf(c);
+    const url = await secretOf(c);
     if (!url) { r.status = "error"; r.error = "decrypt"; r.failures++; r.nextAt = d.now() + nextBackoffMs(r.failures, d.settings().refreshMin); return; }
     r.status = "loading"; changed();
     const prev = cache[c.id];
@@ -358,6 +361,7 @@ export function createCalendarService(d: ServiceDeps) {
     if (!eng) return;
     acctBusy = true; changed();
     try {
+      await eng.ready?.(); // tài khoản đã lưu được giải mã (Async) một lần trước lần đồng bộ đầu
       for (const a of eng.accounts()) {
         if (only && a.id !== only) continue;
         if (!force && (acctNext.get(a.id) ?? 0) > d.now()) continue;
@@ -491,8 +495,10 @@ export function createCalendarService(d: ServiceDeps) {
       const id = randomBytes(8).toString("hex");
       const c: StoredCal = {
         id, name: (input.name ?? "").trim().slice(0, 60), color: input.color && COLOR_RE.test(input.color) ? input.color : "#4f8cff",
-        enabled: true, enc: d.crypto.encrypt(n.url), masked: maskUrl(n.url),
+        enabled: true, enc: "", masked: maskUrl(n.url),
       };
+      try { c.enc = await d.crypto.encrypt(n.url); } catch { return { ok: false, error: "encryption" }; }
+      if (cals.length >= MAX_CALENDARS) return { ok: false, error: "limit" }; // có thể đã đầy trong lúc chờ mã hóa
       cals.push(c); secrets.set(id, n.url); saveCals(); changed();
       void refresh({ id });
       return { ok: true, id };
@@ -642,6 +648,7 @@ export type CalendarService = ReturnType<typeof createCalendarService>;
 
 let service: CalendarService | undefined;
 let accountEngine: AccountEngine | undefined;
+let quitFlushBound = false;
 let settingsSource: () => CalSettings = () => ({ remindMin: 5, refreshMin: 15, hideTitlesPrivate: true, dndInMeeting: false, privacy: false, language: "vi" });
 let changeSink: (s: CalendarState) => void = () => {};
 let logSink: (m: string) => void = (m) => console.log(`[calendar] ${m}`);
@@ -674,11 +681,7 @@ function unwatchPower() {
 export function getCalendarService(): CalendarService {
   service ??= createCalendarService({
     dataDir: DATA_DIR,
-    crypto: {
-      available: () => { try { return safeStorage.isEncryptionAvailable(); } catch { return false; } },
-      encrypt: (s) => safeStorage.encryptString(s).toString("base64"),
-      decrypt: (s) => safeStorage.decryptString(Buffer.from(s, "base64")),
-    },
+    crypto: { available: () => seal.availableNow(), encrypt: (s) => seal.seal(s), decrypt: (s) => seal.open(s) },
     fetch: fetchIcs,
     now: Date.now,
     openExternal: (u) => { openExternalSafe(u, { schemes: ["https:"] }); },
@@ -690,17 +693,14 @@ export function getCalendarService(): CalendarService {
     zone: () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch { return ""; } },
     accounts: (accountEngine ??= createAccountEngine({
       dataDir: DATA_DIR,
-      box: {
-        available: () => { try { return safeStorage.isEncryptionAvailable(); } catch { return false; } },
-        encrypt: (x) => safeStorage.encryptString(x).toString("base64"),
-        decrypt: (x) => safeStorage.decryptString(Buffer.from(x, "base64")),
-      },
+      box: { available: () => seal.availableNow(), encrypt: (x) => seal.seal(x), decrypt: (x) => seal.open(x) },
       openExternal: (u) => { if (/^https:\/\//i.test(u)) void shell.openExternal(u); },
       now: Date.now,
       clients: () => { const s = settingsSource(); return { googleClientId: s.googleClientId ?? "", googleClientSecret: s.googleClientSecret ?? "", msClientId: s.msClientId ?? "" }; },
       log: (m) => logSink(m),
     })),
   });
+  if (accountEngine && !quitFlushBound) { quitFlushBound = true; const eng = accountEngine; registerQuitFlush(() => eng.flushed()); } // token vừa làm mới phải xuống đĩa trước khi thoát
   return service;
 }
 

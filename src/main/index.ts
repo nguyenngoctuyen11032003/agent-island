@@ -24,6 +24,7 @@ import { handleSecondInstance } from "./single-instance";
 import { attachRendererRecovery, onFatalFlush } from "./crash-recovery";
 import { giveUpNoticeText, wireRecoveryNotice } from "./health/recovery-notice";
 import { onRecovery } from "./safe-fs";
+import { initDataVault } from "./secure/boot";
 import { createFullscreenWatch } from "./modules/fullscreen-watch";
 import { inboxTap } from "./modules/inbox";
 import { alive, applyCodexExtras, cleanArgv, safeSend } from "./integrate";
@@ -145,6 +146,9 @@ async function boot() {
   });
   app.once("will-quit", () => recoveryNotice.stop());
   // Lỗi chưa bắt (release.ts đã cài bộ xử lý): đẩy nốt dữ liệu còn nằm trong bộ nhớ xuống đĩa. Hộp thư SQLite không cần (mỗi ingest là một giao dịch).
+  // Mã hóa nghỉ (DPAPI): mở khóa dữ liệu (Async, một lần) TRƯỚC khi nạp sessions.json / conversations.json. Không mở được → dữ liệu giữ dạng cũ, không mất gì.
+  await initDataVault((m) => log(m));
+  chatStore.load();
   onFatalFlush(() => store.flush());
   onFatalFlush(() => chatStore.flush());
   onFatalFlush(() => hub.perm?.rules.flush());

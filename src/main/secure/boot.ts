@@ -1,0 +1,50 @@
+/** Khởi tạo khóa dữ liệu thật (DPAPI qua safeStorage Async). Gọi MỘT lần ở đầu `boot()`, TRƯỚC khi nạp `sessions.json`/`conversations.json`. */
+import { join } from "node:path";
+import { DATA_DIR } from "../paths";
+import { app } from "electron";
+import { readFileSync } from "node:fs";
+import { bindDataVault, dataVault } from "./data-codec";
+import { seal } from "./electron-seal";
+import { hasQuitFlush, runQuitFlush } from "./quit";
+import { createSyncBox } from "./sync-box";
+import { ENC_PREFIX, Vault, type VaultState } from "./vault";
+
+/** Hộp mã hóa đồng bộ dùng chung cho kho bí mật Live Activity và lịch sử clipboard (xem sync-box.ts). */
+export const syncBox = createSyncBox({ seal, vault: dataVault });
+
+/** Giải mã trước các blob safeStorage CŨ trong la-secrets.json và clip.bin (lưu bằng bản đồng bộ) để `syncBox.decrypt` đọc được đồng bộ. */
+async function primeLegacy(): Promise<void> {
+  const blobs: string[] = [];
+  try {
+    const j = JSON.parse(readFileSync(join(DATA_DIR, "la-secrets.json"), "utf8")) as { items?: Record<string, { k?: string; d?: string }> };
+    for (const e of Object.values(j.items ?? {})) if (e && e.k === "b" && typeof e.d === "string") blobs.push(e.d);
+  } catch { /* chưa có / hỏng: kho tự xử lý */ }
+  try {
+    const b = readFileSync(join(DATA_DIR, "clip.bin"));
+    if (b.length > 0 && b.subarray(0, ENC_PREFIX.length).toString("utf8") !== ENC_PREFIX) blobs.push(b.toString("base64"));
+  } catch { /* chưa có */ }
+  if (blobs.length) await syncBox.prime(blobs);
+}
+
+let quitBound = false;
+/** will-quit: còn việc ghi bất đồng bộ (token lịch…) thì chờ tối đa ~1,5 giây rồi thoát hẳn. Các before-quit/will-quit khác đã chạy trước, không chạy lại. */
+function bindQuitFlush(): void {
+  if (quitBound) return;
+  quitBound = true;
+  let done = false;
+  app.on("will-quit", (e) => {
+    if (done || !hasQuitFlush()) return;
+    done = true;
+    e.preventDefault();
+    void runQuitFlush().finally(() => app.exit(0));
+  });
+}
+
+export async function initDataVault(log: (m: string) => void = () => {}): Promise<VaultState> {
+  const v = new Vault({ seal, keyFile: join(DATA_DIR, "vault.key"), log: (m) => log(`[vault] ${m}`) });
+  const st = await v.init();
+  bindDataVault(v);
+  bindQuitFlush();
+  try { await primeLegacy(); } catch { /* không chặn khởi động */ }
+  return st;
+}

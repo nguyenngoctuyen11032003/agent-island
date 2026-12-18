@@ -6,6 +6,7 @@
 import { isAbsolute, join, resolve } from "node:path";
 import { classifyData, exportDirName, hasDotDot, isInside, sanitizeForExport, type SanitizeStats, type SkipReason } from "../../core/priv-data";
 import type { PrivExportResult } from "../../core/m10-types";
+import { readableText } from "../secure/data-codec";
 import type { PrivEnv } from "./inventory";
 
 export const EXPORT_FORMAT = 1;
@@ -49,9 +50,9 @@ function readme(m: ExportManifest): string {
 
 Xuất lúc / exported at: ${m.exportedAt}
 
-**Tiếng Việt.** Thư mục này là bản sao ĐỌC ĐƯỢC của dữ liệu Agent Island lưu trên máy bạn. Bản xuất KHÔNG BAO GIỜ chứa mật khẩu, token, khóa hay tệp mã hóa. Chuỗi trông giống khóa/token trong nội dung đã bị che, và các trường nhạy cảm bị bỏ. Ghi chú, ảnh chụp, tệp trên Kệ nằm ở thư mục bạn tự chọn nên không có ở đây. \`manifest.json\` liệt kê từng tệp đã xuất và tệp bị bỏ qua cùng lý do.
+**Tiếng Việt.** Thư mục này là bản sao ĐỌC ĐƯỢC của dữ liệu Agent Island lưu trên máy bạn. Bản xuất KHÔNG BAO GIỜ chứa mật khẩu, token, khóa hay tệp mã hóa. Chuỗi trông giống khóa/token trong nội dung đã bị che, và các trường nhạy cảm bị bỏ. Phiên và hội thoại được mã hóa trên đĩa bằng khóa Windows của bạn, nhưng bản xuất này ở dạng chữ thường để bạn mang sang máy khác: hãy giữ thư mục này ở nơi an toàn. Ghi chú, ảnh chụp, tệp trên Kệ nằm ở thư mục bạn tự chọn nên không có ở đây. \`manifest.json\` liệt kê từng tệp đã xuất và tệp bị bỏ qua cùng lý do.
 
-**English.** This folder is a READABLE copy of the data Agent Island keeps on your PC. It NEVER contains passwords, tokens, keys or encrypted files. Strings that look like keys/tokens inside content are masked and sensitive fields are dropped. Your notes, screenshots and Shelf files live in folders you chose, so they are not here. \`manifest.json\` lists every exported file and every skipped file with the reason.
+**English.** This folder is a READABLE copy of the data Agent Island keeps on your PC. It NEVER contains passwords, tokens, keys or encrypted files. Strings that look like keys/tokens inside content are masked and sensitive fields are dropped. Sessions and conversations are encrypted on disk with your Windows key, but this export is plain text so you can move it to another PC: keep this folder somewhere safe. Your notes, screenshots and Shelf files live in folders you chose, so they are not here. \`manifest.json\` lists every exported file and every skipped file with the reason.
 
 ## Lý do bỏ qua / skip reasons
 ${reasons}
@@ -130,7 +131,11 @@ export function exportData(env: PrivEnv, dest: unknown, o: ExportOptions): PrivE
     const outName = c.rel.replace(/\//g, "__");
     try {
       if (c.mode === "settings") { put("settings.json", c.rel, JSON.stringify(o.settingsJson, null, 2) + "\n"); continue; }
-      const raw = fs.readFile(c.abs).toString("utf8").replace(/^\uFEFF/, "");
+      // Phiên/hội thoại được mã hóa nghỉ trên đĩa (AIENC1:) nhưng bản xuất cố ý ĐỌC ĐƯỢC (như mô tả trong README bên dưới) để khôi phục/di chuyển được sang máy khác.
+      const disk = fs.readFile(c.abs).toString("utf8");
+      const plain = readableText(disk);
+      if (plain === undefined) { skipped.push({ name: c.rel, reason: "encrypted" }); continue; }
+      const raw = plain.replace(/^\uFEFF/, "");
       if (c.mode === "json") {
         put(outName, c.rel, JSON.stringify(sanitizeForExport(JSON.parse(raw), stats), null, 2) + "\n");
       } else {

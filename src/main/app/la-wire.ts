@@ -1,4 +1,5 @@
-import { app, safeStorage } from "electron";
+import { app } from "electron";
+import { syncBox } from "../secure/boot";
 import { DEFAULT_LA_SETTINGS, type LaSettings } from "../../core/m9-types";
 import { KNOWN_TABS } from "../../core/presets";
 import { safeSend } from "../integrate";
@@ -26,9 +27,9 @@ export function wireLiveActivity(): { handleArgv(argv: readonly string[]): void 
   setLaPaths({ pluginsFile: join(DATA_DIR, "la-plugins.json"), secretsFile: join(DATA_DIR, "la-secrets.json") });
   // Bí mật connector (mật khẩu OBS, token HA/Jira/Linear, bí mật webhook): chỉ lưu khi safeStorage khả dụng.
   setLaSecretBox({
-    available: () => { try { return safeStorage.isEncryptionAvailable(); } catch { return false; } },
-    encrypt: (s) => safeStorage.encryptString(s),
-    decrypt: (b) => safeStorage.decryptString(b as Buffer),
+    available: () => syncBox.available(),
+    encrypt: (s) => syncBox.encrypt(s),
+    decrypt: (b) => syncBox.decrypt(b),
   });
   registerConnectors([
     createCiConnector(() => cfg().integrations.ci),

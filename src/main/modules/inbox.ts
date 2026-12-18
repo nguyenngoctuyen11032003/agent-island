@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
-import { app, powerMonitor, safeStorage, shell } from "electron";
+import { app, powerMonitor, shell } from "electron";
+import { seal } from "../secure/electron-seal";
 import { sysClip } from "../clip-api";
 import { join } from "node:path";
 import type { InboxCounts, InboxSettings, InboxView } from "../../core/inbox-ipc";
@@ -56,9 +57,9 @@ export const safeUri = (u: string): boolean => {
 
 /** safeStorage (DPAPI) bọc khóa dữ liệu; không có khóa hệ điều hành thì kho tự chạy ở RAM. */
 const keyWrapper: KeyWrapper = {
-  available: () => { try { return safeStorage.isEncryptionAvailable(); } catch { return false; } },
-  wrap: (s) => safeStorage.encryptString(s).toString("base64"),
-  unwrap: (b) => safeStorage.decryptString(Buffer.from(b, "base64")),
+  available: () => seal.available(),
+  wrap: (s) => seal.seal(s),
+  unwrap: (b) => seal.open(b),
 };
 
 // Toast thử mượn AUMID của PowerShell (luôn có sẵn, luôn được phép). Marker chỉ gồm chữ/số/gạch ngang.
