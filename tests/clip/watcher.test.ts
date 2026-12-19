@@ -3,14 +3,12 @@ import { createClipController } from "../../src/main/clip/controller";
 import { createClipWatcher, idleFactor, type ClipboardLike } from "../../src/main/clip/watcher";
 import { clock, fakeTimers, memFs, settings } from "./helpers";
 
-/** Clipboard giả: formats + text + bộ đếm lần đọc. */
+/** Clipboard giả theo Electron 45 (tiến trình chính): readText/has trả Promise; không có availableFormats/readBuffer. */
 function fakeClip() {
-  const st = { text: "", formats: [] as string[], extra: {} as Record<string, number[]>, reads: 0, fmtReads: 0, busy: false };
+  const st = { text: "", formats: [] as string[], extra: {} as Record<string, number[]>, reads: 0, busy: false };
   const clip: ClipboardLike = {
-    readText: () => { st.reads++; if (st.busy) throw new Error("busy"); return st.text; },
-    availableFormats: () => { st.fmtReads++; if (st.busy) throw new Error("busy"); return st.formats; },
-    has: (f) => f in st.extra,
-    readBuffer: (f) => Buffer.from(st.extra[f] ?? []),
+    readText: async () => { st.reads++; if (st.busy) throw new Error("busy"); return st.text; },
+    has: async (f) => { if (st.busy) throw new Error("busy"); return f in st.extra; },
   };
   const copy = (text: string, extra: Record<string, number[]> = {}) => { st.text = text; st.extra = extra; st.formats = text ? ["text/plain"] : []; };
   return { clip, st, copy };
@@ -30,15 +28,15 @@ describe("watcher", () => {
   it("chưa start: không timer, không đọc clipboard", () => {
     const { tm, fc } = setup();
     expect(tm.pending()).toBe(0);
-    expect(fc.st.reads + fc.st.fmtReads).toBe(0);
+    expect(fc.st.reads).toBe(0);
   });
   it("stop: gỡ hết timer và không đọc nữa", async () => {
     const { w, tm, fc, step } = setup();
     w.start(); expect(tm.pending()).toBe(1);
     w.stop(); expect(tm.pending()).toBe(0);
-    const n = fc.st.reads + fc.st.fmtReads;
+    const n = fc.st.reads;
     await step();
-    expect(fc.st.reads + fc.st.fmtReads).toBe(n);
+    expect(fc.st.reads).toBe(n);
   });
   it("nội dung có sẵn lúc bật KHÔNG được lưu; bản copy sau đó thì có", async () => {
     const { w, fc, ctl, step } = setup();
@@ -109,12 +107,11 @@ describe("watcher", () => {
     fc.copy("482913"); fc.copy("khác"); await step(); fc.copy("482913"); await step();
     expect(ctl.list().map((i) => i.text)).toContain("482913"); // lần thứ hai người dùng tự chép → được lưu
   });
-  it("ảnh/không có văn bản: không đọc readText, không lưu", async () => {
+  it("không có văn bản (ảnh): readText rỗng, không lưu", async () => {
     const { w, fc, ctl, step } = setup();
     w.start();
-    fc.st.formats = ["image/png"]; fc.st.text = "không được đọc";
+    fc.st.text = "";
     await step();
-    expect(fc.st.reads).toBe(0);
     expect(ctl.list()).toEqual([]);
   });
   it("thích nghi: rảnh lâu → thăm dò thưa đi; có thay đổi → về chu kỳ gốc", async () => {

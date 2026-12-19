@@ -11,7 +11,7 @@ type Fn = (e: unknown, ...a: unknown[]) => unknown;
 async function setup(over: Partial<ClipSettings> = {}, opts: { sendPaste?: () => boolean | Promise<boolean>; trusted?: boolean } = {}) {
   const cl = { text: "", formats: [] as string[], extra: {} as Record<string, number[]>, writes: [] as string[] };
   const clip: ClipboardLike & { writeText(t: string): void } = {
-    readText: () => cl.text, availableFormats: () => cl.formats, has: (f) => f in cl.extra, readBuffer: (f) => Buffer.from(cl.extra[f] ?? []),
+    readText: async () => cl.text, has: async (f) => f in cl.extra,
     writeText: (t) => { cl.writes.push(t); cl.text = t; cl.formats = ["text/plain"]; cl.extra = {}; },
   };
   let s: ClipSettings = { ...DEFAULT_CLIP_SETTINGS, enabled: true, ...over };

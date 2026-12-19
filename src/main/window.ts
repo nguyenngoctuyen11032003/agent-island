@@ -89,6 +89,31 @@ export function setKeepAliveWhenHidden(f: () => boolean): void { keepAliveWhenHi
 export const WIN_TALL_W = 660;
 export const WIN_TALL_H = 820;
 
+/**
+ * Vùng nhận chuột của island bằng hình dạng cửa sổ (setShape) thay vì bật/tắt xuyên chuột theo tin renderer.
+ * Lý do: setIgnoreMouseEvents(true, {forward:true}) không đáng tin trên Windows, con trỏ vào viên thuốc đứng yên thì island không
+ * bao giờ nhận chuột, cú bấm rơi xuống ứng dụng bên dưới (đo ở scratchpad/diag: bấm viên thuốc không tới renderer).
+ * Ngoài vùng hình dạng, chuột xuyên qua ở mức hệ điều hành. rect = null: trả về chế độ cũ (Orb/ẩn dùng bật/tắt xuyên chuột).
+ */
+let shapeOn = false;
+export function islandShapeOn(): boolean { return shapeOn; }
+export function setIslandShape(win: BrowserWindow, rect: { left: number; top: number; right: number; bottom: number } | null): void {
+  if (win.isDestroyed()) return;
+  if (!rect || !Number.isFinite(rect.left + rect.top + rect.right + rect.bottom)) {
+    shapeOn = false;
+    win.setShape([{ x: 0, y: 0, width: WIN_TALL_W, height: WIN_TALL_H }]);
+    return;
+  }
+  shapeOn = true;
+  // Nới rộng vài px (định luật Fitts + vùng hysteresis ở core/hit-zone); cạnh trên luôn tới mép cửa sổ.
+  const pad = 24;
+  const x = Math.max(0, Math.floor(rect.left - pad));
+  const right = Math.min(WIN_TALL_W, Math.ceil(rect.right + pad));
+  const bottom = Math.min(WIN_TALL_H, Math.ceil(rect.bottom + pad));
+  win.setIgnoreMouseEvents(false);
+  win.setShape([{ x, y: 0, width: Math.max(1, right - x), height: Math.max(1, bottom) }]);
+}
+
 /** Giữ để tương thích: cỡ cửa sổ không đổi theo tab nữa. */
 export function setIslandTall(_win: BrowserWindow, _s: Settings, _on: boolean): boolean { return false; }
 

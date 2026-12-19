@@ -1,7 +1,7 @@
 import { app, ipcMain, screen, shell } from "electron";
 import { focusWindow, prewarmFocus } from "../../platform";
 import type { Decision } from "../permissions";
-import { setIslandTall } from "../window";
+import { islandShapeOn, setIslandShape, setIslandTall } from "../window";
 import { alive } from "../integrate";
 import { saveNote, defaultNotesDir } from "../modules/notes";
 import { broker, ctx, mods, store } from "./context";
@@ -13,7 +13,13 @@ import { keyboard, openSettings } from "./windows";
 /** IPC lõi: island, phiên, quyền, menu, ứng dụng + các module nhỏ (media, pomodoro, ghi chú, clipboard). */
 export function registerCoreIpc() {
   const h = ipcMain.handle.bind(ipcMain);
-  h("island:hit", (_e, hit: unknown) => { if (typeof hit === "boolean" && alive(ctx.island)) ctx.island.setIgnoreMouseEvents(!hit, { forward: true }); });
+  h("island:hit", (_e, hit: unknown) => { if (typeof hit === "boolean" && alive(ctx.island) && !islandShapeOn()) ctx.island.setIgnoreMouseEvents(!hit, { forward: true }); });
+  // Vùng nhận chuột của island (hình chữ nhật, px cửa sổ) hoặc null = chế độ Orb/ẩn. Xem setIslandShape (window.ts).
+  h("island:shape", (_e, r: unknown) => {
+    if (!alive(ctx.island)) return;
+    const ok = r === null || (typeof r === "object" && r !== null && ["left", "top", "right", "bottom"].every((k) => typeof (r as Record<string, unknown>)[k] === "number"));
+    if (ok) setIslandShape(ctx.island, r as { left: number; top: number; right: number; bottom: number } | null);
+  });
   // Vị trí con trỏ thật (DIP, toạ độ màn hình): renderer xét lại vùng hit khi island đổi cỡ dưới con trỏ đứng yên (không có mousemove).
   // refresh=true: nếu con trỏ nằm trong cửa sổ island thì bơm một mouseMove tại đúng chỗ đó vào renderer (không dịch con trỏ thật) để Chromium
   // cập nhật :hover cho nút vừa hiện/di chuyển dưới con trỏ (hoạt ảnh transform không tự làm mới hover; đo: có lần tới 884 ms mới có hover).

@@ -11,7 +11,7 @@ import { useArtColor } from "./art";
 import { Cover, type MediaState } from "./MediaTab";
 import { useAppIcons } from "./appIcons";
 import type { AgentSource } from "../core/types";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api, onEvent } from "./ipc-ns";
 import { releaseHold, setHold, setMediaPill, useLiveMotion, wheelTicks, wheelVolume } from "./live-motion";
 import { pillProgressPercent } from "./live/model";
@@ -158,7 +158,9 @@ export function Pill({ arb, sessions, dnd, now, onOpen, media, saving = false, r
   const [optPlaying, setOptPlaying] = useState<{ v: boolean; at: number } | null>(null);
   const mediaPlaying = optPlaying && Date.now() - optPlaying.at < 2500 ? optPlaying.v : media?.status === "Playing";
   // Nhạc đang phát: sóng chuyển động liên tục (không chỉ theo đợt như các hoạt động khác), trừ khi giảm chuyển động / tiết kiệm pin.
-  const playing = burst || (mediaActive && !!mediaPlaying && !saving);
+  // Agent đang chạy: vòng xoay quay liên tục (không chỉ trong đợt chuyển động), trừ khi tiết kiệm pin.
+  const agentRunning = arb.primary?.moduleId === "agents" && arb.primary.key === "running";
+  const playing = burst || ((agentRunning || (mediaActive && !!mediaPlaying)) && !saving);
   useEffect(() => { setMediaPill(hasMedia); }, [hasMedia]);
   useEffect(() => () => { setMediaPill(false); releaseHold(); }, []);
 
@@ -252,5 +254,36 @@ export function Pill({ arb, sessions, dnd, now, onOpen, media, saving = false, r
         </span>
       )}
     </button>
+  );
+}
+
+/**
+ * Nội dung một bong bóng (chế độ hai bong bóng) — cùng cách vẽ như viên thuốc: nhạc có ảnh bìa + sóng khi đang phát,
+ * agent đang chạy có vòng xoay, còn lại là icon (bong bóng chính thêm chữ ngắn). Bong bóng phụ gọn: chỉ icon/ảnh.
+ */
+export function bubbleBody(a: Activity, role: "primary" | "secondary", media: MediaState | undefined, roster?: AgentRoster): ReactNode {
+  const isMedia = a.moduleId === "media";
+  const m = isMedia ? (media ?? (a.data as MediaState | undefined)) : undefined;
+  const c = TONE[a.summary.tone ?? "info"];
+  const d = a.moduleId === "agents" ? (a.data as { source?: AgentSource; count?: number } | undefined) : undefined;
+  const size = role === "primary" ? 22 : 18;
+  if (m) {
+    const playing = m.status === "Playing";
+    return (
+      <>
+        <Cover m={m} size={size} radius={6} />
+        {role === "primary" && <span className="iv-bubble-text">{a.summary.text || m.title}</span>}
+        {role === "primary" && <Wave active={playing} color="var(--fg)" bars={3} size={12} />}
+      </>
+    );
+  }
+  if (a.moduleId === "agents" && a.key === "running") {
+    return roster ? <RosterBadge roster={roster} variant="pill" hideDone silent /> : <RunRing n={d?.count ?? 1} color={c ?? "var(--ai-accent)"} />;
+  }
+  return (
+    <>
+      {d?.source ? <SourceBadge src={d.source} size={size} /> : <Icon name={a.summary.icon} size={role === "primary" ? 14 : 16} />}
+      {role === "primary" && a.summary.text && <span className="iv-bubble-text">{a.summary.text}</span>}
+    </>
   );
 }
