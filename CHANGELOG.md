@@ -9,7 +9,7 @@
 ### Gói K — hiện đúng tab đã chọn, đề xuất trên bong bóng Orb, xác nhận bằng giọng nói, Hộp thư đầy đủ (2026-12-19)
 
 #### Thêm
-- **Ghim tab theo nhóm đã chọn:** chọn nhóm ở bước “Bạn làm gì?” thì các tab ngữ cảnh của nhóm đó (Agent, Clipboard, Kệ, Hộp thư…) hiện luôn trên island, không đợi có dữ liệu (module phải đang bật; tab đã tắt ở Cài đặt không bị bật lại). Chọn tất cả nhóm ⇒ hiện đủ. Ghi chú “Sẽ hiện các tab” ở bước chọn nhóm khớp đúng thực tế.
+- **Ghim tab theo nhóm đã chọn:** chọn nhóm ở bước “Bạn làm gì?” thì các tab ngữ cảnh của nhóm đó (Agent, Clipboard, Kệ, Hộp thư…) hiện luôn trên island, không đợi có dữ liệu (module phải đang bật; tab đã tắt ở Cài đặt không bị bật lại). Chọn tất cả nhóm ⇒ hiện đủ; người đã chọn nhóm từ trước được ghim một lần khi nâng cấp (theo thứ tự tab đã chọn). Ghi chú “Sẽ hiện các tab” ở bước chọn nhóm khớp đúng thực tế.
 - **Bong bóng Orb (thu lại) hiện đề xuất chờ duyệt:** nội dung đề xuất (vd. giao việc cho Claude Code) gọn tối đa 2 dòng + nút Xác nhận / Bỏ qua / Xem chi tiết, nằm trong khung bong bóng cố định (không che quá cỡ, không đè lên Orb).
 - **Xác nhận bằng giọng nói thông minh:** nói “xác nhận”, “ok xác nhận”, “đồng ý”, “làm đi”… là duyệt và chạy luôn (cũng nhận khi gõ ở ô nhập gọn); “bỏ qua”, “thôi”, “hủy” để bỏ. Việc nhạy cảm (giao việc cho agent, mở file, tìm web) chỉ duyệt khi nói RÕ động từ duyệt, “ok” trơn thì không.
 - **Hộp thư hiện đầy đủ nội dung nhạy cảm** (Cài đặt › Hộp thư › Riêng tư, mặc định bật): OTP, ngân hàng, mật khẩu… hiện trọn chữ cho chủ máy, kèm nhãn “Nhạy cảm” và khung chi tiết nội dung đầy đủ của tin đang chọn. Chữ chỉ nằm trong RAM (500 tin gần nhất), không ghi đĩa, không đưa vào trợ lý AI, mất khi tắt app; vẫn che khi chia sẻ màn hình hoặc khóa máy.
