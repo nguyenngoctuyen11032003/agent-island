@@ -80,7 +80,7 @@ export class Detector {
   private async probe(custom: string): Promise<{ status: ProviderStatus; bin: Resolved | null }> {
     const bin = await (this.deps.find ?? findBinary)(this.name, custom);
     if (!bin) {
-      return { bin, status: { id: this.id, installed: false, loggedIn: false, error: custom ? `Không chạy được đường dẫn đã đặt: ${custom}` : `Chưa tìm thấy ${NAME[this.id]} trên máy. ${INSTALL_HINT[this.id]}` } };
+      return { bin, status: { id: this.id, installed: false, loggedIn: false, error: custom ? `Không chạy được đường dẫn đã đặt: ${custom}` : `Chưa tìm thấy ${NAME[this.id]} trên máy. ${INSTALL_HINT[this.id]} Hoặc vào Cài đặt › Trợ lý AI › “Cài đặt và đăng nhập” để ứng dụng tự cài và mở trình duyệt đăng nhập.` } };
     }
     const exec = this.deps.exec ?? realExec;
     const env = childEnv(bin);
@@ -89,7 +89,7 @@ export class Detector {
     const version = ver.code === 0 ? cleanDetail(ver.out.split(/\r?\n/).find((l) => /\d+\.\d+/.test(l)) ?? ver.out.split(/\r?\n/)[0], 60) : undefined;
     let loggedIn: boolean | "unknown" = "unknown";
     try { loggedIn = this.parseLogin(login); } catch { loggedIn = "unknown"; }
-    return { bin, status: { id: this.id, installed: true, ...(version ? { version } : {}), loggedIn, binaryPath: bin.exe } };
+    return { bin, status: { id: this.id, installed: true, ...(version ? { version } : {}), loggedIn, binaryPath: bin.exe, ...(bin.via === "managed" ? { managed: true } : {}) } };
   }
 }
 

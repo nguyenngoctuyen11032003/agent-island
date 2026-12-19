@@ -35,6 +35,35 @@ export interface ProviderStatus {
   loggedIn: boolean | "unknown";
   binaryPath?: string;
   error?: string;
+  /** Bản CLI do chính ứng dụng tải về (không có trong PATH): cài/gỡ được ngay trong Cài đặt. */
+  managed?: boolean;
+}
+
+/**
+ * Cài CLI + đăng nhập ngay trong ứng dụng (không cần terminal), giống cách tiện ích VS Code làm. Ứng dụng KHÔNG xử lý mật khẩu hay token:
+ * nó tải bản CLI chính thức (kiểm tra mã băm) rồi chạy lệnh đăng nhập chính thức của CLI (`claude auth login`, `codex login`) — CLI tự mở
+ * trình duyệt và tự lưu phiên. Sự kiện phát ở kênh `providers:setup`.
+ */
+export type SetupPhase = "install" | "login" | "logout";
+export type SetupStep = "fetch" | "download" | "verify" | "extract" | "check" | "browser" | "code" | "wait";
+export interface CliSetupEvent {
+  id: ProviderId;
+  phase: SetupPhase;
+  state: "running" | "done" | "error" | "cancelled";
+  step?: SetupStep;
+  /** 0–100 khi biết (tải về). */
+  pct?: number;
+  /** Đã tải / tổng (byte), để hiện "120 / 326 MB". */
+  bytes?: number;
+  total?: number;
+  /** Liên kết đăng nhập CLI in ra (chỉ dạng https của nhà cung cấp) — dùng khi trình duyệt không tự mở. */
+  url?: string;
+  /** Mã một lần (đăng nhập bằng mã thiết bị của Codex). */
+  code?: string;
+  /** CLI đang chờ người dùng dán mã xác thực (Claude khi trình duyệt không gọi lại được máy này). */
+  needCode?: boolean;
+  /** Mã lỗi ngắn + thông điệp đã che secret. */
+  message?: string;
 }
 
 export interface RunRequest {

@@ -82,6 +82,9 @@ export const connDict = defineNs({
     conn_tts_dl: "Tải giọng đọc",
     conn_tts_dl_p: "Tải giọng đọc Piper một lần khi bạn bấm nút tải.",
     conn_tts_dl_s: "Không gửi nội dung của bạn. Máy chủ tải thấy địa chỉ IP của bạn.",
+    conn_cli_dl: "Tải Claude/Codex CLI",
+    conn_cli_dl_p: "Tải bản Claude Code hoặc Codex chính thức một lần khi bạn bấm “Cài đặt và đăng nhập” (kiểm mã băm trước khi dùng). Đăng nhập do chính CLI thực hiện trong trình duyệt của bạn.",
+    conn_cli_dl_s: "Không gửi nội dung của bạn và ứng dụng không thấy mật khẩu hay token. Máy chủ tải thấy địa chỉ IP của bạn.",
   },
   en: {
     conn_update: "Update check",
@@ -159,5 +162,8 @@ export const connDict = defineNs({
     conn_tts_dl: "Voice download",
     conn_tts_dl_p: "Downloads the Piper voice once when you press the download button.",
     conn_tts_dl_s: "None of your content. The download server sees your IP address.",
+    conn_cli_dl: "Claude/Codex CLI download",
+    conn_cli_dl_p: "Downloads the official Claude Code or Codex once when you press “Install and sign in” (hash-checked before use). Sign-in is done by the CLI itself in your browser.",
+    conn_cli_dl_s: "None of your content, and the app never sees your password or token. The download server sees your IP address.",
   },
 });

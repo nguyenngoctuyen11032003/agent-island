@@ -4,6 +4,7 @@ import type { ChatStreamPayload, ProviderId } from "../../core/provider-types";
 import { DATA_DIR } from "../paths";
 import { fragmentOf, type FeatureSettings } from "../settings-fragments";
 import assistantFragment, { type AssistantSettings } from "../settings-fragments/assistant";
+import { setManagedRoot } from "./binary";
 import { createClaudeProvider } from "./claude-cli";
 import { createCodexProvider } from "./codex-cli";
 import { createMockProvider } from "./mock";
@@ -19,6 +20,8 @@ export interface SettingsLike { features: FeatureSettings; assistantWeb: boolean
 
 /** Thư mục trung lập: không có CLAUDE.md / AGENTS.md / cấu hình dự án nào bị nạp vào câu hỏi. */
 export const NEUTRAL_CWD = join(DATA_DIR, "assistant-cwd");
+/** Nơi ứng dụng tự tải Claude/Codex CLI cho máy chưa có (Cài đặt › Trợ lý AI › Cài và đăng nhập). */
+export const MANAGED_CLI_DIR = join(DATA_DIR, "cli");
 
 let getSettings: (() => SettingsLike) | null = null;
 let reg: ProviderRegistry | null = null;
@@ -31,6 +34,7 @@ export function assistantSettings(s: SettingsLike): AssistantSettings {
 
 export function initProviders(get: () => SettingsLike, opts: { mock?: boolean; log?: (m: string) => void; registry?: ProviderRegistry } = {}): ProviderRegistry {
   getSettings = get;
+  setManagedRoot(MANAGED_CLI_DIR);
   if (opts.registry) return (reg = opts.registry);
   const mock = opts.mock ?? process.env.AGENT_ISLAND_MOCK_CHAT === "1";
   const ctx = {

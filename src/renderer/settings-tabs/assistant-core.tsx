@@ -10,6 +10,7 @@ import { t as tr, type Key } from "../i18n";
 import { Icon } from "../icons";
 import { ConfirmButton, Group, Num, Row, TextIn, Toggle } from "../settings-ui";
 import { defaultPatch, effectiveProvider, migrateChoice, readStoredPrefs, refreshAssistantData, syncPatch, useAssistantData, validCliPath } from "./assistant-data";
+import { ProviderSetup } from "./provider-setup";
 import { sec } from "./sec";
 import type { SettingsCtx } from "./ctx";
 import "./assistant-settings.css";
@@ -109,6 +110,7 @@ function ProviderList({ c }: { c: SettingsCtx }) {
                 {def === id && <span className="asx-chip">{t("assistant.s_isDefault")}</span>}
                 {st === "login" && <code className="aix-set-cmd">{LOGIN_CMD[id]}</code>}
               </div>
+              <ProviderSetup id={id} p={p} hasCustomPath={!!path} L={c.L} />
               <div className="asx-prov-f">
                 <TextIn v={path} placeholder={p?.binaryPath || id} label={`${t("assistant.s_path")} ${t(`models.${id}`)} CLI`} onCommit={(v) => void savePath(id, v)} />
               </div>

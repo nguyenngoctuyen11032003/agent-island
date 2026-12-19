@@ -1,6 +1,6 @@
 // Kiểu IPC renderer cho "assistant" — thuộc Agent B (xem OWNERSHIP.md). Kênh chat:* theo hợp đồng src/core/provider-types.ts.
 // Kênh do Agent A cài đặt; khi chưa có handler, invoke bị từ chối với "No handler registered" (xem assistant/transport.ts).
-import type { ChatSendOptions, ChatStreamPayload, ModelInfo, ProviderId, ProviderStatus } from "../../core/provider-types";
+import type { ChatSendOptions, ChatStreamPayload, CliSetupEvent, ModelInfo, ProviderId, ProviderStatus } from "../../core/provider-types";
 import type { Conversation, ConversationSummary } from "../../core/chat-types";
 
 export {};
@@ -27,6 +27,19 @@ declare global {
       };
       events: { stream: ChatStreamPayload; event: unknown };
     };
-    providers: { methods: {}; events: {} };
+    providers: {
+      methods: {
+        setup(id: ProviderId, opts?: { device?: boolean }): Promise<{ ok: boolean; message?: string }>;
+        install(id: ProviderId): Promise<{ ok: boolean; message?: string }>;
+        login(id: ProviderId, opts?: { device?: boolean }): Promise<{ ok: boolean; message?: string }>;
+        logout(id: ProviderId): Promise<{ ok: boolean; message?: string }>;
+        cancel(id: ProviderId): Promise<boolean>;
+        code(id: ProviderId, code: string): Promise<boolean>;
+        "open-url"(id: ProviderId): Promise<boolean>;
+        state(): Promise<CliSetupEvent[]>;
+        refresh(): Promise<ProviderStatus[]>;
+      };
+      events: { setup: CliSetupEvent };
+    };
   }
 }
