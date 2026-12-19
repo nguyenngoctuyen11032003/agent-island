@@ -123,3 +123,21 @@ describe("presets: lĩnh vực + tab ngữ cảnh", () => {
     expect(p.hiddenTabs).toContain("study");
   });
 });
+
+import { migratePinnedTabsInit1 } from "../../src/main/settings";
+describe("migratePinnedTabsInit1: người dùng đã chọn nhóm trước khi có ghim tab", () => {
+  it("ghim các tab ngữ cảnh nằm trong tabOrder và không bị ẩn; chạy một lần", () => {
+    const j: Record<string, unknown> = { tabOrder: ["agents", "assistant", "clip", "today", "inbox", "shelf", "lyrics"], hiddenTabs: ["lyrics"], pinnedTabs: [] };
+    migratePinnedTabsInit1(j);
+    expect(j.pinnedTabs).toEqual(["agents", "clip", "inbox", "shelf"]);
+    expect(j.pinnedTabsInit1).toBe(true);
+    j.pinnedTabs = ["clip"];
+    migratePinnedTabsInit1(j); // đã chạy: không đụng lựa chọn sau đó của người dùng
+    expect(j.pinnedTabs).toEqual(["clip"]);
+  });
+  it("chưa từng chọn nhóm (tabOrder rỗng): không ghim gì", () => {
+    const j: Record<string, unknown> = { tabOrder: [], hiddenTabs: [] };
+    migratePinnedTabsInit1(j);
+    expect(j.pinnedTabs).toBeUndefined();
+  });
+});

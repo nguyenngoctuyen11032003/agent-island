@@ -6,6 +6,7 @@ import { loadFeatures, type FeatureSettings } from "./settings-fragments";
 import { applyHotkeyDefaults, DEFAULT_HOTKEYS } from "../core/hotkey";
 import type { PowerMode } from "../core/power";
 import { migrateAgentsPref, type AgentsPref } from "../core/first-run";
+import { PINNABLE_TABS } from "../core/dock-smart";
 
 /** Phiên bản lược đồ config.json. Tăng khi đổi cấu trúc cần chuyển đổi; thêm bước vào migrateConfigSchema. */
 export const CONFIG_SCHEMA_VERSION = 1;
@@ -80,6 +81,8 @@ export interface Settings {
   hotkeysDefaults2?: boolean;
   /** Đã chuyển "ẩn khi ứng dụng khác toàn màn hình" về mặc định mới (TẮT) một lần. */
   fullscreenAvoidOff1?: boolean;
+  /** Đã chạy migratePinnedTabsInit1 (ghim các tab nhóm đã chọn từ trước khi có "ghim tab"). Cài mới: true. */
+  pinnedTabsInit1?: boolean;
   /** Cho phép nói chen ngang khi trợ lý đang nói (chế độ nói trực tiếp). */
   bargeIn: boolean;
   /** Đọc to câu trả lời (chỉ khi hệ điều hành có giọng đọc đúng ngôn ngữ). */
@@ -169,6 +172,7 @@ export const DEFAULTS: Settings = {
   hotkeysReset1: true,
   hotkeysDefaults2: true,
   fullscreenAvoidOff1: true,
+  pinnedTabsInit1: true,
   bargeIn: true,
   speak: false,
   assistantWeb: false,
@@ -229,6 +233,23 @@ export function migrateFullscreenAvoidOff1<T extends Record<string, unknown>>(j:
 }
 
 /**
+ * Một lần (cờ pinnedTabsInit1): người dùng đã chọn nhóm ở onboarding TRƯỚC khi có "ghim tab" có `tabOrder` chứa các tab nhóm (Clipboard, Kệ, Hộp thư…) nhưng
+ * `pinnedTabs` rỗng, nên các tab đó không hiện cho tới khi có dữ liệu. Ghim những tab ngữ cảnh đang nằm trong `tabOrder` và không bị ẩn
+ * (module phải đang bật mới hiện: xem dock-smart PIN_GATE). Config chưa từng chọn nhóm (tabOrder rỗng) thì không đổi. Trả về cùng đối tượng.
+ */
+export function migratePinnedTabsInit1<T extends Record<string, unknown>>(j: T): T {
+  const o = j as Record<string, unknown>;
+  if (o.pinnedTabsInit1) return j;
+  const order = Array.isArray(o.tabOrder) ? (o.tabOrder as unknown[]).filter((x): x is string => typeof x === "string") : [];
+  const hidden = Array.isArray(o.hiddenTabs) ? (o.hiddenTabs as unknown[]) : [];
+  const pinned = Array.isArray(o.pinnedTabs) ? (o.pinnedTabs as unknown[]).filter((x): x is string => typeof x === "string") : [];
+  const add = order.filter((t) => PINNABLE_TABS.includes(t) && !hidden.includes(t) && !pinned.includes(t));
+  if (add.length) o.pinnedTabs = [...pinned, ...add];
+  o.pinnedTabsInit1 = true;
+  return j;
+}
+
+/**
  * Ép kiểu khi nạp config (A6-05): trường có kiểu khác mặc định (tay sửa/hỏng một phần) bị bỏ để dùng mặc định, thay vì làm app lỗi lan.
  * Chỉ kiểm kiểu thô (số hữu hạn / chuỗi / bool / mảng / đối tượng); khoảng giá trị do sanitize() lúc áp cài đặt lo. Khóa lạ giữ nguyên.
  */
@@ -278,6 +299,7 @@ export function loadSettings(): Settings {
     // Một lần: bỏ các phím tắt mặc định cũ (không đụng phím người dùng tự đặt).
     migrateHotkeysReset1(j);
     migrateFullscreenAvoidOff1(j);
+    migratePinnedTabsInit1(j);
     // Cấu hình cũ chưa có languageAuto: người dùng đã có ngôn ngữ tường minh -> giữ nguyên, không ép theo Windows.
     if (typeof j.languageAuto !== "boolean") j.languageAuto = false;
     // Một lần: điền bộ mặc định mới nếu người dùng chưa từng tự đặt phím nào (không ghi đè lựa chọn của họ).
