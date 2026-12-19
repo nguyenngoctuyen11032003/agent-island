@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync, readdirSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, extname, join } from "node:path";
 
@@ -17,7 +17,7 @@ export interface Resolved {
   /** Tham số đứng trước tham số của CLI (vd đường dẫn cli.js khi chạy bằng node). */
   prefixArgs?: string[];
   env?: Record<string, string>;
-  via: "custom" | "path" | "npm" | "local" | "windowsapps";
+  via: "custom" | "path" | "npm" | "local" | "windowsapps" | "managed";
 }
 
 export interface FindDeps {
@@ -29,13 +29,24 @@ export interface FindDeps {
   realpath(p: string): string;
   /** Kết quả `where.exe <name>` / `which <name>` (mỗi dòng một đường dẫn). */
   where(name: string): Promise<string[]>;
+  /** Thư mục chứa bản CLI do ứng dụng tự tải (`<root>/<claude|codex>/<phiên bản>/…`). Vắng = không có bản tự cài. */
+  managedRoot?: string;
+  /** Liệt kê tên thư mục con (mặc định đọc đĩa). */
+  listDirs?(dir: string): string[];
 }
+
+let managedRootValue = "";
+/** runtime.ts đặt một lần lúc khởi động (binary.ts giữ thuần, không import paths/Electron). */
+export const setManagedRoot = (dir: string) => { managedRootValue = dir; };
+export const getManagedRoot = () => managedRootValue;
 
 export const realDeps = (): FindDeps => ({
   platform: process.platform,
   arch: process.arch,
   env: process.env,
   home: homedir(),
+  managedRoot: managedRootValue || undefined,
+  listDirs: (dir) => { try { return readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name); } catch { return []; } },
   exists: existsSync,
   realpath: (p) => { try { return realpathSync(p); } catch { return p; } },
   where: (name) => new Promise((res) => {
@@ -45,7 +56,33 @@ export const realDeps = (): FindDeps => ({
   }),
 });
 
-const TRIPLE: Record<string, string> = { x64: "x86_64-pc-windows-msvc", arm64: "aarch64-pc-windows-msvc" };
+export const TRIPLE: Record<string, string> = { x64: "x86_64-pc-windows-msvc", arm64: "aarch64-pc-windows-msvc" };
+
+const VERSION_DIR = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?$/;
+const verParts = (v: string) => v.split("-")[0]!.split(".").map(Number);
+/** So sánh phiên bản dạng x.y.z (bản có hậu tố -alpha… xếp dưới bản chính thức cùng số). */
+export function cmpVersion(a: string, b: string): number {
+  const pa = verParts(a), pb = verParts(b);
+  for (let i = 0; i < 3; i++) if (pa[i] !== pb[i]) return pa[i]! - pb[i]!;
+  return Number(!a.includes("-")) - Number(!b.includes("-"));
+}
+
+/** Đường dẫn file chạy bên trong một thư mục phiên bản do ứng dụng tải về. */
+export function managedExe(dir: string, name: CliName, arch: string): string {
+  return name === "claude" ? join(dir, "claude.exe") : join(dir, "vendor", TRIPLE[arch] ?? TRIPLE.x64!, "bin", "codex.exe");
+}
+
+/** Bản tự cài mới nhất còn nguyên (có file chạy). Chỉ Windows (chỉ ở đó ứng dụng tự tải CLI). */
+export function findManaged(name: CliName, d: FindDeps): Resolved | null {
+  if (d.platform !== "win32" || !d.managedRoot) return null;
+  const base = join(d.managedRoot, name);
+  const dirs = (d.listDirs ?? (() => []))(base).filter((v) => VERSION_DIR.test(v)).sort((a, b) => cmpVersion(b, a));
+  for (const v of dirs) {
+    const exe = managedExe(join(base, v), name, d.arch);
+    if (d.exists(exe)) return { exe, via: "managed" };
+  }
+  return null;
+}
 
 /** Từ thư mục chứa shim npm, tìm binary thật. */
 export function resolveNpmShim(shimDir: string, name: CliName, d: FindDeps): Resolved | null {
@@ -99,5 +136,6 @@ export async function findBinary(name: CliName, customPath: string, d: FindDeps 
     ...(d.env.LOCALAPPDATA ? [[join(d.env.LOCALAPPDATA, "Microsoft", "WindowsApps", `${name}.exe`), "windowsapps"] as [string, Resolved["via"]]] : []),
   ];
   for (const [p, via] of extra) if (d.exists(p)) return { exe: p, via };
-  return null;
+  // Cuối cùng mới tới bản ứng dụng tự tải: CLI người dùng tự cài (PATH, npm…) luôn được ưu tiên.
+  return findManaged(name, d);
 }

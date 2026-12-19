@@ -167,7 +167,7 @@ Lưu ý khi thử trên một máy có nhiều bản Agent Island cùng chạy (
 
 Những việc dưới đây nằm ngoài khả năng kiểm của app nên **không có nút giả**; hãy làm theo hướng dẫn:
 
-- **Trợ lý báo chưa đăng nhập:** chạy lệnh app hiện (`claude auth login` hoặc `codex login`) ở terminal rồi bấm "Kiểm tra lại" ở trợ lý.
+- **Trợ lý báo chưa đăng nhập / chưa có CLI:** vào **Cài đặt › Trợ lý AI** bấm **Đăng nhập** (hoặc **Cài đặt và đăng nhập** nếu máy chưa có CLI). Nếu trình duyệt không mở, dùng liên kết/ô dán mã ngay tại đó. Cách thủ công: chạy lệnh app hiện (`claude auth login` hoặc `codex login`) ở terminal rồi bấm "Kiểm tra lại" ở trợ lý.
 - **`settings.json` hoặc `hooks.json` của agent bị hỏng JSON:** trình cài dừng và báo lỗi, không tự sửa; hãy sửa tay tệp đó.
 - **SmartScreen cảnh báo khi cài:** bản hiện chưa ký số; xem [`docs/releases/PROCESS.md`](releases/PROCESS.md#kiểm-tra-bản-tải-về-dành-cho-người-dùng-cuối).
 - **Gỡ hoàn toàn:** xem mục "Gỡ cài đặt" trong [README](../README.md).

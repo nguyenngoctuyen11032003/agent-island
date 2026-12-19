@@ -6,6 +6,13 @@
 
 ## [Chưa phát hành]
 
+### Gói J — cài CLI và đăng nhập ngay trong ứng dụng (2026-12-19)
+
+#### Thêm
+- Máy chưa có Claude/Codex CLI: **Cài đặt › Trợ lý AI › “Cài đặt và đăng nhập”** tự tải bản chính thức (Claude từ downloads.claude.ai, Codex từ gói npm của OpenAI; kiểm sha256/sha512, chạy thử rồi mới dùng) vào thư mục riêng của ứng dụng, rồi chạy lệnh đăng nhập chính thức của CLI (`claude auth login --claudeai`, `codex login`) để CLI tự mở trình duyệt — giống tiện ích VS Code. Ứng dụng không thấy mật khẩu/token.
+- Dự phòng khi trình duyệt không tự mở: hiện liên kết đăng nhập (chỉ máy chủ đăng nhập hợp lệ) để mở/sao chép, ô dán mã xác thực của Claude, đăng nhập bằng mã thiết bị của Codex; có Hủy, Đăng xuất.
+- CLI người dùng tự cài (PATH, npm…) luôn được ưu tiên hơn bản ứng dụng tự tải. Kết nối mới được khai báo ở bảng “Island đang kết nối tới đâu”.
+
 ### Gói I — dùng thật, tinh chỉnh (2026-12-19)
 
 #### Thêm

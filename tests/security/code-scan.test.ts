@@ -28,6 +28,7 @@ describe("shell.openExternal: mọi chỗ gọi đã được duyệt", () => {
     "src/main/features/controls.ts": { n: 1, why: "settingsUri(page) chỉ trả ms-settings: trong danh sách trắng" },
     "src/main/features/lnc.ts": { n: 1, why: "regex ^https?:// ngay trước khi mở" },
     "src/main/features/notifications.ts": { n: 1, why: "hằng ms-settings:privacy-notifications" },
+    "src/main/features/providers.ts": { n: 1, why: "openLoginUrl của CliSetup: chỉ mở URL do CLI chính thức in ra, đã kiểm allowedUrl (https, máy chủ đăng nhập claude.ai/auth.openai.com… trong LOGIN_HOSTS); renderer không gửi URL" },
     "src/main/features/release.ts": { n: 1, why: "trang Releases dựng từ hằng DEFAULT_FEED (đề xuất quay về bản trước), sau hộp thoại xác nhận" },
     "src/main/features/trouble.ts": { n: 1, why: "WIN_URIS: ba hằng ms-settings: cố định (thông báo, quyền riêng tư thông báo, màn hình), khóa là kiểu đóng" },
     "src/main/launcher.ts": { n: 1, why: "searchUrl() dựng từ hằng + encode" },

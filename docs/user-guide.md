@@ -41,6 +41,7 @@ Trên Windows, Codex chạy hook qua PowerShell. Hook ghi vào `hooks.json` có 
 - Model và provider được nhớ theo từng cuộc trò chuyện. Mức suy nghĩ (effort) chỉ hiện những mức mà model hỗ trợ.
 - Model mặc định cho hội thoại mới chỉnh ở **Cài đặt › Trợ lý AI**. Ở đó cũng có thời gian chờ (30–1800 s, mặc định 300) và tuỳ chọn tra web.
 - Khi provider đang chọn chưa cài, chưa đăng nhập hoặc hết hạn mức:
+  - máy chưa có CLI: bấm **Cài đặt và đăng nhập** ở **Cài đặt › Trợ lý AI** (tải bản chính thức một lần, ~330 MB cho Claude, ~170 MB cho Codex, rồi mở trình duyệt để đăng nhập; không cần terminal);
   - trợ lý hiện lệnh cần chạy (ví dụ `claude auth login`, `codex login`) để bạn copy;
   - nếu provider kia dùng được, hiện thêm nút **Chuyển sang …**.
   - App **không bao giờ tự đổi** provider.
