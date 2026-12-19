@@ -53,7 +53,7 @@ export default defineNs({
     safeTitle: "Quyền hạn thực sự của CLI", safeDesc: "Suy ra từ chính các đối số trợ lý truyền cho Claude / Codex, không phải từ lời hứa. Trợ lý chỉ hỏi đáp; mọi hành động đều cần bạn xác nhận.",
     safe_read_only: "Chỉ đọc", safe_restricted: "Hạn chế", safe_unknown: "Chưa xác minh", safeTools: "Công cụ", safeNoTools: "Không có công cụ nào", safeWebOn: "Tra web: bật", safeWebOff: "Tra web: tắt", safeUnavailable: "Chưa đọc được thông tin này (cần bản cập nhật kênh chat:safety).",
     // trang Cài đặt
-    s_group: "Kết nối & model", s_providers: "Nhà cung cấp", s_providersDesc: "Claude và Codex chạy bằng CLI đã đăng nhập trên máy này. Để trống đường dẫn để tự tìm trong PATH.",
+    s_group: "Kết nối & model", s_providers: "Nhà cung cấp", s_providersDesc: "Claude và Codex chạy bằng CLI đã đăng nhập trên máy này. Máy chưa có CLI thì bấm “Cài đặt và đăng nhập”: ứng dụng tự tải bản chính thức và mở trình duyệt để bạn đăng nhập. Để trống đường dẫn để tự tìm trong PATH.",
     s_default: "Model mặc định", s_defaultDesc: "Dùng cho cuộc trò chuyện mới, hỏi nhanh, giọng nói và lịch “hỏi”. Tự động: khung chat chọn theo câu hỏi. Mỗi cuộc trò chuyện nhớ model riêng.",
     s_auto: "Tự động chọn model", s_autoDesc: "Câu ngắn → model nhanh; code/phân tích dài → model sâu. Luôn hiện lý do và cho bạn đổi.",
     s_cost: "Hiện token và chi phí", s_costDesc: "Hiện số token (và chi phí nếu nhà cung cấp báo) dưới mỗi câu trả lời.",
@@ -118,7 +118,7 @@ export default defineNs({
     step_terminal: "Open a terminal window (PowerShell or Windows Terminal)", step_login: "Run the command", step_browser: "Follow the browser window that opens to sign in", step_recheck: "Come back here and press “Check again”", copyCmd: "Copy command", cmdCopied: "Copied",
     safeTitle: "What the CLI can really do", safeDesc: "Derived from the exact arguments the assistant passes to Claude / Codex, not from a promise. The assistant only answers; every action needs your confirmation.",
     safe_read_only: "Read-only", safe_restricted: "Restricted", safe_unknown: "Not verified", safeTools: "Tools", safeNoTools: "No tools at all", safeWebOn: "Web search: on", safeWebOff: "Web search: off", safeUnavailable: "Cannot read this yet (needs the chat:safety channel).",
-    s_group: "Connection & models", s_providers: "Providers", s_providersDesc: "Claude and Codex run through the CLI you are signed in to on this PC. Leave a path empty to look it up in PATH.",
+    s_group: "Connection & models", s_providers: "Providers", s_providersDesc: "Claude and Codex run through the CLI you are signed in to on this PC. No CLI yet? Press “Install and sign in”: the app downloads the official one and opens your browser to sign in. Leave a path empty to look it up in PATH.",
     s_default: "Default model", s_defaultDesc: "Used for new chats, quick asks, voice and scheduled asks. Auto: the chat picks by question. Each chat remembers its own model.",
     s_auto: "Pick model automatically", s_autoDesc: "Short questions → fast model; code/long analysis → deep model. Always shows why and lets you change it.",
     s_cost: "Show tokens and cost", s_costDesc: "Show token counts (and cost when the provider reports it) under each reply.",
