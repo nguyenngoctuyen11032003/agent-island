@@ -7,6 +7,8 @@
 /* ---- Gợi ý phím ---- */
 .inp-hints { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ai-sp-2) var(--ai-sp-4); margin: 0; padding: var(--ai-sp-2) var(--ai-sp-3); list-style: none;
   color: var(--ai-fg-muted); font-size: var(--ai-fs-caption); line-height: var(--ai-lh-tight); }
+/* Nằm ngoài luồng bố cục: .stage là hàng flex căn giữa, dải gợi ý là con tĩnh sẽ chiếm chỗ cạnh island và đẩy island lệch sang bên khi bật chế độ tập trung. */
+.inp-hints { position: fixed; left: 50%; bottom: var(--ai-sp-2); transform: translateX(-50%); max-width: calc(100% - var(--ai-sp-4)); justify-content: center; pointer-events: none; border-radius: var(--ai-r-pill); background: var(--ai-surface-2); border: 1px solid var(--ai-line); z-index: 20; }
 .inp-hint { display: inline-flex; align-items: center; gap: var(--ai-sp-2); }
 .inp-kbd { display: inline-block; min-width: 1.6em; padding: 0 var(--ai-sp-2); border: 1px solid var(--ai-line-strong); border-radius: var(--ai-r-xs); background: var(--ai-surface-2);
   color: var(--ai-fg); font-family: var(--ai-font-mono); font-size: var(--ai-fs-caption); text-align: center; }

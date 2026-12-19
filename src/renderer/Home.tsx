@@ -8,7 +8,7 @@ import { useT } from "./i18n";
 import { AgentAvatar, FocusIcon, Icon } from "./icons";
 import type { SystemState } from "./SystemTab";
 import { Wave } from "./Wave";
-import { AudioMixer, BreakCards, GameHud, PauseSummaryCard, ProgressChips } from "./ent";
+import { AudioMixer, BreakCards, GameHud, PauseSummaryCard, ProgressChips, useAudio } from "./ent";
 
 interface Pomo { mode: "idle" | "focus" | "break" | "timer"; endsAt: number; totalMs: number; label?: string }
 interface Sched { items: Array<{ id: number; kind: string; at: number; text: string; repeat: string }>; due: Array<{ id: number; kind: string; text: string; firedAt: number; late: boolean; answer?: string; pending?: boolean }> }
@@ -47,7 +47,10 @@ export function Home({ snap, now, openView, setToast }: { snap: Snapshot; now: n
   const timer = !!pomo && pomo.mode !== "idle";
 
   // M5: bộ trộn âm thanh (module audio), chip tải xuống, HUD game, nhắc nghỉ.
-  const audioOn = mods.audio === true;
+  // Bộ trộn chỉ chiếm Trang chủ khi có ứng dụng đang phát tiếng; không thì để màn đồng hồ (bộ trộn vẫn có ở tab Điều khiển).
+  const audioEnabled = mods.audio === true;
+  const au = useAudio(audioEnabled);
+  const audioOn = audioEnabled && (au.data?.apps.length ?? 0) > 0;
   const chipsN = mods.chips === true ? ((snap.data.chips as unknown[] | undefined)?.length ?? 0) : 0;
   const gameData = mods.game !== false ? (snap.data.game as { inGame?: boolean; breaks?: unknown[] } | undefined) : undefined;
   const gameN = (gameData?.breaks?.length ?? 0) > 0 || gameData?.inGame === true ? 1 : 0;

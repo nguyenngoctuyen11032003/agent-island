@@ -220,7 +220,7 @@ export interface NotesSettings {
   quickHotkey: string;
   voice: boolean;
 }
-export const DEFAULT_NOTES_SETTINGS: NotesSettings = { enabled: true, dir: "", exportDir: "", autoTagApp: true, quickHotkey: "", voice: false };
+export const DEFAULT_NOTES_SETTINGS: NotesSettings = { enabled: true, dir: "", exportDir: "", autoTagApp: true, quickHotkey: "", voice: true };
 
 export interface ClipSettings {
   /** Mặc định TẮT (riêng tư). */

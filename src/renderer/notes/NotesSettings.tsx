@@ -78,8 +78,6 @@ export function NotesSettings({ vi, settings, onSettings, api: apiProp }: NotesS
           control={<HotkeyInput v={settings.quickHotkey} vi={vi} others={[]} onChange={(v) => void setHotkey(v)} />}>
           {hk && <p className={hk.ok ? "nte-muted" : "nte-err"} role={hk.ok ? "status" : "alert"}>{hk.text}</p>}
         </SettingRow>
-        <SettingRow label={t("setVoice")} description={t("setVoiceDesc")} disabled={off}
-          control={<Toggle label={t("setVoice")} checked={settings.voice} disabled={off} onChange={(v) => save({ voice: v })} />} />
       </Section>
       {err && <Banner tone="danger">{err}</Banner>}
     </div>

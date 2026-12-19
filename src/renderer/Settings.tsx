@@ -133,7 +133,7 @@ export function Settings() {
   useEffect(() => { void load(); return setVisibleInterval(() => void load(), 5000); }, []);
   // Cửa sổ đang mở mà được gọi lại với "#welcome": mở hướng dẫn làm quen.
   useEffect(() => window.island.onRoute((h) => { if (h === "#welcome") setWelcome(true); else { const r = resolveRoute(h, NAV_IDS); if (r) { setQuery(""); setPage(r.page as Page); setSecJump(r.sec ?? null); } } }), []);
-  useEffect(() => { document.body.classList.toggle("glass", !!d?.settings.glass); }, [d?.settings.glass]);
+  // Cửa sổ Cài đặt luôn nền đặc (không lớp kính): tránh nhảy màu khi bật/tắt tính năng hoặc đổi focus.
   // Đổi trang: về đầu trang và bỏ thông báo của trang trước (trước đây giữ nguyên vị trí cuộn của trang cũ).
   useEffect(() => { pane.current?.scrollTo(0, 0); setMsg(""); }, [page]);
   useEffect(() => { api("platform").info().then((i) => setVersion(i?.version ?? ""), () => undefined); }, []);
