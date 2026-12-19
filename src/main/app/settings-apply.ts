@@ -70,9 +70,6 @@ export async function applySettings(raw: Settings) {
   store.staleMs = ctx.settings.staleSec * 1000;
   if (prev.autostart !== ctx.settings.autostart) { try { setUserAutostart(app, ctx.settings.autostart, canRegisterAutostart({ isPackaged: app.isPackaged, env: process.env, platform: process.platform })); } catch (e) { log(`[autostart] ${(e as Error).message}`); } }
   if (alive(ctx.island)) ctx.island.setContentProtection(ctx.settings.hideFromCapture);
-  if (ctx.settingsWin && !ctx.settingsWin.isDestroyed() && process.platform === "win32") {
-    try { ctx.settingsWin.setBackgroundMaterial(ctx.settings.glass ? "acrylic" : "none"); ctx.settingsWin.setBackgroundColor(ctx.settings.glass ? "#00000000" : "#0a0a0c"); } catch { /* Windows cũ: bỏ qua */ }
-  }
   registerHotkeys();
   if (alive(ctx.island)) { if (ctx.placement) ctx.placement.refresh(); else positionWindow(ctx.island, ctx.settings); }
   syncBackground();

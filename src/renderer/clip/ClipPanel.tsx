@@ -120,6 +120,7 @@ export function ClipPanel({ api, now = Date.now }: ClipPanelProps) {
   const qRef = useRef(query);
   qRef.current = query;
   const seq = useRef(0);
+  const autoOn = useRef(false);
   const loadRef = useRef<ClipLoad>("loading");
   loadRef.current = load;
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
@@ -127,7 +128,12 @@ export function ClipPanel({ api, now = Date.now }: ClipPanelProps) {
   const refresh = useCallback(async (first = false) => {
     const my = ++seq.current;
     try {
-      const st = await a.status();
+      let st = await a.status();
+      // Người dùng đã mở tab Clipboard (module đang bật) mà lịch sử còn tắt: tự bật một lần, khỏi phải đi vào Cài đặt.
+      if (!st.enabled && !autoOn.current) {
+        autoOn.current = true;
+        try { await window.island.invoke("settings:set", { features: { clip: { enabled: true } } }); st = await a.status(); } catch { /* giữ trạng thái tắt */ }
+      }
       const q = qRef.current.trim();
       const list = st.enabled ? (q ? await a.search(q) : await a.list()) : [];
       if (!alive.current || my !== seq.current) return; // trả lời cũ về muộn: bỏ

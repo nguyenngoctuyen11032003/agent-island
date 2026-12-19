@@ -181,7 +181,7 @@ describe("hiển thị (SSR)", () => {
   it("NotesSettings: mọi điều khiển có nhãn; nêu rõ không đồng bộ đám mây; tắt thì khóa hàng phụ", () => {
     const html = renderToStaticMarkup(h(NotesSettings, { vi: true, settings: DEFAULT_NOTES_SETTINGS, onSettings() {}, api }));
     const t = text(html);
-    for (const s of ["Thư mục ghi chú", "Thư mục xuất nhanh", "Gắn thẻ theo ứng dụng đang dùng", "Phím tắt ghi nhanh", "Ghi âm giọng nói thành ghi chú", "Không đồng bộ lên đám mây"]) expect(t, s).toContain(s);
+    for (const s of ["Thư mục ghi chú", "Thư mục xuất nhanh", "Gắn thẻ theo ứng dụng đang dùng", "Phím tắt ghi nhanh", "Không đồng bộ lên đám mây"]) expect(t, s).toContain(s);
     expect(html).toContain('aria-label="Thư mục ghi chú"');
     const off = renderToStaticMarkup(h(NotesSettings, { vi: false, settings: { ...DEFAULT_NOTES_SETTINGS, enabled: false }, onSettings() {}, api }));
     expect(off).toContain("is-disabled");

@@ -65,7 +65,8 @@ export function register(f: FeatureContext): void {
 
   const svc = createNoteService({
     store,
-    settings: cfg,
+    // Ghi âm chỉ bắt đầu khi người dùng chủ động bấm nút Ghi âm: bấm là đồng ý, không bắt đi bật công tắc trong Cài đặt.
+    settings: () => ({ ...cfg(), voice: true }),
     now: () => Date.now(),
     setTimer: (fn, ms) => setTimeout(fn, ms),
     clearTimer: (h) => clearTimeout(h as NodeJS.Timeout),

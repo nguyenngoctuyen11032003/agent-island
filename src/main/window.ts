@@ -149,9 +149,8 @@ export function createSettingsWindow(s: Settings, focusAfterReveal = false): Bro
     ...devWindowIcon(),
     autoHideMenuBar: true,
     show: false,
-    // Liquid Glass: Windows 11 vẽ nền acrylic thật (mờ hình nền phía sau); trang dùng nền bán trong suốt.
-    backgroundColor: s.glass && process.platform === "win32" ? "#00000000" : "#0a0a0c",
-    ...(s.glass && process.platform === "win32" ? { backgroundMaterial: "acrylic" as const } : {}),
+    // Nền đặc, tối: acrylic làm cửa sổ Cài đặt đổi màu (đen → xám) mỗi khi nhận/mất focus; kính chỉ áp cho island.
+    backgroundColor: "#0a0a0c",
     webPreferences: secureWebPreferences({ preload: join(__dirname, "preload.js") }),
   });
   let shown = false;

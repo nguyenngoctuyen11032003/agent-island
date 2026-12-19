@@ -69,11 +69,19 @@ function Card({ c, tq, lang, onAction, busy, notice }: { c: CardView; tq: Tq; la
 }
 
 /** Bản thuần (không hook IPC): vẽ các thẻ đã dựng sẵn. Test gọi thẳng. */
-export function QuotaCards({ cards, tq, lang, busy, notice, onAction }: { cards: CardView[]; tq: Tq; lang: "vi" | "en"; busy: boolean; notice: string; onAction(a: CardAction): void }) {
+export function QuotaCards({ cards, tq, lang, busy, notice, onAction, open = true, onToggle }: { cards: CardView[]; tq: Tq; lang: "vi" | "en"; busy: boolean; notice: string; onAction(a: CardAction): void; open?: boolean; onToggle?(): void }) {
+  // Thu gọn: một dòng "Hạn mức  Claude 83% · Codex 20%" (số cao nhất của mỗi agent); bấm để mở hai thanh.
+  const sum = cards.map((c) => (c.bars.length ? { n: c.name, p: Math.max(...c.bars.map((b) => b.pct)), tone: c.bars.reduce((t, b) => (b.tone === "hot" || t === "hot" ? "hot" : b.tone === "warn" || t === "warn" ? "warn" : "ok"), "ok" as BarView["tone"]) } : null)).filter((x): x is { n: string; p: number; tone: BarView["tone"] } => !!x);
   return (
-    <section className="qa" aria-label={tq("regionAria")}>
-      <h3 className="qa-title">{tq("title")}</h3>
-      {cards.map((c) => <Card key={c.agent} c={c} tq={tq} lang={lang} busy={busy} notice={notice} onAction={onAction} />)}
+    <section className={`qa${open ? "" : " qa-closed"}`} aria-label={tq("regionAria")}>
+      {onToggle ? (
+        <button type="button" className="qa-toggle" aria-expanded={open} onClick={onToggle}>
+          <span className="qa-title">{tq("title")}</span>
+          {!open && <span className="qa-sum">{sum.length ? sum.map((x) => <span key={x.n} className={`qa-sum-i ${x.tone}`}>{x.n} <b>{x.p}%</b></span>) : tq("noData")}</span>}
+          <i className="qa-chev" aria-hidden="true" />
+        </button>
+      ) : <h3 className="qa-title">{tq("title")}</h3>}
+      {open && cards.map((c) => <Card key={c.agent} c={c} tq={tq} lang={lang} busy={busy} notice={notice} onAction={onAction} />)}
     </section>
   );
 }
@@ -84,6 +92,8 @@ export function QuotaPanel({ usage, now }: { usage: UsageInfo[]; now: number }) 
   const [quota, reload] = useQuota();
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
+  const [open, setOpen] = useState(() => { try { return localStorage.getItem("qa-open") === "1"; } catch { return false; } });
+  const toggle = () => setOpen((v) => { try { localStorage.setItem("qa-open", v ? "0" : "1"); } catch { /* không lưu được: bỏ qua */ } return !v; });
   const cards = buildCards({ usage, quota, now, lang, tq });
 
   const run = async (a: CardAction) => {
@@ -98,5 +108,5 @@ export function QuotaPanel({ usage, now }: { usage: UsageInfo[]; now: number }) 
     finally { setBusy(false); reload(); }
   };
 
-  return <QuotaCards cards={cards} tq={tq} lang={lang} busy={busy} notice={notice} onAction={(a) => void run(a)} />;
+  return <QuotaCards cards={cards} tq={tq} lang={lang} busy={busy} notice={notice} onAction={(a) => void run(a)} open={open} onToggle={toggle} />;
 }
