@@ -29,7 +29,8 @@ export const ItemRow = memo(function ItemRow({ row, index, setSize, selected, ex
   const preview = displayPreview(x);
   const r = relTime(x.receivedAt, now);
   const ago = r.n === undefined ? t("now") : t(r.unit === "min" ? "minAgo" : r.unit === "hour" ? "hourAgo" : "dayAgo", { n: r.n });
-  const who = x.sensitive ? "" : x.conversationTitle && x.senderName && x.conversationTitle !== x.senderName ? `${x.senderName} · ${x.conversationTitle}` : x.senderName ?? x.conversationTitle ?? "";
+  const hidden = x.sensitive && !x.revealed;
+  const who = hidden ? "" : x.conversationTitle && x.senderName && x.conversationTitle !== x.senderName ? `${x.senderName} · ${x.conversationTitle}` : x.senderName ?? x.conversationTitle ?? "";
   const unread = x.state === "new" || x.state === "seen";
   const many = row.type === "group" && g.items.length > 1;
   const cls = ["inb-row", tone, row.type === "child" && "child", selected && "sel", unread && "unread", x.vip && "vip", x.state === "handled" && "done"].filter(Boolean).join(" ");
@@ -44,6 +45,7 @@ export const ItemRow = memo(function ItemRow({ row, index, setSize, selected, ex
           <span className="inb-src">{x.sourceLabel}</span>
           {who && <span className="inb-who sens">{who}</span>}
           {x.vip && <em className="inb-tag vip">{t("vip")}</em>}
+          {x.sensitive && <em className="inb-tag sensitive">{t("tagSensitive")}</em>}
           {tone === "critical" || tone === "urgent" ? <em className={`inb-tag ${tone}`}>{t(tone === "critical" ? "p_critical" : "p_urgent")}</em> : null}
           {x.silenced && <em className="inb-tag">{t("stateSilenced")}</em>}
           {x.state === "handled" || x.state === "snoozed" ? <em className="inb-tag">{t(stateKey(x))}</em> : null}
@@ -52,8 +54,8 @@ export const ItemRow = memo(function ItemRow({ row, index, setSize, selected, ex
           <time className="inb-time" dateTime={Number.isFinite(x.receivedAt) ? new Date(x.receivedAt).toISOString() : undefined}>{ago}</time>
         </span>
         <span className="inb-line">
-          <b className={`inb-title${x.sensitive ? "" : " sens"}`}>{title}</b>
-          {preview ? <span className="inb-preview sens">{preview}</span> : x.sensitive ? <span className="inb-preview muted">{t("sensitiveHint")}</span> : null}
+          <b className={`inb-title${hidden ? "" : " sens"}`}>{title}</b>
+          {preview ? <span className="inb-preview sens">{preview}</span> : hidden ? <span className="inb-preview muted">{t("sensitiveHint")}</span> : null}
         </span>
       </span>
       {unread && <><i className="inb-unread-dot" aria-hidden="true" /><span className="inb-sr">{t("stateNew")}</span></>}

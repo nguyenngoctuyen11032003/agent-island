@@ -57,7 +57,7 @@ export function StepRole({ ctx }: { ctx: StepCtx }) {
     );
   };
 
-  const sum = tabSummary(state.presets);
+  const sum = tabSummary(state.presets, { agents: state.agents });
   const names = (ids: readonly string[]) => ids.map((id) => t(TAB_LABEL[id] ?? "tabAssistant")).join(", ");
   const loaded = list.state.status === "ok" && list.state.value.length > 0;
   const all = state.presets.length === PRESET_IDS.length;
@@ -97,7 +97,7 @@ export function StepRole({ ctx }: { ctx: StepCtx }) {
           {sum.chosen.map((id) => <li key={id} className="ob-tab is-extra">{t(TAB_LABEL[id] ?? "tabAssistant")}</li>)}
         </ul>
         <p className="ob-note">{sum.chosen.length ? t("rSumExtra", { tabs: names(sum.chosen) }) : state.presets.length ? t("rSumSame") : t("rSumNone")}</p>
-        <p className="ob-note">{t("rSumAuto", { tabs: names(sum.auto) })}</p>
+        {sum.auto.length > 0 && <p className="ob-note">{t("rSumAuto", { tabs: names(sum.auto) })}</p>}
       </Card>
       {body()}
     </div>

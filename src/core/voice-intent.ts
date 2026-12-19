@@ -1,22 +1,46 @@
 /**
- * Câu trả lời ngắn bằng giọng nói cho một đề xuất đang chờ: "đồng ý" / "thôi". Chỉ nhận câu rất ngắn (≤ 4 từ) để
- * "không, ý tôi là..." hay một câu hỏi mới không bị hiểu nhầm thành xác nhận/bỏ qua.
+ * Câu trả lời ngắn bằng giọng nói cho một đề xuất đang chờ: "xác nhận" / "ok xác nhận" / "đồng ý" / "thôi". Chỉ nhận câu rất ngắn (≤ 4 từ
+ * sau khi bỏ tiểu từ và lời đệm đầu câu) để "không, ý tôi là..." hay một câu hỏi mới không bị hiểu nhầm thành xác nhận/bỏ qua.
+ *
+ * Có hai mức chắc chắn:
+ *  - explicit: có chính động từ duyệt ("xác nhận", "đồng ý", "duyệt", "làm đi", "thực hiện", "confirm"…) hoặc từ bỏ ("bỏ qua", "hủy"…).
+ *    "ok xác nhận" = lời đệm "ok" + động từ duyệt ⇒ explicit.
+ *  - yếu: chỉ "ok", "ừ", "được", "có"… (dễ nghe nhầm/nói lửng) ⇒ chỉ đủ để duyệt thẻ an toàn (nhắc việc, hẹn giờ, ghi chú…).
  */
-const CONFIRM = /^(ok|oke|okay|ô kê|đồng ý|xác nhận|được|được rồi|ừ|ừ làm đi|làm đi|làm luôn|có|có làm đi|chắc chắn|đúng rồi|yes|yeah|yep|sure|confirm|do it|go ahead)$/;
-const DISMISS = /^(không|không cần|thôi|thôi khỏi|khỏi|bỏ qua|hủy|huỷ|hủy đi|đừng|no|nope|cancel|skip|never mind)$/;
+const CONFIRM_EXPLICIT = /^(xác nhận|xác nhấn|đồng ý|duyệt|chấp nhận|chấp thuận|thực hiện|tiến hành|làm đi|làm luôn|chạy đi|chạy luôn|cứ làm|cứ làm đi|cứ chạy|cứ thực hiện|cứ tiến hành|đúng rồi làm đi|confirm|confirmed|approve|approved|do it|go ahead|run it|proceed)( đi| luôn| ngay| ngay đi| luôn đi| cho tôi| cho mình| giúp tôi| giúp mình)?$/;
+const CONFIRM_WEAK = /^(ok|oke|okay|được|được rồi|ừ|ừm|vâng|dạ|có|có làm đi|chắc chắn|đúng rồi|yes|yeah|yep|sure)$/;
+const DISMISS_EXPLICIT = /^(không|không cần|không làm|đừng|đừng làm|thôi|thôi khỏi|thôi không|khỏi|khỏi cần|bỏ qua|bỏ đi|hủy|huỷ|hủy đi|hủy bỏ|dừng|dừng lại|no|nope|no thanks|cancel|skip|stop|never mind|don't|dont)$/;
+/** Lời đệm đầu câu ("ok xác nhận", "ừ làm đi", "vâng đồng ý"): bỏ khi còn từ khác theo sau. */
+const LEAD_ACK = new Set(["ok", "oke", "okay", "ừ", "ừm", "vâng", "dạ", "yes", "yeah", "yep", "sure", "rồi", "thì", "vậy"]);
+const FILLER = new Set(["nhé", "nha", "nhá", "ạ", "à", "please", "nhỉ", "đi mà"]);
 
-export function voiceDecision(text: string): "confirm" | "dismiss" | null {
+export interface VoiceVerdict { decision: "confirm" | "dismiss"; explicit: boolean }
+
+export function voiceVerdict(text: string): VoiceVerdict | null {
   // \b của JS không hiểu chữ có dấu: tách từ rồi bỏ các tiểu từ lịch sự ở cuối/đầu.
-  const FILLER = new Set(["nhé", "nha", "nhá", "ạ", "à", "please"]);
-  const t = text.toLowerCase().normalize("NFC").replace(/[.,!?…"'“”]/g, " ").split(/\s+/).filter((w) => w && !FILLER.has(w)).join(" ");
-  if (!t || t.split(" ").length > 4) return null;
-  if (CONFIRM.test(t)) return "confirm";
-  if (DISMISS.test(t)) return "dismiss";
+  const norm = text.toLowerCase().normalize("NFC").replace(/[.,!?…"'“”]/g, " ").replace(/(^|\s)ô kê(?=\s|$)/g, "$1oke");
+  const words = norm.split(/\s+/).filter((w) => w && !FILLER.has(w));
+  if (!words.length || words.length > 5) return null;
+  const whole = words.join(" ");
+  const lead = [...words];
+  while (lead.length > 1 && LEAD_ACK.has(lead[0]!)) lead.shift();
+  const core = lead.join(" ");
+  if (core.split(" ").length > 4) return null;
+  if (CONFIRM_EXPLICIT.test(core)) return { decision: "confirm", explicit: true };
+  if (DISMISS_EXPLICIT.test(core)) return { decision: "dismiss", explicit: true };
+  if (CONFIRM_WEAK.test(whole)) return { decision: "confirm", explicit: false };
   return null;
 }
 
-/** Giọng nói chỉ xác nhận được thẻ an toàn: mở file/tìm web/giao việc cho agent phải bấm tay ("ok" nghe nhầm không được kích hoạt). Bỏ qua thì luôn được. */
-export const voiceConfirmable = (type: string): boolean => type !== "open" && type !== "search" && type !== "agent";
+export function voiceDecision(text: string): "confirm" | "dismiss" | null {
+  return voiceVerdict(text)?.decision ?? null;
+}
+
+/**
+ * Giọng nói duyệt được thẻ nào? Thẻ an toàn (nhắc việc, hẹn giờ, ghi chú…) thì "ok" cũng đủ. Mở file/tìm web/giao việc cho agent: phải nói RÕ
+ * ("xác nhận", "đồng ý", "làm đi"…, `explicit`) — một tiếng "ok" nghe nhầm không được kích hoạt. Bỏ qua thì luôn được.
+ */
+export const voiceConfirmable = (type: string, explicit = false): boolean => explicit || (type !== "open" && type !== "search" && type !== "agent");
 
 /* ======================================================================================================================
  * Lệnh MỞ ỨNG DỤNG bằng giọng nói: "mở notepad", "open Notepad", "launch chrome", "chạy Zalo giúp tôi"…

@@ -22,6 +22,11 @@ export default defineNs({
     allow: "Cho phép",
     deny: "Từ chối",
     review: "Xem chi tiết",
+    propTitle: "Đề xuất của trợ lý đang chờ bạn",
+    propWait: "Chờ bạn xác nhận",
+    propVoice: "Nói “xác nhận” hoặc “bỏ qua”",
+    confirm: "Xác nhận",
+    skip: "Bỏ qua",
   },
   en: {
     name: "Chat with AI (orb)",
@@ -43,5 +48,10 @@ export default defineNs({
     allow: "Allow",
     deny: "Deny",
     review: "Review",
+    propTitle: "Assistant proposal waiting for you",
+    propWait: "Waiting for your OK",
+    propVoice: "Say “confirm” or “skip”",
+    confirm: "Confirm",
+    skip: "Skip",
   },
 });

@@ -13,12 +13,15 @@ export interface AssistantActivity {
   live: boolean; busy: boolean; assistant: SmartAssistantState; level: number;
   /** Phụ đề cho bóng trò chuyện: lời bạn / lời AI (màn Live), câu trả lời mới nhất (ô nhập), mic lỗi. Chữ cắt ở TEXT_CAP ký tự cuối. */
   you: string; ai: string; reply: string; failed: boolean;
+  /** Đề xuất hành động đang CHỜ xác nhận (thẻ `.action-card.pending`): bong bóng cạnh Orb hiện nội dung để duyệt/bỏ ngay, khỏi mở island. */
+  proposals: Proposal[];
 }
-export const IDLE_ACTIVITY: AssistantActivity = { live: false, busy: false, assistant: "idle", level: 0, you: "", ai: "", reply: "", failed: false };
+export interface Proposal { text: string; detail: string }
+export const IDLE_ACTIVITY: AssistantActivity = { live: false, busy: false, assistant: "idle", level: 0, you: "", ai: "", reply: "", failed: false, proposals: [] };
 /** Chỉ đọc phần cuối của chữ dài (câu trả lời stream dài hàng nghìn ký tự): bong bóng chỉ hiện vài câu cuối. */
 const TEXT_CAP = 600;
 
-export interface ProbeEl { className?: string; textContent?: string | null; style?: { getPropertyValue(k: string): string }; getAttribute?(k: string): string | null }
+export interface ProbeEl { className?: string; textContent?: string | null; style?: { getPropertyValue(k: string): string }; getAttribute?(k: string): string | null; querySelector?(sel: string): ProbeEl | null }
 export interface ProbeRoot { querySelector(sel: string): ProbeEl | null; querySelectorAll?(sel: string): ArrayLike<ProbeEl> }
 const textOf = (el: ProbeEl | null | undefined): string => { const t = String(el?.textContent ?? "").replace(/\s+/g, " ").trim(); return t.length > TEXT_CAP ? t.slice(t.length - TEXT_CAP) : t; };
 
@@ -28,6 +31,19 @@ const PHASES = ["listening", "speaking", "transcribing", "thinking"] as const;
 export function levelFromVar(v: string | null | undefined): number {
   const n = parseFloat(String(v ?? ""));
   return Number.isFinite(n) ? Math.min(1, Math.max(0, (n - 1) * 2)) : 0;
+}
+
+/** Nội dung đề xuất chờ duyệt: dòng mô tả (`.act-text`) + dòng xem trước (`.sub.wrap`), bỏ trùng (màn Live và luồng chat có thể cùng dựng một thẻ). */
+function readProposals(root: ProbeRoot): Proposal[] {
+  if (!root.querySelectorAll) return [];
+  const out: Proposal[] = [];
+  for (const card of Array.from(root.querySelectorAll(".action-card.pending"))) {
+    const text = textOf(card.querySelector?.(".act-text") ?? null);
+    if (!text || out.some((p) => p.text === text)) continue;
+    out.push({ text, detail: textOf(card.querySelector?.(".sub.wrap") ?? null) });
+    if (out.length >= 5) break;
+  }
+  return out;
 }
 
 export function readAssistantActivity(root: ProbeRoot): AssistantActivity {
@@ -42,12 +58,13 @@ export function readAssistantActivity(root: ProbeRoot): AssistantActivity {
   return {
     live, busy, assistant, level: levelFromVar(orb?.style?.getPropertyValue("--lv")),
     you: live ? textOf(root.querySelector(".aix-lv-you")) : "", ai: live ? textOf(root.querySelector(".aix-lv-ai")) : "", reply,
-    failed: cls.includes("failed"),
+    failed: cls.includes("failed"), proposals: readProposals(root),
   };
 }
 
 const sameAct = (a: AssistantActivity, b: AssistantActivity) => a.live === b.live && a.busy === b.busy && a.assistant === b.assistant && Math.abs(a.level - b.level) < 0.03
-  && a.you === b.you && a.ai === b.ai && a.reply === b.reply && a.failed === b.failed;
+  && a.you === b.you && a.ai === b.ai && a.reply === b.reply && a.failed === b.failed
+  && a.proposals.length === b.proposals.length && a.proposals.every((p, i) => p.text === b.proposals[i]!.text && p.detail === b.proposals[i]!.detail);
 
 /**
  * Theo dõi `root` (phần tử chứa island bung) khi `enabled`. Gom các thay đổi DOM vào một lần đọc mỗi ~66 ms.

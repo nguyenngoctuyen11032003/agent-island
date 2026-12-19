@@ -22,6 +22,7 @@ export function dockCtx(snap: Snapshot): DockCtx {
     liveActivities: Array.isArray(acts) ? acts.length : 0,
     liveActivityEnabled: la?.enabled === true,
     quickEnabled: Array.isArray(quick?.enabled) ? quick.enabled.length : 0,
+    pinned: snap.settings?.pinnedTabs ?? [],
   };
 }
 

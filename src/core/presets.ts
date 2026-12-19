@@ -3,7 +3,7 @@
  * Mỗi preset CHỈ bật vài mục để giao diện sạch; mọi thứ khác vẫn nằm trong Cài đặt.
  * Preset không bao giờ đụng bí mật, tài khoản, sự đồng ý (consent) hay đường dẫn: chỉ module, tab trên dock và hồ sơ ngữ cảnh.
  */
-import { CONTEXT_TABS } from "./dock-smart";
+import { CONTEXT_TABS, PINNABLE_TABS } from "./dock-smart";
 import { PRESET_IDS, type PresetDef, type PresetId } from "./m7-types";
 
 export { PRESET_IDS };
@@ -58,6 +58,7 @@ export interface PresetInput {
   modules: Record<string, boolean>;
   tabOrder: string[];
   hiddenTabs: string[];
+  pinnedTabs?: string[];
   features?: { profiles?: { builtinPatch?: Record<string, { enabled?: boolean } & Record<string, unknown>> } };
 }
 
@@ -66,6 +67,7 @@ export interface PresetPatch {
   modules?: Record<string, boolean>;
   tabOrder?: string[];
   hiddenTabs?: string[];
+  pinnedTabs?: string[];
   features?: { profiles: { builtinPatch: Record<string, Record<string, unknown>> } };
 }
 
@@ -107,6 +109,11 @@ export function applyPresets(settings: PresetInput, ids: readonly string[], opts
   if (opts.hideOthers) for (const t of KNOWN_TABS) if (!wanted.includes(t) && !CONTEXT_TABS.includes(t) && !nextHidden.includes(t)) nextHidden.push(t);
   nextHidden = [...new Set(nextHidden)];
   if (JSON.stringify(nextHidden) !== JSON.stringify(hidden)) patch.hiddenTabs = nextHidden;
+
+  // Tab ngữ cảnh thuộc nhóm đã chọn được GHIM: hiện luôn trên dock (không đợi có dữ liệu) — "chọn nhóm nào hiện đúng tab của nhóm đó".
+  const pinned = Array.isArray(settings.pinnedTabs) ? settings.pinnedTabs : [];
+  const nextPinned = [...pinned, ...wanted.filter((t) => PINNABLE_TABS.includes(t) && !pinned.includes(t))];
+  if (nextPinned.length !== pinned.length) patch.pinnedTabs = nextPinned;
 
   // Hồ sơ gợi ý: tất cả đang bật theo mặc định, nên chỉ bật lại hồ sơ người dùng đã tắt. Giữ nguyên các tinh chỉnh khác của họ.
   const cur = settings.features?.profiles?.builtinPatch ?? {};

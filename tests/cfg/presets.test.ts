@@ -46,7 +46,7 @@ describe("presets: dữ liệu", () => {
   it("preset không bật module gọi mạng/đọc dữ liệu riêng ngoài ý định: lyrics vẫn cần đồng ý riêng", () => {
     // preset chỉ trả modules/tabOrder/hiddenTabs/features.profiles
     const patch = applyPresets(input(), ["entertainment"]);
-    expect(Object.keys(patch).every((k) => ["modules", "tabOrder", "hiddenTabs", "features"].includes(k))).toBe(true);
+    expect(Object.keys(patch).every((k) => ["modules", "tabOrder", "hiddenTabs", "pinnedTabs", "features"].includes(k))).toBe(true);
     expect(JSON.stringify(patch)).not.toMatch(/lyricsConsent|mirrorConsent/);
   });
 });
@@ -93,7 +93,7 @@ describe("applyPresets", () => {
   it("idempotent: áp lần hai trên kết quả lần một không đổi gì", () => {
     const s0 = input();
     const p = applyPresets(s0, ["office", "creative"], { hideOthers: true });
-    const s1 = { modules: { ...s0.modules, ...p.modules }, tabOrder: p.tabOrder ?? s0.tabOrder, hiddenTabs: p.hiddenTabs ?? s0.hiddenTabs };
+    const s1 = { modules: { ...s0.modules, ...p.modules }, tabOrder: p.tabOrder ?? s0.tabOrder, hiddenTabs: p.hiddenTabs ?? s0.hiddenTabs, pinnedTabs: p.pinnedTabs ?? [] };
     expect(applyPresets(s1, ["office", "creative"], { hideOthers: true })).toEqual({});
   });
   it("bật lại hồ sơ gợi ý mà người dùng đã tắt, giữ tinh chỉnh khác, không đụng hồ sơ khác", () => {

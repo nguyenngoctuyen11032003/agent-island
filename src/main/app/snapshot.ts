@@ -115,7 +115,7 @@ export function snapshot(): Snapshot {
       assistantHotkey: settings.assistantHotkey, hasApiKey: assistantMod.hasKey(), notesDir: settings.notesDir || defaultNotesDir(),
       focusMinutes: settings.focusMinutes, breakMinutes: settings.breakMinutes,
       onboarded: settings.onboarded, theme: settings.theme, assistantProvider: settings.assistantProvider, voiceLang: settings.voiceLang, voiceHotkey: settings.voiceHotkey, speak: settings.speak, ttsReady: ttsMod.status().ready, ttsRaw: ttsRawFromEnv(process.env), assistantWeb: settings.assistantWeb, bargeIn: settings.bargeIn,
-      openOnHover: settings.openOnHover, passThrough: settings.passThrough, motion: settings.motion, tabOrder: settings.tabOrder, hiddenTabs: settings.hiddenTabs,
+      openOnHover: settings.openOnHover, passThrough: settings.passThrough, motion: settings.motion, tabOrder: settings.tabOrder, hiddenTabs: settings.hiddenTabs, pinnedTabs: settings.pinnedTabs,
       glass: settings.glass, glassBlur: glassPreview.glassBlur ?? settings.glassBlur, glassTint: glassPreview.glassTint ?? settings.glassTint, glassShine: glassPreview.glassShine ?? settings.glassShine, artTint: settings.artTint,
       // Cài đặt theo tính năng (settings.features.<ns>) cho tab island đọc trực tiếp.
       features: settings.features as Record<string, Record<string, unknown>>,

@@ -132,7 +132,7 @@ export const TOP_EXPORT: Readonly<Record<string, Check>> = {
   voiceLang: oneOf("vi", "en"), voiceQuality: oneOf("auto", "fast", "accurate"), voiceEngine: oneOf("auto", "windows", "whisper"), voiceNoise: bool, voiceGpu: bool,
   glass: bool, glassBlur: int(0, 40), glassTint: int(35, 100), glassShine: int(0, 100), artTint: bool,
   openOnHover: bool, passThrough: bool, motion: oneOf("system", "reduced", "full"),
-  tabOrder: tabIds, hiddenTabs: tabIds, shelfKeep: bool, doubleCtrl: bool, powerSaver: oneOf("auto", "on", "off"),
+  tabOrder: tabIds, hiddenTabs: tabIds, pinnedTabs: tabIds, shelfKeep: bool, doubleCtrl: bool, powerSaver: oneOf("auto", "on", "off"),
 };
 
 /**
@@ -166,7 +166,7 @@ export const FEATURE_EXPORT: Readonly<Record<string, readonly string[]>> = {
   notifications: ["showBody", "vipBreakDnd", "missedSummary", "remindersBreakDnd"],
   media: ["lyricsCacheDays"],
   updates: ["intervalHours", "allowPrerelease"],
-  inbox: ["retentionDaysMessages", "retentionDaysCalendar", "maxItems", "sensitiveKeywords", "remindMinutes", "maskWhenSharing"],
+  inbox: ["retentionDaysMessages", "retentionDaysCalendar", "maxItems", "sensitiveKeywords", "remindMinutes", "maskWhenSharing", "showSensitive"],
   profiles: ["enabled", "priority", "gameApps", "playerApps", "meetingApps", "scanLibraries", "hotkey", "aftercare"],
   ent: ["media.autoPrimary", "media.tintFromCover", "media.visualizer", "audio.allowDeviceSwitch",
     "game.hud", "game.urgentSound", "game.gamepad", "game.handheld", "game.keepHistory",
@@ -411,7 +411,7 @@ export const SECTION_I18N: Readonly<Record<string, { vi: string; en: string }>> 
 
 const SECTIONS: readonly SectionDef[] = [
   { id: "general", group: "general", keywords: ["ngôn ngữ", "language", "khởi động", "autostart", "startup", "màn hình", "display", "tab", "dock", "kệ", "shelf", "rê chuột", "hover"],
-    top: ["language", "languageAuto", "autostart", "display", "openOnHover", "passThrough", "shelfKeep", "tabOrder", "hiddenTabs"] },
+    top: ["language", "languageAuto", "autostart", "display", "openOnHover", "passThrough", "shelfKeep", "tabOrder", "hiddenTabs", "pinnedTabs"] },
   { id: "position", group: "general", keywords: ["vị trí", "position", "notch", "tai thỏ", "màn hình", "display", "vùng nóng", "hot zone", "cử chỉ", "gesture", "touchpad"],
     top: ["notchOffset"], features: { ui: ["placement", "hotzone", "gestures"] } },
   { id: "timer", group: "general", keywords: ["tập trung", "focus", "pomodoro", "nghỉ", "break", "hẹn giờ", "timer"], top: ["focusMinutes", "breakMinutes"], modules: ["pomodoro", "notes", "clipboard"] },
