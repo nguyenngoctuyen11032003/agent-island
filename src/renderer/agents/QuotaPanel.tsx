@@ -26,30 +26,13 @@ function useQuota(): [QuotaViewData | null, () => void] {
 
 function Bar({ b }: { b: BarView }) {
   return (
-    <div className={`qa-row ${b.tone}`}>
+    <div className={`qa-row ${b.tone}`} title={b.valueText}>
       <span className="qa-win">{b.label}</span>
       <div className="qa-bar" role="meter" aria-label={b.aria} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, b.pct)} aria-valuetext={b.valueText}>
         <i className="qa-fill" style={{ width: `${b.width}%` }} />
       </div>
       <b className="qa-pct">{b.pct}%</b>
-      <span className="qa-meta">
-        {b.flag && <em className="qa-flag">{b.flag}</em>}
-        {[b.rel, b.abs && `(${b.abs})`].filter(Boolean).join(" ")}
-        {b.fullIn && <span className="qa-pace">{b.fullIn}</span>}
-      </span>
-    </div>
-  );
-}
-
-function Tokens({ c, tq }: { c: CardView; tq: Tq }) {
-  if (!c.tokens) return null;
-  const t = c.tokens;
-  return (
-    <div className="qa-tok" title={tq(c.tokensSource)}>
-      <span className="qa-tok-l">{tq("tokLabel")}</span>
-      <span><small>{tq("tokToday")}</small> <b>{t.today}</b></span>
-      <span><small>{tq("tok5h")}</small> <b>{t.h5}</b></span>
-      <span><small>{tq("tok7d")}</small> <b>{t.d7}</b></span>
+      {b.flag && <em className="qa-flag">{b.flag}</em>}
     </div>
   );
 }
@@ -59,23 +42,18 @@ const CONFIRM_TEXT = { enable: "confirmNone", chain: "confirmForeign", disable: 
 
 function Card({ c, tq, lang, onAction, busy, notice }: { c: CardView; tq: Tq; lang: "vi" | "en"; onAction(a: CardAction): void; busy: boolean; notice: string }) {
   const [ask, setAsk] = useState<CardAction | null>(null);
-  const showEstimate = c.agent === "claude" && c.mode === "estimate";
   const tip = [c.source ? tq(c.source) : "", c.updated !== undefined ? tq("updated", { time: clock(c.updated, lang) }) : ""].filter(Boolean).join(" · ");
   return (
     <div className={`qa-card ${c.stale ? "stale" : ""}`} data-agent={c.agent}>
-      <div className="qa-head">
+      <div className="qa-head" title={tip}>
         <h4 className="qa-name">{c.name}</h4>
-        {showEstimate && <span className="qa-badge" title={tq("tokClaudeSrc")}>{tq("badgeEstimate")}</span>}
-        {c.mode === "exact" && c.updated !== undefined && <span className="qa-upd" title={tip}>{tq("updated", { time: clock(c.updated, lang) })}{c.stale ? ` · ${tq("badgeStale")}` : ""}</span>}
         {c.action && !ask && (
           <button type="button" className="qa-btn" disabled={busy} onClick={() => setAsk(c.action!)}>{tq(ACTION_LABEL[c.action])}</button>
         )}
       </div>
       {c.bars.map((b) => <Bar key={b.key} b={b} />)}
-      {c.bars.length === 0 && c.mode !== "off" && c.tokens?.empty !== false && <p className="qa-empty" role="status">{tq("noData")}</p>}
-      <Tokens c={c} tq={tq} />
-      {c.hints.slice(0, 1).map((h) => <p key={h.k} className="qa-hint">{tq(h.k, h.vars)}</p>)}
-      {c.note && c.tokens && <p className="qa-hint qa-note">{tq(c.note)}</p>}
+      {c.bars.length === 0 && c.mode !== "off" && <p className="qa-empty" role="status">{tq("noData")}</p>}
+      {c.bars.length === 0 && c.hints.slice(0, 1).map((h) => <p key={h.k} className="qa-hint">{tq(h.k, h.vars)}</p>)}
       {ask && (
         <div className="qa-confirm" role="group" aria-label={tq(ACTION_LABEL[ask])}>
           <p>{tq(CONFIRM_TEXT[ask])}</p>

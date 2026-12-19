@@ -19,6 +19,8 @@ import { isRealKey } from "./i18n/ime";
 
 /** Dữ liệu nhạc (có ảnh bìa) lấy từ snapshot, không gửi kèm hoạt động để giảm dung lượng IPC. */
 let currentMedia: MediaState | undefined;
+/** Nhạc đã hiện tên đủ lâu: thu gọn viên thuốc về chỉ còn ảnh bìa (rê chuột thì hiện lại tên). */
+let compactMedia = false;
 const artOf = (a: Activity) => (a.moduleId === "media" ? currentMedia ?? (a.data as MediaState | undefined) : undefined);
 
 const TONE: Record<string, string> = { run: "var(--ai-accent)", wait: "var(--ai-warning)", done: "var(--ai-success)", warn: "var(--ai-stale)", danger: "var(--ai-danger)", info: "var(--accent)" };
@@ -68,9 +70,9 @@ function Left({ a, now, roster }: { a: Activity; now: number; roster?: AgentRost
   }
   const app = d?.source ? <SourceBadge src={d.source} /> : null;
   return (
-    <span className="pl" style={{ color: media ? "var(--fg)" : c }}>
+    <span className="pl" style={{ color: media ? "var(--fg)" : c }} title={media && compactMedia ? a.summary.text : undefined}>
       {media ? <Cover m={media} size={22} radius={6} /> : app ?? <span className="badge" style={{ background: `color-mix(in srgb, ${c} 22%, transparent)` }}><Icon name={a.summary.icon} size={13} /></span>}
-      <span className="chip-text">{a.summary.countdownTo ? <Countdown to={a.summary.countdownTo} now={now} /> : a.summary.text}</span>
+      {!(media && compactMedia) && <span className="chip-text">{a.summary.countdownTo ? <Countdown to={a.summary.countdownTo} now={now} /> : a.summary.text}</span>}
     </span>
   );
 }
@@ -146,6 +148,11 @@ export function Pill({ arb, sessions, dnd, now, onOpen, media, saving = false, r
   const [stickyMedia, setStickyMedia] = useState(false);
   useEffect(() => { if (!hovered) setStickyMedia(false); else if (mediaActive) setStickyMedia(true); }, [hovered, mediaActive]);
   const hasMedia = !!media && (mediaActive || (stickyMedia && hovered));
+  // Hiện tên bài ~6 s mỗi khi đổi bài / bắt đầu phát, rồi thu gọn còn ảnh bìa; rê chuột thì hiện lại.
+  const mediaKey = media ? `${media.title}|${media.artist ?? ""}` : "";
+  const [mediaCompact, setMediaCompact] = useState(false);
+  useEffect(() => { setMediaCompact(false); if (!mediaActive) return; const tm = setTimeout(() => setMediaCompact(true), 6000); return () => clearTimeout(tm); }, [mediaKey, mediaActive]);
+  compactMedia = mediaCompact && !hovered;
   const [optPlaying, setOptPlaying] = useState<{ v: boolean; at: number } | null>(null);
   const mediaPlaying = optPlaying && Date.now() - optPlaying.at < 2500 ? optPlaying.v : media?.status === "Playing";
   useEffect(() => { setMediaPill(hasMedia); }, [hasMedia]);

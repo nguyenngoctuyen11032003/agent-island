@@ -18,6 +18,10 @@ export default defineNs({
     tipKey: "Bóng trò chuyện",
     you: "Bạn",
     ai: "AI",
+    permTitle: "Xác nhận yêu cầu của trợ lý",
+    allow: "Cho phép",
+    deny: "Từ chối",
+    review: "Xem chi tiết",
   },
   en: {
     name: "Chat with AI (orb)",
@@ -35,5 +39,9 @@ export default defineNs({
     tipKey: "Chat orb",
     you: "You",
     ai: "AI",
+    permTitle: "Confirm the assistant's request",
+    allow: "Allow",
+    deny: "Deny",
+    review: "Review",
   },
 });

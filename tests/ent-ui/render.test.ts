@@ -118,14 +118,14 @@ describe("AudioMixerView", () => {
     expect(html).toContain('aria-label="Tắt tiếng Chrome"');
     expect(html).toContain('aria-valuetext="80%"');
   });
-  it("chọn thiết bị chỉ khi canSwitchDevice, kèm ghi chú API không chính thức; thiết bị mặc định không có nút", () => {
+  it("chọn thiết bị chỉ khi canSwitchDevice, không kèm ghi chú dài; thiết bị mặc định không có nút", () => {
     const on = view();
     expect(on).toContain('aria-label="Đặt Tai nghe Bluetooth làm thiết bị phát mặc định"');
     expect(on).not.toContain('aria-label="Đặt Loa laptop làm thiết bị phát mặc định"');
-    expect(text(on)).toContain("API không chính thức của Windows");
+    expect(text(on)).not.toContain("API không chính thức");
     const off = view({ state: audio({ canSwitchDevice: false }) });
     expect(off).not.toContain("Đặt làm mặc định");
-    expect(text(off)).toContain("Cài đặt › Giải trí");
+    expect(text(off)).not.toContain("Cài đặt › Giải trí");
   });
   it("pin tai nghe Bluetooth; pin thấp được đánh dấu", () => {
     const html = view();

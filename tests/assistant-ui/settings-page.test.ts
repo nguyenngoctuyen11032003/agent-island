@@ -43,7 +43,7 @@ describe("Group Kết nối & model: một hàng Nhà cung cấp, một hàng Mo
   const next = rows.findIndex((r, i) => i > 0 && r.startsWith("## "));
   const conn = rows.slice(0, next < 0 ? rows.length : next);
   it("nhóm đầu: đúng một hàng Nhà cung cấp, một hàng Model mặc định, không còn hàng Claude CLI/Model cũ; sau đó là hai nhóm Chế độ làm việc", () => {
-    expect(rows.filter((r) => r.startsWith("## "))).toEqual(["## Kết nối & model", "## Chế độ làm việc (trợ lý làm việc thật trên máy)", "## Dùng khóa API cho điều khiển máy (tính phí)"]);
+    expect(rows.filter((r) => r.startsWith("## "))).toEqual(["## Kết nối & model", "## Chế độ làm việc", "## Dùng khóa API cho điều khiển máy (tính phí)"]);
     expect(conn.filter((r) => r === "Nhà cung cấp")).toHaveLength(1);
     expect(conn.filter((r) => /^Model/.test(r))).toEqual(["Model mặc định"]);
     expect(rows.filter((r) => r === "Nhà cung cấp")).toHaveLength(1); // hàng của Chế độ làm việc mang tên khác, không trùng

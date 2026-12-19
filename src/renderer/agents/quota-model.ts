@@ -99,7 +99,12 @@ function barOf(agentName: string, w: UsageWindow, i: number, now: number, lang: 
 }
 
 /** Cửa sổ còn hiệu lực, sắp theo độ dài tăng dần. */
-const liveSorted = (ws: UsageWindow[], now: number): UsageWindow[] => liveCodexWindows(ws, now).slice().sort((a, b) => a.minutes - b.minutes);
+const liveSorted = (ws: UsageWindow[], now: number): UsageWindow[] => {
+  const s = liveCodexWindows(ws, now).slice().sort((a, b) => a.minutes - b.minutes);
+  // Gọn: chỉ hai thanh = cửa sổ ngắn nhất (5 giờ/ngày) và cửa sổ tuần (không có tuần thì cửa sổ dài nhất).
+  if (s.length <= 2) return s;
+  return [s[0]!, s.find((w) => w.minutes === 10080) ?? s[s.length - 1]!];
+};
 
 function tokensOf(l: QuotaLocalView | null, scanning: boolean, lang: Lang, tq: Tq): TokensView | null {
   if (!l) return scanning ? { today: tq("tokCalc"), h5: tq("tokCalc"), d7: tq("tokCalc"), empty: false } : null;

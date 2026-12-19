@@ -156,20 +156,20 @@ describe("hiển thị (HTML) và truy cập", () => {
     expect(s).toContain('data-agent="claude"');
     expect(s).toContain('data-agent="codex"');
     expect(text(s)).toContain("Tắt / hoàn tác");
-    expect(text(s)).toContain("Hôm nay");
-    expect(text(s)).toContain("5 giờ qua");
-    expect(text(s)).toContain("7 ngày qua");
+    // Gọn: không còn hàng token / dòng cập nhật / ghi chú dài.
+    expect(text(s)).not.toContain("Hôm nay");
+    expect(text(s)).not.toContain("Token đã dùng");
   });
   it("tiếng Anh đầy đủ (không lẫn tiếng Việt)", () => {
     const en = html(build(claudeLive([{ minutes: 300, used: 83, resetsAt: sec(NOW + 130 * 60_000) }]), quota({ claude: { local: local(), statusline: { state: "ours", hook: true } } }), "en"), "en");
     expect(text(en)).toContain("Usage limits");
     expect(text(en)).toContain("Almost out");
-    expect(text(en)).toContain("2 h 10 min left");
+    expect(en).toContain("2 h 10 min left"); // giờ đặt lại nằm trong tooltip/aria, không chiếm chỗ trên giao diện
     expect(text(en)).not.toMatch(/Hạn mức|Sắp hết|còn /);
   });
-  it("ước tính được gắn nhãn rõ khi không có % thật", () => {
+  it("không có % thật: nói rõ chưa có dữ liệu + nút nối, không vẽ thanh giả", () => {
     const s = html(build([], quota({ claude: { local: local(), statusline: { state: "foreign", hook: true } } })));
-    expect(text(s)).toContain("Ước tính");
+    expect(text(s)).toContain("Chưa có dữ liệu");
     expect(text(s)).toContain("Nối status line của bạn…");
     expect(s.match(/data-agent="claude".*?data-agent="codex"/s)![0]).not.toContain('role="meter"'); // không có thanh % giả khi không có số thật
   });

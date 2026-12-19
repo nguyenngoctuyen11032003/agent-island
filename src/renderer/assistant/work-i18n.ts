@@ -124,7 +124,7 @@ export const dict = defineNs({
     startFail_api: "Đường API chưa sẵn sàng (cần bật, xác nhận chi phí và có khóa).",
     startFail_generic: "Không bắt đầu được.",
     // ---- Cài đặt ----
-    sGroup: "Chế độ làm việc (trợ lý làm việc thật trên máy)",
+    sGroup: "Chế độ làm việc",
     sEnable: "Bật Chế độ làm việc",
     sEnableD: "Mặc định TẮT. Khi bật, trong Trợ lý hiện nút giao việc; trợ lý chạy Claude Code hoặc Codex đã đăng nhập của bạn để đọc/sửa tệp và chạy lệnh trong thư mục bạn chọn. Chat thường vẫn chỉ trả lời văn bản. Không có việc nào tự chạy khi bạn chưa giao.",
     sLevel: "Mức quyền mặc định",
@@ -268,7 +268,7 @@ export const dict = defineNs({
     startFail_spawn: "Could not start the tool.",
     startFail_api: "The API route is not ready (it must be on, cost-acknowledged and have a key).",
     startFail_generic: "Could not start.",
-    sGroup: "Work mode (the assistant works for real on your PC)",
+    sGroup: "Work mode",
     sEnable: "Turn on Work mode",
     sEnableD: "OFF by default. When on, the Assistant shows a task button; it runs the Claude Code or Codex you are signed in to, to read/edit files and run commands in the folder you choose. Normal chat still only answers in text. Nothing runs until you give it a task.",
     sLevel: "Default permission level",

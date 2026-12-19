@@ -14,7 +14,8 @@
 .qa-btn:hover:not(:disabled) { background: var(--ai-surface-hover); }
 .qa-btn:disabled { opacity: .5; cursor: default; }
 .qa-btn.on { background: var(--accent, var(--ai-accent)); color: var(--ai-fg-on-accent); }
-.qa-row { display: grid; grid-template-columns: minmax(3.5em, auto) minmax(60px, 1fr) 3.2em; align-items: center; column-gap: var(--ai-sp-2); row-gap: 0; }
+.qa-row { display: grid; grid-template-columns: 3.6em minmax(60px, 1fr) 3.2em; align-items: center; column-gap: var(--ai-sp-2); row-gap: 0; }
+.qa-row > .qa-flag { grid-column: 2 / 4; }
 .qa-win { font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); color: var(--ai-fg-muted); line-height: var(--ai-lh-body); }
 .qa-bar { height: var(--ai-sp-2); border-radius: var(--ai-r-pill); background: var(--ai-surface-3); overflow: hidden; }
 .qa-fill { display: block; height: 100%; border-radius: inherit; background: var(--ai-success); }
