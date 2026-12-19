@@ -166,7 +166,9 @@ describe("hiển thị (SSR)", () => {
     const html = renderToStaticMarkup(h(NotesPanel, { api, vi: true }));
     expect(html).toContain('aria-label="Nội dung ghi nhanh"');
     expect(html).toContain('aria-label="Tìm ghi chú"');
-    expect(text(html)).toContain("Ghi âm");
+    // Ghi âm / ghi cuộc họp đã bỏ khỏi ô ghi nhanh: chỉ còn nút Lưu.
+    expect(text(html)).not.toContain("Ghi âm");
+    expect(text(html)).not.toContain("Ghi cuộc họp");
     expect(text(html)).toContain("Lưu");
     expect(text(html)).toContain("Đang tải ghi chú");
     expect(html).not.toContain("nte-rec-dot"); // chưa bấm thì không có chấm đỏ

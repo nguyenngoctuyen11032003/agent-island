@@ -17,7 +17,7 @@ import { Expanded, type View } from "./Expanded";
 import { findTab } from "./tabs-registry";
 import { ackActivity, AgentNotice, GenericNotice } from "./Notice";
 import { permDefaults } from "./permq/defaults";
-import { Pill } from "./Pill";
+import { Pill, bubbleBody } from "./Pill";
 import { InboxBadge } from "./InboxTab";
 import { ProfileBadge } from "./profiles/ProfileBadge";
 import { MovieEdge, ProgressChips, useGamepadNav, useHandheld } from "./ent";
@@ -233,6 +233,18 @@ export function App() {
   useEffect(() => { void window.island.invoke("island:pinned", pinned); void window.island.invoke("island:hit", inside); if (!pinned) void window.island.invoke("island:keyboard", false); }, [pinned]);
   // Báo main chuột đang trên island để nó dò con trỏ rời (không dò khi nhàn rỗi).
   useEffect(() => { void window.island.invoke("island:inside", inside); }, [inside]);
+  // Cửa sổ island không nhận focus (focusable: false): bấm vào ô nhập thì phải xin bàn phím trước, nếu không chữ gõ đi thẳng vào ứng dụng khác.
+  // Chặn ở một chỗ cho mọi ô nhập trong island (ghi chú, Tập trung, trợ lý, khởi chạy...); các ô đã tự xin thì xin lại vô hại.
+  useEffect(() => {
+    const grab = (e: PointerEvent) => {
+      const field = (e.target as Element | null)?.closest?.<HTMLElement>("input, textarea, [contenteditable='true']");
+      if (!field || !boxRef.current?.contains(field)) return;
+      if (field instanceof HTMLInputElement && /^(checkbox|radio|range|button|submit|reset|file|color)$/.test(field.type)) return;
+      void window.island.invoke("island:keyboard", true).then(() => setTimeout(() => field.focus(), 40), () => undefined);
+    };
+    document.addEventListener("pointerdown", grab, true);
+    return () => document.removeEventListener("pointerdown", grab, true);
+  }, []);
   // Ghim mềm (bấm mở): chuột rời island 600 ms, bấm ra ngoài hoặc cửa sổ mất focus thì thu lại (A1-04).
   useEffect(() => {
     if (pinKind !== "soft" || inside || orb.active) return; // đang bung ra từ orb: chuột còn ở chỗ orb cũ, chưa tính là "rời"
@@ -417,6 +429,23 @@ export function App() {
   const treeUp = useRef(false);
   const cmode: Mode | "orb" = orb.view.disc ? (keepAlive && (!ocOpen || orb.view.orbShown || treeUp.current) ? "expanded" : "orb") : mode;
   treeUp.current = cmode === "expanded";
+  // Vùng nhận chuột của island = hình chữ nhật của khung island (main đặt setShape; xem setIslandShape). Orb/ẩn: null (dùng bật/tắt xuyên chuột).
+  // Khung đang co giãn (FLIP) thì đo lại sau khi hoạt ảnh xong, vì getBoundingClientRect trả hình đang biến đổi.
+  useEffect(() => {
+    let tm: ReturnType<typeof setTimeout> | undefined;
+    const send = () => {
+      const el = boxRef.current;
+      if (!el || orbUi.current.active || orbUi.current.hidden) { void window.island.invoke("island:shape", null); return; }
+      const r = el.getBoundingClientRect();
+      void window.island.invoke("island:shape", { left: r.left, top: r.top, right: r.right, bottom: r.bottom });
+      clearTimeout(tm); tm = setTimeout(() => { const q = el.getBoundingClientRect(); void window.island.invoke("island:shape", { left: q.left, top: q.top, right: q.right, bottom: q.bottom }); }, 450);
+    };
+    send();
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(send) : null;
+    if (boxRef.current) ro?.observe(boxRef.current);
+    window.addEventListener("resize", send);
+    return () => { clearTimeout(tm); ro?.disconnect(); window.removeEventListener("resize", send); };
+  }, [mode, cmode, orb.active, smart.mode, winW, winH]);
   // M7 (11.1): hai bong bóng khi có đúng hai hoạt động, đủ chỗ và người dùng bật ui.bubbles (mặc định TẮT). Chỉ thay viên thuốc; panel/thông báo giữ nguyên.
   const bubbleId = (a?: Activity) => (a ? `${a.moduleId}:${a.key}` : "");
   const prevView = useRef<IslandView>("pill");
@@ -470,8 +499,9 @@ export function App() {
       showTab();
       return;
     }
-    if (a?.moduleId === "system") setView("system");
-    else if (a?.summary.icon === "calendar" && findTab("calendar")) setView("calendar");
+    // Hoạt động có trang riêng (cùng tên module, hoặc biểu tượng lịch) thì mở đúng trang đó; không có thì mở trang chủ.
+    if (a?.summary.icon === "calendar" && findTab("calendar")) setView("calendar");
+    else if (a?.moduleId && findTab(a.moduleId)) setView(a.moduleId as View);
     openFromClick();
   };
   // Tab Trợ lý: nới khung (cửa sổ lớn trước, thu nhỏ sau khi hoạt ảnh co lại xong để không bị cắt).
@@ -578,7 +608,7 @@ export function App() {
         >
           <IslandRecDot />
             <div ref={setContent} className="content">
-              {bubblesOn && bubbleChoice?.primary && bubbleChoice.secondary && <BubblePair primary={bubbleChoice.primary} secondary={bubbleChoice.secondary} onActivate={(a) => openActivity(a)} onSwap={() => setSwapped(swapped === pairKey ? null : pairKey)} />}
+              {bubblesOn && bubbleChoice?.primary && bubbleChoice.secondary && <BubblePair primary={bubbleChoice.primary} secondary={bubbleChoice.secondary} onActivate={(a) => openActivity(a)} onSwap={() => setSwapped(swapped === pairKey ? null : pairKey)} renderBubble={(a, role) => bubbleBody(a, role, snap.data.media as MediaState | undefined, roster)} />}
               {cmode === "pill" && !bubblesOn && <Pill arb={arb} sessions={snap.sessions} dnd={snap.settings.dnd} now={now} onOpen={() => openActivity(primary)} media={snap.data.media as MediaState | undefined} saving={saving} roster={roster} />}
               {cmode === "pill" && !bubblesOn && snap.settings.modules.inbox === true && <InboxBadge className="inb-pill" counts={(snap.data.inbox as InboxSnapData | undefined)?.counts} topPriority={(snap.data.inbox as InboxSnapData | undefined)?.topPriority} />}
               {cmode === "pill" && !bubblesOn && snap.profile && <ProfileBadge className="prf-pill" />}

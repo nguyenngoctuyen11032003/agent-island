@@ -4,8 +4,6 @@ import { type NoteApi, type NoteListItem, createNoteApi } from "./api";
 import type { Tn } from "./i18n";
 import { clock, failText, formatWhen, previewText } from "./model";
 import { useNotesLang, useNotesT } from "./use-notes-t";
-import { useNoteVoice, type NoteVoiceOutcome } from "./use-note-voice";
-import { setVisibleInterval } from "../visible-interval";
 import { isRealKey } from "../i18n/ime";
 
 export interface NotesPanelProps {
@@ -106,7 +104,6 @@ export function NotesPanel({ api: apiProp, vi, searchDelayMs = 200 }: NotesPanel
   const [loadFail, setLoadFail] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [status, setStatus] = useState<Status>(null);
-  const [now, setNow] = useState(() => Date.now());
   const seq = useRef(0);
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
@@ -128,17 +125,6 @@ export function NotesPanel({ api: apiProp, vi, searchDelayMs = 200 }: NotesPanel
   // Ghi chú đổi ở nơi khác (ghi nhanh từ Launcher, ghi âm): làm mới.
   useEffect(() => api.onChanged(() => load(query)), [api, load, query]);
 
-  const voice = useNoteVoice(api, t, (o: NoteVoiceOutcome) => {
-    setStatus({ tone: o.kind === "problem" ? "danger" : "info", text: o.message });
-    if (o.kind === "saved") load(query);
-  });
-  // Đồng hồ đếm giờ ghi âm: chỉ chạy trong lúc đang ghi.
-  useEffect(() => {
-    if (voice.phase !== "rec") return;
-    setNow(Date.now());
-    return setVisibleInterval(() => setNow(Date.now()), 1000);
-  }, [voice.phase]);
-
   const submit = async () => {
     const v = text.trim();
     if (!v || saving) return;
@@ -150,8 +136,6 @@ export function NotesPanel({ api: apiProp, vi, searchDelayMs = 200 }: NotesPanel
     else setStatus({ tone: "danger", text: failText(t, r) });
   };
 
-  const rec = voice.phase === "rec";
-  const working = voice.phase === "work" || voice.phase === "starting";
   return (
     <section className="nte-panel" aria-label={t("title")}>
       <form className="nte-quick" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
@@ -160,22 +144,7 @@ export function NotesPanel({ api: apiProp, vi, searchDelayMs = 200 }: NotesPanel
           onKeyDown={(e) => { if (isRealKey(e) && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void submit(); } }} />
         <div className="nte-btns">
           <Button type="submit" variant="primary" disabled={!text.trim() || saving} loading={saving}>{t(saving ? "saving" : "save")}</Button>
-          {rec
-            ? <Button variant="danger" icon="stop" onClick={voice.stop}>{t("voiceStop")}</Button>
-            : <>
-                <Button icon="mic" disabled={working || saving} loading={working && !voice.meeting} onClick={() => void voice.start()}>{t(voice.phase === "work" ? "transcribing" : "voiceStart")}</Button>
-                <Button icon="mic" variant="ghost" disabled={working || saving} onClick={() => void voice.startMeeting()}>{t("meetingStart")}</Button>
-              </>}
-          {rec && !voice.meeting && <Button size="sm" variant="ghost" onClick={voice.cancel}>{t("voiceCancel")}</Button>}
         </div>
-        {rec && (
-          <div className="nte-recbar" role="status">
-            <RecordingDot t={t} startedAt={voice.startedAt} now={now} />
-            <span className="nte-rectext">{t("recording")}</span>
-            <span className="nte-clock">{clock(now - voice.startedAt)}</span>
-            <div className="nte-meter" role="meter" aria-label={t("level")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(voice.level * 100)}><i style={{ transform: `scaleX(${voice.level})` }} /></div>
-          </div>
-        )}
       </form>
 
       <div className="nte-status" aria-live="polite">
