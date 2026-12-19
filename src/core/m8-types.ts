@@ -124,7 +124,7 @@ export interface NoteMeta {
   app?: string;
   voice?: boolean;
 }
-export const NOTE_CHANNELS = ["list", "get", "save", "remove", "export", "quick", "voiceStart", "voiceStop", "open", "checkHotkey"] as const;
+export const NOTE_CHANNELS = ["list", "get", "save", "remove", "export", "quick", "voiceStart", "voiceChunk", "voiceStop", "open", "checkHotkey"] as const;
 
 // ───────────────────────── Clipboard (12.4) ─────────────────────────
 export interface ClipItem {

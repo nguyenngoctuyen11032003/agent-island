@@ -49,6 +49,8 @@ export interface NoteStore {
   /** Thư mục ghi chú đang dùng (đã giải quyết). Ném bad-dir nếu cài đặt sai. */
   dirPath(): string;
   save(input: SaveInput): Promise<NoteMeta>;
+  /** Nối thêm một đoạn vào cuối ghi chú (ghi âm liên tục: mỗi đoạn nhận dạng xong được nối vào). */
+  append(id: unknown, text: string): Promise<void>;
   list(opts?: ListOptions): Promise<ListResult>;
   get(id: unknown): Promise<NoteContent>;
   remove(id: unknown, opts?: { confirmed?: boolean }): Promise<{ trashed: boolean }>;
@@ -179,6 +181,14 @@ export function createNoteStore(d: NoteStoreDeps): NoteStore {
       return { notes: out.slice(0, limit), truncated: truncated || out.length > limit };
     },
 
+    async append(id, text) {
+      const f = await fileOf(id);
+      const add = typeof text === "string" ? text.trim() : "";
+      if (add === "") return;
+      const cur = await readFile(f.path, "utf8");
+      if (cur.length + add.length + 2 > NOTE_TEXT_MAX * 2) throw new NoteError("too-long", "Ghi chú cuộc họp đã đầy: dừng ghi và bắt đầu cuộc họp mới.");
+      await writeFile(f.path, `${cur.replace(/\s*$/, "")}\n\n${add}\n`, "utf8");
+    },
     async get(id) {
       const f = await fileOf(id);
       const st = await stat(f.path);

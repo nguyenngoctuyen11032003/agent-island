@@ -8,7 +8,7 @@ import { useT } from "./i18n";
 import { AgentAvatar, FocusIcon, Icon } from "./icons";
 import type { SystemState } from "./SystemTab";
 import { Wave } from "./Wave";
-import { AudioMixer, BreakCards, GameHud, PauseSummaryCard, ProgressChips, useAudio } from "./ent";
+import { BreakCards, GameHud, PauseSummaryCard, ProgressChips } from "./ent";
 
 interface Pomo { mode: "idle" | "focus" | "break" | "timer"; endsAt: number; totalMs: number; label?: string }
 interface Sched { items: Array<{ id: number; kind: string; at: number; text: string; repeat: string }>; due: Array<{ id: number; kind: string; text: string; firedAt: number; late: boolean; answer?: string; pending?: boolean }> }
@@ -47,14 +47,10 @@ export function Home({ snap, now, openView, setToast }: { snap: Snapshot; now: n
   const timer = !!pomo && pomo.mode !== "idle";
 
   // M5: bộ trộn âm thanh (module audio), chip tải xuống, HUD game, nhắc nghỉ.
-  // Bộ trộn chỉ chiếm Trang chủ khi có ứng dụng đang phát tiếng; không thì để màn đồng hồ (bộ trộn vẫn có ở tab Điều khiển).
-  const audioEnabled = mods.audio === true;
-  const au = useAudio(audioEnabled);
-  const audioOn = audioEnabled && (au.data?.apps.length ?? 0) > 0;
   const chipsN = mods.chips === true ? ((snap.data.chips as unknown[] | undefined)?.length ?? 0) : 0;
   const gameData = mods.game !== false ? (snap.data.game as { inGame?: boolean; breaks?: unknown[] } | undefined) : undefined;
   const gameN = (gameData?.breaks?.length ?? 0) > 0 || gameData?.inGame === true ? 1 : 0;
-  const cards = [audioOn ? 1 : 0, chipsN ? 1 : 0, gameN, due.length, perms.length, live.length, media ? 1 : 0, inCall ? 1 : 0, timer ? 1 : 0, sysAlert ? 1 : 0, nextSched ? 1 : 0].reduce((a, b) => a + b, 0);
+  const cards = [chipsN ? 1 : 0, gameN, due.length, perms.length, live.length, media ? 1 : 0, inCall ? 1 : 0, timer ? 1 : 0, sysAlert ? 1 : 0, nextSched ? 1 : 0].reduce((a, b) => a + b, 0);
 
   const focus = async (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
@@ -79,7 +75,6 @@ export function Home({ snap, now, openView, setToast }: { snap: Snapshot; now: n
         <PauseSummaryCard enabled={(snap.settings.features.ent as { movie?: { summaryOnPause?: boolean } } | undefined)?.movie?.summaryOnPause === true}
           paused={mediaRaw?.status === "Paused"} pausedMs={mediaRaw?.status === "Paused" ? now - mediaRaw.at : 0} count={snap.profile.hiddenCount} onOpenInbox={() => openView("inbox")} />
       )}
-      {audioOn && <AudioMixer expanded />}
       {chipsN > 0 && <ProgressChips variant="full" />}
       {gameN > 0 && <><GameHud expanded /><BreakCards /></>}
       {due.map((d) => (

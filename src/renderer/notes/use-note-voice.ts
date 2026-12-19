@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { record, type MicPrefs } from "../voiceClient";
+import { MicSession, record, type MicPrefs, type RecordOpts } from "../voiceClient";
 import type { NoteApi } from "./api";
 import type { Tn } from "./i18n";
-import { runVoiceNote, type NoteVoiceOutcome, type NoteVoicePhase, type RecordHandleLike } from "./voice-flow";
+import { runMeetingNote, runVoiceNote, type NoteVoiceOutcome, type NoteVoicePhase, type RecordHandleLike } from "./voice-flow";
 
 export type { NoteVoiceOutcome, NoteVoicePhase };
 
@@ -18,6 +18,8 @@ export function useNoteVoice(api: NoteApi, t: Tn, onOutcome: (o: NoteVoiceOutcom
   const session = useRef<string | null>(null);
   const busy = useRef(false);
   const alive = useRef(true);
+  const [meeting, setMeeting] = useState(false);
+  const stopped = useRef(false);
   const outcome = useRef(onOutcome);
   outcome.current = onOutcome;
   const tRef = useRef(t);
@@ -41,8 +43,32 @@ export function useNoteVoice(api: NoteApi, t: Tn, onOutcome: (o: NoteVoiceOutcom
     } finally { busy.current = false; }
   }, [api]);
 
+  /** Ghi cuộc họp liên tục tới khi bấm Dừng: mỗi đoạn nói được nhận dạng và nối vào ghi chú cuộc họp. */
+  const startMeeting = useCallback(async () => {
+    if (busy.current) return;
+    busy.current = true;
+    stopped.current = false;
+    setMeeting(true);
+    try {
+      await runMeetingNote({
+        api, t: tRef.current,
+        openMic: (p) => MicSession.open(p),
+        record: (p, onLevel, o) => record(p, onLevel, { maxMs: o.maxMs, session: o.session as RecordOpts["session"] }),
+        prefs: () => window.island.invoke<MicPrefs>("voice:prefs").catch(() => ({ mic: "", noise: false })),
+        setPhase: (p) => { if (alive.current) setPhase(p); },
+        setLevel: (l) => { if (alive.current) setLevel(l); },
+        setStartedAt: (n) => { if (alive.current) setStartedAt(n); },
+        setHandle: (h) => { handle.current = h; },
+        setSession: (id) => { session.current = id; },
+        outcome: (o) => outcome.current(o),
+        alive: () => alive.current,
+        isStopped: () => stopped.current,
+      });
+    } finally { busy.current = false; setMeeting(false); }
+  }, [api]);
+
   /** Dừng và lưu (nếu có tiếng nói). */
-  const stop = useCallback(() => { handle.current?.stop(); }, []);
+  const stop = useCallback(() => { stopped.current = true; handle.current?.stop(); }, []);
   /** Hủy, không lưu gì. */
   const cancel = useCallback(() => { handle.current?.cancel(); }, []);
 
@@ -58,7 +84,7 @@ export function useNoteVoice(api: NoteApi, t: Tn, onOutcome: (o: NoteVoiceOutcom
     };
   }, [api]);
 
-  return { phase, level, startedAt, start, stop, cancel };
+  return { phase, level, startedAt, meeting, start, startMeeting, stop, cancel };
 }
 
 /** Trạng thái đang ghi âm (cho chấm đỏ trên island): lấy từ sự kiện `note:recording`; hỏi trạng thái hiện tại một lần khi gắn (không quét thư mục). */

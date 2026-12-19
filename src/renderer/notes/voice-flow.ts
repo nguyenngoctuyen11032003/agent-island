@@ -28,7 +28,7 @@ export interface VoiceFlowDeps {
   alive(): boolean;
 }
 
-function reportStop(d: VoiceFlowDeps, r: VoiceStopReply) {
+function reportStop(d: Pick<VoiceFlowDeps, "t" | "outcome">, r: VoiceStopReply) {
   if (!r.ok) d.outcome({ kind: "problem", message: failText(d.t, r) });
   else if (r.saved) d.outcome({ kind: "saved", message: d.t("voiceSaved") });
   else if (r.empty) d.outcome({ kind: "empty", message: d.t("voiceEmpty") });
@@ -67,6 +67,64 @@ export async function runVoiceNote(d: VoiceFlowDeps): Promise<void> {
     reportStop(d, await d.api.voiceStop({ id, wav: rec.wav }));
     if (d.alive()) d.setPhase("idle");
   } finally {
+    d.setHandle(null);
+    d.setSession(null);
+    d.setLevel(0);
+  }
+}
+
+
+/** Ghi cuộc họp: thu liên tục theo từng đoạn nói; mỗi đoạn gửi về main để nhận dạng và nối vào ghi chú. Dừng bằng nút (isStopped). */
+export interface MeetingFlowDeps {
+  api: NoteApi;
+  t: Tn;
+  /** Mở một phiên mic dùng chung cho cả cuộc họp (không mở lại giữa các đoạn → không mất chữ). */
+  openMic(prefs: MicPrefsLike): Promise<{ close(): void }>;
+  /** record() với phiên mở sẵn; `session` là phiên từ openMic. */
+  record(prefs: MicPrefsLike, onLevel: (l: number) => void, opts: { maxMs: number; session: unknown }): Promise<RecordHandleLike>;
+  prefs(): Promise<MicPrefsLike>;
+  setPhase(p: NoteVoicePhase): void;
+  setLevel(l: number): void;
+  setStartedAt(ms: number): void;
+  setHandle(h: RecordHandleLike | null): void;
+  setSession(id: string | null): void;
+  outcome(o: NoteVoiceOutcome): void;
+  alive(): boolean;
+  isStopped(): boolean;
+}
+
+/** Mỗi đoạn tối đa ngần này; quá thì tự cắt và tiếp tục đoạn mới (cuộc họp không bị dừng giữa chừng). */
+export const MEETING_SEGMENT_MS = 30_000;
+
+export async function runMeetingNote(d: MeetingFlowDeps): Promise<void> {
+  d.setPhase("starting");
+  let id: string | null = null;
+  let mic: { close(): void } | null = null;
+  try {
+    const s = await d.api.voiceStart({ meeting: true });
+    if (!s.ok) { d.outcome({ kind: "problem", message: failText(d.t, s) }); d.setPhase("idle"); return; }
+    id = s.id;
+    d.setSession(id);
+    d.setStartedAt(s.startedAt);
+    const prefs = await d.prefs();
+    try { mic = await d.openMic(prefs); }
+    catch { await d.api.voiceStop({ id }); d.outcome({ kind: "problem", message: d.t("micDenied") }); d.setPhase("idle"); return; }
+    if (d.alive()) d.setPhase("rec");
+    while (!d.isStopped()) {
+      let h: RecordHandleLike;
+      try { h = await d.record(prefs, (l) => { if (d.alive()) d.setLevel(l); }, { maxMs: MEETING_SEGMENT_MS, session: mic }); }
+      catch { break; }
+      d.setHandle(h);
+      const rec = await h.done;
+      d.setHandle(null);
+      if (!rec) break; // hủy
+      if (rec.heard) await d.api.voiceChunk({ id, wav: rec.wav });
+    }
+    mic.close(); mic = null;
+    reportStop(d, await d.api.voiceStop({ id }));
+    if (d.alive()) d.setPhase("idle");
+  } finally {
+    mic?.close();
     d.setHandle(null);
     d.setSession(null);
     d.setLevel(0);
