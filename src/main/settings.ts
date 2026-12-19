@@ -110,6 +110,8 @@ export interface Settings {
   tabOrder: string[];
   /** Tab ẩn khỏi dock. */
   hiddenTabs: string[];
+  /** Tab ngữ cảnh luôn hiện trên dock dù chưa có dữ liệu (nhóm "Bạn làm gì?", Cài đặt › Tab). */
+  pinnedTabs: string[];
   /** Giữ các tệp trên Kệ qua lần mở app sau. */
   shelfKeep: boolean;
   /** Nhấn Ctrl hai lần thật nhanh để bung/thu island (Windows; chạy một tiến trình PowerShell nền ~70 MB RAM nên mặc định tắt). */
@@ -183,6 +185,7 @@ export const DEFAULTS: Settings = {
   languageAuto: true,
   tabOrder: [],
   hiddenTabs: [],
+  pinnedTabs: [],
   shelfKeep: true,
   doubleCtrl: false,
   powerSaver: "auto",

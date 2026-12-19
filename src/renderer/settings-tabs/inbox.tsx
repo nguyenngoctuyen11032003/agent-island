@@ -75,6 +75,9 @@ function InboxSettingsPage({ lang, setMsg }: SettingsTabProps) {
         <Row title={t("s_sensitive")} desc={t("s_sensitiveDesc")} stack>
           <TextIn v={f.sensitiveKeywords.join(", ")} placeholder="otp, mật khẩu" onCommit={(s) => void save({ sensitiveKeywords: parseList(s, true) })} />
         </Row>
+        <Row title={t("s_showSens")} desc={t("s_showSensDesc")}>
+          <Toggle on={f.showSensitive} onChange={(v) => void save({ showSensitive: v })} label={t("s_showSens")} />
+        </Row>
         <Row title={t("s_mask")} desc={t("s_maskDesc")}>
           <Toggle on={f.maskWhenSharing} onChange={(v) => void save({ maskWhenSharing: v })} label={t("s_mask")} />
         </Row>

@@ -109,19 +109,40 @@ export function createInboxService(d: ServiceDeps) {
 
   // ------------------------------------------------------------------ hiển thị
   const labelOf = (logical: string) => { const l = localSourceLabel(logical, sourceLabel(logical), lang()); return logical.startsWith("app:") ? l.replace(/(^|\s)(\p{L})/gu, (_m, sp: string, c: string) => sp + c.toUpperCase()) : l; };
+  /**
+   * Chữ thô của tin NHẠY CẢM, chỉ để chính chủ máy xem (settings.showSensitive). RAM thuần: không ghi kho/đĩa/log, không vào AI,
+   * giới hạn PLAIN_MAX tin mới nhất, mất khi tắt app hoặc xóa hộp thư. Đang che chia sẻ màn hình thì không đưa ra giao diện.
+   */
+  const PLAIN_MAX = 500;
+  const plain = new Map<string, { title: string; preview: string; sender?: string; conversation?: string }>();
+  const keepPlain = (id: string, raw: RawInboxItem) => {
+    const title = (raw.title ?? "").trim(), preview = (raw.body ?? "").trim();
+    plain.delete(id);
+    plain.set(id, {
+      title: title.slice(0, 300), preview: preview.slice(0, 1500),
+      ...(raw.senderName?.trim() ? { sender: raw.senderName.trim().slice(0, 120) } : {}),
+      ...(raw.conversationTitle?.trim() ? { conversation: raw.conversationTitle.trim().slice(0, 160) } : {}),
+    });
+    while (plain.size > PLAIN_MAX) { const k = plain.keys().next().value; if (k === undefined) break; plain.delete(k); }
+  };
   const toView = (it: StoredItem): InboxView => {
     const sensitive = it.sensitivity !== "none";
+    if (plain.size > 0 && !settings().showSensitive) plain.clear(); // người dùng tắt: không để chữ thô nằm lại trong RAM
+    const shown = sensitive && settings().showSensitive && !maskNow() && !d.context().locked ? plain.get(it.id) : undefined;
     const at = now();
     const v: InboxView = {
       id: it.id, kind: it.kind, logicalSource: it.logicalSource, sourceLabel: labelOf(it.logicalSource),
-      vip: !!it.sender?.vip, title: sensitive ? "" : it.title, preview: sensitive ? "" : it.preview, sensitive,
+      vip: !!it.sender?.vip, title: sensitive ? shown?.title ?? "" : it.title, preview: sensitive ? shown?.preview ?? "" : it.preview, sensitive,
+      ...(shown ? { revealed: true } : {}),
       receivedAt: it.receivedAt, priority: it.priority, state: it.snoozedUntil !== undefined && it.snoozedUntil > at ? "snoozed" : it.state,
       silenced: it.silenced || it.decision.verdict === "silent", reliability: it.reliability,
       actions: it.actions.filter((a) => a !== "reply" || it.channels.some((c) => c === "api" || c === "imap")),
     };
     if (it.conversationId) v.conversationId = it.conversationId;
     if (it.conversationTitle) v.conversationTitle = it.conversationTitle;
+    else if (shown?.conversation) v.conversationTitle = shown.conversation;
     if (!sensitive && it.sender?.name) v.senderName = it.sender.name;
+    else if (shown?.sender) v.senderName = shown.sender;
     if (it.snoozedUntil !== undefined) v.snoozedUntil = it.snoozedUntil;
     // OTP còn hạn: chỉ nơi gửi + hạn (KHÔNG có mã). Chỉ tin sensitivity="otp" mới tra RAM (không tốn truy vấn cho tin thường).
     if (it.sensitivity === "otp") { const o = store.otpInfo(it.id); if (o) v.otp = { ...(o.issuer ? { issuer: o.issuer } : {}), expiresAt: o.until }; }
@@ -198,6 +219,7 @@ export function createInboxService(d: ServiceDeps) {
     const r = store.ingest(toIngest(n, raw, src, res.secret));
     if (r.outcome === "rejected" || !r.itemId) return { ack: { durable: r.durable, outcome: "rejected" } };
     const ack = { durable: r.durable, outcome: r.outcome, itemId: r.itemId };
+    if (n.sensitivity !== "none" && settings().showSensitive && r.outcome !== "merged") keepPlain(r.itemId, raw);
     if (r.outcome === "stored") {
       try {
         const vip = isVip(n.sender?.name);
@@ -435,7 +457,7 @@ export function createInboxService(d: ServiceDeps) {
     const was = started;
     if (was) await stop("restart");
     try { await store.wipe(); } catch (e) { d.log(`xóa hộp thư lỗi: ${(e as Error).message}`); return false; }
-    digestShown.clear(); digestWindow = undefined;
+    digestShown.clear(); digestWindow = undefined; plain.clear();
     if (was) await start();
     changed();
     return true;

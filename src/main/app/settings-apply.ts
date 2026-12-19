@@ -42,6 +42,7 @@ export function sanitize(n: Settings, prev: Settings): Settings {
     language: resolveLanguage(n.languageAuto === true, n.language === "en" ? "en" : "vi", systemLanguages()),
     tabOrder: sanitizeTabIds(n.tabOrder),
     hiddenTabs: sanitizeTabIds(n.hiddenTabs),
+    pinnedTabs: sanitizeTabIds(n.pinnedTabs),
     shelfKeep: n.shelfKeep !== false,
     doubleCtrl: n.doubleCtrl === true,
     // Phím tắt từ renderer (settings:set): chỉ nhận "" hoặc tổ hợp hợp lệ, sai thì giữ giá trị cũ.

@@ -60,7 +60,7 @@ describe("dịch vụ hộp thư: mất tin = 0", () => {
   });
 
   it("tin nhạy cảm (OTP): không lộ chữ trong danh sách, mã chỉ lấy được từ RAM", async () => {
-    const x = await setup();
+    const x = await setup({ settings: { showSensitive: false } });
     x.hooks().add(add(5, { app: "Ngân hàng", aumid: "Bank.App", title: "VCB", body: "Ma OTP cua ban la 482913. Khong chia se." }));
     const v = x.svc.list({ filter: "all", limit: 10, includeHandled: true }).items[0]!;
     expect(v.sensitive).toBe(true);
@@ -122,5 +122,43 @@ describe("dịch vụ hộp thư: dữ liệu xấu", () => {
     const r = x.svc._ingest(bad, x.toast);
     expect(r.ack.outcome).toBe("rejected");
     expect(x.store.verifyInvariants()).toEqual([]);
+  });
+});
+
+describe("hiện đầy đủ tin nhạy cảm (showSensitive)", () => {
+  const otp = () => add(5, { app: "Ngân hàng", aumid: "Bank.App", title: "VCB", body: "Ma OTP cua ban la 482913. Khong chia se." });
+
+  it("mặc định bật: chữ đầy đủ hiện cho chủ máy, vẫn gắn nhãn nhạy cảm và không đủ điều kiện cho AI", async () => {
+    const x = await setup();
+    x.hooks().add(otp());
+    const v = x.svc.list({ filter: "all", limit: 10, includeHandled: true }).items[0]!;
+    expect(v.sensitive).toBe(true);
+    expect(v.revealed).toBe(true);
+    expect(v.title).toBe("VCB");
+    expect(v.preview).toContain("482913");
+    expect(x.svc._item(v.id)?.aiEligible).toBe(false);
+    // kho (đĩa) KHÔNG có chữ thô: item lưu vẫn rỗng
+    expect(x.svc._item(v.id)?.preview).toBe("");
+  });
+
+  it("che khi đang chia sẻ màn hình, hiện lại khi hết chia sẻ", async () => {
+    const x = await setup({ ctx: { screenShare: true } });
+    x.hooks().add(otp());
+    const hidden = x.svc.list({ filter: "all", limit: 10, includeHandled: true }).items[0]!;
+    expect(hidden.revealed).toBeUndefined();
+    expect(hidden.title).toBe(""); expect(hidden.preview).toBe("");
+    expect(JSON.stringify(x.svc.list({ filter: "all", limit: 10 }))).not.toContain("482913");
+  });
+
+  it("tắt công tắc: chữ ẩn lại và bị xóa khỏi RAM", async () => {
+    const x = await setup();
+    x.hooks().add(otp());
+    expect(x.svc.list({ filter: "all", limit: 10, includeHandled: true }).items[0]!.revealed).toBe(true);
+    x.svc.setSettings({ showSensitive: false });
+    const v = x.svc.list({ filter: "all", limit: 10, includeHandled: true }).items[0]!;
+    expect(v.revealed).toBeUndefined();
+    expect(v.preview).toBe("");
+    x.svc.setSettings({ showSensitive: true });
+    expect(x.svc.list({ filter: "all", limit: 10, includeHandled: true }).items[0]!.revealed).toBeUndefined(); // đã xóa, không tự quay lại
   });
 });

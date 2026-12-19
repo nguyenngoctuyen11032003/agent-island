@@ -21,7 +21,7 @@ const dirs: string[] = [];
 const stores: InboxStore[] = [];
 afterEach(() => { for (const s of stores.splice(0)) { try { s.close(); } catch { /* đã đóng */ } } for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
 
-async function setup(over: { ttlMin?: number; maskOnShare?: boolean; screenShare?: boolean; persistDir?: string; copyText?: ((t: string) => boolean) | null } = {}) {
+async function setup(over: { ttlMin?: number; maskOnShare?: boolean; screenShare?: boolean; persistDir?: string; showSensitive?: boolean; copyText?: ((t: string) => boolean) | null } = {}) {
   let t = T0;
   const clock = { now: () => t, set: (n: number) => { t = n; }, advance: (ms: number) => { t += ms; } };
   const store = over.persistDir
@@ -38,7 +38,7 @@ async function setup(over: { ttlMin?: number; maskOnShare?: boolean; screenShare
   const priv = { ttl: over.ttlMin ?? 5, mask: over.maskOnShare ?? true };
   const deps: ServiceDeps = {
     store, sources: [createWindowsToastSource(th, () => true), createAgentSource()], now: clock.now, rand: () => 0.5, log: (m) => logs.push(m),
-    settings: () => DEFAULT_INBOX_SETTINGS, saveSettings: () => DEFAULT_INBOX_SETTINGS, context: () => ctx, onChanged, remind, openLink: () => true, openFix: () => {},
+    settings: () => ({ ...DEFAULT_INBOX_SETTINGS, showSensitive: over.showSensitive ?? false }), saveSettings: () => DEFAULT_INBOX_SETTINGS, context: () => ctx, onChanged, remind, openLink: () => true, openFix: () => {},
     otpTtlMin: () => priv.ttl, maskOnShare: () => priv.mask,
     ...(over.copyText === null ? {} : { copyText: over.copyText ?? ((x: string) => { copied.push(x); return true; }) }),
   };

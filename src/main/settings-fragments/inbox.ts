@@ -23,6 +23,7 @@ const inbox = defineFragment<InboxFragment>({
       sensitiveKeywords: clean(strList(r.sensitiveKeywords, 50, 60, fb.sensitiveKeywords)),
       remindMinutes: mins,
       maskWhenSharing: bool(r.maskWhenSharing, fb.maskWhenSharing),
+      showSensitive: bool(r.showSensitive, fb.showSensitive),
     };
   },
   dataNotice: {

@@ -23,7 +23,7 @@ export interface S {
   glass: boolean; glassBlur: number; glassTint: number; glassShine: number; artTint: boolean;
   features: Record<string, Record<string, unknown>>;
   openOnHover: boolean; passThrough: boolean; motion: "system" | "reduced" | "full"; languageAuto: boolean; doubleCtrl?: boolean;
-  tabOrder: string[]; hiddenTabs: string[]; shelfKeep: boolean;
+  tabOrder: string[]; hiddenTabs: string[]; pinnedTabs: string[]; shelfKeep: boolean;
 }
 
 /** Toàn bộ dữ liệu trang (settings:get). */

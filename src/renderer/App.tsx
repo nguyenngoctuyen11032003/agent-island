@@ -40,6 +40,7 @@ import { decideToggle, reducePin, type PinEvent, type PinKind } from "../core/pi
 import { acquire, decideCollapse, isHeld, type CollapseTrigger } from "../core/activity-holds";
 import { onActivityEnd, onHoldExpired, useGrace, useHolds, watchDrafts, watchDrag } from "./holds";
 import { ORB_BODY, ORB_WINDOW, insideOrb } from "../core/orb-geometry";
+import { decideProposals } from "./orb/proposals";
 import { OrbBubble, OrbHost, attentionOf, orbChatOpenNow, orbDragState, orbReport, smartExpand, useAssistantActivity, useOrb, useOrbChat, useOrbChatOpen, useSmartState, type OrbChatCtl } from "./orb";
 import { parseOrbChatSettings } from "../core/orb-chat";
 
@@ -376,7 +377,7 @@ export function App() {
     auto: bubbleAuto,
   });
   // Chốt "bong bóng tự động": Orb đang hiện và trợ lý đang làm gì đó (nghe/nói/nghĩ/chờ xác nhận) ⇒ bật; im lặng 5 s ⇒ tắt (chữ cuối còn kịp đọc).
-  const autoWant = orb.active && !ocOpen && (act.assistant !== "idle" || act.busy || live || permsPending);
+  const autoWant = orb.active && !ocOpen && (act.assistant !== "idle" || act.busy || live || permsPending || act.proposals.length > 0);
   useEffect(() => {
     if (autoWant) { setBubbleAuto(true); return; }
     if (!bubbleAuto) return;
@@ -605,6 +606,7 @@ export function App() {
         )}
         {oc.on && orb.view.windowed && orb.view.orbMounted && (
           <OrbBubble oc={oc} side={orb.side} perms={snap?.permissions ?? []} hitRef={bubbleHitRef} onOpen={expandFromOrb}
+            proposals={act.proposals} voice={act.live} onProposal={(d) => { if (decideProposals(stageRef.current, d) === 0) expandFromOrb(); }}
             onDecide={(id, decision) => void window.island.invoke("perm:decide", id, decision)} />
         )}
         <KeyHints visible={focus.active} />

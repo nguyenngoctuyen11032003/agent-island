@@ -27,6 +27,8 @@ export interface InboxView {
   title: string;
   preview: string;
   sensitive: boolean;
+  /** true = tin nhạy cảm nhưng chữ đang được hiện đầy đủ (settings.showSensitive, chữ còn trong RAM, không che chia sẻ màn hình). */
+  revealed?: boolean;
   receivedAt: number;
   priority: 0 | 1 | 2 | 3 | 4;
   state: EffectiveState;
@@ -80,9 +82,14 @@ export interface InboxSettings {
   /** Nhắc lại tin khẩn chưa xử lý (phút), tối đa 3 lần. Mặc định [15, 30, 30]. */
   remindMinutes: number[];
   maskWhenSharing: boolean;
+  /**
+   * Hiện ĐẦY ĐỦ nội dung tin nhạy cảm (OTP, ngân hàng, mật khẩu…) cho chính chủ máy. Chữ thô chỉ nằm trong RAM của app (tối đa 500 tin gần nhất),
+   * KHÔNG ghi đĩa, KHÔNG đưa vào AI; mất khi tắt app. Đang chia sẻ màn hình (và bật maskWhenSharing) thì vẫn che. Mặc định bật.
+   */
+  showSensitive: boolean;
 }
 export const DEFAULT_INBOX_SETTINGS: InboxSettings = {
   persist: false, retentionDaysMessages: 7, retentionDaysCalendar: 30, maxItems: 20000,
   vipNames: [], keywords: [], sensitiveKeywords: ["otp", "mã xác thực", "mật khẩu", "password", "verification code"],
-  remindMinutes: [15, 30, 30], maskWhenSharing: true,
+  remindMinutes: [15, 30, 30], maskWhenSharing: true, showSensitive: true,
 };

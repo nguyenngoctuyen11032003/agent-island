@@ -218,6 +218,14 @@ export function InboxTab({ now, setToast, focusSignal }: IslandTabProps) {
         )}
       {data.status === "ready" && data.refreshing && data.hasMore && <p className="inb-more" role="status">{t("loadingMore")}</p>}
 
+      {sel && data.status === "ready" && rows.length > 0 && (sel.item.preview || (sel.item.revealed && sel.item.title)) && (
+        <div className="inb-detail sens" role="region" aria-label={t("detailLabel")}>
+          {sel.item.title && <b>{sel.item.title}</b>}
+          {sel.item.preview && <span>{sel.item.preview}</span>}
+          {sel.item.senderName && <span className="inb-detail-who">{"\n"}{sel.item.senderName}{sel.item.conversationTitle && sel.item.conversationTitle !== sel.item.senderName ? ` · ${sel.item.conversationTitle}` : ""}</span>}
+        </div>
+      )}
+
       {sel && data.status === "ready" && rows.length > 0 && (
         <div className="inb-actbar" role="toolbar" aria-label={t("selectedActions")}>
           {primary && (

@@ -90,14 +90,15 @@ export function primaryAction(x: Pick<InboxView, "actions" | "kind">): PrimaryAc
 
 export const canSnooze = (x: Pick<InboxView, "actions">) => x.actions.includes("snooze");
 
-/** Tiêu đề hiển thị: tin nhạy cảm chỉ "Tin từ <nguồn>"; tiêu đề rỗng thì lấy người gửi / tên cuộc trò chuyện / nguồn. */
+/** Tiêu đề hiển thị: tin nhạy cảm chỉ "Tin từ <nguồn>" (trừ khi `revealed`: chủ máy đã bật "hiện đầy đủ" và chữ còn trong RAM); tiêu đề rỗng thì lấy người gửi / tên cuộc trò chuyện / nguồn. */
 export function displayTitle(x: InboxView, fromSource: (label: string) => string, otpTitle?: (issuer: string | undefined) => string): string {
   // Tin có mã xác thực còn hạn: "Mã xác thực từ <Nơi gửi>" (hoặc "Mã xác thực" nếu không biết). Không bao giờ có chính mã ở đây.
+  if (x.sensitive && x.revealed) return x.title || x.senderName || x.conversationTitle || fromSource(x.sourceLabel);
   if (x.sensitive && x.otp && otpTitle) return otpTitle(x.otp.issuer);
   if (x.sensitive) return fromSource(x.sourceLabel);
   return x.title || x.senderName || x.conversationTitle || fromSource(x.sourceLabel);
 }
-export const displayPreview = (x: InboxView): string => (x.sensitive ? "" : x.preview);
+export const displayPreview = (x: InboxView): string => (x.sensitive && !x.revealed ? "" : x.preview);
 
 /** Phút còn lại (làm tròn lên, ≥ 1) tới hạn của mã; 0 khi đã hết hạn. */
 export const otpMinutesLeft = (expiresAt: number, now: number): number => (expiresAt <= now ? 0 : Math.max(1, Math.ceil((expiresAt - now) / 60_000)));

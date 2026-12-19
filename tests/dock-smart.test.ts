@@ -80,3 +80,19 @@ describe("dock-smart: theo nhóm", () => {
     for (const p of PRESETS) for (const t of p.tabs) if (!CONTEXT_TABS.includes(t)) expect(all).toContain(t);
   });
 });
+
+describe("dock-smart: ghim tab ngữ cảnh (chọn nhóm ở onboarding)", () => {
+  it("tab đã ghim hiện cả khi chưa có dữ liệu, nhưng chỉ khi module của nó đang bật", () => {
+    expect(dockRule("clip", ctx({ modules: { clipboard: true }, pinned: ["clip"] })).show).toBe(true);
+    expect(dockRule("clip", ctx({ modules: { clipboard: false }, pinned: ["clip"] })).show).toBe(false);
+    expect(dockRule("clip", ctx({ modules: { clipboard: true } })).show).toBe(false);
+    expect(dockRule("shelf", ctx({ pinned: ["shelf"] })).show).toBe(true);
+    expect(dockRule("agents", ctx({ modules: { agents: false }, pinned: ["agents"] })).show).toBe(false);
+  });
+  it("chọn TẤT CẢ nhóm: mọi tab ngữ cảnh khả dụng đều hiện, kể cả khi trống", () => {
+    const ids = PRESETS.map((p) => p.id);
+    const patch = applyPresets({ modules: { ...DEFAULTS.modules }, tabOrder: [], hiddenTabs: [] } as never, ids);
+    const c = ctx({ modules: { ...DEFAULTS.modules, ...patch.modules }, pinned: patch.pinnedTabs ?? [] });
+    for (const id of ["clip", "shelf", "inbox"]) expect(dockRule(id, c).show, id).toBe(true);
+  });
+});

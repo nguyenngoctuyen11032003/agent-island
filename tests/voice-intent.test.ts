@@ -94,3 +94,25 @@ describe("resolveOpenCommand: chế độ loose (động từ bị nghe sai nặ
   });
   it("tên ứng dụng chỉ khớp yếu (medium) thì loose không nhận", () => { expect(loose("Cô cần ứng dụng Notebook")).toBeNull(); });
 });
+
+import { voiceVerdict } from "../src/core/voice-intent";
+describe("xác nhận bằng giọng nói: 'ok xác nhận'", () => {
+  it("lời đệm + động từ duyệt = xác nhận RÕ (duyệt được cả việc giao cho agent)", () => {
+    for (const s of ["ok xác nhận", "Ok, xác nhận.", "xác nhận", "Xác nhận đi", "ô kê xác nhận", "ừ đồng ý", "vâng làm đi", "ok làm luôn nhé", "xác nhận giúp tôi", "okay confirm", "go ahead"]) {
+      expect(voiceVerdict(s), s).toEqual({ decision: "confirm", explicit: true });
+    }
+    expect(voiceConfirmable("agent", true)).toBe(true);
+    expect(voiceConfirmable("open", true)).toBe(true);
+  });
+  it("chỉ 'ok'/'được' là yếu: duyệt thẻ an toàn nhưng KHÔNG duyệt giao việc agent", () => {
+    for (const s of ["ok", "ok nhé", "được rồi", "ừ", "có"]) expect(voiceVerdict(s), s).toEqual({ decision: "confirm", explicit: false });
+    expect(voiceConfirmable("agent", false)).toBe(false);
+    expect(voiceConfirmable("reminder", false)).toBe(true);
+  });
+  it("bỏ qua nói rõ, kể cả có lời đệm", () => {
+    for (const s of ["bỏ qua", "ok bỏ qua", "thôi không", "hủy đi", "cancel", "ừ thôi"]) expect(voiceVerdict(s), s).toEqual({ decision: "dismiss", explicit: true });
+  });
+  it("câu dài/lẫn ý khác không bị hiểu nhầm", () => {
+    for (const s of ["ok xác nhận nhưng đổi sang 5 giờ", "xác nhận mấy giờ rồi", "không, ý tôi là nhắc lúc 5 giờ", "ok vậy mấy giờ rồi", "tôi chưa xác nhận đâu nhé nhưng mà"]) expect(voiceVerdict(s), s).toBeNull();
+  });
+});

@@ -25,6 +25,8 @@ export interface DockCtx {
   liveActivities: number;
   liveActivityEnabled: boolean;
   quickEnabled: number;
+  /** Tab ngữ cảnh người dùng ghim: luôn hiện (khi module của nó bật) dù chưa có dữ liệu. */
+  pinned?: readonly string[];
 }
 
 export interface DockRule { show: boolean; badge?: number }
@@ -74,10 +76,23 @@ const RULES: Record<string, (c: DockCtx) => DockRule> = {
   quick: (c) => ({ show: c.quickEnabled > 0 }),
 };
 
-/** Quy tắc của một nút; id đã gộp hoặc lạ → ẩn. */
+/** Điều kiện để một tab ngữ cảnh được GHIM hiện: module của nó phải đang bật (ghim không bật lại thứ người dùng đã tắt). */
+const PIN_GATE: Record<string, (c: DockCtx) => boolean> = {
+  agents: (c) => on(c.modules, "agents"),
+  clip: (c) => on(c.modules, "clipboard"),
+  shelf: () => true,
+  lyrics: (c) => opt(c.modules, "lyrics"),
+  inbox: (c) => { const p = inboxPanes(c); return p.inbox || p.notifications; },
+};
+/** Tab ngữ cảnh có thể ghim (Live Activity là tính năng cho nhà phát triển nên không ghim). */
+export const PINNABLE_TABS: readonly string[] = Object.keys(PIN_GATE);
+
+/** Quy tắc của một nút; id đã gộp hoặc lạ → ẩn. Tab ngữ cảnh đã ghim hiện cả khi chưa có dữ liệu. */
 export function dockRule(id: string, c: DockCtx): DockRule {
   const r = RULES[id];
-  return r ? r(c) : { show: false };
+  if (!r) return { show: false };
+  const v = r(c);
+  return !v.show && c.pinned?.includes(id) && PIN_GATE[id]?.(c) ? { ...v, show: true } : v;
 }
 
 /** Mọi id có quy tắc hiện (bằng các nút còn thấy trên dock + nút chủ). */
