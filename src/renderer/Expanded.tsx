@@ -97,7 +97,8 @@ export function Expanded({ snap, pinned, view, setView, focusSignal, autoListen,
       case "timer": case "notes": case "clip": return <Tick step={pomoRunning(snap) ? SEC_STEP : MIN_STEP}>{(now) => <ToolsTab snap={snap} now={now} only={view as "timer" | "notes" | "clip"} />}</Tick>;
       case "shelf": return <ShelfTab items={snap.shelf} setToast={setToast} />;
       case "system": return <SystemTab s={snap.data.system as SystemState | undefined} />;
-      default: return <Tick step={sec}>{(now) => <Home snap={snap} now={now} setToast={setToast} openView={(v, id) => { setView(v); setDetailId(id ?? null); }} />}</Tick>;
+      // Trang chủ hiển thị giây (giờ:phút:giây) nên luôn nhích 1 s; bước 1 phút sẽ làm số giây đứng yên khi nhàn rỗi.
+      default: return <Tick step={SEC_STEP}>{(now) => <Home snap={snap} now={now} setToast={setToast} openView={(v, id) => { setView(v); setDetailId(id ?? null); }} />}</Tick>;
     }
   };
 
