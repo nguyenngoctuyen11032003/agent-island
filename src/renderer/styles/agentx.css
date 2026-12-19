@@ -84,7 +84,11 @@
 .ax-step-open:focus-visible, .ax-row .row-acts .icon-btn:focus-visible, .ax-ended:focus-visible { outline: var(--ai-focus-width) solid var(--ax-acc); outline-offset: var(--ai-focus-offset); }
 
 /* ---- ba trạng thái: trống / tải / lỗi (bọc design/EmptyState, Skeleton, ErrorState) ---- */
-.ax-state { margin: var(--ai-sp-2) var(--ai-sp-1); border-radius: var(--ai-r-md); background: var(--ai-surface-1); }
+/* Cùng hình khối với khối Hạn mức (.qa): không lề ngang, cùng nền, bo góc, đệm và khoảng cách dưới. */
+.ax-state { margin: 0 0 var(--ai-sp-2); padding: var(--ai-sp-2) var(--ai-sp-3); border-radius: var(--ai-r-md); background: var(--ai-surface-2); }
+.ax-state .ai-state { padding: var(--ai-sp-2) 0; font-size: inherit; font-weight: inherit; }
+.ax-state .ai-state-title { font-size: calc(var(--ai-fs-body) * var(--ai-text-scale)); font-weight: var(--ai-fw-semibold); }
+.ax-state .ai-state-hint { font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); line-height: var(--ai-lh-body); }
 
 /* ---- giảm chuyển động, tương phản cao ---- */
 @media (prefers-reduced-motion: reduce) { .ax-toggle, .ax-ins-main, .ax-ins-x { transition: none; } .ax-toggle:active, .ax-ins-x:active { transform: none; } }
