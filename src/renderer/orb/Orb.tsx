@@ -1,7 +1,9 @@
 import { forwardRef, useEffect, useMemo, useRef, type ButtonHTMLAttributes, type CSSProperties } from "react";
 import { BLOBS, followLevel, frameTransforms, orbParams, paramVars, type OrbParams, type OrbProps } from "./model";
 import { orbAriaLabel, useOrbLabels } from "./labels";
+import { VoiceSphere } from "../assistant/VoiceSphere";
 import "./orb.css";
+import "../styles/voice-sphere.css";
 
 export interface OrbViewProps extends OrbProps {
   /** Hiện rõ (opacity 1, scale 1). false: đang mờ vào/ra. */
@@ -35,12 +37,14 @@ export const Orb = forwardRef<HTMLButtonElement, OrbViewProps>(function Orb({ sh
   const lvl = useRef<HTMLSpanElement>(null);
   const core = useRef<HTMLSpanElement>(null);
   const blobs = useRef<Array<HTMLSpanElement | null>>([]);
-  useOrbLoop(params, props.level, shown, { breath, pulse, halo, waveA, waveB, lvl, core, blobs });
+  // Trợ lý đang nghe/nói/nghĩ (hoặc bóng trò chuyện đang mở): vẽ ĐÚNG quả cầu của màn Live trong island (VoiceSphere) để thu nhỏ vẫn đẹp và đồng bộ.
+  const sphere = props.assistant !== "idle" || !!props.chat;
+  useOrbLoop(params, props.level, shown && !sphere, { breath, pulse, halo, waveA, waveB, lvl, core, blobs });
 
   const vars = paramVars(params) as CSSProperties;
   if (place === "inline" && inlineTop !== undefined) (vars as Record<string, string>)["--sorb-top"] = `${inlineTop}px`;
   return (
-    <div className="sorb-root" data-shown={shown ? "true" : "false"} data-place={place} data-anim={params.animated ? "on" : "off"} data-motion={params.motion} data-tone={params.tone} data-att={params.attention} data-drag={dragging ? "true" : "false"} data-chat={props.chat && place === "windowed" ? "true" : undefined} data-side={props.chat && place === "windowed" ? side ?? "right" : undefined} style={vars}>
+    <div className="sorb-root" data-shown={shown ? "true" : "false"} data-place={place} data-anim={params.animated ? "on" : "off"} data-motion={params.motion} data-tone={params.tone} data-att={params.attention} data-drag={dragging ? "true" : "false"} data-sphere={sphere ? "true" : undefined} data-chat={props.chat && place === "windowed" ? "true" : undefined} data-side={props.chat && place === "windowed" ? side ?? "right" : undefined} style={vars}>
       <span className="sorb-halo" ref={halo} aria-hidden="true" />
       <span className="sorb-wave sorb-wave-a" ref={waveA} aria-hidden="true" />
       <span className="sorb-wave sorb-wave-b" ref={waveB} aria-hidden="true" />
@@ -58,6 +62,7 @@ export const Orb = forwardRef<HTMLButtonElement, OrbViewProps>(function Orb({ sh
           </span>
         </span>
         <span className="sorb-ring" aria-hidden="true" />
+        {sphere && <span className="sorb-sphere" aria-hidden="true"><VoiceSphere mode={props.assistant} level={props.level} /></span>}
       </button>
     </div>
   );

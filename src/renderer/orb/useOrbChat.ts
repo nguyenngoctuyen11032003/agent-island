@@ -39,10 +39,14 @@ export interface OrbChatDeps {
   busyHold: boolean;
   /** App chuẩn bị cây trợ lý dưới Orb (setView("assistant"), bỏ cờ đóng...). */
   prepare(): void;
+  /** Orb đang hiện vì trợ lý hoạt động (bỏ ghim lúc nói chuyện, ra lệnh...) dù KHÔNG mở bằng phím tắt: vẫn hiện bong bóng phụ đề/xác nhận cạnh Orb. */
+  auto?: boolean;
 }
 
 export interface OrbChatCtl {
   open: boolean;
+  /** Bong bóng hiện cạnh Orb: bóng trò chuyện đang mở HOẶC Orb đang hiện vì trợ lý hoạt động. */
+  on: boolean;
   closing: boolean;
   mode: OrbChatMode;
   status: OrbChatStatus;
@@ -172,23 +176,24 @@ export function useOrbChat(d: OrbChatDeps): OrbChatCtl {
 
   const act = d.act;
   const status: OrbChatStatus = act.failed ? "error" : act.assistant === "listening" ? "listening" : act.assistant === "speaking" ? "speaking" : act.assistant === "thinking" || (mode === "text" && act.busy) ? "thinking" : "idle";
-  const next = useMemo<Caption | null>(() => (endNote ? { who: "note", text: endNote } : open ? pickCaption({ you: act.you, ai: act.ai, reply: act.reply, assistant: act.assistant, failed: act.failed }) : null), [open, endNote, act.you, act.ai, act.reply, act.assistant, act.failed]);
+  const on = open || !!d.auto;
+  const next = useMemo<Caption | null>(() => (endNote ? { who: "note", text: endNote } : on ? pickCaption({ you: act.you, ai: act.ai, reply: act.reply, assistant: act.assistant, failed: act.failed }) : null), [on, endNote, act.you, act.ai, act.reply, act.assistant, act.failed]);
   const capRef = useRef<Caption | null>(null);
   if (!sameCaption(capRef.current, next)) capRef.current = next;
   const caption = capRef.current;
   const [shown, setShown] = useState(false);
   useEffect(() => {
-    if (!open || !caption) { setShown(false); return; }
+    if (!on || !caption) { setShown(false); return; }
     setShown(true);
     const t = setTimeout(() => setShown(false), caption.who === "error" ? 8000 : captionHoldMs(caption.text));
     return () => clearTimeout(t);
-  }, [open, caption]);
+  }, [on, caption]);
 
   const labels = orbChatLabels(lang);
   // Tooltip nút Orb: gợi ý thao tác + phím tắt của bóng trò chuyện (nếu đang bật và đã gán phím).
   const keyPart = d.settings.enabled && d.settings.hotkey ? ` · ${withHotkey(labels.tipKey, d.settings.hotkey)}` : "";
   const tip = `${open ? labels.hint : orbLabels(lang).hint}${keyPart}`;
-  return { open, closing, mode, status, caption, captionShown: shown, toggle: (o) => void toggle(o), close, release, handleEnd, submit, tip };
+  return { open, on, closing, mode, status, caption, captionShown: shown, toggle: (o) => void toggle(o), close, release, handleEnd, submit, tip };
 }
 
 export { DEFAULT_ORB_CHAT };

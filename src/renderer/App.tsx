@@ -110,7 +110,10 @@ export function App() {
   const ocOpen = useOrbChatOpen();
   const ocRef = useRef<OrbChatCtl | null>(null);
   const orbWanted = (smart.mode === "orb" && !orbOverride) || liveOrb || ocOpen;
-  const orb = useOrb(orbWanted ? "orb" : "normal", reduce, (snap?.layout.contentAlign ?? "center") === "center", ocOpen);
+  // Bong bóng phụ đề cạnh Orb cũng hiện khi Orb xuất hiện vì trợ lý đang hoạt động (bỏ ghim lúc nói chuyện, ra lệnh...), không chỉ khi mở bằng phím tắt.
+  const [bubbleAuto, setBubbleAuto] = useState(false);
+  const orb = useOrb(orbWanted ? "orb" : "normal", reduce, (snap?.layout.contentAlign ?? "center") === "center", ocOpen || bubbleAuto);
+  const bubbleHitRef = useRef<HTMLElement | null>(null);
   const keepRef = useRef(false); // đang giữ cây trợ lý khi thu về orb (cập nhật ở phần tính chế độ, bên dưới)
   const [keepTick, setKeepTick] = useState(0);
   const orbHitRef = useRef<HTMLElement | null>(null);
@@ -167,7 +170,9 @@ export function App() {
       if (orbUi.current.hidden || orbUi.current.active) {
         if (orbDragState.active) return;
         const r = orbUi.current.hidden ? null : orbHitRef.current?.getBoundingClientRect();
-        const hit = !!r && insideOrb(r, e.clientX, e.clientY, orbInsideRef.current);
+        const b = bubbleHitRef.current?.getBoundingClientRect();
+        const onBubble = !!b && b.width > 0 && e.clientX >= b.left && e.clientX <= b.right && e.clientY >= b.top && e.clientY <= b.bottom;
+        const hit = onBubble || (!!r && insideOrb(r, e.clientX, e.clientY, orbInsideRef.current));
         if (hit !== orbInsideRef.current) { orbInsideRef.current = hit; void window.island.invoke("island:hit", hit); }
         return;
       }
@@ -340,14 +345,15 @@ export function App() {
   const permsPending = (snap?.permissions.length ?? 0) > 0;
   permsRef.current = permsPending;
   // i-live: hộp quyền tới lúc Live đang thu ở Orb (do người dùng bỏ ghim) ⇒ island mở lại ở màn Live để duyệt (không tự duyệt); duyệt xong thì tự thu về Orb nếu vẫn đang Live.
+  // Orb đã đứng trong cửa sổ riêng (windowed) thì xác nhận ngay trên bong bóng cạnh Orb, không bung island.
   const permRaised = useRef(false);
   useEffect(() => {
-    if (permsPending && liveOrb) { permRaised.current = true; setLiveOrb(false); setForceClosed(false); setView("assistant"); pin("pin-hard"); return; }
+    if (permsPending && liveOrb && !orb.view.windowed) { permRaised.current = true; setLiveOrb(false); setForceClosed(false); setView("assistant"); pin("pin-hard"); return; }
     if (!permsPending && permRaised.current) {
       permRaised.current = false;
       if (isHeld(holdsRef.current, "live") && hardPinnedRef.current) requestCollapseRef.current("unpin");
     }
-  }, [permsPending, liveOrb, pin]);
+  }, [permsPending, liveOrb, pin, orb.view.windowed]);
   // Tiết kiệm pin (module "power"): dừng mọi hoạt ảnh lặp.
   const saving = !!powerOf(snap?.data.power)?.saving;
   // Có yêu cầu quyền đang chờ: rê chuột không bung danh sách (nút sẽ biến mất dưới con trỏ).
@@ -367,7 +373,16 @@ export function App() {
   const oc = useOrbChat({
     settings: parseOrbChatSettings(snap?.settings.features?.orbchat), act, busyHold: live || isHeld(holds, "speech"),
     prepare: () => { setView("assistant"); setForceClosed(false); setNoticeOpen(false); },
+    auto: bubbleAuto,
   });
+  // Chốt "bong bóng tự động": Orb đang hiện và trợ lý đang làm gì đó (nghe/nói/nghĩ/chờ xác nhận) ⇒ bật; im lặng 5 s ⇒ tắt (chữ cuối còn kịp đọc).
+  const autoWant = orb.active && !ocOpen && (act.assistant !== "idle" || act.busy || live || permsPending);
+  useEffect(() => {
+    if (autoWant) { setBubbleAuto(true); return; }
+    if (!bubbleAuto) return;
+    const t = setTimeout(() => setBubbleAuto(false), 5000);
+    return () => clearTimeout(t);
+  }, [autoWant, bubbleAuto]);
   ocRef.current = oc;
   const assistantHot = view === "assistant" && (act.live || act.busy || isHeld(holds, "live") || isHeld(holds, "speech") || ocOpen);
   // Bỏ ghim lúc trợ lý đang nói chuyện: giữ island bung thêm một chút để chờ main quyết định thu về orb (khỏi gỡ cây trợ lý rồi mới thu).
@@ -585,10 +600,13 @@ export function App() {
             shown={orb.view.orbShown} place={orb.view.windowed ? "windowed" : "inline"} inlineTop={0} hitRef={orbHitRef}
             assistant={orbAssistant} level={orbLevel} attention={orbAttention} reducedMotion={reduce}
             onExpand={expandFromOrb} onAnchor={orb.setAnchor} onContextMenu={() => void window.island.invoke("menu:context")}
-            chat={oc.open} side={orb.side} hint={oc.tip}
+            chat={oc.on} side={orb.side} hint={oc.tip}
           />
         )}
-        {oc.open && orb.view.windowed && orb.view.orbMounted && <OrbBubble oc={oc} side={orb.side} />}
+        {oc.on && orb.view.windowed && orb.view.orbMounted && (
+          <OrbBubble oc={oc} side={orb.side} perms={snap?.permissions ?? []} hitRef={bubbleHitRef} onOpen={expandFromOrb}
+            onDecide={(id, decision) => void window.island.invoke("perm:decide", id, decision)} />
+        )}
         <KeyHints visible={focus.active} />
       </div>
      </MotionConfig>

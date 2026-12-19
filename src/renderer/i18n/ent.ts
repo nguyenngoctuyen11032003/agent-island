@@ -59,8 +59,6 @@ export default defineNs({
     deviceBt: "Bluetooth",
     deviceUse: "Đặt làm mặc định",
     deviceUseAria: "Đặt {name} làm thiết bị phát mặc định",
-    deviceUnofficial: "Đổi thiết bị mặc định dùng API không chính thức của Windows nên có thể ngừng hoạt động sau một bản cập nhật Windows. Bạn tắt được trong Cài đặt › Giải trí.",
-    deviceOffHint: "Muốn đổi thiết bị mặc định ngay tại đây, hãy bật trong Cài đặt › Giải trí (dùng API không chính thức của Windows).",
     deviceFail: "Không đổi được thiết bị",
     // ---- game: HUD, nhắc nghỉ, tóm tắt ----
     hudTitle: "Hiệu năng",
@@ -296,8 +294,6 @@ export default defineNs({
     deviceBt: "Bluetooth",
     deviceUse: "Make default",
     deviceUseAria: "Make {name} the default output device",
-    deviceUnofficial: "Switching the default device uses an unofficial Windows API and may stop working after a Windows update. You can turn it off in Settings › Entertainment.",
-    deviceOffHint: "To switch the default device from here, turn it on in Settings › Entertainment (uses an unofficial Windows API).",
     deviceFail: "Could not switch the device",
     hudTitle: "Performance",
     hud_cpu: "CPU",

@@ -152,7 +152,6 @@ export function AudioMixerView(p: AudioMixerViewProps) {
           <div className="ent-src-h">{t("devicesTitle")}</div>
           <ul className="ent-dev-list">{state.devices.map((d) => <DeviceItem key={d.id} d={d} canSwitch={state.canSwitchDevice && !rec} onPick={(id) => void actions.setDevice(id)} />)}</ul>
           {p.deviceError && <div className="ent-err-line" role="alert">{p.deviceError}</div>}
-          <p className={`ent-note${state.canSwitchDevice ? " warn" : ""}`}>{t(state.canSwitchDevice ? "deviceUnofficial" : "deviceOffHint")}</p>
         </div>
       )}
     </section>
