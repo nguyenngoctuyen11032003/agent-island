@@ -124,11 +124,13 @@ async function readMasterVolume(): Promise<number | null> {
 function MediaCtrls({ playing, onToggle, onNext }: { playing: boolean; onToggle(): void; onNext(): void }) {
   const t = useT();
   const act = (fn: () => void) => (e: React.SyntheticEvent) => { e.stopPropagation(); e.preventDefault(); fn(); };
+  // Nhấn xuống không được lọt tới viên thuốc / cử chỉ của island (nếu không, cú nhấn bị nuốt và nút không nhận).
+  const stop = (e: React.SyntheticEvent) => { e.stopPropagation(); };
   const key = (fn: () => void) => (e: React.KeyboardEvent) => { if (isRealKey(e) || e.key === " ") act(fn)(e); };
   return (
     <span className="pm-ctrls" onPointerEnter={() => setHold(Infinity)} onPointerLeave={() => releaseHold()}>
-      <span role="button" tabIndex={0} className="pm-btn" aria-label={t("play")} title={t("play")} onClick={act(onToggle)} onKeyDown={key(onToggle)}><Icon name={playing ? "pause" : "play"} size={15} /></span>
-      <span role="button" tabIndex={0} className="pm-btn" aria-label={t("next")} title={t("next")} onClick={act(onNext)} onKeyDown={key(onNext)}><Icon name="next" size={15} /></span>
+      <span role="button" tabIndex={0} className="pm-btn" aria-label={t("play")} title={t("play")} onPointerDown={stop} onClick={act(onToggle)} onKeyDown={key(onToggle)}><Icon name={playing ? "pause" : "play"} size={15} /></span>
+      <span role="button" tabIndex={0} className="pm-btn" aria-label={t("next")} title={t("next")} onPointerDown={stop} onClick={act(onNext)} onKeyDown={key(onNext)}><Icon name="next" size={15} /></span>
     </span>
   );
 }
@@ -141,7 +143,7 @@ export function Pill({ arb, sessions, dnd, now, onOpen, media, saving = false, r
   const [hovered, setHovered] = useState(false);
   // Hoạt ảnh lặp chỉ chạy từng đợt: khi trạng thái đổi, khi rê chuột, và nhịp ngắn mỗi 30 s (xem live-motion.ts).
   const sig = [arb.primary?.moduleId, arb.primary?.key, arb.secondary?.moduleId, arb.secondary?.key, c.map(([st, n]) => `${st}${n}`).join(), roster ? `${roster.totals.running}.${roster.totals.needsYou}.${roster.totals.done}` : ""].join("|");
-  const playing = useLiveMotion(sig, hovered, saving);
+  const burst = useLiveMotion(sig, hovered, saving);
 
   // Nhạc: rê chuột thì hiện ⏯ ⏭; vừa tạm dừng bằng nút vẫn giữ nút tới khi rời chuột (hoạt động nhạc biến mất khi dừng phát).
   const mediaActive = arb.primary?.moduleId === "media" || arb.secondary?.moduleId === "media";
@@ -155,6 +157,8 @@ export function Pill({ arb, sessions, dnd, now, onOpen, media, saving = false, r
   compactMedia = mediaCompact && !hovered;
   const [optPlaying, setOptPlaying] = useState<{ v: boolean; at: number } | null>(null);
   const mediaPlaying = optPlaying && Date.now() - optPlaying.at < 2500 ? optPlaying.v : media?.status === "Playing";
+  // Nhạc đang phát: sóng chuyển động liên tục (không chỉ theo đợt như các hoạt động khác), trừ khi giảm chuyển động / tiết kiệm pin.
+  const playing = burst || (mediaActive && !!mediaPlaying && !saving);
   useEffect(() => { setMediaPill(hasMedia); }, [hasMedia]);
   useEffect(() => () => { setMediaPill(false); releaseHold(); }, []);
 

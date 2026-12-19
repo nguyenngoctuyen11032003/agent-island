@@ -19,7 +19,9 @@ export interface NoteApi {
   remove(id: string, opt?: { confirmed?: boolean }): Promise<NoteResult<{ trashed: boolean }>>;
   exportNote(id: string, opt?: { tags?: boolean }): Promise<NoteResult<{ file: string; path: string }>>;
   quick(): Promise<NoteResult<{ opened: boolean }>>;
-  voiceStart(): Promise<NoteResult<{ id: string; startedAt: number; maxMs: number; already?: boolean }>>;
+  /** meeting: ghi cuộc họp liên tục (tạo ghi chú ngay, mỗi đoạn nói được nối vào khi nhận dạng xong). */
+  voiceStart(arg?: { meeting?: boolean }): Promise<NoteResult<{ id: string; startedAt: number; maxMs: number; already?: boolean; meeting?: boolean }>>;
+  voiceChunk(arg: { id: string; wav: ArrayBuffer }): Promise<NoteResult<{ appended: boolean }>>;
   voiceStop(arg?: { id?: string; wav?: ArrayBuffer }): Promise<VoiceStopReply>;
   open(arg: { id?: string; reveal?: boolean; dir?: boolean }): Promise<NoteResult>;
   checkHotkey(accelerator: string): Promise<{ ok: boolean; reason: HotkeyReason; message: string; accelerator: string } | NoteFail>;
@@ -47,7 +49,8 @@ export function createNoteApi(bridge?: Bridge): NoteApi {
     remove: (id, o) => call(b(), "remove", id, o ?? {}),
     exportNote: (id, o) => call(b(), "export", id, o ?? {}),
     quick: () => call(b(), "quick"),
-    voiceStart: () => call(b(), "voiceStart"),
+    voiceStart: (a) => call(b(), "voiceStart", a ?? {}),
+    voiceChunk: (a) => call(b(), "voiceChunk", a),
     voiceStop: (a) => call(b(), "voiceStop", a ?? {}),
     open: (a) => call(b(), "open", a),
     checkHotkey: (acc) => call(b(), "checkHotkey", acc),

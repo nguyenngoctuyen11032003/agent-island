@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { DEFAULT_NOTES_SETTINGS, type NotesSettings } from "../../src/core/m8-types";
 import { parseNote } from "../../src/core/note-format";
-import { createNoteService, FOREGROUND_WAIT_MS, QUICK_APP_TTL_MS, VOICE_GRACE_MS, VOICE_MAX_MS, VOICE_WAV_MAX_BYTES, type NoteServiceDeps } from "../../src/main/notes/service";
+import { createNoteService, FOREGROUND_WAIT_MS, MEETING_MAX_MS, QUICK_APP_TTL_MS, VOICE_GRACE_MS, VOICE_MAX_MS, VOICE_WAV_MAX_BYTES, type NoteServiceDeps } from "../../src/main/notes/service";
 import { createNoteStore } from "../../src/main/notes/store";
 
 /** Đồng hồ giả: timer chạy khi `advance`. `pending()` = số timer còn sống (để kiểm "không timer khi rảnh"). */
@@ -404,5 +404,32 @@ describe("list statusOnly", () => {
     const r = (await h.list(E, { statusOnly: true })) as { ok: boolean; notes: unknown[]; recording: { on: boolean } };
     expect(r).toMatchObject({ ok: true, notes: [], recording: { on: false } });
     expect(existsSync(notes)).toBe(false);
+  });
+});
+
+describe("ghi cuộc họp liên tục", () => {
+  it("bắt đầu tạo ghi chú cuộc họp; mỗi đoạn nhận dạng được nối vào; dừng trả ghi chú đã có chữ", async () => {
+    let n = 0;
+    const lines = ["chào cả nhà", "", "chốt deadline thứ sáu"];
+    const { h, svc, rec } = setup({ transcribe: async () => ({ text: lines[n++ % lines.length]! }) });
+    const st = (await h.voiceStart(E, { meeting: true })) as { ok: true; id: string; maxMs: number; meeting: boolean };
+    expect(st).toMatchObject({ ok: true, meeting: true, maxMs: MEETING_MAX_MS });
+    expect(rec()).toEqual([true]);
+    expect(await h.voiceChunk(E, { id: st.id, wav: wav(2000) })).toEqual({ ok: true, appended: true });
+    expect(await h.voiceChunk(E, { id: st.id, wav: wav(2000) })).toEqual({ ok: true, appended: false });
+    expect(await h.voiceChunk(E, { id: st.id, wav: wav(2000) })).toEqual({ ok: true, appended: true });
+    const r = (await h.voiceStop(E, { id: st.id })) as { ok: true; saved: boolean; note: { file: string } };
+    expect(r).toMatchObject({ ok: true, saved: true });
+    const body = readFileSync(join(notes, r.note.file), "utf8");
+    expect(body).toContain("chào cả nhà");
+    expect(body).toContain("chốt deadline thứ sáu");
+    expect(svc.recording().on).toBe(false);
+    expect(rec()).toEqual([true, false]);
+  });
+  it("đoạn gửi sau khi đã dừng hoặc sai phiên bị bỏ qua", async () => {
+    const { h } = setup({ transcribe: async () => ({ text: "x" }) });
+    const st = (await h.voiceStart(E, { meeting: true })) as { id: string };
+    await h.voiceStop(E, { id: st.id });
+    expect(await h.voiceChunk(E, { id: st.id, wav: wav() })).toEqual({ ok: true, appended: false });
   });
 });

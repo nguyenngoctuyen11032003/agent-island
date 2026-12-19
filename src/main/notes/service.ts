@@ -13,6 +13,8 @@ import { NoteError, type NoteStore } from "./store";
 export const VOICE_MAX_MS = 60_000;
 /** Sau khi hết giờ, main vẫn nhận bản thu muộn của chính phiên đó trong ngần này (renderer cần chút thời gian để dừng và gửi). */
 export const VOICE_GRACE_MS = 8_000;
+/** Ghi cuộc họp liên tục: tối đa ngần này (ms) rồi tự dừng; mỗi đoạn nói được nhận dạng và nối vào ghi chú ngay. */
+export const MEETING_MAX_MS = 2 * 3_600_000;
 /** Dữ liệu âm thanh tối đa nhận từ renderer (WAV 16 kHz mono 16 bit ≈ 32 KB/giây → 60 giây ≈ 2 MB). */
 export const VOICE_WAV_MAX_BYTES = 8 * 1024 * 1024;
 /** Tên ứng dụng lấy lúc bấm ghi nhanh chỉ có hiệu lực ngần này. */
@@ -78,10 +80,10 @@ function readTags(v: unknown): string[] | null | undefined {
   return out;
 }
 
-interface VoiceSession { id: string; startedAt: number; finished: boolean; timer?: unknown; grace?: unknown }
+interface VoiceSession { id: string; startedAt: number; finished: boolean; timer?: unknown; grace?: unknown; /** Ghi cuộc họp: ghi chú đích (đoạn nhận dạng được nối vào). */ meetingId?: string }
 
 export interface NoteService {
-  handlers: Record<"list" | "get" | "save" | "remove" | "export" | "quick" | "voiceStart" | "voiceStop" | "open" | "checkHotkey", (e: unknown, ...args: unknown[]) => Promise<unknown> | unknown>;
+  handlers: Record<"list" | "get" | "save" | "remove" | "export" | "quick" | "voiceStart" | "voiceChunk" | "voiceStop" | "open" | "checkHotkey", (e: unknown, ...args: unknown[]) => Promise<unknown> | unknown>;
   /** Lưu ghi nhanh từ nơi khác (vd. Launcher tiền tố "n "): không cần tên, gắn thẻ ứng dụng đã lấy lúc bấm phím tắt (nếu bật). */
   saveQuick(text: string): Promise<NoteReply<{ note: NoteMeta }>>;
   /** Tìm ghi chú cho Launcher (nội bộ main, không qua IPC). Rỗng nếu ghi chú tắt hoặc lỗi. */
@@ -158,13 +160,15 @@ export function createNoteService(d: NoteServiceDeps): NoteService {
     if (s.grace !== undefined) { d.clearTimer(s.grace); s.grace = undefined; }
   }
 
-  function voiceStart(e: unknown): NoteReply<{ id: string; startedAt: number; maxMs: number; already?: boolean }> {
+  async function voiceStart(e: unknown, arg?: unknown): Promise<NoteReply<{ id: string; startedAt: number; maxMs: number; already?: boolean; meeting?: boolean }>> {
     const g = gate(e); if (g) return g;
     if (!enabled()) return fail("disabled", "Ghi chú đã tắt.");
     if (!d.settings().voice) return fail("voice-off", "Ghi âm giọng nói đang tắt trong Cài đặt.");
     if (!d.transcribe) return fail("unavailable", "Chưa có nhận dạng giọng nói.");
     if (disposed) return fail("disposed", "Ứng dụng đang đóng.");
-    if (session && !session.finished && session.timer !== undefined) return { ok: true, id: session.id, startedAt: session.startedAt, maxMs: VOICE_MAX_MS, already: true };
+    const meeting = asRec(arg).meeting === true;
+    const maxMs = meeting ? MEETING_MAX_MS : VOICE_MAX_MS;
+    if (session && !session.finished && session.timer !== undefined) return { ok: true, id: session.id, startedAt: session.startedAt, maxMs, already: true, meeting: !!session.meetingId };
     // Phiên cũ còn chờ bản thu muộn: bỏ.
     if (session) endSession(session);
     const s: VoiceSession = { id: `v${d.now().toString(36)}-${++seq}`, startedAt: d.now(), finished: false };
@@ -174,10 +178,33 @@ export function createNoteService(d: NoteServiceDeps): NoteService {
       d.log("[note] ghi âm hết giờ tối đa");
       emitRecording();
       s.grace = d.setTimer(() => { s.grace = undefined; endSession(s); }, VOICE_GRACE_MS);
-    }, VOICE_MAX_MS);
+    }, maxMs);
     session = s;
+    if (meeting) {
+      // Cuộc họp: tạo ghi chú ngay (có tiêu đề thời gian) để các đoạn nhận dạng được nối vào khi nói.
+      const stamp = new Date(d.now()).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" });
+      try { s.meetingId = (await d.store.save({ text: `Cuộc họp ${stamp}`, voice: true })).id; changed(); }
+      catch (err) { endSession(s); emitRecording(); return toFail(err); }
+    }
     emitRecording();
-    return { ok: true, id: s.id, startedAt: s.startedAt, maxMs: VOICE_MAX_MS };
+    return { ok: true, id: s.id, startedAt: s.startedAt, maxMs, meeting };
+  }
+
+  /** Một đoạn cuộc họp đã thu xong ở renderer: nhận dạng và nối vào ghi chú cuộc họp (đoạn trống thì bỏ qua). */
+  async function voiceChunk(e: unknown, arg: unknown): Promise<NoteReply<{ appended: boolean }>> {
+    const g = gate(e); if (g) return g;
+    const s = session;
+    const a = asRec(arg);
+    if (!s || s.finished || !s.meetingId) return { ok: true, appended: false };
+    if (typeof a.id === "string" && a.id !== s.id) return { ok: true, appended: false };
+    const wav = readWav(a.wav);
+    if (!wav) return { ok: true, appended: false };
+    if (!d.transcribe) return fail("unavailable", "Chưa có nhận dạng giọng nói.");
+    let text = "";
+    try { text = (await d.transcribe(wav)).text.trim(); } catch { return { ok: true, appended: false }; }
+    if (!text) return { ok: true, appended: false };
+    const at = new Date(d.now()).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
+    try { await d.store.append(s.meetingId, `[${at}] ${text}`); changed(); return { ok: true, appended: true }; } catch (err) { return toFail(err); }
   }
 
   function readWav(v: unknown): Buffer | null {
@@ -196,6 +223,8 @@ export function createNoteService(d: NoteServiceDeps): NoteService {
     const wasOn = s.timer !== undefined;
     endSession(s); // đồng bộ, TRƯỚC mọi await: lệnh dừng thứ hai đến sau chỉ thấy "idle"
     if (wasOn) emitRecording();
+    // Cuộc họp: các đoạn đã nối từng lượt; dừng chỉ kết thúc ghi chú (đoạn cuối đã gửi qua voiceChunk trước lệnh này).
+    if (s.meetingId) { changed(); try { return { ok: true, saved: true, note: (await d.store.get(s.meetingId)).meta }; } catch (err) { return toFail(err); } }
     if (a.wav === undefined || a.wav === null) return { ok: true, saved: false, cancelled: true };
     const wav = readWav(a.wav);
     if (!wav) return fail("bad-audio", "Dữ liệu âm thanh không hợp lệ hoặc quá lớn.");
@@ -281,7 +310,8 @@ export function createNoteService(d: NoteServiceDeps): NoteService {
       try { const r = await d.store.exportNote(id, { tags: o.tags === false ? false : true }); return { ok: true, ...r }; } catch (err) { return toFail(err); }
     },
     async quick(e) { const g = gate(e); if (g) return g; return quick(); },
-    voiceStart: (e) => voiceStart(e),
+    voiceStart: (e, arg) => voiceStart(e, arg),
+    voiceChunk: (e, arg) => voiceChunk(e, arg),
     voiceStop: (e, arg) => voiceStop(e, arg),
     async open(e, arg) {
       const g = gate(e); if (g) return g;

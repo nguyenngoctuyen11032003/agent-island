@@ -162,8 +162,11 @@ export function NotesPanel({ api: apiProp, vi, searchDelayMs = 200 }: NotesPanel
           <Button type="submit" variant="primary" disabled={!text.trim() || saving} loading={saving}>{t(saving ? "saving" : "save")}</Button>
           {rec
             ? <Button variant="danger" icon="stop" onClick={voice.stop}>{t("voiceStop")}</Button>
-            : <Button icon="mic" disabled={working || saving} loading={working} onClick={() => void voice.start()}>{t(voice.phase === "work" ? "transcribing" : "voiceStart")}</Button>}
-          {rec && <Button size="sm" variant="ghost" onClick={voice.cancel}>{t("voiceCancel")}</Button>}
+            : <>
+                <Button icon="mic" disabled={working || saving} loading={working && !voice.meeting} onClick={() => void voice.start()}>{t(voice.phase === "work" ? "transcribing" : "voiceStart")}</Button>
+                <Button icon="mic" variant="ghost" disabled={working || saving} onClick={() => void voice.startMeeting()}>{t("meetingStart")}</Button>
+              </>}
+          {rec && !voice.meeting && <Button size="sm" variant="ghost" onClick={voice.cancel}>{t("voiceCancel")}</Button>}
         </div>
         {rec && (
           <div className="nte-recbar" role="status">
