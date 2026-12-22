@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileS
 import { request as httpsRequest, type Agent } from "node:https";
 import { join } from "node:path";
 import {
-  applyPrivacy, maskUrl, nextBackoffMs, nextWakeAt, normalizeIcalUrl, pruneDismissed, toItems, upcoming,
+  applyPrivacy, dedupeCrossCalendar, maskUrl, nextBackoffMs, nextWakeAt, normalizeIcalUrl, pruneDismissed, toItems, upcoming,
   type AddError, type CalendarState, type CalErrorCode, type CalItem, type CalStatus, type FetchErrorCode, type UpcomingEvent,
 } from "../../core/calendar-model";
 import {
@@ -228,7 +228,7 @@ export function createCalendarService(d: ServiceDeps) {
     const out: CalItem[] = [];
     for (const c of cals) if (c.enabled) for (const it of cache[c.id]?.items ?? []) out.push({ ...it, color: c.color });
     for (const list of acctItems.values()) for (const it of list) out.push(it);
-    return out.sort((a, b) => a.start - b.start || a.end - b.end);
+    return dedupeCrossCalendar(out).sort((a, b) => a.start - b.start || a.end - b.end);
   };
   const lang = () => d.settings().language === "en" ? "en" : "vi";
   const privacyOn = () => { const s = d.settings(); return s.privacy && s.hideTitlesPrivate; };

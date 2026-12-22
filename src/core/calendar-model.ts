@@ -67,7 +67,7 @@ export function toItems(occ: readonly Occurrence[], calId: string, color: string
     const it: CalItem = {
       key: `${calId}|${o.uid}|${o.start}`, calId, uid: o.uid, start: o.start, end: o.end, allDay: o.allDay,
       title: o.title.slice(0, 200), location: (o.location.split("\n")[0] ?? "").slice(0, 200), color, busy: o.busy,
-      provider: "ical", response: "none",
+      provider: "ical", response: o.response ?? "none",
     };
     if (o.alarms?.length) it.alarms = o.alarms.slice(0, 10);
     if (o.attendees > 0) it.attendees = o.attendees;
@@ -77,6 +77,27 @@ export function toItems(occ: readonly Occurrence[], calId: string, color: string
     if (join) it.join = join;
     return it;
   });
+}
+
+/**
+ * Cùng một cuộc họp có thể có mặt trong nhiều lịch (iCal bí mật + tài khoản Google, hoặc hai lịch cùng được mời).
+ * Gộp theo (uid, start) CHÉO lịch; giữ bản nhiều thông tin hơn (đã biết trả lời, có link họp/người dự/địa điểm, từ tài khoản).
+ * uid rỗng không gộp. Giữ thứ tự bản được giữ đầu tiên. Thuần.
+ */
+export function dedupeCrossCalendar(items: readonly CalItem[]): CalItem[] {
+  const info = (x: CalItem): number =>
+    (x.response && x.response !== "none" ? 4 : 0) + (x.join ? 3 : 0) + (x.attendees ? 2 : 0) + (x.alarms?.length ? 1 : 0)
+    + (x.location ? 1 : 0) + (x.provider && x.provider !== "ical" ? 2 : 0) + (x.links?.length ? 1 : 0);
+  const best = new Map<string, CalItem>();
+  const order: Array<string | CalItem> = [];
+  for (const it of items) {
+    if (!it.uid) { order.push(it); continue; }
+    const k = `${it.uid}\u0000${it.start}`;
+    const cur = best.get(k);
+    if (!cur) { best.set(k, it); order.push(k); }
+    else if (info(it) > info(cur)) best.set(k, it);
+  }
+  return order.map((o) => (typeof o === "string" ? best.get(o)! : o));
 }
 
 const timed = (x: CalItem) => !x.allDay;
