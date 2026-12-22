@@ -94,11 +94,20 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
   const wk = useWork();
   const { t: tw } = useWt();
   const workOn = !!wk.status?.settings.enabled && !!wk.status.availability.available;
-  // Việc thao tác máy gọi từ chat: vẫn phải thấy tiến độ + nút Dừng dù Chế độ làm việc đang tắt.
-  const computerRun = wk.run?.computer ? wk.run : null;
-  const workOk = workOn || !!computerRun;
-  const computerRunId = computerRun?.id;
+  // Việc giao từ chat (thao tác máy / làm việc thật): vẫn phải thấy tiến độ + nút Dừng dù Chế độ làm việc đang tắt.
+  const chatRun = wk.run && (wk.run.computer || wk.run.chat) ? wk.run : null;
+  const workOk = workOn || !!chatRun;
+  const computerRunId = chatRun?.computer ? chatRun.id : undefined;
   useEffect(() => { if (computerRunId) setWork(true); }, [computerRunId]);
+  // Làm việc thật: mở khung tiến độ khi agent đang làm (trừ lúc nói chuyện trực tiếp: Live giữ nguyên, thẻ duyệt hiện trên Live);
+  // xong lượt thì về lại chat, nơi báo cáo vừa được thêm thành tin trả lời.
+  const chatWorkBusy = !!chatRun?.chat && (chatRun.state === "starting" || chatRun.state === "running" || chatRun.state === "waiting");
+  const chatWorkId = chatRun?.chat ? chatRun.id : undefined;
+  const wasChatWork = useRef(false);
+  useEffect(() => {
+    if (chatWorkBusy && !live) { wasChatWork.current = true; setWork(true); }
+    else if (!chatWorkBusy && wasChatWork.current) { wasChatWork.current = false; setWork(false); }
+  }, [chatWorkBusy, chatWorkId]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { void wk.refresh(); }, [focusSignal]); // eslint-disable-line react-hooks/exhaustive-deps
   const [speaking, setSpeaking] = useState(false);
   const [caption, setCaption] = useState({ you: "", ai: "" });

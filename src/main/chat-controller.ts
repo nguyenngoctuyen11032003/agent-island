@@ -1,4 +1,4 @@
-import { validateAction, visibleText, type IslandAction } from "../core/actions";
+import { autoRunnable, validateAction, visibleText, type IslandAction } from "../core/actions";
 import { EFFORTS, type ChatSendOptions, type ChatStreamPayload, type MessageUsage, type ProviderId, type ProviderSuggestion, type StreamErrorCode, type StreamEvent } from "../core/provider-types";
 import { isModelId } from "./providers/models";
 import { isProviderId } from "./providers/registry";
@@ -38,8 +38,10 @@ export interface ChatDeps {
   store: ChatStore;
   converse(o: ConverseIn): Promise<ConverseOut>;
   projects(): string[];
-  /** `from`: nhà cung cấp/model đã trả lời tin chứa thẻ (hành động `computer` chạy bằng đúng cái đó). */
-  runAction(a: IslandAction, from?: { provider?: ProviderId; model?: string }): Promise<{ ok: boolean; message?: string }>;
+  /** `from`: nhà cung cấp/model đã trả lời tin chứa thẻ + cuộc trò chuyện (hành động `computer`/`work` chạy bằng đúng cái đó, kết quả quay về đó). */
+  runAction(a: IslandAction, from?: { provider?: ProviderId; model?: string; convId?: string }): Promise<{ ok: boolean; message?: string }>;
+  /** "Tự làm khi được giao" (cài đặt trợ lý autoAct): hành động `work`/`computer` chạy ngay, không chờ bấm thẻ. */
+  autoAct?(): boolean;
   /** Mô tả đích thực mà hành động sẽ tác động (ví dụ tên app tìm được), để hiện trên thẻ xác nhận. */
   preview(a: IslandAction): string | undefined;
   /** Đường dẫn đích của hành động `open` lúc tạo thẻ (lưu vào thẻ; xác nhận chỉ mở đúng đường dẫn này). undefined = chưa xem trước được. */
@@ -267,6 +269,8 @@ export class ChatController {
       });
       this.d.emit({ type: "done", convId, msgId, text, actions, tokens: r.tokens, usage: r.usage, ...meta });
       stream.push({ t: "done", text });
+      // Việc người dùng giao bằng lời/tin nhắn (làm việc thật, thao tác máy): làm ngay, như ra lệnh cho Claude Code/Codex.
+      if (this.d.autoAct?.()) actions.forEach((it, i) => { if (autoRunnable(it.action)) void this.decide(convId, msgId, i, "confirm").then((x) => { if (!x.ok) this.postResult({ convId, ok: false, text: x.message ?? "" }); }); });
     } catch (e) {
       if ((e as Error).name === "AbortError") {
         // Dừng giữa chừng: giữ phần đã nhận được.
@@ -302,6 +306,27 @@ export class ChatController {
     });
   }
 
+  /**
+   * Kết quả của việc đã giao từ cuộc trò chuyện (Chế độ làm việc / Điều khiển máy) → thêm thành tin trả lời của trợ lý trong đúng
+   * cuộc trò chuyện đó (được đọc to nếu đang nói chuyện bằng giọng). Đang có lượt trả lời trong cùng cuộc trò chuyện thì chờ lượt đó xong.
+   */
+  postResult(r: { convId: string; ok: boolean; text: string; provider?: ProviderId; model?: string }): void {
+    const go = () => {
+      if (!this.d.store.get(r.convId)) return;
+      const body = r.text.trim();
+      const content = r.ok ? body || "Xong rồi." : `Chưa làm xong: ${body || "gặp lỗi không rõ."}`;
+      const msg = this.d.store.append(r.convId, { role: "assistant", content, ...(r.provider ? { provider: r.provider } : {}), ...(r.model !== undefined ? { model: r.model } : {}) });
+      if (!msg) return;
+      const sink = this.d.emitStream ?? runtimeEmitStream;
+      const meta = { ...(r.provider ? { provider: r.provider } : {}), ...(r.model !== undefined ? { model: r.model } : {}) };
+      sink({ t: "start", convId: r.convId, msgId: msg.id, ...meta } as ChatStreamPayload);
+      sink({ t: "done", text: content, convId: r.convId, msgId: msg.id, ...meta } as ChatStreamPayload);
+      this.d.store.flush();
+    };
+    if (this.current?.convId === r.convId && this.running) void this.running.finally(go);
+    else go();
+  }
+
   /** Người dùng bấm xác nhận/bỏ qua một thẻ. Renderer chỉ gửi vị trí: dữ liệu hành động lấy từ kho (không tin renderer). */
   async decide(convId: string, msgId: string, index: number, decision: "confirm" | "dismiss"): Promise<{ ok: boolean; message?: string }> {
     const msg = this.d.store.get(convId)?.messages.find((m) => m.id === msgId);
@@ -334,8 +359,8 @@ export class ChatController {
     // Đánh dấu trước khi chạy để bấm hai lần không chạy hai lần.
     this.d.store.setActionState(convId, msgId, index, "done");
     let r: { ok: boolean; message?: string };
-    try { const msg = a.type === "computer" ? this.d.store.get(convId)?.messages.find((m) => m.id === msgId) : undefined;
-      r = msg ? await this.d.runAction(toRun, { provider: msg.provider, model: msg.model }) : await this.d.runAction(toRun); } catch (e) { r = { ok: false, message: (e as Error).message }; }
+    try { const msg = a.type === "computer" || a.type === "work" ? this.d.store.get(convId)?.messages.find((m) => m.id === msgId) : undefined;
+      r = msg ? await this.d.runAction(toRun, { provider: msg.provider, model: msg.model, convId }) : await this.d.runAction(toRun); } catch (e) { r = { ok: false, message: (e as Error).message }; }
     const state = r.ok ? "done" : "failed";
     this.d.store.setActionState(convId, msgId, index, state, r.message);
     this.d.emit({ type: "action", convId, msgId, index, state, note: r.message });

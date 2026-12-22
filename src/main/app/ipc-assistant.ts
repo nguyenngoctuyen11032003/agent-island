@@ -19,6 +19,9 @@ import { VOICE_DIR } from "../modules/voice";
 import { safeSend } from "../integrate";
 import { chatStore, ctx, inTempDir, launcherIndex, mods, store } from "./context";
 import { findOnPc, runAction } from "./actions";
+import { onChatTaskResult } from "./computer-task";
+import { fragmentOf } from "../settings-fragments";
+import assistantFragment from "../settings-fragments/assistant";
 import { getInbox } from "../modules/inbox";
 import { setInboxContextSource } from "../chat-context";
 import { pushState } from "./snapshot";
@@ -91,6 +94,7 @@ export function registerAssistantIpc(): { stop: () => Promise<void> } {
   h("assistant:cli-status", () => assistantMod.cliStatus());
   const chat = new ChatController({
     store: chatStore, emit: (ev) => safeSend(ctx.island, "chat:event", ev), runAction,
+    autoAct: () => fragmentOf(ctx.settings, assistantFragment).autoAct,
     converse: (o) => assistantMod.converse(o),
     warmLive: async (o) => { await Promise.all([assistantMod.warmLive(o), ctx.settings.voiceLang === "vi" ? ttsMod.warm() : undefined]); },
     endLive: () => assistantMod.endLive(),
@@ -108,6 +112,8 @@ export function registerAssistantIpc(): { stop: () => Promise<void> } {
     },
   });
   registerChatIpc(chat, chatStore, (u) => void shell.openExternal(u));
+  // Việc giao từ chat (làm việc thật / thao tác máy) xong một lượt → báo cáo thành tin trả lời trong đúng cuộc trò chuyện.
+  onChatTaskResult((r) => chat.postResult(r));
   // M6: "Sẽ gửi: …" (cùng hàm ghép với lượt gửi thật) và quyền hạn thực sự của CLI trợ lý.
   h("chat:preview", (_e, convId: unknown, text: unknown, context: unknown) => chat.preview(typeof convId === "string" ? convId.slice(0, 200) : null, typeof text === "string" ? text.slice(0, 8000) : "", context));
   h("chat:safety", () => assistantMod.safety());

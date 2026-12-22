@@ -29,6 +29,13 @@ export interface AssistantSettings {
   modelOverrides: Partial<Record<ProviderId, ModelSpecSetting[]>>;
   /** M6: cho phép đưa tin hộp thư (từng mục do người dùng chọn, không nhạy cảm) vào ngữ cảnh. Mặc định TẮT. */
   inboxContext: boolean;
+  /**
+   * "Tự làm khi được giao": việc người dùng giao qua tin nhắn/giọng nói (hành động `work`, `computer`) chạy NGAY, không chờ bấm thẻ.
+   * Từng thao tác vẫn qua bộ duyệt (thao tác nguy hiểm luôn hỏi; điều khiển máy cần phiên người dùng đồng ý). Mặc định BẬT.
+   */
+  autoAct: boolean;
+  /** Mức quyền khi trợ lý làm việc thật (hành động `work`): ask | edits | full. Mặc định full = an toàn chạy thẳng, nguy hiểm vẫn hỏi. */
+  workLevel: "ask" | "edits" | "full";
 }
 
 const PROVIDERS = ["claude", "codex"] as const;
@@ -69,6 +76,8 @@ export const ASSISTANT_DEFAULTS: AssistantSettings = {
   customModels: [],
   modelOverrides: {},
   inboxContext: false,
+  autoAct: true,
+  workLevel: "full",
 };
 
 const assistant = defineFragment<AssistantSettings>({
@@ -97,6 +106,8 @@ const assistant = defineFragment<AssistantSettings>({
       customModels: custom,
       modelOverrides: overrides,
       inboxContext: r.inboxContext === true ? true : "inboxContext" in r ? false : fb.inboxContext,
+      autoAct: typeof r.autoAct === "boolean" ? r.autoAct : fb.autoAct,
+      workLevel: oneOf(r.workLevel, ["ask", "edits", "full"] as const, fb.workLevel),
     };
   },
   dataNotice: {

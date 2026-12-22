@@ -13,11 +13,16 @@ export type IslandAction =
   | { type: "open"; query: string; /** Chỉ do main điền khi tạo thẻ (đường dẫn đã xem trước); validateAction không bao giờ nhận trường này. */ path?: string }
   | { type: "search"; query: string }
   /** Thao tác ngay trên máy (chuột/bàn phím/màn hình) bằng Điều khiển máy; chỉ chạy sau thẻ xác nhận + phiên điều khiển do người dùng đồng ý. */
-  | { type: "computer"; task: string };
+  | { type: "computer"; task: string }
+  /**
+   * Làm việc THẬT như Claude Code/Codex (đọc/sửa tệp, chạy lệnh, tra web, nghiên cứu, lập trình…) trong một phiên của Chế độ làm việc,
+   * kết quả quay về chính cuộc trò chuyện. `project` là TÊN một dự án đã biết (không bao giờ là đường dẫn).
+   */
+  | { type: "work"; task: string; project?: string };
 
 /**
  * Chính sách từng loại hành động. `Record` đầy đủ + `confirm: true` (kiểu literal) nên thêm một loại hành động mới mà QUÊN
- * khai báo ở đây là lỗi biên dịch, và không thể đặt "tự chạy". Mọi hành động đều phải qua thẻ xác nhận trên island.
+ * khai báo ở đây là lỗi biên dịch. Mọi hành động đều hiện thành thẻ; chỉ các loại trong AUTO_RUN_TYPES được tự chạy (xem dưới).
  * `external`: tác động ra ngoài island (mở app/tệp, mở trình duyệt, khởi chạy agent). Các hành động gửi tin / tạo sự kiện / gửi email
  * (nếu sau này có) phải là loại `external`, chỉ là NHÁP có nút xác nhận, và `describeAction` phải hiện đủ nội dung nháp.
  */
@@ -31,7 +36,15 @@ export const ACTION_POLICY: Record<IslandAction["type"], { effect: ActionEffect;
   open: { effect: "external", confirm: true },
   search: { effect: "external", confirm: true },
   computer: { effect: "external", confirm: true },
+  work: { effect: "external", confirm: true },
 };
+/**
+ * Loại hành động được phép TỰ CHẠY ngay khi người dùng bật "Tự làm khi được giao" (cài đặt trợ lý `autoAct`, mặc định bật):
+ * đó là các việc người dùng ra lệnh bằng lời/tin nhắn, đã có lớp duyệt riêng ở từng thao tác (bộ duyệt công cụ của Chế độ làm việc,
+ * người gác Điều khiển máy với phiên do người dùng đồng ý). Thẻ vẫn hiện (ghi lại việc đã giao) và vẫn đi qua `validateAction`.
+ */
+export const AUTO_RUN_TYPES: ReadonlySet<IslandAction["type"]> = new Set(["work", "computer"]);
+export const autoRunnable = (a: IslandAction): boolean => AUTO_RUN_TYPES.has(a.type);
 /** Luôn true: không có hành động nào được chạy mà thiếu xác nhận của người dùng. */
 export const requiresConfirmation = (a: IslandAction): true => ACTION_POLICY[a.type].confirm;
 export const hasExternalEffect = (a: IslandAction): boolean => ACTION_POLICY[a.type].effect === "external";
@@ -71,6 +84,13 @@ export function validateAction(raw: unknown, now = Date.now()): IslandAction | n
     return { type: "agent", agent: r.agent, task, ...(project ? { project } : {}) };
   }
   if (r.type === "computer") { const task = clean(r.task, 2000); return task && !task.startsWith("-") ? { type: "computer", task } : null; }
+  if (r.type === "work") {
+    const task = clean(r.task, 4000);
+    const project = clean(r.project, 80);
+    if (!task || task.startsWith("-")) return null;
+    if (project && !/^[\p{L}\p{N} ._-]+$/u.test(project)) return null;
+    return { type: "work", task, ...(project ? { project } : {}) };
+  }
   if (r.type === "open") { const query = clean(r.query, 100); return query ? { type: "open", query } : null; }
   if (r.type === "search") { const query = clean(r.query, 200); return query ? { type: "search", query } : null; }
   return null;
@@ -110,6 +130,7 @@ export function describeAction(a: IslandAction, locale: "vi" | "en" = "vi"): str
     case "agent": return vi ? `Giao cho ${a.agent === "claude" ? "Claude Code" : "Codex"}${a.project ? ` (dự án ${a.project})` : ""}: “${a.task}”` : `Hand to ${a.agent === "claude" ? "Claude Code" : "Codex"}${a.project ? ` (project ${a.project})` : ""}: “${a.task}”`;
     case "open": return vi ? `Mở: ${a.query}` : `Open: ${a.query}`;
     case "computer": return vi ? `Điều khiển máy: “${a.task}”` : `Control this computer: “${a.task}”`;
+    case "work": return vi ? `Làm việc${a.project ? ` (dự án ${a.project})` : ""}: “${a.task}”` : `Work${a.project ? ` (project ${a.project})` : ""}: “${a.task}”`;
     case "search": return vi ? `Tìm trên web: “${a.query}”` : `Search the web: “${a.query}”`;
   }
 }

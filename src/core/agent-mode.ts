@@ -232,6 +232,8 @@ export interface AgentRunView {
   cu: boolean;
   /** Việc thao tác máy gọi từ trợ lý chat (không cần bật Chế độ làm việc). */
   computer?: boolean;
+  /** Việc làm thật (hành động `work`) giao từ trợ lý chat: kết quả quay về cuộc trò chuyện. */
+  chat?: boolean;
   /** Ghi chú giới hạn theo nhà cung cấp (mã i18n), ví dụ codex-ask-readonly. */
   notes: string[];
 }
