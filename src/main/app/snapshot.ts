@@ -110,6 +110,9 @@ let lastActivities: { at: number; list: ReturnType<typeof agentActivities> } | u
 
 const takeActivities = () => { const l = lastActivities?.list; lastActivities = undefined; return l; };
 
+/** Báo cho index.ts khi có/hết việc mức 4 mà trọng tài ĐANG cho hiện (đã qua DND/hồ sơ): để "ẩn khi toàn màn hình" không che thẻ xin quyền (B1). */
+export const urgentTap: { set?: (urgent: boolean) => void } = {};
+
 export function snapshot(): Snapshot {
   const { settings, glassPreview } = ctx;
   const { host, assistantMod, ttsMod } = mods;
@@ -124,6 +127,7 @@ export function snapshot(): Snapshot {
   // M4: hồ sơ ngữ cảnh. Không có hồ sơ (module tắt hoặc người dùng tắt) → trọng tài chạy đúng như trước.
   const pv = modOn("profile") ? profileView() : undefined;
   const arb = arbitrate({ activities, now, dnd: dnd(), manual: ctx.manualOpen, noticeMs: settings.collapseSec * 1000, dndOwners: host.dndOwners(), ...(pv ? { profile: pv, overrides: arbOverrides() } : {}) });
+  urgentTap.set?.(arb.primary !== undefined && arb.primary.priority >= 4);
   if (pv) noteHidden("hidden" in arb ? arb.hidden.filter((h) => h.toInbox).length : 0);
   const profile = pv ? profileSnapshot() : undefined;
   return {
