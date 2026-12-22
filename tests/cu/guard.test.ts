@@ -379,3 +379,15 @@ describe("guard: D-G hủy theo tín hiệu (CLI/MCP chết hoặc hủy) — kh
     expect((await first).ok).toBe(true); expect(await second).toMatchObject({ ok: false, code: "cancelled" }); expect(r.executed).toEqual(["click"]);
   });
 });
+
+describe("guard: hành động bị từ chối vì kẹt không tốn suất/bước (D-F8)", () => {
+  it("ExecError stuck → trả lại suất tần suất và gọi refund; lỗi khác thì KHÔNG hoàn", async () => {
+    const r = rig("ask-medium", 3); r.deps.accepted = () => { r.sess.noteAction(r.clock.t); }; let refunds = 0; r.deps.refund = () => { refunds++; r.sess.refundAction(); };
+    const g = createGuard(r.deps);
+    r.set.execError = new ExecError("stuck", "same again");
+    for (let i = 0; i < 6; i++) expect(await g.handle(...tr("click", { x: 10, y: 10 }))).toMatchObject({ ok: false, code: "stuck" }); // quá 3/phút nếu tốn suất
+    expect(refunds).toBe(6); expect(r.sess.actionCount).toBe(0);
+    r.set.execError = new ExecError("failed", "x");
+    expect(await g.handle(...tr("click", { x: 10, y: 10 }))).toMatchObject({ ok: false, code: "failed" }); expect(refunds).toBe(6); expect(r.sess.actionCount).toBe(1);
+  });
+});

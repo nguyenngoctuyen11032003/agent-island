@@ -84,6 +84,9 @@ export class CuSession {
     }
   }
 
+  /** Hoàn lại một hành động đã ghi nhận nhưng bị từ chối trước khi chạy gì (vd. chống kẹt): không tốn ngân sách bước. */
+  refundAction(): void { if (this._actions > 0) this._actions--; }
+
   /** Ghi nhận một hành động được nhận (armed → running). */
   noteAction(now: number): boolean {
     this.tick(now);

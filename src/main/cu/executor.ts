@@ -38,15 +38,66 @@ const SETTLE_STEP_MS = 40;
 /** Hành động mà màn hình thường phải đổi: nếu không đổi thì cảnh báo/chống kẹt. */
 const EXPECTS_CHANGE = new Set<string>(["click", "drag", "scroll", "type_text", "key"]);
 
+/** Dấu vân tay hành động chống kẹt: phần không phải toạ độ (`k`) + các điểm (`pts`). Hai hành động "giống nhau" khi `k` bằng nhau và mọi điểm lệch ≤ STUCK_PX (click lệch vài px vẫn là cùng một ý). */
+interface ActSig { k: string; pts: Array<[number, number]> }
+const STUCK_PX = 6;
+const STUCK_WINDOW = 12;
+const POINT_FIELDS: ReadonlyArray<readonly [string, string]> = [["x", "y"], ["fromX", "fromY"], ["toX", "toY"]];
+export function actSig(a: CuAction): ActSig {
+  const o: Record<string, unknown> = { ...(a as unknown as Record<string, unknown>) };
+  const pts: Array<[number, number]> = [];
+  for (const [fx, fy] of POINT_FIELDS) {
+    const x = o[fx], y = o[fy];
+    if (typeof x === "number" && typeof y === "number") { pts.push([x, y]); delete o[fx]; delete o[fy]; }
+  }
+  return { k: JSON.stringify(o), pts };
+}
+export function sameSig(a: ActSig, b: ActSig): boolean {
+  return a.k === b.k && a.pts.length === b.pts.length && a.pts.every((p, i) => Math.abs(p[0] - b.pts[i]![0]) <= STUCK_PX && Math.abs(p[1] - b.pts[i]![1]) <= STUCK_PX);
+}
+interface Tried { sig: ActSig; /** Màn hình KHÔNG đổi sau hành động này. */ unchanged: boolean; /** Băm ảnh ổn định sau hành động. */ hash: number }
+export interface StuckState {
+  /** Số hành động liên tiếp ở cuối KHÔNG làm màn hình đổi, chỉ gồm ≤ 2 kiểu khác nhau (A,A,A… hoặc A,B,A,B…). */
+  run: number;
+  /** Số kiểu khác nhau trong `run` (1 hoặc 2). */
+  kinds: number;
+  /** Chu kỳ A,B,A,B: số hành động cuối lặp lại ĐÚNG (cùng kiểu, cùng ảnh sau) theo chu kỳ 2; 0 nếu không có. */
+  cycle: number;
+  /** Các kiểu hành động trong `run` (để từ chối đúng cái sắp lặp tiếp). */
+  reps: ActSig[];
+  /** Hành động kế tiếp theo chu kỳ (nếu có chu kỳ). */
+  cycleNext: ActSig | null;
+}
+/** Phân tích cửa sổ trượt các hành động gần nhất (chỉ nhóm "đáng lẽ phải đổi màn hình"). Thuần túy, có test riêng. */
+export function analyzeStuck(h: readonly Tried[]): StuckState {
+  const reps: ActSig[] = [];
+  let run = 0;
+  for (let i = h.length - 1; i >= 0 && h[i]!.unchanged; i--) {
+    const sg = h[i]!.sig;
+    if (!reps.some((q) => sameSig(q, sg))) { if (reps.length >= 2) break; reps.push(sg); }
+    run++;
+  }
+  let cycle = 0;
+  const n = h.length;
+  if (n >= 4 && !sameSig(h[n - 1]!.sig, h[n - 2]!.sig)) {
+    cycle = 2;
+    for (let i = n - 3; i >= 0; i--) {
+      if (!(sameSig(h[i]!.sig, h[i + 2]!.sig) && h[i]!.hash === h[i + 2]!.hash)) break;
+      cycle++;
+    }
+    if (cycle < 4) cycle = 0;
+  }
+  return { run, kinds: reps.length, cycle, reps, cycleNext: cycle >= 4 ? h[n - 2]!.sig : null };
+}
+
 export function createExecutor(d: ExecutorDeps): CuExecutor & { frame(): Frame | null } {
   let frame: Frame | null = null;
   /** Băm của khung hình cuối cùng mà trợ lý đã thấy (ảnh sau hành động trước / ảnh chụp): so để biết hành động vừa rồi có làm màn hình đổi không. */
   let lastHash: number | null = null;
   /** Cửa sổ trước nhất ở lần báo gần nhất (phát hiện hộp thoại/cửa sổ lạ bật lên, gõ nhầm cửa sổ). */
   let lastFg = "";
-  /** Dấu vân tay hành động cuối + số lần LIÊN TIẾP nó không làm màn hình đổi (chống kẹt vòng lặp). */
-  let lastSig = "";
-  let noEffect = 0;
+  /** Cửa sổ trượt các hành động gần đây có "đáng lẽ phải đổi màn hình" (chống kẹt vòng lặp, kể cả A,B,A,B; D-F8). */
+  const tried: Tried[] = [];
 
   const need = async (cmd: string, args: ReadonlyArray<string | number>, timeoutMs?: number): Promise<HelperReply> => {
     let r: HelperReply;
@@ -135,20 +186,23 @@ export function createExecutor(d: ExecutorDeps): CuExecutor & { frame(): Frame |
    * Kết thúc một hành động: đợi ổn định, (tuỳ chọn) mã hoá ảnh, báo cửa sổ trước nhất và — nếu hành động đáng lẽ phải làm màn hình đổi mà không đổi — nhắc trợ lý kiểm lại thay vì lặp.
    * `o.image === false` (bước giữa của batch): vẫn đợi ổn định nhưng KHÔNG mã hoá/trả ảnh.
    */
-  const done = async (text: string, maxMs: number = LIMITS.settleMaxMs, o: { expectChange?: boolean; sig?: string; image?: boolean } = {}): Promise<ExecOutcome> => {
+  const done = async (text: string, maxMs: number = LIMITS.settleMaxMs, o: { expectChange?: boolean; sig?: ActSig; image?: boolean } = {}): Promise<ExecOutcome> => {
     const shot = await settleShot(maxMs);
     let note = "";
     if (shot) {
       const unchanged = lastHash !== null && shot.hash === lastHash;
       lastHash = shot.hash;
-      if (o.expectChange) {
-        if (unchanged) {
-          noEffect = o.sig && o.sig === lastSig ? noEffect + 1 : 1;
-          note = noEffect >= LIMITS.stuckWarnAt
-            ? ` STUCK: this same action has had no visible effect ${noEffect} times in a row. Do NOT repeat it. Re-read the screen (zoom / ui_elements), try a different approach (another control, a keyboard shortcut, scrolling, waiting for a load) or ask the user.`
-            : " WARNING: the screen did not change after this action, so it may have had no effect (wrong target, disabled control, focus elsewhere, or still loading). Check the screenshot before going on; do not just repeat it.";
-        } else noEffect = 0;
-        lastSig = o.sig ?? "";
+      if (o.expectChange && o.sig) {
+        tried.push({ sig: o.sig, unchanged, hash: shot.hash });
+        if (tried.length > STUCK_WINDOW) tried.shift();
+        const st = analyzeStuck(tried);
+        const advice = "Do NOT repeat it. Re-read the screen (zoom / ui_elements), try a different approach (another control, a keyboard shortcut, scrolling, waiting for a load) or ask the user.";
+        if (st.cycle >= 4) note = ` STUCK: you are going back and forth between two actions and the screen returns to the same state each time (${st.cycle} steps). ${advice}`;
+        else if (unchanged && st.run >= LIMITS.stuckWarnAt) {
+          note = st.kinds === 1
+            ? ` STUCK: this same action has had no visible effect ${st.run} times in a row. ${advice}`
+            : ` STUCK: you are alternating between two actions and neither has had a visible effect (${st.run} attempts in a row). ${advice}`;
+        } else if (unchanged) note = " WARNING: the screen did not change after this action, so it may have had no effect (wrong target, disabled control, focus elsewhere, or still loading). Check the screenshot before going on; do not just repeat it.";
       }
     }
     const fg = await fgNote();
@@ -199,10 +253,17 @@ export function createExecutor(d: ExecutorDeps): CuExecutor & { frame(): Frame |
     async mark(): Promise<void> { await d.helper.call("mark", [], 3000); },
 
     async execute(a: CuAction, o: ExecOpts = {}): Promise<ExecOutcome> {
-      const sig = JSON.stringify(a);
+      const sig = actSig(a);
       const img = o.image;
-      if (EXPECTS_CHANGE.has(a.type) && sig === lastSig && noEffect >= LIMITS.stuckStopAt) {
-        throw new ExecError("stuck", `Refusing to repeat the same action: it has had no visible effect ${noEffect} times in a row. Take a screenshot, look at the real state of the screen, and try something different (another control, a keyboard shortcut, scrolling, waiting) or ask the user.`);
+      if (EXPECTS_CHANGE.has(a.type)) {
+        const st = analyzeStuck(tried);
+        const byCycle = st.cycle >= LIMITS.stuckStopAt && st.cycleNext !== null && sameSig(st.cycleNext, sig);
+        const byRun = st.run >= LIMITS.stuckStopAt && st.reps.some((q) => sameSig(q, sig));
+        const loop = byCycle ? st.cycle : st.run;
+        // Từ chối CHƯA gửi gì cho helper; người gác hoàn lại suất tần suất + bước (D-F8).
+        if (byCycle || byRun) {
+          throw new ExecError("stuck", `Refusing to repeat this action: ${byCycle ? `you have been going back and forth between two actions with the screen returning to the same state (${loop} steps)` : `the last ${loop} attempts${st.kinds === 2 ? " (alternating between two actions)" : ""} had no visible effect`}. Take a screenshot, look at the real state of the screen, and try something different (another control, a keyboard shortcut, scrolling, waiting) or ask the user. This refusal did not use up any of your step budget.`);
+        }
       }
       switch (a.type) {
         case "screenshot": {

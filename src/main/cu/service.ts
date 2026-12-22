@@ -299,6 +299,7 @@ export function createCuService(d: ServiceDeps): CuService {
         userInput: () => userInput(),
         stop: (r) => { stop(r); },
         accepted: () => { session?.noteAction(d.now()); },
+        refund: () => { session?.refundAction(); },
       });
       guardBusy = () => guard.busy();
       pollFails = 0;

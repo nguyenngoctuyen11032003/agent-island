@@ -311,3 +311,45 @@ describe("executor (gói I): cửa sổ trước nhất, không-đổi, kẹt l�
     await expect(run(m.ex, ui())).rejects.toMatchObject({ code: "failed", message: expect.stringMatching(/uia-timeout.*screenshot/s) });
   });
 });
+
+describe("executor: chống kẹt nâng cao (D-F8)", () => {
+  const key = (k: string): CuAction => ({ type: "key", keys: [k], then: [] });
+  it("A,B,A,B đều không hiệu lực: cảnh báo STUCK 'luân phiên' từ lần 3, TỪ CHỐI hành động sắp lặp từ lần 7", async () => {
+    const m = mk(); await shot(m.ex); const A = click(10, 10), B = click(300, 300);
+    await run(m.ex, A); await run(m.ex, B);
+    expect((await run(m.ex, A)).text).toMatch(/STUCK: you are alternating between two actions/);
+    for (const a of [B, A, B]) await run(m.ex, a);
+    await expect(run(m.ex, A)).rejects.toMatchObject({ code: "stuck" });
+    await expect(run(m.ex, B)).rejects.toMatchObject({ code: "stuck" });
+    expect((await run(m.ex, click(600, 600))).text).toMatch(/WARNING/); // kiểu thứ 3 = đã đổi cách thử: không còn bị chặn, chỉ nhắc kiểm lại
+  });
+  it("chữ ký theo vùng: click lệch ≤ 6 px là CÙNG hành động; lệch > 6 px là khác", async () => {
+    const m = mk(); await shot(m.ex);
+    await run(m.ex, click(100, 100)); await run(m.ex, click(104, 97));
+    expect((await run(m.ex, click(102, 103))).text).toMatch(/STUCK: this same action has had no visible effect 3 times/);
+    const m2 = mk(); await shot(m2.ex);
+    await run(m2.ex, click(100, 100)); await run(m2.ex, click(120, 100));
+    expect((await run(m2.ex, click(140, 100))).text).not.toMatch(/same action/); // 3 điểm khác nhau → không phải "cùng một hành động"
+    const m3 = mk(); await shot(m3.ex); for (let i = 0; i < 6; i++) await run(m3.ex, click(50 + (i % 2) * 5, 50));
+    await expect(run(m3.ex, click(52, 53))).rejects.toMatchObject({ code: "stuck" });
+  });
+  it("vòng lặp CÓ đổi màn hình nhưng quay về đúng trạng thái cũ (A,B,A,B): cảnh báo ở bước 4, từ chối ở bước 7", async () => {
+    const m = mk(); await shot(m.ex); const A = key("f1"), B = key("f2");
+    const step = async (a: CuAction, h: number) => { m.hashes.push(h, h); return run(m.ex, a); };
+    await step(A, 1); await step(B, 2); expect((await step(A, 1)).text).not.toMatch(/STUCK/);
+    expect((await step(B, 2)).text).toMatch(/STUCK: you are going back and forth/);
+    await step(A, 1); await step(B, 2);
+    await expect(run(m.ex, A)).rejects.toMatchObject({ code: "stuck" });
+    const r = await step(key("f3"), 3); expect(r.text).not.toMatch(/STUCK/); // hành động khác thì đi tiếp
+  });
+  it("tiến triển thật (màn hình mỗi lần một khác) KHÔNG bị coi là kẹt dù lặp hành động", async () => {
+    const m = mk(); await shot(m.ex); const A = key("down");
+    for (let i = 1; i <= 12; i++) { m.hashes.push(i, i); expect((await run(m.ex, A)).text).not.toMatch(/STUCK|WARNING/); }
+  });
+  it("từ chối do kẹt: không gửi gì cho helper, thông báo nêu rõ không tốn ngân sách", async () => {
+    const m = mk(); await shot(m.ex); const a = click(10, 10);
+    for (let i = 0; i < 6; i++) await run(m.ex, a);
+    const n = m.calls.length; const e = await run(m.ex, a).catch((x: ExecError) => x);
+    expect(e).toMatchObject({ code: "stuck" }); expect((e as Error).message).toMatch(/did not use up any of your step budget/); expect(m.calls.length).toBe(n);
+  });
+});

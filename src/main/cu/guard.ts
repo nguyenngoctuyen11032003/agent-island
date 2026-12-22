@@ -57,6 +57,8 @@ export interface GuardDeps {
   stop(reason: StopReason): void;
   /** Sau mỗi hành động được nhận (đếm, chuyển armed → running, thông báo UI). */
   accepted(): void;
+  /** Hoàn lại bước vừa `accepted()` khi hành động bị từ chối trước khi chạy gì (vd. chống kẹt): không tốn ngân sách. Tuỳ chọn. */
+  refund?(): void;
 }
 
 export interface Guard {
@@ -220,6 +222,8 @@ export function createGuard(d: GuardDeps): Guard {
       const code: CuErrorCode = e instanceof ExecError ? e.code : "failed";
       const msg = e instanceof ExecError ? e.message : `The action failed: ${sanitizeLine((e as Error)?.message ?? String(e), 160)}`;
       audit("error", false, code);
+      // Từ chối vì kẹt vòng lặp: chưa gửi gì cho máy → trả lại suất tần suất và bước (D-F8).
+      if (code === "stuck") { d.limiter.release(slot.at); d.refund?.(); }
       if (code === "secure-desktop") d.stop("secure-desktop");
       return fail(code, msg);
     } finally {
