@@ -64,6 +64,15 @@ export interface EventDraftFields {
   time: string;
   /** Phút; mặc định 30 khi có giờ. */
   durationMin: number;
+  /** Thứ tự đã dùng để đọc ngày dạng a/b: "dm" (ngày/tháng) hay "md" (tháng/ngày). Chỉ có khi câu gõ có ngày dạng a/b. */
+  dateOrder?: "dm" | "md";
+  /** a/b hợp lệ cả hai thứ tự và khác nhau (3/4): giao diện nên nói rõ đã hiểu theo thứ tự nào để người dùng sửa. */
+  dateAmbiguous?: boolean;
+}
+
+export interface EventParseOptions {
+  /** Ngôn ngữ giao diện: "en" đọc a/b là tháng/ngày, "vi" (mặc định) là ngày/tháng. Chỉ một thứ tự hợp lệ thì dùng thứ tự đó. */
+  lang?: "vi" | "en";
 }
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -101,28 +110,63 @@ function to24(h: number, ap: string): number {
   return pm ? h + 12 : h;
 }
 
-function findDate(s: string, now: Date): { date: string; span: [number, number] } | null {
+/** Từ đứng ngay trước "mai" cho thấy đó là TÊN người ("chị mai", "với mai"), không phải "ngày mai". */
+const NAME_BEFORE_MAI = new Set(["chị", "chi", "anh", "em", "cô", "co", "bác", "bac", "bạn", "ban", "ông", "ong", "bà", "ba", "thầy", "thay", "với", "voi", "cho", "của", "cua", "gọi", "goi", "nhắn", "nhan", "tặng", "tang", "hỏi", "hoi", "gặp", "gap", "tên", "ten"]);
+/**
+ * "mai" viết thường = ngày mai, trừ khi đứng sau từ chỉ người ("chị mai", "với mai"). "Mai" viết hoa là TÊN người, trừ khi đứng ĐẦU câu và
+ * sau nó không phải một chữ viết hoa khác (bàn phím tự viết hoa chữ đầu: "Mai họp 9h"; còn "Mai Linh họp" là tên). Khớp với rmd-parse (chỉ "mai" thường, sát giờ/ngày).
+ */
+function findMai(s: string): [number, number] | null {
+  for (const m of s.matchAll(/(?<![\p{L}\p{N}])([Mm]ai)(?![\p{L}\p{N}])/gu)) {
+    const i = m.index, end = i + m[0].length;
+    const before = s.slice(0, i).trimEnd().replace(/\u0001/g, " ").trimEnd();
+    if (m[1] === "mai") {
+      const prev = (/([\p{L}]+)$/u.exec(before)?.[1] ?? "").toLowerCase();
+      if (!NAME_BEFORE_MAI.has(prev)) return [i, end];
+    } else if (before === "" && !/^\s+\p{Lu}/u.test(s.slice(end))) return [i, end];
+  }
+  return null;
+}
+
+function findDate(s: string, now: Date, lang: "vi" | "en" = "vi"): { date: string; span: [number, number]; order?: "dm" | "md"; ambiguous?: boolean } | null {
   const day = (offset: number) => { const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset); return ymd(d); };
-  let m = /\b(?:ngày mai|ngay mai|tomorrow|mai)\b/i.exec(s);
+  let m = /\b(?:ngày mai|ngay mai|tomorrow)\b/i.exec(s);
   if (m) return { date: day(1), span: [m.index, m.index + m[0].length] };
-  m = /\b(?:hôm nay|hom nay|today|tonight|nay)\b/i.exec(s);
+  const mai = findMai(s);
+  if (mai) return { date: day(1), span: mai };
+  // "nay" đứng riêng ("hiện nay", tên "Nay") không phải ngày: chỉ "hôm nay"/"today".
+  m = /\b(?:hôm nay|hom nay|today|tonight)\b/i.exec(s);
   if (m) return { date: day(0), span: [m.index, m.index + m[0].length] };
   m = /\b(?:ngày kia|ngay kia)\b/i.exec(s);
   if (m) return { date: day(2), span: [m.index, m.index + m[0].length] };
   m = /(?<![\d/])(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?(?![\d/])/.exec(s);
   if (m) {
-    const dd = +m[1]!, mm = +m[2]!;
-    if (dd >= 1 && dd <= 31 && mm >= 1 && mm <= 12) {
-      const span: [number, number] = [m.index, m.index + m[0].length];
-      // Ngày phải CÓ THẬT trong lịch ("31/2", "31/4" không tràn sang tháng sau). Không nêu năm: lấy lần xuất hiện kế tiếp (29/2 → năm nhuận gần nhất).
-      const daysIn = (y: number) => new Date(y, mm, 0).getDate();
-      if (m[3]) { if (dd <= daysIn(+m[3])) return { date: `${m[3]}-${pad(mm)}-${pad(dd)}`, span }; }
-      else {
+    const a = +m[1]!, b = +m[2]!;
+    const span: [number, number] = [m.index, m.index + m[0].length];
+    // Ngày phải CÓ THẬT trong lịch ("31/2", "31/4" không tràn sang tháng sau). Không nêu năm: lấy lần xuất hiện kế tiếp (29/2 → năm nhuận gần nhất).
+    const daysIn = (y: number, mm: number) => new Date(y, mm, 0).getDate();
+    const shaped = (dd: number, mm: number) => dd >= 1 && dd <= 31 && mm >= 1 && mm <= 12;
+    // Thứ tự ưa thích theo ngôn ngữ giao diện; nếu chỉ một thứ tự hợp lệ (13/4, 4/13) thì dùng thứ tự đó.
+    const orders: Array<"dm" | "md"> = lang === "en" ? ["md", "dm"] : ["dm", "md"];
+    const resolve = (order: "dm" | "md"): { dd: number; mm: number } | null => {
+      const dd = order === "dm" ? a : b, mm = order === "dm" ? b : a;
+      if (!shaped(dd, mm)) return null;
+      if (m![3]) return dd <= daysIn(+m![3], mm) ? { dd, mm } : null;
+      const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+      for (let y = now.getFullYear(); y <= now.getFullYear() + 8; y++) if (dd <= daysIn(y, mm) && new Date(y, mm - 1, dd).getTime() >= today) return { dd, mm };
+      return null;
+    };
+    const first = resolve(orders[0]), second = resolve(orders[1]);
+    const pick = first ? { r: first, order: orders[0] } : second ? { r: second, order: orders[1] } : null;
+    if (pick) {
+      const { dd, mm } = pick.r;
+      let year = m[3] ? +m[3] : now.getFullYear();
+      if (!m[3]) {
         const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-        for (let y = now.getFullYear(); y <= now.getFullYear() + 8; y++) {
-          if (dd <= daysIn(y) && new Date(y, mm - 1, dd).getTime() >= today) return { date: `${y}-${pad(mm)}-${pad(dd)}`, span };
-        }
+        for (let y = now.getFullYear(); y <= now.getFullYear() + 8; y++) if (dd <= daysIn(y, mm) && new Date(y, mm - 1, dd).getTime() >= today) { year = y; break; }
       }
+      const ambiguous = a !== b && a <= 12 && b <= 12 && !!first && !!second;
+      return { date: `${year}-${pad(mm)}-${pad(dd)}`, span, order: pick.order, ambiguous };
     }
   }
   for (const [re, wd] of WEEKDAYS) {
@@ -150,7 +194,7 @@ function findDuration(s: string): { min: number; span: [number, number] } | null
  * "họp nhóm 3pm ngày mai 45 phút" → { title: "họp nhóm", date, time: "15:00", durationMin: 45 }.
  * Thời lượng chỉ nhận khi có đơn vị rõ và nằm ngoài giờ ("30 phút", "1h", "for 2 hours"). `now` truyền vào (test được).
  */
-export function parseEventDraft(text: string, now: Date): EventDraftFields {
+export function parseEventDraft(text: string, now: Date, opts: EventParseOptions = {}): EventDraftFields {
   let s = ` ${text.trim()} `;
   const cut = (span: [number, number], mark = " ") => { s = s.slice(0, span[0]) + mark + s.slice(span[1]); };
   // Thời lượng trước (để "1h" không bị nhận nhầm là 1 giờ sáng); giờ sau.
@@ -158,10 +202,13 @@ export function parseEventDraft(text: string, now: Date): EventDraftFields {
   if (dur) cut(dur.span);
   const time = findTime(s);
   if (time) cut(time.span, " \u0001 "); // dấu \u0001 giữ lại "ở đây từng có giờ" cho findDate (xem WEEKDAYS)
-  const date = findDate(s, now);
+  const date = findDate(s, now, opts.lang === "en" ? "en" : "vi");
   if (date) cut(date.span);
   const title = s.replace(/\u0001/g, " ").replace(/\b(?:lúc|vào|ngày|at|on|from|từ)\b/gi, " ").replace(/\s+/g, " ").trim();
-  return { title, date: date?.date ?? (time ? ymd(now) : ""), time: time?.time ?? "", durationMin: dur?.min ?? 30 };
+  return {
+    title, date: date?.date ?? (time ? ymd(now) : ""), time: time?.time ?? "", durationMin: dur?.min ?? 30,
+    ...(date?.order ? { dateOrder: date.order, dateAmbiguous: date.ambiguous === true } : {}),
+  };
 }
 
 export const eventFieldsToRecord = (f: EventDraftFields): Record<string, string> => ({ title: f.title, date: f.date, time: f.time, durationMin: String(f.durationMin) });
