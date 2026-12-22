@@ -56,7 +56,7 @@ const WD_EN_RE = "sun(?:day)?|mon(?:day)?|tue(?:s|sday)?|wed(?:nesday)?|thu(?:r|
 
 interface Span { s: number; e: number }
 interface TimeHit extends Span { h: number; m: number; period?: string }
-interface DateHit extends Span { day: number; /** mốc đầy đủ (tương đối giờ/phút) */ abs?: number; period?: string; defaultHour?: number }
+interface DateHit extends Span { day: number; /** thứ trong tuần chưa có cụm "tuần này/sau" đi kèm sát (wd: 0 = chủ nhật). */ wd?: number; /** mốc đầy đủ (tương đối giờ/phút) */ abs?: number; period?: string; defaultHour?: number }
 
 const dayOf = (y: number, mo: number, d: number): number | null => {
   const dt = new Date(y, mo - 1, d);
@@ -146,7 +146,7 @@ function findDate(f: string, now: number): DateHit | null {
     const wd = m[3] ? 0 : m[2] ? WD_VI[m[2]]! : WD_EN[m[4]!.slice(0, 3)]!;
     const wk = m[5] ?? m[1]; // "thứ sáu tuần sau" hoặc "tuần sau thứ sáu"
     const mod = wk ? (/sau|toi|next/.test(wk) ? "next" : "this") : "";
-    return hit(m, weekdayDate(today, wd, mod))!;
+    return hit(m, weekdayDate(today, wd, mod), wk ? {} : { wd })!;
   }
   // tuần sau / next week → thứ hai tuần sau ; cuối tuần → thứ bảy
   m = new RegExp(`${B}(?:tuan\\s+(?:sau|toi)|next\\s+week)${E}`).exec(f);
@@ -193,6 +193,15 @@ export function parseQuickTask(text: string, now: number): QuickTask | null {
   let time = findTime(f);
   const date = findDate(f, now);
   if (date && time && !(time.e <= date.s || time.s >= date.e)) time = null; // chồng lấn: ưu tiên ngày
+  // "thứ ba 9h30 tuần này/tuần sau": cụm tuần đứng sau giờ (không sát thứ) vẫn thuộc về thứ; tính lại ngày và cắt khỏi tiêu đề.
+  let weekSpan: Span | undefined;
+  if (date && date.wd !== undefined && time && time.s >= date.e && /^\s*(?:luc\s+|vao\s+luc\s+|at\s+)?$/.test(f.slice(date.e, time.s))) {
+    const w = /^\s*(tuan\s+(?:sau|toi|nay)|next\s+week|this\s+week)(?![a-z0-9])/.exec(f.slice(time.e));
+    if (w) {
+      date.day = weekdayDate(localDayStart(now), date.wd, /sau|toi|next/.test(w[1]!) ? "next" : "this");
+      weekSpan = { s: time.e + w[0].indexOf(w[1]!), e: time.e + w[0].length };
+    }
+  }
   if (!date && !time) return { title: whole };
 
   // "mai" sát giờ: "17h mai", "mai 17h", "3 giờ chiều mai"
@@ -206,6 +215,7 @@ export function parseQuickTask(text: string, now: number): QuickTask | null {
   }
   if (dateSpan) spans.push(dateSpan);
   if (time) spans.push({ s: time.s, e: time.e });
+  if (weekSpan) spans.push(weekSpan);
 
   let due: number;
   let hasTime = false;

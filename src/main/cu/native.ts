@@ -2,7 +2,7 @@
  * Các bộ nối Electron/Windows cho dịch vụ điều khiển máy: màn hình (đổi DIP → pixel vật lý), chụp bằng desktopCapturer Ở MAIN
  * (renderer KHÔNG được cấp display-capture), phím tắt toàn cục, sự kiện khóa/ngủ, bảo vệ chụp màn hình cho cửa sổ app, mở helper PowerShell.
  */
-import { BrowserWindow, desktopCapturer, globalShortcut, powerMonitor, screen, shell } from "electron";
+import { BrowserWindow, desktopCapturer, powerMonitor, screen, shell } from "electron";
 import { spawn } from "node:child_process";
 import { fitSize, type DisplayGeom, type Frame } from "../../core/cu";
 import { launcherIndex } from "../app/context";
@@ -13,6 +13,7 @@ import { makeFastCapture } from "./fastcap";
 import { CU_HELPER_SCRIPT } from "./helper-script";
 import { openHelper, type Transport } from "./helper";
 import type { CuExecutor } from "./guard";
+import { holdHotkey, releaseHotkey } from "./held-hotkeys";
 import type { ServiceDeps } from "./service";
 
 /** Màn hình theo PIXEL VẬT LÝ trên desktop ảo (cùng hệ toạ độ với helper DPI-aware). */
@@ -125,13 +126,8 @@ export function realMakeExecutor(helper: ExecutorDepsHelper, alive: () => boolea
 }
 
 export const realHotkeys: Pick<ServiceDeps, "registerHotkey" | "unregisterHotkey"> = {
-  registerHotkey(acc, onPress) {
-    try {
-      if (globalShortcut.isRegistered(acc)) return false; // đã có người (app khác trong tiến trình này) giữ: không giành
-      return globalShortcut.register(acc, onPress) && globalShortcut.isRegistered(acc);
-    } catch { return false; }
-  },
-  unregisterHotkey(acc) { try { globalShortcut.unregister(acc); } catch { /* bỏ qua */ } },
+  registerHotkey: holdHotkey,
+  unregisterHotkey: releaseHotkey,
 };
 
 export function realOnPower(cb: (why: "lock" | "suspend" | "shutdown") => void): () => void {

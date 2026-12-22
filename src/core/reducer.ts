@@ -421,6 +421,8 @@ function expireSubagents(s: Session, now: number, pidAlive?: boolean): Session {
     if (!x.endedAt && now - (x.lastEventAt ?? x.startedAt) > limit(x)) {
       x.endedAt = x.lastEventAt ?? x.startedAt; x.endReason = "expired"; x.currentAction = undefined; x.openTools = 0; x.waiting = undefined;
       closeAgentItems(n, x.id, x.endedAt);
+      // Subagent hết hạn chính là bên đang chờ duyệt: bỏ thông tin chờ, không để phiên kẹt "waiting" mà không còn lý do (giống SubagentStop).
+      if (n.waitingAgentId === x.id) { clearWait(n); if (n.state === "waiting") n.state = "running"; }
     }
   }
   trimSubagents(n);

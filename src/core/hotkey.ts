@@ -42,9 +42,16 @@ export function prettyAccelerator(acc: string, isMac = false): string {
   return acc.split("+").map((p) => (p === "CommandOrControl" ? (isMac ? "⌘" : "Ctrl") : p === "Super" ? (isMac ? "⌘" : "Win") : p === "Return" ? "Enter" : p)).join(" + ");
 }
 
-/** So sánh hai phím tắt không phân biệt thứ tự/hoa thường. */
-export function sameAccelerator(a: string, b: string): boolean {
-  const n = (s: string) => s.split("+").map((x) => x.trim().toLowerCase()).filter(Boolean).sort().join("+");
+/**
+ * So sánh hai phím tắt không phân biệt thứ tự/hoa thường và các tên khác nhau của cùng một phím bổ trợ:
+ * trên Windows/Linux CommandOrControl = CmdOrCtrl = Control = Ctrl; Option = Alt; Meta = Super.
+ * Trên macOS CommandOrControl là Cmd (khác Control); Cmd/Command luôn giữ riêng (không phải Ctrl trên Windows).
+ */
+export function sameAccelerator(a: string, b: string, isMac = false): boolean {
+  const ALIAS: Record<string, string> = {
+    commandorcontrol: isMac ? "cmd" : "ctrl", cmdorctrl: isMac ? "cmd" : "ctrl", control: "ctrl", command: "cmd", option: "alt", meta: "super",
+  };
+  const n = (s: string) => s.split("+").map((x) => { const t = x.trim().toLowerCase(); return ALIAS[t] ?? t; }).filter(Boolean).sort().join("+");
   return !!a && !!b && n(a) === n(b);
 }
 

@@ -49,12 +49,16 @@ export type BootDecision =
   | { action: "none"; reason: "no-pending" | "not-applied" | "foreign-version" | "first-boot" | "below-threshold" | "declined" | "rolling-back" }
   | { action: "offer-rollback"; crashes: number; from: string; to: string; prev: InstallerRef | null; source: RollbackSource };
 
+/** Phiên bản dạng so sánh được: bỏ khoảng trắng và tiền tố `v` (manifest nhận "v1.2.3", app.getVersion() trả "1.2.3"). */
+export const normVersion = (v: string): string => v.trim().replace(/^v(?=\d)/i, "");
+const sameVersion = (a: string, b: string): boolean => normVersion(a) === normVersion(b);
+
 const HEX64 = /^[0-9a-f]{64}$/;
 function ref(raw: unknown): InstallerRef | undefined {
   if (!raw || typeof raw !== "object") return undefined;
   const r = raw as Record<string, unknown>;
   if (typeof r.version !== "string" || typeof r.sha256 !== "string" || !HEX64.test(r.sha256) || typeof r.size !== "number" || !Number.isSafeInteger(r.size) || r.size <= 0) return undefined;
-  const o: InstallerRef = { version: r.version.slice(0, 64), sha256: r.sha256, size: r.size };
+  const o: InstallerRef = { version: normVersion(r.version).slice(0, 64), sha256: r.sha256, size: r.size };
   if (typeof r.url === "string" && r.url.length <= 2048) o.url = r.url;
   if (typeof r.file === "string" && r.file.length <= 1024) o.file = r.file;
   return o;
@@ -73,7 +77,7 @@ export function parseRollbackState(raw: unknown): RollbackState {
     const toRef = ref(p.toRef);
     if (typeof p.from === "string" && typeof p.to === "string" && toRef) {
       out.pending = {
-        from: p.from.slice(0, 64), to: p.to.slice(0, 64), prev: ref(p.prev) ?? null, toRef,
+        from: normVersion(p.from).slice(0, 64), to: normVersion(p.to).slice(0, 64), prev: ref(p.prev) ?? null, toRef,
         startedAt: int0(p.startedAt), boots: int0(p.boots), unclean: int0(p.unclean),
         ...(typeof p.openBootAt === "number" && p.openBootAt > 0 ? { openBootAt: p.openBootAt } : {}),
         ...(p.declined === true ? { declined: true } : {}),
@@ -86,18 +90,17 @@ export function parseRollbackState(raw: unknown): RollbackState {
 
 /** Ghi nhận bản đang chạy (đã xác thực qua manifest "cùng phiên bản") làm điểm quay về nếu chưa có. Không ghi đè tệp đã giữ. */
 export function noteCurrent(state: RollbackState, current: InstallerRef): RollbackState {
-  if (state.known?.version === current.version && state.known.sha256 === current.sha256) return state;
-  if (state.known?.version === current.version) return state; // cùng phiên bản khác băm: giữ bản đã biết (đã từng chạy khỏe)
-  return { ...state, known: current };
+  if (state.known && sameVersion(state.known.version, current.version)) return state; // cùng phiên bản (kể cả khác băm): giữ bản đã biết (đã từng chạy khỏe)
+  return { ...state, known: { ...current, version: normVersion(current.version) } };
 }
 
 /** Ngay trước khi chạy trình cài: ghi bản ghi "đang cập nhật". `from` = phiên bản đang chạy. */
 export function prepareInstall(state: RollbackState, o: { from: string; to: InstallerRef; now: number }): RollbackState {
-  const prev = state.known && state.known.version === o.from ? state.known : null;
+  const prev = state.known && sameVersion(state.known.version, o.from) ? state.known : null;
   return {
     v: 1,
     ...(state.known ? { known: state.known } : {}),
-    pending: { from: o.from, to: o.to.version, prev, toRef: o.to, startedAt: o.now, boots: 0, unclean: 0 },
+    pending: { from: normVersion(o.from), to: normVersion(o.to.version), prev, toRef: { ...o.to, version: normVersion(o.to.version) }, startedAt: o.now, boots: 0, unclean: 0 },
   };
 }
 
@@ -109,14 +112,14 @@ function sourceOf(prev: InstallerRef | null): RollbackSource {
 export function onBoot(state: RollbackState, running: string, now: number): { state: RollbackState; decision: BootDecision } {
   const p = state.pending;
   if (!p) return { state, decision: { action: "none", reason: "no-pending" } };
-  if (running === p.from) {
+  if (sameVersion(running, p.from)) {
     // Trình cài không áp dụng (người dùng hủy/lỗi) hoặc vừa quay về thành công: xóa bản ghi; quay về thành công thì bản trước thành `known`.
     const known = p.rollingBack && p.prev ? p.prev : state.known;
     const { pending: _drop, ...rest } = state;
     void _drop;
     return { state: { ...rest, ...(known ? { known } : {}) }, decision: { action: "none", reason: p.rollingBack ? "rolling-back" : "not-applied" } };
   }
-  if (running !== p.to) {
+  if (!sameVersion(running, p.to)) {
     const { pending: _drop, ...rest } = state;
     void _drop;
     return { state: rest, decision: { action: "none", reason: "foreign-version" } };
@@ -143,7 +146,7 @@ export function onCleanExit(state: RollbackState): RollbackState {
 /** Phiên chạy đã sống ≥ UPDATE_HEALTHY_AFTER_MS ở bản mới: xác nhận khỏe, xóa bản ghi, bản mới thành `known`. */
 export function onHealthy(state: RollbackState, running: string): { state: RollbackState; promoted?: InstallerRef } {
   const p = state.pending;
-  if (!p || running !== p.to) return { state };
+  if (!p || !sameVersion(running, p.to)) return { state };
   return { state: { v: 1, known: p.toRef }, promoted: p.toRef };
 }
 

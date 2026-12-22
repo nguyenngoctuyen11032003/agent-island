@@ -71,6 +71,12 @@ const M = REDACT_MASK;
 // Khóa "AKIA… + secret": secret AWS là 40 ký tự base64 không có tiền tố; chỉ che khi nằm gần một access key id (cùng dòng ≤ 120 ký tự).
 const AWS_PAIR = /(\b(?:AKIA|ASIA)[0-9A-Z]{16}\b[^\n]{0,120}?)(?<![A-Za-z0-9/+=])[A-Za-z0-9/+]{40}(?![A-Za-z0-9/+=])/g;
 
+/** Giá trị sau "là/is" trông như bí mật: có chữ số, ký hiệu, hoặc lẫn chữ hoa và chữ thường ("gì", "required" thì không). */
+function looksSecretValue(v: string): boolean {
+  const s = v.replace(/^["']|["']$/g, "").replace(/[?!.,;:)\]]+$/u, "");
+  return /\d/.test(s) || /[^\p{L}\p{N}\s]/u.test(s) || (/\p{Ll}/u.test(s) && /\p{Lu}/u.test(s));
+}
+
 const PATTERNS: Step[] = [
   // Khối khóa riêng PEM/PGP: che cả khối (kể cả khi bị cắt dở, chưa có dòng END).
   [/-----BEGIN [A-Z ]*PRIVATE KEY[A-Z ]*-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY[A-Z ]*-----|$)/g, "-----PRIVATE KEY***-----", "private-key"],
@@ -147,7 +153,12 @@ const PATTERNS: Step[] = [
   [/(\/\/[^/\s:@]*:)[^@\s/]+@/g, "$1***@", "db-url"],
 
   // Tiếng Việt / câu thường: "mật khẩu: xxx", "mật khẩu là xxx", "mật khẩu mới là xxx", "khóa bí mật = xxx".
-  [/(?<![\p{L}\p{N}_])((?:mật khẩu|mat khau|mật mã|khóa bí mật|khoá bí mật|khóa api|mã bí mật|mã thông báo|mã truy cập|mã xác thực|api key|passphrase|password|passwd)(?:\s+(?:mới|moi|cũ|cu|wifi|wi-fi|tạm thời|tam thoi|đăng nhập|dang nhap|hiện tại|của\s+(?:tôi|bạn|mình|em|anh|chị)))?\s*(?:[=:＝：]|là(?![\p{L}])|la(?![\p{L}])|is(?![\p{L}]))\s*)("[^"]*"|'[^']*'|[^\s;,}]+)/giu, "$1***", "password"],
+  // Dạng có dấu "=" / ":" là gán giá trị rõ ràng: luôn che.
+  [/(?<![\p{L}\p{N}_])((?:mật khẩu|mat khau|mật mã|khóa bí mật|khoá bí mật|khóa api|mã bí mật|mã thông báo|mã truy cập|mã xác thực|api key|passphrase|password|passwd)(?:\s+(?:mới|moi|cũ|cu|wifi|wi-fi|tạm thời|tam thoi|đăng nhập|dang nhap|hiện tại|của\s+(?:tôi|bạn|mình|em|anh|chị)))?\s*[=:＝：]\s*)("[^"]*"|'[^']*'|[^\s;,}]+)/giu, "$1***", "password"],
+  // Dạng văn xuôi "… là/is …" cũng dùng trong câu hỏi ("mật khẩu là gì", "The password is required"): chỉ che khi giá trị trông như bí mật
+  // (có chữ số, ký hiệu, hoặc lẫn chữ hoa/thường — cùng tiêu chí looksSecret của prompt-guard.ts).
+  [/(?<![\p{L}\p{N}_])((?:mật khẩu|mat khau|mật mã|khóa bí mật|khoá bí mật|khóa api|mã bí mật|mã thông báo|mã truy cập|mã xác thực|api key|passphrase|password|passwd)(?:\s+(?:mới|moi|cũ|cu|wifi|wi-fi|tạm thời|tam thoi|đăng nhập|dang nhap|hiện tại|của\s+(?:tôi|bạn|mình|em|anh|chị)))?\s*(?:là(?![\p{L}])|la(?![\p{L}])|is(?![\p{L}]))\s*)("[^"]*"|'[^']*'|[^\s;,}]+)/giu,
+    (m: string, pre: string, val: string) => (looksSecretValue(val) ? `${pre}***` : m), "password"],
   // Viết tắt "mk: xxx" và mã PIN "PIN: 1234" / "mã PIN là 1234" (PIN chỉ che khi giá trị là 4–8 chữ số).
   [/(?<![\p{L}\p{N}_])(mk\s*(?:[=:＝：]|là(?![\p{L}]))\s*)("[^"]*"|'[^']*'|[^\s;,}]{3,40})/giu, (_m: string, pre: string) => `${pre}${M}`, "password"],
   [/(?<![\p{L}\p{N}_])((?:mã\s+pin|ma\s+pin|pin(?:\s+code)?)\s*(?:[=:＝：]|là(?![\p{L}])|is(?![\p{L}]))\s*)\d{4,8}(?![\p{N}])/giu, (_m: string, pre: string) => `${pre}${M}`, "password"],

@@ -24,7 +24,7 @@ export const COPILOT_EVENT_MAP: Record<string, EventType> = {
   postToolUse: "tool_end", PostToolUse: "tool_end",
   postToolUseFailure: "tool_end", PostToolUseFailure: "tool_end",
   agentStop: "turn_stop", Stop: "turn_stop",
-  subagentStart: "subagent_start",
+  subagentStart: "subagent_start", SubagentStart: "subagent_start",
   subagentStop: "subagent_stop", SubagentStop: "subagent_stop",
   notification: "notification", Notification: "notification",
   errorOccurred: "notification", ErrorOccurred: "notification",
