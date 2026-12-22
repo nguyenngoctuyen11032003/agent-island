@@ -99,9 +99,13 @@ function create(rendererUrl: string): BrowserWindow {
   return w;
 }
 
+let quitting = false;
+/** Gọi ở before-quit. Cửa sổ tạo ra giữa lúc Electron đang đóng cửa sổ để thoát sẽ không được đóng theo → app không bao giờ thoát. */
+export function blockPrewarm() { quitting = true; }
+
 /** Tạo sẵn cửa sổ ẩn (idempotent). Không hiện, không lấy focus. */
 export function prewarmLauncher(rendererUrl: string) {
-  if (launcherCreated()) return;
+  if (quitting || launcherCreated()) return;
   win = create(rendererUrl);
 }
 

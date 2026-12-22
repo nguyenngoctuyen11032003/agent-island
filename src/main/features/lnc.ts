@@ -8,7 +8,7 @@ import { Frecency } from "../../core/lnc-frecency";
 import type { FeatureContext } from "../ipc-registry";
 import { safeSend } from "../integrate";
 import { launchAgent } from "../launch";
-import { destroyLauncher, hideLauncher, launcherUrl, openStats, prewarmLauncher, setLauncherListeners } from "../launcher";
+import { blockPrewarm, destroyLauncher, hideLauncher, launcherUrl, openStats, prewarmLauncher, setLauncherListeners } from "../launcher";
 import { checkHotkeyWith, createChannels, type HotkeyCheck } from "../launcher/channels";
 import { createLauncherEngine, type LauncherEngine } from "../launcher/engine";
 import { createRecentSource, defaultRecentDir } from "../launcher/recent";
@@ -187,5 +187,5 @@ export function register(f: FeatureContext): void {
   f.handle("lnc:checkHotkey", (e, acc) => { guard(e); return ch.checkHotkey(acc); });
 
   // Thoát: ghi nốt lịch sử nếu còn chờ (bình thường đã ghi ngay sau mỗi lần chạy).
-  app.once("before-quit", () => { void frecency.flush(); });
+  app.once("before-quit", () => { blockPrewarm(); void frecency.flush(); });
 }
