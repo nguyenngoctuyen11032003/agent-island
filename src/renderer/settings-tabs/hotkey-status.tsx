@@ -13,6 +13,7 @@ const LABEL: Record<string, { vi: string; en: string }> = {
   orbChatHotkey: { vi: "Trò chuyện với AI (bóng)", en: "Chat with AI (orb)" },
   launcherHotkey: { vi: "Tìm nhanh (launcher)", en: "Quick search" },
   profileHotkey: { vi: "Đổi hồ sơ", en: "Switch profile" },
+  nextNeedsHotkey: { vi: "Nhảy tới phiên agent cần tôi", en: "Jump to the agent session that needs me" },
   focusHotkey: { vi: "Tập trung vào island", en: "Focus island" },
   quickNoteHotkey: { vi: "Ghi nhanh", en: "Quick note" },
 };
@@ -24,7 +25,7 @@ export function stateText(vi: boolean, st: HotkeyStatus): string {
     case "conflict": return r === "released" ? (vi ? "Đang tạm nhả (đang ghi phím)" : "Paused while recording") : (vi ? "Bị ứng dụng khác chiếm" : "Taken by another app");
     case "invalid": return vi ? "Tổ hợp không hợp lệ" : "Invalid combo";
     case "duplicate": return vi ? `Trùng với “${(LABEL[r ?? ""]?.[vi ? "vi" : "en"]) ?? r}”` : `Same as “${(LABEL[r ?? ""]?.en) ?? r}”`;
-    case "disabled": return r === "feature-orbchat" ? (vi ? "Tắt (bật công tắc ở trên)" : "Off (turn on the switch above)") : r === "feature-launcher" ? (vi ? "Tắt (bật Launcher ở Tính năng)" : "Off (turn on Launcher in Features)") : (vi ? "Tắt (bật module Trợ lý ở Tính năng)" : "Off (turn on the Assistant module in Features)");
+    case "disabled": return r === "feature-orbchat" ? (vi ? "Tắt (bật công tắc ở trên)" : "Off (turn on the switch above)") : r === "feature-launcher" ? (vi ? "Tắt (bật Launcher ở Tính năng)" : "Off (turn on Launcher in Features)") : r === "module-agents" ? (vi ? "Tắt (bật module Agent ở Tính năng)" : "Off (turn on the Agents module in Features)") : (vi ? "Tắt (bật module Trợ lý ở Tính năng)" : "Off (turn on the Assistant module in Features)");
     default: return vi ? "Chưa đặt" : "Not set";
   }
 }

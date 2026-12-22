@@ -17,6 +17,7 @@ import { focusMessage } from "./agents/focus";
 import { useRoster } from "./agents/roster";
 import { BoardView, type BoardActions } from "./agents/board/BoardView";
 import { useBoard, type BoardFilter } from "./agents/board/model";
+import type { ItemMeta, SortMode } from "./agents/board/arrange";
 import { useBt } from "./agents/board/i18n";
 import { useAgentx, type AgentxApi } from "./agents/hooks";
 import { useSessionDetail } from "./agents/session-detail";
@@ -59,7 +60,7 @@ function LaunchBar({ setToast }: { setToast(m: string): void }) {
 }
 
 /** Hành động của M6-session mà AgentsTab cần (do `useAgentx()` cung cấp; test đưa bản giả). */
-export type AgentxActions = Pick<AgentxApi, "dismiss" | "pin" | "rename" | "hideOld" | "setView">;
+export type AgentxActions = Pick<AgentxApi, "dismiss" | "pin" | "rename" | "hideOld" | "setView"> & Partial<Pick<AgentxApi, "snooze">>;
 const NO_ACTIONS: AgentxActions = { dismiss: async () => false, pin: async () => false, rename: async () => false, hideOld: async () => false, setView: async () => false };
 
 export interface AgentsTabViewProps {
@@ -85,12 +86,20 @@ export function AgentsTabView({ snap, now, setToast, detailId, setDetailId, agen
   const [showEnded, setShowEnded] = useState(false);
   const [endedPages, setEndedPages] = useState(1);
   const [showBackground, setShowBackground] = useState(false);
+  const [focusNote, setFocusNote] = useState<{ name: string } | null>(null);
   const prefs = useMemo(() => readPrefs(snap.settings.features), [snap.settings.features]);
   // Bộ lọc đổi ngay (lạc quan) rồi mới lưu "chỉ hiện cần tôi"; cài đặt thật đổi (từ Cài đặt/phiên khác) thì bỏ lựa chọn cục bộ.
   const [filterLocal, setFilterLocal] = useState<BoardFilter | null>(null);
   const key = prefsKey(prefs);
   useEffect(() => setFilterLocal(null), [key]);
   const filter: BoardFilter = filterLocal ?? (prefs.onlyNeedsMe ? "needs" : "all");
+  // Cách xếp: đổi ngay (lạc quan) rồi mới lưu; cài đặt thật đổi thì bỏ lựa chọn cục bộ.
+  const [sortLocal, setSortLocal] = useState<SortMode | null>(null);
+  useEffect(() => setSortLocal(null), [prefs.sortMode]);
+  const sort: SortMode = sortLocal ?? prefs.sortMode;
+  // Dữ liệu phụ theo phiên (dự án thật, nhánh git, hẹn nhắc lại): lấy từ ảnh chụp, không nằm trong mục bảng của lõi.
+  const metaMap = useMemo(() => new Map<string, ItemMeta>(snap.sessions.map((s) => [s.id, { project: s.projectName, lastEventAt: s.lastEventAt, startedAt: s.startedAt, ...(s.snoozedUntil !== undefined ? { snoozedUntil: s.snoozedUntil } : {}), ...(s.branch ? { branch: s.branch } : {}) }])), [snap.sessions]);
+  const metaOf = useMemo(() => (id: string) => metaMap.get(id), [metaMap]);
   const board = useBoard(snap, roster, { showBackground });
   // Lịch sử (phiên đã đóng) vẫn dùng mô hình danh sách cũ: ẩn phiên cũ theo giờ, tên đặt tay.
   const model = useMemo(() => buildList(snap.sessions, { ...prefs, onlyNeedsMe: false }, snap.permissions, now), [snap.sessions, snap.permissions, prefs, now]);
@@ -101,22 +110,32 @@ export function AgentsTabView({ snap, now, setToast, detailId, setDetailId, agen
   const detail = useSessionDetail(detailId ? snap.sessions.find((s) => s.id === detailId) : undefined);
   const insights = (agentx?.insights ?? []).filter((i) => snap.sessions.some((s) => s.id === i.sessionId && !s.hidden));
 
-  const focus = async (id: string, e: React.MouseEvent) => {
-    e.stopPropagation();
+  const focus = async (id: string, e?: { stopPropagation(): void }) => {
+    e?.stopPropagation();
     const r = await window.island.invoke<{ ok: boolean; message: string; reason?: string }>("session:focus", id);
     const m = focusMessage(r, lang);
     if (m) setToast(m);
+    // Đúng cửa sổ nhưng không chắc tab (Windows Terminal nhiều tab): nói rõ giới hạn và cho sao chép tên phiên để tự chọn tab. Không coi là đã xem (phía main).
+    setFocusNote(r?.reason === "tab-unknown" ? { name: nameOf(id) } : null);
   };
   const boardActions: BoardActions = {
     open: (id) => openDetail(id),
     focus: (id, e) => void focus(id, e),
-    hide: (id, e) => { e.stopPropagation(); void window.island.invoke("session:hide", id); },
+    hide: (id, e) => { e?.stopPropagation(); void window.island.invoke("session:hide", id); },
+    // Thao tác hàng loạt: chỉ gọi đúng các kênh sẵn có cho từng phiên (ack = đã xem; ẩn = session:hide). Danh sách do giao diện chọn từ phiên Xong, không bao giờ từ Cần bạn.
+    ackMany: (ids) => { for (const id of ids) sendAck({ kind: "agent", sessionId: id }); },
+    hideMany: async (ids) => { await Promise.all(ids.map((id) => window.island.invoke("session:hide", id))); },
+    ...(actions.snooze ? { snooze: async (id: string, minutes: number) => { const ok = await actions.snooze!(id, minutes); setToast(ok ? (minutes > 0 ? bt("snoozeSet", { n: minutes }) : bt("snoozeCleared")) : bt("snoozeFail")); } } : {}),
     pin: async (id, on) => { if (!(await actions.pin(id, on))) setToast(te("saveFail")); },
     rename: (id, name) => actions.rename(id, name),
   };
   const setFilter = (f: BoardFilter) => {
     setFilterLocal(f);
     if ((f === "needs") !== prefs.onlyNeedsMe) void actions.setView({ onlyNeedsMe: f === "needs" });
+  };
+  const setSort = (m: SortMode) => {
+    setSortLocal(m);
+    if (m !== prefs.sortMode) void actions.setView({ sortMode: m });
   };
   const banner = (list: typeof insights): ReactNode => (
     <InsightBannerView insights={list} usage={snap.usage} now={now} lang={lang} te={te} nameOf={nameOf} onDismiss={(id) => void actions.dismiss(id)} onOpen={(id) => openDetail(id)} />
@@ -137,7 +156,8 @@ export function AgentsTabView({ snap, now, setToast, detailId, setDetailId, agen
       )}
       {banner(insights)}
       <BoardView board={board} now={now} bt={bt} te={te} lang={lang} filter={filter} onFilter={setFilter} pinned={pinned} renamed={renamed}
-        showBackground={showBackground} onToggleBackground={() => setShowBackground((v) => !v)} actions={boardActions} summaries={summaries} />
+        showBackground={showBackground} onToggleBackground={() => setShowBackground((v) => !v)} actions={boardActions} summaries={summaries} sort={sort} onSort={setSort} meta={metaOf}
+        focusNote={focusNote} onDismissFocusNote={() => setFocusNote(null)} onCopyName={(name) => { void navigator.clipboard?.writeText(name).then(() => setToast(bt("copied")), () => setToast(te("saveFail"))); }} />
       {board.items.length === 0 && snap.permissions.length === 0 && <div className="ax-state"><EmptyState icon="agent" title={t("noAgents")} hint={t("noAgentsHint")} /></div>}
       <LaunchBar setToast={setToast} />
       <QuotaPanel usage={snap.usage} now={now} />

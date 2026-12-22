@@ -72,6 +72,7 @@ export default defineNs({
     focus_unsupported: "Hệ điều hành này chưa hỗ trợ chuyển cửa sổ.",
     focus_error: "Không thể chuyển sang cửa sổ này.",
     focus_ambiguous: "Có nhiều cửa sổ cùng loại, đã chọn cửa sổ trên cùng. Nếu chưa đúng, hãy bấm vào đúng cửa sổ.",
+    focus_tabunknown: "Đã đưa cửa sổ lên, nhưng không chắc tab nào là của phiên này. Hãy chọn tab thủ công (có nút sao chép tên phiên).",
     // ---- hạn mức ----
     usageSrcStatusline: "Nguồn: status line của Claude Code",
     usageSrcTranscript: "Nguồn: bản ghi phiên của Codex",
@@ -145,6 +146,7 @@ export default defineNs({
     focus_unsupported: "This operating system cannot switch windows yet.",
     focus_error: "Could not switch to this window.",
     focus_ambiguous: "There are several similar windows; the topmost one was chosen. If it is the wrong one, click the right window.",
+    focus_tabunknown: "The window was brought up, but it is not certain which tab is this session's. Pick the tab manually (there is a button to copy the session name).",
     usageSrcStatusline: "Source: Claude Code's status line",
     usageSrcTranscript: "Source: the Codex session log",
     usageUpdated: "updated at {time}",

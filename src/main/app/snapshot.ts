@@ -23,6 +23,12 @@ import agentsFragment from "../settings-fragments/agents";
 import { hub } from "./agents-hub";
 import { ackKey, newsKind } from "../../core/notify-class";
 import { isAcked, sessionSeenAt } from "./notice-state";
+import { mergeSessionNotices } from "../../core/notice-merge";
+import { createBranchCache } from "./git-branch";
+import { snoozedUntil } from "./snooze-state";
+
+/** Nhánh git theo thư mục làm việc: đọc nền, có cache; đổi thì đẩy trạng thái (không chặn tiến trình chính). */
+const branches = createBranchCache({ onChange: () => pushState() });
 
 /**
  * Tên hiển thị = TÊN PHIÊN như Claude Code/Codex hiển thị (tên bạn tự đặt bằng /rename, không thì tên tự đặt "ai-title"; Codex: thread_name),
@@ -42,7 +48,10 @@ export function views(): SessionView[] {
     const seen = s.state === "waiting" && isAcked(ackKey("wait", s.id, s.waitingSince ?? s.lastEventAt));
     const seenAt = sessionSeenAt(s.id);
     const k = ordinal.get(s.id);
-    return { ...s, ...(context !== undefined && s.state !== "ended" ? { context } : {}), ...(seen ? { noticeSeen: true as const } : {}), ...(seenAt !== undefined ? { seenAt } : {}), displayName: k ? `${n} #${k}` : n };
+    // Hẹn nhắc lại (chỉ khi tin đang Cần bạn còn đúng mốc đã hẹn) và nhánh git (không áp cho phiên từ xa: cwd là của máy khác).
+    const snoozed = snoozedUntil(s as Session);
+    const branch = s.state !== "ended" && !s.envLabel && s.cwd ? branches.peek(s.cwd) : undefined;
+    return { ...s, ...(snoozed !== undefined ? { snoozedUntil: snoozed } : {}), ...(branch ? { branch } : {}), ...(context !== undefined && s.state !== "ended" ? { context } : {}), ...(seen ? { noticeSeen: true as const } : {}), ...(seenAt !== undefined ? { seenAt } : {}), displayName: k ? `${n} #${k}` : n };
   });
 }
 
@@ -77,16 +86,18 @@ export function agentActivities(all: SessionView[] = views(), roster?: AgentRost
   for (const s of vs) {
     if (!shown.has(s.id)) continue;
     // CHẶN chờ người (quyền/câu hỏi/kế hoạch): luôn hiện; nhấp vào chỉ đánh dấu "đã xem" (data.seen), vẫn còn chờ cho tới khi bạn quyết định.
-    if (s.state === "waiting") {
+    // Đã hẹn "nhắc lại sau N phút": tạm không bung thẻ/chuông cho tin này. Hết hạn (hoặc có tin mới, mốc khác) là hiện lại; phiên vẫn Cần bạn trong bảng/viên thuốc.
+    if (s.state === "waiting" && s.snoozedUntil === undefined) {
       const k = ackKey("wait", s.id, s.waitingSince ?? s.lastEventAt);
-      out.push({ moduleId: "agents", key: `wait:${s.id}`, priority: 4, persistent: true, createdAt: s.lastEventAt, summary: { icon: "agent", text: s.displayName, sub: s.waitingMessage, tone: "wait" }, data: { sessionId: s.id, source: s.source, ackKey: k, ...(isAcked(k) ? { seen: true } : {}) } });
+      // createdAt = lúc BẮT ĐẦU chờ (không phải động tĩnh mới nhất): thẻ chính là phiên chờ lâu nhất và không nhảy (audit B4, core/arbiter.ts).
+      out.push({ moduleId: "agents", key: `wait:${s.id}`, priority: 4, persistent: true, createdAt: s.waitingSince ?? s.lastEventAt, summary: { icon: "agent", text: s.displayName, sub: s.waitingMessage, tone: "wait" }, data: { sessionId: s.id, source: s.source, ackKey: k, ...(isAcked(k) ? { seen: true } : {}) } });
     }
     if (s.state === "done" && s.doneAt && !holding.has(s.id)) {
       const kind = newsKind(s, notifyOnDone);
       // CẦN LÀM TIẾP: agent dừng mà đang hỏi/đề nghị bước tiếp (hoặc lượt lỗi). Hiện kèm câu trích; nhấp = đã đọc (popup đóng).
       if (kind === "ask") {
         const k = ackKey("ask", s.id, s.doneAt);
-        if (!isAcked(k)) out.push({ moduleId: "agents", key: `ask:${s.id}`, priority: 2, persistent: false, createdAt: s.doneAt, expiresAt: s.doneAt + Math.max(ctx.settings.collapseSec * 1000, 15_000) + 500, summary: { icon: "agent", text: s.displayName, sub: s.followUp?.excerpt ?? s.failure?.message, tone: "wait" }, data: { sessionId: s.id, source: s.source, ackKey: k, ask: true } });
+        if (!isAcked(k) && s.snoozedUntil === undefined) out.push({ moduleId: "agents", key: `ask:${s.id}`, priority: 2, persistent: false, createdAt: s.doneAt, expiresAt: s.doneAt + Math.max(ctx.settings.collapseSec * 1000, 15_000) + 500, summary: { icon: "agent", text: s.displayName, sub: s.followUp?.excerpt ?? s.failure?.message, tone: "wait" }, data: { sessionId: s.id, source: s.source, ackKey: k, ask: true } });
       } else if (kind === "done") {
         // THÔNG TIN: chạy xong không cần bạn. Mặc định KHÔNG popup/âm thanh (chỉ bật khi người dùng chọn "Báo cả khi agent chạy xong").
         const k = ackKey("done", s.id, s.doneAt);
@@ -95,7 +106,8 @@ export function agentActivities(all: SessionView[] = views(), roster?: AgentRost
     }
   }
   out.push(...boardActivities(board, roster));
-  return out;
+  // Nhiều phiên cùng xong/hỏi trong một lúc: MỘT thẻ có số đếm thay vì mỗi phiên một thẻ nối đuôi (G2).
+  return mergeSessionNotices(out, ctx.settings.language === "en" ? "en" : "vi");
 }
 
 /** Người trong danh sách VIP của hộp thư luôn được qua hồ sơ yên lặng (hoạt động nào mang `person` trùng). */

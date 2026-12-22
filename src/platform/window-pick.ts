@@ -18,7 +18,8 @@ export interface WinInfo {
 
 /** Mã lý do thất bại (máy đọc): renderer có thể dịch theo mã thay vì dùng `message` tiếng Việt. */
 /** "ambiguous" đi cùng ok:true: đã chọn cửa sổ trên cùng trong nhiều cửa sổ giống nhau (lưu ý, không phải lỗi). */
-export type FocusReason = "closed" | "not-found" | "remote" | "blocked" | "unsupported" | "error" | "ambiguous";
+/** "tab-unknown" cũng đi cùng ok:true: đã đưa ĐÚNG cửa sổ lên nhưng không chắc tab nào của phiên (cửa sổ nhiều tab): người dùng chọn tab thủ công. */
+export type FocusReason = "closed" | "not-found" | "remote" | "blocked" | "unsupported" | "error" | "ambiguous" | "tab-unknown";
 
 export interface PickInput {
   windows: WinInfo[];
@@ -80,6 +81,7 @@ export const MESSAGES = {
   remote: "Phiên này chạy ở môi trường khác (WSL/SSH/container) nên không tìm được cửa sổ của nó trên máy này. Hãy mở terminal đó thủ công.",
   ambiguous: "Có nhiều cửa sổ cùng loại, đã chọn cửa sổ trên cùng. Nếu chưa đúng, hãy bấm vào đúng cửa sổ.",
   blocked: "Windows chặn đưa cửa sổ lên trên; hãy bấm vào cửa sổ terminal.",
+  tabUnknown: "Đã đưa cửa sổ lên, nhưng không chắc tab nào là của phiên này. Hãy chọn tab thủ công (có nút sao chép tên phiên).",
 } as const;
 
 export function pickWindow(i: PickInput): PickResult {
@@ -137,4 +139,40 @@ export function parseWindowDump(raw: string | null): { alive: boolean | undefine
   }
   const chain = Array.isArray(o.chain) ? (o.chain as unknown[]).filter((n): n is number => typeof n === "number" && Number.isInteger(n) && n > 0) : [];
   return { alive: typeof o.alive === "boolean" ? o.alive : undefined, chain, windows };
+}
+
+// ---------------------------------------------------------------- chọn tab trong cửa sổ nhiều tab (Windows Terminal, qua UI Automation)
+
+export interface TabInfo { index: number; name: string; selected: boolean }
+export interface TabHint { sessionTitle?: string; projectName?: string }
+export type TabPick = { index: number; how: "session-title" | "project" };
+
+/**
+ * Tab của phiên trong một cửa sổ nhiều tab, chỉ khi CHẮC: đúng MỘT tab mang tên phiên (tên đặt bởi agent), hoặc — khi không có tên phiên
+ * khớp — đúng MỘT tab mang tên dự án. Nhiều tab cùng khớp (vd 3 phiên cùng dự án), hoặc không tab nào khớp → null: KHÔNG đoán
+ * (chọn nhầm tab tệ hơn không chọn: người dùng gõ nhầm vào phiên khác). Tên < 3 ký tự không đủ làm bằng chứng.
+ */
+export function pickTab(tabs: readonly TabInfo[], hint: TabHint): TabPick | null {
+  const ok = (s: string | undefined): s is string => !!s && s.trim().length >= 3;
+  if (ok(hint.sessionTitle)) {
+    const m = tabs.filter((t) => titleHas(t.name, hint.sessionTitle));
+    if (m.length === 1) return { index: m[0]!.index, how: "session-title" };
+    if (m.length > 1) return null;
+  }
+  if (ok(hint.projectName)) {
+    const m = tabs.filter((t) => titleHas(t.name, hint.projectName));
+    if (m.length === 1) return { index: m[0]!.index, how: "project" };
+  }
+  return null;
+}
+
+/** Kết quả liệt kê tab từ PowerShell (một dòng JSON thuần ASCII: [{"n":tên,"s":1|0}]) → danh sách có kiểu; hỏng → null. */
+export function parseTabDump(raw: string | null): TabInfo[] | null {
+  if (!raw) return null;
+  let j: unknown;
+  try { j = JSON.parse(raw); } catch { return null; }
+  if (!Array.isArray(j)) return null;
+  const out: TabInfo[] = [];
+  (j as Array<Record<string, unknown>>).forEach((t, index) => { if (t && typeof t.n === "string") out.push({ index, name: t.n, selected: t.s === 1 }); });
+  return out;
 }

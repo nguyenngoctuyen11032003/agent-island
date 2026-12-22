@@ -175,7 +175,7 @@ export const FEATURE_EXPORT: Readonly<Record<string, readonly string[]>> = {
   agents: ["rules.defaultExpiry", "rules.defaultScope", "decisionLog.enabled", "decisionLog.keepDays",
     "insight.completionSummary", "insight.contextWarnPct", "insight.usageWarn",
     "insight.anomaly.enabled", "insight.anomaly.repeatFail", "insight.anomaly.longRunMin",
-    "sessions.groupByProject", "sessions.hideOlderHours", "sessions.onlyNeedsMe", "notify.onDone"],
+    "sessions.groupByProject", "sessions.hideOlderHours", "sessions.onlyNeedsMe", "sessions.sortMode", "sessions.nextNeedsHotkey", "notify.onDone"],
   assistant: ["provider", "models.claude", "models.codex", "effort", "timeoutSec"],
   // M7 (mảnh `ui` do người tích hợp thêm; nếu chưa đăng ký thì các đường dẫn này bị bỏ qua).
   ui: ["textScale", "scheme", "bubbles", "urgentSound", "haptics", "hotzone.widthPx", "hotzone.heightPx", "hotzone.delayMs",

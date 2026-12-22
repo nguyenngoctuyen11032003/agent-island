@@ -42,12 +42,19 @@ export const URGENT_FLAG_MODULE = "profile";
 
 // ---------------------------------------------------------------- Trọng tài cũ (giữ nguyên hành vi từng chữ)
 
+/**
+ * Thứ tự theo thời điểm tạo: mới nhất trước (mọi nơi). NGOẠI LỆ (audit B4): các phiên agent đang CHỜ (mức 4) — phiên chờ LÂU nhất làm thẻ chính
+ * và đứng yên, không nhảy sang phiên vừa có động tĩnh mới (khớp thứ tự bảng Agent, nơi chờ lâu nhất đứng đầu).
+ */
+const byCreated = (a: Activity, b: Activity): number =>
+  a.priority >= 4 && b.priority >= 4 && a.moduleId === "agents" && b.moduleId === "agents" ? a.createdAt - b.createdAt : b.createdAt - a.createdAt;
+
 function arbitrateLegacy({ activities, now, dnd, manual = false, noticeMs = NOTICE_MS, dndOwners = [] }: ArbiterInputLegacy): ArbiterResult {
   let live = activities.filter((a) => a.persistent || a.expiresAt === undefined || a.expiresAt > now);
   if (dnd) live = live.filter((a) => a.priority >= 4 || a.breakThrough === true || dndOwners.includes(a.moduleId));
   // Mức 0 (số liệu nền) chỉ hiện khi bung thủ công.
   const visible = live.filter((a) => manual || a.priority >= 1);
-  const sorted = [...visible].sort((a, b) => b.priority - a.priority || b.createdAt - a.createdAt);
+  const sorted = [...visible].sort((a, b) => b.priority - a.priority || byCreated(a, b));
   const primary = sorted[0];
   if (!primary) return { overflow: 0, mode: "none", queue: [] };
 
@@ -165,7 +172,7 @@ export function explain(result: Pick<ArbiterResultM4, "explanations">, activityK
 // ---------------------------------------------------------------- Trọng tài M4
 
 const byOrder = (a: Activity, b: Activity) =>
-  b.priority - a.priority || b.createdAt - a.createdAt || (a.moduleId < b.moduleId ? -1 : a.moduleId > b.moduleId ? 1 : 0) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
+  b.priority - a.priority || byCreated(a, b) || (a.moduleId < b.moduleId ? -1 : a.moduleId > b.moduleId ? 1 : 0) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
 
 const PROFILE_TO_INBOX: ReadonlySet<HideReason> = new Set<HideReason>(["profile-hidden", "profile-inbox-silent", "profile-inbox", "override-deny"]);
 

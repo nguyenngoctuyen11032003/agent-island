@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { dataDir } from "../main/paths";
 import { createIdleTimer } from "../main/app/idle-timer";
 import type { FocusResult, FocusTarget } from "./index";
-import { MESSAGES, parseWindowDump, pickWindow } from "./window-pick";
+import { MESSAGES, parseTabDump, parseWindowDump, pickTab, pickWindow } from "./window-pick";
 
 /**
  * Phần gọi Win32 (mỏng): tiến trình PowerShell sống lâu trả danh sách cửa sổ + chuỗi tiến trình cha (một dòng JSON thuần ASCII)
@@ -26,20 +26,24 @@ public static class W {
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] public static extern IntPtr MonitorFromWindow(IntPtr h, uint f);
   [DllImport("user32.dll")] public static extern bool BringWindowToTop(IntPtr h);
+  [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] public static extern bool AttachThreadInput(uint a, uint b, bool f);
   [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
   [DllImport("kernel32.dll")] public static extern uint GetCurrentThreadId();
   [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint a, bool i, uint pid);
   [DllImport("kernel32.dll", CharSet=CharSet.Unicode)] static extern bool QueryFullProcessImageName(IntPtr h, uint f, StringBuilder s, ref uint n);
-  // Vượt foreground lock: nhấn/nhả Alt, rồi AttachThreadInput nếu vẫn bị chặn. Cửa sổ thu nhỏ được khôi phục (SW_RESTORE) trước.
+  // Vượt foreground lock: nhấn/nhả Alt, rồi AttachThreadInput nếu vẫn bị chặn. Cửa sổ thu nhỏ được khôi phục (SC_RESTORE) trước.
+  // LƯU Ý (đo thật, G2): tiến trình này chạy với windowsHide nên STARTUPINFO là SW_HIDE, mà lần gọi ShowWindow ĐẦU TIÊN của một tiến trình bị Windows
+  // thay nCmdShow bằng giá trị đó → ShowWindow(h, 5) lần đầu làm cửa sổ đích BIẾN MẤT (Windows Terminal biến khỏi màn hình khi SetForegroundWindow bị chặn).
+  // Vì vậy không gọi ShowWindow cho cửa sổ đang hiện; khôi phục cửa sổ thu nhỏ bằng WM_SYSCOMMAND/SC_RESTORE.
   public static bool Raise(IntPtr h) {
-    if (IsIconic(h)) ShowWindow(h, 9);
+    if (IsIconic(h)) SendMessage(h, 0x0112, new IntPtr(0xF120), IntPtr.Zero);
     keybd_event(0x12, 0, 0, UIntPtr.Zero); keybd_event(0x12, 0, 2, UIntPtr.Zero);
     if (SetForegroundWindow(h) && GetForegroundWindow() == h) return true;
     uint pid; uint fg = GetWindowThreadProcessId(GetForegroundWindow(), out pid);
     uint me = GetCurrentThreadId();
     bool att = fg != 0 && fg != me && AttachThreadInput(me, fg, true);
-    try { BringWindowToTop(h); ShowWindow(h, 5); SetForegroundWindow(h); }
+    try { BringWindowToTop(h); if (!IsWindowVisible(h)) ShowWindow(h, 5); SetForegroundWindow(h); }
     finally { if (att) AttachThreadInput(me, fg, false); }
     return GetForegroundWindow() == h;
   }
@@ -61,6 +65,7 @@ public static class W {
     for (int g = 0; cur > 0 && g < 12; g++) { r.Add(cur); int p; if (!par.TryGetValue(cur, out p) || p == cur) break; cur = p; }
     return r;
   }
+  public static string JS(string s) { return J(s); }
   static string J(string s) {
     var sb = new StringBuilder("\""); 
     foreach (char c in s) { if (c == '"' || c == '\\') sb.Append('\\').Append(c); else if (c < 32 || c > 126) sb.Append("\\u").Append(((int)c).ToString("x4")); else sb.Append(c); }
@@ -95,6 +100,20 @@ public static class W {
   }
 }
 "@
+# Tab của cửa sổ nhiều tab (Windows Terminal) qua UI Automation: nạp lười (lần đầu ~vài trăm ms), không ảnh hưởng đường list/raise.
+$script:uia = $false
+function Get-TabEls([long]$h) {
+  if (-not $script:uia) { Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes; $script:uia = $true }
+  $root = [System.Windows.Automation.AutomationElement]::FromHandle([IntPtr]$h)
+  $cond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::TabItem)
+  $els = @(); foreach ($e in $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $cond)) { $els += $e }
+  return ,$els
+}
+function Get-TabsJson([long]$h) {
+  $els = Get-TabEls $h
+  $parts = @(); foreach ($e in $els) { $sel = 0; try { if ($e.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Current.IsSelected) { $sel = 1 } } catch {}; $parts += ('{"n":' + [W]::JS($e.Current.Name) + ',"s":' + $sel + '}') }
+  return '[' + ($parts -join ',') + ']'
+}
 # Tiến trình chạy sẵn: mỗi dòng vào là một yêu cầu, trả đúng một dòng.
 [Console]::Out.WriteLine("ready")
 while ($null -ne ($line = [Console]::In.ReadLine())) {
@@ -103,6 +122,12 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
     switch ($a[0]) {
       "list" { $r = [W]::Dump([int]$a[1]) }
       "raise" { $r = [W]::RaiseH([long]$a[1]) }
+      "tabs" { $r = Get-TabsJson ([long]$a[1]) }
+      "seltab" {
+        # "hwnd chỉ-số số-tab": chỉ chọn khi số tab hiện tại vẫn đúng như lúc liệt kê (không chọn nhầm khi tab vừa đổi).
+        $x = $a[1].Split(' '); $els = Get-TabEls ([long]$x[0])
+        if ($els.Count -ne [int]$x[2] -or [int]$x[1] -lt 0 -or [int]$x[1] -ge $els.Count) { $r = "fail" } else { $els[[int]$x[1]].GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select(); $r = "ok" }
+      }
       "ping" { $r = "pong" }
       default { $r = "error" }
     }
@@ -169,6 +194,17 @@ function ask(line: string, ms = 8000): Promise<string | null> {
   });
 }
 
+/** true = đã ở/đã chuyển tới ĐÚNG tab của phiên (hoặc cửa sổ chỉ có một tab); false = không chắc (không đụng tab nào). */
+async function selectTab(hwnd: number, t: FocusTarget): Promise<boolean> {
+  const tabs = parseTabDump(await ask(`tabs\t${hwnd}`, 6000));
+  if (!tabs || tabs.length === 0) return false; // UI Automation không dùng được: nói thật là không chắc
+  if (tabs.length === 1) return true;
+  const hit = pickTab(tabs, { ...(t.title ? { sessionTitle: t.title } : {}), projectName: t.projectName });
+  if (!hit) return false;
+  if (tabs[hit.index]!.selected) return true;
+  return (await ask(`seltab\t${hwnd} ${hit.index} ${tabs.length}`, 6000)) === "ok";
+}
+
 export async function focusWindow(t: FocusTarget): Promise<FocusResult> {
   const remote = !!t.envLabel;
   const pid = !remote && Number.isInteger(t.pid) && (t.pid as number) > 0 ? (t.pid as number) : 0;
@@ -179,9 +215,15 @@ export async function focusWindow(t: FocusTarget): Promise<FocusResult> {
     projectName: t.projectName, vscode: t.vscode, ...(t.title ? { sessionTitle: t.title } : {}), ...(t.envLabel ? { envLabel: t.envLabel } : {}),
   });
   if (!pick.ok) return { ok: false, message: pick.message, reason: pick.reason };
+  // Windows Terminal: một cửa sổ cho mọi tab. Chọn đúng tab TRƯỚC khi đưa cửa sổ lên (UI Automation không cần quyền foreground, nên tab vẫn đúng
+  // cả khi Windows chặn đưa cửa sổ lên). Chắc chắn (đúng một tab khớp tên phiên/dự án) mới chọn; không chắc thì không đụng tab nào và nói thật.
+  const tabOk = pick.win.exe === "windowsterminal.exe" && !pick.ambiguous ? await selectTab(pick.win.hwnd, t) : undefined;
   const r = await ask(`raise\t${pick.win.hwnd}`);
   // "gone": cửa sổ đóng giữa lúc liệt kê và lúc đưa lên; "fail": thấy cửa sổ nhưng Windows chặn đưa lên trước.
-  if (r === "ok") return pick.ambiguous ? { ok: true, message: MESSAGES.ambiguous, reason: "ambiguous" } : { ok: true, message: "" };
+  if (r === "ok") {
+    if (pick.ambiguous) return { ok: true, message: MESSAGES.ambiguous, reason: "ambiguous" };
+    return tabOk === false ? { ok: true, message: MESSAGES.tabUnknown, reason: "tab-unknown" } : { ok: true, message: "" };
+  }
   if (r === "gone") return { ok: false, message: MESSAGES.closed, reason: "closed" };
   if (r === "fail") return { ok: false, message: MESSAGES.blocked, reason: "blocked" };
   return { ok: false, message: "Không thể focus cửa sổ", reason: "error" };

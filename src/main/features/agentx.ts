@@ -3,6 +3,10 @@ import { hub } from "../app/agents-hub";
 import { views } from "../app/snapshot";
 import { detailView } from "../../core/session-slim";
 import { ackFromRenderer } from "../app/notice-ack";
+import { needStamp } from "../../core/snooze";
+import { snoozer } from "../app/snooze-state";
+import { pushState } from "../app/snapshot";
+import { store } from "../app/context";
 
 /**
  * Feature "agentx" (M6, 10.5): trải nghiệm phiên — cảnh báo, tóm tắt, ghim, đổi tên, ẩn phiên cũ.
@@ -21,11 +25,23 @@ export function register(f: FeatureContext): void {
   // Nhấp vào thông báo = đã đọc (hộp thư đánh dấu đã đọc, popup đóng; thẻ quyền chưa quyết chỉ "đã xem"). Dữ liệu renderer được kiểm trong notice-ack.ts.
   f.handle("agentx:ack", (_e, payload: unknown) => ackFromRenderer(payload));
   f.handle("agentx:detail", (_e, sid: unknown) => { if (!id(sid)) return null; const v = views().find((x) => x.id === sid); return v ? detailView(v) : null; });
+  // Nhắc lại sau N phút (0 = bỏ hẹn). Mốc lấy từ phiên thật ở main (không tin renderer); chỉ hẹn được khi phiên ĐANG cần bạn. Chỉ RAM.
+  f.handle("agentx:snooze", (_e, sid: unknown, minutes: unknown) => {
+    if (!id(sid) || typeof minutes !== "number" || !Number.isFinite(minutes) || minutes < 0 || minutes > 1000) return false;
+    if (minutes === 0) { snoozer.cancel(sid); pushState(); return true; }
+    const s = store.get(sid);
+    const stamp = s ? needStamp(s) : undefined;
+    if (!s || stamp === undefined) return false;
+    const ok = snoozer.snooze(sid, stamp, minutes) !== null;
+    pushState();
+    return ok;
+  });
   f.handle("agentx:setView", (_e, patch: unknown) => {
     const p = patch && typeof patch === "object" ? (patch as Record<string, unknown>) : {};
-    const out: { groupByProject?: boolean; onlyNeedsMe?: boolean } = {};
+    const out: { groupByProject?: boolean; onlyNeedsMe?: boolean; sortMode?: "status" | "project" | "recent" } = {};
     if (typeof p.groupByProject === "boolean") out.groupByProject = p.groupByProject;
     if (typeof p.onlyNeedsMe === "boolean") out.onlyNeedsMe = p.onlyNeedsMe;
+    if (p.sortMode === "status" || p.sortMode === "project" || p.sortMode === "recent") out.sortMode = p.sortMode;
     return hub.agentx?.setView(out) ?? false;
   });
 }

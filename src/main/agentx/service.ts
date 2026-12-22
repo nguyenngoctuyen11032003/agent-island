@@ -51,7 +51,7 @@ export interface AgentxService {
   rename(sessionId: string, name: string): boolean;
   hideOld(hours: number): boolean;
   /** Lưu lựa chọn hiển thị của danh sách (nhóm theo dự án, chỉ "cần tôi"). */
-  setView(patch: { groupByProject?: boolean; onlyNeedsMe?: boolean }): boolean;
+  setView(patch: { groupByProject?: boolean; onlyNeedsMe?: boolean; sortMode?: SessionsSettings["sortMode"] }): boolean;
 }
 
 /** Tên phiên do người dùng đặt: bỏ ký tự điều khiển, gộp khoảng trắng, cắt ≤ 60 ký tự (không cắt đôi cặp thay thế). */
@@ -202,6 +202,7 @@ export function createAgentxService(deps: AgentxDeps): AgentxService {
       const next: Partial<SessionsSettings> = {};
       if (typeof patch.groupByProject === "boolean") next.groupByProject = patch.groupByProject;
       if (typeof patch.onlyNeedsMe === "boolean") next.onlyNeedsMe = patch.onlyNeedsMe;
+      if (patch.sortMode === "status" || patch.sortMode === "project" || patch.sortMode === "recent") next.sortMode = patch.sortMode;
       if (Object.keys(next).length === 0) return false;
       const cur = sess();
       if (Object.entries(next).some(([k, v]) => cur[k as keyof SessionsSettings] !== v)) write({ ...cur, ...next });
