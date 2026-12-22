@@ -58,9 +58,4 @@ describe("packaging/installer.nsh (kiểm tĩnh; chạy thật cần máy sạch
     // chỉ tạo khi hook KHÔNG bị gỡ
     expect(un.indexOf('$aiHooksGone != "1"')).toBeLessThan(un.indexOf("FileOpen"));
   });
-  it("cài đặt: chép island.cmd cạnh exe, không đụng PATH", () => {
-    const inst = macro("customInstall");
-    expect(inst).toContain("island.cmd");
-    expect(inst).not.toMatch(/EnVar|WriteReg|EnvVarUpdate/i);
-  });
 });

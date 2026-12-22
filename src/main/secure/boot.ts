@@ -10,16 +10,12 @@ import { hasQuitFlush, runQuitFlush } from "./quit";
 import { createSyncBox } from "./sync-box";
 import { ENC_PREFIX, Vault, type VaultState } from "./vault";
 
-/** Hộp mã hóa đồng bộ dùng chung cho kho bí mật Live Activity và lịch sử clipboard (xem sync-box.ts). */
+/** Hộp mã hóa đồng bộ cho lịch sử clipboard (xem sync-box.ts). */
 export const syncBox = createSyncBox({ seal, vault: dataVault });
 
-/** Giải mã trước các blob safeStorage CŨ trong la-secrets.json và clip.bin (lưu bằng bản đồng bộ) để `syncBox.decrypt` đọc được đồng bộ. */
+/** Giải mã trước các blob safeStorage CŨ trong clip.bin (lưu bằng bản đồng bộ) để `syncBox.decrypt` đọc được đồng bộ. */
 async function primeLegacy(): Promise<void> {
   const blobs: string[] = [];
-  try {
-    const j = JSON.parse(readFileSync(join(DATA_DIR, "la-secrets.json"), "utf8")) as { items?: Record<string, { k?: string; d?: string }> };
-    for (const e of Object.values(j.items ?? {})) if (e && e.k === "b" && typeof e.d === "string") blobs.push(e.d);
-  } catch { /* chưa có / hỏng: kho tự xử lý */ }
   try {
     const b = readFileSync(join(DATA_DIR, "clip.bin"));
     if (b.length > 0 && b.subarray(0, ENC_PREFIX.length).toString("utf8") !== ENC_PREFIX) blobs.push(b.toString("base64"));

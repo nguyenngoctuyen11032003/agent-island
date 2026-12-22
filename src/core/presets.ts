@@ -11,17 +11,17 @@ export type { PresetDef, PresetId };
 
 /**
  * Tab có nút riêng trên dock (src/renderer/dock-tabs.ts CORE_DOCK + tab tính năng src/renderer/tabs/*.ts, trừ tab đã gộp).
- * "today" là nút Lịch (chứa Hôm nay + Lịch), "inbox" chứa Hộp thư + Thông báo, "controls" chứa Điều khiển + Gương. Test đối chiếu với nguồn thật.
+ * "today" là nút Lịch (chứa Hôm nay + Lịch), "inbox" chứa Hộp thư + Thông báo. Test đối chiếu với nguồn thật.
  */
 export const KNOWN_TABS: readonly string[] = [
   "assistant", "agents", "timer", "notes", "clip", "shelf", "system",
-  "today", "controls", "inbox", "lyrics", "study", "quick", "liveact",
+  "today", "controls", "inbox", "lyrics", "quick",
 ];
 
 /** Id module cài đặt (DEFAULTS.modules trong src/main/settings.ts). Test đối chiếu với nguồn thật. */
 export const KNOWN_MODULES: readonly string[] = [
   "agents", "media", "calls", "system", "pomodoro", "notes", "clipboard", "assistant",
-  "calendar", "controls", "peeks", "notifications", "lyrics", "updater", "codex", "inbox", "profile", "audio", "game", "chips", "study", "liveactivity",
+  "calendar", "controls", "peeks", "notifications", "lyrics", "updater", "codex", "inbox", "profile",
 ];
 
 /** Hồ sơ ngữ cảnh dựng sẵn (BUILTIN_PRIMARY + BUILTIN_OVERLAYS trong profile-types.ts). */
@@ -29,7 +29,7 @@ export const KNOWN_PROFILES: readonly string[] = ["normal", "meeting", "focus", 
 
 /**
  * Mỗi nhóm = bộ tab chuyên biệt của lĩnh vực đó; chọn nhiều nhóm thì hợp (union). Tab ngữ cảnh (CONTEXT_TABS: agent, clip, kệ, hộp thư,
- * lời bài hát, live activity) vẫn tự hiện khi có dữ liệu dù không thuộc nhóm nào. Bộ lõi 4 nút (Trợ lý, Hẹn giờ, Ghi chú, Hệ thống)
+ * lời bài hát) vẫn tự hiện khi có dữ liệu dù không thuộc nhóm nào. Bộ lõi 4 nút (Trợ lý, Hẹn giờ, Ghi chú, Hệ thống)
  * là mặc định cho mọi người nên các nhóm chỉ giữ phần liên quan.
  */
 export const PRESETS: readonly PresetDef[] = [
@@ -38,13 +38,13 @@ export const PRESETS: readonly PresetDef[] = [
   // Văn phòng: lịch + việc hôm nay, hộp thư và thông báo, họp, clipboard.
   { id: "office", modules: ["calendar", "inbox", "notifications", "profile", "pomodoro", "notes", "assistant", "clipboard"], tabs: ["today", "inbox", "timer", "notes", "assistant", "clip"], profiles: ["meeting", "presenting", "focus"] },
   // Học sinh, sinh viên: hạn nộp bài, Pomodoro theo môn, lịch, ghi chú.
-  { id: "student", modules: ["study", "pomodoro", "calendar", "notes", "assistant"], tabs: ["study", "timer", "today", "notes", "assistant"], profiles: ["focus"] },
-  // Sáng tạo: clipboard, kệ tạm, điều khiển nhanh (kèm gương webcam), chip tiến độ.
-  { id: "creative", modules: ["clipboard", "controls", "chips", "notes", "assistant"], tabs: ["clip", "shelf", "controls", "notes", "assistant"], profiles: ["focus", "presenting"] },
-  // Game thủ: hồ sơ Game, âm thanh, điều khiển nhanh, tài nguyên máy.
-  { id: "gamer", modules: ["game", "audio", "peeks", "media", "system", "controls"], tabs: ["system", "controls", "assistant"], profiles: ["game"] },
-  // Giải trí: nhạc, lời bài hát (vẫn cần đồng ý riêng để gọi mạng), âm thanh, điều khiển nhanh, hồ sơ Xem phim.
-  { id: "entertainment", modules: ["media", "lyrics", "audio", "peeks", "controls"], tabs: ["lyrics", "controls", "shelf", "assistant"], profiles: ["movie"] },
+  { id: "student", modules: ["pomodoro", "calendar", "notes", "assistant"], tabs: ["timer", "today", "notes", "assistant"], profiles: ["focus"] },
+  // Sáng tạo: clipboard, kệ tạm, điều khiển nhanh.
+  { id: "creative", modules: ["clipboard", "controls", "notes", "assistant"], tabs: ["clip", "shelf", "controls", "notes", "assistant"], profiles: ["focus", "presenting"] },
+  // Game thủ: hồ sơ Game, điều khiển nhanh, tài nguyên máy.
+  { id: "gamer", modules: ["peeks", "media", "system", "controls"], tabs: ["system", "controls", "assistant"], profiles: ["game"] },
+  // Giải trí: nhạc, lời bài hát (vẫn cần đồng ý riêng để gọi mạng), điều khiển nhanh, hồ sơ Xem phim.
+  { id: "entertainment", modules: ["media", "lyrics", "peeks", "controls"], tabs: ["lyrics", "controls", "shelf", "assistant"], profiles: ["movie"] },
 ];
 
 export function presetById(id: string): PresetDef | undefined {

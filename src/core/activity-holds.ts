@@ -98,14 +98,14 @@ export type AutoTrigger =
   | "pointer-leave" | "pointer-out" | "outside-click" | "blur" | "hover-timeout" | "notice-end" | "watchdog" | "idle-collapse"
   | "profile-change" | "settings-change" | "notification" | "hook-update" | "display-off" | "display-change" | "pin-toggle-auto";
 /** Thu gọn có chủ ý của người dùng (nút, phím tắt, khay, cử chỉ, bắt đầu chụp). */
-export type UserTrigger = "hotkey" | "tray" | "gesture" | "gamepad" | "button" | "capture-start" | "background-click" | "unpin";
+export type UserTrigger = "hotkey" | "tray" | "gesture" | "button" | "capture-start" | "background-click" | "unpin";
 /** Island BUỘC phải biến mất (toàn màn hình, game, ẩn khi chụp, ghi đè theo ứng dụng): hoạt động phải đi tiếp ở Orb/nền. */
 export type ForcedTrigger = "fullscreen" | "game" | "capture-hide" | "app-override";
 
 export type CollapseTrigger = AutoTrigger | UserTrigger | ForcedTrigger | "esc";
 
 export const AUTO_TRIGGERS: readonly AutoTrigger[] = ["pointer-leave", "pointer-out", "outside-click", "blur", "hover-timeout", "notice-end", "watchdog", "idle-collapse", "profile-change", "settings-change", "notification", "hook-update", "display-off", "display-change", "pin-toggle-auto"];
-export const USER_TRIGGERS: readonly UserTrigger[] = ["hotkey", "tray", "gesture", "gamepad", "button", "capture-start", "background-click", "unpin"];
+export const USER_TRIGGERS: readonly UserTrigger[] = ["hotkey", "tray", "gesture", "button", "capture-start", "background-click", "unpin"];
 export const FORCED_TRIGGERS: readonly ForcedTrigger[] = ["fullscreen", "game", "capture-hide", "app-override"];
 
 /**

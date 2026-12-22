@@ -7,8 +7,7 @@
   "private": true,
   "main": "dist/main/main/index.js",
   "bin": {
-    "agent-island": "dist/main/cli/index.js",
-    "island": "dist/main/cli/island.js"
+    "agent-island": "dist/main/cli/index.js"
   },
   "scripts": {
     "dev": "npm run build:main && concurrently -k \"vite\" \"wait-on tcp:5173 && cross-env AGENT_ISLAND_DEV=1 electron .\"",

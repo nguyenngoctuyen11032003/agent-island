@@ -116,7 +116,7 @@ await S.run(async () => {
     }
     // Các tab không nằm trên dock mặc định (mở bằng IPC open:tab, như kịch bản M8): quét nếu khung nhìn thật sự đổi.
     const homeText = await S.ev("return document.querySelector('.island').innerText");
-    for (const id of ["quick", "clip", "shelf", "system", "liveact", "calendar", "media", "controls"]) {
+    for (const id of ["quick", "clip", "shelf", "system", "calendar", "media", "controls"]) {
       await S.inv("open:tab", id); await sleep(1300);
       const hasHead = await S.ev("return !!document.querySelector('.island .vhead')");
       const txt = await S.ev("return document.querySelector('.island').innerText");

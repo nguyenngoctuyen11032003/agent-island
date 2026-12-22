@@ -2,7 +2,6 @@
  * Dịch vụ Focus session (M8, Prompt 12.2). KHÔNG import "electron": thư mục dữ liệu, fs, đồng hồ, timer đều truyền vào.
  * Điều khiển module Pomodoro hiện có (đồng hồ + Không làm phiền + island) qua giao diện FocusRuntime, ghi thống kê theo ngày
  * vào focus.json (lưu gộp, trễ `saveDelayMs`), và quyết định chặn thông báo theo ứng dụng.
- * Ghi nhận thời gian cho môn học (study.recordFocus) vẫn đi qua `pomodoro.setOnFocusDone` như trước: service KHÔNG gọi lại để khỏi tính hai lần.
  * Không có timer nào chạy ngoài timer lưu gộp (chỉ tồn tại khi có dữ liệu chưa lưu) và nhịp của Pomodoro khi đang chạy một pha.
  */
 import { normalizeAppList, shouldSuppressNotification } from "../../core/focus-block";
@@ -14,8 +13,8 @@ import { openFocusStore, type FocusFs, type FocusStore } from "./store";
 /** Phần của module Pomodoro mà service dùng (để thử bằng bản thật hoặc bản giả). */
 export interface FocusRuntime {
   state(): PomodoroState;
-  beginFocus(i: { minutes: number; task?: string; taskId?: string; subject?: string }): boolean;
-  begin(mode: "focus" | "break" | "timer", minutes: number, label?: string, subject?: string): void;
+  beginFocus(i: { minutes: number; task?: string; taskId?: string }): boolean;
+  begin(mode: "focus" | "break" | "timer", minutes: number, label?: string): void;
   cancel(): void;
   retag(patch: { task?: string; taskId?: string | null }): void;
   subscribe(fn: (e: PomodoroEvent) => void): () => void;
@@ -36,7 +35,7 @@ export interface FocusServiceDeps {
   log?: (m: string) => void;
 }
 
-export type StartInput = { task?: string; minutes?: number; taskId?: string; subject?: string };
+export type StartInput = { task?: string; minutes?: number; taskId?: string };
 export type StartResult = { ok: true; state: FocusSessionState } | { ok: false; error: "disabled" | "invalid-minutes" | "no-runtime" };
 
 export interface FocusService {
@@ -99,7 +98,6 @@ export function createFocusService(deps: FocusServiceDeps): FocusService {
       phase,
       task: phase === "focus" ? p?.task ?? "" : "",
       ...(phase === "focus" && p?.taskId ? { taskId: p.taskId } : {}),
-      ...(phase === "focus" && p?.subject ? { subject: p.subject } : {}),
       startedAt: phase === "idle" ? 0 : p?.startedAt ?? (p ? p.endsAt - p.totalMs : 0),
       endsAt: phase === "idle" ? 0 : p?.endsAt ?? 0,
       blockedApps: phase === "focus" ? (sessionBlocked ?? normalizeAppList(cfg().blockApps)) : [],
@@ -147,7 +145,7 @@ export function createFocusService(deps: FocusServiceDeps): FocusService {
       if (!c.enabled) return { ok: false, error: "disabled" };
       const minutes = i.minutes === undefined ? c.focusMinutes : i.minutes;
       if (typeof minutes !== "number" || !Number.isFinite(minutes) || minutes < 1) return { ok: false, error: "invalid-minutes" };
-      const ok = deps.runtime()!.beginFocus({ minutes: Math.min(MAX_FOCUS_MINUTES, Math.round(minutes)), task: cleanTaskName(i.task), taskId: i.taskId, subject: i.subject });
+      const ok = deps.runtime()!.beginFocus({ minutes: Math.min(MAX_FOCUS_MINUTES, Math.round(minutes)), task: cleanTaskName(i.task), taskId: i.taskId });
       if (!ok) return { ok: false, error: "invalid-minutes" };
       return { ok: true, state: view() };
     },

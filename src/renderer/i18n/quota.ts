@@ -49,7 +49,7 @@ export default defineNs({
     hintClaudeError: "Không đọc được settings.json của Claude Code: {msg}",
     hintClaudeNoLocal: "Chưa thấy nhật ký Claude Code trên máy để ước tính.",
     hintCodexWait: "Chạy Codex một lượt rồi quay lại: số lấy từ bản ghi phiên của Codex.",
-    codexOff: "Đã tắt đọc hạn mức Codex (Cài đặt › Codex).",
+    codexOff: "Đã tắt đọc hạn mức Codex (Cài đặt › Trợ lý & Agent).",
     codexDayNote: "Codex chỉ giới hạn theo 5 giờ và tuần; “Hôm nay” là số token đã dùng trong ngày (giờ máy), không phải hạn mức.",
     // ---- thao tác status line ----
     actEnable: "Bật nhận % hạn mức",
@@ -108,7 +108,7 @@ export default defineNs({
     hintClaudeError: "Could not read Claude Code's settings.json: {msg}",
     hintClaudeNoLocal: "No Claude Code logs found on this machine to estimate from.",
     hintCodexWait: "Run Codex once and come back: numbers come from Codex's session log.",
-    codexOff: "Reading Codex limits is turned off (Settings › Codex).",
+    codexOff: "Reading Codex limits is turned off (Settings › Assistant & agents).",
     codexDayNote: "Codex limits by 5 hours and by week only; “Today” is tokens used today (local time), not a limit.",
     actEnable: "Turn on usage %",
     actChain: "Chain your status line…",

@@ -11,7 +11,7 @@ export type PinEvent =
   | "click-open"      // bấm viên thuốc/thông báo/cử chỉ mở
   | "pin-toggle"      // nút Pin / phím tắt bật tắt / bấm nền khung
   | "pin-hard"        // mở tab chủ động, chế độ tập trung bật
-  | "unpin"           // thu hẳn (Esc, tay game, hết chế độ tập trung, lệnh thu)
+  | "unpin"           // thu hẳn (Esc, hết chế độ tập trung, lệnh thu)
   | "pointer-leave"   // chuột rời island đủ lâu
   | "outside-click"   // bấm ra ngoài island
   | "blur";           // cửa sổ mất focus

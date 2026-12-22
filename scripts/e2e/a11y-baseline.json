@@ -49,10 +49,6 @@
    "island/tab-system|contrast|div.expanded > div.dock > button.dock-btn[data-id=agents] > i.badge-n",
    "island/tab-system|contrast|div.expanded > div.dock > button.dock-btn[data-id=inbox] > i.badge-n"
   ],
-  "island/tab-liveact": [
-   "island/tab-liveact|contrast|div.expanded > div.dock > button.dock-btn[data-id=agents] > i.badge-n",
-   "island/tab-liveact|contrast|div.expanded > div.dock > button.dock-btn[data-id=inbox] > i.badge-n"
-  ],
   "island/tab-calendar": [
    "island/tab-calendar|contrast|div.expanded > div.dock > button.dock-btn[data-id=agents] > i.badge-n",
    "island/tab-calendar|contrast|div.expanded > div.dock > button.dock-btn[data-id=inbox] > i.badge-n"

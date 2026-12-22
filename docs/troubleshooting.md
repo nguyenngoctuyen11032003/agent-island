@@ -1,6 +1,6 @@
 # Khắc phục sự cố
 
-Trang này đi cùng trang **Cài đặt › Nâng cao › Khắc phục sự cố** trong app (nằm ngay dưới "Sức khỏe & chẩn đoán"). Mỗi mục bên dưới có một nút **Kiểm tra tự động** chạy thật trên máy bạn, rồi cho biết app thấy gì và cách sửa. Bạn có thể đọc tài liệu này trước, hoặc mở thẳng trang trong app và bấm nút.
+Trang này đi cùng trang **Cài đặt › Giới thiệu › Nâng cao › Khắc phục sự cố** trong app (nằm ngay dưới "Sức khỏe & chẩn đoán"). Mỗi mục bên dưới có một nút **Kiểm tra tự động** chạy thật trên máy bạn, rồi cho biết app thấy gì và cách sửa. Bạn có thể đọc tài liệu này trước, hoặc mở thẳng trang trong app và bấm nút.
 
 ![Trang Khắc phục sự cố sau khi bấm "Kiểm tra tất cả"](img/troubleshooting-vi.png)
 
@@ -31,9 +31,9 @@ Trong các bảng bên dưới, phần trong ngoặc nhọn như `{exe}` là ch�
 | Mã | Mức | App báo | Cách sửa |
 | --- | --- | --- | --- |
 | `moduleError` | Có vấn đề | Module đang ở trạng thái lỗi: {error} | Mở Sức khỏe & chẩn đoán để xem chi tiết, rồi tắt và bật lại module ở Cài đặt › Tính năng. |
-| `moduleOff` | Cần xem | Module Thông báo đang tắt nên island không nhận thông báo nào. | Bật module Thông báo ở Cài đặt › Tính năng. |
+| `moduleOff` | Cần xem | Module Thông báo đang tắt nên island không nhận thông báo nào. | Bật module Thông báo ở Cài đặt › Thông báo. |
 | `testOk` | Ổn | Thông báo thử đã tới trung tâm thông báo của island (hãy nhìn dòng vừa hiện trên island). | — |
-| `testFail` | Có vấn đề | Thông báo thử không tới được trung tâm thông báo của island. | Tắt rồi bật lại module Thông báo. Nếu vẫn lỗi, xuất gói chẩn đoán ở trang Sức khỏe & chẩn đoán. |
+| `testFail` | Có vấn đề | Thông báo thử không tới được trung tâm thông báo của island. | Tắt rồi bật lại module Thông báo. Nếu vẫn lỗi, xuất gói chẩn đoán ở mục Sức khỏe & chẩn đoán. |
 | `dndManual` | Cần xem | Bạn đang tạm tắt thông báo (Không làm phiền): thông báo thường chỉ được đếm, không bung ra. | Bấm chuột phải biểu tượng Agent Island ở khay hệ thống rồi chọn Bật lại thông báo. |
 | `dndHost` | Lưu ý | Một module đang giữ Không làm phiền (đang họp, đang gọi hoặc đang tập trung). | — |
 | `focusSession` | Lưu ý | Đang trong phiên tập trung: thông báo thường bị nuốt hoặc chỉ được đếm. | — |
@@ -45,15 +45,15 @@ Trong các bảng bên dưới, phần trong ngoặc nhọn như `{exe}` là ch�
 | `accessOk` | Ổn | Windows cho phép island đọc thông báo. | — |
 | `accessDenied` | Có vấn đề | Windows đang CHẶN island đọc thông báo (quyền truy cập thông báo bị từ chối). | Mở Cài đặt Windows › Quyền riêng tư & bảo mật › Thông báo và bật cho phép ứng dụng truy cập thông báo của bạn. |
 | `accessUnspecified` | Cần xem | Windows chưa cấp quyền đọc thông báo cho island. | Mở trang quyền, bật quyền cho Agent Island rồi quay lại bấm Kiểm tra lại. |
-| `accessError` | Cần xem | Phần đọc thông báo Windows gặp lỗi. | Tắt rồi bật lại “Chép thông báo Windows” ở Cài đặt › Thông báo & tập trung; xem thêm trang Sức khỏe & chẩn đoán. |
+| `accessError` | Cần xem | Phần đọc thông báo Windows gặp lỗi. | Tắt rồi bật lại “Chép thông báo Windows” ở Cài đặt › Thông báo; xem thêm mục Sức khỏe & chẩn đoán. |
 | `accessPending` | Lưu ý | Phần đọc thông báo Windows đang khởi động hoặc chưa chạy. | — |
-| `mirrorOff` | Lưu ý | Island không chép thông báo của các ứng dụng khác (Zalo, Teams…) vì phần này đang tắt. | Bật ở Cài đặt › Thông báo & tập trung (cần bạn đồng ý quyền riêng tư). |
-| `sourceBad` | Cần xem | Nguồn hộp thư “{label}” đang {status}. | Mở Cài đặt › Hộp thư để xem nguyên nhân và cách sửa của nguồn đó. |
+| `mirrorOff` | Lưu ý | Island không chép thông báo của các ứng dụng khác (Zalo, Teams…) vì phần này đang tắt. | Bật ở Cài đặt › Thông báo (cần bạn đồng ý quyền riêng tư). |
+| `sourceBad` | Cần xem | Nguồn hộp thư “{label}” đang {status}. | Mở Cài đặt › Thông báo › Hộp thư để xem nguyên nhân và cách sửa của nguồn đó. |
 | `privacyBody` | Lưu ý | Chế độ riêng tư đang bật: island chỉ hiện tên ứng dụng, không hiện nội dung thông báo. | — |
 
 **Sửa bằng tay:**
 
-1. Bật module **Thông báo** ở Cài đặt › Tính năng, rồi bật phần chép thông báo Windows ở Cài đặt › Thông báo & tập trung (phần này tắt mặc định và cần bạn đồng ý).
+1. Bật module **Thông báo** và phần chép thông báo Windows ở Cài đặt › Thông báo (phần này tắt mặc định và cần bạn đồng ý).
 2. Mở Cài đặt Windows › Hệ thống › Thông báo và tắt **Không làm phiền** (hoặc cho phép từng ứng dụng bạn cần).
 3. Mở Cài đặt Windows › Quyền riêng tư & bảo mật › Thông báo và cho phép ứng dụng truy cập thông báo.
 4. Quay lại trang này, bấm **Kiểm tra lại**.
@@ -70,26 +70,26 @@ Giới hạn: Windows không cho trả lời hay bấm nút thay ứng dụng kh
 | --- | --- | --- | --- |
 | `moduleError` | Có vấn đề | Module đang ở trạng thái lỗi: {error} | Mở Sức khỏe & chẩn đoán để xem chi tiết, rồi tắt và bật lại module ở Cài đặt › Tính năng. |
 | `agentsOff` | Cần xem | Module Agent đang tắt nên island không hiển thị các agent. | Bật module Agent ở Cài đặt › Tính năng. |
-| `serverDown` | Có vấn đề | Máy chủ nhận sự kiện hook không nghe ở cổng {port}. | Đổi cổng ở Cài đặt › Nâng cao (bật “Tùy chỉnh nâng cao” để thấy mục cổng) rồi khởi động lại app. Hook đọc cổng từ config.json nên không cần cài lại. |
+| `serverDown` | Có vấn đề | Máy chủ nhận sự kiện hook không nghe ở cổng {port}. | Đổi cổng ở Cài đặt › Giới thiệu › Nâng cao rồi khởi động lại app. Hook đọc cổng từ config.json nên không cần cài lại. |
 | `serverOk` | Ổn | Máy chủ nhận hook đang nghe ở cổng {port}. | — |
-| `nodeMissing` | Có vấn đề | Không tìm thấy Node.js trên PATH: hook là script Node nên sẽ không chạy. | Cài Node.js bản mới (nodejs.org; bản 22 trở lên là bản được kiểm thử), mở lại terminal rồi bấm Cài lại hook ở trang Agent. |
-| `agentError` | Cần xem | Không đọc được cấu hình hook của {name}: {error} | Mở trang Agent. Nếu tệp cấu hình bị hỏng JSON, hãy sửa tay rồi bấm Cài. |
-| `hookOutdated` | Cần xem | Hook của {name} là bản cũ (đường dẫn hoặc phiên bản đã đổi). | Mở trang Agent và bấm Cài lại. Phiên agent đang mở cần khởi động lại để nhận hook mới. |
+| `nodeMissing` | Có vấn đề | Không tìm thấy Node.js trên PATH: hook là script Node nên sẽ không chạy. | Cài Node.js bản mới (nodejs.org; bản 22 trở lên là bản được kiểm thử), mở lại terminal rồi bấm Cài lại hook ở trang Trợ lý & Agent. |
+| `agentError` | Cần xem | Không đọc được cấu hình hook của {name}: {error} | Mở trang Trợ lý & Agent. Nếu tệp cấu hình bị hỏng JSON, hãy sửa tay rồi bấm Cài. |
+| `hookOutdated` | Cần xem | Hook của {name} là bản cũ (đường dẫn hoặc phiên bản đã đổi). | Mở trang Trợ lý & Agent và bấm Cài lại. Phiên agent đang mở cần khởi động lại để nhận hook mới. |
 | `hookOk` | Ổn | Hook của {name} đã cài và đúng phiên bản. | — |
-| `agentNotFound` | Lưu ý | Chưa thấy lệnh của {name} trên PATH (bỏ qua). Nếu bạn dùng qua tiện ích VS Code hoặc ứng dụng, vẫn nên cài hook ở trang Agent. | — |
-| `hookMissing` | Cần xem | Chưa cài hook cho {name}. | Mở trang Agent và bấm Cài. Phiên agent đang mở cần khởi động lại. |
+| `agentNotFound` | Lưu ý | Chưa thấy lệnh của {name} trên PATH (bỏ qua). Nếu bạn dùng qua tiện ích VS Code hoặc ứng dụng, vẫn nên cài hook ở trang Trợ lý & Agent. | — |
+| `hookMissing` | Cần xem | Chưa cài hook cho {name}. | Mở trang Trợ lý & Agent và bấm Cài. Phiên agent đang mở cần khởi động lại. |
 | `spool` | Cần xem | Có khoảng {kb} KB sự kiện hook đang xếp hàng: hook từng không gửi được cho app (app tắt, sai cổng hoặc sai token). | Kiểm tra cổng ở trên. Sự kiện xếp hàng sẽ được đọc lại khi app khởi động lần sau. |
 | `noEvents` | Lưu ý | Chưa nhận sự kiện nào từ agent kể từ lúc app mở. | — |
 | `lastEvent` | Ổn | Sự kiện gần nhất từ agent cách đây {min} phút; {live} phiên đang mở. | — |
 
 **Sửa bằng tay:**
 
-1. Mở **Cài đặt › Agent**, bấm **Cài** (hoặc Cài lại) cho agent bạn dùng. Phiên đang mở phải khởi động lại để nhận hook.
+1. Mở **Cài đặt › Trợ lý & Agent**, bấm **Cài** (hoặc Cài lại) cho agent bạn dùng. Phiên đang mở phải khởi động lại để nhận hook.
 2. Với Codex: sau khi cài, mở Codex, gõ `/hooks` và tin cậy các hook của Agent Island (một lần).
 3. Chưa có Node.js: cài Node.js bản mới (bản 22 trở lên là bản được kiểm thử) rồi mở lại terminal.
 4. Spool phình lên: hook từng gửi không được cho app (app tắt, sai cổng, sai token). Sự kiện được đọc lại ở lần mở app sau; đừng xóa tay trừ khi bạn chắc không cần.
-5. Cổng bị chiếm: đổi cổng ở Cài đặt › Nâng cao (bật "Tùy chỉnh nâng cao" để thấy mục cổng), rồi khởi động lại app. Hook đọc cổng từ `config.json` nên không cần cài lại.
-6. Muốn kiểm sâu hơn: **Cài đặt › Sức khỏe & chẩn đoán** có gói chẩn đoán (đã che bí mật) để đính kèm khi báo lỗi.
+5. Cổng bị chiếm: đổi cổng ở Cài đặt › Giới thiệu › Nâng cao, rồi khởi động lại app. Hook đọc cổng từ `config.json` nên không cần cài lại.
+6. Muốn kiểm sâu hơn: **Cài đặt › Giới thiệu › Nâng cao › Sức khỏe & chẩn đoán** có gói chẩn đoán (đã che bí mật) để đính kèm khi báo lỗi.
 
 ## 3. Island ở sai màn hình
 
@@ -137,18 +137,18 @@ Lưu ý khi thử trên một máy có nhiều bản Agent Island cùng chạy (
 
 **Triệu chứng:** island biến mất khi xem video hoặc chơi game; hoặc ngược lại, island đè lên ứng dụng toàn màn hình.
 
-**Nút kiểm tra làm gì:** dò một lần ứng dụng đang ở phía trước (không ghi lại), xem nó có toàn màn hình không, rồi đối chiếu với việc island đang nhường chỗ hay không, kèm công tắc "Ẩn khi ứng dụng khác toàn màn hình" (Cài đặt › Island thông minh, mặc định tắt), danh sách ngoại lệ và chế độ Island thông minh (orb, tự ẩn).
+**Nút kiểm tra làm gì:** dò một lần ứng dụng đang ở phía trước (không ghi lại), xem nó có toàn màn hình không, rồi đối chiếu với việc island đang nhường chỗ hay không, kèm công tắc "Ẩn khi ứng dụng khác toàn màn hình" (Cài đặt › Giao diện › Island thông minh, mặc định tắt), danh sách ngoại lệ và chế độ Island thông minh (orb, tự ẩn).
 
 | Mã | Mức | App báo | Cách sửa |
 | --- | --- | --- | --- |
-| `probeFail` | Cần xem | Không dò được ứng dụng đang ở phía trước (PowerShell bị chặn hoặc quá chậm). | Kiểm tra PowerShell có chạy được không (chính sách bảo mật hoặc phần mềm diệt virus); xem trang Sức khỏe & chẩn đoán. |
+| `probeFail` | Cần xem | Không dò được ứng dụng đang ở phía trước (PowerShell bị chặn hoặc quá chậm). | Kiểm tra PowerShell có chạy được không (chính sách bảo mật hoặc phần mềm diệt virus); xem mục Sức khỏe & chẩn đoán. |
 | `yielding` | Lưu ý | Island đang nhường chỗ vì {exe} đang toàn màn hình. Thoát toàn màn hình thì island tự hiện lại. | — |
 | `mediaExempt` | Lưu ý | {exe} (trình duyệt/trình phát video) đang toàn màn hình; island vẫn hiện vì “Cả trình duyệt và trình phát video” đang tắt (mặc định). | — |
 | `excepted` | Lưu ý | {exe} đang toàn màn hình nhưng nằm trong danh sách ngoại lệ nên island không nhường chỗ. | — |
-| `exclusiveAvoidOff` | Cần xem | {exe} đang toàn màn hình độc quyền (game Direct3D hoặc trình chiếu) nhưng “Ẩn khi ứng dụng khác toàn màn hình” đang tắt: island có thể bị che hoặc đè lên ứng dụng. | Bật “Ẩn khi ứng dụng khác toàn màn hình” ở Cài đặt › Island thông minh (mặc định tắt: island luôn hiện). |
-| `avoidOff` | Lưu ý | {exe} đang toàn màn hình; island vẫn hiện vì “Ẩn khi ứng dụng khác toàn màn hình” đang tắt (mặc định). | Bật “Ẩn khi ứng dụng khác toàn màn hình” ở Cài đặt › Island thông minh (mặc định tắt: island luôn hiện). |
+| `exclusiveAvoidOff` | Cần xem | {exe} đang toàn màn hình độc quyền (game Direct3D hoặc trình chiếu) nhưng “Ẩn khi ứng dụng khác toàn màn hình” đang tắt: island có thể bị che hoặc đè lên ứng dụng. | Bật “Ẩn khi ứng dụng khác toàn màn hình” ở Cài đặt › Giao diện › Island thông minh (mặc định tắt: island luôn hiện). |
+| `avoidOff` | Lưu ý | {exe} đang toàn màn hình; island vẫn hiện vì “Ẩn khi ứng dụng khác toàn màn hình” đang tắt (mặc định). | Bật “Ẩn khi ứng dụng khác toàn màn hình” ở Cài đặt › Giao diện › Island thông minh (mặc định tắt: island luôn hiện). |
 | `exclusiveNotYielding` | Cần xem | {exe} chạy toàn màn hình độc quyền nhưng island chưa nhường chỗ (có thể game ở màn hình khác với island). | Windows không cho cửa sổ nào hiện lên trên game toàn màn hình độc quyền. Đổi game sang chế độ cửa sổ không viền (Borderless) nếu bạn cần thấy island hoặc orb. |
-| `fullscreenNotYielding` | Cần xem | {exe} đang toàn màn hình nhưng island chưa nhường chỗ (có thể nó ở màn hình khác island, hoặc Island thông minh đang giữ island). | Kiểm tra “Ẩn khi ứng dụng khác toàn màn hình” và danh sách ngoại lệ ở Cài đặt › Island thông minh. |
+| `fullscreenNotYielding` | Cần xem | {exe} đang toàn màn hình nhưng island chưa nhường chỗ (có thể nó ở màn hình khác island, hoặc Island thông minh đang giữ island). | Kiểm tra “Ẩn khi ứng dụng khác toàn màn hình” và danh sách ngoại lệ ở Cài đặt › Giao diện › Island thông minh. |
 | `noFullscreenNow` | Ổn | Không có ứng dụng toàn màn hình nào đang chặn island (ứng dụng phía trước: {exe}). | — |
 | `selfForeground` | Lưu ý | Ứng dụng đang ở phía trước lúc này là chính Agent Island (cửa sổ Cài đặt chứa nút bạn vừa bấm), nên chưa thể biết game hay ứng dụng khác có chặn island không. | — |
 | `orbMode` | Lưu ý | Island thông minh đang thu island thành orb (chơi game hoặc trợ lý đang trao đổi). Bấm orb để mở lại. | — |
@@ -157,9 +157,9 @@ Lưu ý khi thử trên một máy có nhiều bản Agent Island cùng chạy (
 
 **Sửa bằng tay:**
 
-- Bật **Nhường chỗ khi app khác toàn màn hình** ở Cài đặt › Peeks, toàn màn hình & lời bài hát.
+- Bật **Nhường chỗ khi app khác toàn màn hình** ở Cài đặt › Thông báo.
 - Game toàn màn hình *độc quyền* (Direct3D) che mọi cửa sổ khác, kể cả island và orb: đổi game sang chế độ cửa sổ không viền (Borderless) nếu bạn cần thấy island.
-- Island đang là orb: bấm orb để mở lại; quy tắc nằm ở Cài đặt › Island thông minh.
+- Island đang là orb: bấm orb để mở lại; quy tắc nằm ở Cài đặt › Giao diện › Island thông minh.
 
 **Vì sao có nút "Kiểm tra sau 5 giây":** khi bạn bấm nút trong cửa sổ Cài đặt thì cửa sổ Cài đặt đang ở phía trước, nên phép dò thấy chính Agent Island chứ không thấy game hay video của bạn (app báo mã `selfForeground`, không dám khẳng định "không có gì chặn"). Hãy bấm **Kiểm tra sau 5 giây**, chuyển sang game hoặc ứng dụng cần thử trong lúc đếm ngược, và app sẽ dò đúng lúc đó.
 
@@ -167,11 +167,11 @@ Lưu ý khi thử trên một máy có nhiều bản Agent Island cùng chạy (
 
 Những việc dưới đây nằm ngoài khả năng kiểm của app nên **không có nút giả**; hãy làm theo hướng dẫn:
 
-- **Trợ lý báo chưa đăng nhập / chưa có CLI:** vào **Cài đặt › Trợ lý AI** bấm **Đăng nhập** (hoặc **Cài đặt và đăng nhập** nếu máy chưa có CLI). Nếu trình duyệt không mở, dùng liên kết/ô dán mã ngay tại đó. Cách thủ công: chạy lệnh app hiện (`claude auth login` hoặc `codex login`) ở terminal rồi bấm "Kiểm tra lại" ở trợ lý.
+- **Trợ lý báo chưa đăng nhập / chưa có CLI:** vào **Cài đặt › Trợ lý & Agent & Agent** bấm **Đăng nhập** (hoặc **Cài đặt và đăng nhập** nếu máy chưa có CLI). Nếu trình duyệt không mở, dùng liên kết/ô dán mã ngay tại đó. Cách thủ công: chạy lệnh app hiện (`claude auth login` hoặc `codex login`) ở terminal rồi bấm "Kiểm tra lại" ở trợ lý.
 - **`settings.json` hoặc `hooks.json` của agent bị hỏng JSON:** trình cài dừng và báo lỗi, không tự sửa; hãy sửa tay tệp đó.
 - **SmartScreen cảnh báo khi cài:** bản hiện chưa ký số; xem [`docs/releases/PROCESS.md`](releases/PROCESS.md#kiểm-tra-bản-tải-về-dành-cho-người-dùng-cuối).
 - **Gỡ hoàn toàn:** xem mục "Gỡ cài đặt" trong [README](../README.md).
 
 ## Vẫn chưa được?
 
-Mở **Cài đặt › Sức khỏe & chẩn đoán**, xuất gói chẩn đoán (đã che bí mật, bạn chọn nơi lưu) và kèm vào báo lỗi. Lỗ hổng bảo mật báo riêng theo [`SECURITY.md`](../SECURITY.md).
+Mở **Cài đặt › Giới thiệu › Nâng cao › Sức khỏe & chẩn đoán**, xuất gói chẩn đoán (đã che bí mật, bạn chọn nơi lưu) và kèm vào báo lỗi. Lỗ hổng bảo mật báo riêng theo [`SECURITY.md`](../SECURITY.md).

@@ -157,7 +157,7 @@ export const SHF_CHANNELS = ["list", "add", "remove", "clear", "setMode", "revea
 
 // ───────────────────────── Công cụ nhanh theo nhóm (12.5) ─────────────────────────
 export type QuickGroup = "dev" | "office" | "student" | "creator" | "gamer" | "media";
-export const QUICK_TOOLS = ["eyedropper", "screenshot", "clocks", "units", "terminal", "today", "flashcards", "due", "repo", "prep"] as const;
+export const QUICK_TOOLS = ["eyedropper", "screenshot", "clocks", "units", "terminal", "today", "repo", "prep"] as const;
 export type QuickToolId = (typeof QUICK_TOOLS)[number];
 export interface QuickToolInfo { id: QuickToolId; groups: QuickGroup[]; icon: string; enabled: boolean; available: boolean; reason?: string }
 export const QT_CHANNELS = ["list", "run", "convert", "clocks", "pickColor", "capture"] as const;

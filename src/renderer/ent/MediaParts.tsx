@@ -1,5 +1,4 @@
 import type { LyricsSourceInfo } from "../../core/ent-types";
-import { meterBars, METER_SHAPE } from "./audio-model";
 import { formatOffset } from "./format";
 import { useTe } from "./i18n";
 import { stepOffset, type SessionChip } from "./media-model";
@@ -70,15 +69,5 @@ export function LyricsSourcesList({ sources, failed, onRetry }: { sources: reado
         </ul>
       )}
     </div>
-  );
-}
-
-/** Sóng âm theo mức đỉnh thật (5 thanh, hình dạng cố định × mức đỉnh). Giảm chuyển động hoặc chưa đo: tĩnh. Không hoạt ảnh tự chạy. */
-export function PeakWave({ peak, reduced, size = 22 }: { peak: number; reduced?: boolean; size?: number }) {
-  const bars = reduced ? METER_SHAPE.map((k) => Math.round(k * 0.6 * 100) / 100) : meterBars(peak);
-  return (
-    <span className={`ent-peak${reduced ? " static" : ""}`} style={{ height: size }} aria-hidden="true">
-      {bars.map((h, i) => <i key={i} style={{ transform: `scaleY(${h})` }} />)}
-    </span>
   );
 }

@@ -6,8 +6,6 @@ export function dockCtx(snap: Snapshot): DockCtx {
   const d = snap.data ?? {};
   let sessionsVisible = 0, sessionsLive = 0;
   for (const s of snap.sessions ?? []) if (!s.hidden) { sessionsVisible++; if (s.state !== "ended") sessionsLive++; }
-  const la = snap.settings?.features?.la as { enabled?: boolean } | undefined;
-  const acts = (d.liveactivity as { activities?: unknown } | undefined)?.activities;
   const quick = snap.settings?.features?.quick as { enabled?: unknown[] } | undefined;
   return {
     modules: snap.settings?.modules ?? {},
@@ -19,8 +17,6 @@ export function dockCtx(snap: Snapshot): DockCtx {
     inboxUnread: (d.inbox as { counts?: { unread?: number } } | undefined)?.counts?.unread ?? 0,
     notifCount: (d.notifications as { items?: unknown[] } | undefined)?.items?.length ?? 0,
     reminders: (d.calendar as { reminders?: unknown[] } | undefined)?.reminders?.length ?? 0,
-    liveActivities: Array.isArray(acts) ? acts.length : 0,
-    liveActivityEnabled: la?.enabled === true,
     quickEnabled: Array.isArray(quick?.enabled) ? quick.enabled.length : 0,
     pinned: snap.settings?.pinnedTabs ?? [],
   };
@@ -33,7 +29,7 @@ export function ruleOf(id: string, snap: Snapshot): DockRule {
 
 /**
  * Danh sách nút dock (chưa sắp thứ tự): nút lõi rồi tab tính năng, mỗi nút kèm `show`/`badge` theo quy tắc thông minh.
- * Nút đã gộp (calendar/notifications/mirror) luôn `show:false`. Tab lạ (chưa có quy tắc) dùng `show`/`badge` riêng của nó.
+ * Nút đã gộp (calendar/notifications) luôn `show:false`. Tab lạ (chưa có quy tắc) dùng `show`/`badge` riêng của nó.
  */
 export function buildDockButtons<T extends { id: string; icon: unknown; label: string; show?(s: Snapshot): boolean; badge?(s: Snapshot): number | undefined }>(
   snap: Snapshot, buttons: readonly T[],

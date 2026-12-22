@@ -2,8 +2,6 @@ import { useMemo } from "react";
 import { DEFAULT_CLIP_SETTINGS, DEFAULT_FOCUS_SETTINGS, DEFAULT_LAUNCHER_SETTINGS, DEFAULT_NOTES_SETTINGS, DEFAULT_SHELF_SETTINGS, DEFAULT_TASKS_SETTINGS, type ClipSettings as ClipCfg, type FocusSettings as FocusCfg, type LauncherSettings as LncCfg, type NotesSettings as NotesCfg, type ShelfSettings as ShelfCfg, type TasksSettings as TasksCfg } from "../../core/m8-types";
 import { ClipSettings } from "../clip";
 import { FocusSettings } from "../focus";
-import type { Key } from "../i18n";
-import { Icon } from "../icons";
 import { LauncherSettings } from "../launcher/LauncherSettings";
 import { NotesSettings } from "../notes";
 import { QuickSettings } from "../quick";
@@ -19,12 +17,10 @@ import type { SettingsTabDef, SettingsTabProps } from "./types";
 type Raw = Record<string, unknown> | undefined;
 const mix = <T extends object>(d: T, raw: Raw): T => ({ ...d, ...(raw as Partial<T> | undefined) });
 
-/** Mỗi vùng công cụ tự dựng các khối cài đặt (design-system) của mình; trang chỉ thêm tiêu đề, không bọc thêm thẻ. */
-function Block({ title, children }: { title: string; children: React.ReactNode }) {
-  return <section className="tls-sec"><h2 className="tls-h">{title}</h2>{children}</section>;
-}
+export type ToolId = "launcher" | "focus" | "tasks" | "notes" | "clip" | "shelf" | "quick";
 
-function ToolsSettingsPage({ settings, lang, setFeature, setMsg }: SettingsTabProps) {
+/** Tùy chọn của MỘT công cụ (nằm dưới công tắc/hàng của nó ở trang Tính năng). "tasks" gồm cả Lời nhắc (cùng mảnh cài đặt). */
+export function ToolSettings({ which, settings, lang, setFeature, setMsg }: SettingsTabProps & { which: ToolId }) {
   const vi = lang === "vi";
   const k = dict[lang];
   const f = settings.features ?? {};
@@ -37,23 +33,17 @@ function ToolsSettingsPage({ settings, lang, setFeature, setMsg }: SettingsTabPr
   const shelf = useMemo(() => mix<ShelfCfg>(DEFAULT_SHELF_SETTINGS, f.shelf), [f.shelf]);
   const quick = useMemo(() => ({ enabled: [], groups: [], clocks: [], shotDir: "", ...(f.quick ?? {}) }) as Parameters<typeof QuickSettings>[0]["settings"], [f.quick]);
   return (
-    <>
-      <Block title={k.launcher}><LauncherSettings vi={vi} settings={lnc} onSettings={save("lnc")} /></Block>
-      <Block title={k.focus}><FocusSettings vi={vi} settings={focus} onSettings={save("focus")} /></Block>
-      <Block title={k.tasks}><TasksSettings vi={vi} settings={tasks} onSettings={save("tasks")} /></Block>
-      <Block title={k.remind}><RemindSettings vi={vi} settings={tasks} onSettings={save("tasks")} /></Block>
-      <Block title={k.notes}><NotesSettings vi={vi} settings={notes} onSettings={save("notes")} /></Block>
-      <Block title={k.clip}><ClipSettings vi={vi} settings={clip} onSettings={save("clip")} /></Block>
-      <Block title={k.shelf}><ShelfSettings vi={vi} settings={shelf} onSettings={save("shelf")} /></Block>
-      <Block title={k.quick}><QuickSettings vi={vi} settings={quick} onSettings={save("quick")} /></Block>
-    </>
+    <div className="tls-sec">
+      {which === "launcher" && <LauncherSettings vi={vi} settings={lnc} onSettings={save("lnc")} />}
+      {which === "focus" && <FocusSettings vi={vi} settings={focus} onSettings={save("focus")} />}
+      {which === "tasks" && <><TasksSettings vi={vi} settings={tasks} onSettings={save("tasks")} /><RemindSettings vi={vi} settings={tasks} onSettings={save("tasks")} /></>}
+      {which === "notes" && <NotesSettings vi={vi} settings={notes} onSettings={save("notes")} />}
+      {which === "clip" && <ClipSettings vi={vi} settings={clip} onSettings={save("clip")} />}
+      {which === "shelf" && <ShelfSettings vi={vi} settings={shelf} onSettings={save("shelf")} />}
+      {which === "quick" && <QuickSettings vi={vi} settings={quick} onSettings={save("quick")} />}
+    </div>
   );
 }
 
-export const tab: SettingsTabDef = {
-  id: "tools",
-  label: "tools.page" as Key,
-  icon: ({ size }) => <Icon name="tools" size={size} />,
-  c1: "var(--ai-accent)", c2: "var(--ai-accent)",
-  Component: ToolsSettingsPage,
-};
+/** Không còn trang "Công cụ" riêng (mỗi công cụ nằm ở trang Tính năng). */
+export const tab: SettingsTabDef | null = null;

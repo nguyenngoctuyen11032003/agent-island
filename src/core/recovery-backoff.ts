@@ -2,7 +2,7 @@
  * Lõi thuần khôi phục tiến trình (M11 / Prompt 15.4): lùi dần (backoff) + trạng thái "đang khôi phục" của native helper.
  * Không import electron/fs; đồng hồ và nguồn ngẫu nhiên truyền vào (kiểm thử bằng đồng hồ giả).
  *
- * Dùng cho mọi helper chạy dài (audio, thông báo Windows, gamepad, double-ctrl...): chết → `died()` cho biết CHỜ BAO LÂU rồi chạy lại
+ * Dùng cho mọi helper chạy dài (thông báo Windows, double-ctrl...): chết → `died()` cho biết CHỜ BAO LÂU rồi chạy lại
  * hay BỎ CUỘC; `info()` cho module phụ thuộc biết đang "khôi phục (lần n/N, thử lại sau x ms)" thay vì hiện trống.
  */
 

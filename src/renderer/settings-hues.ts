@@ -8,7 +8,13 @@ export type Hue = readonly [string, string];
 export const PAGE_HUES: Readonly<Record<string, Hue>> = {
   general: ["#9aa3b2", "#5f6878"], features: ["#5ab0ff", "#2f6bff"], appearance: ["#ff8bd0", "#b04bff"], assistant: ["#c38bff", "#6b5bff"],
   notify: ["#ff8a65", "#f0452b"], hotkeys: ["#7ee0e0", "#2f9dd0"], privacy: ["#4fe08a", "#1fae5b"],
-  advanced: ["#8e9bb0", "#4a5468"], backup: ["#7ee0a1", "#26a85a"], about: ["#5ab0ff", "#7b5bff"],
+  about: ["#5ab0ff", "#7b5bff"],
+};
+/** Công cụ không có công tắc (cuối trang Tính năng) và Điều khiển máy. */
+export const TOOL_HUES: Readonly<Record<string, { icon: string; hue: Hue }>> = {
+  launcher: { icon: "grid", hue: ["#5ab0ff", "#2f6bff"] }, tasks: { icon: "tick", hue: ["#4fe08a", "#1fae5b"] },
+  shelf: { icon: "shelf", hue: ["#9c8cff", "#5b4be0"] }, quick: { icon: "tools", hue: ["#ffb347", "#ff7a1a"] },
+  cu: { icon: "keyboard", hue: ["#c38bff", "#6b5bff"] },
 };
 export const FALLBACK_HUE: Hue = ["#8e9bb0", "#56627a"];
 
@@ -23,7 +29,4 @@ export const MOD_HUES: Readonly<Record<string, { icon: string; hue: Hue }>> = {
   lyrics: { icon: "music", hue: ["#ff7ab8", "#d6338a"] }, updater: { icon: "download", hue: ["#7ee0a1", "#26a85a"] },
   codex: { icon: "agent", hue: ["#a5b4c8", "#56627a"] },
   inbox: { icon: "bell", hue: ["#5ab0ff", "#2f6bff"] }, profile: { icon: "grid", hue: ["#9c8cff", "#5b4be0"] },
-  audio: { icon: "music", hue: ["#7ee0e0", "#2f9dd0"] }, game: { icon: "grid", hue: ["#ffb347", "#ff7a1a"] },
-  chips: { icon: "timer", hue: ["#4fe08a", "#1fae5b"] }, study: { icon: "note", hue: ["#ffd75e", "#f0a91c"] },
-  liveactivity: { icon: "system", hue: ["#ff7a7a", "#e0433f"] },
 };

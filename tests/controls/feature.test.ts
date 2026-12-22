@@ -20,7 +20,7 @@ function ctx() {
 afterEach(() => { void mainModule?.stop(); });
 
 describe("feature controls (IPC)", () => {
-  it("chỉ đăng ký kênh trong tiền tố controls:/mirror:", () => {
+  it("chỉ đăng ký kênh trong tiền tố controls:", () => {
     const { handlers } = ctx();
     expect([...handlers.keys()].sort()).toEqual(["controls:capture", "controls:cmd", "controls:config", "controls:open-settings", "controls:state", "controls:watch"]);
   });
@@ -50,7 +50,7 @@ describe("feature controls (IPC)", () => {
 
   it("config trả mảnh cài đặt đã kiểm tra", () => {
     const { call } = ctx();
-    expect(call("controls:config")).toEqual({ mirrorFlip: true, wifiScan: true, appVolumes: true });
+    expect(call("controls:config")).toEqual({ wifiScan: true, appVolumes: true });
   });
 });
 
@@ -66,14 +66,14 @@ describe("settingsUri", () => {
 
 describe("allowMedia (quyền camera/mic)", () => {
   it("chỉ cửa sổ island; camera chỉ khi module controls bật; mic giữ như cũ", () => {
-    expect(allowMedia({ permission: "media", isIsland: true, mediaTypes: ["audio"], controlsOn: false })).toBe(true);
-    expect(allowMedia({ permission: "media", isIsland: true, mediaTypes: ["video"], controlsOn: false })).toBe(false);
-    expect(allowMedia({ permission: "media", isIsland: true, mediaTypes: ["video"], controlsOn: true })).toBe(true);
-    expect(allowMedia({ permission: "media", isIsland: false, mediaTypes: ["audio"], controlsOn: true })).toBe(false);
-    expect(allowMedia({ permission: "geolocation", isIsland: true, mediaTypes: [], controlsOn: true })).toBe(false);
-    expect(allowMedia({ permission: "media", isIsland: true, mediaTypes: undefined, controlsOn: true })).toBe(true);
-    expect(allowMedia({ permission: "media", isIsland: true, mediaTypes: ["unknown"], controlsOn: false })).toBe(true);
-    expect(allowMedia({ permission: "media", isIsland: true, mediaTypes: ["audio", "video"], controlsOn: false })).toBe(false);
+    expect(allowMedia({ permission: "media", isIsland: true, mediaTypes: ["audio"] })).toBe(true);
+    expect(allowMedia({ permission: "media", isIsland: true, mediaTypes: ["video"] })).toBe(false);
+    expect(allowMedia({ permission: "media", isIsland: true, mediaTypes: ["video"] })).toBe(false);
+    expect(allowMedia({ permission: "media", isIsland: false, mediaTypes: ["audio"] })).toBe(false);
+    expect(allowMedia({ permission: "geolocation", isIsland: true, mediaTypes: [] })).toBe(false);
+    expect(allowMedia({ permission: "media", isIsland: true, mediaTypes: undefined })).toBe(true);
+    expect(allowMedia({ permission: "media", isIsland: true, mediaTypes: ["unknown"] })).toBe(true);
+    expect(allowMedia({ permission: "media", isIsland: true, mediaTypes: ["audio", "video"] })).toBe(false);
   });
 });
 

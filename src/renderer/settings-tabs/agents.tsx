@@ -6,16 +6,15 @@ import { PhoneSection } from "../PhoneSection";
 import type { Key } from "../i18n";
 import { PermSettings } from "../perm";
 import { RemoteSection } from "../remote";
-import { Group, Num, Row, Toggle } from "../settings-ui";
+import { Group, Num, Row, TextIn, Toggle } from "../settings-ui";
 import { HotkeyInput } from "../HotkeyInput";
-import { openSettingsPage } from "./agent-links";
 import { CodexSettings, codexIndex } from "./codex";
 import { ApproveOnIsland, HookClaude } from "./hook-claude";
 import { sec } from "./sec";
 import type { SettingsTabDef, SettingsTabProps } from "./types";
 
 /**
- * Trang Cài đặt › Agent. Các mục (mốc `sec`) theo thứ tự, mỗi cài đặt chỉ nằm MỘT nơi:
+ * Mục Agent của trang Cài đặt › Trợ lý & Agent. Các mục (mốc `sec`) theo thứ tự, mỗi cài đặt chỉ nằm MỘT nơi:
  *  - `chung`   : Allow/Deny trên island, quy tắc "Luôn cho phép" + nhật ký, mặc định phạm vi/hạn, tóm tắt & cảnh báo, phiên (âm báo, im lặng, ẩn phiên cũ);
  *  - `claude`  : hook Claude Code (cài/gỡ/trạng thái; MỘT chỗ cài duy nhất);
  *  - `codex`   : toàn bộ trang Codex cũ (alias `#codex` cuộn tới mốc này);
@@ -90,7 +89,25 @@ function sessionsGroup(p: SettingsTabProps, a: AgentsSettings, k: K, save: Save)
           others={[{ label: p.lang === "vi" ? "Bung / thu island" : "Toggle island", v: s.hotkey }, { label: p.lang === "vi" ? "Trợ lý" : "Assistant", v: s.assistantHotkey }, { label: p.lang === "vi" ? "Tìm nhanh" : "Quick search", v: s.launcherHotkey }, { label: p.lang === "vi" ? "Nói để ra lệnh" : "Push to talk", v: s.voiceHotkey }, { label: p.lang === "vi" ? "Nói chuyện trực tiếp" : "Talk live", v: s.liveHotkey }]}
           onChange={(v) => save({ sessions: { ...a.sessions, nextNeedsHotkey: v } })} />
       </Row>
-      <Row title={k("projNames")} desc={k("projNamesD")}><button type="button" onClick={() => openSettingsPage("#advanced")}>{k("openAdvanced")}</button></Row>
+    </Group>
+  );
+}
+
+/** Tên hiển thị và ẩn dự án (dữ liệu của phiên Claude/Codex nên nằm cùng mục Agent). Chưa có dự án thì không vẽ gì. */
+function projectsGroup(p: SettingsTabProps, k: K): ReactNode {
+  const { s, d, set, vi } = p.ctx;
+  const projects = d.projects ?? [];
+  if (!projects.length) return null;
+  return (
+    <Group title={k("projNames")}>
+      {projects.map((dir) => (
+        <Row key={dir} title={dir} tip={dir}>
+          <div className="inline">
+            <TextIn v={s.projectNames[dir] ?? ""} placeholder={vi ? "Tên hiển thị" : "Display name"} label={`${vi ? "Tên hiển thị" : "Display name"}: ${dir}`} onCommit={(v) => void set({ projectNames: { ...s.projectNames, [dir]: v } })} />
+            <span className="muted hide-lbl">{vi ? "Ẩn" : "Hide"}</span><Toggle on={s.hiddenProjects.includes(dir)} onChange={(v) => void set({ hiddenProjects: v ? [...s.hiddenProjects, dir] : s.hiddenProjects.filter((x) => x !== dir) })} label={`${vi ? "Ẩn" : "Hide"}: ${dir}`} />
+          </div>
+        </Row>
+      ))}
     </Group>
   );
 }
@@ -109,6 +126,7 @@ function AgentsSettingsPage(p: SettingsTabProps) {
       {rulesGroup(a, k, save)}
       {insightGroup(a, k, save)}
       {sessionsGroup(p, a, k, save)}
+      {projectsGroup(p, k)}
 
       {sec("claude", k("secClaude"))}
       {HookClaude(ctx)}

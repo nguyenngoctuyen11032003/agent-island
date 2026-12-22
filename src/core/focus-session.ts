@@ -2,7 +2,7 @@
  * Máy trạng thái phiên tập trung (M8, Prompt 12.2). Lõi thuần: không timer, không electron, đồng hồ (`now`) truyền vào.
  * Pha: idle · focus · break · timer (hẹn giờ thường của Pomodoro cũ). Mỗi hàm trả trạng thái MỚI + sự kiện; không sửa trạng thái cũ.
  *
- *  - Phiên tập trung gắn TÊN VIỆC (task) + taskId/subject tùy chọn.
+ *  - Phiên tập trung gắn TÊN VIỆC (task) + taskId tùy chọn.
  *  - Thời lượng ghi nhận là thời lượng THỰC, kẹp trong [0, totalMs]: máy ngủ qua giờ hoặc đổi giờ hệ thống không làm phình thời gian.
  *  - Hủy / thay phiên giữa chừng vẫn ghi phần đã tập trung (sự kiện "record", completed = false).
  *  - Hết giờ tập trung + autoBreak → tự vào giờ nghỉ (không tự vào phiên tiếp theo).
@@ -11,7 +11,6 @@
 import { cleanTaskName } from "./focus-stats";
 
 export type MachinePhase = "idle" | "focus" | "break" | "timer";
-export const MAX_SUBJECT_CHARS = 40;
 export const MAX_ID_CHARS = 64;
 export const MAX_LABEL_CHARS = 80;
 /** Sai lệch đồng hồ cho phép trước khi coi là "đồng hồ bị lùi" (ms). */
@@ -25,7 +24,6 @@ export interface MachineState {
   /** Tên việc (chỉ pha focus). */
   task: string;
   taskId?: string;
-  subject?: string;
   /** Nhãn hiển thị: tên hẹn giờ, hoặc nhãn Pomodoro cũ. */
   label?: string;
   /** Số phiên tập trung HOÀN THÀNH trong ngày (khác thống kê: không tính phiên hủy). */
@@ -36,7 +34,6 @@ export interface MachineState {
 export interface FocusRecord {
   task: string;
   taskId?: string;
-  subject?: string;
   startedAt: number;
   /** Thời lượng thực đã tập trung, 0 < ms ≤ plannedMs. */
   ms: number;
@@ -58,7 +55,6 @@ export interface BeginInput {
   /** Tên việc (focus). */
   task?: string;
   taskId?: string;
-  subject?: string;
   label?: string;
 }
 export interface TickConfig { autoBreak?: boolean; breakMinutes?: number }
@@ -71,7 +67,6 @@ export function idleState(now: number): MachineState {
 }
 
 const cleanId = (v: unknown): string | undefined => (typeof v === "string" && v.trim() ? v.trim().slice(0, MAX_ID_CHARS) : undefined);
-const cleanSubject = (v: unknown): string | undefined => (typeof v === "string" && v.trim() ? v.trim().slice(0, MAX_SUBJECT_CHARS) : undefined);
 const cleanLabel = (v: unknown): string | undefined => (typeof v === "string" && v.trim() ? v.trim().slice(0, MAX_LABEL_CHARS) : undefined);
 
 function rollDay(s: MachineState, now: number): MachineState {
@@ -91,7 +86,7 @@ function settle(s: MachineState, now: number, completed: boolean): MachineEvent[
   if (s.phase !== "focus") return [];
   const ms = completed ? s.totalMs : elapsedMs(s, now);
   if (ms <= 0) return [];
-  return [{ kind: "record", record: { task: s.task, taskId: s.taskId, subject: s.subject, startedAt: s.startedAt, ms, plannedMs: s.totalMs, completed } }];
+  return [{ kind: "record", record: { task: s.task, taskId: s.taskId, startedAt: s.startedAt, ms, plannedMs: s.totalMs, completed } }];
 }
 
 /**
@@ -107,7 +102,7 @@ export function begin(s: MachineState, input: BeginInput, now: number): Step {
   const task = focus ? cleanTaskName(input.task ?? input.label) : "";
   const state: MachineState = {
     phase: input.phase, startedAt: now, endsAt: now + totalMs, totalMs,
-    task, taskId: focus ? cleanId(input.taskId) : undefined, subject: focus ? cleanSubject(input.subject) : undefined,
+    task, taskId: focus ? cleanId(input.taskId) : undefined,
     label: label ?? (focus && task ? task : undefined),
     sessionsToday: base.sessionsToday, day: base.day,
   };

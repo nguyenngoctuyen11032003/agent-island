@@ -43,7 +43,7 @@ function NotificationsSettings({ settings, t: tr, setFeature, setMsg, reload }: 
   return (
     <>
       <Group title={t("notifications.center")}>
-        <Row title={t("notifications.enable")} desc={on ? undefined : t("notifications.moduleOff")}>
+        <Row title={t("notifications.enable")}>
           <Toggle on={on} onChange={(v) => void toggleModule(v)} label={t("notifications.enable")} />
         </Row>
         <Row title={t("notifications.test")}>

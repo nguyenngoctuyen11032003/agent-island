@@ -63,12 +63,10 @@ describe("run: cổng chung", () => {
 });
 
 describe("run: lối tắt mở tab và giao diện", () => {
-  it("today/prep/flashcards/due → openTab", async () => {
+  it("today/prep → openTab", async () => {
     const svc = createQuickService(fake().deps);
     expect(await svc.run(ALL, "today")).toEqual({ ok: true, action: { kind: "openTab", tab: "today" }, message: "" });
     expect((await svc.run(ALL, "prep")).action).toEqual({ kind: "openTab", tab: "calendar" });
-    expect((await svc.run(ALL, "flashcards")).action).toEqual({ kind: "openTab", tab: "study" });
-    expect((await svc.run(ALL, "due")).action).toEqual({ kind: "openTab", tab: "study" });
   });
   it("công cụ có giao diện riêng → ui", async () => {
     const svc = createQuickService(fake().deps);

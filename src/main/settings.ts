@@ -144,7 +144,7 @@ export const DEFAULTS: Settings = {
   accent: "#4aa3ff",
   modules: { agents: false, media: true, calls: true, system: true, pomodoro: true, notes: true, clipboard: false, assistant: true,
     // Module tính năng mới (src/main/modules/index.ts): mặc định tắt, người dùng tự bật.
-    calendar: false, controls: false, peeks: false, notifications: false, lyrics: false, updater: false, codex: false, inbox: true, profile: true, audio: false, game: true, chips: false, study: false, liveactivity: true },
+    calendar: false, controls: false, peeks: false, notifications: false, lyrics: false, updater: false, codex: false, inbox: true, profile: true },
   privacyMode: false,
   hideFromCapture: false,
   cpuThreshold: 90,

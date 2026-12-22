@@ -77,7 +77,7 @@ export function NotificationsTab({ snap, now, setToast }: IslandTabProps) {
         </p>
       )}
       {items.length === 0 ? (
-        <EmptyState icon="bell" title={tk("notifications.empty")} hint={tk("notifications.emptyHint")} />
+        <EmptyState icon="bell" title={tk("notifications.empty")} />
       ) : (
         <ul className="ntf-list" aria-label={tk("notifications.listLabel")}>
           {items.map((x) => {

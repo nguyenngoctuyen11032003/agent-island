@@ -34,15 +34,7 @@ function UpdatesPage({ settings, lang, t, setFeature, setMsg, reload }: Settings
     await window.island.invoke("settings:set", { modules: { updater: on } });
     reload();
   };
-  const openLogs = async () => {
-    const r = await api("platform")["open-logs"]();
-    if (!r.ok && r.error) setMsg(r.error);
-  };
-
   const as = info?.autostart;
-  const asText = !as ? t("platform.loading") : as.actual === null ? `${t("platform.autostartUnknown")}${as.error ? `: ${as.error}` : ""}`
-    : !as.inSync ? t("platform.autostartMismatch") : t(as.actual ? "platform.autostartOn" : "platform.autostartOff");
-
   return (
     <>
       <Group title={t("updates.groupStatus")}>
@@ -54,14 +46,10 @@ function UpdatesPage({ settings, lang, t, setFeature, setMsg, reload }: Settings
       </Group>
       <Group title={t("updates.groupAuto")}>
         <Row title={t("updates.autoTitle")} desc={t("updates.autoDesc")}><Toggle on={auto} onChange={(v) => void setAuto(v)} label="updater" /></Row>
-        <Row title={t("updates.interval")}><Num v={f.intervalHours ?? 24} min={6} max={168} unit={t("updates.hours")} set={(n) => void setFeature("updates", { intervalHours: n })} /></Row>
-        <Row title={t("updates.prerelease")} desc={t("updates.prereleaseDesc")}><Toggle on={!!f.allowPrerelease} onChange={(v) => void setFeature("updates", { allowPrerelease: v })} label="prerelease" /></Row>
-        <Row title={t(info?.portable ? "updates.privacyPortable" : "updates.privacy")} desc={info?.feedHost || "github.com"} />
-      </Group>
-      <Group title={t("platform.group")}>
-        <Row title={t("platform.version")} desc={info ? `${info.version} · ${t(info.packaged ? (info.portable ? "platform.portable" : "platform.packaged") : "platform.dev")} · Electron ${info.electron} · ${info.platform}-${info.arch}` : t("platform.loading")} />
-        <Row title={t("platform.autostart")} desc={<span className={as && !as.inSync ? "err" : undefined}>{asText}</span>} />
-        <Row title={t("platform.logs")} desc={t("platform.logsDesc")}><button type="button" onClick={() => void openLogs()}>{t("platform.openLogs")}</button></Row>
+        {auto && <Row title={t("updates.interval")}><Num v={f.intervalHours ?? 24} min={6} max={168} unit={t("updates.hours")} set={(n) => void setFeature("updates", { intervalHours: n })} /></Row>}
+        <Row title={t("updates.prerelease")}><Toggle on={!!f.allowPrerelease} onChange={(v) => void setFeature("updates", { allowPrerelease: v })} label="prerelease" /></Row>
+        <Row note title={`${t(info?.portable ? "updates.privacyPortable" : "updates.privacy")} (${info?.feedHost || "github.com"})`} />
+        {as && !as.inSync && <Row title={t("platform.autostart")} desc={<span className="err" role="alert">{as.actual === null ? t("platform.autostartUnknown") : t("platform.autostartMismatch")}</span>} />}
       </Group>
     </>
   );

@@ -5,7 +5,6 @@ import * as calendar from "./calendar";
 import * as codex from "./codex";
 import * as controls from "./controls";
 import * as cuF from "./cu";
-import * as ent from "./ent";
 import * as cfg from "./cfg";
 import * as inbox from "./inbox";
 import * as input from "./input";
@@ -28,7 +27,6 @@ import * as clipF from "./clip";
 import * as shfF from "./shf";
 import * as qtF from "./qt";
 import * as quotaF from "./quota";
-import * as laF from "./la";
 import * as privF from "./priv";
 import * as healthF from "./health";
 import * as startupF from "./startup";
@@ -46,12 +44,11 @@ export const FEATURES: readonly FeatureDef[] = [
   { id: "providers", prefixes: ["chat:", "providers:"], register: providers.register }, // Agent A
   { id: "codex", prefixes: ["codex:"], register: codex.register }, // Agent C
   { id: "calendar", prefixes: ["calendar:"], register: calendar.register }, // Agent D
-  { id: "controls", prefixes: ["controls:", "mirror:"], register: controls.register }, // Agent E
+  { id: "controls", prefixes: ["controls:"], register: controls.register }, // Agent E
   { id: "peeks", prefixes: ["peeks:"], register: peeks.register }, // Agent F
   { id: "notifications", prefixes: ["notif:"], register: notifications.register }, // Agent F
   { id: "media-extras", prefixes: ["media:"], register: mediaExtras.register }, // Agent F
   { id: "inbox", prefixes: ["inbox:"], register: inbox.register }, // M2
-  { id: "ent", prefixes: ["audio:", "game:", "chips:", "study:"], register: ent.register }, // M5
   { id: "profile", prefixes: ["profile:"], register: profile.register }, // M4
   { id: "release", prefixes: ["update:", "platform:"], register: release.register }, // Agent G
   { id: "perm", prefixes: ["perm:"], register: perm.register }, // M6
@@ -71,7 +68,6 @@ export const FEATURES: readonly FeatureDef[] = [
   { id: "clip", prefixes: ["clip:"], register: clipF.register }, // M8
   { id: "shf", prefixes: ["shf:"], register: shfF.register }, // M8
   { id: "qt", prefixes: ["qt:"], register: qtF.register }, // M8
-  { id: "la", prefixes: ["la:"], register: laF.register }, // M9
   { id: "priv", prefixes: ["priv:"], register: privF.register }, // M10
   { id: "health", prefixes: ["health:"], register: healthF.register }, // M11
   { id: "startup", prefixes: ["startup:"], register: startupF.register }, // g12-install

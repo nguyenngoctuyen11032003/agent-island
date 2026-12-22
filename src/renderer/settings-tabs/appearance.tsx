@@ -53,9 +53,8 @@ function AppearancePage(p: SettingsTabProps) {
         <Row title={k.haptics} desc={k.hapticsD}><Toggle on={ui.haptics} onChange={(v) => save({ haptics: v })} label={k.haptics} /></Row>
       </Group>
       <InputSettings lang={lang} settings={settings} setFeature={setFeature} setMsg={setMsg} />
-      <PlacementSettings placement={ui.placement as UiPlacement} display={display}
-        onPlacement={(placement) => save({ placement })}
-        onDisplay={(d) => { void window.island.invoke("settings:set", { display: d }).then(() => p.reload(), () => setMsg(k.saveFail)); }} />
+      <PlacementSettings hideDisplay placement={ui.placement as UiPlacement} display={display}
+        onPlacement={(placement) => save({ placement })} />
     </>
   );
 }

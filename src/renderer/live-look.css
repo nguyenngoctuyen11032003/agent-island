@@ -21,7 +21,7 @@
 .expanded[data-tint="auto"]:is([data-lv="notes"], [data-lv="quick"]) { --lv: var(--ai-hue-yellow); }
 .expanded[data-tint="auto"]:is([data-lv="system"], [data-lv="clip"]) { --lv: var(--ai-hue-mint); }
 .expanded[data-tint="auto"]:is([data-lv="today"], [data-lv="calendar"]) { --lv: var(--ai-hue-pink); }
-.expanded[data-tint="auto"]:is([data-lv="study"], [data-lv="shelf"]) { --lv: var(--ai-hue-violet-soft); }
+.expanded[data-tint="auto"][data-lv="shelf"] { --lv: var(--ai-hue-violet-soft); }
 .expanded[data-tint="auto"][data-lv="controls"] { --lv: var(--ai-hue-cyan); }
 .expanded[data-tint="auto"] { --accent: var(--lv); --ai-accent: var(--lv); --ai-accent-hover: color-mix(in srgb, var(--lv) 84%, var(--fg)); --ai-accent-soft: color-mix(in srgb, var(--lv) 18%, transparent); }
 
@@ -33,7 +33,7 @@
 .expanded .seg button.on { color: var(--lv); background: color-mix(in srgb, var(--lv) 22%, transparent); }
 
 /* --- Thẻ: tấm phẳng, không viền; trang chỉ có một thẻ thì bỏ luôn tấm nền (island chính là tấm thẻ) --- */
-.stage .expanded .card, .stage .expanded .ent-study > .ent-sec, .stage .expanded .ros-panel { background: var(--lz-tile); border: 0; box-shadow: none; }
+.stage .expanded .card, .stage .expanded .ros-panel { background: var(--lz-tile); border: 0; box-shadow: none; }
 .stage .expanded :is(.home, .tools) > .card:only-child, .stage .expanded .sys .card, .stage .expanded .tools > .fcs-in-tab { background: none; padding: 2px var(--ai-sp-1); }
 .stage .expanded .perm-card { background: color-mix(in srgb, var(--ai-warning) 14%, transparent); }
 .stage .expanded .media-card.tinted { background: color-mix(in srgb, var(--art-deep) 60%, var(--bg)); }

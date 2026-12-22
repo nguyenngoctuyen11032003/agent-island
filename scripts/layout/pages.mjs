@@ -126,6 +126,18 @@ async function settingsScene(app, lang) {
         // Đo riêng thanh bên (không bỏ qua) chỉ ở trang đầu mỗi cấu hình để khỏi lặp
         if (i === 0) { const side = await measure(s, { root: "nav, aside, .side, .sidebar" }).catch(() => null); if (side) for (const f of side.findings) m.findings.push({ ...f, at: "[thanh bên] " + f.at }); }
         await record({ id, lang, scheme, scale, scene: "settings", page: labels[i], findings: m.findings, atoms: m.atoms }, s, null, ".pane");
+
+        // Trạng thái mở hết phần thu gọn (tùy chọn dưới công tắc, mục Nâng cao), kể cả phần lồng nhau; đo xong thì gập lại.
+        let opened = 0;
+        for (let k = 0; k < 3; k++) { const n = await s.eval("(() => { const b = [...document.querySelectorAll('.pane :is(.opt-btn,.fold-h)[aria-expanded=false]')]; b.forEach((x) => x.click()); return b.length; })()"); if (!n) break; opened += n; await sleep(500); }
+        if (opened) {
+          await settle(s, ".pane");
+          await s.eval("(document.querySelector('.pane'))?.scrollTo?.(0, 0)");
+          const o = await measure(s, { ignore: ["nav", "aside"] });
+          await record({ id: `${lang}/settings-${num}-open/${scheme}/${scale}`, lang, scheme, scale, scene: "settings", page: `${labels[i]} (mở)`, findings: o.findings, atoms: o.atoms }, s, null, ".pane");
+          await s.eval("[...document.querySelectorAll('.pane :is(.opt-btn,.fold-h)[aria-expanded=true]')].reverse().forEach((x) => x.click())");
+          await sleep(300);
+        }
       }
       // Trạng thái tìm kiếm: có kết quả / không có kết quả
       for (const [name, q] of [["search-results", "a"], ["search-none", "zzzzqqqx"]]) {

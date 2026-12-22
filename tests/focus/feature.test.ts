@@ -53,9 +53,9 @@ describe("feature focus", () => {
   });
   it("start → state → stop; phát focus:state mỗi lần đổi", () => {
     expect(call("focus:state")).toMatchObject({ phase: "idle" });
-    const r = call("focus:start", { task: "Viết báo cáo", minutes: 30, taskId: "t-1", subject: "toan" }) as { ok: boolean; state: FocusSessionState };
+    const r = call("focus:start", { task: "Viết báo cáo", minutes: 30, taskId: "t-1" }) as { ok: boolean; state: FocusSessionState };
     expect(r.ok).toBe(true);
-    expect(r.state).toMatchObject({ phase: "focus", task: "Viết báo cáo", taskId: "t-1", subject: "toan", endsAt: T0 + 30 * MIN });
+    expect(r.state).toMatchObject({ phase: "focus", task: "Viết báo cáo", taskId: "t-1", endsAt: T0 + 30 * MIN });
     expect(focusState().phase).toBe("focus");
     vi.advanceTimersByTime(6 * MIN);
     const stopped = call("focus:stop") as { ok: boolean; state: FocusSessionState };
@@ -69,7 +69,7 @@ describe("feature focus", () => {
     expect(pomo.state().totalMs).toBe(settings.focusMinutes * MIN);
   });
   it("tham số lạ bị từ chối, không đổi trạng thái", () => {
-    const bad: unknown[] = [5, "x", [], { task: 5 }, { task: "x".repeat(500) }, { minutes: "5" }, { minutes: 0 }, { minutes: 601 }, { minutes: NaN }, { taskId: "a b" }, { taskId: 3 }, { subject: "Toán!" }, { subject: "A" }];
+    const bad: unknown[] = [5, "x", [], { task: 5 }, { task: "x".repeat(500) }, { minutes: "5" }, { minutes: 0 }, { minutes: 601 }, { minutes: NaN }, { taskId: "a b" }, { taskId: 3 }];
     for (const b of bad) expect(call("focus:start", b), JSON.stringify(b)).toEqual({ ok: false, error: "invalid" });
     expect(pomo.state().mode).toBe("idle");
   });
@@ -124,7 +124,7 @@ describe("feature focus", () => {
 describe("validate", () => {
   it("parseStart: hợp lệ", () => {
     expect(parseStart(undefined)).toEqual({ task: "" });
-    expect(parseStart({ task: "a", minutes: 25, taskId: "x_1", subject: "toan" })).toEqual({ task: "a", minutes: 25, taskId: "x_1", subject: "toan" });
+    expect(parseStart({ task: "a", minutes: 25, taskId: "x_1" })).toEqual({ task: "a", minutes: 25, taskId: "x_1" });
   });
   it("parseApps", () => {
     expect(parseApps(["a"])).toEqual(["a"]);

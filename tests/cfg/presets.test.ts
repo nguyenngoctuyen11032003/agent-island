@@ -36,7 +36,7 @@ describe("presets: dữ liệu", () => {
     expect([...KNOWN_PROFILES].sort()).toEqual([...real].sort());
   });
   it("tab của preset có module tương ứng trong chính preset (không hiện tab rỗng)", () => {
-    const need: Record<string, string> = { today: "calendar", controls: "controls", inbox: "inbox", lyrics: "lyrics", study: "study", agents: "agents", assistant: "assistant", timer: "pomodoro", notes: "notes", clip: "clipboard", system: "system" };
+    const need: Record<string, string> = { today: "calendar", controls: "controls", inbox: "inbox", lyrics: "lyrics", agents: "agents", assistant: "assistant", timer: "pomodoro", notes: "notes", clip: "clipboard", system: "system" };
     for (const p of PRESETS) for (const t of p.tabs) if (need[t]) expect(p.modules.includes(need[t]!) || DEFAULTS.modules[need[t]!] === true, `${p.id}: tab ${t} cần module ${need[t]}`).toBe(true);
   });
   it("preset không chạm bí mật/đồng ý: nguồn presets.ts không nhắc khóa, token, consent, đường dẫn", () => {
@@ -61,7 +61,7 @@ describe("applyPresets", () => {
   it("chỉ BẬT module chưa bật; không bao giờ tắt module người dùng đã bật", () => {
     const s = input({ modules: { ...DEFAULTS.modules, clipboard: true, game: true, calendar: false } });
     const patch = applyPresets(s, ["student"]);
-    expect(patch.modules).toMatchObject({ study: true, calendar: true });
+    expect(patch.modules).toMatchObject({ calendar: true });
     expect(Object.values(patch.modules ?? {}).every((v) => v === true)).toBe(true);
     expect(patch.modules).not.toHaveProperty("clipboard");
     expect(patch.modules).not.toHaveProperty("pomodoro"); // đã bật mặc định
@@ -120,7 +120,7 @@ describe("presets: lĩnh vực + tab ngữ cảnh", () => {
   it("hideOthers không ẩn tab ngữ cảnh (agent, clip, kệ, hộp thư, lyrics, liveact)", () => {
     const p = applyPresets(input(), ["gamer"], { hideOthers: true });
     for (const t of ["agents", "clip", "shelf", "inbox", "lyrics", "liveact"]) expect(p.hiddenTabs, t).not.toContain(t);
-    expect(p.hiddenTabs).toContain("study");
+    expect(p.hiddenTabs).toContain("today");
   });
 });
 

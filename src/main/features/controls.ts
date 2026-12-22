@@ -16,7 +16,6 @@ import controlsFragment from "../settings-fragments/controls";
  *  - controls:capture(mode)    → "shot" | "record": mở Snipping Tool (chụp vùng / quay màn hình) và GIỮ island ẩn khỏi ảnh/video
  *                                suốt phiên (setContentProtection tạm thời, trả về cài đặt hideFromCapture khi xong), rồi thu gọn island.
  *  - sự kiện controls:state    → mỗi khi trạng thái đổi (chỉ khi đang watch hoặc sau một lệnh).
- * Tiền tố mirror: được cấp nhưng Mirror chạy hoàn toàn trong renderer (getUserMedia), không cần kênh.
  */
 export function register(ctx: FeatureContext): void {
   setControlsEmitter((s) => ctx.send("controls:state", s));
@@ -87,28 +86,28 @@ export function settingsUri(page: unknown): string | null {
 
 /**
  * Quyết định quyền cho cửa sổ island: media (getUserMedia) và ghi clipboard của nút Sao chép. Giữ hành vi cũ cho micro (giọng nói, barge-in) của cửa sổ island;
- * camera (video) chỉ khi module controls đang bật. Chỉ cửa sổ island được dùng media.
+ * camera (video) luôn bị từ chối. Chỉ cửa sổ island được dùng media.
  */
-export function allowMedia(o: { permission: string; isIsland: boolean; mediaTypes: readonly string[] | undefined; controlsOn: boolean }): boolean {
+export function allowMedia(o: { permission: string; isIsland: boolean; mediaTypes: readonly string[] | undefined }): boolean {
   if (!o.isIsland) return false;
   // Nút Sao chép (navigator.clipboard.writeText) cần quyền ghi văn bản đã lọc; đọc clipboard (clipboard-read) vẫn bị từ chối.
   if (o.permission === "clipboard-sanitized-write") return true;
   if (o.permission !== "media") return false;
-  if (o.mediaTypes?.includes("video") && !o.controlsOn) return false;
+  if (o.mediaTypes?.includes("video")) return false;
   return true;
 }
 
 /**
  * Cho người tích hợp: thay 2 dòng setPermission*Handler trong src/main/index.ts bằng
- *   configureMediaPermissions(session.defaultSession, isIsland, () => settings.modules.controls === true);
+ *   configureMediaPermissions(session.defaultSession, isIsland);
  */
-export function configureMediaPermissions(ses: Session, isIsland: (wc: WebContents | null) => boolean, controlsOn: () => boolean): void {
+export function configureMediaPermissions(ses: Session, isIsland: (wc: WebContents | null) => boolean): void {
   ses.setPermissionRequestHandler((wc, permission, cb, details) => {
     const types = "mediaTypes" in details ? (details.mediaTypes as string[] | undefined) : undefined;
-    cb(allowMedia({ permission, isIsland: isIsland(wc), mediaTypes: types, controlsOn: controlsOn() }));
+    cb(allowMedia({ permission, isIsland: isIsland(wc), mediaTypes: types }));
   });
   ses.setPermissionCheckHandler((wc, permission, _origin, details) => {
     const t = (details as { mediaType?: string }).mediaType;
-    return allowMedia({ permission, isIsland: isIsland(wc), mediaTypes: t ? [t] : undefined, controlsOn: controlsOn() });
+    return allowMedia({ permission, isIsland: isIsland(wc), mediaTypes: t ? [t] : undefined });
   });
 }

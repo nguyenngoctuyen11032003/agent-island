@@ -2,9 +2,9 @@ import type { Key } from "../i18n";
 import { Group, Row, Toggle } from "../settings-ui";
 import type { SettingsTabDef, SettingsTabProps } from "./types";
 
-/** Trang Cài đặt "Điều khiển & Gương" (Agent E): lật gương webcam, quét lại Wi-Fi, âm lượng từng ứng dụng. */
-interface Feature { mirrorFlip: boolean; wifiScan: boolean; appVolumes: boolean }
-const DEFAULTS: Feature = { mirrorFlip: true, wifiScan: true, appVolumes: true };
+/** Trang Cài đặt "Điều khiển nhanh" (Agent E): quét lại Wi-Fi, âm lượng từng ứng dụng. */
+interface Feature { wifiScan: boolean; appVolumes: boolean }
+const DEFAULTS: Feature = { wifiScan: true, appVolumes: true };
 
 function ControlsSettings({ settings, t: tk, setFeature }: SettingsTabProps) {
   const t = (k: string) => tk(k as Key);
@@ -15,11 +15,6 @@ function ControlsSettings({ settings, t: tk, setFeature }: SettingsTabProps) {
   return (
     <>
       {!moduleOn && <div className="ctl-s-banner" role="status">{t("controls.reason-module-off")}</div>}
-      <Group title={t("controls.mirror")}>
-        <Row title={t("controls.setMirrorFlip")} desc={t("controls.setMirrorFlipDesc")}>
-          <Toggle on={f.mirrorFlip} onChange={(v) => set({ mirrorFlip: v })} disabled={!moduleOn} label={t("controls.setMirrorFlip")} />
-        </Row>
-      </Group>
       <Group title={t("controls.title")}>
         <Row title={t("controls.setWifiScan")} desc={t("controls.setWifiScanDesc")}>
           <Toggle on={f.wifiScan} onChange={(v) => set({ wifiScan: v })} disabled={!moduleOn} label={t("controls.setWifiScan")} />

@@ -61,7 +61,7 @@ export function VoiceCore(c: SettingsCtx): ReactNode {
       <Row title={vi ? "Nói chen ngang" : "Allow interrupting"} def={dv("bargeIn")} desc={vi ? "Khi nói trực tiếp, bạn nói xen vào thì trợ lý dừng lại để nghe." : "In live mode, speaking over the assistant makes it stop and listen."}><Toggle on={s.bargeIn !== false} onChange={(v) => set({ bargeIn: v })} label="barge" /></Row>
 
       {sub(vi ? "Nâng cao" : "Advanced")}
-      <Row title={vi ? "Chất lượng nhận dạng" : "Recognition quality"} def={dv("voiceQuality", undefined, { auto: vi ? "Tự động" : "Automatic" })} desc={vi ? "Chính xác: nghe đúng dấu và từ hơn hẳn, cần GPU NVIDIA để nhanh (~0,5–1 s mỗi câu; CPU ~20 s). Nhanh: nhẹ, hay sai dấu khi mic nhỏ hoặc ồn." : "Accurate: far fewer mistakes, needs an NVIDIA GPU to be fast (~0.5–1 s per sentence; CPU ~20 s). Fast: light, more errors with quiet or noisy mics."}>
+      <Row title={vi ? "Chất lượng nhận dạng" : "Recognition quality"} def={dv("voiceQuality", undefined, { auto: vi ? "Tự động" : "Automatic" })} desc={vi ? "Chính xác nghe đúng hơn nhưng chậm nếu không có GPU NVIDIA." : "Accurate makes fewer mistakes but is slow without an NVIDIA GPU."}>
         <select aria-label={vi ? "Chất lượng nhận dạng" : "Recognition quality"} value={s.voiceQuality} onChange={(e) => void set({ voiceQuality: e.target.value as S["voiceQuality"] }).then(refreshVoice)}>
           <option value="auto">{vi ? "Tự động" : "Automatic"}</option>
           <option value="accurate">{vi ? "Chính xác (large-v3-turbo)" : "Accurate (large-v3-turbo)"}</option>

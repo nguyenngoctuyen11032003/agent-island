@@ -6,7 +6,7 @@ import type { TrustContext } from "../../src/main/security/sender-trust";
 
 const ROOT = "file:///C:/App/resources/app.asar/dist/renderer/";
 const ctx: TrustContext = { appRootUrl: ROOT, dev: false, caseInsensitivePaths: true };
-const q = (o: Partial<PermissionQuery>): PermissionQuery => ({ permission: "media", role: "island", requestingUrl: ROOT + "index.html", mediaTypes: ["audio"], controlsOn: false, isMainFrame: true, ...o });
+const q = (o: Partial<PermissionQuery>): PermissionQuery => ({ permission: "media", role: "island", requestingUrl: ROOT + "index.html", mediaTypes: ["audio"], isMainFrame: true, ...o });
 
 describe("decidePermission: mặc định từ chối", () => {
   it("quyền mà app cần: micro (island, Cài đặt), clipboard ghi (island, Cài đặt)", () => {
@@ -16,10 +16,10 @@ describe("decidePermission: mặc định từ chối", () => {
     expect(decidePermission(q({ permission: "clipboard-sanitized-write", role: "settings", mediaTypes: undefined }), ctx)).toBe(true);
   });
 
-  it("camera: chỉ island và chỉ khi module Điều khiển bật", () => {
+  it("camera: luôn bị từ chối", () => {
     expect(decidePermission(q({ mediaTypes: ["video"] }), ctx)).toBe(false);
-    expect(decidePermission(q({ mediaTypes: ["video"], controlsOn: true }), ctx)).toBe(true);
-    expect(decidePermission(q({ mediaTypes: ["audio", "video"], controlsOn: true, role: "settings" }), ctx)).toBe(false);
+    expect(decidePermission(q({ mediaTypes: ["video"] }), ctx)).toBe(false);
+    expect(decidePermission(q({ mediaTypes: ["audio", "video"], role: "settings" }), ctx)).toBe(false);
   });
 
   it("mọi quyền khác bị từ chối (kể cả từ trang của app)", () => {

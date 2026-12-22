@@ -198,7 +198,7 @@ describe("vẽ từng bước", () => {
     for (const tab of ["Trợ lý", "Hẹn giờ", "Ghi chú", "Hệ thống"]) expect(none).toContain(`<li class="ob-tab">${tab}</li>`);
     expect(none).toContain("Chưa chọn nhóm nào: giữ bộ mặc định phổ quát");
     const some = html(createElement(StepRole, { ctx: ctxFor([{ type: "next" }, { type: "setPresets", ids: ["office", "student"] }]) }));
-    expect(some).toContain("Thêm theo lựa chọn: Lịch, Hộp thư, Clipboard, Học tập");
+    expect(some).toContain("Thêm theo lựa chọn: Lịch, Hộp thư, Clipboard");
     expect(html(createElement(StepRole, { ctx: ctxFor([{ type: "next" }, { type: "setPresets", ids: ["coder"] }]) }))).toMatch(/Thêm theo lựa chọn: (Agent, )?Clipboard\./);
     const en = html(createElement(StepRole, { ctx: ctxFor([{ type: "next" }, { type: "setPresets", ids: ["office"] }], "en") }));
     expect(en).toContain("Tabs that will show");

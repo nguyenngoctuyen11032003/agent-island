@@ -43,9 +43,9 @@ function Marked({ text, query }: { text: string; query: string }) {
   return <>{splitHighlight(text, query).map((p, i) => (p.hit ? <mark key={i}>{p.text}</mark> : <span key={i}>{p.text}</span>))}</>;
 }
 
-/** Danh sách kết quả: mỗi mục là một nút (Tab/mũi tên/Enter), có dòng phụ "Nhóm › Trang › Mục"; thông báo số kết quả cho trình đọc màn hình. */
-export function SearchResults({ lang, query, result, crumb, onPick, onShowAdvanced, backToInput }: {
-  lang: Lang; query: string; result: SearchResult; crumb(h: SearchHit): string; onPick(h: SearchHit): void; onShowAdvanced(): void; backToInput(): void;
+/** Danh sách kết quả: mỗi mục là một nút (Tab/mũi tên/Enter), có dòng phụ "Trang › Mục"; thông báo số kết quả cho trình đọc màn hình. */
+export function SearchResults({ lang, query, result, crumb, onPick, backToInput }: {
+  lang: Lang; query: string; result: SearchResult; crumb(h: SearchHit): string; onPick(h: SearchHit): void; backToInput(): void;
 }) {
   const list = useRef<HTMLUListElement>(null);
   const move = (from: HTMLElement, dir: 1 | -1) => {
@@ -54,7 +54,7 @@ export function SearchResults({ lang, query, result, crumb, onPick, onShowAdvanc
     const n = btns[i + dir];
     if (n) n.focus(); else if (dir === -1) backToInput();
   };
-  const { hits, hiddenAdvanced } = result;
+  const { hits } = result;
   return (
     <section className="sx-results" aria-label={st(lang, "search.results")}>
       <p className="sx-count" role="status">{hits.length ? st(lang, "search.count", { n: hits.length }) : st(lang, "search.none", { q: query.trim() })}</p>
@@ -77,7 +77,6 @@ export function SearchResults({ lang, query, result, crumb, onPick, onShowAdvanc
         </ul>
       )}
       {hits.length === 0 && <p className="sx-hint">{st(lang, "search.noneHint")}</p>}
-      {hiddenAdvanced > 0 && <p className="sx-hint">{st(lang, "search.hiddenAdv", { n: hiddenAdvanced })} <button type="button" className="sx-link" onClick={onShowAdvanced}>{st(lang, "search.showAdv")}</button></p>}
     </section>
   );
 }

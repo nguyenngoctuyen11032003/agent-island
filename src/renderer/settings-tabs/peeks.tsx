@@ -41,7 +41,7 @@ function PeeksSettings({ settings, t: tr, setFeature, setMsg, reload }: Settings
   return (
     <>
       <Group title={t("peeks.groupKinds")}>
-        <Row title={t("peeks.enable")} desc={peeksOn ? t("peeks.moduleOn") : t("peeks.moduleOff")}>
+        <Row title={t("peeks.enable")}>
           <Toggle on={peeksOn} onChange={(v) => void toggleMod("peeks", v)} label={t("peeks.enable")} />
         </Row>
         {kinds.map((x) => (

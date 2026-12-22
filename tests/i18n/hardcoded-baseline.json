@@ -1,7 +1,7 @@
 {
   "note": "Số chuỗi viết cứng (văn bản/aria-label/title/placeholder) còn được phép mỗi tệp .tsx. CHỈ được giảm: sửa tệp rồi chạy lại --write-baseline.",
   "files": {
-    "src/renderer/Settings.tsx": 3,
+    "src/renderer/Settings.tsx": 2,
     "src/renderer/settings-tabs/assistant-core.tsx": 1,
     "src/renderer/settings-tabs/inbox.tsx": 3,
     "src/renderer/settings-tabs/notifications.tsx": 1

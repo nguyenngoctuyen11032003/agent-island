@@ -19,6 +19,5 @@ export const tab: SettingsTabDef | null = {
   label: "smart.title" as Key,
   icon: ({ size }) => <Icon name="sparkle" size={size} />,
   c1: "var(--ai-accent)", c2: "var(--ai-accent-hover)",
-  group: "appearance",
   Component: SmartPage,
 };

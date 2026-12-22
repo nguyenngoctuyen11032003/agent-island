@@ -16,7 +16,7 @@ export interface TabSummary {
 }
 
 /** Tab ngữ cảnh nêu cho người dùng (live activity là tính năng cho nhà phát triển nên không nêu ở đây). */
-export const AUTO_TABS: readonly string[] = CONTEXT_TABS.filter((t) => t !== "liveact");
+export const AUTO_TABS: readonly string[] = CONTEXT_TABS;
 
 /** `agents:false` (người dùng trả lời "không dùng agent"): tab Agent không được ghim nên không nêu trong nhóm đã chọn. */
 export function tabSummary(presetIds: readonly string[], opts: { agents?: boolean } = {}): TabSummary {

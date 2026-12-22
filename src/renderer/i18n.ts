@@ -19,7 +19,6 @@ import { dict as smart } from "./smart/i18n";
 import { dict as trouble } from "./trouble/i18n";
 import { dict as quick } from "./quick/i18n";
 import { dict as tools } from "./settings-tabs/tools-i18n";
-import { dict as live } from "./live/i18n";
 import updates from "./i18n/updates";
 import { dict as health } from "./health/i18n";
 
@@ -31,7 +30,7 @@ export const CORE = {
     agents: "Agent", media: "Nhạc", system: "Hệ thống", tools: "Tiện ích", assistant: "Trợ lý",
     idle: "Rảnh", running: "Đang chạy", waiting: "Chờ bạn", done: "Đã xong", stale: "Im lặng", ended: "Đã kết thúc",
     focus: "Focus", hide: "Ẩn", back: "Quay lại", settings: "Cài đặt", pin: "Ghim", unpin: "Bỏ ghim (Esc)", dnd: "Không làm phiền",
-    noAgents: "Không có agent nào đang hoạt động.", noAgentsHint: "Chạy Claude Code (CLI hoặc VS Code) — phiên sẽ hiện ở đây. Chưa thấy? Kiểm tra hook ở Cài đặt.",
+    noAgents: "Không có agent nào đang hoạt động.", noAgentsHint: "Chưa thấy phiên Claude Code? Kiểm tra hook ở Cài đặt.",
     history: "Lịch sử 24 giờ", clearHistory: "Xóa lịch sử",
     allow: "Cho phép", deny: "Từ chối", toTerminal: "Để terminal", holdAllow: "Giữ để cho phép", dangerous: "Lệnh nguy hiểm",
     resetsIn: "reset sau", fullIn: "đầy sau", usageStale: "Số liệu cũ: Claude Code chưa báo gần đây", contextFull: "Mức đầy của cửa sổ context",
@@ -47,11 +46,11 @@ export const CORE = {
     cpu: "CPU", ram: "RAM", disk: "Ổ đĩa", battery: "Pin", thermal: "Nhiệt", unavailable: "không khả dụng", charging: "đang sạc", topProcs: "Tiến trình ngốn CPU", fromClaude: "thuộc phiên Claude", muteAlerts: "Tắt cảnh báo 1 giờ", free: "trống",
     pomodoro: "Tập trung", startFocus: "Bắt đầu tập trung", startBreak: "Nghỉ", cancel: "Hủy", sessionsToday: "phiên hôm nay", timer: "Hẹn giờ",
     notes: "Ghi chú nhanh", notePh: "Gõ ghi chú, lưu thành file Markdown…", save: "Lưu", saved: "Đã lưu", openFolder: "Mở thư mục",
-    clipboard: "Clipboard", clipOff: "Lịch sử clipboard đang tắt (bật ở Cài đặt › Module).", copy: "Sao chép", clear: "Xóa",
-    withAgents: "Kèm trạng thái agent", sending: "Đang trả lời…", stop: "Dừng", noKey: "Chưa có API key. Vào Cài đặt › Trợ lý để nhập (dùng API tính phí riêng của bạn).", clearChat: "Xóa lịch sử", willSend: "Sẽ gửi tới Anthropic", tokens: "token ước tính",
+    clipboard: "Clipboard", clipOff: "Lịch sử clipboard đang tắt (bật ở Cài đặt › Tính năng).", copy: "Sao chép", clear: "Xóa",
+    withAgents: "Kèm trạng thái agent", sending: "Đang trả lời…", stop: "Dừng", noKey: "Chưa có API key. Vào Cài đặt › Trợ lý & Agent để nhập (dùng API tính phí riêng của bạn).", clearChat: "Xóa lịch sử", willSend: "Sẽ gửi tới Anthropic", tokens: "token ước tính",
     inCall: "Đang trong cuộc gọi", appOpen: "app Claude: đang mở", noDetail: "Không có dữ liệu chi tiết cho app Claude",
     modules: "Module",
-    home: "Trang chủ", ask: "Hỏi", seeAll: "Xem tất cả", nothingNow: "Mọi thứ đang yên tĩnh", nothingHint: "Phát nhạc, bắt đầu cuộc gọi hay chạy Claude — thẻ tương ứng sẽ tự hiện ra ở đây.",
+    home: "Trang chủ", ask: "Hỏi", seeAll: "Xem tất cả", nothingNow: "Mọi thứ đang yên tĩnh", 
     callNow: "Đang trong cuộc gọi", dueDone: "Xong", upcoming: "Sắp tới", schedules: "Lịch của bạn", noSchedules: "Chưa có lịch nào. Nhờ trợ lý: “nhắc tôi 3 giờ chiều họp”.",
     listening: "Đang nghe…", transcribing: "Đang nhận dạng…", voiceNotReady: "Cần tải giọng nói (một lần)", voiceWhy: "Windows không có nhận dạng tiếng Việt sẵn. Mô hình chạy hoàn toàn trên máy: âm thanh không gửi đi đâu và không được lưu.",
     voiceInstalling: "Đang tải", voiceFrom: "Nguồn tải",
@@ -64,7 +63,7 @@ export const CORE = {
     agents: "Agents", media: "Music", system: "System", tools: "Tools", assistant: "Assistant",
     idle: "Idle", running: "Running", waiting: "Waiting", done: "Done", stale: "Silent", ended: "Ended",
     focus: "Focus", hide: "Hide", back: "Back", settings: "Settings", pin: "Pin", unpin: "Unpin (Esc)", dnd: "Do not disturb",
-    noAgents: "No active agents.", noAgentsHint: "Run Claude Code (CLI or VS Code) — sessions will show up here. Nothing? Check the hook in Settings.",
+    noAgents: "No active agents.", noAgentsHint: "Claude Code session not showing? Check the hook in Settings.",
     history: "Last 24 hours", clearHistory: "Clear history",
     allow: "Allow", deny: "Deny", toTerminal: "Ask in terminal", holdAllow: "Hold to allow", dangerous: "Dangerous command",
     resetsIn: "resets in", fullIn: "full in", usageStale: "Stale: Claude Code has not reported recently", contextFull: "How full the context window is",
@@ -80,11 +79,11 @@ export const CORE = {
     cpu: "CPU", ram: "RAM", disk: "Disk", battery: "Battery", thermal: "Thermal", unavailable: "unavailable", charging: "charging", topProcs: "Top CPU processes", fromClaude: "from a Claude session", muteAlerts: "Mute alerts for 1 h", free: "free",
     pomodoro: "Focus", startFocus: "Start focus", startBreak: "Break", cancel: "Cancel", sessionsToday: "sessions today", timer: "Timer",
     notes: "Quick note", notePh: "Type a note, saved as a Markdown file…", save: "Save", saved: "Saved", openFolder: "Open folder",
-    clipboard: "Clipboard", clipOff: "Clipboard history is off (enable in Settings › Modules).", copy: "Copy", clear: "Clear",
-    withAgents: "Include agent status", sending: "Answering…", stop: "Stop", noKey: "No API key yet. Add it in Settings › Assistant (uses your own billed API).", clearChat: "Clear history", willSend: "Will be sent to Anthropic", tokens: "estimated tokens",
+    clipboard: "Clipboard", clipOff: "Clipboard history is off (enable in Settings › Features).", copy: "Copy", clear: "Clear",
+    withAgents: "Include agent status", sending: "Answering…", stop: "Stop", noKey: "No API key yet. Add it in Settings › Assistant & agents (uses your own billed API).", clearChat: "Clear history", willSend: "Will be sent to Anthropic", tokens: "estimated tokens",
     inCall: "In a call", appOpen: "Claude app: open", noDetail: "No detailed data for the Claude app",
     modules: "Modules",
-    home: "Home", ask: "Ask", seeAll: "See all", nothingNow: "All quiet", nothingHint: "Play music, start a call or run Claude — the matching card will appear here on its own.",
+    home: "Home", ask: "Ask", seeAll: "See all", nothingNow: "All quiet", 
     callNow: "In a call", dueDone: "Done", upcoming: "Upcoming", schedules: "Your schedule", noSchedules: "Nothing scheduled. Ask the assistant: “remind me at 3 pm about the meeting”.",
     listening: "Listening…", transcribing: "Transcribing…", voiceNotReady: "Voice needs a one-time download", voiceWhy: "Windows has no built-in Vietnamese recognizer. The model runs entirely on this PC: audio is never sent anywhere or stored.",
     voiceInstalling: "Downloading", voiceFrom: "Download sources",
@@ -96,7 +95,7 @@ export const CORE = {
 } as const;
 
 /** Namespace của từng tính năng (mỗi file một agent sở hữu). Thêm namespace mới = yêu cầu người tích hợp. */
-export const NAMESPACES = { assistant, models, codex, calendar, controls, peeks, notifications, media, updates, platform, inbox, profiles, ent, agents, quick, tools, live, health, smart, trouble, cu };
+export const NAMESPACES = { assistant, models, codex, calendar, controls, peeks, notifications, media, updates, platform, inbox, profiles, ent, agents, quick, tools, health, smart, trouble, cu };
 type Ns = typeof NAMESPACES;
 type NsKey = { [N in keyof Ns]: `${N & string}.${keyof Ns[N]["vi"] & string}` }[keyof Ns];
 

@@ -1,10 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { SETTINGS_GROUPS } from "../../src/core/m7-types";
 import { SECTION_IDS } from "../../src/core/settings-export";
-import { GROUP_OF_PAGE, PAGE_ALIAS, PAGE_ORDER, SECTION_OF_PAGE, collectEntries, groupOf, navGroups, pageOfTab, resolveRoute } from "../../src/renderer/settings-model";
+import { PAGE_ALIAS, PAGES, RESET_OF_BLOCK, RESET_OF_PAGE, collectEntries, openFor, pageOfTab, resolveRoute } from "../../src/renderer/settings-model";
 import { MODULES } from "../../src/renderer/settings-modules";
-import { st } from "../../src/renderer/settings-i18n";
-import { SETTINGS_TABS } from "../../src/renderer/settings-tabs";
 import { AssistantCore } from "../../src/renderer/settings-tabs/assistant-core";
 import type { SettingsCtx } from "../../src/renderer/settings-tabs/ctx";
 import { ApproveOnIsland, HookClaude } from "../../src/renderer/settings-tabs/hook-claude";
@@ -13,61 +10,52 @@ import { PAGE_IDS } from "../../src/renderer/priv/model";
 import { VoiceCore } from "../../src/renderer/settings-tabs/voice-core";
 import { Group, Row } from "../../src/renderer/settings-ui";
 
-/** Trang thật trong thanh bên: GROUP_OF_PAGE (lõi + tab) trừ trang đã gộp (alias). */
-const NAV_IDS = [...new Set([...Object.keys(GROUP_OF_PAGE), ...SETTINGS_TABS.map((t) => t.id)])].filter((id) => !PAGE_ALIAS[id]);
-
 describe("alias trang đã gộp", () => {
-  it("#voice → Trợ lý › Giọng nói, #codex → Agent › Codex; trang thật giữ nguyên", () => {
-    expect(resolveRoute("#voice", NAV_IDS)).toEqual({ page: "assistant", sec: "voice" });
-    expect(resolveRoute("#codex", NAV_IDS)).toEqual({ page: "agents", sec: "codex" });
-    expect(resolveRoute("#assistant", NAV_IDS)).toEqual({ page: "assistant" });
-    expect(resolveRoute("agents", NAV_IDS)).toEqual({ page: "agents" });
-    expect(resolveRoute("#khong-co", NAV_IDS)).toBeNull();
-    expect(resolveRoute("#welcome", NAV_IDS)).toBeNull();
-    expect(resolveRoute("", NAV_IDS)).toBeNull();
+  it("#voice → Trợ lý › Giọng nói, #codex → mục Codex; trang thật giữ nguyên", () => {
+    expect(resolveRoute("#voice")).toEqual({ page: "assistant", sec: "voice" });
+    expect(resolveRoute("#codex")).toEqual({ page: "assistant", sec: "codex" });
+    expect(resolveRoute("#assistant")).toEqual({ page: "assistant" });
+    expect(resolveRoute("agents")).toEqual({ page: "assistant", sec: "chung" });
+    expect(resolveRoute("#khong-co")).toBeNull();
+    expect(resolveRoute("#welcome")).toBeNull();
+    expect(resolveRoute("#constructor")).toBeNull();
+    expect(resolveRoute("")).toBeNull();
   });
   it("alias chỉ trỏ tới trang có thật; khóa hợp lệ với kênh app:settings (/^#[a-z]+$/)", () => {
     for (const [k, a] of Object.entries(PAGE_ALIAS)) {
-      expect(NAV_IDS, k).toContain(a.page);
+      expect(PAGES, k).toContain(a.page);
       expect(`#${k}`).toMatch(/^#[a-z]+$/);
-      expect(NAV_IDS, `${k} không còn trong thanh bên`).not.toContain(k);
+      expect(PAGES, `${k} không còn trong thanh bên`).not.toContain(k);
     }
-    for (const id of ["assistant", "agents", "notify", "ent", "peeks"]) expect(`#${id}`).toMatch(/^#[a-z]+$/);
   });
-  it("tab đăng ký bằng id cũ được vẽ ở trang đích", () => {
-    expect(pageOfTab("codex")).toBe("agents");
-    expect(pageOfTab("agents")).toBe("agents");
-    expect(pageOfTab("calendar")).toBe("calendar");
-  });
-  it("thanh bên: nhóm AI & Agent gồm Trợ lý AI, Agent và Điều khiển máy", () => {
-    const g = navGroups(NAV_IDS.map((id) => ({ id }))).find((x) => x.group === "agent");
-    expect(g?.pages.map((p) => p.id)).toEqual(["assistant", "agents", "cu"]);
-    expect(st("vi", "group.agent")).toBe("AI & Agent");
-    expect(st("vi", "page.assistant")).toBe("Trợ lý AI");
-    for (const id of PAGE_ORDER) expect(PAGE_ALIAS[id], id).toBeUndefined();
-    expect(groupOf("assistant")).toBe("agent");
+  it("tab đăng ký bằng id cũ được vẽ ở trang đích; mốc trong phần thu gọn mở đúng phần", () => {
+    expect(pageOfTab("codex")).toBe("assistant");
+    expect(pageOfTab("calendar")).toBe("features");
+    expect(pageOfTab("general")).toBe("general");
+    expect(openFor("trouble")).toEqual(["advanced", "trouble"]);
+    expect(openFor("codex")).toEqual(["agents"]);
+    expect(openFor("media")).toEqual(["media"]);
   });
 });
 
 describe("nơi gọi cũ vẫn tới được trang", () => {
   it("mọi trang Trung tâm riêng tư trỏ tới (gồm voice, agents) đều resolve được", () => {
-    for (const id of PAGE_IDS) expect(resolveRoute(id, NAV_IDS), id).not.toBeNull();
-  });
-  it("LiveView/AssistantView vẫn dùng #voice / #assistant", () => {
-    expect(resolveRoute("#voice", NAV_IDS)?.page).toBe("assistant");
-    expect(resolveRoute("#assistant", NAV_IDS)?.page).toBe("assistant");
+    for (const id of PAGE_IDS) expect(resolveRoute(id), id).not.toBeNull();
   });
 });
 
-describe("Đặt lại mục này theo trang", () => {
+describe("Đặt lại mục này", () => {
   it("mọi giá trị là id mục có thật trong settings-export; agents→agent, assistant→assistant", () => {
-    for (const [p, id] of Object.entries(SECTION_OF_PAGE)) expect(SECTION_IDS, p).toContain(id);
-    expect(SECTION_OF_PAGE.agents).toBe("agent");
-    expect(SECTION_OF_PAGE.assistant).toBe("assistant");
+    for (const [p, id] of Object.entries({ ...RESET_OF_PAGE, ...RESET_OF_BLOCK })) expect(SECTION_IDS, p).toContain(id);
+    expect(RESET_OF_BLOCK.agents).toBe("agent");
+    expect(RESET_OF_BLOCK.assistant).toBe("assistant");
   });
-  it("mọi trang lõi (trừ Giới thiệu/Sao lưu) có mục đặt lại; trang alias không cần", () => {
-    for (const id of ["general", "features", "appearance", "assistant", "notify", "hotkeys", "privacy", "advanced", "agents"]) expect(SECTION_OF_PAGE[id], id).toBeTruthy();
-    for (const id of ["about", "backup", "voice", "codex"]) expect(SECTION_OF_PAGE[id], id).toBeUndefined();
+  it("mọi mục cũ có nút đặt lại vẫn còn nút (đầu trang hoặc cuối khối)", () => {
+    const all = new Set(Object.values({ ...RESET_OF_PAGE, ...RESET_OF_BLOCK }));
+    for (const id of ["general", "modules", "timer", "appearance", "smart", "notifications", "inbox", "calendar", "profiles", "media", "controls", "assistant", "agent", "hotkeys", "privacy", "advanced"]) expect([...all], id).toContain(id);
+  });
+  it("trang gộp nhiều mục không có nút đặt lại ở đầu trang (không đặt lại thứ đang không thấy)", () => {
+    for (const id of ["appearance", "notify", "assistant", "about"]) expect(RESET_OF_PAGE[id], id).toBeUndefined();
   });
 });
 
@@ -114,8 +102,5 @@ describe("khối lõi tách khỏi Settings.tsx vẫn tìm được từng hàng
     const c = collectEntries(HookClaude(ctx) as never, "assistant", { Row, Group }, seen);
     expect([...a, ...b].filter((x) => x.label === "Trạng thái hook Claude Code").map((x) => x.anchor)).toEqual(["trang-thai-hook-claude-code", "trang-thai-hook-claude-code#2"]);
     expect([...a, ...b, ...c].filter((x) => x.label === "Cài đặt hook Claude Code").map((x) => x.anchor)).toEqual(["cai-dat-hook-claude-code", "cai-dat-hook-claude-code#2", "cai-dat-hook-claude-code#3"]);
-  });
-  it("mọi nhóm của khung đều có trang", () => {
-    for (const g of SETTINGS_GROUPS) expect(Object.values(GROUP_OF_PAGE)).toContain(g);
   });
 });
