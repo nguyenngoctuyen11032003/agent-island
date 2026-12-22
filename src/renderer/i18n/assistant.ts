@@ -38,7 +38,7 @@ export default defineNs({
     offline: "Đang ngoại tuyến: câu hỏi sẽ không gửi được cho tới khi có mạng.",
     unavailable: "Tính năng này cần bản cập nhật nhà cung cấp, hiện chưa khả dụng.", sendFailed: "Không gửi được",
     // tự động chọn model
-    autoTo: "Tự động → {m}", why_short: "câu ngắn", why_code: "có code", why_analysis: "cần phân tích", why_general: "câu thường", override: "Đổi",
+    autoTo: "Tự động → {m}", why_short: "câu ngắn", why_code: "có code", why_analysis: "cần phân tích", why_general: "câu thường", why_task: "việc giao", override: "Đổi",
     switchAsk: "{from} chưa sẵn sàng. Gửi bằng {to}?", switchYes: "Gửi bằng {to}", switchNo: "Hủy",
     // riêng tư: hàng "Sẽ gửi" + bộ lọc dữ liệu nhạy cảm
     willSend: "Sẽ gửi", willSendOnly: "chỉ câu hỏi của bạn", willSendHelp: "Xem và chọn thông tin gửi kèm câu hỏi", willSendHide: "Thu gọn danh sách thông tin gửi đi",
@@ -61,6 +61,7 @@ export default defineNs({
     s_timeout: "Thời gian chờ tối đa", s_timeoutDesc: "Dừng câu trả lời nếu quá lâu không có phản hồi.",
     s_autoAct: "Tự làm khi được giao", s_autoActDesc: "Bật mặc định. Việc bạn giao qua tin nhắn hoặc giọng nói (làm việc với tệp, lệnh, web, mã; thao tác trên máy) chạy ngay bằng Claude Code/Codex, không chờ bấm thẻ. Thao tác nguy hiểm vẫn hỏi bạn; thao tác giao diện cần phiên Điều khiển máy do bạn đồng ý. Kết quả hiện lại trong cuộc trò chuyện.",
     s_workLevel: "Quyền khi trợ lý làm việc", s_workLevelDesc: "Áp cho việc trợ lý tự làm trên máy. Codex không chuyển được câu hỏi duyệt: chạy trong sandbox ghi được thư mục làm việc.",
+    s_workModel: "Khi trợ lý làm việc thật, dùng", s_workModelDesc: "Áp cho việc trợ lý tự làm (làm việc, thao tác máy) khi bạn không chọn tay model. Chế độ \"Tự động\" chỉ chọn model cho câu trả lời văn bản, không quyết model làm việc.", s_workModel_default: "Mặc định của Claude Code/Codex", s_workModel_deep: "Model mạnh (Opus)",
     s_workLevel_full: "Tự làm, nguy hiểm thì hỏi", s_workLevel_edits: "Tự sửa tệp, lệnh thì hỏi", s_workLevel_ask: "Hỏi mọi thao tác",
     s_inboxCtx: "Cho phép đưa tin hộp thư vào ngữ cảnh", s_inboxCtxDesc: "Tắt mặc định. Khi bật, bạn vẫn phải tích chọn từng tin cho từng câu hỏi; tin nhạy cảm (OTP, ngân hàng…) không bao giờ được gửi. Nên dùng Claude khi bật (Codex có công cụ shell).",
     s_needProvider: "Mục này cần bản cập nhật nhà cung cấp (đang chờ) để lưu.",
@@ -108,7 +109,7 @@ export default defineNs({
     errDetails: "Error details", act_settings: "Open Settings", act_recheck: "Check again", act_retry: "Retry", act_switch: "Try with {p}",
     offline: "You are offline: questions cannot be sent until the network is back.",
     unavailable: "This needs a newer provider update and is not available yet.", sendFailed: "Could not send",
-    autoTo: "Auto → {m}", why_short: "short question", why_code: "contains code", why_analysis: "needs analysis", why_general: "general question", override: "Change",
+    autoTo: "Auto → {m}", why_short: "short question", why_code: "contains code", why_analysis: "needs analysis", why_general: "general question", why_task: "a task for me", override: "Change",
     switchAsk: "{from} is not ready. Send with {to}?", switchYes: "Send with {to}", switchNo: "Cancel",
     // privacy: "Will send" row + sensitive-data filter
     willSend: "Will send", willSendOnly: "just your question", willSendHelp: "Review and choose what is sent with your question", willSendHide: "Collapse the list of what is sent",
@@ -129,6 +130,7 @@ export default defineNs({
     s_timeout: "Maximum wait", s_timeoutDesc: "Stop a reply that takes too long without output.",
     s_autoAct: "Do tasks when asked", s_autoActDesc: "On by default. Tasks you give by message or voice (files, commands, web, code; acting on screen) run right away through Claude Code/Codex without tapping a card. Dangerous actions still ask you; screen control needs a Computer-control session you approve. Results come back into the conversation.",
     s_workLevel: "Permissions when the assistant works", s_workLevelDesc: "Applies to work the assistant does on this PC. Codex cannot forward approval prompts: it runs in a sandbox that can write the working folder.",
+    s_workModel: "When the assistant does real work, use", s_workModelDesc: "Applies to tasks the assistant runs (work, computer control) when you did not pick a model yourself. \"Auto\" only picks the model for text replies, never the one that does the work.", s_workModel_default: "Claude Code/Codex default", s_workModel_deep: "Strong model (Opus)",
     s_workLevel_full: "Act, ask if dangerous", s_workLevel_edits: "Edit files, ask for commands", s_workLevel_ask: "Ask every time",
     s_inboxCtx: "Allow inbox messages in assistant context", s_inboxCtxDesc: "Off by default. When on, you still tick each message per question; sensitive messages (OTP, banking…) are never sent. Prefer Claude when on (Codex has a shell tool).",
     s_needProvider: "Saving this needs the provider update (pending).",

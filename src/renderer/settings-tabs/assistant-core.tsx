@@ -57,6 +57,12 @@ export function AssistantCore(c: SettingsCtx): ReactNode {
             <option value="ask">{t("assistant.s_workLevel_ask")}</option>
           </select>
         </Row>
+        <Row title={t("assistant.s_workModel")} desc={t("assistant.s_workModelDesc")}>
+          <select aria-label={t("assistant.s_workModel")} value={feat.workModel === "deep" ? "deep" : ""} onChange={(e) => void set({ features: { assistant: { workModel: e.target.value } } })}>
+            <option value="">{t("assistant.s_workModel_default")}</option>
+            <option value="deep">{t("assistant.s_workModel_deep")}</option>
+          </select>
+        </Row>
         <Row title={vi ? "Giới hạn token / ngày" : "Daily token limit"} def={dv("assistantDailyTokens")} desc={vi ? "0 = không giới hạn." : "0 = unlimited."}><Num v={s.assistantDailyTokens} min={0} set={(n) => set({ assistantDailyTokens: n })} /></Row>
         <Row title={t("assistant.s_timeout")} desc={t("assistant.s_timeoutDesc")}><Num v={Number(feat.timeoutSec) || 300} min={30} max={1800} unit={t("assistant.s_seconds")} set={(n) => void set({ features: { assistant: { timeoutSec: n } } })} /></Row>
         <Row title={t("assistant.safeTitle")} desc={t("assistant.safeDesc")} stack><div className="asx-box"><SafetyPanel embedded /></div></Row>

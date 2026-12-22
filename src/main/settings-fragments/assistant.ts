@@ -36,6 +36,11 @@ export interface AssistantSettings {
   autoAct: boolean;
   /** Mức quyền khi trợ lý làm việc thật (hành động `work`): ask | edits | full. Mặc định full = an toàn chạy thẳng, nguy hiểm vẫn hỏi. */
   workLevel: "ask" | "edits" | "full";
+  /**
+   * Model cho việc LÀM THẬT từ chat (work/computer) khi người dùng không chọn tay model: "" = mặc định của CLI; "deep" = tầng sâu của provider
+   * (Claude → opus); hoặc một id model. KHÔNG bao giờ do chọn tự động theo độ dài câu quyết.
+   */
+  workModel: string;
 }
 
 const PROVIDERS = ["claude", "codex"] as const;
@@ -78,6 +83,7 @@ export const ASSISTANT_DEFAULTS: AssistantSettings = {
   inboxContext: false,
   autoAct: true,
   workLevel: "full",
+  workModel: "",
 };
 
 const assistant = defineFragment<AssistantSettings>({
@@ -108,6 +114,7 @@ const assistant = defineFragment<AssistantSettings>({
       inboxContext: r.inboxContext === true ? true : "inboxContext" in r ? false : fb.inboxContext,
       autoAct: typeof r.autoAct === "boolean" ? r.autoAct : fb.autoAct,
       workLevel: oneOf(r.workLevel, ["ask", "edits", "full"] as const, fb.workLevel),
+      workModel: typeof r.workModel === "string" && (r.workModel === "" || r.workModel === "deep" || ID.test(r.workModel)) ? r.workModel : fb.workModel,
     };
   },
   dataNotice: {

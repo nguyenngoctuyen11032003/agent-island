@@ -7,10 +7,11 @@
  * token/khóa KHÔNG lên dòng lệnh (cấu hình MCP chỉ chứa `${BIẾN}`, giá trị thật đi qua biến môi trường).
  */
 import { AGENT_LIMIT_BOUNDS, codexSandboxFor, CU_SERVER, type AgentLevel } from "./agent-mode";
+import { claudeEffortFor, CLAUDE_EFFORT_LEVELS } from "./model-effort";
+export { CLAUDE_EFFORT_LEVELS };
 
 const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:\-/[\]]{0,99}$/;
 const EFFORT = /^[a-z]{2,12}$/;
-export const CLAUDE_EFFORT_LEVELS = ["low", "medium", "high", "xhigh", "max"] as const;
 
 /** Phần cấu hình MCP điều khiển máy do h-cu dựng (`buildMcpConfig()`): chỉ các đối số dạng Claude/Codex + biến môi trường (có token, KHÔNG lên dòng lệnh). */
 export interface CuMcp {
@@ -43,7 +44,8 @@ export function claudeAgentArgs(c: ClaudeAgentCfg): string[] {
   if (c.level === "edits") a.push("--permission-mode", "acceptEdits");
   a.push("--append-system-prompt", c.system);
   if (c.model && MODEL_ID.test(c.model)) a.push("--model", c.model);
-  if (c.effort && EFFORT.test(c.effort) && (CLAUDE_EFFORT_LEVELS as readonly string[]).includes(c.effort)) a.push("--effort", c.effort);
+  const effort = claudeEffortFor(c.model, c.effort);
+  if (effort && EFFORT.test(effort)) a.push("--effort", effort);
   if (!c.userConfig) a.push("--setting-sources", "project,local");
   if (c.cu) a.push(...c.cu.claudeArgs); // --mcp-config <json> --strict-mcp-config --allowedTools mcp__agent-island-cu
   else if (!c.userMcp) a.push("--strict-mcp-config");

@@ -9,6 +9,8 @@ export interface ChatMessage {
   model?: string;
   /** Provider đã trả lời tin này (thêm bởi Agent A; tin cũ không có). */
   provider?: ProviderId;
+  /** Model của tin này do NGƯỜI DÙNG chọn tay (không phải "Tự động"): chỉ khi đó việc work/computer từ tin này dùng đúng model đó. */
+  modelPinned?: boolean;
   usage?: MessageUsage;
   /** Nội dung "đang suy nghĩ" (nếu provider trả về). */
   thinking?: string;

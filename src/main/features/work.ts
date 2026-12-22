@@ -15,6 +15,7 @@ import { getKey } from "../modules/assistant";
 import { DATA_DIR } from "../paths";
 import { findBinary, type Resolved } from "../providers/binary";
 import { registry } from "../providers/runtime";
+import { resolveWorkModel } from "../providers/models";
 import { runApiLoop } from "../providers/agent/api-loop";
 import { createCuLink } from "../providers/agent/cu-link";
 import { PidLedger, realImageOf, realKillPid, spawnAgentProc } from "../providers/agent/process";
@@ -126,7 +127,9 @@ export function register(f: FeatureContext): void {
     run: async (task, o) => {
       const cwd = join(DATA_DIR, "assistant-cwd");
       try { mkdirSync(cwd, { recursive: true }); } catch { /* service sẽ báo bad-cwd */ }
-      const r = await svc.start({ task, cwd, cu: true, computer: true, ...(o.provider ? { provider: o.provider } : {}), ...(o.model ? { model: o.model } : {}), ...(o.convId ? { convId: o.convId } : {}) });
+      const a = fragmentOf(f.settings(), assistantFragment);
+      const model = o.model !== undefined ? o.model : resolveWorkModel(o.provider ?? "claude", a.workModel);
+      const r = await svc.start({ task, cwd, cu: true, computer: true, ...(o.provider ? { provider: o.provider } : {}), ...(model ? { model } : {}), ...(o.convId ? { convId: o.convId } : {}) });
       return r.ok ? { ok: true, message: "Đang thực hiện trên máy" } : { ok: false, message: COMPUTER_FAIL[r.code] ?? r.message ?? "Không bắt đầu được." };
     },
     workReady: () => workOk,
@@ -134,7 +137,9 @@ export function register(f: FeatureContext): void {
     work: async (task, o) => {
       const a = fragmentOf(f.settings(), assistantFragment);
       const cwd = o.cwd ?? chatCwd(set().cwd);
-      const r = await svc.start({ task, cwd, chat: true, level: a.workLevel, ...(o.provider ? { provider: o.provider } : {}), ...(o.model !== undefined ? { model: o.model } : {}), ...(o.convId ? { convId: o.convId } : {}) });
+      // Model: người dùng chọn tay thì theo đó; không thì theo cài đặt "workModel" (mặc định CLI/tầng sâu), không theo chọn tự động.
+      const model = o.model !== undefined ? o.model : resolveWorkModel(o.provider ?? "claude", a.workModel);
+      const r = await svc.start({ task, cwd, chat: true, level: a.workLevel, ...(o.provider ? { provider: o.provider } : {}), model, ...(o.convId ? { convId: o.convId } : {}) });
       reprobe();
       return r.ok ? { ok: true, message: "Đang làm" } : { ok: false, message: COMPUTER_FAIL[r.code] ?? r.message ?? "Không bắt đầu được." };
     },
