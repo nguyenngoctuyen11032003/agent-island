@@ -494,7 +494,7 @@ export function createInboxService(d: ServiceDeps) {
       id: i.id, logicalSource: i.logicalSource, ...(i.sender ? { senderKey: i.sender.key, senderName: i.sender.name } : {}),
       priority: i.priority, receivedAt: i.receivedAt, verdict: i.decision.verdict, state: i.state, sensitivity: i.sensitivity,
     }));
-    const r = buildDigest(items, { ...digestWindow, already: digestShown });
+    const r = buildDigest(items, { ...digestWindow, already: digestShown, lang: lang() });
     return r.total ? r : null;
   };
   /** Người dùng đã xem/đóng thẻ "Bạn đã bỏ lỡ": các tin trong đó không hiện lại ở lần hỏi sau (không đổi trạng thái tin, không xóa gì). */

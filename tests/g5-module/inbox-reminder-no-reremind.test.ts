@@ -23,3 +23,16 @@ describe("E-I1: không nhắc lại tin kind reminder", () => {
     expect(n).toBe(3);
   });
 });
+
+import { buildDigest, type DigestItem } from "../../src/core/inbox-digest";
+describe("nhãn digest theo ngôn ngữ (mục 12)", () => {
+  const it1: DigestItem = { id: "1", logicalSource: "calendar", priority: 3, receivedAt: 5, verdict: "hold", state: "new", sensitivity: "bank" };
+  const it2: DigestItem = { id: "2", logicalSource: "zalo", priority: 3, receivedAt: 6, verdict: "hold", state: "new", sensitivity: "otp" };
+  it("tiếng Việt giữ nguyên; tiếng Anh dịch nhãn nhóm nhạy cảm và tên nguồn có tên Việt", () => {
+    const vi = buildDigest([it1, it2], { since: 0, until: 10 });
+    expect(vi.groups.map((g) => g.label).sort()).toEqual(["Tin từ Lịch", "Tin từ Zalo"]);
+    const en = buildDigest([it1, it2], { since: 0, until: 10, lang: "en" });
+    expect(en.groups.map((g) => g.label).sort()).toEqual(["Message from Calendar", "Message from Zalo"]);
+    expect(en.groups.find((g) => g.key.startsWith("calendar"))!.sourceLabel).toBe("Calendar");
+  });
+});
