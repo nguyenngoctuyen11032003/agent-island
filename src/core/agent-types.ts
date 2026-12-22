@@ -184,7 +184,7 @@ export type AckPayload =
 export const REMOTE_CHANNELS = ["list", "create", "revoke", "script", "status"] as const;
 
 /** `agentx:*` — trải nghiệm phiên. */
-export const AGENTX_CHANNELS = ["insights", "pin", "rename", "hideOld", "dismissInsight", "setView", "detail", "ack"] as const;
+export const AGENTX_CHANNELS = ["insights", "pin", "rename", "hideOld", "dismissInsight", "setView", "detail", "ack", "snooze"] as const;
 
 // ---------------------------------------------------------------- Môi trường từ xa (10.4)
 

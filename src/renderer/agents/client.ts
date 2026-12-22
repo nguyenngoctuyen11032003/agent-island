@@ -27,7 +27,9 @@ export const agentxApi = {
   dismissInsight: (id: string): Promise<unknown> => call("dismissInsight", id),
   /** Nhấp vào thông báo = đã đọc: hộp thư đánh dấu đã đọc, huy hiệu giảm, popup đóng (thẻ quyền chưa quyết chỉ "đã xem"). Lỗi → bỏ qua (nhấp vẫn mở island như cũ). */
   ack: (p: import("../../core/agent-types").AckPayload): Promise<unknown> => call("ack", p),
-  /** Lưu lựa chọn hiển thị (nhóm theo dự án, chỉ "cần tôi"). Kênh này CHƯA có trong AGENTX_CHANNELS: xem NOTES/agents-session.md; thiếu thì giao diện giữ ở bộ nhớ. */
+  /** Hẹn nhắc lại phiên Cần bạn sau N phút (0 = bỏ hẹn). Chỉ trong RAM ở tiến trình chính; hết hạn thì thông báo + chuông hiện lại. */
+  snooze: (sessionId: string, minutes: number): Promise<unknown> => call("snooze", sessionId, minutes),
+  /** Lưu lựa chọn hiển thị (nhóm theo dự án, chỉ "cần tôi", cách xếp). */
   setView: (patch: { groupByProject?: boolean; onlyNeedsMe?: boolean; sortMode?: "status" | "project" | "recent" }): Promise<unknown> => call("setView", patch),
 };
 

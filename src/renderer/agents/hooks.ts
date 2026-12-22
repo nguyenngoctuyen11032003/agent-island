@@ -15,6 +15,8 @@ export interface AgentxApi {
   pin(sessionId: string, on: boolean): Promise<boolean>;
   rename(sessionId: string, name: string): Promise<boolean>;
   hideOld(hours: number): Promise<boolean>;
+  /** Hẹn nhắc lại phiên Cần bạn sau `minutes` phút (0 = bỏ hẹn). */
+  snooze(sessionId: string, minutes: number): Promise<boolean>;
   setView(patch: { groupByProject?: boolean; onlyNeedsMe?: boolean; sortMode?: "status" | "project" | "recent" }): Promise<boolean>;
 }
 
@@ -51,5 +53,6 @@ export function useAgentx(enabled = true): AgentxApi {
   const rename = useCallback((id: string, name: string) => okOf(agentxApi.rename(id, name)), []);
   const hideOld = useCallback((h: number) => okOf(agentxApi.hideOld(h)), []);
   const setView = useCallback((p: { groupByProject?: boolean; onlyNeedsMe?: boolean; sortMode?: "status" | "project" | "recent" }) => okOf(agentxApi.setView(p)), []);
-  return { status, state, reload, dismiss, pin, rename, hideOld, setView };
+  const snooze = useCallback((id: string, minutes: number) => okOf(agentxApi.snooze(id, minutes)), []);
+  return { status, state, reload, dismiss, pin, rename, hideOld, setView, snooze };
 }
