@@ -136,6 +136,8 @@ export function register(f: FeatureContext): void {
     workReady: () => workOk,
     // Trợ lý chat → làm việc thật như Claude Code/Codex: đúng nhà cung cấp/model của cuộc trò chuyện, mức quyền theo cài đặt trợ lý.
     work: async (task, o) => {
+      // Phòng thủ: ChatController chỉ gọi khi công tắc đã bật (hoặc người dùng vừa bấm "Bật & làm"); đường khác gọi thẳng thì chặn.
+      if (!set().enabled) return { ok: false, message: "Chế độ làm việc đang tắt: bật ở Cài đặt › Chế độ làm việc, hoặc bấm “Bật & làm” trên thẻ đề xuất." };
       const a = fragmentOf(f.settings(), assistantFragment);
       const cwd = o.cwd ?? chatCwd(set().cwd);
       // Model: người dùng chọn tay thì theo đó; không thì theo cài đặt "workModel" (mặc định CLI/tầng sâu), không theo chọn tự động.

@@ -42,6 +42,10 @@ export interface ChatDeps {
   runAction(a: IslandAction, from?: { provider?: ProviderId; model?: string; convId?: string }): Promise<{ ok: boolean; message?: string }>;
   /** "Tự làm khi được giao" (cài đặt trợ lý autoAct): hành động `work`/`computer` chạy ngay, không chờ bấm thẻ. */
   autoAct?(): boolean;
+  /** Công tắc Chế độ làm việc (features.work.enabled). false ⇒ hành động `work` KHÔNG tự chạy: thẻ có nút "Bật & làm". Thiếu = coi như bật (cũ). */
+  workEnabled?(): boolean;
+  /** Bật công tắc Chế độ làm việc (chỉ gọi khi người dùng bấm thẻ needsEnable). */
+  enableWork?(): void | Promise<void>;
   /** Mô tả đích thực mà hành động sẽ tác động (ví dụ tên app tìm được), để hiện trên thẻ xác nhận. */
   preview(a: IslandAction): string | undefined;
   /** Đường dẫn đích của hành động `open` lúc tạo thẻ (lưu vào thẻ; xác nhận chỉ mở đúng đường dẫn này). undefined = chưa xem trước được. */
@@ -264,7 +268,8 @@ export class ChatController {
       const text = r.text.trim() || visibleText(acc);
       const actions: ChatAction[] = r.actions.map((a) => {
         const path = a.type === "open" ? this.d.openPath?.(a.query) : undefined;
-        return { action: a, state: "pending" as const, preview: this.d.preview(a), ...(path ? { path } : {}) };
+        const needsEnable = a.type === "work" && this.d.workEnabled?.() === false;
+        return { action: a, state: "pending" as const, preview: this.d.preview(a), ...(path ? { path } : {}), ...(needsEnable ? { needsEnable: true } : {}) };
       });
       this.d.store.update(convId, msgId, {
         content: text, actions: actions.length ? actions : undefined,
@@ -273,7 +278,7 @@ export class ChatController {
       this.d.emit({ type: "done", convId, msgId, text, actions, tokens: r.tokens, usage: r.usage, ...meta });
       stream.push({ t: "done", text });
       // Việc người dùng giao bằng lời/tin nhắn (làm việc thật, thao tác máy): làm ngay, như ra lệnh cho Claude Code/Codex.
-      if (this.d.autoAct?.()) actions.forEach((it, i) => { if (autoRunnable(it.action)) void this.decide(convId, msgId, i, "confirm").then((x) => { if (!x.ok) this.postResult({ convId, ok: false, text: x.message ?? "" }); }); });
+      if (this.d.autoAct?.()) actions.forEach((it, i) => { if (autoRunnable(it.action) && !it.needsEnable) void this.decide(convId, msgId, i, "confirm").then((x) => { if (!x.ok) this.postResult({ convId, ok: false, text: x.message ?? "" }); }); });
     } catch (e) {
       if ((e as Error).name === "AbortError") {
         // Dừng giữa chừng: giữ phần đã nhận được.
@@ -358,6 +363,15 @@ export class ChatController {
         return { ok: false, message: note };
       }
       toRun = { ...a, path: item.path };
+    }
+    // Chế độ làm việc đang tắt: bấm thẻ là sự đồng ý của người dùng để BẬT công tắc (không có đường mã nào tự bật).
+    if (a.type === "work" && item.needsEnable) {
+      try { await this.d.enableWork?.(); } catch (e) {
+        const note = `Không bật được Chế độ làm việc: ${(e as Error).message}`;
+        this.d.store.setActionState(convId, msgId, index, "failed", note);
+        this.d.emit({ type: "action", convId, msgId, index, state: "failed", note });
+        return { ok: false, message: note };
+      }
     }
     // Đánh dấu trước khi chạy để bấm hai lần không chạy hai lần.
     this.d.store.setActionState(convId, msgId, index, "done");

@@ -53,7 +53,7 @@ function Thinking({ text, live }: { text: string; live: boolean }) {
 function ActionCard({ a, lang, onDecide }: { a: ChatAction; lang: Lang; onDecide(d: "confirm" | "dismiss"): void }) {
   const t = useT();
   const icon = a.state === "done" ? "check" : a.state === "dismissed" ? "x" : a.state === "failed" ? "warn" : "bell";
-  const status = a.state === "pending" ? t("assistant.pending") : a.state === "done" ? a.note || t("assistant.done") : a.state === "dismissed" ? t("assistant.dismissed") : a.note || t("assistant.failed");
+  const status = a.state === "pending" ? t(a.needsEnable ? "assistant.needsEnable" : "assistant.pending") : a.state === "done" ? a.note || t("assistant.done") : a.state === "dismissed" ? t("assistant.dismissed") : a.note || t("assistant.failed");
   return (
     <div className={`action-card aix-card ${a.state}`} role="group" aria-label={t("assistant.proposed")}>
       <div className="aix-card-top">
@@ -65,7 +65,7 @@ function ActionCard({ a, lang, onDecide }: { a: ChatAction; lang: Lang; onDecide
       {a.preview && <div className="sub wrap">{a.preview}</div>}
       {(a.state === "pending" || a.state === "failed") && (
         <div className="actions">
-          <button type="button" className="btn primary small" onClick={() => onDecide("confirm")}>{a.state === "failed" ? t("assistant.retry") : t("assistant.confirm")}</button>
+          <button type="button" className="btn primary small" onClick={() => onDecide("confirm")}>{a.state === "failed" ? t("assistant.retry") : a.needsEnable ? t("assistant.enableAndRun") : t("assistant.confirm")}</button>
           {a.state === "pending" && <button type="button" className="btn small" onClick={() => onDecide("dismiss")}>{t("assistant.skip")}</button>}
         </div>
       )}

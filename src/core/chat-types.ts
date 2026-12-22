@@ -2,7 +2,8 @@ import type { IslandAction } from "./actions";
 import type { MessageUsage, ProviderId } from "./provider-types";
 
 export type ActionState = "pending" | "done" | "dismissed" | "failed";
-export interface ChatAction { action: IslandAction; state: ActionState; note?: string; preview?: string; /** Đường dẫn đã xem trước của hành động `open` (do main lưu). */ path?: string }
+export interface ChatAction { action: IslandAction; state: ActionState; note?: string; preview?: string; /** Đường dẫn đã xem trước của hành động `open` (do main lưu). */ path?: string;
+  /** Việc `work` mà Chế độ làm việc đang TẮT: không tự chạy; bấm thẻ = đồng ý bật công tắc rồi chạy. */ needsEnable?: boolean }
 export interface ChatMessage {
   id: string; role: "user" | "assistant"; content: string; ts: number; error?: boolean; voice?: boolean; actions?: ChatAction[];
   /** Model đã trả lời tin này (tin cũ không có → hiển thị "unknown"). */

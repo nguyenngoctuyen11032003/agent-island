@@ -16,7 +16,7 @@ export default defineNs({
     toBottom: "Xuống cuối", showOlder: "Hiện {n} tin cũ hơn", thinkingNow: "Đang suy nghĩ…", thoughts: "Quá trình suy nghĩ", stopped: "Đã dừng", answeredBy: "Trả lời bởi {m}",
     tokens: "{n} token", cost: "≈ ${c}", waitingFirst: "Đang chờ câu trả lời",
     // thẻ hành động
-    proposed: "Đề xuất", confirm: "Xác nhận", skip: "Bỏ qua", pending: "Chờ bạn xác nhận", done: "Đã thực hiện", dismissed: "Đã bỏ qua", failed: "Không thực hiện được", retry: "Thử lại",
+    proposed: "Đề xuất", needsEnable: "Chế độ làm việc đang tắt: bấm để bật và làm", enableAndRun: "Bật & làm", confirm: "Xác nhận", skip: "Bỏ qua", pending: "Chờ bạn xác nhận", done: "Đã thực hiện", dismissed: "Đã bỏ qua", failed: "Không thực hiện được", retry: "Thử lại",
     // giọng nói
     listening: "Đang nghe…", transcribing: "Đang chép lời…", thinking: "Đang suy nghĩ…", speaking: "Đang nói… cứ nói để chen ngang", speakingTap: "Đang nói… chạm để ngắt", waiting: "Chạm để nói",
     end: "Kết thúc", idleStop: "Đã tắt nói trực tiếp vì lâu không nghe thấy gì. Bấm nút sóng âm để nói lại.", idleWarn: "Sẽ tự kết thúc sau {s} giây vì im lặng. Cứ nói để tiếp tục.", liveErrKeep: "Chưa trả lời được lúc này. Bạn nói lại để thử lần nữa.", livePerm: "Có yêu cầu quyền đang chờ bạn quyết định:",
@@ -90,7 +90,7 @@ export default defineNs({
     copy: "Copy", copied: "Copied", regenerate: "Regenerate", edit: "Edit", editing: "Editing your last message: send to run it again", cancel: "Cancel",
     toBottom: "Jump to latest", showOlder: "Show {n} older messages", thinkingNow: "Thinking…", thoughts: "Thought process", stopped: "Stopped", answeredBy: "Answered by {m}",
     tokens: "{n} tokens", cost: "≈ ${c}", waitingFirst: "Waiting for the reply",
-    proposed: "Proposed", confirm: "Confirm", skip: "Skip", pending: "Waiting for you", done: "Done", dismissed: "Skipped", failed: "Could not run", retry: "Retry",
+    proposed: "Proposed", needsEnable: "Work mode is off: tap to turn it on and run", enableAndRun: "Turn on & run", confirm: "Confirm", skip: "Skip", pending: "Waiting for you", done: "Done", dismissed: "Skipped", failed: "Could not run", retry: "Retry",
     listening: "Listening…", transcribing: "Transcribing…", thinking: "Thinking…", speaking: "Speaking… just talk to interrupt", speakingTap: "Speaking… tap to interrupt", waiting: "Tap to talk",
     end: "End", idleStop: "Live mode stopped after a long silence. Tap the sound-wave button to talk again.", idleWarn: "Ending in {s} s because of silence. Just talk to continue.", liveErrKeep: "Couldn't answer just now. Say it again to retry.", livePerm: "A permission request is waiting for your decision:",
     noTts: "No voice installed for this language: replies appear as text.", getVoice: "Get a voice", voiceDone: "Done.", openAppAsk: "Open {app}? Say “yes” or “no”.", openAppDone: "Opened {app}.", openAppFail: "Couldn't open {app}.", openAppShell: "{app} is a command-line app, so I won't open it by voice; please open it yourself.", voiceSkipped: "Skipped.", tapAgent: "This one needs a clear “confirm”, or tap Confirm.", sayConfirm: "Say “confirm” or “skip”, or tap:",
