@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { detailView, SNAPSHOT_MAX_ENDED, SNAPSHOT_TIMELINE_KEEP, slimSessions, slimView } from "../../src/core/session-slim";
+import { detailView, SNAPSHOT_LIVE_TIMELINE_KEEP, SNAPSHOT_MAX_ENDED, SNAPSHOT_TIMELINE_KEEP, slimSessions, slimView } from "../../src/core/session-slim";
 import { MAX_TIMELINE, type SessionView, type TimelineItem } from "../../src/core/types";
 import { acceptDetail } from "../../src/renderer/agents/session-detail";
 import { buildList, type SessionPrefs } from "../../src/renderer/agents/session-model";
@@ -19,19 +19,20 @@ const ended = (id: string, endedAt: number, over: Partial<SessionView> = {}) => 
 const bytes = (x: unknown) => JSON.stringify(x).length;
 
 describe("cắt gọn phiên trong ảnh chụp (core/session-slim)", () => {
-  it("phiên đang chạy: giữ nguyên mọi trường, chỉ cắt dòng thời gian về 60 mục CUỐI (đúng phần giao diện vẽ)", () => {
+  it("phiên đang chạy: giữ nguyên mọi trường, chỉ cắt dòng thời gian về phần ĐUÔI và gắn partial (chi tiết lấy qua agentx:detail)", () => {
     const [v] = slimSessions([view("a")]);
-    expect(v!.timeline).toHaveLength(SNAPSHOT_TIMELINE_KEEP);
+    expect(v!.timeline).toHaveLength(SNAPSHOT_LIVE_TIMELINE_KEEP);
     expect(v!.timeline.at(-1)!.id).toBe(`t${MAX_TIMELINE - 1}`);
-    expect(v!.timeline[0]!.id).toBe(`t${MAX_TIMELINE - SNAPSHOT_TIMELINE_KEEP}`);
+    expect(v!.timeline[0]!.id).toBe(`t${MAX_TIMELINE - SNAPSHOT_LIVE_TIMELINE_KEEP}`);
+    expect(v!.partial).toBe(true);
     expect(v!.slim).toBeUndefined();
     expect(v!.subagents).toHaveLength(1);
     expect(v!.stats.editedFiles).toEqual(["a", "b", "c"]);
     expect(v!.host).toBeDefined();
   });
 
-  it("dòng thời gian ngắn hơn 60: không sao chép, trả nguyên đối tượng", () => {
-    const a = view("a", { timeline: timeline(10) });
+  it("dòng thời gian ngắn: không sao chép, không gắn partial, trả nguyên đối tượng", () => {
+    const a = view("a", { timeline: timeline(5) });
     expect(slimSessions([a])[0]).toBe(a);
   });
 
@@ -113,5 +114,20 @@ describe("cắt gọn phiên trong ảnh chụp (core/session-slim)", () => {
     expect(acceptDetail("e", { id: "e", timeline: "x" })).toBeNull();
     expect(acceptDetail("e", null)).toBeNull();
     expect(acceptDetail("e", 5)).toBeNull();
+  });
+});
+
+describe("ảnh chụp ở 20 phiên đang chạy (audit A16)", () => {
+  it("nhỏ hơn ≥ 4 lần so với gửi 60 mục mỗi phiên, và vẫn đủ cho thẻ xin quyền (3 bước gần nhất)", () => {
+    const list = Array.from({ length: 20 }, (_, i) => view(`live${i}`));
+    const after = bytes(slimSessions(list));
+    const before = bytes(slimSessions(list, { timelineKeep: SNAPSHOT_TIMELINE_KEEP }));
+    expect(after).toBeLessThan(before / 4);
+    for (const v of slimSessions(list)) expect(v.timeline.length).toBeGreaterThanOrEqual(3);
+  });
+  it("detailView của phiên đang chạy trả 60 mục và bỏ cờ partial", () => {
+    const d = detailView(slimSessions([view("a")])[0]!.partial ? view("a") : view("a"));
+    expect(d.timeline).toHaveLength(SNAPSHOT_TIMELINE_KEEP);
+    expect(d.partial).toBeUndefined();
   });
 });

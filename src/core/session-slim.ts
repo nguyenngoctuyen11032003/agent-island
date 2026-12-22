@@ -3,7 +3,9 @@
  * 460 KB sau 25 phút soak, và cứ mỗi sự kiện lại tuần tự hóa + phân tích + dựng lại toàn bộ).
  *
  * Luật (thuần, không electron/fs):
- *  - Giao diện chỉ vẽ 60 mục cuối của `timeline` (Timeline.tsx: `reverse().slice(0, 60)`) → mọi phiên chỉ gửi 60 mục cuối (không mất gì nhìn thấy).
+ *  - Giao diện chỉ vẽ 60 mục cuối của `timeline` (Timeline.tsx: `reverse().slice(0, 60)`), nhưng chỉ MỘT phiên được mở chi tiết mỗi lúc.
+ *    Phiên đang chạy chỉ gửi `SNAPSHOT_LIVE_TIMELINE_KEEP` mục cuối (đủ cho thẻ xin quyền: 3 bước gần nhất) và gắn `partial: true`;
+ *    màn chi tiết lấy 60 mục qua `agentx:detail` và làm tươi khi phiên có sự kiện mới. Đo soak 20 phiên: 209 KB → còn lại phần nhỏ.
  *  - Phiên ĐÃ XONG (`ended`) hoặc ĐÃ ẨN: bỏ phần nặng (`timeline`, `subagents`, `stats.editedFiles`, `host`) và gắn `slim: true`.
  *    Danh sách agent/lịch sử chỉ cần tên, trạng thái, thời điểm, tiêu đề; chi tiết (dòng thời gian) tải theo yêu cầu qua `agentx:detail` → `detailView`.
  *  - Phiên đã xong chỉ gửi tối đa `maxEnded` phiên MỚI NHẤT (cộng các phiên được ghim); phiên đang chạy không bao giờ bị cắt.
@@ -12,6 +14,8 @@ import type { SessionView } from "./types";
 
 /** Số mục dòng thời gian giao diện thật sự vẽ (Timeline.tsx). */
 export const SNAPSHOT_TIMELINE_KEEP = 60;
+/** Số mục dòng thời gian của phiên ĐANG CHẠY trong ảnh chụp (Notice.tsx cần 3 bước gần nhất). */
+export const SNAPSHOT_LIVE_TIMELINE_KEEP = 8;
 /** Số phiên đã xong tối đa trong ảnh chụp (ngoài phiên ghim). */
 export const SNAPSHOT_MAX_ENDED = 150;
 
@@ -33,18 +37,18 @@ export function slimView(v: SessionView): SessionView {
 
 /** Bản đầy đủ (60 mục cuối) của một phiên, cho màn chi tiết khi phiên trong ảnh chụp đã bị cắt gọn. */
 export function detailView(v: SessionView, keep = SNAPSHOT_TIMELINE_KEEP): SessionView {
-  const { slim: _slim, ...rest } = v;
+  const { slim: _slim, partial: _partial, ...rest } = v;
   return { ...rest, timeline: tail(v.timeline, keep) };
 }
 
-/** Phiên đang chạy: chỉ cắt dòng thời gian về phần giao diện vẽ. */
+/** Phiên đang chạy: chỉ giữ phần đuôi dòng thời gian; `partial` báo màn chi tiết phải lấy bản đầy đủ. */
 function trimLive(v: SessionView, keep: number): SessionView {
   if (v.timeline.length <= keep) return v;
-  return { ...v, timeline: tail(v.timeline, keep) };
+  return { ...v, timeline: tail(v.timeline, keep), partial: true };
 }
 
 export function slimSessions(views: readonly SessionView[], o: SlimOptions = {}): SessionView[] {
-  const keep = o.timelineKeep ?? SNAPSHOT_TIMELINE_KEEP;
+  const keep = o.timelineKeep ?? SNAPSHOT_LIVE_TIMELINE_KEEP;
   const maxEnded = Math.max(0, o.maxEnded ?? SNAPSHOT_MAX_ENDED);
   const pinned = o.pinned instanceof Set ? o.pinned : new Set(o.pinned ?? []);
   const ended = views.filter((v) => v.state === "ended" && !pinned.has(v.id));
