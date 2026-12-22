@@ -6,10 +6,9 @@
 /* --- Chất liệu: phẳng --- */
 .stage { --mirror-hi: transparent; --mirror-rim: transparent; --lz-tile: color-mix(in srgb, var(--fg) 8%, transparent); --lz-tile-2: color-mix(in srgb, var(--fg) 13%, transparent);
   --m-fill: var(--lz-tile); --m-shadow: none; }
-.stage.glass .island::before, .stage.glass .island::after { display: none; }
-.stage.glass .island .content::before { display: none; }
-/* Kính vẫn chỉnh được độ trong, nhưng nền luôn gần đặc: màu cửa sổ phía sau không ám vào chữ. */
-.stage.glass .island, .stage.glass .island.pill, .stage.glass .island.notice, .stage.glass .island.expanded, .stage.glass.art-tint .island.expanded { background: color-mix(in srgb, var(--bg) calc(90% + var(--g-tint) * .1), transparent); }
+/* Kính lỏng: ba thanh trượt trong Cài đặt phải có tác dụng thật. Độ đậm = đúng --g-tint (35–100%), lớp ánh sáng nhòe (::after, --g-blur)
+   và viền phản quang (::before, --g-shine) giữ nguyên của island.css. Tắt "Hiệu ứng kính lỏng" thì island phẳng, nền đặc. */
+.stage.glass .island, .stage.glass .island.pill, .stage.glass .island.notice, .stage.glass .island.expanded, .stage.glass.art-tint .island.expanded { background: color-mix(in srgb, var(--bg) var(--g-tint), transparent); }
 .stage.glass .title, .stage.glass .vtitle { text-shadow: none; }
 .stage .btn, .stage .icon-btn.round, .stage .dock, .stage .dock-btn.on, .stage .seg button.on, .stage .compose, .stage .orb, .stage .gicon, .stage .av, .stage .launch, .stage .p-av { box-shadow: none; }
 
@@ -127,7 +126,6 @@
 .expanded .ab-row { padding: 6px var(--ai-sp-1); }
 .expanded .ab-row.ab-needs { padding-inline: var(--ai-sp-2); box-shadow: none; }
 .expanded .ab-board { gap: var(--ai-sp-1); }
-.expanded .ab-row:not(:hover):not(:focus-within) .ab-soft:not(.on) { display: none; }
 .expanded .ab-jump { background: var(--lz-tile-2); color: var(--fg); }
 .expanded .ab-running .ab-jump { color: var(--run); background: color-mix(in srgb, var(--run) 18%, transparent); }
 .expanded .ab-done .ab-jump { color: var(--done); background: color-mix(in srgb, var(--done) 18%, transparent); }
