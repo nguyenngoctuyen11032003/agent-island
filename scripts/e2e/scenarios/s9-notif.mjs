@@ -167,6 +167,7 @@ await S.run(async () => {
 
   // ============ (ix) agent hỏi ngay ở terminal (Notification permission_prompt, KHÔNG có thẻ trả lời được trên island) ⇒ nút "Mở terminal" thật
   await start("s9", "eta");
+  await sleep(2500); // cổng chuông chung: 1 tiếng / 2 giây, đợi tiếng của thẻ trước hết hạn
   const n9 = await newsAll();
   await S.hook(hk.notification("s9", cwd("eta"), "Claude needs your permission to use Bash", "permission_prompt"));
   await sleep(1500);
