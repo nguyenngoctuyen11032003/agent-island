@@ -30,7 +30,7 @@ export function migrate(c: Conversation): Conversation {
   return c;
 }
 
-type MessagePatch = Partial<Pick<ChatMessage, "content" | "error" | "actions" | "model" | "provider" | "usage" | "thinking">>;
+type MessagePatch = Partial<Pick<ChatMessage, "content" | "error" | "actions" | "model" | "provider" | "usage" | "thinking" | "dropped">>;
 const MAX_THINKING = 24_000;
 
 /** Các cuộc trò chuyện của khung Chat: lưu cục bộ (~/.agent-island), ghi nguyên tử, có giới hạn số lượng. */
@@ -109,6 +109,7 @@ export class ChatStore {
     if (patch.model !== undefined) m.model = patch.model;
     if (patch.provider !== undefined) m.provider = patch.provider;
     if (patch.usage !== undefined) m.usage = patch.usage;
+    if (patch.dropped !== undefined) m.dropped = patch.dropped.slice(0, 8);
     if (patch.thinking !== undefined) m.thinking = patch.thinking.slice(0, MAX_THINKING);
     this.convs.get(id)!.updatedAt = Date.now();
     this.dirty();

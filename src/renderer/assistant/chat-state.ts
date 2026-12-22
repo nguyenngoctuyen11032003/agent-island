@@ -34,7 +34,7 @@ export type LegacyEvent =
   /** Tạo lại (chat:regenerate): không có userMsg; giao diện bỏ mọi tin sau userMsgId rồi thêm assistantMsg. */
   | { type: "start"; convId: string; assistantMsg: ChatMessage; regenerate: true; userMsgId: string; title?: string; userText?: string }
   | { type: "delta"; convId: string; msgId: string; text: string }
-  | { type: "done"; convId: string; msgId: string; text: string; actions?: ChatAction[]; stopped?: boolean; model?: string; provider?: ProviderId; usage?: MessageUsage }
+  | { type: "done"; convId: string; msgId: string; text: string; actions?: ChatAction[]; dropped?: Array<{ type: string; reason: string }>; stopped?: boolean; model?: string; provider?: ProviderId; usage?: MessageUsage }
   | { type: "error"; convId: string; msgId: string; message: string; code?: StreamErrorCode; hint?: string; suggest?: ProviderSuggestion }
   | { type: "action"; convId: string; msgId: string; index: number; state: ActionState; note?: string };
 
@@ -82,7 +82,7 @@ function onLegacy(s: ChatState, ev: LegacyEvent): ChatState {
       return { ...s, msgs: patch(s.msgs, ev.msgId, (m) => ({ ...m, content: m.content + ev.text, streaming: true })), status: s.status === "stopping" ? "stopping" : "streaming", owner: { ...s.owner, [ev.msgId]: "event" } };
     }
     case "done":
-      return { ...s, msgs: patch(s.msgs, ev.msgId, (m) => ({ ...m, content: ev.text, actions: ev.actions?.length ? ev.actions : m.actions, streaming: false, stopped: !!ev.stopped || undefined, model: ev.model ?? m.model, provider: ev.provider ?? m.provider, usage: ev.usage ?? m.usage })), ...finish(s, ev.msgId) };
+      return { ...s, msgs: patch(s.msgs, ev.msgId, (m) => ({ ...m, content: ev.text, actions: ev.actions?.length ? ev.actions : m.actions, ...(ev.dropped?.length ? { dropped: ev.dropped } : {}), streaming: false, stopped: !!ev.stopped || undefined, model: ev.model ?? m.model, provider: ev.provider ?? m.provider, usage: ev.usage ?? m.usage })), ...finish(s, ev.msgId) };
     case "error":
       return { ...s, msgs: patch(s.msgs, ev.msgId, (m) => ({ ...m, content: m.content || ev.message, error: true, errorCode: classifyError(ev.message, ev.code), hint: ev.hint, suggest: ev.suggest, streaming: false })), ...finish(s, ev.msgId) };
     case "action":

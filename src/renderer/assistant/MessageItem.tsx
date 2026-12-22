@@ -50,6 +50,18 @@ function Thinking({ text, live }: { text: string; live: boolean }) {
   );
 }
 
+/** Đề xuất mô hình phát nhưng bị loại khi kiểm tra: nói rõ lý do (không nuốt im lặng). */
+const DROP_KEYS: Record<string, "assistant.drop_other" | "assistant.drop_bad-json" | "assistant.drop_unknown-type" | "assistant.drop_empty" | "assistant.drop_time" | "assistant.drop_range" | "assistant.drop_flag-like" | "assistant.drop_bad-agent" | "assistant.drop_bad-project" | "assistant.drop_unknown-project" | "assistant.drop_too-many"> = {
+  "bad-json": "assistant.drop_bad-json", "unknown-type": "assistant.drop_unknown-type", empty: "assistant.drop_empty", time: "assistant.drop_time", range: "assistant.drop_range",
+  "flag-like": "assistant.drop_flag-like", "bad-agent": "assistant.drop_bad-agent", "bad-project": "assistant.drop_bad-project", "unknown-project": "assistant.drop_unknown-project", "too-many": "assistant.drop_too-many",
+};
+
+function DroppedNote({ type, reason }: { type: string; reason: string }) {
+  const t = useT();
+  const known = t(DROP_KEYS[reason] ?? "assistant.drop_other");
+  return <div className="sub wrap aix-dropped" role="note">{t("assistant.dropped")}: {known}{type && type !== "?" ? ` (${type})` : ""}</div>;
+}
+
 function ActionCard({ a, lang, onDecide }: { a: ChatAction; lang: Lang; onDecide(d: "confirm" | "dismiss"): void }) {
   const t = useT();
   const icon = a.state === "done" ? "check" : a.state === "dismissed" ? "x" : a.state === "failed" ? "warn" : "bell";
@@ -126,6 +138,7 @@ export const MessageItem = memo(function MessageItem({ m, lang, isLastUser, isLa
         </div>
       )}
       {m.actions?.map((a, j) => <ActionCard key={j} a={a} lang={lang} onDecide={(d) => h.onDecide(m, j, d)} />)}
+      {m.dropped?.map((d, j) => <DroppedNote key={`d${j}`} type={d.type} reason={d.reason} />)}
       {!m.error && body && (
         <div className={`aix-tools ${m.streaming ? "hold" : ""}`} aria-hidden={m.streaming || undefined}>
           <CopyBtn text={body} label={t("assistant.copy")} doneLabel={t("assistant.copied")} />

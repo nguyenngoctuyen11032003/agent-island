@@ -32,7 +32,7 @@ export interface ConverseIn {
   /** Ghi mốc đo độ trễ; chỉ có khi bật AGENT_ISLAND_VOICE_TRACE. */
   trace?: (name: string, extra?: Record<string, unknown>) => void;
 }
-export interface ConverseOut { text: string; actions: IslandAction[]; tokens: number; usage?: MessageUsage; thinking?: string; provider?: ProviderId; model?: string }
+export interface ConverseOut { text: string; actions: IslandAction[]; dropped?: Array<{ type: string; reason: string }>; tokens: number; usage?: MessageUsage; thinking?: string; provider?: ProviderId; model?: string }
 
 export interface ChatDeps {
   store: ChatStore;
@@ -272,10 +272,10 @@ export class ChatController {
         return { action: a, state: "pending" as const, preview: this.d.preview(a), ...(path ? { path } : {}), ...(needsEnable ? { needsEnable: true } : {}) };
       });
       this.d.store.update(convId, msgId, {
-        content: text, actions: actions.length ? actions : undefined,
+        content: text, actions: actions.length ? actions : undefined, ...(r.dropped?.length ? { dropped: r.dropped } : {}),
         ...meta, ...(r.usage ? { usage: r.usage } : {}), ...(r.thinking ? { thinking: r.thinking } : {}),
       });
-      this.d.emit({ type: "done", convId, msgId, text, actions, tokens: r.tokens, usage: r.usage, ...meta });
+      this.d.emit({ type: "done", convId, msgId, text, actions, ...(r.dropped?.length ? { dropped: r.dropped } : {}), tokens: r.tokens, usage: r.usage, ...meta });
       stream.push({ t: "done", text });
       // Việc người dùng giao bằng lời/tin nhắn (làm việc thật, thao tác máy): làm ngay, như ra lệnh cho Claude Code/Codex.
       if (this.d.autoAct?.()) actions.forEach((it, i) => { if (autoRunnable(it.action) && !it.needsEnable) void this.decide(convId, msgId, i, "confirm").then((x) => { if (!x.ok) this.postResult({ convId, ok: false, text: x.message ?? "" }); }); });
