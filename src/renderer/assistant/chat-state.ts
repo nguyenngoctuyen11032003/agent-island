@@ -84,7 +84,7 @@ function onLegacy(s: ChatState, ev: LegacyEvent): ChatState {
     case "done":
       return { ...s, msgs: patch(s.msgs, ev.msgId, (m) => ({ ...m, content: ev.text, actions: ev.actions?.length ? ev.actions : m.actions, ...(ev.dropped?.length ? { dropped: ev.dropped } : {}), streaming: false, stopped: !!ev.stopped || undefined, model: ev.model ?? m.model, provider: ev.provider ?? m.provider, usage: ev.usage ?? m.usage })), ...finish(s, ev.msgId) };
     case "error":
-      return { ...s, msgs: patch(s.msgs, ev.msgId, (m) => ({ ...m, content: m.content || ev.message, error: true, errorCode: classifyError(ev.message, ev.code), hint: ev.hint, suggest: ev.suggest, streaming: false })), ...finish(s, ev.msgId) };
+      return { ...s, msgs: patch(s.msgs, ev.msgId, (m) => ({ ...m, content: m.content || ev.message, ...(m.content.trim() ? { errorText: ev.message } : {}), error: true, errorCode: classifyError(ev.message, ev.code), hint: ev.hint, suggest: ev.suggest, streaming: false })), ...finish(s, ev.msgId) };
     case "action":
       return { ...s, msgs: patch(s.msgs, ev.msgId, (m) => (m.actions ? { ...m, actions: m.actions.map((a, i) => (i === ev.index ? { ...a, state: ev.state, note: ev.note } : a)) } : m)) };
   }
@@ -115,12 +115,12 @@ function onStream(s: ChatState, p: ChatStreamPayload): ChatState {
       return { ...st, msgs: patch(st.msgs, p.msgId, (m) => ({ ...meta(m), content: p.text || m.content, streaming: false, stopped: p.stopped || m.stopped })), ...finish(st, p.msgId) };
     case "error":
       if (p.code === "cancelled") return { ...st, msgs: patch(st.msgs, p.msgId, (m) => ({ ...meta(m), streaming: false, stopped: true })), ...finish(st, p.msgId) };
-      return { ...st, msgs: patch(st.msgs, p.msgId, (m) => ({ ...meta(m), content: m.content || p.message, error: true, errorCode: classifyError(p.message, p.code), hint: p.hint ?? m.hint, suggest: p.suggest ?? m.suggest, streaming: false })), ...finish(st, p.msgId) };
+      return { ...st, msgs: patch(st.msgs, p.msgId, (m) => ({ ...meta(m), content: m.content || p.message, ...(m.content.trim() ? { errorText: p.message } : {}), error: true, errorCode: classifyError(p.message, p.code), hint: p.hint ?? m.hint, suggest: p.suggest ?? m.suggest, streaming: false })), ...finish(st, p.msgId) };
   }
 }
 
 /** Tin lỗi đã lưu chỉ có `error` + thông điệp (mã lỗi không được lưu): đoán lại mã để thẻ lỗi mở lại vẫn đúng tiêu đề và nút khắc phục. */
-const restoreError = (m: UiMessage): UiMessage => (m.error && !m.errorCode ? { ...m, errorCode: classifyError(m.content) } : m);
+const restoreError = (m: UiMessage): UiMessage => (m.error && !m.errorCode ? { ...m, errorCode: classifyError(m.errorText ?? m.content) } : m);
 
 export function chatReducer(s: ChatState, a: ChatAct): ChatState {
   switch (a.type) {

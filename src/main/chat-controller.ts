@@ -289,7 +289,9 @@ export class ChatController {
       } else {
         const message = (e as Error).message || "Lỗi không rõ";
         const s = structured(e);
-        this.d.store.update(convId, msgId, { content: message, error: true });
+        // Lỗi giữa chừng: GIỮ chữ đã stream (đã đọc/đã đọc to một nửa), thông điệp lỗi nằm ở thẻ lỗi bên dưới. Chưa có chữ nào → như cũ.
+        const partial = visibleText(acc).trim();
+        this.d.store.update(convId, msgId, partial ? { content: partial, error: true, errorText: message } : { content: message, error: true });
         this.d.emit({ type: "error", convId, msgId, message, ...s });
         stream.push({ t: "error", message, ...s });
       }

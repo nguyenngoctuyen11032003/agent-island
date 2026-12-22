@@ -96,7 +96,7 @@ function ErrorCard({ m, provider, other, onAction }: { m: UiMessage; provider: P
       <div className="aix-err-top"><Icon name="warn" size={14} /><b>{fmt(t(`assistant.err_${code}`), { p })}</b></div>
       <div className="aix-err-hint">{fmt(t(`assistant.hint_${code}`), { p, cmd: m.hint ?? LOGIN_CMD[provider] })}</div>
       <ErrorSteps code={code} provider={provider} loginCmd={m.hint} />
-      {m.content && <details className="aix-err-raw" onToggle={(e) => { if (e.currentTarget.open) e.currentTarget.closest(".aix-err")?.scrollIntoView({ block: "nearest" }); }}><summary>{t("assistant.errDetails")}</summary><span className="sens">{m.content}</span></details>}
+      {m.content && <details className="aix-err-raw" onToggle={(e) => { if (e.currentTarget.open) e.currentTarget.closest(".aix-err")?.scrollIntoView({ block: "nearest" }); }}><summary>{t("assistant.errDetails")}</summary><span className="sens">{m.errorText ?? m.content}</span></details>}
       <div className="aix-err-acts">{acts.map((a, i) => <button key={a} type="button" className={`aix-mini ${i === 0 ? "pri" : ""}`} onClick={() => onAction(a)}>{label(a)}</button>)}</div>
     </div>
   );
@@ -127,6 +127,12 @@ export const MessageItem = memo(function MessageItem({ m, lang, isLastUser, isLa
     <div className={`aix-row assistant ${m.streaming ? "streaming" : ""}`}>
       {showModel && modelLabel && <div className="aix-model-tag">{fmt(t("assistant.answeredBy"), { m: modelLabel })}</div>}
       {m.thinking && <Thinking text={m.thinking} live={!!m.streaming && !body} />}
+      {m.error && m.errorText && body && (
+        <div className="bubble assistant sens aix-partial">
+          <Markdown text={body} copyLabel={t("assistant.copy")} copiedLabel={t("assistant.copied")} />
+          <div className="sub" role="note">{t("assistant.partialCut")}</div>
+        </div>
+      )}
       {m.error ? (
         <ErrorCard m={m} provider={m.provider ?? provider} other={other} onAction={(a) => h.onErrorAction(a, m)} />
       ) : waitingFirst ? (

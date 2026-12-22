@@ -15,6 +15,8 @@ export interface ChatMessage {
   usage?: MessageUsage;
   /** Đề xuất mô hình phát nhưng bị loại khi kiểm tra (giao diện hiện "đề xuất bị bỏ: lý do"); không bao giờ nuốt im lặng. */
   dropped?: Array<{ type: string; reason: string }>;
+  /** Lỗi xảy ra GIỮA câu trả lời: `content` giữ phần chữ đã nhận được, `errorText` là thông điệp lỗi (hiện ở thẻ lỗi bên dưới). Tin lỗi thuần không có trường này (content = thông điệp). */
+  errorText?: string;
   /** Nội dung "đang suy nghĩ" (nếu provider trả về). */
   thinking?: string;
 }
