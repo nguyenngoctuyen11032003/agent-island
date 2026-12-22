@@ -5,7 +5,6 @@ export default defineNs({
   vi: {
     title: "Thông báo",
     empty: "Chưa có thông báo mới",
-    emptyHint: "Thông báo mới sẽ hiện ở đây trong phiên này. Không lưu lại sau khi tắt app.",
     clearAll: "Xóa tất cả",
     dismiss: "Đóng thông báo",
     open: "Mở ứng dụng",
@@ -75,7 +74,6 @@ export default defineNs({
   en: {
     title: "Notifications",
     empty: "No new notifications",
-    emptyHint: "New notifications show up here for this session. Nothing is kept after the app closes.",
     clearAll: "Clear all",
     dismiss: "Dismiss notification",
     open: "Open app",

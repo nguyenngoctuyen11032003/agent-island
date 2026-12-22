@@ -59,7 +59,7 @@ export function Home({ snap, now, openView, setToast }: { snap: Snapshot; now: n
         <div className="clock">{d.toLocaleTimeString(lang === "vi" ? "vi-VN" : "en-US", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}</div>
         <div className="sub">{d.toLocaleDateString(lang === "vi" ? "vi-VN" : "en-US", { weekday: "long", day: "numeric", month: "long" })}</div>
         <Ticks value={(d.getHours() * 60 + d.getMinutes()) / 1440} n={48} tall />
-        <div className="hint">{t("nothingNow")}<small>{t("nothingHint")}</small></div>
+        <div className="hint">{t("nothingNow")}</div>
         <div className="home-quick">
           {on("assistant") && <button type="button" className="chip-btn" onClick={() => openView("assistant")}><Icon name="chat" size={13} />{t("ask")}</button>}
           {on("pomodoro") && <button type="button" className="chip-btn" onClick={() => openView("timer")}><Icon name="focus" size={13} />{t("pomodoro")}</button>}

@@ -53,7 +53,7 @@ function UnitRow({ u, session, rt, now, needOf, onFocusSession, onReview }: { u:
 export function RosterPanelView({ roster, rt, now, onFocusSession, onReview, live }: RosterPanelProps & { rt: Rt; now: number; live?: { polite: string; assertive: string } }) {
   const needOf = new Map(roster.needs.map((n) => [n.key, n] as const));
   const model = badgeModel(roster, rt);
-  if (roster.sessions.length === 0) return <EmptyState icon="agent" title={rt("emptyTitle")} hint={rt("emptyHint")} />;
+  if (roster.sessions.length === 0) return <EmptyState icon="agent" title={rt("emptyTitle")} />;
   return (
     <section className="ros-panel" aria-label={rt("panelTitle")}>
       <header className="ros-head">

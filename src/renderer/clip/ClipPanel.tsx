@@ -68,7 +68,7 @@ export function ClipPanelView(p: ClipPanelViewProps) {
       {p.load === "loading" && <Skeleton rows={3} label={t("loading")} />}
       {p.load === "error" && <ErrorState title={t("loadError")} detail={t("loadErrorHint")} retryLabel={t("retry")} onRetry={p.onRetry} />}
 
-      {p.load === "ready" && state === "off" && <EmptyState icon="clip" title={t("offTitle")} hint={t("offHint")} action={{ label: t("openSettings"), onClick: () => void window.island.invoke("app:settings", "#tools") }} />}
+      {p.load === "ready" && state === "off" && <EmptyState icon="clip" title={t("offTitle")} hint={t("offHint")} action={{ label: t("openSettings"), onClick: () => void window.island.invoke("app:settings", "#clip") }} />}
 
       {p.load === "ready" && state !== "off" && (
         <>
@@ -78,7 +78,7 @@ export function ClipPanelView(p: ClipPanelViewProps) {
             {status?.lastSkip ? <span className="clp-skip"> · {t("skipped", { why: t(SKIP_KEY[status.lastSkip]) })}</span> : null}
           </p>
           {p.items.length === 0
-            ? <EmptyState icon="clip" title={searching ? t("noMatch") : t("emptyTitle")} hint={searching ? t("noMatchHint") : t("emptyHint")} />
+            ? <EmptyState icon="clip" title={searching ? t("noMatch") : t("emptyTitle")} hint={searching ? t("noMatchHint") : undefined} />
             : (
               <ul className="clp-list" role="list" aria-label={t("list")}>
                 {p.items.map((it) => <Row key={it.id} t={t} it={it} now={p.now} onPaste={p.onPaste} onCopy={p.onCopy} onPin={p.onPin} onRemove={p.onRemove} />)}

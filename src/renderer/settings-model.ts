@@ -18,7 +18,7 @@ export const PAGE_ALIAS: Readonly<Record<string, { page: PageId; sec?: string }>
   backup: { page: "general", sec: "backup" },
   smart: { page: "appearance", sec: "smart" },
   profiles: { page: "appearance", sec: "profiles" },
-  tools: { page: "features", sec: "tools" },
+  clip: { page: "features", sec: "clipboard" }, tools: { page: "features", sec: "tools" },
   ent: { page: "features", sec: "media" },
   controls: { page: "features", sec: "controls" },
   calendar: { page: "features", sec: "calendar" },

@@ -65,7 +65,7 @@ export function TasksView(p: TasksViewProps) {
 
       {p.status === "loading" && <Skeleton rows={3} label={t("loading")} />}
       {p.status === "error" && <ErrorState title={t("loadError")} retryLabel={t("retry")} onRetry={p.onRetry} />}
-      {p.status === "ready" && p.tasks.length === 0 && <EmptyState icon="check" title={t("emptyTitle")} hint={t("emptyHint")} />}
+      {p.status === "ready" && p.tasks.length === 0 && <EmptyState icon="check" title={t("emptyTitle")} />}
       {p.status === "ready" && p.tasks.length > 0 && (
         <div className="tsk-groups" role="group" aria-label={t("list")}>
           {groups.map((g) => (
