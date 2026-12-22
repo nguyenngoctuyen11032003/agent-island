@@ -231,6 +231,10 @@ export function createExecutor(d: ExecutorDeps): CuExecutor & { frame(): Frame |
     };
   }
 
+  /** Cửa sổ đã được "đánh thức" cây trợ năng (đã thử hỏi lại một lần khi lượt đầu rỗng). */
+  const uiaWarm = new Set<number>();
+  const COLD_UIA_MS = 800;
+
   /** Tìm MỘT phần tử UIA theo `#n` hoặc (tên, vai trò) và kiểm tra cửa sổ chứa nó. Ném ExecError rõ ràng cho model. */
   async function resolveTarget(t: UiTarget, forWrite: boolean): Promise<{ hwnd: number; el: ListedEl & { en: number; pw: number }; role: string; name: string }> {
     let hwnd: number, name: string, role: string, rect: [number, number, number, number];
@@ -250,9 +254,13 @@ export function createExecutor(d: ExecutorDeps): CuExecutor & { frame(): Frame |
       const wf: FocusInfo = { windowTitle: win.t, processName: win.e };
       if (isUacWindow(wf) || isSecurityWindow(wf) || isShellContext(wf)) throw new ExecError("blocked", "That window is a security prompt, security settings or a shell. Controlling its controls directly is not allowed; ask the user to do it themselves.");
     }
-    let r: HelperReply;
-    try { r = await d.helper.call("uifind", [hwnd, textArg(name), role, rect[0], rect[1], rect[2], rect[3]], 8000); }
-    catch (e) { throw new ExecError("failed", `The input helper is not responding (${sanitizeLine((e as Error).message, 100)}).`); }
+    const find = async (): Promise<HelperReply> => {
+      try { return await d.helper.call("uifind", [hwnd, textArg(name), role, rect[0], rect[1], rect[2], rect[3]], 8000); }
+      catch (e) { throw new ExecError("failed", `The input helper is not responding (${sanitizeLine((e as Error).message, 100)}).`); }
+    };
+    let r = await find();
+    // Chromium/Electron dựng cây trợ năng khi có ứng dụng UIA đầu tiên hỏi: lượt đầu vào một cửa sổ có thể rỗng → đợi chút, hỏi lại MỘT lần (mỗi cửa sổ).
+    if (r.ok === true && num(r.count) === 0 && !uiaWarm.has(winHandle)) { uiaWarm.add(winHandle); await d.sleep(COLD_UIA_MS); r = await find(); }
     if (!r.ok) throw new ExecError("failed", `Could not search the window's controls (${sanitizeLine(str(r.why) || "unknown", 60)}). Use a screenshot instead.`);
     const els = Array.isArray(r.els) ? (r.els as Array<Record<string, unknown>>) : [];
     const count = num(r.count, els.length);
@@ -440,6 +448,7 @@ export function createExecutor(d: ExecutorDeps): CuExecutor & { frame(): Frame |
           let r = await scan();
           // Trình duyệt/Electron chỉ dựng cây trợ năng khi có ứng dụng UIA đầu tiên hỏi: lần đầu thường rỗng → đợi chút rồi hỏi lại (tối đa 2 lần nữa).
           for (const wait of [700, 1100]) { if (num(r.total) !== 0 || query) break; await d.sleep(wait); r = await scan(); }
+          if (query && num(r.total) === 0) { const w = await windows(); const h = a.windowId ?? w.fg; if (!uiaWarm.has(h)) { uiaWarm.add(h); await d.sleep(COLD_UIA_MS); r = await scan(); } } // truy vấn rỗng ở cửa sổ chưa từng được hỏi: có thể cây chưa dựng
           const els = Array.isArray(r.els) ? (r.els as Array<Record<string, unknown>>) : [];
           const total = num(r.total, els.length);
           const lines: string[] = [];
@@ -475,8 +484,12 @@ export function createExecutor(d: ExecutorDeps): CuExecutor & { frame(): Frame |
           const c = d.clipboard;
           if (!c) throw new ExecError("unsupported", "The clipboard is not available here. Type the text instead.");
           if (a.op === "get") {
+            // Hỏi thẳng Win32 (qua helper) trước: Electron 45 không báo định dạng tùy biến nên không đủ tin cậy một mình. Helper lỗi → coi là riêng tư (đóng cửa).
+            let privateByOs = true;
+            try { const pr = await d.helper.call("clippriv", [], 4000); privateByOs = pr.ok !== true || pr.private !== false; } catch { privateByOs = true; }
             let r: { text: string } | { private: true };
-            try { r = await c.read(); } catch { throw new ExecError("failed", "The clipboard could not be read (another app may be using it). Try again."); }
+            if (privateByOs) r = { private: true };
+            else try { r = await c.read(); } catch { throw new ExecError("failed", "The clipboard could not be read (another app may be using it). Try again."); }
             if ("private" in r) return { text: "The clipboard holds content that its source marked as private (for example a password manager), so it was NOT read. Ask the user for what you need instead." };
             if (!r.text) return { text: "The clipboard has no text." };
             const all = Array.from(r.text).length;
@@ -527,6 +540,7 @@ export function createExecutor(d: ExecutorDeps): CuExecutor & { frame(): Frame |
           try { r = await d.helper.call("uitext", [hwnd, textArg(name), role, rect[0], rect[1], rect[2], rect[3], a.maxChars], 9000); }
           catch (e) { throw new ExecError("failed", `The input helper is not responding (${sanitizeLine((e as Error).message, 100)}).`); }
           if (!r.ok) throw uiReplyError(r);
+          if (!str(r.text).trim() && !a.target) { const w = await windows(); if (!uiaWarm.has(w.fg)) { uiaWarm.add(w.fg); await d.sleep(COLD_UIA_MS); try { r = await d.helper.call("uitext", [hwnd, textArg(name), role, rect[0], rect[1], rect[2], rect[3], a.maxChars], 9000); } catch { /* giữ kết quả cũ */ } if (!r.ok) throw uiReplyError(r); } }
           const raw = str(r.text);
           if (!raw.trim()) return { text: "No readable text was found there. Apps that draw their own UI expose none: use a screenshot (and zoom) instead." };
           const clean = sanitizeBlock(redact(raw), a.maxChars);

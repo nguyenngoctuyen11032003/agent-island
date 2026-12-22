@@ -84,6 +84,16 @@ public static class CU {
     bool user = injValid && (dt > 60 || dist > 6.0);
     return "{\"ok\":true,\"user\":" + (user ? "true" : "false") + ",\"dt\":" + dt + ",\"dist\":" + (int)dist + ",\"x\":" + p.x + ",\"y\":" + p.y + ",\"secure\":" + (Secure() ? "true" : "false") + "}";
   }
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern uint RegisterClipboardFormat(string n);
+  [DllImport("user32.dll")] static extern bool IsClipboardFormatAvailable(uint f);
+  // Bản copy mà nguồn đánh dấu riêng tư (trình quản lý mật khẩu): đọc thẳng Win32 vì Electron 45 không báo các định dạng tùy biến. Có CanIncludeInClipboardHistory cũng coi là riêng tư (an toàn hơn).
+  public static bool ClipPrivate() {
+    try {
+      string[] names = new string[] { "ExcludeClipboardContentFromMonitorProcessing", "Clipboard Viewer Ignore", "CanIncludeInClipboardHistory" };
+      foreach (string n in names) { uint f = RegisterClipboardFormat(n); if (f != 0 && IsClipboardFormatAvailable(f)) return true; }
+      return false;
+    } catch (Exception) { return true; }
+  }
   public static bool Secure() { IntPtr d = OpenInputDesktop(0, false, 0x0001); if (d == IntPtr.Zero) return true; CloseDesktop(d); return false; }
   public static string Desktop() { return "{\"ok\":true,\"secure\":" + (Secure() ? "true" : "false") + "}"; }
 
@@ -521,6 +531,7 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
   try {
     switch ($a[1]) {
       'ping' { $r = '{"ok":true}' }
+      'clippriv' { $r = '{"ok":true,"private":' + ([CU]::ClipPrivate().ToString().ToLower()) + '}' }
       'init' { $r = [CU]::Init([uint32]$a[2]) }
       'mark' { $r = [CU]::Mark() }
       'state' { $r = [CU]::State() }
