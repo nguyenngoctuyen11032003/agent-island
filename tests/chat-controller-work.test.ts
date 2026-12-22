@@ -33,7 +33,8 @@ describe("việc được giao từ chat", () => {
     const r = t.c.send(null, "tóm tắt giúp mình", "voice") as { convId: string };
     await t.done(); await t.settle();
     expect(t.ran.map((x) => x.a.type)).toEqual(["work", "computer"]);
-    expect(t.ran[0]!.from).toMatchObject({ convId: r.convId, provider: "claude", model: "m" });
+    expect(t.ran[0]!.from).toMatchObject({ convId: r.convId, provider: "claude" });
+    expect(t.ran[0]!.from?.model).toBeUndefined(); // model không do người dùng chọn tay → không ép cho việc làm thật (G3 C-F1)
     expect(t.store.get(r.convId)!.messages[1]!.actions!.map((a) => a.state)).toEqual(["done", "done"]);
   });
 

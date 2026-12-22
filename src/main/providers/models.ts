@@ -20,6 +20,18 @@ export interface ModelSpec {
 }
 
 export const CLAUDE_EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
+export { claudeEffortFor } from "../../core/model-effort";
+
+/**
+ * Model dùng cho việc LÀM THẬT (hành động work/computer) từ chat: cài đặt trợ lý `workModel`.
+ * "" = mặc định của CLI (không ép); "deep" = tầng sâu của provider (Claude → opus; Codex → mặc định của Codex); id khác = đúng id đó.
+ * KHÔNG bao giờ do chọn model tự động (theo độ dài câu) quyết.
+ */
+export function resolveWorkModel(provider: ProviderId, setting: string | undefined): string {
+  const s = (setting ?? "").trim();
+  if (s === "deep") return provider === "claude" ? "opus" : "";
+  return s && isModelId(s) ? s : "";
+}
 
 export const DEFAULT_MODELS: Record<ProviderId, ModelSpec[]> = {
   claude: [

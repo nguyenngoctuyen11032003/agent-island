@@ -12,6 +12,8 @@ describe("voiceDecision", () => {
     expect(voiceConfirmable("search")).toBe(false);
     expect(voiceConfirmable("agent")).toBe(false);
     expect(voiceConfirmable("reminder")).toBe(true);
+    expect(voiceConfirmable("work")).toBe(false);
+    expect(voiceConfirmable("work", true)).toBe(true);
   });
 });
 

@@ -17,10 +17,12 @@ import { resolveProject } from "../launch";
 import { refreshKeyState, setKey } from "../modules/assistant";
 import { VOICE_DIR } from "../modules/voice";
 import { safeSend } from "../integrate";
-import { chatStore, ctx, inTempDir, launcherIndex, mods, store } from "./context";
+import { chatStore, ctx, inTempDir, launcherIndex, memoryStore, mods, store } from "./context";
 import { findOnPc, runAction } from "./actions";
 import { onChatTaskResult } from "./computer-task";
-import { fragmentOf } from "../settings-fragments";
+import { fragmentOf, mergeFeatures } from "../settings-fragments";
+import workFragment from "../settings-fragments/work";
+import { applySettings } from "./settings-apply";
 import assistantFragment from "../settings-fragments/assistant";
 import { getInbox } from "../modules/inbox";
 import { setInboxContextSource } from "../chat-context";
@@ -95,6 +97,9 @@ export function registerAssistantIpc(): { stop: () => Promise<void> } {
   const chat = new ChatController({
     store: chatStore, emit: (ev) => safeSend(ctx.island, "chat:event", ev), runAction,
     autoAct: () => fragmentOf(ctx.settings, assistantFragment).autoAct,
+    // Chế độ làm việc mặc định TẮT: work từ chat không tự chạy khi tắt; chỉ khi người dùng bấm "Bật & làm" trên thẻ thì mới bật (không có đường mã nào tự bật).
+    workEnabled: () => fragmentOf(ctx.settings, workFragment).enabled,
+    enableWork: async () => { await applySettings({ ...ctx.settings, features: mergeFeatures(ctx.settings.features, { work: { enabled: true } }) }); },
     converse: (o) => assistantMod.converse(o),
     warmLive: async (o) => { await Promise.all([assistantMod.warmLive(o), ctx.settings.voiceLang === "vi" ? ttsMod.warm() : undefined]); },
     endLive: () => assistantMod.endLive(),
@@ -117,6 +122,12 @@ export function registerAssistantIpc(): { stop: () => Promise<void> } {
   // M6: "Sẽ gửi: …" (cùng hàm ghép với lượt gửi thật) và quyền hạn thực sự của CLI trợ lý.
   h("chat:preview", (_e, convId: unknown, text: unknown, context: unknown) => chat.preview(typeof convId === "string" ? convId.slice(0, 200) : null, typeof text === "string" ? text.slice(0, 8000) : "", context));
   h("chat:safety", () => assistantMod.safety());
+  // G3: "ghi nhớ" do người dùng tự quản (xem/thêm/sửa/xóa). Renderer chỉ gửi văn bản/id; main làm sạch và kiểm tra lại (kho từ chối bí mật, trùng, quá 50 mục).
+  h("chat:memory-list", () => memoryStore.list());
+  h("chat:memory-add", (_e, text: unknown) => memoryStore.add(typeof text === "string" ? text.slice(0, 2000) : ""));
+  h("chat:memory-update", (_e, id: unknown, text: unknown) => memoryStore.update(typeof id === "string" ? id.slice(0, 80) : "", typeof text === "string" ? text.slice(0, 2000) : ""));
+  h("chat:memory-remove", (_e, id: unknown) => ({ ok: memoryStore.remove(typeof id === "string" ? id.slice(0, 80) : "") }));
+  h("chat:memory-clear", () => { memoryStore.clear(); return { ok: true }; });
   // h-vfast: nói trực tiếp. live-warm = khởi động trước CLI + giọng đọc (không gửi câu hỏi); live-end = tắt tiến trình bền vững.
   h("chat:live-warm", (_e, o: unknown) => chat.warmLive(o));
   h("chat:live-end", () => chat.endLive());

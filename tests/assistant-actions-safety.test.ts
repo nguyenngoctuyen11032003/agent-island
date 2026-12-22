@@ -15,6 +15,7 @@ const SAMPLES: IslandAction[] = [
   { type: "remind", at: NOW + 3_600_000, text: "r" }, { type: "ask", at: NOW + 3_600_000, text: "q", repeat: "daily" }, { type: "timer", minutes: 5, label: "t" },
   { type: "note", text: "n" }, { type: "agent", agent: "codex", task: "làm gì đó", project: "Demo" }, { type: "open", query: "chrome" }, { type: "search", query: "giá vàng" }, { type: "computer", task: "mở Notepad" },
   { type: "work", task: "tóm tắt báo cáo trên Desktop", project: "Demo" },
+  { type: "remember", text: "thích trả lời ngắn" },
 ];
 
 describe("chính sách hành động", () => {

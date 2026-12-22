@@ -10,7 +10,7 @@ import { classifyError, cleanDetail } from "./errors";
 interface Usage { input_tokens?: number; output_tokens?: number; cache_creation_input_tokens?: number; cache_read_input_tokens?: number }
 interface Line {
   type?: string;
-  event?: { type?: string; delta?: { type?: string; text?: string; thinking?: string } };
+  event?: { type?: string; delta?: { type?: string; text?: string; thinking?: string }; content_block?: { type?: string } };
   message?: { content?: Array<{ type?: string; text?: string }> };
   error?: string;
   rate_limit_info?: { status?: string };
@@ -21,12 +21,16 @@ interface Line {
   api_error_status?: number | null;
 }
 
+const SEP = "\n\n";
+
 export class ClaudeStreamParser {
   private text = "";
   private sawDelta = false;
   private finished = false;
   private tag: string | undefined;
   private limited = false;
+  /** Số đoạn văn bản bắt đầu SAU một đoạn khác (lời dẫn trước khi tra web/gọi công cụ rồi mới tới câu trả lời). */
+  private breaks = 0;
 
   feed(raw: string): StreamEvent[] {
     if (this.finished) return [];
@@ -36,6 +40,12 @@ export class ClaudeStreamParser {
     try { j = JSON.parse(line) as Line; } catch { return []; }
     switch (j.type) {
       case "stream_event": {
+        // Một khối văn bản MỚI bắt đầu khi đã có chữ (lời dẫn "Để tôi tra cứu…" → tra web → câu trả lời): chèn dấu phân cách để chữ không dính vào nhau.
+        if (j.event?.type === "content_block_start" && j.event.content_block?.type === "text" && this.text.trim()) {
+          this.breaks++;
+          this.text += SEP;
+          return [{ t: "delta", text: SEP }];
+        }
         const d = j.event?.type === "content_block_delta" ? j.event.delta : undefined;
         if (d?.type === "text_delta" && d.text) { this.sawDelta = true; this.text += d.text; return [{ t: "delta", text: d.text }]; }
         if (d?.type === "thinking_delta" && d.thinking) return [{ t: "thinking", text: d.thinking }];
@@ -47,8 +57,10 @@ export class ClaudeStreamParser {
         if (this.sawDelta) return [];
         const t = (j.message?.content ?? []).filter((c) => c.type === "text" && c.text).map((c) => c.text).join("");
         if (!t) return [];
-        this.text += t;
-        return [{ t: "delta", text: t }];
+        const lead = this.text.trim() ? SEP : "";
+        if (lead) this.breaks++;
+        this.text += lead + t;
+        return [{ t: "delta", text: lead + t }];
       }
       case "rate_limit_event":
         if (j.rate_limit_info?.status === "rejected") this.limited = true;
@@ -66,7 +78,9 @@ export class ClaudeStreamParser {
           const c = classifyError("claude", { text: j.result, tag: this.tag ?? (this.limited ? "rate_limit" : undefined), status: j.api_error_status });
           return [{ t: "error", ...c }];
         }
-        return [usage, { t: "done", text: this.text || j.result || "" }];
+        // Có nhiều đoạn (có lời dẫn trước khi tra web): `result` của CLI là câu trả lời CUỐI → ưu tiên, bỏ lời dẫn.
+        const final = this.breaks > 0 && j.result?.trim() ? j.result : this.text || j.result || "";
+        return [usage, { t: "done", text: final }];
       }
       default:
         return [];

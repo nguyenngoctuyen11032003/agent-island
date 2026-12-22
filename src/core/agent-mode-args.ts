@@ -7,10 +7,11 @@
  * token/khóa KHÔNG lên dòng lệnh (cấu hình MCP chỉ chứa `${BIẾN}`, giá trị thật đi qua biến môi trường).
  */
 import { AGENT_LIMIT_BOUNDS, codexSandboxFor, CU_SERVER, type AgentLevel } from "./agent-mode";
+import { claudeEffortFor, CLAUDE_EFFORT_LEVELS } from "./model-effort";
+export { CLAUDE_EFFORT_LEVELS };
 
 const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:\-/[\]]{0,99}$/;
 const EFFORT = /^[a-z]{2,12}$/;
-export const CLAUDE_EFFORT_LEVELS = ["low", "medium", "high", "xhigh", "max"] as const;
 
 /** Phần cấu hình MCP điều khiển máy do h-cu dựng (`buildMcpConfig()`): chỉ các đối số dạng Claude/Codex + biến môi trường (có token, KHÔNG lên dòng lệnh). */
 export interface CuMcp {
@@ -43,7 +44,8 @@ export function claudeAgentArgs(c: ClaudeAgentCfg): string[] {
   if (c.level === "edits") a.push("--permission-mode", "acceptEdits");
   a.push("--append-system-prompt", c.system);
   if (c.model && MODEL_ID.test(c.model)) a.push("--model", c.model);
-  if (c.effort && EFFORT.test(c.effort) && (CLAUDE_EFFORT_LEVELS as readonly string[]).includes(c.effort)) a.push("--effort", c.effort);
+  const effort = claudeEffortFor(c.model, c.effort);
+  if (effort && EFFORT.test(effort)) a.push("--effort", effort);
   if (!c.userConfig) a.push("--setting-sources", "project,local");
   if (c.cu) a.push(...c.cu.claudeArgs); // --mcp-config <json> --strict-mcp-config --allowedTools mcp__agent-island-cu
   else if (!c.userMcp) a.push("--strict-mcp-config");
@@ -164,10 +166,13 @@ export function computerSystemPrompt(lang: "vi" | "en"): string {
  * Phần lời nhắc thêm cho việc LÀM THẬT giao từ trợ lý chat (hành động `work`): người dùng nhắn/nói một câu, agent làm trọn việc như
  * Claude Code/Codex, rồi báo cáo bằng lời của trợ lý (báo cáo được hiện và có thể được ĐỌC TO trong cuộc trò chuyện).
  */
-export function chatWorkPrompt(lang: "vi" | "en", cuAvailable: boolean): string {
+export function chatWorkPrompt(lang: "vi" | "en", cuAvailable: boolean, provider?: "claude" | "codex"): string {
+  const codexVi = provider === "codex" ? "Bạn chạy bằng Codex trong sandbox: chỉ ghi được trong thư mục làm việc (và thư mục tạm), KHÔNG ghi được ngoài thư mục làm việc và thường không có mạng. Việc nào cần ghi ra ngoài hoặc dùng mạng thì đừng cố lách: làm phần làm được, rồi nói rõ trong báo cáo cuối phần nào cần quyền/mạng để người dùng quyết." : "";
+  const codexEn = provider === "codex" ? "You run on Codex inside a sandbox: you can only write inside the working directory (and temp), NOT outside the working directory, and there is usually no network. If a step needs writing outside or network access, do not try to get around it: do what you can and say clearly in the final report which part needs permission/network so the user can decide." : "";
   return lang === "vi"
     ? [
       "VIỆC NÀY ĐƯỢC GIAO TỪ CUỘC TRÒ CHUYỆN với trợ lý Agent Island (người dùng nhắn tin hoặc nói). Hãy làm TRỌN VẸN và CHỦ ĐỘNG như Claude Code/Codex: tự tìm hiểu (đọc tệp, tìm kiếm, tra web), tự làm (viết/sửa tệp, chạy lệnh, chạy thử), tự kiểm chứng kết quả thật. Đừng chỉ hướng dẫn người dùng tự làm, đừng hỏi lại những gì tự tìm được.",
+      codexVi,
       "Đường dẫn trên máy Windows: thư mục người dùng nằm ở %USERPROFILE% (Desktop, Documents, Downloads…). Làm việc ngoài thư mục hiện tại vẫn được, bộ duyệt sẽ hỏi người dùng khi cần.",
       cuAvailable
         ? "Nếu việc cần thao tác giao diện (bấm, gõ trong ứng dụng, trình duyệt) mà bạn chưa có công cụ điều khiển máy, hãy nói rõ ở báo cáo cuối để trợ lý giao phần đó cho Điều khiển máy."
@@ -176,6 +181,7 @@ export function chatWorkPrompt(lang: "vi" | "en", cuAvailable: boolean): string 
     ].filter(Boolean).join("\n")
     : [
       "THIS TASK COMES FROM A CONVERSATION with the Agent Island assistant (the user typed or spoke it). Do it COMPLETELY and PROACTIVELY like Claude Code/Codex: investigate yourself (read files, search, browse the web), act yourself (write/edit files, run commands, test), and verify real results. Do not just tell the user how to do it, and do not ask for anything you can find out yourself.",
+      codexEn,
       "Paths on this Windows PC: the user's folders live under %USERPROFILE% (Desktop, Documents, Downloads…). Working outside the current folder is fine; the approval gate asks the user when needed.",
       cuAvailable
         ? "If the task needs GUI interaction (clicking, typing inside apps or a browser) and you do not have computer-control tools, say so in the final report so the assistant can hand that part to Computer control."

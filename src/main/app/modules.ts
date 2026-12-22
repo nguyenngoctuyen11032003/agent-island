@@ -17,8 +17,9 @@ import { cleanTtsOut, createTts } from "../modules/tts";
 import { createPowerModule } from "../power";
 import { createDoubleCtrlWatch } from "../key-tap";
 import { safeSend } from "../integrate";
-import { ctx, log, mods, store } from "./context";
-import { pushState } from "./snapshot";
+import { memoryContext } from "../../core/memory";
+import { broker, ctx, log, memoryStore, mods, store } from "./context";
+import { pushState, views } from "./snapshot";
 
 /** Dựng các module của main. Gọi một lần ở index.ts, sau app.setAppUserModelId/disableHardwareAcceleration/appendSwitch (như thứ tự cũ). */
 export function initModules() {
@@ -36,7 +37,7 @@ export function initModules() {
     },
     foreground: createClipForegroundApp({ dir: DATA_DIR }),
   }));
-  const assistantMod = (mods.assistantMod = createAssistant((ev) => safeSend(ctx.island, "assistant:event", ev), () => store.all(), () => ctx.settings));
+  const assistantMod = (mods.assistantMod = createAssistant((ev) => safeSend(ctx.island, "assistant:event", ev), () => store.all(), () => ctx.settings, () => ({ sessions: views(), permissions: ctx.settings.approveFromIsland ? broker.list() : [] }), () => memoryContext(memoryStore.list())));
   const scheduleMod = (mods.scheduleMod = createSchedule((q) => assistantMod.ask(q)));
   /** Tiết kiệm pin: phần trăm pin lấy từ dữ liệu module Hệ thống (đã đọc sẵn), không chạy thêm PowerShell. */
   const powerMod = (mods.powerMod = createPowerModule(() => {

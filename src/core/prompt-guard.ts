@@ -254,7 +254,7 @@ export function wrapUntrusted(kind: string, text: string, id?: string): string {
 }
 
 /** Nguồn ngữ cảnh. `inbox:<id>` / `attachment:<id>` là từng mục. */
-export type OutgoingSource = "history" | "question" | "agents" | "calendar" | `inbox:${string}` | `attachment:${string}`;
+export type OutgoingSource = "history" | "question" | "agents" | "calendar" | "memory" | `inbox:${string}` | `attachment:${string}`;
 export type ExcludedReason = "off" | "not-relevant" | "not-selected" | "inbox-opt-out" | "empty";
 
 export interface OutgoingItem {
@@ -290,6 +290,8 @@ export interface OutgoingParts {
   pastMax?: number;
   agents?: ContextPart | null;
   calendar?: ContextPart | null;
+  /** Ghi nhớ do người dùng tự viết (G3): mặc định TẮT ở cài đặt; qua sanitizeForModel như mọi nguồn. */
+  memory?: ContextPart | null;
   /** Tin riêng tư từ hộp thư: CHỈ vào ngữ cảnh khi optIn === true VÀ mục đó selected === true. Mặc định tắt. */
   inbox?: { optIn: boolean; items: readonly InboxPart[] } | null;
   attachments?: readonly AttachmentPart[];
@@ -299,7 +301,7 @@ export interface Composed { messages: OutgoingMessage[]; items: OutgoingItem[]; 
 
 export const PART_JOIN = "\n\n";
 const SAMPLE = 240;
-const LABELS = { history: "Tin nhắn trước đó", question: "Câu hỏi của bạn", agents: "Trạng thái các agent", calendar: "Lịch sắp tới" } as const;
+const LABELS = { history: "Tin nhắn trước đó", question: "Câu hỏi của bạn", agents: "Trạng thái các agent", calendar: "Lịch sắp tới", memory: "Ghi nhớ của bạn" } as const;
 
 function item(id: OutgoingSource, label: string, r: SanitizeResult | null, included: boolean, reason?: ExcludedReason): OutgoingItem {
   return {
@@ -337,17 +339,18 @@ export function composeOutgoing(p: OutgoingParts): Composed {
   segs.push(q.text);
   items.push(item("question", LABELS.question, q, true));
 
-  const ctx = (id: "agents" | "calendar", part: ContextPart | null | undefined) => {
+  const ctx = (id: "agents" | "calendar" | "memory", part: ContextPart | null | undefined) => {
     if (!part) return;
     if (part.enabled === false) { items.push(item(id, LABELS[id], null, false, "off")); return; }
     if (part.relevant === false) { items.push(item(id, LABELS[id], null, false, "not-relevant")); return; }
     if (!part.text.trim()) { items.push(item(id, LABELS[id], null, false, "empty")); return; }
-    const r = sanitizeForModel(part.wrapped ? part.text : wrapUntrusted(id === "agents" ? "agent_status" : "calendar", part.text));
+    const r = sanitizeForModel(part.wrapped ? part.text : wrapUntrusted(id === "agents" ? "agent_status" : id === "memory" ? "user_memory" : "calendar", part.text));
     segs.push(r.text);
     items.push(item(id, LABELS[id], r, true));
   };
   ctx("agents", p.agents);
   ctx("calendar", p.calendar);
+  ctx("memory", p.memory);
 
   if (p.inbox) {
     for (const it of p.inbox.items) {
@@ -387,13 +390,15 @@ export interface ContextChoice {
   agents?: boolean;
   /** false = tắt lịch lượt này. */
   calendar?: boolean;
+  /** false = tắt "ghi nhớ" lượt này (chỉ có tác dụng khi cài đặt `memoryContext` đã bật). */
+  memory?: boolean;
   /** id các mục hộp thư được chọn (chỉ có tác dụng khi đã bật tùy chọn hộp thư trong cài đặt). */
   inbox?: string[];
 }
 
 /** Mô tả một nguồn ngữ cảnh để giao diện vẽ công tắc (không chứa nội dung). */
 export interface SourceInfo {
-  id: "agents" | "calendar" | "inbox";
+  id: "agents" | "calendar" | "inbox" | "memory";
   available: boolean;
   on: boolean;
   /** Chỉ lịch: câu hỏi có liên quan tới lịch không (nếu không thì dù bật cũng không kèm). */
