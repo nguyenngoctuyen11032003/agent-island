@@ -6,13 +6,6 @@
 
 ## [Chưa phát hành]
 
-### Nhẹ và mượt hơn cho máy yếu (2026-12-23)
-
-- **Trò chuyện giọng nói:** quả cầu được vẽ ở luồng riêng (đo với quả cầu đang nói: luồng giao diện bận 27% → 4%); mức mic không còn làm vẽ lại cả màn trợ lý; máy ≤ 4 luồng vẽ 30 khung/giây.
-- **Chạy nền:** bỏ vài tiến trình/đợt dò không cần thiết; theo dõi nhạc chờ sự kiện thay vì thức 10 lần/giây; danh sách tiến trình ngốn CPU chỉ đọc khi mở tab Hệ thống; transcript lớn đọc theo khối.
-- **Bộ cài:** bỏ thư viện GPU không dùng (115 MB → 106 MB).
-- **Giao diện:** số đếm mờ dễ đọc hơn, ô giao việc cho agent có tên và viền chọn, hàng nút chọn tự xuống dòng ở cỡ chữ lớn.
-
 ### Gói L — agent và trợ lý đáng tin cho 10–20 phiên (2026-12-23)
 
 Kiểm toán đầy đủ ở `NOTES/audit-agent-assistant-2026-12-23.md`; báo cáo từng gói ở `NOTES/g2-…`, `g3-…`, `g4-…`, `g5-…` và `NOTES/report-agent-tro-ly.md`.
@@ -44,6 +37,13 @@ Kiểm toán đầy đủ ở `NOTES/audit-agent-assistant-2026-12-23.md`; báo 
 - Lịch: sự kiện lặp không biến mất sau 14 ngày khi nguồn trả 304; đồng bộ delta Google/Graph full resync mỗi ≥ 24 giờ; sự kiện đã từ chối không nhắc; dedupe chéo lịch.
 - Hộp thư/thông báo: không nhắc lại tin nhắc lịch; lời nhắc không bị đốt lúc DND; bớt gắn nhầm "nhạy cảm"; một bộ dò OTP duy nhất.
 - Toàn màn hình không che thẻ xin quyền khẩn của agent; launcher không coi "Mai" là ngày; ModuleHost không sinh tiến trình mồ côi.
+
+### Nhẹ và mượt hơn cho máy yếu (2026-12-23)
+
+- **Trò chuyện giọng nói:** quả cầu được vẽ ở luồng riêng (đo với quả cầu đang nói: luồng giao diện bận 27% → 4%); mức mic không còn làm vẽ lại cả màn trợ lý; máy ≤ 4 luồng vẽ 30 khung/giây.
+- **Chạy nền:** bỏ vài tiến trình/đợt dò không cần thiết; theo dõi nhạc chờ sự kiện thay vì thức 10 lần/giây; danh sách tiến trình ngốn CPU chỉ đọc khi mở tab Hệ thống; transcript lớn đọc theo khối.
+- **Bộ cài:** bỏ thư viện GPU không dùng (115 MB → 106 MB).
+- **Giao diện:** số đếm mờ dễ đọc hơn, ô giao việc cho agent có tên và viền chọn, hàng nút chọn tự xuống dòng ở cỡ chữ lớn.
 
 ### Trợ lý thao tác máy ngay từ chat
 
