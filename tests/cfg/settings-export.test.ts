@@ -253,8 +253,6 @@ describe("đặt lại", () => {
     Object.assign(f.calendar!, { remindMin: 30, googleClientId: "gid", googleClientSecret: "gsecret", msClientId: "mid", prepareCard: false });
     Object.assign(f.assistant!, { claudePath: "C:\\claude.exe", codexPath: "C:\\codex.exe", customModels: [{ id: "m1", provider: "claude" }], timeoutSec: 60, effort: "high" });
     Object.assign(f.profiles!, { custom: [], enabled: false, gameApps: ["x"] });
-    (f.ent as { study: { subjects: unknown[]; deadlinesFromCalendar: boolean }; game: { hud: boolean } }).study.subjects = [{ id: "s1", name: "Toán" }];
-    (f.ent as { study: { deadlinesFromCalendar: boolean } }).study.deadlinesFromCalendar = false;
     (f.ent as { game: { hud: boolean } }).game.hud = true;
     (f.agents as { sessions: { pinned: string[]; aliases: Record<string, string>; onlyNeedsMe: boolean } }).sessions = { pinned: ["s"], aliases: { s: "Tên" }, groupByProject: false, hideOlderHours: 5, onlyNeedsMe: true } as never;
     return s;
@@ -312,9 +310,7 @@ describe("đặt lại", () => {
   it("mục có khóa lồng (ent, agents) chỉ đặt lại phần không được bảo vệ", () => {
     const s = dirty();
     const m = applyPatch(s, resetSection("media", s, ENV).patch);
-    const ent = (m.features as Record<string, { study: { subjects: unknown[]; deadlinesFromCalendar: boolean }; game: { hud: boolean } }>).ent!;
-    expect(ent.study.subjects).toMatchObject([{ id: "s1", name: "Toán" }]);
-    expect(ent.study.deadlinesFromCalendar).toBe(true);
+    const ent = (m.features as Record<string, { game: { hud: boolean } }>).ent!;
     expect(ent.game.hud).toBe(false);
     const a = applyPatch(s, resetSection("agent", s, ENV).patch);
     const ag = (a.features as Record<string, { sessions: { pinned: string[]; aliases: Record<string, string>; onlyNeedsMe: boolean; groupByProject: boolean } }>).agents!;
@@ -335,7 +331,6 @@ describe("đặt lại", () => {
     const f = after.features as Record<string, Record<string, unknown>>;
     expect(f.calendar).toMatchObject({ googleClientId: "gid", googleClientSecret: "gsecret", msClientId: "mid" });
     expect(f.assistant).toMatchObject({ claudePath: "C:\\claude.exe", codexPath: "C:\\codex.exe", customModels: [{ id: "m1", provider: "claude" }] });
-    expect((f.ent as { study: { subjects: unknown[] } }).study.subjects).toHaveLength(1);
     // phần còn lại của features về mặc định
     for (const frag of FRAGMENTS) {
       const got = structuredClone(f[frag.ns]) as Record<string, unknown>;

@@ -1,5 +1,5 @@
 // Làm sạch dữ liệu main đẩy về trước khi vào giao diện: dữ liệu hỏng → null/rỗng, không ném lỗi, không NaN.
-import type { BreakDue, BreakKind, DeadlineItem, Flashcard, GameHudData, GameState, LyricsSourceInfo, MediaCap, MediaSessionBrief, PlayRecord, StudyState } from "../../core/ent-types";
+import type { BreakDue, BreakKind, GameHudData, GameState, LyricsSourceInfo, MediaCap, MediaSessionBrief, PlayRecord } from "../../core/ent-types";
 
 const rec = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 const num = (v: unknown, fb = 0) => (typeof v === "number" && Number.isFinite(v) ? v : fb);
@@ -26,27 +26,6 @@ export function sanitizeGame(x: unknown): GameState | null {
   if (str(c.exe)) { const cur: PlayRecord = { exe: str(c.exe), name: str(c.name, str(c.exe)), from: num(c.from) }; if (typeof c.to === "number") cur.to = c.to; out.current = cur; }
   const hud = sanitizeHud(r.hud);
   if (hud) out.hud = hud;
-  return out;
-}
-
-export function sanitizeCard(x: unknown): Flashcard | null {
-  const o = rec(x), id = str(o.id);
-  if (!id || !str(o.q)) return null;
-  const c: Flashcard = { id, q: str(o.q), a: str(o.a), due: num(o.due), interval: num(o.interval), ease: num(o.ease, 2.5), reps: num(o.reps) };
-  if (typeof o.subject === "string") c.subject = o.subject;
-  if (typeof o.src === "string") c.src = o.src;
-  return c;
-}
-
-export function sanitizeStudy(x: unknown): StudyState | null {
-  const r = rec(x);
-  if (!Array.isArray(r.subjects) && !Array.isArray(r.deadlines) && typeof r.totalCards !== "number") return null;
-  const subjects = arr(r.subjects).flatMap((s) => { const o = rec(s); return str(o.id) && str(o.name) ? [{ id: str(o.id), name: str(o.name), color: str(o.color, "#7b8cff") }] : []; });
-  const deadlines: DeadlineItem[] = arr(r.deadlines).flatMap((d) => { const o = rec(d); if (!str(o.key) || typeof o.at !== "number" || !Number.isFinite(o.at)) return []; const it: DeadlineItem = { key: str(o.key), title: str(o.title, "?"), at: o.at, fromCalendar: o.fromCalendar === true }; if (typeof o.subject === "string") it.subject = o.subject; return [it]; });
-  const focus: Record<string, number> = {};
-  for (const [k, v] of Object.entries(rec(r.todayFocusMsBySubject))) if (typeof v === "number" && Number.isFinite(v) && v > 0) focus[k] = v;
-  const out: StudyState = { subjects, todayFocusMsBySubject: focus, deadlines, dueCards: Math.max(0, num(r.dueCards)), totalCards: Math.max(0, num(r.totalCards)) };
-  if (typeof r.activeSubject === "string") out.activeSubject = r.activeSubject;
   return out;
 }
 

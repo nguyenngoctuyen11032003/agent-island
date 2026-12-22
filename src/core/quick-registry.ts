@@ -42,8 +42,6 @@ export const QUICK_REGISTRY: readonly QuickToolDef[] = [
   { id: "repo", groups: ["dev"], icon: "link", kind: "terminal", needs: "windows" },
   { id: "today", groups: ["office"], icon: "calendar", kind: "tab", tab: "today" },
   { id: "prep", groups: ["office"], icon: "check", kind: "tab", tab: "calendar" },
-  { id: "flashcards", groups: ["student"], icon: "note", kind: "tab", tab: "study" },
-  { id: "due", groups: ["student"], icon: "bell", kind: "tab", tab: "study" },
 ];
 
 const BY_ID = new Map<string, QuickToolDef>(QUICK_REGISTRY.map((d) => [d.id, d]));

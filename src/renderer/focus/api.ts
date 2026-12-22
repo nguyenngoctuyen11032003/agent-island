@@ -7,7 +7,7 @@ export type StartReply = { ok: true; state: FocusSessionState } | { ok: false; e
 
 export interface FocusApi {
   state(): Promise<FocusSessionState>;
-  start(i: { task?: string; minutes?: number; taskId?: string; subject?: string }): Promise<StartReply>;
+  start(i: { task?: string; minutes?: number; taskId?: string }): Promise<StartReply>;
   stop(): Promise<FocusSessionState>;
   setTask(task: string, taskId?: string | null): Promise<FocusSessionState>;
   stats(): Promise<FocusStats>;
@@ -31,7 +31,7 @@ export function parseState(v: unknown): FocusSessionState {
   if (!PHASES.includes(r.phase as FocusPhase) || typeof r.task !== "string" || !num(r.startedAt) || !num(r.endsAt)) throw new Error("bad state");
   return {
     phase: r.phase as FocusPhase, task: r.task, startedAt: r.startedAt, endsAt: r.endsAt,
-    ...(typeof r.taskId === "string" ? { taskId: r.taskId } : {}), ...(typeof r.subject === "string" ? { subject: r.subject } : {}),
+    ...(typeof r.taskId === "string" ? { taskId: r.taskId } : {}),
     blockedApps: Array.isArray(r.blockedApps) ? r.blockedApps.filter((x): x is string => typeof x === "string") : [],
   };
 }

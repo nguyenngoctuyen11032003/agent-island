@@ -1,11 +1,11 @@
 // Hook dữ liệu M5-ui: tải một lần rồi theo dõi sự kiện đẩy; dữ liệu đẩy mới hơn kết quả state đến muộn nên không bị ghi đè.
 // Thiếu cầu IPC (preload chưa có ns) → trạng thái "error", không ném lỗi ra giao diện.
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
-import type { GameState, StudyState } from "../../core/ent-types";
+import type { GameState } from "../../core/ent-types";
 import { DEFAULT_ENT_SETTINGS, type EntSettings } from "../../core/ent-types";
-import { game, onEnt, readFeatures, study } from "./client";
+import { game, onEnt, readFeatures } from "./client";
 import { isDir, isPadKey, moveFocus, type Box, type PadKey } from "./nav-model";
-import { sanitizeGame, sanitizeStudy } from "./sanitize";
+import { sanitizeGame } from "./sanitize";
 import { mergeEnt } from "./settings-model";
 import { setVisibleInterval } from "../visible-interval";
 
@@ -13,7 +13,7 @@ export type LoadStatus = "loading" | "ready" | "error";
 export interface Pushed<T> { status: LoadStatus; data: T | null; reload(): void }
 
 /** Nền chung: `load()` lấy một lần, `ns:event` đẩy cập nhật; `clean` làm sạch (null = dữ liệu hỏng, bỏ qua). */
-function usePushed<T>(ns: "game" | "study", event: string, load: () => Promise<unknown>, clean: (x: unknown) => T | null, enabled: boolean): Pushed<T> {
+function usePushed<T>(ns: "game", event: string, load: () => Promise<unknown>, clean: (x: unknown) => T | null, enabled: boolean): Pushed<T> {
   const [status, setStatus] = useState<LoadStatus>("loading");
   const [data, setData] = useState<T | null>(null);
   const [tick, setTick] = useState(0);
@@ -39,7 +39,6 @@ function usePushed<T>(ns: "game" | "study", event: string, load: () => Promise<u
 }
 
 export const useGame = (enabled = true): Pushed<GameState> => usePushed("game", "changed", () => game.state(), sanitizeGame, enabled);
-export const useStudy = (enabled = true): Pushed<StudyState> => usePushed("study", "changed", () => study.state(), sanitizeStudy, enabled);
 
 /** Cửa sổ đang nhìn thấy (tab không bị ẩn). Dùng để tắt việc đo/vẽ nền. */
 export function useVisible(): boolean {

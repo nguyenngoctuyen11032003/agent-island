@@ -9,17 +9,14 @@ import { createHudSampler, type HudSampler } from "../game/hud";
 import { DATA_DIR } from "../paths";
 import { fragmentOf } from "../settings-fragments";
 import entFragment from "../settings-fragments/ent";
-import { createStudyService, type StudyService } from "../study/store";
-import { getCalendarService } from "./calendar";
 import type { MainModule, ModuleContext } from "./host";
-import { defaultNotesDir } from "./notes";
 import { currentProfileId, profileApi } from "./profile";
 // Ghi script bằng cùng cơ chế với các module PowerShell khác (BOM, tránh EBUSY).
 import { writeScript as writeScriptSafe } from "./ps";
 
 /**
- * Hai module giải trí/học tập của M5 (game, study). Đây là chỗ DUY NHẤT biết tới electron; lõi và dịch vụ chạy được ngoài Electron.
- * Mỗi module mặc định theo bảng DEFAULTS.modules (study TẮT; game BẬT nhưng nhắc nghỉ/HUD/tay cầm mặc định tắt).
+ * Module game của M5. Đây là chỗ DUY NHẤT biết tới electron; lõi và dịch vụ chạy được ngoài Electron.
+ * Mỗi module mặc định theo bảng DEFAULTS.modules (game BẬT nhưng nhắc nghỉ/HUD/tay cầm mặc định tắt).
  * Cầu nối với IPC: features/ent.ts gọi `entApi`, và `bindEnt` cho phép phát sự kiện/lưu cài đặt.
  */
 export interface EntBinding {
@@ -167,45 +164,6 @@ export const gameModule: MainModule = {
   },
 };
 
-// ---------------------------------------------------------------- Học tập
-
-let study: StudyService | undefined;
-let studyTimer: NodeJS.Timeout | undefined;
-export const studyActiveSubject = (): string | undefined => study?.activeSubject();
-export const studyModule: MainModule = {
-  id: "study",
-  requiredPermissions: ["Học tập: lưu thẻ ghi nhớ và hạn nộp trên máy này; đọc (không sửa) ghi chú .md/.txt trong thư mục ghi chú khi bạn bấm nhập."],
-  start(mctx: ModuleContext) {
-    const dir = join(app.getPath("userData"), "study");
-    if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
-    const svc = createStudyService({
-      dir,
-      getCalendarItems: () => { try { return getCalendarService().state().items ?? []; } catch { return []; } },
-      deadlinesFromCalendar: () => entSettings().study.deadlinesFromCalendar,
-      onChange: () => { cast("study:changed", svc.state()); mctx.setData(svc.state()); refresh(); },
-      onSubjectsChanged: (subjects) => { binding?.patchSettings({ study: { ...entSettings().study, subjects } }); },
-    });
-    study = svc;
-    svc.seedSubjects(entSettings().study.subjects);
-    mods.pomodoroMod.setOnFocusDone((subject, ms) => svc.recordFocus(subject, ms));
-    // Hạn nộp gần nhất trong 24 giờ hiện thành hoạt động có đếm ngược.
-    const refresh = () => {
-      const now = Date.now();
-      const next = svc.state().deadlines.filter((d) => d.at > now && d.at - now < 24 * 3600_000)[0];
-      if (!next) { mctx.remove("deadline"); return; }
-      mctx.emit({ key: "deadline", priority: 1, persistent: true, summary: { icon: "calendar", text: next.title, tone: "wait", countdownTo: next.at }, data: { key: next.key } });
-    };
-    studyTimer = setInterval(refresh, 60_000);
-    studyTimer.unref?.();
-    refresh();
-  },
-  stop() {
-    if (studyTimer) clearInterval(studyTimer);
-    studyTimer = undefined; study = undefined;
-    try { mods.pomodoroMod.setOnFocusDone(undefined); } catch { /* đang tắt */ }
-  },
-};
-
 // ---------------------------------------------------------------- API cho features/ent.ts
 
 export const entApi = {
@@ -230,10 +188,6 @@ export const entApi = {
     doneBreak: (k: BreakKind) => !!game && game.sched.done(k, Date.now()),
     history: (): PlayRecord[] => (game && entSettings().game.keepHistory ? game.tracker.history() : []),
     clearHistory(): boolean { if (!game) return false; game.tracker.clearHistory(); saveGame(game); publishGame(game, true); return true; },
-  },
-  study: {
-    svc: (): StudyService | undefined => study,
-    notesDir: () => appCtx.settings.notesDir || defaultNotesDir(),
   },
   /** Áp cài đặt khi đổi (gọi từ features/ent.ts qua onSettings). */
   applySettings(): void {

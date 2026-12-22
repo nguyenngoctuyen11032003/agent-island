@@ -29,7 +29,7 @@ describe("i18n ent", () => {
     for (const k of Object.keys(dict.vi)) expect(vars((dict.en as Record<string, string>)[k]!), k).toBe(vars((dict.vi as Record<string, string>)[k]!));
   });
   it("bản tiếng Việt có dấu ở các chuỗi chính", () => {
-    for (const k of ["page", "offsetEarlier", "hudNoFps", "rvFlip", "s_gameNote1"] as const) expect(dict.vi[k]).toMatch(/[ạảãàáâấầẩẫậăắằẳẵặđêếềểễệôốồổỗộơớờởỡợưứừửữự]/i);
+    for (const k of ["page", "offsetEarlier", "hudNoFps", "s_gameNote1"] as const) expect(dict.vi[k]).toMatch(/[ạảãàáâấầẩẫậăắằẳẵặđêếềểễệôốồổỗộơớờởỡợưứừửữự]/i);
   });
   it("mọi khóa mã nguồn tham chiếu trực tiếp đều tồn tại (t(\"…\"))", () => {
     const refs = new Set<string>();
@@ -40,7 +40,7 @@ describe("i18n ent", () => {
     for (const k of refs) expect(teMaybe("vi", k), k).not.toBeNull();
   });
   it("không có khóa mồ côi: mỗi khóa được dùng (trực tiếp, theo tiền tố động hoặc ở bảng khóa)", () => {
-    const dynamic = ["break_", "breakBody_", "src_", "cd_", "hud_", "gr_"];
+    const dynamic = ["break_", "breakBody_", "src_", "hud_"];
     const unused = Object.keys(dict.vi).filter((k) => !SRC.includes(`"${k}"`) && !SRC.includes(`"ent.${k}"`) && !dynamic.some((p) => k.startsWith(p) && (SRC.includes(`\`${p}`) || SRC.includes(`"${p}`))));
     expect(unused).toEqual([]);
   });
@@ -49,8 +49,8 @@ describe("i18n ent", () => {
   });
   it("makeTe: chèn biến, thiếu biến giữ chỗ, khóa lạ trả chính khóa", () => {
     const t = makeTe("vi");
-    expect(t("cd_left_dh", { d: 2, h: 3 })).toBe("Còn 2 ngày 3 giờ");
-    expect(t("cd_left_dh")).toBe("Còn {d} ngày {h} giờ");
+    expect(t("edgePending", { n: 2 })).toBe("2 tin đang chờ");
+    expect(t("edgePending")).toBe("{n} tin đang chờ");
     expect(makeTe("en")("edgePending", { n: 1 })).toBe("1 waiting");
     expect(t("nope" as never)).toBe("nope");
   });

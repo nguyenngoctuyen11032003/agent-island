@@ -27,7 +27,7 @@ try {
     put("clip:list", () => clips); put("clip:status", () => ({ enabled: true, count: 4, pinned: 1, persisted: false, encrypted: false }));
   })()` });
   const set = (p) => c.eval(`window.island.invoke("settings:set", ${JSON.stringify(p)}).then(() => 1)`);
-  await set({ hiddenTabs: [], modules: { controls: true, calendar: true, notifications: true, inbox: true, study: true, media: true, clipboard: true, notes: true, system: true }, features: { clip: { enabled: true }, quick: { enabled: ["units", "clocks", "color", "shot"] } } });
+  await set({ hiddenTabs: [], modules: { controls: true, calendar: true, notifications: true, inbox: true, media: true, clipboard: true, notes: true, system: true }, features: { clip: { enabled: true }, quick: { enabled: ["units", "clocks", "color", "shot"] } } });
   await c.eval(`(async () => { const w = window.island; for (const s of ["Gửi báo cáo tuần 17h", "Mua sữa ngày mai", "Đọc lại hợp đồng thứ hai"]) await w.task.invoke("add", s).catch(() => 0);
     for (const s of ["Ý tưởng: island tự thu khi đang trình chiếu #ý-tưởng", "Số phòng họp mới là 3A", "Danh sách việc cần hỏi khách"]) await w.note.invoke("save", { text: s }).catch(() => 0); return 1; })()`);
   const shot = async (name) => { const r = JSON.parse(await c.eval("(() => { const r = document.querySelector('.island').getBoundingClientRect(); return JSON.stringify({ x: r.x, y: r.y, width: r.width, height: r.height, scale: 1.5 }); })()")); const { data } = await c.send("Page.captureScreenshot", { format: "png", clip: r }); writeFileSync(join(OUT, `${name}.png`), Buffer.from(data, "base64")); };
@@ -39,7 +39,7 @@ try {
   await sleep(1500);
   await shot("pill");
   await shot("home");
-  for (const id of ["agents", "timer", "notes", "clip", "system", "today", "calendar", "study", "inbox", "controls", "quick", "assistant"]) {
+  for (const id of ["agents", "timer", "notes", "clip", "system", "today", "calendar", "inbox", "controls", "quick", "assistant"]) {
     await c.eval(`window.island.invoke("open:tab", "${id}").then(() => 1, () => 0)`); await sleep(900); await shot(id);
   }
   // Đang chạy phiên tập trung: thẻ trên trang chủ, trang Tập trung, viên thuốc.

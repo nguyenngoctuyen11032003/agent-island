@@ -1,6 +1,5 @@
 // Nợ Gói 11 → perf-debt (việc 5): các kho từng ghi không nguyên tử/không fsync nay đi qua safe-fs. Mất điện giả lập tại MỌI thao tác ghi.
-import * as nodeFs from "node:fs";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
@@ -8,8 +7,7 @@ import type { StoredPhoneDevice } from "../../src/core/pairing";
 import { createFilePairingStore } from "../../src/main/phone/store";
 import { fileSecretFiles } from "../../src/main/phone/tls";
 import { resetRecoveries } from "../../src/main/safe-fs";
-import { openStudyStore, STUDY_FILE, type StudyFs } from "../../src/main/study/store";
-import { crashAt, forEachCrashPoint, PowerLoss } from "./crash-fs";
+import { forEachCrashPoint } from "./crash-fs";
 
 const root = mkdtempSync(join(tmpdir(), "ai-perfdebt-"));
 let n = 0;
@@ -73,61 +71,4 @@ describe("phone/tls: khóa riêng + chứng chỉ", () => {
   });
 });
 
-/** StudyFs thật + điểm chết (kho học tập nhận fs tiêm vào, không qua SafeFsOps). */
-function studyFsCrashing(k: number, tear: boolean): { fs: StudyFs; crashed(): boolean } {
-  const base = nodeFs as unknown as StudyFs;
-  let cnt = 0, dead = false;
-  const gate = () => { if (dead) throw new PowerLoss(); cnt++; return cnt === k; };
-  const die = (): never => { dead = true; throw new PowerLoss(); };
-  return {
-    crashed: () => dead,
-    fs: {
-      ...base,
-      readFileSync: (p, e) => base.readFileSync(p, e), statSync: (p) => base.statSync(p), mkdirSync: (p, o) => base.mkdirSync(p, o), readdirSync: (p, o) => base.readdirSync(p, o),
-      writeFileSync: (p, d) => { if (gate()) { if (tear) base.writeFileSync(p, d.slice(0, Math.floor(d.length / 2))); die(); } base.writeFileSync(p, d); },
-      renameSync: (a, b) => { if (gate()) die(); base.renameSync(a, b); },
-      unlinkSync: (p) => { if (gate()) die(); base.unlinkSync(p); },
-    },
-  };
-}
 
-describe("study/store: dữ liệu học tập", () => {
-  const T = 1_800_000_000_000;
-  const cardsOf = (dir: string) => openStudyStore(dir, nodeFs as unknown as StudyFs, () => T).data.cards.map((c) => c.id).sort();
-  it("mất điện tại mọi thao tác ghi: còn bộ thẻ cũ HOẶC mới (không bao giờ rỗng)", () => {
-    for (let k = 1; k <= 20; k++) {
-      let survived = false;
-      for (const tear of [false, true]) {
-        const dir = fresh();
-        const a = openStudyStore(dir, nodeFs as unknown as StudyFs, () => T);
-        a.data.cards.push({ id: "c1", q: "q1", a: "a1", due: 0, interval: 0, ease: 2.5, reps: 0 });
-        expect(a.save()).toBe(true);
-        const c = studyFsCrashing(k, tear);
-        const b = openStudyStore(dir, c.fs, () => T + 1);
-        b.data.cards.push({ id: "c2", q: "q2", a: "a2", due: 0, interval: 0, ease: 2.5, reps: 0 });
-        b.save();
-        if (!c.crashed()) survived = true;
-        const got = cardsOf(dir);
-        expect([["c1"], ["c1", "c2"]], `k=${k} tear=${tear}`).toContainEqual(got);
-      }
-      if (survived) return;
-    }
-    throw new Error("không hết điểm chết");
-  });
-  it("file chính cụt sau hai lần lưu: khôi phục từ .bak, giữ bản hỏng thành study.json.corrupt-<ms>", () => {
-    const dir = fresh();
-    let t = T;
-    const s = openStudyStore(dir, nodeFs as unknown as StudyFs, () => t);
-    s.data.cards.push({ id: "c1", q: "q1", a: "a1", due: 0, interval: 0, ease: 2.5, reps: 0 });
-    s.save();
-    t += 600_000; // qua khoảng xoay .bak
-    s.data.cards.push({ id: "c2", q: "q2", a: "a2", due: 0, interval: 0, ease: 2.5, reps: 0 });
-    s.save();
-    const full = readFileSync(join(dir, STUDY_FILE), "utf8");
-    writeFileSync(join(dir, STUDY_FILE), full.slice(0, full.length / 2));
-    const again = openStudyStore(dir, nodeFs as unknown as StudyFs, () => t + 1);
-    expect(again.data.cards.map((c) => c.id)).toEqual(["c1"]);
-    expect(again.corruptBackup).toMatch(/study\.json\.corrupt-\d+$/);
-    expect(existsSync(again.corruptBackup!)).toBe(true);
-  });
-});

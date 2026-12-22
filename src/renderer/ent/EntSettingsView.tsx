@@ -1,12 +1,9 @@
 import { useMemo, useState } from "react";
-import type { EntSettings, StudySubject } from "../../core/ent-types";
+import type { EntSettings } from "../../core/ent-types";
 import type { Lang } from "../i18n";
 import { ConfirmButton, Group, Num, Row, TextIn, Toggle } from "../settings-ui";
 import { makeTe } from "./i18n";
-import { MAX_SUBJECTS } from "./settings-model";
-import { isRealKey } from "../i18n/ime";
 
-export const SUBJECT_COLORS = ["#7b8cff", "#3ddc84", "#ffb347", "#ff7ab8", "#2ec4d6", "#b07cff", "#ff6b6b", "#9aa5b8"] as const;
 
 export interface EntSettingsViewProps {
   lang: Lang;
@@ -17,36 +14,6 @@ export interface EntSettingsViewProps {
   clearHistory(): Promise<unknown>;
 }
 
-function SubjectsEditor({ lang, subjects, onChange }: { lang: Lang; subjects: StudySubject[]; onChange(s: StudySubject[]): void }) {
-  const t = makeTe(lang);
-  const [name, setName] = useState("");
-  const add = () => {
-    const n = name.trim();
-    if (!n || subjects.length >= MAX_SUBJECTS) return;
-    onChange([...subjects, { id: `s-${Date.now().toString(36)}${subjects.length}`, name: n, color: SUBJECT_COLORS[subjects.length % SUBJECT_COLORS.length]! }]);
-    setName("");
-  };
-  return (
-    <div className="ent-subj-ed">
-      {subjects.length === 0 && <div className="ent-hint">{t("s_subjectsEmpty")}</div>}
-      {subjects.map((s) => (
-        <div key={s.id} className="ent-subj-row">
-          <input type="color" className="ent-color" value={s.color} aria-label={t("s_subjectColor", { name: s.name })} onChange={(e) => onChange(subjects.map((x) => (x.id === s.id ? { ...x, color: e.target.value } : x)))} />
-          <TextIn v={s.name} label={t("s_subjectName")} onCommit={(v) => { if (v) onChange(subjects.map((x) => (x.id === s.id ? { ...x, name: v } : x))); }} />
-          <button type="button" aria-label={t("s_subjectRemoveAria", { name: s.name })} onClick={() => onChange(subjects.filter((x) => x.id !== s.id))}>{t("s_remove")}</button>
-        </div>
-      ))}
-      {subjects.length < MAX_SUBJECTS && (
-        <div className="ent-subj-row">
-          <input className="ent-subj-new" aria-label={t("s_subjectNew")} placeholder={t("s_subjectNew")} value={name} maxLength={40} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (isRealKey(e)) { e.preventDefault(); add(); } }} />
-          <button type="button" disabled={!name.trim()} onClick={add}>{t("s_subjectAdd")}</button>
-        </div>
-      )}
-    </div>
-  );
-}
-
-/** Trang Cài đặt › Giải trí (thuần). Mỗi nhóm có chú thích trung thực về giới hạn kỹ thuật. */
 export function EntSettingsView({ lang, settings: f, save, clearHistory }: EntSettingsViewProps) {
   const t = useMemo(() => makeTe(lang), [lang]);
   const [cleared, setCleared] = useState(false);
@@ -93,10 +60,6 @@ export function EntSettingsView({ lang, settings: f, save, clearHistory }: EntSe
         <Row title={t("s_pauseSummary")} desc={t("s_pauseSummaryD")}><Toggle on={f.movie.summaryOnPause} onChange={(v) => set("movie", { summaryOnPause: v })} label={t("s_pauseSummary")} /></Row>
       </Group>
 
-      <Group title={t("s_study")}>
-        <Row title={t("s_subjects")} desc={t("s_subjectsD")} stack><SubjectsEditor lang={lang} subjects={f.study.subjects} onChange={(s) => set("study", { subjects: s })} /></Row>
-        <Row title={t("s_deadlineCal")} desc={t("s_deadlineCalD")}><Toggle on={f.study.deadlinesFromCalendar} onChange={(v) => set("study", { deadlinesFromCalendar: v })} label={t("s_deadlineCal")} /></Row>
-      </Group>
     </>
   );
 }

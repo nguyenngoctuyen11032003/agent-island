@@ -5,7 +5,7 @@
  *  - Bộ lõi phổ quát luôn hiện khi module bật: Trợ lý, Hẹn giờ, Ghi chú, Hệ thống (4 nút lúc mới cài).
  *  - Tab NGỮ CẢNH chỉ hiện khi có lý do thật: Agent khi có phiên, Clip khi có mục, Kệ khi có tệp, Hộp thư khi có tin chưa đọc
  *    hoặc thông báo đang giữ, Lời bài hát khi đang phát nhạc. Thẻ nhạc luôn tự hiện ở trang chủ.
- *  - Tab theo LĨNH VỰC (Lịch/Hôm nay, Học tập, Điều khiển, Công cụ nhanh) chỉ hiện khi người dùng bật module/tính năng tương ứng
+ *  - Tab theo LĨNH VỰC (Lịch/Hôm nay, Điều khiển, Công cụ nhanh) chỉ hiện khi người dùng bật module/tính năng tương ứng
  *    (Cài đặt hoặc nhóm "Bạn làm gì?" ở Onboarding).
  *  - Tab TRÙNG chức năng gộp thành MỘT nút: Hôm nay + Lịch, Hộp thư + Thông báo. Nút chủ chứa công tắc
  *    chuyển ngăn; id cũ (calendar/notifications) vẫn mở được (open-tab, phím tắt) nhưng không có nút riêng.
@@ -69,7 +69,6 @@ const RULES: Record<string, (c: DockCtx) => DockRule> = {
   // Theo lĩnh vực (người dùng bật)
   today: (c) => ({ show: opt(c.modules, "calendar"), badge: num(c.reminders) }),
   controls: (c) => ({ show: opt(c.modules, "controls") }),
-  study: (c) => ({ show: opt(c.modules, "study") }),
   quick: (c) => ({ show: c.quickEnabled > 0 }),
 };
 

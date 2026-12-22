@@ -1,9 +1,9 @@
-// Client IPC M5-ui: "game", "study" (preload do người tích hợp thêm) và "media" (đã có; kênh M5 cộng thêm).
-// Dùng cầu window.island.<ns> trực tiếp (như profiles/client.ts): "game|study" chưa có trong IslandNsName (global.d.ts, file chung).
+// Client IPC M5-ui: "game" (preload do người tích hợp thêm) và "media" (đã có; kênh M5 cộng thêm).
+// Dùng cầu window.island.<ns> trực tiếp (như profiles/client.ts): "game" chưa có trong IslandNsName (global.d.ts, file chung).
 // Thiếu cầu → mọi lời gọi reject, giao diện hiện trạng thái lỗi/không khả dụng thay vì vỡ.
-import type { Flashcard, GameState, LyricsSourceInfo, MediaSessionBrief, PlayRecord, StudyState, StudySubject, BreakKind } from "../../core/ent-types";
+import type { GameState, LyricsSourceInfo, MediaSessionBrief, PlayRecord, BreakKind } from "../../core/ent-types";
 
-export type EntNs = "game" | "study" | "media";
+export type EntNs = "game" | "media";
 
 function bridge(ns: EntNs): IslandNsBridge | undefined {
   return (globalThis as unknown as { window?: { island?: Record<string, IslandNsBridge | undefined> } }).window?.island?.[ns];
@@ -33,19 +33,6 @@ export interface GameApi {
   history(): Promise<PlayRecord[]>;
   clearHistory(): Promise<boolean>;
 }
-/** Chữ ký khớp STUDY_CHANNELS. */
-export interface StudyApi {
-  state(): Promise<StudyState>;
-  setSubjects(subjects: StudySubject[]): Promise<boolean>;
-  setActive(id: string | null): Promise<boolean>;
-  importNotes(): Promise<{ added: number }>;
-  nextCard(): Promise<Flashcard | null>;
-  grade(cardId: string, grade: 0 | 1 | 2 | 3): Promise<boolean>;
-  addCard(q: string, a: string, subject?: string): Promise<Flashcard | null>;
-  removeCard(id: string): Promise<boolean>;
-  addDeadline(title: string, at: number, subject?: string): Promise<boolean>;
-  removeDeadline(key: string): Promise<boolean>;
-}
 /** Chữ ký khớp MEDIA_CHANNELS_M5 (qua ns "media"). */
 export interface MediaM5Api {
   sessions(): Promise<MediaSessionBrief[]>;
@@ -55,7 +42,6 @@ export interface MediaM5Api {
 }
 
 export const game = proxy<GameApi>("game");
-export const study = proxy<StudyApi>("study");
 export const mediaM5 = proxy<MediaM5Api>("media");
 
 /** Lệnh phát/dừng/trước/sau qua kênh cũ media:cmd (lỗi nuốt: nút không bao giờ làm vỡ giao diện). */

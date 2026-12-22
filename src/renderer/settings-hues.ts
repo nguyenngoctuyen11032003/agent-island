@@ -24,5 +24,4 @@ export const MOD_HUES: Readonly<Record<string, { icon: string; hue: Hue }>> = {
   codex: { icon: "agent", hue: ["#a5b4c8", "#56627a"] },
   inbox: { icon: "bell", hue: ["#5ab0ff", "#2f6bff"] }, profile: { icon: "grid", hue: ["#9c8cff", "#5b4be0"] },
   game: { icon: "grid", hue: ["#ffb347", "#ff7a1a"] },
- study: { icon: "note", hue: ["#ffd75e", "#f0a91c"] },
 };

@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { isReservedName, isSafeNoteFileName, noteFileNames, safeStem, stamp, uniqueAmong } from "../../src/core/note-name";
 import { appTag, buildNote, cleanAppName, extractTags, isTagOnlyLine, mergeTags, normalizeTag, parseNote, serializeNote, stripTags, titleOf } from "../../src/core/note-format";
 import { foldText, matchesQuery, snippet } from "../../src/core/note-search";
-import { extractCards } from "../../src/core/ent-study";
 
 describe("note-name: tên file an toàn trên Windows", () => {
   it("bỏ ký tự cấm và gộp khoảng trắng", () => {
@@ -175,11 +174,6 @@ describe("note-format: buildNote / stripTags", () => {
     expect(p.fields.tags).toEqual(["cũ", "x", "mới"]);
     expect(p.extra).toEqual(["aliases: [a]"]);
     expect(r.title).toBe("thân #mới");
-  });
-  it("front matter của ghi chú mới vẫn được study.extractCards bỏ qua (không sinh thẻ rác)", () => {
-    const r = buildNote("Câu hỏi :: Trả lời\n", { now: 1_800_000_000_000, tags: ["hoc"], app: "Code", voice: true });
-    const cards = extractCards(r.text, "n.md");
-    expect(cards.map((c) => [c.q, c.a])).toEqual([["Câu hỏi", "Trả lời"]]);
   });
   it("stripTags bỏ tags/app trong front matter và dòng chỉ thẻ, giữ phần còn lại", () => {
     const src = serializeNote({ fields: { created: 1_800_000_000_000, tags: ["a"], app: "Code", voice: true }, body: "Nội dung #a ở giữa\n#a #b\nhết\n", extra: ["aliases: [z]"] });

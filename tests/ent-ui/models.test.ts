@@ -5,10 +5,9 @@ import { dueBreaks, fpsUnsupported, hudRows, hudSources, hudValue } from "../../
 import { controlsFor, sessionChips, stepOffset } from "../../src/renderer/ent/media-model";
 import { PAUSE_SUMMARY_AFTER_MS, shouldShowPauseSummary, summaryRows } from "../../src/renderer/ent/movie-model";
 import { isPadKey, moveFocus, type Box } from "../../src/renderer/ent/nav-model";
-import { countdown, gradeForKey, isFlipKey, parseLocalInput, reviewReducer, sortDeadlines, toLocalInput, validCard, validDeadline, type Review } from "../../src/renderer/ent/study-model";
 import { mergeEnt } from "../../src/renderer/ent/settings-model";
-import { sanitizeGame, sanitizeStudy } from "../../src/renderer/ent/sanitize";
-import { card, gameState, hud, MIN, NOW, sessions, study } from "./fixtures";
+import { sanitizeGame } from "../../src/renderer/ent/sanitize";
+import { gameState, hud, MIN, NOW, sessions } from "./fixtures";
 
 describe("media-model: nút theo caps", () => {
   it("thiếu caps = nhóm cơ bản như cũ (trước/phát/sau; tua khi biết thời lượng)", () => {
@@ -132,50 +131,6 @@ describe("nav-model: tay cầm", () => {
 });
 
 
-describe("study-model", () => {
-  it("đếm ngược theo mốc", () => {
-    expect(countdown(NOW + 50 * 3_600_000 + 5 * MIN, NOW)).toMatchObject({ key: "cd_left_dh", vars: { d: 2, h: 2 }, tone: "later" });
-    expect(countdown(NOW + 5 * 3_600_000 + 20 * MIN, NOW)).toMatchObject({ key: "cd_left_hm", vars: { h: 5, m: 20 }, tone: "soon" });
-    expect(countdown(NOW + 2 * 3_600_000, NOW)).toMatchObject({ key: "cd_left_hm", tone: "urgent" });
-    expect(countdown(NOW + 45 * MIN, NOW)).toMatchObject({ key: "cd_left_m", vars: { m: 45 }, tone: "urgent" });
-    expect(countdown(NOW - 90 * MIN, NOW)).toMatchObject({ key: "cd_over_hm", vars: { h: 1, m: 30 }, tone: "overdue" });
-    expect(countdown(NOW - 3 * 86_400_000, NOW)).toMatchObject({ key: "cd_over_dh", tone: "overdue" });
-    expect(countdown(NOW + 20_000, NOW).key).toBe("cd_now");
-    expect(countdown(NOW - 20_000, NOW)).toMatchObject({ key: "cd_now", tone: "overdue" });
-  });
-  it("hạn sắp gần nhất trước; quá hạn hơn 7 ngày bị bỏ", () => {
-    const l = sortDeadlines([...study().deadlines, { key: "old", title: "x", at: NOW - 8 * 86_400_000, fromCalendar: false }], NOW);
-    expect(l.map((d) => d.key)).toEqual(["d3", "d1", "d2"]);
-  });
-  it("máy trạng thái ôn thẻ: hỏi → lật → chấm → thẻ kế → xong", () => {
-    let s: Review = { phase: "idle" };
-    s = reviewReducer(s, { type: "start" }); expect(s).toEqual({ phase: "loading", reviewed: 0 });
-    s = reviewReducer(s, { type: "loaded", card: card() }); expect(s.phase).toBe("question");
-    expect(reviewReducer(s, { type: "graded" })).toBe(s); // chưa lật thì chấm vô hiệu
-    s = reviewReducer(s, { type: "flip" }); expect(s.phase).toBe("answer");
-    expect(reviewReducer(s, { type: "flip" })).toBe(s);
-    s = reviewReducer(s, { type: "graded" }); expect(s).toEqual({ phase: "loading", reviewed: 1 });
-    s = reviewReducer(s, { type: "loaded", card: null }); expect(s).toEqual({ phase: "done", reviewed: 1 });
-    expect(reviewReducer(s, { type: "reset" })).toEqual({ phase: "idle" });
-  });
-  it("xóa thẻ không tính là đã ôn; lỗi giữ số đã ôn; hành động sai pha bị bỏ qua", () => {
-    const q: Review = { phase: "question", card: card(), reviewed: 2 };
-    expect(reviewReducer(q, { type: "removed" })).toEqual({ phase: "loading", reviewed: 2 });
-    expect(reviewReducer(q, { type: "fail" })).toEqual({ phase: "error", reviewed: 2 });
-    expect(reviewReducer({ phase: "idle" }, { type: "fail" })).toEqual({ phase: "idle" });
-    expect(reviewReducer({ phase: "idle" }, { type: "loaded", card: card() })).toEqual({ phase: "idle" });
-  });
-  it("phím 1–4 → mức chấm 0..3; Space/Enter lật", () => {
-    expect(["1", "2", "3", "4", "5", "a"].map(gradeForKey)).toEqual([0, 1, 2, 3, null, null]);
-    expect(isFlipKey(" ")).toBe(true); expect(isFlipKey("Enter")).toBe(true); expect(isFlipKey("a")).toBe(false);
-  });
-  it("kiểm tra nhập thẻ/hạn; chuyển đổi ô ngày giờ", () => {
-    expect(validCard("hỏi", "đáp")).toBe(true); expect(validCard("  ", "đáp")).toBe(false); expect(validCard("a", "x".repeat(501))).toBe(false);
-    expect(validDeadline("Nộp bài", NOW)).toBe(true); expect(validDeadline("", NOW)).toBe(false); expect(validDeadline("x", null)).toBe(false);
-    expect(parseLocalInput("")).toBeNull(); expect(parseLocalInput("2026-01-05")).toBeNull();
-    expect(parseLocalInput(toLocalInput(NOW))).toBe(NOW);
-  });
-});
 
 describe("movie-model", () => {
   it("tóm tắt khi tạm dừng: cần bật, đang tạm dừng, quá 2 phút và có tin", () => {
@@ -197,23 +152,20 @@ describe("mergeEnt", () => {
     expect(mergeEnt(null).media).not.toBe(DEFAULT_ENT_SETTINGS.media);
   });
   it("giữ giá trị hợp lệ, kẹp khoảng, bỏ kiểu sai", () => {
-    const m = mergeEnt({ game: { hud: true, handheld: "yes", breaks: { water: { enabled: true, everyMin: 9999 }, rest: { afterMin: 1 } } }, media: { lyricsOffsets: { a: 99999, b: "x", c: -200 } }, study: { subjects: [{ id: "x", name: " Toán ", color: "đỏ" }, { id: "x", name: "trùng", color: "#fff000" }, { name: "thiếu id" }] } });
+    const m = mergeEnt({ game: { hud: true, handheld: "yes", breaks: { water: { enabled: true, everyMin: 9999 }, rest: { afterMin: 1 } } }, media: { lyricsOffsets: { a: 99999, b: "x", c: -200 } } });
     expect(m.game.hud).toBe(true);
     expect(m.game.handheld).toBe(false);
     expect(m.game.breaks.water).toEqual({ enabled: true, everyMin: 480 });
     expect(m.game.breaks.rest.afterMin).toBe(15);
     expect(m.media.lyricsOffsets).toEqual({ a: 10000, c: -200 });
-    expect(m.study.subjects).toEqual([{ id: "x", name: "Toán", color: "#7b8cff" }]);
   });
 });
 
 describe("sanitize: dữ liệu main hỏng", () => {
-  it("game/study", () => {
+  it("game", () => {
     expect(sanitizeGame({})).toBeNull();
     const g = sanitizeGame({ inGame: false, todayMs: -5, breaks: [{ kind: "x", dueAt: 1 }, { kind: "eyes", dueAt: 2 }], hud: { cpu: 3, gpu: "x", sources: { cpu: "wmi", gpu: 5 } } })!;
     expect(g.todayMs).toBe(0); expect(g.breaks).toEqual([{ kind: "eyes", dueAt: 2 }]);
     expect(g.hud).toEqual({ cpu: 3, sources: { cpu: "wmi" }, at: 0 });
-    expect(sanitizeStudy(null)).toBeNull();
-    expect(sanitizeStudy({ subjects: [{ id: "a", name: "A" }], deadlines: [{ key: "k", at: "x" }], todayFocusMsBySubject: { a: -3 } })!).toMatchObject({ deadlines: [], todayFocusMsBySubject: {}, dueCards: 0 });
   });
 });

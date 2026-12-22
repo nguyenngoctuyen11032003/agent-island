@@ -33,7 +33,7 @@ describe("sổ đăng ký công cụ nhanh", () => {
   it("toolsForGroups: theo nhóm, không trùng, rỗng cho nhóm không có công cụ riêng", () => {
     expect(toolsForGroups(["dev"])).toEqual(["units", "terminal", "repo"]);
     expect(toolsForGroups(["creator"])).toEqual(["eyedropper", "screenshot"]);
-    expect(toolsForGroups(["student"])).toEqual(["units", "flashcards", "due"]);
+    expect(toolsForGroups(["student"])).toEqual(["units"]);
     expect(toolsForGroups(["dev", "office"])).toEqual(["clocks", "units", "terminal", "repo", "today", "prep"]);
     expect(toolsForGroups(["media"])).toEqual([]);
     expect(toolsForGroups([])).toEqual([]);
@@ -78,7 +78,7 @@ describe("hồ sơ onboarding → nhóm gợi ý", () => {
   it("ánh xạ đúng và bỏ id lạ/trùng", () => {
     expect(groupsForPresets(["coder", "creative", "coder", "nope", 3, null])).toEqual(["dev", "creator"]);
     expect(groupsForPresets(["entertainment", "gamer"])).toEqual(["media", "gamer"]);
-    expect(suggestToolsForPresets(["student"])).toEqual(["units", "flashcards", "due"]);
+    expect(suggestToolsForPresets(["student"])).toEqual(["units"]);
     expect(suggestToolsForPresets([])).toEqual([]);
   });
   it("gợi ý KHÔNG bật gì; applySuggestion chỉ thêm, không tắt thứ đang bật", () => {

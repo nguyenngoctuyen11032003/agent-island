@@ -1,5 +1,5 @@
 /**
- * Hợp đồng M5 (giải trí: nhạc/media, xem phim, chơi game, học tập; Prompt mục 9). CHỈ KIỂU và hằng số.
+ * Hợp đồng M5 (giải trí: nhạc/media, xem phim, chơi game; Prompt mục 9). CHỈ KIỂU và hằng số.
  * File CHUNG do người tích hợp giữ: agent cần đổi hợp đồng thì ghi vào "YÊU CẦU CHO NGƯỜI TÍCH HỢP" trong NOTES của vùng mình.
  * Thời gian là mili-giây UTC; tên ứng dụng là tên tiến trình chữ thường bỏ ".exe".
  */
@@ -75,33 +75,6 @@ export const GAME_CHANNELS = [
   "clearHistory", // () → boolean
 ] as const;
 
-// ---------------------------------------------------------------- Học tập — module "study"
-
-export interface StudySubject { id: string; name: string; color: string }
-export interface Flashcard { id: string; q: string; a: string; subject?: string; due: number; interval: number; ease: number; reps: number; src?: string }
-export interface DeadlineItem { key: string; title: string; at: number; subject?: string; fromCalendar: boolean }
-export interface StudyState {
-  subjects: StudySubject[];
-  /** Môn gắn vào phiên Pomodoro đang chạy. */
-  activeSubject?: string;
-  todayFocusMsBySubject: Record<string, number>;
-  deadlines: DeadlineItem[];
-  dueCards: number;
-  totalCards: number;
-}
-export const STUDY_CHANNELS = [
-  "state",         // () → StudyState
-  "setSubjects",   // (StudySubject[]) → boolean
-  "setActive",     // (subjectId | null) → boolean
-  "importNotes",   // () → { added: number }       rút thẻ từ ghi chú (dòng "hỏi :: đáp")
-  "nextCard",      // () → Flashcard | null
-  "grade",         // (cardId, 0|1|2|3) → boolean  0 quên, 1 khó, 2 được, 3 dễ (lặp ngắt quãng)
-  "addCard",       // (q, a, subject?) → Flashcard | null
-  "removeCard",    // (id) → boolean
-  "addDeadline",   // (title, at, subject?) → boolean
-  "removeDeadline",// (key) → boolean
-] as const;
-
 // ---------------------------------------------------------------- Cài đặt (fragment "ent", người tích hợp thêm)
 
 export interface EntSettings {
@@ -131,10 +104,6 @@ export interface EntSettings {
     /** Hiện tóm tắt tin đã nhận khi phim tạm dừng quá 2 phút. */
     summaryOnPause: boolean;
   };
-  study: {
-    subjects: StudySubject[];
-    deadlinesFromCalendar: boolean;
-  };
 }
 export const DEFAULT_ENT_SETTINGS: EntSettings = {
   media: { autoPrimary: true, tintFromCover: true, lyricsOffsets: {} },
@@ -144,7 +113,6 @@ export const DEFAULT_ENT_SETTINGS: EntSettings = {
     gamepad: false, handheld: false, keepHistory: true,
   },
   movie: { summaryOnPause: false },
-  study: { subjects: [], deadlinesFromCalendar: true },
 };
 
 /** Kênh media mới (cạnh media:cmd, media:seek đã có; tiền tố "media:" thuộc feature media-extras). */

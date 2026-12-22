@@ -1,4 +1,4 @@
-import type { Flashcard, GameHudData, GameState, MediaSessionBrief, StudyState } from "../../src/core/ent-types";
+import type { Flashcard, GameHudData, GameState, MediaSessionBrief } from "../../src/core/ent-types";
 import type { MediaState } from "../../src/renderer/MediaTab";
 
 export const MIN = 60_000;
@@ -18,13 +18,3 @@ export const gameState = (p: Partial<GameState> = {}): GameState => ({ inGame: f
 
 export const card = (p: Partial<Flashcard> = {}): Flashcard => ({ id: "k1", q: "Thủ đô của Việt Nam?", a: "Hà Nội", due: NOW, interval: 1, ease: 2.5, reps: 0, ...p });
 
-export const study = (p: Partial<StudyState> = {}): StudyState => ({
-  subjects: [{ id: "toan", name: "Toán", color: "#7b8cff" }, { id: "van", name: "Văn", color: "#ffb347" }],
-  activeSubject: "toan", todayFocusMsBySubject: { toan: 25 * MIN },
-  deadlines: [
-    { key: "d1", title: "Nộp bài tập giải tích", at: NOW + 30 * 3_600_000, subject: "toan", fromCalendar: false },
-    { key: "d2", title: "Thi giữa kỳ", at: NOW + 3 * 86_400_000, fromCalendar: true },
-    { key: "d3", title: "Bài đã trễ", at: NOW - 2 * 3_600_000, fromCalendar: false },
-  ],
-  dueCards: 3, totalCards: 10, ...p,
-});

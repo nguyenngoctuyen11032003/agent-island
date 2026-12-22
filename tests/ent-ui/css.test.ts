@@ -15,8 +15,7 @@ describe("styles/ent.css", () => {
   it("mọi lớp ent-… dùng trong TSX đều có quy tắc CSS (lớp dựng theo mẫu được liệt kê)", () => {
     const used = new Set<string>();
     for (const m of tsx.matchAll(/["'`]([^"'`\n]*\bent-[^"'`\n]*)["'`]/g)) for (const c of m[1]!.split(/\s+/)) { const mm = /^(ent-[\w-]+)$/.exec(c); if (mm) used.add(mm[1]!); }
-    for (const g of [0, 1, 2, 3]) used.add(`ent-g${g}`); // `ent-g${g.grade}`
-    expect(used.size).toBeGreaterThan(60);
+    expect(used.size).toBeGreaterThan(40);
     const missing = [...used].filter((c) => !new RegExp(`\\.${c}(?![\\w-])`).test(css));
     // id (ent-st-subj, ent-st-dl, ent-st-cards) và lớp chỉ làm móc không phải lớp CSS
     expect(missing.filter((c) => !/^ent-st-/.test(c))).toEqual([]);

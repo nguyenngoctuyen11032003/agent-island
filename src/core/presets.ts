@@ -15,13 +15,13 @@ export type { PresetDef, PresetId };
  */
 export const KNOWN_TABS: readonly string[] = [
   "assistant", "agents", "timer", "notes", "clip", "shelf", "system",
-  "today", "controls", "inbox", "lyrics", "study", "quick",
+  "today", "controls", "inbox", "lyrics", "quick",
 ];
 
 /** Id module cài đặt (DEFAULTS.modules trong src/main/settings.ts). Test đối chiếu với nguồn thật. */
 export const KNOWN_MODULES: readonly string[] = [
   "agents", "media", "calls", "system", "pomodoro", "notes", "clipboard", "assistant",
-  "calendar", "controls", "peeks", "notifications", "lyrics", "updater", "codex", "inbox", "profile", "game", "study",
+  "calendar", "controls", "peeks", "notifications", "lyrics", "updater", "codex", "inbox", "profile", "game",
 ];
 
 /** Hồ sơ ngữ cảnh dựng sẵn (BUILTIN_PRIMARY + BUILTIN_OVERLAYS trong profile-types.ts). */
@@ -38,7 +38,7 @@ export const PRESETS: readonly PresetDef[] = [
   // Văn phòng: lịch + việc hôm nay, hộp thư và thông báo, họp, clipboard.
   { id: "office", modules: ["calendar", "inbox", "notifications", "profile", "pomodoro", "notes", "assistant", "clipboard"], tabs: ["today", "inbox", "timer", "notes", "assistant", "clip"], profiles: ["meeting", "presenting", "focus"] },
   // Học sinh, sinh viên: hạn nộp bài, Pomodoro theo môn, lịch, ghi chú.
-  { id: "student", modules: ["study", "pomodoro", "calendar", "notes", "assistant"], tabs: ["study", "timer", "today", "notes", "assistant"], profiles: ["focus"] },
+  { id: "student", modules: ["pomodoro", "calendar", "notes", "assistant"], tabs: ["timer", "today", "notes", "assistant"], profiles: ["focus"] },
   // Sáng tạo: clipboard, kệ tạm, điều khiển nhanh.
   { id: "creative", modules: ["clipboard", "controls", "notes", "assistant"], tabs: ["clip", "shelf", "controls", "notes", "assistant"], profiles: ["focus", "presenting"] },
   // Game thủ: hồ sơ Game, điều khiển nhanh, tài nguyên máy.

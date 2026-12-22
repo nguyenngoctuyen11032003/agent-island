@@ -16,7 +16,7 @@ describe("tóm tắt 'Sẽ hiện các tab'", () => {
 
   it("chọn một nhóm: thêm đúng tab chuyên biệt, đã gộp nút phụ và bỏ tab ngữ cảnh", () => {
     expect(tabSummary(["office"]).chosen).toEqual(["today", "inbox", "clip"]); // tab ngữ cảnh của nhóm được ghim nên nêu luôn
-    expect(tabSummary(["student"]).chosen).toEqual(["study", "today"]);
+    expect(tabSummary(["student"]).chosen).toEqual(["today"]);
     expect(tabSummary(["coder"]).chosen).toEqual(["agents", "clip"]); // lõi đã có
     expect(tabSummary(["coder"], { agents: false }).chosen).toEqual(["clip"]); // không dùng agent → không ghim tab Agent
     expect(tabSummary(["creative"]).chosen).toEqual(["clip", "shelf", "controls"]);
@@ -24,7 +24,7 @@ describe("tóm tắt 'Sẽ hiện các tab'", () => {
 
   it("chọn nhiều nhóm = hợp, không trùng; id lạ và trùng bị bỏ", () => {
     const s = tabSummary(["office", "student", "office", "hacker"]);
-    expect(s.chosen).toEqual(["today", "inbox", "clip", "study"]);
+    expect(s.chosen).toEqual(["today", "inbox", "clip"]);
     expect(new Set(s.chosen).size).toBe(s.chosen.length);
   });
 
@@ -34,7 +34,7 @@ describe("tóm tắt 'Sẽ hiện các tab'", () => {
       expect(BASE_TABS).not.toContain(t);
       expect(KNOWN_TABS).toContain(t);
     }
-    expect(s.chosen).toEqual(expect.arrayContaining(["today", "study", "controls", "agents", "clip", "shelf", "inbox", "lyrics"]));
+    expect(s.chosen).toEqual(expect.arrayContaining(["today", "controls", "agents", "clip", "shelf", "inbox", "lyrics"]));
     expect(s.auto).toEqual([]); // không còn tab nào chỉ "tự hiện khi có dữ liệu"
   });
 

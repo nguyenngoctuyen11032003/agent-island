@@ -9,8 +9,6 @@ export interface PomodoroState {
   endsAt: number;
   totalMs: number;
   label?: string;
-  /** Môn học gắn vào phiên tập trung (id trong StudySubject). */
-  subject?: string;
   sessionsToday: number;
   day: string;
   /** M8: tên việc đang làm (chỉ pha tập trung), taskId từ việc cần làm, mốc bắt đầu. Trường THÊM: tương thích ngược. */
@@ -27,20 +25,14 @@ export type PomodoroEvent = MachineEvent | { kind: "changed" };
  * M8: logic chuyển pha nằm ở lõi thuần core/focus-session.ts; module này chỉ nối đồng hồ thật, Không làm phiền, island và callback.
  * Một nhịp 1 s duy nhất, chỉ tồn tại khi đang chạy một pha (idle = không timer nào, khác bản cũ chạy nhịp cả lúc rảnh).
  */
-export interface PomodoroOptions {
-  /** Phiên tập trung kết thúc (hết giờ, hủy, bị thay hoặc dừng module): `ms` là thời lượng THỰC. Chỉ gọi khi ms > 0. */
-  onFocusDone?: (subject: string | undefined, ms: number) => void;
-}
-
-export function createPomodoro(opts: PomodoroOptions = {}) {
-  let onFocusDone = opts.onFocusDone;
+export function createPomodoro() {
   let ctx: ModuleContext | undefined;
   let m: MachineState = idleState(Date.now());
   let timer: NodeJS.Timeout | undefined;
   const listeners = new Set<(e: PomodoroEvent) => void>();
 
   const view = (): PomodoroState => ({
-    mode: m.phase, endsAt: m.endsAt, totalMs: m.totalMs, label: m.label, subject: m.subject, sessionsToday: m.sessionsToday, day: m.day,
+    mode: m.phase, endsAt: m.endsAt, totalMs: m.totalMs, label: m.label, sessionsToday: m.sessionsToday, day: m.day,
     ...(m.phase === "focus" ? { task: m.task, taskId: m.taskId, startedAt: m.startedAt } : {}),
   });
   const cfg = () => {
@@ -80,7 +72,6 @@ export function createPomodoro(opts: PomodoroOptions = {}) {
     m = step.state;
     let ended = false;
     for (const e of step.events) {
-      if (e.kind === "record") { try { onFocusDone?.(e.record.subject, e.record.ms); } catch { /* callback của người tích hợp không được làm hỏng đồng hồ */ } }
       if (e.kind === "ended" && ctx) {
         ctx.emit({ key: "end", priority: 2, persistent: false, expiresAt: Date.now() + 15_000, summary: { icon: "bell", text: e.phase === "focus" ? "Hết phiên tập trung" : e.phase === "break" ? "Hết giờ nghỉ" : `Hết giờ: ${before.label ?? "hẹn giờ"}`, tone: "done" } });
         ended = true;
@@ -96,15 +87,13 @@ export function createPomodoro(opts: PomodoroOptions = {}) {
 
   const mod: MainModule & {
     start(c: ModuleContext): void;
-    begin(mode: "focus" | "break" | "timer", minutes: number, label?: string, subject?: string): void;
+    begin(mode: "focus" | "break" | "timer", minutes: number, label?: string): void;
     /** M8: bắt đầu phiên tập trung có tên việc (+ taskId/môn). Trả false nếu số phút không hợp lệ. */
-    beginFocus(i: { minutes: number; task?: string; taskId?: string; subject?: string }): boolean;
+    beginFocus(i: { minutes: number; task?: string; taskId?: string }): boolean;
     /** M8: đổi tên việc/taskId của phiên tập trung đang chạy. */
     retag(patch: { task?: string; taskId?: string | null }): void;
     cancel(): void;
     state(): PomodoroState;
-    /** Đặt/thay callback ghi thời gian tập trung theo môn (người tích hợp nối vào dịch vụ học tập). */
-    setOnFocusDone(fn: PomodoroOptions["onFocusDone"]): void;
     /** M8: nghe sự kiện (record/ended/started/changed). Trả hàm hủy. Không tốn timer. */
     subscribe(fn: (e: PomodoroEvent) => void): () => void;
   } = {
@@ -114,25 +103,23 @@ export function createPomodoro(opts: PomodoroOptions = {}) {
     stop() {
       const step = mCancel(m, Date.now());
       m = step.state;
-      for (const e of step.events) if (e.kind === "record") { try { onFocusDone?.(e.record.subject, e.record.ms); } catch { /* bỏ qua */ } }
       disarm();
       ctx?.setDnd(false);
       ctx = undefined;
       for (const e of step.events) notify(e);
     },
-    begin(mode, minutes, label, subject) {
-      const input: BeginInput = mode === "focus" ? { phase: "focus", minutes, task: typeof label === "string" ? label : undefined, label, subject } : { phase: mode, minutes, label };
+    begin(mode, minutes, label) {
+      const input: BeginInput = mode === "focus" ? { phase: "focus", minutes, task: typeof label === "string" ? label : undefined, label } : { phase: mode, minutes, label };
       apply(mBegin(m, input, Date.now()));
     },
     beginFocus(i) {
-      const step = mBegin(m, { phase: "focus", minutes: i.minutes, task: i.task, taskId: i.taskId, subject: i.subject }, Date.now());
+      const step = mBegin(m, { phase: "focus", minutes: i.minutes, task: i.task, taskId: i.taskId }, Date.now());
       if (step.state === m) return false;
       apply(step);
       return true;
     },
     retag(patch) { const next = mRetag(m, patch); if (next !== m) { m = next; publish(); } },
     cancel() { apply(mCancel(m, Date.now())); },
-    setOnFocusDone(fn) { onFocusDone = fn; },
     subscribe(fn) { listeners.add(fn); return () => { listeners.delete(fn); }; },
     state: view,
   };

@@ -12,7 +12,7 @@ describe("A6-04: mọi module trong DEFAULTS.modules đều có công tắc tron
       for (const l of ["vi", "en"] as const) { expect(m![l].trim(), `${id}.${l}`).not.toBe(""); expect(m!.desc[l].trim(), `${id}.desc.${l}`).not.toBe(""); }
     }
   });
-  it("có biểu tượng riêng", () => { for (const id of ["study", "inbox", "profile", "game"]) expect(MOD_HUES[id], id).toBeDefined(); });
+  it("có biểu tượng riêng", () => { for (const id of ["inbox", "profile", "game"]) expect(MOD_HUES[id], id).toBeDefined(); });
   it("giữ mặc định hiện tại khi khóa chưa có", () => {
     for (const id of ids) expect(moduleOn({}, id), id).toBe(DEFAULTS.modules[id]);
     expect(moduleOn({ controls: true }, "controls")).toBe(true);
