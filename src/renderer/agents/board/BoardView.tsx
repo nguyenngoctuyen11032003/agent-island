@@ -56,6 +56,10 @@ export interface BoardViewProps {
   meta?: MetaOf;
   /** Truy vấn khởi tạo (test). */
   initialQuery?: string;
+  /** Vừa đưa cửa sổ lên nhưng không chắc tab: nói rõ giới hạn + nút sao chép tên phiên để tự chọn tab. */
+  focusNote?: { name: string } | null;
+  onDismissFocusNote?(): void;
+  onCopyName?(name: string): void;
 }
 
 function lineIcon(it: BoardItem): RosterIconName | null {
@@ -305,6 +309,13 @@ export function BoardView(p: BoardViewProps) {
               <button type="button" className="ab-chipbtn" onClick={() => setConfirmHide(false)}>{bt("hideOldNo")}</button>
             </span>
           )}
+        </div>
+      )}
+      {p.focusNote && (
+        <div className="ab-focusnote" role="status" onClick={(e) => e.stopPropagation()}>
+          <span>{bt("tabUnknown", { name: p.focusNote.name })}</span>
+          {p.onCopyName && <button type="button" className="ab-chipbtn" onClick={() => p.onCopyName!(p.focusNote!.name)}>{bt("copyName")}</button>}
+          {p.onDismissFocusNote && <button type="button" className="ab-search-x" aria-label={bt("dismiss")} title={bt("dismiss")} onClick={p.onDismissFocusNote}><Icon name="x" size={12} /></button>}
         </div>
       )}
       <span id={hintId} className="ax-sr">{bt("kbdHint")}</span>

@@ -86,6 +86,7 @@ export function AgentsTabView({ snap, now, setToast, detailId, setDetailId, agen
   const [showEnded, setShowEnded] = useState(false);
   const [endedPages, setEndedPages] = useState(1);
   const [showBackground, setShowBackground] = useState(false);
+  const [focusNote, setFocusNote] = useState<{ name: string } | null>(null);
   const prefs = useMemo(() => readPrefs(snap.settings.features), [snap.settings.features]);
   // Bộ lọc đổi ngay (lạc quan) rồi mới lưu "chỉ hiện cần tôi"; cài đặt thật đổi (từ Cài đặt/phiên khác) thì bỏ lựa chọn cục bộ.
   const [filterLocal, setFilterLocal] = useState<BoardFilter | null>(null);
@@ -114,6 +115,8 @@ export function AgentsTabView({ snap, now, setToast, detailId, setDetailId, agen
     const r = await window.island.invoke<{ ok: boolean; message: string; reason?: string }>("session:focus", id);
     const m = focusMessage(r, lang);
     if (m) setToast(m);
+    // Đúng cửa sổ nhưng không chắc tab (Windows Terminal nhiều tab): nói rõ giới hạn và cho sao chép tên phiên để tự chọn tab. Không coi là đã xem (phía main).
+    setFocusNote(r?.reason === "tab-unknown" ? { name: nameOf(id) } : null);
   };
   const boardActions: BoardActions = {
     open: (id) => openDetail(id),
@@ -153,7 +156,8 @@ export function AgentsTabView({ snap, now, setToast, detailId, setDetailId, agen
       )}
       {banner(insights)}
       <BoardView board={board} now={now} bt={bt} te={te} lang={lang} filter={filter} onFilter={setFilter} pinned={pinned} renamed={renamed}
-        showBackground={showBackground} onToggleBackground={() => setShowBackground((v) => !v)} actions={boardActions} summaries={summaries} sort={sort} onSort={setSort} meta={metaOf} />
+        showBackground={showBackground} onToggleBackground={() => setShowBackground((v) => !v)} actions={boardActions} summaries={summaries} sort={sort} onSort={setSort} meta={metaOf}
+        focusNote={focusNote} onDismissFocusNote={() => setFocusNote(null)} onCopyName={(name) => { void navigator.clipboard?.writeText(name).then(() => setToast(bt("copied")), () => setToast(te("saveFail"))); }} />
       {board.items.length === 0 && snap.permissions.length === 0 && <div className="ax-state"><EmptyState icon="agent" title={t("noAgents")} hint={t("noAgentsHint")} /></div>}
       <LaunchBar setToast={setToast} />
       <QuotaPanel usage={snap.usage} now={now} />

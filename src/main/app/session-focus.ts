@@ -9,7 +9,7 @@ import { agentBoard, pushState, views } from "./snapshot";
 
 /**
  * Đưa cửa sổ của một phiên lên trước (nút "Mở cửa sổ" và phím tắt toàn cục "phiên cần tôi kế tiếp").
- * "Đã xem" chỉ được đánh dấu khi CHẮC chắn đã tới đúng nơi (audit A13): chọn đại một cửa sổ trong nhiều cửa sổ giống nhau (`ambiguous`)
+ * "Đã xem" chỉ được đánh dấu khi CHẮC chắn đã tới đúng nơi (audit A13): chọn đại một cửa sổ trong nhiều cửa sổ giống nhau (`ambiguous`), hoặc tới đúng cửa sổ Windows Terminal nhưng không chắc tab (`tab-unknown`)
  * thì không đánh dấu, để câu hỏi/kết quả chưa thấy không bị giấu đi.
  */
 export async function focusSession(id: string): Promise<FocusResult> {
@@ -17,7 +17,7 @@ export async function focusSession(id: string): Promise<FocusResult> {
   if (!s) return { ok: false, message: "Phiên không còn tồn tại" };
   const place = placeOf(s);
   const r = await focusWindow({ pid: s.pid, cwd: s.cwd, projectName: s.projectName, vscode: s.source === "vscode" || place === "vscode" || place === "vscodeTerminal", title: s.title, envLabel: s.envLabel });
-  if (r?.ok && r.reason !== "ambiguous") { markSessionSeen(id); pushState(); }
+  if (r?.ok && r.reason !== "ambiguous" && r.reason !== "tab-unknown") { markSessionSeen(id); pushState(); }
   return r;
 }
 

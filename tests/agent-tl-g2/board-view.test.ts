@@ -131,3 +131,18 @@ describe("tiếng Anh", () => {
     expect(out).toContain("Up and down arrows select a session");
   });
 });
+
+describe("G2-7 giới hạn Mở cửa sổ: không chắc tab", () => {
+  it("có ghi chú role=status + nút sao chép tên phiên + nút đóng (vi/en)", () => {
+    const vi = html(props(twenty.slice(0, 2), { focusNote: { name: "Phiên 1" }, onCopyName() {}, onDismissFocusNote() {} }));
+    expect(vi).toMatch(/class="ab-focusnote" role="status"/);
+    expect(vi).toContain("không chắc tab nào là của");
+    expect(vi).toContain("Sao chép tên phiên");
+    const en = html(props(twenty.slice(0, 2), { focusNote: { name: "S1" }, onCopyName() {}, onDismissFocusNote() {} }, "en"));
+    expect(en).toContain("Pick the tab manually");
+    expect(en).toContain("Copy session name");
+  });
+  it("không có ghi chú khi focusNote rỗng", () => {
+    expect(html(props(twenty.slice(0, 2)))).not.toContain("ab-focusnote");
+  });
+});

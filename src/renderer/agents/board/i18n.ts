@@ -24,7 +24,8 @@ export const BOARD_DICT = {
     snooze: "Nhắc lại sau…", snoozeAria: "Nhắc lại {name} sau…", snoozeMenuAria: "Nhắc lại {name} sau bao lâu", snoozeMin: "{n} phút", snoozeHour: "1 giờ", snoozeCancel: "Bỏ nhắc lại",
     snoozedUntil: "Nhắc lại lúc {t}", snoozedAria: "đã hẹn nhắc lại lúc {t}", snoozedNote: "Phiên vẫn cần bạn: thông báo sẽ hiện lại và kêu chuông đúng hạn.", snoozeSet: "Sẽ nhắc lại sau {n} phút.", snoozeCleared: "Đã bỏ hẹn nhắc lại.", snoozeFail: "Không hẹn được lúc này.",
     up: "mở {t}", upTitle: "Phiên đã mở {t}", branchTitle: "Nhánh git: {b}", ctxTitle: "Context đã dùng {n}%",
-    copyName: "Sao chép tên phiên", copied: "Đã sao chép tên phiên.",
+    copyName: "Sao chép tên phiên", copied: "Đã sao chép tên phiên.", dismiss: "Đóng",
+    tabUnknown: "Đã đưa cửa sổ lên nhưng không chắc tab nào là của “{name}”. Hãy chọn tab thủ công.",
   },
   en: {
     all: "All", needs: "Needs you", running: "Running", done: "Done", idle: "Idle",
@@ -47,7 +48,8 @@ export const BOARD_DICT = {
     snooze: "Remind me in…", snoozeAria: "Remind me about {name} in…", snoozeMenuAria: "Remind me about {name} in how long", snoozeMin: "{n} minutes", snoozeHour: "1 hour", snoozeCancel: "Cancel reminder",
     snoozedUntil: "Reminds at {t}", snoozedAria: "reminder set for {t}", snoozedNote: "The session still needs you: the notice comes back with a chime on time.", snoozeSet: "Will remind you in {n} minutes.", snoozeCleared: "Reminder cancelled.", snoozeFail: "Could not set the reminder now.",
     up: "open {t}", upTitle: "Session open for {t}", branchTitle: "Git branch: {b}", ctxTitle: "Context used {n}%",
-    copyName: "Copy session name", copied: "Session name copied.",
+    copyName: "Copy session name", copied: "Session name copied.", dismiss: "Dismiss",
+    tabUnknown: "The window is up, but it is not certain which tab is “{name}”. Pick the tab manually.",
   },
 } as const;
 

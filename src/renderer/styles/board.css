@@ -45,6 +45,8 @@
 .ab-chipbtn svg { flex: none; }
 .ab-chipbtn-warn { background: var(--ai-warning); color: var(--ai-fg-on-accent); }
 .ab-chipbtn-warn:hover { background: color-mix(in srgb, var(--ai-warning) 85%, var(--ai-fg)); color: var(--ai-fg-on-accent); }
+.ab-focusnote { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ai-sp-2); padding: var(--ai-sp-2) var(--ai-sp-3); border-radius: var(--ai-r-md); background: var(--ai-surface-2); font-size: var(--ab-fs-s); color: var(--ai-fg-soft); }
+.ab-focusnote > span { flex: 1 1 160px; min-width: 0; }
 .ab-confirm { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--ai-sp-2); font-size: var(--ab-fs-s); color: var(--ai-fg-muted); }
 
 /* ---- mục ---- */
