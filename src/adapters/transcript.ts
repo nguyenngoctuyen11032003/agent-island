@@ -16,18 +16,23 @@ interface Cursor {
   customTitle?: string;
 }
 
+/** Mỗi lần `read` chỉ xử lý tối đa chừng này byte mới (transcript hàng trăm MB không được chặn luồng chính); lần quét sau đọc tiếp. */
+export const READ_BUDGET_BYTES = 8 << 20;
+
 export class TranscriptReader {
   private cursors = new Map<string, Cursor>();
 
-  read(path: string): TranscriptStats | null {
+  read(path: string, opts: { maxBytes?: number } = {}): TranscriptStats | null {
     let fd: number;
     try { fd = openSync(path, "r"); } catch { return null; }
     try {
       const size = fstatSync(fd).size;
       const c = this.cursors.get(path) ?? { offset: 0, carry: "", tokens: 0, seenMsg: new Set<string>() };
       if (size < c.offset) { c.offset = 0; c.carry = ""; c.tokens = 0; c.seenMsg.clear(); }
-      while (c.offset < size) {
-        const len = Math.min(1 << 20, size - c.offset);
+      let budget = opts.maxBytes ?? READ_BUDGET_BYTES;
+      while (c.offset < size && budget > 0) {
+        const len = Math.min(1 << 20, size - c.offset, budget);
+        budget -= len;
         const buf = Buffer.alloc(len);
         readSync(fd, buf, 0, len, c.offset);
         c.offset += len;
@@ -47,6 +52,9 @@ export class TranscriptReader {
   }
 
   forget(path: string) { this.cursors.delete(path); }
+  /** Giữ con trỏ của đúng các transcript còn dùng; bỏ phần còn lại (phiên đã kết thúc/bị xóa). */
+  retain(paths: ReadonlySet<string>) { for (const p of [...this.cursors.keys()]) if (!paths.has(p)) this.cursors.delete(p); }
+  size(): number { return this.cursors.size; }
 }
 
 function parseLine(line: string, c: Cursor) {

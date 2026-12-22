@@ -9,7 +9,9 @@ import { ctx, log, modOn, store, transcripts } from "./context";
 
 /** Đọc transcript để lấy token/tiêu đề cho các phiên; và nhãn desktop. */
 export function enrich() {
+  const live = new Set<string>();
   for (const s of store.all()) {
+    if (s.transcriptPath && s.state !== "ended") live.add(s.transcriptPath);
     if (!s.transcriptPath || (s.state === "ended" && s.stats.tokens !== undefined)) continue;
     const t = transcripts.read(s.transcriptPath);
     if (t) {
@@ -18,6 +20,7 @@ export function enrich() {
       if (t.title && t.title !== s.title) store.patch(s.id, { title: t.title });
     }
   }
+  transcripts.retain(live); // phiên đã kết thúc/bị dọn: giải phóng con trỏ + tập message id của transcript
   // Codex: tên luồng (thread_name) trong $CODEX_HOME/session_index.jsonl, khóa theo id phiên.
   const codex = store.all().filter((s) => (s.agent === "codex" || s.source === "codex") && s.state !== "ended");
   if (codex.length) {
