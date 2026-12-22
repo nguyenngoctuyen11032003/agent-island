@@ -7,7 +7,7 @@
  */
 import { BrowserWindow, screen } from "electron";
 import { join } from "node:path";
-import { placeOverlay, scaledSize, type Corner, type CuStatusView } from "../../core/cu";
+import { physicalToDip, placeOverlay, scaledSize, type Corner, type CuStatusView, type DisplayMap } from "../../core/cu";
 import { secureWebPreferences } from "../security/web-prefs";
 import type { OverlayPort } from "./service";
 
@@ -78,7 +78,13 @@ export function createOverlayPort(o: { url: string; preload?: string; textScale?
     avoid(x, y) {
       if (!alive(win) || !win.isVisible()) return;
       const before = corner;
-      position(win, baseH, { x, y });
+      // x,y là pixel VẬT LÝ (từ executor); cửa sổ overlay và workArea tính bằng DIP → quy đổi (D-F4), nếu không ở DPI ≠ 100% nhấp rơi vào overlay.
+      let dip = { x, y };
+      try {
+        const maps: DisplayMap[] = screen.getAllDisplays().map((d) => { const r = screen.dipToScreenRect(null, d.bounds); return { phys: { x: r.x, y: r.y, width: r.width, height: r.height }, dip: { x: d.bounds.x, y: d.bounds.y, width: d.bounds.width, height: d.bounds.height } }; });
+        dip = physicalToDip({ x, y }, maps);
+      } catch { /* không đọc được màn hình: giữ nguyên */ }
+      position(win, baseH, dip);
       if (before !== corner) win.setAlwaysOnTop(true, "screen-saver");
     },
     dispose() { if (alive(win)) win.destroy(); win = null; },
