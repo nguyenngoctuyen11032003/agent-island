@@ -233,3 +233,29 @@ describe("guard (gói I): ui_elements và batch", () => {
     expect(res).toMatchObject({ ok: false, code: "rate-limited" }); expect(r.executed).toEqual(["click", "click"]);
   });
 });
+
+describe("guard: D-F5 ô focus không xác định", () => {
+  it("không đọc được ô focus (unknown) → thử lại 1 lần; vẫn unknown → CAO, luôn hỏi kể cả ask-high, thẻ không hiện chữ", async () => {
+    const r = rig("ask-high"); r.set.focus = { unknown: true };
+    await call(r, "type_text", { text: "xin chào" });
+    expect(r.ex.focusInfo).toHaveBeenCalledTimes(2); // 1 lần + thử lại 1 lần
+    expect(r.approvals).toHaveLength(1); expect(r.approvals[0]).toMatchObject({ risk: "high", preview: null }); expect(r.approvals[0]!.reasons).toContain("high:focus-unknown");
+    expect(JSON.stringify(r.audit)).not.toMatch(/xin chào/);
+  });
+  it("lần thử lại đọc được → rủi ro bình thường (medium ở ask-high chạy thẳng)", async () => {
+    const r = rig("ask-high"); let n = 0; (r.ex.focusInfo as ReturnType<typeof vi.fn>).mockImplementation(async () => (++n === 1 ? { unknown: true } : null));
+    expect(await call(r, "type_text", { text: "hello" })).toMatchObject({ ok: true }); expect(r.approvals).toHaveLength(0); expect(n).toBe(2);
+  });
+  it("executor ném lỗi khi đọc focus → coi là unknown (không phải 'an toàn')", async () => {
+    const r = rig("ask-high"); (r.ex.focusInfo as ReturnType<typeof vi.fn>).mockImplementation(async () => { throw new Error("helper"); });
+    await call(r, "key", { keys: "Return" }); expect(r.approvals).toHaveLength(1); expect(r.approvals[0]).toMatchObject({ risk: "high" });
+  });
+  it("lô: bước gõ/nhấn khi focus unknown thành CAO → không duyệt gộp, hỏi riêng từng bước cao", async () => {
+    const r = rig("ask-medium"); r.set.focus = { unknown: true };
+    const res = await createGuard(r.deps).handle("batch", { actions: [{ action: "left_click", coordinate: [1, 1] }, { action: "type", text: "hi" }] });
+    expect(res).toMatchObject({ ok: true }); expect(r.approvals.length).toBeGreaterThanOrEqual(2); expect(r.approvals.every((p) => p.risk === "high")).toBe(true);
+  });
+  it("hành động chỉ đọc không cần đọc focus nên không bị ảnh hưởng", async () => {
+    const r = rig("ask-medium"); r.set.focus = { unknown: true }; await call(r, "screenshot"); await call(r, "move", { x: 1, y: 1 }); expect(r.approvals).toHaveLength(0);
+  });
+});

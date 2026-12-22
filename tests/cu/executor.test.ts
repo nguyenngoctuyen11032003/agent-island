@@ -222,7 +222,15 @@ describe("executor: ứng dụng và cửa sổ", () => {
   it("focusInfo/userState phiên dịch trả lời của helper; lỗi → null", async () => {
     const m = mk(); m.setReply((c) => (c === "focus" ? { ok: true, pw: true, name: "Password", aid: "pw", ctl: "Edit", title: "Sign in", exe: "chrome.exe", secure: false } : { ok: true, user: true, secure: false }));
     expect(await m.ex.focusInfo()).toMatchObject({ isPassword: true, windowTitle: "Sign in", processName: "chrome.exe" }); expect(await m.ex.userState()).toEqual({ user: true, secure: false });
-    m.helper.call = vi.fn(async () => { throw new Error("x"); }); expect(await m.ex.focusInfo()).toBeNull();
+    m.helper.call = vi.fn(async () => { throw new Error("x"); }); expect(await m.ex.focusInfo()).toMatchObject({ unknown: true }); // D-F5: lỗi = KHÔNG BIẾT, không phải "an toàn"
+  });
+  it("focusInfo (D-F5): Probe quá hạn / không có phần tử focus / helper báo lỗi → unknown; đọc được → unknown=false", async () => {
+    const m = mk();
+    const reply = (extra: Record<string, unknown>) => (c: string): HelperReply => (c === "focus" ? ({ ok: true, pw: false, name: "", aid: "", ctl: "", title: "Notepad", exe: "notepad.exe", secure: false, ...extra } as unknown as HelperReply) : { ok: true });
+    m.setReply(reply({ timeout: true })); expect(await m.ex.focusInfo()).toMatchObject({ unknown: true, windowTitle: "Notepad" });
+    m.setReply(reply({ unk: true })); expect(await m.ex.focusInfo()).toMatchObject({ unknown: true });
+    m.setReply((c) => (c === "focus" ? { ok: false, why: "x" } : { ok: true })); expect(await m.ex.focusInfo()).toMatchObject({ unknown: true });
+    m.setReply(reply({ name: "Text editor", ctl: "ControlType.Document" })); expect(await m.ex.focusInfo()).toMatchObject({ unknown: false, name: "Text editor" });
   });
 });
 

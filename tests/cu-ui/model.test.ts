@@ -48,7 +48,7 @@ describe("ánh xạ mã → khóa i18n: mọi khóa đều tồn tại ở cả 
     expect(reasonKey("high:điều-gì-đó")).toBe("cu.reason_high");
     expect(reasonKey("zzz")).toBe("cu.reason_unknown");
     expect(reasonKey("")).toBe("cu.reason_unknown");
-    for (const c of ["medium", "high", "high:hotkey", "high:shell", "high:password", "high:uac", "high:exec", "high:data-loss", "x"]) expect(has(reasonKey(c)), c).toBe(true);
+    for (const c of ["medium", "high", "high:hotkey", "high:shell", "high:password", "high:focus-unknown", "high:uac", "high:exec", "high:data-loss", "x"]) expect(has(reasonKey(c)), c).toBe(true);
     expect(reasonKeys(["high", "high:hotkey", "high:hotkey", "medium"])).toEqual(["cu.reason_hotkey", "cu.reason_medium"]);
     expect(reasonKeys(["high"])).toEqual(["cu.reason_high"]);
   });

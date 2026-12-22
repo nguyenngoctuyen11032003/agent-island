@@ -23,6 +23,11 @@ export interface FocusInfo {
   processName?: string;
   /** Desktop nhận đầu vào không phải desktop thường (UAC/Winlogon). */
   secureDesktop?: boolean;
+  /**
+   * KHÔNG BIẾT ô nào đang nhận phím (UIA lỗi/quá hạn, không có phần tử focus, helper không trả lời) — khác với "biết và bình thường".
+   * Có thể là ô mật khẩu mà ta không thấy ⇒ gõ/phím/nhấp coi là rủi ro CAO (D-F5). Null/undefined = không có thông tin đặc biệt (kiểm thử/giả lập).
+   */
+  unknown?: boolean;
 }
 
 export interface RiskAssessment {
@@ -54,6 +59,7 @@ export function isShellContext(f: FocusInfo | null | undefined): boolean {
   return SHELL_EXES.has(exe) || SHELL_TITLES.test(f.windowTitle ?? "") || RUN_TITLE.test((f.windowTitle ?? "").trim());
 }
 export const isPasswordField = (f: FocusInfo | null | undefined): boolean => !!f && (f.isPassword === true || PASSWORD_NAME.test(`${f.name ?? ""} ${f.automationId ?? ""}`));
+export const isFocusUnknown = (f: FocusInfo | null | undefined): boolean => !!f && f.unknown === true;
 export const isUacWindow = (f: FocusInfo | null | undefined): boolean => !!f && (f.secureDesktop === true || UAC_TITLE.test(f.windowTitle ?? "") || (f.processName ?? "").toLowerCase() === "consent.exe");
 export const isSecurityWindow = (f: FocusInfo | null | undefined): boolean => !!f && SECURITY_TITLE.test(f.windowTitle ?? "");
 
@@ -104,6 +110,7 @@ export function classifyAction(a: CuAction, focus?: FocusInfo | null): RiskAsses
     case "click": case "drag": case "mouse_button": {
       if (isUacWindow(f)) return done("high", ["high:uac"]);
       if (isSecurityWindow(f)) return done("high", ["high:security"]);
+      if (isFocusUnknown(f)) return done("high", ["high:focus-unknown"]);
       return done("medium", ["medium"]);
     }
     case "type_text": {
@@ -113,6 +120,7 @@ export function classifyAction(a: CuAction, focus?: FocusInfo | null): RiskAsses
       if (isUacWindow(f)) { reasons.push("high:uac"); sensitive = true; }
       if (isSecurityWindow(f)) { reasons.push("high:security"); sensitive = true; }
       if (isShellContext(f)) reasons.push("high:shell");
+      if (isFocusUnknown(f)) { reasons.push("high:focus-unknown"); sensitive = true; } // có thể là ô mật khẩu: không ghi/hiện chữ
       if (classifyDanger(a.text).dangerous) reasons.push("high:danger-text");
       return reasons.length ? done("high", reasons, sensitive) : done("medium", ["medium"]);
     }
@@ -129,6 +137,7 @@ export function classifyAction(a: CuAction, focus?: FocusInfo | null): RiskAsses
       if (isUacWindow(f)) reasons.push("high:uac");
       else if (isSecurityWindow(f)) reasons.push("high:security");
       if (isPasswordField(f)) reasons.push("high:password");
+      if (isFocusUnknown(f)) reasons.push("high:focus-unknown");
       return reasons.length ? done("high", [...new Set(reasons)], isPasswordField(f) || isUacWindow(f)) : done("medium", ["medium"]);
     }
   }

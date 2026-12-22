@@ -21,7 +21,10 @@ export interface ExecOpts { image?: boolean }
 export interface CuExecutor {
   /** Chạy một hành động ĐÃ được duyệt. Ném ExecError cho lỗi đã biết. */
   execute(a: CuAction, o?: ExecOpts): Promise<ExecOutcome>;
-  /** Ô đang focus + cửa sổ trước nhất (để phân loại rủi ro); null nếu không đọc được. Phải có hạn chót ngắn. */
+  /**
+   * Ô đang focus + cửa sổ trước nhất (để phân loại rủi ro). Không đọc được/quá hạn → `{ unknown: true, … }` (KHÔNG phải "an toàn": người gác coi gõ/phím/nhấp là rủi ro cao).
+   * null = không có thông tin đặc biệt (chỉ giả lập). Phải có hạn chót ngắn.
+   */
   focusInfo(): Promise<FocusInfo | null>;
   /** Người dùng có vừa chạm chuột/bàn phím không (so với lần giả lập cuối) + desktop bảo mật. */
   userState(): Promise<UserState>;
@@ -65,6 +68,16 @@ export interface Guard {
 
 const fail = (code: CuErrorCode, message: string, extra: { retryAfterMs?: number } = {}): CuResult => ({ ok: false, code, message, ...extra });
 
+/** Đọc ô đang focus; lỗi = KHÔNG BIẾT (D-F5). Nếu không biết thì chờ ngắn và thử lại ĐÚNG MỘT lần (UIA của Chromium hay chậm lần đầu), vẫn không biết thì báo unknown. */
+async function readFocus(ex: CuExecutor, sleep: (ms: number) => Promise<void>): Promise<FocusInfo | null> {
+  const once = async (): Promise<FocusInfo | null> => { try { return await ex.focusInfo(); } catch { return { unknown: true }; } };
+  const f = await once();
+  if (!f?.unknown) return f;
+  await sleep(150);
+  const g = await once();
+  return g?.unknown ? { ...f, ...g, unknown: true } : g;
+}
+
 const MUTATING = new Set(["move", "click", "mouse_button", "drag", "scroll", "type_text", "key", "hold_key", "open_app", "focus_window"]);
 const PAUSE_MSG = "The user touched the mouse or keyboard, so the session is paused until they choose Continue or Stop. Do not retry; tell the user you are waiting for them.";
 const GONE_MSG: Record<string, string> = {
@@ -102,7 +115,7 @@ export function createGuard(d: GuardDeps): Guard {
     // 3. Rủi ro (cần biết ô đang focus khi gõ/nhấn phím/nhấp)
     const needsFocus = action.type === "type_text" || action.type === "key" || action.type === "hold_key" || action.type === "click" || action.type === "mouse_button" || action.type === "drag";
     let focus: FocusInfo | null = null;
-    if (needsFocus) { try { focus = await d.executor.focusInfo(); } catch { focus = null; } }
+    if (needsFocus) focus = await readFocus(d.executor, d.sleep);
     if (focus?.secureDesktop) { d.stop("secure-desktop"); return fail("secure-desktop", "A secure desktop (UAC / lock screen) is showing. Computer control cannot and must not operate it; the session was stopped. Tell the user."); }
     const risk = classifyAction(action, focus);
     const hide = risk.sensitive;
@@ -172,8 +185,7 @@ export function createGuard(d: GuardDeps): Guard {
     const lang = d.lang();
     let blanket = false;
     if (steps.some((st) => st.type === "type_text" || st.type === "key" || st.type === "click" || st.type === "drag")) {
-      let focus: FocusInfo | null = null;
-      try { focus = await d.executor.focusInfo(); } catch { focus = null; }
+      const focus = await readFocus(d.executor, d.sleep);
       if (focus?.secureDesktop) { d.stop("secure-desktop"); return fail("secure-desktop", "A secure desktop (UAC / lock screen) is showing. Computer control cannot and must not operate it; the session was stopped. Tell the user."); }
       const risks = steps.map((st) => classifyAction(st, focus));
       const blocked = risks.findIndex((r) => r.risk === "blocked");

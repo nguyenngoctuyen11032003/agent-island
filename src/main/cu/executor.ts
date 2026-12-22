@@ -185,9 +185,10 @@ export function createExecutor(d: ExecutorDeps): CuExecutor & { frame(): Frame |
     async focusInfo(): Promise<FocusInfo | null> {
       try {
         const r = await d.helper.call("focus", [], 3000);
-        if (!r.ok) return null;
-        return { isPassword: r.pw === true, name: str(r.name), automationId: str(r.aid), controlType: str(r.ctl), windowTitle: str(r.title), processName: str(r.exe), secureDesktop: r.secure === true };
-      } catch { return null; }
+        if (!r.ok) return { unknown: true };
+        // Probe quá hạn (`timeout`) hoặc không có phần tử focus (`unk`) = KHÔNG BIẾT ô nào nhận phím (D-F5).
+        return { isPassword: r.pw === true, name: str(r.name), automationId: str(r.aid), controlType: str(r.ctl), windowTitle: str(r.title), processName: str(r.exe), secureDesktop: r.secure === true, unknown: r.timeout === true || r.unk === true };
+      } catch { return { unknown: true }; }
     },
 
     async userState(): Promise<UserState> {

@@ -310,15 +310,17 @@ function Initialize-Uia {
 using System; using System.Text; using System.Collections.Generic; using System.Threading.Tasks; using System.Windows.Automation;
 public static class CUF {
   static string J(string s) { var sb = new StringBuilder("\""); foreach (char c in (s ?? "")) { if (c == '"' || c == '\\') sb.Append('\\').Append(c); else if (c < 32 || c > 126) sb.Append("\\u").Append(((int)c).ToString("x4")); else sb.Append(c); } return sb.Append('"').ToString(); }
+  // unk/timeout: KHÔNG BIẾT ô nào đang nhận phím (UIA lỗi, quá hạn, không có phần tử focus) — người gác coi là rủi ro cao (D-F5), không phải "an toàn".
+  const string UNK = "\"pw\":false,\"name\":\"\",\"aid\":\"\",\"ctl\":\"\",\"unk\":true";
   public static string Probe() {
-    string r = "\"pw\":false,\"name\":\"\",\"aid\":\"\",\"ctl\":\"\"";
+    string r = UNK;
     try {
       var t = Task.Run(() => {
-        var e = AutomationElement.FocusedElement; if (e == null) return r;
+        var e = AutomationElement.FocusedElement; if (e == null) return UNK;
         bool pw = (bool)e.GetCurrentPropertyValue(AutomationElement.IsPasswordProperty);
         return "\"pw\":" + (pw ? "true" : "false") + ",\"name\":" + J(e.Current.Name) + ",\"aid\":" + J(e.Current.AutomationId) + ",\"ctl\":" + J(e.Current.ControlType.ProgrammaticName);
       });
-      if (t.Wait(1200)) r = t.Result; else r = r + ",\"timeout\":true";
+      if (t.Wait(1200)) r = t.Result; else r = UNK + ",\"timeout\":true";
     } catch (Exception) { }
     return r;
   }

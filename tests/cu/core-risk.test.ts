@@ -113,3 +113,24 @@ describe("classifyAction (gói I): ui_elements, batch", () => {
     const pw = classifyAction({ type: "batch", steps: [c("click"), { type: "type_text", text: "x" }] }, { isPassword: true }); expect(pw.risk).toBe("high"); expect(pw.sensitive).toBe(true);
   });
 });
+
+describe("D-F5: ô đang focus KHÔNG xác định (UIA lỗi/quá hạn) ⇒ gõ/phím/nhấp là rủi ro CAO, chữ gõ coi là nhạy cảm", () => {
+  const unk = { unknown: true } as const;
+  it("gõ chữ → cao + nhạy cảm (không ghi/hiện chữ), có lý do riêng", () => {
+    expect(classifyAction(act("computer", { action: "type", text: "hello" }), unk)).toMatchObject({ risk: "high", sensitive: true, reasons: ["high:focus-unknown"] });
+  });
+  it("nhấp / kéo / nhấn chuột / phím thường / hold_key → cao", () => {
+    for (const a of [C("left_click", { coordinate: [1, 1] }), C("left_mouse_down"), C("left_click_drag", { coordinate: [2, 2] }), { action: "key", text: "Return" }, { action: "key", text: "a" }, { action: "hold_key", text: "shift", duration: 1 }]) {
+      expect(classifyAction(act("computer", a as Record<string, unknown>), unk), JSON.stringify(a)).toMatchObject({ risk: "high" });
+      expect(classifyAction(act("computer", a as Record<string, unknown>), unk).reasons).toContain("high:focus-unknown");
+    }
+  });
+  it("hành động chỉ đọc/di chuột/cuộn vẫn thấp (không cần biết ô focus); phím bị chặn vẫn chặn", () => {
+    for (const a of [{ action: "screenshot" }, { action: "mouse_move", coordinate: [1, 1] }, { action: "scroll", scroll_direction: "down" }, { action: "wait", duration: 1 }]) expect(classifyAction(act("computer", a), unk).risk).toBe("low");
+    expect(classifyAction(act("computer", { action: "key", text: "ctrl+alt+delete" }), unk).risk).toBe("blocked");
+  });
+  it("khi ô focus ĐÃ biết (unknown=false/không có) thì giữ nguyên như cũ", () => {
+    expect(classifyAction(act("computer", { action: "type", text: "hello" }), { unknown: false }).risk).toBe("medium");
+    expect(classifyAction(act("computer", { action: "type", text: "hello" }), null).risk).toBe("medium");
+  });
+});
