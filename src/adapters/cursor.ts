@@ -79,7 +79,8 @@ export function normalizeCursor(env: HookEnvelope, opts: AdapterNormalizeOptions
       break;
     }
     case "stop":
-      if (str(p.status) === "error") ev.message = "Lỗi: agent dừng vì lỗi";
+      // ok=false: reducer mới gắn `failure` (island báo "lỗi"); chỉ có chữ "Lỗi" trong message thì lượt lỗi vẫn hiện như "xong".
+      if (str(p.status) === "error") { ev.message = "Lỗi: agent dừng vì lỗi"; ev.ok = false; }
       break;
     case "subagentStart":
     case "subagentStop":

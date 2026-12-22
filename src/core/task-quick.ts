@@ -118,7 +118,7 @@ function findDate(f: string, now: number): DateHit | null {
   if (m) { const mo = MONTHS[m[2]!.slice(0, m[2]!.startsWith("sept") ? 4 : 3)]!, d = +m[1]!; let day = dayOf(Y, mo, d); if (day !== null && day < today) day = dayOf(Y + 1, mo, d); const r = hit(m, day); if (r) return r; }
   // 15 thang 12 / ngay 15 thang 12
   m = new RegExp(`${B}(?:ngay\\s+)?(\\d{1,2})\\s*thang\\s*(\\d{1,2})${E}`).exec(f);
-  if (m) { const mo = +m[2]!, d = +m[1]!; let day = dayOf(Y, mo, d); if (day !== null && day < today) day = dayOf(Y + 1, mo, d); const r = hit(m, day); if (r) return r; }
+  if (m) { const mo = +m[2]!, d = +m[1]!; let day = dayOf(Y, mo, d); if (day !== null && day < today) day = dayOf(Y + 1, mo, d); return hit(m, day); } // ngày/tháng đã gõ mà không tồn tại (29 tháng 2…): không hạ xuống "ngày 29" làm sót "tháng 2" trong tiêu đề
   // ngay 15
   m = new RegExp(`${B}ngay\\s+(\\d{1,2})(?![a-z0-9/])`).exec(f);
   if (m) {
@@ -141,10 +141,11 @@ function findDate(f: string, now: number): DateHit | null {
   m = new RegExp(`${B}hom\\s+nay${E}`).exec(f);
   if (m) return hit(m, today)!;
   // thứ N (tuần sau), chủ nhật; weekday en
-  m = new RegExp(`${B}(?:thu\\s+(hai|ba|tu|nam|sau|bay|[2-7])|(chu\\s+nhat)|(${WD_EN_RE}))(?:\\s+(tuan\\s+(?:sau|toi|nay)|next\\s+week|this\\s+week))?${E}`).exec(f);
+  m = new RegExp(`${B}(?:(tuan\\s+(?:sau|toi|nay)|next\\s+week|this\\s+week)\\s+)?(?:thu\\s+(hai|ba|tu|nam|sau|bay|[2-7])|(chu\\s+nhat)|(${WD_EN_RE}))(?:\\s+(tuan\\s+(?:sau|toi|nay)|next\\s+week|this\\s+week))?${E}`).exec(f);
   if (m) {
-    const wd = m[2] ? 0 : m[1] ? WD_VI[m[1]]! : WD_EN[m[3]!.slice(0, 3)]!;
-    const mod = m[4] ? (/sau|toi|next/.test(m[4]) ? "next" : "this") : "";
+    const wd = m[3] ? 0 : m[2] ? WD_VI[m[2]]! : WD_EN[m[4]!.slice(0, 3)]!;
+    const wk = m[5] ?? m[1]; // "thứ sáu tuần sau" hoặc "tuần sau thứ sáu"
+    const mod = wk ? (/sau|toi|next/.test(wk) ? "next" : "this") : "";
     return hit(m, weekdayDate(today, wd, mod))!;
   }
   // tuần sau / next week → thứ hai tuần sau ; cuối tuần → thứ bảy

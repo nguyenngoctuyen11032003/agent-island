@@ -21,7 +21,12 @@ export const UNKNOWN_MODEL = "unknown";
 
 /** Nâng cấp nhẹ dữ liệu cũ khi nạp: chỉ THÊM trường, không xóa/đổi gì khác. */
 export function migrate(c: Conversation): Conversation {
-  for (const m of c.messages) if (m && m.role === "assistant" && typeof m.model !== "string") m.model = UNKNOWN_MODEL;
+  // Tệp hỏng/sửa tay: bỏ tin không phải đối tượng hợp lệ (null, thiếu nội dung, sai vai) để list()/toPast() không bao giờ ném lỗi; sửa tiêu đề/mốc giờ sai kiểu.
+  c.messages = c.messages.filter((m) => !!m && typeof m === "object" && (m.role === "user" || m.role === "assistant") && typeof m.content === "string");
+  if (typeof c.title !== "string" || !c.title.trim()) c.title = "Cuộc trò chuyện mới";
+  if (!Number.isFinite(c.createdAt)) c.createdAt = c.messages[0]?.ts ?? 0;
+  if (!Number.isFinite(c.updatedAt)) c.updatedAt = c.messages.at(-1)?.ts ?? c.createdAt;
+  for (const m of c.messages) if (m.role === "assistant" && typeof m.model !== "string") m.model = UNKNOWN_MODEL;
   return c;
 }
 

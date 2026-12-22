@@ -10,6 +10,7 @@
  * Gói có mục `redaction` đếm số chỗ đã che theo loại (không chứa giá trị) để người dùng thấy gói đã được lọc.
  */
 import { BUDGETS } from "./perf-summary";
+import { isRebuildable } from "./safe-json";
 import { redactWithReport } from "./redact";
 
 export const DIAG_MASK = "[đã che]";
@@ -155,7 +156,8 @@ export function evaluate(s: Pick<HealthSnapshot, "processes" | "totalWorkingSetM
     if (x.status === "failing") out.push({ id: "source-failing", level: "bad", subject: x.id });
     else if (x.status === "needs-auth") out.push({ id: "source-needs-auth", level: "warn", subject: x.id });
   }
-  for (const r of s.recoveries) out.push({ id: r.kind === "lost" ? "data-lost" : "data-recovered", level: r.kind === "lost" ? "bad" : "warn", subject: r.label });
+  // Mất dữ liệu tạm dựng lại được (phiên agent) vì khóa đổi: chỉ nhắc nhẹ, không "bad".
+  for (const r of s.recoveries) out.push({ id: r.kind === "lost" ? "data-lost" : "data-recovered", level: r.kind === "lost" && !(isRebuildable(r.label) && r.problem === "undecryptable") ? "bad" : "warn", subject: r.label });
   if (s.fps !== undefined && s.fps > 0 && s.fps < 30) out.push({ id: "fps-low", level: "warn", value: s.fps, limit: 30 });
   return out;
 }

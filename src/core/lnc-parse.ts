@@ -112,10 +112,16 @@ function findDate(s: string, now: Date): { date: string; span: [number, number] 
   if (m) {
     const dd = +m[1]!, mm = +m[2]!;
     if (dd >= 1 && dd <= 31 && mm >= 1 && mm <= 12) {
-      let y = m[3] ? +m[3] : now.getFullYear();
-      const cand = new Date(y, mm - 1, dd);
-      if (!m[3] && cand.getTime() < new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()) y += 1;
-      return { date: `${y}-${pad(mm)}-${pad(dd)}`, span: [m.index, m.index + m[0].length] };
+      const span: [number, number] = [m.index, m.index + m[0].length];
+      // Ngày phải CÓ THẬT trong lịch ("31/2", "31/4" không tràn sang tháng sau). Không nêu năm: lấy lần xuất hiện kế tiếp (29/2 → năm nhuận gần nhất).
+      const daysIn = (y: number) => new Date(y, mm, 0).getDate();
+      if (m[3]) { if (dd <= daysIn(+m[3])) return { date: `${m[3]}-${pad(mm)}-${pad(dd)}`, span }; }
+      else {
+        const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+        for (let y = now.getFullYear(); y <= now.getFullYear() + 8; y++) {
+          if (dd <= daysIn(y) && new Date(y, mm - 1, dd).getTime() >= today) return { date: `${y}-${pad(mm)}-${pad(dd)}`, span };
+        }
+      }
     }
   }
   for (const [re, wd] of WEEKDAYS) {

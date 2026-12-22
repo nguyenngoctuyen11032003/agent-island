@@ -25,6 +25,16 @@ export function reduce(prev: Session | undefined, e: AgentEvent): Session {
   s.seen.push(key);
   if (s.seen.length > MAX_SEEN) s.seen.splice(0, s.seen.length - MAX_SEEN);
 
+  // Phiên đã kết thúc mà tiến trình MỚI tiếp tục (claude --resume dùng lại session_id): sống lại và theo PID mới;
+  // giữ PID cũ (đã chết) thì `tick` kết thúc phiên ngay lần quét kế tiếp. Sự kiện cũ hơn lúc kết thúc không làm phiên sống lại.
+  const revive = prev?.state === "ended" && e.ts >= s.lastEventAt && (e.type === "session_start" || e.type === "prompt" || e.type === "tool_start");
+  if (revive) {
+    s.endedAt = undefined;
+    s.doneAt = undefined;
+    if (e.pid) s.pid = e.pid;
+    if (e.transcriptPath) s.transcriptPath = e.transcriptPath;
+  }
+
   // Bổ sung metadata nếu trước đó thiếu.
   if (e.cwd && (!s.cwd || s.cwd === "")) {
     s.cwd = e.cwd;
@@ -42,7 +52,7 @@ export function reduce(prev: Session | undefined, e: AgentEvent): Session {
 
   switch (e.type) {
     case "session_start":
-      if (!timelineOnly && !prev) s.state = "idle";
+      if (!timelineOnly && (!prev || revive)) s.state = "idle";
       break;
 
     case "prompt":

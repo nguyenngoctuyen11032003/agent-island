@@ -124,6 +124,8 @@ const NEXT_WEEK = new RegExp(`${B}(?:(?:next|following)\\s+week|tuan sau|tuan to
 
 const DW_FULL = new RegExp(`${B}(hom nay|ngay mai|ngay mot|ngay kia|day after tomorrow|tomorrow|tmrw|tmr|today|tonight|tonite)${E}`);
 const DW_COMP = new RegExp(`${B}(?:(sang|trua|chieu|toi|dem)\\s+(nay|mai|mot|kia)|(nay|mai)\\s+(?:vao\\s+)?(?:buoi\\s+)?(sang|trua|chieu|toi|dem))${E}`);
+/** "this morning/afternoon/evening": buổi của HÔM NAY (đứng một mình vẫn là điều kiện thời gian hợp lệ). */
+const DW_THIS = new RegExp(`${B}this\\s+(morning|afternoon|evening)${E}`);
 const DW_MAI = new RegExp(`${B}mai${E}`);
 const DAYPART_RE = new RegExp(`${B}(?:vao\\s+)?(?:buoi\\s+)?(?:(?:in the|at|this)\\s+)?(${DAYPART_WORDS})${E}`, "g");
 
@@ -207,7 +209,15 @@ function parseInner(input: unknown, opts: ParseOptions): ParseResult {
   const lang: "vi" | "en" = viMarks ? "vi" : "en";
 
   // 1) Lời dẫn "nhắc tôi", "remind me to"
-  take(LEAD_RE, false);
+  {
+    const lead = LEAD_RE.exec(W);
+    if (lead) {
+      // "tôi" (đại từ) và "tối" (buổi) cùng thành "toi" khi bỏ dấu: không để lời dẫn nuốt chữ "tối" đứng sau ("nhắc tôi tối mai 8h").
+      let end = lead.index + lead[0].length;
+      while (/\stoi$/.test(W.slice(0, end)) && origAt(end - 3, end) === "tối") end -= 3;
+      blank(lead.index, end, false);
+    }
+  }
 
   // 2) Điều kiện theo ứng dụng (động từ mở/chạy ở giữa nên không thể là vị trí)
   let appTrigger: { exe: string; guess: boolean } | undefined;
@@ -335,6 +345,11 @@ function parseInner(input: unknown, opts: ParseOptions): ParseResult {
 
   // Giờ trong ngày
   if (relMs === undefined) time = findTime();
+  else if (intervalMs === undefined && !dateSpec && relMs > 0 && relMs % 86_400_000 === 0) {
+    // "sau 3 ngày lúc 9h", "in 2 days at 9am": khoảng chẵn ngày kèm giờ trong ngày → ngày đó, đúng giờ ấy (không bỏ mất giờ).
+    const t = findTime();
+    if (t) { time = t; dateSpec = { kind: "offset", n: relMs / 86_400_000 }; relMs = undefined; }
+  }
   function findTime(): TimeTok | undefined {
     let m: RegExpExecArray | null;
     if ((m = take(T_AMPM))) return { h: +(m[1] ?? 0), mi: +(m[2] ?? 0), mer: /^a/.test(m[3] ?? "") ? "am" : "pm", lz: false };
@@ -362,6 +377,9 @@ function parseInner(input: unknown, opts: ParseOptions): ParseResult {
     const w = m2[1] ?? "";
     if (!dateSpec) dateSpec = { kind: "offset", n: /^(ngay mai|tomorrow|tmrw|tmr)$/.test(w) ? 1 : /^(ngay mot|ngay kia|day after tomorrow)$/.test(w) ? 2 : 0 };
     if (/^(tonight|tonite)$/.test(w) && !dp) { dp = "toi"; dpWord = "tonight"; }
+  } else if ((m2 = take(DW_THIS))) {
+    if (!dp) { dp = DP_NORM(m2[1] ?? "morning"); dpWord = m2[1]; }
+    dateSpec = dateSpec ?? { kind: "offset", n: 0 };
   }
   if (!dateSpec || dateSpec.kind !== "offset") {
     const mm = DW_MAI.exec(W);

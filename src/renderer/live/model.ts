@@ -99,6 +99,9 @@ export function parseActivities(v: unknown): LaActivityView[] {
   return out;
 }
 
+/** Tham chiếu activity gửi về main (dismiss/action): `<nguồn>:<id>`. Id trần có thể trùng giữa hai plugin nên main không biết là cái nào. */
+export const activityRef = (a: { source: string; id: string }): string => `${a.source}:${a.id}`;
+
 export const clamp01 = (n: number): number => (n < 0 ? 0 : n > 1 ? 1 : n);
 
 // ───────────────────────── Sắp xếp ─────────────────────────

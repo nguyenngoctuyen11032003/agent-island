@@ -86,7 +86,7 @@ export function applyHotkeyDefaults<T extends Record<string, unknown>>(j: T): T 
 }
 
 const MODS = new Set(["commandorcontrol", "cmdorctrl", "control", "ctrl", "command", "cmd", "alt", "option", "altgr", "shift", "super", "meta"]);
-const KEY_RE = /^(?:[A-Z0-9]|F(?:[1-9]|1\d|2[0-4])|num[0-9]|Space|Return|Tab|Up|Down|Left|Right|Home|End|PageUp|PageDown|Insert|numadd|numsub|nummult|numdiv|numdec|[-=,./`[\]\;'])$/;
+const KEY_RE = /^(?:[A-Z0-9]|F(?:[1-9]|1\d|2[0-4])|num[0-9]|Space|Return|Tab|Up|Down|Left|Right|Home|End|PageUp|PageDown|Insert|numadd|numsub|nummult|numdiv|numdec|[-=,./`[\]\\;'])$/; // gồm cả dấu \ (phím Backslash do captureAccelerator tạo ra)
 
 /** Kiểm chuỗi phím tắt nhận từ renderer (IPC): "" (tắt) hoặc dạng captureAccelerator tạo ra. */
 export function isValidAccelerator(v: unknown): v is string {

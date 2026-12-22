@@ -120,9 +120,26 @@ const DATA_LABELS: Record<string, readonly [string, string]> = {
 };
 export const dataLabel = (id: string, vi: boolean): string => DATA_LABELS[id]?.[vi ? 0 : 1] ?? id;
 
+/** Dữ liệu tạm, tự dựng lại từ hook/hoạt động kế tiếp (phiên agent đang chạy): mất không đáng làm người dùng hoảng. */
+const REBUILDABLE: ReadonlySet<string> = new Set(["sessions"]);
+export const isRebuildable = (id: string): boolean => REBUILDABLE.has(id);
+/** Mất dữ liệu vì khóa mã hóa đổi (không phải tệp hỏng): thường do thư mục dữ liệu của app (userData/`Local State`) bị tạo lại hoặc đổi tài khoản Windows. */
+export const isKeyChangeLoss = (ev: RecoveryLike): boolean => ev.kind === "lost" && ev.problem === "undecryptable";
+
+/** Câu cho nhóm dữ liệu không mở được vì khóa đổi: nêu nguyên nhân + nói rõ tệp cũ được giữ lại (không dùng chữ "hỏng"). `names` đã là tên thân thiện. */
+export function keyChangeMessage(names: readonly string[], vi: boolean): string {
+  const list = names.join(", ");
+  return vi ? `${list}: không mở được dữ liệu cũ vì khóa mã hóa của Windows/ứng dụng đã đổi (thường do thư mục dữ liệu của app bị tạo lại hoặc đổi tài khoản Windows). Đã bắt đầu lại từ trống; tệp cũ được giữ lại.`
+    : `${list}: the old data could not be opened because the Windows/app encryption key changed (usually the app data folder was recreated or the Windows account changed). Started empty; the old file was kept.`;
+}
+
 /** Câu cho người dùng. `label` là tên dữ liệu thân thiện (không phải đường dẫn) — không chứa nội dung file. */
 export function recoveryMessage(ev: RecoveryLike, vi: boolean): string {
   const label = dataLabel(ev.label, vi);
+  if (isKeyChangeLoss(ev)) {
+    const base = keyChangeMessage([label], vi);
+    return isRebuildable(ev.label) ? base + (vi ? " Dữ liệu này tự dựng lại khi agent chạy." : " This data rebuilds itself as agents run.") : base;
+  }
   const why = (vi ? PROBLEM_VI : PROBLEM_EN)[ev.problem];
   if (ev.kind === "restored") {
     const src = ev.from === "tmp" ? (vi ? "bản ghi dở dang gần nhất" : "the latest pending write") : (vi ? "bản sao lưu" : "the backup copy");

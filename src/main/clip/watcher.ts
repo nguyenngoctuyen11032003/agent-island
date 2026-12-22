@@ -60,6 +60,8 @@ export function idleFactor(unchangedTicks: number): number {
 export function createClipWatcher(d: ClipWatcherDeps) {
   let timer: unknown;
   let running = false;
+  /** Tăng mỗi lần start()/stop(): nhịp đang dở của lần chạy trước (stop rồi start ngay) thấy số đổi thì bỏ, không đặt thêm timer thứ hai. */
+  let epoch = 0;
   let last = "";
   let idle = 0;
   const read = async (): Promise<{ sig: string; text: string }> => {
@@ -81,6 +83,7 @@ export function createClipWatcher(d: ClipWatcherDeps) {
 
   async function poll(): Promise<void> {
     if (!running) return;
+    const mine = epoch;
     let changed = false;
     try {
       const cur = await read();
@@ -91,13 +94,14 @@ export function createClipWatcher(d: ClipWatcherDeps) {
           // Chụp định dạng riêng tư NGAY trước khi chờ ứng dụng nguồn (bản copy có thể đã đổi sau đó).
           const fmts = await snapshotPrivateFormats(d.clip);
           const app = await appOf();
-          if (running) d.controller.ingest({ text: cur.text, formats: fmts, ...(app ? { app } : {}) });
+          if (running && mine === epoch) d.controller.ingest({ text: cur.text, formats: fmts, ...(app ? { app } : {}) });
         }
       }
       d.controller.tick();
     } catch {
       // Đọc clipboard lỗi (đang bị ứng dụng khác giữ): bỏ nhịp này, thử lại nhịp sau. Không ghi nội dung/ngoại lệ chứa nội dung ra log.
     }
+    if (mine !== epoch) return; // đã stop()/start() lại trong lúc đọc: chuỗi mới lo
     idle = changed ? 0 : idle + 1;
     if (running) timer = d.setTimer(wrapped, Math.max(250, Math.round(d.baseMs() * idleFactor(idle))));
   }
@@ -107,6 +111,7 @@ export function createClipWatcher(d: ClipWatcherDeps) {
     start(): void {
       if (running) return;
       running = true;
+      epoch++;
       idle = 0;
       // Nội dung đang có sẵn khi bật không được lưu: ghi nhớ làm mốc trước nhịp đầu tiên.
       void read().then((c) => { last = c.sig; }, () => { last = ""; });
@@ -114,6 +119,7 @@ export function createClipWatcher(d: ClipWatcherDeps) {
     },
     stop(): void {
       running = false;
+      epoch++;
       if (timer !== undefined) { d.clearTimer(timer); timer = undefined; }
       last = "";
     },

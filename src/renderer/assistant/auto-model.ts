@@ -6,7 +6,9 @@ import { fold, providerState, usable } from "./models";
 export type AutoReason = "short" | "code" | "analysis" | "general";
 export type AutoKind = AutoReason;
 
-const CODE_HINTS = /```|\b(function|const|let|var|def|class|import|return|async|await|select|insert|npm|git|pip|docker)\b|=>|[{};]\s*$|\w+\(.*\)\s*[{:]|at \S+ \(\S+:\d+:\d+\)|Traceback|Exception|error TS\d+/m;
+// Từ khóa lập trình chỉ tính khi đứng trong ngữ cảnh mã ("let x =", "function f(", "class A {", "import os", "select … from"):
+// "let me know", "select a color", "return this jacket", "the function of the liver" là câu thường, không được đẩy lên model sâu.
+const CODE_HINTS = /```|\b(?:const|def|async|await|npm|git|pip|docker)\b|\b(?:let|var)\s+[\w$]+\s*[=:;]|\bfunction\s*[\w$]*\s*\(|\bclass\s+\w+\s*(?:\{|\(|:|extends\b)|^\s*import\s+[\w.{*$]|\b(?:select|SELECT)\b.+\b(?:from|FROM)\b|\b(?:insert|INSERT)\s+(?:into|INTO)\b|=>|[{};]\s*$|\w+\(.*\)\s*[{:]|at \S+ \(\S+:\d+:\d+\)|Traceback|Exception|error TS\d+/m;
 const ANALYSIS_HINTS = /\b(analy[sz]e|analysis|compare|explain|why|step by step|trade-?offs?|design|architecture|review|debug|refactor|plan|strategy|pros and cons)\b|phan tich|so sanh|giai thich|tai sao|vi sao|tung buoc|chi tiet|danh gia|thiet ke|kien truc|ke hoach|chien luoc|uu nhuoc|toi uu|sua loi|review/;
 
 /** Phân loại câu hỏi bằng tín hiệu rẻ (độ dài, dấu hiệu code, từ khóa phân tích Việt/Anh). */

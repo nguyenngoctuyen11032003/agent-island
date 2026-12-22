@@ -43,8 +43,9 @@ export function registerSettingsIpc() {
   // Đang ghi phím tắt mới: tạm nhả các phím tắt toàn cục để bấm đúng tổ hợp cũ không kích hoạt chức năng.
   // Cửa sổ Cài đặt đóng giữa chừng khi đang ghi thì renderer không kịp gọi resume: main tự đăng ký lại.
   let paused = false;
-  const resume = () => { if (!paused) return; paused = false; registerHotkeys(); };
-  h("hotkeys:pause", () => { paused = true; hotkeyRegistry.releaseAll(); globalShortcut.unregisterAll(); ctx.settingsWin?.once("closed", resume); return true; });
+  // Gỡ listener "closed" cũ trước khi gắn lại / sau khi resume: mỗi lần ghi phím không được để lại thêm một listener (cảnh báo MaxListeners sau ~10 lần ghi).
+  const resume = () => { ctx.settingsWin?.removeListener("closed", resume); if (!paused) return; paused = false; registerHotkeys(); };
+  h("hotkeys:pause", () => { paused = true; hotkeyRegistry.releaseAll(); globalShortcut.unregisterAll(); ctx.settingsWin?.removeListener("closed", resume); ctx.settingsWin?.once("closed", resume); return true; });
   h("hotkeys:resume", () => { resume(); return true; });
   // Trạng thái thật của từng phím (đọc lại isRegistered) và nút "Thử".
   h("hotkeys:status", () => hotkeyReport());

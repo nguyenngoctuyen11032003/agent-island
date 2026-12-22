@@ -1,4 +1,4 @@
-import { dataLabel, recoveryMessage, type RecoveryLike } from "../../core/safe-json";
+import { dataLabel, isKeyChangeLoss, isRebuildable, keyChangeMessage, recoveryMessage, type RecoveryLike } from "../../core/safe-json";
 
 /**
  * Báo người dùng khi dữ liệu vừa được khôi phục từ bản sao lưu (hoặc bị mất): MỘT thông báo hệ thống cho mỗi đợt.
@@ -28,15 +28,25 @@ export interface RecoveryNoticeHandle { stop(): void; /** Hiện ngay phần đa
 
 const MAX_NAMES = 4;
 
-/** Câu thông báo cho một đợt sự cố (đã khử trùng). Một sự cố → câu chi tiết; nhiều → tóm tắt + trỏ tới trang Sức khỏe. */
+/**
+ * Câu thông báo cho một đợt sự cố (đã khử trùng). Một sự cố → câu chi tiết; nhiều → tóm tắt + trỏ tới trang Sức khỏe.
+ * Mất dữ liệu vì khóa mã hóa đổi được tách riêng (nêu nguyên nhân, không gọi là "hỏng"); phần dựng lại được (phiên agent) không báo. Trả "" nếu không còn gì đáng báo.
+ */
 export function noticeText(events: readonly NoticeEvent[], vi: boolean): string {
-  if (events.length === 1) return recoveryMessage(events[0]!, vi);
-  const names = [...new Set(events.map((e) => dataLabel(e.label, vi)))];
-  const shown = names.slice(0, MAX_NAMES).join(", ") + (names.length > MAX_NAMES ? (vi ? ` và ${names.length - MAX_NAMES} mục khác` : ` and ${names.length - MAX_NAMES} more`) : "");
-  const lost = events.some((e) => e.kind === "lost");
-  const tail = vi ? "Xem Cài đặt › Nâng cao › Sức khỏe." : "See Settings › Advanced › Health.";
-  return vi ? `${lost ? "Một số dữ liệu bị hỏng" : "Dữ liệu bị hỏng đã được khôi phục từ bản sao lưu"}: ${shown}. ${tail}`
-    : `${lost ? "Some data was damaged" : "Damaged data was restored from backup"}: ${shown}. ${tail}`;
+  const keyLoss = events.filter((e) => isKeyChangeLoss(e) && !isRebuildable(e.label));
+  const rest = events.filter((e) => !isKeyChangeLoss(e));
+  const parts: string[] = [];
+  if (rest.length === 1) parts.push(recoveryMessage(rest[0]!, vi));
+  else if (rest.length > 1) {
+    const names = [...new Set(rest.map((e) => dataLabel(e.label, vi)))];
+    const shown = names.slice(0, MAX_NAMES).join(", ") + (names.length > MAX_NAMES ? (vi ? ` và ${names.length - MAX_NAMES} mục khác` : ` and ${names.length - MAX_NAMES} more`) : "");
+    const lost = rest.some((e) => e.kind === "lost");
+    const tail = vi ? "Xem Cài đặt › Nâng cao › Sức khỏe." : "See Settings › Advanced › Health.";
+    parts.push(vi ? `${lost ? "Một số dữ liệu bị hỏng" : "Dữ liệu bị hỏng đã được khôi phục từ bản sao lưu"}: ${shown}. ${tail}`
+      : `${lost ? "Some data was damaged" : "Damaged data was restored from backup"}: ${shown}. ${tail}`);
+  }
+  if (keyLoss.length) parts.push(keyChangeMessage([...new Set(keyLoss.map((e) => dataLabel(e.label, vi)))], vi));
+  return parts.join(" ");
 }
 
 /** Câu thông báo khi giao diện sập liên tục và app tạm bỏ cuộc (sau đó tự thử lại). Không chứa chi tiết kỹ thuật. */
@@ -60,10 +70,11 @@ export function wireRecoveryNotice(d: RecoveryNoticeDeps): RecoveryNoticeHandle 
     if (stopped || pending.length === 0) return;
     const batch = pending;
     pending = [];
-    lastShownAt = now();
     try {
       const vi = d.vi();
       const body = noticeText(batch, vi);
+      if (!body) return; // chỉ có dữ liệu dựng lại được: không báo, không tính vào thời gian chờ giữa hai thông báo
+      lastShownAt = now();
       d.log?.(`[health] ${body}`);
       d.show({ title: "Agent Island", body });
     } catch (e) { d.log?.(`[health] không hiện được thông báo khôi phục: ${(e as Error).message}`); }
