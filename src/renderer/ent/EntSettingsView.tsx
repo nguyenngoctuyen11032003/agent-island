@@ -93,13 +93,6 @@ export function EntSettingsView({ lang, settings: f, save, clearHistory }: EntSe
         <Row title={t("s_pauseSummary")} desc={t("s_pauseSummaryD")}><Toggle on={f.movie.summaryOnPause} onChange={(v) => set("movie", { summaryOnPause: v })} label={t("s_pauseSummary")} /></Row>
       </Group>
 
-      <Group title={t("s_chips")}>
-        <Row title={t("s_chipDownloads")} desc={t("s_chipDownloadsD")}><Toggle on={f.chips.downloads} onChange={(v) => set("chips", { downloads: v })} label={t("s_chipDownloads")} /></Row>
-        <Row title={t("s_chipDir")} desc={t("s_chipDirD")} stack><TextIn v={f.chips.downloadsDir} placeholder={t("s_chipDirPh")} label={t("s_chipDir")} onCommit={(v) => set("chips", { downloadsDir: v })} /></Row>
-        <Row title={t("s_chipCopies")} desc={t("s_chipCopiesD")}><Toggle on={f.chips.copies} onChange={(v) => set("chips", { copies: v })} label={t("s_chipCopies")} /></Row>
-        <Row note title={t("s_chipNote")} />
-      </Group>
-
       <Group title={t("s_study")}>
         <Row title={t("s_subjects")} desc={t("s_subjectsD")} stack><SubjectsEditor lang={lang} subjects={f.study.subjects} onChange={(s) => set("study", { subjects: s })} /></Row>
         <Row title={t("s_deadlineCal")} desc={t("s_deadlineCalD")}><Toggle on={f.study.deadlinesFromCalendar} onChange={(v) => set("study", { deadlinesFromCalendar: v })} label={t("s_deadlineCal")} /></Row>

@@ -21,7 +21,7 @@ export const KNOWN_TABS: readonly string[] = [
 /** Id module cài đặt (DEFAULTS.modules trong src/main/settings.ts). Test đối chiếu với nguồn thật. */
 export const KNOWN_MODULES: readonly string[] = [
   "agents", "media", "calls", "system", "pomodoro", "notes", "clipboard", "assistant",
-  "calendar", "controls", "peeks", "notifications", "lyrics", "updater", "codex", "inbox", "profile", "game", "chips", "study",
+  "calendar", "controls", "peeks", "notifications", "lyrics", "updater", "codex", "inbox", "profile", "game", "study",
 ];
 
 /** Hồ sơ ngữ cảnh dựng sẵn (BUILTIN_PRIMARY + BUILTIN_OVERLAYS trong profile-types.ts). */
@@ -39,8 +39,8 @@ export const PRESETS: readonly PresetDef[] = [
   { id: "office", modules: ["calendar", "inbox", "notifications", "profile", "pomodoro", "notes", "assistant", "clipboard"], tabs: ["today", "inbox", "timer", "notes", "assistant", "clip"], profiles: ["meeting", "presenting", "focus"] },
   // Học sinh, sinh viên: hạn nộp bài, Pomodoro theo môn, lịch, ghi chú.
   { id: "student", modules: ["study", "pomodoro", "calendar", "notes", "assistant"], tabs: ["study", "timer", "today", "notes", "assistant"], profiles: ["focus"] },
-  // Sáng tạo: clipboard, kệ tạm, điều khiển nhanh, chip tiến độ.
-  { id: "creative", modules: ["clipboard", "controls", "chips", "notes", "assistant"], tabs: ["clip", "shelf", "controls", "notes", "assistant"], profiles: ["focus", "presenting"] },
+  // Sáng tạo: clipboard, kệ tạm, điều khiển nhanh.
+  { id: "creative", modules: ["clipboard", "controls", "notes", "assistant"], tabs: ["clip", "shelf", "controls", "notes", "assistant"], profiles: ["focus", "presenting"] },
   // Game thủ: hồ sơ Game, điều khiển nhanh, tài nguyên máy.
   { id: "gamer", modules: ["game", "peeks", "media", "system", "controls"], tabs: ["system", "controls", "assistant"], profiles: ["game"] },
   // Giải trí: nhạc, lời bài hát (vẫn cần đồng ý riêng để gọi mạng), điều khiển nhanh, hồ sơ Xem phim.

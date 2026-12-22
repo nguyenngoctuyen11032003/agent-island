@@ -50,7 +50,7 @@ export const FEATURES: readonly FeatureDef[] = [
   { id: "notifications", prefixes: ["notif:"], register: notifications.register }, // Agent F
   { id: "media-extras", prefixes: ["media:"], register: mediaExtras.register }, // Agent F
   { id: "inbox", prefixes: ["inbox:"], register: inbox.register }, // M2
-  { id: "ent", prefixes: ["game:", "chips:", "study:"], register: ent.register }, // M5
+  { id: "ent", prefixes: ["game:", "study:"], register: ent.register }, // M5
   { id: "profile", prefixes: ["profile:"], register: profile.register }, // M4
   { id: "release", prefixes: ["update:", "platform:"], register: release.register }, // Agent G
   { id: "perm", prefixes: ["perm:"], register: perm.register }, // M6

@@ -18,9 +18,9 @@ describe("M5: nối giải trí vào ứng dụng", () => {
     const f = mergeFeatures(loadFeatures({}), { ent: { media: { lyricsOffsets: { abc: 99999, "a b!": 5, z: 0, ok: -250 } } } });
     expect(fragmentOf({ features: f }, ent).media.lyricsOffsets).toEqual({ abc: 10000, ok: -250 });
   });
-  it("module giải trí: chips/study mặc định tắt, game bật", () => {
-    for (const id of ["game", "chips", "study"]) expect(FEATURE_MODULES.map((m) => m.id)).toContain(id);
-    expect([DEFAULTS.modules.chips, DEFAULTS.modules.study, DEFAULTS.modules.game]).toEqual([false, false, true]);
+  it("module giải trí: study mặc định tắt, game bật", () => {
+    for (const id of ["game", "study"]) expect(FEATURE_MODULES.map((m) => m.id)).toContain(id);
+    expect([DEFAULTS.modules.study, DEFAULTS.modules.game]).toEqual([false, true]);
   });
   it("tab Học tập đã đăng ký và chỉ hiện khi module study bật", () => {
     const t = ISLAND_TABS.find((x) => x.id === "study");

@@ -6,7 +6,6 @@ import { EntSettingsView } from "../../src/renderer/ent/EntSettingsView";
 import { BreakCardsView, GameHudView, PlayDigestLine } from "../../src/renderer/ent/GameHud";
 import { LyricsOffsetRow, LyricsSourcesList, SessionSwitcher } from "../../src/renderer/ent/MediaParts";
 import { MovieEdgeView, PauseSummaryCard } from "../../src/renderer/ent/MovieEdge";
-import { ProgressChipsView } from "../../src/renderer/ent/ProgressChips";
 import { StudyView, type StudyActions } from "../../src/renderer/ent/StudyView";
 import { dueBreaks } from "../../src/renderer/ent/game-model";
 import { sessionChips } from "../../src/renderer/ent/media-model";
@@ -14,7 +13,7 @@ import { mergeEnt } from "../../src/renderer/ent/settings-model";
 import { LangContext } from "../../src/renderer/i18n";
 import { MediaCard } from "../../src/renderer/MediaTab";
 import { tab } from "../../src/renderer/settings-tabs/ent";
-import { card, chip, gameState, hud, media, MIN, NOW, sessions, study } from "./fixtures";
+import { card, gameState, hud, media, MIN, NOW, sessions, study } from "./fixtures";
 
 const inLang = (lang: "vi" | "en", el: ReturnType<typeof h>) => renderToStaticMarkup(h(LangContext.Provider, { value: lang }, el));
 const text = (html: string) => html.replace(/<[^>]+>/g, "").replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ");
@@ -137,35 +136,6 @@ describe("BreakCardsView / PlayDigestLine", () => {
   });
 });
 
-describe("ProgressChipsView", () => {
-  const v = (chips: ReturnType<typeof chip>[], variant: "pill" | "full" = "full", extra: object = {}, lang: "vi" | "en" = "vi") => inLang(lang, h(ProgressChipsView, { chips, variant, ...extra }));
-  it("rỗng → không dựng", () => { expect(v([])).toBe(""); });
-  it("đầy đủ: tên cắt gọn, %, tốc độ, dung lượng, nút Đóng và Mở thư mục", () => {
-    const html = v([chip()], "full", { onDismiss: noop, onOpenDir: noop });
-    expect(html).toContain("…"); expect(html).toContain(".pdf");
-    expect(html).toContain('title="bao-cao-quy-3-final-ban-chinh-thuc.pdf"');
-    expect(text(html)).toContain("50%"); expect(text(html)).toContain("2,4 MB/s"); expect(text(html)).toContain("4,8 MB / 9,5 MB");
-    expect(html).toContain('aria-valuenow="50"');
-    expect(html).toContain(">Mở thư mục<"); expect(html).toContain("Đóng chip");
-  });
-  it("dạng nhỏ: không có nút Mở thư mục, không dòng chi tiết", () => {
-    const html = v([chip()], "pill", { onDismiss: noop, onOpenDir: noop });
-    expect(html).not.toContain("Mở thư mục"); expect(html).not.toContain("ent-chip-m");
-    expect(html).toContain("ent-chip pill");
-  });
-  it("không biết tổng → thanh bất định tĩnh (không aria-valuenow, không hoạt ảnh)", () => {
-    const html = v([chip({ pct: undefined, totalBytes: undefined })]);
-    expect(html).toContain("ent-bar ind"); expect(html).not.toContain("aria-valuenow"); expect(html).toContain('aria-valuetext="Chưa biết tổng dung lượng"');
-  });
-  it("xong/bị chậm/sao chép; giới hạn kèm '+N'", () => {
-    expect(text(v([chip({ state: "done" })]))).toContain("Xong");
-    expect(text(v([chip({ state: "stalled" })]))).toContain("Bị chậm");
-    expect(v([chip({ kind: "copy" })])).toContain("Đang sao chép");
-    const many = Array.from({ length: 4 }, (_, i) => chip({ id: `c${i}`, name: `f${i}.zip` }));
-    expect(text(v(many, "pill"))).toContain("+2 tác vụ khác");
-  });
-  it("tên tệp độc hại được thoát ký tự", () => { expect(v([chip({ name: '"><script>x</script>.zip' })])).not.toContain("<script>"); });
-});
 
 describe("StudyView", () => {
   const acts: StudyActions = { setActive: noop, addDeadline: noop, removeDeadline: noop, startReview: noop, flip: noop, grade: noop, removeCard: noop, stopReview: noop, addCard: noop, importNotes: noop, openSettings: noop, retry: noop };
@@ -242,11 +212,10 @@ describe("EntSettingsView / tab Cài đặt", () => {
   const view = (lang: "vi" | "en" = "vi", s = mergeEnt(null)) => inLang(lang, h(EntSettingsView, { lang, settings: s, save: noop, clearHistory: async () => true }));
   it("đủ sáu nhóm và các chú thích trung thực", () => {
     const tx = text(view());
-    for (const g of ["Nhạc", "Game", "Xem phim", "Chip tải xuống và sao chép", "Học tập"]) expect(tx).toContain(g);
+    for (const g of ["Nhạc", "Game", "Xem phim", "Học tập"]) expect(tx).toContain(g);
     expect(tx).toContain("HUD không có FPS");
     expect(tx).toContain("exclusive fullscreen"); expect(tx).toContain("borderless");
     expect(tx).toContain("không can thiệp tiến trình game");
-    expect(tx).toContain("Chip chỉ đọc tên và dung lượng tệp");
   });
   it("công tắc phản ánh giá trị; ô số chỉ hiện khi bật nhắc", () => {
     const off = view();

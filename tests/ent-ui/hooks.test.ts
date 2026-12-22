@@ -9,7 +9,7 @@ vi.mock("react", async (orig) => {
   return { ...r, useEffect: (fn: () => void | (() => void)) => { const c = fn(); if (typeof c === "function") cleanups.push(c); } };
 });
 
-import { audio, chips, game, mediaM5, onEnt, readFeatures, sendMediaCmd, study } from "../../src/renderer/ent/client";
+import { game, mediaM5, onEnt, readFeatures, sendMediaCmd, study } from "../../src/renderer/ent/client";
 import { useGamepadNav } from "../../src/renderer/ent/hooks";
 
 type G = { window?: unknown };
@@ -25,12 +25,10 @@ describe("client IPC", () => {
   });
   it("có cầu: đúng tên kênh và tham số cho từng ns; sự kiện 'changed'", async () => {
     const mk = () => ({ invoke: vi.fn(async () => true), on: vi.fn(() => () => {}) });
-    const b = { game: mk(), chips: mk(), study: mk(), media: mk() };
+    const b = { game: mk(), study: mk(), media: mk() };
     (globalThis as G).window = { island: b };
     await game.snoozeBreak("water", 10); await game.doneBreak("eyes"); await game.hud(true);
     expect(b.game.invoke.mock.calls).toEqual([["snoozeBreak", "water", 10], ["doneBreak", "eyes"], ["hud", true]]);
-    await chips.dismiss("c"); await chips.openDir("c");
-    expect(b.chips.invoke.mock.calls).toEqual([["dismiss", "c"], ["openDir", "c"]]);
     await study.grade("k", 2); await study.addDeadline("x", 5, "toan");
     expect(b.study.invoke.mock.calls).toEqual([["grade", "k", 2], ["addDeadline", "x", 5, "toan"]]);
     await mediaM5.select(null); await mediaM5.lyricsOffset("k", 500);

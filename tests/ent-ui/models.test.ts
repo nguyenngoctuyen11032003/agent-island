@@ -1,15 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_ENT_SETTINGS } from "../../src/core/ent-types";
-import { chipView, limitChips, orderChips, pctOf } from "../../src/renderer/ent/chips-model";
-import { clipName, clipText, decimal, formatBytes, formatOffset, formatRate, hoursMinutes } from "../../src/renderer/ent/format";
+import { decimal, formatOffset, hoursMinutes } from "../../src/renderer/ent/format";
 import { dueBreaks, fpsUnsupported, hudRows, hudSources, hudValue } from "../../src/renderer/ent/game-model";
 import { controlsFor, sessionChips, stepOffset } from "../../src/renderer/ent/media-model";
 import { PAUSE_SUMMARY_AFTER_MS, shouldShowPauseSummary, summaryRows } from "../../src/renderer/ent/movie-model";
 import { isPadKey, moveFocus, type Box } from "../../src/renderer/ent/nav-model";
 import { countdown, gradeForKey, isFlipKey, parseLocalInput, reviewReducer, sortDeadlines, toLocalInput, validCard, validDeadline, type Review } from "../../src/renderer/ent/study-model";
 import { mergeEnt } from "../../src/renderer/ent/settings-model";
-import { sanitizeChips, sanitizeGame, sanitizeStudy } from "../../src/renderer/ent/sanitize";
-import { card, chip, gameState, hud, MIN, NOW, sessions, study } from "./fixtures";
+import { sanitizeGame, sanitizeStudy } from "../../src/renderer/ent/sanitize";
+import { card, gameState, hud, MIN, NOW, sessions, study } from "./fixtures";
 
 describe("media-model: nút theo caps", () => {
   it("thiếu caps = nhóm cơ bản như cũ (trước/phát/sau; tua khi biết thời lượng)", () => {
@@ -132,37 +131,6 @@ describe("nav-model: tay cầm", () => {
   });
 });
 
-describe("chips-model", () => {
-  it("tên cắt giữa, giữ phần mở rộng", () => {
-    const n = clipName("bao-cao-quy-3-final-ban-chinh-thuc.pdf", 18);
-    expect([...n].length).toBeLessThanOrEqual(18);
-    expect(n.endsWith(".pdf")).toBe(true); expect(n).toContain("…");
-    expect(clipName("a.txt", 18)).toBe("a.txt");
-    expect(clipText("abcdef", 4)).toBe("abc…");
-  });
-  it("định dạng dung lượng và tốc độ", () => {
-    expect(formatBytes(512, "vi")).toBe("512 B"); expect(formatBytes(1536, "vi")).toBe("1,5 KB"); expect(formatBytes(5 * 1024 ** 3, "en")).toBe("5 GB");
-    expect(formatRate(2_500_000, "vi")).toBe("2,4 MB/s");
-  });
-  it("phần trăm: ưu tiên pct, rồi bytes/total; không biết tổng → null (thanh bất định)", () => {
-    expect(pctOf({ pct: 40, bytes: 0, state: "active" })).toBe(40);
-    expect(pctOf({ bytes: 25, totalBytes: 100, state: "active" })).toBe(25);
-    expect(pctOf({ bytes: 25, state: "active" })).toBeNull();
-    expect(pctOf({ bytes: 25, state: "done" })).toBe(100);
-    expect(pctOf({ pct: 400, bytes: 0, state: "active" })).toBe(100);
-  });
-  it("chipView: bất định khi chưa biết tổng và chưa xong; tốc độ chỉ khi đang chạy", () => {
-    const v = chipView(chip({ pct: undefined, totalBytes: undefined }), "vi", 20);
-    expect(v.indeterminate).toBe(true); expect(v.pct).toBeNull(); expect(v.rate).toBe("2,4 MB/s");
-    expect(chipView(chip({ state: "done" }), "vi", 20).rate).toBeUndefined();
-    expect(chipView(chip({ state: "done", pct: undefined, totalBytes: undefined }), "vi", 20).indeterminate).toBe(false);
-  });
-  it("sắp xếp: đang chạy, chậm, xong; giới hạn kèm số còn lại", () => {
-    const o = orderChips([chip({ id: "a", state: "done" }), chip({ id: "b", state: "stalled" }), chip({ id: "c" })]);
-    expect(o.map((c) => c.id)).toEqual(["c", "b", "a"]);
-    expect(limitChips(o, 2)).toEqual({ shown: o.slice(0, 2), more: 1 });
-  });
-});
 
 describe("study-model", () => {
   it("đếm ngược theo mốc", () => {
@@ -240,12 +208,11 @@ describe("mergeEnt", () => {
 });
 
 describe("sanitize: dữ liệu main hỏng", () => {
-  it("game/chip/study", () => {
+  it("game/study", () => {
     expect(sanitizeGame({})).toBeNull();
     const g = sanitizeGame({ inGame: false, todayMs: -5, breaks: [{ kind: "x", dueAt: 1 }, { kind: "eyes", dueAt: 2 }], hud: { cpu: 3, gpu: "x", sources: { cpu: "wmi", gpu: 5 } } })!;
     expect(g.todayMs).toBe(0); expect(g.breaks).toEqual([{ kind: "eyes", dueAt: 2 }]);
     expect(g.hud).toEqual({ cpu: 3, sources: { cpu: "wmi" }, at: 0 });
-    expect(sanitizeChips([{ id: "a", kind: "download", name: "f", bytes: -1, pct: 150 }, { kind: "copy" }, null])).toEqual([{ id: "a", kind: "download", name: "f", bytes: 0, state: "active", since: 0, pct: 100 }]);
     expect(sanitizeStudy(null)).toBeNull();
     expect(sanitizeStudy({ subjects: [{ id: "a", name: "A" }], deadlines: [{ key: "k", at: "x" }], todayFocusMsBySubject: { a: -3 } })!).toMatchObject({ deadlines: [], todayFocusMsBySubject: {}, dueCards: 0 });
   });

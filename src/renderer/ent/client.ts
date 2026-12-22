@@ -1,9 +1,9 @@
-// Client IPC M5-ui: "game", "chips", "study" (preload do người tích hợp thêm) và "media" (đã có; kênh M5 cộng thêm).
-// Dùng cầu window.island.<ns> trực tiếp (như profiles/client.ts): "game|chips|study" chưa có trong IslandNsName (global.d.ts, file chung).
+// Client IPC M5-ui: "game", "study" (preload do người tích hợp thêm) và "media" (đã có; kênh M5 cộng thêm).
+// Dùng cầu window.island.<ns> trực tiếp (như profiles/client.ts): "game|study" chưa có trong IslandNsName (global.d.ts, file chung).
 // Thiếu cầu → mọi lời gọi reject, giao diện hiện trạng thái lỗi/không khả dụng thay vì vỡ.
-import type { Flashcard, GameState, LyricsSourceInfo, MediaSessionBrief, PlayRecord, ProgressChip, StudyState, StudySubject, BreakKind } from "../../core/ent-types";
+import type { Flashcard, GameState, LyricsSourceInfo, MediaSessionBrief, PlayRecord, StudyState, StudySubject, BreakKind } from "../../core/ent-types";
 
-export type EntNs = "game" | "chips" | "study" | "media";
+export type EntNs = "game" | "study" | "media";
 
 function bridge(ns: EntNs): IslandNsBridge | undefined {
   return (globalThis as unknown as { window?: { island?: Record<string, IslandNsBridge | undefined> } }).window?.island?.[ns];
@@ -33,12 +33,6 @@ export interface GameApi {
   history(): Promise<PlayRecord[]>;
   clearHistory(): Promise<boolean>;
 }
-/** Chữ ký khớp CHIPS_CHANNELS. */
-export interface ChipsApi {
-  state(): Promise<ProgressChip[]>;
-  dismiss(id: string): Promise<boolean>;
-  openDir(id: string): Promise<boolean>;
-}
 /** Chữ ký khớp STUDY_CHANNELS. */
 export interface StudyApi {
   state(): Promise<StudyState>;
@@ -61,7 +55,6 @@ export interface MediaM5Api {
 }
 
 export const game = proxy<GameApi>("game");
-export const chips = proxy<ChipsApi>("chips");
 export const study = proxy<StudyApi>("study");
 export const mediaM5 = proxy<MediaM5Api>("media");
 

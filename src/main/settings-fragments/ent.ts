@@ -2,7 +2,7 @@ import { DEFAULT_ENT_SETTINGS, type EntSettings, type StudySubject } from "../..
 import { defineFragment } from "./types";
 import { bool, int, record, str } from "./validate";
 
-/** Cài đặt "ent" (M5): nhạc/media, game, xem phim, chip tiến độ, học tập. Renderer đọc settings.features.ent; đổi qua settings:set hoặc kênh riêng. */
+/** Cài đặt "ent" (M5): nhạc/media, game, xem phim, học tập. Renderer đọc settings.features.ent; đổi qua settings:set hoặc kênh riêng. */
 export type EntFragment = EntSettings;
 
 const clean = (s: string) => s.replace(/[\u0000-\u001f\u007f]/g, "").trim();
@@ -41,7 +41,7 @@ const ent = defineFragment<EntFragment>({
   defaults: structuredClone(DEFAULT_ENT_SETTINGS),
   validate: (raw, fb) => {
     const r = record(raw);
-    const m = record(r.media), g = record(r.game), mv = record(r.movie), c = record(r.chips), s = record(r.study);
+    const m = record(r.media), g = record(r.game), mv = record(r.movie), s = record(r.study);
     const b = record(g.breaks);
     const brk = <K extends "water" | "eyes" | "rest">(k: K, key: K extends "rest" ? "afterMin" : "everyMin", def: number) => {
       const x = record(b[k]);
@@ -58,17 +58,12 @@ const ent = defineFragment<EntFragment>({
         gamepad: bool(g.gamepad, fb.game.gamepad), handheld: bool(g.handheld, fb.game.handheld), keepHistory: bool(g.keepHistory, fb.game.keepHistory),
       },
       movie: { summaryOnPause: bool(mv.summaryOnPause, fb.movie.summaryOnPause) },
-      chips: {
-        downloads: bool(c.downloads, fb.chips.downloads),
-        downloadsDir: typeof c.downloadsDir === "string" ? clean(c.downloadsDir).slice(0, 400) : fb.chips.downloadsDir,
-        copies: bool(c.copies, fb.chips.copies),
-      },
       study: { subjects: subjects(s.subjects, fb.study.subjects), deadlinesFromCalendar: bool(s.deadlinesFromCalendar, fb.study.deadlinesFromCalendar) },
     };
   },
   dataNotice: {
-    vi: "Giải trí và học tập: nhạc đọc phiên phát của Windows (tên bài, nghệ sĩ, ảnh bìa); HUD game đọc tải CPU/GPU/nhiệt độ từ Windows, không chạm tiến trình game; chip tải xuống chỉ đọc tên và dung lượng tệp trong thư mục Tải xuống; học tập lưu thẻ ghi nhớ trên máy này. Mọi thứ mặc định tắt hoặc ở mức nhẹ nhất, không gửi đi đâu (trừ lời bài hát: xem mục Nhạc).",
-    en: "Entertainment and study: music reads the Windows media session (title, artist, cover); the game HUD reads CPU/GPU/temperature from Windows without touching game processes; download chips only read file names and sizes in your Downloads folder; study keeps flashcards on this PC. Everything is off or minimal by default and nothing is sent anywhere (except lyrics: see Music).",
+    vi: "Giải trí và học tập: nhạc đọc phiên phát của Windows (tên bài, nghệ sĩ, ảnh bìa); HUD game đọc tải CPU/GPU/nhiệt độ từ Windows, không chạm tiến trình game; học tập lưu thẻ ghi nhớ trên máy này. Mọi thứ mặc định tắt hoặc ở mức nhẹ nhất, không gửi đi đâu (trừ lời bài hát: xem mục Nhạc).",
+    en: "Entertainment and study: music reads the Windows media session (title, artist, cover); the game HUD reads CPU/GPU/temperature from Windows without touching game processes; study keeps flashcards on this PC. Everything is off or minimal by default and nothing is sent anywhere (except lyrics: see Music).",
   },
 });
 export default ent;

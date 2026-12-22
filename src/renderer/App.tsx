@@ -23,7 +23,7 @@ import { permDefaults } from "./permq/defaults";
 import { Pill, bubbleBody } from "./Pill";
 import { InboxBadge } from "./InboxTab";
 import { ProfileBadge } from "./profiles/ProfileBadge";
-import { MovieEdge, ProgressChips, useGamepadNav, useHandheld } from "./ent";
+import { MovieEdge, useGamepadNav, useHandheld } from "./ent";
 import type { InboxSnapData } from "./tabs/inbox";
 import { LangContext } from "./i18n";
 import { themeVars } from "./themes";
@@ -617,7 +617,6 @@ export function App() {
               {cmode === "pill" && !bubblesOn && snap.settings.modules.inbox === true && <InboxBadge className="inb-pill" counts={(snap.data.inbox as InboxSnapData | undefined)?.counts} topPriority={(snap.data.inbox as InboxSnapData | undefined)?.topPriority} />}
               {cmode === "pill" && !bubblesOn && snap.profile && <ProfileBadge className="prf-pill" />}
               {cmode === "pill" && !bubblesOn && snap.profile?.policy.display === "edge-reveal" && (snap.data.media || snap.profile.hiddenCount > 0) && <MovieEdge media={snap.data.media as never} hiddenCount={snap.profile.hiddenCount} onOpenInbox={openFromClick} />}
-              {cmode === "pill" && !bubblesOn && snap.settings.modules.chips === true && ((snap.data.chips as unknown[] | undefined)?.length ?? 0) > 0 && <ProgressChips variant="pill" />}
               {cmode === "notice" && primary && (agentSession
                 ? <AgentNotice session={agentSession} now={now} perms={perms} onOpen={() => openActivity(primary)} detail={peeking} sessions={snap?.sessions} defaults={snap ? permDefaults(snap) : undefined} />
                 : peek

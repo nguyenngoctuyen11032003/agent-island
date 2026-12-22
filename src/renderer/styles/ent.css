@@ -94,22 +94,6 @@
 .ent-brk-a { display: flex; flex-wrap: wrap; gap: var(--ai-sp-2); }
 .ent-digest { margin: 0; color: var(--ai-fg-muted); font-size: calc(var(--ai-fs-body) * var(--ai-text-scale)); }
 
-/* ---- chip tiến độ ---- */
-.ent-chips { display: flex; flex-direction: column; gap: var(--ai-sp-2); max-width: 100%; box-sizing: border-box; }
-.ent-chips.pill { gap: var(--ai-sp-1); }
-.ent-chip { display: flex; flex-direction: column; gap: var(--ai-sp-1); box-sizing: border-box; max-width: 100%; padding: var(--ai-sp-2) var(--ai-sp-3); border-radius: var(--ai-r-md); color: var(--ai-fg); background: var(--card, var(--ai-surface-1)); border: 1px solid var(--ai-line); font-size: calc(var(--ai-fs-body) * var(--ai-text-scale)); }
-.ent-chip.pill { padding: var(--ai-sp-1) var(--ai-sp-2); border-radius: var(--ai-r-pill); gap: var(--ai-sp-1); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); }
-.ent-chip-top { display: flex; align-items: center; gap: var(--ai-sp-2); min-width: 0; }
-.ent-chip-n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--ai-fw-semibold); }
-.ent-chip-p { font-variant-numeric: tabular-nums; color: var(--ai-fg-muted); }
-.ent-chip.stalled .ent-chip-m { color: var(--ai-warning); }
-.ent-chip.stalled .ent-bar i { background: var(--ai-warning); }
-.ent-chip.done .ent-bar i { background: var(--ai-success); }
-.ent-chip.pill .ent-bar { height: 3px; }
-.ent-chip-m { color: var(--ai-fg-muted); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.ent-chip-x { width: 24px; height: 24px; min-height: 24px; }
-.ent-chip-more { color: var(--ai-fg-muted); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); padding-left: var(--ai-sp-1); }
-
 /* ---- tab Học tập ---- */
 .ent-study-root { outline: none; }
 .ent-study { display: flex; flex-direction: column; gap: var(--ai-sp-4); padding: calc(var(--ai-sp-1) / 2) calc(var(--ai-sp-1) / 2) var(--ai-sp-2); color: var(--ai-fg); font-size: calc(var(--ai-fs-body) * var(--ai-text-scale)); }
@@ -174,7 +158,7 @@
 
 /* ---- chế độ máy cầm tay: nút lớn, vòng focus dày, đọc được bằng tay cầm (class đặt trên <html> bởi useHandheld) ---- */
 html.ent-handheld button, html.ent-handheld [role="button"], html.ent-handheld [role="slider"], html.ent-handheld select, html.ent-handheld summary { min-width: 44px; min-height: 44px; }
-html.ent-handheld .ent-b-sq, html.ent-handheld .ent-chip-x { width: 44px; height: 44px; }
+html.ent-handheld .ent-b-sq { width: 44px; height: 44px; }
 
 html.ent-handheld .ent-sess-chip, html.ent-handheld .ent-sess-auto, html.ent-handheld .ent-subj-chip { min-height: 44px; padding-left: var(--ai-sp-4); padding-right: var(--ai-sp-4); }
 html.ent-handheld :focus { outline: calc(var(--ai-focus-width) * 1.5) solid var(--ai-focus); outline-offset: calc(var(--ai-focus-offset) * 1.5); }
@@ -185,17 +169,17 @@ html.ent-handheld :focus { outline: calc(var(--ai-focus-width) * 1.5) solid var(
 @media (forced-colors: active) {
   .ent-b, .ent-sess-chip, .ent-sess-auto, .ent-subj-chip { border: 1px solid ButtonText; }
   .ent-sess-chip.on, .ent-subj-chip.on, .ent-b-ok { background: Highlight; color: HighlightText; forced-color-adjust: none; }
-  .ent-bar, .ent-chip, .ent-hud, .ent-brk, .ent-pause, .ent-edge { border: 1px solid CanvasText; }
+  .ent-bar, .ent-hud, .ent-brk, .ent-pause, .ent-edge { border: 1px solid CanvasText; }
   .ent-bar i { background: Highlight; }
 }
 
 /* Vùng bấm ≥ 44 px: phần nhìn thấy giữ 28–32 px, ::after kéo dài vùng nhận chuột/chạm (không đổi bố cục). */
-.ent-b, .ent-sess-chip, .ent-sess-auto, .ent-subj-chip, .ent-chip-x, .ent-mc-more summary, .ent-add summary { position: relative; }
+.ent-b, .ent-sess-chip, .ent-sess-auto, .ent-subj-chip, .ent-mc-more summary, .ent-add summary { position: relative; }
 .ent-b::after, .ent-sess-chip::after, .ent-sess-auto::after, .ent-subj-chip::after, .ent-mc-more summary::after, .ent-add summary::after { content: ""; position: absolute; inset: calc(var(--ai-sp-2) * -1) 0; }
 .ent-b-sq::after { inset: calc(var(--ai-sp-2) * -1); }
-.ent-chip-x::after { content: ""; position: absolute; inset: calc(var(--ai-sp-3) * -1); }
+
 /* chạm: thanh trượt cao đủ 44 px (chuột giữ 24 px để bộ trộn không phình) */
-@media (pointer: coarse) {.ent-vol { min-height: var(--ai-hit); } }
+@media (pointer: coarse) {}
 
 /* Thẻ nhạc: nút điều khiển đủ 44 px kể cả nút ±10 s (island.css đặt 40 px); focus rõ trên nền tô theo bìa. */
 .ent-mc.media-card .ctl, .ent-mc.media-card .ctl.sm { min-width: var(--ai-hit); min-height: var(--ai-hit); }

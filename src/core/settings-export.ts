@@ -150,7 +150,7 @@ export const PROTECTED_TOP: readonly string[] = ["port", "notesDir", "hiddenProj
 
 /**
  * DANH SÁCH CHO PHÉP cho từng namespace: đường dẫn chấm tới LÁ (giá trị đơn hoặc mảng đơn giản).
- * Cố ý KHÔNG có: khóa/ID/mật khẩu ứng dụng (calendar.google*, msClientId), đường dẫn (assistant.claudePath/codexPath, chips.downloadsDir),
+ * Cố ý KHÔNG có: khóa/ID/mật khẩu ứng dụng (calendar.google*, msClientId), đường dẫn (assistant.claudePath/codexPath),
  * đồng ý (notifications.mirrorConsent/mirrorWindows, media.lyricsConsent), danh sách cá nhân (vipList, mutedApps, vipNames, keywords, subjects,
  * aliases, pinned, custom, corrections, excludedApps), lệnh an toàn (agents.safeList), điều khiển từ xa/ghép đôi (agents.remote, pairing).
  */
@@ -171,7 +171,7 @@ export const FEATURE_EXPORT: Readonly<Record<string, readonly string[]>> = {
   ent: ["media.autoPrimary", "media.tintFromCover", 
     "game.hud", "game.urgentSound", "game.gamepad", "game.handheld", "game.keepHistory",
     "game.breaks.water.enabled", "game.breaks.water.everyMin", "game.breaks.eyes.enabled", "game.breaks.eyes.everyMin", "game.breaks.rest.enabled", "game.breaks.rest.afterMin",
-    "movie.summaryOnPause", "chips.downloads", "chips.copies", "study.deadlinesFromCalendar"],
+    "movie.summaryOnPause", "study.deadlinesFromCalendar"],
   agents: ["rules.defaultExpiry", "rules.defaultScope", "decisionLog.enabled", "decisionLog.keepDays",
     "insight.completionSummary", "insight.contextWarnPct", "insight.usageWarn",
     "insight.anomaly.enabled", "insight.anomaly.repeatFail", "insight.anomaly.longRunMin",
@@ -190,7 +190,7 @@ export const PROTECTED_FEATURE: Readonly<Record<string, readonly string[]>> = {
   calendar: ["googleClientId", "googleClientSecret", "msClientId"],
   assistant: ["claudePath", "codexPath", "customModels", "modelOverrides"],
   profiles: ["custom"],
-  ent: ["study.subjects", "chips.downloadsDir"],
+  ent: ["study.subjects"],
   agents: ["sessions.pinned", "sessions.aliases"],
 };
 
@@ -424,8 +424,8 @@ const SECTIONS: readonly SectionDef[] = [
   { id: "inbox", group: "notifications", keywords: ["hộp thư", "inbox", "tin nhắn", "message", "otp", "từ khóa", "keyword", "nhắc", "remind"], modules: ["inbox"], features: { inbox: "*" } },
   { id: "calendar", group: "calendar", keywords: ["lịch", "calendar", "họp", "meeting", "nhắc", "reminder", "giờ làm việc", "work hours", "ical"], modules: ["calendar"], features: { calendar: "*" } },
   { id: "profiles", group: "profiles", keywords: ["hồ sơ", "profile", "game", "xem phim", "movie", "trình chiếu", "presenting", "tập trung", "focus", "ngữ cảnh", "context"], modules: ["profile"], features: { profiles: "*" } },
-  { id: "media", group: "media", keywords: ["nhạc", "music", "media", "lời bài hát", "lyrics", "game", "phim", "movie", "học", "study", "chip"],
-    modules: ["media", "lyrics", "game", "chips", "study"], features: { media: "*", ent: "*" } },
+  { id: "media", group: "media", keywords: ["nhạc", "music", "media", "lời bài hát", "lyrics", "game", "phim", "movie", "học", "study"],
+    modules: ["media", "lyrics", "game", "study"], features: { media: "*", ent: "*" } },
   { id: "agent", group: "agent", keywords: ["agent", "claude code", "codex", "quyền", "permission", "duyệt", "approve", "phiên", "session", "nhật ký", "log"],
     top: ["approveFromIsland", "staleSec", "sound"], modules: ["agents", "codex"], features: { agents: "*", codex: "*" } },
   { id: "assistant", group: "agent", keywords: ["trợ lý", "assistant", "giọng nói", "voice", "mic", "model", "mô hình", "token", "đọc to", "speak"],

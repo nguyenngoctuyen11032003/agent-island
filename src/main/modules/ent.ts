@@ -1,10 +1,9 @@
-import { app, powerMonitor, shell } from "electron";
+import { app, powerMonitor } from "electron";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createBreakScheduler, createPlayTracker, gameDigestText, type BreakScheduler, type PlayTracker } from "../../core/ent-game";
 import type { BreakKind, EntSettings, GameHudData, GameState, PlayRecord } from "../../core/ent-types";
 import { ctx as appCtx, mods } from "../app/context";
-import { createChipsService, type ChipsService } from "../chips/service";
 import { createGamepad, type Gamepad } from "../game/gamepad";
 import { createHudSampler, type HudSampler } from "../game/hud";
 import { DATA_DIR } from "../paths";
@@ -19,8 +18,8 @@ import { currentProfileId, profileApi } from "./profile";
 import { writeScript as writeScriptSafe } from "./ps";
 
 /**
- * Ba module giải trí/học tập của M5 (game, chips, study). Đây là chỗ DUY NHẤT biết tới electron; lõi và dịch vụ chạy được ngoài Electron.
- * Mỗi module mặc định theo bảng DEFAULTS.modules (chips, study TẮT; game BẬT nhưng nhắc nghỉ/HUD/tay cầm mặc định tắt).
+ * Hai module giải trí/học tập của M5 (game, study). Đây là chỗ DUY NHẤT biết tới electron; lõi và dịch vụ chạy được ngoài Electron.
+ * Mỗi module mặc định theo bảng DEFAULTS.modules (study TẮT; game BẬT nhưng nhắc nghỉ/HUD/tay cầm mặc định tắt).
  * Cầu nối với IPC: features/ent.ts gọi `entApi`, và `bindEnt` cho phép phát sự kiện/lưu cài đặt.
  */
 export interface EntBinding {
@@ -168,33 +167,6 @@ export const gameModule: MainModule = {
   },
 };
 
-// ---------------------------------------------------------------- Chip tiến độ
-
-let chips: ChipsService | undefined;
-let chipsMctx: ModuleContext | undefined;
-export const chipsModule: MainModule = {
-  id: "chips",
-  requiredPermissions: ["Chip tiến độ: chỉ đọc tên và dung lượng tệp trong thư mục Tải xuống (không đọc nội dung)."],
-  start(mctx: ModuleContext) {
-    chipsMctx = mctx;
-    chips = createChipsService({
-      defaultDownloadsDir: app.getPath("downloads"),
-      onChange: (list) => {
-        cast("chips:changed", list);
-        mctx.setData(list);
-        const active = list.filter((c) => c.state === "active");
-        if (!active.length) { mctx.remove("downloads"); return; }
-        const c = active[0]!;
-        const pct = c.pct !== undefined ? ` ${Math.round(c.pct)}%` : "";
-        mctx.emit({ key: "downloads", priority: 1, persistent: true, summary: { icon: "download", text: `${c.name}${pct}`, sub: active.length > 1 ? `+${active.length - 1}` : undefined, tone: "info" }, data: { count: active.length } });
-      },
-    });
-    const c = entSettings().chips;
-    chips.configure({ downloads: c.downloads, downloadsDir: c.downloadsDir });
-  },
-  stop() { try { chips?.stop(); } catch { /* đang tắt */ } chips = undefined; chipsMctx?.remove("downloads"); chipsMctx = undefined; },
-};
-
 // ---------------------------------------------------------------- Học tập
 
 let study: StudyService | undefined;
@@ -259,11 +231,6 @@ export const entApi = {
     history: (): PlayRecord[] => (game && entSettings().game.keepHistory ? game.tracker.history() : []),
     clearHistory(): boolean { if (!game) return false; game.tracker.clearHistory(); saveGame(game); publishGame(game, true); return true; },
   },
-  chips: {
-    state: () => chips?.state() ?? [],
-    dismiss: (id: unknown) => chips?.dismiss(id) ?? false,
-    openDir(id: unknown): boolean { const p = chips?.pathOf(id); if (!p) return false; shell.showItemInFolder(p); return true; },
-  },
   study: {
     svc: (): StudyService | undefined => study,
     notesDir: () => appCtx.settings.notesDir || defaultNotesDir(),
@@ -271,7 +238,6 @@ export const entApi = {
   /** Áp cài đặt khi đổi (gọi từ features/ent.ts qua onSettings). */
   applySettings(): void {
     const s = entSettings();
-    chips?.configure({ downloads: s.chips.downloads, downloadsDir: s.chips.downloadsDir });
     if (game) {
       game.sched.configure(s.game.breaks);
       if (!s.game.keepHistory) game.tracker.clearHistory();

@@ -1,5 +1,5 @@
 // Làm sạch dữ liệu main đẩy về trước khi vào giao diện: dữ liệu hỏng → null/rỗng, không ném lỗi, không NaN.
-import type { BreakDue, BreakKind, DeadlineItem, Flashcard, GameHudData, GameState, LyricsSourceInfo, MediaCap, MediaSessionBrief, PlayRecord, ProgressChip, StudyState } from "../../core/ent-types";
+import type { BreakDue, BreakKind, DeadlineItem, Flashcard, GameHudData, GameState, LyricsSourceInfo, MediaCap, MediaSessionBrief, PlayRecord, StudyState } from "../../core/ent-types";
 
 const rec = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 const num = (v: unknown, fb = 0) => (typeof v === "number" && Number.isFinite(v) ? v : fb);
@@ -27,19 +27,6 @@ export function sanitizeGame(x: unknown): GameState | null {
   const hud = sanitizeHud(r.hud);
   if (hud) out.hud = hud;
   return out;
-}
-
-export function sanitizeChips(x: unknown): ProgressChip[] {
-  return arr(x).flatMap((c) => {
-    const o = rec(c), id = str(o.id);
-    if (!id || (o.kind !== "download" && o.kind !== "copy")) return [];
-    const state = o.state === "done" || o.state === "stalled" ? o.state : "active";
-    const chip: ProgressChip = { id, kind: o.kind, name: str(o.name, id), bytes: Math.max(0, num(o.bytes)), state, since: num(o.since) };
-    if (typeof o.totalBytes === "number" && o.totalBytes > 0) chip.totalBytes = o.totalBytes;
-    if (typeof o.pct === "number" && Number.isFinite(o.pct)) chip.pct = Math.min(100, Math.max(0, o.pct));
-    if (typeof o.rate === "number" && Number.isFinite(o.rate) && o.rate >= 0) chip.rate = o.rate;
-    return [chip];
-  });
 }
 
 export function sanitizeCard(x: unknown): Flashcard | null {

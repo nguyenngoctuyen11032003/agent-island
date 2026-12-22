@@ -1,5 +1,5 @@
 /**
- * Hợp đồng M5 (giải trí: nhạc/media, xem phim, chơi game, học tập, chip tiến độ; Prompt mục 9). CHỈ KIỂU và hằng số.
+ * Hợp đồng M5 (giải trí: nhạc/media, xem phim, chơi game, học tập; Prompt mục 9). CHỈ KIỂU và hằng số.
  * File CHUNG do người tích hợp giữ: agent cần đổi hợp đồng thì ghi vào "YÊU CẦU CHO NGƯỜI TÍCH HỢP" trong NOTES của vùng mình.
  * Thời gian là mili-giây UTC; tên ứng dụng là tên tiến trình chữ thường bỏ ".exe".
  */
@@ -75,27 +75,6 @@ export const GAME_CHANNELS = [
   "clearHistory", // () → boolean
 ] as const;
 
-// ---------------------------------------------------------------- Chip tiến độ (tải xuống, sao chép) — module "chips"
-
-export interface ProgressChip {
-  id: string;
-  kind: "download" | "copy";
-  name: string;
-  bytes: number;
-  totalBytes?: number;
-  /** 0..100 nếu biết tổng. */
-  pct?: number;
-  state: "active" | "done" | "stalled";
-  since: number;
-  /** Tốc độ B/s (làm mượt). */
-  rate?: number;
-}
-export const CHIPS_CHANNELS = [
-  "state",    // () → ProgressChip[]
-  "dismiss",  // (id) → boolean
-  "openDir",  // (id) → boolean   mở thư mục chứa tệp
-] as const;
-
 // ---------------------------------------------------------------- Học tập — module "study"
 
 export interface StudySubject { id: string; name: string; color: string }
@@ -152,12 +131,6 @@ export interface EntSettings {
     /** Hiện tóm tắt tin đã nhận khi phim tạm dừng quá 2 phút. */
     summaryOnPause: boolean;
   };
-  chips: {
-    downloads: boolean;
-    /** Thư mục theo dõi; rỗng = thư mục Tải xuống của người dùng. */
-    downloadsDir: string;
-    copies: boolean;
-  };
   study: {
     subjects: StudySubject[];
     deadlinesFromCalendar: boolean;
@@ -171,7 +144,6 @@ export const DEFAULT_ENT_SETTINGS: EntSettings = {
     gamepad: false, handheld: false, keepHistory: true,
   },
   movie: { summaryOnPause: false },
-  chips: { downloads: false, downloadsDir: "", copies: false },
   study: { subjects: [], deadlinesFromCalendar: true },
 };
 
