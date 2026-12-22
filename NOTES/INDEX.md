@@ -19,7 +19,7 @@ Ghi chú theo vùng. Tài liệu đã lưu trữ (lịch sử, không còn là h
 - Lịch: `calendar*`
 - Media và giải trí: `ent-*`, `peeks-media*`, `ui-media`
 - Công cụ: `tools-*`, `input`
-- Trợ lý: `assistant-ui*`, `providers*`, `ui-assistant`
+- Trợ lý: `assistant-ui*`, `providers*`, `ui-assistant`, `g3-tro-ly` (G3: ngữ cảnh agent, trần, trí nhớ, bộ eval)
 - Hồ sơ ngữ cảnh: `profile-*`
 - Live Activity: `la-*`
 - Island và vị trí: `island-state`, `island-views`, `placement`, `ui-island`

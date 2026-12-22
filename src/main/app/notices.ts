@@ -2,6 +2,9 @@ import type { Session, AgentEvent as CoreEvent } from "../../core/types";
 import { sessionsAwaitingChildren } from "../../core/agent-roster";
 import { isBackgroundSession } from "../../core/agent-identity";
 import { DedupeGate, newsKind, permNeedsOwnNotice, stalePerms } from "../../core/notify-class";
+import { createChimeGate } from "../../core/chime-gate";
+import { needStamp } from "../../core/snooze";
+import { dueHandlers, snoozer, snoozedUntil } from "./snooze-state";
 import { fragmentOf } from "../settings-fragments";
 import agentsFragment from "../settings-fragments/agents";
 import { safeSend } from "../integrate";
@@ -24,6 +27,13 @@ const lang = (): "vi" | "en" => (ctx.settings.language === "en" ? "en" : "vi");
 export function createAgentNotices() {
   const doneDeferred = new Set<string>();
   const gate = new DedupeGate(CHIME_WINDOW_MS);
+  // Cổng chuông CHUNG giữa mọi phiên: ≤ 1 tiếng/2 giây; tin Cần bạn (chặn, hỏi-tiếp, lỗi) luôn có ít nhất 1 tiếng (core/chime-gate.ts, audit A17/H3).
+  const chimes = createChimeGate({
+    now: () => Date.now(),
+    setTimer: (fn, ms) => setTimeout(fn, ms),
+    clearTimer: (h) => clearTimeout(h as ReturnType<typeof setTimeout>),
+    emit: (kind) => safeSend(ctx.island, "news", { id: "", kind, sound: ctx.settings.sound }),
+  });
 
   /** Mọi yêu cầu quyền còn chờ của phiên đã qua (phiên kết thúc / người dùng đã đi tiếp): gỡ thẻ. */
   const releaseSession = (sessionId: string) => { for (const p of broker.list()) if (p.sessionId === sessionId) broker.release(p.id); };
@@ -49,6 +59,7 @@ export function createAgentNotices() {
         if (s.state === "done" && holding.has(s.id)) { doneDeferred.add(s.id); continue; }
         if (s.state === "ended") {
           hub.perm?.engine.endSession(s.id); // quy tắc "hết phiên" chấm dứt cùng phiên
+          snoozer.cancel(s.id);
           // Phiên đã kết thúc: không còn thẻ/mục nào đáng chờ (không để thẻ ma, không để huy hiệu chưa đọc mãi).
           releaseSession(s.id);
           inboxTap.agentMark?.(s.id, ["perm", "waiting", "ask", "done"], "handled");
@@ -69,8 +80,9 @@ export function createAgentNotices() {
           if (kind === "ask") inboxTap.agent?.({ type: "ask", sessionId: s.id, project: s.projectName, agent: s.source, at, ...(s.followUp?.excerpt ?? s.failure?.message ? { excerpt: (s.followUp?.excerpt ?? s.failure?.message)! } : {}), ...(s.followUp ? {} : { failure: true }), lang: lang() });
           else inboxTap.agent?.({ type: kind, sessionId: s.id, project: s.projectName, agent: s.source, at, lang: lang() });
         }
-        if (!dnd() && !s.hidden && !ctx.settings.hiddenProjects.includes(s.projectName) && gate.pass(`${s.id}|chime|${kind === "ask" ? "waiting" : kind}`, at)) {
-          safeSend(ctx.island, "news", { id: s.id, kind: kind === "ask" ? "waiting" : kind, sound: ctx.settings.sound });
+        // Đã hẹn nhắc lại: im lặng cho tới hạn (hết hạn → dueHandlers phát chuông). Tin MỚI (mốc khác) không bị hẹn cũ che: snoozedUntil() so mốc.
+        if (!dnd() && !s.hidden && !ctx.settings.hiddenProjects.includes(s.projectName) && snoozedUntil(s) === undefined && gate.pass(`${s.id}|chime|${kind === "ask" ? "waiting" : kind}`, at)) {
+          chimes.request(kind === "done" ? "done" : "waiting", kind !== "done");
         }
       }
     },
@@ -85,6 +97,12 @@ export function createAgentNotices() {
 
     /** Gắn vào broker: thẻ quyền quyết định/đóng/hết giờ → dọn mục hộp thư. Gọi một lần sau initAgentsHub. */
     attach() {
+      // Hết hạn nhắc lại: hiện lại thẻ (ảnh chụp mới) và kêu chuông NẾU phiên vẫn đang cần bạn với đúng tin đã hẹn (không bao giờ làm mất tin).
+      dueHandlers.push((id, stamp) => {
+        const s = store.get(id);
+        pushState();
+        if (s && needStamp(s) === stamp && !isBackgroundSession(s) && !dnd() && !s.hidden && !ctx.settings.hiddenProjects.includes(s.projectName)) chimes.request("waiting", true);
+      });
       const od = broker.onDecided, oc = broker.onClosed;
       broker.onDecided = (v, r, o, by) => { od(v, r, o, by); permissionGone(v); };
       broker.onClosed = (v, reason) => { oc(v, reason); permissionGone(v); };

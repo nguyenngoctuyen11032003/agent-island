@@ -126,6 +126,18 @@ function itemOf(s: BoardSessionInput, rs: RosterSession | undefined, opts: Board
     return { ...base, status: "needs", need: s.waitingReason ?? "input", since: s.waitingSince ?? s.lastEventAt, ...(s.waitingMessage ? { detail: s.waitingMessage } : {}), unseen: !seenSince(s, s.waitingSince) };
   }
 
+  // 1b) Lượt vừa xong có câu hỏi/lỗi mà bạn chưa xem thì "Cần bạn" đứng TRƯỚC "đang chạy", kể cả khi agent phụ nền còn chạy
+  //     (nếu không câu hỏi/lỗi bị giấu sau "đợi N agent phụ", có thể hàng giờ).
+  if (s.state === "done") {
+    const doneAt = s.doneAt ?? s.lastEventAt;
+    const failed = !!s.failure && s.failure.at >= doneAt - 1000;
+    const asked = !failed && !!s.followUp;
+    if ((failed || asked) && !seenSince(s, doneAt)) {
+      const detail = failed ? s.failure?.message : s.followUp?.excerpt;
+      return { ...base, status: "needs", need: failed ? "error" : "reply", since: doneAt, unseen: true, ...(detail ? { detail } : {}) };
+    }
+  }
+
   // 2) Đang chạy: agent chính hoặc còn agent phụ.
   const mainActive = s.state !== "idle" && (main ? ACTIVE.has(main.state) || main.awaitingChildren === true : s.state === "running" || s.state === "stale");
   if (mainActive || helpers > 0 || s.state === "running" || s.state === "stale" || s.state === "waiting") {

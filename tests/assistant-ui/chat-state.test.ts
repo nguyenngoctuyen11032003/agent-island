@@ -129,3 +129,13 @@ describe("chatReducer — sự kiện thật của Agent A (lớp provider)", ()
     expect(s.msgs[1]).toMatchObject({ model: "sonnet", provider: "claude", usage: { input: 3, output: 1 } });
   });
 });
+
+describe("G3 C-E4 — đề xuất bị loại được giữ lại để báo", () => {
+  it("done kèm dropped → tin có dropped; không có thì không thêm", () => {
+    let s = run([start]);
+    s = run([{ type: "legacy", ev: { type: "done", convId: "c1", msgId: "a1", text: "ok", dropped: [{ type: "agent", reason: "flag-like" }] } }], s);
+    expect(s.msgs[1]!.dropped).toEqual([{ type: "agent", reason: "flag-like" }]);
+    const s2 = run([start, { type: "legacy", ev: { type: "done", convId: "c1", msgId: "a1", text: "ok" } }]);
+    expect(s2.msgs[1]!.dropped).toBeUndefined();
+  });
+});

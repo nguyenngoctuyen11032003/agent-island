@@ -83,3 +83,12 @@ export function filterItems(b: AgentBoard, f: BoardFilter): BoardItem[] {
 
 /** Câu đọc tổng (aria) cho thanh lọc. */
 export const summaryAria = (b: AgentBoard, bt: Bt) => bt("summaryAria", { total: b.items.length, needs: b.counts.needs, running: b.counts.running, done: b.counts.done });
+
+/** Giờ:phút theo ngôn ngữ ("14:05" / "2:05 PM"), cho "nhắc lại lúc …". */
+export const clockText = (ms: number, lang: Lang): string => new Date(ms).toLocaleTimeString(lang === "en" ? "en-US" : "vi-VN", { hour: "2-digit", minute: "2-digit" });
+
+/** Phiên đã mở bao lâu ("12m", "3h", "2d"); rỗng khi dưới 1 phút hoặc không có mốc thật. Chỉ từ `startedAt` có thật. */
+export function uptimeText(startedAt: number | undefined, now: number): string {
+  if (!startedAt || startedAt <= 0 || now - startedAt < 60_000) return "";
+  return agoText(now - startedAt);
+}

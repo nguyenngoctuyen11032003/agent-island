@@ -3,11 +3,13 @@ import {
   type AgentId, type AgentsSettings, type RuleScopeKind,
 } from "../../core/agent-types";
 import { defineFragment } from "./types";
+import { isValidAccelerator } from "../../core/hotkey";
 import { bool, int, oneOf, record, strList } from "./validate";
 
 /** Cài đặt "agents" (M6): quy tắc Luôn cho phép, danh sách an toàn, nhật ký, cảnh báo phiên, từ xa, adapter. Renderer đọc settings.features.agents. */
 export type AgentsFragment = AgentsSettings;
 
+const SORT_MODES = ["status", "project", "recent"] as const;
 const SCOPES: readonly RuleScopeKind[] = ["command", "tool-project", "tool-dir"];
 const SESSION_ID = /^[A-Za-z0-9._:-]{1,120}$/;
 const clean = (s: string) => s.replace(/[\u0000-\u001f\u007f]/g, "").trim();
@@ -61,6 +63,8 @@ const agents = defineFragment<AgentsFragment>({
         groupByProject: bool(se.groupByProject, fb.sessions.groupByProject),
         hideOlderHours: int(se.hideOlderHours, 0, 24 * 30, fb.sessions.hideOlderHours),
         onlyNeedsMe: bool(se.onlyNeedsMe, fb.sessions.onlyNeedsMe),
+        sortMode: oneOf(se.sortMode, SORT_MODES, fb.sessions.sortMode),
+        nextNeedsHotkey: typeof se.nextNeedsHotkey === "string" && isValidAccelerator(se.nextNeedsHotkey.trim()) ? se.nextNeedsHotkey.trim() : fb.sessions.nextNeedsHotkey,
       },
       remote: { enabled: bool(rm.enabled, fb.remote.enabled), wslMode: oneOf(rm.wslMode, ["auto", "mirrored", "nat"] as const, fb.remote.wslMode) },
       adapters,

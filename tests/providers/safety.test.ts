@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { claudeArgs } from "../../src/main/providers/claude-cli";
 import { codexArgs } from "../../src/main/providers/codex-cli";
-import { describeProviderSafety, unsafeReasons } from "../../src/main/providers/safety";
+import { agentUnsafeReasons, describeProviderSafety, unsafeReasons } from "../../src/main/providers/safety";
 
 /**
  * Quyền hạn của CLI mà trợ lý gọi. Nguồn sự thật = chính các đối số sẽ truyền (claudeArgs/codexArgs), đã đối chiếu
@@ -81,5 +81,13 @@ describe("describeProviderSafety: nguồn sự thật là đối số thật", (
   });
   it("ghi chú không rỗng và có thể hiển thị", () => {
     for (const p of ["claude", "codex"] as const) expect(describeProviderSafety(p).note.length).toBeGreaterThan(20);
+  });
+});
+
+describe("công cụ điều khiển máy mới (D-T): allowlist chỉ THÊM, không nới sang công cụ khác", () => {
+  it("mọi tên trong CU_TOOL_NAMES được phép dưới dạng mcp__agent-island-cu__<tên>; Bash/Edit/máy chủ khác vẫn bị chặn", async () => {
+    const { CU_TOOL_NAMES } = await import("../../src/core/cu");
+    for (const t of CU_TOOL_NAMES) expect(agentUnsafeReasons("claude", ["--allowedTools", `mcp__agent-island-cu__${t}`]).filter((x) => x.startsWith("--allowedTools")), t).toEqual([]);
+    for (const bad of ["Bash(*)", "Edit", "mcp__evil__clipboard", "mcp__agent-island-cu__Clipboard", "mcp__agent-island-cu__wait-for", "mcp__agent-island-cu__../x"]) expect(agentUnsafeReasons("claude", ["--allowedTools", bad]).some((x) => x.startsWith("--allowedTools")), bad).toBe(true);
   });
 });

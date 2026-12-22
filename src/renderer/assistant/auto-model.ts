@@ -3,7 +3,7 @@ import { PROVIDER_IDS } from "../../core/provider-types";
 import { fold, providerState, usable } from "./models";
 
 /** Lý do chọn (hiện thành chú thích nhỏ; khóa i18n "assistant.why_<reason>"). */
-export type AutoReason = "short" | "code" | "analysis" | "general";
+export type AutoReason = "short" | "code" | "analysis" | "task" | "general";
 export type AutoKind = AutoReason;
 
 // Từ khóa lập trình chỉ tính khi đứng trong ngữ cảnh mã ("let x =", "function f(", "class A {", "import os", "select … from"):
@@ -11,17 +11,23 @@ export type AutoKind = AutoReason;
 const CODE_HINTS = /```|\b(?:const|def|async|await|npm|git|pip|docker)\b|\b(?:let|var)\s+[\w$]+\s*[=:;]|\bfunction\s*[\w$]*\s*\(|\bclass\s+\w+\s*(?:\{|\(|:|extends\b)|^\s*import\s+[\w.{*$]|\b(?:select|SELECT)\b.+\b(?:from|FROM)\b|\b(?:insert|INSERT)\s+(?:into|INTO)\b|=>|[{};]\s*$|\w+\(.*\)\s*[{:]|at \S+ \(\S+:\d+:\d+\)|Traceback|Exception|error TS\d+/m;
 const ANALYSIS_HINTS = /\b(analy[sz]e|analysis|compare|explain|why|step by step|trade-?offs?|design|architecture|review|debug|refactor|plan|strategy|pros and cons)\b|phan tich|so sanh|giai thich|tai sao|vi sao|tung buoc|chi tiet|danh gia|thiet ke|kien truc|ke hoach|chien luoc|uu nhuoc|toi uu|sua loi|review/;
 
+// Câu GIAO VIỆC (tạo/sửa/cài/tìm/tóm tắt/dọn… một thứ gì đó trên máy): dù ngắn vẫn cần model đủ mạnh để viết đúng "task" cho agent và hiểu ý,
+// nên không xuống tầng nhanh. (Model chạy việc làm thật không do tệp này quyết: xem ChatController.decide / cài đặt workModel.)
+const TASK_OBJ = "file|tep|thu muc|folder|directory|desktop|downloads?|documents|o dia|man hinh|app|ung dung|trinh duyet|browser|website|web|trang web|excel|word|pdf|anh|hinh|script|lenh|command|npm|git|repo|ban sao|sao luu|backup|csv|bao cao|report|may tinh|may nay|computer|\\bpc\\b|test|build|code|ma nguon";
+const TASK_HINTS = new RegExp(`\\b(?:tao|lam|sua|tim|tom tat|don dep|don(?!['’])|sap xep|doi ten|chuyen|xoa|tai|xuat|trich|gui|chay|mo|cai dat|dong goi|bien dich|dat lich|create|make|fix|find|search for|summari[sz]e|clean ?up|organi[sz]e|rename|move|delete|download|convert|extract|run|open|send|deploy|generate|scrape|compile)\\b.{0,40}(?:${TASK_OBJ})|\\b(?:cai dat|install|setup|set up|automate|tu dong hoa)\\b.{0,30}\\w|\\b(?:tao|lam|sua|tim|cai|xoa|mo|chay)\\b.{0,12}giup (?:minh|toi|em)`);
+
 /** Phân loại câu hỏi bằng tín hiệu rẻ (độ dài, dấu hiệu code, từ khóa phân tích Việt/Anh). */
 export function classify(text: string): AutoKind {
   const t = text.trim();
   const f = fold(t);
   if (CODE_HINTS.test(t) || (t.match(/\n/g)?.length ?? 0) >= 6) return "code";
   if (ANALYSIS_HINTS.test(f) || t.length > 320) return "analysis";
+  if (TASK_HINTS.test(f)) return "task";
   if (t.length <= 90 && !t.includes("\n")) return "short";
   return "general";
 }
 
-const WANT: Record<AutoKind, ModelTier> = { short: "fast", general: "balanced", code: "deep", analysis: "deep" };
+const WANT: Record<AutoKind, ModelTier> = { short: "fast", general: "balanced", task: "balanced", code: "deep", analysis: "deep" };
 const FALLBACK: Record<ModelTier, ModelTier[]> = { fast: ["fast", "balanced", "deep"], balanced: ["balanced", "fast", "deep"], deep: ["deep", "balanced", "fast"] };
 
 export interface AutoInput {

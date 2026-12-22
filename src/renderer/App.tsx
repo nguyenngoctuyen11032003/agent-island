@@ -18,7 +18,7 @@ import { IslandRecDot } from "./notes";
 import { KeyHints, useFocusMode, useIslandGestures } from "./input";
 import { Expanded, type View } from "./Expanded";
 import { findTab } from "./tabs-registry";
-import { ackActivity, AgentNotice, GenericNotice } from "./Notice";
+import { ackActivity, AgentNotice, GenericNotice, isMergedNotice, MergedNotice } from "./Notice";
 import { permDefaults } from "./permq/defaults";
 import { Pill, bubbleBody } from "./Pill";
 import { InboxBadge } from "./InboxTab";
@@ -618,7 +618,9 @@ export function App() {
               {cmode === "pill" && !bubblesOn && snap.profile && <ProfileBadge className="prf-pill" />}
               {cmode === "pill" && !bubblesOn && snap.profile?.policy.display === "edge-reveal" && (snap.data.media || snap.profile.hiddenCount > 0) && <MovieEdge media={snap.data.media as never} hiddenCount={snap.profile.hiddenCount} onOpenInbox={openFromClick} />}
               {cmode === "pill" && !bubblesOn && snap.settings.modules.chips === true && ((snap.data.chips as unknown[] | undefined)?.length ?? 0) > 0 && <ProgressChips variant="pill" />}
-              {cmode === "notice" && primary && (agentSession
+              {cmode === "notice" && primary && (isMergedNotice(primary)
+                ? <MergedNotice a={primary} onOpen={() => openActivity(primary)} />
+                : agentSession
                 ? <AgentNotice session={agentSession} now={now} perms={perms} onOpen={() => openActivity(primary)} detail={peeking} sessions={snap?.sessions} defaults={snap ? permDefaults(snap) : undefined} />
                 : peek
                   ? <div className="notice" onClick={openFromClick}><div className="notice-row"><PeekView data={peek} /></div></div>

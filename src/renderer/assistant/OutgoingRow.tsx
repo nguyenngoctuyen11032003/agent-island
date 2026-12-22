@@ -47,7 +47,7 @@ export function OutgoingView({ data, ctx, onCtx, inboxPick, onInboxPick, open, o
   const label = (g: SourceGroup) => t(`assistant.src_${g}`);
   const summary = groups.filter((g) => g !== "history").map(label).join(" · ") || t("assistant.willSendOnly");
   const inbox = data.sources.find((s) => s.id === "inbox");
-  const toggle = (g: "agents" | "calendar") => onCtx({ ...ctx, [g]: !ctx[g] });
+  const toggle = (g: "agents" | "calendar" | "memory") => onCtx({ ...ctx, [g]: g === "memory" ? ctx.memory === false : !ctx[g] });
 
   const redText = (it: OutgoingItem) => it.redactions.map((r) => `${t(`assistant.kind_${KIND_KEY[r.kind]}`)} ×${r.count}`).join(", ");
   const meta = (it: OutgoingItem) => (it.included ? fmt(t("assistant.chars"), { n: fmtChars(it.chars) }) : t(`assistant.reason_${REASON_KEY[it.reason ?? "off"]}`));
@@ -67,11 +67,11 @@ export function OutgoingView({ data, ctx, onCtx, inboxPick, onInboxPick, open, o
           <ul className="asp-rows">
             {rows.map((it) => {
               const g = groupOf(it.id);
-              const switchable = g === "agents" || g === "calendar";
+              const switchable = g === "agents" || g === "calendar" || g === "memory";
               return (
                 <li key={it.id} className={`asp-row ${it.included ? "on" : "off"}`}>
                   {switchable ? (
-                    <label className="asp-check"><input type="checkbox" checked={ctx[g as "agents" | "calendar"]} onChange={() => toggle(g as "agents" | "calendar")} aria-label={fmt(t("assistant.sendSource"), { src: label(g) })} /><span>{label(g)}</span></label>
+                    <label className="asp-check"><input type="checkbox" checked={g === "memory" ? ctx.memory !== false : ctx[g as "agents" | "calendar"]} onChange={() => toggle(g as "agents" | "calendar" | "memory")} aria-label={fmt(t("assistant.sendSource"), { src: label(g) })} /><span>{label(g)}</span></label>
                   ) : <span className="asp-name">{label(g)}</span>}
                   <span className="asp-meta">{meta(it)}</span>
                   {it.included && it.redactions.length > 0 && <span className="asp-red" title={redText(it)}>{fmt(t("assistant.maskedN"), { n: it.redactions.reduce((a, r) => a + r.count, 0) })}: {redText(it)}</span>}

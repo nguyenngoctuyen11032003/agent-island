@@ -78,10 +78,14 @@ export type StartInput = { task: string; cwd: string; level?: AgentLevel; cu?: b
 const COMPUTER_MIN_STEPS = 200;
 const COMPUTER_MIN_SHOTS = 150;
 const COMPUTER_EFFORT = "low";
-export type StartResult = { ok: true; id: string } | { ok: false; code: StartFailCode; message?: string };
+/** Codex ở "low" hay bỏ dở việc nhiều bước (D-P): dùng "medium" cho điều khiển máy. */
+const COMPUTER_EFFORT_CODEX = "medium";
+export type StartResult = { ok: true; id: string; /** Việc từ chat đang xếp hàng chờ việc trước xong (chạy tuần tự, không bao giờ hai CLI cùng lúc). */ queued?: true } | { ok: false; code: StartFailCode; message?: string };
 export type StartFailCode = "cu-declined" | "disabled" | "busy" | "empty-task" | "bad-cwd" | "cwd-broad" | "no-provider" | "unsafe-args" | "spawn-failed" | "api-not-ready" | "invalid";
 
 type NewItem = AgentItem extends infer T ? (T extends AgentItem ? Omit<T, "id"> : never) : never;
+/** Số việc từ chat được xếp hàng khi đang có việc khác chạy (một tin có thể giao tối đa 3 khối). */
+const MAX_QUEUE = 3;
 const MAX_ITEMS = 400;
 const MAX_ITEM_TEXT = 8000;
 const IDLE_END_MS = 5 * 60_000;
@@ -117,6 +121,8 @@ class Run {
   model = "";
   /** Đã báo kết quả của lượt hiện tại về chat chưa. */
   reported = false;
+  /** Mốc đầu LƯỢT hiện tại: trần bước/ảnh/thời gian tính từ đây (reset mỗi lượt giao việc nối tiếp), không cộng dồn cả phiên. */
+  turn = { steps: 0, shots: 0, at: 0 };
   constructor(public id: string, public provider: AgentProvider | "api", public providerReason: AgentRunView["providerReason"], public level: AgentLevel, public cwd: string, public task: string, public startedAt: number, public deadline: number, public cu: boolean, public notes: string[], public canFollowUp: boolean) {}
 }
 
@@ -124,6 +130,10 @@ export class AgentService {
   private run: Run | null = null;
   private emitTimer: unknown = null;
   private seq = 0;
+  /** Đã giành quyền khởi động (gán ĐỒNG BỘ ở đầu start(), trước mọi await): `this.run` chỉ được gán sau các await nên không đủ để chặn đua. */
+  private starting = false;
+  private queue: StartInput[] = [];
+  private draining = false;
 
   constructor(private d: ServiceDeps) {}
 
@@ -149,7 +159,7 @@ export class AgentService {
     if (!r) return null;
     const now = this.d.now();
     const s = this.d.settings();
-    const usage: AgentUsage = { steps: r.usage.steps, screenshots: r.usage.screenshots, elapsedMs: Math.max(0, (r.ended ? this.endedAt(r) : now) - r.startedAt), tokens: r.usage.tokens, ...(r.usage.costUsd !== undefined ? { costUsd: r.usage.costUsd } : {}) };
+    const usage: AgentUsage = { steps: r.usage.steps - r.turn.steps, screenshots: r.usage.screenshots - r.turn.shots, elapsedMs: Math.max(0, (r.ended ? this.endedAt(r) : now) - (r.turn.at || r.startedAt)), tokens: r.usage.tokens, ...(r.usage.costUsd !== undefined ? { costUsd: r.usage.costUsd } : {}) };
     return {
       id: r.id, state: r.state, provider: r.provider, providerReason: r.providerReason, level: r.level, cwd: r.cwd, task: cleanAgentText(r.task, 400),
       startedAt: r.startedAt, deadline: r.deadline, usage,
@@ -184,7 +194,49 @@ export class AgentService {
 
   /* ---------------------------------------------------------------- bắt đầu */
 
+  /**
+   * Bắt đầu một việc. KHÓA gán ngay đầu hàm, trước mọi await: nhiều lệnh start gọi gần như cùng lúc (một tin có thể mang 3 khối work/computer
+   * tự chạy) không bao giờ sinh nhiều CLI. Việc từ chat gặp lúc đang bận được XẾP HÀNG (tối đa 3) chạy tuần tự; việc từ khung
+   * Chế độ làm việc thì báo "busy" như cũ.
+   */
   async start(inp: StartInput): Promise<StartResult> {
+    if (this.starting) return this.enqueue(inp);
+    this.starting = true;
+    try { return await this.startNow(inp); } finally { this.starting = false; this.afterChange(); }
+  }
+
+  private enqueue(inp: StartInput): StartResult {
+    if (!(inp.chat === true || inp.computer === true) || this.queue.length >= MAX_QUEUE) return { ok: false, code: "busy" };
+    this.queue.push(inp);
+    this.push();
+    return { ok: true, id: "queued", queued: true };
+  }
+
+  /** Việc trước đã xong lượt / đã kết thúc → chạy việc xếp hàng kế tiếp (tuần tự). */
+  private afterChange() { void this.drain(); }
+  private async drain(): Promise<void> {
+    if (this.draining) return;
+    this.draining = true;
+    try {
+      while (this.queue.length && !this.starting) {
+        const cur = this.run;
+        // Chỉ chạy khi không còn việc đang làm: phiên đã kết thúc, hoặc chỉ đang chờ tin tiếp mà kết quả đã báo (startNow khép nó lại).
+        const idle = !cur || isTerminal(cur.state) || (cur.state === "followup" && cur.reported);
+        if (!idle) return;
+        const next = this.queue.shift()!;
+        this.starting = true;
+        let res: StartResult;
+        try { res = await this.startNow(next); } catch (e) { res = { ok: false, code: "spawn-failed", message: (e as Error).message }; } finally { this.starting = false; }
+        if (!res.ok && next.convId && this.d.chatResult) {
+          const vi = this.d.lang() === "vi";
+          try { this.d.chatResult({ convId: next.convId.slice(0, 200), ok: false, text: vi ? `Không bắt đầu được việc đã xếp hàng (${res.code}${res.message ? `: ${res.message}` : ""}).` : `Could not start the queued task (${res.code}${res.message ? `: ${res.message}` : ""}).`, provider: "claude" }); } catch { /* chat đã đóng */ }
+        }
+        if (res.ok) return; // đang chạy việc này; các việc còn lại chờ nó xong
+      }
+    } finally { this.draining = false; }
+  }
+
+  private async startNow(inp: StartInput): Promise<StartResult> {
     const s = this.d.settings();
     const computer = inp.computer === true;
     const chat = !computer && inp.chat === true;
@@ -238,9 +290,9 @@ export class AgentService {
     if (pick.reason === "claude-unavailable") notes.push("provider-fallback");
 
     const base = computer ? computerSystemPrompt(this.d.lang()) : agentSystemPrompt({ lang: this.d.lang(), cwd, cu: !!cuMcp, level, provider });
-    const system = chat ? `${base}\n${chatWorkPrompt(this.d.lang(), !!this.d.cu.available())}` : base;
+    const system = chat ? `${base}\n${chatWorkPrompt(this.d.lang(), !!this.d.cu.available(), provider)}` : base;
     const model = computer || chat ? inp.model ?? (chat ? s.model : "") : s.model;
-    const effort = computer ? COMPUTER_EFFORT : s.effort;
+    const effort = computer ? (provider === "codex" ? COMPUTER_EFFORT_CODEX : COMPUTER_EFFORT) : s.effort;
     const userConfig = computer ? false : s.userConfig;
     const args = provider === "claude"
       ? claudeAgentArgs({ level, model, effort, system, userConfig, userMcp: computer ? false : s.userMcp, cu: cuMcp })
@@ -254,6 +306,7 @@ export class AgentService {
     r.chat = chat;
     r.convId = convId;
     r.model = model;
+    r.turn.at = now;
     r.maxSteps = computer ? Math.max(s.maxSteps, COMPUTER_MIN_STEPS) : s.maxSteps;
     r.maxScreenshots = computer ? Math.max(s.maxScreenshots, COMPUTER_MIN_SHOTS) : s.maxScreenshots;
     this.run = r;
@@ -331,8 +384,8 @@ export class AgentService {
         if (isShot) { r.usage.screenshots++; r.shotCounted.add(w.id); }
         const it = this.add(r, { k: "tool", toolId: w.id, tool: toolLabel(w.tool), summary: describeTool(w.tool, w.input), status: "run" });
         r.toolItems.set(w.id, it.id);
-        if (r.usage.steps > r.maxSteps) this.stop("steps");
-        else if (isShot && r.usage.screenshots > r.maxScreenshots) this.stop("screenshots");
+        if (r.usage.steps - r.turn.steps > r.maxSteps) this.stop("steps");
+        else if (isShot && r.usage.screenshots - r.turn.shots > r.maxScreenshots) this.stop("screenshots");
         return;
       }
       case "tool_result": {
@@ -348,7 +401,7 @@ export class AgentService {
         if (w.images.length > 0 && !r.shotCounted.has(w.id)) {
           r.shotCounted.add(w.id);
           r.usage.screenshots++;
-          if (r.usage.screenshots > r.maxScreenshots) this.stop("screenshots");
+          if (r.usage.screenshots - r.turn.shots > r.maxScreenshots) this.stop("screenshots");
         }
         return;
       }
@@ -363,6 +416,8 @@ export class AgentService {
           this.finishError(r, c.code, c.message, c.hint);
           return;
         }
+        // Hết lượt: hạn thời gian của lượt này xong việc (phiên chờ tin tiếp do bộ hẹn nhàn rỗi lo; lượt sau có hạn mới).
+        if (r.deadlineTimer) { this.d.clearTimeout(r.deadlineTimer); r.deadlineTimer = undefined; }
         const summary = cleanAgentText(w.text || r.textTurn, 4000);
         r.summary = summary || r.summary;
         r.textTurn = "";
@@ -372,6 +427,7 @@ export class AgentService {
           this.clearIdle(r);
           r.idleTimer = this.d.setTimeout(() => { if (r.state === "followup") { r.proc?.endInput(); } }, IDLE_END_MS);
         } else { r.state = "done"; r.proc?.endInput(); }
+        this.afterChange(); // trạng thái đã chuyển (followup/done): việc xếp hàng kế tiếp được chạy
         return;
       }
     }
@@ -418,9 +474,21 @@ export class AgentService {
     this.add(r, { k: "user", text: cleanAgentText(t, MAX_ITEM_TEXT) });
     r.state = "running";
     r.reported = false;
+    this.newTurn(r);
     if (!r.proc?.writeLine({ type: "user", message: { role: "user", content: t } })) { this.finishError(r, "failed", "stdin closed"); return { ok: false, code: "closed" }; }
     this.push();
     return { ok: true };
+  }
+
+  /** Lượt mới (tin nối tiếp): trần bước/ảnh/thời gian tính lại từ đây. Trần CỨNG của từng lượt vẫn nguyên (maxSteps/maxMinutes/maxScreenshots). */
+  private newTurn(r: Run) {
+    const s = this.d.settings();
+    const now = this.d.now();
+    r.turn = { steps: r.usage.steps, shots: r.usage.screenshots, at: now };
+    r.stopReason = undefined;
+    r.deadline = now + s.maxMinutes * 60_000;
+    if (r.deadlineTimer) this.d.clearTimeout(r.deadlineTimer);
+    r.deadlineTimer = this.d.setTimeout(() => this.stop("minutes"), s.maxMinutes * 60_000);
   }
 
   /** Người dùng trả lời một thẻ duyệt ngay trong khung trợ lý (cùng broker với island). */
@@ -436,6 +504,7 @@ export class AgentService {
 
   /** Dừng ngay: từ chối mọi duyệt đang chờ, giết cả cây tiến trình theo PID. */
   stop(reason: AgentStopReason = "user"): boolean {
+    this.queue = [];
     const r = this.run;
     if (!r || r.ended) return false;
     r.stopReason = reason;
@@ -462,14 +531,36 @@ export class AgentService {
     for (const p of [...r.pending.values()]) { try { p.cancel(); } catch { /* bỏ qua */ } }
     r.pending.clear();
     for (const it of r.items) { if (it.k === "tool" && it.status === "run") it.status = "err"; if (it.k === "perm" && it.state === "pending") it.state = "denied"; }
+    // Dừng/lỗi/chạm trần giữa chừng: giữ lời model nói gần nhất làm tóm tắt để giao diện không trống trơn (tiến độ không bị mất).
+    if (r.state !== "done" && !r.summary) { const lt = [...r.items].reverse().find((i) => i.k === "text")?.text; if (lt) r.summary = cleanAgentText(lt, 4000); }
     r.abort.abort();
     try { r.proc?.kill(); } catch { /* đã thoát */ }
     this.flush();
+    this.afterChange();
     // Lượt đang dở mà phiên kết thúc (lỗi, dừng, chạm trần): vẫn báo về chat để người dùng biết.
     if (!r.reported) {
       if (r.state === "done") this.report(r, true, r.summary ?? "");
-      else this.report(r, false, r.error ? `${r.error.message}${r.error.hint ? ` (${r.error.hint})` : ""}` : stopText(r.stopReason, this.d.lang()));
+      else this.report(r, false, this.stopReport(r));
     }
+  }
+
+  /**
+   * Báo cáo khi lượt KHÔNG xong trọn (chạm trần, lỗi, dừng): ngoài lý do còn kèm phần đã làm — lời model nói gần nhất + vài bước cuối + số bước/phút —
+   * để người dùng không mất tiến độ; chạm trần thì thêm cách làm tiếp ("làm tiếp"; phiên đã đóng nên việc mới nhận lại phần đã làm từ báo cáo này).
+   */
+  private stopReport(r: Run): string {
+    const vi = this.d.lang() === "vi";
+    const head = r.error ? `${r.error.message}${r.error.hint ? ` (${r.error.hint})` : ""}` : stopText(r.stopReason, this.d.lang());
+    const lastText = [...r.items].reverse().find((i) => i.k === "text")?.text ?? r.summary ?? "";
+    const tools = r.items.filter((i): i is Extract<AgentItem, { k: "tool" }> => i.k === "tool").slice(-5).map((i) => cleanAgentText(`${i.tool}: ${i.summary}`, 90));
+    const steps = r.usage.steps - r.turn.steps;
+    const mins = Math.max(0, Math.round(((this.endTimes.get(r) ?? this.d.now()) - (r.turn.at || r.startedAt)) / 60_000));
+    const parts = [head];
+    if (lastText.trim()) parts.push(`${vi ? "Đã làm được:" : "Done so far:"} ${cleanAgentText(lastText, 1200)}`);
+    if (tools.length) parts.push(`${vi ? "Các bước gần nhất:" : "Latest steps:"} ${tools.join("; ")} (${vi ? `đã chạy ${steps} bước trong ${mins} phút` : `${steps} steps in ${mins} min`}).`);
+    const cap = r.stopReason === "steps" || r.stopReason === "minutes" || r.stopReason === "screenshots";
+    if (cap && !r.error) parts.push(vi ? "Nhắn \"làm tiếp\" để mình tiếp tục từ chỗ này (lượt mới có giới hạn riêng)." : "Say \"continue\" and I will pick up from here (a new turn gets its own limits).");
+    return parts.join("\n");
   }
 
   /** Gửi kết quả lượt hiện tại về cuộc trò chuyện đã giao việc (mỗi lượt đúng một lần). */

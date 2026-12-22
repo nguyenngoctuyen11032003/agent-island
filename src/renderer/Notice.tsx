@@ -166,9 +166,21 @@ export function sendAck(p: AckPayload): void {
  * Nhấp một hoạt động trên viên thuốc/chip/bong bóng = đã đọc: agent → các phiên liên quan; module khác → chính hoạt động đó (chỉ loại thoáng qua mới bị ẩn).
  * Hoạt động chạy nền ("N agent đang chạy") không phải thông báo nên không đánh dấu gì.
  */
+/** Thẻ gộp N phiên cùng xong/hỏi (core/notice-merge.ts): khóa `ask:multi` / `done:multi`, mang mọi khóa "đã xem" của nhóm. */
+export const isMergedNotice = (a?: Activity): boolean => !!a && a.moduleId === "agents" && /^(ask|done):multi$/.test(a.key) && Array.isArray((a.data as { ackKeys?: unknown } | undefined)?.ackKeys);
+
+/** Đánh dấu đã xem MỌI phiên trong thẻ gộp (khóa có dạng `loại:phiên:mốc`; khóa lạ bị bỏ qua, phía main cũng kiểm lại). */
+function ackMerged(a: Activity): void {
+  for (const k of ((a.data as { ackKeys?: unknown[] }).ackKeys ?? []).slice(0, 50)) {
+    const m = typeof k === "string" ? /^(?:wait|ask|done):(.+):\d+$/.exec(k) : null;
+    if (m) sendAck({ kind: "agent", sessionId: m[1]!, ackKey: k as string });
+  }
+}
+
 export function ackActivity(a?: Activity): void {
   if (!a) return;
   const d = (a.data ?? {}) as { sessionId?: unknown; ackKey?: unknown; needs?: unknown; id?: unknown };
+  if (isMergedNotice(a)) { ackMerged(a); return; }
   if (a.moduleId === "agents") {
     if (typeof d.sessionId === "string") sendAck({ kind: "agent", sessionId: d.sessionId, ...(typeof d.ackKey === "string" ? { ackKey: d.ackKey } : {}) });
     else if (Array.isArray(d.needs)) for (const n of d.needs.slice(0, 10)) { const sid = (n as { sessionId?: unknown } | null)?.sessionId; if (typeof sid === "string") sendAck({ kind: "agent", sessionId: sid }); }
@@ -260,6 +272,25 @@ export function AgentNotice({ session, now, perms, onOpen, sessions, defaults, d
       {askNext && <TerminalRow session={head} note={head.followUp ? tq("askNext") : tq("askFailed")} />}
       {/* Từ 2 yêu cầu: hàng đợi có "1/3", điều hướng, duyệt hàng loạt có xác nhận; yêu cầu cũ nhất không bị chôn. */}
       {perms.length >= 2 ? <PermQueue perms={perms} sessions={sessions ?? [session]} defaults={defaults ?? {}} now={now} {...windowActions()} /> : perm && <><PermCard perm={perm} defaults={defaults} now={now} /><PermCountdown perm={perm} now={now} t={tq} /></>}
+    </div>
+  );
+}
+
+/** Một thẻ cho N phiên cùng xong/hỏi bạn: số đếm + vài tên đầu; nhấp = đã xem cả nhóm và mở tab Agent. */
+export function MergedNotice({ a, onOpen }: { a: Activity; onOpen(): void }) {
+  const { t: tq } = useTq();
+  const d = a.data as { count?: number; ask?: boolean };
+  return (
+    <div className={`notice done${d.ask ? " ask" : ""}`} onClick={() => { ackMerged(a); onOpen(); }} role="button" tabIndex={0}
+      onKeyDown={(e) => { if (e.target === e.currentTarget && (isRealKey(e) || e.key === " ")) { e.preventDefault(); ackMerged(a); onOpen(); } }}>
+      <div className="notice-row">
+        <span className={`gicon ${a.summary.tone ?? ""}`}><Icon name={a.summary.icon} size={18} /></span>
+        <div className="grow">
+          <div className="title">{a.summary.text}</div>
+          {a.summary.sub && <div className="sub">{a.summary.sub}</div>}
+        </div>
+        <span className="notice-count" title={tq("mergedOpenHint")}>{d.count ?? 0}</span>
+      </div>
     </div>
   );
 }

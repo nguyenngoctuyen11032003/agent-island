@@ -9,7 +9,7 @@ import type { CuT } from "./i18n";
 import { actionKey, decisionKey, fill, fmtClock, remainingOf, riskKey, riskTone, startFailKey, stopKey } from "./model";
 
 export interface CuConfig { enabled: boolean; level: SessionLevel; maxMinutes: number; hotkey: string; maxActionsPerMin: number }
-export const CU_DEFAULTS: CuConfig = { enabled: false, level: "ask-medium", maxMinutes: 30, hotkey: "Ctrl+Alt+Shift+S", maxActionsPerMin: 60 };
+export const CU_DEFAULTS: CuConfig = { enabled: false, level: "ask-medium", maxMinutes: 30, hotkey: "Ctrl+Alt+Shift+S", maxActionsPerMin: 90 };
 
 export interface CuSettingsViewProps {
   t: CuT;

@@ -16,7 +16,9 @@ export async function enrich() {
 }
 
 async function enrichOnce() {
+  const live = new Set<string>();
   for (const s of store.all()) {
+    if (s.transcriptPath && s.state !== "ended") live.add(s.transcriptPath);
     if (!s.transcriptPath || (s.state === "ended" && s.stats.tokens !== undefined)) continue;
     const t = await transcripts.readAsync(s.transcriptPath);
     if (t) {
@@ -25,6 +27,7 @@ async function enrichOnce() {
       if (t.title && t.title !== s.title) store.patch(s.id, { title: t.title });
     }
   }
+  transcripts.retain(live); // phiên đã kết thúc/bị dọn: giải phóng con trỏ + tập message id của transcript
   // Codex: tên luồng (thread_name) trong $CODEX_HOME/session_index.jsonl, khóa theo id phiên.
   const codex = store.all().filter((s) => (s.agent === "codex" || s.source === "codex") && s.state !== "ended");
   if (codex.length) {

@@ -10,11 +10,11 @@ import { ensureToken, saveSettings } from "./settings";
 import { fragmentOf } from "./settings-fragments";
 import peeksSettings from "./settings-fragments/peeks";
 import { startServer } from "./server";
-import { drainSpool } from "./spool";
+import { drainSpool, drainSpoolInto } from "./spool";
 import { createIslandWindow, setKeepAliveWhenHidden } from "./window";
 import { bindOrb, bindPlacement, createIslandOrb, createIslandPlacement } from "./placement";
 import { publishDisplays } from "./features/place";
-import { onSmartChange, smartFullscreen, smartHolds } from "./features/smart";
+import { hasUrgentShown, onSmartChange, smartFullscreen, smartHolds, smartUrgent } from "./features/smart";
 import { lastOrbReport, onOrbReport } from "./features/orb";
 import { registerFeatures } from "./ipc-registry";
 import { installSecurity } from "./security/install";
@@ -29,9 +29,10 @@ import { createFullscreenWatch } from "./modules/fullscreen-watch";
 import { alive, applyCodexExtras, cleanArgv, safeSend } from "./integrate";
 import { isPowerSaving, onPowerSaving } from "./power";
 import { stopWindowsShare } from "./share-windows";
-import { broker, chatStore, contextAtBySession, contextBySession, ctx, dnd, launcherIndex, log, modOn, mods, settingsListeners, shelf, store, usageTracker } from "./app/context";
+import { broker, chatStore, memoryStore, contextAtBySession, contextBySession, ctx, dnd, launcherIndex, log, modOn, mods, settingsListeners, shelf, store, usageTracker } from "./app/context";
 import { initModules } from "./app/modules";
-import { applied, applyEnvelope, pushState } from "./app/snapshot";
+import { applied, applyEnvelope, pushState, urgentTap } from "./app/snapshot";
+import { fullscreenWindowAction } from "../core/smart-decide";
 import { createAgentNotices } from "./app/notices";
 import { agentsSettings, hub, initAgentsHub } from "./app/agents-hub";
 import { createRemoteService } from "./remote/service";
@@ -154,6 +155,7 @@ async function boot() {
   // Mã hóa nghỉ (DPAPI): mở khóa dữ liệu (Async, một lần) TRƯỚC khi nạp sessions.json / conversations.json. Không mở được → dữ liệu giữ dạng cũ, không mất gì.
   await initDataVault((m) => log(m));
   chatStore.load();
+  memoryStore.load();
   onFatalFlush(() => store.flush());
   onFatalFlush(() => chatStore.flush());
   onFatalFlush(() => hub.perm?.rules.flush());
@@ -258,10 +260,12 @@ async function boot() {
     if (!alive(ctx.island)) return;
     smartFullscreen(fsActive);
     const held = smartHolds();
-    if (fsActive && held !== "orb") { if (lastOrbReport().assistantLive) ctx.island.showInactive(); else ctx.island.hide(); }
-    else if (!fsActive && held === "hidden") return;
-    else ctx.island.showInactive();
+    // Việc mức 4 (agent chờ bạn, họp khẩn) không bị che: smart bật → Orb; smart tắt → island thu gọn vẫn hiện (B1). Luật ở fullscreenWindowAction.
+    const act = fullscreenWindowAction({ fsActive, held, assistantLive: lastOrbReport().assistantLive, urgent: hasUrgentShown() });
+    if (act === "show") ctx.island.showInactive();
+    else if (act === "hide") ctx.island.hide();
   };
+  urgentTap.set = (u) => { const was = hasUrgentShown(); smartUrgent(u); if (u !== was && fsActive) applyFullscreen(); };
   onSmartChange(applyFullscreen);
   onOrbReport(() => { if (fsActive) applyFullscreen(); });
   setKeepAliveWhenHidden(() => lastOrbReport().assistantLive);
@@ -294,6 +298,7 @@ async function boot() {
   // Máy ngủ thì dừng hẳn, dậy thì chạy bù một lần; tiết kiệm pin thì quét thưa (60 s thay vì 20 s).
   const sweep = async () => {
     if (modOn("agents")) {
+      drainSpoolInto(applyEnvelope); // sự kiện hook bị spool lúc app bận (timeout 500 ms) được đọc lại, không chờ tới lần mở sau
       store.sweep(); await enrich(); hub.agentx?.tick();
       // Adapter mức "process" (opencode, aider): chỉ spawn `tasklist` khi người dùng đã bật ít nhất một adapter loại này.
       try { for (const ev of (await hub.adapters?.pollProcesses((id) => agentsSettings().adapters[id])) ?? []) store.apply(ev); } catch (e) { log(`[adapters] pollProcesses: ${(e as Error).message}`); }

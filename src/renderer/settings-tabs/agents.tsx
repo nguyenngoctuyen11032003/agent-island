@@ -7,6 +7,7 @@ import type { Key } from "../i18n";
 import { PermSettings } from "../perm";
 import { RemoteSection } from "../remote";
 import { Group, Num, Row, Toggle } from "../settings-ui";
+import { HotkeyInput } from "../HotkeyInput";
 import { openSettingsPage } from "./agent-links";
 import { CodexSettings, codexIndex } from "./codex";
 import { ApproveOnIsland, HookClaude } from "./hook-claude";
@@ -84,6 +85,11 @@ function sessionsGroup(p: SettingsTabProps, a: AgentsSettings, k: K, save: Save)
       <Row title={k("sound")} def={dv("sound")} desc={k("soundD")}><Toggle on={s.sound} onChange={(v) => void set({ sound: v })} label="sound" /></Row>
       <Row title={k("stale")} def={dv("staleSec", "s")} desc={k("staleD")}><Num v={s.staleSec} min={30} max={1800} unit="s" set={(n) => void set({ staleSec: n })} /></Row>
       <Row title={k("hideOlder")} desc={k("hideOlderD")}><Num v={a.sessions.hideOlderHours} min={0} max={720} unit={k("hours")} set={(n) => save({ sessions: { ...a.sessions, hideOlderHours: n } })} /></Row>
+      <Row title={k("nextHotkey")} desc={k("nextHotkeyD")}>
+        <HotkeyInput v={a.sessions.nextNeedsHotkey} vi={p.lang === "vi"} def={DEFAULT_AGENTS_SETTINGS.sessions.nextNeedsHotkey}
+          others={[{ label: p.lang === "vi" ? "Bung / thu island" : "Toggle island", v: s.hotkey }, { label: p.lang === "vi" ? "Trợ lý" : "Assistant", v: s.assistantHotkey }, { label: p.lang === "vi" ? "Tìm nhanh" : "Quick search", v: s.launcherHotkey }, { label: p.lang === "vi" ? "Nói để ra lệnh" : "Push to talk", v: s.voiceHotkey }, { label: p.lang === "vi" ? "Nói chuyện trực tiếp" : "Talk live", v: s.liveHotkey }]}
+          onChange={(v) => save({ sessions: { ...a.sessions, nextNeedsHotkey: v } })} />
+      </Row>
       <Row title={k("projNames")} desc={k("projNamesD")}><button type="button" onClick={() => openSettingsPage("#advanced")}>{k("openAdvanced")}</button></Row>
     </Group>
   );

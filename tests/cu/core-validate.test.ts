@@ -188,3 +188,39 @@ describe("parseToolCall (gói I): ui_elements, batch", () => {
     expect(CU_TOOL_NAMES).toContain("batch"); expect(CU_TOOL_NAMES).toContain("ui_elements");
   });
 });
+
+describe("parseToolCall (D-T): clipboard, wait_for, ui_invoke, ui_set_value, read_text", () => {
+  it("CU_TOOL_NAMES gồm đủ 11 công cụ", () => expect([...CU_TOOL_NAMES]).toEqual(["computer", "open_app", "list_windows", "focus_window", "ui_elements", "batch", "clipboard", "wait_for", "ui_invoke", "ui_set_value", "read_text"]));
+  it("clipboard: get không kèm text; set cần text 1–4000 ký tự; action sai/thừa bị từ chối", () => {
+    expect(ok("clipboard", { action: "get" })).toEqual({ type: "clipboard", op: "get", text: null });
+    expect(ok("clipboard", { action: "set", text: "a\nb" })).toEqual({ type: "clipboard", op: "set", text: "a\nb" });
+    expect(err("clipboard", { action: "get", text: "x" })).toMatch(/only for action "set"/); expect(err("clipboard", { action: "set" })).toMatch(/missing field "text"/);
+    expect(err("clipboard", { action: "set", text: "" })).toMatch(/must not be empty/); expect(err("clipboard", { action: "set", text: "x".repeat(LIMITS.maxClipText + 1) })).toMatch(/too long/);
+    expect(err("clipboard", { action: "paste" })).toMatch(/"get" or "set"/); expect(err("clipboard", {})).toMatch(/missing field "action"/); expect(err("clipboard", { action: "get", evil: 1 })).toMatch(/unknown field/);
+  });
+  it("wait_for: đúng MỘT trong window_title/element; timeout 1–15 s (mặc định 10); role chỉ đi với element; gone boolean", () => {
+    expect(ok("wait_for", { window_title: "Lưu thành" })).toEqual({ type: "wait_for", title: "Lưu thành", element: null, role: null, gone: false, timeoutMs: 10_000 });
+    expect(ok("wait_for", { element: " OK ", role: "Button", gone: true, timeout: 2.5 })).toEqual({ type: "wait_for", title: null, element: "OK", role: "button", gone: true, timeoutMs: 2500 });
+    expect(ok("wait_for", { window_title: "x", timeout: 0.2 })).toMatchObject({ timeoutMs: 1000 });
+    expect(err("wait_for", {})).toMatch(/window_title/); expect(err("wait_for", { window_title: "a", element: "b" })).toMatch(/EITHER/);
+    expect(err("wait_for", { window_title: "a", timeout: 16 })).toMatch(/at most 15 seconds/); expect(err("wait_for", { window_title: "a", timeout: -1 })).toMatch(/timeout must be/);
+    expect(err("wait_for", { window_title: "a", role: "button" })).toMatch(/goes with "element"/); expect(err("wait_for", { element: "a", role: "Bút;tông" })).toMatch(/role must be/);
+    expect(err("wait_for", { element: "a", gone: "yes" })).toMatch(/gone must be true or false/); expect(err("wait_for", { window_title: "a\u202e" })).toMatch(/plain text/);
+  });
+  it("ui_invoke / ui_set_value: đích là n HOẶC name(+role,window_id); thiếu/cả hai/lẫn trường bị từ chối", () => {
+    expect(ok("ui_invoke", { n: 3 })).toEqual({ type: "ui_invoke", target: { n: 3 } });
+    expect(ok("ui_invoke", { name: "Lưu", role: "button", window_id: 9 })).toEqual({ type: "ui_invoke", target: { name: "Lưu", role: "button", windowId: 9 } });
+    expect(ok("ui_invoke", { name: "Lưu" })).toEqual({ type: "ui_invoke", target: { name: "Lưu", role: null, windowId: null } });
+    expect(err("ui_invoke", {})).toMatch(/say which control/); expect(err("ui_invoke", { n: 1, name: "a" })).toMatch(/EITHER/); expect(err("ui_invoke", { n: 1, role: "button" })).toMatch(/go with "name"/);
+    expect(err("ui_invoke", { role: "button" })).toMatch(/give "n" or "name"/); expect(err("ui_invoke", { n: 0 })).toMatch(/n must be between 1 and 500/); expect(err("ui_invoke", { n: 1.5 })).toMatch(/integer/);
+    expect(ok("ui_set_value", { n: 2, value: "abc" })).toEqual({ type: "ui_set_value", target: { n: 2 }, value: "abc" });
+    expect(ok("ui_set_value", { name: "Tên tệp", value: "" })).toMatchObject({ value: "" }); // xóa ô
+    expect(err("ui_set_value", { n: 2 })).toMatch(/missing field "value"/); expect(err("ui_set_value", { value: "x" })).toMatch(/say which control/); expect(err("ui_set_value", { n: 1, value: "x".repeat(LIMITS.maxClipText + 1) })).toMatch(/too long/);
+  });
+  it("read_text: đích tuỳ chọn (không có = cả cửa sổ); max_chars 1–8000 mặc định 2000", () => {
+    expect(ok("read_text")).toEqual({ type: "read_text", target: null, maxChars: 2000 });
+    expect(ok("read_text", { n: 4, max_chars: 500 })).toEqual({ type: "read_text", target: { n: 4 }, maxChars: 500 });
+    expect(ok("read_text", { name: "Nội dung", role: "document" })).toMatchObject({ target: { name: "Nội dung", role: "document", windowId: null } });
+    expect(err("read_text", { max_chars: 0 })).toMatch(/between 1 and 8000/); expect(err("read_text", { max_chars: 8001 })).toMatch(/between 1 and 8000/); expect(err("read_text", { role: "edit" })).toMatch(/give "n" or "name"/);
+  });
+});

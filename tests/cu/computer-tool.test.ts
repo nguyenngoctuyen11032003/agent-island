@@ -83,6 +83,14 @@ describe("helper PowerShell: lệnh mới", () => {
     expect(CU_HELPER_SCRIPT).toMatch(/\[void\]\[CU\]::ReleaseAll\(\)\s*$/); // hết vòng lặp (stdin đóng) cũng nhả
     expect(CU_HELPER_SCRIPT).not.toMatch(/-Command/);
   });
+  it("D-F2: ReleaseAll nhả CẢ phím (kể cả Ctrl/Shift/Alt đang giữ), có kdown/kup theo dõi phím đang giữ, ModsDown/Up cũng ghi nhận", () => {
+    const s = CU_HELPER_SCRIPT;
+    expect(s).toContain("'kdown'"); expect(s).toContain("'kup'");
+    const ra = s.slice(s.indexOf("public static string ReleaseAll()"), s.indexOf("static string J(string s)"));
+    expect(ra).toMatch(/heldK/); expect(ra).toMatch(/heldL/); expect(ra).toMatch(/2u \| \(Ext\(/); // key-up của từng phím đang giữ
+    expect(s).toMatch(/static void ModsDown[^\n]*heldK/); expect(s).toMatch(/static void ModsUp[^\n]*heldK/);
+    expect(s).not.toMatch(/\?\.\w|\$"/); // C# 5: không ?. và không nội suy chuỗi
+  });
   it("kéo nội suy nhiều bước ngắn theo khoảng cách; cuộn gửi từng nấc WHEEL_DELTA 120", () => {
     expect(CU_HELPER_SCRIPT).toMatch(/dist \/ 10\.0/); expect(CU_HELPER_SCRIPT).toMatch(/-120 : 120/);
   });

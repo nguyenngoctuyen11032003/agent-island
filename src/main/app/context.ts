@@ -9,6 +9,7 @@ import { loadSettings, type Settings } from "../settings";
 import { SessionStore } from "../store";
 import { LauncherIndex } from "../launcher-index";
 import { ChatStore } from "../chat-store";
+import { MemoryStore } from "../memory-store";
 import { Shelf } from "../shelf";
 import type { FeatureStatus } from "../ipc-registry";
 import type { PlacementController } from "../placement";
@@ -59,6 +60,8 @@ export const broker = new PermissionBroker();
 export const launcherIndex = new LauncherIndex();
 // Nạp sau khi khóa dữ liệu (mã hóa nghỉ) đã mở: boot() gọi `chatStore.load()` ngay sau `initDataVault()`.
 export const chatStore = new ChatStore(join(DATA_DIR, "conversations.json"), 400, undefined, true);
+/** Ghi nhớ của trợ lý (G3): mã hóa nghỉ như lịch sử trò chuyện; nạp sau khi khóa dữ liệu mở (boot() gọi `memoryStore.load()`). */
+export const memoryStore = new MemoryStore(join(DATA_DIR, "assistant-memory.json"), undefined, true);
 export const shelf = new Shelf(join(DATA_DIR, "shelf.json"));
 export const usageTracker = new UsageTracker();
 export const contextBySession = new Map<string, number>();

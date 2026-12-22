@@ -115,7 +115,8 @@ export class SessionStore {
       if (s.transcriptPath) {
         try { mtime = statSync(s.transcriptPath).mtimeMs; } catch { /* không đọc được */ }
       }
-      const n = tick(s, { now, staleMs: this.staleMs, pidAlive: s.pid ? pidAlive(s.pid) : undefined, transcriptMtime: mtime });
+      // Phiên từ xa (WSL/SSH/container) mang PID của máy khác: không kiểm PID cục bộ.
+      const n = tick(s, { now, staleMs: this.staleMs, pidAlive: s.pid && !s.envLabel ? pidAlive(s.pid) : undefined, transcriptMtime: mtime });
       if (n !== s) { this.sessions.set(id, n); any = true; }
     }
     if (this.prune(now)) any = true;

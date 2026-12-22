@@ -1,6 +1,7 @@
 # h-agent — CHẾ ĐỘ LÀM VIỆC của trợ lý (agent mode)
 
-Nhánh `feat/h-agent`. Đường THỨ HAI, tách hẳn khỏi chat thường: người dùng chủ động bật, **mặc định TẮT**, không đường mã nào tự bật.
+Nhánh `feat/h-agent`. Đường THỨ HAI, tách hẳn khỏi chat thường: người dùng chủ động bật, **mặc định TẮT**.
+> **Cập nhật G3 (2026-12-23) — thực tế hiện nay:** công tắc `features.work.enabled` chỉ do NGƯỜI DÙNG bật: ở Cài đặt, hoặc bằng cách bấm nút **“Bật & làm”** trên thẻ đề xuất `work` của chat (thẻ đó mang `needsEnable`, tự chạy bị chặn khi công tắc tắt dù `autoAct` bật). Khi công tắc BẬT và `autoAct` BẬT (mặc định), hành động `work`/`computer` do mô hình đề xuất trong chat chạy ngay (đã qua bộ duyệt từng thao tác). Không có đường mã nào tự bật công tắc mà thiếu cú bấm đó. Chi tiết G3: mục 9.
 Chat thường giữ nguyên: bảng cờ chat trong `providers/safety.ts` và `tests/providers/safety.test.ts` không đổi (chỉ **thêm** cuối tệp).
 
 ## 1. Đã làm gì
@@ -118,3 +119,12 @@ Mọi hành động đi qua CÙNG máy chủ guard của h-cu (`CuLink.exec`) �
 5. **Mục lục NOTES:** thêm dòng `h-agent` vào `NOTES/INDEX.md` (mục Trợ lý).
 6. **E2E:** `scripts/e2e/scenarios/s10-work-agent.mjs` tự được `npm run e2e` quét; không phụ thuộc mạng, không gọi model.
 7. **Vòng tích hợp cuối (làm thật, một lần):** app → claude thật ở mức A trong thư mục tạm với việc vô hại ("tạo hello.txt"), duyệt qua island, đo thời gian phản hồi; rồi (khi h-cu đã gộp) thử điều khiển máy thật mức hỏi từng việc.
+
+
+## 9. G3 — trợ lý chat giao việc (cập nhật 2026-12-23)
+
+- **autoAct thực tế.** `autoAct` (cài đặt trợ lý, mặc định BẬT) cho hành động `work`/`computer` chạy ngay khi mô hình phát khối. `work` còn cần công tắc Chế độ làm việc bật (xem đầu tệp); `computer` có công tắc Điều khiển máy riêng. Dữ liệu bị tiêm (lịch, thông báo, trang web) vì thế không thể dẫn tới `work` khi công tắc tắt.
+- **Tra web.** `agentGate`: ở mức hỏi (A) và tự sửa tệp (B) mọi công cụ đều "ask", gồm WebFetch/WebSearch. Ở mức toàn quyền (C), WebSearch tự chạy; WebFetch chỉ tự chạy với URL công khai KHÔNG mang dữ liệu (không query/fragment/userinfo, không IP/localhost, đường dẫn ngắn: `webFetchBenign`); URL kiểu `https://x/?d=…` luôn hỏi.
+- **Model.** "Tự động" (theo câu hỏi) chỉ áp cho chat văn bản (`ChatSendOptions.auto`; tin ghi `modelPinned` chỉ khi người dùng chọn tay). Việc `work`/`computer` dùng model người dùng chọn tay, nếu không thì cài đặt trợ lý `workModel` ("" = mặc định của CLI; "deep" = Opus). `--effort` bỏ khi model là Haiku (`claudeEffortFor`).
+- **Trần theo LƯỢT.** Bước/ảnh/thời gian tính từ đầu mỗi lượt (`Run.turn`), tin nối tiếp có ngân sách mới; trần cứng giữ nguyên (500 bước, 240 phút, 300 ảnh). Mặc định mới 120 bước/45 phút (cài đặt cũ 60/30 chưa chỉnh được nâng một lần: `migrateWorkLimits1`). Chạm trần → báo về chat kèm "Đã làm được", các bước gần nhất và gợi ý "làm tiếp" (việc mới nhận phần đã làm từ báo cáo; phiên cũ đã đóng, `--no-session-persistence`).
+- **Một CLI một lúc.** `AgentService.start` giành khóa đồng bộ trước mọi await; việc từ chat gặp lúc bận xếp hàng tuần tự (tối đa 3, dừng thì xóa hàng), việc từ khung Chế độ làm việc báo `busy`.

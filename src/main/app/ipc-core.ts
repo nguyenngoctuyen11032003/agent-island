@@ -1,14 +1,13 @@
 import { app, ipcMain, screen, shell } from "electron";
-import { focusWindow, prewarmFocus } from "../../platform";
+import { prewarmFocus } from "../../platform";
 import type { Decision } from "../permissions";
 import { islandShapeOn, setIslandShape, setIslandTall } from "../window";
 import { alive } from "../integrate";
 import { saveNote, defaultNotesDir } from "../modules/notes";
 import { broker, ctx, modOn, mods, store } from "./context";
 import { studyActiveSubject } from "../modules/ent";
-import { pushState, snapshot } from "./snapshot";
-import { markSessionSeen } from "./notice-state";
-import { placeOf } from "../../core/agent-identity";
+import { snapshot } from "./snapshot";
+import { focusSession } from "./session-focus";
 import { buildMenu, snooze } from "./tray";
 import { keyboard, openSettings } from "./windows";
 
@@ -43,15 +42,8 @@ export function registerCoreIpc() {
   h("island:keyboard", (_e, take: boolean) => keyboard(take));
   h("island:tall", (_e, on: unknown) => { if (alive(ctx.island)) setIslandTall(ctx.island, ctx.settings, on === true); });
   h("state:get", () => snapshot());
-  h("session:focus", async (_e, id: string) => {
-    const s = store.get(id);
-    if (!s) return { ok: false, message: "Phiên không còn tồn tại" };
-    const place = placeOf(s);
-    const r = await focusWindow({ pid: s.pid, cwd: s.cwd, projectName: s.projectName, vscode: s.source === "vscode" || place === "vscode" || place === "vscodeTerminal", title: s.title, envLabel: s.envLabel });
-    // Đã nhảy tới cửa sổ của phiên: kết quả/câu hỏi của nó coi như đã xem.
-    if (r?.ok) { markSessionSeen(id); pushState(); }
-    return r;
-  });
+  // Đã nhảy tới ĐÚNG cửa sổ của phiên thì kết quả/câu hỏi của nó coi như đã xem (không chắc thì không đánh dấu: session-focus.ts).
+  h("session:focus", (_e, id: unknown) => (typeof id === "string" && id.length > 0 && id.length <= 200 ? focusSession(id) : { ok: false, message: "Phiên không còn tồn tại" }));
   h("session:hide", (_e, id: string) => store.hide(id));
   h("history:clear", () => store.clearHistory());
   h("perm:decide", (_e, id: number, d: Decision, opts?: { picked?: unknown; always?: boolean; alwaysChoice?: unknown }) =>

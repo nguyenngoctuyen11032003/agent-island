@@ -141,10 +141,10 @@ export const TOP_EXPORT: Readonly<Record<string, Check>> = {
  */
 export const TOP_FORBIDDEN: readonly string[] = [
   "port", "approveFromIsland", "notesDir", "hiddenProjects", "projectNames", "voiceMic", "dndUntil", "systemAlertSnoozeUntil",
-  "onboarded", "hotkeysReset1", "hotkeysDefaults2", "fullscreenAvoidOff1", "pinnedTabsInit1", "schemaVersion", "features", "modules",
+  "onboarded", "hotkeysReset1", "hotkeysDefaults2", "fullscreenAvoidOff1", "pinnedTabsInit1", "workLimits1", "schemaVersion", "features", "modules",
 ];
 /** Khóa cấp gốc không bao giờ bị đặt lại (đường dẫn, dữ liệu người dùng, cờ trạng thái máy). */
-export const PROTECTED_TOP: readonly string[] = ["port", "notesDir", "hiddenProjects", "projectNames", "dndUntil", "systemAlertSnoozeUntil", "onboarded", "hotkeysReset1", "hotkeysDefaults2", "fullscreenAvoidOff1", "pinnedTabsInit1", "schemaVersion", "features", "modules"];
+export const PROTECTED_TOP: readonly string[] = ["port", "notesDir", "hiddenProjects", "projectNames", "dndUntil", "systemAlertSnoozeUntil", "onboarded", "hotkeysReset1", "hotkeysDefaults2", "fullscreenAvoidOff1", "pinnedTabsInit1", "workLimits1", "schemaVersion", "features", "modules"];
 
 // ---------------------------------------------------------------- Trường trong `features.<ns>`
 
@@ -175,7 +175,7 @@ export const FEATURE_EXPORT: Readonly<Record<string, readonly string[]>> = {
   agents: ["rules.defaultExpiry", "rules.defaultScope", "decisionLog.enabled", "decisionLog.keepDays",
     "insight.completionSummary", "insight.contextWarnPct", "insight.usageWarn",
     "insight.anomaly.enabled", "insight.anomaly.repeatFail", "insight.anomaly.longRunMin",
-    "sessions.groupByProject", "sessions.hideOlderHours", "sessions.onlyNeedsMe", "notify.onDone"],
+    "sessions.groupByProject", "sessions.hideOlderHours", "sessions.onlyNeedsMe", "sessions.sortMode", "sessions.nextNeedsHotkey", "notify.onDone"],
   assistant: ["provider", "models.claude", "models.codex", "effort", "timeoutSec"],
   // M7 (mảnh `ui` do người tích hợp thêm; nếu chưa đăng ký thì các đường dẫn này bị bỏ qua).
   ui: ["textScale", "scheme", "bubbles", "urgentSound", "haptics", "hotzone.widthPx", "hotzone.heightPx", "hotzone.delayMs",

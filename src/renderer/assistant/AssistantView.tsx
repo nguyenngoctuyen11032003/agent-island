@@ -189,7 +189,7 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
     if (choice === "auto" || prefer) {
       if (!prov.models.length) return { opts: {} };
       const pick = pickAuto({ text: q, models: prov.models, providers: prov.providers ?? undefined, prefer: prefer ?? "claude", failed: prefer ? undefined : failed });
-      return { opts: pick.model ? withEffort(pick.model, { model: pick.model.id, provider: pick.model.provider }) : {}, pick };
+      return { opts: pick.model ? withEffort(pick.model, { model: pick.model.id, provider: pick.model.provider, auto: true }) : {}, pick };
     }
     return { opts: withEffort(findModel(prov.models, choice), { model: choice.id, provider: choice.provider }) };
   }, [choice, prov.models, prov.providers, failed, prefs.effort]); // eslint-disable-line react-hooks/exhaustive-deps

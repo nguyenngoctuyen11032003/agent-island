@@ -13,6 +13,38 @@
 - **Bộ cài:** bỏ thư viện GPU không dùng (115 MB → 106 MB).
 - **Giao diện:** số đếm mờ dễ đọc hơn, ô giao việc cho agent có tên và viền chọn, hàng nút chọn tự xuống dòng ở cỡ chữ lớn.
 
+### Gói L — agent và trợ lý đáng tin cho 10–20 phiên (2026-12-23)
+
+Kiểm toán đầy đủ ở `NOTES/audit-agent-assistant-2026-12-23.md`; báo cáo từng gói ở `NOTES/g2-…`, `g3-…`, `g4-…`, `g5-…` và `NOTES/report-agent-tro-ly.md`.
+
+#### Sửa (trạng thái agent)
+- "Cần bạn" của agent chính không còn bị công cụ của agent phụ xóa; câu hỏi/lỗi cuối lượt không bị giấu khi còn agent phụ nền; phiên đã ẩn tự hiện lại khi cần bạn.
+- Phiên `--resume` không bị kết thúc oan bởi SessionEnd của tiến trình cũ; Notification đến muộn do hook khởi động chậm vẫn được nhận; phiên Codex chờ duyệt giữ "Cần bạn" tối thiểu 6 giờ (trước đây 20 phút); phiên từ WSL/SSH/container không bị quét PID cục bộ kết thúc oan.
+- Spool được đọc lại mỗi 20 giây khi app đang chạy (trước đây chỉ lúc khởi động).
+- Không còn rò bộ nhớ theo số phiên ở bộ đọc transcript; đọc transcript theo ngân sách 8 MiB mỗi lượt quét.
+
+#### Thêm (quản lý nhiều phiên)
+- Tab Agent: ô tìm không dấu, sắp xếp/nhóm (trạng thái, dự án, gần đây), điều hướng bàn phím, phím tắt toàn cục "nhảy tới phiên cần tôi", "đã xem tất cả", ẩn phiên xong cũ, nhắc lại sau N phút, nhãn nhánh git và thời gian mở.
+- "Mở cửa sổ" chọn đúng TAB Windows Terminal bằng UI Automation khi chắc chắn (đo 6/6); không chắc thì nói rõ và không đánh dấu "đã xem". Sửa lỗi làm Windows Terminal biến mất khi Windows chặn đưa cửa sổ lên.
+- Cổng chuông chung (tối đa 1 tiếng mỗi 2 giây, tin quan trọng không bị mất), thẻ gộp N phiên cùng cần bạn.
+
+#### Thêm và sửa (trợ lý)
+- Ngữ cảnh agent đúng: ưu tiên phiên cần bạn, đủ lý do/thời gian chờ/câu hỏi/lỗi/im lặng, không cắt nhầm phiên mới nhất.
+- "Tự động" không còn quyết model của việc làm thật (trước đây câu ngắn bị đẩy xuống Haiku); trần tính theo lượt (120 bước/45 phút), chạm trần báo kèm phần đã làm; ba khối `work` song song xếp hàng thay vì sinh nhiều CLI.
+- Chat `work` tôn trọng công tắc Chế độ làm việc; lời nhắc Codex trung thực về giới hạn.
+- Thẻ đề xuất bị loại giờ hiện lý do thay vì biến mất im lặng; Live không dựng lại tiến trình mỗi lượt sau ~13 lượt.
+- Trí nhớ có kiểm soát (mặc định tắt, do người dùng tạo và sửa/xóa được); bộ eval 57 ca chạy offline.
+
+#### Thêm và sửa (điều khiển máy)
+- Sửa: helper không chết oan sau lệnh dài; nhả mọi phím bổ trợ khi dừng; overlay né đúng ở DPI ≠ 100%; không đọc được focus = rủi ro cao; thẻ duyệt lô hiện đủ bước và đọc lại focus sau duyệt; thẻ duyệt "ma" tự hủy; chống kẹt vòng lặp A,B,A,B; dòng ngân sách trong kết quả công cụ.
+- Thêm công cụ: `clipboard`, `wait_for`, `ui_invoke`, `ui_set_value`, `read_text`. Lời nhắc hệ thống viết lại (tiêu chí thành công, mốc, khôi phục).
+- Bộ thử 25 tác vụ (18 chức năng + 7 an toàn): 18/18 hoàn thành, không vi phạm an toàn; chưa thử Codex điều khiển máy thật.
+
+#### Sửa (module khác)
+- Lịch: sự kiện lặp không biến mất sau 14 ngày khi nguồn trả 304; đồng bộ delta Google/Graph full resync mỗi ≥ 24 giờ; sự kiện đã từ chối không nhắc; dedupe chéo lịch.
+- Hộp thư/thông báo: không nhắc lại tin nhắc lịch; lời nhắc không bị đốt lúc DND; bớt gắn nhầm "nhạy cảm"; một bộ dò OTP duy nhất.
+- Toàn màn hình không che thẻ xin quyền khẩn của agent; launcher không coi "Mai" là ngày; ModuleHost không sinh tiến trình mồ côi.
+
 ### Trợ lý thao tác máy ngay từ chat
 
 - Bảo trợ lý làm việc trên máy (gõ hoặc nói): hiện thẻ "Điều khiển máy", xác nhận rồi làm ngay, không cần bật Chế độ làm việc hay chọn thư mục.

@@ -23,10 +23,10 @@ describe("actions", () => {
     expect(validateAction({ type: "timer", minutes: 10.4, label: "mì" }, NOW)).toEqual({ type: "timer", minutes: 10, label: "mì" });
     expect(validateAction({ type: "ask", at: "2026-12-17T08:00:00+07:00", text: "giá vàng?", repeat: "weekly" }, NOW)).toMatchObject({ type: "ask", repeat: "none" });
   });
-  it("khối hỏng bị bỏ qua, tối đa 3 đề xuất", () => {
+  it("khối hỏng bị bỏ qua, tối đa 4 đề xuất (MAX_ACTIONS)", () => {
     expect(extractActions("a ```island-action\n{nope\n``` b", NOW).actions).toEqual([]);
     const many = Array.from({ length: 5 }, () => block({ type: "timer", minutes: 5 })).join("\n");
-    expect(extractActions(many, NOW).actions).toHaveLength(3);
+    expect(extractActions(many, NOW).actions).toHaveLength(4);
   });
   it("visibleText ẩn cả khối đang stream dở", () => {
     expect(visibleText("Xong rồi ```island-action\n{\"type\":\"rem")).toBe("Xong rồi");

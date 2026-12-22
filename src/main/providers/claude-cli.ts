@@ -3,7 +3,8 @@ import type { AssistantSettings } from "../settings-fragments/assistant";
 import { Detector, childEnv, streamCli, transcript, type CliDeps, type ExecResult } from "./cli-base";
 import { LiveSession, type LiveSpec } from "./claude-live";
 import { LOGIN_HINT } from "./errors";
-import { buildModelList, CLAUDE_EFFORTS, DEFAULT_MODELS, isModelId } from "./models";
+import { claudeEffortFor } from "../../core/model-effort";
+import { buildModelList, DEFAULT_MODELS, isModelId } from "./models";
 import { ClaudeStreamParser } from "./parse-claude";
 
 /**
@@ -25,7 +26,8 @@ export function claudeArgs(c: ClaudeRunCfg): string[] {
     "--tools", c.web ? web : "", "--disallowedTools", CLAUDE_DENY_TOOLS, "--system-prompt", c.system];
   if (c.web) args.push("--allowedTools", web);
   if (c.model && isModelId(c.model)) args.push("--model", c.model);
-  if (c.effort && (CLAUDE_EFFORTS as readonly string[]).includes(c.effort)) args.push("--effort", c.effort);
+  const effort = claudeEffortFor(c.model, c.effort);
+  if (effort) args.push("--effort", effort);
   return args;
 }
 
@@ -63,9 +65,9 @@ export function createClaudeProvider(ctx: ProviderCtx, deps: CliDeps & { liveSpa
   let brokenUntil = 0;
   const now = () => (deps.now ?? Date.now)();
   const liveSpec = (bin: NonNullable<Awaited<ReturnType<Detector["getFast"]>>["bin"]>, s: ReturnType<ProviderCtx["settings"]>, r: { model?: string; effort?: string; system: string }): LiveSpec => {
-    const cfg = { effort: r.effort, system: r.system, web: s.web };
+    const cfg = { effort: claudeEffortFor(r.model, r.effort), system: r.system, web: s.web };
     return {
-      key: JSON.stringify([bin.exe, bin.prefixArgs ?? [], ctx.cwd(), r.effort ?? "", r.system, s.web]),
+      key: JSON.stringify([bin.exe, bin.prefixArgs ?? [], ctx.cwd(), cfg.effort ?? "", r.system, s.web]),
       exe: bin.exe, args: [...(bin.prefixArgs ?? []), ...claudeLiveArgs(cfg)], cwd: ctx.cwd(), env: childEnv(bin),
       model: r.model && isModelId(r.model) ? r.model : "",
     };

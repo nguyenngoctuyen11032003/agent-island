@@ -65,6 +65,8 @@ export interface RawEvent {
   priority: number;
   /** Địa chỉ ATTENDEE đã chuẩn hóa (chữ thường), bỏ trùng. */
   attendees: Set<string>;
+  /** PARTSTAT (chữ hoa) theo địa chỉ ATTENDEE; chỉ có khi nguồn ghi PARTSTAT. */
+  partstat?: Map<string, string>;
   alarms: RawAlarm[];
   /** RECURRENCE-ID;RANGE=THISANDFUTURE. */
   thisAndFuture?: boolean;
@@ -87,7 +89,13 @@ export interface RawAlarm { action: string; trigger?: AlarmTrigger }
 interface TzComp { wall: number; from: number; to: number; rule?: Rule; rdates: number[] }
 export interface VTimezone { tzid: string; comps: TzComp[] }
 
-export interface ParsedCalendar { name?: string; events: RawEvent[]; zones: Record<string, VTimezone> }
+export interface ParsedCalendar {
+  name?: string;
+  events: RawEvent[];
+  zones: Record<string, VTimezone>;
+  /** Địa chỉ của chính chủ lịch (suy ra, chữ thường) để đọc PARTSTAT của mình; thiếu = không chắc (khi đó không đoán). */
+  self?: string;
+}
 
 export interface Occurrence {
   uid: string;
@@ -108,6 +116,8 @@ export interface Occurrence {
   attendees: number;
   /** STATUS:TENTATIVE. */
   tentative: boolean;
+  /** PARTSTAT của chính chủ lịch (khi suy ra được): accepted | declined | tentative | needsAction. Thiếu = không biết. */
+  response?: "accepted" | "declined" | "tentative" | "needsAction";
   /** PRIORITY 1–4. */
   starred: boolean;
   /** LOCATION không rỗng, không phải URL, không phải link/nhãn họp trực tuyến. */
@@ -670,7 +680,38 @@ export function parseIcs(text: string): ParsedCalendar {
       else if (name === "RDATE") for (const v of value.split(",")) { const d = parseDateVal(v); if (d) comp.rdates.push(d.kind === "utc" ? d.ms : d.wall); }
     }
   }
+  cal.self = inferSelf(cal);
   return cal;
+}
+
+const RESPONSE_OF: Record<string, NonNullable<Occurrence["response"]>> = {
+  ACCEPTED: "accepted", DECLINED: "declined", TENTATIVE: "tentative", "NEEDS-ACTION": "needsAction",
+};
+
+/**
+ * Suy ra địa chỉ của chính chủ lịch (iCal bí mật không nói "tôi là ai"). Thận trọng: sai nghĩa là giấu nhầm lời nhắc.
+ *  1) X-WR-CALNAME là địa chỉ email có trong danh sách người dự (Google đặt tên lịch = email);
+ *  2) địa chỉ có mặt ở ≥ 80% sự kiện có người dự (≥ 3 sự kiện) và là DUY NHẤT đạt ngưỡng.
+ * Mơ hồ → undefined (không đọc PARTSTAT, mọi sự kiện vẫn nhắc như trước).
+ */
+function inferSelf(cal: ParsedCalendar): string | undefined {
+  const withWho = new Map<string, Set<string>>(); // uid → địa chỉ
+  for (const e of cal.events) {
+    if (!e.attendees.size) continue;
+    const k = e.uid || `${e.summary}|${e.dtstart ? JSON.stringify(e.dtstart) : ""}`;
+    let set = withWho.get(k);
+    if (!set) withWho.set(k, (set = new Set()));
+    for (const a of e.attendees) set.add(a);
+  }
+  if (!withWho.size) return undefined;
+  const name = (cal.name ?? "").trim().toLowerCase();
+  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(name)) for (const set of withWho.values()) if (set.has(name)) return name;
+  if (withWho.size < 3) return undefined;
+  const counts = new Map<string, number>();
+  for (const set of withWho.values()) for (const a of set) counts.set(a, (counts.get(a) ?? 0) + 1);
+  const need = Math.ceil(withWho.size * 0.8);
+  const top = [...counts].filter(([, n]) => n >= need);
+  return top.length === 1 ? top[0]![0] : undefined;
 }
 
 function assignEventProp(ev: RawEvent, name: string, params: Record<string, string>, value: string) {
@@ -688,7 +729,11 @@ function assignEventProp(ev: RawEvent, name: string, params: Record<string, stri
     case "PRIORITY": { const n = Number(value.trim()); ev.priority = Number.isInteger(n) && n >= 0 && n <= 9 ? n : 0; break; }
     case "ATTENDEE": {
       const who = value.trim().toLowerCase().replace(/^mailto:/, "");
-      if (who && ev.attendees.size < MAX_ATTENDEES) ev.attendees.add(who);
+      if (who && ev.attendees.size < MAX_ATTENDEES) {
+        ev.attendees.add(who);
+        const ps = params.PARTSTAT?.trim().toUpperCase();
+        if (ps) (ev.partstat ??= new Map()).set(who, ps);
+      }
       break;
     }
     case "DTSTART": ev.dtstart = parseDateVal(value, params); break;
@@ -798,11 +843,14 @@ export function expand(cal: ParsedCalendar, from: number, to: number, opts: Expa
   const work = { left: MAX_TOTAL_WORK };
   const make = (e: RawEvent, uid: string, start: number, end: number, absOk: boolean): Occurrence => {
     e.physical ??= isPhysicalLocation(e.location);
+    const ps = cal.self ? e.partstat?.get(cal.self) : undefined;
+    const response = ps ? RESPONSE_OF[ps] : undefined;
     return {
       uid, start, end, allDay: e.dtstart?.kind === "date", title: e.summary.trim(), location: e.location.trim(), url: e.url,
       conference: e.conference, description: e.description, busy: !e.transparent && !e.free,
       alarms: alarmMinutes(e, start, end, absOk, toUtc), attendees: e.attendees.size, tentative: e.status === "TENTATIVE",
       starred: e.priority >= 1 && e.priority <= 4, physicalLocation: e.physical,
+      ...(response ? { response } : {}),
     };
   };
   const inWindow = (s: number, e: number) => s < to && (e > from || (e === s && s >= from));

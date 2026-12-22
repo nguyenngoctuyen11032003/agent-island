@@ -2,6 +2,8 @@
  * Hành động mà trợ lý được phép ĐỀ XUẤT. Trợ lý không tự thực hiện: mỗi đề xuất phải hiện thành thẻ xác nhận
  * (mô tả nguyên văn) và chỉ chạy khi bạn bấm xác nhận. Dữ liệu đề xuất luôn được kiểm tra lại ở main process.
  */
+import { cleanMemoryText } from "./memory";
+
 export type IslandAction =
   | { type: "remind"; at: number; text: string }
   | { type: "ask"; at: number; text: string; repeat: "none" | "daily" }
@@ -18,7 +20,12 @@ export type IslandAction =
    * Làm việc THẬT như Claude Code/Codex (đọc/sửa tệp, chạy lệnh, tra web, nghiên cứu, lập trình…) trong một phiên của Chế độ làm việc,
    * kết quả quay về chính cuộc trò chuyện. `project` là TÊN một dự án đã biết (không bao giờ là đường dẫn).
    */
-  | { type: "work"; task: string; project?: string };
+  | { type: "work"; task: string; project?: string }
+  /**
+   * Lưu một câu vào "ghi nhớ" của trợ lý (G3). KHÔNG BAO GIỜ do mô hình đề xuất: main tự sinh thẻ này từ chính tin nhắn của người dùng khi họ
+   * nói rõ "hãy nhớ …" (extractActions/validateAction bỏ qua loại này); chỉ ghi sau khi bấm xác nhận.
+   */
+  | { type: "remember"; text: string };
 
 /**
  * Chính sách từng loại hành động. `Record` đầy đủ + `confirm: true` (kiểu literal) nên thêm một loại hành động mới mà QUÊN
@@ -37,6 +44,7 @@ export const ACTION_POLICY: Record<IslandAction["type"], { effect: ActionEffect;
   search: { effect: "external", confirm: true },
   computer: { effect: "external", confirm: true },
   work: { effect: "external", confirm: true },
+  remember: { effect: "local", confirm: true },
 };
 /**
  * Loại hành động được phép TỰ CHẠY ngay khi người dùng bật "Tự làm khi được giao" (cài đặt trợ lý `autoAct`, mặc định bật):
@@ -59,41 +67,100 @@ const MAX_TEXT = 300;
  */
 const clean = (v: unknown, max = MAX_TEXT) => String(v ?? "").replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/g, "").trim().slice(0, max);
 
-/** Kiểm tra một đề xuất thô (từ mô hình hoặc từ renderer). Trả null nếu không hợp lệ. */
-export function validateAction(raw: unknown, now = Date.now()): IslandAction | null {
-  if (!raw || typeof raw !== "object") return null;
+/**
+ * Làm sạch văn bản NHIỀU DÒNG (task của work/computer): giữ xuống dòng (CRLF → LF, tối đa `maxLines` dòng, không quá 1 dòng trống liên tiếp),
+ * vẫn bỏ ký tự điều khiển và ký tự định dạng vô hình/đảo chiều như clean().
+ */
+const cleanMulti = (v: unknown, max: number, maxLines = 40) => {
+  const t = String(v ?? "").replace(/\r\n?/g, "\n").replace(/\t/g, " ").replace(/[\u0000-\u0009\u000b-\u001f\u007f]+/g, " ")
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/g, "");
+  return t.split("\n").map((l) => l.replace(/[ ]+$/g, "")).slice(0, maxLines).join("\n").replace(/\n{3,}/g, "\n\n").trim().slice(0, max);
+};
+
+/** Ký hiệu danh sách đầu task ("- ", "• ", "* ", "1. ", "2) "): mô hình hay viết task như một gạch đầu dòng → bỏ ký hiệu thay vì loại cả thẻ. */
+const BULLET = /^(?:\s*(?:[-–—•*▪◦]\s+|\d{1,2}[.)]\s+))+/;
+const stripBullet = (t: string) => t.replace(BULLET, "").trim();
+
+/** Số đề xuất tối đa trong MỘT câu trả lời: 1 việc đang chạy + 3 việc xếp hàng (AgentService.MAX_QUEUE). */
+export const MAX_ACTIONS = 4;
+
+/** Vì sao một đề xuất bị loại (giao diện dịch ra chữ). */
+export type DropReason = "bad-json" | "unknown-type" | "empty" | "time" | "range" | "flag-like" | "bad-agent" | "bad-project" | "unknown-project" | "too-many";
+export interface DroppedAction { type: string; reason: DropReason }
+export type ValidateResult = { ok: true; action: IslandAction } | { ok: false; reason: DropReason; type: string };
+export interface ValidateOpts {
+  /** Tên các dự án có thật trên máy: nếu có, `project` phải khớp (không phân biệt hoa thường) và được trả về bằng TÊN CHUẨN. */
+  projects?: readonly string[];
+}
+
+// Tên dự án khi chưa có danh sách: chữ/số/khoảng trắng và ký tự thường gặp trong tên thư mục; KHÔNG có dấu phân cách đường dẫn, shell hay ký tự điều khiển.
+const PROJECT_CHARS = /^[\p{L}\p{N} ._\-()[\]+&#',@~!=]+$/u;
+const fold = (x: string) => x.normalize("NFC").trim().toLocaleLowerCase();
+
+function checkProject(raw: unknown, opts: ValidateOpts): { project?: string } | "bad-project" | "unknown-project" {
+  const project = clean(raw, 80);
+  if (!project) return {};
+  if (opts.projects) {
+    const hit = opts.projects.find((p) => fold(p) === fold(project));
+    return hit ? { project: hit } : "unknown-project";
+  }
+  return PROJECT_CHARS.test(project) && !/^\.+$/.test(project) ? { project } : "bad-project";
+}
+
+/** Như validateAction nhưng nói rõ VÌ SAO loại (để báo cho người dùng thay vì nuốt im lặng). */
+export function validateActionEx(raw: unknown, now = Date.now(), opts: ValidateOpts = {}): ValidateResult {
+  if (!raw || typeof raw !== "object") return { ok: false, reason: "bad-json", type: "?" };
   const r = raw as Record<string, unknown>;
+  const type = typeof r.type === "string" ? r.type.slice(0, 20) : "?";
+  const no = (reason: DropReason): ValidateResult => ({ ok: false, reason, type });
+  const yes = (action: IslandAction): ValidateResult => ({ ok: true, action });
   const text = clean(r.text);
   if (r.type === "remind" || r.type === "ask") {
+    if (!text) return no("empty");
     const at = typeof r.at === "number" ? r.at : Date.parse(String(r.at ?? ""));
-    if (!Number.isFinite(at) || at < now - 60_000 || at > now + 366 * 86_400_000 || !text) return null;
-    return r.type === "remind" ? { type: "remind", at, text } : { type: "ask", at, text, repeat: r.repeat === "daily" ? "daily" : "none" };
+    if (!Number.isFinite(at) || at < now - 60_000 || at > now + 366 * 86_400_000) return no("time");
+    return yes(r.type === "remind" ? { type: "remind", at, text } : { type: "ask", at, text, repeat: r.repeat === "daily" ? "daily" : "none" });
   }
   if (r.type === "timer") {
     const minutes = Number(r.minutes);
-    if (!Number.isFinite(minutes) || minutes < 1 || minutes > 600) return null;
-    return { type: "timer", minutes: Math.round(minutes), label: clean(r.label, 60) || `${Math.round(minutes)}′` };
+    if (!Number.isFinite(minutes) || minutes < 1 || minutes > 600) return no("range");
+    return yes({ type: "timer", minutes: Math.round(minutes), label: clean(r.label, 60) || `${Math.round(minutes)}′` });
   }
-  if (r.type === "note") return text ? { type: "note", text: clean(r.text, 2000) } : null;
-  if (r.type === "agent") {
-    const task = clean(r.task, 2000);
-    const project = clean(r.project, 80);
-    if (!task || task.startsWith("-") || (r.agent !== "claude" && r.agent !== "codex")) return null;
-    // Tên dự án chỉ là chữ/số/khoảng trắng/dấu gạch: không phải đường dẫn.
-    if (project && !/^[\p{L}\p{N} ._-]+$/u.test(project)) return null;
-    return { type: "agent", agent: r.agent, task, ...(project ? { project } : {}) };
+  if (r.type === "note") return text ? yes({ type: "note", text: clean(r.text, 2000) }) : no("empty");
+  if (r.type === "agent" || r.type === "work" || r.type === "computer") {
+    // agent đi qua dòng lệnh của terminal: một dòng. work/computer đi qua stdin: giữ cấu trúc nhiều dòng.
+    const task = stripBullet(r.type === "agent" ? clean(r.task, 2000) : cleanMulti(r.task, r.type === "work" ? 4000 : 2000));
+    if (!task) return no("empty");
+    if (task.startsWith("-")) return no("flag-like");
+    if (r.type === "agent") {
+      if (r.agent !== "claude" && r.agent !== "codex") return no("bad-agent");
+      const p = checkProject(r.project, opts);
+      if (typeof p === "string") return no(p);
+      return yes({ type: "agent", agent: r.agent, task, ...(p.project ? { project: p.project } : {}) });
+    }
+    if (r.type === "work") {
+      const p = checkProject(r.project, opts);
+      if (typeof p === "string") return no(p);
+      return yes({ type: "work", task, ...(p.project ? { project: p.project } : {}) });
+    }
+    return yes({ type: "computer", task });
   }
-  if (r.type === "computer") { const task = clean(r.task, 2000); return task && !task.startsWith("-") ? { type: "computer", task } : null; }
-  if (r.type === "work") {
-    const task = clean(r.task, 4000);
-    const project = clean(r.project, 80);
-    if (!task || task.startsWith("-")) return null;
-    if (project && !/^[\p{L}\p{N} ._-]+$/u.test(project)) return null;
-    return { type: "work", task, ...(project ? { project } : {}) };
-  }
-  if (r.type === "open") { const query = clean(r.query, 100); return query ? { type: "open", query } : null; }
-  if (r.type === "search") { const query = clean(r.query, 200); return query ? { type: "search", query } : null; }
-  return null;
+  if (r.type === "open") { const query = clean(r.query, 100); return query ? yes({ type: "open", query }) : no("empty"); }
+  if (r.type === "search") { const query = clean(r.query, 200); return query ? yes({ type: "search", query }) : no("empty"); }
+  return no("unknown-type");
+}
+
+/** Kiểm tra lại thẻ `remember` (chỉ main sinh; dùng ở decide). Không đi qua validateAction nên mô hình không bao giờ tạo được loại này. */
+export function validateRemember(raw: unknown): IslandAction | null {
+  if (!raw || typeof raw !== "object" || (raw as { type?: unknown }).type !== "remember") return null;
+  const text = cleanMemoryText((raw as { text?: unknown }).text);
+  return text ? { type: "remember", text } : null;
+}
+
+/** Kiểm tra một đề xuất thô (từ mô hình hoặc từ renderer). Trả null nếu không hợp lệ. */
+export function validateAction(raw: unknown, now = Date.now(), opts: ValidateOpts = {}): IslandAction | null {
+  const v = validateActionEx(raw, now, opts);
+  return v.ok ? v.action : null;
 }
 
 const BLOCKED_OPEN_EXT = new Set(["exe", "bat", "cmd", "ps1", "psm1", "lnk", "msi", "msp", "vbs", "vbe", "js", "jse", "wsf", "wsh", "scr", "com", "pif", "jar", "reg", "hta", "cpl", "url", "appref-ms", "gadget", "msc", "inf", "sh",
@@ -106,14 +173,23 @@ export function isBlockedOpenPath(p: string): boolean {
   return name.includes(".") && BLOCKED_OPEN_EXT.has(ext);
 }
 
-/** Tách các khối ```island-action khỏi câu trả lời. */
-export function extractActions(answer: string, now = Date.now()): { text: string; actions: IslandAction[] } {
+/**
+ * Tách các khối ```island-action khỏi câu trả lời. Khối bị loại (JSON hỏng, loại lạ, thiếu nội dung, giờ đã qua, dự án không có, quá `MAX_ACTIONS`)
+ * KHÔNG bị nuốt: trả trong `dropped` để giao diện hiện "đề xuất bị bỏ: lý do".
+ */
+export function extractActions(answer: string, now = Date.now(), opts: ValidateOpts = {}): { text: string; actions: IslandAction[]; dropped: DroppedAction[] } {
   const actions: IslandAction[] = [];
+  const dropped: DroppedAction[] = [];
   const text = answer.replace(FENCE, (_m, body: string) => {
-    try { const a = validateAction(JSON.parse(body.trim()), now); if (a && actions.length < 3) actions.push(a); } catch { /* bỏ qua khối hỏng */ }
+    let parsed: unknown;
+    try { parsed = JSON.parse(body.trim()); } catch { dropped.push({ type: "?", reason: "bad-json" }); return ""; }
+    const v = validateActionEx(parsed, now, opts);
+    if (!v.ok) dropped.push({ type: v.type, reason: v.reason });
+    else if (actions.length >= MAX_ACTIONS) dropped.push({ type: v.action.type, reason: "too-many" });
+    else actions.push(v.action);
     return "";
   }).trim();
-  return { text, actions };
+  return { text, actions, dropped: dropped.slice(0, 8) };
 }
 
 /** Ẩn khối hành động (kể cả khi đang stream dở) để chỉ hiện phần văn bản cho người dùng. */
@@ -133,6 +209,7 @@ export function describeAction(a: IslandAction, locale: "vi" | "en" = "vi"): str
     case "open": return vi ? `Mở: ${a.query}` : `Open: ${a.query}`;
     case "computer": return vi ? `Điều khiển máy: “${a.task}”` : `Control this computer: “${a.task}”`;
     case "work": return vi ? `Làm việc${a.project ? ` (dự án ${a.project})` : ""}: “${a.task}”` : `Work${a.project ? ` (project ${a.project})` : ""}: “${a.task}”`;
+    case "remember": return vi ? `Ghi nhớ (lưu để trợ lý biết về bạn): “${a.text}”` : `Remember (saved so the assistant knows you): “${a.text}”`;
     case "search": return vi ? `Tìm trên web: “${a.query}”` : `Search the web: “${a.query}”`;
   }
 }

@@ -4,7 +4,8 @@ import { launchAgent, resolveProject } from "../launch";
 import { runComputerTask, runWorkTask, type TaskFrom } from "./computer-task";
 import { searchEntries } from "../launcher-index";
 import { saveNote } from "../modules/notes";
-import { ctx, launcherIndex, mods, store } from "./context";
+import { ctx, launcherIndex, memoryStore, mods, store } from "./context";
+import { memoryOptIn } from "../chat-context";
 
 /** Tìm ứng dụng trước (ưu tiên "Chrome" là app, không phải tệp tên chrome), rồi mới tới tệp. */
 export function findOnPc(query: string) {
@@ -35,6 +36,11 @@ export async function runAction(a: IslandAction, from: TaskFrom = {}): Promise<{
         cwd = found;
       }
       return runWorkTask(a.task, { ...from, ...(cwd ? { cwd } : {}) });
+    }
+    case "remember": {
+      const r = memoryStore.add(a.text);
+      if (!r.ok) return { ok: false, message: r.message };
+      return { ok: true, message: memoryOptIn(ctx.settings) ? "Đã ghi nhớ" : "Đã ghi nhớ (nguồn \"Ghi nhớ\" đang tắt nên chưa gửi cho trợ lý; bật ở Cài đặt › Trợ lý)" };
     }
     case "search": void shell.openExternal(`https://duckduckgo.com/?q=${encodeURIComponent(a.query)}`); return { ok: true, message: "Đã mở trình duyệt" };
   }
