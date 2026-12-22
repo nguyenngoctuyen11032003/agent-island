@@ -5,7 +5,7 @@
  * Hành động chạy TUẦN TỰ (hàng đợi một chỗ). Mọi phụ thuộc (phiên, thực thi, thẻ duyệt, nhật ký, đồng hồ) được truyền vào để kiểm được không cần Electron.
  */
 import type { CuAction, CuAuditRecord, CuErrorCode, CuImage, CuPromptView, CuResult, FocusInfo, PauseReason, Risk, SessionLevel, StopReason } from "../../core/cu";
-import { budgetStatus, classifyAction, describeAction, describeStepLine, needsApproval, parseToolCall, previewText, RATE_WAIT_MAX_MS, RateLimiter, sanitizeLine, stepCost, type BudgetLimits, type CuSession, type Lang } from "../../core/cu";
+import { budgetStatus, classifyAction, describeAction, describeStepLine, needsApproval, parseToolCall, previewText, RATE_WAIT_MAX_MS, typedTextOf, RateLimiter, sanitizeLine, stepCost, type BudgetLimits, type CuSession, type Lang } from "../../core/cu";
 
 export type ExecOutcome = { text: string; image?: CuImage };
 
@@ -101,7 +101,7 @@ function sameTarget(a: FocusInfo | null, b: FocusInfo | null): boolean {
 /** Mốc cửa sổ đích của một lô đã được duyệt gộp; exe=null → lấy cửa sổ ở bước đọc focus kế tiếp làm mốc (lúc duyệt chưa đọc được exe). Lô chỉ gồm hành động của `computer` nên không có open_app/focus_window. */
 interface Baseline { exe: string | null }
 
-const MUTATING = new Set(["move", "click", "mouse_button", "drag", "scroll", "type_text", "key", "hold_key", "open_app", "focus_window"]);
+const MUTATING = new Set(["move", "click", "mouse_button", "drag", "scroll", "type_text", "key", "hold_key", "open_app", "focus_window", "ui_invoke", "ui_set_value", "clipboard"]);
 const CANCELLED_MSG = "The request was cancelled (the client disconnected or gave up), so the action was NOT performed.";
 const PAUSE_MSG = "The user touched the mouse or keyboard, so the session is paused until they choose Continue or Stop. Do not retry; tell the user you are waiting for them.";
 const GONE_MSG: Record<string, string> = {
@@ -139,11 +139,12 @@ export function createGuard(d: GuardDeps): Guard {
     if (o.signal?.aborted) return cancelled();
 
     // 3. Rủi ro (cần biết ô đang focus khi gõ/nhấn phím/nhấp)
-    const needsFocus = action.type === "type_text" || action.type === "key" || action.type === "hold_key" || action.type === "click" || action.type === "mouse_button" || action.type === "drag";
+    const needsFocus = action.type === "type_text" || action.type === "key" || action.type === "hold_key" || action.type === "click" || action.type === "mouse_button" || action.type === "drag" || action.type === "ui_invoke" || action.type === "ui_set_value";
     let focus: FocusInfo | null = null;
     if (needsFocus) focus = await readFocus(d.executor, d.sleep);
     if (focus?.secureDesktop) { d.stop("secure-desktop"); return fail("secure-desktop", "A secure desktop (UAC / lock screen) is showing. Computer control cannot and must not operate it; the session was stopped. Tell the user."); }
-    const textLength = action.type === "type_text" ? Array.from(action.text).length : undefined;
+    const typed = typedTextOf(action);
+    const textLength = typed !== null ? Array.from(typed).length : undefined;
     const assess = (f: FocusInfo | null) => { const risk = classifyAction(action, f); return { risk, hide: risk.sensitive, summary: describeAction(action, { lang, hideText: risk.sensitive }) }; };
     let a = assess(focus);
     const audit = (decision: CuAuditRecord["decision"], ok: boolean, code?: string) => log({ type: action.type, risk: a.risk.risk, decision, ok, summary: a.summary, sensitive: a.hide, ...(textLength !== undefined ? { textLength } : {}), ...(code ? { code } : {}) });
@@ -165,7 +166,7 @@ export function createGuard(d: GuardDeps): Guard {
     let reasked = false;
     while (decision === "ask") {
       d.current(a.summary);
-      const verdict = await d.approve({ kind: "action", risk: a.risk.risk as Risk, title: a.summary, reasons: a.risk.reasons, preview: action.type === "type_text" ? previewText(action.text, a.hide, PROMPT_PREVIEW_MAX) : null, textLength: textLength ?? null }, o.signal);
+      const verdict = await d.approve({ kind: "action", risk: a.risk.risk as Risk, title: a.summary, reasons: a.risk.reasons, preview: typed !== null ? previewText(typed, a.hide, PROMPT_PREVIEW_MAX) : null, textLength: textLength ?? null }, o.signal);
       if (verdict === "cancelled" || o.signal?.aborted) { audit("denied", false, "cancelled"); return cancelled(); }
       if (verdict !== "allow") {
         audit(verdict === "timeout" ? "approval-timeout" : "denied", false, verdict === "timeout" ? "approval-timeout" : "denied");

@@ -1,6 +1,6 @@
 /** Mô tả hành động cho người (overlay, nhật ký) bằng vi/en. THUẦN. Văn bản của model luôn qua sanitize, và có thể bị che hoàn toàn. */
 import { redact } from "../redact";
-import type { CuAction } from "./types";
+import type { CuAction, UiTarget } from "./types";
 import { sanitizeLine } from "./untrusted";
 
 export type Lang = "vi" | "en";
@@ -29,6 +29,11 @@ export function describeStepLine(a: CuAction, o: DescribeOpts & { textMax?: numb
   const rest = chars.length - max;
   if (rest > 0) return vi ? `Gõ “${shown}” (+${rest} ký tự nữa; tổng ${chars.length})` : `Type “${shown}” (+${rest} more characters; ${chars.length} total)`;
   return vi ? `Gõ “${shown}” (${chars.length} ký tự)` : `Type “${shown}” (${chars.length} characters)`;
+}
+
+function describeTarget(t: UiTarget, vi: boolean): string {
+  if ("n" in t) return vi ? `phần tử #${t.n}` : `control #${t.n}`;
+  return `${t.role ? `${sanitizeLine(t.role, 20)} ` : (vi ? "phần tử " : "control ")}“${sanitizeLine(t.name, 60)}”`;
 }
 
 export function describeAction(a: CuAction, o: DescribeOpts): string {
@@ -72,6 +77,25 @@ export function describeAction(a: CuAction, o: DescribeOpts): string {
     case "focus_window": return vi ? `Chuyển sang cửa sổ ${a.id !== null ? `#${a.id}` : `“${sanitizeLine(a.title ?? "", 60)}”`}` : `Switch to window ${a.id !== null ? `#${a.id}` : `“${sanitizeLine(a.title ?? "", 60)}”`}`;
     case "wait": return vi ? `Đợi ${a.ms} ms` : `Wait ${a.ms} ms`;
     case "ui_elements": return vi ? `Đọc các nút/ô nhập của cửa sổ${a.query ? ` (lọc “${sanitizeLine(a.query, 40)}”)` : ""}` : `Read the window's buttons/fields${a.query ? ` (filter “${sanitizeLine(a.query, 40)}”)` : ""}`;
+    case "clipboard": {
+      if (a.op === "get") return vi ? "Đọc chữ trong clipboard" : "Read the text on the clipboard";
+      const n = Array.from(a.text ?? "").length;
+      if (o.hideText) return vi ? `Ghi ${n} ký tự vào clipboard (nội dung ẩn)` : `Put ${n} characters on the clipboard (content hidden)`;
+      const p = previewText(a.text ?? "", false, 60) ?? "";
+      return vi ? `Ghi “${p}” (${n} ký tự) vào clipboard` : `Put “${p}” (${n} characters) on the clipboard`;
+    }
+    case "wait_for": {
+      const what = a.title !== null ? `${vi ? "cửa sổ" : "window"} “${sanitizeLine(a.title, 60)}”` : `${vi ? "phần tử" : "control"} “${sanitizeLine(a.element ?? "", 60)}”`;
+      return vi ? `Đợi ${what} ${a.gone ? "biến mất" : "xuất hiện"} (tối đa ${Math.round(a.timeoutMs / 1000)} s)` : `Wait for ${what} to ${a.gone ? "disappear" : "appear"} (up to ${Math.round(a.timeoutMs / 1000)} s)`;
+    }
+    case "ui_invoke": return vi ? `Kích hoạt ${describeTarget(a.target, vi)}` : `Activate ${describeTarget(a.target, vi)}`;
+    case "ui_set_value": {
+      const n = Array.from(a.value).length;
+      if (o.hideText) return vi ? `Đặt giá trị ${n} ký tự cho ${describeTarget(a.target, vi)} (nội dung ẩn)` : `Set a ${n}-character value on ${describeTarget(a.target, vi)} (content hidden)`;
+      const p = previewText(a.value, false, 60) ?? "";
+      return vi ? `Đặt giá trị “${p}” (${n} ký tự) cho ${describeTarget(a.target, vi)}` : `Set “${p}” (${n} characters) on ${describeTarget(a.target, vi)}`;
+    }
+    case "read_text": return vi ? `Đọc chữ của ${a.target ? describeTarget(a.target, vi) : "cửa sổ"}` : `Read the text of ${a.target ? describeTarget(a.target, vi) : "the window"}`;
     case "batch": return vi ? `Làm ${a.steps.length} thao tác liền: ${a.steps.map((s, i) => `${i + 1}) ${describeAction(s, o)}`).join("; ")}` : `Do ${a.steps.length} actions in a row: ${a.steps.map((s, i) => `${i + 1}) ${describeAction(s, o)}`).join("; ")}`;
   }
 }

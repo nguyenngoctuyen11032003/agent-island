@@ -422,3 +422,48 @@ describe("guard: dòng ngân sách trong kết quả (D-F9)", () => {
     expect(((await g.handle(...tr("screenshot"))) as { text: string }).text).toMatch(/steps 3\/200/);
   });
 });
+
+describe("guard: công cụ mới đi qua đủ lớp an toàn (D-T)", () => {
+  const g = (r: Rig) => createGuard(r.deps);
+  it("wait_for / read_text: thấp, chạy không hỏi ở cả hai mức; vào nhật ký", async () => {
+    for (const level of ["ask-medium", "ask-high"] as const) {
+      const r = rig(level);
+      expect(await g(r).handle("wait_for", { window_title: "x" })).toMatchObject({ ok: true }); expect(await g(r).handle("read_text", {})).toMatchObject({ ok: true });
+      expect(r.approvals).toHaveLength(0); expect(r.executed).toEqual(["wait_for", "read_text"]); expect(r.audit.map((a) => a.type)).toEqual(["wait_for", "read_text"]);
+    }
+  });
+  it("clipboard: ask-medium hỏi (thẻ có chữ sắp ghi), ask-high chạy thẳng khi chữ thường; chữ giống lệnh/liên kết LUÔN hỏi", async () => {
+    const m = rig("ask-medium"); await g(m).handle("clipboard", { action: "set", text: "Xin chào" });
+    expect(m.approvals).toHaveLength(1); expect(m.approvals[0]).toMatchObject({ risk: "medium", preview: "Xin chào", textLength: 8 });
+    const h = rig("ask-high"); await g(h).handle("clipboard", { action: "set", text: "Xin chào" }); await g(h).handle("clipboard", { action: "get" }); expect(h.approvals).toHaveLength(0);
+    await g(h).handle("clipboard", { action: "set", text: "powershell -enc AAAA" }); await g(h).handle("clipboard", { action: "set", text: "https://x.test/a" });
+    expect(h.approvals).toHaveLength(2); expect(h.approvals[0]!.reasons).toEqual(expect.arrayContaining(["high:command"])); expect(h.approvals[1]!.reasons).toContain("high:link");
+  });
+  it("clipboard get: nhật ký không có nội dung (nhạy cảm); set: có độ dài + xem trước đã che bí mật như type_text, khóa API không lọt vào nhật ký", async () => {
+    const r = rig("ask-high"); await g(r).handle("clipboard", { action: "get" }); await g(r).handle("clipboard", { action: "set", text: "mã sk-ant-api03-AbCdEfGhIjKlMnOpQrStUvWxYz0123456789" });
+    expect(r.audit[0]).toMatchObject({ type: "clipboard", sensitive: true }); expect(r.audit[0]!.summary).not.toMatch(/Put/); expect(JSON.stringify(r.audit)).not.toContain("AbCdEfGhIjKl"); expect(r.audit[1]).toMatchObject({ type: "clipboard", textLength: 52 });
+  });
+  it("ui_invoke / ui_set_value: đọc ô focus; UAC/bảo mật/focus không rõ → hỏi RIÊNG (cao) cả ở ask-high; từ chối thì KHÔNG thực thi", async () => {
+    for (const focus of [{ windowTitle: "User Account Control" }, { windowTitle: "Windows Defender Firewall" }, { unknown: true }] as FocusInfo[]) {
+      const r = rig("ask-high"); r.set.focus = focus; r.set.verdict = "deny";
+      expect(await g(r).handle("ui_invoke", { n: 1 })).toMatchObject({ ok: false, code: "denied" }); expect(await g(r).handle("ui_set_value", { n: 1, value: "x" })).toMatchObject({ ok: false, code: "denied" });
+      expect(r.approvals).toHaveLength(2); expect(r.approvals.every((p) => p.risk === "high")).toBe(true); expect(r.executed).toEqual([]);
+    }
+    const ok = rig("ask-high"); ok.set.focus = { windowTitle: "Notepad", processName: "notepad.exe", name: "Text", controlType: "ControlType.Document" };
+    expect(await g(ok).handle("ui_invoke", { n: 1 })).toMatchObject({ ok: true }); expect(ok.approvals).toHaveLength(0);
+  });
+  it("ui_set_value: thẻ duyệt có xem trước chữ (che bí mật); khi nhạy cảm (UAC/focus lạ) thì ẩn chữ", async () => {
+    const r = rig("ask-medium"); await g(r).handle("ui_set_value", { name: "Tên tệp", role: "edit", value: "ghi-chu.txt" });
+    expect(r.approvals[0]).toMatchObject({ risk: "medium", preview: "ghi-chu.txt", textLength: 11 }); expect(r.approvals[0]!.title).toMatch(/ghi-chu\.txt/);
+    const s = rig("ask-medium"); s.set.focus = { unknown: true }; await g(s).handle("ui_set_value", { n: 1, value: "mat-khau-that" });
+    expect(s.approvals[0]).toMatchObject({ risk: "high", preview: null }); expect(s.approvals[0]!.title).not.toContain("mat-khau-that");
+  });
+  it("tham số sai của công cụ mới → invalid, không thực thi", async () => {
+    const r = rig(); for (const [t, a] of [["clipboard", { action: "peek" }], ["wait_for", {}], ["ui_invoke", {}], ["ui_set_value", { n: 1 }], ["read_text", { max_chars: 99999 }], ["clipboard", { action: "set", text: "x", evil: 1 }]] as const)
+      expect(await g(r).handle(t, a), t).toMatchObject({ ok: false, code: "invalid" });
+    expect(r.executed).toEqual([]);
+  });
+  it("batch KHÔNG nhận công cụ mới (chỉ hành động của computer) — mỗi công cụ này đi riêng qua người gác", async () => {
+    const r = rig(); expect(await g(r).handle("batch", { actions: [{ action: "left_click", coordinate: [1, 1] }, { action: "clipboard", text: "x" }] })).toMatchObject({ ok: false, code: "invalid" }); expect(r.executed).toEqual([]);
+  });
+});

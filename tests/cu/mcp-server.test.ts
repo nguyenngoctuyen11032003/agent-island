@@ -115,7 +115,7 @@ const acts = (g: { seen: Seen[] }) => g.seen.filter((x) => x.url === "/v1/action
 const FULL_ACTIONS = ["screenshot", "cursor_position", "mouse_move", "left_click", "right_click", "middle_click", "double_click", "triple_click", "left_click_drag", "left_mouse_down", "left_mouse_up", "scroll", "type", "key", "hold_key", "wait", "zoom"];
 
 describe("MCP server (tiến trình node thật, stdio)", () => {
-  it("initialize → initialized → tools/list (6 công cụ, có kích thước ảnh) → computer screenshot (ảnh) → left_click (người gác nhận đúng body)", async () => {
+  it("initialize → initialized → tools/list (11 công cụ, có kích thước ảnh) → computer screenshot (ảnh) → left_click (người gác nhận đúng body)", async () => {
     const g = await fakeGuard(TOKEN, defaultScenario);
     const c = spawnClient(["--port", String(g.port)], { AGENT_ISLAND_CU_TOKEN: TOKEN });
     try {
@@ -127,7 +127,7 @@ describe("MCP server (tiến trình node thật, stdio)", () => {
       c.send(JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }));
 
       const list = (await c.call("tools/list")).result.tools as Array<{ name: string; description: string; inputSchema: any }>;
-      expect(list.map((t) => t.name).sort()).toEqual(["batch", "computer", "focus_window", "list_windows", "open_app", "ui_elements"]);
+      expect(list.map((t) => t.name).sort()).toEqual(["batch", "clipboard", "computer", "focus_window", "list_windows", "open_app", "read_text", "ui_elements", "ui_invoke", "ui_set_value", "wait_for"]);
       for (const t of list) {
         expect(t.description.length).toBeGreaterThan(40);
         expect(t.inputSchema.type).toBe("object");
@@ -165,7 +165,7 @@ describe("MCP server (tiến trình node thật, stdio)", () => {
       const c = spawnClient(["--port", String(g.port)], { AGENT_ISLAND_CU_TOKEN: TOKEN });
       try {
         const list = (await c.call("tools/list")).result.tools as Array<{ name: string; description: string }>;
-        expect(list).toHaveLength(6);
+        expect(list).toHaveLength(11);
         const d = list.find((t) => t.name === "computer")!.description;
         expect(d).not.toMatch(/display_width_px=\d/);
         expect(d).toMatch(/stated in the text returned with every screenshot/);
@@ -213,7 +213,7 @@ describe("MCP server (tiến trình node thật, stdio)", () => {
     await g.close();
     const c = spawnClient(["--port", String(port)], { AGENT_ISLAND_CU_TOKEN: TOKEN });
     try {
-      expect((await c.call("tools/list")).result.tools).toHaveLength(6);
+      expect((await c.call("tools/list")).result.tools).toHaveLength(11);
       const r = await c.tool("computer", { action: "screenshot" });
       expect(r.isError).toBe(true);
       expect(r.content[0].text).toMatch(/not active/i);
@@ -225,7 +225,7 @@ describe("MCP server (tiến trình node thật, stdio)", () => {
   it("thiếu token → vẫn initialize/tools/list được (không gọi health); gọi công cụ → isError nói rõ chưa có phiên", async () => {
     const c = spawnClient(["--port", "9"], {});
     try {
-      expect((await c.call("tools/list")).result.tools).toHaveLength(6);
+      expect((await c.call("tools/list")).result.tools).toHaveLength(11);
       const r = await c.tool("computer", { action: "screenshot" });
       expect(r.isError).toBe(true);
       expect(r.content[0].text).toMatch(/no active/i);
@@ -338,8 +338,8 @@ describe("MCP server (tiến trình node thật, stdio)", () => {
 // ================================================================ hàm thuần
 
 describe("hàm thuần của cu-server", () => {
-  it("TOOLS: đúng 6 công cụ, schema đóng; `computer` có đủ 17 action và các trường", () => {
-    expect(TOOLS.map((t) => t.name)).toEqual(["computer", "open_app", "list_windows", "ui_elements", "batch", "focus_window"]);
+  it("TOOLS: đúng 11 công cụ, schema đóng; `computer` có đủ 17 action và các trường", () => {
+    expect(TOOLS.map((t) => t.name)).toEqual(["computer", "open_app", "list_windows", "ui_elements", "batch", "clipboard", "wait_for", "ui_invoke", "ui_set_value", "read_text", "focus_window"]);
     for (const t of TOOLS) {
       expect(t.inputSchema.additionalProperties).toBe(false);
       for (const r of t.inputSchema.required ?? []) expect(t.inputSchema.properties[r]).toBeDefined();
@@ -479,7 +479,7 @@ describe("hàm thuần của cu-server", () => {
     await s.handleMessage({ jsonrpc: "2.0", id: 3, method: "tools/list" });
     expect(n).toBe(2);
     const boom = createServer({ post: async () => ({ content: [] }), health: async () => { throw new Error("x"); } });
-    expect(((await boom.handleMessage({ jsonrpc: "2.0", id: 1, method: "tools/list" }))!.result as { tools: unknown[] }).tools).toHaveLength(6);
+    expect(((await boom.handleMessage({ jsonrpc: "2.0", id: 1, method: "tools/list" }))!.result as { tools: unknown[] }).tools).toHaveLength(11);
   });
 
   it("createServer.handleMessage với post giả: gọi đúng công cụ + tham số; post ném lỗi → isError; notification → null", async () => {
