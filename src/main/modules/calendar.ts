@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileS
 import { request as httpsRequest, type Agent } from "node:https";
 import { join } from "node:path";
 import {
-  applyPrivacy, maskUrl, nextBackoffMs, nextWakeAt, normalizeIcalUrl, pruneDismissed, toItems, upcoming,
+  applyPrivacy, dedupeCrossCalendar, maskUrl, nextBackoffMs, nextWakeAt, normalizeIcalUrl, pruneDismissed, toItems, upcoming,
   type AddError, type CalendarState, type CalErrorCode, type CalItem, type CalStatus, type FetchErrorCode, type UpcomingEvent,
 } from "../../core/calendar-model";
 import {
@@ -133,12 +133,14 @@ export interface ServiceDeps {
 }
 
 interface StoredCal { id: string; name: string; color: string; enabled: boolean; enc: string; masked: string }
-interface CacheEntry { fetchedAt: number; etag?: string; lastModified?: string; items: CalItem[] }
+interface CacheEntry { fetchedAt: number; /** Lần cuối parse + expand từ thân iCal thật (304 không làm mới). Thiếu (cache cũ) = coi như đã cũ. */ parsedAt?: number; etag?: string; lastModified?: string; items: CalItem[] }
 interface Runtime { status: CalStatus; error?: CalErrorCode; httpStatus?: number; failures: number; nextAt: number }
 
 export const MAX_CALENDARS = 20;
 const HORIZON_MS = 14 * 86_400_000;
 const PAST_MS = 86_400_000;
+/** Sau ngần này kể từ lần expand cuối thì bỏ ETag/Last-Modified để lấy lại thân iCal và expand theo cửa sổ hiện tại (E-C1: 304 giữ items cũ làm sự kiện lặp cạn sau ~14 ngày). */
+export const REEXPAND_MS = 86_400_000;
 export const CAL_ID_RE = /^[a-f0-9]{16}$/;
 export const COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 const PERMS = [
@@ -226,7 +228,7 @@ export function createCalendarService(d: ServiceDeps) {
     const out: CalItem[] = [];
     for (const c of cals) if (c.enabled) for (const it of cache[c.id]?.items ?? []) out.push({ ...it, color: c.color });
     for (const list of acctItems.values()) for (const it of list) out.push(it);
-    return out.sort((a, b) => a.start - b.start || a.end - b.end);
+    return dedupeCrossCalendar(out).sort((a, b) => a.start - b.start || a.end - b.end);
   };
   const lang = () => d.settings().language === "en" ? "en" : "vi";
   const privacyOn = () => { const s = d.settings(); return s.privacy && s.hideTitlesPrivate; };
@@ -334,13 +336,14 @@ export function createCalendarService(d: ServiceDeps) {
     r.status = "loading"; changed();
     const prev = cache[c.id];
     try {
-      const res = await d.fetch(url, { etag: prev?.etag, lastModified: prev?.lastModified });
+      const stale = !prev || d.now() - (prev.parsedAt ?? 0) > REEXPAND_MS;
+      const res = await d.fetch(url, stale ? {} : { etag: prev.etag, lastModified: prev.lastModified });
       const now = d.now();
       if (res.status === 304) { if (prev) prev.fetchedAt = now; }
       else {
         const parsed = parseIcs(res.body);
         const occ = expand(parsed, now - PAST_MS, now + HORIZON_MS);
-        cache[c.id] = { fetchedAt: now, etag: res.etag, lastModified: res.lastModified, items: toItems(occ, c.id, c.color) };
+        cache[c.id] = { fetchedAt: now, parsedAt: now, etag: res.etag, lastModified: res.lastModified, items: toItems(occ, c.id, c.color) };
         if (!c.name && parsed.name) { c.name = parsed.name.slice(0, 60); saveCals(); }
       }
       saveCache();

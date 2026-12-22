@@ -138,6 +138,15 @@ describe("lời nhắc điều khiển máy (gói I)", () => {
       for (const fake of ["type_text", "`click`", "`move`", "`drag`", "`double_click`, `right_click`"]) expect(p, `${lang}: tên bịa ${fake}`).not.toContain(fake);
     }
   });
+  it("D-P: tiêu chí thành công trước, kế hoạch nhiều mốc, gỡ rối (Escape / ctrl+z / Foreground window), clipboard cho chữ dài, shift+Return, nhiều màn hình, cuộn để tìm, kiểm chứng cuối, dòng ngân sách", () => {
+    const need = {
+      vi: [/TIÊU CHÍ THÀNH CÔNG/, /MỘT dòng mỗi mốc/, /\`Escape\`/, /ctrl\+z/, /Foreground window/, /\`clipboard\` set rồi \`ctrl\+v\`/, /shift\+Return/, /display=1/, /\`scroll\` rồi nhìn lại/, /KIỂM CHỨNG CUỐI/, /\[budget: \.\.\.\]/, /LOW/, /EXHAUSTED/],
+      en: [/SUCCESS CRITERIA/, /ONE line per milestone/, /\`Escape\`/, /ctrl\+z/, /Foreground window/, /\`clipboard\` set then \`ctrl\+v\`/, /shift\+Return/, /display=1/, /\`scroll\` and look again/, /FINAL VERIFICATION/, /\[budget: \.\.\.\]/, /LOW/, /EXHAUSTED/],
+    } as const;
+    for (const lang of ["vi", "en"] as const) for (const re of need[lang]) expect(prompts[lang], `${lang}: ${re}`).toMatch(re);
+    // tiêu chí thành công đứng TRƯỚC các hướng dẫn thao tác
+    expect(prompts.vi.indexOf("TIÊU CHÍ THÀNH CÔNG")).toBeLessThan(prompts.vi.indexOf("Chọn đường rẻ")); expect(prompts.en.indexOf("SUCCESS CRITERIA")).toBeLessThan(prompts.en.indexOf("Pick the cheapest"));
+  });
   it("dạy quy trình kế hoạch → làm → kiểm chứng, đường ít ảnh/ít bước, gộp lô, không lặp y hệt, báo tiến độ", () => {
     expect(prompts.vi).toMatch(/KIỂM CHỨNG/); expect(prompts.en).toMatch(/VERIFY/);
     for (const re of [/ui_elements/, /batch/, /zoom/, /Foreground window/, /did not change/, /ĐỪNG gọi screenshot thừa|do NOT call screenshot again/]) { expect(prompts.vi + prompts.en).toMatch(re); }
@@ -154,7 +163,7 @@ describe("lời nhắc điều khiển máy (gói I)", () => {
     expect(prompts.vi).toMatch(/không nhập mật khẩu/); expect(prompts.vi).toMatch(/Không xóa, gửi, thanh toán, cài đặt khi chưa được xác nhận/); expect(prompts.vi).toMatch(/không tìm cách lách/); expect(prompts.vi).toMatch(/không tin cậy/); expect(prompts.vi).toMatch(/KHÔNG đổi cài đặt bảo mật/);
     expect(prompts.en).toMatch(/never enter passwords/); expect(prompts.en).toMatch(/Do not delete, send, pay or install without explicit confirmation/); expect(prompts.en).toMatch(/do not try to get around it/); expect(prompts.en).toMatch(/untrusted data/); expect(prompts.en).toMatch(/do NOT change security, privacy/);
   });
-  it("gọn: mỗi bản ≤ 6000 ký tự (lời nhắc hệ thống được gửi lại mỗi lượt)", () => { for (const p of Object.values(prompts)) expect(p.length).toBeLessThan(6500); });
+  it("gọn: mỗi bản < 7000 ký tự kể cả phần cơ sở (lời nhắc hệ thống được gửi lại mỗi lượt)", () => { for (const [k, p] of Object.entries(prompts)) expect(p.length, `${k}: ${p.length} ký tự`).toBeLessThan(7000); });
   it("không bật cờ cấm nào của chế độ làm việc khi lời nhắc mới đi vào tham số (claude và codex)", () => {
     expect(agentUnsafeReasons("claude", claudeAgentArgs({ ...base, level: "ask", system: prompts.vi, cu: CU }))).toEqual([]);
     expect(agentUnsafeReasons("codex", codexAgentArgs({ level: "ask", cwd: "C:/p", userConfig: false, cu: CU }))).toEqual([]);

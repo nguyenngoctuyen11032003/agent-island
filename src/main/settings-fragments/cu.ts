@@ -14,7 +14,7 @@ export interface CuSettings { enabled: boolean; level: SessionLevel; maxMinutes:
 
 const cu = defineFragment<CuSettings>({
   ns: "cu",
-  defaults: { enabled: false, level: "ask-medium", maxMinutes: 30, hotkey: DEFAULT_STOP_HOTKEY, maxActionsPerMin: 60 },
+  defaults: { enabled: false, level: "ask-medium", maxMinutes: 30, hotkey: DEFAULT_STOP_HOTKEY, maxActionsPerMin: 90 },
   validate: (raw, fb) => {
     const r = record(raw);
     const hk = checkStopHotkey(r.hotkey);

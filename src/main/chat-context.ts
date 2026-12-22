@@ -22,6 +22,7 @@ export function sanitizeChoice(raw: unknown): ContextChoice {
   const out: ContextChoice = {};
   if (typeof r.agents === "boolean") out.agents = r.agents;
   if (typeof r.calendar === "boolean") out.calendar = r.calendar;
+  if (typeof r.memory === "boolean") out.memory = r.memory;
   if (Array.isArray(r.inbox)) out.inbox = [...new Set(r.inbox.filter((x): x is string => typeof x === "string" && ID.test(x)))].slice(0, MAX_INBOX_PICK);
   return out;
 }
@@ -45,11 +46,19 @@ export function inboxOptIn(settings: unknown): boolean {
   return a?.inboxContext === true;
 }
 
+/** Cờ cho phép đưa "ghi nhớ" vào ngữ cảnh (features.assistant.memoryContext). Thiếu / sai kiểu → false (mặc định TẮT). */
+export function memoryOptIn(settings: unknown): boolean {
+  const a = (settings as { features?: { assistant?: { memoryContext?: unknown } } } | null)?.features?.assistant;
+  return a?.memoryContext === true;
+}
+
 export interface PartsEnv {
   /** Cài đặt cũ `assistantWithAgents !== false`. */
   agentsEnabled: boolean;
   /** Trả khối <untrusted_data kind="agent_status"> đã đóng khung. Chỉ gọi khi nguồn bật. */
   agents(): string;
+  /** Nếu có: chỉ kèm trạng thái agent khi câu hỏi (hoặc 2 tin gần nhất) khớp mẫu này — khỏi tốn token ở mọi tin. Thiếu = luôn kèm. */
+  agentsHint?: RegExp;
   /** Module Lịch đang bật. */
   calendarEnabled: boolean;
   /** Trả khối lịch đã đóng khung, hoặc "" nếu chưa có dữ liệu. Chỉ gọi khi bật và câu hỏi liên quan. */
@@ -57,6 +66,10 @@ export interface PartsEnv {
   calendarHint: RegExp;
   inboxOptIn: boolean;
   inbox?: InboxContextSource | null;
+  /** Người dùng đã bật nguồn "Ghi nhớ" (mặc định tắt). */
+  memoryEnabled?: boolean;
+  /** Khối ghi nhớ (chưa đóng khung) hoặc "" nếu chưa có mục nào. Chỉ gọi khi nguồn bật. */
+  memory?(): string;
 }
 
 export interface PartsInput {
@@ -71,12 +84,18 @@ export function buildParts(env: PartsEnv, o: PartsInput): OutgoingParts {
   const parts: OutgoingParts = { question: o.question, past: o.past };
 
   if (env.agentsEnabled) {
-    parts.agents = c.agents === false ? { text: "", enabled: false } : { text: env.agents(), wrapped: true };
+    if (c.agents === false) parts.agents = { text: "", enabled: false };
+    else if (!agentsRelevant(env, o.question, o.past)) parts.agents = { text: "", relevant: false };
+    else parts.agents = { text: env.agents(), wrapped: true };
   }
   if (env.calendarEnabled) {
     if (c.calendar === false) parts.calendar = { text: "", enabled: false };
     else if (!env.calendarHint.test(o.question)) parts.calendar = { text: "", relevant: false };
     else parts.calendar = { text: env.calendar(), wrapped: true };
+  }
+  if (env.memoryEnabled && env.memory) {
+    if (c.memory === false) parts.memory = { text: "", enabled: false };
+    else parts.memory = { text: env.memory(), wrapped: false };
   }
   if (env.inboxOptIn && env.inbox) {
     const picked = new Set(c.inbox ?? []);
@@ -92,17 +111,27 @@ export function buildParts(env: PartsEnv, o: PartsInput): OutgoingParts {
   return parts;
 }
 
+/** Hỏi tiếp ("còn cái kia thì sao?") vẫn tính liên quan nếu 2 tin gần nhất đang nói về agent. */
+export function agentsRelevant(env: Pick<PartsEnv, "agentsHint">, question: string, past?: PartsInput["past"]): boolean {
+  const h = env.agentsHint;
+  if (!h) return true;
+  if (h.test(question)) return true;
+  return (past ?? []).slice(-2).some((m) => h.test(m.content.slice(0, 600)));
+}
+
 function safeList(s: InboxContextSource) {
   try { return s.list().slice(0, 50); } catch { return []; }
 }
 
-export function describeSources(env: PartsEnv, o: { question: string; choice?: ContextChoice }): SourceInfo[] {
+export function describeSources(env: PartsEnv, o: { question: string; past?: PartsInput["past"]; choice?: ContextChoice }): SourceInfo[] {
   const c = o.choice ?? {};
   const picked = new Set(c.inbox ?? []);
   const inboxOn = env.inboxOptIn && !!env.inbox;
   return [
-    { id: "agents", available: env.agentsEnabled, on: env.agentsEnabled && c.agents !== false },
+    { id: "agents", available: env.agentsEnabled, on: env.agentsEnabled && c.agents !== false, relevant: agentsRelevant(env, o.question, o.past) },
     { id: "calendar", available: env.calendarEnabled, on: env.calendarEnabled && c.calendar !== false, relevant: env.calendarHint.test(o.question) },
+    // Nguồn "ghi nhớ" chỉ được liệt kê khi người dùng đã bật ở Cài đặt (mặc định tắt → danh sách nguồn không đổi so với trước).
+    ...(env.memoryEnabled && env.memory ? [{ id: "memory" as const, available: true, on: c.memory !== false }] : []),
     { id: "inbox", available: inboxOn, on: inboxOn && picked.size > 0, ...(inboxOn ? { items: safeList(env.inbox!).map((i) => ({ id: i.id, label: i.label, selected: picked.has(i.id) && !i.sensitive, ...(i.sensitive ? { sensitive: true } : {}) })) } : {}) },
   ];
 }

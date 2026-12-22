@@ -136,6 +136,8 @@ export const CHAT_CHANNELS = {
 
 export interface ChatSendOptions {
   model?: string; provider?: ProviderId; effort?: Effort;
+  /** true = model/provider do chế độ "Tự động" chọn (theo câu hỏi), không phải người dùng chọn: không được nhớ cho hội thoại và không quyết model của việc work/computer. */
+  auto?: boolean;
   /** Chỉ dùng cho chat:regenerate: nội dung mới (≤ 8000 ký tự) thay tin người dùng cuối ("sửa tin cuối"). chat:send bỏ qua. */
   text?: string;
 }

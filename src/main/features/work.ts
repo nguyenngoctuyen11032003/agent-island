@@ -15,6 +15,7 @@ import { getKey } from "../modules/assistant";
 import { DATA_DIR } from "../paths";
 import { findBinary, type Resolved } from "../providers/binary";
 import { registry } from "../providers/runtime";
+import { resolveWorkModel } from "../providers/models";
 import { runApiLoop } from "../providers/agent/api-loop";
 import { createCuLink } from "../providers/agent/cu-link";
 import { PidLedger, realImageOf, realKillPid, spawnAgentProc } from "../providers/agent/process";
@@ -28,6 +29,7 @@ import { AgentService, type ServiceDeps } from "../providers/agent/service";
  *   work:state (main → island/Cài đặt) AgentRunView
  * Mặc định TẮT (settings.features.work.enabled=false): service từ chối bắt đầu khi tắt. Không nhật ký xuống đĩa. Dọn tiến trình con theo PID khi thoát.
  */
+const QUEUED = "Đã xếp hàng: sẽ làm ngay sau việc đang chạy.";
 const COMPUTER_FAIL: Partial<Record<string, string>> = {
   busy: "Đang có một việc khác chạy; hãy bấm Dừng rồi thử lại.",
   disabled: "Điều khiển máy đang tắt: bật ở Cài đặt › Điều khiển máy.",
@@ -126,17 +128,23 @@ export function register(f: FeatureContext): void {
     run: async (task, o) => {
       const cwd = join(DATA_DIR, "assistant-cwd");
       try { mkdirSync(cwd, { recursive: true }); } catch { /* service sẽ báo bad-cwd */ }
-      const r = await svc.start({ task, cwd, cu: true, computer: true, ...(o.provider ? { provider: o.provider } : {}), ...(o.model ? { model: o.model } : {}), ...(o.convId ? { convId: o.convId } : {}) });
-      return r.ok ? { ok: true, message: "Đang thực hiện trên máy" } : { ok: false, message: COMPUTER_FAIL[r.code] ?? r.message ?? "Không bắt đầu được." };
+      const a = fragmentOf(f.settings(), assistantFragment);
+      const model = o.model !== undefined ? o.model : resolveWorkModel(o.provider ?? "claude", a.workModel);
+      const r = await svc.start({ task, cwd, cu: true, computer: true, ...(o.provider ? { provider: o.provider } : {}), ...(model ? { model } : {}), ...(o.convId ? { convId: o.convId } : {}) });
+      return r.ok ? { ok: true, message: r.queued ? QUEUED : "Đang thực hiện trên máy" } : { ok: false, message: COMPUTER_FAIL[r.code] ?? r.message ?? "Không bắt đầu được." };
     },
     workReady: () => workOk,
     // Trợ lý chat → làm việc thật như Claude Code/Codex: đúng nhà cung cấp/model của cuộc trò chuyện, mức quyền theo cài đặt trợ lý.
     work: async (task, o) => {
+      // Phòng thủ: ChatController chỉ gọi khi công tắc đã bật (hoặc người dùng vừa bấm "Bật & làm"); đường khác gọi thẳng thì chặn.
+      if (!set().enabled) return { ok: false, message: "Chế độ làm việc đang tắt: bật ở Cài đặt › Chế độ làm việc, hoặc bấm “Bật & làm” trên thẻ đề xuất." };
       const a = fragmentOf(f.settings(), assistantFragment);
       const cwd = o.cwd ?? chatCwd(set().cwd);
-      const r = await svc.start({ task, cwd, chat: true, level: a.workLevel, ...(o.provider ? { provider: o.provider } : {}), ...(o.model !== undefined ? { model: o.model } : {}), ...(o.convId ? { convId: o.convId } : {}) });
+      // Model: người dùng chọn tay thì theo đó; không thì theo cài đặt "workModel" (mặc định CLI/tầng sâu), không theo chọn tự động.
+      const model = o.model !== undefined ? o.model : resolveWorkModel(o.provider ?? "claude", a.workModel);
+      const r = await svc.start({ task, cwd, chat: true, level: a.workLevel, ...(o.provider ? { provider: o.provider } : {}), model, ...(o.convId ? { convId: o.convId } : {}) });
       reprobe();
-      return r.ok ? { ok: true, message: "Đang làm" } : { ok: false, message: COMPUTER_FAIL[r.code] ?? r.message ?? "Không bắt đầu được." };
+      return r.ok ? { ok: true, message: r.queued ? QUEUED : "Đang làm" } : { ok: false, message: COMPUTER_FAIL[r.code] ?? r.message ?? "Không bắt đầu được." };
     },
   });
 

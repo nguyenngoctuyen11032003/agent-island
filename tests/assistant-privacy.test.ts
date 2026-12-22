@@ -38,7 +38,7 @@ describe("converse: mọi nguồn qua bộ lọc trước khi tới CLI", () => 
   it("câu hỏi, tin cũ, trạng thái agent đều được che", async () => {
     const { seen, converse } = rig();
     await converse({
-      question: "Mã OTP của tôi là 135790, mật khẩu: Hunter2!x",
+      question: "Mã OTP của tôi là 135790, mật khẩu: Hunter2!x. Agent nào đang chờ tôi?",
       past: [{ role: "user", content: "thẻ 4111 1111 1111 1111 và CCCD 012345678901" }, { role: "assistant", content: "Recovery codes:\nabcde-12345 fghij-67890" }],
     });
     const all = seen[0]!.messages.map((m) => m.content).join("\n");

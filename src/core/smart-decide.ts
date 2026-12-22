@@ -77,7 +77,9 @@ function want(i: SmartInput, protectedNow: boolean, grace: boolean): Want {
   if (ov === "orb") return { mode: "orb", reason: "user" };
   const active = i.assistant !== "idle" || i.assistantLive === true;
   // Toàn màn hình + trợ lý đang chạy: island không thể ở lại trên ứng dụng toàn màn hình (kể cả ghim), cũng không được ẩn mất (Live sẽ im lặng): Orb nghe/nói tiếp.
-  if (i.fullscreen && active && ov !== "normal") return { mode: "orb", reason: "fullscreen" };
+  // Việc mức 4 (agent xin quyền/hỏi, họp khẩn…) cũng không được bị che bởi "ẩn khi toàn màn hình": thu về Orb (có gợn mức khẩn), bấm Orb để mở (B1).
+  const urgent = attn(i.attention) >= 4;
+  if (i.fullscreen && ((active && ov !== "normal") || urgent)) return { mode: "orb", reason: "fullscreen" };
   if (ov === "normal" || grace || i.pinned) return { mode: "normal", reason: "none" };
   if (s.orbOnGame && i.game) return { mode: "orb", reason: "game" };
   if (s.orbOnAssistantUnpinned && active) return { mode: "orb", reason: "assistant-unpinned" };
@@ -127,6 +129,19 @@ export function decideSmart(input: SmartInput, prev: SmartMemory | undefined, no
 }
 
 /** Hai trạng thái giống nhau về mặt quan sát được (để không phát lại sự kiện thừa). `level` bị bỏ qua nếu sai lệch nhỏ. */
+/**
+ * Cửa sổ island làm gì khi bật/tắt "ẩn khi toàn màn hình" (thuần; index.ts chỉ thực thi):
+ *  - đang toàn màn hình: Orb luôn hiện; Live đang mở thì hiện (ẩn ⇒ Live im); việc khẩn mức 4 thì hiện (thu gọn) trừ khi smart đang GIỮ ẩn vì chụp/ghi đè ứng dụng; còn lại ẩn;
+ *  - hết toàn màn hình: hiện lại, trừ khi smart đang giữ ẩn ("leave" = không đụng).
+ */
+export function fullscreenWindowAction(i: { fsActive: boolean; held: SmartMode; assistantLive: boolean; urgent: boolean }): "show" | "hide" | "leave" {
+  if (i.fsActive) {
+    if (i.held === "orb" || i.assistantLive) return "show";
+    return i.urgent && i.held !== "hidden" ? "show" : "hide";
+  }
+  return i.held === "hidden" ? "leave" : "show";
+}
+
 export function sameSmartState(a: SmartState, b: SmartState): boolean {
   return a.mode === b.mode && a.reason === b.reason && a.captureProtected === b.captureProtected && a.assistant === b.assistant
     && a.attention === b.attention && Math.abs(a.level - b.level) < 0.02;

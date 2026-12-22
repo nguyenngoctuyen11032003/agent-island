@@ -6,7 +6,7 @@
  * `scroll_direction`, `scroll_amount`, `duration` (giây), `region` [x1,y1,x2,y2]. Toạ độ là pixel của ẢNH CHỤP gần nhất.
  */
 import { isModifier, parseKeyCombo, parseKeySequence } from "./keys";
-import { COMPUTER_ACTIONS, CU_TOOL_NAMES, LIMITS, type ComputerActionName, type CuAction, type CuToolName, type MouseButton } from "./types";
+import { COMPUTER_ACTIONS, CU_TOOL_NAMES, LIMITS, type ComputerActionName, type CuAction, type CuToolName, type MouseButton, type UiTarget } from "./types";
 import { hasHiddenChars } from "./untrusted";
 
 export type ParseResult = { ok: true; action: CuAction } | { ok: false; message: string };
@@ -152,6 +152,34 @@ export function parseComputer(args: Record<string, unknown>): ParseResult {
   }
 }
 
+const ROLE_RE = /^[a-z][a-z ]{0,29}$/;
+
+/** Đích UIA: `n` (số `#n` của ui_elements) HOẶC `name` (+ `role`, `window_id`). `required`: bắt buộc có đích. */
+function uiTarget(args: Record<string, unknown>, required: boolean): UiTarget | null | string {
+  const hasN = args.n !== undefined, hasName = args.name !== undefined;
+  if (hasN && hasName) return 'give EITHER "n" (the #n from ui_elements) OR "name" (with optional "role"), not both';
+  if (!hasN && !hasName) {
+    if (args.role !== undefined || args.window_id !== undefined) return 'give "n" or "name" to say which control you mean';
+    return required ? 'say which control: "n" (the #n from the latest ui_elements) or "name" (with optional "role")' : null;
+  }
+  if (hasN) {
+    if (args.role !== undefined || args.window_id !== undefined) return '"role" and "window_id" go with "name"; "n" already refers to the latest ui_elements list';
+    const n = int(args.n, "n", 1, 500); if (typeof n !== "number") return n;
+    return { n };
+  }
+  const t = text(args.name, "name", 1, LIMITS.maxQuery); if (typeof t !== "string") return t.err;
+  if (hasHiddenChars(t)) return "name must be plain text";
+  let role: string | null = null;
+  if (args.role !== undefined) {
+    const r = text(args.role, "role", 1, 30); if (typeof r !== "string") return r.err;
+    role = r.trim().toLowerCase();
+    if (!ROLE_RE.test(role)) return 'role must be a control type such as "button", "edit", "checkbox", "menuitem", "tabitem", "listitem", "hyperlink", "combobox"';
+  }
+  let windowId: number | null = null;
+  if (args.window_id !== undefined) { const i = int(args.window_id, "window_id", 1, Number.MAX_SAFE_INTEGER); if (typeof i !== "number") return i; windowId = i; }
+  return { name: t.trim(), role, windowId };
+}
+
 /** tool + args (đúng dạng của MCP server) → CuAction. */
 export function parseToolCall(tool: unknown, rawArgs: unknown): ParseResult {
   if (!isToolName(tool)) return bad(`unknown tool (use one of: ${CU_TOOL_NAMES.join(", ")})`);
@@ -200,6 +228,54 @@ export function parseToolCall(tool: unknown, rawArgs: unknown): ParseResult {
         steps.push(r.action);
       }
       return { ok: true, action: { type: "batch", steps } };
+    }
+    case "clipboard": {
+      const e = check(args, ["action", "text"], ["action"]); if (e) return bad(e);
+      if (args.action === "get") { if (args.text !== undefined) return bad('"text" is only for action "set"'); return { ok: true, action: { type: "clipboard", op: "get", text: null } }; }
+      if (args.action !== "set") return bad('action must be "get" or "set"');
+      if (args.text === undefined) return bad('missing field "text" (the text to put on the clipboard)');
+      const t = text(args.text, "text", 1, LIMITS.maxClipText); if (typeof t !== "string") return bad(t.err);
+      return { ok: true, action: { type: "clipboard", op: "set", text: t } };
+    }
+    case "wait_for": {
+      const e = check(args, ["window_title", "element", "role", "gone", "timeout"], []); if (e) return bad(e);
+      if (args.window_title === undefined && args.element === undefined) return bad('give "window_title" (part of a window title) or "element" (part of a control name)');
+      if (args.window_title !== undefined && args.element !== undefined) return bad('give EITHER "window_title" OR "element", not both');
+      let title: string | null = null, element: string | null = null, role: string | null = null;
+      if (args.window_title !== undefined) { const t = text(args.window_title, "window_title", 1, 200); if (typeof t !== "string") return bad(t.err); if (hasHiddenChars(t)) return bad("window_title must be plain text"); title = t.trim(); if (!title) return bad("window_title must not be empty"); }
+      if (args.element !== undefined) { const t = text(args.element, "element", 1, LIMITS.maxQuery); if (typeof t !== "string") return bad(t.err); if (hasHiddenChars(t)) return bad("element must be plain text"); element = t.trim(); if (!element) return bad("element must not be empty"); }
+      if (args.role !== undefined) {
+        if (element === null) return bad('"role" goes with "element"');
+        const r = text(args.role, "role", 1, 30); if (typeof r !== "string") return bad(r.err);
+        role = r.trim().toLowerCase(); if (!ROLE_RE.test(role)) return bad("role must be a control type such as button, edit, checkbox, menuitem, tabitem");
+      }
+      if (args.gone !== undefined && typeof args.gone !== "boolean") return bad("gone must be true or false");
+      let timeoutMs = 10_000;
+      if (args.timeout !== undefined) {
+        const d = args.timeout;
+        if (typeof d !== "number" || !Number.isFinite(d) || d <= 0) return bad(`timeout must be a number of seconds (1 to ${LIMITS.waitForMaxMs / 1000})`);
+        if (d > LIMITS.waitForMaxMs / 1000) return bad(`timeout is at most ${LIMITS.waitForMaxMs / 1000} seconds; call wait_for again if you need longer`);
+        timeoutMs = Math.max(1000, Math.round(d * 1000));
+      }
+      return { ok: true, action: { type: "wait_for", title, element, role, gone: args.gone === true, timeoutMs } };
+    }
+    case "ui_invoke": {
+      const e = check(args, ["n", "name", "role", "window_id"], []); if (e) return bad(e);
+      const t = uiTarget(args, true); if (typeof t === "string") return bad(t); if (!t) return bad("missing target");
+      return { ok: true, action: { type: "ui_invoke", target: t } };
+    }
+    case "ui_set_value": {
+      const e = check(args, ["n", "name", "role", "window_id", "value"], ["value"]); if (e) return bad(e);
+      const t = uiTarget(args, true); if (typeof t === "string") return bad(t); if (!t) return bad("missing target");
+      const v = text(args.value, "value", 0, LIMITS.maxClipText); if (typeof v !== "string") return bad(v.err);
+      return { ok: true, action: { type: "ui_set_value", target: t, value: v } };
+    }
+    case "read_text": {
+      const e = check(args, ["n", "name", "role", "window_id", "max_chars"], []); if (e) return bad(e);
+      const t = uiTarget(args, false); if (typeof t === "string") return bad(t);
+      let maxChars: number = LIMITS.readTextDefault;
+      if (args.max_chars !== undefined) { const m = int(args.max_chars, "max_chars", 1, LIMITS.readTextMax); if (typeof m !== "number") return bad(m); maxChars = m; }
+      return { ok: true, action: { type: "read_text", target: t, maxChars } };
     }
     case "focus_window": {
       const e = check(args, ["id", "title"], []); if (e) return bad(e);

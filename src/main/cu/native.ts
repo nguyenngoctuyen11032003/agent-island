@@ -2,9 +2,11 @@
  * Các bộ nối Electron/Windows cho dịch vụ điều khiển máy: màn hình (đổi DIP → pixel vật lý), chụp bằng desktopCapturer Ở MAIN
  * (renderer KHÔNG được cấp display-capture), phím tắt toàn cục, sự kiện khóa/ngủ, bảo vệ chụp màn hình cho cửa sổ app, mở helper PowerShell.
  */
-import { BrowserWindow, desktopCapturer, powerMonitor, screen, shell } from "electron";
+import { BrowserWindow, clipboard, desktopCapturer, powerMonitor, screen, shell } from "electron";
 import { spawn } from "node:child_process";
+import { isPrivateClip } from "../../core/clip-private";
 import { fitSize, type DisplayGeom, type Frame } from "../../core/cu";
+import { snapshotPrivateFormats } from "../clip/watcher";
 import { launcherIndex } from "../app/context";
 import { writeScript, spawnPs } from "../modules/ps";
 import { findApp } from "./apps";
@@ -117,6 +119,14 @@ export function realExecutorDeps(helper: ExecutorDepsHelper, alive: () => boolea
     openShortcut: (p) => shell.openPath(p),
     spawnBuiltin: (exe) => { const c = spawn(exe, [], { detached: true, stdio: "ignore", windowsHide: false }); c.on("error", () => { /* không có ứng dụng */ }); c.unref(); },
     sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+    clipboard: {
+      // Bản copy mà nguồn đánh dấu riêng tư (trình quản lý mật khẩu) hoặc không xác định được → KHÔNG đọc nội dung.
+      read: async () => {
+        if (isPrivateClip(await snapshotPrivateFormats(clipboard))) return { private: true as const };
+        return { text: (await Promise.resolve(clipboard.readText())) ?? "" };
+      },
+      write: (t) => { clipboard.writeText(t); },
+    },
   };
 }
 type ExecutorDepsHelper = ExecutorDeps["helper"];

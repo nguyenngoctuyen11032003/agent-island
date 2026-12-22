@@ -40,6 +40,14 @@ let smartStarted = false;
  * Báo Island thông minh: có ứng dụng toàn màn hình đang che island. Trợ lý đang chạy (Live) thì island chuyển sang Orb thay vì bị ẩn (ẩn ⇒ Chromium giảm tốc cửa sổ, Live im).
  * Trả true nếu dịch vụ thông minh đang chạy (sẽ tự đưa Orb ra); false = tắt (nơi gọi quyết định giữ island hiện hay ẩn).
  */
+/** Có việc mức 4 đang được trọng tài cho hiện (từ snapshot). Đẩy vào lõi dưới dạng `attention` 4/0 để toàn màn hình thu về Orb thay vì ẩn hẳn. */
+let urgentShown = false;
+export const hasUrgentShown = (): boolean => urgentShown;
+export function smartUrgent(on: boolean): void {
+  if (on === urgentShown) return;
+  urgentShown = on;
+  if (smartSvc && smartStarted) smartSvc.input({ attention: on ? 4 : 0 });
+}
 export function smartFullscreen(on: boolean): boolean { if (!smartSvc || !smartStarted) return false; smartSvc.input({ fullscreen: on }); return true; }
 
 export function register(ctx: FeatureContext): void {
@@ -99,7 +107,7 @@ export function register(ctx: FeatureContext): void {
       const w = island();
       if (!w) return;
       if (hidden) { hiddenByUs = true; w.hide(); }
-      else if (hiddenByUs) { hiddenByUs = false; if (!appCtx.fullscreenWatch?.isFullscreen()) w.showInactive(); }
+      else if (hiddenByUs) { hiddenByUs = false; if (!appCtx.fullscreenWatch?.isFullscreen() || urgentShown) w.showInactive(); }
     },
     emit: (s: SmartState) => { lastSmart = s; ctx.broadcast(SMART_CHANNELS.state, s); for (const fn of smartListeners) { try { fn(); } catch { /* người nghe lỗi không được làm hỏng kênh */ } } },
     log: (m) => ctx.log(m),

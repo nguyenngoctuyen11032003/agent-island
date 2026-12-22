@@ -134,7 +134,8 @@ export function register(f: FeatureContext): void {
     get addNote() { return extras.addNote; },
     get confirmMail() { return extras.confirmMail; },
     get confirmEvent() { return extras.confirmEvent; },
-    frecency: { bonus: (k) => frecency.bonus(k), record: (k) => { frecency.record(k); void frecency.flush(); } },
+    // Frecency tự hẹn MỘT lần ghi (debounce); flush khi thoát (before-quit): không ghi đĩa mỗi lần chạy kết quả.
+    frecency: { bonus: (k) => frecency.bonus(k), record: (k) => frecency.record(k) },
     log: (m) => f.log(m),
   };
   const eng = createLauncherEngine(deps);

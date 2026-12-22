@@ -323,6 +323,9 @@ export function createMedia(host: ModuleHost): MediaModule {
     requiredPermissions: ["Không cần quyền đặc biệt (đọc phiên phát của Windows)"],
     start(ctx: ModuleContext) {
       if (process.platform !== "win32") throw new Error("Media: mới hỗ trợ Windows (macOS: TODO)");
+      // start() lần hai (không qua stop): giết bản cũ và gỡ nghe pin trước, không để lại tiến trình PowerShell mồ côi (B5).
+      unEco?.(); unEco = undefined;
+      const old = proc; proc = undefined; old?.kill();
       const script = writeScript("media.ps1", MEDIA_SCRIPT);
       const publish = (full: FullState) => {
         last = full;
@@ -331,7 +334,7 @@ export function createMedia(host: ModuleHost): MediaModule {
         if (st.status === "Playing") ctx.emit({ key: "now", priority: 1, persistent: true, summary: { icon: "music", text: st.title, sub: st.artist || st.app, tone: "info" }, data: { ...st, art: undefined } });
         else ctx.remove("now");
       };
-      proc = spawnPs(script, host.guard("media", (line: string) => {
+      const me = spawnPs(script, host.guard("media", (line: string) => {
         const r = parseMediaLine(line);
         if (r.kind === "ignore") return;
         if (r.kind === "art") {
@@ -344,7 +347,8 @@ export function createMedia(host: ModuleHost): MediaModule {
         const s = r.state;
         publish({ ...s, ...(art?.key === artKeyOf(s.rawApp, s.title, s.artist) ? { art: art.url } : {}) });
       }));
-      proc.on("exit", () => { if (proc) host.fail("media", new Error("Tiến trình media đã thoát")); });
+      proc = me;
+      me.on("exit", () => { if (proc === me) host.fail("media", new Error("Tiến trình media đã thoát")); }); // exit của bản đã thay thế không làm hỏng bản mới
       send(`eco:${isPowerSaving() ? 1 : 0}`);
       unEco = onPowerSaving((on) => send(`eco:${on ? 1 : 0}`));
     },

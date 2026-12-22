@@ -50,10 +50,22 @@ function Thinking({ text, live }: { text: string; live: boolean }) {
   );
 }
 
+/** Đề xuất mô hình phát nhưng bị loại khi kiểm tra: nói rõ lý do (không nuốt im lặng). */
+const DROP_KEYS: Record<string, "assistant.drop_other" | "assistant.drop_bad-json" | "assistant.drop_unknown-type" | "assistant.drop_empty" | "assistant.drop_time" | "assistant.drop_range" | "assistant.drop_flag-like" | "assistant.drop_bad-agent" | "assistant.drop_bad-project" | "assistant.drop_unknown-project" | "assistant.drop_too-many"> = {
+  "bad-json": "assistant.drop_bad-json", "unknown-type": "assistant.drop_unknown-type", empty: "assistant.drop_empty", time: "assistant.drop_time", range: "assistant.drop_range",
+  "flag-like": "assistant.drop_flag-like", "bad-agent": "assistant.drop_bad-agent", "bad-project": "assistant.drop_bad-project", "unknown-project": "assistant.drop_unknown-project", "too-many": "assistant.drop_too-many",
+};
+
+function DroppedNote({ type, reason }: { type: string; reason: string }) {
+  const t = useT();
+  const known = t(DROP_KEYS[reason] ?? "assistant.drop_other");
+  return <div className="sub wrap aix-dropped" role="note">{t("assistant.dropped")}: {known}{type && type !== "?" ? ` (${type})` : ""}</div>;
+}
+
 function ActionCard({ a, lang, onDecide }: { a: ChatAction; lang: Lang; onDecide(d: "confirm" | "dismiss"): void }) {
   const t = useT();
   const icon = a.state === "done" ? "check" : a.state === "dismissed" ? "x" : a.state === "failed" ? "warn" : "bell";
-  const status = a.state === "pending" ? t("assistant.pending") : a.state === "done" ? a.note || t("assistant.done") : a.state === "dismissed" ? t("assistant.dismissed") : a.note || t("assistant.failed");
+  const status = a.state === "pending" ? t(a.needsEnable ? "assistant.needsEnable" : "assistant.pending") : a.state === "done" ? a.note || t("assistant.done") : a.state === "dismissed" ? t("assistant.dismissed") : a.note || t("assistant.failed");
   return (
     <div className={`action-card aix-card ${a.state}`} role="group" aria-label={t("assistant.proposed")}>
       <div className="aix-card-top">
@@ -65,7 +77,7 @@ function ActionCard({ a, lang, onDecide }: { a: ChatAction; lang: Lang; onDecide
       {a.preview && <div className="sub wrap">{a.preview}</div>}
       {(a.state === "pending" || a.state === "failed") && (
         <div className="actions">
-          <button type="button" className="btn primary small" onClick={() => onDecide("confirm")}>{a.state === "failed" ? t("assistant.retry") : t("assistant.confirm")}</button>
+          <button type="button" className="btn primary small" onClick={() => onDecide("confirm")}>{a.state === "failed" ? t("assistant.retry") : a.needsEnable ? t("assistant.enableAndRun") : t("assistant.confirm")}</button>
           {a.state === "pending" && <button type="button" className="btn small" onClick={() => onDecide("dismiss")}>{t("assistant.skip")}</button>}
         </div>
       )}
@@ -84,7 +96,7 @@ function ErrorCard({ m, provider, other, onAction }: { m: UiMessage; provider: P
       <div className="aix-err-top"><Icon name="warn" size={14} /><b>{fmt(t(`assistant.err_${code}`), { p })}</b></div>
       <div className="aix-err-hint">{fmt(t(`assistant.hint_${code}`), { p, cmd: m.hint ?? LOGIN_CMD[provider] })}</div>
       <ErrorSteps code={code} provider={provider} loginCmd={m.hint} />
-      {m.content && <details className="aix-err-raw" onToggle={(e) => { if (e.currentTarget.open) e.currentTarget.closest(".aix-err")?.scrollIntoView({ block: "nearest" }); }}><summary>{t("assistant.errDetails")}</summary><span className="sens">{m.content}</span></details>}
+      {m.content && <details className="aix-err-raw" onToggle={(e) => { if (e.currentTarget.open) e.currentTarget.closest(".aix-err")?.scrollIntoView({ block: "nearest" }); }}><summary>{t("assistant.errDetails")}</summary><span className="sens">{m.errorText ?? m.content}</span></details>}
       <div className="aix-err-acts">{acts.map((a, i) => <button key={a} type="button" className={`aix-mini ${i === 0 ? "pri" : ""}`} onClick={() => onAction(a)}>{label(a)}</button>)}</div>
     </div>
   );
@@ -115,6 +127,12 @@ export const MessageItem = memo(function MessageItem({ m, lang, isLastUser, isLa
     <div className={`aix-row assistant ${m.streaming ? "streaming" : ""}`}>
       {showModel && modelLabel && <div className="aix-model-tag">{fmt(t("assistant.answeredBy"), { m: modelLabel })}</div>}
       {m.thinking && <Thinking text={m.thinking} live={!!m.streaming && !body} />}
+      {m.error && m.errorText && body && (
+        <div className="bubble assistant sens aix-partial">
+          <Markdown text={body} copyLabel={t("assistant.copy")} copiedLabel={t("assistant.copied")} />
+          <div className="sub" role="note">{t("assistant.partialCut")}</div>
+        </div>
+      )}
       {m.error ? (
         <ErrorCard m={m} provider={m.provider ?? provider} other={other} onAction={(a) => h.onErrorAction(a, m)} />
       ) : waitingFirst ? (
@@ -126,6 +144,7 @@ export const MessageItem = memo(function MessageItem({ m, lang, isLastUser, isLa
         </div>
       )}
       {m.actions?.map((a, j) => <ActionCard key={j} a={a} lang={lang} onDecide={(d) => h.onDecide(m, j, d)} />)}
+      {m.dropped?.map((d, j) => <DroppedNote key={`d${j}`} type={d.type} reason={d.reason} />)}
       {!m.error && body && (
         <div className={`aix-tools ${m.streaming ? "hold" : ""}`} aria-hidden={m.streaming || undefined}>
           <CopyBtn text={body} label={t("assistant.copy")} doneLabel={t("assistant.copied")} />

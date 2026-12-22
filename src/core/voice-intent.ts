@@ -39,8 +39,9 @@ export function voiceDecision(text: string): "confirm" | "dismiss" | null {
 /**
  * Giọng nói duyệt được thẻ nào? Thẻ an toàn (nhắc việc, hẹn giờ, ghi chú…) thì "ok" cũng đủ. Mở file/tìm web/giao việc cho agent: phải nói RÕ
  * ("xác nhận", "đồng ý", "làm đi"…, `explicit`) — một tiếng "ok" nghe nhầm không được kích hoạt. Bỏ qua thì luôn được.
+ * `work` (giao việc làm thật: ghi tệp, chạy lệnh) cũng KHÔNG nằm trong nhóm "ok yếu": thẻ work chỉ chờ xác nhận khi tự làm tắt — một tiếng "ok" nghe nhầm không được kích hoạt việc ghi tệp (G3 C-E6).
  */
-export const voiceConfirmable = (type: string, explicit = false): boolean => explicit || (type !== "open" && type !== "search" && type !== "agent" && type !== "computer");
+export const voiceConfirmable = (type: string, explicit = false): boolean => explicit || (type !== "open" && type !== "search" && type !== "agent" && type !== "computer" && type !== "work");
 
 /* ======================================================================================================================
  * Lệnh MỞ ỨNG DỤNG bằng giọng nói: "mở notepad", "open Notepad", "launch chrome", "chạy Zalo giúp tôi"…

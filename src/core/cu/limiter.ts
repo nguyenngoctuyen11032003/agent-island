@@ -6,7 +6,10 @@
 export interface LimiterOpts { maxPerMin: number; minGapMs: number }
 export type Acquire = { ok: true; at: number } | { ok: false; retryAfterMs: number };
 
-export const DEFAULT_MAX_PER_MIN = 60;
+/** 90/phút: đủ cho việc nhiều bước thật (batch 8 bước + chụp), vẫn có trần cứng (cài đặt tối đa 120). */
+export const DEFAULT_MAX_PER_MIN = 90;
+/** Phải đợi ≤ ngần này (ms) để có suất thì người gác ĐỢI thay vì từ chối (D-F6): lô không đứt giữa chừng chỉ vì chạm giới hạn trong chốc lát. */
+export const RATE_WAIT_MAX_MS = 2000;
 export const DEFAULT_MIN_GAP_MS = 80;
 const WINDOW = 60_000;
 

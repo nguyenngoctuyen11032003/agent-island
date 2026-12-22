@@ -231,7 +231,8 @@ describe("chờ người dùng: lý do và gắn đúng agent", () => {
   });
   it("tick: waiting quá lâu không PID → stale và xóa lý do chờ", () => {
     const s = run([ev("prompt", BASE), ev("notification", BASE + 1, { notificationType: "agent_needs_input" })]);
-    const n = tick(s, { now: BASE + 120_000 * 10 + 5000, staleMs: 120_000 });
+    expect(tick(s, { now: BASE + 120_000 * 10 + 5000, staleMs: 120_000 }).state).toBe("waiting"); // chưa tới 6 giờ (audit A8)
+    const n = tick(s, { now: BASE + 7 * 3_600_000, staleMs: 120_000 });
     expect(n.state).toBe("stale");
     expect(n.waitingReason).toBeUndefined();
   });

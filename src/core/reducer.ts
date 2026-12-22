@@ -47,12 +47,16 @@ export function reduce(prev: Session | undefined, e: AgentEvent): Session {
   if (e.agent && !s.agent) s.agent = e.agent;
   if (e.envLabel && !s.envLabel) s.envLabel = e.envLabel;
 
-  const stale = e.ts < s.lastEventAt; // đến sai thứ tự
+  // `ts` là giờ KHỞI ĐỘNG tiến trình hook (Node ~100 ms+), nên một Notification có thể "cũ hơn" sự kiện đã tới trước nó dù xảy ra SAU.
+  // Cho nó dung sai ngắn: chậm hơn ngưỡng này mới coi là đến sai thứ tự.
+  const stale = e.ts < s.lastEventAt - (e.type === "notification" ? NOTIFICATION_JITTER_MS : 0);
   const timelineOnly = stale;
 
   switch (e.type) {
     case "session_start":
       if (!timelineOnly && (!prev || revive)) s.state = "idle";
+      // Tiến trình MỚI nhận lại phiên (claude --resume): theo PID mới, để SessionEnd của tiến trình cũ tới muộn không kết thúc phiên.
+      if (!timelineOnly && e.pid && s.pid && e.pid !== s.pid) s.pid = e.pid;
       break;
 
     case "prompt":
@@ -73,7 +77,8 @@ export function reduce(prev: Session | undefined, e: AgentEvent): Session {
       const depth = e.agentId ? 1 : 0;
       const label = [e.toolName, e.toolSummary].filter(Boolean).join(": ") || "tool";
       // Một agent khác (subagent song song) đang chờ người dùng thì công cụ của agent này bắt đầu KHÔNG xóa "chờ" của nó.
-      const otherWaiting = s.state === "waiting" && !!s.waitingAgentId && s.waitingAgentId !== e.agentId;
+      // So khớp cả khi agent chính đang chờ (waitingAgentId rỗng) mà một subagent làm việc: chờ của agent chính phải được giữ.
+      const otherWaiting = s.state === "waiting" && (s.waitingAgentId ?? "") !== (e.agentId ?? "");
       if (!timelineOnly) {
         if (!otherWaiting) {
           s.state = "running"; // quay lại running sau waiting
@@ -135,8 +140,12 @@ export function reduce(prev: Session | undefined, e: AgentEvent): Session {
         s.state = "waiting";
         s.waitingMessage = e.message;
         s.waitingReason = reason;
-        s.waitingSince = e.ts;
+        // Cùng một yêu cầu nhắc lại (Notification thật + thông báo tổng hợp): giữ mốc bắt đầu chờ, không đặt lại bộ đếm "đã chờ".
+        const sameWait = s.state === "waiting" && s.waitingSince !== undefined && s.waitingReason === reason && (s.waitingAgentId ?? "") === (e.agentId ?? "");
+        if (!sameWait) s.waitingSince = e.ts;
         s.waitingAgentId = e.agentId;
+        // Việc cần bạn thắng lựa chọn "ẩn phiên": nếu không, yêu cầu quyền/câu hỏi của phiên đã ẩn sẽ không hiện ở đâu cả.
+        if (s.hidden) s.hidden = undefined;
         // Thông báo mang agent_id của một subagent: ghi đúng subagent đó cần bạn (không dồn vào agent chính).
         const w = e.agentId ? touchSub(s, e) : undefined;
         if (w) w.waiting = { reason, since: e.ts, ...(e.message ? { message: e.message } : {}) };
@@ -220,6 +229,8 @@ export function reduce(prev: Session | undefined, e: AgentEvent): Session {
     }
 
     case "session_end":
+      // SessionEnd của tiến trình CŨ (PID khác PID hiện tại, do phiên đã được tiến trình mới nhận lại) không kết thúc phiên.
+      if (e.pid && s.pid && e.pid !== s.pid) break;
       s.state = "ended";
       s.endedAt = e.ts;
       s.currentAction = undefined;
@@ -247,8 +258,13 @@ export interface Probe {
 
 /** Sai lệch cho phép giữa đồng hồ của hook và của app trước khi coi là đồng hồ đã lùi. */
 export const CLOCK_SKEW_MS = 60_000;
+/** Dung sai thứ tự cho Notification (hook khởi động chậm). */
+export const NOTIFICATION_JITTER_MS = 3000;
 /** Chờ duyệt mà không biết PID: sau staleMs x hệ số này không có dấu hiệu sống thì coi là stale. */
 const WAITING_STALE_FACTOR = 10;
+/** ...nhưng không dưới mức này: người dùng đi ăn trưa lúc Codex (không có PID) chờ duyệt thì không được mất "Cần bạn". */
+export const WAITING_NO_PID_MIN_MS = 6 * 60 * 60 * 1000;
+
 /**
  * Còn tool/subagent đang mở (PreToolUse chưa có PostToolUse) mà KHÔNG biết PID: ngưỡng stale = staleMs x hệ số này, nhưng không quá
  * TOOL_OPEN_STALE_MAX_MS (và không bao giờ dưới staleMs). PID biết là còn sống thì không bao giờ stale vì lệnh dài.
@@ -279,7 +295,7 @@ export function tick(s: Session, p: Probe): Session {
   const toolOpen = s.timeline.some((t) => t.open);
   const staleMs = toolOpen ? (p.pidAlive === true ? Infinity : Math.max(p.staleMs, Math.min(p.staleMs * TOOL_OPEN_STALE_FACTOR, TOOL_OPEN_STALE_MAX_MS))) : p.staleMs;
   // Chờ duyệt: PID sống thì chờ bao lâu cũng được; không biết PID thì không được kẹt "chờ bạn" mãi.
-  if (s.state === "waiting" && p.pidAlive !== true && p.now - lastSign > p.staleMs * WAITING_STALE_FACTOR) {
+  if (s.state === "waiting" && p.pidAlive !== true && p.now - lastSign > Math.max(p.staleMs * WAITING_STALE_FACTOR, WAITING_NO_PID_MIN_MS)) {
     const n = clone(s);
     n.state = "stale";
     clearWait(n);

@@ -11,7 +11,9 @@ import notesFragment from "../settings-fragments/notes";
 import orbChatFragment from "../settings-fragments/orbchat";
 import { ORB_CHAT_OFF_REASON } from "../../core/orb-chat";
 import { createHotkeyRegistry, type HotkeySpec, type HotkeyStatus } from "../../core/hotkey-registry";
+import agentsFragment from "../settings-fragments/agents";
 import { ctx, launcherIndex, modOn } from "./context";
+import { jumpToNextNeeds } from "./session-focus";
 import { rendererUrl, toggleOrbChat, toggleTab } from "./windows";
 
 /** Bộ điều phối duy nhất của phím tắt toàn cục (core/hotkey-registry): đổi phím / bật tắt chức năng chỉ đăng ký lại phần thay đổi. */
@@ -19,6 +21,7 @@ export const hotkeyRegistry = createHotkeyRegistry({ gs: globalShortcut, now: ()
 
 const OFF_ASSISTANT = "module-assistant";
 const OFF_LAUNCHER = "feature-launcher";
+const OFF_AGENTS = "module-agents";
 
 /** Danh sách phím theo cài đặt hiện tại. "toggle": nhấn lần 1 mở, lần 2 đóng (xử lý ở renderer qua kênh toggle / toggle-tab). */
 export function hotkeySpecs(): HotkeySpec[] {
@@ -34,6 +37,8 @@ export function hotkeySpecs(): HotkeySpec[] {
     // Bóng trò chuyện: renderer quyết định mở (phiên MỚI) hay đóng, vì chỉ nó biết bóng đang mở hay chưa (core/orb-chat.ts decideOrbChat).
     { id: "orbChatHotkey", accelerator: oc.hotkey, enabled: asst && oc.enabled, offReason: asst ? ORB_CHAT_OFF_REASON : OFF_ASSISTANT, run: () => toggleOrbChat() },
     { id: "launcherHotkey", accelerator: s.launcherHotkey, enabled: lnc, offReason: OFF_LAUNCHER, run: () => { launcherIndex.resume(); void launcherIndex.refresh(); toggleLauncher(rendererUrl("launcher.html")); } },
+    // G2: nhảy tới phiên agent Cần bạn kế tiếp (chặn → lỗi → hỏi-tiếp), mỗi lần bấm một phiên, quay vòng.
+    { id: "nextNeedsHotkey", accelerator: modOn("agents") ? fragmentOf(s, agentsFragment).sessions.nextNeedsHotkey : "", enabled: modOn("agents"), offReason: OFF_AGENTS, run: () => { void jumpToNextNeeds(); } },
     { id: "profileHotkey", accelerator: modOn("profile") ? fragmentOf(s, profilesFragment).hotkey : "", enabled: modOn("profile"), run: () => { profileApi.cycle(); } },
   ];
 }

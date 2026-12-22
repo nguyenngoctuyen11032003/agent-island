@@ -57,7 +57,7 @@ describe("vòng lặp API (HTTP giả)", () => {
     expect(bodies[0]!.headers["x-api-key"]).toBe("sk-ant-test-key-0000000000");
     const tools = bodies[0]!.body.tools as Array<Record<string, unknown>>;
     expect(tools[0]).toEqual({ type: "computer_toolset_20260801", configs: { zoom: { enabled: false } } });
-    expect(tools.slice(1).map((t) => t.name)).toEqual(["open_app", "list_windows", "focus_window", "ui_elements", "batch"]);
+    expect(tools.slice(1).map((t) => t.name)).toEqual(["open_app", "list_windows", "focus_window", "ui_elements", "clipboard", "wait_for", "ui_invoke", "ui_set_value", "read_text", "batch"]);
     expect(bodies[0]!.body.max_tokens).toBeGreaterThanOrEqual(8192);
     expect(calls.map((c) => c.tool)).toEqual(["computer", "computer"]);
     const second = (bodies[1]!.body.messages as Array<{ role: string; content: Array<Record<string, unknown>> }>).at(-1)!;

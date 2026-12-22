@@ -27,7 +27,10 @@ export interface MainModule {
   stop(): Promise<void> | void;
 }
 
-interface Entry { mod: MainModule; status: ModuleStatus; error?: string; busyMs: number; since: number }
+interface Entry { mod: MainModule; status: ModuleStatus; error?: string; busyMs: number; since: number; /** Chuỗi thao tác start/stop của riêng module này: không bao giờ chạy chồng nhau. */ op: Promise<void> }
+
+/** Trần số hoạt động sống của mọi module (B5): quá trần thì bỏ mục ưu tiên thấp, cũ nhất; không bao giờ bỏ mức 4 hay mục vừa phát. */
+export const MAX_ACTIVITIES = 100;
 
 /** Chạy từng module trong try/catch riêng: một module hỏng không kéo sập module khác. */
 export class ModuleHost {
@@ -36,13 +39,31 @@ export class ModuleHost {
   private data = new Map<string, unknown>();
   private dnd = new Set<string>();
   private dndListeners = new Set<() => void>();
+  private syncQueue: Promise<void> = Promise.resolve();
   onChange: () => void = () => {};
   chimeFn: (k: "waiting" | "done") => void = () => {};
   expanded = false;
 
   constructor(private getSettings: () => Settings, private logFn: (m: string) => void = () => {}) {}
 
-  register(mod: MainModule) { this.entries.set(mod.id, { mod, status: "off", busyMs: 0, since: Date.now() }); }
+  register(mod: MainModule) { this.entries.set(mod.id, { mod, status: "off", busyMs: 0, since: Date.now(), op: Promise.resolve() }); }
+
+  private serial<T>(e: Entry, fn: () => Promise<T>): Promise<T> {
+    const r = e.op.then(fn, fn);
+    e.op = r.then(() => undefined, () => undefined);
+    return r;
+  }
+
+  /** Bỏ hoạt động không giữ lại đã quá hạn (trọng tài cũng đã lọc chúng) và giữ trần MAX_ACTIVITIES. `keep` = khóa vừa phát, không bị bỏ. */
+  private prune(now: number, keep?: string) {
+    for (const [k, a] of this.activities) if (!a.persistent && a.expiresAt !== undefined && a.expiresAt <= now) this.activities.delete(k);
+    let over = this.activities.size - MAX_ACTIVITIES;
+    if (over <= 0) return;
+    const victims = [...this.activities.entries()].filter(([k, a]) => k !== keep && a.priority < 4)
+      .sort(([, a], [, b]) => a.priority - b.priority || Number(!!a.persistent) - Number(!!b.persistent) || a.createdAt - b.createdAt);
+    for (const [k] of victims) { if (over-- <= 0) break; this.activities.delete(k); }
+    if (this.activities.size > MAX_ACTIVITIES) this.logFn(`[host] ${this.activities.size} hoạt động mức 4/vừa phát vượt trần ${MAX_ACTIVITIES}`);
+  }
 
   private ctx(id: string): ModuleContext {
     return {
@@ -50,6 +71,7 @@ export class ModuleHost {
       emit: (a) => {
         const prev = this.activities.get(`${id}|${a.key}`);
         this.activities.set(`${id}|${a.key}`, { ...a, moduleId: id, createdAt: a.createdAt ?? prev?.createdAt ?? Date.now() });
+        this.prune(Date.now(), `${id}|${a.key}`);
         this.onChange();
       },
       remove: (key) => { if (this.activities.delete(`${id}|${key}`)) this.onChange(); },
@@ -61,27 +83,33 @@ export class ModuleHost {
     };
   }
 
-  async startModule(id: string) {
+  /** Tuần tự theo từng module: gọi lặp/chồng (bật-tắt-bật nhanh, sync chồng) không bao giờ start hai lần hay start trong lúc đang stop. */
+  startModule(id: string): Promise<void> {
     const e = this.entries.get(id);
-    if (!e || e.status === "running") return;
-    try {
-      await e.mod.start(this.ctx(id));
-      e.status = "running"; e.error = undefined;
-    } catch (err) {
-      this.fail(id, err);
-    }
-    this.onChange();
+    if (!e) return Promise.resolve();
+    return this.serial(e, async () => {
+      if (e.status === "running") return;
+      try {
+        await e.mod.start(this.ctx(id));
+        e.status = "running"; e.error = undefined;
+      } catch (err) {
+        this.fail(id, err);
+      }
+      this.onChange();
+    });
   }
 
-  async stopModule(id: string) {
+  stopModule(id: string): Promise<void> {
     const e = this.entries.get(id);
-    if (!e) return;
-    try { await e.mod.stop(); } catch { /* đang tắt */ }
-    e.status = "off";
-    for (const k of [...this.activities.keys()]) if (k.startsWith(id + "|")) this.activities.delete(k);
-    this.data.delete(id);
-    if (this.dnd.delete(id)) this.fireDnd();
-    this.onChange();
+    if (!e) return Promise.resolve();
+    return this.serial(e, async () => {
+      try { await e.mod.stop(); } catch { /* đang tắt */ }
+      e.status = "off";
+      for (const k of [...this.activities.keys()]) if (k.startsWith(id + "|")) this.activities.delete(k);
+      this.data.delete(id);
+      if (this.dnd.delete(id)) this.fireDnd();
+      this.onChange();
+    });
   }
 
   /** Module báo lỗi nặng: tự tắt, ghi log, các module khác vẫn chạy. */
@@ -109,17 +137,23 @@ export class ModuleHost {
     };
   }
 
-  async sync(enabled: Record<string, boolean>) {
+  /** Hàng đợi: mỗi lần sync chạy sau lần trước xong (trước đây hai sync chồng nhau có thể start một module hai lần → tiến trình/interval mồ côi). */
+  sync(enabled: Record<string, boolean>): Promise<void> {
+    const r = this.syncQueue.then(() => this.doSync(enabled));
+    this.syncQueue = r.then(() => undefined, () => undefined);
+    return r;
+  }
+  private async doSync(enabled: Record<string, boolean>) {
     for (const [id, e] of this.entries) {
       const want = enabled[id] !== false;
-      if (want && e.status !== "running") { e.status = "off"; await this.startModule(id); }
+      if (want && e.status !== "running") { if (e.status === "error") e.status = "off"; await this.startModule(id); }
       if (!want && e.status !== "off") await this.stopModule(id);
     }
   }
 
   async stopAll() { for (const id of this.entries.keys()) await this.stopModule(id); }
 
-  allActivities(): Activity[] { return [...this.activities.values()]; }
+  allActivities(): Activity[] { this.prune(Date.now()); return [...this.activities.values()]; }
   dataOf(id: string) { return this.data.get(id); }
   dataAll(): Record<string, unknown> { return Object.fromEntries(this.data); }
   dndRequested(): boolean { return this.dnd.size > 0; }
