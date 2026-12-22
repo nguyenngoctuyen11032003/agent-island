@@ -29,7 +29,7 @@ describe("i18n ent", () => {
     for (const k of Object.keys(dict.vi)) expect(vars((dict.en as Record<string, string>)[k]!), k).toBe(vars((dict.vi as Record<string, string>)[k]!));
   });
   it("bản tiếng Việt có dấu ở các chuỗi chính", () => {
-    for (const k of ["page", "offsetEarlier", "mixerWhyNotWindows", "hudNoFps", "rvFlip", "s_gameNote1"] as const) expect(dict.vi[k]).toMatch(/[ạảãàáâấầẩẫậăắằẳẵặđêếềểễệôốồổỗộơớờởỡợưứừửữự]/i);
+    for (const k of ["page", "offsetEarlier", "hudNoFps", "rvFlip", "s_gameNote1"] as const) expect(dict.vi[k]).toMatch(/[ạảãàáâấầẩẫậăắằẳẵặđêếềểễệôốồổỗộơớờởỡợưứừửữự]/i);
   });
   it("mọi khóa mã nguồn tham chiếu trực tiếp đều tồn tại (t(\"…\"))", () => {
     const refs = new Set<string>();

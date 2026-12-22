@@ -23,6 +23,6 @@ export const MOD_HUES: Readonly<Record<string, { icon: string; hue: Hue }>> = {
   lyrics: { icon: "music", hue: ["#ff7ab8", "#d6338a"] }, updater: { icon: "download", hue: ["#7ee0a1", "#26a85a"] },
   codex: { icon: "agent", hue: ["#a5b4c8", "#56627a"] },
   inbox: { icon: "bell", hue: ["#5ab0ff", "#2f6bff"] }, profile: { icon: "grid", hue: ["#9c8cff", "#5b4be0"] },
-  audio: { icon: "music", hue: ["#7ee0e0", "#2f9dd0"] }, game: { icon: "grid", hue: ["#ffb347", "#ff7a1a"] },
+  game: { icon: "grid", hue: ["#ffb347", "#ff7a1a"] },
   chips: { icon: "timer", hue: ["#4fe08a", "#1fae5b"] }, study: { icon: "note", hue: ["#ffd75e", "#f0a91c"] },
 };

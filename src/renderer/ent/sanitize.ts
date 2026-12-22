@@ -1,33 +1,10 @@
 // Làm sạch dữ liệu main đẩy về trước khi vào giao diện: dữ liệu hỏng → null/rỗng, không ném lỗi, không NaN.
-import type { AudioApp, AudioDevice, AudioState, BreakDue, BreakKind, DeadlineItem, Flashcard, GameHudData, GameState, LyricsSourceInfo, MediaCap, MediaSessionBrief, PlayRecord, ProgressChip, StudyState } from "../../core/ent-types";
+import type { BreakDue, BreakKind, DeadlineItem, Flashcard, GameHudData, GameState, LyricsSourceInfo, MediaCap, MediaSessionBrief, PlayRecord, ProgressChip, StudyState } from "../../core/ent-types";
 
 const rec = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 const num = (v: unknown, fb = 0) => (typeof v === "number" && Number.isFinite(v) ? v : fb);
-const unit = (v: unknown) => Math.min(1, Math.max(0, num(v)));
 const str = (v: unknown, fb = "") => (typeof v === "string" ? v : fb);
 const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
-
-export function sanitizeAudio(x: unknown): AudioState | null {
-  const r = rec(x);
-  if (typeof r.available !== "boolean") return null;
-  const m = rec(r.master);
-  const apps: AudioApp[] = arr(r.apps).flatMap((a) => { const o = rec(a); const id = str(o.id); return id ? [{ id, exe: str(o.exe), name: str(o.name, str(o.exe, id)), pid: num(o.pid), volume: unit(o.volume), muted: o.muted === true, peak: unit(o.peak), active: o.active === true }] : []; });
-  const devices: AudioDevice[] = arr(r.devices).flatMap((d) => {
-    const o = rec(d), id = str(o.id);
-    if (!id) return [];
-    const dev: AudioDevice = { id, name: str(o.name, id), isDefault: o.isDefault === true };
-    if (typeof o.battery === "number" && Number.isFinite(o.battery) && o.battery >= 0 && o.battery <= 100) dev.battery = Math.round(o.battery);
-    if (o.bluetooth === true) dev.bluetooth = true;
-    return [dev];
-  });
-  const out: AudioState = { available: r.available, master: { volume: unit(m.volume), muted: m.muted === true, peak: unit(m.peak) }, apps, devices, canSwitchDevice: r.canSwitchDevice === true, at: num(r.at) };
-  if (typeof r.reason === "string") out.reason = r.reason;
-  const rc = rec(r.recovering);
-  if (rc.phase === "recovering" || rc.phase === "starting" || rc.phase === "failed") {
-    out.recovering = { phase: rc.phase, attempt: Math.max(0, Math.round(num(rc.attempt))), maxAttempts: Math.max(0, Math.round(num(rc.maxAttempts))), ...(typeof rc.retryInMs === "number" && Number.isFinite(rc.retryInMs) && rc.retryInMs >= 0 ? { retryInMs: rc.retryInMs } : {}) };
-  }
-  return out;
-}
 
 const KINDS: readonly BreakKind[] = ["water", "eyes", "rest"];
 

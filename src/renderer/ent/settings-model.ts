@@ -28,14 +28,13 @@ export function sanitizeSubjects(v: unknown): StudySubject[] {
 
 export function mergeEnt(raw: unknown): EntSettings {
   const d = DEFAULT_ENT_SETTINGS, r = rec(raw);
-  const media = rec(r.media), audio = rec(r.audio), game = rec(r.game), breaks = rec(game.breaks), movie = rec(r.movie), chips = rec(r.chips), study = rec(r.study);
+  const media = rec(r.media), game = rec(r.game), breaks = rec(game.breaks), movie = rec(r.movie), chips = rec(r.chips), study = rec(r.study);
   const brk = (k: "water" | "eyes", fb: { enabled: boolean; everyMin: number }) => { const b = rec(breaks[k]); return { enabled: bool(b.enabled, fb.enabled), everyMin: int(b.everyMin, 5, 480, fb.everyMin) }; };
   const offsets: Record<string, number> = {};
   for (const [k, v] of Object.entries(rec(media.lyricsOffsets))) if (typeof v === "number" && Number.isFinite(v)) offsets[k] = int(v, -LYRICS_OFFSET_MAX, LYRICS_OFFSET_MAX, 0);
   const rest = rec(breaks.rest);
   return {
-    media: { autoPrimary: bool(media.autoPrimary, d.media.autoPrimary), tintFromCover: bool(media.tintFromCover, d.media.tintFromCover), visualizer: bool(media.visualizer, d.media.visualizer), lyricsOffsets: offsets },
-    audio: { allowDeviceSwitch: bool(audio.allowDeviceSwitch, d.audio.allowDeviceSwitch) },
+    media: { autoPrimary: bool(media.autoPrimary, d.media.autoPrimary), tintFromCover: bool(media.tintFromCover, d.media.tintFromCover), lyricsOffsets: offsets },
     game: {
       hud: bool(game.hud, d.game.hud), urgentSound: bool(game.urgentSound, d.game.urgentSound),
       breaks: { water: brk("water", d.game.breaks.water), eyes: brk("eyes", d.game.breaks.eyes), rest: { enabled: bool(rest.enabled, d.game.breaks.rest.enabled), afterMin: int(rest.afterMin, 15, 720, d.game.breaks.rest.afterMin) } },

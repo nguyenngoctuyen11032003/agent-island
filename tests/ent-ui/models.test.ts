@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_ENT_SETTINGS } from "../../src/core/ent-types";
-import { batteryDevices, fromPercent, meterBars, meterWanted, toPercent, trackActivity, unavailableReason, visibleApps, IDLE_HIDE_MS } from "../../src/renderer/ent/audio-model";
 import { chipView, limitChips, orderChips, pctOf } from "../../src/renderer/ent/chips-model";
 import { clipName, clipText, decimal, formatBytes, formatOffset, formatRate, hoursMinutes } from "../../src/renderer/ent/format";
 import { dueBreaks, fpsUnsupported, hudRows, hudSources, hudValue } from "../../src/renderer/ent/game-model";
@@ -9,8 +8,8 @@ import { PAUSE_SUMMARY_AFTER_MS, shouldShowPauseSummary, summaryRows } from "../
 import { isPadKey, moveFocus, type Box } from "../../src/renderer/ent/nav-model";
 import { countdown, gradeForKey, isFlipKey, parseLocalInput, reviewReducer, sortDeadlines, toLocalInput, validCard, validDeadline, type Review } from "../../src/renderer/ent/study-model";
 import { mergeEnt } from "../../src/renderer/ent/settings-model";
-import { sanitizeAudio, sanitizeChips, sanitizeGame, sanitizeStudy } from "../../src/renderer/ent/sanitize";
-import { audio, card, chip, gameState, hud, MIN, NOW, sessions, study } from "./fixtures";
+import { sanitizeChips, sanitizeGame, sanitizeStudy } from "../../src/renderer/ent/sanitize";
+import { card, chip, gameState, hud, MIN, NOW, sessions, study } from "./fixtures";
 
 describe("media-model: nút theo caps", () => {
   it("thiếu caps = nhóm cơ bản như cũ (trước/phát/sau; tua khi biết thời lượng)", () => {
@@ -59,45 +58,6 @@ describe("media-model: chọn phiên và lệch lời", () => {
   });
 });
 
-describe("audio-model", () => {
-  it("phần trăm hai chiều, kẹp 0..100", () => {
-    expect(toPercent(0.456)).toBe(46); expect(toPercent(2)).toBe(100); expect(toPercent(NaN)).toBe(0);
-    expect(fromPercent(50)).toBe(0.5); expect(fromPercent(-5)).toBe(0);
-  });
-  it("ẩn hàng im lặng quá lâu, giữ hàng đang tắt tiếng; đang phát lên trước", () => {
-    const st = audio();
-    const last = trackActivity({}, st.apps, NOW);
-    expect(last["chrome|1"]).toBe(NOW);
-    const r = visibleApps(st.apps, last, NOW, { expanded: true });
-    expect(r.rows.map((a) => a.name)).toEqual(["Chrome", "Spotify"]); // "Cũ" chưa từng phát → ẩn; Spotify tắt tiếng → giữ
-    const later = visibleApps(st.apps.map((a) => ({ ...a, active: false })), last, NOW + IDLE_HIDE_MS + 1, { expanded: true });
-    expect(later.rows.map((a) => a.name)).toEqual(["Spotify"]);
-  });
-  it("thu gọn giới hạn số hàng và báo số ẩn", () => {
-    const apps = Array.from({ length: 6 }, (_, i) => ({ id: `a${i}`, exe: "x", name: `A${i}`, pid: i, volume: 1, muted: false, peak: 0, active: true }));
-    const r = visibleApps(apps, {}, NOW, { limit: 3 });
-    expect(r.rows).toHaveLength(3); expect(r.hidden).toBe(3);
-    expect(visibleApps(apps, {}, NOW, { expanded: true }).hidden).toBe(0);
-  });
-  it("pin tai nghe: chỉ thiết bị có battery, mặc định lên trước", () => {
-    const b = batteryDevices([{ id: "1", name: "a", isDefault: false, battery: 80 }, { id: "2", name: "b", isDefault: true, battery: 10 }, { id: "3", name: "c", isDefault: false }]);
-    expect(b.map((d) => d.id)).toEqual(["2", "1"]);
-  });
-  it("lý do không khả dụng; điều kiện đo mức đỉnh cần đủ 3 yếu tố", () => {
-    expect(unavailableReason({ reason: "not-windows" })).toBe("not-windows");
-    expect(unavailableReason({ reason: "gì đó" })).toBe("unknown");
-    expect(unavailableReason({})).toBe("unknown");
-    expect(meterWanted({ enabled: true, visible: true, expanded: true })).toBe(true);
-    for (const o of [{ enabled: false, visible: true, expanded: true }, { enabled: true, visible: false, expanded: true }, { enabled: true, visible: true, expanded: false }]) expect(meterWanted(o)).toBe(false);
-  });
-  it("meterBars: 5 thanh trong 0..1, có sàn thấp, tăng theo mức đỉnh", () => {
-    expect(meterBars(0)).toHaveLength(5);
-    expect(Math.min(...meterBars(0))).toBeGreaterThan(0);
-    expect(Math.max(...meterBars(1))).toBe(1);
-    expect(Math.max(...meterBars(0.5))).toBeLessThan(Math.max(...meterBars(1)));
-    expect(meterBars(NaN)).toEqual(meterBars(0));
-  });
-});
 
 describe("game-model: HUD ẩn trường thiếu", () => {
   it("chỉ hiện trường có số hợp lệ; không bịa 0 hay --", () => {
@@ -280,14 +240,6 @@ describe("mergeEnt", () => {
 });
 
 describe("sanitize: dữ liệu main hỏng", () => {
-  it("audio: rác → null; thiếu trường → mặc định an toàn, âm lượng kẹp 0..1", () => {
-    for (const x of [null, 1, "x", {}, { available: "yes" }]) expect(sanitizeAudio(x)).toBeNull();
-    const a = sanitizeAudio({ available: true, master: { volume: 5, muted: 1 }, apps: [{ id: "", name: "x" }, { id: "k", volume: -1 }], devices: [{ id: "d", name: "n", battery: 500 }] })!;
-    expect(a.master).toEqual({ volume: 1, muted: false, peak: 0 });
-    expect(a.apps).toHaveLength(1); expect(a.apps[0]!.volume).toBe(0);
-    expect(a.devices[0]!.battery).toBeUndefined();
-    expect(sanitizeAudio({ available: false, reason: "off" })!.reason).toBe("off");
-  });
   it("game/chip/study", () => {
     expect(sanitizeGame({})).toBeNull();
     const g = sanitizeGame({ inGame: false, todayMs: -5, breaks: [{ kind: "x", dueAt: 1 }, { kind: "eyes", dueAt: 2 }], hud: { cpu: 3, gpu: "x", sources: { cpu: "wmi", gpu: 5 } } })!;

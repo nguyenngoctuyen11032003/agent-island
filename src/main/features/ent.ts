@@ -1,4 +1,4 @@
-import { AUDIO_CHANNELS, CHIPS_CHANNELS, GAME_CHANNELS, STUDY_CHANNELS, type BreakKind, type EntSettings } from "../../core/ent-types";
+import { CHIPS_CHANNELS, GAME_CHANNELS, STUDY_CHANNELS, type BreakKind, type EntSettings } from "../../core/ent-types";
 import { applySettings } from "../app/settings-apply";
 import { bindEnt, entApi } from "../modules/ent";
 import { fragmentOf, mergeFeatures } from "../settings-fragments";
@@ -6,14 +6,11 @@ import entFragment from "../settings-fragments/ent";
 import type { FeatureContext } from "../ipc-registry";
 
 /**
- * IPC "audio:*", "game:*", "chips:*", "study:*" (M5). Lớp mỏng: kiểm kiểu/độ dài mọi tham số rồi gọi module ở modules/ent.ts.
+ * IPC "game:*", "chips:*", "study:*" (M5). Lớp mỏng: kiểm kiểu/độ dài mọi tham số rồi gọi module ở modules/ent.ts.
  * Module tắt/chưa chạy → trả giá trị rỗng/false, không ném.
  */
-export const CHANNELS = { AUDIO_CHANNELS, GAME_CHANNELS, CHIPS_CHANNELS, STUDY_CHANNELS };
-const APP_ID = /^[A-Za-z0-9 ._&|:#()+-]{1,160}$/;
-const DEV_ID = /^[\w{}.,:#\\&|-]{1,300}$/;
+export const CHANNELS = { GAME_CHANNELS, CHIPS_CHANNELS, STUDY_CHANNELS };
 const KINDS = new Set<string>(["water", "eyes", "rest"]);
-const isAppId = (v: unknown): v is string => typeof v === "string" && (v === "master" || APP_ID.test(v));
 const isKind = (v: unknown): v is BreakKind => typeof v === "string" && KINDS.has(v);
 const num = (v: unknown, lo: number, hi: number): number | undefined => (typeof v === "number" && Number.isFinite(v) && v >= lo && v <= hi ? v : undefined);
 
@@ -27,13 +24,6 @@ export function register(ctx: FeatureContext): void {
   bindEnt({ broadcast: (ch, d) => ctx.broadcast(ch, d), patchSettings: patch });
   ctx.onSettings((next, prev) => { if (fragmentOf(next, entFragment) !== fragmentOf(prev, entFragment)) entApi.applySettings(); });
   setTimeout(() => entApi.applySettings(), 0);
-
-  // Âm thanh
-  ctx.handle("audio:state", () => entApi.audio.state());
-  ctx.handle("audio:setVolume", (_e, id: unknown, v: unknown) => isAppId(id) && num(v, 0, 1) !== undefined && entApi.audio.setVolume(id, v as number));
-  ctx.handle("audio:setMute", (_e, id: unknown, m: unknown) => isAppId(id) && typeof m === "boolean" && entApi.audio.setMute(id, m));
-  ctx.handle("audio:setDevice", async (_e, id: unknown) => (typeof id === "string" && DEV_ID.test(id) ? entApi.audio.setDevice(id) : { ok: false, error: "invalid" }));
-  ctx.handle("audio:meter", (_e, on: unknown) => typeof on === "boolean" && entApi.audio.meter(on));
 
   // Game
   ctx.handle("game:state", () => entApi.game.state());

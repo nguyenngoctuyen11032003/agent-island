@@ -1,12 +1,11 @@
 // Hook dữ liệu M5-ui: tải một lần rồi theo dõi sự kiện đẩy; dữ liệu đẩy mới hơn kết quả state đến muộn nên không bị ghi đè.
 // Thiếu cầu IPC (preload chưa có ns) → trạng thái "error", không ném lỗi ra giao diện.
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
-import type { AudioState, GameState, ProgressChip, StudyState } from "../../core/ent-types";
+import type { GameState, ProgressChip, StudyState } from "../../core/ent-types";
 import { DEFAULT_ENT_SETTINGS, type EntSettings } from "../../core/ent-types";
-import { audio, chips, game, onEnt, readFeatures, study } from "./client";
-import { meterWanted } from "./audio-model";
+import { chips, game, onEnt, readFeatures, study } from "./client";
 import { isDir, isPadKey, moveFocus, type Box, type PadKey } from "./nav-model";
-import { sanitizeAudio, sanitizeChips, sanitizeGame, sanitizeStudy } from "./sanitize";
+import { sanitizeChips, sanitizeGame, sanitizeStudy } from "./sanitize";
 import { mergeEnt } from "./settings-model";
 import { setVisibleInterval } from "../visible-interval";
 
@@ -14,7 +13,7 @@ export type LoadStatus = "loading" | "ready" | "error";
 export interface Pushed<T> { status: LoadStatus; data: T | null; reload(): void }
 
 /** Nền chung: `load()` lấy một lần, `ns:event` đẩy cập nhật; `clean` làm sạch (null = dữ liệu hỏng, bỏ qua). */
-function usePushed<T>(ns: "audio" | "game" | "chips" | "study", event: string, load: () => Promise<unknown>, clean: (x: unknown) => T | null, enabled: boolean): Pushed<T> {
+function usePushed<T>(ns: "game" | "chips" | "study", event: string, load: () => Promise<unknown>, clean: (x: unknown) => T | null, enabled: boolean): Pushed<T> {
   const [status, setStatus] = useState<LoadStatus>("loading");
   const [data, setData] = useState<T | null>(null);
   const [tick, setTick] = useState(0);
@@ -39,7 +38,6 @@ function usePushed<T>(ns: "audio" | "game" | "chips" | "study", event: string, l
   return { status, data, reload };
 }
 
-export const useAudio = (enabled = true): Pushed<AudioState> => usePushed("audio", "changed", () => audio.state(), sanitizeAudio, enabled);
 export const useGame = (enabled = true): Pushed<GameState> => usePushed("game", "changed", () => game.state(), sanitizeGame, enabled);
 export const useStudy = (enabled = true): Pushed<StudyState> => usePushed("study", "changed", () => study.state(), sanitizeStudy, enabled);
 export const useChips = (enabled = true): Pushed<ProgressChip[]> => usePushed("chips", "changed", () => chips.state(), (x) => (Array.isArray(x) ? sanitizeChips(x) : null), enabled);
@@ -66,29 +64,6 @@ export function useReducedMotion(): boolean {
     return () => q.removeEventListener?.("change", on);
   }, [q]);
   return r;
-}
-
-/** Bật đo mức đỉnh (audio:meter) khi `on`; tắt khi `on` đổi sang sai hoặc component gỡ. Lỗi nuốt (không có module audio thì thôi). */
-export function useAudioMeter(on: boolean): void {
-  useEffect(() => {
-    if (!on) return;
-    void Promise.resolve().then(() => audio.meter(true)).catch(() => undefined);
-    return () => { void Promise.resolve().then(() => audio.meter(false)).catch(() => undefined); };
-  }, [on]);
-}
-
-/** Mức đỉnh chính (0..1) cho visualizer: chỉ đo khi `enabled && visible && expanded`; ngoài ra trả 0 và không gọi gì. */
-export function useMasterPeak(opts: { enabled: boolean; expanded: boolean; visible?: boolean }): number {
-  const seen = useVisible();
-  const visible = opts.visible ?? seen;
-  const on = meterWanted({ enabled: opts.enabled, visible, expanded: opts.expanded });
-  const [peak, setPeak] = useState(0);
-  useAudioMeter(on);
-  useEffect(() => {
-    if (!on) { setPeak(0); return; }
-    return onEnt<unknown>("audio", "changed", (x) => { const s = sanitizeAudio(x); if (s) setPeak(s.master.peak); });
-  }, [on]);
-  return on ? peak : 0;
 }
 
 /** Cài đặt "ent" từ settings:get (đọc một lần khi mount; `enabled` sai thì bỏ qua và trả mặc định). */

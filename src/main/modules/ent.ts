@@ -4,7 +4,6 @@ import { join } from "node:path";
 import { createBreakScheduler, createPlayTracker, gameDigestText, type BreakScheduler, type PlayTracker } from "../../core/ent-game";
 import type { BreakKind, EntSettings, GameHudData, GameState, PlayRecord } from "../../core/ent-types";
 import { ctx as appCtx, mods } from "../app/context";
-import { createAudioService, type AudioService } from "../audio";
 import { createChipsService, type ChipsService } from "../chips/service";
 import { createGamepad, type Gamepad } from "../game/gamepad";
 import { createHudSampler, type HudSampler } from "../game/hud";
@@ -20,8 +19,8 @@ import { currentProfileId, profileApi } from "./profile";
 import { writeScript as writeScriptSafe } from "./ps";
 
 /**
- * Bốn module giải trí/học tập của M5 (audio, game, chips, study). Đây là chỗ DUY NHẤT biết tới electron; lõi và dịch vụ chạy được ngoài Electron.
- * Mỗi module mặc định theo bảng DEFAULTS.modules (audio, chips, study TẮT; game BẬT nhưng nhắc nghỉ/HUD/tay cầm mặc định tắt).
+ * Ba module giải trí/học tập của M5 (game, chips, study). Đây là chỗ DUY NHẤT biết tới electron; lõi và dịch vụ chạy được ngoài Electron.
+ * Mỗi module mặc định theo bảng DEFAULTS.modules (chips, study TẮT; game BẬT nhưng nhắc nghỉ/HUD/tay cầm mặc định tắt).
  * Cầu nối với IPC: features/ent.ts gọi `entApi`, và `bindEnt` cho phép phát sự kiện/lưu cài đặt.
  */
 export interface EntBinding {
@@ -34,24 +33,6 @@ const cast = (ch: string, d?: unknown) => binding?.broadcast(ch, d);
 export const entSettings = (): EntSettings => fragmentOf(appCtx.settings, entFragment);
 const lang = (): "vi" | "en" => (appCtx.settings.language === "en" ? "en" : "vi");
 const log = (m: string) => { try { console.log(`[ent] ${m}`); } catch { /* bỏ qua */ } };
-
-// ---------------------------------------------------------------- Âm thanh
-
-let audio: AudioService | undefined;
-let audioUnsub: (() => void) | undefined;
-let audioStarted = false;
-const audioEnsure = (): AudioService | undefined => { if (audio && !audioStarted) { audioStarted = true; audio.start(); } return audio; };
-
-export const audioModule: MainModule = {
-  id: "audio",
-  requiredPermissions: ["Âm thanh: chỉ đọc và đặt âm lượng từng ứng dụng qua Windows (Core Audio); không mở micro, không ghi âm."],
-  start() {
-    audio = createAudioService({ allowSwitch: () => entSettings().audio.allowDeviceSwitch, log });
-    audioUnsub = audio.onChange((s) => cast("audio:changed", s));
-    audioStarted = false; // helper chỉ chạy khi giao diện cần (mở bảng âm thanh / bật visualizer)
-  },
-  stop() { audioUnsub?.(); audioUnsub = undefined; try { audio?.stop(); } catch { /* đang tắt */ } audio = undefined; audioStarted = false; },
-};
 
 // ---------------------------------------------------------------- Game
 
@@ -256,13 +237,6 @@ export const studyModule: MainModule = {
 // ---------------------------------------------------------------- API cho features/ent.ts
 
 export const entApi = {
-  audio: {
-    state: () => audioEnsure()?.state() ?? null,
-    setVolume: (id: string, v: number) => audioEnsure()?.setVolume(id, v) ?? false,
-    setMute: (id: string, m: boolean) => audioEnsure()?.setMute(id, m) ?? false,
-    setDevice: async (id: string) => (await audioEnsure()?.setDevice(id)) ?? { ok: false, error: "off" },
-    meter: (on: boolean) => (on ? audioEnsure()?.meter(true) : audio?.meter(false)) ?? false,
-  },
   game: {
     state: (): GameState | null => (game ? gameState(game, Date.now()) : null),
     hud(on: boolean): boolean {
@@ -297,7 +271,6 @@ export const entApi = {
   /** Áp cài đặt khi đổi (gọi từ features/ent.ts qua onSettings). */
   applySettings(): void {
     const s = entSettings();
-    audio?.applySettings();
     chips?.configure({ downloads: s.chips.downloads, downloadsDir: s.chips.downloadsDir });
     if (game) {
       game.sched.configure(s.game.breaks);

@@ -2,10 +2,9 @@
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { AudioMixerView, type AudioActions } from "../../src/renderer/ent/AudioMixer";
 import { EntSettingsView } from "../../src/renderer/ent/EntSettingsView";
 import { BreakCardsView, GameHudView, PlayDigestLine } from "../../src/renderer/ent/GameHud";
-import { LyricsOffsetRow, LyricsSourcesList, PeakWave, SessionSwitcher } from "../../src/renderer/ent/MediaParts";
+import { LyricsOffsetRow, LyricsSourcesList, SessionSwitcher } from "../../src/renderer/ent/MediaParts";
 import { MovieEdgeView, PauseSummaryCard } from "../../src/renderer/ent/MovieEdge";
 import { ProgressChipsView } from "../../src/renderer/ent/ProgressChips";
 import { StudyView, type StudyActions } from "../../src/renderer/ent/StudyView";
@@ -15,15 +14,14 @@ import { mergeEnt } from "../../src/renderer/ent/settings-model";
 import { LangContext } from "../../src/renderer/i18n";
 import { MediaCard } from "../../src/renderer/MediaTab";
 import { tab } from "../../src/renderer/settings-tabs/ent";
-import { audio, card, chip, gameState, hud, media, MIN, NOW, sessions, study } from "./fixtures";
+import { card, chip, gameState, hud, media, MIN, NOW, sessions, study } from "./fixtures";
 
 const inLang = (lang: "vi" | "en", el: ReturnType<typeof h>) => renderToStaticMarkup(h(LangContext.Provider, { value: lang }, el));
 const text = (html: string) => html.replace(/<[^>]+>/g, "").replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ");
 const count = (html: string, re: RegExp) => (html.match(re) ?? []).length;
 const noop = () => {};
-const btns = (html: string) => (html.match(/<button[\s\S]*?<\/button>/g) ?? []);
 
-const ent = { tint: false, visualizer: false, offsets: {}, sources: [] as never[] };
+const ent = { tint: false, offsets: {}, sources: [] as never[] };
 const card_ = (m = media(), e: Record<string, unknown> = ent, lang: "vi" | "en" = "vi") => inLang(lang, h(MediaCard, { m, now: NOW, ent: e as never }));
 
 describe("MediaCard (M5)", () => {
@@ -70,7 +68,7 @@ describe("MediaCard (M5)", () => {
   });
 });
 
-describe("SessionSwitcher / LyricsOffsetRow / LyricsSourcesList / PeakWave", () => {
+describe("SessionSwitcher / LyricsOffsetRow / LyricsSourcesList", () => {
   it("SessionSwitcher: < 2 chip → không dựng; bấm gọi onSelect (cấu trúc nút có aria-pressed)", () => {
     expect(inLang("vi", h(SessionSwitcher, { chips: sessionChips([sessions[0]!], "a1"), pinned: false, onSelect: noop }))).toBe("");
     const html = inLang("vi", h(SessionSwitcher, { chips: sessionChips(sessions, "a1"), pinned: true, failed: true, onSelect: noop }));
@@ -89,66 +87,8 @@ describe("SessionSwitcher / LyricsOffsetRow / LyricsSourcesList / PeakWave", () 
     const err = inLang("vi", h(LyricsSourcesList, { sources: null, failed: true, onRetry: noop }));
     expect(err).toContain('role="alert"'); expect(err).toContain("Thử lại");
   });
-  it("PeakWave: 5 thanh, giảm chuyển động thì tĩnh", () => {
-    expect(count(renderToStaticMarkup(h(PeakWave, { peak: 0.8 })), /<i /g)).toBe(5);
-    expect(renderToStaticMarkup(h(PeakWave, { peak: 0.8, reduced: true }))).toContain("static");
-  });
 });
 
-describe("AudioMixerView", () => {
-  const spy = () => { const calls: unknown[][] = []; const a: AudioActions = { setVolume: async (...x) => { calls.push(["vol", ...x]); return true; }, setMute: async (...x) => { calls.push(["mute", ...x]); return true; }, setDevice: async (...x) => { calls.push(["dev", ...x]); return { ok: true }; } }; return { a, calls }; };
-  const view = (p: Partial<Parameters<typeof AudioMixerView>[0]> = {}, lang: "vi" | "en" = "vi") => inLang(lang, h(AudioMixerView, { status: "ready", state: audio(), now: NOW, lastActive: { "chrome|1": NOW }, showAll: true, actions: spy().a, ...p }));
-  it("đang tải, lỗi (Thử lại), không khả dụng có lời giải thích theo lý do", () => {
-    expect(view({ status: "loading", state: null })).toContain('aria-busy="true"');
-    const err = view({ status: "error", state: null, onRetry: noop });
-    expect(err).toContain('role="alert"'); expect(err).toContain("Thử lại");
-    expect(text(view({ state: audio({ available: false, reason: "not-windows" }) }))).toContain("chỉ chạy trên Windows");
-    expect(text(view({ state: audio({ available: false, reason: "off" }) }))).toContain("Module Âm thanh đang tắt");
-    const hf = view({ state: audio({ available: false, reason: "helper-failed" }), onRetry: noop });
-    expect(text(hf)).toContain("Không khởi động được"); expect(hf).toContain("Thử lại");
-    expect(text(view({ state: audio({ available: false }) }))).toContain("Không đọc được trạng thái âm thanh");
-  });
-  it("thanh trượt + nút tắt tiếng cho thiết bị chính và từng ứng dụng đang phát (có aria-label, aria-pressed)", () => {
-    const html = view();
-    expect(html).toContain('aria-label="Âm lượng Âm lượng chính"');
-    expect(html).toContain('aria-label="Âm lượng Chrome"');
-    expect(count(html, /type="range"/g)).toBe(3); // chính + Chrome + Spotify (tắt tiếng, vẫn hiện); "Cũ" chưa từng phát → ẩn
-    expect(html).not.toContain("Âm lượng Cũ");
-    expect(html).toMatch(/aria-pressed="true"[^>]*aria-label="Bật tiếng Spotify"/);
-    expect(html).toContain('aria-label="Tắt tiếng Chrome"');
-    expect(html).toContain('aria-valuetext="80%"');
-  });
-  it("chọn thiết bị chỉ khi canSwitchDevice, không kèm ghi chú dài; thiết bị mặc định không có nút", () => {
-    const on = view();
-    expect(on).toContain('aria-label="Đặt Tai nghe Bluetooth làm thiết bị phát mặc định"');
-    expect(on).not.toContain('aria-label="Đặt Loa laptop làm thiết bị phát mặc định"');
-    expect(text(on)).not.toContain("API không chính thức");
-    const off = view({ state: audio({ canSwitchDevice: false }) });
-    expect(off).not.toContain("Đặt làm mặc định");
-    expect(text(off)).not.toContain("Cài đặt › Giải trí");
-  });
-  it("pin tai nghe Bluetooth; pin thấp được đánh dấu", () => {
-    const html = view();
-    expect(text(html)).toContain("Tai nghe Bluetooth: pin 15%");
-    expect(html).toMatch(/class="warn"/);
-    expect(text(html)).toContain("Pin 15%");
-    expect(view({ state: audio({ devices: [{ id: "d", name: "Loa", isDefault: true }] }) })).not.toContain("ent-bats");
-  });
-  it("visualizer chỉ khi bật; thu gọn có nút 'Xem thêm'", () => {
-    expect(view()).not.toContain("ent-meter");
-    expect(view({ visualizer: true, peak: 0.5 })).toContain("ent-meter");
-    const apps = Array.from({ length: 6 }, (_, i) => ({ id: `a${i}`, exe: "x", name: `A${i}`, pid: i, volume: 1, muted: false, peak: 0, active: true }));
-    const html = view({ state: audio({ apps }), showAll: false, onToggleAll: noop });
-    expect(text(html)).toContain("Xem thêm 3 ứng dụng");
-    expect(count(html, /type="range"/g)).toBe(4);
-  });
-  it("không có ứng dụng nào phát: lời nhắn; lỗi thao tác hiện role=alert; tiếng Anh", () => {
-    expect(text(view({ state: audio({ apps: [] }) }))).toContain("Chưa có ứng dụng nào đang phát");
-    expect(view({ actionError: true })).toContain('role="alert"');
-    expect(view({ deviceError: "Không đổi được thiết bị" })).toContain("Không đổi được thiết bị");
-    expect(text(view({}, "en"))).toContain("Main volume");
-  });
-});
 
 describe("GameHudView", () => {
   const view = (p: Parameters<typeof GameHudView>[0], lang: "vi" | "en" = "vi") => inLang(lang, h(GameHudView, p));
@@ -302,11 +242,10 @@ describe("EntSettingsView / tab Cài đặt", () => {
   const view = (lang: "vi" | "en" = "vi", s = mergeEnt(null)) => inLang(lang, h(EntSettingsView, { lang, settings: s, save: noop, clearHistory: async () => true }));
   it("đủ sáu nhóm và các chú thích trung thực", () => {
     const tx = text(view());
-    for (const g of ["Nhạc", "Âm thanh", "Game", "Xem phim", "Chip tải xuống và sao chép", "Học tập"]) expect(tx).toContain(g);
+    for (const g of ["Nhạc", "Game", "Xem phim", "Chip tải xuống và sao chép", "Học tập"]) expect(tx).toContain(g);
     expect(tx).toContain("HUD không có FPS");
     expect(tx).toContain("exclusive fullscreen"); expect(tx).toContain("borderless");
     expect(tx).toContain("không can thiệp tiến trình game");
-    expect(tx).toContain("API không chính thức của Windows");
     expect(tx).toContain("Chip chỉ đọc tên và dung lượng tệp");
   });
   it("công tắc phản ánh giá trị; ô số chỉ hiện khi bật nhắc", () => {

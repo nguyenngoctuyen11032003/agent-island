@@ -37,53 +37,6 @@ export const WCAG_AA_LARGE = 3;
 
 export interface LyricsSourceInfo { id: string; name: string; url: string; license: string; enabled: boolean }
 
-// ---------------------------------------------------------------- Âm thanh (Core Audio) — module "audio", helper nạp lười
-
-export interface AudioApp {
-  /** Khóa ổn định: `${exe}|${instanceId băm}` (mỗi phiên âm thanh một khóa). */
-  id: string;
-  exe: string;
-  name: string;
-  pid: number;
-  /** 0..1. */
-  volume: number;
-  muted: boolean;
-  /** Mức đỉnh hiện tại 0..1 (chỉ có khi đang đo). */
-  peak: number;
-  active: boolean;
-}
-export interface AudioDevice {
-  id: string;
-  name: string;
-  isDefault: boolean;
-  /** Pin tai nghe Bluetooth (%) nếu Windows cung cấp; thiếu = không biết. */
-  battery?: number;
-  bluetooth?: boolean;
-}
-/** Trạng thái chạy lại helper (cùng hình với RecoveryInfo ở recovery-backoff.ts, chỉ phần giao diện cần). */
-export interface AudioRecovering { phase: "idle" | "starting" | "running" | "recovering" | "failed"; attempt: number; maxAttempts: number; retryInMs?: number }
-export interface AudioState {
-  available: boolean;
-  /** Lý do khi `available` sai: "not-windows" | "helper-failed" | "off" | "recovering" (helper chết, chưa từng có dữ liệu, đang chạy lại). */
-  reason?: string;
-  /** Có mặt khi helper âm thanh vừa chết và đang được chạy lại: dữ liệu bên dưới là bản cuối còn giữ (giao diện làm mờ + hiện "đang khôi phục"). */
-  recovering?: AudioRecovering;
-  master: { volume: number; muted: boolean; peak: number };
-  apps: AudioApp[];
-  devices: AudioDevice[];
-  /** Đổi thiết bị mặc định dùng API không chính thức (IPolicyConfig): chỉ khi người dùng bật. */
-  canSwitchDevice: boolean;
-  at: number;
-}
-
-export const AUDIO_CHANNELS = [
-  "state",        // () → AudioState | null
-  "setVolume",    // (appId | "master", volume 0..1) → boolean
-  "setMute",      // (appId | "master", muted) → boolean
-  "setDevice",    // (deviceId) → { ok: boolean; error?: string }   cần EntSettings.audio.allowDeviceSwitch
-  "meter",        // (on: boolean) → boolean   bật/tắt đo mức đỉnh (visualizer); giao diện chỉ bật khi island đang bung và nhìn thấy
-] as const;
-
 // ---------------------------------------------------------------- Game: HUD, nhắc nghỉ, thời gian chơi, tay cầm
 
 /** Số liệu HUD; trường nào không đọc được thì BỎ (không bịa). `fps` luôn thiếu ở bản này: không có ETW. */
@@ -178,13 +131,8 @@ export interface EntSettings {
     autoPrimary: boolean;
     /** Tô island theo màu bìa. */
     tintFromCover: boolean;
-    /** Sóng âm theo mức đỉnh thật (cần module audio); tắt thì sóng giả nhẹ. */
-    visualizer: boolean;
     /** Lệch lời bài hát (ms) theo từng bài; khóa = cacheKey của core/lyrics-lrc. */
     lyricsOffsets: Record<string, number>;
-  };
-  audio: {
-    allowDeviceSwitch: boolean;
   };
   game: {
     hud: boolean;
@@ -216,8 +164,7 @@ export interface EntSettings {
   };
 }
 export const DEFAULT_ENT_SETTINGS: EntSettings = {
-  media: { autoPrimary: true, tintFromCover: true, visualizer: false, lyricsOffsets: {} },
-  audio: { allowDeviceSwitch: false },
+  media: { autoPrimary: true, tintFromCover: true, lyricsOffsets: {} },
   game: {
     hud: false, urgentSound: true,
     breaks: { water: { enabled: false, everyMin: 45 }, eyes: { enabled: false, everyMin: 20 }, rest: { enabled: false, afterMin: 120 } },

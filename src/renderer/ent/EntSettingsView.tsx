@@ -59,13 +59,7 @@ export function EntSettingsView({ lang, settings: f, save, clearHistory }: EntSe
       <Group title={t("s_music")}>
         <Row title={t("s_autoPrimary")} desc={t("s_autoPrimaryD")}><Toggle on={f.media.autoPrimary} onChange={(v) => set("media", { autoPrimary: v })} label={t("s_autoPrimary")} /></Row>
         <Row title={t("s_tint")} desc={t("s_tintD")}><Toggle on={f.media.tintFromCover} onChange={(v) => set("media", { tintFromCover: v })} label={t("s_tint")} /></Row>
-        <Row title={t("s_visualizer")} desc={t("s_visualizerD")}><Toggle on={f.media.visualizer} onChange={(v) => set("media", { visualizer: v })} label={t("s_visualizer")} /></Row>
         <Row note title={t("s_lyricsNote")} />
-      </Group>
-
-      <Group title={t("s_audio")}>
-        <Row title={t("s_deviceSwitch")} desc={<span className="ent-s-warn">{t("s_deviceSwitchD")}</span>}><Toggle on={f.audio.allowDeviceSwitch} onChange={(v) => set("audio", { allowDeviceSwitch: v })} label={t("s_deviceSwitch")} /></Row>
-        <Row note title={t("s_audioNote")} />
       </Group>
 
       <Group title={t("s_game")}>

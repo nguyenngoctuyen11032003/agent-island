@@ -49,7 +49,6 @@ describe("styles/ent.css", () => {
   });
   it("chống tràn ở island hẹp: chữ dài xuống dòng, khối co theo khung", () => {
     expect(css).toMatch(/overflow-wrap:\s*anywhere/);
-    expect(css).toMatch(/\.ent-am \{[^}]*max-width:\s*100%/);
     expect(css).toMatch(/\.ent-chip \{[^}]*max-width:\s*100%/);
   });
   it("thanh bất định không có hoạt ảnh (sọc tĩnh)", () => { expect(css).toMatch(/\.ent-bar\.ind i \{[^}]*repeating-linear-gradient/); });
