@@ -20,6 +20,7 @@ export default defineNs({
     sound: "Âm báo khi agent cần bạn", soundD: "Phát âm thanh khi agent cần bạn hoặc vừa xong việc. Cũng là công tắc âm báo chung của island (hẹn giờ, lịch…).",
     stale: "Coi là im lặng sau", staleD: "Phiên không có sự kiện quá lâu sẽ hiện là “im lặng”.",
     hideOlder: "Ẩn phiên đã kết thúc sau", hideOlderD: "0 = không ẩn.", hours: "giờ",
+    nextHotkey: "Phím tắt “nhảy tới phiên cần tôi”", nextHotkeyD: "Mỗi lần bấm, mở cửa sổ của phiên cần bạn kế tiếp (chặn trước, rồi lỗi, rồi hỏi-tiếp), quay vòng. Để trống để tắt.",
     projNames: "Tên hiển thị và ẩn dự án", projNamesD: "Đổi tên hoặc ẩn một dự án trong danh sách phiên: nằm ở trang Nâng cao.", openAdvanced: "Mở Nâng cao",
   },
   en: {
@@ -40,6 +41,7 @@ export default defineNs({
     sound: "Sound when an agent needs you", soundD: "Play a sound when an agent needs you or finishes. This is also the island's master sound switch (timers, calendar…).",
     stale: "Mark as silent after", staleD: "Sessions with no events for this long show as “silent”.",
     hideOlder: "Hide ended sessions after", hideOlderD: "0 = never hide.", hours: "h",
+    nextHotkey: "“Jump to the session that needs me” shortcut", nextHotkeyD: "Each press opens the window of the next session that needs you (blocking first, then errors, then follow-up questions), cycling. Leave empty to turn it off.",
     projNames: "Display names and hidden projects", projNamesD: "Rename or hide a project in the session list: it lives on the Advanced page.", openAdvanced: "Open Advanced",
   },
 });
