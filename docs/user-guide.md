@@ -59,12 +59,22 @@ Trên Windows, Codex chạy hook qua PowerShell. Hook ghi vào `hooks.json` có 
   - **×**: ẩn dòng;
   - ↗: mở file hoặc URL của bước đó (không bao giờ chạy file).
 - **Chuột phải**: menu nhanh (tạm tắt thông báo 30 phút / 1 giờ, cài đặt, thoát).
+- **Khi có nhiều phiên (10–20 tab):** mỗi phiên chỉ hiện MỘT trạng thái, xếp *cần bạn* trước, rồi *đang chạy*, *xong*, *rảnh*; subagent gộp vào phiên cha.
+  - **Tìm:** gõ `/` hoặc Ctrl+F rồi gõ tên dự án, nhánh, nội dung (không cần dấu).
+  - **Sắp xếp và nhóm:** chọn kiểu ở thanh trên bảng (nhớ lại lần sau).
+  - **Bàn phím:** mũi tên chọn dòng, phím tắt trên dòng để focus, xem chi tiết, ẩn.
+  - **Đánh dấu đã xem hàng loạt, ẩn phiên xong cũ, tạm hoãn một phiên:** tạm hoãn chỉ giữ trong bộ nhớ, tắt app là mất.
+  - **Nhảy tới phiên cần bạn:** phím tắt toàn cục (mặc định Ctrl+Alt+Shift+J; đổi ở Cài đặt › Phím tắt) đưa terminal của phiên chờ lâu nhất lên. Windows Terminal chọn đúng tab qua UI Automation; terminal khác chỉ đưa cửa sổ lên. Khi không chắc đúng tab, app KHÔNG đánh dấu "đã xem", báo một thông báo nhỏ và cho chép tên phiên.
+  - **Chuông:** tối đa một tiếng mỗi 2 giây dù nhiều phiên cùng xong; tin quan trọng chỉ bị hoãn chứ không mất.
+- **Trợ lý biết các agent của bạn:** hỏi "agent nào đang cần tôi?" thì trợ lý thấy mọi phiên cần bạn trước. **Bộ nhớ trợ lý** (Cài đặt › Trợ lý) TẮT mặc định, chỉ lưu những gì bạn tự thêm (tối đa 50 mục × 300 ký tự, mã hoá trên máy). Mỗi lượt làm việc có giới hạn bước và thời gian (mặc định 120 bước / 45 phút) và báo cáo một phần khi chạm giới hạn.
+- **Điều khiển máy** (tắt mặc định, bạn tự bắt đầu phiên): có thêm công cụ đọc/ghi clipboard, chờ một phần tử xuất hiện, bấm/điền qua UI Automation, đọc chữ. Lệnh nguy hiểm vẫn luôn hỏi, phím dừng khẩn cấp vẫn hoạt động, và khi dừng app nhả mọi phím đang giữ.
 - **Phím tắt** (đổi ở Cài đặt › Phím tắt). Bộ mặc định tránh các phím Windows và ứng dụng phổ biến đã dùng (Alt+Space, Ctrl+Shift+A, Ctrl+Alt+L…):
 
   | Việc | Mặc định |
   |---|---|
   | Bung / thu island | Ctrl+Alt+K |
   | Mở trợ lý | Ctrl+Alt+G |
+  | Nhảy tới phiên agent cần bạn | Ctrl+Alt+Shift+J |
   | Nói để ra lệnh (mic chỉ mở khi bấm) | Ctrl+Alt+W |
   | Tìm nhanh (launcher) | Ctrl+Alt+Space |
   | Nói chuyện trực tiếp với AI (mic mở liên tục) | Để trống, để không vô tình bật mic; gợi ý Ctrl+Alt+Shift+L |
