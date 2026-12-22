@@ -13,13 +13,22 @@ const P: Record<RosterIconName, ReactElement> = {
   error: <><circle cx="12" cy="12" r="9" /><path d="m9 9 6 6M15 9l-6 6" /></>,
   reply: <><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H11l-4.5 4v-4h0A2.5 2.5 0 0 1 4 13.5Z" /><path d="M10.4 7.6a1.8 1.8 0 1 1 2.5 1.7c-.5.2-.9.6-.9 1.2M12 12.6h.01" /></>,
   preparing: <><circle cx="12" cy="12" r="8.5" strokeDasharray="2.4 3.1" /><path d="M12 8v4.2l2.6 1.6" /></>,
-  running: <><path className="ros-arc" d="M20.5 12a8.5 8.5 0 1 1-4.1-7.3" /><path d="m10 9 5 3-5 3Z" /></>,
+  running: <path d="m10 9 5 3-5 3Z" />,
   done: <><circle cx="12" cy="12" r="9" /><path d="m8 12.3 2.6 2.6L16 9.4" /></>,
   failed: <><path d="M12 3.5 21.5 20h-19Z" /><path d="M12 10v4M12 17h.01" /></>,
   silent: <><circle cx="12" cy="12" r="9" /><path d="M9.5 9.5h4l-4 5h4" /></>,
 };
 
 export function RosterIcon({ name, size = 16 }: { name: RosterIconName; size?: number }) {
+  // Đang chạy: cung tròn là <svg> RIÊNG xoay trên lớp của nó (mượt 60 khung/giây, không vẽ lại), tam giác ở lớp dưới đứng yên.
+  if (name === "running") {
+    return (
+      <span className="ros-ic ros-ic-running" data-overlap-ok="own:hai lớp của một biểu tượng">
+        <Svg size={size}>{P.running}</Svg>
+        <Svg size={size} className="ros-arc"><path d="M20.5 12a8.5 8.5 0 1 1-4.1-7.3" /></Svg>
+      </span>
+    );
+  }
   return (
     <Svg size={size} className={`ros-ic ros-ic-${name}`}>{P[name]}</Svg>
   );

@@ -62,7 +62,7 @@ export const VirtualList = forwardRef<VirtualListHandle, {
   for (let i = w.start; i < w.end; i++) rows.push(renderRow(i, { position: "absolute", top: i * rowHeight, left: 0, right: 0, height: rowHeight }));
 
   return (
-    <div ref={box} className="inb-scroll" role="listbox" tabIndex={0} aria-label={label} aria-activedescendant={activeId} onScroll={onScroll} onKeyDown={onKeyDown}>
+    <div ref={box} className="inb-scroll" style={{ maxHeight: w.totalHeight }} role="listbox" tabIndex={0} aria-label={label} aria-activedescendant={activeId} onScroll={onScroll} onKeyDown={onKeyDown}>
       <div className="inb-spacer" style={{ height: w.totalHeight }}>{rows}</div>
     </div>
   );

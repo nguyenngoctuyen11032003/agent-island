@@ -16,6 +16,7 @@ import { PrepareCardView } from "../calendar/PrepareCardView";
 import { TzBanner } from "../calendar/TzBanner";
 import { Button, ErrorState, IconButton } from "../design";
 import { Icon } from "../icons";
+import { InVhead } from "../tabs/InVhead";
 import { TimelineRow } from "./TimelineRow";
 
 /** Hành động mà TodayView cần (tập con của createActions; test truyền hàm giả). */
@@ -63,6 +64,8 @@ export function TodayView(p: TodayViewProps) {
   const lines = useMemo(() => conflictLines(p.conflicts, items), [p.conflicts, items]);
   const soonIds = useMemo(() => new Set(conflictLines(conflictsSoon(p.conflicts, now), items).map((l) => l.id)), [p.conflicts, now, items]);
   const hero = useMemo(() => pickHero(p.entries, state, now), [p.entries, state, now]);
+  // Sự kiện đang ở thẻ lớn phía trên thì không lặp lại trong dòng thời gian.
+  const rest = useMemo(() => [...groups.live, ...groups.upcoming].filter((e) => e.type !== "event" || e.key !== hero?.entry.key), [groups, hero]);
   const offline = offlineInfo(state);
   const header = (
     <header className="cal-head">
@@ -74,11 +77,11 @@ export function TodayView(p: TodayViewProps) {
     </header>
   );
 
-  if (p.status === "loading") return <div className="cal today">{header}<Skeleton label={t("loading")} /></div>;
+  if (p.status === "loading") return <div className="cal today"><InVhead>{header}</InVhead><Skeleton label={t("loading")} /></div>;
   if (p.status === "error") {
     return (
       <div className="cal today">
-        {header}
+        <InVhead>{header}</InVhead>
         <ErrorState title={t("todayError")} detail={t("todayErrorHint")} fix={t("errorFix")} retryLabel={t("retry")} onRetry={p.onRetry} />
       </div>
     );
@@ -101,7 +104,7 @@ export function TodayView(p: TodayViewProps) {
 
   return (
     <div className="cal today">
-      {header}
+      <InVhead>{header}</InVhead>
       {p.tz && <TzBanner change={p.tz} onDismiss={() => void actions.dismissTz()} />}
 
       {(p.moduleOff || offline.offline || offline.needsAuth.length > 0) && (
@@ -149,7 +152,7 @@ export function TodayView(p: TodayViewProps) {
             </button>
           )}
           {showPast && groups.past.length > 0 && list(groups.past, true)}
-          {(groups.live.length > 0 || groups.upcoming.length > 0) && list([...groups.live, ...groups.upcoming])}
+          {rest.length > 0 && list(rest)}
           {groups.live.length === 0 && groups.upcoming.length === 0 && groups.allDay.length + groups.anytime.length === 0 && <p className="cal-none">{t("todayNothingLeft")}</p>}
           {groups.anytime.length > 0 && (
             <>

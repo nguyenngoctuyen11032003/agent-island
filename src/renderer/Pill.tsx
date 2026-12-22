@@ -31,8 +31,9 @@ const LIVE_ICONS = new Set(["agent", "music", "mic", "camera", "focus"]);
 function RunRing({ n, color }: { n: number; color: string }) {
   return (
     <span className="run-ring" style={{ color }} aria-label={`${n}`}>
-      <span className="rr">
-        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="10" className="rr-track" /><circle cx="12" cy="12" r="10" className="rr-arc" /></svg>
+      <span className="rr" data-overlap-ok="own:hai lớp của một biểu tượng">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="10" className="rr-track" /></svg>
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" className="rr-arc"><circle cx="12" cy="12" r="10" /></svg>
         <i /><i /><i />
       </span>
       <b>{n}</b>
@@ -161,7 +162,9 @@ export function Pill({ arb, sessions, dnd, now, onOpen, media, saving = false, r
   // Nhạc đang phát: sóng chuyển động liên tục (không chỉ theo đợt như các hoạt động khác), trừ khi giảm chuyển động / tiết kiệm pin.
   // Agent đang chạy: vòng xoay quay liên tục (không chỉ trong đợt chuyển động), trừ khi tiết kiệm pin.
   const agentRunning = arb.primary?.moduleId === "agents" && arb.primary.key === "running";
-  const playing = burst || ((agentRunning || (mediaActive && !!mediaPlaying)) && !saving);
+  // Có phiên cần bạn: nhịp mờ cũng chạy liên tục (dừng giữa đợt có thể rơi đúng lúc icon đang mờ).
+  const needsYou = sessions.some((s) => s.state === "waiting") || (roster?.totals.needsYou ?? 0) > 0;
+  const playing = burst || ((agentRunning || needsYou || (mediaActive && !!mediaPlaying)) && !saving);
   useEffect(() => { setMediaPill(hasMedia); }, [hasMedia]);
   useEffect(() => () => { setMediaPill(false); releaseHold(); }, []);
 

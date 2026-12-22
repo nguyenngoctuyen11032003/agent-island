@@ -66,10 +66,10 @@ describe("chữ giao diện của tab Trợ lý", () => {
 
 describe("assistant.css giữ cửa sổ vẽ bằng CPU nhẹ", () => {
   const css = readFileSync(join(__dirname, "..", "..", "src", "renderer", "styles", "assistant.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
-  it("hoạt ảnh lặp chỉ chạy theo bậc (steps), không chạy 60 khung/giây", () => {
+  it("hoạt ảnh lặp dùng steps() đủ dày để mượt (≥ 12 nấc mỗi đoạn) mà không chạy tự do theo màn hình 120–165 Hz", () => {
     const loops = [...css.matchAll(/animation\s*:[^;{}]*\binfinite\b[^;{}]*/g)].map((m) => m[0]);
     expect(loops.length).toBeGreaterThan(0);
-    for (const a of loops) expect(a, a).toMatch(/steps\(/);
+    for (const a of loops) expect(Number(a.match(/steps\((\d+)/)?.[1] ?? 0), a).toBeGreaterThanOrEqual(12);
   });
   it("keyframe chỉ đổi transform / opacity / visibility", () => {
     for (const m of css.matchAll(/@keyframes\s+([\w-]+)\s*\{((?:[^{}]*\{[^{}]*\})*)\s*\}/g)) {

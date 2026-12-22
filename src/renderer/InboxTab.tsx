@@ -198,7 +198,7 @@ export function InboxTab({ now, setToast, focusSignal }: IslandTabProps) {
 
       <OtpStrip onToast={setToast} />
 
-      <HealthStrip health={data.health} now={now} onToast={setToast} />
+      <HealthStrip health={data.health} now={now} quiet={rows.length > 0} onToast={setToast} />
 
       {data.digest && <MissedCard digest={data.digest} onSeeAll={seeAll} onReadAll={readAll} onSnooze={snoozeDigest} onDismiss={dismissDigest} />}
 

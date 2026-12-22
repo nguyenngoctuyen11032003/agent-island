@@ -11,7 +11,7 @@ const MAX_DPR = 2;
  * Quả cầu trò chuyện: MỘT canvas 2D + MỘT vòng rAF, tự dừng khi ẩn (document.hidden / ngoài khung nhìn / bị gỡ).
  * Âm thanh thật từ orbAudio (phổ mic / phổ TTS); chuyển động mượt nhờ OrbDynamics (core/orb-model.ts).
  * Giảm chuyển động (hệ thống, html[data-motion=reduced], .stage.rm): không có vòng lặp, chỉ vẽ tĩnh khi đổi trạng thái/mức.
- * Tiết kiệm (.stage.eco): 30 khung/giây. Nghỉ/nghĩ/lỗi: 30 khung/giây; nghe/nói: 60.
+ * Tiết kiệm (.stage.eco): 30 khung/giây. Nghỉ/lỗi: 30 khung/giây; nghe/nói/nghĩ: 60.
  */
 export function VoiceSphere({ mode, level = 0, className = "" }: { mode: OrbMode; level?: number; className?: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -76,7 +76,7 @@ export function VoiceSphere({ mode, level = 0, className = "" }: { mode: OrbMode
       if (dead || !visible || document.hidden || reduced()) return;
       raf = requestAnimationFrame(loop);
       const m = modeRef.current;
-      const gap = tier > 0 || eco() || m === "idle" || m === "thinking" || m === "error" ? 1000 / 31 : 1000 / 61;
+      const gap = tier > 0 || eco() || m === "idle" || m === "error" ? 1000 / 31 : 1000 / 61;
       if (now < due - 3) return;
       due = now > due + gap ? now + gap : due + gap;
       govern(now);

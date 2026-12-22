@@ -56,13 +56,14 @@ export function ClipPanelView(p: ClipPanelViewProps) {
   const searching = p.query.trim() !== "";
   return (
     <section className="clp" aria-label={t("title")}>
-      <header className="clp-head">
+      {/* Đang tắt: trạng thái trống bên dưới đã nói đủ, không lặp nhãn "Đang tắt" và đoạn riêng tư. */}
+      {!(p.load === "ready" && state === "off") && <><header className="clp-head">
         <h3 className="clp-title">{t("title")}</h3>
         <span className={`clp-state ${STATE_TONE[state]}`} role="group" aria-label={t("statusLabel")}>
           <span className="clp-state-dot" aria-hidden="true" />{t(STATE_KEY[state])}
         </span>
       </header>
-      <p className="clp-privacy">{t("privacy")}</p>
+      <p className="clp-privacy">{t("privacy")}</p></>}
 
       {p.load === "loading" && <Skeleton rows={3} label={t("loading")} />}
       {p.load === "error" && <ErrorState title={t("loadError")} detail={t("loadErrorHint")} retryLabel={t("retry")} onRetry={p.onRetry} />}

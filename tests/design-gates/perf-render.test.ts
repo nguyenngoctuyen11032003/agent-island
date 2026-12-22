@@ -16,8 +16,6 @@ const cssFiles = walk(R, /\.css$/);
 /** Ngoại lệ có chủ ý: đều không làm bố cục (đổi biến tùy chỉnh theo cuộn / ẩn hiện con trỏ / dịch nền). */
 const KEYFRAME_EXEMPT: Record<string, string> = {
   "scroll-fade": "đổi biến --fade-* theo cuộn (scroll-timeline), không bố cục",
-  "glow-flow": "background-position của viền phát sáng, chỉ khi bật hiệu ứng",
-  "aix-blink": "visibility của con trỏ nhấp nháy, không bố cục",
 };
 
 describe("cổng hiệu năng: hoạt ảnh CSS", () => {
@@ -46,10 +44,12 @@ describe("cổng hiệu năng: hoạt ảnh CSS", () => {
     expect(bad).toEqual([]);
   });
 
-  it("vòng xoay của chip tác tử chạy theo nấc và tạm dừng khi viên thuốc nhàn rỗi (.pill.still)", () => {
+  it("vòng xoay của chip tác tử là <svg> riêng (lớp riêng), 60 khung/giây, và tạm dừng khi viên thuốc nhàn rỗi (.pill.still)", () => {
     const css = strip(read("src/renderer/styles/roster.css"));
-    expect(css).toMatch(/\.ros-k-running \.ros-arc\s*\{\s*animation:\s*ros-spin 1\.6s steps\(\d+, end\) infinite/);
+    expect(css).toMatch(/\.ros-ic-running > \.ros-arc\s*\{[^}]*animation:\s*ros-spin 1\.2s steps\(72, end\) infinite/);
     expect(css).not.toMatch(/ros-spin[^;]*linear/);
+    // Con của SVG không lên lớp riêng: phải là <Svg> chứ không phải <path>.
+    expect(read("src/renderer/agents/roster/icons.tsx")).toMatch(/<Svg size=\{size\} className="ros-arc">/);
     // Chỉ cung tròn xoay: xoay cả SVG làm tam giác ở giữa quay theo.
     expect(css).not.toMatch(/\.ros-ic-running\s*\{[^}]*animation/);
     expect(css).toMatch(/\.pill\.still \.ros-arc[^{]*\{\s*animation-play-state:\s*paused/);

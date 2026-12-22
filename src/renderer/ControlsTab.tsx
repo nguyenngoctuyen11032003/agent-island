@@ -180,7 +180,7 @@ export function ControlsTab({ setToast, focusSignal }: IslandTabProps) {
         <SoundCard audio={audio} ov={ov} run={exec} showApps={showApps}
           lead={display.status === "ok" && display.brightness !== null ? <BrightnessRow value={display.brightness} ov={ov} run={exec} /> : undefined} />
       </section>
-      <p className="ctl-keys">{t("controls.keysHint")}</p>
+      <p className="ctl-keys" title={t("controls.keysHint")}>{t("controls.keysHint")}</p>
     </div>
   );
 }
