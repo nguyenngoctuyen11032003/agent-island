@@ -1,18 +1,37 @@
 /**
- * Cầu nối "trợ lý chat → Điều khiển máy". Feature "work" đăng ký bộ chạy; chat hỏi `computerTaskReady()` để biết có được đề xuất
- * hành động `computer` không. Không import electron (module assistant dùng được trong test).
+ * Cầu nối "trợ lý chat → Chế độ làm việc / Điều khiển máy". Feature "work" đăng ký bộ chạy; chat hỏi `computerTaskReady()` /
+ * `workTaskReady()` để biết có được đề xuất hành động `computer` / `work` không. Kết quả của việc giao từ chat quay về đúng
+ * cuộc trò chuyện qua `onChatTaskResult` (ChatController đăng ký). Không import electron (module assistant dùng được trong test).
  */
 import type { ProviderId } from "../../core/provider-types";
+
+export interface TaskFrom { provider?: ProviderId; model?: string; convId?: string }
+export interface WorkFrom extends TaskFrom { /** Thư mục dự án đã tra từ TÊN dự án (không bao giờ nhận đường dẫn từ mô hình). */ cwd?: string }
+export type TaskOutcome = { ok: boolean; message?: string };
 
 export interface ComputerRunner {
   /** Người dùng đã bật Điều khiển máy và hệ điều hành hỗ trợ. */
   ready(): boolean;
-  run(task: string, o: { provider?: ProviderId; model?: string }): Promise<{ ok: boolean; message?: string }>;
+  run(task: string, o: TaskFrom): Promise<TaskOutcome>;
+  /** Có Claude Code/Codex để làm việc thật (không cần bật Chế độ làm việc). Không có = không đề xuất `work`. */
+  workReady?(): boolean;
+  work?(task: string, o: WorkFrom): Promise<TaskOutcome>;
 }
 
+/** Kết quả một lượt việc giao từ chat: `text` là báo cáo cuối của agent (hoặc lý do lỗi/dừng), đã làm sạch. */
+export interface ChatTaskResult { convId: string; ok: boolean; text: string; provider?: ProviderId; model?: string }
+
 let runner: ComputerRunner | null = null;
+const listeners = new Set<(r: ChatTaskResult) => void>();
 export const setComputerRunner = (r: ComputerRunner | null): void => { runner = r; };
 export const computerTaskReady = (): boolean => { try { return !!runner?.ready(); } catch { return false; } };
-export async function runComputerTask(task: string, o: { provider?: ProviderId; model?: string }): Promise<{ ok: boolean; message?: string }> {
+export const workTaskReady = (): boolean => { try { return !!runner?.work && !!runner.workReady?.(); } catch { return false; } };
+export async function runComputerTask(task: string, o: TaskFrom): Promise<TaskOutcome> {
   return runner ? runner.run(task, o) : { ok: false, message: "Điều khiển máy chưa sẵn sàng trên máy này." };
 }
+export async function runWorkTask(task: string, o: WorkFrom): Promise<TaskOutcome> {
+  return runner?.work ? runner.work(task, o) : { ok: false, message: "Chưa có Claude Code hoặc Codex để làm việc trên máy này." };
+}
+/** Đăng ký nhận kết quả việc giao từ chat. Trả hàm hủy. */
+export function onChatTaskResult(cb: (r: ChatTaskResult) => void): () => void { listeners.add(cb); return () => listeners.delete(cb); }
+export function emitChatTaskResult(r: ChatTaskResult): void { for (const cb of listeners) { try { cb(r); } catch { /* người nghe lỗi không chặn người khác */ } } }

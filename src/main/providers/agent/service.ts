@@ -4,7 +4,7 @@ import {
   apiRouteAllowed, cleanAgentText, describeTool, pickAgentProvider, toolLabel, toolStepCost,
   type AgentAvailability, type AgentItem, type AgentLevel, type AgentModeSettings, type AgentProvider, type AgentRunState, type AgentRunView, type AgentStopReason, type AgentUsage, type ProviderPick, type ProviderProbe,
 } from "../../../core/agent-mode";
-import { agentSystemPrompt, claudeAgentArgs, codexAgentArgs, computerSystemPrompt, MAX_TASK_CHARS, type CuMcp } from "../../../core/agent-mode-args";
+import { agentSystemPrompt, chatWorkPrompt, claudeAgentArgs, codexAgentArgs, computerSystemPrompt, MAX_TASK_CHARS, type CuMcp } from "../../../core/agent-mode-args";
 import { ClaudeAgentParser, CodexAgentParser, type AgentImage, type AgentWire } from "../../../core/agent-mode-parse";
 import type { Resolved } from "../binary";
 import { childEnv } from "../cli-base";
@@ -43,6 +43,8 @@ export interface ServiceDeps {
   api?: { key(): Promise<string | undefined>; run(o: ApiRunOpts): Promise<void> };
   /** Ghi PID vào sổ (dọn khi thoát). */
   ledger?: { add(pid: number, exe: string): void; remove(pid: number): void };
+  /** Kết quả từng lượt của việc giao từ chat (có convId): quay về đúng cuộc trò chuyện. */
+  chatResult?(r: { convId: string; ok: boolean; text: string; provider: AgentProvider | "api"; model?: string }): void;
 }
 
 /** Giao tiếp giữa phiên và vòng lặp API. */
@@ -65,7 +67,14 @@ export type StartInput = { task: string; cwd: string; level?: AgentLevel; cu?: b
    * Việc thao tác máy gọi từ trợ lý chat: không cần bật Chế độ làm việc (cổng là công tắc Điều khiển máy + phiên người dùng đồng ý),
    * mức "ask" (Codex chỉ đọc), không nạp cấu hình/MCP riêng, lời nhắc riêng, trần bước/ảnh cao hơn vì mỗi hành động trả một ảnh.
    */
-  computer?: boolean; model?: string };
+  computer?: boolean; model?: string;
+  /**
+   * Việc LÀM THẬT giao từ trợ lý chat (hành động `work`): không cần bật Chế độ làm việc (người dùng ra lệnh trực tiếp), mức quyền do
+   * cài đặt trợ lý quyết định, nạp CLAUDE.md/kỹ năng của người dùng như Claude Code, dùng điều khiển máy nếu phiên đã được đồng ý.
+   */
+  chat?: boolean;
+  /** Cuộc trò chuyện đã giao việc (cả `computer` lẫn `work`): kết quả mỗi lượt quay về đó; tin tiếp theo nối tiếp phiên. */
+  convId?: string };
 const COMPUTER_MIN_STEPS = 200;
 const COMPUTER_MIN_SHOTS = 150;
 const COMPUTER_EFFORT = "low";
@@ -103,6 +112,11 @@ class Run {
   computer = false;
   maxSteps = 0;
   maxScreenshots = 0;
+  chat = false;
+  convId = "";
+  model = "";
+  /** Đã báo kết quả của lượt hiện tại về chat chưa. */
+  reported = false;
   constructor(public id: string, public provider: AgentProvider | "api", public providerReason: AgentRunView["providerReason"], public level: AgentLevel, public cwd: string, public task: string, public startedAt: number, public deadline: number, public cu: boolean, public notes: string[], public canFollowUp: boolean) {}
 }
 
@@ -141,7 +155,7 @@ export class AgentService {
       startedAt: r.startedAt, deadline: r.deadline, usage,
       limits: { maxMinutes: s.maxMinutes, maxSteps: r.maxSteps || s.maxSteps, maxScreenshots: r.maxScreenshots || s.maxScreenshots, approvalSec: s.approvalSec },
       items: r.items.slice(), ...(r.stopReason ? { stopReason: r.stopReason } : {}), ...(r.error ? { error: r.error } : {}), ...(r.summary ? { summary: r.summary } : {}),
-      cu: r.cu, notes: r.notes.slice(), ...(r.computer ? { computer: true } : {}),
+      cu: r.cu, notes: r.notes.slice(), ...(r.computer ? { computer: true } : {}), ...(r.chat ? { chat: true } : {}),
     };
   }
   private endTimes = new WeakMap<Run, number>();
@@ -173,11 +187,21 @@ export class AgentService {
   async start(inp: StartInput): Promise<StartResult> {
     const s = this.d.settings();
     const computer = inp.computer === true;
-    if (!computer && !s.enabled) return { ok: false, code: "disabled" };
+    const chat = !computer && inp.chat === true;
+    const convId = typeof inp.convId === "string" ? inp.convId.slice(0, 200) : "";
+    if (!computer && !chat && !s.enabled) return { ok: false, code: "disabled" };
     if (computer && !this.d.cu.available()) return { ok: false, code: "disabled" };
-    if (this.busy) return { ok: false, code: "busy" };
     const task = typeof inp.task === "string" ? inp.task.trim().slice(0, MAX_TASK_CHARS) : "";
     if (!task) return { ok: false, code: "empty-task" };
+    // Cùng cuộc trò chuyện giao tiếp việc khi phiên trước đang chờ: nối tiếp đúng phiên đó (agent còn nhớ việc đã làm).
+    const cur = this.run;
+    if (chat && convId && cur && cur.chat && cur.convId === convId && cur.state === "followup" && cur.canFollowUp) {
+      const r = this.send(task);
+      return r.ok ? { ok: true, id: cur.id } : { ok: false, code: "busy" };
+    }
+    // Phiên trước đã xong lượt và chỉ đang chờ tin tiếp (kết quả đã báo): việc mới từ chat thì khép phiên đó lại thay vì báo bận.
+    if ((chat || computer) && cur && cur.state === "followup" && cur.reported) this.finalize(cur, "done");
+    if (this.busy) return { ok: false, code: "busy" };
     const level: AgentLevel = computer ? "ask" : inp.level ?? s.level;
     // Thư mục làm việc: do người dùng chọn (không mặc định ~), tuyệt đối, tồn tại, không phải gốc ổ đĩa / thư mục cá nhân.
     const rawCwd = typeof inp.cwd === "string" ? inp.cwd.trim() : "";
@@ -203,15 +227,19 @@ export class AgentService {
       if (!this.d.cu.active()) { const ok = await this.d.cu.propose(Math.min(s.maxMinutes, 30)); if (!ok) notes.push("cu-declined"); }
       cuMcp = this.d.cu.active() ? this.d.cu.mcp() : null;
       if (inp.cu && !cuMcp && !notes.includes("cu-declined")) notes.push("cu-unavailable");
+    } else if (chat && this.d.cu.available() && this.d.cu.active()) {
+      // Việc giao từ chat: phiên điều khiển máy người dùng ĐÃ đồng ý thì cho dùng luôn (không tự mở phiên mới).
+      cuMcp = this.d.cu.mcp();
     }
     // Việc thao tác máy mà không điều khiển được thì không chạy (không gọi model vô ích).
     if (computer && !cuMcp) return { ok: false, code: "cu-declined" };
     if (computer && this.busy) return { ok: false, code: "busy" };
-    if (provider === "codex" && !computer) notes.push(level === "ask" ? "codex-ask-readonly" : "codex-no-escalation");
+    if (provider === "codex" && !computer && !chat) notes.push(level === "ask" ? "codex-ask-readonly" : "codex-no-escalation");
     if (pick.reason === "claude-unavailable") notes.push("provider-fallback");
 
-    const system = computer ? computerSystemPrompt(this.d.lang()) : agentSystemPrompt({ lang: this.d.lang(), cwd, cu: !!cuMcp, level, provider });
-    const model = computer ? inp.model ?? "" : s.model;
+    const base = computer ? computerSystemPrompt(this.d.lang()) : agentSystemPrompt({ lang: this.d.lang(), cwd, cu: !!cuMcp, level, provider });
+    const system = chat ? `${base}\n${chatWorkPrompt(this.d.lang(), !!this.d.cu.available())}` : base;
+    const model = computer || chat ? inp.model ?? (chat ? s.model : "") : s.model;
     const effort = computer ? COMPUTER_EFFORT : s.effort;
     const userConfig = computer ? false : s.userConfig;
     const args = provider === "claude"
@@ -223,6 +251,9 @@ export class AgentService {
     const now = this.d.now();
     const r = new Run(`w${now.toString(36)}${(++this.seq).toString(36)}`, provider, pick.reason, level, cwd, task, now, now + s.maxMinutes * 60_000, !!cuMcp, notes, provider === "claude");
     r.computer = computer;
+    r.chat = chat;
+    r.convId = convId;
+    r.model = model;
     r.maxSteps = computer ? Math.max(s.maxSteps, COMPUTER_MIN_STEPS) : s.maxSteps;
     r.maxScreenshots = computer ? Math.max(s.maxScreenshots, COMPUTER_MIN_SHOTS) : s.maxScreenshots;
     this.run = r;
@@ -335,6 +366,7 @@ export class AgentService {
         const summary = cleanAgentText(w.text || r.textTurn, 4000);
         r.summary = summary || r.summary;
         r.textTurn = "";
+        this.report(r, true, summary || r.summary || "");
         if (r.canFollowUp) {
           r.state = "followup";
           this.clearIdle(r);
@@ -385,6 +417,7 @@ export class AgentService {
     this.clearIdle(r);
     this.add(r, { k: "user", text: cleanAgentText(t, MAX_ITEM_TEXT) });
     r.state = "running";
+    r.reported = false;
     if (!r.proc?.writeLine({ type: "user", message: { role: "user", content: t } })) { this.finishError(r, "failed", "stdin closed"); return { ok: false, code: "closed" }; }
     this.push();
     return { ok: true };
@@ -432,6 +465,18 @@ export class AgentService {
     r.abort.abort();
     try { r.proc?.kill(); } catch { /* đã thoát */ }
     this.flush();
+    // Lượt đang dở mà phiên kết thúc (lỗi, dừng, chạm trần): vẫn báo về chat để người dùng biết.
+    if (!r.reported) {
+      if (r.state === "done") this.report(r, true, r.summary ?? "");
+      else this.report(r, false, r.error ? `${r.error.message}${r.error.hint ? ` (${r.error.hint})` : ""}` : stopText(r.stopReason, this.d.lang()));
+    }
+  }
+
+  /** Gửi kết quả lượt hiện tại về cuộc trò chuyện đã giao việc (mỗi lượt đúng một lần). */
+  private report(r: Run, ok: boolean, text: string) {
+    if (r.reported || !r.convId || !this.d.chatResult) return;
+    r.reported = true;
+    try { this.d.chatResult({ convId: r.convId, ok, text: cleanAgentText(text, 4000), provider: r.provider, ...(r.model ? { model: r.model } : {}) }); } catch { /* chat đã đóng */ }
   }
 
   private finishError(r: Run, code: string, message: string, hint?: string) {
@@ -452,6 +497,21 @@ export class AgentService {
     const c = classifyError(r.provider === "codex" ? "codex" : "claude", { text: x.stderr || (parser instanceof CodexAgentParser ? parser.lastErrorText() : "") || `exit ${x.code}` });
     this.finishError(r, c.code, c.message, c.hint);
   }
+}
+
+/** Lý do dừng nói bằng lời (cho báo cáo về chat). */
+function stopText(reason: AgentStopReason | undefined, lang: "vi" | "en"): string {
+  const vi: Record<AgentStopReason, string> = {
+    user: "Đã dừng theo yêu cầu của bạn.", minutes: "Đã dừng vì chạm giới hạn thời gian của phiên.", steps: "Đã dừng vì chạm giới hạn số bước của phiên.",
+    screenshots: "Đã dừng vì chạm giới hạn số ảnh chụp màn hình.", tokens: "Đã dừng vì chạm giới hạn token.", cost: "Đã dừng vì chạm giới hạn chi phí.",
+    quit: "Đã dừng vì ứng dụng thoát.", error: "Đã dừng vì gặp lỗi.",
+  };
+  const en: Record<AgentStopReason, string> = {
+    user: "Stopped at your request.", minutes: "Stopped: the session time limit was reached.", steps: "Stopped: the step limit was reached.",
+    screenshots: "Stopped: the screenshot limit was reached.", tokens: "Stopped: the token limit was reached.", cost: "Stopped: the cost limit was reached.",
+    quit: "Stopped because the app quit.", error: "Stopped because of an error.",
+  };
+  return (lang === "vi" ? vi : en)[reason ?? "user"];
 }
 
 export { denyMessage };

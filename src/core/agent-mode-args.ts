@@ -159,6 +159,30 @@ export function computerSystemPrompt(lang: "vi" | "en"): string {
   return `${base}\n${lang === "vi" ? VI_CU : EN_CU}`;
 }
 
+/**
+ * Phần lời nhắc thêm cho việc LÀM THẬT giao từ trợ lý chat (hành động `work`): người dùng nhắn/nói một câu, agent làm trọn việc như
+ * Claude Code/Codex, rồi báo cáo bằng lời của trợ lý (báo cáo được hiện và có thể được ĐỌC TO trong cuộc trò chuyện).
+ */
+export function chatWorkPrompt(lang: "vi" | "en", cuAvailable: boolean): string {
+  return lang === "vi"
+    ? [
+      "VIỆC NÀY ĐƯỢC GIAO TỪ CUỘC TRÒ CHUYỆN với trợ lý Agent Island (người dùng nhắn tin hoặc nói). Hãy làm TRỌN VẸN và CHỦ ĐỘNG như Claude Code/Codex: tự tìm hiểu (đọc tệp, tìm kiếm, tra web), tự làm (viết/sửa tệp, chạy lệnh, chạy thử), tự kiểm chứng kết quả thật. Đừng chỉ hướng dẫn người dùng tự làm, đừng hỏi lại những gì tự tìm được.",
+      "Đường dẫn trên máy Windows: thư mục người dùng nằm ở %USERPROFILE% (Desktop, Documents, Downloads…). Làm việc ngoài thư mục hiện tại vẫn được, bộ duyệt sẽ hỏi người dùng khi cần.",
+      cuAvailable
+        ? "Nếu việc cần thao tác giao diện (bấm, gõ trong ứng dụng, trình duyệt) mà bạn chưa có công cụ điều khiển máy, hãy nói rõ ở báo cáo cuối để trợ lý giao phần đó cho Điều khiển máy."
+        : "",
+      "BÁO CÁO CUỐI: viết như lời trợ lý nói với người dùng, bằng ngôn ngữ của họ, ngắn gọn (2–6 câu): đã làm gì, kết quả đã kiểm chứng, đường dẫn tệp quan trọng, việc còn dở hoặc cần người dùng quyết. Không dán lại toàn bộ mã hay nhật ký.",
+    ].filter(Boolean).join("\n")
+    : [
+      "THIS TASK COMES FROM A CONVERSATION with the Agent Island assistant (the user typed or spoke it). Do it COMPLETELY and PROACTIVELY like Claude Code/Codex: investigate yourself (read files, search, browse the web), act yourself (write/edit files, run commands, test), and verify real results. Do not just tell the user how to do it, and do not ask for anything you can find out yourself.",
+      "Paths on this Windows PC: the user's folders live under %USERPROFILE% (Desktop, Documents, Downloads…). Working outside the current folder is fine; the approval gate asks the user when needed.",
+      cuAvailable
+        ? "If the task needs GUI interaction (clicking, typing inside apps or a browser) and you do not have computer-control tools, say so in the final report so the assistant can hand that part to Computer control."
+        : "",
+      "FINAL REPORT: written as the assistant speaking to the user, in their language, short (2-6 sentences): what you did, the verified result, key file paths, anything left or needing their decision. Do not paste whole code or logs.",
+    ].filter(Boolean).join("\n");
+}
+
 /** Tên công cụ điều khiển máy được phép trước (khớp mcp-config.ts của h-cu). */
 export const CU_ALLOWED_TOOLS = [`mcp__${CU_SERVER}`];
 

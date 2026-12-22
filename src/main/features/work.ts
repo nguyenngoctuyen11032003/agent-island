@@ -1,10 +1,11 @@
 import { app, BrowserWindow, dialog, nativeImage } from "electron";
 import { existsSync, mkdirSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { homedir } from "node:os";
+import { join, parse, resolve } from "node:path";
 import { isAgentLevel, WORK_CHANNELS, type AgentAvailability, type AgentModeSettings, type AgentRunView, type ProviderProbe } from "../../core/agent-mode";
 import type { AgentImage } from "../../core/agent-mode-parse";
 import type { FeatureContext } from "../ipc-registry";
-import { setComputerRunner } from "../app/computer-task";
+import { emitChatTaskResult, setComputerRunner } from "../app/computer-task";
 import { broker, ctx as shell } from "../app/context";
 import { hub } from "../app/agents-hub";
 import { fragmentOf } from "../settings-fragments";
@@ -32,7 +33,28 @@ const COMPUTER_FAIL: Partial<Record<string, string>> = {
   disabled: "Điều khiển máy đang tắt: bật ở Cài đặt › Điều khiển máy.",
   "cu-declined": "Bạn chưa đồng ý phiên điều khiển máy nên chưa làm gì.",
   "no-provider": "Claude/Codex đang chọn chưa cài hoặc chưa đăng nhập.",
+  "bad-cwd": "Không mở được thư mục làm việc.",
+  "unsafe-args": "Cấu hình chạy không an toàn nên đã chặn.",
+  "spawn-failed": "Không khởi động được Claude/Codex.",
 };
+
+/**
+ * Thư mục làm việc cho việc giao từ chat khi người dùng không nói dự án: thư mục đã chọn ở Chế độ làm việc (nếu hợp lệ, không phải
+ * gốc ổ đĩa / thư mục cá nhân), nếu không thì "Tài liệu\Agent Island" (tự tạo). Tệp ngoài thư mục này vẫn làm được: bộ duyệt sẽ hỏi.
+ */
+function chatCwd(saved: string): string {
+  const isDir = (p: string) => { try { return existsSync(p) && statSync(p).isDirectory(); } catch { return false; } };
+  const home = resolve(homedir()).toLowerCase();
+  if (saved) {
+    const p = resolve(saved);
+    if (isDir(p) && parse(p).root.toLowerCase() !== p.toLowerCase() && p.toLowerCase() !== home) return p;
+  }
+  let docs = join(homedir(), "Documents");
+  try { docs = app.getPath("documents"); } catch { /* dùng mặc định */ }
+  const dir = join(docs, "Agent Island");
+  try { mkdirSync(dir, { recursive: true }); } catch { /* service sẽ báo bad-cwd */ }
+  return dir;
+}
 
 export function register(f: FeatureContext): void {
   const set = () => fragmentOf(f.settings(), workFragment);
@@ -90,8 +112,13 @@ export function register(f: FeatureContext): void {
     log: (m) => f.log(m),
     api: { key: () => getKey(), run: (o) => runApiLoop(o, { fetch, sleep: (ms) => new Promise((r) => setTimeout(r, ms)) }) },
     ledger,
+    chatResult: (r) => emitChatTaskResult({ convId: r.convId, ok: r.ok, text: r.text, ...(r.provider !== "api" ? { provider: r.provider } : {}), ...(r.model ? { model: r.model } : {}) }),
   };
   const svc = new AgentService(deps);
+  // Có Claude Code/Codex dùng được không (đọc đồng bộ khi dựng lời nhắc chat): dò lúc đầu và sau mỗi lần giao việc.
+  let workOk = true;
+  const reprobe = () => { void deps.probes().then((p) => { workOk = [p.claude, p.codex].some((x) => !!x && x.installed && x.loggedIn !== false); }, () => undefined); };
+  setTimeout(reprobe, 15_000).unref?.();
 
   // Trợ lý chat → Điều khiển máy: thư mục trung lập, đúng nhà cung cấp/model của cuộc trò chuyện.
   setComputerRunner({
@@ -99,8 +126,17 @@ export function register(f: FeatureContext): void {
     run: async (task, o) => {
       const cwd = join(DATA_DIR, "assistant-cwd");
       try { mkdirSync(cwd, { recursive: true }); } catch { /* service sẽ báo bad-cwd */ }
-      const r = await svc.start({ task, cwd, cu: true, computer: true, ...(o.provider ? { provider: o.provider } : {}), ...(o.model ? { model: o.model } : {}) });
+      const r = await svc.start({ task, cwd, cu: true, computer: true, ...(o.provider ? { provider: o.provider } : {}), ...(o.model ? { model: o.model } : {}), ...(o.convId ? { convId: o.convId } : {}) });
       return r.ok ? { ok: true, message: "Đang thực hiện trên máy" } : { ok: false, message: COMPUTER_FAIL[r.code] ?? r.message ?? "Không bắt đầu được." };
+    },
+    workReady: () => workOk,
+    // Trợ lý chat → làm việc thật như Claude Code/Codex: đúng nhà cung cấp/model của cuộc trò chuyện, mức quyền theo cài đặt trợ lý.
+    work: async (task, o) => {
+      const a = fragmentOf(f.settings(), assistantFragment);
+      const cwd = o.cwd ?? chatCwd(set().cwd);
+      const r = await svc.start({ task, cwd, chat: true, level: a.workLevel, ...(o.provider ? { provider: o.provider } : {}), ...(o.model !== undefined ? { model: o.model } : {}), ...(o.convId ? { convId: o.convId } : {}) });
+      reprobe();
+      return r.ok ? { ok: true, message: "Đang làm" } : { ok: false, message: COMPUTER_FAIL[r.code] ?? r.message ?? "Không bắt đầu được." };
     },
   });
 
@@ -108,7 +144,7 @@ export function register(f: FeatureContext): void {
   app.on("before-quit", () => { svc.dispose(); ledger.killAll(); });
   process.on("exit", () => { try { ledger.killAll(); } catch { /* đang thoát */ } });
   // Tắt công tắc khi đang chạy → dừng ngay.
-  f.onSettings((next) => { if (!fragmentOf(next, workFragment).enabled && svc.busy && !svc.view()?.computer) svc.stop("user"); });
+  f.onSettings((next) => { const v = svc.view(); if (!fragmentOf(next, workFragment).enabled && svc.busy && !v?.computer && !v?.chat) svc.stop("user"); });
 
   const str = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : "");
 

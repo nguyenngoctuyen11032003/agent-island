@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ACTION_POLICY, describeAction, extractActions, hasExternalEffect, requiresConfirmation, validateAction, type IslandAction } from "../src/core/actions";
+import { ACTION_POLICY, AUTO_RUN_TYPES, autoRunnable, describeAction, extractActions, hasExternalEffect, requiresConfirmation, validateAction, type IslandAction } from "../src/core/actions";
 import { composeOutgoing } from "../src/core/prompt-guard";
 import { ChatController, type ChatEvent } from "../src/main/chat-controller";
 import { ChatStore } from "../src/main/chat-store";
@@ -14,13 +14,25 @@ const fence = (o: unknown) => "```island-action\n" + JSON.stringify(o) + "\n```"
 const SAMPLES: IslandAction[] = [
   { type: "remind", at: NOW + 3_600_000, text: "r" }, { type: "ask", at: NOW + 3_600_000, text: "q", repeat: "daily" }, { type: "timer", minutes: 5, label: "t" },
   { type: "note", text: "n" }, { type: "agent", agent: "codex", task: "làm gì đó", project: "Demo" }, { type: "open", query: "chrome" }, { type: "search", query: "giá vàng" }, { type: "computer", task: "mở Notepad" },
+  { type: "work", task: "tóm tắt báo cáo trên Desktop", project: "Demo" },
 ];
 
 describe("chính sách hành động", () => {
   it("mọi loại hành động đều khai báo và đều bắt buộc xác nhận", () => {
     expect(Object.keys(ACTION_POLICY).sort()).toEqual([...new Set(SAMPLES.map((a) => a.type))].sort());
     for (const a of SAMPLES) { expect(requiresConfirmation(a)).toBe(true); expect(ACTION_POLICY[a.type].confirm).toBe(true); }
-    expect(SAMPLES.filter(hasExternalEffect).map((a) => a.type).sort()).toEqual(["agent", "computer", "open", "search"]);
+    expect(SAMPLES.filter(hasExternalEffect).map((a) => a.type).sort()).toEqual(["agent", "computer", "open", "search", "work"]);
+  });
+  it("chỉ việc được giao (work, computer) mới được tự chạy; nhắc/ghi chú/mở/tìm/agent terminal luôn chờ thẻ", () => {
+    expect([...AUTO_RUN_TYPES].sort()).toEqual(["computer", "work"]);
+    expect(SAMPLES.filter(autoRunnable).map((a) => a.type).sort()).toEqual(["computer", "work"]);
+  });
+  it("work: dự án chỉ là TÊN, tác vụ không bắt đầu bằng '-', được nêu đường dẫn tệp trong tác vụ", () => {
+    expect(validateAction({ type: "work", task: "x", project: "C:\\Windows" }, NOW)).toBeNull();
+    expect(validateAction({ type: "work", task: "--dangerously-skip-permissions" }, NOW)).toBeNull();
+    expect(validateAction({ type: "work", task: "  " }, NOW)).toBeNull();
+    expect(validateAction({ type: "work", task: "đổi tên ảnh trong C:\\Users\\a\\Pictures", project: "Agent Island" }, NOW)).toEqual({ type: "work", task: "đổi tên ảnh trong C:\\Users\\a\\Pictures", project: "Agent Island" });
+    expect(describeAction({ type: "work", task: "t", project: "P" })).toBe("Làm việc (dự án P): “t”");
   });
   it("loại gửi tin / email / tạo sự kiện / chạy lệnh KHÔNG tồn tại: bị bỏ khi mô hình đề xuất", () => {
     for (const type of ["send_message", "send_email", "email", "sms", "create_event", "calendar", "exec", "shell", "powershell", "delete", "http", "webhook", "reply", "forward", "zalo", "telegram", "post"]) {
