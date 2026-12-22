@@ -104,13 +104,10 @@ describe("tiến trình con (PowerShell/native): không tiêm lệnh", () => {
 });
 
 describe("giao thức tự đăng ký, eval, IPC ngoài ipcMain", () => {
-  it("không đăng ký giao thức tùy biến/ chặn file trong main (island:// chỉ là URL của hệ điều hành → la/protocol.ts chỉ mở màn hình)", () => {
+  it("không đăng ký giao thức tùy biến/ chặn file trong main", () => {
     for (const { f, t } of main) {
       expect(stripComments(t), f).not.toMatch(/\bprotocol\.(handle|registerSchemesAsPrivileged|registerFileProtocol|registerStringProtocol|registerBufferProtocol|registerStreamProtocol|interceptFileProtocol|interceptHttpProtocol|interceptStreamProtocol)\b/);
     }
-    const p = main.find((x) => x.f === "src/main/la/protocol.ts")!.t;
-    expect(p).toMatch(/Chỉ MỞ màn hình/);
-    expect(stripComments(p)).not.toMatch(/\bshell\.|\bspawn\b|\bexecFile\b|readFile|openExternal|openPath/);
   });
 
   it("không eval / new Function / setTimeout(chuỗi) trong mã nguồn", () => {

@@ -25,5 +25,4 @@ export const MOD_HUES: Readonly<Record<string, { icon: string; hue: Hue }>> = {
   inbox: { icon: "bell", hue: ["#5ab0ff", "#2f6bff"] }, profile: { icon: "grid", hue: ["#9c8cff", "#5b4be0"] },
   audio: { icon: "music", hue: ["#7ee0e0", "#2f9dd0"] }, game: { icon: "grid", hue: ["#ffb347", "#ff7a1a"] },
   chips: { icon: "timer", hue: ["#4fe08a", "#1fae5b"] }, study: { icon: "note", hue: ["#ffd75e", "#f0a91c"] },
-  liveactivity: { icon: "system", hue: ["#ff7a7a", "#e0433f"] },
 };

@@ -54,6 +54,7 @@ export const DATA_RULES: readonly DataRule[] = [
   // ── Bí mật: không xuất ──
   R("hook-token", /^token$/, "secrets", { secret: true, export: "none", skip: "secret" }),
   R("assistant-secret", /^secrets\.json$/, "secrets", { secret: true, export: "none", skip: "encrypted" }),
+  // Tệp còn sót của Live Activity đã gỡ: vẫn phân loại là bí mật để không bao giờ lọt vào bản xuất.
   R("la-secrets", /^la-secrets\.json$/, "secrets", { secret: true, export: "none", skip: "encrypted" }),
   R("la-plugins", /^la-plugins\.json$/, "secrets", { secret: true, export: "none", skip: "secret" }),
   R("cli-token", /^island-cli\.json$/, "secrets", { secret: true, export: "none", skip: "secret" }),
@@ -253,7 +254,6 @@ export function externalLocations(s: ExternalSnapshot, home: string, dataDir: st
   add("notes", notesDir, "ext_notes");
   add("notes", f.notes?.exportDir, "ext_notes_export");
   add("other", f.quick?.shotDir, "ext_shots");
-  add("other", (f.la as { integrations?: { downloads?: { dir?: unknown } } } | undefined)?.integrations?.downloads?.dir, "ext_downloads");
   out.push({ kind: "other", path: shortPath(joinPath(claudeDir, "settings.json"), home), bytes: 0, secret: false, action: "elsewhere", note: "ext_claude" });
   out.push({ kind: "other", path: shortPath(joinPath(codexDir, "hooks.json"), home), bytes: 0, secret: false, action: "elsewhere", note: "ext_codex" });
   return out;

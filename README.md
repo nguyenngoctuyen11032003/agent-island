@@ -106,7 +106,6 @@ Kiểm tra cập nhật **chỉ chạy khi bạn bật** module Cập nhật (m�
 | [`CHANGELOG.md`](CHANGELOG.md) | Lịch sử thay đổi |
 | [`docs/development.md`](docs/development.md) | Chạy từ mã nguồn, kiến trúc ngắn, phát hành |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | Đóng góp, quy tắc, kiểm thử |
-| [`docs/live-activity-api.md`](docs/live-activity-api.md) | API Live Activity cho script và công cụ của bạn |
 
 ## Giấy phép
 

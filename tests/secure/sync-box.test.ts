@@ -1,10 +1,9 @@
-// Hộp đồng bộ (la-secrets, clip.bin): ghi dạng mới AIENC1:, đọc được cả blob safeStorage CŨ (ghi bằng bản đồng bộ) sau khi prime.
+// Hộp đồng bộ (clip.bin): ghi dạng mới AIENC1:, đọc được cả blob safeStorage CŨ (ghi bằng bản đồng bộ) sau khi prime.
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { createClipPersist, nodeClipFs } from "../../src/main/clip/persist";
-import { createLaSecretStore } from "../../src/main/la/secrets";
 import { createSeal } from "../../src/main/secure/seal";
 import { createSyncBox } from "../../src/main/secure/sync-box";
 import { ENC_PREFIX, Vault } from "../../src/main/secure/vault";
@@ -54,25 +53,6 @@ describe("SyncBox", () => {
     const box = createSyncBox({ seal, vault: () => vault });
     expect(box.available()).toBe(false);
     expect(() => box.encrypt("x")).toThrow();
-  });
-  it("kho bí mật Live Activity: đọc được bí mật đã lưu bằng bản cũ, ghi mới bằng dạng mới, tệp không có chữ rõ", async () => {
-    const dir = fresh();
-    const { box, ss } = await mk(dir);
-    const file = join(dir, "la-secrets.json");
-    const legacyB64 = ss.encryptString("mat-khau-obs").toString("base64");
-    writeFileSync(file, JSON.stringify({ v: 1, items: { "la.obs.password": { k: "b", d: legacyB64 } } }));
-    await box.prime([legacyB64]);
-    const store = createLaSecretStore({ available: () => box.available(), encrypt: (s) => box.encrypt(s), decrypt: (b) => box.decrypt(b) }, file);
-    expect(store.get("la.obs.password")).toBe("mat-khau-obs");
-    store.set("la.ha.token", "token-ha-moi");
-    expect(store.get("la.ha.token")).toBe("token-ha-moi");
-    const raw = readFileSync(file, "utf8");
-    expect(raw).not.toContain("token-ha-moi");
-    expect(raw).toContain(ENC_PREFIX);
-    expect(raw).toContain(legacyB64); // mục cũ không bị đụng tới
-    const again = createLaSecretStore({ available: () => box.available(), encrypt: (s) => box.encrypt(s), decrypt: (b) => box.decrypt(b) }, file);
-    expect(again.get("la.ha.token")).toBe("token-ha-moi");
-    expect(again.get("la.obs.password")).toBe("mat-khau-obs");
   });
   it("clip.bin: đọc bản cũ (DPAPI) sau prime, ghi lại dạng mới", async () => {
     const dir = fresh();

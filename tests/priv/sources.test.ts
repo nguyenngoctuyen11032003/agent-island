@@ -11,7 +11,7 @@ const base = (): ConnSettingsSnapshot & { features: Record<string, Record<string
 /** Mảnh cài đặt (ns) → nguồn dữ liệu nhận nó. Mảnh mới có dataNotice mà không thêm vào đây hoặc NS_NOT_A_SOURCE thì test đỏ. */
 const NS_TO_SOURCE: Record<string, string> = {
   notifications: "notif", inbox: "inbox", calendar: "calendar", clip: "clip", tasks: "tasks", notes: "notes", focus: "focus", shelf: "shelf",
-  media: "lyrics", agents: "agents", assistant: "assistant", pairing: "phone", la: "la", lnc: "launcher", profiles: "profiles", work: "work", priv: "otp", smart: "smart", cu: "cu",
+  media: "lyrics", agents: "agents", assistant: "assistant", pairing: "phone", lnc: "launcher", profiles: "profiles", work: "work", priv: "otp", smart: "smart", cu: "cu",
 };
 const get = (list: ReturnType<typeof describeSources>, id: string) => list.find((s) => s.id === id)!;
 
@@ -33,7 +33,7 @@ describe("describeSources", () => {
   });
   it("mặc định: nguồn nào bật sẵn, nguồn nào tắt sẵn đúng thực tế", () => {
     const list = describeSources(base());
-    for (const id of ["notif", "calendar", "clip", "lyrics", "phone", "la", "agents"]) expect(get(list, id).enabled, id).toBe(false);
+    for (const id of ["notif", "calendar", "clip", "lyrics", "phone", "agents"]) expect(get(list, id).enabled, id).toBe(false);
     for (const id of ["inbox", "tasks", "notes", "focus", "shelf", "assistant", "launcher", "profiles", "otp"]) expect(get(list, id).enabled, id).toBe(true);
     // cờ defaultOn khớp trạng thái mặc định thật của bản cài mới
     for (const s of list) expect(s.defaultOn, s.id).toBe(s.enabled);

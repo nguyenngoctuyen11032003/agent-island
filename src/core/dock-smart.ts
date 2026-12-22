@@ -4,7 +4,7 @@
  * Nguyên tắc:
  *  - Bộ lõi phổ quát luôn hiện khi module bật: Trợ lý, Hẹn giờ, Ghi chú, Hệ thống (4 nút lúc mới cài).
  *  - Tab NGỮ CẢNH chỉ hiện khi có lý do thật: Agent khi có phiên, Clip khi có mục, Kệ khi có tệp, Hộp thư khi có tin chưa đọc
- *    hoặc thông báo đang giữ, Lời bài hát khi đang phát nhạc, Live Activity khi có hoạt động. Thẻ nhạc luôn tự hiện ở trang chủ.
+ *    hoặc thông báo đang giữ, Lời bài hát khi đang phát nhạc. Thẻ nhạc luôn tự hiện ở trang chủ.
  *  - Tab theo LĨNH VỰC (Lịch/Hôm nay, Học tập, Điều khiển, Công cụ nhanh) chỉ hiện khi người dùng bật module/tính năng tương ứng
  *    (Cài đặt hoặc nhóm "Bạn làm gì?" ở Onboarding).
  *  - Tab TRÙNG chức năng gộp thành MỘT nút: Hôm nay + Lịch, Hộp thư + Thông báo, Điều khiển + Gương. Nút chủ chứa công tắc
@@ -22,8 +22,6 @@ export interface DockCtx {
   inboxUnread: number;
   notifCount: number;
   reminders: number;
-  liveActivities: number;
-  liveActivityEnabled: boolean;
   quickEnabled: number;
   /** Tab ngữ cảnh người dùng ghim: luôn hiện (khi module của nó bật) dù chưa có dữ liệu. */
   pinned?: readonly string[];
@@ -38,7 +36,7 @@ export const MERGED_INTO: Readonly<Record<string, string>> = { calendar: "today"
 export const BASE_TABS: readonly string[] = ["assistant", "timer", "notes", "system"];
 
 /** Nút tự hiện theo ngữ cảnh/dữ liệu. Nhóm "Bạn làm gì?" không ẩn các nút này (chúng vốn chỉ hiện khi có lý do). */
-export const CONTEXT_TABS: readonly string[] = ["agents", "clip", "shelf", "lyrics", "inbox", "liveact"];
+export const CONTEXT_TABS: readonly string[] = ["agents", "clip", "shelf", "lyrics", "inbox"];
 
 const num = (n: number): number | undefined => (n > 0 ? n : undefined);
 /** Module mặc định bật: chỉ tắt khi giá trị là false. */
@@ -68,7 +66,6 @@ const RULES: Record<string, (c: DockCtx) => DockRule> = {
     const notif = p.notifications ? c.notifCount : 0;
     return { show: mail + notif > 0, badge: num(mail + notif) };
   },
-  liveact: (c) => ({ show: c.liveActivityEnabled || c.liveActivities > 0, badge: num(c.liveActivities) }),
   // Theo lĩnh vực (người dùng bật)
   today: (c) => ({ show: opt(c.modules, "calendar"), badge: num(c.reminders) }),
   controls: (c) => ({ show: opt(c.modules, "controls") }),
@@ -84,7 +81,7 @@ const PIN_GATE: Record<string, (c: DockCtx) => boolean> = {
   lyrics: (c) => opt(c.modules, "lyrics"),
   inbox: (c) => { const p = inboxPanes(c); return p.inbox || p.notifications; },
 };
-/** Tab ngữ cảnh có thể ghim (Live Activity là tính năng cho nhà phát triển nên không ghim). */
+/** Tab ngữ cảnh có thể ghim. */
 export const PINNABLE_TABS: readonly string[] = Object.keys(PIN_GATE);
 
 /** Quy tắc của một nút; id đã gộp hoặc lạ → ẩn. Tab ngữ cảnh đã ghim hiện cả khi chưa có dữ liệu. */

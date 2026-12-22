@@ -1,5 +1,5 @@
 /**
- * Hộp mã hóa ĐỒNG BỘ cho các kho mà lõi dùng đồng bộ sâu (kho bí mật Live Activity: webhook/connector đọc bí mật trong hàm đồng bộ; lịch sử clipboard
+ * Hộp mã hóa ĐỒNG BỘ cho các kho mà lõi dùng đồng bộ sâu (lịch sử clipboard
  * lưu khi thoát app). safeStorage đồng bộ sắp bị gỡ (Electron 46) và bản Async trả Promise, nên:
  *  - GHI: mã hóa bằng khóa dữ liệu của `Vault` (AES-256-GCM đồng bộ, khóa được DPAPI bảo vệ qua safeStorage Async) → chuỗi `AIENC1:…`.
  *  - ĐỌC: nhận dạng mới (`AIENC1:`, đồng bộ) và dạng CŨ (blob safeStorage đã lưu bằng bản đồng bộ): các blob cũ được giải mã MỘT lần lúc khởi động bằng

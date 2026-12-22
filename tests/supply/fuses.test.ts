@@ -55,13 +55,6 @@ describe("mã nguồn không dựa vào ELECTRON_RUN_AS_NODE khi chạy bản đ
       expect(notes).toMatch(/uninstall-cleanup/);
     }
   });
-  it("CLI island chạy được bằng Node hệ thống: chỉ dùng module có sẵn của Node", () => {
-    for (const f of ["island.ts", "island-cli.ts", "island-args.ts", "island-config.ts", "island-http.ts"]) {
-      const imports = [...read(`src/cli/${f}`).matchAll(/from\s+"([^"]+)"/g)].map((m) => m[1]!);
-      for (const i of imports) expect(i.startsWith("node:") || i.startsWith("."), `${f} import ${i}`).toBe(true);
-      expect(read(`src/cli/${f}`)).not.toMatch(/from\s+"electron"/);
-    }
-  });
 });
 
 // Chỉ chạy khi máy đã build `npx electron-builder --dir` (CI không build bản đóng gói trong job test).

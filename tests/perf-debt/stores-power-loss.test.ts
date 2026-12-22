@@ -5,7 +5,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import type { StoredPhoneDevice } from "../../src/core/pairing";
-import { createLaSecretStore, type LaSecretBox } from "../../src/main/la/secrets";
 import { createFilePairingStore } from "../../src/main/phone/store";
 import { fileSecretFiles } from "../../src/main/phone/tls";
 import { resetRecoveries } from "../../src/main/safe-fs";
@@ -18,48 +17,7 @@ const fresh = () => { const d = join(root, `t${++n}`); mkdirSync(d, { recursive:
 afterAll(() => { try { rmSync(root, { recursive: true, force: true }); } catch { /* Windows */ } });
 beforeEach(() => resetRecoveries());
 
-const box: LaSecretBox = { available: () => true, encrypt: (s) => `enc:${s}`, decrypt: (b) => String(b).slice(4) };
-const KEY = "la.obs.password";
 const noLeftovers = (dir: string) => readdirSync(dir).filter((f) => /\.(bak|corrupt.*)$/.test(f));
-
-describe("la/secrets: ghi nguyên tử, KHÔNG .bak/.corrupt", () => {
-  it("mất điện tại mọi thao tác ghi: đọc lại ra đúng bản cũ HOẶC bản mới, không bao giờ rỗng/cụt, không có .bak", () => {
-    let dir = "", file = "";
-    const points = forEachCrashPoint(
-      () => { dir = fresh(); file = join(dir, "la-secrets.json"); createLaSecretStore(box, file).set(KEY, "cu"); },
-      (fs) => { createLaSecretStore(box, file, fs).set(KEY, "moi"); },
-      (k, tear) => {
-        const v = createLaSecretStore(box, file).get(KEY);
-        expect(["cu", "moi"], `k=${k} tear=${tear}`).toContain(v);
-        expect(noLeftovers(dir), `k=${k}`).toEqual([]);
-      },
-    );
-    expect(points).toBeGreaterThanOrEqual(2);
-  });
-  it("giá trị ghi hỏng nửa chừng không để lộ bí mật cũ trong .bak sau khi xóa khóa", () => {
-    const dir = fresh(), file = join(dir, "la-secrets.json");
-    const s = createLaSecretStore(box, file);
-    s.set(KEY, "bi-mat-1"); s.set(KEY, "bi-mat-2"); s.delete(KEY);
-    expect(createLaSecretStore(box, file).get(KEY)).toBeUndefined();
-    for (const f of readdirSync(dir)) expect(readFileSync(join(dir, f), "utf8")).not.toMatch(/bi-mat-/);
-    expect(noLeftovers(dir)).toEqual([]);
-  });
-  it("lỗi ghi thật (đĩa đầy): set ném write-failed, bộ nhớ khôi phục, file cũ còn nguyên", () => {
-    const dir = fresh(), file = join(dir, "la-secrets.json");
-    createLaSecretStore(box, file).set(KEY, "cu");
-    const c = crashAt(1);
-    const s = createLaSecretStore(box, file, c.ops);
-    expect(() => s.set(KEY, "moi")).toThrow(/ghi/);
-    expect(s.get(KEY)).toBe("cu");
-    expect(createLaSecretStore(box, file).get(KEY)).toBe("cu");
-  });
-  it("file chính cụt (không còn bản nào): trống, không ném, không tạo .corrupt", () => {
-    const dir = fresh(), file = join(dir, "la-secrets.json");
-    writeFileSync(file, '{"v":1,"items":{"la.obs.password":{"k":"s","d":"enc:x');
-    expect(createLaSecretStore(box, file).get(KEY)).toBeUndefined();
-    expect(noLeftovers(dir)).toEqual([]);
-  });
-});
 
 const dev = (id: string, ch = "a"): StoredPhoneDevice => ({ id, name: `Máy ${id}`, pairedAt: 1, lastSeenAt: 2, keyFingerprint: "", secretHash: ch.repeat(64) });
 const ids = (l: StoredPhoneDevice[]) => l.map((d) => d.id).sort();

@@ -1,7 +1,7 @@
 export {};
 declare global {
   /** Namespace IPC mà preload cho phép (khớp NAMESPACES trong src/main/preload.ts). */
-  type IslandNsName = "chat" | "providers" | "codex" | "calendar" | "controls" | "mirror" | "peeks" | "notif" | "media" | "update" | "platform" | "inbox" | "profile" | "audio" | "game" | "chips" | "study" | "perm" | "adapters" | "remote" | "agentx" | "input" | "place" | "cfg" | "onb" | "pair" | "lnc" | "focus" | "task" | "rmd" | "note" | "clip" | "shf" | "qt" | "la" | "priv" | "health" | "smart" | "orb" | "startup" | "trouble" | "cu" | "work" | "quota";
+  type IslandNsName = "chat" | "providers" | "codex" | "calendar" | "controls" | "mirror" | "peeks" | "notif" | "media" | "update" | "platform" | "inbox" | "profile" | "audio" | "game" | "chips" | "study" | "perm" | "adapters" | "remote" | "agentx" | "input" | "place" | "cfg" | "onb" | "pair" | "lnc" | "focus" | "task" | "rmd" | "note" | "clip" | "shf" | "qt" | "priv" | "health" | "smart" | "orb" | "startup" | "trouble" | "cu" | "work" | "quota";
   interface IslandNsBridge {
     invoke<T = unknown>(name: string, ...args: unknown[]): Promise<T>;
     on(event: string, cb: (data: any) => void): () => void;

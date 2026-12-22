@@ -21,7 +21,6 @@ export const MODULES: Array<{ id: string; vi: string; en: string; desc: { vi: st
   { id: "game", ext: true, vi: "Trò chơi nhỏ", en: "Mini games", desc: { vi: "Trò chơi giải trí ngắn trên island.", en: "Short mini games on the island." } },
   { id: "chips", ext: true, defOn: false, vi: "Chip tiến trình", en: "Progress chips", desc: { vi: "Chip theo dõi tiến trình tác vụ (mặc định tắt).", en: "Chips tracking task progress (off by default)." } },
   { id: "study", ext: true, defOn: false, vi: "Học tập", en: "Study", desc: { vi: "Môn học, thẻ ghi nhớ và nhắc ôn tập (mặc định tắt).", en: "Subjects, flashcards and review reminders (off by default)." } },
-  { id: "liveactivity", ext: true, vi: "Hoạt động trực tiếp", en: "Live activities", desc: { vi: "Hiển thị tiến trình CI, tải xuống, nhà thông minh… trên island.", en: "Shows CI, download and smart-home progress on the island." } },
 ];
 /** Module đang bật? Khóa chưa có thì theo mặc định của module (khớp DEFAULTS.modules). */
 export const moduleOn = (modules: Record<string, boolean | undefined>, id: string): boolean => modules[id] ?? MODULES.find((m) => m.id === id)?.defOn ?? true;

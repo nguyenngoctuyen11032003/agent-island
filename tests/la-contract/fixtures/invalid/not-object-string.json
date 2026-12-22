@@ -1,8 +1,0 @@
-{
-  "description": "đầu vào là chuỗi",
-  "grants": [
-    "liveActivity.write"
-  ],
-  "input": "x",
-  "code": "bad_schema"
-}

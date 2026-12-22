@@ -28,7 +28,6 @@ import * as clipF from "./clip";
 import * as shfF from "./shf";
 import * as qtF from "./qt";
 import * as quotaF from "./quota";
-import * as laF from "./la";
 import * as privF from "./priv";
 import * as healthF from "./health";
 import * as startupF from "./startup";
@@ -71,7 +70,6 @@ export const FEATURES: readonly FeatureDef[] = [
   { id: "clip", prefixes: ["clip:"], register: clipF.register }, // M8
   { id: "shf", prefixes: ["shf:"], register: shfF.register }, // M8
   { id: "qt", prefixes: ["qt:"], register: qtF.register }, // M8
-  { id: "la", prefixes: ["la:"], register: laF.register }, // M9
   { id: "priv", prefixes: ["priv:"], register: privF.register }, // M10
   { id: "health", prefixes: ["health:"], register: healthF.register }, // M11
   { id: "startup", prefixes: ["startup:"], register: startupF.register }, // g12-install

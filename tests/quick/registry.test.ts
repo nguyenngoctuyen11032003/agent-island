@@ -3,7 +3,7 @@ import { QUICK_TOOLS } from "../../src/core/m8-types";
 import { PRESET_IDS } from "../../src/core/m7-types";
 import { KNOWN_TABS } from "../../src/core/presets";
 import { MERGED_INTO } from "../../src/core/dock-smart";
-import { applySuggestion, availability, groupsForPresets, listTools, PRESET_GROUP, QUICK_GROUPS, QUICK_PLANNED, QUICK_REGISTRY, suggestToolsForPresets, toolsForGroups } from "../../src/core/quick-registry";
+import { applySuggestion, availability, groupsForPresets, listTools, PRESET_GROUP, QUICK_GROUPS, QUICK_REGISTRY, suggestToolsForPresets, toolsForGroups } from "../../src/core/quick-registry";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
@@ -20,7 +20,7 @@ describe("sổ đăng ký công cụ nhanh", () => {
 
   it("icon dùng tên có thật trong icons.tsx, không emoji", () => {
     const src = readFileSync(resolve(__dirname, "../../src/renderer/icons.tsx"), "utf8");
-    for (const d of [...QUICK_REGISTRY, ...QUICK_PLANNED]) {
+    for (const d of QUICK_REGISTRY) {
       expect(src, `icon ${d.icon}`).toMatch(new RegExp(`^\\s{2}${d.icon}:`, "m"));
       expect(d.icon).toMatch(/^[a-z]+$/);
     }
@@ -28,13 +28,6 @@ describe("sổ đăng ký công cụ nhanh", () => {
 
   it("công cụ mở tab trỏ tới tab có thật", () => {
     for (const d of QUICK_REGISTRY.filter((x) => x.kind === "tab")) expect([...KNOWN_TABS, ...Object.keys(MERGED_INTO)]).toContain(d.tab);
-  });
-
-  it("công cụ Gói 9 (build/render) chưa làm: ghi rõ lý do, không nằm trong QUICK_TOOLS", () => {
-    for (const p of QUICK_PLANNED) {
-      expect(p.reason).toBe("Cần Live Activity API (Gói 9)");
-      expect((QUICK_TOOLS as readonly string[]).includes(p.id)).toBe(false);
-    }
   });
 
   it("toolsForGroups: theo nhóm, không trùng, rỗng cho nhóm không có công cụ riêng", () => {

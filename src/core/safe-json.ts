@@ -114,7 +114,7 @@ export interface RecoveryLike { kind: "restored" | "lost"; label: string; from?:
 /** Tên thân thiện của dữ liệu theo mã ổn định (`label` của sự kiện là mã, không phải câu đã dịch). Mã lạ → trả nguyên mã. */
 const DATA_LABELS: Record<string, readonly [string, string]> = {
   settings: ["Cài đặt", "Settings"], chat: ["Cuộc trò chuyện", "Conversations"], sessions: ["Phiên agent", "Agent sessions"],
-  focus: ["Thống kê tập trung", "Focus stats"], clip: ["Lịch sử clipboard", "Clipboard history"], "la-plugins": ["Plugin Live Activity", "Live Activity plugins"],
+  focus: ["Thống kê tập trung", "Focus stats"], clip: ["Lịch sử clipboard", "Clipboard history"],
   "perm-rules": ["Quy tắc quyền", "Permission rules"], remind: ["Nhắc việc", "Reminders"], tasks: ["Việc cần làm", "Tasks"], shelf: ["Kệ thả", "Shelf"],
   "calendar-tokens": ["Tài khoản lịch", "Calendar accounts"], "assistant-secrets": ["Khóa API của trợ lý", "Assistant API key"], schedule: ["Lịch hẹn của trợ lý", "Assistant schedule"],
 };

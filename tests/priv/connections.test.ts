@@ -1,11 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_LA_SETTINGS } from "../../src/core/m9-types";
 import type { NetConnectionId } from "../../src/core/m10-types";
 import { CONN_ROW_SLUGS, NET_HOST_REGISTRY, countActiveOutbound, describeConnections, hostOnly, hostsForRow, type ConnSettingsSnapshot } from "../../src/core/priv-connections";
 import { DEFAULTS } from "../../src/main/settings";
 import { loadFeatures } from "../../src/main/settings-fragments";
 
-const IDS: readonly NetConnectionId[] = ["update", "calendar-google", "calendar-graph", "calendar-ical", "inbox-gmail", "inbox-graph", "inbox-telegram", "tasks-google", "tasks-microsoft", "la-ci", "la-obs", "la-ha", "la-jira", "la-linear", "assistant-cli", "lyrics", "providers", "phone-lan", "other"];
+const IDS: readonly NetConnectionId[] = ["update", "calendar-google", "calendar-graph", "calendar-ical", "inbox-gmail", "inbox-graph", "inbox-telegram", "tasks-google", "tasks-microsoft", "assistant-cli", "lyrics", "providers", "phone-lan", "other"];
 
 /** Ảnh chụp mặc định thật: modules mặc định của app + mọi mảnh cài đặt ở giá trị mặc định. */
 const base = (): ConnSettingsSnapshot & { features: Record<string, Record<string, unknown>> } => ({
@@ -54,7 +53,7 @@ describe("describeConnections: mặc định", () => {
   });
   it("mọi miền trong dòng cố định đều nằm trong sổ khai báo", () => {
     const declared = new Set(Object.keys(NET_HOST_REGISTRY));
-    const dynamic = new Set(["conn_cal_ical", "conn_cal_caldav", "conn_la_obs", "conn_la_ha", "conn_la_jira"]); // địa chỉ do người dùng nhập
+    const dynamic = new Set(["conn_cal_ical", "conn_cal_caldav", ]); // địa chỉ do người dùng nhập
     for (const c of list) if (!dynamic.has(c.label)) for (const h of c.hosts) expect(declared.has(h), `${c.label}: ${h}`).toBe(true);
   });
   it("trang tắt kết nối có mặt ở mọi dòng bật/tắt được", () => {
@@ -116,33 +115,6 @@ describe("describeConnections: nhiều tổ hợp cài đặt", () => {
     expect(get(s, "tasks_google").enabled).toBe(true);
     expect(get(s, "tasks_ms").enabled).toBe(false);
     expect(get(s, "tasks_google").hosts).toContain("tasks.googleapis.com");
-  });
-  it("Live Activity: cổng la.enabled giữ mọi connector; chỉ ghi tên máy chủ, không cổng/đường dẫn/token", () => {
-    const s = base();
-    const la = structuredClone(DEFAULT_LA_SETTINGS);
-    la.integrations.obs = { enabled: true, host: "obs.lan", port: 4455 };
-    la.integrations.ha = { enabled: true, url: "wss://ha.example.net:8123/api/websocket?token=TOPSECRET", entities: ["sensor.x"] };
-    la.integrations.jira = { ...la.integrations.jira, enabled: true, baseUrl: "https://acme.atlassian.net/rest/api/3?jql=secret", email: "me@acme.com" };
-    la.integrations.linear = { enabled: true, pollMin: 5 };
-    la.integrations.ci = { ...la.integrations.ci, enabled: true };
-    s.features.la = la as never;
-    // cổng tắt: tất cả tắt dù connector đã đánh dấu bật
-    let l = describeConnections(s);
-    expect(["la_ci", "la_obs", "la_ha", "la_jira", "la_linear", "la_server"].every((x) => !row(l, x).enabled)).toBe(true);
-    la.enabled = true;
-    l = describeConnections(s);
-    expect(["la_ci", "la_obs", "la_ha", "la_jira", "la_linear", "la_server"].every((x) => row(l, x).enabled)).toBe(true);
-    expect(row(l, "la_obs").hosts).toEqual(["obs.lan"]);
-    expect(row(l, "la_ha").hosts).toEqual(["ha.example.net"]);
-    expect(row(l, "la_jira").hosts).toEqual(["acme.atlassian.net"]);
-    expect(row(l, "la_linear").hosts).toEqual(["api.linear.app"]);
-    expect(row(l, "la_ci").direction).toBe("in-loopback");
-    expect(row(l, "la_ci").hosts).toEqual([]); // CI chỉ nhận vào
-    const dump = JSON.stringify(l);
-    for (const leak of ["TOPSECRET", "me@acme.com", "jql", "/api", "4455", "8123", "sensor.x", "?"]) expect(dump.includes(leak), leak).toBe(false);
-    // module liveactivity tắt → cổng tắt
-    s.modules!.liveactivity = false;
-    expect(describeConnections(s).filter((c) => c.label.startsWith("conn_la_")).every((c) => !c.enabled)).toBe(true);
   });
   it("điện thoại: ghép đôi theo pairing.enabled; chia sẻ Kệ chỉ mở theo yêu cầu (không bao giờ 'đang bật')", () => {
     const s = base();

@@ -33,7 +33,7 @@ export const BUCKET_TONE: Record<ConnBucket, "accent" | "neutral"> = { on: "acce
 export const BUCKET_KEY: Record<ConnBucket, "stOn" | "stOff" | "stDemand" | "stLocal"> = { on: "stOn", off: "stOff", demand: "stDemand", local: "stLocal" };
 
 /** Dòng mà máy chủ do người dùng nhập (chưa có thì không có tên cố định để hiện). */
-const HOSTS_YOURS = new Set(["conn_la_obs", "conn_la_ha", "conn_la_jira", "conn_cal_caldav"]);
+const HOSTS_YOURS = new Set(["conn_cal_caldav"]);
 const HOSTS_PENDING = new Set(["conn_cal_ical"]);
 export function hostsText(c: NetConnectionViewX, t: Tp): string {
   if (c.hosts.length) return c.hosts.join(", ");
@@ -80,5 +80,5 @@ export const exportErrKey = (e: unknown): string => {
 export const wipeErrKey = (e: unknown): string => (e === "confirm-required" ? "wipeErr_confirm_required" : e === "busy" ? "wipeErr_busy" : "wipeErr_other");
 
 /** Tên trang cài đặt → khóa chuỗi (trang lạ → null, giao diện ẩn nút). */
-export const PAGE_IDS = ["updates", "calendar", "tools", "peeks", "assistant", "live", "agents", "advanced", "voice", "general", "notify", "inbox", "profiles", "privacy", "smart", "cu"] as const;
+export const PAGE_IDS = ["updates", "calendar", "tools", "peeks", "assistant", "agents", "advanced", "voice", "general", "notify", "inbox", "profiles", "privacy", "smart", "cu"] as const;
 export const pageKey = (p: unknown): string | null => ((PAGE_IDS as readonly string[]).includes(p as string) ? `page_${p as string}` : null);

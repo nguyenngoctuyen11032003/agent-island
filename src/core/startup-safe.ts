@@ -214,7 +214,7 @@ const MODULE_LABELS: Record<string, { vi: string; en: string }> = {
   calendar: { vi: "Lịch", en: "Calendar" }, controls: { vi: "Điều khiển", en: "Controls" }, peeks: { vi: "Xem nhanh", en: "Peeks" }, notifications: { vi: "Thông báo Windows", en: "Windows notifications" },
   lyrics: { vi: "Lời bài hát", en: "Lyrics" }, updater: { vi: "Cập nhật", en: "Updates" }, codex: { vi: "Codex", en: "Codex" }, inbox: { vi: "Hộp thư", en: "Inbox" },
   profile: { vi: "Hồ sơ", en: "Profiles" }, audio: { vi: "Âm thanh", en: "Audio" }, game: { vi: "Game", en: "Game" }, chips: { vi: "Chip", en: "Chips" }, study: { vi: "Học tập", en: "Study" },
-  liveactivity: { vi: "Live Activity", en: "Live Activity" }, schedule: { vi: "Lịch trình trợ lý", en: "Assistant schedule" }, power: { vi: "Tiết kiệm pin", en: "Battery saver" },
+  schedule: { vi: "Lịch trình trợ lý", en: "Assistant schedule" }, power: { vi: "Tiết kiệm pin", en: "Battery saver" },
 };
 
 /** Tên thân thiện của module (id lạ → chính id). */

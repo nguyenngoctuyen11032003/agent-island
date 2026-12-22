@@ -46,15 +46,6 @@ export const QUICK_REGISTRY: readonly QuickToolDef[] = [
   { id: "due", groups: ["student"], icon: "bell", kind: "tab", tab: "study" },
 ];
 
-/**
- * Công cụ của bảng 12.5 cần Live Activity API (Gói 9). CHƯA làm được: không giả, không đưa vào QUICK_TOOLS (hợp đồng chung).
- * Người tích hợp có thể thêm id vào QUICK_TOOLS khi Gói 9 xong; danh sách này giữ lý do để hiển thị.
- */
-export const QUICK_PLANNED: ReadonlyArray<{ id: string; groups: QuickGroup[]; icon: string; reason: string }> = [
-  { id: "build", groups: ["dev"], icon: "agent", reason: "Cần Live Activity API (Gói 9)" },
-  { id: "render", groups: ["creator"], icon: "play", reason: "Cần Live Activity API (Gói 9)" },
-];
-
 const BY_ID = new Map<string, QuickToolDef>(QUICK_REGISTRY.map((d) => [d.id, d]));
 
 export const isQuickToolId = (v: unknown): v is QuickToolId => typeof v === "string" && (QUICK_TOOLS as readonly string[]).includes(v);

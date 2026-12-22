@@ -17,7 +17,6 @@ export const dict = defineNs({
     unavailable: "Chưa dùng được: {reason}",
     reasonNoConvert: "Chưa nối bộ đổi đơn vị",
     reasonWindows: "Chỉ có trên Windows",
-    reasonLive: "Cần Live Activity API (Gói 9)",
     // tên + mô tả từng công cụ
     tool_eyedropper: "Chọn màu",
     tool_eyedropper_d: "Lấy màu từ bất kỳ đâu trên màn hình",
@@ -146,7 +145,6 @@ export const dict = defineNs({
     unavailable: "Not available: {reason}",
     reasonNoConvert: "Unit converter is not connected",
     reasonWindows: "Windows only",
-    reasonLive: "Needs the Live Activity API (Package 9)",
     tool_eyedropper: "Color picker",
     tool_eyedropper_d: "Grab a color from anywhere on screen",
     tool_screenshot: "Screenshot",

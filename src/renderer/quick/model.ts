@@ -27,7 +27,6 @@ export function reasonText(t: Tq, reason: string | undefined): string {
   switch (reason) {
     case "Chưa nối bộ đổi đơn vị": return t("reasonNoConvert");
     case "Chỉ có trên Windows": return t("reasonWindows");
-    case "Cần Live Activity API (Gói 9)": return t("reasonLive");
     default: return reason ?? t("errGeneric");
   }
 }

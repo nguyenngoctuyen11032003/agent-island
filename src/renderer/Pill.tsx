@@ -16,7 +16,6 @@ import type { AgentSource } from "../core/types";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api, onEvent } from "./ipc-ns";
 import { releaseHold, setHold, setMediaPill, useLiveMotion, wheelTicks, wheelVolume } from "./live-motion";
-import { pillProgressPercent } from "./live/model";
 import { isRealKey } from "./i18n/ime";
 
 /** Dữ liệu nhạc (có ảnh bìa) lấy từ snapshot, không gửi kèm hoạt động để giảm dung lượng IPC. */
@@ -213,11 +212,9 @@ export function Pill({ arb, sessions, dnd, now, onOpen, media, saving = false, r
   // Nhạc vừa tạm dừng (không còn là hoạt động) nhưng chuột còn trên viên thuốc: vẽ viên thuốc nhạc từ dữ liệu media.
   const pausedMedia = hasMedia && !mediaActive && !arb.primary ? media : undefined;
 
-  // M9: hoạt động chính có summary.progress → thanh tiến độ mỏng (transform) + aria; vắng thì viên thuốc không đổi gì.
-  const pct = pillProgressPercent(arb.primary?.summary);
-  const label = arb.primary?.summary.text ? `Agent Island: ${arb.primary.summary.text}${pct !== undefined ? `, ${pct}%` : ""}` : "Agent Island";
+  const label = arb.primary?.summary.text ? `Agent Island: ${arb.primary.summary.text}` : "Agent Island";
   return (
-    <button className={`pill ${playing ? "" : "still"} ${showCtrls ? "has-ctrls" : ""}${pct !== undefined ? " lva-has-prog" : ""}`} onClick={onOpen} aria-label={label}
+    <button className={`pill ${playing ? "" : "still"} ${showCtrls ? "has-ctrls" : ""}`} onClick={onOpen} aria-label={label}
       onPointerEnter={() => setHovered(true)} onPointerLeave={() => { setHovered(false); releaseHold(); }} onWheel={onWheel}>
       {pausedMedia ? (
         <>
@@ -256,11 +253,6 @@ export function Pill({ arb, sessions, dnd, now, onOpen, media, saving = false, r
         ))
       )}
       {dnd && <Icon name="moon" size={11} />}
-      {pct !== undefined && (
-        <span className="lva-pill-prog" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
-          <span className="lva-pill-fill" style={{ transform: `scaleX(${pct / 100})`, color: TONE[arb.primary?.summary.tone ?? "info"] }} />
-        </span>
-      )}
     </button>
   );
 }

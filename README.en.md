@@ -102,7 +102,6 @@ Update checks **only run when you turn on** the Updates module (off by default) 
 | [`CHANGELOG.md`](CHANGELOG.md) | Change history (Vietnamese) |
 | [`docs/development.md`](docs/development.md) | Run from source, short architecture, releasing (Vietnamese) |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | Contributing, rules, testing (Vietnamese) |
-| [`docs/live-activity-api.md`](docs/live-activity-api.md) | Live Activity API for your own scripts and tools |
 
 ## License
 

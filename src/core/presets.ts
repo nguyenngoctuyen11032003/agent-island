@@ -15,13 +15,13 @@ export type { PresetDef, PresetId };
  */
 export const KNOWN_TABS: readonly string[] = [
   "assistant", "agents", "timer", "notes", "clip", "shelf", "system",
-  "today", "controls", "inbox", "lyrics", "study", "quick", "liveact",
+  "today", "controls", "inbox", "lyrics", "study", "quick",
 ];
 
 /** Id module cài đặt (DEFAULTS.modules trong src/main/settings.ts). Test đối chiếu với nguồn thật. */
 export const KNOWN_MODULES: readonly string[] = [
   "agents", "media", "calls", "system", "pomodoro", "notes", "clipboard", "assistant",
-  "calendar", "controls", "peeks", "notifications", "lyrics", "updater", "codex", "inbox", "profile", "audio", "game", "chips", "study", "liveactivity",
+  "calendar", "controls", "peeks", "notifications", "lyrics", "updater", "codex", "inbox", "profile", "audio", "game", "chips", "study",
 ];
 
 /** Hồ sơ ngữ cảnh dựng sẵn (BUILTIN_PRIMARY + BUILTIN_OVERLAYS trong profile-types.ts). */
@@ -29,7 +29,7 @@ export const KNOWN_PROFILES: readonly string[] = ["normal", "meeting", "focus", 
 
 /**
  * Mỗi nhóm = bộ tab chuyên biệt của lĩnh vực đó; chọn nhiều nhóm thì hợp (union). Tab ngữ cảnh (CONTEXT_TABS: agent, clip, kệ, hộp thư,
- * lời bài hát, live activity) vẫn tự hiện khi có dữ liệu dù không thuộc nhóm nào. Bộ lõi 4 nút (Trợ lý, Hẹn giờ, Ghi chú, Hệ thống)
+ * lời bài hát) vẫn tự hiện khi có dữ liệu dù không thuộc nhóm nào. Bộ lõi 4 nút (Trợ lý, Hẹn giờ, Ghi chú, Hệ thống)
  * là mặc định cho mọi người nên các nhóm chỉ giữ phần liên quan.
  */
 export const PRESETS: readonly PresetDef[] = [
