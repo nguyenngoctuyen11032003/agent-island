@@ -50,6 +50,8 @@ export interface ServiceDeps {
 
 export const PROMPT_TIMEOUT_MS = 60_000;
 export const POLL_MS = 150;
+/** Số lần `state` liên tiếp quá hạn KHI helper rảnh thì mới kết luận helper treo (một lần chậm đơn lẻ không giết phiên). */
+export const POLL_FAIL_LIMIT = 3;
 export const STOPPED_LINGER_MS = 3500;
 
 interface Pending { view: CuPromptView; resolve(v: Verdict): void; timer: ReturnType<typeof setTimeout> }
@@ -87,6 +89,8 @@ export function createCuService(d: ServiceDeps): CuService {
   let beat: ReturnType<typeof setInterval> | null = null;
   let offPower: (() => void) | null = null;
   let polling = false;
+  let pollFails = 0;
+  let guardBusy: () => boolean = () => false;
   let limiter = new RateLimiter();
   let finalized: CuSession | null = null;
 
@@ -178,7 +182,7 @@ export function createCuService(d: ServiceDeps): CuService {
     if (pending) settle("pending", pending, "deny");
     if (hotkey) { try { d.unregisterHotkey(hotkey); } catch { /* bỏ qua */ } hotkey = null; }
     const h = helper, sv = server, ex = executor;
-    helper = null; server = null; executor = null; current = null;
+    helper = null; server = null; executor = null; current = null; guardBusy = () => false;
     // Nhả chuột/phím còn giữ (left_mouse_down dở dang) TRƯỚC khi đóng helper: không bao giờ để chuột kẹt.
     const closeHelper = () => { try { h?.close(); } catch { /* đã thoát */ } };
     if (ex?.release) void ex.release().then(closeHelper, closeHelper); else closeHelper();
@@ -216,19 +220,29 @@ export function createCuService(d: ServiceDeps): CuService {
     });
   }
 
+  /** Helper đang chạy một lệnh hợp lệ (người gác xử lý hành động, hoặc lệnh nền như warm/uia còn chờ trả lời)? Khi đó `state` chỉ xếp hàng sau nó. */
+  const helperBusy = (): boolean => guardBusy() || (helper?.inflight ?? 0) > 0;
+
   async function poll() {
     const s = session, ex = executor;
     if (polling || !s?.alive || !ex || s.state === "paused" || pending) return;
+    // D-F1: helper xử lý tuần tự; đừng xếp `state` sau lệnh dài (hold_key 10 s, UIA 3,5 s, warm ~2 s) rồi báo chết oan.
+    if (helperBusy()) { pollFails = 0; return; }
     polling = true;
     try {
       if (checkExpired()) return;
       const us = await ex.userState();
+      pollFails = 0;
       if (!session?.alive || session !== s) return;
       if (us.secure) { stop("secure-desktop"); return; }
       if (s.state === "armed") { await ex.mark(); return; } // chưa có hành động nào: bám theo thao tác của người dùng, không coi là xen vào
       if (us.user && !pending) userInput();
     } catch (e) {
-      if (session === s && s.alive) { d.log(`helper lỗi khi dò: ${(e as Error).message}`); stop("helper-died"); }
+      if (session !== s || !s.alive) return;
+      // Quá hạn lúc VỪA có lệnh khác bắt đầu chạy: không phải dấu hiệu chết. Helper đã đóng thì onExit/close lo; ở đây chỉ kết luận sau nhiều lần quá hạn liên tiếp khi helper rảnh.
+      if (helperBusy()) { pollFails = 0; return; }
+      const closed = helper?.alive === false;
+      if (closed || ++pollFails >= POLL_FAIL_LIMIT) { d.log(`helper lỗi khi dò: ${(e as Error).message}`); stop("helper-died"); }
     } finally { polling = false; }
   }
 
@@ -277,6 +291,8 @@ export function createCuService(d: ServiceDeps): CuService {
         stop: (r) => { stop(r); },
         accepted: () => { session?.noteAction(d.now()); },
       });
+      guardBusy = () => guard.busy();
+      pollFails = 0;
       server = await d.startServer((tool, args) => guard.handle(tool, args), () => guard.info());
       h.onExit(() => { if (session === sess && sess.alive) stop("helper-died"); });
       offPower = d.onPower((why) => { if (live()) stop(why === "lock" ? "lock" : why === "suspend" ? "suspend" : "shutdown"); });

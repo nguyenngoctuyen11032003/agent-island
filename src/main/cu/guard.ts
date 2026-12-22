@@ -59,6 +59,8 @@ export interface Guard {
   handle(tool: unknown, args: unknown): Promise<CuResult>;
   /** Thông tin cho máy chủ MCP lúc liệt kê công cụ: kích thước ảnh model sẽ thấy. */
   info(): { display: { width: number; height: number } } | null;
+  /** Đang có hành động nào được xử lý (đang chạy hoặc xếp hàng) không: bên dò (poll) không được coi helper bận lệnh dài hợp lệ là "chết". */
+  busy(): boolean;
 }
 
 const fail = (code: CuErrorCode, message: string, extra: { retryAfterMs?: number } = {}): CuResult => ({ ok: false, code, message, ...extra });
@@ -75,6 +77,7 @@ const GONE_MSG: Record<string, string> = {
 export function createGuard(d: GuardDeps): Guard {
   let tail: Promise<unknown> = Promise.resolve();
   let seq = 0;
+  let active = 0;
 
   /** Cổng phiên: null nếu được chạy tiếp, ngược lại là kết quả lỗi. */
   function sessionGate(sess: CuSession | null, label: string, base: () => Pick<CuAuditRecord, "ts" | "sid" | "seq">): CuResult | null {
@@ -223,10 +226,12 @@ export function createGuard(d: GuardDeps): Guard {
 
   return {
     info() { const i = d.executor.info?.(); return i ? { display: { width: i.width, height: i.height } } : null; },
+    busy: () => active > 0,
     handle(tool, args) {
+      active++;
       const p = tail.then(() => run(tool, args), () => run(tool, args));
       tail = p.catch(() => undefined);
-      return p.catch((e) => fail("failed", `Internal error: ${sanitizeLine((e as Error)?.message ?? String(e), 160)}`));
+      return p.catch((e) => fail("failed", `Internal error: ${sanitizeLine((e as Error)?.message ?? String(e), 160)}`)).finally(() => { active--; });
     },
   };
 }
