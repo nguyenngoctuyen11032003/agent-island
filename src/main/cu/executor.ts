@@ -180,7 +180,7 @@ export function createExecutor(d: ExecutorDeps): CuExecutor & { frame(): Frame |
 
     info() { const disp = pickDisplay(d.displays(), 0); if (!disp) return null; const f = makeFrame(disp); return { width: f.imageWidth, height: f.imageHeight }; },
 
-    async release(): Promise<void> { try { await d.helper.call("release", [], 2000); } catch { /* helper đã chết */ } },
+    async release(): Promise<void> { try { await d.helper.call("release", [], 4000); } catch { /* helper đã chết */ } },
 
     async focusInfo(): Promise<FocusInfo | null> {
       try {
@@ -264,7 +264,14 @@ export function createExecutor(d: ExecutorDeps): CuExecutor & { frame(): Frame |
         case "hold_key": {
           const k = parseKeyCombo(a.keys.join("+"));
           if (!k.ok) throw new ExecError("invalid", k.message);
-          await need("hold", [k.vks.join(","), a.ms], a.ms + 5000);
+          // D-F2/D-F1: KHÔNG chặn helper trong lúc giữ (helper tuần tự: lệnh khác, nhất là `release` khi dừng khẩn cấp, sẽ phải chờ rồi bị kill → kẹt phím).
+          // Nhấn xuống, đợi ở phía node (cắt ngắn ngay khi phiên dừng), rồi nhả; `release` của helper vẫn nhả mọi phím đang giữ nếu ta không kịp.
+          const vks = k.vks.join(",");
+          await need("kdown", [vks], 4000);
+          try {
+            let left = a.ms;
+            while (left > 0 && d.alive()) { const step = Math.min(100, left); await d.sleep(step); left -= step; }
+          } finally { try { await d.helper.call("kup", [vks], 4000); } catch { /* helper đã chết/đóng: ReleaseAll lo */ } }
           return done(`Held ${a.keys.join("+")} for ${a.ms} ms.`, undefined, { image: img });
         }
         case "open_app": {

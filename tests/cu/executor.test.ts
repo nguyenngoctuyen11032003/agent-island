@@ -128,8 +128,21 @@ describe("executor: chuột nâng cao, phím, cuộn, chờ", () => {
     m.calls.length = 0; const r = await run(m.ex, { type: "key", keys: ["down"], then: [["down"], ["enter"]] });
     expect(m.calls.filter((c) => c[0] === "keys")).toEqual([["keys", "40"], ["keys", "40"], ["keys", "13"]]); expect(r.text).toMatch(/Pressed down down enter/);
   });
-  it("hold_key gửi hold với thời gian", async () => {
-    const m = mk(); await run(m.ex, { type: "hold_key", keys: ["shift"], ms: 1500 }); expect(m.calls.find((c) => c[0] === "hold")).toEqual(["hold", "16", 1500]);
+  it("hold_key (D-F2): nhấn xuống → đợi ở phía node (helper KHÔNG bị chặn) → nhả; tổng thời gian đúng", async () => {
+    const m = mk(); const t0 = m.clock(); await run(m.ex, { type: "hold_key", keys: ["shift"], ms: 1500 });
+    expect(m.calls.filter((c) => c[0] === "kdown" || c[0] === "kup" || c[0] === "hold")).toEqual([["kdown", "16"], ["kup", "16"]]);
+    expect(m.clock() - t0).toBeGreaterThanOrEqual(1500);
+  });
+  it("hold_key: phiên dừng giữa chừng → NHẢ NGAY (kup) thay vì giữ đủ thời gian; lỗi gửi kup không làm treo", async () => {
+    let alive = true; const sleeps: number[] = []; const m = mk({ alive: () => alive, sleep: async (ms) => { sleeps.push(ms); if (sleeps.length === 3) alive = false; } });
+    await run(m.ex, { type: "hold_key", keys: ["ctrl", "shift"], ms: 10_000 });
+    expect(m.calls.filter((c) => c[0] === "kdown" || c[0] === "kup")).toEqual([["kdown", "17,16"], ["kup", "17,16"]]);
+    expect(sleeps.reduce((a, b) => a + b, 0)).toBeLessThan(10_000);
+  });
+  it("hold_key: nhấn xuống (kdown) lỗi → báo lỗi, không gửi kup", async () => {
+    const m = mk(); m.setReply((cmd) => (cmd === "kdown" ? { ok: false, why: "SendInput bi chan" } : { ok: true }));
+    await expect(run(m.ex, { type: "hold_key", keys: ["shift"], ms: 500 })).rejects.toMatchObject({ code: "failed" });
+    expect(m.calls.some((c) => c[0] === "kup")).toBe(false);
   });
   it("cuộn: không toạ độ → -1,-1; có toạ độ → ánh xạ; hướng xuống = dy dương; mods", async () => {
     const m = mk(); await run(m.ex, { type: "scroll", x: null, y: null, dx: 0, dy: 3, mods: [] }); expect(m.calls.at(-1)).toEqual(["wheel", -1, -1, 0, 3, "-"]);

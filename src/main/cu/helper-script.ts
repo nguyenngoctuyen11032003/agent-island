@@ -5,7 +5,7 @@
  *
  * Giao thức một dòng vào / một dòng ra, THUẦN ASCII (không lệ thuộc bảng mã console): vào `id<TAB>lệnh<TAB>đối số…`, chuỗi chữ là base64(UTF-8);
  * ra `id<TAB>JSON` (mọi ký tự không phải ASCII được thoát \uXXXX). Số: toạ độ là pixel VẬT LÝ trên desktop ảo (tiến trình tự đặt DPI-aware per-monitor).
- * Lệnh: ping | init <selfPid> | mark | state | desktop | pos | move x y | click x y btn n mods | mbtn x y btn down | drag x1 y1 x2 y2 btn mods | wheel x y dx dy mods | text b64 | keys vk,vk,… | hold vk,vk,… ms | release | focus | fg | windows | raise hwnd | uia hwnd b64(query) max
+ * Lệnh: ping | init <selfPid> | mark | state | desktop | pos | move x y | click x y btn n mods | mbtn x y btn down | drag x1 y1 x2 y2 btn mods | wheel x y dx dy mods | text b64 | keys vk,vk,… | hold vk,vk,… ms | kdown vk,… | kup vk,… | release | focus | fg | windows | raise hwnd | uia hwnd b64(query) max
  * (fg = cửa sổ trước nhất, rẻ; uia = cây UI Automation tương tác của cửa sổ, hwnd 0 = trước nhất, chỉ đọc.)
  * Chụp nhanh bằng GDI (BitBlt) NGAY TRONG helper (desktopCapturer có sàn ~450 ms, quá chậm): cap x y w h (chụp + băm) | enc ow oh q (thu nhỏ + JPEG ảnh vừa chụp) | zoom x y w h ow oh q | warm (biên dịch sẵn).
  * (x<0 = không di chuyển, dùng vị trí con trỏ hiện tại; mods = "-" hoặc danh sách mã phím bổ trợ giữ trong lúc thao tác chuột.)
@@ -104,8 +104,10 @@ public static class CU {
   static string Pos() { POINT p; GetCursorPos(out p); return "{\"ok\":true,\"x\":" + p.x + ",\"y\":" + p.y + "}"; }
 
   static int[] Mods(string m) { if (string.IsNullOrEmpty(m) || m == "-") return new int[0]; var p = m.Split(','); var r = new int[p.Length]; for (int i = 0; i < p.Length; i++) r[i] = int.Parse(p[i]); return r; }
-  static void ModsDown(int[] v) { if (v.Length == 0) return; var l = new List<INPUT>(); foreach (int k in v) l.Add(K((ushort)k, 0, Ext(k) ? 1u : 0u)); Send(l.ToArray()); Thread.Sleep(15); }
-  static void ModsUp(int[] v) { if (v.Length == 0) return; var l = new List<INPUT>(); for (int i = v.Length - 1; i >= 0; i--) l.Add(K((ushort)v[i], 0, 2u | (Ext(v[i]) ? 1u : 0u))); Send(l.ToArray()); }
+  // Phím đang GIỮ (bổ trợ khi chuột, hold_key): ReleaseAll nhả hết kể cả khi phiên dừng giữa chừng — không bao giờ để Ctrl/Shift/Alt kẹt.
+  static HashSet<int> heldK = new HashSet<int>();
+  static void ModsDown(int[] v) { if (v.Length == 0) return; var l = new List<INPUT>(); foreach (int k in v) { l.Add(K((ushort)k, 0, Ext(k) ? 1u : 0u)); heldK.Add(k); } Send(l.ToArray()); Thread.Sleep(15); }
+  static void ModsUp(int[] v) { if (v.Length == 0) return; var l = new List<INPUT>(); for (int i = v.Length - 1; i >= 0; i--) { l.Add(K((ushort)v[i], 0, 2u | (Ext(v[i]) ? 1u : 0u))); heldK.Remove(v[i]); } Send(l.ToArray()); }
   static bool heldL = false, heldR = false, heldM = false;
   static void Held(string b, bool on) { if (b == "r") heldR = on; else if (b == "m") heldM = on; else heldL = on; }
 
@@ -174,18 +176,19 @@ public static class CU {
   }
 
   public static string Hold(int[] vks, int ms) {
-    var down = new List<INPUT>();
-    foreach (int v in vks) down.Add(K((ushort)v, 0, Ext(v) ? 1u : 0u));
-    Send(down.ToArray());
-    try { Thread.Sleep(ms); }
-    finally { var up = new List<INPUT>(); for (int i = vks.Length - 1; i >= 0; i--) up.Add(K((ushort)vks[i], 0, 2u | (Ext(vks[i]) ? 1u : 0u))); Send(up.ToArray()); }
+    ModsDown(vks);
+    try { Thread.Sleep(ms); } finally { ModsUp(vks); }
     Thread.Sleep(10); Mark(); return "{\"ok\":true}";
   }
-  // Nhả mọi nút chuột còn đang giữ (kết thúc/dừng phiên giữa lúc left_mouse_down) — không bao giờ để chuột kẹt.
+  // hold_key không chặn helper: nhấn xuống ở đây, node tự đợi (ngắt được khi phiên dừng) rồi gọi KUp; ReleaseAll nhả nếu quên.
+  public static string KDown(int[] vks) { ModsDown(vks); Mark(); return "{\"ok\":true}"; }
+  public static string KUp(int[] vks) { ModsUp(vks); Thread.Sleep(10); Mark(); return "{\"ok\":true}"; }
+  // Nhả mọi nút chuột VÀ mọi phím còn đang giữ (kết thúc/dừng phiên giữa lúc left_mouse_down hoặc hold_key) — không bao giờ để chuột/Ctrl/Shift kẹt.
   public static string ReleaseAll() {
     var l = new List<INPUT>();
     if (heldL) l.Add(M(0x4, 0, 0, 0)); if (heldR) l.Add(M(0x10, 0, 0, 0)); if (heldM) l.Add(M(0x40, 0, 0, 0));
-    heldL = heldR = heldM = false;
+    foreach (int k in heldK) l.Add(K((ushort)k, 0, 2u | (Ext(k) ? 1u : 0u)));
+    heldL = heldR = heldM = false; heldK.Clear();
     try { Send(l.ToArray()); } catch { }
     return "{\"ok\":true}";
   }
@@ -398,6 +401,8 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
       'drag' { $r = [CU]::Drag([int]$a[2], [int]$a[3], [int]$a[4], [int]$a[5], $a[6], $a[7]) }
       'wheel' { $r = [CU]::Wheel([int]$a[2], [int]$a[3], [int]$a[4], [int]$a[5], $a[6]) }
       'hold' { $r = [CU]::Hold([int[]]($a[2].Split(',') | ForEach-Object { [int]$_ }), [int]$a[3]) }
+      'kdown' { $r = [CU]::KDown([int[]]($a[2].Split(',') | ForEach-Object { [int]$_ })) }
+      'kup' { $r = [CU]::KUp([int[]]($a[2].Split(',') | ForEach-Object { [int]$_ })) }
       'release' { $r = [CU]::ReleaseAll() }
       'text' { $r = [CU]::Text([System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($a[2]))) }
       'keys' { $r = [CU]::Keys([int[]]($a[2].Split(',') | ForEach-Object { [int]$_ })) }
