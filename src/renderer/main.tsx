@@ -9,6 +9,8 @@ import { ErrorBoundary } from "./ErrorBoundary";
 import { LiveRegion } from "./design";
 // CSS riêng của từng tính năng: phải import SAU island.css (xem feature-styles.island.ts).
 import "./feature-styles.island";
+// Hệ kích thước gọn của khung bung: đè lên CSS tính năng nên phải nạp sau.
+import "./island-compact.css";
 import "./styles/a11y.css?island";
 
 createRoot(document.getElementById("root")!).render(<ErrorBoundary island><LiveRegion><App /></LiveRegion></ErrorBoundary>);

@@ -162,7 +162,8 @@ export function InboxTab({ now, setToast, focusSignal }: IslandTabProps) {
 
   return (
     <div ref={root} className="inb" onKeyDown={onKey} onMouseDown={grab} onBlur={release}>
-      <div className="inb-top">
+      {/* Hộp thư trống hoàn toàn: ô tìm và bộ lọc không có gì để lọc. */}
+      {!(counts && counts.total === 0 && filter === "all" && !query && !text) && <div className="inb-top">
         <label className="inb-search">
           <SearchIcon size={14} />
           <span className="inb-sr">{t("search")}</span>
@@ -184,7 +185,7 @@ export function InboxTab({ now, setToast, focusSignal }: IslandTabProps) {
             </button>
           ))}
         </div>
-      </div>
+      </div>}
 
       <span className="inb-sr" role="status" aria-live="polite" aria-atomic="true">{counts && counts.unread > 0 ? t("badge", { n: counts.unread }) : ""}</span>
 
@@ -244,10 +245,10 @@ export function InboxTab({ now, setToast, focusSignal }: IslandTabProps) {
 
       {explainId && <ExplainPopover id={explainId} onClose={() => setExplainId(null)} onToast={setToast} />}
 
-      <footer className="inb-foot">
+      {!(counts && counts.total === 0) && <footer className="inb-foot">
         <span className="inb-hint">{t("shortcuts")}</span>
         <ConfirmButton className="inb-wipe" label={t("wipe")} confirm={t("wipeConfirm")} onConfirm={wipe} />
-      </footer>
+      </footer>}
     </div>
   );
 }

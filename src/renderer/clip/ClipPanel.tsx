@@ -67,7 +67,7 @@ export function ClipPanelView(p: ClipPanelViewProps) {
       {p.load === "loading" && <Skeleton rows={3} label={t("loading")} />}
       {p.load === "error" && <ErrorState title={t("loadError")} detail={t("loadErrorHint")} retryLabel={t("retry")} onRetry={p.onRetry} />}
 
-      {p.load === "ready" && state === "off" && <EmptyState icon="clip" title={t("offTitle")} hint={t("offHint")} />}
+      {p.load === "ready" && state === "off" && <EmptyState icon="clip" title={t("offTitle")} hint={t("offHint")} action={{ label: t("openSettings"), onClick: () => void window.island.invoke("app:settings", "#tools") }} />}
 
       {p.load === "ready" && state !== "off" && (
         <>

@@ -7,6 +7,7 @@ export const dict = defineNs({
   vi: {
     title: "Công cụ nhanh",
     empty: "Chưa bật công cụ nào",
+    openSettings: "Mở Cài đặt",
     emptyHint: "Bật công cụ bạn cần trong Cài đặt › Công cụ. Chúng không hiện mặc định.",
     loading: "Đang tải công cụ…",
     loadError: "Không tải được danh sách công cụ.",
@@ -135,6 +136,7 @@ export const dict = defineNs({
   en: {
     title: "Quick tools",
     empty: "No tools enabled",
+    openSettings: "Open Settings",
     emptyHint: "Turn on the tools you need in Settings › Tools. They are not shown by default.",
     loading: "Loading tools…",
     loadError: "Could not load the tool list.",

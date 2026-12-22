@@ -7,6 +7,7 @@ import "../../src/renderer/design/tokens.css";
 import "../../src/renderer/design/components.css";
 import "../../src/renderer/island.css";
 import "../../src/renderer/feature-styles.island";
+import "../../src/renderer/island-compact.css";
 import "../../src/renderer/styles/a11y.css?island";
 import { Fragment, useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
@@ -30,7 +31,7 @@ import type { MediaState } from "../../src/renderer/MediaTab";
 import type { IslandView } from "../../src/core/m7-types";
 
 const NOW = Date.now();
-const SIZE = { pillH: 36, noticeW: 380, noticeH: 46, panelW: 460, permMaxH: 340, wideW: 600 } as const;
+const SIZE = { pillH: 36, noticeW: 380, noticeH: 46, panelW: 460, permMaxH: 340, wideW: 560 } as const;
 
 // ---------------------------------------------------------------------------------------------------------------- dữ liệu giả
 let sid = 0;
@@ -65,7 +66,7 @@ interface Shell { lang: Lang; view: IslandView; clip: string; size: { w: number;
 function Shell({ lang, view, clip, size, tall, children, contentRef, extra }: Shell) {
   return (
     <LangContext.Provider value={lang}>
-      <div data-align="center" className={`stage ${tall ? "tall" : ""} rm`} style={{ paddingTop: 8, ...themeVars("classic") }}>
+      <div data-align="center" className={`stage ${tall ? "tall" : ""} rm`} style={{ paddingTop: 8, ["--tall-h" as string]: `${size.h >= 1000 ? 1500 : 560}px`, ...themeVars("classic") }}>
         <IslandFrame view={view} size={size} contentKey={clip} reduced clipClassName={`island ${clip}`}>
           {extra}
           <div ref={contentRef} className="content">{children}</div>
@@ -182,10 +183,10 @@ export const PILLS: Record<string, PillSpec> = {
 // ---------------------------------------------------------------------------------------------------------------- cảnh thông báo
 const perm = (over: Partial<PermissionView> = {}): PermissionView => ({ id: 1, sessionId: "s1", tool: "Bash", target: "npm test", detail: "npm test -- --coverage", danger: false, createdAt: NOW - 20_000, ...over });
 type NoticeBody = (lang: Lang) => ReactNode;
-interface NoticeSpec { body: NoticeBody; panel?: boolean; h?: number }
+interface NoticeSpec { body: NoticeBody; panel?: boolean; minH?: number; h?: number }
 const waitingSession = (over: Partial<SessionView> = {}) => session("waiting", { id: "s1", ...over });
 export const NOTICES: Record<string, NoticeSpec> = {
-  "notice-agent-compact": { body: () => <AgentNotice session={waitingSession()} now={NOW} perms={[]} onOpen={noop} sessions={[waitingSession()]} /> },
+  "notice-agent-compact": { panel: true, minH: 46, body: () => <AgentNotice session={waitingSession()} now={NOW} perms={[]} onOpen={noop} sessions={[waitingSession()]} /> },
   "notice-agent-done": { body: () => <AgentNotice session={session("done", { id: "s1" })} now={NOW} perms={[]} onOpen={noop} sessions={[session("done", { id: "s1" })]} /> },
   "notice-perm-bash": { panel: true, body: () => <AgentNotice session={waitingSession()} now={NOW} perms={[perm()]} onOpen={noop} sessions={[waitingSession()]} /> },
   "notice-perm-danger": { panel: true, body: () => <AgentNotice session={waitingSession()} now={NOW} perms={[perm({ danger: true, detail: "rm -rf node_modules && git clean -fdx", target: "rm -rf node_modules" })]} onOpen={noop} sessions={[waitingSession()]} /> },
@@ -211,7 +212,7 @@ function NoticeScene({ lang, s }: { lang: Lang; s: NoticeSpec }) {
     return () => ro.disconnect();
   }, [s.panel]);
   const nh = noticeH();
-  const size = s.panel ? { w: SIZE.panelW, h: even(Math.min(permMaxH(), Math.max(128, h))), r: 28 } : { w: SIZE.noticeW, h: nh, r: nh / 2 };
+  const size = s.panel ? { w: SIZE.panelW, h: even(Math.min(permMaxH(), Math.max(s.minH ?? 128, h))), r: 28 } : { w: SIZE.noticeW, h: nh, r: nh / 2 };
   return <Shell lang={lang} view="medium" clip="notice" size={size} contentRef={(el) => { ref.current = el; }}>{s.body(lang)}</Shell>;
 }
 
@@ -264,12 +265,11 @@ async function richSnap(lang: Lang, dense = false): Promise<Snapshot> {
 function ExpandedScene({ lang, view, snap, full = false }: { lang: Lang; view: string; snap: Snapshot; full?: boolean }) {
   const [h, setH] = useState(150);
   const [v, setV] = useState(view);
-  const tab = ISLAND_TABS.find((t) => t.id === view);
-  const wide = view === "assistant" || !!tab?.tall;
+  const tall = true, wide = view === "assistant";
   const onHeight = useCallback((x: number) => setH(x), []);
-  const size = wide ? { w: wideWidth(SIZE.wideW, 800), h: even(Math.min(full ? 1500 : 640, Math.max(150, h))), r: 32 } : { w: SIZE.panelW, h: even(Math.min(full ? 1500 : 468, Math.max(150, h))), r: 32 };
+  const size = tall ? { w: wide ? wideWidth(SIZE.wideW, 800) : SIZE.panelW, h: even(Math.min(full ? 1500 : 560, Math.max(150, h))), r: 32 } : { w: SIZE.panelW, h: even(Math.min(full ? 1500 : 468, Math.max(150, h))), r: 32 };
   return (
-    <Shell lang={lang} view="expanded" clip="expanded" size={size} tall={wide}>
+    <Shell lang={lang} view="expanded" clip="expanded" size={size} tall={tall}>
       <Expanded snap={snap} now={NOW} pinned={false} view={v} setView={setV} focusSignal={0} autoListen={0} onHeight={onHeight} onPin={noop} toast={null} setToast={noop} />
     </Shell>
   );

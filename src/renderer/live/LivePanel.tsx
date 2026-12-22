@@ -20,16 +20,18 @@ export interface LivePanelViewProps {
   onAction(card: LiveCard, action: ViewAction): void;
   onDismiss(card: LiveCard): void;
   onRetry?(): void;
+  /** Mở trang Cài đặt › Live (chỉ có khi người gọi cung cấp). */
+  onOpenSettings?(): void;
 }
 
 /** Phần vẽ thuần (test bằng renderToStaticMarkup). */
-export function LivePanelView({ t, state, cards, now, error, notice, onAction, onDismiss, onRetry }: LivePanelViewProps) {
+export function LivePanelView({ t, state, cards, now, error, notice, onAction, onDismiss, onRetry, onOpenSettings }: LivePanelViewProps) {
   const anyMasked = cards.some((c) => c.masked);
   return (
     <section className="lva" aria-label={t("title")}>
       {anyMasked && <Banner tone="info">{t("sharingBanner")}</Banner>}
       <p className="lva-notice" role="status" aria-live="polite">{notice ?? ""}</p>
-      {state === "off" && <EmptyState icon="live" title={t("off")} hint={t("offHint")} />}
+      {state === "off" && <EmptyState icon="live" title={t("off")} hint={t("offHint")} action={onOpenSettings ? { label: t("openSettings"), onClick: onOpenSettings } : undefined} />}
       {state === "error" && <ErrorState title={t("error")} detail={error} fix={t("errorHint")} retryLabel={t("retry")} onRetry={onRetry} />}
       {state === "empty" && <EmptyState icon="live" title={t("empty")} hint={t("emptyHint")} />}
       {state === "list" && (
@@ -65,12 +67,13 @@ export interface LivePanelProps {
   sharing?: boolean;
   /** Tiêm cầu IPC (mặc định window.island.la). */
   bridge?: LaBridge;
+  onOpenSettings?(): void;
 }
 
 type LaCfg = { enabled?: boolean };
 
 /** Nội dung tab "Live": danh sách activity từ snapshot `data.liveactivity` + sự kiện `la:activities`. */
-export function LivePanel({ snap, now: now0, sharing, bridge }: LivePanelProps) {
+export function LivePanel({ snap, now: now0, sharing, bridge, onOpenSettings }: LivePanelProps) {
   const { t } = useTl();
   const b = useMemo(() => bridge ?? createLaBridge(), [bridge]);
   const raw = snap.data?.liveactivity;
@@ -124,6 +127,6 @@ export function LivePanel({ snap, now: now0, sharing, bridge }: LivePanelProps) 
   }, [b, t]);
 
   const state: PanelState = !enabled && list.length === 0 ? "off" : status?.enabled && !status.listening && status.error ? "error" : list.length === 0 ? "empty" : "list";
-  return <LivePanelView t={t} state={state} cards={cards} now={now} error={status?.error} notice={notice} onAction={onAction} onDismiss={onDismiss} onRetry={loadStatus} />;
+  return <LivePanelView onOpenSettings={onOpenSettings} t={t} state={state} cards={cards} now={now} error={status?.error} notice={notice} onAction={onAction} onDismiss={onDismiss} onRetry={loadStatus} />;
 }
 export default LivePanel;

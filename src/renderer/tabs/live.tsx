@@ -22,6 +22,6 @@ export const tabs: IslandTabDef[] = [
     tall: true,
     show: (s) => (s.settings.features?.la as LaCfg | undefined)?.enabled === true || countOf(s.data?.liveactivity) > 0,
     badge: (s) => countOf(s.data?.liveactivity) || undefined,
-    Component: ({ snap, now }) => <LivePanel snap={snap} now={now} />,
+    Component: ({ snap, now }) => <LivePanel snap={snap} now={now} onOpenSettings={() => void window.island.invoke("app:settings", "#live")} />,
   },
 ];

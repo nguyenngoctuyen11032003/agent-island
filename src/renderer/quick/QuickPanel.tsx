@@ -57,7 +57,7 @@ export interface PanelViewProps {
 export function QuickPanelView({ t, state, tools, openId, status, onToggle, onRetry, renderBody }: PanelViewProps) {
   if (state === "loading") return <Skeleton rows={2} label={t("loading")} />;
   if (state === "error") return <ErrorState title={t("loadError")} retryLabel={t("retry")} onRetry={onRetry} />;
-  if (tools.length === 0) return <EmptyState icon="tools" title={t("empty")} hint={t("emptyHint")} />;
+  if (tools.length === 0) return <EmptyState icon="tools" title={t("empty")} hint={t("emptyHint")} action={{ label: t("openSettings"), onClick: () => void window.island.invoke("app:settings", "#tools") }} />;
   return (
     <div className="qkt">
       <ul className="qkt-grid" aria-label={t("title")}>

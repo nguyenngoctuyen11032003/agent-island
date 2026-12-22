@@ -65,6 +65,11 @@ export function Home({ snap, now, openView, setToast }: { snap: Snapshot; now: n
         <div className="clock">{d.toLocaleTimeString(lang === "vi" ? "vi-VN" : "en-US", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}</div>
         <div className="sub">{d.toLocaleDateString(lang === "vi" ? "vi-VN" : "en-US", { weekday: "long", day: "numeric", month: "long" })}</div>
         <div className="hint">{t("nothingNow")}<small>{t("nothingHint")}</small></div>
+        <div className="home-quick">
+          {on("assistant") && <button type="button" className="chip-btn" onClick={() => openView("assistant")}><Icon name="chat" size={13} />{t("ask")}</button>}
+          {on("pomodoro") && <button type="button" className="chip-btn" onClick={() => openView("timer")}><Icon name="focus" size={13} />{t("pomodoro")}</button>}
+          {on("notes") && <button type="button" className="chip-btn" onClick={() => openView("notes")}><Icon name="note" size={13} />{t("notes")}</button>}
+        </div>
       </div>
     );
   }
@@ -97,11 +102,10 @@ export function Home({ snap, now, openView, setToast }: { snap: Snapshot; now: n
         <section className="card call-card">
           <div className="row-line">
             <span className="gicon danger pulse"><Icon name={call!.apps.some((a) => a.kind === "cam") ? "camera" : "mic"} size={16} /></span>
-            <div className="grow"><div className="title">{t("callNow")}</div><div className="sub">{[...new Set(call!.apps.map((a) => a.app))].join(", ")}</div></div>
+            <div className="grow"><div className="title">{t("callNow")}</div><div className="sub">{[...new Set(call!.apps.map((a) => a.app))].join(", ")} · {t("dnd")}</div></div>
             <span className="time">{duration(now - Math.min(...call!.apps.map((a) => a.since)))}</span>
             <Wave active color="var(--ai-danger)" bars={4} size={18} />
           </div>
-          <div className="sub">{t("dnd")}</div>
         </section>
       )}
 

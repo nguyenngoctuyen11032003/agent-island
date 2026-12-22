@@ -41,7 +41,8 @@ describe("kiểm tra chéo sau tích hợp", () => {
   });
 
   it("lớp CSS cấp đầu của tính năng không trùng lớp trong CSS lõi", () => {
-    const core = walk("src/renderer", /\.css$/).filter((f) => !f.includes("/styles/")).map((f) => stripCss(read(f)));
+    const core = walk("src/renderer", /\.css$/).filter((f) => !f.includes("/styles/") && !f.endsWith("/island-compact.css")).map((f) => stripCss(read(f)));
+    // island-compact.css (hệ kích thước gọn của khung bung) là lớp chồng nạp SAU CSS tính năng, giống a11y.css: CỐ Ý nhắm vào lớp tính năng.
     // .srow.cal-s-row: cố ý tinh chỉnh dòng Cài đặt, luôn đi kèm lớp cal-s-*.
     // card-box/err/ai-card: pages-layout.css (ux-layout-pages) CỐ Ý tinh chỉnh bố cục trang ngoài island (làm phẳng thẻ lồng thẻ ở trang Cập nhật, icon+chữ của .err; ai-card chỉ nằm trong :not()).
     // dock/stage (dock.css: dock cuộn ngang, chỉ đổi bố cục .dock) và pill (roster.css: .pill.still tạm dừng vòng xoay chip): CỐ Ý tinh chỉnh lớp lõi, đi kèm lớp con riêng.
