@@ -108,7 +108,7 @@ export function InboxTab({ now, setToast, focusSignal }: IslandTabProps) {
   };
 
   const onKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    const act = keyAction({ key: e.key, ctrlKey: e.ctrlKey, altKey: e.altKey, metaKey: e.metaKey, inField: isFieldTarget(e.target) });
+    const act = keyAction({ key: e.key, ctrlKey: e.ctrlKey, altKey: e.altKey, metaKey: e.metaKey, inField: isFieldTarget(e.target), repeat: e.repeat });
     if (!act) return;
     // Phím chữ trong menu "…" / hộp thoại là của menu, không phải của danh sách.
     if (e.target !== e.currentTarget && (e.target as HTMLElement).closest?.("[role=menu], [role=dialog]") && act !== "next" && act !== "prev") return;

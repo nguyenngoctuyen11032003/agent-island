@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { stickAfterScroll } from "./scroll";
 import { describeAction } from "../../core/actions";
 import type { ChatMessage } from "../../core/chat-types";
 import { useT, type Lang } from "../i18n";
@@ -27,7 +28,12 @@ export function LiveView({ idleSeconds = null, perms = null, voice, phase, level
   const talk = !!(caption.you || caption.ai || pending || perms);
   const hasFeed = talk || warn;
   // Lời thoại mới / thẻ xác nhận mới: cuộn xuống cuối khung lời thoại (orb + nút luôn ghim ở đáy).
-  useLayoutEffect(() => { const el = feedRef.current; if (el) el.scrollTop = el.scrollHeight; }, [caption.you, caption.ai, pending, ttsLoading]);
+  // Đang cuộn lên đọc lại thì để yên; câu mới của bạn hoặc thẻ xác nhận mới thì về đáy.
+  const stick = useRef(true);
+  const lastTop = useRef(0);
+  useLayoutEffect(() => { stick.current = true; }, [caption.you, pending]);
+  useLayoutEffect(() => { const el = feedRef.current; if (el && stick.current) el.scrollTop = el.scrollHeight; }, [caption.you, caption.ai, pending, ttsLoading]);
+  const onFeedScroll = () => { const el = feedRef.current; if (!el) return; stick.current = stickAfterScroll(stick.current, lastTop.current, el); lastTop.current = el.scrollTop; };
   const stateText = micFailed ? t("assistant.micDenied") : phase === "listening" ? t("assistant.listening") : phase === "transcribing" ? t("assistant.transcribing") : phase === "thinking" ? t("assistant.thinking") : phase === "speaking" ? (barge ? t("assistant.speaking") : t("assistant.speakingTap")) : t("assistant.waiting");
   return (
     <div className={`ai-live aix-live ${talk ? "has-feed" : ""}`}>
@@ -44,7 +50,7 @@ export function LiveView({ idleSeconds = null, perms = null, voice, phase, level
         </div>
       ) : (
         <>
-          <div className="aix-live-feed sens" ref={feedRef} hidden={!hasFeed}>
+          <div className="aix-live-feed sens" ref={feedRef} onScroll={onFeedScroll} hidden={!hasFeed}>
             {perms && <div className="aix-live-perms" role="region" aria-label={t("assistant.livePerm")}><div className="sub">{t("assistant.livePerm")}</div>{perms}</div>}
             {caption.you && <div className="aix-lv-you">{caption.you}</div>}
             {caption.ai && <div className="aix-lv-ai">{caption.ai}</div>}

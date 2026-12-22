@@ -110,9 +110,13 @@ export function LivePanel({ snap, now: now0, sharing, bridge, onOpenSettings }: 
     seen.current = ids;
   }, [cards, say, t]);
 
+  const sending = useRef(new Set<string>());
   const onAction = useCallback((c: LiveCard, a: ViewAction) => {
     if (c.masked || a.disabled) return;
-    void b.action(activityRef(c), a.id).then((r) => {
+    const key = `${c.source}\u0000${c.id}\u0000${a.id}`;
+    if (sending.current.has(key)) return;
+    sending.current.add(key);
+    void b.action(activityRef(c), a.id).finally(() => sending.current.delete(key)).then((r) => {
       if (!alive.current) return;
       setNotice(!r.ok ? t("actionFailed") : r.value.delivered ? t("actionSent", { label: a.label }) : t("actionNotDelivered"));
     });

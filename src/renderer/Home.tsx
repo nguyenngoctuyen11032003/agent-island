@@ -8,6 +8,7 @@ import { useRoster } from "./agents/roster";
 import { avatarState, iconSource, placeText, statusLine, timeText, useBoard } from "./agents/board/model";
 import { useBt } from "./agents/board/i18n";
 import { useT } from "./i18n";
+import { isRealKey } from "./i18n/ime";
 import { AgentAvatar, FocusIcon, Icon } from "./icons";
 import type { SystemState } from "./SystemTab";
 import { Wave } from "./Wave";
@@ -17,6 +18,12 @@ import { BreakCards, GameHud, PauseSummaryCard, ProgressChips } from "./ent";
 interface Pomo { mode: "idle" | "focus" | "break" | "timer"; endsAt: number; totalMs: number; label?: string }
 interface Sched { items: Array<{ id: number; kind: string; at: number; text: string; repeat: string }>; due: Array<{ id: number; kind: string; text: string; firedAt: number; late: boolean; answer?: string; pending?: boolean }> }
 interface CallData { apps: Array<{ app: string; kind: "mic" | "cam"; since: number }> }
+
+/** Hàng/thẻ bấm được cũng mở được bằng bàn phím (Enter/Space); phím từ nút con bên trong thì để nút con xử lý. */
+const pressable = (go: () => void) => ({
+  role: "button", tabIndex: 0, onClick: go,
+  onKeyDown: (e: React.KeyboardEvent) => { if (e.target !== e.currentTarget || e.repeat || !(e.key === " " || isRealKey(e))) return; e.preventDefault(); go(); },
+});
 
 /** Trang chủ: chỉ gồm các thẻ đang có dữ liệu thật. Không có gì thì chỉ có đồng hồ và gợi ý. */
 export function Home({ snap, now, openView, setToast }: { snap: Snapshot; now: number; openView(v: View, detailId?: string): void; setToast?(m: string): void }) {
@@ -130,7 +137,7 @@ export function Home({ snap, now, openView, setToast }: { snap: Snapshot; now: n
               const line = statusLine(it, bt);
               const st = avatarState(it);
               return (
-                <li key={it.sessionId} className={`row agent-row ${st}`} onClick={() => openView("agents", it.sessionId)}>
+                <li key={it.sessionId} className={`row agent-row ${st}`} {...pressable(() => openView("agents", it.sessionId))}>
                   <AgentAvatar state={st} label={bt(it.status === "needs" ? "needs" : it.status)} source={iconSource(it)} />
                   <div className="grow">
                     <div className="title"><span className="nm">{it.dup ? `${it.name} #${it.dup}` : it.name}</span><span className="src">{placeText(it, lang)}</span></div>
@@ -147,7 +154,7 @@ export function Home({ snap, now, openView, setToast }: { snap: Snapshot; now: n
       )}
 
       {sysAlert && sys && (
-        <section className="card sys-card" onClick={() => openView("system")}>
+        <section className="card sys-card" {...pressable(() => openView("system"))}>
           <div className="row-line">
             <span className="gicon danger"><Icon name="system" size={16} /></span>
             <div className="grow"><div className="title">{t("system")}</div><div className="sub">CPU {sys.cpu}% · RAM {sys.ramUsedPct}%{sys.battery ? ` · ${t("battery")} ${sys.battery.pct}%` : ""}</div></div>
@@ -157,7 +164,7 @@ export function Home({ snap, now, openView, setToast }: { snap: Snapshot; now: n
       )}
 
       {nextSched && (
-        <section className="card mini-card" onClick={() => openView("timer")}>
+        <section className="card mini-card" {...pressable(() => openView("timer"))}>
           <span className="gicon"><Icon name="calendar" size={15} /></span>
           <div className="grow"><div className="sub">{t("upcoming")}</div><div className="title">{new Date(nextSched.at).toLocaleTimeString(lang === "vi" ? "vi-VN" : "en-US", { hour: "2-digit", minute: "2-digit" })} · {nextSched.text}</div></div>
         </section>

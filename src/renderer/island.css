@@ -50,13 +50,19 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; background: 
 .time { color: var(--mut); font-variant-numeric: tabular-nums; font-size: var(--is-fs-12); }
 
 /* viên thuốc */
+/* Khung .iv-clip cũng mang lớp `pill`/`notice`: transition/:active viết `button.pill`, hộp thông báo viết `.content`, để không rò lên khung. */
 .pill { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; gap: var(--ai-sp-3); padding: 0 var(--ai-sp-3); }
 .pill-count { display: inline-flex; align-items: center; gap: var(--ai-sp-1); font-variant-numeric: tabular-nums; }
 .pill-count b { font-size: var(--is-fs-13); }
 .pill-empty { width: 36px; height: 4px; border-radius: 4px; background: var(--ai-surface-3); }
 
 /* thông báo */
-.notice { height: 100%; padding: var(--ai-sp-2) 14px; display: flex; flex-direction: column; gap: var(--ai-sp-2); cursor: pointer; justify-content: center; }
+.content :where(.notice) { height: 100%; min-height: 0; overflow-y: auto; padding: var(--ai-sp-2) 14px; display: flex; flex-direction: column; gap: var(--ai-sp-2); cursor: pointer; justify-content: safe center; }
+.content :where(.notice) > * { flex-shrink: 0; }
+/* Thẻ cao hơn trần thì cuộn: hàng nút luôn nằm trong tầm bấm. */
+.content :where(.notice) .actions { position: sticky; bottom: 0; z-index: 1; container-type: scroll-state; }
+/* Nền che chỉ khi hàng nút THẬT SỰ đang dính đè lên nội dung cuộn; thẻ vừa khung thì không có dải đen trên mặt kính. */
+@container scroll-state(stuck: bottom) { .content :where(.notice) .actions::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--ai-bg); } }
 .notice-row { display: flex; align-items: center; gap: 10px; }
 .notice.waiting { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ai-warning) 35%, transparent); border-radius: inherit; }
 .notice.waiting .ic-wait { animation: blink 1.6s ease-in-out infinite; }
@@ -275,6 +281,9 @@ body { font-size: var(--is-fs-135); }
 .diff .dl.del { background: color-mix(in srgb, var(--ai-danger) 16%, transparent); color: var(--ai-danger-fg); }
 .diff .dl.ctx { color: var(--ai-fg-faint); }
 .cmd.plan { max-height: 120px; overflow: auto; }
+.perm .cmd { max-height: calc(var(--ai-sp-10) * 3 * var(--ai-text-scale)); overflow: auto; flex: none; }
+.perm-scroll { display: flex; flex-direction: column; min-width: 0; }
+.perm-more { padding: 2px var(--ai-sp-2) 0; text-align: center; color: var(--ai-warning); font-size: var(--is-fs-11); font-weight: 600; }
 .qform { display: flex; flex-direction: column; gap: 10px; }
 .q { display: flex; flex-direction: column; gap: 5px; }
 .qh { align-self: flex-start; font-size: var(--is-fs-105); font-weight: 700; padding: 1px 7px; border-radius: var(--ai-r-pill); background: color-mix(in srgb, var(--ai-wash) 10%, transparent); }
@@ -934,9 +943,9 @@ svg { shape-rendering: geometricPrecision; }
 button:focus-visible, [role="button"]:focus-visible, .seek.scrub:focus-visible { outline: var(--ai-focus-width) solid var(--ai-focus); outline-offset: var(--ai-focus-offset); }
 .pill:focus-visible { outline-offset: -3px; border-radius: inherit; }
 /* Viên thuốc: phản hồi nhấn tức thì (thu nhẹ nội dung), nhả ra bật lại. */
-.pill { border-radius: inherit; transition: transform var(--t-fast) var(--ease-out), opacity var(--t-fast) var(--ease-out); }
-.pill:active { transform: scale(.97); opacity: .9; transition-duration: .06s; }
-@media (prefers-reduced-motion: reduce) { .pill:active { transform: none; } }
+button.pill { border-radius: inherit; transition: transform var(--t-fast) var(--ease-out), opacity var(--t-fast) var(--ease-out); }
+button.pill:active { transform: scale(.97); opacity: .9; transition-duration: .06s; }
+@media (prefers-reduced-motion: reduce) { button.pill:active { transform: none; } }
 
 /* ===== M7: tương tác của khung island (nút điều khiển, dock) ===== */
 /* Vùng bấm >= 44 px (--ai-hit) bằng lớp giả: nút nhìn vẫn giữ cỡ cũ, bố cục không đổi. Lớp giả là một phần của nút nên rê/bấm/focus tính cho nút.

@@ -28,6 +28,8 @@ export function measurePillNatural(p: HTMLElement): number {
   if (!kids.length) return 0;
   const cs = getComputedStyle(p);
   const gap = parseFloat(cs.columnGap) || 0;
-  const w = kids.reduce((t, k) => t + natural(k), 0) + gap * (kids.length - 1) + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
+  // Anh em nằm trong luồng (huy hiệu hồ sơ, chip tải, MovieEdge): cùng hàng với viên thuốc nên phải chừa chỗ.
+  const extras = (Array.from(p.parentElement?.children ?? []) as HTMLElement[]).filter((k) => k !== p && inFlow(k));
+  const w = [...kids, ...extras].reduce((t, k) => t + natural(k), 0) + gap * (kids.length + extras.length - 1) + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
   return Math.ceil(w);
 }

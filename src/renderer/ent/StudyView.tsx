@@ -1,22 +1,23 @@
 import { useEffect, useRef, useState } from "react";
 import type { DeadlineItem, StudyState } from "../../core/ent-types";
+import { ConfirmIcon } from "../ConfirmIcon";
 import { ErrorState, Skeleton } from "../design";
-import { Icon } from "../icons";
+import { ConfirmButton } from "../settings-ui";
 import { clipText } from "./format";
 import type { LoadStatus } from "./hooks";
 import { useTe, type EntKey } from "./i18n";
-import { CARD_MAX, countdown, focusMinutes, gradeForKey, GRADES, isFlipKey, parseLocalInput, sortDeadlines, TITLE_MAX, validCard, validDeadline, type Grade, type Review } from "./study-model";
+import { CARD_MAX, countdown, focusMinutes, gradeForKey, GRADES, isFlipKey, parseLocalInput, sortDeadlines, submitThenClear, TITLE_MAX, validCard, validDeadline, type Grade, type Review } from "./study-model";
 
 export interface StudyActions {
   setActive(id: string | null): void;
-  addDeadline(title: string, at: number, subject?: string): void;
+  addDeadline(title: string, at: number, subject?: string): Promise<boolean>;
   removeDeadline(key: string): void;
   startReview(): void;
   flip(): void;
   grade(g: Grade): void;
   removeCard(): void;
   stopReview(): void;
-  addCard(q: string, a: string, subject?: string): void;
+  addCard(q: string, a: string, subject?: string): Promise<boolean>;
   importNotes(): void;
   openSettings(): void;
   retry(): void;
@@ -62,19 +63,19 @@ function ReviewPanel({ review, actions }: { review: Review; actions: StudyAction
         </div>
       )}
       <div className="ent-rv-foot">
-        <button type="button" className="ent-b ent-b-text" onClick={actions.removeCard}>{t("rvRemove")}</button>
+        <ConfirmButton className="ent-b ent-b-text" label={t("rvRemove")} confirm={t("removeConfirm")} onConfirm={actions.removeCard} />
         <button type="button" className="ent-b ent-b-text" onClick={actions.stopReview}>{t("rvStop")}</button>
       </div>
     </div>
   );
 }
 
-function AddCardForm({ subjects, onAdd, busy }: { subjects: StudyState["subjects"]; onAdd(q: string, a: string, subject?: string): void; busy?: boolean }) {
+function AddCardForm({ subjects, onAdd, busy }: { subjects: StudyState["subjects"]; onAdd(q: string, a: string, subject?: string): Promise<boolean>; busy?: boolean }) {
   const { t } = useTe();
   const [q, setQ] = useState(""), [a, setA] = useState(""), [s, setS] = useState("");
   const ok = validCard(q, a);
   return (
-    <form className="ent-form" onSubmit={(e) => { e.preventDefault(); if (!ok || busy) return; onAdd(q.trim(), a.trim(), s || undefined); setQ(""); setA(""); }}>
+    <form className="ent-form" onSubmit={(e) => { e.preventDefault(); if (!ok || busy) return; void submitThenClear(() => onAdd(q.trim(), a.trim(), s || undefined), () => { setQ(""); setA(""); }); }}>
       <label className="ent-f"><span>{t("cardQ")}</span><textarea rows={2} maxLength={CARD_MAX} value={q} onChange={(e) => setQ(e.target.value)} /></label>
       <label className="ent-f"><span>{t("cardA")}</span><textarea rows={2} maxLength={CARD_MAX} value={a} onChange={(e) => setA(e.target.value)} /></label>
       <div className="ent-f-row">
@@ -85,13 +86,13 @@ function AddCardForm({ subjects, onAdd, busy }: { subjects: StudyState["subjects
   );
 }
 
-function AddDeadlineForm({ subjects, onAdd, busy }: { subjects: StudyState["subjects"]; onAdd(title: string, at: number, subject?: string): void; busy?: boolean }) {
+function AddDeadlineForm({ subjects, onAdd, busy }: { subjects: StudyState["subjects"]; onAdd(title: string, at: number, subject?: string): Promise<boolean>; busy?: boolean }) {
   const { t } = useTe();
   const [title, setTitle] = useState(""), [when, setWhen] = useState(""), [s, setS] = useState("");
   const at = parseLocalInput(when);
   const ok = validDeadline(title, at);
   return (
-    <form className="ent-form" onSubmit={(e) => { e.preventDefault(); if (!ok || busy || at === null) return; onAdd(title.trim(), at, s || undefined); setTitle(""); setWhen(""); }}>
+    <form className="ent-form" onSubmit={(e) => { e.preventDefault(); if (!ok || busy || at === null) return; void submitThenClear(() => onAdd(title.trim(), at, s || undefined), () => { setTitle(""); setWhen(""); }); }}>
       <label className="ent-f"><span>{t("dlTitle")}</span><input type="text" maxLength={TITLE_MAX} value={title} onChange={(e) => setTitle(e.target.value)} /></label>
       <div className="ent-f-row">
         <label className="ent-f ent-f-inline"><span>{t("dlWhen")}</span><input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} /></label>
@@ -116,7 +117,7 @@ function DeadlineRow({ d, now, subjectName, color, onRemove }: { d: DeadlineItem
         </span>
       </div>
       <span className="ent-dl-c">{t(c.key as EntKey, c.vars)}</span>
-      {!d.fromCalendar && <button type="button" className="ent-b ent-b-sq" aria-label={t("dlRemoveAria", { name: d.title })} title={t("dlRemove")} onClick={onRemove}><Icon name="trash" size={14} /></button>}
+      {!d.fromCalendar && <ConfirmIcon icon="trash" label={t("dlRemoveAria", { name: d.title })} confirm={t("dlRemove")} onConfirm={onRemove} />}
     </li>
   );
 }

@@ -3,7 +3,7 @@ import type { PairingLogEntry, PairingSettings, PhoneDevice } from "../../core/m
 import { Button, Card, Chip, EmptyState, ErrorState, IconButton, Skeleton, Toggle } from "../design";
 import type { Lang } from "../i18n";
 import { Icon } from "../icons";
-import { Group, Row } from "../settings-ui";
+import { acceptConfirm, Group, Row } from "../settings-ui";
 import { makeTr, trMaybe, type PhoneKey, type Tr } from "./i18n";
 import {
   DEVICE_NAME_MAX, LOG_GROUPS, deriveView, describeLog, filterLog, fingerprintRows, formatClock, formatCode, formatCountdown, formatWhen, fullFingerprint, ifaceKind,
@@ -34,10 +34,11 @@ export const noticeText = (t: Tr, n: Notice | null): string => (n ? t(NOTICE_KEY
 /** Nút hai bước cho hành động khó hoàn tác: bấm lần đầu đổi nhãn, bấm lần hai mới chạy; tự trở lại sau 4 s hoặc khi mất focus. */
 export function ConfirmButton({ label, confirm, ariaLabel, onConfirm, disabled, loading, size = "sm" }: { label: string; confirm: string; ariaLabel?: string; onConfirm(): void; disabled?: boolean; loading?: boolean; size?: "sm" | "md" }) {
   const [arm, setArm] = useState(false);
+  const armedAt = useRef(0);
   useEffect(() => { if (!arm) return; const id = setTimeout(() => setArm(false), 4000); return () => clearTimeout(id); }, [arm]);
   return (
     <Button variant="danger" size={size} disabled={disabled} loading={loading} className={arm ? "phs-armed" : undefined} aria-label={arm ? confirm : ariaLabel}
-      onClick={() => { if (!arm) { setArm(true); return; } setArm(false); onConfirm(); }} onBlur={() => setArm(false)}>
+      onClick={(e?: { detail?: number }) => { if (!arm) { armedAt.current = Date.now(); setArm(true); return; } if (!acceptConfirm(armedAt.current, Date.now(), e?.detail)) return; setArm(false); onConfirm(); }} onBlur={() => setArm(false)}>
       {arm ? confirm : label}
     </Button>
   );

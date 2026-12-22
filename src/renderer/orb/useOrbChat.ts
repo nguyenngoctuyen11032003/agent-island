@@ -59,7 +59,8 @@ export interface OrbChatCtl {
   release(): void;
   /** Hoạt động tự kết thúc (im lặng, nói "kết thúc đi", mic lỗi): trả true nếu bóng tự xử lý (hiện lý do rồi đóng), App khỏi bung island. */
   handleEnd(why: string): boolean;
-  submit(text: string): void;
+  /** false: không gửi được (ô nhập giữ lại chữ). */
+  submit(text: string): Promise<boolean>;
   /** Tooltip nút Orb/Live kèm phím tắt. */
   tip: string;
 }
@@ -172,7 +173,7 @@ export function useOrbChat(d: OrbChatDeps): OrbChatCtl {
     return true;
   }, []);
 
-  const submit = useCallback((text: string) => { const q = text.trim(); if (q) sendOrbText(q); }, []);
+  const submit = useCallback(async (text: string) => { const q = text.trim(); return q ? sendOrbText(q) : false; }, []);
 
   const act = d.act;
   const status: OrbChatStatus = act.failed ? "error" : act.assistant === "listening" ? "listening" : act.assistant === "speaking" ? "speaking" : act.assistant === "thinking" || (mode === "text" && act.busy) ? "thinking" : "idle";

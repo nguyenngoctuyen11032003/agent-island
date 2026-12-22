@@ -69,6 +69,9 @@ export function OrbHost({ shown, place, inlineTop, hitRef, onExpand, onAnchor, o
     if (a) onAnchor(a);
   }, [onAnchor]);
 
+  // Orb bị gỡ giữa lúc kéo: nhả cờ kéo, nếu không App ngừng đổi chế độ bắt chuột cho tới lần kéo sau.
+  useEffect(() => () => { if (drag.current?.active) { drag.current = null; orbDragState.active = false; void orbDrop(); } }, []);
+
   const onPointerDown = (e: ReactPointerEvent<HTMLButtonElement>) => {
     if (e.button !== 0) return;
     drag.current = { x: e.screenX, y: e.screenY, id: e.pointerId, moved: false, active: false };

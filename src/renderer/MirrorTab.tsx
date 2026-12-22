@@ -45,7 +45,11 @@ export function MirrorTab({ snap }: IslandTabProps) {
       const list = await navigator.mediaDevices.enumerateDevices().then((all) => all.filter((d) => d.kind === "videoinput"), () => null);
       if (list && me === run.current) setCams(list);
     } catch (e) {
-      if (me === run.current) setPhase({ s: "error", kind: mediaErrorKind(e) });
+      if (me !== run.current) return;
+      // Camera đã chọn bị rút: rơi về camera mặc định thay vì đòi mãi thiết bị cũ.
+      const name = (e as { name?: string } | null)?.name;
+      if (deviceId && (name === "OverconstrainedError" || name === "NotFoundError")) { setCamId(""); return; }
+      setPhase({ s: "error", kind: mediaErrorKind(e) });
     }
   }, [stop]);
 

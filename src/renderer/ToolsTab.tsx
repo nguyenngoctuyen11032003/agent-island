@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Snapshot } from "../core/types";
 import { Countdown } from "./Chips";
+import { ConfirmIcon } from "./ConfirmIcon";
 import { Button, EmptyState, IconButton } from "./design";
 import { useTe } from "./ent/i18n";
 import { useT } from "./i18n";
@@ -104,7 +105,7 @@ export function ToolsTab({ snap, now, only }: { snap: Snapshot; now: number; onl
         </section>
       )}
       {only === "timer" && tasksOn && (
-        <section className="card tool-card"><TasksPanel onFocus={(task) => { void window.island.focus.invoke("start", { task: task.title, taskId: task.id }); }} /></section>
+        <section className="card tool-card"><TasksPanel onFocus={(task) => window.island.focus.invoke("start", { task: task.title, taskId: task.id })} /></section>
       )}
       {only === "timer" && (snap.settings.features?.tasks as { remindersEnabled?: boolean } | undefined)?.remindersEnabled !== false && (
         <section className="card tool-card"><RemindersPanel /></section>
@@ -116,7 +117,7 @@ export function ToolsTab({ snap, now, only }: { snap: Snapshot; now: number; onl
             <ul className="clips">
               {sched.map((i) => (
                 <li key={i.id}><Icon name={i.kind === "ask" ? "sparkle" : "bell"} size={13} /><span className="grow">{new Date(i.at).toLocaleString(snap.settings.language === "vi" ? "vi-VN" : "en-US", { weekday: "short", hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" })} · {i.text}{i.repeat === "daily" ? " ↻" : ""}</span>
-                  <IconButton icon="x" size={14} label={t("clear")} onClick={() => window.island.invoke("schedule:remove", i.id)} /></li>
+                  <ConfirmIcon icon="x" label={t("clear")} confirm={te("removeConfirm")} onConfirm={() => window.island.invoke("schedule:remove", i.id)} /></li>
               ))}
             </ul>
           )}

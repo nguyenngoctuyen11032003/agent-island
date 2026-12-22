@@ -26,7 +26,7 @@ export function AssistantHotkeys(c: SettingsCtx): ReactNode {
       <Group title={t("assistant.s_hkGroup")}>
         {!moduleOn(s.modules, "assistant") && (
           <Row title={t("assistant.s_modOffTitle")} desc={t("assistant.s_modOffDesc")}>
-            <button type="button" className="pri" onClick={() => void c.set({ modules: { ...s.modules, assistant: true } })}>{t("assistant.s_modOn")}</button>
+            <button type="button" className="pri" onClick={() => void c.set({ modules: { assistant: true } })}>{t("assistant.s_modOn")}</button>
           </Row>
         )}
         <Row title={t("assistant.s_hkTitle")} desc={<>{t("assistant.s_hkDesc")}<ul className="asx-keys">{keys.map(([name, v]) => <li key={name}>{name}: <kbd>{key(v)}</kbd></li>)}</ul></>}>

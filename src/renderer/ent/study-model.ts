@@ -85,3 +85,8 @@ export function toLocalInput(ms: number): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 export const focusMinutes = (ms: number) => Math.round(Math.max(0, Number(ms) || 0) / MIN);
+
+/** Chỉ xóa ô nhập khi main xác nhận đã lưu; thất bại thì giữ nguyên chữ đã gõ. */
+export async function submitThenClear(add: () => Promise<boolean>, clear: () => void): Promise<void> {
+  try { if (await add()) clear(); } catch { /* giữ chữ */ }
+}

@@ -20,3 +20,6 @@ export interface Conversation {
   provider?: ProviderId;
 }
 export type ConversationSummary = Pick<Conversation, "id" | "title" | "updatedAt"> & { count: number; preview: string };
+
+/** Trần độ dài một câu hỏi (ô nhập chặn gửi, main từ chối: không cắt âm thầm). */
+export const MAX_CHAT_CHARS = 8000;

@@ -420,3 +420,16 @@ export function stepIndex(i: number, delta: number, n: number): number {
   if (n <= 0) return -1;
   return (((i + delta) % n) + n) % n;
 }
+
+/** Khung sửa có gì chưa lưu? `enabled` do công tắc ở đầu hàng lưu ngay nên không tính. */
+export function isDraftDirty(draft: Profile, p: Profile, apps: string, custom: boolean): boolean {
+  const norm = (x: Profile) => JSON.stringify({ ...x, enabled: true, rule: { ...x.rule, apps: [] } });
+  return norm(draft) !== norm(p) || (custom && apps.trim() !== p.rule.apps.join(", "));
+}
+
+/** Đặt lại mọi hồ sơ dựng sẵn đã chỉnh + thứ tự ưu tiên; false nếu có bước nào không thành. */
+export async function resetAllProfiles(actions: { reset(id: ProfileId): Promise<boolean>; setPriority(order: ProfileId[]): Promise<boolean> }, ids: readonly ProfileId[]): Promise<boolean> {
+  let ok = true;
+  for (const id of ids) ok = (await actions.reset(id)) && ok;
+  return (await actions.setPriority([...DEFAULT_PRIORITY])) && ok;
+}

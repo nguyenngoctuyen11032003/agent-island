@@ -33,6 +33,9 @@ export function Launcher() {
   const view = viewOf({ typed, settled, count, error: s.error !== null, slow: s.slow, indexing: !!s.res?.indexing, draft: !!draft });
   const selRow = view === "results" ? s.flat.rows[Math.min(s.sel, count - 1)] : undefined;
   const prefix = detectPrefix(s.q);
+  // Danh sách cuộn được khi chữ lớn / màn hình thấp: dòng chọn bằng phím luôn phải trong tầm nhìn.
+  const selId = selRow?.id;
+  useEffect(() => { if (selId !== undefined) document.getElementById(optionId(Math.min(s.sel, count - 1)))?.scrollIntoView({ block: "nearest" }); }, [selId, s.sel, count]);
   // Chip: ưu tiên chế độ do main trả về khi kết quả đúng của câu đang gõ; chưa về thì đoán theo tiền tố để phản hồi tức thì.
   const mode = settled && s.res ? s.res.mode : prefix?.mode ?? "search";
 

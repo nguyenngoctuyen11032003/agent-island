@@ -27,12 +27,12 @@ export function StudyTab({ setToast, focusSignal }: IslandTabProps) {
   }, []);
   const guard = useCallback(async (fn: () => Promise<boolean | unknown>) => {
     setBusy(true);
-    try { const r = await fn(); if (r === false || r === null) fail(); } catch { fail(); } finally { setBusy(false); st.reload(); }
+    try { const r = await fn(); if (r === false || r === null) { fail(); return false; } return true; } catch { fail(); return false; } finally { setBusy(false); st.reload(); }
   }, [fail, st]);
 
   const actions: StudyActions = useMemo(() => ({
     setActive: (id) => void guard(() => study.setActive(id)),
-    addDeadline: (title, at, subject) => void guard(() => study.addDeadline(title, at, subject)),
+    addDeadline: (title, at, subject) => guard(() => study.addDeadline(title, at, subject)),
     removeDeadline: (key) => void guard(() => study.removeDeadline(key)),
     startReview: () => { dispatch({ type: "start" }); void next(); },
     flip: () => dispatch({ type: "flip" }),
@@ -49,7 +49,7 @@ export function StudyTab({ setToast, focusSignal }: IslandTabProps) {
       void (async () => { try { if (!(await study.removeCard(id))) fail(); } catch { fail(); } await next(); st.reload(); })();
     },
     stopReview: () => { dispatch({ type: "reset" }); st.reload(); },
-    addCard: (q, a, subject) => void guard(() => study.addCard(q, a, subject)),
+    addCard: (q, a, subject) => guard(() => study.addCard(q, a, subject)),
     importNotes: () => {
       setBusy(true);
       void Promise.resolve().then(() => study.importNotes()).then((r) => setImportResult(Math.max(0, Number(r?.added) || 0)), fail).finally(() => { setBusy(false); st.reload(); });

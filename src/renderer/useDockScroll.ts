@@ -99,6 +99,8 @@ export function useDockScroll(scrollerRef: RefObject<HTMLElement | null>, active
     };
     const onMove = (e: PointerEvent) => {
       if (e.pointerId !== downId) return;
+      // Nhả chuột ngoài dock trước ngưỡng kéo thì pointerup không tới đây: không còn giữ nút trái là đã nhả.
+      if (!(e.buttons & 1)) { onUp(e); return; }
       const dx = e.clientX - sx;
       if (!dragging) {
         if (!exceedsDragThreshold(dx, e.clientY - sy)) return;

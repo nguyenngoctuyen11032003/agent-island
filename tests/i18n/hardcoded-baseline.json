@@ -3,7 +3,6 @@
   "files": {
     "src/renderer/Settings.tsx": 3,
     "src/renderer/settings-tabs/assistant-core.tsx": 1,
-    "src/renderer/settings-tabs/inbox.tsx": 3,
-    "src/renderer/settings-tabs/notifications.tsx": 1
+    "src/renderer/settings-tabs/inbox.tsx": 2
   }
 }

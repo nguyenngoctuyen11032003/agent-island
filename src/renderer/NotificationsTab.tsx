@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Button, EmptyState, IconButton, Skeleton } from "./design";
+import { ConfirmButton } from "./settings-ui";
 import { useT, type Key } from "./i18n";
 import { navigateFocus } from "./inbox/keys";
 import { MoreMenu, type MoreMenuItem } from "./inbox/MoreMenu";
@@ -66,7 +67,7 @@ export function NotificationsTab({ snap, now, setToast }: IslandTabProps) {
       {(items.length > 0 || (data.pending ?? 0) > 0) && (
         <header className="ntf-head">
           {(data.pending ?? 0) > 0 ? <span className="ntf-pending" role="status"><Icon name="moon" size={12} /><b>{data.pending}</b> {tk("notifications.pending")}</span> : <span />}
-          {items.length > 0 && <Button size="sm" variant="ghost" onClick={() => void n.clear().catch(fail)}>{tk("notifications.clearAll")}</Button>}
+          {items.length > 0 && <ConfirmButton className="link" label={tk("notifications.clearAll")} confirm={tk("notifications.clearConfirm")} onConfirm={() => n.clear().catch(fail)} />}
         </header>
       )}
       {note && (

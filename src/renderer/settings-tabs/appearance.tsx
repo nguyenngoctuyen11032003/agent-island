@@ -4,7 +4,7 @@ import { Segmented, Slider } from "../design";
 import { InputSettings } from "../input";
 import { PlacementSettings } from "../placement";
 import type { UiPlacement } from "../placement";
-import { Group, Row, Toggle } from "../settings-ui";
+import { Group, Row, Toggle, useFlushOnUnload } from "../settings-ui";
 import type { Key } from "../i18n";
 import { applySchemeNow } from "../settings-model";
 import dict from "./appearance-i18n";
@@ -32,9 +32,15 @@ function AppearancePage(p: SettingsTabProps) {
   // Thanh trượt cỡ chữ: hiện ngay, nhưng chỉ lưu khi dừng kéo (tránh ghi file cài đặt mỗi bước).
   const [scale, setScale] = useState<number | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(timer.current), []);
+  // Giá trị còn chờ lưu: rời trang hoặc đóng cửa sổ trong 250 ms thì lưu nốt, không bỏ.
+  const pending = useRef<number | null>(null);
+  const flushScale = () => { clearTimeout(timer.current); const v = pending.current; pending.current = null; if (v !== null) save({ textScale: v }); };
+  const flushRef = useRef(flushScale);
+  flushRef.current = flushScale;
+  useEffect(() => () => flushRef.current(), []);
+  useFlushOnUnload(flushScale);
   useEffect(() => { setScale(null); }, [ui.textScale]);
-  const onScale = (v: number) => { setScale(v); clearTimeout(timer.current); timer.current = setTimeout(() => save({ textScale: v }), 250); };
+  const onScale = (v: number) => { setScale(v); pending.current = v; clearTimeout(timer.current); timer.current = setTimeout(flushScale, 250); };
   const display = (settings.display ?? "primary") as "primary" | "cursor" | number;
   return (
     <>

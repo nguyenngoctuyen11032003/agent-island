@@ -83,3 +83,10 @@ export function filterSuggestions<T extends { title: string }>(list: readonly T[
   }
   return out;
 }
+
+/** Chuỗi trong ô số phút → số phút hợp lệ (kẹp 1..600); null = đang gõ dở (ô trống), giữ nguyên chữ. */
+export function parseMinutes(raw: string): number | null {
+  if (raw.trim() === "") return null;
+  const n = Number(raw);
+  return Number.isFinite(n) ? Math.max(1, Math.min(600, Math.round(n))) : null;
+}

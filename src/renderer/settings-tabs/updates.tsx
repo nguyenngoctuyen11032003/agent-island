@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, onEvent } from "../ipc-ns";
+import { trySave } from "../settings-model";
+import { st as sst } from "../settings-i18n";
 import { Group, Num, Row, Toggle } from "../settings-ui";
 import { UpdateNotice, type ActionId } from "../UpdateNotice";
 import type { SettingsTabDef, SettingsTabProps } from "./types";
@@ -30,10 +32,7 @@ function UpdatesPage({ settings, lang, t, setFeature, setMsg, reload }: Settings
       setMsg((e as Error).message);
     }
   };
-  const setAuto = async (on: boolean) => {
-    await window.island.invoke("settings:set", { modules: { updater: on } });
-    reload();
-  };
+  const setAuto = (on: boolean) => trySave(() => window.island.invoke("settings:set", { modules: { updater: on } }), setMsg, sst(lang, "save.failed"), reload);
   const openLogs = async () => {
     const r = await api("platform")["open-logs"]();
     if (!r.ok && r.error) setMsg(r.error);

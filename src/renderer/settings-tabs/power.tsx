@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { POWER_MODES, powerOf, sanitizePowerMode, type PowerMode, type PowerState } from "../../core/power";
 import type { Key } from "../i18n";
+import { trySave } from "../settings-model";
+import { st as sst } from "../settings-i18n";
 import { Group, Row } from "../settings-ui";
 import { setVisibleInterval } from "../visible-interval";
 import type { SettingsTabDef, SettingsTabProps } from "./types";
@@ -11,7 +13,7 @@ import type { SettingsTabDef, SettingsTabProps } from "./types";
  */
 const LABEL: Record<PowerMode, string> = { auto: "peeks.saverAuto", on: "peeks.saverOn", off: "peeks.saverOff" };
 
-function PowerSettings({ settings, t: tr, reload }: SettingsTabProps) {
+function PowerSettings({ settings, lang, t: tr, setMsg, reload }: SettingsTabProps) {
   const t = (k: string) => tr(k as Key);
   const mode = sanitizePowerMode(settings.powerSaver);
   const [st, setSt] = useState<PowerState | undefined>();
@@ -21,7 +23,7 @@ function PowerSettings({ settings, t: tr, reload }: SettingsTabProps) {
     const stop = setVisibleInterval(load, 5000);
     return () => { alive = false; stop(); };
   }, [mode]);
-  const set = async (m: PowerMode) => { await window.island.invoke("settings:set", { powerSaver: m }); reload(); };
+  const set = (m: PowerMode) => trySave(() => window.island.invoke("settings:set", { powerSaver: m }), setMsg, sst(lang, "save.failed"), reload);
   const facts = st ? [st.onBattery ? t("peeks.saverOnBattery") : t("peeks.saverOnAc"), st.pct !== undefined ? `${t("peeks.saverBattery")} ${st.pct}%` : ""].filter(Boolean).join(" · ") : "";
   return (
     <Group title={t("peeks.saverGroup")}>

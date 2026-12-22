@@ -164,11 +164,13 @@ export function createLauncherController(o: LncControllerOpts): LncController {
         if (!settled && !confirm && state.q.trim() && opts.index === undefined) pendingRun = { alt };
         return;
       }
+      // Bấm chuột vào dòng của câu cũ khi câu mới chưa về: bỏ qua.
+      if (!settled && opts.index !== undefined) return;
       if (alt && !canAlt(row, bridge.legacy)) return;
       // Dòng của nhóm "draft" chỉ chạy được kèm xác nhận, và chỉ khi bản nháp đang hiện đúng là của câu đang gõ.
       if (row.group === "draft" && !confirm) return;
       if (confirm && !settled) return;
-      if (!settled && opts.index === undefined) { pendingRun = { alt }; return; }
+      if (!settled) { pendingRun = { alt }; return; }
       await exec(row.id, alt, confirm);
     },
     async confirmDraft() {

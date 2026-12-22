@@ -205,3 +205,33 @@ export function parseAnchor(a: string): { sid: string; nth: number } {
   if (i > 0 && /^\d+$/.test(a.slice(i + 1))) return { sid: a.slice(0, i), nth: Number(a.slice(i + 1)) };
   return { sid: a, nth: 1 };
 }
+
+// ---------------------------------------------------------------- Lưu và đánh dấu
+
+type Rec = Record<string, unknown>;
+/** Áp bản vá ngay ở renderer, gộp giống main (ipc-settings): module theo khóa, features nông theo namespace. Lần bấm kế tiếp thấy giá trị mới. */
+export function optimisticSettings<T extends object>(s: T, patch: object): T {
+  const cur = s as Rec, p = patch as Rec;
+  const next: Rec = { ...cur, ...p };
+  if (p.modules) next.modules = { ...(cur.modules as Rec), ...(p.modules as Rec) };
+  if (p.features) {
+    const f: Rec = { ...(cur.features as Rec) };
+    for (const [ns, v] of Object.entries(p.features as Rec)) f[ns] = { ...(f[ns] as Rec | undefined), ...(v as Rec) };
+    next.features = f;
+  }
+  return next as T;
+}
+
+/** Lưu gọi thẳng (không qua `set` của trang): lỗi thì báo, luôn đọc lại cài đặt thật. */
+export async function trySave(save: () => unknown, setMsg: (m: string) => void, failText: string, reload: () => void): Promise<void> {
+  try { await save(); } catch (e) { setMsg(`${failText} ${String((e as Error)?.message ?? e)}`); }
+  reload();
+}
+
+export interface Flashable { classList: { add(c: string): void; remove(c: string): void } }
+/** Đánh dấu một hàng trong `ms`. Hẹn giờ sống độc lập với effect gọi nó; chỉ lần đánh dấu mới hoặc `clear` mới gỡ sớm. */
+export function createRowFlash(ms: number) {
+  let el: Flashable | null = null, t: ReturnType<typeof setTimeout> | undefined;
+  const clear = () => { clearTimeout(t); el?.classList.remove("hit"); el = null; };
+  return { clear, flash(next: Flashable) { clear(); el = next; next.classList.add("hit"); t = setTimeout(clear, ms); } };
+}

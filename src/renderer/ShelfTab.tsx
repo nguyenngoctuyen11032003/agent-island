@@ -4,6 +4,7 @@ import { formatBytes, minutesLeft, type ShelfView } from "../core/shelf-core";
 import type { ShelfItem } from "../core/types";
 import { Button, IconButton, Segmented } from "./design";
 import { useT } from "./i18n";
+import { ConfirmButton } from "./settings-ui";
 import { Icon, snapSize, strokeFor } from "./icons";
 import { createShelfApi, type AddOutcome, type ShareReply } from "./shelf/api";
 import { leftText, noteText, skipText, useSh, type ShT } from "./shelf/i18n";
@@ -101,6 +102,9 @@ export function ShelfTab({ items, setToast, settings }: { items: ShelfItem[]; se
     catch { setToast(sh("openFail")); }
   };
   const onDrop = (e: React.DragEvent) => { e.preventDefault(); setOver(false); void add(e.dataTransfer.files); };
+  // Cả tab là vùng thả (con trỏ đã báo "thả được" trên toàn island).
+  const onDragOver = (e: React.DragEvent) => { if (!e.dataTransfer.types.includes("Files")) return; e.preventDefault(); setOver(true); };
+  const onDragLeave = (e: React.DragEvent) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false); };
   const picker = useRef<HTMLInputElement>(null);
   const onSwitch = async (e: ShelfView) => {
     const r = await api.setMode(e.id, e.mode === "copy" ? "path" : "copy");
@@ -110,7 +114,7 @@ export function ShelfTab({ items, setToast, settings }: { items: ShelfItem[]; se
   const summary = useMemo(() => (cfg.showSize ? (stats.copiedBytes > 0 ? sh("totalCopied", { n: stats.count, size: formatBytes(stats.totalBytes), copied: formatBytes(stats.copiedBytes) }) : sh("total", { n: stats.count, size: formatBytes(stats.totalBytes) })) : sh("sizeHidden", { n: stats.count })), [cfg.showSize, stats, sh]);
 
   return (
-    <div className="shelf">
+    <div className="shelf" onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop}>
       <div className="shf-toolbar">
         <Segmented<ShelfMode> label={sh("addMode")} size="sm" value={mode} onChange={(v) => { touched.current = true; setMode(v); }}
           options={[{ value: "path", label: sh("modePath") }, { value: "copy", label: sh("modeCopy") }]} />
@@ -118,7 +122,7 @@ export function ShelfTab({ items, setToast, settings }: { items: ShelfItem[]; se
         <input ref={picker} className="shf-file" type="file" multiple tabIndex={-1} aria-hidden="true" aria-label={sh("addFiles")} onChange={(e) => { const f = e.currentTarget.files; if (f && f.length) void add([...f]); e.currentTarget.value = ""; }} />
       </div>
       <p className="shf-hint">{mode === "copy" ? sh("modeCopyDesc") : sh("modePathDesc")}</p>
-      <div className={`shelf-drop ${over ? "over" : ""}`} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={onDrop}>{t("dropHere")}</div>
+      <div className={`shelf-drop ${over ? "over" : ""}`}>{t("dropHere")}</div>
       {error && (
         <div className="shelf-err" role="alert"><Icon name="warn" size={13} /><span>{sh("listError")}</span><Button size="sm" onClick={reload}>{sh("retry")}</Button></div>
       )}
@@ -159,7 +163,7 @@ export function ShelfTab({ items, setToast, settings }: { items: ShelfItem[]; se
           <span className="shf-total" role="status">{summary}</span>
           <span className="grow" />
           {isWindows && <Button size="sm" variant="ghost" loading={sharing} disabled={!entries.some((i) => !i.missing)} title={t("shareWindowsTip")} onClick={shareAll}>{t("shareWindows")}</Button>}
-          <Button size="sm" variant="ghost" onClick={() => act(() => api.clear())}>{t("clearShelf")}</Button>
+          <ConfirmButton className="link shf-wipe" label={t("clearShelf")} confirm={sh("clearConfirm")} onConfirm={() => act(() => api.clear())} />
         </div>
       )}
     </div>

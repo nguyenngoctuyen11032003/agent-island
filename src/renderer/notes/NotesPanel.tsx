@@ -29,6 +29,8 @@ function NoteRow({ n, api, t, lang, open, onToggle, onStatus, onChanged }: { n: 
   const [bad, setBad] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
+  // Đóng hàng thì bỏ bản xem trước (và lỗi): mở lại đọc nội dung mới.
+  useEffect(() => { if (!open) { setBody(null); setBad(false); } }, [open]);
   useEffect(() => {
     if (!open || body !== null) return;
     let live = true;

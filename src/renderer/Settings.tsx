@@ -22,7 +22,7 @@ import type { SettingsTabProps } from "./settings-tabs/types";
 import type { ApiModel, CliStatus, Data, S, SettingsCtx, TtsStatus, VoiceStatus } from "./settings-tabs/ctx";
 import { AssistantCore } from "./settings-tabs/assistant-core";
 import { VoiceCore } from "./settings-tabs/voice-core";
-import { scrollToSec, sec } from "./settings-tabs/sec";
+import { holdSec, scrollToSec, sec } from "./settings-tabs/sec";
 import { JumpBar } from "./settings-jump";
 import { EmptyState, ErrorState, Skeleton } from "./design";
 import { ResetAllSheet, SearchBox, SearchResults } from "./settings-chrome";
@@ -31,7 +31,7 @@ import { CORE_DEFAULTS, fmtDefault, fmtHotkeyDefault, type DefaultKey } from "./
 import { MODULES, moduleOn } from "./settings-modules";
 import { FALLBACK_HUE, MOD_HUES, PAGE_HUES, type Hue } from "./settings-hues";
 import { groupLabel, st, type SKey } from "./settings-i18n";
-import { hotkeyModuleOff, collectEntries, groupOf, navGroups, pageEntry, pageOfTab, PAGE_ALIAS, parseAnchor, readAdvanced, resolveRoute, resolveScheme, SECTION_OF_PAGE, sectionKeywords, textScaleOf, writeAdvanced } from "./settings-model";
+import { hotkeyModuleOff, collectEntries, createRowFlash, groupOf, optimisticSettings, navGroups, pageEntry, pageOfTab, PAGE_ALIAS, parseAnchor, readAdvanced, resolveRoute, resolveScheme, SECTION_OF_PAGE, sectionKeywords, textScaleOf, writeAdvanced } from "./settings-model";
 import { searchSettings, type SearchEntry, type SearchHit } from "./settings-ui-search";
 import { themeOf } from "./themes";
 import logoUrl from "./logo.png";
@@ -108,6 +108,9 @@ export function Settings() {
   /** Mục cần cuộn tới sau khi đổi trang (alias #voice → Trợ lý › Giọng nói…); thử lại vài lần vì tab vẽ nội dung muộn. */
   const [secJump, setSecJump] = useState<string | null>(initRoute?.sec ?? null);
   const secTries = useRef(0);
+  const secHold = useRef<(() => void) | null>(null);
+  const rowFlash = useRef(createRowFlash(2500)).current;
+  useEffect(() => () => { rowFlash.clear(); secHold.current?.(); }, [rowFlash]);
   const [models, setModels] = useState<ApiModel[]>([]);
   const [welcome, setWelcome] = useState(location.hash === "#welcome");
   const [cli, setCli] = useState<CliStatus | null>(null);
@@ -135,7 +138,7 @@ export function Settings() {
   useEffect(() => window.island.onRoute((h) => { if (h === "#welcome") setWelcome(true); else { const r = resolveRoute(h, NAV_IDS); if (r) { setQuery(""); setPage(r.page as Page); setSecJump(r.sec ?? null); } } }), []);
   // Cửa sổ Cài đặt luôn nền đặc (không lớp kính): tránh nhảy màu khi bật/tắt tính năng hoặc đổi focus.
   // Đổi trang: về đầu trang và bỏ thông báo của trang trước (trước đây giữ nguyên vị trí cuộn của trang cũ).
-  useEffect(() => { pane.current?.scrollTo(0, 0); setMsg(""); }, [page]);
+  useEffect(() => { secHold.current?.(); secHold.current = null; pane.current?.scrollTo(0, 0); setMsg(""); }, [page]);
   useEffect(() => { api("platform").info().then((i) => setVersion(i?.version ?? ""), () => undefined); }, []);
   // Danh mục mục có thể đặt lại / từ khóa do main (ui-cfg) cung cấp; chưa có kênh thì bỏ qua êm.
   useEffect(() => { if (cfgApi.available()) cfgApi.sections().then(setSections, () => setSections([])); }, []);
@@ -163,24 +166,26 @@ export function Settings() {
   // Nhảy tới mục từ kết quả tìm kiếm: cuộn, đưa focus vào hàng và đánh dấu 2,5 giây.
   useEffect(() => {
     if (jump === null) return;
-    let t: ReturnType<typeof setTimeout> | undefined;
     const el = jump ? findRow(jump) : null;
     if (el) {
-      el.scrollIntoView({ block: "center" }); el.focus({ preventScroll: true }); el.classList.add("hit");
-      t = setTimeout(() => el.classList.remove("hit"), 2500);
+      el.scrollIntoView({ block: "center" }); el.focus({ preventScroll: true }); rowFlash.flash(el);
     } else titleRef.current?.focus();
     setJump(null);
-    return () => { clearTimeout(t); el?.classList.remove("hit"); };
   }, [jump, page, d]);
 
   useEffect(() => {
     if (!secJump || !pane.current) return;
-    if (scrollToSec(pane.current, secJump, false) || ++secTries.current >= 4) { setSecJump(null); secTries.current = 0; }
+    const found = scrollToSec(pane.current, secJump, false);
+    // Nội dung phía trên mốc còn nạp bất đồng bộ: giữ mốc thêm một lát.
+    if (found) { secHold.current?.(); secHold.current = holdSec(pane.current, secJump); }
+    if (found || ++secTries.current >= 4) { setSecJump(null); secTries.current = 0; }
   }, [secJump, page, d]);
 
   const searching = query.trim() !== "";
   const L: Lang = d?.settings.language ?? "vi";
   useEffect(() => { syncHtmlLang(L); }, [L]);
+  // Mở thẳng một trang ở cuối thanh bên (tìm kiếm, liên kết sâu): cuộn để mục đang chọn không bị khuất sau chân thanh.
+  useEffect(() => { document.querySelector(".side nav .nav.on")?.scrollIntoView({ block: "nearest" }); }, [page, !!d]);
   const vi = L === "vi";
   const ts = (k: SKey, v?: Record<string, string | number>) => st(L, k, v);
   const setAdvanced = (on: boolean) => { setAdvancedState(on); writeAdvanced(typeof localStorage === "undefined" ? null : localStorage, on); };
@@ -203,6 +208,7 @@ export function Settings() {
   const dv = (k: DefaultKey, unit?: string, labels?: Record<string, string>) => ts("def.label", { v: fmtDefault(CORE_DEFAULTS[k], W, unit, labels) });
   const dh = (k: DefaultKey) => ts("def.label", { v: fmtHotkeyDefault(String(CORE_DEFAULTS[k]), W) });
   const set = async (patch: Partial<S>) => {
+    setD((prev) => (prev ? { ...prev, settings: optimisticSettings(prev.settings, patch) } : prev));
     try {
       const r = await window.island.invoke<{ restartNeeded: boolean }>("settings:set", patch);
       if (r?.restartNeeded) setMsg(vi ? "Đổi cổng cần khởi động lại app." : "Changing the port needs an app restart.");
@@ -227,7 +233,9 @@ export function Settings() {
   });
   const working = vi ? "Đang chạy…" : "Working…";
   const pctOf = (p?: { step: string; pct: number }) => Math.round(p?.pct ?? 0);
-  if (welcome) return <Onboarding d={d} reload={load} done={async () => { await set({ onboarded: true }); location.hash = ""; setWelcome(false); }} openSettings={(p) => { if (NAV.some((n) => n.id === p)) { setQuery(""); setPage(p as Page); } }} />;
+  const gotoPage = (p: string) => { const r = resolveRoute(p, NAV_IDS); setQuery(""); setPage((r?.page ?? p) as Page); setSecJump(r?.sec ?? null); };
+  // Ghi `onboarded` gọi thẳng (không qua `set` vốn nuốt lỗi) để màn hướng dẫn hiện được nút thử lại.
+  if (welcome) return <Onboarding d={d} reload={load} done={async () => { await window.island.invoke("settings:set", { onboarded: true }); void load(); location.hash = ""; setWelcome(false); }} openSettings={gotoPage} />;
 
   // ---- đặt lại, xuất/nhập cấu hình (lớp cfgApi; không đường dẫn tùy ý lên main) ----
   const cfgOn = cfgApi.available();
@@ -258,7 +266,6 @@ export function Settings() {
     if (end.phase === "done") { setFlow({ phase: "idle" }); setMsg(ts("reset.allDone")); void load(); } else setFlow(end);
   };
 
-  const gotoPage = (p: string) => { const r = resolveRoute(p, NAV_IDS); setQuery(""); setPage((r?.page ?? p) as Page); setSecJump(r?.sec ?? null); };
   const ctx: SettingsCtx = {
     s, d, L, vi, set, load: () => void load(), run, busy, setMsg, failText, ts, dv, dh, working, pctOf, cli, voice, refreshVoice,
     tts, setTts, ttsTest, setTtsTest, models, setModels, key, setKey, saveKey, hook,
@@ -301,6 +308,7 @@ export function Settings() {
             <select aria-label={vi ? "Màn hình hiển thị" : "Display"} value={String(s.display)} onChange={(e) => set({ display: e.target.value === "primary" || e.target.value === "cursor" ? e.target.value : Number(e.target.value) })}>
               <option value="primary">{vi ? "Màn hình chính" : "Primary"}</option><option value="cursor">{vi ? "Màn hình có chuột" : "Cursor display"}</option>
               {d.displays.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
+              {typeof s.display === "number" && !d.displays.some((x) => x.id === s.display) && <option value={s.display}>{vi ? "Màn hình đã ngắt" : "Disconnected display"}</option>}
             </select>
           </Row>
           <Row title={vi ? "Khởi động cùng hệ điều hành" : "Start with the OS"} kw="autostart|startup" desc={vi ? "Tự mở Agent Island khi bạn đăng nhập Windows." : "Open Agent Island automatically when you sign in to Windows."} def={dv("autostart")}><Toggle on={s.autostart} onChange={(v) => set({ autostart: v })} label="autostart" /></Row>
@@ -359,7 +367,7 @@ export function Settings() {
           const info = d.moduleInfo[m.id];
           return (
             <Row key={m.id} icon={<AppIcon id={m.id} />} title={m[L]} tip={info?.permissions.length ? `${vi ? "Quyền" : "Permissions"}: ${info.permissions.join("; ")}` : undefined} desc={<>{m.desc[L]}{info?.status === "error" && <span className="badge err" role="alert"><Icon name="warn" size={12} />{info.error}</span>}</>}>
-              <Toggle on={moduleOn(s.modules, m.id)} onChange={(v) => set({ modules: { ...s.modules, [m.id]: v } })} label={m[L]} />
+              <Toggle on={moduleOn(s.modules, m.id)} onChange={(v) => set({ modules: { [m.id]: v } })} label={m[L]} />
             </Row>
           );
         })}
