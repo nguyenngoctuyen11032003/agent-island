@@ -23,7 +23,9 @@ const turn = (messages: Array<{ role: "user" | "assistant"; content: string }>, 
 async function collect(it: AsyncIterable<StreamEvent>): Promise<StreamEvent[]> { const o: StreamEvent[] = []; for await (const e of it) o.push(e); return o; }
 const text = (evs: StreamEvent[]) => evs.filter((e) => e.t === "delta").map((e) => (e as { text: string }).text).join("");
 const lines = (f: string) => (existsSync(f) ? readFileSync(f, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as Record<string, any>) : []);
-const mk = (d?: ConstructorParameters<typeof LiveSession>[0]) => { const s = new LiveSession({ stallMs: 400, drainMs: 1000, ...d }); sessions.push(s); return s; };
+// Hạn "im lặng" của test phải phủ cả thời gian khởi động `node` của CLI giả (đo được > 400 ms trên Windows khi máy bận); sản phẩm dùng 60 s.
+const STALL_MS = 5000;
+const mk = (d?: ConstructorParameters<typeof LiveSession>[0]) => { const s = new LiveSession({ stallMs: STALL_MS, drainMs: 1000, ...d }); sessions.push(s); return s; };
 
 describe("claudeLiveArgs: không nới quyền", () => {
   it("giữ nguyên rào an toàn của claudeArgs, chỉ thêm --input-format stream-json", () => {
@@ -67,9 +69,9 @@ describe("LiveSession (CLI giả stream-json)", () => {
     const s = mk();
     const sp = spec({ FAKE_LOG: log });
     s.warm(sp);
-    await new Promise((r) => setTimeout(r, 300));
+    // Chờ tới khi CLI giả khởi động xong thay vì ngủ cố định 300 ms (node khởi động có thể lâu hơn).
+    await expect.poll(() => lines(log).some((l) => l.ev === "control_request" && l.sub === "initialize"), { timeout: STALL_MS }).toBe(true);
     expect(lines(log).filter((l) => l.ev === "user")).toHaveLength(0);
-    expect(lines(log).some((l) => l.ev === "control_request" && l.sub === "initialize")).toBe(true);
     const marks: string[] = [];
     await collect(s.run(sp, { ...turn([{ role: "user", content: "alo" }]), trace: (n, x) => marks.push(n + (x?.warm ? ":warm" : ":cold")) }));
     expect(marks).toContain("sent:warm");
@@ -111,12 +113,13 @@ describe("LiveSession (CLI giả stream-json)", () => {
     const sp = spec({ FAKE_LOG: log, FAKE_WORDS: "20", FAKE_DELAY: "15" });
     const ctl = new AbortController();
     const got: StreamEvent[] = [];
-    const t0 = Date.now();
-    let cancelledAt = 0;
+    // Đo từ lúc abort(), không tính thời gian khởi động tiến trình.
+    let abortedAt = 0;
+    let cancelledAt = Number.POSITIVE_INFINITY;
     for await (const e of s.run(sp, turn([{ role: "user", content: "dài" }], { signal: ctl.signal }))) {
       got.push(e);
-      if (e.t === "delta" && got.filter((x) => x.t === "delta").length === 2) ctl.abort();
-      if (e.t === "error") cancelledAt = Date.now() - t0;
+      if (e.t === "delta" && got.filter((x) => x.t === "delta").length === 2) { abortedAt = Date.now(); ctl.abort(); }
+      if (e.t === "error") cancelledAt = Date.now() - abortedAt;
     }
     expect(got.at(-1)).toMatchObject({ t: "error", code: "cancelled" });
     expect(cancelledAt).toBeLessThan(250);
@@ -150,7 +153,7 @@ describe("LiveSession (CLI giả stream-json)", () => {
 
   it("treo (không có dòng nào) → timeout, giết tiến trình; lượt sau chạy tiến trình mới", async () => {
     const log = join(tmp(), "l.ndjson");
-    const s = mk({ stallMs: 300 });
+    const s = mk({ stallMs: 3000 });
     const evs = await collect(s.run(spec({ FAKE_LOG: log, FAKE_HANG_ON_TURN: "1" }), turn([{ role: "user", content: "x" }])));
     expect(evs.at(-1)).toMatchObject({ t: "error", code: "timeout" });
     const e2 = await collect(s.run(spec({ FAKE_LOG: log }), turn([{ role: "user", content: "x" }])));
@@ -208,7 +211,7 @@ describe("createClaudeProvider: đường Live", () => {
   const prov = (env: Record<string, string>) => {
     const bin = { exe: process.execPath, prefixArgs: [FAKE], env };
     const p = createClaudeProvider({ settings: () => ({ timeoutSec: 20, web: false, claudePath: "", codexPath: "", models: {}, modelOverrides: { claude: [], codex: [] }, customModels: [] } as never), cwd: () => cwd },
-      { find: async () => bin as never, exec: async (_e, a) => (a.includes("--version") ? { code: 0, out: "2.1.348" } : { code: 0, out: '{"loggedIn":true}' }), liveStallMs: 400 });
+      { find: async () => bin as never, exec: async (_e, a) => (a.includes("--version") ? { code: 0, out: "2.1.348" } : { code: 0, out: '{"loggedIn":true}' }), liveStallMs: STALL_MS });
     return p;
   };
   it("req.live → tiến trình bền vững; không live → vẫn dùng đường cũ (một tiến trình mỗi lượt)", async () => {

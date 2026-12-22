@@ -51,6 +51,8 @@ export function measureLayout(opts) {
   const snippet = (e) => ((e.getAttribute && (e.getAttribute("aria-label") || e.getAttribute("title"))) || e.textContent || "").replace(/\s+/g, " ").trim().slice(0, 60);
   const isShown = (e, c) => {
     if (c.display === "none" || c.visibility === "hidden" || c.visibility === "collapse") return false;
+    // Chromium mới giấu nội dung <details> đóng bằng content-visibility nên hộp bao vẫn có kích thước: hỏi trình duyệt.
+    if (e.checkVisibility && !e.checkVisibility({ contentVisibilityAuto: true })) return false;
     const r = R(e);
     return r.width > 0 && r.height > 0;
   };
