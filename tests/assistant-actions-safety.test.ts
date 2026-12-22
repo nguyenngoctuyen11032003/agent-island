@@ -13,14 +13,14 @@ const NOW = Date.parse("2026-12-16T10:00:00+07:00");
 const fence = (o: unknown) => "```island-action\n" + JSON.stringify(o) + "\n```";
 const SAMPLES: IslandAction[] = [
   { type: "remind", at: NOW + 3_600_000, text: "r" }, { type: "ask", at: NOW + 3_600_000, text: "q", repeat: "daily" }, { type: "timer", minutes: 5, label: "t" },
-  { type: "note", text: "n" }, { type: "agent", agent: "codex", task: "làm gì đó", project: "Demo" }, { type: "open", query: "chrome" }, { type: "search", query: "giá vàng" },
+  { type: "note", text: "n" }, { type: "agent", agent: "codex", task: "làm gì đó", project: "Demo" }, { type: "open", query: "chrome" }, { type: "search", query: "giá vàng" }, { type: "computer", task: "mở Notepad" },
 ];
 
 describe("chính sách hành động", () => {
   it("mọi loại hành động đều khai báo và đều bắt buộc xác nhận", () => {
     expect(Object.keys(ACTION_POLICY).sort()).toEqual([...new Set(SAMPLES.map((a) => a.type))].sort());
     for (const a of SAMPLES) { expect(requiresConfirmation(a)).toBe(true); expect(ACTION_POLICY[a.type].confirm).toBe(true); }
-    expect(SAMPLES.filter(hasExternalEffect).map((a) => a.type).sort()).toEqual(["agent", "open", "search"]);
+    expect(SAMPLES.filter(hasExternalEffect).map((a) => a.type).sort()).toEqual(["agent", "computer", "open", "search"]);
   });
   it("loại gửi tin / email / tạo sự kiện / chạy lệnh KHÔNG tồn tại: bị bỏ khi mô hình đề xuất", () => {
     for (const type of ["send_message", "send_email", "email", "sms", "create_event", "calendar", "exec", "shell", "powershell", "delete", "http", "webhook", "reply", "forward", "zalo", "telegram", "post"]) {

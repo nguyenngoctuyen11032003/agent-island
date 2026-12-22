@@ -6,6 +6,13 @@
 
 ## [Chưa phát hành]
 
+### Trợ lý thao tác máy ngay từ chat
+
+- Bảo trợ lý làm việc trên máy (gõ hoặc nói): hiện thẻ "Điều khiển máy", xác nhận rồi làm ngay, không cần bật Chế độ làm việc hay chọn thư mục.
+- Chạy đúng Claude/Codex và model của cuộc trò chuyện; mức suy luận thấp cho nhanh; Codex ở sandbox chỉ đọc.
+- Island tự ẩn lúc trợ lý đang bấm để cú bấm không rơi vào chính nó; nút Dừng ở lớp phủ Điều khiển máy.
+- Trần mỗi việc thao tác máy: ít nhất 200 bước, 150 ảnh.
+
 ### Gói K — hiện đúng tab đã chọn, đề xuất trên bong bóng Orb, xác nhận bằng giọng nói, Hộp thư đầy đủ (2026-12-19)
 
 #### Thêm

@@ -151,6 +151,14 @@ export function agentSystemPrompt(o: PromptOpts): string {
   return [(vi ? VI_BASE : EN_BASE).replace("{cwd}", cwd), (vi ? VI_LEVEL : EN_LEVEL)[o.level], o.cu ? (vi ? VI_CU : EN_CU) : ""].filter(Boolean).join("\n");
 }
 
+/** Lời nhắc cho việc THAO TÁC MÁY gọi từ trợ lý chat: không phải việc lập trình, ưu tiên làm nhanh. */
+export function computerSystemPrompt(lang: "vi" | "en"): string {
+  const base = lang === "vi"
+    ? "Bạn là trợ lý thao tác máy của Agent Island: làm NGAY việc người dùng nhờ trên máy Windows của họ bằng công cụ điều khiển máy, như một người dùng thạo máy. Không đọc mã hay chạy lệnh trừ khi việc đó yêu cầu. Kế hoạch tối đa một dòng rồi hành động; không kể lể giữa các bước. Xong thì báo 1–3 câu bằng ngôn ngữ của người dùng: đã làm gì, kết quả đã kiểm."
+    : "You are Agent Island's computer-use assistant: do what the user asked on their Windows PC NOW with the computer-control tools, like a skilled user. Do not read code or run commands unless the task needs it. At most a one-line plan, then act; no narration between steps. When done, report in 1-3 sentences in the user's language: what you did and the result you verified.";
+  return `${base}\n${lang === "vi" ? VI_CU : EN_CU}`;
+}
+
 /** Tên công cụ điều khiển máy được phép trước (khớp mcp-config.ts của h-cu). */
 export const CU_ALLOWED_TOOLS = [`mcp__${CU_SERVER}`];
 

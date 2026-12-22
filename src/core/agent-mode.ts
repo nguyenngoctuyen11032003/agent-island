@@ -230,6 +230,8 @@ export interface AgentRunView {
   summary?: string;
   /** Có điều khiển máy trong phiên này. */
   cu: boolean;
+  /** Việc thao tác máy gọi từ trợ lý chat (không cần bật Chế độ làm việc). */
+  computer?: boolean;
   /** Ghi chú giới hạn theo nhà cung cấp (mã i18n), ví dụ codex-ask-readonly. */
   notes: string[];
 }

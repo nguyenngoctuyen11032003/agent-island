@@ -93,7 +93,12 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
   const [work, setWork] = useState(false);
   const wk = useWork();
   const { t: tw } = useWt();
-  const workOk = !!wk.status?.settings.enabled && !!wk.status.availability.available;
+  const workOn = !!wk.status?.settings.enabled && !!wk.status.availability.available;
+  // Việc thao tác máy gọi từ chat: vẫn phải thấy tiến độ + nút Dừng dù Chế độ làm việc đang tắt.
+  const computerRun = wk.run?.computer ? wk.run : null;
+  const workOk = workOn || !!computerRun;
+  const computerRunId = computerRun?.id;
+  useEffect(() => { if (computerRunId) setWork(true); }, [computerRunId]);
   useEffect(() => { void wk.refresh(); }, [focusSignal]); // eslint-disable-line react-hooks/exhaustive-deps
   const [speaking, setSpeaking] = useState(false);
   const [caption, setCaption] = useState({ you: "", ai: "" });
