@@ -8,6 +8,7 @@ import { Icon, StateIcon } from "./icons";
 import { useT } from "./i18n";
 import { Countdown } from "./Chips";
 import { Wave } from "./Wave";
+import { Gauge } from "./viz";
 import { useArtColor } from "./art";
 import { Cover, type MediaState } from "./MediaTab";
 import { useAppIcons } from "./appIcons";
@@ -83,6 +84,9 @@ function Right({ a, now, alone, roster, board }: { a: Activity; now: number; alo
   const col = useArtColor(artOf(a)?.art);
   const c = col?.accent ?? TONE[a.summary.tone ?? "info"];
   const media = artOf(a);
+  // Đang đếm ngược: vòng nhỏ cho biết còn bao nhiêu phần, có ích hơn sóng trang trí.
+  const total = (a.data as { totalMs?: number } | undefined)?.totalMs;
+  if (alone && a.summary.countdownTo && total) return <span className="lz-left" style={{ color: c }}><Gauge full value={(a.summary.countdownTo - now) / total}>{null}</Gauge></span>;
   if (alone) return <Wave active={LIVE_ICONS.has(a.summary.icon)} color={c} bars={4} size={16} />;
   // Hoạt động phụ luôn gọn: chỉ icon (ảnh bìa / icon ứng dụng / vòng xoay + số), không chen tên dài vào chỗ hẹp.
   const d = a.moduleId === "agents" ? (a.data as { source?: AgentSource; count?: number } | undefined) : undefined;

@@ -1,3 +1,4 @@
+import { useTq } from "../permq/i18n";
 import { useState } from "react";
 import type { Activity } from "../../core/activity";
 import { Countdown } from "../Chips";
@@ -28,9 +29,10 @@ export function reminderOf(a?: Activity): ReminderData | undefined {
  * Hoãn mở hàng 1/5/10 phút/"khi tôi rảnh" thay cho nội dung notice (island cắt phần tràn nên không dùng menu nổi).
  * "Tôi không họp" chỉ hiện (trong hàng Hoãn) khi main đang đoán là họp. Bấm phần còn lại của notice → mở tab Lịch như cũ.
  */
-export function ReminderNotice({ a, now, onOpen }: { a: Activity; now: number; onOpen(): void }) {
+export function ReminderNotice({ a, now, onOpen, detail }: { /** Chuột đang trên thông báo: hiện đủ chữ. */ detail?: boolean; a: Activity; now: number; onOpen(): void }) {
   const t = useT();
   const { t: tc } = useTc();
+  const { t: tq } = useTq();
   const r = reminderOf(a);
   const cal = api("calendar");
   const { state } = useCalendar();
@@ -39,7 +41,7 @@ export function ReminderNotice({ a, now, onOpen }: { a: Activity; now: number; o
   const stop = (fn: () => void) => (e: React.MouseEvent) => { e.stopPropagation(); fn(); };
   const done = (p: Promise<boolean>) => { void p.then(() => setSnoozing(false), () => setSnoozing(false)); };
   return (
-    <div className="notice cal-remind" onClick={() => { sendAck({ kind: "activity", moduleId: a.moduleId, key: a.key, createdAt: a.createdAt, ...(r ? { id: r.key } : {}) }); onOpen(); }}>
+    <div className={`notice cal-remind${detail ? " nd-open" : ""}`} onClick={() => { sendAck({ kind: "activity", moduleId: a.moduleId, key: a.key, createdAt: a.createdAt, ...(r ? { id: r.key } : {}) }); onOpen(); }}>
       <div className="notice-row">
         {!(r && snoozing) && <span className={`gicon ${a.summary.tone ?? ""}`}><Icon name={a.summary.icon} size={18} /></span>}
         {r && snoozing ? (
@@ -66,6 +68,7 @@ export function ReminderNotice({ a, now, onOpen }: { a: Activity; now: number; o
           <IconButton icon="x" label={t("calendar.dismiss")} onClick={stop(() => { void cal.dismiss(r.key).catch(() => {}); })} />
         )}
       </div>
+      {detail && <div className="nd"><div className="nd-hint">{tq("ndClickGeneric")}</div></div>}
     </div>
   );
 }

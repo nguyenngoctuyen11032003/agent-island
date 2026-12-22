@@ -96,6 +96,8 @@ const PATHS: Record<string, React.ReactElement> = {
   trash: <><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></>,
   back: <path d="M15 5l-7 7 7 7" />,
   tick: <path d="m5 12.5 4.5 4.5L19 7.5" />,
+  book: <><path d="M12 6.8C10.3 5.6 8 5 5 5a1 1 0 0 0-1 1v11.5a1 1 0 0 0 1 1c3 0 5.3.5 7 1.7 1.7-1.2 4-1.7 7-1.7a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1c-3 0-5.3.6-7 1.8Z" /><path d="M12 6.8v13.4" /></>,
+  day: <><rect x="4" y="5.5" width="16" height="14.5" rx="3.5" /><path d="M8.5 3.5v3.5M15.5 3.5v3.5M8.5 13.5l2.5 2.5 4.5-4.5" /></>,
   calendar: <><rect x="3.5" y="5" width="17" height="15" rx="3" /><path d="M3.5 10h17M8 3v4M16 3v4" /></>,
   speaker: <><path d="M4 9.5v5h4l5 4v-13l-5 4Z" /><path d="M16.5 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11" /></>,
   download: <path d="M12 4v11m0 0-4-4m4 4 4-4M5 19h14" />,

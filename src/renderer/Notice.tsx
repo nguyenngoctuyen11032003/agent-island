@@ -9,6 +9,10 @@ import { api } from "./ipc-ns";
 import type { AckPayload, AlwaysChoice } from "../core/agent-types";
 import { ackKey } from "../core/notify-class";
 import { agentxApi } from "./agents/client";
+import { useAgentx } from "./agents/hooks";
+import { useTe } from "./agents/i18n";
+import { useSessionDetail } from "./agents/session-detail";
+import { TurnSummaryLineView } from "./agents/TurnSummaryLine";
 import { decideVia, windowActions, type Invoke } from "./permq/actions";
 import { useTq } from "./permq/i18n";
 import { canAlways, isPermExpired, type DecideOpts, type OnDecide } from "./permq/model";
@@ -199,7 +203,27 @@ function TerminalRow({ session, note }: { session: SessionView; note: string }) 
   );
 }
 
-export function AgentNotice({ session, now, perms, onOpen, sessions, defaults }: { session: SessionView; now: number; perms: PermissionView[]; onOpen(): void; sessions?: SessionView[]; defaults?: Partial<AlwaysChoice> }) {
+/** Rê chuột lên thông báo agent: việc đã giao, kết quả thật, số liệu và các bước cuối, ngay trong thẻ. Nhấp thẻ mở đúng phiên. */
+function AgentDetail({ session }: { session: SessionView }) {
+  const { t: tq } = useTq();
+  const { te } = useTe();
+  const ax = useAgentx();
+  const s = useSessionDetail(session) ?? session;
+  const sum = s.state === "done" ? ax.state.summaries.find((x) => x.sessionId === s.id) : undefined;
+  const task = s.taskTitle ?? s.title;
+  const result = s.followUp?.excerpt ?? s.failure?.message ?? (s.state === "waiting" ? s.waitingMessage : undefined) ?? sum?.line;
+  const steps = s.timeline.filter((i) => i.label && i.kind !== "prompt" && i.kind !== "stop").slice(-3);
+  return (
+    <div className="nd">
+      {task && <div className="nd-task"><span className="nd-k">{tq("ndTask")}</span><span className="nd-text sens">{task}</span></div>}
+      {result && <div className="nd-result sens">{result}</div>}
+      {sum && <TurnSummaryLineView summary={{ ...sum, line: undefined }} te={te} />}
+      {steps.length > 0 && <ul className="nd-steps" aria-label={tq("ndSteps")}>{steps.map((i) => <li key={i.id} className={i.ok === false ? "fail" : ""}><span className="nd-dot" /><span className="nd-step sens">{i.label}</span></li>)}</ul>}
+    </div>
+  );
+}
+
+export function AgentNotice({ session, now, perms, onOpen, sessions, defaults, detail }: { /** Chuột đang trên thông báo: hiện chi tiết tại chỗ. */ detail?: boolean; session: SessionView; now: number; perms: PermissionView[]; onOpen(): void; sessions?: SessionView[]; defaults?: Partial<AlwaysChoice> }) {
   const t = useT();
   const { t: tq } = useTq();
   const perm = perms[0];
@@ -217,7 +241,8 @@ export function AgentNotice({ session, now, perms, onOpen, sessions, defaults }:
     sendAck({ kind: "agent", sessionId: head.id, ...(k ? { ackKey: k } : {}) });
     onOpen();
   };
-  const subText = perm ? `${perm.tool}: ${perm.target}` : askNext ? (head.followUp?.excerpt ?? head.failure?.message ?? tq("askFailed")) : actionText(head, now, t);
+  const more = !!detail && !perm;
+  const subText = more ? head.cwd : perm ? `${perm.tool}: ${perm.target}` : askNext ? (head.followUp?.excerpt ?? head.failure?.message ?? tq("askFailed")) : actionText(head, now, t);
   return (
     <div className={`notice ${waiting ? "waiting" : "done"}${askNext ? " ask" : ""}${seen ? " pq-seen-root" : ""}`} onClick={click}>
       <div className="notice-row">
@@ -229,6 +254,8 @@ export function AgentNotice({ session, now, perms, onOpen, sessions, defaults }:
         <span className="time">{elapsed(head, now)}</span>
       </div>
       {seen && <span className="pq-seen" role="status" title={tq("seenUndecidedHint")}>{tq("seenUndecided")}</span>}
+      {more && <AgentDetail session={head} />}
+      {more && !waiting && !askNext && <TerminalRow session={head} note={tq("ndClick")} />}
       {waiting && !hasCard && <TerminalRow session={head} note={tq("answerAtTerminal")} />}
       {askNext && <TerminalRow session={head} note={head.followUp ? tq("askNext") : tq("askFailed")} />}
       {/* Từ 2 yêu cầu: hàng đợi có "1/3", điều hướng, duyệt hàng loạt có xác nhận; yêu cầu cũ nhất không bị chôn. */}
@@ -252,12 +279,13 @@ function CopyCode({ a }: { a: Activity }) {
 }
 
 /** Thông báo chung cho mọi module (cảnh báo hệ thống, hết giờ...). */
-export function GenericNotice({ a, now, onOpen }: { a: Activity; now: number; onOpen(): void }) {
+export function GenericNotice({ a, now, onOpen, detail }: { /** Chuột đang trên thông báo: hiện đủ chữ thay vì cắt một dòng. */ detail?: boolean; a: Activity; now: number; onOpen(): void }) {
   // Nhấp = đã đọc: thông báo thoáng qua tự đóng, mục hộp thư tương ứng (Windows toast, nhắc việc) đánh dấu đã đọc.
   const id = (a.data as { id?: unknown } | undefined)?.id;
   const click = () => { sendAck({ kind: "activity", moduleId: a.moduleId, key: a.key, createdAt: a.createdAt, ...(typeof id === "string" ? { id } : {}) }); onOpen(); };
+  const { t: tq } = useTq();
   return (
-    <div className="notice" onClick={click}>
+    <div className={`notice${detail ? " nd-open" : ""}`} onClick={click}>
       <div className="notice-row">
         <span className={`gicon ${a.summary.tone ?? ""}`}><Icon name={a.summary.icon} size={18} /></span>
         <div className="grow">
@@ -267,6 +295,9 @@ export function GenericNotice({ a, now, onOpen }: { a: Activity; now: number; on
         {a.summary.countdownTo && <span className="time"><Countdown to={a.summary.countdownTo} now={now} /></span>}
         <CopyCode a={a} />
       </div>
+      {detail && (
+        <div className="nd"><div className="nd-hint">{tq("ndClickGeneric")}</div></div>
+      )}
     </div>
   );
 }

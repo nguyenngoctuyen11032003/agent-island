@@ -30,17 +30,21 @@ try {
   await set({ hiddenTabs: [], modules: { controls: true, calendar: true, notifications: true, inbox: true, study: true, media: true, clipboard: true, notes: true, system: true }, features: { clip: { enabled: true }, quick: { enabled: ["units", "clocks", "color", "shot"] } } });
   await c.eval(`(async () => { const w = window.island; for (const s of ["Gửi báo cáo tuần 17h", "Mua sữa ngày mai", "Đọc lại hợp đồng thứ hai"]) await w.task.invoke("add", s).catch(() => 0);
     for (const s of ["Ý tưởng: island tự thu khi đang trình chiếu #ý-tưởng", "Số phòng họp mới là 3A", "Danh sách việc cần hỏi khách"]) await w.note.invoke("save", { text: s }).catch(() => 0); return 1; })()`);
+  const shot = async (name) => { const r = JSON.parse(await c.eval("(() => { const r = document.querySelector('.island').getBoundingClientRect(); return JSON.stringify({ x: r.x, y: r.y, width: r.width, height: r.height, scale: 1.5 }); })()")); const { data } = await c.send("Page.captureScreenshot", { format: "png", clip: r }); writeFileSync(join(OUT, `${name}.png`), Buffer.from(data, "base64")); };
+  const openUp = async () => { await c.eval("document.querySelector('.island button, .island .notice').click(); setTimeout(() => document.querySelector('.dock [data-dock-id=pin]')?.click(), 60)"); await waitFor(c, "!!document.querySelector('.dock')", 8000, "khung bung"); await sleep(1000); };
+  await openUp(); await shot("empty");
   const T = Date.now(), ev = (id, cwd, p, ago) => postJson(app.port, app.token, "/event", { v: 1, ts: T - ago, env: { entrypoint: "cli" }, payload: { session_id: id, cwd: "C:\\work\\" + cwd, ...p } });
   for (const [id, cwd, t] of [["s1", "web-app", "Sửa lỗi đăng nhập"], ["s2", "api-server", "Thêm API thanh toán"], ["s3", "docs-site", "Viết hướng dẫn cài đặt"]]) { await ev(id, cwd, { hook_event_name: "SessionStart", source: "startup" }, 300000); await ev(id, cwd, { hook_event_name: "UserPromptSubmit", prompt: t }, 200000); }
   await ev("s3", "docs-site", { hook_event_name: "Stop" }, 5000);
   await sleep(1500);
-  const shot = async (name) => { const r = JSON.parse(await c.eval("(() => { const r = document.querySelector('.island').getBoundingClientRect(); return JSON.stringify({ x: r.x, y: r.y, width: r.width, height: r.height, scale: 1.5 }); })()")); const { data } = await c.send("Page.captureScreenshot", { format: "png", clip: r }); writeFileSync(join(OUT, `${name}.png`), Buffer.from(data, "base64")); };
   await shot("pill");
-  await c.eval("document.querySelector('.island button, .island .notice').click(); setTimeout(() => document.querySelector('.dock [data-dock-id=pin]')?.click(), 60)");
-  await waitFor(c, "!!document.querySelector('.dock')", 8000, "khung bung"); await sleep(1200); await shot("home");
+  await shot("home");
   for (const id of ["agents", "timer", "notes", "clip", "system", "today", "calendar", "study", "inbox", "controls", "quick", "assistant"]) {
     await c.eval(`window.island.invoke("open:tab", "${id}").then(() => 1, () => 0)`); await sleep(900); await shot(id);
   }
+  // Đang chạy phiên tập trung: thẻ trên trang chủ, trang Tập trung, viên thuốc.
+  await c.eval('window.island.invoke("pomodoro:begin", "focus", 25, "Viết báo cáo").then(() => 1)'); await c.eval(`window.island.invoke("open:tab", "timer").then(() => 1, () => 0)`); await sleep(1200); await shot("timer-run");
+  await c.eval('window.island.invoke("open:tab", "home").then(() => 1, () => 0)'); await sleep(900); await shot("home-run");
   console.log("xong", OUT);
 } finally { await app.close(); }
 process.exit(0);
