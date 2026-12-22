@@ -1,6 +1,7 @@
 // Mô hình thuần của huy hiệu/bảng roster: từ AgentRoster → những gì cần vẽ và đọc lên. Không React, test được trực tiếp.
 import { NEED_REASONS, buildRoster, type AgentRoster, type NeedReason, type RosterNeed, type UnitState } from "../../../core/agent-roster";
 import type { Snapshot } from "../../../core/types";
+import { BOARD_NEEDS, type AgentBoard, type BoardNeed } from "../../../core/agent-board";
 import type { RosterIconName } from "./icons";
 import type { Rt } from "./i18n";
 
@@ -51,6 +52,30 @@ export function badgeModel(r: AgentRoster, rt: Rt): BadgeModel {
   add("failed", "failed", "ariaFailed");
   add("done", "done", "ariaDone");
   return { chips, attention: r.attention, active: r.active, working: r.working, aria: ariaOf(r, rt) };
+}
+
+const BOARD_ICON: Record<BoardNeed, RosterIconName> = { permission: "permission", question: "question", plan: "plan", input: "input", error: "error", reply: "reply" };
+const BOARD_REASON: Record<BoardNeed, NeedReason> = { permission: "permission", question: "question", plan: "plan", input: "input", error: "error", reply: "input" };
+
+/**
+ * Huy hiệu đếm theo PHIÊN chính (bảng agent): mỗi tab AI = 1, agent phụ không cộng thêm. "Xong" chỉ đếm phiên có kết quả CHƯA XEM.
+ * Lượt xong mà AI hỏi lại ("reply") dùng hình bong bóng hỏi.
+ */
+export function badgeFromBoard(b: AgentBoard, rt: Rt): BadgeModel {
+  const chips: BadgeChip[] = [];
+  for (const n of BOARD_NEEDS) {
+    const c = b.needsByReason[n];
+    if (c > 0) chips.push({ id: `needs:${n}`, kind: "needs", icon: BOARD_ICON[n], count: c, reason: BOARD_REASON[n], label: `${rt("ariaNeeds", { n: c })}: ${n === "reply" ? rt("reason_reply") : reasonText(BOARD_REASON[n], rt)}` });
+  }
+  if (b.counts.running > 0) chips.push({ id: "running", kind: "running", icon: "running", count: b.counts.running, label: rt("ariaRunning", { n: b.counts.running }) });
+  if (b.counts.unseen > 0) chips.push({ id: "done", kind: "done", icon: "done", count: b.counts.unseen, label: rt("ariaDone", { n: b.counts.unseen }) });
+  const active = b.counts.needs + b.counts.running;
+  const parts: string[] = [];
+  if (b.counts.needs) parts.push(rt("ariaNeeds", { n: b.counts.needs }));
+  if (b.counts.running) parts.push(rt("ariaRunning", { n: b.counts.running }));
+  if (b.counts.unseen) parts.push(rt("ariaDone", { n: b.counts.unseen }));
+  const aria = active === 0 && !b.counts.unseen ? rt("ariaNone") : `${rt("ariaSessions", { n: b.items.length })}: ${parts.join(", ")}`;
+  return { chips, attention: b.counts.needs > 0, active, working: b.counts.running, aria };
 }
 
 /** "11 agent đang hoạt động, gồm 10 subagent: 2 cần bạn (1 Xin quyền, 1 Câu hỏi), 8 đang chạy, 1 đang chuẩn bị, 3 đã xong". */

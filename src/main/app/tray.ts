@@ -3,10 +3,10 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { saveSettings } from "../settings";
 import { safeSend } from "../integrate";
-import { rosterTooltip } from "../../core/agent-roster";
+import { boardTooltip } from "../../core/agent-board";
 import { TRAY_TEXT, trayTip } from "../../core/tray-text";
 import { ctx, dnd, modOn, store } from "./context";
-import { agentRoster, pushState } from "./snapshot";
+import { agentBoard, pushState } from "./snapshot";
 import { getInbox } from "../modules/inbox";
 import { openAssistant, openLive, openSettings } from "./windows";
 
@@ -40,7 +40,7 @@ export function refreshTray() {
   const live = store.all().filter((s) => s.state !== "ended");
   const waiting = live.filter((s) => s.state === "waiting").length;
   // Đếm theo đơn vị (agent chính + subagent) và "cần bạn" theo lý do; khi module Agents tắt thì dùng cách đếm phiên cũ.
-  const tip = modOn("agents") ? rosterTooltip(agentRoster(), dnd(), ctx.settings.language) : "";
+  const tip = modOn("agents") ? boardTooltip(agentBoard(), dnd(), ctx.settings.language) : "";
   // Số tin chưa đọc của hộp thư (cùng số với huy hiệu trên island: popup ↔ hộp thư ↔ roster ↔ khay đồng bộ).
   let unread = 0;
   try { unread = modOn("inbox") ? getInbox()?.counts().unread ?? 0 : 0; } catch { /* hộp thư đang đóng */ }

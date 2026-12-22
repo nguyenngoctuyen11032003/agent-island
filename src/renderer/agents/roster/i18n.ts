@@ -5,7 +5,8 @@ import { LangContext, type Lang } from "../../i18n";
 export const DICT = {
   vi: {
     needsYou: "Cần bạn", running: "Đang chạy", preparing: "Đang chuẩn bị", done: "Đã xong", failed: "Thất bại", silent: "Im lặng", idle: "Rảnh",
-    reason_permission: "Xin quyền", reason_question: "Câu hỏi", reason_plan: "Duyệt kế hoạch", reason_input: "Cần bổ sung thông tin", reason_error: "Lỗi",
+    reason_permission: "Xin quyền", reason_question: "Câu hỏi", reason_plan: "Duyệt kế hoạch", reason_input: "Cần bổ sung thông tin", reason_error: "Lỗi", reason_reply: "AI đang hỏi bạn",
+    ariaSessions: "{n} phiên agent",
     ariaNone: "Không có agent nào đang chạy",
     ariaActive: "{n} agent đang hoạt động",
     ariaSubs: "gồm {n} subagent",
@@ -29,7 +30,8 @@ export const DICT = {
   },
   en: {
     needsYou: "Needs you", running: "Running", preparing: "Preparing", done: "Done", failed: "Failed", silent: "Quiet", idle: "Idle",
-    reason_permission: "Permission", reason_question: "Question", reason_plan: "Plan review", reason_input: "Needs more info", reason_error: "Error",
+    reason_permission: "Permission", reason_question: "Question", reason_plan: "Plan review", reason_input: "Needs more info", reason_error: "Error", reason_reply: "Agent is asking you",
+    ariaSessions: "{n} agent sessions",
     ariaNone: "No agents running",
     ariaActive: "{n} agents active",
     ariaSubs: "including {n} subagents",

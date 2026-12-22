@@ -6,7 +6,9 @@ import { alive } from "../integrate";
 import { saveNote, defaultNotesDir } from "../modules/notes";
 import { broker, ctx, mods, store } from "./context";
 import { studyActiveSubject } from "../modules/ent";
-import { snapshot } from "./snapshot";
+import { pushState, snapshot } from "./snapshot";
+import { markSessionSeen } from "./notice-state";
+import { placeOf } from "../../core/agent-identity";
 import { buildMenu, snooze } from "./tray";
 import { keyboard, openSettings } from "./windows";
 
@@ -44,7 +46,11 @@ export function registerCoreIpc() {
   h("session:focus", async (_e, id: string) => {
     const s = store.get(id);
     if (!s) return { ok: false, message: "Phiên không còn tồn tại" };
-    return focusWindow({ pid: s.pid, cwd: s.cwd, projectName: s.projectName, vscode: s.source === "vscode", title: s.title, envLabel: s.envLabel });
+    const place = placeOf(s);
+    const r = await focusWindow({ pid: s.pid, cwd: s.cwd, projectName: s.projectName, vscode: s.source === "vscode" || place === "vscode" || place === "vscodeTerminal", title: s.title, envLabel: s.envLabel });
+    // Đã nhảy tới cửa sổ của phiên: kết quả/câu hỏi của nó coi như đã xem.
+    if (r?.ok) { markSessionSeen(id); pushState(); }
+    return r;
   });
   h("session:hide", (_e, id: string) => store.hide(id));
   h("history:clear", () => store.clearHistory());

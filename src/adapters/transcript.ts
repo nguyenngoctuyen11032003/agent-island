@@ -3,6 +3,7 @@ import { closeSync, fstatSync, openSync, readSync } from "node:fs";
 /** Thống kê đọc từ transcript JSONL. Chỉ đọc, đọc tăng dần theo offset. TODO: định dạng có thể đổi theo phiên bản Claude Code. */
 export interface TranscriptStats {
   tokens: number;
+  /** Tên phiên: tên bạn tự đặt (/rename, "custom-title") nếu có, không thì tên Claude tự đặt ("ai-title", cập nhật theo phiên). */
   title?: string;
 }
 
@@ -12,6 +13,7 @@ interface Cursor {
   tokens: number;
   seenMsg: Set<string>;
   title?: string;
+  customTitle?: string;
 }
 
 export class TranscriptReader {
@@ -35,7 +37,8 @@ export class TranscriptReader {
         for (const line of lines) parseLine(line, c);
       }
       this.cursors.set(path, c);
-      return { tokens: c.tokens, title: c.title };
+      const title = c.customTitle ?? c.title;
+      return { tokens: c.tokens, ...(title ? { title } : {}) };
     } catch {
       return null;
     } finally {
@@ -47,10 +50,11 @@ export class TranscriptReader {
 }
 
 function parseLine(line: string, c: Cursor) {
-  if (!line.includes('"usage"') && !line.includes('"ai-title"')) return; // tránh parse thừa
+  if (!line.includes('"usage"') && !line.includes('"ai-title"') && !line.includes('"custom-title"')) return; // tránh parse thừa
   let o: any;
   try { o = JSON.parse(line); } catch { return; }
-  if (o?.type === "ai-title" && typeof o.aiTitle === "string") c.title = o.aiTitle;
+  if (o?.type === "ai-title" && typeof o.aiTitle === "string" && o.aiTitle.trim()) c.title = o.aiTitle.trim().slice(0, 80);
+  if (o?.type === "custom-title" && typeof o.customTitle === "string") c.customTitle = o.customTitle.trim().slice(0, 80) || undefined;
   if (o?.type === "assistant" && o.message?.usage) {
     const id: string = o.message.id ?? o.uuid ?? "";
     // Một message API có thể xuất hiện nhiều dòng (mỗi content block): chỉ tính một lần.

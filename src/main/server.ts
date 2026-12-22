@@ -249,7 +249,7 @@ function sanitizeEnvelope(e: Record<string, unknown>): void {
   if (host === undefined) return;
   if (!isObj(host)) { delete e.env; return; }
   for (const k of ["entrypoint", "termProgram"]) if (host[k] !== undefined && typeof host[k] !== "string") delete host[k];
-  for (const k of ["wtSession", "vscode"]) if (host[k] !== undefined && typeof host[k] !== "boolean") delete host[k];
+  for (const k of ["wtSession", "vscode", "attended"]) if (host[k] !== undefined && typeof host[k] !== "boolean") delete host[k];
 }
 
 function listen(server: Server, port: number, host: string): Promise<Server> {

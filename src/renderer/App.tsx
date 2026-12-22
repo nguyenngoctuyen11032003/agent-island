@@ -8,6 +8,7 @@ import { chime } from "./sound";
 import { useNow, useSnapshot } from "./useSnapshot";
 import { useUiSettings } from "./design";
 import { useRoster } from "./agents/roster";
+import { useBoard } from "./agents/board/model";
 import { BubblePair, IslandFrame } from "./island/index";
 import { chooseView, viewSize } from "../core/island-view";
 import type { IslandView } from "../core/m7-types";
@@ -90,6 +91,8 @@ export function App() {
   // M7: data-scheme (island luôn tối), data-motion và --ai-text-scale lên <html> theo settings.features.ui.
   const uiState = useUiSettings({ surface: "island", snapshot: snap });
   const roster = useRoster(snap ?? undefined);
+  // Bảng theo phiên chính: số trên viên thuốc = số tab AI (agent phụ gộp vào phiên cha, phiên chạy nền ẩn).
+  const board = useBoard(snap ?? undefined, roster);
   const motionPref = snap?.settings.motion ?? "system";
   const reduce = shouldReduceMotion(motionPref, !!useReducedMotion());
   // ---- ux-smart-ui: Island thông minh → Orb (xem src/renderer/orb/ và NOTES/ux-smart-ui.md) ----
@@ -594,8 +597,8 @@ export function App() {
         >
           <IslandRecDot />
             <div ref={setContent} className="content">
-              {bubblesOn && bubbleChoice?.primary && bubbleChoice.secondary && <BubblePair primary={bubbleChoice.primary} secondary={bubbleChoice.secondary} onActivate={(a) => openActivity(a)} onSwap={() => setSwapped(swapped === pairKey ? null : pairKey)} renderBubble={(a, role) => bubbleBody(a, role, snap.data.media as MediaState | undefined, roster)} />}
-              {cmode === "pill" && !bubblesOn && <Pill arb={arb} sessions={snap.sessions} dnd={snap.settings.dnd} now={now} onOpen={() => openActivity(primary)} media={snap.data.media as MediaState | undefined} saving={saving} roster={roster} />}
+              {bubblesOn && bubbleChoice?.primary && bubbleChoice.secondary && <BubblePair primary={bubbleChoice.primary} secondary={bubbleChoice.secondary} onActivate={(a) => openActivity(a)} onSwap={() => setSwapped(swapped === pairKey ? null : pairKey)} renderBubble={(a, role) => bubbleBody(a, role, snap.data.media as MediaState | undefined, roster, board)} />}
+              {cmode === "pill" && !bubblesOn && <Pill arb={arb} sessions={snap.sessions} dnd={snap.settings.dnd} now={now} onOpen={() => openActivity(primary)} media={snap.data.media as MediaState | undefined} saving={saving} roster={roster} board={board} />}
               {cmode === "pill" && !bubblesOn && snap.settings.modules.inbox === true && <InboxBadge className="inb-pill" counts={(snap.data.inbox as InboxSnapData | undefined)?.counts} topPriority={(snap.data.inbox as InboxSnapData | undefined)?.topPriority} />}
               {cmode === "pill" && !bubblesOn && snap.profile && <ProfileBadge className="prf-pill" />}
               {cmode === "pill" && !bubblesOn && snap.profile?.policy.display === "edge-reveal" && (snap.data.media || snap.profile.hiddenCount > 0) && <MovieEdge media={snap.data.media as never} hiddenCount={snap.profile.hiddenCount} onOpenInbox={openFromClick} />}

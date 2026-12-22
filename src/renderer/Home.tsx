@@ -3,7 +3,10 @@ import { MediaCard, type MediaState } from "./MediaTab";
 import { PermCard } from "./Notice";
 import type { View } from "./Expanded";
 import { Countdown } from "./Chips";
-import { actionText, elapsed, duration, SOURCE_LABEL, ACTIVE_ORDER } from "./format";
+import { duration } from "./format";
+import { useRoster } from "./agents/roster";
+import { avatarState, iconSource, placeText, statusLine, timeText, useBoard } from "./agents/board/model";
+import { useBt } from "./agents/board/i18n";
 import { useT } from "./i18n";
 import { AgentAvatar, FocusIcon, Icon } from "./icons";
 import type { SystemState } from "./SystemTab";
@@ -27,6 +30,9 @@ function Ring({ pct, children }: { pct: number; children: React.ReactNode }) {
 /** Trang chủ: chỉ gồm các thẻ đang có dữ liệu thật. Không có gì thì chỉ có đồng hồ và gợi ý. */
 export function Home({ snap, now, openView, setToast }: { snap: Snapshot; now: number; openView(v: View, detailId?: string): void; setToast?(m: string): void }) {
   const t = useT();
+  const roster = useRoster(snap);
+  const board = useBoard(snap, roster);
+  const { bt } = useBt();
   const lang = snap.settings.language;
   const mods = snap.settings.modules;
   const on = (id: string) => mods[id] !== false;
@@ -38,7 +44,8 @@ export function Home({ snap, now, openView, setToast }: { snap: Snapshot; now: n
   const sched = snap.data.schedule as Sched | undefined;
   const sys = on("system") ? (snap.data.system as SystemState | undefined) : undefined;
 
-  const live = on("agents") ? snap.sessions.filter((s) => !s.hidden && s.state !== "ended").sort((a, b) => ACTIVE_ORDER.indexOf(a.state) - ACTIVE_ORDER.indexOf(b.state) || b.startedAt - a.startedAt) : [];
+  // Phiên chính theo thứ tự ưu tiên của bảng (cần bạn > đang chạy > xong): agent phụ và phiên chạy nền không chiếm chỗ.
+  const live = on("agents") ? board.items : [];
   const perms = on("agents") ? snap.permissions : [];
   const sysAlert = !!sys && (sys as SystemState & { hot?: boolean }).hot === true;
   const nextSched = sched?.items.slice().sort((a, b) => a.at - b.at)[0];
@@ -128,17 +135,21 @@ export function Home({ snap, now, openView, setToast }: { snap: Snapshot; now: n
         <section className="card agents-card">
           <div className="card-head"><Icon name="agent" size={13} /><span>{t("agents")}</span><span className="grow" /><button className="link" onClick={() => openView("agents")}>{t("seeAll")}</button></div>
           <ul className="rows">
-            {live.slice(0, 4).map((s) => (
-              <li key={s.id} className={`row agent-row ${s.state}`} onClick={() => openView("agents", s.id)}>
-                <AgentAvatar state={s.state} label={t(s.state)} source={s.source} />
-                <div className="grow">
-                  <div className="title"><span className="nm">{s.displayName}</span>{(s.source === "codex" || s.source === "unknown") && <span className="src">{SOURCE_LABEL[s.source]}</span>}</div>
-                  <div className="sub sens">{actionText(s, now, t)}</div>
-                </div>
-                <span className="time">{elapsed(s, now)}</span>
-                <button className="icon-btn round" onClick={(e) => focus(s.id, e)} title={t("focus")} aria-label={t("focus")}><FocusIcon size={15} /></button>
-              </li>
-            ))}
+            {live.slice(0, 4).map((it) => {
+              const line = statusLine(it, bt);
+              const st = avatarState(it);
+              return (
+                <li key={it.sessionId} className={`row agent-row ${st}`} onClick={() => openView("agents", it.sessionId)}>
+                  <AgentAvatar state={st} label={bt(it.status === "needs" ? "needs" : it.status)} source={iconSource(it)} />
+                  <div className="grow">
+                    <div className="title"><span className="nm">{it.dup ? `${it.name} #${it.dup}` : it.name}</span><span className="src">{placeText(it, lang)}</span></div>
+                    <div className="sub sens">{line.text ? `${line.head} · ${line.text}` : line.head}</div>
+                  </div>
+                  <span className="time">{timeText(it, now, bt)}</span>
+                  <button className="icon-btn round" onClick={(e) => focus(it.sessionId, e)} title={bt("jump")} aria-label={bt("jumpAria", { name: it.name })}><FocusIcon size={15} /></button>
+                </li>
+              );
+            })}
           </ul>
           {live.length > 4 && <div className="sub">+{live.length - 4}</div>}
         </section>

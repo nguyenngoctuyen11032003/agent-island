@@ -14,13 +14,16 @@ import type { TurnSummary } from "../core/agent-types";
 import { cutEnded } from "./agents/ended-cut";
 import { launchText, type LaunchRes } from "./agents/launch-msg";
 import { focusMessage } from "./agents/focus";
-import { RosterPanel, useRoster } from "./agents/roster";
+import { useRoster } from "./agents/roster";
+import { BoardView, type BoardActions } from "./agents/board/BoardView";
+import { useBoard, type BoardFilter } from "./agents/board/model";
+import { useBt } from "./agents/board/i18n";
 import { useAgentx, type AgentxApi } from "./agents/hooks";
 import { useSessionDetail } from "./agents/session-detail";
 import { useTe } from "./agents/i18n";
 import { InsightBannerView } from "./agents/InsightBanner";
-import { buildList, prefsKey, readPrefs, type Row } from "./agents/session-model";
-import { RowChips, SessionGroups, SessionToolbarView, type RowActions } from "./agents/SessionList";
+import { buildList, HIDE_OLD_CHOICES, prefsKey, readPrefs, type Row } from "./agents/session-model";
+import { RowChips } from "./agents/SessionList";
 import type { AgentxState } from "./agents/client";
 import { isRealKey } from "./i18n/ime";
 
@@ -78,18 +81,22 @@ export function AgentsTabView({ snap, now, setToast, detailId, setDetailId, agen
   const t = useT();
   const roster = useRoster(snap);
   const { lang, te } = useTe();
+  const { bt } = useBt();
   const [showEnded, setShowEnded] = useState(false);
   const [endedPages, setEndedPages] = useState(1);
+  const [showBackground, setShowBackground] = useState(false);
   const prefs = useMemo(() => readPrefs(snap.settings.features), [snap.settings.features]);
-  // Lựa chọn hiển thị đổi ngay (lạc quan) rồi mới lưu; cài đặt thật đổi (từ Cài đặt/phiên khác) thì bỏ lựa chọn cục bộ.
-  const [view, setView] = useState<{ groupByProject?: boolean; onlyNeedsMe?: boolean }>({});
+  // Bộ lọc đổi ngay (lạc quan) rồi mới lưu "chỉ hiện cần tôi"; cài đặt thật đổi (từ Cài đặt/phiên khác) thì bỏ lựa chọn cục bộ.
+  const [filterLocal, setFilterLocal] = useState<BoardFilter | null>(null);
   const key = prefsKey(prefs);
-  useEffect(() => setView({}), [key]);
-  const eff = { ...prefs, ...view };
-  const model = useMemo(() => buildList(snap.sessions, eff, snap.permissions, now), [snap.sessions, snap.permissions, eff.groupByProject, eff.onlyNeedsMe, eff.hideOlderHours, eff.pinned, eff.aliases, now]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => setFilterLocal(null), [key]);
+  const filter: BoardFilter = filterLocal ?? (prefs.onlyNeedsMe ? "needs" : "all");
+  const board = useBoard(snap, roster, { showBackground });
+  // Lịch sử (phiên đã đóng) vẫn dùng mô hình danh sách cũ: ẩn phiên cũ theo giờ, tên đặt tay.
+  const model = useMemo(() => buildList(snap.sessions, { ...prefs, onlyNeedsMe: false }, snap.permissions, now), [snap.sessions, snap.permissions, prefs, now]);
   const summaries = useMemo(() => new Map<string, TurnSummary>((agentx?.summaries ?? []).map((m) => [m.sessionId, m])), [agentx?.summaries]);
   const rows = useMemo(() => new Map<string, Row>([...model.groups.flatMap((g) => g.rows), ...model.ended].map((r) => [r.s.id, r])), [model]);
-  const nameOf = (id: string) => rows.get(id)?.name ?? prefs.aliases[id] ?? snap.sessions.find((x) => x.id === id)?.displayName ?? "?";
+  const nameOf = (id: string) => board.items.find((i) => i.sessionId === id)?.name ?? rows.get(id)?.name ?? prefs.aliases[id] ?? snap.sessions.find((x) => x.id === id)?.displayName ?? "?";
   // Phiên đã xong/ẩn trong ảnh chụp là bản cắt gọn: màn chi tiết lấy bản đầy đủ theo yêu cầu (agentx:detail).
   const detail = useSessionDetail(detailId ? snap.sessions.find((s) => s.id === detailId) : undefined);
   const insights = (agentx?.insights ?? []).filter((i) => snap.sessions.some((s) => s.id === i.sessionId && !s.hidden));
@@ -100,17 +107,23 @@ export function AgentsTabView({ snap, now, setToast, detailId, setDetailId, agen
     const m = focusMessage(r, lang);
     if (m) setToast(m);
   };
-  const rowActions: RowActions = {
+  const boardActions: BoardActions = {
     open: (id) => openDetail(id),
-    focus: (row, e) => void focus(row.s.id, e),
+    focus: (id, e) => void focus(id, e),
     hide: (id, e) => { e.stopPropagation(); void window.island.invoke("session:hide", id); },
     pin: async (id, on) => { if (!(await actions.pin(id, on))) setToast(te("saveFail")); },
     rename: (id, name) => actions.rename(id, name),
   };
-  const setViewPref = (patch: { groupByProject?: boolean; onlyNeedsMe?: boolean }) => { setView((v) => ({ ...v, ...patch })); void actions.setView(patch); };
+  const setFilter = (f: BoardFilter) => {
+    setFilterLocal(f);
+    if ((f === "needs") !== prefs.onlyNeedsMe) void actions.setView({ onlyNeedsMe: f === "needs" });
+  };
   const banner = (list: typeof insights): ReactNode => (
     <InsightBannerView insights={list} usage={snap.usage} now={now} lang={lang} te={te} nameOf={nameOf} onDismiss={(id) => void actions.dismiss(id)} onOpen={(id) => openDetail(id)} />
   );
+  const pinned = useMemo(() => new Set(prefs.pinned), [prefs.pinned]);
+  const renamed = useMemo(() => new Set(Object.keys(prefs.aliases)), [prefs.aliases]);
+  const hideChoices = HIDE_OLD_CHOICES.includes(prefs.hideOlderHours) ? HIDE_OLD_CHOICES : [...HIDE_OLD_CHOICES, prefs.hideOlderHours].sort((a, b) => a - b);
 
   if (detail) {
     const row = rows.get(detail.id);
@@ -122,25 +135,26 @@ export function AgentsTabView({ snap, now, setToast, detailId, setDetailId, agen
       {snap.permissions.length > 0 && (
         <PermQueue perms={snap.permissions} sessions={snap.sessions} defaults={permDefaults(snap)} now={now} {...windowActions()} />
       )}
-      {roster.sessions.length > 0 && <RosterPanel roster={roster} now={now} onFocusSession={(id) => openDetail(id)} onReview={(need) => openDetail(need.sessionId)} />}
       {banner(insights)}
-      <QuotaPanel usage={snap.usage} now={now} />
+      <BoardView board={board} now={now} bt={bt} te={te} lang={lang} filter={filter} onFilter={setFilter} pinned={pinned} renamed={renamed}
+        showBackground={showBackground} onToggleBackground={() => setShowBackground((v) => !v)} actions={boardActions} summaries={summaries} />
+      {board.items.length === 0 && snap.permissions.length === 0 && <div className="ax-state"><EmptyState icon="agent" title={t("noAgents")} hint={t("noAgentsHint")} /></div>}
       <LaunchBar setToast={setToast} />
-      {(model.liveCount > 0 || model.ended.length > 0 || model.hiddenOld > 0) && (
-        <SessionToolbarView te={te} groupByProject={eff.groupByProject} onlyNeedsMe={eff.onlyNeedsMe} needsCount={model.needsCount} hideOlderHours={eff.hideOlderHours} hiddenOld={model.hiddenOld}
-          onGroup={(v) => setViewPref({ groupByProject: v })} onNeeds={(v) => setViewPref({ onlyNeedsMe: v })} onHideOld={(h) => void actions.hideOld(h).then((ok) => { if (!ok) setToast(te("saveFail")); })} />
-      )}
-      {model.liveCount === 0 && snap.permissions.length === 0 && <div className="ax-state"><EmptyState icon="agent" title={t("noAgents")} hint={t("noAgentsHint")} /></div>}
-      {model.liveCount > 0 && model.groups.length === 0 && eff.onlyNeedsMe && (
-        <div className="ax-empty" role="status">{te("noNeeds")}<button type="button" className="ax-toggle" onClick={() => setViewPref({ onlyNeedsMe: false })}>{te("showAll")}</button></div>
-      )}
-      <SessionGroups groups={model.groups} now={now} summaries={summaries} mixedAgents={model.mixedAgents} actions={rowActions} te={te} />
+      <QuotaPanel usage={snap.usage} now={now} />
       {model.ended.length > 0 && (
         <div className="history">
           <button className={`hist-toggle ${showEnded ? "open" : ""}`} onClick={() => setShowEnded((v) => !v)} aria-expanded={showEnded}><span>{t("history")}</span><span className="count">{model.ended.length}</span><Icon name="chev" size={13} /></button>
           {showEnded && (
             <>
-              <button className="link right" onClick={() => window.island.invoke("history:clear")}>{t("clearHistory")}</button>
+              <div className="ax-bar" onClick={(e) => e.stopPropagation()}>
+                <label className="ax-sel">
+                  <span>{te("hideOldLabel")}</span>
+                  <select value={prefs.hideOlderHours} onChange={(e) => void actions.hideOld(Number(e.target.value)).then((ok) => { if (!ok) setToast(te("saveFail")); })}>
+                    {hideChoices.map((h) => <option key={h} value={h}>{h === 0 ? te("hideOldOff") : te("hideOldAfter", { n: h })}</option>)}
+                  </select>
+                </label>
+                <button className="link right" onClick={() => window.island.invoke("history:clear")}>{t("clearHistory")}</button>
+              </div>
               <ul className="rows">
                 {cutEnded(model.ended, endedPages).shown.map((r) => (
                   <li key={r.s.id} className="row agent-row ended ax-ended" tabIndex={0} onClick={() => openDetail(r.s.id)} onKeyDown={(e) => { if (e.target === e.currentTarget && (isRealKey(e) || e.key === " ")) { e.preventDefault(); openDetail(r.s.id); } }}>

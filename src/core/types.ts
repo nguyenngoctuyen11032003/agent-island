@@ -71,6 +71,8 @@ export interface HostInfo {
   termProgram?: string;
   wtSession?: boolean;
   vscode?: boolean;
+  /** `CLAUDE_CODE_SESSION_ATTENDED`: true = có người tương tác (terminal/VS Code), false = chạy nền (`claude -p`, kể cả do phiên khác sinh ra). Thiếu = không rõ. */
+  attended?: boolean;
 }
 
 export interface TimelineItem {
@@ -173,7 +175,7 @@ export const MAX_SUBAGENTS_DONE = 200;
 export const HISTORY_MS = 24 * 60 * 60 * 1000;
 
 /** Phiên gửi sang renderer (bỏ trường nội bộ `seen`). */
-export type SessionView = Omit<Session, "seen"> & { displayName: string; /** Thông báo "chờ bạn" của phiên đã được nhấp (đã xem, chưa quyết): tắt chuông/nhấp nháy, vẫn còn chờ. */ noticeSeen?: true; /** % đầy của cửa sổ context (từ status line). */ context?: number; /** true = phiên đã xong/ẩn bị cắt gọn trong ảnh chụp (không có dòng thời gian/subagent): lấy chi tiết qua `agentx:detail` (core/session-slim.ts). */ slim?: true };
+export type SessionView = Omit<Session, "seen"> & { displayName: string; /** Thông báo "chờ bạn" của phiên đã được nhấp (đã xem, chưa quyết): tắt chuông/nhấp nháy, vẫn còn chờ. */ noticeSeen?: true; /** Lần cuối người dùng xem phiên này (mở chi tiết, nhảy tới cửa sổ, nhấp thông báo): kết quả/câu hỏi xong trước mốc này là đã xem. */ seenAt?: number; /** % đầy của cửa sổ context (từ status line). */ context?: number; /** true = phiên đã xong/ẩn bị cắt gọn trong ảnh chụp (không có dòng thời gian/subagent): lấy chi tiết qua `agentx:detail` (core/session-slim.ts). */ slim?: true };
 
 export interface PermissionView {
   id: number;

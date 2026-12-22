@@ -304,10 +304,10 @@ const snapOf = (o: Record<string, unknown> = {}, sessions = [view({ id: "a", dis
 const tab = (snap: Snapshot, over = {}, lang: Lang = "vi") => inLang(lang, h(AgentsTabView, { snap, now: NOW, setToast: () => {}, detailId: null, setDetailId: () => {}, ...over }));
 
 describe("AgentsTabView (giữ chức năng cũ + thêm M6)", () => {
-  it("vẫn có LaunchBar, danh sách phiên, thanh công cụ; không cảnh báo khi chưa có dữ liệu", () => {
+  it("vẫn có LaunchBar, bảng phiên có thanh lọc; không cảnh báo khi chưa có dữ liệu", () => {
     const html = tab(snapOf());
     expect(html).toContain('class="launch glow-field"');
-    expect(html).toContain("ax-bar");
+    expect(html).toContain("ab-filter");
     expect(html).toContain("alpha");
     expect(html).toContain("beta");
     expect(html).not.toContain("ax-ins");
@@ -332,22 +332,23 @@ describe("AgentsTabView (giữ chức năng cũ + thêm M6)", () => {
     expect(text(html)).toContain("Việc gấp");
     expect(text(html)).toContain("Phiên: Việc gấp");
   });
-  it("lọc 'Cần tôi' bật: chỉ phiên chờ; không có phiên cần thì có thông báo + nút 'Hiện tất cả'", () => {
+  it("lọc 'Cần bạn' (cài đặt onlyNeedsMe): chỉ phiên chờ; không có phiên cần thì có thông báo + nút 'Xem tất cả'", () => {
     const only = tab(snapOf({ onlyNeedsMe: true }));
     expect(only).toContain("beta");
-    expect(only).not.toMatch(/class="nm">alpha</);
+    expect(only).not.toMatch(/class="ab-name">alpha</);
     const none = tab(snapOf({ onlyNeedsMe: true }, [view({ id: "a", displayName: "alpha", state: "running" })]));
-    expect(text(none)).toContain("Không có phiên nào đang cần bạn.");
-    expect(none).toContain("Hiện tất cả");
+    expect(text(none)).toContain("Không có phiên nào ở mục này.");
+    expect(none).toContain("Xem tất cả");
   });
-  it("không có phiên: giữ thông báo cũ, không thanh công cụ", () => {
+  it("không có phiên: giữ thông báo cũ, không thanh lọc", () => {
     const html = tab(snapOf({}, []));
     expect(html).toContain("Không có agent nào đang hoạt động.");
-    expect(html).not.toContain("ax-bar");
+    expect(html).not.toContain("ab-filter");
   });
-  it("nhóm theo dự án có tiêu đề nhóm và nhãn aria; tắt nhóm thì không có tiêu đề", () => {
-    expect(tab(snapOf())).toContain('class="ax-group-h"');
-    expect(tab(snapOf({ groupByProject: false }))).not.toContain('class="ax-group-h"');
+  it("chia mục theo trạng thái (Cần bạn trước Xong), mỗi phiên đúng một dòng", () => {
+    const html = tab(snapOf());
+    expect(html.indexOf("ab-sec-needs")).toBeLessThan(html.indexOf("ab-sec-done"));
+    expect((html.match(/class="ab-row /g) ?? []).length).toBe(2);
   });
   it("lịch sử: dùng tên đặt và chip; đếm số phiên", () => {
     const ended = view({ id: "e", displayName: "cũ", state: "ended", endedAt: NOW - MIN });
