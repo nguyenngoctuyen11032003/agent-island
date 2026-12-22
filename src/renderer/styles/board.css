@@ -88,8 +88,10 @@
 .ab-btn::after { content: ""; position: absolute; inset: calc((30px - var(--ai-hit)) / 2); border-radius: 50%; }
 .ab-btn:hover { background: color-mix(in srgb, var(--ai-fg) 12%, transparent); color: var(--ai-fg); }
 .ab-btn:active { transform: scale(var(--ai-press-scale)); }
-.ab-soft { opacity: 0; pointer-events: none; width: 0; margin: 0; overflow: hidden; }
-.ab-row:hover .ab-soft, .ab-row:focus-within .ab-soft, .ab-soft.on { opacity: 1; pointer-events: auto; width: 30px; }
+/* Nút phụ luôn giữ chỗ (chỉ ẩn bằng độ mờ): nếu bề rộng đổi khi rê vào hàng, các nút xô nhau và cú nhấp
+   nhắm "Bỏ ghim" (luôn hiện) lại trúng "Đổi tên"/"Ẩn" vừa chen vào. pointer-events tắt khi ẩn để không bấm nhầm nút vô hình. */
+.ab-soft { opacity: 0; pointer-events: none; }
+.ab-row:hover .ab-soft, .ab-row:focus-within .ab-soft, .ab-soft.on { opacity: 1; pointer-events: auto; }
 .ab-soft.on { color: var(--accent, var(--ai-accent)); }
 .ab-jump.hot { background: var(--ai-warning); color: var(--ai-fg-on-accent); }
 .ab-jump.hot:hover { background: color-mix(in srgb, var(--ai-warning) 85%, var(--ai-fg)); color: var(--ai-fg-on-accent); }
