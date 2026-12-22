@@ -5,6 +5,10 @@ import { fmtW, useWt, type Wt } from "./work-i18n";
 import { errorKey, formatElapsed, isActiveState, isEndedState, logText, noteKey, providerLine, spokenSummary, startFailKey, stateKey } from "./work-model";
 import { useWork, workApi } from "./work-hooks";
 
+// Bản nháp sống qua việc đóng khung / thu island (trạng thái cục bộ mất khi gỡ).
+let taskDraft = "";
+let followDraft = "";
+
 /**
  * Khung "Chế độ làm việc" trong Trợ lý (h-agent): ô giao việc, luồng tiến độ trực tiếp, thẻ duyệt quyền, nút Dừng, tóm tắt.
  * Chỉ được dựng khi chế độ đã bật VÀ có Claude/Codex dùng được (AssistantView ẩn nút vào nếu không): không nút giả.
@@ -13,7 +17,9 @@ import { useWork, workApi } from "./work-hooks";
 export function WorkView({ onBack, speak }: { onBack(): void; speak?(text: string): void }) {
   const { t } = useWt();
   const { status, run, refresh, failed } = useWork();
-  const [task, setTask] = useState("");
+  const [task, setTask] = useState(taskDraft);
+  useEffect(() => { taskDraft = task; }, [task]);
+  const starting = useRef(false);
   const [cwd, setCwd] = useState("");
   const [level, setLevel] = useState<AgentLevel>("ask");
   const [cu, setCu] = useState(false);
@@ -40,16 +46,18 @@ export function WorkView({ onBack, speak }: { onBack(): void; speak?(text: strin
     void window.island.invoke("settings:set", { features: { work: { cwd: d } } }).catch(() => undefined);
   };
   const start = async () => {
+    if (starting.current) return;
     setErr(null);
     if (!task.trim()) return setErr(t("needTask"));
     if (!cwd) return setErr(t("needFolder"));
+    starting.current = true;
     setBusy(true);
     try {
       const r = await workApi.start(task, { cwd, level, cu: cu && !!av?.cu.available, route: api && av?.apiReady ? "api" : "cli" });
       if (!r.ok) setErr(t(startFailKey(r.code)));
-      else { setTask(""); setApi(false); setDismissed(null); }
+      else { taskDraft = ""; setTask(""); setApi(false); setDismissed(null); }
     } catch { setErr(t("startFail_generic")); }
-    finally { setBusy(false); void refresh(); }
+    finally { starting.current = false; setBusy(false); void refresh(); }
   };
 
   return (
@@ -166,7 +174,18 @@ function Meter({ run, t }: { run: AgentRunView; t: Wt }) {
 }
 
 export function RunPanel({ run, t, speak, onNew }: { run: AgentRunView; t: Wt; speak?(s: string): void; onNew(): void }) {
-  const [follow, setFollow] = useState("");
+  const [follow, setFollow] = useState(followDraft);
+  useEffect(() => { followDraft = follow; }, [follow]);
+  const sending = useRef(false);
+  // Chỉ xóa ô khi main nhận; thất bại thì chữ còn nguyên.
+  const sendFollow = async () => {
+    const sent = follow;
+    if (!sent.trim() || sending.current) return;
+    sending.current = true;
+    try { if ((await workApi.send(sent)).ok) { followDraft = ""; setFollow((cur) => (cur === sent ? "" : cur)); } }
+    catch { /* giữ chữ để gửi lại */ }
+    finally { sending.current = false; }
+  };
   const [copied, setCopied] = useState(false);
   const body = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
@@ -188,7 +207,7 @@ export function RunPanel({ run, t, speak, onNew }: { run: AgentRunView; t: Wt; s
         )}
       </div>
       {run.state === "followup" && (
-        <form className="wk-follow" onSubmit={(e) => { e.preventDefault(); if (follow.trim()) { void workApi.send(follow); setFollow(""); } }}>
+        <form className="wk-follow" onSubmit={(e) => { e.preventDefault(); void sendFollow(); }}>
           <input value={follow} onChange={(e) => setFollow(e.target.value)} placeholder={t("followup")} aria-label={t("followup")} maxLength={8000}
             onKeyDown={(e) => { if (e.nativeEvent.isComposing) e.stopPropagation(); }} />
           <button type="submit" className="aix-mini pri" disabled={!follow.trim()}><Icon name="send" size={13} /><span>{t("followupSend")}</span></button>

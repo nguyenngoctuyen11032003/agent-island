@@ -147,7 +147,9 @@ async function islandScenes(app, lang) {
     // Bấm viên thuốc có thể chỉ mở tạm (thu lại khi chuột rời/đổi khung nhìn): ghim hẳn bằng nút Ghim để ảnh ổn định.
     if ((await c.eval("document.querySelector('.dock [data-dock-id=pin]')?.getAttribute('aria-pressed')")) !== "true") { await c.eval("document.querySelector('.dock [data-dock-id=pin]')?.click()"); await sleep(500); }
     // Nếu mở thẳng vào một trang con (không phải trang chủ) thì quay về trang chủ.
-    if (await c.eval("!!document.querySelector('.island .vhead')")) { await c.eval("document.querySelector('.island .vhead button')?.click()"); await waitFor(c, "!document.querySelector('.island .vhead')", 5000, "về trang chủ"); }
+    // Trang chi tiết phiên cần lùi HAI nấc (chi tiết → danh sách → trang chủ): bấm Quay lại tới khi hết tiêu đề phụ.
+    for (let i = 0; i < 3 && await c.eval("!!document.querySelector('.island .vhead')"); i++) { await c.eval("document.querySelector('.island .vhead button')?.click()"); await sleep(700); }
+    await waitFor(c, "!document.querySelector('.island .vhead')", 5000, "về trang chủ");
     await sleep(600);
     await grab("expanded-home", "Bung ra, trang chủ");
     const tabs = JSON.parse(await c.eval("JSON.stringify([...document.querySelectorAll('.dock .dock-btn')].filter((b) => !['settings', 'pin'].includes(b.dataset.dockId)).map((b) => b.getAttribute('aria-label')))"));

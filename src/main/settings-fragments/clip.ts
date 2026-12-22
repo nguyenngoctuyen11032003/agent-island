@@ -8,8 +8,11 @@ const clip = defineFragment<ClipSettings>({
   defaults: DEFAULT_CLIP_SETTINGS,
   validate: (raw, fb) => {
     const r = record(raw);
+    const enabled = bool(r.enabled, fb.enabled);
     return {
-      enabled: bool(r.enabled, fb.enabled),
+      enabled,
+      // Bật/tắt khác giá trị đang dùng = người dùng đã tự đặt. Nhớ mãi.
+      ...(r.userSet === true || fb.userSet === true || enabled !== fb.enabled ? { userSet: true } : {}),
       maxItems: int(r.maxItems, 5, 200, fb.maxItems),
       ttlMinutes: int(r.ttlMinutes, 1, 10080, fb.ttlMinutes),
       persist: bool(r.persist, fb.persist),

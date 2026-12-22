@@ -1,10 +1,10 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import type { FocusSessionState, FocusSettings, FocusStats } from "../../core/m8-types";
 import { Button, Chip } from "../design";
 import { Icon } from "../icons";
 import type { Lang } from "../i18n";
 import type { Tl } from "./i18n";
-import { fmtClock, fmtDuration, goalProgress, msLeft, taskLabel, weekChart, weekdayLabels } from "./model";
+import { fmtClock, fmtDuration, goalProgress, msLeft, parseMinutes, taskLabel, weekChart, weekdayLabels } from "./model";
 import { isRealKey } from "../i18n/ime";
 import { Ticks } from "../viz";
 
@@ -52,6 +52,8 @@ function Block({ id, title, children }: { id: string; title: string; children: R
  */
 export function FocusView(p: FocusViewProps) {
   const { t, state, stats, settings } = p;
+  // Chữ đang gõ trong ô phút (cho phép để trống rồi gõ lại); rời ô thì về giá trị đã kẹp.
+  const [draft, setDraft] = useState<string | null>(null);
   const running = state.phase !== "idle";
   const phaseText = state.phase === "focus" ? t("phaseFocus") : state.phase === "break" ? t("phaseBreak") : t("phaseIdle");
   const left = msLeft(state, p.now);
@@ -106,8 +108,9 @@ export function FocusView(p: FocusViewProps) {
             <Button variant="primary" icon="play" onClick={p.onStart} loading={p.busy} disabled={!settings.enabled} aria-label={t("startAria", { m: p.minutes })}>{t("start")}</Button>
             <label className="fcs-mins">
               <span className="fcs-sr">{t("minutesLabel")}</span>
-              <input className="fcs-input fcs-input-num" type="number" inputMode="numeric" min={1} max={600} step={1} value={p.minutes} aria-label={t("minutesLabel")} title={t("minutesLabel")}
-                onFocus={p.onTaskFocus} onChange={(e) => { const n = Number(e.target.value); if (Number.isFinite(n)) p.onMinutes(Math.max(1, Math.min(600, Math.round(n)))); }} />
+              <input className="fcs-input fcs-input-num" type="number" inputMode="numeric" min={1} max={600} step={1} value={draft ?? p.minutes} aria-label={t("minutesLabel")} title={t("minutesLabel")}
+                onFocus={p.onTaskFocus} onBlur={() => setDraft(null)} onChange={(e) => { setDraft(e.target.value); const n = parseMinutes(e.target.value); if (n !== null) p.onMinutes(n); }}
+                onKeyDown={(e) => { if (isRealKey(e)) { e.preventDefault(); setDraft(null); p.onStart(); } }} />
             </label>
           </>
         )}

@@ -21,3 +21,18 @@ export function scrollToSec(pane: HTMLElement, id: string, smooth = true): boole
   pane.scrollTo({ top: pane.scrollTop + dy, behavior: smooth && !reduced ? "smooth" : "auto" });
   return true;
 }
+
+/**
+ * Neo lại mốc khi nội dung trang còn đổi (luật/nhật ký nạp muộn đẩy mục xuống). Dừng khi người dùng tự thao tác hoặc hết `ms`.
+ * Trả hàm dừng.
+ */
+export function holdSec(pane: HTMLElement, id: string, ms = 1500): () => void {
+  if (typeof MutationObserver === "undefined") return () => {};
+  const EV = ["wheel", "pointerdown", "keydown"] as const;
+  const mo = new MutationObserver(() => { scrollToSec(pane, id, false); });
+  const stop = () => { clearTimeout(t); mo.disconnect(); for (const e of EV) pane.removeEventListener(e, stop); };
+  const t = setTimeout(stop, ms);
+  mo.observe(pane, { childList: true, subtree: true });
+  for (const e of EV) pane.addEventListener(e, stop, { passive: true });
+  return stop;
+}

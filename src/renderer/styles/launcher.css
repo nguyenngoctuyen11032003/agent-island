@@ -13,8 +13,8 @@
 .lnc-mode-name { white-space: nowrap; }
 .lnc-note { flex: none; padding: var(--ai-sp-2) var(--ai-sp-5); color: var(--ai-fg-muted); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale) + 1px); border-top: 1px solid var(--ai-line); overflow-wrap: anywhere; }
 
-/* Kết quả: gộp theo nhóm, không cuộn */
-.lnc-list { flex: none; margin: 0; padding: var(--ai-sp-1) var(--ai-sp-2) var(--ai-sp-2); border-top: 1px solid var(--ai-line); overflow: hidden; }
+/* Kết quả: gộp theo nhóm; chỉ cuộn khi cửa sổ không đủ cao (chữ lớn, màn hình thấp) */
+.lnc-list { flex: 0 1 auto; min-height: 0; overflow-y: auto; margin: 0; padding: var(--ai-sp-1) var(--ai-sp-2) var(--ai-sp-2); border-top: 1px solid var(--ai-line); }
 .lnc-list[hidden] { display: none; }
 .lnc-group + .lnc-group { margin-top: var(--ai-sp-1); }
 .lnc-group-title { padding: var(--ai-sp-2) var(--ai-sp-3) var(--ai-sp-1); color: var(--ai-fg-muted); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); font-weight: var(--ai-fw-semibold); letter-spacing: 0.02em; }

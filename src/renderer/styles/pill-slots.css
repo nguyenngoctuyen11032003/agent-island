@@ -13,3 +13,11 @@
 :where(.island.pill):not(:has(.inb-pill)):not(:has(.nte-island-rec)) button.pill { padding-inline-end: var(--ai-sp-3); }
 :where(.island.pill) .inb-badge.inb-pill { min-width: calc(var(--ai-sp-6) + var(--ai-sp-1)); }
 :where(.island.pill) .nte-island-rec { top: 50%; transform: translateY(-50%); right: calc(var(--ai-sp-2) + var(--pill-slot-badge)); }
+
+/* Phần phụ cạnh viên thuốc (hồ sơ, chip tải, MovieEdge) đứng cùng hàng, bên trái; huy hiệu hộp thư/chấm ghi âm vẫn tuyệt đối ở mép phải. */
+:where(.island.pill) .content { display: flex; align-items: center; gap: var(--ai-sp-2); }
+:where(.island.pill) .content > button.pill { flex: 1 1 0; min-width: 0; }
+:where(.island.pill) .content > :is(.prf-badge, .ent-chips, .ent-edge) { order: -1; flex: none; width: auto; height: auto; margin-inline-start: var(--ai-sp-3); }
+:where(.island.pill) .content > .ent-chips { flex-direction: row; max-width: 180px; overflow: hidden; }
+:where(.island.pill) .content > .ent-chips > .ent-chip { width: auto; height: auto; }
+:where(.island.pill) .content > .ent-edge { max-width: 240px; padding-block: 0; }

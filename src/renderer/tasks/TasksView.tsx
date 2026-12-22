@@ -1,4 +1,5 @@
 import type { FormEvent } from "react";
+import { ConfirmIcon } from "../ConfirmIcon";
 import type { TaskItem } from "../../core/m8-types";
 import type { SourceStatus } from "../../core/task-source";
 import { bucketOf, groupTasks } from "../../core/task-sort";
@@ -117,7 +118,7 @@ function TaskRow({ p, task }: { p: TasksViewProps; task: TaskItem }) {
         <div className="tsk-actions">
           {p.onFocus && !task.done && <IconButton icon="focus" label={t("focusFor", { title })} size={16} onClick={() => p.onFocus?.(task)} />}
           <IconButton icon="compose" label={t("edit", { title })} size={16} onClick={() => p.onEditStart(task)} />
-          <IconButton icon="trash" label={t("remove", { title })} size={16} onClick={() => p.onRemove(task)} />
+          <ConfirmIcon icon="trash" label={t("remove", { title })} confirm={t("removeConfirm")} size={16} onConfirm={() => p.onRemove(task)} />
         </div>
       )}
     </li>

@@ -52,6 +52,19 @@ export function Toggle({ on, onChange, label, disabled }: { on: boolean; onChang
   const rowTitle = useContext(RowTitle);
   return <button type="button" className={`tg ${on ? "on" : ""}`} role="switch" aria-checked={on} aria-label={rowTitle || label} disabled={disabled} onClick={() => onChange(!on)} />;
 }
+/** Cú bấm xác nhận có được nhận không: bỏ bấm đúp (`detail` > 1) và cú bấm ngay sau khi nút đổi nhãn. */
+export const acceptConfirm = (armedAt: number, now: number, detail = 0): boolean => detail <= 1 && now - armedAt >= 400;
+/** Đóng cửa sổ khi ô còn focus / còn hẹn lưu: blur và cleanup của effect không chạy, nên lưu nốt ở `beforeunload`. */
+export function useFlushOnUnload(flush: () => void) {
+  const ref = useRef(flush);
+  ref.current = flush;
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const on = () => ref.current();
+    window.addEventListener("beforeunload", on);
+    return () => window.removeEventListener("beforeunload", on);
+  }, []);
+}
 /**
  * Nút cho hành động khó hoàn tác (gỡ, xóa, thoát): bấm lần đầu đổi nhãn thành câu xác nhận, bấm lần hai mới chạy.
  * Tự trở lại sau 4 giây hoặc khi rời nút; đang chạy thì khóa để không bấm đúp.
@@ -60,14 +73,16 @@ export function ConfirmButton({ label, confirm, onConfirm, className = "danger",
   const [arm, setArm] = useState(false);
   const [busy, setBusy] = useState(false);
   const live = useRef(true);
+  const armedAt = useRef(0);
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
   useEffect(() => { if (!arm) return; const id = setTimeout(() => setArm(false), 4000); return () => clearTimeout(id); }, [arm]);
-  const click = async () => {
-    if (!arm) { setArm(true); return; }
+  const click = async (detail?: number) => {
+    if (!arm) { armedAt.current = Date.now(); setArm(true); return; }
+    if (!acceptConfirm(armedAt.current, Date.now(), detail)) return;
     setArm(false); setBusy(true);
     try { await onConfirm(); } finally { if (live.current) setBusy(false); }
   };
-  return <button type="button" className={`${className}${arm ? " armed" : ""}`} disabled={disabled || busy} aria-busy={busy || undefined} onClick={() => void click()} onBlur={() => setArm(false)}>{arm ? confirm : label}</button>;
+  return <button type="button" className={`${className}${arm ? " armed" : ""}`} disabled={disabled || busy} aria-busy={busy || undefined} onClick={(e) => void click(e?.detail)} onBlur={() => setArm(false)}>{arm ? confirm : label}</button>;
 }
 /** Thanh tiến độ cho việc chạy lâu (tải model…): bề rộng cố định nên hàng không nhảy khi số % đổi. */
 export function Progress({ pct, label }: { pct: number; label: string }) {
@@ -112,6 +127,7 @@ export function Num({ v, set, min, max, unit, label }: { v: number; set(n: numbe
     setX(String(n));
     if (n !== v) set(n);
   };
+  useFlushOnUnload(() => { if (edit) commit(); });
   return <span className="num"><input type="number" aria-label={name} min={min} max={max} value={x} onFocus={() => setEdit(true)} onChange={(e) => { setEdit(true); setX(e.target.value); }} onBlur={commit} onKeyDown={(e) => { if (isRealKey(e)) e.currentTarget.blur(); if (isRealKey(e, "Escape")) { setX(String(v)); setEdit(false); } }} />{unit && <em>{unit}</em>}</span>;
 }
 /** Ô chữ: chỉ lưu khi rời ô / Enter (phím tắt gõ dở không bị đăng ký, chữ không bị mất). */
@@ -122,6 +138,7 @@ export function TextIn({ v, onCommit, className, placeholder, label }: { v: stri
   const [edit, setEdit] = useState(false);
   useEffect(() => { if (!edit) setX(v); }, [v, edit]);
   const commit = () => { setEdit(false); const t = x.trim(); if (t !== v) onCommit(t); };
+  useFlushOnUnload(() => { if (edit) commit(); });
   return <input className={className} aria-label={name} value={x} placeholder={placeholder} spellCheck={false} onFocus={() => setEdit(true)} onChange={(e) => { setEdit(true); setX(e.target.value); }} onBlur={commit}
     onKeyDown={(e) => { if (isRealKey(e)) e.currentTarget.blur(); if (isRealKey(e, "Escape")) { setX(v); setEdit(false); } }} />;
 }

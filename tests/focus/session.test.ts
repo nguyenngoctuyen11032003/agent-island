@@ -12,9 +12,9 @@ describe("begin", () => {
     expect(s).toMatchObject({ phase: "focus", task: "Viết báo cáo", taskId: "t-1", startedAt: T0, endsAt: T0 + 25 * MIN, totalMs: 25 * MIN, label: "Viết báo cáo" });
     expect(nextWakeAt(s)).toBe(T0 + 25 * MIN);
   });
-  it("tên việc dài bị cắt 80, taskId cắt 64; không phải chuỗi thì bỏ", () => {
-    const s = begin(idleState(T0), { phase: "focus", minutes: 5, task: "x".repeat(300), taskId: "i".repeat(100) }, T0).state;
-    expect(s.task).toHaveLength(80); expect(s.taskId).toHaveLength(64);
+  it("tên việc dài bị cắt 80, taskId cắt 300; không phải chuỗi thì bỏ", () => {
+    const s = begin(idleState(T0), { phase: "focus", minutes: 5, task: "x".repeat(300), taskId: "i".repeat(400) }, T0).state;
+    expect(s.task).toHaveLength(80); expect(s.taskId).toHaveLength(300);
     const t = begin(idleState(T0), { phase: "focus", minutes: 5, task: 5 as never, taskId: {} as never }, T0).state;
     expect(t).toMatchObject({ task: "", taskId: undefined });
   });

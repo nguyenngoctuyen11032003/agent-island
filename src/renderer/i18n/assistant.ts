@@ -37,7 +37,7 @@ export default defineNs({
     hint_not_installed: "Cài {p} rồi bấm Kiểm tra lại, hoặc đặt đường dẫn trong Cài đặt › Trợ lý & Agent.", hint_not_logged_in: "Chạy “{cmd}” trong terminal rồi bấm Kiểm tra lại.", hint_rate_limited: "Đợi một lúc rồi thử lại, hoặc chuyển sang nhà cung cấp khác.", hint_timeout: "Mô hình phản hồi quá lâu. Thử lại hoặc chọn model nhanh hơn.", hint_offline: "Kiểm tra Wi-Fi/mạng rồi thử lại.", hint_failed: "Thử lại sau giây lát.",
     errDetails: "Chi tiết lỗi", act_settings: "Mở Cài đặt", act_recheck: "Kiểm tra lại", act_retry: "Thử lại", act_switch: "Thử bằng {p}",
     offline: "Đang ngoại tuyến: câu hỏi sẽ không gửi được cho tới khi có mạng.",
-    unavailable: "Tính năng này cần bản cập nhật nhà cung cấp, hiện chưa khả dụng.", sendFailed: "Không gửi được",
+    unavailable: "Tính năng này cần bản cập nhật nhà cung cấp, hiện chưa khả dụng.", sendFailed: "Không gửi được", tooLong: "Câu quá dài: {n}/{max} ký tự. Rút bớt để gửi.", busyElsewhere: "Đang trả lời ở cuộc trò chuyện khác.",
     // tự động chọn model
     autoTo: "Tự động → {m}", why_short: "câu ngắn", why_code: "có code", why_analysis: "cần phân tích", why_general: "câu thường", why_task: "việc giao", override: "Đổi",
     switchAsk: "{from} chưa sẵn sàng. Gửi bằng {to}?", switchYes: "Gửi bằng {to}", switchNo: "Hủy",
@@ -115,7 +115,7 @@ export default defineNs({
     hint_not_installed: "Install {p} and press Check again, or set its path in Settings › Assistant & agents.", hint_not_logged_in: "Run “{cmd}” in a terminal, then press Check again.", hint_rate_limited: "Wait a bit and retry, or switch to the other provider.", hint_timeout: "The model took too long. Retry or pick a faster model.", hint_offline: "Check your Wi-Fi/network and retry.", hint_failed: "Try again in a moment.",
     errDetails: "Error details", act_settings: "Open Settings", act_recheck: "Check again", act_retry: "Retry", act_switch: "Try with {p}",
     offline: "You are offline: questions cannot be sent until the network is back.",
-    unavailable: "This needs a newer provider update and is not available yet.", sendFailed: "Could not send",
+    unavailable: "This needs a newer provider update and is not available yet.", sendFailed: "Could not send", tooLong: "Too long: {n}/{max} characters. Shorten it to send.", busyElsewhere: "Still answering in another chat.",
     autoTo: "Auto → {m}", why_short: "short question", why_code: "contains code", why_analysis: "needs analysis", why_general: "general question", why_task: "a task for me", override: "Change",
     switchAsk: "{from} is not ready. Send with {to}?", switchYes: "Send with {to}", switchNo: "Cancel",
     // privacy: "Will send" row + sensitive-data filter

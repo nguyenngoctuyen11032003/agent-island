@@ -5,7 +5,7 @@ import { ConfirmButton, Toggle } from "../../settings-ui";
 import type { SaveResult } from "../client";
 import type { Tp } from "../i18n";
 import {
-  canRemove, draftErrorTexts, parseExeList, policyFieldKey, policyOptions, PROFILE_ICONS, SELECT_FIELDS, validateDraft, withPolicy, type SelectField,
+  canRemove, draftErrorTexts, isDraftDirty, parseExeList, policyFieldKey, policyOptions, PROFILE_ICONS, SELECT_FIELDS, validateDraft, withPolicy, type SelectField,
 } from "../model";
 
 export interface RowActions {
@@ -37,7 +37,7 @@ export function ProfileRow({ p, t, all, customized, move, actions, done, fail, d
   const [apps, setApps] = useState(p.rule.apps.join(", "));
   const [errs, setErrs] = useState<string[]>([]);
   const custom = canRemove(p);
-  const dirty = open && (JSON.stringify({ ...draft, rule: { ...draft.rule, apps: [] } }) !== JSON.stringify({ ...p, rule: { ...p.rule, apps: [] } }) || (custom && apps.trim() !== p.rule.apps.join(", ")));
+  const dirty = open && isDraftDirty(draft, p, apps, custom);
 
   const call = async (fn: () => Promise<SaveResult | boolean>, okMsg: string) => {
     try { const r = await fn(); const ok = typeof r === "boolean" ? r : r.ok; if (ok) done(okMsg); else fail(typeof r === "object" && !r.ok ? t("err_save", { error: r.error }) : t("s_saveFail")); }
@@ -49,7 +49,7 @@ export function ProfileRow({ p, t, all, customized, move, actions, done, fail, d
     if (v.errors.length > 0) { setErrs(draftErrorTexts(v, t)); return; }
     setErrs([]);
     const rule = custom ? { ...draft.rule, apps: parseExeList(apps).ok } : draft.rule;
-    await call(() => actions.save({ ...draft, name: draft.name.trim().replace(/\s+/g, " "), rule }), t("s_saved"));
+    await call(() => actions.save({ ...draft, enabled: p.enabled, name: draft.name.trim().replace(/\s+/g, " "), rule }), t("s_saved"));
   };
   const toggle = (enabled: boolean) => void call(() => actions.save({ ...p, enabled }), t("s_saved"));
 

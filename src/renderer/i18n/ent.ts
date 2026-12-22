@@ -6,6 +6,7 @@ export default defineNs({
   vi: {
     // ---- chung ----
     page: "Giải trí",
+    removeConfirm: "Bấm lại để xóa",
     noteSaveFail: "Không lưu được ghi chú.",
     toolsSaveKey: "Ctrl Enter",
     retry: "Thử lại",
@@ -57,6 +58,7 @@ export default defineNs({
   },
   en: {
     page: "Entertainment",
+    removeConfirm: "Click again to remove",
     noteSaveFail: "Could not save the note.",
     toolsSaveKey: "Ctrl Enter",
     retry: "Retry",

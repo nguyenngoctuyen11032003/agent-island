@@ -4,7 +4,7 @@ import { DATA_DIR } from "../paths";
 import { mods } from "../app/context";
 import { createFocusService, type FocusService, type FocusSettingsView } from "../focus/service";
 import { setFocusBridge } from "../focus/suppress";
-import { ID_RE, INVALID, parseApps, parseStart } from "../focus/validate";
+import { INVALID, isTaskId, parseApps, parseStart } from "../focus/validate";
 import { fragmentOf } from "../settings-fragments";
 import focusFragment from "../settings-fragments/focus";
 
@@ -38,7 +38,7 @@ export function register(f: FeatureContext): void {
   f.handle("focus:setTask", (_e, ...args) => {
     const [task, taskId] = args;
     if (typeof task !== "string" || task.length > 400) return INVALID;
-    if (taskId !== undefined && taskId !== null && !(typeof taskId === "string" && ID_RE.test(taskId))) return INVALID;
+    if (taskId !== undefined && taskId !== null && !isTaskId(taskId)) return INVALID;
     return { ok: true, state: svc.setTask(task, taskId as string | null | undefined) };
   });
   f.handle("focus:stats", () => svc.stats());

@@ -46,6 +46,28 @@ const domEnv: MeasureEnv = {
   scroll: (el) => (el as unknown as HTMLElement).querySelector<HTMLElement>(":scope > .scroll") as unknown as MeasureBox | null,
 };
 
+/**
+ * Theo dõi mọi thứ làm đổi chiều cao tự nhiên: khung, từng con của `.scroll` (con mới thay khung chờ được theo dõi tiếp) và con
+ * trực tiếp của khung (toast, dải gợi ý). Trả hàm hủy.
+ */
+export function watchSizes(el: HTMLElement, measure: () => void, RO: typeof ResizeObserver = ResizeObserver, MO: typeof MutationObserver = MutationObserver): () => void {
+  const ro = new RO(measure);
+  ro.observe(el);
+  const sc = el.querySelector<HTMLElement>(":scope > .scroll");
+  let kids: Element[] = [];
+  const track = () => {
+    const next = sc ? (Array.from(sc.children) as Element[]) : [];
+    for (const k of kids) if (!next.includes(k)) ro.unobserve(k);
+    for (const k of next) if (!kids.includes(k)) ro.observe(k);
+    kids = next;
+  };
+  const mo = new MO(() => { track(); measure(); });
+  mo.observe(el, { childList: true });
+  if (sc) mo.observe(sc, { childList: true });
+  track();
+  return () => { ro.disconnect(); mo.disconnect(); };
+}
+
 export function useMeasured(cb: (h: number) => void) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -54,17 +76,11 @@ export function useMeasured(cb: (h: number) => void) {
     // Chiều cao tự nhiên = nội dung + phần cuộn còn ẩn. Đo chiều cao khung không thôi sẽ bị bó theo chiều cao
     // island hiện tại, khiến island phải "đuổi theo" từng khung hình (mở chậm ~0,5 s, hai nhịp).
     const measure = () => cb(naturalHeight(el as unknown as MeasureBox, domEnv));
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    const sc = el.querySelector<HTMLElement>(":scope > .scroll");
-    const inner = sc?.firstElementChild;
-    if (inner) ro.observe(inner);
-    const mo = sc ? new MutationObserver(measure) : null;
-    mo?.observe(sc!, { childList: true });
+    const off = watchSizes(el, measure);
     // Hiệu ứng vào trang (translateY) xong không đổi cỡ hộp nào: đo lại một lần cho chắc.
     el.addEventListener("animationend", measure);
     measure();
-    return () => { ro.disconnect(); mo?.disconnect(); el.removeEventListener("animationend", measure); };
+    return () => { off(); el.removeEventListener("animationend", measure); };
   }, [cb]);
   return ref;
 }

@@ -2,7 +2,7 @@ import { globalShortcut, ipcMain, screen } from "electron";
 import { copyFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { install, uninstall } from "../../cli/hooks-config";
-import { displayLabel } from "../../core/labels";
+import { displayLabel, hookInstalledText, hookRemovedText } from "../../core/labels";
 import { CLAUDE_SETTINGS, DATA_DIR } from "../paths";
 import { hasKeyCached } from "../modules/assistant";
 import { restoreHeldHotkeys } from "../cu/held-hotkeys";
@@ -69,11 +69,11 @@ export function registerSettingsIpc() {
       const target = join(DATA_DIR, "hook.js");
       copyFileSync(hookJsSource(), target);
       const r = install(CLAUDE_SETTINGS, target, permissions);
-      return { ok: true, message: `Đã cài hook.${r.backup ? ` Sao lưu: ${r.backup}` : ""}${r.warning ? ` ⚠ ${r.warning}` : ""}` };
+      return { ok: true, message: hookInstalledText(ctx.settings.language, r.backup, r.warning) };
     } catch (e) { return { ok: false, message: (e as Error).message }; }
   });
   h("hooks:uninstall", () => {
-    try { const r = uninstall(CLAUDE_SETTINGS); return { ok: true, message: r.changed ? `Đã gỡ hook. Sao lưu: ${r.backup}` : "Không có hook để gỡ." }; }
+    try { const r = uninstall(CLAUDE_SETTINGS); return { ok: true, message: hookRemovedText(ctx.settings.language, r.changed, r.backup) }; }
     catch (e) { return { ok: false, message: (e as Error).message }; }
   });
 }

@@ -55,6 +55,19 @@ const reducedNow = (): boolean => typeof document !== "undefined" && motionReduc
 
 const reducedQuery = () => (typeof window !== "undefined" && window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null);
 
+/**
+ * Gộp các nấc lăn đến trong lúc còn đang đọc mức gốc: một lần đọc duy nhất, cộng dồn nấc (nếu mỗi nấc tự đọc thì đều tính
+ * từ cùng mức gốc và mất nấc).
+ */
+export function coalesceTicks(read: () => Promise<number | null>, apply: (base: number | null, ticks: number) => void): (ticks: number) => void {
+  let pending: number | null = null;
+  return (ticks) => {
+    if (pending !== null) { pending += ticks; return; }
+    pending = ticks;
+    void read().then((base) => { const total = pending!; pending = null; apply(base, total); });
+  };
+}
+
 /** true khi hoạt ảnh lặp được chạy. `sig` đổi (trạng thái mới) thì chạy lại một đợt. */
 export function useLiveMotion(sig: string, hovered: boolean, saving: boolean): boolean {
   const [triggeredAt, setTriggeredAt] = useState(() => Date.now());

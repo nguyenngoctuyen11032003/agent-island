@@ -3,15 +3,16 @@
 
 export type KeyAct = "next" | "prev" | "handled" | "snooze" | "open";
 
-export interface KeyInput { key: string; ctrlKey: boolean; altKey: boolean; metaKey: boolean; /** Đang gõ trong input/textarea/contenteditable. */ inField: boolean }
+export interface KeyInput { key: string; ctrlKey: boolean; altKey: boolean; metaKey: boolean; /** Đang gõ trong input/textarea/contenteditable. */ inField: boolean; /** Phím đang được giữ (tự lặp). */ repeat?: boolean }
 
 export function keyAction(e: KeyInput): KeyAct | null {
   if (e.inField || e.ctrlKey || e.altKey || e.metaKey) return null;
   switch (e.key) {
     case "j": case "J": case "ArrowDown": return "next";
     case "k": case "K": case "ArrowUp": return "prev";
-    case "e": case "E": return "handled";
-    case "h": case "H": return "snooze";
+    // Giữ phím không được xử lý/hoãn hàng loạt tin.
+    case "e": case "E": return e.repeat ? null : "handled";
+    case "h": case "H": return e.repeat ? null : "snooze";
     case "Enter": return "open";
     default: return null;
   }

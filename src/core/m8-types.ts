@@ -223,6 +223,8 @@ export interface NotesSettings {
 export const DEFAULT_NOTES_SETTINGS: NotesSettings = { enabled: true, dir: "", exportDir: "", autoTagApp: true, quickHotkey: "", voice: true };
 
 export interface ClipSettings {
+  /** Người dùng đã từng tự bật/tắt: khi đó island không bao giờ tự bật lại. */
+  userSet?: boolean;
   /** Mặc định TẮT (riêng tư). */
   enabled: boolean;
   maxItems: number;

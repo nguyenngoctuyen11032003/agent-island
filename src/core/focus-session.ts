@@ -11,7 +11,7 @@
 import { cleanTaskName } from "./focus-stats";
 
 export type MachinePhase = "idle" | "focus" | "break" | "timer";
-export const MAX_ID_CHARS = 64;
+export const MAX_ID_CHARS = 300; // = TASK_ID_MAX: id việc từ xa dài
 export const MAX_LABEL_CHARS = 80;
 /** Sai lệch đồng hồ cho phép trước khi coi là "đồng hồ bị lùi" (ms). */
 const CLOCK_SLACK_MS = 5000;

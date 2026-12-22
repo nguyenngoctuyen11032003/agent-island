@@ -6,6 +6,7 @@ import { isProviderId } from "./providers/registry";
 import { emitStream as runtimeEmitStream } from "./providers/runtime";
 import { sanitizeChoice, type ContextChoice } from "./chat-context";
 import type { OutgoingPreview } from "../core/prompt-guard";
+import { MAX_CHAT_CHARS as MAX_QUESTION } from "../core/chat-types";
 import { titleFrom, type ChatStore, type ChatAction, type ChatMessage, type ConversationSummary } from "./chat-store";
 
 export type ChatMode = "text" | "voice";
@@ -67,7 +68,6 @@ export interface ChatDeps {
   traceFor?(msgId: string): ConverseIn["trace"];
 }
 
-const MAX_QUESTION = 8000;
 const DEFAULT_THROTTLE = 40;
 const VOICE_THROTTLE = 16;
 
@@ -137,7 +137,8 @@ function structured(e: unknown): Structured {
 
 /** Điều khiển một lượt trò chuyện tại một thời điểm: lưu, stream, đề xuất hành động; mọi hành động chỉ chạy khi người dùng xác nhận. */
 export class ChatController {
-  private current: { convId: string; ctl: AbortController } | null = null;
+  /** `msgId` + `partial`: tin đang trả lời và phần chữ ĐÃ phát qua chat:stream (giao diện dựng lại thì lấy từ đây). */
+  private current: { convId: string; ctl: AbortController; msgId?: string; partial?: string } | null = null;
   private running: Promise<void> | null = null;
   constructor(private d: ChatDeps) {}
 
@@ -145,6 +146,13 @@ export class ChatController {
   /** Cuộc trò chuyện đang được trả lời (để giao diện mở lại đúng chỗ khi được dựng lại). */
   get currentConv() { return this.current?.convId ?? null; }
   list(): ConversationSummary[] { return this.d.store.list(); }
+  /** chat:get: kèm phần chữ đã phát của lượt đang chạy (kho chỉ ghi khi xong). */
+  conversation(id: string) {
+    const conv = this.d.store.get(id);
+    const cur = this.current;
+    if (!conv || cur?.convId !== id || !cur.partial) return conv;
+    return { ...conv, messages: conv.messages.map((m) => (m.id === cur.msgId ? { ...m, content: cur.partial! } : m)) };
+  }
 
   /**
    * Chọn provider/model cho lượt này: tùy chọn gửi kèm > model đã nhớ của hội thoại > cài đặt.
@@ -162,8 +170,9 @@ export class ChatController {
 
   /** Bắt đầu một lượt. Trả về ngay; kết quả tới qua `emit` (chat:event) và chat:stream. */
   send(convIdIn: string | null, textIn: string, mode: ChatMode, optsIn?: unknown): { ok: true; convId: string; userMsg: ChatMessage; assistantMsg: ChatMessage } | Fail {
-    const text = String(textIn ?? "").trim().slice(0, MAX_QUESTION);
+    const text = String(textIn ?? "").trim();
     if (!text) return { ok: false, message: "Câu hỏi trống." };
+    if (text.length > MAX_QUESTION) return { ok: false, message: `Câu hỏi quá dài (tối đa ${MAX_QUESTION} ký tự).` };
     if (this.current) return { ok: false, message: "Trợ lý đang trả lời, hãy dừng hoặc đợi xong." };
     const opts = sanitizeSendOptions(optsIn);
     if ("ok" in opts) return opts;
@@ -253,6 +262,7 @@ export class ChatController {
     let sentFirst = false;
     const stream = new StreamBatcher((ev) => {
       if (ev.t === "delta" && !sentFirst) { sentFirst = true; trace?.("streamOut"); }
+      if (ev.t === "delta" && this.current?.ctl === ctl) { this.current.msgId = msgId; this.current.partial = (this.current.partial ?? "") + ev.text; }
       sink({ ...ev, convId, msgId, ...meta } as ChatStreamPayload);
     }, mode === "voice" ? (this.d.voiceThrottleMs ?? VOICE_THROTTLE) : (this.d.streamThrottleMs ?? DEFAULT_THROTTLE));
     trace?.("run");

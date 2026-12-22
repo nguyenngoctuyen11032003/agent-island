@@ -10,6 +10,7 @@ import { elapsed } from "./format";
 import { useT } from "./i18n";
 import { AgentAvatar, Icon } from "./icons";
 import { EmptyState } from "./design";
+import { ConfirmButton } from "./settings-ui";
 import type { TurnSummary } from "../core/agent-types";
 import { cutEnded } from "./agents/ended-cut";
 import { launchText, type LaunchRes } from "./agents/launch-msg";
@@ -173,7 +174,7 @@ export function AgentsTabView({ snap, now, setToast, detailId, setDetailId, agen
                     {hideChoices.map((h) => <option key={h} value={h}>{h === 0 ? te("hideOldOff") : te("hideOldAfter", { n: h })}</option>)}
                   </select>
                 </label>
-                <button className="link right" onClick={() => window.island.invoke("history:clear")}>{t("clearHistory")}</button>
+                <ConfirmButton className="link right" label={t("clearHistory")} confirm={te("clearHistoryConfirm")} onConfirm={() => window.island.invoke("history:clear")} />
               </div>
               <ul className="rows">
                 {cutEnded(model.ended, endedPages).shown.map((r) => (

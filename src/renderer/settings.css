@@ -304,7 +304,7 @@ button:disabled { opacity: .5; cursor: default; }
 .srow.note { min-height: 0; padding-top: 10px; padding-bottom: 10px; }
 .srow.note .st { font-size: var(--st-fs-sm); font-weight: var(--ai-fw-regular); color: var(--ai-fg-muted); line-height: 1.45; }
 .st, .sd { overflow-wrap: anywhere; }
-.sfull { min-width: 0; } .sfull > input:not([type=checkbox]):not([type=range]) { width: 100%; } .sfull > input + * { margin-top: var(--ai-sp-2); }
+.sfull { min-width: 0; } .sfull > .seg { flex-wrap: wrap; max-width: 100%; } .sfull > input:not([type=checkbox]):not([type=range]) { width: 100%; } .sfull > input + * { margin-top: var(--ai-sp-2); }
 .sc > .ok, .sc > .err, .sc > .muted { font-size: var(--st-fs-sm); text-align: right; }
 .sc button.armed:not(.tg), button.armed { color: var(--st-white); background: var(--ai-deny); border-color: transparent; box-shadow: var(--ai-shadow-1); }
 .sc button.armed:not(.tg):hover, button.armed:hover { background: var(--ai-deny-hover); }

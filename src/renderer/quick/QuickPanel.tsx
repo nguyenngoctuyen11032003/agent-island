@@ -103,6 +103,13 @@ export function QuickPanel({ settings, onSettings, onOpenTab, api }: QuickPanelP
     const msg = r.ok ? (r.action.kind === "spawned" ? t("spawned", { dir: r.action.dir }) : r.message) : errorText(t, r.code, r.message) ?? "";
     setStatus(msg);
   };
+  // Đang chạy: bấm đúp không mở hai cửa sổ.
+  const running = useRef(new Set<string>());
+  const once = (key: string, fn: () => Promise<unknown>) => {
+    if (running.current.has(key)) return;
+    running.current.add(key);
+    void fn().finally(() => running.current.delete(key));
+  };
   const toggle = (tool: QuickToolInfo) => {
     setStatus("");
     if (EXPANDABLE.has(tool.id)) {
@@ -116,11 +123,11 @@ export function QuickPanel({ settings, onSettings, onOpenTab, api }: QuickPanelP
     }
     setOpenId(null);
     setStatus(t("working"));
-    a.run(tool.id).then((r) => { if (!alive.current) return; if (r.ok && r.action.kind === "openTab") { setStatus(""); onOpenTab?.(r.action.tab); } else report(r); }).catch(() => { if (alive.current) setStatus(t("errGeneric")); });
+    once(tool.id, () => a.run(tool.id).then((r) => { if (!alive.current) return; if (r.ok && r.action.kind === "openTab") { setStatus(""); onOpenTab?.(r.action.tab); } else report(r); }).catch(() => { if (alive.current) setStatus(t("errGeneric")); }));
   };
   const openRepo = (dir: string) => {
     setStatus(t("working"));
-    a.run("repo", { dir }).then((r) => { if (alive.current) report(r); }).catch(() => { if (alive.current) setStatus(t("errGeneric")); });
+    once(`repo:${dir}`, () => a.run("repo", { dir }).then((r) => { if (alive.current) report(r); }).catch(() => { if (alive.current) setStatus(t("errGeneric")); }));
   };
 
   const renderBody = (tool: QuickToolInfo): ReactNode => {

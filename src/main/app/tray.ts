@@ -47,7 +47,7 @@ export function refreshTray() {
   const base = tip || trayTip(ctx.settings.language, live.length, waiting, dnd());
   const text = unread > 0 ? `${base} · ${unread} ${ctx.settings.language === "en" ? "unread" : "chưa đọc"}` : base;
   // Menu dựng sẵn theo ngôn ngữ + trạng thái không làm phiền: chỉ dựng lại khi một trong hai đổi.
-  const key = `${ctx.settings.language}|${dnd()}`;
+  const key = `${ctx.settings.language}|${dnd()}|${modOn("assistant")}`;
   if (key !== menuKey) { menuKey = key; ctx.tray.setContextMenu(buildMenu()); }
   // setToolTip là lời gọi Win32 đồng bộ: bỏ qua khi chữ không đổi (đa số lần đẩy trạng thái).
   if (text === lastTip) return;
@@ -63,11 +63,10 @@ export function snooze(minutes: number) {
 
 export function buildMenu(): Menu {
   const t = TRAY_TEXT[ctx.settings.language === "en" ? "en" : "vi"];
-  menuKey = `${ctx.settings.language}|${dnd()}`;
+  menuKey = `${ctx.settings.language}|${dnd()}|${modOn("assistant")}`;
   return Menu.buildFromTemplate([
     { label: t.toggle, click: () => safeSend(ctx.island, "toggle") },
-    { label: t.assistant, click: openAssistant },
-    { label: t.live, click: openLive },
+    ...(modOn("assistant") ? [{ label: t.assistant, click: openAssistant }, { label: t.live, click: openLive }] : []),
     { label: t.settings, click: () => openSettings() },
     { type: "separator" },
     { label: dnd() ? t.resume : t.snooze30, click: () => snooze(dnd() ? 0 : 30) },
