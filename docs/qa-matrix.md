@@ -88,7 +88,7 @@ Nhắc lại giới hạn thiết kế: chỉ đọc **thông báo của Windows
 
 ## 5. Game
 
-Chưa thử game nào. Điều đã thử thật: thăm dò tay cầm XInput chạy được khi không có tay cầm (`NOTES/ent-game.md`), và nhường chỗ cho Edge toàn màn hình (AP-16).
+Chưa thử game nào. Điều đã thử thật: nhường chỗ cho Edge toàn màn hình (AP-16).
 Ràng buộc: **không chèn DLL, không hook DirectX/bộ nhớ game** (Prompt 3.1 mục 5), nên chống gian lận không được phép bị kích hoạt: cần thử đúng ở game có chống gian lận.
 
 | ID | Điều kiện | KQ | Ngày | Phiên bản | Người thử | Bằng chứng hoặc lý do | Bài thử |
@@ -96,8 +96,6 @@ Ràng buộc: **không chèn DLL, không hook DirectX/bộ nhớ game** (Prompt 
 | GM-1 | Game borderless (cửa sổ không viền) | ⚠️ | chưa thử | 0.1.0 | chưa có | Chưa có game nào được thử với Agent Island chạy; chưa biết island nhường chỗ ra sao với cửa sổ borderless thật (khác Edge toàn màn hình ở AP-16). | E1 |
 | GM-2 | Game Exclusive Fullscreen | ⚠️ | chưa thử | 0.1.0 | chưa có | Chưa thử. Edge toàn màn hình khác Exclusive Fullscreen của game DirectX. | E2 |
 | GM-3 | Game có chống gian lận (Easy Anti-Cheat, BattlEye, Vanguard…) | ⚠️ | chưa thử | 0.1.0 | chưa có | Chưa thử. Quan trọng nhất: kiểm anti-cheat không báo, game không bị đá. | E3 |
-| GM-4 | Tay cầm XInput thật | ⚠️ | chưa thử | 0.1.0 | chưa có | `NOTES/ent-game.md`: "KHÔNG có tay cầm trên máy thử nên chưa thử nút thật". | E4 |
-| GM-5 | HUD GPU/CPU (`typeperf`, `nvidia-smi`) trong game thật | ⚠️ | chưa thử | 0.1.0 | chưa có | Bộ phân tích dòng đo có test; chưa thử trong game; chưa thử trên Windows tiếng Việt (tên bộ đếm) hoặc GPU AMD/Intel (`NOTES/ent-game.md`). | E1 |
 
 ## 6. Máy yếu
 
@@ -121,7 +119,6 @@ Ràng buộc: **không chèn DLL, không hook DirectX/bộ nhớ game** (Prompt 
 | FX-6 | **Controls** — đọc âm lượng tổng và đổi 100 → 90 → 100 | ✅ | 2026-12-16 | 0.1.0 · Electron 38 | AI | `NOTES/e2e.md` bước 7: đổi thật, đọc lại đúng sau 0,5 s, trả về 100. | G4 |
 | FX-7 | **Controls** — đọc Wi-Fi, Bluetooth, thiết bị phát | ✅ | 2026-12-16 | 0.1.0 · Electron 38 | AI | `NOTES/e2e.md` bước 7: đọc đúng mạng đang nối, danh sách mạng, thiết bị Bluetooth đã ghép. | G4 |
 | FX-8 | **Controls** — BẬT/TẮT Wi-Fi/Bluetooth, kéo thanh âm lượng từng app | ⚠️ | chưa thử | 0.1.0 | chưa có | Cố ý không thử: tắt radio làm mất mạng của máy đang chạy (`NOTES/e2e.md`). Cần thử trên máy không phụ thuộc mạng đó. | G4 |
-| FX-9 | **Controls** — gương webcam | ⚠️ | chưa thử | 0.1.0 | chưa có | README ghi ✅ (mở 640 px, lật gương, tắt camera khi rời tab) nhưng không có bản ghi E2E kèm ngày/phiên bản trong `NOTES/e2e.md`, `audit-e2e.md` hay `report-M*.md` nên ma trận này không nhận. Cần thử lại có ghi ngày. | G4 |
 | FX-10 | **Updater** — kiểm tra cập nhật khi chưa có bản phát hành | ✅ | 2026-12-16 | 0.1.0 · Electron 38 | AI | `NOTES/e2e.md` bước 11: `update:check` trả `no-release`, không báo lỗi mạng. | G5 |
 | FX-11 | **Updater** — tải, kiểm SHA-256 + chữ ký Ed25519, cài đè giữa hai bản thật | ⚠️ | chưa thử | 0.1.0 | chưa có | Chưa có bản phát hành thứ hai; khóa công khai `UPDATE_PUBLIC_KEY` vẫn rỗng (AI không tạo khóa thay chủ dự án). Có 152 test chữ ký/chống phát lại/hạ cấp với khóa tạm (`NOTES/report-M10.md`); cài đè và hoàn tác bằng NSIS thật chưa chạy. | G5 |
 | FX-12 | **Lyrics** — LRCLIB trả lời và ghi cache khi đã đồng ý | ✅ | 2026-12-16 | 0.1.0 · Electron 38 | AI | `NOTES/e2e.md` bước 9: chưa đồng ý thì không gọi mạng (`consent`); đồng ý rồi LRCLIB thật trả 93 dòng có thời gian trong 1,6 s, ghi cache. | G6 |

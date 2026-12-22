@@ -104,12 +104,12 @@ Mở bằng chuột phải vào island (hoặc biểu tượng ở khay hệ th�
 
 | Nhóm | Trang |
 |---|---|
-| Chung | Chung, Tính năng, Công cụ, Live Activity, Sao lưu và đặt lại |
+| Chung | Chung, Tính năng, Công cụ, Sao lưu và đặt lại |
 | Giao diện | Giao diện, Island thông minh |
 | Thông báo và Nguồn | Thông báo & tập trung, Hộp thư, Peeks / toàn màn hình & lời bài hát |
 | Lịch | Lịch |
 | Hồ sơ | Hồ sơ |
-| Media và Game | Giải trí, Điều khiển & Gương |
+| Media | Giải trí, Điều khiển |
 | AI & Agent | Trợ lý AI (kết nối & model, giọng nói, phím tắt trợ lý), Agent (Claude Code, Codex, agent khác, từ xa & điện thoại, quy tắc "Luôn cho phép") |
 | Phím tắt | Phím tắt |
 | Riêng tư | Riêng tư & dữ liệu |

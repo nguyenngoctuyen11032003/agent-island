@@ -20,7 +20,6 @@ Tài liệu này giữ bảng trạng thái từng tính năng (chỉ ghi ✅ kh
 | Giọng nói (whisper.cpp trên máy, VAD, nói trực tiếp, đọc trả lời bằng Piper) | ⚠️ | Đo bằng câu TTS làm méo: bản Chính xác + GPU đúng 5/5. Tự tải lần đầu chưa thử trên máy sạch. Chưa thử với giọng thật của bạn qua mic. |
 | Lịch iCal, nhắc trước cuộc họp, nút Tham gia (Teams, Meet, Zoom, Webex) | ✅ | Link lưu mã hoá bằng `safeStorage`. Đã chạy với server HTTPS cục bộ và lịch công khai của Google. Lịch Outlook và iCloud thật chưa thử. |
 | Điều khiển nhanh: Wi-Fi, Bluetooth, âm lượng tổng, thiết bị phát, âm lượng từng app | ⚠️ | Đọc trạng thái đúng trên máy thật. Chưa thử bật/tắt radio, kết nối mạng hay kéo thanh âm lượng thật. |
-| Gương webcam | ✅ | Mở 640 px, lật gương, tắt camera khi rời tab. Quyền camera chỉ cấp khi module Điều khiển bật (#33). |
 | Peeks: sạc, thiết bị âm thanh, Caps/Num Lock, âm lượng | ⚠️ | Đọc trạng thái máy đúng; peek thử hiện đúng. Chưa thử bằng thao tác thật (rút sạc, cắm tai nghe). |
 | Thông báo: trung tâm nội bộ, chép thông báo Windows của mọi app (Zalo, Messenger, Teams…) | ✅ | QA trên main: chép được thông báo thật của các app. Phần chép **tắt mặc định**: bật module Thông báo, rồi bật và đồng ý ở Cài đặt › Thông báo & tập trung. Bấm thông báo mở app gửi nó. |
 | Không bỏ lỡ tin: tin ưu tiên vượt Không làm phiền, "N tin chờ" và tóm tắt tin lỡ, chép mã OTP, nhắc lại sau 15 phút | ⚠️ | Có test cho luật khớp, dò OTP và đếm tin lỡ (`tests/peeks-media/notif-rules.test.ts`). Chưa ghi lần chạy thật. |
@@ -52,7 +51,7 @@ Tài liệu này giữ bảng trạng thái từng tính năng (chỉ ghi ✅ kh
 | Agent Claude, duyệt quyền, giới hạn dùng | Có |
 | Agent Codex | Có |
 | Lịch iCal + Tham gia | Có |
-| Wi-Fi, Bluetooth, âm thanh, gương webcam | Có |
+| Wi-Fi, Bluetooth, âm thanh | Có |
 | Peeks, thông báo hệ thống, lời bài hát, ảnh bìa | Có |
 | Nhường chỗ khi toàn màn hình | Có |
 | Tự cập nhật có kiểm chữ ký, tự khởi động, CI/phát hành | Có (chưa phát hành bản nào) |
