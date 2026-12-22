@@ -1,4 +1,3 @@
-import { HotkeyStatusPanel } from "./settings-tabs/hotkey-status";
 import { shareStructure } from "../core/share-structure";
 import { setVisibleInterval } from "./visible-interval";
 import { useEffect, useRef, useState } from "react";
@@ -273,7 +272,6 @@ export function Settings() {
   const hotkeyRows = (
     <>
       <Row note title={vi ? "Bấm vào ô rồi nhấn tổ hợp phím. Esc để hủy, Backspace để bỏ phím tắt." : "Click a box and press a key combo. Esc cancels, Backspace removes it."} />
-      <HotkeyStatusPanel vi={vi} rev={[s.hotkey, s.assistantHotkey, s.liveHotkey, s.voiceHotkey, s.launcherHotkey, orbChat.hotkey, orbChat.enabled, JSON.stringify(s.modules), d.hotkeyFailed?.join()].join("|")} />
       {/Windows/.test(navigator.userAgent) && <Row title={vi ? "Nhấn Ctrl hai lần để bung / thu" : "Double-tap Ctrl to toggle"} kw="double ctrl|ctrl hai lan" def={dv("doubleCtrl")} desc={vi ? "Chạy thêm một tiến trình nền." : "Runs one extra background process."}><Toggle on={s.doubleCtrl === true} onChange={(v) => set({ doubleCtrl: v })} label="double-ctrl" /></Row>}
       <Row title={vi ? "Bung / thu island" : "Toggle island"} def={dh("hotkey")}><HotkeyInput v={s.hotkey} vi={vi} failed={d.hotkeyFailed} others={hotkeyOthers("hotkey")} def={String(CORE_DEFAULTS.hotkey)} onChange={(v) => set({ hotkey: v })} /></Row>
       <Row off={hkOff("assistantHotkey")} title={vi ? "Mở trợ lý" : "Open assistant"} def={dh("assistantHotkey")}><HotkeyInput v={s.assistantHotkey} vi={vi} failed={d.hotkeyFailed} others={hotkeyOthers("assistantHotkey")} def={String(CORE_DEFAULTS.assistantHotkey)} onChange={(v) => set({ assistantHotkey: v })} /></Row>
