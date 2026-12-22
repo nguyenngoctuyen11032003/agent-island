@@ -111,7 +111,77 @@
 .expanded .ax-row .row-acts .hide-btn:nth-child(1) { right: calc(100% + 62px); }
 .expanded .ax-row:not(:hover):not(:focus-within) .hide-btn { visibility: hidden; } /* Tab vào hàng thì hiện lại, vẫn tới được bằng bàn phím */
 .expanded .ax-row .meta { transition: opacity var(--ai-dur-fast); }
-.expanded .ax-row:hover .meta, .expanded .ax-row:focus-within .meta { opacity: 0; }
+.expanded .ax-row:hover .meta, .expanded .ax-row:focus-within .meta { opacity: 0; visibility: hidden; }
 .expanded .scroll > .pq { margin-bottom: var(--ai-sp-2); }
 .expanded .tsk-msg:empty { min-height: 0; }
 .expanded .tsk-add .ai-btn { flex: none; }
+
+/* --- Đợt gọn 2: bớt khoảng trống, mỗi thứ chỉ nói một lần --- */
+/* Hôm nay, Lịch: ngày và nút làm mới nằm cùng hàng với đầu trang. */
+.vhead-slot > .cal-head { order: 1; margin-left: auto; min-height: 0; gap: var(--ai-sp-1); }
+.vhead:has(.vhead-slot > .cal-head) > .grow { display: none; }
+.vhead-slot > .cal-head h2 { display: none; }
+.vhead-slot > .cal-head .cal-date { font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); }
+.vhead-slot > .cal-head .ai-ibtn { width: 26px; height: 26px; }
+.expanded .cal { gap: var(--ai-sp-2); padding: 0; }
+.expanded .cal-now { padding: 10px var(--ai-sp-3) 10px var(--ai-sp-4); border-radius: 16px; }
+.expanded .cal-now-title { font-size: calc(var(--ai-fs-body) * 1.1 * var(--ai-text-scale)); }
+.expanded :is(.cal-now-top, .cal-day h3, .today-sec, .cal-conflicts h3) { text-transform: none; letter-spacing: 0; }
+/* Trùng lịch: biểu tượng và một câu, không cần tiêu đề (tiêu đề vẫn cho trình đọc màn hình). */
+.expanded .cal-conflicts { display: flex; align-items: flex-start; gap: var(--ai-sp-2); padding: 6px var(--ai-sp-3); border-radius: 12px; }
+.expanded .cal-conflicts h3 { flex: none; margin: 2px 0 0; gap: 0; font-size: 0; }
+.expanded .cal-conflicts ul { flex: 1; min-width: 0; }
+.expanded .cal-conflicts li { font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); }
+.expanded :is(.today-row, .cal-row-btn) { gap: 10px; padding: var(--ai-sp-1) var(--ai-sp-2); min-height: 38px; border-radius: 12px; }
+.expanded :is(.today-when, .cal-when) { width: calc(38px * var(--ai-text-scale)); }
+.expanded .today-tl { gap: 0; }
+.expanded .cal-join-ic { width: 28px; height: 28px; }
+.expanded .cal-join-ic::after { inset: -3px; }
+.expanded :is(.cal-day h3, .today-sec) { margin: var(--ai-sp-1) var(--ai-sp-2); }
+
+/* Trợ lý: nút lùi, lịch sử, chọn mô hình, phóng to, cuộc mới trên MỘT hàng (bỏ hàng chỉ có chữ "Trợ lý"). */
+.expanded:has(.assistant-mount:not([style*="none"]) .aix-head) > .vhead { position: absolute; z-index: 4; top: 12px; left: 10px; min-height: 0; padding: 0 2px; }
+.expanded:has(.assistant-mount:not([style*="none"]) .aix-head) > .vhead > :not(.icon-btn) { display: none; }
+.expanded .aix-head { padding-left: 32px; }
+.expanded .aix-head .ai-ib { width: 28px; height: 28px; }
+
+/* Agent: thanh lọc nhẹ, danh sách phiên là chính. */
+.expanded .ax-bar { gap: 6px; margin: 0 0 var(--ai-sp-1); }
+.expanded .ax-toggle, .expanded .ax-sel select { min-height: calc(26px * min(var(--ai-text-scale), 1.6)); padding-block: 0; font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); font-weight: 500; }
+.expanded .ax-toggle.on { background: var(--ai-accent-soft); color: var(--ai-accent); }
+.expanded .ax-sel > span { font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); }
+.expanded .ax-group-h { margin: 6px var(--ai-sp-2) 2px; }
+.expanded .ros-panel { gap: var(--ai-sp-2); margin: var(--ai-sp-2) 0; padding: 10px var(--ai-sp-3); border-radius: 16px; background: var(--m-fill); border: 1px solid var(--mirror-rim); }
+.expanded .launch { margin: var(--ai-sp-2) 0; }
+.expanded .qa { margin: 0 0 var(--ai-sp-1); }
+
+/* Hộp thư: bộ lọc nhỏ, tin khẩn chỉ nhuộm nhẹ (đã có nhãn "Khẩn"). */
+.expanded .inb { gap: 6px; padding: 0; }
+.expanded .inb-filters { gap: 6px; padding: 2px 0; }
+.expanded .inb-filter { min-height: calc(26px * min(var(--ai-text-scale), 1.6)); padding: 0 10px; font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); }
+.expanded .inb-bulk-btn { min-height: 26px; padding: 0 var(--ai-sp-2); }
+.expanded .inb-row.urgent:not(.critical) { background-color: color-mix(in srgb, var(--ai-warning) 9%, var(--ai-surface-1)); }
+
+/* Tập trung và việc cần làm. */
+.expanded .fcs-in-tab .fcs { gap: 6px var(--ai-sp-3); }
+.expanded .focus-quick { margin-top: 6px; }
+.expanded .tsk-add { gap: var(--ai-sp-2); }
+.expanded :has(> .ai-state) > .tsk-hint, .expanded .tsk-hint { font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); }
+.expanded .ent-study > .ent-sec > .ent-empty { padding: 0; background: none; border: 0; }
+.expanded .ent-study > .ent-sec { gap: 6px; }
+.expanded .ai-search { padding: 0; }
+/* Việc cần làm: có việc rồi thì không cần câu hướng dẫn gõ hạn; chưa có thì một dòng, không icon lớn. */
+.expanded .tsk:has(.tsk-groups) > .tsk-hint { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.expanded .tsk > .ai-state { padding: 2px 0; }
+.expanded .tsk > .ai-state .ai-state-icon, .expanded .tsk > .ai-state .ai-state-hint { display: none; }
+.expanded .tsk > .ai-state .ai-state-title { font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); font-weight: 500; color: var(--ai-fg-muted); }
+.expanded .tsk { gap: var(--ai-sp-2); }
+.expanded .tsk > .tsk-msg:empty { display: none; }
+.expanded .tsk-groups { gap: var(--ai-sp-2); }
+.expanded .tsk-group-title { margin-bottom: var(--ai-sp-1); }
+/* Hộp thư: nút xóa hết là việc hiếm, chỉ đỏ khi rê hoặc focus. */
+.expanded .inb-foot .inb-wipe:not(:hover):not(:focus-visible) { background: transparent; border-color: transparent; color: var(--ai-fg-muted); }
+.expanded .inb-foot .inb-wipe { min-height: 26px; padding: 0 var(--ai-sp-2); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); }
+/* Điều khiển: tên nhóm chữ thường, dòng phím tắt nhỏ, một hàng. */
+.expanded .ctl-sub, .expanded .sec { text-transform: none; letter-spacing: 0; }
+.expanded .ctl-keys { margin: 0; font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

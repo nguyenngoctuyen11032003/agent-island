@@ -59,10 +59,10 @@ describe("island.css: chuyển động", () => {
     expect(bad).toEqual([]);
   });
 
-  it("@keyframes chỉ animate transform/opacity (ngoại lệ: scroll-fade, glow-flow)", () => {
+  it("@keyframes chỉ animate transform/opacity (ngoại lệ: scroll-fade)", () => {
     const bad: string[] = [];
     for (const k of code.matchAll(/@keyframes\s+([\w-]+)\s*\{((?:[^{}]|\{[^{}]*\})*)\}/g)) {
-      if (["scroll-fade", "glow-flow"].includes(k[1]!)) continue;
+      if (k[1] === "scroll-fade") continue;
       const props = new Set([...k[2]!.matchAll(/([\w-]+)\s*:/g)].map((m) => m[1]!));
       props.delete("transform"); props.delete("opacity");
       if (props.size) bad.push(`${k[1]}: ${[...props].join(",")}`);

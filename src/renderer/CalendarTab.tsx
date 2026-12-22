@@ -1,4 +1,5 @@
 import { useContext, useMemo, useRef, useState } from "react";
+import { InVhead } from "./tabs/InVhead";
 import { dayBuckets, type CalItem } from "../core/calendar-model";
 import { createActions, type ToastKey } from "./calendar/actions";
 import { calendarClient } from "./calendar/client";
@@ -71,13 +72,13 @@ export function CalendarTab({ now, setToast, snap }: IslandTabProps) {
       if (navigateFocus(e, root.current, ".cal-row-btn")) return;
       if (e.key === "Escape" && open) { e.stopPropagation(); setOpen(null); }
     }}>
-      <header className="cal-head">
+      <InVhead><header className="cal-head">
         <div className="cal-head-tx">
           <h2>{t("calendar.today")}</h2>
           <span className="cal-date">{dayLabel(now, lang)}</span>
         </div>
         <IconButton className="cal-refresh" icon="history" label={t("calendar.refresh")} onClick={refresh} loading={state.loading} />
-      </header>
+      </header></InVhead>
 
       {(moduleOff || broken.length > 0 || oldest !== undefined) && (
         <div className="cal-notes" role="status">

@@ -1,3 +1,4 @@
+import type { AgentRoster } from "../core/agent-roster";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useKeyboardGrab } from "./keyboard";
 import { sendAck } from "./Notice";
@@ -72,11 +73,19 @@ export function AgentsTab(p: { snap: Snapshot; now: number; setToast(m: string):
   return <AgentsTabView {...p} agentx={ax.state} actions={ax} />;
 }
 
+/** Phần roster đáng hiện riêng: chỉ phiên có agent con, cùng các yêu cầu thuộc những phiên đó. */
+export function subagentRoster(r: AgentRoster): AgentRoster {
+  const sessions = r.sessions.filter((s) => s.units.length > 1);
+  const ids = new Set(sessions.map((s) => s.sessionId));
+  return { ...r, sessions, needs: r.needs.filter((n) => ids.has(n.sessionId)) };
+}
+
 export function AgentsTabView({ snap, now, setToast, detailId, setDetailId, agentx, actions = NO_ACTIONS }: AgentsTabViewProps) {
   // Mở một phiên từ danh sách/roster = đã xem thông báo của phiên đó: hộp thư đánh dấu đã đọc (thẻ quyền chưa quyết vẫn chờ).
   const openDetail = (id: string | null) => { if (id) sendAck({ kind: "agent", sessionId: id }); setDetailId(id); };
   const t = useT();
   const roster = useRoster(snap);
+  const teams = useMemo(() => subagentRoster(roster), [roster]);
   const { lang, te } = useTe();
   const [showEnded, setShowEnded] = useState(false);
   const [endedPages, setEndedPages] = useState(1);
@@ -122,11 +131,9 @@ export function AgentsTabView({ snap, now, setToast, detailId, setDetailId, agen
       {snap.permissions.length > 0 && (
         <PermQueue perms={snap.permissions} sessions={snap.sessions} defaults={permDefaults(snap)} now={now} {...windowActions()} />
       )}
-      {roster.sessions.length > 0 && <RosterPanel roster={roster} now={now} onFocusSession={(id) => openDetail(id)} onReview={(need) => openDetail(need.sessionId)} />}
       {banner(insights)}
-      <QuotaPanel usage={snap.usage} now={now} />
-      <LaunchBar setToast={setToast} />
-      {(model.liveCount > 0 || model.ended.length > 0 || model.hiddenOld > 0) && (
+      {/* Một phiên thì không có gì để nhóm hay lọc; vẫn hiện khi bộ lọc đang giấu bớt phiên. */}
+      {(model.liveCount > 1 || model.hiddenOld > 0 || eff.onlyNeedsMe) && (
         <SessionToolbarView te={te} groupByProject={eff.groupByProject} onlyNeedsMe={eff.onlyNeedsMe} needsCount={model.needsCount} hideOlderHours={eff.hideOlderHours} hiddenOld={model.hiddenOld}
           onGroup={(v) => setViewPref({ groupByProject: v })} onNeeds={(v) => setViewPref({ onlyNeedsMe: v })} onHideOld={(h) => void actions.hideOld(h).then((ok) => { if (!ok) setToast(te("saveFail")); })} />
       )}
@@ -135,6 +142,10 @@ export function AgentsTabView({ snap, now, setToast, detailId, setDetailId, agen
         <div className="ax-empty" role="status">{te("noNeeds")}<button type="button" className="ax-toggle" onClick={() => setViewPref({ onlyNeedsMe: false })}>{te("showAll")}</button></div>
       )}
       <SessionGroups groups={model.groups} now={now} summaries={summaries} mixedAgents={model.mixedAgents} actions={rowActions} te={te} />
+      {/* Bảng agent con: chỉ các phiên CÓ agent con; phiên một agent đã nằm trong danh sách trên, không liệt kê hai lần. */}
+      {teams.sessions.length > 0 && <RosterPanel roster={teams} now={now} onFocusSession={(id) => openDetail(id)} onReview={(need) => openDetail(need.sessionId)} />}
+      <QuotaPanel usage={snap.usage} now={now} />
+      <LaunchBar setToast={setToast} />
       {model.ended.length > 0 && (
         <div className="history">
           <button className={`hist-toggle ${showEnded ? "open" : ""}`} onClick={() => setShowEnded((v) => !v)} aria-expanded={showEnded}><span>{t("history")}</span><span className="count">{model.ended.length}</span><Icon name="chev" size={13} /></button>

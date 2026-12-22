@@ -33,7 +33,9 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; background: 
 /* Căn lề đã chọn trong Cài đặt vị trí: island đứng sát đầu/cuối cửa sổ (cửa sổ đã đặt sát mép màn hình). */
 .stage[data-align="start"] { justify-content: flex-start; }
 .stage[data-align="end"] { justify-content: flex-end; }
-.island { background: var(--ai-bg); overflow: hidden; position: relative; box-shadow: 0 6px 24px color-mix(in srgb, var(--ai-shade) 45%, transparent); }
+/* Bóng đổ sát viền, trung tính: cửa sổ trong suốt nên bóng lan rộng trông như vệt nhòe quanh island trên nền sáng (scripts/visual/bleed-probe.mjs đo). */
+.stage { --is-shadow: 0 3px 10px color-mix(in srgb, var(--ai-shade) 26%, transparent), 0 1px 2px color-mix(in srgb, var(--ai-shade) 30%, transparent); }
+.island { background: var(--ai-bg); overflow: hidden; position: relative; box-shadow: var(--is-shadow); }
 .content { position: absolute; inset: 0; }
 /* IslandFrame (A1-01): .island nay là cửa sổ nền .iv-clip (được scale). Nền/bóng/bo góc do chính .island vẽ (kính, màu nghệ sĩ, bong bóng trong suốt), nên lớp nền đặc .iv-bg mặc định của khung tắt đi. */
 .island > .iv-bg { display: none; }
@@ -120,7 +122,7 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; background: 
 
 /* ===== đa module ===== */
 .stage { --accent: var(--ai-accent); }
-.island { box-shadow: 0 6px 24px color-mix(in srgb, var(--ai-shade) 45%, transparent), 0 0 0 1px color-mix(in srgb, var(--accent) 14%, transparent); }
+.island { box-shadow: var(--is-shadow), 0 0 0 1px color-mix(in srgb, var(--accent) 14%, transparent); }
 .chip-act { display: inline-flex; align-items: center; gap: 5px; max-width: 150px; font-size: var(--is-fs-12); font-weight: 600; }
 .chip-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .more { color: var(--mut); font-size: var(--is-fs-11); font-weight: 600; }
@@ -166,7 +168,7 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; background: 
 
 /* ===== v2: giao diện kiểu iPhone ===== */
 .stage { --accent2: var(--ai-accent-2); --bg: var(--ai-bg); --card: var(--ai-surface-1); --line2: color-mix(in srgb, var(--ai-wash) 7%, transparent); }
-.island { background: var(--bg); box-shadow: 0 10px 34px color-mix(in srgb, var(--ai-shade) 55%, transparent), 0 0 0 1px color-mix(in srgb, var(--ai-wash) 6%, transparent); }
+.island { background: var(--bg); box-shadow: var(--is-shadow), 0 0 0 1px color-mix(in srgb, var(--ai-wash) 6%, transparent); }
 .island.expanded { background: radial-gradient(120% 70% at 50% -10%, color-mix(in srgb, var(--accent) 16%, var(--bg)) 0%, var(--bg) 62%); }
 body { font-size: var(--is-fs-135); }
 
@@ -338,7 +340,7 @@ body { font-family: var(--ai-font); }
 .stage.art-tint .island.expanded { background: radial-gradient(120% 75% at 50% -10%, color-mix(in srgb, var(--art-deep) 85%, var(--bg)) 0%, var(--bg) 70%); }
 
 /* --- Liquid Glass --- */
-.stage.glass .island { background: color-mix(in srgb, var(--bg) var(--g-tint), transparent); box-shadow: 0 14px 40px color-mix(in srgb, var(--ai-shade) 42%, transparent), 0 2px 8px color-mix(in srgb, var(--ai-shade) 28%, transparent); isolation: isolate; }
+.stage.glass .island { background: color-mix(in srgb, var(--bg) var(--g-tint), transparent); box-shadow: var(--is-shadow); isolation: isolate; }
 .stage.glass .island.expanded, .stage.glass.art-tint .island.expanded { background: color-mix(in srgb, var(--bg) var(--g-tint), transparent); }
 /* lớp ánh sáng lỏng phía sau nội dung */
 .stage.glass .island::after { content: ""; position: absolute; inset: -30%; z-index: -1; pointer-events: none; opacity: .85;
@@ -392,7 +394,7 @@ body { font-family: var(--ai-font); }
    chuyển trạng thái không đổi màu. Nền tính từ biến --g-tint ở đúng một chỗ. */
 .stage.glass .island, .stage.glass .island.pill, .stage.glass .island.notice, .stage.glass .island.expanded, .stage.glass.art-tint .island.expanded {
   background: color-mix(in srgb, var(--bg) var(--g-tint), transparent); transition: background-color .25s ease; }
-.stage.glass .island::after { opacity: .6; }
+.stage.glass .island::after { opacity: .38; } /* ánh sáng chỉ gợi chất kính: đậm hơn thì mép island trông ám màu */
 /* Không kính: viên thuốc và khung mở rộng cùng một màu nền (không gradient riêng khi mở). */
 .stage:not(.glass) .island.expanded, .stage.art-tint:not(.glass) .island.expanded { background: var(--bg); }
 .stage:not(.glass).art-tint .island::after { content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none; border-radius: inherit;
@@ -485,9 +487,9 @@ body { font-family: var(--ai-font); }
 
 .glow-field { position: relative; isolation: isolate; }
 .glow-field::before { content: ""; position: absolute; z-index: -1; inset: 55% 8% -7px; border-radius: inherit; pointer-events: none; opacity: 0; filter: blur(12px);
-  background: linear-gradient(90deg, var(--accent), var(--accent2), var(--ai-hue-violet-soft), var(--accent)); background-size: 300% 100%; transition: opacity .35s ease; }
-.glow-field:focus-within::before, .glow-field.busy::before { opacity: .75; animation: glow-flow 4s linear infinite; }
-@keyframes glow-flow { to { background-position: 300% 0; } }
+  background: linear-gradient(90deg, var(--accent), var(--accent2), var(--ai-hue-violet-soft), var(--accent)); transition: opacity .35s ease; }
+.glow-field:focus-within::before { opacity: .6; }
+.glow-field.busy::before { opacity: .75; animation: calm-blink 2.4s steps(12, end) infinite; }
 .compose.glow-field { border-radius: 22px; }
 
 /* Lịch sử: nút gọn, không có đường kẻ cứng */
@@ -723,7 +725,8 @@ svg { shape-rendering: geometricPrecision; }
 .rr { position: relative; width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; gap: 2px; flex: none; }
 .rr svg { position: absolute; inset: 0; }
 .rr-track { fill: color-mix(in srgb, currentColor 14%, transparent); stroke: color-mix(in srgb, currentColor 22%, transparent); stroke-width: 1.5; }
-.rr-arc { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-dasharray: 18 45; transform-origin: 12px 12px; animation: rr-spin 1.1s linear infinite; }
+.rr-arc { transform-origin: 50% 50%; animation: rr-spin 1.2s linear infinite; }
+.rr-arc circle { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-dasharray: 18 45; }
 .rr i { width: 2px; height: 8px; border-radius: 1px; background: currentColor; transform-origin: center; animation: rr-bar .9s ease-in-out infinite; }
 .rr i:nth-child(3) { animation-delay: -.3s; height: 10px; }
 .rr i:nth-child(4) { animation-delay: -.6s; }
@@ -845,33 +848,35 @@ svg { shape-rendering: geometricPrecision; }
 /* Cài đặt › Chuyển động: Giảm (kể cả khi Windows vẫn bật hiệu ứng). */
 /* (Giảm chuyển động: xem khối "Giảm chuyển động" ở cuối file.) */
 
-/* --- Hoạt ảnh "calm": chỉ báo chạy nền dùng chung lưới thời gian thưa ---
-   Đo thật trên Windows 11 (cửa sổ trong suốt, 20 phiên đang chạy): một hoạt ảnh bất kỳ ở 60 khung/giây đã tốn ~45% một lõi,
-   còn 8 hoạt ảnh lệch pha mỗi cái một nhịp thì hợp lại vẫn là ~60 khung/giây dù từng cái đã steps().
-   Nên mọi chỉ báo dùng CÙNG chu kỳ 1,2 s, 12 bước (10 khung/giây) và độ trễ là bội của 0,1 s: các thay đổi rơi vào cùng
-   thời điểm vẽ (đo: ~44% → ~15%). Chỉ áp dụng khi hệ điều hành không yêu cầu giảm chuyển động và Cài đặt › Chuyển động
-   không ở mức Giảm (.stage.rm); không dùng shorthand !important để không thắng quy tắc .stage.rm. */
+/* --- Hoạt ảnh "calm": mọi chỉ báo chạy nền dùng CHUNG một lưới 60 khung/giây ---
+   Màn hình 120–165 Hz: hoạt ảnh không giới hạn vẽ lại 145 lần/giây (đo: ~20% một lõi); mỗi cái một chu kỳ thì các lần vẽ không trùng nhau.
+   Nên: cùng chu kỳ 1,2 s; 13 mốc theo đường sin, giữa hai mốc chia 6 nấc (steps(6, end)) = 72 nấc/vòng = 60 khung/giây, mắt thấy liền mạch;
+   độ trễ là bội của 0,1 s để mọi thay đổi rơi vào cùng thời điểm vẽ. Phần tử được animate phải là HTML hoặc <svg> gốc (lên lớp riêng),
+   KHÔNG phải con của SVG: đo bằng scripts/visual/anim-cost.mjs, lớp riêng 60 khung/giây ~10% một lõi, con SVG 10 khung/giây đã ~11%.
+   Chỉ áp dụng khi hệ điều hành không yêu cầu giảm chuyển động và Cài đặt › Chuyển động không ở mức Giảm (.stage.rm). */
 @keyframes calm-spin { 0% { transform: rotate(0deg); } 8.333% { transform: rotate(30deg); } 16.667% { transform: rotate(60deg); } 25% { transform: rotate(90deg); } 33.333% { transform: rotate(120deg); } 41.667% { transform: rotate(150deg); } 50% { transform: rotate(180deg); } 58.333% { transform: rotate(210deg); } 66.667% { transform: rotate(240deg); } 75% { transform: rotate(270deg); } 83.333% { transform: rotate(300deg); } 91.667% { transform: rotate(330deg); } 100% { transform: rotate(360deg); } }
 @keyframes calm-bar { 0% { transform: scaleY(0.550); } 8.333% { transform: scaleY(0.580); } 16.667% { transform: scaleY(0.662); } 25% { transform: scaleY(0.775); } 33.333% { transform: scaleY(0.887); } 41.667% { transform: scaleY(0.970); } 50% { transform: scaleY(1.000); } 58.333% { transform: scaleY(0.970); } 66.667% { transform: scaleY(0.888); } 75% { transform: scaleY(0.775); } 83.333% { transform: scaleY(0.662); } 91.667% { transform: scaleY(0.580); } 100% { transform: scaleY(0.550); } }
 @keyframes calm-wave { 0% { transform: scaleY(0.220); } 8.333% { transform: scaleY(0.272); } 16.667% { transform: scaleY(0.415); } 25% { transform: scaleY(0.610); } 33.333% { transform: scaleY(0.805); } 41.667% { transform: scaleY(0.948); } 50% { transform: scaleY(1.000); } 58.333% { transform: scaleY(0.948); } 66.667% { transform: scaleY(0.805); } 75% { transform: scaleY(0.610); } 83.333% { transform: scaleY(0.415); } 91.667% { transform: scaleY(0.272); } 100% { transform: scaleY(0.220); } }
-@keyframes calm-blink { 0% { opacity: 1; } 50% { opacity: .35; } 100% { opacity: 1; } }
+@keyframes calm-blink { 0% { opacity: 1.000; } 8.333% { opacity: 0.956; } 16.667% { opacity: 0.838; } 25% { opacity: 0.675; } 33.333% { opacity: 0.513; } 41.667% { opacity: 0.394; } 50% { opacity: 0.350; } 58.333% { opacity: 0.394; } 66.667% { opacity: 0.512; } 75% { opacity: 0.675; } 83.333% { opacity: 0.838; } 91.667% { opacity: 0.956; } 100% { opacity: 1.000; } }
 /* calm:start */
 @media (prefers-reduced-motion: no-preference) {
-  .stage:not(.rm) .island:not(.expanded) .rr-arc, .stage:not(.rm) .av.running::after { animation: calm-spin 1.2s steps(1, end) infinite; }
-  .stage:not(.rm) .island:not(.expanded) .rr i, .stage:not(.rm) .ic-run i { animation: calm-bar 1.2s steps(1, end) infinite; }
-  .stage:not(.rm) .island:not(.expanded) .rr i:nth-child(3), .stage:not(.rm) .ic-run .b2 { animation-delay: -0.3s; }
-  .stage:not(.rm) .island:not(.expanded) .rr i:nth-child(4), .stage:not(.rm) .ic-run .b3 { animation-delay: -0.6s; }
-  .stage:not(.rm) .island:not(.expanded) .ic-wait, .stage:not(.rm) .island:not(.expanded) .gicon.pulse { animation: calm-blink 1.2s steps(1, end) infinite; }
-  .stage:not(.rm) .island:not(.expanded) .wave.on i { animation-name: calm-wave; animation-timing-function: steps(1, end); animation-iteration-count: infinite; animation-duration: 1.2s !important; animation-delay: 0s !important; }
-  .stage:not(.rm) .island:not(.expanded) .wave.on i:nth-child(2) { animation-delay: -0.3s !important; }
-  .stage:not(.rm) .island:not(.expanded) .wave.on i:nth-child(3) { animation-delay: -0.6s !important; }
-  .stage:not(.rm) .island:not(.expanded) .wave.on i:nth-child(4) { animation-delay: -0.9s !important; }
-  .stage:not(.rm) .island:not(.expanded) .wave.on i:nth-child(5) { animation-delay: -0.2s !important; }
+  .stage:not(.rm) .island .rr-arc, .stage:not(.rm) .av.running::after { animation: calm-spin 1.2s steps(6, end) infinite; }
+  .stage:not(.rm) .island .rr i, .stage:not(.rm) .ic-run i { animation: calm-bar 1.2s steps(6, end) infinite; }
+  .stage:not(.rm) .island .rr i:nth-child(3), .stage:not(.rm) .ic-run .b2 { animation-delay: -0.3s; }
+  .stage:not(.rm) .island .rr i:nth-child(4), .stage:not(.rm) .ic-run .b3 { animation-delay: -0.6s; }
+  .stage:not(.rm) .island .ic-wait, .stage:not(.rm) .island .dots i, .stage:not(.rm) .island .gicon.pulse { animation: calm-blink 1.2s steps(6, end) infinite; }
+  .stage:not(.rm) .island .eq b { animation: calm-bar 1.2s steps(6, end) infinite; }
+  .stage:not(.rm) .island .eq b:nth-child(2), .stage:not(.rm) .island .dots i:nth-child(2) { animation-delay: -0.8s; }
+  .stage:not(.rm) .island .eq b:nth-child(3), .stage:not(.rm) .island .dots i:nth-child(3) { animation-delay: -0.4s; }
+  .stage:not(.rm) .island .wave.on i { animation-name: calm-wave; animation-timing-function: steps(6, end); animation-iteration-count: infinite; animation-duration: 1.2s !important; animation-delay: 0s !important; }
+  .stage:not(.rm) .island .wave.on i:nth-child(2) { animation-delay: -0.3s !important; }
+  .stage:not(.rm) .island .wave.on i:nth-child(3) { animation-delay: -0.6s !important; }
+  .stage:not(.rm) .island .wave.on i:nth-child(4) { animation-delay: -0.9s !important; }
+  .stage:not(.rm) .island .wave.on i:nth-child(5) { animation-delay: -0.2s !important; }
 }
 /* calm:end */
-/* ===== Hoạt ảnh "đang diễn ra" chạy từng đợt (src/renderer/live-motion.ts) =====
-   Island vẽ bằng phần mềm (tắt tăng tốc GPU): hoạt ảnh lặp vô hạn bắt vẽ lại cả cửa sổ mỗi khung hình.
-   Ngoài đợt: tạm dừng (giữ nguyên khung đang có, không giật), không tốn khung hình nào. */
+/* ===== Hoạt ảnh lặp của viên thuốc (src/renderer/live-motion.ts) =====
+   Agent đang chạy, cần bạn, nhạc đang phát: chạy liên tục. Trạng thái khác: chạy từng đợt rồi tạm dừng. Cửa sổ ẩn, tiết kiệm pin: dừng hẳn. */
 .pill.still .wave i, .pill.still .rr-arc, .pill.still .rr i, .pill.still .ic-run i, .pill.still .ic-wait { animation-play-state: paused !important; }
 /* Tiết kiệm pin: mọi hoạt ảnh lặp chỉ chạy một lượt rồi dừng (hoạt ảnh một lần như hiện/ẩn vẫn giữ). */
 .stage.eco *, .stage.eco *::before, .stage.eco *::after { animation-iteration-count: 1 !important; }
@@ -1001,13 +1006,9 @@ html[data-motion="reduced"] .stage *, html[data-motion="reduced"] .stage *::befo
 
 /* Hai bong bóng (M7): khung island trong suốt, từng bong bóng có nền đặc riêng (iv-bubble). */
 .stage .island.bubbles, .stage.glass .island.bubbles, .stage.glass .island.pill.bubbles { background: transparent; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; border-color: transparent; }
-/* A8-01/A8-18: hoạt ảnh lặp vô hạn chỉ chạy khi cần. Island thu gọn: ảnh bìa không "thở", đồ thị nhạc/chấm đếm theo nhịp 10 khung/giây;
+/* A8-01/A8-18: hoạt ảnh lặp vô hạn chỉ chạy khi cần. Island thu gọn: ảnh bìa không "thở";
    island ẩn mờ (hồ sơ yên lặng): dừng hẳn; tiết kiệm pin: bỏ lớp làm mờ ánh sáng của kính. */
 .island:not(.expanded) .cover.on { animation: none; }
-@media (prefers-reduced-motion: no-preference) {
-  .stage:not(.rm) .island:not(.expanded) .eq b { animation: calm-bar 1.2s steps(1, end) infinite; }
-  .stage:not(.rm) .island:not(.expanded) .dots i { animation: calm-blink 1.2s steps(1, end) infinite; }
-}
 
 .stage.glass.eco .island::after { filter: none; opacity: .4; }
 

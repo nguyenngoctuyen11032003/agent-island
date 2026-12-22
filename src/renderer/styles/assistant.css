@@ -2,7 +2,7 @@
    có tiền tố .aix-…; các lớp .ai-*, .md, .bubble có sẵn trong island.css chỉ được tinh chỉnh khi nằm dưới .aix.
    Màu, khoảng cách, bo góc, cỡ chữ, thời lượng: chỉ qua var(--ai-*). Cỡ chữ nhân --ai-text-scale (phóng chữ 200%): chiều cao nút dùng min-height.
    --aix-accent = màu nhấn của chủ đề island (--accent, 6 chủ đề) hoặc --ai-accent khi chạy ngoài island.
-   Vùng bấm ≥ 44 px bằng ::after trong suốt (không đổi bố cục). Chỉ animate transform/opacity; vòng lặp chỉ chạy theo bậc (steps) để cửa sổ vẽ bằng CPU nhẹ. */
+   Vùng bấm ≥ 44 px bằng ::after trong suốt (không đổi bố cục). Chỉ animate transform/opacity; vòng lặp dùng steps() đủ dày để mắt thấy liền mạch mà không quá 60 khung/giây (màn 120–165 Hz). */
 
 .aix, .aix-set-prov, .aix-set-pins {
   --aix-accent: var(--accent, var(--ai-accent));
@@ -116,20 +116,20 @@
 .aix-act-tx:empty { display: none; }
 .aix-meta { font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); color: var(--ai-fg-muted); padding: 0 var(--ai-sp-1); font-variant-numeric: var(--ai-num); }
 .aix-model-tag { align-self: flex-start; font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); color: var(--ai-fg-muted); padding: calc(var(--ai-sp-1) / 4) var(--ai-sp-2); border-radius: var(--ai-r-pill); border: 1px solid var(--ai-line-strong); }
-.aix-caret { display: inline-block; width: 7px; height: 1em; margin-left: calc(var(--ai-sp-1) / 2); vertical-align: -2px; border-radius: 2px; background: var(--aix-accent); animation: aix-blink var(--aix-blink) steps(2, start) infinite; }
+.aix-caret { display: inline-block; width: 7px; height: 1em; margin-left: calc(var(--ai-sp-1) / 2); vertical-align: -2px; border-radius: 2px; background: var(--aix-accent); animation: aix-blink var(--aix-blink) steps(15, end) infinite; }
 /* Con trỏ stream nằm cuối dòng chữ đang viết (::after của khối cuối) thay vì một dòng riêng dưới khối markdown:
    dòng riêng đó làm tin cao thêm ~20px trong lúc stream rồi tụt lại khi xong. Khối cuối là code/bảng thì không cần con trỏ. */
 .aix .md + .aix-caret { display: none; }
 .aix-row.streaming .md > :is(p, h3, h4, h5, h6):last-child::after,
-.aix-row.streaming .md > :is(ul, ol):last-child > li:last-child::after { content: ""; display: inline-block; width: 7px; height: 1em; margin-left: var(--ai-sp-1); vertical-align: -2px; border-radius: 2px; background: var(--aix-accent); animation: aix-blink var(--aix-blink) steps(2, start) infinite; }
-@keyframes aix-blink { to { visibility: hidden; } }
+.aix-row.streaming .md > :is(ul, ol):last-child > li:last-child::after { content: ""; display: inline-block; width: 7px; height: 1em; margin-left: var(--ai-sp-1); vertical-align: -2px; border-radius: 2px; background: var(--aix-accent); animation: aix-blink var(--aix-blink) steps(15, end) infinite; }
+@keyframes aix-blink { 0%, 45% { opacity: 1; } 70%, 80% { opacity: 0; } 100% { opacity: 1; } }
 
 .aix-think { align-self: flex-start; max-width: 100%; }
 .aix-think-btn { position: relative; display: inline-flex; align-items: center; gap: var(--ai-sp-2); min-height: 28px; border: 0; background: var(--ai-surface-2); color: var(--ai-fg-muted); font: inherit; font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); padding: 0 var(--ai-sp-3); border-radius: var(--ai-r-pill); cursor: pointer; }
 .aix-think-btn::after { content: ""; position: absolute; inset: -8px 0; }
 .aix-think-btn:hover { color: var(--ai-fg); background: var(--ai-surface-3); }
 .aix-think-btn:focus-visible { outline: var(--ai-focus-width) solid var(--aix-accent); outline-offset: var(--ai-focus-offset); }
-.aix-think.live .aix-think-ic { color: var(--aix-accent); animation: aix-pulse var(--aix-loop) steps(6, end) infinite; }
+.aix-think.live .aix-think-ic { color: var(--aix-accent); animation: aix-pulse var(--aix-loop) steps(36, end) infinite; }
 /* Không cuộn trong cuộn: khối suy nghĩ mở ra dài bao nhiêu thì khung tin nhắn (một vùng cuộn duy nhất) cuộn bấy nhiêu. */
 .aix-think-body { overflow-wrap: anywhere; margin: var(--ai-sp-2) 0 calc(var(--ai-sp-1) / 2) var(--ai-sp-2); padding: calc(var(--ai-sp-1) / 2) 0 calc(var(--ai-sp-1) / 2) var(--ai-sp-3); border-left: 2px solid var(--ai-line-strong); color: var(--ai-fg-muted); font-size: calc(var(--ai-fs-body) * var(--ai-text-scale)); line-height: var(--ai-lh-body); white-space: pre-wrap; user-select: text; }
 @keyframes aix-pulse { 50% { opacity: .35; } }
@@ -137,7 +137,7 @@
 .aix-skel { display: flex; flex-direction: column; gap: var(--ai-sp-2); padding: var(--ai-sp-2) var(--ai-sp-1); }
 /* Khung chờ: nhịp mờ theo bậc (10 khung/giây, cùng lưới thưa với island.css) thay cho dải sáng chạy 60 khung/giây bằng
    background-position: cửa sổ vẽ bằng CPU nên mỗi khung hình là một lần vẽ lại. Khung xương của design/ trong tab cũng theo nhịp này. */
-.aix-skel i, .aix .ai-skel-row { display: block; height: 9px; border-radius: var(--ai-r-xs); background: var(--ai-surface-3); animation: aix-pulse var(--aix-loop) steps(6, end) infinite; }
+.aix-skel i, .aix .ai-skel-row { display: block; height: 9px; border-radius: var(--ai-r-xs); background: var(--ai-surface-3); animation: aix-pulse var(--aix-loop) steps(36, end) infinite; }
 .aix-skel i:nth-child(1) { width: 78%; } .aix-skel i:nth-child(2) { width: 92%; } .aix-skel i:nth-child(3) { width: 54%; }
 .aix .ai-state { font-size: inherit; font-weight: inherit; } /* island.css đặt .ai-state cho nhãn orb: không để lọt vào Trống/Lỗi của design/ */
 
@@ -225,7 +225,7 @@
 .aix-auto { display: flex; align-items: center; gap: var(--ai-sp-1); padding: 0 var(--ai-sp-3); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); color: var(--ai-fg-muted); }
 .aix-auto svg { color: var(--aix-accent); flex: none; }
 .aix-auto span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.aix-compose .ai-send.stop.wait { opacity: .55; animation: aix-pulse var(--aix-loop) steps(6, end) infinite; }
+.aix-compose .ai-send.stop.wait { opacity: .55; animation: aix-pulse var(--aix-loop) steps(36, end) infinite; }
 /* Phản hồi khi nhấn + vùng bấm 44 px + vòng focus cho các nút của tab (island.css chỉ có hover). Chỉ transform. */
 .aix .ai-ib, .aix .ai-tool, .aix .ai-send { position: relative; }
 .aix .ai-ib::after { content: ""; position: absolute; inset: -7px; }
