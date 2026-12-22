@@ -6,7 +6,7 @@
   display: grid; gap: var(--ai-sp-2); padding: var(--ai-sp-3) var(--ai-sp-4); border-radius: var(--ai-r-md);
   background: color-mix(in srgb, var(--upd-tone) 7%, transparent);
   border: 1px solid color-mix(in srgb, var(--upd-tone) 22%, transparent);
-  transition: background-color var(--ai-dur-base) var(--ai-var(--ai-ease-out)), border-color var(--ai-dur-base) var(--ai-var(--ai-ease-out));
+  transition: background-color var(--ai-dur-base) var(--ai-ease-out), border-color var(--ai-dur-base) var(--ai-ease-out);
 }
 .upd-neutral { --upd-tone: var(--ai-fg-faint); }
 .upd-ok { --upd-tone: var(--ai-success); }
