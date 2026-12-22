@@ -391,3 +391,34 @@ describe("guard: hành động bị từ chối vì kẹt không tốn suất/b�
     expect(await g.handle(...tr("click", { x: 10, y: 10 }))).toMatchObject({ ok: false, code: "failed" }); expect(refunds).toBe(6); expect(r.sess.actionCount).toBe(1);
   });
 });
+
+describe("guard: dòng ngân sách trong kết quả (D-F9)", () => {
+  it("không cấu hình budget → kết quả KHÔNG có dòng ngân sách (hành vi cũ)", async () => {
+    const r = rig(); const res = await call(r, "screenshot"); expect(res).toMatchObject({ ok: true }); expect((res as { text: string }).text).not.toMatch(/budget/);
+  });
+  it("có budget: mỗi kết quả (cả thành công lẫn lỗi) kèm dòng; đếm bước theo lời gọi, ảnh theo ảnh trả về, thời gian theo phiên", async () => {
+    const r = rig(); r.deps.budget = () => ({ steps: 200, images: 150 }); const g = createGuard(r.deps);
+    r.clock.t += 250_000;
+    const a = await g.handle(...tr("screenshot")); expect(a).toMatchObject({ ok: true }); expect((a as { text: string }).text).toMatch(/\[budget: steps 1\/200, images 1\/150, time 04:10\/30:00\]$/);
+    const b = await g.handle(...tr("move", { x: 5, y: 5 })); expect((b as { text: string }).text).toMatch(/steps 2\/200, images 1\/150/); // move → ok không ảnh
+    const bad = await g.handle("nope", {}); expect(bad).toMatchObject({ ok: false, code: "invalid" }); expect((bad as { message: string }).message).toMatch(/\[budget: steps 3\/200/);
+  });
+  it("còn ≤ 10% → LOW; chạm trần → EXHAUSTED nhưng guard KHÔNG tự chặn (agent service lo)", async () => {
+    const r = rig("ask-medium", 120); r.deps.budget = () => ({ steps: 5, images: 150 }); const g = createGuard(r.deps);
+    const t = async () => ((await g.handle(...tr("screenshot"))) as { text: string }).text;
+    for (let i = 0; i < 3; i++) expect(await t()).toMatch(/\[budget: steps/); expect(await t()).toMatch(/budget LOW/);
+    const last = await t(); expect(last).toMatch(/steps 5\/5/); expect(last).toMatch(/EXHAUSTED/);
+    const over = await t(); expect(over).toMatch(/EXHAUSTED/); expect(r.executed.length).toBe(6); // vẫn thực thi: không thêm lớp chặn
+  });
+  it("lô tính nhiều bước; hành động bị từ chối vì kẹt hoặc bị hủy KHÔNG tốn ngân sách", async () => {
+    const r = rig(); r.deps.budget = () => ({ steps: 200, images: 150 }); r.deps.refund = () => { r.sess.refundAction(); }; const g = createGuard(r.deps);
+    const bt = await g.handle("batch", { actions: [{ action: "mouse_move", coordinate: [1, 1] }, { action: "mouse_move", coordinate: [2, 2] }] });
+    expect(bt).toMatchObject({ ok: true }); expect((bt as { text: string }).text).toMatch(/steps 2\/200/);
+    r.set.execError = new ExecError("stuck", "again");
+    const s = await g.handle(...tr("click", { x: 1, y: 1 })); expect(s).toMatchObject({ ok: false, code: "stuck" }); expect((s as { message: string }).message).toMatch(/steps 2\/200/); // không tăng
+    r.set.execError = null;
+    const ac = new AbortController(); ac.abort();
+    expect(((await g.handle(...tr("screenshot"), ac.signal)) as { message: string }).message).toMatch(/steps 2\/200/);
+    expect(((await g.handle(...tr("screenshot"))) as { text: string }).text).toMatch(/steps 3\/200/);
+  });
+});

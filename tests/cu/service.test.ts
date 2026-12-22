@@ -11,7 +11,7 @@ interface World {
 }
 const ts = new Date("2026-12-18T10:00:00Z").getTime();
 
-function world(over: Partial<CuSettingsView & { platform: NodeJS.Platform }> = {}): World {
+function world(over: Partial<CuSettingsView & { platform: NodeJS.Platform }> = {}, extra: Partial<ServiceDeps> = {}): World {
   const calls: string[] = []; const audit: CuAuditRecord[] = []; const emitted: CuStatusView[] = []; const rendered: CuStatusView[] = [];
   const set = { enabled: true, level: "ask-medium" as const, maxMinutes: 30, hotkey: "Ctrl+Alt+Shift+S", maxActionsPerMin: 60, platform: "win32" as NodeJS.Platform, ...over };
   const w: World["w"] = { hotkeyOk: true, helperFails: false, secure: false, user: false, helperExit: null, handle: null, power: null, press: null, focus: null, execs: [], helperClosed: 0, serverClosed: 0, protect: [] };
@@ -39,7 +39,7 @@ function world(over: Partial<CuSettingsView & { platform: NodeJS.Platform }> = {
     registerHotkey: (acc, cb) => { calls.push(`hotkey:${acc}`); w.press = cb; return w.hotkeyOk; },
     unregisterHotkey: (acc) => { calls.push(`unhotkey:${acc}`); },
     overlay: { render: (s) => rendered.push(s), avoid: () => undefined, dispose: () => undefined },
-    audit: (r) => audit.push(r), onPower: (cb) => { w.power = cb; return () => { w.power = null; }; }, protect: (on) => { w.protect.push(on); }, emit: (s) => emitted.push(s), log: () => undefined,
+    audit: (r) => audit.push(r), onPower: (cb) => { w.power = cb; return () => { w.power = null; }; }, protect: (on) => { w.protect.push(on); }, emit: (s) => emitted.push(s), log: () => undefined, ...extra,
   };
   return { svc: createCuService(deps), calls, audit, emitted, rendered, set, w };
 }
@@ -237,5 +237,13 @@ describe("D-F7: thẻ đề xuất phiên dùng approvalSec cấu hình (hết g
     const none = world(); void none.svc.propose(); await tick(5); expect(none.svc.status().prompt!.expiresAt - Date.now()).toBeCloseTo(PROMPT_TIMEOUT_MS - 0, -3);
     const act = world({ approvalSec: 300 } as never); await act.svc.start({ level: "ask-medium" }); void act.w.handle!(...tr("click", { x: 1, y: 1 })); await tick(10);
     expect(act.svc.status().prompt!.expiresAt - Date.now()).toBeLessThanOrEqual(PROMPT_TIMEOUT_MS);
+  });
+});
+
+describe("D-F9: dịch vụ chuyển trần ngân sách cho người gác", () => {
+  it("có budget() → kết quả công cụ kèm dòng còn bao nhiêu; không có → không kèm", async () => {
+    const x = world({}, { budget: () => ({ steps: 200, images: 150 }) }); await x.svc.start({ level: "ask-medium" });
+    const r = await x.w.handle!(...tr("screenshot")); expect(r).toMatchObject({ ok: true }); expect((r as { text: string }).text).toMatch(/\[budget: steps 1\/200, images 0\/150, time 00:00\/30:00\]/);
+    const y = world(); await y.svc.start({ level: "ask-medium" }); expect(((await y.w.handle!(...tr("screenshot"))) as { text: string }).text).not.toMatch(/budget/);
   });
 });

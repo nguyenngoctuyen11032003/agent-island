@@ -5,6 +5,7 @@ import type { FeatureContext } from "../ipc-registry";
 import { fragmentOf } from "../settings-fragments";
 import cuFragment from "../settings-fragments/cu";
 import workFragment from "../settings-fragments/work";
+import { computerBudgetLimits } from "../../core/cu";
 import { ctx as appCtx } from "../app/context";
 import { rendererUrl } from "../app/windows";
 import { createAuditStore } from "../cu/audit-store";
@@ -40,6 +41,8 @@ export function register(ctx: FeatureContext): void {
   svc = createCuService({
     platform: process.platform,
     settings: settingsWithApproval,
+    // Trần báo cho model còn bao nhiêu: khớp trần chế độ máy tính của chế độ làm việc (MAX(cấu hình, 200/150)).
+    budget: () => { const w = fragmentOf(ctx.settings(), workFragment); return computerBudgetLimits(w.maxSteps, w.maxScreenshots); },
     lang,
     now: Date.now,
     sleep: (ms) => new Promise((r) => setTimeout(r, ms)),

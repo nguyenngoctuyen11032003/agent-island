@@ -7,7 +7,7 @@
  *  - người dùng chạm chuột/bàn phím → TẠM DỪNG + hỏi Tiếp tục/Dừng; thẻ duyệt hết giờ = TỪ CHỐI;
  *  - dọn sạch mọi thứ khi dừng (helper, máy chủ, phím tắt, bảo vệ chụp màn hình).
  */
-import { checkStopHotkey, CuSession, DEFAULT_STOP_HOTKEY, RateLimiter, sanitizeLine, sessionDurationMs, type CuAuditRecord, type CuPromptView, type CuSessionView, type CuStartResult, type CuStatusView, type Lang, type SessionLevel, type StopReason } from "../../core/cu";
+import { checkStopHotkey, CuSession, type BudgetLimits, DEFAULT_STOP_HOTKEY, RateLimiter, sanitizeLine, sessionDurationMs, type CuAuditRecord, type CuPromptView, type CuSessionView, type CuStartResult, type CuStatusView, type Lang, type SessionLevel, type StopReason } from "../../core/cu";
 import { createGuard, type CuExecutor, type Guard, type Verdict } from "./guard";
 import type { HelperClient } from "./helper";
 import type { CuServer } from "./server";
@@ -39,6 +39,8 @@ export interface ServiceDeps {
   /** Mở helper (spawn + ready + init); ném khi lỗi. */
   openHelper(): Promise<HelperClient>;
   makeExecutor(helper: HelperClient, alive: () => boolean, avoid: (x: number, y: number) => void): CuExecutor;
+  /** Trần ngân sách phiên (bước/ảnh) để báo cho model còn bao nhiêu (D-F9). Không có → không báo. */
+  budget?(): BudgetLimits;
   startServer(handle: Guard["handle"], info: Guard["info"]): Promise<CuServer>;
   registerHotkey(accelerator: string, onPress: () => void): boolean;
   unregisterHotkey(accelerator: string): void;
@@ -300,6 +302,7 @@ export function createCuService(d: ServiceDeps): CuService {
         stop: (r) => { stop(r); },
         accepted: () => { session?.noteAction(d.now()); },
         refund: () => { session?.refundAction(); },
+        budget: () => d.budget?.() ?? null,
       });
       guardBusy = () => guard.busy();
       pollFails = 0;

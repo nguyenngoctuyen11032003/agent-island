@@ -5,7 +5,7 @@
  * Hành động chạy TUẦN TỰ (hàng đợi một chỗ). Mọi phụ thuộc (phiên, thực thi, thẻ duyệt, nhật ký, đồng hồ) được truyền vào để kiểm được không cần Electron.
  */
 import type { CuAction, CuAuditRecord, CuErrorCode, CuImage, CuPromptView, CuResult, FocusInfo, PauseReason, Risk, SessionLevel, StopReason } from "../../core/cu";
-import { classifyAction, describeAction, describeStepLine, needsApproval, parseToolCall, previewText, RATE_WAIT_MAX_MS, RateLimiter, sanitizeLine, type CuSession, type Lang } from "../../core/cu";
+import { budgetStatus, classifyAction, describeAction, describeStepLine, needsApproval, parseToolCall, previewText, RATE_WAIT_MAX_MS, RateLimiter, sanitizeLine, stepCost, type BudgetLimits, type CuSession, type Lang } from "../../core/cu";
 
 export type ExecOutcome = { text: string; image?: CuImage };
 
@@ -59,6 +59,8 @@ export interface GuardDeps {
   accepted(): void;
   /** Hoàn lại bước vừa `accepted()` khi hành động bị từ chối trước khi chạy gì (vd. chống kẹt): không tốn ngân sách. Tuỳ chọn. */
   refund?(): void;
+  /** Trần ngân sách (bước/ảnh) của phiên cho dòng báo "còn bao nhiêu" trong kết quả (D-F9). Không có → không thêm dòng. */
+  budget?(): BudgetLimits | null;
 }
 
 export interface Guard {
@@ -299,6 +301,20 @@ export function createGuard(d: GuardDeps): Guard {
     return fail("failed", "Empty batch.");
   }
 
+  /** D-F9: đếm bước/ảnh của phiên và gắn dòng ngân sách vào kết quả. Bị từ chối vì kẹt/hủy/không phiên thì không tốn bước. */
+  let used: { sid: string; steps: number; images: number } | null = null;
+  function withBudget(tool: unknown, args: unknown, res: CuResult): CuResult {
+    const limits = d.budget?.();
+    const sess = d.session();
+    if (!limits || !sess) return res;
+    if (!used || used.sid !== sess.id) used = { sid: sess.id, steps: 0, images: 0 };
+    const free = !res.ok && (res.code === "stuck" || res.code === "cancelled" || res.code === "no-session");
+    if (!free) used.steps += stepCost(tool, args);
+    if (res.ok && res.image) used.images++;
+    const line = budgetStatus({ steps: used.steps, images: used.images, elapsedMs: Math.max(0, d.now() - sess.startedAt), totalMs: Math.max(1, sess.expiresAt - sess.startedAt) }, limits).line;
+    return res.ok ? { ...res, text: `${res.text}\n${line}` } : { ...res, message: `${res.message} ${line}` };
+  }
+
   async function run(tool: unknown, rawArgs: unknown, signal?: AbortSignal): Promise<CuResult> {
     if (signal?.aborted) return fail("cancelled", CANCELLED_MSG);
     const sess = d.session();
@@ -320,7 +336,8 @@ export function createGuard(d: GuardDeps): Guard {
     busy: () => active > 0,
     handle(tool, args, signal) {
       active++;
-      const p = tail.then(() => run(tool, args, signal), () => run(tool, args, signal));
+      const go = () => run(tool, args, signal).then((res) => withBudget(tool, args, res));
+      const p = tail.then(go, go);
       tail = p.catch(() => undefined);
       return p.catch((e) => fail("failed", `Internal error: ${sanitizeLine((e as Error)?.message ?? String(e), 160)}`)).finally(() => { active--; });
     },
