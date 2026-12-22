@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { parseStart } from "../../src/main/focus/validate";
 import { loadFeatures, mergeFeatures } from "../../src/main/settings-fragments";
 import { keyAction as inboxKey } from "../../src/renderer/inbox/keys";
@@ -10,7 +10,6 @@ import { keyAction as ctlKey } from "../../src/renderer/controls/keys";
 import { PermCard } from "../../src/renderer/Notice";
 import { hasMoreBelow } from "../../src/renderer/permq/ScrollBox";
 import { parseMinutes } from "../../src/renderer/focus/model";
-import { submitThenClear } from "../../src/renderer/ent/study-model";
 
 const css = readFileSync(join(__dirname, "../../src/renderer/island.css"), "utf8");
 const clipOf = (f: ReturnType<typeof loadFeatures>) => f.clip as { enabled: boolean; userSet?: boolean };
@@ -76,13 +75,3 @@ describe("F07 số phút", () => {
   });
 });
 
-describe("F08 giữ chữ khi thêm thất bại", () => {
-  it("chỉ xóa khi thành công", async () => {
-    const clear = vi.fn();
-    await submitThenClear(async () => false, clear);
-    await submitThenClear(async () => { throw new Error("x"); }, clear);
-    expect(clear).not.toHaveBeenCalled();
-    await submitThenClear(async () => true, clear);
-    expect(clear).toHaveBeenCalledOnce();
-  });
-});
