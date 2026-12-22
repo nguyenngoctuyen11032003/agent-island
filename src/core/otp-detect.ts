@@ -39,7 +39,8 @@ const STRONG = new RegExp(`(?<![\\p{L}\\p{N}])(?:${STRONG_SRC})(?![\\p{L}\\p{N}]
 const WEAK_BEFORE = new RegExp(
   `(?:(?<![\\p{L}\\p{N}])your\\s+(?:[\\p{L}-]+\\s+){0,2}code\\s*(?:is|:|=)?|(?<![\\p{L}\\p{N}])the\\s+code\\s+is|(?<![\\p{L}\\p{N}])code\\s*(?:is|:|=)` +
   `|(?<![\\p{L}\\p{N}])${vn("ma")}\\s+(?:${vn("cua")}\\s+(?:${vn("ban")}|${vn("quy khach")})\\s+)?(?:${vn("la")}|[:=])` +
-  `|(?<![\\p{L}\\p{N}])${vn("ma")}\\s*[:=])\\s*[:=-]?\\s*$`, "iu");
+  `|(?<![\\p{L}\\p{N}])${vn("ma")}\\s*[:=]` +
+  `|(?<![\\p{L}\\p{N}])verify\\s+(?:your\\s+|the\\s+)?(?:e-?mail|account|identity|log-?in|sign-?in|phone|device|number|request)\\s*[:=])\\s*[:=-]?\\s*$`, "iu");
 
 /**
  * Sau số: "123456 is your … code", "123456 là mã OTP của bạn", "123456 is the code", và lời mời dùng ngay:
@@ -118,6 +119,12 @@ function issuerOf(text: string, sender: string | undefined): string | undefined 
   return undefined;
 }
 
+/** Bỏ khỏi đoạn giữa "từ khóa OTP" và mã những số đã biết không phải mã (số tiền kèm đơn vị, số tài khoản) để chúng không chặn tin ngân hàng kiểu "Mã OTP giao dịch 5,000,000 VND tới STK 0123456789 là 482913". */
+const KNOWN_NUMBERS = new RegExp(
+  `(?<![\\p{L}\\p{N}])(?:${["stk", "so tk", "tk", "so tai khoan", "tai khoan", "account(?: no| number)?", "acct", "a/c"].map((w) => (w.includes("(") ? w : vn(w))).join("|")})\\s*[:#.]?\\s*[\\d][\\d -]{3,24}`
+  + "|(?:[$€£]\\s?)?\\d[\\d.,]*\\s?(?:vnd|vnđ|đồng|dong|usd|eur)(?![\\p{L}\\p{N}])|\\d[\\d.,]*\\s?[đd](?![\\p{L}\\p{N}])", "giu");
+const stripKnownNumbers = (s: string): string => s.replace(KNOWN_NUMBERS, " ");
+
 // ---- lõi ----------------------------------------------------------------------------------------------------------
 function hasContext(text: string, start: number, end: number): boolean {
   const before = text.slice(Math.max(0, start - BEFORE_WINDOW), start);
@@ -129,7 +136,10 @@ function hasContext(text: string, start: number, end: number): boolean {
   STRONG.lastIndex = 0;
   let last = -1;
   for (let m = STRONG.exec(before); m; m = STRONG.exec(before)) last = m.index + m[0].length;
-  if (last >= 0 && before.length - last <= KEYWORD_GAP && !/\d{4}/.test(before.slice(last))) return true;
+  if (last >= 0) {
+    const between = stripKnownNumbers(before.slice(last)); // số tiền/số tài khoản không tính vào khoảng cách và không chặn
+    if (between.length <= KEYWORD_GAP && !/\d{4}/.test(between)) return true;
+  }
   // 2) cụm yếu ngay trước ("your code is", "mã của bạn là", "code:").
   const weak = WEAK_BEFORE.exec(before);
   if (weak && !NOT_CODE_INSIDE.test(weak[0]) && !NOT_CODE_KIND.test(before.slice(Math.max(0, weak.index - 24), weak.index))) return true;

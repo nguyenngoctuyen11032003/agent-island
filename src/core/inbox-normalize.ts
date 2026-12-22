@@ -313,9 +313,9 @@ export function normalize(raw: RawInboxItem, opts: NormalizeOptions): NormalizeR
   if (conversation && !sensitive && raw.conversationTitle?.trim()) conversation.title = shorten(raw.conversationTitle, TITLE_MAX);
 
   const ttl = opts.codeTtlMs ?? CODE_TTL_MS;
-  // Mã + nơi gửi. Bộ nhận diện chặt (otp-detect.ts) trước; nếu nó không thấy mà bộ cũ (notif-rules) thấy thì vẫn giữ mã (hành vi cũ), không có nơi gửi.
+  // Mã + nơi gửi: chỉ bộ nhận diện chặt (otp-detect.ts) — một bộ dò duy nhất (E-I3).
   const strict = sensitivity === "otp" ? findOtp(fullText, senderHint(raw, logicalSource)) : null;
-  const code = strict?.code ?? (sensitivity === "otp" ? detectOtp(fullText) : undefined);
+  const code = strict?.code;
   const item: NormalizedItem = {
     id, sourceId: raw.sourceId, logicalSource, route, channel: raw.channel, kind: raw.kind, receivedAt, capturedAt: opts.now,
     futureClamped: raw.receivedAt > limit, textNorm, dedupeKey,
