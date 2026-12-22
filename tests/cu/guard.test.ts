@@ -259,3 +259,30 @@ describe("guard: D-F5 ô focus không xác định", () => {
     const r = rig("ask-medium"); r.set.focus = { unknown: true }; await call(r, "screenshot"); await call(r, "move", { x: 1, y: 1 }); expect(r.approvals).toHaveLength(0);
   });
 });
+
+describe("guard: D-F6 tần suất — chờ ngắn thay vì từ chối ngay trong lô", () => {
+  /** Đặt trước `n` suất cách đây `ago` ms để lần xin tiếp theo phải đợi đúng phần còn lại của cửa sổ 60 s. */
+  function seeded(n: number, ago: number, maxPerMin = n) { const r = rig("ask-high", maxPerMin); for (let i = 0; i < n; i++) r.deps.limiter.acquire(r.clock.t - ago + i); return r; }
+  it("phải đợi < 2 s → guard ĐỢI rồi chạy (không rate-limited), đồng hồ tiến đúng phần đợi", async () => {
+    const r = seeded(3, 59_000); const t0 = r.clock.t;
+    const res = await createGuard(r.deps).handle(...tr("move", { x: 1, y: 1 }));
+    expect(res).toMatchObject({ ok: true }); expect(r.executed).toEqual(["move"]); expect(r.clock.t - t0).toBeGreaterThanOrEqual(900); expect(r.clock.t - t0).toBeLessThanOrEqual(2100);
+    expect(r.audit.some((a) => a.decision === "rate-limited")).toBe(false);
+  });
+  it("lô nhiều bước: bước giữa gặp giới hạn ngắn → đợi, cả lô hoàn tất", async () => {
+    const r = seeded(2, 59_500, 3); // 2 suất đã dùng, tối đa 3/phút: bước thứ 2 của lô sẽ phải đợi ~0,5 s
+    const res = await createGuard(r.deps).handle("batch", { actions: [{ action: "mouse_move", coordinate: [1, 1] }, { action: "mouse_move", coordinate: [2, 2] }, { action: "mouse_move", coordinate: [3, 3] }] });
+    expect(res).toMatchObject({ ok: true }); expect(r.executed).toEqual(["move", "move", "move"]);
+  });
+  it("phải đợi lâu (≥ 2 s) → từ chối kèm retryAfterMs và lời dặn chờ rồi thử lại MỘT lần", async () => {
+    const r = seeded(3, 30_000); const t0 = r.clock.t;
+    const res = await createGuard(r.deps).handle(...tr("move", { x: 1, y: 1 }));
+    expect(res).toMatchObject({ ok: false, code: "rate-limited" }); expect((res as { retryAfterMs: number }).retryAfterMs).toBeGreaterThan(20_000);
+    expect((res as { message: string }).message).toMatch(/retry once/i); expect(r.clock.t - t0).toBeLessThan(1000); expect(r.executed).toEqual([]);
+    expect(r.audit.at(-1)).toMatchObject({ decision: "rate-limited", ok: false });
+  });
+  it("suất đã đặt bị trả lại khi chờ rồi phiên dừng trong lúc đợi (không chạy hành động sau khi dừng)", async () => {
+    const r = seeded(3, 59_000); const orig = r.deps.sleep; r.deps.sleep = async (ms) => { await orig(ms); r.sess.stop("user"); };
+    const res = await createGuard(r.deps).handle(...tr("move", { x: 1, y: 1 })); expect(res).toMatchObject({ ok: false }); expect(r.executed).toEqual([]);
+  });
+});

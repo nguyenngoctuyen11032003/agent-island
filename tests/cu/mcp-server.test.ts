@@ -500,3 +500,11 @@ describe("hàm thuần của cu-server", () => {
     expect(JSON.parse((await s.handleLine("{"))!).error.code).toBe(-32700);
   });
 });
+
+describe("D-F6: lời nhắc về rate-limited", () => {
+  it("RULES và mô tả computer: rate-limited KHÔNG phải từ chối — đợi retryAfterMs rồi thử lại một lần (không còn nằm trong danh sách 'DỪNG')", () => {
+    expect(RULES).toMatch(/\[rate-limited\] is not a refusal[^.]*wait the retryAfterMs[^.]*retry that action ONCE/);
+    expect(RULES).not.toMatch(/times out waiting for approval, is rate-limited/);
+    expect(buildTools(null)[0]!.description).toMatch(/\[rate-limited\][^.]*retryAfterMs[^.]*retry once/);
+  });
+});

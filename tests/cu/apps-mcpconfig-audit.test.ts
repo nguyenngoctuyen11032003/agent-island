@@ -75,7 +75,7 @@ describe("kho nhật ký", () => {
 
 describe("mảnh cài đặt cu", () => {
   it("MẶC ĐỊNH TẮT; mặc định hợp lý", () => {
-    expect(cuFragment.defaults).toEqual({ enabled: false, level: "ask-medium", maxMinutes: 30, hotkey: "Ctrl+Alt+Shift+S", maxActionsPerMin: 60 });
+    expect(cuFragment.defaults).toEqual({ enabled: false, level: "ask-medium", maxMinutes: 30, hotkey: "Ctrl+Alt+Shift+S", maxActionsPerMin: 90 });
     expect(cuFragment.validate(undefined, cuFragment.defaults).enabled).toBe(false); expect(cuFragment.validate({ enabled: "yes" }, cuFragment.defaults).enabled).toBe(false);
   });
   it("kiểm tra đầu vào: kẹp số, mức lạ, phím tắt yếu/hệ thống bị bỏ", () => {

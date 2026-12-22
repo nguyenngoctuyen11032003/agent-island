@@ -36,7 +36,7 @@ export default defineNs({
     hotkeyTitle: "Phím dừng khẩn cấp",
     hotkeyDesc: "Chỉ được đăng ký khi có phiên đang chạy. Nếu phím này đang bị ứng dụng khác chiếm, phiên sẽ không bắt đầu; hãy chọn tổ hợp khác.",
     maxActionsTitle: "Giới hạn hành động mỗi phút",
-    maxActionsDesc: "Chặn trợ lý bấm quá nhanh. Mặc định 60.",
+    maxActionsDesc: "Chặn trợ lý bấm quá nhanh. Mặc định 90, tối đa 120.",
     actionsUnit: "hành động/phút",
     // ---- phiên
     sessionGroup: "Phiên",
@@ -189,7 +189,7 @@ export default defineNs({
     hotkeyTitle: "Emergency stop key",
     hotkeyDesc: "Only registered while a session is running. If another app already uses this key, the session will not start; pick another combination.",
     maxActionsTitle: "Actions per minute limit",
-    maxActionsDesc: "Stops the assistant from clicking too fast. Default 60.",
+    maxActionsDesc: "Stops the assistant from clicking too fast. Default 90, maximum 120.",
     actionsUnit: "actions/min",
     sessionGroup: "Session",
     sessionIdle: "No session is running.",

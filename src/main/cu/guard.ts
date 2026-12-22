@@ -5,7 +5,7 @@
  * Hành động chạy TUẦN TỰ (hàng đợi một chỗ). Mọi phụ thuộc (phiên, thực thi, thẻ duyệt, nhật ký, đồng hồ) được truyền vào để kiểm được không cần Electron.
  */
 import type { CuAction, CuAuditRecord, CuErrorCode, CuImage, CuPromptView, CuResult, FocusInfo, PauseReason, Risk, SessionLevel, StopReason } from "../../core/cu";
-import { classifyAction, describeAction, needsApproval, parseToolCall, previewText, RateLimiter, sanitizeLine, type CuSession, type Lang } from "../../core/cu";
+import { classifyAction, describeAction, needsApproval, parseToolCall, previewText, RATE_WAIT_MAX_MS, RateLimiter, sanitizeLine, type CuSession, type Lang } from "../../core/cu";
 
 export type ExecOutcome = { text: string; image?: CuImage };
 
@@ -144,9 +144,16 @@ export function createGuard(d: GuardDeps): Guard {
       await d.executor.mark().catch(() => { /* helper chết: userState báo sau */ });
     }
 
-    // 5. Tần suất
-    const slot = d.limiter.acquire(d.now());
-    if (!slot.ok) { audit("rate-limited", false, "rate-limited"); d.current(null); return fail("rate-limited", `Too many actions per minute. Wait about ${Math.ceil(slot.retryAfterMs / 1000)} s and slow down.`, { retryAfterMs: slot.retryAfterMs }); }
+    // 5. Tần suất. Thiếu suất chỉ chốc lát (≤ RATE_WAIT_MAX_MS) thì ĐỢI rồi xin lại (D-F6): trước đây lô đứt giữa chừng; thiếu lâu hơn thì từ chối kèm thời gian chờ.
+    let slot = d.limiter.acquire(d.now());
+    if (!slot.ok && slot.retryAfterMs <= RATE_WAIT_MAX_MS) {
+      d.current(summary);
+      await d.sleep(slot.retryAfterMs + 5);
+      const again = sess.canExecute(d.now());
+      if (!again.ok) { audit("paused", false, again.code); d.current(null); return fail(again.code === "no-session" ? "no-session" : again.code, GONE_MSG[again.code]!); }
+      slot = d.limiter.acquire(d.now());
+    }
+    if (!slot.ok) { audit("rate-limited", false, "rate-limited"); d.current(null); return fail("rate-limited", `Too many actions per minute. Wait about ${Math.ceil(slot.retryAfterMs / 1000)} s (retryAfterMs), then retry ONCE; if it is still limited, tell the user. This is not a refusal by the user.`, { retryAfterMs: slot.retryAfterMs }); }
     const wait = slot.at - d.now();
     if (wait > 0) await d.sleep(wait);
 
