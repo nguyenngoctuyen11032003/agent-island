@@ -237,7 +237,7 @@ export function createInboxService(d: ServiceDeps) {
         const dec = decideAndRecord(n, r.itemId, vip, src.reliability, 0);
         const it = store.get(r.itemId);
         if (it) {
-          const rem = initRemind({ priority: dec.priority, state: it.state, silenced: dec.verdict === "silent", verdict: dec.verdict, receivedAt: n.receivedAt, remind: { count: 0 } }, policyFrom(settings().remindMinutes));
+          const rem = initRemind({ priority: dec.priority, kind: it.kind, state: it.state, silenced: dec.verdict === "silent", verdict: dec.verdict, receivedAt: n.receivedAt, remind: { count: 0 } }, policyFrom(settings().remindMinutes));
           if (rem.nextAt !== undefined) store.setRemind(r.itemId, rem);
         }
       } catch (e) {
@@ -355,7 +355,7 @@ export function createInboxService(d: ServiceDeps) {
       const firedGroups = new Set<string>();
       while (remindFired.length && remindFired[0]! <= at - MIN) remindFired.shift();
       for (const it of due) {
-        const step = remindStep({ priority: it.priority, state: it.state, silenced: it.silenced, ...(it.snoozedUntil !== undefined ? { snoozedUntil: it.snoozedUntil } : {}), verdict: it.decision.verdict, receivedAt: it.receivedAt, remind: it.remind }, at, policy);
+        const step = remindStep({ priority: it.priority, kind: it.kind, state: it.state, silenced: it.silenced, ...(it.snoozedUntil !== undefined ? { snoozedUntil: it.snoozedUntil } : {}), verdict: it.decision.verdict, receivedAt: it.receivedAt, remind: it.remind }, at, policy);
         if (step.fire) {
           const group = it.conversationId ?? `src:${it.sourceId}`;
           if (!firedGroups.has(group)) {
