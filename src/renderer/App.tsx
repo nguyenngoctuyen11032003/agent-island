@@ -57,7 +57,7 @@ const ORB_KEEP_IDLE_MS = 2500;
  * - Mọi bề rộng là số chẵn: island đứng giữa cửa sổ, bề rộng lẻ làm mép lệch nửa điểm ảnh và chữ bị nhòe.
  * - Khung lớn không cao quá ~72% màn hình (tối đa 680): trên laptop 768 px không che gần hết màn hình như trước.
  */
-const SIZE = { pillH: 36, noticeW: 380, noticeH: 46, panelW: 460, permMaxH: 340, wideW: 600, wideMaxH: 680, wideScreenShare: 0.72 } as const;
+const SIZE = { pillH: 36, noticeW: 380, noticeH: 46, panelW: 460, permMaxH: 340, wideW: 560, wideMaxH: 560, wideScreenShare: 0.72 } as const;
 
 /** Sau khi hoạt động giữ island kết thúc (Live xong, trả lời xong...), giữ mở thêm chừng này để người dùng kịp nhìn kết quả. */
 const HOLD_GRACE_MS = 6000;
@@ -493,7 +493,7 @@ export function App() {
   // Tab Trợ lý: nới khung (cửa sổ lớn trước, thu nhỏ sau khi hoạt ảnh co lại xong để không bị cắt).
   const [aiWide, setAiWide] = useState(isWide);
   useEffect(() => onWide(setAiWide), []);
-  const tall = mode === "expanded" && ((view === "assistant" && aiWide) || !!findTab(view)?.tall);
+  const tall = mode === "expanded" && (view !== "assistant" || aiWide);
   const tallMax = tallMaxOf({ winH, availH: window.screen?.availHeight || 0, floor: MAX_H, hardMax: SIZE.wideMaxH, screenShare: SIZE.wideScreenShare });
   useEffect(() => {
     void window.island.invoke("island:expanded", mode === "expanded");
@@ -547,7 +547,7 @@ export function App() {
   const pillH = pillHeightFor(ts, SIZE.pillH), noticeH2 = noticeHeightFor(ts, SIZE.noticeH), permMaxH = permMaxHeightFor(ts, winH, SIZE.permMaxH);
   const size = orb.view.disc ? { w: ORB_BODY, h: ORB_BODY, r: ORB_BODY / 2 } : bubbleSize ? { w: bubbleSize.w, h: bubbleSize.h, r: bubbleSize.r } : mode === "pill" ? { w: pillW, h: pillH, r: SIZE.pillH / 2 }
     : mode === "notice" ? (perms.length ? { w: SIZE.panelW, h: even(Math.min(permMaxH, Math.max(128, noticeH))), r: 28 } : noticeTerm ? { w: SIZE.panelW, h: even(Math.min(permMaxH, Math.max(noticeH2, noticeH))), r: 28 } : { w: SIZE.noticeW, h: noticeH2, r: noticeH2 / 2 })
-    : tall ? { w: wideWidth(SIZE.wideW, winW), h: even(Math.min(tallMax, Math.max(150, contentH))), r: 32 }
+    : tall ? { w: view === "assistant" ? wideWidth(SIZE.wideW, winW) : SIZE.panelW, h: even(Math.min(tallMax, Math.max(150, contentH))), r: 32 }
     : { w: SIZE.panelW, h: even(Math.min(MAX_H, Math.max(150, contentH))), r: 32 };
 
   useHitRetest(cmode, size.w, size.h); // đổi chế độ/cỡ dưới con trỏ đứng yên: xét lại vùng hit

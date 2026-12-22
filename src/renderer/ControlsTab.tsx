@@ -70,7 +70,7 @@ export function ControlsTab({ setToast, focusSignal }: IslandTabProps) {
       </div>
     );
   }
-  if (server.audio.reason === "module-off") return <div className="ctl-root"><EmptyState icon="gear" title={t("controls.reason-module-off")} hint={t("controls.moduleOffHint")} /></div>;
+  if (server.audio.reason === "module-off") return <div className="ctl-root"><EmptyState icon="gear" title={t("controls.reason-module-off")} hint={t("controls.moduleOffHint")} action={{ label: t("controls.turnOn"), onClick: () => void window.island.invoke("settings:set", { modules: { controls: true } }).catch(() => setToast(t("controls.readFailed"))) }} /></div>;
 
   const { wifi, bluetooth: bt, audio, hotspot, airplane, display, capture } = server;
   const wifiOn = view(wifi.radio === "on", ov, "wifi");

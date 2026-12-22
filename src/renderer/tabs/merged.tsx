@@ -1,6 +1,8 @@
-import { useRef, useState, type ComponentType } from "react";
+import { useContext, useRef, useState, type ComponentType } from "react";
+import { createPortal } from "react-dom";
 import { useT, type Key } from "../i18n";
 import type { IslandTabProps } from "../tabs-registry";
+import { PaneSlot } from "./pane-slot";
 
 /** Một ngăn của nút gộp: nhãn trên công tắc và thành phần hiển thị. */
 export interface MergedPane { id: string; label: Key; Component: ComponentType<IslandTabProps>; enabled?(p: IslandTabProps): boolean; hasItems?(p: IslandTabProps): boolean }
@@ -20,13 +22,16 @@ export function mergedTab(panes: readonly MergedPane[]): ComponentType<IslandTab
     const init = useRef<string>(first);
     const cur = list.find((x) => x.id === pick) ?? list.find((x) => x.id === init.current) ?? list[0]!;
     const Body = cur.Component;
+    // Có đầu trang thì công tắc nằm ở đó (thay cho tên trang), không tốn thêm một hàng trong nội dung.
+    const slot = useContext(PaneSlot);
+    const seg = list.length > 1 ? (
+      <div className="seg" role="group" style={slot ? undefined : { marginBottom: 8 }}>
+        {list.map((x) => <button key={x.id} type="button" className={x.id === cur.id ? "on" : ""} aria-pressed={x.id === cur.id} onClick={() => setPick(x.id)}>{t(x.label)}</button>)}
+      </div>
+    ) : null;
     return (
       <>
-        {list.length > 1 && (
-          <div className="seg" role="group" style={{ marginBottom: 8 }}>
-            {list.map((x) => <button key={x.id} type="button" className={x.id === cur.id ? "on" : ""} aria-pressed={x.id === cur.id} onClick={() => setPick(x.id)}>{t(x.label)}</button>)}
-          </div>
-        )}
+        {seg && slot ? createPortal(seg, slot) : seg}
         <Body {...p} />
       </>
     );

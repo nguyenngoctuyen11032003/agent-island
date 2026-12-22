@@ -14,9 +14,9 @@ const tone = (v: number) => (v >= 90 ? "hot" : v >= 70 ? "warm" : "");
 const TONE_C: Record<string, string> = { hot: "var(--ai-danger)", warm: "var(--ai-warning)", "": "var(--accent, var(--ai-accent))" };
 
 /** Ô đo gọn kiểu widget iOS: vòng nhỏ bên trái, số lớn + nhãn bên phải. Ba ô nằm một hàng, cả trang không cần cuộn. */
-function Tile({ label, pct, value, sub, hotText }: { label: string; pct: number; value: string; sub: string; hotText: string }) {
+function Tile({ label, pct, value, sub, hotText, tone: fixed }: { label: string; pct: number; /** Ép sắc thái: với pin, số cao là tốt nên không theo ngưỡng "cao = nóng". */ tone?: "" | "hot"; value: string; sub: string; hotText: string }) {
   const r = 15, c = 2 * Math.PI * r, p = Math.max(0, Math.min(100, pct));
-  const tn = tone(p);
+  const tn = fixed ?? tone(p);
   return (
     <div className={`gtile ${tn}`} role="meter" aria-label={label} aria-valuenow={Math.round(p)} aria-valuemin={0} aria-valuemax={100}>
       <svg width="38" height="38" viewBox="0 0 38 38" aria-hidden="true">
@@ -43,13 +43,13 @@ export function SystemTab({ s }: { s?: SystemState }) {
       <section className="gtiles">
         <Tile label={t("cpu")} pct={s.cpu} value={`${s.cpu}%`} sub={t("cpuLoad")} hotText={t("controls.usageHigh" as never)} />
         <Tile label={t("ram")} pct={s.ramUsedPct} value={`${Math.round(s.ramUsedPct)}%`} sub={`${s.ramUsedGb}/${s.ramTotalGb} GB`} hotText={t("controls.usageHigh" as never)} />
+        {s.battery && <Tile label={t("battery")} pct={s.battery.pct} tone={s.battery.pct <= 15 && !s.battery.charging ? "hot" : ""} value={`${s.battery.pct}%`} sub={s.battery.charging ? t("charging") : ""} hotText={t("battery")} />}
         {diskPct !== undefined && <Tile label={t("disk")} pct={diskPct} value={`${Math.round(diskPct)}%`} sub={`${s.diskFreeGb} GB ${t("free")}`} hotText={t("controls.usageHigh" as never)} />}
       </section>
       {/* Chỉ hiện thông tin có thật: pin (nếu có), nhiệt độ (nếu Windows cho đọc). */}
-      {(s.battery || hasThermal(s.thermal)) && (
+      {hasThermal(s.thermal) && (
         <div className="facts">
-          {s.battery && <span className="chip"><Icon name="battery" size={13} /> {s.battery.pct}%{s.battery.charging ? ` · ${t("charging")}` : ""}</span>}
-          {hasThermal(s.thermal) && <span className="chip">{t("thermal")}: {s.thermal}</span>}
+          <span className="chip">{t("thermal")}: {s.thermal}</span>
         </div>
       )}
       {s.top.length > 0 && (

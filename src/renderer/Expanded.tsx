@@ -1,3 +1,4 @@
+import { PaneSlot } from "./tabs/pane-slot";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { lazyPreload } from "./lazyPreload";
 import type { Snapshot } from "../core/types";
@@ -49,6 +50,7 @@ export function Expanded({ snap, pinned, view, setView, focusSignal, autoListen,
   useEffect(() => { let id = 0; const tm = setTimeout(() => { id = requestIdleCallback(preloadAll, { timeout: 1000 }); }, PRELOAD_AFTER_MS); return () => { clearTimeout(tm); cancelIdleCallback(id); }; }, []);
   const [detailId, setDetailId] = useState<string | null>(null);
   const [profOpen, setProfOpen] = useState(false);
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
   const [fgExe, setFgExe] = useState("");
   const toggleProf = () => { if (!profOpen) void window.island.profile.invoke("foreground").then((x: unknown) => setFgExe(typeof x === "string" ? x : ""), () => setFgExe("")); setProfOpen((v) => !v); };
   const ref = useMeasured(useCallback((h: number) => onHeight(h), [onHeight]));
@@ -107,13 +109,14 @@ export function Expanded({ snap, pinned, view, setView, focusSignal, autoListen,
         <header className="vhead">
           <button className="icon-btn round" onClick={() => (detailId ? setDetailId(null) : setView("home"))} aria-label={t("back")} title={t("back")}><Icon name="back" size={16} /></button>
           <span className="vtitle">{t(ext ? ext.label : TITLE[view as CoreView] ?? "home")}</span>
+          <div className="vhead-slot" ref={setSlot} />
           <span className="grow" />
           {snap.settings.dnd && <span className="chip"><Icon name="moon" size={11} /> {t("dnd")}</span>}
         </header>
       )}
       {profOpen && <Tick step={sec}>{(now) => <ProfilePopover now={now} foregroundExe={fgExe} onClose={() => setProfOpen(false)} />}</Tick>}
       {view === "home" && snap.profile && <AftercareSection onOpenInbox={() => go("inbox")} />}
-      <div className="scroll"><Suspense fallback={<TabSkeleton />}>{body()}</Suspense>
+      <div className="scroll"><PaneSlot.Provider value={slot}><Suspense fallback={<TabSkeleton />}>{body()}</Suspense></PaneSlot.Provider>
         {(view === "assistant" && !ext) || keepAssistant ? <div className="assistant-mount" style={{ display: view === "assistant" ? "contents" : "none" }}><Suspense fallback={<TabSkeleton />}><AssistantTab snap={snap} focusSignal={focusSignal} autoListen={autoListen} setToast={setToast} /></Suspense></div> : null}
       </div>
       {toast && <div className="toast" role="status">{toast}</div>}

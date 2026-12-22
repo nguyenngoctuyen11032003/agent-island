@@ -122,7 +122,7 @@ export function AgentsTabView({ snap, now, setToast, detailId, setDetailId, agen
       {snap.permissions.length > 0 && (
         <PermQueue perms={snap.permissions} sessions={snap.sessions} defaults={permDefaults(snap)} now={now} {...windowActions()} />
       )}
-      {snap.sessions.length > 0 && <RosterPanel roster={roster} now={now} onFocusSession={(id) => openDetail(id)} onReview={(need) => openDetail(need.sessionId)} />}
+      {roster.sessions.length > 0 && <RosterPanel roster={roster} now={now} onFocusSession={(id) => openDetail(id)} onReview={(need) => openDetail(need.sessionId)} />}
       {banner(insights)}
       <QuotaPanel usage={snap.usage} now={now} />
       <LaunchBar setToast={setToast} />
@@ -130,7 +130,7 @@ export function AgentsTabView({ snap, now, setToast, detailId, setDetailId, agen
         <SessionToolbarView te={te} groupByProject={eff.groupByProject} onlyNeedsMe={eff.onlyNeedsMe} needsCount={model.needsCount} hideOlderHours={eff.hideOlderHours} hiddenOld={model.hiddenOld}
           onGroup={(v) => setViewPref({ groupByProject: v })} onNeeds={(v) => setViewPref({ onlyNeedsMe: v })} onHideOld={(h) => void actions.hideOld(h).then((ok) => { if (!ok) setToast(te("saveFail")); })} />
       )}
-      {model.liveCount === 0 && <div className="ax-state"><EmptyState icon="agent" title={t("noAgents")} hint={t("noAgentsHint")} /></div>}
+      {model.liveCount === 0 && snap.permissions.length === 0 && <div className="ax-state"><EmptyState icon="agent" title={t("noAgents")} hint={t("noAgentsHint")} /></div>}
       {model.liveCount > 0 && model.groups.length === 0 && eff.onlyNeedsMe && (
         <div className="ax-empty" role="status">{te("noNeeds")}<button type="button" className="ax-toggle" onClick={() => setViewPref({ onlyNeedsMe: false })}>{te("showAll")}</button></div>
       )}

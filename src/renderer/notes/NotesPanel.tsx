@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Banner, Button, SearchField } from "../design";
+import { Banner, Button, IconButton, SearchField } from "../design";
 import { type NoteApi, type NoteListItem, createNoteApi } from "./api";
 import type { Tn } from "./i18n";
 import { clock, failText, formatWhen, previewText } from "./model";
@@ -139,11 +139,13 @@ export function NotesPanel({ api: apiProp, vi, searchDelayMs = 200 }: NotesPanel
   return (
     <section className="nte-panel" aria-label={t("title")}>
       <form className="nte-quick" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
+        <div className="nte-field">
         <textarea className="nte-textarea" aria-label={t("quickLabel")} placeholder={t("quickPlaceholder")} rows={3} value={text} maxLength={20000}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => { if (isRealKey(e) && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void submit(); } }} />
-        <div className="nte-btns">
-          <Button type="submit" variant="primary" disabled={!text.trim() || saving} loading={saving}>{t(saving ? "saving" : "save")}</Button>
+        <div className="nte-btns" data-overlap-ok="nút Lưu nằm trong góc ô ghi, ô đã chừa đệm dưới">
+          <Button type="submit" size="sm" data-overlap-ok="nút Lưu nằm trong góc ô ghi, ô đã chừa đệm dưới" variant="primary" disabled={!text.trim() || saving} loading={saving}>{t(saving ? "saving" : "save")}</Button>
+        </div>
         </div>
       </form>
 
@@ -151,7 +153,12 @@ export function NotesPanel({ api: apiProp, vi, searchDelayMs = 200 }: NotesPanel
         {status && <Banner tone={status.tone === "danger" ? "danger" : "info"} dismiss={{ label: t("dismiss"), onClick: () => setStatus(null) }}>{status.text}</Banner>}
       </div>
 
-      <SearchField value={query} onChange={setQuery} label={t("searchLabel")} clearLabel={t("clearSearch")} placeholder={t("searchPlaceholder")} />
+      {/* Chưa có ghi chú nào thì không có gì để tìm: ẩn ô tìm. */}
+      <div className="nte-find">
+        {items !== null && !loadFail && items.length === 0 && !query.trim() ? <p className="nte-muted" role="status">{t("empty")}</p>
+          : <SearchField value={query} onChange={setQuery} label={t("searchLabel")} clearLabel={t("clearSearch")} placeholder={t("searchPlaceholder")} />}
+        <IconButton icon="folder" label={t("openFolder")} size={15} onClick={() => void api.open({ dir: true }).then((r) => { if (!r.ok) setStatus({ tone: "danger", text: failText(t, r) }); })} />
+      </div>
 
       {items === null ? <p className="nte-muted" role="status">{t("loading")}</p>
         : loadFail ? (
@@ -159,7 +166,7 @@ export function NotesPanel({ api: apiProp, vi, searchDelayMs = 200 }: NotesPanel
             <p>{t("loadError")}</p>
             <Button size="sm" onClick={() => load(query)}>{t("retry")}</Button>
           </div>
-        ) : items.length === 0 ? <p className="nte-muted" role="status">{t(query.trim() ? "noResults" : "empty")}</p>
+        ) : items.length === 0 ? (query.trim() ? <p className="nte-muted" role="status">{t("noResults")}</p> : null)
         : (
           <ul className="nte-list" aria-label={t("listLabel")}>
             {items.map((n) => (
@@ -169,9 +176,6 @@ export function NotesPanel({ api: apiProp, vi, searchDelayMs = 200 }: NotesPanel
         )}
       {truncated && items && items.length > 0 && <p className="nte-muted">{t("truncated")}</p>}
 
-      <div className="nte-btns">
-        <Button size="sm" variant="ghost" onClick={() => void api.open({ dir: true }).then((r) => { if (!r.ok) setStatus({ tone: "danger", text: failText(t, r) }); })}>{t("openFolder")}</Button>
-      </div>
     </section>
   );
 }

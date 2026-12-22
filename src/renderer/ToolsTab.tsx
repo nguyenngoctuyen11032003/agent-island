@@ -74,7 +74,14 @@ export function ToolsTab({ snap, now, only }: { snap: Snapshot; now: number; onl
   return (
     <div className="tools">
       {only === "timer" && mods.pomodoro !== false && focusCfg.enabled && (
-        <section className="card tool-card fcs-in-tab"><FocusPanel settings={focusCfg} minutes={snap.settings.focusMinutes} suggestions={suggestions} /></section>
+        <section className="card tool-card fcs-in-tab"><FocusPanel settings={focusCfg} minutes={snap.settings.focusMinutes} suggestions={suggestions} />
+          {!(pomo && pomo.mode !== "idle") && (
+            <div className="focus-quick">
+              <button className="chip-btn" onClick={begin("break", snap.settings.breakMinutes)}><Icon name="coffee" size={13} />{t("startBreak")} {snap.settings.breakMinutes}′</button>
+              {[5, 10, 15].map((m) => <button key={m} className="chip-btn" onClick={begin("timer", m, `${m}′`)}><Icon name="timer" size={13} />{m}′</button>)}
+            </div>
+          )}
+        </section>
       )}
       {only === "timer" && mods.pomodoro !== false && !focusCfg.enabled && (
         <section className={`card tool-card focus-hero ${pomo && pomo.mode !== "idle" ? `on ${pomo.mode}` : ""}`}>
@@ -95,12 +102,6 @@ export function ToolsTab({ snap, now, only }: { snap: Snapshot; now: number; onl
             </div>
           )}
         </section>
-      )}
-      {only === "timer" && mods.pomodoro !== false && focusCfg.enabled && !(pomo && pomo.mode !== "idle") && (
-        <section className="card tool-card"><div className="fh-chips">
-          <button className="chip-btn" onClick={begin("break", snap.settings.breakMinutes)}><Icon name="coffee" size={13} />{t("startBreak")} {snap.settings.breakMinutes}′</button>
-          {[5, 10, 15].map((m) => <button key={m} className="chip-btn" onClick={begin("timer", m, `${m}′`)}><Icon name="timer" size={13} />{m}′</button>)}
-        </div></section>
       )}
       {only === "timer" && tasksOn && (
         <section className="card tool-card"><TasksPanel onFocus={(task) => { void window.island.focus.invoke("start", { task: task.title, taskId: task.id }); }} /></section>

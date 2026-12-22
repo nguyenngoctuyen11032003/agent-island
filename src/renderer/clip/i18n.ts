@@ -52,6 +52,7 @@ export const clpDict = defineNs({
     clearAllConfirm: "Bấm lần nữa để xóa tất cả",
     // Trống / lỗi
     offTitle: "Lịch sử clipboard đang tắt",
+    openSettings: "Mở Cài đặt",
     offHint: "Bật trong Cài đặt › Công cụ › Clipboard. Mặc định tắt để giữ riêng tư.",
     emptyTitle: "Chưa có gì",
     emptyHint: "Sao chép văn bản ở bất kỳ ứng dụng nào, mục mới sẽ hiện ở đây.",
@@ -114,6 +115,7 @@ export const clpDict = defineNs({
     clearAll: "Clear all",
     clearAllConfirm: "Press again to clear everything",
     offTitle: "Clipboard history is off",
+    openSettings: "Open Settings",
     offHint: "Turn it on in Settings › Tools › Clipboard. It is off by default to protect your privacy.",
     emptyTitle: "Nothing yet",
     emptyHint: "Copy text in any app and new items will show up here.",

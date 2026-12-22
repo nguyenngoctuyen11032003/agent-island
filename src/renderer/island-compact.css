@@ -1,0 +1,117 @@
+/* ===== Khung bung: hệ kích thước gọn =====
+   Nạp SAU CSS của mọi tính năng (main.tsx), TRƯỚC a11y.css. Island là bề mặt nhỏ dùng chuột: nút cao 34, nút phụ 28, thẻ bo 16,
+   nhịp 4/8. Đổi token tại đây nên mọi tab (và lớp giả ::after tính theo token) cùng co lại, không sửa lẻ từng nơi.
+   Màn hình cảm ứng giữ nguyên vùng bấm 44 px. */
+@media (pointer: fine) {
+  .expanded { --ai-hit: 34px; --ai-hit-sm: 28px; }
+}
+.expanded { padding: 10px 10px 10px; }
+
+/* --- Đầu trang: nút lùi, tên trang hoặc công tắc ngăn, cùng một hàng --- */
+.expanded .vhead { gap: var(--ai-sp-2); min-height: 28px; padding: 0 2px 6px; }
+.expanded .vhead .icon-btn.round { width: 26px; height: 26px; }
+.expanded .vtitle { font-size: var(--is-fs-15); }
+.vhead-slot { display: contents; }
+.vhead:has(.vhead-slot > .seg) .vtitle { display: none; }
+
+/* --- Thẻ --- */
+.expanded .card { border-radius: 16px; padding: 10px var(--ai-sp-3); }
+.expanded .card-head { margin-bottom: 6px; font-size: var(--is-fs-12); }
+.expanded .home, .expanded .tools { gap: var(--ai-sp-2); }
+.expanded .tools section.tool-card { padding: 10px var(--ai-sp-3); }
+.expanded .agent-row { padding-block: 6px; border-radius: 12px; }
+.expanded .av { width: 30px; height: 30px; }
+.expanded .ai-state { gap: 6px; padding: var(--ai-sp-3) var(--ai-sp-4) var(--ai-sp-4); }
+.expanded .ai-state-title { max-width: 44ch; text-wrap: balance; }
+.expanded .ai-state-hint { max-width: 52ch; line-height: var(--ai-lh-body); text-wrap: pretty; }
+.expanded .ai-state .ai-btn { margin-top: var(--ai-sp-1); }
+.expanded .ai-search-icon { padding-left: var(--ai-sp-3); }
+.expanded .ai-search-input { padding: 0 var(--ai-sp-2); }
+
+/* --- Dock: 42 px, nút 32 px, huy hiệu nằm trong nút --- */
+.expanded .dock { min-height: 42px; padding: 4px; margin-top: var(--ai-sp-2); border-radius: 21px; box-shadow: inset 0 1px 0 var(--mirror-hi); }
+.expanded .dock .dock-track, .expanded .dock .dock-fixed { gap: 4px; }
+.expanded .dock .dock-track .dock-btn, .expanded .dock .dock-fixed .dock-btn { width: 32px; height: 32px; min-width: 32px; }
+.expanded .dock .dock-btn { --hit-h: 40px; }
+.expanded .dock .dock-btn svg { width: 17px; height: 17px; }
+.expanded .dock .dock-btn.on { color: var(--fg); background: color-mix(in srgb, var(--fg) 20%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 22%, transparent); }
+.expanded .dock .badge-n { --bs: min(var(--ai-text-scale), 1.2); top: 0; right: 0; min-width: calc(14px * var(--bs)); height: calc(14px * var(--bs)); padding: 0 3px; line-height: calc(14px * var(--bs)); }
+
+/* --- Trang chủ --- */
+.expanded .home-empty { padding: var(--ai-sp-3) var(--ai-sp-2) var(--ai-sp-2); }
+.expanded .home-empty .clock { font-size: var(--is-fs-34); line-height: 1.2; }
+.expanded .home-empty .hint { margin-top: var(--ai-sp-2); }
+.home-quick { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: var(--ai-sp-3); }
+.expanded .media-card { padding: 10px var(--ai-sp-3) 6px; }
+.expanded .media-card .media-top .cover { width: 44px !important; height: 44px !important; border-radius: 10px !important; }
+.expanded .media-card .title.big { font-size: var(--is-fs-14); }
+.expanded .media-card .sub { font-size: var(--is-fs-12); }
+.expanded .media-card .seek-row { margin: var(--ai-sp-2) 0 0; }
+.expanded .media-card .seek-row .seek { height: 4px; }
+.expanded .media-card .ctrls { gap: var(--ai-sp-3); margin-top: 2px; }
+.expanded .media-card .ctl, .expanded .media-card .ctl.sm { width: 34px; height: 34px; }
+.expanded .media-card .ctl.main { width: 38px; height: 38px; }
+.expanded .media-card .ctl svg { width: 20px; height: 20px; }
+.expanded .media-card .ctl.main svg { width: 24px; height: 24px; }
+.expanded .ent-mc-modes, .expanded .ent-mc-more { margin-top: 2px; }
+.expanded .ent-mc-more { padding-top: 2px; }
+.expanded .ent-mc-more summary { min-height: 24px; font-size: var(--is-fs-115); font-weight: 500; }
+.expanded .timer-card { padding-block: var(--ai-sp-2); }
+.expanded .timer-card .ring, .expanded .timer-card .ring svg { width: 44px; height: 44px; }
+.expanded .timer-card .big-time { font-size: var(--is-fs-26); line-height: 1.2; }
+
+/* --- Tập trung: đồng hồ bên trái, nút bên phải, tên việc ở hàng dưới --- */
+.expanded .fcs-in-tab .fcs { display: grid; grid-template-columns: minmax(0, auto) minmax(0, 1fr); align-items: center; gap: var(--ai-sp-2) var(--ai-sp-3); }
+.expanded .fcs-in-tab .fcs > * { grid-column: 1 / -1; }
+.expanded .fcs-in-tab .fcs-head:has(.is-idle) { display: none; }
+.expanded .fcs-in-tab .fcs-clock { grid-column: 1; align-items: flex-start; gap: 0; padding: 0; }
+.expanded .fcs-in-tab .fcs-time { font-size: var(--is-fs-34); font-weight: 600; letter-spacing: -.02em; color: var(--ai-fg); }
+.expanded .fcs-in-tab .fcs-actions { grid-column: 2; grid-row: 1; justify-content: flex-end; gap: var(--ai-sp-2); }
+.expanded .fcs-in-tab .fcs:not(:has(.is-idle)) .fcs-actions { grid-row: 2; }
+.expanded .fcs-in-tab .fcs-actions .ai-btn { order: 2; }
+.expanded .fcs-in-tab .fcs-label { display: none; } /* ô nhập đã có aria-label và chữ gợi ý */
+.expanded .fcs-in-tab .fcs-input-num { width: calc(56px * var(--ai-text-scale)); text-align: center; }
+.expanded .fcs-in-tab .fcs-bar { height: 4px; }
+.expanded .fcs-in-tab .fcs-h { margin-bottom: 6px; font-size: var(--is-fs-12); color: var(--ai-fg-muted); }
+.expanded .focus-quick { display: flex; flex-wrap: wrap; gap: 6px; margin-top: var(--ai-sp-2); }
+.expanded .chip-btn { height: calc(26px * min(var(--ai-text-scale), 1.6)); padding: 0 10px; font-weight: 500; }
+
+/* --- Ghi chú: ô nhập và nút Lưu là một khối --- */
+.nte-field { position: relative; }
+.expanded .nte-textarea { min-height: calc(76px * var(--ai-text-scale)); padding-bottom: calc(36px * var(--ai-text-scale)); resize: none; border-color: var(--mirror-rim); display: block; }
+.nte-field > .nte-btns { position: absolute; right: 6px; bottom: 6px; }
+.nte-find { display: flex; align-items: center; gap: var(--ai-sp-1); }
+.nte-find > .ai-search { flex: 1; min-width: 0; }
+.nte-find > .nte-muted { flex: 1; min-width: 0; }
+
+/* --- Hộp thư: bộ lọc một hàng, cuộn ngang khi thiếu chỗ --- */
+.expanded .inb-filters { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.expanded .inb-filters::-webkit-scrollbar { display: none; }
+.expanded .inb-filters > * { flex: none; }
+
+/* --- Hệ thống: bốn ô đo xếp 2 × 2 khi có pin --- */
+.expanded .gtiles:has(> :nth-child(4)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.expanded .gtile { padding: var(--ai-sp-2) 10px; border-radius: 14px; }
+.expanded .gt-num { font-size: var(--is-fs-15); }
+
+/* --- Học tập, Lịch: thẻ nhóm rõ, bớt khoảng trống --- */
+.expanded .ent-study { gap: var(--ai-sp-2); padding: 0; }
+.expanded .ent-study > .ent-sec { padding: 10px var(--ai-sp-3); border-radius: 16px; background: var(--m-fill); border: 1px solid var(--mirror-rim); }
+.expanded .cal-head { min-height: 28px; }
+/* Tên mục đã có trên đầu trang (công tắc ngăn hoặc tên trang): không lặp lại ngay bên dưới. */
+.expanded:has(.vhead-slot > .seg) .cal-head h2, .expanded .clp-title, .expanded .ent-study > .ent-sec:first-child > .ent-sec-h { display: none; }
+.expanded .fcs-in-tab .fcs-chart { height: 96px; }
+.expanded .lva-notice:empty { position: absolute; }
+
+/* --- Hàng phiên agent: nút phụ hiện đè lên cột giờ khi rê/focus, không chiếm chỗ lúc bình thường --- */
+.expanded .ax-row .row-acts { position: relative; }
+.expanded .ax-row .row-acts .hide-btn { position: absolute; top: 0; right: calc(100% + 2px); }
+.expanded .ax-row .row-acts .hide-btn:nth-child(2) { right: calc(100% + 32px); }
+.expanded .ax-row .row-acts .hide-btn:nth-child(1) { right: calc(100% + 62px); }
+.expanded .ax-row:not(:hover):not(:focus-within) .hide-btn { visibility: hidden; } /* Tab vào hàng thì hiện lại, vẫn tới được bằng bàn phím */
+.expanded .ax-row .meta { transition: opacity var(--ai-dur-fast); }
+.expanded .ax-row:hover .meta, .expanded .ax-row:focus-within .meta { opacity: 0; }
+.expanded .scroll > .pq { margin-bottom: var(--ai-sp-2); }
+.expanded .tsk-msg:empty { min-height: 0; }
+.expanded .tsk-add .ai-btn { flex: none; }

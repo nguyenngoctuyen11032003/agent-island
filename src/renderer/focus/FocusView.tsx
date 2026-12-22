@@ -87,7 +87,7 @@ export function FocusView(p: FocusViewProps) {
 
       <div className="fcs-task">
         <label className="fcs-label" htmlFor="fcs-task-input">{t("taskLabel")}</label>
-        <input id="fcs-task-input" ref={p.taskRef} className="fcs-input" type="text" value={p.task} maxLength={80} placeholder={t("taskPlaceholder")} autoComplete="off" spellCheck={false}
+        <input id="fcs-task-input" ref={p.taskRef} className="fcs-input" aria-label={t("taskLabel")} type="text" value={p.task} maxLength={80} placeholder={t("taskPlaceholder")} autoComplete="off" spellCheck={false}
           disabled={state.phase === "break"}
           onFocus={p.onTaskFocus} onChange={(e) => p.onTask(e.target.value)} onBlur={p.onTaskCommit}
           onKeyDown={(e) => { if (isRealKey(e)) { e.preventDefault(); if (running) p.onTaskCommit(); else p.onStart(); } }} />
@@ -138,7 +138,7 @@ export function FocusView(p: FocusViewProps) {
         )}
       </Block>
 
-      {settings.weeklyStats && stats && (
+      {settings.weeklyStats && stats && stats.weekMs > 0 && (
         <Block id="fcs-week-h" title={t("weekTitle")}>
           <svg className="fcs-chart" viewBox={`0 0 ${chart.w} ${chart.h}`} role="img" aria-label={t("weekAria", { list: weekList })} preserveAspectRatio="xMidYMid meet">
             <title>{t("weekAria", { list: weekList })}</title>
