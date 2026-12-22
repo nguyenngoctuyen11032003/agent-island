@@ -1,86 +1,64 @@
 import type { ReactNode } from "react";
-import { SETTINGS_GROUPS, type SettingsGroup, type SettingsSection } from "../core/m7-types";
+import type { SettingsSection } from "../core/m7-types";
 import { slug, type SearchEntry } from "./settings-ui-search";
 
-/* Mô hình thuần của trang Cài đặt: gom trang vào nhóm, chế độ Nâng cao, chỉ mục tìm kiếm, cỡ chữ/scheme. Không DOM. */
+/* Mô hình thuần của trang Cài đặt: trang và mục, chỉ mục tìm kiếm, cỡ chữ/scheme. Không DOM. */
 
-// ---------------------------------------------------------------- Nhóm và thứ tự trang
+// ---------------------------------------------------------------- Trang và mục
 
-/** Trang → nhóm (Prompt 16.3). Trang lạ (tab tính năng mới) dùng `group` của chính tab, không có thì rơi vào "general". */
-export const GROUP_OF_PAGE: Readonly<Record<string, SettingsGroup>> = {
-  general: "general", features: "general", backup: "general", tools: "general",
-  appearance: "appearance", smart: "appearance",
-  notify: "notifications", inbox: "notifications", peeks: "notifications",
-  calendar: "calendar",
-  profiles: "profiles",
-  ent: "media", controls: "media",
-  assistant: "agent", agents: "agent", cu: "agent",
-  hotkeys: "hotkeys",
-  privacy: "privacy",
-  advanced: "advanced", health: "advanced", trouble: "advanced",
-  about: "about", updates: "about",
-};
-/** Thứ tự trang trong nhóm (trang không nêu đứng sau, giữ thứ tự đăng ký). */
-export const PAGE_ORDER: readonly string[] = ["general", "features", "tools", "backup", "appearance", "smart", "notify", "inbox", "peeks", "calendar", "profiles", "ent", "controls", "assistant", "agents", "hotkeys", "privacy", "advanced", "health", "trouble", "about", "updates"];
+/** 8 trang của thanh bên, đúng thứ tự. Không chia nhóm. */
+export const PAGES = ["general", "appearance", "features", "notify", "assistant", "hotkeys", "privacy", "about"] as const;
+export type PageId = (typeof PAGES)[number];
 
 /**
- * Trang cũ đã gộp vào trang khác (không còn trong thanh bên) → trang đích + mục (`sec`, xem settings-tabs/sec.tsx) để cuộn tới.
- * Kênh `app:settings` chỉ nhận /^#[a-z]+$/ (ipc-core.ts) nên khóa phải là chữ thường không dấu. Tab đăng ký bằng id cũ (ví dụ "codex")
- * được vẽ ở CUỐI trang đích (xem Settings.tsx) cho tới khi tệp của nó tự gộp vào trang đích và bỏ đăng ký (tab = null).
+ * Trang cũ (và id của tab tính năng) → trang mới + mốc cần cuộn tới (`sec`). Mốc nằm trong phần thu gọn thì phần đó tự mở.
+ * Kênh `app:settings` chỉ nhận /^#[a-z]+$/ (ipc-core.ts) nên khóa phải là chữ thường không dấu.
  */
-export const PAGE_ALIAS: Readonly<Record<string, { page: string; sec?: string }>> = {
-  voice: { page: "assistant", sec: "voice" },
-  codex: { page: "agents", sec: "codex" },
+export const PAGE_ALIAS: Readonly<Record<string, { page: PageId; sec?: string }>> = {
+  backup: { page: "general", sec: "backup" },
+  smart: { page: "appearance", sec: "smart" },
+  profiles: { page: "appearance", sec: "profiles" },
+  tools: { page: "features", sec: "tools" },
+  ent: { page: "features", sec: "media" },
+  controls: { page: "features", sec: "controls" },
+  calendar: { page: "features", sec: "calendar" },
+  cu: { page: "features", sec: "cu" },
   live: { page: "features" },
+  inbox: { page: "notify", sec: "inbox" },
+  peeks: { page: "notify", sec: "peeks" },
+  voice: { page: "assistant", sec: "voice" },
+  agents: { page: "assistant", sec: "chung" },
+  codex: { page: "assistant", sec: "codex" },
+  updates: { page: "about", sec: "updates" },
+  advanced: { page: "about", sec: "advanced" },
+  health: { page: "about", sec: "health" },
+  trouble: { page: "about", sec: "trouble" },
 };
-/** "#voice" / "voice" → trang thật + mục; trang không biết → null. `pageIds` là id các trang đang có trong thanh bên. */
-export function resolveRoute(hash: string, pageIds: Iterable<string>): { page: string; sec?: string } | null {
+/** "#voice" / "voice" → trang thật + mốc; trang không biết → null. */
+export function resolveRoute(hash: string): { page: PageId; sec?: string } | null {
   const id = hash.startsWith("#") ? hash.slice(1) : hash;
-  const ids = new Set(pageIds);
-  if (ids.has(id)) return { page: id };
-  const a = PAGE_ALIAS[id];
-  return a && ids.has(a.page) ? { ...a } : null;
+  if ((PAGES as readonly string[]).includes(id)) return { page: id as PageId };
+  const a = Object.prototype.hasOwnProperty.call(PAGE_ALIAS, id) ? PAGE_ALIAS[id] : undefined;
+  return a ? { ...a } : null;
 }
-/** Trang của một tab đăng ký (id cũ đã gộp thì theo trang đích). */
+/** Trang chứa một tab tính năng (id cũ đã gộp thì theo trang đích). */
 export const pageOfTab = (tabId: string): string => PAGE_ALIAS[tabId]?.page ?? tabId;
 
-/**
- * Trang → id mục của "Đặt lại mục này" (cfg:sections, core/settings-export.ts; KHÔNG đổi id mục ở đó). Trang không có mục (Giới thiệu,
- * Sao lưu, Cập nhật, Sức khỏe, Công cụ trực tiếp) thì không có nút. Giọng nói đã gộp vào Trợ lý nên cùng mục "assistant".
- */
-export const SECTION_OF_PAGE: Readonly<Record<string, string>> = {
-  general: "general", features: "modules", tools: "timer", appearance: "appearance", smart: "smart",
-  notify: "notifications", inbox: "inbox", peeks: "notifications", calendar: "calendar", profiles: "profiles",
-  ent: "media", controls: "controls", assistant: "assistant", agents: "agent", hotkeys: "hotkeys", privacy: "privacy", advanced: "advanced",
+/** Phần thu gọn phải mở để thấy mốc `sec` (gồm phần cha). "agents": mục Agent hiện dù cả hai công tắc theo dõi đang tắt. */
+const OPEN_FOR: Readonly<Record<string, readonly string[]>> = {
+  health: ["advanced", "health"], trouble: ["advanced", "trouble"], chung: ["agents"], codex: ["agents"],
 };
+export const openFor = (sec: string): readonly string[] => OPEN_FOR[sec] ?? [sec];
 
-export function groupOf(pageId: string, explicit?: SettingsGroup): SettingsGroup {
-  if (explicit && (SETTINGS_GROUPS as readonly string[]).includes(explicit)) return explicit;
-  return GROUP_OF_PAGE[pageId] ?? "general";
-}
-
-export interface NavInput { id: string; group?: SettingsGroup }
-export interface NavGroup<T extends NavInput> { group: SettingsGroup; pages: T[] }
-/** Gom trang theo nhóm theo thứ tự SETTINGS_GROUPS; nhóm rỗng bị bỏ; trong nhóm theo PAGE_ORDER rồi thứ tự đầu vào. */
-export function navGroups<T extends NavInput>(pages: readonly T[]): Array<NavGroup<T>> {
-  const rank = (id: string) => { const i = PAGE_ORDER.indexOf(id); return i < 0 ? PAGE_ORDER.length : i; };
-  return SETTINGS_GROUPS.map((g) => ({
-    group: g,
-    pages: pages.map((p, i) => ({ p, i })).filter(({ p }) => groupOf(p.id, p.group) === g).sort((a, b) => rank(a.p.id) - rank(b.p.id) || a.i - b.i).map(({ p }) => p),
-  })).filter((x) => x.pages.length > 0);
-}
-
-// ---------------------------------------------------------------- Chế độ Nâng cao
-
-export const ADVANCED_KEY = "ai.settings.advanced";
-export interface KV { getItem(k: string): string | null; setItem(k: string, v: string): void }
-/** Mặc định TẮT. Lưu ở localStorage (không đồng bộ giữa máy: đây là sở thích hiển thị, không phải cấu hình). */
-export function readAdvanced(store?: KV | null): boolean {
-  try { return store?.getItem(ADVANCED_KEY) === "1"; } catch { return false; }
-}
-export function writeAdvanced(store: KV | null | undefined, on: boolean): void {
-  try { store?.setItem(ADVANCED_KEY, on ? "1" : "0"); } catch { /* localStorage bị chặn: chỉ mất sở thích */ }
-}
+/**
+ * "Đặt lại mục này" (cfg:sections, core/settings-export.ts; KHÔNG đổi id mục ở đó): trang một mục có nút ở đầu trang,
+ * trang gộp nhiều mục cũ có nút riêng ở cuối từng khối để không đặt lại thứ người dùng không nhìn thấy.
+ */
+export const RESET_OF_PAGE: Readonly<Record<string, string>> = { general: "general", features: "modules", hotkeys: "hotkeys", privacy: "privacy" };
+export const RESET_OF_BLOCK: Readonly<Record<string, string>> = {
+  appearance: "appearance", smart: "smart", profiles: "profiles", pomodoro: "timer", media: "media", controls: "controls", calendar: "calendar",
+  notify: "notifications", inbox: "inbox", assistant: "assistant", agents: "agent", advanced: "advanced",
+};
 
 // ---------------------------------------------------------------- Cỡ chữ và scheme
 
@@ -108,7 +86,7 @@ export function textScaleOf(pct: unknown): { scale: number; big: boolean } {
 
 // ---------------------------------------------------------------- Từ khóa theo trang (vi + en; tìm không phân biệt dấu)
 
-/** Trang tính năng tự vẽ hàng riêng nên chỉ mục chỉ biết trang: từ khóa mô tả những gì có trong trang. */
+/** Theo id trang mới và id mục cũ: phần tự vẽ hàng riêng không vào được chỉ mục hàng nên từ khóa mô tả những gì có trong đó. */
 export const PAGE_KEYWORDS: Readonly<Record<string, string[]>> = {
   tools: ["công cụ", "tools", "launcher", "tìm nhanh", "tập trung", "focus", "việc cần làm", "tasks", "nhắc", "reminder", "ghi chú", "notes", "clipboard", "shelf", "kệ", "chụp màn hình", "chọn màu"],
   general: ["ngôn ngữ", "language", "màn hình", "display", "khởi động", "startup", "autostart", "pin", "battery", "tiết kiệm", "power saver"],
@@ -150,18 +128,19 @@ function rawText(node: ReactNode): string {
 type El = { type: unknown; props: Record<string, unknown> };
 const isEl = (n: unknown): n is El => !!n && typeof n === "object" && "type" in (n as object) && "props" in (n as object);
 
-export interface RowTypes { Row: unknown; Group: unknown }
+export interface RowTypes { Row: unknown; Group: unknown; /** Phần thu gọn (`id`): hàng bên trong mang `open` để kết quả tìm kiếm mở đúng phần. */ Fold?: unknown }
 /**
- * Duyệt cây phần tử của một trang, thu mỗi `Row` (nhãn + mô tả + từ khóa `kw` + cờ `adv`) và tên `Group` làm "section".
+ * Duyệt cây phần tử của một trang, thu mỗi `Row` (nhãn + mô tả + từ khóa `kw`) và tên `Group` làm "section".
  * Không gọi thành phần hàm: tab tính năng (tự vẽ) không thu được hàng, chỉ có mục mức trang (xem `PAGE_KEYWORDS`).
  */
-export function collectEntries(node: ReactNode, page: string, types: RowTypes, seen: Map<string, number> = new Map(), section?: string): SearchEntry[] {
+export function collectEntries(node: ReactNode, page: string, types: RowTypes, seen: Map<string, number> = new Map(), section?: string, open?: string): SearchEntry[] {
   const out: SearchEntry[] = [];
-  const walk = (n: ReactNode, sec: string | undefined) => {
-    if (Array.isArray(n)) { n.forEach((c) => walk(c, sec)); return; }
+  const walk = (n: ReactNode, sec: string | undefined, fold: string | undefined) => {
+    if (Array.isArray(n)) { n.forEach((c) => walk(c, sec, fold)); return; }
     if (!isEl(n)) return;
     const p = n.props;
-    if (n.type === types.Group) { const t = typeof p.title === "string" ? p.title : sec; walk(p.children as ReactNode, t); return; }
+    if (n.type === types.Group) { const t = typeof p.title === "string" ? p.title : sec; walk(p.children as ReactNode, t, fold); return; }
+    if (types.Fold !== undefined && n.type === types.Fold) { walk(p.children as ReactNode, typeof p.title === "string" ? p.title : sec, typeof p.id === "string" ? p.id : fold); return; }
     if (n.type === types.Row) {
       if (p.note || typeof p.title !== "string" || !p.title) return;
       const base = slug(p.title);
@@ -169,21 +148,25 @@ export function collectEntries(node: ReactNode, page: string, types: RowTypes, s
       seen.set(base, k);
       const anchor = k === 1 ? base : `${base}#${k}`;
       out.push({
-        id: `${page}/${anchor}`, page, section: sec, label: p.title, desc: nodeText(p.desc as ReactNode) || undefined, anchor,
-        keywords: typeof p.kw === "string" ? p.kw.split("|").map((x) => x.trim()).filter(Boolean) : undefined, advanced: p.adv === true || undefined,
+        id: `${page}/${anchor}`, page, section: sec, label: p.title, desc: nodeText(p.desc as ReactNode) || undefined, anchor, open: fold,
+        keywords: typeof p.kw === "string" ? p.kw.split("|").map((x) => x.trim()).filter(Boolean) : undefined,
       });
       return;
     }
     if (typeof n.type === "function") return; // thành phần riêng: không mở
-    walk(p.children as ReactNode, sec);
+    walk(p.children as ReactNode, sec, fold);
   };
-  walk(node, section);
+  walk(node, section, open);
   return out;
 }
 
 /** Mục tìm kiếm mức trang. */
-export function pageEntry(page: string, label: string, groupName: string, extraKeywords: readonly string[] = [], advanced?: boolean): SearchEntry {
-  return { id: `page:${page}`, page, label, section: groupName, keywords: [...(PAGE_KEYWORDS[page] ?? []), ...extraKeywords], advanced };
+export function pageEntry(page: string, label: string, extraKeywords: readonly string[] = []): SearchEntry {
+  return { id: `page:${page}`, page, label, keywords: [...(PAGE_KEYWORDS[page] ?? []), ...extraKeywords] };
+}
+/** Mục tìm kiếm của một mục cũ: tới đúng trang, cuộn tới mốc và mở phần thu gọn. */
+export function secEntry(id: string, page: string, label: string, extraKeywords: readonly string[] = []): SearchEntry {
+  return { id: `sec:${id}`, page, label, sec: id, keywords: [...(PAGE_KEYWORDS[id] ?? []), ...extraKeywords] };
 }
 
 /**

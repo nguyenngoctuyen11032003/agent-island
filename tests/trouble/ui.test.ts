@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { hotkeyList } from "../../src/core/trouble-facts";
 import { CODE_LEVELS, GOTO_PAGES, MAIN_FIXES, TROUBLE_IDS, isGotoFix, isMainFix, isTroubleId, makeResult, parseResult, type CheckResult, type Finding, type TroubleId } from "../../src/core/trouble-model";
 import { CORE, NAMESPACES } from "../../src/renderer/i18n";
-import { GROUP_OF_PAGE, PAGE_ORDER, PAGE_KEYWORDS } from "../../src/renderer/settings-model";
+import { PAGE_ALIAS, PAGE_KEYWORDS } from "../../src/renderer/settings-model";
 import { TroubleView, createTroubleApi, makeTroubleTp, troubleDict, type CheckState, type TroubleViewProps } from "../../src/renderer/trouble";
 import { findingHow, findingText, formatTime, paramsFor, runSequential, sortFindings, summarize } from "../../src/renderer/trouble/model";
 
@@ -45,12 +45,11 @@ describe("i18n tự chứa", () => {
     const provided = new Set(["error", "port", "name", "kb", "min", "live", "id", "now", "expected", "actual", "w", "h", "scale", "primary", "n", "list", "label", "status", "key", "acc", "a", "b", "exe"]);
     for (const k of Object.keys(vi_)) if (/^[fx]_/.test(k)) for (const v of vars(vi_[k]!).split(",").filter(Boolean)) expect(provided.has(v), `${k} dùng {${v}}`).toBe(true);
   });
-  it("đã đăng ký namespace `trouble` (t('trouble.page')) và trang nằm trong nhóm Nâng cao sau Sức khỏe", () => {
+  it("đã đăng ký namespace `trouble` (t('trouble.page')) và nằm trong Giới thiệu › Nâng cao", () => {
     expect(Object.keys(NAMESPACES)).toContain("trouble");
     expect(NAMESPACES.trouble).toBe(troubleDict);
     expect(CORE.vi).toBeDefined();
-    expect(GROUP_OF_PAGE.trouble).toBe("advanced");
-    expect(PAGE_ORDER.indexOf("trouble")).toBe(PAGE_ORDER.indexOf("health") + 1);
+    expect(PAGE_ALIAS.trouble).toEqual({ page: "about", sec: "trouble" });
     expect(PAGE_KEYWORDS.trouble!.length).toBeGreaterThan(5);
     expect(read("src/renderer/settings-tabs/index.ts")).toMatch(/import \{ tab as trouble \} from "\.\/trouble";/);
     expect(read("src/renderer/settings-tabs/index.ts")).toMatch(/health, trouble\]/);

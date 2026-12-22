@@ -6,7 +6,6 @@ import assistantI18n from "../../src/renderer/i18n/assistant";
 import { collectEntries } from "../../src/renderer/settings-model";
 import { AssistantCore } from "../../src/renderer/settings-tabs/assistant-core";
 import { defaultPatch, effectiveProvider, hasStoredModel, mainDefault, migrateChoice, syncPatch, validCliPath } from "../../src/renderer/settings-tabs/assistant-data";
-import { AssistantHotkeys, tab } from "../../src/renderer/settings-tabs/assistant";
 import type { SettingsCtx } from "../../src/renderer/settings-tabs/ctx";
 import { VoiceCore } from "../../src/renderer/settings-tabs/voice-core";
 import { Group, Row } from "../../src/renderer/settings-ui";
@@ -114,24 +113,6 @@ function collectRowChild(node: ReactNode, title: string): { props: Record<string
   walk(node);
   return found as { props: Record<string, unknown> };
 }
-
-describe("Group Phím tắt trợ lý: chỉ liên kết, không nhân đôi cài đặt phím", () => {
-  it("một hàng liên kết; không có ô nhập phím; hiện phím đang đặt", () => {
-    const t = titles(AssistantHotkeys(mk()), "assistant");
-    expect(t.map((x) => x.label)).toEqual(["Phím mở trợ lý và nói"]);
-    const src = read("src/renderer/settings-tabs/assistant.tsx");
-    expect(src).not.toContain("HotkeyInput");
-    expect(src).toContain('invoke("app:settings", "#hotkeys")');
-  });
-  it("module Trợ lý tắt → hàng thông báo + nút bật; bật thì không có", () => {
-    expect(titles(AssistantHotkeys(mk({ modules: { assistant: false } }))).map((x) => x.label)).toContain("Module Trợ lý đang tắt");
-    expect(titles(AssistantHotkeys(mk({ modules: { assistant: true } }))).map((x) => x.label)).not.toContain("Module Trợ lý đang tắt");
-  });
-  it("tab có index để tìm kiếm thấy hàng", () => {
-    expect(tab.id).toBe("assistant");
-    expect(typeof tab.index).toBe("function");
-  });
-});
 
 describe("Model mặc định: một nguồn sự thật (assistant-data)", () => {
   const s = (assistantModel: string, a: Record<string, unknown> = {}) => ({ assistantModel, features: { assistant: a } });

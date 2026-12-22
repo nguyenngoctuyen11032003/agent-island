@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SETTINGS_GROUPS } from "../../src/core/m7-types";
-import { SETTINGS_STRINGS, groupLabel, st } from "../../src/renderer/settings-i18n";
+import { SETTINGS_STRINGS, st } from "../../src/renderer/settings-i18n";
 
 describe("chuỗi khung Cài đặt", () => {
   it("vi và en cùng khóa, không rỗng, cùng tập biến {…}", () => {
@@ -11,10 +10,6 @@ describe("chuỗi khung Cài đặt", () => {
       expect(SETTINGS_STRINGS.en[k].trim(), k).not.toBe("");
       expect(vars(SETTINGS_STRINGS.en[k]), k).toBe(vars(SETTINGS_STRINGS.vi[k]));
     }
-  });
-  it("đủ nhãn cho 11 nhóm theo đúng tên Prompt 16.3", () => {
-    expect(SETTINGS_GROUPS.map((g) => groupLabel("vi", g))).toEqual(["Chung", "Giao diện", "Thông báo và Nguồn", "Lịch", "Hồ sơ", "Media", "AI & Agent", "Phím tắt", "Quyền riêng tư", "Nâng cao", "Giới thiệu"]);
-    for (const g of SETTINGS_GROUPS) expect(groupLabel("en", g)).not.toBe(groupLabel("vi", g) + "x");
   });
   it("st thay biến, giữ nguyên biến thiếu, không bao giờ undefined", () => {
     expect(st("vi", "search.none", { q: "abc" })).toContain("“abc”");

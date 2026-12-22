@@ -3,10 +3,9 @@ import { join } from "node:path";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { SETTINGS_GROUPS } from "../../src/core/m7-types";
-import { GROUP_OF_PAGE, navGroups, pageOfTab } from "../../src/renderer/settings-model";
+import { PAGES, pageOfTab } from "../../src/renderer/settings-model";
 import { SETTINGS_TABS } from "../../src/renderer/settings-tabs";
-import { AdvancedCtx, Group, Ok, Row, RowTitleReset, Toggle } from "../../src/renderer/settings-ui";
+import { Fold, Group, Ok, Row, RowTitleReset, Toggle } from "../../src/renderer/settings-ui";
 
 const R = join(__dirname, "..", "..", "src", "renderer");
 const read = (f: string) => readFileSync(join(R, f), "utf8");
@@ -56,30 +55,30 @@ describe("mã nguồn Cài đặt: không ký tự đặc biệt làm icon, nút
   });
 });
 
-describe("nhóm trang", () => {
-  it("mọi tab tính năng thuộc một nhóm đã biết (không rơi vào nhóm mặc định âm thầm)", () => {
-    for (const t of SETTINGS_TABS) expect(GROUP_OF_PAGE[pageOfTab(t.id)] ?? t.group, `tab "${t.id}" chưa có nhóm`).toBeTruthy();
+describe("trang và tab", () => {
+  it("mọi tab tính năng được vẽ ở một trang có thật", () => {
+    for (const t of SETTINGS_TABS) expect([...PAGES], `tab "${t.id}"`).toContain(pageOfTab(t.id));
   });
-  it("trang có sẵn + tab phủ đủ 11 nhóm của Prompt 16.3 theo đúng thứ tự", () => {
-    const ids = [...new Set([...Object.keys(GROUP_OF_PAGE), ...SETTINGS_TABS.map((t) => t.id)])];
-    expect(navGroups(ids.map((id) => ({ id }))).map((g) => g.group)).toEqual([...SETTINGS_GROUPS]);
-  });
-  it("Settings.tsx liệt kê đủ trang có sẵn trong GROUP_OF_PAGE (trừ trang chỉ do tab đăng ký)", () => {
+  it("Settings.tsx vẽ đúng 8 trang và gọi đủ mọi tab đăng ký", () => {
     const src = read("Settings.tsx");
-    for (const id of ["general", "features", "backup", "appearance", "assistant", "notify", "hotkeys", "privacy", "advanced", "about"]) expect(src, id).toContain(`id: "${id}"`);
+    for (const id of PAGES) expect(src, id).toMatch(new RegExp(`\\n  ${id}: \\{ icon:`));
+    for (const t of SETTINGS_TABS) expect(src, t.id).toContain(`"${t.id}"`);
   });
 });
 
 describe("thành phần dùng chung", () => {
-  it("Row hiện dòng mặc định, có data-sid để nhảy tới, ẩn hàng nâng cao khi chế độ Nâng cao tắt", () => {
+  it("Row hiện dòng mặc định khi được truyền, có data-sid để nhảy tới", () => {
     const html = renderToStaticMarkup(h(Row, { title: "Cổng kết nối", desc: "Mô tả", def: "Mặc định: 47631" }));
     expect(html).toContain('class="sdef"');
     expect(html).toContain("Mặc định: 47631");
     expect(html).toContain('data-sid="cong-ket-noi"');
-    const adv = h(Row, { title: "Cổng", adv: true });
-    expect(renderToStaticMarkup(h(AdvancedCtx.Provider, { value: false }, adv))).toBe("");
-    expect(renderToStaticMarkup(h(AdvancedCtx.Provider, { value: true }, adv))).toContain("Cổng");
-    expect(renderToStaticMarkup(adv)).toBe(""); // không có Provider → ẩn
+    expect(renderToStaticMarkup(h(Row, { title: "Cổng", def: "" }))).not.toContain("sdef");
+  });
+  it("Fold chỉ gắn nội dung khi mở (không thăm dò gì lúc đang đóng)", () => {
+    const fold = (open: boolean) => renderToStaticMarkup(h(Fold, { id: "health", title: "Sức khỏe", open, onToggle: () => undefined }, h("i", { id: "trong" })));
+    expect(fold(false)).not.toContain("trong");
+    expect(fold(false)).toContain('aria-expanded="false"');
+    expect(fold(true)).toContain("trong");
   });
   it("hàng ghi chú không có data-sid/tabindex (không phải cài đặt)", () => {
     const html = renderToStaticMarkup(h(Row, { title: "Mẹo", note: true }));
@@ -87,7 +86,6 @@ describe("thành phần dùng chung", () => {
     expect(html).not.toContain("tabindex");
   });
   it("Row vẫn gọi được như hàm thường (test của vùng khác đọc cây phần tử không có dispatcher hook)", () => {
-    expect(() => (Row as unknown as (p: object) => unknown)({ title: "x", adv: true })).not.toThrow();
     expect(() => (Row as unknown as (p: object) => unknown)({ title: "x" })).not.toThrow();
   });
   it("Ok dùng icon vẽ, không ký tự dấu tích", () => {

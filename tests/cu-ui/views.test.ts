@@ -158,9 +158,8 @@ describe("trang Cài đặt", () => {
     expect(html).toMatch(/<button[^>]*disabled[^>]*>Xóa nhật ký/);
     expect(html).toContain("Tải lại");
   });
-  it("tab đăng ký đúng: id, nhóm Trợ lý, nhãn, index() trả cây hàng", () => {
+  it("tab đăng ký đúng: id, nhãn, index() trả cây hàng", () => {
     expect(tab.id).toBe("cu");
-    expect(tab.group).toBe("agent");
     expect(tab.label).toBe("cu.page");
     expect(typeof tab.index).toBe("function");
   });

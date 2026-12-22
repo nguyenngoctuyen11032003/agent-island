@@ -1,47 +1,17 @@
 import { createElement as h, Fragment } from "react";
 import { describe, expect, it } from "vitest";
-import { SETTINGS_GROUPS } from "../../src/core/m7-types";
-import { ADVANCED_KEY, GROUP_OF_PAGE, PAGE_KEYWORDS, PAGE_ORDER, collectEntries, groupOf, navGroups, nodeText, pageEntry, parseAnchor, readAdvanced, resolveScheme, sectionKeywords, textScaleOf, writeAdvanced } from "../../src/renderer/settings-model";
+import { PAGES, PAGE_KEYWORDS, collectEntries, nodeText, pageEntry, parseAnchor, resolveRoute, resolveScheme, sectionKeywords, textScaleOf } from "../../src/renderer/settings-model";
 import { Group, Row } from "../../src/renderer/settings-ui";
 import { searchSettings } from "../../src/renderer/settings-ui-search";
 
-describe("nhóm và thứ tự trang", () => {
-  it("mọi nhóm của Prompt 16.3 có ít nhất một trang", () => {
-    const used = new Set(Object.values(GROUP_OF_PAGE));
-    for (const g of SETTINGS_GROUPS) expect(used.has(g), g).toBe(true);
+describe("trang của thanh bên", () => {
+  it("đúng 8 trang theo thứ tự; mọi trang có từ khóa", () => {
+    expect([...PAGES]).toEqual(["general", "appearance", "features", "notify", "assistant", "hotkeys", "privacy", "about"]);
+    for (const id of PAGES) expect(PAGE_KEYWORDS[id]?.length, id).toBeGreaterThan(2);
   });
-  it("PAGE_ORDER chỉ gồm trang đã biết; mọi trang có từ khóa", () => {
-    for (const id of PAGE_ORDER) { expect(GROUP_OF_PAGE[id], id).toBeTruthy(); expect(PAGE_KEYWORDS[id]?.length, id).toBeGreaterThan(2); }
-  });
-  it("navGroups: theo thứ tự nhóm, nhóm rỗng bị bỏ, trang lạ vào nhóm nêu rõ hoặc 'general'", () => {
-    const pages = [{ id: "advanced" }, { id: "privacy" }, { id: "x-new", group: "appearance" as const }, { id: "general" }, { id: "zzz" }, { id: "hotkeys" }, { id: "features" }];
-    const g = navGroups(pages);
-    expect(g.map((x) => x.group)).toEqual(["general", "appearance", "hotkeys", "privacy", "advanced"]);
-    expect(g[0]!.pages.map((p) => p.id)).toEqual(["general", "features", "zzz"]);
-    expect(g[1]!.pages.map((p) => p.id)).toEqual(["x-new"]);
-  });
-  it("groupOf: nhóm không hợp lệ bị bỏ qua", () => {
-    expect(groupOf("calendar")).toBe("calendar");
-    expect(groupOf("lạ")).toBe("general");
-    expect(groupOf("lạ", "media")).toBe("media");
-    expect(groupOf("calendar", "bậy" as never)).toBe("calendar");
-  });
-});
-
-describe("chế độ Nâng cao", () => {
-  const mem = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) }; };
-  it("mặc định tắt, ghi/đọc được, lỗi lưu trữ không làm sập", () => {
-    const s = mem();
-    expect(readAdvanced(s)).toBe(false);
-    writeAdvanced(s, true);
-    expect(s.getItem(ADVANCED_KEY)).toBe("1");
-    expect(readAdvanced(s)).toBe(true);
-    writeAdvanced(s, false);
-    expect(readAdvanced(s)).toBe(false);
-    const bad = { getItem: () => { throw new Error("x"); }, setItem: () => { throw new Error("x"); } };
-    expect(readAdvanced(bad)).toBe(false);
-    expect(() => writeAdvanced(bad, true)).not.toThrow();
-    expect(readAdvanced(null)).toBe(false);
+  it("mọi trang cũ dẫn tới trang mới và một mốc", () => {
+    const want: Record<string, string> = { backup: "general", smart: "appearance", profiles: "appearance", tools: "features", ent: "features", controls: "features", calendar: "features", cu: "features", live: "features", inbox: "notify", peeks: "notify", voice: "assistant", agents: "assistant", codex: "assistant", updates: "about", advanced: "about", health: "about", trouble: "about" };
+    for (const [old, page] of Object.entries(want)) expect(resolveRoute(`#${old}`)?.page, old).toBe(page);
   });
 });
 
@@ -74,7 +44,7 @@ describe("chỉ mục tìm kiếm từ cây React", () => {
     ),
     h(Group, { title: "Hệ thống" },
       h(Row, { title: "Trạng thái" }),
-      h(Row, { title: "Cổng", adv: true }),
+      h(Row, { title: "Cổng" }),
     ),
   );
   const entries = collectEntries(tree, "hotkeys", { Row, Group });
@@ -82,7 +52,6 @@ describe("chỉ mục tìm kiếm từ cây React", () => {
     expect(entries.map((e) => e.label)).toEqual(["Bung / thu island", "Trạng thái", "Trạng thái", "Cổng"]);
     expect(entries[0]).toMatchObject({ page: "hotkeys", section: "Phím tắt", desc: "Mở và đóng island", keywords: ["toggle", "hotkey"], anchor: "bung-thu-island" });
     expect(entries[1]!.desc).toBe("Đang chạy");
-    expect(entries[3]!.advanced).toBe(true);
   });
   it("hàng trùng tên có neo #n riêng, id duy nhất", () => {
     expect(entries[1]!.anchor).toBe("trang-thai");
@@ -91,11 +60,15 @@ describe("chỉ mục tìm kiếm từ cây React", () => {
     expect(parseAnchor("trang-thai#2")).toEqual({ sid: "trang-thai", nth: 2 });
     expect(parseAnchor("trang-thai")).toEqual({ sid: "trang-thai", nth: 1 });
   });
-  it("tìm không dấu ra đúng hàng; mục nâng cao ẩn khi tắt chế độ Nâng cao", () => {
+  it("tìm không dấu ra đúng hàng", () => {
     expect(searchSettings(entries, "bung thu").hits[0]!.entry.anchor).toBe("bung-thu-island");
-    expect(searchSettings(entries, "cong", { advanced: false }).hits).toEqual([]);
-    expect(searchSettings(entries, "cong", { advanced: true }).hits).toHaveLength(1);
+    expect(searchSettings(entries, "cong").hits).toHaveLength(1);
     expect(searchSettings(entries, "hotkey").hits).toHaveLength(1);
+  });
+  it("hàng trong phần thu gọn mang `open` để kết quả tìm kiếm mở đúng phần", () => {
+    const Fold = () => null;
+    const e = collectEntries(h(Fold as never, { id: "system", title: "Hiệu năng máy" }, h(Row, { title: "Cảnh báo CPU từ" })), "features", { Row, Group, Fold });
+    expect(e[0]).toMatchObject({ open: "system", section: "Hiệu năng máy", page: "features" });
   });
   it("nodeText chịu được null/boolean/số", () => {
     expect(nodeText([null, false, 3, "a", h("i", null, "b")])).toBe("3 a b");
@@ -104,7 +77,7 @@ describe("chỉ mục tìm kiếm từ cây React", () => {
 
 describe("mục mức trang và từ khóa từ cfg:sections", () => {
   it("pageEntry mang từ khóa vi+en của trang", () => {
-    const e = pageEntry("hotkeys", "Phím tắt", "Phím tắt");
+    const e = pageEntry("hotkeys", "Phím tắt");
     expect(searchSettings([e], "shortcut").hits).toHaveLength(1);
     expect(searchSettings([e], "ban phim").hits).toHaveLength(1);
   });
@@ -112,7 +85,7 @@ describe("mục mức trang và từ khóa từ cfg:sections", () => {
     const m = sectionKeywords([{ id: "calendar", label: "Lịch", keywords: ["ical"] }, { id: "ghost", label: "Ma", keywords: [] }], new Set(["calendar", "advanced"]));
     expect([...m.keys()]).toEqual(["calendar"]);
     expect(m.get("calendar")).toEqual(["Lịch", "ical"]);
-    const e = pageEntry("calendar", "Lịch", "Lịch", m.get("calendar"));
+    const e = pageEntry("calendar", "Lịch", m.get("calendar"));
     expect(searchSettings([e], "ical").hits).toHaveLength(1);
   });
 });

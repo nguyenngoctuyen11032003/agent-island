@@ -36,8 +36,9 @@ describe("trang Agent đã gộp Codex", () => {
     expect(HOOK_IN_AGENTS_TAB).toBe(true); // trang Trợ lý thôi vẽ nhóm hook Claude Code
   });
   it("alias #codex cuộn tới đúng mốc `codex` của trang Agent", () => {
-    expect(PAGE_ALIAS.codex).toEqual({ page: "agents", sec: "codex" });
-    expect(resolveRoute("#codex", ["agents", "assistant"])).toEqual({ page: "agents", sec: "codex" });
+    expect(PAGE_ALIAS.codex).toEqual({ page: "assistant", sec: "codex" });
+    expect(resolveRoute("#codex")).toEqual({ page: "assistant", sec: "codex" });
+    expect(resolveRoute("#agents")).toEqual({ page: "assistant", sec: "chung" });
   });
   for (const lang of ["vi", "en"] as const) {
     it(`mốc mục theo thứ tự chung → claude → codex → khac → tu-xa, đều có nhãn (${lang})`, () => {
@@ -76,8 +77,8 @@ describe("trang Agent đã gộp Codex", () => {
       const all = Object.values(ns[lang]).join("\n");
       expect(all, lang).not.toMatch(/trang Trợ lý|Assistant page/);
     }
-    expect(ns.vi.permissionsDesc).toContain("mục Chung");
-    expect(ns.en.permissionsDesc).toContain("General section");
+    expect(ns.vi.permissionsDesc).toContain("mục Agent");
+    expect(ns.en.permissionsDesc).toContain("Agents section");
   });
   it("chỉ mục tìm kiếm: hàng Codex/Chung/Claude khớp tiêu đề thật và thứ tự trang", () => {
     const p = props("vi");
@@ -93,7 +94,7 @@ describe("trang Agent đã gộp Codex", () => {
     for (const k of idx) expect(real, k).toContain(k);
   });
   it("khóa i18n mới đủ ở vi và en", () => {
-    const keys = ["secGeneral", "secClaude", "secCodex", "secOthers", "secRemote", "sound", "stale", "projNames", "openAdvanced"];
+    const keys = ["secGeneral", "secClaude", "secCodex", "secOthers", "secRemote", "sound", "stale", "projNames"];
     const ag = agentsI18n as unknown as { vi: Record<string, string>; en: Record<string, string> };
     for (const k of keys) { expect(ag.vi[k], `vi.${k}`).toBeTruthy(); expect(ag.en[k], `en.${k}`).toBeTruthy(); }
     const cx = codexI18n as unknown as { vi: Record<string, string>; en: Record<string, string> };

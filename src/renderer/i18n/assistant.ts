@@ -72,7 +72,7 @@ export default defineNs({
     su_link: "Trình duyệt không tự mở? Dùng liên kết này:", su_code: "Trang đăng nhập hiện một mã? Dán vào đây.", su_codePh: "Dán mã xác thực", su_codeSend: "Gửi mã", su_deviceCode: "Nhập mã này tại trang đăng nhập:",
     s_mode: "Cách kết nối Claude", s_modeDesc: "Chỉ áp cho Claude. CLI dùng tài khoản đã đăng nhập, không cần API key; API key tính phí riêng. Codex luôn dùng Codex CLI.", s_modeCodex: "Đang chọn Codex làm mặc định nên cách kết nối này chưa áp dụng (Codex luôn dùng Codex CLI). Chọn model Claude ở hàng Model mặc định để đổi.",
     s_apiLoad: "Tải model từ API key", s_apiLoading: "Đang tải…", s_apiNeedKey: "Cần lưu API key trước.", s_apiModels: "Từ API key", s_apiLoaded: "Đã tải {n} model từ API key.",
-    s_hkGroup: "Phím tắt trợ lý", s_hkTitle: "Phím mở trợ lý và nói", s_hkDesc: "Phím mở trợ lý, nói chuyện trực tiếp và nói để ra lệnh nằm ở trang Phím tắt, không đặt ở đây để khỏi trùng.", s_hkOpen: "Mở trang Phím tắt", s_hkNone: "chưa đặt", s_hkOpenAssistant: "Mở trợ lý", s_hkLive: "Nói trực tiếp", s_hkPush: "Nói để ra lệnh",
+    
     s_modOffTitle: "Module Trợ lý đang tắt", s_modOffDesc: "Trợ lý trong island, giọng nói và các phím tắt trợ lý chưa có tác dụng cho tới khi bật module.", s_modOn: "Bật module Trợ lý",
     s_clear: "Xóa lịch sử trò chuyện", s_clearDesc: "Xóa mọi cuộc trò chuyện đã lưu trên máy này. Không hoàn tác được.", s_clearBtn: "Xóa lịch sử", s_clearSure: "Bấm lại để xóa", s_cleared: "Đã xóa {n} cuộc trò chuyện.",
     s_pins: "Model đã ghim", s_noPins: "Chưa ghim model nào. Ghim trong ô chọn model của khung chat.", s_pinsDesc: "Bấm để bỏ ghim. Ghim thêm trong ô chọn model của khung chat.", s_seconds: "giây",
@@ -140,7 +140,7 @@ export default defineNs({
     su_link: "Browser did not open? Use this link:", su_code: "The sign-in page shows a code? Paste it here.", su_codePh: "Paste the code", su_codeSend: "Send code", su_deviceCode: "Enter this code on the sign-in page:",
     s_mode: "How Claude connects", s_modeDesc: "Applies to Claude only. CLI uses the account you are signed in with, no API key; an API key is billed separately. Codex always uses the Codex CLI.", s_modeCodex: "Codex is the default, so this does not apply (Codex always uses the Codex CLI). Pick a Claude model in Default model to change it.",
     s_apiLoad: "Load models from API key", s_apiLoading: "Loading…", s_apiNeedKey: "Save an API key first.", s_apiModels: "From API key", s_apiLoaded: "Loaded {n} models from the API key.",
-    s_hkGroup: "Assistant shortcuts", s_hkTitle: "Keys to open and talk", s_hkDesc: "The keys to open the assistant, talk live and push-to-talk live on the Shortcuts page, not here, so they are never duplicated.", s_hkOpen: "Open Shortcuts", s_hkNone: "not set", s_hkOpenAssistant: "Open assistant", s_hkLive: "Talk live", s_hkPush: "Push to talk",
+    
     s_modOffTitle: "Assistant module is off", s_modOffDesc: "The in-island assistant, voice and the assistant shortcuts do nothing until the module is turned on.", s_modOn: "Turn on Assistant module",
     s_clear: "Clear chat history", s_clearDesc: "Delete every saved conversation on this PC. Cannot be undone.", s_clearBtn: "Clear history", s_clearSure: "Click again to delete", s_cleared: "Deleted {n} conversations.",
     s_pins: "Pinned models", s_noPins: "No pinned models. Pin them from the model picker in the chat.", s_pinsDesc: "Click to unpin. Pin more from the model picker in the chat.", s_seconds: "s",

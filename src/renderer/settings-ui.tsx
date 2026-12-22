@@ -14,16 +14,13 @@ const RowTitle = createContext("");
 export const useRowTitle = () => useContext(RowTitle);
 /** Xóa tên hàng cho các điều khiển lồng trong một hàng nhưng có nhãn riêng (ví dụ từng công tắc trong danh sách tab). */
 export function RowTitleReset({ children }: { children: React.ReactNode }) { return <RowTitle.Provider value="">{children}</RowTitle.Provider>; }
-/** Chế độ Nâng cao đang bật? Hàng có `adv` chỉ hiện khi bật (Prompt 16.3). Mặc định tắt khi không có Provider. */
-export const AdvancedCtx = createContext(false);
 /**
  * note: hàng chỉ có một dòng ghi chú (không phải tên cài đặt) → chữ thường, màu phụ.
- * def: dòng "Mặc định: …" đã định dạng sẵn (xem settings-defaults.ts). kw: từ khóa tìm kiếm phụ, ngăn bằng "|" (vi + en).
- * adv: mục kỹ thuật, chỉ hiện ở chế độ Nâng cao (và chỉ tìm thấy khi đó).
+ * def: dòng "Mặc định: …" đã định dạng sẵn, chỉ truyền khi giá trị đang khác mặc định. kw: từ khóa tìm kiếm phụ, ngăn bằng "|" (vi + en).
  */
-export function Row({ title, desc, children, stack, tip, icon, note, def, kw: _kw, adv, off }: { off?: string; title: string; desc?: React.ReactNode; children?: React.ReactNode; stack?: boolean; tip?: string; icon?: React.ReactNode; note?: boolean; def?: string; kw?: string; adv?: boolean }) {
-  // Row KHÔNG dùng hook: test của các vùng khác gọi Row như hàm thường để đọc cây phần tử. Cờ nâng cao đọc bằng Consumer.
-  const body = (
+export function Row({ title, desc, children, stack, tip, icon, note, def, kw: _kw, off }: { off?: string; title: string; desc?: React.ReactNode; children?: React.ReactNode; stack?: boolean; tip?: string; icon?: React.ReactNode; note?: boolean; def?: string; kw?: string }) {
+  // Row KHÔNG dùng hook: test của các vùng khác gọi Row như hàm thường để đọc cây phần tử.
+  return (
     <RowTitle.Provider value={title}>
     <div className={["srow", stack && "stack", note && "note", off && "off"].filter(Boolean).join(" ")} title={tip} data-sid={note ? undefined : slug(title)} tabIndex={note ? undefined : -1}>
       {icon}
@@ -32,7 +29,20 @@ export function Row({ title, desc, children, stack, tip, icon, note, def, kw: _k
     </div>
     </RowTitle.Provider>
   );
-  return adv ? <AdvancedCtx.Consumer>{(on) => (on ? body : null)}</AdvancedCtx.Consumer> : body;
+}
+/**
+ * Phần thu gọn: tùy chọn của một tính năng, mục kỹ thuật. Nội dung chỉ được gắn khi mở (không thăm dò/nạp gì khi đang đóng).
+ * `id` là mốc cuộn (liên kết cũ, tìm kiếm); `head` = hàng đứng trên (nút mở nằm trong `head`) — không có thì tự vẽ nút tiêu đề.
+ */
+export function Fold({ id, title, open, onToggle, head, children }: { id: string; title: string; open: boolean; onToggle(): void; head?: React.ReactNode; children?: React.ReactNode }) {
+  return (
+    <div className="fold" data-sec={id} data-label="">
+      {head ?? (
+        <button type="button" className="fold-h" aria-expanded={open} onClick={onToggle}><Icon name="chevron" size={14} /><span>{title}</span></button>
+      )}
+      {open && <div className="fold-b" role="group" aria-label={title}>{children}</div>}
+    </div>
+  );
 }
 /** Dấu "đã bật/đã cài": icon vẽ (không ký tự đặc biệt) + chữ; màu theo ngữ nghĩa thành công. */
 export function Ok({ children }: { children: React.ReactNode }) {

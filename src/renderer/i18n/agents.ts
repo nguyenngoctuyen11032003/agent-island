@@ -3,7 +3,7 @@ import { defineNs } from "./define";
 
 export default defineNs({
   vi: {
-    page: "Agent", secGeneral: "Chung", secClaude: "Claude Code", secCodex: "Codex", secOthers: "Agent khác", secRemote: "Từ xa & điện thoại", saveFail: "Không lưu được cài đặt.",
+    page: "Agent", secGeneral: "Agent", secClaude: "Claude Code", secCodex: "Codex", secOthers: "Agent khác", secRemote: "Từ xa & điện thoại", saveFail: "Không lưu được cài đặt.",
     insightTitle: "Tóm tắt và cảnh báo phiên",
     notifyOnDone: "Báo cả khi agent chạy xong mà không cần tôi", notifyOnDoneD: "Mặc định TẮT: island chỉ báo khi agent đang chờ bạn (quyền, câu hỏi, duyệt kế hoạch) hoặc đã dừng mà đang hỏi bạn làm tiếp. Bật để có thêm popup + âm thanh mỗi khi một lượt chạy xong bình thường.",
     summary: "Tóm tắt khi xong một lượt", summaryD: "Một dòng kết quả thật (thành công, lỗi, cần bạn), số file đổi, thời gian. Chỉ hiện điều hook thực sự cung cấp.",
@@ -20,10 +20,10 @@ export default defineNs({
     sound: "Âm báo khi agent cần bạn", soundD: "Phát âm thanh khi agent cần bạn hoặc vừa xong việc. Cũng là công tắc âm báo chung của island (hẹn giờ, lịch…).",
     stale: "Coi là im lặng sau", staleD: "Phiên không có sự kiện quá lâu sẽ hiện là “im lặng”.",
     hideOlder: "Ẩn phiên đã kết thúc sau", hideOlderD: "0 = không ẩn.", hours: "giờ",
-    projNames: "Tên hiển thị và ẩn dự án", projNamesD: "Đổi tên hoặc ẩn một dự án trong danh sách phiên: nằm ở trang Nâng cao.", openAdvanced: "Mở Nâng cao",
+    projNames: "Tên hiển thị và ẩn dự án",
   },
   en: {
-    page: "Agents", secGeneral: "General", secClaude: "Claude Code", secCodex: "Codex", secOthers: "Other agents", secRemote: "Remote & phone", saveFail: "Could not save the setting.",
+    page: "Agents", secGeneral: "Agents", secClaude: "Claude Code", secCodex: "Codex", secOthers: "Other agents", secRemote: "Remote & phone", saveFail: "Could not save the setting.",
     insightTitle: "Session summaries and warnings",
     notifyOnDone: "Also notify when an agent finishes without needing me", notifyOnDoneD: "OFF by default: the island only notifies when an agent is waiting for you (permission, question, plan approval) or stopped while asking you what to do next. Turn on to also get a popup and sound whenever a turn finishes normally.",
     summary: "Summary when a turn finishes", summaryD: "One real result line (success, error, needs you), files changed, duration. Only what the hook actually provides.",
@@ -40,6 +40,6 @@ export default defineNs({
     sound: "Sound when an agent needs you", soundD: "Play a sound when an agent needs you or finishes. This is also the island's master sound switch (timers, calendar…).",
     stale: "Mark as silent after", staleD: "Sessions with no events for this long show as “silent”.",
     hideOlder: "Hide ended sessions after", hideOlderD: "0 = never hide.", hours: "h",
-    projNames: "Display names and hidden projects", projNamesD: "Rename or hide a project in the session list: it lives on the Advanced page.", openAdvanced: "Open Advanced",
+    projNames: "Display names and hidden projects",
   },
 });

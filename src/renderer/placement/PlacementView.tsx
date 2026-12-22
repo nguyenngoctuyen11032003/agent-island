@@ -19,6 +19,8 @@ export interface PlacementViewProps {
   onPlacement(p: UiPlacement): void;
   onReset(): void;
   onRetry(): void;
+  /** Trang Cài đặt đã có hàng "Màn hình hiển thị" ở Chung nên không lặp lại; Onboarding thì cần. */
+  hideDisplay?: boolean;
 }
 
 const ALIGNS: readonly PlaceAlign[] = ["left", "center", "right"];
@@ -48,12 +50,14 @@ export function PlacementView(p: PlacementViewProps) {
       {p.status === "error" && (
         <div className="plc-err" role="alert"><span>{t("loadError")}</span><Button size="sm" onClick={p.onRetry}>{t("retry")}</Button></div>
       )}
-      <Row id="plc-display" title={t("display")} desc={t("displayDesc")}>
-        <select className="plc-select" aria-label={t("display")} value={encodeChoice(p.choice)} onChange={(e) => { const c = decodeChoice(e.currentTarget.value); if (c !== null) p.onChoice(c); }}>
-          {choiceOptions(p.displays, t).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-          {missing && <option value={encodeChoice(p.choice)}>{t("screenN", { n: String(p.choice) })}</option>}
-        </select>
-      </Row>
+      {!p.hideDisplay && (
+        <Row id="plc-display" title={t("display")} desc={t("displayDesc")}>
+          <select className="plc-select" aria-label={t("display")} value={encodeChoice(p.choice)} onChange={(e) => { const c = decodeChoice(e.currentTarget.value); if (c !== null) p.onChoice(c); }}>
+            {choiceOptions(p.displays, t).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+            {missing && <option value={encodeChoice(p.choice)}>{t("screenN", { n: String(p.choice) })}</option>}
+          </select>
+        </Row>
+      )}
       {missing && <p className="plc-note plc-warn" role="status">{t("missing")}</p>}
       <Row id="plc-align" title={t("align")} desc={t("alignDesc")}>
         <div className="plc-seg" role="radiogroup" aria-label={t("align")}>
@@ -72,9 +76,6 @@ export function PlacementView(p: PlacementViewProps) {
         <Toggle checked={p.placement.avoidNotch} onChange={(v) => set({ avoidNotch: v })} label={t("avoidNotch")} />
       </Row>
       {p.placement.avoidNotch && !notchOk && <p className="plc-note" role="status">{t("avoidNotchIdle")}</p>}
-      <Row id="plc-push" title={t("push")} desc={t("pushDesc")}>
-        <Toggle checked={false} onChange={() => {}} label={`${t("push")} (${t("pushOff")})`} disabled />
-      </Row>
       <div className="plc-pre">
         <h4 className="plc-sub">{t("previewTitle")}</h4>
         <PlacementPreview t={t} displays={p.displays} result={p.result} />

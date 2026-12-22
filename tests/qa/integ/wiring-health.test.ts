@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { FEATURES } from "../../../src/main/features";
 import { HEALTH_CHANNELS, HEALTH_EVENTS } from "../../../src/core/health-diag";
 import { NAMESPACES, t } from "../../../src/renderer/i18n";
-import { GROUP_OF_PAGE, PAGE_KEYWORDS, PAGE_ORDER, groupOf, navGroups } from "../../../src/renderer/settings-model";
+import { PAGE_ALIAS, PAGE_KEYWORDS, openFor } from "../../../src/renderer/settings-model";
 import { foldVi } from "../../../src/renderer/settings-ui-search";
 import { SETTINGS_TABS } from "../../../src/renderer/settings-tabs";
 
@@ -21,20 +21,16 @@ describe("trang Sức khỏe đã nối vào app (Gói 11, qa-integration)", () 
     expect(src("src/renderer/global.d.ts")).toMatch(/IslandNsName = [^;]*"health"/);
   });
 
-  it("trang Cài đặt: id `health`, nhóm Nâng cao, có nhãn vi+en, từ khóa tìm kiếm và đúng thứ tự", () => {
+  it("trang Cài đặt: id `health`, nằm trong Giới thiệu › Nâng cao, có nhãn vi+en và từ khóa tìm kiếm", () => {
     const tab = SETTINGS_TABS.find((x) => x.id === "health");
     expect(tab).toBeTruthy();
-    expect(GROUP_OF_PAGE.health).toBe("advanced");
-    expect(groupOf("health", tab!.group)).toBe("advanced");
-    expect(PAGE_ORDER.indexOf("health")).toBeGreaterThan(PAGE_ORDER.indexOf("advanced"));
-    expect(PAGE_ORDER.indexOf("health")).toBeLessThan(PAGE_ORDER.indexOf("about"));
+    expect(PAGE_ALIAS.health).toEqual({ page: "about", sec: "health" });
+    expect(openFor("health")).toEqual(["advanced", "health"]); // mở cả phần cha
     expect(PAGE_KEYWORDS.health!.length).toBeGreaterThan(5);
     for (const kw of ["suc khoe", "health", "chan doan", "diagnostics", "hieu nang"]) expect(PAGE_KEYWORDS.health!.map(foldVi), kw).toContain(kw);
     expect(t("vi", tab!.label)).toBe("Sức khỏe & chẩn đoán");
     expect(t("en", tab!.label)).toBe("Health & diagnostics");
     expect(Object.keys(NAMESPACES)).toContain("health");
-    const adv = navGroups(SETTINGS_TABS.map((x) => ({ id: x.id, group: x.group }))).find((g) => g.group === "advanced");
-    expect(adv?.pages.map((p) => p.id)).toContain("health");
   });
 
   it("tab Sức khỏe không dùng màu viết cứng (cổng thiết kế: chỉ token)", () => {

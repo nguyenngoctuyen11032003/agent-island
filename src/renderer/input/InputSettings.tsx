@@ -15,6 +15,8 @@ export interface InputSettingsProps {
   /** SettingsTabProps.setFeature: gửi CẢ nhóm (gestures / hotzone) hoặc focusHotkey. */
   setFeature(ns: string, patch: Record<string, unknown>): Promise<void>;
   setMsg(m: string): void;
+  /** "pointer": cử chỉ + vùng nóng (trang Giao diện); "keyboard": phím tắt tập trung (trang Phím tắt). */
+  part?: "pointer" | "keyboard";
 }
 
 const OTHER_LABELS: Record<HotkeyKey, InputKey> = { hotkey: "hkToggle", assistantHotkey: "hkAssistant", liveHotkey: "hkLive", voiceHotkey: "hkVoice", launcherHotkey: "hkLauncher" };
@@ -32,7 +34,7 @@ function Row({ title, desc, children }: { title: string; desc?: string; children
  * Phần Cài đặt cho cử chỉ, vùng nóng và phím tắt "tập trung vào island" (UiSettings.gestures / hotzone / focusHotkey).
  * Người tích hợp đặt vào trang Giao diện hoặc Phím tắt: <InputSettings lang settings setFeature setMsg />.
  */
-export function InputSettings({ lang, settings, setFeature, setMsg }: InputSettingsProps) {
+export function InputSettings({ lang, settings, setFeature, setMsg, part = "pointer" }: InputSettingsProps) {
   const t = useInputT();
   const prefs = useMemo(() => readInputPrefs(settings.features), [settings.features]);
   const [status, setStatus] = useState<InputStatusView | null>(null);
@@ -43,6 +45,7 @@ export function InputSettings({ lang, settings, setFeature, setMsg }: InputSetti
 
   return (
     <section className="inp-settings" aria-label={t("title")}>
+      {part === "pointer" && <>
       <Card as="section" aria-labelledby="inp-gestures-h">
         <h3 id="inp-gestures-h" className="inp-h">{t("gestures")}</h3>
         <p className="inp-note">{t("gesturesNote")}</p>
@@ -65,7 +68,9 @@ export function InputSettings({ lang, settings, setFeature, setMsg }: InputSetti
         </Row>
       </Card>
 
-      <Card as="section" aria-labelledby="inp-kbd-h">
+      </>}
+
+      {part === "keyboard" && <Card as="section" aria-labelledby="inp-kbd-h">
         <h3 id="inp-kbd-h" className="inp-h">{t("keyboard")}</h3>
         <Row title={t("focusHotkey")} desc={t("focusHotkeyDesc")}>
           {status && !status.supported
@@ -73,7 +78,7 @@ export function InputSettings({ lang, settings, setFeature, setMsg }: InputSetti
             : <HotkeyInput v={prefs.focusHotkey} vi={lang === "vi"} others={others.filter((o) => o.v)} failed={status?.failed ? [prefs.focusHotkey] : []} onChange={(v) => save({ focusHotkey: v })} />}
         </Row>
         {status?.failed && prefs.focusHotkey && <p className="inp-warn" role="alert">{t("focusFailed")}</p>}
-      </Card>
+      </Card>}
     </section>
   );
 }
