@@ -322,14 +322,7 @@ export function Settings() {
         {resetBlock("pomodoro", moduleLabel(id))}
       </>
     );
-    if (id === "notes") return (
-      <>
-        <Group>
-          <Row title={vi ? "Thư mục ghi chú" : "Notes folder"} def={dv("notesDir")} desc={vi ? "Để trống để dùng thư mục mặc định." : "Leave empty for the default folder."} stack><TextIn v={s.notesDir} placeholder="~/Documents/AgentIsland-Notes" onCommit={(v) => set({ notesDir: v })} /></Row>
-        </Group>
-        <ToolSettings which="notes" {...tabProps} />
-      </>
-    );
+    if (id === "notes") return <ToolSettings which="notes" {...tabProps} />;
     if (id === "clipboard") return <ToolSettings which="clip" {...tabProps} />;
     if (id === "calendar") return <>{tab("calendar")}{resetBlock("calendar", moduleLabel(id))}</>;
     if (id === "controls") return <>{tab("controls")}{resetBlock("controls", moduleLabel(id))}</>;

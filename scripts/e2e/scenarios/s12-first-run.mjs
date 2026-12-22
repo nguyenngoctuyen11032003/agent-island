@@ -24,6 +24,13 @@ async function waitCfg(app, pred, ms = 8000) {
   return cfg(app);
 }
 
+/** Mở trang Trợ lý & Agent rồi xem phần Agent có được vẽ không. */
+const agentBlock = async (page) => {
+  await page.body(`[...document.querySelectorAll('button.nav')].find((b) => /Trợ lý|Assistant/.test(b.textContent))?.click(); return true`);
+  await sleep(900);
+  return page.body(`return { pages: document.querySelectorAll('button.nav').length, agents: !!document.querySelector('[data-sec=chung]') }`);
+};
+
 await S.run(async () => {
   // ------------------------------------------------------------------ A
   const app = await S.start({ config: LEFTOVER, extraEnv: FIRST });
@@ -56,8 +63,8 @@ await S.run(async () => {
   const c2 = await waitCfg(app, (c) => c.onboarded === true);
   S.ok("A11 thoát ⇒ dấu hồ sơ 'done' + onboarded:true", m2?.state === "done" && c2?.onboarded === true, JSON.stringify({ m: m2?.state, o: c2?.onboarded }));
   S.ok("A12 không chọn Có ⇒ Agent vẫn ẩn", c2?.modules?.agents === false && c2?.agentsPref === "unset", JSON.stringify({ a: c2?.modules?.agents, p: c2?.agentsPref }));
-  const nav = await st.body(`return [...document.querySelectorAll('nav .nav')].map((b) => b.getAttribute('aria-label'))`);
-  S.ok("A13 thanh bên Cài đặt KHÔNG có trang 'Agent' khi chức năng tắt (các trang khác vẫn có)", !nav.some((x) => /^Agents?$/.test(x)) && nav.length > 5, nav.join("|"));
+  const nav = await agentBlock(st);
+  S.ok("A13 trang Trợ lý & Agent KHÔNG có phần Agent khi chức năng tắt (đủ 8 trang)", !nav.agents && nav.pages === 8, JSON.stringify(nav));
 
   // Phiên Claude thật tới ⇒ tự bật.
   const sid = "11111111-aaaa-bbbb-cccc-000000000001";
@@ -70,8 +77,8 @@ await S.run(async () => {
   await S.waitFor(S.c, `(async () => (await window.island.invoke('state:get')).sessions.some((s) => s.id === ${JSON.stringify(sid)}))()`, 8000, "phiên hiện").then(() => S.ok("A16 phiên đầu tiên KHÔNG bị mất (hiện ngay sau khi tự bật)", true), () => S.ok("A16 phiên đầu tiên KHÔNG bị mất (hiện ngay sau khi tự bật)", false));
   await st.eval("location.reload()", { awaitPromise: false }).catch(() => undefined);
   await sleep(1500);
-  const nav2 = await st.body(`return [...document.querySelectorAll('nav .nav')].map((b) => b.getAttribute('aria-label'))`).catch(() => []);
-  S.ok("A17 sau khi tự bật, trang 'Agent' xuất hiện ở Cài đặt", nav2.some((x) => /^Agents?$/.test(x)), nav2.join("|"));
+  const nav2 = await agentBlock(st).catch(() => ({}));
+  S.ok("A17 sau khi tự bật, phần Agent xuất hiện ở Cài đặt", nav2.agents === true, JSON.stringify(nav2));
 
   // Người dùng tắt tay ⇒ không tự bật lại.
   await S.inv("settings:set", { modules: { agents: false } });
@@ -110,8 +117,8 @@ await S.run(async () => {
       await S.waitFor(sc, "!!document.querySelector('.ob')", 3000);
       await click(sc, ".ob-head-row button");
       await S.waitFor(sc, "!document.querySelector('.ob')", 10000);
-      const navc = await sc.body(`return [...document.querySelectorAll('nav .nav')].map((b) => b.getAttribute('aria-label'))`);
-      S.ok("C3 sau khi chọn Có, trang 'Agent' có ở Cài đặt", navc.some((x) => /^Agents?$/.test(x)), navc.join("|"));
+      const navc = await agentBlock(sc);
+      S.ok("C3 sau khi chọn Có, phần Agent có ở Cài đặt", navc.agents === true, JSON.stringify(navc));
       sc.close();
     }
   } finally { await cApp.close().catch(() => undefined); }

@@ -1,5 +1,5 @@
 // E2E 12 (Gói I — YouTube): "vào YouTube thì island biến mất". Mặc định island LUÔN hiện khi toàn màn hình; "ẩn khi ứng dụng khác toàn màn hình"
-// chỉ là tùy chọn ở Cài đặt › Island thông minh, MẶC ĐỊNH TẮT. Config CŨ lưu avoidFullscreen:true (mặc định cũ) phải được chuyển sang tắt một lần.
+// chỉ là tùy chọn ở Cài đặt › Giao diện › Island thông minh, MẶC ĐỊNH TẮT. Config CŨ lưu avoidFullscreen:true (mặc định cũ) phải được chuyển sang tắt một lần.
 // Lưu ý: không mô phỏng được cửa sổ tiền cảnh toàn màn hình thật trong môi trường cô lập → phần quyết định kiểm bằng test thuần (tests/i-yt, tests/peeks-media).
 import { startScenario, sleep } from "../lib/app.mjs";
 
@@ -17,10 +17,10 @@ await S.run(async () => {
   S.ok("island hiện (có viên thuốc trong DOM, trang visible)", visible.vis === "visible" && visible.pill, JSON.stringify(visible));
 
   const st = await S.openSettings();
-  S.ok("cửa sổ Cài đặt mở ở trang Island thông minh", !!st);
+  S.ok("cửa sổ Cài đặt mở", !!st);
   if (st) {
     await sleep(1200);
-    await st.body(`const b=[...document.querySelectorAll('button.nav')].find((n)=>/Island thông minh|Smart island/.test(n.textContent)); b&&b.click(); return !!b`);
+    await st.body(`const b=[...document.querySelectorAll('button.nav')].find((n)=>/Giao diện|Appearance/.test(n.textContent)); b&&b.click(); return !!b`);
     await sleep(1200);
     const sw = () => st.body(`
       const rows = [...document.querySelectorAll('.smt-settings button[role=switch]')];

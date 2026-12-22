@@ -46,8 +46,8 @@ await S.run(async () => {
   S.ok("cửa sổ Cài đặt mở", !!st);
   if (st) {
     await sleep(1200);
-    const groups = await st.body(`return [...document.querySelectorAll('.nav-gh')].map(n=>n.textContent)`);
-    S.ok("Cài đặt có nhóm thanh bên (≥ 6)", groups.length >= 6, groups.join("|"));
+    const pages = await st.body(`return [...document.querySelectorAll('button.nav')].map(n=>n.textContent)`);
+    S.ok("thanh bên Cài đặt có đúng 8 trang", pages.length === 8, pages.join("|"));
     await st.body(`const b=[...document.querySelectorAll('button.nav')].find(n=>/Giao diện|Appearance/.test(n.textContent)); b&&b.click(); return !!b`);
     await sleep(900);
     const ap = await st.body(`return {seg: document.querySelectorAll('.ai-segmented, [role=radiogroup]').length, slider: document.querySelectorAll('input[type=range]').length, text: document.body.innerText}`);
