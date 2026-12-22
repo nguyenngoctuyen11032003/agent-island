@@ -50,6 +50,8 @@ export interface PartsEnv {
   agentsEnabled: boolean;
   /** Trả khối <untrusted_data kind="agent_status"> đã đóng khung. Chỉ gọi khi nguồn bật. */
   agents(): string;
+  /** Nếu có: chỉ kèm trạng thái agent khi câu hỏi (hoặc 2 tin gần nhất) khớp mẫu này — khỏi tốn token ở mọi tin. Thiếu = luôn kèm. */
+  agentsHint?: RegExp;
   /** Module Lịch đang bật. */
   calendarEnabled: boolean;
   /** Trả khối lịch đã đóng khung, hoặc "" nếu chưa có dữ liệu. Chỉ gọi khi bật và câu hỏi liên quan. */
@@ -71,7 +73,9 @@ export function buildParts(env: PartsEnv, o: PartsInput): OutgoingParts {
   const parts: OutgoingParts = { question: o.question, past: o.past };
 
   if (env.agentsEnabled) {
-    parts.agents = c.agents === false ? { text: "", enabled: false } : { text: env.agents(), wrapped: true };
+    if (c.agents === false) parts.agents = { text: "", enabled: false };
+    else if (!agentsRelevant(env, o.question, o.past)) parts.agents = { text: "", relevant: false };
+    else parts.agents = { text: env.agents(), wrapped: true };
   }
   if (env.calendarEnabled) {
     if (c.calendar === false) parts.calendar = { text: "", enabled: false };
@@ -92,16 +96,24 @@ export function buildParts(env: PartsEnv, o: PartsInput): OutgoingParts {
   return parts;
 }
 
+/** Hỏi tiếp ("còn cái kia thì sao?") vẫn tính liên quan nếu 2 tin gần nhất đang nói về agent. */
+export function agentsRelevant(env: Pick<PartsEnv, "agentsHint">, question: string, past?: PartsInput["past"]): boolean {
+  const h = env.agentsHint;
+  if (!h) return true;
+  if (h.test(question)) return true;
+  return (past ?? []).slice(-2).some((m) => h.test(m.content.slice(0, 600)));
+}
+
 function safeList(s: InboxContextSource) {
   try { return s.list().slice(0, 50); } catch { return []; }
 }
 
-export function describeSources(env: PartsEnv, o: { question: string; choice?: ContextChoice }): SourceInfo[] {
+export function describeSources(env: PartsEnv, o: { question: string; past?: PartsInput["past"]; choice?: ContextChoice }): SourceInfo[] {
   const c = o.choice ?? {};
   const picked = new Set(c.inbox ?? []);
   const inboxOn = env.inboxOptIn && !!env.inbox;
   return [
-    { id: "agents", available: env.agentsEnabled, on: env.agentsEnabled && c.agents !== false },
+    { id: "agents", available: env.agentsEnabled, on: env.agentsEnabled && c.agents !== false, relevant: agentsRelevant(env, o.question, o.past) },
     { id: "calendar", available: env.calendarEnabled, on: env.calendarEnabled && c.calendar !== false, relevant: env.calendarHint.test(o.question) },
     { id: "inbox", available: inboxOn, on: inboxOn && picked.size > 0, ...(inboxOn ? { items: safeList(env.inbox!).map((i) => ({ id: i.id, label: i.label, selected: picked.has(i.id) && !i.sensitive, ...(i.sensitive ? { sensitive: true } : {}) })) } : {}) },
   ];

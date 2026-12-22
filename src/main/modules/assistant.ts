@@ -12,7 +12,8 @@ import { DATA_DIR } from "../paths";
 import { redact, shorten } from "../../core/redact";
 import { composeOutgoing, sanitizeForModel, type OutgoingPreview } from "../../core/prompt-guard";
 import { buildParts, describeSources, getInboxContextSource, inboxOptIn, type ContextChoice, type PartsEnv, type SourceInfo } from "../chat-context";
-import type { Session } from "../../core/types";
+import type { Session, SessionView } from "../../core/types";
+import type { RosterPermission } from "../../core/agent-roster";
 import type { UpcomingEvent } from "../../core/calendar-model";
 import { calendar, getCalendarService } from "./calendar";
 import type { MainModule } from "./host";
@@ -112,6 +113,7 @@ export function chatSystemPrompt(o: { now?: Date; web?: boolean; mode: ChatMode;
     ] : []),
     ...(o.computer ? ["- computer {task}: THAO TÁC TRỰC TIẾP trên máy này (nhìn màn hình, bấm chuột, gõ phím trong mọi ứng dụng và trang web). Dùng cho mọi việc nhiều hơn chỉ mở một thứ: điền, soạn, sắp xếp, bấm nút, tìm trong ứng dụng, chỉnh trong phần mềm… Ví dụ \"mở Notepad rồi viết lời chúc\". Khi người dùng nhờ làm trên máy thì ĐỀ XUẤT computer ngay, đừng trả lời rằng bạn không làm được, đừng chỉ hướng dẫn cách làm, đừng hỏi lại nếu yêu cầu đã đủ rõ. `task` ghi đủ ý người dùng muốn (tên ứng dụng, nội dung, kết quả mong đợi) vì người thực hiện không đọc được cuộc trò chuyện này."] : []),
     "- remind {at,text}; ask {at,text,repeat:\"none\"|\"daily\"} (đến giờ sẽ hỏi lại Claude câu text và hiện câu trả lời); timer {minutes,label}; note {text}. \"at\" là ISO 8601 có múi giờ, phải ở tương lai, tính từ giờ hiện tại ở trên.",
+    "Khi tin người dùng kèm khối agent_status (bảng phiên Claude Code/Codex trên máy họ), dựa vào đó để trả lời đúng và cụ thể (tên phiên, lý do, chờ bao lâu, câu hỏi/lỗi); chú giải trạng thái nằm ngay trong khối. Bạn chỉ ĐỌC trạng thái, không điều khiển được các phiên đó. Không bịa phiên không có trong bảng.",
     o.projects.length ? `Dự án đã biết: ${o.projects.map((p) => JSON.stringify(p)).join(", ")}.` : "Chưa biết dự án nào (chưa có phiên Claude/Codex nào trên máy): không thể giao việc theo dự án.",
   ].join("\n");
 }
@@ -122,14 +124,9 @@ const CHAT_MSG_MAX = 6000;
 
 const fence = (s: string) => s.replace(/<\/?untrusted_data>/gi, "[thẻ bị loại bỏ]");
 
-/** Tóm tắt trạng thái agent: rút gọn, đã che nhạy cảm, đóng khung là dữ liệu. */
-export function agentContext(sessions: Session[]): string {
-  const rows = sessions.filter((s) => !s.hidden).slice(0, 12).map((s) => {
-    const recent = s.timeline.slice(-5).map((t) => shorten(t.label, 80)).join(" | ");
-    return `- project=${s.projectName} nguồn=${s.source} trạng thái=${s.state} việc=${shorten(s.taskTitle, 80)} hiện tại=${shorten(s.currentAction, 80)} gần đây=[${recent}]`;
-  });
-  return `<untrusted_data kind="agent_status">\n${fence(rows.join("\n") || "(không có phiên nào)")}\n</untrusted_data>`;
-}
+/** Tóm tắt trạng thái agent (core/agent-context.ts): sắp theo Cần bạn > Đang chạy > Xong, bỏ phiên ended/ẩn/nền, che bí mật, đóng khung dữ liệu. */
+export { agentContext, AGENT_HINT } from "../../core/agent-context";
+import { agentContext as buildAgentContext, AGENT_HINT } from "../../core/agent-context";
 
 /** Câu hỏi có vẻ liên quan tới lịch/thời gian biểu: chỉ khi đó mới kèm lịch (không gửi lịch theo mọi câu hỏi). */
 export const CALENDAR_HINT = /lịch(?!\s+(?:sử|sự)(?![\p{L}]))|họp|cuộc hẹn|hẹn gặp|sự kiện|rảnh|bận|hôm nay|ngày mai|tuần này|chiều nay|sáng nay|tối nay|calendar|meeting|schedule|agenda|appointment|\bevents?\b|\bfree\b|\bbusy\b|today|tomorrow|this (?:week|afternoon|morning|evening)/iu;
@@ -315,7 +312,10 @@ interface AsstSettings extends SettingsLike {
   modules?: Record<string, boolean>;
 }
 
-export function createAssistant(emit: (ev: unknown) => void, getSessions: () => Session[], getSettings: () => AsstSettings) {
+export interface AgentEnv { sessions: SessionView[]; permissions: RosterPermission[] }
+
+/** `getAgentEnv` (tùy chọn): phiên ĐANG HIỂN THỊ (có tên hiển thị, đã xem) + yêu cầu quyền đang chờ; thiếu thì dùng `getSessions()` thô. */
+export function createAssistant(emit: (ev: unknown) => void, getSessions: () => Session[], getSettings: () => AsstSettings, getAgentEnv?: () => AgentEnv) {
   initProviders(getSettings);
   let usedToday = { day: "", tokens: 0 };
   // Ngày theo giờ địa phương (yyyy-mm-dd), không theo UTC.
@@ -360,7 +360,8 @@ export function createAssistant(emit: (ev: unknown) => void, getSessions: () => 
   function partsEnv(st: AsstSettings): PartsEnv {
     return {
       agentsEnabled: st.assistantWithAgents !== false,
-      agents: () => agentContext(getSessions()),
+      agents: () => { const e = getAgentEnv?.(); return buildAgentContext(e?.sessions ?? getSessions(), { permissions: e?.permissions }); },
+      agentsHint: AGENT_HINT,
       calendarEnabled: st.modules?.calendar === true,
       calendar: () => calendarFor(st),
       calendarHint: CALENDAR_HINT,
@@ -376,7 +377,7 @@ export function createAssistant(emit: (ev: unknown) => void, getSessions: () => 
   function preview(o: { question: string; past?: Array<{ role: "user" | "assistant"; content: string }>; context?: ContextChoice }): OutgoingPreview & { sources: SourceInfo[] } {
     const env = partsEnv(getSettings());
     const c = composeOutgoing(buildParts(env, { question: o.question, past: o.past, choice: o.context }));
-    return { items: c.items, total: c.total, sources: describeSources(env, { question: o.question, choice: o.context }) };
+    return { items: c.items, total: c.total, sources: describeSources(env, { question: o.question, past: o.past, choice: o.context }) };
   }
 
   async function converse(o: ConverseOpts): Promise<ConverseResult> {
