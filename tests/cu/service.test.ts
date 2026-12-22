@@ -206,3 +206,36 @@ describe("đề xuất phiên từ trợ lý", () => {
 describe("dispose", () => {
   it("dừng phiên và đóng overlay", async () => { const x = world(); await x.svc.start(); x.svc.dispose(); await tick(5); expect(x.svc.status().session?.stopReason).toBe("shutdown"); expect(x.w.helperClosed).toBe(1); });
 });
+
+
+describe("D-G: thẻ ma — CLI/MCP chết hoặc hủy giữa lúc chờ duyệt", () => {
+  it("hủy (signal) khi thẻ đang chờ → thẻ biến mất NGAY, hành động không chạy, bấm Cho phép sau đó vô tác dụng", async () => {
+    const x = world(); await x.svc.start({ level: "ask-medium" }); const ac = new AbortController();
+    const p = x.w.handle!(...tr("click", { x: 1, y: 1 }), ac.signal); await tick(10);
+    const card = x.svc.status().prompt!; expect(card).toMatchObject({ kind: "action" });
+    ac.abort(); await tick(5);
+    expect(x.svc.status().prompt).toBeNull(); expect(await p).toMatchObject({ ok: false, code: "cancelled" });
+    expect(await x.svc.approve(card.id, "allow")).toBe(false); await tick(5); expect(x.w.execs).toEqual([]);
+    expect(x.svc.status().session?.state).not.toBe("stopped");
+  });
+  it("signal đã hủy sẵn → không bao giờ hiện thẻ", async () => {
+    const x = world(); await x.svc.start({ level: "ask-medium" }); const ac = new AbortController(); ac.abort();
+    expect(await x.w.handle!(...tr("click", { x: 1, y: 1 }), ac.signal)).toMatchObject({ ok: false, code: "cancelled" }); expect(x.svc.status().prompt).toBeNull();
+  });
+});
+
+describe("D-F7: thẻ đề xuất phiên dùng approvalSec cấu hình (hết giờ = TỪ CHỐI)", () => {
+  it("approvalSec=120 → thẻ sống 120 s (không phải 60 s); hết giờ → từ chối, không phiên", async () => {
+    const x = world({ approvalSec: 120 } as never); const p = x.svc.propose(15); await tick(5);
+    expect(x.svc.status().prompt!.expiresAt).toBe(Date.now() - 5 + 120_000);
+    await tick(61_000); expect(x.svc.status().prompt).not.toBeNull(); // đã qua 60 s mà thẻ còn
+    await tick(60_000); expect(await p).toBe(false); expect(x.svc.status().prompt).toBeNull(); expect(x.svc.status().session).toBeNull(); expect(x.calls).toEqual([]);
+  });
+  it("kẹp trong 15–590 s; không cấu hình thì 60 s như cũ; thẻ duyệt hành động vẫn 60 s", async () => {
+    const lo = world({ approvalSec: 3 } as never); void lo.svc.propose(); await tick(5); expect(lo.svc.status().prompt!.expiresAt - Date.now()).toBeGreaterThanOrEqual(14_900);
+    const hi = world({ approvalSec: 9999 } as never); void hi.svc.propose(); await tick(5); expect(hi.svc.status().prompt!.expiresAt - Date.now()).toBeLessThanOrEqual(590_000);
+    const none = world(); void none.svc.propose(); await tick(5); expect(none.svc.status().prompt!.expiresAt - Date.now()).toBeCloseTo(PROMPT_TIMEOUT_MS - 0, -3);
+    const act = world({ approvalSec: 300 } as never); await act.svc.start({ level: "ask-medium" }); void act.w.handle!(...tr("click", { x: 1, y: 1 })); await tick(10);
+    expect(act.svc.status().prompt!.expiresAt - Date.now()).toBeLessThanOrEqual(PROMPT_TIMEOUT_MS);
+  });
+});

@@ -91,7 +91,7 @@ export type PauseReason = "user-input";
 /** Mã lỗi trả về cho trợ lý (ổn định, tiếng Anh vì dành cho model). */
 export type CuErrorCode =
   | "invalid" | "no-session" | "paused" | "stopped" | "expired" | "denied" | "approval-timeout" | "rate-limited"
-  | "blocked" | "secure-desktop" | "no-screenshot" | "not-found" | "failed" | "unsupported" | "unauthorized" | "too-large" | "stuck" | "focus-changed";
+  | "blocked" | "secure-desktop" | "no-screenshot" | "not-found" | "failed" | "unsupported" | "unauthorized" | "too-large" | "stuck" | "focus-changed" | "cancelled";
 
 export interface CuImage { data: string; mimeType: "image/png" | "image/jpeg"; width: number; height: number }
 

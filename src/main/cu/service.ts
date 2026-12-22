@@ -12,7 +12,11 @@ import { createGuard, type CuExecutor, type Guard, type Verdict } from "./guard"
 import type { HelperClient } from "./helper";
 import type { CuServer } from "./server";
 
-export interface CuSettingsView { enabled: boolean; level: SessionLevel; maxMinutes: number; hotkey: string; maxActionsPerMin: number }
+export interface CuSettingsView {
+  enabled: boolean; level: SessionLevel; maxMinutes: number; hotkey: string; maxActionsPerMin: number;
+  /** Thời gian chờ người dùng trả lời thẻ ĐỀ XUẤT phiên (giây; cấu hình chung của chế độ làm việc). Không có → 60. Hết giờ = từ chối. */
+  approvalSec?: number;
+}
 
 export interface OverlayPort {
   /** Cập nhật nội dung/vị trí; view=null → ẩn. */
@@ -123,15 +127,20 @@ export function createCuService(d: ServiceDeps): CuService {
   }
 
   // ------------------------------------------------------------------ thẻ
-  function ask(view: Omit<CuPromptView, "id" | "expiresAt">, slot: "pending" | "proposal"): Promise<Verdict> {
+  function ask(view: Omit<CuPromptView, "id" | "expiresAt">, slot: "pending" | "proposal", o: { signal?: AbortSignal; ms?: number } = {}): Promise<Verdict> {
     return new Promise<Verdict>((resolve) => {
+      if (o.signal?.aborted) { resolve("cancelled"); return; }
       const id = `p-${d.newId()}`;
-      const full: CuPromptView = { ...view, id, expiresAt: d.now() + PROMPT_TIMEOUT_MS };
+      const ms = o.ms ?? PROMPT_TIMEOUT_MS;
+      const full: CuPromptView = { ...view, id, expiresAt: d.now() + ms };
+      const onAbort = () => settle(slot, entry, "cancelled");
       const entry: Pending = {
-        view: full, resolve,
+        view: full, resolve: (v) => { o.signal?.removeEventListener("abort", onAbort); resolve(v); },
         // Hết giờ = TỪ CHỐI, không bao giờ tự duyệt.
-        timer: d.setTimeout(() => settle(slot, entry, "timeout"), PROMPT_TIMEOUT_MS),
+        timer: d.setTimeout(() => settle(slot, entry, "timeout"), ms),
       };
+      // Bên gọi (CLI/MCP) hủy hoặc chết trong lúc chờ: rút thẻ NGAY (không để thẻ ma còn bấm Cho phép được).
+      o.signal?.addEventListener("abort", onAbort, { once: true });
       if (slot === "pending") { if (pending) settle("pending", pending, "deny"); pending = entry; } else { if (proposal) settle("proposal", proposal, "deny"); proposal = entry; }
       push();
     });
@@ -284,7 +293,7 @@ export function createCuService(d: ServiceDeps): CuService {
       executor = d.makeExecutor(h, () => !!session?.alive, (x, y) => d.overlay.avoid(x, y));
       const guard = createGuard({
         session: () => session, executor, limiter,
-        approve: (p) => ask(p, "pending"),
+        approve: (p, signal) => ask(p, "pending", { signal }),
         audit: (r) => d.audit(r), now: d.now, sleep: d.sleep, lang: d.lang,
         current: (t) => { current = t ? sanitizeLine(t, 160) : null; push(); },
         userInput: () => userInput(),
@@ -293,7 +302,7 @@ export function createCuService(d: ServiceDeps): CuService {
       });
       guardBusy = () => guard.busy();
       pollFails = 0;
-      server = await d.startServer((tool, args) => guard.handle(tool, args), () => guard.info());
+      server = await d.startServer((tool, args, signal) => guard.handle(tool, args, signal), () => guard.info());
       h.onExit(() => { if (session === sess && sess.alive) stop("helper-died"); });
       offPower = d.onPower((why) => { if (live()) stop(why === "lock" ? "lock" : why === "suspend" ? "suspend" : "shutdown"); });
       d.protect(true);
@@ -327,7 +336,9 @@ export function createCuService(d: ServiceDeps): CuService {
     async propose(minutes = 30) {
       if (!supported || !d.settings().enabled || live() || starting || proposal) return false;
       const m = Math.min(120, Math.max(1, Math.round(minutes)));
-      const v = await ask({ kind: "propose", risk: "low", title: d.lang() === "vi" ? `Cho phép trợ lý điều khiển máy trong ${m} phút?` : `Let the assistant control this computer for ${m} minutes?`, reasons: [], preview: null, textLength: null, minutes: m }, "proposal");
+      const sec = d.settings().approvalSec;
+      const ms = typeof sec === "number" && Number.isFinite(sec) ? Math.min(590, Math.max(15, Math.round(sec))) * 1000 : PROMPT_TIMEOUT_MS;
+      const v = await ask({ kind: "propose", risk: "low", title: d.lang() === "vi" ? `Cho phép trợ lý điều khiển máy trong ${m} phút?` : `Let the assistant control this computer for ${m} minutes?`, reasons: [], preview: null, textLength: null, minutes: m }, "proposal", { ms });
       if (v !== "allow") return false;
       const r = await start({ minutes: m });
       return r.ok;

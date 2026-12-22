@@ -4,6 +4,7 @@ import { join } from "node:path";
 import type { FeatureContext } from "../ipc-registry";
 import { fragmentOf } from "../settings-fragments";
 import cuFragment from "../settings-fragments/cu";
+import workFragment from "../settings-fragments/work";
 import { ctx as appCtx } from "../app/context";
 import { rendererUrl } from "../app/windows";
 import { createAuditStore } from "../cu/audit-store";
@@ -27,6 +28,8 @@ import { startCuServer } from "../cu/server";
 export function register(ctx: FeatureContext): void {
   const audit = createAuditStore(undefined, (m) => ctx.log(m));
   const cfg = () => fragmentOf(ctx.settings(), cuFragment);
+  /** Thời gian chờ duyệt cấu hình chung của chế độ làm việc (dùng cho thẻ đề xuất phiên). */
+  const settingsWithApproval = () => ({ ...cfg(), approvalSec: fragmentOf(ctx.settings(), workFragment).approvalSec });
   const lang = () => (ctx.settings().language === "en" ? "en" : "vi") as "vi" | "en";
   const overlay = createOverlayPort({ url: rendererUrl("cu-overlay.html"), preload: join(__dirname, "../preload.js"), textScale: () => { const t = (ctx.settings().features as { ui?: { textScale?: unknown } } | undefined)?.ui?.textScale; return typeof t === "number" ? t / 100 : 1; } });
   const restore = (w: BrowserWindow): boolean => w === appCtx.island && ctx.settings().hideFromCapture === true;
@@ -36,7 +39,7 @@ export function register(ctx: FeatureContext): void {
   let svc: CuService;
   svc = createCuService({
     platform: process.platform,
-    settings: cfg,
+    settings: settingsWithApproval,
     lang,
     now: Date.now,
     sleep: (ms) => new Promise((r) => setTimeout(r, ms)),

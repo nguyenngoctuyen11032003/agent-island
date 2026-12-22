@@ -202,12 +202,14 @@ const MSG_INACTIVE = "The computer-control session is not active (the user stopp
 
 // ================================================================ chuyển tiếp HTTP
 
-export type PostFn = (tool: string, args: unknown) => Promise<ToolResult>;
+/** `signal`: bị hủy khi CLI gửi notifications/cancelled → ngắt kết nối HTTP để người gác rút thẻ duyệt đang chờ (D-G). */
+export type PostFn = (tool: string, args: unknown, signal?: AbortSignal) => Promise<ToolResult>;
 
 /** POST tới người gác. Không bao giờ ném; mọi lỗi thành isError, đã che token. */
 export function makePost(opts: { port: number; token: string | undefined; timeoutMs?: number }): PostFn {
   const scrub = (s: string) => (opts.token ? s.split(opts.token).join("***") : s);
-  return (toolName, args) => new Promise<ToolResult>((resolve) => {
+  return (toolName, args, signal) => new Promise<ToolResult>((resolve) => {
+    if (signal?.aborted) { resolve(toolError("[cancelled] The request was cancelled before it was sent; nothing was done.")); return; }
     if (!opts.token) { resolve(toolError("No active computer-control session (no session token was provided). Do not retry; tell the user.")); return; }
     let done = false;
     const finish = (r: ToolResult) => { if (!done) { done = true; resolve(r); } };
@@ -239,6 +241,7 @@ export function makePost(opts: { port: number; token: string | undefined; timeou
       if (e.code === "ECONNREFUSED" || e.code === "ECONNRESET" || e.code === "EPIPE") finish(toolError(MSG_INACTIVE));
       else finish(toolError(scrub(`Could not reach Agent Island (${e.code ?? "network error"}). Do not retry; tell the user.`)));
     });
+    signal?.addEventListener("abort", () => { finish(toolError("[cancelled] The request was cancelled; the action was not performed.")); req.destroy(); }, { once: true });
     req.end(payload);
   });
 }
@@ -290,6 +293,9 @@ export function createServer(opts: ServerOpts) {
     if (!display && opts.health) { try { display = await opts.health(); } catch { display = null; } }
     return display ? buildTools(display) : [...TOOLS];
   };
+  /** Các tools/call đang chạy, theo id JSON-RPC (khóa dạng chuỗi có tiền tố kiểu để 1 và "1" khác nhau). */
+  const inflight = new Map<string, AbortController>();
+  const key = (id: string | number) => `${typeof id}:${id}`;
   async function handleMessage(msg: unknown): Promise<RpcResponse | null> {
     if (!isObj(msg)) return rpcErr(null, -32600, "Invalid Request");
     const hasId = "id" in msg;
@@ -311,8 +317,12 @@ export function createServer(opts: ServerOpts) {
         return rpcOk(id, { protocolVersion, capabilities: { tools: {} }, serverInfo: { name: SERVER_NAME, version: SERVER_VERSION }, instructions: RULES });
       }
       case "notifications/initialized":
-      case "notifications/cancelled":
         return null;
+      case "notifications/cancelled": {
+        const rid = p.requestId;
+        if (typeof rid === "string" || typeof rid === "number") inflight.get(key(rid))?.abort();
+        return null;
+      }
       case "ping":
         return notify ? null : rpcOk(id, {});
       case "tools/list":
@@ -325,8 +335,14 @@ export function createServer(opts: ServerOpts) {
         const args = p.arguments ?? {};
         const bad = validateArgs(name, args);
         if (bad) return rpcOk(id, toolError(`Invalid arguments for ${name}: ${bad}.`));
+        const ac = new AbortController();
+        const k = id === null ? null : key(id);
+        if (k) inflight.set(k, ac);
         let res: ToolResult;
-        try { res = await opts.post(name, args); } catch { res = toolError("Internal error while contacting Agent Island."); }
+        try { res = await opts.post(name, args, ac.signal); } catch { res = toolError("Internal error while contacting Agent Island."); }
+        finally { if (k && inflight.get(k) === ac) inflight.delete(k); }
+        // Yêu cầu đã bị hủy: theo MCP không trả lời cho yêu cầu đã hủy.
+        if (ac.signal.aborted) return null;
         return rpcOk(id, res);
       }
       default:

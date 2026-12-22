@@ -36,14 +36,15 @@ export interface CuExecutor {
   release?(): Promise<void>;
 }
 
-export type Verdict = "allow" | "deny" | "timeout";
+/** cancelled = bên gọi (CLI/MCP) đã hủy/chết trong lúc chờ: thẻ bị rút, KHÔNG thực thi. */
+export type Verdict = "allow" | "deny" | "timeout" | "cancelled";
 
 export interface GuardDeps {
   session(): CuSession | null;
   executor: CuExecutor;
   limiter: RateLimiter;
   /** Hiện thẻ duyệt, trả quyết định của người dùng; phải tự từ chối khi hết giờ/phiên dừng. */
-  approve(prompt: Omit<CuPromptView, "id" | "expiresAt">): Promise<Verdict>;
+  approve(prompt: Omit<CuPromptView, "id" | "expiresAt">, signal?: AbortSignal): Promise<Verdict>;
   audit(rec: CuAuditRecord): void;
   now(): number;
   sleep(ms: number): Promise<void>;
@@ -59,7 +60,8 @@ export interface GuardDeps {
 }
 
 export interface Guard {
-  handle(tool: unknown, args: unknown): Promise<CuResult>;
+  /** `signal`: bên gọi hủy/chết → rút thẻ duyệt đang chờ, bỏ hành động xếp hàng, không thực thi bước nào nữa (D-G). */
+  handle(tool: unknown, args: unknown, signal?: AbortSignal): Promise<CuResult>;
   /** Thông tin cho máy chủ MCP lúc liệt kê công cụ: kích thước ảnh model sẽ thấy. */
   info(): { display: { width: number; height: number } } | null;
   /** Đang có hành động nào được xử lý (đang chạy hoặc xếp hàng) không: bên dò (poll) không được coi helper bận lệnh dài hợp lệ là "chết". */
@@ -96,6 +98,7 @@ function sameTarget(a: FocusInfo | null, b: FocusInfo | null): boolean {
 interface Baseline { exe: string | null }
 
 const MUTATING = new Set(["move", "click", "mouse_button", "drag", "scroll", "type_text", "key", "hold_key", "open_app", "focus_window"]);
+const CANCELLED_MSG = "The request was cancelled (the client disconnected or gave up), so the action was NOT performed.";
 const PAUSE_MSG = "The user touched the mouse or keyboard, so the session is paused until they choose Continue or Stop. Do not retry; tell the user you are waiting for them.";
 const GONE_MSG: Record<string, string> = {
   "no-session": "No computer-control session is active. The user has to start one in Agent Island. Do not retry.",
@@ -124,10 +127,12 @@ export function createGuard(d: GuardDeps): Guard {
    * MỘT hành động đơn: rủi ro (theo ô đang focus ngay lúc này) → (hỏi) → tần suất → người dùng chạm máy? → thực thi → nhật ký.
    * `o.image=false`: bước giữa của lô. `o.blanket`: người dùng đã duyệt CẢ LÔ ở mức vừa — bước vừa chạy thẳng; cao/chặn vẫn xử lý riêng như thường.
    */
-  async function runAction(sess: CuSession, action: CuAction, o: { image: boolean; blanket: boolean; baseline?: Baseline }): Promise<CuResult> {
+  async function runAction(sess: CuSession, action: CuAction, o: { image: boolean; blanket: boolean; baseline?: Baseline; signal?: AbortSignal }): Promise<CuResult> {
     const base = (): Pick<CuAuditRecord, "ts" | "sid" | "seq"> => ({ ts: d.now(), sid: (sess.id ?? "-").slice(0, 8), seq: ++seq });
     const log = (r: Partial<CuAuditRecord> & Pick<CuAuditRecord, "type" | "risk" | "decision" | "ok" | "summary">) => d.audit({ sensitive: false, ...base(), ...r });
     const lang = d.lang();
+    const cancelled = (): CuResult => { d.current(null); return fail("cancelled", CANCELLED_MSG); };
+    if (o.signal?.aborted) return cancelled();
 
     // 3. Rủi ro (cần biết ô đang focus khi gõ/nhấn phím/nhấp)
     const needsFocus = action.type === "type_text" || action.type === "key" || action.type === "hold_key" || action.type === "click" || action.type === "mouse_button" || action.type === "drag";
@@ -156,7 +161,8 @@ export function createGuard(d: GuardDeps): Guard {
     let reasked = false;
     while (decision === "ask") {
       d.current(a.summary);
-      const verdict = await d.approve({ kind: "action", risk: a.risk.risk as Risk, title: a.summary, reasons: a.risk.reasons, preview: action.type === "type_text" ? previewText(action.text, a.hide, PROMPT_PREVIEW_MAX) : null, textLength: textLength ?? null });
+      const verdict = await d.approve({ kind: "action", risk: a.risk.risk as Risk, title: a.summary, reasons: a.risk.reasons, preview: action.type === "type_text" ? previewText(action.text, a.hide, PROMPT_PREVIEW_MAX) : null, textLength: textLength ?? null }, o.signal);
+      if (verdict === "cancelled" || o.signal?.aborted) { audit("denied", false, "cancelled"); return cancelled(); }
       if (verdict !== "allow") {
         audit(verdict === "timeout" ? "approval-timeout" : "denied", false, verdict === "timeout" ? "approval-timeout" : "denied");
         d.current(null);
@@ -179,6 +185,7 @@ export function createGuard(d: GuardDeps): Guard {
       if (decision === "run") break;
     }
 
+    if (o.signal?.aborted) return cancelled();
     // 5. Tần suất. Thiếu suất chỉ chốc lát (≤ RATE_WAIT_MAX_MS) thì ĐỢI rồi xin lại (D-F6): trước đây lô đứt giữa chừng; thiếu lâu hơn thì từ chối kèm thời gian chờ.
     let slot = d.limiter.acquire(d.now());
     if (!slot.ok && slot.retryAfterMs <= RATE_WAIT_MAX_MS) {
@@ -186,6 +193,7 @@ export function createGuard(d: GuardDeps): Guard {
       await d.sleep(slot.retryAfterMs + 5);
       const again = sess.canExecute(d.now());
       if (!again.ok) { audit("paused", false, again.code); d.current(null); return fail(again.code === "no-session" ? "no-session" : again.code, GONE_MSG[again.code]!); }
+      if (o.signal?.aborted) return cancelled();
       slot = d.limiter.acquire(d.now());
     }
     if (!slot.ok) { audit("rate-limited", false, "rate-limited"); d.current(null); return fail("rate-limited", `Too many actions per minute. Wait about ${Math.ceil(slot.retryAfterMs / 1000)} s (retryAfterMs), then retry ONCE; if it is still limited, tell the user. This is not a refusal by the user.`, { retryAfterMs: slot.retryAfterMs }); }
@@ -201,6 +209,7 @@ export function createGuard(d: GuardDeps): Guard {
     }
 
     // 7. Thực thi
+    if (o.signal?.aborted) { d.limiter.release(slot.at); return cancelled(); }
     d.current(a.summary);
     d.accepted();
     try {
@@ -223,7 +232,7 @@ export function createGuard(d: GuardDeps): Guard {
    * tần suất, người dùng chạm máy, nhật ký). Ở mức ask-medium người dùng duyệt CẢ LÔ một lần khi mọi bước đều thấp/vừa (thẻ liệt kê đủ các bước); có bước cao
    * thì bước đó hỏi riêng như thường, có bước bị chặn thì cả lô bị từ chối TRƯỚC khi chạy bất cứ gì.
    */
-  async function runBatch(sess: CuSession, steps: CuAction[], base: () => Pick<CuAuditRecord, "ts" | "sid" | "seq">): Promise<CuResult> {
+  async function runBatch(sess: CuSession, steps: CuAction[], base: () => Pick<CuAuditRecord, "ts" | "sid" | "seq">, signal?: AbortSignal): Promise<CuResult> {
     const lang = d.lang();
     let blanket = new Set<number>();
     let baseline: Baseline | undefined;
@@ -249,8 +258,9 @@ export function createGuard(d: GuardDeps): Guard {
         shown.forEach((st, i) => { if (st.type !== "type_text" || Array.from(st.text).length <= BATCH_STEP_TEXT_SHOWN) covered.add(i); });
         for (let round = 0; ; round++) {
           d.current(title);
-          const verdict = await d.approve({ kind: "action", risk: "medium", title, reasons: ["medium"], preview: null, textLength: null, steps: stepLines, moreSteps });
+          const verdict = await d.approve({ kind: "action", risk: "medium", title, reasons: ["medium"], preview: null, textLength: null, steps: stepLines, moreSteps }, signal);
           d.current(null);
+          if (verdict === "cancelled" || signal?.aborted) { d.audit({ sensitive: false, ...base(), type: "batch", risk: "medium", decision: "denied", ok: false, summary, code: "cancelled" }); return fail("cancelled", CANCELLED_MSG); }
           if (verdict !== "allow") {
             d.audit({ sensitive: false, ...base(), type: "batch", risk: "medium", decision: verdict === "timeout" ? "approval-timeout" : "denied", ok: false, summary, code: verdict === "timeout" ? "approval-timeout" : "denied" });
             return verdict === "timeout" ? fail("approval-timeout", "The user did not answer in time, so NOTHING was done (no answer counts as a refusal). Ask the user before trying again.") : fail("denied", "The user denied this batch of actions; nothing was done. Do not repeat it; ask the user what to do instead.");
@@ -274,9 +284,10 @@ export function createGuard(d: GuardDeps): Guard {
     }
     const lines: string[] = [];
     for (let i = 0; i < steps.length; i++) {
+      if (signal?.aborted) return fail("cancelled", i === 0 ? CANCELLED_MSG : `${CANCELLED_MSG} Steps 1-${i} were done.`);
       const gate = i === 0 ? null : sessionGate(d.session(), "batch", base);
       if (gate) return gate.ok ? gate : fail(gate.code, `Batch stopped before step ${i + 1} of ${steps.length}: ${gate.message} Steps 1-${i} were done.`);
-      const r = await runAction(sess, steps[i]!, { image: i === steps.length - 1, blanket: blanket.has(i), ...(baseline ? { baseline } : {}) });
+      const r = await runAction(sess, steps[i]!, { image: i === steps.length - 1, blanket: blanket.has(i), ...(baseline ? { baseline } : {}), ...(signal ? { signal } : {}) });
       if (!r.ok) return fail(r.code, `Batch stopped at step ${i + 1} of ${steps.length} (${describeAction(steps[i]!, { lang: "en", hideText: true })}): ${r.message} Steps 1-${i} were done, so the screen state is uncertain: take a screenshot before continuing.`, r.retryAfterMs ? { retryAfterMs: r.retryAfterMs } : {});
       lines.push(`${i + 1}. ${r.text.replace(/ The screenshot below shows the result \(\d+x\d+\)\./, "")}`);
       if (i === steps.length - 1) return { ok: true, text: `Batch of ${steps.length} actions done.\n${lines.join("\n")}`, ...(r.image ? { image: r.image } : {}) };
@@ -284,7 +295,8 @@ export function createGuard(d: GuardDeps): Guard {
     return fail("failed", "Empty batch.");
   }
 
-  async function run(tool: unknown, rawArgs: unknown): Promise<CuResult> {
+  async function run(tool: unknown, rawArgs: unknown, signal?: AbortSignal): Promise<CuResult> {
+    if (signal?.aborted) return fail("cancelled", CANCELLED_MSG);
     const sess = d.session();
     const base = (): Pick<CuAuditRecord, "ts" | "sid" | "seq"> => ({ ts: d.now(), sid: (sess?.id ?? "-").slice(0, 8), seq: ++seq });
 
@@ -295,16 +307,16 @@ export function createGuard(d: GuardDeps): Guard {
     // 2. Đầu vào
     const parsed = parseToolCall(tool, rawArgs);
     if (!parsed.ok) { d.audit({ sensitive: false, ...base(), type: "session", risk: "low", decision: "invalid", ok: false, summary: `${sanitizeLine(String(tool), 30)}: ${parsed.message}`, code: "invalid" }); return fail("invalid", parsed.message); }
-    if (parsed.action.type === "batch") return runBatch(sess, parsed.action.steps, base);
-    return runAction(sess, parsed.action, { image: true, blanket: false });
+    if (parsed.action.type === "batch") return runBatch(sess, parsed.action.steps, base, signal);
+    return runAction(sess, parsed.action, { image: true, blanket: false, ...(signal ? { signal } : {}) });
   }
 
   return {
     info() { const i = d.executor.info?.(); return i ? { display: { width: i.width, height: i.height } } : null; },
     busy: () => active > 0,
-    handle(tool, args) {
+    handle(tool, args, signal) {
       active++;
-      const p = tail.then(() => run(tool, args), () => run(tool, args));
+      const p = tail.then(() => run(tool, args, signal), () => run(tool, args, signal));
       tail = p.catch(() => undefined);
       return p.catch((e) => fail("failed", `Internal error: ${sanitizeLine((e as Error)?.message ?? String(e), 160)}`)).finally(() => { active--; });
     },

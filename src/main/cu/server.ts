@@ -14,8 +14,8 @@ const MAX_FAILS = 20;
 const LOCK_MS = 10_000;
 
 export interface CuServerOpts {
-  /** Xử lý một hành động đã xác thực. */
-  handle(tool: unknown, args: unknown): Promise<CuResult>;
+  /** Xử lý một hành động đã xác thực. `signal` bị hủy khi máy khách (MCP) ngắt kết nối giữa chừng: người gác phải rút thẻ duyệt và không chạy gì nữa (D-G). */
+  handle(tool: unknown, args: unknown, signal?: AbortSignal): Promise<CuResult>;
   /** Thông tin thêm cho GET /v1/health (vd. kích thước ảnh = không gian toạ độ). */
   info?(): Record<string, unknown> | null;
   token?: string;
@@ -83,9 +83,10 @@ export function startCuServer(o: CuServerOpts): Promise<CuServer> {
       try { body = JSON.parse(Buffer.concat(chunks).toString("utf8")); } catch { return send(res, 400, { ok: false, code: "invalid", message: "invalid JSON" }); }
       if (!body || typeof body !== "object" || Array.isArray(body)) return send(res, 400, { ok: false, code: "invalid", message: "body must be an object" });
       const { tool, args } = body as { tool?: unknown; args?: unknown };
-      let aborted = false;
-      res.on("close", () => { aborted = true; });
-      o.handle(tool, args).then((r) => { if (!aborted || !res.writableEnded) send(res, 200, r); }, () => send(res, 500, { ok: false, code: "failed", message: "internal error" }));
+      const ac = new AbortController();
+      // Socket đóng mà chưa trả lời xong (CLI/MCP bị hủy hoặc chết): báo người gác hủy để rút thẻ duyệt đang chờ, không để "thẻ ma" còn bấm Cho phép được.
+      res.on("close", () => { if (!res.writableFinished) ac.abort(); });
+      o.handle(tool, args, ac.signal).then((r) => { if (!ac.signal.aborted && !res.writableEnded) send(res, 200, r); }, () => { if (!res.writableEnded && !ac.signal.aborted) send(res, 500, { ok: false, code: "failed", message: "internal error" }); });
     });
   });
   server.requestTimeout = REQUEST_TIMEOUT_MS;

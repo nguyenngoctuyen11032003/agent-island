@@ -347,3 +347,35 @@ describe("guard: D-F13 đọc lại ô focus SAU khi duyệt; cửa sổ đích 
     await call(q, "type_text", { text: "hello" }); expect(q.approvals).toHaveLength(2); expect(q.approvals[1]).toMatchObject({ risk: "high", preview: null });
   });
 });
+
+
+describe("guard: D-G hủy theo tín hiệu (CLI/MCP chết hoặc hủy) — không thẻ ma, không chạy sau khi hủy", () => {
+  it("signal đã hủy trước khi vào hàng đợi → không hỏi, không chạy, không tốn suất", async () => {
+    const r = rig(); const ac = new AbortController(); ac.abort();
+    expect(await createGuard(r.deps).handle(...tr("click", { x: 1, y: 1 }), ac.signal)).toMatchObject({ ok: false, code: "cancelled" });
+    expect(r.approvals).toEqual([]); expect(r.executed).toEqual([]); expect(r.sess.actionCount).toBe(0);
+  });
+  it("huỷ GIỮA LÚC chờ duyệt: thẻ nhận signal; verdict 'cancelled' → không chạy dù sau đó có bấm Cho phép; nhật ký ghi hủy", async () => {
+    const r = rig(); const ac = new AbortController(); let got: AbortSignal | undefined;
+    r.deps.approve = async (p, sig) => { r.approvals.push(p); got = sig; ac.abort(); return "cancelled"; };
+    expect(await createGuard(r.deps).handle(...tr("click", { x: 1, y: 1 }), ac.signal)).toMatchObject({ ok: false, code: "cancelled" });
+    expect(got).toBe(ac.signal); expect(r.executed).toEqual([]); expect(r.audit.at(-1)).toMatchObject({ ok: false, code: "cancelled" });
+  });
+  it("duyệt xong nhưng signal đã hủy (race: CLI chết đúng lúc bấm Cho phép) → KHÔNG chạy", async () => {
+    const r = rig(); const ac = new AbortController(); r.deps.approve = async (p) => { r.approvals.push(p); ac.abort(); return "allow"; };
+    expect(await createGuard(r.deps).handle(...tr("click", { x: 1, y: 1 }), ac.signal)).toMatchObject({ ok: false, code: "cancelled" }); expect(r.executed).toEqual([]);
+  });
+  it("lô: hủy giữa các bước → dừng, không chạy bước sau", async () => {
+    const r = rig("ask-high"); const ac = new AbortController();
+    (r.ex.execute as ReturnType<typeof vi.fn>).mockImplementation(async (a: { type: string }) => { r.executed.push(a.type); ac.abort(); return { text: "ok" }; });
+    const res = await createGuard(r.deps).handle("batch", { actions: [{ action: "left_click", coordinate: [1, 1] }, { action: "left_click", coordinate: [2, 2] }] }, ac.signal);
+    expect(res).toMatchObject({ ok: false, code: "cancelled" }); expect(r.executed).toEqual(["click"]);
+  });
+  it("hành động xếp hàng đợi phía sau một hành động chậm cũng bị bỏ nếu đã hủy lúc tới lượt", async () => {
+    const r = rig("ask-high"); const g = createGuard(r.deps); let unblock!: () => void;
+    (r.ex.execute as ReturnType<typeof vi.fn>).mockImplementationOnce(async (a: { type: string }) => { await new Promise<void>((res) => { unblock = res; }); r.executed.push(a.type); return { text: "ok" }; });
+    const first = g.handle(...tr("click", { x: 1, y: 1 })); const ac = new AbortController(); const second = g.handle(...tr("click", { x: 2, y: 2 }), ac.signal);
+    ac.abort(); await new Promise((res) => setTimeout(res, 5)); unblock();
+    expect((await first).ok).toBe(true); expect(await second).toMatchObject({ ok: false, code: "cancelled" }); expect(r.executed).toEqual(["click"]);
+  });
+});

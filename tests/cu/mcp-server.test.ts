@@ -508,3 +508,37 @@ describe("D-F6: lời nhắc về rate-limited", () => {
     expect(buildTools(null)[0]!.description).toMatch(/\[rate-limited\][^.]*retryAfterMs[^.]*retry once/);
   });
 });
+
+
+describe("D-G: notifications/cancelled", () => {
+  it("huỷ một lời gọi đang chờ → signal của post bị hủy, KHÔNG gửi trả lời cho yêu cầu đó; yêu cầu khác không ảnh hưởng", async () => {
+    let sig1: AbortSignal | undefined; let finish1!: () => void; const calls: string[] = [];
+    const post: PostFn = (name, _args, signal) => new Promise((resolve) => {
+      calls.push(name);
+      if (calls.length === 1) { sig1 = signal; finish1 = () => resolve({ content: [{ type: "text", text: "never seen" }] }); signal?.addEventListener("abort", () => resolve({ isError: true, content: [{ type: "text", text: "cancelled" }] }), { once: true }); }
+      else resolve({ content: [{ type: "text", text: "ok2" }] });
+    });
+    const srv = createServer({ post });
+    const first = srv.handleMessage({ jsonrpc: "2.0", id: 7, method: "tools/call", params: { name: "computer", arguments: { action: "screenshot" } } });
+    await new Promise((r) => setTimeout(r, 10)); expect(sig1?.aborted).toBe(false);
+    expect(await srv.handleMessage({ jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: 7, reason: "user" } })).toBeNull();
+    expect(await first).toBeNull(); expect(sig1!.aborted).toBe(true); finish1();
+    const second = await srv.handleMessage({ jsonrpc: "2.0", id: 8, method: "tools/call", params: { name: "computer", arguments: { action: "screenshot" } } });
+    expect(second).toMatchObject({ id: 8, result: { content: [{ text: "ok2" }] } });
+  });
+  it("huỷ id không tồn tại / sai kiểu: bỏ qua, không ném", async () => {
+    const srv = createServer({ post: async () => ({ content: [{ type: "text", text: "x" }] }) });
+    for (const params of [{ requestId: 999 }, { requestId: "zz" }, {}, { requestId: { a: 1 } }]) expect(await srv.handleMessage({ jsonrpc: "2.0", method: "notifications/cancelled", params })).toBeNull();
+  });
+  it("makePost: hủy → ngắt kết nối HTTP tới người gác (để người gác hủy thẻ duyệt) và không treo", async () => {
+    let closed = false; const srv = createHttp((req, res) => { req.resume(); res.on("close", () => { closed = true; }); /* không bao giờ trả lời */ });
+    await new Promise<void>((r) => srv.listen(0, "127.0.0.1", r)); const port = (srv.address() as AddressInfo).port;
+    try {
+      const ac = new AbortController(); const p = makePost({ port, token: TOKEN })("computer", { action: "left_click" }, ac.signal);
+      await new Promise((r) => setTimeout(r, 60)); ac.abort();
+      const res = await p; expect(res.isError).toBe(true); expect(res.content[0]!.text).toMatch(/cancel/i);
+      for (let i = 0; i < 40 && !closed; i++) await new Promise((r) => setTimeout(r, 25));
+      expect(closed).toBe(true);
+    } finally { srv.closeAllConnections(); await new Promise<void>((r) => srv.close(() => r())); }
+  });
+});
