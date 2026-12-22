@@ -4,7 +4,7 @@ import { createServer as createHttp, type IncomingMessage, type Server } from "n
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import * as ts from "typescript";
+import * as ts from "typescript-api"; // TS 7 không còn API JS (transpileModule): dùng TS 5.9
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildTools, COMPUTER_ACTIONS, createServer, makeHealth, makePost, mapGuardResult, parsePort, RULES, TOOLS, validateArgs, type PostFn } from "../../src/mcp/cu-server";
 
