@@ -29,6 +29,7 @@ import { AgentService, type ServiceDeps } from "../providers/agent/service";
  *   work:state (main → island/Cài đặt) AgentRunView
  * Mặc định TẮT (settings.features.work.enabled=false): service từ chối bắt đầu khi tắt. Không nhật ký xuống đĩa. Dọn tiến trình con theo PID khi thoát.
  */
+const QUEUED = "Đã xếp hàng: sẽ làm ngay sau việc đang chạy.";
 const COMPUTER_FAIL: Partial<Record<string, string>> = {
   busy: "Đang có một việc khác chạy; hãy bấm Dừng rồi thử lại.",
   disabled: "Điều khiển máy đang tắt: bật ở Cài đặt › Điều khiển máy.",
@@ -130,7 +131,7 @@ export function register(f: FeatureContext): void {
       const a = fragmentOf(f.settings(), assistantFragment);
       const model = o.model !== undefined ? o.model : resolveWorkModel(o.provider ?? "claude", a.workModel);
       const r = await svc.start({ task, cwd, cu: true, computer: true, ...(o.provider ? { provider: o.provider } : {}), ...(model ? { model } : {}), ...(o.convId ? { convId: o.convId } : {}) });
-      return r.ok ? { ok: true, message: "Đang thực hiện trên máy" } : { ok: false, message: COMPUTER_FAIL[r.code] ?? r.message ?? "Không bắt đầu được." };
+      return r.ok ? { ok: true, message: r.queued ? QUEUED : "Đang thực hiện trên máy" } : { ok: false, message: COMPUTER_FAIL[r.code] ?? r.message ?? "Không bắt đầu được." };
     },
     workReady: () => workOk,
     // Trợ lý chat → làm việc thật như Claude Code/Codex: đúng nhà cung cấp/model của cuộc trò chuyện, mức quyền theo cài đặt trợ lý.
@@ -141,7 +142,7 @@ export function register(f: FeatureContext): void {
       const model = o.model !== undefined ? o.model : resolveWorkModel(o.provider ?? "claude", a.workModel);
       const r = await svc.start({ task, cwd, chat: true, level: a.workLevel, ...(o.provider ? { provider: o.provider } : {}), model, ...(o.convId ? { convId: o.convId } : {}) });
       reprobe();
-      return r.ok ? { ok: true, message: "Đang làm" } : { ok: false, message: COMPUTER_FAIL[r.code] ?? r.message ?? "Không bắt đầu được." };
+      return r.ok ? { ok: true, message: r.queued ? QUEUED : "Đang làm" } : { ok: false, message: COMPUTER_FAIL[r.code] ?? r.message ?? "Không bắt đầu được." };
     },
   });
 

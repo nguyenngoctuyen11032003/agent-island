@@ -78,10 +78,12 @@ export type StartInput = { task: string; cwd: string; level?: AgentLevel; cu?: b
 const COMPUTER_MIN_STEPS = 200;
 const COMPUTER_MIN_SHOTS = 150;
 const COMPUTER_EFFORT = "low";
-export type StartResult = { ok: true; id: string } | { ok: false; code: StartFailCode; message?: string };
+export type StartResult = { ok: true; id: string; /** Việc từ chat đang xếp hàng chờ việc trước xong (chạy tuần tự, không bao giờ hai CLI cùng lúc). */ queued?: true } | { ok: false; code: StartFailCode; message?: string };
 export type StartFailCode = "cu-declined" | "disabled" | "busy" | "empty-task" | "bad-cwd" | "cwd-broad" | "no-provider" | "unsafe-args" | "spawn-failed" | "api-not-ready" | "invalid";
 
 type NewItem = AgentItem extends infer T ? (T extends AgentItem ? Omit<T, "id"> : never) : never;
+/** Số việc từ chat được xếp hàng khi đang có việc khác chạy (một tin có thể giao tối đa 3 khối). */
+const MAX_QUEUE = 3;
 const MAX_ITEMS = 400;
 const MAX_ITEM_TEXT = 8000;
 const IDLE_END_MS = 5 * 60_000;
@@ -126,6 +128,10 @@ export class AgentService {
   private run: Run | null = null;
   private emitTimer: unknown = null;
   private seq = 0;
+  /** Đã giành quyền khởi động (gán ĐỒNG BỘ ở đầu start(), trước mọi await): `this.run` chỉ được gán sau các await nên không đủ để chặn đua. */
+  private starting = false;
+  private queue: StartInput[] = [];
+  private draining = false;
 
   constructor(private d: ServiceDeps) {}
 
@@ -186,7 +192,49 @@ export class AgentService {
 
   /* ---------------------------------------------------------------- bắt đầu */
 
+  /**
+   * Bắt đầu một việc. KHÓA gán ngay đầu hàm, trước mọi await: nhiều lệnh start gọi gần như cùng lúc (một tin có thể mang 3 khối work/computer
+   * tự chạy) không bao giờ sinh nhiều CLI. Việc từ chat gặp lúc đang bận được XẾP HÀNG (tối đa 3) chạy tuần tự; việc từ khung
+   * Chế độ làm việc thì báo "busy" như cũ.
+   */
   async start(inp: StartInput): Promise<StartResult> {
+    if (this.starting) return this.enqueue(inp);
+    this.starting = true;
+    try { return await this.startNow(inp); } finally { this.starting = false; this.afterChange(); }
+  }
+
+  private enqueue(inp: StartInput): StartResult {
+    if (!(inp.chat === true || inp.computer === true) || this.queue.length >= MAX_QUEUE) return { ok: false, code: "busy" };
+    this.queue.push(inp);
+    this.push();
+    return { ok: true, id: "queued", queued: true };
+  }
+
+  /** Việc trước đã xong lượt / đã kết thúc → chạy việc xếp hàng kế tiếp (tuần tự). */
+  private afterChange() { void this.drain(); }
+  private async drain(): Promise<void> {
+    if (this.draining) return;
+    this.draining = true;
+    try {
+      while (this.queue.length && !this.starting) {
+        const cur = this.run;
+        // Chỉ chạy khi không còn việc đang làm: phiên đã kết thúc, hoặc chỉ đang chờ tin tiếp mà kết quả đã báo (startNow khép nó lại).
+        const idle = !cur || isTerminal(cur.state) || (cur.state === "followup" && cur.reported);
+        if (!idle) return;
+        const next = this.queue.shift()!;
+        this.starting = true;
+        let res: StartResult;
+        try { res = await this.startNow(next); } catch (e) { res = { ok: false, code: "spawn-failed", message: (e as Error).message }; } finally { this.starting = false; }
+        if (!res.ok && next.convId && this.d.chatResult) {
+          const vi = this.d.lang() === "vi";
+          try { this.d.chatResult({ convId: next.convId.slice(0, 200), ok: false, text: vi ? `Không bắt đầu được việc đã xếp hàng (${res.code}${res.message ? `: ${res.message}` : ""}).` : `Could not start the queued task (${res.code}${res.message ? `: ${res.message}` : ""}).`, provider: "claude" }); } catch { /* chat đã đóng */ }
+        }
+        if (res.ok) return; // đang chạy việc này; các việc còn lại chờ nó xong
+      }
+    } finally { this.draining = false; }
+  }
+
+  private async startNow(inp: StartInput): Promise<StartResult> {
     const s = this.d.settings();
     const computer = inp.computer === true;
     const chat = !computer && inp.chat === true;
@@ -377,6 +425,7 @@ export class AgentService {
           this.clearIdle(r);
           r.idleTimer = this.d.setTimeout(() => { if (r.state === "followup") { r.proc?.endInput(); } }, IDLE_END_MS);
         } else { r.state = "done"; r.proc?.endInput(); }
+        this.afterChange(); // trạng thái đã chuyển (followup/done): việc xếp hàng kế tiếp được chạy
         return;
       }
     }
@@ -453,6 +502,7 @@ export class AgentService {
 
   /** Dừng ngay: từ chối mọi duyệt đang chờ, giết cả cây tiến trình theo PID. */
   stop(reason: AgentStopReason = "user"): boolean {
+    this.queue = [];
     const r = this.run;
     if (!r || r.ended) return false;
     r.stopReason = reason;
@@ -484,6 +534,7 @@ export class AgentService {
     r.abort.abort();
     try { r.proc?.kill(); } catch { /* đã thoát */ }
     this.flush();
+    this.afterChange();
     // Lượt đang dở mà phiên kết thúc (lỗi, dừng, chạm trần): vẫn báo về chat để người dùng biết.
     if (!r.reported) {
       if (r.state === "done") this.report(r, true, r.summary ?? "");
