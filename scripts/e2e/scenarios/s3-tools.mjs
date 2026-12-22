@@ -97,7 +97,28 @@ await S.run(async () => {
   await S.shot("s3-island-timer.png");
   S.ok("tab Tập trung có Focus + Việc cần làm + Lời nhắc", /Tập trung/.test(tTimer) && /Việc cần làm|việc/i.test(tTimer) && /nhắc|Nhắc/i.test(tTimer), tTimer.slice(0, 200));
   S.ok("tab Công cụ nhanh có đồng hồ/đổi đơn vị", /Công cụ nhanh|Đồng hồ|Đổi đơn vị/i.test(await tabText("quick")));
-  S.ok("tab Ghi chú dùng NotesPanel", /Ghi âm|Tìm/.test(await tabText("notes", 1200)));
+  // Tab Ghi chú: NotesPanel hiện tại KHÔNG còn nút Ghi âm (bỏ ở 90dc9bd) và ô tìm là input (nhãn/placeholder không nằm trong innerText),
+  // nên kiểm theo cấu trúc: ô ghi nhanh + nút Lưu + ô tìm (đã có 1 ghi chú) + dòng ghi chú; rồi tạo/xem/xóa thật bằng thao tác giao diện.
+  await tabText("notes", 1500);
+  const nsel = (js) => S.ev(`const P=document.querySelector('.nte-panel'); if(!P) return null; ${js}`);
+  const parts = await nsel("return { ta: !!P.querySelector('textarea.nte-textarea'), save: [...P.querySelectorAll('button[type=submit]')].some(b=>/^Lưu/.test(b.textContent.trim())), find: !!P.querySelector('input[type=search],input.search-input,.nte-find input'), rows: P.querySelectorAll('.nte-list .nte-item').length }");
+  S.ok("tab Ghi chú dùng NotesPanel (ô ghi nhanh, nút Lưu, ô tìm, danh sách)", !!parts && parts.ta && parts.save && parts.find && parts.rows === 1, JSON.stringify(parts));
+  await nsel("const ta=P.querySelector('textarea.nte-textarea'); const set=Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set; set.call(ta,'Ghi từ giao diện E2E #ui'); ta.dispatchEvent(new Event('input',{bubbles:true})); return true");
+  await sleep(300);
+  await nsel("P.querySelector('button[type=submit]').click(); return true");
+  await sleep(1500);
+  const afterSave = await nsel("return { rows: [...P.querySelectorAll('.nte-list .nte-title')].map(x=>x.textContent), empty: P.querySelector('textarea.nte-textarea').value === '' }");
+  S.ok("tab Ghi chú: lưu ghi chú bằng giao diện ⇒ có trong danh sách, ô nhập được xóa", !!afterSave && afterSave.rows.length === 2 && afterSave.rows.some((x) => /E2E/.test(x)) && afterSave.empty, JSON.stringify(afterSave));
+  S.ok("tab Ghi chú: ghi chú giao diện nằm trong store", (await S.ns("note", "list", {})).notes.some((n) => /E2E/.test(n.title)));
+  await nsel("[...P.querySelectorAll('.nte-row')].find(b=>/E2E/.test(b.textContent)).click(); return true");
+  await sleep(800);
+  const opened = await nsel("return P.querySelector('.nte-body')?.textContent ?? null");
+  S.ok("tab Ghi chú: bấm dòng xem được nội dung", typeof opened === "string" && /E2E/.test(opened), String(opened).slice(0, 80));
+  await nsel("[...P.querySelectorAll('.nte-detail button')].find(b=>/^Xóa$/.test(b.textContent.trim())).click(); return true");
+  await sleep(1200);
+  let gone = await nsel("return { confirm: !!P.querySelector('.nte-confirm'), rows: [...P.querySelectorAll('.nte-list .nte-title')].map(x=>x.textContent) }");
+  if (gone?.confirm) { await nsel("[...P.querySelectorAll('.nte-confirm button')].find(b=>/Xóa vĩnh viễn/.test(b.textContent)).click(); return true"); await sleep(1200); gone = await nsel("return { confirm: false, rows: [...P.querySelectorAll('.nte-list .nte-title')].map(x=>x.textContent) }"); }
+  S.ok("tab Ghi chú: xóa bằng giao diện ⇒ biến khỏi danh sách và store (còn lại ghi chú gốc)", !!gone && gone.rows.length === 1 && !gone.rows.some((x) => /E2E/.test(x)) && !(await S.ns("note", "list", {})).notes.some((n) => /E2E/.test(n.title)), JSON.stringify(gone));
   S.ok("tab Clipboard nói rõ đang tắt/riêng tư", /tắt|Bật|riêng tư/i.test(await tabText("clip", 1200)));
   await tabText("shelf", 1200);
   await S.shot("s3-island-shelf.png");
