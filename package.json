@@ -48,7 +48,7 @@
     "test:fuzz": "node scripts/test-win.mjs tests/qa/fuzz --testTimeout=600000"
   },
   "dependencies": {
-    "motion": "^15.0.2",
+    "motion": "^15.0.3",
     "qrcode-generator": "^1.5.2",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
