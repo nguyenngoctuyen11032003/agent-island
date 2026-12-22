@@ -5,7 +5,7 @@
 | | Trước | Sau |
 |---|---|---|
 | Trang Cài đặt | 24 trang, 11 nhóm | 8 trang, không nhóm |
-| Công tắc tính năng | 22 | 16 |
+| Công tắc tính năng | 22 | 17 |
 | Mã trong `src` + `tests` | | bớt khoảng 31.000 dòng (ròng) |
 
 Số hàng cài đặt chưa đo.
