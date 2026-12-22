@@ -256,6 +256,10 @@ export interface AgentsSettings {
     /** Ẩn phiên đã kết thúc quá số giờ này khỏi danh sách (0 = không ẩn). */
     hideOlderHours: number;
     onlyNeedsMe: boolean;
+    /** Cách xếp bảng Agent: theo trạng thái (mặc định) / nhóm theo dự án / phiên gần nhất trước. */
+    sortMode: "status" | "project" | "recent";
+    /** Phím tắt toàn cục "nhảy tới phiên Cần bạn kế tiếp" (rỗng = tắt). */
+    nextNeedsHotkey: string;
   };
   remote: { enabled: boolean; wslMode: "auto" | "mirrored" | "nat" };
   adapters: Record<AgentId, boolean>;
@@ -271,7 +275,7 @@ export const DEFAULT_AGENTS_SETTINGS: AgentsSettings = {
   safeList: { enabled: false, commands: [] },
   decisionLog: { enabled: true, keepDays: DEFAULT_LOG_KEEP_DAYS },
   insight: { completionSummary: true, contextWarnPct: 80, usageWarn: true, anomaly: { enabled: true, repeatFail: 3, longRunMin: 20 } },
-  sessions: { pinned: [], aliases: {}, groupByProject: true, hideOlderHours: 0, onlyNeedsMe: false },
+  sessions: { pinned: [], aliases: {}, groupByProject: true, hideOlderHours: 0, onlyNeedsMe: false, sortMode: "status", nextNeedsHotkey: "CommandOrControl+Alt+Shift+J" },
   remote: { enabled: false, wslMode: "auto" },
   adapters: { claude: true, codex: true, gemini: false, cursor: false, copilot: false, opencode: false, aider: false },
   notify: { onDone: false },

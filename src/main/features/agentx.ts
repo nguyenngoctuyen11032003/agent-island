@@ -23,9 +23,10 @@ export function register(f: FeatureContext): void {
   f.handle("agentx:detail", (_e, sid: unknown) => { if (!id(sid)) return null; const v = views().find((x) => x.id === sid); return v ? detailView(v) : null; });
   f.handle("agentx:setView", (_e, patch: unknown) => {
     const p = patch && typeof patch === "object" ? (patch as Record<string, unknown>) : {};
-    const out: { groupByProject?: boolean; onlyNeedsMe?: boolean } = {};
+    const out: { groupByProject?: boolean; onlyNeedsMe?: boolean; sortMode?: "status" | "project" | "recent" } = {};
     if (typeof p.groupByProject === "boolean") out.groupByProject = p.groupByProject;
     if (typeof p.onlyNeedsMe === "boolean") out.onlyNeedsMe = p.onlyNeedsMe;
+    if (p.sortMode === "status" || p.sortMode === "project" || p.sortMode === "recent") out.sortMode = p.sortMode;
     return hub.agentx?.setView(out) ?? false;
   });
 }

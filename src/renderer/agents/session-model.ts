@@ -24,6 +24,8 @@ export function readPrefs(features: Record<string, Record<string, unknown>> | un
     groupByProject: typeof raw.groupByProject === "boolean" ? raw.groupByProject : D.groupByProject,
     hideOlderHours: hours,
     onlyNeedsMe: typeof raw.onlyNeedsMe === "boolean" ? raw.onlyNeedsMe : D.onlyNeedsMe,
+    sortMode: raw.sortMode === "project" || raw.sortMode === "recent" || raw.sortMode === "status" ? raw.sortMode : D.sortMode,
+    nextNeedsHotkey: typeof raw.nextNeedsHotkey === "string" ? raw.nextNeedsHotkey : D.nextNeedsHotkey,
   };
 }
 

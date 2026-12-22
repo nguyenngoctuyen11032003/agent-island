@@ -28,7 +28,7 @@ export const agentxApi = {
   /** Nhấp vào thông báo = đã đọc: hộp thư đánh dấu đã đọc, huy hiệu giảm, popup đóng (thẻ quyền chưa quyết chỉ "đã xem"). Lỗi → bỏ qua (nhấp vẫn mở island như cũ). */
   ack: (p: import("../../core/agent-types").AckPayload): Promise<unknown> => call("ack", p),
   /** Lưu lựa chọn hiển thị (nhóm theo dự án, chỉ "cần tôi"). Kênh này CHƯA có trong AGENTX_CHANNELS: xem NOTES/agents-session.md; thiếu thì giao diện giữ ở bộ nhớ. */
-  setView: (patch: { groupByProject?: boolean; onlyNeedsMe?: boolean }): Promise<unknown> => call("setView", patch),
+  setView: (patch: { groupByProject?: boolean; onlyNeedsMe?: boolean; sortMode?: "status" | "project" | "recent" }): Promise<unknown> => call("setView", patch),
 };
 
 /** Đăng ký sự kiện đẩy "agentx:<event>". Thiếu cầu → hàm hủy rỗng. */
