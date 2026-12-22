@@ -5,7 +5,7 @@
  * Hành động chạy TUẦN TỰ (hàng đợi một chỗ). Mọi phụ thuộc (phiên, thực thi, thẻ duyệt, nhật ký, đồng hồ) được truyền vào để kiểm được không cần Electron.
  */
 import type { CuAction, CuAuditRecord, CuErrorCode, CuImage, CuPromptView, CuResult, FocusInfo, PauseReason, Risk, SessionLevel, StopReason } from "../../core/cu";
-import { classifyAction, describeAction, needsApproval, parseToolCall, previewText, RATE_WAIT_MAX_MS, RateLimiter, sanitizeLine, type CuSession, type Lang } from "../../core/cu";
+import { classifyAction, describeAction, describeStepLine, needsApproval, parseToolCall, previewText, RATE_WAIT_MAX_MS, RateLimiter, sanitizeLine, type CuSession, type Lang } from "../../core/cu";
 
 export type ExecOutcome = { text: string; image?: CuImage };
 
@@ -78,6 +78,23 @@ async function readFocus(ex: CuExecutor, sleep: (ms: number) => Promise<void>): 
   return g?.unknown ? { ...f, ...g, unknown: true } : g;
 }
 
+/** Thẻ duyệt lô hiện tối đa ngần này bước; chữ gõ hiện tối đa ngần này ký tự. Duyệt gộp CHỈ áp cho các bước hiện ĐỦ trên thẻ (D-F3). */
+export const BATCH_SHOWN_STEPS = 6;
+export const BATCH_STEP_TEXT_SHOWN = 200;
+/** Xem trước chữ gõ trên thẻ duyệt đơn: ≥ 200 ký tự (thẻ cao hơn khi dài). */
+export const PROMPT_PREVIEW_MAX = 600;
+
+const RANK: Record<Risk, number> = { low: 0, medium: 1, high: 2, blocked: 3 };
+const exeOf = (f: FocusInfo | null): string => (f?.processName ?? "").toLowerCase();
+/** Cùng một cửa sổ đích? So tiến trình (exe); thiếu exe thì so tiêu đề. Tiêu đề đổi trong cùng ứng dụng (tài liệu, trang) không tính là đổi. */
+function sameTarget(a: FocusInfo | null, b: FocusInfo | null): boolean {
+  const ea = exeOf(a), eb = exeOf(b);
+  if (ea && eb) return ea === eb;
+  return (a?.windowTitle ?? "") === (b?.windowTitle ?? "");
+}
+/** Mốc cửa sổ đích của một lô đã được duyệt gộp; exe=null → lấy cửa sổ ở bước đọc focus kế tiếp làm mốc (lúc duyệt chưa đọc được exe). Lô chỉ gồm hành động của `computer` nên không có open_app/focus_window. */
+interface Baseline { exe: string | null }
+
 const MUTATING = new Set(["move", "click", "mouse_button", "drag", "scroll", "type_text", "key", "hold_key", "open_app", "focus_window"]);
 const PAUSE_MSG = "The user touched the mouse or keyboard, so the session is paused until they choose Continue or Stop. Do not retry; tell the user you are waiting for them.";
 const GONE_MSG: Record<string, string> = {
@@ -107,7 +124,7 @@ export function createGuard(d: GuardDeps): Guard {
    * MỘT hành động đơn: rủi ro (theo ô đang focus ngay lúc này) → (hỏi) → tần suất → người dùng chạm máy? → thực thi → nhật ký.
    * `o.image=false`: bước giữa của lô. `o.blanket`: người dùng đã duyệt CẢ LÔ ở mức vừa — bước vừa chạy thẳng; cao/chặn vẫn xử lý riêng như thường.
    */
-  async function runAction(sess: CuSession, action: CuAction, o: { image: boolean; blanket: boolean }): Promise<CuResult> {
+  async function runAction(sess: CuSession, action: CuAction, o: { image: boolean; blanket: boolean; baseline?: Baseline }): Promise<CuResult> {
     const base = (): Pick<CuAuditRecord, "ts" | "sid" | "seq"> => ({ ts: d.now(), sid: (sess.id ?? "-").slice(0, 8), seq: ++seq });
     const log = (r: Partial<CuAuditRecord> & Pick<CuAuditRecord, "type" | "risk" | "decision" | "ok" | "summary">) => d.audit({ sensitive: false, ...base(), ...r });
     const lang = d.lang();
@@ -117,21 +134,29 @@ export function createGuard(d: GuardDeps): Guard {
     let focus: FocusInfo | null = null;
     if (needsFocus) focus = await readFocus(d.executor, d.sleep);
     if (focus?.secureDesktop) { d.stop("secure-desktop"); return fail("secure-desktop", "A secure desktop (UAC / lock screen) is showing. Computer control cannot and must not operate it; the session was stopped. Tell the user."); }
-    const risk = classifyAction(action, focus);
-    const hide = risk.sensitive;
-    const summary = describeAction(action, { lang, hideText: hide });
     const textLength = action.type === "type_text" ? Array.from(action.text).length : undefined;
-    const audit = (decision: CuAuditRecord["decision"], ok: boolean, code?: string) => log({ type: action.type, risk: risk.risk, decision, ok, summary, sensitive: hide, ...(textLength !== undefined ? { textLength } : {}), ...(code ? { code } : {}) });
+    const assess = (f: FocusInfo | null) => { const risk = classifyAction(action, f); return { risk, hide: risk.sensitive, summary: describeAction(action, { lang, hideText: risk.sensitive }) }; };
+    let a = assess(focus);
+    const audit = (decision: CuAuditRecord["decision"], ok: boolean, code?: string) => log({ type: action.type, risk: a.risk.risk, decision, ok, summary: a.summary, sensitive: a.hide, ...(textLength !== undefined ? { textLength } : {}), ...(code ? { code } : {}) });
+    const changed = (from: string, to: string): CuResult => { audit("blocked", false, "focus-changed"); d.current(null); return fail("focus-changed", `The foreground window changed from ${from || "another window"} to ${to || "another window"} after the user approved this, so it was NOT performed (acting on a different application than the one approved is unsafe). Take a screenshot, check which window is in front, and continue only if it is the right one.`); };
 
-    let decision = needsApproval(risk.risk, sess.level as SessionLevel);
-    if (decision === "ask" && o.blanket && risk.risk === "medium") decision = "run";
-    if (decision === "block") { audit("blocked", false, risk.reasons[0]); return fail("blocked", `This action is blocked for safety (${risk.reasons[0] ?? "blocked"}) and cannot be approved. Choose another way or ask the user to do it themselves.`); }
+    // Lô đã duyệt gộp: cửa sổ đích phải còn là ứng dụng lúc duyệt (D-F3).
+    if (o.baseline && needsFocus) {
+      const now = exeOf(focus);
+      if (o.baseline.exe === null) o.baseline.exe = now || null;
+      else if (now && now !== o.baseline.exe) return changed(o.baseline.exe, now);
+    }
 
-    // 4. Hỏi người dùng
-    let how: "auto" | "approved" = o.blanket && risk.risk === "medium" ? "approved" : "auto";
-    if (decision === "ask") {
-      d.current(summary);
-      const verdict = await d.approve({ kind: "action", risk: risk.risk as Risk, title: summary, reasons: risk.reasons, preview: action.type === "type_text" ? previewText(action.text, hide) : null, textLength: textLength ?? null });
+    let decision = needsApproval(a.risk.risk, sess.level as SessionLevel);
+    if (decision === "ask" && o.blanket && a.risk.risk === "medium") decision = "run";
+    if (decision === "block") { audit("blocked", false, a.risk.reasons[0]); return fail("blocked", `This action is blocked for safety (${a.risk.reasons[0] ?? "blocked"}) and cannot be approved. Choose another way or ask the user to do it themselves.`); }
+
+    // 4. Hỏi người dùng. Sau khi duyệt, đọc lại ô focus: đích đổi sang ứng dụng khác hoặc rủi ro tăng thì hỏi LẠI một lần (F13); đổi nữa thì từ chối.
+    let how: "auto" | "approved" = o.blanket && a.risk.risk === "medium" ? "approved" : "auto";
+    let reasked = false;
+    while (decision === "ask") {
+      d.current(a.summary);
+      const verdict = await d.approve({ kind: "action", risk: a.risk.risk as Risk, title: a.summary, reasons: a.risk.reasons, preview: action.type === "type_text" ? previewText(action.text, a.hide, PROMPT_PREVIEW_MAX) : null, textLength: textLength ?? null });
       if (verdict !== "allow") {
         audit(verdict === "timeout" ? "approval-timeout" : "denied", false, verdict === "timeout" ? "approval-timeout" : "denied");
         d.current(null);
@@ -142,12 +167,22 @@ export function createGuard(d: GuardDeps): Guard {
       if (!again.ok) { audit("paused", false, again.code); return fail(again.code === "no-session" ? "no-session" : again.code, GONE_MSG[again.code]!); }
       how = "approved";
       await d.executor.mark().catch(() => { /* helper chết: userState báo sau */ });
+      if (!needsFocus) break;
+      const f2 = await readFocus(d.executor, d.sleep);
+      if (f2?.secureDesktop) { d.stop("secure-desktop"); return fail("secure-desktop", "A secure desktop (UAC / lock screen) is showing; the session was stopped. Tell the user."); }
+      const na = assess(f2);
+      if (sameTarget(focus, f2) && RANK[na.risk.risk] <= RANK[a.risk.risk] && (!na.hide || a.hide)) break;
+      if (reasked) return changed(exeOf(focus) || (focus?.windowTitle ?? ""), exeOf(f2) || (f2?.windowTitle ?? ""));
+      reasked = true; focus = f2; a = na;
+      if (a.risk.risk === "blocked") { audit("blocked", false, a.risk.reasons[0]); return fail("blocked", `This action is blocked for safety (${a.risk.reasons[0] ?? "blocked"}) and cannot be approved. Choose another way or ask the user to do it themselves.`); }
+      decision = needsApproval(a.risk.risk, sess.level as SessionLevel);
+      if (decision === "run") break;
     }
 
     // 5. Tần suất. Thiếu suất chỉ chốc lát (≤ RATE_WAIT_MAX_MS) thì ĐỢI rồi xin lại (D-F6): trước đây lô đứt giữa chừng; thiếu lâu hơn thì từ chối kèm thời gian chờ.
     let slot = d.limiter.acquire(d.now());
     if (!slot.ok && slot.retryAfterMs <= RATE_WAIT_MAX_MS) {
-      d.current(summary);
+      d.current(a.summary);
       await d.sleep(slot.retryAfterMs + 5);
       const again = sess.canExecute(d.now());
       if (!again.ok) { audit("paused", false, again.code); d.current(null); return fail(again.code === "no-session" ? "no-session" : again.code, GONE_MSG[again.code]!); }
@@ -166,7 +201,7 @@ export function createGuard(d: GuardDeps): Guard {
     }
 
     // 7. Thực thi
-    d.current(summary);
+    d.current(a.summary);
     d.accepted();
     try {
       const out = await d.executor.execute(action, o.image ? undefined : { image: false });
@@ -190,9 +225,10 @@ export function createGuard(d: GuardDeps): Guard {
    */
   async function runBatch(sess: CuSession, steps: CuAction[], base: () => Pick<CuAuditRecord, "ts" | "sid" | "seq">): Promise<CuResult> {
     const lang = d.lang();
-    let blanket = false;
+    let blanket = new Set<number>();
+    let baseline: Baseline | undefined;
     if (steps.some((st) => st.type === "type_text" || st.type === "key" || st.type === "click" || st.type === "drag")) {
-      const focus = await readFocus(d.executor, d.sleep);
+      let focus = await readFocus(d.executor, d.sleep);
       if (focus?.secureDesktop) { d.stop("secure-desktop"); return fail("secure-desktop", "A secure desktop (UAC / lock screen) is showing. Computer control cannot and must not operate it; the session was stopped. Tell the user."); }
       const risks = steps.map((st) => classifyAction(st, focus));
       const blocked = risks.findIndex((r) => r.risk === "blocked");
@@ -202,25 +238,45 @@ export function createGuard(d: GuardDeps): Guard {
       }
       const anyMedium = risks.some((r) => r.risk === "medium");
       if (sess.level === "ask-medium" && anyMedium && risks.every((r) => r.risk !== "high")) {
-        const title = sanitizeLine(describeAction({ type: "batch", steps }, { lang, hideText: risks.some((r) => r.sensitive) }), 220);
-        d.current(title);
-        const verdict = await d.approve({ kind: "action", risk: "medium", title, reasons: ["medium"], preview: null, textLength: null });
-        d.current(null);
-        if (verdict !== "allow") {
-          d.audit({ sensitive: false, ...base(), type: "batch", risk: "medium", decision: verdict === "timeout" ? "approval-timeout" : "denied", ok: false, summary: title, code: verdict === "timeout" ? "approval-timeout" : "denied" });
-          return verdict === "timeout" ? fail("approval-timeout", "The user did not answer in time, so NOTHING was done (no answer counts as a refusal). Ask the user before trying again.") : fail("denied", "The user denied this batch of actions; nothing was done. Do not repeat it; ask the user what to do instead.");
+        // Duyệt GỘP một lần, nhưng thẻ liệt kê từng bước và CHỈ các bước hiện đủ trên thẻ nằm trong duyệt này; phần còn lại hỏi riêng (D-F3).
+        const hide = risks.some((r) => r.sensitive);
+        const shown = steps.slice(0, BATCH_SHOWN_STEPS);
+        const stepLines = shown.map((st) => describeStepLine(st, { lang, hideText: hide, textMax: BATCH_STEP_TEXT_SHOWN }));
+        const moreSteps = steps.length - shown.length;
+        const title = lang === "vi" ? `Làm ${steps.length} thao tác liền` : `Do ${steps.length} actions in a row`;
+        const summary = sanitizeLine(describeAction({ type: "batch", steps }, { lang, hideText: hide }), 400);
+        const covered = new Set<number>();
+        shown.forEach((st, i) => { if (st.type !== "type_text" || Array.from(st.text).length <= BATCH_STEP_TEXT_SHOWN) covered.add(i); });
+        for (let round = 0; ; round++) {
+          d.current(title);
+          const verdict = await d.approve({ kind: "action", risk: "medium", title, reasons: ["medium"], preview: null, textLength: null, steps: stepLines, moreSteps });
+          d.current(null);
+          if (verdict !== "allow") {
+            d.audit({ sensitive: false, ...base(), type: "batch", risk: "medium", decision: verdict === "timeout" ? "approval-timeout" : "denied", ok: false, summary, code: verdict === "timeout" ? "approval-timeout" : "denied" });
+            return verdict === "timeout" ? fail("approval-timeout", "The user did not answer in time, so NOTHING was done (no answer counts as a refusal). Ask the user before trying again.") : fail("denied", "The user denied this batch of actions; nothing was done. Do not repeat it; ask the user what to do instead.");
+          }
+          const again = sess.canExecute(d.now());
+          if (!again.ok) return fail(again.code === "no-session" ? "no-session" : again.code, GONE_MSG[again.code]!);
+          await d.executor.mark().catch(() => { /* helper chết */ });
+          // F13: đọc lại cửa sổ đích sau khi duyệt; đổi sang ứng dụng khác thì hỏi lại một lần.
+          const f2 = await readFocus(d.executor, d.sleep);
+          if (f2?.secureDesktop) { d.stop("secure-desktop"); return fail("secure-desktop", "A secure desktop (UAC / lock screen) is showing; the session was stopped. Tell the user."); }
+          if (!sameTarget(focus, f2)) {
+            if (round >= 1) { d.audit({ sensitive: false, ...base(), type: "batch", risk: "medium", decision: "blocked", ok: false, summary, code: "focus-changed" }); return fail("focus-changed", "The foreground window keeps changing, so the batch was NOT performed. Take a screenshot, check which window is in front, and try again only if it is the right one."); }
+            focus = f2;
+            continue;
+          }
+          baseline = { exe: exeOf(f2) || null };
+          break;
         }
-        const again = sess.canExecute(d.now());
-        if (!again.ok) return fail(again.code === "no-session" ? "no-session" : again.code, GONE_MSG[again.code]!);
-        await d.executor.mark().catch(() => { /* helper chết */ });
-        blanket = true;
+        blanket = covered;
       }
     }
     const lines: string[] = [];
     for (let i = 0; i < steps.length; i++) {
       const gate = i === 0 ? null : sessionGate(d.session(), "batch", base);
       if (gate) return gate.ok ? gate : fail(gate.code, `Batch stopped before step ${i + 1} of ${steps.length}: ${gate.message} Steps 1-${i} were done.`);
-      const r = await runAction(sess, steps[i]!, { image: i === steps.length - 1, blanket });
+      const r = await runAction(sess, steps[i]!, { image: i === steps.length - 1, blanket: blanket.has(i), ...(baseline ? { baseline } : {}) });
       if (!r.ok) return fail(r.code, `Batch stopped at step ${i + 1} of ${steps.length} (${describeAction(steps[i]!, { lang: "en", hideText: true })}): ${r.message} Steps 1-${i} were done, so the screen state is uncertain: take a screenshot before continuing.`, r.retryAfterMs ? { retryAfterMs: r.retryAfterMs } : {});
       lines.push(`${i + 1}. ${r.text.replace(/ The screenshot below shows the result \(\d+x\d+\)\./, "")}`);
       if (i === steps.length - 1) return { ok: true, text: `Batch of ${steps.length} actions done.\n${lines.join("\n")}`, ...(r.image ? { image: r.image } : {}) };

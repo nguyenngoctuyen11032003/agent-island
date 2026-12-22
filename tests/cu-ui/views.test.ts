@@ -165,3 +165,21 @@ describe("trang Cài đặt", () => {
     expect(typeof tab.index).toBe("function");
   });
 });
+
+describe("D-F3: thẻ duyệt lô liệt kê từng bước", () => {
+  it("hiện đủ các bước + '+N bước nữa' và nói rõ sẽ hỏi lại; chữ gõ dài hiện tới 600 ký tự", () => {
+    const html = overlay("vi", stat(sess({ prompt: prompt({ title: "Làm 8 thao tác liền", steps: ["Nhấp chuột trái tại (1, 1)", "Gõ “xin chào” (8 ký tự)", "Nhấn phím ctrl+s"], moreSteps: 2 }) })));
+    expect(html).toContain("Nhấp chuột trái tại (1, 1)"); expect(html).toContain("Gõ “xin chào” (8 ký tự)"); expect(html).toContain("Nhấn phím ctrl+s");
+    expect(html).toContain("+2 bước nữa"); expect(html).toContain("hỏi lại");
+    const long = overlay("en", stat(sess({ prompt: prompt({ preview: "z".repeat(500), textLength: 500 }) })));
+    expect(long).toContain("z".repeat(500)); expect(long).toContain("cuo-long");
+  });
+  it("thẻ đơn (không lô) không có danh sách bước", () => { expect(overlay("en", stat(sess({ prompt: prompt({ preview: "abc", textLength: 3 }) })))).not.toContain("cuo-steps"); });
+  it("chiều cao overlay tăng theo số bước/chữ dài (main) để không cắt nội dung", async () => {
+    const { overlayHeight } = await import("../../src/main/cu/overlay");
+    const h = (o: Record<string, unknown>) => { const pr = prompt(o); return overlayHeight(stat(sess({ prompt: pr }), { prompt: pr }) as never); };
+    const base = h({});
+    expect(h({ steps: ["a", "b", "c"], moreSteps: 1 })).toBeGreaterThan(base + 90);
+    expect(h({ preview: "q".repeat(400), textLength: 400 })).toBeGreaterThan(base);
+  });
+});

@@ -91,7 +91,7 @@ export type PauseReason = "user-input";
 /** Mã lỗi trả về cho trợ lý (ổn định, tiếng Anh vì dành cho model). */
 export type CuErrorCode =
   | "invalid" | "no-session" | "paused" | "stopped" | "expired" | "denied" | "approval-timeout" | "rate-limited"
-  | "blocked" | "secure-desktop" | "no-screenshot" | "not-found" | "failed" | "unsupported" | "unauthorized" | "too-large" | "stuck";
+  | "blocked" | "secure-desktop" | "no-screenshot" | "not-found" | "failed" | "unsupported" | "unauthorized" | "too-large" | "stuck" | "focus-changed";
 
 export interface CuImage { data: string; mimeType: "image/png" | "image/jpeg"; width: number; height: number }
 
@@ -116,10 +116,14 @@ export interface CuPromptView {
   title: string;
   /** Lý do cần hỏi (mã ổn định để giao diện dịch): "medium" | "high:hotkey" | "high:shell" | … */
   reasons: string[];
-  /** Xem trước nội dung (chữ sắp gõ…); null nếu nhạy cảm/không có. Đã làm sạch, ≤ 200 ký tự. */
+  /** Xem trước nội dung (chữ sắp gõ…); null nếu nhạy cảm/không có. Đã làm sạch + che bí mật, tối đa 600 ký tự (thẻ cao hơn khi dài). */
   preview: string | null;
   /** Số ký tự sẽ gõ (khi có). */
   textLength: number | null;
+  /** Chỉ thẻ duyệt LÔ: mô tả từng bước (đã làm sạch/che bí mật). Duyệt này CHỈ áp cho đúng các bước liệt kê ở đây (D-F3). */
+  steps?: string[];
+  /** Chỉ thẻ duyệt lô: số bước KHÔNG liệt kê ở `steps` (sẽ hỏi lại riêng từng bước, không nằm trong duyệt gộp). */
+  moreSteps?: number;
   /** Thời điểm hết hạn (ms epoch): sau đó tự từ chối. */
   expiresAt: number;
   /** Chỉ kind=propose: số phút đề xuất. */

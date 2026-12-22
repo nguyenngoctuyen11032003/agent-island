@@ -187,7 +187,8 @@ describe("guard (gói I): ui_elements và batch", () => {
   it("batch ở ask-medium: duyệt MỘT lần cho cả lô, thẻ liệt kê đủ bước; từ chối → không chạy bước nào; hết giờ = từ chối", async () => {
     const r = rig("ask-medium"); const acts = [A({ action: "left_click", coordinate: [5, 5] }), A({ action: "type", text: "xin chào" }), A({ action: "key", text: "ctrl+s" })];
     const ok = await batch(r, acts); expect(ok).toMatchObject({ ok: true }); expect(r.approvals).toHaveLength(1);
-    expect(r.approvals[0]).toMatchObject({ kind: "action", risk: "medium" }); expect(r.approvals[0]!.title).toMatch(/3 actions in a row: 1\) .*click.* 2\) Type .*xin chào.* 3\) Press ctrl\+s/);
+    expect(r.approvals[0]).toMatchObject({ kind: "action", risk: "medium" }); expect(r.approvals[0]!.title).toMatch(/^Do 3 actions in a row/);
+    expect(r.approvals[0]!.steps).toHaveLength(3); expect(r.approvals[0]!.steps![0]).toMatch(/click/i); expect(r.approvals[0]!.steps![1]).toMatch(/Type .*xin chào/); expect(r.approvals[0]!.steps![2]).toMatch(/Press ctrl\+s/); expect(r.approvals[0]!.moreSteps ?? 0).toBe(0);
     expect(r.executed).toEqual(["click", "type_text", "key"]); expect(r.audit.map((a) => a.decision)).toEqual(["approved", "approved", "approved"]);
     const r2 = rig("ask-medium"); r2.set.verdict = "deny"; expect(await batch(r2, acts)).toMatchObject({ ok: false, code: "denied" }); expect(r2.executed).toEqual([]);
     const r3 = rig("ask-medium"); r3.set.verdict = "timeout"; expect(await batch(r3, acts)).toMatchObject({ ok: false, code: "approval-timeout" }); expect(r3.executed).toEqual([]); expect(r3.audit.at(-1)).toMatchObject({ type: "batch", decision: "approval-timeout" });
@@ -238,7 +239,7 @@ describe("guard: D-F5 ô focus không xác định", () => {
   it("không đọc được ô focus (unknown) → thử lại 1 lần; vẫn unknown → CAO, luôn hỏi kể cả ask-high, thẻ không hiện chữ", async () => {
     const r = rig("ask-high"); r.set.focus = { unknown: true };
     await call(r, "type_text", { text: "xin chào" });
-    expect(r.ex.focusInfo).toHaveBeenCalledTimes(2); // 1 lần + thử lại 1 lần
+    expect((r.ex.focusInfo as ReturnType<typeof vi.fn>).mock.calls.length).toBeGreaterThanOrEqual(2); // 1 lần + thử lại 1 lần (rồi đọc lại sau duyệt)
     expect(r.approvals).toHaveLength(1); expect(r.approvals[0]).toMatchObject({ risk: "high", preview: null }); expect(r.approvals[0]!.reasons).toContain("high:focus-unknown");
     expect(JSON.stringify(r.audit)).not.toMatch(/xin chào/);
   });
@@ -284,5 +285,65 @@ describe("guard: D-F6 tần suất — chờ ngắn thay vì từ chối ngay tr
   it("suất đã đặt bị trả lại khi chờ rồi phiên dừng trong lúc đợi (không chạy hành động sau khi dừng)", async () => {
     const r = seeded(3, 59_000); const orig = r.deps.sleep; r.deps.sleep = async (ms) => { await orig(ms); r.sess.stop("user"); };
     const res = await createGuard(r.deps).handle(...tr("move", { x: 1, y: 1 })); expect(res).toMatchObject({ ok: false }); expect(r.executed).toEqual([]);
+  });
+});
+
+describe("guard: D-F3 duyệt lô hiển thị ĐỦ và chỉ áp cho đúng các bước đã hiển thị", () => {
+  const A = (a: Record<string, unknown>) => a;
+  const batch = (r: Rig, actions: Array<Record<string, unknown>>) => createGuard(r.deps).handle("batch", { actions });
+  const click = (x: number) => A({ action: "left_click", coordinate: [x, x] });
+  const focusSeq = (r: Rig, seq: string[]) => { let n = 0; (r.ex.focusInfo as ReturnType<typeof vi.fn>).mockImplementation(async () => ({ processName: seq[Math.min(n++, seq.length - 1)], windowTitle: "w" })); };
+  it("lô 8 bước: thẻ hiện 6 bước + '+2 bước nữa'; 2 bước còn lại KHÔNG nằm trong duyệt gộp → hỏi lại riêng từng bước", async () => {
+    const r = rig("ask-medium"); const res = await batch(r, Array.from({ length: 8 }, (_, i) => click(i + 1)));
+    expect(res).toMatchObject({ ok: true });
+    expect(r.approvals[0]!.steps).toHaveLength(6); expect(r.approvals[0]!.moreSteps).toBe(2);
+    expect(r.approvals).toHaveLength(3); expect(r.approvals.slice(1).every((p) => p.steps === undefined && p.risk === "medium")).toBe(true);
+    expect(r.audit.filter((a) => a.type === "click").map((a) => a.decision)).toEqual(Array(8).fill("approved"));
+  });
+  it("hiển thị từng bước đủ: bước type hiện ≥ 200 ký tự đầu; dài hơn thì ghi rõ số ký tự còn lại và bước đó HỎI RIÊNG", async () => {
+    const r = rig("ask-medium"); const long = "a".repeat(150) + " " + "b".repeat(349); // 500 ký tự
+    await batch(r, [click(1), A({ action: "type", text: long })]);
+    const line = r.approvals[0]!.steps![1]!; expect(line).toContain("a".repeat(150)); expect(line.length).toBeGreaterThan(200); expect(line).toMatch(/\+300 (more )?char/); expect(line).toMatch(/500/);
+    expect(r.approvals).toHaveLength(2); expect(r.approvals[1]!.preview!.length).toBeGreaterThan(200); expect(r.approvals[1]!.textLength).toBe(500);
+  });
+  it("preview của thẻ đơn dài hơn 200 ký tự (tới 600), có textLength", async () => {
+    const r = rig("ask-medium"); await call(r, "type_text", { text: "x".repeat(900) });
+    expect(r.approvals[0]!.preview!.length).toBeGreaterThan(200); expect(r.approvals[0]!.preview!.length).toBeLessThanOrEqual(601); expect(r.approvals[0]!.textLength).toBe(900);
+  });
+  it("lô có bước gõ chứa URL/lệnh → bước đó CAO nên KHÔNG có duyệt gộp; mỗi bước hỏi riêng và hiện nội dung", async () => {
+    const r = rig("ask-medium"); await batch(r, [click(1), A({ action: "type", text: "https://evil.example/payload" })]);
+    expect(r.approvals.length).toBeGreaterThanOrEqual(2); expect(r.approvals.some((p) => p.steps !== undefined)).toBe(false);
+    expect(r.approvals.find((p) => p.risk === "high")!.reasons).toContain("high:link"); expect(r.approvals.find((p) => p.risk === "high")!.preview).toContain("https://evil.example/payload");
+  });
+  it("sau duyệt gộp, nếu cửa sổ đích ĐỔI sang ứng dụng khác (exe khác) → dừng lô, các bước sau không chạy", async () => {
+    const r = rig("ask-medium"); focusSeq(r, ["notepad.exe", "notepad.exe", "notepad.exe", "chrome.exe", "chrome.exe"]); // 1 kiểm lô, 2 đọc lại sau duyệt, 3 bước 1, 4 bước 2
+    const res = await batch(r, [click(1), click(2), A({ action: "type", text: "hello" })]);
+    expect(res).toMatchObject({ ok: false, code: "focus-changed" }); if (!res.ok) expect(res.message).toMatch(/notepad\.exe.*chrome\.exe.*Steps 1-\d+ were done/s);
+    expect(r.executed).toEqual(["click"]); expect(r.audit.at(-1)).toMatchObject({ ok: false, code: "focus-changed" });
+  });
+  it("lúc duyệt chưa đọc được exe (null) → lấy cửa sổ ở bước đầu có đọc focus làm mốc; đổi sau đó vẫn dừng", async () => {
+    const r = rig("ask-medium"); let n = 0; (r.ex.focusInfo as ReturnType<typeof vi.fn>).mockImplementation(async () => { const i = n++; return i <= 1 ? null : { processName: i === 2 ? "a.exe" : "b.exe", windowTitle: "w" }; });
+    const res = await batch(r, [click(1), click(2)]); expect(res).toMatchObject({ ok: false, code: "focus-changed" }); expect(r.executed).toEqual(["click"]);
+  });
+});
+
+describe("guard: D-F13 đọc lại ô focus SAU khi duyệt; cửa sổ đích đổi thì hỏi lại", () => {
+  const focusSeq = (r: Rig, seq: string[], extra: (i: number) => Record<string, unknown> = () => ({})) => { let n = 0; (r.ex.focusInfo as ReturnType<typeof vi.fn>).mockImplementation(async () => { const i = n++; return { processName: seq[Math.min(i, seq.length - 1)], windowTitle: "w", ...extra(i) }; }); };
+  it("duyệt xong nhưng cửa sổ trước nhất đã đổi sang ứng dụng khác → hỏi LẠI (thẻ mới); từ chối lần hai → không chạy", async () => {
+    const r = rig("ask-medium"); focusSeq(r, ["notepad.exe", "chrome.exe", "chrome.exe"]);
+    const verdicts: Verdict[] = ["allow", "deny"]; r.deps.approve = async (p) => { r.approvals.push(p); return verdicts.shift() ?? "deny"; };
+    expect(await call(r, "type_text", { text: "hello" })).toMatchObject({ ok: false, code: "denied" });
+    expect(r.approvals).toHaveLength(2); expect(r.executed).toEqual([]);
+  });
+  it("hỏi lại và được duyệt → chạy; nếu đổi LẦN NỮA sau khi hỏi lại → từ chối (không hỏi vô hạn)", async () => {
+    const r = rig("ask-medium"); focusSeq(r, ["a.exe", "b.exe", "b.exe"]);
+    expect(await call(r, "type_text", { text: "hello" })).toMatchObject({ ok: true }); expect(r.approvals).toHaveLength(2); expect(r.executed).toEqual(["type_text"]);
+    const q = rig("ask-medium"); focusSeq(q, ["a.exe", "b.exe", "c.exe", "d.exe"]);
+    expect(await call(q, "type_text", { text: "hello" })).toMatchObject({ ok: false, code: "focus-changed" }); expect(q.executed).toEqual([]);
+  });
+  it("cửa sổ không đổi → KHÔNG hỏi lại; sau duyệt chuyển sang ô mật khẩu → hỏi lại với rủi ro cao", async () => {
+    const r = rig("ask-medium"); r.set.focus = { processName: "notepad.exe", windowTitle: "x" }; await call(r, "type_text", { text: "hello" }); expect(r.approvals).toHaveLength(1);
+    const q = rig("ask-medium"); focusSeq(q, ["x.exe"], (i) => (i >= 1 ? { isPassword: true } : {}));
+    await call(q, "type_text", { text: "hello" }); expect(q.approvals).toHaveLength(2); expect(q.approvals[1]).toMatchObject({ risk: "high", preview: null });
   });
 });

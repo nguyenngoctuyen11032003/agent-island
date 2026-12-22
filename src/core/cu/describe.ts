@@ -17,6 +17,20 @@ export function previewText(text: string, hide: boolean, max = 200): string | nu
   return hide ? null : sanitizeLine(redact(text), max);
 }
 
+/**
+ * Một dòng cho THẺ DUYỆT LÔ (D-F3): chữ gõ hiện tới `textMax` ký tự đầu (đã che bí mật); dài hơn thì ghi rõ còn bao nhiêu ký tự — không cắt cụt âm thầm.
+ */
+export function describeStepLine(a: CuAction, o: DescribeOpts & { textMax?: number }): string {
+  if (a.type !== "type_text" || o.hideText) return sanitizeLine(describeAction(a, o), 160);
+  const vi = o.lang === "vi";
+  const max = o.textMax ?? 200;
+  const chars = Array.from(a.text);
+  const shown = previewText(chars.slice(0, max).join(""), false, max + 1) ?? "";
+  const rest = chars.length - max;
+  if (rest > 0) return vi ? `Gõ “${shown}” (+${rest} ký tự nữa; tổng ${chars.length})` : `Type “${shown}” (+${rest} more characters; ${chars.length} total)`;
+  return vi ? `Gõ “${shown}” (${chars.length} ký tự)` : `Type “${shown}” (${chars.length} characters)`;
+}
+
 export function describeAction(a: CuAction, o: DescribeOpts): string {
   const vi = o.lang === "vi";
   switch (a.type) {

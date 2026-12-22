@@ -19,7 +19,11 @@ export function overlayHeight(s: CuStatusView): number {
   if (!s.session) return 0;
   if (s.session.state === "stopped") return 72;
   if (p?.kind === "resume" || s.session.state === "paused") return 190;
-  if (p?.kind === "action") return 230;
+  if (p?.kind === "action") {
+    // Thẻ duyệt lô liệt kê từng bước (D-F3); chữ gõ dài hiện nhiều dòng hơn: thẻ cao thêm cho vừa nội dung, không cắt.
+    const steps = p.steps?.length ?? 0;
+    return 230 + (steps > 0 ? Math.min(steps, 7) * 34 + ((p.moreSteps ?? 0) > 0 ? 20 : 0) : 0) + ((p.preview?.length ?? 0) > 200 ? 80 : 0);
+  }
   return 72;
 }
 

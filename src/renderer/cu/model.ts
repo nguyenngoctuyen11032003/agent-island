@@ -43,7 +43,7 @@ export function reasonKey(code: string): string {
   const parts = String(code).toLowerCase().split(":");
   const last = norm(parts[parts.length - 1] ?? "");
   const known: Record<string, string> = {
-    medium: "reason_medium", high: "reason_high", hotkey: "reason_hotkey", shell: "reason_shell", password: "reason_password", focus_unknown: "reason_focus", uac: "reason_uac", security: "reason_uac",
+    medium: "reason_medium", high: "reason_high", hotkey: "reason_hotkey", shell: "reason_shell", password: "reason_password", focus_unknown: "reason_focus", link: "reason_link", command: "reason_command", uac: "reason_uac", security: "reason_uac",
     danger_text: "reason_danger", exec: "reason_exec", executable: "reason_exec", dataloss: "reason_dataloss", data_loss: "reason_dataloss",
   };
   if (known[last]) return `cu.${known[last]}`;
