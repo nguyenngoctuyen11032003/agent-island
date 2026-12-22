@@ -46,15 +46,20 @@ await S.run(async () => {
 
   // 2) Giao diện tab Agent
   await S.inv("open:tab", "agents");
-  const t1 = await waitText(/Hạn mức[\s\S]*Codex/);
+  // Mặc định khối THU GỌN (#120): một dòng tóm tắt "Hạn mức  Codex 83%" (Claude chưa có % thật nên chưa có trong dòng này).
+  const t1 = await waitText(/Hạn mức[\s\S]*Codex[\s\S]*83%/);
+  S.ok("mặc định thu gọn: một dòng tóm tắt Codex 83%, chưa hiện thanh", /Codex 83%/.test(t1) && (await S.ev("return document.querySelectorAll('.qa [role=meter]').length")) === 0, t1.slice(0, 200));
+  S.ok("bấm tiêu đề 'Hạn mức' để mở khối", (await S.ev("const b=document.querySelector('.qa .qa-toggle'); if(!b) return false; b.click(); return true")) === true);
+  await waitText(/Claude[\s\S]*Codex/);
   await sleep(500);
   const t2 = await text();
   S.ok("khối 'Hạn mức' có cả Claude và Codex", /Hạn mức/.test(t2) && /Claude/.test(t2) && /Codex/.test(t2), t2.slice(0, 200));
   const meters = await S.ev("return [...document.querySelectorAll('.qa [role=meter]')].map(m=>({n:m.getAttribute('aria-label'),v:m.getAttribute('aria-valuenow'),t:m.getAttribute('aria-valuetext')}))");
   S.ok("Codex có thanh 5 giờ (83%) và Tuần (31%) với role=meter + tên", meters.length === 2 && meters.some((m) => /Codex, hạn mức 5 giờ: đã dùng 83%/.test(m.n) && m.v === "83") && meters.some((m) => /Codex, hạn mức Tuần: đã dùng 31%/.test(m.n)), JSON.stringify(meters));
-  S.ok("hiện 'Sắp hết' khi > 80% và giờ còn lại", /Sắp hết/.test(t2) && /còn 2 giờ/.test(t2), t2.slice(0, 400));
-  S.ok("có hàng token Hôm nay / 5 giờ qua / 7 ngày qua", /Hôm nay/.test(t2) && /5 giờ qua/.test(t2) && /7 ngày qua/.test(t2));
-  S.ok("Claude chưa có % thật: nhãn 'Ước tính' + hướng dẫn nối status line", /Ước tính/.test(t2) && /Nối status line của bạn/.test(t2), t2.slice(0, 500));
+  S.ok("hiện 'Sắp hết' khi > 80%", /Sắp hết/.test(t2), t2.slice(0, 400));
+  S.ok("giờ còn lại nằm trong aria-valuetext của thanh (giao diện gọn không in ra chữ)", meters.some((m) => /còn 2 giờ/.test(m.t ?? "")), JSON.stringify(meters));
+  S.ok("giao diện gọn: không còn hàng token Hôm nay / 5 giờ qua / 7 ngày qua (chủ ý, #120)", !/5 giờ qua/.test(t2) && !/7 ngày qua/.test(t2));
+  S.ok("Claude chưa có % thật: có hướng dẫn nối status line + nút 'Nối status line của bạn…'", /Nối status line của bạn/.test(t2) && /status line riêng/.test(t2), t2.slice(0, 500));
   S.ok("giao diện không lộ nội dung hội thoại", !t2.includes(CANARY));
   await S.shot("s12-quota-before.png");
 
