@@ -164,7 +164,7 @@ export function normalizeHook(env: HookEnvelope, opts: NormalizeOptions = { stor
       ev.notificationType = str(p.notification_type);
       break;
     case "Stop":
-      ev.message = shorten(str(p.last_assistant_message), 60) || undefined;
+      ev.message = shorten(str(p.last_assistant_message), 120) || undefined;
       // Tin nhắn cuối đang hỏi/đề nghị bước tiếp? (chỉ lượt của agent chính; chỉ giữ câu trích ngắn đã che bí mật, không giữ cả tin)
       if (!ev.agentId) { const f = detectFollowUp(str(p.last_assistant_message)); if (f) ev.followUp = f; }
       // Claude Code kèm danh sách việc nền còn chạy (đã quan sát trên bản 2.1.348): nguồn sự thật để đối chiếu subagent bị mất sự kiện.

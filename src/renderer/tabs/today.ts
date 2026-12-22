@@ -11,7 +11,7 @@ import type { IslandTabDef } from "../tabs-registry";
 export const tabs: IslandTabDef[] = [
   {
     id: "today",
-    icon: "calendar",
+    icon: "day",
     label: "calendar.title",
     order: 29,
     tall: true,

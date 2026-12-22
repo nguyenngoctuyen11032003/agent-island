@@ -1,3 +1,4 @@
+import { heldNotice, noticeTarget } from "../core/notice-peek";
 import { MotionConfig, useReducedMotion } from "motion/react";
 import { shouldReduceMotion } from "../core/prefs";
 import { isWide, onWide, requestLive, setPinner } from "./liveBus";
@@ -6,6 +7,7 @@ import { noticeHeightFor, permMaxHeightFor, pillHeightFor, readTextScale } from 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { chime } from "./sound";
 import { useNow, useSnapshot } from "./useSnapshot";
+import { noteCpu } from "./viz";
 import { useUiSettings } from "./design";
 import { useRoster } from "./agents/roster";
 import { useBoard } from "./agents/board/model";
@@ -88,6 +90,7 @@ function glassVars(s: { glassBlur: number; glassTint: number; glassShine: number
 
 export function App() {
   const snap = useSnapshot();
+  noteCpu(snap?.data?.system as { cpu: number } | undefined);
   // M7: data-scheme (island luôn tối), data-motion và --ai-text-scale lên <html> theo settings.features.ui.
   const uiState = useUiSettings({ surface: "island", snapshot: snap });
   const roster = useRoster(snap ?? undefined);
@@ -142,6 +145,11 @@ export function App() {
     setPinKind((k) => { const want = typeof v === "function" ? v(k !== "none") : v; return want ? (k === "none" ? "hard" : k) : "none"; });
   }, []);
   const [toast, setToast] = useState<string | null>(null);
+  // Rê chuột lên thông báo: nở chi tiết của chính nó tại chỗ (core/notice-peek.ts), KHÔNG bung island. `noticeUp` = khung đang hiện thông báo.
+  const [peeking, setPeeking] = useState(false);
+  const noticeUp = useRef(false);
+  const heldRef = useRef<Activity | null>(null);
+  const [openSession, setOpenSession] = useState<{ id: string | null; n: number }>({ id: null, n: 0 });
   const [view, setView] = useState<View>("home");
   const [autoListen, setAutoListen] = useState(0);
   const [focusSignal, setFocusSignal] = useState(0);
@@ -224,12 +232,13 @@ export function App() {
   useEffect(() => onHoldChange(() => setHoldTick((n) => n + 1)), []);
   useEffect(() => {
     if (inside && !openOnHover) return;
-    const d = inside ? currentHoverDelay(passThrough ? 400 : 120) : 600;
+    const d = inside ? (noticeUp.current ? 120 : currentHoverDelay(passThrough ? 400 : 120)) : 600;
     if (!Number.isFinite(d)) return;
     const t = setTimeout(() => {
       // i-live: đang Live, không ghim, chuột rời island đã mở ⇒ thu về Orb (Live tiếp tục), không đứng mở đè lên việc đang làm.
       if (!inside && shown.current.expanded && !pinnedRef.current && decideCollapse(decisionHolds(), "hover-timeout") === "to-orb") { requestCollapseRef.current("hover-timeout"); return; }
-      setHoverOpen(inside);
+      if (inside && noticeUp.current) { setPeeking(true); return; }
+      setHoverOpen(inside); setPeeking(false);
     }, d);
     return () => clearTimeout(t);
   }, [inside, openOnHover, passThrough, holdTick]);
@@ -373,8 +382,8 @@ export function App() {
   }, [permsPending, liveOrb, pin, orb.view.windowed]);
   // Tiết kiệm pin (module "power"): dừng mọi hoạt ảnh lặp.
   const saving = !!powerOf(snap?.data.power)?.saving;
-  // Có yêu cầu quyền đang chờ: rê chuột không bung danh sách (nút sẽ biến mất dưới con trỏ).
-  // Yêu cầu quyền tới chỉ chặn việc *mở* bằng rê chuột, không thu panel đang mở (giữ bản nháp đang gõ).
+  // Đang hiện thông báo (xin quyền hay tin agent xong): rê chuột không bung island, chỉ nở chi tiết của thông báo.
+  // Thông báo tới chỉ chặn việc *mở* bằng rê chuột, không thu panel đang mở (giữ bản nháp đang gõ).
   const wasExpanded = useRef(false);
   // h-logic: đang giữ hoạt động (Live, đang trả lời, đang đọc, đang gõ, đang kéo thả): island đang mở thì KHÔNG tự thu vì rê chuột ra / mất focus / bấm ra ngoài / hết hẹn;
   // chỉ thu khi người dùng chủ ý (requestCollapse) hoặc hoạt động xong + 6 s ân hạn (để kịp nhìn kết quả).
@@ -382,7 +391,7 @@ export function App() {
   useEffect(() => { if (holds.length === 0) setForceClosed(false); }, [holds.length]);
   useEffect(() => { if (pinned || hoverOpen) setForceClosed(false); }, [pinned, hoverOpen]);
   const holdOpen = (keep && wasExpanded.current) || noticeOpen;
-  const wantExpanded = pinned || holdOpen || (hoverOpen && (wasExpanded.current || !(permsPending && arb?.mode === "notice")));
+  const wantExpanded = pinned || holdOpen || (hoverOpen && (wasExpanded.current || arb?.mode !== "notice"));
   // ---- ux-smart-ui: trợ lý đang nói chuyện thì KHÔNG để cây AssistantView bị gỡ (mic/TTS/barge-in chạy trong đó) ----
   const stageRef = useRef<HTMLDivElement>(null);
   const act = useAssistantActivity(stageRef, view === "assistant");
@@ -427,7 +436,13 @@ export function App() {
   shown.current = { expanded, view };
   // Thu lại thì về trang chủ lần sau. KHÔNG khi đang giữ hoạt động (holdOpen): gỡ cây trợ lý lúc đó là làm Live/bản nháp biến mất dù island vẫn đang mở.
   useEffect(() => { if (!pinned && !hoverOpen && !holdOpen && !keepRef.current && !ocOpen) { const t = setTimeout(() => { if (!keepRef.current) setView("home"); }, 800); return () => clearTimeout(t); } }, [pinned, hoverOpen, holdOpen, keepTick, ocOpen]); // keepRef đọc lúc hẹn giờ nổ: Orb vừa bật (thu do bỏ ghim/chuột rời lúc Live) thì giữ cây trợ lý, không về trang chủ làm Live biến mất
-  const mode: Mode = expanded ? "expanded" : arb?.mode === "notice" ? "notice" : "pill";
+  const heldNow = heldNotice(heldRef.current, arb?.mode === "notice" ? arb.primary : undefined, peeking && !expanded);
+  heldRef.current = heldNow;
+  const primary = heldNow ?? arb?.primary;
+  // Bung ra rồi (nhấp) hoặc thông báo chờ người đã xong: thôi xem trước.
+  useEffect(() => { if (peeking && (expanded || !heldNow)) setPeeking(false); }, [peeking, expanded, !heldNow]);
+  const mode: Mode = expanded ? "expanded" : arb?.mode === "notice" || heldNow ? "notice" : "pill";
+  noticeUp.current = mode === "notice";
   // Nội dung thật sự dựng: đang ở đĩa/orb thì rỗng, trừ khi phải giữ trợ lý (ẩn).
   // Bóng trò chuyện vừa mở: chờ Orb hiện rồi mới dựng cây trợ lý (ẩn) dưới đĩa, để đĩa đang co không lộ một mảng giao diện trợ lý. Cây đã dựng thì giữ nguyên.
   const treeUp = useRef(false);
@@ -488,9 +503,9 @@ export function App() {
       showTab();
       return;
     }
-    // Hoạt động có trang riêng (cùng tên module, hoặc biểu tượng lịch) thì mở đúng trang đó; không có thì mở trang chủ.
-    if (a?.summary.icon === "calendar" && findTab("calendar")) setView("calendar");
-    else if (a?.moduleId && findTab(a.moduleId)) setView(a.moduleId as View);
+    // Mở đúng trang của hoạt động (agent: đúng phiên đã báo); không có trang riêng thì mở trang chủ.
+    const to = noticeTarget(a, { hasTab: (id) => !!findTab(id), pendingPerms: snap?.permissions });
+    if (to) { setView(to.view as View); setOpenSession((o) => ({ id: to.sessionId ?? null, n: o.n + 1 })); }
     openFromClick();
   };
   // Tab Trợ lý: nới khung (cửa sổ lớn trước, thu nhỏ sau khi hoạt ảnh co lại xong để không bị cắt).
@@ -509,12 +524,12 @@ export function App() {
     if (mode !== "notice") return;
     const n = contentRef.current?.querySelector<HTMLElement>(".notice");
     if (!n) return;
-    const measure = () => { const kids = Array.from(n.children) as HTMLElement[]; setNoticeH(noticeHeightOf(kids.map((k) => k.offsetHeight))); setNoticeTerm(!!n.querySelector(".pq-term")); };
+    const measure = () => { const kids = Array.from(n.children) as HTMLElement[]; setNoticeH(noticeHeightOf(kids.map((k) => k.offsetHeight))); setNoticeTerm(!!n.querySelector(".pq-term, .nd")); };
     const ro = new ResizeObserver(measure);
     for (const k of Array.from(n.children)) ro.observe(k);
     measure();
     return () => ro.disconnect();
-  }, [mode, snap?.permissions.length, arb?.primary?.key]);
+  }, [mode, snap?.permissions.length, primary?.key, primary?.createdAt, peeking]);
 
   // Viên thuốc co giãn theo nội dung (như Dynamic Island): đo bề rộng tự nhiên của từng phần, không để khoảng trống thừa.
   useLayoutEffect(() => {
@@ -537,10 +552,10 @@ export function App() {
   const layout = snap?.layout ?? { marginTop: 8, floating: true, notchWidth: 0 };
 
   const sessionOf = (id?: string) => snap?.sessions.find((s) => s.id === id);
-  const primary = arb?.primary;
   const agentSession = primary?.moduleId === "agents" ? sessionOf((primary.data as { sessionId?: string } | undefined)?.sessionId) : undefined;
   // M6: hàng đợi thấy MỌI yêu cầu (mọi phiên), không chỉ của phiên đang nổi: yêu cầu cũ không bị chôn dưới yêu cầu mới.
-  const perms = agentSession ? (snap?.permissions ?? []) : [];
+  // Chỉ thông báo "đang chờ bạn" mang thẻ quyền: tin "đã xong" đang giữ dưới con trỏ không bị đổi thành thẻ duyệt lúc sắp nhấp.
+  const perms = agentSession && primary?.persistent ? (snap?.permissions ?? []) : [];
   const peek = peekOf(primary);
 
   // Kích thước theo ba trạng thái.
@@ -604,14 +619,14 @@ export function App() {
               {cmode === "pill" && !bubblesOn && snap.profile?.policy.display === "edge-reveal" && (snap.data.media || snap.profile.hiddenCount > 0) && <MovieEdge media={snap.data.media as never} hiddenCount={snap.profile.hiddenCount} onOpenInbox={openFromClick} />}
               {cmode === "pill" && !bubblesOn && snap.settings.modules.chips === true && ((snap.data.chips as unknown[] | undefined)?.length ?? 0) > 0 && <ProgressChips variant="pill" />}
               {cmode === "notice" && primary && (agentSession
-                ? <AgentNotice session={agentSession} now={now} perms={perms} onOpen={openFromClick} sessions={snap?.sessions} defaults={snap ? permDefaults(snap) : undefined} />
+                ? <AgentNotice session={agentSession} now={now} perms={perms} onOpen={() => openActivity(primary)} detail={peeking} sessions={snap?.sessions} defaults={snap ? permDefaults(snap) : undefined} />
                 : peek
                   ? <div className="notice" onClick={openFromClick}><div className="notice-row"><PeekView data={peek} /></div></div>
                   : reminderOf(primary)
-                    ? <ReminderNotice a={primary} now={now} onOpen={() => openActivity(primary)} />
-                    : <GenericNotice a={primary} now={now} onOpen={() => openActivity(primary)} />)}
+                    ? <ReminderNotice a={primary} now={now} detail={peeking} onOpen={() => openActivity(primary)} />
+                    : <GenericNotice a={primary} now={now} detail={peeking} onOpen={() => openActivity(primary)} />)}
               {cmode === "expanded" && (
-                <Expanded snap={snap} pinned={hardPinned} view={view} setView={setView} focusSignal={focusSignal} autoListen={autoListen} onHeight={setContentH} onPin={togglePin} toast={toast} setToast={setToast} />
+                <Expanded snap={snap} pinned={hardPinned} view={view} setView={setView} focusSignal={focusSignal} autoListen={autoListen} onHeight={setContentH} onPin={togglePin} toast={toast} setToast={setToast} openSession={openSession} />
               )}
             </div>
         </IslandFrame>

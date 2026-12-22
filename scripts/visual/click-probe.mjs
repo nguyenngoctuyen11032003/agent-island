@@ -41,6 +41,7 @@ try {
   // Đổi tab dồn dập: giao diện phải còn trả lời và đúng tab cuối.
   await c.eval(`(async () => { const b = [...document.querySelectorAll('.dock-track .dock-btn')]; for (let i = 0; i < 60; i++) { b[i % b.length].click(); await new Promise((r) => setTimeout(r, 25)); } })()`);
   await sleep(600);
+  if (!(await c.eval("!!document.querySelector('.dock [data-dock-id=notes]')"))) console.log("DOCK MẤT:", (await c.eval("document.querySelector('.island')?.outerHTML.slice(0, 900)")));
   await visit("sau 60 lần đổi", `(document.querySelector('.dock [data-dock-id=notes].on') || document.querySelector('.dock [data-dock-id=notes]').click())`);
   if (!(await c.eval("!!document.querySelector('.nte-panel')"))) { bad++; console.log("KHÔNG mở được Ghi chú sau khi đổi dồn dập"); }
 } finally { await app.close(); }

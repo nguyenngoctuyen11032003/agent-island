@@ -8,6 +8,7 @@ import "../../src/renderer/design/components.css";
 import "../../src/renderer/island.css";
 import "../../src/renderer/feature-styles.island";
 import "../../src/renderer/island-compact.css";
+import "../../src/renderer/live-look.css";
 import "../../src/renderer/styles/a11y.css?island";
 import { Fragment, useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";

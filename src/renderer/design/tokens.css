@@ -107,6 +107,9 @@
   --ai-hue-violet-soft: #c084fc;
   --ai-hue-lilac: #c4a7ff;
   --ai-hue-pink: #ff6ac8;
+  --ai-hue-orange: #ff8f40; /* màu riêng từng trang island (live-look.css) */
+  --ai-hue-yellow: #ffd84a;
+  --ai-hue-mint: #5be3b0;
   --ai-ink: #0b0b10; /* chữ đậm trên nút trắng/sáng */
   --ai-wash: #ffffff; /* lớp phủ làm SÁNG bề mặt tối (sáng: đen); dùng với color-mix */
   --ai-shade: #000000; /* lớp phủ/bóng đổ; dùng với color-mix */
@@ -190,6 +193,9 @@
   --ai-hue-violet-soft: #8a3fd0;
   --ai-hue-lilac: #6b46c1;
   --ai-hue-pink: #b81d85;
+  --ai-hue-orange: #a84300;
+  --ai-hue-yellow: #7a5c00;
+  --ai-hue-mint: #0b6b4a;
   --ai-wash: #000000;
   --ai-shadow-1: 0 1px 2px rgba(0, 0, 0, 0.06);
   --ai-shadow-2: 0 4px 16px rgba(0, 0, 0, 0.08);

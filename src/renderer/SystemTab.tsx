@@ -1,6 +1,7 @@
 import { Skeleton } from "./design";
 import { useT } from "./i18n";
 import { Icon } from "./icons";
+import { Bars, Gauge, cpuHistory } from "./viz";
 
 interface TopProc { name: string; pid: number; cpu: number; ramMb: number; agent: boolean; title?: string; icon?: string; count?: number }
 export interface SystemState {
@@ -11,23 +12,16 @@ export interface SystemState {
 /** Có số đọc nhiệt thật? (main trả mã "unavailable"; chuỗi tiếng Việt cũ vẫn coi là không có). */
 const hasThermal = (v?: string) => !!v && v !== "unavailable" && v !== "không khả dụng";
 const tone = (v: number) => (v >= 90 ? "hot" : v >= 70 ? "warm" : "");
-const TONE_C: Record<string, string> = { hot: "var(--ai-danger)", warm: "var(--ai-warning)", "": "var(--accent, var(--ai-accent))" };
 
-/** Ô đo gọn kiểu widget iOS: vòng nhỏ bên trái, số lớn + nhãn bên phải. Ba ô nằm một hàng, cả trang không cần cuộn. */
-function Tile({ label, pct, value, sub, hotText, tone: fixed }: { label: string; pct: number; /** Ép sắc thái: với pin, số cao là tốt nên không theo ngưỡng "cao = nóng". */ tone?: "" | "hot"; value: string; sub: string; hotText: string }) {
-  const r = 15, c = 2 * Math.PI * r, p = Math.max(0, Math.min(100, pct));
+/** Một chỉ số: cung đo có số ở giữa, tên và chi tiết bên dưới. Mỗi chỉ số một màu; vượt ngưỡng thì đổi sang màu cảnh báo kèm biểu tượng. */
+function Meter({ id, label, pct, value, sub, hotText, tone: fixed }: { id: string; label: string; pct: number; /** Ép sắc thái: với pin, số cao là tốt nên không theo ngưỡng "cao = nóng". */ tone?: "" | "hot"; value: string; sub: string; hotText: string }) {
+  const p = Math.max(0, Math.min(100, pct));
   const tn = fixed ?? tone(p);
   return (
-    <div className={`gtile ${tn}`} role="meter" aria-label={label} aria-valuenow={Math.round(p)} aria-valuemin={0} aria-valuemax={100}>
-      <svg width="38" height="38" viewBox="0 0 38 38" aria-hidden="true">
-        <circle cx="19" cy="19" r={r} className="g-track" />
-        <circle cx="19" cy="19" r={r} className="g-val" style={{ stroke: TONE_C[tn], strokeDasharray: c, strokeDashoffset: c * (1 - p / 100) }} />
-      </svg>
-      <div className="gt-txt">
-        <span className="gt-lbl">{label}</span>
-        <span className="gt-num">{value}{tn ? <><span className="ent-sys-warn"><Icon name="warn" size={11} /></span><span className="ent-sr"> ({hotText})</span></> : null}</span>
-        <span className="gt-sub">{sub}</span>
-      </div>
+    <div className={`sm ${id} ${tn}`} role="meter" aria-label={label} aria-valuenow={Math.round(p)} aria-valuemin={0} aria-valuemax={100}>
+      <Gauge value={p / 100}><b>{value}</b></Gauge>
+      <span className="sm-lbl">{label}{tn ? <><span className="ent-sys-warn"><Icon name="warn" size={11} /></span><span className="ent-sr"> ({hotText})</span></> : null}</span>
+      <span className="sm-sub">{sub}</span>
     </div>
   );
 }
@@ -40,11 +34,14 @@ export function SystemTab({ s }: { s?: SystemState }) {
   const maxCpu = Math.max(1, ...s.top.map((p) => p.cpu));
   return (
     <div className="sys v2">
-      <section className="gtiles">
-        <Tile label={t("cpu")} pct={s.cpu} value={`${s.cpu}%`} sub={t("cpuLoad")} hotText={t("controls.usageHigh" as never)} />
-        <Tile label={t("ram")} pct={s.ramUsedPct} value={`${Math.round(s.ramUsedPct)}%`} sub={`${s.ramUsedGb}/${s.ramTotalGb} GB`} hotText={t("controls.usageHigh" as never)} />
-        {s.battery && <Tile label={t("battery")} pct={s.battery.pct} tone={s.battery.pct <= 15 && !s.battery.charging ? "hot" : ""} value={`${s.battery.pct}%`} sub={s.battery.charging ? t("charging") : ""} hotText={t("battery")} />}
-        {diskPct !== undefined && <Tile label={t("disk")} pct={diskPct} value={`${Math.round(diskPct)}%`} sub={`${s.diskFreeGb} GB ${t("free")}`} hotText={t("controls.usageHigh" as never)} />}
+      <section className={`sys-cpu ${tone(s.cpu)}`} role="meter" aria-label={t("cpu")} aria-valuenow={Math.round(s.cpu)} aria-valuemin={0} aria-valuemax={100}>
+        <span className="sys-cpu-n"><b>{Math.round(s.cpu)}<small>%</small></b><span>{t("cpu")}{tone(s.cpu) ? <><span className="ent-sys-warn"><Icon name="warn" size={11} /></span><span className="ent-sr"> ({t("controls.usageHigh" as never)})</span></> : null}</span></span>
+        <Bars values={cpuHistory()} />
+      </section>
+      <section className="sms">
+        <Meter id="ram" label={t("ram")} pct={s.ramUsedPct} value={`${Math.round(s.ramUsedPct)}%`} sub={`${s.ramUsedGb}/${s.ramTotalGb} GB`} hotText={t("controls.usageHigh" as never)} />
+        {s.battery && <Meter id="bat" label={t("battery")} pct={s.battery.pct} tone={s.battery.pct <= 15 && !s.battery.charging ? "hot" : ""} value={`${s.battery.pct}%`} sub={s.battery.charging ? t("charging") : ""} hotText={t("battery")} />}
+        {diskPct !== undefined && <Meter id="disk" label={t("disk")} pct={diskPct} value={`${Math.round(diskPct)}%`} sub={`${s.diskFreeGb} GB ${t("free")}`} hotText={t("controls.usageHigh" as never)} />}
       </section>
       {/* Chỉ hiện thông tin có thật: pin (nếu có), nhiệt độ (nếu Windows cho đọc). */}
       {hasThermal(s.thermal) && (
