@@ -403,30 +403,36 @@ export class UpdateService {
     const m = this.manifest, file = this.file;
     if (this.st.state !== "ready" || !m || !file) return this.fail(new UpdateError("not-ready", "Chưa có bản cập nhật đã kiểm tra"));
     if (this.busy) return this.st;
-    if (this.d.beforeInstall) {
-      let ok = false;
-      try { ok = !!(await this.d.beforeInstall({ from: this.d.currentVersion, to: m.version, notes: m.notes, canRollback: !!this.d.rollback?.canRollbackTo?.(this.d.currentVersion) })); } catch { ok = false; }
-      if (!ok) return this.set(this.readyStatus(m)); // người dùng hủy: giữ nguyên "đã tải, sẵn sàng", không cài gì
-    }
+    // Giữ cờ bận suốt hộp thoại xác nhận + băm lại tệp (vài giây với bộ cài lớn): bấm "Cài đặt" hai lần liền không được chạy trình cài hai lần.
+    this.busy = true;
     try {
-      const actual = await sha256File(file);
-      if (!hashMatches(m.sha256, actual)) {
-        rmSync(file, { force: true });
-        this.file = null;
-        throw new UpdateError("hash-mismatch", "Tệp cài đặt đã bị thay đổi sau khi tải: đã xóa");
+      if (this.d.beforeInstall) {
+        let ok = false;
+        try { ok = !!(await this.d.beforeInstall({ from: this.d.currentVersion, to: m.version, notes: m.notes, canRollback: !!this.d.rollback?.canRollbackTo?.(this.d.currentVersion) })); } catch { ok = false; }
+        if (!ok) return this.set(this.readyStatus(m)); // người dùng hủy: giữ nguyên "đã tải, sẵn sàng", không cài gì
       }
-    } catch (e) {
-      return this.fail(e instanceof UpdateError ? e : new UpdateError("io", (e as Error).message), { canRetryDownload: true });
+      try {
+        const actual = await sha256File(file);
+        if (!hashMatches(m.sha256, actual)) {
+          rmSync(file, { force: true });
+          this.file = null;
+          throw new UpdateError("hash-mismatch", "Tệp cài đặt đã bị thay đổi sau khi tải: đã xóa");
+        }
+      } catch (e) {
+        return this.fail(e instanceof UpdateError ? e : new UpdateError("io", (e as Error).message), { canRetryDownload: true });
+      }
+      try { this.d.rollback?.prepareInstall({ from: this.d.currentVersion, to: { version: m.version, sha256: m.sha256, size: m.size, url: m.url } }); } catch { /* không có bản ghi rollback: vẫn cài, nhưng main đã ghi log */ }
+      const s = this.set({ state: "installing", current: this.d.currentVersion, version: m.version });
+      try {
+        await this.d.launchInstaller(file);
+      } catch (e) {
+        return this.fail(new UpdateError("launch-failed", (e as Error).message));
+      }
+      this.d.quit();
+      return s;
+    } finally {
+      this.busy = false;
     }
-    try { this.d.rollback?.prepareInstall({ from: this.d.currentVersion, to: { version: m.version, sha256: m.sha256, size: m.size, url: m.url } }); } catch { /* không có bản ghi rollback: vẫn cài, nhưng main đã ghi log */ }
-    const s = this.set({ state: "installing", current: this.d.currentVersion, version: m.version });
-    try {
-      await this.d.launchInstaller(file);
-    } catch (e) {
-      return this.fail(new UpdateError("launch-failed", (e as Error).message));
-    }
-    this.d.quit();
-    return s;
   }
 
   /**

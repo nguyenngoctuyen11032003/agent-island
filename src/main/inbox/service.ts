@@ -1,5 +1,5 @@
-import { fold } from "../../core/notif-rules";
-import { decide, explain, ShowWindow, toDecideItem, type DecideContext, type DecideRules } from "../../core/inbox-decide";
+import { vipMatch } from "../../core/notif-rules";
+import { decide, explain, ShowWindow, toDecideItem, type DecideContext, type DecideRules, type MuteEntry } from "../../core/inbox-decide";
 import { buildDigest, type DigestItem } from "../../core/inbox-digest";
 import { initialHealth, localDay, reduceHealth, toHealthView, type HealthState } from "../../core/inbox-health";
 import { healthSourceLabel, localSourceLabel, type Lang } from "../../core/inbox-labels";
@@ -163,21 +163,32 @@ export function createInboxService(d: ServiceDeps) {
     wasQuiet = quiet;
     lastObservedAt = at;
   };
-  const decideContext = (n: NormalizedItem, vipSeen: number): DecideContext => {
+  /** Tắt tiếng theo cuộc trò chuyện nằm ở bảng conversations (không phải mutes): đưa vào ngữ cảnh để tin mới của cuộc đó bị "silent". */
+  const conversationMutes = (convId: string | undefined, at: number): MuteEntry[] => {
+    if (!convId) return [];
+    const c = store.conversation(convId);
+    if (!c) return [];
+    if (c.mutedForever) return [{ scope: "conversation", target: convId }];
+    return c.mutedUntil !== undefined && c.mutedUntil > at ? [{ scope: "conversation", target: convId, until: c.mutedUntil }] : [];
+  };
+  const decideContext = (n: NormalizedItem, vipSeen: number, storedConvId?: string): DecideContext => {
     const q = d.context(), at = now();
     observeQuiet(at);
     return {
       at, dnd: q.dnd, dndOwners: q.dndOwners, locked: q.locked, screenShare: q.screenShare, fullscreen: q.fullscreen,
       ...(q.quietProfile !== undefined ? { quietProfile: q.quietProfile } : {}),
       storm: showWindow.counts(n.sourceId, n.conversation?.id, at),
-      recentFromSender2m: vipSeen, mutes: store.activeMutes(at).map((m) => ({ scope: m.scope === "source" ? "source" : m.scope, target: m.target, ...(m.until !== undefined ? { until: m.until } : {}) })),
+      recentFromSender2m: vipSeen,
+      mutes: [...store.activeMutes(at).map((m) => ({ scope: m.scope === "source" ? "source" : m.scope, target: m.target, ...(m.until !== undefined ? { until: m.until } : {}) })), ...conversationMutes(storedConvId, at)],
       rulesVersion: 1, builtinRulesVersion: 1,
     } as DecideContext;
   };
 
   const decideAndRecord = (n: NormalizedItem, itemId: string, vip: boolean, reliability: Source["reliability"], recent: number): Decision => {
-    const ctx = decideContext(n, recent);
-    const item = toDecideItem(n, { id: itemId, vip, reliability });
+    // conversationId của KHO (băm có khóa) khác id chuẩn hóa trong n: dùng bản của kho để khớp mute theo cuộc trò chuyện.
+    const storedConv = store.get(itemId)?.conversationId;
+    const ctx = decideContext(n, recent, storedConv);
+    const item = toDecideItem(n, { id: itemId, vip, reliability, ...(storedConv ? { conversationId: storedConv } : {}) });
     const dec = decide(item, ctx, rules());
     const { seq: _s, ...rest } = dec;
     const stored = store.recordDecision(itemId, rest);
@@ -187,8 +198,8 @@ export function createInboxService(d: ServiceDeps) {
 
   const isVip = (name: string | undefined) => {
     if (!name) return false;
-    const f = fold(name);
-    return settings().vipNames.some((v) => { const g = fold(v); return g.length > 0 && f.includes(g); });
+    // Khớp theo cụm từ trọn vẹn như vipMatch (lõi quyết định): "An" không làm "Joanna" thành ưu tiên, mục 1 ký tự bị bỏ qua.
+    return vipMatch(settings().vipNames, { app: "", title: name }) !== undefined;
   };
 
   const toIngest = (n: NormalizedItem, raw: RawInboxItem, src: Source, secret?: { code: string; until: number; issuer?: string }): IngestInput => {
@@ -294,7 +305,7 @@ export function createInboxService(d: ServiceDeps) {
     for (const it of store.listPending()) {
       try {
         const norm = pendingToDecideItem(it);
-        const ctx = decideContext({ sourceId: it.sourceId, conversation: it.conversationId ? { id: it.conversationId } : undefined } as unknown as NormalizedItem, 0);
+        const ctx = decideContext({ sourceId: it.sourceId, conversation: it.conversationId ? { id: it.conversationId } : undefined } as unknown as NormalizedItem, 0, it.conversationId);
         const dec = decide(norm, ctx, rules());
         const { seq: _s, ...rest } = dec;
         store.recordDecision(it.id, rest);

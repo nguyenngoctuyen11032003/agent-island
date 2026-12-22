@@ -67,6 +67,8 @@ export interface RemindService {
 }
 
 const GROUP = "rmd";
+/** Cho phép bộ lập lịch gọi sớm tối đa chừng này so với giờ hẹn (cửa sổ gộp nhịp ±250 ms; đồng hồ lùi nhẹ). */
+const EARLY_SLACK_MS = 1000;
 const timeTaskId = (id: string) => `rmd:t:${id}`;
 const APP_TASK = "rmd:apps";
 
@@ -117,7 +119,7 @@ export function createRemindService(deps: RemindServiceDeps): RemindService {
     armed.delete(id);
     if (!deps.settings().reminders) return;
     const t = now();
-    if (t < dueOf(r) - 1000) { arm(r); return; } // đồng hồ vừa lùi: chưa tới giờ
+    if (t < dueOf(r) - EARLY_SLACK_MS) { arm(r); return; } // đồng hồ vừa lùi: chưa tới giờ
     fire(r, t);
   }
 
@@ -136,12 +138,14 @@ export function createRemindService(deps: RemindServiceDeps): RemindService {
     const due = dueOf(r);
     let updated: StoredReminder | undefined;
     if (r.trigger.kind === "time") {
-      const snoozeFire = r.snoozeUntil !== undefined && r.snoozeUntil <= t;
-      const atFire = r.trigger.at <= t;
+      // Bộ lập lịch gộp nhịp nên có thể gọi sớm vài trăm ms (onDue chấp nhận sớm tới EARLY_SLACK_MS): tính "đã tới hạn" với cùng độ lệch,
+      // và lần lặp kế tính từ max(t, hạn) để không gắn lại đúng mốc cũ (sẽ báo hai lần).
+      const snoozeFire = r.snoozeUntil !== undefined && r.snoozeUntil <= t + EARLY_SLACK_MS;
+      const atFire = r.trigger.at <= t + EARLY_SLACK_MS;
       updated = store.update(r.id, (d) => {
         d.firedAt = t;
         if (snoozeFire) delete d.snoozeUntil;
-        if (isRepeating(d) && d.trigger.kind === "time" && atFire) d.trigger = { kind: "time", at: nextRepeat(zone, d.trigger.at, t, d.repeat as "daily" | "weekdays") };
+        if (isRepeating(d) && d.trigger.kind === "time" && atFire) d.trigger = { kind: "time", at: nextRepeat(zone, d.trigger.at, Math.max(t, d.trigger.at), d.repeat as "daily" | "weekdays") };
       });
     } else {
       updated = store.update(r.id, (d) => { d.firedAt = t; delete d.snoozeUntil; });

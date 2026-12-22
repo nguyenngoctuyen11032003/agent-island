@@ -292,7 +292,9 @@ describe("xác thực và thu hồi", () => {
     const dev = await pair(h);
     const n = await nonce(h, dev, 1);
     h.core.revoke(dev.id);
-    expect((await h.call("POST", "/decide", { headers: h.auth(dev), body: { permId: 1, decision: "allow", nonce: n } })).status).toBe(401);
+    // Kết nối MỚI (agent: false): bộ quét (sweepMs 40 ms) có thể đóng socket keep-alive cũ của thiết bị vừa thu hồi đúng lúc gửi
+    // yêu cầu → ECONNRESET chập chờn thay vì 401. Socket mới chưa gắn với thiết bị nào nên không bị quét.
+    expect((await h.call("POST", "/decide", { headers: h.auth(dev), body: { permId: 1, decision: "allow", nonce: n }, agent: false })).status).toBe(401);
     expect(h.perms.decided).toEqual([]);
   });
 });

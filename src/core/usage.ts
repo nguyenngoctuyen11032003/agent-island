@@ -73,10 +73,14 @@ export class UsageTracker {
   /** true nếu thứ island hiển thị đã đổi. */
   set(agent: string, windows: UsageWindow[]): boolean {
     const now = this.now();
+    // Hai cửa sổ cùng độ dài (seven_day và spend_limit hằng tuần đều 10080 phút) không được dùng chung mẫu tốc độ: đánh số theo thứ tự xuất hiện.
+    const seen = new Map<number, number>();
     const live = windows
       .filter((w) => w.resetsAt === undefined || w.resetsAt * 1000 > now)
       .map((w) => {
-        const key = `${agent}:${w.minutes}`;
+        const nth = seen.get(w.minutes) ?? 0;
+        seen.set(w.minutes, nth + 1);
+        const key = nth === 0 ? `${agent}:${w.minutes}` : `${agent}:${w.minutes}#${nth}`;
         let list = this.samples.get(key) ?? [];
         // Reset (tỉ lệ giảm): tốc độ tính lại từ đầu.
         if (list.length && w.used < list[list.length - 1]![1]) list = [];

@@ -31,8 +31,11 @@ export function parseBluetooth(raw: unknown): BluetoothState {
     if (!isRecord(d)) continue;
     const id = containerKey(d.container);
     const name = text(d.name, 128).trim();
-    if (!id || !name || seen.has(id)) continue;
-    seen.set(id, { id, name, kind: btKindOf(text(d.category, 64)), connected: radio === "on" && d.connected === true, battery: battery.get(id) ?? null });
+    if (!id || !name) continue;
+    const cur: BtDevice = { id, name, kind: btKindOf(text(d.category, 64)), connected: radio === "on" && d.connected === true, battery: battery.get(id) ?? null };
+    const prev = seen.get(id);
+    // Một thiết bị có nhiều điểm kết nối (Classic + LE) cùng ContainerId: gộp như parseWifi, chỉ cần MỘT bản đang kết nối là coi đang kết nối.
+    seen.set(id, prev ? { ...prev, connected: prev.connected || cur.connected, battery: prev.battery ?? cur.battery } : cur);
   }
   const devices = [...seen.values()].sort((a, b) => Number(b.connected) - Number(a.connected) || a.name.localeCompare(b.name)).slice(0, MAX_DEVICES);
   return { status: "ok", radio, devices };

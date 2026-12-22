@@ -6,7 +6,7 @@ import { ConflictList } from "../calendar/ConflictList";
 import { dayLabel, timeOf } from "../calendar/format";
 import { useTc } from "../calendar/i18n";
 import {
-  afterMeeting, conflictLines, conflictPartners, conflictsSoon, groupTimeline, notMeetingTarget, offlineInfo, pickHero, reminderFor, shouldPrepare,
+  afterMeeting, conflictLines, conflictPartners, conflictsSoon, groupTimeline, hasCalendarSource, notMeetingTarget, offlineInfo, pickHero, reminderFor, shouldPrepare,
   type TaskEntry, type TodayStatus,
 } from "../calendar/m3-model";
 import { MissedCards } from "../calendar/MissedCards";
@@ -87,7 +87,7 @@ export function TodayView(p: TodayViewProps) {
     );
   }
 
-  const hasSource = (state?.calendars.length ?? 0) > 0 || (state?.accounts?.length ?? 0) > 0;
+  const hasSource = hasCalendarSource(state);
   const empty = p.entries.length === 0;
   const heroItem = hero ? items.find((x) => x.key === hero.entry.key) : undefined;
   const heroPartners = hero ? conflictPartners(hero.entry.key, p.conflicts, items) : [];

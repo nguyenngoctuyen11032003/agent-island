@@ -17,7 +17,7 @@
 .ab-seg:hover { color: var(--ai-fg); background: var(--ai-surface-hover); }
 .ab-seg.on { background: var(--ai-surface-1); color: var(--ai-fg); box-shadow: var(--ai-shadow-1); font-weight: var(--ai-fw-semibold); }
 .ab-seg-n { min-width: 18px; padding: 0 5px; border-radius: var(--ai-r-pill); font-size: var(--ab-fs-s); font-weight: var(--ai-fw-semibold); font-variant-numeric: var(--ai-num); line-height: 18px; text-align: center; background: var(--ai-surface-3); color: var(--ai-fg-muted); }
-.ab-seg.zero .ab-seg-n { opacity: .85; }
+.ab-seg.zero .ab-seg-n { color: var(--ai-fg-faint); } /* mờ bằng token màu (đạt ≥4.5:1), không dùng opacity vì opacity kéo tương phản xuống ~3:1 */
 .ab-seg-needs:not(.zero) .ab-seg-n { background: var(--ai-warning); color: var(--ai-fg-on-accent); }
 .ab-seg-running:not(.zero) .ab-seg-n { background: var(--ai-accent-soft); color: var(--ai-accent); }
 .ab-seg-done:not(.zero) .ab-seg-n { background: var(--ai-success-soft); color: var(--ai-success); }
@@ -34,7 +34,7 @@
 .ab-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 
 /* ---- hàng phiên ---- */
-.ab-row { position: relative; display: flex; align-items: center; gap: var(--ai-sp-1); padding: 8px var(--ai-sp-2) 8px 6px; border-radius: var(--ai-r-lg); 
+.ab-row { position: relative; display: flex; align-items: center; gap: var(--ai-sp-1); padding: 8px var(--ai-sp-2) 8px 6px; border-radius: var(--ai-r-lg);
   transition: background-color var(--ai-dur-fast) linear; -webkit-tap-highlight-color: transparent; }
 .ab-row:hover { background: color-mix(in srgb, var(--ai-fg) 6%, transparent); }
 .ab-row:active { background: color-mix(in srgb, var(--ai-fg) 10%, transparent); }
@@ -45,7 +45,7 @@
 .ab-row.ab-pinned:not(.ab-needs) { box-shadow: inset 0 0 0 1px var(--ai-accent-soft); }
 .ab-row.ab-idle { opacity: .78; }
 
-.ab-main { display: flex; align-items: center; gap: var(--ai-sp-3); flex: 1; min-width: 0; border-radius: var(--ai-r-md); cursor: pointer; }
+.ab-main { display: flex; align-items: center; gap: var(--ai-sp-3); flex: 1; min-width: 0; border-radius: var(--ai-r-md); cursor: pointer; } /* tay chỉ đặt ở vùng thật sự bấm được (role=button), không đặt trên <li> */
 .ab-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .ab-l1 { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .ab-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--ab-fs-m); font-weight: var(--ai-fw-semibold); letter-spacing: -.01em; color: var(--ai-fg); }

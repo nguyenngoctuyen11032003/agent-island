@@ -42,9 +42,16 @@ export function prettyAccelerator(acc: string, isMac = false): string {
   return acc.split("+").map((p) => (p === "CommandOrControl" ? (isMac ? "⌘" : "Ctrl") : p === "Super" ? (isMac ? "⌘" : "Win") : p === "Return" ? "Enter" : p)).join(" + ");
 }
 
-/** So sánh hai phím tắt không phân biệt thứ tự/hoa thường. */
-export function sameAccelerator(a: string, b: string): boolean {
-  const n = (s: string) => s.split("+").map((x) => x.trim().toLowerCase()).filter(Boolean).sort().join("+");
+/**
+ * So sánh hai phím tắt không phân biệt thứ tự/hoa thường và các tên khác nhau của cùng một phím bổ trợ:
+ * trên Windows/Linux CommandOrControl = CmdOrCtrl = Control = Ctrl; Option = Alt; Meta = Super.
+ * Trên macOS CommandOrControl là Cmd (khác Control); Cmd/Command luôn giữ riêng (không phải Ctrl trên Windows).
+ */
+export function sameAccelerator(a: string, b: string, isMac = false): boolean {
+  const ALIAS: Record<string, string> = {
+    commandorcontrol: isMac ? "cmd" : "ctrl", cmdorctrl: isMac ? "cmd" : "ctrl", control: "ctrl", command: "cmd", option: "alt", meta: "super",
+  };
+  const n = (s: string) => s.split("+").map((x) => { const t = x.trim().toLowerCase(); return ALIAS[t] ?? t; }).filter(Boolean).sort().join("+");
   return !!a && !!b && n(a) === n(b);
 }
 
@@ -86,7 +93,7 @@ export function applyHotkeyDefaults<T extends Record<string, unknown>>(j: T): T 
 }
 
 const MODS = new Set(["commandorcontrol", "cmdorctrl", "control", "ctrl", "command", "cmd", "alt", "option", "altgr", "shift", "super", "meta"]);
-const KEY_RE = /^(?:[A-Z0-9]|F(?:[1-9]|1\d|2[0-4])|num[0-9]|Space|Return|Tab|Up|Down|Left|Right|Home|End|PageUp|PageDown|Insert|numadd|numsub|nummult|numdiv|numdec|[-=,./`[\]\;'])$/;
+const KEY_RE = /^(?:[A-Z0-9]|F(?:[1-9]|1\d|2[0-4])|num[0-9]|Space|Return|Tab|Up|Down|Left|Right|Home|End|PageUp|PageDown|Insert|numadd|numsub|nummult|numdiv|numdec|[-=,./`[\]\\;'])$/; // gồm cả dấu \ (phím Backslash do captureAccelerator tạo ra)
 
 /** Kiểm chuỗi phím tắt nhận từ renderer (IPC): "" (tắt) hoặc dạng captureAccelerator tạo ra. */
 export function isValidAccelerator(v: unknown): v is string {

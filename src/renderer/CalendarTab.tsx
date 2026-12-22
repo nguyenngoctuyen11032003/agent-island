@@ -6,7 +6,7 @@ import { calendarClient } from "./calendar/client";
 import { ConflictList } from "./calendar/ConflictList";
 import { EventRow } from "./calendar/EventRow";
 import { useTc } from "./calendar/i18n";
-import { conflictLines, conflictPartners, conflictsSoon, mergeM3State, notMeetingTarget, reminderFor } from "./calendar/m3-model";
+import { calendarNames, conflictLines, conflictPartners, conflictsSoon, hasCalendarSource, mergeM3State, notMeetingTarget, reminderFor } from "./calendar/m3-model";
 import { MissedCards } from "./calendar/MissedCards";
 import { NowCard, nowEventOf } from "./calendar/NowCard";
 import { Empty, Skeleton } from "./calendar/Placeholders";
@@ -34,12 +34,13 @@ export function CalendarTab({ now, setToast, snap }: IslandTabProps) {
   const join = (key: string) => { void actions.join(key); };
   const dismiss = (key: string) => { void actions.dismiss(key); };
   const refresh = () => { void cal.refresh().catch(() => setToast(t("calendar.errorLoad"))); };
-  const names = useMemo(() => new Map(state?.calendars.map((c) => [c.id, c.name]) ?? []), [state]);
+  const names = useMemo(() => calendarNames(state), [state]);
   const buckets = useMemo(() => dayBuckets(state?.items ?? [], now), [state, now]);
 
   if (failed) return <ErrorState title={t("calendar.errorLoad")} detail={tc("todayErrorHint")} fix={tc("errorFix")} retryLabel={t("calendar.retry")} onRetry={reload} />;
   if (!state) return <Skeleton label={t("calendar.loading")} />;
-  if (!state.calendars.length) {
+  // Có tài khoản Google/Microsoft/CalDAV mà không có lịch iCal vẫn là có nguồn lịch (sự kiện nằm trong state.items).
+  if (!hasCalendarSource(state)) {
     return <Empty icon="calendar" title={t("calendar.emptyNoCal")} hint={t("calendar.emptyNoCalHint")}
       action={<Button variant="primary" size="sm" icon="plus" onClick={() => void window.island.invoke("app:settings", "#calendar")}>{t("calendar.openSettings")}</Button>} />;
   }

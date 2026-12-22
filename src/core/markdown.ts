@@ -116,7 +116,8 @@ export function parseMarkdown(src: string): Block[] {
       continue;
     }
     if (!line.trim()) { flushPara(); continue; }
-    const h = /^(#{1,6})\s+(.+?)\s*#*\s*$/.exec(line);
+    // Dấu # đóng kiểu ATX phải cách ra một khoảng trắng; "## Học C#" giữ nguyên chữ C#.
+    const h = /^(#{1,6})\s+(.+?)(?:\s+#+)?\s*$/.exec(line);
     if (h) { flushPara(); blocks.push({ t: "h", level: h[1]!.length as 1 | 2 | 3 | 4 | 5 | 6, c: parseInline(h[2]!) }); continue; }
     // Bảng GFM: dòng tiêu đề có "|" + dòng phân cách "---|:--:"
     if (line.includes("|") && i + 1 < lines.length && TABLE_SEP.test(lines[i + 1]!) && lines[i + 1]!.includes("-")) {

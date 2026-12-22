@@ -133,9 +133,15 @@ export function parseTimer(q: string, focusMinutes = 25): { minutes: number; lab
 }
 
 export function formatDuration(minutes: number): string {
-  if (minutes < 1) return `${Math.round(minutes * 60)}s`;
-  const h = Math.floor(minutes / 60), m = Math.round(minutes % 60);
-  return h ? `${h}h${m ? String(m).padStart(2, "0") : ""}` : `${m}′`;
+  // Tính theo GIÂY rồi mới tách (tránh "1h60" khi phút lẻ làm tròn lên 60); dưới 1 giờ hiện cả giây lẻ ("1′30″"), từ 1 giờ làm tròn phút.
+  const total = Math.round(minutes * 60);
+  if (total < 60) return `${total}s`;
+  if (total >= 3600) {
+    const mins = Math.round(total / 60), h = Math.floor(mins / 60), m = mins % 60;
+    return `${h}h${m ? String(m).padStart(2, "0") : ""}`;
+  }
+  const m = Math.floor(total / 60), sec = total % 60;
+  return sec ? `${m}′${String(sec).padStart(2, "0")}″` : `${m}′`;
 }
 
 /* ----------------------------------------------------- Agent, web, loại */

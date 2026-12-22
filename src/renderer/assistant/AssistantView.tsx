@@ -262,11 +262,11 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
   }, []);
   const hush = useCallback(() => { speaker.current.cancel(); setSpeaking(false); }, []);
   useEffect(() => onEndLiveRequest(() => { setLive(false); hush(); }), [hush]);
-  const speech = useRef<{ id: string | null; len: number; chunker: SentenceChunker }>({ id: null, len: 0, chunker: new SentenceChunker(24, 120, FIRST_CHUNK_MIN) });
+  const speech = useRef<{ id: string | null; len: number; chunker: SentenceChunker }>({ id: null, len: 0, chunker: new SentenceChunker(24, 120, FIRST_CHUNK_MIN, voiceLang) });
   useEffect(() => {
     const sp = speech.current;
     if (st.activeId && st.activeId !== sp.id) {
-      sp.id = st.activeId; sp.len = 0; sp.chunker = new SentenceChunker(24, 120, FIRST_CHUNK_MIN);
+      sp.id = st.activeId; sp.len = 0; sp.chunker = new SentenceChunker(24, 120, FIRST_CHUNK_MIN, voiceLang);
       traceBind(st.activeId);
       if (live) setCaption({ you: lastUser(st.msgs)?.content ?? "", ai: "" });
     }
@@ -291,7 +291,7 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
     const chunks = sp.chunker.push(vis.slice(sp.len)); sp.len = vis.length;
     if (chunks.length) traceMark("chunk1");
     say(chunks);
-    if (live) setCaption((c) => ({ ...c, ai: plainForSpeech(vis) }));
+    if (live) setCaption((c) => ({ ...c, ai: plainForSpeech(vis, voiceLang) }));
     if (!m.streaming) { say(sp.chunker.flush()); sp.id = null; liveErrs.current = 0; }
   }, [st.msgs, st.activeId]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -744,7 +744,7 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
       <div className="aix-sr" role="alert" aria-live="assertive">{saidAssertive}</div>
 
       {work && workOk ? (
-        <WorkView onBack={() => setWork(false)} speak={(s) => say([plainForSpeech(s)])} />
+        <WorkView onBack={() => setWork(false)} speak={(s) => say([plainForSpeech(s, voiceLang)])} />
       ) : live ? (
         <MicLevel store={mic.levelStore}>{(level) => <LiveView idleSeconds={idleLeft} perms={snap.permissions.length > 0 ? <PermQueue perms={snap.permissions} sessions={snap.sessions} defaults={permDefaults(snap)} now={now} {...windowActions()} /> : null} voice={voice} phase={phase} level={level} micFailed={liveMicState === "failed"} caption={caption} canSpeak={speaker.current.available()} ttsLoading={tts.installing ? tts.progress?.pct ?? 0 : null} barge={barge} last={st.msgs.at(-1)} lang={lang}
           onOrb={orbTap} onEnd={() => setLive(false)} onDecide={(m, i, d) => h.onDecide(m as UiMessage, i, d)} />}</MicLevel>

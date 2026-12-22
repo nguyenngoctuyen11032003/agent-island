@@ -190,3 +190,13 @@ describe("cờ cấu hình và vòng đời", () => {
     expect(JSON.stringify(deps.logs)).not.toContain(GH);
   });
 });
+
+describe("rv9c: GitLab chạy lại job cùng pipeline", () => {
+  it("đến muộn ngay sau khi xong bị bỏ; chạy lại (cùng pipeline) sau cửa sổ ngắn thì thấy 'đang chạy'", () => {
+    const { h, deps } = setup();
+    expect((h("gitlab")(glReq(glBody("failed")), deps) as any).value.tone).toBe("danger");
+    expect(h("gitlab")(glReq(glBody("running")), deps)).toEqual({ ok: true, value: null }); // đến muộn trong vài giây
+    deps.setNow(deps.now() + 60_000);
+    expect((h("gitlab")(glReq(glBody("running")), deps) as any).value.tone).toBe("run"); // chạy lại sau 1 phút
+  });
+});

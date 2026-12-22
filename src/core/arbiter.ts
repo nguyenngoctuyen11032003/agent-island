@@ -266,7 +266,8 @@ export function nextWake(activities: Activity[], now: number, noticeMs = NOTICE_
   const take = (x: number) => { if (x > now && (t === undefined || x < t)) t = x; };
   for (const a of activities) {
     if (a.expiresAt !== undefined) take(a.expiresAt);
-    if (a.priority === 2) take(a.createdAt + noticeMs);
+    // Mức 2 bung ngắn; việc mức 3/4 cũng bung ngắn rồi thu khi hồ sơ cho phép chỉ "brief" (Tập trung): phải tính lại đúng lúc hết bung.
+    if (a.priority >= 2) take(a.createdAt + noticeMs);
   }
   return t;
 }

@@ -37,12 +37,18 @@ export function vipMatch(list: readonly string[], n: { app: string; title: strin
 
 // ---- OTP ----
 
-/** Từ khóa mạnh (đã bỏ dấu): có ở gần một số 4–8 chữ số thì số đó là mã. */
-const STRONG = /(^|[^a-z0-9])(otp|passcode|verification|verify|xac thuc|xac minh|2fa|one[- ]time|security code|login code|sign-in code|ma xac nhan|ma dang nhap|ma bao mat|ma kich hoat|mat khau mot lan|code)($|[^a-z0-9])/g;
+/**
+ * Từ khóa mạnh (đã bỏ dấu): có ở gần một số 4–8 chữ số thì số đó là mã.
+ * "code" / "verify" / "verification" đứng riêng KHÔNG đủ mạnh ("Code review … 2048 lines", "verify your address: 1234 Main Street",
+ * "#verification-team … 1530"): chỉ nhận khi đi thành cụm xác thực ("verification code", "verify your account"…) hoặc sát ngay trước số (WEAK_BEFORE).
+ */
+const STRONG = /(^|[^a-z0-9])(otp|passcode|verif(?:y|ication|ying)[ -](?:code|pin|number)|verify (?:your |the )?(?:account|e-?mail|identity|login|log-in|sign-in|phone|device|number|code|request)|xac thuc|xac minh|2fa|one[- ]time|security code|login code|sign-in code|authentication code|confirmation code|access code|activation code|ma xac nhan|ma dang nhap|ma bao mat|ma kich hoat|mat khau mot lan)($|[^a-z0-9])/g;
 /** Từ đứng ngay trước chữ "code" cho thấy đó KHÔNG phải mã xác thực ("zip code", "promo code", "error code"). */
 const NOT_CODE_KIND = /(^|[^a-z0-9])(zip|postal|post|area|country|dial|dialing|promo|promotion|promotional|discount|coupon|voucher|gift|referral|invite|error|status|exit|color|colour|product|source|tracking)\s*$/;
 /** "mã"/"pin" ngay trước số: "Mã: 4829", "Mã của bạn là 482913". */
 const WEAK_BEFORE = /(^|[^a-z0-9])(ma|pin)( so| cua ban| cua quy khach| la)*\s*[:=]?\s*$/;
+/** "code" sát ngay trước số: "Your code is 4829", "code: 4829", "Use code 4829" (cụm "zip/promo… code" bị NOT_CODE_KIND loại). */
+const CODE_BEFORE = /(^|[^a-z0-9])(?:your (?:[a-z-]+ ){0,2}code(?: is)?|the code is|code(?: is)?|(?:use|enter|type|input|submit)(?: the| your)? code)\s*[:=]?\s*$/;
 /** Ngay trước số mà là các từ này: không phải mã (số tài khoản, đơn hàng, điện thoại, phòng, phiên bản…). */
 const NOT_BEFORE = /(^|[^a-z0-9])(stk|so tk|tai khoan|account|don hang|ma don|van don|order|tracking|hoa don|invoice|sdt|so dien thoai|dien thoai|phone|hotline|tel|so tien|amount|balance|so du|phong|room|tang|floor|pr|pull request|issue|ticket|line|dong|build|version|phien ban|nam|year)\s*[:#.]?\s*$/;
 /** Đơn vị tiền ngay trước / sau số. */
@@ -55,6 +61,18 @@ const MONEY_BEFORE = /(\$|€|£|¥|usd|vnd)\s?$/;
 const CANDIDATE = /(?<![\d#/:.,+$€£])(?<!\d[ .-])(\d{3}[ -]\d{3}|\d{4,8})(?!\d|[.,:/]\d|[ .-]\d)/g;
 const WINDOW = 80;
 
+/** "482913 is your code" / "482913 is the code": cụm "code" đứng ngay sau số (không còn là từ khóa mạnh tự do). */
+const CODE_AFTER = /^\s*(?:is|la)\s+(?:your|the|my)\s+(?:[a-z-]+\s+){0,3}code(?![a-z0-9])/;
+
+/** "code" sát ngay trước số và từ đứng trước nó không phải loại mã khác ("zip code", "promo code", "error code"…). */
+function codeJustBefore(s: string, at: number): boolean {
+  const before = s.slice(Math.max(0, at - 40), at);
+  const m = CODE_BEFORE.exec(before);
+  if (!m) return false;
+  const ci = before.indexOf("code", m.index + m[1]!.length);
+  return ci >= 0 && !NOT_CODE_KIND.test(before.slice(0, ci));
+}
+
 /** Mã OTP / mã xác thực trong chữ của thông báo (chỉ chữ số, đã bỏ khoảng trắng / gạch), hoặc undefined. */
 export function detectOtp(text: string): string | undefined {
   const s = fold(text).slice(0, 2000);
@@ -62,8 +80,6 @@ export function detectOtp(text: string): string | undefined {
   const strong: Array<[number, number]> = [];
   for (const m of s.matchAll(STRONG)) {
     const start = m.index + m[1]!.length;
-    // "zip code", "promo code", "error code"…: từ "code" ở đây chỉ loại mã khác, không phải mã xác thực.
-    if (m[2] === "code" && NOT_CODE_KIND.test(s.slice(Math.max(0, start - 20), start))) continue;
     strong.push([start, start + m[2]!.length]);
   }
   for (const m of s.matchAll(CANDIDATE)) {
@@ -71,7 +87,7 @@ export function detectOtp(text: string): string | undefined {
     const before = s.slice(Math.max(0, at - 24), at), after = s.slice(end, end + 10);
     if (MONEY_AFTER.test(after) || MONEY_BEFORE.test(before) || NOT_BEFORE.test(before)) continue;
     const near = strong.some(([a, b]) => (b <= at ? at - b : a - end) <= WINDOW);
-    if (near || WEAK_BEFORE.test(before)) return m[0].replace(/\D/g, "");
+    if (near || WEAK_BEFORE.test(before) || codeJustBefore(s, at) || (CODE_AFTER.test(s.slice(end, end + 50)) && !NOT_CODE_KIND.test(before))) return m[0].replace(/\D/g, "");
   }
   return undefined;
 }

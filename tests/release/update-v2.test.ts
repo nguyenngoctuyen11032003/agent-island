@@ -112,7 +112,9 @@ describe("canonicalPayload v2", () => {
     expect(() => canonicalPayload({ ...m2(), scheme: "agent-island-update/9" as never })).toThrow();
   });
   it("script ký và app dùng cùng chuỗi v2 và v1", () => {
-    expect(scriptPayload(m2())).toBe(canonicalPayload(m2()));
+    // Một manifest duy nhất: m2() đọc Date.now() nên gọi hai lần có thể lệch 1 ms (releasedAt/expiresAt) → test chập chờn.
+    const m = m2();
+    expect(scriptPayload(m)).toBe(canonicalPayload(m));
     const v1 = { version: "1.0.0", url: URL_OK, sha256: H, size: 5 };
     expect(scriptPayload(v1)).toBe(canonicalPayload(v1));
     expect(scriptPayload({ ...v1, scheme: "agent-island-update/1" })).toBe(canonicalPayload(v1));

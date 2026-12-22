@@ -5,6 +5,7 @@ import { app } from "electron";
 import { readFileSync } from "node:fs";
 import { bindDataVault, dataVault } from "./data-codec";
 import { seal } from "./electron-seal";
+import { pruneUnreadable } from "./unreadable-cleanup";
 import { hasQuitFlush, runQuitFlush } from "./quit";
 import { createSyncBox } from "./sync-box";
 import { ENC_PREFIX, Vault, type VaultState } from "./vault";
@@ -43,6 +44,8 @@ function bindQuitFlush(): void {
 export async function initDataVault(log: (m: string) => void = () => {}): Promise<VaultState> {
   const v = new Vault({ seal, keyFile: join(DATA_DIR, "vault.key"), log: (m) => log(`[vault] ${m}`) });
   const st = await v.init();
+  // Khóa Windows đổi (userData tạo lại) để lại các `.unreadable-<ts>`: giữ vài bản mới nhất, dọn bản cũ để không phình mãi. Chỉ khi khóa đã sẵn sàng.
+  if (st === "ready") { try { const r = pruneUnreadable(DATA_DIR); if (r.removed.length) log(`[vault] đã dọn ${r.removed.length} tệp .unreadable cũ`); } catch { /* không chặn khởi động */ } }
   bindDataVault(v);
   bindQuitFlush();
   try { await primeLegacy(); } catch { /* không chặn khởi động */ }

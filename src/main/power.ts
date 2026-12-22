@@ -18,10 +18,14 @@ export function onPowerSaving(cb: (on: boolean) => void): () => void { listeners
 
 /** Máy đang khóa màn hình hoặc ngủ: các module nền tạm dừng poll (không spawn tiến trình vô ích). */
 let paused = false;
+/** Hai nguyên nhân độc lập: khóa màn hình và ngủ. Khóa rồi ngủ rồi thức dậy (vẫn ở màn hình khóa) thì còn tạm dừng cho tới khi mở khóa. */
+const pauseCause = { lock: false, sleep: false };
 const pauseListeners = new Set<(p: boolean) => void>();
 export const isSystemPaused = (): boolean => paused;
 export function onSystemPause(cb: (p: boolean) => void): () => void { pauseListeners.add(cb); return () => { pauseListeners.delete(cb); }; }
-function setPaused(p: boolean) {
+function setPaused(cause: "lock" | "sleep" | "none", on: boolean) {
+  if (cause === "none") { pauseCause.lock = false; pauseCause.sleep = false; } else pauseCause[cause] = on;
+  const p = pauseCause.lock || pauseCause.sleep;
   if (p === paused) return;
   paused = p;
   for (const cb of [...pauseListeners]) { try { cb(p); } catch { /* listener hỏng không chặn listener khác */ } }
@@ -51,8 +55,8 @@ export function createPowerModule(getBatteryPct: () => number | undefined): Main
   const evt = () => refresh();
   const pm = powerMonitor as unknown as { on(e: string, f: () => void): void; removeListener(e: string, f: () => void): void };
   const pauseEvents: Array<[string, () => void]> = [
-    ["suspend", () => setPaused(true)], ["lock-screen", () => setPaused(true)],
-    ["resume", () => setPaused(false)], ["unlock-screen", () => setPaused(false)],
+    ["suspend", () => setPaused("sleep", true)], ["lock-screen", () => setPaused("lock", true)],
+    ["resume", () => setPaused("sleep", false)], ["unlock-screen", () => setPaused("lock", false)],
   ];
   return {
     id: "power",
@@ -71,7 +75,7 @@ export function createPowerModule(getBatteryPct: () => number | undefined): Main
       powerMonitor.removeListener("on-battery", evt);
       powerMonitor.removeListener("on-ac", evt);
       for (const [e, f] of pauseEvents) pm.removeListener(e, f);
-      setPaused(false);
+      setPaused("none", false);
       if (timer) clearInterval(timer);
       timer = undefined; ctx = undefined; last = "";
       setSaving(false);

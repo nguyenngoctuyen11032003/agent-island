@@ -132,7 +132,7 @@ export function agentContext(sessions: Session[]): string {
 }
 
 /** Câu hỏi có vẻ liên quan tới lịch/thời gian biểu: chỉ khi đó mới kèm lịch (không gửi lịch theo mọi câu hỏi). */
-export const CALENDAR_HINT = /lịch|họp|cuộc hẹn|hẹn gặp|sự kiện|rảnh|bận|hôm nay|ngày mai|tuần này|chiều nay|sáng nay|tối nay|calendar|meeting|schedule|agenda|appointment|event|\bfree\b|\bbusy\b|today|tomorrow|this (?:week|afternoon|morning|evening)/i;
+export const CALENDAR_HINT = /lịch(?!\s+(?:sử|sự)(?![\p{L}]))|họp|cuộc hẹn|hẹn gặp|sự kiện|rảnh|bận|hôm nay|ngày mai|tuần này|chiều nay|sáng nay|tối nay|calendar|meeting|schedule|agenda|appointment|\bevents?\b|\bfree\b|\bbusy\b|today|tomorrow|this (?:week|afternoon|morning|evening)/iu;
 const CAL_HOURS = 48;
 const CAL_MAX = 12;
 const SVC: Record<string, string> = { teams: "Teams", meet: "Google Meet", zoom: "Zoom", webex: "Webex" };

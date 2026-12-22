@@ -80,7 +80,7 @@ function foldKeep(s: string): string {
 
 const B = String.raw`(?<![a-z0-9])`;
 const E = String.raw`(?![a-z0-9])`;
-const PRE = String.raw`(?:(?:vao luc|vao|luc|at|around|khoang|tam|by)\s+)?`;
+const PRE = String.raw`(?:(?:vao luc|truoc luc|truoc|vao|luc|at|around|khoang|tam|by|before|until)\s+)?`;
 
 // ───────────────────────── Biểu thức chính quy ─────────────────────────
 const LEAD_RE = new RegExp(String.raw`^\s*(?:(?:lam on|vui long|xin|hay|please|pls|can you|could you)\s+)?(?:nhac(?:\s+nho)?|dat\s+(?:loi\s+)?nhac|hen\s+gio|nho|remind|set\s+(?:a\s+|an\s+)?(?:reminder|alarm)|reminder|remember|add\s+(?:a\s+)?reminder)(?:\s+(?:toi|minh|em|anh|chi|giup|ho|dum|cho|me|us|vao))*${E}`);
@@ -106,6 +106,8 @@ const HALF_HOUR = /(?<![a-z0-9])(?:half\s+(?:an?\s+)?(?:hour|hr)|nua\s+(?:tieng|
 const T_AMPM = new RegExp(`(?<![a-z0-9:.])${PRE}(\\d{1,2})(?::(\\d{2}))?\\s*(a\\.?m\\.?|p\\.?m\\.?)(?![a-z0-9])`);
 const T_CLOCK = new RegExp(`(?<![a-z0-9:.])${PRE}(\\d{1,2}):(\\d{2})(?::\\d{2})?(?![0-9:])`);
 const T_VI_H = new RegExp(`(?<![a-z0-9:.])${PRE}(\\d{1,2})\\s*(?:h|gio)(?![a-z])(?:\\s*(?:(\\d{1,2})(?![0-9:])(?:\\s*(?:phut|p)(?![a-z]))?|(ruoi)(?![a-z])|kem\\s*(\\d{1,2})(?![0-9:])(?:\\s*(?:phut|p)(?![a-z]))?))?`);
+/** "half past 3 pm" = 15:30 (chữ "half past" thuộc về giờ, không để sót vào nội dung). */
+const T_HALF_PAST = new RegExp(`(?<![a-z0-9:.])${PRE}half\\s+past\\s+(\\d{1,2})(?:\\s*(a\\.?m\\.?|p\\.?m\\.?))?(?![a-z0-9:])`);
 const T_OCLOCK = /(?<![a-z0-9:.])(\d{1,2})\s*o'?clock(?![a-z])/;
 const T_AT_NUM = /(?<![a-z0-9])(?:at|@)\s*(\d{1,2})(?::(\d{2}))?(?![0-9:])(?!\s*(?:h|gio|min|hours?|hrs?|minutes?|days?|%))/;
 const T_WORD = /(?<![a-z0-9])(noon|midday|midnight|nua dem)(?![a-z])/;
@@ -118,12 +120,15 @@ const D_EN_MD = new RegExp(`${B}(?:on\\s+)?(?:the\\s+)?(${MONTHS})\\.?\\s+(\\d{1
 const D_EN_DM = new RegExp(`${B}(?:on\\s+)?(?:the\\s+)?(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?(${MONTHS})\\.?(?:,?\\s*(\\d{4}))?${E}`);
 
 const WD_VI = new RegExp(`${B}(?:(tuan sau|tuan toi|tuan nay)\\s+)?(?:(?:vao|ngay|vao ngay)\\s+)?(?:thu\\s*(hai|ba|tu|nam|sau|bay|[2-7])|chu\\s*nhat)${E}(?:\\s+(tuan sau|tuan toi|tuan nay))?`);
+const WEEK_THIS = new RegExp(`${B}(?:tuan nay|this week)${E}`);
 const WD_EN = new RegExp(`${B}(?:(next|this|coming|on)\\s+)?(monday|tuesday|wednesday|thursday|friday|saturday|sunday)(?![a-z])`);
 const WD_EN_ABBR = new RegExp(`${B}(next|this|coming|on)\\s+(mon|tues?|wed|thur?s?|fri|sat|sun)(?![a-z])`);
 const NEXT_WEEK = new RegExp(`${B}(?:(?:next|following)\\s+week|tuan sau|tuan toi)${E}`);
 
 const DW_FULL = new RegExp(`${B}(hom nay|ngay mai|ngay mot|ngay kia|day after tomorrow|tomorrow|tmrw|tmr|today|tonight|tonite)${E}`);
 const DW_COMP = new RegExp(`${B}(?:(sang|trua|chieu|toi|dem)\\s+(nay|mai|mot|kia)|(nay|mai)\\s+(?:vao\\s+)?(?:buoi\\s+)?(sang|trua|chieu|toi|dem))${E}`);
+/** "this morning/afternoon/evening": buổi của HÔM NAY (đứng một mình vẫn là điều kiện thời gian hợp lệ). */
+const DW_THIS = new RegExp(`${B}this\\s+(morning|afternoon|evening)${E}`);
 const DW_MAI = new RegExp(`${B}mai${E}`);
 const DAYPART_RE = new RegExp(`${B}(?:vao\\s+)?(?:buoi\\s+)?(?:(?:in the|at|this)\\s+)?(${DAYPART_WORDS})${E}`, "g");
 
@@ -207,7 +212,15 @@ function parseInner(input: unknown, opts: ParseOptions): ParseResult {
   const lang: "vi" | "en" = viMarks ? "vi" : "en";
 
   // 1) Lời dẫn "nhắc tôi", "remind me to"
-  take(LEAD_RE, false);
+  {
+    const lead = LEAD_RE.exec(W);
+    if (lead) {
+      // "tôi" (đại từ) và "tối" (buổi) cùng thành "toi" khi bỏ dấu: không để lời dẫn nuốt chữ "tối" đứng sau ("nhắc tôi tối mai 8h").
+      let end = lead.index + lead[0].length;
+      while (/\stoi$/.test(W.slice(0, end)) && origAt(end - 3, end) === "tối") end -= 3;
+      blank(lead.index, end, false);
+    }
+  }
 
   // 2) Điều kiện theo ứng dụng (động từ mở/chạy ở giữa nên không thể là vị trí)
   let appTrigger: { exe: string; guess: boolean } | undefined;
@@ -331,12 +344,22 @@ function parseInner(input: unknown, opts: ParseOptions): ParseResult {
       dateSpec = { kind: "weekday", dow: DOW_EN(m[2] ?? ""), q: q === "next" || q === "coming" ? "next" : q === "this" ? "this" : "plain" };
     }
   }
-  if (take(NEXT_WEEK) && !dateSpec) dateSpec = { kind: "nextweek" };
+  // "thứ ba 9h30 tuần sau/tuần này", "tuesday 9am next week": cụm tuần đứng cách thứ bởi giờ vẫn thuộc về thứ (không bị bỏ rơi hay nuốt mất nghĩa).
+  if (take(NEXT_WEEK)) {
+    if (!dateSpec) dateSpec = { kind: "nextweek" };
+    else if (dateSpec.kind === "weekday" && dateSpec.q === "plain") dateSpec = { ...dateSpec, q: "nextweek" };
+  } else if (dateSpec?.kind === "weekday" && dateSpec.q === "plain" && take(WEEK_THIS)) dateSpec = { ...dateSpec, q: "this" };
 
   // Giờ trong ngày
   if (relMs === undefined) time = findTime();
+  else if (intervalMs === undefined && !dateSpec && relMs > 0 && relMs % 86_400_000 === 0) {
+    // "sau 3 ngày lúc 9h", "in 2 days at 9am": khoảng chẵn ngày kèm giờ trong ngày → ngày đó, đúng giờ ấy (không bỏ mất giờ).
+    const t = findTime();
+    if (t) { time = t; dateSpec = { kind: "offset", n: relMs / 86_400_000 }; relMs = undefined; }
+  }
   function findTime(): TimeTok | undefined {
     let m: RegExpExecArray | null;
+    if ((m = take(T_HALF_PAST))) return { h: +(m[1] ?? 0), mi: 30, mer: m[2] ? (/^a/.test(m[2]) ? "am" : "pm") : undefined, lz: false };
     if ((m = take(T_AMPM))) return { h: +(m[1] ?? 0), mi: +(m[2] ?? 0), mer: /^a/.test(m[3] ?? "") ? "am" : "pm", lz: false };
     if ((m = take(T_CLOCK))) return { h: +(m[1] ?? 0), mi: +(m[2] ?? 0), lz: /^0\d/.test(m[1] ?? "") };
     if ((m = take(T_VI_H))) {
@@ -362,6 +385,9 @@ function parseInner(input: unknown, opts: ParseOptions): ParseResult {
     const w = m2[1] ?? "";
     if (!dateSpec) dateSpec = { kind: "offset", n: /^(ngay mai|tomorrow|tmrw|tmr)$/.test(w) ? 1 : /^(ngay mot|ngay kia|day after tomorrow)$/.test(w) ? 2 : 0 };
     if (/^(tonight|tonite)$/.test(w) && !dp) { dp = "toi"; dpWord = "tonight"; }
+  } else if ((m2 = take(DW_THIS))) {
+    if (!dp) { dp = DP_NORM(m2[1] ?? "morning"); dpWord = m2[1]; }
+    dateSpec = dateSpec ?? { kind: "offset", n: 0 };
   }
   if (!dateSpec || dateSpec.kind !== "offset") {
     const mm = DW_MAI.exec(W);
