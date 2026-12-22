@@ -213,7 +213,7 @@ const MODULE_LABELS: Record<string, { vi: string; en: string }> = {
   pomodoro: { vi: "Tập trung", en: "Focus" }, notes: { vi: "Ghi chú", en: "Notes" }, clipboard: { vi: "Clipboard", en: "Clipboard" }, assistant: { vi: "Trợ lý", en: "Assistant" },
   calendar: { vi: "Lịch", en: "Calendar" }, controls: { vi: "Điều khiển", en: "Controls" }, peeks: { vi: "Xem nhanh", en: "Peeks" }, notifications: { vi: "Thông báo Windows", en: "Windows notifications" },
   lyrics: { vi: "Lời bài hát", en: "Lyrics" }, updater: { vi: "Cập nhật", en: "Updates" }, codex: { vi: "Codex", en: "Codex" }, inbox: { vi: "Hộp thư", en: "Inbox" },
-  profile: { vi: "Hồ sơ", en: "Profiles" }, game: { vi: "Game", en: "Game" },
+  profile: { vi: "Hồ sơ", en: "Profiles" },
   schedule: { vi: "Lịch trình trợ lý", en: "Assistant schedule" }, power: { vi: "Tiết kiệm pin", en: "Battery saver" },
 };
 

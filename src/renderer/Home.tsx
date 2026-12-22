@@ -12,7 +12,7 @@ import { AgentAvatar, FocusIcon, Icon } from "./icons";
 import type { SystemState } from "./SystemTab";
 import { Wave } from "./Wave";
 import { Ticks } from "./viz";
-import { BreakCards, GameHud, PauseSummaryCard } from "./ent";
+import { PauseSummaryCard } from "./ent";
 
 interface Pomo { mode: "idle" | "focus" | "break" | "timer"; endsAt: number; totalMs: number; label?: string }
 interface Sched { items: Array<{ id: number; kind: string; at: number; text: string; repeat: string }>; due: Array<{ id: number; kind: string; text: string; firedAt: number; late: boolean; answer?: string; pending?: boolean }> }
@@ -44,10 +44,7 @@ export function Home({ snap, now, openView, setToast }: { snap: Snapshot; now: n
   const inCall = !!call && call.apps.length > 0;
   const timer = !!pomo && pomo.mode !== "idle";
 
-  // M5: bộ trộn âm thanh (module audio), HUD game, nhắc nghỉ.
-  const gameData = mods.game !== false ? (snap.data.game as { inGame?: boolean; breaks?: unknown[] } | undefined) : undefined;
-  const gameN = (gameData?.breaks?.length ?? 0) > 0 || gameData?.inGame === true ? 1 : 0;
-  const cards = [gameN, due.length, perms.length, live.length, media ? 1 : 0, inCall ? 1 : 0, timer ? 1 : 0, sysAlert ? 1 : 0, nextSched ? 1 : 0].reduce((a, b) => a + b, 0);
+  const cards = [due.length, perms.length, live.length, media ? 1 : 0, inCall ? 1 : 0, timer ? 1 : 0, sysAlert ? 1 : 0, nextSched ? 1 : 0].reduce((a, b) => a + b, 0);
 
   const focus = async (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
@@ -78,7 +75,6 @@ export function Home({ snap, now, openView, setToast }: { snap: Snapshot; now: n
         <PauseSummaryCard enabled={(snap.settings.features.ent as { movie?: { summaryOnPause?: boolean } } | undefined)?.movie?.summaryOnPause === true}
           paused={mediaRaw?.status === "Paused"} pausedMs={mediaRaw?.status === "Paused" ? now - mediaRaw.at : 0} count={snap.profile.hiddenCount} onOpenInbox={() => openView("inbox")} />
       )}
-      {gameN > 0 && <><GameHud expanded /><BreakCards /></>}
       {due.map((d) => (
         <section key={`${d.id}-${d.firedAt}`} className="card due-card">
           <div className="row-line">

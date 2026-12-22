@@ -3,7 +3,6 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import dict from "../../src/renderer/i18n/ent";
 import { makeTe, teMaybe } from "../../src/renderer/ent/i18n";
-import { COUNTDOWN_KEYS_FOR_TEST } from "./keys";
 
 const ROOT = join(__dirname, "..", "..", "src", "renderer");
 function walk(dir: string, out: string[] = []): string[] {
@@ -29,23 +28,19 @@ describe("i18n ent", () => {
     for (const k of Object.keys(dict.vi)) expect(vars((dict.en as Record<string, string>)[k]!), k).toBe(vars((dict.vi as Record<string, string>)[k]!));
   });
   it("bản tiếng Việt có dấu ở các chuỗi chính", () => {
-    for (const k of ["page", "offsetEarlier", "hudNoFps", "s_gameNote1"] as const) expect(dict.vi[k]).toMatch(/[ạảãàáâấầẩẫậăắằẳẵặđêếềểễệôốồổỗộơớờởỡợưứừửữự]/i);
+    for (const k of ["page", "offsetEarlier", "s_tintD", "edgePending"] as const) expect(dict.vi[k]).toMatch(/[ạảãàáâấầẩẫậăắằẳẵặđêếềểễệôốồổỗộơớờởỡợưứừửữự]/i);
   });
   it("mọi khóa mã nguồn tham chiếu trực tiếp đều tồn tại (t(\"…\"))", () => {
     const refs = new Set<string>();
     for (const m of SRC_ENT_T.matchAll(/\bt\(\s*"(\w+)"/g)) refs.add(m[1]!);
     for (const m of SRC.matchAll(/\bte\(\s*"(\w+)"/g)) refs.add(m[1]!);
     for (const m of SRC_ENT_T.matchAll(/\bt\(\s*`([\w${}.]+)`/g)) { if (!m[1]!.includes("$")) refs.add(m[1]!); }
-    expect(refs.size).toBeGreaterThan(80);
+    expect(refs.size).toBeGreaterThan(30);
     for (const k of refs) expect(teMaybe("vi", k), k).not.toBeNull();
   });
-  it("không có khóa mồ côi: mỗi khóa được dùng (trực tiếp, theo tiền tố động hoặc ở bảng khóa)", () => {
-    const dynamic = ["break_", "breakBody_", "src_", "hud_"];
-    const unused = Object.keys(dict.vi).filter((k) => !SRC.includes(`"${k}"`) && !SRC.includes(`"ent.${k}"`) && !dynamic.some((p) => k.startsWith(p) && (SRC.includes(`\`${p}`) || SRC.includes(`"${p}`))));
+  it("không có khóa mồ côi: mỗi khóa được dùng", () => {
+    const unused = Object.keys(dict.vi).filter((k) => !SRC.includes(`"${k}"`) && !SRC.includes(`"ent.${k}"`));
     expect(unused).toEqual([]);
-  });
-  it("khóa động có đủ cho cả hai ngôn ngữ", () => {
-    for (const lang of ["vi", "en"] as const) for (const k of COUNTDOWN_KEYS_FOR_TEST) expect(teMaybe(lang, k), `${lang}.${k}`).not.toBeNull();
   });
   it("makeTe: chèn biến, thiếu biến giữ chỗ, khóa lạ trả chính khóa", () => {
     const t = makeTe("vi");

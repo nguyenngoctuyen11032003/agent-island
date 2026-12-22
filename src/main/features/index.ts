@@ -5,7 +5,6 @@ import * as calendar from "./calendar";
 import * as codex from "./codex";
 import * as controls from "./controls";
 import * as cuF from "./cu";
-import * as ent from "./ent";
 import * as cfg from "./cfg";
 import * as inbox from "./inbox";
 import * as input from "./input";
@@ -50,7 +49,6 @@ export const FEATURES: readonly FeatureDef[] = [
   { id: "notifications", prefixes: ["notif:"], register: notifications.register }, // Agent F
   { id: "media-extras", prefixes: ["media:"], register: mediaExtras.register }, // Agent F
   { id: "inbox", prefixes: ["inbox:"], register: inbox.register }, // M2
-  { id: "ent", prefixes: ["game:"], register: ent.register }, // M5
   { id: "profile", prefixes: ["profile:"], register: profile.register }, // M4
   { id: "release", prefixes: ["update:", "platform:"], register: release.register }, // Agent G
   { id: "perm", prefixes: ["perm:"], register: perm.register }, // M6

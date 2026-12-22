@@ -2,7 +2,6 @@ import { mainModule as codex } from "../features/codex";
 import { mainModule as updater } from "../updater";
 import { mainModule as calendar } from "./calendar";
 import { mainModule as controls } from "./controls";
-import { gameModule } from "./ent";
 import type { MainModule } from "./host";
 import { mainModule as inbox } from "./inbox";
 import { mainModule as lyrics } from "./lyrics";
@@ -24,7 +23,6 @@ export const FEATURE_MODULES: ReadonlyArray<{ id: string; owner: string; mod: Ma
   { id: "codex", owner: "C", mod: codex },
   { id: "inbox", owner: "integrator", mod: inbox },
   { id: "profile", owner: "integrator", mod: profile },
-  { id: "game", owner: "integrator", mod: gameModule },
 ];
 
 export const FEATURE_MODULE_IDS = FEATURE_MODULES.map((m) => m.id);

@@ -30,7 +30,7 @@ export interface QuickToolDef {
 }
 
 /**
- * Bảng 12.5. Nhóm Game và Media chỉ có "chụp màn hình" (gamer): phần còn lại của hai nhóm (hồ sơ Game, HUD, Media, lời bài hát)
+ * Bảng 12.5. Nhóm Game và Media chỉ có "chụp màn hình" (gamer): phần còn lại của hai nhóm (hồ sơ Game, Media, lời bài hát)
  * là module có sẵn, không phải công cụ nhanh.
  */
 export const QUICK_REGISTRY: readonly QuickToolDef[] = [

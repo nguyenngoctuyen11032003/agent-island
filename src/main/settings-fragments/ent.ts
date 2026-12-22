@@ -1,13 +1,10 @@
 import { DEFAULT_ENT_SETTINGS, type EntSettings } from "../../core/ent-types";
 import { defineFragment } from "./types";
-import { bool, int, record, str } from "./validate";
+import { bool, record } from "./validate";
 
-/** Cài đặt "ent" (M5): nhạc/media, game, xem phim. Renderer đọc settings.features.ent; đổi qua settings:set hoặc kênh riêng. */
+/** Cài đặt "ent" (M5): nhạc/media, xem phim. Renderer đọc settings.features.ent; đổi qua settings:set hoặc kênh riêng. */
 export type EntFragment = EntSettings;
 
-const clean = (s: string) => s.replace(/[\u0000-\u001f\u007f]/g, "").trim();
-const COLOR = /^#[0-9a-fA-F]{6}$/;
-const SUBJECT_ID = /^[a-z0-9][a-z0-9_-]{0,31}$/;
 const OFFSET_KEY = /^[A-Za-z0-9._:-]{1,120}$/;
 
 function offsets(v: unknown, fb: Record<string, number>): Record<string, number> {
@@ -27,28 +24,17 @@ const ent = defineFragment<EntFragment>({
   defaults: structuredClone(DEFAULT_ENT_SETTINGS),
   validate: (raw, fb) => {
     const r = record(raw);
-    const m = record(r.media), g = record(r.game), mv = record(r.movie);
-    const b = record(g.breaks);
-    const brk = <K extends "water" | "eyes" | "rest">(k: K, key: K extends "rest" ? "afterMin" : "everyMin", def: number) => {
-      const x = record(b[k]);
-      const f = fb.game.breaks[k] as unknown as Record<string, number | boolean>;
-      return { enabled: bool(x.enabled, f.enabled as boolean), [key]: int(x[key], 5, 600, (f[key] as number | undefined) ?? def) };
-    };
+    const m = record(r.media), mv = record(r.movie);
     return {
       media: {
         autoPrimary: bool(m.autoPrimary, fb.media.autoPrimary), tintFromCover: bool(m.tintFromCover, fb.media.tintFromCover), lyricsOffsets: offsets(m.lyricsOffsets, fb.media.lyricsOffsets),
-      },
-      game: {
-        hud: bool(g.hud, fb.game.hud), urgentSound: bool(g.urgentSound, fb.game.urgentSound),
-        breaks: { water: brk("water", "everyMin", 45), eyes: brk("eyes", "everyMin", 20), rest: brk("rest", "afterMin", 120) } as EntSettings["game"]["breaks"],
-        gamepad: bool(g.gamepad, fb.game.gamepad), handheld: bool(g.handheld, fb.game.handheld), keepHistory: bool(g.keepHistory, fb.game.keepHistory),
       },
       movie: { summaryOnPause: bool(mv.summaryOnPause, fb.movie.summaryOnPause) },
     };
   },
   dataNotice: {
-    vi: "Giải trí: nhạc đọc phiên phát của Windows (tên bài, nghệ sĩ, ảnh bìa); HUD game đọc tải CPU/GPU/nhiệt độ từ Windows, không chạm tiến trình game. Mọi thứ mặc định tắt hoặc ở mức nhẹ nhất, không gửi đi đâu (trừ lời bài hát: xem mục Nhạc).",
-    en: "Entertainment: music reads the Windows media session (title, artist, cover); the game HUD reads CPU/GPU/temperature from Windows without touching game processes. Everything is off or minimal by default and nothing is sent anywhere (except lyrics: see Music).",
+    vi: "Giải trí: nhạc đọc phiên phát của Windows (tên bài, nghệ sĩ, ảnh bìa). Mọi thứ mặc định tắt hoặc ở mức nhẹ nhất, không gửi đi đâu (trừ lời bài hát: xem mục Nhạc).",
+    en: "Entertainment: music reads the Windows media session (title, artist, cover). Everything is off or minimal by default and nothing is sent anywhere (except lyrics: see Music).",
   },
 });
 export default ent;

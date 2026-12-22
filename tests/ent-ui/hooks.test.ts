@@ -1,5 +1,4 @@
 import { createElement as h } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // useEffect chạy ngay (không có DOM): đủ để kiểm hợp đồng mount/unmount của các hook mà không cần jsdom.
@@ -9,8 +8,7 @@ vi.mock("react", async (orig) => {
   return { ...r, useEffect: (fn: () => void | (() => void)) => { const c = fn(); if (typeof c === "function") cleanups.push(c); } };
 });
 
-import { game, mediaM5, onEnt, readFeatures, sendMediaCmd } from "../../src/renderer/ent/client";
-import { useGamepadNav } from "../../src/renderer/ent/hooks";
+import { mediaM5, onEnt, readFeatures, sendMediaCmd } from "../../src/renderer/ent/client";
 
 type G = { window?: unknown };
 beforeEach(() => { cleanups.length = 0; });
@@ -18,39 +16,26 @@ afterEach(() => { delete (globalThis as G).window; });
 
 describe("client IPC", () => {
   it("thiếu cầu → lời gọi reject (giao diện hiện lỗi), đăng ký sự kiện trả hàm hủy rỗng", async () => {
-    await expect(game.state()).rejects.toThrow(/bridge missing/);
-    expect(onEnt("game", "changed", () => {})).toBeTypeOf("function");
+    await expect(mediaM5.sessions()).rejects.toThrow(/bridge missing/);
+    expect(onEnt("media", "changed", () => {})).toBeTypeOf("function");
     expect(await readFeatures()).toBeNull();
     expect(() => sendMediaCmd("toggle")).not.toThrow();
   });
   it("có cầu: đúng tên kênh và tham số cho từng ns; sự kiện 'changed'", async () => {
     const mk = () => ({ invoke: vi.fn(async () => true), on: vi.fn(() => () => {}) });
-    const b = { game: mk(), media: mk() };
+    const b = { media: mk() };
     (globalThis as G).window = { island: b };
-    await game.snoozeBreak("water", 10); await game.doneBreak("eyes"); await game.hud(true);
-    expect(b.game.invoke.mock.calls).toEqual([["snoozeBreak", "water", 10], ["doneBreak", "eyes"], ["hud", true]]);
     await mediaM5.select(null); await mediaM5.lyricsOffset("k", 500);
     expect(b.media.invoke.mock.calls).toEqual([["select", null], ["lyricsOffset", "k", 500]]);
   });
-  it("proxy không bị coi là Promise khi await", () => { expect((game as unknown as { then?: unknown }).then).toBeUndefined(); });
+  it("proxy không bị coi là Promise khi await", () => { expect((mediaM5 as unknown as { then?: unknown }).then).toBeUndefined(); });
   it("sendMediaCmd dùng kênh cũ media:cmd; readFeatures đọc settings:get", async () => {
-    const invoke = vi.fn(async (c: string) => (c === "settings:get" ? { settings: { features: { ent: { game: { hud: true } } } } } : true));
+    const invoke = vi.fn(async (c: string) => (c === "settings:get" ? { settings: { features: { ent: { movie: { summaryOnPause: true } } } } } : true));
     (globalThis as G).window = { island: { invoke } };
     sendMediaCmd("next");
     expect(invoke).toHaveBeenCalledWith("media:cmd", "next");
-    expect(await readFeatures()).toEqual({ ent: { game: { hud: true } } });
+    expect(await readFeatures()).toEqual({ ent: { movie: { summaryOnPause: true } } });
   });
 });
 
 
-describe("useGamepadNav", () => {
-  it("không bật thì không đăng ký sự kiện; bật thì đăng ký game:gamepad", () => {
-    const on = vi.fn(() => () => {});
-    (globalThis as G).window = { island: { game: { invoke: async () => true, on } } };
-    const Probe = ({ enabled }: { enabled: boolean }) => { useGamepadNav({ enabled }); return null; };
-    renderToStaticMarkup(h(Probe, { enabled: false }));
-    expect(on).not.toHaveBeenCalled();
-    renderToStaticMarkup(h(Probe, { enabled: true }));
-    expect(on).toHaveBeenCalledWith("gamepad", expect.any(Function));
-  });
-});

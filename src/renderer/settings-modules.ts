@@ -17,7 +17,6 @@ export const MODULES: Array<{ id: string; vi: string; en: string; desc: { vi: st
   { id: "updater", ext: true, defOn: false, vi: "Cập nhật", en: "Updates", desc: { vi: "Kiểm tra bản mới khi bạn đồng ý.", en: "Check for new versions with your consent." } },
   { id: "inbox", ext: true, vi: "Hộp thư tổng hợp", en: "Inbox", desc: { vi: "Gom thông báo và việc cần xử lý vào một nơi.", en: "Gathers notifications and to-dos in one place." } },
   { id: "profile", ext: true, vi: "Hồ sơ làm việc", en: "Work profiles", desc: { vi: "Chuyển nhanh bộ cài đặt theo ngữ cảnh (đi làm, học, họp).", en: "Quickly switch settings by context (work, study, meetings)." } },
-  { id: "game", ext: true, vi: "Trò chơi nhỏ", en: "Mini games", desc: { vi: "Trò chơi giải trí ngắn trên island.", en: "Short mini games on the island." } },
 ];
 /** Module đang bật? Khóa chưa có thì theo mặc định của module (khớp DEFAULTS.modules). */
 export const moduleOn = (modules: Record<string, boolean | undefined>, id: string): boolean => modules[id] ?? MODULES.find((m) => m.id === id)?.defOn ?? true;

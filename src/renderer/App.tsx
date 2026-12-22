@@ -23,7 +23,7 @@ import { permDefaults } from "./permq/defaults";
 import { Pill, bubbleBody } from "./Pill";
 import { InboxBadge } from "./InboxTab";
 import { ProfileBadge } from "./profiles/ProfileBadge";
-import { MovieEdge, useGamepadNav, useHandheld } from "./ent";
+import { MovieEdge } from "./ent";
 import type { InboxSnapData } from "./tabs/inbox";
 import { LangContext } from "./i18n";
 import { themeVars } from "./themes";
@@ -478,8 +478,6 @@ export function App() {
   // Chỉ nhận phần tử thật: nội dung cũ đang mờ đi (ViewSwitch) gỡ ref sau khi nội dung mới đã gắn, không được xóa nhầm.
   const setContent = useCallback((el: HTMLDivElement | null) => { if (el) (contentRef as { current: HTMLDivElement | null }).current = el; }, []);
   const setBox = useCallback((el: HTMLDivElement | null) => { (boxRef as { current: HTMLDivElement | null }).current = el; g.ref(el); }, [g.ref]);
-  useHandheld();
-  useGamepadNav({ onBack: () => { requestCollapse("gamepad"); } });
   // Hồ sơ yên lặng (phim, trình chiếu, game, ngủ, vắng mặt): không có gì để báo thì viên thuốc gần như tàng hình, rê chuột vào vẫn hiện lại.
   const profDisplay = snap?.profile?.policy.display;
   const ghost = mode === "pill" && !arb?.primary && (profDisplay === "hidden" || profDisplay === "edge-reveal");

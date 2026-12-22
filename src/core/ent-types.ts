@@ -1,5 +1,5 @@
 /**
- * Hợp đồng M5 (giải trí: nhạc/media, xem phim, chơi game; Prompt mục 9). CHỈ KIỂU và hằng số.
+ * Hợp đồng M5 (giải trí: nhạc/media, xem phim; Prompt mục 9). CHỈ KIỂU và hằng số.
  * File CHUNG do người tích hợp giữ: agent cần đổi hợp đồng thì ghi vào "YÊU CẦU CHO NGƯỜI TÍCH HỢP" trong NOTES của vùng mình.
  * Thời gian là mili-giây UTC; tên ứng dụng là tên tiến trình chữ thường bỏ ".exe".
  */
@@ -37,44 +37,6 @@ export const WCAG_AA_LARGE = 3;
 
 export interface LyricsSourceInfo { id: string; name: string; url: string; license: string; enabled: boolean }
 
-// ---------------------------------------------------------------- Game: HUD, nhắc nghỉ, thời gian chơi, tay cầm
-
-/** Số liệu HUD; trường nào không đọc được thì BỎ (không bịa). `fps` luôn thiếu ở bản này: không có ETW. */
-export interface GameHudData {
-  cpu?: number;
-  gpu?: number;
-  cpuTemp?: number;
-  gpuTemp?: number;
-  ramPct?: number;
-  vramPct?: number;
-  fps?: number;
-  /** Nguồn từng số, để hiển thị trung thực: "perf-counter" | "nvidia-smi" | "wmi". */
-  sources: Record<string, string>;
-  at: number;
-}
-export type BreakKind = "water" | "eyes" | "rest";
-export interface BreakDue { kind: BreakKind; dueAt: number }
-export interface PlayRecord { exe: string; name: string; from: number; to?: number }
-export interface GameState {
-  /** Đang ở hồ sơ Game (từ module profile). */
-  inGame: boolean;
-  current?: PlayRecord;
-  /** Thời gian chơi hôm nay theo ms. */
-  todayMs: number;
-  /** Nhắc nghỉ đang chờ (hoãn tới khi thoát game). */
-  breaks: BreakDue[];
-  hud?: GameHudData;
-  gamepad: { enabled: boolean; connected: boolean };
-}
-export const GAME_CHANNELS = [
-  "state",        // () → GameState
-  "hud",          // (on: boolean) → boolean   chỉ bật khi island bung (giao diện gọi)
-  "snoozeBreak",  // (kind, minutes) → boolean
-  "doneBreak",    // (kind) → boolean
-  "history",      // () → PlayRecord[]   30 phiên gần nhất, chỉ tên tiến trình + giờ
-  "clearHistory", // () → boolean
-] as const;
-
 // ---------------------------------------------------------------- Cài đặt (fragment "ent", người tích hợp thêm)
 
 export interface EntSettings {
@@ -86,20 +48,6 @@ export interface EntSettings {
     /** Lệch lời bài hát (ms) theo từng bài; khóa = cacheKey của core/lyrics-lrc. */
     lyricsOffsets: Record<string, number>;
   };
-  game: {
-    hud: boolean;
-    /** Âm báo ngắn khi có việc khẩn trong game (không bung). */
-    urgentSound: boolean;
-    breaks: {
-      water: { enabled: boolean; everyMin: number };
-      eyes: { enabled: boolean; everyMin: number };
-      rest: { enabled: boolean; afterMin: number };
-    };
-    gamepad: boolean;
-    /** Nút lớn, không cần chuột (máy cầm tay). */
-    handheld: boolean;
-    keepHistory: boolean;
-  };
   movie: {
     /** Hiện tóm tắt tin đã nhận khi phim tạm dừng quá 2 phút. */
     summaryOnPause: boolean;
@@ -107,11 +55,6 @@ export interface EntSettings {
 }
 export const DEFAULT_ENT_SETTINGS: EntSettings = {
   media: { autoPrimary: true, tintFromCover: true, lyricsOffsets: {} },
-  game: {
-    hud: false, urgentSound: true,
-    breaks: { water: { enabled: false, everyMin: 45 }, eyes: { enabled: false, everyMin: 20 }, rest: { enabled: false, afterMin: 120 } },
-    gamepad: false, handheld: false, keepHistory: true,
-  },
   movie: { summaryOnPause: false },
 };
 

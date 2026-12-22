@@ -3,16 +3,14 @@ import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { EntSettingsView } from "../../src/renderer/ent/EntSettingsView";
-import { BreakCardsView, GameHudView, PlayDigestLine } from "../../src/renderer/ent/GameHud";
 import { LyricsOffsetRow, LyricsSourcesList, SessionSwitcher } from "../../src/renderer/ent/MediaParts";
 import { MovieEdgeView, PauseSummaryCard } from "../../src/renderer/ent/MovieEdge";
-import { dueBreaks } from "../../src/renderer/ent/game-model";
 import { sessionChips } from "../../src/renderer/ent/media-model";
 import { mergeEnt } from "../../src/renderer/ent/settings-model";
 import { LangContext } from "../../src/renderer/i18n";
 import { MediaCard } from "../../src/renderer/MediaTab";
 import { tab } from "../../src/renderer/settings-tabs/ent";
-import { gameState, hud, media, MIN, NOW, sessions } from "./fixtures";
+import { media, MIN, NOW, sessions } from "./fixtures";
 
 const inLang = (lang: "vi" | "en", el: ReturnType<typeof h>) => renderToStaticMarkup(h(LangContext.Provider, { value: lang }, el));
 const text = (html: string) => html.replace(/<[^>]+>/g, "").replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ");
@@ -88,52 +86,7 @@ describe("SessionSwitcher / LyricsOffsetRow / LyricsSourcesList", () => {
 });
 
 
-describe("GameHudView", () => {
-  const view = (p: Parameters<typeof GameHudView>[0], lang: "vi" | "en" = "vi") => inLang(lang, h(GameHudView, p));
-  it("chỉ hiện trường có số; có dòng nguồn và dòng 'FPS chưa hỗ trợ'", () => {
-    const html = view({ hud: hud() });
-    const tx = text(html);
-    for (const s of ["CPU", "42%", "Nhiệt CPU", "65 °C", "GPU", "77%", "RAM", "58%"]) expect(tx).toContain(s);
-    expect(tx).not.toContain("VRAM"); expect(tx).not.toContain("Nhiệt GPU");
-    expect(tx).not.toMatch(/--|\b0%/);
-    expect(tx).toContain("Nguồn số liệu: CPU, Nhiệt CPU, RAM: bộ đếm hiệu năng Windows · GPU: nvidia-smi");
-    expect(tx).toContain("FPS chưa hỗ trợ ở bản này");
-  });
-  it("không có số nào: lời giải thích, không hiện số; chưa có dữ liệu: đang đọc; có FPS thật thì bỏ dòng chưa hỗ trợ", () => {
-    expect(text(view({ hud: hud({ cpu: undefined, gpu: undefined, cpuTemp: undefined, ramPct: undefined, sources: {} }) }))).toContain("Không đọc được số liệu nào");
-    expect(view({ hud: undefined, status: "loading" })).toContain('aria-busy="true"');
-    const fps = text(view({ hud: hud({ fps: 120 }) }));
-    expect(fps).toContain("FPS"); expect(fps).not.toContain("FPS chưa hỗ trợ");
-  });
-  it("tiếng Anh", () => { expect(text(view({ hud: hud() }, "en"))).toContain("FPS is not supported in this version."); });
-});
 
-describe("BreakCardsView / PlayDigestLine", () => {
-  const acts = { done: async () => true, snooze: async () => true };
-  it("không đang chơi và có việc: thẻ với Xong, Hoãn 5/10 phút; có số phút trễ", () => {
-    const items = dueBreaks(gameState(), NOW);
-    const html = inLang("vi", h(BreakCardsView, { items, actions: acts }));
-    expect(count(html, /<article/g)).toBe(2);
-    expect(count(html, />Xong</g)).toBe(2);
-    expect(html).toContain(">Hoãn 5 phút<"); expect(html).toContain(">Hoãn 10 phút<");
-    expect(html).toContain('aria-label="Hoãn Uống nước thêm 5 phút"');
-    expect(text(html)).toContain("(trễ 7 phút)");
-  });
-  it("đang chơi hoặc không có việc → không dựng gì", () => {
-    expect(inLang("vi", h(BreakCardsView, { items: dueBreaks(gameState({ inGame: true }), NOW), actions: acts }))).toBe("");
-    expect(inLang("vi", h(BreakCardsView, { items: [], actions: acts }))).toBe("");
-  });
-  it("PlayDigestLine: giờ phút, chỉ giờ, chỉ phút, dưới 1 phút, rỗng; tên game", () => {
-    const d = (ms: number, name?: string, lang: "vi" | "en" = "vi") => text(inLang(lang, h(PlayDigestLine, { ms, ...(name ? { name } : {}) })));
-    expect(d(135 * MIN)).toBe("Đã chơi 2 giờ 15 phút hôm nay");
-    expect(d(120 * MIN)).toBe("Đã chơi 2 giờ hôm nay");
-    expect(d(40 * MIN)).toBe("Đã chơi 40 phút hôm nay");
-    expect(d(20_000)).toBe("Đã chơi dưới 1 phút hôm nay");
-    expect(d(135 * MIN, "Elden Ring")).toBe("Đã chơi Elden Ring 2 giờ 15 phút");
-    expect(d(0)).toBe("");
-    expect(d(135 * MIN, undefined, "en")).toBe("Played 2 h 15 min today");
-  });
-});
 
 
 
@@ -164,23 +117,17 @@ describe("MovieEdgeView / PauseSummaryCard", () => {
 });
 
 describe("EntSettingsView / tab Cài đặt", () => {
-  const view = (lang: "vi" | "en" = "vi", s = mergeEnt(null)) => inLang(lang, h(EntSettingsView, { lang, settings: s, save: noop, clearHistory: async () => true }));
-  it("đủ sáu nhóm và các chú thích trung thực", () => {
+  const view = (lang: "vi" | "en" = "vi", s = mergeEnt(null)) => inLang(lang, h(EntSettingsView, { lang, settings: s, save: noop }));
+  it("đủ hai nhóm và chú thích về nguồn lời", () => {
     const tx = text(view());
-    for (const g of ["Nhạc", "Game", "Xem phim"]) expect(tx).toContain(g);
-    expect(tx).toContain("HUD không có FPS");
-    expect(tx).toContain("exclusive fullscreen"); expect(tx).toContain("borderless");
-    expect(tx).toContain("không can thiệp tiến trình game");
+    for (const g of ["Nhạc", "Xem phim"]) expect(tx).toContain(g);
   });
-  it("công tắc phản ánh giá trị; ô số chỉ hiện khi bật nhắc", () => {
-    const off = view();
-    expect(count(off, /aria-checked="true"/g)).toBe(4); // mặc định bật: autoPrimary, tint, urgentSound, keepHistory
-    expect(off).not.toContain("Nhắc uống nước sau mỗi");
-    const on = view("vi", mergeEnt({ game: { breaks: { water: { enabled: true, everyMin: 30 } } } }));
-    expect(on).toContain('aria-label="Nhắc uống nước sau mỗi"'); expect(on).toContain('value="30"');
+  it("công tắc phản ánh giá trị", () => {
+    expect(count(view(), /aria-checked="true"/g)).toBe(2); // mặc định bật: autoPrimary, tint
+    expect(count(view("vi", mergeEnt({ movie: { summaryOnPause: true } })), /aria-checked="true"/g)).toBe(3);
   });
   it("trang đăng ký đúng id và nhãn; tiếng Anh", () => {
     expect(tab?.id).toBe("ent"); expect(tab?.label).toBe("ent.page");
-    expect(text(view("en"))).toContain("Performance HUD");
+    expect(text(view("en"))).toContain("Watching movies");
   });
 });
