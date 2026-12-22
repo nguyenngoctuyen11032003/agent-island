@@ -38,7 +38,8 @@ export interface ChatDeps {
   store: ChatStore;
   converse(o: ConverseIn): Promise<ConverseOut>;
   projects(): string[];
-  runAction(a: IslandAction): Promise<{ ok: boolean; message?: string }>;
+  /** `from`: nhà cung cấp/model đã trả lời tin chứa thẻ (hành động `computer` chạy bằng đúng cái đó). */
+  runAction(a: IslandAction, from?: { provider?: ProviderId; model?: string }): Promise<{ ok: boolean; message?: string }>;
   /** Mô tả đích thực mà hành động sẽ tác động (ví dụ tên app tìm được), để hiện trên thẻ xác nhận. */
   preview(a: IslandAction): string | undefined;
   /** Đường dẫn đích của hành động `open` lúc tạo thẻ (lưu vào thẻ; xác nhận chỉ mở đúng đường dẫn này). undefined = chưa xem trước được. */
@@ -333,7 +334,8 @@ export class ChatController {
     // Đánh dấu trước khi chạy để bấm hai lần không chạy hai lần.
     this.d.store.setActionState(convId, msgId, index, "done");
     let r: { ok: boolean; message?: string };
-    try { r = await this.d.runAction(toRun); } catch (e) { r = { ok: false, message: (e as Error).message }; }
+    try { const msg = a.type === "computer" ? this.d.store.get(convId)?.messages.find((m) => m.id === msgId) : undefined;
+      r = msg ? await this.d.runAction(toRun, { provider: msg.provider, model: msg.model }) : await this.d.runAction(toRun); } catch (e) { r = { ok: false, message: (e as Error).message }; }
     const state = r.ok ? "done" : "failed";
     this.d.store.setActionState(convId, msgId, index, state, r.message);
     this.d.emit({ type: "action", convId, msgId, index, state, note: r.message });

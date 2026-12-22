@@ -65,7 +65,7 @@ export function WorkView({ onBack, speak }: { onBack(): void; speak?(text: strin
       </div>
 
       {showRun && run ? (
-        <RunPanel run={run} t={t} speak={speak} onNew={() => { if (isActiveState(run.state)) void workApi.stop(); setDismissed(run.id); setErr(null); }} />
+        <RunPanel run={run} t={t} speak={speak} onNew={() => { if (isActiveState(run.state)) void workApi.stop(); setErr(null); if (run.computer) onBack(); else setDismissed(run.id); }} />
       ) : (
         <div className="wk-body">
           {failed && !status && <div className="wk-note warn" role="alert">{t("startFail_generic")}</div>}

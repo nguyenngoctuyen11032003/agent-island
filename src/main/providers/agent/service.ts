@@ -4,7 +4,7 @@ import {
   apiRouteAllowed, cleanAgentText, describeTool, pickAgentProvider, toolLabel, toolStepCost,
   type AgentAvailability, type AgentItem, type AgentLevel, type AgentModeSettings, type AgentProvider, type AgentRunState, type AgentRunView, type AgentStopReason, type AgentUsage, type ProviderPick, type ProviderProbe,
 } from "../../../core/agent-mode";
-import { agentSystemPrompt, claudeAgentArgs, codexAgentArgs, MAX_TASK_CHARS, type CuMcp } from "../../../core/agent-mode-args";
+import { agentSystemPrompt, claudeAgentArgs, codexAgentArgs, computerSystemPrompt, MAX_TASK_CHARS, type CuMcp } from "../../../core/agent-mode-args";
 import { ClaudeAgentParser, CodexAgentParser, type AgentImage, type AgentWire } from "../../../core/agent-mode-parse";
 import type { Resolved } from "../binary";
 import { childEnv } from "../cli-base";
@@ -60,9 +60,17 @@ export interface ApiRunOpts {
   cu: CuLink;
 }
 
-export type StartInput = { task: string; cwd: string; level?: AgentLevel; cu?: boolean; route?: "cli" | "api"; provider?: "auto" | AgentProvider };
+export type StartInput = { task: string; cwd: string; level?: AgentLevel; cu?: boolean; route?: "cli" | "api"; provider?: "auto" | AgentProvider;
+  /**
+   * Việc thao tác máy gọi từ trợ lý chat: không cần bật Chế độ làm việc (cổng là công tắc Điều khiển máy + phiên người dùng đồng ý),
+   * mức "ask" (Codex chỉ đọc), không nạp cấu hình/MCP riêng, lời nhắc riêng, trần bước/ảnh cao hơn vì mỗi hành động trả một ảnh.
+   */
+  computer?: boolean; model?: string };
+const COMPUTER_MIN_STEPS = 200;
+const COMPUTER_MIN_SHOTS = 150;
+const COMPUTER_EFFORT = "low";
 export type StartResult = { ok: true; id: string } | { ok: false; code: StartFailCode; message?: string };
-export type StartFailCode = "disabled" | "busy" | "empty-task" | "bad-cwd" | "cwd-broad" | "no-provider" | "unsafe-args" | "spawn-failed" | "api-not-ready" | "invalid";
+export type StartFailCode = "cu-declined" | "disabled" | "busy" | "empty-task" | "bad-cwd" | "cwd-broad" | "no-provider" | "unsafe-args" | "spawn-failed" | "api-not-ready" | "invalid";
 
 type NewItem = AgentItem extends infer T ? (T extends AgentItem ? Omit<T, "id"> : never) : never;
 const MAX_ITEMS = 400;
@@ -92,6 +100,9 @@ class Run {
   abort = new AbortController();
   ended = false;
   textTurn = "";
+  computer = false;
+  maxSteps = 0;
+  maxScreenshots = 0;
   constructor(public id: string, public provider: AgentProvider | "api", public providerReason: AgentRunView["providerReason"], public level: AgentLevel, public cwd: string, public task: string, public startedAt: number, public deadline: number, public cu: boolean, public notes: string[], public canFollowUp: boolean) {}
 }
 
@@ -128,9 +139,9 @@ export class AgentService {
     return {
       id: r.id, state: r.state, provider: r.provider, providerReason: r.providerReason, level: r.level, cwd: r.cwd, task: cleanAgentText(r.task, 400),
       startedAt: r.startedAt, deadline: r.deadline, usage,
-      limits: { maxMinutes: s.maxMinutes, maxSteps: s.maxSteps, maxScreenshots: s.maxScreenshots, approvalSec: s.approvalSec },
+      limits: { maxMinutes: s.maxMinutes, maxSteps: r.maxSteps || s.maxSteps, maxScreenshots: r.maxScreenshots || s.maxScreenshots, approvalSec: s.approvalSec },
       items: r.items.slice(), ...(r.stopReason ? { stopReason: r.stopReason } : {}), ...(r.error ? { error: r.error } : {}), ...(r.summary ? { summary: r.summary } : {}),
-      cu: r.cu, notes: r.notes.slice(),
+      cu: r.cu, notes: r.notes.slice(), ...(r.computer ? { computer: true } : {}),
     };
   }
   private endTimes = new WeakMap<Run, number>();
@@ -161,11 +172,13 @@ export class AgentService {
 
   async start(inp: StartInput): Promise<StartResult> {
     const s = this.d.settings();
-    if (!s.enabled) return { ok: false, code: "disabled" };
+    const computer = inp.computer === true;
+    if (!computer && !s.enabled) return { ok: false, code: "disabled" };
+    if (computer && !this.d.cu.available()) return { ok: false, code: "disabled" };
     if (this.busy) return { ok: false, code: "busy" };
     const task = typeof inp.task === "string" ? inp.task.trim().slice(0, MAX_TASK_CHARS) : "";
     if (!task) return { ok: false, code: "empty-task" };
-    const level: AgentLevel = inp.level ?? s.level;
+    const level: AgentLevel = computer ? "ask" : inp.level ?? s.level;
     // Thư mục làm việc: do người dùng chọn (không mặc định ~), tuyệt đối, tồn tại, không phải gốc ổ đĩa / thư mục cá nhân.
     const rawCwd = typeof inp.cwd === "string" ? inp.cwd.trim() : "";
     const cwd = rawCwd && isAbsolute(rawCwd) ? resolve(rawCwd) : "";
@@ -174,7 +187,7 @@ export class AgentService {
     if (parse(cwd).root.toLowerCase() === cwd.toLowerCase() || cwd.toLowerCase() === home.toLowerCase()) return { ok: false, code: "cwd-broad" };
 
     const route = inp.route ?? "cli";
-    if (route === "api") return this.startApi(task, cwd, level, s);
+    if (route === "api" && !computer) return this.startApi(task, cwd, level, s);
 
     const probes = await this.d.probes().catch(() => ({}) as { claude?: ProviderProbe; codex?: ProviderProbe });
     const pick: ProviderPick = pickAgentProvider(inp.provider ?? s.provider, probes);
@@ -191,18 +204,27 @@ export class AgentService {
       cuMcp = this.d.cu.active() ? this.d.cu.mcp() : null;
       if (inp.cu && !cuMcp && !notes.includes("cu-declined")) notes.push("cu-unavailable");
     }
-    if (provider === "codex") notes.push(level === "ask" ? "codex-ask-readonly" : "codex-no-escalation");
+    // Việc thao tác máy mà không điều khiển được thì không chạy (không gọi model vô ích).
+    if (computer && !cuMcp) return { ok: false, code: "cu-declined" };
+    if (computer && this.busy) return { ok: false, code: "busy" };
+    if (provider === "codex" && !computer) notes.push(level === "ask" ? "codex-ask-readonly" : "codex-no-escalation");
     if (pick.reason === "claude-unavailable") notes.push("provider-fallback");
 
-    const system = agentSystemPrompt({ lang: this.d.lang(), cwd, cu: !!cuMcp, level, provider });
+    const system = computer ? computerSystemPrompt(this.d.lang()) : agentSystemPrompt({ lang: this.d.lang(), cwd, cu: !!cuMcp, level, provider });
+    const model = computer ? inp.model ?? "" : s.model;
+    const effort = computer ? COMPUTER_EFFORT : s.effort;
+    const userConfig = computer ? false : s.userConfig;
     const args = provider === "claude"
-      ? claudeAgentArgs({ level, model: s.model, effort: s.effort, system, userConfig: s.userConfig, userMcp: s.userMcp, cu: cuMcp })
-      : codexAgentArgs({ level, cwd, model: s.model, effort: s.effort, userConfig: s.userConfig, cu: cuMcp });
+      ? claudeAgentArgs({ level, model, effort, system, userConfig, userMcp: computer ? false : s.userMcp, cu: cuMcp })
+      : codexAgentArgs({ level, cwd, model, effort, userConfig, cu: cuMcp });
     const bad = agentUnsafeReasons(provider, args);
     if (bad.length) { this.d.log(`[work] đối số bị từ chối: ${bad.join("; ")}`); return { ok: false, code: "unsafe-args", message: bad[0] }; }
 
     const now = this.d.now();
     const r = new Run(`w${now.toString(36)}${(++this.seq).toString(36)}`, provider, pick.reason, level, cwd, task, now, now + s.maxMinutes * 60_000, !!cuMcp, notes, provider === "claude");
+    r.computer = computer;
+    r.maxSteps = computer ? Math.max(s.maxSteps, COMPUTER_MIN_STEPS) : s.maxSteps;
+    r.maxScreenshots = computer ? Math.max(s.maxScreenshots, COMPUTER_MIN_SHOTS) : s.maxScreenshots;
     this.run = r;
     this.add(r, { k: "user", text: cleanAgentText(task, MAX_ITEM_TEXT) });
     for (const n of notes) this.note(r, n);
@@ -238,6 +260,8 @@ export class AgentService {
     this.add(r, { k: "user", text: cleanAgentText(task, MAX_ITEM_TEXT) });
     this.note(r, "api-billed");
     r.state = "running";
+    r.maxSteps = s.maxSteps;
+    r.maxScreenshots = s.maxScreenshots;
     r.deadlineTimer = this.d.setTimeout(() => this.stop("minutes"), s.maxMinutes * 60_000);
     const system = agentSystemPrompt({ lang: this.d.lang(), cwd, cu: true, level, provider: "claude" });
     void this.d.api.run({
@@ -276,8 +300,8 @@ export class AgentService {
         if (isShot) { r.usage.screenshots++; r.shotCounted.add(w.id); }
         const it = this.add(r, { k: "tool", toolId: w.id, tool: toolLabel(w.tool), summary: describeTool(w.tool, w.input), status: "run" });
         r.toolItems.set(w.id, it.id);
-        if (r.usage.steps > s.maxSteps) this.stop("steps");
-        else if (isShot && r.usage.screenshots > s.maxScreenshots) this.stop("screenshots");
+        if (r.usage.steps > r.maxSteps) this.stop("steps");
+        else if (isShot && r.usage.screenshots > r.maxScreenshots) this.stop("screenshots");
         return;
       }
       case "tool_result": {
@@ -293,7 +317,7 @@ export class AgentService {
         if (w.images.length > 0 && !r.shotCounted.has(w.id)) {
           r.shotCounted.add(w.id);
           r.usage.screenshots++;
-          if (r.usage.screenshots > s.maxScreenshots) this.stop("screenshots");
+          if (r.usage.screenshots > r.maxScreenshots) this.stop("screenshots");
         }
         return;
       }

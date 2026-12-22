@@ -1,10 +1,11 @@
 import { app, BrowserWindow, dialog, nativeImage } from "electron";
-import { existsSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { isAgentLevel, WORK_CHANNELS, type AgentAvailability, type AgentModeSettings, type AgentRunView, type ProviderProbe } from "../../core/agent-mode";
 import type { AgentImage } from "../../core/agent-mode-parse";
 import type { FeatureContext } from "../ipc-registry";
-import { broker } from "../app/context";
+import { setComputerRunner } from "../app/computer-task";
+import { broker, ctx as shell } from "../app/context";
 import { hub } from "../app/agents-hub";
 import { fragmentOf } from "../settings-fragments";
 import assistantFragment from "../settings-fragments/assistant";
@@ -26,6 +27,13 @@ import { AgentService, type ServiceDeps } from "../providers/agent/service";
  *   work:state (main → island/Cài đặt) AgentRunView
  * Mặc định TẮT (settings.features.work.enabled=false): service từ chối bắt đầu khi tắt. Không nhật ký xuống đĩa. Dọn tiến trình con theo PID khi thoát.
  */
+const COMPUTER_FAIL: Partial<Record<string, string>> = {
+  busy: "Đang có một việc khác chạy; hãy bấm Dừng rồi thử lại.",
+  disabled: "Điều khiển máy đang tắt: bật ở Cài đặt › Điều khiển máy.",
+  "cu-declined": "Bạn chưa đồng ý phiên điều khiển máy nên chưa làm gì.",
+  "no-provider": "Claude/Codex đang chọn chưa cài hoặc chưa đăng nhập.",
+};
+
 export function register(f: FeatureContext): void {
   const set = () => fragmentOf(f.settings(), workFragment);
   const probeOf = (s: { installed: boolean; loggedIn: boolean | "unknown" }): ProviderProbe => ({ installed: s.installed, loggedIn: s.loggedIn });
@@ -36,6 +44,15 @@ export function register(f: FeatureContext): void {
   const ledger = new PidLedger({ file: join(DATA_DIR, "work-pids.json"), now: Date.now, imageOf: realImageOf, killPid: realKillPid });
   void ledger.reap().then((n) => { if (n) f.log(`[work] đã dọn ${n} tiến trình mồ côi từ lần chạy trước`); }).catch(() => undefined);
 
+  // Đang thao tác máy: island ẩn đi để cú bấm của trợ lý không rơi vào chính nó (nó vô hình trong ảnh chụp nhưng vẫn nhận chuột).
+  // Trạng thái + nút Dừng nằm ở lớp phủ "Điều khiển máy". Cần người dùng duyệt / xong việc → hiện lại.
+  let aside = false;
+  const stepAside = (v: AgentRunView): void => {
+    const win = shell.island;
+    if (!win || win.isDestroyed()) return;
+    if (v.computer && v.state === "running") { if (!aside && win.isVisible()) { aside = true; win.hide(); } }
+    else if (aside) { aside = false; win.showInactive(); }
+  };
   const deps: ServiceDeps = {
     settings: set,
     lang: () => (f.settings().language === "en" ? "en" : "vi"),
@@ -68,7 +85,7 @@ export function register(f: FeatureContext): void {
         return `data:image/jpeg;base64,${small.toJPEG(60).toString("base64")}`;
       } catch { return null; }
     },
-    emit: (v: AgentRunView) => f.broadcast(WORK_CHANNELS.state, v),
+    emit: (v: AgentRunView) => { stepAside(v); f.broadcast(WORK_CHANNELS.state, v); },
     existsDir: (p) => { try { return existsSync(p) && statSync(p).isDirectory(); } catch { return false; } },
     log: (m) => f.log(m),
     api: { key: () => getKey(), run: (o) => runApiLoop(o, { fetch, sleep: (ms) => new Promise((r) => setTimeout(r, ms)) }) },
@@ -76,11 +93,22 @@ export function register(f: FeatureContext): void {
   };
   const svc = new AgentService(deps);
 
+  // Trợ lý chat → Điều khiển máy: thư mục trung lập, đúng nhà cung cấp/model của cuộc trò chuyện.
+  setComputerRunner({
+    ready: () => !!deps.cu.available(),
+    run: async (task, o) => {
+      const cwd = join(DATA_DIR, "assistant-cwd");
+      try { mkdirSync(cwd, { recursive: true }); } catch { /* service sẽ báo bad-cwd */ }
+      const r = await svc.start({ task, cwd, cu: true, computer: true, ...(o.provider ? { provider: o.provider } : {}), ...(o.model ? { model: o.model } : {}) });
+      return r.ok ? { ok: true, message: "Đang thực hiện trên máy" } : { ok: false, message: COMPUTER_FAIL[r.code] ?? r.message ?? "Không bắt đầu được." };
+    },
+  });
+
   // Thoát app: dừng phiên + giết theo PID. `app.exit` (cập nhật/khởi động lại) không chạy before-quit nên còn móc vào process 'exit'.
   app.on("before-quit", () => { svc.dispose(); ledger.killAll(); });
   process.on("exit", () => { try { ledger.killAll(); } catch { /* đang thoát */ } });
   // Tắt công tắc khi đang chạy → dừng ngay.
-  f.onSettings((next) => { if (!fragmentOf(next, workFragment).enabled && svc.busy) svc.stop("user"); });
+  f.onSettings((next) => { if (!fragmentOf(next, workFragment).enabled && svc.busy && !svc.view()?.computer) svc.stop("user"); });
 
   const str = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : "");
 

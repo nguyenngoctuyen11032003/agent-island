@@ -11,7 +11,9 @@ export type IslandAction =
   | { type: "agent"; agent: "claude" | "codex"; task: string; project?: string }
   /** Mở ứng dụng/tệp theo TÊN (main tự tra trong chỉ mục; mô hình không bao giờ đưa đường dẫn). */
   | { type: "open"; query: string; /** Chỉ do main điền khi tạo thẻ (đường dẫn đã xem trước); validateAction không bao giờ nhận trường này. */ path?: string }
-  | { type: "search"; query: string };
+  | { type: "search"; query: string }
+  /** Thao tác ngay trên máy (chuột/bàn phím/màn hình) bằng Điều khiển máy; chỉ chạy sau thẻ xác nhận + phiên điều khiển do người dùng đồng ý. */
+  | { type: "computer"; task: string };
 
 /**
  * Chính sách từng loại hành động. `Record` đầy đủ + `confirm: true` (kiểu literal) nên thêm một loại hành động mới mà QUÊN
@@ -28,6 +30,7 @@ export const ACTION_POLICY: Record<IslandAction["type"], { effect: ActionEffect;
   agent: { effect: "external", confirm: true },
   open: { effect: "external", confirm: true },
   search: { effect: "external", confirm: true },
+  computer: { effect: "external", confirm: true },
 };
 /** Luôn true: không có hành động nào được chạy mà thiếu xác nhận của người dùng. */
 export const requiresConfirmation = (a: IslandAction): true => ACTION_POLICY[a.type].confirm;
@@ -67,6 +70,7 @@ export function validateAction(raw: unknown, now = Date.now()): IslandAction | n
     if (project && !/^[\p{L}\p{N} ._-]+$/u.test(project)) return null;
     return { type: "agent", agent: r.agent, task, ...(project ? { project } : {}) };
   }
+  if (r.type === "computer") { const task = clean(r.task, 2000); return task && !task.startsWith("-") ? { type: "computer", task } : null; }
   if (r.type === "open") { const query = clean(r.query, 100); return query ? { type: "open", query } : null; }
   if (r.type === "search") { const query = clean(r.query, 200); return query ? { type: "search", query } : null; }
   return null;
@@ -105,6 +109,7 @@ export function describeAction(a: IslandAction, locale: "vi" | "en" = "vi"): str
     case "note": return vi ? `Lưu ghi chú: “${a.text}”` : `Save note: “${a.text}”`;
     case "agent": return vi ? `Giao cho ${a.agent === "claude" ? "Claude Code" : "Codex"}${a.project ? ` (dự án ${a.project})` : ""}: “${a.task}”` : `Hand to ${a.agent === "claude" ? "Claude Code" : "Codex"}${a.project ? ` (project ${a.project})` : ""}: “${a.task}”`;
     case "open": return vi ? `Mở: ${a.query}` : `Open: ${a.query}`;
+    case "computer": return vi ? `Điều khiển máy: “${a.task}”` : `Control this computer: “${a.task}”`;
     case "search": return vi ? `Tìm trên web: “${a.query}”` : `Search the web: “${a.query}”`;
   }
 }
