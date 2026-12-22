@@ -15,7 +15,7 @@ import { drainSpool, drainSpoolInto } from "./spool";
 import { createIslandWindow, setKeepAliveWhenHidden } from "./window";
 import { bindOrb, bindPlacement, createIslandOrb, createIslandPlacement } from "./placement";
 import { publishDisplays } from "./features/place";
-import { onSmartChange, smartFullscreen, smartHolds } from "./features/smart";
+import { hasUrgentShown, onSmartChange, smartFullscreen, smartHolds, smartUrgent } from "./features/smart";
 import { lastOrbReport, onOrbReport } from "./features/orb";
 import { registerFeatures } from "./ipc-registry";
 import { installSecurity } from "./security/install";
@@ -32,7 +32,8 @@ import { isPowerSaving, onPowerSaving } from "./power";
 import { stopWindowsShare } from "./share-windows";
 import { broker, chatStore, contextAtBySession, contextBySession, ctx, dnd, launcherIndex, log, modOn, mods, settingsListeners, shelf, store, usageTracker } from "./app/context";
 import { initModules } from "./app/modules";
-import { applied, applyEnvelope, pushState } from "./app/snapshot";
+import { applied, applyEnvelope, pushState, urgentTap } from "./app/snapshot";
+import { fullscreenWindowAction } from "../core/smart-decide";
 import { createAgentNotices } from "./app/notices";
 import { agentsSettings, hub, initAgentsHub } from "./app/agents-hub";
 import { createRemoteService } from "./remote/service";
@@ -259,10 +260,12 @@ async function boot() {
     if (!alive(ctx.island)) return;
     smartFullscreen(fsActive);
     const held = smartHolds();
-    if (fsActive && held !== "orb") { if (lastOrbReport().assistantLive) ctx.island.showInactive(); else ctx.island.hide(); }
-    else if (!fsActive && held === "hidden") return;
-    else ctx.island.showInactive();
+    // Việc mức 4 (agent chờ bạn, họp khẩn) không bị che: smart bật → Orb; smart tắt → island thu gọn vẫn hiện (B1). Luật ở fullscreenWindowAction.
+    const act = fullscreenWindowAction({ fsActive, held, assistantLive: lastOrbReport().assistantLive, urgent: hasUrgentShown() });
+    if (act === "show") ctx.island.showInactive();
+    else if (act === "hide") ctx.island.hide();
   };
+  urgentTap.set = (u) => { const was = hasUrgentShown(); smartUrgent(u); if (u !== was && fsActive) applyFullscreen(); };
   onSmartChange(applyFullscreen);
   onOrbReport(() => { if (fsActive) applyFullscreen(); });
   setKeepAliveWhenHidden(() => lastOrbReport().assistantLive);

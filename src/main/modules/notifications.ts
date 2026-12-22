@@ -1,4 +1,6 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { NOTIF_ACTIVE_WINDOW_MS, NOTIF_DEEP_IDLE_AFTER_MS, NOTIF_POLL_ECO_MS, NOTIF_POLL_MS } from "../../core/poll-pace";
+import { isPowerSaving, onPowerSaving } from "../power";
 import { detectOtp, dndReason, maskOtp, missedText, MissedTracker, pendingText, vipMatch } from "../../core/notif-rules";
 import { suppressFocusNotification } from "../focus/suppress";
 import { fragmentOf } from "../settings-fragments";
@@ -19,10 +21,10 @@ import { createHelperSupervisor, type HelperSupervisor } from "../../core/recove
  *    được → bấm thông báo chỉ MỞ app gửi nó. Không ghi đĩa, không ghi log nội dung. Chi tiết: NOTES/peeks-media.md.
  */
 /** Chu kỳ đọc: ngắn khi vừa có thay đổi/đang hoạt động (toast hiện nhanh trong hộp thư), dài hơn khi rảnh lâu để tiết kiệm CPU. */
-export const NOTIF_POLL_ACTIVE_MS = 100;
-export const NOTIF_POLL_IDLE_MS = 300;
-/** Sau chừng này ms không có thay đổi thì chuyển sang chu kỳ rảnh. */
-export const NOTIF_ACTIVE_WINDOW_MS = 120_000;
+export const NOTIF_POLL_ACTIVE_MS = NOTIF_POLL_MS.active;
+export const NOTIF_POLL_IDLE_MS = NOTIF_POLL_MS.idle;
+/** Sau chừng này ms không có thay đổi thì chuyển sang chu kỳ rảnh; sau NOTIF_DEEP_IDLE_AFTER_MS thì rất rảnh; dùng pin chậm hơn (≤ 1 s). Xem core/poll-pace.ts. */
+export { NOTIF_ACTIVE_WINDOW_MS };
 export const WIN_PROBE = String.raw`
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
 Add-Type -AssemblyName System.Runtime.WindowsRuntime
@@ -35,7 +37,7 @@ function Await($op,$t){$n=$asTask.MakeGenericMethod($t).Invoke($null,@($op));if(
 function Out($o){ [Console]::Out.WriteLine(($o|ConvertTo-Json -Compress -Depth 4)); [Console]::Out.Flush() }
 $l=[Windows.UI.Notifications.Management.UserNotificationListener]::Current
 $listT=[System.Collections.Generic.IReadOnlyList[Windows.UI.Notifications.UserNotification]]
-$known=$null; $lastAccess=''; $resync=$false; $lastAct=[Environment]::TickCount
+$known=$null; $lastAccess=''; $resync=$false; $eco=$false; $lastAct=[Environment]::TickCount
 function EmitAdd($n,$replay){
   try {
     $b=$n.Notification.Visual.GetBinding([Windows.UI.Notifications.KnownNotificationBindings]::ToastGeneric)
@@ -48,6 +50,7 @@ function EmitAdd($n,$replay){
 while(-not [AiNIn]::Closed){
   $cmd=$null
   while([AiNIn]::Q.TryDequeue([ref]$cmd)){
+    if($cmd -match '^eco:([01])$'){ $eco=($Matches[1] -eq '1'); continue } # đổi chế độ pin không phải "hoạt động": không kéo nhịp về nhanh
     $lastAct=[Environment]::TickCount
     if($cmd -match '^remove:(\d{1,10})$'){ try { $l.RemoveNotification([uint32]$Matches[1]) } catch {} }
     elseif($cmd -eq 'resync'){ $resync=$true }
@@ -77,7 +80,13 @@ while(-not [AiNIn]::Closed){
       $known=$ids
     }
   }
-  if([AiNIn]::Q.IsEmpty -and -not [AiNIn]::Closed){ if(([Environment]::TickCount - $lastAct) -lt ${NOTIF_ACTIVE_WINDOW_MS}){ Start-Sleep -Milliseconds ${NOTIF_POLL_ACTIVE_MS} } else { Start-Sleep -Milliseconds ${NOTIF_POLL_IDLE_MS} } }
+  if([AiNIn]::Q.IsEmpty -and -not [AiNIn]::Closed){
+    # Nhịp đọc theo độ "rảnh" và pin (hằng số chung với core/poll-pace.ts: notifPollMs): lâu không có thông báo thì chậm dần, dùng pin chậm hơn, tối đa 1 s.
+    $age=[Environment]::TickCount - $lastAct
+    if($age -lt ${NOTIF_ACTIVE_WINDOW_MS}){ if($eco){ Start-Sleep -Milliseconds ${NOTIF_POLL_ECO_MS.active} } else { Start-Sleep -Milliseconds ${NOTIF_POLL_ACTIVE_MS} } }
+    elseif($age -lt ${NOTIF_DEEP_IDLE_AFTER_MS}){ if($eco){ Start-Sleep -Milliseconds ${NOTIF_POLL_ECO_MS.idle} } else { Start-Sleep -Milliseconds ${NOTIF_POLL_IDLE_MS} } }
+    else { if($eco){ Start-Sleep -Milliseconds ${NOTIF_POLL_ECO_MS.deep} } else { Start-Sleep -Milliseconds ${NOTIF_POLL_MS.deep} } }
+  }
 }
 `;
 
@@ -388,6 +397,11 @@ function startMirror(r: Run) {
         ingest(r, { source: "windows", app: a.app, title: a.title || a.app, body: a.title ? a.body : "", at: a.at, winId: a.winId, ...(a.aumid ? { aumid: a.aumid } : {}) });
       });
       r.proc = proc;
+      // Tiết kiệm pin: báo tiến trình đọc để nó giãn nhịp (≤ 1 s); đổi trạng thái pin thì báo lại.
+      const sendEco = (on: boolean) => { try { if (!proc.stdin.destroyed && proc.exitCode === null) proc.stdin.write(`eco:${on ? 1 : 0}\n`); } catch { /* tiến trình đang thoát */ } };
+      sendEco(isPowerSaving());
+      const unEco = onPowerSaving(sendEco);
+      proc.on("exit", unEco);
       proc.on("exit", (code) => {
         if (run !== r || r.proc !== proc) return; // tắt chủ động (notifSync/stop) không phải "chết"
         r.proc = undefined;
@@ -396,7 +410,7 @@ function startMirror(r: Run) {
         h.died(`mã ${code ?? "?"}`);
       });
       proc.on("error", (e) => { if (run === r) h.died(`lỗi: ${e.message}`); });
-      return { stop: () => { try { proc.kill(); } catch { /* đã thoát */ } } };
+      return { stop: () => { unEco(); try { proc.kill(); } catch { /* đã thoát */ } } };
     },
     backoff: { baseMs: 1000, maxMs: 30_000 },
     maxAttempts: 8,

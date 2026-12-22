@@ -97,7 +97,14 @@ export function backoffMs(failures: number, rnd: number): number {
   return Math.round(base * (0.5 + 0.5 * rnd));
 }
 
-interface AccountCache { cursors: Record<string, string>; events: Record<string, Record<string, CalItem>>; tasks: TaskItem[]; lastSyncAt?: number }
+interface AccountCache {
+  cursors: Record<string, string>;
+  events: Record<string, Record<string, CalItem>>;
+  tasks: TaskItem[];
+  lastSyncAt?: number;
+  /** calId → thời điểm lần đồng bộ TOÀN BỘ gần nhất (delta đóng băng cửa sổ nên phải lấy lại định kỳ). Thiếu = coi là cũ. */
+  fullAt?: Record<string, number>;
+}
 interface Runtime {
   rec: AccountRecord;
   cache: AccountCache;
@@ -111,7 +118,9 @@ interface Runtime {
 
 const LIST_TTL_MS = 6 * 3_600_000;
 const KEEP_PAST_MS = DAY_MS;
-const emptyCache = (): AccountCache => ({ cursors: {}, events: {}, tasks: [] });
+/** Delta (syncToken/deltaLink) giữ nguyên cửa sổ −7/+14 ngày của lần đầu; lấy lại toàn bộ mỗi ≥ 24 giờ để cửa sổ trượt theo thời gian và bắt các thay đổi delta bỏ sót (E-C2). */
+export const FULL_RESYNC_MS = DAY_MS;
+const emptyCache = (): AccountCache => ({ cursors: {}, events: {}, tasks: [], fullAt: {} });
 const hash12 = (s: string) => createHash("sha256").update(s).digest("hex").slice(0, 12);
 const isLoopbackHost = (h: string) => h === "127.0.0.1" || h === "localhost" || h === "[::1]";
 
@@ -157,7 +166,7 @@ export function createAccountEngine(d: EngineDeps): AccountEngine {
     if (!e || !d.box.available()) return emptyCache();
     try {
       const c = JSON.parse(await d.box.decrypt(e)) as AccountCache;
-      return { cursors: c.cursors ?? {}, events: c.events ?? {}, tasks: Array.isArray(c.tasks) ? c.tasks : [], lastSyncAt: c.lastSyncAt };
+      return { cursors: c.cursors ?? {}, events: c.events ?? {}, tasks: Array.isArray(c.tasks) ? c.tasks : [], lastSyncAt: c.lastSyncAt, fullAt: c.fullAt && typeof c.fullAt === "object" ? c.fullAt : {} };
     } catch { return emptyCache(); }
   };
   const saveCache = (rt: Runtime) => {
@@ -236,14 +245,16 @@ export function createAccountEngine(d: EngineDeps): AccountEngine {
       return c;
     });
     const keep = new Set(next.map((c) => c.id));
-    for (const k of Object.keys(rt.cache.events)) if (!keep.has(k)) { delete rt.cache.events[k]; delete rt.cache.cursors[k]; }
+    for (const k of Object.keys(rt.cache.events)) if (!keep.has(k)) { delete rt.cache.events[k]; delete rt.cache.cursors[k]; delete rt.cache.fullAt?.[k]; }
     rt.rec = { ...rt.rec, calendars: next };
     rt.listAt = now();
     persistRec(rt);
   };
 
   const syncOne = (rt: Runtime, api: AuthedFetch, c: StoredCalendar): Promise<DeltaResult> => {
-    const p = rt.rec.provider, cursor = rt.cache.cursors[c.id], t = now();
+    const p = rt.rec.provider, t = now();
+    const fullAt = rt.cache.fullAt?.[c.id];
+    const cursor = fullAt !== undefined && t - fullAt < FULL_RESYNC_MS && t >= fullAt ? rt.cache.cursors[c.id] : undefined; // quá hạn → bỏ cursor = đồng bộ toàn bộ
     if (p === "google") return syncGoogleCalendar(api, { calendarId: c.remoteId, calId: c.id, color: c.color, cursor, now: t, defaultAlarms: c.defaultAlarms }, genv);
     if (p === "graph") return syncGraphCalendar(api, { calendarId: c.remoteId, calId: c.id, color: c.color, cursor, now: t, selfAddress: rt.rec.label }, menv);
     return syncCalDavCalendar(api, { href: c.remoteId, calId: c.id, color: c.color, now: t, localZone: d.localZone });
@@ -254,6 +265,7 @@ export function createAccountEngine(d: EngineDeps): AccountEngine {
     for (const u of r.upserts) cur[u.id] = u.item;
     rt.cache.events[calId] = cur;
     if (r.cursor) rt.cache.cursors[calId] = r.cursor; else delete rt.cache.cursors[calId];
+    if (r.full) (rt.cache.fullAt ??= {})[calId] = now();
   };
 
   const summaryOf = (rt: Runtime): CalendarAccountSummary => {

@@ -6,6 +6,7 @@
 import type { Priority } from "./activity";
 import type { InboxDigest } from "./inbox-ipc";
 import type { ItemState, Sensitivity, Verdict } from "./inbox-types";
+import { sensitiveGroupLabel, localSourceLabel, type Lang } from "./inbox-labels";
 import { sourceLabel } from "./inbox-normalize";
 
 export interface DigestItem {
@@ -24,6 +25,8 @@ export interface DigestOptions {
   until: number;
   /** Id đã nằm trong bản tóm tắt trước (để không đếm hai lần giữa các đợt). Người gọi thêm itemIds của kết quả vào đây. */
   already?: ReadonlySet<string>;
+  /** Ngôn ngữ nhãn nhóm (mặc định vi, giữ hành vi cũ). */
+  lang?: Lang;
 }
 
 const byUrgency = (a: DigestItem, b: DigestItem) => b.priority - a.priority || b.receivedAt - a.receivedAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
@@ -46,11 +49,12 @@ export function buildDigest(items: readonly DigestItem[], o: DigestOptions): Inb
   const out = [...groups].map(([key, list]) => {
     list.sort(byUrgency);
     const first = list[0]!;
-    const src = sourceLabel(first.logicalSource);
+    const lang = o.lang ?? "vi";
+    const src = localSourceLabel(first.logicalSource, sourceLabel(first.logicalSource), lang);
     const sensitive = key.endsWith("|sensitive");
     const named = list.find((x) => x.senderName?.trim());
     return {
-      key, label: sensitive ? `Tin từ ${src}` : named?.senderName?.trim() ?? src, count: list.length, topPriority: first.priority as number,
+      key, label: sensitive ? sensitiveGroupLabel(src, lang) : named?.senderName?.trim() ?? src, count: list.length, topPriority: first.priority as number,
       sourceLabel: src, itemIds: list.map((x) => x.id), latest: Math.max(...list.map((x) => x.receivedAt)),
     };
   });

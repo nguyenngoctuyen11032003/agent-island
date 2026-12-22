@@ -25,12 +25,14 @@ export interface RemindItem {
   silenced: boolean;
   snoozedUntil?: number;
   verdict?: Verdict;
+  /** Loại tin. "reminder" (nhắc lịch) không bao giờ nhắc lại: module Lịch đã tự nhắc đa mốc, và nhắc trễ sau khi Tham gia/Bỏ qua hoặc khi họp đã qua là sai (E-I1). */
+  kind?: string;
   receivedAt: number;
   remind: RemindState;
 }
 
 function eligible(it: RemindItem, p: RemindPolicy): boolean {
-  return it.priority >= p.minPriority && (it.state === "new" || it.state === "seen") && !it.silenced && it.verdict !== "silent" && it.remind.count < p.maxCount;
+  return it.kind !== "reminder" && it.priority >= p.minPriority && (it.state === "new" || it.state === "seen") && !it.silenced && it.verdict !== "silent" && it.remind.count < p.maxCount;
 }
 const gap = (p: RemindPolicy, count: number) => (p.minutes[Math.min(count, p.minutes.length - 1)] ?? 0) * MIN;
 

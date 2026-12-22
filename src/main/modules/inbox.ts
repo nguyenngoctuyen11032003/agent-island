@@ -117,6 +117,8 @@ export const mainModule: MainModule = {
   id: "inbox",
   get requiredPermissions() { return [lang() === "en" ? "The inbox uses Windows notifications enabled in Notification Center (optional) and the app's own data; no extra permission needed." : "Hộp thư dùng thông báo Windows đã bật ở mục Trung tâm thông báo (tùy chọn) và dữ liệu của chính app; không cần quyền thêm."]; },
   async start(mctx: ModuleContext) {
+    // start() lần hai mà chưa qua stop(): dọn bản cũ trước (timer, nghe pin, kho), không để interval/nghe mồ côi (B5).
+    if (current || timer || unsub.length) { try { await mainModule.stop(); } catch { /* bản cũ đang tắt */ } }
     const s = fragmentOf(mctx.settings(), inboxFragment);
     const store = await InboxStore.open({
       persist: s.persist, dir: join(DATA_DIR, "inbox"), keyWrapper, appVersion: app.getVersion(), maxItems: s.maxItems,
