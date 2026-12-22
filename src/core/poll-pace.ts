@@ -12,6 +12,24 @@ export const FOREGROUND_BASE_MS = 500;
 /** Rảnh tay (không chạm chuột/phím) từ ngưỡng này thì nới poll tiền cảnh. */
 export const IDLE_SLOW_AFTER_SEC = 60;
 
+/**
+ * Nhịp đọc thông báo Windows (UserNotificationListener không có sự kiện dùng được, phải đọc lại): nhanh khi vừa có hoạt động,
+ * chậm dần khi lâu không có gì, chậm hơn nữa khi dùng pin (tiết kiệm pin). KHÔNG bao giờ quá NOTIF_MAX_LATENCY_MS để thông báo quan trọng không trễ quá 1 s.
+ * Script PowerShell (modules/notifications.ts) sinh từ CÙNG các hằng số này; `notifPollMs` là bản TS để test.
+ */
+export const NOTIF_ACTIVE_WINDOW_MS = 120_000;
+/** Không có thay đổi ngần này thì sang bậc "rất rảnh". */
+export const NOTIF_DEEP_IDLE_AFTER_MS = 10 * 60_000;
+export const NOTIF_POLL_MS = { active: 100, idle: 300, deep: 600 } as const;
+export const NOTIF_POLL_ECO_MS = { active: 250, idle: 500, deep: 1000 } as const;
+export const NOTIF_MAX_LATENCY_MS = 1000;
+
+export function notifPollMs(o: { sinceActivityMs: number; saving: boolean }): number {
+  const age = Number.isFinite(o.sinceActivityMs) && o.sinceActivityMs > 0 ? o.sinceActivityMs : 0;
+  const t = o.saving ? NOTIF_POLL_ECO_MS : NOTIF_POLL_MS;
+  return age < NOTIF_ACTIVE_WINDOW_MS ? t.active : age < NOTIF_DEEP_IDLE_AFTER_MS ? t.idle : t.deep;
+}
+
 /** Đọc registry mic/camera: 10 s (phát hiện cuộc gọi trễ tối đa ~10 s); tiết kiệm pin nhân 3. */
 export function callsIntervalMs(o: { saving: boolean; paused: boolean }): number | null {
   if (o.paused) return null;
