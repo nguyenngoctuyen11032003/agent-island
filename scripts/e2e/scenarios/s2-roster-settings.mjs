@@ -17,10 +17,16 @@ await S.run(async () => {
   const rost = s.data?.roster;
   S.ok("roster: 1 phiên + 10 subagent = 11 agent", rost && rost.active === 11, `active=${rost?.active} sub=${rost?.subagentsActive}`);
   const run = s.arb?.primary;
-  S.ok("hoạt động agents:running đếm 11", run?.moduleId === "agents" && run?.data?.count === 11, `primary=${run?.key} count=${run?.data?.count}`);
+  // Từ #137 hoạt động "running" đếm theo PHIÊN chính (subagent gộp vào phiên cha, chỉ báo ở data.subagents): 1 phiên + 10 subagent → count=1.
+  S.ok("hoạt động agents:running đếm theo phiên: 1 phiên + 10 agent phụ", run?.moduleId === "agents" && run?.data?.count === 1 && run?.data?.subagents === 10, `primary=${run?.key} count=${run?.data?.count} subagents=${run?.data?.subagents}`);
   const badge = await S.ev(`const b=document.querySelector('.ros-badge'); return b ? {aria:b.getAttribute('aria-label'), text:b.textContent} : null`);
-  S.ok("viên thuốc có huy hiệu roster với số 11", !!badge && /11/.test(badge.text + badge.aria), JSON.stringify(badge));
+  S.ok("viên thuốc có huy hiệu theo phiên: 1 phiên (agent phụ không cộng thêm)", !!badge && badge.text.trim() === "1" && /^1 phiên/.test(badge.aria ?? ""), JSON.stringify(badge));
   await S.shot("s2-pill-11.png");
+  // Phiên chính độc lập (dự án khác) KHÔNG bị gộp vào nhau: thêm 2 phiên → count=3, agent phụ vẫn 10.
+  for (const id of ["r2", "r3"]) { await S.hook(hk.sessionStart(id, `D:/proj-${id}`)); await S.hook(hk.prompt(id, `D:/proj-${id}`, "việc riêng")); }
+  await sleep(900);
+  const run3 = (await S.snap()).arb?.primary;
+  S.ok("3 phiên chính độc lập → count=3 (không gộp nhầm)", run3?.data?.count === 3 && run3?.data?.subagents === 10, `count=${run3?.data?.count} subagents=${run3?.data?.subagents}`);
 
   // B. Cần bạn
   const pending = S.perm(hk.permission("r1", cwd, "Bash", { command: "npm run build" }));
