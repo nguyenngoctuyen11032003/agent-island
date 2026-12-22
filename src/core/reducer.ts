@@ -73,7 +73,8 @@ export function reduce(prev: Session | undefined, e: AgentEvent): Session {
       const depth = e.agentId ? 1 : 0;
       const label = [e.toolName, e.toolSummary].filter(Boolean).join(": ") || "tool";
       // Một agent khác (subagent song song) đang chờ người dùng thì công cụ của agent này bắt đầu KHÔNG xóa "chờ" của nó.
-      const otherWaiting = s.state === "waiting" && !!s.waitingAgentId && s.waitingAgentId !== e.agentId;
+      // So khớp cả khi agent chính đang chờ (waitingAgentId rỗng) mà một subagent làm việc: chờ của agent chính phải được giữ.
+      const otherWaiting = s.state === "waiting" && (s.waitingAgentId ?? "") !== (e.agentId ?? "");
       if (!timelineOnly) {
         if (!otherWaiting) {
           s.state = "running"; // quay lại running sau waiting
@@ -137,6 +138,8 @@ export function reduce(prev: Session | undefined, e: AgentEvent): Session {
         s.waitingReason = reason;
         s.waitingSince = e.ts;
         s.waitingAgentId = e.agentId;
+        // Việc cần bạn thắng lựa chọn "ẩn phiên": nếu không, yêu cầu quyền/câu hỏi của phiên đã ẩn sẽ không hiện ở đâu cả.
+        if (s.hidden) s.hidden = undefined;
         // Thông báo mang agent_id của một subagent: ghi đúng subagent đó cần bạn (không dồn vào agent chính).
         const w = e.agentId ? touchSub(s, e) : undefined;
         if (w) w.waiting = { reason, since: e.ts, ...(e.message ? { message: e.message } : {}) };
