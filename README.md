@@ -38,15 +38,15 @@ Free code signing provided by [SignPath.io](https://about.signpath.io/), certifi
 
 ### Kết nối Claude Code và Codex
 
-1. Mở **Cài đặt › Agent**, chọn **Claude Code** hoặc **Codex** và bấm **Cài**. Việc này thêm hook của Agent Island vào cấu hình của agent, có sao lưu và không ghi đè hook của bạn.
+1. Mở **Cài đặt › Trợ lý & Agent**, chọn **Claude Code** hoặc **Codex** và bấm **Cài**. Việc này thêm hook của Agent Island vào cấu hình của agent, có sao lưu và không ghi đè hook của bạn.
 2. Khởi động lại phiên Claude đang mở để nhận hook. Với Codex, mở Codex, gõ `/hooks` và tin cậy các hook của Agent Island (một lần).
-3. Muốn duyệt quyền ngay trên island: bật "Allow / Deny ngay trên island" ở **Cài đặt › Agent** (mặc định tắt; khi tắt, quyền vẫn được hỏi ở terminal).
+3. Muốn duyệt quyền ngay trên island: bật "Allow / Deny ngay trên island" ở **Cài đặt › Trợ lý & Agent** (mặc định tắt; khi tắt, quyền vẫn được hỏi ở terminal).
 
 Chi tiết và cách cài bằng dòng lệnh: [`docs/user-guide.md`](docs/user-guide.md#kết-nối-agent).
 
 ## Cập nhật
 
-Kiểm tra cập nhật **chỉ chạy khi bạn bật** module Cập nhật (mặc định tắt) hoặc bấm "Kiểm tra ngay" ở **Cài đặt › Cập nhật**. Tải và cài chỉ xảy ra khi bạn bấm; trước khi chạy trình cài, app kiểm SHA-256 của tệp (và chữ ký Ed25519 khi bản phát hành có khóa công khai). Cách này chưa được thử qua hai bản phát hành thật. Bạn cũng có thể tự tải trình cài mới ở trang Releases và chạy đè lên bản cũ.
+Kiểm tra cập nhật **chỉ chạy khi bạn bật** module Cập nhật (mặc định tắt) hoặc bấm "Kiểm tra ngay" ở **Cài đặt › Giới thiệu › Cập nhật**. Tải và cài chỉ xảy ra khi bạn bấm; trước khi chạy trình cài, app kiểm SHA-256 của tệp (và chữ ký Ed25519 khi bản phát hành có khóa công khai). Cách này chưa được thử qua hai bản phát hành thật. Bạn cũng có thể tự tải trình cài mới ở trang Releases và chạy đè lên bản cũ.
 
 ## Gỡ cài đặt
 
@@ -54,7 +54,7 @@ Kiểm tra cập nhật **chỉ chạy khi bạn bật** module Cập nhật (m�
 2. Trình gỡ hỏi hai câu, cả hai mặc định là **Không**:
    - gỡ hook của Agent Island khỏi Claude Code (`~/.claude/settings.json`) và Codex (`~/.codex/hooks.json`) — chỉ gỡ đúng mục của Agent Island, có sao lưu;
    - xóa dữ liệu của Agent Island (`~/.agent-island`: cài đặt, lịch sử, nhật ký).
-3. Chọn **Có** ở cả hai nếu bạn muốn gỡ sạch. Nếu đã chọn Không, bạn vẫn xóa tay được: gỡ hook ở Cài đặt › Agent rồi xóa thư mục `~/.agent-island`.
+3. Chọn **Có** ở cả hai nếu bạn muốn gỡ sạch. Nếu đã chọn Không, bạn vẫn xóa tay được: gỡ hook ở Cài đặt › Trợ lý & Agent rồi xóa thư mục `~/.agent-island`.
 
 ## Dùng nhanh
 
@@ -67,11 +67,11 @@ Kiểm tra cập nhật **chỉ chạy khi bạn bật** module Cập nhật (m�
 
 ## Hỏi nhanh
 
-**Island không hiện hoặc không thấy phiên nào?** Vào **Cài đặt › Nâng cao › Khắc phục sự cố** và bấm **Kiểm tra tất cả**: app dò thật trên máy bạn rồi nói điều tìm thấy và cách sửa (thông báo không hiện, hook không hoạt động, island sai màn hình, trùng phím tắt, game/toàn màn hình chặn island). Cùng nội dung ở [`docs/troubleshooting.md`](docs/troubleshooting.md).
+**Island không hiện hoặc không thấy phiên nào?** Vào **Cài đặt › Giới thiệu › Nâng cao › Khắc phục sự cố** và bấm **Kiểm tra tất cả**: app dò thật trên máy bạn rồi nói điều tìm thấy và cách sửa (thông báo không hiện, hook không hoạt động, island sai màn hình, trùng phím tắt, game/toàn màn hình chặn island). Cùng nội dung ở [`docs/troubleshooting.md`](docs/troubleshooting.md).
 
 **Tắt Agent Island thì Claude/Codex có bị ảnh hưởng không?** Không. Hook luôn thoát mã 0 và không in gì; khi app tắt, sự kiện được ghi vào `~/.agent-island/spool.ndjson` và đọc lại ở lần mở sau.
 
-**Duyệt quyền trên island không thấy gì?** Cần cài hook có quyền (nút Cài ở Cài đặt › Agent) **và** bật "Allow / Deny ngay trên island". Island chỉ nhận yêu cầu khi Claude thật sự hỏi: ở chế độ quyền auto/bypass, với `claude -p`, hoặc khi Claude tự cho phép một thao tác thì không có gì để duyệt.
+**Duyệt quyền trên island không thấy gì?** Cần cài hook có quyền (nút Cài ở Cài đặt › Trợ lý & Agent) **và** bật "Allow / Deny ngay trên island". Island chỉ nhận yêu cầu khi Claude thật sự hỏi: ở chế độ quyền auto/bypass, với `claude -p`, hoặc khi Claude tự cho phép một thao tác thì không có gì để duyệt.
 
 **Windows SmartScreen cảnh báo khi cài?** Bản hiện chưa ký số. Cảnh báo này không có nghĩa tệp bị nhiễm; hãy so SHA-256 rồi chọn "Thông tin thêm › Vẫn chạy" (xem [Cài đặt](#cài-đặt)).
 

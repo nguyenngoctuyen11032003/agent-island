@@ -45,7 +45,7 @@ Cho mọi bài A: sau khi mở app, làm đủ **kịch bản chuẩn** dưới 
 6. Thoát từ khay: tiến trình `Agent Island`/`electron` biến mất khỏi Trình quản lý tác vụ (Details).
 
 ### A1. Windows 10 22H2 (OS-1)
-Máy hoặc máy ảo Windows 10 22H2 x64 (bản cài `0.1.0`). Chạy **K**. Chú ý thêm trên Windows 10: (a) kính mờ/độ trong suốt khác Windows 11; (b) đọc Wi-Fi/Bluetooth/âm lượng ở Điều khiển; (c) thông báo Windows chép được ở Cài đặt › Thông báo & tập trung (bật module và đồng ý); (d) font hiển thị (Segoe UI, không phải Segoe UI Variable).
+Máy hoặc máy ảo Windows 10 22H2 x64 (bản cài `0.1.0`). Chạy **K**. Chú ý thêm trên Windows 10: (a) kính mờ/độ trong suốt khác Windows 11; (b) đọc Wi-Fi/Bluetooth/âm lượng ở Điều khiển; (c) thông báo Windows chép được ở Cài đặt › Thông báo (bật module và đồng ý); (d) font hiển thị (Segoe UI, không phải Segoe UI Variable).
 ```
 (dán kết quả A1)
 ```
@@ -183,7 +183,7 @@ Bật Battery Saver (Cài đặt › Hệ thống › Nguồn). Island vẫn ch�
 
 ## D. Ứng dụng
 
-Quy ước chung cho D1–D10: bật module cần dùng (Cài đặt › Tính năng): Thông báo, Lịch, Điều khiển, Peeks; ở Cài đặt › Thông báo & tập trung bật **chép thông báo Windows** và đồng ý. Dùng tài khoản/ứng dụng của chính bạn, không đưa thông tin tài khoản cho ai. Island chỉ đọc **thông báo của Windows** (không đọc bên trong ứng dụng).
+Quy ước chung cho D1–D10: bật module cần dùng (Cài đặt › Tính năng): Thông báo, Lịch, Điều khiển, Peeks; ở Cài đặt › Thông báo bật **chép thông báo Windows** và đồng ý. Dùng tài khoản/ứng dụng của chính bạn, không đưa thông tin tài khoản cho ai. Island chỉ đọc **thông báo của Windows** (không đọc bên trong ứng dụng).
 
 Mỗi ứng dụng có cùng bốn kiểm: (1) nhận thông báo mới của ứng dụng → island hiện đúng tên ứng dụng và người gửi, không lộ OTP/khóa (che); (2) bấm thông báo mở đúng ứng dụng; (3) với ứng dụng họp: trạng thái "đang họp" bật khi mic/camera dùng và tắt sau khi rời; (4) không làm ứng dụng lag/mất focus khi island hiện.
 

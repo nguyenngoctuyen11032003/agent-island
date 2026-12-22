@@ -21,7 +21,7 @@ Tài liệu này giữ bảng trạng thái từng tính năng (chỉ ghi ✅ kh
 | Lịch iCal, nhắc trước cuộc họp, nút Tham gia (Teams, Meet, Zoom, Webex) | ✅ | Link lưu mã hoá bằng `safeStorage`. Đã chạy với server HTTPS cục bộ và lịch công khai của Google. Lịch Outlook và iCloud thật chưa thử. |
 | Điều khiển nhanh: Wi-Fi, Bluetooth, âm lượng tổng, thiết bị phát, âm lượng từng app | ⚠️ | Đọc trạng thái đúng trên máy thật. Chưa thử bật/tắt radio, kết nối mạng hay kéo thanh âm lượng thật. |
 | Peeks: sạc, thiết bị âm thanh, Caps/Num Lock, âm lượng | ⚠️ | Đọc trạng thái máy đúng; peek thử hiện đúng. Chưa thử bằng thao tác thật (rút sạc, cắm tai nghe). |
-| Thông báo: trung tâm nội bộ, chép thông báo Windows của mọi app (Zalo, Messenger, Teams…) | ✅ | QA trên main: chép được thông báo thật của các app. Phần chép **tắt mặc định**: bật module Thông báo, rồi bật và đồng ý ở Cài đặt › Thông báo & tập trung. Bấm thông báo mở app gửi nó. |
+| Thông báo: trung tâm nội bộ, chép thông báo Windows của mọi app (Zalo, Messenger, Teams…) | ✅ | QA trên main: chép được thông báo thật của các app. Phần chép **tắt mặc định**: bật module Thông báo, rồi bật và đồng ý ở Cài đặt › Thông báo. Bấm thông báo mở app gửi nó. |
 | Không bỏ lỡ tin: tin ưu tiên vượt Không làm phiền, "N tin chờ" và tóm tắt tin lỡ, chép mã OTP, nhắc lại sau 15 phút | ⚠️ | Có test cho luật khớp, dò OTP và đếm tin lỡ (`tests/peeks-media/notif-rules.test.ts`). Chưa ghi lần chạy thật. |
 | Lời bài hát đồng bộ (LRCLIB) | ⚠️ | Chưa đồng ý thì không gọi mạng. Đồng ý rồi thì LRCLIB thật trả lời có thời gian và ghi cache (E2E). Chưa xem lời chạy theo nhạc đang phát thật. |
 | Ảnh bìa album và màu nhấn từ ảnh | ⚠️ | Có code (đọc thumbnail SMTC; không có ảnh thì dùng chữ cái đầu). Chưa có ghi chép một lần chạy thật. |
@@ -41,7 +41,7 @@ Tài liệu này giữ bảng trạng thái từng tính năng (chỉ ghi ✅ kh
 | Tự khởi động cùng Windows, một bản chạy duy nhất (mở lần hai đưa island lên, `--settings` mở Cài đặt), tự tải lại khi renderer crash, log xoay vòng | ⚠️ | Đã nối (#33), có test. Chưa thử crash thật. |
 | Trình cài NSIS, gỡ cài đặt hỏi gỡ hook và xoá dữ liệu | ⚠️ | Đã build, cài im lặng, chạy và gỡ im lặng thật. Script gỡ hook chạy đúng trong bản đã cài. Hai hộp thoại hỏi khi gỡ có giao diện chưa thử. |
 | Giao diện Việt/Anh (có "Theo Windows"), 6 giao diện màu, chế độ riêng tư, ẩn khỏi ảnh chụp, hướng dẫn làm quen | ✅ | |
-| Trang Khắc phục sự cố (Cài đặt › Nâng cao): 5 mục kiểm tra tự động, "Kiểm tra tất cả", "Kiểm tra sau 5 giây", nút Đưa island về đúng màn hình | ✅ | Chạy thật trong app cô lập (vi và en): hook cài thật vào thư mục Claude tạm, TCP thật tới máy chủ hook, spool, phím tắt trùng, island kéo lệch rồi sửa, màn hình đã chọn không còn, Edge toàn màn hình (tiến trình của mình). Chưa thử với Focus Assist bật thật, quyền thông báo bị từ chối thật và game Direct3D độc quyền (xem `NOTES/g12-docs.md`). |
+| Trang Khắc phục sự cố (Cài đặt › Giới thiệu › Nâng cao): 5 mục kiểm tra tự động, "Kiểm tra tất cả", "Kiểm tra sau 5 giây", nút Đưa island về đúng màn hình | ✅ | Chạy thật trong app cô lập (vi và en): hook cài thật vào thư mục Claude tạm, TCP thật tới máy chủ hook, spool, phím tắt trùng, island kéo lệch rồi sửa, màn hình đã chọn không còn, Edge toàn màn hình (tiến trình của mình). Chưa thử với Focus Assist bật thật, quyền thông báo bị từ chối thật và game Direct3D độc quyền (xem `NOTES/g12-docs.md`). |
 | macOS | ⚠️ | Có code (tai thỏ, focus AppleScript); chưa kiểm chứng, chưa có `.dmg`. |
 
 ## So với Quiera Island

@@ -30,7 +30,7 @@ import { AgentService, type ServiceDeps } from "../providers/agent/service";
  */
 const COMPUTER_FAIL: Partial<Record<string, string>> = {
   busy: "Đang có một việc khác chạy; hãy bấm Dừng rồi thử lại.",
-  disabled: "Điều khiển máy đang tắt: bật ở Cài đặt › Điều khiển máy.",
+  disabled: "Điều khiển máy đang tắt: bật ở Cài đặt › Tính năng › Điều khiển máy.",
   "cu-declined": "Bạn chưa đồng ý phiên điều khiển máy nên chưa làm gì.",
   "no-provider": "Claude/Codex đang chọn chưa cài hoặc chưa đăng nhập.",
   "bad-cwd": "Không mở được thư mục làm việc.",

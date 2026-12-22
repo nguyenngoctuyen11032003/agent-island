@@ -333,7 +333,7 @@ export function createAssistant(emit: (ev: unknown) => void, getSessions: () => 
   async function viaApi(question: string, agentData: string | undefined, onDelta: (t: string) => void, signal: AbortSignal): Promise<{ text: string; tokens: number }> {
     const key = await getKey();
     const st = getSettings();
-    if (!key) throw new Error("Chưa có API key. Vào Cài đặt › Trợ lý để nhập, hoặc dùng kết nối CLI.");
+    if (!key) throw new Error("Chưa có API key. Vào Cài đặt › Trợ lý & Agent để nhập, hoặc dùng kết nối CLI.");
     let model = st.assistantModel;
     if (!model) model = (await models())[0]?.id ?? "";
     if (!model) throw new Error("Không lấy được danh sách model.");
@@ -395,7 +395,7 @@ export function createAssistant(emit: (ev: unknown) => void, getSessions: () => 
     const effort = o.effort ?? (a.effort || undefined);
     if (st.assistantProvider === "api" && provider === "claude") {
       const key = await getKey();
-      if (!key) throw new Error("Chưa có API key. Vào Cài đặt › Trợ lý để nhập, hoặc dùng kết nối CLI.");
+      if (!key) throw new Error("Chưa có API key. Vào Cài đặt › Trợ lý & Agent để nhập, hoặc dùng kết nối CLI.");
       const model = o.model || st.assistantModel || (await models())[0]?.id || "";
       if (!model) throw new Error("Không lấy được danh sách model.");
       const r = await streamApi(key, { model, max_tokens: o.mode === "voice" ? 1024 : 4096, stream: true, system, messages }, o.onDelta, o.signal);

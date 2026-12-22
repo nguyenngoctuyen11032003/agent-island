@@ -41,7 +41,7 @@ export function noticeText(events: readonly NoticeEvent[], vi: boolean): string 
     const names = [...new Set(rest.map((e) => dataLabel(e.label, vi)))];
     const shown = names.slice(0, MAX_NAMES).join(", ") + (names.length > MAX_NAMES ? (vi ? ` và ${names.length - MAX_NAMES} mục khác` : ` and ${names.length - MAX_NAMES} more`) : "");
     const lost = rest.some((e) => e.kind === "lost");
-    const tail = vi ? "Xem Cài đặt › Nâng cao › Sức khỏe." : "See Settings › Advanced › Health.";
+    const tail = vi ? "Xem Cài đặt › Giới thiệu › Nâng cao › Sức khỏe." : "See Settings › About › Advanced › Health.";
     parts.push(vi ? `${lost ? "Một số dữ liệu bị hỏng" : "Dữ liệu bị hỏng đã được khôi phục từ bản sao lưu"}: ${shown}. ${tail}`
       : `${lost ? "Some data was damaged" : "Damaged data was restored from backup"}: ${shown}. ${tail}`);
   }

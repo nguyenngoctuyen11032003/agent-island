@@ -110,7 +110,7 @@ export function createTts(emit: (ev: unknown) => void) {
   function ensure(): ChildProcessWithoutNullStreams {
     if (proc && proc.exitCode === null && !proc.stdin.destroyed) return proc;
     const exe = exePath();
-    if (!exe || !hasModel()) throw new Error("Chưa cài giọng đọc tiếng Việt. Vào Cài đặt › Giọng nói để tải.");
+    if (!exe || !hasModel()) throw new Error("Chưa cài giọng đọc tiếng Việt. Vào Cài đặt › Trợ lý & Agent › Giọng nói để tải.");
     rmSync(OUT_DIR, { recursive: true, force: true }); mkdirSync(OUT_DIR, { recursive: true });
     const p = spawn(exe, ["-m", MODEL, "--output_dir", OUT_DIR, "--sentence_silence", "0.15", "-q"], { cwd: BIN_DIR, windowsHide: true });
     p.stdout.setEncoding("utf8");

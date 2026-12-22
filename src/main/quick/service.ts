@@ -62,7 +62,7 @@ export function createQuickService(deps: QuickDeps): QuickService {
   /** Điều kiện chung: id hợp lệ, đã bật, dùng được. */
   const gate = (s: QuickSettingsX, id: unknown): QuickRunResult | QuickToolId => {
     if (!isQuickToolId(id)) return fail("bad-id", "Công cụ không tồn tại.");
-    if (!isEnabled(s, id)) return fail("disabled", "Công cụ chưa được bật. Bật trong Cài đặt › Công cụ.");
+    if (!isEnabled(s, id)) return fail("disabled", "Công cụ chưa được bật. Bật trong Cài đặt › Tính năng.");
     const info = listTools(s, env()).find((t) => t.id === id)!;
     if (!info.available) return fail("unavailable", info.reason ?? "Chưa dùng được.");
     return id;

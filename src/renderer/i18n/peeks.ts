@@ -5,7 +5,7 @@ export default defineNs({
   vi: {
     page: "Peeks, toàn màn hình & lời bài hát",
     groupKinds: "Peeks: island tự hiện ngắn rồi tự thu",
-    moduleOff: "Module Peeks đang tắt. Bật ở Cài đặt › Tính năng (hoặc bấm nút bên phải).",
+    moduleOff: "Module Peeks đang tắt.",
     moduleOn: "Module Peeks đang chạy.",
     enable: "Bật Peeks",
     power: "Cắm / rút sạc",
@@ -46,7 +46,7 @@ export default defineNs({
   en: {
     page: "Peeks, full screen & lyrics",
     groupKinds: "Peeks: the island shows briefly, then tucks away",
-    moduleOff: "The Peeks module is off. Turn it on in Settings › Features (or use the button).",
+    moduleOff: "The Peeks module is off.",
     moduleOn: "The Peeks module is running.",
     enable: "Turn on Peeks",
     power: "Plug in / unplug",
