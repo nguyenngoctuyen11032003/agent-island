@@ -288,9 +288,6 @@ body { font-size: var(--is-fs-135); }
 .btn:disabled { opacity: .4; cursor: default; }
 
 /* Giới hạn dùng + context */
-.usage { display: flex; flex-direction: column; gap: 6px; margin: 0 0 var(--ai-sp-2); padding: var(--ai-sp-2) 10px; border-radius: var(--ai-r-md); background: color-mix(in srgb, var(--ai-wash) 5%, transparent); }
-.usage-row { display: flex; align-items: center; gap: 14px; } .usage-row.stale { opacity: .5; }
-.usage-agent { font-size: var(--is-fs-11); font-weight: 700; color: var(--ai-fg-muted); min-width: 44px; }
 .ring { display: flex; align-items: center; gap: 7px; }
 .ring-bg { fill: none; stroke: color-mix(in srgb, var(--ai-wash) 12%, transparent); stroke-width: 3; }
 .ring-fg { fill: none; stroke: var(--ai-success); stroke-width: 3; stroke-linecap: round; transition: stroke-dashoffset .5s; }
@@ -330,7 +327,7 @@ body { font-family: var(--ai-font); }
 .seek-row { display: flex; align-items: center; gap: 10px; margin: 14px 0 2px; font-size: var(--is-fs-11); color: color-mix(in srgb, var(--fg) 58%, transparent); }
 .seek-row .mono { min-width: 34px; } .seek-row .mono:last-child { text-align: right; }
 .seek-row .seek { flex: 1; margin: 0; height: 6px; background: color-mix(in srgb, var(--ai-wash) 16%, transparent); }
-.seek-row .seek i { background: color-mix(in srgb, var(--ai-wash) 92%, transparent); transition: transform 1s linear; }
+.seek-row .seek i { background: color-mix(in srgb, var(--ai-wash) 92%, transparent); transition: transform 1s steps(4, end); }
 .media-card .ctrls { display: grid; grid-template-columns: 1fr auto auto auto 1fr; gap: 18px; align-items: center; margin-top: 6px; }
 .media-card .ctl { width: 48px; height: 48px; background: transparent; }
 .media-card .ctl.main { width: 52px; height: 52px; background: transparent; color: var(--ai-fg-on-deny); }
@@ -375,7 +372,7 @@ body { font-family: var(--ai-font); }
 /* vòng đếm giờ: không bị quy tắc vòng hạn mức (UsageRings) ghi đè */
 .timer-card .ring { display: block; width: 64px; height: 64px; }
 .timer-card .ring-bg { stroke: color-mix(in srgb, var(--ai-wash) 10%, transparent); stroke-width: 5; }
-.timer-card .ring-fg { stroke: var(--accent); stroke-width: 5; transition: stroke-dashoffset 1s linear; }
+.timer-card .ring-fg { stroke: var(--accent); stroke-width: 5; transition: stroke-dashoffset 1s steps(4, end); }
 .scroll::-webkit-scrollbar-button, .chat::-webkit-scrollbar-button { display: none; height: 0; }
 .scroll::-webkit-scrollbar-thumb { background: transparent; } .scroll:hover::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--ai-wash) 16%, transparent); }
 /* Khung .island cũng mang lớp "expanded": không để quy tắc của panel .expanded bên trong áp lên chính khung. */
@@ -914,11 +911,6 @@ svg { shape-rendering: geometricPrecision; }
 .dock:has(> .dock-btn:nth-child(11)) { gap: 3px; }
 .dock:has(> .dock-btn:nth-child(13)) { gap: 2px; }
 
-/* Vòng hạn mức (UsageRings): quy tắc .ring 64×64 của vòng đếm giờ từng áp nhầm lên đây làm chữ vỡ thành 4 dòng. */
-.usage .ring { position: static; width: auto; height: auto; flex: none; }
-.usage .ring svg { flex: none; }
-.usage .ring-txt span { white-space: nowrap; }
-.usage-row { flex-wrap: wrap; row-gap: 6px; }
 
 /* Thẻ Tập trung: gap chỉ có tác dụng khi thẻ là flex (nhãn "N phiên hôm nay" từng dính sát hàng nút). */
 .focus-hero { display: flex; flex-direction: column; }

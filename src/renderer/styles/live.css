@@ -36,7 +36,7 @@
 .lva-progress { flex: 1 1 8em; min-width: 0; }
 .lva-track { position: relative; display: block; height: var(--ai-sp-2); overflow: hidden; border-radius: var(--ai-r-pill); background: var(--ai-line); }
 .lva-fill { position: absolute; inset: 0; border-radius: inherit; background: var(--lva-c); transform-origin: left center; transition: transform var(--ai-dur-base) var(--ai-ease-out); }
-.lva-run { position: absolute; inset: 0; width: 40%; border-radius: inherit; background: var(--lva-c); animation: lva-run 1.4s var(--ai-ease-inout) infinite; }
+.lva-run { position: absolute; inset: 0; width: 40%; border-radius: inherit; background: var(--lva-c); animation: lva-run 1.4s steps(42, end) infinite; }
 @keyframes lva-run { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
 .lva-pct, .lva-eta { font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); font-variant-numeric: var(--ai-num); color: var(--ai-fg-muted); }
 .lva-time { margin: 0; font-size: calc(var(--ai-fs-headline) * var(--ai-text-scale)); font-weight: var(--ai-fw-semibold); font-variant-numeric: var(--ai-num); color: var(--lva-c); }

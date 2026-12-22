@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Skeleton } from "./design";
 import { useT } from "./i18n";
 import { Icon } from "./icons";
@@ -28,6 +29,10 @@ function Meter({ id, label, pct, value, sub, hotText, tone: fixed }: { id: strin
 
 export function SystemTab({ s }: { s?: SystemState }) {
   const t = useT();
+  useEffect(() => {
+    void window.island.invoke("system:watch", true);
+    return () => { void window.island.invoke("system:watch", false); };
+  }, []);
   // Đang chờ số liệu đầu tiên: khung xương (không còn dấu "…" trần).
   if (!s) return <div className="sys v2"><Skeleton rows={3} label={t("controls.loading" as never)} /></div>;
   const diskPct = s.diskTotalGb ? 100 - ((s.diskFreeGb ?? 0) / s.diskTotalGb) * 100 : undefined;

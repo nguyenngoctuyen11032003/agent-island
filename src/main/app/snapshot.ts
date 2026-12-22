@@ -157,7 +157,6 @@ export function snapshot(): Snapshot {
       features: settings.features as Record<string, Record<string, unknown>>,
     },
     layout: layoutFor(d, settings),
-    desktop: { running: ctx.desktopRunning },
     arb, ...(profile ? { profile } : {}), usage: modOn("agents") ? usageTracker.list() : [], shelf: shelf.list(), moduleInfo: host.status(), data: { ...host.dataAll(), ...(roster ? { roster } : {}) }, now,
   };
 }

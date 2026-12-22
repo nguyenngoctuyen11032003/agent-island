@@ -1,4 +1,3 @@
-import { execFile } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { homedir } from "node:os";
@@ -70,18 +69,3 @@ export function readDesktopSessions(sinceMs = 24 * 3600_000, now = Date.now(), r
 
 /** Cho kiểm thử rò rỉ. */
 export const desktopCacheSize = () => mtimes.size;
-
-/** App desktop có đang mở không (qua tiến trình). Trả null nếu không xác định được. */
-export function isDesktopAppRunning(): Promise<boolean | null> {
-  return new Promise((resolve) => {
-    if (process.platform === "win32") {
-      // Claude.exe của app (Electron); các tiến trình `claude` của CLI/VS Code có tên khác đường dẫn.
-      execFile("powershell.exe", ["-NoProfile", "-Command", "(Get-Process -Name Claude -ErrorAction SilentlyContinue | Where-Object { $_.Path -match 'WindowsApps|AnthropicClaude|Programs.Claude' } | Measure-Object).Count"], { timeout: 5000, windowsHide: true }, (e, out) => {
-        if (e) return resolve(null);
-        resolve(parseInt(out.trim(), 10) > 0);
-      });
-    } else if (process.platform === "darwin") {
-      execFile("pgrep", ["-x", "Claude"], { timeout: 3000 }, (e) => resolve(!e));
-    } else resolve(null);
-  });
-}

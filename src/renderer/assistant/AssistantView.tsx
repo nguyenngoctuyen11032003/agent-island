@@ -25,7 +25,7 @@ import { isWide, onEndLiveRequest, onLiveRequest, onOrbText, onWide, pinIsland, 
 import { Speaker } from "../speaker";
 import { flushTrace, initTrace, traceBegin, traceBind, traceMark } from "./voice-trace";
 import { useBargeIn } from "../useBargeIn";
-import { MicSession, type MicPrefs, useVoice } from "../voiceClient";
+import { MicLevel, MicSession, type MicPrefs, useVoice } from "../voiceClient";
 import { prerollMs } from "../../core/preroll";
 import { pickAuto, type AutoPick } from "./auto-model";
 import { StreamAnnouncer } from "./announce";
@@ -746,8 +746,8 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
       {work && workOk ? (
         <WorkView onBack={() => setWork(false)} speak={(s) => say([plainForSpeech(s, voiceLang)])} />
       ) : live ? (
-        <LiveView idleSeconds={idleLeft} perms={snap.permissions.length > 0 ? <PermQueue perms={snap.permissions} sessions={snap.sessions} defaults={permDefaults(snap)} now={now} {...windowActions()} /> : null} voice={voice} phase={phase} level={mic.level} micFailed={liveMicState === "failed"} caption={caption} canSpeak={speaker.current.available()} ttsLoading={tts.installing ? tts.progress?.pct ?? 0 : null} barge={barge} last={st.msgs.at(-1)} lang={lang}
-          onOrb={orbTap} onEnd={() => setLive(false)} onDecide={(m, i, d) => h.onDecide(m as UiMessage, i, d)} />
+        <MicLevel store={mic.levelStore}>{(level) => <LiveView idleSeconds={idleLeft} perms={snap.permissions.length > 0 ? <PermQueue perms={snap.permissions} sessions={snap.sessions} defaults={permDefaults(snap)} now={now} {...windowActions()} /> : null} voice={voice} phase={phase} level={level} micFailed={liveMicState === "failed"} caption={caption} canSpeak={speaker.current.available()} ttsLoading={tts.installing ? tts.progress?.pct ?? 0 : null} barge={barge} last={st.msgs.at(-1)} lang={lang}
+          onOrb={orbTap} onEnd={() => setLive(false)} onDecide={(m, i, d) => h.onDecide(m as UiMessage, i, d)} />}</MicLevel>
       ) : (
         <div className={`ai-thread aix-thread ${st.msgs.length ? "filled" : ""}`} ref={threadRef} onScroll={onScroll} role="log" aria-live="off" tabIndex={0} aria-label={t("assistant.history")} aria-busy={busy}>
           {st.msgs.length === 0 ? (
@@ -793,8 +793,8 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
             </div>
           )}
           <Outgoing convId={st.convId} text={text} ctx={prefs.ctx} onCtx={(c) => updatePrefs((p) => ({ ...p, ctx: c }))} inboxPick={inboxPick} onInboxPick={setInboxPick} disabled={busy || !online} />
-          <Composer ref={composerRef} text={text} setText={(s) => { setText(s); if (confirm) setConfirm(null); }} onSubmit={submit} onStop={stop} busy={busy} stopping={st.status === "stopping"}
-            dictating={dictating} preparing={dictPrep} micState={winDict.active ? "listening" : mic.state} micLevel={winDict.active ? 0 : mic.level} onDictate={toggleDictate} onLive={() => setLive(true)} grab={grab} maxH={140} liveHint={orbChatHint} />
+          <MicLevel store={mic.levelStore}>{(level) => <Composer ref={composerRef} text={text} setText={(s) => { setText(s); if (confirm) setConfirm(null); }} onSubmit={submit} onStop={stop} busy={busy} stopping={st.status === "stopping"}
+            dictating={dictating} preparing={dictPrep} micState={winDict.active ? "listening" : mic.state} micLevel={winDict.active ? 0 : level} onDictate={toggleDictate} onLive={() => setLive(true)} grab={grab} maxH={140} liveHint={orbChatHint} />}</MicLevel>
         </div>
       )}
 

@@ -36,7 +36,6 @@ export const ctx = {
   island: null as BrowserWindow | null,
   settingsWin: null as BrowserWindow | null,
   tray: null as Tray | null,
-  desktopRunning: null as boolean | null,
   sendTimer: undefined as NodeJS.Timeout | undefined,
   wakeTimer: undefined as NodeJS.Timeout | undefined,
   manualOpen: false,

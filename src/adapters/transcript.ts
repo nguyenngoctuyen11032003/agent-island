@@ -23,11 +23,27 @@ export class TranscriptReader {
   private cursors = new Map<string, Cursor>();
 
   read(path: string, opts: { maxBytes?: number } = {}): TranscriptStats | null {
+    const it = this.chunks(path, opts);
+    let r = it.next();
+    while (!r.done) r = it.next();
+    return r.value;
+  }
+
+  /** Như `read` nhưng nhường vòng lặp sự kiện giữa các khối 1 MB (lần đọc đầu của transcript lớn không làm đơ tiến trình chính). */
+  async readAsync(path: string, opts: { maxBytes?: number } = {}): Promise<TranscriptStats | null> {
+    const it = this.chunks(path, opts);
+    let r = it.next();
+    while (!r.done) { await new Promise<void>((res) => setImmediate(res)); r = it.next(); }
+    return r.value;
+  }
+
+  private *chunks(path: string, opts: { maxBytes?: number }): Generator<void, TranscriptStats | null> {
     let fd: number;
     try { fd = openSync(path, "r"); } catch { return null; }
     try {
       const size = fstatSync(fd).size;
       const c = this.cursors.get(path) ?? { offset: 0, carry: "", tokens: 0, seenMsg: new Set<string>() };
+      this.cursors.set(path, c);
       if (size < c.offset) { c.offset = 0; c.carry = ""; c.tokens = 0; c.seenMsg.clear(); }
       let budget = opts.maxBytes ?? READ_BUDGET_BYTES;
       while (c.offset < size && budget > 0) {
@@ -40,8 +56,8 @@ export class TranscriptReader {
         const lines = text.split("\n");
         c.carry = lines.pop() ?? "";
         for (const line of lines) parseLine(line, c);
+        if (c.offset < size) yield;
       }
-      this.cursors.set(path, c);
       const title = c.customTitle ?? c.title;
       return { tokens: c.tokens, ...(title ? { title } : {}) };
     } catch {
