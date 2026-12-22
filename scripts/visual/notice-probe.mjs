@@ -14,10 +14,12 @@ try {
   const main = await Cdp.connect(JSON.parse(await httpGet(inspect, "/json/list"))[0].webSocketDebuggerUrl);
   const inMain = (e) => main.send("Runtime.evaluate", { expression: e, includeCommandLineAPI: true });
   await inMain("globalThis.__cur = { x: 5, y: 900 }; require('electron').screen.getCursorScreenPoint = () => globalThis.__cur;");
+  // Chuột thật của người đang dùng máy lướt qua cửa sổ thử: bỏ qua, chỉ nhận con trỏ giả.
+  await c.eval("window.__cur = [5, 900]; for (const t of ['mousemove', 'mouseout', 'pointermove', 'mousedown', 'pointerdown', 'mouseup', 'pointerup', 'click']) window.addEventListener(t, (e) => { if (Math.hypot(e.clientX - __cur[0], e.clientY - __cur[1]) > 2) e.stopImmediatePropagation(); }, true); 1");
   const off = JSON.parse(await c.eval("JSON.stringify([window.screenX, window.screenY])"));
   await waitFor(c, "!!document.querySelector('.island')", 20000, "island");
   const ev = (id, p) => postJson(app.port, app.token, "/event", { v: 1, ts: Date.now(), env: { entrypoint: "cli" }, payload: { session_id: id, cwd: "C:\\work\\" + id, ...p } });
-  const mouse = async (x, y, type = "mouseMoved", o = {}) => { await inMain(`globalThis.__cur = { x: ${Math.round(off[0] + x)}, y: ${Math.round(off[1] + y)} }`); await c.send("Input.dispatchMouseEvent", { type, x, y, ...o }); };
+  const mouse = async (x, y, type = "mouseMoved", o = {}) => { await inMain(`globalThis.__cur = { x: ${Math.round(off[0] + x)}, y: ${Math.round(off[1] + y)} }`); await c.eval(`window.__cur = [${x}, ${y}]; 1`); await c.send("Input.dispatchMouseEvent", { type, x, y, ...o }); };
   const st = async () => JSON.parse(await c.eval("(() => { const i = document.querySelector('.island'), r = i.getBoundingClientRect(); const n = document.querySelector('.content .notice'); const over = n ? [...n.children].some((k) => k.getBoundingClientRect().bottom > r.bottom + 1 || k.getBoundingClientRect().top < r.top - 1) : false; return JSON.stringify({ cls: i.className, w: Math.round(r.width), h: Math.round(r.height), cx: r.x + r.width / 2, cy: r.y + 20, nd: !!document.querySelector('.nd'), text: i.innerText, over, dock: !!document.querySelector('.dock') }); })()"));
   const shot = async (n) => { if (out) writeFileSync(join(out, n + ".png"), Buffer.from((await c.send("Page.captureScreenshot", { format: "png" })).data, "base64")); };
   for (const id of ["web-app", "api-server"]) { await ev(id, { hook_event_name: "SessionStart", source: "startup" }); await ev(id, { hook_event_name: "UserPromptSubmit", prompt: `Sửa lỗi đăng nhập của ${id}` });
