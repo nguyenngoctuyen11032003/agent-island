@@ -147,7 +147,7 @@ function findDate(s: string, now: Date, lang: "vi" | "en" = "vi"): { date: strin
     const daysIn = (y: number, mm: number) => new Date(y, mm, 0).getDate();
     const shaped = (dd: number, mm: number) => dd >= 1 && dd <= 31 && mm >= 1 && mm <= 12;
     // Thứ tự ưa thích theo ngôn ngữ giao diện; nếu chỉ một thứ tự hợp lệ (13/4, 4/13) thì dùng thứ tự đó.
-    const orders: Array<"dm" | "md"> = lang === "en" ? ["md", "dm"] : ["dm", "md"];
+    const orders: ["dm" | "md", "dm" | "md"] = lang === "en" ? ["md", "dm"] : ["dm", "md"];
     const resolve = (order: "dm" | "md"): { dd: number; mm: number } | null => {
       const dd = order === "dm" ? a : b, mm = order === "dm" ? b : a;
       if (!shaped(dd, mm)) return null;
