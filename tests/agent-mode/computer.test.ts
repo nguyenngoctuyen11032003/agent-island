@@ -31,13 +31,13 @@ describe("hành động computer", () => {
 });
 
 describe("phiên thao tác máy", () => {
-  it("chạy được dù Chế độ làm việc TẮT; Codex chỉ đọc, không nạp cấu hình riêng, effort thấp, đúng model đã chọn", async () => {
+  it("chạy được dù Chế độ làm việc TẮT; Codex chỉ đọc, không nạp cấu hình riêng, effort vừa (medium, không phải low: việc nhiều bước), đúng model đã chọn", async () => {
     const r = rig({ settings: { enabled: false }, cu: cu() });
     expect((await r.svc.start({ ...go, provider: "codex", model: "gpt-6-sol" })).ok).toBe(true);
     const a = r.spawned[0]!.args;
     expect(a.join(" ")).toContain("-s read-only");
     expect(a).toContain("--ignore-user-config");
-    expect(a).toContain('model_reasoning_effort="low"');
+    expect(a).toContain('model_reasoning_effort="medium"');
     expect(a[a.indexOf("-m") + 1]).toBe("gpt-6-sol");
     expect(agentUnsafeReasons("codex", a)).toEqual([]);
     expect(r.procs[0]!.text).toContain("trợ lý thao tác máy");
