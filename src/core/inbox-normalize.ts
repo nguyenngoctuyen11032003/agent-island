@@ -135,19 +135,29 @@ export function luhnValid(digits: string): boolean {
 const W = (words: string) => new RegExp(`(^|[^a-z0-9])(${words})($|[^a-z0-9])`);
 /** Từ khóa OTP mạnh (đã fold) — đủ để coi là OTP dù không thấy số (mã có thể nằm ở ảnh/dòng bị cắt). */
 const OTP_WORDS = W("otp|ma xac thuc|ma xac minh|ma xac nhan|ma dang nhap|ma bao mat|mat khau mot lan|verification code|one[- ]time pass(?:code|word)?|passcode|login code|sign-in code|security code|2fa code|authentication code");
-const CRED_WORDS = W("mat khau|mat ma|password|passwd|pin code|ma pin|private key|recovery code|ma khoi phuc|seed phrase");
-const BANK_WORDS = W("so du|bien dong so du|sd|balance|available balance|stk|so tai khoan|account number|account no|acct|iban|sao ke|statement|ghi no|ghi co|the tin dung|credit card|debit card|card ending|the ket thuc|internet banking");
+// "pin code" trần trụi hay là chuyện lập trình/phần cứng: chỉ tính khi là PIN của người dùng ("your pin", "ma pin"…).
+const CRED_WORDS = W("mat khau|mat ma|password|passwd|(?:your|new|reset|temporary|temp|bank|card|atm)\\s+pin(?:\\s+code)?|ma pin|private key|recovery code|ma khoi phuc|seed phrase");
+// Bỏ các từ chung ("sd", "balance", "stk", "acct", "statement" trần): chúng bắt nhầm thông báo CI/agent/lập trình (E-I2). Số tài khoản có chữ số
+// vẫn do ACCOUNT bắt; "SD: <số tiền>" và "balance: <số tiền>" do BAL_MONEY bắt.
+const BANK_WORDS = W("so du|bien dong so du|available balance|current balance|so tai khoan|account number|account no|iban|sao ke tai khoan|sao ke ngan hang|bank statement|credit card statement|ghi no|ghi co|the tin dung|credit card|debit card|card ending|the ket thuc|internet banking");
+const BAL_MONEY = /(^|[^a-z0-9])(?:sd|balance|so du)\s*[:=]?\s*(?:is\s+)?(?:[$€£]\s?\d|[+-]?\s?\d[\d.,]*\s?(?:vnd|d|dong|usd|eur)(?![a-z]))/;
 /** Tên ngân hàng/ví: một mình không đủ (hay xuất hiện trong chat), phải kèm số tiền hoặc từ giao dịch. */
 const BANK_BRANDS = W("vietcombank|techcombank|vietinbank|bidv|agribank|mb bank|mbbank|vpbank|tpbank|acb|sacombank|momo|zalopay|vnpay|paypal");
 const BANK_TXN = W("giao dich|chuyen khoan|transaction|transfer|nap tien|rut tien|thanh toan|payment|debited|credited|charged");
 const MONEY = /(\d[\d.,]*\s?(?:vnd|d|dong|usd|eur|k)(?![a-z]))|([$€£]\s?\d)|([+-]\s?\d[\d.,]{3,})/;
 const ACCOUNT = /(^|[^a-z0-9])(stk|so tk|tk|so tai khoan|tai khoan|account(?: no| number)?|acct|a\/c)\s*[:#.]?\s*\d[\d -]{5,20}\d/;
 const CARD = /(?<!\d)(?:\d[ -]?){12,18}\d(?!\d)/g;
-const HEALTH_WORDS = W("xet nghiem|ket qua kham|benh an|don thuoc|toa thuoc|chan doan|ho so suc khoe|lab results?|test results?|prescription|diagnosis|medical record|patient portal|blood test");
+// "diagnosis"/"chẩn đoán"/"test results" trần trụi là chữ của kỹ thuật và CI; chỉ tính khi đi kèm ngữ cảnh y tế.
+const HEALTH_WORDS = W("xet nghiem|ket qua kham|benh an|don thuoc|toa thuoc|chan doan benh|ket qua chan doan|ho so suc khoe|lab results?|(?:covid|pcr|lab|blood|medical|patient|hiv)\\s+test\\s+results?|prescription|your diagnosis|medical diagnosis|medical record|patient portal|blood test");
 
 export interface ClassifyOptions {
   /** Từ khóa người dùng (settings.sensitiveKeywords). Khớp từ khóa thuộc nhóm có sẵn → nhóm đó; còn lại → "user-marked". */
   sensitiveKeywords?: readonly string[];
+  /**
+   * Chỉ dùng dấu hiệu CÓ CẤU TRÚC (khóa/bí mật mà redact thấy, số tài khoản có chữ số, thẻ qua Luhn), không dùng từ khóa chung/từ khóa người dùng.
+   * Dành cho nguồn do chính app sinh (agent, lịch) hoặc nguồn kỹ thuật: tiêu đề kiểu "SQL statement…", "test results…" không được bị xóa (E-I2).
+   */
+  patternsOnly?: boolean;
 }
 
 /** Phân loại nhạy cảm TRƯỚC redact (mục 4.4). Thứ tự: otp > credential > bank > health > user-marked. */
@@ -156,9 +166,16 @@ export function classifySensitivity(text: string, opts: ClassifyOptions = {}): S
   if (!s) return "none";
   // Loại bí mật mà redact() tìm thấy (không chứa giá trị). Thẻ/số tài khoản thuộc nhóm "bank", OTP thuộc nhóm "otp"; còn lại là thông tin đăng nhập.
   const kinds = new Set(redactWithReport(text).hits.map((h) => h.kind));
+  if (opts.patternsOnly) {
+    if (kinds.has("otp")) return "otp";
+    if ([...kinds].some((k) => k !== "card" && k !== "bank-account")) return "credential";
+    if (kinds.has("card") || kinds.has("bank-account") || ACCOUNT.test(s)) return "bank";
+    for (const m of text.matchAll(CARD)) if (luhnValid(m[0].replace(/\D/g, ""))) return "bank";
+    return "none";
+  }
   if (detectOtp(text) !== undefined || kinds.has("otp") || OTP_WORDS.test(s)) return "otp";
   if (CRED_WORDS.test(s) || [...kinds].some((k) => k !== "card" && k !== "bank-account")) return "credential";
-  if (kinds.has("card") || kinds.has("bank-account") || BANK_WORDS.test(s) || ACCOUNT.test(s) || ((BANK_TXN.test(s) || BANK_BRANDS.test(s)) && MONEY.test(s))) return "bank";
+  if (kinds.has("card") || kinds.has("bank-account") || BANK_WORDS.test(s) || BAL_MONEY.test(s) || ACCOUNT.test(s) || ((BANK_TXN.test(s) || BANK_BRANDS.test(s)) && MONEY.test(s))) return "bank";
   for (const m of text.matchAll(CARD)) if (luhnValid(m[0].replace(/\D/g, ""))) return "bank";
   if (HEALTH_WORDS.test(s)) return "health";
   for (const k of opts.sensitiveKeywords ?? []) {
@@ -264,7 +281,9 @@ export function normalize(raw: RawInboxItem, opts: NormalizeOptions): NormalizeR
     const f = fold(a);
     return f !== "" && (f === fold(aumid ?? "") || f === logicalSource || f === fold(sourceLabel(logicalSource)));
   });
-  let sensitivity = classifySensitivity(fullText, { sensitiveKeywords: opts.sensitiveKeywords ?? DEFAULT_INBOX_SETTINGS.sensitiveKeywords });
+  // Nguồn do chính app sinh (agent, lịch): chỉ nhận dấu hiệu có cấu trúc, tiêu đề không bị xóa vì chữ chung như "statement" (E-I2).
+  const patternsOnly = logicalSource === "agent" || logicalSource === "calendar";
+  let sensitivity = classifySensitivity(fullText, { sensitiveKeywords: opts.sensitiveKeywords ?? DEFAULT_INBOX_SETTINGS.sensitiveKeywords, patternsOnly });
   if (sensitivity === "none" && appMarked) sensitivity = "user-marked";
   const sensitive = sensitivity !== "none";
 
