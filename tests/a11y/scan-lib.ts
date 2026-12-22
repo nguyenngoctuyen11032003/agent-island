@@ -1,4 +1,4 @@
-import ts from "typescript";
+import ts from "typescript-api"; // TS 7 (bản dùng để build) không còn API JS: test đọc cây cú pháp bằng TS 5.9
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 
