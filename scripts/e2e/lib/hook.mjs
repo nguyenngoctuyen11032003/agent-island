@@ -7,7 +7,7 @@ import { httpCall } from "./cdp.mjs";
 
 /** Phong bì như hook.js dựng. `claudePid` mặc định là tiến trình kiểm thử (đang sống, để app không coi phiên là đã chết). */
 export function envelope(payload, { ts = Date.now(), claudePid = process.pid, agent = "claude", extra = {} } = {}) {
-  return { v: 1, agent, ts, claudePid, ppid: claudePid, env: { entrypoint: "cli", termProgram: "e2e", wtSession: false, vscode: false }, payload, ...extra };
+  return { v: 1, agent, ts, claudePid, ppid: claudePid, env: { entrypoint: "cli", termProgram: "e2e", wtSession: false, vscode: false, attended: true }, payload, ...extra };
 }
 
 /** Bộ dựng payload theo từng loại hook (mọi trường đúng tên thật). */

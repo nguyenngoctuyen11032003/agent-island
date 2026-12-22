@@ -1,7 +1,7 @@
 import type { AckPayload } from "../../core/agent-types";
 import { getInbox, inboxTap } from "../modules/inbox";
 import { notifAck } from "../modules/notifications";
-import { ackNotice } from "./notice-state";
+import { ackNotice, markSessionSeen } from "./notice-state";
 import { pushState } from "./snapshot";
 
 /**
@@ -29,6 +29,7 @@ export function ackFromRenderer(p: unknown): number {
       ackNotice(o.ackKey);
       kinds = m[1] === "wait" ? ["perm", "waiting"] : m[1] === "ask" ? ["ask"] : ["done"];
     }
+    markSessionSeen(sid); // bảng Agent: kết quả/câu hỏi của phiên này đã được xem
     n = inboxTap.agentMark?.(sid, kinds, "read") ?? 0;
   } else if (o.kind === "activity") {
     if (!short(o.moduleId, 64) || !short(o.key, 200) || typeof o.createdAt !== "number" || !Number.isFinite(o.createdAt)) return 0;

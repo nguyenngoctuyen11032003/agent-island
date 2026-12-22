@@ -3,7 +3,7 @@
 import type { ReactElement } from "react";
 import { Svg } from "../../icons";
 
-export type RosterIconName = "permission" | "question" | "plan" | "input" | "error" | "preparing" | "running" | "done" | "failed" | "silent";
+export type RosterIconName = "permission" | "question" | "plan" | "input" | "error" | "reply" | "preparing" | "running" | "done" | "failed" | "silent";
 
 const P: Record<RosterIconName, ReactElement> = {
   permission: <><path d="M12 3 5 6v6c0 4.5 3 7.5 7 9 4-1.5 7-4.5 7-9V6Z" /><path d="M12 8.5v4.2M12 15.6h.01" /></>,
@@ -11,6 +11,7 @@ const P: Record<RosterIconName, ReactElement> = {
   plan: <><path d="M7 3h7l4 4v13a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z" /><path d="M14 3v4h4M9 12h6M9 15.5h6M9 8.5h2" /></>,
   input: <><path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-6l-4 3.5V17H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z" /><path d="M8 11h.01M12 11h.01M16 11h.01" /></>,
   error: <><circle cx="12" cy="12" r="9" /><path d="m9 9 6 6M15 9l-6 6" /></>,
+  reply: <><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H11l-4.5 4v-4h0A2.5 2.5 0 0 1 4 13.5Z" /><path d="M10.4 7.6a1.8 1.8 0 1 1 2.5 1.7c-.5.2-.9.6-.9 1.2M12 12.6h.01" /></>,
   preparing: <><circle cx="12" cy="12" r="8.5" strokeDasharray="2.4 3.1" /><path d="M12 8v4.2l2.6 1.6" /></>,
   running: <><path className="ros-arc" d="M20.5 12a8.5 8.5 0 1 1-4.1-7.3" /><path d="m10 9 5 3-5 3Z" /></>,
   done: <><circle cx="12" cy="12" r="9" /><path d="m8 12.3 2.6 2.6L16 9.4" /></>,

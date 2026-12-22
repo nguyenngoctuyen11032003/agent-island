@@ -12,6 +12,15 @@ export function ackNotice(key: string, at = Date.now()): void {
   acked.set(key, at);
   while (acked.size > MAX_ACKS) acked.delete(acked.keys().next().value as string);
 }
+/** Lần cuối người dùng XEM một phiên agent (mở chi tiết / nhảy tới cửa sổ / nhấp thông báo của nó). Chỉ trong RAM. */
+const sessionSeen = new Map<string, number>();
+export function markSessionSeen(sessionId: string, at = Date.now()): void {
+  if (!sessionId || sessionId.length > 200) return;
+  sessionSeen.delete(sessionId);
+  sessionSeen.set(sessionId, at);
+  while (sessionSeen.size > MAX_ACKS) sessionSeen.delete(sessionSeen.keys().next().value as string);
+}
+export const sessionSeenAt = (sessionId: string): number | undefined => sessionSeen.get(sessionId);
 export const isAcked = (key: string): boolean => acked.has(key);
 /** Chỉ cho test. */
-export function _resetAcks(): void { acked.clear(); }
+export function _resetAcks(): void { acked.clear(); sessionSeen.clear(); }

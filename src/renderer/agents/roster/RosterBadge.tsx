@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import type { AgentRoster } from "../../../core/agent-roster";
+import type { AgentBoard } from "../../../core/agent-board";
 import { RosterIcon } from "./icons";
 import { useRt, type Rt } from "./i18n";
-import { announce, badgeModel, shownCount, type BadgeChip, type BadgeModel } from "./model";
+import { announce, badgeFromBoard, badgeModel, shownCount, type BadgeChip, type BadgeModel } from "./model";
 
 /** Huy hiệu cho viên thuốc: số agent theo trạng thái (gồm subagent). Cần bạn nổi bật; mọi chip đều có số + hình riêng, không chỉ màu. */
 export interface RosterBadgeProps {
   roster: AgentRoster;
+  /** Bảng theo phiên: có thì huy hiệu đếm theo PHIÊN chính (agent phụ không cộng thêm). */
+  board?: AgentBoard;
   /** "pill": nhỏ gọn trên viên thuốc; "inline": cỡ lớn hơn trong bảng. */
   variant?: "pill" | "inline";
   /** Ẩn nhóm "đã xong" (viên thuốc rất hẹp). */
@@ -64,9 +67,9 @@ export function useRosterAnnouncer(roster: AgentRoster, rt: Rt, enabled = true):
   return live;
 }
 
-export function RosterBadge({ roster, variant = "pill", hideDone, silent, className }: RosterBadgeProps) {
+export function RosterBadge({ roster, board, variant = "pill", hideDone, silent, className }: RosterBadgeProps) {
   const { rt } = useRt();
-  const model = badgeModel(roster, rt);
+  const model = board ? badgeFromBoard(board, rt) : badgeModel(roster, rt);
   const live = useRosterAnnouncer(roster, rt, !silent);
   return <RosterBadgeView model={model} variant={variant} hideDone={hideDone} className={className} live={silent ? undefined : live} />;
 }

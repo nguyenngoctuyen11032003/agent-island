@@ -1,5 +1,6 @@
 import type { Activity, ArbiterResult } from "../core/activity";
 import type { AgentRoster } from "../core/agent-roster";
+import type { AgentBoard } from "../core/agent-board";
 import type { SessionView } from "../core/types";
 import { RosterBadge } from "./agents/roster";
 import { counts, STATE_COLOR } from "./format";
@@ -46,7 +47,7 @@ function SourceBadge({ src, size = 20 }: { src?: AgentSource; size?: number }) {
   return url ? <img className="src-ic" data-overlap-ok="own:các biểu tượng nơi chạy xếp chồng nhẹ (-6px) theo thiết kế" src={url} alt="" width={size} height={size} draggable={false} /> : null;
 }
 
-function Left({ a, now, roster }: { a: Activity; now: number; roster?: AgentRoster }) {
+function Left({ a, now, roster, board }: { a: Activity; now: number; roster?: AgentRoster; board?: AgentBoard }) {
   const media = artOf(a);
   const col = useArtColor(media?.art);
   const c = col?.accent ?? TONE[a.summary.tone ?? "info"];
@@ -55,7 +56,7 @@ function Left({ a, now, roster }: { a: Activity; now: number; roster?: AgentRost
   if (roster && a.moduleId === "agents" && (a.key === "running" || a.key === "needs-you")) {
     return (
       <span className="pl" style={{ color: c }}>
-        <RosterBadge roster={roster} variant="pill" />
+        <RosterBadge roster={roster} board={board} variant="pill" />
         {d?.sources?.map((s) => <SourceBadge key={s} src={s} size={16} />)}
       </span>
     );
@@ -76,7 +77,7 @@ function Left({ a, now, roster }: { a: Activity; now: number; roster?: AgentRost
     </span>
   );
 }
-function Right({ a, now, alone, roster }: { a: Activity; now: number; alone: boolean; roster?: AgentRoster }) {
+function Right({ a, now, alone, roster, board }: { a: Activity; now: number; alone: boolean; roster?: AgentRoster; board?: AgentBoard }) {
   const icons = useAppIcons();
   const col = useArtColor(artOf(a)?.art);
   const c = col?.accent ?? TONE[a.summary.tone ?? "info"];
@@ -84,7 +85,7 @@ function Right({ a, now, alone, roster }: { a: Activity; now: number; alone: boo
   if (alone) return <Wave active={LIVE_ICONS.has(a.summary.icon)} color={c} bars={4} size={16} />;
   // Hoạt động phụ luôn gọn: chỉ icon (ảnh bìa / icon ứng dụng / vòng xoay + số), không chen tên dài vào chỗ hẹp.
   const d = a.moduleId === "agents" ? (a.data as { source?: AgentSource; count?: number } | undefined) : undefined;
-  if (roster && a.moduleId === "agents" && (a.key === "running" || a.key === "needs-you")) return <span className="pr compact" title={a.summary.text}><RosterBadge roster={roster} variant="pill" hideDone silent /></span>;
+  if (roster && a.moduleId === "agents" && (a.key === "running" || a.key === "needs-you")) return <span className="pr compact" title={a.summary.text}><RosterBadge roster={roster} board={board} variant="pill" hideDone silent /></span>;
   if (a.moduleId === "agents" && a.key === "running") return <span className="pr compact" title={a.summary.text}><RunRing n={d?.count ?? 1} color={c ?? "var(--ai-accent)"} /></span>;
   if (!a.summary.countdownTo) {
     return (
@@ -136,13 +137,13 @@ function MediaCtrls({ playing, onToggle, onNext }: { playing: boolean; onToggle(
 }
 
 /** Viên thuốc: trái = hoạt động chính, phải = hoạt động phụ hoặc sóng âm; không có gì thì chỉ còn vạch mờ (hoặc số agent). */
-export function Pill({ arb, sessions, dnd, now, onOpen, media, saving = false, roster }: { arb: ArbiterResult; sessions: SessionView[]; dnd: boolean; now: number; onOpen(): void; media?: MediaState; saving?: boolean; roster?: AgentRoster }) {
+export function Pill({ arb, sessions, dnd, now, onOpen, media, saving = false, roster, board }: { arb: ArbiterResult; sessions: SessionView[]; dnd: boolean; now: number; onOpen(): void; media?: MediaState; saving?: boolean; roster?: AgentRoster; board?: AgentBoard }) {
   currentMedia = media;
   const t = useT();
   const c = counts(sessions);
   const [hovered, setHovered] = useState(false);
   // Hoạt ảnh lặp chỉ chạy từng đợt: khi trạng thái đổi, khi rê chuột, và nhịp ngắn mỗi 30 s (xem live-motion.ts).
-  const sig = [arb.primary?.moduleId, arb.primary?.key, arb.secondary?.moduleId, arb.secondary?.key, c.map(([st, n]) => `${st}${n}`).join(), roster ? `${roster.totals.running}.${roster.totals.needsYou}.${roster.totals.done}` : ""].join("|");
+  const sig = [arb.primary?.moduleId, arb.primary?.key, arb.secondary?.moduleId, arb.secondary?.key, c.map(([st, n]) => `${st}${n}`).join(), board ? `${board.counts.running}.${board.counts.needs}.${board.counts.unseen}` : roster ? `${roster.totals.running}.${roster.totals.needsYou}.${roster.totals.done}` : ""].join("|");
   const burst = useLiveMotion(sig, hovered, saving);
 
   // Nhạc: rê chuột thì hiện ⏯ ⏭; vừa tạm dừng bằng nút vẫn giữ nút tới khi rời chuột (hoạt động nhạc biến mất khi dừng phát).
@@ -218,10 +219,10 @@ export function Pill({ arb, sessions, dnd, now, onOpen, media, saving = false, r
         </>
       ) : arb.primary ? (
         <>
-          <Left a={arb.primary} now={now} roster={roster} />
+          <Left a={arb.primary} now={now} roster={roster} board={board} />
           {arb.secondary && !(roster && arb.primary.moduleId === "agents" && arb.secondary.moduleId === "agents") ? (
             <>
-              <Right a={arb.secondary} now={now} alone={false} roster={roster} />
+              <Right a={arb.secondary} now={now} alone={false} roster={roster} board={board} />
               {/* Nhạc là hoạt động chính hay phụ đều có nút ⏯ ⏭ và mức âm lượng khi cuộn (trước đây nhạc chính + hoạt động phụ thì cuộn đổi âm lượng mà không hiện gì). */}
               {mediaActive && (volNode || ctrls)}
             </>
@@ -261,7 +262,7 @@ export function Pill({ arb, sessions, dnd, now, onOpen, media, saving = false, r
  * Nội dung một bong bóng (chế độ hai bong bóng) — cùng cách vẽ như viên thuốc: nhạc có ảnh bìa + sóng khi đang phát,
  * agent đang chạy có vòng xoay, còn lại là icon (bong bóng chính thêm chữ ngắn). Bong bóng phụ gọn: chỉ icon/ảnh.
  */
-export function bubbleBody(a: Activity, role: "primary" | "secondary", media: MediaState | undefined, roster?: AgentRoster): ReactNode {
+export function bubbleBody(a: Activity, role: "primary" | "secondary", media: MediaState | undefined, roster?: AgentRoster, board?: AgentBoard): ReactNode {
   const isMedia = a.moduleId === "media";
   const m = isMedia ? (media ?? (a.data as MediaState | undefined)) : undefined;
   const c = TONE[a.summary.tone ?? "info"];
@@ -278,7 +279,7 @@ export function bubbleBody(a: Activity, role: "primary" | "secondary", media: Me
     );
   }
   if (a.moduleId === "agents" && a.key === "running") {
-    return roster ? <RosterBadge roster={roster} variant="pill" hideDone silent /> : <RunRing n={d?.count ?? 1} color={c ?? "var(--ai-accent)"} />;
+    return roster ? <RosterBadge roster={roster} board={board} variant="pill" hideDone silent /> : <RunRing n={d?.count ?? 1} color={c ?? "var(--ai-accent)"} />;
   }
   return (
     <>

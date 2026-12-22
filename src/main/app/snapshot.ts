@@ -4,7 +4,9 @@ import type { RemoteEnv } from "../../core/agent-types";
 import { readOriginator } from "../../adapters/codex-sessions";
 import { arbitrate, nextWake } from "../../core/arbiter";
 import type { Activity } from "../../core/activity";
-import { buildRoster, rosterActivities, sessionsAwaitingChildren, type AgentRoster } from "../../core/agent-roster";
+import { buildRoster, sessionsAwaitingChildren, type AgentRoster } from "../../core/agent-roster";
+import { boardActivities, buildBoard, EMPTY_BOARD, type AgentBoard } from "../../core/agent-board";
+import { isBackgroundSession } from "../../core/agent-identity";
 import type { AgentEvent, Session, SessionView, Snapshot } from "../../core/types";
 import { slimSessions } from "../../core/session-slim";
 import { ttsRawFromEnv } from "../../core/tts-normalize-vi";
@@ -20,20 +22,34 @@ import inboxFragment from "../settings-fragments/inbox";
 import agentsFragment from "../settings-fragments/agents";
 import { hub } from "./agents-hub";
 import { ackKey, newsKind } from "../../core/notify-class";
-import { isAcked } from "./notice-state";
+import { isAcked, sessionSeenAt } from "./notice-state";
 
-/** Tên hiển thị: tên tùy chỉnh, thêm hậu tố ngắn khi trùng tên project. */
+/**
+ * Tên hiển thị = TÊN PHIÊN như Claude Code/Codex hiển thị (tên bạn tự đặt bằng /rename, không thì tên tự đặt "ai-title"; Codex: thread_name),
+ * thiếu (lượt đầu chưa có tên) thì tên dự án. Tên dự án luôn có ở `projectName` để giao diện hiện thành dòng phụ. Nhiều phiên CÙNG dự án đang mở (nhiều tab): phiên mở trước giữ tên gốc, phiên sau
+ * thêm số thứ tự "#2", "#3" theo lúc mở (ổn định, dễ đọc hơn mã phiên). Phiên chạy nền không chiếm số thứ tự.
+ */
 export function views(): SessionView[] {
   const all = store.all().filter((s) => !ctx.settings.hiddenProjects.includes(s.projectName) && !/assistant-cwd/i.test(s.cwd ?? ""));
-  const counts = new Map<string, number>();
-  const nameOf = (s: Session) => ctx.settings.projectNames[s.cwd] || ctx.settings.projectNames[s.projectName] || s.projectName || (s.source === "desktop" ? "Claude Desktop" : s.source === "vscode" ? "VS Code" : "Claude Code");
-  for (const s of all) if (s.state !== "ended") counts.set(nameOf(s), (counts.get(nameOf(s)) ?? 0) + 1);
+  const nameOf = (s: Session) => s.title?.trim() || ctx.settings.projectNames[s.cwd] || ctx.settings.projectNames[s.projectName] || (s.projectName && s.projectName !== "(không rõ)" ? s.projectName : "") || (s.source === "codex" || s.agent === "codex" ? "Codex" : s.source === "desktop" ? "Claude app" : "Claude Code");
+  const ordinal = new Map<string, number>();
+  const byName = new Map<string, Session[]>();
+  for (const s of all) if (s.state !== "ended" && !s.hidden && !isBackgroundSession(s)) { const n = nameOf(s); (byName.get(n) ?? byName.set(n, []).get(n)!).push(s); }
+  for (const list of byName.values()) if (list.length > 1) [...list].sort((a, b) => a.startedAt - b.startedAt || (a.id < b.id ? -1 : 1)).forEach((s, i) => { if (i > 0) ordinal.set(s.id, i + 1); });
   return all.map(({ seen: _seen, ...s }) => {
     const n = nameOf(s as Session);
     const context = contextBySession.get(s.id);
     const seen = s.state === "waiting" && isAcked(ackKey("wait", s.id, s.waitingSince ?? s.lastEventAt));
-    return { ...s, ...(context !== undefined && s.state !== "ended" ? { context } : {}), ...(seen ? { noticeSeen: true as const } : {}), displayName: (counts.get(n) ?? 0) > 1 ? `${n} · ${s.id.slice(0, 4)}` : n };
+    const seenAt = sessionSeenAt(s.id);
+    const k = ordinal.get(s.id);
+    return { ...s, ...(context !== undefined && s.state !== "ended" ? { context } : {}), ...(seen ? { noticeSeen: true as const } : {}), ...(seenAt !== undefined ? { seenAt } : {}), displayName: k ? `${n} #${k}` : n };
   });
+}
+
+/** Bảng agent theo PHIÊN chính (subagent gộp vào phiên cha, phiên chạy nền ẩn): nguồn của mọi con số "đang chạy/cần bạn" hiển thị. */
+export function agentBoard(now = Date.now(), vs: SessionView[] = views(), roster?: AgentRoster): AgentBoard {
+  if (!modOn("agents")) return EMPTY_BOARD;
+  return buildBoard(vs, roster ?? agentRoster(now, vs), now);
 }
 
 /** Roster agent (đếm theo đơn vị: phiên + subagent) từ phiên đang hiển thị và yêu cầu quyền đang chờ. Dùng chung cho hoạt động, `data.roster` và khay. */
@@ -52,10 +68,14 @@ export function agentActivities(all: SessionView[] = views(), roster?: AgentRost
   const out: Activity[] = [];
   const vs = all.filter((s) => !s.hidden);
   roster ??= agentRoster(Date.now(), all);
+  const board = agentBoard(Date.now(), all, roster);
+  // Phiên chạy nền (claude -p / codex exec do agent khác sinh ra) không bật thông báo riêng: chỉ yêu cầu quyền của nó (thẻ duyệt) còn hiện.
+  const shown = new Set(board.items.map((i) => i.sessionId));
   // Agent chính đã Stop mà subagent nền còn chạy (hook thật bắn Stop nhiều lần): chưa phải "xong", đừng báo.
   const holding = sessionsAwaitingChildren(roster);
   const notifyOnDone = fragmentOf(ctx.settings, agentsFragment).notify.onDone;
   for (const s of vs) {
+    if (!shown.has(s.id)) continue;
     // CHẶN chờ người (quyền/câu hỏi/kế hoạch): luôn hiện; nhấp vào chỉ đánh dấu "đã xem" (data.seen), vẫn còn chờ cho tới khi bạn quyết định.
     if (s.state === "waiting") {
       const k = ackKey("wait", s.id, s.waitingSince ?? s.lastEventAt);
@@ -74,7 +94,7 @@ export function agentActivities(all: SessionView[] = views(), roster?: AgentRost
       }
     }
   }
-  out.push(...rosterActivities(roster));
+  out.push(...boardActivities(board, roster));
   return out;
 }
 

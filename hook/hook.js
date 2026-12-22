@@ -139,6 +139,8 @@ function main() {
       termProgram: process.env.TERM_PROGRAM,
       wtSession: !!process.env.WT_SESSION,
       vscode: Object.keys(process.env).some((k) => k.startsWith("VSCODE_")),
+      // "1" = phiên có người tương tác, "0" = `claude -p` chạy nền (kể cả do phiên khác sinh ra). Đã quan sát trên Claude Code 2.1.354.
+      attended: process.env.CLAUDE_CODE_SESSION_ATTENDED === "1" ? true : process.env.CLAUDE_CODE_SESSION_ATTENDED === "0" ? false : undefined,
     };
     const claudePid = parseInt(process.env.CLAUDE_PID || "", 10);
     const remote = remoteTarget();

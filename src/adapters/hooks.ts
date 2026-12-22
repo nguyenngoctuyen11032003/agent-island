@@ -14,7 +14,7 @@ export interface HookEnvelope {
   envId?: string;
   claudePid?: number;
   ppid?: number;
-  env?: { entrypoint?: string; termProgram?: string; wtSession?: boolean; vscode?: boolean };
+  env?: { entrypoint?: string; termProgram?: string; wtSession?: boolean; vscode?: boolean; attended?: boolean };
   payload: Record<string, unknown>;
 }
 
@@ -124,6 +124,7 @@ export function normalizeHook(env: HookEnvelope, opts: NormalizeOptions = { stor
     termProgram: env.env?.termProgram,
     wtSession: env.env?.wtSession,
     vscode: env.env?.vscode,
+    ...(typeof env.env?.attended === "boolean" ? { attended: env.env.attended } : {}),
   };
 
   const ev: AgentEvent = {

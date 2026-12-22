@@ -1,5 +1,6 @@
 import type { Session, AgentEvent as CoreEvent } from "../../core/types";
 import { sessionsAwaitingChildren } from "../../core/agent-roster";
+import { isBackgroundSession } from "../../core/agent-identity";
 import { DedupeGate, newsKind, permNeedsOwnNotice, stalePerms } from "../../core/notify-class";
 import { fragmentOf } from "../settings-fragments";
 import agentsFragment from "../settings-fragments/agents";
@@ -57,6 +58,8 @@ export function createAgentNotices() {
         // Rời trạng thái chờ/hỏi sang chạy lại (đã trả lời ở terminal/island): các mục chờ của phiên đã qua.
         if (was === "waiting" && s.state !== "waiting" && !broker.list().some((p) => p.sessionId === s.id)) inboxTap.agentMark?.(s.id, ["perm", "waiting"], "handled");
         if (s.state === "running" && was === "done") inboxTap.agentMark?.(s.id, ["ask", "done"], "handled");
+        // Phiên chạy nền (claude -p / codex exec do agent khác sinh ra): không âm báo, không mục hộp thư (thẻ quyền của nó vẫn hiện qua onPermission).
+        if (isBackgroundSession(s)) continue;
         const kind = newsKind(s, notifyOnDone);
         if (!kind) continue; // THÔNG TIN (xong không cần bạn, nhàn rỗi…): chỉ cập nhật trạng thái, không popup/âm/hộp thư
         const at = Date.now();

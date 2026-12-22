@@ -1,4 +1,5 @@
 import { readDesktopSessions } from "../../adapters/desktop";
+import { codexThreadNames } from "../../adapters/codex-titles";
 import { isInstalled, readSettings } from "../../cli/hooks-config";
 import { CLAUDE_SETTINGS } from "../paths";
 import { fragmentOf } from "../settings-fragments";
@@ -13,8 +14,15 @@ export function enrich() {
     const t = transcripts.read(s.transcriptPath);
     if (t) {
       if (t.tokens !== s.stats.tokens) store.setStats(s.id, { tokens: t.tokens });
-      if (t.title && !s.title) store.patch(s.id, { title: t.title });
+      // Tên phiên đổi theo thời gian (Claude đặt lại tên, bạn /rename): luôn theo bản mới nhất.
+      if (t.title && t.title !== s.title) store.patch(s.id, { title: t.title });
     }
+  }
+  // Codex: tên luồng (thread_name) trong $CODEX_HOME/session_index.jsonl, khóa theo id phiên.
+  const codex = store.all().filter((s) => (s.agent === "codex" || s.source === "codex") && s.state !== "ended");
+  if (codex.length) {
+    const names = codexThreadNames();
+    for (const s of codex) { const n = names.get(s.id); if (n && n !== s.title) store.patch(s.id, { title: n }); }
   }
   for (const d of readDesktopSessions()) {
     const s = store.get(d.cliSessionId);

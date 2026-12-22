@@ -62,7 +62,7 @@ export function RowChips({ row, showAgent, te }: { row: Row; showAgent: boolean;
 
 // ---------------------------------------------------------------- đổi tên tại chỗ
 
-function RenameField({ initial, te, onDone }: { initial: string; te: Te; onDone(value: string | null): void }) {
+export function RenameField({ initial, te, onDone }: { initial: string; te: Te; onDone(value: string | null): void }) {
   const ref = useRef<HTMLInputElement>(null);
   const done = useRef(false);
   const hintId = useId();
