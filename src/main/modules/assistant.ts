@@ -78,7 +78,7 @@ export function liveClock(now = new Date()): string {
 }
 
 /** Lời nhắc hệ thống cho khung Chat: trò chuyện tự nhiên + đề xuất hành động (người dùng luôn phải xác nhận). */
-export function chatSystemPrompt(o: { now?: Date; web?: boolean; mode: ChatMode; projects: string[]; computer?: boolean; work?: boolean; /** Chế độ làm việc đang TẮT: khối work chỉ hiện thẻ "Bật & làm", chưa chạy. */ workOff?: boolean }): string {
+export function chatSystemPrompt(o: { now?: Date; web?: boolean; mode: ChatMode; projects: string[]; computer?: boolean; work?: boolean; /** Chế độ làm việc đang TẮT: khối work chỉ hiện thẻ "Bật & làm", chưa chạy. */ workOff?: boolean; /** Nhà cung cấp trả lời lượt này (việc work/computer chạy bằng đúng nhà cung cấp đó). */ provider?: ProviderId }): string {
   const now = o.now ?? new Date();
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const local = new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 19);
@@ -109,7 +109,10 @@ export function chatSystemPrompt(o: { now?: Date; web?: boolean; mode: ChatMode;
     "- search {query}: mở trang tìm kiếm web với câu truy vấn.",
     ...(o.work ? [
       "- work {task, project?}: LÀM THẬT như Claude Code/Codex trên máy người dùng: tìm/đọc/tạo/sửa/sắp xếp tệp và thư mục (văn bản, Word, Excel, PDF, ảnh, mã…), chạy lệnh và script, cài công cụ, tra web và nghiên cứu nhiều nguồn, viết/sửa/chạy/kiểm thử mã, phân tích dữ liệu, tóm tắt tài liệu trên máy, tự động hóa. Dùng cho MỌI việc cần làm thật hoặc cần thông tin mới/thời sự (tin tức, giá cả, thời tiết, tỉ giá, tài liệu mới) mà bạn không chắc từ kiến thức sẵn có.",
-      "  `task` phải TỰ ĐỦ Ý vì người làm không đọc được cuộc trò chuyện này: mục tiêu, dữ kiện đã biết, tên/đường dẫn tệp người dùng đã nói, kết quả mong muốn (lưu ở đâu, định dạng gì), ngôn ngữ báo cáo. `project` = TÊN một dự án đã biết bên dưới khi việc thuộc dự án đó (không phải đường dẫn). Việc chạy ngay và báo cáo hiện ở tin sau: trong câu trả lời chỉ nói ngắn bạn bắt tay làm gì, KHÔNG bịa kết quả. Người dùng nói tiếp về việc đó (sửa, làm thêm) thì giao `work` tiếp. Nếu báo cáo trước nói việc DỪNG DỞ vì chạm giới hạn và người dùng bảo \"làm tiếp\", giao `work` mới với `task` tự đủ ý: nêu lại mục tiêu gốc và chép phần \"Đã làm được\" trong báo cáo đó để người làm không làm lại từ đầu.",
+      "  `task` phải TỰ ĐỦ Ý vì người làm không đọc được cuộc trò chuyện này: mục tiêu, dữ kiện đã biết, tên/đường dẫn tệp người dùng đã nói, kết quả mong muốn (lưu ở đâu, định dạng gì), ngôn ngữ báo cáo. `project` = TÊN một dự án đã biết bên dưới khi việc thuộc dự án đó (không phải đường dẫn). Việc chạy ngay và báo cáo hiện ở tin sau: trong câu trả lời chỉ nói ngắn bạn bắt tay làm gì, KHÔNG bịa kết quả. Người dùng nói tiếp về việc đó (sửa, làm thêm) thì giao `work` tiếp; luôn viết `task` tự đủ ý. Nếu báo cáo trước nói việc DỪNG DỞ vì chạm giới hạn và người dùng bảo \"làm tiếp\", giao `work` mới với `task` tự đủ ý: nêu lại mục tiêu gốc và chép phần \"Đã làm được\" trong báo cáo đó để người làm không làm lại từ đầu.",
+      o.provider === "codex"
+        ? "  LƯU Ý VỀ CODEX (việc work lượt này sẽ chạy bằng Codex): mỗi lần giao là một phiên MỚI, Codex KHÔNG nhớ việc đã làm ở lần trước nên `task` phải chép đủ dữ kiện/đường dẫn/kết quả trước đó; chạy trong sandbox chỉ ghi được trong thư mục làm việc (không ghi ngoài thư mục làm việc) và thường không có mạng. Việc cần ghi ra ngoài thư mục đó hoặc cần mạng thì nói trước với người dùng thay vì hứa làm được."
+        : "  Phiên làm việc của Claude còn nhớ việc vừa làm khi người dùng nói tiếp trong vài phút (đóng sau 5 phút nhàn rỗi); sau đó hãy coi như phiên mới và chép đủ ngữ cảnh vào `task`.",
       ...(o.workOff ? ["  LƯU Ý: Chế độ làm việc đang TẮT, nên khối `work` chỉ hiện thành thẻ có nút \"Bật & làm\" và CHƯA chạy ngay: nói rõ để người dùng bấm thẻ đó (lần đầu) rồi mình mới làm; đừng nói như đã làm xong."] : []),
     ] : []),
     ...(o.computer ? ["- computer {task}: THAO TÁC TRỰC TIẾP trên máy này (nhìn màn hình, bấm chuột, gõ phím trong mọi ứng dụng và trang web). Dùng cho mọi việc nhiều hơn chỉ mở một thứ: điền, soạn, sắp xếp, bấm nút, tìm trong ứng dụng, chỉnh trong phần mềm… Ví dụ \"mở Notepad rồi viết lời chúc\". Khi người dùng nhờ làm trên máy thì ĐỀ XUẤT computer ngay, đừng trả lời rằng bạn không làm được, đừng chỉ hướng dẫn cách làm, đừng hỏi lại nếu yêu cầu đã đủ rõ. `task` ghi đủ ý người dùng muốn (tên ứng dụng, nội dung, kết quả mong đợi) vì người thực hiện không đọc được cuộc trò chuyện này."] : []),
@@ -393,8 +396,8 @@ export function createAssistant(emit: (ev: unknown) => void, getSessions: () => 
     const messages = o.mode === "voice" && composed.length
       ? composed.map((m, i) => (i === composed.length - 1 ? { ...m, content: `${liveClock()}\n${m.content}` } : m))
       : composed;
-    const system = chatSystemPrompt({ web: st.assistantWeb, mode: o.mode, projects: o.projects, computer: computerTaskReady(), work: workTaskReady(), workOff: workOff(st) });
     const provider: ProviderId = o.provider ?? a.provider;
+    const system = chatSystemPrompt({ web: st.assistantWeb, mode: o.mode, projects: o.projects, computer: computerTaskReady(), work: workTaskReady(), workOff: workOff(st), provider });
     const effort = o.effort ?? (a.effort || undefined);
     if (st.assistantProvider === "api" && provider === "claude") {
       const key = await getKey();
@@ -444,7 +447,7 @@ export function createAssistant(emit: (ev: unknown) => void, getSessions: () => 
     if (st.assistantProvider === "api") return;
     const a = assistantSettings(st);
     const provider: ProviderId = o.provider ?? a.provider;
-    const system = chatSystemPrompt({ web: st.assistantWeb, mode: "voice", projects: o.projects, computer: computerTaskReady(), work: workTaskReady(), workOff: workOff(st) });
+    const system = chatSystemPrompt({ web: st.assistantWeb, mode: "voice", projects: o.projects, computer: computerTaskReady(), work: workTaskReady(), workOff: workOff(st), provider });
     const reg = registry();
     const ps = await reg.get(provider).detect().catch(() => null);
     const usable = !!ps && ps.installed && ps.loggedIn !== false;

@@ -288,7 +288,7 @@ export class AgentService {
     if (pick.reason === "claude-unavailable") notes.push("provider-fallback");
 
     const base = computer ? computerSystemPrompt(this.d.lang()) : agentSystemPrompt({ lang: this.d.lang(), cwd, cu: !!cuMcp, level, provider });
-    const system = chat ? `${base}\n${chatWorkPrompt(this.d.lang(), !!this.d.cu.available())}` : base;
+    const system = chat ? `${base}\n${chatWorkPrompt(this.d.lang(), !!this.d.cu.available(), provider)}` : base;
     const model = computer || chat ? inp.model ?? (chat ? s.model : "") : s.model;
     const effort = computer ? COMPUTER_EFFORT : s.effort;
     const userConfig = computer ? false : s.userConfig;
