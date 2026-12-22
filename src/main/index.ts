@@ -11,7 +11,7 @@ import { ensureToken, saveSettings } from "./settings";
 import { fragmentOf } from "./settings-fragments";
 import peeksSettings from "./settings-fragments/peeks";
 import { startServer } from "./server";
-import { drainSpool } from "./spool";
+import { drainSpool, drainSpoolInto } from "./spool";
 import { createIslandWindow, setKeepAliveWhenHidden } from "./window";
 import { bindOrb, bindPlacement, createIslandOrb, createIslandPlacement } from "./placement";
 import { publishDisplays } from "./features/place";
@@ -296,6 +296,7 @@ async function boot() {
   let tickCount = 0;
   const sweep = async () => {
     if (modOn("agents")) {
+      drainSpoolInto(applyEnvelope); // sự kiện hook bị spool lúc app bận (timeout 500 ms) được đọc lại, không chờ tới lần mở sau
       store.sweep(); enrich(); hub.agentx?.tick();
       // Adapter mức "process" (opencode, aider): chỉ spawn `tasklist` khi người dùng đã bật ít nhất một adapter loại này.
       try { for (const ev of (await hub.adapters?.pollProcesses((id) => agentsSettings().adapters[id])) ?? []) store.apply(ev); } catch (e) { log(`[adapters] pollProcesses: ${(e as Error).message}`); }

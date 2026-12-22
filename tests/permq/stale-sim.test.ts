@@ -175,9 +175,10 @@ describe("chờ duyệt (waiting) và thẻ quyền", () => {
     expect(sim.s.state).toBe("running");
   });
 
-  it("chờ duyệt không rõ PID: không kẹt 'chờ bạn' mãi (đã có từ trước, giữ nguyên)", () => {
+  it("chờ duyệt không rõ PID: giữ 'chờ bạn' tối thiểu 6 giờ rồi mới stale (không kẹt mãi)", () => {
     const evs = [ev("prompt", T0), ev("tool_start", T0 + 1_000, { toolName: "Bash", toolUseId: "x" }), ev("notification", T0 + 2_000, { notificationType: "permission_prompt" })];
-    const sim = simulate(evs, T0 + 40 * MIN, () => ({}));
-    expect(sim.s.state).toBe("stale");
+    // Sửa audit A8: không PID (Codex) chờ duyệt thì giữ "Cần bạn" ít nhất 6 giờ (trước đây 20 phút làm mất việc cần duyệt khi người dùng đi vắng).
+    expect(simulate(evs, T0 + 40 * MIN, () => ({})).s.state).toBe("waiting");
+    expect(simulate(evs, T0 + 7 * 60 * MIN, () => ({})).s.state).toBe("stale");
   });
 });

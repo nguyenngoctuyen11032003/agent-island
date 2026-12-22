@@ -34,6 +34,16 @@ function parse(text: string, out: HookEnvelope[]) {
 }
 
 /**
+ * Đọc lại spool KHI APP ĐANG CHẠY (hook gặp timeout/lỗi khi main bận thì ghi spool) và áp dụng từng sự kiện. Trả về số sự kiện.
+ * Sự kiện trùng với bản server đã nhận được reducer bỏ qua (khóa `seen`).
+ */
+export function drainSpoolInto(apply: (env: HookEnvelope) => void, file = SPOOL_FILE): number {
+  const envs = drainSpool(file);
+  for (const env of envs) { try { apply(env); } catch { /* một sự kiện hỏng không làm mất các sự kiện sau */ } }
+  return envs.length;
+}
+
+/**
  * Đọc spool để bù sự kiện bỏ lỡ lúc app tắt, rồi xóa.
  * Thứ tự: spool.old (bản xoay vòng) → .reading (sót lại nếu lần trước sập) → spool hiện tại.
  * Đổi tên trước khi đọc để hook mới vẫn ghi được vào file mới; không bao giờ ghi đè .reading còn sót.
