@@ -35,6 +35,7 @@ import { currentHoverDelay, onHoldChange } from "./live-motion";
 import { powerOf } from "../core/power";
 import { insideIsland, isWindowExit } from "../core/hit-zone";
 import { HIT_RETEST_EVENT, useHitRetest } from "./island/useHitRetest";
+import { useIslandShape } from "./island/useIslandShape";
 import { even, noticeHeightOf, pillWidth, tallMaxOf, wideWidth } from "../core/island-size";
 import { decideToggle, reducePin, type PinEvent, type PinKind } from "../core/pin-policy";
 import { acquire, decideCollapse, isHeld, type CollapseTrigger } from "../core/activity-holds";
@@ -429,23 +430,8 @@ export function App() {
   const treeUp = useRef(false);
   const cmode: Mode | "orb" = orb.view.disc ? (keepAlive && (!ocOpen || orb.view.orbShown || treeUp.current) ? "expanded" : "orb") : mode;
   treeUp.current = cmode === "expanded";
-  // Vùng nhận chuột của island = hình chữ nhật của khung island (main đặt setShape; xem setIslandShape). Orb/ẩn: null (dùng bật/tắt xuyên chuột).
-  // Khung đang co giãn (FLIP) thì đo lại sau khi hoạt ảnh xong, vì getBoundingClientRect trả hình đang biến đổi.
-  useEffect(() => {
-    let tm: ReturnType<typeof setTimeout> | undefined;
-    const send = () => {
-      const el = boxRef.current;
-      if (!el || orbUi.current.active || orbUi.current.hidden) { void window.island.invoke("island:shape", null); return; }
-      const r = el.getBoundingClientRect();
-      void window.island.invoke("island:shape", { left: r.left, top: r.top, right: r.right, bottom: r.bottom });
-      clearTimeout(tm); tm = setTimeout(() => { const q = el.getBoundingClientRect(); void window.island.invoke("island:shape", { left: q.left, top: q.top, right: q.right, bottom: q.bottom }); }, 450);
-    };
-    send();
-    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(send) : null;
-    if (boxRef.current) ro?.observe(boxRef.current);
-    window.addEventListener("resize", send);
-    return () => { clearTimeout(tm); ro?.disconnect(); window.removeEventListener("resize", send); };
-  }, [mode, cmode, orb.active, smart.mode, winW, winH]);
+  // Vùng nhận chuột (và VẼ) của cửa sổ island: theo khung island, xem useIslandShape.
+  useIslandShape(boxRef, () => orbUi.current.active || orbUi.current.hidden, [mode, cmode, orb.active, smart.mode, winW, winH, !!snap]);
   // M7 (11.1): hai bong bóng khi có đúng hai hoạt động, đủ chỗ và người dùng bật ui.bubbles (mặc định TẮT). Chỉ thay viên thuốc; panel/thông báo giữ nguyên.
   const bubbleId = (a?: Activity) => (a ? `${a.moduleId}:${a.key}` : "");
   const prevView = useRef<IslandView>("pill");
