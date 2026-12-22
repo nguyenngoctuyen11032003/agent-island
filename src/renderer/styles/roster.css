@@ -16,7 +16,7 @@
 .ros-inline .ros-chip { min-height: var(--ai-sp-6); padding: 0 var(--ai-sp-2); font-size: calc(var(--ai-fs-body) * var(--ai-text-scale)); }
 
 /* Nhấp nháy NHẸ chỉ bằng opacity khi có việc cần bạn; tắt khi giảm chuyển động (hệ thống hoặc cài đặt của island). */
-.ros-badge.is-attn .ros-k-needs { animation: ros-attn 2.4s ease-in-out infinite; }
+.ros-badge.is-attn .ros-k-needs { animation: ros-attn 2.4s steps(24, end) infinite; }
 @keyframes ros-attn { 0%, 100% { opacity: 1; } 50% { opacity: 0.62; } }
 /* Cung tròn ngoài là <svg> riêng chồng lên tam giác (icons.tsx) nên xoay trên lớp của nó, tam giác đứng yên.
    72 nấc/vòng 1,2 s = 60 khung/giây, cùng lưới với các hoạt ảnh "calm" ở island.css. */

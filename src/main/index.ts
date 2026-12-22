@@ -3,7 +3,6 @@ import { app, BrowserWindow, globalShortcut, ipcMain, Notification, powerMonitor
 import { copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { adapterFor } from "../adapters/registry";
-import { isDesktopAppRunning } from "../adapters/desktop";
 import { claudeUsage, contextOf } from "../core/usage";
 import { stopFocus } from "../platform";
 import { DATA_DIR } from "./paths";
@@ -293,14 +292,12 @@ async function boot() {
 
   // Quét định kỳ gom vào một bộ lập lịch (app/schedule.ts): PID, stale, transcript, app desktop; hết hạn DND; phiên Codex chết.
   // Máy ngủ thì dừng hẳn, dậy thì chạy bù một lần; tiết kiệm pin thì quét thưa (60 s thay vì 20 s).
-  let tickCount = 0;
   const sweep = async () => {
     if (modOn("agents")) {
-      store.sweep(); enrich(); hub.agentx?.tick();
+      store.sweep(); await enrich(); hub.agentx?.tick();
       // Adapter mức "process" (opencode, aider): chỉ spawn `tasklist` khi người dùng đã bật ít nhất một adapter loại này.
       try { for (const ev of (await hub.adapters?.pollProcesses((id) => agentsSettings().adapters[id])) ?? []) store.apply(ev); } catch (e) { log(`[adapters] pollProcesses: ${(e as Error).message}`); }
     }
-    if (modOn("agents") && ++tickCount % 3 === 1) ctx.desktopRunning = await isDesktopAppRunning(); // spawn tiến trình: ~60 s/lần
     pushState();
   };
   const scheduling = createAppScheduling({

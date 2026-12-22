@@ -230,7 +230,6 @@ export interface Snapshot {
     openOnHover: boolean; passThrough: boolean; motion: "system" | "reduced" | "full"; tabOrder: string[]; hiddenTabs: string[]; pinnedTabs: string[];
   };
   layout: IslandLayout;
-  desktop: { running: boolean | null };
   /** Kết quả của trọng tài (đã tính trong main). */
   arb: import("./activity").ArbiterResult;
   /** Hồ sơ ngữ cảnh hiện tại (M4); thiếu khi module tắt. */

@@ -57,6 +57,10 @@ export interface SystemState {
 
 const langNow = (): "vi" | "en" => (appCtx.settings?.language === "en" ? "en" : "vi");
 
+/** Tab Hệ thống đang mở (renderer báo): chỉ khi đó mới truy vấn tiến trình ngốn CPU (PowerShell + WMI). */
+let topWatched = false;
+export function setSystemWatch(on: boolean): void { topWatched = on; }
+
 export function createSystem(host: ModuleHost, getAgentPids: () => number[]): MainModule {
   let timer: NodeJS.Timeout | undefined;
   let battTimer: NodeJS.Timeout | undefined;
@@ -137,7 +141,7 @@ export function createSystem(host: ModuleHost, getAgentPids: () => number[]): Ma
         try { if (process.platform === "darwin") thermal = powerMonitor.getCurrentThermalState(); } catch { /* bỏ qua */ }
         const s = ctx.settings();
         const ramPct = Math.round((1 - fm / tm) * 100);
-        state = { cpu, ramUsedPct: ramPct, ramUsedGb: +((tm - fm) / 1e9).toFixed(1), ramTotalGb: +(tm / 1e9).toFixed(1), ...disk, battery, thermal, top: ctx.isExpanded() && now - topAt >= 5000 ? await refreshTop() : state?.top ?? [], at: now, hot: false };
+        state = { cpu, ramUsedPct: ramPct, ramUsedGb: +((tm - fm) / 1e9).toFixed(1), ramTotalGb: +(tm / 1e9).toFixed(1), ...disk, battery, thermal, top: topWatched && ctx.isExpanded() && now - topAt >= 5000 ? await refreshTop() : state?.top ?? [], at: now, hot: false };
         ctx.setData(state);
 
         // Cảnh báo (mức 4), có làm nguội: không lặp quá 1 lần / 10 phút, tắt 1 giờ được.

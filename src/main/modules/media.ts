@@ -28,7 +28,7 @@ Add-Type -AssemblyName System.Runtime.WindowsRuntime
 $null=[Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager,Windows.Media.Control,ContentType=WindowsRuntime]
 $null=[Windows.Media.MediaPlaybackAutoRepeatMode,Windows.Media,ContentType=WindowsRuntime]
 $null=[Windows.Storage.Streams.IRandomAccessStreamWithContentType,Windows.Storage.Streams,ContentType=WindowsRuntime]
-Add-Type -TypeDefinition 'using System;using System.Threading;using System.Collections.Concurrent;public static class In{public static ConcurrentQueue<string> Q=new ConcurrentQueue<string>();public static volatile bool Closed;public static void Start(){var t=new Thread(()=>{string l;while((l=Console.In.ReadLine())!=null)Q.Enqueue(l);Closed=true;});t.IsBackground=true;t.Start();}}'
+Add-Type -TypeDefinition 'using System;using System.Threading;using System.Collections.Concurrent;public static class In{public static ConcurrentQueue<string> Q=new ConcurrentQueue<string>();public static volatile bool Closed;public static AutoResetEvent E=new AutoResetEvent(false);public static void Start(){var t=new Thread(()=>{string l;while((l=Console.In.ReadLine())!=null){Q.Enqueue(l);E.Set();}Closed=true;E.Set();});t.IsBackground=true;t.Start();}}'
 [In]::Start()
 $asTask=([System.WindowsRuntimeSystemExtensions].GetMethods()|?{$_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation` + "`" + String.raw`1'})[0]
 function Await($op,$t){$n=$asTask.MakeGenericMethod($t).Invoke($null,@($op));if(-not $n.Wait(4000)){return $null};$n.Result}
@@ -137,17 +137,16 @@ while($true){
       if($a){ $artTry=-1; [Console]::Out.WriteLine((@{art=$a;key=$tk}|ConvertTo-Json -Compress)); [Console]::Out.Flush() }
     }
   }
-  $j=$o|ConvertTo-Json -Compress -Depth 4
   if($prim){ $key=($prim.id,$prim.title,$prim.artist,$prim.status,[int]($prim.pos/10),$pinned,$auto,(($list|%{$_.id+':'+$_.title+':'+$_.artist+':'+$_.status+':'+$_.mask+':'+$_.shuf+':'+$_.rep}) -join ';')) -join '|' } else { $key='none' }
   $jump=$false
   if($prim){ $exp=$lp; if($ls -eq 'Playing'){ $exp=$lp+($nowMs-$la)/1000 }; if([Math]::Abs($prim.pos-$exp) -gt 3){ $jump=$true } }
-  if($key -ne $last -or $jump){ $last=$key; if($prim){ $lp=$prim.pos; $la=$nowMs; $ls=$prim.status }; [Console]::Out.WriteLine($j); [Console]::Out.Flush() }
-  # Ngủ theo nhịp 100 ms: lệnh mới (phát/tạm dừng/tua) được xử lý gần như tức thì.
+  if($key -ne $last -or $jump){ $last=$key; if($prim){ $lp=$prim.pos; $la=$nowMs; $ls=$prim.status }; [Console]::Out.WriteLine(($o|ConvertTo-Json -Compress -Depth 4)); [Console]::Out.Flush() }
+  # Ngủ tới khi hết nhịp hoặc có lệnh: lệnh mới (phát/tạm dừng/tua) được xử lý gần như tức thì.
   # Nhịp thích ứng: đang phát 1,5 s; không có gì phát quá 30 s thì 3 s (nhẹ CPU khi nghỉ; lệnh điều khiển vẫn xử lý ngay); tiết kiệm pin 4 s.
   $anyPlay=$false; foreach($e in $list){ if($e.status -eq 'Playing'){ $anyPlay=$true; break } }
   if($anyPlay){ $quiet=0 } else { $quiet++ }
   $nap=15; if($quiet -gt 20){ $nap=30 }; if($eco -and $nap -lt 40){ $nap=40 }
-  for($i=0; $i -lt $nap -and [In]::Q.IsEmpty -and -not [In]::Closed; $i++){ Start-Sleep -Milliseconds 100 }
+  if([In]::Q.IsEmpty -and -not [In]::Closed){ [void][In]::E.WaitOne($nap*100) }
 }
 `;
 

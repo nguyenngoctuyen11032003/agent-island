@@ -10,6 +10,7 @@ import type { Settings } from "../settings";
 import { alive } from "../integrate";
 import { ctx, inTempDir, mods, store } from "./context";
 import { hooksStatus } from "./enrich";
+import { setSystemWatch } from "../modules/system";
 import { hotkeyRegistry, hotkeyReport, registerHotkeys, testHotkey } from "./hotkeys";
 import { applySettings } from "./settings-apply";
 import { snapshot } from "./snapshot";
@@ -20,6 +21,7 @@ import { markFirstRunDone } from "../first-run";
 /** IPC cài đặt: system:snooze, settings:*, glass:preview, hotkeys:*, hooks:*. */
 export function registerSettingsIpc() {
   const h = ipcMain.handle.bind(ipcMain);
+  h("system:watch", (_e, on: unknown) => setSystemWatch(on === true));
   h("system:snooze", (_e, minutes: number) => applySettings({ ...ctx.settings, systemAlertSnoozeUntil: Date.now() + minutes * 60_000 }));
 
   h("settings:get", () => ({

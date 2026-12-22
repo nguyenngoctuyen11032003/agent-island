@@ -8,10 +8,17 @@ import { codexSessionsToEnd } from "../features/codex";
 import { ctx, log, modOn, store, transcripts } from "./context";
 
 /** Đọc transcript để lấy token/tiêu đề cho các phiên; và nhãn desktop. */
-export function enrich() {
+let enriching = false;
+export async function enrich() {
+  if (enriching) return; // lượt trước còn đang đọc: không đọc chồng cùng con trỏ
+  enriching = true;
+  try { await enrichOnce(); } finally { enriching = false; }
+}
+
+async function enrichOnce() {
   for (const s of store.all()) {
     if (!s.transcriptPath || (s.state === "ended" && s.stats.tokens !== undefined)) continue;
-    const t = transcripts.read(s.transcriptPath);
+    const t = await transcripts.readAsync(s.transcriptPath);
     if (t) {
       if (t.tokens !== s.stats.tokens) store.setStats(s.id, { tokens: t.tokens });
       // Tên phiên đổi theo thời gian (Claude đặt lại tên, bạn /rename): luôn theo bản mới nhất.
