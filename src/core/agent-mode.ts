@@ -35,8 +35,8 @@ export interface AgentLimits {
 }
 
 export const AGENT_LIMIT_BOUNDS: { [K in keyof AgentLimits]: { min: number; max: number; def: number } } = {
-  maxMinutes: { min: 1, max: 240, def: 30 },
-  maxSteps: { min: 1, max: 500, def: 60 },
+  maxMinutes: { min: 1, max: 240, def: 45 },
+  maxSteps: { min: 1, max: 500, def: 120 },
   maxScreenshots: { min: 0, max: 300, def: 40 },
   approvalSec: { min: 15, max: 590, def: 120 },
 };

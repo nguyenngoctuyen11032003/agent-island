@@ -117,6 +117,8 @@ class Run {
   model = "";
   /** Đã báo kết quả của lượt hiện tại về chat chưa. */
   reported = false;
+  /** Mốc đầu LƯỢT hiện tại: trần bước/ảnh/thời gian tính từ đây (reset mỗi lượt giao việc nối tiếp), không cộng dồn cả phiên. */
+  turn = { steps: 0, shots: 0, at: 0 };
   constructor(public id: string, public provider: AgentProvider | "api", public providerReason: AgentRunView["providerReason"], public level: AgentLevel, public cwd: string, public task: string, public startedAt: number, public deadline: number, public cu: boolean, public notes: string[], public canFollowUp: boolean) {}
 }
 
@@ -149,7 +151,7 @@ export class AgentService {
     if (!r) return null;
     const now = this.d.now();
     const s = this.d.settings();
-    const usage: AgentUsage = { steps: r.usage.steps, screenshots: r.usage.screenshots, elapsedMs: Math.max(0, (r.ended ? this.endedAt(r) : now) - r.startedAt), tokens: r.usage.tokens, ...(r.usage.costUsd !== undefined ? { costUsd: r.usage.costUsd } : {}) };
+    const usage: AgentUsage = { steps: r.usage.steps - r.turn.steps, screenshots: r.usage.screenshots - r.turn.shots, elapsedMs: Math.max(0, (r.ended ? this.endedAt(r) : now) - (r.turn.at || r.startedAt)), tokens: r.usage.tokens, ...(r.usage.costUsd !== undefined ? { costUsd: r.usage.costUsd } : {}) };
     return {
       id: r.id, state: r.state, provider: r.provider, providerReason: r.providerReason, level: r.level, cwd: r.cwd, task: cleanAgentText(r.task, 400),
       startedAt: r.startedAt, deadline: r.deadline, usage,
@@ -254,6 +256,7 @@ export class AgentService {
     r.chat = chat;
     r.convId = convId;
     r.model = model;
+    r.turn.at = now;
     r.maxSteps = computer ? Math.max(s.maxSteps, COMPUTER_MIN_STEPS) : s.maxSteps;
     r.maxScreenshots = computer ? Math.max(s.maxScreenshots, COMPUTER_MIN_SHOTS) : s.maxScreenshots;
     this.run = r;
@@ -331,8 +334,8 @@ export class AgentService {
         if (isShot) { r.usage.screenshots++; r.shotCounted.add(w.id); }
         const it = this.add(r, { k: "tool", toolId: w.id, tool: toolLabel(w.tool), summary: describeTool(w.tool, w.input), status: "run" });
         r.toolItems.set(w.id, it.id);
-        if (r.usage.steps > r.maxSteps) this.stop("steps");
-        else if (isShot && r.usage.screenshots > r.maxScreenshots) this.stop("screenshots");
+        if (r.usage.steps - r.turn.steps > r.maxSteps) this.stop("steps");
+        else if (isShot && r.usage.screenshots - r.turn.shots > r.maxScreenshots) this.stop("screenshots");
         return;
       }
       case "tool_result": {
@@ -348,7 +351,7 @@ export class AgentService {
         if (w.images.length > 0 && !r.shotCounted.has(w.id)) {
           r.shotCounted.add(w.id);
           r.usage.screenshots++;
-          if (r.usage.screenshots > r.maxScreenshots) this.stop("screenshots");
+          if (r.usage.screenshots - r.turn.shots > r.maxScreenshots) this.stop("screenshots");
         }
         return;
       }
@@ -363,6 +366,8 @@ export class AgentService {
           this.finishError(r, c.code, c.message, c.hint);
           return;
         }
+        // Hết lượt: hạn thời gian của lượt này xong việc (phiên chờ tin tiếp do bộ hẹn nhàn rỗi lo; lượt sau có hạn mới).
+        if (r.deadlineTimer) { this.d.clearTimeout(r.deadlineTimer); r.deadlineTimer = undefined; }
         const summary = cleanAgentText(w.text || r.textTurn, 4000);
         r.summary = summary || r.summary;
         r.textTurn = "";
@@ -418,9 +423,21 @@ export class AgentService {
     this.add(r, { k: "user", text: cleanAgentText(t, MAX_ITEM_TEXT) });
     r.state = "running";
     r.reported = false;
+    this.newTurn(r);
     if (!r.proc?.writeLine({ type: "user", message: { role: "user", content: t } })) { this.finishError(r, "failed", "stdin closed"); return { ok: false, code: "closed" }; }
     this.push();
     return { ok: true };
+  }
+
+  /** Lượt mới (tin nối tiếp): trần bước/ảnh/thời gian tính lại từ đây. Trần CỨNG của từng lượt vẫn nguyên (maxSteps/maxMinutes/maxScreenshots). */
+  private newTurn(r: Run) {
+    const s = this.d.settings();
+    const now = this.d.now();
+    r.turn = { steps: r.usage.steps, shots: r.usage.screenshots, at: now };
+    r.stopReason = undefined;
+    r.deadline = now + s.maxMinutes * 60_000;
+    if (r.deadlineTimer) this.d.clearTimeout(r.deadlineTimer);
+    r.deadlineTimer = this.d.setTimeout(() => this.stop("minutes"), s.maxMinutes * 60_000);
   }
 
   /** Người dùng trả lời một thẻ duyệt ngay trong khung trợ lý (cùng broker với island). */
@@ -462,14 +479,35 @@ export class AgentService {
     for (const p of [...r.pending.values()]) { try { p.cancel(); } catch { /* bỏ qua */ } }
     r.pending.clear();
     for (const it of r.items) { if (it.k === "tool" && it.status === "run") it.status = "err"; if (it.k === "perm" && it.state === "pending") it.state = "denied"; }
+    // Dừng/lỗi/chạm trần giữa chừng: giữ lời model nói gần nhất làm tóm tắt để giao diện không trống trơn (tiến độ không bị mất).
+    if (r.state !== "done" && !r.summary) { const lt = [...r.items].reverse().find((i) => i.k === "text")?.text; if (lt) r.summary = cleanAgentText(lt, 4000); }
     r.abort.abort();
     try { r.proc?.kill(); } catch { /* đã thoát */ }
     this.flush();
     // Lượt đang dở mà phiên kết thúc (lỗi, dừng, chạm trần): vẫn báo về chat để người dùng biết.
     if (!r.reported) {
       if (r.state === "done") this.report(r, true, r.summary ?? "");
-      else this.report(r, false, r.error ? `${r.error.message}${r.error.hint ? ` (${r.error.hint})` : ""}` : stopText(r.stopReason, this.d.lang()));
+      else this.report(r, false, this.stopReport(r));
     }
+  }
+
+  /**
+   * Báo cáo khi lượt KHÔNG xong trọn (chạm trần, lỗi, dừng): ngoài lý do còn kèm phần đã làm — lời model nói gần nhất + vài bước cuối + số bước/phút —
+   * để người dùng không mất tiến độ; chạm trần thì thêm cách làm tiếp ("làm tiếp"; phiên đã đóng nên việc mới nhận lại phần đã làm từ báo cáo này).
+   */
+  private stopReport(r: Run): string {
+    const vi = this.d.lang() === "vi";
+    const head = r.error ? `${r.error.message}${r.error.hint ? ` (${r.error.hint})` : ""}` : stopText(r.stopReason, this.d.lang());
+    const lastText = [...r.items].reverse().find((i) => i.k === "text")?.text ?? r.summary ?? "";
+    const tools = r.items.filter((i): i is Extract<AgentItem, { k: "tool" }> => i.k === "tool").slice(-5).map((i) => cleanAgentText(`${i.tool}: ${i.summary}`, 90));
+    const steps = r.usage.steps - r.turn.steps;
+    const mins = Math.max(0, Math.round(((this.endTimes.get(r) ?? this.d.now()) - (r.turn.at || r.startedAt)) / 60_000));
+    const parts = [head];
+    if (lastText.trim()) parts.push(`${vi ? "Đã làm được:" : "Done so far:"} ${cleanAgentText(lastText, 1200)}`);
+    if (tools.length) parts.push(`${vi ? "Các bước gần nhất:" : "Latest steps:"} ${tools.join("; ")} (${vi ? `đã chạy ${steps} bước trong ${mins} phút` : `${steps} steps in ${mins} min`}).`);
+    const cap = r.stopReason === "steps" || r.stopReason === "minutes" || r.stopReason === "screenshots";
+    if (cap && !r.error) parts.push(vi ? "Nhắn \"làm tiếp\" để mình tiếp tục từ chỗ này (lượt mới có giới hạn riêng)." : "Say \"continue\" and I will pick up from here (a new turn gets its own limits).");
+    return parts.join("\n");
   }
 
   /** Gửi kết quả lượt hiện tại về cuộc trò chuyện đã giao việc (mỗi lượt đúng một lần). */
