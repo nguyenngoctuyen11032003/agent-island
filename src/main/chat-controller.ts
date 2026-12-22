@@ -1,4 +1,5 @@
-import { autoRunnable, validateAction, visibleText, type IslandAction } from "../core/actions";
+import { autoRunnable, validateAction, validateRemember, visibleText, type IslandAction } from "../core/actions";
+import { parseRemember } from "../core/memory";
 import { EFFORTS, type ChatSendOptions, type ChatStreamPayload, type MessageUsage, type ProviderId, type ProviderSuggestion, type StreamErrorCode, type StreamEvent } from "../core/provider-types";
 import { isModelId } from "./providers/models";
 import { isProviderId } from "./providers/registry";
@@ -266,7 +267,9 @@ export class ChatController {
       });
       meta = { ...meta, ...(r.model !== undefined ? { model: r.model } : {}), ...(r.provider ? { provider: r.provider } : {}) };
       const text = r.text.trim() || visibleText(acc);
-      const actions: ChatAction[] = r.actions.map((a) => {
+      // Câu lệnh ghi nhớ RÕ RÀNG của chính người dùng → thẻ xác nhận do main sinh (mô hình không thể tạo thẻ này).
+      const rem = parseRemember(question);
+      const actions: ChatAction[] = [...r.actions, ...(rem ? [{ type: "remember", text: rem } as IslandAction] : [])].map((a) => {
         const path = a.type === "open" ? this.d.openPath?.(a.query) : undefined;
         const needsEnable = a.type === "work" && this.d.workEnabled?.() === false;
         return { action: a, state: "pending" as const, preview: this.d.preview(a), ...(path ? { path } : {}), ...(needsEnable ? { needsEnable: true } : {}) };
@@ -349,7 +352,7 @@ export class ChatController {
       return { ok: true };
     }
     // Kiểm tra lại ngay trước khi chạy (giờ hẹn có thể đã qua).
-    const a = validateAction(item.action);
+    const a = item.action.type === "remember" ? validateRemember(item.action) : validateAction(item.action);
     if (!a) {
       this.d.store.setActionState(convId, msgId, index, "failed", "Đề xuất không còn hợp lệ hoặc đã quá hạn.");
       this.d.emit({ type: "action", convId, msgId, index, state: "failed", note: "Đề xuất không còn hợp lệ hoặc đã quá hạn." });

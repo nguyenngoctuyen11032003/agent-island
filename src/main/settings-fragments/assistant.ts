@@ -29,6 +29,8 @@ export interface AssistantSettings {
   modelOverrides: Partial<Record<ProviderId, ModelSpecSetting[]>>;
   /** M6: cho phép đưa tin hộp thư (từng mục do người dùng chọn, không nhạy cảm) vào ngữ cảnh. Mặc định TẮT. */
   inboxContext: boolean;
+  /** G3: cho phép đưa "ghi nhớ" (các câu người dùng tự viết trong Cài đặt › Trợ lý) vào ngữ cảnh. Mặc định TẮT; vẫn có công tắc từng lượt ở hàng "Sẽ gửi:". */
+  memoryContext: boolean;
   /**
    * "Tự làm khi được giao": việc người dùng giao qua tin nhắn/giọng nói (hành động `work`, `computer`) chạy NGAY, không chờ bấm thẻ.
    * Từng thao tác vẫn qua bộ duyệt (thao tác nguy hiểm luôn hỏi; điều khiển máy cần phiên người dùng đồng ý). Mặc định BẬT.
@@ -81,6 +83,7 @@ export const ASSISTANT_DEFAULTS: AssistantSettings = {
   customModels: [],
   modelOverrides: {},
   inboxContext: false,
+  memoryContext: false,
   autoAct: true,
   workLevel: "full",
   workModel: "",
@@ -112,6 +115,7 @@ const assistant = defineFragment<AssistantSettings>({
       customModels: custom,
       modelOverrides: overrides,
       inboxContext: r.inboxContext === true ? true : "inboxContext" in r ? false : fb.inboxContext,
+      memoryContext: r.memoryContext === true ? true : "memoryContext" in r ? false : fb.memoryContext,
       autoAct: typeof r.autoAct === "boolean" ? r.autoAct : fb.autoAct,
       workLevel: oneOf(r.workLevel, ["ask", "edits", "full"] as const, fb.workLevel),
       workModel: typeof r.workModel === "string" && (r.workModel === "" || r.workModel === "deep" || ID.test(r.workModel)) ? r.workModel : fb.workModel,

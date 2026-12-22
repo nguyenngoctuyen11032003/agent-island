@@ -1,11 +1,11 @@
 import type { ContextChoice, OutgoingItem, OutgoingPreviewResult, OutgoingSource, Redaction, RedactionKind, SourceInfo } from "../../core/prompt-guard";
 
 /** Hàm thuần cho hàng "Sẽ gửi: …" (kiểm tra dữ liệu từ main, gộp theo nhóm, tạo lựa chọn ngữ cảnh). */
-export type SourceGroup = "history" | "question" | "agents" | "calendar" | "inbox" | "attachment";
+export type SourceGroup = "history" | "question" | "agents" | "calendar" | "memory" | "inbox" | "attachment";
 
 const KINDS: readonly RedactionKind[] = ["otp", "password", "recovery-code", "card", "token", "secret-key", "id-number", "iban"];
 const REASONS = ["off", "not-relevant", "not-selected", "inbox-opt-out", "empty"];
-const SOURCE_IDS = ["agents", "calendar", "inbox"];
+const SOURCE_IDS = ["agents", "calendar", "inbox", "memory"];
 
 export const groupOf = (id: OutgoingSource): SourceGroup => (id.startsWith("inbox:") ? "inbox" : id.startsWith("attachment:") ? "attachment" : (id as SourceGroup));
 
@@ -30,7 +30,7 @@ export function parsePreview(raw: unknown): OutgoingPreviewResult | null {
     if (!isObj(it) || typeof it.id !== "string" || it.id.length > 120 || typeof it.label !== "string" || !num(it.chars) || typeof it.included !== "boolean") return null;
     const redactions = parseRed(it.redactions);
     if (!redactions) return null;
-    const ok = it.id === "history" || it.id === "question" || it.id === "agents" || it.id === "calendar" || /^(inbox|attachment):/.test(it.id);
+    const ok = it.id === "history" || it.id === "question" || it.id === "agents" || it.id === "calendar" || it.id === "memory" || /^(inbox|attachment):/.test(it.id);
     if (!ok) return null;
     items.push({
       id: it.id as OutgoingSource, label: it.label.slice(0, 120), chars: it.chars, included: it.included, redactions,
@@ -59,12 +59,12 @@ export function includedGroups(items: readonly OutgoingItem[]): SourceGroup[] {
 /** Tổng số chỗ đã che trong những phần ĐƯỢC gửi. */
 export const maskedCount = (items: readonly OutgoingItem[]): number => items.reduce((a, i) => a + (i.included ? i.redactions.reduce((b, r) => b + r.count, 0) : 0), 0);
 
-export interface CtxPrefs { agents: boolean; calendar: boolean }
+export interface CtxPrefs { agents: boolean; calendar: boolean; /** Chỉ có tác dụng khi cài đặt "Ghi nhớ" đã bật (mặc định tắt). */ memory?: boolean }
 export const DEFAULT_CTX: CtxPrefs = { agents: true, calendar: true };
 
 /** Lựa chọn gửi kèm chat:send / chat:preview. Chỉ ghi những gì khác mặc định; hộp thư luôn là danh sách chọn tay của lượt này. */
 export function toChoice(ctx: CtxPrefs, inbox: readonly string[]): ContextChoice {
-  return { ...(ctx.agents ? {} : { agents: false }), ...(ctx.calendar ? {} : { calendar: false }), ...(inbox.length ? { inbox: [...inbox] } : {}) };
+  return { ...(ctx.agents ? {} : { agents: false }), ...(ctx.calendar ? {} : { calendar: false }), ...(ctx.memory === false ? { memory: false } : {}), ...(inbox.length ? { inbox: [...inbox] } : {}) };
 }
 
 export function toggleId(list: readonly string[], id: string): string[] {

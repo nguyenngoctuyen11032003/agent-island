@@ -16,6 +16,7 @@ import type { SettingsCtx } from "./ctx";
 import "./assistant-settings.css";
 import { isRealKey } from "../i18n/ime";
 import { WorkSettings } from "../assistant/WorkSettings";
+import { MemoryPanel } from "../assistant/MemoryPanel";
 
 /**
  * Group "Kết nối & model" của trang Trợ lý AI: một hàng Nhà cung cấp (Claude + Codex: trạng thái + đường dẫn), một hàng Model mặc định
@@ -49,6 +50,8 @@ export function AssistantCore(c: SettingsCtx): ReactNode {
         <Row title={vi ? "Cho phép tra web (chỉ đọc)" : "Allow read-only web search"} def={dv("assistantWeb")} desc={vi ? "Dùng khi trả lời và cho lịch “hỏi Claude”. Mặc định tắt." : "Used for answers and scheduled asks. Off by default."}><Toggle on={s.assistantWeb} onChange={(v) => set({ assistantWeb: v })} label="web" /></Row>
         <Row title={vi ? "Kèm trạng thái agent" : "Include agent status"} def={dv("assistantWithAgents")} desc={vi ? "Gửi kèm tình trạng các phiên Claude/Codex để trợ lý trả lời được “agent đang làm gì”." : "Send your Claude/Codex session status so the assistant can answer about them."}><Toggle on={s.assistantWithAgents !== false} onChange={(v) => set({ assistantWithAgents: v })} label="agents" /></Row>
         <Row title={t("assistant.s_inboxCtx")} desc={t("assistant.s_inboxCtxDesc")}><Toggle on={feat.inboxContext === true} onChange={(v) => void set({ features: { assistant: { inboxContext: v } } })} label="inboxContext" /></Row>
+        <Row title={t("assistant.s_memCtx")} desc={t("assistant.s_memCtxDesc")}><Toggle on={feat.memoryContext === true} onChange={(v) => void set({ features: { assistant: { memoryContext: v } } })} label="memoryContext" /></Row>
+        <Row title={t("assistant.s_mem")} desc={t("assistant.s_memDesc")}><MemoryPanel /></Row>
         <Row title={t("assistant.s_autoAct")} desc={t("assistant.s_autoActDesc")}><Toggle on={feat.autoAct !== false} onChange={(v) => void set({ features: { assistant: { autoAct: v } } })} label="autoAct" /></Row>
         <Row title={t("assistant.s_workLevel")} desc={t("assistant.s_workLevelDesc")}>
           <select aria-label={t("assistant.s_workLevel")} value={feat.workLevel === "ask" || feat.workLevel === "edits" ? feat.workLevel : "full"} onChange={(e) => void set({ features: { assistant: { workLevel: e.target.value } } })}>

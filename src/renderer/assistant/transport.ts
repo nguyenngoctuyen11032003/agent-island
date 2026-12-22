@@ -89,3 +89,26 @@ export const decide = (convId: string, msgId: string, index: number, d: "confirm
 
 export const onStream = (cb: (p: ChatStreamPayload) => void): (() => void) => onEvent("chat", "stream", (p) => { if (p && typeof p === "object" && typeof p.convId === "string" && typeof p.msgId === "string") cb(p); });
 export const onLegacy = (cb: (ev: LegacyEvent) => void): (() => void) => window.island.onChat((ev) => { if (ev && typeof ev === "object" && typeof ev.type === "string") cb(ev as LegacyEvent); });
+
+/* G3: "ghi nhớ" của trợ lý (người dùng tự quản). Kênh chưa nối / lỗi → trả null / lỗi mềm, không ném. */
+export interface MemoryRow { id: string; text: string; ts: number }
+export type MemoryOp = { ok: true; item: MemoryRow } | { ok: false; message: string };
+const memCall = (name: string, ...a: unknown[]): Promise<unknown> => {
+  const f = (chat as unknown as Record<string, ((...x: unknown[]) => Promise<unknown>) | undefined>)[name];
+  return f ? f(...a) : Promise.reject(new Error("unavailable"));
+};
+const asOp = (r: unknown): MemoryOp => {
+  const o = r as { ok?: unknown; item?: Partial<MemoryRow>; message?: unknown } | null;
+  if (o?.ok === true && o.item && typeof o.item.id === "string" && typeof o.item.text === "string") return { ok: true, item: { id: o.item.id, text: o.item.text, ts: typeof o.item.ts === "number" ? o.item.ts : 0 } };
+  return { ok: false, message: typeof o?.message === "string" ? o.message.slice(0, 300) : "" };
+};
+export async function memoryList(): Promise<MemoryRow[] | null> {
+  try {
+    const r = await memCall("memory-list");
+    return Array.isArray(r) ? r.filter((x): x is MemoryRow => !!x && typeof x.id === "string" && typeof x.text === "string").slice(0, 50) : null;
+  } catch { return null; }
+}
+export const memoryAdd = (text: string): Promise<MemoryOp> => memCall("memory-add", text).then(asOp, () => ({ ok: false, message: "" }));
+export const memoryUpdate = (id: string, text: string): Promise<MemoryOp> => memCall("memory-update", id, text).then(asOp, () => ({ ok: false, message: "" }));
+export const memoryRemove = (id: string): Promise<boolean> => memCall("memory-remove", id).then((r) => (r as { ok?: unknown } | null)?.ok === true, () => false);
+export const memoryClear = (): Promise<boolean> => memCall("memory-clear").then((r) => (r as { ok?: unknown } | null)?.ok === true, () => false);

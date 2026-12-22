@@ -2,6 +2,8 @@
  * Hành động mà trợ lý được phép ĐỀ XUẤT. Trợ lý không tự thực hiện: mỗi đề xuất phải hiện thành thẻ xác nhận
  * (mô tả nguyên văn) và chỉ chạy khi bạn bấm xác nhận. Dữ liệu đề xuất luôn được kiểm tra lại ở main process.
  */
+import { cleanMemoryText } from "./memory";
+
 export type IslandAction =
   | { type: "remind"; at: number; text: string }
   | { type: "ask"; at: number; text: string; repeat: "none" | "daily" }
@@ -18,7 +20,12 @@ export type IslandAction =
    * Làm việc THẬT như Claude Code/Codex (đọc/sửa tệp, chạy lệnh, tra web, nghiên cứu, lập trình…) trong một phiên của Chế độ làm việc,
    * kết quả quay về chính cuộc trò chuyện. `project` là TÊN một dự án đã biết (không bao giờ là đường dẫn).
    */
-  | { type: "work"; task: string; project?: string };
+  | { type: "work"; task: string; project?: string }
+  /**
+   * Lưu một câu vào "ghi nhớ" của trợ lý (G3). KHÔNG BAO GIỜ do mô hình đề xuất: main tự sinh thẻ này từ chính tin nhắn của người dùng khi họ
+   * nói rõ "hãy nhớ …" (extractActions/validateAction bỏ qua loại này); chỉ ghi sau khi bấm xác nhận.
+   */
+  | { type: "remember"; text: string };
 
 /**
  * Chính sách từng loại hành động. `Record` đầy đủ + `confirm: true` (kiểu literal) nên thêm một loại hành động mới mà QUÊN
@@ -37,6 +44,7 @@ export const ACTION_POLICY: Record<IslandAction["type"], { effect: ActionEffect;
   search: { effect: "external", confirm: true },
   computer: { effect: "external", confirm: true },
   work: { effect: "external", confirm: true },
+  remember: { effect: "local", confirm: true },
 };
 /**
  * Loại hành động được phép TỰ CHẠY ngay khi người dùng bật "Tự làm khi được giao" (cài đặt trợ lý `autoAct`, mặc định bật):
@@ -142,6 +150,13 @@ export function validateActionEx(raw: unknown, now = Date.now(), opts: ValidateO
   return no("unknown-type");
 }
 
+/** Kiểm tra lại thẻ `remember` (chỉ main sinh; dùng ở decide). Không đi qua validateAction nên mô hình không bao giờ tạo được loại này. */
+export function validateRemember(raw: unknown): IslandAction | null {
+  if (!raw || typeof raw !== "object" || (raw as { type?: unknown }).type !== "remember") return null;
+  const text = cleanMemoryText((raw as { text?: unknown }).text);
+  return text ? { type: "remember", text } : null;
+}
+
 /** Kiểm tra một đề xuất thô (từ mô hình hoặc từ renderer). Trả null nếu không hợp lệ. */
 export function validateAction(raw: unknown, now = Date.now(), opts: ValidateOpts = {}): IslandAction | null {
   const v = validateActionEx(raw, now, opts);
@@ -194,6 +209,7 @@ export function describeAction(a: IslandAction, locale: "vi" | "en" = "vi"): str
     case "open": return vi ? `Mở: ${a.query}` : `Open: ${a.query}`;
     case "computer": return vi ? `Điều khiển máy: “${a.task}”` : `Control this computer: “${a.task}”`;
     case "work": return vi ? `Làm việc${a.project ? ` (dự án ${a.project})` : ""}: “${a.task}”` : `Work${a.project ? ` (project ${a.project})` : ""}: “${a.task}”`;
+    case "remember": return vi ? `Ghi nhớ (lưu để trợ lý biết về bạn): “${a.text}”` : `Remember (saved so the assistant knows you): “${a.text}”`;
     case "search": return vi ? `Tìm trên web: “${a.query}”` : `Search the web: “${a.query}”`;
   }
 }
