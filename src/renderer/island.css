@@ -898,6 +898,8 @@ svg { shape-rendering: geometricPrecision; }
 /* Dock: đủ 13 nút (11 tab + Cài đặt + Ghim) vẫn nằm gọn trong 460 px. Trước đây nút có padding mặc định của trình duyệt
    nên không co dưới 30 px, hàng nút tràn ra và nút Ghim bị cắt mất. Nút giữ hình tròn khi co (aspect-ratio). */
 .dock { min-height: 52px; min-width: 0; }
+/* Dock đang bám mép dưới lúc khung co giãn (IslandFrame): giữ đúng sắc nền lúc đứng yên nhưng đặc, để nội dung phía sau không lộ xuyên qua. */
+.iv-frame[data-flip] .dock { background: linear-gradient(color-mix(in srgb, var(--ai-wash) 6%, transparent), color-mix(in srgb, var(--ai-wash) 6%, transparent)), var(--bg); z-index: 2; }
 .dock-btn { flex: 0 1 38px; width: auto; height: auto; aspect-ratio: 1; min-width: 26px; max-height: 38px; padding: 0; }
 .dock .grow { flex: 1 1 4px; min-width: 4px; }
 .dock:has(> .dock-btn:nth-child(11)) { gap: 3px; }

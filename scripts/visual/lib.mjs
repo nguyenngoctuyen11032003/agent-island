@@ -49,7 +49,7 @@ export function baseConfig({ port, language = "vi" }) {
  * Khởi động app đã build trong môi trường cô lập.
  * @returns {Promise<{ child: import("node:child_process").ChildProcess, tmp: string, home: string, port: number, cdpPort: number, token: string, targets(): Promise<any[]>, close(): Promise<void> }>}
  */
-export async function launchApp({ config = {}, language = "vi", keepTmp = false, log = () => {}, seed = null } = {}) {
+export async function launchApp({ config = {}, language = "vi", keepTmp = false, log = () => {}, seed = null, extraArgs = [] } = {}) {
   const exe = electronPath();
   const tmp = mkdtempSync(join(tmpdir(), "agent-island-visual-"));
   const home = join(tmp, "data");
@@ -68,7 +68,7 @@ export async function launchApp({ config = {}, language = "vi", keepTmp = false,
   if (process.platform === "win32") { const sr = process.env.SystemRoot || "C:\\Windows"; env.PATH = [join(sr, "System32"), sr, join(sr, "System32", "WindowsPowerShell", "v1.0")].join(";"); }
   // Tránh nhãn "VS Code" khi chạy từ terminal của VS Code và các cờ đo hiệu năng/dev.
   for (const k of ["AGENT_ISLAND_DEV", "AGENT_ISLAND_PERF_OUT", "CLAUDE_CODE_ENTRYPOINT", "VSCODE_PID", "ELECTRON_RUN_AS_NODE"]) delete env[k];
-  const child = spawn(exe, [ROOT, `--user-data-dir=${join(tmp, "userdata")}`, `--remote-debugging-port=${cdpPort}`, "--remote-allow-origins=*"], { cwd: join(tmp, "profile"), env, stdio: "ignore", windowsHide: true });
+  const child = spawn(exe, [ROOT, `--user-data-dir=${join(tmp, "userdata")}`, `--remote-debugging-port=${cdpPort}`, "--remote-allow-origins=*", ...extraArgs], { cwd: join(tmp, "profile"), env, stdio: "ignore", windowsHide: true });
   let exited = false;
   child.on("exit", () => { exited = true; });
   const targets = async () => JSON.parse(await httpGet(cdpPort, "/json/list"));

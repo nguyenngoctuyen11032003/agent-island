@@ -42,6 +42,9 @@ export interface IslandFrameProps {
 
 type Flip = { sx: number; sy: number; r: number };
 
+/** Dock không bám lên quá mức này (px tính từ đỉnh khung): khung còn thấp hơn thì để mép khung che dock, không đè lên đầu trang. */
+const DOCK_MIN_BOTTOM = 110;
+
 /**
  * Khung island ĐẶC. Đổi kích thước KHÔNG animate width/height/box-shadow/blur:
  *  - `.iv-frame` có width/height = cỡ đích (đổi MỘT lần, không mỗi khung hình), đứng giữa-trên.
@@ -80,12 +83,23 @@ export function IslandFrame({ view, size, contentKey, contentSize, children, red
     if (typeof frameRef === "function") frameRef(el); else if (frameRef) (frameRef as { current: HTMLDivElement | null }).current = el;
   }, [frameRef]);
 
+  // Chiều cao khối chứa dock: đọc một lần mỗi lần đổi cỡ, không đọc layout ở từng khung hình.
+  const dockBox = useRef(new WeakMap<HTMLElement, number>());
   const apply = (t: number) => {
     const f = from.current;
     const x = lerp(f.sx, 1, t), y = lerp(f.sy, 1, t), r = Math.max(0, lerp(f.r, eff.r, t));
     cur.current = { sx: x, sy: y, r };
     sx.set(x); sy.set(y); isx.set(1 / x); isy.set(1 / y);
     radius.set(radiusCss(r, x, y, flat.current));
+    // Thanh dock bám mép dưới ĐANG THẤY: nội dung dàn ở cỡ đích nên không có dòng này thì dock bị cắt mất rồi mới hiện lại mỗi lần đổi chiều cao.
+    // Đo theo chính khối chứa dock (không theo cỡ đích): dock của nội dung cũ đang mờ đi cũng phải bám đúng mép.
+    const visible = y * eff.h;
+    frameEl.current?.querySelectorAll<HTMLElement>(".dock").forEach((d) => {
+      let own = dockBox.current.get(d);
+      if (!own) { own = d.parentElement?.offsetHeight ?? 0; dockBox.current.set(d, own); }
+      const dy = y === 1 || !own ? 0 : Math.max(visible - own, Math.min(0, DOCK_MIN_BOTTOM - own));
+      d.style.transform = dy ? `translateY(${dy}px)` : "";
+    });
   };
 
   useIsoLayoutEffect(() => {
@@ -93,6 +107,7 @@ export function IslandFrame({ view, size, contentKey, contentSize, children, red
     prev.current = { view, size: eff };
     if (p.view === view && p.size.w === eff.w && p.size.h === eff.h && p.size.r === eff.r) { apply(progress.get()); return; }
     run.current?.stop();
+    dockBox.current = new WeakMap();
     const c = cur.current;
     const noFlip = reduced || hidden || p.view === "hidden" || eff.w <= 0 || eff.h <= 0 || p.size.w <= 0 || p.size.h <= 0;
     if (noFlip) {

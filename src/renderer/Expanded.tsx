@@ -1,4 +1,5 @@
-import { lazy, Suspense, useCallback, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { lazyPreload } from "./lazyPreload";
 import type { Snapshot } from "../core/types";
 import { Home } from "./Home";
 import { isHeld } from "../core/activity-holds";
@@ -19,19 +20,15 @@ import { AftercareSection } from "./profiles/AftercareCards";
 import { Tick, needsSeconds, pomoRunning, SEC_STEP, MIN_STEP } from "./Tick";
 
 // Tab nặng nạp theo nhu cầu (A8-10): khởi động island không phải biên dịch Trợ lý/Tác tử/Công cụ/Kệ khi chưa mở.
-const loaders = {
-  assistant: () => import("./AssistantTab"),
-  agents: () => import("./AgentsTab"),
-  tools: () => import("./ToolsTab"),
-  shelf: () => import("./ShelfTab"),
-};
-const AssistantTab = lazy(() => loaders.assistant().then((m) => ({ default: m.AssistantTab })));
-const AgentsTab = lazy(() => loaders.agents().then((m) => ({ default: m.AgentsTab })));
-const ToolsTab = lazy(() => loaders.tools().then((m) => ({ default: m.ToolsTab })));
-const ShelfTab = lazy(() => loaders.shelf().then((m) => ({ default: m.ShelfTab })));
-/** Nạp trước chunk của tab khi rê chuột/focus lên nút dock: bấm vào là có ngay, không thấy khung chờ. */
-const PRELOAD: Record<string, keyof typeof loaders> = { assistant: "assistant", agents: "agents", timer: "tools", notes: "tools", clip: "tools", shelf: "shelf" };
-const preloadTab = (id: string) => { const k = PRELOAD[id]; if (k) void loaders[k]().catch(() => undefined); };
+const AssistantTab = lazyPreload(() => import("./AssistantTab").then((m) => m.AssistantTab));
+const AgentsTab = lazyPreload(() => import("./AgentsTab").then((m) => m.AgentsTab));
+const ToolsTab = lazyPreload(() => import("./ToolsTab").then((m) => m.ToolsTab));
+const ShelfTab = lazyPreload(() => import("./ShelfTab").then((m) => m.ShelfTab));
+/** Nạp trước chunk của tab: lúc island vừa bung và rảnh, và khi rê chuột/focus lên nút dock. Bấm vào là có ngay, không qua khung chờ. */
+const PRELOAD: Record<string, { preload(): void }> = { assistant: AssistantTab, agents: AgentsTab, timer: ToolsTab, notes: ToolsTab, clip: ToolsTab, shelf: ShelfTab };
+const preloadTab = (id: string) => PRELOAD[id]?.preload();
+const PRELOAD_AFTER_MS = 600;
+const preloadAll = () => Object.values(PRELOAD).forEach((t) => t.preload());
 /** Khung chờ cùng chiều cao tối thiểu với tab: island không nhảy khi chunk về; chỉ animate opacity. */
 function TabSkeleton() {
   return <div className="tab-skel" aria-busy="true" aria-hidden="true"><i /><i /><i /></div>;
@@ -48,6 +45,8 @@ export function Expanded({ snap, pinned, view, setView, focusSignal, autoListen,
   onHeight(h: number): void; onPin(): void; toast: string | null; setToast(m: string | null): void;
 }) {
   const t = useT();
+  // Đợi hoạt ảnh bung xong mới nạp: biên dịch chunk giữa lúc đang bung làm rớt khung hình.
+  useEffect(() => { let id = 0; const tm = setTimeout(() => { id = requestIdleCallback(preloadAll, { timeout: 1000 }); }, PRELOAD_AFTER_MS); return () => { clearTimeout(tm); cancelIdleCallback(id); }; }, []);
   const [detailId, setDetailId] = useState<string | null>(null);
   const [profOpen, setProfOpen] = useState(false);
   const [fgExe, setFgExe] = useState("");

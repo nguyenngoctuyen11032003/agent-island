@@ -3,6 +3,8 @@ import { AnimatePresence, motion } from "motion/react";
 import { CROSSFADE, EASE, REDUCED } from "../design/tokens";
 import { useReducedPref } from "./reduced";
 
+const EXIT_S = 0.18;
+
 export interface ViewSwitchProps {
   /** Đổi khóa thì nội dung cũ mờ đi và nội dung mới hiện lên (cross-fade). */
   viewKey: string;
@@ -32,7 +34,8 @@ export function ViewSwitch({ viewKey, children, reduced: reducedProp, blur = fal
         data-view-key={viewKey}
         initial={{ opacity: 0, y: shift, ...filter(blurPx) }}
         animate={{ opacity: 1, y: 0, ...filter(0) }}
-        exit={{ opacity: 0, y: -shift, ...filter(blurPx) }}
+        // Mờ ra chậm lúc đầu (ease-in): khung co mất ~350 ms, nội dung cũ tắt ngay thì còn trơ một hộp rỗng.
+        exit={{ opacity: 0, y: -shift, ...filter(blurPx), transition: reduced ? transition : { duration: EXIT_S, ease: EASE.in as unknown as [number, number, number, number] } }}
         transition={transition}
       >
         {children}
