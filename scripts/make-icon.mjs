@@ -6,7 +6,7 @@
  *   build/logo.svg            bản vector gốc của dấu hiệu (dùng cho web, tài liệu, in ấn)
  *   build/logo-mark.svg       chỉ dấu hiệu, nền trong suốt
  *   build/tray/tray*.png      icon khay hệ thống (16…48, đủ các tỉ lệ màn hình), đóng gói vào resources/tray
- *   src/renderer/logo.png     huy hiệu tròn dùng trong giao diện (512×512, nét đậm vì chỉ hiển thị 28–40px)
+ *   src/renderer/logo.png     huy hiệu tròn dùng trong giao diện (128×128 đủ cho 40px ở màn 300%, nét đậm vì chỉ hiển thị 28–40px)
  *
  * Dấu hiệu "Đảo sống": chính chiếc Dynamic Island đang hoạt động.
  *   - Viên thuốc đen bóng = island trên màn hình, hình khối gốc của sản phẩm.
@@ -308,7 +308,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     const trayDir = join(out, "tray");
     mkdirSync(trayDir, { recursive: true });
     for (const [n, suffix] of [[16, ""], [20, "@1.25x"], [24, "@1.5x"], [32, "@2x"], [40, "@2.5x"], [48, "@3x"]]) writeFileSync(join(trayDir, `tray${suffix}.png`), encodePng(drawIcon(n, { shape: "circle" }), n, n));
-    writeFileSync(join(root, "src", "renderer", "logo.png"), encodePng(drawIcon(512, { shape: "circle" }), 512, 512));
+    writeFileSync(join(root, "src", "renderer", "logo.png"), encodePng(drawIcon(128, { shape: "circle" }), 128, 128));
     console.log(`Đã ghi ${join(out, "icon.ico")} (${SIZES.join(", ")}), icon.png 512, logo.svg, logo-mark.svg và src/renderer/logo.png`);
   }
 }

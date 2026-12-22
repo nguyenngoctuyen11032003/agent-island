@@ -24,6 +24,8 @@ extraResources:
   - from: build/tray
     to: tray
 asar: true
+# Bỏ thư viện GPU không dùng (scripts/after-pack.cjs).
+afterPack: scripts/after-pack.cjs
 # Gói 12: chỉ giữ locale Chromium của giao diện có thật (vi + en); 53 tệp .pak còn lại ~49 MB chưa nén.
 electronLanguages:
   - en-US

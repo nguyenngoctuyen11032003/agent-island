@@ -240,7 +240,7 @@ html.ent-handheld :focus { outline: calc(var(--ai-focus-width) * 1.5) solid var(
 .ent-mc.media-card .ctl:disabled { opacity: .45; cursor: not-allowed; }
 .ent-mc.media-card .ctl.main { color: var(--ai-fg); }
 /* Thanh tiến độ: tô bằng scaleX (không đổi width). Giữ nhịp 1 s linear giữa hai lần cập nhật; kéo thanh thì dừng hoạt ảnh. */
-.ent-mc.media-card .seek-row .seek i { width: 100%; transform-origin: left center; transition: transform 1s linear; will-change: transform; }
+.ent-mc.media-card .seek-row .seek i { width: 100%; transform-origin: left center; transition: transform 1s steps(4, end); will-change: transform; }
 .ent-mc.media-card .seek-row .seek.scrub.active i { transition: none; }
 .ent-mc.media-card .seek-row .mono { font-variant-numeric: var(--ai-num); }
 /* tối đa 2 dòng ở đầu thẻ: tên bài một dòng + (nghệ sĩ · ứng dụng) một dòng */

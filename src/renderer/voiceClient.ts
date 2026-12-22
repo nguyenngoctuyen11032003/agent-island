@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { SpeculationPlanner, SpeechEndpointer } from "../core/endpoint";
 import { LevelGate } from "../core/voice-engine";
 import { PreRoll } from "../core/preroll";
@@ -190,12 +190,28 @@ export async function record(p: MicPrefs, onLevel: (l: number) => void, opts: Re
   return { done, stop: () => finish(), cancel: () => finish(true), heard: () => ep.heard };
 }
 
+export interface LevelStore { get(): number; set(v: number): void; subscribe(cb: () => void): () => void }
+export function createLevelStore(): LevelStore {
+  let level = 0;
+  const subs = new Set<() => void>();
+  return {
+    get: () => level,
+    set: (v) => { if (v === level) return; level = v; subs.forEach((f) => f()); },
+    subscribe: (cb) => { subs.add(cb); return () => { subs.delete(cb); }; },
+  };
+}
+/** Chỉ phần con này render lại khi mức mic đổi. */
+export function MicLevel({ store, children }: { store: LevelStore; children: (level: number) => ReactNode }) {
+  return children(useSyncExternalStore(store.subscribe, store.get, store.get));
+}
+
 /**
  * Thu giọng nói khi bạn bấm nút rồi nhận dạng trên máy.
  */
 export function useVoice(onText: (text: string) => void, onProblem: (msg: string) => void) {
   const [state, setState] = useState<VoiceState>("idle");
-  const [level, setLevel] = useState(0);
+  // Mức mic đổi ~12 lần/giây: để ở kho riêng, chỉ phần vẽ mức âm đăng ký (MicLevel), không render lại cả màn trợ lý.
+  const [levelStore] = useState(createLevelStore);
   const handle = useRef<RecordHandle | null>(null);
   const busy = useRef(false);
 
@@ -223,7 +239,7 @@ export function useVoice(onText: (text: string) => void, onProblem: (msg: string
       }
       let h: RecordHandle;
       const gate = new LevelGate();
-    try { h = await record(prefs, (l) => { const v = gate.push(l, performance.now()); if (v !== null) setLevel(v); }, { session: live ?? own, preMs: live ? opts.preMs : 0, speculate: speculateOn() ? (wav) => window.island.invoke<TranscribeReply>("voice:transcribe", wav) : undefined }); }
+    try { h = await record(prefs, (l) => { const v = gate.push(l, performance.now()); if (v !== null) levelStore.set(v); }, { session: live ?? own, preMs: live ? opts.preMs : 0, speculate: speculateOn() ? (wav) => window.island.invoke<TranscribeReply>("voice:transcribe", wav) : undefined }); }
       catch { onProblem(problemTexts.micDenied); return; }
       handle.current = h;
       setState("listening");
@@ -242,7 +258,7 @@ export function useVoice(onText: (text: string) => void, onProblem: (msg: string
     } finally { own?.close(); busy.current = false; }
   }, [onText, onProblem]);
 
-  return { state, level, start, stop, cancel, heard };
+  return { state, levelStore, start, stop, cancel, heard };
 }
 
 /** Đọc to nếu hệ điều hành có giọng đúng ngôn ngữ. Trả false khi không có. */

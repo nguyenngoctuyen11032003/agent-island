@@ -1,7 +1,8 @@
 import { useEffect, useRef } from "react";
 import { bandsFromLevel, ORB_BARS, OrbDynamics, type Bands, type OrbMode } from "../../core/orb-model";
 import { orbAudio } from "../orbAudio";
-import { drawOrb, FALLBACK_PALETTE, resolvePalette, type OrbPalette } from "./orb-draw";
+import { FALLBACK_PALETTE, resolvePalette, type OrbPalette } from "./orb-draw";
+import { createOrbSurface } from "./orb-surface";
 
 /** Kích thước logic cố định của canvas (CSS đặt kích thước hiển thị; không có layout thrash). */
 export const SPHERE_PX = 240;
@@ -22,8 +23,6 @@ export function VoiceSphere({ mode, level = 0, className = "" }: { mode: OrbMode
   useEffect(() => {
     const cv = ref.current;
     if (!cv) return;
-    const ctx = cv.getContext("2d", { alpha: true });
-    if (!ctx) return;
     const stage = cv.closest(".stage") as HTMLElement | null;
     const dyn = new OrbDynamics();
     let pal: OrbPalette = FALLBACK_PALETTE;
@@ -38,14 +37,12 @@ export function VoiceSphere({ mode, level = 0, className = "" }: { mode: OrbMode
     let cssPx = SPHERE_PX, scale = 1;
     const sizeFor = () => {
       const dpr = Math.min(MAX_DPR, window.devicePixelRatio || 1) * scale;
-      const px = Math.max(64, Math.round(cssPx * dpr));
-      if (cv.width !== px) { cv.width = px; cv.height = px; }
-      return px / SPHERE_PX;
+      return Math.max(64, Math.round(cssPx * dpr));
     };
     const ro = typeof ResizeObserver === "function" ? new ResizeObserver((e) => { const w = e[0]?.contentRect.width; if (w && Math.abs(w - cssPx) > 0.5) cssPx = w; }) : null;
     ro?.observe(cv);
     // Bộ điều tốc: nếu khung hình thật sự trôi chậm (máy yếu/không có GPU) thì hạ xuống 30 khung/s rồi giảm độ phân giải, không để app giật.
-    let slow = 0, tier = 0, ema = 16.7, lastTs = 0;
+    let slow = 0, tier = (navigator.hardwareConcurrency || 8) <= 4 ? 1 : 0, ema = 16.7, lastTs = 0;
     const govern = (now: number) => {
       if (lastTs) { ema += (Math.min(200, now - lastTs) - ema) * 0.05; }
       lastTs = now;
@@ -54,7 +51,7 @@ export function VoiceSphere({ mode, level = 0, className = "" }: { mode: OrbMode
     };
     const restyle = () => { try { pal = resolvePalette(cv.parentElement ?? cv); } catch { pal = FALLBACK_PALETTE; } };
 
-    const frame = (now: number, dtOverride?: number) => {
+    const step = (now: number, dtOverride?: number) => {
       const m = modeRef.current;
       const dt = dtOverride ?? Math.min(0.1, (now - last) / 1000);
       last = now;
@@ -65,11 +62,12 @@ export function VoiceSphere({ mode, level = 0, className = "" }: { mode: OrbMode
         if (s.source === "none") { bandsFromLevel(levelRef.current, bands); bars.fill(levelRef.current * 0.5); } else { src = s.bands; bars = s.bars; }
       }
       const p = dyn.step(dt, src, bars);
-      const dpr = sizeFor();
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      drawOrb(ctx, SPHERE_PX, p, pal, t);
       if (++frames % 45 === 0) cv.dataset.src = m === "listening" || m === "speaking" ? orbAudio.read(m === "listening" ? "mic" : "tts", t).source : "none";
+      return { p, t };
     };
+    // Mặt vẽ (ưu tiên luồng riêng). Vừa sẵn sàng thì vẽ ngay khung hiện tại.
+    const surface = createOrbSurface(cv, SPHERE_PX, () => { if (dead) return; if (reduced()) staticDraw(); else frame(performance.now(), 0.05); });
+    const frame = (now: number, dtOverride?: number) => { const s = step(now, dtOverride); surface.draw(s.p, pal, s.t, sizeFor()); };
 
     const loop = (now: number) => {
       raf = 0;
@@ -87,7 +85,8 @@ export function VoiceSphere({ mode, level = 0, className = "" }: { mode: OrbMode
     const staticDraw = () => {
       if (dead) return;
       dyn.setMode(modeRef.current);
-      for (let i = 0; i < 30; i++) frame(performance.now(), 0.1);
+      for (let i = 0; i < 29; i++) step(performance.now(), 0.1);
+      frame(performance.now(), 0.1);
     };
     let prev: OrbMode = modeRef.current;
     api.current = {
@@ -113,7 +112,7 @@ export function VoiceSphere({ mode, level = 0, className = "" }: { mode: OrbMode
     const mo = new MutationObserver(onRm);
     mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-motion"] });
     if (stage) mo.observe(stage, { attributes: true, attributeFilter: ["class"] });
-    return () => { dead = true; cancelAnimationFrame(raf); document.removeEventListener("visibilitychange", onVis); io?.disconnect(); ro?.disconnect(); rm.removeEventListener("change", onRm); mo.disconnect(); api.current = null; };
+    return () => { dead = true; surface.dispose(); cancelAnimationFrame(raf); document.removeEventListener("visibilitychange", onVis); io?.disconnect(); ro?.disconnect(); rm.removeEventListener("change", onRm); mo.disconnect(); api.current = null; };
   }, []);
 
   useEffect(() => { api.current?.setMode(mode); }, [mode]);

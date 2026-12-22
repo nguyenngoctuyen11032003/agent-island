@@ -50,11 +50,13 @@ export function createCalls(host: ModuleHost): MainModule {
     start(ctx: ModuleContext) {
       if (process.platform !== "win32") throw new Error("Cuộc gọi: mới hỗ trợ Windows (macOS: TODO)");
       let alive = true;
+      let idle = false; // lượt trước đã không có app nào dùng mic/camera
       const run = host.guard("calls", async () => {
         const [m, c] = await Promise.all([query("microphone"), query("webcam")]);
         const self = process.execPath;
         const apps = [...parseConsent(m, "mic", self), ...parseConsent(c, "cam", self)];
-        if (apps.length === 0) { ctx.remove("incall"); ctx.setDnd(false); ctx.setData({ apps: [] }); return; }
+        if (apps.length === 0) { if (!idle) { idle = true; ctx.remove("incall"); ctx.setDnd(false); ctx.setData({ apps: [] }); } return; }
+        idle = false;
         const since = Math.min(...apps.map((a) => a.since));
         const names = [...new Set(apps.map((a) => a.app))].join(", ");
         const cam = apps.some((a) => a.kind === "cam");

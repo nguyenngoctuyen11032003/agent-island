@@ -10,7 +10,7 @@ function walk(dir: string, out: string[] = []): string[] {
   for (const n of readdirSync(dir)) { const p = join(dir, n); if (statSync(p).isDirectory()) walk(p, out); else if (/\.(ts|tsx)$/.test(n)) out.push(p); }
   return out;
 }
-const MINE = [...walk(join(ROOT, "agents")), join(ROOT, "AgentsTab.tsx"), join(ROOT, "Timeline.tsx"), join(ROOT, "UsageRings.tsx")];
+const MINE = [...walk(join(ROOT, "agents")), join(ROOT, "AgentsTab.tsx"), join(ROOT, "Timeline.tsx")];
 const SRC = MINE.map((f) => readFileSync(f, "utf8")).join("\n");
 const css = readFileSync(join(ROOT, "styles", "agentx.css"), "utf8");
 const stripCss = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "");

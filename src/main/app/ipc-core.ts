@@ -4,7 +4,7 @@ import type { Decision } from "../permissions";
 import { islandShapeOn, setIslandShape, setIslandTall } from "../window";
 import { alive } from "../integrate";
 import { saveNote, defaultNotesDir } from "../modules/notes";
-import { broker, ctx, mods, store } from "./context";
+import { broker, ctx, modOn, mods, store } from "./context";
 import { studyActiveSubject } from "../modules/ent";
 import { pushState, snapshot } from "./snapshot";
 import { markSessionSeen } from "./notice-state";
@@ -38,7 +38,7 @@ export function registerCoreIpc() {
     // Esc thu island chỉ khi island đang nhận bàn phím (before-input-event): không chiếm phím Esc của mọi ứng dụng.
   });
   // Renderer coi chuột đang ở trên island (kể cả khi island xuyên chuột và island:hit=false): bật dò con trỏ rời.
-  h("island:inside", (_e, inside: unknown) => { if (typeof inside === "boolean") { ctx.pointerWatch?.set({ hit: inside }); if (inside) prewarmFocus(); } });
+  h("island:inside", (_e, inside: unknown) => { if (typeof inside === "boolean") { ctx.pointerWatch?.set({ hit: inside }); if (inside && modOn("agents") && store.all().some((s) => s.state !== "ended")) prewarmFocus(); } });
   h("island:expanded", (_e, open: boolean) => { mods.host.expanded = open; ctx.manualOpen = open; ctx.pointerWatch?.set({ expanded: open === true }); });
   h("island:keyboard", (_e, take: boolean) => keyboard(take));
   h("island:tall", (_e, on: unknown) => { if (alive(ctx.island)) setIslandTall(ctx.island, ctx.settings, on === true); });
