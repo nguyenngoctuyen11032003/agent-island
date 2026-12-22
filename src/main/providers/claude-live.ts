@@ -68,6 +68,8 @@ interface Proc {
   convId: string;
   /** Số tin (đã lọc rỗng) mà ngữ cảnh trong tiến trình đang chứa. */
   n: number;
+  /** Nội dung cửa sổ tin ở lượt trước (đã gồm câu trả lời) — để nhận ra cửa sổ bị chặn độ dài đang TRƯỢT (xem slid()). */
+  win: string[] | null;
   buf: string;
   stderr: string;
   spawnError?: string;
@@ -78,6 +80,20 @@ interface Proc {
   warmedAt: number;
   reqs: Map<string, (r: { ok: boolean; error?: string }) => void>;
   reqN: number;
+}
+
+/**
+ * Bên gọi chỉ gửi cửa sổ tin cuối cùng (chặn ~25 tin), nên khi hội thoại dài, độ dài không còn tăng: mỗi lượt cửa sổ trượt 2 tin
+ * (cặp hỏi/đáp cũ rơi khỏi đầu, câu trả lời vừa rồi + câu hỏi mới vào cuối). So số tin (`n === len-1`) sẽ lệch mãi và dựng lại
+ * tiến trình ở MỖI lượt (mất ngữ cảnh CLI đang giữ + tốn thời gian khởi động). Nhận ra "trượt" bằng nội dung: các tin quá khứ ở
+ * cửa sổ mới (trừ tin cuối của cửa sổ cũ vốn là câu hỏi đã ghép ngữ cảnh) phải trùng cửa sổ cũ dịch 2 vị trí. Tạo lại câu trả lời
+ * (cùng cửa sổ, không dịch) không thỏa → vẫn bị coi là lệch đúng như trước.
+ */
+function slid(win: string[] | null, msgs: Array<{ content: string }>): boolean {
+  const len = msgs.length;
+  if (!win || win.length !== len || len < 4) return false;
+  for (let i = 0; i <= len - 4; i++) if (msgs[i]!.content !== win[i + 2]) return false;
+  return true;
 }
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -120,6 +136,14 @@ export class LiveSession {
     (this.d.kill ?? killTree)(p.child);
   }
 
+  /** Ghi sổ ngữ cảnh tiến trình đang chứa sau một lượt: số tin + cửa sổ (chỉ khi có câu trả lời; không có thì cửa sổ không trượt đều). */
+  private record(p: Proc, o: LiveTurn, reply: string): void {
+    const has = !!reply.trim();
+    p.convId = o.convId;
+    p.n = o.messages.length + (has ? 1 : 0);
+    p.win = has ? o.messages.map((m) => m.content) : null;
+  }
+
   private stillDraining(p: Proc): boolean { return !!p.draining; }
 
   private armIdle(): void {
@@ -135,7 +159,7 @@ export class LiveSession {
     if (cur && !stale && !force) return cur;
     if (cur) this.kill();
     const child = (this.d.spawn ?? nodeSpawn)(spec.exe, [...spec.args, ...(spec.model ? ["--model", spec.model] : [])], { cwd: spec.cwd, env: spec.env, windowsHide: true, shell: false, stdio: ["pipe", "pipe", "pipe"] });
-    const p: Proc = { child, key: spec.key, model: spec.model, convId: "", n: 0, buf: "", stderr: "", dead: false, turn: null, draining: null, warmedAt: Date.now(), reqs: new Map(), reqN: 0 };
+    const p: Proc = { child, key: spec.key, model: spec.model, convId: "", n: 0, win: null, buf: "", stderr: "", dead: false, turn: null, draining: null, warmedAt: Date.now(), reqs: new Map(), reqN: 0 };
     this.p = p;
     child.stdout?.setEncoding("utf8");
     child.stdout?.on("data", (c: string) => this.onData(p, c));
@@ -224,7 +248,7 @@ export class LiveSession {
         if (this.stillDraining(p)) p = this.ensure(spec, true);
       }
       const len = o.messages.length;
-      const synced = (p.convId === o.convId && p.n === len - 1) || (len === 1 && p.n === 0 && p.convId === "");
+      const synced = (p.convId === o.convId && (p.n === len - 1 || slid(p.win, o.messages))) || (len === 1 && p.n === 0 && p.convId === "");
       if (!synced && p.n > 0) { this.kill(); p = this.ensure(spec, true); }
       const fresh = !synced || p.n === 0 && len > 1;
       if (spec.model && p.model !== spec.model) {
@@ -277,7 +301,7 @@ export class LiveSession {
             const ev = queue.shift()!;
             if (ev.t === "done" || ev.t === "error") {
               // Ghi sổ TRƯỚC khi trả sự kiện cuối: bên nhận thường thoát vòng lặp ngay khi gặp done/error (generator bị return() tại yield).
-              if (turn.settled && !box.death) { p.convId = o.convId; p.n = len + (turn.text.trim() ? 1 : 0); }
+              if (turn.settled && !box.death) this.record(p, o, turn.text);
               p.turn = null;
               if (this.closeWhenIdle) this.kill(); else this.armIdle();
               outcome = "done";
@@ -310,7 +334,7 @@ export class LiveSession {
 
       if (outcome === "done") return;
       if (outcome === "cancelled") {
-        p.convId = o.convId; p.n = len + (turn.text.trim() ? 1 : 0);
+        this.record(p, o, turn.text);
         this.armIdle();
         yield { t: "error", code: "cancelled", message: "Đã dừng." };
         return;
