@@ -4,10 +4,8 @@ import type { Key } from "./i18n";
 import { tabs as calendar } from "./tabs/calendar";
 import { tabs as controls } from "./tabs/controls";
 import { tabs as inbox } from "./tabs/inbox";
-import { tabs as live } from "./tabs/live";
 import { tabs as notifications } from "./tabs/notifications";
 import { tabs as quick } from "./tabs/quick";
-import { tabs as study } from "./tabs/study";
 import { tabs as today } from "./tabs/today";
 
 /** Các trang có sẵn của island (Expanded.tsx). Tab đăng ký thêm không được trùng id này. */
@@ -52,7 +50,7 @@ export function buildTabs(list: readonly IslandTabDef[], report: (m: string) => 
 }
 
 /** Tab island của các tính năng. File CHUNG: chỉ Phase 0 / người tích hợp sửa. */
-export const ISLAND_TABS: readonly IslandTabDef[] = buildTabs([...calendar, ...controls, ...notifications, ...inbox, ...study, ...today, ...quick, ...live]);
+export const ISLAND_TABS: readonly IslandTabDef[] = buildTabs([...calendar, ...controls, ...notifications, ...inbox, ...today, ...quick]);
 
 export function findTab(id: string): IslandTabDef | undefined {
   return ISLAND_TABS.find((x) => x.id === id);

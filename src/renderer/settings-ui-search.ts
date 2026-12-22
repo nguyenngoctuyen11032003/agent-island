@@ -47,15 +47,17 @@ export interface SearchEntry {
   label: string;
   desc?: string;
   keywords?: string[];
-  /** Mục kỹ thuật: chỉ tìm thấy khi bật chế độ Nâng cao. */
-  advanced?: boolean;
+  /** Phần thu gọn phải mở để thấy hàng. */
+  open?: string;
+  /** Mốc cần cuộn tới khi mục không trỏ vào một hàng cụ thể. */
+  sec?: string;
   /** Khóa neo của hàng (data-sid) để nhảy tới và đánh dấu; trống = chỉ mở trang. */
   anchor?: string;
 }
 
 export type HitField = "label" | "keywords" | "section" | "desc";
 export interface SearchHit { entry: SearchEntry; score: number; field: HitField }
-export interface SearchResult { hits: SearchHit[]; /** Số kết quả bị ẩn vì là mục nâng cao (để gợi ý bật chế độ Nâng cao). */ hiddenAdvanced: number }
+export interface SearchResult { hits: SearchHit[] }
 
 interface Prepared { label: string; words: string[]; keywords: string; section: string; desc: string }
 const cache = new WeakMap<SearchEntry, Prepared>();
@@ -80,11 +82,10 @@ function scoreToken(p: Prepared, tok: string): { score: number; field: HitField 
   return { score: 0, field: "desc" };
 }
 
-export function searchSettings(entries: readonly SearchEntry[], query: string, opts: { advanced: boolean; limit?: number } = { advanced: false }): SearchResult {
+export function searchSettings(entries: readonly SearchEntry[], query: string, opts: { limit?: number } = {}): SearchResult {
   const toks = tokenize(query);
-  if (!toks.length) return { hits: [], hiddenAdvanced: 0 };
+  if (!toks.length) return { hits: [] };
   const hits: Array<SearchHit & { i: number }> = [];
-  let hiddenAdvanced = 0;
   entries.forEach((entry, i) => {
     const p = prep(entry);
     let total = 0;
@@ -95,12 +96,11 @@ export function searchSettings(entries: readonly SearchEntry[], query: string, o
       total += s.score;
       if (s.score > best.score) best = s;
     }
-    if (entry.advanced && !opts.advanced) { hiddenAdvanced++; return; }
     hits.push({ entry, score: total, field: best.field, i });
   });
   hits.sort((a, b) => b.score - a.score || a.i - b.i);
   const limit = opts.limit ?? 50;
-  return { hits: hits.slice(0, limit).map(({ i: _i, ...h }) => h), hiddenAdvanced };
+  return { hits: hits.slice(0, limit).map(({ i: _i, ...h }) => h) };
 }
 
 export interface Piece { text: string; hit: boolean }

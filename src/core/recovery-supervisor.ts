@@ -3,7 +3,7 @@
  * "đang khôi phục" cho module phụ thuộc, bỏ cuộc sau N lần (M11 / Prompt 15.4). Không import electron/child_process:
  * người dùng truyền `start` (sinh tiến trình thật hoặc giả), `setTimer`, `now`.
  *
- * Ví dụ (thông báo Windows, gamepad, double-ctrl...):
+ * Ví dụ (thông báo Windows, double-ctrl...):
  *   const sup = createHelperSupervisor({
  *     start: (h) => { const p = spawn(...); p.stdout.once("data", h.ready); p.on("exit", (c) => h.died(`mã ${c}`)); return { stop: () => p.kill() }; },
  *     onState: (i) => publish(i),            // i.phase = "recovering" → hiện "đang khôi phục", không để trống

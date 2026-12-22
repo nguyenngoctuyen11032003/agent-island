@@ -14,10 +14,14 @@ const endSubs = new Set<() => void>();
 export function requestEndLive() { endSubs.forEach((f) => f()); }
 export function onEndLiveRequest(f: () => void) { endSubs.add(f); return () => { endSubs.delete(f); }; }
 
-/** Chữ người dùng gõ ở ô nhập gọn của bóng trò chuyện → gửi như tin nhắn thường vào cuộc hội thoại hiện tại của AssistantView (false: chưa có AssistantView). */
-const textSubs = new Set<(q: string) => void>();
-export function sendOrbText(q: string): boolean { if (!textSubs.size) return false; textSubs.forEach((f) => f(q)); return true; }
-export function onOrbText(f: (q: string) => void) { textSubs.add(f); return () => { textSubs.delete(f); }; }
+/** Chữ người dùng gõ ở ô nhập gọn của bóng trò chuyện → gửi như tin nhắn thường vào cuộc hội thoại hiện tại của AssistantView Trả false: chưa có AssistantView / không gửi được (bóng giữ lại chữ). */
+const textSubs = new Set<(q: string) => boolean | Promise<boolean> | void>();
+export async function sendOrbText(q: string): Promise<boolean> {
+  if (!textSubs.size) return false;
+  const r = await Promise.all([...textSubs].map((f) => f(q)));
+  return r.every((x) => x !== false);
+}
+export function onOrbText(f: (q: string) => boolean | Promise<boolean> | void) { textSubs.add(f); return () => { textSubs.delete(f); }; }
 
 /** Ghim island (để nó không tự thu khi chuột rời đi) trong lúc đang nói trực tiếp. App đăng ký hàm này. */
 let pinner: (() => void) | null = null;

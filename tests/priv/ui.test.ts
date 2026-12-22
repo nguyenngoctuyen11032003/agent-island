@@ -59,10 +59,10 @@ describe("i18n: đủ khóa cho mọi thứ lõi phát ra (vi và en)", () => {
   });
   it("loại dữ liệu, ghi chú mục, lỗi xuất/xóa, tên trang đều có chuỗi", () => {
     for (const k of Object.values(KIND_KEYS)) has(k);
-    for (const n of ["keep_hook", "symlink", "ext_notes", "ext_notes_export", "ext_shots", "ext_downloads", "ext_claude", "ext_codex"]) has(`note_${n}`);
+    for (const n of ["keep_hook", "symlink", "ext_notes", "ext_notes_export", "ext_shots", "ext_claude", "ext_codex"]) has(`note_${n}`);
     for (const e of ["bad-path", "not-absolute", "dotdot", "not-a-directory", "dest-inside-data", "mkdir-failed", "write-failed", "exists", "busy", "bad-arg", "zzz"]) has(exportErrKey(e));
     for (const e of ["confirm-required", "busy", "partial", undefined, "x"]) has(wipeErrKey(e));
-    for (const p of ["updates", "calendar", "tools", "peeks", "assistant", "live", "agents", "advanced", "voice", "general", "notify", "inbox", "profiles", "privacy"]) has(`page_${p}`);
+    for (const p of ["updates", "calendar", "tools", "peeks", "assistant", "agents", "advanced", "voice", "general", "notify", "inbox", "profiles", "privacy"]) has(`page_${p}`);
   });
   it("mọi khóa t(...) viết thẳng trong mã giao diện đều tồn tại", async () => {
     const { readFileSync, readdirSync } = await import("node:fs");

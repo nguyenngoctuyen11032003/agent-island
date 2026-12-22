@@ -57,7 +57,7 @@ export function ControlsTab({ setToast, focusSignal }: IslandTabProps) {
   if (!server && failed) {
     return (
       <div className="ctl-root ctl-fail">
-        <ErrorState title={t("controls.readFailed")} fix={t("controls.readFailedFix")} retryLabel={t("controls.mirrorRetry")} onRetry={retry} />
+        <ErrorState title={t("controls.readFailed")} fix={t("controls.readFailedFix")} retryLabel={t("controls.retry")} onRetry={retry} />
       </div>
     );
   }
@@ -108,7 +108,7 @@ export function ControlsTab({ setToast, focusSignal }: IslandTabProps) {
 
   const onKey = (e: React.KeyboardEvent) => {
     const el = e.target as HTMLElement;
-    const a = keyAction({ key: e.key, tag: el.tagName, ctrl: e.ctrlKey, alt: e.altKey, meta: e.metaKey, editable: el.isContentEditable });
+    const a = keyAction({ key: e.key, tag: el.tagName, ctrl: e.ctrlKey, alt: e.altKey, meta: e.metaKey, editable: el.isContentEditable, repeat: e.repeat });
     if (!a) return;
     const m = audio.master;
     if ((a === "mute" || a === "vol-up" || a === "vol-down") && !m) return;

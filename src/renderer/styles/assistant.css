@@ -150,6 +150,11 @@
 .aix .md-table tr:last-child td { border-bottom: 0; }
 .aix .md h6 { margin: .8em 0 .3em; font-size: .95em; color: var(--ai-fg-muted); }
 .aix .md { overflow-wrap: anywhere; }
+/* Ô bảng giữ nguyên từ (bảng rộng thì cuộn ngang trong .md-table), chuỗi quá dài mới ngắt. */
+.aix .md-table th, .aix .md-table td { overflow-wrap: break-word; }
+.aix .action-card .act-text, .aix .action-card .sub.wrap { overflow-wrap: anywhere; }
+.aix .ai-compose:has(.aix-limit) { flex-wrap: wrap; }
+.aix .aix-limit { flex-basis: 100%; order: -1; padding: 0 var(--ai-sp-2); color: var(--ai-fg-muted); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); }
 .aix .md a { color: var(--aix-accent); border-radius: 3px; }
 .aix .md a:focus-visible { outline: var(--ai-focus-width) solid var(--aix-accent); outline-offset: var(--ai-focus-offset); }
 .aix .md blockquote { border-left: 3px solid var(--ai-line-strong); color: var(--ai-fg-muted); }

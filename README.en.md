@@ -34,15 +34,15 @@ A small "Dynamic Island" at the top centre of your Windows screen. It shows what
 
 ### Connect Claude Code and Codex
 
-1. Open **Settings › Agents**, pick **Claude Code** or **Codex** and press **Install**. This adds Agent Island's hook to the agent's configuration, with a backup, without overwriting your own hooks.
+1. Open **Settings › Assistant & agents**, pick **Claude Code** or **Codex** and press **Install**. This adds Agent Island's hook to the agent's configuration, with a backup, without overwriting your own hooks.
 2. Restart Claude sessions that are already open so they pick up the hook. For Codex, open Codex, type `/hooks` and trust the Agent Island hooks (once).
-3. To approve permission requests on the island, turn on "Allow / Deny right on the island" in **Settings › Agents** (off by default; when off, the question is still asked in the terminal).
+3. To approve permission requests on the island, turn on "Allow / Deny right on the island" in **Settings › Assistant & agents** (off by default; when off, the question is still asked in the terminal).
 
 Details and command-line install: [`docs/user-guide.md`](docs/user-guide.md#kết-nối-agent) (Vietnamese).
 
 ## Update
 
-Update checks **only run when you turn on** the Updates module (off by default) or press "Check now" in **Settings › Updates**. Downloading and installing only happen when you press the button; before the installer runs, the app verifies the file's SHA-256 (and the Ed25519 signature when the release carries a public key). This path has not yet been tried across two real releases. You can also download a newer installer from the Releases page and run it over the old one.
+Update checks **only run when you turn on** the Updates module (off by default) or press "Check now" in **Settings › About › Updates**. Downloading and installing only happen when you press the button; before the installer runs, the app verifies the file's SHA-256 (and the Ed25519 signature when the release carries a public key). This path has not yet been tried across two real releases. You can also download a newer installer from the Releases page and run it over the old one.
 
 ## Uninstall
 
@@ -50,7 +50,7 @@ Update checks **only run when you turn on** the Updates module (off by default) 
 2. The uninstaller asks two questions, both defaulting to **No**:
    - remove Agent Island's hooks from Claude Code (`~/.claude/settings.json`) and Codex (`~/.codex/hooks.json`) — only Agent Island's own entries, with a backup;
    - delete Agent Island's data (`~/.agent-island`: settings, history, logs).
-3. Answer **Yes** to both for a clean removal. If you answered No you can still clean up by hand: remove the hooks in Settings › Agents, then delete the `~/.agent-island` folder.
+3. Answer **Yes** to both for a clean removal. If you answered No you can still clean up by hand: remove the hooks in Settings › Assistant & agents, then delete the `~/.agent-island` folder.
 
 ## Quick use
 
@@ -61,13 +61,13 @@ Update checks **only run when you turn on** the Updates module (off by default) 
 
 ## FAQ
 
-**The island does not show, or sees no session?** Open **Settings › Advanced › Troubleshooting** and press **Check everything**: the app probes your PC for real and tells you what it found and how to fix it (notifications not showing, hooks not working, island on the wrong screen, shortcut conflicts, a game or full-screen app blocking the island). Same content in [`docs/troubleshooting.en.md`](docs/troubleshooting.en.md).
+**The island does not show, or sees no session?** Open **Settings › About › Advanced › Troubleshooting** and press **Check everything**: the app probes your PC for real and tells you what it found and how to fix it (notifications not showing, hooks not working, island on the wrong screen, shortcut conflicts, a game or full-screen app blocking the island). Same content in [`docs/troubleshooting.en.md`](docs/troubleshooting.en.md).
 
 ![The Troubleshooting page](docs/img/troubleshooting-en.png)
 
 **Does closing Agent Island affect Claude/Codex?** No. The hook always exits 0 and prints nothing; while the app is off, events go to `~/.agent-island/spool.ndjson` and are read back the next time it starts.
 
-**Permission approval on the island shows nothing?** You need the hook installed with permissions (the Install button in Settings › Agents) **and** "Allow / Deny right on the island" turned on. The island only receives a request when Claude really asks: in auto/bypass permission mode, with `claude -p`, or when Claude allows an action by itself there is nothing to approve.
+**Permission approval on the island shows nothing?** You need the hook installed with permissions (the Install button in Settings › Assistant & agents) **and** "Allow / Deny right on the island" turned on. The island only receives a request when Claude really asks: in auto/bypass permission mode, with `claude -p`, or when Claude allows an action by itself there is nothing to approve.
 
 **SmartScreen warns during install?** The current build is not code-signed. The warning does not mean the file is infected; compare the SHA-256, then choose "More info › Run anyway" (see [Install](#install)).
 
@@ -102,7 +102,6 @@ Update checks **only run when you turn on** the Updates module (off by default) 
 | [`CHANGELOG.md`](CHANGELOG.md) | Change history (Vietnamese) |
 | [`docs/development.md`](docs/development.md) | Run from source, short architecture, releasing (Vietnamese) |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | Contributing, rules, testing (Vietnamese) |
-| [`docs/live-activity-api.md`](docs/live-activity-api.md) | Live Activity API for your own scripts and tools |
 
 ## License
 

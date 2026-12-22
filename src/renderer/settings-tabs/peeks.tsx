@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import type { PeekKind } from "../../core/peek-rules";
 import type { Key } from "../i18n";
 import { api } from "../ipc-ns";
+import { trySave } from "../settings-model";
+import { st as sst } from "../settings-i18n";
 import { Group, Row, Slider, Toggle } from "../settings-ui";
 import type { SettingsTabDef, SettingsTabProps } from "./types";
 
@@ -23,13 +25,13 @@ export function parseList(s: string, lower = true): string[] {
   return s.split(",").map((x) => (lower ? x.trim().toLowerCase() : x.trim())).filter(Boolean);
 }
 
-function PeeksSettings({ settings, t: tr, setFeature, setMsg, reload }: SettingsTabProps) {
+function PeeksSettings({ settings, lang, t: tr, setFeature, setMsg, reload }: SettingsTabProps) {
   const t = (k: string) => tr(k as Key);
   const f: PeeksF = { ...PEEKS_DEF, ...(settings.features.peeks as Partial<PeeksF> | undefined) };
   const m: MediaF = { ...MEDIA_DEF, ...(settings.features.media as Partial<MediaF> | undefined) };
   const mods = (settings.modules as Record<string, boolean> | undefined) ?? {};
   const peeksOn = mods.peeks === true, lyricsOn = mods.lyrics === true;
-  const toggleMod = async (id: string, on: boolean) => { await setModule(id, on); reload(); };
+  const toggleMod = (id: string, on: boolean) => trySave(() => setModule(id, on), setMsg, sst(lang, "save.failed"), reload);
   const test = async (k: PeekKind) => { if (!(await api("peeks").test(k))) setMsg(t("peeks.testFail")); };
   const kinds: Array<{ k: PeekKind; field: "power" | "audio" | "locks" | "volume"; title: string; desc?: string }> = [
     { k: "power", field: "power", title: t("peeks.power"), desc: t("peeks.powerDesc") },
@@ -41,7 +43,7 @@ function PeeksSettings({ settings, t: tr, setFeature, setMsg, reload }: Settings
   return (
     <>
       <Group title={t("peeks.groupKinds")}>
-        <Row title={t("peeks.enable")} desc={peeksOn ? t("peeks.moduleOn") : t("peeks.moduleOff")}>
+        <Row title={t("peeks.enable")}>
           <Toggle on={peeksOn} onChange={(v) => void toggleMod("peeks", v)} label={t("peeks.enable")} />
         </Row>
         {kinds.map((x) => (

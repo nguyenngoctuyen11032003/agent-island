@@ -146,7 +146,6 @@ const countdown = (): Activity => act("pomodoro", "timer", "timer", "Tập trung
 const musicAct = (): Activity => act("media", "playing", "music", "Nơi này có anh", "info");
 const micAct = (): Activity => act("calls", "mic", "mic", "Zoom đang dùng mic", "danger", { priority: 3 });
 const camAct = (): Activity => act("calls", "cam", "camera", "Teams đang dùng camera", "danger", { priority: 3 });
-const progAct = (): Activity => act("agents", "running", "agent", "Đang chạy test", "run", {}, { progress: 0.6 });
 
 const INBOX_BLUE = { unread: 5 }, INBOX_ORANGE = { unread: 120, urgent: 3 };
 export const PILLS: Record<string, PillSpec> = {
@@ -174,7 +173,6 @@ export const PILLS: Record<string, PillSpec> = {
   "pill-call-mic": { arb: arbOf(micAct()) },
   "pill-call-mic-cam": { arb: arbOf(micAct(), camAct()), inbox: INBOX_BLUE },
   "pill-two-overflow": { arb: arbOf(agentNeeds(), countdown(), 2), sessions: sessionsOf({ waiting: 1 }) },
-  "pill-progress": { arb: arbOf(progAct()), sessions: sessionsOf({ running: 1 }) },
   "pill-dnd": { arb: arbOf(), dnd: true, sessions: sessionsOf({ running: 2 }) },
   "pill-rec": { arb: arbOf(agentRunWith(1)), sessions: sessionsOf({ running: 1 }), rec: true },
   "pill-rec-inbox": { arb: arbOf(agentRunWith(1)), sessions: sessionsOf({ running: 1, waiting: 1 }), rec: true, inbox: INBOX_ORANGE },

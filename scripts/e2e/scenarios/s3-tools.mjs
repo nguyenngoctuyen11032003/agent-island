@@ -1,4 +1,4 @@
-// E2E 3 (từ M8): Launcher, việc cần làm + nhắc, ghi chú, tập trung, clipboard (mặc định tắt), Shelf, công cụ nhanh; tab island + trang Cài đặt › Công cụ + cửa sổ Launcher.
+// E2E 3 (từ M8): Launcher, việc cần làm + nhắc, ghi chú, tập trung, clipboard (mặc định tắt), Shelf, công cụ nhanh; tab island + trang Cài đặt › Tính năng + cửa sổ Launcher.
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { startScenario, sleep } from "../lib/app.mjs";
@@ -123,16 +123,20 @@ await S.run(async () => {
   await tabText("shelf", 1200);
   await S.shot("s3-island-shelf.png");
 
-  // Cài đặt › Công cụ
+  // Cài đặt › Tính năng
   const st = await S.openSettings();
   S.ok("cửa sổ Cài đặt mở", !!st);
   if (st) {
     await sleep(800);
-    const clicked = await st.body(`const b=[...document.querySelectorAll('button,a,[role=tab]')].find(x=>/^Công cụ$/.test(x.textContent.trim())); if(!b) return false; b.click(); return true`);
+    const clicked = await st.body(`const b=[...document.querySelectorAll('button.nav')].find(x=>x.textContent.trim()==='Tính năng'); if(!b) return false; b.click(); return true`);
     await sleep(1200);
+    // Mở mọi khối "Tùy chọn" đang thu gọn (chỉ có ở tính năng đang bật).
+    await st.body(`for (const b of document.querySelectorAll('button[aria-expanded="false"]')) if (/Tùy chọn/.test(b.textContent)) b.click(); return true`);
+    await sleep(1500);
     const body = await st.body("return document.body.innerText");
-    S.ok("Cài đặt có mục Công cụ", clicked === true);
-    S.ok("trang Công cụ có đủ 8 nhóm", ["Tìm nhanh (Launcher)", "Tập trung", "Việc cần làm", "Lời nhắc", "Ghi chú", "Lịch sử clipboard", "Kệ tệp (Shelf)", "Công cụ nhanh"].every((k) => body.includes(k)), body.replace(/\s+/g, " ").slice(0, 120));
+    S.ok("Cài đặt có mục Tính năng", clicked === true);
+    const need = ["Tìm nhanh (Launcher)", "Việc cần làm và lời nhắc", "Kệ tệp (Shelf)", "Công cụ nhanh", "Bật phiên tập trung", "Thư mục ghi chú"];
+    S.ok("trang Tính năng có đủ tùy chọn của công cụ", need.every((k) => body.includes(k)), need.filter((k) => !body.includes(k)).join(", "));
     await S.shot("s3-settings-tools.png", st);
   }
 

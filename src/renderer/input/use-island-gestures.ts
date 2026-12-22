@@ -50,7 +50,7 @@ export function useIslandGestures(opts: UseIslandGesturesOptions): { ref: (el: H
     elRef.current = el;
     attach.current?.(); // gỡ bản cũ
     attach.current = null;
-    if (el) attach.current = wire(el, o);
+    if (el) attach.current = wireGestures(el, o);
   }, []);
 
   // Bật/tắt theo `enabled` mà không cần gắn lại ref: wire() tự kiểm tra cờ ở từng sự kiện; ở đây chỉ dọn khi gỡ.
@@ -58,7 +58,7 @@ export function useIslandGestures(opts: UseIslandGesturesOptions): { ref: (el: H
   return { ref };
 }
 
-function wire(el: HTMLElement, o: { current: UseIslandGesturesOptions }): () => void {
+export function wireGestures(el: HTMLElement, o: { current: UseIslandGesturesOptions }): () => void {
   // Đảo chiều là tham số của bộ nhận dạng: dựng lại khi cài đặt đổi (hiếm).
   let revKey = "";
   let wheel = createWheelRecognizer();
@@ -100,6 +100,8 @@ function wire(el: HTMLElement, o: { current: UseIslandGesturesOptions }): () => 
   const onWheel = (e: WheelEvent) => {
     const h = o.current, f = flags();
     if (!h.enabled || (!f.touchpad && !f.wheelVolume)) return;
+    // Thành phần bên trong đã dùng nấc cuộn (dock cuộn ngang bằng vuốt dọc): không kiêm thu/bung island.
+    if (e.defaultPrevented) { wheel.reset(); return; }
     const t = e.timeStamp || performance.now();
     const music = (h.isMusicZone ?? defaultMusic)(e.target);
     if (ownsInput(e.target)) { wheel.reset(); return; }

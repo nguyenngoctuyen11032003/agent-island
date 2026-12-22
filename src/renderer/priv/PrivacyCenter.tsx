@@ -40,7 +40,6 @@ export function PrivacyCenterView(p: PrivacyViewProps) {
   return (
     <div className="prv-root">
       <header className="prv-head">
-        <h2 className="prv-title"><Icon name="shield" size={20} /> {t("title")}</h2>
         <p className="prv-intro">{t("intro")}</p>
       </header>
       <Loading l={p.conns} t={t}>{(c) => <ConnectionsSection conns={c} t={t} {...(p.onGoto ? { onGoto: p.onGoto } : {})} />}</Loading>

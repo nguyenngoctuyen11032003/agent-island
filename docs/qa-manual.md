@@ -45,7 +45,7 @@ Cho mọi bài A: sau khi mở app, làm đủ **kịch bản chuẩn** dưới 
 6. Thoát từ khay: tiến trình `Agent Island`/`electron` biến mất khỏi Trình quản lý tác vụ (Details).
 
 ### A1. Windows 10 22H2 (OS-1)
-Máy hoặc máy ảo Windows 10 22H2 x64 (bản cài `0.1.0`). Chạy **K**. Chú ý thêm trên Windows 10: (a) kính mờ/độ trong suốt khác Windows 11; (b) đọc Wi-Fi/Bluetooth/âm lượng ở Điều khiển; (c) thông báo Windows chép được ở Cài đặt › Thông báo & tập trung (bật module và đồng ý); (d) font hiển thị (Segoe UI, không phải Segoe UI Variable).
+Máy hoặc máy ảo Windows 10 22H2 x64 (bản cài `0.1.0`). Chạy **K**. Chú ý thêm trên Windows 10: (a) kính mờ/độ trong suốt khác Windows 11; (b) đọc Wi-Fi/Bluetooth/âm lượng ở Điều khiển; (c) thông báo Windows chép được ở Cài đặt › Thông báo (bật module và đồng ý); (d) font hiển thị (Segoe UI, không phải Segoe UI Variable).
 ```
 (dán kết quả A1)
 ```
@@ -183,7 +183,7 @@ Bật Battery Saver (Cài đặt › Hệ thống › Nguồn). Island vẫn ch�
 
 ## D. Ứng dụng
 
-Quy ước chung cho D1–D10: bật module cần dùng (Cài đặt › Tính năng): Thông báo, Lịch, Điều khiển, Peeks; ở Cài đặt › Thông báo & tập trung bật **chép thông báo Windows** và đồng ý. Dùng tài khoản/ứng dụng của chính bạn, không đưa thông tin tài khoản cho ai. Island chỉ đọc **thông báo của Windows** (không đọc bên trong ứng dụng).
+Quy ước chung cho D1–D10: bật module cần dùng (Cài đặt › Tính năng): Thông báo, Lịch, Điều khiển, Peeks; ở Cài đặt › Thông báo bật **chép thông báo Windows** và đồng ý. Dùng tài khoản/ứng dụng của chính bạn, không đưa thông tin tài khoản cho ai. Island chỉ đọc **thông báo của Windows** (không đọc bên trong ứng dụng).
 
 Mỗi ứng dụng có cùng bốn kiểm: (1) nhận thông báo mới của ứng dụng → island hiện đúng tên ứng dụng và người gửi, không lộ OTP/khóa (che); (2) bấm thông báo mở đúng ứng dụng; (3) với ứng dụng họp: trạng thái "đang họp" bật khi mic/camera dùng và tắt sau khi rời; (4) không làm ứng dụng lag/mất focus khi island hiện.
 
@@ -249,11 +249,11 @@ Với từng ứng dụng đang phát: (1) island hiện đúng tên bài/nghệ
 
 An toàn trước khi thử: **không dùng tài khoản game quan trọng cho lần thử đầu**; bài E3 phải thử bằng tài khoản bạn chấp nhận rủi ro. Agent Island không chèn DLL/hook vào game (đã cố ý): kết quả mong đợi là **không có gì xảy ra với game**.
 
-Chung cho E1–E3: chạy game 15–30 phút khi Agent Island chạy với module Game bật (Cài đặt › Tính năng).
+Chung cho E1–E3: chạy game 15–30 phút khi Agent Island chạy.
 
-### E1. Game borderless (GM-1, GM-5)
+### E1. Game borderless (GM-1)
 1. Vào game ở chế độ cửa sổ không viền toàn màn hình. Island nhường chỗ (ẩn) hoặc theo hồ sơ game đã đặt; không giành focus (phím/chuột vẫn vào game).
-2. Rời game về desktop: island hiện lại. Nếu bật HUD, thấy CPU/GPU/nhiệt (GPU NVIDIA qua `nvidia-smi`; AMD/Intel có thể không có số).
+2. Rời game về desktop: island hiện lại.
 3. Game không bị giật khung hơn khi tắt Agent Island (cảm nhận; ghi FPS nếu có công cụ).
 4. Ghi tên game, API đồ họa (DX11/DX12/Vulkan).
 ```
@@ -269,12 +269,6 @@ Dùng game có Easy Anti-Cheat, BattlEye hoặc Vanguard. Mở Agent Island **tr
 ```
 (dán kết quả E3)
 ```
-### E4. Tay cầm XInput (GM-4)
-Cắm tay cầm Xbox/tương thích XInput. Bật điều hướng tay cầm (nếu có trong trang cài đặt của module Game). Mong đợi: nút bấm điều hướng island đúng; khi game đang chạy thì tạm dừng (không tranh nút với game).
-```
-(dán kết quả E4)
-```
-
 ---
 
 ## F. Máy yếu (WK-1 … WK-5)
@@ -315,12 +309,9 @@ Bật module Peeks. Lần lượt: (a) rút/cắm sạc → peek sạc; (b) cắ
 ```
 (dán kết quả G3)
 ```
-### G4. Controls: điều khiển thật (FX-8, FX-9)
+### G4. Controls: điều khiển thật (FX-8)
 **Cẩn thận:** tắt Wi-Fi/Bluetooth cắt kết nối của chính bạn; chỉ thử khi có đường dự phòng (mạng dây/điện thoại hotspot).
 1. Điều khiển: Bluetooth bật/tắt (không dùng chuột/bàn phím Bluetooth lúc thử); Wi-Fi bật/tắt rồi nối lại mạng.
-2. Thanh âm lượng từng ứng dụng: kéo thanh của một ứng dụng đang phát nhạc; âm lượng đúng ứng dụng đó đổi.
-3. Chọn thiết bị phát khác trong danh sách: âm thanh chuyển; đổi lại.
-4. Gương webcam: mở, lật gương hoạt động, rời tab thì đèn camera tắt; cấp quyền camera chỉ khi module Điều khiển bật (đóng module thì bị từ chối).
 ```
 (dán kết quả G4)
 ```

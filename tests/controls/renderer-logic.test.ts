@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { batteryLow, reasonKey, signalBars } from "../../src/renderer/controls/format";
 import { keyAction } from "../../src/renderer/controls/keys";
-import { mediaErrorKind, stopStream } from "../../src/renderer/controls/media";
 import { begin, settle, prune, view, type Overrides } from "../../src/renderer/controls/optimistic";
 import { throttle } from "../../src/renderer/controls/throttle";
 
@@ -97,25 +96,5 @@ describe("keyAction", () => {
     expect(keyAction(ev("m", { editable: true }))).toBeNull();
     expect(keyAction(ev("m", { ctrl: true }))).toBeNull();
     expect(keyAction(ev("w", { meta: true }))).toBeNull();
-  });
-});
-
-describe("media", () => {
-  it("phân loại lỗi getUserMedia", () => {
-    const e = (name: string) => Object.assign(new Error(name), { name });
-    expect(mediaErrorKind(e("NotFoundError"))).toBe("no-camera");
-    expect(mediaErrorKind(e("OverconstrainedError"))).toBe("no-camera");
-    expect(mediaErrorKind(e("NotAllowedError"))).toBe("blocked");
-    expect(mediaErrorKind(e("SecurityError"))).toBe("blocked");
-    expect(mediaErrorKind(e("NotReadableError"))).toBe("busy");
-    expect(mediaErrorKind(e("AbortError"))).toBe("busy");
-    expect(mediaErrorKind(new Error("x"))).toBe("error");
-    expect(mediaErrorKind("chuỗi")).toBe("error");
-  });
-  it("stopStream dừng mọi track, chịu được null", () => {
-    const stop = vi.fn();
-    stopStream({ getTracks: () => [{ stop }, { stop }] } as unknown as MediaStream);
-    expect(stop).toHaveBeenCalledTimes(2);
-    expect(() => stopStream(null)).not.toThrow();
   });
 });

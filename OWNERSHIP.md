@@ -123,14 +123,13 @@ tests/calendar/**
 ## E · controls
 
 - Nhánh: `feat/controls`
-- IPC: `controls:*`, `mirror:*`
+- IPC: `controls:*`
 
 ```files
 src/main/modules/controls.ts
 src/main/modules/controls-win/**
 src/platform/windows-controls.ts
 src/renderer/ControlsTab.tsx
-src/renderer/MirrorTab.tsx
 src/renderer/controls/**
 src/renderer/tabs/controls.ts
 src/renderer/styles/controls.css
@@ -279,18 +278,15 @@ Hợp đồng: `src/core/profile-types.ts` (người tích hợp giữ). Agent k
 | M4-ui (giao diện) | agent ui | `src/renderer/profiles/**`, `src/renderer/i18n/profiles.ts`, `src/renderer/styles/profiles*.css`, `src/renderer/settings-tabs/profiles.tsx`, `tests/profiles-ui/**` |
 | M4-nối | người tích hợp | `src/main/modules/profile.ts`, `src/main/features/profile.ts`, `src/main/settings-fragments/profiles.ts`, `src/main/app/snapshot.ts`, đăng ký module/feature/preload/tab |
 
-## Vùng của M5 (giải trí: media, âm thanh, game, chip, học tập)
+## Vùng của M5 (giải trí: media, xem phim)
 
 Hợp đồng: `src/core/ent-types.ts` (người tích hợp giữ). Agent không sửa file chung; cần đổi thì ghi vào `NOTES/ent-<vùng>.md` mục "YÊU CẦU CHO NGƯỜI TÍCH HỢP".
 
 | Vùng | Ai giữ | File |
 |---|---|---|
 | M5-media | agent media | `src/main/modules/media.ts`, `src/main/modules/lyrics.ts`, `src/core/lyrics-lrc.ts`, `src/core/art-contrast.ts`, `tests/media-pro/**` |
-| M5-audio | agent audio | `src/main/audio/**`, `tests/audio/**` |
-| M5-game | agent game | `src/core/ent-game.ts`, `src/main/game/**`, `tests/game/**` |
-| M5-work | agent work | `src/core/ent-study.ts`, `src/main/chips/**`, `src/main/study/**`, `src/main/modules/pomodoro.ts`, `tests/work/**` |
 | M5-ui | agent ui | `src/renderer/MediaTab.tsx`, `src/renderer/ent/**`, `src/renderer/i18n/ent.ts`, `src/renderer/styles/ent*.css`, `src/renderer/settings-tabs/ent.tsx`, `tests/ent-ui/**` |
-| M5-nối | người tích hợp | `src/main/modules/{audio,game,chips,study}.ts`, `src/main/features/{ent,media-extras}.ts`, `src/main/settings-fragments/ent.ts`, đăng ký module/feature/preload/tab |
+| M5-nối | người tích hợp | `src/main/features/media-extras.ts`, `src/main/settings-fragments/ent.ts`, đăng ký module/feature/preload/tab |
 
 ## Vùng của M6 (theo dõi AI agent: quyền, adapter, từ xa, phiên, trợ lý)
 
@@ -314,7 +310,7 @@ Hợp đồng: `src/core/agent-types.ts` (người tích hợp giữ). Agent kh�
 | B | — | (dùng chat) | assistant, models | (đọc assistant) | — |
 | C | `codex:*` | codex | codex | codex | codex |
 | D | `calendar:*` | calendar | calendar | calendar | calendar |
-| E | `controls:*`, `mirror:*` | controls, mirror | controls | controls | controls |
+| E | `controls:*` | controls | controls | controls | controls |
 | F | `peeks:*`, `notif:*`, `media:*` | peeks, notif, media | peeks, notifications, media | peeks, notifications, media | peeks, notifications, lyrics |
 | G | `update:*`, `platform:*` | update, platform | updates, platform | updates | updater |
 | H | — | — | — | — | — |

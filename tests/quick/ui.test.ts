@@ -49,7 +49,6 @@ describe("model", () => {
     expect(errorText(t, "cancelled")).toBeNull();
     expect(errorText(t, undefined, "x")).toBe("x");
     expect(errorText(t, "no-convert")).toBe(t("errGeneric"));
-    expect(reasonText(en, "Cần Live Activity API (Gói 9)")).toBe("Needs the Live Activity API (Package 9)");
     expect(reasonText(t, "Chưa nối bộ đổi đơn vị")).toBe("Chưa nối bộ đổi đơn vị");
   });
   it("enabledTools / EyeDropper", () => {

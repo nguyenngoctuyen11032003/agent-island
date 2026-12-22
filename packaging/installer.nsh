@@ -1,6 +1,6 @@
 ﻿; Agent Island — tùy biến trình cài/gỡ NSIS (Agent G; Gói 12 / g12-install rà lại và bổ sung).
 ; Dùng bằng electron-builder.yml:  nsis: { include: packaging/installer.nsh }  (đề xuất trong NOTES/release.md).
-; Macro customInstall / customUnInstall và cờ ${isUpdated} do mẫu NSIS của electron-builder cung cấp
+; Macro customUnInstall và cờ ${isUpdated} do mẫu NSIS của electron-builder cung cấp
 ; (node_modules/app-builder-lib/templates/nsis/{installSection,uninstaller}.nsh). Hành vi và cách kiểm: docs/uninstall.md, NOTES/g12-install.md.
 ;
 ; Gỡ cài đặt (KHÔNG chạy khi cập nhật):
@@ -9,11 +9,6 @@
 ;   3. HỎI xóa dữ liệu ~/.agent-island và %APPDATA%\Agent Island (mặc định GIỮ). Gỡ im lặng: giữ, trừ khi truyền --delete-app-data.
 ;   4. Chọn xóa dữ liệu mà giữ hook → để lại "bia mộ" ~/.agent-island/hook.js (thoát 0, không in gì) để agent không báo lỗi mỗi sự kiện.
 ; Tiến trình của app được trình gỡ của electron-builder đóng TRƯỚC macro này (CHECK_APP_RUNNING); các helper PowerShell tự thoát khi stdin đóng.
-
-!macro customInstall
-  ; Lệnh `island` (CLI Live Activity): shim gọi Node của hệ thống (>= 18), đặt cạnh exe. Không tự thêm vào PATH.
-  File "/oname=$INSTDIR\island.cmd" "${PROJECT_DIR}\packaging\island.cmd"
-!macroend
 
 !macro customUnInstall
   ; Khi CẬP NHẬT, electron-builder chạy trình gỡ của bản cũ với --updated: không đụng tự khởi động, hook hay dữ liệu.

@@ -11,7 +11,7 @@ import { fragmentOf } from "./settings-fragments";
 import peeksSettings from "./settings-fragments/peeks";
 import { startServer } from "./server";
 import { drainSpool, drainSpoolInto } from "./spool";
-import { createIslandWindow, setKeepAliveWhenHidden } from "./window";
+import { createIslandWindow, setKeepAliveWhenHidden, islandHitBounds } from "./window";
 import { bindOrb, bindPlacement, createIslandOrb, createIslandPlacement } from "./placement";
 import { publishDisplays } from "./features/place";
 import { hasUrgentShown, onSmartChange, smartFullscreen, smartHolds, smartUrgent } from "./features/smart";
@@ -51,7 +51,6 @@ import { registerAssistantIpc } from "./app/ipc-assistant";
 import { registerSettingsIpc } from "./app/ipc-settings";
 import { registerLauncherIpc } from "./app/ipc-launcher";
 import { wireTools } from "./app/tools-wire";
-import { wireLiveActivity } from "./app/la-wire";
 import { registerShelfIpc } from "./app/ipc-shelf";
 import { startPerfReport } from "./app/perf";
 import { createPointerWatch } from "./app/pointer-watch";
@@ -64,18 +63,19 @@ import { startupConfig, startupGate } from "./startup";
 import { firstRunDecision, markFirstRunDone, writeFirstRunMarker } from "./first-run";
 
 mark("main-loaded");
-let laWire: { handleArgv(argv: readonly string[]): void } | undefined;
 // Trình gỡ NSIS gọi exe với cờ dọn hook: làm xong rồi thoát, TRƯỚC khóa một-bản (bản đang chạy không được chặn việc gỡ hook).
 const cleanupRun = runCleanupIfRequested(process.argv);
 const gotLock = cleanupRun ? false : app.requestSingleInstanceLock();
 // Bản thứ hai: thoát ngay (app.quit() không dừng code phía dưới). Bản đang chạy đưa island lên; chỉ mở Cài đặt khi có --settings.
 if (!gotLock && !cleanupRun) app.exit(0);
-app.on("second-instance", (_e, argv) => { laWire?.handleArgv(argv); handleSecondInstance(cleanArgv(argv), { island: () => ctx.island, openSettings: () => openSettings() }); });
+app.on("second-instance", (_e, argv) => { handleSecondInstance(cleanArgv(argv), { island: () => ctx.island, openSettings: () => openSettings() }); });
 // M10 / 14.6: bọc ipcMain (kiểm nguồn), quyền trình duyệt, điều hướng, window.open, webview, tải xuống. PHẢI chạy trước initModules() và mọi ipcMain.handle.
-const sec = installSecurity({ dev: DEV_UI, log: (m) => releaseLog().write("warn", m), controlsOn: () => ctx.settings.modules.controls === true });
+const sec = installSecurity({ dev: DEV_UI, log: (m) => releaseLog().write("warn", m) });
 // Bản chạy từ mã nguồn dùng AppUserModelID riêng: nếu trùng với bản đã cài, Windows ghép nút thanh tác vụ vào
 // shortcut của bản cài (Start Menu) và hiện icon cũ của nó thay vì icon cửa sổ hiện tại.
 app.setAppUserModelId(app.isPackaged ? "vn.ics.agent-island" : "vn.ics.agent-island.dev");
+// Bản cũ (Live Activity) có thể đã đăng ký giao thức island:// với Windows: gỡ để không còn khóa mồ côi. Chỉ gỡ khi khóa trỏ đúng exe này.
+try { if (app.isPackaged) app.removeAsDefaultProtocolClient("island"); } catch { /* registry bị khóa: bỏ qua */ }
 // Giảm RAM khi rảnh: giao diện đơn giản, không cần GPU process riêng.
 // Hệ quả: cửa sổ trong suốt được vẽ bằng phần mềm, mỗi khung hình hoạt ảnh đều tốn CPU. Vì vậy hoạt ảnh lặp trên
 // viên thuốc chỉ chạy từng đợt ngắn (src/renderer/live-motion.ts) thay vì bật lại GPU.
@@ -127,7 +127,7 @@ async function boot() {
     isAlive: () => alive(ctx.island),
     isVisible: () => !!ctx.island?.isVisible(),
     cursor: () => screen.getCursorScreenPoint(),
-    bounds: () => ctx.island!.getBounds(),
+    bounds: () => islandHitBounds(ctx.island!),
     // Báo renderer VÀ phát mouseLeave vào Chromium: cửa sổ đang xuyên chuột không nhận WM_MOUSELEAVE nên nút vừa rê qua kẹt trạng thái :hover.
     sendOut: () => {
       safeSend(ctx.island, "pointer-out");
@@ -279,8 +279,6 @@ async function boot() {
     onChange: (fs) => { fsActive = fs; applyFullscreen(); },
     log,
   });
-  // M9: Live Activity API (cổng mặc định TẮT). Phải nối TRƯỚC khi module `liveactivity` start (đường dẫn, kho bí mật, connector).
-  laWire = wireLiveActivity();
   // Module nền (PowerShell/helper, phím tắt nền) + đăng ký tự khởi động: chạy SAU khi island đã hiện (lúc đăng nhập: chờ ~5 s).
   startup.add("modules", "modules", async () => {
     syncBackground();
@@ -318,7 +316,6 @@ async function boot() {
   registerSettingsIpc();
   registerShelfIpc();
   registerLauncherIpc();
-  laWire?.handleArgv(process.argv);
   wireTools(); // M8: nối Launcher/ghi chú/việc/nhắc (cấu hình phải sẵn trước khi feature đăng ký)
   const { FEATURES } = require("./features") as typeof import("./features"); // ~0,5 s biên dịch: nạp SAU khi cửa sổ island đã được tạo
   ctx.featureStatus = await registerFeatures(FEATURES, {

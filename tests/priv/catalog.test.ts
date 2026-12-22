@@ -95,16 +95,15 @@ describe("sanitizeForExport", () => {
 });
 
 describe("externalLocations: tệp của bạn ở nơi khác", () => {
-  it("liệt kê thư mục ghi chú, ảnh chụp, tải xuống, ~/.claude, ~/.codex; bỏ thư mục nằm trong thư mục dữ liệu và đường dẫn lạ", () => {
+  it("liệt kê thư mục ghi chú, ảnh chụp, ~/.claude, ~/.codex; bỏ thư mục nằm trong thư mục dữ liệu và đường dẫn lạ", () => {
     const home = process.platform === "win32" ? "C:\\Users\\u" : "/home/u";
     const j = (...p: string[]) => [home, ...p].join(process.platform === "win32" ? "\\" : "/");
     const data = j(".agent-island");
-    const ext = externalLocations({ features: { notes: { dir: j("Notes"), exportDir: "relative/x" }, quick: { shotDir: j(".agent-island", "shots") }, la: { integrations: { downloads: { dir: j("Downloads") } } } } }, home, data, j(".claude"), j(".codex"));
+    const ext = externalLocations({ features: { notes: { dir: j("Notes"), exportDir: "relative/x" }, quick: { shotDir: j(".agent-island", "shots") } } }, home, data, j(".claude"), j(".codex"));
     const notes = ext.filter((x) => x.note === "ext_notes");
     expect(notes).toHaveLength(1);
     expect(ext.some((x) => x.note === "ext_notes_export")).toBe(false);
     expect(ext.some((x) => x.note === "ext_shots")).toBe(false);
-    expect(ext.some((x) => x.note === "ext_downloads")).toBe(true);
     expect(ext.some((x) => x.note === "ext_claude")).toBe(true);
     expect(ext.some((x) => x.note === "ext_codex")).toBe(true);
     expect(ext.every((x) => x.action === "elsewhere")).toBe(true);

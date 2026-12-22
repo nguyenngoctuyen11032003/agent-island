@@ -9,7 +9,7 @@ import { TasksView, type LoadState } from "./TasksView";
 
 export interface TasksPanelProps {
   /** Bắt đầu phiên tập trung cho việc này (người tích hợp nối với module focus: `focusTarget(task)` cho {task, taskId}). Bỏ trống = không hiện nút. */
-  onFocus?(task: TaskItem): void;
+  onFocus?(task: TaskItem): unknown;
   /** Tiêm cầu IPC (mặc định window.island.task). */
   api?: TaskApi;
   /** Đồng hồ (test). */
@@ -42,16 +42,22 @@ export function TasksPanel({ onFocus, api, clock = Date.now }: TasksPanelProps) 
 
   const fail = useCallback((code: string) => setMessage({ kind: "error", text: code === "full" ? t("full") : code === "disabled" ? t("disabled") : t("addFailed") }), [t]);
 
+  const adding = useRef(false);
   const add = (): void => {
     const text = draft.trim();
-    if (!text) return;
+    if (!text || adding.current) return;
+    adding.current = true;
     a.add({ title: text, quick: true }).then((r) => {
       if (!alive.current) return;
       if (r.ok) { setDraft(""); setMessage({ kind: "ok", text: t("added", { title: r.task.title }) }); load(); } else fail(r.error);
-    }).catch(() => { if (alive.current) fail("error"); });
+    }).catch(() => { if (alive.current) fail("error"); }).finally(() => { adding.current = false; });
   };
-  const toggle = (task: TaskItem): void => { a.toggle(task.id, !task.done).then(() => load()).catch(() => { if (alive.current) fail("error"); }); };
-  const remove = (task: TaskItem): void => { a.remove(task.id).then(() => { if (alive.current) setMessage({ kind: "ok", text: t("removed", { title: titleOf(task, t) }) }); load(); }).catch(() => { if (alive.current) fail("error"); }); };
+  const toggle = (task: TaskItem): void => { a.toggle(task.id, !task.done).then((r) => { if (!alive.current) return; if (!r.ok) fail(r.error); load(); }).catch(() => { if (alive.current) fail("error"); }); };
+  const remove = (task: TaskItem): void => { a.remove(task.id).then((ok) => { if (alive.current) setMessage(ok ? { kind: "ok", text: t("removed", { title: titleOf(task, t) }) } : { kind: "error", text: t("removeFailed") }); load(); }).catch(() => { if (alive.current) fail("error"); }); };
+  const focus = (task: TaskItem): void => {
+    const failed = () => { if (alive.current) setMessage({ kind: "error", text: t("focusFailed") }); };
+    void Promise.resolve(onFocus?.(task)).then((r) => { if ((r as { ok?: unknown } | undefined)?.ok === false) failed(); }, failed);
+  };
   const saveEdit = (): void => {
     if (!editing) return;
     const text = editing.text.trim();
@@ -67,6 +73,6 @@ export function TasksPanel({ onFocus, api, clock = Date.now }: TasksPanelProps) 
     <TasksView t={t} lang={lang} now={now} status={status} tasks={tasks} sources={sources} message={message}
       draft={draft} onDraft={setDraft} onAdd={add}
       editing={editing} onEditStart={(task) => setEditing({ id: task.id, text: task.title })} onEditText={(v) => setEditing((e) => (e ? { ...e, text: v } : e))} onEditSave={saveEdit} onEditCancel={() => setEditing(null)}
-      onToggle={toggle} onRemove={remove} onFocus={onFocus} onRetry={load} onSync={sync} />
+      onToggle={toggle} onRemove={remove} onFocus={onFocus ? focus : undefined} onRetry={load} onSync={sync} />
   );
 }

@@ -43,7 +43,7 @@ export const OTP_TTL_MAX_MIN = 30;
 /** Mọi kết nối mạng RA NGOÀI của island. Dựng từ cài đặt hiện tại (chỉ liệt kê cái đang BẬT hoặc sẽ gọi nếu bật), không bịa. */
 export type NetConnectionId =
   | "update" | "calendar-google" | "calendar-graph" | "calendar-ical" | "inbox-gmail" | "inbox-graph" | "inbox-telegram"
-  | "tasks-google" | "tasks-microsoft" | "la-ci" | "la-obs" | "la-ha" | "la-jira" | "la-linear" | "assistant-cli" | "lyrics" | "providers" | "phone-lan" | "other";
+  | "tasks-google" | "tasks-microsoft" | "assistant-cli" | "lyrics" | "providers" | "phone-lan" | "other";
 export interface NetConnectionView {
   id: NetConnectionId;
   /** Khóa chuỗi hiển thị (vi/en do renderer dựng) hoặc nhãn thô cho `other`. */

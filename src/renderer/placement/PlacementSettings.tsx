@@ -15,11 +15,13 @@ export interface PlacementSettingsProps {
   /** Lưu: setFeature("ui", { placement }). */
   onPlacement(next: UiPlacement): void;
   /** Lưu: setSettings({ display }). */
-  onDisplay(next: DisplayChoice): void;
+  onDisplay?(next: DisplayChoice): void;
   /** Tiêm cầu IPC (mặc định window.island.place). */
   api?: PlaceApi;
   /** Chờ trước khi gọi main khi kéo thanh trượt (ms). */
   settleMs?: number;
+  /** Ẩn ô chọn màn hình (trang Cài đặt đã có ở Chung). */
+  hideDisplay?: boolean;
 }
 
 const DEFAULTS: UiPlacement = { align: "center", offsetX: 0, offsetY: 0, avoidNotch: false, pushWindows: false };
@@ -28,7 +30,7 @@ const DEFAULTS: UiPlacement = { align: "center", offsetX: 0, offsetY: 0, avoidNo
  * Cài đặt › Giao diện › Vị trí island. Chọn màn hình (chính / đang dùng chuột / cố định), căn lề, độ lệch, né notch, xem trước bằng SVG.
  * Mỗi thay đổi: lưu ngay (callback) + gọi `place:apply` sau `settleMs` để island đổi chỗ tức thì (main chỉ một lần setBounds).
  */
-export function PlacementSettings({ placement, display, onPlacement, onDisplay, api, settleMs = 120 }: PlacementSettingsProps) {
+export function PlacementSettings({ placement, display, onPlacement, onDisplay, api, settleMs = 120, hideDisplay }: PlacementSettingsProps) {
   const { t } = usePl();
   const a = useMemo(() => api ?? createPlaceApi(), [api]);
   const [displays, setDisplays] = useState<DisplayInfo[]>([]);
@@ -58,10 +60,10 @@ export function PlacementSettings({ placement, display, onPlacement, onDisplay, 
 
   return (
     <PlacementView t={t} status={status} displays={displays} choice={display} placement={placement} result={result}
-      onChoice={(c) => { onDisplay(c); applyLive(placement, c); }}
+      onChoice={(c) => { onDisplay?.(c); applyLive(placement, c); }}
       onPlacement={(p) => { onPlacement(p); applyLive(p, display); }}
       onReset={() => { onPlacement({ ...DEFAULTS, pushWindows: placement.pushWindows }); applyLive({ ...DEFAULTS, pushWindows: placement.pushWindows }, display); }}
-      onRetry={load} />
+      onRetry={load} hideDisplay={hideDisplay} />
   );
 }
 

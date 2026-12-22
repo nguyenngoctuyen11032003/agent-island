@@ -1,8 +1,0 @@
-{
-  "description": "đầu vào là null",
-  "grants": [
-    "liveActivity.write"
-  ],
-  "input": null,
-  "code": "bad_schema"
-}

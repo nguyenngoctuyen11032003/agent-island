@@ -67,7 +67,7 @@ export function NotesSettings({ vi, settings, onSettings, api: apiProp }: NotesS
   return (
     <div className="nte-settings">
       <Section title={t("setTitle")} description={t("setLocal")}>
-        <SettingRow label={t("setEnabled")} description={t("setEnabledDesc")} control={({ labelId }) => <Toggle label={t("setEnabled")} checked={settings.enabled} onChange={(v) => save({ enabled: v })} id={`${labelId}-t`} />} />
+        {off && <SettingRow label={t("setEnabled")} description={t("setEnabledDesc")} control={({ labelId }) => <Toggle label={t("setEnabled")} checked={settings.enabled} onChange={(v) => save({ enabled: v })} id={`${labelId}-t`} />} />}
         <SettingRow label={t("setDir")} description={t("setDirDesc")} controlId="nte-dir" disabled={off}
           control={({ descId }) => <PathField id="nte-dir" value={settings.dir} label={t("setDir")} describedBy={descId} invalidText={t("setDirInvalid")} onCommit={(v) => save({ dir: v })} />} />
         <SettingRow label={t("setExportDir")} description={t("setExportDirDesc")} controlId="nte-exportdir" disabled={off}

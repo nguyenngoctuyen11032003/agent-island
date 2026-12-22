@@ -6,6 +6,7 @@ import { HotkeyInput } from "../HotkeyInput";
 import { GROUP_KEY, makeLt } from "./i18n";
 import { addFolder, hotkeyConflict, MAX_FOLDERS, removeFolder, setSource } from "./settings-model";
 import { isRealKey } from "../i18n/ime";
+import { acceptConfirm } from "../settings-ui";
 
 export interface LncSettingsApi { invoke<T = unknown>(name: string, ...args: unknown[]): Promise<T> }
 
@@ -38,6 +39,7 @@ export function LauncherSettings({ vi, settings, onSettings, launcherHotkey, oth
   const [say, setSay] = useState<Say>(null);
   const [hkFailed, setHkFailed] = useState<string[]>([]);
   const alive = useRef(true);
+  const armedAt = useRef(0);
   const armTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => { alive.current = true; return () => { alive.current = false; clearTimeout(armTimer.current); }; }, []);
 
@@ -55,8 +57,9 @@ export function LauncherSettings({ vi, settings, onSettings, launcherHotkey, oth
     return a.invoke(name, ...args);
   }, [a]);
 
-  const clearUsage = async (): Promise<void> => {
-    if (!arm) { setArm(true); clearTimeout(armTimer.current); armTimer.current = setTimeout(() => setArm(false), 4000); return; }
+  const clearUsage = async (detail?: number): Promise<void> => {
+    if (!arm) { armedAt.current = Date.now(); setArm(true); clearTimeout(armTimer.current); armTimer.current = setTimeout(() => setArm(false), 4000); return; }
+    if (!acceptConfirm(armedAt.current, Date.now(), detail)) return;
     setArm(false); setBusy("clear"); setSay(null);
     try { await call("clearUsage"); if (alive.current) setSay({ kind: "ok", text: t("sClearUsageDone") }); }
     catch { if (alive.current) setSay({ kind: "err", text: t("sFail") }); }
@@ -129,7 +132,7 @@ export function LauncherSettings({ vi, settings, onSettings, launcherHotkey, oth
       <Section title={t("sFrecency")}>
         <SettingRow label={t("sFrecency")} description={t("sFrecencyDesc")} disabled={off} control={<Toggle checked={settings.frecency} disabled={off} label={t("sFrecency")} onChange={(v) => save({ frecency: v })} />} />
         <div className="lnc-set-actions">
-          <Button variant={arm ? "danger" : "secondary"} icon="trash" loading={busy === "clear"} disabled={!a} onClick={() => void clearUsage()}>{arm ? t("sClearUsageConfirm") : t("sClearUsage")}</Button>
+          <Button variant={arm ? "danger" : "secondary"} icon="trash" loading={busy === "clear"} disabled={!a} onClick={(e?: { detail?: number }) => void clearUsage(e?.detail)}>{arm ? t("sClearUsageConfirm") : t("sClearUsage")}</Button>
         </div>
         <SettingRow label={t("sReindex")} description={t("sReindexDesc")} disabled={off || !settings.indexFiles} control={<Button icon="history" loading={busy === "reindex"} disabled={!a || off || !settings.indexFiles} onClick={() => void reindex()}>{busy === "reindex" ? t("sReindexBusy") : t("sReindex")}</Button>} />
       </Section>

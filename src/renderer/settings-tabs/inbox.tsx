@@ -64,7 +64,7 @@ function InboxSettingsPage({ lang, setMsg }: SettingsTabProps) {
 
       <Group title={t("s_people")}>
         <Row title={t("s_vip")} desc={t("s_vipDesc")} stack>
-          <TextIn v={f.vipNames.join(", ")} placeholder="Nguyễn Văn A, Sếp" onCommit={(s) => void save({ vipNames: parseList(s, false) })} />
+          <TextIn v={f.vipNames.join(", ")} placeholder="Alex, Sam" onCommit={(s) => void save({ vipNames: parseList(s, false) })} />
         </Row>
         <Row title={t("s_keywords")} desc={t("s_keywordsDesc")} stack>
           <TextIn v={f.keywords.join(", ")} placeholder="gấp, khẩn, deadline" onCommit={(s) => void save({ keywords: parseList(s, false) })} />

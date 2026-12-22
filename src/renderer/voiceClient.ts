@@ -214,36 +214,54 @@ export function useVoice(onText: (text: string) => void, onProblem: (msg: string
   const [levelStore] = useState(createLevelStore);
   const handle = useRef<RecordHandle | null>(null);
   const busy = useRef(false);
+  /** Số thế hệ: hủy/gỡ trong lúc còn đang mở mic thì lượt đó tự bỏ sau mỗi `await`. */
+  const gen = useRef(0);
+  const opening = useRef(false);
+  const abort = useCallback(() => {
+    gen.current++;
+    busy.current = false; opening.current = false;
+    handle.current?.cancel(); handle.current = null;
+    setState("idle");
+  }, []);
 
-  const stop = useCallback(() => handle.current?.stop(), []);
+  /** Dừng ghi và nhận dạng; mic còn đang mở (chưa ghi gì) thì là hủy. */
+  const stop = useCallback(() => { if (opening.current) abort(); else handle.current?.stop(); }, [abort]);
   /** Lượt đang nghe đã nghe thấy tiếng nói chưa. */
   const heard = useCallback(() => handle.current?.heard() ?? false, []);
   /** Hủy thu âm, không nhận dạng. */
-  const cancel = useCallback(() => handle.current?.cancel(), []);
-  useEffect(() => () => handle.current?.cancel(), []);
+  const cancel = abort;
+  useEffect(() => abort, [abort]);
 
   const start = useCallback(async (problemTexts: { micDenied: string; micMissing?: string; noSpeech: string }, opts: { session?: MicSession | null; preMs?: number } = {}) => {
     if (busy.current) return;
-    busy.current = true;
+    busy.current = true; opening.current = true;
+    const g = gen.current;
+    const stale = () => g !== gen.current;
     let own: MicSession | null = null;
     try {
       const live = opts.session && !opts.session.closed ? opts.session : null;
       const prefs = live ? { mic: "", noise: false } : await window.island.invoke<MicPrefs>("voice:prefs").catch(() => ({ mic: "", noise: false }));
+      if (stale()) return;
       if (!live) {
         // Phím tắt / nút mic: mở mic (mất 0,3–1 s) XONG mới báo "nói đi" bằng một tiếng bíp ngắn, rồi mới ghi —
         // trước đây không có tín hiệu nào nên người dùng nói ngay khi island mở và mất chữ đầu câu.
         try { own = await MicSession.open(prefs); }
-        catch (e) { onProblem((e as Error).message === "missing" && problemTexts.micMissing ? problemTexts.micMissing : problemTexts.micDenied); return; }
+        catch (e) { if (!stale()) onProblem((e as Error).message === "missing" && problemTexts.micMissing ? problemTexts.micMissing : problemTexts.micDenied); return; }
+        if (stale()) return;
         chime("listen");
         await new Promise((r) => setTimeout(r, 140)); // tiếng bíp dài 110 ms: không lọt vào bản ghi
+        if (stale()) return;
       }
       let h: RecordHandle;
       const gate = new LevelGate();
     try { h = await record(prefs, (l) => { const v = gate.push(l, performance.now()); if (v !== null) levelStore.set(v); }, { session: live ?? own, preMs: live ? opts.preMs : 0, speculate: speculateOn() ? (wav) => window.island.invoke<TranscribeReply>("voice:transcribe", wav) : undefined }); }
-      catch { onProblem(problemTexts.micDenied); return; }
+      catch { if (!stale()) onProblem(problemTexts.micDenied); return; }
+      if (stale()) { h.cancel(); return; }
+      opening.current = false;
       handle.current = h;
       setState("listening");
       const rec = await h.done;
+      if (stale()) return;
       handle.current = null;
       if (!rec) { setState("idle"); return; }
       if (!rec.heard) { setState("idle"); onProblem(problemTexts.noSpeech); return; }
@@ -251,11 +269,12 @@ export function useVoice(onText: (text: string) => void, onProblem: (msg: string
       // Có chữ chạy trước còn đúng → dùng; hỏng/không có → nhận dạng như thường.
       let r = rec.spec ? await rec.spec.catch(() => null) : null;
       if (!r || !r.ok) r = await window.island.invoke<TranscribeReply>("voice:transcribe", rec.wav);
+      if (stale()) return;
       setState("idle");
       if (!r.ok) onProblem(r.message ?? "Voice error");
       else if (r.text) onText(r.text);
       else onProblem(problemTexts.noSpeech);
-    } finally { own?.close(); busy.current = false; }
+    } finally { own?.close(); if (!stale()) { busy.current = false; opening.current = false; } }
   }, [onText, onProblem]);
 
   return { state, levelStore, start, stop, cancel, heard };

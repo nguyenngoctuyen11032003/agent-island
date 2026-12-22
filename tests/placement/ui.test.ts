@@ -76,14 +76,14 @@ describe("model", () => {
 });
 
 describe("PlacementView", () => {
-  it("hiển thị chọn màn hình, căn lề (radiogroup), hai thanh trượt, hai công tắc và hình SVG có aria-label", () => {
+  it("hiển thị chọn màn hình, căn lề (radiogroup), hai thanh trượt, một công tắc và hình SVG có aria-label", () => {
     const h = view();
     expect(h).toContain("Vị trí island");
     expect(h).toContain("<select");
     expect(h).toContain('role="radiogroup"');
     expect(h.match(/role="radio"/g)!.length).toBe(3);
     expect(h.match(/type="range"/g)!.length).toBe(2);
-    expect(h.match(/role="switch"/g)!.length).toBe(2);
+    expect(h.match(/role="switch"/g)!.length).toBe(1);
     expect(h).toMatch(/<svg[^>]*role="img"[^>]*aria-label="Bản đồ màn hình/);
     expect(h).toContain("plc-island");
   });
@@ -92,10 +92,9 @@ describe("PlacementView", () => {
     expect(h.match(/aria-checked="true"/g)!.length).toBe(1);
     expect(h).toMatch(/aria-checked="true"[^>]*>Phải</);
   });
-  it("đẩy cửa sổ xuống: công tắc tắt và khóa, có giải thích chưa khả dụng", () => {
-    const h = view();
-    expect(h).toMatch(/aria-label="Đẩy cửa sổ xuống \(Chưa khả dụng\)"[^>]*disabled|disabled[^>]*aria-label="Đẩy cửa sổ xuống \(Chưa khả dụng\)"/);
-    expect(h).toContain("Chưa dùng được trong bản này");
+  it("không có công tắc chết; trang Cài đặt ẩn ô chọn màn hình (đã có ở Chung)", () => {
+    expect(view()).not.toContain("disabled");
+    expect(view({ hideDisplay: true })).not.toContain("<select");
   });
   it("trạng thái tải / lỗi (nút thử lại, role=alert)", () => {
     expect(view({ status: "loading", displays: [], result: null })).toContain('role="status"');

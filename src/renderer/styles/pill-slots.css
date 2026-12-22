@@ -1,6 +1,6 @@
 /* Tệp riêng (UX-C ux-layout-island). Mọi bộ chọn mở đầu bằng :where(.island.pill) — không tính độ đặc hiệu và không phải "lớp cấp đầu" —
-   vì island.css (lõi) không được nhắc tới lớp của tính năng khác (.inb-badge, .nte-island-rec, .lva-pill-prog) còn tệp tính năng thì không được
-   định nghĩa lại lớp lõi (.island, .pill). Tệp nạp sau inbox/live/notes (thứ tự chữ cái) nên thắng ở độ đặc hiệu ngang nhau. */
+   vì island.css (lõi) không được nhắc tới lớp của tính năng khác (.inb-badge, .nte-island-rec) còn tệp tính năng thì không được
+   định nghĩa lại lớp lõi (.island, .pill). Tệp nạp sau inbox/notes (thứ tự chữ cái) nên thắng ở độ đặc hiệu ngang nhau. */
 /* ===== Viên thuốc: vùng đệm cho huy hiệu/chấm neo tuyệt đối (UX-C) =====
    Huy hiệu hộp thư (.inb-pill) và chấm đang ghi âm (.nte-island-rec) do thành phần khác dựng, là anh em của viên thuốc và định vị tuyệt đối ở mép phải.
    Trước đây chúng đè lên chữ/icon bên phải viên thuốc và đè lên nhau. Nay mỗi cái có MỘT ô riêng ở đệm phải, đặt từ mép vào trong: mép sp-2, rồi ô huy hiệu
@@ -12,6 +12,12 @@
 :where(.island.pill) button.pill { padding-inline-end: calc(var(--ai-sp-2) + var(--pill-slot-badge) + var(--pill-slot-dot)); }
 :where(.island.pill):not(:has(.inb-pill)):not(:has(.nte-island-rec)) button.pill { padding-inline-end: var(--ai-sp-3); }
 :where(.island.pill) .inb-badge.inb-pill { min-width: calc(var(--ai-sp-6) + var(--ai-sp-1)); }
-/* Thanh tiến độ mỏng (live.css) nằm sát đáy viên thuốc, dưới hàng nội dung: mỏng 2px và cách đáy 2px để không chạm vòng/chữ cao 22–24px ở giữa. */
-:where(.island.pill) .lva-pill-prog { height: calc(var(--ai-sp-1) / 2); bottom: calc(var(--ai-sp-1) / 2); }
 :where(.island.pill) .nte-island-rec { top: 50%; transform: translateY(-50%); right: calc(var(--ai-sp-2) + var(--pill-slot-badge)); }
+
+/* Phần phụ cạnh viên thuốc (hồ sơ, chip tải, MovieEdge) đứng cùng hàng, bên trái; huy hiệu hộp thư/chấm ghi âm vẫn tuyệt đối ở mép phải. */
+:where(.island.pill) .content { display: flex; align-items: center; gap: var(--ai-sp-2); }
+:where(.island.pill) .content > button.pill { flex: 1 1 0; min-width: 0; }
+:where(.island.pill) .content > :is(.prf-badge, .ent-chips, .ent-edge) { order: -1; flex: none; width: auto; height: auto; margin-inline-start: var(--ai-sp-3); }
+:where(.island.pill) .content > .ent-chips { flex-direction: row; max-width: 180px; overflow: hidden; }
+:where(.island.pill) .content > .ent-chips > .ent-chip { width: auto; height: auto; }
+:where(.island.pill) .content > .ent-edge { max-width: 240px; padding-block: 0; }

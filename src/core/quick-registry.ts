@@ -30,7 +30,7 @@ export interface QuickToolDef {
 }
 
 /**
- * Bảng 12.5. Nhóm Game và Media chỉ có "chụp màn hình" (gamer): phần còn lại của hai nhóm (hồ sơ Game, HUD, Media, lời bài hát)
+ * Bảng 12.5. Nhóm Game và Media chỉ có "chụp màn hình" (gamer): phần còn lại của hai nhóm (hồ sơ Game, Media, lời bài hát)
  * là module có sẵn, không phải công cụ nhanh.
  */
 export const QUICK_REGISTRY: readonly QuickToolDef[] = [
@@ -42,17 +42,6 @@ export const QUICK_REGISTRY: readonly QuickToolDef[] = [
   { id: "repo", groups: ["dev"], icon: "link", kind: "terminal", needs: "windows" },
   { id: "today", groups: ["office"], icon: "calendar", kind: "tab", tab: "today" },
   { id: "prep", groups: ["office"], icon: "check", kind: "tab", tab: "calendar" },
-  { id: "flashcards", groups: ["student"], icon: "note", kind: "tab", tab: "study" },
-  { id: "due", groups: ["student"], icon: "bell", kind: "tab", tab: "study" },
-];
-
-/**
- * Công cụ của bảng 12.5 cần Live Activity API (Gói 9). CHƯA làm được: không giả, không đưa vào QUICK_TOOLS (hợp đồng chung).
- * Người tích hợp có thể thêm id vào QUICK_TOOLS khi Gói 9 xong; danh sách này giữ lý do để hiển thị.
- */
-export const QUICK_PLANNED: ReadonlyArray<{ id: string; groups: QuickGroup[]; icon: string; reason: string }> = [
-  { id: "build", groups: ["dev"], icon: "agent", reason: "Cần Live Activity API (Gói 9)" },
-  { id: "render", groups: ["creator"], icon: "play", reason: "Cần Live Activity API (Gói 9)" },
 ];
 
 const BY_ID = new Map<string, QuickToolDef>(QUICK_REGISTRY.map((d) => [d.id, d]));

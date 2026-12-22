@@ -417,7 +417,7 @@ export function createVoice(emit: (ev: unknown) => void) {
   async function transcribe(wav: Buffer, p: VoicePrefs): Promise<TranscribeResult> {
     const t0 = Date.now();
     let sel = pick(p);
-    if (!sel.exe || !sel.hasModel) throw new Error("Chưa cài giọng nói. Vào Cài đặt › Giọng nói để tải.");
+    if (!sel.exe || !sel.hasModel) throw new Error("Chưa cài giọng nói. Vào Cài đặt › Trợ lý & Agent › Giọng nói để tải.");
     const pcm = parseWav16(new Uint8Array(wav.buffer, wav.byteOffset, wav.byteLength));
     if (!pcm) throw new Error("Âm thanh không đúng định dạng");
     const prep = prepareSpeech(pcm);

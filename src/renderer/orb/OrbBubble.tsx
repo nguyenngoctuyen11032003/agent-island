@@ -54,12 +54,19 @@ export function OrbBubble({ oc, side, perms = [], proposals = [], onProposal, vo
   useEffect(() => { if (!oc.open) setVal(""); }, [oc.open]);
   useEffect(() => () => { if (hitRef) hitRef.current = null; }, [hitRef]);
 
+  // Gửi không được (offline, trợ lý đang bận…): trả chữ về ô, trừ khi người dùng đã gõ tiếp.
+  const submit = () => {
+    const sent = val;
+    if (!sent.trim() || busy) return;
+    setVal("");
+    void Promise.resolve(oc.submit(sent)).then((ok) => { if (ok === false) setVal((cur) => cur || sent); });
+  };
+
   const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); oc.close(); return; }
     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
       e.preventDefault();
-      if (!val.trim() || busy) return;
-      oc.submit(val); setVal("");
+      submit();
     }
   };
 
@@ -105,7 +112,7 @@ export function OrbBubble({ oc, side, perms = [], proposals = [], onProposal, vo
               onFocus={() => { void window.island.invoke("island:keyboard", true).catch(() => undefined); }}
               onBlur={() => { void window.island.invoke("island:keyboard", false).catch(() => undefined); }} />
             <button type="button" className="ocb-send" disabled={!val.trim() || busy} aria-label={L.send} title={L.send}
-              onMouseDown={(e) => e.preventDefault()} onClick={() => { if (val.trim() && !busy) { oc.submit(val); setVal(""); input.current?.focus(); } }}><Icon name="send" size={14} /></button>
+              onMouseDown={(e) => e.preventDefault()} onClick={() => { submit(); input.current?.focus(); }}><Icon name="send" size={14} /></button>
           </div>
         )}
       </div>

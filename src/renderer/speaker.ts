@@ -69,7 +69,8 @@ export class Speaker {
         a.onended = fin; a.onerror = fin; a.onpause = () => { if (a.currentTime < a.duration) fin(); };
         // Nối bộ phân tích phổ THẬT của tiếng đang phát cho quả cầu TRƯỚC khi phát (không nối được thì <audio> phát thẳng như cũ).
         a.addEventListener("playing", () => traceMark("play"), { once: true });
-        void orbAudio.tapAudio(a).then(() => a.play()).catch(fin);
+        // cancel() trong lúc đang nối bộ phân tích: pause() trên tiếng chưa phát không có tác dụng, phải chặn play() ở đây.
+        void orbAudio.tapAudio(a).then(() => (g === this.gen ? a.play() : fin())).catch(fin);
       });
       if (g === this.gen) this.done();
     });

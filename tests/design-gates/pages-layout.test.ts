@@ -37,9 +37,8 @@ describe("bố cục trang ngoài island: gốc lỗi đã vá", () => {
     expect(css).toMatch(/\.err:has\(> svg:first-child\)\s*\{[^}]*display:\s*inline-flex[^}]*gap:\s*var\(--ai-sp-1\)/);
   });
 
-  it("trang Công cụ / Live Activity: tiêu đề con trùng tên khối được ẩn, thân Section là một thẻ", () => {
+  it("trang Công cụ: tiêu đề con trùng tên khối được ẩn, thân Section là một thẻ", () => {
     expect(css).toMatch(/\.tls-sec \.fcs-title,\s*\.tls-sec \.shf-set-title,\s*\.tls-sec \.qkt-title\s*\{\s*display:\s*none/);
-    expect(css).toMatch(/\.lva-page > :first-child > \.lva-s-title\s*\{\s*display:\s*none/);
     expect(css).toMatch(/\.ai-section-body\s*\{[^}]*border:\s*1px solid var\(--rim\)/);
   });
 });

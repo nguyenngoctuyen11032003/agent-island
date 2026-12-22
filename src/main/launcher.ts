@@ -74,6 +74,7 @@ let showListener: (() => void) | null = null;
 let hideListener: (() => void) | null = null;
 const stats = { cold: 0, warm: 0, lastMs: 0, lastCold: false, opens: 0 };
 const WIN_W = 660;
+const WIN_H = 720;
 
 export function launcherVisible() { return !!win && !win.isDestroyed() && win.isVisible(); }
 /** Cửa sổ đã được tạo sẵn (ẩn hoặc hiện)? */
@@ -84,7 +85,7 @@ export function setLauncherListeners(onShow: (() => void) | null, onHide: (() =>
 
 function create(rendererUrl: string): BrowserWindow {
   const w = new BrowserWindow({
-    width: WIN_W, height: 720, show: false, frame: false, transparent: true, resizable: false, movable: false, skipTaskbar: true,
+    width: WIN_W, height: WIN_H, show: false, frame: false, transparent: true, resizable: false, movable: false, skipTaskbar: true,
     alwaysOnTop: true, fullscreenable: false, hasShadow: false, backgroundColor: "#00000000", title: "Agent Island — Launcher",
     webPreferences: secureWebPreferences({ preload: join(__dirname, "preload.js") }),
   });
@@ -98,9 +99,13 @@ function create(rendererUrl: string): BrowserWindow {
   return w;
 }
 
+let quitting = false;
+/** Gọi ở before-quit. Cửa sổ tạo ra giữa lúc Electron đang đóng cửa sổ để thoát sẽ không được đóng theo → app không bao giờ thoát. */
+export function blockPrewarm() { quitting = true; }
+
 /** Tạo sẵn cửa sổ ẩn (idempotent). Không hiện, không lấy focus. */
 export function prewarmLauncher(rendererUrl: string) {
-  if (launcherCreated()) return;
+  if (quitting || launcherCreated()) return;
   win = create(rendererUrl);
 }
 
@@ -111,9 +116,15 @@ export function destroyLauncher() {
   if (w && !w.isDestroyed()) w.destroy();
 }
 
+/** Vị trí + kích thước theo vùng làm việc: giữa ngang, cách đỉnh 20%, không tràn đáy (màn hình thấp thì thu chiều cao). */
+export function launcherBounds(a: { x: number; y: number; width: number; height: number }) {
+  const height = Math.min(WIN_H, a.height);
+  return { x: Math.round(a.x + (a.width - WIN_W) / 2), y: Math.round(a.y + Math.min(a.height * 0.2, a.height - height)), width: WIN_W, height };
+}
+
 function place(w: BrowserWindow) {
   const d = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
-  w.setPosition(Math.round(d.workArea.x + (d.workArea.width - WIN_W) / 2), Math.round(d.workArea.y + d.workArea.height * 0.2));
+  w.setBounds(launcherBounds(d.workArea));
 }
 
 export function toggleLauncher(rendererUrl: string, prefill?: string) {

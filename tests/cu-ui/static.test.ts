@@ -68,11 +68,11 @@ describe("tệp trang và đăng ký chung", () => {
     expect(vite).toMatch(/cuOverlay:\s*resolve\(__dirname,\s*"src\/renderer\/cu-overlay\.html"\)/);
     expect(vite).toMatch(/launcher\|cu-overlay/);
   });
-  it("namespace cu có trong i18n.ts, tab trong settings-tabs/index.ts, nhóm agent và từ khóa trong settings-model.ts", () => {
+  it("namespace cu có trong i18n.ts, tab trong settings-tabs/index.ts, trang đích và từ khóa trong settings-model.ts", () => {
     expect(read("src/renderer/i18n.ts")).toMatch(/NAMESPACES = \{[^}]*\bcu\b/);
     expect(read("src/renderer/settings-tabs/index.ts")).toMatch(/from "\.\/cu"/);
     const m = read("src/renderer/settings-model.ts");
-    expect(m).toMatch(/cu: "agent"/);
+    expect(m).toMatch(/cu: \{ page: "features", sec: "cu" \}/);
     expect(m).toMatch(/^\s*cu: \[/m);
   });
   it("overlay chỉ gọi approve/session-stop/status (không có hành động nào khác)", () => {

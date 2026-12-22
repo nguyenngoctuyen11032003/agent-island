@@ -15,8 +15,7 @@ describe("styles/ent.css", () => {
   it("mọi lớp ent-… dùng trong TSX đều có quy tắc CSS (lớp dựng theo mẫu được liệt kê)", () => {
     const used = new Set<string>();
     for (const m of tsx.matchAll(/["'`]([^"'`\n]*\bent-[^"'`\n]*)["'`]/g)) for (const c of m[1]!.split(/\s+/)) { const mm = /^(ent-[\w-]+)$/.exec(c); if (mm) used.add(mm[1]!); }
-    for (const g of [0, 1, 2, 3]) used.add(`ent-g${g}`); // `ent-g${g.grade}`
-    expect(used.size).toBeGreaterThan(60);
+    expect(used.size).toBeGreaterThan(25);
     const missing = [...used].filter((c) => !new RegExp(`\\.${c}(?![\\w-])`).test(css));
     // id (ent-st-subj, ent-st-dl, ent-st-cards) và lớp chỉ làm móc không phải lớp CSS
     expect(missing.filter((c) => !/^ent-st-/.test(c))).toEqual([]);
@@ -42,15 +41,7 @@ describe("styles/ent.css", () => {
     expect(css).toMatch(/\.ent-b \{[^}]*min-height:\s*28px/);
     expect(css).toMatch(/\.ent-b-sq \{[^}]*width:\s*28px;\s*height:\s*28px/);
   });
-  it("chế độ máy cầm tay: nút ≥ 44px và vòng focus dày hiện cả khi focus bằng tay cầm", () => {
-    expect(css).toMatch(/html\.ent-handheld button[^{]*\{[^}]*min-height:\s*44px/);
-    expect(css).toMatch(/html\.ent-handheld \.ent-b-sq[^{]*\{[^}]*width:\s*44px;\s*height:\s*44px/);
-    expect(css).toMatch(/html\.ent-handheld :focus \{[^}]*outline:\s*calc\(var\(--ai-focus-width\) \* 1\.5\) solid/);
-  });
   it("chống tràn ở island hẹp: chữ dài xuống dòng, khối co theo khung", () => {
     expect(css).toMatch(/overflow-wrap:\s*anywhere/);
-    expect(css).toMatch(/\.ent-am \{[^}]*max-width:\s*100%/);
-    expect(css).toMatch(/\.ent-chip \{[^}]*max-width:\s*100%/);
   });
-  it("thanh bất định không có hoạt ảnh (sọc tĩnh)", () => { expect(css).toMatch(/\.ent-bar\.ind i \{[^}]*repeating-linear-gradient/); });
 });

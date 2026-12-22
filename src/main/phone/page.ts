@@ -34,7 +34,7 @@ const TEXT = {
     title: "Agent Island",
     sub: "Duyệt quyền của agent từ điện thoại",
     pairTitle: "Ghép đôi với máy tính",
-    pairHint: "Trên island, mở Cài đặt › Điện thoại, bấm Ghép đôi rồi nhập mã 6 chữ số (hết hạn sau 2 phút, dùng một lần).",
+    pairHint: "Trên island, mở Cài đặt › Tính năng › Điện thoại, bấm Ghép đôi rồi nhập mã 6 chữ số (hết hạn sau 2 phút, dùng một lần).",
     code: "Mã ghép", name: "Tên điện thoại này", defaultName: "Điện thoại", pair: "Ghép đôi", pairing: "Đang ghép…",
     fpTitle: "Dấu vân tay chứng chỉ (SHA-256)",
     fpHint: "Lần đầu, trình duyệt cảnh báo chứng chỉ vì nó do chính máy tính của bạn tự tạo. Hãy mở thông tin chứng chỉ trong trình duyệt (biểu tượng khóa hoặc “Không bảo mật”) và so dấu vân tay SHA-256 với dấu vân tay hiện trên island. Chỉ khi hai dãy trùng nhau mới nhập mã. Dãy hiện ở đây do chính máy chủ gửi nên chỉ để tham khảo, không thay được bước so khớp đó.",
@@ -47,14 +47,14 @@ const TEXT = {
     hint: "Giữ trang này mở. Làm mới mỗi 2 giây.", loading: "Đang tải…", empty: "Chưa có yêu cầu nào.", offline: "Mất kết nối, đang thử lại…", limited: "Quá nhiều yêu cầu, chờ một lát…", disabled: "Island đang tắt tính năng này.",
     allow: "Cho phép", deny: "Từ chối", pc: "Trả lời trên máy tính", denyOnly: "Cho phép lệnh nguy hiểm chỉ làm được trên máy tính.",
     danger: "Lệnh nguy hiểm", allowDanger: "Cho phép…", confirmAsk: "Đọc lại lệnh ở trên. Muốn cho phép, hãy GIỮ nút bên dưới 1,5 giây.", hold: "Giữ để cho phép", holding: "Đang giữ…", cancel: "Hủy",
-    gone: "Đã hết hạn hoặc đã trả lời ở nơi khác.", retry: "Chưa thành công, hãy thử lại.", left: "còn {t}", newReq: "Có {n} yêu cầu đang chờ",
+    gone: "Đã hết hạn hoặc đã trả lời ở nơi khác.", retry: "Chưa thành công, hãy thử lại.", left: "còn {t}", unitMin: "phút", unitSec: "giây", newReq: "Có {n} yêu cầu đang chờ",
     holdShort: "Nhả quá sớm. Hãy giữ đủ 1,5 giây.", dangerOff: "Island đã tắt việc cho phép lệnh nguy hiểm từ điện thoại.",
   },
   en: {
     title: "Agent Island",
     sub: "Approve agent permissions from your phone",
     pairTitle: "Pair with your computer",
-    pairHint: "On the island, open Settings > Phone, press Pair and enter the 6-digit code (single use, expires in 2 minutes).",
+    pairHint: "On the island, open Settings > Features > Phone, press Pair and enter the 6-digit code (single use, expires in 2 minutes).",
     code: "Pairing code", name: "Name of this phone", defaultName: "Phone", pair: "Pair", pairing: "Pairing…",
     fpTitle: "Certificate fingerprint (SHA-256)",
     fpHint: "The first time, the browser warns about the certificate because your own computer created it. Open the certificate details in the browser (padlock or “Not secure” icon) and compare the SHA-256 fingerprint with the one shown on the island. Only enter the code if both match. The value below is sent by the server itself, so it is for reference only and cannot replace that comparison.",
@@ -67,7 +67,7 @@ const TEXT = {
     hint: "Keep this page open. Refreshes every 2 seconds.", loading: "Loading…", empty: "Nothing waiting.", offline: "Connection lost, retrying…", limited: "Too many requests, wait a moment…", disabled: "The island has this feature turned off.",
     allow: "Allow", deny: "Deny", pc: "Answer on the PC", denyOnly: "Allowing a dangerous command can only be done on the PC.",
     danger: "Dangerous command", allowDanger: "Allow…", confirmAsk: "Read the command above again. To allow it, HOLD the button below for 1.5 seconds.", hold: "Hold to allow", holding: "Holding…", cancel: "Cancel",
-    gone: "Expired or already answered elsewhere.", retry: "That did not go through, try again.", left: "{t} left", newReq: "{n} request(s) waiting",
+    gone: "Expired or already answered elsewhere.", retry: "That did not go through, try again.", left: "{t} left", unitMin: "min", unitSec: "s", newReq: "{n} request(s) waiting",
     holdShort: "Released too early. Hold for the full 1.5 seconds.", dangerOff: "The island turned off allowing dangerous commands from the phone.",
   },
 };
@@ -121,7 +121,8 @@ button:disabled{opacity:.5;cursor:default}
  */
 export const PAGE_CLIENT_LOGIC = `
 function fmtLeft(ms){if(!(ms>0))return "0:00";var s=Math.ceil(ms/1000);return Math.floor(s/60)+":"+("0"+(s%60)).slice(-2)}
-function fmtWait(ms){var s=Math.max(1,Math.ceil(ms/1000));return s>=60?Math.ceil(s/60)+" min":s+" s"}
+function fmtWait(ms,m,sec){var s=Math.max(1,Math.ceil(ms/1000));return s>=60?Math.ceil(s/60)+" "+(m||"min"):s+" "+(sec||"s")}
+function layoutShifted(prev,next){for(var i=0;i<prev.length;i++)if(prev[i]!==next[i])return true;return false}
 function reconcile(cards,items,now,keepMs){
 var prev={},i,live={},out=[],fresh=[];
 for(i=0;i<cards.length;i++)prev[cards[i].id]=cards[i];
@@ -140,6 +141,8 @@ return{cards:out,fresh:fresh}}
 const CLIENT = `
 var LS="ai.device",KEEP=8000,POLL=2000,HOLDWAIT=${HOLD_MS + 100};
 var app=document.getElementById("app"),live=document.getElementById("live");
+var LOCK=600,shape=[],shiftedAt=0;
+function settled(){return Date.now()-shiftedAt>=LOCK}
 var cards=[],items=[],lastSig="",timers=[],view="",listEl=null,statusEl=null,dirty=false;
 function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!==undefined)e.textContent=x;return e}
 function clearTimers(){timers.forEach(clearInterval);timers=[]}
@@ -173,7 +176,7 @@ go.disabled=true;go.textContent=T.pairing;err.textContent="";
 api("POST","/pair",{code:v,name:nm.value.trim().slice(0,40)||T.defaultName},false).then(function(r){
 if(r.ok&&r.j.deviceId&&r.j.secret){if(!saveCreds({id:r.j.deviceId,secret:r.j.secret,name:r.j.name||nm.value})){err.textContent=T.errStore;go.disabled=false;go.textContent=T.pair;return}showMain();return}
 go.disabled=false;go.textContent=T.pair;
-var e=r.j.error;err.textContent=e==="expired"?T.errExpired:e==="bad-code"?T.errBad:e==="locked"?T.errLocked.replace("{t}",fmtWait((r.j.lockedUntil||Date.now())-Date.now())):e==="no-pairing"?T.errNoPairing:T.errNet;
+var e=r.j.error;err.textContent=e==="expired"?T.errExpired:e==="bad-code"?T.errBad:e==="locked"?T.errLocked.replace("{t}",fmtWait((r.j.lockedUntil||Date.now())-Date.now(),T.unitMin,T.unitSec)):e==="no-pairing"?T.errNoPairing:T.errNet;
 }).catch(function(){go.disabled=false;go.textContent=T.pair;err.textContent=T.errNet})};
 code.focus()}
 
@@ -228,17 +231,18 @@ if(c.gone){var g=el("p","pc",T.gone);g.setAttribute("role","status");d.append(g)
 if(c.mode==="pc"){d.append(el("p","pc",T.pc));return d}
 if(c.note)d.append(el("p","note",c.note));
 var row=el("div","row");
-if(c.mode==="deny"){d.append(el("p","pc",T.denyOnly));var dn0=el("button","",T.deny);dn0.disabled=!!c.busy;dn0.onclick=function(){decide(c,"deny")};row.append(dn0)}
+if(c.mode==="deny"){d.append(el("p","pc",T.denyOnly));var dn0=el("button","",T.deny);dn0.disabled=!!c.busy;dn0.onclick=function(){if(!settled())return;decide(c,"deny")};row.append(dn0)}
 else if(c.stage==="hold"){d.append(el("p","ask",T.confirmAsk));var no=el("button","",T.cancel);no.disabled=!!c.busy;no.onclick=function(){c.stage="idle";render()};row.append(no,holdButton(c))}
 else{var dn=el("button","",T.deny),al=el("button",c.danger?"yes danger":"yes",c.danger?T.allowDanger:T.allow);dn.disabled=al.disabled=!!c.busy;
-dn.onclick=function(){decide(c,"deny")};al.onclick=function(){if(c.danger){c.stage="hold";c.note="";render()}else decide(c,"allow")};row.append(dn,al)}
+dn.onclick=function(){if(!settled())return;decide(c,"deny")};al.onclick=function(){if(!settled())return;if(c.danger){c.stage="hold";c.note="";render()}else decide(c,"allow")};row.append(dn,al)}
 d.append(row);return d}
 function updateLeft(){var n=listEl?listEl.querySelectorAll("[data-left]"):[];for(var i=0;i<n.length;i++){var c=cards.filter(function(x){return String(x.id)===n[i].getAttribute("data-left")})[0];n[i].textContent=c?leftOf(c):""}
 var p=pending();document.title=(p?"("+p+") ":"")+T.title;if(!p&&live.textContent)live.textContent=""}
 function render(){if(view!=="main"||!listEl)return;
 if(holding()){dirty=true;updateLeft();return}dirty=false;
 var sig=cards.map(function(c){return [c.id,c.stage,c.gone?1:0,c.busy?1:0,c.note||"",c.what,c.mode,c.danger?1:0].join("|")}).join("\\n");
-if(sig!==lastSig){lastSig=sig;listEl.replaceChildren();if(!cards.length)listEl.append(el("p","empty",T.empty));cards.forEach(function(c){listEl.append(card(c))})}
+if(sig!==lastSig){lastSig=sig;
+var next=cards.map(function(c){return c.id+":"+(c.gone?1:0)});if(layoutShifted(shape,next))shiftedAt=Date.now();shape=next;listEl.replaceChildren();if(!cards.length)listEl.append(el("p","empty",T.empty));cards.forEach(function(c){listEl.append(card(c))})}
 updateLeft()}
 function apply(){if(view!=="main")return;var r=reconcile(cards,items,Date.now(),KEEP);cards=r.cards;
 if(r.fresh.length)announce();render()}

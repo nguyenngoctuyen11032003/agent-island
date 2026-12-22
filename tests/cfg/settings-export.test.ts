@@ -138,7 +138,7 @@ describe("importConfig", () => {
     (a.modules as Record<string, boolean>).calendar = true;
     const f = a.features as Record<string, Record<string, unknown>>;
     f.peeks!.showMs = 4000; (f.calendar!.reminders as { offsets: number[] }).offsets = [30, 5];
-    (f.ent!.game as { breaks: { water: { enabled: boolean } } }).breaks.water.enabled = true;
+    (f.ent!.movie as { summaryOnPause: boolean }).summaryOnPause = true;
     f.profiles!.meetingApps = ["teams", "zoom"];
     const b = applyPatch(fresh(), importConfig(JSON.stringify(exportConfig(a, ENV, NOW)), fresh(), ENV).patch);
     expect(b).toMatchObject({ sound: false, collapseSec: 12, accent: "#ff8a5b", theme: "sunset", glassBlur: 5, tabOrder: ["notes", "agents"], hiddenTabs: ["clip"] });
@@ -253,11 +253,7 @@ describe("đặt lại", () => {
     Object.assign(f.calendar!, { remindMin: 30, googleClientId: "gid", googleClientSecret: "gsecret", msClientId: "mid", prepareCard: false });
     Object.assign(f.assistant!, { claudePath: "C:\\claude.exe", codexPath: "C:\\codex.exe", customModels: [{ id: "m1", provider: "claude" }], timeoutSec: 60, effort: "high" });
     Object.assign(f.profiles!, { custom: [], enabled: false, gameApps: ["x"] });
-    (f.ent as { study: { subjects: unknown[]; deadlinesFromCalendar: boolean }; chips: { downloadsDir: string; downloads: boolean }; game: { hud: boolean } }).study.subjects = [{ id: "s1", name: "Toán" }];
-    (f.ent as { study: { deadlinesFromCalendar: boolean } }).study.deadlinesFromCalendar = false;
-    (f.ent as { chips: { downloadsDir: string; downloads: boolean } }).chips.downloadsDir = "D:\\Tai";
-    (f.ent as { chips: { downloadsDir: string; downloads: boolean } }).chips.downloads = true;
-    (f.ent as { game: { hud: boolean } }).game.hud = true;
+    (f.ent as { movie: { summaryOnPause: boolean } }).movie.summaryOnPause = true;
     (f.agents as { sessions: { pinned: string[]; aliases: Record<string, string>; onlyNeedsMe: boolean } }).sessions = { pinned: ["s"], aliases: { s: "Tên" }, groupByProject: false, hideOlderHours: 5, onlyNeedsMe: true } as never;
     return s;
   };
@@ -314,12 +310,8 @@ describe("đặt lại", () => {
   it("mục có khóa lồng (ent, agents) chỉ đặt lại phần không được bảo vệ", () => {
     const s = dirty();
     const m = applyPatch(s, resetSection("media", s, ENV).patch);
-    const ent = (m.features as Record<string, { study: { subjects: unknown[]; deadlinesFromCalendar: boolean }; chips: { downloadsDir: string; downloads: boolean }; game: { hud: boolean } }>).ent!;
-    expect(ent.study.subjects).toMatchObject([{ id: "s1", name: "Toán" }]);
-    expect(ent.study.deadlinesFromCalendar).toBe(true);
-    expect(ent.chips.downloadsDir).toBe("D:\\Tai");
-    expect(ent.chips.downloads).toBe(false);
-    expect(ent.game.hud).toBe(false);
+    const ent = (m.features as Record<string, { movie: { summaryOnPause: boolean } }>).ent!;
+    expect(ent.movie.summaryOnPause).toBe(false);
     const a = applyPatch(s, resetSection("agent", s, ENV).patch);
     const ag = (a.features as Record<string, { sessions: { pinned: string[]; aliases: Record<string, string>; onlyNeedsMe: boolean; groupByProject: boolean } }>).agents!;
     expect(ag.sessions).toMatchObject({ pinned: ["s"], aliases: { s: "Tên" }, onlyNeedsMe: false, groupByProject: true });
@@ -339,8 +331,6 @@ describe("đặt lại", () => {
     const f = after.features as Record<string, Record<string, unknown>>;
     expect(f.calendar).toMatchObject({ googleClientId: "gid", googleClientSecret: "gsecret", msClientId: "mid" });
     expect(f.assistant).toMatchObject({ claudePath: "C:\\claude.exe", codexPath: "C:\\codex.exe", customModels: [{ id: "m1", provider: "claude" }] });
-    expect((f.ent as { study: { subjects: unknown[] }; chips: { downloadsDir: string } }).study.subjects).toHaveLength(1);
-    expect((f.ent as { chips: { downloadsDir: string } }).chips.downloadsDir).toBe("D:\\Tai");
     // phần còn lại của features về mặc định
     for (const frag of FRAGMENTS) {
       const got = structuredClone(f[frag.ns]) as Record<string, unknown>;

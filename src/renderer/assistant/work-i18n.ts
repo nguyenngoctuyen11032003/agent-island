@@ -156,7 +156,7 @@ export const dict = defineNs({
     sApiTokens: "Trần token mỗi phiên",
     sApiCost: "Trần chi phí ước lượng (USD)",
     sApiNeedKey: "Cần lưu khóa API ở phần Kết nối ở trên.",
-    sCuNote: "Điều khiển máy được cấu hình ở trang Điều khiển máy.",
+    sCuNote: "Điều khiển máy được cấu hình ở Tính năng › Điều khiển máy.",
     sSaveFail: "Không lưu được.",
   },
   en: {

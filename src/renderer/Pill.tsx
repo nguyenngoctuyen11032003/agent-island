@@ -15,8 +15,7 @@ import { useAppIcons } from "./appIcons";
 import type { AgentSource } from "../core/types";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api, onEvent } from "./ipc-ns";
-import { releaseHold, setHold, setMediaPill, useLiveMotion, wheelTicks, wheelVolume } from "./live-motion";
-import { pillProgressPercent } from "./live/model";
+import { coalesceTicks, releaseHold, setHold, setMediaPill, useLiveMotion, wheelTicks, wheelVolume } from "./live-motion";
 import { isRealKey } from "./i18n/ime";
 
 /** Dữ liệu nhạc (có ảnh bìa) lấy từ snapshot, không gửi kèm hoạt động để giảm dung lượng IPC. */
@@ -185,18 +184,20 @@ export function Pill({ arb, sessions, dnd, now, onOpen, media, saving = false, r
     const w = wheelTicks(acc.current, e.deltaY, e.deltaMode);
     acc.current = w.rest;
     if (!w.ticks) return;
-    const apply = (base: number | null) => {
+    const cached = vol.current && Date.now() - vol.current.at < 5000 ? vol.current.level : undefined;
+    if (cached !== undefined) applyVolume(cached, w.ticks); else readAndApply(w.ticks);
+  };
+  const applyVolume = (base: number | null, ticks: number) => {
       if (base === null) { setVolFlash({ level: null, at: Date.now() }); return; }
-      const next = wheelVolume(base, w.ticks);
+      const next = wheelVolume(base, ticks);
       vol.current = { level: next, at: Date.now() };
       setVolFlash({ level: next, at: Date.now() });
       // Gộp các nấc cuộn liên tiếp: chỉ gửi mức cuối sau 120 ms.
       clearTimeout(sendTimer.current);
       sendTimer.current = setTimeout(() => { void api("controls").cmd({ type: "volume", level: next }).catch(() => undefined); }, 120);
-    };
-    const cached = vol.current && Date.now() - vol.current.at < 5000 ? vol.current.level : undefined;
-    if (cached !== undefined) apply(cached); else void readMasterVolume().then(apply);
   };
+  // apply chỉ đụng ref và setState (ổn định) nên giữ bản đầu tiên là đủ.
+  const [readAndApply] = useState(() => coalesceTicks(readMasterVolume, applyVolume));
   const cmd = (c: "toggle" | "next") => {
     if (c === "toggle") setOptPlaying({ v: !mediaPlaying, at: Date.now() });
     void window.island.invoke("media:cmd", c);
@@ -213,11 +214,9 @@ export function Pill({ arb, sessions, dnd, now, onOpen, media, saving = false, r
   // Nhạc vừa tạm dừng (không còn là hoạt động) nhưng chuột còn trên viên thuốc: vẽ viên thuốc nhạc từ dữ liệu media.
   const pausedMedia = hasMedia && !mediaActive && !arb.primary ? media : undefined;
 
-  // M9: hoạt động chính có summary.progress → thanh tiến độ mỏng (transform) + aria; vắng thì viên thuốc không đổi gì.
-  const pct = pillProgressPercent(arb.primary?.summary);
-  const label = arb.primary?.summary.text ? `Agent Island: ${arb.primary.summary.text}${pct !== undefined ? `, ${pct}%` : ""}` : "Agent Island";
+  const label = arb.primary?.summary.text ? `Agent Island: ${arb.primary.summary.text}` : "Agent Island";
   return (
-    <button className={`pill ${playing ? "" : "still"} ${showCtrls ? "has-ctrls" : ""}${pct !== undefined ? " lva-has-prog" : ""}`} onClick={onOpen} aria-label={label}
+    <button className={`pill ${playing ? "" : "still"} ${showCtrls ? "has-ctrls" : ""}`} onClick={onOpen} aria-label={label} data-gesture-zone={hasMedia ? "music" : undefined}
       onPointerEnter={() => setHovered(true)} onPointerLeave={() => { setHovered(false); releaseHold(); }} onWheel={onWheel}>
       {pausedMedia ? (
         <>
@@ -256,11 +255,6 @@ export function Pill({ arb, sessions, dnd, now, onOpen, media, saving = false, r
         ))
       )}
       {dnd && <Icon name="moon" size={11} />}
-      {pct !== undefined && (
-        <span className="lva-pill-prog" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
-          <span className="lva-pill-fill" style={{ transform: `scaleX(${pct / 100})`, color: TONE[arb.primary?.summary.tone ?? "info"] }} />
-        </span>
-      )}
     </button>
   );
 }

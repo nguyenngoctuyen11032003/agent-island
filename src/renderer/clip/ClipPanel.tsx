@@ -18,6 +18,8 @@ export interface ClipPanelViewProps {
   feedback: string;
   /** Đang chờ bấm lần hai để xóa tất cả. */
   confirmClear: boolean;
+  /** Đang dán: khóa nút Dán để bấm đúp không dán hai lần. */
+  pasting?: boolean;
   onQuery(q: string): void;
   onPaste(item: ClipItem): void;
   onCopy(item: ClipItem): void;
@@ -27,7 +29,7 @@ export interface ClipPanelViewProps {
   onRetry(): void;
 }
 
-function Row({ t, it, now, onPaste, onCopy, onPin, onRemove }: { t: Tc; it: ClipItem; now: number } & Pick<ClipPanelViewProps, "onPaste" | "onCopy" | "onPin" | "onRemove">) {
+function Row({ t, it, now, pasting, onPaste, onCopy, onPin, onRemove }: { t: Tc; it: ClipItem; now: number; pasting?: boolean } & Pick<ClipPanelViewProps, "onPaste" | "onCopy" | "onPin" | "onRemove">) {
   const p = previewText(it.text);
   const meta = [it.pinned ? t("pinned") : "", ageLabel(now, it.ts, t), it.app ? t("from", { app: it.app }) : ""].filter(Boolean).join(" · ");
   return (
@@ -38,7 +40,7 @@ function Row({ t, it, now, onPaste, onCopy, onPin, onRemove }: { t: Tc; it: Clip
         <span className="clp-meta">{meta}</span>
       </div>
       <div className="clp-actions">
-        <Button size="sm" variant="secondary" aria-label={t("pasteLabel", { text: p })} onClick={() => onPaste(it)}>{t("pasteBtn")}</Button>
+        <Button size="sm" variant="secondary" aria-label={t("pasteLabel", { text: p })} disabled={pasting} onClick={() => onPaste(it)}>{t("pasteBtn")}</Button>
         <Button size="sm" variant="ghost" aria-label={t("copyLabel", { text: p })} onClick={() => onCopy(it)}>{t("copyBtn")}</Button>
         <IconButton icon="pin" size={14} active={it.pinned} label={it.pinned ? t("unpinLabel", { text: p }) : t("pinLabel", { text: p })} onClick={() => onPin(it)} />
         <IconButton icon="trash" size={14} tone="danger" label={t("removeLabel", { text: p })} onClick={() => onRemove(it)} />
@@ -68,7 +70,7 @@ export function ClipPanelView(p: ClipPanelViewProps) {
       {p.load === "loading" && <Skeleton rows={3} label={t("loading")} />}
       {p.load === "error" && <ErrorState title={t("loadError")} detail={t("loadErrorHint")} retryLabel={t("retry")} onRetry={p.onRetry} />}
 
-      {p.load === "ready" && state === "off" && <EmptyState icon="clip" title={t("offTitle")} hint={t("offHint")} action={{ label: t("openSettings"), onClick: () => void window.island.invoke("app:settings", "#tools") }} />}
+      {p.load === "ready" && state === "off" && <EmptyState icon="clip" title={t("offTitle")} hint={t("offHint")} action={{ label: t("openSettings"), onClick: () => void window.island.invoke("app:settings", "#clip") }} />}
 
       {p.load === "ready" && state !== "off" && (
         <>
@@ -78,10 +80,10 @@ export function ClipPanelView(p: ClipPanelViewProps) {
             {status?.lastSkip ? <span className="clp-skip"> · {t("skipped", { why: t(SKIP_KEY[status.lastSkip]) })}</span> : null}
           </p>
           {p.items.length === 0
-            ? <EmptyState icon="clip" title={searching ? t("noMatch") : t("emptyTitle")} hint={searching ? t("noMatchHint") : t("emptyHint")} />
+            ? <EmptyState icon="clip" title={searching ? t("noMatch") : t("emptyTitle")} hint={searching ? t("noMatchHint") : undefined} />
             : (
               <ul className="clp-list" role="list" aria-label={t("list")}>
-                {p.items.map((it) => <Row key={it.id} t={t} it={it} now={p.now} onPaste={p.onPaste} onCopy={p.onCopy} onPin={p.onPin} onRemove={p.onRemove} />)}
+                {p.items.map((it) => <Row key={it.id} t={t} it={it} now={p.now} pasting={p.pasting} onPaste={p.onPaste} onCopy={p.onCopy} onPin={p.onPin} onRemove={p.onRemove} />)}
               </ul>
             )}
           {(status?.count ?? 0) > 0 && (
@@ -104,6 +106,12 @@ export interface ClipPanelProps {
   now?: () => number;
 }
 
+/** Không đọc được cài đặt thì coi như đã đặt (không tự bật: riêng tư). */
+async function neverSet(): Promise<boolean> {
+  const r = await window.island.invoke<{ settings?: { features?: { clip?: { userSet?: boolean } } } } | undefined>("settings:get");
+  return !!r?.settings && r.settings.features?.clip?.userSet !== true;
+}
+
 /**
  * Tab/khối Lịch sử clipboard: tìm kiếm, danh sách, ghim, dán dạng thuần, xóa, trạng thái "đang tắt / chỉ RAM / đã mã hóa".
  * Cập nhật theo sự kiện `clip:changed` (không có poll). Người tích hợp thay phần clipboard của ToolsTab bằng <ClipPanel />.
@@ -122,6 +130,8 @@ export function ClipPanel({ api, now = Date.now }: ClipPanelProps) {
   qRef.current = query;
   const seq = useRef(0);
   const autoOn = useRef(false);
+  const pasteLock = useRef(false);
+  const [pasting, setPasting] = useState(false);
   const loadRef = useRef<ClipLoad>("loading");
   loadRef.current = load;
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
@@ -130,10 +140,10 @@ export function ClipPanel({ api, now = Date.now }: ClipPanelProps) {
     const my = ++seq.current;
     try {
       let st = await a.status();
-      // Người dùng đã mở tab Clipboard (module đang bật) mà lịch sử còn tắt: tự bật một lần, khỏi phải đi vào Cài đặt.
+      // Mở tab mà lịch sử còn tắt và người dùng CHƯA TỪNG tự đặt: tự bật một lần. Đã tắt tay (userSet) thì tôn trọng.
       if (!st.enabled && !autoOn.current) {
         autoOn.current = true;
-        try { await window.island.invoke("settings:set", { features: { clip: { enabled: true } } }); st = await a.status(); } catch { /* giữ trạng thái tắt */ }
+        try { if (await neverSet()) { await window.island.invoke("settings:set", { features: { clip: { enabled: true } } }); st = await a.status(); } } catch { /* giữ trạng thái tắt */ }
       }
       const q = qRef.current.trim();
       const list = st.enabled ? (q ? await a.search(q) : await a.list()) : [];
@@ -155,10 +165,17 @@ export function ClipPanel({ api, now = Date.now }: ClipPanelProps) {
   return (
     <ClipPanelView t={t} load={load} status={status} items={items} query={query} now={now()} feedback={feedback} confirmClear={confirmClear}
       onQuery={setQuery}
-      onPaste={(it) => act(async () => {
-        const r = await a.pastePlain(it.id);
-        say(!r.ok ? "fbMissing" : r.pasted ? "fbPasted" : "fbCopied");
-      })}
+      pasting={pasting}
+      onPaste={(it) => {
+        if (pasteLock.current) return;
+        pasteLock.current = true; setPasting(true);
+        act(async () => {
+          try {
+            const r = await a.pastePlain(it.id);
+            say(!r.ok ? "fbMissing" : r.pasted ? "fbPasted" : "fbCopied");
+          } finally { pasteLock.current = false; if (alive.current) setPasting(false); }
+        });
+      }}
       onCopy={(it) => act(async () => { say((await a.copy(it.id)) ? "fbCopiedOnly" : "fbMissing"); })}
       onPin={(it) => act(async () => { if (await a.pin(it.id, !it.pinned)) say(it.pinned ? "fbUnpinned" : "fbPinned"); else say("fbMissing"); void refresh(); })}
       onRemove={(it) => act(async () => { say((await a.remove(it.id)) ? "fbRemoved" : "fbMissing"); void refresh(); })}

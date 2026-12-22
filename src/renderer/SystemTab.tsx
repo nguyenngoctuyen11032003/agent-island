@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Skeleton } from "./design";
 import { useT } from "./i18n";
 import { Icon } from "./icons";
@@ -34,6 +34,15 @@ export function SystemTab({ s }: { s?: SystemState }) {
     return () => { void window.island.invoke("system:watch", false); };
   }, []);
   // Đang chờ số liệu đầu tiên: khung xương (không còn dấu "…" trần).
+  const [until, setUntil] = useState(0);
+  useEffect(() => { void Promise.resolve().then(() => window.island.invoke<{ settings?: { systemAlertSnoozeUntil?: number } }>("settings:get")).then((r) => setUntil(r?.settings?.systemAlertSnoozeUntil ?? 0), () => undefined); }, []);
+  const mute = (min: number) => { void window.island.invoke("system:snooze", min).then(() => setUntil(min ? Date.now() + min * 60_000 : 0), () => undefined); };
+  const muted = until > Date.now();
+  const muteBtn = (
+    <button className="link" onClick={() => mute(muted ? 0 : 60)}>
+      {muted ? `${t("controls.mutedUntil" as never)} ${new Date(until).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} · ${t("controls.unmuteAlerts" as never)}` : t("muteAlerts")}
+    </button>
+  );
   if (!s) return <div className="sys v2"><Skeleton rows={3} label={t("controls.loading" as never)} /></div>;
   const diskPct = s.diskTotalGb ? 100 - ((s.diskFreeGb ?? 0) / s.diskTotalGb) * 100 : undefined;
   const maxCpu = Math.max(1, ...s.top.map((p) => p.cpu));
@@ -56,7 +65,7 @@ export function SystemTab({ s }: { s?: SystemState }) {
       )}
       {s.top.length > 0 && (
         <section className="card">
-          <div className="card-head"><Icon name="system" size={13} /><span>{t("topProcs")}</span><span className="grow" /><button className="link" onClick={() => window.island.invoke("system:snooze", 60)}>{t("muteAlerts")}</button></div>
+          <div className="card-head"><Icon name="system" size={13} /><span>{t("topProcs")}</span><span className="grow" />{muteBtn}</div>
           <ul className="procs">
             {s.top.map((p) => (
               <li key={p.pid}>
@@ -71,7 +80,7 @@ export function SystemTab({ s }: { s?: SystemState }) {
           </ul>
         </section>
       )}
-      {s.top.length === 0 && <button className="link" onClick={() => window.island.invoke("system:snooze", 60)}>{t("muteAlerts")}</button>}
+      {s.top.length === 0 && muteBtn}
     </div>
   );
 }

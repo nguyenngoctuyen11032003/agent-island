@@ -13,8 +13,6 @@ import { isTrustedSender, type TrustContext } from "./sender-trust";
  */
 
 export interface SecurityDeps {
-  /** Mô-đun Điều khiển (camera Gương) đang bật? */
-  controlsOn(): boolean;
   log(msg: string): void;
   /** Chế độ dev (vite) — CHỈ có nghĩa khi `!app.isPackaged`; bản đóng gói luôn coi là false. */
   dev: boolean;
@@ -50,13 +48,13 @@ export function hardenSession(ses: Session, deps: SecurityDeps, ctx: TrustContex
   ses.setPermissionRequestHandler((wc, permission, cb, details) => {
     const d = details as unknown as { requestingUrl?: string; isMainFrame?: boolean; mediaTypes?: string[] };
     const url = urlOf(wc, d.requestingUrl);
-    const ok = decidePermission({ permission, role: roleFromUrl(wc?.getURL()), requestingUrl: url, mediaTypes: d.mediaTypes, controlsOn: deps.controlsOn(), isMainFrame: d.isMainFrame }, ctx) && !!wc && isAppWindow(wc.id);
+    const ok = decidePermission({ permission, role: roleFromUrl(wc?.getURL()), requestingUrl: url, mediaTypes: d.mediaTypes, isMainFrame: d.isMainFrame }, ctx) && !!wc && isAppWindow(wc.id);
     if (!ok) deps.log(`[sec] từ chối quyền trình duyệt "${String(permission).slice(0, 40)}"`);
     cb(ok);
   });
   ses.setPermissionCheckHandler((wc, permission, _origin, details) => {
     const d = details as unknown as { requestingUrl?: string; isMainFrame?: boolean; mediaType?: string };
-    return !!wc && isAppWindow(wc.id) && decidePermission({ permission, role: roleFromUrl(wc.getURL()), requestingUrl: urlOf(wc, d.requestingUrl), mediaTypes: d.mediaType && d.mediaType !== "unknown" ? [d.mediaType] : undefined, controlsOn: deps.controlsOn(), isMainFrame: d.isMainFrame }, ctx);
+    return !!wc && isAppWindow(wc.id) && decidePermission({ permission, role: roleFromUrl(wc.getURL()), requestingUrl: urlOf(wc, d.requestingUrl), mediaTypes: d.mediaType && d.mediaType !== "unknown" ? [d.mediaType] : undefined, isMainFrame: d.isMainFrame }, ctx);
   });
   // Thiết bị (USB/HID/serial/Bluetooth): tắt hẳn.
   ses.setDevicePermissionHandler(() => false);

@@ -43,7 +43,7 @@ function NotificationsSettings({ settings, t: tr, setFeature, setMsg, reload }: 
   return (
     <>
       <Group title={t("notifications.center")}>
-        <Row title={t("notifications.enable")} desc={on ? undefined : t("notifications.moduleOff")}>
+        <Row title={t("notifications.enable")}>
           <Toggle on={on} onChange={(v) => void toggleModule(v)} label={t("notifications.enable")} />
         </Row>
         <Row title={t("notifications.test")}>
@@ -80,7 +80,7 @@ function NotificationsSettings({ settings, t: tr, setFeature, setMsg, reload }: 
 
       <Group title={t("notifications.groupVip")}>
         <Row title={t("notifications.vipList")} desc={t("notifications.vipListDesc")} stack>
-          <TextIn v={f.vipList.join(", ")} placeholder="Teams, Outlook, Nguyễn Văn A" onCommit={(s) => void setFeature("notifications", { vipList: parseList(s, false) })} />
+          <TextIn v={f.vipList.join(", ")} placeholder="Teams, Outlook, Alex" onCommit={(s) => void setFeature("notifications", { vipList: parseList(s, false) })} />
           <div className="pk-actions ntf-sugg" role="group" aria-label={t("notifications.vipSuggest")}>
             <span className="muted">{t("notifications.vipSuggest")}:</span>
             {VIP_SUGGESTIONS.map((v) => (

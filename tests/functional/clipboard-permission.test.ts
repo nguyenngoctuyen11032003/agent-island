@@ -3,7 +3,7 @@ import { allowMedia } from "../../src/main/features/controls";
 
 // Lỗi thật: sau khi trình xử lý quyền chỉ còn cho phép "media", navigator.clipboard.writeText bị từ chối
 // ("Write permission denied") nên mọi nút Sao chép (tin nhắn, khối code) im lặng không làm gì.
-const base = { isIsland: true, mediaTypes: undefined, controlsOn: false } as const;
+const base = { isIsland: true, mediaTypes: undefined } as const;
 
 describe("quyền clipboard của cửa sổ island", () => {
   it("cho phép ghi văn bản đã lọc (nút Sao chép)", () => {
@@ -18,6 +18,6 @@ describe("quyền clipboard của cửa sổ island", () => {
   it("giữ hành vi cũ của micro và camera", () => {
     expect(allowMedia({ ...base, permission: "media", mediaTypes: ["audio"] })).toBe(true);
     expect(allowMedia({ ...base, permission: "media", mediaTypes: ["video"] })).toBe(false);
-    expect(allowMedia({ ...base, permission: "media", mediaTypes: ["video"], controlsOn: true })).toBe(true);
+    expect(allowMedia({ ...base, permission: "media", mediaTypes: ["video"] })).toBe(false);
   });
 });

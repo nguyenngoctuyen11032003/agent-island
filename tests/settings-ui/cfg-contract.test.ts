@@ -80,12 +80,12 @@ describe("hợp đồng cfg main ↔ renderer", () => {
   });
   it("A6-02: đặt lại toàn bộ truyền xác nhận true và áp bản vá; module về mặc định", async () => {
     const s = mk({ accent: "#ff0000", glassBlur: 3 });
-    s.modules = { ...s.modules, game: false, inbox: false };
+    s.modules = { ...s.modules, profile: false, inbox: false };
     const w = wire(s);
     await w.api.resetAll();
     expect(w.get().accent).toBe(DEFAULTS.accent);
     expect(w.get().glassBlur).toBe(DEFAULTS.glassBlur);
-    expect(w.get().modules.game).toBe(DEFAULTS.modules.game);
+    expect(w.get().modules.profile).toBe(DEFAULTS.modules.profile);
     expect(w.get().modules.inbox).toBe(DEFAULTS.modules.inbox);
   });
   it("A6-02: pairing (NEVER_NS) không bị đặt lại", async () => {

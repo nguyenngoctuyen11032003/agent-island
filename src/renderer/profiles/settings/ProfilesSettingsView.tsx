@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
-import { DEFAULT_PRIORITY, type Profile, type ProfileId, type ProfileSettings } from "../../../core/profile-types";
+import { type Profile, type ProfileId, type ProfileSettings } from "../../../core/profile-types";
 import type { Lang } from "../../i18n";
 import { HotkeyInput } from "../../HotkeyInput";
 import { ConfirmButton, Group, Num, Row, Toggle } from "../../settings-ui";
 import type { SaveResult } from "../client";
 import { makeTp, type ProfKey, type Tp } from "../i18n";
-import { ALL_DAYS, canMove, effectivePriority, hhmmToMin, minToHHMM, movePriority, orderProfiles, toggleDay } from "../model";
+import { ALL_DAYS, canMove, effectivePriority, hhmmToMin, minToHHMM, movePriority, orderProfiles, toggleDay, resetAllProfiles } from "../model";
 import { AppList } from "./AppList";
 import { Learned } from "./Learned";
 import { NewProfile } from "./NewProfile";
@@ -71,9 +71,8 @@ export function ProfilesSettingsView({ lang, settings: s, profiles, actions, onC
   };
   const resetAll = async () => {
     try {
-      for (const id of Object.keys(s.builtinPatch)) await actions.reset(id as ProfileId);
-      await actions.setPriority([...DEFAULT_PRIORITY]);
-      onChanged(); setMsg(t("s_resetDone"));
+      const ok = await resetAllProfiles(actions, Object.keys(s.builtinPatch) as ProfileId[]);
+      onChanged(); setMsg(t(ok ? "s_resetDone" : "s_saveFail"));
     } catch { fail(t("s_saveFail")); }
   };
 

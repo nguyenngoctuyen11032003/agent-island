@@ -5,11 +5,11 @@ import { useArtColor } from "./art";
 import { EmptyState, IconButton } from "./design";
 import { artTheme } from "./ent/contrast";
 import { mediaM5, sendMediaCmd } from "./ent/client";
-import { useMasterPeak, useReducedMotion, useEntSettings } from "./ent/hooks";
+import { useReducedMotion, useEntSettings } from "./ent/hooks";
 import { useTe } from "./ent/i18n";
 import { controlsFor, seekKeyStep, sessionChips } from "./ent/media-model";
 import { emitLyricsOffset } from "./media-extras/lyrics-view";
-import { LyricsOffsetRow, LyricsSourcesList, PeakWave, SessionSwitcher } from "./ent/MediaParts";
+import { LyricsOffsetRow, LyricsSourcesList, SessionSwitcher } from "./ent/MediaParts";
 import { sanitizeSources } from "./ent/sanitize";
 import { useT } from "./i18n";
 import { Icon } from "./icons";
@@ -46,7 +46,6 @@ const NEXT_REPEAT: Record<RepeatMode, RepeatMode> = { off: "all", all: "one", on
 /** Cài đặt/nguồn tùy chọn cho MediaCard (test hoặc người tích hợp đã có sẵn). Không truyền thì thẻ tự đọc cài đặt "ent" một lần. */
 export interface MediaCardEnt {
   tint?: boolean;
-  visualizer?: boolean;
   /** Lệch lời theo bài (ms), khóa = cacheKey(title, artist, dur). */
   offsets?: Record<string, number>;
   /** Danh sách nguồn lời; null = đang tải. Không truyền thì tải khi mở mục "Lời bài hát". */
@@ -69,7 +68,6 @@ export function MediaCard({ m, now, ent, onWheel }: { m: MediaState; now: number
   const { t: te } = useTe();
   const cfg = useEntSettings(!ent).settings.media;
   const tint = ent?.tint ?? cfg.tintFromCover;
-  const visualizer = ent?.visualizer ?? cfg.visualizer;
   const artCol = useArtColor(m.art);
   const col = tint ? artCol : null;
   // Bảng màu theo bìa tính bằng lõi core/art-contrast (qua ent/contrast): chữ, thanh, chip luôn đạt WCAG AA.
@@ -93,7 +91,6 @@ export function MediaCard({ m, now, ent, onWheel }: { m: MediaState; now: number
   const ctl = controlsFor(m.caps, playing, m.dur > 0);
   const chips = sessionChips(m.sessions, m.id);
   const reduced = useReducedMotion();
-  const peak = useMasterPeak({ enabled: visualizer && playing, expanded: true });
 
   const cmd = (c: "toggle" | "next" | "prev") => () => {
     if (c === "toggle") setOpt({ playing: !playing, pos, shuffle: shuffleOn, repeat: repeatMode, setAt: Date.now(), baseAt: m.at });
@@ -154,7 +151,7 @@ export function MediaCard({ m, now, ent, onWheel }: { m: MediaState; now: number
           <div className="title big sens" title={m.title}>{m.title}</div>
           <div className="sub sens">{m.artist && <span className="artist">{m.artist}</span>}<span className="app-tag" title={m.app}>{m.app}</span></div>
         </div>
-        {visualizer ? <PeakWave peak={peak} reduced={reduced || !playing} /> : <Wave active={playing} bars={5} size={22} color={col ? "var(--ent-bar, var(--art))" : "var(--accent)"} />}
+        <Wave active={playing} bars={5} size={22} color={col ? "var(--ent-bar, var(--art))" : "var(--accent)"} />
       </div>
       <SessionSwitcher chips={chips} pinned={m.pinned === true} failed={selFailed} onSelect={select} />
       {m.dur > 0 && (

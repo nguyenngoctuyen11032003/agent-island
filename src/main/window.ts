@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { Settings } from "./settings";
 import { contentAlignOf, normalizePrefs } from "../core/placement";
+import { HIT_EXIT_PAD } from "../core/hit-zone";
 import { secureWebPreferences } from "./security/web-prefs";
 
 export const WIN_W = 560;
@@ -96,22 +97,40 @@ export const WIN_TALL_H = 820;
  * Ngoài vùng hình dạng, chuột xuyên qua ở mức hệ điều hành. rect = null: trả về chế độ cũ (Orb/ẩn dùng bật/tắt xuyên chuột).
  */
 let shapeOn = false;
+let shapeRect: { left: number; top: number; right: number; bottom: number } | null = null;
 export function islandShapeOn(): boolean { return shapeOn; }
 export function setIslandShape(win: BrowserWindow, rect: { left: number; top: number; right: number; bottom: number } | null): void {
   if (win.isDestroyed()) return;
   if (!rect || !Number.isFinite(rect.left + rect.top + rect.right + rect.bottom)) {
+    // Đang có hình dạng mà bỏ đi (Orb, viên thuốc xuyên chuột): trả về xuyên chuột, renderer bật lại khi con trỏ vào.
+    // Chỉ lúc CHUYỂN: gọi lại khi con trỏ đang trên Orb thì không được giật quyền bắt chuột.
+    if (shapeOn) win.setIgnoreMouseEvents(true, { forward: true });
     shapeOn = false;
+    shapeRect = null;
     win.setShape([{ x: 0, y: 0, width: WIN_TALL_W, height: WIN_TALL_H }]);
     return;
   }
   shapeOn = true;
+  shapeRect = rect;
   // Nới rộng vài px (định luật Fitts + vùng hysteresis ở core/hit-zone); cạnh trên luôn tới mép cửa sổ.
-  const pad = 24;
+  // Phần nới chặn cú bấm xuống ứng dụng phía sau: chỉ đủ cho vùng hysteresis và bóng đổ (~13 px).
+  const pad = HIT_EXIT_PAD + 2;
   const x = Math.max(0, Math.floor(rect.left - pad));
   const right = Math.min(WIN_TALL_W, Math.ceil(rect.right + pad));
   const bottom = Math.min(WIN_TALL_H, Math.ceil(rect.bottom + pad));
   win.setIgnoreMouseEvents(false);
   win.setShape([{ x, y: 0, width: Math.max(1, right - x), height: Math.max(1, bottom) }]);
+}
+
+/**
+ * Vùng "con trỏ còn ở trên island" cho pointer-watch: chữ nhật island (nới HIT_EXIT_PAD, cạnh trên mở tới mép cửa sổ), không phải cả
+ * cửa sổ. Ra khỏi vùng hình dạng thì renderer không còn nhận mousemove, chỉ main biết con trỏ đã đi. Orb/xuyên chuột: cả cửa sổ.
+ */
+export function islandHitBounds(win: BrowserWindow): { x: number; y: number; width: number; height: number } {
+  const b = win.getBounds();
+  if (!shapeOn || !shapeRect) return b;
+  const x = Math.floor(shapeRect.left - HIT_EXIT_PAD), right = Math.ceil(shapeRect.right + HIT_EXIT_PAD);
+  return { x: b.x + x, y: b.y, width: right - x, height: Math.ceil(shapeRect.bottom + HIT_EXIT_PAD) };
 }
 
 /** Giữ để tương thích: cỡ cửa sổ không đổi theo tab nữa. */

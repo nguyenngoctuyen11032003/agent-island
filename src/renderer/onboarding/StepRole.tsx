@@ -19,7 +19,7 @@ export const LABEL: Record<PresetId, { name: OnbKey; desc: OnbKey; icon: string 
 
 export const TAB_LABEL: Record<string, OnbKey> = {
   assistant: "tabAssistant", timer: "tabTimer", notes: "tabNotes", system: "tabSystem", today: "tabToday", controls: "tabControls",
-  study: "tabStudy", inbox: "tabInbox", agents: "tabAgents", clip: "tabClip", shelf: "tabShelf", lyrics: "tabLyrics", quick: "tabQuick", liveact: "tabLiveact",
+  inbox: "tabInbox", agents: "tabAgents", clip: "tabClip", shelf: "tabShelf", lyrics: "tabLyrics", quick: "tabQuick",
 };
 
 /** Bước 2: "Bạn làm gì?" — chọn nhiều nhóm (preset). Danh sách tải từ `onb:presets`; áp dụng khi bấm Tiếp tục (xem Onboarding.tsx). */

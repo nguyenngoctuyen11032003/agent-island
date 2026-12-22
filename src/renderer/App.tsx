@@ -15,7 +15,7 @@ import { BubblePair, IslandFrame } from "./island/index";
 import { chooseView, viewSize } from "../core/island-view";
 import type { IslandView } from "../core/m7-types";
 import { IslandRecDot } from "./notes";
-import { KeyHints, useFocusMode, useIslandGestures } from "./input";
+import { useFocusMode, useIslandGestures } from "./input";
 import { Expanded, type View } from "./Expanded";
 import { findTab } from "./tabs-registry";
 import { ackActivity, AgentNotice, GenericNotice, isMergedNotice, MergedNotice } from "./Notice";
@@ -23,7 +23,7 @@ import { permDefaults } from "./permq/defaults";
 import { Pill, bubbleBody } from "./Pill";
 import { InboxBadge } from "./InboxTab";
 import { ProfileBadge } from "./profiles/ProfileBadge";
-import { MovieEdge, ProgressChips, useGamepadNav, useHandheld } from "./ent";
+import { MovieEdge } from "./ent";
 import type { InboxSnapData } from "./tabs/inbox";
 import { LangContext } from "./i18n";
 import { themeVars } from "./themes";
@@ -32,6 +32,8 @@ import type { MediaState } from "./MediaTab";
 import type { Activity } from "../core/activity";
 import type { PeekData } from "../core/peek-rules";
 import { PeekView } from "./PeekView";
+import { createEscTracker } from "./island/esc-tracker";
+import { hasNewHold, nextTab } from "./island/nav";
 import { ReminderNotice, reminderOf } from "./calendar/ReminderNotice";
 import { api } from "./ipc-ns";
 import { currentHoverDelay, onHoldChange } from "./live-motion";
@@ -151,6 +153,7 @@ export function App() {
   const heldRef = useRef<Activity | null>(null);
   const [openSession, setOpenSession] = useState<{ id: string | null; n: number }>({ id: null, n: 0 });
   const [view, setView] = useState<View>("home");
+  const consumeSession = useCallback(() => setOpenSession((o) => (o.id ? { id: null, n: o.n } : o)), []);
   const [autoListen, setAutoListen] = useState(0);
   const [focusSignal, setFocusSignal] = useState(0);
   const [contentH, setContentH] = useState(120);
@@ -172,6 +175,8 @@ export function App() {
   const hardPinnedRef = useRef(false);
   hardPinnedRef.current = hardPinned;
   const insideRef = useRef(false);
+  // Người dùng chủ ý thu gọn khi con trỏ còn trên island: không tự bung lại cho tới khi con trỏ rời ra rồi vào lại.
+  const closedHere = useRef(false);
   // Viên thuốc xuyên chuột (passThrough): con trỏ trên viên thuốc vẫn bấm được cửa sổ bên dưới.
   const captureRef = useRef(true);
 
@@ -210,7 +215,9 @@ export function App() {
   const requestCollapse = useCallback((t: CollapseTrigger) => {
     const d = decideCollapse(decisionHolds(), t);
     if (d === "ignore" || d === "consume") return d;
-    if (isHeld(holdsRef.current)) setForceClosed(true);
+    // Kể cả khi hold đã thả (đang trong 6 s ân hạn / 12 s báo hoạt động kết thúc): thu chủ ý là thu ngay.
+    setForceClosed(true); setNoticeOpen(false);
+    closedHere.current = insideRef.current;
     if (d === "to-orb") setLiveOrb(true);
     setPinned(false); setHoverOpen(false);
     return d;
@@ -230,8 +237,11 @@ export function App() {
   // Viên thuốc có nút nhạc: đợi lâu hơn, và không bung khi chuột đang trên nút / vừa cuộn chỉnh âm lượng (live-motion.ts).
   const [holdTick, setHoldTick] = useState(0);
   useEffect(() => onHoldChange(() => setHoldTick((n) => n + 1)), []);
+  const noticeArb = snap?.arb?.mode === "notice"; // thông báo tắt dưới con trỏ đứng yên: hẹn lại để viên thuốc bung
   useEffect(() => {
+    if (!inside) closedHere.current = false;
     if (inside && !openOnHover) return;
+    if (inside && closedHere.current && !noticeUp.current) return;
     const d = inside ? (noticeUp.current ? 120 : currentHoverDelay(passThrough ? 400 : 120)) : 600;
     if (!Number.isFinite(d)) return;
     const t = setTimeout(() => {
@@ -241,7 +251,7 @@ export function App() {
       setHoverOpen(inside); setPeeking(false);
     }, d);
     return () => clearTimeout(t);
-  }, [inside, openOnHover, passThrough, holdTick]);
+  }, [inside, openOnHover, passThrough, holdTick, noticeArb]);
 
   useEffect(() => { void window.island.invoke("island:pinned", pinned); void window.island.invoke("island:hit", inside); if (!pinned) void window.island.invoke("island:keyboard", false); }, [pinned]);
   // Báo main chuột đang trên island để nó dò con trỏ rời (không dò khi nhàn rỗi).
@@ -312,17 +322,16 @@ export function App() {
   useEffect(() => window.island.onPointerOut(() => { if (insideRef.current) { insideRef.current = false; setInside(false); void window.island.invoke("island:hit", false); } }), []);
   // Main báo "collapse" khi bấm Esc (before-input-event) hoặc khi bắt đầu chụp/quay. Esc: thành phần bên trong có thể đã dùng nó (đóng bảng chọn, kết thúc Live:
   // preventDefault) — đợi một nhịp ngắn để xem phím có bị "tiêu thụ" không; đã tiêu thụ thì KHÔNG thu island thêm.
-  const lastEsc = useRef<{ at: number; ev: KeyboardEvent } | null>(null);
+  const esc = useRef(createEscTracker()).current;
   useEffect(() => {
-    const k = (e: KeyboardEvent) => { if (e.key === "Escape") lastEsc.current = { at: performance.now(), ev: e }; };
-    window.addEventListener("keydown", k);
-    return () => window.removeEventListener("keydown", k);
-  }, []);
+    window.addEventListener("keydown", esc.capture, true);
+    window.addEventListener("keydown", esc.bubble);
+    return () => { window.removeEventListener("keydown", esc.capture, true); window.removeEventListener("keydown", esc.bubble); };
+  }, [esc]);
   useEffect(() => window.island.onCollapse((why?: string) => {
     if (why === "capture") { requestCollapse("capture-start"); return; }
     setTimeout(() => {
-      const k = lastEsc.current;
-      if (k && performance.now() - k.at < 500 && k.ev.defaultPrevented) return;
+      if (esc.consumed()) return;
       requestCollapse("esc");
     }, 60);
   }), [requestCollapse]);
@@ -337,7 +346,7 @@ export function App() {
     if (id === "voice") { setView("assistant"); setAutoListen((n) => n + 1); }
     else if (id === "live") { setView("assistant"); requestLive(); }
     else setView(id as View);
-    setPinned(true); setFocusSignal((n) => n + 1);
+    pin("pin-hard"); setFocusSignal((n) => n + 1); // mở tab chủ động = ghim cứng, kể cả khi đang ghim mềm
   };
   useEffect(() => window.island.onOpenTab(openTab), []);
   // Phím tắt trợ lý / nói: nhấn lần 1 mở tab, lần 2 (đang mở đúng tab đó) thu island lại.
@@ -388,7 +397,12 @@ export function App() {
   // h-logic: đang giữ hoạt động (Live, đang trả lời, đang đọc, đang gõ, đang kéo thả): island đang mở thì KHÔNG tự thu vì rê chuột ra / mất focus / bấm ra ngoài / hết hẹn;
   // chỉ thu khi người dùng chủ ý (requestCollapse) hoặc hoạt động xong + 6 s ân hạn (để kịp nhìn kết quả).
   const keep = useGrace(holds.length > 0, HOLD_GRACE_MS) && !forceClosed; // thu gọn CHỦ Ý (forceClosed) thì thu ngay, không chờ ân hạn
-  useEffect(() => { if (holds.length === 0) setForceClosed(false); }, [holds.length]);
+  const prevReasons = useRef<string[]>([]);
+  useEffect(() => {
+    const next = holds.map((h) => h.reason);
+    if (hasNewHold(prevReasons.current, next)) setForceClosed(false);
+    prevReasons.current = next;
+  }, [holds]);
   useEffect(() => { if (pinned || hoverOpen) setForceClosed(false); }, [pinned, hoverOpen]);
   const holdOpen = (keep && wasExpanded.current) || noticeOpen;
   const wantExpanded = pinned || holdOpen || (hoverOpen && (wasExpanded.current || arb?.mode !== "notice"));
@@ -449,7 +463,9 @@ export function App() {
   const cmode: Mode | "orb" = orb.view.disc ? (keepAlive && (!ocOpen || orb.view.orbShown || treeUp.current) ? "expanded" : "orb") : mode;
   treeUp.current = cmode === "expanded";
   // Vùng nhận chuột (và VẼ) của cửa sổ island: theo khung island, xem useIslandShape.
-  useIslandShape(boxRef, () => orbUi.current.active || orbUi.current.hidden, [mode, cmode, orb.active, smart.mode, winW, winH, !!snap]);
+  // Viên thuốc "bấm xuyên qua" cũng bỏ vùng hình dạng: chỉ xuyên chuột được khi không có setShape.
+  const capture = !(passThrough && mode === "pill");
+  useIslandShape(boxRef, () => orbUi.current.active || orbUi.current.hidden || !capture, [mode, cmode, orb.active, smart.mode, capture, winW, winH, !!snap]);
   // M7 (11.1): hai bong bóng khi có đúng hai hoạt động, đủ chỗ và người dùng bật ui.bubbles (mặc định TẮT). Chỉ thay viên thuốc; panel/thông báo giữ nguyên.
   const bubbleId = (a?: Activity) => (a ? `${a.moduleId}:${a.key}` : "");
   const prevView = useRef<IslandView>("pill");
@@ -463,8 +479,8 @@ export function App() {
   // M7 (11.4): cử chỉ touchpad/cảm ứng (chỉ khi con trỏ đang trên island) + chế độ tập trung bàn phím (phím tắt toàn cục).
   const swipeTab = (dir: 1 | -1) => {
     const ids = Array.from(boxRef.current?.querySelectorAll<HTMLElement>("button.dock-btn[data-dock-id]") ?? []).map((b) => b.dataset.dockId ?? "").filter((id) => id && id !== "settings" && id !== "pin");
-    const i = ids.indexOf(view);
-    if (ids.length) setView(ids[(Math.max(0, i) + dir + ids.length) % ids.length] as View);
+    const to = nextTab(ids, view, dir);
+    if (to) setView(to as View);
   };
   const g = useIslandGestures({
     enabled: !!snap, gestures: uiState.ui.gestures, expanded,
@@ -472,26 +488,23 @@ export function App() {
   });
   const focusPinned = useRef(false);
   const focus = useFocusMode((on) => {
-    if (on) { focusPinned.current = !pinnedRef.current; setPinned(true); }
+    if (on) { focusPinned.current = !pinnedRef.current; pin("pin-hard"); }
     else if (focusPinned.current) { focusPinned.current = false; requestCollapse("idle-collapse"); }
   });
   // Chỉ nhận phần tử thật: nội dung cũ đang mờ đi (ViewSwitch) gỡ ref sau khi nội dung mới đã gắn, không được xóa nhầm.
   const setContent = useCallback((el: HTMLDivElement | null) => { if (el) (contentRef as { current: HTMLDivElement | null }).current = el; }, []);
   const setBox = useCallback((el: HTMLDivElement | null) => { (boxRef as { current: HTMLDivElement | null }).current = el; g.ref(el); }, [g.ref]);
-  useHandheld();
-  useGamepadNav({ onBack: () => { requestCollapse("gamepad"); } });
   // Hồ sơ yên lặng (phim, trình chiếu, game, ngủ, vắng mặt): không có gì để báo thì viên thuốc gần như tàng hình, rê chuột vào vẫn hiện lại.
   const profDisplay = snap?.profile?.policy.display;
   const ghost = mode === "pill" && !arb?.primary && (profDisplay === "hidden" || profDisplay === "edge-reveal");
   // Bắt chuột lại khi rời trạng thái viên thuốc (thông báo có nút, panel bung) và ngược lại.
-  const capture = !(passThrough && mode === "pill");
   useEffect(() => {
     if (captureRef.current === capture) return;
     captureRef.current = capture;
     void window.island.invoke("island:hit", insideRef.current && capture);
   }, [capture]);
-  // Bấm viên thuốc/thông báo: rê-để-bung thì ghim như trước; tắt rê-để-bung thì mở tới khi chuột rời đi.
-  const openFromClick = () => { if (openOnHover) pin("click-open"); else setHoverOpen(true); };
+  // Bấm viên thuốc/thông báo: ghim mềm (tự thu khi chuột rời). hoverOpen không đủ: đang có thông báo thì nó bị chặn.
+  const openFromClick = () => pin("click-open");
   // Bấm hoạt động trên island thu gọn (viên thuốc / thông báo): mở đúng trang của nó.
   const openActivity = (a?: Activity) => {
     ackActivity(a); // nhấp = đã đọc (hộp thư + huy hiệu)
@@ -529,7 +542,7 @@ export function App() {
     for (const k of Array.from(n.children)) ro.observe(k);
     measure();
     return () => ro.disconnect();
-  }, [mode, snap?.permissions.length, primary?.key, primary?.createdAt, peeking]);
+  }, [mode, cmode, snap?.permissions.length, snap?.permissions[0]?.id, primary?.key, primary?.createdAt, peeking]);
 
   // Viên thuốc co giãn theo nội dung (như Dynamic Island): đo bề rộng tự nhiên của từng phần, không để khoảng trống thừa.
   useLayoutEffect(() => {
@@ -540,11 +553,12 @@ export function App() {
     const ro = new ResizeObserver(measure);
     const watch = () => { ro.disconnect(); for (const k of Array.from(p.children)) ro.observe(k); measure(); };
     // subtree + characterData: chữ đổi (tên bài mới, đồng hồ đếm) không làm đổi kích thước hộp đang bị bóp, ResizeObserver không thấy.
+    // Cả anh em của viên thuốc (huy hiệu hồ sơ, chip tải, MovieEdge) tới sau: theo dõi từ .content.
     const mo = new MutationObserver(watch);
-    mo.observe(p, { childList: true, subtree: true, characterData: true });
+    mo.observe(p.parentElement ?? p, { childList: true, subtree: true, characterData: true });
     watch();
     return () => { ro.disconnect(); mo.disconnect(); };
-  }, [mode, !!snap]);
+  }, [mode, cmode, bubblesOn, !!snap]);
 
   const hasCountdown = !!(arb?.primary?.summary.countdownTo || arb?.secondary?.summary.countdownTo);
   // Chỉ viên thuốc có đếm ngược và thông báo cần giây ở cấp App; island bung để từng tab tự đếm (Tick) nên App không render lại mỗi giây.
@@ -589,8 +603,6 @@ export function App() {
     return () => clearTimeout(t);
   }, [pinned, heldOpen, mode, live, act.assistant, orb.view.orbShown]);
 
-  const onBackground = (e: React.MouseEvent) => { if (e.target === boxRef.current && mode !== "pill") { if (hardPinned) requestCollapse("background-click"); else pin("pin-toggle"); } };
-
   if (!snap || !arb) return null;
   return (
     <LangContext.Provider value={snap.settings.language}>
@@ -607,7 +619,6 @@ export function App() {
           clipClassName={`island ${orb.view.disc ? "sorb-disc" : mode}${bubblesOn ? " bubbles" : ""}${ghost ? " prf-ghost" : ""}`}
           className={`sorb-dy${orb.view.frameGone ? " sorb-gone" : ""}`}
           style={orb.view.disc ? { transform: `translateY(${ORB_WINDOW / 2 - layout.marginTop - ORB_BODY / 2}px)` } : undefined}
-          onClick={onBackground}
           onContextMenu={(e) => { e.preventDefault(); void window.island.invoke("menu:context"); }}
         >
           <IslandRecDot />
@@ -617,18 +628,17 @@ export function App() {
               {cmode === "pill" && !bubblesOn && snap.settings.modules.inbox === true && <InboxBadge className="inb-pill" counts={(snap.data.inbox as InboxSnapData | undefined)?.counts} topPriority={(snap.data.inbox as InboxSnapData | undefined)?.topPriority} />}
               {cmode === "pill" && !bubblesOn && snap.profile && <ProfileBadge className="prf-pill" />}
               {cmode === "pill" && !bubblesOn && snap.profile?.policy.display === "edge-reveal" && (snap.data.media || snap.profile.hiddenCount > 0) && <MovieEdge media={snap.data.media as never} hiddenCount={snap.profile.hiddenCount} onOpenInbox={openFromClick} />}
-              {cmode === "pill" && !bubblesOn && snap.settings.modules.chips === true && ((snap.data.chips as unknown[] | undefined)?.length ?? 0) > 0 && <ProgressChips variant="pill" />}
               {cmode === "notice" && primary && (isMergedNotice(primary)
                 ? <MergedNotice a={primary} onOpen={() => openActivity(primary)} />
                 : agentSession
-                ? <AgentNotice session={agentSession} now={now} perms={perms} onOpen={() => openActivity(primary)} detail={peeking} sessions={snap?.sessions} defaults={snap ? permDefaults(snap) : undefined} />
+                ? <AgentNotice key={agentSession.id} session={agentSession} now={now} perms={perms} onOpen={() => openActivity(primary)} detail={peeking} sessions={snap?.sessions} defaults={snap ? permDefaults(snap) : undefined} />
                 : peek
                   ? <div className="notice" onClick={openFromClick}><div className="notice-row"><PeekView data={peek} /></div></div>
                   : reminderOf(primary)
                     ? <ReminderNotice a={primary} now={now} detail={peeking} onOpen={() => openActivity(primary)} />
-                    : <GenericNotice a={primary} now={now} detail={peeking} onOpen={() => openActivity(primary)} />)}
+                    : <GenericNotice key={primary.createdAt} a={primary} now={now} detail={peeking} onOpen={() => openActivity(primary)} />)}
               {cmode === "expanded" && (
-                <Expanded snap={snap} pinned={hardPinned} view={view} setView={setView} focusSignal={focusSignal} autoListen={autoListen} onHeight={setContentH} onPin={togglePin} toast={toast} setToast={setToast} openSession={openSession} />
+                <Expanded snap={snap} pinned={hardPinned} view={view} setView={setView} focusSignal={focusSignal} autoListen={autoListen} onHeight={setContentH} onPin={togglePin} toast={toast} setToast={setToast} openSession={openSession} onSessionOpened={consumeSession} keyHints={focus.active} />
               )}
             </div>
         </IslandFrame>
@@ -645,7 +655,6 @@ export function App() {
             proposals={act.proposals} voice={act.live} onProposal={(d) => { if (decideProposals(stageRef.current, d) === 0) expandFromOrb(); }}
             onDecide={(id, decision) => void window.island.invoke("perm:decide", id, decision)} />
         )}
-        <KeyHints visible={focus.active} />
       </div>
      </MotionConfig>
     </LangContext.Provider>

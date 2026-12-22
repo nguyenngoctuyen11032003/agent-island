@@ -15,3 +15,15 @@ export function downloadName(lang: Lang, kind: "model" | "vad" | "voice", detail
   if (kind === "vad") return en ? "Silero VAD (silence filter)" : "Silero VAD (lọc im lặng)";
   return en ? `Voice ${detail}` : `Giọng ${detail}`;
 }
+
+/** Kết quả cài hook cho trang Cài đặt. `warning` từ hooks-config (tiếng Việt, chỉ có một loại: thiếu Node.js). */
+export function hookInstalledText(lang: Lang, backup?: string | null, warning?: string): string {
+  const en = isEn(lang);
+  const warn = !warning ? "" : ` ⚠ ${en ? "Node.js was not found on PATH: hooks will not run. Install Node.js 20+ and install again." : warning}`;
+  return `${en ? "Hooks installed." : "Đã cài hook."}${backup ? ` ${en ? "Backup" : "Sao lưu"}: ${backup}` : ""}${warn}`;
+}
+export function hookRemovedText(lang: Lang, changed: boolean, backup?: string | null): string {
+  const en = isEn(lang);
+  if (!changed) return en ? "No hooks to remove." : "Không có hook để gỡ.";
+  return `${en ? "Hooks removed. Backup" : "Đã gỡ hook. Sao lưu"}: ${backup}`;
+}

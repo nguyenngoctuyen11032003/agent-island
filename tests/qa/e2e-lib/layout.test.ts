@@ -15,7 +15,7 @@ describe("bố cục E2E/soak/perf-check", () => {
     }
   });
   it("có đủ kịch bản đã nâng từ M6–M10 + hành trình + trợ năng", () => {
-    for (const p of ["s1-", "s2-", "s3-", "s4-", "s5-", "s6-", "s7-"]) expect(scen.some((f) => f.startsWith(p)), p).toBe(true);
+    for (const p of ["s1-", "s2-", "s3-", "s5-", "s6-", "s7-"]) expect(scen.some((f) => f.startsWith(p)), p).toBe(true);
   });
   it("mỗi kịch bản dùng startScenario với tên đúng tên tệp, chạy qua S.run (có chó canh + thoát êm), không đường dẫn tuyệt đối riêng", () => {
     for (const f of scen) {

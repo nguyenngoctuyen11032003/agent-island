@@ -2,8 +2,6 @@
   "_doc": "Bảng chốt: module src/core/*.ts chưa có test nào nhập chúng tại thời điểm chốt. CHỈ ĐƯỢC GIẢM (xem scripts/core-test-gate.mjs). Không thêm tay: viết test thay vì thêm vào đây.",
   "untested": [
     "inbox-types",
-    "lai-dl-tracker",
-    "lai-jira-work",
     "path",
     "provider-types",
     "quick-types",

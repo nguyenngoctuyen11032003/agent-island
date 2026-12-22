@@ -37,7 +37,7 @@ describe("searchSettings", () => {
   const entries = [
     E("1", "Phím tắt bung/thu", { keywords: ["hotkey", "shortcut"], section: "Phím tắt" }),
     E("2", "Âm báo", { desc: "Phát âm thanh khi có thông báo phím tắt" }),
-    E("3", "Cổng máy chủ", { advanced: true, keywords: ["port"] }),
+    E("3", "Cổng máy chủ", { keywords: ["port"] }),
     E("4", "Ngôn ngữ", { keywords: ["language", "tiếng việt"] }),
     E("5", "Tắt máy"),
   ];
@@ -60,18 +60,10 @@ describe("searchSettings", () => {
     const r = searchSettings([E("a", "Statistics"), E("b", "Tắt máy")], "tat");
     expect(r.hits[0]!.entry.id).toBe("b");
   });
-  it("mục nâng cao bị ẩn khi chưa bật Nâng cao nhưng được đếm; bật lên thì hiện", () => {
-    const off = searchSettings(entries, "cong", { advanced: false });
-    expect(off.hits).toEqual([]);
-    expect(off.hiddenAdvanced).toBe(1);
-    const on = searchSettings(entries, "cong", { advanced: true });
-    expect(on.hits.map((h) => h.entry.id)).toEqual(["3"]);
-    expect(on.hiddenAdvanced).toBe(0);
-  });
   it("truy vấn rỗng → không kết quả; có giới hạn số kết quả", () => {
     expect(searchSettings(entries, "  ").hits).toEqual([]);
     const many = Array.from({ length: 80 }, (_, i) => E(String(i), `Mục ${i}`));
-    expect(searchSettings(many, "muc", { advanced: false, limit: 10 }).hits).toHaveLength(10);
+    expect(searchSettings(many, "muc", { limit: 10 }).hits).toHaveLength(10);
     expect(searchSettings(many, "muc").hits).toHaveLength(50);
   });
 });

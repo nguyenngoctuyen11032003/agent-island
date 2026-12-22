@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
 import type { EntSettings } from "../../core/ent-types";
-import { game } from "../ent/client";
 import { EntSettingsView } from "../ent/EntSettingsView";
 import { makeTe } from "../ent/i18n";
 import { mergeEnt } from "../ent/settings-model";
@@ -10,7 +9,7 @@ import type { SettingsTabDef, SettingsTabProps } from "./types";
 
 /**
  * Trang Cài đặt › Giải trí (vùng M5-ui, id "ent"). Mọi thay đổi gửi qua settings:set { features: { ent: { <nhóm>: … } } } (setFeature).
- * main gộp NÔNG theo namespace nên mỗi lần gửi CẢ nhóm (media/audio/game/movie/chips/study) đã gộp với giá trị hiện tại.
+ * main gộp NÔNG theo namespace nên mỗi lần gửi CẢ nhóm (media/movie) đã gộp với giá trị hiện tại.
  * Hiển thị lạc quan: thay ngay, main từ chối thì quay về giá trị lưu.
  */
 function EntSettingsPage({ settings, lang, setFeature, setMsg }: SettingsTabProps) {
@@ -24,7 +23,7 @@ function EntSettingsPage({ settings, lang, setFeature, setMsg }: SettingsTabProp
     setLocal({ ...f, [group]: value });
     void setFeature("ent", { [group]: value }).catch(() => { setLocal(null); setMsg(t("s_saveFail")); });
   };
-  return <EntSettingsView lang={lang} settings={f} save={save} clearHistory={() => game.clearHistory().catch(() => { setMsg(t("actionFail")); })} />;
+  return <EntSettingsView lang={lang} settings={f} save={save} />;
 }
 
 // Trang mới "Giải trí" (id không trùng trang có sẵn). Màu ô icon theo tông các trang có sẵn.

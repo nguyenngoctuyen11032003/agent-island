@@ -7,16 +7,16 @@ const records = (ev: MachineEvent[]) => ev.flatMap((e) => (e.kind === "record" ?
 const start = (task = "Viết báo cáo", minutes = 25, extra: object = {}): MachineState => begin(idleState(T0), { phase: "focus", minutes, task, ...extra }, T0).state;
 
 describe("begin", () => {
-  it("vào pha focus gắn tên việc + taskId + subject, mốc giờ đúng", () => {
-    const s = start("  Viết   báo cáo ", 25, { taskId: "t-1", subject: "toan" });
-    expect(s).toMatchObject({ phase: "focus", task: "Viết báo cáo", taskId: "t-1", subject: "toan", startedAt: T0, endsAt: T0 + 25 * MIN, totalMs: 25 * MIN, label: "Viết báo cáo" });
+  it("vào pha focus gắn tên việc + taskId, mốc giờ đúng", () => {
+    const s = start("  Viết   báo cáo ", 25, { taskId: "t-1" });
+    expect(s).toMatchObject({ phase: "focus", task: "Viết báo cáo", taskId: "t-1", startedAt: T0, endsAt: T0 + 25 * MIN, totalMs: 25 * MIN, label: "Viết báo cáo" });
     expect(nextWakeAt(s)).toBe(T0 + 25 * MIN);
   });
-  it("tên việc dài bị cắt 80, subject cắt 40, taskId cắt 64; không phải chuỗi thì bỏ", () => {
-    const s = begin(idleState(T0), { phase: "focus", minutes: 5, task: "x".repeat(300), subject: "s".repeat(100), taskId: "i".repeat(100) }, T0).state;
-    expect(s.task).toHaveLength(80); expect(s.subject).toHaveLength(40); expect(s.taskId).toHaveLength(64);
-    const t = begin(idleState(T0), { phase: "focus", minutes: 5, task: 5 as never, subject: 5 as never, taskId: {} as never }, T0).state;
-    expect(t).toMatchObject({ task: "", subject: undefined, taskId: undefined });
+  it("tên việc dài bị cắt 80, taskId cắt 300; không phải chuỗi thì bỏ", () => {
+    const s = begin(idleState(T0), { phase: "focus", minutes: 5, task: "x".repeat(300), taskId: "i".repeat(400) }, T0).state;
+    expect(s.task).toHaveLength(80); expect(s.taskId).toHaveLength(300);
+    const t = begin(idleState(T0), { phase: "focus", minutes: 5, task: 5 as never, taskId: {} as never }, T0).state;
+    expect(t).toMatchObject({ task: "", taskId: undefined });
   });
   it("phút không hợp lệ (NaN, ∞, 0, âm, không phải số) bị bỏ qua, không đổi trạng thái", () => {
     const s0 = idleState(T0);
@@ -26,15 +26,15 @@ describe("begin", () => {
     }
   });
   it("nghỉ/hẹn giờ không mang tên việc, môn, taskId", () => {
-    const b = begin(idleState(T0), { phase: "break", minutes: 5, task: "x", subject: "toan", taskId: "1" }, T0).state;
-    expect(b).toMatchObject({ phase: "break", task: "", subject: undefined, taskId: undefined });
+    const b = begin(idleState(T0), { phase: "break", minutes: 5, task: "x", taskId: "1" }, T0).state;
+    expect(b).toMatchObject({ phase: "break", task: "", taskId: undefined });
     const t = begin(idleState(T0), { phase: "timer", minutes: 1, label: "trứng" }, T0).state;
     expect(t).toMatchObject({ phase: "timer", label: "trứng", task: "" });
   });
   it("thay phiên focus đang chạy: ghi phần đã tập trung của phiên cũ (completed = false)", () => {
     const s = start("a");
     const r = begin(s, { phase: "focus", minutes: 25, task: "b" }, T0 + 3 * MIN);
-    expect(records(r.events)).toEqual([{ task: "a", taskId: undefined, subject: undefined, startedAt: T0, ms: 3 * MIN, plannedMs: 25 * MIN, completed: false }]);
+    expect(records(r.events)).toEqual([{ task: "a", taskId: undefined, startedAt: T0, ms: 3 * MIN, plannedMs: 25 * MIN, completed: false }]);
     expect(r.state.task).toBe("b");
   });
   it("bất biến: không sửa trạng thái đầu vào", () => {
@@ -50,11 +50,10 @@ describe("tick", () => {
     expect(r.state).toBe(s); expect(r.events).toEqual([]);
   });
   it("hết giờ: ghi đủ thời lượng, completed, đếm phiên, về idle, xóa tên việc", () => {
-    const r = tick(start("a", 25, { subject: "ly" }), T0 + 25 * MIN);
-    expect(records(r.events)).toMatchObject([{ task: "a", subject: "ly", ms: 25 * MIN, completed: true }]);
+    const r = tick(start("a", 25, {}), T0 + 25 * MIN);
+    expect(records(r.events)).toMatchObject([{ task: "a", ms: 25 * MIN, completed: true }]);
     expect(r.events.some((e) => e.kind === "ended" && e.phase === "focus")).toBe(true);
     expect(r.state).toMatchObject({ phase: "idle", task: "", sessionsToday: 1 });
-    expect(r.state.subject).toBeUndefined();
     expect(nextWakeAt(r.state)).toBeUndefined();
   });
   it("máy ngủ qua nhiều giờ: ms ghi không vượt tổng của phiên", () => {

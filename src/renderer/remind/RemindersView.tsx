@@ -1,4 +1,5 @@
 import { useId, type FormEvent } from "react";
+import { ConfirmText } from "../ConfirmIcon";
 import type { RmdListResult } from "../../core/rmd-types";
 import type { RmdLang, Zone } from "../../core/rmd-time";
 import { Banner, Button, Chip, EmptyState, Skeleton } from "../design";
@@ -110,7 +111,7 @@ export function RemindersView(p: RemindersViewProps) {
                       <div className="rmd-item-act">
                         <Button size="sm" variant="ghost" aria-label={t("snoozeAria", { text: row.text, what: t("snooze10") })} onClick={() => p.onSnooze(r.id, 10)}>{t("snooze10")}</Button>
                         <Button size="sm" variant="ghost" aria-label={t("snoozeAria", { text: row.text, what: t("snooze60") })} onClick={() => p.onSnooze(r.id, 60)}>{t("snooze60")}</Button>
-                        <Button size="sm" variant="danger" aria-label={t("cancelAria", { text: row.text })} onClick={() => p.onCancel(r.id)}>{t("cancel")}</Button>
+                        <ConfirmText variant="danger" text={t("cancel")} confirm={t("cancelConfirm")} label={t("cancelAria", { text: row.text })} onConfirm={() => p.onCancel(r.id)} />
                       </div>
                     </li>
                   );
@@ -133,7 +134,7 @@ export function RemindersView(p: RemindersViewProps) {
                       </div>
                       <div className="rmd-item-act">
                         <Button size="sm" variant="ghost" aria-label={t("remindAgainAria", { text: row.text })} onClick={() => p.onSnooze(r.id, 10)}>{t("remindAgain")}</Button>
-                        <Button size="sm" variant="ghost" aria-label={t("removeAria", { text: row.text })} onClick={() => p.onCancel(r.id)}>{t("remove")}</Button>
+                        <ConfirmText text={t("remove")} confirm={t("removeConfirm")} label={t("removeAria", { text: row.text })} onConfirm={() => p.onCancel(r.id)} />
                       </div>
                     </li>
                   );

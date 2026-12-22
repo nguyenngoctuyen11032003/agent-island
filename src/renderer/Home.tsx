@@ -8,15 +8,22 @@ import { useRoster } from "./agents/roster";
 import { avatarState, iconSource, placeText, statusLine, timeText, useBoard } from "./agents/board/model";
 import { useBt } from "./agents/board/i18n";
 import { useT } from "./i18n";
+import { isRealKey } from "./i18n/ime";
 import { AgentAvatar, FocusIcon, Icon } from "./icons";
 import type { SystemState } from "./SystemTab";
 import { Wave } from "./Wave";
 import { Ticks } from "./viz";
-import { BreakCards, GameHud, PauseSummaryCard, ProgressChips } from "./ent";
+import { PauseSummaryCard } from "./ent";
 
 interface Pomo { mode: "idle" | "focus" | "break" | "timer"; endsAt: number; totalMs: number; label?: string }
 interface Sched { items: Array<{ id: number; kind: string; at: number; text: string; repeat: string }>; due: Array<{ id: number; kind: string; text: string; firedAt: number; late: boolean; answer?: string; pending?: boolean }> }
 interface CallData { apps: Array<{ app: string; kind: "mic" | "cam"; since: number }> }
+
+/** Hàng/thẻ bấm được cũng mở được bằng bàn phím (Enter/Space); phím từ nút con bên trong thì để nút con xử lý. */
+const pressable = (go: () => void) => ({
+  role: "button", tabIndex: 0, onClick: go,
+  onKeyDown: (e: React.KeyboardEvent) => { if (e.target !== e.currentTarget || e.repeat || !(e.key === " " || isRealKey(e))) return; e.preventDefault(); go(); },
+});
 
 /** Trang chủ: chỉ gồm các thẻ đang có dữ liệu thật. Không có gì thì chỉ có đồng hồ và gợi ý. */
 export function Home({ snap, now, openView, setToast }: { snap: Snapshot; now: number; openView(v: View, detailId?: string): void; setToast?(m: string): void }) {
@@ -44,11 +51,7 @@ export function Home({ snap, now, openView, setToast }: { snap: Snapshot; now: n
   const inCall = !!call && call.apps.length > 0;
   const timer = !!pomo && pomo.mode !== "idle";
 
-  // M5: bộ trộn âm thanh (module audio), chip tải xuống, HUD game, nhắc nghỉ.
-  const chipsN = mods.chips === true ? ((snap.data.chips as unknown[] | undefined)?.length ?? 0) : 0;
-  const gameData = mods.game !== false ? (snap.data.game as { inGame?: boolean; breaks?: unknown[] } | undefined) : undefined;
-  const gameN = (gameData?.breaks?.length ?? 0) > 0 || gameData?.inGame === true ? 1 : 0;
-  const cards = [chipsN ? 1 : 0, gameN, due.length, perms.length, live.length, media ? 1 : 0, inCall ? 1 : 0, timer ? 1 : 0, sysAlert ? 1 : 0, nextSched ? 1 : 0].reduce((a, b) => a + b, 0);
+  const cards = [due.length, perms.length, live.length, media ? 1 : 0, inCall ? 1 : 0, timer ? 1 : 0, sysAlert ? 1 : 0, nextSched ? 1 : 0].reduce((a, b) => a + b, 0);
 
   const focus = async (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
@@ -63,7 +66,7 @@ export function Home({ snap, now, openView, setToast }: { snap: Snapshot; now: n
         <div className="clock">{d.toLocaleTimeString(lang === "vi" ? "vi-VN" : "en-US", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}</div>
         <div className="sub">{d.toLocaleDateString(lang === "vi" ? "vi-VN" : "en-US", { weekday: "long", day: "numeric", month: "long" })}</div>
         <Ticks value={(d.getHours() * 60 + d.getMinutes()) / 1440} n={48} tall />
-        <div className="hint">{t("nothingNow")}<small>{t("nothingHint")}</small></div>
+        <div className="hint">{t("nothingNow")}</div>
         <div className="home-quick">
           {on("assistant") && <button type="button" className="chip-btn" onClick={() => openView("assistant")}><Icon name="chat" size={13} />{t("ask")}</button>}
           {on("pomodoro") && <button type="button" className="chip-btn" onClick={() => openView("timer")}><Icon name="focus" size={13} />{t("pomodoro")}</button>}
@@ -79,8 +82,6 @@ export function Home({ snap, now, openView, setToast }: { snap: Snapshot; now: n
         <PauseSummaryCard enabled={(snap.settings.features.ent as { movie?: { summaryOnPause?: boolean } } | undefined)?.movie?.summaryOnPause === true}
           paused={mediaRaw?.status === "Paused"} pausedMs={mediaRaw?.status === "Paused" ? now - mediaRaw.at : 0} count={snap.profile.hiddenCount} onOpenInbox={() => openView("inbox")} />
       )}
-      {chipsN > 0 && <ProgressChips variant="full" />}
-      {gameN > 0 && <><GameHud expanded /><BreakCards /></>}
       {due.map((d) => (
         <section key={`${d.id}-${d.firedAt}`} className="card due-card">
           <div className="row-line">
@@ -130,7 +131,7 @@ export function Home({ snap, now, openView, setToast }: { snap: Snapshot; now: n
               const line = statusLine(it, bt);
               const st = avatarState(it);
               return (
-                <li key={it.sessionId} className={`row agent-row ${st}`} onClick={() => openView("agents", it.sessionId)}>
+                <li key={it.sessionId} className={`row agent-row ${st}`} {...pressable(() => openView("agents", it.sessionId))}>
                   <AgentAvatar state={st} label={bt(it.status === "needs" ? "needs" : it.status)} source={iconSource(it)} />
                   <div className="grow">
                     <div className="title"><span className="nm">{it.dup ? `${it.name} #${it.dup}` : it.name}</span><span className="src">{placeText(it, lang)}</span></div>
@@ -147,7 +148,7 @@ export function Home({ snap, now, openView, setToast }: { snap: Snapshot; now: n
       )}
 
       {sysAlert && sys && (
-        <section className="card sys-card" onClick={() => openView("system")}>
+        <section className="card sys-card" {...pressable(() => openView("system"))}>
           <div className="row-line">
             <span className="gicon danger"><Icon name="system" size={16} /></span>
             <div className="grow"><div className="title">{t("system")}</div><div className="sub">CPU {sys.cpu}% · RAM {sys.ramUsedPct}%{sys.battery ? ` · ${t("battery")} ${sys.battery.pct}%` : ""}</div></div>
@@ -157,7 +158,7 @@ export function Home({ snap, now, openView, setToast }: { snap: Snapshot; now: n
       )}
 
       {nextSched && (
-        <section className="card mini-card" onClick={() => openView("timer")}>
+        <section className="card mini-card" {...pressable(() => openView("timer"))}>
           <span className="gicon"><Icon name="calendar" size={15} /></span>
           <div className="grow"><div className="sub">{t("upcoming")}</div><div className="title">{new Date(nextSched.at).toLocaleTimeString(lang === "vi" ? "vi-VN" : "en-US", { hour: "2-digit", minute: "2-digit" })} · {nextSched.text}</div></div>
         </section>

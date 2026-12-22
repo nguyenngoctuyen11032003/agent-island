@@ -530,8 +530,8 @@ export function getUpdater(): UpdateService | null {
 
 /** Hoạt động hiện trên island khi có bản mới (mức 1: viên thuốc, không tự bung, không làm phiền). */
 export function activityFor(s: UpdateStatus) {
-  if (s.state === "available") return { key: "update", priority: 1 as const, persistent: true, summary: { icon: "download", text: `Agent Island ${s.version}`, sub: "Settings › Updates", tone: "info" as const } };
-  if (s.state === "ready") return { key: "update", priority: 1 as const, persistent: true, summary: { icon: "download", text: `Agent Island ${s.version}`, sub: "Settings › Updates", tone: "done" as const } };
+  if (s.state === "available") return { key: "update", priority: 1 as const, persistent: true, summary: { icon: "download", text: `Agent Island ${s.version}`, sub: "Settings › About › Updates", tone: "info" as const } };
+  if (s.state === "ready") return { key: "update", priority: 1 as const, persistent: true, summary: { icon: "download", text: `Agent Island ${s.version}`, sub: "Settings › About › Updates", tone: "done" as const } };
   return null;
 }
 

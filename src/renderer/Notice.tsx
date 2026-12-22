@@ -18,6 +18,7 @@ import { useTq } from "./permq/i18n";
 import { canAlways, isPermExpired, type DecideOpts, type OnDecide } from "./permq/model";
 import { AlwaysPicker, DangerReasons, GoneNote, PermMeta } from "./permq/PermParts";
 import { PermQueue, Countdown as PermCountdown } from "./permq/PermQueue";
+import { ScrollBox } from "./permq/ScrollBox";
 import { isRealKey } from "./i18n/ime";
 
 const HOLD_MS = 900;
@@ -34,7 +35,7 @@ function HoldButton({ label, hint, onDone, disabled }: { label: string; hint: st
   useEffect(() => () => clearTimeout(t.current), []);
   return (
     <button className={`btn danger ${holding ? "holding" : ""}`} style={{ ["--hold" as string]: `${HOLD_MS}ms` }} title={hint} aria-label={`${label}. ${hint}`} disabled={disabled}
-      onPointerDown={(e) => { e.stopPropagation(); start(); }}
+      onPointerDown={(e) => { e.stopPropagation(); if (e.button === 0) start(); }}
       onPointerUp={stop} onPointerLeave={stop} onBlur={stop} onClick={(e) => e.stopPropagation()}
       onKeyDown={(e) => { if ((e.key === " " || isRealKey(e)) && !e.repeat) { e.preventDefault(); e.stopPropagation(); start(); } }}
       onKeyUp={(e) => { if (e.key === " " || isRealKey(e)) { e.preventDefault(); stop(); } }}>
@@ -47,11 +48,12 @@ type Pick = number[] | string;
 
 /** Diff gọn kiểu editor: dòng xóa đỏ, dòng thêm xanh. */
 function DiffView({ perm }: { perm: PermissionView }) {
+  const { t: tq } = useTq();
   if (!perm.diff) return null;
   return (
-    <pre className="diff sens">
+    <ScrollBox className="diff sens" label={perm.target} moreLabel={tq("moreBelow")}>
       {perm.diff.map((l, i) => <div key={i} className={`dl ${l.kind === "+" ? "add" : l.kind === "-" ? "del" : "ctx"}`}>{l.kind} {l.text}</div>)}
-    </pre>
+    </ScrollBox>
   );
 }
 
@@ -76,7 +78,7 @@ function QuestionForm({ perm, onSubmit, onDeny, disabled }: { perm: PermissionVi
           <div className="qt sens">{q.question}</div>
           <div className="qopts">
             {q.options.map((o, oi) => (
-              <button key={oi} className={`qopt ${sel[qi]!.includes(oi) && !typed[qi] ? "on" : ""}`} title={o.description}
+              <button key={oi} className={`qopt ${sel[qi]!.includes(oi) && !typed[qi] ? "on" : ""}`} title={o.description} aria-pressed={sel[qi]!.includes(oi) && !typed[qi]}
                 onClick={() => { setTyped((c) => c.map((x, i) => (i === qi ? "" : x))); toggle(qi, oi); }}>{o.label}</button>
             ))}
           </div>
@@ -126,7 +128,7 @@ export function PermCard({ perm, defaults, onDecide, now }: PermCardProps) {
   const send = (d: "allow" | "deny" | "terminal", opts?: DecideOpts) => (e?: React.MouseEvent) => { e?.stopPropagation(); decide(d, opts); };
   const isPlan = perm.tool === "ExitPlanMode";
   const expired = now !== undefined && isPermExpired(perm, now);
-  const locked = (sent && note === "gone") || expired;
+  const locked = sent || note === "gone" || expired;
   if (perm.questions) return <div className="perm"><PermMeta perm={perm} />{note && <GoneNote t={tq} kind={note} />}<QuestionForm perm={perm} onSubmit={(picked) => decide("allow", { picked })} onDeny={send("deny")} disabled={locked} /></div>;
   return (
     <div className="perm">
@@ -141,7 +143,7 @@ export function PermCard({ perm, defaults, onDecide, now }: PermCardProps) {
           <DiffView perm={perm} />
         </>
       ) : (
-        <pre className={`cmd sens ${perm.danger ? "danger" : ""} ${isPlan ? "plan" : ""}`}>{isPlan ? `${t("plan")}\n` : ""}{perm.detail}{perm.truncated ? " …" : ""}</pre>
+        <ScrollBox className={`cmd sens ${perm.danger ? "danger" : ""} ${isPlan ? "plan" : ""}`} label={`${perm.tool}: ${perm.target}`} moreLabel={tq("moreBelow")}>{isPlan ? `${t("plan")}\n` : ""}{perm.detail}{perm.truncated ? " …" : ""}</ScrollBox>
       )}
       {perm.danger && <DangerReasons perm={perm} />}
       {note && <GoneNote t={tq} kind={note} />}
@@ -235,6 +237,12 @@ function AgentDetail({ session }: { session: SessionView }) {
   );
 }
 
+/** Enter/Space trên CHÍNH thẻ thông báo = bấm vào thẻ; phím trong nút con giữ nguyên tác dụng của nút. */
+const openByKey = (run: () => void) => (e: React.KeyboardEvent) => {
+  if (e.target !== e.currentTarget || (e.key !== " " && !isRealKey(e))) return;
+  e.preventDefault(); run();
+};
+
 export function AgentNotice({ session, now, perms, onOpen, sessions, defaults, detail }: { /** Chuột đang trên thông báo: hiện chi tiết tại chỗ. */ detail?: boolean; session: SessionView; now: number; perms: PermissionView[]; onOpen(): void; sessions?: SessionView[]; defaults?: Partial<AlwaysChoice> }) {
   const t = useT();
   const { t: tq } = useTq();
@@ -256,7 +264,7 @@ export function AgentNotice({ session, now, perms, onOpen, sessions, defaults, d
   const more = !!detail && !perm;
   const subText = more ? head.cwd : perm ? `${perm.tool}: ${perm.target}` : askNext ? (head.followUp?.excerpt ?? head.failure?.message ?? tq("askFailed")) : actionText(head, now, t);
   return (
-    <div className={`notice ${waiting ? "waiting" : "done"}${askNext ? " ask" : ""}${seen ? " pq-seen-root" : ""}`} onClick={click}>
+    <div className={`notice ${waiting ? "waiting" : "done"}${askNext ? " ask" : ""}${seen ? " pq-seen-root" : ""}`} onClick={click} tabIndex={0} onKeyDown={openByKey(click)} role="group" aria-label={`${head.displayName}: ${subText}`}>
       <div className="notice-row">
         <StateIcon state={head.state} size={18} />
         <div className="grow">
@@ -271,7 +279,7 @@ export function AgentNotice({ session, now, perms, onOpen, sessions, defaults, d
       {waiting && !hasCard && <TerminalRow session={head} note={tq("answerAtTerminal")} />}
       {askNext && <TerminalRow session={head} note={head.followUp ? tq("askNext") : tq("askFailed")} />}
       {/* Từ 2 yêu cầu: hàng đợi có "1/3", điều hướng, duyệt hàng loạt có xác nhận; yêu cầu cũ nhất không bị chôn. */}
-      {perms.length >= 2 ? <PermQueue perms={perms} sessions={sessions ?? [session]} defaults={defaults ?? {}} now={now} {...windowActions()} /> : perm && <><PermCard perm={perm} defaults={defaults} now={now} /><PermCountdown perm={perm} now={now} t={tq} /></>}
+      {perms.length >= 2 ? <PermQueue perms={perms} sessions={sessions ?? [session]} defaults={defaults ?? {}} now={now} {...windowActions()} /> : perm && <><PermCard key={perm.id} perm={perm} defaults={defaults} now={now} /><PermCountdown perm={perm} now={now} t={tq} /></>}
     </div>
   );
 }
@@ -298,13 +306,14 @@ export function MergedNotice({ a, onOpen }: { a: Activity; onOpen(): void }) {
 /** Thông báo có mã OTP (module "notifications"): nút "Chép mã" ngay trên island; mã chép ở main, không qua renderer. */
 function CopyCode({ a }: { a: Activity }) {
   const t = useT();
-  const [done, setDone] = useState(false);
+  const [done, setDone] = useState<boolean | null>(null);
+  const { t: tq } = useTq();
   const d = a.moduleId === "notifications" ? (a.data as { id?: unknown; hasCode?: unknown } | undefined) : undefined;
   if (!d || d.hasCode !== true || typeof d.id !== "string") return null;
   const id = d.id;
   return (
-    <button className="btn small primary" onClick={(e) => { e.stopPropagation(); void api("notif")["copy-code"](id).then(setDone); }}>
-      <Icon name={done ? "tick" : "clip"} size={12} />{t("notifications.copyCode" as Key)}
+    <button className="btn small primary" onClick={(e) => { e.stopPropagation(); void api("notif")["copy-code"](id).then(setDone, () => setDone(false)); }}>
+      <Icon name={done ? "tick" : done === false ? "warn" : "clip"} size={12} />{done === false ? tq("copyFail") : t("notifications.copyCode" as Key)}
     </button>
   );
 }
@@ -316,7 +325,7 @@ export function GenericNotice({ a, now, onOpen, detail }: { /** Chuột đang tr
   const click = () => { sendAck({ kind: "activity", moduleId: a.moduleId, key: a.key, createdAt: a.createdAt, ...(typeof id === "string" ? { id } : {}) }); onOpen(); };
   const { t: tq } = useTq();
   return (
-    <div className={`notice${detail ? " nd-open" : ""}`} onClick={click}>
+    <div className={`notice${detail ? " nd-open" : ""}`} onClick={click} tabIndex={0} onKeyDown={openByKey(click)} role="group" aria-label={a.summary.text}>
       <div className="notice-row">
         <span className={`gicon ${a.summary.tone ?? ""}`}><Icon name={a.summary.icon} size={18} /></span>
         <div className="grow">

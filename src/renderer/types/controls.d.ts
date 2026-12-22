@@ -18,7 +18,5 @@ declare global {
       };
       events: { state: ControlsState };
     };
-    /** Mirror chạy hoàn toàn trong renderer (getUserMedia), không có kênh. */
-    mirror: { methods: {}; events: {} };
   }
 }

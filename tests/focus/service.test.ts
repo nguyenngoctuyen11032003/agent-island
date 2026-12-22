@@ -38,7 +38,6 @@ let pomo: ReturnType<typeof createPomodoro>;
 let ctx: ReturnType<typeof mkCtx>;
 let focusCfg: Partial<FocusSettings>;
 let svc: FocusService;
-let studyCalls: Array<[string | undefined, number]>;
 const mkSvc = (over: { fs?: FocusFs } = {}) => createFocusService({
   dir: "data", runtime: () => pomo, fs: over.fs ?? mem.fs, now: () => Date.now(),
   settings: (): Partial<FocusSettingsView> => ({ ...DEFAULT_FOCUS_SETTINGS, ...focusCfg, focusMinutes: 25, breakMinutes: 5 }),
@@ -46,8 +45,8 @@ const mkSvc = (over: { fs?: FocusFs } = {}) => createFocusService({
 
 beforeEach(() => {
   vi.useFakeTimers(); vi.setSystemTime(T0);
-  mem = memFs(); ctx = mkCtx(); focusCfg = {}; studyCalls = [];
-  pomo = createPomodoro({ onFocusDone: (s, ms) => studyCalls.push([s, ms]) });
+  mem = memFs(); ctx = mkCtx(); focusCfg = {};
+  pomo = createPomodoro();
   pomo.start(ctx);
   svc = mkSvc();
 });
@@ -55,10 +54,10 @@ afterEach(() => { svc.dispose(); pomo.stop(); vi.useRealTimers(); });
 
 describe("start / state / stop", () => {
   it("start: phiên focus mang tên việc, dùng focusMinutes mặc định; Pomodoro cũ thấy mode focus + Không làm phiền", () => {
-    const r = svc.start({ task: "  Viết báo cáo  ", taskId: "t1", subject: "toan" });
+    const r = svc.start({ task: "  Viết báo cáo  ", taskId: "t1" });
     expect(r.ok).toBe(true);
-    expect(svc.state()).toMatchObject({ phase: "focus", task: "Viết báo cáo", taskId: "t1", subject: "toan", startedAt: T0, endsAt: T0 + 25 * MIN, blockedApps: [] });
-    expect(pomo.state()).toMatchObject({ mode: "focus", task: "Viết báo cáo", subject: "toan", totalMs: 25 * MIN });
+    expect(svc.state()).toMatchObject({ phase: "focus", task: "Viết báo cáo", taskId: "t1", startedAt: T0, endsAt: T0 + 25 * MIN, blockedApps: [] });
+    expect(pomo.state()).toMatchObject({ mode: "focus", task: "Viết báo cáo", totalMs: 25 * MIN });
     expect(ctx.dnd.at(-1)).toBe(true);
   });
   it("minutes tùy chọn; không hợp lệ bị từ chối và không đổi gì", () => {
@@ -76,11 +75,10 @@ describe("start / state / stop", () => {
     expect(pomo.state().mode).toBe("focus");
     expect(svc.state()).toMatchObject({ phase: "focus", task: "Học" });
   });
-  it("stop giữa chừng: ghi phần đã tập trung vào thống kê và vào callback môn học; về idle", () => {
-    svc.start({ task: "Báo cáo", subject: "ly" });
+  it("stop giữa chừng: ghi phần đã tập trung vào thống kê; về idle", () => {
+    svc.start({ task: "Báo cáo" });
     vi.advanceTimersByTime(7 * MIN);
     expect(svc.stop().phase).toBe("idle");
-    expect(studyCalls).toEqual([["ly", 7 * MIN]]);
     const s = svc.stats();
     expect(s.todayMs).toBe(7 * MIN);
     expect(s.sessionsToday).toBe(Number(7 * MIN >= 5 * MIN)); // đủ 5 phút nên đếm là một phiên
@@ -94,11 +92,10 @@ describe("start / state / stop", () => {
     svc.stop();
     expect(svc.stats()).toMatchObject({ todayMs: 2 * MIN, sessionsToday: 0 });
   });
-  it("hết giờ: một phiên đủ thời lượng, study ghi đúng một lần, về idle", () => {
-    svc.start({ task: "Email", subject: "toan" });
+  it("hết giờ: một phiên đủ thời lượng, ghi đúng một lần, về idle", () => {
+    svc.start({ task: "Email" });
     vi.advanceTimersByTime(25 * MIN + 1000);
     expect(svc.state().phase).toBe("idle");
-    expect(studyCalls).toEqual([["toan", 25 * MIN]]);
     expect(svc.stats()).toMatchObject({ todayMs: 25 * MIN, sessionsToday: 1, weekMs: 25 * MIN });
     expect(ctx.chimes).toBe(1);
   });

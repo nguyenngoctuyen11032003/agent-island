@@ -39,7 +39,6 @@ describe("dock-smart: mặc định gọn", () => {
   it("tab lĩnh vực chỉ hiện khi bật module", () => {
     expect(dockRule("today", ctx({ modules: { calendar: true }, reminders: 2 }))).toEqual({ show: true, badge: 2 });
     expect(dockRule("controls", ctx()).show).toBe(false);
-    expect(dockRule("study", ctx({ modules: { study: true } })).show).toBe(true);
     expect(dockRule("quick", ctx({ quickEnabled: 1 })).show).toBe(true);
   });
   it("nút đã gộp không có nút riêng và không nằm trong Cài đặt › Tab", () => {
@@ -75,7 +74,7 @@ describe("dock-smart: theo nhóm", () => {
   });
   it("chọn nhiều nhóm hoặc tất cả: hợp các tab", () => {
     const s = dockFor(["office", "student"]);
-    for (const t of ["today", "study", "timer", "notes", "assistant"]) expect(s).toContain(t);
+    for (const t of ["today", "timer", "notes", "assistant"]) expect(s).toContain(t);
     const all = dockFor(PRESETS.map((p) => p.id));
     for (const p of PRESETS) for (const t of p.tabs) if (!CONTEXT_TABS.includes(t)) expect(all).toContain(t);
   });

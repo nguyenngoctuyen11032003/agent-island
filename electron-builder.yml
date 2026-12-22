@@ -32,13 +32,9 @@ electronLanguages:
   - vi
 # Gói 12: KHÔNG đặt `compression: maximum`. NSIS dùng 7z -mx=9 ở cả hai mức (đọc app-builder-lib/archive.js) nên không đổi gì; zip (đã đo) chỉ nhỏ hơn
 # 0,3 MB (143,43 so với 143,72 MB) nhưng dựng chậm ~7 lần (13 phút so với 2 phút). Xem NOTES/g12-pkg.md.
-# CLI `island` chạy bằng Node hệ thống (fuse RunAsNode TẮT) nên cần các tệp này ngoài app.asar.
-asarUnpack:
-  - dist/main/cli/island*.js
-  - dist/main/core/m9-types.js
 # Electron Fuses (M10, Prompt 14.2): lật cờ nhị phân trong .exe NGAY TRƯỚC khi ký. Kiểm bằng
 # `npx @electron/fuses read --app "release/win-unpacked/Agent Island.exe"`; test: tests/supply/fuses.test.ts.
-# Giải thích từng cờ + xung đột đã biết (CLI island, trình gỡ NSIS): NOTES/sec-supply.md.
+# Giải thích từng cờ + xung đột đã biết (trình gỡ NSIS): NOTES/sec-supply.md.
 electronFuses:
   # TẮT: ELECTRON_RUN_AS_NODE không còn biến .exe thành Node tùy ý (kẻ xấu chạy mã bằng exe đã ký).
   runAsNode: false

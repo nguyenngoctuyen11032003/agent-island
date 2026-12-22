@@ -1,6 +1,6 @@
 # Troubleshooting
 
-This page goes with **Settings › Advanced › Troubleshooting** inside the app (right below "Health & diagnostics"). Every section below has an **Run automatic check** button that really probes your PC and then tells you what the app found and how to fix it. You can read this page first, or open the page in the app and press the buttons.
+This page goes with **Settings › About › Advanced › Troubleshooting** inside the app (right below "Health & diagnostics"). Every section below has an **Run automatic check** button that really probes your PC and then tells you what the app found and how to fix it. You can read this page first, or open the page in the app and press the buttons.
 
 Vietnamese version: [`troubleshooting.md`](troubleshooting.md).
 
@@ -33,9 +33,9 @@ In the tables below, text in braces such as `{exe}` is where the app fills in th
 | Code | Level | What the app says | How to fix |
 | --- | --- | --- | --- |
 | `moduleError` | Problem | The module is in an error state: {error} | Open Health & diagnostics for details, then turn the module off and on in Settings › Features. |
-| `moduleOff` | Look | The Notifications module is off, so the island receives no notifications. | Turn on the Notifications module in Settings › Features. |
+| `moduleOff` | Look | The Notifications module is off, so the island receives no notifications. | Turn on the Notifications module in Settings › Notifications. |
 | `testOk` | OK | The test notification reached the island's notification center (look at the line that just appeared on the island). | — |
-| `testFail` | Problem | The test notification did not reach the island's notification center. | Turn the Notifications module off and on. If it still fails, export a diagnostics bundle on the Health & diagnostics page. |
+| `testFail` | Problem | The test notification did not reach the island's notification center. | Turn the Notifications module off and on. If it still fails, export a diagnostics bundle on the Health & diagnostics section. |
 | `dndManual` | Look | You have paused notifications (Do Not Disturb): ordinary notifications are only counted, not shown. | Right-click the Agent Island tray icon and choose Turn notifications back on. |
 | `dndHost` | Note | A module is holding Do Not Disturb (you are in a meeting, a call or focusing). | — |
 | `focusSession` | Note | A focus session is running: ordinary notifications are swallowed or only counted. | — |
@@ -47,15 +47,15 @@ In the tables below, text in braces such as `{exe}` is where the app fills in th
 | `accessOk` | OK | Windows lets the island read notifications. | — |
 | `accessDenied` | Problem | Windows is BLOCKING the island from reading notifications (notification access was denied). | Open Windows Settings › Privacy & security › Notifications and allow apps to access your notifications. |
 | `accessUnspecified` | Look | Windows has not granted the island permission to read notifications yet. | Open the permission page, allow Agent Island, then come back and press Check again. |
-| `accessError` | Look | The Windows notification reader hit an error. | Turn “Mirror Windows notifications” off and on in Settings › Notifications & focus; see also the Health & diagnostics page. |
+| `accessError` | Look | The Windows notification reader hit an error. | Turn “Mirror Windows notifications” off and on in Settings › Notifications; see also the Health & diagnostics section. |
 | `accessPending` | Note | The Windows notification reader is starting or not running. | — |
-| `mirrorOff` | Note | The island does not copy other apps' notifications (Zalo, Teams…) because that part is off. | Turn it on in Settings › Notifications & focus (you must agree to the privacy notice). |
-| `sourceBad` | Look | Inbox source “{label}” is {status}. | Open Settings › Inbox to see the cause and the fix for that source. |
+| `mirrorOff` | Note | The island does not copy other apps' notifications (Zalo, Teams…) because that part is off. | Turn it on in Settings › Notifications (you must agree to the privacy notice). |
+| `sourceBad` | Look | Inbox source “{label}” is {status}. | Open Settings › Notifications › Inbox to see the cause and the fix for that source. |
 | `privacyBody` | Note | Privacy mode is on: the island shows only the app name, not the notification text. | — |
 
 **Fix by hand:**
 
-1. Turn on the **Notifications** module in Settings › Features, then turn on Windows notification mirroring in Settings › Notifications & focus (off by default, needs your consent).
+1. Turn on the **Notifications** module in Settings › Features, then turn on Windows notification mirroring in Settings › Notifications (off by default, needs your consent).
 2. Open Windows Settings › System › Notifications and turn **Do Not Disturb** off (or allow the apps you need).
 3. Open Windows Settings › Privacy & security › Notifications and allow apps to access your notifications.
 4. Come back to this page and press **Check again**.
@@ -72,26 +72,26 @@ Limit: Windows does not let one app reply or press buttons for another; clicking
 | --- | --- | --- | --- |
 | `moduleError` | Problem | The module is in an error state: {error} | Open Health & diagnostics for details, then turn the module off and on in Settings › Features. |
 | `agentsOff` | Look | The Agents module is off, so the island does not show agents. | Turn on the Agents module in Settings › Features. |
-| `serverDown` | Problem | The hook server is not listening on port {port}. | Change the port in Settings › Advanced (turn on “Advanced options” to see the port) and restart the app. Hooks read the port from config.json, so there is no need to reinstall them. |
+| `serverDown` | Problem | The hook server is not listening on port {port}. | Change the port in Settings › About › Advanced and restart the app. Hooks read the port from config.json, so there is no need to reinstall them. |
 | `serverOk` | OK | The hook server is listening on port {port}. | — |
-| `nodeMissing` | Problem | Node.js was not found on PATH: hooks are Node scripts and will not run. | Install a current Node.js (nodejs.org; version 22 or newer is what is tested), reopen your terminal, then press Reinstall hook on the Agents page. |
-| `agentError` | Look | Could not read {name}'s hook configuration: {error} | Open the Agents page. If the configuration file has broken JSON, fix it by hand, then press Install. |
-| `hookOutdated` | Look | {name}'s hook is out of date (the path or version changed). | Open the Agents page and press Reinstall. Agent sessions that are already open must be restarted to pick up the new hook. |
+| `nodeMissing` | Problem | Node.js was not found on PATH: hooks are Node scripts and will not run. | Install a current Node.js (nodejs.org; version 22 or newer is what is tested), reopen your terminal, then press Reinstall hook on the Assistant & agents page. |
+| `agentError` | Look | Could not read {name}'s hook configuration: {error} | Open the Assistant & agents page. If the configuration file has broken JSON, fix it by hand, then press Install. |
+| `hookOutdated` | Look | {name}'s hook is out of date (the path or version changed). | Open the Assistant & agents page and press Reinstall. Agent sessions that are already open must be restarted to pick up the new hook. |
 | `hookOk` | OK | {name}'s hook is installed and up to date. | — |
-| `agentNotFound` | Note | No command found on PATH for {name} (skipped). If you use it through a VS Code extension or an app, still install the hook on the Agents page. | — |
-| `hookMissing` | Look | No hook is installed for {name}. | Open the Agents page and press Install. Agent sessions that are already open must be restarted. |
+| `agentNotFound` | Note | No command found on PATH for {name} (skipped). If you use it through a VS Code extension or an app, still install the hook on the Assistant & agents page. | — |
+| `hookMissing` | Look | No hook is installed for {name}. | Open the Assistant & agents page and press Install. Agent sessions that are already open must be restarted. |
 | `spool` | Look | About {kb} KB of hook events are queued: the hook could not reach the app (app closed, wrong port or wrong token). | Check the port above. Queued events are read again the next time the app starts. |
 | `noEvents` | Note | No event has arrived from an agent since the app opened. | — |
 | `lastEvent` | OK | The latest agent event was {min} min ago; open sessions: {live}. | — |
 
 **Fix by hand:**
 
-1. Open **Settings › Agents** and press **Install** (or reinstall) for the agent you use. Sessions that are already open must be restarted to pick up the hook.
+1. Open **Settings › Assistant & agents** and press **Install** (or reinstall) for the agent you use. Sessions that are already open must be restarted to pick up the hook.
 2. For Codex: after installing, open Codex, type `/hooks` and trust the Agent Island hooks (once).
 3. No Node.js: install a current Node.js (version 22 or newer is what is tested) and reopen your terminal.
 4. Spool is growing: hooks could not reach the app (app closed, wrong port, wrong token). Events are read again the next time the app starts; do not delete them by hand unless you are sure you do not need them.
-5. Port is taken: change the port in Settings › Advanced (turn on "Advanced options" to see the port), then restart the app. Hooks read the port from `config.json`, so no reinstall is needed.
-6. For a deeper look: **Settings › Health & diagnostics** has a diagnostics bundle (secrets redacted) to attach to a bug report.
+5. Port is taken: change the port in Settings › About › Advanced, then restart the app. Hooks read the port from `config.json`, so no reinstall is needed.
+6. For a deeper look: **Settings › About › Advanced › Health & diagnostics** has a diagnostics bundle (secrets redacted) to attach to a bug report.
 
 ## 3. Island is on the wrong screen
 
@@ -139,18 +139,18 @@ Note when testing on a PC that runs several Agent Island copies (for example an 
 
 **Symptom:** the island disappears while you watch a video or play a game; or the opposite, the island covers a full-screen app.
 
-**What the check does:** looks once at which app is in front (nothing is recorded), whether it is full screen, then compares that with whether the island is stepping aside, together with the "Hide when another app is full screen" switch (Settings › Smart island, off by default), the exceptions list and Smart island mode (orb, auto-hide).
+**What the check does:** looks once at which app is in front (nothing is recorded), whether it is full screen, then compares that with whether the island is stepping aside, together with the "Hide when another app is full screen" switch (Settings › Appearance › Smart island, off by default), the exceptions list and Smart island mode (orb, auto-hide).
 
 | Code | Level | What the app says | How to fix |
 | --- | --- | --- | --- |
-| `probeFail` | Look | The app in front could not be detected (PowerShell is blocked or too slow). | Check that PowerShell can run (security policy or antivirus); see the Health & diagnostics page. |
+| `probeFail` | Look | The app in front could not be detected (PowerShell is blocked or too slow). | Check that PowerShell can run (security policy or antivirus); see the Health & diagnostics section. |
 | `yielding` | Note | The island is stepping aside because {exe} is full screen. When it leaves full screen the island comes back by itself. | — |
 | `mediaExempt` | Note | {exe} (a browser/video player) is full screen; the island stays visible because “Browsers and video players too” is off (the default). | — |
 | `excepted` | Note | {exe} is full screen but is on the exceptions list, so the island does not step aside. | — |
-| `exclusiveAvoidOff` | Look | {exe} is in exclusive full screen (a Direct3D game or a presentation) but “Hide when another app is full screen” is off: the island may be hidden behind it or cover it. | Turn on “Hide when another app is full screen” in Settings › Smart island (off by default: the island always stays visible). |
-| `avoidOff` | Note | {exe} is full screen; the island stays visible because “Hide when another app is full screen” is off (the default). | Turn on “Hide when another app is full screen” in Settings › Smart island (off by default: the island always stays visible). |
+| `exclusiveAvoidOff` | Look | {exe} is in exclusive full screen (a Direct3D game or a presentation) but “Hide when another app is full screen” is off: the island may be hidden behind it or cover it. | Turn on “Hide when another app is full screen” in Settings › Appearance › Smart island (off by default: the island always stays visible). |
+| `avoidOff` | Note | {exe} is full screen; the island stays visible because “Hide when another app is full screen” is off (the default). | Turn on “Hide when another app is full screen” in Settings › Appearance › Smart island (off by default: the island always stays visible). |
 | `exclusiveNotYielding` | Look | {exe} is in exclusive full screen but the island has not stepped aside (the game may be on a different screen from the island). | Windows does not let any window appear above an exclusive full-screen game. Switch the game to borderless windowed mode if you need to see the island or the orb. |
-| `fullscreenNotYielding` | Look | {exe} is full screen but the island has not stepped aside (it may be on a different screen, or Smart island is holding the island). | Check “Hide when another app is full screen” and the exceptions list in Settings › Smart island. |
+| `fullscreenNotYielding` | Look | {exe} is full screen but the island has not stepped aside (it may be on a different screen, or Smart island is holding the island). | Check “Hide when another app is full screen” and the exceptions list in Settings › Appearance › Smart island. |
 | `noFullscreenNow` | OK | No full-screen app is blocking the island (the app in front: {exe}). | — |
 | `selfForeground` | Note | The app in front right now is Agent Island itself (the Settings window holding the button you just pressed), so it cannot tell whether a game or another app is blocking the island. | — |
 | `orbMode` | Note | Smart island is shrinking the island to an orb (gaming, or the assistant is talking). Click the orb to open it again. | — |
@@ -159,9 +159,9 @@ Note when testing on a PC that runs several Agent Island copies (for example an 
 
 **Fix by hand:**
 
-- Turn on **Hide when another app is full screen** in Settings › Smart island (off by default).
+- Turn on **Hide when another app is full screen** in Settings › Appearance › Smart island (off by default).
 - *Exclusive* full-screen games (Direct3D) cover every other window, including the island and the orb: switch the game to borderless windowed mode if you need to see the island.
-- The island is an orb: click the orb to open it again; the rules live in Settings › Smart island.
+- The island is an orb: click the orb to open it again; the rules live in Settings › Appearance › Smart island.
 
 **Why there is a "Check in 5 seconds" button:** when you press a button in the Settings window, the Settings window is in front, so the probe sees Agent Island itself, not your game or video (the app reports `selfForeground` and does not claim "nothing is blocking"). Press **Check in 5 seconds**, switch to the game or app you want to test during the countdown, and the app probes at that moment.
 
@@ -176,4 +176,4 @@ The things below are outside what the app can check, so there is **no fake butto
 
 ## Still stuck?
 
-Open **Settings › Health & diagnostics**, export the diagnostics bundle (secrets redacted, you choose where to save it) and attach it to your report. Report security vulnerabilities privately as described in [`SECURITY.md`](../SECURITY.md).
+Open **Settings › About › Advanced › Health & diagnostics**, export the diagnostics bundle (secrets redacted, you choose where to save it) and attach it to your report. Report security vulnerabilities privately as described in [`SECURITY.md`](../SECURITY.md).

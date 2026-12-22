@@ -14,10 +14,10 @@ Tài liệu này dành cho người dùng cuối: kết nối agent, dùng islan
 
 ## Kết nối agent
 
-Island biết agent đang làm gì nhờ **hook**: một script nhỏ mà Claude Code hoặc Codex gọi mỗi khi có sự kiện. Cài hook ở **Cài đặt › Agent**; nếu chưa chắc hook đã chạy, dùng nút kiểm tra ở [Khắc phục sự cố](troubleshooting.md#2-hook-không-hoạt-động).
+Island biết agent đang làm gì nhờ **hook**: một script nhỏ mà Claude Code hoặc Codex gọi mỗi khi có sự kiện. Cài hook ở **Cài đặt › Trợ lý & Agent**; nếu chưa chắc hook đã chạy, dùng nút kiểm tra ở [Khắc phục sự cố](troubleshooting.md#2-hook-không-hoạt-động).
 
 ### Hook Claude Code
-Cài ở **Cài đặt › Agent › Claude Code**, hoặc bằng dòng lệnh. Lệnh có sao lưu và chỉ thêm mục của Agent Island, không ghi đè hook của bạn:
+Cài ở **Cài đặt › Trợ lý & Agent › Claude Code**, hoặc bằng dòng lệnh. Lệnh có sao lưu và chỉ thêm mục của Agent Island, không ghi đè hook của bạn:
 ```sh
 npm run install-hooks                                      # chỉ theo dõi
 node dist/main/cli/index.js install-hooks --permissions    # thêm PermissionRequest để duyệt quyền trên island
@@ -25,10 +25,10 @@ npm run uninstall-hooks                                    # gỡ đúng các m�
 ```
 Phiên Claude **đang mở** phải khởi động lại để nhận hook.
 
-Để duyệt quyền trên island, cài hook có `--permissions` **và** bật "Allow / Deny ngay trên island" ở **Cài đặt › Agent** (mặc định tắt; khi tắt, quyền vẫn được hỏi ở terminal). Island chỉ nhận yêu cầu khi Claude thật sự hỏi: ở chế độ quyền auto/bypass, với `claude -p`, hoặc khi Claude tự cho phép một thao tác thì không có gì để duyệt.
+Để duyệt quyền trên island, cài hook có `--permissions` **và** bật "Allow / Deny ngay trên island" ở **Cài đặt › Trợ lý & Agent** (mặc định tắt; khi tắt, quyền vẫn được hỏi ở terminal). Island chỉ nhận yêu cầu khi Claude thật sự hỏi: ở chế độ quyền auto/bypass, với `claude -p`, hoặc khi Claude tự cho phép một thao tác thì không có gì để duyệt.
 
 ### Hook Codex
-1. Vào **Cài đặt › Agent › Codex**: trang hiện phiên bản Codex, thư mục `$CODEX_HOME` (mặc định `~/.codex`), Node.js và trạng thái hook. Bấm **Cài**. Bật "Duyệt quyền trên island" nếu muốn duyệt quyền Codex trên island.
+1. Vào **Cài đặt › Trợ lý & Agent › Codex**: trang hiện phiên bản Codex, thư mục `$CODEX_HOME` (mặc định `~/.codex`), Node.js và trạng thái hook. Bấm **Cài**. Bật "Duyệt quyền trên island" nếu muốn duyệt quyền Codex trên island.
 2. Mở Codex, gõ **`/hooks`** và tin cậy các hook của Agent Island. Việc này chỉ cần làm một lần; Codex không chạy hook chưa được tin cậy.
 3. Bấm **Kiểm tra kết nối** để chạy hook thật với chuỗi sự kiện giả. Bốn bước kiểm phải ✓, và một phiên "codex-test" hiện trên island.
 
@@ -39,9 +39,9 @@ Trên Windows, Codex chạy hook qua PowerShell. Hook ghi vào `hooks.json` có 
   - Claude: các alias fable, opus, sonnet, haiku;
   - Codex: đọc từ `~/.codex/models_cache.json`.
 - Model và provider được nhớ theo từng cuộc trò chuyện. Mức suy nghĩ (effort) chỉ hiện những mức mà model hỗ trợ.
-- Model mặc định cho hội thoại mới chỉnh ở **Cài đặt › Trợ lý AI**. Ở đó cũng có thời gian chờ (30–1800 s, mặc định 300) và tuỳ chọn tra web.
+- Model mặc định cho hội thoại mới chỉnh ở **Cài đặt › Trợ lý & Agent & Agent**. Ở đó cũng có thời gian chờ (30–1800 s, mặc định 300) và tuỳ chọn tra web.
 - Khi provider đang chọn chưa cài, chưa đăng nhập hoặc hết hạn mức:
-  - máy chưa có CLI: bấm **Cài đặt và đăng nhập** ở **Cài đặt › Trợ lý AI** (tải bản chính thức một lần, ~330 MB cho Claude, ~170 MB cho Codex, rồi mở trình duyệt để đăng nhập; không cần terminal);
+  - máy chưa có CLI: bấm **Cài đặt và đăng nhập** ở **Cài đặt › Trợ lý & Agent & Agent** (tải bản chính thức một lần, ~330 MB cho Claude, ~170 MB cho Codex, rồi mở trình duyệt để đăng nhập; không cần terminal);
   - trợ lý hiện lệnh cần chạy (ví dụ `claude auth login`, `codex login`) để bạn copy;
   - nếu provider kia dùng được, hiện thêm nút **Chuyển sang …**.
   - App **không bao giờ tự đổi** provider.
@@ -91,7 +91,7 @@ Trên Windows, Codex chạy hook qua PowerShell. Hook ghi vào `hooks.json` có 
 
 ## Không bỏ lỡ tin quan trọng
 
-Cần module **Thông báo** bật và phần chép thông báo Windows đã được đồng ý (bước "Không bỏ lỡ tin nhắn công việc" trong hướng dẫn làm quen, hoặc Cài đặt › Thông báo & tập trung). Cài đặt nằm trong nhóm "Không bỏ lỡ tin quan trọng" của trang đó.
+Cần module **Thông báo** bật và phần chép thông báo Windows đã được đồng ý (bước "Không bỏ lỡ tin nhắn công việc" trong hướng dẫn làm quen, hoặc Cài đặt › Thông báo). Cài đặt nằm trong nhóm "Không bỏ lỡ tin quan trọng" của trang đó.
 
 - **App hoặc người gửi ưu tiên:**
   - Mặc định trống; có gợi ý Teams, Outlook, Zalo, Slack.
@@ -110,23 +110,20 @@ Cần module **Thông báo** bật và phần chép thông báo Windows đã đ�
 
 ## Cửa sổ Cài đặt
 
-Mở bằng chuột phải vào island (hoặc biểu tượng ở khay hệ thống) › Cài đặt. Thanh bên gồm các nhóm sau:
+Mở bằng chuột phải vào island (hoặc biểu tượng ở khay hệ thống) › Cài đặt. Thanh bên có 8 trang:
 
-| Nhóm | Trang |
+| Trang | Trong đó có |
 |---|---|
-| Chung | Chung, Tính năng, Công cụ, Live Activity, Sao lưu và đặt lại |
-| Giao diện | Giao diện, Island thông minh |
-| Thông báo và Nguồn | Thông báo & tập trung, Hộp thư, Peeks / toàn màn hình & lời bài hát |
-| Lịch | Lịch |
-| Hồ sơ | Hồ sơ |
-| Media và Game | Giải trí, Điều khiển & Gương |
-| AI & Agent | Trợ lý AI (kết nối & model, giọng nói, phím tắt trợ lý), Agent (Claude Code, Codex, agent khác, từ xa & điện thoại, quy tắc "Luôn cho phép") |
-| Phím tắt | Phím tắt |
-| Riêng tư | Riêng tư & dữ liệu |
-| Nâng cao | Nâng cao, Sức khỏe & chẩn đoán, **Khắc phục sự cố** |
-| Giới thiệu | Giới thiệu, Cập nhật |
+| Chung | Ngôn ngữ, màn hình hiển thị, khởi động cùng Windows, pin và hiệu năng, sao lưu và đặt lại |
+| Giao diện | Chủ đề, kính lỏng, hành vi và vị trí island, Island thông minh, hồ sơ ngữ cảnh |
+| Tính năng | Công tắc từng tính năng; tùy chọn nằm ngay dưới công tắc (bấm **Tùy chọn**); Công cụ và Điều khiển máy |
+| Thông báo | Thông báo, Peeks / toàn màn hình / lời bài hát, Hộp thư |
+| Trợ lý & Agent | Kết nối và model, giọng nói, Claude Code, Codex, agent khác, từ xa |
+| Phím tắt | Toàn bộ phím tắt |
+| Riêng tư | Kết nối mạng, dữ liệu, quyền Windows |
+| Giới thiệu | Phiên bản, cập nhật, và mục **Nâng cao** thu gọn (cổng, nhật ký, sức khỏe, khắc phục sự cố) |
 
-- Ô tìm kiếm ở đầu cửa sổ tìm được cả chữ không dấu. Mỗi mục ghi giá trị mặc định; nút "Đặt lại mục này" chỉ đặt lại trang đang xem.
+- Ô tìm kiếm ở đầu cửa sổ tìm được cả chữ không dấu. Dòng "Mặc định: …" chỉ hiện khi giá trị đã đổi; nút đặt lại chỉ đặt lại trang hoặc khối đang xem.
 - Các module mới (Lịch, Điều khiển, Peeks, Thông báo, Lời bài hát, Cập nhật, Codex) mặc định **tắt**; bật ở **Cài đặt › Tính năng**. Module lỗi tự tắt và hiện ⚠, module khác vẫn chạy.
 - Cửa sổ co theo màn hình; hẹp thì thanh bên thu thành cột icon.
 
@@ -175,7 +172,7 @@ App **chỉ ra mạng trong các trường hợp dưới đây**, mỗi trườn
 | Kiểm tra cập nhật (module bật hoặc bấm "Kiểm tra ngay") | GitHub Releases | Không gửi dữ liệu của bạn; chỉ tải `latest.json` và trình cài |
 | Lần đầu dùng giọng nói | GitHub (whisper.cpp), Hugging Face (mô hình nhận dạng, giọng đọc Piper) | Không gửi dữ liệu của bạn; chỉ tải tệp, có kiểm SHA-256 |
 | Bạn tạo liên kết cho điện thoại (duyệt quyền, gửi tệp từ Kệ) | Mạng nội bộ của bạn, không ra Internet | Trang duyệt hoặc tệp bạn chọn. Duyệt quyền: chỉ nghe khi đã ghép thiết bị, HTTPS tự ký, mã ghép dùng một lần hết hạn sau 2 phút (xem `docs/pairing-threat-model.md`). Gửi tệp từ Kệ: liên kết 10 phút |
-| Bạn bật "Môi trường từ xa" trong Cài đặt › Agent | Chỉ trên máy này: 127.0.0.1 (WSL mirrored, `ssh -R`, container) và, riêng WSL NAT, MỘT địa chỉ riêng của giao diện ảo vEthernet (WSL). Không bao giờ 0.0.0.0 hay LAN | Sự kiện hook của agent chạy trong môi trường đó (lệnh, tên dự án, yêu cầu duyệt). Xác thực bằng token riêng mỗi môi trường, thu hồi được; mặc định TẮT |
+| Bạn bật "Môi trường từ xa" trong Cài đặt › Trợ lý & Agent | Chỉ trên máy này: 127.0.0.1 (WSL mirrored, `ssh -R`, container) và, riêng WSL NAT, MỘT địa chỉ riêng của giao diện ảo vEthernet (WSL). Không bao giờ 0.0.0.0 hay LAN | Sự kiện hook của agent chạy trong môi trường đó (lệnh, tên dự án, yêu cầu duyệt). Xác thực bằng token riêng mỗi môi trường, thu hồi được; mặc định TẮT |
 
 Giọng nói được nhận dạng **trên máy** (whisper.cpp), không gửi âm thanh đi đâu. Thông báo Windows được chép (nếu bạn đồng ý) chỉ giữ trong bộ nhớ.
 

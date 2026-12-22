@@ -48,4 +48,9 @@ export function register(ctx: FeatureContext): void {
   ctx.handle("media:lyricsSources", () => lyrics.sources());
   ctx.handle("media:lyrics-clear", () => lyrics.clear());
   ctx.handle("media:lyrics-info", () => lyrics.size());
+
+  // Áp "tự chọn phiên chính" lúc khởi động và mỗi khi cài đặt "ent" đổi.
+  const applyAuto = () => { try { mods.mediaMod.setAuto(fragmentOf(ctx.settings(), entFragment).media.autoPrimary); } catch { /* module media chưa chạy */ } };
+  ctx.onSettings((next, prev) => { if (fragmentOf(next, entFragment) !== fragmentOf(prev, entFragment)) applyAuto(); });
+  setTimeout(applyAuto, 0);
 }

@@ -55,7 +55,7 @@ export function registerShelfIpc() {
     try { event.sender.startDrag({ file: i.path, icon }); } catch { /* bỏ qua */ }
   });
   h("agent:launch", (_e, agent: LaunchAgent, task: string) => launchAgent(agent, task, store.all()));
-  // Tab công cụ nhanh muốn mở tab khác của island (today, calendar, study…): chỉ nhận id chữ thường ngắn, island tự bỏ id không có.
+  // Tab công cụ nhanh muốn mở tab khác của island (today, calendar…): chỉ nhận id chữ thường ngắn, island tự bỏ id không có.
   h("open:tab", (_e, id: unknown) => (typeof id === "string" && /^[a-z][a-z0-9-]{0,31}$/.test(id) ? safeSend(ctx.island, "open-tab", id) : false));
   h("open:data", () => shell.openPath(DATA_DIR));
   // Chỉ mở URL web (trình duyệt) hoặc HIỆN file trong thư mục: không bao giờ chạy file do agent chỉ định.

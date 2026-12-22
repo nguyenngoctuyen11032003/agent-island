@@ -10,6 +10,7 @@ import { useT, type Key } from "./i18n";
 import { Icon } from "./icons";
 import { useMeasured } from "./useMeasured";
 import { useDockScroll } from "./useDockScroll";
+import { KeyHints } from "./input/KeyHints";
 import { FeatureBoundary } from "./FeatureBoundary";
 import { ISLAND_TABS, findTab, type CoreView, type IslandTabDef } from "./tabs-registry";
 import { CORE_DOCK } from "./dock-tabs";
@@ -41,9 +42,13 @@ const TITLE: Record<CoreView, Key> = { home: "home", assistant: "assistant", age
 
 interface DockBtn { id: View; icon: IslandTabDef["icon"]; label: Key; badge?: number; show: boolean }
 
-export function Expanded({ snap, pinned, view, setView, focusSignal, autoListen, onHeight, onPin, toast, setToast, openSession }: {
+export function Expanded({ snap, pinned, view, setView, focusSignal, autoListen, onHeight, onPin, toast, setToast, openSession, onSessionOpened, keyHints = false }: {
   /** Nhấp thông báo của một agent: mở thẳng chi tiết phiên đó (`n` tăng mỗi lần nhấp). */
   openSession?: { id: string | null; n: number };
+  /** Đã nhận phiên cần mở: App xóa đi để lần bung sau không mở lại chi tiết cũ. */
+  onSessionOpened?(): void;
+  /** Chế độ tập trung bàn phím: dải gợi ý phím (trong khung island, ngoài vùng hình dạng cửa sổ thì không được vẽ). */
+  keyHints?: boolean;
   snap: Snapshot; pinned: boolean; view: View; setView(v: View): void; focusSignal: number; autoListen: number;
   onHeight(h: number): void; onPin(): void; toast: string | null; setToast(m: string | null): void;
 }) {
@@ -53,6 +58,9 @@ export function Expanded({ snap, pinned, view, setView, focusSignal, autoListen,
   const [detailId, setDetailId] = useState<string | null>(openSession?.id ?? null);
   const seenOpen = useRef(openSession?.n);
   useEffect(() => { if (openSession && seenOpen.current !== openSession.n) { seenOpen.current = openSession.n; setDetailId(openSession.id); } }, [openSession]);
+  useEffect(() => { if (openSession?.id) onSessionOpened?.(); }, [openSession, onSessionOpened]);
+  // Rời tab Agent bằng bất kỳ đường nào (dock, vuốt, phím tắt) thì quên chi tiết đang mở.
+  useEffect(() => { if (view !== "agents") setDetailId(null); }, [view]);
   const [profOpen, setProfOpen] = useState(false);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const [fgExe, setFgExe] = useState("");
@@ -69,7 +77,8 @@ export function Expanded({ snap, pinned, view, setView, focusSignal, autoListen,
   const keepAssistant = view !== "assistant" && !ext && (isHeld(holds, "live") || isHeld(holds, "speech"));
   // Thả tệp vào bất kỳ chỗ nào của island đang bung: vào kệ và mở tab Kệ.
   const onDropAnywhere = async (e: React.DragEvent) => {
-    if (view === "shelf" || !e.dataTransfer.files.length) return;
+    // Ô thả của tab Kệ đã nhận (preventDefault) thì thôi, khỏi thêm hai lần; chỗ khác trên island vẫn vào kệ.
+    if (e.nativeEvent.defaultPrevented || !e.dataTransfer.files.length) return;
     e.preventDefault();
     const { addDropped } = await import("./ShelfTab");
     if (await addDropped(e.dataTransfer.files)) { setView("shelf"); setToast(t("shelfAdded")); }
@@ -124,6 +133,7 @@ export function Expanded({ snap, pinned, view, setView, focusSignal, autoListen,
         {(view === "assistant" && !ext) || keepAssistant ? <div className="assistant-mount" style={{ display: view === "assistant" ? "contents" : "none" }}><Suspense fallback={<TabSkeleton />}><AssistantTab snap={snap} focusSignal={focusSignal} autoListen={autoListen} setToast={setToast} /></Suspense></div> : null}
       </div>
       {toast && <div className="toast" role="status">{toast}</div>}
+      <KeyHints visible={keyHints} />
       <div className="dock" role="toolbar" aria-label="Dock" aria-orientation="horizontal" ref={dockRef} onKeyDown={onDockKey} onFocus={(e) => { const id = (e.target as HTMLElement).dataset.dockId; if (id) setRov(id); }}>
         <div className="dock-scroll" ref={dockScrollRef}><div className="dock-track">
         {dock.filter((b) => b.show).map((b) => (

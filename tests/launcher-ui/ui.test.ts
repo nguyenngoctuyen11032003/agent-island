@@ -162,8 +162,8 @@ describe("CSS của Launcher", () => {
     expect(foreign).toEqual([]);
     expect(cssNew).not.toMatch(/(^|\n)\s*(html|body|#root)\s*[,{]/);
   });
-  it("không cuộn trong cuộn: không overflow auto/scroll ở danh sách; chỉ animate transform/opacity", () => {
-    expect(cssNew).not.toMatch(/overflow(-y)?:\s*(auto|scroll)/);
+  it("không cuộn trong cuộn: chỉ danh sách kết quả được cuộn (cửa sổ thấp / chữ lớn); chỉ animate transform/opacity", () => {
+    expect([...cssNew.matchAll(/([^{}]+)\{[^{}]*overflow(?:-y)?:\s*(?:auto|scroll)/g)].map((m) => m[1]!.trim())).toEqual([".lnc-list"]);
     const anims = [...cssNew.matchAll(/@keyframes[^{]+\{((?:[^{}]|\{[^{}]*\})*)\}/g)].map((m) => m[1]!);
     expect(anims.length).toBeGreaterThan(0);
     for (const a of anims) for (const body of [...a.matchAll(/\{([^{}]*)\}/g)].map((m) => m[1]!)) for (const p of [...body.matchAll(/([a-z-]+)\s*:/g)].map((m) => m[1]!)) expect(["opacity", "transform"], p).toContain(p);

@@ -150,7 +150,7 @@ export const PROTECTED_TOP: readonly string[] = ["port", "notesDir", "hiddenProj
 
 /**
  * DANH SÁCH CHO PHÉP cho từng namespace: đường dẫn chấm tới LÁ (giá trị đơn hoặc mảng đơn giản).
- * Cố ý KHÔNG có: khóa/ID/mật khẩu ứng dụng (calendar.google*, msClientId), đường dẫn (assistant.claudePath/codexPath, chips.downloadsDir),
+ * Cố ý KHÔNG có: khóa/ID/mật khẩu ứng dụng (calendar.google*, msClientId), đường dẫn (assistant.claudePath/codexPath),
  * đồng ý (notifications.mirrorConsent/mirrorWindows, media.lyricsConsent), danh sách cá nhân (vipList, mutedApps, vipNames, keywords, subjects,
  * aliases, pinned, custom, corrections, excludedApps), lệnh an toàn (agents.safeList), điều khiển từ xa/ghép đôi (agents.remote, pairing).
  */
@@ -159,7 +159,7 @@ export const FEATURE_EXPORT: Readonly<Record<string, readonly string[]>> = {
     "reminders.offsets", "reminders.respectAlarms", "reminders.escalate", "reminders.meetingBreaksProfiles", "reminders.travelMin",
     "workHours.days", "workHours.startMin", "workHours.endMin"],
   codex: ["readUsage", "quietMin", "permissions"],
-  controls: ["mirrorFlip", "wifiScan", "appVolumes"],
+  controls: ["wifiScan", "appVolumes"],
   orbchat: ["enabled", "hotkey", "listen"],
   smart: ["enabled", "hideOnCapture", "captureKeys", "captureAction", "orbOnGame", "orbOnAssistantUnpinned"],
   peeks: ["power", "audio", "locks", "volume", "showMs", "avoidFullscreen", "fullscreenExceptions"],
@@ -168,10 +168,8 @@ export const FEATURE_EXPORT: Readonly<Record<string, readonly string[]>> = {
   updates: ["intervalHours", "allowPrerelease"],
   inbox: ["retentionDaysMessages", "retentionDaysCalendar", "maxItems", "sensitiveKeywords", "remindMinutes", "maskWhenSharing", "showSensitive"],
   profiles: ["enabled", "priority", "gameApps", "playerApps", "meetingApps", "scanLibraries", "hotkey", "aftercare"],
-  ent: ["media.autoPrimary", "media.tintFromCover", "media.visualizer", "audio.allowDeviceSwitch",
-    "game.hud", "game.urgentSound", "game.gamepad", "game.handheld", "game.keepHistory",
-    "game.breaks.water.enabled", "game.breaks.water.everyMin", "game.breaks.eyes.enabled", "game.breaks.eyes.everyMin", "game.breaks.rest.enabled", "game.breaks.rest.afterMin",
-    "movie.summaryOnPause", "chips.downloads", "chips.copies", "study.deadlinesFromCalendar"],
+  ent: ["media.autoPrimary", "media.tintFromCover", 
+    "movie.summaryOnPause"],
   agents: ["rules.defaultExpiry", "rules.defaultScope", "decisionLog.enabled", "decisionLog.keepDays",
     "insight.completionSummary", "insight.contextWarnPct", "insight.usageWarn",
     "insight.anomaly.enabled", "insight.anomaly.repeatFail", "insight.anomaly.longRunMin",
@@ -190,7 +188,6 @@ export const PROTECTED_FEATURE: Readonly<Record<string, readonly string[]>> = {
   calendar: ["googleClientId", "googleClientSecret", "msClientId"],
   assistant: ["claudePath", "codexPath", "customModels", "modelOverrides"],
   profiles: ["custom"],
-  ent: ["study.subjects", "chips.downloadsDir"],
   agents: ["sessions.pinned", "sessions.aliases"],
 };
 
@@ -400,7 +397,7 @@ export const SECTION_I18N: Readonly<Record<string, { vi: string; en: string }>> 
   inbox: { vi: "Hộp thư hợp nhất", en: "Unified inbox" },
   calendar: { vi: "Lịch và cuộc họp", en: "Calendar and meetings" },
   profiles: { vi: "Hồ sơ ngữ cảnh", en: "Context profiles" },
-  media: { vi: "Media và game", en: "Media and games" },
+  media: { vi: "Media", en: "Media" },
   agent: { vi: "Agent", en: "Agents" },
   assistant: { vi: "Trợ lý và giọng nói", en: "Assistant and voice" },
   hotkeys: { vi: "Phím tắt", en: "Hotkeys" },
@@ -415,7 +412,7 @@ const SECTIONS: readonly SectionDef[] = [
   { id: "position", group: "general", keywords: ["vị trí", "position", "notch", "tai thỏ", "màn hình", "display", "vùng nóng", "hot zone", "cử chỉ", "gesture", "touchpad"],
     top: ["notchOffset"], features: { ui: ["placement", "hotzone", "gestures"] } },
   { id: "timer", group: "general", keywords: ["tập trung", "focus", "pomodoro", "nghỉ", "break", "hẹn giờ", "timer"], top: ["focusMinutes", "breakMinutes"], modules: ["pomodoro", "notes", "clipboard"] },
-  { id: "controls", group: "general", keywords: ["wifi", "bluetooth", "âm lượng", "volume", "webcam", "soi gương", "mirror", "điều khiển", "controls"], modules: ["controls"], features: { controls: "*" } },
+  { id: "controls", group: "general", keywords: ["wifi", "bluetooth", "âm lượng", "volume", "điều khiển", "controls"], modules: ["controls"], features: { controls: "*" } },
   { id: "appearance", group: "appearance", keywords: ["màu", "accent", "giao diện", "theme", "chủ đề", "kính", "glass", "liquid", "cỡ chữ", "text size", "chuyển động", "motion", "sáng", "tối", "dark", "light"],
     top: ["accent", "theme", "glass", "glassBlur", "glassTint", "glassShine", "artTint", "motion"], features: { ui: ["textScale", "scheme", "bubbles"] } },
   { id: "smart", group: "appearance", keywords: ["island thông minh", "smart island", "orb", "ẩn khi chụp", "hide on capture", "chụp màn hình", "screenshot", "quay màn hình", "screen recording", "chơi game", "game"], features: { smart: "*" } },
@@ -424,8 +421,8 @@ const SECTIONS: readonly SectionDef[] = [
   { id: "inbox", group: "notifications", keywords: ["hộp thư", "inbox", "tin nhắn", "message", "otp", "từ khóa", "keyword", "nhắc", "remind"], modules: ["inbox"], features: { inbox: "*" } },
   { id: "calendar", group: "calendar", keywords: ["lịch", "calendar", "họp", "meeting", "nhắc", "reminder", "giờ làm việc", "work hours", "ical"], modules: ["calendar"], features: { calendar: "*" } },
   { id: "profiles", group: "profiles", keywords: ["hồ sơ", "profile", "game", "xem phim", "movie", "trình chiếu", "presenting", "tập trung", "focus", "ngữ cảnh", "context"], modules: ["profile"], features: { profiles: "*" } },
-  { id: "media", group: "media", keywords: ["nhạc", "music", "media", "lời bài hát", "lyrics", "game", "âm thanh", "audio", "phim", "movie", "học", "study", "chip"],
-    modules: ["media", "lyrics", "audio", "game", "chips", "study"], features: { media: "*", ent: "*" } },
+  { id: "media", group: "media", keywords: ["nhạc", "music", "media", "lời bài hát", "lyrics", "phim", "movie"],
+    modules: ["media", "lyrics"], features: { media: "*", ent: "*" } },
   { id: "agent", group: "agent", keywords: ["agent", "claude code", "codex", "quyền", "permission", "duyệt", "approve", "phiên", "session", "nhật ký", "log"],
     top: ["approveFromIsland", "staleSec", "sound"], modules: ["agents", "codex"], features: { agents: "*", codex: "*" } },
   { id: "assistant", group: "agent", keywords: ["trợ lý", "assistant", "giọng nói", "voice", "mic", "model", "mô hình", "token", "đọc to", "speak"],

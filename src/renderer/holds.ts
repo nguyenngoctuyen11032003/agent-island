@@ -84,9 +84,18 @@ export function watchDrafts(doc: Document = document): () => void {
 /* ---------------- Kéo thả: chuột không gửi mousemove trong lúc kéo (HĐH giữ), nên dùng sự kiện drag* ---------------- */
 
 export function watchDrag(win: Window = window): () => void {
-  const on = () => setHold("drag", true);
-  const off = () => setHold("drag", false);
-  const leave = (e: DragEvent) => { if (e.relatedTarget === null && (e.clientX <= 0 || e.clientY <= 0 || e.clientX >= win.innerWidth || e.clientY >= win.innerHeight)) off(); };
+  let gone: ReturnType<typeof setTimeout> | undefined;
+  const stay = () => { if (gone !== undefined) { clearTimeout(gone); gone = undefined; } };
+  const on = () => { stay(); setHold("drag", true); };
+  const off = () => { stay(); setHold("drag", false); };
+  const leave = (e: DragEvent) => {
+    if (e.relatedTarget !== null) return;
+    if (e.clientX <= 0 || e.clientY <= 0 || e.clientX >= win.innerWidth || e.clientY >= win.innerHeight) { off(); return; }
+    // Ra khỏi vùng hình dạng cửa sổ thì toạ độ vẫn nằm giữa cửa sổ và `dragend` không tới (tệp kéo từ Explorer):
+    // còn trên island thì `dragover` tới liên tục (~50 ms), hết dragover tức là đã mang đi nơi khác.
+    stay();
+    gone = setTimeout(off, 150);
+  };
   win.addEventListener("dragenter", on, true);
   win.addEventListener("dragover", on, true);
   win.addEventListener("dragleave", leave, true);
@@ -100,6 +109,11 @@ export function watchDrag(win: Window = window): () => void {
 let assistantDraft = "";
 export const getAssistantDraft = (): string => assistantDraft;
 export const setAssistantDraft = (s: string): void => { assistantDraft = s; };
+/** Đang "Sửa tin cuối" (cuộc nào, bản nháp bị cất đi): sống cùng bản nháp, không thì mở lại island Enter tạo tin trùng. */
+export interface AssistantEdit { convId: string | null; stash: string }
+let assistantEdit: AssistantEdit | null = null;
+export const getAssistantEdit = (): AssistantEdit | null => assistantEdit;
+export const setAssistantEdit = (e: AssistantEdit | null): void => { assistantEdit = e; };
 
 /* ---------------- Thông báo "hội thoại Live đã kết thúc vì ..." khi người dùng có thể không nhìn thấy island ---------------- */
 

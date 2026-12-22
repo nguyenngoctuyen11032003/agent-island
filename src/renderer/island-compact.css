@@ -95,12 +95,10 @@
 .expanded .gtile { padding: var(--ai-sp-2) 10px; border-radius: 14px; }
 .expanded .gt-num { font-size: var(--is-fs-15); }
 
-/* --- Học tập, Lịch: thẻ nhóm rõ, bớt khoảng trống --- */
-.expanded .ent-study { gap: var(--ai-sp-2); padding: 0; }
-.expanded .ent-study > .ent-sec { padding: 10px var(--ai-sp-3); border-radius: 16px; background: var(--m-fill); border: 1px solid var(--mirror-rim); }
+/* --- Lịch: thẻ nhóm rõ, bớt khoảng trống --- */
 .expanded .cal-head { min-height: 28px; }
 /* Tên mục đã có trên đầu trang (công tắc ngăn hoặc tên trang): không lặp lại ngay bên dưới. */
-.expanded:has(.vhead-slot > .seg) .cal-head h2, .expanded .clp-title, .expanded .ent-study > .ent-sec:first-child > .ent-sec-h { display: none; }
+.expanded:has(.vhead-slot > .seg) .cal-head h2, .expanded .clp-title { display: none; }
 .expanded .fcs-in-tab .fcs-chart { height: 96px; }
 .expanded .lva-notice:empty { position: absolute; }
 
@@ -167,8 +165,6 @@
 .expanded .focus-quick { margin-top: 6px; }
 .expanded .tsk-add { gap: var(--ai-sp-2); }
 .expanded :has(> .ai-state) > .tsk-hint, .expanded .tsk-hint { font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); }
-.expanded .ent-study > .ent-sec > .ent-empty { padding: 0; background: none; border: 0; }
-.expanded .ent-study > .ent-sec { gap: 6px; }
 .expanded .ai-search { padding: 0; }
 /* Việc cần làm: có việc rồi thì không cần câu hướng dẫn gõ hạn; chưa có thì một dòng, không icon lớn. */
 .expanded .tsk:has(.tsk-groups) > .tsk-hint { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

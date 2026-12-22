@@ -1,6 +1,6 @@
 import type { ActivityClass } from "./profile-types";
 
-/** Hoạt động (Live Activity) do module đẩy lên; core quyết định cái nào được hiển thị. */
+/** Hoạt động do module đẩy lên; core quyết định cái nào được hiển thị. */
 export type Priority = 0 | 1 | 2 | 3 | 4;
 
 export interface ActivitySummary {
@@ -11,8 +11,6 @@ export interface ActivitySummary {
   tone?: "run" | "wait" | "done" | "warn" | "danger" | "info";
   /** Đếm ngược sống động tới thời điểm này (epoch ms). */
   countdownTo?: number;
-  /** M9: tiến độ 0..1 (viên thuốc vẽ vòng/thanh tiến độ); vắng = không có hoặc không xác định. */
-  progress?: number;
 }
 
 export interface Activity {

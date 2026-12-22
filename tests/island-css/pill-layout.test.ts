@@ -44,7 +44,7 @@ describe("viên thuốc: quy tắc bố cục chung", () => {
 
   it("mỗi phần tử neo tuyệt đối đặt trên viên thuốc đều có vùng đệm trong pill-slots.css", () => {
     // Danh sách đã được cấp vùng đệm. Thêm huy hiệu/chấm neo mới (position:absolute, tên chứa -pill hoặc island-rec) phải thêm vùng đệm rồi thêm vào đây.
-    const RESERVED = [".inb-pill", ".nte-island-rec", ".lva-pill-prog", ".lva-pill-fill"];
+    const RESERVED = [".inb-pill", ".nte-island-rec"];
     for (const sel of RESERVED.slice(0, 2)) expect(slots, sel).toContain(`:has(${sel})`);
     expect(slots).toMatch(/:where\(\.island\.pill\) button\.pill \{ padding-inline-end: calc\(/);
     const found = new Set<string>();
