@@ -85,7 +85,13 @@ export function OverlayView({ t, status, now, allowReady, onApprove, onStop }: O
           <div id="cuo-d" className="cuo-ask">
             <div className="cuo-act" title={p.title}>{clip(p.title, 200)}</div>
             <div className="cuo-why">{reasons.map((k) => t(k)).join(" ")}</div>
-            {p.preview !== null && p.preview !== "" && <div className="cuo-pre"><span className="cuo-cap">{t("cu.ovPreview")}</span> <code>{clip(p.preview, 200)}</code></div>}
+            {p.steps && p.steps.length > 0 && (
+              <ol className="cuo-steps" aria-label={t("cu.ovSteps")}>
+                {p.steps.map((st, i) => <li key={i}>{clip(st, 260)}</li>)}
+                {(p.moreSteps ?? 0) > 0 && <li className="cuo-more">{fill(t("cu.ovMoreSteps"), { n: p.moreSteps ?? 0 })}</li>}
+              </ol>
+            )}
+            {p.preview !== null && p.preview !== "" && <div className={p.preview.length > 200 ? "cuo-pre cuo-long" : "cuo-pre"}><span className="cuo-cap">{t("cu.ovPreview")}</span> <code>{clip(p.preview, 600)}</code></div>}
             {p.preview === null && p.textLength !== null && <div className="cuo-pre">{fill(t("cu.ovHidden"), { n: p.textLength })}</div>}
           </div>
           <div className="cuo-foot cuo-foot-between">

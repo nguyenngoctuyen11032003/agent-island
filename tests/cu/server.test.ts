@@ -104,3 +104,23 @@ describe("máy chủ người gác: ràng buộc giao thức", () => {
     await expect(http(port, { headers: json(s.token), body: "{}" })).rejects.toBeTruthy();
   });
 });
+
+
+describe("D-G: máy khách (MCP) ngắt kết nối giữa chừng → người gác được báo HỦY", () => {
+  it("socket đóng khi đang xử lý → signal.aborted = true (guard hủy thẻ duyệt, không chạy hành động)", async () => {
+    let seen: AbortSignal | undefined; let release: (() => void) | undefined;
+    const s = await boot(async (_t, _a, signal?: AbortSignal) => { seen = signal; await new Promise<void>((r) => { release = r; signal?.addEventListener("abort", () => r(), { once: true }); }); return { ok: true, text: "late" }; });
+    await new Promise<void>((resolve) => {
+      const req = request({ host: "127.0.0.1", port: s.port, method: "POST", path: "/v1/action", headers: { Host: `127.0.0.1:${s.port}`, ...json(s.token) }, setHost: false });
+      req.on("error", () => undefined); req.end(JSON.stringify({ tool: "computer", args: { action: "left_click" } }));
+      setTimeout(() => { req.destroy(); resolve(); }, 80);
+    });
+    for (let i = 0; i < 40 && !seen?.aborted; i++) await new Promise((r) => setTimeout(r, 25));
+    release?.(); expect(seen).toBeDefined(); expect(seen!.aborted).toBe(true);
+  });
+  it("kết thúc bình thường thì KHÔNG bị coi là hủy", async () => {
+    let seen: AbortSignal | undefined; const s = await boot(async (_t, _a, signal?: AbortSignal) => { seen = signal; return { ok: true, text: "x" }; });
+    const r = await http(s.port, { headers: json(s.token), body: JSON.stringify({ tool: "computer", args: {} }) }); expect(r.status).toBe(200);
+    await new Promise((r2) => setTimeout(r2, 60)); expect(seen!.aborted).toBe(false);
+  });
+});

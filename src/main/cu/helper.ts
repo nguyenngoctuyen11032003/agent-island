@@ -17,6 +17,11 @@ export type HelperReply = { ok: boolean; why?: string } & Record<string, unknown
 
 export interface HelperClient {
   readonly alive: boolean;
+  /**
+   * Số lệnh KHÁC `state` đã gửi mà helper chưa trả lời. Helper xử lý TUẦN TỰ từng dòng: khi > 0 thì lệnh `state` của poll sẽ xếp hàng phía sau lệnh dài hợp lệ
+   * (hold_key tới 10 s, quét UIA 3,5 s, warm ~2 s) và quá hạn oan, nên bên dò (poll) phải bỏ qua lúc này thay vì kết luận helper chết.
+   */
+  readonly inflight?: number;
   call(cmd: string, args?: ReadonlyArray<string | number>, timeoutMs?: number): Promise<HelperReply>;
   close(): void;
   onExit(cb: () => void): void;
@@ -35,7 +40,7 @@ export function openHelper(o: HelperOpts): Promise<HelperClient> {
   const t = o.transport;
   let alive = true;
   let seq = 0;
-  const pending = new Map<string, { resolve(r: HelperReply): void; reject(e: Error): void; timer: ReturnType<typeof setTimeout> }>();
+  const pending = new Map<string, { cmd: string; resolve(r: HelperReply): void; reject(e: Error): void; timer: ReturnType<typeof setTimeout> }>();
   const exitCbs: Array<() => void> = [];
   let readyResolve: (() => void) | null = null;
 
@@ -57,12 +62,13 @@ export function openHelper(o: HelperOpts): Promise<HelperClient> {
 
   const client: HelperClient = {
     get alive() { return alive; },
+    get inflight() { let n = 0; for (const p of pending.values()) if (p.cmd !== "state") n++; return n; },
     call(cmd, args = [], timeoutMs = dflt) {
       if (!alive) return Promise.reject(new HelperError("helper đã đóng", "closed"));
       const id = String(++seq);
       return new Promise<HelperReply>((resolve, reject) => {
         const timer = st(() => { pending.delete(id); reject(new HelperError(`helper không trả lời lệnh ${cmd} trong ${timeoutMs} ms`, "timeout")); }, timeoutMs);
-        pending.set(id, { resolve, reject, timer });
+        pending.set(id, { cmd, resolve, reject, timer });
         try { t.write([id, cmd, ...args.map(String)].join("\t") + "\n"); }
         catch (e) { pending.delete(id); ct(timer); reject(new HelperError(`ghi helper lỗi: ${(e as Error).message}`, "closed")); }
       });

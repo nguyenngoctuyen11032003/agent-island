@@ -7,12 +7,16 @@
  *  - người dùng chạm chuột/bàn phím → TẠM DỪNG + hỏi Tiếp tục/Dừng; thẻ duyệt hết giờ = TỪ CHỐI;
  *  - dọn sạch mọi thứ khi dừng (helper, máy chủ, phím tắt, bảo vệ chụp màn hình).
  */
-import { checkStopHotkey, CuSession, DEFAULT_STOP_HOTKEY, RateLimiter, sanitizeLine, sessionDurationMs, type CuAuditRecord, type CuPromptView, type CuSessionView, type CuStartResult, type CuStatusView, type Lang, type SessionLevel, type StopReason } from "../../core/cu";
+import { checkStopHotkey, CuSession, type BudgetLimits, DEFAULT_STOP_HOTKEY, RateLimiter, sanitizeLine, sessionDurationMs, type CuAuditRecord, type CuPromptView, type CuSessionView, type CuStartResult, type CuStatusView, type Lang, type SessionLevel, type StopReason } from "../../core/cu";
 import { createGuard, type CuExecutor, type Guard, type Verdict } from "./guard";
 import type { HelperClient } from "./helper";
 import type { CuServer } from "./server";
 
-export interface CuSettingsView { enabled: boolean; level: SessionLevel; maxMinutes: number; hotkey: string; maxActionsPerMin: number }
+export interface CuSettingsView {
+  enabled: boolean; level: SessionLevel; maxMinutes: number; hotkey: string; maxActionsPerMin: number;
+  /** Thời gian chờ người dùng trả lời thẻ ĐỀ XUẤT phiên (giây; cấu hình chung của chế độ làm việc). Không có → 60. Hết giờ = từ chối. */
+  approvalSec?: number;
+}
 
 export interface OverlayPort {
   /** Cập nhật nội dung/vị trí; view=null → ẩn. */
@@ -35,6 +39,8 @@ export interface ServiceDeps {
   /** Mở helper (spawn + ready + init); ném khi lỗi. */
   openHelper(): Promise<HelperClient>;
   makeExecutor(helper: HelperClient, alive: () => boolean, avoid: (x: number, y: number) => void): CuExecutor;
+  /** Trần ngân sách phiên (bước/ảnh) để báo cho model còn bao nhiêu (D-F9). Không có → không báo. */
+  budget?(): BudgetLimits;
   startServer(handle: Guard["handle"], info: Guard["info"]): Promise<CuServer>;
   registerHotkey(accelerator: string, onPress: () => void): boolean;
   unregisterHotkey(accelerator: string): void;
@@ -50,6 +56,8 @@ export interface ServiceDeps {
 
 export const PROMPT_TIMEOUT_MS = 60_000;
 export const POLL_MS = 150;
+/** Số lần `state` liên tiếp quá hạn KHI helper rảnh thì mới kết luận helper treo (một lần chậm đơn lẻ không giết phiên). */
+export const POLL_FAIL_LIMIT = 3;
 export const STOPPED_LINGER_MS = 3500;
 
 interface Pending { view: CuPromptView; resolve(v: Verdict): void; timer: ReturnType<typeof setTimeout> }
@@ -87,6 +95,8 @@ export function createCuService(d: ServiceDeps): CuService {
   let beat: ReturnType<typeof setInterval> | null = null;
   let offPower: (() => void) | null = null;
   let polling = false;
+  let pollFails = 0;
+  let guardBusy: () => boolean = () => false;
   let limiter = new RateLimiter();
   let finalized: CuSession | null = null;
 
@@ -119,15 +129,20 @@ export function createCuService(d: ServiceDeps): CuService {
   }
 
   // ------------------------------------------------------------------ thẻ
-  function ask(view: Omit<CuPromptView, "id" | "expiresAt">, slot: "pending" | "proposal"): Promise<Verdict> {
+  function ask(view: Omit<CuPromptView, "id" | "expiresAt">, slot: "pending" | "proposal", o: { signal?: AbortSignal; ms?: number } = {}): Promise<Verdict> {
     return new Promise<Verdict>((resolve) => {
+      if (o.signal?.aborted) { resolve("cancelled"); return; }
       const id = `p-${d.newId()}`;
-      const full: CuPromptView = { ...view, id, expiresAt: d.now() + PROMPT_TIMEOUT_MS };
+      const ms = o.ms ?? PROMPT_TIMEOUT_MS;
+      const full: CuPromptView = { ...view, id, expiresAt: d.now() + ms };
+      const onAbort = () => settle(slot, entry, "cancelled");
       const entry: Pending = {
-        view: full, resolve,
+        view: full, resolve: (v) => { o.signal?.removeEventListener("abort", onAbort); resolve(v); },
         // Hết giờ = TỪ CHỐI, không bao giờ tự duyệt.
-        timer: d.setTimeout(() => settle(slot, entry, "timeout"), PROMPT_TIMEOUT_MS),
+        timer: d.setTimeout(() => settle(slot, entry, "timeout"), ms),
       };
+      // Bên gọi (CLI/MCP) hủy hoặc chết trong lúc chờ: rút thẻ NGAY (không để thẻ ma còn bấm Cho phép được).
+      o.signal?.addEventListener("abort", onAbort, { once: true });
       if (slot === "pending") { if (pending) settle("pending", pending, "deny"); pending = entry; } else { if (proposal) settle("proposal", proposal, "deny"); proposal = entry; }
       push();
     });
@@ -178,7 +193,7 @@ export function createCuService(d: ServiceDeps): CuService {
     if (pending) settle("pending", pending, "deny");
     if (hotkey) { try { d.unregisterHotkey(hotkey); } catch { /* bỏ qua */ } hotkey = null; }
     const h = helper, sv = server, ex = executor;
-    helper = null; server = null; executor = null; current = null;
+    helper = null; server = null; executor = null; current = null; guardBusy = () => false;
     // Nhả chuột/phím còn giữ (left_mouse_down dở dang) TRƯỚC khi đóng helper: không bao giờ để chuột kẹt.
     const closeHelper = () => { try { h?.close(); } catch { /* đã thoát */ } };
     if (ex?.release) void ex.release().then(closeHelper, closeHelper); else closeHelper();
@@ -216,19 +231,29 @@ export function createCuService(d: ServiceDeps): CuService {
     });
   }
 
+  /** Helper đang chạy một lệnh hợp lệ (người gác xử lý hành động, hoặc lệnh nền như warm/uia còn chờ trả lời)? Khi đó `state` chỉ xếp hàng sau nó. */
+  const helperBusy = (): boolean => guardBusy() || (helper?.inflight ?? 0) > 0;
+
   async function poll() {
     const s = session, ex = executor;
     if (polling || !s?.alive || !ex || s.state === "paused" || pending) return;
+    // D-F1: helper xử lý tuần tự; đừng xếp `state` sau lệnh dài (hold_key 10 s, UIA 3,5 s, warm ~2 s) rồi báo chết oan.
+    if (helperBusy()) { pollFails = 0; return; }
     polling = true;
     try {
       if (checkExpired()) return;
       const us = await ex.userState();
+      pollFails = 0;
       if (!session?.alive || session !== s) return;
       if (us.secure) { stop("secure-desktop"); return; }
       if (s.state === "armed") { await ex.mark(); return; } // chưa có hành động nào: bám theo thao tác của người dùng, không coi là xen vào
       if (us.user && !pending) userInput();
     } catch (e) {
-      if (session === s && s.alive) { d.log(`helper lỗi khi dò: ${(e as Error).message}`); stop("helper-died"); }
+      if (session !== s || !s.alive) return;
+      // Quá hạn lúc VỪA có lệnh khác bắt đầu chạy: không phải dấu hiệu chết. Helper đã đóng thì onExit/close lo; ở đây chỉ kết luận sau nhiều lần quá hạn liên tiếp khi helper rảnh.
+      if (helperBusy()) { pollFails = 0; return; }
+      const closed = helper?.alive === false;
+      if (closed || ++pollFails >= POLL_FAIL_LIMIT) { d.log(`helper lỗi khi dò: ${(e as Error).message}`); stop("helper-died"); }
     } finally { polling = false; }
   }
 
@@ -270,14 +295,18 @@ export function createCuService(d: ServiceDeps): CuService {
       executor = d.makeExecutor(h, () => !!session?.alive, (x, y) => d.overlay.avoid(x, y));
       const guard = createGuard({
         session: () => session, executor, limiter,
-        approve: (p) => ask(p, "pending"),
+        approve: (p, signal) => ask(p, "pending", { signal }),
         audit: (r) => d.audit(r), now: d.now, sleep: d.sleep, lang: d.lang,
         current: (t) => { current = t ? sanitizeLine(t, 160) : null; push(); },
         userInput: () => userInput(),
         stop: (r) => { stop(r); },
         accepted: () => { session?.noteAction(d.now()); },
+        refund: () => { session?.refundAction(); },
+        budget: () => d.budget?.() ?? null,
       });
-      server = await d.startServer((tool, args) => guard.handle(tool, args), () => guard.info());
+      guardBusy = () => guard.busy();
+      pollFails = 0;
+      server = await d.startServer((tool, args, signal) => guard.handle(tool, args, signal), () => guard.info());
       h.onExit(() => { if (session === sess && sess.alive) stop("helper-died"); });
       offPower = d.onPower((why) => { if (live()) stop(why === "lock" ? "lock" : why === "suspend" ? "suspend" : "shutdown"); });
       d.protect(true);
@@ -311,7 +340,9 @@ export function createCuService(d: ServiceDeps): CuService {
     async propose(minutes = 30) {
       if (!supported || !d.settings().enabled || live() || starting || proposal) return false;
       const m = Math.min(120, Math.max(1, Math.round(minutes)));
-      const v = await ask({ kind: "propose", risk: "low", title: d.lang() === "vi" ? `Cho phép trợ lý điều khiển máy trong ${m} phút?` : `Let the assistant control this computer for ${m} minutes?`, reasons: [], preview: null, textLength: null, minutes: m }, "proposal");
+      const sec = d.settings().approvalSec;
+      const ms = typeof sec === "number" && Number.isFinite(sec) ? Math.min(590, Math.max(15, Math.round(sec))) * 1000 : PROMPT_TIMEOUT_MS;
+      const v = await ask({ kind: "propose", risk: "low", title: d.lang() === "vi" ? `Cho phép trợ lý điều khiển máy trong ${m} phút?` : `Let the assistant control this computer for ${m} minutes?`, reasons: [], preview: null, textLength: null, minutes: m }, "proposal", { ms });
       if (v !== "allow") return false;
       const r = await start({ minutes: m });
       return r.ok;

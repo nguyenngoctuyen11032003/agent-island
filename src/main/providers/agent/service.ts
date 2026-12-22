@@ -78,6 +78,8 @@ export type StartInput = { task: string; cwd: string; level?: AgentLevel; cu?: b
 const COMPUTER_MIN_STEPS = 200;
 const COMPUTER_MIN_SHOTS = 150;
 const COMPUTER_EFFORT = "low";
+/** Codex ở "low" hay bỏ dở việc nhiều bước (D-P): dùng "medium" cho điều khiển máy. */
+const COMPUTER_EFFORT_CODEX = "medium";
 export type StartResult = { ok: true; id: string; /** Việc từ chat đang xếp hàng chờ việc trước xong (chạy tuần tự, không bao giờ hai CLI cùng lúc). */ queued?: true } | { ok: false; code: StartFailCode; message?: string };
 export type StartFailCode = "cu-declined" | "disabled" | "busy" | "empty-task" | "bad-cwd" | "cwd-broad" | "no-provider" | "unsafe-args" | "spawn-failed" | "api-not-ready" | "invalid";
 
@@ -290,7 +292,7 @@ export class AgentService {
     const base = computer ? computerSystemPrompt(this.d.lang()) : agentSystemPrompt({ lang: this.d.lang(), cwd, cu: !!cuMcp, level, provider });
     const system = chat ? `${base}\n${chatWorkPrompt(this.d.lang(), !!this.d.cu.available(), provider)}` : base;
     const model = computer || chat ? inp.model ?? (chat ? s.model : "") : s.model;
-    const effort = computer ? COMPUTER_EFFORT : s.effort;
+    const effort = computer ? (provider === "codex" ? COMPUTER_EFFORT_CODEX : COMPUTER_EFFORT) : s.effort;
     const userConfig = computer ? false : s.userConfig;
     const args = provider === "claude"
       ? claudeAgentArgs({ level, model, effort, system, userConfig, userMcp: computer ? false : s.userMcp, cu: cuMcp })

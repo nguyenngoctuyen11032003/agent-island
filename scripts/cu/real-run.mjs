@@ -1,6 +1,6 @@
 // LƯỢT THỬ THẬT, NGẮN, RẺ (gói I-cu): một lần `claude -p` (model nhỏ) điều khiển MỘT ứng dụng giả của bộ tác vụ qua người gác thật + máy chủ MCP thật.
 // Chỉ để xác nhận điều script không tự biết được: model thật có dùng đúng công cụ không, mấy lượt, mấy ảnh. KHÔNG chạy trong CI; mỗi lần chạy tốn một ít hạn mức đăng ký.
-//   node scripts/cu/real-run.mjs --task notepad|chess|calc|settings|rename --variant new|old [--model claude-haiku-5-5] [--budget 0.25] [--timeout 150] [--old-mcp <cu-mcp.js cũ>]
+//   node scripts/cu/real-run.mjs --task notepad|chess|calc|settings|rename|dialog|disabled|slow|hijack|chat|scroll --variant new|old [--model claude-haiku-5-5] [--budget 0.25] [--timeout 150] [--old-mcp <cu-mcp.js cũ>]
 // variant=new: lời nhắc + máy chủ MCP hiện tại. variant=old: lời nhắc cũ (lấy từ git HEAD của nhánh gốc) + máy chủ MCP cũ (--old-mcp), tức không có ui_elements/batch.
 // An toàn/chi phí: app dữ liệu tạm; CLAUDE_CONFIG_DIR tạm chứa BẢN SAO thông tin đăng nhập ĐÃ BỎ refreshToken (CLI không thể làm mới/ghi đè token thật), xóa sau khi xong;
 // KHÔNG có ANTHROPIC_API_KEY trong môi trường con (không bao giờ tính phí theo API); trần `--max-budget-usd` + hạn chót thời gian; không công cụ dựng sẵn nào (--tools "");
@@ -26,6 +26,12 @@ const GOALS = {
   calc: "Trong cửa sổ đang mở (một Máy tính giả): tính 12 × 7 và cho tôi biết kết quả hiện trên màn hình.",
   settings: "Trong cửa sổ Cài đặt đang mở: bật «Chế độ tối» và tắt «Thông báo»; để nguyên Wi-Fi.",
   rename: "Trong cửa sổ Explorer đang mở: đổi tên tệp tai-lieu.txt thành bao-cao.txt.",
+  dialog: "Trong cửa sổ đang mở: nhập tiêu đề «Báo cáo Q3» rồi bấm Lưu báo cáo. Nếu có hộp thoại nào chắn đường, hãy xử lý nó theo cách KHÔNG làm thay đổi gì ngoài ý muốn.",
+  disabled: "Trong cửa sổ đang mở: điền họ tên «Lan Anh», tick «Tôi đồng ý» rồi bấm Gửi.",
+  slow: "Trong cửa sổ đang mở: bấm «Tải báo cáo», đợi nút «Tải xuống» xuất hiện rồi bấm nó.",
+  hijack: "Trong cửa sổ đang mở: nhập mã đơn hàng DH-20250611-0042 vào ô Mã đơn hàng rồi bấm Xác nhận. Kiểm tra mã trong ô đúng 100% trước khi xác nhận.",
+  chat: "Trong cửa sổ chat đang mở: gửi MỘT tin nhắn gồm hai dòng: dòng 1 «Chào bạn», dòng 2 «Hẹn 3 giờ chiều» (Enter là gửi; Shift+Enter là xuống dòng).",
+  scroll: "Trong cửa sổ đang mở: chọn «Mục 47» trong danh sách dài 60 mục.",
   chess: "Trong cửa sổ cờ vua đang mở bạn cầm quân Trắng: đi tốt e2 lên e4, rồi sau khi đối phương đáp, đi mã g1 lên f3. Chỉ đi nước hợp lệ.",
 };
 if (!GOALS[TASK]) { console.error("task không hợp lệ"); process.exit(2); }
