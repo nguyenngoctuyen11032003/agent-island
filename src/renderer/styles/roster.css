@@ -18,15 +18,16 @@
 /* Nhấp nháy NHẸ chỉ bằng opacity khi có việc cần bạn; tắt khi giảm chuyển động (hệ thống hoặc cài đặt của island). */
 .ros-badge.is-attn .ros-k-needs { animation: ros-attn 1.8s ease-in-out infinite; }
 @keyframes ros-attn { 0%, 100% { opacity: 1; } 50% { opacity: 0.62; } }
-.ros-ic-running { transform-origin: center; }
+/* Chỉ cung tròn ngoài xoay quanh tâm khung SVG (transform-box: view-box); tam giác "đang chạy" ở giữa đứng yên. */
+.ros-arc { transform-box: view-box; transform-origin: center; }
 /* Vòng xoay chạy theo NẤC (16 nấc/vòng ~ 10 khung/giây) như các hoạt ảnh "calm" ở island.css: phần tử con của SVG không lên lớp riêng
    nên bản liên tục 60 khung/giây bắt vẽ lại mỗi khung (đo: ~150 lần tính lại kiểu/giây ngay cả khi viên thuốc nhàn rỗi). */
-.ros-k-running .ros-ic-running { animation: ros-spin 1.6s steps(16, end) infinite; }
+.ros-k-running .ros-arc { animation: ros-spin 1.6s steps(16, end) infinite; }
 @keyframes ros-spin { to { transform: rotate(360deg); } }
 /* Viên thuốc nhàn rỗi (.still, live-motion.ts): hoạt ảnh lặp dừng giữa các đợt, không tốn khung hình nào. */
-.pill.still .ros-ic-running, .pill.still .ros-k-needs { animation-play-state: paused; }
-@media (prefers-reduced-motion: reduce) { .ros-badge.is-attn .ros-k-needs, .ros-k-running .ros-ic-running { animation: none; } }
-html[data-motion="reduced"] .ros-badge.is-attn .ros-k-needs, html[data-motion="reduced"] .ros-k-running .ros-ic-running { animation: none; }
+.pill.still .ros-arc, .pill.still .ros-k-needs { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) { .ros-badge.is-attn .ros-k-needs, .ros-k-running .ros-arc { animation: none; } }
+html[data-motion="reduced"] .ros-badge.is-attn .ros-k-needs, html[data-motion="reduced"] .ros-k-running .ros-arc { animation: none; }
 @media (forced-colors: active) { .ros-chip { border: var(--ai-focus-width) solid CanvasText; } .ros-k-needs { forced-color-adjust: none; background: Highlight; color: HighlightText; } }
 
 /* ---- Bảng ---- */

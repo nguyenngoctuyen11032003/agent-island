@@ -48,9 +48,11 @@ describe("cổng hiệu năng: hoạt ảnh CSS", () => {
 
   it("vòng xoay của chip tác tử chạy theo nấc và tạm dừng khi viên thuốc nhàn rỗi (.pill.still)", () => {
     const css = strip(read("src/renderer/styles/roster.css"));
-    expect(css).toMatch(/\.ros-k-running \.ros-ic-running\s*\{\s*animation:\s*ros-spin 1\.6s steps\(\d+, end\) infinite/);
+    expect(css).toMatch(/\.ros-k-running \.ros-arc\s*\{\s*animation:\s*ros-spin 1\.6s steps\(\d+, end\) infinite/);
     expect(css).not.toMatch(/ros-spin[^;]*linear/);
-    expect(css).toMatch(/\.pill\.still \.ros-ic-running[^{]*\{\s*animation-play-state:\s*paused/);
+    // Chỉ cung tròn xoay: xoay cả SVG làm tam giác ở giữa quay theo.
+    expect(css).not.toMatch(/\.ros-ic-running\s*\{[^}]*animation/);
+    expect(css).toMatch(/\.pill\.still \.ros-arc[^{]*\{\s*animation-play-state:\s*paused/);
   });
 });
 
