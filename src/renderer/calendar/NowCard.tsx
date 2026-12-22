@@ -7,6 +7,7 @@ import { Icon } from "../icons";
 import { MoreMenu, type MoreMenuItem } from "../inbox/MoreMenu";
 import { SERVICE_LABEL, minutesUntil, timeOf } from "./format";
 import { useTc } from "./i18n";
+import { Track } from "../viz";
 import { stageKey, type EventEntry } from "./m3-model";
 import { SnoozeMenu } from "./SnoozeMenu";
 
@@ -62,9 +63,10 @@ export function NowCard({ x, now, reminding, onJoin, onDismiss, reminder, onSnoo
       {clash && <p className="cal-now-clash"><Icon name="warn" size={12} />{tc("conflictWith", { name: clash })}</p>}
       {live && (
         <div className="cal-progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)} aria-valuetext={`${mins} ${t("calendar.min")} ${t("calendar.left")}`}>
-          <i style={{ transform: `scaleX(${pct / 100})` }} />
+          <Track value={pct / 100} />
         </div>
       )}
+      {!live && mins <= 60 && <Track value={1 - mins / 60} />}
       <div className="cal-now-acts">
         {x.joinable && <Button variant="primary" size="sm" icon="camera" onClick={() => onJoin(x.key)}>{t("calendar.join")}</Button>}
         {onSnooze && <SnoozeMenu onPick={onSnooze} />}

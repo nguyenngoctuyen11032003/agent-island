@@ -12,7 +12,7 @@ const MAX_LINES = 3;
  * Liên kết "Sửa ngay" CHỈ khi fixUri là ms-settings: hoặc https; bấm thì gửi "fix:<sourceId>" để MAIN mở URI nó đang giữ
  * (renderer không chuyển URI cho main mở). Kèm nút "Gửi thông báo thử".
  */
-export function HealthStrip({ health, now, onToast }: { health: InboxHealthView[]; now: number; onToast(m: string): void }) {
+export function HealthStrip({ health, now, quiet = false, onToast }: { health: InboxHealthView[]; now: number; /** Đã có tin và mọi nguồn ổn: ẩn cả dải (không cần nút gửi thử). */ quiet?: boolean; onToast(m: string): void }) {
   const { t, maybe } = useTi();
   const [testing, setTesting] = useState(false);
   const list = healthProblems(health, now);
@@ -33,6 +33,7 @@ export function HealthStrip({ health, now, onToast }: { health: InboxHealthView[
     }, () => onToast(t("selfTestFail"))).finally(() => setTesting(false));
   };
 
+  if (quiet && list.length === 0 && !testing) return null;
   return (
     <section className={`inb-health${worst ? ` ${worst}` : ""}`} aria-label={t("healthLabel")}>
       {list.length > 0 && (

@@ -128,7 +128,7 @@ describe("FocusView", () => {
     const h = view();
     expect(h).toContain('role="progressbar"');
     expect(h).toContain('aria-valuenow="42"'); // 50/120
-    expect(h).toContain("scaleX(0.42)");
+    expect(h.match(/class="on( head)?"/g)).toHaveLength(20); // 42 % của 48 vạch
     const done = view({ stats: { ...STATS, todayMs: 130 * MIN } });
     expect(done).toContain("Đã đạt mục tiêu hôm nay");
     const none = view({ settings: { ...DEFAULT_FOCUS_SETTINGS, dailyGoalMin: 0 } });

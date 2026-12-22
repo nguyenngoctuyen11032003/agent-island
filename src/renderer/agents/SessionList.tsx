@@ -165,7 +165,8 @@ export function SessionGroups({ groups, now, summaries, mixedAgents, actions, te
     <>
       {groups.map((g) => (
         <section key={g.key} className={`ax-group ${g.pinnedGroup ? "pinned" : ""}`} aria-label={g.pinnedGroup ? te("pinnedTag") : g.title ? te("groupAria", { name: g.title, n: g.rows.length }) : undefined}>
-          {(g.title || g.pinnedGroup) && <h3 className="ax-group-h">{g.pinnedGroup ? <><Icon name="pin" size={12} />{te("pinnedTag")}</> : g.title}<span className="ax-count">{g.rows.length}</span></h3>}
+          {/* Nhóm một phiên trùng tên dự án: hàng phiên đã nói đủ (tên nhóm vẫn ở aria-label). */}
+          {(g.pinnedGroup || (g.title && !(g.rows.length === 1 && g.rows[0]!.name === g.title))) && <h3 className="ax-group-h">{g.pinnedGroup ? <><Icon name="pin" size={12} />{te("pinnedTag")}</> : g.title}<span className="ax-count">{g.rows.length}</span></h3>}
           <ul className="rows">
             {g.rows.map((r) => <AgentRow key={r.s.id} row={r} now={now} summary={summaries.get(r.s.id)} showAgent={mixedAgents} actions={actions} />)}
           </ul>

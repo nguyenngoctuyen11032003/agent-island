@@ -41,14 +41,18 @@ const TITLE: Record<CoreView, Key> = { home: "home", assistant: "assistant", age
 
 interface DockBtn { id: View; icon: IslandTabDef["icon"]; label: Key; badge?: number; show: boolean }
 
-export function Expanded({ snap, pinned, view, setView, focusSignal, autoListen, onHeight, onPin, toast, setToast }: {
+export function Expanded({ snap, pinned, view, setView, focusSignal, autoListen, onHeight, onPin, toast, setToast, openSession }: {
+  /** Nhấp thông báo của một agent: mở thẳng chi tiết phiên đó (`n` tăng mỗi lần nhấp). */
+  openSession?: { id: string | null; n: number };
   snap: Snapshot; pinned: boolean; view: View; setView(v: View): void; focusSignal: number; autoListen: number;
   onHeight(h: number): void; onPin(): void; toast: string | null; setToast(m: string | null): void;
 }) {
   const t = useT();
   // Đợi hoạt ảnh bung xong mới nạp: biên dịch chunk giữa lúc đang bung làm rớt khung hình.
   useEffect(() => { let id = 0; const tm = setTimeout(() => { id = requestIdleCallback(preloadAll, { timeout: 1000 }); }, PRELOAD_AFTER_MS); return () => { clearTimeout(tm); cancelIdleCallback(id); }; }, []);
-  const [detailId, setDetailId] = useState<string | null>(null);
+  const [detailId, setDetailId] = useState<string | null>(openSession?.id ?? null);
+  const seenOpen = useRef(openSession?.n);
+  useEffect(() => { if (openSession && seenOpen.current !== openSession.n) { seenOpen.current = openSession.n; setDetailId(openSession.id); } }, [openSession]);
   const [profOpen, setProfOpen] = useState(false);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const [fgExe, setFgExe] = useState("");
@@ -104,7 +108,7 @@ export function Expanded({ snap, pinned, view, setView, focusSignal, autoListen,
   };
 
   return (
-    <div className="expanded" ref={ref} onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) e.preventDefault(); }} onDrop={onDropAnywhere}>
+    <div className="expanded" data-lv={view} data-tint={snap.settings.theme === "classic" ? "auto" : undefined} ref={ref} onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) e.preventDefault(); }} onDrop={onDropAnywhere}>
       {view !== "home" && (
         <header className="vhead">
           <button className="icon-btn round" onClick={() => (detailId ? setDetailId(null) : setView("home"))} aria-label={t("back")} title={t("back")}><Icon name="back" size={16} /></button>

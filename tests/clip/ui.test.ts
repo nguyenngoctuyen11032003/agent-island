@@ -103,7 +103,7 @@ describe("api: kiểm dữ liệu từ main", () => {
 
 describe("ClipPanelView", () => {
   it("trạng thái: tắt, chỉ RAM, đã mã hóa, không mã hóa được", () => {
-    expect(view({ status: st({ enabled: false }) })).toContain("Đang tắt");
+    expect(view({ status: st({ enabled: false }) })).not.toContain("Đang tắt"); // trạng thái trống đã nói đủ, không lặp nhãn
     expect(view({ status: st({ enabled: false }) })).toContain("Lịch sử clipboard đang tắt");
     expect(view()).toContain("Chỉ trong bộ nhớ");
     expect(view({ status: st({ persisted: true, persistWanted: true }) })).toContain("Lưu đĩa, đã mã hóa");

@@ -8,6 +8,7 @@ import { Icon, StateIcon } from "./icons";
 import { useT } from "./i18n";
 import { Countdown } from "./Chips";
 import { Wave } from "./Wave";
+import { Gauge } from "./viz";
 import { useArtColor } from "./art";
 import { Cover, type MediaState } from "./MediaTab";
 import { useAppIcons } from "./appIcons";
@@ -31,8 +32,9 @@ const LIVE_ICONS = new Set(["agent", "music", "mic", "camera", "focus"]);
 function RunRing({ n, color }: { n: number; color: string }) {
   return (
     <span className="run-ring" style={{ color }} aria-label={`${n}`}>
-      <span className="rr">
-        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="10" className="rr-track" /><circle cx="12" cy="12" r="10" className="rr-arc" /></svg>
+      <span className="rr" data-overlap-ok="own:hai lớp của một biểu tượng">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="10" className="rr-track" /></svg>
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" className="rr-arc"><circle cx="12" cy="12" r="10" /></svg>
         <i /><i /><i />
       </span>
       <b>{n}</b>
@@ -82,6 +84,9 @@ function Right({ a, now, alone, roster, board }: { a: Activity; now: number; alo
   const col = useArtColor(artOf(a)?.art);
   const c = col?.accent ?? TONE[a.summary.tone ?? "info"];
   const media = artOf(a);
+  // Đang đếm ngược: vòng nhỏ cho biết còn bao nhiêu phần, có ích hơn sóng trang trí.
+  const total = (a.data as { totalMs?: number } | undefined)?.totalMs;
+  if (alone && a.summary.countdownTo && total) return <span className="lz-left" style={{ color: c }}><Gauge full value={(a.summary.countdownTo - now) / total}>{null}</Gauge></span>;
   if (alone) return <Wave active={LIVE_ICONS.has(a.summary.icon)} color={c} bars={4} size={16} />;
   // Hoạt động phụ luôn gọn: chỉ icon (ảnh bìa / icon ứng dụng / vòng xoay + số), không chen tên dài vào chỗ hẹp.
   const d = a.moduleId === "agents" ? (a.data as { source?: AgentSource; count?: number } | undefined) : undefined;
@@ -161,7 +166,9 @@ export function Pill({ arb, sessions, dnd, now, onOpen, media, saving = false, r
   // Nhạc đang phát: sóng chuyển động liên tục (không chỉ theo đợt như các hoạt động khác), trừ khi giảm chuyển động / tiết kiệm pin.
   // Agent đang chạy: vòng xoay quay liên tục (không chỉ trong đợt chuyển động), trừ khi tiết kiệm pin.
   const agentRunning = arb.primary?.moduleId === "agents" && arb.primary.key === "running";
-  const playing = burst || ((agentRunning || (mediaActive && !!mediaPlaying)) && !saving);
+  // Có phiên cần bạn: nhịp mờ cũng chạy liên tục (dừng giữa đợt có thể rơi đúng lúc icon đang mờ).
+  const needsYou = sessions.some((s) => s.state === "waiting") || (roster?.totals.needsYou ?? 0) > 0;
+  const playing = burst || ((agentRunning || needsYou || (mediaActive && !!mediaPlaying)) && !saving);
   useEffect(() => { setMediaPill(hasMedia); }, [hasMedia]);
   useEffect(() => () => { setMediaPill(false); releaseHold(); }, []);
 

@@ -11,21 +11,12 @@ import { useT } from "./i18n";
 import { AgentAvatar, FocusIcon, Icon } from "./icons";
 import type { SystemState } from "./SystemTab";
 import { Wave } from "./Wave";
+import { Ticks } from "./viz";
 import { BreakCards, GameHud, PauseSummaryCard, ProgressChips } from "./ent";
 
 interface Pomo { mode: "idle" | "focus" | "break" | "timer"; endsAt: number; totalMs: number; label?: string }
 interface Sched { items: Array<{ id: number; kind: string; at: number; text: string; repeat: string }>; due: Array<{ id: number; kind: string; text: string; firedAt: number; late: boolean; answer?: string; pending?: boolean }> }
 interface CallData { apps: Array<{ app: string; kind: "mic" | "cam"; since: number }> }
-
-function Ring({ pct, children }: { pct: number; children: React.ReactNode }) {
-  const r = 26, c = 2 * Math.PI * r;
-  return (
-    <div className="ring">
-      <svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r={r} className="ring-bg" /><circle cx="32" cy="32" r={r} className="ring-fg" strokeDasharray={c} strokeDashoffset={c * (1 - pct)} transform="rotate(-90 32 32)" /></svg>
-      <div className="ring-in" data-overlap-ok="icon/số nằm trong vòng tiến độ theo thiết kế">{children}</div>
-    </div>
-  );
-}
 
 /** Trang chủ: chỉ gồm các thẻ đang có dữ liệu thật. Không có gì thì chỉ có đồng hồ và gợi ý. */
 export function Home({ snap, now, openView, setToast }: { snap: Snapshot; now: number; openView(v: View, detailId?: string): void; setToast?(m: string): void }) {
@@ -71,6 +62,7 @@ export function Home({ snap, now, openView, setToast }: { snap: Snapshot; now: n
       <div className="home-empty">
         <div className="clock">{d.toLocaleTimeString(lang === "vi" ? "vi-VN" : "en-US", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}</div>
         <div className="sub">{d.toLocaleDateString(lang === "vi" ? "vi-VN" : "en-US", { weekday: "long", day: "numeric", month: "long" })}</div>
+        <Ticks value={(d.getHours() * 60 + d.getMinutes()) / 1440} n={48} tall />
         <div className="hint">{t("nothingNow")}<small>{t("nothingHint")}</small></div>
         <div className="home-quick">
           {on("assistant") && <button type="button" className="chip-btn" onClick={() => openView("assistant")}><Icon name="chat" size={13} />{t("ask")}</button>}
@@ -119,21 +111,20 @@ export function Home({ snap, now, openView, setToast }: { snap: Snapshot; now: n
       {media && <MediaCard m={media} now={now} />}
 
       {timer && pomo && (
-        <section className="card timer-card">
-          <Ring pct={Math.max(0, Math.min(1, 1 - (pomo.endsAt - now) / pomo.totalMs))}>
-            <Icon name={pomo.mode === "focus" ? "focus" : pomo.mode === "break" ? "coffee" : "timer"} size={16} />
-          </Ring>
-          <div className="grow">
-            <div className="big-time"><Countdown to={pomo.endsAt} now={now} /></div>
-            <div className="sub">{pomo.mode === "focus" ? t("pomodoro") : pomo.mode === "break" ? t("startBreak") : pomo.label ?? t("timer")}</div>
+        <section className={`card timer-card ${pomo.mode}`}>
+          <div className="tc-top">
+            <span className="tc-lbl"><Icon name={pomo.mode === "focus" ? "focus" : pomo.mode === "break" ? "coffee" : "timer"} size={14} />{pomo.mode === "focus" ? t("pomodoro") : pomo.mode === "break" ? t("startBreak") : pomo.label ?? t("timer")}</span>
+            <span className="big-time"><Countdown to={pomo.endsAt} now={now} /></span>
           </div>
-          <button className="btn small" onClick={() => window.island.invoke("pomodoro:cancel")}>{t("cancel")}</button>
+          <Ticks value={1 - (pomo.endsAt - now) / pomo.totalMs} n={48} tall />
+          <button className="btn small tc-stop" onClick={() => window.island.invoke("pomodoro:cancel")}><Icon name="stop" size={12} />{t("cancel")}</button>
         </section>
       )}
 
       {live.length > 0 && (
         <section className="card agents-card">
-          <div className="card-head"><Icon name="agent" size={13} /><span>{t("agents")}</span><span className="grow" /><button className="link" onClick={() => openView("agents")}>{t("seeAll")}</button></div>
+          <div className="card-head"><Icon name="agent" size={13} /><span>{t("agents")}</span>
+            <span className="lz-strip" aria-hidden="true">{live.slice(0, 12).map((it) => <i key={it.sessionId} className={it.status} />)}</span><span className="grow" /><button className="link" onClick={() => openView("agents")}>{t("seeAll")}</button></div>
           <ul className="rows">
             {live.slice(0, 4).map((it) => {
               const line = statusLine(it, bt);

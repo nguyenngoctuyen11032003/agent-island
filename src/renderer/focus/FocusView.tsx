@@ -6,6 +6,7 @@ import type { Lang } from "../i18n";
 import type { Tl } from "./i18n";
 import { fmtClock, fmtDuration, goalProgress, msLeft, taskLabel, weekChart, weekdayLabels } from "./model";
 import { isRealKey } from "../i18n/ime";
+import { Ticks } from "../viz";
 
 export interface FocusSuggestion { id?: string; title: string }
 export type LoadState = "loading" | "ready" | "error";
@@ -82,6 +83,7 @@ export function FocusView(p: FocusViewProps) {
         <span className="fcs-time" role="timer" aria-live="off" aria-label={running ? t("clock", { t: fmtClock(left) }) : undefined}>
           {running ? fmtClock(left) : fmtClock(p.minutes * 60_000)}
         </span>
+        {running && state.endsAt > state.startedAt && <Ticks value={1 - left / (state.endsAt - state.startedAt)} n={48} tall />}
         {running && state.phase === "focus" && state.task && <span className="fcs-now-task">{state.task}</span>}
       </div>
 
@@ -126,7 +128,7 @@ export function FocusView(p: FocusViewProps) {
         {goal.hasGoal ? (
           <>
             <div className="fcs-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={goal.pct} aria-label={t("goalAria", { pct: goal.pct })}>
-              <div className={`fcs-bar-fill${goal.reached ? " is-done" : ""}`} style={{ transform: `scaleX(${goal.pct / 100})` }} />
+              <Ticks value={goal.pct / 100} n={48} />
             </div>
             <p className="fcs-note">
               {goal.reached ? <><Icon name="check" size={14} /> {t("goalReached")}</> : t("goalProgress", { done: fmtDuration(stats?.todayMs ?? 0, t), goal: fmtDuration(settings.dailyGoalMin * 60_000, t) })}
