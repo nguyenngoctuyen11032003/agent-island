@@ -5,7 +5,7 @@ import { Banner, EmptyState, ErrorState, useLiveRegion } from "../design";
 import { ActivityCard } from "./ActivityCard";
 import { createLaBridge, type LaBridge } from "./bridge";
 import { useTl, type Tl } from "./i18n";
-import { isMaskingContext, maskActivity, needsTick, parseActivities, sortActivities, startTicker, type LiveCard, type ViewAction } from "./model";
+import { activityRef, isMaskingContext, maskActivity, needsTick, parseActivities, sortActivities, startTicker, type LiveCard, type ViewAction } from "./model";
 
 export type PanelState = "off" | "error" | "empty" | "list";
 export interface LivePanelViewProps {
@@ -112,14 +112,14 @@ export function LivePanel({ snap, now: now0, sharing, bridge, onOpenSettings }: 
 
   const onAction = useCallback((c: LiveCard, a: ViewAction) => {
     if (c.masked || a.disabled) return;
-    void b.action(c.id, a.id).then((r) => {
+    void b.action(activityRef(c), a.id).then((r) => {
       if (!alive.current) return;
       setNotice(!r.ok ? t("actionFailed") : r.value.delivered ? t("actionSent", { label: a.label }) : t("actionNotDelivered"));
     });
   }, [b, t]);
   const onDismiss = useCallback((c: LiveCard) => {
     setList((l) => l.filter((x) => !(x.id === c.id && x.source === c.source)));
-    void b.dismiss(c.id).then((r) => {
+    void b.dismiss(activityRef(c)).then((r) => {
       if (r.ok || !alive.current) return;
       setNotice(t("actionFailed"));
       void b.activities().then((x) => { if (alive.current && x.ok) setList(x.value); });

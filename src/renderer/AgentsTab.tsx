@@ -52,7 +52,7 @@ function LaunchBar({ setToast }: { setToast(m: string): void }) {
       <div className="seg" role="radiogroup" aria-label={te("agentPick")}>
         {(["claude", "codex"] as const).map((a) => <button key={a} role="radio" aria-checked={agent === a} className={agent === a ? "on" : ""} onClick={() => setAgent(a)}>{a === "claude" ? "Claude" : "Codex"}</button>)}
       </div>
-      <input ref={ref} value={task} maxLength={4000} placeholder={t("launchPlaceholder")} onMouseDown={grab} onChange={(e) => setTask(e.target.value)} onKeyDown={(e) => { if (isRealKey(e)) void go(); }} onBlur={() => void window.island.invoke("island:keyboard", false)} />
+      <input ref={ref} value={task} maxLength={4000} aria-label={t("launchLabel")} placeholder={t("launchPlaceholder")} onMouseDown={grab} onChange={(e) => setTask(e.target.value)} onKeyDown={(e) => { if (isRealKey(e)) void go(); }} onBlur={() => void window.island.invoke("island:keyboard", false)} />
       <button className="send-btn" disabled={!task.trim() || busy} aria-busy={busy} onClick={go} aria-label={t("start")} title={t("start")}><Icon name="send" size={17} /></button>
     </div>
   );

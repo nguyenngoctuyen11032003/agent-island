@@ -96,7 +96,9 @@ export function validateAction(raw: unknown, now = Date.now()): IslandAction | n
   return null;
 }
 
-const BLOCKED_OPEN_EXT = new Set(["exe", "bat", "cmd", "ps1", "psm1", "lnk", "msi", "msp", "vbs", "vbe", "js", "jse", "wsf", "wsh", "scr", "com", "pif", "jar", "reg", "hta", "cpl", "url", "appref-ms", "gadget", "msc", "inf", "sh"]);
+const BLOCKED_OPEN_EXT = new Set(["exe", "bat", "cmd", "ps1", "psm1", "lnk", "msi", "msp", "vbs", "vbe", "js", "jse", "wsf", "wsh", "scr", "com", "pif", "jar", "reg", "hta", "cpl", "url", "appref-ms", "gadget", "msc", "inf", "sh",
+  // Python, gói cài MSIX/APPX/ClickOnce/JNLP, bổ trợ Office/PowerShell/WSH và tệp cấu hình shell: mở bằng ShellExecute cũng chạy được mã.
+  "py", "pyw", "pyz", "pyzw", "msix", "msixbundle", "appx", "appxbundle", "appinstaller", "application", "jnlp", "xbap", "xll", "wsc", "ps1xml", "psc1", "psd1", "scf", "diagcab", "settingcontent-ms", "library-ms", "search-ms", "chm"]);
 /** Đuôi thực thi/kịch bản/lối tắt: trợ lý không được mở (kể cả khi người dùng xác nhận). Chịu được dấu chấm/khoảng trắng cuối (Windows bỏ chúng). */
 export function isBlockedOpenPath(p: string): boolean {
   const name = p.replace(/[\\/]+$/, "").split(/[\\/]/).pop() ?? "";

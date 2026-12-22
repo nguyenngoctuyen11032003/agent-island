@@ -479,6 +479,8 @@ body { font-family: var(--ai-font); }
   box-shadow: inset 0 1px 0 var(--mirror-hi), 0 4px 14px color-mix(in srgb, var(--ai-shade) 20%, transparent); }
 .launch input { border: 0; background: transparent; padding: 6px var(--ai-sp-1); font-size: var(--is-fs-13); outline: none; }
 .launch input::placeholder { color: var(--mut); }
+/* input tự bỏ outline nên viền focus vẽ trên cả viên thuốc (a11y: dấu hiệu focus bàn phím) */
+.launch:has(> input:focus-visible) { outline: var(--ai-focus-width) solid var(--ai-focus); outline-offset: var(--ai-focus-offset); }
 .seg { display: inline-flex; padding: 2px; border-radius: var(--ai-r-pill); background: color-mix(in srgb, var(--ai-bg) 22%, transparent); flex: none; }
 .seg button { padding: var(--ai-sp-1) 10px; border-radius: var(--ai-r-pill); font-size: var(--is-fs-115); font-weight: 600; color: var(--mut); transition: background .18s, color .18s; }
 .seg button.on { color: var(--ai-ink); background: linear-gradient(180deg, var(--ai-fg-on-deny), var(--ai-fg)); box-shadow: 0 1px 3px color-mix(in srgb, var(--ai-shade) 30%, transparent); }

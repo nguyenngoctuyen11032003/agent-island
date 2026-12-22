@@ -70,7 +70,8 @@ const NOT_CODE_INSIDE = new RegExp(`(?<![\\p{L}\\p{N}])(?:${NOT_CODE_WORDS})\\s+
 /** Tiền tệ/đơn vị ngay sau số. */
 const UNIT_AFTER = /^\s?(?:d|đ|vnd|vnđ|dong|đồng|usd|eur|k|tr|trieu|triệu|nghin|nghìn|ngan|ngàn|%|kg|km|m2|gb|mb|phút|phut|giây|giay|giờ|gio|ngày|ngay|minutes?|mins?|seconds?|secs?|hours?|days?|lần|lan|times?)(?![\p{L}\p{N}])/iu;
 /** Tiền tệ ngay trước số. */
-const MONEY_BEFORE = /(?:\$|€|£|¥|usd|vnd|\+|(?:^|[\s(:])-)\s?$/i;
+// Dấu trừ phải dính liền số ("-123456"); "OTP - 123456" (gạch ngang có khoảng trắng) là dấu phân cách, không phải số âm.
+const MONEY_BEFORE = /(?:(?:\$|€|£|¥|usd|vnd|\+)\s?|(?:^|[\s(:])-)$/i;
 /**
  * Ứng viên: 4–8 chữ số liền, hoặc "123 456" / "123-456" / "1234 5678". Không dính số khác: không phải một phần số điện thoại
  * "0912 345 678", số tiền "1.250.000", ngày "16/12/2026", giờ "14:30", mã "#1234", thẻ "1234 5678 9012 3456".

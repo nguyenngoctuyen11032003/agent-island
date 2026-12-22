@@ -131,6 +131,14 @@ describe("buildBoard: mỗi phiên chính = một dòng, đúng một trạng th
     expect(boardActivities(board([view(reply)])).some((a) => a.key === "needs-you")).toBe(false);
     expect(boardTooltip(board([view(s), view(reply)]))).toBe("Agent Island — 2 phiên: 1 cần bạn, 1 đang chạy");
   });
+  it("3 phiên chính độc lập (khác dự án) + 10 subagent của phiên đầu = count 3, KHÔNG gộp nhầm; subagent vẫn 10", () => {
+    const s1 = run([ev("prompt", BASE, sid("r1")), ...Array.from({ length: 10 }, (_, i) => ev("subagent_start", BASE + 10 + i, { ...sid("r1"), agentId: `a${i}` }))]);
+    const s2 = run([ev("prompt", BASE + 1, sid("r2"))]);
+    const s3 = run([ev("prompt", BASE + 2, sid("r3"))]);
+    const b = board([view(s1), view(s2), view(s3)]);
+    expect(b.items.map((i) => i.sessionId)).toEqual(["r1", "r2", "r3"]);
+    expect(boardActivities(b).find((a) => a.key === "running")!.data).toMatchObject({ count: 3, subagents: 10 });
+  });
   it("tên trùng (khi tên đặt tay trùng nhau) được đánh số theo lúc mở", () => {
     const a = run([ev("prompt", BASE, sid("a"))]);
     const b2 = run([ev("prompt", BASE + 10, sid("b"))]);

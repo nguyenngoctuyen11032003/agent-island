@@ -38,12 +38,14 @@ export class Speaker {
     const u = new SpeechSynthesisUtterance(spoken);
     u.voice = v; u.lang = v.lang; u.rate = this.rate;
     this.queue++;
-    const end = () => this.done();
+    // Sự kiện của câu thuộc thế hệ đã bị cancel() đến muộn thì bỏ qua: cancel() đã đặt lại hàng đợi, trừ thêm sẽ làm hàng đợi của câu MỚI bị hụt.
+    const gen = this.gen;
+    const end = () => { if (gen === this.gen) this.done(); };
     // Giọng hệ điều hành không tách được luồng âm thanh: quả cầu dùng đường bao GIẢ LẬP, nảy theo ranh giới từ (xem orbAudio.ts).
-    u.onstart = () => { traceMark("play"); orbAudio.setTtsSim(true); };
+    u.onstart = () => { if (gen !== this.gen) return; traceMark("play"); orbAudio.setTtsSim(true); };
     u.onboundary = () => orbAudio.boundary();
-    u.onend = () => { if (this.queue <= 1) orbAudio.setTtsSim(false); end(); };
-    u.onerror = () => { if (this.queue <= 1) orbAudio.setTtsSim(false); end(); };
+    u.onend = () => { if (gen === this.gen && this.queue <= 1) orbAudio.setTtsSim(false); end(); };
+    u.onerror = () => { if (gen === this.gen && this.queue <= 1) orbAudio.setTtsSim(false); end(); };
     window.speechSynthesis.speak(u);
   }
 
@@ -56,7 +58,8 @@ export class Speaker {
       .catch(() => ({ ok: false } as { ok: boolean; wav?: Uint8Array }));
     this.chain = this.chain.then(async () => {
       const r = await wav;
-      if (g !== this.gen || !r.ok || !r.wav) return this.done();
+      if (g !== this.gen) return; // đã cancel(): hàng đợi đã được đặt lại, không trừ nữa
+      if (!r.ok || !r.wav) return this.done();
       const url = URL.createObjectURL(new Blob([r.wav as BlobPart], { type: "audio/wav" }));
       await new Promise<void>((res) => {
         const a = new Audio(url);
@@ -68,7 +71,7 @@ export class Speaker {
         a.addEventListener("playing", () => traceMark("play"), { once: true });
         void orbAudio.tapAudio(a).then(() => a.play()).catch(fin);
       });
-      this.done();
+      if (g === this.gen) this.done();
     });
   }
 

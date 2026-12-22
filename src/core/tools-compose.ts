@@ -31,6 +31,9 @@ export function buildIcs(f: Record<string, string>, nowMs = Date.now()): string 
   if (f.start && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(f.start)) start = new Date(f.start);
   else if (f.date && /^\d{4}-\d{2}-\d{2}$/.test(f.date) && f.time && /^\d{2}:\d{2}$/.test(f.time)) start = new Date(`${f.date}T${f.time}`);
   if (!start || Number.isNaN(start.getTime())) return null;
+  // Ngày/giờ phải đọc lại đúng như đã nhập: "2027-02-31" không được lặng lẽ thành 3/3 (V8 tràn ngày).
+  const given = f.start && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(f.start) ? f.start : `${f.date}T${f.time}`;
+  if (`${start.getFullYear()}-${pad(start.getMonth() + 1)}-${pad(start.getDate())}T${pad(start.getHours())}:${pad(start.getMinutes())}` !== given) return null;
   const mins = Math.min(24 * 60, Math.max(5, Math.round(Number(f.durationMin) || 60)));
   const end = new Date(start.getTime() + mins * 60_000);
   const uid = `${nowMs.toString(36)}-${Math.abs(hash(title + start.getTime())).toString(36)}@agent-island`;

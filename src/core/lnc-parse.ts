@@ -68,9 +68,10 @@ export interface EventDraftFields {
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const ymd = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+/** "thu" trần là tiếng Việt ("thu tiền"): chỉ coi là thứ Năm khi đi sau "on" hoặc sát một số ("thu 3pm"; giờ đã bị cắt được thay bằng dấu \u0001 để còn thấy "có số đứng sau"). */
 const WEEKDAYS: Array<[RegExp, number]> = [
   [/\b(?:chủ nhật|chu nhat|cn|sunday|sun)\b/i, 0], [/\b(?:thứ hai|thu hai|thứ 2|thu 2|monday|mon)\b/i, 1], [/\b(?:thứ ba|thu ba|thứ 3|thu 3|tuesday|tue)\b/i, 2],
-  [/\b(?:thứ tư|thu tu|thứ 4|thu 4|wednesday|wed)\b/i, 3], [/\b(?:thứ năm|thu nam|thứ 5|thu 5|thursday|thu)\b/i, 4], [/\b(?:thứ sáu|thu sau|thứ 6|thu 6|friday|fri)\b/i, 5],
+  [/\b(?:thứ tư|thu tu|thứ 4|thu 4|wednesday|wed)\b/i, 3], [/\b(?:thứ năm|thu nam|thứ 5|thu 5|thursday|on thu|thu(?=\s+[\d\u0001]))\b/i, 4], [/\b(?:thứ sáu|thu sau|thứ 6|thu 6|friday|fri)\b/i, 5],
   [/\b(?:thứ bảy|thu bay|thứ 7|thu 7|saturday|sat)\b/i, 6],
 ];
 
@@ -112,10 +113,16 @@ function findDate(s: string, now: Date): { date: string; span: [number, number] 
   if (m) {
     const dd = +m[1]!, mm = +m[2]!;
     if (dd >= 1 && dd <= 31 && mm >= 1 && mm <= 12) {
-      let y = m[3] ? +m[3] : now.getFullYear();
-      const cand = new Date(y, mm - 1, dd);
-      if (!m[3] && cand.getTime() < new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()) y += 1;
-      return { date: `${y}-${pad(mm)}-${pad(dd)}`, span: [m.index, m.index + m[0].length] };
+      const span: [number, number] = [m.index, m.index + m[0].length];
+      // Ngày phải CÓ THẬT trong lịch ("31/2", "31/4" không tràn sang tháng sau). Không nêu năm: lấy lần xuất hiện kế tiếp (29/2 → năm nhuận gần nhất).
+      const daysIn = (y: number) => new Date(y, mm, 0).getDate();
+      if (m[3]) { if (dd <= daysIn(+m[3])) return { date: `${m[3]}-${pad(mm)}-${pad(dd)}`, span }; }
+      else {
+        const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+        for (let y = now.getFullYear(); y <= now.getFullYear() + 8; y++) {
+          if (dd <= daysIn(y) && new Date(y, mm - 1, dd).getTime() >= today) return { date: `${y}-${pad(mm)}-${pad(dd)}`, span };
+        }
+      }
     }
   }
   for (const [re, wd] of WEEKDAYS) {
@@ -145,15 +152,15 @@ function findDuration(s: string): { min: number; span: [number, number] } | null
  */
 export function parseEventDraft(text: string, now: Date): EventDraftFields {
   let s = ` ${text.trim()} `;
-  const cut = (span: [number, number]) => { s = s.slice(0, span[0]) + " " + s.slice(span[1]); };
+  const cut = (span: [number, number], mark = " ") => { s = s.slice(0, span[0]) + mark + s.slice(span[1]); };
   // Thời lượng trước (để "1h" không bị nhận nhầm là 1 giờ sáng); giờ sau.
   const dur = findDuration(s);
   if (dur) cut(dur.span);
   const time = findTime(s);
-  if (time) cut(time.span);
+  if (time) cut(time.span, " \u0001 "); // dấu \u0001 giữ lại "ở đây từng có giờ" cho findDate (xem WEEKDAYS)
   const date = findDate(s, now);
   if (date) cut(date.span);
-  const title = s.replace(/\b(?:lúc|vào|ngày|at|on|from|từ)\b/gi, " ").replace(/\s+/g, " ").trim();
+  const title = s.replace(/\u0001/g, " ").replace(/\b(?:lúc|vào|ngày|at|on|from|từ)\b/gi, " ").replace(/\s+/g, " ").trim();
   return { title, date: date?.date ?? (time ? ymd(now) : ""), time: time?.time ?? "", durationMin: dur?.min ?? 30 };
 }
 

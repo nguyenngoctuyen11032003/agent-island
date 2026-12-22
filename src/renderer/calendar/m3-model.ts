@@ -187,3 +187,16 @@ export function mergeM3State(state: CalendarState | null | undefined, fetched: P
     tz: state && state.tzChange !== undefined ? state.tzChange : fetched.tz ?? null,
   };
 }
+
+/** Đã có ít nhất một nguồn lịch: lịch iCal (`calendars`) HOẶC tài khoản Google/Microsoft/CalDAV (`accounts`, sự kiện của chúng nằm trong `items`). */
+export function hasCalendarSource(state: CalendarState | null | undefined): boolean {
+  return (state?.calendars.length ?? 0) > 0 || (state?.accounts?.length ?? 0) > 0;
+}
+
+/** calId → tên lịch, gồm cả lịch của tài khoản (để dòng sự kiện hiện đúng tên lịch). */
+export function calendarNames(state: CalendarState | null | undefined): Map<string, string> {
+  const m = new Map<string, string>();
+  for (const c of state?.calendars ?? []) m.set(c.id, c.name);
+  for (const a of state?.accounts ?? []) for (const c of a.calendars) m.set(c.id, c.name);
+  return m;
+}

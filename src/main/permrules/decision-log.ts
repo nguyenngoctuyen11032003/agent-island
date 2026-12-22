@@ -129,13 +129,14 @@ export function createDecisionLog(opts: DecisionLogOptions): DecisionLog {
       try {
         fs.mkdirSync(opts.dir, { recursive: true });
         if (size === null) { try { size = fs.existsSync(cur) ? fs.statSync(cur).size : 0; } catch { size = 0; } }
-        if (size > 0 && size + line.length > half) {
+        const bytes = Buffer.byteLength(line); // file đo bằng BYTE: chữ có dấu chiếm 2–3 byte, đếm ký tự sẽ làm file vượt trần
+        if (size > 0 && size + bytes > half) {
           try { if (fs.existsSync(old)) fs.unlinkSync(old); } catch { /* bỏ qua */ }
           fs.renameSync(cur, old);
           size = 0;
         }
         fs.appendFileSync(cur, line);
-        size += line.length;
+        size += bytes;
         err = null;
       } catch (ex) { err = msg(ex); size = null; return null; }
       if (opts.now() - lastPrune >= PRUNE_EVERY_MS) prune();

@@ -153,7 +153,8 @@ export function pickBest(records: unknown, title: string, artist: string, dur: n
     const rt = fold(normalizeTrack(r.trackName, "").title || r.trackName);
     if (rt !== ft && fold(r.trackName) !== ft) continue;
     const ra = fold(r.artistName);
-    if (fa && !(ra.includes(fa) || fa.includes(ra))) continue;
+    // `ra` rỗng thì `fa.includes("")` luôn đúng: bản ghi không tên nghệ sĩ không được khớp mọi nghệ sĩ.
+    if (fa && !(ra.includes(fa) || (ra && fa.includes(ra)))) continue;
     const diff = dur > 0 && Number.isFinite(r.duration) ? Math.abs(r.duration - dur) : 0;
     if (dur > 0 && diff > DUR_TOLERANCE) continue;
     const synced = typeof r.syncedLyrics === "string" && r.syncedLyrics.length > 0;

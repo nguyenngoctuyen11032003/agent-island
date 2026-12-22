@@ -147,8 +147,9 @@ const EN_LEVEL: Record<AgentLevel, string> = {
 /** Lời nhắc hệ thống bổ sung (nối vào mặc định của Claude Code; với Codex đi đầu stdin trong <instructions>). */
 export function agentSystemPrompt(o: PromptOpts): string {
   const vi = o.lang === "vi";
+  // Đường dẫn Windows có thể chứa "$" (thư mục chia sẻ kiểu chia$, v.v.): thay bằng hàm để "$&", "$'"… không bị hiểu là mẫu thay thế.
   const cwd = o.cwd.replace(/[\r\n]/g, " ").slice(0, 300);
-  return [(vi ? VI_BASE : EN_BASE).replace("{cwd}", cwd), (vi ? VI_LEVEL : EN_LEVEL)[o.level], o.cu ? (vi ? VI_CU : EN_CU) : ""].filter(Boolean).join("\n");
+  return [(vi ? VI_BASE : EN_BASE).replace("{cwd}", () => cwd), (vi ? VI_LEVEL : EN_LEVEL)[o.level], o.cu ? (vi ? VI_CU : EN_CU) : ""].filter(Boolean).join("\n");
 }
 
 /** Lời nhắc cho việc THAO TÁC MÁY gọi từ trợ lý chat: không phải việc lập trình, ưu tiên làm nhanh. */

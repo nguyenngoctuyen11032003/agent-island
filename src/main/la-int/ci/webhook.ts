@@ -20,23 +20,27 @@ const UNAUTH = "Xác thực webhook thất bại.";
 const TRACK_MAX = 200;
 /** Một sự kiện kết thúc được nhớ chừng này ms để chặn sự kiện "đang chạy" đến muộn đè lên kết quả. */
 const FINISHED_MEMORY_MS = 10 * 60_000;
+/** GitLab không báo số lần chạy (attempt luôn 1) nên không phân biệt được "đến muộn" với "chạy lại": chỉ coi là đến muộn trong khoảng ngắn sau khi kết thúc. */
+const UNNUMBERED_LATE_MS = 15_000;
 
 /** Nhớ activity đã trả ra (để `stop()` gỡ) và các lần chạy đã xong (chống sự kiện đến sai thứ tự). Có trần kích thước. */
 export class CiTracker {
   private ids = new Map<string, number>();
-  private finished = new Map<string, { attempt: number; until: number }>();
+  private finished = new Map<string, { attempt: number; until: number; at: number }>();
 
   /** true = bỏ qua: sự kiện "đang chạy" của một lần chạy đã kết thúc (cùng lần chạy hoặc cũ hơn). */
   shouldDrop(id: string, m: CiMapped, now: number): boolean {
     if (m.phase !== "running") return false;
     const f = this.finished.get(id);
-    return !!f && f.until > now && m.attempt <= f.attempt;
+    if (!f || f.until <= now || m.attempt > f.attempt) return false;
+    // Nhà cung cấp không đánh số lần chạy (GitLab): chạy lại job cùng pipeline sau cửa sổ ngắn là sự kiện thật, không phải đến muộn.
+    return !id.startsWith("ci:gitlab:") || now - f.at <= UNNUMBERED_LATE_MS;
   }
   record(id: string, m: CiMapped, now: number): void {
     this.prune(now);
     this.ids.delete(id);
     this.ids.set(id, now + m.input.expiresIn * 1000);
-    if (m.phase === "done") { this.finished.delete(id); this.finished.set(id, { attempt: m.attempt, until: now + FINISHED_MEMORY_MS }); }
+    if (m.phase === "done") { this.finished.delete(id); this.finished.set(id, { attempt: m.attempt, until: now + FINISHED_MEMORY_MS, at: now }); }
     else this.finished.delete(id);
     for (const map of [this.ids, this.finished] as Array<Map<string, unknown>>) {
       while (map.size > TRACK_MAX) map.delete(map.keys().next().value as string);

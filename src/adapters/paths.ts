@@ -20,11 +20,15 @@ export function resolveAdapterPaths(homeDir: string, env: NodeJS.ProcessEnv = {}
 }
 
 /** Che đường dẫn nhạy cảm trong thông báo lỗi: thư mục home → "~". */
-export function maskPaths(text: string, homeDir: string): string {
+export function maskPaths(text: string, homeDir: string, caseInsensitive: boolean = process.platform === "win32"): string {
   if (!text) return text;
   let out = text;
-  for (const h of new Set([homeDir, homeDir.replace(/\\/g, "/"), homeDir.replace(/\//g, "\\")])) {
-    if (h.length > 1) out = out.split(h).join("~");
+  for (const v of new Set([homeDir, homeDir.replace(/\\/g, "/"), homeDir.replace(/\//g, "\\")])) {
+    const h = v.replace(/[\\/]+$/, ""); // bỏ dấu phân tách ở cuối: "C:\Users\a\" → "C:\Users\a"
+    if (h.length <= 1) continue;
+    // Chỉ che khi ngay sau tiền tố là dấu phân tách/hết chuỗi/dấu câu: "C:\Users\TUYEN2" (thư mục anh em) và "TUYEN.bak" giữ nguyên.
+    const re = new RegExp(h.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?=$|[\\\\/\\s'\"`()\\[\\]{}<>,;:!?]|\\.(?![\\p{L}\\d_-]))", caseInsensitive ? "giu" : "gu");
+    out = out.replace(re, "~");
   }
   return out;
 }

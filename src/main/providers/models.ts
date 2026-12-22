@@ -60,13 +60,16 @@ interface CodexCacheModel {
   supported_reasoning_levels?: Array<{ effort?: unknown }>; context_window?: unknown;
 }
 
+const prio = (v: unknown): number => { const n = typeof v === "number" || (typeof v === "string" && v.trim() !== "") ? Number(v) : NaN; return Number.isFinite(n) ? n : 999; };
+
 /** ~/.codex/models_cache.json → ModelSpec[] (chỉ model visibility "list", theo priority). Sai định dạng → []. */
 export function parseCodexCache(raw: unknown): ModelSpec[] {
   const models = (raw && typeof raw === "object" ? (raw as { models?: unknown }).models : undefined);
   if (!Array.isArray(models)) return [];
   return (models as CodexCacheModel[])
     .filter((m) => m && isModelId(m.slug) && m.visibility === "list")
-    .sort((a, b) => (Number(a.priority) || 999) - (Number(b.priority) || 999))
+    // priority 0 là ưu tiên cao nhất (không dùng `|| 999`, vì 0 là giá trị hợp lệ); thiếu/sai kiểu thì xếp cuối.
+    .sort((a, b) => prio(a.priority) - prio(b.priority))
     .slice(0, 40)
     .map((m) => {
       const levels = Array.isArray(m.supported_reasoning_levels) ? m.supported_reasoning_levels.map((l) => l?.effort).filter((e): e is string => typeof e === "string" && EFFORT_LEVEL.test(e)) : [];

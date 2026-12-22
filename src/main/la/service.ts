@@ -176,7 +176,11 @@ export function createLaService(o: LaServiceOpts): LaService {
     if (typeof activityId !== "string" || activityId.length > 200) return undefined;
     const key = activityId.startsWith("la:") ? activityId.slice(3) : activityId;
     const all = store.list();
-    return all.find((a) => `${a.source}:${a.id}` === key) ?? all.find((a) => a.id === key);
+    const exact = all.find((a) => `${a.source}:${a.id}` === key);
+    if (exact) return exact;
+    // Id trần chỉ dùng được khi DUY NHẤT: hai plugin cùng id (vd mặc định "cli") thì không chọn bừa cái đầu tiên (đóng/bấm nhầm của plugin khác).
+    const bare = all.filter((a) => a.id === key);
+    return bare.length === 1 ? bare[0] : undefined;
   };
 
   return {
