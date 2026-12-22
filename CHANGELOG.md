@@ -6,6 +6,13 @@
 
 ## [Chưa phát hành]
 
+### Nhẹ và mượt hơn cho máy yếu (2026-12-23)
+
+- **Trò chuyện giọng nói:** quả cầu được vẽ ở luồng riêng (đo với quả cầu đang nói: luồng giao diện bận 27% → 4%); mức mic không còn làm vẽ lại cả màn trợ lý; máy ≤ 4 luồng vẽ 30 khung/giây.
+- **Chạy nền:** bỏ vài tiến trình/đợt dò không cần thiết; theo dõi nhạc chờ sự kiện thay vì thức 10 lần/giây; danh sách tiến trình ngốn CPU chỉ đọc khi mở tab Hệ thống; transcript lớn đọc theo khối.
+- **Bộ cài:** bỏ thư viện GPU không dùng (115 MB → 106 MB).
+- **Giao diện:** số đếm mờ dễ đọc hơn, ô giao việc cho agent có tên và viền chọn, hàng nút chọn tự xuống dòng ở cỡ chữ lớn.
+
 ### Trợ lý thao tác máy ngay từ chat
 
 - Bảo trợ lý làm việc trên máy (gõ hoặc nói): hiện thẻ "Điều khiển máy", xác nhận rồi làm ngay, không cần bật Chế độ làm việc hay chọn thư mục.

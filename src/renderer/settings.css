@@ -122,7 +122,7 @@ button:focus-visible, select:focus-visible, input:focus-visible, .tg:focus-visib
 .sc button:not(.tg):active:not(:disabled) { transform: scale(var(--ai-press-scale)); }
 .sc button.pri { color: var(--st-on-gloss); border-color: transparent; background: var(--gloss); font-weight: var(--ai-fw-semibold); box-shadow: inset 0 1px 0 var(--hi), var(--ai-shadow-1); } .sc button.pri:hover { background: var(--gloss); filter: brightness(1.05); }
 .sc button.danger { color: var(--ai-danger); border-color: color-mix(in srgb, var(--ai-danger) 30%, transparent); }
-.sc .seg { margin: 0; } .sc .seg button { height: calc(26px * var(--ai-text-scale)); padding: 0 14px; border: 0; background: transparent; border-radius: var(--ai-r-pill); box-shadow: none; } .sc .seg button.on { color: var(--st-on-gloss); background: var(--gloss); font-weight: var(--ai-fw-semibold); box-shadow: var(--ai-shadow-1); }
+.sc .seg { margin: 0; flex-wrap: wrap; max-width: 100%; } .sc .seg button { height: calc(26px * var(--ai-text-scale)); padding: 0 14px; border: 0; background: transparent; border-radius: var(--ai-r-pill); box-shadow: none; } .sc .seg button.on { color: var(--st-on-gloss); background: var(--gloss); font-weight: var(--ai-fw-semibold); box-shadow: var(--ai-shadow-1); }
 .srow .themes { margin: 0; gap: var(--ai-sp-2); } .data { font-size: var(--st-fs-cap); min-width: 520px; }
 .foot { padding: 10px 14px; color: var(--ai-fg-muted); font-size: var(--st-fs-sm); border-top: 1px solid var(--ai-line); }
 .msg { display: flex; align-items: flex-start; gap: 10px; margin: 0 auto; cursor: default; word-break: normal; overflow-wrap: anywhere; box-sizing: border-box; border-radius: var(--ai-r-md); box-shadow: var(--ai-shadow-2); }
