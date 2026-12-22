@@ -57,7 +57,7 @@ export function ControlsTab({ setToast, focusSignal }: IslandTabProps) {
   if (!server && failed) {
     return (
       <div className="ctl-root ctl-fail">
-        <ErrorState title={t("controls.readFailed")} fix={t("controls.readFailedFix")} retryLabel={t("controls.mirrorRetry")} onRetry={retry} />
+        <ErrorState title={t("controls.readFailed")} fix={t("controls.readFailedFix")} retryLabel={t("controls.retry")} onRetry={retry} />
       </div>
     );
   }

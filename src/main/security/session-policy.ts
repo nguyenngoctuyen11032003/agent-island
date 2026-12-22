@@ -5,7 +5,7 @@ import { isTrustedSender, type TrustContext } from "./sender-trust";
  *
  * Danh sách đã duyệt (renderer thật sự dùng, đã grep):
  *  - `media` micro: cửa sổ island (giọng nói, barge-in, ghi âm) và Cài đặt (nút "Thử mic").
- *  - `media` camera (video): CHỈ island và CHỈ khi module Điều khiển bật (tab Gương).
+ *  - `media` camera (video): KHÔNG cho.
  *  - `clipboard-sanitized-write`: island và Cài đặt (nút Sao chép: `navigator.clipboard.writeText`).
  *  - KHÔNG cho: `clipboard-read` (không nơi nào đọc clipboard từ renderer; clipboard do main xử lý), `geolocation`, `notifications` (HTML),
  *    `midi`, `usb/hid/serial/bluetooth`, `display-capture`, `fullscreen`, `openExternal`, `top-level-storage-access`, mọi thứ khác.
@@ -19,7 +19,6 @@ export interface PermissionQuery {
   requestingUrl: string | undefined;
   /** details.mediaTypes (handler yêu cầu) hoặc [details.mediaType] (handler kiểm tra). */
   mediaTypes?: readonly string[];
-  controlsOn: boolean;
   /** Khung gửi yêu cầu là khung chính? (details.isMainFrame). undefined = không rõ → từ chối. */
   isMainFrame?: boolean;
 }
@@ -35,7 +34,7 @@ export function decidePermission(q: PermissionQuery, ctx: TrustContext): boolean
   if (q.permission === "clipboard-sanitized-write") return true;
   // media
   const types = q.mediaTypes ?? [];
-  if (types.includes("video")) return q.role === "island" && q.controlsOn;
+  if (types.includes("video")) return false;
   // Chỉ âm thanh (hoặc không nói rõ loại): micro.
   return true;
 }

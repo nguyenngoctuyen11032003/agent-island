@@ -45,7 +45,7 @@ export const FEATURES: readonly FeatureDef[] = [
   { id: "providers", prefixes: ["chat:", "providers:"], register: providers.register }, // Agent A
   { id: "codex", prefixes: ["codex:"], register: codex.register }, // Agent C
   { id: "calendar", prefixes: ["calendar:"], register: calendar.register }, // Agent D
-  { id: "controls", prefixes: ["controls:", "mirror:"], register: controls.register }, // Agent E
+  { id: "controls", prefixes: ["controls:"], register: controls.register }, // Agent E
   { id: "peeks", prefixes: ["peeks:"], register: peeks.register }, // Agent F
   { id: "notifications", prefixes: ["notif:"], register: notifications.register }, // Agent F
   { id: "media-extras", prefixes: ["media:"], register: mediaExtras.register }, // Agent F

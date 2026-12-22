@@ -7,8 +7,8 @@
  *    hoặc thông báo đang giữ, Lời bài hát khi đang phát nhạc. Thẻ nhạc luôn tự hiện ở trang chủ.
  *  - Tab theo LĨNH VỰC (Lịch/Hôm nay, Học tập, Điều khiển, Công cụ nhanh) chỉ hiện khi người dùng bật module/tính năng tương ứng
  *    (Cài đặt hoặc nhóm "Bạn làm gì?" ở Onboarding).
- *  - Tab TRÙNG chức năng gộp thành MỘT nút: Hôm nay + Lịch, Hộp thư + Thông báo, Điều khiển + Gương. Nút chủ chứa công tắc
- *    chuyển ngăn; id cũ (calendar/notifications/mirror) vẫn mở được (open-tab, phím tắt) nhưng không có nút riêng.
+ *  - Tab TRÙNG chức năng gộp thành MỘT nút: Hôm nay + Lịch, Hộp thư + Thông báo. Nút chủ chứa công tắc
+ *    chuyển ngăn; id cũ (calendar/notifications) vẫn mở được (open-tab, phím tắt) nhưng không có nút riêng.
  */
 
 /** Dữ liệu tối thiểu quy tắc cần; renderer dựng từ Snapshot (src/renderer/dock-visibility.ts). */
@@ -30,7 +30,7 @@ export interface DockCtx {
 export interface DockRule { show: boolean; badge?: number }
 
 /** Nút phụ đã gộp vào nút chủ: không có nút riêng trên dock và không nằm trong danh sách Cài đặt › Tab. */
-export const MERGED_INTO: Readonly<Record<string, string>> = { calendar: "today", notifications: "inbox", mirror: "controls" };
+export const MERGED_INTO: Readonly<Record<string, string>> = { calendar: "today", notifications: "inbox" };
 
 /** Nút lõi luôn có mặt khi module bật (lúc mới cài chưa có dữ liệu chỉ có những nút này). */
 export const BASE_TABS: readonly string[] = ["assistant", "timer", "notes", "system"];

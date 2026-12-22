@@ -10,7 +10,7 @@ export const MODULES: Array<{ id: string; vi: string; en: string; desc: { vi: st
   { id: "assistant", vi: "Trợ lý AI (Claude/Codex) + giọng nói", en: "AI assistant (Claude/Codex) + voice", desc: { vi: "Hỏi đáp, đặt lịch bằng chat hoặc giọng nói; dùng Claude hoặc Codex.", en: "Q&A and scheduling by chat or voice; runs on Claude or Codex." } },
   { id: "codex", ext: true, defOn: false, vi: "Theo dõi Codex", en: "Codex monitoring", desc: { vi: "Theo dõi phiên Codex, duyệt quyền, giới hạn dùng.", en: "Track Codex sessions, approvals, usage limits." } },
   { id: "calendar", ext: true, defOn: false, vi: "Lịch & cuộc họp", en: "Calendar & meetings", desc: { vi: "Lịch iCal, nhắc họp với nút Tham gia.", en: "iCal calendars, meeting reminders with Join." } },
-  { id: "controls", ext: true, defOn: false, vi: "Điều khiển nhanh", en: "Quick controls", desc: { vi: "Wi-Fi, Bluetooth, âm thanh, soi webcam.", en: "Wi-Fi, Bluetooth, audio, webcam mirror." } },
+  { id: "controls", ext: true, defOn: false, vi: "Điều khiển nhanh", en: "Quick controls", desc: { vi: "Wi-Fi, Bluetooth, âm thanh.", en: "Wi-Fi, Bluetooth, audio." } },
   { id: "peeks", ext: true, defOn: false, vi: "Thông báo nhanh", en: "Peeks", desc: { vi: "Sạc pin, tai nghe, Caps Lock, âm lượng.", en: "Charging, headphones, Caps Lock, volume." } },
   { id: "notifications", ext: true, defOn: false, vi: "Thông báo", en: "Notifications", desc: { vi: "Thông báo hiện trên island.", en: "Notifications on the island." } },
   { id: "lyrics", ext: true, defOn: false, vi: "Lời bài hát", en: "Lyrics", desc: { vi: "Lời đồng bộ khi phát nhạc (gọi mạng, mặc định tắt).", en: "Synced lyrics while playing (network, off by default)." } },

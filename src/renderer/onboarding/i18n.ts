@@ -50,7 +50,7 @@ const ns = defineNs({
     pStudent: "Học sinh, sinh viên",
     pStudentD: "Môn học, hạn nộp, thẻ ghi nhớ, lịch.",
     pCreative: "Sáng tạo",
-    pCreativeD: "Clipboard, kệ tạm, điều khiển nhanh và gương.",
+    pCreativeD: "Clipboard, kệ tạm và điều khiển nhanh.",
     pGamer: "Chơi game",
     pGamerD: "Hiệu năng máy, điều khiển nhanh, không bị làm phiền.",
     pEntertainment: "Xem phim, nghe nhạc",

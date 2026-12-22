@@ -122,7 +122,7 @@ export const PAGE_KEYWORDS: Readonly<Record<string, string[]>> = {
   calendar: ["lịch", "calendar", "ical", "họp", "meeting", "google", "outlook", "nhắc"],
   profiles: ["hồ sơ", "profile", "ngữ cảnh", "context", "game", "học", "làm việc"],
   ent: ["giải trí", "entertainment", "game", "trò chơi", "phim", "video", "nhạc", "lyrics", "lời bài hát", "media"],
-  controls: ["wifi", "wi-fi", "bluetooth", "âm thanh", "audio", "webcam", "soi", "điều khiển nhanh", "quick controls", "mirror"],
+  controls: ["wifi", "wi-fi", "bluetooth", "âm thanh", "audio", "điều khiển nhanh", "quick controls"],
   assistant: ["trợ lý", "assistant", "claude", "codex", "api key", "model", "cli", "token", "giọng nói", "voice", "mic", "micro", "whisper", "tts", "đọc to", "speak", "nhận dạng", "gpu", "piper", "nói chen ngang", "lịch sử trò chuyện"],
   cu: ["điều khiển máy", "computer control", "computer use", "điều khiển chuột", "bàn phím", "mouse", "keyboard", "ảnh chụp màn hình", "screenshot", "phím dừng khẩn cấp", "emergency stop", "phiên", "session", "nhật ký", "audit", "trợ lý điều khiển", "tự động hóa"],
   agents: ["agent", "claude code", "codex", "openai", "hook", "allow", "deny", "duyệt", "quyền", "permission", "quy tắc", "rule", "nhật ký", "log", "thông báo agent", "hàng đợi", "phiên", "session", "im lặng", "giới hạn dùng", "điện thoại", "ghép đôi", "từ xa", "wsl", "ssh"],

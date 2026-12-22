@@ -139,15 +139,15 @@ describe("lần mở thứ hai (handleSecondInstance + cleanArgv)", () => {
 });
 
 describe("quyền media (configureMediaPermissions với micOk)", () => {
-  it("micro của island/Cài đặt vẫn được cấp khi module Điều khiển tắt (giọng nói, barge-in)", () => {
-    expect(allowMedia({ permission: "media", isIsland: true, mediaTypes: ["audio"], controlsOn: false })).toBe(true);
-    expect(allowMedia({ permission: "media", isIsland: true, mediaTypes: undefined, controlsOn: false })).toBe(true);
+  it("micro của island/Cài đặt vẫn được cấp (giọng nói, barge-in)", () => {
+    expect(allowMedia({ permission: "media", isIsland: true, mediaTypes: ["audio"] })).toBe(true);
+    expect(allowMedia({ permission: "media", isIsland: true, mediaTypes: undefined })).toBe(true);
   });
-  it("camera chỉ khi module Điều khiển bật; cửa sổ khác không bao giờ", () => {
-    expect(allowMedia({ permission: "media", isIsland: true, mediaTypes: ["video"], controlsOn: false })).toBe(false);
-    expect(allowMedia({ permission: "media", isIsland: true, mediaTypes: ["video"], controlsOn: true })).toBe(true);
-    expect(allowMedia({ permission: "media", isIsland: false, mediaTypes: ["audio"], controlsOn: true })).toBe(false);
-    expect(allowMedia({ permission: "notifications", isIsland: true, mediaTypes: undefined, controlsOn: true })).toBe(false);
+  it("camera luôn bị từ chối; cửa sổ khác không bao giờ được media", () => {
+    expect(allowMedia({ permission: "media", isIsland: true, mediaTypes: ["video"] })).toBe(false);
+    expect(allowMedia({ permission: "media", isIsland: true, mediaTypes: ["video"] })).toBe(false);
+    expect(allowMedia({ permission: "media", isIsland: false, mediaTypes: ["audio"] })).toBe(false);
+    expect(allowMedia({ permission: "notifications", isIsland: true, mediaTypes: undefined })).toBe(false);
   });
 });
 

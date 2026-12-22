@@ -11,7 +11,7 @@ export type { PresetDef, PresetId };
 
 /**
  * Tab có nút riêng trên dock (src/renderer/dock-tabs.ts CORE_DOCK + tab tính năng src/renderer/tabs/*.ts, trừ tab đã gộp).
- * "today" là nút Lịch (chứa Hôm nay + Lịch), "inbox" chứa Hộp thư + Thông báo, "controls" chứa Điều khiển + Gương. Test đối chiếu với nguồn thật.
+ * "today" là nút Lịch (chứa Hôm nay + Lịch), "inbox" chứa Hộp thư + Thông báo. Test đối chiếu với nguồn thật.
  */
 export const KNOWN_TABS: readonly string[] = [
   "assistant", "agents", "timer", "notes", "clip", "shelf", "system",
@@ -39,7 +39,7 @@ export const PRESETS: readonly PresetDef[] = [
   { id: "office", modules: ["calendar", "inbox", "notifications", "profile", "pomodoro", "notes", "assistant", "clipboard"], tabs: ["today", "inbox", "timer", "notes", "assistant", "clip"], profiles: ["meeting", "presenting", "focus"] },
   // Học sinh, sinh viên: hạn nộp bài, Pomodoro theo môn, lịch, ghi chú.
   { id: "student", modules: ["study", "pomodoro", "calendar", "notes", "assistant"], tabs: ["study", "timer", "today", "notes", "assistant"], profiles: ["focus"] },
-  // Sáng tạo: clipboard, kệ tạm, điều khiển nhanh (kèm gương webcam), chip tiến độ.
+  // Sáng tạo: clipboard, kệ tạm, điều khiển nhanh, chip tiến độ.
   { id: "creative", modules: ["clipboard", "controls", "chips", "notes", "assistant"], tabs: ["clip", "shelf", "controls", "notes", "assistant"], profiles: ["focus", "presenting"] },
   // Game thủ: hồ sơ Game, âm thanh, điều khiển nhanh, tài nguyên máy.
   { id: "gamer", modules: ["game", "audio", "peeks", "media", "system", "controls"], tabs: ["system", "controls", "assistant"], profiles: ["game"] },

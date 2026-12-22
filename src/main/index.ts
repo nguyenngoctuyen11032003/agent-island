@@ -70,7 +70,7 @@ const gotLock = cleanupRun ? false : app.requestSingleInstanceLock();
 if (!gotLock && !cleanupRun) app.exit(0);
 app.on("second-instance", (_e, argv) => { handleSecondInstance(cleanArgv(argv), { island: () => ctx.island, openSettings: () => openSettings() }); });
 // M10 / 14.6: bọc ipcMain (kiểm nguồn), quyền trình duyệt, điều hướng, window.open, webview, tải xuống. PHẢI chạy trước initModules() và mọi ipcMain.handle.
-const sec = installSecurity({ dev: DEV_UI, log: (m) => releaseLog().write("warn", m), controlsOn: () => ctx.settings.modules.controls === true });
+const sec = installSecurity({ dev: DEV_UI, log: (m) => releaseLog().write("warn", m) });
 // Bản chạy từ mã nguồn dùng AppUserModelID riêng: nếu trùng với bản đã cài, Windows ghép nút thanh tác vụ vào
 // shortcut của bản cài (Start Menu) và hiện icon cũ của nó thay vì icon cửa sổ hiện tại.
 app.setAppUserModelId(app.isPackaged ? "vn.ics.agent-island" : "vn.ics.agent-island.dev");

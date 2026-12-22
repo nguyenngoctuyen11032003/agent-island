@@ -29,7 +29,7 @@ export function ruleOf(id: string, snap: Snapshot): DockRule {
 
 /**
  * Danh sách nút dock (chưa sắp thứ tự): nút lõi rồi tab tính năng, mỗi nút kèm `show`/`badge` theo quy tắc thông minh.
- * Nút đã gộp (calendar/notifications/mirror) luôn `show:false`. Tab lạ (chưa có quy tắc) dùng `show`/`badge` riêng của nó.
+ * Nút đã gộp (calendar/notifications) luôn `show:false`. Tab lạ (chưa có quy tắc) dùng `show`/`badge` riêng của nó.
  */
 export function buildDockButtons<T extends { id: string; icon: unknown; label: string; show?(s: Snapshot): boolean; badge?(s: Snapshot): number | undefined }>(
   snap: Snapshot, buttons: readonly T[],
