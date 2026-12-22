@@ -152,10 +152,10 @@ export function createInboxService(d: ServiceDeps) {
   const changed = () => { try { const c = store.counts(); d.onChanged(c, topPriority(c)); } catch (e) { d.log(`đếm hộp thư lỗi: ${(e as Error).message}`); } };
 
   // ------------------------------------------------------------------ nhập và quyết định
+  const isQuiet = (q: QuietContext) => q.dnd || !!q.quietProfile || q.locked || q.screenShare || q.fullscreen;
   /** Theo dõi hồ sơ yên lặng; gọi cả khi có tin (để mốc bắt đầu không bị lệch tới lần tick kế) lẫn mỗi phút. */
   const observeQuiet = (at: number) => {
-    const q = d.context();
-    const quiet = q.dnd || !!q.quietProfile || q.locked || q.screenShare || q.fullscreen;
+    const quiet = isQuiet(d.context());
     // Máy vừa ngủ/treo (lần quan sát trước quá xa): yên lặng có thể đã bắt đầu NGAY SAU lần quan sát cuối còn "không yên lặng"
     // (khóa máy rồi ngủ trong chưa tới một phút thì chưa có tick nào thấy). Lấy mốc đó để tin đến đêm qua không rơi khỏi "Bạn đã bỏ lỡ".
     if (quiet && !wasQuiet) quietSince = at - lastObservedAt > OBSERVE_GAP_MS ? lastObservedAt : at;
@@ -349,26 +349,30 @@ export function createInboxService(d: ServiceDeps) {
     // Nhắc lại tin khẩn chưa xử lý (15', 30', 30', tối đa 3 lần). Chống bão nhắc: sau bão tin hoặc sau khi máy ngủ có thể có hàng
     // chục tin khẩn cùng quá hạn; mỗi phút chỉ bắn ≤ MAX_REMINDS_PER_MIN lời nhắc, mỗi cuộc trò chuyện một lời (các tin còn lại của
     // cuộc đó được tính là đã nhắc cùng), phần chưa tới lượt giữ nguyên hạn để nhịp sau bắn tiếp — không bỏ rơi, không dội cùng lúc.
-    try {
-      const policy = policyFrom(settings().remindMinutes);
-      const due = store.dueReminders().sort((a, b) => b.priority - a.priority || (a.remind.nextAt ?? 0) - (b.remind.nextAt ?? 0));
-      const firedGroups = new Set<string>();
-      while (remindFired.length && remindFired[0]! <= at - MIN) remindFired.shift();
-      for (const it of due) {
-        const step = remindStep({ priority: it.priority, kind: it.kind, state: it.state, silenced: it.silenced, ...(it.snoozedUntil !== undefined ? { snoozedUntil: it.snoozedUntil } : {}), verdict: it.decision.verdict, receivedAt: it.receivedAt, remind: it.remind }, at, policy);
-        if (step.fire) {
-          const group = it.conversationId ?? `src:${it.sourceId}`;
-          if (!firedGroups.has(group)) {
-            if (remindFired.length >= MAX_REMINDS_PER_MIN) continue;
-            firedGroups.add(group); remindFired.push(at);
-            store.setRemind(it.id, step.remind);
-            d.remind(toView(it));
-            continue;
+    // Đang yên lặng (DND/họp, hồ sơ yên lặng, khóa máy, chia sẻ màn hình, toàn màn hình): lời nhắc không thể hiện được nên KHÔNG chạy bước nhắc,
+    // để không đốt bộ đếm (3 lần) vào khoảng im lặng. Tin vẫn quá hạn, hết yên lặng thì nhắc ngay (trần mỗi phút giữ nguyên), kèm tóm tắt "Bạn đã bỏ lỡ" (B2).
+    if (!isQuiet(d.context())) {
+      try {
+        const policy = policyFrom(settings().remindMinutes);
+        const due = store.dueReminders().sort((a, b) => b.priority - a.priority || (a.remind.nextAt ?? 0) - (b.remind.nextAt ?? 0));
+        const firedGroups = new Set<string>();
+        while (remindFired.length && remindFired[0]! <= at - MIN) remindFired.shift();
+        for (const it of due) {
+          const step = remindStep({ priority: it.priority, kind: it.kind, state: it.state, silenced: it.silenced, ...(it.snoozedUntil !== undefined ? { snoozedUntil: it.snoozedUntil } : {}), verdict: it.decision.verdict, receivedAt: it.receivedAt, remind: it.remind }, at, policy);
+          if (step.fire) {
+            const group = it.conversationId ?? `src:${it.sourceId}`;
+            if (!firedGroups.has(group)) {
+              if (remindFired.length >= MAX_REMINDS_PER_MIN) continue;
+              firedGroups.add(group); remindFired.push(at);
+              store.setRemind(it.id, step.remind);
+              d.remind(toView(it));
+              continue;
+            }
           }
+          store.setRemind(it.id, step.remind);
         }
-        store.setRemind(it.id, step.remind);
-      }
-    } catch (e) { d.log(`nhắc lại lỗi: ${(e as Error).message}`); }
+      } catch (e) { d.log(`nhắc lại lỗi: ${(e as Error).message}`); }
+    }
     // Kho vừa lỗi ghi: kéo lại tin của nguồn đó (toast: Action Center; agent/lịch: hàng đợi giữ trong nguồn). Idempotent nên thử lại bao nhiêu lần cũng được.
     for (const id of [...retryCatchUp]) {
       retryCatchUp.delete(id);
