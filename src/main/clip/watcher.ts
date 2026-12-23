@@ -20,14 +20,14 @@ export interface ClipboardLike {
  * Chụp định dạng riêng tư bằng API bất đồng bộ. Không đọc được → bản chụp ném lỗi → isPrivateClip coi là riêng tư (bỏ còn hơn lưu nhầm).
  * `CanIncludeInClipboardHistory`: công cụ chụp màn hình của Windows cũng đặt cờ này với giá trị 1 (cho phép), nên phải đọc đúng DWORD.
  */
-export async function snapshotPrivateFormats(clip: ClipboardLike): Promise<ClipFormatReader> {
+export async function snapshotPrivateFormats(clip: ClipboardLike): Promise<ClipFormatReader & { failed?: true }> {
   const has = new Map<string, boolean>();
   let history: Buffer | undefined;
   try {
     for (const f of [...PRIVATE_FORMATS, HISTORY_FORMAT]) has.set(f, (await clip.has(f)) === true);
     if (has.get(HISTORY_FORMAT)) { const b = await clip.readRaw?.(HISTORY_FORMAT); if (b) history = Buffer.from(b); }
   } catch {
-    return { has: () => { throw new Error("clipboard bận"); }, readBuffer: () => { throw new Error("clipboard bận"); } };
+    return { failed: true, has: () => { throw new Error("clipboard bận"); }, readBuffer: () => { throw new Error("clipboard bận"); } };
   }
   return {
     has: (f) => has.get(f) ?? false,
@@ -48,8 +48,10 @@ export interface ClipWatcherDeps {
   consumeTransient?(text: string): boolean;
   /** Bọc mỗi nhịp để bắt lỗi (host.guard). */
   guard?(fn: () => Promise<void>): () => void;
-  /** Chờ tối đa bấy nhiêu ms để biết ứng dụng nguồn. */
+  /** Chờ tối đa bấy nhiêu ms để biết ứng dụng nguồn (khi tên chỉ để hiển thị). */
   appTimeoutMs?: number;
+  /** Ứng dụng không bao giờ được lưu. Có danh sách → chờ lâu hơn (`APP_WAIT_EXCLUDED`): tiến trình hỏi tên khởi động nguội mất vài giây. */
+  excludedApps?(): readonly string[];
   /** Đồng hồ đo giá của mỗi lần đọc ảnh (test). */
   now?(): number;
 }
@@ -61,6 +63,11 @@ export function idleFactor(unchangedTicks: number): number {
   return 3;
 }
 
+
+/** Chờ tên ứng dụng nguồn khi người dùng có danh sách loại trừ (ms). */
+const APP_WAIT_EXCLUDED = 6_000;
+/** Clipboard bận lúc hỏi cờ riêng tư: thử lại tối đa chừng này nhịp rồi coi là riêng tư. */
+const MAX_BUSY_RETRIES = 3;
 
 /** Tiền tố dấu nhận diện của ảnh (ký tự NUL: không trùng với chữ người dùng chép). */
 const IMG = "\u0000img:";
@@ -98,16 +105,40 @@ export function createClipWatcher(d: ClipWatcherDeps) {
     return { sig: IMG + createHash("sha1").update(image).digest("hex"), text, image, formats };
   };
 
+  /** Lần hỏi trước không có câu trả lời (PowerShell bị chính sách công ty chặn…): đừng bắt mỗi bản copy chờ lâu nữa. */
+  let appDead = false;
   async function appOf(): Promise<string | undefined> {
     if (!d.foreground) return undefined;
-    const to = d.appTimeoutMs ?? 400;
+    const to = !appDead && (d.excludedApps?.().length ?? 0) > 0 ? APP_WAIT_EXCLUDED : d.appTimeoutMs ?? 400;
     let t: unknown;
+    let app: string | undefined, late = false;
     try {
-      return await Promise.race([
+      app = await Promise.race([
         d.foreground.appName(),
-        new Promise<undefined>((res) => { t = d.setTimer(() => res(undefined), to); }),
+        new Promise<undefined>((res) => { t = d.setTimer(() => { late = true; res(undefined); }, to); }),
       ]);
-    } catch { return undefined; } finally { if (t !== undefined) d.clearTimer(t); }
+    } catch { /* không biết nguồn */ } finally { if (t !== undefined) d.clearTimer(t); }
+    appDead = late;
+    return app;
+  }
+
+  /** Clipboard bận giữa lúc xét: nhịp sau xét lại đúng bản copy này. false = đã thử đủ số lần. */
+  let busy = 0;
+  const retryLater = (prev: string): boolean => {
+    if (busy >= MAX_BUSY_RETRIES) { busy = 0; return false; }
+    busy++; last = prev;
+    return true;
+  };
+  /** Bản copy chữ: cờ riêng tư và ứng dụng nguồn chỉ có giá trị khi clipboard VẪN là chữ đã đọc; đã đổi thì bỏ, nhịp sau xét bản mới. */
+  async function takeText(text: string, prev: string, alive: () => boolean): Promise<void> {
+    const formats = await snapshotPrivateFormats(d.clip);
+    if (formats.failed && retryLater(prev)) return;
+    busy = 0;
+    const same = async () => (await Promise.resolve(d.clip.readText())) === text;
+    if (!formats.failed && !(await same())) return;
+    const app = formats.failed || isPrivateClip(formats) ? undefined : await appOf();
+    if (app && !(await same())) return;
+    if (alive()) d.controller.ingest({ text, formats, ...(app ? { app } : {}) });
   }
 
   async function poll(): Promise<void> {
@@ -117,16 +148,14 @@ export function createClipWatcher(d: ClipWatcherDeps) {
     try {
       const cur = await read();
       if (cur.sig !== last) {
+        const prev = last;
         last = cur.sig;
         changed = true;
         if (cur.image) {
           const app = await appOf();
           if (running && mine === epoch) d.controller.ingest({ text: "", image: cur.image, ...(cur.formats ? { formats: cur.formats } : {}), ...(app ? { app } : {}) });
         } else if (cur.text && !d.consumeTransient?.(cur.text)) {
-          // Chụp định dạng riêng tư NGAY trước khi chờ ứng dụng nguồn (bản copy có thể đã đổi sau đó).
-          const fmts = await snapshotPrivateFormats(d.clip);
-          const app = await appOf();
-          if (running && mine === epoch) d.controller.ingest({ text: cur.text, formats: fmts, ...(app ? { app } : {}) });
+          await takeText(cur.text, prev, () => running && mine === epoch);
         }
       }
       d.controller.tick();
