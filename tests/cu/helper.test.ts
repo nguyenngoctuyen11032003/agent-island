@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { HelperError, openHelper, textArg, type Transport } from "../../src/main/cu/helper";
+import { CLOSE_GRACE_MS, closeHelperProcess, HelperError, openHelper, textArg, type Transport } from "../../src/main/cu/helper";
 import { CU_HELPER_SCRIPT } from "../../src/main/cu/helper-script";
 
 function fake() {
@@ -45,6 +45,32 @@ describe("helper client", () => {
   });
 });
 
+describe("helper chết đột ngột: biết còn giữ gì để nhả giúp", () => {
+  const open = async () => { const { t, tr } = fake(); const p = openHelper({ transport: tr }); t.line("ready"); const h = await p; return { t, h, ok: () => t.line(`${id(t)}\t{"ok":true}`) }; };
+  it("giữ Ctrl qua nhiều lệnh, hoặc đang kéo dở với Shift: báo đủ; đã nhả hết: null", async () => {
+    const a = await open(); void a.h.call("kdown", ["17"]).catch(() => 0); a.ok(); void a.h.call("drag", [1, 1, 9, 9, "l", "16"]).catch(() => 0); a.t.exit(); expect([...a.h.leftHeld!].sort()).toEqual([16, 17]);
+    const b = await open(); void b.h.call("mbtn", [1, 1, "l", 1]).catch(() => 0); b.ok(); b.t.exit(); expect(b.h.leftHeld).toEqual([]);
+    const c = await open(); void c.h.call("kdown", ["17"]); c.ok(); void c.h.call("kup", ["17"]); c.ok(); void c.h.call("mbtn", [1, 1, "l", 1]); c.ok(); void c.h.call("release"); c.ok(); void c.h.call("cap", [0, 0, 9, 9]).catch(() => 0); c.t.exit(); expect(c.h.leftHeld).toBeNull();
+  });
+  it("sự kiện helper tự gửi tới đúng người nghe, không lẫn vào trả lời lệnh; dừng khẩn là một dòng riêng", async () => {
+    const a = await open(); const ev: string[] = []; a.h.onEvent!((n) => ev.push(n)); const r = a.h.call("fg"); a.t.line("!\tescape"); expect(ev).toEqual(["escape"]); a.ok(); expect((await r).ok).toBe(true);
+    a.h.halt!(); expect(a.t.written.at(-1)).toBe("!halt\n"); a.h.close(); a.t.line("!\tescape"); expect(ev).toHaveLength(1);
+  });
+});
+
+describe("đóng tiến trình helper", () => {
+  const fake = () => { const log: string[] = []; const cbs: Array<() => void> = []; return { log, exit: () => cbs.forEach((c) => c()), p: { exitCode: null as number | null, stdin: { write: (l: string) => { log.push(`w:${l.trim()}`); return true; }, end: () => { log.push("end"); } }, kill: () => { log.push("kill"); return true; }, once: (_e: "exit", cb: () => void) => { cbs.push(cb); } } }; };
+  it("cho helper kịp NHẢ phím/chuột: dừng khẩn → đóng đường vào → chỉ giết khi quá hạn; giết ngay thì Ctrl/chuột đang giữ sẽ kẹt trên máy người dùng", () => {
+    vi.useFakeTimers(); try {
+      const a = fake(); closeHelperProcess(a.p); expect(a.log).toEqual(["w:!halt", "end"]); vi.advanceTimersByTime(CLOSE_GRACE_MS - 10); expect(a.log).not.toContain("kill"); vi.advanceTimersByTime(20); expect(a.log.at(-1)).toBe("kill");
+      const b = fake(); closeHelperProcess(b.p); b.exit(); vi.advanceTimersByTime(CLOSE_GRACE_MS * 2); expect(b.log).toEqual(["w:!halt", "end"]);
+    } finally { vi.useRealTimers(); }
+  });
+  it("đường vào đã hỏng: vẫn không ném và vẫn giết khi quá hạn", () => {
+    vi.useFakeTimers(); try { const a = fake(); a.p.stdin.write = () => { throw new Error("EPIPE"); }; expect(() => closeHelperProcess(a.p)).not.toThrow(); vi.advanceTimersByTime(CLOSE_GRACE_MS + 10); expect(a.log).toEqual(["end", "kill"]); } finally { vi.useRealTimers(); }
+  });
+});
+
 describe("kịch bản helper (tĩnh)", () => {
   const s = CU_HELPER_SCRIPT;
   it("dùng SendInput + UNICODE, GetLastInputInfo, OpenInputDesktop, DPI per-monitor v2", () => {
@@ -53,7 +79,8 @@ describe("kịch bản helper (tĩnh)", () => {
   });
   it("giao thức ASCII: lệnh đủ bộ; thoát khi stdin đóng; không Invoke-Expression/-Command", () => {
     for (const c of ["'ping'", "'init'", "'mark'", "'state'", "'desktop'", "'move'", "'click'", "'drag'", "'wheel'", "'text'", "'keys'", "'focus'", "'windows'", "'raise'"]) expect(s).toContain(c);
-    expect(s).toMatch(/while \(\$null -ne \(\$line = \[Console\]::In\.ReadLine\(\)\)\)/); expect(s).not.toMatch(/Invoke-Expression|\biex\b|-Command/i);
+    // Đường vào đọc ở luồng riêng (dừng khẩn không xếp hàng); hết đường vào thì vòng lệnh kết thúc VÀ tiến trình tự thoát dù lệnh đang chạy bị treo (chạy thật ở helper-stop.test.ts).
+    expect(s).toMatch(/while \(\$null -ne \(\$line = \[CU\]::Next\(\)\)\)/); expect(s).toMatch(/while \(\(l = Console\.In\.ReadLine\(\)\) != null\)/); expect(s).toMatch(/if \(closed\) return null;/); expect(s).toMatch(/Environment\.Exit\(0\)/); expect(s).not.toMatch(/Invoke-Expression|\biex\b|-Command/i);
     expect(s).toMatch(/\\\\u/); // thoát \uXXXX cho JSON thuần ASCII
   });
 });

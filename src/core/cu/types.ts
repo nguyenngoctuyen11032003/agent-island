@@ -115,7 +115,7 @@ export type SessionLevel = (typeof SESSION_LEVELS)[number];
 
 export type SessionState = "off" | "armed" | "running" | "paused" | "stopped";
 
-export const STOP_REASONS = ["user", "hotkey", "expired", "lock", "suspend", "secure-desktop", "denied-resume", "error", "shutdown", "disabled", "helper-died"] as const;
+export const STOP_REASONS = ["user", "hotkey", "expired", "lock", "suspend", "secure-desktop", "denied-resume", "error", "shutdown", "disabled", "helper-died", "escape"] as const;
 export type StopReason = (typeof STOP_REASONS)[number];
 
 export type PauseReason = "user-input";

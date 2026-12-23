@@ -10,7 +10,7 @@ import { ctx as appCtx } from "../app/context";
 import { rendererUrl } from "../app/windows";
 import { createAuditStore } from "../cu/audit-store";
 import { notifyCuState, setCuService } from "../cu";
-import { openRealHelper, protectWindows, realHotkeys, realMakeExecutor, realOnPower } from "../cu/native";
+import { openRealHelper, protectWindows, realHotkeys, realMakeExecutor, realOnPower, releaseLeftHeld } from "../cu/native";
 import { createOverlayPort } from "../cu/overlay";
 import { createCuService, type CuService } from "../cu/service";
 import { startCuServer } from "../cu/server";
@@ -49,6 +49,7 @@ export function register(ctx: FeatureContext): void {
     newId: () => randomBytes(6).toString("hex"),
     setTimeout, clearTimeout, setInterval, clearInterval,
     openHelper: openRealHelper,
+    releaseLeftHeld,
     makeExecutor: (h, alive, avoid) => realMakeExecutor(h, alive, avoid, async () => { if (protect(true) > 0) await settle(); }),
     startServer: (handle, info) => startCuServer({ handle, info, log: (m) => ctx.log(m) }),
     registerHotkey: realHotkeys.registerHotkey,

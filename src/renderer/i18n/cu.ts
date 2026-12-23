@@ -72,6 +72,7 @@ export default defineNs({
     stop_shutdown: "Agent Island thoát nên phiên dừng.",
     stop_disabled: "Bạn đã tắt tính năng nên phiên dừng.",
     stop_helper_died: "Thành phần điều khiển chuột/bàn phím bị tắt bất ngờ nên phiên dừng.",
+    stop_escape: "Bạn đã nhấn Esc hai lần để dừng.",
     // ---- lỗi bắt đầu
     startFail_disabled: "Hãy bật tính năng ở trên trước.",
     startFail_unsupported: "Chỉ hỗ trợ trên Windows.",
@@ -233,6 +234,7 @@ export default defineNs({
     stop_shutdown: "Agent Island quit, so the session stopped.",
     stop_disabled: "You turned the feature off, so the session stopped.",
     stop_helper_died: "The mouse/keyboard helper closed unexpectedly, so the session stopped.",
+    stop_escape: "You pressed Esc twice to stop.",
     startFail_disabled: "Turn the feature on above first.",
     startFail_unsupported: "Only supported on Windows.",
     startFail_already_running: "A session is already running.",

@@ -48,6 +48,8 @@ export interface ServiceDeps {
   audit(rec: CuAuditRecord): void;
   /** Khóa máy / ngủ / tắt máy: gọi cb(reason); trả hàm hủy. */
   onPower(cb: (reason: "lock" | "suspend" | "shutdown") => void): () => void;
+  /** Helper chết đột ngột khi có thể còn giữ phím/chuột (mã VK): nhả giúp. Không có → bỏ qua. */
+  releaseLeftHeld?(vks: number[]): Promise<void>;
   /** Bật/tắt bảo vệ khỏi ảnh chụp cho mọi cửa sổ của app (trong suốt phiên). */
   protect(on: boolean): void;
   emit(status: CuStatusView): void;
@@ -186,6 +188,8 @@ export function createCuService(d: ServiceDeps): CuService {
   }
 
   function cleanup() {
+    // TRƯỚC HẾT: dừng khẩn, đi NGOÀI hàng đợi của helper: ngừng ngay chữ đang gõ/cú kéo dở, nhả hết phím/chuột, chặn mọi đầu vào còn xếp hàng.
+    try { helper?.halt?.(); } catch { /* đã thoát */ }
     if (expiryTimer) { d.clearTimeout(expiryTimer); expiryTimer = null; }
     if (pollTimer) { d.clearInterval(pollTimer); pollTimer = null; }
     if (beat) { d.clearInterval(beat); beat = null; }
@@ -222,6 +226,8 @@ export function createCuService(d: ServiceDeps): CuService {
     if (!s.pause("user-input", d.now())) return;
     sessionAudit("Tạm dừng: người dùng chạm chuột/bàn phím", "user-input");
     if (pending) settle("pending", pending, "deny");
+    // Đang giữ nút chuột (left_mouse_down) hay phím mà người dùng giành máy: NHẢ ngay, không thì mọi cú di chuột của họ thành kéo thả.
+    void executor?.release?.().catch(() => undefined);
     push();
     // Hỏi Tiếp tục / Dừng. Không trả lời / từ chối → dừng phiên.
     void ask({ kind: "resume", risk: "low", title: d.lang() === "vi" ? "Tiếp tục điều khiển máy?" : "Continue computer control?", reasons: [], preview: null, textLength: null }, "pending").then(async (v) => {
@@ -307,7 +313,13 @@ export function createCuService(d: ServiceDeps): CuService {
       guardBusy = () => guard.busy();
       pollFails = 0;
       server = await d.startServer((tool, args, signal) => guard.handle(tool, args, signal), () => guard.info());
-      h.onExit(() => { if (session === sess && sess.alive) stop("helper-died"); });
+      h.onExit(() => {
+        const left = h.leftHeld;
+        if (left) void d.releaseLeftHeld?.(left).catch((e) => d.log(`không nhả được phím/chuột helper cũ còn giữ: ${(e as Error).message}`));
+        if (session === sess && sess.alive) stop("helper-died");
+      });
+      // Người dùng nhấn Esc hai lần liền: helper đã tự ngừng, ở đây kết thúc phiên.
+      h.onEvent?.((name) => { if (name === "escape" && session === sess && sess.alive) stop("escape"); });
       offPower = d.onPower((why) => { if (live()) stop(why === "lock" ? "lock" : why === "suspend" ? "suspend" : "shutdown"); });
       d.protect(true);
       await h.call("mark", [], 3000).catch(() => undefined);

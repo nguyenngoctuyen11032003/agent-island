@@ -13,7 +13,7 @@ import { findApp } from "./apps";
 import { createExecutor, type ExecutorDeps, type RegionShot, type Shot } from "./executor";
 import { makeFastCapture } from "./fastcap";
 import { CU_HELPER_SCRIPT } from "./helper-script";
-import { openHelper, type Transport } from "./helper";
+import { closeHelperProcess, openHelper, type Transport } from "./helper";
 import type { CuExecutor } from "./guard";
 import { holdHotkey, releaseHotkey } from "./held-hotkeys";
 import type { ServiceDeps } from "./service";
@@ -96,7 +96,7 @@ function helperTransport(selfPid: number): Transport {
     write: (l) => { p.stdin.write(l); },
     onLine: (cb) => lines.push(cb),
     onExit: (cb) => exits.push(cb),
-    kill: () => { try { p.stdin.end(); } catch { /* đã đóng */ } try { p.kill(); } catch { /* đã thoát */ } },
+    kill: () => closeHelperProcess(p),
   };
 }
 
@@ -105,6 +105,12 @@ export async function openRealHelper() {
   const r = await h.call("init", [process.pid], 5000);
   if (!r.ok) { h.close(); throw new Error("helper init lỗi"); }
   return h;
+}
+
+/** Helper chết đột ngột khi đang giữ phím/chuột: mở một helper mới chỉ để nhả đúng những thứ đó rồi đóng. */
+export async function releaseLeftHeld(vks: number[]): Promise<void> {
+  const h = await openRealHelper();
+  try { await h.call("unstick", [vks.join(",") || "-"], 5000); } finally { h.close(); }
 }
 
 export function realExecutorDeps(helper: ExecutorDepsHelper, alive: () => boolean, avoid: (x: number, y: number) => void, beforeCapture: () => Promise<void>): ExecutorDeps {

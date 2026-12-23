@@ -1,7 +1,8 @@
 /**
  * Helper PowerShell THƯỜNG TRÚ cho "Điều khiển máy": giả lập chuột/bàn phím bằng SendInput, liệt kê/đưa cửa sổ lên trước, đọc ô đang focus (UI Automation),
  * phát hiện desktop bảo mật (UAC/khóa máy) và phát hiện NGƯỜI DÙNG tự chạm chuột/bàn phím (GetLastInputInfo + vị trí con trỏ so với lần giả lập cuối).
- * Chỉ được khởi chạy khi có phiên, thoát khi stdin đóng. Chạy qua `writeScript` + `-File` (không `-Command`).
+ * Chỉ được khởi chạy khi có phiên, thoát khi stdin đóng (kể cả khi lệnh đang chạy bị treo). Dòng `!halt` đi NGOÀI hàng đợi: nhả hết phím/chuột và chặn mọi đầu vào về sau.
+ * Helper tự gửi `!<TAB>escape` khi người dùng nhấn Esc hai lần liền (đã tự dừng trước khi báo). Chạy qua `writeScript` + `-File` (không `-Command`).
  *
  * Giao thức một dòng vào / một dòng ra, THUẦN ASCII (không lệ thuộc bảng mã console): vào `id<TAB>lệnh<TAB>đối số…`, chuỗi chữ là base64(UTF-8);
  * ra `id<TAB>JSON` (mọi ký tự không phải ASCII được thoát \uXXXX). Số: toạ độ là pixel VẬT LÝ trên desktop ảo (tiến trình tự đặt DPI-aware per-monitor).
@@ -117,7 +118,58 @@ public static class CU {
   public static bool Secure() { IntPtr d = OpenInputDesktop(0, false, 0x0001); if (d == IntPtr.Zero) return true; CloseDesktop(d); return false; }
   public static string Desktop() { return "{\"ok\":true,\"secure\":" + (Secure() ? "true" : "false") + "}"; }
 
-  static void Send(INPUT[] a) { if (a.Length > 0) { if (SendInput((uint)a.Length, a, Marshal.SizeOf(typeof(INPUT))) != (uint)a.Length) throw new Exception("SendInput bi chan (cua so quyen cao hon?)"); } }
+  // Mọi cú gửi chuột/phím đi qua khóa này. Sau Halt() chỉ còn được NHẢ: không cú nhấn, di hay gõ nào lọt ra nữa.
+  static readonly object io = new object(); static volatile bool halted = false;
+  static void Raw(INPUT[] a) { if (a.Length > 0) { if (SendInput((uint)a.Length, a, Marshal.SizeOf(typeof(INPUT))) != (uint)a.Length) throw new Exception("SendInput bi chan (cua so quyen cao hon?)"); } }
+  static void Live() { if (halted) throw new Exception("halted"); }
+  static void Send(INPUT[] a) { lock (io) { Live(); Raw(a); } }
+  static bool IsHeld(string b) { return b == "r" ? heldR : b == "m" ? heldM : heldL; }
+  // Nút/phím được ghi là ĐANG GIỮ trước khi gửi, trong cùng khóa: dừng ở bất kỳ điểm nào giữa nhấn và nhả thì Halt/ReleaseAll vẫn biết phải nhả gì.
+  static void Press(string b) { lock (io) { Live(); Held(b, true); Raw(new INPUT[] { M(Down(b), 0, 0, 0) }); } }
+  static void Unpress(string b) { lock (io) { if (halted && !IsHeld(b)) return; Held(b, false); Raw(new INPUT[] { M(Up(b), 0, 0, 0) }); } }
+  static void KeysDown(int[] v) { if (v.Length == 0) return; lock (io) { Live(); var l = new List<INPUT>(); foreach (int k in v) { if (k == 0x1B) escMine = true; heldK.Add(k); l.Add(K((ushort)k, 0, Ext(k) ? 1u : 0u)); } Raw(l.ToArray()); } }
+  static void KeysUp(int[] v) {
+    lock (io) {
+      var l = new List<INPUT>();
+      for (int i = v.Length - 1; i >= 0; i--) { bool was = heldK.Remove(v[i]); if (was || !halted) l.Add(K((ushort)v[i], 0, 2u | (Ext(v[i]) ? 1u : 0u))); }
+      Raw(l.ToArray());
+      foreach (int k in v) if (k == 0x1B) { escQuiet = clock.ElapsedMilliseconds + 60; escMine = false; }
+    }
+  }
+  // ---- Đường vào và phím Esc chạy ở luồng riêng: lệnh dừng không phải xếp hàng sau một lệnh dài (gõ 4000 ký tự, quét UIA, cửa sổ treo).
+  static readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
+  static readonly Queue<string> inbox = new Queue<string>(); static bool closed = false;
+  static volatile bool escMine = false; static long escQuiet = 0;
+  const int ESC_GAP = 450;
+  public static void Halt() { lock (io) { halted = true; ReleaseAll(); } }
+  public static void Listen() {
+    var rd = new Thread(() => {
+      try {
+        string l;
+        while ((l = Console.In.ReadLine()) != null) { if (l == "!halt") { Halt(); continue; } lock (inbox) { inbox.Enqueue(l); Monitor.Pulse(inbox); } }
+      } catch { }
+      // Hết đường vào = Agent Island đã đóng hoặc chết: nhả hết ngay, bỏ lệnh còn xếp hàng, tự thoát kể cả khi lệnh đang chạy bị treo.
+      Halt(); lock (inbox) { closed = true; inbox.Clear(); Monitor.Pulse(inbox); }
+      Thread.Sleep(2000); Environment.Exit(0);
+    });
+    rd.IsBackground = true; rd.Start();
+    var ew = new Thread(EscLoop); ew.IsBackground = true; ew.Start();
+  }
+  public static string Next() { lock (inbox) { while (inbox.Count == 0) { if (closed) return null; Monitor.Wait(inbox); } return inbox.Dequeue(); } }
+  // Esc hai lần liền = dừng. Chỉ HỎI trạng thái phím Esc (không móc bàn phím, không chiếm phím): ứng dụng đang dùng vẫn nhận Esc như thường. Esc do trợ lý tự nhấn không tính.
+  static void EscLoop() {
+    bool was = false; long first = -1;
+    while (!halted) {
+      Thread.Sleep(20);
+      int k = GetAsyncKeyState(0x1B); bool down = (k & 0x8000) != 0; long now = clock.ElapsedMilliseconds;
+      if (escMine || now < Interlocked.Read(ref escQuiet)) { was = down; first = -1; continue; }
+      if (!was && (down || (k & 1) != 0)) {
+        if (first >= 0 && now - first <= ESC_GAP) { Halt(); Console.Out.WriteLine("!\tescape"); return; }
+        first = now;
+      }
+      was = down;
+    }
+  }
   static INPUT M(uint flags, int dx, int dy, uint data) { var i = new INPUT(); i.type = 0; i.u.mi.dx = dx; i.u.mi.dy = dy; i.u.mi.mouseData = data; i.u.mi.dwFlags = flags; return i; }
   static INPUT K(ushort vk, ushort scan, uint flags) { var i = new INPUT(); i.type = 1; i.u.ki.wVk = vk; i.u.ki.wScan = scan; i.u.ki.dwFlags = flags; return i; }
 
@@ -144,8 +196,8 @@ public static class CU {
   static int[] Mods(string m) { if (string.IsNullOrEmpty(m) || m == "-") return new int[0]; var p = m.Split(','); var r = new int[p.Length]; for (int i = 0; i < p.Length; i++) r[i] = int.Parse(p[i]); return r; }
   // Phím đang GIỮ (bổ trợ khi chuột, hold_key): ReleaseAll nhả hết kể cả khi phiên dừng giữa chừng — không bao giờ để Ctrl/Shift/Alt kẹt.
   static HashSet<int> heldK = new HashSet<int>();
-  static void ModsDown(int[] v) { if (v.Length == 0) return; var l = new List<INPUT>(); foreach (int k in v) { l.Add(K((ushort)k, 0, Ext(k) ? 1u : 0u)); heldK.Add(k); } Send(l.ToArray()); Thread.Sleep(15); }
-  static void ModsUp(int[] v) { if (v.Length == 0) return; var l = new List<INPUT>(); for (int i = v.Length - 1; i >= 0; i--) { l.Add(K((ushort)v[i], 0, 2u | (Ext(v[i]) ? 1u : 0u))); heldK.Remove(v[i]); } Send(l.ToArray()); }
+  static void ModsDown(int[] v) { if (v.Length == 0) return; KeysDown(v); Thread.Sleep(15); }
+  static void ModsUp(int[] v) { if (v.Length > 0) KeysUp(v); }
   static bool heldL = false, heldR = false, heldM = false;
   static void Held(string b, bool on) { if (b == "r") heldR = on; else if (b == "m") heldM = on; else heldL = on; }
 
@@ -155,13 +207,13 @@ public static class CU {
     int[] m = Mods(mods);
     if (Goto(x, y)) Thread.Sleep(25);
     ModsDown(m);
-    try { for (int i = 0; i < n; i++) { Send(new INPUT[] { M(Down(b), 0, 0, 0) }); Thread.Sleep(15); Send(new INPUT[] { M(Up(b), 0, 0, 0) }); if (i + 1 < n) Thread.Sleep(35); } }
+    try { for (int i = 0; i < n; i++) { Press(b); Thread.Sleep(15); Unpress(b); if (i + 1 < n) Thread.Sleep(35); } }
     finally { ModsUp(m); }
     Thread.Sleep(10); Mark(); return Pos();
   }
   public static string Button(int x, int y, string b, bool down) {
     if (Goto(x, y)) Thread.Sleep(25);
-    Send(new INPUT[] { M(down ? Down(b) : Up(b), 0, 0, 0) }); Held(b, down);
+    if (down) Press(b); else Unpress(b);
     Thread.Sleep(10); Mark(); return Pos();
   }
   public static string Drag(int x1, int y1, int x2, int y2, string b, string mods) {
@@ -170,12 +222,12 @@ public static class CU {
     MoveTo(x1, y1); Thread.Sleep(40);
     ModsDown(m);
     try {
-      Send(new INPUT[] { M(Down(b), 0, 0, 0) }); Held(b, true); Thread.Sleep(50);
+      Press(b); Thread.Sleep(50);
       double dist = Math.Sqrt((double)(x2 - x1) * (x2 - x1) + (double)(y2 - y1) * (y2 - y1));
       int steps = (int)Math.Max(8, Math.Min(90, dist / 10.0));
       for (int i = 1; i <= steps; i++) { MoveTo(x1 + (int)Math.Round((x2 - x1) * (double)i / steps), y1 + (int)Math.Round((y2 - y1) * (double)i / steps)); Thread.Sleep(6); }
       Thread.Sleep(40);
-    } finally { Send(new INPUT[] { M(Up(b), 0, 0, 0) }); Held(b, false); ModsUp(m); }
+    } finally { Unpress(b); ModsUp(m); }
     Thread.Sleep(10); Mark(); return Pos();
   }
   // ---- Bút vẽ: nhấn / di liên tục theo nhịp / nhả. Node gọi từng đoạn ngắn và kiểm phiên giữa các đoạn; ReleaseAll nhả nếu dừng giữa chừng.
@@ -204,7 +256,7 @@ public static class CU {
     }
     trailN = 0; offX = offY = 0;
     MoveTo(x, y); PenAt(x, y); Thread.Sleep(12);
-    Send(new INPUT[] { M(0x2, 0, 0, 0) }); Held("l", true); Thread.Sleep(8);
+    Press("l"); Thread.Sleep(8);
     return "{\"ok\":true,\"hwnd\":" + fg.ToInt64() + "}";
   }
   public static string PenMove(string pts) {
@@ -216,11 +268,11 @@ public static class CU {
       if (PenPushed()) { user = true; break; }
       PenAt(int.Parse(v[0]), int.Parse(v[1]));
     }
-    if (user) { Send(new INPUT[] { M(0x4, 0, 0, 0) }); Held("l", false); } else Mark();
+    if (user) Unpress("l"); else Mark();
     return "{\"ok\":true,\"user\":" + (user ? "true" : "false") + "}";
   }
   public static string PenUp() {
-    if (heldL) { Thread.Sleep(8); Send(new INPUT[] { M(0x4, 0, 0, 0) }); Held("l", false); Thread.Sleep(8); Mark(); }
+    if (heldL) { Thread.Sleep(8); Unpress("l"); Thread.Sleep(8); Mark(); }
     return "{\"ok\":true}";
   }
   public static string Wheel(int x, int y, int dx, int dy, string mods) {
@@ -257,17 +309,13 @@ public static class CU {
   }
   static bool Ext(int vk) { return vk == 0x5B || vk == 0x5C || (vk >= 0x21 && vk <= 0x28) || vk == 0x2D || vk == 0x2E || vk == 0x2C; }
   public static string Keys(int[] vks) {
-    var down = new List<INPUT>();
-    foreach (int v in vks) down.Add(K((ushort)v, 0, Ext(v) ? 1u : 0u));
-    Send(down.ToArray()); Thread.Sleep(30);
-    var up = new List<INPUT>();
-    for (int i = vks.Length - 1; i >= 0; i--) up.Add(K((ushort)vks[i], 0, 2u | (Ext(vks[i]) ? 1u : 0u)));
-    Send(up.ToArray()); Thread.Sleep(20); Mark(); return "{\"ok\":true}";
+    KeysDown(vks); try { Thread.Sleep(30); } finally { KeysUp(vks); }
+    Thread.Sleep(20); Mark(); return "{\"ok\":true}";
   }
 
   public static string Hold(int[] vks, int ms) {
     ModsDown(vks);
-    try { Thread.Sleep(ms); } finally { ModsUp(vks); }
+    try { for (int left = ms; left > 0 && !halted; left -= 50) Thread.Sleep(Math.Min(50, left)); } finally { ModsUp(vks); }
     Thread.Sleep(10); Mark(); return "{\"ok\":true}";
   }
   // hold_key không chặn helper: nhấn xuống ở đây, node tự đợi (ngắt được khi phiên dừng) rồi gọi KUp; ReleaseAll nhả nếu quên.
@@ -275,12 +323,24 @@ public static class CU {
   public static string KUp(int[] vks) { ModsUp(vks); Thread.Sleep(10); Mark(); return "{\"ok\":true}"; }
   // Nhả mọi nút chuột VÀ mọi phím còn đang giữ (kết thúc/dừng phiên giữa lúc left_mouse_down hoặc hold_key) — không bao giờ để chuột/Ctrl/Shift kẹt.
   public static string ReleaseAll() {
-    var l = new List<INPUT>();
-    if (heldL) l.Add(M(0x4, 0, 0, 0)); if (heldR) l.Add(M(0x10, 0, 0, 0)); if (heldM) l.Add(M(0x40, 0, 0, 0));
-    foreach (int k in heldK) l.Add(K((ushort)k, 0, 2u | (Ext(k) ? 1u : 0u)));
-    heldL = heldR = heldM = false; heldK.Clear();
-    try { Send(l.ToArray()); } catch { }
+    lock (io) {
+      var l = new List<INPUT>();
+      if (heldL) l.Add(M(0x4, 0, 0, 0)); if (heldR) l.Add(M(0x10, 0, 0, 0)); if (heldM) l.Add(M(0x40, 0, 0, 0));
+      foreach (int k in heldK) l.Add(K((ushort)k, 0, 2u | (Ext(k) ? 1u : 0u)));
+      heldL = heldR = heldM = false; heldK.Clear();
+      try { Raw(l.ToArray()); } catch { }
+    }
     return "{\"ok\":true}";
+  }
+
+  // Helper TRƯỚC chết đột ngột khi đang giữ phím/chuột: nhả những thứ Windows còn coi là đang nhấn (nút chuột, phím bổ trợ, và các phím được nêu). Không nhấn gì.
+  public static string Unstick(string keys) {
+    var l = new List<INPUT>();
+    if ((GetAsyncKeyState(1) & 0x8000) != 0) l.Add(M(0x4, 0, 0, 0)); if ((GetAsyncKeyState(2) & 0x8000) != 0) l.Add(M(0x10, 0, 0, 0)); if ((GetAsyncKeyState(4) & 0x8000) != 0) l.Add(M(0x40, 0, 0, 0));
+    var ks = new HashSet<int>(Mods(keys)); foreach (int k in new int[] { 0x10, 0x11, 0x12, 0x5B, 0x5C }) ks.Add(k);
+    foreach (int k in ks) if ((GetAsyncKeyState(k) & 0x8000) != 0) l.Add(K((ushort)k, 0, 2u | (Ext(k) ? 1u : 0u)));
+    lock (io) { Raw(l.ToArray()); }
+    return "{\"ok\":true,\"n\":" + l.Count + "}";
   }
 
   static string J(string s) {
@@ -312,6 +372,7 @@ public static class CU {
     return sb.Append("]}").ToString();
   }
   public static string Raise(long hv) {
+    Live();
     var h = new IntPtr(hv); if (!IsWindow(h)) return "{\"ok\":false,\"why\":\"gone\"}";
     if (GetForegroundWindow() == h && !IsIconic(h)) return "{\"ok\":true}"; // đã ở trước: đừng gửi Alt vào chính nó
     if (IsIconic(h)) ShowWindow(h, 9);
@@ -610,8 +671,9 @@ function Get-Focus {
   return '{"ok":true,' + [CUF]::Probe() + ',' + [CU]::FgBasic() + ',"secure":' + ([CU]::Secure().ToString().ToLower()) + '}'
 }
 $ready = [CU]::Init([uint32]0)
+[CU]::Listen()
 [Console]::Out.WriteLine('ready')
-while ($null -ne ($line = [Console]::In.ReadLine())) {
+while ($null -ne ($line = [CU]::Next())) {
   $a = $line.Split([char]9)
   $id = $a[0]
   try {
@@ -639,6 +701,7 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
       'kdown' { $r = [CU]::KDown([int[]]($a[2].Split(',') | ForEach-Object { [int]$_ })) }
       'kup' { $r = [CU]::KUp([int[]]($a[2].Split(',') | ForEach-Object { [int]$_ })) }
       'release' { $r = [CU]::ReleaseAll() }
+      'unstick' { $r = [CU]::Unstick($a[2]) }
       'text' { $r = [CU]::Text([System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($a[2]))) }
       'keys' { $r = [CU]::Keys([int[]]($a[2].Split(',') | ForEach-Object { [int]$_ })) }
       'focus' { $r = Get-Focus }

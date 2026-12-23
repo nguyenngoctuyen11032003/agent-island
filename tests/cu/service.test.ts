@@ -7,20 +7,21 @@ import { createCuService, PROMPT_TIMEOUT_MS, STOPPED_LINGER_MS, type CuService, 
 
 interface World {
   svc: CuService; calls: string[]; audit: CuAuditRecord[]; emitted: CuStatusView[]; rendered: CuStatusView[]; set: CuSettingsView & { platform: NodeJS.Platform };
-  w: { hotkeyOk: boolean; helperFails: boolean; secure: boolean; user: boolean; helperExit: (() => void) | null; handle: Guard["handle"] | null; power: ((r: "lock" | "suspend" | "shutdown") => void) | null; press: (() => void) | null; focus: FocusInfo | null; execs: string[]; helperClosed: number; serverClosed: number; protect: boolean[] };
+  w: { halted: number; esc: (() => void) | null; leftHeld: number[] | null; hotkeyOk: boolean; helperFails: boolean; secure: boolean; user: boolean; helperExit: (() => void) | null; handle: Guard["handle"] | null; power: ((r: "lock" | "suspend" | "shutdown") => void) | null; press: (() => void) | null; focus: FocusInfo | null; execs: string[]; helperClosed: number; serverClosed: number; protect: boolean[] };
 }
 const ts = new Date("2026-12-18T10:00:00Z").getTime();
 
 function world(over: Partial<CuSettingsView & { platform: NodeJS.Platform }> = {}, extra: Partial<ServiceDeps> = {}): World {
   const calls: string[] = []; const audit: CuAuditRecord[] = []; const emitted: CuStatusView[] = []; const rendered: CuStatusView[] = [];
   const set = { enabled: true, level: "ask-medium" as const, maxMinutes: 30, hotkey: "Ctrl+Alt+Shift+S", maxActionsPerMin: 60, platform: "win32" as NodeJS.Platform, ...over };
-  const w: World["w"] = { hotkeyOk: true, helperFails: false, secure: false, user: false, helperExit: null, handle: null, power: null, press: null, focus: null, execs: [], helperClosed: 0, serverClosed: 0, protect: [] };
+  const w: World["w"] = { halted: 0, esc: null, leftHeld: null, hotkeyOk: true, helperFails: false, secure: false, user: false, helperExit: null, handle: null, power: null, press: null, focus: null, execs: [], helperClosed: 0, serverClosed: 0, protect: [] };
   let n = 0;
   const helper: HelperClient = {
     alive: true,
     call: async (cmd) => (cmd === "desktop" ? { ok: true, secure: w.secure } : { ok: true }),
     close: () => { w.helperClosed++; },
     onExit: (cb) => { w.helperExit = cb; },
+    halt: () => { w.halted++; calls.push("halt"); }, onEvent: (cb) => { w.esc = () => cb("escape"); }, get leftHeld() { return w.leftHeld; },
   };
   const executor: CuExecutor = {
     execute: async (a) => { w.execs.push(a.type); return { text: "ok" }; },
@@ -189,6 +190,27 @@ describe("thẻ duyệt, tạm dừng khi người dùng chạm máy", () => {
     const p = x.w.handle!(...tr("click", { x: 1, y: 1 })); await tick(10);
     // thẻ đang chờ → poll bị tạm ngưng; mô phỏng người gác phát hiện chạm máy bằng cách bấm "deny" rồi gọi lại
     await x.svc.approve(x.svc.status().prompt!.id, "deny"); expect(await p).toMatchObject({ code: "denied" });
+  });
+});
+
+describe("dừng khẩn và nhả phím/chuột", () => {
+  const live = async (extra: Partial<ServiceDeps> = {}) => { const x = world({ level: "ask-high" }, extra); await x.svc.start({ level: "ask-high" }); await x.w.handle!(...tr("move", { x: 1, y: 1 })); return x; };
+  it("mọi kiểu dừng đều gửi dừng khẩn NGOÀI hàng đợi trước khi nhả và đóng helper", async () => {
+    const x = await live(); x.calls.length = 0; x.svc.stop("user"); expect(x.calls[0]).toBe("halt"); expect(x.calls).toContain("release"); await tick(5); expect(x.w.helperClosed).toBe(1);
+    const y = await live(); y.w.press!(); expect(y.w.halted).toBe(1);
+  });
+  it("Esc hai lần → kết thúc phiên với lý do riêng, kể cả khi đang tạm dừng hoặc đang chờ thẻ", async () => {
+    const x = await live(); x.w.esc!(); expect(x.svc.status().session).toMatchObject({ state: "stopped", stopReason: "escape" }); expect(x.svc.status().lastStop?.reason).toBe("escape");
+    const y = await live(); const p = y.w.handle!(...tr("key", { keys: "alt+f4" })); await tick(5); expect(y.svc.status().prompt).not.toBeNull(); y.w.esc!(); expect((await p).ok).toBe(false); expect(y.w.execs).toEqual(["move"]); expect(y.svc.status().prompt).toBeNull();
+  });
+  it("người dùng giành máy khi trợ lý đang giữ nút chuột: NHẢ ngay lúc tạm dừng (không thì cú di chuột của họ thành kéo thả)", async () => {
+    const x = await live(); await x.w.handle!("computer", { action: "left_mouse_down", coordinate: [5, 5] }); x.calls.length = 0; x.w.user = true; await tick(400);
+    expect(x.svc.status().session!.state).toBe("paused"); expect(x.calls).toContain("release"); expect(x.w.halted).toBe(0);
+  });
+  it("helper chết đột ngột khi còn giữ phím: nhả giúp bằng helper mới; không giữ gì thì không mở thêm", async () => {
+    const freed: number[][] = []; const extra = { releaseLeftHeld: async (v: number[]) => { freed.push(v); } };
+    const x = await live(extra); x.w.leftHeld = [17]; x.w.helperExit!(); expect(freed).toEqual([[17]]); expect(x.svc.status().session?.stopReason).toBe("helper-died");
+    const y = await live(extra); y.w.helperExit!(); expect(freed).toHaveLength(1);
   });
 });
 
