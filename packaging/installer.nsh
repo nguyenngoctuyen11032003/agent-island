@@ -12,8 +12,9 @@
 
 ; Cài / cập nhật (sau khi chép tệp): nén tại chỗ bằng nén sẵn có của Windows (compact /EXE, Windows 10+): tệp giữ nguyên nội dung, chữ ký và mã băm,
 ; chỉ chiếm ít đĩa hơn (~287 MB còn ~164 MB); Windows tự giải nén khi đọc. Ổ không phải NTFS / Windows cũ: lệnh báo lỗi, bỏ qua, cài vẫn thành công.
+; "\." ở cuối: $INSTDIR có thể kết thúc bằng "\" (cài im lặng /D=D:\X\), khi đó dấu ngoặc kép sẽ bị nuốt. /TIMEOUT: thời gian chờ không có đầu ra, không phải tổng.
 !macro customInstall
-  nsExec::Exec /TIMEOUT=120000 '"$SYSDIR\compact.exe" /C /A /I /F /EXE:XPRESS8K "/S:$INSTDIR"'
+  nsExec::Exec /TIMEOUT=120000 '"$SYSDIR\compact.exe" /C /A /I /F /EXE:XPRESS8K "/S:$INSTDIR\."'
   Pop $0
 !macroend
 

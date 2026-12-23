@@ -13,7 +13,7 @@ const un = macro("customUnInstall");
 describe("nén tại chỗ khi cài (customInstall)", () => {
   const ins = macro("customInstall");
   it("dùng compact của Windows trên đúng thư mục cài, có hạn giờ, không bao giờ làm hỏng việc cài", () => {
-    expect(ins).toContain(`"$SYSDIR\\compact.exe" /C /A /I /F /EXE:XPRESS8K "/S:$INSTDIR"`);
+    expect(ins).toContain(`"$SYSDIR\\compact.exe" /C /A /I /F /EXE:XPRESS8K "/S:$INSTDIR\\."`);
     expect(ins).toMatch(/\/TIMEOUT=\d+/);
     expect(ins).toContain("Pop $0"); // mã thoát được lấy ra và bỏ qua: ổ không phải NTFS vẫn cài xong
     expect(ins).not.toMatch(/Abort|Quit|SetErrorLevel/);
