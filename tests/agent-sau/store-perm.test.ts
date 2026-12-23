@@ -27,7 +27,7 @@ afterEach(() => { store.flush(); rmSync(dir, { recursive: true, force: true }); 
 const apply = (e: AgentEvent) => { store.apply(e); for (const id of stalePermsFor(e, broker.list())) broker.release(id); };
 /** Đúng đường của index.ts: thông báo tổng hợp rồi mới giữ yêu cầu. */
 const ask = (dt: number, tool: string, agentId?: string, envLabel?: string) => {
-  apply(ev("notification", dt, { notificationType: "permission_prompt", message: `Xin quyền: ${tool}`, ...(agentId ? { agentId } : {}) }));
+  apply(ev("notification", dt, { notificationType: "permission_prompt", agentKnown: true, message: `Xin quyền: ${tool}`, ...(agentId ? { agentId } : {}) }));
   const res = new Res();
   const req = broker.add("s1", { tool_name: tool, tool_input: { command: "npm test" }, ...(agentId ? { agent_id: agentId } : {}) }, res as unknown as ServerResponse, "claude", envLabel ? { envLabel } : {});
   req.createdAt = NOW + dt; // cùng đồng hồ với chuỗi sự kiện của test
@@ -114,6 +114,16 @@ describe("hai agent phụ cùng xin quyền, cả hai thẻ đã trả về term
     expect(s()).toMatchObject({ state: "waiting", waitingAgentId: undefined, waitingSince: NOW + 20 });
     apply(ev("tool_end", 9000, { toolName: "Bash", toolUseId: "m" }));
     expect(s()).toMatchObject({ state: "running", mainWaiting: undefined });
+  });
+  it("agent chính và agent phụ cùng có thẻ: trả lời theo thứ tự nào cũng hết 'cần bạn' khi hết thẻ", () => {
+    for (const mainFirst of [true, false]) {
+      apply(ev("prompt", mainFirst ? 0 : 10_000)); const t = mainFirst ? 0 : 10_000;
+      apply(ev("subagent_start", t + 1, { agentId: `x${t}` })); apply(ev("tool_start", t + 5, { toolName: "Bash", toolUseId: `x${t}`, agentId: `x${t}` }));
+      const m = ask(t + 20, "Bash"), x = ask(t + 40, "Bash", `x${t}`); // PreToolUse của agent chính chạy nền, chưa tới
+      expect(s().subagents.find((a) => a.id === `x${t}`)!.waiting?.since).toBe(NOW + t + 40);
+      for (const p of mainFirst ? [m, x] : [x, m]) { expect(s().state).toBe("waiting"); broker.decide(p.req.id, "allow"); }
+      expect(s()).toMatchObject({ state: "running", mainWaiting: undefined, waitingAgentId: undefined });
+    }
   });
   it("một bên ở terminal, một bên cho phép trên island (lệnh còn chạy): chỉ còn chờ bên ở terminal", () => {
     const [x, y] = both(); broker.decide(x.req.id, "terminal"); broker.decide(y.req.id, "allow");

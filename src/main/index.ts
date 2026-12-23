@@ -225,7 +225,7 @@ async function boot() {
       return;
     }
     // Mang theo agent_id/agent_type: quyền của subagent được ghi đúng subagent đó (không dồn vào agent chính).
-    applyEnvelope({ ...env, payload: { session_id: sessionId, cwd: p.cwd, transcript_path: p.transcript_path, hook_event_name: "Notification", notification_type: "permission_prompt", message: `Xin quyền: ${tool}`, ...(typeof p.agent_id === "string" && p.agent_id ? { agent_id: p.agent_id } : {}), ...(typeof p.agent_type === "string" && p.agent_type ? { agent_type: p.agent_type } : {}) } }, remote);
+    applyEnvelope({ ...env, payload: { session_id: sessionId, cwd: p.cwd, transcript_path: p.transcript_path, hook_event_name: "Notification", notification_type: "permission_prompt", message: `Xin quyền: ${tool}`, agent_known: true, ...(typeof p.agent_id === "string" && p.agent_id ? { agent_id: p.agent_id } : {}), ...(typeof p.agent_type === "string" && p.agent_type ? { agent_type: p.agent_type } : {}) } }, remote);
     // Broker chỉ phân biệt "claude" (có câu hỏi) và còn lại (cho phép/từ chối đơn giản).
     const req = broker.add(sessionId, p, wrapped, source, { agent: a.id, envLabel: remote?.label });
     if (a.id !== "claude") applyCodexExtras(req, a.permission.extras(p));

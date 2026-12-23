@@ -54,6 +54,8 @@ export interface AgentEvent {
   synthetic?: boolean;
   /** PostToolUseFailure `is_interrupt`: công cụ bị người dùng cắt ngang (Esc). Claude Code không bắn Stop cho lượt bị ngắt. */
   interrupted?: boolean;
+  /** Thông báo xin quyền do island tổng hợp từ hook PermissionRequest: vắng `agentId` nghĩa là CHÍNH agent chính xin, không phải "không rõ ai". */
+  agentKnown?: boolean;
   /** Sự kiện do island SUY ĐOÁN (quét tiến trình, im lặng quá lâu), không phải hook báo: phiên bị kết thúc kiểu này còn được sống lại. */
   inferred?: boolean;
 }

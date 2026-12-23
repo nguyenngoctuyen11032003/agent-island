@@ -68,7 +68,7 @@ export class World {
   /** Hook PermissionRequest: như index.ts, thông báo tổng hợp rồi giữ yêu cầu. */
   ask(env: HookEnvelope): number {
     const p = env.payload;
-    this.send({ ...env, payload: { session_id: p.session_id, cwd: p.cwd, hook_event_name: "Notification", notification_type: "permission_prompt", message: `Xin quyền: ${String(p.tool_name)}`, ...(p.agent_id ? { agent_id: p.agent_id } : {}) } });
+    this.send({ ...env, payload: { session_id: p.session_id, cwd: p.cwd, hook_event_name: "Notification", notification_type: "permission_prompt", message: `Xin quyền: ${String(p.tool_name)}`, agent_known: true, ...(p.agent_id ? { agent_id: p.agent_id } : {}) } });
     const res = new Res();
     const req = this.broker.add(String(p.session_id), p, res as unknown as ServerResponse, env.agent === "codex" ? "codex" : "claude");
     this.responses.set(req.id, res);

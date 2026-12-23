@@ -173,8 +173,8 @@ export function reduce(prev: Session | undefined, e: AgentEvent): Session {
         // Notification của Claude Code không kèm agent_id kể cả khi agent phụ xin quyền: đang chờ sẵn cùng lý do thì là lời nhắc của lần chờ đó;
         // không thì tìm agent đang mở đúng công cụ mà câu thông báo nêu tên (chỉ khi duy nhất, không đoán giữa nhiều agent).
         const target = waitTarget(s, e);
-        const again = !e.agentId && s.state === "waiting" && s.waitingReason === reason;
-        const agentId = e.agentId ?? (again ? s.waitingAgentId : target.agentId);
+        const again = !e.agentId && !e.agentKnown && s.state === "waiting" && s.waitingReason === reason;
+        const agentId = e.agentId ?? (e.agentKnown ? undefined : again ? s.waitingAgentId : target.agentId);
         // Cùng một yêu cầu nhắc lại (Notification thật + thông báo tổng hợp): giữ mốc bắt đầu chờ, không đặt lại bộ đếm "đã chờ".
         const sameWait = s.waitingSince !== undefined && s.waitingReason === reason && (s.waitingAgentId ?? "") === (agentId ?? "");
         parkMainWait(s, agentId);
@@ -423,8 +423,15 @@ export function resolvePermissionWait(prev: Session): Session {
   return s;
 }
 
-/** Yêu cầu của một agent phụ đã được trả lời trong khi phiên còn chờ yêu cầu khác. Trả chính `s` nếu không đổi. */
-export function dropSubWait(prev: Session, agentId: string): Session {
+/** Một yêu cầu của `agentId` (rỗng = agent chính) đã được trả lời trong khi island còn giữ yêu cầu khác (`held`) của phiên. */
+export function resolveOne(prev: Session, agentId: string, held: readonly HeldPermission[]): Session {
+  if (prev.state !== "waiting" || (prev.waitingAgentId ?? "") !== agentId) return dropSubWait(prev, agentId);
+  const s = clone(prev);
+  answered(s, agentId);
+  return holdWaiting(s, held);
+}
+
+function dropSubWait(prev: Session, agentId: string): Session {
   if (!agentId) return prev.mainWaiting ? { ...prev, mainWaiting: undefined } : prev;
   if (!prev.subagents.some((x) => x.id === agentId && x.waiting)) return prev;
   const s = clone(prev);

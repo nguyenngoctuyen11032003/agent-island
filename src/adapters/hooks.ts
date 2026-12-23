@@ -165,6 +165,7 @@ export function normalizeHook(env: HookEnvelope, opts: NormalizeOptions = { stor
     case "Notification":
       ev.message = shorten(str(p.message), 120);
       ev.notificationType = str(p.notification_type);
+      if (p.agent_known === true) ev.agentKnown = true;
       break;
     case "Stop":
       ev.message = shorten(str(p.last_assistant_message), 120) || undefined;
