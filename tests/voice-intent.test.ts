@@ -1,9 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { voiceDecision, voiceConfirmable } from "../src/core/voice-intent";
+import { voiceDecision, voiceConfirmable, voiceTargets } from "../src/core/voice-intent";
 
 describe("voiceDecision", () => {
   it("xác nhận", () => { for (const s of ["Đồng ý.", "ok nhé", "Làm đi!", "Xác nhận", "được rồi ạ", "Yes please"]) expect(voiceDecision(s), s).toBe("confirm"); });
   it("bỏ qua", () => { for (const s of ["Thôi.", "không cần", "Hủy đi", "bỏ qua nhé", "No"]) expect(voiceDecision(s), s).toBe("dismiss"); });
+  it("câu hỏi lại không phải là duyệt", () => {
+    for (const s of ["đồng ý à?", "đồng ý à", "chạy luôn à?", "làm đi à?", "confirm?", "ok?", "làm luôn hả", "đồng ý chưa", "đồng ý không", "xác nhận hở bạn"]) expect(voiceDecision(s), s).toBe(null);
+    for (const s of ["à đồng ý", "đồng ý ạ", "đồng ý nhé"]) expect(voiceDecision(s), s).toBe("confirm");
+    for (const s of ["không", "thôi", "hủy", "thôi không"]) expect(voiceDecision(s), s).toBe("dismiss");
+  });
+  it("nhiều thẻ nhạy cảm đang chờ thì một câu không duyệt hết; từ chối vẫn bỏ hết", () => {
+    const yes = { decision: "confirm", explicit: true } as const, no = { decision: "dismiss", explicit: true } as const;
+    expect(voiceTargets(["work"], yes)).toEqual({ targets: [0], tapEach: false });
+    expect(voiceTargets(["work", "computer"], yes)).toEqual({ targets: [], tapEach: true });
+    expect(voiceTargets(["note", "work", "open"], yes)).toEqual({ targets: [0], tapEach: true });
+    expect(voiceTargets(["note", "work"], { decision: "confirm", explicit: false })).toEqual({ targets: [0], tapEach: false });
+    expect(voiceTargets(["work", "computer"], no)).toEqual({ targets: [0, 1], tapEach: false });
+  });
   it("câu dài hay câu khác thì không đoán", () => {
     for (const s of ["không, ý tôi là nhắc lúc 5 giờ", "ok vậy mấy giờ rồi", "được không", "thời tiết hôm nay", ""]) expect(voiceDecision(s), s).toBe(null);
   });
