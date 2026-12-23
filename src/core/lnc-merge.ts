@@ -10,7 +10,7 @@ import { LAUNCHER_GROUPS, LAUNCHER_MAX_ROWS, type LauncherGroup, type LauncherGr
 export const GROUP_ORDER: readonly LauncherGroupId[] = ["calc", "units", "zones", "timer", "draft", "commands", "apps", "tasks", "calendar", "inbox", "notes", "clipboard", "files", "agent", "web"];
 
 /** Trần số dòng mỗi nhóm (mặc định 3). */
-export const GROUP_CAP: Partial<Record<LauncherGroupId, number>> = { calc: 1, units: 1, zones: 4, timer: 1, draft: 1, commands: 4, apps: 4, files: 4, agent: 1, web: 1 };
+export const GROUP_CAP: Partial<Record<LauncherGroupId, number>> = { calc: 2, units: 1, zones: 4, timer: 1, draft: 1, commands: 4, apps: 4, files: 4, agent: 1, web: 1 };
 const TAIL: readonly LauncherGroupId[] = ["agent", "web"];
 
 export const GROUP_LABEL: Record<LauncherGroupId, { vi: string; en: string }> = {

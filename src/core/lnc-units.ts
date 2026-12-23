@@ -1,11 +1,11 @@
 /**
  * Launcher (M8, 12.1): đổi đơn vị. Thuần. Cú pháp: "10 km to mi", "5kg in lb", "100f sang c", "đổi 3 giờ ra phút".
- * Nhóm: độ dài, khối lượng, nhiệt độ, thể tích, dung lượng dữ liệu, thời gian, tốc độ. Tên đơn vị vi + en (không phân biệt dấu/hoa thường).
+ * Nhóm: độ dài, diện tích, khối lượng, nhiệt độ, thể tích, dung lượng dữ liệu, thời gian, tốc độ. Tên đơn vị vi + en (không phân biệt dấu/hoa thường).
  * Dung lượng: KB/MB/GB/TB tính theo 1024 (cách Windows hiển thị dung lượng tệp); KiB/MiB/... cũng 1024.
  */
 import { fold } from "./launcher";
 
-export type UnitCategory = "length" | "mass" | "temperature" | "volume" | "data" | "time" | "speed";
+export type UnitCategory = "length" | "area" | "mass" | "temperature" | "volume" | "data" | "time" | "speed";
 
 interface UnitDef {
   id: string;
@@ -32,10 +32,20 @@ const TABLE: Record<UnitCategory, UnitDef[]> = {
     u("mi", "mi", 1609.344, ["mile", "miles", "dặm", "dam anh"]),
     u("nmi", "nmi", 1852, ["hải lý", "hai ly", "nautical mile", "nautical miles"]),
   ],
+  area: [
+    u("cm2", "cm²", 1e-4, ["cm^2", "cm²", "xăng ti mét vuông", "square centimeter", "square centimeters"]),
+    u("m2", "m²", 1, ["m^2", "m²", "mét vuông", "met vuong", "sqm", "square meter", "square meters", "square metre", "square metres"]),
+    u("ha", "ha", 1e4, ["hecta", "héc ta", "hec ta", "hectare", "hectares"]),
+    u("km2", "km²", 1e6, ["km^2", "km²", "ki lô mét vuông", "square kilometer", "square kilometers"]),
+    u("sqft", "ft²", 0.09290304, ["ft2", "ft^2", "ft²", "sq ft", "square foot", "square feet"]),
+    u("acre", "acre", 4046.8564224, ["acres", "mẫu anh"]),
+  ],
   mass: [
     u("mg", "mg", 1e-6, ["miligam", "milligram", "milligrams"]),
     u("g", "g", 0.001, ["gam", "gram", "grams", "gờ ram"]),
     u("kg", "kg", 1, ["kilogam", "kilogram", "kilograms", "ký", "ki", "kí", "kilo", "kilos", "cân", "can"]),
+    u("yen", "yến", 10, ["yến"]),
+    u("ta", "tạ", 100, ["tạ"]),
     u("t", "t", 1000, ["tấn", "tan", "tonne", "tonnes", "metric ton", "metric tons"]),
     u("lang", "lạng", 0.1, ["lạng", "lang"]),
     u("oz", "oz", 0.028349523125, ["ounce", "ounces", "ao xơ"]),
@@ -138,7 +148,9 @@ export interface UnitConversion {
   line: string;
 }
 
-const SEP = "(?:to|in|into|as|sang|ra|thành|thanh|->|→|=)";
+const SEP = "(?:to|in|into|as|sang|ra|thành|thanh|(?:bằng|bang|=|là|la)\\s+(?:bao nhiêu|bao nhieu|mấy|may)|->|→|=)";
+/** Dưới độ không tuyệt đối không có nhiệt độ nào để đổi. */
+const ABS_ZERO_C = -273.15;
 
 /** Trả null nếu không phải câu đổi đơn vị hợp lệ (đơn vị lạ, khác nhóm, thiếu đích). */
 export function convertUnits(input: string): UnitConversion | null {
@@ -154,6 +166,7 @@ export function convertUnits(input: string): UnitConversion | null {
     const b = tos.find((x) => x.cat === a.cat);
     if (!b) continue;
     const base = a.def.toBase ? a.def.toBase(value) : value * a.def.factor!;
+    if (a.cat === "temperature" && base < ABS_ZERO_C - 1e-9) return null;
     const result = b.def.fromBase ? b.def.fromBase(base) : base / b.def.factor!;
     if (!Number.isFinite(result)) return null;
     const text = `${formatUnitNumber(result)} ${b.def.label}`;

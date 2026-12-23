@@ -13,6 +13,10 @@ export interface IslandCommandDef {
   icon: string;
   /** Lệnh nhận một số phút ở cuối câu gõ ("focus 45"). */
   arg?: "minutes";
+  /** Điểm khớp tối thiểu ở tìm kiếm thường (mặc định 70): lệnh xóa dữ liệu không được hiện chỉ vì gõ nửa từ khóa ("lich" → "lich su"). */
+  minSearch?: number;
+  /** Lệnh xóa dữ liệu: phải chạy hai lần; lần đầu chỉ hiện câu này. */
+  confirm?: { vi: string; en: string };
 }
 
 const TAB_NAMES: Record<string, { vi: string; en: string; kw: string[] }> = {
@@ -28,9 +32,19 @@ const TAB_NAMES: Record<string, { vi: string; en: string; kw: string[] }> = {
 
 /** Trang có sẵn của island (trùng CORE_VIEWS ở renderer/tabs-registry.ts). */
 export const CORE_VIEW_IDS = Object.keys(TAB_NAMES);
+/** Trang do tính năng đăng ký (nút chủ ở renderer/tabs/*): chỉ có khi module bật, main lọc bằng LauncherDeps.commandAvailable. */
+const FEATURE_TABS: Record<string, { vi: string; en: string; kw: string[] }> = {
+  today: { vi: "Lịch", en: "Calendar", kw: ["calendar", "lich", "today", "hom nay", "agenda", "cuoc hop"] },
+  inbox: { vi: "Hộp thư", en: "Inbox", kw: ["inbox", "hop thu", "mail", "thu", "notifications", "thong bao"] },
+  controls: { vi: "Điều khiển", en: "Controls", kw: ["controls", "dieu khien", "wifi", "bluetooth", "am thanh", "am luong", "volume", "sound"] },
+  quick: { vi: "Công cụ nhanh", en: "Quick tools", kw: ["quick", "cong cu", "cong cu nhanh", "tools", "chup man hinh", "chon mau", "color picker", "screenshot"] },
+};
+export const FEATURE_TAB_IDS = Object.keys(FEATURE_TABS);
+const tabCommand = (id: string, n: { vi: string; en: string; kw: string[] }): IslandCommandDef => ({ id: `tab:${id}`, vi: `Mở ${n.vi}`, en: `Open ${n.en}`, keywords: ["tab", "mo", "open", ...n.kw], icon: FEATURE_ICON[id as FeatureId] ?? "grid" });
 
 export const ISLAND_COMMANDS: readonly IslandCommandDef[] = [
-  ...CORE_VIEW_IDS.map((id): IslandCommandDef => ({ id: `tab:${id}`, vi: `Mở ${TAB_NAMES[id]!.vi}`, en: `Open ${TAB_NAMES[id]!.en}`, keywords: ["tab", "mo", "open", ...TAB_NAMES[id]!.kw], icon: FEATURE_ICON[id as FeatureId] ?? "grid" })),
+  ...CORE_VIEW_IDS.map((id) => tabCommand(id, TAB_NAMES[id]!)),
+  ...FEATURE_TAB_IDS.map((id) => tabCommand(id, FEATURE_TABS[id]!)),
   { id: "dnd:on", vi: "Bật Không làm phiền (1 giờ)", en: "Turn on Do Not Disturb (1 hour)", keywords: ["dnd", "do not disturb", "khong lam phien", "yen lang", "mute", "bat"], icon: "moon" },
   { id: "dnd:off", vi: "Tắt Không làm phiền", en: "Turn off Do Not Disturb", keywords: ["dnd", "do not disturb", "khong lam phien", "tat"], icon: "moon" },
   { id: "focus:start", vi: "Bắt đầu tập trung", en: "Start focus session", keywords: ["focus", "tap trung", "pomodoro", "start", "bat dau"], icon: "timer", arg: "minutes" },
@@ -38,9 +52,23 @@ export const ISLAND_COMMANDS: readonly IslandCommandDef[] = [
   { id: "settings:open", vi: "Mở Cài đặt", en: "Open Settings", keywords: ["settings", "preferences", "cai dat", "tuy chon", "config"], icon: "gear" },
   { id: "island:toggle", vi: "Mở/đóng island", en: "Toggle island", keywords: ["island", "toggle", "dong", "mo", "an", "hien"], icon: "grid" },
   { id: "lnc:reindex", vi: "Dựng lại chỉ mục tệp của Launcher", en: "Rebuild Launcher file index", keywords: ["index", "reindex", "chi muc", "quet", "scan", "launcher"], icon: "history" },
-  { id: "lnc:clearUsage", vi: "Xóa lịch sử mở của Launcher", en: "Clear Launcher usage history", keywords: ["history", "usage", "lich su", "xoa", "clear", "launcher", "frecency"], icon: "trash" },
+  { id: "lnc:clearUsage", vi: "Xóa lịch sử mở của Launcher", en: "Clear Launcher usage history", keywords: ["history", "usage", "lich su", "xoa", "clear", "launcher", "frecency"], icon: "trash", minSearch: 85, confirm: { vi: "Xóa hết lịch sử mở dùng để xếp hạng? Nhấn Enter lần nữa để xóa.", en: "Clear all usage history used for ranking? Press Enter again to clear it." } },
   { id: "app:quit", vi: "Thoát Agent Island", en: "Quit Agent Island", keywords: ["quit", "exit", "thoat", "close", "tat"], icon: "x" },
 ];
+
+/** Module phải bật thì trang mới mở được (cùng luật với core/dock-smart.ts). "on" = mặc định bật, "opt" = phải bật rõ ràng. */
+const TAB_GATE: Record<string, Array<["on" | "opt", string]>> = {
+  assistant: [["on", "assistant"]], agents: [["on", "agents"]], timer: [["on", "pomodoro"]], notes: [["on", "notes"]], clip: [["on", "clipboard"]], system: [["on", "system"]],
+  today: [["opt", "calendar"]], inbox: [["on", "inbox"], ["opt", "notifications"]], controls: [["opt", "controls"]],
+};
+/** Lệnh "tab:…" có mở được gì không? Trang của module đang tắt (hoặc Công cụ nhanh chưa bật công cụ nào) thì không hiện lệnh. */
+export function commandAvailable(id: string, modules: Readonly<Record<string, boolean>>, quickEnabled: number): boolean {
+  if (!id.startsWith("tab:")) return true;
+  const tab = id.slice(4);
+  if (tab === "quick") return quickEnabled > 0;
+  const gate = TAB_GATE[tab];
+  return !gate || gate.some(([kind, m]) => (kind === "on" ? modules[m] !== false : modules[m] === true));
+}
 
 export interface CommandMatch { def: IslandCommandDef; score: number; arg?: number }
 
