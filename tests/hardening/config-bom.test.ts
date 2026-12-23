@@ -33,7 +33,7 @@ describe("hook.js đọc config.json có BOM", () => {
 
     const hook = resolve(__dirname, "../../hook/hook.js");
     await new Promise<void>((res, rej) => {
-      const p = execFile(process.execPath, [hook], { env: { ...process.env, USERPROFILE: home, HOME: home, AGENT_ISLAND_INTERNAL: "" }, timeout: 10_000 }, (e) => (e ? rej(e) : res()));
+      const p = execFile(process.execPath, [hook], { env: { ...process.env, USERPROFILE: home, HOME: home, AGENT_ISLAND_HOME: "", AGENT_ISLAND_INTERNAL: "" }, timeout: 10_000 }, (e) => (e ? rej(e) : res()));
       p.stdin!.end("﻿" + JSON.stringify({ hook_event_name: "Stop", session_id: "bom" }));
     });
 

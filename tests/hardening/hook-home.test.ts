@@ -11,7 +11,7 @@ beforeEach(() => { data = mkdtempSync(join(tmpdir(), "ai-data-")); fakeHome = mk
 afterEach(() => { rmSync(data, { recursive: true, force: true }); rmSync(fakeHome, { recursive: true, force: true }); });
 
 const run = (hook: string, extra: Record<string, string>, args: string[] = []) =>
-  execFileSync(process.execPath, [resolve(hook), ...args], { input: JSON.stringify({ hook_event_name: "Stop", session_id: "h1" }), env: { ...process.env, USERPROFILE: fakeHome, HOME: fakeHome, AGENT_ISLAND_INTERNAL: "", ...extra }, timeout: 10_000 });
+  execFileSync(process.execPath, [resolve(hook), ...args], { input: JSON.stringify({ hook_event_name: "Stop", session_id: "h1" }), env: { ...process.env, USERPROFILE: fakeHome, HOME: fakeHome, AGENT_ISLAND_HOME: "", AGENT_ISLAND_INTERNAL: "", ...extra }, timeout: 10_000 });
 
 describe("hook.js tôn trọng AGENT_ISLAND_HOME", () => {
   it("đặt đường dẫn tuyệt đối: spool nằm ở đó, không ở ~/.agent-island", () => {

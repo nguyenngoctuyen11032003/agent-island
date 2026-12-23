@@ -28,7 +28,7 @@ function listen(onReq: (g: Got, res: ServerResponse) => void): Promise<number> {
 }
 function runHook(stdin: string): Promise<{ code: number | null; out: string; err: string }> {
   return new Promise((r) => {
-    const p = spawn(process.execPath, [HOOK, "--source", "codex"], { env: { ...process.env, USERPROFILE: home, HOME: home, AGENT_ISLAND_INTERNAL: "" }, windowsHide: true });
+    const p = spawn(process.execPath, [HOOK, "--source", "codex"], { env: { ...process.env, USERPROFILE: home, HOME: home, AGENT_ISLAND_HOME: "", AGENT_ISLAND_INTERNAL: "" }, windowsHide: true });
     let out = ""; let err = "";
     p.stdout.on("data", (c) => (out += c));
     p.stderr.on("data", (c) => (err += c));

@@ -60,7 +60,7 @@ describe("hook.js khi app tắt", () => {
   const hook = resolve(__dirname, "../../hook/hook.js");
   const run = (home: string, payload: object) => {
     const t = Date.now();
-    execFileSync(process.execPath, [hook], { input: JSON.stringify(payload), env: { ...process.env, USERPROFILE: home, HOME: home, AGENT_ISLAND_INTERNAL: "" }, timeout: 10_000 });
+    execFileSync(process.execPath, [hook], { input: JSON.stringify(payload), env: { ...process.env, USERPROFILE: home, HOME: home, AGENT_ISLAND_HOME: "", AGENT_ISLAND_INTERNAL: "" }, timeout: 10_000 });
     return Date.now() - t;
   };
   const setup = () => {

@@ -76,9 +76,19 @@ describe("tiến trình con (PowerShell/native): không tiêm lệnh", () => {
       for (const m of t.matchAll(/"-Command"\s*,\s*([^\]\)]+)[\]\)]/g)) sites.push(`${f} :: ${m[1]!.trim()}`);
     }
     // Mỗi chỗ -Command: biến `ps`/`script`/`cmd` là hằng trong file, `appNameCommand(hwnd)` (hwnd là số nguyên dương đã kiểm), hoặc literal.
+<<<<<<< HEAD
     const allowed = [/^src\/adapters\/desktop\.ts/, /^src\/main\/appicons\.ts :: ps$/, /^src\/main\/launcher-index\.ts/, /^src\/main\/notes\/foreground-app\.ts :: appNameCommand\(hwnd$/, /^src\/main\/phone\/net\.ts :: script$/, /^src\/main\/profiles\/system\.ts :: cmd$/, /^src\/main\/secure\/dpapi\.ts :: SCRIPT$/ /* hằng trong tệp; dữ liệu đi qua stdin */, /^src\/main\/launch\.ts :: launchCommand\(agent, shape$/ /* agent ∈ LAUNCH_AGENTS, shape chỉ là cờ; mọi giá trị đi qua biến môi trường. Test bên dưới liệt kê đủ tổ hợp */];
+=======
+    const allowed = [/^src\/adapters\/desktop\.ts/, /^src\/main\/appicons\.ts :: ps$/, /^src\/main\/launcher-index\.ts/, /^src\/main\/notes\/foreground-app\.ts :: appNameCommand\(hwnd$/, /^src\/main\/phone\/net\.ts :: script$/, /^src\/main\/profiles\/system\.ts :: cmd$/, /^src\/main\/launch\.ts :: psCall\(agent$/ /* agent ∈ LAUNCH_AGENTS (claude|codex); tác vụ đi qua biến môi trường; xem kiểm tra psCall ngay dưới */];
+>>>>>>> fix/ra-soat-toan-dien
     for (const s of sites) expect(allowed.some((r) => r.test(s)), `-Command mới chưa duyệt: ${s}`).toBe(true);
     expect(sites.length).toBeGreaterThanOrEqual(6);
+    // psCall: chỉ chèn tên agent (đã lọc bằng LAUNCH_AGENTS), nội dung tác vụ chỉ đọc từ biến môi trường.
+    const launch = main.find((x) => x.f === "src/main/launch.ts")!.t;
+    const body = /const psCall = \(agent: LaunchAgent\): string =>\s*(`[^`]*`);/.exec(launch)?.[1] ?? "";
+    expect(body).toContain("$env:AGENT_ISLAND_TASK");
+    expect([...new Set(body.match(/\$\{[^}]*\}/g))]).toEqual(["${agent}"]);
+    expect(launch).toMatch(/if \(!LAUNCH_AGENTS\.includes\(agent\) \|\| !validTask\(task\)\) return null;/);
   });
 
   it("launchCommand: mọi tổ hợp chỉ gồm mẩu hằng; đối số lạ không lọt vào dòng lệnh", () => {

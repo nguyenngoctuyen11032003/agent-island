@@ -57,7 +57,7 @@ export class Rig {
 
   hook(command: string, opts: { file?: string; args?: string[]; env?: Record<string, string>; session?: string } = {}): Hook {
     const t = Date.now();
-    const proc = spawn(process.execPath, [opts.file ?? HOOK, ...(opts.args ?? [])], { env: { ...process.env, USERPROFILE: this.home, HOME: this.home, AGENT_ISLAND_INTERNAL: "", ...opts.env }, windowsHide: true });
+    const proc = spawn(process.execPath, [opts.file ?? HOOK, ...(opts.args ?? [])], { env: { ...process.env, USERPROFILE: this.home, HOME: this.home, AGENT_ISLAND_HOME: "", AGENT_ISLAND_INTERNAL: "", ...opts.env }, windowsHide: true });
     this.procs.push(proc);
     let out = ""; let err = "";
     proc.stdout.on("data", (c) => (out += c));
