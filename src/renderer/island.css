@@ -396,6 +396,20 @@ body { font-family: var(--ai-font); }
 .iv-frame[data-flip] .island::after, .stage.glass .island.expanded::after { will-change: transform; }
 .stage.glass .island::before { transition: opacity .18s var(--ease-out, ease-out); }
 .iv-frame[data-flip] .island::before { opacity: 0; transition-duration: .06s; }
+/* Bóng đổ và viền ngoài 1 px nằm ở lớp riêng `.iv-shadow` (anh em đứng trước cửa sổ nền), không còn ở chính `.island`: cửa sổ nền bị scale tới ~13 lần
+   khi thu từ khung bung về viên thuốc, bóng và viền trên nó bị kéo giãn theo. Lớp này scale cùng cửa sổ nền; IslandFrame đặt `data-off` lúc đang lệch
+   xa cỡ đích (ẩn ngay), gần tới nơi thì gỡ và lớp mờ hiện lại. Chỉ opacity chuyển động. Đĩa orb giữ bóng riêng của nó (orb.css). */
+.iv-frame > .island:not(.sorb-disc) { box-shadow: none; }
+.iv-shadow { position: absolute; inset: 0; transform-origin: 50% 0; pointer-events: none;
+  box-shadow: var(--is-shadow), 0 0 0 1px color-mix(in srgb, var(--ai-wash) 6%, transparent);
+  transition: opacity var(--ai-dur-fast) var(--ai-ease-out); }
+.stage.glass .iv-shadow { box-shadow: var(--is-shadow); }
+.iv-shadow[data-off] { opacity: 0; transition: none; }
+.iv-frame[data-view="bubbles"] > .iv-shadow { opacity: 0; }
+/* Island đang mờ theo hồ sơ yên lặng (App.tsx gắn iv-ghost lên khung): bóng mờ cùng mức, rê chuột vào thì rõ lại như island. */
+.iv-frame.iv-ghost:not([data-view="bubbles"], :hover, :focus-within) > .iv-shadow:not([data-off]) { opacity: .35; }
+.iv-frame:has(> .sorb-disc) > .iv-shadow { display: none; }
+@media (forced-colors: active) { .iv-shadow { display: none; } }
 /* Ánh sáng sau kính để tĩnh: animation trên lớp làm mờ bắt vẽ lại toàn khung mỗi frame (25 fps → 144 fps khi bỏ). */
 
 
@@ -701,8 +715,15 @@ button, .row, .agent-row, .clips li, .chip { -webkit-tap-highlight-color: transp
 .btn:active:not(:disabled), .icon-btn:active, .dock-btn:active, .send-btn:active:not(:disabled), .orb:active, .live-btn:active, .seg button:active, .hist-toggle:active, .ctl:active { transform: scale(var(--ai-press-scale)); transition-duration: .06s; }
 .row:active, .agent-row:active, .clips li:active { background: color-mix(in srgb, var(--fg) 10%, transparent); transition-duration: .05s; }
 .row, .agent-row { transition: background-color var(--t-fast) var(--ease-out); }
-/* Nội dung tab mới hiện ra mượt: trượt lên 4px + mờ dần trong 220 ms (--ai-dur-base) (chỉ transform/opacity, không tốn vẽ lại) */
-.scroll > * { animation: view-in var(--ai-dur-base) var(--ease-out) both; }
+/* Nội dung tab mới hiện ra mượt: trượt lên 4px + mờ dần trong 120 ms (--ai-dur-fast, cùng nhịp cross-fade của ViewSwitch; chỉ transform/opacity).
+   Tab Trợ lý nằm trong .assistant-mount (display: contents, hoạt ảnh trên chính nó không có tác dụng) nên áp lên con của lớp bọc.
+   App.tsx đổi data-tabfx a ↔ b mỗi lần đổi tab: tên keyframes đổi nên hoạt ảnh chạy lại cả với nội dung không dựng lại. Lần bung đầu chưa có
+   data-tabfx: ViewSwitch đã mờ cả khung, không chồng thêm lớp mờ thứ hai ở vùng cuộn. */
+.scroll > *, :where(.scroll > .assistant-mount) > * { animation: view-in var(--ai-dur-fast) var(--ease-out) both; }
+/* :where giữ độ ưu tiên bằng quy tắc gốc: phần tử có hoạt ảnh riêng (khung chờ .tab-skel...) vẫn thắng như trước. */
+:where(.content[data-tabfx="b"]) .scroll > *, :where(.content[data-tabfx="b"] .scroll > .assistant-mount) > * { animation-name: view-in-b; }
+:where(.content:not([data-tabfx])) .scroll > *, :where(.content:not([data-tabfx]) .scroll > .assistant-mount) > * { animation: none; }
+@keyframes view-in-b { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 /* Thông báo ngắn: cùng một nhịp với đổi tab; ra ngắn hơn vào. */
 .toast { animation: view-in var(--ai-dur-base) var(--ease-out) both; }
 .toast.out { animation: view-out var(--ai-dur-fast) linear both; }
@@ -957,13 +978,17 @@ html[data-motion="reduced"] .stage *, html[data-motion="reduced"] .stage *::befo
   animation-duration: 1ms !important; animation-iteration-count: 1 !important; animation-delay: 0s !important;
   transition-property: opacity, background-color, color, border-color !important; transition-duration: var(--ai-dur-fast) !important; transition-delay: 0s !important; transition-timing-function: linear !important; }
 .stage.rm .scroll > *, html[data-motion="reduced"] .stage .scroll > * { animation: ai-fade-in var(--ai-dur-fast) linear both !important; }
+.stage.rm .scroll > .assistant-mount > *, html[data-motion="reduced"] .stage .scroll > .assistant-mount > * { animation: ai-fade-in var(--ai-dur-fast) linear both !important; }
+.stage.rm .content:not([data-tabfx]) .scroll > *, html[data-motion="reduced"] .stage .content:not([data-tabfx]) .scroll > *,
+.stage.rm .content:not([data-tabfx]) .scroll > .assistant-mount > *, html[data-motion="reduced"] .stage .content:not([data-tabfx]) .scroll > .assistant-mount > * { animation: none !important; }
 .stage.rm :is(.live-btn, .ai-tool.live, .fh-go):hover, html[data-motion="reduced"] .stage :is(.live-btn, .ai-tool.live, .fh-go):hover { transform: none !important; }
 @media (prefers-reduced-motion: reduce) {
   html:not([data-motion="full"]) .stage { --ai-press-scale: 1; }
   html:not([data-motion="full"]) .stage *, html:not([data-motion="full"]) .stage *::before, html:not([data-motion="full"]) .stage *::after {
     animation-duration: 1ms !important; animation-iteration-count: 1 !important; animation-delay: 0s !important;
     transition-property: opacity, background-color, color, border-color !important; transition-duration: var(--ai-dur-fast) !important; transition-delay: 0s !important; transition-timing-function: linear !important; }
-  html:not([data-motion="full"]) .stage .scroll > * { animation: ai-fade-in var(--ai-dur-fast) linear both !important; }
+  html:not([data-motion="full"]) .stage .scroll > *, html:not([data-motion="full"]) .stage .scroll > .assistant-mount > * { animation: ai-fade-in var(--ai-dur-fast) linear both !important; }
+  html:not([data-motion="full"]) .stage .content:not([data-tabfx]) .scroll > *, html:not([data-motion="full"]) .stage .content:not([data-tabfx]) .scroll > .assistant-mount > * { animation: none !important; }
   html:not([data-motion="full"]) .stage :is(.live-btn, .ai-tool.live, .fh-go):hover { transform: none !important; }
 }
 @keyframes ai-fade-in { from { opacity: 0; } to { opacity: 1; } }
@@ -991,6 +1016,10 @@ html[data-motion="reduced"] .stage *, html[data-motion="reduced"] .stage *::befo
 /* Lớp bóng kính của khung chung sẽ lộ thành vệt mờ ở khe giữa hai bong bóng. */
 .stage .island.bubbles::before, .stage .island.bubbles::after { display: none; }
 .stage .island.bubbles, .stage.glass .island.bubbles, .stage.glass .island.pill.bubbles { background: transparent; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; border-color: transparent; }
+/* Vào hai bong bóng: nền khung không tắt phụt dưới nội dung cũ đang mờ đi. Lớp .iv-bg giữ màu nền cũ rồi mờ hẳn (chỉ opacity).
+   Kính lỏng đã có chuyển tiếp nền riêng nên không cần lớp này. Chiều ngược lại nền hiện ngay dưới hai bong bóng đặc cùng màu. */
+.stage:not(.glass) .island.bubbles > .iv-bg { display: block; background: var(--bg); animation: iv-bg-out var(--ai-dur-fast) linear both; }
+@keyframes iv-bg-out { from { opacity: 1; } to { opacity: 0; } }
 /* A8-01/A8-18: hoạt ảnh lặp vô hạn chỉ chạy khi cần. Island thu gọn: ảnh bìa không "thở";
    island ẩn mờ (hồ sơ yên lặng): dừng hẳn; tiết kiệm pin: bỏ lớp làm mờ ánh sáng của kính. */
 .island:not(.expanded) .cover.on { animation: none; }

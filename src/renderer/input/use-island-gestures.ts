@@ -27,6 +27,8 @@ export interface UseIslandGesturesOptions extends IslandGestureHandlers {
 
 const DEFAULT_GESTURES = { touchpad: true, wheelVolume: true, touch: true };
 const defaultMusic = (t: EventTarget | null) => !!(t as Element | null)?.closest?.('[data-gesture-zone="music"]');
+/** Chỉ đầu trang và dock nhận cử chỉ thu island; vuốt dọc bắt đầu trong vùng nội dung là để cuộn (kể cả khi đã tới cuối danh sách). */
+const collapseZone = (t: EventTarget | null) => !!(t as Element | null)?.closest?.('[data-gesture-zone="collapse"]');
 const overflowOf: OverflowOf = (n) => { const s = getComputedStyle(n as unknown as Element); return { x: s.overflowX, y: s.overflowY }; };
 /** Điều khiển có phím/cử chỉ riêng (thanh trượt, ô nhập): cử chỉ của island không được can thiệp. */
 const ownsInput = (t: EventTarget | null) => !!(t as Element | null)?.closest?.('input, textarea, select, [contenteditable="true"], [role="slider"], [role="textbox"]');
@@ -110,7 +112,7 @@ export function wireGestures(el: HTMLElement, o: { current: UseIslandGesturesOpt
     // Vùng cuộn bên trong (danh sách, hộp thư…) còn cuộn được: thuộc về nó.
     if (!music && scrollsInside(e.target as unknown as ScrollNode, el as unknown as ScrollNode, e.deltaX, e.deltaY, overflowOf)) blockedUntilQuiet = true;
     if (blockedUntilQuiet) { wheel.reset(); return; }
-    const ctx: WheelContext = { overIsland: true, overMusic: music, expanded: !!h.expanded, touchpad: f.touchpad, wheelVolume: f.wheelVolume };
+    const ctx: WheelContext = { overIsland: true, overMusic: music, expanded: !!h.expanded, touchpad: f.touchpad, wheelVolume: f.wheelVolume, collapsible: collapseZone(e.target) };
     const action = wheelFor(h.reverse).push({ t, dx: e.deltaX, dy: e.deltaY, mode: e.deltaMode, ctrl: e.ctrlKey }, ctx);
     // Trên khối nhạc, cuộn dọc đã dùng để đổi âm lượng: đừng để nó cuộn nội dung phía dưới.
     if (music && f.wheelVolume && e.cancelable && Math.abs(e.deltaY) >= Math.abs(e.deltaX)) e.preventDefault();
@@ -118,12 +120,15 @@ export function wireGestures(el: HTMLElement, o: { current: UseIslandGesturesOpt
     scheduleFlush();
   };
 
-  const touchCtx = (): TouchContext => ({ overIsland: true, expanded: !!o.current.expanded, touch: flags().touch });
+  // Nơi ngón tay đặt xuống quyết định có được thu island không (giữ nguyên suốt lượt kéo, dù ngón tay kéo sang vùng khác).
+  let touchCollapsible = false;
+  const touchCtx = (): TouchContext => ({ overIsland: true, expanded: !!o.current.expanded, touch: flags().touch, collapsible: touchCollapsible });
   const clearHold = () => { if (holdTimer !== null) { clearTimeout(holdTimer); holdTimer = null; } };
   const onDown = (e: PointerEvent) => {
     if (!o.current.enabled || e.pointerType === "mouse") return;
     // Chạm vào danh sách cuộn được = để danh sách cuộn; chạm vào ô nhập/thanh trượt = của nó.
     if (ownsInput(e.target) || insideScroller(e.target as unknown as ScrollNode, el as unknown as ScrollNode, overflowOf)) { touch.cancel(); return; }
+    touchCollapsible = collapseZone(e.target);
     touch.down({ id: e.pointerId, type: e.pointerType, x: e.clientX, y: e.clientY, t: e.timeStamp }, touchCtx());
     clearHold();
     if (touch.tracking()) holdTimer = setTimeout(() => { holdTimer = null; const a = touch.tick(performance.now(), touchCtx()); if (a) { swallowClickUntil = Date.now() + 500; dispatch(a); } }, TOUCH_DEFAULTS.holdMs + 20);

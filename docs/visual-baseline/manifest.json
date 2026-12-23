@@ -13,10 +13,10 @@
     "en/expanded-home@2x": {
       "label": "Bung ra, trang chủ",
       "width": 1016,
-      "height": 492,
+      "height": 500,
       "dpr": 2,
-      "hash": "0b001fc44c521a5e4c065f7ffe9fffc7bef0d61e33a9a26359245f964095bc14",
-      "bytes": 85292,
+      "hash": "8ea885999c5086990760a571ae5f7b081f20b5d85e9c38c08a9fe8cc630df86b",
+      "bytes": 93336,
       "store": "git"
     },
     "en/notice-perm@1x": {
@@ -24,8 +24,8 @@
       "width": 508,
       "height": 232,
       "dpr": 1,
-      "hash": "1091844590fdb05eb0e8f99ac4c00d04b6993fc03ce15cf4d9b97f12fb442834",
-      "bytes": 31670,
+      "hash": "c802ef4ddbafa4bcaeab2797c5fe9eaf8148fb08b167a9e4c97c9ca4ecf5f21b",
+      "bytes": 31458,
       "store": "git"
     },
     "en/notice-perm@2x": {
@@ -33,8 +33,8 @@
       "width": 1016,
       "height": 464,
       "dpr": 2,
-      "hash": "608d333383e0d5896674081bf9042f534fd23988a236c6947193cbf576107383",
-      "bytes": 86778,
+      "hash": "cd4b9e9912376ec9e4a93f2b3db297d09aecc48861c94397faf0a628d893e6b5",
+      "bytes": 86190,
       "store": "git"
     },
     "en/pill-busy@1x": {
@@ -42,17 +42,17 @@
       "width": 140,
       "height": 88,
       "dpr": 1,
-      "hash": "8894688646e4f451bc075518f268c781fea7ab3d716ea53ef70532c37a8abbbb",
-      "bytes": 5271,
+      "hash": "e5b5e88274019e4aeaa407b1c95e00d872d87bd63799d67cffd80c25d2165bf2",
+      "bytes": 5174,
       "store": "git"
     },
     "en/pill-busy@2x": {
       "label": "Viên thuốc, hai phiên (một đang chạy)",
-      "width": 396,
+      "width": 280,
       "height": 176,
       "dpr": 2,
-      "hash": "23549dd82058c6b6222d9c745dbbd9ce4ef82fbf35a89e5d215927c9498caaf7",
-      "bytes": 16372,
+      "hash": "2d0a2cdaf02eddad1ca7fc03c4718143d72d4c8205f0e8426c6fd5d9a99c558c",
+      "bytes": 13960,
       "store": "git"
     },
     "en/pill-idle@1x": {
@@ -222,17 +222,17 @@
       "width": 508,
       "height": 462,
       "dpr": 1,
-      "hash": "dabac5095a9047ec08e9ad22781b49d1828211b01e4b3fa115b80a0659e3f040",
-      "bytes": 71593,
+      "hash": "1c4c1c4af7c132ebb4dd68a1d46ccb5691fa8dd11d1bc461548a7a7613be8729",
+      "bytes": 71942,
       "store": "git"
     },
     "en/tab-01@2x": {
       "label": "Tab dock: Ask",
       "width": 1016,
-      "height": 920,
+      "height": 924,
       "dpr": 2,
-      "hash": "734cd815837328cb82d1243b435545c15e4800019484fa16f82889f30e6acdf0",
-      "bytes": 178286,
+      "hash": "6974d21ad5e61455141eaba72f7ab06de0790d757a8315e04018580421bd20aa",
+      "bytes": 179423,
       "store": "local"
     },
     "en/tab-02@1x": {
@@ -247,10 +247,10 @@
     "en/tab-02@2x": {
       "label": "Tab dock: Agents",
       "width": 1016,
-      "height": 1076,
+      "height": 876,
       "dpr": 2,
-      "hash": "4ed3da62c20a089ec60392fd5ca1bc37bff145108e25534054b29ddca43070ca",
-      "bytes": 164548,
+      "hash": "4cf7e87a1555526bc822d809d79e69e1d5e39ec326fc778e61c8c1b2dbbaa23d",
+      "bytes": 164863,
       "store": "local"
     },
     "en/tab-03@1x": {
@@ -267,8 +267,8 @@
       "width": 1016,
       "height": 1224,
       "dpr": 2,
-      "hash": "9342710d894f84e8964a1ed3bf16fd1413c261e7714aff5d54a8018bb0abb71f",
-      "bytes": 176852,
+      "hash": "ba96864665717090fd7cfe0ffcf23d7bdf8df81224a3715e8fe623b6bd515c05",
+      "bytes": 179673,
       "store": "local"
     },
     "en/tab-04@1x": {
@@ -283,10 +283,10 @@
     "en/tab-04@2x": {
       "label": "Tab dock: Quick note",
       "width": 1016,
-      "height": 644,
+      "height": 656,
       "dpr": 2,
-      "hash": "71a378638d1ad6304b8eacd9415507f58dd5ae711879d919266b88ebd3224594",
-      "bytes": 97629,
+      "hash": "b08ca15ac685c48a807c16ce9c91c03f5dbe6ea35c8219d5077d7aca9c28c7fc",
+      "bytes": 92494,
       "store": "local"
     },
     "vi/expanded-home@1x": {
@@ -301,10 +301,10 @@
     "vi/expanded-home@2x": {
       "label": "Bung ra, trang chủ",
       "width": 1016,
-      "height": 492,
+      "height": 500,
       "dpr": 2,
-      "hash": "09b28d95f7864e0175008c6fb3a07b575d0032d4075d9f1d1f412474cd40f64a",
-      "bytes": 86936,
+      "hash": "af92f7dd03bee6432cdaa1e1ec839399046a3fae957a88c39ebc50f035fabd0e",
+      "bytes": 95202,
       "store": "git"
     },
     "vi/notice-perm@1x": {
@@ -312,8 +312,8 @@
       "width": 508,
       "height": 232,
       "dpr": 1,
-      "hash": "e70269d1dfb1ac1cf7b93b1df3c4190d5c71ab5865af2dd4e3d894f310140813",
-      "bytes": 31912,
+      "hash": "d3d3a7f7d246c6d3ebfc9edf11946385eea7a22b80702d869549ac56f13a2e75",
+      "bytes": 31696,
       "store": "git"
     },
     "vi/notice-perm@2x": {
@@ -321,26 +321,26 @@
       "width": 1016,
       "height": 464,
       "dpr": 2,
-      "hash": "2e47da7c7827cda0a9b4341f66562ed36902abc61a889a44a78fc9b56b9cccc4",
-      "bytes": 87043,
+      "hash": "5388950999f9873c88a1e7c15808f49b77e5ed44d41f64ee4bcb8eb303edd6f2",
+      "bytes": 86454,
       "store": "git"
     },
     "vi/pill-busy@1x": {
       "label": "Viên thuốc, hai phiên (một đang chạy)",
-      "width": 508,
-      "height": 250,
+      "width": 140,
+      "height": 88,
       "dpr": 1,
-      "hash": "c4f8b232e9a2635d35495274731910276414f2a7130eed15d1465d289bb5f4a7",
-      "bytes": 26872,
+      "hash": "e5b5e88274019e4aeaa407b1c95e00d872d87bd63799d67cffd80c25d2165bf2",
+      "bytes": 5174,
       "store": "git"
     },
     "vi/pill-busy@2x": {
       "label": "Viên thuốc, hai phiên (một đang chạy)",
-      "width": 396,
+      "width": 280,
       "height": 176,
       "dpr": 2,
-      "hash": "23549dd82058c6b6222d9c745dbbd9ce4ef82fbf35a89e5d215927c9498caaf7",
-      "bytes": 16372,
+      "hash": "2d0a2cdaf02eddad1ca7fc03c4718143d72d4c8205f0e8426c6fd5d9a99c558c",
+      "bytes": 13960,
       "store": "git"
     },
     "vi/pill-idle@1x": {
@@ -510,17 +510,17 @@
       "width": 508,
       "height": 462,
       "dpr": 1,
-      "hash": "19ca4d07e633874bd72a9984d23ed87a2bf5ef86cc87b5e3158c7f7302b4e4d2",
-      "bytes": 71990,
+      "hash": "25209b4f1f15199ca79b669e0d477255c39fb26d147a38555c0c522f5d81d47d",
+      "bytes": 72804,
       "store": "git"
     },
     "vi/tab-01@2x": {
       "label": "Tab dock: Hỏi",
       "width": 1016,
-      "height": 920,
+      "height": 924,
       "dpr": 2,
-      "hash": "545136f98d52d3703d3c4ce03dbf44a8be28130025c0c568de8753c0e153f47c",
-      "bytes": 175447,
+      "hash": "e277cd75de6897979cb31af2cfd7ad523b58ab8bb0c5f9f760f0ef64b95793ed",
+      "bytes": 176177,
       "store": "local"
     },
     "vi/tab-02@1x": {
@@ -535,10 +535,10 @@
     "vi/tab-02@2x": {
       "label": "Tab dock: Agent",
       "width": 1016,
-      "height": 1076,
+      "height": 876,
       "dpr": 2,
-      "hash": "cf2be1d5044dd0f5b4f3902de9a3d63186e8fe245310ce8b8812662df641387b",
-      "bytes": 164768,
+      "hash": "48fee80cb428cca3472fd9d2f8b2889e0068babfaa9ca1e6acd9f2337de9dc8c",
+      "bytes": 165964,
       "store": "local"
     },
     "vi/tab-03@1x": {
@@ -555,8 +555,8 @@
       "width": 1016,
       "height": 1224,
       "dpr": 2,
-      "hash": "7ab977faf82e6f0c9eb4a8b0a81e2d922403ecb357d228d1edec0cac7303d9f8",
-      "bytes": 185166,
+      "hash": "598ffe028f9f4e00af658156e6384f199066a7f2b6f3dc172dcbb9e738ca451d",
+      "bytes": 187405,
       "store": "local"
     },
     "vi/tab-04@1x": {
@@ -571,10 +571,10 @@
     "vi/tab-04@2x": {
       "label": "Tab dock: Ghi chú nhanh",
       "width": 1016,
-      "height": 644,
+      "height": 656,
       "dpr": 2,
-      "hash": "fa94f7e54298643a43c4ba909dc759ee5740bba3e5f95d5ab45a6eb8598d0640",
-      "bytes": 95687,
+      "hash": "e5dbc2457e6cd32d52bb7bdcf02ebb0d248efcd44ff4d36769226b917c2f580a",
+      "bytes": 90473,
       "store": "local"
     }
   },

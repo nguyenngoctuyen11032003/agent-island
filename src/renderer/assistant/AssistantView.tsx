@@ -146,16 +146,13 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
   // Island không nhận bàn phím mặc định: bấm vào ô nhập thì xin bàn phím rồi focus lại (giữ nguyên vị trí con trỏ).
   const grab = useCallback(() => { void window.island.invoke("island:keyboard", true).then(() => setTimeout(() => composerRef.current?.focus(false), 40), () => undefined); }, []);
   const stick = useRef(true);
-  // Mở rộng / thu nhỏ khung (liveBus, từ main #5): mờ nội dung trong lúc khung co giãn để chữ không nhảy dòng theo từng khung hình.
+  // Mở rộng / thu nhỏ khung (liveBus, từ main #5): đổi cỡ ngay, nội dung vẫn hiện. FLIP của khung island giữ chữ không nhảy dòng theo từng khung hình;
+  // đang bám đáy thì ResizeObserver của khung tin nhắn (bên dưới) bám tiếp.
   const [wide, setWideState] = useState(isWide);
   useEffect(() => onWide(setWideState), []);
-  const [morph, setMorph] = useState(false);
   const toggleWide = () => {
-    if (morph) return;
     if (!wide) pinIsland();
-    setMorph(true);
-    setTimeout(() => setWide(!wide), 90);
-    setTimeout(() => { setMorph(false); const el = threadRef.current; if (el && stick.current) el.scrollTop = el.scrollHeight; }, 420);
+    setWide(!wide);
   };
   const busy = st.status !== "idle";
   const elsewhere = !busy && !!running && running !== st.convId;
@@ -858,8 +855,8 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
   const sugg = [t("assistant.sugg1"), t("assistant.sugg2"), t("assistant.sugg3"), t("assistant.sugg4")];
 
   return (
-    <div ref={rootRef} className={`assistant ai aix ${wide ? "aix-wide" : ""} ${drawer ? "drawer-open" : ""} ${morph ? "morph" : ""}`}>
-      {!work && <div className="ai-head aix-head">
+    <div ref={rootRef} className={`assistant ai aix ${wide ? "aix-wide" : ""} ${drawer ? "drawer-open" : ""}`}>
+      {!work && <div className="ai-head aix-head" data-gesture-zone="collapse">
         <button ref={histBtn} type="button" className="ai-ib" onClick={() => { setPicker(false); setDrawer(true); void refresh(); }} title={t("assistant.history")} aria-label={t("assistant.history")} aria-expanded={drawer}><Icon name="history" size={16} /></button>
         {!live && <ModelPicker choice={choice} onChoose={choose} effort={prefs.effort} onEffort={(e) => updatePrefs((p) => ({ ...p, effort: e }))} prov={{ ...prov, recheck }} prefs={prefs} updatePrefs={updatePrefs} open={picker} setOpen={setPicker} grab={() => void window.island.invoke("island:keyboard", true)} />}
         {live && <span className="grow" />}

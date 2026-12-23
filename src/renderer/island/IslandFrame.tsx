@@ -47,6 +47,8 @@ const track = (v: number): Track => ({ v, velocity: 0, at: 0 });
 
 /** Dock không bám lên quá mức này (px tính từ đỉnh khung): khung còn thấp hơn thì để mép khung che dock, không đè lên đầu trang. */
 const DOCK_MIN_BOTTOM = 110;
+/** Khung đang thấy lệch cỡ đích quá tỉ lệ này thì ẩn lớp bóng đổ (`.iv-shadow`): bóng và viền 1 px bị kéo giãn theo scale trông méo rõ. */
+const SHADOW_FAR = 1.25;
 
 /**
  * Khung island ĐẶC. Đổi kích thước KHÔNG animate width/height/box-shadow/blur:
@@ -86,19 +88,35 @@ export function IslandFrame({ view, size, contentKey, contentSize, children, red
 
   // Chiều cao khối chứa dock: đọc một lần mỗi lần đổi cỡ, không đọc layout ở từng khung hình.
   const dockBox = useRef(new WeakMap<HTMLElement, number>());
+  // Lớp bóng đổ + viền ngoài: scale cùng cửa sổ nền khi lệch ít (như cũ); lệch nhiều thì ẩn ngay, gần tới cỡ đích mới mờ hiện lại (CSS, chỉ opacity).
+  const shadowEl = useRef<HTMLDivElement | null>(null);
+  const shadowOff = useRef(false);
+  // Bật khi bề rộng đích đổi trong cùng một cảnh lúc khung đang đứng yên (đổi tab); đổi cảnh thì tắt.
+  const dockX = useRef(false);
   const apply = () => {
     const c = seen.current;
     const x = flipScale(c.w.v, eff.w), y = flipScale(c.h.v, eff.h);
     sx.set(x); sy.set(y); isx.set(1 / x); isy.set(1 / y);
     radius.set(radiusCss(Math.max(0, c.r.v), x, y, flat.current));
+    const far = Math.max(x, 1 / x, y, 1 / y) > SHADOW_FAR;
+    if (far !== shadowOff.current) { shadowOff.current = far; shadowEl.current?.toggleAttribute("data-off", far); }
     // Thanh dock bám mép dưới ĐANG THẤY: nội dung dàn ở cỡ đích nên không có dòng này thì dock bị cắt mất rồi mới hiện lại mỗi lần đổi chiều cao.
     // Đo theo chính khối chứa dock (không theo cỡ đích): dock của nội dung cũ đang mờ đi cũng phải bám đúng mép.
     const visible = y * eff.h;
+    // Khung RỘNG ra (vd vào tab Trợ lý 460 → 560): bố cục đã ở bề rộng mới nên hai cụm nút của dock nhảy ra hai mép ngay khung hình đầu,
+    // ngoài phần đang thấy. Dịch mỗi cụm vào trong đúng nửa phần chênh để chúng đi theo mép đang thấy. Khung HẸP lại thì không bù:
+    // cụm nút sẽ phải nằm ngoài hộp `.expanded` (overflow hidden) và bị cắt. Chỉ bù khi đổi bề rộng trong CÙNG một cảnh (`dockX`):
+    // lúc bung từ viên thuốc, phần đang thấy còn hẹp hơn cả hai cụm nút, dồn chúng vào sẽ đè lên nhau.
+    const dx = dockX.current && x < 1 ? Math.round(((1 - x) * eff.w) / 2 * 100) / 100 : 0;
     frameEl.current?.querySelectorAll<HTMLElement>(".dock").forEach((d) => {
       let own = dockBox.current.get(d);
       if (!own) { own = d.parentElement?.offsetHeight ?? 0; dockBox.current.set(d, own); }
       const dy = y === 1 || !own ? 0 : Math.max(visible - own, Math.min(0, DOCK_MIN_BOTTOM - own));
       d.style.transform = dy ? `translateY(${dy}px)` : "";
+      for (const g of d.children as HTMLCollectionOf<HTMLElement>) {
+        const side = g.classList.contains("dock-scroll") ? 1 : g.classList.contains("dock-fixed") ? -1 : 0;
+        if (side) g.style.transform = dx ? `translateX(${side * dx}px)` : "";
+      }
     });
   };
 
@@ -114,6 +132,8 @@ export function IslandFrame({ view, size, contentKey, contentSize, children, red
     run.current = [];
     dockBox.current = new WeakMap();
     const c = seen.current;
+    if (p.view !== view) dockX.current = false;
+    else if (p.size.w !== eff.w) dockX.current = Math.abs(c.w.v - p.size.w) < 1;
     const target: Record<Axis, number> = { w: eff.w, h: eff.h, r: eff.r };
     const noFlip = reduced || hidden || p.view === "hidden" || eff.w <= 0 || eff.h <= 0 || p.size.w <= 0 || p.size.h <= 0;
     if (noFlip) {
@@ -169,6 +189,7 @@ export function IslandFrame({ view, size, contentKey, contentSize, children, red
       onContextMenu={onContextMenu}
       {...rest}
     >
+      <motion.div ref={shadowEl} className="iv-shadow" aria-hidden="true" style={{ scaleX: sx, scaleY: sy, borderRadius: radius }} />
       <motion.div ref={clipRef} className={`iv-clip${clipClassName ? ` ${clipClassName}` : ""}`} style={{ scaleX: sx, scaleY: sy, borderRadius: radius }}>
         <div className="iv-bg" aria-hidden="true" data-solid={bubbles ? "off" : "on"} />
         <motion.div className="iv-comp" style={{ width: contentSize?.w ?? eff.w, height: contentSize?.h ?? eff.h, scaleX: isx, scaleY: isy }}>

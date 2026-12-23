@@ -52,7 +52,7 @@ export function CountRing({ kind, count, compact = false }: { kind: RingKind; co
         <svg viewBox="0 0 32 32" focusable="false"><circle className="ros-ring-track" cx="16" cy="16" r="14.5" /></svg>
         <svg viewBox="0 0 32 32" focusable="false" className="ros-arc"><circle cx="16" cy="16" r="14.5" pathLength={100} strokeDasharray="28 72" /></svg>
       </>}
-      {kind === "done" && <svg viewBox="0 0 32 32" focusable="false"><circle cx="16" cy="16" r="14.5" pathLength={100} strokeDasharray="79 21" strokeDashoffset={2} /><path d="m22.4 5.6 2.6 2.6 4.8-5.2" /></svg>}
+      {kind === "done" && <svg viewBox="0 0 32 32" focusable="false"><circle cx="16" cy="16" r="14.5" pathLength={100} strokeDasharray="83 17" strokeDashoffset={4} /><path d="m23.6 5.9 2 2 3.6-3.9" /></svg>}
       {kind === "idle" && <svg viewBox="0 0 32 32" focusable="false"><circle cx="16" cy="16" r="14.5" pathLength={100} strokeDasharray="4.5 8" /></svg>}
       <b className="ros-n">{text}</b>
     </span>

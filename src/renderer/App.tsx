@@ -609,6 +609,13 @@ export function App() {
   if (!orb.view.disc) lastBig.current = size;
   // Đổi cỡ: IslandFrame dàn bố cục ngay ở cỡ đích rồi FLIP bằng transform (A1-01), không animate width/height/border-radius.
   const frameView: IslandView = bubblesOn ? "bubbles" : mode === "pill" ? "pill" : mode === "notice" ? "medium" : "expanded";
+  // Đổi tab trong khung bung: CSS cho vùng cuộn mờ hiện lại (data-tabfx đổi a ↔ b thì hoạt ảnh chạy lại, kể cả tab Trợ lý đang được giữ cây).
+  // Lần bung đầu chưa có thuộc tính này: ViewSwitch đã mờ cả khung, thêm một lớp mờ nữa ở vùng cuộn là thừa.
+  const tabFx = useRef<{ view: string | null; n: number }>({ view: null, n: 0 });
+  if (cmode !== "expanded") tabFx.current = { view: null, n: 0 };
+  else if (tabFx.current.view === null) tabFx.current.view = view;
+  else if (tabFx.current.view !== view) tabFx.current = { view, n: tabFx.current.n + 1 };
+  const tabFxAttr = tabFx.current.n === 0 ? undefined : tabFx.current.n % 2 ? "a" : "b";
 
   // Orb: pha/mức mic THẬT của trợ lý (đọc từ giao diện trợ lý đang dựng) ưu tiên hơn số liệu main; mức khẩn lấy mức cao hơn.
   const orbAssistant = act.assistant !== "idle" ? act.assistant : smart.assistant;
@@ -631,18 +638,18 @@ export function App() {
         <IslandFrame
           view={frameView}
           size={size}
-          contentKey={cmode}
+          contentKey={bubblesOn ? "bubbles" : cmode /* viên thuốc ↔ hai bong bóng cũng cross-fade như mọi lần đổi cảnh */}
           contentSize={orb.view.disc && keepAlive ? lastBig.current : undefined}
           reduced={reduce}
           flatTop={!layout.floating}
           clipRef={setBox}
           clipClassName={`island ${orb.view.disc ? "sorb-disc" : mode}${bubblesOn ? " bubbles" : ""}${ghost ? " prf-ghost" : ""}`}
-          className={`sorb-dy${orb.view.frameGone ? " sorb-gone" : ""}`}
+          className={`sorb-dy${orb.view.frameGone ? " sorb-gone" : ""}${ghost ? " iv-ghost" : ""}`}
           style={orb.view.disc ? { transform: `translateY(${ORB_WINDOW / 2 - layout.marginTop - ORB_BODY / 2}px)` } : undefined}
           onContextMenu={(e) => { e.preventDefault(); void window.island.invoke("menu:context"); }}
         >
           <IslandRecDot />
-            <div ref={setContent} className="content">
+            <div ref={setContent} className="content" data-tabfx={tabFxAttr}>
               {bubblesOn && bubbleChoice?.primary && bubbleChoice.secondary && <BubblePair primary={bubbleChoice.primary} secondary={bubbleChoice.secondary} onActivate={(a) => openActivity(a)} onSwap={() => setSwapped(swapped === pairKey ? null : pairKey)} renderBubble={(a, role) => bubbleBody(a, role, snap.data.media as MediaState | undefined, roster, board)}
                 describe={(_a, role) => (role === "primary" ? extraRingsText(snap.settings.language, roster, board) : undefined)} />}
               {cmode === "pill" && !bubblesOn && <Pill arb={arb} sessions={snap.sessions} dnd={snap.settings.dnd} now={now} onOpen={() => openActivity(primary)} media={snap.data.media as MediaState | undefined} saving={saving} roster={roster} board={board} trailing={snap.settings.modules.inbox === true ? <InboxBadge className="inb-pill" counts={(snap.data.inbox as InboxSnapData | undefined)?.counts} topPriority={(snap.data.inbox as InboxSnapData | undefined)?.topPriority} /> : null} />}

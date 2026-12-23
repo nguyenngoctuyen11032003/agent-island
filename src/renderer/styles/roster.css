@@ -25,7 +25,12 @@
 @keyframes ros-spin { to { transform: rotate(360deg); } }
 /* Vòng đếm trong bong bóng tròn: số ở giữa, cung màu nhấn chạy quanh trên rãnh trung tính. */
 .ros-ring { display: inline-grid; place-items: center; flex: none; width: var(--ai-sp-8); height: var(--ai-sp-8); color: var(--ai-fg); }
-.ros-ring.is-compact { width: calc(var(--ai-sp-6) + var(--ai-sp-1)); height: calc(var(--ai-sp-6) + var(--ai-sp-1)); }
+/* Trên viên thuốc: cùng chiều cao với chip hộp thư (sp-6) để cả hàng thẳng một cỡ; nét dày lên một chút để vòng nhỏ vẫn rõ. */
+/* Cỡ chữ 100–200%: vòng lớn theo đúng nhịp viên thuốc cao lên (sp-3 cho mỗi 100%), nên khoảng hở trên dưới không đổi và số trong vòng lớn cùng chip bên cạnh. */
+.ros-ring.is-compact { --ros-ring: calc(var(--ai-sp-6) + var(--ai-sp-3) * (var(--ai-text-scale) - 1)); width: var(--ros-ring); height: var(--ros-ring); }
+.ros-ring.is-compact > svg { stroke-width: 2.25; }
+/* "99+" không lọt vòng sp-6: riêng trường hợp ba ký tự giữ cỡ rộng hơn một nấc. */
+.ros-ring.is-compact[data-len="3"] { --ros-ring: calc(var(--ai-sp-6) + var(--ai-sp-1) + var(--ai-sp-3) * (var(--ai-text-scale) - 1)); }
 .ros-ring > * { grid-area: 1 / 1; }
 .ros-ring > svg { width: 100%; height: 100%; fill: none; stroke: var(--ai-accent); stroke-width: 2; stroke-linecap: round; }
 .ros-ring.is-done > svg { stroke: var(--ai-success); }
@@ -35,7 +40,10 @@
 .ros-ring > .ros-arc { transform-origin: 50% 50%; animation: ros-spin 1.2s steps(72, end) infinite; }
 /* Bong bóng cao cố định: chữ lớn theo cài đặt nhưng không vượt lòng vòng. */
 .ros-ring > .ros-n { font-family: var(--ai-font); font-size: min(calc(var(--ai-fs-body) * var(--ai-text-scale)), var(--ai-fs-title)); line-height: var(--ai-lh-tight); font-variant-numeric: var(--ai-num); }
-.ros-ring.is-compact[data-len="2"] > .ros-n { font-size: var(--ai-fs-caption); }
+/* Số theo cỡ chữ người dùng, trần theo đường kính vòng để không chạm nét. */
+.ros-ring.is-compact > .ros-n { font-size: min(calc(var(--ai-fs-body) * var(--ai-text-scale)), calc(var(--ros-ring) * 0.58)); }
+.ros-ring.is-compact[data-len="2"] > .ros-n { font-size: min(calc(var(--ai-fs-caption) * var(--ai-text-scale)), calc(var(--ros-ring) * 0.46)); }
+.ros-ring.is-compact[data-len="3"] > .ros-n { font-size: min(calc(var(--ai-fs-caption) * var(--ai-text-scale)), calc(var(--ros-ring) * 0.4)); }
 .ros-ring[data-len="3"] > .ros-n { font-size: var(--ai-fs-caption); }
 /* .still (live-motion.ts): viên thuốc nhàn rỗi, cửa sổ ẩn hoặc tiết kiệm pin thì dừng. */
 .pill.still .ros-arc, .pill.still .ros-k-needs { animation-play-state: paused; }

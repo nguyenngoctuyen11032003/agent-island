@@ -1,5 +1,5 @@
 import { PaneSlot } from "./tabs/pane-slot";
-import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { lazyPreload } from "./lazyPreload";
 import type { Snapshot } from "../core/types";
 import { Home } from "./Home";
@@ -70,6 +70,13 @@ export function Expanded({ snap, pinned, view, setView, focusSignal, autoListen,
   useEffect(() => { if (openSession?.id) onSessionOpened?.(); }, [openSession, onSessionOpened]);
   // Rời tab Agent bằng bất kỳ đường nào (dock, vuốt, phím tắt) thì quên chi tiết đang mở.
   useEffect(() => { if (view !== "agents") setDetailId(null); }, [view]);
+  // Mọi tab dùng chung một khung .scroll: nhớ vị trí cuộn theo từng trang (chi tiết phiên agent tính là trang riêng) và đặt lại TRƯỚC khi vẽ,
+  // để tab mới không mở ở vị trí cuộn của tab cũ và quay lại thì về đúng chỗ đang đọc (lần đầu: 0).
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const scrollTops = useRef(new Map<string, number>());
+  const scrollKey = view === "agents" && detailId ? `agents:${detailId}` : view;
+  const scrollKeyNow = useRef(scrollKey);
+  useLayoutEffect(() => { scrollKeyNow.current = scrollKey; const el = scrollRef.current; if (el) el.scrollTop = scrollTops.current.get(scrollKey) ?? 0; }, [scrollKey]);
   const [profOpen, setProfOpen] = useState(false);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const [fgExe, setFgExe] = useState("");
@@ -128,7 +135,7 @@ export function Expanded({ snap, pinned, view, setView, focusSignal, autoListen,
   return (
     <div className="expanded" data-lv={view} data-tint={snap.settings.theme === "classic" ? "auto" : undefined} ref={ref} onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) e.preventDefault(); }} onDrop={onDropAnywhere}>
       {view !== "home" && (
-        <header className="vhead">
+        <header className="vhead" data-gesture-zone="collapse">
           <button className="icon-btn round" onClick={() => (detailId ? setDetailId(null) : setView("home"))} aria-label={t("back")} title={t("back")}><Icon name="back" size={16} /></button>
           <span className="vtitle">{t(ext ? ext.label : TITLE[view as CoreView] ?? "home")}</span>
           <div className="vhead-slot" ref={setSlot} />
@@ -138,12 +145,12 @@ export function Expanded({ snap, pinned, view, setView, focusSignal, autoListen,
       )}
       {profOpen && <Tick step={sec}>{(now) => <ProfilePopover now={now} foregroundExe={fgExe} onClose={() => setProfOpen(false)} />}</Tick>}
       {view === "home" && snap.profile && <AftercareSection onOpenInbox={() => go("inbox")} />}
-      <div className="scroll"><PaneSlot.Provider value={slot}><Suspense fallback={<TabSkeleton />}>{body()}</Suspense></PaneSlot.Provider>
+      <div className="scroll" ref={scrollRef} onScroll={(e) => { if (e.target === e.currentTarget) scrollTops.current.set(scrollKeyNow.current, e.currentTarget.scrollTop); }}><PaneSlot.Provider value={slot}><Suspense fallback={<TabSkeleton />}>{body()}</Suspense></PaneSlot.Provider>
         {(view === "assistant" && !ext) || keepAssistant ? <div className={`assistant-mount${view === "assistant" ? "" : " is-off"}`} style={{ display: view === "assistant" ? "contents" : "none" }}><Suspense fallback={<TabSkeleton />}><AssistantTab snap={snap} focusSignal={focusSignal} autoListen={autoListen} setToast={setToast} /></Suspense></div> : null}
       </div>
       <Toast text={toast} />
       <KeyHints visible={keyHints} />
-      <div className="dock" role="toolbar" aria-label="Dock" aria-orientation="horizontal" ref={dockRef} onKeyDown={onDockKey} onFocus={(e) => { const id = (e.target as HTMLElement).dataset.dockId; if (id) setRov(id); }}>
+      <div className="dock" data-gesture-zone="collapse" role="toolbar" aria-label="Dock" aria-orientation="horizontal" ref={dockRef} onKeyDown={onDockKey} onFocus={(e) => { const id = (e.target as HTMLElement).dataset.dockId; if (id) setRov(id); }}>
         <div className="dock-scroll" ref={dockScrollRef}><div className="dock-track">
         {dock.filter((b) => b.show).map((b) => (
           <button key={b.id} type="button" data-dock-id={b.id} tabIndex={tabbable === b.id ? 0 : -1} className={`dock-btn ${view === b.id ? "on" : ""}`} onClick={() => go(b.id)} onPointerEnter={() => preloadTab(b.id)} onFocus={() => preloadTab(b.id)} aria-label={t(b.label)} title={t(b.label)} aria-pressed={view === b.id}>

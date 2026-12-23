@@ -18,7 +18,7 @@ export const MIN_EDGE = 6;
 export const MAX_MISALIGN = 3;
 export const MAX_OFFCENTER = 3;
 /** Phần đệm bớt đi so với chữ (sp-3) khi một hình bo tròn đồng tâm nằm ở đầu viên. */
-export const ROUND_END = { "ros-ring": 7, "inb-pill": 6, "ros-chip": 4 };
+export const ROUND_END = { "ros-ring": 6, "inb-pill": 6, "ros-chip": 4 };
 /** Luật khoảng cách theo lớp của hàng (bộ chọn đơn giản: tên lớp). `max` = khoảng cách tối đa giữa hai mục liền kề. */
 export const RULES = [
   // Một icon: icon agent ở một đầu, vòng số ở đầu kia (PILL.minBusy = 92 px) nên khoảng giữa rộng hơn; vẫn có trần để viên không thưa trở lại. Phải đứng trước "pill".
