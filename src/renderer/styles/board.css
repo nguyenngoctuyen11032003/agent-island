@@ -27,7 +27,6 @@
 /* ---- ô tìm + cách xếp + thao tác hàng loạt (G2) ---- */
 /* "Xem tất cả" ở Trang chủ: chữ nhỏ nhưng vùng bấm cao trên 28px. */
 .ab-all { position: relative; flex: none; white-space: nowrap; }
-.agents-card .card-head > .sub { flex: none; } /* "+8" và "Xem tất cả" không bị dải trạng thái ép mất chữ */
 .ab-all::after { content: ""; position: absolute; inset: -6px -4px; }
 .ab-tools { display: flex; align-items: center; gap: var(--ai-sp-2); }
 .ab-search { position: relative; flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: var(--ai-sp-2); min-height: 32px; padding: 0 var(--ai-sp-3); border-radius: var(--ai-r-pill); background: var(--ai-surface-2); color: var(--ai-fg-faint);

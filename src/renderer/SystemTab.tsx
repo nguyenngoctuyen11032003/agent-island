@@ -65,7 +65,7 @@ export function SystemTab({ s }: { s?: SystemState }) {
       )}
       {s.top.length > 0 && (
         <section className="card">
-          <div className="card-head"><Icon name="system" size={14} /><span>{t("topProcs")}</span><span className="grow" />{muteBtn}</div>
+          <div className="card-head ent-sys-head"><Icon name="system" size={14} /><span>{t("topProcs")}</span><span className="grow" />{muteBtn}</div>
           <ul className="procs">
             {s.top.map((p) => (
               <li key={p.pid}>
