@@ -10,6 +10,13 @@
 ;   4. Chọn xóa dữ liệu mà giữ hook → để lại "bia mộ" ~/.agent-island/hook.js (thoát 0, không in gì) để agent không báo lỗi mỗi sự kiện.
 ; Tiến trình của app được trình gỡ của electron-builder đóng TRƯỚC macro này (CHECK_APP_RUNNING); các helper PowerShell tự thoát khi stdin đóng.
 
+; Cài / cập nhật (sau khi chép tệp): nén tại chỗ bằng nén sẵn có của Windows (compact /EXE, Windows 10+): tệp giữ nguyên nội dung, chữ ký và mã băm,
+; chỉ chiếm ít đĩa hơn (~287 MB còn ~164 MB); Windows tự giải nén khi đọc. Ổ không phải NTFS / Windows cũ: lệnh báo lỗi, bỏ qua, cài vẫn thành công.
+!macro customInstall
+  nsExec::Exec /TIMEOUT=120000 '"$SYSDIR\compact.exe" /C /A /I /F /EXE:XPRESS8K "/S:$INSTDIR"'
+  Pop $0
+!macroend
+
 !macro customUnInstall
   ; Khi CẬP NHẬT, electron-builder chạy trình gỡ của bản cũ với --updated: không đụng tự khởi động, hook hay dữ liệu.
   ${ifNot} ${isUpdated}

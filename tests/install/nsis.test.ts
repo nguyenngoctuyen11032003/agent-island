@@ -10,6 +10,16 @@ const nsh = buf.toString("utf8").replace(/^\uFEFF/, "");
 const macro = (name: string) => { const a = nsh.indexOf(`!macro ${name}`); const b = nsh.indexOf("!macroend", a); return nsh.slice(a, b); };
 const un = macro("customUnInstall");
 
+describe("nén tại chỗ khi cài (customInstall)", () => {
+  const ins = macro("customInstall");
+  it("dùng compact của Windows trên đúng thư mục cài, có hạn giờ, không bao giờ làm hỏng việc cài", () => {
+    expect(ins).toContain(`"$SYSDIR\\compact.exe" /C /A /I /F /EXE:XPRESS8K "/S:$INSTDIR"`);
+    expect(ins).toMatch(/\/TIMEOUT=\d+/);
+    expect(ins).toContain("Pop $0"); // mã thoát được lấy ra và bỏ qua: ổ không phải NTFS vẫn cài xong
+    expect(ins).not.toMatch(/Abort|Quit|SetErrorLevel/);
+  });
+});
+
 describe("packaging/installer.nsh (kiểm tĩnh; chạy thật cần máy sạch: NOTES/g12-install.md)", () => {
   it("có BOM UTF-8: thiếu BOM thì NSIS Unicode đọc tiếng Việt thành mojibake (đã đo bằng makensis 3.0.4.1)", () => {
     expect([...buf.subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
