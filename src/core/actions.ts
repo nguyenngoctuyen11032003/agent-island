@@ -23,6 +23,8 @@ export type IslandAction =
   | { type: "steer"; text: string }
   /** Dừng việc đang chạy. */
   | { type: "stop_task" }
+  /** Đưa cửa sổ của một phiên agent lên trước. `id` = mã ngắn trong bảng agent_status; chỉ mở cửa sổ, không gửi gì vào phiên. */
+  | { type: "session"; id: string }
   /** Thao tác ngay trên máy (chuột/bàn phím/màn hình) bằng Điều khiển máy; chỉ chạy sau thẻ xác nhận + phiên điều khiển do người dùng đồng ý. */
   | { type: "computer"; task: string }
   /**
@@ -55,6 +57,7 @@ export const ACTION_POLICY: Record<IslandAction["type"], { effect: ActionEffect;
   play: { effect: "external", confirm: true },
   steer: { effect: "external", confirm: true },
   stop_task: { effect: "local", confirm: true },
+  session: { effect: "external", confirm: true },
   computer: { effect: "external", confirm: true },
   work: { effect: "external", confirm: true },
   remember: { effect: "local", confirm: true },
@@ -63,9 +66,9 @@ export const ACTION_POLICY: Record<IslandAction["type"], { effect: ActionEffect;
  * Loại hành động được phép TỰ CHẠY ngay khi người dùng bật "Tự làm khi được giao" (cài đặt trợ lý `autoAct`, mặc định bật):
  * đó là các việc người dùng ra lệnh bằng lời/tin nhắn, đã có lớp duyệt riêng ở từng thao tác (bộ duyệt công cụ của Chế độ làm việc,
  * người gác Điều khiển máy với phiên do người dùng đồng ý). Thẻ vẫn hiện (ghi lại việc đã giao) và vẫn đi qua `validateAction`.
- * `web`/`play`/`steer`/`stop_task` còn phải có gốc trong LỜI của chính người dùng (ChatController.mayAuto), không thì chờ bấm thẻ.
+ * Các loại còn lại phải có gốc trong LỜI của chính người dùng (core/auto-ground.ts), không thì chờ bấm thẻ. `ask` (hẹn gọi mô hình) và `remember` luôn chờ bấm.
  */
-export const AUTO_RUN_TYPES: ReadonlySet<IslandAction["type"]> = new Set(["work", "computer", "web", "play", "steer", "stop_task"]);
+export const AUTO_RUN_TYPES: ReadonlySet<IslandAction["type"]> = new Set(["work", "computer", "web", "play", "steer", "stop_task", "open", "search", "timer", "remind", "note", "agent", "session"]);
 export const autoRunnable = (a: IslandAction): boolean => AUTO_RUN_TYPES.has(a.type);
 /** Luôn true: không có hành động nào được chạy mà thiếu xác nhận của người dùng. */
 export const requiresConfirmation = (a: IslandAction): true => ACTION_POLICY[a.type].confirm;
@@ -164,6 +167,7 @@ export function validateActionEx(raw: unknown, now = Date.now(), opts: ValidateO
   if (r.type === "web") { const url = safeWebUrl(r.url); return url ? yes({ type: "web", url }) : no("bad-url"); }
   if (r.type === "play") { const query = clean(r.query, 150); return query ? yes({ type: "play", query }) : no("empty"); }
   if (r.type === "steer") { const t = stripBullet(cleanMulti(r.text, 1000, 10)); return t ? yes({ type: "steer", text: t }) : no("empty"); }
+  if (r.type === "session") { const id = clean(r.id, 64); return /^[\w-]{4,64}$/.test(id) ? yes({ type: "session", id }) : no("empty"); }
   if (r.type === "stop_task") return yes({ type: "stop_task" });
   return no("unknown-type");
 }
@@ -232,6 +236,7 @@ export function describeAction(a: IslandAction, locale: "vi" | "en" = "vi"): str
     case "web": return vi ? `Mở trang: ${a.url}` : `Open page: ${a.url}`;
     case "play": return vi ? `Mở trên YouTube: “${a.query}”` : `Play on YouTube: “${a.query}”`;
     case "steer": return vi ? `Thêm vào việc đang chạy: “${a.text}”` : `Add to the running task: “${a.text}”`;
+    case "session": return vi ? "Mở cửa sổ của phiên agent" : "Show the agent session window";
     case "stop_task": return vi ? "Dừng việc đang chạy" : "Stop the running task";
   }
 }

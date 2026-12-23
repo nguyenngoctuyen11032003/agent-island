@@ -1,8 +1,9 @@
+import { groundedAction } from "../core/auto-ground";
 import { autoRunnable, validateAction, validateRemember, visibleText, type IslandAction } from "../core/actions";
 import { parseRemember } from "../core/memory";
-import { isFiller, mayStop, parseTaskCommand, settleSteer, sharesWords, type TaskState } from "../core/task-talk";
+import { isFiller, parseTaskCommand, settleSteer, type TaskState } from "../core/task-talk";
 import { voiceVerdict } from "../core/voice-intent";
-import { parseWebIntent, webGrounded } from "../core/web-intent";
+import { parseWebIntent } from "../core/web-intent";
 import { EFFORTS, type ChatSendOptions, type ChatStreamPayload, type MessageUsage, type ProviderId, type ProviderSuggestion, type StreamErrorCode, type StreamEvent } from "../core/provider-types";
 import { isModelId } from "./providers/models";
 import { isProviderId } from "./providers/registry";
@@ -55,6 +56,8 @@ export interface ChatDeps {
   yieldMs?: number;
   /** "Tự làm khi được giao" (cài đặt trợ lý autoAct): hành động `work`/`computer` chạy ngay, không chờ bấm thẻ. */
   autoAct?(): boolean;
+  /** Cả câu chỉ là lệnh mở một ứng dụng có thật trên máy và khớp chắc → mở ngay, không gọi mô hình. */
+  openApp?(text: string): { label: string; lang: "vi" | "en" } | null;
   /** Công tắc Chế độ làm việc (features.work.enabled). false ⇒ hành động `work` KHÔNG tự chạy: thẻ có nút "Bật & làm". Thiếu = coi như bật (cũ). */
   workEnabled?(): boolean;
   /** Bật công tắc Chế độ làm việc (chỉ gọi khi người dùng bấm thẻ needsEnable). */
@@ -209,15 +212,14 @@ export class ChatController {
   private waiting = 0;
 
   /**
-   * Hành động có được tự chạy không (không chờ bấm thẻ). work/computer: như trước, theo `autoAct`. web/play/steer/stop_task: thêm điều kiện có gốc trong
-   * LỜI của người dùng, nên dữ liệu không tin cậy dụ mô hình cũng chỉ ra thẻ chờ. Dừng việc thì không cần `autoAct` (dừng luôn là an toàn).
+   * Hành động có được tự chạy không (không chờ bấm thẻ): theo `autoAct` và phải có gốc trong LỜI của người dùng (core/auto-ground.ts), nên dữ liệu
+   * không tin cậy dụ mô hình cũng chỉ ra thẻ chờ. Dừng việc thì không cần `autoAct` (dừng luôn là an toàn). `open` chưa tìm ra đích thì chờ.
    */
-  private mayAuto(a: IslandAction, said: readonly string[]): boolean {
-    if (a.type === "stop_task") return said.some(mayStop);
-    if (!this.d.autoAct?.() || !autoRunnable(a)) return false;
-    if (a.type === "web") return webGrounded(a.url, said);
-    if (a.type === "play") return sharesWords(a.query, said);
-    return true;
+  private mayAuto(it: ChatAction, said: readonly string[]): boolean {
+    const a = it.action;
+    if (a.type !== "stop_task" && (!this.d.autoAct?.() || !autoRunnable(a))) return false;
+    if (a.type === "open" && !it.path) return false;
+    return groundedAction(a, said);
   }
 
   /** Câu lệnh đã rõ: làm ngay, không gọi mô hình (dừng/thêm vào việc đang chạy, mở trang, mở video). */
@@ -228,6 +230,8 @@ export class ChatController {
     if (c?.type === "steer") return out(c.lang === "en" ? "Got it, adding that now." : "Được, mình thêm ngay.", { type: "steer", text: c.text });
     if (!this.d.autoAct?.()) return null;
     const w = parseWebIntent(question);
+    const app = w ? null : this.d.openApp?.(question);
+    if (app) return out(app.lang === "en" ? `Opening ${app.label}.` : `Mình mở ${app.label} nhé.`, { type: "open", query: app.label });
     if (w?.type === "web") return out(w.lang === "en" ? `Opening ${w.label}.` : `Mình mở ${w.label} nhé.`, { type: "web", url: w.url });
     if (w?.type === "play") return out(w.lang === "en" ? `Opening ${w.query} on YouTube.` : `Mình mở ${w.query} trên YouTube nhé.`, { type: "play", query: w.query });
     return null;
@@ -364,7 +368,7 @@ export class ChatController {
       this.d.emit({ type: "done", convId, msgId, text, actions, ...(r.dropped?.length ? { dropped: r.dropped } : {}), tokens: r.tokens, usage: r.usage, ...meta });
       stream.push({ t: "done", text });
       // Việc người dùng giao bằng lời/tin nhắn (làm việc thật, thao tác máy): làm ngay, như ra lệnh cho Claude Code/Codex.
-      actions.forEach((it, i) => { if ((fast || this.mayAuto(it.action, said)) && !it.needsEnable) void this.decide(convId, msgId, i, "confirm").then((x) => { if (!x.ok) this.postResult({ convId, ok: false, text: x.message ?? "" }); }); });
+      actions.forEach((it, i) => { if ((fast || this.mayAuto(it, said)) && !it.needsEnable) void this.decide(convId, msgId, i, "confirm").then((x) => { if (!x.ok) this.postResult({ convId, ok: false, text: x.message ?? "" }); }); });
     } catch (e) {
       if ((e as Error).name === "AbortError") {
         // Dừng giữa chừng: giữ phần đã nhận được.
