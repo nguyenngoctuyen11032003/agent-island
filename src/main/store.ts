@@ -35,6 +35,8 @@ export class SessionStore {
   /** Lúc thay đổi đầu tiên chưa ghi: giới hạn thời gian chờ tối đa để dòng sự kiện liên tục không làm đói lần ghi. */
   private dirtySince = 0;
   onChange: (prev: Map<string, Session>) => void = () => {};
+  /** Giờ máy vừa bị chỉnh `d` ms và mốc của mọi phiên đã dời theo (LÙI: mọi mốc; TỚI: chỉ lượt đang chạy). */
+  onClockShift: (d: number) => void = () => {};
   staleMs = 120_000;
   /** Yêu cầu quyền island đang giữ (nối ở perm-wait.ts). Phiên còn yêu cầu chưa trả lời không bao giờ rời "Cần bạn". */
   heldPermissions: () => readonly HeldPermission[] = () => [];
@@ -110,6 +112,7 @@ export class SessionStore {
     if (Math.abs(d) < CLOCK_STEP_MS) return;
     this.clockOffset = offset;
     for (const [id, s] of this.sessions) this.sessions.set(id, shiftClock(s, d));
+    this.onClockShift(d);
   }
 
   /** Thẻ quyền của phiên đã được trả lời: bỏ trạng thái "chờ" ngay (E2E-06). */
