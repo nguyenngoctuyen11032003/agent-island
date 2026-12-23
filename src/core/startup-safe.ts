@@ -15,7 +15,7 @@
  *  6. Còn lại → bình thường, chỉ ghi nhận. App không phân biệt được "tự crash" với "bị giết" (Task Manager, trình cài, script), nên MỘT cờ sót
  *     không đủ để tắt tính năng của người dùng: dữ liệu thật 12/2026 có hơn 40 lần vào/kẹt chế độ an toàn mà không có crash nào.
  *
- * Chế độ an toàn TỰ KẾT THÚC (src/main/startup/auto-restore.ts): chạy ổn `restoreDelayMs` thì bật lại mọi module và theo dõi (`trial`). Chết trong lúc
+ * Chế độ an toàn TỰ KẾT THÚC (src/main/startup/auto-restore.ts): hết `restoreInMs` (tính từ lúc vào chế độ an toàn, cộng dồn qua các lần mở app) thì bật lại mọi module và theo dõi (`trial`). Chết trong lúc
  * theo dõi → an toàn lại, lần thử sau chờ lâu hơn. Người dùng vẫn thoát được ngay bằng một nút.
  * Chế độ an toàn không xóa cài đặt: danh sách module đã tắt nằm trong `safe.restore` để bật lại đúng như cũ.
  */
@@ -174,6 +174,22 @@ export function markHealthy(state: RunState, runId: string): RunState {
 
 /** Thời gian chạy ổn ở chế độ an toàn trước khi tự bật lại module: lần đầu = healthyMs, mỗi lần thất bại chờ lâu hơn, tối đa 6 giờ (không bao giờ bỏ hẳn). */
 export const restoreDelayMs = (tries: number, policy: SafePolicy = DEFAULT_SAFE_POLICY): number => [policy.healthyMs, 10 * 60_000, 3_600_000][tries] ?? 6 * 3_600_000;
+
+/**
+ * Còn phải chờ bao lâu ở lần mở này. Đếm từ lúc VÀO chế độ an toàn (`since`), không đếm lại từ đầu mỗi lần mở app: người chỉ mở app vài giờ mỗi
+ * buổi sẽ không bao giờ đủ 1–6 giờ liên tục và mất tính năng nhiều ngày. Quá hạn rồi vẫn phải chạy ổn `healthyMs` trong lần mở này.
+ */
+export const restoreInMs = (safe: Pick<SafeInfo, "since" | "tries">, now: number, policy: SafePolicy = DEFAULT_SAFE_POLICY): number =>
+  Math.max(policy.healthyMs, restoreDelayMs(safe.tries ?? 0, policy) - Math.max(0, now - safe.since));
+
+/**
+ * Chế độ an toàn còn bền từ lần mở trước. Bản app khác = có thể đã sửa nguyên nhân → thử lại từ mức chờ ngắn nhất;
+ * mốc nằm ở tương lai (đồng hồ máy bị chỉnh lùi) → tính lại từ bây giờ.
+ */
+export function carrySafe(safe: SafeInfo, updated: boolean, now: number): SafeInfo {
+  const { tries, ...rest } = safe;
+  return { ...rest, since: Math.min(safe.since, now), ...(tries && !updated ? { tries } : {}) };
+}
 
 /** Vào lại chế độ an toàn trong vòng một ngày sau lần tự bật lại = lần thử đó thất bại: cộng dồn để chờ lâu hơn. */
 export const nextTries = (state: RunState, now: number): number => (state.trial && now - state.trial.at <= 24 * 3_600_000 ? state.trial.tries + 1 : 0);
