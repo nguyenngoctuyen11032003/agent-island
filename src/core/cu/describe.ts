@@ -39,7 +39,7 @@ function describeTarget(t: UiTarget, vi: boolean): string {
 }
 
 /** Tên nút và ứng dụng từ màn hình (không tin cậy): làm sạch, che bí mật, cắt ngắn. */
-function targetWords(t: TargetInfo | null | undefined, vi: boolean): { name: string; app: string } {
+export function targetWords(t: TargetInfo | null | undefined, vi: boolean): { name: string; app: string } {
   const app = t ? appLabel(t.exe) : "";
   return { name: t ? sanitizeLine(redact(sanitizeLine(t.name, 200)), 48).replace(/[“”]/g, "'") : "", app: app ? ` ${vi ? "trong" : "in"} ${app}` : "" };
 }
