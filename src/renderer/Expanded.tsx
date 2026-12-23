@@ -139,7 +139,7 @@ export function Expanded({ snap, pinned, view, setView, focusSignal, autoListen,
       {profOpen && <Tick step={sec}>{(now) => <ProfilePopover now={now} foregroundExe={fgExe} onClose={() => setProfOpen(false)} />}</Tick>}
       {view === "home" && snap.profile && <AftercareSection onOpenInbox={() => go("inbox")} />}
       <div className="scroll"><PaneSlot.Provider value={slot}><Suspense fallback={<TabSkeleton />}>{body()}</Suspense></PaneSlot.Provider>
-        {(view === "assistant" && !ext) || keepAssistant ? <div className="assistant-mount" style={{ display: view === "assistant" ? "contents" : "none" }}><Suspense fallback={<TabSkeleton />}><AssistantTab snap={snap} focusSignal={focusSignal} autoListen={autoListen} setToast={setToast} /></Suspense></div> : null}
+        {(view === "assistant" && !ext) || keepAssistant ? <div className={`assistant-mount${view === "assistant" ? "" : " is-off"}`} style={{ display: view === "assistant" ? "contents" : "none" }}><Suspense fallback={<TabSkeleton />}><AssistantTab snap={snap} focusSignal={focusSignal} autoListen={autoListen} setToast={setToast} /></Suspense></div> : null}
       </div>
       <Toast text={toast} />
       <KeyHints visible={keyHints} />

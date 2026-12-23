@@ -782,8 +782,8 @@ svg { shape-rendering: geometricPrecision; }
 
 /* ===== Trợ lý: một thanh cuộn duy nhất (trong khung hội thoại) ===== */
 .ai-thread { max-height: 248px; }
-.scroll:has(> .assistant-mount:not([style*="none"]) > .assistant) { scrollbar-width: none; }
-.scroll:has(> .assistant-mount:not([style*="none"]) > .assistant)::-webkit-scrollbar { display: none; }
+.scroll:has(> .assistant-mount:not(.is-off) > .assistant) { scrollbar-width: none; }
+.scroll:has(> .assistant-mount:not(.is-off) > .assistant)::-webkit-scrollbar { display: none; }
 .ai-thread { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--fg) 22%, transparent) transparent; }
 .sys.v2 .procs { gap: 2px; }
 .sys.v2 .procs li { padding: 3px 0; }
@@ -830,7 +830,7 @@ svg { shape-rendering: geometricPrecision; }
 /* Trợ lý: bố cục flex — tiêu đề, cảnh báo và ô nhập luôn giữ nguyên; chỉ khung tin nhắn / danh sách lịch sử
    co lại để vừa phần chiều cao còn lại của island (không trừ số px cố định nên không bao giờ đẩy ô nhập ra ngoài). */
 /* Cây trợ lý nằm trong .assistant-mount (display: contents; "none" khi giữ cây ở tab khác): bộ chọn phải đi qua lớp bọc đó. */
-.scroll:has(> .assistant-mount:not([style*="none"]) > .ai) { display: flex; flex-direction: column; overflow: hidden; }
+.scroll:has(> .assistant-mount:not(.is-off) > .ai) { display: flex; flex-direction: column; overflow: hidden; }
 .scroll > .assistant-mount > .ai { flex: 1 1 auto; min-height: 0; }
 .scroll > .assistant-mount > .ai > * { flex: none; }
 .scroll > .assistant-mount > .ai > .ai-thread { flex: 0 1 auto; min-height: 64px; }
@@ -919,7 +919,7 @@ svg { shape-rendering: geometricPrecision; }
   .scroll { -webkit-mask-image: linear-gradient(to bottom, transparent 0, var(--ai-bg) var(--fade-top), var(--ai-bg) calc(100% - var(--fade-bot)), transparent 100%);
     mask-image: linear-gradient(to bottom, transparent 0, var(--ai-bg) var(--fade-top), var(--ai-bg) calc(100% - var(--fade-bot)), transparent 100%);
     animation-name: scroll-fade; animation-timing-function: linear; animation-fill-mode: both; animation-timeline: scroll(self); }
-  .scroll:has(> .assistant-mount:not([style*="none"]) > .ai) { -webkit-mask-image: none; mask-image: none; animation-name: none; }
+  .scroll:has(> .assistant-mount:not(.is-off) > .ai) { -webkit-mask-image: none; mask-image: none; animation-name: none; }
 }
 @keyframes scroll-fade { 0% { --fade-top: 0px; --fade-bot: 20px; } 6% { --fade-top: 20px; --fade-bot: 20px; } 94% { --fade-top: 20px; --fade-bot: 20px; } 100% { --fade-top: 20px; --fade-bot: 0px; } }
 

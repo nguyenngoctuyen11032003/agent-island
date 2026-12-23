@@ -54,7 +54,6 @@ function Left({ a, now, roster, board }: { a: Activity; now: number; roster?: Ag
     return (
       <span className="pl" style={{ color: c }}>
         <RosterBadge roster={roster} board={board} variant="pill" />
-        {d?.sources?.map((s) => <SourceBadge key={s} src={s} size={16} />)}
       </span>
     );
   }
@@ -62,7 +61,6 @@ function Left({ a, now, roster, board }: { a: Activity; now: number; roster?: Ag
     return (
       <span className="pl" style={{ color: c }}>
         <RunningRing count={d?.count ?? 1} compact />
-        {d?.sources?.map((s) => <SourceBadge key={s} src={s} size={16} />)}
       </span>
     );
   }

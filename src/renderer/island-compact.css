@@ -138,8 +138,8 @@
 .expanded :is(.cal-day h3, .today-sec) { margin: var(--ai-sp-1) var(--ai-sp-2); }
 
 /* Trợ lý: nút lùi, lịch sử, chọn mô hình, phóng to, cuộc mới trên MỘT hàng (bỏ hàng chỉ có chữ "Trợ lý"). */
-.expanded:has(.assistant-mount:not([style*="none"]) .aix-head) > .vhead { position: absolute; z-index: 4; top: 12px; left: 10px; min-height: 0; padding: 0 2px; }
-.expanded:has(.assistant-mount:not([style*="none"]) .aix-head) > .vhead > :not(.icon-btn) { display: none; }
+.expanded:has(.assistant-mount:not(.is-off) .aix-head) > .vhead { position: absolute; z-index: 4; top: 12px; left: 10px; min-height: 0; padding: 0 2px; }
+.expanded:has(.assistant-mount:not(.is-off) .aix-head) > .vhead > :not(.icon-btn) { display: none; }
 .expanded .aix-head { padding-left: 32px; }
 .expanded .aix-head .ai-ib { width: 28px; height: 28px; }
 

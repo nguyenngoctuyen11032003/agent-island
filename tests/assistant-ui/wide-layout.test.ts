@@ -7,7 +7,7 @@ const assistant = read("src/renderer/styles/assistant.css");
 
 describe("khung trợ lý mở rộng: ô chat luôn nằm trong khung", () => {
   it("bộ chọn bố cục đi qua lớp bọc .assistant-mount đúng như Expanded.tsx dựng", () => {
-    expect(read("src/renderer/Expanded.tsx")).toContain('className="assistant-mount"');
+    expect(read("src/renderer/Expanded.tsx")).toContain('className={`assistant-mount');
     expect(island).toMatch(/\.scroll > \.assistant-mount > \.ai > \.ai-thread \{ flex: 0 1 auto/);
     // Bộ chọn con trực tiếp cũ không khớp gì: khung tin nhắn không co, ô chat bị đẩy ra ngoài.
     expect(island).not.toMatch(/\.scroll > \.ai\b|\.scroll:has\(> \.(ai|assistant)\)/);

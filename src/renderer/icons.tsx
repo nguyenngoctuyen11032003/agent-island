@@ -77,7 +77,12 @@ const PATHS: Record<string, React.ReactElement> = {
   folder: <><path d="M3.5 7.5A2 2 0 0 1 5.5 5.5h3.6l2 2.2h7.4a2 2 0 0 1 2 2v7.8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2Z" /></>,
   note: <><path d="M7 3h6.5L19 8.5V19a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z" /><path d="M13 3.2V7a2 2 0 0 0 2 2h3.8M8.8 13h6.4M8.8 16.8h4" /></>,
   live: <g transform="translate(-1.6 0)"><path d="M8.2 4.2c3.1.3 5.3 2.6 5.3 5.6 0 .5.1.9.4 1.3l1.2 1.9c.2.3 0 .7-.4.7h-1.2v1.8a1.6 1.6 0 0 1-1.6 1.6h-1.6l-.6 2.7" /><path d="M17.6 9.4a3.6 3.6 0 0 1 0 5" /><path d="M20.2 7.2a7 7 0 0 1 0 9.4" /></g>,
-  shelf: <><path d="M4 14v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4" /><path d="M12 4v10m0 0-4-4m4 4 4-4" /></>,
+  // Hộp lưu trữ (kệ tệp): khác hẳn mũi tên "tải xuống".
+  shelf: <><rect x="3.5" y="4.5" width="17" height="4.8" rx="1.6" /><path d="M5.2 9.3v8.2a2 2 0 0 0 2 2h9.6a2 2 0 0 0 2-2V9.3M10 13.2h4" /></>,
+  // Danh sách việc: khác dấu tích tròn của trạng thái "đã xong".
+  tasks: <><path d="m3.8 7 1.7 1.7 3-3.4M3.8 16l1.7 1.7 3-3.4M12.5 7.2h7.7M12.5 16.2h7.7" /></>,
+  // Hẹn lại: đồng hồ báo thức nhỏ kèm chữ z, khác "đồng hồ".
+  snooze: <><path d="M13.2 6.1A7.5 7.5 0 1 0 18.9 12" /><path d="M11.5 9.6v4l2.6 1.7M16 3.5h4.5L16 8.5h4.5" /></>,
   clip: <><rect x="6" y="5" width="12" height="16" rx="2" /><path d="M9 5V3h6v2" /></>,
   phone: <path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2Z" />,
   sliders: <><path d="M4 7.5h8.5M16.5 7.5H20M4 16.5h3.5M11.5 16.5H20" /><circle cx="14.5" cy="7.5" r="2.2" /><circle cx="9.5" cy="16.5" r="2.2" /></>,
