@@ -108,6 +108,7 @@ export function reduce(prev: Session | undefined, e: AgentEvent): Session {
       // PreToolUse của lượt đã dừng tới muộn: PostToolUse của nó đã qua hoặc sẽ không tới nữa.
       const over = timelineOnly && !e.agentId && (s.state === "done" || s.state === "idle" || e.ts < (s.turnStartedAt ?? 0));
       const sub = e.agentId ? touchSub(s, e) : undefined;
+      const ghost = over || (!!e.agentId && !sub); // agent phụ đó đã xong
       if (sub && closed) sub.toolCalls = (sub.toolCalls ?? 0) + 1;
       else if (sub) { sub.currentAction = label; sub.openTools = (sub.openTools ?? 0) + 1; sub.toolCalls = (sub.toolCalls ?? 0) + 1; sub.waiting = undefined; }
       s.stats.toolCalls += 1;
@@ -119,7 +120,7 @@ export function reduce(prev: Session | undefined, e: AgentEvent): Session {
         } else s.stats.filesEdited += 1;
       }
       if (closed) { closed.ts = Math.min(closed.ts, e.ts); if (e.toolLink) closed.link = e.toolLink; }
-      else addItem(s, { kind: "tool", ts: e.ts, ...(over ? { endTs: e.ts } : {}), label, toolName: e.toolName, toolUseId: e.toolUseId, ...(e.toolLink ? { link: e.toolLink } : {}), depth, open: !over, ...(e.agentId ? { agentId: e.agentId } : {}) }, e);
+      else addItem(s, { kind: "tool", ts: e.ts, ...(ghost ? { endTs: e.ts } : {}), label, toolName: e.toolName, toolUseId: e.toolUseId, ...(e.toolLink ? { link: e.toolLink } : {}), depth, open: !ghost, ...(e.agentId ? { agentId: e.agentId } : {}) }, e);
       break;
     }
 

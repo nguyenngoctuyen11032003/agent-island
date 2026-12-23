@@ -236,6 +236,10 @@ describe("Pre/PostToolUse đảo thứ tự hoặc tới muộn (hook chậm n�
     const s = run([ev("prompt", T0), ev("subagent_start", T0 + 1, { agentId: "a" }), post(T0 + 105, { agentId: "a" }), pre(T0 + 100, { agentId: "a" })]);
     expect(s.subagents[0]!.openTools ?? 0).toBe(0); expect(s.subagents[0]!.currentAction).toBeUndefined();
   });
+  it("PreToolUse của agent phụ tới sau SubagentStop: không mở mục nào", () => {
+    const s = run([ev("prompt", T0), ev("subagent_start", T0 + 1, { agentId: "a" }), ev("subagent_stop", T0 + 900, { agentId: "a" }), pre(T0 + 800, { agentId: "a" })]);
+    expect(open(s)).toBe(0); expect(s.subagents[0]!.endedAt).toBe(T0 + 900);
+  });
   it("PreToolUse của lượt đã xong tới sau Stop: không mở mục nào; lượt sau vẫn hết 'cần bạn' đúng lúc", () => {
     let s = run([ev("prompt", T0), ev("turn_stop", T0 + 5000), pre(T0 + 4000)]);
     expect(s.state).toBe("done"); expect(open(s)).toBe(0);

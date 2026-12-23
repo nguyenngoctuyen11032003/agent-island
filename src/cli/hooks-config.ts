@@ -10,6 +10,12 @@ export const EVENTS = [
   "Notification", "Stop", "StopFailure", "Interrupt", "SubagentStart", "SubagentStop", "SessionEnd",
 ];
 export const PERMISSION_EVENT = "PermissionRequest";
+/**
+ * Sự kiện chỉ để báo tin, bắn quanh MỌI công cụ: chạy nền (`async`) để Claude Code không phải đợi Node khởi động hai lần mỗi công cụ
+ * (đo trên 2.1.354: 353 ms → 73 ms mỗi lượt gọi công cụ, không hook là 32 ms). Chúng có thể tới đảo thứ tự: reducer xếp theo giờ hook chạy.
+ * Các sự kiện còn lại giữ đồng bộ: ít, và `claude -p` hủy hook nền còn chạy lúc thoát nên Stop/SessionEnd chạy nền sẽ bị mất.
+ */
+export const BACKGROUND_EVENTS: ReadonlySet<string> = new Set(["PreToolUse", "PostToolUse", "PostToolUseFailure"]);
 /** Dấu hiệu nhận diện mục của Agent Island trong settings.json. */
 export const MARK = "agent-island";
 
@@ -59,6 +65,7 @@ export function addHooks(data: Settings, command: string, withPermission: boolea
     const entry: HookEntry = { type: "command", command };
     if (ev === PERMISSION_EVENT) entry.timeout = 600;
     else entry.timeout = 5;
+    if (BACKGROUND_EVENTS.has(ev)) entry.async = true;
     groups.push({ matcher: "*", hooks: [entry] });
     hooks[ev] = groups;
   }

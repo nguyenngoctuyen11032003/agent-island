@@ -96,17 +96,19 @@ class Agent {
 class Chaos {
   private queue: Array<{ at: number; env: HookEnvelope }> = [];
   lost = 0;
-  constructor(readonly w: World, readonly r: Rng, readonly level: number) {}
+  constructor(readonly w: World, readonly r: Rng, readonly level: number, readonly background = false) {}
   deliver(env: HookEnvelope, lossy: boolean) {
     if (lossy && this.r.bool(0.15 * this.level)) { this.lost++; return; }
+    // Hook chạy nền: mỗi tiến trình khởi động nhanh chậm khác nhau, Pre/PostToolUse tới lộn xộn (đã thấy với Claude Code thật).
+    if (this.background && /^P(re|ost)ToolUse/.test(String(env.payload.hook_event_name)) && this.r.bool(0.6)) { this.queue.push({ at: this.w.now + this.r.int(1, 9000), env }); return; }
     if (this.r.bool(0.2 * this.level)) this.queue.push({ at: this.w.now + this.r.int(1, 300), env }); else this.w.send(env);
     if (this.r.bool(0.1 * this.level)) this.queue.push({ at: this.w.now + this.r.int(1, 30_000), env }); // bản trùng từ spool
   }
   flush(all = true) { const due = this.queue.filter((q) => all || q.at <= this.w.now); this.queue = this.queue.filter((q) => !due.includes(q)); for (const q of due.sort((a, b) => a.at - b.at)) this.w.send(q.env); }
 }
 
-function play(seed: number, o: { level: number; clock?: boolean; restart?: boolean; agents?: number; steps?: number }) {
-  const r = makeRng(seed), w = new World(join(dir, `${seed}-${o.level}.json`)), chaos = new Chaos(w, r, o.level);
+function play(seed: number, o: { level: number; clock?: boolean; restart?: boolean; background?: boolean; agents?: number; steps?: number }) {
+  const r = makeRng(seed), w = new World(join(dir, `${seed}-${o.level}.json`)), chaos = new Chaos(w, r, o.level, o.background);
   const agents = Array.from({ length: o.agents ?? r.int(2, 6) }, (_, i) => new Agent(w, r, `s${i}`, 1000 + i, chaos));
   let mono = w.mono;
   const log: string[] = []; // QA_TRACE=1: in chuỗi sự kiện của phiên sai
@@ -149,5 +151,6 @@ describe("bất biến theo dõi agent (ngẫu nhiên có hạt giống)", () =>
   each("trễ, đảo thứ tự, trùng, mất Stop", { level: 1 });
   each("thêm chỉnh giờ máy và máy ngủ", { level: 1, clock: true });
   each("thêm tắt mở app giữa chừng", { level: 1, restart: true });
+  each("hook quanh công cụ chạy nền, tới rất lộn xộn", { level: 1, background: true });
   each("20 phiên cùng lúc", { level: 1, agents: 20, steps: 400 }, Math.max(2, Math.min(20, Math.round(RUNS / 6))));
 });
