@@ -734,6 +734,9 @@ button, .row, .agent-row, .clips li, .chip { -webkit-tap-highlight-color: transp
 /* Khung bung HẸP lại (rời tab Trợ lý): IslandFrame giữ dock ở bề rộng cũ bằng margin âm cho tới khi khung co xong và đặt data-dock-wide.
    Trong lúc đó không cắt ngang ở hộp .expanded (hẹp hơn phần đang thấy); cửa sổ nền .iv-clip vẫn cắt đúng theo mép đang thấy. Chiều dọc cắt như cũ. */
 .iv-frame[data-dock-wide] .content:has(> .expanded), .iv-frame[data-dock-wide] .content > .expanded { overflow-x: visible; overflow-y: clip; }
+/* Khung bung THẤP lại (đổi sang tab ngắn hơn): dock được dịch xuống bám mép đang thấy, tức là ra NGOÀI hộp nội dung đã ở cỡ mới; hộp đó mà cắt thì
+   cả dock biến mất khoảng 150 ms rồi hiện lại bị cắt ngang. Trong lúc co chỉ cửa sổ nền .iv-clip được cắt (đúng theo mép đang thấy). */
+.iv-frame[data-flip] .content:has(> .expanded), .iv-frame[data-flip] .content > .expanded { overflow: visible; }
 /* Thông báo ngắn: cùng một nhịp với đổi tab; ra ngắn hơn vào. */
 .toast { animation: view-in var(--ai-dur-base) var(--ease-out) both; }
 .toast.out { animation: view-out var(--ai-dur-fast) linear both; }
