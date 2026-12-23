@@ -98,7 +98,7 @@
 /* --- Lịch: thẻ nhóm rõ, bớt khoảng trống --- */
 .expanded .cal-head { min-height: 28px; }
 /* Tên mục đã có trên đầu trang (công tắc ngăn hoặc tên trang): không lặp lại ngay bên dưới. */
-.expanded:has(.vhead-slot > .seg) .cal-head h2, .expanded .clp-title { display: none; }
+.vhead:has(.vhead-slot > .seg) ~ .scroll .cal-head h2, .expanded .clp-title { display: none; }
 .expanded .fcs-in-tab .fcs-chart { height: 96px; }
 .expanded .lva-notice:empty { position: absolute; }
 
@@ -138,10 +138,12 @@
 .expanded :is(.cal-day h3, .today-sec) { margin: var(--ai-sp-1) var(--ai-sp-2); }
 
 /* Trợ lý: nút lùi, lịch sử, chọn mô hình, phóng to, cuộc mới trên MỘT hàng (bỏ hàng chỉ có chữ "Trợ lý"). */
-.expanded:has(.assistant-mount:not(.is-off) .aix-head) > .vhead { position: absolute; z-index: 4; top: 12px; left: 10px; min-height: 0; padding: 0 2px; }
+/* Trạng thái đọc từ data-aix-head, data-aix-drawer (AssistantView ghi), KHÔNG dùng .expanded:has(…): bộ chọn đó làm mỗi phần tử mới (từng chữ của câu trả lời đang tuôn)
+   bắt trình duyệt tính lại kiểu của cả island (NOTES/perf-sau.md). */
+.expanded[data-lv="assistant"][data-aix-head] > .vhead { position: absolute; z-index: 4; top: 12px; left: 10px; min-height: 0; padding: 0 2px; }
 /* Ngăn lịch sử đang mở: nút quay lại nổi phía trên sẽ đè lên ô tìm kiếm và nuốt cú bấm; ngăn đã có nút đóng riêng nên ẩn hẳn. */
-.expanded:has(.assistant-mount:not(.is-off) .aix.drawer-open) > .vhead { visibility: hidden; }
-.expanded:has(.assistant-mount:not(.is-off) .aix-head) > .vhead > :not(.icon-btn) { display: none; }
+.expanded[data-lv="assistant"][data-aix-drawer] > .vhead { visibility: hidden; }
+.expanded[data-lv="assistant"][data-aix-head] > .vhead > :not(.icon-btn) { display: none; }
 .expanded .aix-head { padding-left: 32px; }
 .expanded .aix-head .ai-ib { width: 28px; height: 28px; }
 
@@ -165,7 +167,7 @@
 .expanded .fcs-in-tab .fcs { gap: 6px var(--ai-sp-3); }
 .expanded .focus-quick { margin-top: 6px; }
 .expanded .tsk-add { gap: var(--ai-sp-2); }
-.expanded :has(> .ai-state) > .tsk-hint, .expanded .tsk-hint { font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); }
+.expanded .tsk-hint { font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); }
 .expanded .ai-search { padding: 0; }
 /* Việc cần làm: có việc rồi thì không cần câu hướng dẫn gõ hạn; chưa có thì một dòng, không icon lớn. */
 .expanded .tsk:has(.tsk-groups) > .tsk-hint { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
