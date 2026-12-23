@@ -57,6 +57,14 @@ describe.each(["claude", "codex"] as const)("khởi động trước theo cuộc
     expect(r.asked().at(-1)).toContain("câu của cuộc A");
     expect(r.asked().at(-1)).not.toContain("câu của cuộc B");
   });
+  it("câu trả lời chỉ có thẻ hành động: lượt sau vẫn dùng phiên đang sống, không gửi lại cả lịch sử", async () => {
+    const r = rig(id);
+    await r.ask("a", ["THẺ hẹn giờ 5 phút"]);
+    // Lịch sử ghi thẻ bằng lời (chat-controller toPast), khác chữ mô hình đã viết.
+    await r.ask("a", ["THẺ hẹn giờ 5 phút", "(Hẹn giờ 5 phút: đã làm)", "cảm ơn"]);
+    expect(r.opened()).toBe(1);
+    expect(r.asked().at(-1)).toBe("cảm ơn");
+  });
   it("vẫn ở cuộc đang nói: gõ tiếp không dựng lại, câu sau chỉ gửi phần mới", async () => {
     const r = rig(id);
     const a1 = await r.ask("a", ["một"]);

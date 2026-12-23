@@ -195,6 +195,8 @@ export class ChatController {
    * và trả lời cả hai ý; sắp xong thì để xong (khối hành động nằm cuối câu trả lời, ngắt là mất việc). Chỉ ngắt CÂU TRẢ LỜI, không bao giờ đụng việc đang chạy.
    */
   submit(convIdIn: string | null, textIn: string, mode: ChatMode, optsIn?: unknown): Promise<ReturnType<ChatController["send"]>> {
+    // Vừa bấm dừng mà lượt cũ chưa dọn xong: chờ nó rồi nhận tin mới, không báo "đang trả lời".
+    if (mode !== "voice" && this.current?.ctl.signal.aborted) return within(this.running, ELSEWHERE_MS).then(() => this.send(convIdIn, textIn, mode, optsIn));
     if (mode !== "voice" || (!this.current && !this.waiting)) return Promise.resolve(this.send(convIdIn, textIn, mode, optsIn));
     this.waiting++;
     const stops = this.stops;

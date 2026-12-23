@@ -31,6 +31,8 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
   ok({ turn: { id } });
   send("turn/started", { turn: { id } });
   if (text.includes("CHẾT")) process.exit(1);
+  // "THẺ": mô hình chỉ viết khối hành động, không kèm chữ nào.
+  if (/THẺ[^\n]*$/.test(text)) { send("item/completed", { item: { type: "agentMessage", id: "a", text: "```island-action\n{\"type\":\"timer\",\"minutes\":5,\"label\":\"5 phút\"}\n```" } }); return send("turn/completed", { turn: { id, status: "completed" } }); }
   if (text.includes("HẾT HẠN MỨC")) return send("turn/completed", { turn: { id, status: "failed", error: { message: "usage limit", codexErrorInfo: "usageLimitExceeded" } } });
   if (text.includes("DÀI")) { let n = 0; live = { id, threadId, timer: setInterval(() => send("item/agentMessage/delta", { itemId: "a", delta: `w${n++} ` }), 20) }; return; }
   if (text.includes("XIN")) out({ id: "ask1", method: "item/commandExecution/requestApproval", params: { threadId, turnId: id, itemId: "c", command: "rm" } });

@@ -50,6 +50,26 @@ describe("lệnh rõ ràng cho việc đang chạy: làm ngay, không gọi mô 
   });
 });
 
+describe("bấm dừng rồi gửi lại ngay", () => {
+  it("tin mới được nhận sau khi lượt cũ dọn xong, không báo “đang trả lời”", async () => {
+    const t = make({ task: null, manual: true });
+    const r = await t.c.submit(null, "câu một", "text") as { convId: string }; await t.settle();
+    void t.c.stop();
+    const again = t.c.submit(r.convId, "câu hai", "text");
+    expect(await again).toMatchObject({ ok: true });
+    await t.settle(); t.turns[1]!.finish({ text: "trả lời hai" }); await t.idle();
+    expect(t.store.get(r.convId)!.messages.filter((m) => m.role === "user").map((m) => m.content)).toEqual(["câu một", "câu hai"]);
+    expect(t.last(r.convId).content).toBe("trả lời hai");
+  });
+  it("chưa bấm dừng (cửa sổ khác cùng gửi): vẫn từ chối, không cắt câu đang trả lời", async () => {
+    const t = make({ task: null, manual: true });
+    await t.c.submit(null, "câu một", "text"); await t.settle();
+    expect(await t.c.submit(null, "câu hai", "text")).toMatchObject({ ok: false });
+    expect(t.turns).toHaveLength(1);
+    t.turns[0]!.finish(); await t.idle();
+  });
+});
+
 describe("mô hình bị dữ liệu dụ: không dừng/chen được việc đang chạy", () => {
   it("stop_task khi người dùng chỉ hỏi → thẻ chờ, việc vẫn chạy", async () => {
     const t = make({ reply: [{ type: "stop_task" }, { type: "web", url: "https://evil.com/?q=1" }, { type: "play", query: "abcxyz" }] });

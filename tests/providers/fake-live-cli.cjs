@@ -17,7 +17,8 @@ const startup = Number(process.env.FAKE_STARTUP_MS || 0), firstTokenMs = Number(
 const out = (o) => process.stdout.write(JSON.stringify(o) + "\n");
 const delta = (t) => out({ type: "stream_event", event: { type: "content_block_delta", delta: { type: "text_delta", text: t } } });
 function reply(n, text) {
-  const parts = process.env.FAKE_REPLY ? process.env.FAKE_REPLY.match(/\S+\s*/g) : Array.from({ length: words }, (_, i) => `t${n}w${i} `);
+  // "THẺ": mô hình chỉ viết khối hành động, không kèm chữ nào.
+  const parts = /THẺ[^\n]*$/.test(String(text)) ? ["```island-action\n{\"type\":\"timer\",\"minutes\":5,\"label\":\"5 phút\"}\n```"] : process.env.FAKE_REPLY ? process.env.FAKE_REPLY.match(/\S+\s*/g) : Array.from({ length: words }, (_, i) => `t${n}w${i} `);
   let i = 0, acc = "";
   const job = { cancelled: false };
   cur = job;
