@@ -1,4 +1,6 @@
 import type { SettingsSection } from "../core/m7-types";
+import type { SkipReason } from "../core/settings-export";
+import { st, type SKey } from "./settings-i18n";
 
 /**
  * Lớp mỏng gọi kênh `cfg:*` (do ui-cfg ở main hiện thực): xuất/nhập cấu hình, đặt lại theo mục/toàn bộ.
@@ -27,6 +29,21 @@ export function normalizeImportReport(raw: unknown): ImportReport {
     return "";
   }).filter(Boolean);
   return { accepted: Array.isArray(acc) ? acc.length : num(acc), skippedCount: Array.isArray(sk) ? sk.length : num(sk), skipped: names };
+}
+
+const WHY: Partial<Record<SkipReason, SKey>> = { unknown: "backup.why.unknown", forbidden: "backup.why.forbidden", invalid: "backup.why.invalid", sensitive: "backup.why.sensitive" };
+/** Câu báo sau khi nhập: sai tệp / tệp của bản mới hơn thì nói thẳng; còn lại đếm mục và nêu lý do bỏ qua bằng lời (không lộ mã nội bộ). */
+export function importMessage(r: ImportReport, lang: "vi" | "en"): string {
+  const reason = (x: string) => /\(([a-z-]+)\)$/.exec(x)?.[1] as SkipReason | undefined;
+  if (!r.accepted && r.skipped.length === 1) {
+    const only = reason(r.skipped[0]!);
+    if (only === "bad-format") return st(lang, "backup.importWrong");
+    if (only === "unsupported-version") return st(lang, "backup.importNewer");
+    if (only === "too-large") return st(lang, "backup.importBig");
+  }
+  if (!r.skippedCount) return r.accepted ? st(lang, "backup.importDone", { a: r.accepted }) : st(lang, "backup.importNone");
+  const list = r.skipped.slice(0, 8).map((x) => { const w = WHY[reason(x) as SkipReason]; return w ? x.replace(/\([a-z-]+\)$/, `(${st(lang, w)})`) : x; });
+  return [r.accepted ? st(lang, "backup.importReport", { a: r.accepted, s: r.skippedCount }) : st(lang, "backup.importNone"), list.length ? st(lang, "backup.importSkipped", { list: list.join(", ") + (r.skippedCount > list.length ? "…" : "") }) : ""].filter(Boolean).join(" ");
 }
 
 /** Khớp MAX_IMPORT_BYTES của main (core/settings-export.ts). */

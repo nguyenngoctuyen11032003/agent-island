@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { Icon } from "./icons";
 import { slug } from "./settings-ui-search";
+import { commitNumber } from "./settings-model";
 import { isRealKey } from "./i18n/ime";
 
 /* Khối giao diện dùng chung cho trang Cài đặt (tách từ Settings.tsx ở Phase 0 để các tab tính năng dùng lại, không đổi hành vi). */
@@ -120,12 +121,9 @@ export function Num({ v, set, min, max, unit, label }: { v: number; set(n: numbe
   useEffect(() => { if (!edit) setX(String(v)); }, [v, edit]);
   const commit = () => {
     setEdit(false);
-    let n = Math.round(Number(x));
-    if (x.trim() === "" || !Number.isFinite(n)) { setX(String(v)); return; }
-    if (min !== undefined) n = Math.max(min, n);
-    if (max !== undefined) n = Math.min(max, n);
-    setX(String(n));
-    if (n !== v) set(n);
+    const r = commitNumber(x, v, min, max);
+    setX(r.text);
+    if (r.save !== undefined) set(r.save);
   };
   useFlushOnUnload(() => { if (edit) commit(); });
   return <span className="num"><input type="number" aria-label={name} min={min} max={max} value={x} onFocus={() => setEdit(true)} onChange={(e) => { setEdit(true); setX(e.target.value); }} onBlur={commit} onKeyDown={(e) => { if (isRealKey(e)) e.currentTarget.blur(); if (isRealKey(e, "Escape")) { setX(String(v)); setEdit(false); } }} />{unit && <em>{unit}</em>}</span>;

@@ -64,6 +64,9 @@ function subscribe(cb: () => void): () => void {
 // Snapshot phải ổn định (cùng chuỗi → cùng giá trị) để useSyncExternalStore không lặp vô hạn.
 const getKey = () => `${readSetting()}|${hasWindow() && window.matchMedia(MQ).matches ? 1 : 0}`;
 
+/** Đọc một lần, ngoài React (lúc sắp cuộn mượt…): có nên giảm chuyển động không. */
+export const reducedMotionNow = (): boolean => resolveReducedMotion(readSetting(), hasWindow() && window.matchMedia(MQ).matches);
+
 /** Kết hợp `prefers-reduced-motion` với cài đặt riêng (cài đặt "reduced"/"full" thắng hệ thống). */
 export function useMotionPrefs(): MotionPrefs {
   const key = useSyncExternalStore(subscribe, getKey, () => "system|0");

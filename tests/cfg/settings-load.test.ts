@@ -46,6 +46,24 @@ describe("nạp config (A6-05)", () => {
     expect(s.modules.agents).toBe(false); expect(s.modules.media).toBe(true);
     expect((s as unknown as Record<string, unknown>).unknownKey).toBe(1);
   });
+  it("giá trị liệt kê lạ, phần tử danh sách sai kiểu, công tắc module không phải bật/tắt → mặc định; phần đúng giữ", async () => {
+    writeFileSync(cfg(), JSON.stringify({
+      theme: "", accent: "do", assistantProvider: "openai", voiceLang: "fr", voiceQuality: "ultra", voiceEngine: "x", motion: "fast", powerSaver: "max", display: "foo", language: "jp",
+      hiddenProjects: ["D:/a", 1, null], projectNames: { a: 5, b: "Tên", c: null }, tabOrder: ["notes", 3], modules: { media: "off", system: false, calls: null },
+    }));
+    const s = await load();
+    const { DEFAULTS } = await import("../../src/main/settings");
+    for (const k of ["theme", "accent", "assistantProvider", "voiceLang", "voiceQuality", "voiceEngine", "motion", "powerSaver", "display", "language"] as const) expect(s[k], k).toEqual(DEFAULTS[k]);
+    expect(s.hiddenProjects).toEqual(["D:/a"]);
+    expect(s.projectNames).toEqual({ b: "Tên" });
+    expect(s.tabOrder).toEqual(["notes"]);
+    expect(s.modules).toMatchObject({ media: true, system: false, calls: true });
+  });
+  it("giá trị liệt kê hợp lệ khác mặc định được giữ nguyên", async () => {
+    const mine = { theme: "aurora", accent: "#112233", assistantProvider: "api", voiceLang: "en", voiceQuality: "fast", voiceEngine: "whisper", motion: "reduced", powerSaver: "on", display: "cursor", language: "en" };
+    writeFileSync(cfg(), JSON.stringify(mine));
+    expect(await load()).toMatchObject(mine);
+  });
 });
 
 describe("chức năng Agent: cài mới ẩn, người dùng cũ giữ nguyên (i-first)", () => {
