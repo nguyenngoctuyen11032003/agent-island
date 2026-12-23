@@ -51,6 +51,16 @@ for (const [name, inp] of [["work", work], ["computer", computer]] as const) des
   });
 });
 
+describe("nói/gõ thêm khi phiên điều khiển máy đang tạm dừng vì người dùng chạm máy", () => {
+  it("lời của chính người dùng = làm tiếp (không phải bấm thêm Tiếp tục); trợ lý tự giao lại việc thì KHÔNG được mở lại phiên", async () => {
+    let resumed = 0; const r = setup({ cu: { ...cu(), resume: () => { resumed++; return true; } } });
+    await r.svc.start(computer); r.procs[0]!.out(L.replay(computer.task));
+    expect(await r.svc.start({ ...computer, provider: "auto", task: "vẽ thêm con gà" })).toMatchObject({ steered: true }); expect(resumed).toBe(0);
+    expect(r.svc.steer("đổi sang màu xanh", "c1")).toEqual({ ok: true }); expect(resumed).toBe(1);
+    expect(r.svc.steer("", "c1").ok).toBe(false); expect(r.svc.steer("x", "c2").ok).toBe(false); expect(resumed).toBe(1); // không chen được thì cũng không làm tiếp
+  });
+});
+
 describe("chen lệnh — trường hợp biên", () => {
   it("chen sát lúc xong: chờ lượt kế rồi báo gộp một lần", async () => {
     const r = setup();

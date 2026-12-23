@@ -244,7 +244,7 @@ export class AgentService {
   private join(inp: StartInput): StartResult | null {
     const r = this.run;
     if (!r || r.ended || !STEERABLE.includes(r.state) || !this.belongs(r, inp)) return null;
-    return this.steer(inp.task).ok ? { ok: true, id: r.id, steered: true } : null;
+    return this.steerIn(inp.task).ok ? { ok: true, id: r.id, steered: true } : null;
   }
 
   private enqueue(inp: StartInput): StartResult {
@@ -433,6 +433,14 @@ ${task}`;
 
   /** Chen thêm yêu cầu vào việc đang chạy (hoặc nối tiếp nếu vừa xong lượt). `convId`: chỉ khi việc đó thuộc đúng cuộc trò chuyện. */
   steer(text: unknown, convId?: string): { ok: boolean; code?: string } {
+    const res = this.steerIn(text, convId);
+    // Đây là lời của chính người dùng: nếu họ vừa chạm máy làm phiên tạm dừng để gõ câu này thì làm tiếp luôn. (Hành động đang giữ không tự chạy: trợ lý phải nhìn lại màn hình trước.)
+    if (res.ok && this.run?.cu) this.d.cu.resume?.();
+    return res;
+  }
+
+  /** Như `steer` nhưng không đụng phiên điều khiển máy (yêu cầu do trợ lý giao lại cũng đi đường này). */
+  private steerIn(text: unknown, convId?: string): { ok: boolean; code?: string } {
     const r = this.run;
     if (!r || r.ended || (convId !== undefined && r.convId !== convId.slice(0, 200))) return { ok: false, code: "not-running" };
     if (r.state === "followup") return this.send(text);

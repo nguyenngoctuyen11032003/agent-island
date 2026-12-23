@@ -32,5 +32,8 @@ export function buildMcpConfig(): McpConfig | null {
   try { return buildMcpConfigFor({ script: installMcpServer(), port: c.port, token: c.token }); } catch { return null; }
 }
 
+/** NGƯỜI DÙNG vừa gõ/nói thêm yêu cầu cho việc đang chạy: phiên đang tạm dừng vì họ chạm máy thì làm tiếp như bấm Tiếp tục. Chỉ gọi cho lời của chính người dùng, không cho yêu cầu do mô hình tự sinh. */
+export function resumeCuSession(): boolean { return svc?.resume() ?? false; }
+
 /** Trợ lý đề xuất một phiên: hiện thẻ xác nhận ở overlay. true nếu người dùng đồng ý (và phiên đã bắt đầu). Không bao giờ tự bắt đầu. */
 export function proposeCuSession(minutes = 30): Promise<boolean> { return svc ? svc.propose(minutes) : Promise.resolve(false); }
