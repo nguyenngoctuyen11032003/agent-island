@@ -48,7 +48,7 @@ CLI (claude/codex) ──stdio──> src/mcp/cu-server (cu-mcp.js, tự chứa,
 - Overlay `setContentProtection(true)` ⇒ **không lọt vào ảnh chụp**; cửa sổ của app cũng được bảo vệ trong phiên (người gác tự bật).
 - Phím dừng khẩn cấp toàn cục (mặc định Ctrl+Alt+Shift+S, đổi được; chỉ đăng ký khi có phiên). Dừng khi người dùng động vào chuột/phím (tạm dừng + thẻ "Tiếp tục"), khi khóa máy/ngủ/màn hình UAC.
 - Nhật ký cục bộ `~/.agent-island/cu-audit.jsonl`, đã che bí mật, không ghi chữ nhạy cảm; xóa được trong Cài đặt. Không telemetry; không gửi gì ra ngoài ngoài ảnh chụp mà chính nhà cung cấp AI của người dùng nhận.
-- Hỏi duyệt: hết 60 s = **TỪ CHỐI**. Hành động chạy tuần tự. Mức phiên `ask-medium` (hỏi từ rủi ro vừa) hoặc `ask-high` (chỉ hỏi rủi ro cao); **rủi ro cao luôn hỏi ở cả hai mức**; `blocked` không bao giờ chạy.
+- Hỏi duyệt: hết 60 s = **TỪ CHỐI**. Hành động chạy tuần tự. Mức phiên `ask-medium` (hỏi từ rủi ro vừa) hoặc `ask-high` (chỉ hỏi rủi ro cao); **rủi ro cao luôn hỏi ở cả hai mức**; lần đầu nhấp/gõ vào mỗi ứng dụng trong phiên cũng luôn hỏi (`medium:new-app`), kéo thả sang ứng dụng khác là rủi ro cao (`high:drop`); `blocked` không bao giờ chạy.
 - Chữ trong ảnh/cửa sổ do trang web/ứng dụng tạo ra được coi là KHÔNG tin cậy (`untrusted`): văn bản gõ chứa từ khóa nguy hiểm được nâng lên rủi ro cao.
 
 ### Bảng rủi ro × hành động

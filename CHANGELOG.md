@@ -6,6 +6,12 @@
 
 ## [Chưa phát hành]
 
+### Điều khiển máy: hỏi theo từng ứng dụng (2026-12-24)
+
+- **Mỗi ứng dụng phải được cho phép một lần trong mỗi phiên**, kể cả ở mức chỉ hỏi việc rủi ro cao. Trước đây ở mức đó trợ lý nhấp và gõ được vào mọi ứng dụng đang mở; chọn nhầm cửa sổ là gõ thẳng vào ứng dụng thật.
+- **Thẻ hỏi ghi rõ ứng dụng và tên cửa sổ** sẽ nhận thao tác.
+- **Kéo thả sang ứng dụng khác luôn hỏi**, vì thả một tệp vào khung chat là gửi tệp đó đi.
+
 ### Rà soát toàn diện: trợ lý, giọng nói, điều khiển máy, Cài đặt (2026-12-23)
 
 - **Mở cửa sổ của phiên:** tới đúng cửa sổ VS Code, Windows Terminal hay console của phiên đó, thay vì chọn cửa sổ trên cùng cùng loại.
