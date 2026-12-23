@@ -80,7 +80,11 @@ export interface RunRequest {
 }
 
 /** (h-vfast) Cấu hình để khởi động trước một phiên nói trực tiếp. Chỉ khởi động tiến trình, KHÔNG gửi câu hỏi nào. */
-export interface WarmRequest { live?: "voice" | "text"; model?: string; effort?: string; system: string }
+export interface WarmRequest {
+  live?: "voice" | "text"; model?: string; effort?: string; system: string;
+  /** Cuộc trò chuyện sắp nhắn (thiếu = cuộc mới). Phiên giữ sống đang nhớ cuộc khác thì dựng lại NGAY lúc này, thay vì lúc bấm gửi. */
+  convId?: string;
+}
 
 export type StreamErrorCode = "not_installed" | "not_logged_in" | "rate_limited" | "timeout" | "cancelled" | "failed";
 
@@ -103,6 +107,8 @@ export interface ProviderSuggestion {
 export interface ChatProvider {
   id: ProviderId;
   detect(): Promise<ProviderStatus>;
+  /** Như detect() nhưng kết quả "dùng được" đã quá hạn thì trả ngay và làm mới ở nền (lúc giao việc, không bắt người dùng chờ CLI chạy). */
+  detectFast?(): Promise<ProviderStatus>;
   listModels(): Promise<ModelInfo[]>;
   /** Luồng kết thúc bằng đúng MỘT sự kiện "done" hoặc "error". Hủy qua req.signal → error "cancelled". */
   run(req: RunRequest): AsyncIterable<StreamEvent>;

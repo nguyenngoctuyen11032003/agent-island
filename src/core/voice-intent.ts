@@ -84,6 +84,9 @@ const LEAD = new Set(["hay", "lam on", "vui long", "xin", "ban oi", "oi", "tro l
 /** Đuôi lịch sự/đệm: bỏ trước khi lấy tên ứng dụng. */
 const TAIL = /\s+(?:(?:giup|cho|gium|dum|giup toi|cho toi|giup minh|cho minh|giup em|nhe|nha|di|ngay|ngay bay gio|bay gio|lien|ra|len|duoc khong|a|nao|please|for me|now|right now|up|thanks|thank you|app|application|ung dung|phan mem)(?=\s|$))+$/;
 
+/** Hỏi cách làm, hỏi đã làm chưa, than hỏng ("mở chrome thế nào", "mở chrome chưa", "mở zalo bị lỗi"): không phải nhờ mở. "Mở … được không" là nhờ lịch sự (đuôi đã bỏ). */
+const NOT_ORDER = /(?:^|\s)(?:thế nào|như thế|thế|kiểu gì|kiểu|cách nào|cách|sao|chưa|không|bị|lỗi|the nao|nhu the|the|kieu gi|kieu|cach nao|chua|khong|bi loi)$|(?:^|\s)(?:thế nào|kiểu gì|cách nào|không được|bị|the nao|kieu gi|cach nao|khong duoc|bi loi)(?:\s|$)/i;
+
 /** Tách câu thành (động từ, tên đã nói). Không biết gì về danh sách ứng dụng. */
 export function parseOpenIntent(text: string): OpenIntent | null {
   const words = String(text ?? "").normalize("NFC").replace(/[.,!?…"“”;:]/g, " ").split(/\s+/).filter(Boolean);
@@ -117,7 +120,7 @@ export function parseOpenIntent(text: string): OpenIntent | null {
     suffix = rw.slice(kept).join(" ");
   }
   spoken = spoken.replace(/^(?:ứng dụng|ung dung|app|application|chương trình|phần mềm|the|my)\s+/i, "").trim();
-  if (!spoken || fold(spoken).length < 2) return null;
+  if (!spoken || fold(spoken).length < 2 || (lang === "vi" && NOT_ORDER.test(spoken))) return null;
   return { verb, lang, prefix, spoken, suffix };
 }
 
@@ -130,6 +133,12 @@ const VERB_FORMS: Array<[string, "vi" | "en", string[]]> = [
   ["mở", "vi", ["mở", "mọc", "mơ", "mợ"]], ["chạy", "vi", ["chạy", "trại", "chày"]], ["khởi động", "vi", ["khởi động", "khởi đông", "thở động"]], ["bật", "vi", ["bật", "bạt"]],
 ];
 const LOOSE_VERB_SIM = 0.7;
+/**
+ * Tiếng có nghĩa riêng mà nghe gần "chạy/bật/mở/open": "tắt Zalo", "cài Zalo", "kill Chrome" là việc KHÁC, hỏi lại "Mở Zalo nhé?" là hiểu ngược ý.
+ * Không chặn tiếng dễ là "mở"/"chạy" nghe lệch ("mới", "mỗi", "cháy"…): những câu đó vẫn chỉ được hỏi lại chứ không tự mở.
+ */
+const OTHER_WORDS = new Set(("tắt đóng thoát cài gỡ xóa xoá tải tìm dùng dừng đừng gọi gửi nhắn chat có của qua khi vì về bài tạo sửa thôi chọn kéo thay cắt đặt cho cái con cô chú bác cậu tôi bạn anh em bán cần còn cũng đang đến tại tên trên thêm tay "
+  + "thấy thì trả trong từ và với là một nếu tối sáng quá quên chưa không nói hỏi kể giao giặt khóa khoá chặn chờ đợi tốt cả các call kill close quit put make chat tat dong thoat cai go xoa tai tim dung goi gui nhan").split(" "));
 
 function parseLooseIntent(text: string, apps: readonly AppCandidate[]): { intent: OpenIntent; match: AppMatch } | null {
   const words = String(text ?? "").normalize("NFC").replace(/[.,!?…"“”;:]/g, " ").split(/\s+/).filter(Boolean);
@@ -137,6 +146,7 @@ function parseLooseIntent(text: string, apps: readonly AppCandidate[]): { intent
   for (const k of [1, 2]) {
     if (words.length <= k) continue;
     const head = words.slice(0, k).join(" ");
+    if (k === 1 && OTHER_WORDS.has(head.toLowerCase())) continue;
     let best: { verb: string; lang: "vi" | "en"; sim: number } | null = null;
     for (const [verb, lang, forms] of VERB_FORMS) for (const form of forms) {
       // Cụm 2 từ chỉ nhận khi ĐÚNG một cách đọc đã biết (so theo âm quá dễ nhầm: "tôi dùng" ≈ "khởi động"); 1 từ thì so theo âm.
@@ -149,13 +159,15 @@ function parseLooseIntent(text: string, apps: readonly AppCandidate[]): { intent
     let spoken = rest, suffix = "";
     if (tail) { const kept = fold(rest).slice(0, tail.index).trim().split(" ").filter(Boolean).length; const rw = rest.split(/\s+/).filter(Boolean); spoken = rw.slice(0, kept).join(" "); suffix = rw.slice(kept).join(" "); }
     spoken = spoken.replace(/^(?:ứng dụng|ung dung|app|application|chương trình|phần mềm|the|my)\s+/i, "").trim();
-    if (!spoken) continue;
+    if (!spoken || NOT_ORDER.test(spoken)) continue;
     const match = matchApp(spoken, apps, { lang: best.lang });
     // Hai bằng chứng: động từ gần âm VÀ tên ứng dụng khớp rất chắc (đúng tên hoặc ≥ HIGH).
     if (match && match.confidence === "high") return { intent: { verb: best.verb, lang: best.lang, prefix: "", spoken, suffix }, match };
   }
   return null;
 }
+
+const GENERAL_VERB = /(?:^| )(?:go to|goto|vao) /;
 
 export interface OpenResolveOptions {
   /** Cho phép động từ bị nghe sai nặng (chỉ để HỎI LẠI người dùng, không để tự sửa chữ). */
@@ -185,6 +197,8 @@ export function resolveOpenCommand(text: string, apps: readonly AppCandidate[], 
   if (!apps.length) return null;
   let intent = parseOpenIntent(text);
   let match = intent ? matchApp(intent.spoken, apps, { lang: intent.lang }) : null;
+  // "go to work", "vào việc thôi", "start work" là lời nói thường: sau động từ chung chung chỉ nhận đúng tên ứng dụng, không đoán theo âm.
+  if (match && !match.exact && intent && (GENERAL_VERB.test(fold(text)) || (intent.verb !== "open" && intent.lang === "en" && /^(?:the )?work$/.test(fold(intent.spoken))))) return null;
   let loose = false;
   if (!match && o.loose) {
     const l = parseLooseIntent(text, apps);

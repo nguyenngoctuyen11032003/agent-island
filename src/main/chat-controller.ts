@@ -1,5 +1,6 @@
+import { fold } from "../core/app-match";
 import { groundedAction, settleAction } from "../core/auto-ground";
-import { autoRunnable, validateAction, validateRemember, visibleText, type IslandAction } from "../core/actions";
+import { autoRunnable, describeAction, validateAction, validateRemember, visibleText, type IslandAction } from "../core/actions";
 import { parseRemember } from "../core/memory";
 import { isFiller, parseTaskCommand, settleSteer, type TaskState } from "../core/task-talk";
 import { voiceVerdict } from "../core/voice-intent";
@@ -77,7 +78,7 @@ export interface ChatDeps {
   /** Nhịp riêng cho chế độ giọng nói (mặc định 16 ms): chữ đến tai nhanh hơn, giao diện vẫn gộp theo khung hình. */
   voiceThrottleMs?: number;
   /** Khởi động trước phiên nói trực tiếp (chỉ dựng tiến trình, không gửi câu hỏi) / kết thúc. */
-  warmLive?(o: { mode?: ChatMode; provider?: ProviderId; model?: string; effort?: string; projects: string[] }): Promise<void>;
+  warmLive?(o: { mode?: ChatMode; provider?: ProviderId; model?: string; effort?: string; projects: string[]; /** Cuộc trò chuyện sắp nhắn; thiếu = cuộc mới. */ convId?: string }): Promise<void>;
   endLive?(): void;
   /** Nhà máy hàm đo độ trễ theo tin nhắn (undefined = không đo). */
   traceFor?(msgId: string): ConverseIn["trace"];
@@ -194,8 +195,11 @@ export class ChatController {
    * và trả lời cả hai ý; sắp xong thì để xong (khối hành động nằm cuối câu trả lời, ngắt là mất việc). Chỉ ngắt CÂU TRẢ LỜI, không bao giờ đụng việc đang chạy.
    */
   submit(convIdIn: string | null, textIn: string, mode: ChatMode, optsIn?: unknown): Promise<ReturnType<ChatController["send"]>> {
+    // Vừa bấm dừng mà lượt cũ chưa dọn xong: chờ nó rồi nhận tin mới, không báo "đang trả lời".
+    if (mode !== "voice" && this.current?.ctl.signal.aborted) return within(this.running, ELSEWHERE_MS).then(() => this.send(convIdIn, textIn, mode, optsIn));
     if (mode !== "voice" || (!this.current && !this.waiting)) return Promise.resolve(this.send(convIdIn, textIn, mode, optsIn));
     this.waiting++;
+    const stops = this.stops;
     const job = this.turns.then(async () => {
       try {
         const cur = this.current;
@@ -204,6 +208,8 @@ export class ChatController {
           if (!same || cur.partial) await within(this.running, same ? this.d.yieldMs ?? YIELD_MS : ELSEWHERE_MS);
           if (same && this.current === cur) { cur.ctl.abort(); await this.running; this.interrupted = cur.convId; }
         }
+        // Người dùng đã bấm dừng trong lúc câu này còn chờ: dừng là dừng cả nó.
+        if (stops !== this.stops) return { ok: false, message: "Đã dừng." } as const;
         return this.send(convIdIn, textIn, mode, optsIn);
       } finally { this.waiting--; }
     });
@@ -211,6 +217,8 @@ export class ChatController {
     return job;
   }
   private waiting = 0;
+  /** Số lần bấm dừng: câu nói xếp hàng từ trước lần dừng gần nhất thì bỏ. */
+  private stops = 0;
 
   /**
    * Hành động có được tự chạy không (không chờ bấm thẻ): theo `autoAct` và phải có gốc trong LỜI của người dùng (core/auto-ground.ts), nên dữ liệu
@@ -233,8 +241,9 @@ export class ChatController {
     const d = parseDeviceIntent(question, task ? [task.task, ...task.steers].join("\n") : undefined);
     if (d) return out(describeDevice(d.action, d.lang === "vi") + ".", d.action);
     const w = parseWebIntent(question);
-    const app = w ? null : this.d.openApp?.(question);
-    if (app) return out(app.lang === "en" ? `Opening ${app.label}.` : `Mình mở ${app.label} nhé.`, { type: "open", query: app.label });
+    const app = w?.type === "play" ? null : this.d.openApp?.(question);
+    // Vừa là trang vừa là ứng dụng đã cài ("mở Claude"): mở ứng dụng, giống khi nói trực tiếp.
+    if (app && (w?.type !== "web" || ` ${fold(app.label)} `.includes(` ${fold(w.label)} `))) return out(app.lang === "en" ? `Opening ${app.label}.` : `Mình mở ${app.label} nhé.`, { type: "open", query: app.label });
     if (w?.type === "web") return out(w.lang === "en" ? `Opening ${w.label}.` : `Mình mở ${w.label} nhé.`, { type: "web", url: w.url });
     if (w?.type === "play") return out(w.lang === "en" ? `Opening ${w.query} on YouTube.` : `Mình mở ${w.query} trên YouTube nhé.`, { type: "play", query: w.query });
     return null;
@@ -313,7 +322,7 @@ export class ChatController {
     const provider = isProviderId(raw.provider) ? raw.provider : conv?.provider;
     const model = typeof raw.model === "string" && (raw.model === "" || isModelId(raw.model)) ? raw.model : provider && provider === conv?.provider ? conv?.model : undefined;
     const effort = (EFFORTS as readonly unknown[]).includes(raw.effort) ? (raw.effort as string) : undefined;
-    try { await this.d.warmLive({ mode: raw.mode === "text" ? "text" : "voice", ...(provider ? { provider } : {}), ...(model !== undefined ? { model } : {}), ...(effort ? { effort } : {}), projects: this.d.projects() }); return { ok: true }; }
+    try { await this.d.warmLive({ mode: raw.mode === "text" ? "text" : "voice", ...(provider ? { provider } : {}), ...(model !== undefined ? { model } : {}), ...(effort ? { effort } : {}), ...(conv ? { convId: conv.id } : {}), projects: this.d.projects() }); return { ok: true }; }
     catch { return { ok: false }; }
   }
   endLive(): { ok: true } { try { this.d.endLive?.(); } catch { /* không có gì để tắt */ } return { ok: true }; }
@@ -400,6 +409,7 @@ export class ChatController {
    * Trả Promise xong khi lượt đã dọn xong (tiến trình con đã bị kill), tối đa `waitMs` để thoát app không bị treo. Main gọi lúc before-quit.
    */
   stop(waitMs = 5000): Promise<void> {
+    this.stops++;
     this.current?.ctl.abort();
     const running = this.running;
     if (!running) return Promise.resolve();
@@ -486,4 +496,7 @@ export class ChatController {
 /** Chờ `p` xong nhưng không quá `ms`. */
 const within = (p: Promise<unknown> | null, ms: number): Promise<void> => new Promise((resolve) => { const t = setTimeout(resolve, ms); void Promise.resolve(p).finally(() => { clearTimeout(t); resolve(); }); });
 
-const toPast = (messages: ChatMessage[]): Past => messages.filter((m) => !m.error && m.content.trim()).map((m) => ({ role: m.role, content: m.content }));
+const STATE: Record<string, string> = { done: "đã làm", failed: "làm không được", dismissed: "người dùng bỏ qua" };
+/** Câu trả lời chỉ có thẻ hành động vẫn phải có mặt trong lịch sử, nếu không mô hình tưởng yêu cầu đó chưa ai làm. */
+const cardsOnly = (m: ChatMessage): string => (m.role === "assistant" && m.actions?.length ? m.actions.map((a) => `(${describeAction(a.action)}: ${STATE[a.state] ?? "đang chờ người dùng bấm"})`).join("\n") : "");
+export const toPast = (messages: ChatMessage[]): Past => messages.filter((m) => !m.error).map((m) => ({ role: m.role, content: m.content.trim() ? m.content : cardsOnly(m) })).filter((m) => m.content.trim());

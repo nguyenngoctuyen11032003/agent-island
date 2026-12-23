@@ -313,6 +313,26 @@ function item(id: OutgoingSource, label: string, r: SanitizeResult | null, inclu
   };
 }
 
+const CUT = /\n\[… đã lược \d+ ký tự ở giữa …\]\n/;
+/**
+ * Rút ngắn một tin cũ nhưng giữ cả ĐẦU lẫn CUỐI: kết luận của câu trả lời dài và yêu cầu chốt của tin dài thường nằm ở cuối.
+ * Kết quả không bao giờ dài hơn `max`, và rút lại lần nữa với cùng `max` thì giữ nguyên.
+ */
+export function clipMiddle(text: string, max: number): string {
+  if (text.length <= max) return text;
+  const room = max - 48;
+  if (room < 40) return text.slice(0, Math.max(0, max));
+  let a = Math.ceil(room * 0.6), b = text.length - (room - a);
+  if (/[\uD800-\uDBFF]/.test(text[a - 1]!)) a--;
+  if (/[\uDC00-\uDFFF]/.test(text[b]!)) b++;
+  return `${text.slice(0, a)}\n[… đã lược ${b - a} ký tự ở giữa …]\n${text.slice(b)}`;
+}
+/** `full` có chứa tin `shown` không, kể cả khi `shown` là bản đã rút giữa của nó. */
+export const holdsText = (full: string, shown: string): boolean => {
+  const parts = shown.split(CUT).map((s) => s.trim()).filter(Boolean);
+  return parts.length > 0 && parts.every((s) => full.includes(s));
+};
+
 /**
  * Ghép lời nhắc gửi cho mô hình. ĐÂY là nơi DUY NHẤT ghép: converse() dùng `messages`, giao diện dùng `items`/`total`
  * (buildOutgoingPreview). Mọi đoạn văn bản đều qua sanitizeForModel — câu hỏi, tin cũ, agent, lịch, hộp thư, tệp đính kèm.
@@ -329,7 +349,7 @@ export function composeOutgoing(p: OutgoingParts): Composed {
     for (const m of pastRaw) {
       const r = sanitizeForModel(m.content);
       reds.push(r);
-      messages.push({ role: m.role, content: r.text.slice(0, max) });
+      messages.push({ role: m.role, content: clipMiddle(r.text, max) });
     }
     items.push({ id: "history", label: LABELS.history, included: true, chars: messages.reduce((a, m) => a + m.content.length, 0), redactions: mergeRed(reds.map((r) => r.redactions)) });
   }

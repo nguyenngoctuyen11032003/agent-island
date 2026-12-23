@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -47,6 +47,17 @@ describe("CLI giả THẬT (tiến trình con) qua service + broker", () => {
     expect(t.svc.view()!.summary).toBe("Đã chạy xong.");
     expect(t.svc.send("làm tiếp").ok).toBe(true);
     await until(() => t.svc.view()?.state === "followup" && (t.svc.view()!.items.filter((i) => i.k === "user").length === 2) && t.svc.view()!.summary === "lượt hai");
+    t.svc.stop();
+  });
+  it("thư mục có dấu cách và tiếng Việt: CLI chạy đúng ở đó, việc và kết quả giữ nguyên chữ", async () => {
+    const t = build("auto");
+    const cwd = join(t.dir, "Dự án của tôi (bản 2)");
+    mkdirSync(cwd);
+    expect((await t.svc.start({ task: "đọc “ghi chú.txt” giúp mình", cwd })).ok).toBe(true);
+    await until(() => t.svc.view()?.state === "followup");
+    expect(realpathSync.native(String(t.lines()[0]!.cwd)).normalize("NFC")).toBe(realpathSync.native(cwd).normalize("NFC"));
+    expect(JSON.stringify(t.lines().find((l) => l.user))).toContain("đọc “ghi chú.txt” giúp mình");
+    expect(t.svc.view()!.summary).toBe("xong");
     t.svc.stop();
   });
   it("island TỪ CHỐI ⇒ CLI nhận deny", async () => {

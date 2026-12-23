@@ -50,6 +50,35 @@ describe("lệnh rõ ràng cho việc đang chạy: làm ngay, không gọi mô 
   });
 });
 
+describe("bấm dừng rồi gửi lại ngay", () => {
+  it("tin mới được nhận sau khi lượt cũ dọn xong, không báo “đang trả lời”", async () => {
+    const t = make({ task: null, manual: true });
+    const r = await t.c.submit(null, "câu một", "text") as { convId: string }; await t.settle();
+    void t.c.stop();
+    const again = t.c.submit(r.convId, "câu hai", "text");
+    expect(await again).toMatchObject({ ok: true });
+    await t.settle(); t.turns[1]!.finish({ text: "trả lời hai" }); await t.idle();
+    expect(t.store.get(r.convId)!.messages.filter((m) => m.role === "user").map((m) => m.content)).toEqual(["câu một", "câu hai"]);
+    expect(t.last(r.convId).content).toBe("trả lời hai");
+  });
+  it("chưa bấm dừng (cửa sổ khác cùng gửi): vẫn từ chối, không cắt câu đang trả lời", async () => {
+    const t = make({ task: null, manual: true });
+    await t.c.submit(null, "câu một", "text"); await t.settle();
+    expect(await t.c.submit(null, "câu hai", "text")).toMatchObject({ ok: false });
+    expect(t.turns).toHaveLength(1);
+    t.turns[0]!.finish(); await t.idle();
+  });
+});
+
+it("nói liên tiếp nhanh ba câu: không câu nào rơi, đúng thứ tự, mỗi lúc chỉ một lượt chạy", async () => {
+  const t = make({ task: null, yieldMs: 5 });
+  const first = await t.c.submit(null, "câu một nhé bạn", "voice") as { convId: string };
+  const rest = [t.c.submit(first.convId, "câu hai nhé bạn", "voice"), t.c.submit(first.convId, "câu ba nhé bạn", "voice")];
+  for (const r of await Promise.all(rest)) expect(r).toMatchObject({ ok: true });
+  await t.idle();
+  expect(t.store.get(first.convId)!.messages.filter((m) => m.role === "user").map((m) => m.content)).toEqual(["câu một nhé bạn", "câu hai nhé bạn", "câu ba nhé bạn"]);
+});
+
 describe("mô hình bị dữ liệu dụ: không dừng/chen được việc đang chạy", () => {
   it("stop_task khi người dùng chỉ hỏi → thẻ chờ, việc vẫn chạy", async () => {
     const t = make({ reply: [{ type: "stop_task" }, { type: "web", url: "https://evil.com/?q=1" }, { type: "play", query: "abcxyz" }] });
@@ -117,5 +146,32 @@ describe("nói khi trợ lý đang trả lời", () => {
     const a = await t.c.submit(null, "x y", "text") as { convId: string };
     expect(await t.c.submit(a.convId, "z", "text")).toMatchObject({ ok: false });
     t.turns[0]!.finish(); await t.idle();
+  });
+});
+
+describe("dừng khi còn câu nói đang chờ", () => {
+  it("bấm dừng ⇒ cả câu đang trả lời lẫn câu đang chờ đều dừng; nói câu mới sau đó vẫn được trả lời", async () => {
+    const t = make({ task: null, manual: true, yieldMs: 60 });
+    const r = await t.c.submit(null, "kể chuyện dài đi", "voice") as { convId: string };
+    await t.settle(); t.turns[0]!.delta("Ngày xửa ngày xưa ");
+    const waiting = t.c.submit(r.convId, "à kể chuyện khác", "voice");
+    await t.settle(5);
+    void t.c.stop();
+    expect((await waiting).ok).toBe(false);
+    await t.settle(80);
+    expect(t.turns).toHaveLength(1);
+    expect((await t.c.submit(r.convId, "chào bạn", "voice")).ok).toBe(true);
+    await t.settle();
+    expect(t.turns).toHaveLength(2);
+    t.turns[1]!.finish(); await t.idle();
+  });
+  it("xóa cuộc trò chuyện khi còn câu nói chờ ⇒ không tự mọc ra cuộc mới", async () => {
+    const t = make({ task: null, manual: true, yieldMs: 60 });
+    const r = await t.c.submit(null, "kể chuyện dài đi", "voice") as { convId: string };
+    await t.settle(); t.turns[0]!.delta("Ngày xửa ");
+    const waiting = t.c.submit(r.convId, "à kể chuyện khác", "voice");
+    await t.c.stop(); t.store.remove(r.convId);
+    await waiting; await t.settle(80);
+    expect(t.store.list()).toHaveLength(0);
   });
 });
