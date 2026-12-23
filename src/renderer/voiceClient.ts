@@ -194,11 +194,13 @@ export async function record(p: MicPrefs, onLevel: (l: number) => void, opts: Re
     unsub();
     stream?.end();
     // Bấm dừng tay lúc còn khối chờ dò: vẫn phải có trong bản ghi. Tự dừng thì giữ đúng tới khối quyết định dừng, như khi dò tại chỗ.
-    if (manual) for (const d of waiting) { chunks.push(d); samples += d.length; }
+    // Phần đó chưa được dò nên chưa biết có tiếng nói hay không: coi như có, và bỏ kết quả nhận dạng chạy trước (nó thiếu phần này).
+    const late = manual && waiting.length > 0;
+    if (late) for (const d of waiting) { chunks.push(d); samples += d.length; }
     if (!shared) session.close();
     onLevel(0);
     if (withVad && opts.smart) voiceLevel = turn.nextVoiceLevel;
-    resolve(cancel ? null : { wav: wav16(chunks, rate), heard: turn.heard, ms: (samples / rate) * 1000, ...(specP && turn.valid ? { spec: specP } : {}) });
+    resolve(cancel ? null : { wav: wav16(chunks, rate), heard: turn.heard || late, ms: (samples / rate) * 1000, ...(specP && turn.valid && !late ? { spec: specP } : {}) });
   };
   const feed = (d: Float32Array, live: boolean) => {
     if (finished) return;

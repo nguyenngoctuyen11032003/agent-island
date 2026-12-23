@@ -57,6 +57,21 @@ describe("VadHost: dò tiếng nói ở luồng riêng", () => {
     expect(r2).toHaveBeenCalled();
     expect(f.sent.length).toBe(n);
   });
+  it("luồng riêng im lặng quá 2 giây mà không báo lỗi: chuyển sang tính tại chỗ, không treo lượt nói", () => {
+    let now = 0;
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
+    try {
+      const f = fake(), end = vi.fn(), h = new VadHost(model, new Uint8Array(1), () => ({ ...f.w, terminate: end, set onmessage(v: VadWorkerLike["onmessage"]) { f.w.onmessage = v; } })), run = vi.fn();
+      f.reply({ type: "ready", ok: true });
+      const s = h.open();
+      now = 60_000; s.push(block(), run); // im lặng TRƯỚC khi có khối chờ không tính
+      now += 1500; s.push(block(), run);
+      expect(run).not.toHaveBeenCalled();
+      now += 600; s.push(block(), run);
+      expect(run).toHaveBeenCalledTimes(3);
+      expect(end).toHaveBeenCalledTimes(1);
+    } finally { clock.mockRestore(); }
+  });
   it("luồng riêng không đọc được mô hình → không dùng", () => {
     const f = fake(), h = new VadHost(model, new Uint8Array(1), () => f.w), run = vi.fn();
     f.reply({ type: "ready", ok: false });

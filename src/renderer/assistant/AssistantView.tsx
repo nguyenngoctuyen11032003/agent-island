@@ -183,15 +183,16 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
   const speaker = useRef<Speaker>(null!);
   speaker.current ??= new Speaker(voiceLang);
   // Đổi ngôn ngữ giọng trong Cài đặt: dừng giọng cũ, dùng giọng mới ngay (trước đây phải mở lại app).
+  const [, voicesLoaded] = useReducer((n: number) => n + 1, 0);
   const spLang = useRef(voiceLang);
   useEffect(() => {
     if (spLang.current === voiceLang) return;
     spLang.current = voiceLang;
     speaker.current.cancel(); setSpeaking(false);
     speaker.current = new Speaker(voiceLang);
+    voicesLoaded(); // giọng thay SAU khi vẽ: vẽ lại để dòng "chưa có giọng đọc" theo giọng mới
   }, [voiceLang]);
   // Giọng của hệ điều hành nạp muộn (getVoices() rỗng lúc đầu): vẽ lại khi có, để không báo nhầm "chưa có giọng đọc".
-  const [, voicesLoaded] = useReducer((n: number) => n + 1, 0);
   useEffect(() => {
     const ss = window.speechSynthesis;
     if (!ss) return;
