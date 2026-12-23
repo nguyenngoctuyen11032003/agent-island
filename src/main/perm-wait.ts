@@ -19,6 +19,7 @@ export function linkPermissionWaits(store: SessionStore, broker: PermissionBroke
   };
   const decided = broker.onDecided;
   broker.onDecided = (v, result, opts, by) => {
+    if (result === "deny") store.permissionDenied(v);
     if (result !== "terminal") store.permissionResolved(v.sessionId);
     decided(v, result, opts, by);
   };

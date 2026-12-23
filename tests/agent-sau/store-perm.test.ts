@@ -30,6 +30,7 @@ const ask = (dt: number, tool: string, agentId?: string, envLabel?: string) => {
   apply(ev("notification", dt, { notificationType: "permission_prompt", message: `Xin quyền: ${tool}`, ...(agentId ? { agentId } : {}) }));
   const res = new Res();
   const req = broker.add("s1", { tool_name: tool, tool_input: { command: "npm test" }, ...(agentId ? { agent_id: agentId } : {}) }, res as unknown as ServerResponse, "claude", envLabel ? { envLabel } : {});
+  req.createdAt = NOW + dt; // cùng đồng hồ với chuỗi sự kiện của test
   return { req, res };
 };
 const s = () => store.get("s1") as Session;
@@ -78,6 +79,33 @@ describe("yêu cầu quyền còn trong hàng đợi thì phiên không rời 'C
     apply(ev("session_end", 100));
     expect(s().state).toBe("ended");
     expect(broker.list()).toHaveLength(0);
+  });
+});
+
+describe("sự kiện cũ tới muộn không gỡ thẻ đang chặn", () => {
+  it("prompt và tool_end bản trùng đọc lại từ spool (hook hết 500 ms chờ) khi thẻ mới đã hiện", () => {
+    apply(ev("prompt", 0)); apply(ev("tool_start", 10, { toolName: "Bash", toolUseId: "a", toolSummary: "npm test" })); apply(ev("tool_end", 20, { toolName: "Bash", toolUseId: "a", toolSummary: "npm test" }));
+    apply(ev("tool_start", 30, { toolName: "Bash", toolUseId: "b", toolSummary: "npm test" }));
+    const a = ask(40, "Bash");
+    apply(ev("prompt", 0)); apply(ev("tool_end", 20, { toolName: "Bash", toolUseId: "a", toolSummary: "npm test" }));
+    expect(broker.list()).toHaveLength(1); expect(a.res.body).toBe(""); expect(s().state).toBe("waiting");
+    apply(ev("tool_end", 5000, { toolName: "Bash", toolUseId: "b", toolSummary: "npm test" }));
+    expect(broker.list()).toHaveLength(0); expect(s().state).toBe("running");
+  });
+});
+
+describe("từ chối trên island: Claude Code không bắn PostToolUse cho công cụ bị từ chối", () => {
+  it("công cụ bị từ chối thôi 'đang chạy', nhãn việc không quay lại nói về nó", () => {
+    apply(ev("prompt", 0)); apply(ev("tool_start", 10, { toolName: "Bash", toolUseId: "a", toolSummary: "npm test" }));
+    const a = ask(20, "Bash"); broker.decide(a.req.id, "deny");
+    expect(s().timeline.filter((t) => t.open)).toEqual([]);
+    apply(ev("tool_start", 100, { toolName: "Read", toolUseId: "r", toolSummary: "a.ts" })); apply(ev("tool_end", 200, { toolName: "Read", toolUseId: "r" }));
+    expect(s().currentAction).not.toBe("Bash: npm test");
+  });
+  it("hai lệnh cùng loại đang mở mà không đối chiếu được nội dung: không đoán", () => {
+    apply(ev("prompt", 0)); apply(ev("tool_start", 10, { toolName: "Bash", toolUseId: "a", toolSummary: "x 1" })); apply(ev("tool_start", 11, { toolName: "Bash", toolUseId: "b", toolSummary: "x 2" }));
+    broker.decide(ask(20, "Bash").req.id, "deny");
+    expect(s().timeline.filter((t) => t.open)).toHaveLength(2);
   });
 });
 

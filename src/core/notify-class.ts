@@ -219,7 +219,7 @@ export function permGroupOf(pending: readonly PermLike[], sessionId: string): { 
 }
 
 /** Cùng nội dung rút gọn (đường dẫn tệp có thể được cắt còn 2 cấp ở một bên): so sánh theo đuôi, bỏ khác biệt \\ và /. */
-const sameTarget = (a: string, b: string): boolean => {
+export const sameTarget = (a: string, b: string): boolean => {
   const x = a.replace(/\\/g, "/"), y = b.replace(/\\/g, "/");
   return x === y || x.endsWith(y) || y.endsWith(x);
 };
@@ -254,9 +254,16 @@ export function stalePerms(
   }
 }
 
-/** Như `stalePerms`, nhận thẳng sự kiện đã chuẩn hóa và yêu cầu trong hàng đợi. */
-export const stalePermsFor = (ev: import("./types").AgentEvent, pending: ReadonlyArray<PermLike & { tool: string; target?: string }>): number[] =>
-  pending.length === 0 ? [] : stalePerms(ev.type, { sessionId: ev.sessionId, ...(ev.agentId ? { agentId: ev.agentId } : {}), ...(ev.toolName ? { toolName: ev.toolName } : {}), ...(ev.toolSummary ? { toolSummary: ev.toolSummary } : {}), ...(ev.synthetic ? { synthetic: true } : {}) }, pending);
+/**
+ * Như `stalePerms`, nhận thẳng sự kiện đã chuẩn hóa và yêu cầu trong hàng đợi. Chỉ sự kiện xảy ra SAU khi có yêu cầu mới chứng tỏ nó đã được trả lời:
+ * sự kiện cũ tới muộn hay bản trùng đọc lại từ spool (hook hết 500 ms chờ lúc app bận) không được gỡ thẻ đang chặn.
+ * Mốc tạo thẻ ở tương lai (giờ máy vừa lùi) hoặc sự kiện từ máy khác (đồng hồ riêng) thì không so được: như cũ.
+ */
+export function stalePermsFor(ev: import("./types").AgentEvent, pending: ReadonlyArray<PermLike & { tool: string; target?: string }>, now = Date.now()): number[] {
+  const after = ev.envLabel ? pending : pending.filter((p) => p.createdAt > now || ev.ts >= p.createdAt);
+  if (!after.length) return [];
+  return stalePerms(ev.type, { sessionId: ev.sessionId, ...(ev.agentId ? { agentId: ev.agentId } : {}), ...(ev.toolName ? { toolName: ev.toolName } : {}), ...(ev.toolSummary ? { toolSummary: ev.toolSummary } : {}), ...(ev.synthetic ? { synthetic: true } : {}) }, after);
+}
 
 // ---------------------------------------------------------------- tin báo "news" (âm + hộp thư) của một phiên
 

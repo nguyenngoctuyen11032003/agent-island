@@ -1,3 +1,4 @@
+import { sameTarget } from "./notify-class";
 import { basename } from "./path";
 import {
   type AgentEvent,
@@ -102,8 +103,13 @@ export function reduce(prev: Session | undefined, e: AgentEvent): Session {
         if (!e.agentId) { s.doneAt = undefined; s.followUp = undefined; } // agent chính đã làm tiếp: câu hỏi cũ hết hiệu lực
         if (!s.turnStartedAt) s.turnStartedAt = e.ts;
       }
+      // PostToolUse tới TRƯỚC PreToolUse (hook chậm nằm trong spool, công cụ quá nhanh): công cụ đã xong, đừng mở lại thành mục chạy mãi.
+      const closed = e.toolUseId ? s.timeline.find((t) => t.kind === "tool" && t.toolUseId === e.toolUseId) : undefined;
+      // PreToolUse của lượt đã dừng tới muộn: PostToolUse của nó đã qua hoặc sẽ không tới nữa.
+      const over = timelineOnly && !e.agentId && (s.state === "done" || s.state === "idle" || e.ts < (s.turnStartedAt ?? 0));
       const sub = e.agentId ? touchSub(s, e) : undefined;
-      if (sub) { sub.currentAction = label; sub.openTools = (sub.openTools ?? 0) + 1; sub.toolCalls = (sub.toolCalls ?? 0) + 1; sub.waiting = undefined; }
+      if (sub && closed) sub.toolCalls = (sub.toolCalls ?? 0) + 1;
+      else if (sub) { sub.currentAction = label; sub.openTools = (sub.openTools ?? 0) + 1; sub.toolCalls = (sub.toolCalls ?? 0) + 1; sub.waiting = undefined; }
       s.stats.toolCalls += 1;
       if (isEdit(e.toolName)) {
         if (e.toolLink) {
@@ -112,7 +118,8 @@ export function reduce(prev: Session | undefined, e: AgentEvent): Session {
           s.stats.filesEdited = files.length;
         } else s.stats.filesEdited += 1;
       }
-      addItem(s, { kind: "tool", ts: e.ts, label, toolName: e.toolName, toolUseId: e.toolUseId, ...(e.toolLink ? { link: e.toolLink } : {}), depth, open: true, ...(e.agentId ? { agentId: e.agentId } : {}) }, e);
+      if (closed) { closed.ts = Math.min(closed.ts, e.ts); if (e.toolLink) closed.link = e.toolLink; }
+      else addItem(s, { kind: "tool", ts: e.ts, ...(over ? { endTs: e.ts } : {}), label, toolName: e.toolName, toolUseId: e.toolUseId, ...(e.toolLink ? { link: e.toolLink } : {}), depth, open: !over, ...(e.agentId ? { agentId: e.agentId } : {}) }, e);
       break;
     }
 
@@ -129,6 +136,7 @@ export function reduce(prev: Session | undefined, e: AgentEvent): Session {
         if (e.ok !== undefined) subEnd.lastToolFailed = e.ok === false;
         subEnd.waiting = undefined;
       }
+      const cut = s.state === "idle" && item !== undefined && !item.open && !e.agentId; // lượt đã bị ngắt và mục này đã đóng theo: không làm phiên "chạy" lại
       if (item) {
         item.endTs = e.durationMs ? item.ts + e.durationMs : e.ts;
         item.ok = e.ok;
@@ -138,7 +146,7 @@ export function reduce(prev: Session | undefined, e: AgentEvent): Session {
         const label = [e.toolName, e.toolSummary].filter(Boolean).join(": ") || "tool";
         addItem(s, { kind: "tool", ts: e.ts, endTs: e.ts, label, toolName: e.toolName, toolUseId: e.toolUseId, ok: e.ok, depth }, e);
       }
-      if (!timelineOnly && s.state !== "done" && s.state !== "ended" && !mainParked(s, e)) {
+      if (!timelineOnly && s.state !== "done" && s.state !== "ended" && !cut && !mainParked(s, e)) {
         // Đang chờ duyệt: tool kết thúc mà không còn tool nào đang mở nghĩa là yêu cầu đã được trả lời
         // (tool được duyệt đã chạy xong). Còn tool mở (chính tool đang chờ duyệt) thì vẫn giữ "chờ".
         // Biết đích xác thông báo nói tới công cụ nào thì chỉ xét các công cụ đó (lệnh Agent của agent chính mở suốt lúc agent phụ làm việc).
@@ -316,7 +324,7 @@ export function tick(s: Session, p: Probe): Session {
     return n;
   }
   // Subagent im lặng quá lâu (mất SubagentStop) thì đóng, không để số "đang chạy" treo mãi. Giữ nguyên tham chiếu nếu không đổi.
-  s = expireSubagents(s, p.now, p.pidAlive);
+  s = expireSubagents(s, p.now, p.pidAlive, p.awakeSince);
   // Transcript vừa được ghi thì phiên vẫn đang làm việc dù hook im.
   const lastSign = Math.max(s.lastEventAt, p.transcriptMtime ?? 0);
   const quietFrom = Math.max(lastSign, p.awakeSince ?? 0);
@@ -405,6 +413,25 @@ export function resolvePermissionWait(prev: Session): Session {
   const s = clone(prev);
   s.state = resumeState(s);
   clearWait(s);
+  return s;
+}
+
+/**
+ * Bạn vừa TỪ CHỐI một yêu cầu trên island: công cụ đó không chạy và Claude Code không bắn PostToolUse/PostToolUseFailure cho nó
+ * ("Permission denials fire PreToolUse but not this event"). Đóng mục của nó, nếu không nó hiện "đang chạy" tới hết lượt.
+ * Chỉ đóng khi chắc chắn là công cụ nào (trùng nội dung, hoặc duy nhất). Trả chính `s` nếu không đổi.
+ */
+export function closeDenied(prev: Session, p: { tool: string; target?: string; agentId?: string }, now: number): Session {
+  const mine = openTools(prev).filter((t) => t.toolName === p.tool && (t.agentId ?? "") === (p.agentId ?? ""));
+  const exact = p.target ? mine.filter((t) => sameTarget(t.label.slice(p.tool.length + 2), p.target!)) : [];
+  const id = (exact[0] ?? (mine.length === 1 ? mine[0] : undefined))?.id;
+  if (!id) return prev;
+  const s = clone(prev);
+  const item = s.timeline.find((t) => t.id === id)!;
+  item.open = false; item.ok = false; item.endTs = Math.max(item.ts, now);
+  const sub = p.agentId ? s.subagents.find((x) => x.id === p.agentId) : undefined;
+  if (sub) { sub.openTools = Math.max(0, (sub.openTools ?? 0) - 1); if (!sub.openTools) sub.currentAction = undefined; }
+  if (s.currentAction === item.label) s.currentAction = lastOpenTool(s)?.label;
   return s;
 }
 
@@ -581,14 +608,15 @@ function orphanSubagents(s: Session, ts: number) {
 }
 
 /** Đóng subagent im lặng quá ngưỡng (mất SubagentStop). Trả về chính `s` nếu không có gì đổi. */
-function expireSubagents(s: Session, now: number, pidAlive?: boolean): Session {
+function expireSubagents(s: Session, now: number, pidAlive?: boolean, awakeSince = 0): Session {
   // PID còn sống: không đoán mò bằng thời gian ngắn (quyết định cũ "PID sống thì không stale vì im lặng"); chỉ ngưỡng dài nhất. PID không rõ: ngưỡng thường.
   const limit = (x: Subagent) => (pidAlive === true || (x.openTools ?? 0) > 0 ? SUBAGENT_EXPIRE_TOOL_OPEN_MS : SUBAGENT_EXPIRE_MS);
-  const stale = s.subagents.some((x) => !x.endedAt && now - (x.lastEventAt ?? x.startedAt) > limit(x));
+  const quiet = (x: Subagent) => now - Math.max(x.lastEventAt ?? x.startedAt, awakeSince); // thời gian máy ngủ không phải im lặng
+  const stale = s.subagents.some((x) => !x.endedAt && quiet(x) > limit(x));
   if (!stale) return s;
   const n = clone(s);
   for (const x of n.subagents) {
-    if (!x.endedAt && now - (x.lastEventAt ?? x.startedAt) > limit(x)) {
+    if (!x.endedAt && quiet(x) > limit(x)) {
       x.endedAt = x.lastEventAt ?? x.startedAt; x.endReason = "expired"; x.currentAction = undefined; x.openTools = 0; x.waiting = undefined;
       closeAgentItems(n, x.id, x.endedAt);
       // Subagent hết hạn chính là bên đang chờ duyệt: bỏ thông tin chờ, không để phiên kẹt "waiting" mà không còn lý do (giống SubagentStop).

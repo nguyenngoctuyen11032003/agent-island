@@ -221,3 +221,38 @@ describe("nhãn việc đang làm và mốc bắt đầu", () => {
     expect(run([ev("prompt", T0 + 80), ev("session_start", T0)]).startedAt).toBe(T0);
   });
 });
+
+describe("Pre/PostToolUse đảo thứ tự hoặc tới muộn (hook chậm nằm trong spool, hook chạy nền)", () => {
+  const open = (s: Session) => s.timeline.filter((t) => t.open).length;
+  const pre = (ts: number, x = {}) => ev("tool_start", ts, { toolName: "Read", toolUseId: "r", toolSummary: "a.ts", ...x });
+  const post = (ts: number, x = {}) => ev("tool_end", ts, { toolName: "Read", toolUseId: "r", ok: true, ...x });
+  it("PostToolUse tới trước PreToolUse: công cụ đã xong không hiện 'đang chạy' mãi, đếm đúng một lần", () => {
+    for (const [a, b] of [[100, 105], [105, 100]] as const) {
+      const s = run([ev("prompt", T0), post(T0 + b), pre(T0 + a)]);
+      expect(open(s)).toBe(0); expect(s.stats.toolCalls).toBe(1); expect(s.timeline.filter((t) => t.kind === "tool")).toHaveLength(1);
+    }
+  });
+  it("như vậy trong agent phụ: số công cụ đang mở của nó về 0", () => {
+    const s = run([ev("prompt", T0), ev("subagent_start", T0 + 1, { agentId: "a" }), post(T0 + 105, { agentId: "a" }), pre(T0 + 100, { agentId: "a" })]);
+    expect(s.subagents[0]!.openTools ?? 0).toBe(0); expect(s.subagents[0]!.currentAction).toBeUndefined();
+  });
+  it("PreToolUse của lượt đã xong tới sau Stop: không mở mục nào; lượt sau vẫn hết 'cần bạn' đúng lúc", () => {
+    let s = run([ev("prompt", T0), ev("turn_stop", T0 + 5000), pre(T0 + 4000)]);
+    expect(s.state).toBe("done"); expect(open(s)).toBe(0);
+    s = [ev("prompt", T0 + 9000), pre(T0 + 9100, { toolUseId: "n" }), ev("notification", T0 + 9200, { notificationType: "permission_prompt", message: "x" }), post(T0 + 9900, { toolUseId: "n" })].reduce(reduce, s);
+    expect(s.state).toBe("running");
+  });
+  it("PostToolUse tới sau khi lượt bị ngắt: phiên không quay lại 'đang chạy'", () => {
+    const s = run([ev("prompt", T0), pre(T0 + 100), ev("interrupt", T0 + 200), post(T0 + 230)]);
+    expect(s.state).toBe("idle");
+  });
+});
+
+describe("máy ngủ khi agent phụ đang chạy", () => {
+  it("ngủ 5 tiếng: dậy không coi agent phụ là im lặng quá lâu", () => {
+    const s = run([ev("prompt", T0), ev("subagent_start", T0 + 1000, { agentId: "a" })]), wake = T0 + 5 * 3_600_000;
+    const n = tick(s, { now: wake + 1000, staleMs: STALE, pidAlive: true, awakeSince: wake });
+    expect(n.subagents[0]!.endedAt).toBeUndefined();
+    expect(tick(s, { now: wake + 5 * 3_600_000, staleMs: STALE, pidAlive: true, awakeSince: wake }).subagents[0]!.endReason).toBe("expired");
+  });
+});

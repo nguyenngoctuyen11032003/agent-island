@@ -110,9 +110,17 @@ describe("turnHint: suy ra sự kiện hook bị thiếu", () => {
     const real = reduce(d, ev("turn_stop", T0 + 9100, { followUp: d.followUp }));
     expect(real).toMatchObject({ state: "done", followUp: { kind: "question" } }); // done → done: không có lần chuyển trạng thái thứ hai để báo
   });
-  it("còn công cụ mở hoặc có việc mới hơn: không kết luận xong", () => {
-    expect(turnHint(busy(), { tokens: 0, turnEndAt: T0 + 9000 }, T0 + 100_000)).toBeNull();
+  it("có công cụ hoặc prompt mới hơn mốc xong: không kết luận xong", () => {
+    expect(turnHint(run([ev("prompt", T0), ev("tool_start", T0 + 9500, { toolName: "Bash", toolUseId: "b" })]), { tokens: 0, turnEndAt: T0 + 9000 }, T0 + 100_000)).toBeNull();
     expect(turnHint(run([ev("prompt", T0), ev("turn_stop", T0 + 10), ev("prompt", T0 + 20_000)]), { tokens: 0, turnEndAt: T0 + 9000 }, T0 + 100_000)).toBeNull();
+  });
+});
+
+describe("mất Stop sau khi từ chối một lệnh ở terminal", () => {
+  it("lệnh bị từ chối không có hook đóng: câu trả lời cuối ghi SAU nó chứng tỏ lượt đã xong", () => {
+    const s = run([ev("prompt", T0), ev("tool_start", T0 + 1000, { toolName: "Bash", toolUseId: "b" })]);
+    expect(turnHint(s, { tokens: 0, turnEndAt: T0 + 9000 }, T0 + 100_000)).toMatchObject({ type: "turn_stop" });
+    expect(turnHint(s, { tokens: 0, turnEndAt: T0 + 9000 }, T0 + 20_000)).toBeNull(); // Stop có thể còn trên đường
   });
 });
 

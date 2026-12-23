@@ -140,7 +140,8 @@ export function turnHint(s: Session, t: TranscriptStats, now: number): AgentEven
   for (const i of s.timeline) {
     if (i.depth !== 0 || (i.kind !== "tool" && i.kind !== "prompt")) continue;
     last = Math.max(last, i.ts, i.open ? 0 : i.endTs ?? 0);
-    if (i.open) open = true;
+    // Agent chính chỉ kết lượt khi mọi công cụ đã trả về: mục mở từ TRƯỚC đó là công cụ bị từ chối ở terminal (không có hook nào đóng nó).
+    if (i.open && !(t.turnEndAt !== undefined && i.ts <= t.turnEndAt)) open = true;
   }
   const base = { sessionId: s.id, source: s.source, inferred: true as const };
   if (t.interruptedAt !== undefined && t.interruptedAt >= start && t.interruptedAt >= last - HINT_SLACK_MS) {

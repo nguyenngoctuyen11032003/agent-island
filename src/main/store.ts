@@ -1,5 +1,5 @@
 import { existsSync, rmSync, statSync } from "node:fs";
-import { holdWaiting, reduce, resolvePermissionWait, shiftClock, tick, type HeldPermission } from "../core/reducer";
+import { closeDenied, holdWaiting, reduce, resolvePermissionWait, shiftClock, tick, type HeldPermission } from "../core/reducer";
 import { stalePermsFor } from "../core/notify-class";
 import { HISTORY_MS, type AgentEvent, type AgentSource, type Session } from "../core/types";
 import { SESSIONS_FILE } from "./paths";
@@ -81,7 +81,7 @@ export class SessionStore {
     const pending = this.heldPermissions();
     if (pending.length) {
       // Yêu cầu mà chính sự kiện này chứng tỏ đã được trả lời (ở terminal) không tính là còn giữ.
-      const gone = new Set(stalePermsFor(e, pending));
+      const gone = new Set(stalePermsFor(e, pending, now));
       next = holdWaiting(next, pending.filter((p) => p.sessionId === e.sessionId && !gone.has(p.id)), prev);
     }
     this.sessions.set(e.sessionId, next);
@@ -120,6 +120,16 @@ export class SessionStore {
     if (next === s) return;
     const before = new Map(this.sessions);
     this.sessions.set(id, next);
+    this.changed(before);
+  }
+
+  /** Bạn vừa từ chối một yêu cầu: công cụ đó không chạy và sẽ không có hook nào báo nó xong. */
+  permissionDenied(p: { sessionId: string; tool: string; target?: string; agentId?: string }) {
+    const s = this.sessions.get(p.sessionId);
+    const next = s && closeDenied(s, p, this.clock.now());
+    if (!next || next === s) return;
+    const before = new Map(this.sessions);
+    this.sessions.set(p.sessionId, next);
     this.changed(before);
   }
 
