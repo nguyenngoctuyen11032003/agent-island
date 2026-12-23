@@ -134,7 +134,8 @@ export function ProfilesSettingsView({ lang, settings: s, profiles, actions, onC
               <div className="prf-s-days" role="group" aria-label={t("s_sleepDays")}>
                 {ALL_DAYS.map((d) => {
                   const on = sched.days.includes(d);
-                  return <button key={d} type="button" className={`prf-b day${on ? " on" : ""}`} aria-pressed={on} aria-label={t(`dayFull_${d}` as ProfKey)} onClick={() => setSleep({ days: toggleDay(sched.days, d) })}>{t(`day_${d}` as ProfKey)}</button>;
+                  const last = on && sched.days.length === 1; // danh sách rỗng bị main đọc là "mọi ngày": bỏ ngày cuối sẽ bật lại cả tuần
+                  return <button key={d} type="button" className={`prf-b day${on ? " on" : ""}`} aria-pressed={on} aria-disabled={last || undefined} title={last ? t("s_sleepLastDay") : undefined} aria-label={t(`dayFull_${d}` as ProfKey)} onClick={() => !last && setSleep({ days: toggleDay(sched.days, d) })}>{t(`day_${d}` as ProfKey)}</button>;
                 })}
               </div>
             </Row>

@@ -227,6 +227,15 @@ describe("Cài đặt › Hồ sơ", () => {
     expect(tab!.Component).toBeTypeOf("function");
     expect(["general", "features", "assistant", "voice", "notify", "privacy", "advanced"]).not.toContain(tab!.id);
   });
+  it("hồ sơ Ngủ còn một ngày thì ngày đó không bỏ được (main coi rỗng là cả tuần, bảy ngày sẽ bật lại)", () => {
+    const sleep = PROFILES.find((p) => p.id === "sleep")!;
+    const week = (days: number[]) => page({ profiles: PROFILES.map((p) => (p === sleep ? { ...p, rule: { ...p.rule, schedule: { startMin: 1380, endMin: 420, days } } } : p)) });
+    const day = (html: string, name: string) => html.match(new RegExp(`<button[^>]*aria-label="${name}"[^>]*>`))![0];
+    expect(day(week([6]), "Thứ bảy")).toContain('aria-disabled="true"');
+    expect(day(week([6]), "Thứ bảy")).toContain("Cần ít nhất một ngày");
+    expect(day(week([6]), "Thứ hai")).not.toContain("aria-disabled");
+    expect(day(week([1, 6]), "Thứ bảy")).not.toContain("aria-disabled");
+  });
   it("trang tải: hiện trạng thái đang tải (hook chưa chạy xong)", () => {
     const html = inLang("vi", h(tab!.Component, { settings: { language: "vi", features: {} }, lang: "vi", t: (k: string) => k, setFeature: async () => {}, setMsg: noop, reload: noop } as never));
     expect(text(html)).toContain("Đang tải cài đặt hồ sơ");
