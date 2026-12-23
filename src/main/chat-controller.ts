@@ -1,4 +1,4 @@
-import { groundedAction } from "../core/auto-ground";
+import { groundedAction, settleAction } from "../core/auto-ground";
 import { autoRunnable, validateAction, validateRemember, visibleText, type IslandAction } from "../core/actions";
 import { parseRemember } from "../core/memory";
 import { isFiller, parseTaskCommand, settleSteer, type TaskState } from "../core/task-talk";
@@ -359,7 +359,7 @@ export class ChatController {
       const rem = parseRemember(question);
       // Lời của người dùng cho lượt này; câu chỉ là "ừ"/"đồng ý" (hoặc nói chen nối tiếp) thì tính cả câu trước của họ.
       const said = [question, ...(voiceVerdict(question)?.decision === "confirm" || isFiller(question) || interrupted ? past.filter((m) => m.role === "user").slice(-1).map((m) => m.content) : [])];
-      const actions: ChatAction[] = [...r.actions.map((a): IslandAction => (a.type === "steer" ? { ...a, text: settleSteer(a.text, said) } : a)), ...(rem ? [{ type: "remember", text: rem } as IslandAction] : [])].map((a) => {
+      const actions: ChatAction[] = [...r.actions.map((a): IslandAction => (a.type === "steer" ? { ...a, text: settleSteer(a.text, said) } : fast ? a : settleAction(a, said))), ...(rem ? [{ type: "remember", text: rem } as IslandAction] : [])].map((a) => {
         const path = a.type === "open" ? this.d.openPath?.(a.query) : undefined;
         const needsEnable = a.type === "work" && this.d.workEnabled?.() === false;
         return { action: a, state: "pending" as const, preview: this.d.preview(a), ...(path ? { path } : {}), ...(needsEnable ? { needsEnable: true } : {}) };

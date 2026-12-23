@@ -1,38 +1,68 @@
 /**
  * Hành động do mô hình đề xuất có GỐC trong lời của chính người dùng không (thuần). Có gốc thì "Tự làm khi được giao" chạy ngay, không thì thẻ chờ bấm.
- * Nội dung không tin cậy (thư, lịch, trang web, lời của agent) có dụ được mô hình thêm khối thì cũng không có gốc này.
+ * Nội dung không tin cậy (thư, lịch, trang web, lời của agent) có dụ được mô hình thêm khối thì cũng không có gốc này. Hai điều kiện:
+ *  1. người dùng thật sự RA LỆNH loại việc đó (có động từ lệnh, không phải chỉ nhắc tới danh từ);
+ *  2. chữ sẽ được dùng (nội dung ghi chú, câu tìm kiếm…) phần lớn là chữ của họ, nên dữ liệu không mượn được một từ chung để đi nhờ.
  */
 import type { IslandAction } from "./actions";
 import { deviceGrounded } from "./device-intent";
-import { mayStop, sharesWords } from "./task-talk";
+import { groundedRatio, mayStop, sharesWords } from "./task-talk";
 import { webGrounded } from "./web-intent";
 
 const word = (alts: string): RegExp => new RegExp(`(?:^|[^\\p{L}])(?:${alts})(?:[^\\p{L}]|$)`, "iu");
 const OPEN = word("mở|bật|vào|chạy|khởi động|xem|open|launch|start|run|show");
 const FIND = word("tìm|tìm kiếm|tra|tra cứu|search|google|find|look up");
-const TIMER = word("hẹn giờ|hẹn|đếm ngược|đếm|bấm giờ|báo thức|phút|tiếng|giờ|timer|countdown|minutes?|hours?|pomodoro");
-const REMIND = word("nhắc|nhắc nhở|hẹn|báo|đặt lịch|remind|reminder|alert");
-const NOTE = word("ghi|ghi chú|ghi lại|lưu|chép|note|write down|jot|save");
-const AGENT = word("claude|claude code|codex|agent|terminal");
-const FOCUS = word("mở|đưa|chuyển|tới|đến|qua|sang|nhảy|hiện|xem|vào|focus|open|go|switch|show|jump|bring");
+const TIMER = word("hẹn giờ|hẹn|đếm ngược|bấm giờ|báo thức|canh|canh giờ|đặt giờ|timer|countdown|pomodoro");
+const DURATION = /(?:^|[^\p{L}\p{N}])(?:\d+|nửa|một|hai|ba|bốn|năm|sáu|bảy|tám|chín|mười|half|an?|one|two|three|five|ten) ?(?:phút|tiếng|giờ|p|h|min(?:ute)?s?|hours?)(?:[^\p{L}]|$)/iu;
+const REMIND = word("nhắc|nhắc nhở|hẹn|báo thức|báo mình|báo tôi|báo em|đặt lịch|remind|reminder|alert me");
+const NOTE = word("ghi chú|ghi lại|ghi giúp|ghi hộ|ghi cho|ghi vào|ghi là|ghi rằng|note|lưu lại|lưu ghi chú|chép lại|write down|jot|take a note|save a note");
+/** Giao cho agent: động từ giao ngay trước tên agent/terminal; nói về "phiên" đang có thì không phải là giao việc mới. */
+const HAND = /(?:^|[^\p{L}])(?:nhờ|giao|bảo|kêu|gọi|mở|khởi động|cho|ask|tell|have|let|launch|open|start|get)(?:\s+[\p{L}\p{N}]+){0,3}?\s+(?:claude|codex|agent|terminal)(?:[^\p{L}]|$)/iu;
+const SESSION = word("phiên|session|cửa sổ|window|chỗ|agent|claude|codex|terminal");
+const FOCUS = word("mở|đưa|chuyển|tới|đến|qua|sang|nhảy|hiện|focus|open|go|switch|show|jump|bring");
+/** Câu hỏi thuần ("… đang chờ gì?", "họp lúc mấy giờ?"): hỏi để biết, không phải ra lệnh. */
+const ASKING = /\?\s*$|(?:^|\s)(?:gì|nào|mấy|sao|chưa|hả|không|what|when|why|which|who|how)\s*[?.!]*\s*$/iu;
+
+/** Phần chữ tối thiểu phải là của người dùng thì mới tự chạy. */
+const MOSTLY = 0.6;
+/** Ngày giờ mô hình tính ra từ "thứ sáu", "chiều mai" là diễn đạt lại, không phải nội dung lạ. Số dài (tài khoản, điện thoại) không khớp. */
+const undated = (s: string): string => s.normalize("NFC").replace(/\b\d{1,2}[/-]\d{1,2}(?:[/-]\d{4})?\b|\b\d{1,2}(?::\d{2}| ?(?:h|giờ|am|pm))(?: ?\d{2})?(?![\p{L}\p{N}])|(?:ngày|tháng|năm|lúc) \d{1,4}(?!\d)/giu, " ");
+/** Câu tìm kiếm bay ra ngoài: gần như mọi chữ phải là của người dùng, để dữ liệu riêng không bị kèm vào. */
+const NEARLY_ALL = 0.85;
 
 export function groundedAction(a: IslandAction, said: readonly string[]): boolean {
-  const says = (re: RegExp) => said.some((s) => re.test(s.normalize("NFC")));
+  const lines = said.map((s) => s.normalize("NFC").trim()).filter(Boolean);
+  const says = (re: RegExp) => lines.some((s) => re.test(s));
+  const orders = (re: RegExp) => lines.some((s) => re.test(s) && !ASKING.test(s));
   switch (a.type) {
     case "stop_task": return said.some(mayStop);
     // Có lớp duyệt riêng ở từng thao tác; chữ của `steer` đã được settleSteer buộc bám lời người dùng.
     case "work": case "computer": case "steer": return true;
     case "web": return webGrounded(a.url, said);
     case "play": return sharesWords(a.query, said);
-    case "open": return says(OPEN) && sharesWords(a.query, said);
-    case "search": return says(FIND) && sharesWords(a.query, said);
-    case "timer": return says(TIMER);
-    case "remind": return says(REMIND) && sharesWords(a.text, said);
-    case "note": return says(NOTE) && sharesWords(a.text, said);
-    case "agent": return says(AGENT) && sharesWords(a.task, said);
-    case "session": return says(FOCUS);
+    case "open": return says(OPEN) && groundedRatio(a.query, said) >= MOSTLY;
+    case "search": return says(FIND) && groundedRatio(a.query, said) >= NEARLY_ALL;
+    // Số phút và nhãn đã qua settleAction (nhãn không phải chữ của người dùng thì bị bỏ).
+    case "timer": return orders(TIMER) || orders(DURATION);
+    case "remind": return says(REMIND) && groundedRatio(undated(a.text), said) >= MOSTLY;
+    case "note": return says(NOTE) && groundedRatio(undated(a.text), said) >= MOSTLY;
+    case "agent": return lines.some((s) => HAND.test(s) && !ASKING.test(s) && !word("phiên|session").test(s)) && groundedRatio(a.task, said) >= MOSTLY;
+    case "session": return says(FOCUS) && says(SESSION);
     case "device": return deviceGrounded(a, said);
     // `ask` hẹn gọi mô hình lặp lại (tốn hạn mức), `remember` lưu lâu dài: luôn chờ người dùng bấm.
     case "ask": case "remember": return false;
   }
+}
+
+/**
+ * Bám đề xuất vào lời người dùng trước khi tạo thẻ: việc giao cho agent mà mô hình diễn dài ra bằng chữ lạ thì giao NGUYÊN VĂN câu người dùng (agent tự hiểu
+ * và tự hỏi thêm được); nhãn hẹn giờ lạ thì bỏ. Nhờ vậy vẫn chạy ngay được mà chữ của dữ liệu không thành lệnh.
+ */
+export function settleAction<T extends IslandAction>(a: T, said: readonly string[]): T {
+  if (a.type === "agent" && groundedRatio(a.task, said) < MOSTLY) {
+    const own = said.map((s) => s.normalize("NFC").replace(/\s+/g, " ").trim()).find((s) => HAND.test(s) && !ASKING.test(s) && !s.startsWith("-"));
+    if (own) return { ...a, task: own.slice(0, 2000) };
+  }
+  if (a.type === "timer" && groundedRatio(a.label, said) < MOSTLY) return { ...a, label: `${a.minutes}′` };
+  return a;
 }

@@ -11,12 +11,13 @@ const FAKE = join(__dirname, "fake-codex-server.cjs");
 const undo: Array<() => void> = [];
 afterEach(async () => { for (const f of undo.splice(0).reverse()) f(); });
 
-function rig(env: Record<string, string> = {}, live: Record<string, unknown> = {}) {
+const A = (n: number) => `trả lời ${n}\n\nhết`;
+function rig(env: Record<string, string> = {}, live: Record<string, unknown> = {}, rules = false) {
   const dir = mkdtempSync(join(tmpdir(), "ai-cxlive-"));
   const log = join(dir, "l.ndjson");
   const p = createCodexProvider({ settings: () => ({ timeoutSec: 20, web: false, claudePath: "", codexPath: "", models: {}, modelOverrides: { claude: [], codex: [] }, customModels: [] } as never), cwd: () => dir }, {
     find: async () => ({ exe: process.execPath, prefixArgs: [FAKE], env: { FAKE_LOG: log, ...env } }) as never,
-    exec: async (_e, a) => ({ code: 0, out: a.includes("--version") ? "codex-cli 0.166.0" : "Logged in using ChatGPT" }), readCache: () => [], live,
+    exec: async (_e, a) => ({ code: 0, out: a.includes("--version") ? "codex-cli 0.166.0" : "Logged in using ChatGPT" }), readCache: () => [], live, hasRules: () => rules,
   });
   undo.push(() => { try { rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); } catch { /* Windows còn giữ */ } }, () => p.endLive?.(true));
   const sent = () => (existsSync(log) ? readFileSync(log, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as Record<string, any>) : []);
@@ -71,10 +72,10 @@ describe("trò chuyện Codex giữ phiên", () => {
   it("đổi model/mức suy nghĩ ngay trong thread; bỏ chọn thì mở thread mới", async () => {
     const r = rig();
     await r.ask(["một"], { model: "gpt-a", effort: "low" });
-    await r.ask(["một", "r", "hai"], { model: "gpt-b", effort: "high" });
+    await r.ask(["một", A(1), "hai"], { model: "gpt-b", effort: "high" });
     expect(r.of("thread/start")).toHaveLength(1);
     expect(r.of("turn/start")[1]!.params).toMatchObject({ model: "gpt-b", effort: "high" });
-    await r.ask(["một", "r", "hai", "r", "ba"]);
+    await r.ask(["một", A(1), "hai", A(2), "ba"]);
     expect(r.of("thread/start")).toHaveLength(2);
     expect(r.of("turn/start")[2]!.params).not.toHaveProperty("model");
   });
@@ -120,7 +121,7 @@ describe("trò chuyện Codex giữ phiên", () => {
     await r.ask(["một"]);
     await r.ask(["một"], { live: "voice" });
     r.p.endLive?.();
-    await r.ask(["một", "r", "hai"]);
+    await r.ask(["một", A(1), "hai"]);
     expect(new Set(r.of("turn/start").map((x) => x.pid)).size).toBe(2);
     expect(text(await r.ask(["một"], { live: undefined }))).toBe("từ exec");
   });
@@ -132,5 +133,45 @@ describe("trò chuyện Codex giữ phiên", () => {
     const t = r.of("turn/start");
     expect(t[0]!.pid).not.toBe(t[1]!.pid);
     expect(t[1]!.params.input[0].text).toMatch(/Người dùng: một/);
+  });
+  it("tạo lại câu trả lời bằng nơi khác (cùng số tin, khác nội dung) → gửi lại cả lịch sử đang hiện", async () => {
+    const r = rig();
+    await r.ask(["một"]);
+    await r.ask(["một", "câu trả lời của Claude", "ba"]);
+    expect(r.of("thread/start")).toHaveLength(2);
+    expect(r.of("turn/start")[1]!.params.input[0].text).toMatch(/câu trả lời của Claude/);
+  });
+  it("tin tới giữa hai câu (báo cáo việc) được gửi bù, không mở lại", async () => {
+    const r = rig();
+    await r.ask(["một"]);
+    const evs: StreamEvent[] = [];
+    for await (const e of r.p.run({ convId: "c1", model: "", system: "S", live: "text", signal: new AbortController().signal, messages: [{ role: "user", content: "một" }, { role: "assistant", content: A(1) }, { role: "assistant", content: "Vẽ xong rồi" }, { role: "user", content: "đẹp" }] })) evs.push(e);
+    expect(r.of("thread/start")).toHaveLength(1);
+    expect(r.of("turn/start")[1]!.params.input[0].text).toMatch(/Trợ lý: Vẽ xong rồi[\s\S]*đẹp$/);
+  });
+  it("có luật chạy lệnh riêng (~/.codex/rules) → dùng exec (có --ignore-rules), không khởi động trước", async () => {
+    const r = rig({}, {}, true);
+    await r.p.warm!({ live: "text", system: "S" });
+    expect(text(await r.ask(["một"]))).toBe("từ exec");
+    expect(r.of("initialize")).toHaveLength(0);
+  });
+  it("bấm Dừng lúc còn mở thread → báo dừng ngay, câu sau dùng tiếp phiên đó", async () => {
+    const r = rig({ FAKE_SLOW: "1500" });
+    const ctl = new AbortController();
+    setTimeout(() => ctl.abort(), 300);
+    const t0 = Date.now();
+    expect((await r.ask(["một"], { signal: ctl.signal })).at(-1)).toMatchObject({ t: "error", code: "cancelled" });
+    expect(Date.now() - t0).toBeLessThan(1300);
+    expect(text(await r.ask(["hai"]))).toMatch(/^trả lời/);
+    expect(new Set(r.sent().map((x) => x.pid)).size).toBe(1);
+  });
+  it("hết nói chuyện lúc còn mở thread: không coi là hỏng, câu sau vẫn đi đường nhanh", async () => {
+    const r = rig({ FAKE_SLOW: "400" });
+    const w = r.p.warm!({ live: "voice", system: "S" });
+    await expect.poll(() => r.of("initialize").length, { timeout: 5000 }).toBe(1);
+    r.p.endLive?.();
+    await w;
+    expect(text(await r.ask(["một"], { live: "voice" }))).toMatch(/^trả lời/);
+    expect(r.sent().some((x) => x.exec)).toBe(false);
   });
 });

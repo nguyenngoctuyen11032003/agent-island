@@ -7,11 +7,22 @@ const no = (message: string): Out => ({ ok: false, message });
 const clamp = (n: number) => Math.max(0, Math.min(100, Math.round(n)));
 const REASON: Record<string, string> = { "no-output": "Máy không có thiết bị phát âm thanh.", "no-display": "Màn hình này không cho chỉnh độ sáng.", "no-mic": "Máy không có micro.", "module-off": "Điều khiển nhanh đang tắt. Bật ở Cài đặt › Tính năng." };
 
+/** `primary`: phiên đang nhận lệnh (thẻ nhạc trên island); người dùng có thể đã ghim một phiên khác phiên đang phát. */
+export interface MediaPort extends Pick<MediaModule, "command" | "sessions" | "select"> { primary(): { id?: string; pinned?: boolean } | null; wait?(ms: number): Promise<void> }
+
+/** Chuyển lệnh sang phiên `id`: chờ trình đọc phiên nhận xong (nó đổi đích ở vòng kế tiếp) rồi mới bấm. */
+async function aim(m: MediaPort, id: string): Promise<boolean> {
+  if (m.primary()?.id === id) return true;
+  if (!m.select(id)) return false;
+  for (let i = 0; i < 40; i++) { await (m.wait ?? ((ms) => new Promise<void>((r) => { setTimeout(r, ms); })))(50); if (m.primary()?.id === id) return true; }
+  return false;
+}
+
 /**
  * Chạy lệnh nhạc/âm lượng/độ sáng/micro của trợ lý qua đúng đường các nút trên island dùng. Chỉ báo xong khi Windows nhận lệnh;
  * nhạc: chỉ bấm phát/dừng khi trạng thái thật cần đổi ("dừng nhạc" lúc không phát gì mà bấm nút là lại bật nhạc lên).
  */
-export async function runDevice(a: DeviceAction, d: { media: Pick<MediaModule, "command" | "sessions"> | null; controls: Pick<ControlsService, "command" | "fresh"> | null }): Promise<Out> {
+export async function runDevice(a: DeviceAction, d: { media: MediaPort | null; controls: Pick<ControlsService, "command" | "fresh"> | null }): Promise<Out> {
   if (a.what === "media") {
     if (!d.media) return no("Mục Nhạc / video đang tắt. Bật ở Cài đặt › Tính năng.");
     const all = d.media.sessions();
@@ -19,7 +30,13 @@ export async function runDevice(a: DeviceAction, d: { media: Pick<MediaModule, "
     const playing = all.some((s) => s.playing);
     if (a.do === "pause" && !playing) return { ok: true, message: "Nhạc đang dừng sẵn rồi" };
     if (a.do === "play" && playing) return { ok: true, message: "Nhạc đang phát rồi" };
+    // Dừng/chuyển bài là nói về cái ĐANG phát, kể cả khi thẻ nhạc đang ghim phiên khác (bấm vào phiên ghim đang dừng là bật nhạc lên).
+    const was = d.media.primary();
+    const target = playing ? all.find((s) => s.playing && s.id === was?.id) ?? all.find((s) => s.playing)! : undefined;
+    if (target && !(await aim(d.media, target.id))) { d.media.select(was?.pinned && was.id ? was.id : null); return no("Chưa điều khiển được trình phát này, bạn thử lại nhé."); }
     d.media.command(a.do === "next" || a.do === "prev" ? a.do : "toggle");
+    // Trả lại lựa chọn cũ của người dùng.
+    if (target && target.id !== was?.id) { await (d.media.wait ?? ((ms) => new Promise<void>((r) => { setTimeout(r, ms); })))(300); d.media.select(was?.pinned && was.id ? was.id : null); }
     return { ok: true, message: { pause: "Đã tạm dừng nhạc", play: "Đã phát tiếp", next: "Đã chuyển bài", prev: "Đã về bài trước" }[a.do as "pause"] };
   }
   const c = d.controls;

@@ -17,7 +17,7 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
   const m = JSON.parse(l);
   log(m);
   const ok = (result) => out({ id: m.id, result });
-  if (m.method === "initialize") return ok({});
+  if (m.method === "initialize") return void setTimeout(() => ok({}), Number(process.env.FAKE_SLOW ?? 0));
   if (m.method === "config/read") return ok({ config: { mcp_servers: { rieng: {} }, plugins: { "x@y": { enabled: true } } } });
   if (m.method === "thread/start") return ok({ thread: { id: `t${++threads}` }, model: "m", approvalPolicy: "never", sandbox: process.env.FAKE_WIDE ? { type: "dangerFullAccess" } : { type: "readOnly", networkAccess: false } });
   if (m.method === "turn/interrupt") {

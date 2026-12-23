@@ -77,7 +77,10 @@ export async function runAction(a: IslandAction, from: TaskFrom = {}): Promise<{
       const r = await focusSession(id);
       return { ok: r.ok, message: r.message ?? (r.ok ? "Đã mở cửa sổ của phiên" : "Không mở được cửa sổ của phiên này.") };
     }
-    case "device": return runDevice(a, { media: modOn("media") ? mods.mediaMod : null, controls: controlsService() });
+    case "device": return runDevice(a, {
+      media: modOn("media") ? { command: (c) => mods.mediaMod.command(c), sessions: () => mods.mediaMod.sessions(), select: (id) => mods.mediaMod.select(id), primary: () => (mods.host.dataOf("media") as { id?: string; pinned?: boolean } | undefined) ?? null } : null,
+      controls: controlsService(),
+    });
     case "stop_task": { const t = activeChatTask(); return t && stopChatTask(t.convId) ? { ok: true, message: "Đã dừng việc đang chạy" } : { ok: false, message: "Không có việc nào đang chạy." }; }
     case "search": void shell.openExternal(`https://duckduckgo.com/?q=${encodeURIComponent(a.query)}`); return { ok: true, message: "Đã mở trình duyệt" };
   }

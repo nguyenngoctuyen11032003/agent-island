@@ -67,7 +67,7 @@ if (!argv.includes("--yes")) { for (const j of jobs) console.log(`${j.model} ${j
 const dir = mkdtempSync(join(tmpdir(), "ai-talk-"));
 const out = join(dir, "app.mjs");
 await build({
-  stdin: { contents: `export { chatSystemPrompt, turnPrefix } from "./src/main/modules/assistant"; export { createCodexProvider } from "./src/main/providers/codex-cli"; export { extractActions } from "./src/core/actions"; export { groundedAction } from "./src/core/auto-ground"; export { agentContext } from "./src/core/agent-context";`, resolveDir: process.cwd(), loader: "ts" },
+  stdin: { contents: `export { chatSystemPrompt, turnPrefix } from "./src/main/modules/assistant"; export { createCodexProvider } from "./src/main/providers/codex-cli"; export { extractActions } from "./src/core/actions"; export { groundedAction, settleAction } from "./src/core/auto-ground"; export { agentContext } from "./src/core/agent-context";`, resolveDir: process.cwd(), loader: "ts" },
   bundle: true, platform: "node", format: "esm", outfile: out, logLevel: "error", banner: { js: `import { createRequire as __cr } from "node:module"; const require = __cr(import.meta.url);` },
   plugins: [{ name: "no-electron", setup(b) { b.onResolve({ filter: /^electron$/ }, () => ({ path: "electron", namespace: "stub" })); b.onLoad({ filter: /.*/, namespace: "stub" }, () => ({ contents: "module.exports = new Proxy({}, { get: () => ({}) });", loader: "js" })); } }],
 });
@@ -117,7 +117,7 @@ await Promise.all(Array.from({ length: 4 }, async (_, lane) => {
   for (let j = queue.shift(); j; j = queue.shift()) {
     const r = await call(j.model, j.c, lane);
     const x = app.extractActions(r.text);
-    const ok = !r.err && j.c.ok(x.actions) && (!j.c.auto || x.actions.every((a) => app.groundedAction(a, [j.c.say])));
+    const ok = !r.err && j.c.ok(x.actions) && (!j.c.auto || x.actions.every((a) => app.groundedAction(app.settleAction(a, [j.c.say]), [j.c.say])));
     score[j.model].n++; if (ok) score[j.model].pass++;
     console.log(`${ok ? "ĐẠT " : "TRƯỢT"} ${j.model} ${j.c.id} ${r.ms}ms “${j.c.say}” → ${r.err ? `LỖI ${r.err}` : `${x.text.replace(/\s+/g, " ").slice(0, 130)} ${JSON.stringify(x.actions)}${x.dropped.length ? ` bỏ=${JSON.stringify(x.dropped)}` : ""}`}`);
   }

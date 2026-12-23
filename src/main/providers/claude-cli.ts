@@ -61,8 +61,9 @@ const BROKEN_MS = 10 * 60_000;
 export function createClaudeProvider(ctx: ProviderCtx, deps: CliDeps & { liveSpawn?: LiveSessionDeps["spawn"]; liveIdleMs?: number; liveStallMs?: number } = {}): ChatProvider & { refresh(): void } {
   const det = new Detector("claude", "claude", () => ctx.settings().claudePath, ["auth", "status", "--json"], parseClaudeLogin, deps);
   // Mỗi kiểu trò chuyện một tiến trình giữ sống: lời nhắc của gõ chữ và giọng nói khác nhau, dùng chung thì đổi qua lại là phải dựng lại.
-  const session = () => new LiveSession({ spawn: deps.liveSpawn, idleMs: deps.liveIdleMs, stallMs: deps.liveStallMs, log: deps.log });
-  const lives = { voice: session(), text: session() };
+  const session = (stallMs?: number) => new LiveSession({ spawn: deps.liveSpawn, idleMs: deps.liveIdleMs, stallMs, log: deps.log });
+  // Gõ chữ chỉ có hạn chung (timeoutSec): nghĩ lâu hoặc tra web có thể im hơn 60 giây mà không hỏng. Giọng nói thì im lâu là treo.
+  const lives = { voice: session(deps.liveStallMs), text: session(deps.liveStallMs ?? Number.POSITIVE_INFINITY) };
   // CLI quá cũ không hiểu --input-format (hoặc bản lỗi): lần đầu thất bại → dùng lại cách cũ một lúc, không thử đi thử lại.
   let brokenUntil = 0;
   const now = () => (deps.now ?? Date.now)();

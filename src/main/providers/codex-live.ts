@@ -1,7 +1,7 @@
 import { spawn as nodeSpawn, type ChildProcess } from "node:child_process";
 import { codexIsolation } from "../../core/agent-mode-codex";
 import type { StreamEvent } from "../../core/provider-types";
-import { missed, slid, type LiveTurn } from "./claude-live";
+import { behind, type Ledger, type LiveTurn } from "./claude-live";
 import { classifyError, cleanDetail, NAME } from "./errors";
 import { killTree } from "./spawn";
 
@@ -44,14 +44,11 @@ const rec = (v: unknown): Rec => (v && typeof v === "object" && !Array.isArray(v
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : 0);
 
-interface Thread {
+interface Thread extends Ledger {
   id: string;
   system: string;
   model: string;
   effort: string;
-  convId: string;
-  n: number;
-  win: string[] | null;
   /** Token cộng dồn của thread đã báo cho app. */
   input: number;
   output: number;
@@ -81,7 +78,9 @@ interface Proc {
   spawnError: string;
   waits: Map<number, { ok(r: Rec): void; fail(e: Error): void }>;
   nextId: number;
-  config: Promise<Rec>;
+  /** App tự tắt (hết nói chuyện, thoát): không phải lỗi khởi động. */
+  killed: boolean;
+  hello: Promise<void>;
   thread: Thread | null;
   opening: { key: string; job: Promise<Thread> } | null;
   turn: Turn | null;
@@ -114,7 +113,10 @@ export class CodexLive {
   constructor(private readonly d: CodexLiveDeps = {}) {}
 
   get alive(): boolean { return !!this.p && !this.p.dead; }
-  get busy(): boolean { return !!this.p?.turn && !this.p.turn.settled; }
+  get busy(): boolean { return this.runs > 0 || (!!this.p?.turn && !this.p.turn.settled); }
+  /** Lượt đang chạy, tính cả lúc còn mở thread. */
+  private runs = 0;
+  private settle(): void { if (this.closing && !this.busy && !this.p?.opening) this.kill(); }
 
   /** Dựng tiến trình và mở sẵn thread; không gửi gì tới mô hình. Lỗi không văng ra: lượt thật sẽ tự xử lý. */
   async warm(spec: CodexLiveSpec): Promise<void> {
@@ -128,7 +130,7 @@ export class CodexLive {
 
   /** Đang trả lời dở thì tắt khi xong lượt (trừ khi ép). */
   close(force = false): void {
-    if (this.busy && !force) { this.closing = true; return; }
+    if ((this.busy || this.p?.opening) && !force) { this.closing = true; return; }
     this.kill();
   }
 
@@ -136,7 +138,9 @@ export class CodexLive {
     if (this.idle) { clearTimeout(this.idle); this.idle = null; }
     const p = this.p;
     this.p = null;
+    this.closing = false;
     if (!p || p.dead) return;
+    p.killed = true;
     (this.d.kill ?? killTree)(p.child);
     this.died(p);
   }
@@ -152,7 +156,7 @@ export class CodexLive {
     if (this.p && !this.p.dead && this.p.key === key) return this.p;
     this.kill();
     const child = (this.d.spawn ?? nodeSpawn)(s.exe, s.args, { cwd: s.cwd, env: s.env, windowsHide: true, shell: false, stdio: ["pipe", "pipe", "pipe"] });
-    const p: Proc = { child, key, dead: false, buf: "", stderr: "", spawnError: "", waits: new Map(), nextId: 0, config: Promise.resolve({}), thread: null, opening: null, turn: null };
+    const p: Proc = { child, key, dead: false, buf: "", stderr: "", spawnError: "", waits: new Map(), nextId: 0, killed: false, hello: Promise.resolve(), thread: null, opening: null, turn: null };
     this.p = p;
     child.stdout?.setEncoding("utf8");
     child.stdout?.on("data", (c: string) => this.onData(p, c));
@@ -161,13 +165,11 @@ export class CodexLive {
     child.stdin?.on("error", () => { /* died() xử lý */ });
     child.on("error", (e) => { p.spawnError = e.message; this.died(p); });
     child.on("close", () => this.died(p));
-    p.config = (async () => {
+    p.hello = (async () => {
       await this.rpc(p, "initialize", { clientInfo: { name: "agent-island", title: "Agent Island", version: "1" }, capabilities: { experimentalApi: false, requestAttestation: false } });
       this.write(p, { method: "initialized" });
-      // Không đọc được cấu hình thì không biết phải tắt MCP/plugin nào: coi như không dùng được.
-      return rec((await this.rpc(p, "config/read", { includeLayers: false, cwd: s.cwd })).config);
     })();
-    p.config.catch(() => undefined);
+    p.hello.catch(() => undefined);
     return p;
   }
 
@@ -294,54 +296,70 @@ export class CodexLive {
     if (p.opening?.key === key) return p.opening.job;
     const job = (async () => {
       const old = p.thread;
-      const r = await this.rpc(p, "thread/start", codexChatThread(s, await p.config));
+      await p.hello;
+      // Đọc lại cấu hình mỗi lần mở thread: MCP/plugin người dùng vừa thêm cũng phải tắt. Không đọc được thì coi như không dùng được.
+      const cfg = rec((await this.rpc(p, "config/read", { includeLayers: false, cwd: s.cwd })).config);
+      const r = await this.rpc(p, "thread/start", codexChatThread(s, cfg));
       const id = str(rec(r.thread).id);
       const bad = id ? openedUnsafe(r) : "thread/start: thiếu id";
       if (bad) throw new Error(bad);
       if (old) void this.rpc(p, "thread/unsubscribe", { threadId: old.id }).catch(() => undefined);
       // effort chỉ đặt theo lượt (turn/start); thread mới chưa có mức nào.
-      return (p.thread = { id, system: s.system, model: s.model, effort: "", convId: "", n: 0, win: null, input: 0, output: 0 });
+      return (p.thread = { id, system: s.system, model: s.model, effort: "", convId: "", n: 0, win: null, reply: "", input: 0, output: 0 });
     })();
     const entry = { key, job };
     p.opening = entry;
-    const clear = () => { if (p.opening === entry) p.opening = null; };
+    const clear = () => { if (p.opening === entry) p.opening = null; this.settle(); };
     job.then(clear, clear);
     return job;
   }
 
   /** Một lượt trả lời; đúng một done/error ở cuối. Ném CodexLiveDown khi chưa có chữ nào và phiên không dùng được. */
   async *run(spec: CodexLiveSpec, o: LiveTurn): AsyncGenerator<StreamEvent> {
+    this.runs++;
+    let onStop = () => {};
+    const stopped = new Promise<void>((r) => { onStop = () => r(); });
+    o.signal.addEventListener("abort", onStop, { once: true });
+    try { yield* this.turn(spec, o, stopped); } finally { this.runs--; o.signal.removeEventListener("abort", onStop); this.settle(); }
+  }
+
+  private async *turn(spec: CodexLiveSpec, o: LiveTurn, stopped: Promise<void>): AsyncGenerator<StreamEvent> {
     this.closing = false;
     const cancelled: StreamEvent = { t: "error", code: "cancelled", message: "Đã dừng." };
     if (o.signal.aborted) { yield cancelled; return; }
     const warm = this.alive;
     if (this.p?.turn) {
       let timer: ReturnType<typeof setTimeout> | undefined;
-      await Promise.race([this.p.turn.finished, new Promise((r) => { timer = setTimeout(r, this.d.drainMs ?? 3000); })]);
+      await Promise.race([this.p.turn.finished, stopped, new Promise((r) => { timer = setTimeout(r, this.d.drainMs ?? 3000); })]);
       clearTimeout(timer);
-      if (this.busy) this.kill();
+      if (o.signal.aborted) { yield cancelled; return; }
+      if (this.p?.turn && !this.p.turn.settled) this.kill();
     }
     const p = this.ensure(spec);
     this.arm();
     const msgs = o.messages;
-    let th: Thread;
+    let th: Thread | null = null;
     let content = o.fullText;
     let fresh = true;
     try {
-      if (p.opening) await p.opening.job.catch(() => undefined);
+      // Bấm Dừng lúc còn mở thread thì trả lời ngay; việc mở cứ xong ở nền cho câu sau.
+      if (p.opening) await Promise.race([p.opening.job.catch(() => undefined), stopped]);
+      if (o.signal.aborted) { yield cancelled; return; }
       const cur = p.thread;
       const same = !!cur && this.fits(cur, spec);
-      const late = same && cur.convId === o.convId ? missed(cur, msgs) : null;
-      if (same && (late || (cur.convId === o.convId && (cur.n === msgs.length - 1 || slid(cur.win, msgs))))) {
+      const gap = same && cur.convId === o.convId && cur.n > 0 ? behind(cur, msgs) : null;
+      const late = gap?.length ? gap : null;
+      if (cur && gap) {
         th = cur;
-        fresh = cur.n === 0;
-        if (!fresh) content = late ? `(Vừa diễn ra trong cuộc trò chuyện:\n${late.map((m) => `${m.role === "user" ? "Người dùng" : "Trợ lý"}: ${m.content}`).join("\n")})\n\n${o.deltaText}` : o.deltaText;
-      } else th = same && cur.n === 0 && !cur.convId ? cur : await this.open(p, spec);
+        fresh = false;
+        content = late ? `(Vừa diễn ra trong cuộc trò chuyện:\n${late.map((m) => `${m.role === "user" ? "Người dùng" : "Trợ lý"}: ${m.content}`).join("\n")})\n\n${o.deltaText}` : o.deltaText;
+      } else th = same && cur.n === 0 && !cur.convId ? cur : (await Promise.race([this.open(p, spec), stopped])) ?? null;
     } catch (e) {
+      const self = p.killed;
       if (this.p === p) this.kill();
-      throw new CodexLiveDown(cleanDetail((e as Error).message), true);
+      throw new CodexLiveDown(cleanDetail((e as Error).message), !self);
     }
-    if (o.signal.aborted) { yield cancelled; return; }
+    if (o.signal.aborted || !th) { yield cancelled; return; }
 
     const queue: StreamEvent[] = [];
     let wake: (() => void) | null = null;
@@ -351,11 +369,11 @@ export class CodexLive {
     const turn: Turn = {
       threadId: th.id, id: "", text: "", items: new Map(), aborted: false, settled: false, lastError: "", total: null, finished,
       emit: (e) => { if (!turn.aborted) { if (e.t === "delta" && turn.text === e.text) o.trace?.("firstDelta"); queue.push(e); kick(); } },
-      finish: () => { turn.settled = true; if (p.turn === turn) p.turn = null; finish(); kick(); if (this.closing && this.p === p) this.kill(); },
+      finish: () => { turn.settled = true; if (p.turn === turn) p.turn = null; finish(); kick(); this.settle(); },
     };
     p.turn = turn;
     // Ghi sổ ngay: thread nhận câu hỏi này kể cả khi lượt bị ngắt.
-    th.convId = o.convId; th.n = msgs.length; th.win = null;
+    th.convId = o.convId; th.n = msgs.length; th.win = msgs.map((m) => m.content); th.reply = "";
     if (spec.model) th.model = spec.model;
     if (spec.effort) th.effort = spec.effort;
     let startError = "";
@@ -372,7 +390,7 @@ export class CodexLive {
         while (queue.length) {
           const ev = queue.shift()!;
           if (ev.t === "done" || ev.t === "error") {
-            if (turn.text.trim()) { th.n = msgs.length + 1; th.win = msgs.map((m) => m.content); }
+            if (turn.text.trim()) { th.n = msgs.length + 1; th.reply = turn.text; }
             yield ev;
             return;
           }
@@ -396,7 +414,7 @@ export class CodexLive {
       o.signal.removeEventListener("abort", kick);
       if (!turn.settled) {
         turn.aborted = true;
-        if (turn.text.trim()) th.n = msgs.length + 1;
+        if (turn.text.trim()) { th.n = msgs.length + 1; th.reply = turn.text; }
         this.interrupt(p, turn);
       }
       if (this.p === p) this.arm();

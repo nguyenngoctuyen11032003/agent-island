@@ -1,4 +1,4 @@
-import { readFileSync, statSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { ChatProvider, ModelInfo, RunRequest, StreamEvent, WarmRequest } from "../../core/provider-types";
@@ -62,6 +62,14 @@ export function parseCodexLogin(r: ExecResult): boolean | "unknown" {
 
 const codexHome = () => process.env.CODEX_HOME || join(homedir(), ".codex");
 
+/**
+ * Người dùng có luật chạy lệnh riêng (`~/.codex/rules/*.rules`, vd từ "always allow")? Codex cho lệnh khớp luật "allow" chạy NGOÀI sandbox; `exec` có
+ * `--ignore-rules` nhưng `app-server` (0.166.0) không có cờ tương đương → có luật thì trò chuyện dùng `exec`. Không đọc được thư mục (khác "không có") cũng coi là có.
+ */
+export function hasCodexRules(dir = join(codexHome(), "rules")): boolean {
+  try { return readdirSync(dir, { recursive: true }).some((f) => /\.rules$/i.test(String(f))); } catch (e) { return (e as NodeJS.ErrnoException).code !== "ENOENT"; }
+}
+
 export function readCodexCache(file = join(codexHome(), "models_cache.json")): ModelSpec[] {
   try {
     if (statSync(file).size > 8 * 1024 * 1024) return [];
@@ -69,7 +77,7 @@ export function readCodexCache(file = join(codexHome(), "models_cache.json")): M
   } catch { return []; }
 }
 
-export function createCodexProvider(ctx: ProviderCtx, deps: CliDeps & { readCache?: () => ModelSpec[]; live?: CodexLiveDeps } = {}): ChatProvider & { refresh(): void } {
+export function createCodexProvider(ctx: ProviderCtx, deps: CliDeps & { readCache?: () => ModelSpec[]; live?: CodexLiveDeps; hasRules?: () => boolean } = {}): ChatProvider & { refresh(): void } {
   const det = new Detector("codex", "codex", () => ctx.settings().codexPath, ["login", "status"], parseCodexLogin, deps);
   const models = async (): Promise<ModelInfo[]> => {
     const s = ctx.settings();
@@ -80,7 +88,7 @@ export function createCodexProvider(ctx: ProviderCtx, deps: CliDeps & { readCach
   const lives = { voice: session(), text: session() };
   let brokenUntil = 0;
   const now = () => (deps.now ?? Date.now)();
-  const liveOn = () => process.env.AGENT_ISLAND_LIVE_PERSIST !== "0" && now() >= brokenUntil;
+  const liveOn = () => process.env.AGENT_ISLAND_LIVE_PERSIST !== "0" && now() >= brokenUntil && !(deps.hasRules ?? hasCodexRules)();
   /** Mức suy nghĩ chỉ gửi khi model hỗ trợ (nếu biết danh sách mức của model đó). */
   const effortFor = async (model: string | undefined, effort: string | undefined): Promise<string | undefined> => {
     if (!effort || !LEVEL.test(effort)) return undefined;

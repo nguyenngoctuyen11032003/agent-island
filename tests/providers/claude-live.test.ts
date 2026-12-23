@@ -115,8 +115,24 @@ describe("LiveSession (CLI giả stream-json)", () => {
     expect(ls.filter((l) => l.ev === "start")).toHaveLength(1);
     expect(ls.find((l) => l.ev === "start")!.args).toContain("sonnet");
     expect(ls.some((l) => l.sub === "set_model" && l.model === "opus")).toBe(true);
-    const bad = await collect(s.run(spec({ FAKE_LOG: log }, { model: "bogus" }), turn([{ role: "user", content: "a" }, { role: "assistant", content: "x" }, { role: "user", content: "b" }, { role: "assistant", content: "t2w0 t2w1 t2w2 t2w3" }, { role: "user", content: "c" }])));
+    const bad = await collect(s.run(spec({ FAKE_LOG: log }, { model: "bogus" }), turn([{ role: "user", content: "a" }, { role: "assistant", content: "t1w0 t1w1 t1w2 t1w3" }, { role: "user", content: "b" }, { role: "assistant", content: "t2w0 t2w1 t2w2 t2w3" }, { role: "user", content: "c" }])));
     expect(bad.at(-1)).toMatchObject({ t: "error", code: "failed" });
+  });
+
+  it("câu trả lời đã bị thay (tạo lại bằng nhà cung cấp khác) → gửi lại cả lịch sử đang hiện, không trả lời theo bản cũ", async () => {
+    const log = join(tmp(), "l.ndjson");
+    const s = mk();
+    const sp = spec({ FAKE_LOG: log });
+    await collect(s.run(sp, turn([{ role: "user", content: "một" }])));
+    await collect(s.run(sp, turn([{ role: "user", content: "một" }, { role: "assistant", content: "bản của Codex" }, { role: "user", content: "hai" }])));
+    expect(lines(log).filter((l) => l.ev === "user").at(-1)!.content).toBe("FULL:một|bản của Codex|hai");
+  });
+  it("khởi động trước với cấu hình khác lúc đang trả lời → không giết câu trả lời", async () => {
+    const s = mk();
+    const evs: StreamEvent[] = [];
+    for await (const e of s.run(spec({ FAKE_DELAY: "30" }), turn([{ role: "user", content: "một" }]))) { evs.push(e); if (e.t === "delta") s.warm(spec({}, { key: "khác" })); }
+    expect(evs.at(-1)).toMatchObject({ t: "done" });
+    expect(text(evs)).toBe("t1w0 t1w1 t1w2 t1w3 ");
   });
 
   it("hủy giữa chừng (barge-in): phát cancelled NGAY, interrupt đúng cách; lượt kế dùng tiến trình cũ", async () => {
