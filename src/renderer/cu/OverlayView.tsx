@@ -119,7 +119,7 @@ export function OverlayView({ t, status, now, allowReady, onApprove, onStop }: O
             <div className="cuo-title">{s?.state === "armed" ? t("cu.ovArmedTitle") : t("cu.ovTitle")}</div>
             <span className="cuo-time" aria-label={fill(t("cu.ovLeft"), { t: fmtClock(left) })}>{fmtClock(left)}</span>
           </div>
-          <div className="cuo-sub" title={current ?? undefined}>{current ? clip(current, 160) : t("cu.ovWaiting")}</div>
+          <div className="cuo-sub" title={current ?? undefined}>{current ? clip(current, 160) : t(s && s.actionCount > 0 ? "cu.ovNext" : "cu.ovWaiting")}</div>
           {hotkey && <div className="cuo-hk">{t("cu.ovStopHotkey")}: <kbd>{hotkey}</kbd> {t("cu.ovStopEsc")}</div>}
         </div>
         <Button size="sm" variant="danger" className="cuo-stop" icon="stop" onClick={onStop} title={hotkey ? `${t("cu.ovStop")} (${hotkey})` : t("cu.ovStop")}>{t("cu.ovStop")}</Button>

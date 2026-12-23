@@ -9,12 +9,13 @@ import { bool, int, oneOf, record } from "./validate";
  *  - maxMinutes: thời hạn tối đa một phiên (phút, 1–120).
  *  - hotkey: phím dừng khẩn cấp toàn cục (đăng ký chỉ khi có phiên). Không hợp lệ/đụng phím hệ thống → giữ giá trị cũ.
  *  - maxActionsPerMin: giới hạn tần suất hành động (1–120).
+ *  - showPointer: con trỏ riêng của trợ lý hiện ở điểm sắp thao tác. Bật sẵn, kể cả với cài đặt lưu từ bản chưa có mục này.
  */
-export interface CuSettings { enabled: boolean; level: SessionLevel; maxMinutes: number; hotkey: string; maxActionsPerMin: number }
+export interface CuSettings { enabled: boolean; level: SessionLevel; maxMinutes: number; hotkey: string; maxActionsPerMin: number; showPointer: boolean }
 
 const cu = defineFragment<CuSettings>({
   ns: "cu",
-  defaults: { enabled: false, level: "ask-medium", maxMinutes: 30, hotkey: DEFAULT_STOP_HOTKEY, maxActionsPerMin: 90 },
+  defaults: { enabled: false, level: "ask-medium", maxMinutes: 30, hotkey: DEFAULT_STOP_HOTKEY, maxActionsPerMin: 90, showPointer: true },
   validate: (raw, fb) => {
     const r = record(raw);
     const hk = checkStopHotkey(r.hotkey);
@@ -24,6 +25,7 @@ const cu = defineFragment<CuSettings>({
       maxMinutes: int(r.maxMinutes, 1, 120, fb.maxMinutes),
       hotkey: hk.ok ? hk.accelerator : (checkStopHotkey(fb.hotkey).ok ? fb.hotkey : DEFAULT_STOP_HOTKEY),
       maxActionsPerMin: int(r.maxActionsPerMin, 1, 120, fb.maxActionsPerMin),
+      showPointer: bool(r.showPointer, fb.showPointer),
     };
   },
   dataNotice: {

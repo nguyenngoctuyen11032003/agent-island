@@ -5,7 +5,7 @@
  * Hành động chạy TUẦN TỰ (hàng đợi một chỗ). Mọi phụ thuộc (phiên, thực thi, thẻ duyệt, nhật ký, đồng hồ) được truyền vào để kiểm được không cần Electron.
  */
 import type { CuAction, CuAuditRecord, CuErrorCode, CuImage, CuPromptView, CuResult, FocusInfo, PauseReason, Risk, SessionLevel, StopReason, TargetInfo } from "../../core/cu";
-import { budgetStatus, classifyAction, describeAction, describeStepLine, drawCost, needsApproval, normalizeLabel, parseToolCall, previewText, RATE_WAIT_MAX_MS, typedTextOf, RateLimiter, sanitizeLine, stepCost, type BudgetLimits, type CuSession, type Lang } from "../../core/cu";
+import { budgetStatus, classifyAction, describeAction, describeStepLine, drawCost, narrateAction, needsApproval, normalizeLabel, parseToolCall, pointerVerb, previewText, RATE_WAIT_MAX_MS, typedTextOf, RateLimiter, sanitizeLine, stepCost, targetWords, type BudgetLimits, type CuSession, type Lang } from "../../core/cu";
 
 export type ExecOutcome = { text: string; image?: CuImage };
 
@@ -15,6 +15,9 @@ export class ExecError extends Error {
 
 /** `user`: người dùng rõ ràng giành máy. `maybe`: vừa có đầu vào nhưng chưa rõ (một phím tắt lẻ, vd. gọi trợ lý nói): đợi ngắn rồi hỏi lại. */
 export interface UserState { user: boolean; secure: boolean; maybe?: boolean; /** Dấu hiệu nào: kéo chuột, nhấn nút chuột, hay gõ phím. */ by?: "move" | "button" | "keys" }
+
+/** Nơi một hành động sẽ chạm tới, pixel VẬT LÝ. `at: null` = tại con trỏ chuột. `name`: tên phần tử (không tin cậy). */
+export interface PointSpot { at: { x: number; y: number } | null; to?: { x: number; y: number }; name?: string }
 
 /** `image: false` = bước giữa của một lô (batch): đợi màn hình ổn định nhưng không mã hoá/trả ảnh. `signal`: bên gọi hủy → việc dài (bản vẽ) ngừng giữa chừng. */
 export interface ExecOpts { image?: boolean; signal?: AbortSignal }
@@ -29,6 +32,8 @@ export interface CuExecutor {
   focusInfo(): Promise<FocusInfo | null>;
   /** Điều khiển + cửa sổ nằm dưới điểm sắp nhấp (hoặc phần tử sắp kích hoạt); null = không áp dụng/không đọc được. Ném ExecError khi hành động chắc chắn không chạy được (toạ độ sai, cửa sổ quyền quản trị): báo ngay, khỏi hỏi người dùng. */
   targetInfo?(a: CuAction): Promise<TargetInfo | null>;
+  /** Điểm sẽ chạm tới, chỉ để VẼ dấu chỉ: không gọi helper, không dời lớp phủ, không ném; null = không có vị trí/chưa biết. */
+  locate?(a: CuAction): PointSpot | null;
   /** Nội dung sắp gửi (ô đang soạn) hoặc lời của hộp xác nhận xóa, để người dùng xem trước. null = không đọc được. Chuỗi thô: người gác làm sạch và che bí mật. */
   outgoing?(intent: "high:send" | "high:delete"): Promise<string | null>;
   /** Người dùng có vừa chạm chuột/bàn phím không (so với lần giả lập cuối) + desktop bảo mật. */
@@ -54,8 +59,10 @@ export interface GuardDeps {
   now(): number;
   sleep(ms: number): Promise<void>;
   lang(): Lang;
-  /** Mô tả hành động đang làm (overlay). */
+  /** Lời dẫn bước đang làm (overlay). */
   current(text: string | null): void;
+  /** Dấu chỉ vị trí: go = đang tới điểm, wait = thẻ duyệt đang chờ, act = thực thi ngay sau lời gọi này, rest = xong/không làm nữa. Trả ngay, không ai đợi. `name` đã làm sạch, "" khi nhạy cảm. */
+  pointer?(phase: "go" | "wait" | "act" | "rest", c?: { action: CuAction; name: string; step?: BatchStep }): void;
   /** Người dùng chạm máy: người điều khiển phiên tạm dừng + hỏi Tiếp tục/Dừng. */
   userInput(reason: PauseReason): void;
   /** Đợi người dùng chọn khi phiên đang tạm dừng: "resumed" (Tiếp tục) hay "ended" (Dừng/hết giờ/phiên kết thúc). Hủy `signal` thì trả ngay. Không có → trả "paused" cho model như cũ. */
@@ -69,6 +76,10 @@ export interface GuardDeps {
   /** Trần ngân sách (bước/ảnh) của phiên cho dòng báo "còn bao nhiêu" trong kết quả (D-F9). Không có → không thêm dòng. */
   budget?(): BudgetLimits | null;
 }
+
+interface ActOpts { image: boolean; blanket: boolean; baseline?: Baseline; step?: BatchStep; signal?: AbortSignal }
+/** Bước thứ `i` trong lô `n` bước. */
+export interface BatchStep { i: number; n: number }
 
 export interface Guard {
   /** `signal`: bên gọi hủy/chết → rút thẻ duyệt đang chờ, bỏ hành động xếp hàng, không thực thi bước nào nữa (D-G). */
@@ -147,16 +158,26 @@ export function createGuard(d: GuardDeps): Guard {
    * MỘT hành động đơn: rủi ro (theo ô đang focus ngay lúc này) → (hỏi) → tần suất → người dùng chạm máy? → thực thi → nhật ký.
    * `o.image=false`: bước giữa của lô. `o.blanket`: người dùng đã duyệt CẢ LÔ ở mức vừa — bước vừa chạy thẳng; cao/chặn vẫn xử lý riêng như thường.
    */
-  async function runAction(sess: CuSession, action: CuAction, o: { image: boolean; blanket: boolean; baseline?: Baseline; signal?: AbortSignal }): Promise<CuResult> {
+  async function runAction(sess: CuSession, action: CuAction, o: ActOpts): Promise<CuResult> {
+    // Mọi lối thoát (xong, từ chối, lỗi, hủy) đều cho dấu chỉ nghỉ.
+    try { return await act(sess, action, o); } finally { cue("rest"); }
+  }
+  /** Dấu chỉ chỉ để nhìn: hỏng thì thôi, không bao giờ chạm tới việc đang làm. */
+  const cue = (phase: "go" | "wait" | "act" | "rest", c?: { action: CuAction; name: string; step?: BatchStep }): void => { try { d.pointer?.(phase, c); } catch { /* bỏ qua */ } };
+
+  async function act(sess: CuSession, action: CuAction, o: ActOpts): Promise<CuResult> {
     const base = (): Pick<CuAuditRecord, "ts" | "sid" | "seq"> => ({ ts: d.now(), sid: (sess.id ?? "-").slice(0, 8), seq: ++seq });
     const log = (r: Partial<CuAuditRecord> & Pick<CuAuditRecord, "type" | "risk" | "decision" | "ok" | "summary">) => d.audit({ sensitive: false, ...base(), ...r });
     const lang = d.lang();
     const cancelled = (): CuResult => { d.current(null); return fail("cancelled", CANCELLED_MSG); };
     if (o.signal?.aborted) return cancelled();
+    let label = "";
+    const show = (phase: "go" | "wait" | "act"): void => cue(phase, { action, name: label, ...(o.step ? { step: o.step } : {}) });
 
     // 3. Rủi ro (cần biết ô đang focus khi gõ/nhấn phím/nhấp)
     const needsFocus = action.type === "type_text" || action.type === "key" || action.type === "hold_key" || action.type === "click" || action.type === "mouse_button" || action.type === "drag" || action.type === "draw" || action.type === "ui_invoke" || action.type === "ui_set_value";
     let focus: FocusInfo | null = null;
+    show("go"); // dấu chỉ đi trước trong lúc còn đọc ô đang chọn và xét rủi ro
     if (needsFocus) focus = await readFocus(d.executor, d.sleep);
     if (focus?.secureDesktop) { d.stop("secure-desktop"); return fail("secure-desktop", "A secure desktop (UAC / lock screen) is showing. Computer control cannot and must not operate it; the session was stopped. Tell the user."); }
     const typed = typedTextOf(action);
@@ -166,7 +187,9 @@ export function createGuard(d: GuardDeps): Guard {
     const assess = (f: FocusInfo | null) => {
       const risk = classifyAction(action, f, target);
       const place = target ?? ((action.type === "key" || action.type === "type_text") && f?.processName ? { name: "", role: "", exe: f.processName, windowTitle: f.windowTitle ?? "" } : null);
-      return { risk, hide: risk.sensitive, summary: describeAction(action, { lang, hideText: risk.sensitive, target: place }) };
+      const words = { lang, hideText: risk.sensitive, target: place };
+      label = risk.sensitive ? "" : targetWords(target, lang === "vi").name;
+      return { risk, hide: risk.sensitive, summary: describeAction(action, words), now: narrateAction(action, words) + (o.step ? ` (${lang === "vi" ? "bước" : "step"} ${o.step.i}/${o.step.n})` : "") };
     };
     let a = assess(focus);
     const audit = (decision: CuAuditRecord["decision"], ok: boolean, code?: string) => log({ type: action.type, risk: a.risk.risk, decision, ok, summary: a.summary, sensitive: a.hide, ...(textLength !== undefined ? { textLength } : {}), ...(code ? { code } : {}) });
@@ -183,6 +206,7 @@ export function createGuard(d: GuardDeps): Guard {
     if (a.risk.risk !== "blocked") {
       try { target = await readTarget(); } catch (e) { const x = e as ExecError; audit("error", false, x.code); d.current(null); return fail(x.code, x.message); }
       if (target) a = assess(focus);
+      show("go"); // đã biết tên nút (và vị trí của phần tử tìm theo tên)
     }
 
     let decision = needsApproval(a.risk.risk, sess.level as SessionLevel);
@@ -200,9 +224,10 @@ export function createGuard(d: GuardDeps): Guard {
     }
     if (decision === "ask" && action.type === "mouse_button" && action.down) { audit("blocked", false, "unsupported"); d.current(null); return fail("unsupported", HOLD_MSG); }
     while (decision === "ask") {
-      d.current(a.summary);
+      d.current(a.now);
       const intent = typed === null ? a.risk.reasons.find((x): x is "high:send" | "high:delete" => x === "high:send" || x === "high:delete") : undefined;
       const outgoing = intent && !a.hide ? await d.executor.outgoing?.(intent).catch(() => null) ?? null : null;
+      show("wait"); // người dùng thấy mình đang duyệt cho chỗ nào
       const preview = typed !== null ? previewText(typed, a.hide, PROMPT_PREVIEW_MAX) : outgoing ? previewText(outgoing, false, PROMPT_PREVIEW_MAX) : null;
       const verdict = await d.approve({ kind: "action", risk: a.risk.risk as Risk, title: a.summary, reasons: a.risk.reasons, preview, textLength: textLength ?? null, ...(intent ? { previewOf: intent === "high:send" ? "send" as const : "delete" as const } : {}) }, o.signal);
       if (verdict === "cancelled" || o.signal?.aborted) { audit("denied", false, "cancelled"); return cancelled(); }
@@ -240,7 +265,7 @@ export function createGuard(d: GuardDeps): Guard {
     const cost = drawCost(action);
     let slot = d.limiter.acquire(d.now(), cost);
     if (!slot.ok && slot.retryAfterMs <= RATE_WAIT_MAX_MS) {
-      d.current(a.summary);
+      d.current(a.now);
       await d.sleep(slot.retryAfterMs + 5);
       const again = sess.canExecute(d.now());
       if (!again.ok) { audit("paused", false, again.code); d.current(null); return fail(again.code === "no-session" ? "no-session" : again.code, GONE_MSG[again.code]!); }
@@ -269,7 +294,8 @@ export function createGuard(d: GuardDeps): Guard {
 
     // 7. Thực thi
     if (o.signal?.aborted) { d.limiter.release(slot.at, cost); return cancelled(); }
-    d.current(a.summary);
+    d.current(a.now);
+    show("act");
     d.accepted();
     try {
       const out = await d.executor.execute(action, o.image && !o.signal ? undefined : { ...(o.image ? {} : { image: false }), ...(o.signal ? { signal: o.signal } : {}) });
@@ -319,11 +345,15 @@ export function createGuard(d: GuardDeps): Guard {
         const moreSteps = steps.length - shown.length;
         const title = lang === "vi" ? `Làm ${steps.length} thao tác liền` : `Do ${steps.length} actions in a row`;
         const summary = sanitizeLine(describeAction({ type: "batch", steps }, { lang, hideText: hide }), 400);
+        const spot = steps.findIndex((st) => pointerVerb(st) !== null);
         const covered = new Set<number>();
         shown.forEach((st, i) => { if (st.type !== "type_text" || Array.from(st.text).length <= BATCH_STEP_TEXT_SHOWN) covered.add(i); });
         for (let round = 0; ; round++) {
           d.current(title);
+          // Thẻ duyệt cả lô: khoanh bước đầu tiên có chỗ trên màn hình, kèm số bước.
+          if (spot >= 0) cue("wait", { action: steps[spot]!, name: "", step: { i: spot + 1, n: steps.length } });
           const verdict = await d.approve({ kind: "action", risk: "medium", title, reasons: ["medium"], preview: null, textLength: null, steps: stepLines, moreSteps }, signal);
+          if (verdict !== "allow") cue("rest");
           d.current(null);
           if (verdict === "cancelled" || signal?.aborted) { d.audit({ sensitive: false, ...base(), type: "batch", risk: "medium", decision: "denied", ok: false, summary, code: "cancelled" }); return fail("cancelled", CANCELLED_MSG); }
           if (verdict !== "allow") {
@@ -352,7 +382,7 @@ export function createGuard(d: GuardDeps): Guard {
       if (signal?.aborted) return fail("cancelled", i === 0 ? CANCELLED_MSG : `${CANCELLED_MSG} Steps 1-${i} were done.`);
       const gate = i === 0 ? null : sessionGate(d.session(), "batch", base);
       if (gate) return gate.ok ? gate : fail(gate.code, `Batch stopped before step ${i + 1} of ${steps.length}: ${gate.message} Steps 1-${i} were done.`);
-      const r = await runAction(sess, steps[i]!, { image: i === steps.length - 1, blanket: blanket.has(i), ...(baseline ? { baseline } : {}), ...(signal ? { signal } : {}) });
+      const r = await runAction(sess, steps[i]!, { image: i === steps.length - 1, blanket: blanket.has(i), step: { i: i + 1, n: steps.length }, ...(baseline ? { baseline } : {}), ...(signal ? { signal } : {}) });
       if (!r.ok) return fail(r.code, `Batch stopped at step ${i + 1} of ${steps.length} (${describeAction(steps[i]!, { lang: "en", hideText: true })}): ${r.message} Steps 1-${i} were done, so the screen state is uncertain: take a screenshot before continuing.`, r.retryAfterMs ? { retryAfterMs: r.retryAfterMs } : {});
       lines.push(`${i + 1}. ${r.text.replace(/ The screenshot below shows the result \(\d+x\d+\)\./, "")}`);
       if (i === steps.length - 1) return { ok: true, text: `Batch of ${steps.length} actions done.\n${lines.join("\n")}`, ...(r.image ? { image: r.image } : {}) };
