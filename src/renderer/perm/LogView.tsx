@@ -50,7 +50,7 @@ export function LogView(p: LogViewProps) {
       <Row title={t("logKeepDays")} desc={t("logKeepDaysDesc")}><Num v={p.settings.keepDays} min={1} max={365} unit="" set={(n) => p.onSettings({ ...p.settings, keepDays: n })} label={t("logKeepDays")} /></Row>
       <div className="perm-body">
         <NoticeLine t={t} notice={state.notice} />
-        <div className="perm-filters">
+        <div className="perm-filters" data-gap-ok="spacer pushes the buttons to the right edge">
           <label className="perm-sel">
             <span>{t("filterResult")}</span>
             <select className="perm-select" value={state.filter.result} aria-label={t("filterResult")} onChange={(e) => p.onFilter({ ...state.filter, result: e.target.value as DecisionResult | "all" })}>
