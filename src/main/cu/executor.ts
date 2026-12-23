@@ -3,8 +3,8 @@
  * Toạ độ model đưa theo ảnh chụp gần nhất (frame); ở đây đổi sang pixel vật lý trên desktop ảo rồi gọi helper PowerShell (SendInput).
  */
 import { redact } from "../../core/redact";
-import { isPasswordField, isSecurityWindow, isShellContext, isUacWindow, sanitizeBlock, type UiTarget, imageRectToScreen, imageToScreen, insideImage, LIMITS, makeFrame, parseKeyCombo, pickDisplay, rectToImage, screenToImage, sanitizeLine, quoteUntrusted, vkOf, type CuAction, type CuImage, type DisplayGeom, type FocusInfo, type Frame } from "../../core/cu";
-import { type AppMatch } from "./apps";
+import { isPasswordField, isSecurityWindow, isShellContext, isUacWindow, sanitizeBlock, type UiTarget, displayAt, imageRectToScreen, imageToScreen, insideImage, LIMITS, makeFrame, parseKeyCombo, pickDisplay, planDrawing, rectToImage, screenToImage, sanitizeLine, quoteUntrusted, vkOf, type CuAction, type CuImage, type DisplayGeom, type FocusInfo, type Frame } from "../../core/cu";
+import { matchOpenWindow, type AppMatch } from "./apps";
 import { ExecError, type CuExecutor, type ExecOpts, type ExecOutcome, type UserState } from "./guard";
 import { textArg, type HelperClient, type HelperReply } from "./helper";
 
@@ -38,11 +38,13 @@ interface ListedEl { t: string; n: string; id: string; l: number; tp: number; r:
 const num = (v: unknown, d = 0): number => (typeof v === "number" && Number.isFinite(v) ? v : d);
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 const REPLY_FAIL = (r: HelperReply): never => { throw new ExecError("failed", `Input injection failed: ${sanitizeLine(r.why ?? "unknown", 120)}`); };
+/** Toạ độ gửi helper nghĩa là "tại con trỏ hiện tại". Không dùng -1: màn hình đặt bên trái/trên màn hình chính có toạ độ âm hợp lệ. */
+export const CURSOR = -100_000;
 /** Khoảng nghỉ giữa hai lần chụp khi chờ ổn định, và nghỉ tối thiểu sau hành động trước lần chụp đầu (ms). */
 const SETTLE_FIRST_MS = 40;
 const SETTLE_STEP_MS = 40;
 /** Hành động mà màn hình thường phải đổi: nếu không đổi thì cảnh báo/chống kẹt. */
-const EXPECTS_CHANGE = new Set<string>(["click", "drag", "scroll", "type_text", "key", "ui_invoke", "ui_set_value"]);
+const EXPECTS_CHANGE = new Set<string>(["click", "drag", "draw", "scroll", "type_text", "key", "ui_invoke", "ui_set_value"]);
 
 /** Dấu vân tay hành động chống kẹt: phần không phải toạ độ (`k`) + các điểm (`pts`). Hai hành động "giống nhau" khi `k` bằng nhau và mọi điểm lệch ≤ STUCK_PX (click lệch vài px vẫn là cùng một ý). */
 interface ActSig { k: string; pts: Array<[number, number]> }
@@ -61,6 +63,11 @@ export function actSig(a: CuAction): ActSig {
 export function sameSig(a: ActSig, b: ActSig): boolean {
   return a.k === b.k && a.pts.length === b.pts.length && a.pts.every((p, i) => Math.abs(p[0] - b.pts[i]![0]) <= STUCK_PX && Math.abs(p[1] - b.pts[i]![1]) <= STUCK_PX);
 }
+/** Mỗi đoạn nét gửi cho helper dài tối đa ngần này (ms): helper xử lý tuần tự nên đây cũng là độ trễ tối đa của lệnh dừng. */
+const PEN_CHUNK_MS = 90;
+/** Đợi lớp phủ của app tránh khỏi điểm sắp nhấn rồi thử lại một lần. */
+const PEN_RETRY_MS = 80;
+
 interface Tried { sig: ActSig; /** Màn hình KHÔNG đổi sau hành động này. */ unchanged: boolean; /** Băm ảnh ổn định sau hành động. */ hash: number }
 export interface StuckState {
   /** Số hành động liên tiếp ở cuối KHÔNG làm màn hình đổi, chỉ gồm ≤ 2 kiểu khác nhau (A,A,A… hoặc A,B,A,B…). */
@@ -115,6 +122,50 @@ export function createExecutor(d: ExecutorDeps): CuExecutor & { frame(): Frame |
     return r;
   };
 
+  /**
+   * Vẽ từng nét: nhấn → di theo từng đoạn ngắn → nhả. Giữa hai đoạn kiểm phiên/bên gọi còn sống; mọi lối ra đều nhả nút (helper cũng tự nhả khi `release`/đóng).
+   * Mỗi nét phải bắt đầu trong chính cửa sổ trước nhất lúc bắt đầu vẽ (helper kiểm), nên một nét mở ra cửa sổ khác thì các nét sau không chạy.
+   */
+  async function drawStrokes(strokes: Extract<CuAction, { type: "draw" }>["strokes"], signal?: AbortSignal): Promise<void> {
+    toScreen(0, 0, false); // khung ảnh còn khớp bố cục màn hình
+    const plan = planDrawing(ensureFrame(), strokes);
+    if (!plan.ok) throw new ExecError("invalid", plan.message);
+    const total = plan.strokes.length;
+    let hwnd = 0;
+    for (let i = 0; i < total; i++) {
+      const [first, ...rest] = plan.strokes[i]!;
+      const where = `at stroke ${i + 1} of ${total} (${i} complete)`;
+      const gate = (): void => {
+        if (signal?.aborted) throw new ExecError("cancelled", `Drawing was cancelled ${where}.`);
+        if (!d.alive()) throw new ExecError("stopped", `The session ended ${where}; the mouse button was released. Do not retry; tell the user.`);
+      };
+      gate();
+      d.beforePoint?.(first!.x, first!.y);
+      const press = (): Promise<HelperReply> => d.helper.call("pdown", [first!.x, first!.y, hwnd], 4000);
+      try {
+        let r = await press();
+        if (!r.ok && r.why === "other-window") { await d.sleep(PEN_RETRY_MS); gate(); r = await press(); }
+        if (!r.ok) {
+          const what = `${quoteUntrusted(str(r.title), 60)}${str(r.exe) ? ` (${sanitizeLine(str(r.exe), 40)})` : ""}`;
+          if (r.why === "other-window") throw new ExecError("blocked", `Drawing stopped ${where}: its start point is not on the foreground window but on ${what}. Bring the drawing app to the front with focus_window and keep every stroke inside its canvas.`);
+          if (r.why === "focus-changed") throw new ExecError("focus-changed", `Drawing stopped ${where}: the foreground window changed to ${what}. Take a screenshot before continuing.`);
+          REPLY_FAIL(r);
+        }
+        hwnd = num(r.hwnd);
+        for (let k = 0; k < rest.length;) {
+          gate();
+          const part: string[] = [];
+          for (let ms = 0; k < rest.length && (part.length === 0 || ms + rest[k]!.dt <= PEN_CHUNK_MS); k++) { const q = rest[k]!; ms += q.dt; part.push(`${q.x},${q.y},${q.dt}`); }
+          const m = await need("pmove", [part.join(";")], 4000);
+          if (m.user === true) throw new ExecError("paused", `The user took over the mouse, so drawing stopped ${where}.`);
+        }
+      } catch (e) {
+        if (e instanceof ExecError) throw e;
+        throw new ExecError("failed", `The input helper is not responding (${sanitizeLine((e as Error).message, 100)}).`);
+      } finally { try { await d.helper.call("pup", [], 4000); } catch { /* helper đã đóng: tự nhả khi thoát */ } }
+    }
+  }
+
   /** Khung hiện tại; chưa có → dựng từ màn hình chính (cùng kích thước đã nêu trong mô tả công cụ), để model có thể thao tác ngay. */
   function ensureFrame(): Frame {
     if (frame) return frame;
@@ -126,7 +177,7 @@ export function createExecutor(d: ExecutorDeps): CuExecutor & { frame(): Frame |
   const sizeOf = (f: Frame) => `${f.imageWidth}x${f.imageHeight}`;
 
   /** Toạ độ ảnh → vật lý; kiểm khung còn khớp bố cục màn hình hiện tại. */
-  function toScreen(x: number, y: number): { x: number; y: number } {
+  function toScreen(x: number, y: number, touch = true): { x: number; y: number } {
     const f = ensureFrame();
     const cur = d.displays().find((g) => g.id === f.display.id);
     if (!cur || cur.x !== f.display.x || cur.y !== f.display.y || cur.width !== f.display.width || cur.height !== f.display.height) {
@@ -136,11 +187,11 @@ export function createExecutor(d: ExecutorDeps): CuExecutor & { frame(): Frame |
     }
     if (!insideImage(f, x, y)) throw new ExecError("invalid", `coordinate (${x}, ${y}) is outside the screen (${sizeOf(f)}): x must be 0-${f.imageWidth - 1} and y 0-${f.imageHeight - 1}.`);
     const p = imageToScreen(f, x, y)!;
-    d.beforePoint?.(p.x, p.y);
+    if (touch) d.beforePoint?.(p.x, p.y);
     return p;
   }
   /** Toạ độ tuỳ chọn: null = tại vị trí con trỏ hiện tại (helper nhận -1). */
-  const at = (x: number | null, y: number | null): { x: number; y: number } => (x === null || y === null ? { x: -1, y: -1 } : toScreen(x, y));
+  const at = (x: number | null, y: number | null): { x: number; y: number } => (x === null || y === null ? { x: CURSOR, y: CURSOR } : toScreen(x, y));
   const modArg = (mods: readonly string[]): string => (mods.length ? mods.map((m) => vkOf(m)).join(",") : "-");
 
   async function grabImage(f: Frame): Promise<CuImage> {
@@ -229,6 +280,36 @@ export function createExecutor(d: ExecutorDeps): CuExecutor & { frame(): Frame |
       fg: num(r.fg),
       wins: wins.map((w) => ({ h: num(w.h), t: str(w.t), e: str(w.e), m: num(w.m) === 1, z: num(w.z), l: num(w.l), tp: num(w.tp), r: num(w.r), b: num(w.b) })).filter((w) => w.h > 0),
     };
+  }
+
+  /** Đưa cửa sổ lên trước; nếu nó nằm ở màn hình khác màn đang chụp thì chuyển khung sang màn đó (không thì ảnh trả về không có cửa sổ vừa mở). Trả câu báo thêm. */
+  async function bringUp(h: number, must: boolean): Promise<string> {
+    if (must) await need("raise", [h], 6000);
+    else try { await d.helper.call("raise", [h], 6000); } catch { /* ảnh kết quả sẽ cho thấy */ }
+    const f = ensureFrame(), ds = d.displays();
+    if (ds.length < 2) return "";
+    let w: Awaited<ReturnType<typeof windows>>["wins"][number] | undefined;
+    try { w = (await windows()).wins.find((x) => x.h === h); } catch { return ""; }
+    const g = w && !w.m ? displayAt(ds, Math.floor((w.l + w.r) / 2), Math.floor((w.tp + w.b) / 2)) : null;
+    if (!g || g.id === f.display.id) return "";
+    frame = makeFrame(g); lastHash = null;
+    const k = ds.findIndex((_x, i) => pickDisplay(ds, i)?.id === g.id);
+    return ` The window is on display ${k}: the screenshot and all coordinates now refer to that display (${sizeOf(frame)}).`;
+  }
+
+  /**
+   * Ngay trước khi gõ/nhấn phím: ứng dụng trước nhất phải còn là ứng dụng đã báo cho model ở kết quả gần nhất (thông báo, cuộc gọi, người dùng nhấp chỗ khác có thể đã chen vào).
+   * So theo tiến trình: hộp thoại hay tiêu đề mới của cùng ứng dụng vẫn gõ bình thường. Lần báo này cập nhật mốc nên gọi lại là chạy.
+   */
+  async function checkTypingTarget(): Promise<void> {
+    const was = lastFg.split("|")[0]!;
+    if (!was) return;
+    let r: HelperReply;
+    try { r = await d.helper.call("fg", [], 1500); } catch { return; }
+    const now = sanitizeLine(str(r.exe), 40);
+    if (!now || now === was) return;
+    lastFg = `${now}|${str(r.title)}`;
+    throw new ExecError("focus-changed", `Nothing was typed: since the last result the foreground application changed from ${was} to ${now} (${quoteTitle(str(r.title))}). If that is where the keys should go, send them again; otherwise focus_window the right window first.`);
   }
 
   /** Cửa sổ đã được "đánh thức" cây trợ năng (đã thử hỏi lại một lần khi lượt đầu rỗng). */
@@ -369,16 +450,26 @@ export function createExecutor(d: ExecutorDeps): CuExecutor & { frame(): Frame |
           await need("drag", [p.x, p.y, q.x, q.y, "l", modArg(a.mods)], 20_000);
           return done(`Dragged ${a.fromX === null ? "from the cursor" : `from (${a.fromX}, ${a.fromY})`} to (${a.toX}, ${a.toY}).`, undefined, { expectChange: true, sig, image: img });
         }
+        case "draw": {
+          await drawStrokes(a.strokes, o.signal);
+          return done(`Drew ${a.strokes.length} ${a.strokes.length === 1 ? "stroke" : "strokes"}.`, undefined, { expectChange: true, sig, image: img });
+        }
         case "scroll": {
           const p = at(a.x, a.y);
           await need("wheel", [p.x, p.y, a.dx, a.dy, modArg(a.mods)], 8000);
           return done(`Scrolled ${a.dy < 0 ? "up" : a.dy > 0 ? "down" : a.dx < 0 ? "left" : "right"} by ${Math.abs(a.dy || a.dx)} notches.`, undefined, { expectChange: true, sig, image: img });
         }
         case "type_text": {
-          await need("text", [textArg(a.text)], 8000 + a.text.length * 12);
+          await checkTypingTarget();
+          let r: HelperReply;
+          try { r = await d.helper.call("text", [textArg(a.text)], 8000 + a.text.length * 12); }
+          catch (e) { throw new ExecError("failed", `The input helper is not responding (${sanitizeLine((e as Error).message, 100)}).`); }
+          if (!r.ok && r.why === "focus-changed") throw new ExecError("focus-changed", `Typing stopped after ${num(r.sent)} of ${a.text.length} characters: another window (${quoteUntrusted(str(r.title), 60)}, ${sanitizeLine(str(r.exe), 40)}) came to the front. Take a screenshot, check what was typed, then focus_window the right window and type only the rest.`);
+          if (!r.ok) REPLY_FAIL(r);
           return done(`Typed ${Array.from(a.text).length} characters.`, undefined, { expectChange: true, sig, image: img });
         }
         case "key": {
+          await checkTypingTarget();
           await pressKeys(a.keys);
           for (const c of a.then) { await d.sleep(30); await pressKeys(c); }
           return done(`Pressed ${[a.keys, ...a.then].map((c) => c.join("+")).join(" ")}.`, undefined, { expectChange: true, sig, image: img });
@@ -389,6 +480,7 @@ export function createExecutor(d: ExecutorDeps): CuExecutor & { frame(): Frame |
           // D-F2/D-F1: KHÔNG chặn helper trong lúc giữ (helper tuần tự: lệnh khác, nhất là `release` khi dừng khẩn cấp, sẽ phải chờ rồi bị kill → kẹt phím).
           // Nhấn xuống, đợi ở phía node (cắt ngắn ngay khi phiên dừng), rồi nhả; `release` của helper vẫn nhả mọi phím đang giữ nếu ta không kịp.
           const vks = k.vks.join(",");
+          await checkTypingTarget();
           await need("kdown", [vks], 4000);
           try {
             let left = a.ms;
@@ -399,21 +491,35 @@ export function createExecutor(d: ExecutorDeps): CuExecutor & { frame(): Frame |
         case "open_app": {
           const m = d.findApp(a.name);
           if (!m) throw new ExecError("not-found", `No installed application matching ${quoteUntrusted(a.name, 60)} was found in the Start menu. Try list_windows or a different name.`);
-          let before = new Set<number>(), fg0 = 0;
-          try { const w = await windows(); before = new Set(w.wins.map((x) => x.h)); fg0 = w.fg; } catch { /* không bắt buộc */ }
+          let before = new Set<number>(), fg0 = 0, open: Awaited<ReturnType<typeof windows>>["wins"][number] | null = null;
+          try { const w = await windows(); before = new Set(w.wins.map((x) => x.h)); fg0 = w.fg; if (!a.newWindow) open = matchOpenWindow(m, w.wins); } catch { /* không bắt buộc */ }
+          if (open) {
+            const note = await bringUp(open.h, true);
+            return done(`${quoteUntrusted(m.label, 60)} was already open: brought its window ${quoteUntrusted(open.t, 80)} to the front with its content as it was (no second copy was opened). Pass new_window=true only if the user wants a separate window.${note}`, undefined, { image: img });
+          }
           if (m.kind === "builtin") d.spawnBuiltin(m.exe);
           else { const err = await d.openShortcut(m.path); if (err) throw new ExecError("failed", `Windows could not open ${quoteUntrusted(m.label, 60)}.`); }
           // Đợi cửa sổ mới xuất hiện (hoặc cửa sổ trước nhất đổi) thay vì ngủ cố định; tối đa ~3 s.
           const t0 = d.now();
+          let note = "";
           while (d.now() - t0 < 3000 && d.alive()) {
             await d.sleep(150);
-            try { const w = await windows(); if (w.wins.some((x) => !before.has(x.h)) || (w.fg !== 0 && w.fg !== fg0)) break; } catch { break; }
+            let w: Awaited<ReturnType<typeof windows>>;
+            try { w = await windows(); } catch { break; }
+            const fresh = w.wins.filter((x) => !before.has(x.h));
+            if (fresh.length === 0 && (w.fg === 0 || w.fg === fg0)) continue;
+            // Windows hay giữ cửa sổ do tiến trình nền mở ở PHÍA SAU: tự đưa lên, nếu không cú nhấp/gõ kế tiếp rơi vào ứng dụng cũ.
+            const mine = matchOpenWindow(m, fresh);
+            if (mine) note = await bringUp(mine.h, false);
+            break;
           }
           ensureFrame();
-          return done(`Opened ${quoteUntrusted(m.label, 60)}.`, LIMITS.settleOpenMs, { image: img });
+          return done(`Opened ${quoteUntrusted(m.label, 60)}.${note}`, LIMITS.settleOpenMs, { image: img });
         }
         case "list_windows": {
           const { fg, wins } = await windows();
+          const front = wins.find((w) => w.h === fg);
+          if (front) lastFg = `${sanitizeLine(front.e, 40)}|${front.t}`; // model đã được báo cửa sổ nào đang ở trước
           const lines = wins.slice(0, 40).map((w) => {
             const rect = frame ? rectToImage(frame, { x: w.l, y: w.tp, width: w.r - w.l, height: w.b - w.tp }) : null;
             const ds = d.displays();
@@ -431,9 +537,8 @@ export function createExecutor(d: ExecutorDeps): CuExecutor & { frame(): Frame |
             target = wins.find((w) => w.t.toLowerCase() === q) ?? wins.find((w) => w.t.toLowerCase().includes(q));
           }
           if (!target) throw new ExecError("not-found", "No open window matches. Call list_windows to see the current windows.");
-          await need("raise", [target.h], 6000);
-          ensureFrame();
-          return done(`Brought window ${quoteUntrusted(target.t, 80)} to the front.`, undefined, { image: img });
+          const note = await bringUp(target.h, true);
+          return done(`Brought window ${quoteUntrusted(target.t, 80)} to the front.${note}`, undefined, { image: img });
         }
         case "ui_elements": {
           const f = ensureFrame();
@@ -473,6 +578,7 @@ export function createExecutor(d: ExecutorDeps): CuExecutor & { frame(): Frame |
             lines.push(`#${n} ${kind} "${name}" @(${rect.x + Math.floor(rect.width / 2)},${rect.y + Math.floor(rect.height / 2)}) ${rect.width}x${rect.height}${flags.length ? " " + flags.join(" ") : ""}`);
           }
           listed = { hwnd: num(r.hwnd), els: kept };
+          if (a.windowId === null) await fgNote(); // như trên: danh sách này thuộc cửa sổ trước nhất
           const win = quoteUntrusted(str(r.win), 80);
           if (lines.length === 0) return { text: `No named controls were found in window ${win}${query ? ` matching ${quoteUntrusted(query, 40)}` : ""}. Apps that draw their own UI (games, canvases, remote desktops, some web content) expose none: use a screenshot (and zoom) instead.` };
           const off = els.filter((e) => str(e.id) !== "RootWebArea").length - n;

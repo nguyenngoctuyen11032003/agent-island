@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import type { CalendarState, CalItem } from "../../core/calendar-model";
 import type { Conflict, MissedMeeting, PrepareCard, SnoozeChoice, TimelineEntry, TimezoneChange } from "../../core/calendar-types";
+import { AccountNotes } from "../calendar/AccountNotes";
 import { AfterMeetingHint } from "../calendar/AfterMeetingHint";
 import { ConflictList } from "../calendar/ConflictList";
 import { dayLabel, timeOf } from "../calendar/format";
@@ -110,11 +111,7 @@ export function TodayView(p: TodayViewProps) {
       {(p.moduleOff || offline.offline || offline.needsAuth.length > 0) && (
         <div className="cal-notes" role="status">
           {p.moduleOff && <p className="cal-note"><Icon name="moon" size={12} />{t("moduleOff")}</p>}
-          {offline.offline && <p className="cal-note warn"><Icon name="warn" size={12} /><span>{t("offlineNote")}{offline.since !== undefined ? ` ${t("offlineSince", { time: timeOf(offline.since, lang) })}` : ""}</span></p>}
-          {offline.needsAuth.map((a) => (
-            <p key={a.id} className="cal-note warn"><Icon name="warn" size={12} /><span>{t("needsAuthNote", { name: a.label })}</span>
-              <Button size="sm" onClick={p.onOpenSettings}>{t("fixInSettings")}</Button></p>
-          ))}
+          <AccountNotes info={offline} onOpenSettings={p.onOpenSettings} />
         </div>
       )}
 

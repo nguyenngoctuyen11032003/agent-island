@@ -15,18 +15,27 @@ export function validTask(task: unknown): task is string {
   return typeof task === "string" && task.trim().length > 0 && task.length <= 4000 && !task.trim().startsWith("-") && !/\u0000/.test(task);
 }
 
+/**
+ * Đoạn PowerShell đặt tác vụ vào `$t` để khi gọi agent nó là ĐÚNG MỘT đối số. PowerShell 5.1 không thoát dấu " khi gọi chương trình: "sửa "a b" ngay" sẽ
+ * vỡ thành nhiều đối số (mất nửa câu, chữ trong nháy có thể thành cờ). Thoát theo luật của Windows (\" ); agent cài dạng .cmd còn qua cmd.exe
+ * nên đổi nháy kép thành nháy đơn. Không chứa ký tự " vì chuỗi này đi qua `cmd /c start`.
+ */
+const psTask = (name: "claude" | "codex"): string =>
+  `$q=[string][char]34; $t=$env:AGENT_ISLAND_TASK; if((Get-Command ${name}).Source -match '\\.(cmd|bat)$'){$t=$t.Replace($q,[string][char]39)}else{$t=$t -replace ('(\\\\*)'+$q),('$1$1\\'+$q)}; if($t.EndsWith('\\')){$t+=' '}; `;
+
 /** Hình dạng dòng lệnh: chỉ cờ, KHÔNG có giá trị (giá trị nằm ở biến môi trường), nên không thể đưa dữ liệu ngoài vào lệnh qua hàm này. */
 export interface LaunchShape { model: boolean; resume: "none" | "resume" | "fork" }
 /** Dòng lệnh PowerShell, ghép từ các mẩu hằng. Test liệt kê đủ mọi tổ hợp (tests/launch.test.ts). */
 export function launchCommand(agent: LaunchAgent, s: LaunchShape): string {
   const codex = agent === "codex";
-  const parts: string[] = [codex ? "& codex" : "& claude"];
+  const name = codex ? "codex" : "claude";
+  const parts: string[] = [`& ${name}`];
   if (codex && s.resume !== "none") parts.push(s.resume === "fork" ? "fork" : "resume");
   if (s.model) parts.push("--model $env:AGENT_ISLAND_MODEL");
   if (s.resume !== "none") parts.push(codex ? "$env:AGENT_ISLAND_SESSION" : "--resume $env:AGENT_ISLAND_SESSION");
   if (!codex && s.resume === "fork") parts.push("--fork-session");
-  parts.push("$env:AGENT_ISLAND_TASK");
-  return parts.join(" ");
+  parts.push("$t");
+  return psTask(name) + parts.join(" ");
 }
 
 /**

@@ -25,6 +25,11 @@ describe("resolveScanRoots", () => {
     const r = resolveScanRoots({ indexFiles: true, folders: [], scanDrives: true }, { home, exists, drives: ["C:\\"] });
     expect(r.some((x) => x.path === "C:\\" && x.rank === 2)).toBe(true);
   });
+  it("Desktop/Documents bị chuyển chỗ (OneDrive): quét đúng nơi Windows đang dùng, không phải C:\\Users\\u\\Desktop", () => {
+    const at = { Desktop: "C:\\Users\\u\\OneDrive\\Desktop", Documents: "C:\\Users\\u\\OneDrive\\Documents" };
+    const r = resolveScanRoots({ indexFiles: true, folders: [], scanDrives: false }, { home, exists, drives: [], known: (d) => (at as Record<string, string>)[d] });
+    expect(r.map((x) => x.path)).toEqual([at.Desktop, at.Documents, join(home, "Downloads")]);
+  });
   it("bỏ thư mục không tồn tại", () => {
     const r = resolveScanRoots({ indexFiles: true, folders: [], scanDrives: false }, { home, exists: (p) => p.endsWith("Desktop"), drives: [] });
     expect(r).toHaveLength(1);

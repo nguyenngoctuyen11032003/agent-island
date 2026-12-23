@@ -96,6 +96,18 @@ function slid(win: string[] | null, msgs: Array<{ content: string }>): boolean {
   return true;
 }
 
+/**
+ * Hội thoại có thêm tin mà tiến trình chưa thấy (báo cáo việc vừa xong, lệnh "dừng vẽ" được làm ngay không qua mô hình): trả các tin đó để gửi bù
+ * kèm câu hỏi, thay vì dựng lại tiến trình (mất cả giây). null = lệch thật (tạo lại, sửa tin, cửa sổ trượt).
+ */
+function missed(p: { n: number; win: string[] | null }, msgs: LiveTurn["messages"]): LiveTurn["messages"] | null {
+  const last = msgs.length - 1;
+  if (!p.win || p.n < 1 || p.n >= last || p.win.length !== p.n - 1) return null;
+  // Tin cuối của cửa sổ cũ là câu hỏi đã ghép ngữ cảnh nên không so được; câu trả lời của nó phải là tin trợ lý.
+  for (let i = 0; i < p.win.length - 1; i++) if (msgs[i]!.content !== p.win[i]) return null;
+  return msgs[p.n - 1]!.role === "assistant" ? msgs.slice(p.n, last) : null;
+}
+
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 export class LiveSession {
@@ -248,7 +260,8 @@ export class LiveSession {
         if (this.stillDraining(p)) p = this.ensure(spec, true);
       }
       const len = o.messages.length;
-      const synced = (p.convId === o.convId && (p.n === len - 1 || slid(p.win, o.messages))) || (len === 1 && p.n === 0 && p.convId === "");
+      const late = p.convId === o.convId ? missed(p, o.messages) : null;
+      const synced = !!late || (p.convId === o.convId && (p.n === len - 1 || slid(p.win, o.messages))) || (len === 1 && p.n === 0 && p.convId === "");
       if (!synced && p.n > 0) { this.kill(); p = this.ensure(spec, true); }
       const fresh = !synced || p.n === 0 && len > 1;
       if (spec.model && p.model !== spec.model) {
@@ -280,7 +293,7 @@ export class LiveSession {
       const origDeath = turn.onDeath;
       turn.onDeath = (i) => { origDeath(i); drained(); };
       p.turn = turn;
-      this.write(p, { type: "user", message: { role: "user", content: fresh ? o.fullText : o.deltaText } });
+      this.write(p, { type: "user", message: { role: "user", content: fresh ? o.fullText : late ? `(Vừa diễn ra trong cuộc trò chuyện:\n${late.map((m) => `${m.role === "user" ? "Người dùng" : "Trợ lý"}: ${m.content.slice(0, 6000)}`).join("\n")})\n\n${o.deltaText}` : o.deltaText } });
       o.trace?.("sent", { warm, fresh });
 
       const startedAt = Date.now();

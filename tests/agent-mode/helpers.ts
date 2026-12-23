@@ -56,8 +56,40 @@ export function rig(over: { settings?: Partial<AgentModeSettings>; probes?: { cl
 
 export const CWD = "C:/work/proj";
 
+type Rpc = { id?: unknown; method?: string; params?: Record<string, unknown>; result?: unknown };
+/** `codex app-server` giả: trả lời các yêu cầu app đã gửi, theo đúng thứ tự thông báo của codex-cli 0.166.0. */
+export class FakeCodexServer {
+  private done = 0;
+  turns = 0;
+  constructor(public p: FakeProc, public o: { config?: unknown; failAt?: string; steerFails?: boolean } = {}) {}
+  get sent(): Rpc[] { return this.p.written as Rpc[]; }
+  calls(method: string): Rpc[] { return this.sent.filter((x) => x.method === method); }
+  /** Trả lời mọi yêu cầu chưa trả lời (kể cả yêu cầu phát sinh). */
+  pump(): this {
+    while (this.done < this.p.written.length) {
+      const m = this.sent[this.done++]!;
+      if (m.id === undefined || !m.method) continue;
+      if (m.method === this.o.failAt) { this.p.out({ id: m.id, error: { code: -32600, message: "hỏng" } }); continue; }
+      switch (m.method) {
+        case "config/read": this.p.out({ id: m.id, result: { config: this.o.config ?? {} } }); break;
+        case "thread/start": this.p.out({ id: m.id, result: { thread: { id: "t1" }, model: "gpt-x" } }); break;
+        case "turn/start": { const id = `turn${++this.turns}`; this.p.out({ id: m.id, result: { turn: { id } } }); this.p.out({ method: "turn/started", params: { threadId: "t1", turn: { id } } }); break; }
+        case "turn/steer": this.p.out(this.o.steerFails ? { id: m.id, error: { code: -32600, message: "no active turn" } } : { id: m.id, result: { turnId: `turn${this.turns}` } }); break;
+        default: this.p.out({ id: m.id, result: {} });
+      }
+    }
+    return this;
+  }
+  item(item: Record<string, unknown>, finished = true) { this.p.out({ method: finished ? "item/completed" : "item/started", params: { threadId: "t1", turnId: `turn${this.turns}`, item } }); }
+  say(text: string) { this.item({ type: "agentMessage", id: `m${Math.random()}`, text }); }
+  tokens(total: number) { this.p.out({ method: "thread/tokenUsage/updated", params: { threadId: "t1", tokenUsage: { total: { totalTokens: total } } } }); }
+  end(status = "completed", error: unknown = null) { this.p.out({ method: "turn/completed", params: { threadId: "t1", turn: { id: `turn${this.turns}`, status, error } } }); }
+}
+
 /** Dòng JSON mẫu theo định dạng claude thật. */
 export const L = {
+  /** CLI phát lại tin người dùng khi nhận nó (`--replay-user-messages`). */
+  replay: (text: string) => ({ type: "user", message: { role: "user", content: text }, isReplay: true }),
   init: { type: "system", subtype: "init", session_id: "s", model: "claude-x" },
   delta: (text: string, id = "m1") => [
     { type: "stream_event", event: { type: "message_start", message: { id } } },

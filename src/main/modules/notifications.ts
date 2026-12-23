@@ -105,7 +105,7 @@ export interface IslandNotification {
   hasCode?: boolean;
 }
 /** Bản ghi nội bộ: giữ thêm id Windows + AUMID + mã OTP (không gửi xuống renderer). */
-interface Entry extends Omit<IslandNotification, "hasCode"> { winId?: number; aumid?: string; code?: string; recvAt?: number }
+interface Entry extends Omit<IslandNotification, "hasCode"> { winId?: number; aumid?: string; code?: string; recvAt?: number; /** Nhắc việc do chính người dùng đặt giờ. */ reminder?: boolean }
 
 /** "Nhắc lại sau" (phút) và thời gian giữ mã OTP trước khi che (ms). */
 export const SNOOZE_MIN = 15;
@@ -165,7 +165,7 @@ export class NotificationCenter {
   size(): number { return this.items.length; }
   /** Bản công khai cho renderer: không có AUMID / id Windows / mã OTP (chỉ cờ hasCode). */
   list(showBody = true): IslandNotification[] {
-    return this.items.map(({ winId: _w, aumid: _a, code, recvAt: _r, ...x }) => {
+    return this.items.map(({ winId: _w, aumid: _a, code, recvAt: _r, reminder: _m, ...x }) => {
       const pub: IslandNotification = showBody ? x : { ...x, body: "" };
       return code ? { ...pub, hasCode: true } : pub;
     });
@@ -254,13 +254,13 @@ function tick(r: Run) {
  * API cho module khác: đẩy một thông báo lên island. Trả false nếu module "notifications" đang tắt
  * (người dùng không muốn thông báo) hoặc dữ liệu không hợp lệ.
  */
-export function pushNotification(n: { app?: string; title: string; body?: string; tone?: IslandNotification["tone"] }): IslandNotification | false {
+export function pushNotification(n: { app?: string; title: string; body?: string; tone?: IslandNotification["tone"]; /** Nhắc việc người dùng tự đặt: theo cài đặt "Nhắc việc vượt Không làm phiền", hiện lâu hơn và có chuông. */ reminder?: boolean }): IslandNotification | false {
   if (!run) return false;
   const title = clip(n.title, 200), body = clip(n.body, 600);
   if (!title) return false;
   const tone = n.tone && ["info", "done", "warn", "danger"].includes(n.tone) ? n.tone : undefined;
-  const e = ingest(run, { source: "island", app: clip(n.app, 80) || "Agent Island", title, body, at: Date.now(), ...(tone ? { tone } : {}) });
-  const { code, recvAt: _r, winId: _w, aumid: _a, ...pub } = e;
+  const e = ingest(run, { source: "island", app: clip(n.app, 80) || "Agent Island", title, body, at: Date.now(), ...(tone ? { tone } : {}), ...(n.reminder ? { reminder: true } : {}) });
+  const { code, recvAt: _r, winId: _w, aumid: _a, reminder: _m, ...pub } = e;
   return code ? { ...pub, hasCode: true } : pub;
 }
 
@@ -459,17 +459,19 @@ export const mainModule: MainModule | null = {
         const f = fragmentOf(s, notifFragment);
         const vip = !!e.vip && f.vipBreakDnd;
         // Đang họp / tập trung (module giữ DND, island coi như riêng tư): tin ưu tiên chỉ hiện tên app.
-        const hideBody = !f.showBody || s.privacyMode || !!hostRef?.dndRequested();
+        // Nhắc việc của chính mình thì phiên tập trung không che; cuộc gọi/họp (có thể đang chia sẻ màn hình) vẫn che.
+        const rem = !!e.reminder && f.remindersBreakDnd;
+        const hideBody = !f.showBody || s.privacyMode || (e.reminder ? (hostRef?.dndOwners() ?? []).some((o) => o === "calls" || o === "calendar") : !!hostRef?.dndRequested());
         // Không làm phiền: tin thường chỉ được đếm ("N tin chờ" + tóm tắt khi hết); tin ưu tiên vẫn bung.
         if (dndNow(ctx)) {
           r.missed.observe(true, dndReason(hostRef?.dndOwners() ?? []));
-          r.missed.record(e.app);
-          showPending(r);
-          if (!vip) return;
+          if (!rem) { r.missed.record(e.app); showPending(r); }
+          if (!vip && !rem) return;
         }
+        if (e.reminder) ctx.chime("done");
         const now = Date.now();
-        ctx.emit({ key: "latest", priority: 2, persistent: false, createdAt: now, expiresAt: now + (vip ? 10_000 : 6000),
-          ...(vip ? { breakThrough: true } : {}),
+        ctx.emit({ key: "latest", priority: 2, persistent: false, createdAt: now, expiresAt: now + (e.reminder ? 30_000 : vip ? 10_000 : 6000),
+          ...(vip || rem ? { breakThrough: true } : {}),
           summary: { icon: "bell", text: hideBody ? e.app : e.title, sub: hideBody ? (vip ? vipHint(langOf(ctx)) : undefined) : e.body ? `${e.app} · ${e.body.split("\n")[0]}` : e.app, tone: e.tone ?? (vip ? "wait" : "info") },
           data: { id: e.id, source: e.source, ...(e.code ? { hasCode: true } : {}) } });
       },

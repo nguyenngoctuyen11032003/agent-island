@@ -140,6 +140,16 @@ const REC_INTERVAL = new RegExp(`${B}(?:moi|every)\\s+(?=(?:${NUM})\\s*(?:${UNIT
 
 const STOP_EDGE = new Set(["la", "rang", "de", "to", "that", "about", "for", "thi", "hay", "va", "and", "then", "vao", "luc", "at", "on", "by", "nhe", "nha", "ha", "please", "giup", "ho", "dum", "ve", "nua", "tu", "from", "the", "a", "an", "of", "in", "sau", "trong"]);
 
+/**
+ * Chữ CÓ DẤU trùng từ đệm sau khi bỏ dấu ("nhà" ~ "nha", "răng" ~ "rằng", "ăn" ~ "an", "Hà" ~ "hả") là nội dung thật, không được cắt.
+ * Mỗi từ đệm tiếng Việt chỉ bị cắt khi gõ đúng dấu này, hoặc gõ không dấu.
+ */
+const STOP_ACCENTED = new Set(["là", "rằng", "để", "thì", "hãy", "và", "vào", "lúc", "nhé", "hả", "giúp", "hộ", "dùm", "về", "nữa", "từ"]);
+/** Câu tiếng Việt gõ không dấu: các chữ này thường là danh từ/động từ (nhà, Hà, ăn, hồ), giữ lại cho chắc. */
+const STOP_VI_PLAIN_KEEP = new Set(["ha", "an", "ho"]);
+/** "về nhà", "về quê": động từ, khác "nhắc về cuộc họp". */
+const VE_PLACE = new Set(["nha", "que", "nuoc", "som", "truong", "phong", "cong", "ky", "ktx"]);
+
 const DEFAULT_HOUR: Record<string, number> = { sang: 8, morning: 8, trua: 12, chieu: 15, afternoon: 15, toi: 20, evening: 20, night: 21, dem: 22 };
 const UNIT_MS = (u: string): number => {
   if (/^(giay|sec|secs|second|seconds|s)$/.test(u)) return 1000;
@@ -546,8 +556,19 @@ function parseInner(input: unknown, opts: ParseOptions): ParseResult {
     for (let i = 0; i < orig.length; i++) s += used[i] ? " " : orig[i];
     const words = s.split(/\s+/).filter(Boolean);
     const key = (w: string) => foldKeep(w).replace(/^[^a-z0-9]+|[^a-z0-9]+$/g, "");
-    while (words.length && (key(words[0] ?? "") === "" || STOP_EDGE.has(key(words[0] ?? "")))) words.shift();
-    while (words.length && (key(words[words.length - 1] ?? "") === "" || STOP_EDGE.has(key(words[words.length - 1] ?? "")))) words.pop();
+    const accented = foldKeep(orig) !== orig.toLowerCase();
+    const filler = (w: string, next?: string): boolean => {
+      const k = key(w);
+      if (k === "") return true;
+      if (!STOP_EDGE.has(k)) return false;
+      const bare = w.toLowerCase().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
+      if (k === "ve") return next !== undefined && !VE_PLACE.has(key(next)) && (bare === "ve" || bare === "về");
+      if (bare !== k) return STOP_ACCENTED.has(bare);
+      if (lang === "vi" && STOP_VI_PLAIN_KEEP.has(k)) return false;
+      return k !== "nha" || accented; // "dong tien nha" gõ không dấu: "nhà"
+    };
+    while (words.length && filler(words[0]!, words[1] ?? "")) words.shift();
+    while (words.length && filler(words[words.length - 1]!)) words.pop();
     let out = words.join(" ").replace(/^[\s,.:;\-–—]+|[\s,.:;\-–—]+$/g, "");
     if (out.length > MAX_REMINDER_TEXT) out = out.slice(0, MAX_REMINDER_TEXT).trimEnd();
     return out;

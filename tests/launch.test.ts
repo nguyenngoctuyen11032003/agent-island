@@ -8,7 +8,7 @@ describe("launch", () => {
     expect(plan.env.AGENT_ISLAND_TASK).toBe(evil);
     expect(plan.args.join(" ")).not.toContain("rm -rf");
     expect(plan.args.join(" ")).not.toContain("calc");
-    expect(plan.args[plan.args.length - 1]).toBe("& claude $env:AGENT_ISLAND_TASK");
+    expect(plan.args[plan.args.length - 1]).toMatch(/; & claude \$t$/);
   });
   it("từ chối agent lạ, tác vụ xấu, nền tảng chưa hỗ trợ", () => {
     expect(buildLaunch("rm" as never, "x", "C:\\", "win32")).toBeNull();
@@ -52,18 +52,19 @@ const ses = (o: Partial<LaunchSource> = {}): LaunchSource => { const cwd = o.cwd
 const fs: FsProbe = { isDir: (p) => !/gone/.test(p), exists: (p) => !/missing/.test(p), home: () => "C:\\u" };
 const targets = (list: LaunchSource[], picked: string[] = []) => launchTargets(list, { fs, picked });
 
+const endsWith = (x: string) => new RegExp(`${x.replace(/[$&]/g, "\\$&")}$`);
 describe("buildLaunch: model và phiên", () => {
   const cmd = (...a: Parameters<typeof buildLaunch>) => { const p = buildLaunch(...a)!; return p.args[p.args.length - 1]; };
   it("giá trị chỉ đi bằng biến môi trường, dòng lệnh là mẩu cố định", () => {
     const p = buildLaunch("claude", "sửa lỗi", SHOP, "win32", { model: "haiku", resume: { id: ID, fork: true } })!;
     expect(p.env).toEqual({ AGENT_ISLAND_TASK: "sửa lỗi", AGENT_ISLAND_MODEL: "haiku", AGENT_ISLAND_SESSION: ID });
-    expect(p.args.at(-1)).toBe("& claude --model $env:AGENT_ISLAND_MODEL --resume $env:AGENT_ISLAND_SESSION --fork-session $env:AGENT_ISLAND_TASK");
+    expect(p.args.at(-1)).toMatch(endsWith("; & claude --model $env:AGENT_ISLAND_MODEL --resume $env:AGENT_ISLAND_SESSION --fork-session $t"));
     expect(p.args.join(" ")).not.toMatch(/haiku|0a1b2c3d|sửa/);
   });
   it("Claude phiên đã đóng: resume thẳng; Codex: resume / fork là lệnh con", () => {
-    expect(cmd("claude", "x", SHOP, "win32", { resume: { id: ID, fork: false } })).toBe("& claude --resume $env:AGENT_ISLAND_SESSION $env:AGENT_ISLAND_TASK");
-    expect(cmd("codex", "x", SHOP, "win32", { model: "gpt-x", resume: { id: ID, fork: false } })).toBe("& codex resume --model $env:AGENT_ISLAND_MODEL $env:AGENT_ISLAND_SESSION $env:AGENT_ISLAND_TASK");
-    expect(cmd("codex", "x", SHOP, "win32", { resume: { id: ID, fork: true } })).toBe("& codex fork $env:AGENT_ISLAND_SESSION $env:AGENT_ISLAND_TASK");
+    expect(cmd("claude", "x", SHOP, "win32", { resume: { id: ID, fork: false } })).toMatch(endsWith("; & claude --resume $env:AGENT_ISLAND_SESSION $t"));
+    expect(cmd("codex", "x", SHOP, "win32", { model: "gpt-x", resume: { id: ID, fork: false } })).toMatch(endsWith("; & codex resume --model $env:AGENT_ISLAND_MODEL $env:AGENT_ISLAND_SESSION $t"));
+    expect(cmd("codex", "x", SHOP, "win32", { resume: { id: ID, fork: true } })).toMatch(endsWith("; & codex fork $env:AGENT_ISLAND_SESSION $t"));
   });
   it("model hoặc id sai dạng thì không có kế hoạch", () => {
     for (const model of ["--dangerously-skip-permissions", "a b", "x;calc", "$(calc)"]) expect(buildLaunch("claude", "x", SHOP, "win32", { model })).toBeNull();

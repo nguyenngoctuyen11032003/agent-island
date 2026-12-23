@@ -6,6 +6,13 @@
 
 ## [Chưa phát hành]
 
+### Dữ liệu và chế độ an toàn (2026-12-23)
+
+#### Sửa
+- Hội thoại và phiên không còn bị cất đi khi hồ sơ Electron thay đổi (cài lại sau khi gỡ sạch, hoặc mở app từ một app MSIX): `vault.key` mở được từ nhiều hồ sơ của cùng tài khoản Windows. Tệp `*.unreadable-*` được tự gộp lại khi tìm thấy khoá; khoá, hội thoại và trí nhớ để riêng không còn bị dọn sau 7 ngày.
+- Chế độ an toàn chỉ bật khi app chết sớm 3 lần liên tiếp (hoặc 5 lần bất kỳ) trong 30 phút, và tự bật lại module sau khi chạy ổn.
+- Chạy với `--user-data-dir` mà không đặt `AGENT_ISLAND_HOME` thì dùng thư mục dữ liệu riêng, không đụng `~/.agent-island`.
+
 ### Clipboard ảnh, icon thống nhất, dạng nhỏ gọn (2026-12-23)
 
 - **Lỗi riêng tư đã vá:** từ khi lên Electron 45, lịch sử clipboard không còn nhận ra bản copy mà trình quản lý mật khẩu đánh dấu riêng tư (hỏi sai tên định dạng nên luôn nhận "không có"). Nay hỏi qua `electron application/osclipboard`, đọc đúng giá trị `CanIncludeInClipboardHistory`.

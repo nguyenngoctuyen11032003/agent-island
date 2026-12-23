@@ -1,5 +1,6 @@
 import { networkInterfaces } from "node:os";
 import qrcode from "qrcode-generator";
+import { likelyVirtual } from "../phone/net";
 
 /**
  * Tiện ích mạng nội bộ + QR cho chia sẻ Kệ (`share.ts`, `../shelf.ts`).
@@ -15,12 +16,12 @@ export function isLocalPeer(addr: string | undefined): boolean {
   return isPrivate(addr.replace(/^::ffff:/i, ""));
 }
 
-/** Địa chỉ IPv4 mạng nội bộ của máy (ưu tiên 192.168 → 10 → 172.16). */
+/** Địa chỉ IPv4 mạng nội bộ của máy: card thật trước card ảo (VirtualBox, Hyper-V, WSL… điện thoại không tới được), rồi 192.168 → 10 → 172.16. */
 export function lanAddress(ifaces: NodeJS.Dict<import("node:os").NetworkInterfaceInfo[]> = networkInterfaces()): string | null {
-  const all: string[] = [];
-  for (const list of Object.values(ifaces)) for (const i of list ?? []) if (i.family === "IPv4" && !i.internal && isPrivate(i.address) && !i.address.startsWith("169.254.")) all.push(i.address);
+  const all: Array<{ address: string; virtual: boolean }> = [];
+  for (const [name, list] of Object.entries(ifaces)) for (const i of list ?? []) if (i.family === "IPv4" && !i.internal && isPrivate(i.address) && !i.address.startsWith("169.254.")) all.push({ address: i.address, virtual: likelyVirtual(name, i.mac) });
   const rank = (a: string) => (a.startsWith("192.168.") ? 0 : a.startsWith("10.") ? 1 : 2);
-  return all.sort((a, b) => rank(a) - rank(b))[0] ?? null;
+  return all.sort((a, b) => Number(a.virtual) - Number(b.virtual) || rank(a.address) - rank(b.address))[0]?.address ?? null;
 }
 
 export function qrSvg(text: string): string {

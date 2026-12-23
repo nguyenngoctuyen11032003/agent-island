@@ -61,7 +61,7 @@ export interface AgentModeSettings extends AgentLimits {
   provider: "auto" | AgentProvider;
   /** "" = mặc định của tài khoản (không ép model nhỏ). */
   model: string;
-  /** "" = mặc định của CLI; mặc định "high" cho việc phức tạp. */
+  /** "" = mặc định của CLI (giống hệt khi người dùng tự chạy Claude Code/Codex); giá trị đã lưu của người dùng luôn được giữ. */
   effort: string;
   /** Thư mục làm việc người dùng chọn lần trước ("" = chưa chọn: bắt buộc chọn, không mặc định ~). */
   cwd: string;
@@ -77,7 +77,7 @@ export const AGENT_DEFAULTS: AgentModeSettings = {
   level: "ask",
   provider: "auto",
   model: "",
-  effort: "high",
+  effort: "",
   cwd: "",
   userConfig: true,
   userMcp: false,
@@ -247,6 +247,8 @@ export interface AgentRunView {
   error?: { code: string; message: string; hint?: string };
   /** Tóm tắt kết quả (văn bản cuối của model) khi xong. */
   summary?: string;
+  /** Nhận được yêu cầu chen thêm ngay khi đang làm. */
+  canSteer?: boolean;
   /** Có điều khiển máy trong phiên này. */
   cu: boolean;
   /** Việc thao tác máy gọi từ trợ lý chat (không cần bật Chế độ làm việc). */

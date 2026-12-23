@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { DATA_DIR } from "../paths";
+import { localZone, nextRepeat } from "../../core/rmd-time";
 import { redact } from "../../core/redact";
 import type { Activity } from "../../core/activity";
 import { fragmentOf } from "../settings-fragments";
@@ -21,11 +22,11 @@ export interface ScheduleState { items: ScheduleItem[]; due: DueItem[] }
  * Hoạt động "đến giờ" của một nhắc việc. Nhắc việc do chính người dùng đặt nên mặc định vượt Không làm phiền
  * (breakThrough; tắt được ở Cài đặt › Thông báo & tập trung › "Nhắc việc vượt Không làm phiền").
  */
-export function dueActivity(d: DueItem, breakDnd: boolean): Omit<Activity, "moduleId"> {
+export function dueActivity(d: DueItem, breakDnd: boolean, lang: "vi" | "en" = "vi"): Omit<Activity, "moduleId"> {
   return {
     key: `due:${d.id}:${d.firedAt}`, priority: 3, persistent: true, createdAt: d.firedAt,
     ...(breakDnd ? { breakThrough: true } : {}),
-    summary: { icon: "bell", text: d.pending ? "Đang hỏi Claude…" : d.text.slice(0, 60), sub: d.answer?.slice(0, 80), tone: "warn" },
+    summary: { icon: "bell", text: d.pending ? (lang === "en" ? "Asking Claude…" : "Đang hỏi Claude…") : d.text.slice(0, 60), sub: d.answer?.slice(0, 80), tone: "warn" },
     data: { dueId: d.id },
   };
 }
@@ -46,7 +47,7 @@ export function createSchedule(askOnce: (question: string) => Promise<string>) {
     const live = new Set<string>();
     const breakDnd = fragmentOf(ctx.settings(), notifFragment).remindersBreakDnd;
     for (const d of due) {
-      const a = dueActivity(d, breakDnd);
+      const a = dueActivity(d, breakDnd, ctx.settings().language === "en" ? "en" : "vi");
       live.add(a.key);
       ctx.emit(a);
     }
@@ -69,11 +70,11 @@ export function createSchedule(askOnce: (question: string) => Promise<string>) {
       const late = now - it.at > 120_000;
       const d: DueItem = { id: it.id, kind: it.kind, text: it.text, firedAt: now, late, pending: it.kind === "ask" };
       due.push(d);
-      if (it.repeat === "daily") it.at += 86_400_000 * Math.max(1, Math.ceil((now - it.at + 1) / 86_400_000));
+      if (it.repeat === "daily") it.at = nextRepeat(localZone, it.at, Math.max(now, it.at), "daily"); // cùng giờ trên đồng hồ, kể cả qua ngày đổi giờ mùa hè
       else items = items.filter((x) => x.id !== it.id);
       ctx?.chime("done");
       if (it.kind === "ask") {
-        void askOnce(it.text).then((a) => { d.answer = a; }, (e: Error) => { d.error = e.message; d.answer = `Không hỏi được: ${e.message}`; }).finally(() => { d.pending = false; publish(); });
+        void askOnce(it.text).then((a) => { d.answer = a; }, (e: Error) => { d.error = e.message; d.answer = `${ctx?.settings().language === "en" ? "Could not ask" : "Không hỏi được"}: ${e.message}`; }).finally(() => { d.pending = false; publish(); });
       }
     }
     save(); publish(); arm();

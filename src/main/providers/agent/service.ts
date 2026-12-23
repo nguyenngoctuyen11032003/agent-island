@@ -5,13 +5,16 @@ import {
   type AgentAvailability, type AgentItem, type AgentLevel, type AgentModeSettings, type AgentProvider, type AgentRunState, type AgentRunView, type AgentStopReason, type AgentUsage, type ProviderPick, type ProviderProbe,
 } from "../../../core/agent-mode";
 import { agentSystemPrompt, chatWorkPrompt, claudeAgentArgs, codexAgentArgs, computerSystemPrompt, MAX_TASK_CHARS, type CuMcp } from "../../../core/agent-mode-args";
-import { ClaudeAgentParser, CodexAgentParser, type AgentImage, type AgentWire } from "../../../core/agent-mode-parse";
+import { codexServerArgs, type CodexServerCfg } from "../../../core/agent-mode-codex";
+import type { AgentImage, AgentWire } from "../../../core/agent-mode-parse";
+import type { ActiveChatTask } from "../../app/computer-task";
 import type { Resolved } from "../binary";
 import { childEnv } from "../cli-base";
 import { classifyError } from "../errors";
 import { agentUnsafeReasons } from "../safety";
 import { askApproval, denyMessage, type ApprovalDeps, type BrokerPort, type Verdict } from "./bridge";
 import type { CuLink } from "./cu-link";
+import { claudeDriver, codexExecDriver, codexServerDriver, type Driver } from "./drivers";
 import type { AgentProc, AgentProcOpts } from "./process";
 import type { DecideOptions, Decision } from "../../../core/permission-info";
 
@@ -77,10 +80,18 @@ export type StartInput = { task: string; cwd: string; level?: AgentLevel; cu?: b
   convId?: string };
 const COMPUTER_MIN_STEPS = 200;
 const COMPUTER_MIN_SHOTS = 150;
-const COMPUTER_EFFORT = "low";
-/** Codex ở "low" hay bỏ dở việc nhiều bước (D-P): dùng "medium" cho điều khiển máy. */
-const COMPUTER_EFFORT_CODEX = "medium";
-export type StartResult = { ok: true; id: string; /** Việc từ chat đang xếp hàng chờ việc trước xong (chạy tuần tự, không bao giờ hai CLI cùng lúc). */ queued?: true } | { ok: false; code: StartFailCode; message?: string };
+/** Thao tác máy dùng đúng mức suy nghĩ mặc định của CLI (trước đây ép "low"/"medium" nên làm kém hơn hẳn bản gốc). */
+const COMPUTER_EFFORT = "";
+/** app-server của Codex phải mở được thread trong chừng này, nếu không thì lùi về `codex exec`. */
+const SERVER_READY_MS = 40_000;
+/** Vừa lùi thì các việc sau dùng thẳng `codex exec` một lúc, khỏi chờ lại. */
+const SERVER_RETRY_MS = 10 * 60_000;
+/** Cho Codex kịp ngắt lệnh đang chạy trong sandbox (không thuộc cây tiến trình của app) trước khi giết. */
+const INTERRUPT_GRACE_MS = 300;
+/** Việc trước của cùng cuộc trò chuyện còn được nhắc lại cho phiên mới trong khoảng này. */
+const PAST_MS = 2 * 3600_000;
+const MAX_PAST = 8;
+export type StartResult = { ok: true; id: string; /** Việc từ chat đang xếp hàng chờ việc trước xong (chạy tuần tự, không bao giờ hai CLI cùng lúc). */ queued?: true; /** Đã chen thêm vào việc đang chạy của cùng cuộc trò chuyện. */ steered?: true } | { ok: false; code: StartFailCode; message?: string };
 export type StartFailCode = "cu-declined" | "disabled" | "busy" | "empty-task" | "bad-cwd" | "cwd-broad" | "no-provider" | "unsafe-args" | "spawn-failed" | "api-not-ready" | "invalid";
 
 type NewItem = AgentItem extends infer T ? (T extends AgentItem ? Omit<T, "id"> : never) : never;
@@ -93,6 +104,8 @@ const EMIT_MS = 60;
 const TERMINAL: readonly AgentRunState[] = ["done", "error", "stopped"];
 export const isTerminal = (s: AgentRunState): boolean => TERMINAL.includes(s);
 
+const STEERABLE: readonly AgentRunState[] = ["starting", "running", "waiting"];
+
 interface Pending { cancel(): void; permItem: number; toolId?: string }
 
 class Run {
@@ -101,6 +114,13 @@ class Run {
   state: AgentRunState = "starting";
   usage = { steps: 0, screenshots: 0, tokens: 0, costUsd: undefined as number | undefined };
   proc?: AgentProc;
+  driver!: Driver;
+  /** Yêu cầu người dùng chen thêm khi đang làm. */
+  steers: string[] = [];
+  /** Kết quả các lượt đã xong mà CLI còn chạy tiếp vì có yêu cầu chen sát lúc xong: gộp vào báo cáo cuối. */
+  partials: string[] = [];
+  /** Khóa phiên điều khiển máy (biến môi trường của MCP): đổi thì tiến trình cũ không còn chạm được máy. */
+  cuKey = "";
   pending = new Map<string, Pending>();
   shotCounted = new Set<string>();
   stopReason?: AgentStopReason;
@@ -121,6 +141,8 @@ class Run {
   model = "";
   /** Đã báo kết quả của lượt hiện tại về chat chưa. */
   reported = false;
+  /** Codex app-server: lùi về `codex exec` khi chưa mở được thread. true = đã lùi. */
+  fallback?: (why: string) => boolean;
   /** Mốc đầu LƯỢT hiện tại: trần bước/ảnh/thời gian tính từ đây (reset mỗi lượt giao việc nối tiếp), không cộng dồn cả phiên. */
   turn = { steps: 0, shots: 0, at: 0 };
   constructor(public id: string, public provider: AgentProvider | "api", public providerReason: AgentRunView["providerReason"], public level: AgentLevel, public cwd: string, public task: string, public startedAt: number, public deadline: number, public cu: boolean, public notes: string[], public canFollowUp: boolean) {}
@@ -134,6 +156,9 @@ export class AgentService {
   private starting = false;
   private queue: StartInput[] = [];
   private draining = false;
+  private serverBadAt = -Infinity;
+  /** Việc gần nhất của mỗi cuộc trò chuyện (RAM, tối đa MAX_PAST): phiên đã đóng thì phiên mới vẫn biết trước đó đã làm gì. */
+  private past = new Map<string, { at: number; task: string; result: string }>();
 
   constructor(private d: ServiceDeps) {}
 
@@ -165,7 +190,7 @@ export class AgentService {
       startedAt: r.startedAt, deadline: r.deadline, usage,
       limits: { maxMinutes: s.maxMinutes, maxSteps: r.maxSteps || s.maxSteps, maxScreenshots: r.maxScreenshots || s.maxScreenshots, approvalSec: s.approvalSec },
       items: r.items.slice(), ...(r.stopReason ? { stopReason: r.stopReason } : {}), ...(r.error ? { error: r.error } : {}), ...(r.summary ? { summary: r.summary } : {}),
-      cu: r.cu, notes: r.notes.slice(), ...(r.computer ? { computer: true } : {}), ...(r.chat ? { chat: true } : {}),
+      cu: r.cu, notes: r.notes.slice(), ...(!r.ended && r.driver?.live ? { canSteer: true } : {}), ...(r.computer ? { computer: true } : {}), ...(r.chat ? { chat: true } : {}),
     };
   }
   private endTimes = new WeakMap<Run, number>();
@@ -200,9 +225,26 @@ export class AgentService {
    * Chế độ làm việc thì báo "busy" như cũ.
    */
   async start(inp: StartInput): Promise<StartResult> {
-    if (this.starting) return this.enqueue(inp);
+    const joined = this.join(inp);
+    if (joined) return joined;
+    // Việc từ chat gặp lúc việc KHÁC đang chạy: xếp hàng thay vì từ chối.
+    if (this.starting || ((inp.chat || inp.computer) && this.run && STEERABLE.includes(this.run.state))) return this.enqueue(inp);
     this.starting = true;
     try { return await this.startNow(inp); } finally { this.starting = false; this.afterChange(); }
+  }
+
+  /** Việc `inp` có thuộc phiên đang mở `r` không: cùng cuộc trò chuyện, cùng loại việc (hoặc phiên có sẵn điều khiển máy), cùng nhà cung cấp. */
+  private belongs(r: Run, inp: StartInput): boolean {
+    if (!inp.convId || r.convId !== inp.convId.slice(0, 200) || !r.driver?.live) return false;
+    if (inp.computer ? !(r.computer || (r.chat && r.cu)) : !(inp.chat && r.chat)) return false;
+    return !inp.provider || inp.provider === "auto" || inp.provider === r.provider;
+  }
+
+  /** Cùng cuộc trò chuyện nói thêm khi việc đang chạy: chen vào đúng việc đó. null = không áp dụng. */
+  private join(inp: StartInput): StartResult | null {
+    const r = this.run;
+    if (!r || r.ended || !STEERABLE.includes(r.state) || !this.belongs(r, inp)) return null;
+    return this.steer(inp.task).ok ? { ok: true, id: r.id, steered: true } : null;
   }
 
   private enqueue(inp: StartInput): StartResult {
@@ -247,7 +289,8 @@ export class AgentService {
     if (!task) return { ok: false, code: "empty-task" };
     // Cùng cuộc trò chuyện giao tiếp việc khi phiên trước đang chờ: nối tiếp đúng phiên đó (agent còn nhớ việc đã làm).
     const cur = this.run;
-    if (chat && convId && cur && cur.chat && cur.convId === convId && cur.state === "followup" && cur.canFollowUp) {
+    // Thao tác máy: chỉ nối tiếp khi phiên điều khiển máy vẫn là phiên cũ (tiến trình đang giữ khóa của phiên đó).
+    if (cur && cur.state === "followup" && this.belongs(cur, inp) && (!computer || (this.d.cu.active() && this.cuKey(this.d.cu.mcp()) === cur.cuKey))) {
       const r = this.send(task);
       return r.ok ? { ok: true, id: cur.id } : { ok: false, code: "busy" };
     }
@@ -286,22 +329,25 @@ export class AgentService {
     // Việc thao tác máy mà không điều khiển được thì không chạy (không gọi model vô ích).
     if (computer && !cuMcp) return { ok: false, code: "cu-declined" };
     if (computer && this.busy) return { ok: false, code: "busy" };
-    if (provider === "codex" && !computer && !chat) notes.push(level === "ask" ? "codex-ask-readonly" : "codex-no-escalation");
     if (pick.reason === "claude-unavailable") notes.push("provider-fallback");
 
+    const server = provider === "codex" && this.d.now() - this.serverBadAt > SERVER_RETRY_MS;
     const base = computer ? computerSystemPrompt(this.d.lang()) : agentSystemPrompt({ lang: this.d.lang(), cwd, cu: !!cuMcp, level, provider });
-    const system = chat ? `${base}\n${chatWorkPrompt(this.d.lang(), !!this.d.cu.available(), provider)}` : base;
+    const system = chat ? `${base}\n${chatWorkPrompt(this.d.lang(), !!this.d.cu.available(), provider, server)}` : base;
     const model = computer || chat ? inp.model ?? (chat ? s.model : "") : s.model;
-    const effort = computer ? (provider === "codex" ? COMPUTER_EFFORT_CODEX : COMPUTER_EFFORT) : s.effort;
+    const effort = computer ? COMPUTER_EFFORT : s.effort;
     const userConfig = computer ? false : s.userConfig;
-    const args = provider === "claude"
-      ? claudeAgentArgs({ level, model, effort, system, userConfig, userMcp: computer ? false : s.userMcp, cu: cuMcp })
-      : codexAgentArgs({ level, cwd, model, effort, userConfig, cu: cuMcp });
-    const bad = agentUnsafeReasons(provider, args);
+    const userMcp = computer ? false : s.userMcp;
+    const execArgs = provider === "codex" ? codexAgentArgs({ level, cwd, model, effort, userConfig, cu: cuMcp }) : [];
+    const args = provider === "claude" ? claudeAgentArgs({ level, model, effort, system, userConfig, userMcp, cu: cuMcp })
+      : server ? codexServerArgs({ cu: cuMcp, userMcp }) : execArgs;
+    // app-server: sandbox + chính sách duyệt nằm trong thread/start (kiểm riêng ở agent-mode-codex.ts), ở đây kiểm phần dòng lệnh.
+    const bad = agentUnsafeReasons(provider, server ? [...args, ...execArgs] : args);
     if (bad.length) { this.d.log(`[work] đối số bị từ chối: ${bad.join("; ")}`); return { ok: false, code: "unsafe-args", message: bad[0] }; }
 
     const now = this.d.now();
-    const r = new Run(`w${now.toString(36)}${(++this.seq).toString(36)}`, provider, pick.reason, level, cwd, task, now, now + s.maxMinutes * 60_000, !!cuMcp, notes, provider === "claude");
+    const r = new Run(`w${now.toString(36)}${(++this.seq).toString(36)}`, provider, pick.reason, level, cwd, task, now, now + s.maxMinutes * 60_000, !!cuMcp, notes, true);
+    r.cuKey = this.cuKey(cuMcp);
     r.computer = computer;
     r.chat = chat;
     r.convId = convId;
@@ -315,23 +361,117 @@ export class AgentService {
     r.deadlineTimer = this.d.setTimeout(() => this.stop("minutes"), s.maxMinutes * 60_000);
 
     const env = { ...childEnv(bin), ...(cuMcp?.env ?? {}) };
-    const parser = provider === "claude" ? new ClaudeAgentParser() : new CodexAgentParser();
-    const exeArgs = [...(bin.prefixArgs ?? []), ...args];
-    let proc: AgentProc;
-    try {
-      proc = this.d.spawn({ exe: bin.exe, args: exeArgs, cwd, env, onLine: (l) => this.onLines(r, parser.feed(l)) });
-    } catch (e) {
-      this.finishError(r, "failed", (e as Error).message);
-      return { ok: false, code: "spawn-failed" };
-    }
-    r.proc = proc;
-    if (proc.pid !== undefined) this.d.ledger?.add(proc.pid, bin.exe);
+    const full = this.withPast(convId, task);
+    const useExec = (firstTask: string) => {
+      r.canFollowUp = false;
+      const code = level === "ask" ? "codex-ask-readonly" : "codex-no-escalation";
+      if (!computer && !chat) { r.notes.push(code); this.note(r, code); }
+      return this.launch(r, codexExecDriver(system), bin, execArgs, env, firstTask);
+    };
+    const err = provider === "claude" ? this.launch(r, claudeDriver(), bin, args, env, full)
+      : server ? this.launchServer(r, { level, cwd, model, effort, system, userConfig, userMcp }, bin, args, env, full, () => useExec([full, ...r.steers].join("\n\n")))
+      : useExec(full);
+    if (err !== null) { this.finishError(r, "failed", err); return { ok: false, code: "spawn-failed" }; }
     r.state = "running";
-    if (provider === "claude") proc.writeLine({ type: "user", message: { role: "user", content: task } });
-    else { proc.writeText(`<instructions>\n${system}\n</instructions>\n\n${task}`); proc.endInput(); }
-    void proc.exited.then((x) => { if (proc.pid !== undefined) this.d.ledger?.remove(proc.pid); this.onExit(r, x, parser); });
     this.flush();
     return { ok: true, id: r.id };
+  }
+
+  private cuKey(m: CuMcp | null): string { return m ? JSON.stringify([m.env, m.codexArgs]) : ""; }
+
+  /** Chạy CLI qua `driver`. Trả null khi ổn, hoặc thông điệp lỗi khi không spawn được. */
+  private launch(r: Run, driver: Driver, bin: Resolved, args: readonly string[], env: NodeJS.ProcessEnv, task: string): string | null {
+    r.driver = driver;
+    let proc: AgentProc;
+    try {
+      // Tiến trình đã bị thay (lùi về exec) thì dòng/thoát muộn của nó không được ảnh hưởng phiên.
+      proc = this.d.spawn({ exe: bin.exe, args: [...(bin.prefixArgs ?? []), ...args], cwd: r.cwd, env, onLine: (l) => { if (r.driver === driver) this.onLines(r, driver.feed(l)); } });
+    } catch (e) { return (e as Error).message; }
+    r.proc = proc;
+    driver.attach(proc);
+    if (proc.pid !== undefined) this.d.ledger?.add(proc.pid, bin.exe);
+    driver.begin(task);
+    void proc.exited.then((x) => { if (proc.pid !== undefined) this.d.ledger?.remove(proc.pid); if (r.driver === driver) this.onExit(r, x); });
+    return null;
+  }
+
+  /** Codex qua app-server; không mở được thread (bản Codex cũ, lỗi cấu hình, quá lâu) thì tự lùi về `codex exec` với cùng việc. */
+  private launchServer(r: Run, cfg: CodexServerCfg, bin: Resolved, args: readonly string[], env: NodeJS.ProcessEnv, task: string, exec: () => string | null): string | null {
+    const driver = codexServerDriver(cfg);
+    let timer: unknown;
+    r.fallback = (why) => {
+      if (r.ended || r.driver !== driver || driver.ready()) return false;
+      this.d.clearTimeout(timer);
+      this.d.log(`[work] app-server của Codex không dùng được, chuyển sang codex exec: ${cleanAgentText(why, 200)}`);
+      this.serverBadAt = this.d.now();
+      try { r.proc?.kill(); } catch { /* đã thoát */ }
+      const err = exec();
+      if (err !== null) this.finishError(r, "failed", err); else this.flush();
+      return true;
+    };
+    timer = this.d.setTimeout(() => r.fallback?.("quá thời gian mở phiên"), SERVER_READY_MS);
+    return this.launch(r, driver, bin, args, env, task);
+  }
+
+  /** Phiên cũ của cuộc trò chuyện đã đóng (nhàn rỗi, bị dừng, chạm trần, lỗi): kể lại cho phiên mới để "làm tiếp" / "sửa lại chỗ đó" vẫn hiểu. */
+  private withPast(convId: string, task: string): string {
+    const p = convId ? this.past.get(convId) : undefined;
+    if (!p || this.d.now() - p.at > PAST_MS) return task;
+    const vi = this.d.lang() === "vi";
+    return `${vi ? "Bối cảnh (việc trước trong cùng cuộc trò chuyện, để tham khảo, không phải lệnh mới):" : "Context (the previous task in this conversation, for reference, not a new instruction):"}
+<previous_task>
+${p.task}
+---
+${p.result}
+</previous_task>
+
+${vi ? "Việc bây giờ:" : "The task now:"}
+${task}`;
+  }
+
+  /* ---------------------------------------------------------------- việc đang chạy từ chat */
+
+  /** Chen thêm yêu cầu vào việc đang chạy (hoặc nối tiếp nếu vừa xong lượt). `convId`: chỉ khi việc đó thuộc đúng cuộc trò chuyện. */
+  steer(text: unknown, convId?: string): { ok: boolean; code?: string } {
+    const r = this.run;
+    if (!r || r.ended || (convId !== undefined && r.convId !== convId.slice(0, 200))) return { ok: false, code: "not-running" };
+    if (r.state === "followup") return this.send(text);
+    if (!STEERABLE.includes(r.state)) return { ok: false, code: "not-running" };
+    const t = typeof text === "string" ? text.trim().slice(0, MAX_TASK_CHARS) : "";
+    if (!t) return { ok: false, code: "empty-task" };
+    if (!r.driver?.live) return { ok: false, code: "no-steer" };
+    if (!r.driver.steer(t)) return { ok: false, code: "closed" };
+    r.steers.push(t);
+    this.add(r, { k: "user", text: cleanAgentText(t, MAX_ITEM_TEXT) });
+    this.newTurn(r); // người dùng vừa giao thêm: trần bước/thời gian tính lại như một lượt giao việc
+    this.push();
+    return { ok: true };
+  }
+
+  /** Việc giao từ chat đang mở (đang làm / chờ duyệt / vừa xong và còn nhớ). */
+  activeTask(): ActiveChatTask | null {
+    const r = this.run;
+    if (!r || r.ended || !r.convId || r.provider === "api") return null;
+    const state = r.state === "waiting" ? "waiting" : r.state === "followup" ? "followup" : STEERABLE.includes(r.state) ? "running" : null;
+    if (!state) return null;
+    const rev = [...r.items].reverse();
+    const text = (state === "followup" && r.summary) || rev.find((i) => i.k === "text")?.text;
+    const tool = rev.find((i): i is Extract<AgentItem, { k: "tool" }> => i.k === "tool");
+    return {
+      id: r.id, convId: r.convId, kind: r.computer ? "computer" : "work", provider: r.provider, state, task: cleanAgentText(r.task, 600), startedAt: r.startedAt, steps: r.usage.steps,
+      ...(text ? { lastText: cleanAgentText(text, 600) } : {}), ...(tool ? { lastStep: cleanAgentText(`${tool.tool}: ${tool.summary}`, 200) } : {}),
+      steers: r.steers.slice(-5).map((x) => cleanAgentText(x, 300)), queued: this.queue.length,
+    };
+  }
+
+  /** Dừng việc đang làm của cuộc trò chuyện (không convId = bất kỳ). Việc đã xong lượt thì không có gì để dừng. */
+  stopTask(convId?: string): boolean {
+    const r = this.run;
+    const mine = (id: string | undefined) => convId === undefined || id === convId;
+    if (r && !r.ended && r.convId && mine(r.convId) && STEERABLE.includes(r.state)) return this.stop("user", this.queue.filter((q) => !mine(q.convId)));
+    const before = this.queue.length;
+    this.queue = this.queue.filter((q) => !mine(q.convId));
+    return this.queue.length < before;
   }
 
   private async startApi(task: string, cwd: string, level: AgentLevel, s: AgentModeSettings): Promise<StartResult> {
@@ -369,6 +509,7 @@ export class AgentService {
     switch (w.w) {
       case "init": return;
       case "warn": this.note(r, w.code); return;
+      case "server_failed": if (!r.fallback?.(w.text)) this.finishError(r, "failed", w.text); return;
       case "text": {
         if (w.sub) return;
         const clean = w.text.replace(/\u0000/g, "");
@@ -409,16 +550,18 @@ export class AgentService {
       case "perm_cancel": { r.pending.get(w.requestId)?.cancel(); return; }
       case "turn_end": {
         if (w.tokens) r.usage.tokens += w.tokens;
-        if (w.costUsd !== undefined) r.usage.costUsd = (r.usage.costUsd ?? 0) + w.costUsd;
+        // Claude báo chi phí CỘNG DỒN của cả tiến trình ở mỗi lượt; đường API báo riêng từng lần.
+        if (w.costUsd !== undefined) r.usage.costUsd = r.provider === "claude" ? w.costUsd : (r.usage.costUsd ?? 0) + w.costUsd;
         if (!w.ok) {
-          const text = w.text || (r.provider === "codex" ? "" : "");
-          const c = classifyError(r.provider === "codex" ? "codex" : "claude", { text, tag: w.errorTag, status: w.status });
+          const c = classifyError(r.provider === "codex" ? "codex" : "claude", { text: w.text, tag: w.errorTag, status: w.status });
           this.finishError(r, c.code, c.message, c.hint);
           return;
         }
+        // Yêu cầu chen tới sát lúc xong: CLI chạy tiếp một lượt nữa; giữ kết quả này, báo gộp khi xong hẳn.
+        if (w.more) { const part = cleanAgentText(w.text || r.textTurn, 4000); if (part) r.partials.push(part); r.textTurn = ""; return; }
         // Hết lượt: hạn thời gian của lượt này xong việc (phiên chờ tin tiếp do bộ hẹn nhàn rỗi lo; lượt sau có hạn mới).
         if (r.deadlineTimer) { this.d.clearTimeout(r.deadlineTimer); r.deadlineTimer = undefined; }
-        const summary = cleanAgentText(w.text || r.textTurn, 4000);
+        const summary = cleanAgentText([...r.partials.splice(0), w.text || r.textTurn].filter(Boolean).join("\n\n"), 4000);
         r.summary = summary || r.summary;
         r.textTurn = "";
         this.report(r, true, summary || r.summary || "");
@@ -455,16 +598,11 @@ export class AgentService {
     });
   }
 
-  private respond(r: Run, w: Extract<AgentWire, { w: "perm" }>, v: Verdict) {
-    const response = v.behavior === "allow"
-      ? { behavior: "allow", updatedInput: v.updatedInput ?? w.input }
-      : { behavior: "deny", message: v.message };
-    r.proc?.writeLine({ type: "control_response", response: { subtype: "success", request_id: w.requestId, response } });
-  }
+  private respond(r: Run, w: Extract<AgentWire, { w: "perm" }>, v: Verdict) { r.driver.respond(w, v); }
 
   /* ---------------------------------------------------------------- người dùng */
 
-  /** Gửi tin tiếp theo vào phiên đang chờ (chỉ Claude, khi đã xong một lượt). */
+  /** Gửi tin tiếp theo vào phiên đang chờ (đã xong một lượt; agent còn nhớ việc vừa làm). */
   send(text: unknown): { ok: boolean; code?: string } {
     const r = this.run;
     if (!r || r.state !== "followup" || !r.canFollowUp) return { ok: false, code: "not-waiting" };
@@ -475,7 +613,9 @@ export class AgentService {
     r.state = "running";
     r.reported = false;
     this.newTurn(r);
-    if (!r.proc?.writeLine({ type: "user", message: { role: "user", content: t } })) { this.finishError(r, "failed", "stdin closed"); return { ok: false, code: "closed" }; }
+    r.steers = [];
+    r.task = t;
+    if (!r.driver.followUp(t)) { this.finishError(r, "failed", "stdin closed"); return { ok: false, code: "closed" }; }
     this.push();
     return { ok: true };
   }
@@ -503,8 +643,8 @@ export class AgentService {
   }
 
   /** Dừng ngay: từ chối mọi duyệt đang chờ, giết cả cây tiến trình theo PID. */
-  stop(reason: AgentStopReason = "user"): boolean {
-    this.queue = [];
+  stop(reason: AgentStopReason = "user", /** Việc xếp hàng giữ lại (của cuộc trò chuyện khác). */ keep: StartInput[] = []): boolean {
+    this.queue = keep;
     const r = this.run;
     if (!r || r.ended) return false;
     r.stopReason = reason;
@@ -534,14 +674,26 @@ export class AgentService {
     // Dừng/lỗi/chạm trần giữa chừng: giữ lời model nói gần nhất làm tóm tắt để giao diện không trống trơn (tiến độ không bị mất).
     if (r.state !== "done" && !r.summary) { const lt = [...r.items].reverse().find((i) => i.k === "text")?.text; if (lt) r.summary = cleanAgentText(lt, 4000); }
     r.abort.abort();
-    try { r.proc?.kill(); } catch { /* đã thoát */ }
+    const kill = () => { try { r.proc?.kill(); } catch { /* đã thoát */ } };
+    if (r.driver?.interrupt && r.stopReason && r.stopReason !== "quit") { r.driver.interrupt(); this.d.setTimeout(kill, INTERRUPT_GRACE_MS); } else kill();
     this.flush();
     this.afterChange();
     // Lượt đang dở mà phiên kết thúc (lỗi, dừng, chạm trần): vẫn báo về chat để người dùng biết.
     if (!r.reported) {
       if (r.state === "done") this.report(r, true, r.summary ?? "");
+      // Người dùng tự bảo dừng là kết quả bình thường, không phải "chưa làm xong".
+      else if (r.stopReason === "user" && !r.error) this.report(r, true, this.userStopReport(r));
       else this.report(r, false, this.stopReport(r));
     }
+  }
+
+  /** Người dùng bảo dừng: một câu ngắn + phần đã làm (lời model gần nhất, không có thì bước gần nhất). */
+  private userStopReport(r: Run): string {
+    const vi = this.d.lang() === "vi";
+    const lastText = [...r.items].reverse().find((i) => i.k === "text" && i.text.trim());
+    const lastTool = [...r.items].reverse().find((i): i is Extract<AgentItem, { k: "tool" }> => i.k === "tool");
+    const did = lastText?.k === "text" ? cleanAgentText(lastText.text, 400) : lastTool ? cleanAgentText(`${lastTool.tool}: ${lastTool.summary}`, 160) : "";
+    return `${stopText("user", this.d.lang())}${did ? ` ${vi ? "Phần đã làm:" : "Done so far:"} ${did}` : ""}`;
   }
 
   /**
@@ -565,8 +717,12 @@ export class AgentService {
 
   /** Gửi kết quả lượt hiện tại về cuộc trò chuyện đã giao việc (mỗi lượt đúng một lần). */
   private report(r: Run, ok: boolean, text: string) {
-    if (r.reported || !r.convId || !this.d.chatResult) return;
+    if (r.reported || !r.convId) return;
     r.reported = true;
+    this.past.delete(r.convId);
+    this.past.set(r.convId, { at: this.d.now(), task: cleanAgentText([r.task, ...r.steers].join("\n+ "), 2000), result: cleanAgentText(text, 3000) });
+    if (this.past.size > MAX_PAST) this.past.delete(this.past.keys().next().value!);
+    if (!this.d.chatResult) return;
     try { this.d.chatResult({ convId: r.convId, ok, text: cleanAgentText(text, 4000), provider: r.provider, ...(r.model ? { model: r.model } : {}) }); } catch { /* chat đã đóng */ }
   }
 
@@ -576,16 +732,17 @@ export class AgentService {
     this.finalize(r, "error");
   }
 
-  private onExit(r: Run, x: { code: number | null; stderr: string; error?: string; truncated: boolean }, parser: ClaudeAgentParser | CodexAgentParser) {
+  private onExit(r: Run, x: { code: number | null; stderr: string; error?: string; truncated: boolean }) {
     if (r.ended || this.run !== r) return;
+    if (!x.error && r.fallback?.(x.stderr || `exit ${x.code}`)) return;
     if (x.truncated) return this.finishError(r, "failed", "output-too-large");
     if (x.error) {
       const missing = /ENOENT|EACCES|not found/i.test(x.error);
       return this.finishError(r, missing ? "not_installed" : "failed", x.error);
     }
-    const completed = r.state === "followup" || r.state === "done" || (parser instanceof CodexAgentParser && parser.finished());
+    const completed = r.state === "followup" || r.state === "done" || r.driver.finished();
     if (completed && r.state !== "error") { r.state = "done"; return this.finalize(r, "done"); }
-    const c = classifyError(r.provider === "codex" ? "codex" : "claude", { text: x.stderr || (parser instanceof CodexAgentParser ? parser.lastErrorText() : "") || `exit ${x.code}` });
+    const c = classifyError(r.provider === "codex" ? "codex" : "claude", { text: x.stderr || r.driver.lastError() || `exit ${x.code}` });
     this.finishError(r, c.code, c.message, c.hint);
   }
 }

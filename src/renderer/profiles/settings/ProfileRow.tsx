@@ -70,7 +70,8 @@ export function ProfileRow({ p, t, all, customized, move, actions, done, fail, d
             {customized && <em className="mod">{t("s_customized")}</em>}
           </span>
         </span>
-        <Toggle on={p.enabled} onChange={toggle} label={t("s_enabled", { name: p.name })} />
+        {/* "Bình thường" là hồ sơ dự phòng, main luôn giữ bật: không vẽ công tắc bấm không ăn. */}
+        {p.id !== "normal" && <Toggle on={p.enabled} onChange={toggle} label={t("s_enabled", { name: p.name })} />}
         <button type="button" className="prf-b" aria-expanded={open} aria-label={t("s_editAria", { name: p.name })} onClick={() => { setOpen((v) => !v); setDraft(p); setApps(p.rule.apps.join(", ")); setErrs([]); }}>{open ? t("s_editClose") : t("s_edit")}</button>
       </div>
 

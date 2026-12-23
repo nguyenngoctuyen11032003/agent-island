@@ -24,11 +24,12 @@ import { handleSecondInstance } from "./single-instance";
 import { attachRendererRecovery, onFatalFlush } from "./crash-recovery";
 import { giveUpNoticeText, wireRecoveryNotice } from "./health/recovery-notice";
 import { onRecovery } from "./safe-fs";
-import { initDataVault } from "./secure/boot";
+import { initDataVault, keepDataReachable } from "./secure/boot";
 import { createFullscreenWatch } from "./modules/fullscreen-watch";
 import { alive, applyCodexExtras, cleanArgv, safeSend } from "./integrate";
 import { isPowerSaving, onPowerSaving } from "./power";
 import { stopWindowsShare } from "./share-windows";
+import { learnSessionWindow } from "./app/session-focus";
 import { broker, chatStore, memoryStore, contextAtBySession, contextBySession, ctx, dnd, launcherIndex, log, modOn, mods, settingsListeners, shelf, store, usageTracker } from "./app/context";
 import { initModules } from "./app/modules";
 import { applied, applyEnvelope, pushState, urgentTap } from "./app/snapshot";
@@ -40,7 +41,7 @@ import { createEnvStore } from "./remote/env-store";
 import type { ServerHandlers } from "./server";
 import type { RemoteEnv } from "../core/agent-types";
 import { decisionOutput } from "../core/permission-info";
-import { buildMenu, createTrayIcon } from "./app/tray";
+import { buildMenu, createTrayIcon, expireSnooze } from "./app/tray";
 import { DEV_UI, hookJsSource, openSettings, rendererUrl } from "./app/windows";
 import { registerHotkeys } from "./app/hotkeys";
 import { applySettings, sanitize, syncBackground } from "./app/settings-apply";
@@ -153,9 +154,17 @@ async function boot() {
   app.once("will-quit", () => recoveryNotice.stop());
   // Lỗi chưa bắt (release.ts đã cài bộ xử lý): đẩy nốt dữ liệu còn nằm trong bộ nhớ xuống đĩa. Hộp thư SQLite không cần (mỗi ingest là một giao dịch).
   // Mã hóa nghỉ (DPAPI): mở khóa dữ liệu (Async, một lần) TRƯỚC khi nạp sessions.json / conversations.json. Không mở được → dữ liệu giữ dạng cũ, không mất gì.
-  await initDataVault((m) => log(m));
+  const vaultLog = (m: string) => { log(m); releaseLog().write("info", m); };
+  await initDataVault(vaultLog);
   chatStore.load();
   memoryStore.load();
+  void keepDataReachable([
+    { base: "conversations.json", merge: (v) => chatStore.mergeRecovered(v) },
+    { base: "assistant-memory.json", merge: (v) => memoryStore.mergeRecovered(v) },
+  ], vaultLog).then((r) => {
+    if (r.items === 0 || !Notification.isSupported()) return;
+    new Notification({ title: "Agent Island", body: ctx.settings.language === "vi" ? `Đã khôi phục ${r.items} mục dữ liệu trợ lý từng không mở được.` : `Recovered ${r.items} assistant item(s) that could not be opened before.` }).show();
+  }).catch(() => { /* rescue không ném; thông báo hỏng thì thôi */ });
   onFatalFlush(() => store.flush());
   onFatalFlush(() => chatStore.flush());
   onFatalFlush(() => hub.perm?.rules.flush());
@@ -175,7 +184,7 @@ async function boot() {
   // Thông báo của agent (core/notify-class.ts, app/notices.ts): chỉ báo điều thật sự cần bạn (chờ duyệt / hỏi bước tiếp); xong thường thì im lặng.
   const notices = createAgentNotices();
   store.onChange = (before) => { pushState(); notices.onStoreChange(before); };
-  applied.onEvent = (ev) => notices.onEvent(ev);
+  applied.onEvent = (ev) => { learnSessionWindow(ev); notices.onEvent(ev); };
   broker.onChange = pushState;
   shelf.onChange = pushState;
 
@@ -305,7 +314,7 @@ async function boot() {
   };
   const scheduling = createAppScheduling({
     power: powerMonitor, isPowerSaving, onPowerSaving, sweep, log,
-    dndExpiry: () => { if (!dnd() && ctx.settings.dndUntil) { ctx.settings = { ...ctx.settings, dndUntil: 0 }; pushState(); } },
+    dndExpiry: () => { if (expireSnooze()) pushState(); },
     codexSweep: () => endDeadCodexSessions(),
   });
   startup.add("sweep", "scheduling", () => scheduling.start()); // lượt quét đầu spawn tiến trình (tasklist…): chờ island hiện xong

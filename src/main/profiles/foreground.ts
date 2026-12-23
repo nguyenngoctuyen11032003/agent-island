@@ -20,6 +20,8 @@ export interface ForegroundSample {
   facts: ForegroundFacts | null;
   /** SHQueryUserNotificationState (1..7); 0 = lỗi/không đọc được. */
   qns: number;
+  /** Định danh cửa sổ (để biết phiên agent nào thuộc cửa sổ nào). */
+  window?: { hwnd: number; pid: number };
   /** Khung màn hình chứa cửa sổ (pixel vật lý), nếu có. */
   monitor?: Rect;
 }
@@ -50,6 +52,7 @@ export function parseForeground(line: string): ForegroundSample | undefined {
     covers: b(r.covers), zoomed: b(r.zoomed), ignored: b(r.ignored), onIslandMonitor: true,
   };
   const s: ForegroundSample = { facts, qns: q };
+  if (typeof r.hwnd === "number" && r.hwnd > 0 && typeof r.pid === "number" && r.pid > 0) s.window = { hwnd: r.hwnd, pid: r.pid };
   const m = r.mon;
   if (Array.isArray(m) && m.length === 4 && m.every((n) => typeof n === "number" && Number.isFinite(n))) {
     const [l, t, rr, bb] = m as number[];
@@ -148,7 +151,7 @@ public static class AiProfileFg {
         bool hasMon = m != IntPtr.Zero && GetMonitorInfo(m, ref mi);
         bool covers = hasMon && r.L <= mi.mon.L && r.T <= mi.mon.T && r.R >= mi.mon.R && r.B >= mi.mon.B;
         line = "{\"exe\":\"" + J(cacheExe) + "\",\"path\":\"" + J(cachePath) + "\",\"cls\":\"" + J(cn) + "\",\"covers\":" + B(covers) + ",\"zoomed\":" + B(IsZoomed(h))
-          + ",\"ignored\":" + B(ignored) + ",\"qns\":" + qns
+          + ",\"hwnd\":" + h.ToInt64() + ",\"pid\":" + pid + ",\"ignored\":" + B(ignored) + ",\"qns\":" + qns
           + (hasMon ? ",\"mon\":[" + mi.mon.L + "," + mi.mon.T + "," + mi.mon.R + "," + mi.mon.B + "]" : "") + "}";
       }
       if (line != last) { last = line; try { Console.Out.WriteLine(line); Console.Out.Flush(); } catch { return; } }

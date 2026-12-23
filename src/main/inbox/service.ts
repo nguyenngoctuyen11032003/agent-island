@@ -429,7 +429,7 @@ export function createInboxService(d: ServiceDeps) {
   };
 
   const markAll = (action: "read" | "handled", ids?: string[]): number => {
-    const target = ids ?? store.query({ filter: "all", limit: 500 }).items.filter((i) => i.state === "new" || i.state === "seen").map((i) => i.id);
+    const target = ids ?? openItems().filter((i) => i.state === "new" || i.state === "seen").map((i) => i.id);
     let n = 0;
     for (const id of target) if (store.setState(id, action)) n++;
     changed();

@@ -3,9 +3,18 @@ import type { FocusResult } from "../../platform";
 import { placeOf } from "../../core/agent-identity";
 import { pickNextNeeds } from "../../core/next-needs";
 import { safeSend } from "../integrate";
+import type { AgentEvent } from "../../core/types";
+import { WindowMemory } from "../../platform/window-memory";
+import { foregroundWindowNow } from "../profiles/foreground-shared";
 import { ctx, store } from "./context";
 import { markSessionSeen } from "./notice-state";
 import { agentBoard, pushState, views } from "./snapshot";
+
+const memory = new WindowMemory();
+/** Người dùng vừa gửi lệnh cho phiên: cửa sổ đang ở trước mặt là cửa sổ của phiên đó. Không gọi tiến trình nào (dùng mẫu sẵn có của bộ dò cửa sổ). */
+export function learnSessionWindow(ev: Pick<AgentEvent, "type" | "sessionId" | "envLabel">): void {
+  if (ev.type === "prompt" && !ev.envLabel) memory.observe(ev.sessionId, foregroundWindowNow());
+}
 
 /**
  * Đưa cửa sổ của một phiên lên trước (nút "Mở cửa sổ" và phím tắt toàn cục "phiên cần tôi kế tiếp").
@@ -16,7 +25,7 @@ export async function focusSession(id: string): Promise<FocusResult> {
   const s = store.get(id);
   if (!s) return { ok: false, message: "Phiên không còn tồn tại" };
   const place = placeOf(s);
-  const r = await focusWindow({ pid: s.pid, cwd: s.cwd, projectName: s.projectName, vscode: s.source === "vscode" || place === "vscode" || place === "vscodeTerminal", title: s.title, envLabel: s.envLabel });
+  const r = await focusWindow({ id, learned: memory.of(id), pid: s.pid, cwd: s.cwd, projectName: s.projectName, vscode: s.source === "vscode" || place === "vscode" || place === "vscodeTerminal", title: s.title, envLabel: s.envLabel });
   if (r?.ok && r.reason !== "ambiguous" && r.reason !== "tab-unknown") { markSessionSeen(id); pushState(); }
   return r;
 }

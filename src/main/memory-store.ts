@@ -23,9 +23,18 @@ export class MemoryStore {
     this.loaded = true;
   }
 
-  private save(): void {
-    if (!this.file || !this.loaded) return;
-    try { writeJsonAtomic(this.file, this.items, { codec: this.codec }); } catch { /* đĩa lỗi: giữ trong bộ nhớ */ }
+  private save(): boolean {
+    if (!this.file || !this.loaded) return !this.file;
+    try { writeJsonAtomic(this.file, this.items, { codec: this.codec }); return true; } catch { return false; /* đĩa lỗi: giữ trong bộ nhớ */ }
+  }
+
+  /** Gộp mục cứu được từ tệp từng không mở được khóa (secure/rescue.ts): chỉ thêm mục chưa có. undefined = chưa ghi được hoặc hết chỗ (giữ tệp gốc). */
+  mergeRecovered(raw: unknown): number | undefined {
+    if (!this.loaded) return undefined;
+    const add = sanitizeMemoryItems(raw).filter((m) => !this.items.some((x) => x.id === m.id || x.text.toLowerCase() === m.text.toLowerCase()));
+    if (this.items.length + add.length > MEMORY_MAX_ITEMS) return undefined;
+    this.items.push(...add);
+    return add.length === 0 || this.save() ? add.length : undefined;
   }
 
   list(): MemoryItem[] { return this.items.map((m) => ({ ...m })); }

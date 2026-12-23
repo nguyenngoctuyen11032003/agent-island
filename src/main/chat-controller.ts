@@ -1,5 +1,8 @@
 import { autoRunnable, validateAction, validateRemember, visibleText, type IslandAction } from "../core/actions";
 import { parseRemember } from "../core/memory";
+import { isFiller, mayStop, parseTaskCommand, settleSteer, sharesWords, type TaskState } from "../core/task-talk";
+import { voiceVerdict } from "../core/voice-intent";
+import { parseWebIntent, webGrounded } from "../core/web-intent";
 import { EFFORTS, type ChatSendOptions, type ChatStreamPayload, type MessageUsage, type ProviderId, type ProviderSuggestion, type StreamErrorCode, type StreamEvent } from "../core/provider-types";
 import { isModelId } from "./providers/models";
 import { isProviderId } from "./providers/registry";
@@ -31,6 +34,10 @@ export interface ConverseIn {
   context?: ContextChoice;
   /** Hội thoại của lượt này (tiến trình bền vững của chế độ nói trực tiếp dùng để biết ngữ cảnh còn đồng bộ không). */
   convId?: string;
+  /** Việc đang chạy trên máy lúc hỏi (null = rảnh). */
+  task?: TaskState | null;
+  /** Câu trả lời trước bị người dùng nói chen nên đã bỏ. */
+  interrupted?: boolean;
   /** Ghi mốc đo độ trễ; chỉ có khi bật AGENT_ISLAND_VOICE_TRACE. */
   trace?: (name: string, extra?: Record<string, unknown>) => void;
 }
@@ -41,7 +48,11 @@ export interface ChatDeps {
   converse(o: ConverseIn): Promise<ConverseOut>;
   projects(): string[];
   /** `from`: nhà cung cấp/model đã trả lời tin chứa thẻ + cuộc trò chuyện (hành động `computer`/`work` chạy bằng đúng cái đó, kết quả quay về đó). */
-  runAction(a: IslandAction, from?: { provider?: ProviderId; model?: string; convId?: string }): Promise<{ ok: boolean; message?: string }>;
+  runAction(a: IslandAction, from?: { provider?: ProviderId; model?: string; convId?: string }): Promise<{ ok: boolean; message?: string; /** Điều phải nói lại cho người dùng (thành tin trả lời). */ say?: string }>;
+  /** Việc đang chạy do trò chuyện giao (app/computer-task.ts activeChatTask). */
+  activeTask?(): TaskState | null;
+  /** Người dùng nói tiếp khi câu trả lời đang ra chữ: chờ nó xong tối đa ngần này rồi mới ngắt (mặc định 1500 ms). */
+  yieldMs?: number;
   /** "Tự làm khi được giao" (cài đặt trợ lý autoAct): hành động `work`/`computer` chạy ngay, không chờ bấm thẻ. */
   autoAct?(): boolean;
   /** Công tắc Chế độ làm việc (features.work.enabled). false ⇒ hành động `work` KHÔNG tự chạy: thẻ có nút "Bật & làm". Thiếu = coi như bật (cũ). */
@@ -70,6 +81,9 @@ export interface ChatDeps {
 
 const DEFAULT_THROTTLE = 40;
 const VOICE_THROTTLE = 16;
+const YIELD_MS = 1500;
+/** Chờ cuộc trò chuyện KHÁC trả lời xong trước khi nhận lời nói mới. */
+const ELSEWHERE_MS = 8000;
 
 type Fail = { ok: false; message: string };
 
@@ -140,6 +154,9 @@ export class ChatController {
   /** `msgId` + `partial`: tin đang trả lời và phần chữ ĐÃ phát qua chat:stream (giao diện dựng lại thì lấy từ đây). */
   private current: { convId: string; ctl: AbortController; msgId?: string; partial?: string } | null = null;
   private running: Promise<void> | null = null;
+  /** Các câu nói tới khi đang bận: xử lý lần lượt, không câu nào bị rơi. */
+  private turns: Promise<unknown> = Promise.resolve();
+  private interrupted: string | null = null;
   constructor(private d: ChatDeps) {}
 
   get busy() { return !!this.current; }
@@ -166,6 +183,54 @@ export class ChatController {
     // "Tự động" chỉ chọn model cho CÂU TRẢ LỜI này: không nhớ làm model của hội thoại, và không quyết model của việc work/computer (C-F1).
     if (provider && !auto && (opts.provider !== undefined || opts.model !== undefined)) this.d.store.setModel(convId, model ?? "", provider);
     return { provider, model, effort: opts.effort, ...(opts.context ? { context: opts.context } : {}), pinned: !auto && model !== undefined };
+  }
+
+  /**
+   * Nhận một lượt từ giao diện. Rảnh → như `send`. Đang trả lời mà người dùng NÓI tiếp: không bỏ câu đó. Câu trả lời chưa ra chữ (hoặc còn dài) thì ngắt
+   * và trả lời cả hai ý; sắp xong thì để xong (khối hành động nằm cuối câu trả lời, ngắt là mất việc). Chỉ ngắt CÂU TRẢ LỜI, không bao giờ đụng việc đang chạy.
+   */
+  submit(convIdIn: string | null, textIn: string, mode: ChatMode, optsIn?: unknown): Promise<ReturnType<ChatController["send"]>> {
+    if (mode !== "voice" || (!this.current && !this.waiting)) return Promise.resolve(this.send(convIdIn, textIn, mode, optsIn));
+    this.waiting++;
+    const job = this.turns.then(async () => {
+      try {
+        const cur = this.current;
+        if (cur) {
+          const same = cur.convId === convIdIn;
+          if (!same || cur.partial) await within(this.running, same ? this.d.yieldMs ?? YIELD_MS : ELSEWHERE_MS);
+          if (same && this.current === cur) { cur.ctl.abort(); await this.running; this.interrupted = cur.convId; }
+        }
+        return this.send(convIdIn, textIn, mode, optsIn);
+      } finally { this.waiting--; }
+    });
+    this.turns = job.catch(() => undefined);
+    return job;
+  }
+  private waiting = 0;
+
+  /**
+   * Hành động có được tự chạy không (không chờ bấm thẻ). work/computer: như trước, theo `autoAct`. web/play/steer/stop_task: thêm điều kiện có gốc trong
+   * LỜI của người dùng, nên dữ liệu không tin cậy dụ mô hình cũng chỉ ra thẻ chờ. Dừng việc thì không cần `autoAct` (dừng luôn là an toàn).
+   */
+  private mayAuto(a: IslandAction, said: readonly string[]): boolean {
+    if (a.type === "stop_task") return said.some(mayStop);
+    if (!this.d.autoAct?.() || !autoRunnable(a)) return false;
+    if (a.type === "web") return webGrounded(a.url, said);
+    if (a.type === "play") return sharesWords(a.query, said);
+    return true;
+  }
+
+  /** Câu lệnh đã rõ: làm ngay, không gọi mô hình (dừng/thêm vào việc đang chạy, mở trang, mở video). */
+  private quick(question: string, task: TaskState | null): ConverseOut | null {
+    const out = (text: string, a: IslandAction): ConverseOut => ({ text, actions: [a], tokens: 0 });
+    const c = parseTaskCommand(question, task);
+    if (c?.type === "stop_task") return out(c.lang === "en" ? "Okay, stopping it." : "Ok, mình dừng việc đó lại.", { type: "stop_task" });
+    if (c?.type === "steer") return out(c.lang === "en" ? "Got it, adding that now." : "Được, mình thêm ngay.", { type: "steer", text: c.text });
+    if (!this.d.autoAct?.()) return null;
+    const w = parseWebIntent(question);
+    if (w?.type === "web") return out(w.lang === "en" ? `Opening ${w.label}.` : `Mình mở ${w.label} nhé.`, { type: "web", url: w.url });
+    if (w?.type === "play") return out(w.lang === "en" ? `Opening ${w.query} on YouTube.` : `Mình mở ${w.query} trên YouTube nhé.`, { type: "play", query: w.query });
+    return null;
   }
 
   /** Bắt đầu một lượt. Trả về ngay; kết quả tới qua `emit` (chat:event) và chat:stream. */
@@ -267,8 +332,14 @@ export class ChatController {
     }, mode === "voice" ? (this.d.voiceThrottleMs ?? VOICE_THROTTLE) : (this.d.streamThrottleMs ?? DEFAULT_THROTTLE));
     trace?.("run");
     stream.push({ t: "start" });
+    const interrupted = this.interrupted === convId;
+    this.interrupted = null;
     try {
-      const r = await this.d.converse({
+      const task = this.d.activeTask?.() ?? null;
+      const fast = this.quick(question, task);
+      if (fast) await Promise.resolve(); // như mọi lượt khác: kết quả tới SAU khi send() đã trả về
+      const r = fast ?? await this.d.converse({
+        ...(task ? { task } : {}), ...(interrupted ? { interrupted } : {}),
         question, past, mode, projects: this.d.projects(), signal: ctl.signal,
         ...(sel.provider ? { provider: sel.provider } : {}), ...(sel.model !== undefined ? { model: sel.model } : {}), ...(sel.effort ? { effort: sel.effort } : {}),
         ...(sel.context ? { context: sel.context } : {}), convId, ...(trace ? { trace } : {}),
@@ -279,7 +350,9 @@ export class ChatController {
       const text = r.text.trim() || visibleText(acc);
       // Câu lệnh ghi nhớ RÕ RÀNG của chính người dùng → thẻ xác nhận do main sinh (mô hình không thể tạo thẻ này).
       const rem = parseRemember(question);
-      const actions: ChatAction[] = [...r.actions, ...(rem ? [{ type: "remember", text: rem } as IslandAction] : [])].map((a) => {
+      // Lời của người dùng cho lượt này; câu chỉ là "ừ"/"đồng ý" (hoặc nói chen nối tiếp) thì tính cả câu trước của họ.
+      const said = [question, ...(voiceVerdict(question)?.decision === "confirm" || isFiller(question) || interrupted ? past.filter((m) => m.role === "user").slice(-1).map((m) => m.content) : [])];
+      const actions: ChatAction[] = [...r.actions.map((a): IslandAction => (a.type === "steer" ? { ...a, text: settleSteer(a.text, said) } : a)), ...(rem ? [{ type: "remember", text: rem } as IslandAction] : [])].map((a) => {
         const path = a.type === "open" ? this.d.openPath?.(a.query) : undefined;
         const needsEnable = a.type === "work" && this.d.workEnabled?.() === false;
         return { action: a, state: "pending" as const, preview: this.d.preview(a), ...(path ? { path } : {}), ...(needsEnable ? { needsEnable: true } : {}) };
@@ -291,7 +364,7 @@ export class ChatController {
       this.d.emit({ type: "done", convId, msgId, text, actions, ...(r.dropped?.length ? { dropped: r.dropped } : {}), tokens: r.tokens, usage: r.usage, ...meta });
       stream.push({ t: "done", text });
       // Việc người dùng giao bằng lời/tin nhắn (làm việc thật, thao tác máy): làm ngay, như ra lệnh cho Claude Code/Codex.
-      if (this.d.autoAct?.()) actions.forEach((it, i) => { if (autoRunnable(it.action) && !it.needsEnable) void this.decide(convId, msgId, i, "confirm").then((x) => { if (!x.ok) this.postResult({ convId, ok: false, text: x.message ?? "" }); }); });
+      actions.forEach((it, i) => { if ((fast || this.mayAuto(it.action, said)) && !it.needsEnable) void this.decide(convId, msgId, i, "confirm").then((x) => { if (!x.ok) this.postResult({ convId, ok: false, text: x.message ?? "" }); }); });
     } catch (e) {
       if ((e as Error).name === "AbortError") {
         // Dừng giữa chừng: giữ phần đã nhận được.
@@ -310,7 +383,7 @@ export class ChatController {
       }
     } finally {
       stream.flush();
-      this.current = null;
+      if (this.current?.ctl === ctl) this.current = null;
       this.d.store.flush();
     }
   }
@@ -390,7 +463,7 @@ export class ChatController {
     }
     // Đánh dấu trước khi chạy để bấm hai lần không chạy hai lần.
     this.d.store.setActionState(convId, msgId, index, "done");
-    let r: { ok: boolean; message?: string };
+    let r: { ok: boolean; message?: string; say?: string };
     try { const msg = a.type === "computer" || a.type === "work" ? this.d.store.get(convId)?.messages.find((m) => m.id === msgId) : undefined;
       // Model của việc work/computer: CHỈ khi người dùng chọn tay cho tin này; "Tự động" (theo độ dài câu) không được quyết việc làm thật.
       r = msg ? await this.d.runAction(toRun, { provider: msg.provider, ...(msg.modelPinned && msg.model !== undefined ? { model: msg.model } : {}), convId }) : await this.d.runAction(toRun); } catch (e) { r = { ok: false, message: (e as Error).message }; }
@@ -398,8 +471,12 @@ export class ChatController {
     this.d.store.setActionState(convId, msgId, index, state, r.message);
     this.d.emit({ type: "action", convId, msgId, index, state, note: r.message });
     this.d.store.flush();
+    if (r.ok && r.say) this.postResult({ convId, ok: true, text: r.say });
     return r;
   }
 }
+
+/** Chờ `p` xong nhưng không quá `ms`. */
+const within = (p: Promise<unknown> | null, ms: number): Promise<void> => new Promise((resolve) => { const t = setTimeout(resolve, ms); void Promise.resolve(p).finally(() => { clearTimeout(t); resolve(); }); });
 
 const toPast = (messages: ChatMessage[]): Past => messages.filter((m) => !m.error && m.content.trim()).map((m) => ({ role: m.role, content: m.content }));

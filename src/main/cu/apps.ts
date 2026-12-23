@@ -34,3 +34,19 @@ export function findApp(name: string, entries: readonly Entry[]): AppMatch | nul
   if (!/\.(lnk|url)$/i.test(hit.path)) return null; // chỉ lối tắt Start Menu
   return { kind: "shortcut", label: hit.name, path: hit.path };
 }
+
+/** Tiến trình sở hữu cửa sổ của ứng dụng có sẵn khi KHÁC tên tệp mở (Máy tính là ứng dụng Store, cửa sổ do ApplicationFrameHost giữ). */
+const WINDOW_EXES: Readonly<Record<string, readonly string[]>> = { "calc.exe": ["calculatorapp.exe"] };
+
+/** Cửa sổ ĐANG MỞ của ứng dụng (trước → sau), để dùng lại thay vì mở bản thứ hai. Lối tắt không cho biết tiến trình nên so phần cuối tiêu đề ("Tài liệu – Word"). */
+export function matchOpenWindow<W extends { t: string; e: string }>(app: AppMatch, wins: readonly W[]): W | null {
+  const names = app.kind === "builtin" ? BUILTIN_APPS.find((b) => b.exe === app.exe)?.names ?? [] : [app.label];
+  const known = new Set(names.map((n) => fold(n).trim()));
+  const exes = app.kind === "builtin" ? [app.exe, ...(WINDOW_EXES[app.exe] ?? [])] : [`${fold(app.label).replace(/\s+/g, "")}.exe`];
+  return wins.find((w) => {
+    if (/^program manager$/i.test(w.t)) return false; // màn hình nền, không phải cửa sổ Explorer
+    if (exes.includes(w.e.toLowerCase())) return true;
+    const tail = fold(w.t.split(/ [-–—] /).at(-1) ?? "").trim();
+    return known.has(tail) && (app.kind === "shortcut" || w.e.toLowerCase() === "applicationframehost.exe");
+  }) ?? null;
+}

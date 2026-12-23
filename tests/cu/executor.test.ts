@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { imageToScreen, type CuAction, type DisplayGeom } from "../../src/core/cu";
-import { createExecutor, type ExecutorDeps, type Shot } from "../../src/main/cu/executor";
+import { createExecutor, CURSOR, type ExecutorDeps, type Shot } from "../../src/main/cu/executor";
 import { ExecError } from "../../src/main/cu/guard";
 import type { HelperClient, HelperReply } from "../../src/main/cu/helper";
 
@@ -53,9 +53,9 @@ describe("executor: ảnh chụp và ánh xạ toạ độ", () => {
     await run(m.ex, click(5, 5, { button: "middle", count: 2 })); expect(m.calls.at(-1)).toEqual(["click", ...Object.values(imageToScreen(f, 5, 5)!), "m", 2, "-"]);
     await run(m.ex, click(5, 5, { count: 3 })); expect(m.calls.at(-1)![4]).toBe(3);
   });
-  it("click không toạ độ = tại con trỏ (helper nhận -1,-1); phím bổ trợ → mã VK", async () => {
-    const m = mk(); await run(m.ex, click(null, null)); expect(m.calls.at(-1)).toEqual(["click", -1, -1, "l", 1, "-"]);
-    await run(m.ex, click(null, null, { mods: ["ctrl", "shift"] })); expect(m.calls.at(-1)).toEqual(["click", -1, -1, "l", 1, "17,16"]);
+  it("click không toạ độ = tại con trỏ (helper nhận CURSOR); phím bổ trợ → mã VK", async () => {
+    const m = mk(); await run(m.ex, click(null, null)); expect(m.calls.at(-1)).toEqual(["click", CURSOR, CURSOR, "l", 1, "-"]);
+    await run(m.ex, click(null, null, { mods: ["ctrl", "shift"] })); expect(m.calls.at(-1)).toEqual(["click", CURSOR, CURSOR, "l", 1, "17,16"]);
   });
   it("chưa chụp: khung dựng sẵn từ màn hình chính (khớp kích thước nêu trong mô tả công cụ) nên thao tác được ngay", async () => {
     const m = mk(); await run(m.ex, click(1, 1)); expect(m.calls.at(-1)![0]).toBe("click"); expect(m.ex.frame()).toMatchObject({ imageWidth: 1356, imageHeight: 848 });
@@ -115,8 +115,8 @@ describe("executor: chuột nâng cao, phím, cuộn, chờ", () => {
   it("left_mouse_down/up gửi mbtn; kéo từ vị trí con trỏ; phím bổ trợ khi kéo", async () => {
     const m = mk(); await shot(m.ex);
     await run(m.ex, { type: "mouse_button", down: true, x: 100, y: 100 }); expect(m.calls.at(-1)).toEqual(["mbtn", ...Object.values(imageToScreen(m.ex.frame()!, 100, 100)!), "l", 1]);
-    await run(m.ex, { type: "mouse_button", down: false, x: null, y: null }); expect(m.calls.at(-1)).toEqual(["mbtn", -1, -1, "l", 0]);
-    await run(m.ex, { type: "drag", fromX: null, fromY: null, toX: 50, toY: 60, mods: ["shift"] }); const c = m.calls.at(-1)!; expect(c.slice(0, 3)).toEqual(["drag", -1, -1]); expect(c.slice(5)).toEqual(["l", "16"]);
+    await run(m.ex, { type: "mouse_button", down: false, x: null, y: null }); expect(m.calls.at(-1)).toEqual(["mbtn", CURSOR, CURSOR, "l", 0]);
+    await run(m.ex, { type: "drag", fromX: null, fromY: null, toX: 50, toY: 60, mods: ["shift"] }); const c = m.calls.at(-1)!; expect(c.slice(0, 3)).toEqual(["drag", CURSOR, CURSOR]); expect(c.slice(5)).toEqual(["l", "16"]);
   });
   it("gõ chữ Unicode tiếng Việt qua base64", async () => {
     const m = mk(); await run(m.ex, { type: "type_text", text: "Xin chào Việt Nam ❤\nDòng 2" });
@@ -144,8 +144,8 @@ describe("executor: chuột nâng cao, phím, cuộn, chờ", () => {
     await expect(run(m.ex, { type: "hold_key", keys: ["shift"], ms: 500 })).rejects.toMatchObject({ code: "failed" });
     expect(m.calls.some((c) => c[0] === "kup")).toBe(false);
   });
-  it("cuộn: không toạ độ → -1,-1; có toạ độ → ánh xạ; hướng xuống = dy dương; mods", async () => {
-    const m = mk(); await run(m.ex, { type: "scroll", x: null, y: null, dx: 0, dy: 3, mods: [] }); expect(m.calls.at(-1)).toEqual(["wheel", -1, -1, 0, 3, "-"]);
+  it("cuộn: không toạ độ → CURSOR; có toạ độ → ánh xạ; hướng xuống = dy dương; mods", async () => {
+    const m = mk(); await run(m.ex, { type: "scroll", x: null, y: null, dx: 0, dy: 3, mods: [] }); expect(m.calls.at(-1)).toEqual(["wheel", CURSOR, CURSOR, 0, 3, "-"]);
     await shot(m.ex); const p = imageToScreen(m.ex.frame()!, 640, 400)!;
     await run(m.ex, { type: "scroll", x: 640, y: 400, dx: 0, dy: -2, mods: ["ctrl"] }); expect(m.calls.at(-1)).toEqual(["wheel", p.x, p.y, 0, -2, "17"]);
   });
@@ -238,7 +238,7 @@ describe("executor (gói I): cửa sổ trước nhất, không-đổi, kẹt l�
   const fgReply = (titles: string[]) => (c: string): HelperReply => (c === "fg" ? ({ ok: true, title: titles.shift() ?? "", exe: "notepad.exe" } as unknown as HelperReply) : { ok: true });
 
   it("mỗi hành động nêu cửa sổ trước nhất; đổi cửa sổ → báo CHANGED kèm tên cũ (hộp thoại mới/gõ nhầm cửa sổ)", async () => {
-    const m = mk(); m.setReply(fgReply(["Notepad", "Notepad", "Notepad", "Lưu thành"])); await shot(m.ex);
+    const m = mk(); m.setReply(fgReply(["Notepad", "Notepad", "Notepad", "Notepad", "Lưu thành"])); await shot(m.ex);
     m.hashes.push(1, 1); const r1 = await run(m.ex, click(10, 10)); expect(r1.text).toMatch(/Foreground window: .*Notepad.*\(notepad\.exe\)\./); expect(r1.text).not.toMatch(/CHANGED/);
     m.hashes.push(2, 2); const r2 = await run(m.ex, click(20, 20)); expect(r2.text).toMatch(/Foreground window: .*Notepad/); expect(r2.text).not.toMatch(/CHANGED/);
     m.hashes.push(3, 3); const r3 = await run(m.ex, { type: "key", keys: ["ctrl", "s"], then: [] });

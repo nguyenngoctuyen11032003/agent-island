@@ -83,6 +83,8 @@ export interface Settings {
   fullscreenAvoidOff1?: boolean;
   /** Đã nâng trần mặc định cũ của Chế độ làm việc (60 bước/30 phút → 120/45) một lần (migrateWorkLimits1). */
   workLimits1?: boolean;
+  /** Đã đưa model trợ lý đang ghim ở Haiku về "tự chọn" một lần (migrateAssistantModel1). */
+  assistantModel1?: boolean;
   /** Đã đưa "tự ẩn khi phát hiện chụp/quay" (features.smart.hideOnCapture) về tắt một lần. */
   captureOptIn1?: boolean;
   /** Đã chạy migratePinnedTabsInit1 (ghim các tab nhóm đã chọn từ trước khi có "ghim tab"). Cài mới: true. */
@@ -179,6 +181,7 @@ export const DEFAULTS: Settings = {
   pinnedTabsInit1: true,
   workLimits1: true,
   captureOptIn1: true,
+  assistantModel1: true,
   bargeIn: true,
   speak: false,
   assistantWeb: false,
@@ -271,6 +274,22 @@ export function migrateCaptureOptIn1<T extends Record<string, unknown>>(j: T): T
 }
 
 /**
+ * Một lần (cờ assistantModel1): trợ lý bị ghim ở Haiku (model nhỏ nhất) nên hiểu yêu cầu và giao việc kém, mà đo thật thì không nhanh hơn Sonnet/Opus
+ * ở lượt nói (NOTES/assistant-talk.md). Đưa về "" = tự chọn. Người dùng chọn lại Haiku sau đó (cờ đã đặt) thì giữ. Model khác không đổi.
+ */
+export function migrateAssistantModel1<T extends Record<string, unknown>>(j: T): T {
+  const o = j as Record<string, unknown>;
+  if (o.assistantModel1) return j;
+  const haiku = (v: unknown) => typeof v === "string" && /haiku/i.test(v);
+  if (haiku(o.assistantModel)) o.assistantModel = "";
+  const obj = (v: unknown) => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : undefined);
+  const models = obj(obj(obj(o.features)?.assistant)?.models);
+  if (models && haiku(models.claude)) models.claude = "";
+  o.assistantModel1 = true;
+  return j;
+}
+
+/**
  * Một lần (cờ pinnedTabsInit1): người dùng đã chọn nhóm ở onboarding TRƯỚC khi có "ghim tab" có `tabOrder` chứa các tab nhóm (Clipboard, Kệ, Hộp thư…) nhưng
  * `pinnedTabs` rỗng, nên các tab đó không hiện cho tới khi có dữ liệu. Ghim những tab ngữ cảnh đang nằm trong `tabOrder` và không bị ẩn
  * (module phải đang bật mới hiện: xem dock-smart PIN_GATE). Config chưa từng chọn nhóm (tabOrder rỗng) thì không đổi. Trả về cùng đối tượng.
@@ -340,6 +359,7 @@ export function loadSettings(): Settings {
     migratePinnedTabsInit1(j);
     migrateWorkLimits1(j);
     migrateCaptureOptIn1(j);
+    migrateAssistantModel1(j);
     // Cấu hình cũ chưa có languageAuto: người dùng đã có ngôn ngữ tường minh -> giữ nguyên, không ép theo Windows.
     if (typeof j.languageAuto !== "boolean") j.languageAuto = false;
     // Một lần: điền bộ mặc định mới nếu người dùng chưa từng tự đặt phím nào (không ghi đè lựa chọn của họ).
@@ -352,9 +372,14 @@ export function loadSettings(): Settings {
   }
 }
 
+/** Module đang tắt TẠM vì chế độ an toàn → giá trị gốc. Đĩa luôn ghi giá trị gốc, chỉ bộ nhớ mang giá trị tắt (danh sách bền nằm ở run-state.json). */
+let held: Readonly<Record<string, boolean>> | undefined;
+export function holdModules(restore: Readonly<Record<string, boolean>> | undefined): void { held = restore; }
+const withoutHold = (s: Settings): Settings => (held ? { ...s, modules: { ...s.modules, ...held } } : s);
+
 export function saveSettings(s: Settings): void {
   // Ghi nguyên tử (tmp → fsync → rename) + xoay config.json.bak: hook.js đọc config.json mỗi lần chạy, không được thấy file dở.
-  writeJsonAtomic(CONFIG_FILE, s, { space: 2 });
+  writeJsonAtomic(CONFIG_FILE, withoutHold(s), { space: 2 });
 }
 
 /** Token ngẫu nhiên, chỉ chủ sở hữu đọc được. */

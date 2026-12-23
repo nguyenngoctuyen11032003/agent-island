@@ -14,7 +14,7 @@ import type { SettingsTabDef, SettingsTabProps } from "./types";
  * Trang Cài đặt › Hồ sơ (vùng M4-ui). Đọc/ghi qua kênh profile:settings / setSettings / save / … (KHÔNG qua settings.features:
  * cài đặt hồ sơ do module profiles ở main giữ và kiểm tra). Mọi thay đổi gửi ngay; lỗi hiện ở đầu trang (setMsg).
  */
-function ProfilesSettingsPage({ lang, setMsg, settings }: SettingsTabProps) {
+function ProfilesSettingsPage({ lang, setMsg, settings, ctx }: SettingsTabProps) {
   const t = useMemo(() => makeTp(lang), [lang]);
   const p = usePrefs();
   if (p.status === "loading") return <Group title={t("page")}><Skeleton rows={3} label={t("s_loading")} /><Row note title={t("s_loading")} /></Group>;
@@ -22,7 +22,7 @@ function ProfilesSettingsPage({ lang, setMsg, settings }: SettingsTabProps) {
     return <Group title={t("page")}><ErrorState title={t("s_loadFail")} retryLabel={t("retry")} onRetry={p.reload} /></Group>;
   }
   return (
-    <ProfilesSettingsView lang={lang} settings={p.settings} profiles={p.profiles} actions={profile} setMsg={setMsg} otherHotkeys={profileOtherHotkeys(settings, lang === "vi")}
+    <ProfilesSettingsView lang={lang} settings={p.settings} profiles={p.profiles} actions={profile} setMsg={setMsg} hotkeyFailed={ctx.d.hotkeyFailed} otherHotkeys={profileOtherHotkeys(settings, lang === "vi")}
       onChanged={(next) => { if (next) p.accept(next); p.reload(); }} />
   );
 }

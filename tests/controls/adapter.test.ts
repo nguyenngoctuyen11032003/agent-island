@@ -19,6 +19,7 @@ describe("createRpcAdapter", () => {
       ["set-app", { key: "chrome", level: 30, mute: -1 }],
       ["set-app", { key: "chrome", level: -1, mute: 1 }],
       ["wifi-connect", { profile: "Home" }],
+      ["wifi", { scan: false }], // kiểm lại đã nối thật chưa
     ]);
   });
 
@@ -37,6 +38,25 @@ describe("createRpcAdapter", () => {
     const a = createRpcAdapter(rpcOf(() => { throw new RpcError("timeout"); }));
     await expect(a.readWifi(false)).resolves.toMatchObject({ status: "unavailable", reason: "timeout" });
     await expect(a.readBluetooth()).resolves.toMatchObject({ status: "unavailable", reason: "timeout" });
+  });
+});
+
+describe("nối Wi-Fi: chỉ báo xong khi Windows đã nối thật", () => {
+  // WlanConnect chỉ NHẬN yêu cầu rồi trả về ngay; sai mật khẩu / ngoài vùng phủ thì vài giây sau mới hỏng, không có lỗi nào.
+  const net = (connected: boolean) => ({ interfaces: [{ id: "i" }], radio: "On", networks: [{ ssid: "Nha", profile: "Nha-5G", saved: true, connected, signal: 80, secured: true }] });
+  it("chờ tới khi đúng hồ sơ mạng hiện là đã nối rồi mới trả ok", async () => {
+    let reads = 0;
+    const a = createRpcAdapter(rpcOf((op) => (op === "wifi" ? net(++reads >= 3) : true)), { wifiPollMs: 1, wifiWaitMs: 1000 });
+    await expect(a.run({ type: "wifi-connect", profile: "Nha-5G" })).resolves.toEqual({ ok: true });
+    expect(reads).toBe(3);
+  });
+  it("hết thời gian mà chưa nối → báo không nối được, không báo thành công", async () => {
+    const a = createRpcAdapter(rpcOf((op) => (op === "wifi" ? net(false) : true)), { wifiPollMs: 1, wifiWaitMs: 20 });
+    await expect(a.run({ type: "wifi-connect", profile: "Nha-5G" })).resolves.toEqual({ ok: false, reason: "connect-failed" });
+  });
+  it("không đọc được danh sách mạng (thiếu quyền vị trí) thì không kết luận là hỏng", async () => {
+    const a = createRpcAdapter(rpcOf((op) => (op === "wifi" ? { interfaces: [{ id: "i" }], radio: "On", networks: [], networksError: "win32:5" } : true)), { wifiPollMs: 1, wifiWaitMs: 20 });
+    await expect(a.run({ type: "wifi-connect", profile: "Nha-5G" })).resolves.toEqual({ ok: true });
   });
 });
 

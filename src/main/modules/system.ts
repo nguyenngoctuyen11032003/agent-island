@@ -65,6 +65,7 @@ export function createSystem(host: ModuleHost, getAgentPids: () => number[]): Ma
   let timer: NodeJS.Timeout | undefined;
   let battTimer: NodeJS.Timeout | undefined;
   let offPause: (() => void) | undefined;
+  let offPower: (() => void) | undefined;
   let alive = false;
   let prev = cpus();
   let cpuHighSince = 0;
@@ -114,11 +115,14 @@ export function createSystem(host: ModuleHost, getAgentPids: () => number[]): Ma
     start(ctx: ModuleContext) {
       if (process.platform === "win32") { topScript = writeScript("top.ps1", TOP); battScript = writeScript("battery.ps1", BATT); }
       let battery: SystemState["battery"];
-      const readBattery = host.guard("system", async () => {
+      // Một lần đọc hỏng (PowerShell quá giờ lúc máy bận, JSON rỗng) chỉ giữ số cũ, không làm dừng cả module.
+      const readBattery = async () => {
         if (process.platform !== "win32") return;
-        const j = JSON.parse(await runPs(battScript, [], 10000)) as { pct?: number; charging?: boolean; mins?: number };
-        battery = j.pct === undefined ? undefined : { pct: j.pct, charging: !!j.charging, mins: j.mins ?? 0 };
-      });
+        try {
+          const j = JSON.parse(await runPs(battScript, [], 10000)) as { pct?: number; charging?: boolean; mins?: number };
+          battery = j.pct === undefined ? undefined : { pct: j.pct, charging: !!j.charging, mins: j.mins ?? 0 };
+        } catch (e) { ctx.log(`không đọc được pin: ${(e as Error).message.slice(0, 120)}`); }
+      };
       // Pin (một lần chạy PowerShell): 5 phút/lần (tiết kiệm pin 15 phút), dừng khi khóa/ngủ.
       const battSchedule = () => {
         if (battTimer) clearTimeout(battTimer);
@@ -179,8 +183,12 @@ export function createSystem(host: ModuleHost, getAgentPids: () => number[]): Ma
         }, Math.min(ms, 2000));
       };
       offPause = onSystemPause((p) => { if (!p) { void tick(); void readBattery(); } schedule(); battSchedule(); });
+      // Cắm/rút sạc: đọc lại ngay, không để tab Hệ thống và cảnh báo "pin yếu" dùng trạng thái sạc cũ tới 5 phút.
+      const onPower = () => { void readBattery().then(() => { if (alive) tick(); }); };
+      powerMonitor.on("on-ac", onPower); powerMonitor.on("on-battery", onPower);
+      offPower = () => { powerMonitor.removeListener("on-ac", onPower); powerMonitor.removeListener("on-battery", onPower); };
       lastRun = Date.now(); void tick(); schedule();
     },
-    stop() { alive = false; offPause?.(); offPause = undefined; if (timer) clearTimeout(timer); if (battTimer) clearTimeout(battTimer); timer = battTimer = undefined; state = undefined; },
+    stop() { alive = false; offPower?.(); offPower = undefined; offPause?.(); offPause = undefined; if (timer) clearTimeout(timer); if (battTimer) clearTimeout(battTimer); timer = battTimer = undefined; state = undefined; },
   };
 }

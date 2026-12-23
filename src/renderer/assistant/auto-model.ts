@@ -27,8 +27,9 @@ export function classify(text: string): AutoKind {
   return "general";
 }
 
-const WANT: Record<AutoKind, ModelTier> = { short: "fast", general: "balanced", task: "balanced", code: "deep", analysis: "deep" };
-const FALLBACK: Record<ModelTier, ModelTier[]> = { fast: ["fast", "balanced", "deep"], balanced: ["balanced", "fast", "deep"], deep: ["deep", "balanced", "fast"] };
+// Câu ngắn KHÔNG xuống tầng nhanh: "vẽ thêm con gà", "mở phim X" ngắn nhưng cần hiểu đúng ý, và đo thật thì tầng nhanh không cho chữ đầu sớm hơn.
+const WANT: Record<AutoKind, ModelTier> = { short: "balanced", general: "balanced", task: "balanced", code: "deep", analysis: "deep" };
+const FALLBACK: Record<ModelTier, ModelTier[]> = { fast: ["fast", "balanced", "deep"], balanced: ["balanced", "deep", "fast"], deep: ["deep", "balanced", "fast"] };
 
 export interface AutoInput {
   text: string;

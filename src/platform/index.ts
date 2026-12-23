@@ -2,6 +2,10 @@ import * as win from "./windows";
 import * as mac from "./macos";
 
 export interface FocusTarget {
+  /** Id phiên: bấm lại cùng phiên khi còn mơ hồ thì sang cửa sổ kế tiếp. */
+  id?: string;
+  /** Cửa sổ người dùng đã gõ lúc gửi lệnh cho phiên (window-memory.ts). */
+  learned?: ReadonlyArray<{ hwnd: number; pid: number }>;
   pid?: number;
   cwd: string;
   projectName: string;

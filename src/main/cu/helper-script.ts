@@ -8,7 +8,8 @@
  * Lệnh: ping | init <selfPid> | mark | state | desktop | pos | move x y | click x y btn n mods | mbtn x y btn down | drag x1 y1 x2 y2 btn mods | wheel x y dx dy mods | text b64 | keys vk,vk,… | hold vk,vk,… ms | kdown vk,… | kup vk,… | release | focus | fg | windows | raise hwnd | uia hwnd b64(query) max
  * (fg = cửa sổ trước nhất, rẻ; uia = cây UI Automation tương tác của cửa sổ, hwnd 0 = trước nhất, chỉ đọc; uifind/uiact/uitext = tìm / kích hoạt hoặc đặt giá trị / đọc chữ của MỘT phần tử UIA.)
  * Chụp nhanh bằng GDI (BitBlt) NGAY TRONG helper (desktopCapturer có sàn ~450 ms, quá chậm): cap x y w h (chụp + băm) | enc ow oh q (thu nhỏ + JPEG ảnh vừa chụp) | zoom x y w h ow oh q | warm (biên dịch sẵn).
- * (x<0 = không di chuyển, dùng vị trí con trỏ hiện tại; mods = "-" hoặc danh sách mã phím bổ trợ giữ trong lúc thao tác chuột.)
+ * Bút vẽ (draw): pdown x y hwnd (nhấn nếu điểm thuộc cửa sổ trước nhất) | pmove x,y,dt;… (di theo nhịp, tự nhả nút nếu người dùng giành chuột) | pup. Node gửi từng đoạn ~100 ms để luôn dừng được ngay.
+ * (x = -100000 = không di chuyển, dùng vị trí con trỏ hiện tại — toạ độ âm khác là hợp lệ, màn hình bên trái/trên; mods = "-" hoặc danh sách mã phím bổ trợ giữ trong lúc thao tác chuột.)
  */
 export const CU_HELPER_SCRIPT = String.raw`
 $ErrorActionPreference = 'Stop'
@@ -47,6 +48,10 @@ public static class CU {
   [DllImport("user32.dll")] static extern bool BringWindowToTop(IntPtr h);
   [DllImport("user32.dll")] static extern bool AttachThreadInput(uint a, uint b, bool f);
   [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
+  [DllImport("user32.dll")] static extern short GetAsyncKeyState(int vk);
+  [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(POINT p);
+  [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint f);
+  [DllImport("winmm.dll")] static extern uint timeBeginPeriod(uint ms);
   [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc p, IntPtr l);
   delegate bool EnumProc(IntPtr h, IntPtr l);
   [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
@@ -55,6 +60,10 @@ public static class CU {
   [DllImport("kernel32.dll", CharSet=CharSet.Unicode)] static extern bool QueryFullProcessImageName(IntPtr h, uint f, StringBuilder s, ref uint n);
   [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int attr, out int val, int size);
 
+  const int CUR = -100000;
+  // Người dùng "giành máy": con trỏ bị kéo xa hơn TAKE px, nhấn nút chuột, hoặc gõ/cuộn kéo dài ≥ KEYSPAN ms. Nhích chuột vài px hay một phím tắt lẻ (gọi trợ lý để nói) thì không.
+  const double TAKE = 48.0; const int KEYSPAN = 600, KEYQUIET = 700;
+  static uint seenTick = 0, keyFrom = 0, keyLast = 0; static int seenX = 0, seenY = 0; static bool keyed = false;
   static uint selfPid = 0; static uint injTick = 0; static int injX = 0, injY = 0; static bool injValid = false;
   static int VX() { return GetSystemMetrics(76); } static int VY() { return GetSystemMetrics(77); }
   static int VW() { return GetSystemMetrics(78); } static int VH() { return GetSystemMetrics(79); }
@@ -68,6 +77,7 @@ public static class CU {
       dpiDone = true;
       try { if (!SetProcessDpiAwarenessContext(new IntPtr(-4))) throw new Exception("v2"); }
       catch { try { SetProcessDPIAware(); } catch { } }
+      try { timeBeginPeriod(1); } catch { } // Thread.Sleep mặc định làm tròn lên ~15,6 ms: kéo/gõ chậm gấp đôi và nét vẽ giật
     }
     int aw = 0; try { aw = GetAwarenessFromDpiAwarenessContext(GetThreadDpiAwarenessContext()); } catch { }
     string dpi = aw == 2 ? "per-monitor" : aw == 1 ? "system" : "none";
@@ -76,13 +86,23 @@ public static class CU {
   }
   static uint LastInput() { var li = new LASTINPUTINFO(); li.cbSize = (uint)Marshal.SizeOf(typeof(LASTINPUTINFO)); GetLastInputInfo(ref li); return li.dwTime; }
   // Ghi lại mốc "đầu vào cuối cùng là của chúng ta" (sau mỗi lần giả lập và khi bắt đầu/tiếp tục phiên).
-  public static string Mark() { POINT p; GetCursorPos(out p); injX = p.x; injY = p.y; injTick = LastInput(); injValid = true; return "{\"ok\":true}"; }
+  public static string Mark() { POINT p; GetCursorPos(out p); injX = seenX = p.x; injY = seenY = p.y; injTick = seenTick = LastInput(); injValid = true; keyed = false; UserButton(); return "{\"ok\":true}"; }
+  // Nút chuột do NGƯỜI DÙNG nhấn (bỏ nút ta đang giữ); bit thấp = đã nhấn từ lần hỏi trước, nên không sót cú nhấp nhanh giữa hai lần dò.
+  static bool UserButton() {
+    int l = GetAsyncKeyState(1), r = GetAsyncKeyState(2), m = GetAsyncKeyState(4);
+    return (!heldL && (l & 0x8001) != 0) || (!heldR && (r & 0x8001) != 0) || (!heldM && (m & 0x8001) != 0);
+  }
   public static string State() {
     POINT p; GetCursorPos(out p);
     uint li = LastInput(); int dt = unchecked((int)(li - injTick));
     int dx = p.x - injX, dy = p.y - injY; double dist = Math.Sqrt((double)dx * dx + (double)dy * dy);
-    bool user = injValid && (dt > 60 || dist > 6.0);
-    return "{\"ok\":true,\"user\":" + (user ? "true" : "false") + ",\"dt\":" + dt + ",\"dist\":" + (int)dist + ",\"x\":" + p.x + ",\"y\":" + p.y + ",\"secure\":" + (Secure() ? "true" : "false") + "}";
+    bool moved = p.x != seenX || p.y != seenY;
+    if (li != seenTick && dt > 60 && !moved) { if (!keyed) { keyed = true; keyFrom = li; } keyLast = li; } // có đầu vào mà con trỏ đứng yên: phím hoặc cuộn
+    seenTick = li; seenX = p.x; seenY = p.y;
+    bool user = injValid && (dist > TAKE || UserButton() || (keyed && unchecked((int)(keyLast - keyFrom)) >= KEYSPAN));
+    bool maybe = !user && keyed && unchecked((int)(GetTickCount() - keyLast)) < KEYQUIET;
+    if (!user && !maybe) keyed = false;
+    return "{\"ok\":true,\"user\":" + (user ? "true" : "false") + ",\"maybe\":" + (maybe ? "true" : "false") + ",\"dt\":" + dt + ",\"dist\":" + (int)dist + ",\"x\":" + p.x + ",\"y\":" + p.y + ",\"secure\":" + (Secure() ? "true" : "false") + "}";
   }
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern uint RegisterClipboardFormat(string n);
   [DllImport("user32.dll")] static extern bool IsClipboardFormatAvailable(uint f);
@@ -109,6 +129,14 @@ public static class CU {
     POINT p; GetCursorPos(out p);
     if (Math.Abs(p.x - x) > 1 || Math.Abs(p.y - y) > 1) { SetCursorPos(x, y); }
   }
+  // Đưa con trỏ tới điểm đích; "tại con trỏ" = chỗ trợ lý đã đặt lần cuối (người dùng có thể vừa nhích nhẹ). Trả false nếu không phải di chuyển.
+  static bool Goto(int x, int y) {
+    if (x != CUR && y != CUR) { MoveTo(x, y); return true; }
+    if (!injValid) return false;
+    POINT p; GetCursorPos(out p); if (p.x == injX && p.y == injY) return false;
+    if (Math.Abs(p.x - injX) > TAKE || Math.Abs(p.y - injY) > TAKE) return false;
+    MoveTo(injX, injY); return true;
+  }
   static uint Down(string b) { return b == "r" ? 0x8u : b == "m" ? 0x20u : 0x2u; }
   static uint Up(string b) { return b == "r" ? 0x10u : b == "m" ? 0x40u : 0x4u; }
   static string Pos() { POINT p; GetCursorPos(out p); return "{\"ok\":true,\"x\":" + p.x + ",\"y\":" + p.y + "}"; }
@@ -125,20 +153,20 @@ public static class CU {
   public static string Move(int x, int y) { MoveTo(x, y); Thread.Sleep(10); Mark(); return Pos(); }
   public static string Click(int x, int y, string b, int n, string mods) {
     int[] m = Mods(mods);
-    if (x >= 0 && y >= 0) { MoveTo(x, y); Thread.Sleep(25); }
+    if (Goto(x, y)) Thread.Sleep(25);
     ModsDown(m);
     try { for (int i = 0; i < n; i++) { Send(new INPUT[] { M(Down(b), 0, 0, 0) }); Thread.Sleep(15); Send(new INPUT[] { M(Up(b), 0, 0, 0) }); if (i + 1 < n) Thread.Sleep(35); } }
     finally { ModsUp(m); }
     Thread.Sleep(10); Mark(); return Pos();
   }
   public static string Button(int x, int y, string b, bool down) {
-    if (x >= 0 && y >= 0) { MoveTo(x, y); Thread.Sleep(25); }
+    if (Goto(x, y)) Thread.Sleep(25);
     Send(new INPUT[] { M(down ? Down(b) : Up(b), 0, 0, 0) }); Held(b, down);
     Thread.Sleep(10); Mark(); return Pos();
   }
   public static string Drag(int x1, int y1, int x2, int y2, string b, string mods) {
     int[] m = Mods(mods);
-    if (x1 < 0 || y1 < 0) { POINT p; GetCursorPos(out p); x1 = p.x; y1 = p.y; }
+    if (x1 == CUR || y1 == CUR) { Goto(CUR, CUR); POINT p; GetCursorPos(out p); x1 = p.x; y1 = p.y; }
     MoveTo(x1, y1); Thread.Sleep(40);
     ModsDown(m);
     try {
@@ -150,9 +178,54 @@ public static class CU {
     } finally { Send(new INPUT[] { M(Up(b), 0, 0, 0) }); Held(b, false); ModsUp(m); }
     Thread.Sleep(10); Mark(); return Pos();
   }
+  // ---- Bút vẽ: nhấn / di liên tục theo nhịp / nhả. Node gọi từng đoạn ngắn và kiểm phiên giữa các đoạn; ReleaseAll nhả nếu dừng giữa chừng.
+  static int[] trailX = new int[4], trailY = new int[4]; static int trailN = 0; static double offX = 0, offY = 0;
+  static void PenAt(int x, int y) {
+    int vx = VX(), vy = VY(), vw = VW(), vh = VH();
+    Send(new INPUT[] { M(0x8001 | 0x4000, (int)Math.Round((x - vx) * 65535.0 / Math.Max(1, vw - 1)), (int)Math.Round((y - vy) * 65535.0 / Math.Max(1, vh - 1)), 0) });
+    trailX[trailN & 3] = x; trailY[trailN & 3] = y; trailN++;
+  }
+  // Con trỏ lệch khỏi mọi điểm ta vừa đặt = người dùng đang đẩy chuột. Cộng dồn (có quên dần) để rung nhẹ tự triệt tiêu; so với vài điểm gần nhất vì Windows có thể báo vị trí trễ một nhịp.
+  static bool PenPushed() {
+    POINT p; GetCursorPos(out p); int n = Math.Min(4, trailN); if (n == 0) return false;
+    int ex = 0, ey = 0; long best = long.MaxValue;
+    for (int i = 0; i < n; i++) { long dx = p.x - trailX[i], dy = p.y - trailY[i], d = dx * dx + dy * dy; if (d < best) { best = d; ex = (int)dx; ey = (int)dy; } }
+    if (best <= 4) { ex = 0; ey = 0; }
+    offX = offX * 0.95 + ex; offY = offY * 0.95 + ey;
+    return offX * offX + offY * offY > TAKE * TAKE || (!heldR && (GetAsyncKeyState(2) & 0x8000) != 0);
+  }
+  public static string PenDown(int x, int y, long expect) {
+    IntPtr fg = GetForegroundWindow();
+    if (expect != 0 && fg.ToInt64() != expect) return "{\"ok\":false,\"why\":\"focus-changed\"," + FgBasic() + "}";
+    var p = new POINT(); p.x = x; p.y = y; IntPtr at = WindowFromPoint(p);
+    if (at == IntPtr.Zero || GetAncestor(at, 3) != GetAncestor(fg, 3)) { // 3 = GA_ROOTOWNER: bảng con/cửa sổ phụ của cùng ứng dụng vẫn tính là một
+      IntPtr root = at == IntPtr.Zero ? at : GetAncestor(at, 2); uint pid = 0; if (root != IntPtr.Zero) GetWindowThreadProcessId(root, out pid);
+      return "{\"ok\":false,\"why\":\"other-window\",\"title\":" + J(root == IntPtr.Zero ? "" : Title(root)) + ",\"exe\":" + J(pid == 0 ? "" : Exe(pid)) + "}";
+    }
+    trailN = 0; offX = offY = 0;
+    MoveTo(x, y); PenAt(x, y); Thread.Sleep(12);
+    Send(new INPUT[] { M(0x2, 0, 0, 0) }); Held("l", true); Thread.Sleep(8);
+    return "{\"ok\":true,\"hwnd\":" + fg.ToInt64() + "}";
+  }
+  public static string PenMove(string pts) {
+    if (!heldL) return "{\"ok\":false,\"why\":\"pen-up\"}";
+    var clock = System.Diagnostics.Stopwatch.StartNew(); double due = 0; bool user = false;
+    foreach (string q in pts.Split(';')) {
+      string[] v = q.Split(','); due += int.Parse(v[2]);
+      while (clock.Elapsed.TotalMilliseconds < due - 0.5) Thread.Sleep(1);
+      if (PenPushed()) { user = true; break; }
+      PenAt(int.Parse(v[0]), int.Parse(v[1]));
+    }
+    if (user) { Send(new INPUT[] { M(0x4, 0, 0, 0) }); Held("l", false); } else Mark();
+    return "{\"ok\":true,\"user\":" + (user ? "true" : "false") + "}";
+  }
+  public static string PenUp() {
+    if (heldL) { Thread.Sleep(8); Send(new INPUT[] { M(0x4, 0, 0, 0) }); Held("l", false); Thread.Sleep(8); Mark(); }
+    return "{\"ok\":true}";
+  }
   public static string Wheel(int x, int y, int dx, int dy, string mods) {
     int[] m = Mods(mods);
-    if (x >= 0 && y >= 0) { MoveTo(x, y); Thread.Sleep(25); }
+    if (Goto(x, y)) Thread.Sleep(25);
     ModsDown(m);
     try {
       // Mỗi "nấc" = 120 đơn vị (WHEEL_DELTA); gửi từng nấc để ứng dụng cuộn mượt và đúng số dòng.
@@ -164,16 +237,23 @@ public static class CU {
     Thread.Sleep(10); Mark(); return Pos();
   }
   public static string Text(string s) {
-    var list = new List<INPUT>(); int sent = 0;
-    Action flush = () => { if (list.Count > 0) { Send(list.ToArray()); sent += list.Count; list.Clear(); Thread.Sleep(8); } };
+    // Trước mỗi cụm: cửa sổ trước nhất phải còn là cửa sổ lúc bắt đầu gõ; đổi rồi thì DỪNG (đừng gõ phần còn lại vào cửa sổ lạ) và báo đã gõ bao nhiêu.
+    var list = new List<INPUT>(); int sent = 0; IntPtr home = GetForegroundWindow(); bool lost = false;
+    Func<INPUT[], int, bool> put = (keys, ms) => {
+      if (keys.Length == 0) return true;
+      if (GetForegroundWindow() != home) { Thread.Sleep(30); if (GetForegroundWindow() != home) { lost = true; return false; } } // 30 ms: bỏ qua lúc chuyển tiếp chớp nhoáng
+      Send(keys); sent += keys.Length / 2; Thread.Sleep(ms); return true;
+    };
+    Func<bool> flush = () => { var a = list.ToArray(); list.Clear(); return put(a, 8); };
     foreach (char c in s) {
       if (c == '\r') continue;
-      if (c == '\n') { flush(); Send(new INPUT[] { K(0x0D, 0, 0), K(0x0D, 0, 2) }); Thread.Sleep(10); continue; }
-      if (c == '\t') { flush(); Send(new INPUT[] { K(0x09, 0, 0), K(0x09, 0, 2) }); Thread.Sleep(10); continue; }
+      if (c == '\n' || c == '\t') { ushort vk = c == '\n' ? (ushort)0x0D : (ushort)0x09; if (!flush() || !put(new INPUT[] { K(vk, 0, 0), K(vk, 0, 2) }, 10)) break; continue; }
       list.Add(K(0, c, 4)); list.Add(K(0, c, 4 | 2));
-      if (list.Count >= 32) flush();
+      if (list.Count >= 32 && !flush()) break;
     }
-    flush(); Thread.Sleep(10); Mark(); return "{\"ok\":true}";
+    if (!lost) flush();
+    Thread.Sleep(10); Mark();
+    return lost ? "{\"ok\":false,\"why\":\"focus-changed\",\"sent\":" + sent + "," + FgBasic() + "}" : "{\"ok\":true}";
   }
   static bool Ext(int vk) { return vk == 0x5B || vk == 0x5C || (vk >= 0x21 && vk <= 0x28) || vk == 0x2D || vk == 0x2E || vk == 0x2C; }
   public static string Keys(int[] vks) {
@@ -233,8 +313,10 @@ public static class CU {
   }
   public static string Raise(long hv) {
     var h = new IntPtr(hv); if (!IsWindow(h)) return "{\"ok\":false,\"why\":\"gone\"}";
+    if (GetForegroundWindow() == h && !IsIconic(h)) return "{\"ok\":true}"; // đã ở trước: đừng gửi Alt vào chính nó
     if (IsIconic(h)) ShowWindow(h, 9);
-    keybd_event(0x12, 0, 0, UIntPtr.Zero); keybd_event(0x12, 0, 2, UIntPtr.Zero);
+    // Alt giúp Windows cho phép đổi cửa sổ trước nhất; kèm phím trống 0xE8 để Alt đứng một mình không mở thanh menu (chữ gõ sau đó sẽ thành phím tắt menu).
+    keybd_event(0x12, 0, 0, UIntPtr.Zero); keybd_event(0xE8, 0, 0, UIntPtr.Zero); keybd_event(0xE8, 0, 2, UIntPtr.Zero); keybd_event(0x12, 0, 2, UIntPtr.Zero);
     bool ok = SetForegroundWindow(h) && GetForegroundWindow() == h;
     if (!ok) {
       uint pid; uint fg = GetWindowThreadProcessId(GetForegroundWindow(), out pid); uint me = GetCurrentThreadId();
@@ -261,32 +343,36 @@ public static class CUCap {
   [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr h);
   [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr h, IntPtr dc);
   [DllImport("gdi32.dll")] static extern bool BitBlt(IntPtr d, int x, int y, int w, int h, IntPtr s, int sx, int sy, int rop);
+  [DllImport("ntdll.dll")] static extern uint RtlComputeCrc32(uint seed, IntPtr p, int n);
   static Bitmap cur; static ImageCodecInfo jpg;
-  static Bitmap Grab(int x, int y, int w, int h) {
+  // Dùng lại bộ đệm khi cùng kích thước: cấp phát 8 MB mỗi lần chụp tốn ~15 ms.
+  static Bitmap Grab(int x, int y, int w, int h, Bitmap reuse) {
     if (w < 1 || h < 1 || w > 16384 || h > 16384) throw new Exception("kich thuoc chup khong hop le");
-    var bmp = new Bitmap(w, h, PixelFormat.Format32bppRgb);
+    bool same = reuse != null && reuse.Width == w && reuse.Height == h;
+    var bmp = same ? reuse : new Bitmap(w, h, PixelFormat.Format32bppRgb);
     try {
       using (var g = Graphics.FromImage(bmp)) {
         IntPtr sd = GetDC(IntPtr.Zero); IntPtr dd = g.GetHdc();
         try { if (!BitBlt(dd, 0, 0, w, h, sd, x, y, 0x00CC0020 | 0x40000000)) throw new Exception("BitBlt that bai"); }
         finally { g.ReleaseHdc(dd); ReleaseDC(IntPtr.Zero, sd); }
       }
-    } catch { bmp.Dispose(); throw; }
+    } catch { if (!same) bmp.Dispose(); throw; }
     return bmp;
   }
+  // Băm TOÀN BỘ điểm ảnh bằng CRC-32 của Windows (~2 ms; vòng lặp C# cũ ~17 ms).
   static uint Hash(Bitmap b) {
     var bd = b.LockBits(new Rectangle(0, 0, b.Width, b.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppRgb);
-    try {
-      int n = b.Width * b.Height; var arr = new int[n]; Marshal.Copy(bd.Scan0, arr, 0, n);
-      uint hs = 2166136261; for (int i = 0; i < n; i++) { hs = (hs ^ (uint)arr[i]) * 16777619; } return hs;
-    } finally { b.UnlockBits(bd); }
+    try { return RtlComputeCrc32(0, bd.Scan0, bd.Stride * b.Height); } finally { b.UnlockBits(bd); }
   }
   static string Jpeg(Bitmap src, int ow, int oh, int q) {
     Bitmap outb = src; bool own = false;
     if (ow != src.Width || oh != src.Height) {
       outb = new Bitmap(ow, oh, PixelFormat.Format32bppRgb); own = true;
       using (var g = Graphics.FromImage(outb)) {
-        g.InterpolationMode = InterpolationMode.HighQualityBicubic; g.PixelOffsetMode = PixelOffsetMode.HighQuality; g.SmoothingMode = SmoothingMode.HighQuality; g.CompositingMode = CompositingMode.SourceCopy;
+        // Thu nhỏ nhẹ (Full HD → 1430×804): Bilinear đủ nét cho chữ, nhanh gấp ~2,7 lần bicubic. Thu nhỏ nhiều (2K/4K) cần lọc trước để không mất nét mảnh; phóng to (zoom) giữ bicubic.
+        double k = (double)ow / src.Width;
+        g.InterpolationMode = k >= 1 ? InterpolationMode.HighQualityBicubic : k >= 0.6 ? InterpolationMode.Bilinear : InterpolationMode.HighQualityBilinear;
+        g.PixelOffsetMode = PixelOffsetMode.Half; g.CompositingMode = CompositingMode.SourceCopy;
         g.DrawImage(src, new Rectangle(0, 0, ow, oh), 0, 0, src.Width, src.Height, GraphicsUnit.Pixel);
       }
     }
@@ -297,8 +383,8 @@ public static class CUCap {
     } finally { if (own) outb.Dispose(); }
   }
   public static string Cap(int x, int y, int w, int h) {
-    var bmp = Grab(x, y, w, h); uint hs = Hash(bmp);
-    if (cur != null) cur.Dispose(); cur = bmp;
+    var bmp = Grab(x, y, w, h, cur); if (cur != null && cur != bmp) cur.Dispose(); cur = bmp;
+    uint hs = Hash(bmp);
     return "{\"ok\":true,\"hash\":" + hs + "}";
   }
   public static string Enc(int ow, int oh, int q) {
@@ -306,7 +392,7 @@ public static class CUCap {
     return "{\"ok\":true,\"w\":" + ow + ",\"h\":" + oh + ",\"data\":\"" + Jpeg(cur, ow, oh, q) + "\"}";
   }
   public static string Zoom(int x, int y, int w, int h, int ow, int oh, int q) {
-    using (var b = Grab(x, y, w, h)) return "{\"ok\":true,\"w\":" + ow + ",\"h\":" + oh + ",\"data\":\"" + Jpeg(b, ow, oh, q) + "\"}";
+    using (var b = Grab(x, y, w, h, null)) return "{\"ok\":true,\"w\":" + ow + ",\"h\":" + oh + ",\"data\":\"" + Jpeg(b, ow, oh, q) + "\"}";
   }
 }
 "@
@@ -545,6 +631,9 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
       'click' { $r = [CU]::Click([int]$a[2], [int]$a[3], $a[4], [int]$a[5], $a[6]) }
       'mbtn' { $r = [CU]::Button([int]$a[2], [int]$a[3], $a[4], ($a[5] -eq '1')) }
       'drag' { $r = [CU]::Drag([int]$a[2], [int]$a[3], [int]$a[4], [int]$a[5], $a[6], $a[7]) }
+      'pdown' { $r = [CU]::PenDown([int]$a[2], [int]$a[3], [long]$a[4]) }
+      'pmove' { $r = [CU]::PenMove($a[2]) }
+      'pup' { $r = [CU]::PenUp() }
       'wheel' { $r = [CU]::Wheel([int]$a[2], [int]$a[3], [int]$a[4], [int]$a[5], $a[6]) }
       'hold' { $r = [CU]::Hold([int[]]($a[2].Split(',') | ForEach-Object { [int]$_ }), [int]$a[3]) }
       'kdown' { $r = [CU]::KDown([int[]]($a[2].Split(',') | ForEach-Object { [int]$_ })) }

@@ -70,7 +70,7 @@ export default defineNs({
     missed: "Tóm tắt tin bị lỡ",
     missedDesc: "Hết tập trung, họp hay Không làm phiền: hiện một lần \"Bạn có N tin…\" kèm các nguồn. Lúc đang tắt tiếng, viên thuốc hiện số tin chờ.",
     remindBreak: "Nhắc việc vượt Không làm phiền",
-    remindBreakDesc: "Nhắc việc bạn tự đặt (qua trợ lý) vẫn bung lên đúng giờ khi tập trung, đang họp hay Không làm phiền.",
+    remindBreakDesc: "Nhắc việc bạn tự đặt vẫn bung lên đúng giờ khi tập trung, đang họp hay Không làm phiền.",
     otpNote: "Mã xác thực (OTP) trong thông báo có nút \"Chép mã\"; mã tự bị che sau 10 phút và tự xóa khỏi clipboard sau 60 giây.",
   },
   en: {
@@ -141,7 +141,7 @@ export default defineNs({
     missed: "Missed-message summary",
     missedDesc: "When focus, a meeting or Do Not Disturb ends, show \"You got N messages…\" once with the sources. While silenced, the pill shows how many are waiting.",
     remindBreak: "Reminders break through Do Not Disturb",
-    remindBreakDesc: "Reminders you set yourself (via the assistant) still pop up on time while focusing, in a meeting or on Do Not Disturb.",
+    remindBreakDesc: "Reminders you set yourself still pop up on time while focusing, in a meeting or on Do Not Disturb.",
     otpNote: "Verification codes (OTP) in notifications get a \"Copy code\" button; codes are hidden after 10 minutes and cleared from the clipboard after 60 seconds.",
   },
 });

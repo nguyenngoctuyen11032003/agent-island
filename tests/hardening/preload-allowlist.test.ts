@@ -24,7 +24,8 @@ describe("preload: kênh invoke thô là danh sách đóng", () => {
     const missing = new Set<string>();
     for (const f of walk("src/renderer")) {
       const t = readFileSync(f, "utf8");
-      for (const m of t.matchAll(/island\.invoke(?:<[^>]*>)?\(\s*["'`]([a-z]+:[a-z:-]+)["'`]/g)) if (!allowed.has(m[1])) missing.add(`${m[1]} (${f})`);
+      // Kiểu trả về có thể lồng ngoặc nhọn (Array<{…}>) và tên kênh có thể có chữ hoa (perm:decideBatch): mẫu cũ bỏ sót cả hai nên ba kênh thật từng bị chặn.
+      for (const m of t.matchAll(/\binvoke(?:<[^\n]*?>)?\(\s*["'`]([a-z]+:[a-zA-Z:-]+)["'`]/g)) if (!allowed.has(m[1])) missing.add(`${m[1]} (${f})`);
     }
     expect([...missing]).toEqual([]);
   });

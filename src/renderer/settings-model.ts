@@ -56,8 +56,8 @@ export const openFor = (sec: string): readonly string[] => OPEN_FOR[sec] ?? [sec
  */
 export const RESET_OF_PAGE: Readonly<Record<string, string>> = { general: "general", features: "modules", hotkeys: "hotkeys", privacy: "privacy" };
 export const RESET_OF_BLOCK: Readonly<Record<string, string>> = {
-  appearance: "appearance", smart: "smart", profiles: "profiles", pomodoro: "timer", media: "media", controls: "controls", calendar: "calendar",
-  notify: "notifications", inbox: "inbox", assistant: "assistant", agents: "agent", advanced: "advanced",
+  appearance: "appearance", smart: "smart", profiles: "profiles", pomodoro: "timer", system: "advanced", media: "media", controls: "controls", calendar: "calendar",
+  notify: "notifications", inbox: "inbox", assistant: "assistant", agents: "agent",
 };
 
 // ---------------------------------------------------------------- Cỡ chữ và scheme
@@ -203,6 +203,15 @@ export function optimisticSettings<T extends object>(s: T, patch: object): T {
     next.features = f;
   }
   return next as T;
+}
+
+/**
+ * Chặn bản đọc cũ ghi đè thay đổi vừa bấm: mỗi lần lưu gọi `begin()`; kết quả `settings:get` chỉ được dùng khi từ lúc hỏi tới lúc trả lời
+ * không có lần lưu nào mới hơn (lần lưu đó tự đọc lại sau khi xong nên trạng thái cuối luôn là thật).
+ */
+export function createSaveGate() {
+  let n = 0;
+  return { begin: () => { n++; }, token: () => n, fresh: (t: number) => t === n };
 }
 
 /** Lưu gọi thẳng (không qua `set` của trang): lỗi thì báo, luôn đọc lại cài đặt thật. */

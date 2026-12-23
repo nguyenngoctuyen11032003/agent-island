@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { VIP_SUGGESTIONS } from "../../core/notif-rules";
 import type { Key } from "../i18n";
 import { api } from "../ipc-ns";
+import { trySave } from "../settings-model";
+import { st as sst } from "../settings-i18n";
 import { setVisibleInterval } from "../visible-interval";
 import { Icon } from "../icons";
 import { Group, Row, TextIn, Toggle } from "../settings-ui";
@@ -12,7 +14,7 @@ import type { SettingsTabDef, SettingsTabProps } from "./types";
 interface NotifF { mirrorWindows: boolean; mirrorConsent: boolean; showBody: boolean; mutedApps: string[]; vipList: string[]; vipBreakDnd: boolean; missedSummary: boolean; remindersBreakDnd: boolean }
 const DEF: NotifF = { mirrorWindows: false, mirrorConsent: false, showBody: true, mutedApps: [], vipList: [], vipBreakDnd: true, missedSummary: true, remindersBreakDnd: true };
 
-function NotificationsSettings({ settings, t: tr, setFeature, setMsg, reload }: SettingsTabProps) {
+function NotificationsSettings({ settings, lang, t: tr, setFeature, setMsg, reload }: SettingsTabProps) {
   const t = (k: string) => tr(k as Key);
   const f: NotifF = { ...DEF, ...(settings.features.notifications as Partial<NotifF> | undefined) };
   const on = (settings.modules as Record<string, boolean> | undefined)?.notifications === true;
@@ -27,7 +29,7 @@ function NotificationsSettings({ settings, t: tr, setFeature, setMsg, reload }: 
     return () => { live = false; stop(); };
   }, [on, f.mirrorWindows]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const toggleModule = async (v: boolean) => { await setModule("notifications", v); reload(); };
+  const toggleModule = (v: boolean) => trySave(() => setModule("notifications", v), setMsg, sst(lang, "save.failed"), reload);
   const mirror = async (v: boolean) => {
     if (v && !f.mirrorConsent) { setAsking(true); return; }
     await setFeature("notifications", { mirrorWindows: v });
@@ -36,7 +38,7 @@ function NotificationsSettings({ settings, t: tr, setFeature, setMsg, reload }: 
   const revoke = async () => { await setFeature("notifications", { mirrorConsent: false, mirrorWindows: false }); };
   const has = (v: string) => f.vipList.some((x) => x.toLowerCase() === v.toLowerCase());
   const toggleVip = (v: string) => void setFeature("notifications", { vipList: has(v) ? f.vipList.filter((x) => x.toLowerCase() !== v.toLowerCase()) : [...f.vipList, v] });
-  const test = async () => setMsg((await n.test()) ? t("notifications.sent") : t("notifications.moduleOff"));
+  const test = async () => setMsg((await n.test().catch(() => false)) ? t("notifications.sent") : t("notifications.moduleOff"));
   const accessText = access === "Allowed" ? t("notifications.accessAllowed") : access === "Denied" ? t("notifications.accessDenied")
     : access === "starting" ? t("notifications.starting") : access === "error" ? t("notifications.error") : access === "unsupported" ? t("notifications.unsupported") : t("notifications.accessOther");
 

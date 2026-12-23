@@ -27,13 +27,14 @@ import { EmptyState, ErrorState, Skeleton } from "./design";
 import { ResetAllSheet, SearchBox, SearchResults } from "./settings-chrome";
 import { cfgApi, cfgErrKind, IMPORT_MAX_BYTES, resetFlowReducer, runResetAll, type ResetFlow } from "./settings-cfg";
 import { CORE_DEFAULTS, fmtDefault, fmtHotkeyDefault, type DefaultKey } from "./settings-defaults";
-import { MODULES, moduleOn } from "./settings-modules";
+import { MODULES, moduleOn, moduleTogglePatch } from "./settings-modules";
+import { featureHotkeys } from "./profiles/settings/other-hotkeys";
 import { FALLBACK_HUE, MOD_HUES, PAGE_HUES, TOOL_HUES, type Hue } from "./settings-hues";
 import { InputSettings } from "./input";
 import { dict as toolsDict } from "./settings-tabs/tools-i18n";
 import { ToolSettings, type ToolId } from "./settings-tabs/tools";
 import { st, type SKey } from "./settings-i18n";
-import { collectEntries, createRowFlash, hotkeyModuleOff, optimisticSettings, openFor, pageEntry, PAGE_ALIAS, PAGES, parseAnchor, RESET_OF_BLOCK, RESET_OF_PAGE, resolveRoute, resolveScheme, secEntry, sectionKeywords, textScaleOf, type PageId } from "./settings-model";
+import { collectEntries, createRowFlash, createSaveGate, hotkeyModuleOff, optimisticSettings, openFor, pageEntry, PAGE_ALIAS, PAGES, parseAnchor, RESET_OF_BLOCK, RESET_OF_PAGE, resolveRoute, resolveScheme, secEntry, sectionKeywords, textScaleOf, type PageId } from "./settings-model";
 import { searchSettings, type SearchEntry, type SearchHit } from "./settings-ui-search";
 import { themeOf } from "./themes";
 import logoUrl from "./logo.png";
@@ -125,7 +126,8 @@ export function Settings() {
   const searchRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
-  const load = () => window.island.invoke<Data>("settings:get").then((x) => { setD((prev) => shareStructure(prev, x)); setLoadErr(""); }, (e: unknown) => setLoadErr(String((e as Error)?.message ?? e)));
+  const gate = useRef(createSaveGate()).current;
+  const load = () => { const at = gate.token(); return window.island.invoke<Data>("settings:get").then((x) => { if (!gate.fresh(at)) return; setD((prev) => shareStructure(prev, x)); setLoadErr(""); }, (e: unknown) => setLoadErr(String((e as Error)?.message ?? e))); };
   useEffect(() => { void window.island.invoke<CliStatus>("assistant:cli-status").then(setCli); void window.island.invoke("voice:status").then(setVoice); void window.island.invoke("tts:status").then(setTts); return window.island.onVoice((ev) => { if (ev.type === "voice") { setVoice((v) => ({ ...v, ...ev.status })); if (!ev.status.installing) void refreshVoice(); } if (ev.type === "tts") setTts((v) => ({ ...v, ...ev.status })); }); }, []);
   // Hỏi lại cấu hình mỗi 5 s CHỈ khi cửa sổ hiện; bản y hệt giữ nguyên tham chiếu nên không render lại cả trang Cài đặt.
   useEffect(() => { void load(); return setVisibleInterval(() => void load(), 5000); }, []);
@@ -204,6 +206,7 @@ export function Settings() {
   const hotkeyOthers = (self: keyof typeof HOTKEYS | "orbchat") => [
     ...(Object.keys(HOTKEYS) as Array<keyof typeof HOTKEYS>).filter((k) => k !== self && s[k]).map((k) => ({ label: HOTKEYS[k], v: s[k] })),
     ...(self !== "orbchat" && orbChat.hotkey ? [{ label: orbChatLabel, v: orbChat.hotkey }] : []),
+    ...featureHotkeys(s as unknown as Record<string, unknown>, vi, "orbchat"),
   ];
   const setOrbChat = (patch: Partial<typeof orbChat>) => set({ features: { orbchat: patch } } as unknown as Partial<S>);
   const failText = (e: unknown) => String((e as Error)?.message ?? e);
@@ -215,6 +218,7 @@ export function Settings() {
   const dv = (k: DefaultKey, unit?: string, labels?: Record<string, string>) => (changed(k) ? ts("def.label", { v: fmtDefault(CORE_DEFAULTS[k], W, unit, labels) }) : "");
   const dh = (k: DefaultKey) => (changed(k) ? ts("def.label", { v: fmtHotkeyDefault(String(CORE_DEFAULTS[k]), W) }) : "");
   const set = async (patch: Partial<S>) => {
+    gate.begin();
     setD((prev) => (prev ? { ...prev, settings: optimisticSettings(prev.settings, patch) } : prev));
     try {
       const r = await window.island.invoke<{ restartNeeded: boolean }>("settings:set", patch);
@@ -296,7 +300,7 @@ export function Settings() {
       {orbChat.enabled && <Row title={vi ? "Nghe ngay khi mở bóng" : "Listen as soon as the orb opens"} desc={vi ? "Tắt: bóng luôn mở ô nhập gọn, mic không tự mở." : "Off: the orb always opens the compact input and the mic never opens by itself."}>
         <Toggle on={orbChat.listen} onChange={(v) => void setOrbChat({ listen: v })} label="orb-chat-listen" />
       </Row>}
-      <Row title={vi ? "Tìm nhanh (launcher)" : "Quick search (launcher)"} def={dh("launcherHotkey")}><HotkeyInput v={s.launcherHotkey} vi={vi} failed={d.hotkeyFailed} others={hotkeyOthers("launcherHotkey")} def={String(CORE_DEFAULTS.launcherHotkey)} onChange={(v) => set({ launcherHotkey: v })} /></Row>
+      <Row off={(s.features?.lnc as { enabled?: boolean } | undefined)?.enabled === false ? (vi ? "Launcher đang tắt nên phím này chưa có tác dụng. Bật ở Tính năng › Tìm nhanh." : "The launcher is off, so this shortcut does nothing yet. Turn it on in Features.") : undefined} title={vi ? "Tìm nhanh (launcher)" : "Quick search (launcher)"} def={dh("launcherHotkey")}><HotkeyInput v={s.launcherHotkey} vi={vi} failed={d.hotkeyFailed} others={hotkeyOthers("launcherHotkey")} def={String(CORE_DEFAULTS.launcherHotkey)} onChange={(v) => set({ launcherHotkey: v })} /></Row>
     </>
   );
   const moduleLabel = (id: string) => MODULES.find((m) => m.id === id)?.[L] ?? id;
@@ -318,10 +322,10 @@ export function Settings() {
   const featureOptions = (id: string): React.ReactNode => {
     if (id === "media") return <>{tab("ent")}{resetBlock("media", moduleLabel(id))}</>;
     if (id === "system") return (
-      <Group>
+      <><Group>
         <Row title={vi ? "Cảnh báo CPU từ" : "CPU alert at"} def={dv("cpuThreshold", "%")}><Num v={s.cpuThreshold} min={50} max={100} set={(n) => set({ cpuThreshold: n })} unit="%" /></Row>
         <Row title={vi ? "Cảnh báo RAM từ" : "RAM alert at"} def={dv("ramThreshold", "%")}><Num v={s.ramThreshold} min={50} max={100} set={(n) => set({ ramThreshold: n })} unit="%" /></Row>
-      </Group>
+      </Group>{resetBlock("system", moduleLabel(id))}</>
     );
     if (id === "pomodoro") return (
       <>
@@ -398,7 +402,7 @@ export function Settings() {
               <Slider v={s.glassShine} min={0} max={100} unit="%" label="shine" onPreview={(n) => previewGlass("glassShine", n)} onCommit={(n) => set({ glassShine: n })} />
             </Row>
           </>}
-          <Row title={vi ? "Màu theo ảnh bìa" : "Tint from album art"} def={dv("artTint")} desc={vi ? "Áp dụng khi đang phát nhạc hoặc video." : "While music or video plays."}>
+          <Row title={vi ? "Nền island theo ảnh bìa" : "Tint the island from album art"} def={dv("artTint")} desc={vi ? "Áp dụng khi đang phát nhạc hoặc video." : "While music or video plays."}>
             <Toggle on={s.artTint} onChange={(v) => set({ artTint: v })} label="art tint" />
           </Row>
         </Group>
@@ -441,7 +445,7 @@ export function Settings() {
               <Fold key={m.id} id={m.id} title={m[L]} open={!!options && open.has(m.id)} onToggle={() => toggleOpen(m.id)} head={
                 <Row icon={<AppIcon id={m.id} />} title={m[L]} kw={FEATURE_KW[m.id]} tip={info?.permissions.length ? `${vi ? "Quyền" : "Permissions"}: ${info.permissions.join("; ")}` : undefined} desc={<>{m.desc[L]}{info?.status === "error" && <span className="badge err" role="alert"><Icon name="warn" size={12} />{info.error}</span>}</>}>
                   {options && optionsButton(m.id, m[L])}
-                  <Toggle on={on} onChange={(v) => set({ modules: { [m.id]: v } })} label={m[L]} />
+                  <Toggle on={on} onChange={(v) => set(moduleTogglePatch(m.id, v) as Partial<S>)} label={m[L]} />
                 </Row>}>
                 {options}
               </Fold>
@@ -541,7 +545,6 @@ export function Settings() {
             <Row title={ts("tech.port")} kw="port|nang cao|advanced" def={dv("port")} desc={ts("tech.portDesc")}><Num v={s.port} min={1024} max={65535} set={(n) => set({ port: n })} /></Row>
             <Row title={ts("tech.logs")} kw="logs|log folder|nhat ky"><button onClick={() => void api("platform")["open-logs"]().then((r) => { if (!r.ok && r.error) setMsg(r.error); }, (e: unknown) => setMsg(failText(e)))}>{ts("tech.open")}</button></Row>
           </Group>
-          {resetBlock("advanced", ts("sec.advanced"))}
           <Fold id="health" title={tr(L, "health.page" as Key)} open={open.has("health")} onToggle={() => toggleOpen("health")}>{tab("health")}</Fold>
           <Fold id="trouble" title={tr(L, "trouble.page" as Key)} open={open.has("trouble")} onToggle={() => toggleOpen("trouble")}>{tab("trouble")}</Fold>
         </Fold>

@@ -1,8 +1,8 @@
 // g12-install: chạy THẬT app Electron đã build (dist/) trong môi trường cô lập 100% (thư mục tạm cho AGENT_ISLAND_HOME, --user-data-dir, USERPROFILE,
 // CLAUDE_CONFIG_DIR, CODEX_HOME…). KHÔNG đụng ~/.claude, ~/.codex, ~/.agent-island thật, bản đã cài, hay registry (config luôn autostart:false).
 //
-//   node tests/install/e2e/real-run.mjs [phần...]      phần = safe | delay | hooks | cleanup | orphan | healthy   (mặc định: tất cả trừ healthy)
-//   `healthy` chờ ~95 s (mốc "đã khởi động xong" của chế độ an toàn) nên chạy riêng.
+//   node tests/install/e2e/real-run.mjs [phần...]      phần = safe | delay | hooks | cleanup | orphan | healthy | auto   (mặc định: tất cả trừ healthy, auto)
+//   `healthy` chờ ~95 s (mốc "đã khởi động xong" của chế độ an toàn), `auto` chờ ~3,5 phút (tự hết chế độ an toàn) nên chạy riêng.
 //
 // Cần: `npm run build` (có `startupGate` nối trong src/main/index.ts: xem NOTES/g12-install-integration.patch).
 // Thoát: 0 = đạt hết, 1 = có ca hỏng. Dọn thư mục tạm; kill chỉ theo PID do chính script khởi động.
@@ -54,13 +54,22 @@ async function launch(iso, { extraEnv = {}, extraArgs = [], wait = true } = {}) 
   app.quit = async () => { void browserClose(cdpPort); const t = Date.now(); while (!exited && Date.now() - t < 15000) await sleep(100); if (!exited) killOwnTree(child); return exited; };
   /** "Thoát bất thường": giết ĐÚNG PID của mình, không kèm cây con (giống Task Manager / mất điện cho tiến trình chính). */
   app.crash = async () => { spawnSync("taskkill", ["/PID", String(child.pid), "/F"], { stdio: "ignore" }); const t = Date.now(); while (!exited && Date.now() - t < 10000) await sleep(100); await sleep(300); return exited; };
+  // Tính năng nền chỉ khởi động sau khi cửa sổ hiện (ready-to-show): đợi `startup:status` có thật, rồi đợi module bật xong (hoặc đang ở chế độ an toàn).
+  if (wait) {
+    for (const t = Date.now(); Date.now() - t < 20_000; await sleep(200)) {
+      try {
+        const st = await app.ns("status");
+        if (st.safe || (await app.inv("settings:get"))?.moduleInfo?.media?.status === "running") break;
+      } catch { /* chưa đăng ký */ }
+    }
+  }
   return app;
 }
 
 /** Tiến trình con trực tiếp (PowerShell helper…) của PID: [{pid,name}] qua CIM (chỉ ĐỌC). */
 function childrenOf(pid) {
-  const r = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", `Get-CimInstance Win32_Process -Filter "ParentProcessId=${pid}" | ForEach-Object { "$($_.ProcessId)|$($_.Name)" }`], { encoding: "utf8", windowsHide: true, timeout: 20000 });
-  return r.stdout.split(/\r?\n/).filter(Boolean).map((l) => { const [p, n] = l.split("|"); return { pid: Number(p), name: n }; });
+  const r = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", `Get-CimInstance Win32_Process -Filter "ParentProcessId=${pid}" | ForEach-Object { "$($_.ProcessId)|$($_.Name)|$($_.CommandLine -match 'media\\.ps1')" }`], { encoding: "utf8", windowsHide: true, timeout: 20000 });
+  return r.stdout.split(/\r?\n/).filter(Boolean).map((l) => { const [p, n, m] = l.split("|"); return { pid: Number(p), name: n, media: m === "True" }; });
 }
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 
@@ -68,6 +77,9 @@ const isos = [];
 const mkIso = (config = {}, files = {}, prefix = "ai-g12i-") => { const iso = makeIsolation({ prefix, config: { modules: MODS, ...config }, port: 1, files }); isos.push(iso); return iso; };
 const runState = (iso) => { const f = join(iso.home, "run-state.json"); return existsSync(f) ? read(f) : null; };
 const baks = (dir) => (existsSync(dir) ? readdirSync(dir).filter((n) => n.endsWith(".agent-island.bak")) : []);
+
+/** Giết sớm liên tiếp cho đủ một crash-loop (3 lần chết trước mốc khỏe); lần mở kế phải vào chế độ an toàn. */
+async function crashLoop(iso, times = 3) { for (let i = 0; i < times; i++) { const x = await launch(iso); await x.crash(); } }
 
 // ======================================================================================================== safe: giết → an toàn → bật lại
 async function sectionSafe() {
@@ -88,10 +100,17 @@ async function sectionSafe() {
   ok("giết theo PID: tiến trình chính đã chết", a.exited());
   ok("sau khi bị giết: cờ 'đang chạy' còn sót (clean=false, healthy=false)", runState(iso)?.current?.clean === false && runState(iso)?.current?.healthy === false);
 
-  // --- lần 2: phải vào chế độ an toàn
+  // --- bị giết MỘT lần: không tắt gì của người dùng
   a = await launch(iso);
   st = await a.ns("status");
-  ok("lần 2: VÀO chế độ an toàn (unclean-early)", st.verdict?.mode === "safe" && st.verdict?.reason === "unclean-early" && !!st.safe, JSON.stringify(st.verdict));
+  ok("bị giết sớm một lần: vẫn bình thường (unclean-once), media vẫn chạy", st.verdict?.mode === "normal" && st.verdict?.reason === "unclean-once" && st.safe === null && (await a.inv("settings:get"))?.moduleInfo?.media?.status === "running", JSON.stringify(st.verdict));
+  await a.crash();
+  await crashLoop(iso, 1);
+
+  // --- lần 2 (sau 3 lần chết sớm liên tiếp): phải vào chế độ an toàn
+  a = await launch(iso);
+  st = await a.ns("status");
+  ok("lần 2: VÀO chế độ an toàn (crash-loop)", st.verdict?.mode === "safe" && st.verdict?.reason === "crash-loop" && !!st.safe, JSON.stringify(st.verdict));
   const ids = (st.safe?.disabled ?? []).map((d) => d.id);
   ok("lần 2: module tùy chọn bị tắt (media, pomodoro, notes), agents giữ nguyên", ["media", "pomodoro", "notes"].every((m) => ids.includes(m)) && !ids.includes("agents"), ids.join(","));
   const snap2 = await a.inv("settings:get");
@@ -106,8 +125,8 @@ async function sectionSafe() {
   ok("lần 2: run-state ghi danh sách gốc để khôi phục", runState(iso)?.safe?.restore?.media === true && runState(iso)?.safe?.disabled?.includes("media"));
   const helpers2 = childrenOf(a.child.pid).filter((c) => /powershell/i.test(c.name));
   info("lần 2: helper PowerShell con (chế độ an toàn không chạy media.ps1)", `${helpers2.length} (lần 1: ${helpers1.length})`);
-  ok("lần 2: ít helper PowerShell hơn lần 1 (module media đã tắt)", helpers1.length === 0 || helpers2.length < helpers1.length, `${helpers2.length} < ${helpers1.length}`);
-  ok("lần 2: nhật ký có dòng CHẾ ĐỘ AN TOÀN", /CHẾ ĐỘ AN TOÀN \(unclean-early\)/.test(a.getOut()));
+  ok("lần 2: không có helper media.ps1 (lần 1 có)", helpers1.some((h) => h.media) && !helpers2.some((h) => h.media));
+  ok("lần 2: nhật ký có dòng CHẾ ĐỘ AN TOÀN", /CHẾ ĐỘ AN TOÀN \(crash-loop\)/.test(a.getOut()));
 
   // --- bật lại từng module
   st = await a.ns("enable-module", "media");
@@ -131,13 +150,41 @@ async function sectionSafe() {
 
   // --- an toàn BỀN: vào an toàn, đóng êm, mở lại vẫn an toàn
   const iso2 = mkIso();
-  let b = await launch(iso2); await b.crash();
-  b = await launch(iso2); ok("(bền) lần 2 vào an toàn", !!(await b.ns("status")).safe);
+  await crashLoop(iso2);
+  let b = await launch(iso2); ok("(bền) lần 2 vào an toàn", !!(await b.ns("status")).safe);
   await b.quit();
   b = await launch(iso2); st = await b.ns("status");
   ok("(bền) đóng êm rồi mở lại: VẪN ở chế độ an toàn, không phải mới vào", st.verdict?.mode === "normal" && !!st.safe && (st.safe.disabled ?? []).length >= 3, JSON.stringify(st.verdict));
   ok("(bền) module vẫn tắt sau khi mở lại", (await b.inv("settings:get"))?.moduleInfo?.media?.status === "off");
   await b.quit();
+}
+
+// ======================================================================================================== auto: chế độ an toàn tự kết thúc
+async function sectionAuto() {
+  console.log("\n== auto: chạy ổn ở chế độ an toàn → module tự bật lại; chết ngay sau đó → an toàn lại ==");
+  const media = async (x) => (await x.inv("settings:get"))?.moduleInfo?.media?.status;
+  const iso = mkIso(), iso2 = mkIso();
+  await crashLoop(iso); await crashLoop(iso2);
+  const a = await launch(iso); let b = await launch(iso2);
+  ok("cả hai bản vào chế độ an toàn, media tắt", !!(await a.ns("status")).safe && !!(await b.ns("status")).safe && (await media(a)) === "off" && (await media(b)) === "off");
+  info("chờ ~100 s cho lần tự bật lại…");
+  const t = Date.now(); while (Date.now() - t < 120_000 && (runState(iso)?.safe || runState(iso2)?.safe)) await sleep(1000);
+  await sleep(1500);
+  ok("không ai bấm gì: hết chế độ an toàn, media chạy lại", (await a.ns("status")).safe === null && (await media(a)) === "running", `${Math.round((Date.now() - t) / 1000)} s`);
+  ok("config.json: các module vẫn true", ["media", "pomodoro", "notes"].every((m) => read(join(iso.home, "config.json")).modules[m] === true));
+  // bản hai chết ngay sau khi bật lại → vòng lặp thật vẫn bị chặn
+  await b.crash();
+  b = await launch(iso2);
+  const st = await b.ns("status");
+  ok("chết ngay sau khi tự bật lại: an toàn lại ngay, lần thử kế chờ lâu hơn", st.verdict?.mode === "safe" && !!st.safe && runState(iso2)?.safe?.tries === 1, JSON.stringify(st.verdict));
+  await b.quit();
+  info("chờ ~90 s cho mốc khỏe sau khi bật lại…");
+  while (Date.now() - t < 230_000 && !runState(iso)?.trial?.done) await sleep(1000);
+  ok("sống khỏe sau khi bật lại: lần thử hoàn tất", runState(iso)?.trial?.done === true && runState(iso)?.current?.healthy === true);
+  await a.crash();
+  const c = await launch(iso);
+  ok("bị giết sau đó: vẫn bình thường", (await c.ns("status")).safe === null);
+  await c.quit();
 }
 
 // ======================================================================================================== healthy: chết SAU khi khỏe → không an toàn
@@ -300,7 +347,7 @@ async function sectionOrphan() {
   for (const c of left) { try { process.kill(c.pid); } catch { /* đã chết */ } }   // dọn nếu còn (đúng PID đã ghi nhận ở trên)
 }
 
-const table = { safe: sectionSafe, healthy: sectionHealthy, delay: sectionDelay, hooks: sectionHooks, cleanup: sectionCleanup, orphan: sectionOrphan };
+const table = { safe: sectionSafe, healthy: sectionHealthy, auto: sectionAuto, delay: sectionDelay, hooks: sectionHooks, cleanup: sectionCleanup, orphan: sectionOrphan };
 try {
   for (const [k, fn] of Object.entries(table)) if (want.has(k)) await fn();
 } catch (e) { ok("kịch bản chạy hết không ném lỗi", false, e?.stack ?? e); }

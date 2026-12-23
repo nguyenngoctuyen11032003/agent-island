@@ -190,6 +190,20 @@ function findDuration(s: string): { min: number; span: [number, number] } | null
   return { min, span: [m.index, m.index + m[0].length] };
 }
 
+/** Giờ kết thúc đứng ngay sau giờ bắt đầu. Kết thúc nhỏ hơn bắt đầu thì là qua nửa đêm (22h-1h) hoặc thiếu buổi ("2h chiều - 4h"). */
+function findRangeEnd(s: string, start: { time: string; span: [number, number] }): { min: number; end: number } | null {
+  const join = /^\s*(?:-|–|—|đến|den|tới|to|until)\s*/iu.exec(s.slice(start.span[1]));
+  if (!join) return null;
+  const from = start.span[1] + join[0].length;
+  const e = findTime(` ${s.slice(from)}`);
+  if (!e || e.span[0] !== 1) return null;
+  const min = (t: string) => +t.slice(0, 2) * 60 + +t.slice(3);
+  let d = min(e.time) - min(start.time);
+  if (d <= 0 && d + 720 > 0 && min(e.time) < 720) d += 720;
+  if (d <= 0) d += 1440;
+  return d >= 5 && d <= 1440 ? { min: d, end: from + e.span[1] - 1 } : null;
+}
+
 /**
  * "họp nhóm 3pm ngày mai 45 phút" → { title: "họp nhóm", date, time: "15:00", durationMin: 45 }.
  * Thời lượng chỉ nhận khi có đơn vị rõ và nằm ngoài giờ ("30 phút", "1h", "for 2 hours"). `now` truyền vào (test được).
@@ -201,12 +215,14 @@ export function parseEventDraft(text: string, now: Date, opts: EventParseOptions
   const dur = findDuration(s);
   if (dur) cut(dur.span);
   const time = findTime(s);
-  if (time) cut(time.span, " \u0001 "); // dấu \u0001 giữ lại "ở đây từng có giờ" cho findDate (xem WEEKDAYS)
+  // Khoảng giờ "9h-10h30", "3pm đến 4pm": giờ sau là giờ kết thúc, không phải chữ của tiêu đề.
+  const range = time && !dur ? findRangeEnd(s, time) : null;
+  if (time) cut(range ? [time.span[0], range.end] : time.span, " \u0001 "); // dấu \u0001 giữ lại "ở đây từng có giờ" cho findDate (xem WEEKDAYS)
   const date = findDate(s, now, opts.lang === "en" ? "en" : "vi");
   if (date) cut(date.span);
-  const title = s.replace(/\u0001/g, " ").replace(/\b(?:lúc|vào|ngày|at|on|from|từ)\b/gi, " ").replace(/\s+/g, " ").trim();
+  const title = s.replace(/\u0001/g, " ").replace(/(?<![\p{L}\p{N}])(?:lúc|vào|ngày|at|on|from|từ)(?![\p{L}\p{N}])/giu, " ").replace(/\s+/g, " ").trim();
   return {
-    title, date: date?.date ?? (time ? ymd(now) : ""), time: time?.time ?? "", durationMin: dur?.min ?? 30,
+    title, date: date?.date ?? (time ? ymd(now) : ""), time: time?.time ?? "", durationMin: dur?.min ?? range?.min ?? 30,
     ...(date?.order ? { dateOrder: date.order, dateAmbiguous: date.ambiguous === true } : {}),
   };
 }

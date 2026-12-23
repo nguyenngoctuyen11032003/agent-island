@@ -74,7 +74,7 @@ export function PhoneSectionLive({ lang, permEnabled, settings: given, onSetting
       onRename={(id, name) => store.rename(id, name)}
       onRevoke={(id) => { void store.revoke(id); }}
       onRevokeAll={() => { void store.revokeAll(); }}
-      onSetIface={(v) => { void store.setIface(v).then((ok) => { if (ok) setOver((o) => ({ ...o, iface: v })); }); }}
+      onSetIface={(v) => { const back = settings.iface; setOver((o) => ({ ...o, iface: v })); void store.setIface(v).then((ok) => { if (!ok) setOver((o) => ({ ...o, iface: back })); }); }}
       onLoadLog={() => { void store.loadLog(); }}
       onClearLog={() => { void store.clearLog(); }}
       onDismissError={store.dismissError}

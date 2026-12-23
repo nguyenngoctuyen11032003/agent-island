@@ -19,8 +19,8 @@ import type { SettingsTabDef, SettingsTabProps } from "./types";
  * M3: mốc nhắc, giờ làm việc, thẻ Chuẩn bị/gợi ý sau họp và mục Tài khoản (Google, Microsoft, CalDAV; quyền mặc định chỉ đọc).
  */
 
-interface CalFeature { remindMin: number; refreshMin: number; hideTitlesPrivate: boolean; dndInMeeting: boolean }
-const DEFAULTS: CalFeature = { remindMin: 5, refreshMin: 15, hideTitlesPrivate: true, dndInMeeting: false };
+interface CalFeature { refreshMin: number; hideTitlesPrivate: boolean; dndInMeeting: boolean }
+const DEFAULTS: CalFeature = { refreshMin: 15, hideTitlesPrivate: true, dndInMeeting: false };
 
 function CalendarSettings({ settings, lang, t: tk, setFeature, setMsg }: SettingsTabProps) {
   const t = (k: string) => tk(k as Key);
@@ -43,15 +43,12 @@ function CalendarSettings({ settings, lang, t: tk, setFeature, setMsg }: Setting
       <Group title={t("calendar.s_cals")}>
         {state && cals.length === 0 && <Row title={t("calendar.s_noCal")} desc={t("calendar.emptyNoCalHint")} />}
         {!state && !failed && <Row title={t("calendar.s_loading")} />}
-        {cals.map((c, i) => <CalRow key={c.id} c={c} index={i} t={t} time={time} setMsg={setMsg} />)}
+        {cals.map((c, i) => <CalRow key={c.id} c={c} index={i} t={t} lang={lang} time={time} setMsg={setMsg} />)}
       </Group>
 
       <AddCalendar t={t} used={cals.map((c) => c.color)} encryption={state?.encryption !== false} setMsg={setMsg} full={cals.length >= 20} />
 
       <Group title={t("calendar.s_options")}>
-        <Row title={t("calendar.s_remind")} desc={t("calendar.s_remindDesc")}>
-          <Num v={f.remindMin} min={0} max={60} unit={t("calendar.s_minutes")} set={(n) => void setFeature("calendar", { remindMin: n })} />
-        </Row>
         <Row title={t("calendar.s_refreshMin")} desc={t("calendar.s_refreshDesc")}>
           <Num v={f.refreshMin} min={5} max={120} unit={t("calendar.s_minutes")} set={(n) => void setFeature("calendar", { refreshMin: n })} />
         </Row>
@@ -87,7 +84,7 @@ function useAccounts(fromState: CalendarAccountSummary[] | undefined) {
 }
 
 /** Một lịch đã thêm: màu, tên (sửa tại chỗ), link đã che, trạng thái tải, bật/tắt, tải lại, xoá (bấm hai lần). */
-function CalRow({ c, index, t, time, setMsg }: { c: CalendarSummary; index: number; t: (k: string) => string; time(ms: number): string; setMsg(m: string): void }) {
+function CalRow({ c, index, t, lang, time, setMsg }: { c: CalendarSummary; index: number; t: (k: string) => string; lang: SettingsTabProps["lang"]; time(ms: number): string; setMsg(m: string): void }) {
   const [confirm, setConfirm] = useState(false);
   useEffect(() => { if (!confirm) return; const id = setTimeout(() => setConfirm(false), 4000); return () => clearTimeout(id); }, [confirm]);
   const name = c.name || `${t("calendar.title")} ${index + 1}`;
@@ -95,20 +92,25 @@ function CalRow({ c, index, t, time, setMsg }: { c: CalendarSummary; index: numb
   const cal = api("calendar");
   const remove = async () => {
     if (!confirm) { setConfirm(true); return; }
-    if (await cal.remove(c.id)) setMsg(t("calendar.s_removed"));
+    await act(cal.remove(c.id), t("calendar.s_removed"));
+  };
+  /** Lệnh lỗi hoặc bị main từ chối thì báo, không im lặng (trạng thái thật vẫn đọc lại từ main). */
+  const act = async (p: Promise<boolean>, done?: string) => {
+    const ok = await p.catch(() => false);
+    if (!ok) setMsg(makeTc(lang)("actionFailed")); else if (done) setMsg(done);
   };
   return (
     <div className={`srow cal-s-row ${c.enabled ? "" : "off"}`}>
-      <ColorPick value={c.color} label={`${t("calendar.s_color")}: ${name}`} onPick={(color) => void cal.update(c.id, { color })} />
+      <ColorPick value={c.color} label={`${t("calendar.s_color")}: ${name}`} onPick={(color) => void act(cal.update(c.id, { color }))} />
       <div className="stx">
-        <TextIn className="cal-s-name" v={c.name} placeholder={name} onCommit={(s) => void cal.update(c.id, { name: s })} />
+        <TextIn className="cal-s-name" v={c.name} placeholder={name} onCommit={(s) => void act(cal.update(c.id, { name: s }))} />
         <div className="sd cal-s-url" title={c.masked}>{c.masked}</div>
         <div className={`sd cal-s-st ${st.tone}`} role="status">{st.text}</div>
       </div>
       <div className="sc">
-        <button onClick={() => void cal.refresh(c.id)} disabled={c.status === "loading" || !c.enabled}>{t("calendar.s_refresh")}</button>
+        <button onClick={() => void act(cal.refresh(c.id))} disabled={c.status === "loading" || !c.enabled}>{t("calendar.s_refresh")}</button>
         <button className="danger" onClick={() => void remove()} aria-label={`${t("calendar.s_remove")}: ${name}`}>{confirm ? t("calendar.s_removeConfirm") : t("calendar.s_remove")}</button>
-        <Toggle on={c.enabled} onChange={(v) => void cal.update(c.id, { enabled: v })} label={`${t("calendar.s_enable")}: ${name}`} />
+        <Toggle on={c.enabled} onChange={(v) => void act(cal.update(c.id, { enabled: v }))} label={`${t("calendar.s_enable")}: ${name}`} />
       </div>
     </div>
   );

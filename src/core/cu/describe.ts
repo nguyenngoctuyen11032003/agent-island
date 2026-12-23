@@ -1,5 +1,6 @@
 /** Mô tả hành động cho người (overlay, nhật ký) bằng vi/en. THUẦN. Văn bản của model luôn qua sanitize, và có thể bị che hoàn toàn. */
 import { redact } from "../redact";
+import { drawExtent } from "./draw";
 import type { CuAction, UiTarget } from "./types";
 import { sanitizeLine } from "./untrusted";
 
@@ -59,6 +60,10 @@ export function describeAction(a: CuAction, o: DescribeOpts): string {
       const from = a.fromX === null || a.fromY === null ? (vi ? "vị trí con trỏ" : "the cursor") : `(${a.fromX}, ${a.fromY})`;
       return vi ? `Kéo từ ${from} tới (${a.toX}, ${a.toY})` : `Drag from ${from} to (${a.toX}, ${a.toY})`;
     }
+    case "draw": {
+      const e = drawExtent(a.strokes), n = a.strokes.length;
+      return vi ? `Vẽ ${n} nét trong vùng (${e.x1}, ${e.y1})–(${e.x2}, ${e.y2})` : `Draw ${n} ${n === 1 ? "stroke" : "strokes"} within (${e.x1}, ${e.y1})–(${e.x2}, ${e.y2})`;
+    }
     case "scroll": {
       const dir = a.dy < 0 ? (vi ? "lên" : "up") : a.dy > 0 ? (vi ? "xuống" : "down") : a.dx < 0 ? (vi ? "sang trái" : "left") : (vi ? "sang phải" : "right");
       const n = Math.abs(a.dy || a.dx);
@@ -72,7 +77,7 @@ export function describeAction(a: CuAction, o: DescribeOpts): string {
     }
     case "key": { const all = [a.keys, ...a.then].map((c) => c.join("+")).join(" "); return vi ? `Nhấn phím ${all}` : `Press ${all}`; }
     case "hold_key": return vi ? `Giữ phím ${a.keys.join("+")} trong ${a.ms} ms` : `Hold ${a.keys.join("+")} for ${a.ms} ms`;
-    case "open_app": return vi ? `Mở ứng dụng “${sanitizeLine(a.name, 60)}”` : `Open the app “${sanitizeLine(a.name, 60)}”`;
+    case "open_app": return vi ? `Mở ${a.newWindow ? "cửa sổ mới của " : ""}ứng dụng “${sanitizeLine(a.name, 60)}”` : `Open ${a.newWindow ? "a new window of " : ""}the app “${sanitizeLine(a.name, 60)}”`;
     case "list_windows": return vi ? "Liệt kê cửa sổ đang mở" : "List open windows";
     case "focus_window": return vi ? `Chuyển sang cửa sổ ${a.id !== null ? `#${a.id}` : `“${sanitizeLine(a.title ?? "", 60)}”`}` : `Switch to window ${a.id !== null ? `#${a.id}` : `“${sanitizeLine(a.title ?? "", 60)}”`}`;
     case "wait": return vi ? `Đợi ${a.ms} ms` : `Wait ${a.ms} ms`;

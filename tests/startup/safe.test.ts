@@ -25,9 +25,11 @@ describe("decideStartMode", () => {
     const s = run(emptyState(), 0, { clean: true });
     expect(decideStartMode(s, 5 * MIN, "1.0.0")).toMatchObject({ mode: "normal", reason: "clean-exit" });
   });
-  it("cờ 'đang chạy' còn sót + chưa khỏe (chết lúc khởi động) → chế độ an toàn", () => {
-    const s = run(emptyState(), 0); // không khỏe, không thoát êm
-    expect(decideStartMode(s, 10_000, "1.0.0")).toMatchObject({ mode: "safe", reason: "unclean-early" });
+  it("một lần chết sớm (chưa khỏe) → vẫn bình thường: có thể chỉ là bị giết; ba lần liên tiếp → chế độ an toàn", () => {
+    let s = run(emptyState(), 0); // không khỏe, không thoát êm
+    expect(decideStartMode(s, 10_000, "1.0.0")).toMatchObject({ mode: "normal", reason: "unclean-once" });
+    s = run(run(s, 10_000), 20_000);
+    expect(decideStartMode(s, 30_000, "1.0.0")).toMatchObject({ mode: "safe", reason: "crash-loop", crashes: 3 });
   });
   it("cờ còn sót nhưng đã chạy ổn lâu (rút điện, Task Manager) → bình thường, mặc định", () => {
     const s = run(emptyState(), 0, { healthy: true });
@@ -47,10 +49,12 @@ describe("decideStartMode", () => {
     // ngay cả ở chế độ strict, đổi phiên bản vẫn không phải sự cố
     expect(decideStartMode(s, 10_000, "1.1.0", { ...P, strict: true })).toMatchObject({ mode: "normal", reason: "updated" });
   });
-  it("crash-loop: hai lần thoát bất thường trong 30 phút → an toàn dù mỗi lần đều đã khỏe", () => {
-    let s = run(emptyState(), 0, { healthy: true });                       // chết (khỏe)
-    s = run(s, 5 * MIN, { healthy: true });                                // chết lần hai
-    expect(decideStartMode(s, 10 * MIN, "1.0.0")).toMatchObject({ mode: "safe", reason: "crash-loop", crashes: 2 });
+  it("crash-loop: năm lần thoát bất thường trong 30 phút → an toàn dù mỗi lần đều đã khỏe; hai lần thì chưa", () => {
+    let s = run(emptyState(), 0, { healthy: true });
+    s = run(s, 5 * MIN, { healthy: true });
+    expect(decideStartMode(s, 10 * MIN, "1.0.0")).toMatchObject({ mode: "normal", reason: "unclean-late", crashes: 2 });
+    for (const t of [10, 15, 20]) s = run(s, t * MIN, { healthy: true });
+    expect(decideStartMode(s, 25 * MIN, "1.0.0")).toMatchObject({ mode: "safe", reason: "crash-loop", crashes: 5 });
   });
   it("hai lần chết cách nhau hơn 30 phút không phải crash-loop", () => {
     let s = run(emptyState(), 0, { healthy: true });

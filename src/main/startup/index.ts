@@ -6,7 +6,9 @@ import { SETTLE_MS, isAutostartLaunch } from "../../core/startup-delay";
 import { ctx, mods } from "../app/context";
 import { releaseLog } from "../features/release";
 import { DATA_DIR } from "../paths";
+import { holdModules } from "../settings";
 import startupSettings from "../settings-fragments/startup";
+import { createSafeRestorer, type SafeRestorerDeps } from "./auto-restore";
 import { createLifecycle, runGate, settleDown, type GateResult } from "./gate";
 import { createRunStateStore, newRunId } from "./run-state";
 
@@ -28,6 +30,15 @@ export function startupLog(m: string): void {
 
 export const startupConfig = () => startupSettings.validate((ctx.settings.features as Record<string, unknown> | undefined)?.startup, startupSettings.defaults);
 
+const policy = () => ({ ...DEFAULT_SAFE_POLICY, strict: startupConfig().strictSafeMode });
+/** signal 0 chỉ hỏi tiến trình còn sống không; EPERM = còn sống nhưng của người khác. */
+const alive = (pid: number): boolean => { if (!(pid > 0)) return false; try { process.kill(pid, 0); return true; } catch (e) { return (e as NodeJS.ErrnoException).code === "EPERM"; } };
+
+/** Hẹn tự kết thúc chế độ an toàn (feature `startup` gọi sau khi các module đã dựng). */
+export function startSafeRestorer(r: GateResult, d: Pick<SafeRestorerDeps, "modules" | "apply" | "onChange">): void {
+  if (r.guard) createSafeRestorer({ store: runStateStore(), runId: r.runId, now: Date.now, policy: policy(), setTimer: setTimeout, log: startupLog, ...d }).start();
+}
+
 let gate: Promise<GateResult> | undefined;
 let last: GateResult | undefined;
 let cancelWait: (() => void) | undefined;
@@ -45,7 +56,7 @@ export function startupGate(late = false): Promise<GateResult> {
   if (!late) app.on("second-instance", onSecond);
   gate = runGate({
     store, now: Date.now, version: app.getVersion(), pid: process.pid, newRunId, argv: process.argv,
-    policy: () => ({ ...DEFAULT_SAFE_POLICY, strict: cfg.strictSafeMode }),
+    policy,
     delaySec: () => cfg.delaySec,
     // Người dùng mở tay lần hai trong lúc đang chờ → dừng chờ ngay (họ muốn dùng bây giờ).
     sleep: (ms) => new Promise<void>((res) => { const t = setTimeout(res, ms); cancelWait = () => { clearTimeout(t); res(); }; }),
@@ -55,10 +66,11 @@ export function startupGate(late = false): Promise<GateResult> {
       // Sửa TRONG BỘ NHỚ (ctx.settings.modules); cài đặt trên đĩa chỉ đổi khi người dùng tự lưu. Danh sách gốc nằm ở run-state.
       set: (next) => { ctx.settings = { ...ctx.settings, modules: next }; },
     },
-    guardEnabled: guardEnabled(), late, deferToQueue: !late,
+    guardEnabled: guardEnabled(), alive, late, deferToQueue: !late,
     log: startupLog,
   }).then((r) => {
     last = r;
+    holdModules(r.safe?.restore);
     app.removeListener("second-instance", onSecond);
     wireLifecycle(r, store);
     if (isAutostartLaunch(process.argv) && process.platform === "win32") {

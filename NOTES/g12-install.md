@@ -24,14 +24,16 @@ Nhánh `feat/g12-install`. Chỉ sửa trong vùng của agent này, cộng ba d
 
 ### 4. Chế độ an toàn sau tắt bất thường — `src/core/startup-safe.ts`, `src/main/startup/{run-state,gate,index}.ts`, `src/main/features/startup.ts`
 - `DATA_DIR/run-state.json`: cờ "đang chạy", thành `healthy` sau 90 s, thành `clean` khi before-quit / session-end / thoát tiến trình.
-- `decideStartMode` (hàm thuần): lần đầu → bình thường; thoát sạch → bình thường; đổi phiên bản → bình thường (cập nhật không phải sự cố); ≥2 lần tắt bất thường trong 30 phút → an toàn; tắt bất thường trước mốc khỏe → an toàn; tắt bất thường sau mốc khỏe → bình thường.
-- An toàn = tắt module tùy chọn TRONG BỘ NHỚ trước `mods.host.sync` (không sửa `config.json` của người dùng), giữ `agents` và `updater`. Bản gốc ghi trong `run-state.safe.restore`. Dính qua các lần khởi động cho đến khi người dùng thoát an toàn hoặc bật lại từng module.
+- `decideStartMode` (hàm thuần): lần đầu → bình thường; thoát sạch → bình thường; đổi phiên bản → bình thường (cập nhật không phải sự cố); 3 lần chết sớm (trước mốc khỏe) liên tiếp, hoặc 5 lần tắt bất thường bất kỳ, trong 30 phút → an toàn; ít hơn → bình thường, chỉ ghi nhật ký. (Đổi 2026-12-23: trước đó một lần bị giết sớm là đủ, nên script cài đặt/dev giết app đã làm người dùng mất module mà không có crash nào.)
+- An toàn = tắt module tùy chọn TRONG BỘ NHỚ trước `mods.host.sync` (không sửa `config.json` của người dùng), giữ `agents` và `updater`. Bản gốc ghi trong `run-state.safe.restore`. Tự kết thúc (`src/main/startup/auto-restore.ts`): chạy ổn khoảng 95 s ở chế độ an toàn → tự bật lại mọi module và theo dõi; chết trong lúc theo dõi → an toàn lại ngay, lần thử sau chờ 10 phút, 1 giờ, rồi 6 giờ. Trong lúc an toàn, lưu cài đặt không ghi giá trị tắt tạm xuống `config.json`. Người dùng vẫn thoát ngay được bằng một nút.
 - Hộp thoại giải thích khi vào chế độ; thông báo bấm được khi vẫn còn trong chế độ.
 - IPC `startup:status | exit-safe | enable-module | hooks-repair`, sự kiện `startup:changed`.
 
-**Lệch có chủ ý so với kế hoạch:** kế hoạch viết "cờ sót → an toàn". Làm đúng chữ thì mỗi lần máy tắt điện/hết pin sau cả ngày chạy ổn cũng thành chế độ an toàn. Mặc định `strict:false`: tắt bất thường SAU mốc khỏe chỉ tính một lần, vòng lặp (≥2) mới vào an toàn. Muốn đúng chữ: `features.startup.strictSafeMode = true` (đã chạy thật, xem dưới).
+**Lệch có chủ ý so với kế hoạch:** kế hoạch viết "cờ sót → an toàn". Làm đúng chữ thì mỗi lần máy tắt điện/hết pin sau cả ngày chạy ổn cũng thành chế độ an toàn. Mặc định `strict:false`: tắt bất thường SAU mốc khỏe chỉ tính một lần, vòng lặp mới vào an toàn. Muốn đúng chữ: `features.startup.strictSafeMode = true` (đã chạy thật, xem dưới).
 
 ## Đã chạy thật
+
+Bảng dưới là số đo của chính sách cũ. Chính sách 2026-12-23: `real-run.mjs safe` và `real-run.mjs auto` (tự bật lại sau 97 s, chết ngay sau đó thì an toàn lại).
 
 Cách chạy: Electron chưa đóng gói, build `dist/`, thư mục tạm cho `AGENT_ISLAND_HOME`, `--user-data-dir`, `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, cổng CDP riêng, thoát bằng `Browser.close`; chỉ kill PID do script mở. Không đụng `~/.claude`, `~/.codex`, `~/.agent-island`, registry, bản đã cài. (Bản dev không ghi run-state, trừ khi `AGENT_ISLAND_STARTUP_GUARD=1`.)
 

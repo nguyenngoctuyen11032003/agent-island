@@ -17,6 +17,8 @@ export interface ShelfRecord extends ShelfItem {
   source: string;
   /** Chỉ bản sao có hạn. 0 = không hết hạn. */
   expiresAt: number;
+  /** Lúc tạo bản sao, khi muộn hơn lúc thêm vào kệ (đổi "giữ đường dẫn" → "sao chép"): hạn tự dọn tính từ đây. */
+  copiedAt?: number;
   /** Lý do đã chuyển từ "sao chép" sang "giữ đường dẫn". */
   note?: ShelfNote;
 }
@@ -110,6 +112,7 @@ export class ShelfStore {
           addedAt: typeof r.addedAt === "number" ? r.addedAt : this.clock.now(), mode,
           source: mode === "copy" && typeof r.source === "string" && isAbsolute(r.source) ? r.source : r.path,
           expiresAt: mode === "copy" && typeof r.expiresAt === "number" ? r.expiresAt : 0,
+          ...(mode === "copy" && typeof r.copiedAt === "number" ? { copiedAt: r.copiedAt } : {}),
           ...(r.note ? { note: r.note } : {}),
         });
         if (out.length >= SHELF_MAX_ITEMS) break;
@@ -250,12 +253,13 @@ export class ShelfStore {
       if (!this.copyRoot) return { ok: false, reason: "copy-failed" };
       const dst = await this.makeCopy(rec.id, rec.source, rec.name, st.size);
       if (!dst) return { ok: false, reason: "copy-failed" };
-      rec.mode = "copy"; rec.path = dst; rec.size = st.size; rec.expiresAt = expiryFor("copy", this.clock.now(), cfg.autoCleanMinutes);
+      rec.mode = "copy"; rec.path = dst; rec.size = st.size; rec.copiedAt = this.clock.now(); rec.expiresAt = expiryFor("copy", rec.copiedAt, cfg.autoCleanMinutes);
       delete rec.note;
     } else {
       if (!existsSync(rec.source)) return { ok: false, reason: "source-missing" };
       this.removeCopy(rec);
       rec.mode = "path"; rec.path = rec.source; rec.expiresAt = 0;
+      delete rec.copiedAt;
       delete rec.note;
     }
     this.save(); this.reschedule(); this.emit();
@@ -296,13 +300,13 @@ export class ShelfStore {
     return dead.length;
   }
 
-  /** Cài đặt đổi (thời gian tự dọn): tính lại hạn của bản sao hiện có theo thời điểm thêm, rồi dọn. */
+  /** Cài đặt đổi (thời gian tự dọn): tính lại hạn của bản sao hiện có theo thời điểm tạo bản sao, rồi dọn. */
   applySettings() {
     const cfg = this.settings();
     let changed = false;
     for (const i of this.items) {
       if (i.mode !== "copy") continue;
-      const e = expiryFor("copy", i.addedAt, cfg.autoCleanMinutes);
+      const e = expiryFor("copy", i.copiedAt ?? i.addedAt, cfg.autoCleanMinutes);
       if (e !== i.expiresAt) { i.expiresAt = e; changed = true; }
     }
     if (changed) { this.save(); this.emit(); }
