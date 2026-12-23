@@ -1,0 +1,27 @@
+{
+ "_": "Câu lệnh nói với trợ lý. text = chữ đúng; say = cách đọc cho Piper (giọng Việt không đọc được tên tiếng Anh). other/assistant = lời của người khác / của chính trợ lý dùng làm tiếng chen.",
+ "sentences": [
+  { "id": "c01", "text": "mở YouTube bật phim hoạt hình cho bé", "say": "mở diu túp bật phim hoạt hình cho bé", "split": "mở diu túp" },
+  { "id": "c02", "text": "vẽ thêm con gà", "split": "vẽ thêm" },
+  { "id": "c03", "text": "dừng lại" },
+  { "id": "c04", "text": "mở Notepad", "say": "mở nốt pát" },
+  { "id": "c05", "text": "mở Notepad rồi viết một bài thơ về mùa thu", "say": "mở nốt pát rồi viết một bài thơ về mùa thu", "split": "mở nốt pát rồi" },
+  { "id": "c06", "text": "tìm quán cà phê gần đây" },
+  { "id": "c07", "text": "nhắc tôi ba giờ chiều mai họp nhóm", "split": "nhắc tôi ba giờ chiều mai" },
+  { "id": "c08", "text": "bật nhạc lên cho tôi nghe" },
+  { "id": "c09", "text": "giảm âm lượng xuống một nửa" },
+  { "id": "c10", "text": "mở Chrome vào trang báo VnExpress", "say": "mở crôm vào trang báo vê en ếch pờ rét", "split": "mở crôm" },
+  { "id": "c11", "text": "xóa con mèo đi và vẽ một ngôi nhà", "split": "xóa con mèo đi và" },
+  { "id": "c12", "text": "tô màu đỏ cho mái nhà" },
+  { "id": "c13", "text": "hôm nay thời tiết thế nào" },
+  { "id": "c14", "text": "đóng cửa sổ này lại" },
+  { "id": "c15", "text": "gửi tin nhắn Zalo cho mẹ là con về muộn", "say": "gửi tin nhắn za lô cho mẹ là con về muộn", "split": "gửi tin nhắn za lô cho mẹ là" },
+  { "id": "c16", "text": "chuyển sang bài tiếp theo" },
+  { "id": "c17", "text": "tóm tắt cho tôi email mới nhất", "say": "tóm tắt cho tôi i meo mới nhất" },
+  { "id": "c18", "text": "không phải cái đó" },
+  { "id": "c19", "text": "tiếp tục đi" },
+  { "id": "c20", "text": "chụp màn hình rồi lưu vào máy", "split": "chụp màn hình" }
+ ],
+ "assistant": ["Được rồi, mình đã mở ứng dụng cho bạn rồi nhé.", "Mình vừa vẽ xong bức tranh, bạn có muốn sửa gì thêm không?", "Hôm nay bạn có hai cuộc họp vào buổi chiều.", "Bạn muốn mình làm gì tiếp theo?"],
+ "other": ["Theo ghi nhận của phóng viên thì giá xăng dầu trong nước tuần này tiếp tục giảm nhẹ so với tuần trước.", "Trận đấu tối qua kết thúc với tỉ số hai đều sau hơn chín mươi phút thi đấu căng thẳng trên sân nhà."]
+}
