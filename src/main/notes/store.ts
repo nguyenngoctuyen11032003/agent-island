@@ -86,6 +86,7 @@ async function readHead(path: string, max: number): Promise<{ text: string; size
 
 export function createNoteStore(d: NoteStoreDeps): NoteStore {
   const dirPath = () => resolveDir(d.dir(), d.defaultDir());
+  let appending: Promise<unknown> = Promise.resolve();
 
   /** Đường dẫn của id đã kiểm: tên trơn, nằm trong thư mục, là file thường (không phải liên kết/junction). */
   async function fileOf(id: unknown): Promise<{ dir: string; path: string; name: string }> {
@@ -185,9 +186,22 @@ export function createNoteStore(d: NoteStoreDeps): NoteStore {
       const f = await fileOf(id);
       const add = typeof text === "string" ? text.trim() : "";
       if (add === "") return;
-      const cur = await readFile(f.path, "utf8");
-      if (cur.length + add.length + 2 > NOTE_TEXT_MAX * 2) throw new NoteError("too-long", "Ghi chú cuộc họp đã đầy: dừng ghi và bắt đầu cuộc họp mới.");
-      await writeFile(f.path, `${cur.replace(/\s*$/, "")}\n\n${add}\n`, "utf8");
+      // Nối lần lượt (hai đoạn xong cùng lúc không đè nhau) và chỉ ghi phần đuôi: app chết giữa chừng không làm mất phần đã ghi.
+      const run = appending.then(async () => {
+        const fh = await open(f.path, "r+");
+        try {
+          const cur = await fh.readFile();
+          if (cur.toString("utf8").length + add.length + 2 > NOTE_TEXT_MAX * 2) throw new NoteError("too-long", "Ghi chú cuộc họp đã đầy: dừng ghi và bắt đầu cuộc họp mới.");
+          let end = cur.length;
+          while (end > 0 && (cur[end - 1] === 0x20 || (cur[end - 1]! >= 0x09 && cur[end - 1]! <= 0x0d))) end--;
+          const tail = Buffer.from(`\n\n${add}\n`, "utf8");
+          await fh.write(tail, 0, tail.length, end);
+          if (end + tail.length < cur.length) await fh.truncate(end + tail.length);
+          await fh.datasync();
+        } finally { await fh.close(); }
+      });
+      appending = run.catch(() => undefined);
+      await run;
     },
     async get(id) {
       const f = await fileOf(id);
