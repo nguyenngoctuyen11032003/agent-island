@@ -79,6 +79,14 @@ describe("đề xuất của mô hình chỉ tự chạy khi người dùng th�
     expect(ok({ type: "open", query: "Zalo" }, "không mở Chrome nữa, mở Zalo đi")).toBe(true);
     expect(ok({ type: "remind", at: Date.now() + 3_600_000, text: "đừng mở Facebook" }, "nhắc tôi đừng mở Facebook lúc 5 giờ")).toBe(true);
   });
+  it("tên bài có chữ “đừng” không phải là từ chối; “không vào được” là than hỏng chứ không phải cấm", () => {
+    expect(ok({ type: "play", query: "Đừng Gọi Anh Là Idol" }, "mở bài đừng gọi anh là idol")).toBe(true);
+    expect(ok({ type: "play", query: "Đừng Tìm Anh Nữa" }, "phát bài Đừng Tìm Anh Nữa đi")).toBe(true);
+    expect(ok({ type: "play", query: "Lạc Trôi" }, "mở Zalo, đừng bật Lạc Trôi")).toBe(false);
+    expect(ok({ type: "open", query: "Zalo" }, "mình không vào được Zalo, mở giúp mình")).toBe(true);
+    expect(ok({ type: "open", query: "Zalo" }, "khong mo duoc zalo, mo lai giup minh")).toBe(true);
+    expect(ok({ type: "open", query: "Zalo" }, "không được mở Zalo")).toBe(false);
+  });
   it("người gõ không dấu hoặc nói số bằng chữ cũng được làm ngay", () => {
     expect(ok(dev("volume", "down"), "nhac to qua nho xuong ti")).toBe(true);
     expect(ok(dev("media", "next"), "bai nay chan qua doi bai khac di")).toBe(true);

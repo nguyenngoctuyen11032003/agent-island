@@ -28,12 +28,15 @@ const ASKING = /\?\s*$|(?:^|\s)(?:gì|nào|mấy|sao|chưa|hả|không|what|when
 
 /**
  * Phần người dùng KHÔNG nhờ: từ chỗ phủ định trở đi trong vế đó ("giảm loa nhưng đừng tắt nhạc" → chỉ còn "giảm loa"). Có nó thì "đừng tắt nhạc" không thành gốc
- * cho việc tắt nhạc. "nhắc tôi đừng mở Facebook" vẫn là nhờ nhắc vì phần trước chữ "đừng" được giữ.
+ * cho việc tắt nhạc. "nhắc tôi đừng mở Facebook" vẫn là nhờ nhắc vì phần trước chữ "đừng" được giữ. "không vào được Zalo" là than hỏng, không phải cấm.
  */
-const VERB = "tắt|dừng|ngừng|ngưng|tăng|giảm|hạ|bật|mở|phát|chuyển|qua|đổi|vặn|chỉnh|đặt|nhắc|hẹn|ghi|lưu|giao|nhờ|bảo|kêu|gọi|tìm|tra|vào|chạy|khởi động|pause|stop|mute|unmute|play|resume|skip|turn|set|raise|lower|open|launch|start|run|remind|note|save|ask|tell|search";
-const NEGATED = new RegExp(`(?:^|\\s)(?:đừng|không|chưa|khỏi|khoan|don'?t|do not|never|not)(?:\\s+(?:có|cần|phải|nên|muốn|vội|hãy|được|bao giờ|need|to|want|you))*\\s+(?:${VERB})(?=\\s|$).*$`, "iu");
+const VERB = "tắt|dừng|ngừng|ngưng|tăng|giảm|hạ|bật|mở|phát|chuyển|qua|đổi|vặn|chỉnh|đặt|nhắc|hẹn|ghi|lưu|giao|nhờ|bảo|kêu|gọi|tìm|tra|nghe|xem|vào|chạy|khởi động|pause|stop|mute|unmute|play|resume|skip|turn|set|raise|lower|open|launch|start|run|remind|note|save|ask|tell|search";
+const NEGATED = new RegExp(`(?:^|\\s)(?:đừng|không|chưa|khỏi|khoan|don'?t|do not|never|not)(?:\\s+(?:có|cần|phải|nên|muốn|vội|hãy|được|bao giờ|need|to|want|you))*\\s+(?:${VERB})(?=\\s|$)(?!\\s+được).*$`, "iu");
 const CLAUSE = /[,.;!?\n]+|\s(?:nhưng|mà|chỉ|rồi|but|just|then)\s/iu;
 const wished = (line: string): string[] => line.split(CLAUSE).map((c) => { const re$ = patternFor(line); return c.replace(re$(NEGATED), "").trim(); }).filter(Boolean);
+const PLAY = word("mở|bật|phát|nghe|xem|coi|chạy|open|play|watch|put on");
+/** Vế nhờ mở bài/phim, nguyên cả vế: chữ "đừng" đứng sau "mở bài …" là tên bài ("mở bài Đừng Gọi Anh Là Idol"). */
+const titled = (line: string): string[] => line.split(CLAUSE).filter((c) => patternFor(line)(PLAY).test(c.replace(patternFor(line)(NEGATED), "")));
 /** Hỏi cách làm / hỏi đã làm chưa: muốn biết chứ không nhờ làm ("tắt nhạc thế nào", "mở Chrome chưa"). "Tắt nhạc được không" là nhờ lịch sự. */
 const HOW = /(?:^|\s)(?:thế nào|kiểu gì|cách nào|làm sao|tại sao|vì sao|sao lại|how (?:do|to|can|does)|why)(?=\s|$)|(?:^|\s)(?:chưa|hả|à)$/iu;
 
@@ -55,7 +58,7 @@ export function groundedAction(a: IslandAction, said: readonly string[]): boolea
     // Có lớp duyệt riêng ở từng thao tác; chữ của `steer` đã được settleSteer buộc bám lời người dùng.
     case "work": case "computer": case "steer": return true;
     case "web": return says(GO) && webGrounded(a.url, wants);
-    case "play": return sharesWords(a.query, wants);
+    case "play": return sharesWords(a.query, [...wants, ...lines.flatMap(titled)]);
     case "open": return told.some((s) => patternFor(s)(OPEN).test(s)) && groundedRatio(a.query, told) >= MOSTLY;
     case "search": return says(FIND) && groundedRatio(a.query, said) >= NEARLY_ALL;
     // Số phút và nhãn đã qua settleAction (nhãn không phải chữ của người dùng thì bị bỏ).
