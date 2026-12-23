@@ -234,3 +234,12 @@ describe("vẽ từng bước", () => {
     expect(replay([{ type: "next" }]).step).toBe(1);
   });
 });
+
+describe("bước 4: phần mượn từ Cài đặt nói cùng ngôn ngữ với hướng dẫn", () => {
+  it("chọn English thì khối Vị trí island cũng là tiếng Anh", () => {
+    const en = html(createElement(StepFeel, { ctx: ctxFor([], "en") }));
+    expect(en).toContain("Island position");
+    expect(en).not.toMatch(/Vị trí|Căn lề|Màn hình/);
+    expect(html(createElement(StepFeel, { ctx: ctxFor([], "vi") }))).toContain("Vị trí island");
+  });
+});
