@@ -12,6 +12,7 @@ function Inl({ nodes }: { nodes: Inline[] }) {
       case "text": return <span key={i}>{n.v}</span>;
       case "bold": return <strong key={i}><Inl nodes={n.c} /></strong>;
       case "italic": return <em key={i}><Inl nodes={n.c} /></em>;
+      case "br": return <br key={i} />;
       case "code": return <code key={i} className="md-ic">{n.v}</code>;
       case "link": {
         const href = safeHref(n.href);
