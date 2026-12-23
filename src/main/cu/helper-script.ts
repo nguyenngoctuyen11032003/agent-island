@@ -100,10 +100,11 @@ public static class CU {
     bool moved = p.x != seenX || p.y != seenY;
     if (li != seenTick && dt > 60 && !moved) { if (!keyed) { keyed = true; keyFrom = li; } keyLast = li; } // có đầu vào mà con trỏ đứng yên: phím hoặc cuộn
     seenTick = li; seenX = p.x; seenY = p.y;
-    bool user = injValid && (dist > TAKE || UserButton() || (keyed && unchecked((int)(keyLast - keyFrom)) >= KEYSPAN));
+    bool far = dist > TAKE, btn = UserButton();
+    bool user = injValid && (far || btn || (keyed && unchecked((int)(keyLast - keyFrom)) >= KEYSPAN));
     bool maybe = !user && keyed && unchecked((int)(GetTickCount() - keyLast)) < KEYQUIET;
     if (!user && !maybe) keyed = false;
-    return "{\"ok\":true,\"user\":" + (user ? "true" : "false") + ",\"maybe\":" + (maybe ? "true" : "false") + ",\"dt\":" + dt + ",\"dist\":" + (int)dist + ",\"x\":" + p.x + ",\"y\":" + p.y + ",\"secure\":" + (Secure() ? "true" : "false") + "}";
+    return "{\"ok\":true,\"user\":" + (user ? "true" : "false") + ",\"maybe\":" + (maybe ? "true" : "false") + ",\"by\":\"" + (!user ? "" : btn ? "button" : far ? "move" : "keys") + "\",\"dt\":" + dt + ",\"dist\":" + (int)dist + ",\"x\":" + p.x + ",\"y\":" + p.y + ",\"secure\":" + (Secure() ? "true" : "false") + "}";
   }
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern uint RegisterClipboardFormat(string n);
   [DllImport("user32.dll")] static extern bool IsClipboardFormatAvailable(uint f);

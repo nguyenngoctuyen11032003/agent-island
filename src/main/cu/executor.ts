@@ -388,7 +388,7 @@ export function createExecutor(d: ExecutorDeps): CuExecutor & { frame(): Frame |
 
     async userState(): Promise<UserState> {
       const r = await d.helper.call("state", [], 3000);
-      return { user: r.user === true, secure: r.secure === true, ...(r.maybe === true ? { maybe: true } : {}) };
+      return { user: r.user === true, secure: r.secure === true, ...(r.maybe === true ? { maybe: true } : {}), ...(r.by === "move" || r.by === "button" || r.by === "keys" ? { by: r.by } : {}) };
     },
 
     async mark(): Promise<void> { await d.helper.call("mark", [], 3000); },
