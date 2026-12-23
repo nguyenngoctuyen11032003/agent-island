@@ -5,6 +5,8 @@
 import { ECO_FACTOR } from "./power";
 
 export const CALLS_BASE_MS = 10_000;
+/** Windows đang báo đổi (profiles/consent-watch.ts): chỉ đọc dự phòng. */
+export const CALLS_WATCHED_MS = 60_000;
 export const SYSTEM_EXPANDED_MS = 2000;
 export const SYSTEM_COLLAPSED_MS = 12_000;
 export const BATTERY_BASE_MS = 300_000;
@@ -31,8 +33,9 @@ export function notifPollMs(o: { sinceActivityMs: number; saving: boolean }): nu
 }
 
 /** Đọc registry mic/camera: 10 s (phát hiện cuộc gọi trễ tối đa ~10 s); tiết kiệm pin nhân 3. */
-export function callsIntervalMs(o: { saving: boolean; paused: boolean }): number | null {
+export function callsIntervalMs(o: { saving: boolean; paused: boolean; watched?: boolean }): number | null {
   if (o.paused) return null;
+  if (o.watched) return CALLS_WATCHED_MS;
   return o.saving ? CALLS_BASE_MS * ECO_FACTOR : CALLS_BASE_MS;
 }
 

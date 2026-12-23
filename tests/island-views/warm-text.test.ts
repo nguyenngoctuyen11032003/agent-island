@@ -1,12 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { warmTextHtml } from "../../src/renderer/island/warm-text";
+import { WARM_STEPS } from "../../src/renderer/island/warm-text";
 
 describe("nạp sẵn phông", () => {
-  it("dàn đủ cỡ cho một độ đậm, có dấu tiếng Việt, cả hai họ phông", () => {
-    const h = warmTextHtml(600);
-    expect(h.match(/<span/g)).toHaveLength(14);
-    expect(h).toContain("var(--ai-font-display)");
-    expect(h).toMatch(/ữ/);
-    expect(h).not.toMatch(/font:(400|500|700)/);
+  it("mỗi lượt rảnh chỉ một cặp độ đậm + họ phông (việc nhỏ), đủ bốn độ đậm và có dấu tiếng Việt", () => {
+    expect(WARM_STEPS).toHaveLength(8);
+    for (const s of WARM_STEPS) { expect(s.match(/<span/g)).toHaveLength(1); expect(s).toMatch(/ữ/); }
+    expect(new Set(WARM_STEPS.map((s) => /font:(\d+)/.exec(s)![1]))).toEqual(new Set(["400", "500", "600", "700"]));
   });
 });
