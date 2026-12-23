@@ -8,7 +8,7 @@ import { buildRoster, type AgentRoster, type RosterNeed } from "../../src/core/a
 import { reduce } from "../../src/core/reducer";
 import type { Session, Snapshot } from "../../src/core/types";
 import { LangContext, type Lang } from "../../src/renderer/i18n";
-import { ROSTER_DICT as DICT, makeRt, RosterBadge, RosterBadgeView, RosterPanelView, ROSTER_ICON_NAMES, RosterIcon, announce, ariaOf, badgeModel, pickRoster, sanitizeRoster, shownCount } from "../../src/renderer/agents/roster";
+import { ROSTER_DICT as DICT, makeRt, RosterBadge, RosterBadgeView, RunningRing, RosterPanelView, ROSTER_ICON_NAMES, RosterIcon, announce, ariaOf, badgeModel, pickRoster, sanitizeRoster, shownCount } from "../../src/renderer/agents/roster";
 import { BASE, ev, perm, run } from "./replay";
 
 const ROOT = join(__dirname, "..", "..", "src", "renderer");
@@ -76,6 +76,12 @@ describe("RosterBadgeView", () => {
     expect(html).not.toContain("ros-ic-done");
     expect(html).toMatch(/aria-live="polite"[^>]*>p</);
     expect(html).toMatch(/aria-live="assertive"[^>]*>a</);
+  });
+  it("RunningRing: số ở giữa vòng, không viên nền; 100+ rút gọn", () => {
+    const html = renderToStaticMarkup(h(RunningRing, { count: 100 }));
+    expect(text(html)).toBe("99+");
+    expect(html).toContain("ros-arc");
+    expect(html).not.toContain("ros-chip");
   });
   it("RosterBadge (có hook) dựng được bằng react-dom/server", () => {
     expect(inLang("en", h(RosterBadge, { roster }))).toContain("agents active");

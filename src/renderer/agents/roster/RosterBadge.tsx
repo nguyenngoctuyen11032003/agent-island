@@ -28,6 +28,21 @@ export function Chip({ c }: { c: BadgeChip }) {
   );
 }
 
+/**
+ * Số agent đang chạy cho bong bóng tròn: con số nằm GIỮA vòng tiến trình, vòng ôm sát mép bong bóng nên không có viên nền lồng trong hình tròn.
+ * Chữ màu trung tính, chỉ cung xoay mang màu nhấn. Nhãn đọc do nút bọc ngoài (BubblePair) đảm nhiệm.
+ */
+export function RunningRing({ count, compact = false }: { count: number; compact?: boolean }) {
+  const text = shownCount(count);
+  return (
+    <span className={`ros-ring${compact ? " is-compact" : ""}`} data-len={text.length} data-overlap-ok="own:số nằm giữa vòng tiến trình" data-edge-ok="own:vòng ôm sát mép bong bóng tròn" aria-hidden="true">
+      <svg viewBox="0 0 32 32" focusable="false"><circle className="ros-ring-track" cx="16" cy="16" r="14.5" /></svg>
+      <svg viewBox="0 0 32 32" focusable="false" className="ros-arc"><circle cx="16" cy="16" r="14.5" pathLength={100} strokeDasharray="28 72" /></svg>
+      <b className="ros-n">{text}</b>
+    </span>
+  );
+}
+
 /** Thành phần thuần (không hook): để test dựng thẳng bằng react-dom/server. */
 export function RosterBadgeView({ model, variant = "pill", hideDone, className, live }: { model: BadgeModel; variant?: "pill" | "inline"; hideDone?: boolean; className?: string; live?: { polite: string; assertive: string } }) {
   const chips = hideDone ? model.chips.filter((c) => c.kind !== "done") : model.chips;

@@ -56,9 +56,17 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; background: 
 .pill-count b { font-size: var(--is-fs-13); }
 .pill-empty { width: 36px; height: 4px; border-radius: 4px; background: var(--ai-surface-3); }
 
+/* Thanh cuộn mặc định của island: mảnh, không mũi tên. Vùng nào cần kiểu khác thì tự khai báo đè lên. */
+*::-webkit-scrollbar { width: 6px; height: 6px; }
+*::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+*::-webkit-scrollbar-track, *::-webkit-scrollbar-corner { background: transparent; }
+*::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--ai-wash) 16%, transparent); border-radius: var(--ai-r-xs); }
+
 /* thông báo */
 .content :where(.notice) { height: 100%; min-height: 0; overflow-y: auto; padding: var(--ai-sp-2) 14px; display: flex; flex-direction: column; gap: var(--ai-sp-2); cursor: pointer; justify-content: safe center; }
 .content :where(.notice) > * { flex-shrink: 0; }
+/* Thẻ một hàng: biểu tượng 32px + đệm 2×8 cao hơn khung 46px đúng 2px nên từng hiện thanh cuộn. Hàng đã được căn giữa, không cần đệm dọc. */
+.content :where(.notice):has(> .notice-row:only-child) { padding-block: 0; }
 /* Thẻ cao hơn trần thì cuộn: hàng nút luôn nằm trong tầm bấm. */
 .content :where(.notice) .actions { position: sticky; bottom: 0; z-index: 1; container-type: scroll-state; }
 /* Nền che chỉ khi hàng nút THẬT SỰ đang dính đè lên nội dung cuộn; thẻ vừa khung thì không có dải đen trên mặt kính. */
@@ -1010,6 +1018,8 @@ html[data-motion="reduced"] .stage *, html[data-motion="reduced"] .stage *::befo
 }
 
 /* Hai bong bóng (M7): khung island trong suốt, từng bong bóng có nền đặc riêng (iv-bubble). */
+/* Lớp bóng kính của khung chung sẽ lộ thành vệt mờ ở khe giữa hai bong bóng. */
+.stage .island.bubbles::before, .stage .island.bubbles::after { display: none; }
 .stage .island.bubbles, .stage.glass .island.bubbles, .stage.glass .island.pill.bubbles { background: transparent; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; border-color: transparent; }
 /* A8-01/A8-18: hoạt ảnh lặp vô hạn chỉ chạy khi cần. Island thu gọn: ảnh bìa không "thở";
    island ẩn mờ (hồ sơ yên lặng): dừng hẳn; tiết kiệm pin: bỏ lớp làm mờ ánh sáng của kính. */
