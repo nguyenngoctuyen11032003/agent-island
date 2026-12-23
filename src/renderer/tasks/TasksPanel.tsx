@@ -40,7 +40,7 @@ export function TasksPanel({ onFocus, api, clock = Date.now }: TasksPanelProps) 
   }, [a, clock]);
   useEffect(() => { load(); return a.onChanged(load); }, [a, load]);
 
-  const fail = useCallback((code: string) => setMessage({ kind: "error", text: code === "full" ? t("full") : code === "disabled" ? t("disabled") : t("addFailed") }), [t]);
+  const fail = useCallback((code: string) => setMessage({ kind: "error", text: code === "full" || code === "disk" ? t(code) : code === "disabled" ? t("disabled") : t("addFailed") }), [t]);
 
   const adding = useRef(false);
   const add = (): void => {

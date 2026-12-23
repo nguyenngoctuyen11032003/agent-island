@@ -2,7 +2,7 @@
 // phải bắt đúng các lỗi người dùng báo (khoảng trống giữa hai mục, dính sát, chấm đè huy hiệu) và KHÔNG báo nhầm bố cục đúng.
 import { describe, expect, it } from "vitest";
 // @ts-expect-error — mô-đun .mjs không có kiểu
-import { analyze, findGaps, findOverlaps, findOffCenter, ROUND_END, findClipped } from "../../scripts/layout/geometry.mjs";
+import { analyze, findGaps, findOverlaps, findOffCenter, ROUND_END, findClipped, findSqueezed, findUnscaled } from "../../scripts/layout/geometry.mjs";
 
 type R = { x: number; y: number; w: number; h: number };
 interface N { id: number; parent: number; label: string; tag: string; rect: R; tr: R | null; vb: R | null; display: string; position: string; dir: string; wrap: string; grow: number; justify: string; gap: number; ml: number; mr: number; opacity: number; paint: boolean; icon: boolean; hasText: boolean; ox: string; oy: string; tov: string; clamp: string; sw: number; cw: number; sh: number; ch: number; aria: boolean; okOverlap: string | null; okGap: string | null; okAlign: string | null; okEdge: string | null; okClip: string | null; pe: string }
@@ -118,5 +118,38 @@ describe("layout geometry: giữa, cắt chữ, tràn khung", () => {
     const { pill } = frame(200);
     chip(pill, 180, 40);
     expect(kinds()).toContain("outside");
+  });
+});
+
+describe("layout geometry: chữ mất hẳn, chữ cắt cứng trong khung flex, chữ không theo cỡ chữ người dùng", () => {
+  it("chữ bị ép còn 0 px (tên phiên ở Trang chủ, chữ 200%) bị báo 'squeezed'", () => {
+    frame();
+    const r = analyze({ frame: nodes[0]!.rect, root: nodes[0]!.rect, nodes, squeezed: [{ label: "span.nm", near: "div.title", cw: 0, sw: 92 }] });
+    expect(r.issues).toContainEqual({ kind: "squeezed", where: "span.nm@div.title", client: 0, scroll: 92 });
+    expect(findSqueezed(undefined)).toEqual([]);
+  });
+  it("text-overflow: ellipsis trên khung flex không vẽ dấu …: vẫn là cắt cứng; khung block thì được", () => {
+    const { root } = frame();
+    const o = { hasText: true, tr: { x: 0, y: 0, w: 40, h: 16 }, ox: "hidden", tov: "ellipsis", sw: 60, cw: 40 };
+    node(root, "span.ab-proj", { x: 0, y: 0, w: 40, h: 16 }, { ...o, display: "flex" });
+    expect(findClipped(nodes).map((x: { where: string }) => x.where)).toEqual(["span.ab-proj"]);
+    nodes[2]!.display = "block";
+    expect(findClipped(nodes)).toEqual([]);
+  });
+  it("đúng 3 px mà trình duyệt trả 2,99 thì không báo dính sát; 2,9 thì vẫn báo", () => {
+    const { root } = frame();
+    const strip = node(root, "span.lz-strip", { x: 0, y: 0, w: 60, h: 4 }, { display: "inline-flex" });
+    node(strip, "i.running", { x: 0, y: 0, w: 12, h: 4 }, { paint: true });
+    const q = node(strip, "i.done", { x: 14.99, y: 0, w: 12, h: 4 }, { paint: true });
+    expect(findGaps(nodes)).toEqual([]);
+    nodes[q]!.rect.x = 14.9; nodes[q]!.vb = { ...nodes[q]!.rect };
+    expect(findGaps(nodes).map((x: { kind: string }) => x.kind)).toEqual(["tight"]);
+  });
+  it("chữ 200% mà vẫn 11 px bị báo 'unscaled'; số trong vòng có trần thì không; chữ 100% không xét", () => {
+    const { root } = frame();
+    const t = (label: string, fs: number) => { node(root, label, { x: 0, y: 0, w: 40, h: 16 }, { hasText: true, tr: { x: 0, y: 0, w: 40, h: 16 } }); (nodes.at(-1) as unknown as { fs: number }).fs = fs; };
+    t("p.rmd-hint", 11); t("p.tsk-hint", 22); t("i.badge-n", 11);
+    expect(findUnscaled(nodes, 2).map((x: { where: string }) => x.where)).toEqual(["p.rmd-hint"]);
+    expect(findUnscaled(nodes, 1)).toEqual([]);
   });
 });

@@ -15,9 +15,10 @@ export class ProviderRegistry {
 
   refresh() { for (const p of Object.values(this.providers)) p.refresh?.(); }
 
-  async statuses(): Promise<ProviderStatus[]> {
+  async statuses(fast = false): Promise<ProviderStatus[]> {
     return Promise.all(PROVIDER_IDS.map(async (id) => {
-      try { return await this.providers[id].detect(); }
+      const p = this.providers[id];
+      try { return await (fast && p.detectFast ? p.detectFast() : p.detect()); }
       catch (e) { return { id, installed: false, loggedIn: "unknown" as const, error: (e as Error).message }; }
     }));
   }

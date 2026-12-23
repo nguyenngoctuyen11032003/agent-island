@@ -1,7 +1,7 @@
 import type { Session, AgentEvent as CoreEvent } from "../../core/types";
 import { sessionsAwaitingChildren } from "../../core/agent-roster";
 import { isBackgroundSession } from "../../core/agent-identity";
-import { DedupeGate, newsKind, permNeedsOwnNotice, stalePerms } from "../../core/notify-class";
+import { DedupeGate, newsKind, permNeedsOwnNotice, stalePermsFor } from "../../core/notify-class";
 import { createChimeGate } from "../../core/chime-gate";
 import { needStamp } from "../../core/snooze";
 import { dueHandlers, snoozer, snoozedUntil } from "./snooze-state";
@@ -110,11 +110,7 @@ export function createAgentNotices() {
 
     /** Mọi sự kiện agent đã chuẩn hóa (sau store.apply). */
     onEvent(ev: CoreEvent) {
-      const pending = broker.list();
-      if (pending.length === 0) return;
-      const ids = stalePerms(ev.type, { sessionId: ev.sessionId, ...(ev.agentId ? { agentId: ev.agentId } : {}), ...(ev.toolName ? { toolName: ev.toolName } : {}), ...(ev.toolSummary ? { toolSummary: ev.toolSummary } : {}), ...(ev.synthetic ? { synthetic: true } : {}) },
-        pending.map((p) => ({ id: p.id, sessionId: p.sessionId, tool: p.tool, target: p.target, createdAt: p.createdAt, ...(p.agentId ? { agentId: p.agentId } : {}) })));
-      for (const id of ids) broker.release(id);
+      for (const id of stalePermsFor(ev, broker.list())) broker.release(id);
     },
   };
 }

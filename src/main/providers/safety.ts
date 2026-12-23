@@ -17,7 +17,7 @@ export interface ProviderSafety {
   /** Công cụ mô hình có thể gọi (rỗng = không có). */
   tools: string[];
   webSearch: boolean;
-  /** Mô tả ngắn cho người dùng (tiếng Việt). */
+  /** Mô tả ngắn cho người dùng, theo `opts.lang`. */
   note: string;
   /** Lý do cụ thể nếu có cờ nới quyền; [] khi an toàn. */
   violations: string[];
@@ -102,7 +102,8 @@ const disabled = (args: readonly string[]) => { const s = new Set<string>(); arg
  * Mô tả quyền hạn của provider từ đối số thật. `opts.web` = người dùng bật tra web (mặc định tắt).
  * `opts.args`: chỉ để kiểm thử/chẩn đoán một danh sách đối số bất kỳ.
  */
-export function describeProviderSafety(id: ProviderId, opts: { web?: boolean; args?: readonly string[] } = {}): ProviderSafety {
+export function describeProviderSafety(id: ProviderId, opts: { web?: boolean; args?: readonly string[]; lang?: "vi" | "en" } = {}): ProviderSafety {
+  const L = (vi: string, en: string) => (opts.lang === "en" ? en : vi);
   const args = opts.args ?? realArgs(id, !!opts.web);
   // Bỏ giá trị của --system-prompt (nội dung lời nhắc, không phải cờ) trước khi kiểm.
   const flat = args.filter((_, i) => !(i > 0 && args[i - 1] === "--system-prompt"));
@@ -110,17 +111,19 @@ export function describeProviderSafety(id: ProviderId, opts: { web?: boolean; ar
 
   if (id === "claude") {
     const toolsRaw = valueAfter(args, "--tools");
-    const tools = toolsRaw === undefined ? ["(mặc định: toàn bộ công cụ)"] : list(toolsRaw);
+    const tools = toolsRaw === undefined ? [L("(mặc định: toàn bộ công cụ)", "(default: every tool)")] : list(toolsRaw);
     const web = tools.some((t) => WEB_TOOLS.has(t));
     const writable = toolsRaw === undefined || tools.some((t) => !WEB_TOOLS.has(t) && (WRITE_TOOLS.has(t) || t === "default"));
     const sandbox: ProviderSafety["sandbox"] = violations.length || writable ? "unknown" : tools.length === 0 ? "read-only" : "restricted";
     return {
       sandbox, tools, webSearch: web, violations,
       note: sandbox === "unknown"
-        ? "Không xác minh được: danh sách công cụ của Claude có thể cho phép ghi hoặc chạy lệnh."
+        ? L("Không xác minh được: danh sách công cụ của Claude có thể cho phép ghi hoặc chạy lệnh.", "Not verified: Claude's tool list may allow writing or running commands.")
         : tools.length === 0
-          ? "Claude chạy với --tools \"\" (không công cụ nào), không MCP, không lệnh gạch chéo, không lưu phiên; công cụ ghi/chạy lệnh còn bị cấm tường minh (--disallowedTools)."
-          : "Claude chỉ được dùng tra web (WebSearch, WebFetch); không đọc/ghi tệp, không chạy lệnh. Truy vấn web có thể mang thông tin từ câu hỏi ra ngoài.",
+          ? L("Claude chạy với --tools \"\" (không công cụ nào), không MCP, không lệnh gạch chéo, không lưu phiên; công cụ ghi/chạy lệnh còn bị cấm tường minh (--disallowedTools).",
+            "Claude runs with --tools \"\" (no tools), no MCP, no slash commands and no saved session; writing and command tools are also explicitly blocked (--disallowedTools).")
+          : L("Claude chỉ được dùng tra web (WebSearch, WebFetch); không đọc/ghi tệp, không chạy lệnh. Truy vấn web có thể mang thông tin từ câu hỏi ra ngoài.",
+            "Claude may only search the web (WebSearch, WebFetch); it cannot read or write files or run commands. Web queries can carry details of your question out."),
     };
   }
 
@@ -129,15 +132,17 @@ export function describeProviderSafety(id: ProviderId, opts: { web?: boolean; ar
   const web = configValue(args, "web_search");
   const off = disabled(args);
   const shell = !(off.has("shell_tool") && off.has("unified_exec"));
-  const tools = shell ? ["shell (sandbox read-only: đọc được tệp trên máy, không ghi, không mạng)"] : [];
+  const tools = shell ? [L("shell (sandbox read-only: đọc được tệp trên máy, không ghi, không mạng)", "shell (read-only sandbox: can read files on this PC, no writing, no network)")] : [];
   const ro = sandboxFlag === "read-only" && approval === "never" && violations.length === 0;
   const webOn = web === "live" || web === "cached";
   const sandbox: ProviderSafety["sandbox"] = !ro ? "unknown" : webOn ? "restricted" : "read-only";
   return {
     sandbox, tools, webSearch: webOn, violations,
     note: !ro
-      ? "Không xác minh được sandbox của Codex: thiếu -s read-only hoặc approval_policy=\"never\", hoặc có cờ nới quyền."
-      : `Codex chạy -s read-only, approval_policy="never" (lệnh cần quyền ghi bị chặn, không hỏi), không dùng plugin/hook/MCP của bạn, thư mục trung lập, không lưu phiên.${shell ? " Công cụ shell còn bật: có thể ĐỌC tệp trên máy." : " Công cụ shell đã tắt: mô hình chỉ trả lời văn bản."}${webOn ? " Tra web đang bật: truy vấn có thể mang thông tin ra ngoài." : ""}`,
+      ? L("Không xác minh được sandbox của Codex: thiếu -s read-only hoặc approval_policy=\"never\", hoặc có cờ nới quyền.",
+        "Codex sandbox not verified: -s read-only or approval_policy=\"never\" is missing, or a flag loosens permissions.")
+      : L(`Codex chạy -s read-only, approval_policy="never" (lệnh cần quyền ghi bị chặn, không hỏi), không dùng plugin/hook/MCP của bạn, thư mục trung lập, không lưu phiên.${shell ? " Công cụ shell còn bật: có thể ĐỌC tệp trên máy." : " Công cụ shell đã tắt: mô hình chỉ trả lời văn bản."}${webOn ? " Tra web đang bật: truy vấn có thể mang thông tin ra ngoài." : ""}`,
+        `Codex runs with -s read-only, approval_policy="never" (commands that need write access are blocked, not asked), without your plugins/hooks/MCP, in a neutral folder and with no saved session.${shell ? " The shell tool is still on: it can READ files on this PC." : " The shell tool is off: the model only answers in text."}${webOn ? " Web search is on: queries can carry information out." : ""}`),
   };
 }
 
@@ -161,6 +166,7 @@ const AGENT_CODEX_KEYS: Array<[RegExp, (v: string) => boolean]> = [
   [/^mcp_servers\.agent-island-cu\.(command|args|env_vars)$/, () => true],
   // Duyệt trước công cụ của RIÊNG máy chủ của app (Codex "never" từ chối mọi MCP nếu không có); chỉ đúng giá trị "approve", guard của app vẫn chặn từng hành động.
   [/^mcp_servers\.agent-island-cu\.default_tools_approval_mode$/, (v) => v === "approve"],
+  [/^mcp_servers\.agent-island-cu\.tool_timeout_sec$/, (v) => /^\d{2,3}$/.test(v)],
 ];
 /** Công cụ được cho phép trước (--allowedTools): chỉ MCP điều khiển máy của app, KHÔNG BAO GIỜ Bash/Edit/Write. */
 const CU_ALLOW = /^mcp__agent-island-cu(__[a-z_]+)?$/;

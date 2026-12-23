@@ -36,6 +36,7 @@ Top mục lớn sau khi giảm (`node scripts/size-report.mjs <win-unpacked> --i
 2. `files` loại `react`, `react-dom`, `scheduler`, `motion`, `motion-dom`, `motion-utils`, `framer-motion` khỏi asar vì renderer đã được Vite gộp sẵn (`dist/renderer` không còn `import` trần) và mã tiến trình chính chỉ nạp `qrcode-generator`. −~26 MB chưa nén (framer-motion 10,7 + react-dom 8,1 + motion-dom 5,4 + còn lại). Có kiểm: `node scripts/release-check.mjs --packaging` quét mã nguồn để chắc mọi gói mà tiến trình chính/CLI thật sự nạp **không** bị loại, và mọi gói còn lại **bị** loại (thêm `import "x"` vào mã chính mà quên bỏ `x` khỏi danh sách loại thì kiểm này đỏ).
 3. `files` loại `*.map` và `*.d.ts`; bỏ `test/`, `README`, bản SJIS/UTF8 và khai báo kiểu của `qrcode-generator`.
 4. Mô hình giọng nói whisper.cpp và giọng Piper **không** nằm trong bộ cài: đã tải theo yêu cầu (`voice:install`, `tts:install`), kiểm SHA-256 ghim cứng, lưu ở `~/.agent-island/voice` và `.../tts` (xem `src/main/modules/voice.ts`, `tts.ts`). Không cần làm thêm.
+5. Tiến trình chính gộp thành một tệp lúc đóng gói (`scripts/bundle-main.mjs`, electron-builder gọi qua `beforePack`): `app.asar` 9,91 → 5,53 MB, mở app nhanh hơn khoảng 0,2 giây (`NOTES/perf-sau.md`). Điểm vào của bản đóng gói là `dist/main/main/khoi-dong.js`; chạy từ mã nguồn vẫn dùng `dist/main/main/index.js` với từng tệp rời. Tệp mới được nạp bằng đường dẫn riêng (preload, worker, tiến trình con) phải thêm vào `files` trong `electron-builder.yml`, nếu không bản đóng gói sẽ thiếu tệp đó.
 
 ### 1.2 Đã thử và KHÔNG có lợi
 

@@ -93,7 +93,11 @@ describe("island.css: truy cập", () => {
   });
 
   it("vùng bấm >= 44 px (--ai-hit) cho nút của khung island", () => {
-    expect(code).toContain("width: var(--hit-w, max(100%, var(--ai-hit)))");
+    const rule = code.match(/\.dock-btn::after, [^{]*\.ai-ib::after[^{]*\{([^}]*)\}/)![1]!;
+    expect(rule).toContain("var(--hit-h, max(100%, var(--ai-hit)))");
+    expect(rule).toContain("var(--hit-w, max(100%, var(--ai-hit)))");
+    // Nơi khác ghi đè bằng `inset`: còn width/height/transform ở đây thì vùng ghi đè lệch 22 px sang nút bên cạnh (bấm "Mở rộng khung" ra "Cuộc trò chuyện mới").
+    expect(rule).not.toMatch(/(^|[;\s])(width|height|left|top|transform)\s*:/);
     for (const cls of [".dock-btn", ".icon-btn", ".orb", ".ctl"]) expect(code).toContain(`${cls}::after`);
   });
 

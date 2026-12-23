@@ -88,7 +88,7 @@ describe("helper PowerShell: lệnh mới", () => {
     expect(s).toContain("'kdown'"); expect(s).toContain("'kup'");
     const ra = s.slice(s.indexOf("public static string ReleaseAll()"), s.indexOf("static string J(string s)"));
     expect(ra).toMatch(/heldK/); expect(ra).toMatch(/heldL/); expect(ra).toMatch(/2u \| \(Ext\(/); // key-up của từng phím đang giữ
-    expect(s).toMatch(/static void ModsDown[^\n]*heldK/); expect(s).toMatch(/static void ModsUp[^\n]*heldK/);
+    expect(s).toMatch(/static void KeysDown[^\n]*heldK\.Add/); expect(s).toMatch(/static void ModsDown[^\n]*KeysDown/); expect(s).toMatch(/heldK\.Remove/); expect(s).toMatch(/static void ModsUp[^\n]*KeysUp/);
     expect(s).not.toMatch(/\?\.\w|\$"/); // C# 5: không ?. và không nội suy chuỗi
   });
   it("kéo nội suy nhiều bước ngắn theo khoảng cách; cuộn gửi từng nấc WHEEL_DELTA 120", () => {

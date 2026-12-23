@@ -7,6 +7,7 @@ import { applyHotkeyDefaults, DEFAULT_HOTKEYS } from "../core/hotkey";
 import type { PowerMode } from "../core/power";
 import { migrateAgentsPref, type AgentsPref } from "../core/first-run";
 import { PINNABLE_TABS } from "../core/dock-smart";
+import { TOP_EXPORT } from "../core/settings-export";
 
 /** Phiên bản lược đồ config.json. Tăng khi đổi cấu trúc cần chuyển đổi; thêm bước vào migrateConfigSchema. */
 export const CONFIG_SCHEMA_VERSION = 1;
@@ -306,9 +307,12 @@ export function migratePinnedTabsInit1<T extends Record<string, unknown>>(j: T):
   return j;
 }
 
+/** Trường chỉ nhận một số giá trị: dùng chung phép kiểm với nhập cấu hình (TOP_EXPORT). Giá trị lạ (tay sửa, hỏng một phần) mà giữ lại thì ô chọn trong Cài đặt trống trơn. */
+const ENUM_KEYS = ["theme", "accent", "assistantProvider", "voiceLang", "voiceQuality", "voiceEngine", "motion", "powerSaver", "display", "language"] as const;
+
 /**
  * Ép kiểu khi nạp config (A6-05): trường có kiểu khác mặc định (tay sửa/hỏng một phần) bị bỏ để dùng mặc định, thay vì làm app lỗi lan.
- * Chỉ kiểm kiểu thô (số hữu hạn / chuỗi / bool / mảng / đối tượng); khoảng giá trị do sanitize() lúc áp cài đặt lo. Khóa lạ giữ nguyên.
+ * Kiểm kiểu thô (số hữu hạn / chuỗi / bool / mảng / đối tượng), giá trị liệt kê và phần tử của danh sách chuỗi; khoảng số do sanitize() lúc áp cài đặt lo. Khóa lạ giữ nguyên.
  */
 export function sanitizeLoaded(j: Record<string, unknown>, defaults: object = DEFAULTS): Record<string, unknown> {
   const out: Record<string, unknown> = { ...j };
@@ -322,6 +326,10 @@ export function sanitizeLoaded(j: Record<string, unknown>, defaults: object = DE
     // Trường có thể là số hoặc chuỗi tùy ngữ cảnh (display: "primary" | "cursor" | id màn hình) giữ nếu cùng một trong hai kiểu hợp lệ.
     if (!ok && !(k === "display" && typeof v === "number" && Number.isFinite(v))) delete out[k];
   }
+  for (const k of ENUM_KEYS) if (typeof out[k] === "string" && !TOP_EXPORT[k]!(out[k])) delete out[k];
+  const str = (v: unknown): v is string => typeof v === "string";
+  for (const k of ["hiddenProjects", "tabOrder", "hiddenTabs", "pinnedTabs"]) if (Array.isArray(out[k])) out[k] = (out[k] as unknown[]).filter(str);
+  if (out.projectNames) out.projectNames = Object.fromEntries(Object.entries(out.projectNames).filter(([, v]) => str(v)));
   return out;
 }
 
@@ -364,7 +372,7 @@ export function loadSettings(): Settings {
     if (typeof j.languageAuto !== "boolean") j.languageAuto = false;
     // Một lần: điền bộ mặc định mới nếu người dùng chưa từng tự đặt phím nào (không ghi đè lựa chọn của họ).
     applyHotkeyDefaults(j);
-    const modules = j.modules && typeof j.modules === "object" && !Array.isArray(j.modules) ? j.modules : {};
+    const modules = j.modules && typeof j.modules === "object" && !Array.isArray(j.modules) ? Object.fromEntries(Object.entries(j.modules).filter(([, v]) => typeof v === "boolean")) : {};
     return { ...DEFAULTS, ...j, modules: { ...DEFAULTS.modules, ...modules }, features: loadFeatures(j.features) } as Settings;
   } catch {
     quarantineConfig();

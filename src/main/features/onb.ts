@@ -6,7 +6,7 @@ import { join } from "node:path";
 import type { Activity } from "../../core/activity";
 import { isInstalled, nodeAvailable, readSettings } from "../../cli/hooks-config";
 import { CLAUDE_SETTINGS, DATA_DIR, SPOOL_FILE } from "../paths";
-import { applyPresets, cleanPresetIds, PRESETS } from "../../core/presets";
+import { applyPresets, cleanPresetIds, PRESETS, undoPresetPatch } from "../../core/presets";
 import { AUTOSTART_ARGS, canRegisterAutostart, readLoginState, type LoginItemApi } from "../autostart";
 import type { FeatureContext } from "../ipc-registry";
 import type { MainModule, ModuleContext } from "../modules/host";
@@ -16,7 +16,7 @@ import type { MainModule, ModuleContext } from "../modules/host";
  * Kênh (ONB_CHANNELS): presets · applyPreset(ids[]) · tryNotification · tryMeeting · tryMusic · checkNotifAccess · env · tryClaudeHook (Gói 12).
  * `env` (thẻ "Kết nối nhanh"): chỉ ĐỌC trạng thái hệ thống (tự khởi động có đăng ký được không và đang bật không; có thư mục ~/.claude không).
  *
- * - `applyPreset` KHÔNG tự ghi: trả `{ patch }` để renderer gửi qua `settings:set` (có sanitize + validate).
+ * - `applyPreset` KHÔNG tự ghi: trả `{ patch, undo }` để renderer gửi qua `settings:set` (có sanitize + validate); `undo` = bản vá ngược khi người dùng đổi ý.
  * - `try*` đẩy MỘT hoạt động giả (nhãn "Thử"/"Test", tự hết hạn sau TRY_TTL_MS) vào island qua module nhẹ `onb-try` (đăng ký lúc register,
  *   KHÔNG cần sửa modules/index.ts). Không ghi hộp thư, lịch hay nguồn dữ liệu thật; không phát tiếng; không mạng.
  * - `checkNotifAccess` đọc registry MỘT lần bằng `reg query` (không tiến trình thường trú). Không chắc thì "unknown".
@@ -249,7 +249,7 @@ export function register(f: FeatureContext): void {
     const s = f.settings();
     const untouched = (s.tabOrder?.length ?? 0) === 0 && (s.hiddenTabs?.length ?? 0) === 0;
     const patch = applyPresets(s as never, clean, { hideOthers: untouched });
-    return { ok: true as const, ids: clean, patch };
+    return { ok: true as const, ids: clean, patch, undo: undoPresetPatch(s as never, patch) };
   });
 
   f.handle("onb:tryNotification", () => tryIt("notification"));

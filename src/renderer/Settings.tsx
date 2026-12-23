@@ -25,7 +25,7 @@ import { holdSec, scrollToSec, sec } from "./settings-tabs/sec";
 import { JumpBar } from "./settings-jump";
 import { EmptyState, ErrorState, Skeleton } from "./design";
 import { ResetAllSheet, SearchBox, SearchResults } from "./settings-chrome";
-import { cfgApi, cfgErrKind, IMPORT_MAX_BYTES, resetFlowReducer, runResetAll, type ResetFlow } from "./settings-cfg";
+import { cfgApi, cfgErrKind, importMessage, IMPORT_MAX_BYTES, resetFlowReducer, runResetAll, type ResetFlow } from "./settings-cfg";
 import { CORE_DEFAULTS, fmtDefault, fmtHotkeyDefault, type DefaultKey } from "./settings-defaults";
 import { MODULES, moduleOn, moduleTogglePatch } from "./settings-modules";
 import { featureHotkeys } from "./profiles/settings/other-hotkeys";
@@ -266,7 +266,7 @@ export function Settings() {
     try {
       if (f.size > IMPORT_MAX_BYTES) { setMsg(ts("backup.importBig")); return; }
       const r = await cfgApi.importJson(await f.text());
-      setMsg(`${ts("backup.importReport", { a: r.accepted, s: r.skippedCount })}${r.skipped.length ? ` ${ts("backup.importSkipped", { list: r.skipped.slice(0, 8).join(", ") })}` : ""}`);
+      setMsg(importMessage(r, L));
       void load();
     } catch (e) { setMsg(cfgFail(e, "backup.failed")); }
   });
@@ -311,7 +311,7 @@ export function Settings() {
   /** Nút đặt lại riêng của một khối trên trang gộp nhiều mục. */
   const resetBlock = (block: string, name: string) => {
     const id = RESET_OF_BLOCK[block]!;
-    return canReset(id) ? <div className="block-reset"><ConfirmButton className="reset-btn" label={ts("reset.section")} confirm={ts("reset.sectionConfirm")} disabled={!!busy} onConfirm={() => resetPage(id, name)} /></div> : null;
+    return canReset(id) ? <div className="block-reset"><ConfirmButton className="reset-btn" label={ts("reset.block", { name })} confirm={ts("reset.sectionConfirm")} disabled={!!busy} onConfirm={() => resetPage(id, name)} /></div> : null;
   };
   const optionsButton = (id: string, name: string) => (
     <button type="button" className="opt-btn" aria-expanded={open.has(id)} aria-label={`${ts("opt.label")}: ${name}`} onClick={() => toggleOpen(id)}>{ts("opt.label")}<Icon name="chev" size={12} /></button>
@@ -493,7 +493,7 @@ export function Settings() {
             {AssistantCore(ctx)}
             {sec("voice", ts("sec.voice"))}
             {VoiceCore(ctx)}
-            {resetBlock("assistant", NAV.assistant[L])}
+            {resetBlock("assistant", ts("sec.assistantVoice"))}
           </>
         ) : (
           <Group>

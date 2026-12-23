@@ -9,16 +9,21 @@ export function plainForSpeech(md: string, lang: "vi" | "en" = "vi"): string {
   return md
     .replace(/```island-action[\s\S]*?(```|$)/g, " ")
     .replace(/```[\s\S]*?(```|$)/g, label.code)
+    .replace(/<br\s*\/?>/gi, "\n")
+    // Dòng phân cách của bảng và đường kẻ ngang không có gì để đọc.
+    .replace(/^[ \t]*(?=[^\n]*-)\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*(?:\n|$)/gm, "")
+    .replace(/^[ \t]*([*_])(?:[ \t]*\1){2,}[ \t]*(?:\n|$)/gm, "")
     .replace(/`([^`]*)`/g, "$1")
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/https?:\/\/\S+/g, label.link)
     .replace(/^\s{0,3}#{1,6}\s+/gm, "")
-    .replace(/^\s{0,3}>\s?/gm, "")
-    .replace(/^\s{0,6}([-*+]|\d+[.)])\s+/gm, "")
+    .replace(/^\s{0,3}(?:>\s?)+/gm, "")
+    .replace(/^\s{0,16}([-*+•]|\d+[.)])\s+(?:\[[ xX]\]\s+)?/gm, "")
     .replace(/(\*\*|__|~~)/g, "")
     // In nghiêng: nội dung không bắt đầu/kết thúc bằng khoảng trắng (nếu không, "5 * 3 * 2" bị nuốt dấu nhân thành "5 3 2").
     .replace(/(^|[\s(])[*_]([^\s*_](?:[^*_\n]*[^\s*_])?)[*_](?=[\s).,!?]|$)/g, "$1$2")
-    .replace(/[|#>]/g, " ")
+    // "5 > 3", "a -> b", "C#", "#3" có nghĩa: để bộ chuẩn hóa giọng đọc xử lý.
+    .replace(/\|/g, " ")
     // Xuống dòng = ngắt câu; nhưng dòng đã kết bằng dấu câu thì không thêm "." (tránh "nhé.." → "nhé…").
     .replace(/([.!?…:;,])?[ \t]*\n\s*/g, (_, p?: string) => (p ? `${p} ` : ". "))
     .replace(/\.{2,}(?!\.)/g, "…")
@@ -26,6 +31,9 @@ export function plainForSpeech(md: string, lang: "vi" | "en" = "vi"): string {
     .replace(/\s{2,}/g, " ")
     .trim();
 }
+
+/** Dấu chấm sau chữ viết tắt không phải hết câu ("TP. Hồ Chí Minh", "GS. Nguyễn Văn A", "Mr. Smith"). */
+const ABBR_END = /(?:^|[\s(])(?:TP|Tp|Q|P|GS|PGS|TS|ThS|BS|KS|LS|Mr|Mrs|Ms|Dr|Prof|St|vs|e\.g|i\.e)\.\s+$/;
 
 /** Có khối mã ``` mở mà chưa đóng. */
 const openFence = (t: string) => (t.match(/```/g)?.length ?? 0) % 2 === 1;
@@ -60,7 +68,7 @@ export class SentenceChunker {
       last = end;
       pending += piece;
       // Đang ở trong khối mã chưa đóng: chưa cắt (cắt lúc này thì phần mã còn lại bị đọc to như chữ thường).
-      if (openFence(this.buf.slice(0, end))) continue;
+      if (openFence(this.buf.slice(0, end)) || ABBR_END.test(piece)) continue;
       if (plainForSpeech(pending, this.lang).length >= this.need()) { const s = plainForSpeech(pending, this.lang); if (s) { out.push(s); this.emitted++; } pending = ""; }
     }
     this.buf = pending + this.buf.slice(last);

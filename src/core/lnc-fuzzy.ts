@@ -27,6 +27,17 @@ export function boundedDistance(a: string, b: string, max: number): number {
   return prev[b.length]!;
 }
 
+/** `q` ghép được từ phần đầu của các từ LIỀN NHAU kể từ từ đầu tiên (mỗi từ góp ít nhất một chữ)? */
+function isHeadChain(words: readonly string[], q: string, i = 0, at = 0): boolean {
+  if (at === q.length) return true;
+  const w = words[i];
+  if (!w) return false;
+  let n = 0;
+  while (n < w.length && at + n < q.length && w[n] === q[at + n]) n++;
+  for (; n > 0; n--) if (isHeadChain(words, q, i + 1, at + n)) return true;
+  return false;
+}
+
 /** Điểm 0..100 (0 = không khớp). `name`, `query` chưa fold. */
 export function fuzzyScore(name: string, query: string): number {
   const n = fold(name), q = fold(query).trim();
@@ -39,11 +50,8 @@ export function fuzzyScoreFolded(n: string, q: string): number {
   if (base >= 30) return base;
   if (q.includes(" ")) return base;
   const words = n.split(/[\s._\-()[\]]+/).filter(Boolean);
-  // Chữ cái đầu của các từ: "vsc" → visual studio code; "gc" → google chrome.
-  if (q.length >= 2 && words.length >= 2) {
-    const ini = words.map((w) => w[0]).join("");
-    if (ini.startsWith(q)) return Math.max(base, 55);
-  }
+  // Chữ đầu của các từ liền nhau: "vsc", "vscode" → visual studio code; "gc" → google chrome; "7zip" → 7-Zip; "taskman" → Task Manager.
+  if (q.length >= 2 && words.length >= 2 && isHeadChain(words, q)) return Math.max(base, 55);
   // Gõ sai/nhầm thứ tự một chữ ở đầu một từ (≥ 4 chữ).
   if (q.length >= 4) {
     const max = q.length >= 8 ? 2 : 1;

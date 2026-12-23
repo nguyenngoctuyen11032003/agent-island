@@ -8,7 +8,7 @@ import { MAX_CHAT_CHARS } from "../../src/core/chat-types";
 import { ChatController, type ChatDeps } from "../../src/main/chat-controller";
 import { Composer } from "../../src/renderer/assistant/Composer";
 import { mergeDraft, pickSpeechId } from "../../src/renderer/assistant/input-rules";
-import { stickAfterScroll } from "../../src/renderer/assistant/scroll";
+import { stickAfterScroll, stickEnd } from "../../src/renderer/assistant/scroll";
 import { LangContext } from "../../src/renderer/i18n";
 import { onOrbText, sendOrbText } from "../../src/renderer/liveBus";
 
@@ -22,6 +22,12 @@ describe("AS-04: cuộn lên trong lúc stream không bị kéo về đáy", () 
     expect(stickAfterScroll(true, 560, box(580))).toBe(true);
   });
   it("ở xa đáy thì không bám", () => expect(stickAfterScroll(true, 100, box(200))).toBe(false));
+});
+
+describe("màn chào cao hơn khung (chữ 200%) thì ở đầu trang, có tin thì bám đáy", () => {
+  const thread = (filled: boolean) => ({ classList: { contains: (c: string) => c === "filled" && filled }, lastElementChild: null, scrollTop: 90, scrollHeight: 400, clientHeight: 270 }) as unknown as HTMLElement;
+  it("chưa có tin: lời chào không bị cuộn khuất", () => { const el = thread(false); stickEnd(el); expect(el.scrollTop).toBe(0); });
+  it("có tin: xuống cuối", () => { const el = thread(true); stickEnd(el); expect(el.scrollTop).toBe(400); });
 });
 
 describe("AS-02: trả chữ lại khi gửi thất bại", () => {

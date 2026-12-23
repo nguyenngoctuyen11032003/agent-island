@@ -155,6 +155,7 @@ function stripMarkup(s: string): string {
     .replace(/^\s{0,3}#{1,6}\s+/gm, "")
     .replace(/^\s{0,3}>\s?/gm, "")
     .replace(/^\s{0,6}([-*+•·]|\d+[.)])\s+/gm, "")
+    .replace(/(\d) ?\* ?(?=\d)/g, "$1 × ") // phép nhân, trước khi bỏ dấu sao in nghiêng
     .replace(/(\*\*|__|~~)/g, "")
     .replace(/(^|[\s(])[*_]([^*_\n]+)[*_](?=[\s).,!?:;]|$)/g, "$1$2")
     .replace(/^[\s|:-]*(\|[\s|:-]*)+$/gm, " ")

@@ -7,10 +7,13 @@
 import type { IslandAction } from "./actions";
 import { deviceGrounded } from "./device-intent";
 import { groundedRatio, mayStop, sharesWords } from "./task-talk";
+import { patternFor } from "./vi-plain";
 import { webGrounded } from "./web-intent";
 
 const word = (alts: string): RegExp => new RegExp(`(?:^|[^\\p{L}])(?:${alts})(?:[^\\p{L}]|$)`, "iu");
 const OPEN = word("mở|bật|vào|chạy|khởi động|xem|open|launch|start|run|show");
+/** Muốn tới một trang web. Phải có, để thư/trang web xúi mô hình thêm thẻ mở trang thì không tự mở. */
+const GO = word("mở|bật|vào|vô|chạy|xem|đọc|nghe|coi|lên|tới|đến|sang|qua|truy cập|ghé|tìm|tra|trang|web|website|link|open|visit|launch|go|show|watch|play|browse|search|find|look up");
 const FIND = word("tìm|tìm kiếm|tra|tra cứu|search|google|find|look up");
 const TIMER = word("hẹn giờ|hẹn|đếm ngược|bấm giờ|báo thức|canh|canh giờ|đặt giờ|timer|countdown|pomodoro");
 const DURATION = /(?:^|[^\p{L}\p{N}])(?:\d+|nửa|một|hai|ba|bốn|năm|sáu|bảy|tám|chín|mười|half|an?|one|two|three|five|ten) ?(?:phút|tiếng|giờ|p|h|min(?:ute)?s?|hours?)(?:[^\p{L}]|$)/iu;
@@ -22,6 +25,21 @@ const SESSION = word("phiên|session|cửa sổ|window|chỗ|agent|claude|codex|
 const FOCUS = word("mở|đưa|chuyển|tới|đến|qua|sang|nhảy|hiện|focus|open|go|switch|show|jump|bring");
 /** Câu hỏi thuần ("… đang chờ gì?", "họp lúc mấy giờ?"): hỏi để biết, không phải ra lệnh. */
 const ASKING = /\?\s*$|(?:^|\s)(?:gì|nào|mấy|sao|chưa|hả|không|what|when|why|which|who|how)\s*[?.!]*\s*$/iu;
+export const isQuestion = (s: string): boolean => ASKING.test(s.normalize("NFC"));
+
+/**
+ * Phần người dùng KHÔNG nhờ: từ chỗ phủ định trở đi trong vế đó ("giảm loa nhưng đừng tắt nhạc" → chỉ còn "giảm loa"). Có nó thì "đừng tắt nhạc" không thành gốc
+ * cho việc tắt nhạc. "nhắc tôi đừng mở Facebook" vẫn là nhờ nhắc vì phần trước chữ "đừng" được giữ. "không vào được Zalo" là than hỏng, không phải cấm.
+ */
+const VERB = "tắt|dừng|ngừng|ngưng|tăng|giảm|hạ|bật|mở|phát|chuyển|qua|đổi|vặn|chỉnh|đặt|nhắc|hẹn|ghi|lưu|giao|nhờ|bảo|kêu|gọi|tìm|tra|nghe|xem|vào|chạy|khởi động|pause|stop|mute|unmute|play|resume|skip|turn|set|raise|lower|open|launch|start|run|remind|note|save|ask|tell|search";
+const NEGATED = new RegExp(`(?:^|\\s)(?:đừng|không|chưa|khỏi|khoan|don'?t|do not|never|not)(?:\\s+(?:có|cần|phải|nên|muốn|vội|hãy|được|bao giờ|need|to|want|you))*\\s+(?:${VERB})(?=\\s|$)(?!\\s+được).*$`, "iu");
+const CLAUSE = /[,.;!?\n]+|\s(?:nhưng|mà|chỉ|rồi|but|just|then)\s/iu;
+const wished = (line: string): string[] => line.split(CLAUSE).map((c) => { const re$ = patternFor(line); return c.replace(re$(NEGATED), "").trim(); }).filter(Boolean);
+const PLAY = word("mở|bật|phát|nghe|xem|coi|chạy|open|play|watch|put on");
+/** Vế nhờ mở bài/phim, nguyên cả vế: chữ "đừng" đứng sau "mở bài …" là tên bài ("mở bài Đừng Gọi Anh Là Idol"). */
+const titled = (line: string): string[] => line.split(CLAUSE).filter((c) => patternFor(line)(PLAY).test(c.replace(patternFor(line)(NEGATED), "")));
+/** Hỏi cách làm / hỏi đã làm chưa: muốn biết chứ không nhờ làm ("tắt nhạc thế nào", "mở Chrome chưa"). "Tắt nhạc được không" là nhờ lịch sự. */
+const HOW = /(?:^|\s)(?:thế nào|kiểu gì|cách nào|làm sao|tại sao|vì sao|sao lại|how (?:do|to|can|does)|why)(?=\s|$)|(?:^|\s)(?:chưa|hả|à)$/iu;
 
 /** Phần chữ tối thiểu phải là của người dùng thì mới tự chạy. */
 const MOSTLY = 0.6;
@@ -32,23 +50,25 @@ const NEARLY_ALL = 0.85;
 
 export function groundedAction(a: IslandAction, said: readonly string[]): boolean {
   const lines = said.map((s) => s.normalize("NFC").trim()).filter(Boolean);
-  const says = (re: RegExp) => lines.some((s) => re.test(s));
-  const orders = (re: RegExp) => lines.some((s) => re.test(s) && !ASKING.test(s));
+  const wants = lines.map((s) => wished(s).join(" , ")).filter(Boolean);
+  const told = lines.flatMap((s) => wished(s).filter((c) => !patternFor(s)(HOW).test(c)).join(" , ") || []);
+  const says = (re: RegExp) => wants.some((s) => patternFor(s)(re).test(s));
+  const orders = (re: RegExp) => lines.some((s) => !ASKING.test(s) && wished(s).some((c) => patternFor(s)(re).test(c)));
   switch (a.type) {
     case "stop_task": return said.some(mayStop);
     // Có lớp duyệt riêng ở từng thao tác; chữ của `steer` đã được settleSteer buộc bám lời người dùng.
     case "work": case "computer": case "steer": return true;
-    case "web": return webGrounded(a.url, said);
-    case "play": return sharesWords(a.query, said);
-    case "open": return says(OPEN) && groundedRatio(a.query, said) >= MOSTLY;
+    case "web": return says(GO) && webGrounded(a.url, wants);
+    case "play": return sharesWords(a.query, [...wants, ...lines.flatMap(titled)]);
+    case "open": return told.some((s) => patternFor(s)(OPEN).test(s)) && groundedRatio(a.query, told) >= MOSTLY;
     case "search": return says(FIND) && groundedRatio(a.query, said) >= NEARLY_ALL;
     // Số phút và nhãn đã qua settleAction (nhãn không phải chữ của người dùng thì bị bỏ).
     case "timer": return orders(TIMER) || orders(DURATION);
     case "remind": return says(REMIND) && groundedRatio(undated(a.text), said) >= MOSTLY;
     case "note": return says(NOTE) && groundedRatio(undated(a.text), said) >= MOSTLY;
-    case "agent": return lines.some((s) => HAND.test(s) && !ASKING.test(s) && !word("phiên|session").test(s)) && groundedRatio(a.task, said) >= MOSTLY;
+    case "agent": return lines.some((s) => wished(s).some((c) => patternFor(s)(HAND).test(c)) && !ASKING.test(s) && !word("phiên|session").test(s)) && groundedRatio(a.task, said) >= MOSTLY;
     case "session": return says(FOCUS) && says(SESSION);
-    case "device": return deviceGrounded(a, said);
+    case "device": return deviceGrounded(a, told);
     // `ask` hẹn gọi mô hình lặp lại (tốn hạn mức), `remember` lưu lâu dài: luôn chờ người dùng bấm.
     case "ask": case "remember": return false;
   }
@@ -60,7 +80,7 @@ export function groundedAction(a: IslandAction, said: readonly string[]): boolea
  */
 export function settleAction<T extends IslandAction>(a: T, said: readonly string[]): T {
   if (a.type === "agent" && groundedRatio(a.task, said) < MOSTLY) {
-    const own = said.map((s) => s.normalize("NFC").replace(/\s+/g, " ").trim()).find((s) => HAND.test(s) && !ASKING.test(s) && !s.startsWith("-"));
+    const own = said.map((s) => s.normalize("NFC").replace(/\s+/g, " ").trim()).find((s) => patternFor(s)(HAND).test(s) && !ASKING.test(s) && !s.startsWith("-"));
     if (own) return { ...a, task: own.slice(0, 2000) };
   }
   if (a.type === "timer" && groundedRatio(a.label, said) < MOSTLY) return { ...a, label: `${a.minutes}′` };

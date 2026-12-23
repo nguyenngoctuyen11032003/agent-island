@@ -21,6 +21,7 @@ import { createAside } from "../providers/agent/aside";
 import { runApiLoop } from "../providers/agent/api-loop";
 import { createCuLink } from "../providers/agent/cu-link";
 import { PidLedger, realImageOf, realKillPid, spawnAgentProc } from "../providers/agent/process";
+import { workReadiness } from "../providers/agent/readiness";
 import { AgentService, type ServiceDeps } from "../providers/agent/service";
 
 /**
@@ -95,7 +96,7 @@ export function register(f: FeatureContext): void {
     probes: async () => {
       if (fakeCli) return { claude: { installed: true, loggedIn: true } };
       const out: { claude?: ProviderProbe; codex?: ProviderProbe } = {};
-      try { for (const s of await registry().statuses()) out[s.id] = probeOf(s); } catch { /* chưa khởi tạo provider */ }
+      try { for (const s of await registry().statuses(true)) out[s.id] = probeOf(s); } catch { /* chưa khởi tạo provider */ }
       return out;
     },
     spawn: (o) => spawnAgentProc(o, { onPid: (pid, exe) => ledger.add(pid, exe), onGone: (pid) => ledger.remove(pid) }),
@@ -121,10 +122,9 @@ export function register(f: FeatureContext): void {
     chatResult: (r) => emitChatTaskResult({ convId: r.convId, ok: r.ok, text: r.text, ...(r.provider !== "api" ? { provider: r.provider } : {}), ...(r.model ? { model: r.model } : {}) }),
   };
   const svc = new AgentService(deps);
-  // Có Claude Code/Codex dùng được không (đọc đồng bộ khi dựng lời nhắc chat): dò lúc đầu và sau mỗi lần giao việc.
-  let workOk = true;
-  const reprobe = () => { void deps.probes().then((p) => { workOk = [p.claude, p.codex].some((x) => !!x && x.installed && x.loggedIn !== false); }, () => undefined); };
-  setTimeout(reprobe, 15_000).unref?.();
+  // Có Claude Code/Codex dùng được không: dò lúc đầu, sau mỗi lần giao việc, và mỗi lần được hỏi khi đang "chưa".
+  const work = workReadiness(() => deps.probes());
+  setTimeout(work.check, 15_000).unref?.();
 
   // Trợ lý chat → Điều khiển máy: thư mục trung lập, đúng nhà cung cấp/model của cuộc trò chuyện.
   setComputerRunner({
@@ -137,7 +137,7 @@ export function register(f: FeatureContext): void {
       const r = await svc.start({ task, cwd, cu: true, computer: true, ...(o.provider ? { provider: o.provider } : {}), ...(model ? { model } : {}), ...(o.convId ? { convId: o.convId } : {}) });
       return r.ok ? { ok: true, message: r.steered ? STEERED : r.queued ? QUEUED : "Đang thực hiện trên máy", ...(r.steered ? { steered: true } : {}) } : { ok: false, message: COMPUTER_FAIL[r.code] ?? r.message ?? "Không bắt đầu được." };
     },
-    workReady: () => workOk,
+    workReady: () => work.ready(),
     // Trợ lý chat → làm việc thật như Claude Code/Codex: đúng nhà cung cấp/model của cuộc trò chuyện, mức quyền theo cài đặt trợ lý.
     work: async (task, o) => {
       // Phòng thủ: ChatController chỉ gọi khi công tắc đã bật (hoặc người dùng vừa bấm "Bật & làm"); đường khác gọi thẳng thì chặn.
@@ -146,8 +146,8 @@ export function register(f: FeatureContext): void {
       const cwd = o.cwd ?? chatCwd(set().cwd);
       // Model: người dùng chọn tay thì theo đó; không thì theo cài đặt "workModel" (mặc định CLI/tầng sâu), không theo chọn tự động.
       const model = o.model !== undefined ? o.model : resolveWorkModel(o.provider ?? "claude", a.workModel);
-      const r = await svc.start({ task, cwd, chat: true, level: a.workLevel, ...(o.provider ? { provider: o.provider } : {}), model, ...(o.convId ? { convId: o.convId } : {}) });
-      reprobe();
+      const r = await svc.start({ task, cwd, chat: true, level: a.workLevel, ...(o.provider ? { provider: o.provider } : {}), model, ...(o.convId ? { convId: o.convId } : {}), ...(o.cwd ? { dirChosen: true } : {}) });
+      work.check();
       return r.ok ? { ok: true, message: r.steered ? STEERED : r.queued ? QUEUED : "Đang làm", ...(r.steered ? { steered: true } : {}) } : { ok: false, message: COMPUTER_FAIL[r.code] ?? r.message ?? "Không bắt đầu được." };
     },
     active: () => svc.activeTask(),

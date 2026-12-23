@@ -28,6 +28,15 @@ function post(path: string, body: string | Buffer, headers: Record<string, strin
     r.end(body);
   });
 }
+describe("lỗi nhận kết nối sau khi cổng đã mở", () => {
+  it("hết socket (EMFILE/ENOBUFS): không thành lỗi chưa bắt, hook sau đó vẫn vào được", async () => {
+    const boom = () => server!.emit("error", Object.assign(new Error("accept ENOBUFS"), { code: "ENOBUFS" }));
+    expect(boom).not.toThrow();
+    expect(boom).not.toThrow();
+    expect(await post("/event", ev)).toBe(200);
+  });
+});
+
 /** HTTP thô: kiểm hành vi khi Host vắng hoặc trùng lặp (Node client không cho gửi). */
 function raw(text: string): Promise<number> {
   return new Promise((resolveP) => {

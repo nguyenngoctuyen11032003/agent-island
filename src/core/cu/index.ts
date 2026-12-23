@@ -5,6 +5,7 @@ export * from "./validate";
 export * from "./coords";
 export * from "./draw";
 export * from "./risk";
+export * from "./intent";
 export * from "./describe";
 export * from "./limiter";
 export * from "./session";

@@ -21,7 +21,7 @@ export const MIN_SYNC_INTERVAL_MS = 5 * 60_000;
 export const DEFAULT_SYNC_INTERVAL_MS = 10 * 60_000;
 export const FIRST_SYNC_DELAY_MS = 3000;
 
-export type TaskError = "invalid" | "full" | "disabled" | "not-found";
+export type TaskError = "invalid" | "full" | "disk" | "disabled" | "not-found";
 export type TaskResult = { ok: true; task: TaskItem } | { ok: false; error: TaskError };
 export interface AddInput { title: string; due?: number | null; /** true = phân tích "mua sữa ngày mai" thành tiêu đề + hạn. */ quick?: boolean }
 
@@ -105,7 +105,7 @@ export function createTaskService(o: ServiceOptions): TaskService {
     const f = store.load();
     const r = fn(f);
     if (!r.ok) return r;
-    if (!store.save(f)) return { ok: false, error: "full" };
+    if (!store.save(f)) return { ok: false, error: store.lastError() ?? "disk" };
     emit("local");
     const rs = pick?.(r);
     if (rs && enabled(rs)) void syncSource(rs);

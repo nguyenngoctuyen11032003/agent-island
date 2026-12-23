@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Evidence } from "../../src/core/profile-types";
-import { makeTp } from "../../src/renderer/profiles/i18n";
+import { builtinProfiles } from "../../src/core/profile-detect";
+import { makeTp, profileName } from "../../src/renderer/profiles/i18n";
 import {
   addApps, aftercareText, badgeModel, becauseLine, becauseText, canMove, canRemove, clockText, correctionLine, draftErrorTexts, effectivePriority, excludedRows, formatDuration, formatLeft,
   hhmmToMin, isValidExe, minToHHMM, movePriority, newCustomId, newCustomProfile, normalizeExe, orderProfiles, overrideChoices, overrideMinutes, parseExeList, policyOptions,
@@ -304,5 +305,16 @@ describe("formatDuration và stepIndex", () => {
     expect(stepIndex(0, -1, 4)).toBe(3);
     expect(stepIndex(3, 1, 4)).toBe(0);
     expect(stepIndex(0, 1, 0)).toBe(-1);
+  });
+});
+
+describe("tên hồ sơ dựng sẵn theo ngôn ngữ giao diện", () => {
+  it("mọi tên gốc của main có bản dịch; tên người dùng đặt và hồ sơ tự tạo giữ nguyên", () => {
+    for (const p of builtinProfiles({ builtinPatch: {} } as never)) {
+      expect(profileName(p, makeTp("vi"))).toBe(p.name);
+      expect(profileName(p, makeTp("en")), p.id).toMatch(/^[A-Za-z ]+$/);
+    }
+    expect(profileName({ id: "meeting", name: "Họp công ty" }, makeTp("en"))).toBe("Họp công ty");
+    expect(profileName({ id: "custom:1", name: "Họp" }, makeTp("en"))).toBe("Họp");
   });
 });

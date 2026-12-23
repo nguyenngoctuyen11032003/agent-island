@@ -424,3 +424,18 @@ describe("chống lạm dụng", () => {
     expect(h.server.listening).toBe(false);
   });
 });
+
+describe("lỗi của cổng sau khi đã mở", () => {
+  it("hệ điều hành báo lỗi khi nhận kết nối: không thành lỗi chưa bắt, cổng đóng để tầng trên mở lại", async () => {
+    h = await startHarness();
+    const handles = (process as unknown as { _getActiveHandles(): unknown[] })._getActiveHandles();
+    const srv = handles.find((x): x is import("node:net").Server => {
+      const s = x as import("node:net").Server;
+      return typeof s?.address === "function" && !!s.listening && (s.address() as { port?: number } | null)?.port === h!.port;
+    })!;
+    expect(srv).toBeTruthy();
+    expect(() => srv.emit("error", Object.assign(new Error("accept EMFILE"), { code: "EMFILE" }))).not.toThrow();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(h.server.listening).toBe(false);
+  });
+});

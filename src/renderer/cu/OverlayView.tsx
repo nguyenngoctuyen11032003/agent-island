@@ -91,7 +91,8 @@ export function OverlayView({ t, status, now, allowReady, onApprove, onStop }: O
                 {(p.moreSteps ?? 0) > 0 && <li className="cuo-more">{fill(t("cu.ovMoreSteps"), { n: p.moreSteps ?? 0 })}</li>}
               </ol>
             )}
-            {p.preview !== null && p.preview !== "" && <div className={p.preview.length > 200 ? "cuo-pre cuo-long" : "cuo-pre"}><span className="cuo-cap">{t("cu.ovPreview")}</span> <code>{clip(p.preview, 600)}</code></div>}
+            {p.preview !== null && p.preview !== "" && <div className={p.preview.length > 200 ? "cuo-pre cuo-long" : "cuo-pre"}><span className="cuo-cap">{t(p.previewOf === "send" ? "cu.ovPreviewSend" : p.previewOf === "delete" ? "cu.ovPreviewDelete" : "cu.ovPreview")}</span> <code>{clip(p.preview, 600)}</code></div>}
+            {p.preview === null && p.previewOf === "send" && <div className="cuo-pre">{t("cu.ovNoPreview")}</div>}
             {p.preview === null && p.textLength !== null && <div className="cuo-pre">{fill(t("cu.ovHidden"), { n: p.textLength })}</div>}
           </div>
           <div className="cuo-foot cuo-foot-between">
@@ -119,7 +120,7 @@ export function OverlayView({ t, status, now, allowReady, onApprove, onStop }: O
             <span className="cuo-time" aria-label={fill(t("cu.ovLeft"), { t: fmtClock(left) })}>{fmtClock(left)}</span>
           </div>
           <div className="cuo-sub" title={current ?? undefined}>{current ? clip(current, 160) : t("cu.ovWaiting")}</div>
-          {hotkey && <div className="cuo-hk">{t("cu.ovStopHotkey")}: <kbd>{hotkey}</kbd></div>}
+          {hotkey && <div className="cuo-hk">{t("cu.ovStopHotkey")}: <kbd>{hotkey}</kbd> {t("cu.ovStopEsc")}</div>}
         </div>
         <Button size="sm" variant="danger" className="cuo-stop" icon="stop" onClick={onStop} title={hotkey ? `${t("cu.ovStop")} (${hotkey})` : t("cu.ovStop")}>{t("cu.ovStop")}</Button>
       </div>

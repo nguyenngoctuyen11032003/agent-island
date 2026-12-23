@@ -5,6 +5,7 @@ import type { StreamEvent } from "../../src/core/provider-types";
 import { ClaudeStreamParser } from "../../src/main/providers/parse-claude";
 import { CodexStreamParser } from "../../src/main/providers/parse-codex";
 import { classifyError } from "../../src/main/providers/errors";
+import { classifyError as uiError } from "../../src/renderer/assistant/errors";
 
 const fx = (name: string) => readFileSync(join(__dirname, "fixtures", name), "utf8").split(/\r?\n/);
 
@@ -18,6 +19,16 @@ const terminals = (evs: StreamEvent[]) => evs.filter((e) => e.t === "done" || e.
 const text = (evs: StreamEvent[]) => evs.filter((e): e is Extract<StreamEvent, { t: "delta" }> => e.t === "delta").map((e) => e.text).join("");
 
 describe("classifyError", () => {
+  it("mất mạng: nói rõ là không kết nối được, giữ chi tiết; giao diện nhận ra là offline", () => {
+    for (const text of ["API Error: Unable to connect to API. Check your internet connection", "API Error: Connection error.", "stream disconnected before completion: error sending request for url (https://chatgpt.com/backend-api/codex/responses)", "getaddrinfo ENOTFOUND api.anthropic.com", "TypeError: fetch failed"]) {
+      const c = classifyError("claude", { text });
+      expect(c.code, text).toBe("failed");
+      expect(c.message, text).toMatch(/^Không kết nối được tới Claude\. Kiểm tra mạng/);
+      expect(c.message).toContain(text.slice(0, 40));
+      expect(uiError(c.message, c.code), text).toBe("offline");
+    }
+    expect(classifyError("claude", { text: "model x missing" }).message).toBe("model x missing");
+  });
   it("chưa đăng nhập (tag, HTTP 401, câu chữ) → not_logged_in kèm lệnh hướng dẫn", () => {
     expect(classifyError("claude", { tag: "authentication_failed", text: "Not logged in · Please run /login" })).toMatchObject({ code: "not_logged_in", hint: "claude auth login" });
     expect(classifyError("codex", { text: "unexpected status 401 Unauthorized: Missing bearer" })).toMatchObject({ code: "not_logged_in", hint: "codex login" });
@@ -26,6 +37,8 @@ describe("classifyError", () => {
     expect(classifyError("codex", { text: "Your workspace is out of credits. Ask your workspace owner to refill" }).code).toBe("rate_limited");
     expect(classifyError("claude", { status: 429, text: "x" }).code).toBe("rate_limited");
     expect(classifyError("claude", { tag: "rate_limit" }).code).toBe("rate_limited");
+    // Câu thật của Claude Code 2.1.354 / Codex 0.166.0, khi CLI không gắn nhãn lỗi.
+    for (const text of ["You've hit your 5-hour limit · resets 11:50pm (Asia/Bangkok)", "You've hit your session limit", "You've hit your monthly spend limit", "You're out of extra usage", "Credit balance is too low", "You've hit your usage limit. Upgrade to Pro"]) expect(classifyError("claude", { text }).code, text).toBe("rate_limited");
   });
   it("lỗi khác → failed; chi tiết được che secret và rút gọn", () => {
     const r = classifyError("claude", { tag: "model_not_found", text: "model x missing sk-ant-api03-" + "a".repeat(40) });

@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { PROVIDER_IDS } from "../../core/provider-types";
-import { useT } from "../i18n";
+import { LangContext, useT } from "../i18n";
 import "../settings-tabs/assistant-settings.css";
 import * as io from "./transport";
 
@@ -11,8 +11,9 @@ import * as io from "./transport";
 /** `embedded`: nằm trong một hàng Cài đặt đã có tiêu đề + mô tả (hàng "Quyền hạn thực sự của CLI") nên bỏ tiêu đề/mô tả của chính khối. */
 export function SafetyPanel({ info, embedded }: { info?: Record<"claude" | "codex", io.SafetyInfo> | null; embedded?: boolean }) {
   const t = useT();
+  const lang = useContext(LangContext); // main soạn mô tả theo ngôn ngữ: đổi ngôn ngữ thì hỏi lại
   const [state, setState] = useState<Record<"claude" | "codex", io.SafetyInfo> | null | undefined>(info);
-  useEffect(() => { if (info === undefined) void io.safety().then(setState); }, [info]);
+  useEffect(() => { if (info === undefined) void io.safety().then(setState); }, [info, lang]);
   const data = info === undefined ? state : info;
   return (
     <section className="asp-safe" aria-label={t("assistant.safeTitle")}>

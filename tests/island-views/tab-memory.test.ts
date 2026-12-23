@@ -118,6 +118,11 @@ describe("đổi tab: ra rồi vào", () => {
     expect(css).toContain(".iv-frame[data-dock-wide] .content > .expanded { overflow-x: visible; overflow-y: clip; }");
     expect(css).not.toMatch(/\[data-dock-wide\] \.expanded/);
   });
+  it("khung đang co thấp lại thì hộp nội dung không cắt dock đang bám mép ngoài nó; cửa sổ nền vẫn cắt", () => {
+    const at = css.indexOf(".iv-frame[data-flip] .content > .expanded { overflow: visible; }");
+    expect(at).toBeGreaterThan(css.indexOf(".iv-frame[data-dock-wide] .content > .expanded")); // cùng độ ưu tiên: phải đứng sau
+    expect(css).not.toMatch(/\[data-flip\] \.iv-clip[^{]*\{[^}]*overflow/);
+  });
   it("quy tắc .ai.morph đã chết thì không còn", () => {
     expect(css).not.toMatch(/\.morph\b/);
     expect(read("src/renderer/assistant/AssistantView.tsx")).not.toMatch(/\bmorph\b/);

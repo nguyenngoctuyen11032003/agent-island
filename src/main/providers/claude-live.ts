@@ -1,4 +1,6 @@
 import { spawn as nodeSpawn, type ChildProcess } from "node:child_process";
+import { visibleText } from "../../core/actions";
+import { clipMiddle, holdsText } from "../../core/prompt-guard";
 import type { StreamEvent } from "../../core/provider-types";
 import { cleanDetail, NAME } from "./errors";
 import { ClaudeStreamParser } from "./parse-claude";
@@ -91,12 +93,14 @@ export function behind(p: Ledger, msgs: LiveTurn["messages"]): LiveTurn["message
   if (!p.win || !p.win.length) return null;
   const has = [...p.win.map((t) => ({ t, exact: true })), ...(p.reply.trim() ? [{ t: p.reply, exact: false }] : [])];
   has[p.win.length - 1]!.exact = false;
-  const same = (h: { t: string; exact: boolean }, m: string) => (h.exact ? h.t === m : !!m.trim() && h.t.includes(m.trim()));
+  // Câu trả lời chỉ có khối hành động: lịch sử ghi thẻ bằng lời của app, không trùng chữ mô hình viết.
+  const cards = !!p.reply.trim() && !visibleText(p.reply).trim();
+  const same = (h: { t: string; exact: boolean }, m: LiveTurn["messages"][number]) => (h.exact ? h.t === m.content : holdsText(h.t, m.content) || (cards && h.t === p.reply && m.role === "assistant"));
   // Cửa sổ chỉ trượt khi đã đầy (độ dài không tăng nữa); giữ ít nhất 3 tin khớp để câu ngắn lặp lại ("tiếp", "ok") không bị nhận nhầm.
   const slides = msgs.length === p.win.length && msgs.length >= 4 ? Math.min(6, has.length - 3) : 0;
   for (let drop = 0; drop <= slides; drop++) {
     const keep = has.slice(drop);
-    if (keep.length <= past.length && keep.every((h, i) => same(h, past[i]!.content))) {
+    if (keep.length <= past.length && keep.every((h, i) => same(h, past[i]!))) {
       const rest = past.slice(keep.length);
       // Phiên chưa trả lời câu cuối mà lịch sử đã có câu trả lời (từ nơi khác) → lệch.
       return !p.reply.trim() && rest[0]?.role === "assistant" ? null : rest;
@@ -120,12 +124,13 @@ export class LiveSession {
   get alive(): boolean { return !!this.p && !this.p.dead; }
   get busy(): boolean { return !!this.p?.turn && !this.p.turn.settled; }
 
-  /** Dựng tiến trình trước (không gửi gì tới model). Gọi nhiều lần an toàn. */
-  warm(spec: LiveSpec): void {
+  /** Dựng tiến trình trước (không gửi gì tới model). Gọi nhiều lần an toàn. `convId` = cuộc trò chuyện sắp nhắn ("" = cuộc mới). */
+  warm(spec: LiveSpec, convId = ""): void {
     this.closeWhenIdle = false;
     // Đang trả lời: cấu hình có đổi cũng không được giết tiến trình giữa câu.
     if (this.busy) return;
-    this.ensure(spec);
+    // Đang nhớ một cuộc khác thì lượt tới đằng nào cũng phải dựng lại: làm luôn trong lúc người dùng còn gõ.
+    this.ensure(spec, !!this.p && this.p.n > 0 && this.p.convId !== convId);
     this.armIdle();
   }
 
@@ -293,7 +298,7 @@ export class LiveSession {
       const origDeath = turn.onDeath;
       turn.onDeath = (i) => { origDeath(i); drained(); };
       p.turn = turn;
-      this.write(p, { type: "user", message: { role: "user", content: fresh ? o.fullText : late ? `(Vừa diễn ra trong cuộc trò chuyện:\n${late.map((m) => `${m.role === "user" ? "Người dùng" : "Trợ lý"}: ${m.content.slice(0, 6000)}`).join("\n")})\n\n${o.deltaText}` : o.deltaText } });
+      this.write(p, { type: "user", message: { role: "user", content: fresh ? o.fullText : late ? `(Vừa diễn ra trong cuộc trò chuyện:\n${late.map((m) => `${m.role === "user" ? "Người dùng" : "Trợ lý"}: ${clipMiddle(m.content, 6000)}`).join("\n")})\n\n${o.deltaText}` : o.deltaText } });
       o.trace?.("sent", { warm, fresh });
 
       const startedAt = Date.now();

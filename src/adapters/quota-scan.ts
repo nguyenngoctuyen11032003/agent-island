@@ -26,7 +26,7 @@ export interface ScanLimits {
 }
 export const DEFAULT_LIMITS: ScanLimits = { budgetBytes: 24 * 1024 * 1024, maxFileBytes: 192 * 1024 * 1024, chunk: CHUNK };
 
-interface FileState { offset: number; skipToNewline: boolean }
+interface FileState { offset: number; skipToNewline: boolean; /** Bắt đầu đọc từ giữa tệp. */ tail: boolean }
 
 export interface TickResult {
   /** Còn việc dở (hết ngân sách trước khi đọc kịp tới cuối) → nên gọi tick tiếp sớm. */
@@ -48,7 +48,7 @@ abstract class IncrementalScanner {
   constructor(limits: Partial<ScanLimits> = {}) { this.limits = { ...DEFAULT_LIMITS, ...limits }; }
 
   protected abstract list(now: number): Promise<string[]>;
-  protected abstract onLine(file: string, line: string, now: number): void;
+  protected abstract onLine(file: string, line: string, now: number, tail: boolean): void;
   /** Tệp ngắn đi / bị ghi lại: xóa mọi số liệu để đọc lại từ đầu (tránh cộng trùng). */
   protected abstract resetAll(): void;
   protected abstract afterTick(now: number): void;
@@ -67,7 +67,7 @@ abstract class IncrementalScanner {
       let s = this.states.get(f);
       if (!s) {
         const start = st.size > this.limits.maxFileBytes ? st.size - this.limits.maxFileBytes : 0;
-        s = { offset: start, skipToNewline: start > 0 };
+        s = { offset: start, skipToNewline: start > 0, tail: start > 0 };
         this.states.set(f, s);
       }
       if (st.size < s.offset) { restart = true; break; }
@@ -124,7 +124,7 @@ abstract class IncrementalScanner {
           text = nl < 0 ? "" : text.slice(nl + 1);
           s.skipToNewline = false;
         }
-        for (const line of text.split("\n")) if (line.length > 2) this.onLine(file, line, now);
+        for (const line of text.split("\n")) if (line.length > 2) this.onLine(file, line, now, s.tail);
         s.offset += cut + 1;
         used += cut + 1;
         await yieldLoop();
@@ -216,14 +216,14 @@ export async function codexLogFiles(codexHome: string, now: number, maxDays = SC
 
 export class CodexLocalScanner extends IncrementalScanner {
   private buckets = new TokenBuckets();
-  private prev = new Map<string, { total: number }>();
+  private prev = new Map<string, { total: number; tail: boolean }>();
   private cached: LocalUsage = { today: 0, h5: 0, d7: 0, cacheRead7d: 0, last: 0 };
   constructor(private readonly codexHome: string, limits?: Partial<ScanLimits>) { super(limits); }
 
   protected list(now: number) { return codexLogFiles(this.codexHome, now); }
-  protected onLine(file: string, line: string, now: number) {
+  protected onLine(file: string, line: string, now: number, tail: boolean) {
     let p = this.prev.get(file);
-    if (!p) { p = { total: 0 }; this.prev.set(file, p); }
+    if (!p) { p = { total: 0, tail }; this.prev.set(file, p); }
     const d = codexLineDelta(line, p);
     if (d) this.buckets.add(d.at, d.tokens, 0, now);
   }

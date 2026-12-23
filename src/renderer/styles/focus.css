@@ -36,6 +36,10 @@
 
 .fcs-block { display: flex; flex-direction: column; }
 .fcs-sugs { display: flex; flex-wrap: wrap; gap: var(--ai-sp-2); margin: 0; padding: 0; list-style: none; }
+/* Tên việc dài: chip co theo khung và kết thúc bằng "…", không đẩy cả tab tràn ngang. */
+.fcs-sugs > li { min-width: 0; max-width: 100%; }
+.fcs-sugs > li > * { max-width: 100%; }
+.fcs-sugs svg { flex: none; }
 .fcs-bar { height: var(--ai-sp-2); border-radius: var(--ai-r-pill); background: var(--ai-surface-3); overflow: hidden; margin-bottom: var(--ai-sp-2); }
 .fcs-bar-fill { height: 100%; width: 100%; border-radius: var(--ai-r-pill); background: var(--ai-accent); transform-origin: left center; transition: transform var(--ai-dur-base) var(--ai-ease-out); }
 .fcs-bar-fill.is-done { background: var(--ai-success); }

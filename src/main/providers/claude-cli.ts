@@ -86,13 +86,14 @@ export function createClaudeProvider(ctx: ProviderCtx, deps: CliDeps & { liveSpa
     refresh: () => det.refresh(),
     async warm(w: WarmRequest) {
       if (!livePersistOn() || now() < brokenUntil) { await det.get(); return; }
-      const { status, bin } = await det.get();
+      const { status, bin } = await det.getFast();
       if (!bin || status.loggedIn === false) return;
-      lives[w.live ?? "voice"].warm(liveSpec(bin, ctx.settings(), w));
+      lives[w.live ?? "voice"].warm(liveSpec(bin, ctx.settings(), w), w.convId);
     },
     // Hết nói chuyện: chỉ tắt tiến trình giọng nói; thoát app (force): tắt cả hai.
     endLive: (force?: boolean) => { lives.voice.close(force); if (force) lives.text.close(true); },
     detect: async () => (await det.get()).status,
+    detectFast: async () => (await det.getFast()).status,
     listModels: async (): Promise<ModelInfo[]> => {
       const s = ctx.settings();
       return buildModelList("claude", DEFAULT_MODELS.claude, s.modelOverrides.claude, s.customModels.filter((m) => m.provider === "claude"));

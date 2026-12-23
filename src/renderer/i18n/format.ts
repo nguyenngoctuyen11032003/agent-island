@@ -65,7 +65,8 @@ export function formatBytes(lang: string, bytes: number): string {
 export type DateInput = number | Date;
 const toDate = (d: DateInput): Date | null => { const x = d instanceof Date ? d : new Date(d); return Number.isNaN(x.getTime()) ? null : x; };
 function dtf(lang: string, opts: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
-  return memo(`df:${lang}:${JSON.stringify(opts)}`, () => safe(() => new Intl.DateTimeFormat(localeOf(lang), opts), new Intl.DateTimeFormat("en-US", opts)));
+  // Độ lệch giờ hiện tại nằm trong khóa: người dùng đổi múi giờ của máy thì không dùng lại bộ định dạng cũ.
+  return memo(`df:${lang}:${new Date().getTimezoneOffset()}:${JSON.stringify(opts)}`, () => safe(() => new Intl.DateTimeFormat(localeOf(lang), opts), new Intl.DateTimeFormat("en-US", opts)));
 }
 export const formatDate = (lang: string, d: DateInput, opts: Intl.DateTimeFormatOptions = { dateStyle: "medium" }): string => { const x = toDate(d); return x ? safe(() => dtf(lang, opts).format(x), x.toISOString().slice(0, 10)) : ""; };
 export const formatTime = (lang: string, d: DateInput, opts: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit" }): string => { const x = toDate(d); return x ? safe(() => dtf(lang, opts).format(x), x.toISOString().slice(11, 16)) : ""; };

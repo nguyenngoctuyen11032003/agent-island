@@ -3,26 +3,24 @@ import type { RemoteSource } from "../../core/task-model";
 import type { SourceStatus } from "../../core/task-source";
 import { addDays, hasTimeOfDay, localDayStart, type DueBucket } from "../../core/task-sort";
 import type { Lang } from "../i18n";
+import { formatDate } from "../i18n/format";
 import type { Tk, TkKey } from "./i18n";
 
 export const BUCKET_KEY: Record<DueBucket, TkKey> = { overdue: "groupOverdue", today: "groupToday", upcoming: "groupUpcoming", none: "groupNone", done: "groupDone" };
 export const SOURCE_NAME_KEY: Record<RemoteSource, TkKey> = { google: "sourceGoogle", microsoft: "sourceMicrosoft" };
 export const titleOf = (task: Pick<TaskItem, "title">, t: Tk): string => (task.title === "" ? t("untitled") : task.title);
 
-const locale = (lang: Lang): string => (lang === "en" ? "en-US" : "vi-VN");
-
 /** Nhãn hạn ngắn: "Hôm nay 17:00", "Ngày mai", "T2, 21/12", "Hôm qua 09:00". null nếu không có hạn. */
 export function dueLabel(due: number | undefined, now: number, lang: Lang, t: Tk): string | null {
   if (due === undefined) return null;
   const today = localDayStart(now), day = localDayStart(due);
   const dayLabel = day === today ? t("dueToday") : day === addDays(today, 1) ? t("dueTomorrow") : day === addDays(today, -1) ? t("dueYesterday")
-    : new Intl.DateTimeFormat(locale(lang), { weekday: "short", day: "numeric", month: "numeric", ...(new Date(due).getFullYear() !== new Date(now).getFullYear() ? { year: "numeric" } : {}) }).format(due);
+    : formatDate(lang, due, { weekday: "short", day: "numeric", month: "numeric", ...(new Date(due).getFullYear() !== new Date(now).getFullYear() ? { year: "numeric" } : {}) });
   if (!hasTimeOfDay(due)) return dayLabel;
-  const time = new Intl.DateTimeFormat(locale(lang), { hour: "2-digit", minute: "2-digit", hour12: lang === "en" }).format(due);
-  return `${dayLabel} ${time}`;
+  return `${dayLabel} ${timeLabel(due, lang)}`;
 }
 
-export const timeLabel = (ts: number, lang: Lang): string => new Intl.DateTimeFormat(locale(lang), { hour: "2-digit", minute: "2-digit", hour12: lang === "en" }).format(ts);
+export const timeLabel = (ts: number, lang: Lang): string => formatDate(lang, ts, { hour: "2-digit", minute: "2-digit", hour12: lang === "en" });
 
 const SCOPES: Record<RemoteSource, { read: string; write: string; api: string }> = {
   google: { read: "tasks.readonly", write: "tasks", api: "Google Tasks API" },

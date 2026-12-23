@@ -48,6 +48,8 @@ async function buildFixture(dir) {
 const SETTLE_CSS = `*,*::before,*::after{animation-duration:.001s!important;animation-delay:0s!important;animation-iteration-count:1!important;animation-fill-mode:both!important;transition-duration:0s!important;transition-delay:0s!important;caret-color:transparent!important;scroll-behavior:auto!important}
 /* vòng thở của ảnh bìa nhạc đổi hộp đo theo thời điểm lấy mẫu → tắt để phép đo ổn định */
 .cover,.cover.on{animation:none!important}
+/* con trỏ chuột thật của máy có thể nằm trên cửa sổ đo: hàng dưới con trỏ rơi vào trạng thái rê nên kết quả đổi theo từng lần chạy. Trạng thái rê/focus có cảnh riêng (*-focus). */
+#__fx,#__fx *{pointer-events:none!important}
 html{background:#3a3d46!important} #root{display:none!important}
 html.fx-full .expanded{max-height:none!important}`;
 

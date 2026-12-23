@@ -4,6 +4,7 @@ import { mkdir, readFile, readdir, rename, stat, unlink, writeFile } from "node:
 import { join } from "node:path";
 import type { IpcMainInvokeEvent } from "electron";
 import { HOTKEY_KEYS } from "../../core/hotkey";
+import { commandAvailable } from "../../core/lnc-commands";
 import { Frecency } from "../../core/lnc-frecency";
 import type { FeatureContext } from "../ipc-registry";
 import { safeSend } from "../integrate";
@@ -124,7 +125,7 @@ export function register(f: FeatureContext): void {
     startTimer: (m, l) => (extras.startTimer ? extras.startTimer(m, l) : modOn("pomodoro") ? (mods.pomodoroMod.begin("timer", m, l), true) : false),
     startAgent: (a, t) => (extras.startAgent ? extras.startAgent(a, t) : launchAgent(a, t, store.all())),
     runCommand: (id, arg) => (extras.runCommand ? extras.runCommand(id, arg) : commandRunner(id, arg)),
-    get commandAvailable() { return extras.commandAvailable; },
+    commandAvailable: (id) => (extras.commandAvailable ?? ((x: string) => commandAvailable(x, ctx.settings.modules, ((ctx.settings.features?.quick as { enabled?: unknown[] } | undefined)?.enabled ?? []).length)))(id),
     get inbox() { return extras.inbox; },
     get calendar() { return extras.calendar; },
     get notes() { return extras.notes; },

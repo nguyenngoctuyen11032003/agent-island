@@ -46,7 +46,7 @@ import { useWinDictation } from "./useWinDictation";
 import { MessageItem, type MessageHandlers } from "./MessageItem";
 import { ModelPicker } from "./ModelPicker";
 import { findModel, providerState, shortName, usable, type ModelChoice } from "./models";
-import { nearBottom, stickAfterScroll } from "./scroll";
+import { nearBottom, stickAfterScroll, stickEnd } from "./scroll";
 import { parseOrbChatSettings, withHotkey } from "../../core/orb-chat";
 import { orbChatLabels } from "../orb/useOrbChat";
 import * as io from "./transport";
@@ -61,14 +61,6 @@ const OLDER_STEP = 30;
 /** Đang trò chuyện mà tin nhiều lên: giữ các tin đã dựng tới mức này rồi mới bỏ bớt từ đầu. */
 const RENDER_MAX = 60;
 const SWITCH_CODES = new Set(["not_installed", "not_logged_in", "rate_limited"]);
-
-/** Bám đáy. Riêng thẻ lỗi cao hơn khung thì dừng ở ĐẦU thẻ: thấy lỗi gì trước, rồi mới tới các bước. */
-function stickEnd(el: HTMLElement): void {
-  const row = el.lastElementChild;
-  const over = row?.querySelector(".aix-err") ? row.getBoundingClientRect().height - el.clientHeight : 0;
-  el.scrollTop = el.scrollHeight;
-  if (row && over > 0) el.scrollTop += row.getBoundingClientRect().top - el.getBoundingClientRect().top - 14; // 14 = dải mờ mép trên
-}
 
 export function AssistantView({ snap, focusSignal, autoListen, setToast }: { snap: Snapshot; focusSignal: number; autoListen: number; setToast(m: string): void }) {
   const t = useT();
@@ -482,7 +474,8 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
   useEffect(() => {
     if (!typing || live) return;
     void window.island.chat.invoke("live-warm", { mode: "text", convId: live$.current.convId ?? undefined, ...resolve(textRef.current).opts }).catch(() => undefined);
-  }, [typing, live]); // eslint-disable-line react-hooks/exhaustive-deps
+    // Đang có chữ nháp mà đổi cuộc trò chuyện: dựng sẵn cho đúng cuộc vừa mở.
+  }, [typing, live, st.convId]); // eslint-disable-line react-hooks/exhaustive-deps
   const cancelEdit = () => { if (!edit) return; setEdit(null); setText(edit.stash); };
   const stop = () => {
     if (st.status === "stopping") return;
@@ -766,6 +759,14 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
 
   /* ---------- phím tắt: Ctrl+/ mở chọn model, Ctrl+Shift+M đọc chính tả ---------- */
   const rootRef = useRef<HTMLDivElement>(null);
+  // Báo cho khung bung biết đầu trang Trợ lý đang hiện (và ngăn lịch sử đang mở): island-compact.css xếp nút lùi theo đó, không phải dò cả cây bằng :has().
+  useLayoutEffect(() => {
+    const ex = rootRef.current?.closest<HTMLElement>(".expanded");
+    if (!ex) return;
+    if (!work) ex.dataset.aixHead = "";
+    if (drawer) ex.dataset.aixDrawer = "";
+    return () => { delete ex.dataset.aixHead; delete ex.dataset.aixDrawer; };
+  }, [work, drawer]);
   const keys = useRef({ toggleDictate, live, speaking, silence });
   keys.current = { toggleDictate, live, speaking, silence };
   // Esc trong lúc nói trực tiếp: kết thúc (như nút Kết thúc).

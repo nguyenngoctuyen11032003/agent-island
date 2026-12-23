@@ -8,6 +8,8 @@ export const COLLECT_SRC = String(function collect(rootSel) {
   const R = (r) => ({ x: +r.x.toFixed(2), y: +r.y.toFixed(2), w: +r.width.toFixed(2), h: +r.height.toFixed(2) });
   const clip = root.querySelector(".iv-clip") || root;
   const nodes = [];
+  const squeezed = [];
+  const ownText = (el) => { for (const n of el.childNodes) if (n.nodeType === 3 && n.nodeValue && n.nodeValue.trim()) return true; return false; };
   const idOf = new Map();
   const closestAttr = (el, name) => { const a = el.closest("[" + name + "]"); return a ? (a.getAttribute(name) || "(không lý do)") : null; };
   const label = (el) => {
@@ -66,13 +68,15 @@ export const COLLECT_SRC = String(function collect(rootSel) {
       if (c.classList.contains("ros-sr") || c.classList.contains("iv-bg") || c.classList.contains("sr-only")) continue;
       const rc = c.getBoundingClientRect();
       // Chữ chỉ dành cho trình đọc màn hình (1×1px) và nội dung trong <details> đang đóng không nhìn thấy: bỏ qua.
-      if (rc.width <= 1.01 && rc.height <= 1.01) continue;
+      if ((rc.width <= 1.01 && rc.height <= 1.01) || cs.clipPath === "inset(50%)") continue;
       const dt = c.closest("details:not([open])");
       if (dt && root.contains(dt) && !c.closest("summary")) continue;
       const isSvgPart = underSvg || (tag !== "svg" && c instanceof SVGElement);
       const display = cs.display;
       if (display === "contents") { walk(c, parentId, underSvg); continue; }
       if (rc.width === 0 && rc.height === 0) { continue; }
+      // Chữ một dòng bị ép còn chưa tới một ký tự (hộp rộng ~0 không vào được `nodes` vì không còn gì để thấy): ghi riêng.
+      if (!isSvgPart && display !== "inline" && cs.overflowX !== "visible" && c.scrollWidth > c.clientWidth + 1 && c.clientWidth < parseFloat(cs.fontSize) * 1.2 && ownText(c) && !c.closest("[data-clip-ok]")) squeezed.push({ label: label(c), near: label(el), cw: c.clientWidth, sw: c.scrollWidth });
       const id = nodes.length;
       idOf.set(c, id);
       const clip = clipOf(c);
@@ -88,10 +92,10 @@ export const COLLECT_SRC = String(function collect(rootSel) {
         id, parent: parentId, label: label(c), tag, rect: vrect, full: R(rc), tr,
         display, position: cs.position, dir: cs.flexDirection, wrap: cs.flexWrap, grow: parseFloat(cs.flexGrow) || 0, justify: cs.justifyContent,
         gap: parseFloat(cs.columnGap) || 0, ml: parseFloat(cs.marginLeft) || 0, mr: parseFloat(cs.marginRight) || 0,
-        opacity: parseFloat(cs.opacity),
+        opacity: parseFloat(cs.opacity) * (parentId >= 0 ? nodes[parentId].opacity : 1), // độ mờ thật: cha mờ hẳn thì con cũng không thấy
         paint: !isSvgPart && (bgA > 0.02 || hasBorder || hasBgImg),
         icon: tag === "svg" || tag === "img" || tag === "canvas" || tag === "video",
-        hasText,
+        hasText, fs: parseFloat(cs.fontSize) || 0,
         ox: cs.overflowX, oy: cs.overflowY, tov: cs.textOverflow, clamp: cs.webkitLineClamp && cs.webkitLineClamp !== "none" ? cs.webkitLineClamp : "",
         sw: c.scrollWidth, cw: c.clientWidth, sh: c.scrollHeight, ch: c.clientHeight,
         aria: c.getAttribute("aria-hidden") === "true",
@@ -112,5 +116,6 @@ export const COLLECT_SRC = String(function collect(rootSel) {
   for (const n of nodes) n.vb = (n.paint || n.icon) ? n.rect : null;
   for (const n of nodes) if (n.tr) n.vb = u(n.vb, n.tr);
   for (let i = nodes.length - 1; i > 0; i--) { const n = nodes[i]; if (!n.vb || n.parent < 0) continue; const P = nodes[n.parent].rect; const inside = n.vb.x >= P.x - 1 && n.vb.y >= P.y - 1 && n.vb.x + n.vb.w <= P.x + P.w + 1 && n.vb.y + n.vb.h <= P.y + P.h + 1; if (n.position !== "absolute" || inside) nodes[n.parent].vb = u(nodes[n.parent].vb, n.vb); }
-  return { frame: R(clip.getBoundingClientRect()), root: R(root.getBoundingClientRect()), nodes };
+  const scale = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--ai-text-scale")) || 1;
+  return { frame: R(clip.getBoundingClientRect()), root: R(root.getBoundingClientRect()), nodes, squeezed, scale };
 });

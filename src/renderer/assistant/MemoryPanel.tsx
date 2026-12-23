@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { MEMORY_MAX_CHARS, MEMORY_MAX_ITEMS } from "../../core/memory";
 import { useT } from "../i18n";
 import { isRealKey } from "../i18n/ime";
+import { ConfirmButton } from "../settings-ui";
 import { fmt } from "./hooks";
 import * as io from "./transport";
 import "../settings-tabs/assistant-settings.css";
@@ -57,7 +58,7 @@ export function MemoryPanel() {
               <>
                 <span className="asp-name sens">{m.text}</span>
                 <button type="button" className="aix-mini" onClick={() => setEditing({ id: m.id, text: m.text })} aria-label={`${t("assistant.mem_edit")}: ${m.text}`}>{t("assistant.mem_edit")}</button>
-                <button type="button" className="aix-mini" onClick={() => void del(m.id)} aria-label={`${t("assistant.mem_delete")}: ${m.text}`}>{t("assistant.mem_delete")}</button>
+                <ConfirmButton className="aix-mini" label={t("assistant.mem_delete")} confirm={t("assistant.mem_deleteYes")} name={m.text} onConfirm={() => del(m.id)} />
               </>
             )}
           </li>

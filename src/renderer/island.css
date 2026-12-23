@@ -250,6 +250,7 @@ body { font-size: var(--is-fs-135); }
 
 /* agents trong thẻ */
 .agents-card .row { padding: 7px var(--ai-sp-1); border-radius: var(--ai-r-md); }
+.agents-card .card-head > .sub { flex: none; } /* "+8" và "Xem tất cả" không bị dải trạng thái ép mất chữ */
 .perm-card { background: color-mix(in srgb, var(--ai-warning) 9%, transparent); border-color: color-mix(in srgb, var(--ai-warning) 25%, transparent); }
 .due-card { border-color: color-mix(in srgb, var(--ai-stale) 30%, transparent); }
 
@@ -475,9 +476,10 @@ body { font-family: var(--ai-font); }
 .agent-row { gap: var(--ai-sp-3); padding: 9px var(--ai-sp-2) 9px 6px; border-radius: 18px; transition: background .18s; }
 .agent-row:hover { background: color-mix(in srgb, var(--fg) 6%, transparent); }
 .agent-row.waiting { background: color-mix(in srgb, var(--wait) 10%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--wait) 28%, transparent); }
-.agent-row .title { display: flex; align-items: baseline; gap: 6px; min-width: 0; font-weight: 600; letter-spacing: -.01em; }
+/* Tên phiên là phần chính: nơi chạy chỉ hiện khi còn đủ chỗ cho ít nhất vài chữ (6em), không đủ thì rớt xuống dòng hai đã bị che, không bao giờ ép tên về 0. */
+.agent-row .title { display: flex; flex-wrap: wrap; max-height: 1lh; overflow: hidden; align-items: baseline; gap: 0 6px; min-width: 0; font-weight: 600; letter-spacing: -.01em; }
 .agent-row .title .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.agent-row .src { flex: none; margin: 0; padding: 0; background: none; font-size: var(--is-fs-11); font-weight: 500; color: var(--mut); }
+.agent-row .src { flex: 1 1 6em; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin: 0; padding: 0; background: none; font-size: var(--is-fs-11); font-weight: 500; color: var(--mut); }
 .agent-row .src::before { content: "·"; margin-right: 6px; opacity: .7; }
 .agent-row .sub { margin-top: 2px; color: var(--mut); font-size: var(--is-fs-12); }
 .agent-row .meta { min-width: 0; flex-direction: row; align-items: center; gap: 6px; }
@@ -557,6 +559,7 @@ body { font-family: var(--ai-font); }
 .input { border: 1px solid var(--mirror-rim); background: color-mix(in srgb, var(--ai-bg) 22%, transparent); box-shadow: inset 0 1px 2px color-mix(in srgb, var(--ai-shade) 25%, transparent); border-radius: var(--ai-r-md); transition: border-color .18s; }
 .input:focus { outline: none; border-color: color-mix(in srgb, var(--accent) 60%, transparent); box-shadow: inset 0 1px 2px color-mix(in srgb, var(--ai-shade) 25%, transparent), 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
 .input::placeholder { color: var(--mut); }
+input:placeholder-shown { text-overflow: ellipsis; } /* chữ gợi ý dài hơn ô (chữ 200%, tiếng Anh) kết bằng dấu … thay vì cụt giữa chữ */
 
 /* Trợ lý: câu trả lời là chữ trơn như ChatGPT/Gemini; câu hỏi là viên kính xám bên phải. */
 .bubble { font-size: var(--is-fs-13); line-height: 1.55; }
@@ -731,6 +734,9 @@ button, .row, .agent-row, .clips li, .chip { -webkit-tap-highlight-color: transp
 /* Khung bung HẸP lại (rời tab Trợ lý): IslandFrame giữ dock ở bề rộng cũ bằng margin âm cho tới khi khung co xong và đặt data-dock-wide.
    Trong lúc đó không cắt ngang ở hộp .expanded (hẹp hơn phần đang thấy); cửa sổ nền .iv-clip vẫn cắt đúng theo mép đang thấy. Chiều dọc cắt như cũ. */
 .iv-frame[data-dock-wide] .content:has(> .expanded), .iv-frame[data-dock-wide] .content > .expanded { overflow-x: visible; overflow-y: clip; }
+/* Khung bung THẤP lại (đổi sang tab ngắn hơn): dock được dịch xuống bám mép đang thấy, tức là ra NGOÀI hộp nội dung đã ở cỡ mới; hộp đó mà cắt thì
+   cả dock biến mất khoảng 150 ms rồi hiện lại bị cắt ngang. Trong lúc co chỉ cửa sổ nền .iv-clip được cắt (đúng theo mép đang thấy). */
+.iv-frame[data-flip] .content:has(> .expanded), .iv-frame[data-flip] .content > .expanded { overflow: visible; }
 /* Thông báo ngắn: cùng một nhịp với đổi tab; ra ngắn hơn vào. */
 .toast { animation: view-in var(--ai-dur-base) var(--ease-out) both; }
 .toast.out { animation: view-out var(--ai-dur-fast) linear both; }
@@ -960,7 +966,9 @@ button.pill:active { transform: scale(.97); opacity: .9; transition-duration: .0
    --hit-w / --hit-h chỉnh được: nơi các nút sát nhau (dock đông, hàng nhỏ) chỉ mở rộng theo chiều dọc để vùng bấm không đè lên nút bên cạnh. */
 .dock-btn, .icon-btn, .send-btn, .orb, .live-btn, .ctl, .ai-ib, .ai-tool, .ai-send, .chip-btn, .seg button, .hist-toggle, .pm-btn, .fh-go { position: relative; }
 .dock-btn::after, .icon-btn::after, .send-btn::after, .orb::after, .live-btn::after, .ctl::after, .ai-ib::after, .ai-tool::after, .ai-send::after, .chip-btn::after, .seg button::after, .hist-toggle::after, .pm-btn::after, .fh-go::after {
-  content: ""; position: absolute; left: 50%; top: 50%; width: var(--hit-w, max(100%, var(--ai-hit))); height: var(--hit-h, max(100%, var(--ai-hit))); transform: translate(-50%, -50%); }
+  content: ""; position: absolute; inset: calc((100% - var(--hit-h, max(100%, var(--ai-hit)))) / 2) calc((100% - var(--hit-w, max(100%, var(--ai-hit)))) / 2); }
+/* Chỉ dùng `inset` (không width/height/transform): nơi khác ghi đè bằng `inset` riêng thì đúng là vùng đó. Trước đây luật cũ còn translate(-50%, -50%)
+   nên mọi vùng ghi đè (Trợ lý: mở rộng, cuộc mới, micro, gửi) lệch lên trên và sang trái 22 px, bấm nửa phải nút "Mở rộng khung" lại trúng "Cuộc trò chuyện mới". */
 .icon-btn:not(.round), .chip-btn, .seg button, .hist-toggle, .pm-btn { --hit-w: 100%; }
 .dock:has(> .dock-btn:nth-child(10)) .dock-btn { --hit-w: calc(100% + 3px); }
 .dock:has(> .dock-btn:nth-child(13)) .dock-btn { --hit-w: calc(100% + 2px); }

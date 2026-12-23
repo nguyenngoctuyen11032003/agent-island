@@ -63,6 +63,11 @@ describe("overlay", () => {
     const hidden = overlay("en", stat(sess({ prompt: prompt({ preview: null, textLength: 12, risk: "high", reasons: ["high:password"] }) })));
     expect(hidden).toContain("12 characters (hidden because sensitive)");
   });
+  it("sắp gửi/xóa: nói rõ đây là nội dung sẽ gửi hay lời của hộp xác nhận; không đọc được thì nhắc tự xem màn hình", () => {
+    const h = (o: Record<string, unknown>) => overlay("vi", stat(sess({ prompt: prompt({ risk: "high", reasons: ["high:send"], ...o }) })));
+    const send = h({ preview: "Chào Lan", previewOf: "send" }); expect(send).toContain("Sẽ gửi"); expect(send).toContain("Chào Lan"); expect(send).toContain("không rút lại được"); expect(send).not.toContain("Sẽ gõ");
+    expect(h({ preview: null, previewOf: "send" })).toContain("Không đọc được nội dung sắp gửi"); expect(h({ preview: "Xóa hẳn a.txt?", previewOf: "delete", reasons: ["high:delete"] })).toContain("Hộp xác nhận");
+  });
   it("chuỗi từ main được thoát HTML", () => {
     const html = overlay("vi", stat(sess({ current: "<img src=x onerror=alert(1)>" })));
     expect(html).not.toContain("<img");

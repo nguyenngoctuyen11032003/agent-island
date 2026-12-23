@@ -6,6 +6,7 @@ import type { AgentRoster } from "../../../core/agent-roster";
 import type { AgentSource, AgentState, Snapshot } from "../../../core/types";
 import { duration } from "../../format";
 import type { Lang } from "../../i18n";
+import { formatTime } from "../../i18n/format";
 import { readPrefs } from "../session-model";
 import type { Bt } from "./i18n";
 
@@ -85,7 +86,7 @@ export function filterItems(b: AgentBoard, f: BoardFilter): BoardItem[] {
 export const summaryAria = (b: AgentBoard, bt: Bt) => bt("summaryAria", { total: b.items.length, needs: b.counts.needs, running: b.counts.running, done: b.counts.done });
 
 /** Giờ:phút theo ngôn ngữ ("14:05" / "2:05 PM"), cho "nhắc lại lúc …". */
-export const clockText = (ms: number, lang: Lang): string => new Date(ms).toLocaleTimeString(lang === "en" ? "en-US" : "vi-VN", { hour: "2-digit", minute: "2-digit" });
+export const clockText = (ms: number, lang: Lang): string => formatTime(lang, ms);
 
 /** Phiên đã mở bao lâu ("12m", "3h", "2d"); rỗng khi dưới 1 phút hoặc không có mốc thật. Chỉ từ `startedAt` có thật. */
 export function uptimeText(startedAt: number | undefined, now: number): string {

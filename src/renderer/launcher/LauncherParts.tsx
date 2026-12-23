@@ -115,25 +115,41 @@ export interface DraftCardProps {
   onConfirm(): void;
   onEdit(): void;
 }
-/** Giá trị trường nháp để HIỂN THỊ ("2026-05-13T15:00" thành "15:00, 13/05/2026"); chuỗi gửi đi vẫn giữ nguyên ISO. */
-export function fieldValue(key: string, v: string): string {
-  const m = key === "start" ? /^(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2})/.exec(v) : null;
-  return m ? `${m[4]}, ${m[3]}/${m[2]}/${m[1]}` : v;
+/** "2026-12-24" thành "Thứ Năm, 24 tháng 12, 2026": viết đủ thứ và tháng để nhìn là biết app hiểu đúng ngày chưa (3/4 không còn mơ hồ). */
+function longDate(iso: string, t: Lt): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  return m ? new Intl.DateTimeFormat(t("dateLocale"), { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(new Date(+m[1]!, +m[2]! - 1, +m[3]!)) : iso;
+}
+/** Các dòng [nhãn, giá trị] để HIỂN THỊ. Sự kiện gộp ngày + giờ + bắt đầu thành một dòng Thời gian; trường gửi đi vẫn giữ nguyên. */
+export function draftRows(draft: LauncherDraft, t: Lt): Array<[string, string]> {
+  const f = draft.fields;
+  if (draft.kind !== "event") return Object.entries(f).filter(([, v]) => v !== "").map(([k, v]) => [fieldLabel(t, k), v]);
+  const [d = "", h = ""] = f.date ? [f.date, f.time ?? ""] : (f.start ?? "").split("T");
+  const out: Array<[string, string]> = [];
+  for (const [k, v] of Object.entries(f)) {
+    if (v === "" || k === "date" || k === "time" || k === "start") continue;
+    out.push(k === "durationMin" ? [fieldLabel(t, "duration"), t("minutes", { n: v })] : [fieldLabel(t, k), v]);
+    if (k === "title" && d) out.push([fieldLabel(t, "when"), h ? `${h}, ${longDate(d, t)}` : `${longDate(d, t)} (${t("allDay")})`]);
+  }
+  return out;
 }
 export function DraftCard({ draft, t, ready, busy, confirmRef, onConfirm, onEdit }: DraftCardProps) {
   const id = useId();
-  const entries = Object.entries(draft.fields).filter(([, v]) => v !== "");
+  const entries = draftRows(draft, t);
   const mail = draft.kind === "mail";
+  /** Sự kiện chưa có ngày thì không tạo được: nói ngay ở đây thay vì để bấm rồi mới báo lỗi. */
+  const noWhen = !mail && entries.length > 0 && !draft.fields.date && !draft.fields.start;
   return (
     <section className="lnc-draft" aria-labelledby={`${id}-h`} aria-describedby={`${id}-n`}>
       <h2 id={`${id}-h`} className="lnc-draft-title">{t(mail ? "draftMail" : "draftEvent")}</h2>
       <p id={`${id}-n`} className="lnc-draft-note">{t(mail ? "draftMailNote" : "draftEventNote")}</p>
       {entries.length === 0
         ? <p className="lnc-draft-empty">{t("draftEmpty")}</p>
-        : <dl className="lnc-fields">{entries.map(([k, v]) => <div key={k} className="lnc-field"><dt>{fieldLabel(t, k)}</dt><dd>{fieldValue(k, v)}</dd></div>)}</dl>}
+        : <dl className="lnc-fields">{entries.map(([k, v]) => <div key={k} className="lnc-field"><dt>{k}</dt><dd>{v}</dd></div>)}</dl>}
+      {noWhen && <p className="lnc-draft-note" role="status">{t("draftNoWhen")}</p>}
       {!ready && <p className="lnc-draft-note" role="status">{t("draftPending")}</p>}
       <div className="lnc-draft-actions">
-        <Button ref={confirmRef} variant="primary" icon="check" disabled={!ready || busy || entries.length === 0} loading={busy} onMouseDown={(e) => e.preventDefault()} onClick={onConfirm}>{t(mail ? "confirmMail" : "confirmEvent")}</Button>
+        <Button ref={confirmRef} variant="primary" icon="check" disabled={!ready || busy || entries.length === 0 || noWhen} loading={busy} onMouseDown={(e) => e.preventDefault()} onClick={onConfirm}>{t(mail ? "confirmMail" : "confirmEvent")}</Button>
         <Button variant="ghost" onClick={onEdit}>{t("editDraft")}</Button>
       </div>
     </section>

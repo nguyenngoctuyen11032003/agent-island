@@ -6,6 +6,7 @@ import { DUR, EASE, EmptyState, ErrorState, Skeleton, useMotionPrefs } from "../
 import { Icon } from "../icons";
 import { fmt } from "./hooks";
 import { cleanTitle, groupHistory } from "./history";
+import { formatDate } from "../i18n/format";
 import { isImeKey } from "../i18n/ime";
 
 /** Trượt bằng chuỗi `transform` (chạy ở compositor, không khựng khi danh sách/tin nhắn đang render) và không nảy quá đích. */
@@ -19,7 +20,7 @@ const ago = (ts: number, now: number, lang: Lang, t: ReturnType<typeof useT>) =>
   if (m < 1) return t("assistant.agoNow");
   if (m < 60) return fmt(t("assistant.agoMin"), { n: m });
   if (m < 1440) return fmt(t("assistant.agoHour"), { n: Math.round(m / 60) });
-  return new Date(ts).toLocaleDateString(lang === "vi" ? "vi-VN" : "en-US", { day: "numeric", month: "short" });
+  return formatDate(lang, ts, { day: "numeric", month: "short" });
 };
 
 /** Ngăn kéo hội thoại: tìm (bỏ dấu), nhóm Hôm nay/Hôm qua/Cũ hơn, đổi tên tại chỗ, xóa (bấm hai lần), xóa tất cả. */

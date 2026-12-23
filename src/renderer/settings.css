@@ -51,7 +51,7 @@ table.data { width: 100%; border-collapse: collapse; font-size: var(--st-fs-sm);
 .seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: var(--ai-r-pill); background: var(--st-inset); box-shadow: inset 0 1px 2px color-mix(in srgb, var(--ai-bg) 60%, transparent); border: 1px solid var(--rim); margin: var(--ai-sp-1) 0 var(--ai-sp-2); }
 .seg button { border: 0; background: transparent; border-radius: var(--ai-r-pill); box-shadow: none; }
 .seg button.on { color: var(--st-on-gloss); background: var(--gloss); font-weight: var(--ai-fw-semibold); box-shadow: var(--ai-shadow-1); }
-.sfull .seg { flex-wrap: wrap; max-width: 100%; border-radius: var(--ai-r-lg); }
+.sfull .seg, .jump-bar { flex-wrap: wrap; max-width: 100%; border-radius: var(--ai-r-lg); } /* xuống nhiều dòng: bo vừa, không thì chữ ở góc lòi khỏi nền viên thuốc */
 .ok { color: var(--ai-success); display: inline-flex; align-items: center; gap: 5px; } .muted { color: var(--ai-fg-faint); } .srcs { margin: 6px 0 0; padding-left: 18px; font-size: var(--st-fs-sm); }
 
 /* ===== hướng dẫn làm quen ===== */ /* margin:auto căn giữa dọc khi nội dung ngắn, vẫn cuộn được khi dài */

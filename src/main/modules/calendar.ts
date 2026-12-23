@@ -1,10 +1,12 @@
 import { powerMonitor, shell } from "electron";
 import { seal } from "../secure/electron-seal";
 import { registerQuitFlush } from "../secure/quit";
+import { dataCodec } from "../secure/data-codec";
+import { readJsonSafe, writeJsonAtomic, type FileCodec } from "../safe-fs";
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, rmSync, unlinkSync } from "node:fs";
 import { request as httpsRequest, type Agent } from "node:https";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import {
   applyPrivacy, dedupeCrossCalendar, maskUrl, nextBackoffMs, nextWakeAt, normalizeIcalUrl, pruneDismissed, toItems, upcoming,
   type AddError, type CalendarState, type CalErrorCode, type CalItem, type CalStatus, type FetchErrorCode, type UpcomingEvent,
@@ -130,6 +132,8 @@ export interface ServiceDeps {
   zone?(): string;
   /** Tài khoản Google / Microsoft / CalDAV (M3). Thiếu = chỉ có iCal. */
   accounts?: AccountEngine;
+  /** Mã hóa nghỉ cho bản lưu tạm (tiêu đề, giờ, địa điểm, link họp). Thiếu = chữ thường (test, máy không có kho khóa). */
+  codec?: FileCodec;
 }
 
 interface StoredCal { id: string; name: string; color: string; enabled: boolean; enc: string; masked: string }
@@ -147,12 +151,8 @@ const PERMS = [
   "Mạng: chỉ tải các link iCal bạn dán (https), mỗi 15 phút. Link lưu mã hóa bằng kho khóa của hệ điều hành; lịch tạm lưu ~/.agent-island/calendar-cache.json (tiêu đề, giờ, địa điểm, link họp).",
 ];
 
-const readJson = <T,>(file: string, fb: T): T => { try { return existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as T) : fb; } catch { return fb; } };
-function writeJson(file: string, data: unknown) {
-  const tmp = `${file}.tmp`;
-  writeFileSync(tmp, JSON.stringify(data), { mode: 0o600 });
-  renameSync(tmp, file);
-}
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+const asObj = (v: unknown): Record<string, unknown> | undefined => (isObj(v) ? v : undefined);
 
 export function createCalendarService(d: ServiceDeps) {
   const FILE = join(d.dataDir, "calendars.json");
@@ -160,15 +160,17 @@ export function createCalendarService(d: ServiceDeps) {
   const DISMISSED = join(d.dataDir, "calendar-dismissed.json");
   try { mkdirSync(d.dataDir, { recursive: true }); } catch { /* đã có */ }
 
-  const rawCals = readJson<{ calendars?: unknown }>(FILE, {}).calendars;
+  const rawCals = readJsonSafe<Record<string, unknown>>(FILE, { label: "calendars", now: d.now, shape: asObj }).value?.calendars;
   let cals: StoredCal[] = Array.isArray(rawCals)
     ? (rawCals as StoredCal[]).filter((c) => !!c && typeof c === "object" && CAL_ID_RE.test(c.id) && typeof c.enc === "string").slice(0, MAX_CALENDARS)
       .map((c) => ({ id: c.id, enc: c.enc, name: String(c.name ?? "").slice(0, 60), color: COLOR_RE.test(c.color) ? c.color : "#4f8cff", enabled: c.enabled !== false, masked: String(c.masked ?? "••••").slice(0, 200) }))
     : [];
   const cache: Record<string, CacheEntry> = {};
-  const rawCache = readJson<Record<string, CacheEntry>>(CACHE, {});
+  // Bản lưu tạm tải lại được từ máy chủ lịch: không giữ .bak/.corrupt (xóa lịch rồi thì nội dung cũ không nằm lại).
+  const cacheRead = readJsonSafe<Record<string, unknown>>(CACHE, { label: "calendar-cache", now: d.now, quarantine: false, shape: asObj, ...(d.codec ? { codec: d.codec } : {}) });
+  const rawCache = (cacheRead.value ?? {}) as Record<string, CacheEntry | undefined>;
   for (const c of cals) { const e = rawCache[c.id]; if (e && Array.isArray(e.items) && typeof e.fetchedAt === "number") cache[c.id] = e; }
-  const dismissedRaw = readJson<unknown>(DISMISSED, []);
+  const dismissedRaw = readJsonSafe(DISMISSED, { label: "calendar-dismissed", now: d.now, quarantine: false }).value;
   let dismissed = pruneDismissed(new Set(Array.isArray(dismissedRaw) ? dismissedRaw.filter((x): x is string => typeof x === "string").slice(0, 2000) : []), d.now());
   const rt = new Map<string, Runtime>();
   const runtime = (id: string) => { let r = rt.get(id); if (!r) rt.set(id, (r = { status: "idle", failures: 0, nextAt: 0 })); return r; };
@@ -182,7 +184,7 @@ export function createCalendarService(d: ServiceDeps) {
 
   const EXTRAS = join(d.dataDir, "calendar-extras.json");
   interface Extras { overrides?: Record<string, EventOverride>; notMeeting?: string[]; notMeetingCounts?: Record<string, number>; lastCheckAt?: number; lastZone?: string; tzDismissed?: string }
-  const ex = readJson<Extras>(EXTRAS, {});
+  const ex = (readJsonSafe<Record<string, unknown>>(EXTRAS, { label: "calendar-extras", now: d.now, shape: asObj }).value ?? {}) as Extras;
   const overrides = new Map<string, EventOverride>(Object.entries(ex.overrides && typeof ex.overrides === "object" ? ex.overrides : {}).slice(0, 2000));
   const notMeeting = new Set<string>(Array.isArray(ex.notMeeting) ? ex.notMeeting.filter((x): x is string => typeof x === "string").slice(0, 2000) : []);
   const notMeetingCounts = new Map<string, number>(Object.entries(ex.notMeetingCounts ?? {}).filter(([, v]) => typeof v === "number").slice(0, 2000));
@@ -208,13 +210,16 @@ export function createCalendarService(d: ServiceDeps) {
   let wakeHint: number | undefined;
   const saveExtras = () => {
     lastSaveAt = d.now();
-    try { writeJson(EXTRAS, { version: 1, overrides: Object.fromEntries(overrides), notMeeting: [...notMeeting].slice(-2000), notMeetingCounts: Object.fromEntries(notMeetingCounts), lastCheckAt, lastZone, tzDismissed } satisfies Extras & { version: number }); }
+    try { writeJsonAtomic(EXTRAS, { version: 1, overrides: Object.fromEntries(overrides), notMeeting: [...notMeeting].slice(-2000), notMeetingCounts: Object.fromEntries(notMeetingCounts), lastCheckAt, lastZone, tzDismissed } satisfies Extras & { version: number }, { mode: 0o600, backup: { minIntervalMs: 600_000 } }); }
     catch (e) { d.log(`ghi extras lỗi: ${(e as Error).message}`); }
   };
 
-  const saveCals = () => writeJson(FILE, { version: 1, calendars: cals });
-  const saveCache = () => writeJson(CACHE, cache);
-  const saveDismissed = () => writeJson(DISMISSED, [...dismissed]);
+  /** Lỗi đĩa (đầy, bị khóa) không được làm hỏng lịch đang chạy: ghi log, trả false để người gọi báo hoặc hoàn tác. */
+  const attempt = (what: string, fn: () => void): boolean => { try { fn(); return true; } catch (e) { d.log(`ghi ${what} lỗi: ${(e as Error).message}`); return false; } };
+  const saveCals = () => attempt("danh sách lịch", () => writeJsonAtomic(FILE, { version: 1, calendars: cals }, { mode: 0o600 }));
+  const saveCache = () => attempt("bản lưu tạm", () => writeJsonAtomic(CACHE, cache, { mode: 0o600, backup: false, ...(d.codec ? { codec: d.codec } : {}) }));
+  const saveDismissed = () => attempt("nhắc đã bỏ qua", () => writeJsonAtomic(DISMISSED, [...dismissed], { mode: 0o600, backup: false }));
+  if (cacheRead.reencode) saveCache(); // bản cũ dạng rõ: chuyển sang dạng mã hóa ngay
 
   const secretOf = async (c: StoredCal): Promise<string | undefined> => {
     let s = secrets.get(c.id);
@@ -301,6 +306,8 @@ export function createCalendarService(d: ServiceDeps) {
       if (!firstSeen.has(ak)) firstSeen.set(ak, now);
       const mark = `${ar.key}|${ar.stage}|${ar.offsetMin}`;
       const fresh = !announced.has(mark);
+      // Sang mốc nhắc mới: hạn 8 giây của lần bung ngắn tính từ mốc này, không từ mốc đầu tiên (nếu không thì mốc thứ hai hết hạn sẵn, không bao giờ hiện).
+      if (fresh && ar.presence === "brief") firstSeen.set(ak, now);
       if (fresh) {
         announced.add(mark);
         if (announced.size > 500) announced.delete(announced.values().next().value as string);
@@ -504,29 +511,36 @@ export function createCalendarService(d: ServiceDeps) {
       };
       try { c.enc = await d.crypto.encrypt(n.url); } catch { return { ok: false, error: "encryption" }; }
       if (cals.length >= MAX_CALENDARS) return { ok: false, error: "limit" }; // có thể đã đầy trong lúc chờ mã hóa
-      cals.push(c); secrets.set(id, n.url); saveCals(); changed();
+      cals.push(c);
+      if (!saveCals()) { cals = cals.filter((x) => x !== c); return { ok: false, error: "disk" }; } // không để lịch ma biến mất ở lần mở sau
+      secrets.set(id, n.url); changed();
       void refresh({ id });
       return { ok: true, id };
     },
     update(id: string, patch: { name?: string; color?: string; enabled?: boolean }): boolean {
       const c = cals.find((x) => x.id === id);
       if (!c) return false;
+      const old = { ...c };
       if (typeof patch.name === "string") c.name = patch.name.trim().slice(0, 60);
       if (typeof patch.color === "string" && COLOR_RE.test(patch.color)) c.color = patch.color;
       if (typeof patch.enabled === "boolean") c.enabled = patch.enabled;
-      saveCals(); changed(); reschedule();
+      if (!saveCals()) { Object.assign(c, old); changed(); return false; }
+      changed(); reschedule();
       if (patch.enabled === true && !cache[id]) void refresh({ id });
       return true;
     },
     remove(id: string): boolean {
-      const before = cals.length;
+      const before = cals;
       cals = cals.filter((x) => x.id !== id);
-      if (cals.length === before) return false;
+      if (cals.length === before.length) return false;
+      if (!saveCals()) { cals = before; changed(); return false; } // chưa xóa được khỏi đĩa: vẫn hiện để người dùng thử lại
+      // Bản sao lưu còn giữ link (đã mã hóa) của lịch vừa xóa: bỏ nó rồi tạo lại từ danh sách mới.
+      attempt("bản sao danh sách lịch", () => { rmSync(`${FILE}.bak`, { force: true }); writeJsonAtomic(FILE, { version: 1, calendars: cals }, { mode: 0o600 }); });
       secrets.delete(id); delete cache[id]; rt.delete(id);
       dismissed = new Set([...dismissed].filter((k) => !k.startsWith(`${id}|`)));
       for (const k of [...overrides.keys()]) if (k.startsWith(`${id}|`)) overrides.delete(k);
       missedList = missedList.filter((m) => !m.key.startsWith(`${id}|`));
-      saveCals(); saveCache(); saveDismissed(); changed(); reschedule();
+      saveCache(); saveDismissed(); saveExtras(); changed(); reschedule();
       return true;
     },
     /** Mở link họp của sự kiện (theo khóa, không nhận URL từ renderer). Kiểm whitelist lại ngay trước khi mở. */
@@ -629,6 +643,7 @@ export function createCalendarService(d: ServiceDeps) {
       if (ok) { acctTasks = d.accounts.tasks(); changed(); }
       return ok;
     },
+    taskToken: async (provider: "google" | "graph"): Promise<string | null> => (await d.accounts?.taskToken(provider)) ?? null,
     dismissTz(): boolean { if (!tzChange) return false; tzDismissed = tzChange.to; tzChange = null; saveExtras(); changed(); return true; },
     /** Máy vừa dậy / đồng hồ đổi: kiểm họp đã lỡ và tính lại ngay. */
     wake(reason: "resume" | "change" = "resume") { tick(reason); },
@@ -641,7 +656,11 @@ export function createCalendarService(d: ServiceDeps) {
       cals = []; secrets.clear(); rt.clear(); dismissed = new Set();
       for (const k of Object.keys(cache)) delete cache[k];
       overrides.clear(); notMeeting.clear(); notMeetingCounts.clear(); learned = new Set(); missedList = []; missedTapped.clear(); snoozedUntil.clear(); freeSnoozed = new Set();
-      for (const f of [FILE, CACHE, DISMISSED, EXTRAS]) { try { unlinkSync(f); } catch { /* không có */ } }
+      // Gồm cả bản sao lưu, bản tạm và bản hỏng giữ lại (`<tệp>.bak`, `.corrupt`…).
+      const own = [FILE, CACHE, DISMISSED, EXTRAS].map((f) => basename(f));
+      let names: string[] = [];
+      try { names = readdirSync(d.dataDir); } catch { /* chưa có thư mục */ }
+      for (const n of names) if (own.some((o) => n === o || n.startsWith(`${o}.`))) { try { unlinkSync(join(d.dataDir, n)); } catch { /* đang bị giữ */ } }
       changed(); reschedule();
     },
   };
@@ -691,6 +710,7 @@ export function getCalendarService(): CalendarService {
     now: Date.now,
     openExternal: (u) => { openExternalSafe(u, { schemes: ["https:"] }); },
     settings: () => settingsSource(),
+    codec: dataCodec,
     onChange: (s) => changeSink(s),
     log: (m) => logSink(m),
     quiet: () => extra.quiet(),

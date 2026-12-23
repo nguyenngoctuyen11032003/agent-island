@@ -7,7 +7,7 @@ let known: Map<string, string> | null = null;
 const knownZones = (): Map<string, string> => {
   if (!known) {
     known = new Map();
-    try { for (const z of (Intl as unknown as { supportedValuesOf(k: string): string[] }).supportedValuesOf("timeZone")) known.set(z.toLowerCase(), z); } catch { /* môi trường cũ: bỏ qua, dùng suy đoán chữ hoa */ }
+    try { for (const z of (Intl as unknown as { supportedValuesOf(k: string): string[] }).supportedValuesOf("timeZone")) known.set(z.toLowerCase(), z); if (known.has("asia/saigon")) known.set("asia/ho_chi_minh", "Asia/Ho_Chi_Minh"); known.set("utc", "UTC"); } catch { /* môi trường cũ: bỏ qua, dùng suy đoán chữ hoa */ }
   }
   return known;
 };
@@ -20,10 +20,12 @@ const valid = (s: string): boolean => { try { new Intl.DateTimeFormat("en-US", {
 export function canonicalZone(v: unknown): string | null {
   if (typeof v !== "string") return null;
   const s = v.trim();
-  if (!ZONE_RE.test(s) || !valid(s)) return null;
+  if (!ZONE_RE.test(s)) return null;
   const lower = s.toLowerCase();
+  // Tra danh sách trước (~4 ms): dựng Intl.DateTimeFormat đầu tiên phải nạp dữ liệu ICU (~25–30 ms) và hàm này chạy lúc nạp cài đặt, trước khi island hiện.
   const hit = knownZones().get(lower);
   if (hit) return hit;
+  if (!valid(s)) return null;
   if (lower === "utc") return "UTC";
   if (s === lower) { const t = s.replace(/(^|[/_])([a-z])/g, (_m, p: string, c: string) => p + c.toUpperCase()); if (valid(t)) return t; }
   return s;

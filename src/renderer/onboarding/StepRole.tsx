@@ -70,6 +70,7 @@ export function StepRole({ ctx }: { ctx: StepCtx }) {
           <span className="ob-note" role="status">{state.presets.length ? t("rSelected", { n: state.presets.length }) : t("rNone")}</span>
         </div>
       )}
+      {body()}
       <Card as="section" className="ob-card" aria-label={t("aqGroup")}>
         <h3 className="ob-h3" id="ob-aq">{t("aqTitle")}</h3>
         <ul className="ob-presets" role="group" aria-labelledby="ob-aq">
@@ -99,7 +100,6 @@ export function StepRole({ ctx }: { ctx: StepCtx }) {
         <p className="ob-note">{sum.chosen.length ? t("rSumExtra", { tabs: names(sum.chosen) }) : state.presets.length ? t("rSumSame") : t("rSumNone")}</p>
         {sum.auto.length > 0 && <p className="ob-note">{t("rSumAuto", { tabs: names(sum.auto) })}</p>}
       </Card>
-      {body()}
     </div>
   );
 }

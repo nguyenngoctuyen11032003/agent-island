@@ -162,7 +162,7 @@ export function NotesPanel({ api: apiProp, vi, searchDelayMs = 200 }: NotesPanel
         <IconButton icon="folder" label={t("openFolder")} size={16} onClick={() => void api.open({ dir: true }).then((r) => { if (!r.ok) setStatus({ tone: "danger", text: failText(t, r) }); })} />
       </div>
 
-      {items === null ? <p className="nte-muted" role="status">{t("loading")}</p>
+      {items === null ? <p className="nte-muted" role="status" data-loading="">{t("loading")}</p>
         : loadFail ? (
           <div className="nte-err" role="alert">
             <p>{t("loadError")}</p>

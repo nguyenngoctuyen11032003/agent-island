@@ -52,12 +52,12 @@ describe("màn bản nháp", () => {
     expect(o).toContain("Chủ đề");
     expect(o).not.toContain("Nội dung");
     expect(o).toContain("Chưa gửi");
-    expect(o).toContain("Xác nhận gửi");
+    expect(o).toContain("Mở cửa sổ soạn thư");
     expect(o).toContain("Sửa câu gõ");
   });
   it("chưa khớp câu đang gõ (ready=false): nút Xác nhận bị khóa và có thông báo cập nhật", () => {
     const o = out({ ready: false });
-    expect(o).toMatch(/<button[^>]*disabled=""[^>]*>[^]*Xác nhận gửi/);
+    expect(o).toMatch(/<button[^>]*disabled=""[^>]*>[^]*Mở cửa sổ soạn thư/);
     expect(o).toContain("Đang cập nhật bản nháp");
   });
   it("sự kiện dùng chuỗi riêng; không đọc được trường nào thì báo rõ và khóa nút", () => {
@@ -65,6 +65,18 @@ describe("màn bản nháp", () => {
     expect(o).toContain("Bản nháp sự kiện");
     expect(o).toContain("Chưa đọc được trường nào");
     expect(o).toMatch(/disabled=""/);
+  });
+  it("sự kiện: một dòng Thời gian viết đủ thứ, ngày, tháng (không lặp Ngày/Giờ/Bắt đầu, không ISO thô)", () => {
+    const o = out({ draft: { kind: "event", fields: { title: "họp", date: "2026-12-24", time: "15:00", durationMin: "45", start: "2026-12-24T15:00" }, needsConfirm: true } });
+    expect(o).toContain("Thời gian"); expect(o).toContain("15:00, Thứ Năm"); expect(o).toContain("24 tháng 12");
+    expect(o).not.toContain("2026-12-24"); expect(o.match(/<dt>/g)).toHaveLength(3);
+    expect(o).toContain("45 phút"); expect(o).toContain("Mở trong ứng dụng Lịch");
+    const day = out({ draft: { kind: "event", fields: { title: "sinh nhật", date: "2027-01-01", time: "" }, needsConfirm: true } });
+    expect(day).toContain("Thứ Sáu"); expect(day).toContain("cả ngày"); expect(day).not.toMatch(/disabled=""/);
+  });
+  it("sự kiện chưa rõ ngày giờ: nói rõ còn thiếu gì và khóa nút (trước đây bấm mới báo lỗi)", () => {
+    const o = out({ draft: { kind: "event", fields: { title: "họp nhóm", date: "", time: "" }, needsConfirm: true } });
+    expect(o).toContain("Chưa rõ ngày giờ"); expect(o).toMatch(/disabled=""/);
   });
   it("nhãn trường lạ lấy chính khóa, viết hoa chữ đầu", () => { expect(fieldLabel(t, "priority")).toBe("Priority"); });
 });

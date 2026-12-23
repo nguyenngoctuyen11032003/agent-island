@@ -5,6 +5,8 @@
  *  - `pickVideo`: chọn video khớp nhất trong trang kết quả; không đủ chắc → null (nơi gọi mở trang kết quả và nói rõ).
  */
 import { fold } from "./app-match";
+import { groundedRatio } from "./task-talk";
+import { patternFor } from "./vi-plain";
 
 const YOUTUBE = "https://www.youtube.com/";
 export const ytResultsUrl = (q: string): string => `${YOUTUBE}results?search_query=${encodeURIComponent(q)}`;
@@ -33,13 +35,31 @@ const SITES: Record<string, string> = {
 };
 const SITE_HOSTS = new Set(Object.values(SITES).map((u) => new URL(u).hostname));
 
-/** Người dùng có nhắc tới trang này không (tên miền nằm trong lời nói), hoặc là trang phổ biến. Không có gốc → chờ người dùng bấm thẻ. */
+const SUFFIX = new Set("com net org edu gov co info io dev ai app tv me vn uk us jp kr".split(" "));
+/** Từ của chính địa chỉ (đường tìm kiếm quen thuộc), không phải nội dung. */
+const ROUTE = /^(?:results|search|watch|maps|dir|place|u|0|1|com|tag|topics?|vi|en|www)$/i;
+/** Phần sau tên miền có chở chữ nào KHÔNG phải của người dùng không. Trang phổ biến cũng nhận dữ liệu qua địa chỉ (Google Forms ghi luôn `entry.1=…`). */
+function carriesStranger(u: URL, said: readonly string[]): boolean {
+  const text = (s: string): string => { try { return decodeURIComponent(s.replace(/\+/g, " ")); } catch { return s; } };
+  const bits = [...u.pathname.split("/").map(text), ...[...u.searchParams.values()], text(u.hash.slice(1))].map((s) => s.trim()).filter((s) => s && !ROUTE.test(s));
+  return bits.length > 0 && groundedRatio(bits.join(" ").replace(/[-_.]/g, " "), said) < 0.85;
+}
+/**
+ * Mở được ngay không: người dùng có nhắc tới trang này (tên miền chính nằm trong lời nói) hoặc là trang phổ biến, VÀ địa chỉ không kèm chữ lạ.
+ * Không có gốc → chờ người dùng bấm thẻ: thư hay trang web có thể xúi mô hình mở một địa chỉ mang theo dữ liệu riêng.
+ */
 export function webGrounded(url: string, said: readonly string[]): boolean {
   let u: URL;
   try { u = new URL(url); } catch { return false; }
-  if (SITE_HOSTS.has(u.hostname) && u.protocol === "https:") return true;
   const hay = said.map((s) => fold(s).replace(/[^a-z0-9]+/g, "")).join(" ");
-  return u.hostname.split(".").slice(0, -1).some((l) => l.length >= 4 && l !== "https" && hay.includes(l.replace(/-/g, ""))) || (u.hostname === "localhost" && hay.includes("localhost"));
+  if (u.hostname === "localhost") return hay.includes("localhost");
+  if (carriesStranger(u, said)) return false;
+  if (SITE_HOSTS.has(u.hostname) && u.protocol === "https:") return true;
+  // Chỉ nhãn đăng ký ("dantri" trong dantri.com.vn): "mail.evil.com" không được mượn chữ "mail" trong câu của người dùng.
+  const labels = u.hostname.split(".");
+  while (labels.length > 1 && SUFFIX.has(labels.at(-1)!)) labels.pop();
+  const name = labels.at(-1)!.replace(/-/g, "");
+  return name.length >= 4 && hay.includes(name);
 }
 
 export type WebIntent = { type: "play"; query: string; lang: "vi" | "en" } | { type: "web"; url: string; label: string; lang: "vi" | "en" };
@@ -47,32 +67,47 @@ export type WebIntent = { type: "play"; query: string; lang: "vi" | "en" } | { t
 const clean = (s: string): string => s.normalize("NFC").replace(/["“”‘’]/g, " ").replace(/[.!…]+$/g, "").replace(/\s+/g, " ").trim();
 const HEAD = /^(?:(?:ok|oke|okay|à|ừ|này|ê|hey|hãy|làm ơn|please|bạn ơi|bạn|trợ lý|giúp mình|giúp tôi|cho mình|cho tôi|can you|could you|mình muốn|tôi muốn|i want to)[ ,]+)+/i;
 const END = /(?:[ ,]+(?:đi|nhé|nha|nhá|ạ|nào|luôn|ngay|giúp mình|giúp tôi|giúp em|cho mình|cho tôi|cho em|cho mình xem|cho tôi xem|cho mình nghe|cho tôi nghe|với|please|for me|now))+$/i;
+/** Đuôi chỉ là lời đệm khi câu mở TRANG ("mở youtube lên"); với bài hát thì có thể là tên bài ("Vùng Lên") nên không bỏ. */
+const END_SITE = /(?:[ ,]+(?:lên|ra|giùm|dùm|hộ|giúp|cái|bạn|em|mình|xem|coi|đi|nhé|nha|với|up))+$/i;
 const OPEN = "(?:mở|bật|vào|xem|nghe|phát|chạy|open|play|watch|put on)";
 const YT = "(?:youtube|you tube|diu túp|du túp|iu túp)";
 /** Nội dung chưa rõ hoặc còn kèm việc khác: để mô hình hỏi lại / chia việc. */
 const VAGUE = /(?:^| )(?:gì|nào|đó|kia|này|nãy|ấy|bất kỳ|bất kì|something|anything|some|that|this|it)(?: |$)/i;
 const MORE = /(?:^| )(?:rồi|xong|sau đó|đồng thời|và (?:tìm|gửi|viết|bấm|ghi|đăng|bình luận|tải)|then|and then)(?: |$)|[,;?\n]/i;
 
+/** Mở đầu bằng loại nội dung thì phần sau là TÊN, dù tên có chữ như câu hỏi ("bài Sao Anh Chưa Về Nhà"). */
+const TITLED = /^(?:phim|bài hát|bài nhạc|bản nhạc|ca khúc|bài|nhạc|video|clip|mv|podcast|karaoke|trailer|anime|hoạt hình|movie|song|music video) \S/i;
+/** Chữ của một câu NÓI VỀ YouTube hoặc cách mở ("bị lỗi", "trên Chrome", "kids"), không phải tên bài: để mô hình hiểu. */
+const ABOUT = /(?:^| )(?:không|chưa|hả|à|sao|thế|vậy|mấy|bao|đâu|ai|là|bị|được|có|hay|với|trên|bằng|ở|để|cho|của|tab|lỗi|lag|chậm|quá|rồi|đang|vừa|cứ|nó|tính|giá|tiền|xem|coi|nghe|nhiều|xóa|tắt|đóng|lên|xuống|ra|lại|toàn màn hình|kênh|kids|studio|shorts|premium|music|tv|app|is|isn't|isnt|are|was|has|not|down|slow|working|broken|how|why|on|in|with|using|new)(?: |$)/i;
+const ELSE = /^(?:kênh|trang|playlist|danh sách phát|lịch sử|đăng ký|channel|history)(?: |$)|(?:^| )của (?:mình|tôi|em|tớ)$/i;
+const YT_FIRST = new RegExp(`^(${OPEN} )?(?:trên )?${YT}(?: ${OPEN}| tìm| và (?:mở|xem|nghe|tìm))?(?: cho (?:mình|tôi))? (.+)$`, "i");
+const YT_LAST = new RegExp(`^(?:${OPEN}|tìm) (.+?) (?:trên|ở|trong|on|from) ${YT}$`, "i");
+const SITE = new RegExp(`^${OPEN} (?:trang web |trang |web |website )?(.+)$`, "i");
+const Q_HEAD = new RegExp(`^(?:${OPEN}|tìm|for|and play|and search) `, "i");
+const KIND_ONLY = /^(?:phim|nhạc|video|clip|bài hát|bài|mv|movie|music|song|a movie|a song)$/i;
+
 /** Câu đủ rõ để mở ngay. Chỉ nhận khi TOÀN BỘ câu là yêu cầu mở. */
 export function parseWebIntent(text: string): WebIntent | null {
   let s = clean(String(text ?? ""));
   if (!s || s.length > 200) return null;
-  s = s.replace(HEAD, "").replace(END, "").trim();
-  if (MORE.test(s)) return null;
+  const re$ = patternFor(s);
+  s = s.replace(re$(HEAD), "").replace(re$(END), "").trim();
+  if (re$(MORE).test(s)) return null;
   const lang: "vi" | "en" = /^(?:open|play|watch|put on)\b/i.test(s) ? "en" : "vi";
-  const site = new RegExp(`^${OPEN} (?:trang web |trang |web |website )?(.+)$`, "i").exec(s);
+  const site = re$(SITE).exec(s);
   if (site) {
-    const key = fold(site[1]!);
-    const url = SITES[key];
-    if (url) return { type: "web", url, label: site[1]!.trim(), lang };
+    const label = SITES[fold(site[1]!)] ? site[1]!.trim() : site[1]!.replace(re$(END_SITE), "").trim();
+    const url = SITES[fold(label)];
+    if (url) return { type: "web", url, label, lang };
     if (/^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|vn|net|org|io|dev|ai|edu|gov|info|app|tv|me)(?:\/\S*)?$/i.test(site[1]!)) { const u = safeWebUrl(site[1]!); if (u) return { type: "web", url: u, label: site[1]!, lang }; }
   }
-  const yt = new RegExp(`^(?:${OPEN} )?(?:trên )?${YT}(?: ${OPEN}| tìm| và (?:mở|xem|nghe|tìm))?(?: cho (?:mình|tôi))? (.+)$`, "i").exec(s)
-    ?? new RegExp(`^(?:${OPEN}|tìm) (.+?) (?:trên|ở|trong|on|from) ${YT}$`, "i").exec(s);
-  const q = yt?.[1]?.replace(new RegExp(`^(?:${OPEN}|tìm|for|and play|and search) `, "i"), "").trim();
-  if (!q || q.length < 2 || VAGUE.test(q) || !/\p{L}{2}|\p{N}/u.test(q)) return null;
-  // Chỉ có tên loại ("phim", "nhạc") thì chưa đủ rõ.
-  if (/^(?:phim|nhạc|video|clip|bài hát|bài|mv|movie|music|song|a movie|a song)$/i.test(q)) return null;
+  const first = re$(YT_FIRST).exec(s), last = first ? null : re$(YT_LAST).exec(s);
+  const q = (first?.[2] ?? last?.[1])?.replace(re$(Q_HEAD), "").trim();
+  if (!q || q.length < 2 || re$(VAGUE).test(q) || !/\p{L}{2}|\p{N}/u.test(q)) return null;
+  // Chỉ có tên loại ("phim", "nhạc") thì chưa đủ rõ; kênh, lịch sử… không phải một video.
+  if (re$(KIND_ONLY).test(q) || re$(ELSE).test(q)) return null;
+  // "youtube …" không kèm động từ hay loại nội dung thường là nói VỀ YouTube ("youtube dạo này chán"), trừ khi gọi đúng số tập.
+  if (first && !re$(TITLED).test(q) && (re$(ABOUT).test(q) || (!first[1] && !re$(/ tập \d+$/i).test(q)))) return null;
   return { type: "play", query: q, lang };
 }
 

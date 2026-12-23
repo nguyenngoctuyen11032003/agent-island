@@ -420,9 +420,9 @@ function startMirror(r: Run) {
       r.access = accessForPhase(info.phase, r.accessReal, r.access);
       r.publish();
       if (info.phase === "failed") {
-        // Chạy lại mãi không được: báo lỗi module (⚠) như trước đây, thông báo nội bộ dừng theo.
+        // Chạy lại mãi không được: báo lỗi module (⚠), thông báo nội bộ dừng theo; ModuleHost dựng lại cả module sau, giãn cách dài hơn.
         const err = new Error(`Tiến trình đọc thông báo Windows liên tục thoát (${info.lastReason ?? "không rõ"}); đã ngừng thử lại`);
-        if (hostRef) { hostRef.fail("notifications", err); hostRef.onChange(); } else r.ctx.log(err.message);
+        if (hostRef) { hostRef.fail("notifications", err, true); hostRef.onChange(); } else r.ctx.log(err.message);
       }
     },
   });

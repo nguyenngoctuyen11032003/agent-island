@@ -26,7 +26,18 @@ export function migrate(c: Conversation): Conversation {
   if (typeof c.title !== "string" || !c.title.trim()) c.title = "Cuộc trò chuyện mới";
   if (!Number.isFinite(c.createdAt)) c.createdAt = c.messages[0]?.ts ?? 0;
   if (!Number.isFinite(c.updatedAt)) c.updatedAt = c.messages.at(-1)?.ts ?? c.createdAt;
-  for (const m of c.messages) if (m.role === "assistant" && typeof m.model !== "string") m.model = UNKNOWN_MODEL;
+  const ids = new Set<string>();
+  for (const m of c.messages) {
+    if (m.role === "assistant" && typeof m.model !== "string") m.model = UNKNOWN_MODEL;
+    // Mã trùng/thiếu làm nút trên tin (chạy thẻ, tạo lại) trỏ nhầm tin.
+    if (typeof m.id !== "string" || !m.id || ids.has(m.id)) m.id = randomUUID();
+    ids.add(m.id);
+    if (!Number.isFinite(m.ts)) m.ts = c.createdAt;
+    if (m.actions !== undefined) {
+      const ok = Array.isArray(m.actions) ? m.actions.filter((a) => !!a && typeof a === "object" && typeof a.action?.type === "string") : [];
+      if (ok.length) m.actions = ok; else delete m.actions;
+    }
+  }
   return c;
 }
 

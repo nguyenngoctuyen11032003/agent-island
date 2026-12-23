@@ -134,6 +134,17 @@ describe("luật mở cổng", () => {
     expect(c.status().code).toBeUndefined();
     expect(c.server).toBeNull();
   });
+  it("chứng chỉ hỏng (đĩa đầy, tệp khóa bị giữ): không làm lại mỗi nhịp 5 giây; bấm ghép thì thử ngay; một phút sau tự thử lại", async () => {
+    let calls = 0;
+    const { c, core } = make({ loadTls: () => { calls++; return { ok: false, error: "EPERM" }; } });
+    for (let i = 0; i < 6; i++) { await c.refresh(); core.clock += 5000; }
+    expect(calls).toBe(1);
+    expect(await c.startPairing()).toMatchObject({ ok: false, reason: "no-tls" });
+    expect(calls).toBe(2);
+    core.clock += 61_000;
+    await c.refresh();
+    expect(calls).toBe(3);
+  });
   it("IP đổi → tái sinh chứng chỉ và nghe địa chỉ mới", async () => {
     let ifaces = [lo];
     const core = new FakeCore();

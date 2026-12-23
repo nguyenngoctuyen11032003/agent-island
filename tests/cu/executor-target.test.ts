@@ -1,0 +1,78 @@
+import { describe, expect, it, vi } from "vitest";
+import type { CuAction, DisplayGeom } from "../../src/core/cu";
+import { createExecutor, type ExecutorDeps } from "../../src/main/cu/executor";
+import type { HelperClient, HelperReply } from "../../src/main/cu/helper";
+
+const D1: DisplayGeom = { id: 1, x: 0, y: 0, width: 1000, height: 800, scaleFactor: 1, primary: true };
+function mk(replies: Record<string, HelperReply | ((args: ReadonlyArray<string | number>) => HelperReply)> = {}) {
+  const calls: string[] = []; const moved: Array<[number, number]> = [];
+  const helper: HelperClient = { alive: true, call: vi.fn(async (cmd, args = []) => { calls.push(cmd); const r = replies[cmd]; return typeof r === "function" ? r(args) : r ?? { ok: true }; }), close: () => undefined, onExit: () => undefined };
+  let t = 0;
+  const deps: ExecutorDeps = { helper, displays: () => [D1], capture: async () => ({ hash: 1, encode: () => ({ data: "I", mimeType: "image/jpeg" as const }) }), captureRegion: async () => ({ data: "Z", mimeType: "image/jpeg" as const, width: 1, height: 1 }), findApp: () => null, openShortcut: async () => "", spawnBuiltin: () => undefined, sleep: async (ms) => { t += ms; }, now: () => t, alive: () => true, beforePoint: (x, y) => { moved.push([x, y]); } };
+  return { ex: createExecutor(deps), calls, moved, replies };
+}
+const click = (x: number | null, y: number | null): CuAction => ({ type: "click", x, y, button: "left", count: 1, mods: [] });
+const AT = { ok: true, title: "Zalo", exe: "zalo.exe", hwnd: 5, up: 0, hung: 0, own: 0, t: "button", n: "Gửi", pw: false };
+
+describe("targetInfo: điều khiển nằm dưới điểm sắp nhấp", () => {
+  it("trả tên nút, ứng dụng; lớp phủ được dời khỏi điểm đó TRƯỚC khi hỏi", async () => {
+    const m = mk({ at: AT }); expect(await m.ex.targetInfo!(click(100, 100))).toEqual({ name: "Gửi", role: "button", exe: "zalo.exe", windowTitle: "Zalo" }); expect(m.moved.length).toBe(1);
+  });
+  it("chỉ đọc cho nhấp/nhấn chuột/ui_invoke; việc khác không tốn lượt helper", async () => { const m = mk({ at: AT }); expect(await m.ex.targetInfo!({ type: "move", x: 1, y: 1 })).toBeNull(); expect(await m.ex.targetInfo!({ type: "mouse_button", down: false, x: 1, y: 1 })).toBeNull(); expect(m.calls).toEqual([]); });
+  it("kéo và vẽ: hỏi nơi bắt đầu; bản vẽ nhiều nét trong cùng khung vẽ chỉ hỏi MỘT lần, nét rơi vào nút thì lộ ra", async () => {
+    expect((await mk({ at: AT }).ex.targetInfo!({ type: "drag", fromX: 5, fromY: 5, toX: 6, toY: 5, mods: [] }))?.name).toBe("Gửi");
+    await expect(mk({ at: AT }).ex.targetInfo!({ type: "drag", fromX: 5, fromY: 5, toX: 5000, toY: 5, mods: [] })).rejects.toMatchObject({ code: "invalid" });
+    const line = (x: number, y: number) => ({ kind: "path" as const, points: [{ x, y }, { x: x + 5, y }], smooth: false, closed: false });
+    const at = (a: ReadonlyArray<string | number>): HelperReply => (Number(a[0]) < 500 ? { ...AT, t: "image", n: "Khung vẽ", rc: [0, 0, 500, 500] } : AT);
+    const m = mk({ at }); expect((await m.ex.targetInfo!({ type: "draw", strokes: [line(10, 10), line(100, 200), line(400, 400)] }))?.name).toBe("Khung vẽ"); expect(m.calls).toEqual(["at"]); expect(m.moved).toEqual([]);
+    expect((await mk({ at }).ex.targetInfo!({ type: "draw", strokes: [line(10, 10), line(700, 10)] }))?.name).toBe("Gửi");
+  });
+  it("helper không trả lời được: null (giữ mức hỏi như cũ), không ném lỗi", async () => { expect(await mk({ at: { ok: false, why: "x" } }).ex.targetInfo!(click(1, 1))).toBeNull(); });
+  it("toạ độ ngoài màn hình: ném lỗi invalid trước khi ai phải duyệt", async () => { await expect(mk({ at: AT }).ex.targetInfo!(click(5000, 1))).rejects.toMatchObject({ code: "invalid" }); });
+  it("cửa sổ chạy quyền quản trị: Windows bỏ mọi cú nhấp → nói rõ, không giả vờ đã nhấp", async () => { await expect(mk({ at: { ...AT, up: 1, title: "Regedit" } }).ex.targetInfo!(click(1, 1))).rejects.toMatchObject({ code: "blocked", message: expect.stringMatching(/administrator/) }); });
+  it("điểm vẫn bị chính Agent Island che: đợi một nhịp rồi thử lại; vẫn che thì từ chối (trợ lý không được bấm vào giao diện của app)", async () => {
+    let n = 0; const m = mk({ at: () => ({ ...AT, own: n++ === 0 ? 1 : 0 }) }); expect((await m.ex.targetInfo!(click(1, 1)))?.name).toBe("Gửi"); expect(n).toBe(2);
+    await expect(mk({ at: { ...AT, own: 1 } }).ex.targetInfo!(click(1, 1))).rejects.toMatchObject({ code: "blocked", message: expect.stringMatching(/Agent Island/) });
+  });
+  it("ui_invoke: tên THẬT của phần tử khớp (tên model đưa chỉ là một phần của tên), và không tìm lại khi thực thi", async () => {
+    const m = mk({ windows: { ok: true, fg: 5, wins: [{ h: 5, t: "Zalo", e: "zalo.exe", m: 0, z: 0, l: 0, tp: 0, r: 9, b: 9 }] }, uifind: { ok: true, count: 1, els: [{ t: "button", n: "Gửi tin nhắn", id: "", l: 1, tp: 1, r: 9, b: 9, en: 1, pw: 0 }] }, uiact: { ok: true, how: "invoke" } });
+    const a: CuAction = { type: "ui_invoke", target: { name: "tin nh", role: null, windowId: null } as never };
+    expect(await m.ex.targetInfo!(a)).toEqual({ name: "Gửi tin nhắn", role: "button", exe: "zalo.exe", windowTitle: "Zalo" }); await m.ex.execute(a); expect(m.calls.filter((c) => c === "uifind")).toHaveLength(1); expect(m.calls).toContain("uiact");
+  });
+});
+
+describe("gõ/nhấn phím vào cửa sổ quyền quản trị", () => {
+  it("báo ngay, không gửi phím", async () => { const m = mk({ fg: { ok: true, title: "Regedit", exe: "regedit.exe", up: 1 } }); await expect(m.ex.execute({ type: "type_text", text: "a" })).rejects.toMatchObject({ code: "blocked", message: expect.stringMatching(/administrator/) }); expect(m.calls).not.toContain("text"); });
+  it("cửa sổ treo được nêu trong kết quả", async () => { const m = mk({ fg: { ok: true, title: "App", exe: "app.exe", hung: 1 } }); expect((await m.ex.execute(click(1, 1))).text).toMatch(/not responding/); });
+  it("đưa cửa sổ treo lên trước: lỗi dễ hiểu", async () => { const m = mk({ raise: { ok: false, why: "not-responding" }, windows: { ok: true, fg: 1, wins: [{ h: 5, t: "App", e: "a.exe", m: 0, z: 0, l: 0, tp: 0, r: 9, b: 9 }] } }); await expect(m.ex.execute({ type: "focus_window", id: 5, title: null })).rejects.toMatchObject({ message: expect.stringMatching(/not responding/) }); });
+});
+
+describe("outgoing: nội dung sắp gửi", () => {
+  it("đọc ô đang soạn; ô không đọc được thì lấy chữ trợ lý vừa gõ trong chính ứng dụng đó, không lấy chữ gõ ở ứng dụng khác", async () => {
+    const m = mk({ focustext: { ok: true, text: "Chào Lan" }, fg: { ok: true, title: "Zalo", exe: "zalo.exe" } }); expect(await m.ex.outgoing!("high:send")).toBe("Chào Lan");
+    m.replies.focustext = { ok: true, text: "" }; expect(await m.ex.outgoing!("high:send")).toBeNull();
+    await m.ex.execute({ type: "type_text", text: "Hẹn 3 giờ" }); expect(await m.ex.outgoing!("high:send")).toBe("Hẹn 3 giờ");
+    m.replies.fg = { ok: true, title: "a", exe: "notepad.exe" }; expect(await m.ex.outgoing!("high:send")).toBeNull();
+  });
+  it("gõ nhiều lần thì nối lại; bấm phím/chuột khác xen vào thì bỏ (không cho xem sai); chữ gõ vào ô mật khẩu không bao giờ hiện lại; độ dài hỏi là số thật", async () => {
+    const type = (text: string): CuAction => ({ type: "type_text", text });
+    const m = mk({ focustext: (a) => { expect(Number(a[0])).toBeGreaterThan(100); return { ok: true, text: "" }; }, fg: { ok: true, title: "Zalo", exe: "zalo.exe" } });
+    await m.ex.execute(type("Chào ")); await m.ex.execute(type("Lan")); expect(await m.ex.outgoing!("high:send")).toBe("Chào Lan");
+    await m.ex.execute({ type: "key", keys: ["ctrl", "v"], then: [] }); expect(await m.ex.outgoing!("high:send")).toBeNull();
+    m.replies.focus = { ok: true, pw: true, name: "Mật khẩu", exe: "zalo.exe" }; await m.ex.focusInfo(); await m.ex.execute(type("bimat")); expect(await m.ex.outgoing!("high:send")).toBeNull();
+  });
+  it("xóa: đọc chữ của hộp xác nhận; không phải hộp xác nhận thì không đọc", async () => {
+    const m = mk({ fg: { ok: true, title: "Delete File", exe: "explorer.exe" }, uitext: { ok: true, text: "Are you sure you want to permanently delete a.txt?" } }); expect(await m.ex.outgoing!("high:delete")).toMatch(/a\.txt/);
+    m.replies.fg = { ok: true, title: "Zalo", exe: "zalo.exe" }; expect(await m.ex.outgoing!("high:delete")).toBeNull();
+  });
+});
+
+describe("phím chữ/số đơn lẻ khi bộ gõ tiếng Việt đang bật", () => {
+  const key = (keys: string[], then: string[][] = []): CuAction => ({ type: "key", keys, then });
+  const sent = async (focus: HelperReply, a: CuAction, look = true) => { const out: string[] = []; const m = mk({ focus, keys: (q) => { out.push(`vk${q[0]}`); return { ok: true }; }, text: (q) => { out.push(Buffer.from(String(q[0]), "base64").toString()); return { ok: true }; } }); if (look) await m.ex.focusInfo(); await m.ex.execute(a); return { out, m, a }; };
+  it("đang ở ô chữ: đưa thẳng ký tự (bộ gõ không ghép a a s thành ấ)", async () => { expect((await sent({ ok: true, ed: 1 }, key(["a"], [["a"], ["shift", "s"], ["1"]]))).out).toEqual(["a", "a", "S", "1"]); });
+  it("không ở ô chữ, hoặc tổ hợp phím: vẫn là phím thật (phím tắt của trang web, trò chơi)", async () => {
+    expect((await sent({ ok: true }, key(["j"]))).out).toEqual(["vk74"]); expect((await sent({ ok: true, ed: 1 }, key(["ctrl", "a"]))).out).toEqual(["vk17,65"]); expect((await sent({ ok: true, ed: 1 }, key(["a"]), false)).out).toEqual(["vk65"]);
+  });
+  it("sau một phím điều hướng hoặc một hành động khác thì không còn chắc đang ở ô chữ", async () => { expect((await sent({ ok: true, ed: 1 }, key(["a"], [["tab"], ["j"]]))).out).toEqual(["a", "vk9", "vk74"]); const r = await sent({ ok: true, ed: 1 }, click(1, 1)); await r.m.ex.execute(key(["j"])); expect(r.out).toEqual(["vk74"]); });
+});

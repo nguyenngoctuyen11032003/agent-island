@@ -219,6 +219,11 @@ describe("executor: ứng dụng và cửa sổ", () => {
     await expect(run(m.ex, { type: "focus_window", id: null, title: "zzz" })).rejects.toMatchObject({ code: "not-found" });
     expect(m.calls.slice(n).every((c) => c[0] !== "raise")).toBe(true);
   });
+  it("userState chuyển nguyên cờ `maybe` của helper (một phím tắt lẻ, chưa rõ có phải giành máy): rơi mất cờ này thì người gác bấm đè lên lúc người dùng đang gõ", async () => {
+    const m = mk(); m.setReply((c) => (c === "state" ? { ok: true, user: false, maybe: true, secure: false } : { ok: true }));
+    expect(await m.ex.userState()).toMatchObject({ user: false, secure: false, maybe: true });
+    m.setReply(() => ({ ok: true, user: false, maybe: false, secure: false })); expect((await m.ex.userState()).maybe).toBeFalsy();
+  });
   it("focusInfo/userState phiên dịch trả lời của helper; lỗi → null", async () => {
     const m = mk(); m.setReply((c) => (c === "focus" ? { ok: true, pw: true, name: "Password", aid: "pw", ctl: "Edit", title: "Sign in", exe: "chrome.exe", secure: false } : { ok: true, user: true, secure: false }));
     expect(await m.ex.focusInfo()).toMatchObject({ isPassword: true, windowTitle: "Sign in", processName: "chrome.exe" }); expect(await m.ex.userState()).toEqual({ user: true, secure: false });

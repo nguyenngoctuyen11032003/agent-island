@@ -17,6 +17,8 @@ export interface CuLink {
   active(): boolean;
   /** Hỏi người dùng bắt đầu phiên (thẻ xác nhận ở overlay của h-cu). true nếu đã bắt đầu. Không bao giờ tự bắt đầu. */
   propose(minutes: number): Promise<boolean>;
+  /** Người dùng vừa nói/gõ thêm cho việc đang chạy: phiên đang tạm dừng vì họ chạm máy thì làm tiếp. Không có → bỏ qua (họ bấm Tiếp tục ở thẻ nổi). */
+  resume?(): boolean;
   /** Cấu hình MCP cho CLI (null nếu không có phiên). Có tác dụng phụ: sao chép máy chủ MCP ra ~/.agent-island. Token chỉ nằm trong `env`. */
   mcp(): CuMcp | null;
   /** Gọi một công cụ qua người gác (cùng lớp gác với MCP). null nếu không có phiên. */
@@ -27,6 +29,7 @@ interface CuModule {
   buildMcpConfig(): { claudeArgs: string[]; codexArgs: string[]; env: Record<string, string> } | null;
   cuSessionActive(): boolean;
   proposeCuSession(minutes?: number): Promise<boolean>;
+  resumeCuSession?(): boolean;
   cuService(): { status(): CuStatusLite; connection(): { port: number; token: string } | null } | null;
 }
 
@@ -38,6 +41,7 @@ export function createCuLink(loader: () => CuModule | null = defaultLoader, fetc
     available() { try { const s = svc()?.status(); return !!s && s.supported && s.enabled; } catch { return false; } },
     active() { try { return !!mod?.cuSessionActive(); } catch { return false; } },
     async propose(minutes) { try { return (await mod?.proposeCuSession(minutes)) === true; } catch { return false; } },
+    resume() { try { return mod?.resumeCuSession?.() === true; } catch { return false; } },
     mcp() {
       try {
         const c = mod?.buildMcpConfig();

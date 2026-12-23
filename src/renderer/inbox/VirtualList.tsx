@@ -1,5 +1,5 @@
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
-import { scrollToReveal, visibleWindow } from "./virtual";
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import { fitHeight, scrollToReveal, visibleWindow } from "./virtual";
 
 export interface VirtualListHandle { reveal(index: number): void; toTop(): void; focus(): void }
 
@@ -33,6 +33,27 @@ export const VirtualList = forwardRef<VirtualListHandle, {
     return () => ro.disconnect();
   }, []);
   useEffect(() => () => cancelAnimationFrame(raf.current), []);
+
+  // Danh sách chiếm đúng chỗ còn lại của khung island: phần trên/dưới (thẻ mã OTP, thanh thao tác, chữ phóng to…) đổi thì tính lại.
+  const active = useRef(activeId);
+  active.current = activeId;
+  useLayoutEffect(() => {
+    const el = box.current, page = el?.parentElement, outer = el?.closest<HTMLElement>(".expanded > .scroll"), frame = outer?.parentElement;
+    if (!el || !page || !outer || !frame) return;
+    const fit = () => {
+      const pad = getComputedStyle(outer), chrome = frame.offsetHeight - outer.clientHeight;
+      const h = fitHeight({ avail: parseFloat(getComputedStyle(frame).maxHeight) - chrome, others: page.offsetHeight - el.offsetHeight + parseFloat(pad.paddingTop) + parseFloat(pad.paddingBottom), rowHeight });
+      if (h === null || el.style.height === `${h}px`) return;
+      el.style.height = `${h}px`;
+      const row = active.current ? document.getElementById(active.current) : null; // khung ngắn lại: hàng đang chọn vẫn phải thấy
+      if (row) el.scrollTop = scrollToReveal({ scrollTop: el.scrollTop, viewportHeight: el.clientHeight, rowHeight, index: Math.round(row.offsetTop / rowHeight) });
+    };
+    fit();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(fit);
+    ro.observe(page); ro.observe(outer);
+    return () => ro.disconnect();
+  }, [rowHeight]);
 
   const onScroll = useCallback(() => {
     // Gộp theo khung hình: cuộn nhanh không dựng lại nhiều hơn một lần mỗi frame.

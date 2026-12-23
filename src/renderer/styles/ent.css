@@ -131,5 +131,6 @@ html[data-motion="reduced"] .ent-sys-fill.ent-sys-fill { transition: none; }
 .ent-sys-warn { display: inline-flex; vertical-align: middle; margin-left: var(--ai-sp-1); }
 
 /* Hệ thống: nút tắt cảnh báo cao đủ bấm (hàng tiêu đề không cao thêm). */
+.ent-sys-head { flex-wrap: wrap; } /* chữ to: cả nút xuống dòng riêng thay vì bẻ đôi chữ của nút cạnh tiêu đề */
 .ent-sys-mute { display: inline-flex; align-items: center; align-self: flex-start; min-height: 28px; }
-.ent-sys-mute:not(:only-child) { align-self: center; margin-block: calc(var(--ai-sp-1) * -1); text-align: end; }
+.ent-sys-mute:not(:only-child) { align-self: center; margin-block: calc(var(--ai-sp-1) * -1); margin-inline-start: auto; text-align: end; }

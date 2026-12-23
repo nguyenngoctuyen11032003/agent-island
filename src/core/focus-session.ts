@@ -150,5 +150,31 @@ export function tick(s: MachineState, now: number, cfg: TickConfig = {}): Step {
   return { state: idle, events };
 }
 
+/** Pha đang chạy được cất ra đĩa để sống qua lần khởi động lại app. `savedAt` = lần cuối biết chắc app còn chạy. */
+export interface SavedRun { state: MachineState; savedAt: number }
+/** Hết giờ trong lúc app tắt mà mở lại trong khoảng này thì vẫn báo; lâu hơn thì lời báo không còn ích gì. */
+export const LATE_END_MS = 2 * 3600_000;
+const MAX_RUN_MS = 7 * 86_400_000;
+const num = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+
+/**
+ * Dựng lại từ bản cất (dữ liệu lạ → đứng yên). Còn giờ → chạy tiếp nguyên mốc cũ. Đã hết giờ lúc app tắt → về idle; phiên tập trung
+ * chỉ ghi phần tới `savedAt` (app tắt thì không biết người dùng còn làm hay không) và không tính là xong phiên.
+ */
+export function resume(raw: unknown, now: number): Step {
+  const idle = idleState(now), r = raw as Partial<SavedRun> | null | undefined, s = r?.state;
+  if (!s || typeof s !== "object" || !num(r?.savedAt)) return { state: idle, events: [] };
+  const sessionsToday = s.day === idle.day && Number.isInteger(s.sessionsToday) && s.sessionsToday >= 0 ? s.sessionsToday : 0;
+  const rest: MachineState = { ...idle, sessionsToday };
+  if ((s.phase !== "focus" && s.phase !== "break" && s.phase !== "timer") || !num(s.startedAt) || !num(s.endsAt) || !num(s.totalMs)
+    || s.totalMs <= 0 || s.totalMs > MAX_RUN_MS || Math.abs(s.endsAt - s.startedAt - s.totalMs) > 1000) return { state: rest, events: [] };
+  const task = s.phase === "focus" ? cleanTaskName(s.task) : "";
+  const run: MachineState = { ...rest, phase: s.phase, startedAt: s.startedAt, endsAt: s.endsAt, totalMs: s.totalMs, task, taskId: s.phase === "focus" ? cleanId(s.taskId) : undefined, label: cleanLabel(s.label) };
+  if (now < run.endsAt) return { state: run, events: [] };
+  const events = settle(run, Math.min(now, r!.savedAt!), false);
+  if (now - run.endsAt <= LATE_END_MS) events.push({ kind: "ended", phase: s.phase });
+  return { state: rest, events };
+}
+
 /** Lúc nên gọi `tick` tiếp theo (ms epoch), hoặc undefined khi idle (không cần timer). */
 export const nextWakeAt = (s: MachineState): number | undefined => (s.phase === "idle" ? undefined : s.endsAt);

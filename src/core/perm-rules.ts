@@ -66,9 +66,17 @@ export function normalizeCommand(command: string): string {
   return command.replace(/\s+/g, " ").trim();
 }
 
+/**
+ * Lệnh shell để so khớp và phân loại: gộp khoảng trắng TRONG dòng nhưng GIỮ xuống dòng, vì xuống dòng là dấu tách lệnh như `;`.
+ * Gộp nó thành khoảng trắng thì "git status⏎node x.js" trông như một lệnh `git status` có tham số và lọt qua tự duyệt.
+ */
+export function normalizeShellCommand(command: string): string {
+  return command.replace(/[^\S\r\n]+/g, " ").replace(/\s*[\r\n]\s*/g, "\n").trim();
+}
+
 /** Đích để khớp quy tắc kind "command": lệnh (shell), đường dẫn (công cụ tệp), URL, truy vấn. Chuỗi rỗng = không có. */
 export function requestTarget(tool: string, input: Record<string, unknown>): string {
-  if (isShellTool(tool)) return normalizeCommand(shellCommandOf(input));
+  if (isShellTool(tool)) return normalizeShellCommand(shellCommandOf(input));
   if (tool === "NotebookEdit") return normalizeCommand(str(input.notebook_path) ?? str(input.file_path) ?? "");
   if (FILE_TOOLS.has(tool)) return normalizeCommand(str(input.file_path) ?? str(input.path) ?? "");
   if (tool === "WebFetch") return normalizeCommand(str(input.url) ?? "");

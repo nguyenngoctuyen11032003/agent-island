@@ -3,7 +3,7 @@
    --aix-accent = màu nhấn của chủ đề island (--accent, 6 chủ đề) hoặc --ai-accent khi chạy ngoài island (trang Cài đặt).
    Tương phản: chữ --ai-fg / --ai-fg-muted ≥ 6,5:1 trên --ai-surface-1..2; huy hiệu --ai-warning trên nền pha 14% ≥ 9:1 (xem test). */
 
-.asp-out, .asp-safe { --aix-accent: var(--accent, var(--ai-accent)); }
+.asp-out, .asp-safe, .asp-mem { --aix-accent: var(--accent, var(--ai-accent)); }
 
 .asp-out { display: flex; flex-direction: column; gap: var(--ai-sp-1); padding: 0 calc(var(--ai-sp-1) / 2); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); color: var(--ai-fg); }
 .asp-sum { position: relative; display: flex; align-items: center; gap: var(--ai-sp-2); width: 100%; min-height: 24px; padding: calc(var(--ai-sp-1) / 2) var(--ai-sp-2); border-radius: var(--ai-r-sm); border: 1px solid transparent; background: transparent;
@@ -37,7 +37,7 @@
 .asp-sample { margin: var(--ai-sp-1) 0 0; padding: var(--ai-sp-2); border-radius: var(--ai-r-sm); background: var(--ai-bg); color: var(--ai-fg); font-family: var(--ai-font-mono); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); line-height: var(--ai-lh-body); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .asp-inbox { display: flex; flex-direction: column; gap: var(--ai-sp-1); padding-top: var(--ai-sp-2); border-top: 1px solid var(--ai-line-strong); }
 .asp-inbox-t { font-weight: var(--ai-fw-semibold); }
-.asp-hint { color: var(--ai-fg-muted); line-height: var(--ai-lh-body); }
+.asp-hint { margin: 0; color: var(--ai-fg-muted); line-height: var(--ai-lh-body); }
 .asp-foot { color: var(--ai-fg-muted); font-variant-numeric: var(--ai-num); }
 
 /* Hướng dẫn từng bước khi thiếu CLI / chưa đăng nhập */
@@ -61,8 +61,16 @@ html[data-motion="reduced"] .asp-sum:active { transform: none; }
 
 /* Tương phản cao (Windows): bỏ nền pha, viền rõ; trạng thái "cần chú ý" đã có chữ + biểu tượng nên không phụ thuộc màu. */
 @media (forced-colors: active) {
-  .asp-out, .asp-safe { --aix-accent: Highlight; }
+  .asp-out, .asp-safe, .asp-mem { --aix-accent: Highlight; }
   .asp-sum[aria-expanded="true"], .asp-sum:hover { outline: 1px solid ButtonText; }
   .asp-badge, .asp-chip, .asp-body, .asp-safe { border: 1px solid CanvasText; }
   .asp-sample, .asp-cmd code { border: 1px solid CanvasText; background: Canvas; }
 }
+
+/* Ghi nhớ của trợ lý: ô nhập dùng hết bề ngang còn lại, nút nằm cùng hàng. */
+.asp-mem { display: flex; flex-direction: column; gap: var(--ai-sp-2); min-width: 0; }
+.asp-mem > :is(.asp-hint, .asp-rows):empty { display: none; }
+.asp-mem .asp-row { align-items: center; }
+.asp-mem .asp-row > :is(input, .asp-name) { flex: 1 1 14em; min-width: 0; width: auto; overflow-wrap: anywhere; }
+.asp-mem .asp-row > label { flex-basis: 100%; margin: 0; }
+.asp-mem > button { align-self: flex-start; }

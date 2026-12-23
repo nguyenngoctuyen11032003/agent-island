@@ -185,3 +185,11 @@ describe("CSS và i18n của trang", () => {
     expect(read("src/renderer/settings-tabs/assistant-core.tsx")).toMatch(/aria-label=\{`\$\{t\("models\.unpin"\)\}/);
   });
 });
+
+describe("Ghi nhớ: xóa một câu phải bấm hai lần", () => {
+  it("nút Xóa là ConfirmButton có tên riêng theo câu, không gọi del ngay ở onClick", () => {
+    const src = read("src/renderer/assistant/MemoryPanel.tsx");
+    expect(src).toMatch(/<ConfirmButton[^>]*mem_deleteYes[^>]*onConfirm=\{\(\) => del\(m\.id\)\}/);
+    expect(src).not.toMatch(/onClick=\{\(\) => void del\(/);
+  });
+});

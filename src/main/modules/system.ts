@@ -182,7 +182,7 @@ export function createSystem(host: ModuleHost, getAgentPids: () => number[]): Ma
           schedule();
         }, Math.min(ms, 2000));
       };
-      offPause = onSystemPause((p) => { if (!p) { void tick(); void readBattery(); } schedule(); battSchedule(); });
+      offPause = onSystemPause((p) => { cpuHighSince = 0; cpuHist.length = 0; if (!p) { void tick(); void readBattery(); } schedule(); battSchedule(); });
       // Cắm/rút sạc: đọc lại ngay, không để tab Hệ thống và cảnh báo "pin yếu" dùng trạng thái sạc cũ tới 5 phút.
       const onPower = () => { void readBattery().then(() => { if (alive) tick(); }); };
       powerMonitor.on("on-ac", onPower); powerMonitor.on("on-battery", onPower);

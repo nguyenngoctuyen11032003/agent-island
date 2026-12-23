@@ -5,6 +5,7 @@ import { fold } from "./models";
 export type UiErrorCode = Exclude<StreamErrorCode, "cancelled"> | "offline";
 
 const RULES: Array<[RegExp, UiErrorCode]> = [
+  [/^khong ket noi duoc toi (claude|codex)/, "offline"],
   [/not.?installed|not found|(khong|chua) (tim )?thay (lenh|claude|codex)|enoent|chua cai/, "not_installed"],
   [/not.?logged|log ?in|login|unauthori[sz]ed|\b401\b|api key|chua (co )?(api key|dang nhap)|authenticat/, "not_logged_in"],
   // Hạn mức token nội bộ (Cài đặt) không phải lỗi nhà cung cấp: không gợi ý "đổi nhà cung cấp/thử lại" như rate_limited.

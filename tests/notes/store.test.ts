@@ -284,3 +284,18 @@ describe("store.exportNote", () => {
     expect(await code(mk({ exportDir: () => "tuong-doi" }).exportNote(m.id))).toBe("bad-dir");
   });
 });
+
+describe("append: ghi âm cuộc họp", () => {
+  const meeting = async () => { const s = mk(); const m = await s.save({ text: "Cuộc họp giao ban" }); return { s, id: m.id }; };
+  it("nhiều đoạn nối cùng lúc: không mất đoạn nào", async () => {
+    const { s, id } = await meeting(); await Promise.all(Array.from({ length: 12 }, (_, i) => s.append(id, `Đoạn ${i} tiếng Việt`)));
+    const { body } = await s.get(id); for (let i = 0; i < 12; i++) expect(body).toContain(`Đoạn ${i} tiếng Việt`);
+    expect(body).not.toContain("\n\n\n");
+  });
+  it("chỉ ghi thêm vào cuối, không viết lại phần đã có (mất điện giữa chừng không làm mất cả cuộc họp)", async () => {
+    const { s, id } = await meeting(); await s.append(id, "Đoạn một");
+    const p = join(notes, id); const raw = Buffer.concat([readFileSync(p), Buffer.from([0xff, 0xfe]), Buffer.from(" \r\n\r\n")]); writeFileSync(p, raw); // byte lạ do trình soạn thảo khác
+    await s.append(id, "Đoạn hai"); const out = readFileSync(p); const keep = raw.length - 5;
+    expect(out.subarray(0, keep).equals(raw.subarray(0, keep))).toBe(true); expect(out.subarray(keep).toString("utf8")).toBe("\n\nĐoạn hai\n");
+  });
+});

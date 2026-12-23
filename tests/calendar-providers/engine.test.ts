@@ -359,6 +359,21 @@ describe("thu hồi và riêng tư", () => {
 });
 
 describe("việc cần làm", () => {
+  it("taskToken: đưa token của tài khoản có quyền Tasks cho mục Việc cần làm; chưa đăng nhập hoặc nhà khác → null; hết hạn thì tự làm mới", async () => {
+    const { w, s } = await gworld();
+    const r = rig(s);
+    expect(await r.eng.taskToken("google")).toBeNull();
+    await connectG(r);
+    const t1 = await r.eng.taskToken("google");
+    expect(t1).toEqual(expect.any(String));
+    expect(await r.eng.taskToken("graph")).toBeNull();
+    const n = w.n;
+    r.clock.t += 2 * 3600_000;
+    const t2 = await r.eng.taskToken("google");
+    expect(w.n).toBe(n + 1);
+    expect(t2).toEqual(expect.any(String));
+    for (const bad of SECRETS) expect(r.logs.join("\n")).not.toContain(bad);
+  });
   it("scope chỉ đọc: completeTask trả false, không gửi PATCH", async () => {
     const { w, s } = await gworld();
     const r = rig(s);

@@ -340,7 +340,10 @@ export function createMedia(host: ModuleHost): MediaModule {
   let auto: boolean | undefined;
   /** Bản exe từng thoát mà chưa in dòng nào (bị phần mềm diệt virus chặn, WinRT lỗi…): dùng PowerShell tới hết phiên app. */
   let nativeBad = false;
-  const nativeExe = (): string | undefined => { const refs = nativeBad ? undefined : winrtRefs(); return refs && nativeProbeExe(join(DATA_DIR, "bin"), "media", MEDIA_CS, undefined, refs); };
+  const nativeExe = (onReady: (exe: string) => void): string | undefined => { const refs = nativeBad ? undefined : winrtRefs(); return refs && nativeProbeExe(join(DATA_DIR, "bin"), "media", MEDIA_CS, undefined, refs, onReady); };
+  /** Exe vừa biên dịch xong, đang chờ dòng đầu để thay PowerShell; phiên đang ghim để gửi lại cho tiến trình mới. */
+  let next: ChildProcessWithoutNullStreams | undefined;
+  let pinned = "";
   const send = (line: string) => { if (proc && !proc.stdin.destroyed && proc.exitCode === null) proc.stdin.write(line + "\n"); };
   return {
     id: "media",
@@ -350,6 +353,7 @@ export function createMedia(host: ModuleHost): MediaModule {
       // start() lần hai (không qua stop): giết bản cũ và gỡ nghe pin trước, không để lại tiến trình PowerShell mồ côi (B5).
       unEco?.(); unEco = undefined;
       const old = proc; proc = undefined; old?.kill();
+      const n = next; next = undefined; n?.kill(); pinned = "";
       const publish = (full: FullState) => {
         last = full;
         const st = publicState(full);
@@ -357,7 +361,6 @@ export function createMedia(host: ModuleHost): MediaModule {
         if (st.status === "Playing") ctx.emit({ key: "now", priority: 1, persistent: true, summary: { icon: "music", text: st.title, sub: st.artist || st.app, tone: "info" }, data: { ...st, art: undefined } });
         else ctx.remove("now");
       };
-      const exe = nativeExe();
       let spoke = false;
       const onLine = host.guard("media", (line: string) => {
         spoke = true;
@@ -373,23 +376,35 @@ export function createMedia(host: ModuleHost): MediaModule {
         const s = r.state;
         publish({ ...s, ...(art?.key === artKeyOf(s.rawApp, s.title, s.artist) ? { art: art.url } : {}) });
       });
+      const hello = (p: ChildProcessWithoutNullStreams) => { for (const l of [`eco:${isPowerSaving() ? 1 : 0}`, ...(auto !== undefined ? [`auto:${auto ? 1 : 0}`] : []), ...(pinned ? [`select:${pinned}`] : [])]) if (!p.stdin.destroyed) p.stdin.write(l + "\n"); };
+      // Lần chạy đầu sau khi cài: PowerShell chạy ngay (~95 MB), exe (~19 MB) biên dịch xong thì thay LIỀN trong phiên này: dòng đầu của exe tới rồi mới dừng PowerShell.
+      const exe = nativeExe((file) => {
+        if (proc !== me || next || nativeBad) return;
+        let on = false;
+        const nx = (next = spawnLines(file, [], (l) => {
+          if (!on) { if (next !== nx) return; on = true; next = undefined; proc = nx; me.kill(); }
+          if (proc === nx) onLine(l);
+        }));
+        nx.on("exit", () => { if (!on) { if (next === nx) { nativeBad = true; next = undefined; } } else if (proc === nx) host.fail("media", new Error("Tiến trình media đã thoát"), true); });
+        hello(nx);
+      });
       const me = exe ? spawnLines(exe, [], onLine) : spawnPs(writeScript("media.ps1", MEDIA_SCRIPT), onLine);
       proc = me;
       if (exe) { const bad = () => { if (!spoke && proc === me) nativeBad = true; }; me.on("exit", bad); me.on("error", (e) => { bad(); if (proc === me && me.pid === undefined) host.fail("media", e, true); }); }
       me.on("exit", () => { if (proc === me) host.fail("media", new Error("Tiến trình media đã thoát"), true); }); // exit của bản đã thay thế không làm hỏng bản mới
-      send(`eco:${isPowerSaving() ? 1 : 0}`);
-      if (auto !== undefined) send(`auto:${auto ? 1 : 0}`);
+      hello(me);
       unEco = onPowerSaving((on) => send(`eco:${on ? 1 : 0}`));
     },
-    stop() { unEco?.(); unEco = undefined; const p = proc; proc = undefined; art = undefined; last = undefined; briefs = []; p?.kill(); },
+    stop() { unEco?.(); unEco = undefined; const p = proc; proc = undefined; art = undefined; last = undefined; briefs = []; pinned = ""; p?.kill(); const n = next; next = undefined; n?.kill(); },
     command(c) { send(c); },
     seek(sec) { if (Number.isFinite(sec) && sec >= 0 && proc && !proc.stdin.destroyed && proc.exitCode === null) proc.stdin.write(`seek:${sec.toFixed(1)}\n`); },
     setShuffle(on) { send(`shuffle:${on ? 1 : 0}`); },
     setRepeat(mode) { if (mode === "off" || mode === "all" || mode === "one") send(`repeat:${mode}`); },
     select(id) {
       if (!proc || proc.stdin.destroyed || proc.exitCode !== null) return false;
-      if (id === null) { send("select:"); return true; }
+      if (id === null) { pinned = ""; send("select:"); return true; }
       if (typeof id !== "string" || !ID_RE.test(id) || !briefs.some((b) => b.id === id)) return false;
+      pinned = id;
       send(`select:${id}`);
       return true;
     },

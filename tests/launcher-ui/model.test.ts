@@ -93,6 +93,16 @@ describe("tiền tố chế độ", () => {
   });
 });
 
+describe("tiền tố chưa có nội dung", () => {
+  const s = { settled: true, count: 0, error: false, slow: false, indexing: false, draft: false };
+  it("'n ' (phím tắt ghi nhanh mở sẵn) là gợi ý cách gõ, không phải 'không có kết quả cho “n”'", () => {
+    for (const mode of ["note", "task", "mail", "event", "calc"] as const) expect(viewOf({ ...s, typed: "n", mode }), mode).toBe("hint");
+    expect(viewOf({ ...s, typed: "zzz", mode: "search" })).toBe("none");
+    expect(viewOf({ ...s, typed: "> zzz", mode: "command" })).toBe("none");
+    expect(viewOf({ ...s, typed: "n", mode: "note", settled: false })).toBe("hint"); // không nháy "đang tìm" khi vừa mở
+  });
+});
+
 describe("phím", () => {
   it("Esc: có chữ thì xóa chữ, hết chữ mới đóng", () => {
     expect(lncKey({ key: "Escape" }, ctx)).toEqual({ type: "clear" });

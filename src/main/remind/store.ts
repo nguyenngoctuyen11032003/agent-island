@@ -22,6 +22,8 @@ export interface ReminderStore {
   /** Dọn nhắc đã bắn quá hạn / quá số lượng. Trả về số mục đã xóa. */
   prune(): number;
   lastError(): string | null;
+  /** reminders.json tồn tại nhưng đang bị khóa nên chưa đọc được: danh sách chưa đầy đủ, dịch vụ cần thử lại. Mỗi lần gọi là một lần thử đọc. */
+  blocked(): boolean;
 }
 
 const clone = (r: StoredReminder): StoredReminder => ({ ...r, trigger: { ...r.trigger } });
@@ -47,6 +49,7 @@ export function sanitize(x: unknown): StoredReminder | undefined {
   if (trigger.kind === "time" && (o.repeat === "daily" || o.repeat === "weekdays")) out.repeat = o.repeat;
   else if (o.repeat === "once") out.repeat = "once";
   if (finite(o.snoozeUntil)) out.snoozeUntil = o.snoozeUntil;
+  if (isRepeating(out) && finite(o.wall) && Number.isInteger(o.wall) && o.wall >= 0 && o.wall < 1440) out.wall = o.wall;
   return out;
 }
 
@@ -61,12 +64,17 @@ export function createReminderStore(opts: ReminderStoreOptions): ReminderStore {
   let err: string | null = null;
   const msg = (e: unknown) => (e instanceof Error ? e.message : String(e)).slice(0, 200);
 
-  function load(): void {
+  let locked = false;
+  function load(readRetries?: number): void {
     const r = readJsonVia<unknown[]>(fs, file, {
       label: "remind", now,
       shape: (p) => (Array.isArray(p) ? p : p && typeof p === "object" && Array.isArray((p as { items?: unknown }).items) ? (p as { items: unknown[] }).items : undefined),
       quarantine: (f, t) => `${f}.corrupt-${t}`,
+      ...(readRetries === undefined ? {} : { readRetries }),
     });
+    locked = r.unreadable;
+    items = [];
+    if (!locked) err = null;
     if (r.unreadable && r.value === undefined) err = "không đọc được reminders.json (đang bị khóa?)";
     const list = r.value;
     if (!list) return;
@@ -84,13 +92,15 @@ export function createReminderStore(opts: ReminderStoreOptions): ReminderStore {
   }
 
   load();
+  /** Còn khóa thì thử đọc lại (không chờ) trước mỗi thao tác: không bao giờ sửa trên danh sách thiếu. */
+  const ensure = (): boolean => { if (locked) load(0); return !locked; };
 
   const store: ReminderStore = {
-    list: () => items.map(clone),
-    get: (id) => { const r = items.find((x) => x.id === id); return r ? clone(r) : undefined; },
+    list: () => { ensure(); return items.map(clone); },
+    get: (id) => { ensure(); const r = items.find((x) => x.id === id); return r ? clone(r) : undefined; },
     add(r) {
       const s = sanitize(r);
-      if (!s || items.some((x) => x.id === s.id)) return false;
+      if (!ensure() || !s || items.some((x) => x.id === s.id)) return false;
       items.push(s);
       persist();
       return true;
@@ -125,6 +135,7 @@ export function createReminderStore(opts: ReminderStoreOptions): ReminderStore {
       return removed;
     },
     lastError: () => err,
+    blocked: () => !ensure(),
   };
   return store;
 }

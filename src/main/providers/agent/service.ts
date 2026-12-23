@@ -6,6 +6,7 @@ import {
 } from "../../../core/agent-mode";
 import { agentSystemPrompt, chatWorkPrompt, claudeAgentArgs, codexAgentArgs, computerSystemPrompt, MAX_TASK_CHARS, type CuMcp } from "../../../core/agent-mode-args";
 import { codexServerArgs, type CodexServerCfg } from "../../../core/agent-mode-codex";
+import { isQuestion } from "../../../core/auto-ground";
 import type { AgentImage, AgentWire } from "../../../core/agent-mode-parse";
 import type { ActiveChatTask } from "../../app/computer-task";
 import type { Resolved } from "../binary";
@@ -17,6 +18,7 @@ import type { CuLink } from "./cu-link";
 import { claudeDriver, codexExecDriver, codexServerDriver, type Driver } from "./drivers";
 import type { AgentProc, AgentProcOpts } from "./process";
 import type { DecideOptions, Decision } from "../../../core/permission-info";
+import { clipMiddle } from "../../../core/prompt-guard";
 
 /**
  * Dịch vụ "Chế độ làm việc": một phiên chạy tại một thời điểm. KHÔNG tự bắt đầu, KHÔNG tự thử lại khi lỗi, KHÔNG gọi model khi người dùng chưa giao việc.
@@ -65,6 +67,8 @@ export interface ApiRunOpts {
   cu: CuLink;
 }
 
+/** Bảo khoan, đợi, dừng: không bao giờ hiểu là đồng ý mở lại phiên điều khiển máy đang tạm dừng (họ bấm Tiếp tục khi sẵn sàng). */
+const HOLD_ON = /(?<!\p{L})(?:khoan|đợi|chờ|dừng|ngừng|ngưng|tạm|từ từ|wait|hold on|hold off|stop|pause)(?!\p{L})/iu;
 export type StartInput = { task: string; cwd: string; level?: AgentLevel; cu?: boolean; route?: "cli" | "api"; provider?: "auto" | AgentProvider;
   /**
    * Việc thao tác máy gọi từ trợ lý chat: không cần bật Chế độ làm việc (cổng là công tắc Điều khiển máy + phiên người dùng đồng ý),
@@ -77,7 +81,9 @@ export type StartInput = { task: string; cwd: string; level?: AgentLevel; cu?: b
    */
   chat?: boolean;
   /** Cuộc trò chuyện đã giao việc (cả `computer` lẫn `work`): kết quả mỗi lượt quay về đó; tin tiếp theo nối tiếp phiên. */
-  convId?: string };
+  convId?: string;
+  /** `cwd` là dự án người dùng nêu tên (không phải thư mục mặc định): không được chạy trong phiên đang mở ở thư mục khác. */
+  dirChosen?: boolean };
 const COMPUTER_MIN_STEPS = 200;
 const COMPUTER_MIN_SHOTS = 150;
 /** Thao tác máy dùng đúng mức suy nghĩ mặc định của CLI (trước đây ép "low"/"medium" nên làm kém hơn hẳn bản gốc). */
@@ -91,6 +97,8 @@ const INTERRUPT_GRACE_MS = 300;
 /** Việc trước của cùng cuộc trò chuyện còn được nhắc lại cho phiên mới trong khoảng này. */
 const PAST_MS = 2 * 3600_000;
 const MAX_PAST = 8;
+/** Báo cáo cuối một lượt: đủ dài để không cụt kết quả (kho trò chuyện nhận tối đa 24 000 ký tự mỗi tin). */
+const REPORT_MAX = 20_000;
 export type StartResult = { ok: true; id: string; /** Việc từ chat đang xếp hàng chờ việc trước xong (chạy tuần tự, không bao giờ hai CLI cùng lúc). */ queued?: true; /** Đã chen thêm vào việc đang chạy của cùng cuộc trò chuyện. */ steered?: true } | { ok: false; code: StartFailCode; message?: string };
 export type StartFailCode = "cu-declined" | "disabled" | "busy" | "empty-task" | "bad-cwd" | "cwd-broad" | "no-provider" | "unsafe-args" | "spawn-failed" | "api-not-ready" | "invalid";
 
@@ -107,6 +115,9 @@ export const isTerminal = (s: AgentRunState): boolean => TERMINAL.includes(s);
 const STEERABLE: readonly AgentRunState[] = ["starting", "running", "waiting"];
 
 interface Pending { cancel(): void; permItem: number; toolId?: string }
+/** Việc đang khởi động (dò CLI, chờ đồng ý điều khiển máy…): chưa có phiên nhưng đã dừng được và nhận thêm yêu cầu. */
+interface Opening { inp: StartInput; at: number; extra: string[]; cancelled: boolean }
+const sameDir = (a: string, b: string): boolean => resolve(a).toLowerCase() === resolve(b).toLowerCase();
 
 class Run {
   items: AgentItem[] = [];
@@ -153,7 +164,7 @@ export class AgentService {
   private emitTimer: unknown = null;
   private seq = 0;
   /** Đã giành quyền khởi động (gán ĐỒNG BỘ ở đầu start(), trước mọi await): `this.run` chỉ được gán sau các await nên không đủ để chặn đua. */
-  private starting = false;
+  private opening: Opening | null = null;
   private queue: StartInput[] = [];
   private draining = false;
   private serverBadAt = -Infinity;
@@ -228,14 +239,19 @@ export class AgentService {
     const joined = this.join(inp);
     if (joined) return joined;
     // Việc từ chat gặp lúc việc KHÁC đang chạy: xếp hàng thay vì từ chối.
-    if (this.starting || ((inp.chat || inp.computer) && this.run && STEERABLE.includes(this.run.state))) return this.enqueue(inp);
-    this.starting = true;
-    try { return await this.startNow(inp); } finally { this.starting = false; this.afterChange(); }
+    if (this.opening || ((inp.chat || inp.computer) && this.run && STEERABLE.includes(this.run.state))) return this.enqueue(inp);
+    try { return await this.open(inp); } finally { this.afterChange(); }
+  }
+
+  private async open(inp: StartInput): Promise<StartResult> {
+    const o: Opening = this.opening = { inp, at: this.d.now(), extra: [], cancelled: false };
+    try { return await this.startNow(inp, o); } finally { this.opening = null; }
   }
 
   /** Việc `inp` có thuộc phiên đang mở `r` không: cùng cuộc trò chuyện, cùng loại việc (hoặc phiên có sẵn điều khiển máy), cùng nhà cung cấp. */
   private belongs(r: Run, inp: StartInput): boolean {
     if (!inp.convId || r.convId !== inp.convId.slice(0, 200) || !r.driver?.live) return false;
+    if (inp.dirChosen && !sameDir(inp.cwd, r.cwd)) return false;
     if (inp.computer ? !(r.computer || (r.chat && r.cu)) : !(inp.chat && r.chat)) return false;
     return !inp.provider || inp.provider === "auto" || inp.provider === r.provider;
   }
@@ -244,7 +260,7 @@ export class AgentService {
   private join(inp: StartInput): StartResult | null {
     const r = this.run;
     if (!r || r.ended || !STEERABLE.includes(r.state) || !this.belongs(r, inp)) return null;
-    return this.steer(inp.task).ok ? { ok: true, id: r.id, steered: true } : null;
+    return this.steerIn(inp.task).ok ? { ok: true, id: r.id, steered: true } : null;
   }
 
   private enqueue(inp: StartInput): StartResult {
@@ -260,15 +276,14 @@ export class AgentService {
     if (this.draining) return;
     this.draining = true;
     try {
-      while (this.queue.length && !this.starting) {
+      while (this.queue.length && !this.opening) {
         const cur = this.run;
         // Chỉ chạy khi không còn việc đang làm: phiên đã kết thúc, hoặc chỉ đang chờ tin tiếp mà kết quả đã báo (startNow khép nó lại).
         const idle = !cur || isTerminal(cur.state) || (cur.state === "followup" && cur.reported);
         if (!idle) return;
         const next = this.queue.shift()!;
-        this.starting = true;
         let res: StartResult;
-        try { res = await this.startNow(next); } catch (e) { res = { ok: false, code: "spawn-failed", message: (e as Error).message }; } finally { this.starting = false; }
+        try { res = await this.open(next); } catch (e) { res = { ok: false, code: "spawn-failed", message: (e as Error).message }; }
         if (!res.ok && next.convId && this.d.chatResult) {
           const vi = this.d.lang() === "vi";
           try { this.d.chatResult({ convId: next.convId.slice(0, 200), ok: false, text: vi ? `Không bắt đầu được việc đã xếp hàng (${res.code}${res.message ? `: ${res.message}` : ""}).` : `Could not start the queued task (${res.code}${res.message ? `: ${res.message}` : ""}).`, provider: "claude" }); } catch { /* chat đã đóng */ }
@@ -278,7 +293,7 @@ export class AgentService {
     } finally { this.draining = false; }
   }
 
-  private async startNow(inp: StartInput): Promise<StartResult> {
+  private async startNow(inp: StartInput, o: Opening): Promise<StartResult> {
     const s = this.d.settings();
     const computer = inp.computer === true;
     const chat = !computer && inp.chat === true;
@@ -290,7 +305,8 @@ export class AgentService {
     // Cùng cuộc trò chuyện giao tiếp việc khi phiên trước đang chờ: nối tiếp đúng phiên đó (agent còn nhớ việc đã làm).
     const cur = this.run;
     // Thao tác máy: chỉ nối tiếp khi phiên điều khiển máy vẫn là phiên cũ (tiến trình đang giữ khóa của phiên đó).
-    if (cur && cur.state === "followup" && this.belongs(cur, inp) && (!computer || (this.d.cu.active() && this.cuKey(this.d.cu.mcp()) === cur.cuKey))) {
+    // Mức quyền đã đổi: phiên cũ vẫn giữ mức lúc mở, nên phải mở phiên mới.
+    if (cur && cur.state === "followup" && cur.canFollowUp && this.belongs(cur, inp) && (computer || !inp.level || inp.level === cur.level) && (!computer || (this.d.cu.active() && this.cuKey(this.d.cu.mcp()) === cur.cuKey))) {
       const r = this.send(task);
       return r.ok ? { ok: true, id: cur.id } : { ok: false, code: "busy" };
     }
@@ -306,7 +322,7 @@ export class AgentService {
     if (parse(cwd).root.toLowerCase() === cwd.toLowerCase() || cwd.toLowerCase() === home.toLowerCase()) return { ok: false, code: "cwd-broad" };
 
     const route = inp.route ?? "cli";
-    if (route === "api" && !computer) return this.startApi(task, cwd, level, s);
+    if (route === "api" && !computer) return this.startApi(task, cwd, level, s, o);
 
     const probes = await this.d.probes().catch(() => ({}) as { claude?: ProviderProbe; codex?: ProviderProbe });
     const pick: ProviderPick = pickAgentProvider(inp.provider ?? s.provider, probes);
@@ -346,7 +362,8 @@ export class AgentService {
     if (bad.length) { this.d.log(`[work] đối số bị từ chối: ${bad.join("; ")}`); return { ok: false, code: "unsafe-args", message: bad[0] }; }
 
     const now = this.d.now();
-    const r = new Run(`w${now.toString(36)}${(++this.seq).toString(36)}`, provider, pick.reason, level, cwd, task, now, now + s.maxMinutes * 60_000, !!cuMcp, notes, true);
+    const said = [task, ...o.extra].join("\n\n");
+    const r = new Run(`w${now.toString(36)}${(++this.seq).toString(36)}`, provider, pick.reason, level, cwd, said, now, now + s.maxMinutes * 60_000, !!cuMcp, notes, true);
     r.cuKey = this.cuKey(cuMcp);
     r.computer = computer;
     r.chat = chat;
@@ -356,12 +373,14 @@ export class AgentService {
     r.maxSteps = computer ? Math.max(s.maxSteps, COMPUTER_MIN_STEPS) : s.maxSteps;
     r.maxScreenshots = computer ? Math.max(s.maxScreenshots, COMPUTER_MIN_SHOTS) : s.maxScreenshots;
     this.run = r;
-    this.add(r, { k: "user", text: cleanAgentText(task, MAX_ITEM_TEXT) });
+    for (const t of [task, ...o.extra]) this.add(r, { k: "user", text: cleanAgentText(t, MAX_ITEM_TEXT) });
     for (const n of notes) this.note(r, n);
+    // Người dùng đã bảo dừng (hoặc app đang thoát) trong lúc khởi động: không mở CLI nào cả.
+    if (o.cancelled) { r.stopReason = "user"; this.finalize(r, "stopped"); return { ok: true, id: r.id }; }
     r.deadlineTimer = this.d.setTimeout(() => this.stop("minutes"), s.maxMinutes * 60_000);
 
     const env = { ...childEnv(bin), ...(cuMcp?.env ?? {}) };
-    const full = this.withPast(convId, task);
+    const full = this.withPast(convId, said);
     const useExec = (firstTask: string) => {
       r.canFollowUp = false;
       const code = level === "ask" ? "codex-ask-readonly" : "codex-no-escalation";
@@ -433,6 +452,22 @@ ${task}`;
 
   /** Chen thêm yêu cầu vào việc đang chạy (hoặc nối tiếp nếu vừa xong lượt). `convId`: chỉ khi việc đó thuộc đúng cuộc trò chuyện. */
   steer(text: unknown, convId?: string): { ok: boolean; code?: string } {
+    const res = this.steerIn(text, convId);
+    // Đây là lời của chính người dùng: nếu họ vừa chạm máy làm phiên tạm dừng để gõ câu này thì làm tiếp luôn. (Hành động đang giữ không tự chạy: trợ lý phải nhìn lại màn hình trước.)
+    // Từ chat (`convId`) thì mô hình mới là bên chọn "thêm vào việc này": câu hỏi của người dùng không tính là đồng ý làm tiếp, thẻ Tiếp tục vẫn chờ họ bấm.
+    if (res.ok && this.run?.cu && !this.run.ended && !(typeof text === "string" && HOLD_ON.test(text.normalize("NFC"))) && !(convId !== undefined && typeof text === "string" && isQuestion(text))) this.d.cu.resume?.();
+    return res;
+  }
+
+  /** Như `steer` nhưng không đụng phiên điều khiển máy (yêu cầu do trợ lý giao lại cũng đi đường này). */
+  private steerIn(text: unknown, convId?: string): { ok: boolean; code?: string } {
+    const o = this.opening;
+    if (o && !o.cancelled && convId !== undefined && o.inp.convId === convId) {
+      const t = typeof text === "string" ? text.trim().slice(0, MAX_TASK_CHARS) : "";
+      if (!t) return { ok: false, code: "empty-task" };
+      o.extra.push(t);
+      return { ok: true };
+    }
     const r = this.run;
     if (!r || r.ended || (convId !== undefined && r.convId !== convId.slice(0, 200))) return { ok: false, code: "not-running" };
     if (r.state === "followup") return this.send(text);
@@ -450,8 +485,10 @@ ${task}`;
 
   /** Việc giao từ chat đang mở (đang làm / chờ duyệt / vừa xong và còn nhớ). */
   activeTask(): ActiveChatTask | null {
+    const o = this.opening;
+    if (o?.inp.convId && !o.cancelled) return { id: "opening", convId: o.inp.convId, kind: o.inp.computer ? "computer" : "work", provider: o.inp.provider === "codex" ? "codex" : "claude", state: "running", task: cleanAgentText(o.inp.task, 600), startedAt: o.at, steps: 0, steers: o.extra.slice(-5).map((x) => cleanAgentText(x, 300)), queued: this.queue.length };
     const r = this.run;
-    if (!r || r.ended || !r.convId || r.provider === "api") return null;
+    if (!r || r.ended || !r.convId || r.provider === "api" || (r.state === "followup" && !r.canFollowUp)) return null;
     const state = r.state === "waiting" ? "waiting" : r.state === "followup" ? "followup" : STEERABLE.includes(r.state) ? "running" : null;
     if (!state) return null;
     const rev = [...r.items].reverse();
@@ -468,13 +505,15 @@ ${task}`;
   stopTask(convId?: string): boolean {
     const r = this.run;
     const mine = (id: string | undefined) => convId === undefined || id === convId;
+    const o = this.opening;
+    if (o?.inp.convId && mine(o.inp.convId)) { o.cancelled = true; this.queue = this.queue.filter((q) => !mine(q.convId)); return true; }
     if (r && !r.ended && r.convId && mine(r.convId) && STEERABLE.includes(r.state)) return this.stop("user", this.queue.filter((q) => !mine(q.convId)));
     const before = this.queue.length;
     this.queue = this.queue.filter((q) => !mine(q.convId));
     return this.queue.length < before;
   }
 
-  private async startApi(task: string, cwd: string, level: AgentLevel, s: AgentModeSettings): Promise<StartResult> {
+  private async startApi(task: string, cwd: string, level: AgentLevel, s: AgentModeSettings, o: Opening): Promise<StartResult> {
     const key = await this.d.api?.key().catch(() => undefined);
     if (!this.d.api || !key || !apiRouteAllowed(s.api, true)) return { ok: false, code: "api-not-ready" };
     if (!this.d.cu.active()) { const ok = await this.d.cu.propose(Math.min(s.maxMinutes, 30)); if (!ok) return { ok: false, code: "api-not-ready", message: "cu-declined" }; }
@@ -482,6 +521,7 @@ ${task}`;
     const r = new Run(`w${now.toString(36)}${(++this.seq).toString(36)}`, "api", "api", level, cwd, task, now, now + s.maxMinutes * 60_000, true, ["api-billed"], false);
     this.run = r;
     this.add(r, { k: "user", text: cleanAgentText(task, MAX_ITEM_TEXT) });
+    if (o.cancelled) { r.stopReason = "user"; this.finalize(r, "stopped"); return { ok: true, id: r.id }; }
     this.note(r, "api-billed");
     r.state = "running";
     r.maxSteps = s.maxSteps;
@@ -558,17 +598,17 @@ ${task}`;
           return;
         }
         // Yêu cầu chen tới sát lúc xong: CLI chạy tiếp một lượt nữa; giữ kết quả này, báo gộp khi xong hẳn.
-        if (w.more) { const part = cleanAgentText(w.text || r.textTurn, 4000); if (part) r.partials.push(part); r.textTurn = ""; return; }
+        if (w.more) { const part = cleanAgentText(w.text || r.textTurn, REPORT_MAX); if (part) r.partials.push(part); r.textTurn = ""; return; }
         // Hết lượt: hạn thời gian của lượt này xong việc (phiên chờ tin tiếp do bộ hẹn nhàn rỗi lo; lượt sau có hạn mới).
         if (r.deadlineTimer) { this.d.clearTimeout(r.deadlineTimer); r.deadlineTimer = undefined; }
-        const summary = cleanAgentText([...r.partials.splice(0), w.text || r.textTurn].filter(Boolean).join("\n\n"), 4000);
+        const summary = cleanAgentText([...r.partials.splice(0), w.text || r.textTurn].filter(Boolean).join("\n\n"), REPORT_MAX);
         r.summary = summary || r.summary;
         r.textTurn = "";
         this.report(r, true, summary || r.summary || "");
         if (r.canFollowUp) {
           r.state = "followup";
           this.clearIdle(r);
-          r.idleTimer = this.d.setTimeout(() => { if (r.state === "followup") { r.proc?.endInput(); } }, IDLE_END_MS);
+          r.idleTimer = this.d.setTimeout(() => { if (r.state === "followup") { r.canFollowUp = false; r.proc?.endInput(); } }, IDLE_END_MS);
         } else { r.state = "done"; r.proc?.endInput(); }
         this.afterChange(); // trạng thái đã chuyển (followup/done): việc xếp hàng kế tiếp được chạy
         return;
@@ -645,8 +685,10 @@ ${task}`;
   /** Dừng ngay: từ chối mọi duyệt đang chờ, giết cả cây tiến trình theo PID. */
   stop(reason: AgentStopReason = "user", /** Việc xếp hàng giữ lại (của cuộc trò chuyện khác). */ keep: StartInput[] = []): boolean {
     this.queue = keep;
+    const o = this.opening;
+    if (o) o.cancelled = true;
     const r = this.run;
-    if (!r || r.ended) return false;
+    if (!r || r.ended) return !!o;
     r.stopReason = reason;
     this.finalize(r, "stopped");
     if (reason !== "user") this.note(r, `stop-${reason}`);
@@ -720,10 +762,10 @@ ${task}`;
     if (r.reported || !r.convId) return;
     r.reported = true;
     this.past.delete(r.convId);
-    this.past.set(r.convId, { at: this.d.now(), task: cleanAgentText([r.task, ...r.steers].join("\n+ "), 2000), result: cleanAgentText(text, 3000) });
+    this.past.set(r.convId, { at: this.d.now(), task: cleanAgentText([r.task, ...r.steers].join("\n+ "), 2000), result: clipMiddle(cleanAgentText(text, REPORT_MAX), 3000) });
     if (this.past.size > MAX_PAST) this.past.delete(this.past.keys().next().value!);
     if (!this.d.chatResult) return;
-    try { this.d.chatResult({ convId: r.convId, ok, text: cleanAgentText(text, 4000), provider: r.provider, ...(r.model ? { model: r.model } : {}) }); } catch { /* chat đã đóng */ }
+    try { this.d.chatResult({ convId: r.convId, ok, text: cleanAgentText(text, REPORT_MAX), provider: r.provider, ...(r.model ? { model: r.model } : {}) }); } catch { /* chat đã đóng */ }
   }
 
   private finishError(r: Run, code: string, message: string, hint?: string) {

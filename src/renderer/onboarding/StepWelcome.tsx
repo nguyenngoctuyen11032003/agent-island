@@ -28,7 +28,7 @@ export function StepWelcome({ ctx }: { ctx: StepCtx }) {
         <h2 className="ob-h2" id="ob-lang-h">{t("langLabel")}</h2>
         <ChoiceGroup<Lang> label={t("langLabel")} value={state.lang} onChange={(l) => void pick(l)}
           options={[{ value: "vi", label: t("langVi") }, { value: "en", label: t("langEn") }]} />
-        <p className="ob-note">{t("langGuess", { lang: guessed === "vi" ? t("langVi") : t("langEn") })}</p>
+        <p className="ob-note">{t(guessed === state.lang ? "langGuess" : "langOwn", { lang: guessed === "vi" ? t("langVi") : t("langEn") })}</p>
         {err && <CallStatus state={{ status: "error", message: `${t("langErr")}: ${err}` }} />}
       </Card>
       <ul className="ob-facts">

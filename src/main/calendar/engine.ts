@@ -89,6 +89,8 @@ export interface AccountEngine {
   completeTask(accountId: string, taskId: string): Promise<boolean>;
   /** Việc của mọi tài khoản (từ cache). */
   tasks(): TaskItem[];
+  /** Access token còn hạn của tài khoản đầu tiên có quyền Tasks/To Do (cho đồng bộ "Việc cần làm"); null nếu chưa đăng nhập. Không log. */
+  taskToken(provider: "google" | "graph"): Promise<string | null>;
 }
 
 /** Chờ trước lần thử kế tiếp: 30 s × 2^(n−1), tối đa 1 giờ, "jitter đều" trong [base/2, base]. */
@@ -454,5 +456,13 @@ export function createAccountEngine(d: EngineDeps): AccountEngine {
       return true;
     },
     tasks: () => [...runtimes.values()].flatMap((rt) => rt.cache.tasks),
+    async taskToken(provider) {
+      await ready;
+      for (const [id, rt] of runtimes) {
+        if (rt.rec.provider !== provider || !scopesOf(provider, rt.rec.secret).includes("tasks")) continue;
+        try { return await tms[provider].access(id); } catch (e) { log(`task-token ${isProviderError(e) ? e.code : "internal"}`); }
+      }
+      return null;
+    },
   };
 }

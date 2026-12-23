@@ -35,6 +35,14 @@ export function isBusyError(e: unknown): boolean {
   return /database is locked|SQLITE_BUSY/i.test(String(x.message ?? ""));
 }
 
+/** SQLITE_CORRUPT (11, kể cả mã mở rộng) / SQLITE_NOTADB (26): tệp DB hỏng, thử lại bao nhiêu lần cũng vậy. */
+export function isCorruptError(e: unknown): boolean {
+  const x = e as { errcode?: number; message?: string; cause?: unknown } | undefined;
+  if (!x) return false;
+  const c = typeof x.errcode === "number" ? x.errcode & 0xff : 0;
+  return c === 11 || c === 26 || /file is not a database|disk image is malformed/i.test(String(x.message ?? "")) || (x.cause !== undefined && isCorruptError(x.cause));
+}
+
 const fix = (p: SqlValue[]): SqlValue[] => p.map((v) => (v === undefined ? null : v));
 
 export function openSqlite(path: string, opts: OpenOptions = {}): SqliteDb {

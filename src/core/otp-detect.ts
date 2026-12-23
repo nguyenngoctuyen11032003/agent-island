@@ -27,13 +27,20 @@ const vn = (phrase: string): string => phrase.split("").map((c) => (c === " " ? 
 const STRONG_SRC = [
   // tiếng Anh
   "otp", "one[- ]?time\\s+(?:pass(?:word|code)?|code|pin)", "verification\\s+(?:code|pin|number)", "verify(?:ing)?\\s+code",
-  "security\\s+code", "(?:log[- ]?in|log\\s+in|sign[- ]?in)\\s+code", "auth(?:entication|orization)?\\s+code", "confirmation\\s+code",
+  "security\\s+code(?!\\s+(?:review|audit|scan|change|fix))", "(?:log[- ]?in|log\\s+in|sign[- ]?in)\\s+code", "auth(?:entication|orization)?\\s+code(?!\\s+(?:flow|grant|review|path))", "confirmation\\s+code",
   "passcode", "(?:2fa|mfa|two[- ]factor|2[- ]step)\\s*(?:code|pin|token)?", "access\\s+code", "activation\\s+code", "transaction\\s+(?:code|password)",
   // tiếng Việt
   vn("ma otp"), vn("ma xac thuc"), vn("ma xac minh"), vn("ma xac nhan"), vn("ma dang nhap"), vn("ma bao mat"), vn("ma kich hoat"),
-  vn("mat khau mot lan"), vn("ma giao dich"), vn("ma smart otp"), vn("xac thuc otp"),
+  vn("mat khau mot lan"), vn("ma giao dich otp"), vn("ma smart otp"), vn("xac thuc otp"), vn("ma pin"),
 ].join("|");
 const STRONG = new RegExp(`(?<![\\p{L}\\p{N}])(?:${STRONG_SRC})(?![\\p{L}\\p{N}])`, "giu");
+
+/**
+ * "Mã giao dịch" trong tin ngân hàng/ví gần như luôn là số tham chiếu của giao dịch ĐÃ XONG ("Mã giao dịch: 12345678. Bạn đã chuyển…"), không phải OTP.
+ * Chỉ coi là mã khi chính tin đó nói đây là mã dùng một lần: có hạn dùng hoặc dặn không đưa cho ai.
+ */
+const TXN_BEFORE = new RegExp(`(?<![\\p{L}\\p{N}])${vn("ma giao dich")}(?:\\s+${vn("cua")}\\s+(?:${vn("ban")}|${vn("quy khach")}))?\\s*(?:${vn("la")}|[:=])?\\s*$`, "iu");
+const ONE_TIME_HINT = new RegExp(`${vn("khong")}\\s+(?:${vn("chia se")}|${vn("cung cap")}|${vn("tiet lo")})|${vn("hieu luc")}|${vn("het han")}`, "iu");
 
 /** Cụm yếu đứng NGAY trước số (chỉ khoảng trắng/dấu giữa): "your code is 1234", "code: 1234", "mã của bạn là 1234", "mã: 1234". */
 const WEAK_BEFORE = new RegExp(
@@ -49,7 +56,7 @@ const WEAK_BEFORE = new RegExp(
  */
 const AFTER = new RegExp(
   `^\\s*(?:\\(?otp\\)?|(?:(?:is|${vn("la")})\\s+(?:your|the|my|${vn("ma")}|${vn("cua")})\\b[^.\\n]{0,50}?(?:code|pin|otp|passcode|${vn("ma")}|${vn("mat khau")}))`
-  + `|(?<inv>(?:to|${vn("de")})\\s+(?:verify|log\\s*in|login|sign\\s*in|confirm|authenticate|activate|complete\\s+(?:your\\s+)?(?:login|sign[- ]?in|verification)|${vn("xac thuc")}|${vn("xac minh")}|${vn("xac nhan")}|${vn("dang nhap")}|${vn("kich hoat")}|${vn("hoan tat")})))`, "iu");
+  + `|(?<inv>(?:to|${vn("de")})\\s+(?:verify|log\\s*in|login|sign\\s*in|confirm|authenticate|activate|complete\\s+(?:your\\s+)?(?:login|sign[- ]?in|verification)|${vn("xac thuc")}|${vn("xac minh")}|${vn("xac nhan")}|${vn("dang nhap")}|${vn("kich hoat")}|${vn("hoan tat")})|for\\s+(?:authentication|verification|log[- ]?in|sign[- ]?in)))`, "iu");
 /** Động từ + "mã/code" ngay trước số: "Use code 123456", "Nhập mã 123456" (chỉ hợp lệ khi AFTER cũng khớp, xem hasContext). */
 const IMPERATIVE_BEFORE = new RegExp(
   `(?<![\\p{L}\\p{N}])(?:(?:use|enter|type|input|submit)\\s+(?:the\\s+|your\\s+)?(?:code|otp|pin)|(?:${vn("nhap")}|${vn("dung")}|${vn("su dung")}|${vn("dien")})\\s+(?:${vn("ma")}(?:\\s+(?:otp|${vn("xac thuc")}|${vn("xac minh")}))?)?|(?:use|enter|type|input|submit))\\s*[:=]?\\s*$`, "iu");
@@ -60,11 +67,11 @@ const NOT_BEFORE_WORDS = [
   "stk", "so tk", "tk", "so tai khoan", "account number", "account no", "acct", "a/c", "don hang", "ma don", "ma van don", "van don", "order", "tracking", "hoa don", "invoice",
   "sdt", "so dien thoai", "dien thoai", "phone", "hotline", "tel", "so tien", "amount", "balance", "so du", "phong", "room", "tang", "floor", "pr", "pull request",
   "issue", "ticket", "line", "dong", "build", "version", "phien ban", "nam", "year", "zip", "postal", "ma buu dien", "buu dien", "cmnd", "cccd", "mst", "ma so thue",
-  "sku", "ref", "reference", "ma tham chieu", "ma so", "so hop dong", "hop dong", "so hieu", "chuong", "tuyen", "so seri", "seri", "serial",
+  "sku", "ref", "reference", "ma tham chieu", "ma so", "so hop dong", "hop dong", "so hieu", "chuong", "tuyen", "so seri", "seri", "serial", "rfc", "id",
 ];
 const NOT_BEFORE = new RegExp(`(?<![\\p{L}\\p{N}])(?:${NOT_BEFORE_WORDS.map(vn).join("|")})\\s*[:#.]?\\s*$`, "iu");
 /** "zip code is 100000", "promo code: 123456", "error code 404…": từ đứng ngay trước chữ "code" cho thấy KHÔNG phải mã xác thực. */
-const NOT_CODE_WORDS = "zip|postal|post|area|country|dial(?:ing)?|promo(?:tion(?:al)?)?|discount|coupon|voucher|gift|referral|invite|error|status|exit|color|colour|product|source|tracking";
+const NOT_CODE_WORDS = "zip|postal|post|area|country|dial(?:ing)?|promo(?:tion(?:al)?)?|discount|coupon|voucher|gift|referral|invite|error|status|exit|color|colour|product|source|tracking|order|booking|reservation|qr|bar|employee|staff|student|customer|member|class|course|room|item|model|part|stock|tax";
 const NOT_CODE_KIND = new RegExp(`(?<![\\p{L}\\p{N}])(?:${NOT_CODE_WORDS})\\s*$`, "iu");
 /** Cùng danh sách nhưng nằm TRONG cụm yếu ("your promo code is"). */
 const NOT_CODE_INSIDE = new RegExp(`(?<![\\p{L}\\p{N}])(?:${NOT_CODE_WORDS})\\s+code`, "iu");
@@ -125,6 +132,13 @@ const KNOWN_NUMBERS = new RegExp(
   + "|(?:[$€£]\\s?)?\\d[\\d.,]*\\s?(?:vnd|vnđ|đồng|dong|usd|eur)(?![\\p{L}\\p{N}])|\\d[\\d.,]*\\s?[đd](?![\\p{L}\\p{N}])", "giu");
 const stripKnownNumbers = (s: string): string => s.replace(KNOWN_NUMBERS, " ");
 
+/** Trông như năm (1990–2099): "OTP hết hạn 2026" không phải mã; chỉ nhận khi đứng sát sau "là", "is", ":"… */
+const YEAR = /^(?:199\d|20\d\d)$/;
+const TIGHT = new RegExp(`(?:^|(?:is|${vn("la")}|[:=-]))\\s*$`, "iu");
+const OWN_CODE = /^\s*(?:is|là|la|[:=-])?\s*\d{4}/iu;
+/** Giữa số và từ khóa đứng sau chỉ được có dấu câu và từ nối. */
+const LINK_ONLY = new RegExp(`^[^\\p{L}\\p{N}]*(?:(?:is|as|your|the|my|a|${vn("la")}|${vn("lam")}|${vn("cua")}|${vn("ban")})[^\\p{L}\\p{N}]+)*$`, "iu");
+
 // ---- lõi ----------------------------------------------------------------------------------------------------------
 function hasContext(text: string, start: number, end: number): boolean {
   const before = text.slice(Math.max(0, start - BEFORE_WINDOW), start);
@@ -138,7 +152,7 @@ function hasContext(text: string, start: number, end: number): boolean {
   for (let m = STRONG.exec(before); m; m = STRONG.exec(before)) last = m.index + m[0].length;
   if (last >= 0) {
     const between = stripKnownNumbers(before.slice(last)); // số tiền/số tài khoản không tính vào khoảng cách và không chặn
-    if (between.length <= KEYWORD_GAP && !/\d{4}/.test(between)) return true;
+    if (between.length <= KEYWORD_GAP && !/\d{4}/.test(between) && (!YEAR.test(text.slice(start, end)) || TIGHT.test(between))) return true;
   }
   // 2) cụm yếu ngay trước ("your code is", "mã của bạn là", "code:").
   const weak = WEAK_BEFORE.exec(before);
@@ -152,7 +166,13 @@ function hasContext(text: string, start: number, end: number): boolean {
   // 4) từ khóa mạnh đứng ngay sau số trong cùng câu ("123456 - mã OTP của bạn" đã có ở AFTER; "123456 OTP" ở đây).
   STRONG.lastIndex = 0;
   const s = STRONG.exec(after.slice(0, 40));
-  return s !== null && s.index <= 24 && !/[.\n]/.test(after.slice(0, s.index));
+  if (s && s.index <= 24 && !/[.\n]/.test(after.slice(0, s.index))) {
+    // Từ khóa ấy có mã RIÊNG ngay sau nó ("ID 82910345 passcode 482913") hoặc giữa hai bên là câu chuyện khác ("19001234 hỗ trợ mã OTP") → không phải mã này.
+    if (OWN_CODE.test(after.slice(s.index + s[0].length))) return false;
+    return LINK_ONLY.test(after.slice(0, s.index));
+  }
+  // 5) "mã giao dịch … là 482913" kèm lời dặn kiểu mã một lần.
+  return TXN_BEFORE.test(before) && ONE_TIME_HINT.test(text.slice(0, 600));
 }
 
 const nfc = (s: string): string => (/[\u0300-\u036f]/.test(s) ? s.normalize("NFC") : s);

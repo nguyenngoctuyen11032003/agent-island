@@ -14,6 +14,9 @@ app.whenReady().then(() => {
   const page = arg("page", "index.html"); // tasks.html = ứng dụng giả của bộ tác vụ (scripts/cu/tasks.mjs), chọn ứng dụng bằng --hash=<id>
   if (!/^[a-z-]+\.html$/.test(page)) { app.quit(); return; }
   win.loadFile(path.join(__dirname, page), { hash: arg("hash", "") });
+  // screenX của cửa sổ không khung tính cả viền kéo giãn vô hình (lệch 7 DIP so với nội dung): đưa gốc NỘI DUNG thật cho oracle của harness.
+  const origin = () => { const b = win.getContentBounds(); void win.webContents.executeJavaScript(`window.__origin=${JSON.stringify({ sx: b.x, sy: b.y })}`).catch(() => {}); };
+  win.webContents.on("did-finish-load", origin); win.on("move", origin); win.on("show", origin);
   win.once("ready-to-show", () => { win.showInactive(); win.focus(); });
 });
 app.on("window-all-closed", () => app.quit());

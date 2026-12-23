@@ -105,3 +105,12 @@ describe("thành phần dùng chung", () => {
     expect(html).toContain("card-box");
   });
 });
+
+describe("cỡ chữ 100–200 % phải tới mọi chữ trong trang Cài đặt", () => {
+  it("thẻ Cử chỉ, Vùng nóng, Điều khiển bằng bàn phím và ghi chú Lời nhắc nhân --ai-text-scale", () => {
+    const css = (f: string) => readFileSync(join(__dirname, "..", "..", "src", "renderer", "styles", f), "utf8");
+    const rule = (src: string, sel: string) => src.split("\n").find((l) => l.startsWith(`${sel} {`)) ?? "";
+    for (const c of ["inp-h", "inp-note", "inp-row-title", "inp-row-desc", "inp-warn"]) expect(rule(css("input.css"), `.${c}`), c).toMatch(/font-size: calc\([^;]*--ai-text-scale/);
+    expect(rule(css("remind.css"), ".rmd-settings-note")).toMatch(/font-size: calc\([^;]*--ai-text-scale/);
+  });
+});

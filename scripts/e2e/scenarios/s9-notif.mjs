@@ -178,7 +178,8 @@ await S.run(async () => {
   const b9 = await inbox();
   await clickNotice(); await sleep(900);
   // Phiên VẪN đang chờ bạn (chưa trả lời ở terminal) nên popup không biến mất: chuyển sang "đã xem, chưa quyết" (hết nháy/âm), không giả vờ đã xong.
-  S.ok("(ix) nhấp ⇒ đã đọc (huy hiệu giảm) + nhãn 'đã xem, chưa quyết' (phiên vẫn chờ)", (await inbox()).unread < b9.unread && (await S.ev(`return !!document.querySelector('.island .notice .pq-seen')`)), `chưa đọc ${b9.unread}→${(await inbox()).unread} popup=${await popup()}`);
+  // Không có thẻ quyền trên island thì nhãn chỉ dành cho trình đọc màn hình (dòng "Trả lời ở terminal" đã nói thay): kiểm trạng thái thẻ + chữ của nhãn, không kiểm lớp nhìn thấy.
+  S.ok("(ix) nhấp ⇒ đã đọc (huy hiệu giảm) + nhãn 'đã xem, chưa quyết' (phiên vẫn chờ)", (await inbox()).unread < b9.unread && (await S.ev(`return /${LANG === "en" ? "Seen, not decided" : "Đã xem, chưa quyết"}/i.test(document.querySelector('.island .notice.pq-seen-root [role=status]')?.textContent ?? "")`)), `chưa đọc ${b9.unread}→${(await inbox()).unread} popup=${await popup()}`);
   await S.hook(hk.sessionEnd("s9", cwd("eta")));
 
   const ex = S.exceptions();

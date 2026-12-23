@@ -30,3 +30,10 @@ export function scrollToReveal(p: { scrollTop: number; viewportHeight: number; r
   if (bottom > p.scrollTop + p.viewportHeight) return bottom - p.viewportHeight;
   return p.scrollTop;
 }
+
+/** Chiều cao danh sách để cả tab vừa khít khung (không sinh thanh cuộn thứ hai bọc ngoài, chân trang luôn thấy): phần còn lại sau `others`,
+ *  ít nhất hai hàng, nhiều nhất `cap`. Số đo hỏng thì null (giữ chiều cao trong CSS). */
+export function fitHeight(p: { avail: number; others: number; rowHeight: number; cap?: number }): number | null {
+  if (![p.avail, p.others, p.rowHeight].every(Number.isFinite) || p.avail <= 0) return null;
+  return Math.round(Math.max(p.rowHeight * 2, Math.min(p.cap ?? 460, Math.floor(p.avail - p.others))));
+}

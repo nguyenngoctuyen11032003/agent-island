@@ -27,6 +27,7 @@ const esc = (s: string) => s.replace(/\\/g, "\\\\").replace(/\n/g, "\\n").replac
 export function buildIcs(f: Record<string, string>, nowMs = Date.now()): string | null {
   const title = clean(f.title, 200);
   if (!title) return null;
+  if (!f.start && !f.time && f.date) return allDayIcs(title, f.date, nowMs);
   let start: Date | null = null;
   if (f.start && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(f.start)) start = new Date(f.start);
   else if (f.date && /^\d{4}-\d{2}-\d{2}$/.test(f.date) && f.time && /^\d{2}:\d{2}$/.test(f.time)) start = new Date(`${f.date}T${f.time}`);
@@ -36,8 +37,19 @@ export function buildIcs(f: Record<string, string>, nowMs = Date.now()): string 
   if (`${start.getFullYear()}-${pad(start.getMonth() + 1)}-${pad(start.getDate())}T${pad(start.getHours())}:${pad(start.getMinutes())}` !== given) return null;
   const mins = Math.min(24 * 60, Math.max(5, Math.round(Number(f.durationMin) || 60)));
   const end = new Date(start.getTime() + mins * 60_000);
+  return ics(title, start, nowMs, `DTSTART:${stamp(start)}`, `DTEND:${stamp(end)}`);
+}
+/** Có ngày mà không có giờ ("sinh nhật mẹ 1/1"): sự kiện cả ngày (DTEND là ngày kế tiếp, theo RFC 5545). */
+function allDayIcs(title: string, date: string, nowMs: number): string | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+  const d = m ? new Date(+m[1]!, +m[2]! - 1, +m[3]!) : null;
+  const day = (x: Date) => stamp(x).slice(0, 8);
+  if (!d || day(d) !== date.replace(/-/g, "")) return null;
+  return ics(title, d, nowMs, `DTSTART;VALUE=DATE:${day(d)}`, `DTEND;VALUE=DATE:${day(new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1))}`);
+}
+function ics(title: string, start: Date, nowMs: number, ...when: string[]): string {
   const uid = `${nowMs.toString(36)}-${Math.abs(hash(title + start.getTime())).toString(36)}@agent-island`;
-  return ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Agent Island//Launcher//VI", "BEGIN:VEVENT", `UID:${uid}`, `DTSTAMP:${stampUtc(new Date(nowMs))}`, `DTSTART:${stamp(start)}`, `DTEND:${stamp(end)}`, `SUMMARY:${esc(title)}`, "END:VEVENT", "END:VCALENDAR", ""].join("\r\n");
+  return ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Agent Island//Launcher//VI", "BEGIN:VEVENT", `UID:${uid}`, `DTSTAMP:${stampUtc(new Date(nowMs))}`, ...when, `SUMMARY:${esc(title)}`, "END:VEVENT", "END:VCALENDAR", ""].join("\r\n");
 }
 const stampUtc = (d: Date) => `${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}T${pad(d.getUTCHours())}${pad(d.getUTCMinutes())}${pad(d.getUTCSeconds())}Z`;
 function hash(s: string): number { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return h; }

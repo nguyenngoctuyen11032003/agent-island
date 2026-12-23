@@ -19,6 +19,8 @@ export interface HookEnvelope {
 }
 
 const str = (v: unknown): string | undefined => (typeof v === "string" && v ? v : undefined);
+/** Mã/tên do hook gửi: có trần để một phong bì hỏng (vài trăm KB trong một trường) không nằm lại trong bộ nhớ và tệp phiên. Giá trị thật ngắn hơn nhiều. */
+const ident = (v: unknown, max = 200): string | undefined => str(v)?.slice(0, max);
 const num = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" ? (v as Record<string, unknown>) : {});
 
@@ -117,7 +119,7 @@ export function normalizeHook(env: HookEnvelope, opts: NormalizeOptions = { stor
   const type = EVENT_MAP[hook];
   if (!type) return null;
 
-  const toolName = str(p.tool_name);
+  const toolName = ident(p.tool_name);
   const input = obj(p.tool_input);
   const host: HostInfo = {
     entrypoint: env.env?.entrypoint,
@@ -131,13 +133,13 @@ export function normalizeHook(env: HookEnvelope, opts: NormalizeOptions = { stor
     sessionId,
     type,
     ts: eventTs(env.ts),
-    cwd: str(p.cwd),
+    cwd: ident(p.cwd, 1000),
     source: env.agent === "codex" ? "codex" : detectSource(env.env),
     // Codex chạy hook qua PowerShell rồi thoát ngay: ppid không phải tiến trình agent, dùng sẽ làm phiên "kết thúc" sai.
     pid: env.agent === "codex" ? undefined : num(env.claudePid) ?? num(env.ppid),
     transcriptPath: str(p.transcript_path),
-    agentId: str(p.agent_id),
-    agentType: str(p.agent_type),
+    agentId: ident(p.agent_id),
+    agentType: ident(p.agent_type, 80),
     title: shorten(str(p.session_title), 60) || undefined,
     host,
   };
@@ -151,17 +153,19 @@ export function normalizeHook(env: HookEnvelope, opts: NormalizeOptions = { stor
     case "PostToolUse":
     case "PostToolUseFailure":
       ev.toolName = toolName;
-      ev.toolUseId = str(p.tool_use_id);
+      ev.toolUseId = ident(p.tool_use_id);
       ev.toolSummary = summarizeTool(toolName, input);
       if (hook === "PreToolUse") ev.toolLink = toolLink(toolName, input);
       if (type === "tool_end") {
         ev.durationMs = num(p.duration_ms);
         ev.ok = hook === "PostToolUseFailure" ? false : toolFailed(obj(p.tool_response)) ? false : true;
+        if (hook === "PostToolUseFailure" && p.is_interrupt === true) ev.interrupted = true;
       }
       break;
     case "Notification":
       ev.message = shorten(str(p.message), 120);
       ev.notificationType = str(p.notification_type);
+      if (p.agent_known === true) ev.agentKnown = true;
       break;
     case "Stop":
       ev.message = shorten(str(p.last_assistant_message), 120) || undefined;
