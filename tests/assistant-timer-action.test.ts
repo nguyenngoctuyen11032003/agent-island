@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => ({ on: { pomodoro: true, schedule: true } as Record<string, boolean>, mode: "idle", begin: vi.fn(), add: vi.fn() }));
 vi.mock("../src/main/app/context", () => ({
-  ctx: { settings: {} }, launcherIndex: { files: [] }, memoryStore: {}, store: { all: () => [] }, modOn: (id: string) => h.on[id] !== false,
+  DEV: false, inTempDir: () => false, ctx: { settings: {} }, launcherIndex: { files: [] }, memoryStore: {}, store: { all: () => [] }, modOn: (id: string) => h.on[id] !== false,
   mods: { pomodoroMod: { begin: h.begin, state: () => ({ mode: h.mode }) }, scheduleMod: { add: h.add } },
 }));
 vi.mock("electron", () => ({ net: {}, shell: {}, app: { getPath: () => "", on: () => undefined }, ipcMain: {}, BrowserWindow: class {} }));
