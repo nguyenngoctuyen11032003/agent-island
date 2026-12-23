@@ -205,8 +205,9 @@ export function matchApp(spoken: string, apps: readonly AppCandidate[], opts: { 
       if (n.f === f) { best = n.f === names[0]!.f ? 1 : 0.999; exact = true; if (best === 1) break; continue; }
       // Từ viết tắt/ngắn (≤ 3 ký tự âm) chỉ nhận khi KHỚP ĐÚNG; còn lại so theo âm.
       if (n.key.length <= 3 || key.length <= 3) continue;
-      const d = phoneDistance(key, n.key) / Math.max(key.length, n.key.length);
-      best = Math.max(best, 1 - d);
+      const s = 1 - phoneDistance(key, n.key) / Math.max(key.length, n.key.length);
+      // Bí danh thuần Việt ("máy tính", "công cụ cắt") thì bộ nhận dạng viết đúng chữ: gần âm lỏng là câu KHÁC ("bật máy lạnh", "mở công ty").
+      if (!n.vi || s >= HIGH) best = Math.max(best, s);
     }
     if (best > 0) scored.push({ app, s: best, exact });
   }

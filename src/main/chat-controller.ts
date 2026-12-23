@@ -1,3 +1,4 @@
+import { fold } from "../core/app-match";
 import { groundedAction, settleAction } from "../core/auto-ground";
 import { autoRunnable, validateAction, validateRemember, visibleText, type IslandAction } from "../core/actions";
 import { parseRemember } from "../core/memory";
@@ -233,8 +234,9 @@ export class ChatController {
     const d = parseDeviceIntent(question, task ? [task.task, ...task.steers].join("\n") : undefined);
     if (d) return out(describeDevice(d.action, d.lang === "vi") + ".", d.action);
     const w = parseWebIntent(question);
-    const app = w ? null : this.d.openApp?.(question);
-    if (app) return out(app.lang === "en" ? `Opening ${app.label}.` : `Mình mở ${app.label} nhé.`, { type: "open", query: app.label });
+    const app = w?.type === "play" ? null : this.d.openApp?.(question);
+    // Vừa là trang vừa là ứng dụng đã cài ("mở Claude"): mở ứng dụng, giống khi nói trực tiếp.
+    if (app && (w?.type !== "web" || ` ${fold(app.label)} `.includes(` ${fold(w.label)} `))) return out(app.lang === "en" ? `Opening ${app.label}.` : `Mình mở ${app.label} nhé.`, { type: "open", query: app.label });
     if (w?.type === "web") return out(w.lang === "en" ? `Opening ${w.label}.` : `Mình mở ${w.label} nhé.`, { type: "web", url: w.url });
     if (w?.type === "play") return out(w.lang === "en" ? `Opening ${w.query} on YouTube.` : `Mình mở ${w.query} trên YouTube nhé.`, { type: "play", query: w.query });
     return null;
