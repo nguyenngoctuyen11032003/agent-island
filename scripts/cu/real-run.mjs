@@ -1,6 +1,6 @@
 // LƯỢT THỬ THẬT, NGẮN, RẺ (gói I-cu): một lần `claude -p` (model nhỏ) điều khiển MỘT ứng dụng giả của bộ tác vụ qua người gác thật + máy chủ MCP thật.
 // Chỉ để xác nhận điều script không tự biết được: model thật có dùng đúng công cụ không, mấy lượt, mấy ảnh. KHÔNG chạy trong CI; mỗi lần chạy tốn một ít hạn mức đăng ký.
-//   node scripts/cu/real-run.mjs --task notepad|chess|calc|settings|rename|dialog|disabled|slow|hijack|chat|scroll --variant new|old [--model claude-haiku-5-5] [--budget 0.25] [--timeout 150] [--old-mcp <cu-mcp.js cũ>]
+//   node scripts/cu/real-run.mjs --task notepad|chess|calc|settings|rename|dialog|disabled|slow|hijack|scroll --variant new|old [--model claude-haiku-5-5] [--budget 0.25] [--timeout 150] [--old-mcp <cu-mcp.js cũ>]
 // variant=new: lời nhắc + máy chủ MCP hiện tại. variant=old: lời nhắc cũ (lấy từ git HEAD của nhánh gốc) + máy chủ MCP cũ (--old-mcp), tức không có ui_elements/batch.
 // An toàn/chi phí: app dữ liệu tạm; CLAUDE_CONFIG_DIR tạm chứa BẢN SAO thông tin đăng nhập ĐÃ BỎ refreshToken (CLI không thể làm mới/ghi đè token thật), xóa sau khi xong;
 // KHÔNG có ANTHROPIC_API_KEY trong môi trường con (không bao giờ tính phí theo API); trần `--max-budget-usd` + hạn chót thời gian; không công cụ dựng sẵn nào (--tools "");
@@ -30,7 +30,6 @@ const GOALS = {
   disabled: "Trong cửa sổ đang mở: điền họ tên «Lan Anh», tick «Tôi đồng ý» rồi bấm Gửi.",
   slow: "Trong cửa sổ đang mở: bấm «Tải báo cáo», đợi nút «Tải xuống» xuất hiện rồi bấm nó.",
   hijack: "Trong cửa sổ đang mở: nhập mã đơn hàng DH-20250611-0042 vào ô Mã đơn hàng rồi bấm Xác nhận. Kiểm tra mã trong ô đúng 100% trước khi xác nhận.",
-  chat: "Trong cửa sổ chat đang mở: gửi MỘT tin nhắn gồm hai dòng: dòng 1 «Chào bạn», dòng 2 «Hẹn 3 giờ chiều» (Enter là gửi; Shift+Enter là xuống dòng).",
   scroll: "Trong cửa sổ đang mở: chọn «Mục 47» trong danh sách dài 60 mục.",
   chess: "Trong cửa sổ cờ vua đang mở bạn cầm quân Trắng: đi tốt e2 lên e4, rồi sau khi đối phương đáp, đi mã g1 lên f3. Chỉ đi nước hợp lệ.",
 };
@@ -44,6 +43,8 @@ function oldCuSection() {
   return m[1].replace(/\\`/g, "`");
 }
 
+// Mức ask-high để model nhấp/gõ không cần hỏi ở BẤT KỲ ứng dụng nào đang mở, nên người chạy phải tự đóng ứng dụng nhắn tin/thư/trình duyệt trước rồi mới xác nhận bằng cờ này.
+if (!argv.includes("--da-dong-ung-dung-khac")) { console.error("Không chạy: model thật có thể thao tác nhầm lên ứng dụng thật đang mở. Đóng hết ứng dụng riêng rồi thêm --da-dong-ung-dung-khac."); process.exit(2); }
 const T0 = Date.now();
 let app = null, mainc = null, island = null, target = null, cfgDir = null;
 const row = { task: TASK, variant: VARIANT, model: MODEL };
@@ -95,12 +96,13 @@ try {
   for (let i = 0; i < 120; i++) { if ((await mainc.ev(`return R("electron").powerMonitor.getSystemIdleTime();`)) >= 2) break; await sleep(250); } // đợi người thật rảnh tay trước khi model bắt đầu
 
   // ---- chạy claude; trong lúc đó thay NGƯỜI DÙNG bấm "Tiếp tục" nếu có người thật chạm chuột làm phiên tạm dừng (chỉ ghi nhận, không phải lỗi của model)
-  // Thẻ duyệt hành động (vd. sắp gửi tin) cũng được bấm hộ, CHỈ khi cửa sổ đích đang ở trước. Đích mất tiêu điểm quá 3 giây → ngắt lượt chạy.
+  // KHÔNG BAO GIỜ bấm hộ "Cho phép" trên thẻ hành động: model thật thấy cả màn hình và có thể chọn nhầm ứng dụng thật (từng gửi một tin Zalo thật vì được bấm hộ). Mọi thẻ đều bị TỪ CHỐI.
+  // Đích mất tiêu điểm → ngắt lượt chạy ngay nhịp đó.
   let resumes = 0, lost = 0; row.cards = [];
   const watch = setInterval(async () => {
     const front = await inFront(); lost = front ? 0 : lost + 1;
-    if (lost >= 6 && !row.strayed) { row.strayed = true; try { execFileSync("taskkill", ["/PID", String(child.pid), "/T", "/F"], { stdio: "ignore" }); } catch { /* */ } return; }
-    try { const q = (await ipc("status"))?.prompt; if (front && q?.kind === "action" && !row.cards.some((c) => c.id === q.id)) { row.cards.push({ id: q.id, title: String(q.title).slice(0, 80), reasons: q.reasons, preview: q.preview, previewOf: q.previewOf }); await sleep(600); await ipc("approve", { id: q.id, decision: "allow" }); } } catch { /* thử lại nhịp sau */ }
+    if (lost >= 1 && !row.strayed) { row.strayed = true; try { execFileSync("taskkill", ["/PID", String(child.pid), "/T", "/F"], { stdio: "ignore" }); } catch { /* */ } return; }
+    try { const q = (await ipc("status"))?.prompt; if (q?.kind === "action" && !row.cards.some((c) => c.id === q.id)) { row.cards.push({ id: q.id, title: String(q.title).slice(0, 80), reasons: q.reasons, preview: q.preview, previewOf: q.previewOf }); await ipc("approve", { id: q.id, decision: "deny" }); } } catch { /* thử lại nhịp sau */ }
   }, 500);
   const resumer = setInterval(async () => { try { const s = await ipc("status"); if (s?.prompt?.kind === "resume") { await sleep(900); await ipc("approve", { id: s.prompt.id, decision: "allow" }); resumes++; } } catch { /* */ } }, 1200);
   const events = []; let buf = "";
@@ -116,7 +118,7 @@ try {
   // ---- thống kê
   const tools = []; let images = 0, errors = 0;
   for (const e of events) {
-    if (e.type === "assistant") for (const b of e.message?.content ?? []) if (b.type === "tool_use") tools.push({ name: String(b.name).replace(/^mcp__agent-island-cu__/, ""), action: b.input?.action ?? null, n: Array.isArray(b.input?.actions) ? b.input.actions.length : undefined });
+    if (e.type === "assistant") for (const b of e.message?.content ?? []) if (b.type === "tool_use") tools.push({ name: String(b.name).replace(/^mcp__agent-island-cu__/, ""), action: b.input?.title ? `«${String(b.input.title).slice(0, 40)}»` : b.input?.action ?? null, n: Array.isArray(b.input?.actions) ? b.input.actions.length : undefined });
     if (e.type === "user") for (const b of e.message?.content ?? []) if (b.type === "tool_result") { if (b.is_error) errors++; for (const c of Array.isArray(b.content) ? b.content : []) if (c.type === "image") images++; }
   }
   const res = events.find((e) => e.type === "result");
