@@ -2,6 +2,7 @@
 import { liveCodexWindows } from "../../core/codex-usage";
 import type { UsageInfo, UsageWindow } from "../../core/usage";
 import type { Lang } from "../i18n";
+import { formatDate, formatNumber } from "../i18n/format";
 import { clock } from "./format";
 import type { QKey, Tq } from "./quota-i18n";
 
@@ -31,13 +32,13 @@ export function durationText(minutes: number, tq: Tq): string {
 export function resetClock(resetsAtSec: number, now: number, lang: Lang): string {
   const at = resetsAtSec * 1000;
   if (at - now < 24 * 3_600_000 && new Date(at).getDate() === new Date(now).getDate()) return clock(at, lang);
-  const day = new Intl.DateTimeFormat(lang === "vi" ? "vi-VN" : "en-US", { weekday: lang === "vi" ? "long" : "short" }).format(new Date(at));
+  const day = formatDate(lang, at, { weekday: lang === "vi" ? "long" : "short" });
   return `${day.charAt(0).toLowerCase()}${day.slice(1)} ${clock(at, lang)}`;
 }
 
 /** Số token gọn: 1,2 triệu / 480 nghìn (vi), 1.2M / 480K (en). */
 export function tokenText(n: number, lang: Lang): string {
-  return new Intl.NumberFormat(lang === "vi" ? "vi-VN" : "en-US", { notation: "compact", compactDisplay: lang === "vi" ? "long" : "short", maximumFractionDigits: 1 }).format(Math.max(0, Math.round(n)));
+  return formatNumber(lang, Math.max(0, Math.round(n)), { notation: "compact", compactDisplay: lang === "vi" ? "long" : "short", maximumFractionDigits: 1 });
 }
 
 export interface BarView {
