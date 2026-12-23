@@ -180,3 +180,5 @@
 /* Điều khiển: tên nhóm chữ thường, dòng phím tắt nhỏ, một hàng. */
 .expanded .ctl-sub, .expanded .sec { text-transform: none; letter-spacing: 0; }
 .expanded .ctl-keys { margin: 0; font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Vùng bấm vô hình của nút cuối nhô ra 2–4 px: không có đệm này thì trang vừa khít vẫn "cuộn được" và dòng cuối bị lớp mờ đáy che. */
+.expanded > .scroll { padding-bottom: 4px; }

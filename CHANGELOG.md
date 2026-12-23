@@ -44,6 +44,11 @@
 - **Hạn mức** thu thành nút vòng tròn trong thanh giao việc, bấm mới mở.
 - **Dạng nhỏ cân đối:** viên thuốc ôm sát nội dung (bỏ mức tối thiểu 150 px); hộp thư là chip icon + số nằm trong hàng; vòng đếm ở hai đầu đồng tâm với đầu bo.
 - **Chuyển động:** bung/thu giữ vận tốc khi đích đổi giữa chừng, hết khựng và hết co quá rồi phình lại; nội dung cũ và mới không còn chồng rõ lên nhau. Hàng agent đổi nhóm thì trượt; toast, trang Cài đặt, khối gập, ngăn kéo dùng chung nhịp. "Giảm chuyển động" nay có tác dụng cả trong cửa sổ Cài đặt.
+- **Nhẹ hơn trên máy yếu:** theo dõi micro/camera bằng báo đổi của Windows thay vì hỏi liên tục (khoảng 40 tiến trình con mỗi phút còn khoảng 4); trình đọc nhạc là exe nhỏ thay PowerShell. Lần mở đầu sau khi cài vẫn dùng PowerShell vì exe được biên dịch ở nền.
+- **Hết khựng khi bung/thu:** mỗi khung chuyển động không còn tính lại kiểu của cả cây; phông được nạp sẵn từng phần nhỏ lúc rảnh.
+- **Trợ lý mở nhanh hơn với cuộc dài:** chỉ dựng các tin cuối, cuộn lên thì nối thêm.
+- **Trang agent, clipboard, tập trung, điều khiển, kệ, Launcher** gọn hơn, nút bấm có phản hồi thấy được, hết cuộn thừa vài điểm ảnh.
+- **Icon mới:** kệ, việc cần làm, hoãn, tải lại, đổi đơn vị, clipboard; bỏ icon nhỏ đè lên icon ứng dụng.
 
 ### Gói L — agent và trợ lý đáng tin cho 10–20 phiên (2026-12-23)
 
