@@ -12,7 +12,7 @@ import { useUiSettings } from "./design";
 import { useRoster } from "./agents/roster";
 import { useBoard } from "./agents/board/model";
 import { BubblePair, IslandFrame } from "./island/index";
-import { chooseView, viewSize } from "../core/island-view";
+import { BUBBLE, chooseView, viewSize } from "../core/island-view";
 import type { IslandView } from "../core/m7-types";
 import { IslandRecDot } from "./notes";
 import { useFocusMode, useIslandGestures } from "./input";
@@ -20,7 +20,7 @@ import { Expanded, type View } from "./Expanded";
 import { findTab } from "./tabs-registry";
 import { ackActivity, AgentNotice, GenericNotice, isMergedNotice, MergedNotice } from "./Notice";
 import { permDefaults } from "./permq/defaults";
-import { Pill, bubbleBody } from "./Pill";
+import { Pill, bubbleBody, extraRingsText } from "./Pill";
 import { InboxBadge } from "./InboxTab";
 import { ProfileBadge } from "./profiles/ProfileBadge";
 import { MovieEdge } from "./ent";
@@ -229,9 +229,12 @@ export function App() {
   const softUnpin = useCallback((ev: "pointer-leave" | "outside-click" | "blur") => {
     if (decideCollapse(decisionHolds(), ev) === "to-orb") requestCollapse(ev); else pin(ev);
   }, [pin, requestCollapse]);
-  /** Nút ghim: BỎ ghim lúc đang Live ⇒ giao diện thu về Orb ngay (cuộc trò chuyện vẫn tiếp tục, không ngắt câu AI đang nói). Có hộp quyền chờ thì ở lại để duyệt. */
+  /** Nút ghim: BỎ ghim = thu island lại ngay (con trỏ luôn đang nằm trên nút nên không thể chờ "chuột rời"). Còn hộp quyền chờ, đang kéo thả hay bản nháp ở tab khác
+   *  thì chỉ gỡ ghim (bản nháp của trợ lý được nhớ nên vẫn thu). BỎ ghim lúc đang Live ⇒ giao diện thu về Orb ngay (cuộc trò chuyện vẫn tiếp tục, không ngắt câu AI đang nói). Có hộp quyền chờ thì ở lại để duyệt. */
   const togglePin = useCallback(() => {
-    if (hardPinnedRef.current && !permsRef.current && decideCollapse(holdsRef.current, "unpin") === "to-orb") requestCollapse("unpin"); else pin("pin-toggle");
+    const h = holdsRef.current;
+    const stay = permsRef.current || isHeld(h, "drag") || (isHeld(h, "draft") && shown.current.view !== "assistant");
+    if (hardPinnedRef.current && !stay) requestCollapse("unpin"); else pin("pin-toggle");
   }, [pin, requestCollapse]);
 
   // Di chuột vào 120 ms thì bung (xuyên chuột: phải dừng 400 ms, để lướt qua tới tab trình duyệt không bung);
@@ -564,11 +567,12 @@ export function App() {
 
   // Tách đôi: bong bóng chính cũng co giãn theo tên bài / tên phiên (72–224 px) thay vì luôn 128 px làm cụt chữ.
   const [bubbleNat, setBubbleNat] = useState(0);
+  const [bubbleSec, setBubbleSec] = useState<number>(BUBBLE.secondary);
   useLayoutEffect(() => {
     if (!bubblesOn) return;
     const row = contentRef.current?.querySelector<HTMLElement>(".iv-bubbles");
     if (!row) return;
-    const measure = () => { const b = row.querySelector<HTMLElement>(".iv-bubble.is-primary"); const w = b ? measureBubbleNatural(b) : 0; if (w > 0) setBubbleNat(w); };
+    const measure = () => { const b = row.querySelector<HTMLElement>(".iv-bubble.is-primary"); const w = b ? measureBubbleNatural(b) : 0; if (w > 0) setBubbleNat(w); const b2 = row.querySelector<HTMLElement>(".iv-bubble.is-secondary"); if (b2) setBubbleSec(b2.offsetWidth); };
     const mo = new MutationObserver(measure);
     mo.observe(row, { childList: true, subtree: true, characterData: true });
     measure();
@@ -589,7 +593,7 @@ export function App() {
 
   // Kích thước theo ba trạng thái.
   const pillW = pillWidth(pillNat, { hasPrimary: !!arb?.primary, hasSecondary: !!arb?.secondary, notchWidth: layout.notchWidth });
-  const bubbleSize = bubblesOn ? viewSize("bubbles", { widthAvailable: Math.max(0, winW - 24), ...(bubbleNat ? { naturalW: bubbleNat } : {}) }) : null;
+  const bubbleSize = bubblesOn ? viewSize("bubbles", { widthAvailable: Math.max(0, winW - 24), secondaryW: bubbleSec, ...(bubbleNat ? { naturalW: bubbleNat } : {}) }) : null;
   const ts = readTextScale();
   const pillH = pillHeightFor(ts, SIZE.pillH), noticeH2 = noticeHeightFor(ts, SIZE.noticeH), permMaxH = permMaxHeightFor(ts, winH, SIZE.permMaxH);
   const size = orb.view.disc ? { w: ORB_BODY, h: ORB_BODY, r: ORB_BODY / 2 } : bubbleSize ? { w: bubbleSize.w, h: bubbleSize.h, r: bubbleSize.r } : mode === "pill" ? { w: pillW, h: pillH, r: SIZE.pillH / 2 }
@@ -638,7 +642,8 @@ export function App() {
         >
           <IslandRecDot />
             <div ref={setContent} className="content">
-              {bubblesOn && bubbleChoice?.primary && bubbleChoice.secondary && <BubblePair primary={bubbleChoice.primary} secondary={bubbleChoice.secondary} onActivate={(a) => openActivity(a)} onSwap={() => setSwapped(swapped === pairKey ? null : pairKey)} renderBubble={(a, role) => bubbleBody(a, role, snap.data.media as MediaState | undefined, roster, board)} />}
+              {bubblesOn && bubbleChoice?.primary && bubbleChoice.secondary && <BubblePair primary={bubbleChoice.primary} secondary={bubbleChoice.secondary} onActivate={(a) => openActivity(a)} onSwap={() => setSwapped(swapped === pairKey ? null : pairKey)} renderBubble={(a, role) => bubbleBody(a, role, snap.data.media as MediaState | undefined, roster, board)}
+                describe={(_a, role) => (role === "primary" ? extraRingsText(snap.settings.language, roster, board) : undefined)} />}
               {cmode === "pill" && !bubblesOn && <Pill arb={arb} sessions={snap.sessions} dnd={snap.settings.dnd} now={now} onOpen={() => openActivity(primary)} media={snap.data.media as MediaState | undefined} saving={saving} roster={roster} board={board} />}
               {cmode === "pill" && !bubblesOn && snap.settings.modules.inbox === true && <InboxBadge className="inb-pill" counts={(snap.data.inbox as InboxSnapData | undefined)?.counts} topPriority={(snap.data.inbox as InboxSnapData | undefined)?.topPriority} />}
               {cmode === "pill" && !bubblesOn && snap.profile && <ProfileBadge className="prf-pill" />}

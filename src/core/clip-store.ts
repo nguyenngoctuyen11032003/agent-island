@@ -1,13 +1,19 @@
-import type { ClipItem } from "./m8-types";
+import type { ClipImage, ClipItem } from "./m8-types";
 
 /**
  * Kho lịch sử clipboard trong RAM (Prompt 12.4). Lõi thuần: đồng hồ truyền vào, không fs/electron.
  * - `maxItems` giới hạn số mục CHƯA ghim (mục cũ nhất bị đẩy ra); mục ghim không bị đẩy/hết hạn nhưng tối đa MAX_PINNED.
  * - Hết hạn theo `ttlMs` kể từ lần sao chép gần nhất; mục ghim không hết hạn.
  * - Sao chép lại nội dung đã có → đưa lên đầu (giữ id và ghim), không tạo mục mới.
+ * - Ảnh: nhận trùng theo `hash`; tổng dung lượng ảnh không quá MAX_IMAGE_TOTAL (ảnh chưa ghim cũ nhất bị đẩy ra trước).
  * - Không bao giờ ghi nội dung ra log (kho không có log).
  */
 export const MAX_PINNED = 50;
+/** Ảnh gốc nằm trong RAM nên phải có trần: một ảnh / tất cả ảnh (byte PNG). */
+export const MAX_IMAGE_BYTES = 16 * 1024 * 1024;
+export const MAX_IMAGE_TOTAL = 64 * 1024 * 1024;
+/** Từ khóa tìm được mục ảnh, ngoài nhãn "Ảnh 1920×1080" và tên ứng dụng. */
+const IMAGE_WORDS = "anh chup man hinh hinh image picture screenshot";
 
 export interface ClipStoreOptions {
   now(): number;
@@ -27,13 +33,18 @@ export function createClipStore(o: ClipStoreOptions) {
   let maxItems = o.maxItems;
   let ttlMs = o.ttlMs;
 
+  const imageBytes = (of: (i: ClipItem) => boolean): number => items.reduce((n, i) => n + (i.image && of(i) ? i.image.bytes : 0), 0);
+
   /** Đẩy mục chưa ghim dư ra khỏi cuối danh sách. */
   function trim(): boolean {
     let n = 0, cut = false;
+    let bytes = imageBytes((i) => i.pinned);
     const keep: ClipItem[] = [];
     for (const i of items) {
       if (i.pinned) { keep.push(i); continue; }
-      if (n < maxItems) { keep.push(i); n++; } else cut = true;
+      const size = i.image?.bytes ?? 0;
+      if (n >= maxItems || (size > 0 && bytes + size > MAX_IMAGE_TOTAL)) { cut = true; continue; }
+      keep.push(i); n++; bytes += size;
     }
     if (cut) items = keep;
     return cut;
@@ -48,9 +59,9 @@ export function createClipStore(o: ClipStoreOptions) {
     get(id: number): ClipItem | undefined { const i = items.find((x) => x.id === id); return i ? { ...i } : undefined; },
     get size() { return items.length; },
     get pinnedCount() { return items.reduce((n, i) => n + (i.pinned ? 1 : 0), 0); },
-    add(text: string, app?: string): ClipAddResult {
+    add(text: string, app?: string, image?: ClipImage): ClipAddResult {
       const ts = o.now();
-      const at = items.findIndex((i) => i.text === text);
+      const at = items.findIndex((i) => (image ? i.image?.hash === image.hash : !i.image && i.text === text));
       if (at >= 0) {
         const [it] = items.splice(at, 1);
         it!.ts = ts;
@@ -58,7 +69,7 @@ export function createClipStore(o: ClipStoreOptions) {
         items.unshift(it!);
         return { item: { ...it! }, created: false };
       }
-      const it: ClipItem = { id: ++seq, text, ts, pinned: false, ...(app ? { app } : {}) };
+      const it: ClipItem = { id: ++seq, text, ts, pinned: false, ...(app ? { app } : {}), ...(image ? { image } : {}) };
       items.unshift(it);
       trim();
       return { item: { ...it }, created: true };
@@ -70,11 +81,12 @@ export function createClipStore(o: ClipStoreOptions) {
       items = items.filter((i) => i.pinned || now - i.ts < ttlMs);
       return items.length !== before;
     },
-    /** Ghim/bỏ ghim. Ghim vượt MAX_PINNED → false. */
+    /** Ghim/bỏ ghim. Ghim vượt MAX_PINNED, hoặc ảnh ghim vượt MAX_IMAGE_TOTAL → false. */
     pin(id: number, on: boolean): boolean {
       const i = items.find((x) => x.id === id);
       if (!i) return false;
       if (on && !i.pinned && store.pinnedCount >= MAX_PINNED) return false;
+      if (on && !i.pinned && i.image && imageBytes((x) => x.pinned) + i.image.bytes > MAX_IMAGE_TOTAL) return false;
       i.pinned = on;
       if (!on) trim();
       return true;
@@ -91,7 +103,7 @@ export function createClipStore(o: ClipStoreOptions) {
       const terms = foldText(q).split(/\s+/).filter(Boolean);
       if (terms.length === 0) return store.list();
       return store.list().filter((i) => {
-        const hay = foldText(i.text + " " + (i.app ?? ""));
+        const hay = foldText(i.text + " " + (i.app ?? "") + (i.image ? ` ${IMAGE_WORDS}` : ""));
         return terms.every((t) => hay.includes(t));
       });
     },

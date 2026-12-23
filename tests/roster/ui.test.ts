@@ -8,7 +8,7 @@ import { buildRoster, type AgentRoster, type RosterNeed } from "../../src/core/a
 import { reduce } from "../../src/core/reducer";
 import type { Session, Snapshot } from "../../src/core/types";
 import { LangContext, type Lang } from "../../src/renderer/i18n";
-import { ROSTER_DICT as DICT, makeRt, RosterBadge, RosterBadgeView, RunningRing, RosterPanelView, ROSTER_ICON_NAMES, RosterIcon, announce, ariaOf, badgeModel, pickRoster, sanitizeRoster, shownCount } from "../../src/renderer/agents/roster";
+import { ROSTER_DICT as DICT, makeRt, RosterBadge, RosterBadgeView, RunningRing, CountRing, RosterPanelView, ROSTER_ICON_NAMES, RosterIcon, announce, ariaOf, badgeModel, pickRoster, sanitizeRoster, shownCount } from "../../src/renderer/agents/roster";
 import { BASE, ev, perm, run } from "./replay";
 
 const ROOT = join(__dirname, "..", "..", "src", "renderer");
@@ -61,7 +61,7 @@ describe("RosterBadgeView", () => {
     const html = view("vi");
     expect(html).toContain('role="group"');
     expect(html).toContain('aria-label="9 agent đang hoạt động, gồm 8 subagent: 6 cần bạn');
-    for (const ic of ["ros-ic-permission", "ros-ic-question", "ros-ic-plan", "ros-ic-running", "ros-ic-failed", "ros-ic-done"]) expect(html).toContain(ic);
+    for (const ic of ["ros-ic-permission", "ros-ic-question", "ros-ic-plan", "ros-ring", "ros-ic-failed", "is-done"]) expect(html).toContain(ic);
     expect(text(html)).toBe("3 2 1 3 1 1");
     expect(html).toContain("is-attn");
   });
@@ -73,7 +73,7 @@ describe("RosterBadgeView", () => {
   });
   it("hideDone ẩn nhóm đã xong; có vùng đọc polite + assertive khi truyền live", () => {
     const html = renderToStaticMarkup(h(RosterBadgeView, { model: badgeModel(roster, rtVi), hideDone: true, live: { polite: "p", assertive: "a" } }));
-    expect(html).not.toContain("ros-ic-done");
+    expect(html).not.toContain("is-done");
     expect(html).toMatch(/aria-live="polite"[^>]*>p</);
     expect(html).toMatch(/aria-live="assertive"[^>]*>a</);
   });
@@ -82,6 +82,14 @@ describe("RosterBadgeView", () => {
     expect(text(html)).toBe("99+");
     expect(html).toContain("ros-arc");
     expect(html).not.toContain("ros-chip");
+  });
+  it("ba vòng đếm khác nhau ở hình, không chỉ ở màu", () => {
+    const ring = (kind: "running" | "done" | "idle") => renderToStaticMarkup(h(CountRing, { kind, count: 2 }));
+    expect(ring("running")).toContain("ros-arc");
+    expect(ring("done")).toContain("<path"); // dấu tích
+    expect(ring("done")).not.toContain("ros-arc");
+    expect(ring("idle")).toContain('stroke-dasharray="4.5 8"');
+    for (const k of ["running", "done", "idle"] as const) expect(text(ring(k))).toBe("2");
   });
   it("RosterBadge (có hook) dựng được bằng react-dom/server", () => {
     expect(inLang("en", h(RosterBadge, { roster }))).toContain("agents active");
@@ -206,7 +214,7 @@ describe("tĩnh: i18n, biểu tượng, CSS", () => {
     const dynamic = /^ros-(k|r|s|ic)-?$/;
     const missing = [...used].filter((c) => !dynamic.test(c) && !new RegExp(`\\.${c}(?![\\w-])`).test(css));
     expect(missing).toEqual([]);
-    for (const k of ["needs", "running", "preparing", "done", "failed"]) expect(css).toContain(`.ros-k-${k}`);
+    for (const k of ["needs", "preparing", "failed"]) expect(css).toContain(`.ros-k-${k}`);
     for (const r of ["error"]) expect(css).toContain(`.ros-r-${r}`);
   });
   it("CSS chỉ dùng token: không #hex/rgb(), chỉ animate opacity/transform, có tắt chuyển động", () => {

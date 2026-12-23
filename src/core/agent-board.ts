@@ -230,7 +230,7 @@ export function boardActivities(b: AgentBoard, roster?: AgentRoster): import("./
     for (const i of blocking) byReason[i.need!]++;
     out.push({
       moduleId: "agents", key: "needs-you", priority: 3, persistent: true, createdAt: Math.min(...blocking.map((i) => i.since)),
-      summary: { icon: "warn", text: blocking.length === 1 ? label(first) : `${blocking.length} phiên cần bạn`, sub: blocking.length === 1 ? (first.detail ?? boardNeedText(first.need!)) : BOARD_NEEDS.filter((k) => byReason[k] > 0).map((k) => `${byReason[k]} ${boardNeedText(k).toLowerCase()}`).join(" · "), tone: "wait" },
+      summary: { icon: "needs", text: blocking.length === 1 ? label(first) : `${blocking.length} phiên cần bạn`, sub: blocking.length === 1 ? (first.detail ?? boardNeedText(first.need!)) : BOARD_NEEDS.filter((k) => byReason[k] > 0).map((k) => `${byReason[k]} ${boardNeedText(k).toLowerCase()}`).join(" · "), tone: "wait" },
       data: { count: blocking.length, byReason, sessionId: first.sessionId, sessions: blocking.map((i) => i.sessionId).slice(0, 10) },
     });
   }

@@ -1,3 +1,4 @@
+import { FEATURE_ICON } from "../core/feature-icons";
 import type { Key } from "./i18n";
 import { ISLAND_TABS, type IslandTabDef } from "./tabs-registry";
 
@@ -6,13 +7,13 @@ export interface DockTabInfo { id: string; icon: IslandTabDef["icon"]; label: Ke
 
 /** Các nút có sẵn, theo thứ tự mặc định. Tab của tính năng (tabs-registry.ts) đứng sau. */
 export const CORE_DOCK: readonly DockTabInfo[] = [
-  { id: "assistant", icon: "chat", label: "ask" },
-  { id: "agents", icon: "agent", label: "agents" },
-  { id: "timer", icon: "timer", label: "pomodoro" },
-  { id: "notes", icon: "note", label: "notes" },
-  { id: "clip", icon: "clip", label: "clipboard" },
-  { id: "shelf", icon: "shelf", label: "shelf" },
-  { id: "system", icon: "system", label: "system" },
+  { id: "assistant", icon: FEATURE_ICON.assistant, label: "ask" },
+  { id: "agents", icon: FEATURE_ICON.agents, label: "agents" },
+  { id: "timer", icon: FEATURE_ICON.timer, label: "pomodoro" },
+  { id: "notes", icon: FEATURE_ICON.notes, label: "notes" },
+  { id: "clip", icon: FEATURE_ICON.clip, label: "clipboard" },
+  { id: "shelf", icon: FEATURE_ICON.shelf, label: "shelf" },
+  { id: "system", icon: FEATURE_ICON.system, label: "system" },
 ];
 
 /** Mọi nút tab theo thứ tự mặc định (có sẵn rồi tới tab tính năng). Tab đã gộp vào nút chủ (mergedInto) không có nút riêng nên không liệt kê. */

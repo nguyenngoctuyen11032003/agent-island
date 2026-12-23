@@ -44,7 +44,9 @@ Cài đặt: dùng nguyên `settings-fragments/clip.ts` và `ClipSettings` trong
 
 - Thăm dò (không có sự kiện đổi clipboard trong Electron): trễ tới ~1,5 s (4,5 s khi chạy pin, 2–3× khi rảnh lâu). Bản copy bị ghi đè trong khoảng đó thì không thấy. Ứng dụng nguồn là ứng dụng ở tiền cảnh lúc phát hiện, có thể lệch nếu người dùng đổi cửa sổ ngay sau khi chép.
 - Heuristic thiên về **bỏ nhầm**: bị bỏ một số chuỗi vô hại như "2024" (4 số đứng riêng), "Welcome123"/"Windows11" (chữ Hoa đầu + chữ thường + số), "Hello,World!" (không dấu cách, 3 loại ký tự), "key: value" (từ "key" bị `redact` coi là tên bí mật). Văn bản có dấu cách, câu, URL, đường dẫn, mã nguồn, hash git 7–40 hex, số điện thoại, ngày giờ, mã sản phẩm kiểu `SKU-12345-AB` được giữ (có test).
-- Chỉ lưu văn bản (không ảnh/tệp/HTML). Giới hạn `maxChars` (mặc định 4000).
+- Lưu văn bản và ảnh (không tệp/HTML). Có chữ thì chữ thắng. Giới hạn chữ `maxChars` (mặc định 4000); ảnh 16 MB mỗi ảnh, 64 MB tổng (đẩy ảnh chưa ghim cũ nhất).
+- Ảnh gốc CHỈ ở RAM của main (`controller.blobs`, tra theo hash), không vào `clip.bin` kể cả khi bật lưu đĩa. Đọc ảnh tốn ~45 ms (1080p) / ~190 ms (4K) nên ảnh nằm yên được đọc lại thưa dần (tối đa 20 giây): hai ảnh 4K chụp sát nhau có thể mất ảnh đầu.
+- Electron 45: định dạng riêng của Windows phải hỏi qua `electron application/osclipboard;format="…"`; hỏi tên trần luôn trả false. Công cụ chụp của Windows đặt `CanIncludeInClipboardHistory` = 1 nên phải đọc DWORD (`main/clip/electron-clip.ts`).
 - `safeStorage` mã hóa theo tài khoản Windows hiện tại; đổi tài khoản/máy thì file không đọc được (được xử lý như file hỏng: bắt đầu rỗng).
 - Tắt `enabled` trong Cài đặt xóa cả RAM lẫn `clip.bin`. Thoát app (dừng module) chỉ xóa RAM và giữ file (nếu `persist`).
 

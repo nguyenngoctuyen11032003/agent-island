@@ -3,7 +3,7 @@ import type { LauncherGroupId } from "../../../core/m8-types";
 import type { LauncherDeps, LauncherHit, LauncherProvider, LauncherSource } from "../types";
 import { msg, toResult } from "./util";
 
-const ICON: Partial<Record<LauncherGroupId, string>> = { inbox: "mail", calendar: "calendar", notes: "note", clipboard: "clip", tasks: "check" };
+const ICON: Partial<Record<LauncherGroupId, string>> = { inbox: "inbox", calendar: "calendar", notes: "note", clipboard: "clip", tasks: "check" };
 
 export function sourceProvider(group: Extract<LauncherGroupId, "inbox" | "calendar" | "notes" | "clipboard" | "tasks">, pick: (d: LauncherDeps) => LauncherSource | undefined): LauncherProvider {
   return {

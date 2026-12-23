@@ -1,5 +1,6 @@
 import type { ClipSettings, ClipSkipReason } from "./m8-types";
 import { isPrivateClip, type ClipFormatReader } from "./clip-private";
+import { MAX_IMAGE_BYTES } from "./clip-store";
 import { looksLikeOtp, looksLikePassword, looksLikeSecret } from "./clip-detect";
 
 /**
@@ -16,6 +17,8 @@ export type ClipRules = Pick<ClipSettings, "enabled" | "maxChars" | "skipPasswor
 
 export interface DecideInput {
   text: string;
+  /** Bản copy là ảnh (không có chữ): chỉ xét riêng tư, ứng dụng loại trừ và dung lượng. */
+  image?: { bytes: number };
   formats?: ClipFormats;
   /** Tên tiến trình ứng dụng nguồn ("KeePass.exe", "keepass", đường dẫn đầy đủ đều được). */
   app?: string;
@@ -51,6 +54,7 @@ export function decideClip(i: DecideInput): ClipDecision {
   const reader = asReader(i.formats);
   if (reader && isPrivateClip(reader)) return { store: false, reason: "private-format" };
   if (isExcludedApp(i.app, s.excludedApps)) return { store: false, reason: "excluded-app" };
+  if (i.image) return i.image.bytes > MAX_IMAGE_BYTES ? { store: false, reason: "too-large" } : { store: true };
   const text = i.text;
   // Không có chữ để lưu: không phải "bỏ qua" đáng báo; coi như không có gì mới.
   if (text.trim() === "") return { store: false, reason: "duplicate" };

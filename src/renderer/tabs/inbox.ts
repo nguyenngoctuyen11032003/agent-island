@@ -2,7 +2,7 @@ import { InboxTab } from "../InboxTab";
 import { NotificationsTab } from "../NotificationsTab";
 import type { InboxCounts } from "../../core/inbox-ipc";
 import { inboxPanes } from "../../core/dock-smart";
-import { InboxIcon } from "../inbox/icons";
+import { FEATURE_ICON } from "../../core/feature-icons";
 import { dockCtx, ruleOf } from "../dock-visibility";
 import type { Key } from "../i18n";
 import { mergedTab } from "./merged";
@@ -19,7 +19,7 @@ export interface InboxSnapData { counts?: InboxCounts; topPriority?: number }
 export const tabs: IslandTabDef[] = [
   {
     id: "inbox",
-    icon: InboxIcon,
+    icon: FEATURE_ICON.inbox,
     label: "inbox.title" as Key,
     order: 35,
     tall: true,

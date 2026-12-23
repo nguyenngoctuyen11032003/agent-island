@@ -54,7 +54,7 @@ export function badgeModel(r: AgentRoster, rt: Rt): BadgeModel {
   return { chips, attention: r.attention, active: r.active, working: r.working, aria: ariaOf(r, rt) };
 }
 
-const BOARD_ICON: Record<BoardNeed, RosterIconName> = { permission: "permission", question: "question", plan: "plan", input: "input", error: "error", reply: "reply" };
+export const BOARD_ICON: Record<BoardNeed, RosterIconName> = { permission: "permission", question: "question", plan: "plan", input: "input", error: "error", reply: "reply" };
 const BOARD_REASON: Record<BoardNeed, NeedReason> = { permission: "permission", question: "question", plan: "plan", input: "input", error: "error", reply: "input" };
 
 /**

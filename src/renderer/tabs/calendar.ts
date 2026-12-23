@@ -1,3 +1,4 @@
+import { FEATURE_ICON } from "../../core/feature-icons";
 import { CalendarTab } from "../CalendarTab";
 import type { IslandTabDef } from "../tabs-registry";
 
@@ -5,7 +6,7 @@ import type { IslandTabDef } from "../tabs-registry";
 export const tabs: IslandTabDef[] = [
   {
     id: "calendar",
-    icon: "calendar",
+    icon: FEATURE_ICON.calendar,
     label: "calendar.title",
     order: 30,
     tall: true,

@@ -74,7 +74,7 @@ export function Home({ snap, now, openView, setToast }: { snap: Snapshot; now: n
         <div className="hint">{t("nothingNow")}</div>
         <div className="home-quick">
           {on("assistant") && <button type="button" className="chip-btn" onClick={() => openView("assistant")}><Icon name="chat" size={13} />{t("ask")}</button>}
-          {on("pomodoro") && <button type="button" className="chip-btn" onClick={() => openView("timer")}><Icon name="focus" size={13} />{t("pomodoro")}</button>}
+          {on("pomodoro") && <button type="button" className="chip-btn" onClick={() => openView("timer")}><Icon name="timer" size={13} />{t("pomodoro")}</button>}
           {on("notes") && <button type="button" className="chip-btn" onClick={() => openView("notes")}><Icon name="note" size={13} />{t("notes")}</button>}
         </div>
       </div>

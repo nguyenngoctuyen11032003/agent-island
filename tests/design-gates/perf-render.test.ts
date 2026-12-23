@@ -49,7 +49,7 @@ describe("cổng hiệu năng: hoạt ảnh CSS", () => {
     expect(css).toMatch(/\.ros-ic-running > \.ros-arc\s*\{[^}]*animation:\s*ros-spin 1\.2s steps\(72, end\) infinite/);
     expect(css).not.toMatch(/ros-spin[^;]*linear/);
     // Con của SVG không lên lớp riêng: phải là <Svg> chứ không phải <path>.
-    expect(read("src/renderer/agents/roster/icons.tsx")).toMatch(/<Svg size=\{size\} className="ros-arc">/);
+    expect(read("src/renderer/icons.tsx")).toMatch(/<Svg size=\{size\} className="ros-arc">/);
     // Chỉ cung tròn xoay: xoay cả SVG làm tam giác ở giữa quay theo.
     expect(css).not.toMatch(/\.ros-ic-running\s*\{[^}]*animation/);
     expect(css).toMatch(/\.pill\.still \.ros-arc[^{]*\{\s*animation-play-state:\s*paused/);

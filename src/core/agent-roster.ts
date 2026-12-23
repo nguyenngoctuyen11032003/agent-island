@@ -292,7 +292,7 @@ export function rosterActivities(r: AgentRoster): Activity[] {
     const sub = n === 1 ? REASON_VI[first.reason] : (NEED_REASONS.filter((k) => r.needsByReason[k] > 0).map((k) => `${r.needsByReason[k]} ${REASON_VI[k].toLowerCase()}`).join(" · "));
     out.push({
       moduleId: "agents", key: "needs-you", priority: 3, persistent: true, createdAt: first.since,
-      summary: { icon: "warn", text: n === 1 ? first.name : `${n} cần bạn`, sub, tone: "wait" },
+      summary: { icon: "needs", text: n === 1 ? first.name : `${n} cần bạn`, sub, tone: "wait" },
       data: { count: n, byReason: r.needsByReason, needs: r.needs.slice(0, 10) },
     });
   }
