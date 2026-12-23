@@ -16,7 +16,7 @@ const AT = { ok: true, title: "Zalo", exe: "zalo.exe", hwnd: 5, up: 0, hung: 0, 
 
 describe("targetInfo: điều khiển nằm dưới điểm sắp nhấp", () => {
   it("trả tên nút, ứng dụng; lớp phủ được dời khỏi điểm đó TRƯỚC khi hỏi", async () => {
-    const m = mk({ at: AT }); expect(await m.ex.targetInfo!(click(100, 100))).toEqual({ name: "Gửi", role: "button", exe: "zalo.exe", windowTitle: "Zalo" }); expect(m.moved.length).toBe(1);
+    const m = mk({ at: AT }); expect(await m.ex.targetInfo!(click(100, 100))).toEqual({ name: "Gửi", role: "button", exe: "zalo.exe", windowTitle: "Zalo", hwnd: 5 }); expect(m.moved.length).toBe(1);
   });
   it("chỉ đọc cho nhấp/nhấn chuột/ui_invoke; việc khác không tốn lượt helper", async () => { const m = mk({ at: AT }); expect(await m.ex.targetInfo!({ type: "move", x: 1, y: 1 })).toBeNull(); expect(await m.ex.targetInfo!({ type: "mouse_button", down: false, x: 1, y: 1 })).toBeNull(); expect(m.calls).toEqual([]); });
   it("kéo và vẽ: hỏi nơi bắt đầu; bản vẽ nhiều nét trong cùng khung vẽ chỉ hỏi MỘT lần, nét rơi vào nút thì lộ ra", async () => {
@@ -43,7 +43,7 @@ describe("targetInfo: điều khiển nằm dưới điểm sắp nhấp", () =>
   it("ui_invoke: tên THẬT của phần tử khớp (tên model đưa chỉ là một phần của tên), và không tìm lại khi thực thi", async () => {
     const m = mk({ windows: { ok: true, fg: 5, wins: [{ h: 5, t: "Zalo", e: "zalo.exe", m: 0, z: 0, l: 0, tp: 0, r: 9, b: 9 }] }, uifind: { ok: true, count: 1, els: [{ t: "button", n: "Gửi tin nhắn", id: "", l: 1, tp: 1, r: 9, b: 9, en: 1, pw: 0 }] }, uiact: { ok: true, how: "invoke" } });
     const a: CuAction = { type: "ui_invoke", target: { name: "tin nh", role: null, windowId: null } as never };
-    expect(await m.ex.targetInfo!(a)).toEqual({ name: "Gửi tin nhắn", role: "button", exe: "zalo.exe", windowTitle: "Zalo" }); await m.ex.execute(a); expect(m.calls.filter((c) => c === "uifind")).toHaveLength(1); expect(m.calls).toContain("uiact");
+    expect(await m.ex.targetInfo!(a)).toEqual({ name: "Gửi tin nhắn", role: "button", exe: "zalo.exe", windowTitle: "Zalo", hwnd: 5 }); await m.ex.execute(a); expect(m.calls.filter((c) => c === "uifind")).toHaveLength(1); expect(m.calls).toContain("uiact");
   });
 });
 
@@ -81,4 +81,30 @@ describe("phím chữ/số đơn lẻ khi bộ gõ tiếng Việt đang bật", 
     expect((await sent({ ok: true }, key(["j"]))).out).toEqual(["vk74"]); expect((await sent({ ok: true, ed: 1 }, key(["ctrl", "a"]))).out).toEqual(["vk17,65"]); expect((await sent({ ok: true, ed: 1 }, key(["a"]), false)).out).toEqual(["vk65"]);
   });
   it("sau một phím điều hướng hoặc một hành động khác thì không còn chắc đang ở ô chữ", async () => { expect((await sent({ ok: true, ed: 1 }, key(["a"], [["tab"], ["j"]]))).out).toEqual(["a", "vk9", "vk74"]); const r = await sent({ ok: true, ed: 1 }, click(1, 1)); await r.m.ex.execute(key(["j"])); expect(r.out).toEqual(["vk74"]); });
+});
+
+describe("cửa sổ của chính Agent Island và cửa sổ không có trong danh sách", () => {
+  const OWN = { ok: true, title: "Cài đặt", exe: "agent island.exe", hwnd: 77, own: 1 };
+  const empty = { ok: true, fg: 77, wins: [] };
+  it("trợ lý không được gõ, nhấn phím, giữ phím hay kích hoạt điều khiển trong cửa sổ của app (kể cả nới mức hỏi của chính nó)", async () => {
+    for (const a of [{ type: "type_text", text: "a" }, { type: "key", keys: ["enter"], then: [] }, { type: "hold_key", keys: ["a"], ms: 100 }] as CuAction[]) { const m = mk({ fg: OWN }); await expect(m.ex.execute(a), a.type).rejects.toMatchObject({ code: "blocked", message: expect.stringMatching(/Agent Island.*focus_window/) }); expect(m.calls.filter((c) => /text|keys|kdown/.test(c))).toEqual([]); }
+    const m = mk({ fg: OWN, windows: empty, uifind: { ok: true, count: 1, els: [{ t: "button", n: "Gia hạn thêm 10 phút", id: "", l: 1, tp: 1, r: 9, b: 9, en: 1, pw: 0 }] } });
+    await expect(m.ex.targetInfo!({ type: "ui_invoke", target: { name: "Gia hạn", role: null, windowId: null } as never })).rejects.toMatchObject({ code: "blocked", message: expect.stringMatching(/Agent Island/) }); expect(m.calls).not.toContain("uifind");
+  });
+  it("hộp thoại con (không nằm trong danh sách cửa sổ) vẫn dùng được và được nhận đúng ứng dụng; hộp thoại bảo mật thì chặn", async () => {
+    const find = { ok: true, count: 1, els: [{ t: "button", n: "Lưu", id: "", l: 1, tp: 1, r: 9, b: 9, en: 1, pw: 0 }] }; const a = { type: "ui_invoke", target: { name: "Lưu", role: null, windowId: null } as never } as CuAction;
+    expect(await mk({ fg: { ok: true, title: "Lưu thành", exe: "notepad.exe", hwnd: 77 }, windows: empty, uifind: find }).ex.targetInfo!(a)).toMatchObject({ exe: "notepad.exe", windowTitle: "Lưu thành", hwnd: 77 });
+    await expect(mk({ fg: { ok: true, title: "Windows Security", exe: "x.exe", hwnd: 77 }, windows: empty, uifind: find }).ex.targetInfo!(a)).rejects.toMatchObject({ code: "blocked" });
+  });
+  it("outgoing không đưa chữ của cửa sổ đang ở trước ra khi nút gửi nằm ở cửa sổ khác", async () => {
+    const m = mk({ focustext: { ok: true, text: "chữ trong Notepad" }, fg: { ok: true, title: "a", exe: "notepad.exe", hwnd: 1 } }); expect(await m.ex.outgoing!("high:send", 9)).toBeNull(); expect(await m.ex.outgoing!("high:send", 1)).toBe("chữ trong Notepad");
+  });
+});
+
+describe("focus_window theo tên: mơ hồ thì hỏi lại mô hình, không đoán", () => {
+  const w = (h: number, t: string, e: string) => ({ h, t, e, m: 0, z: 0, l: 0, tp: 0, r: 9, b: 9 });
+  const wins = { ok: true, fg: 1, wins: [w(1, "Thắng Nguyễn (khách hàng)", "zalo.exe"), w(2, "Báo cáo Thắng.docx - Word", "winword.exe"), w(3, "Google - Google Chrome", "chrome.exe"), w(4, "Thời tiết - Google Chrome", "chrome.exe")] };
+  const go = (title: string) => mk({ windows: wins, raise: { ok: true } }).ex.execute({ type: "focus_window", id: null, title } as CuAction);
+  it("nhiều cửa sổ khớp: trả danh sách kèm id, không đưa cửa sổ nào lên", async () => { const m = mk({ windows: wins }); await expect(m.ex.execute({ type: "focus_window", id: null, title: "Thắng" } as CuAction)).rejects.toMatchObject({ code: "invalid", message: expect.stringMatching(/id 1.*id 2/s) }); expect(m.calls).not.toContain("raise"); });
+  it("khớp đúng, chỉ một cửa sổ khớp, hay gọi bằng tên ứng dụng thì vẫn chạy ngay", async () => { for (const t of ["Báo cáo", "Google - Google Chrome", "Chrome", "Google Chrome"]) expect((await go(t)).text, t).toMatch(/Brought window/); });
 });

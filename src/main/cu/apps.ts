@@ -21,15 +21,24 @@ for (const b of BUILTIN_APPS) for (const n of b.names) LOOKUP.set(normalizeAppNa
 
 export type AppMatch = { kind: "builtin"; label: string; exe: string } | { kind: "shortcut"; label: string; path: string };
 
+/** Từ có trong tên của nhiều ứng dụng: đứng một mình thì không chỉ ra ứng dụng nào ("desktop" từng mở Telegram Desktop). */
+const VAGUE = new Set(["desktop", "app", "apps", "ung dung", "phan mem", "chuong trinh", "windows", "microsoft", "google", "office", "studio", "tool", "tools", "pro", "web", "setup", "help"]);
+/** Mọi từ của câu hỏi phải là một từ trong tên, hoặc phần đầu (từ 3 chữ) của một từ: "photosh" ra Photoshop, còn "lo" không ra Zalo. */
+function namesIt(q: string, folded: string): boolean {
+  if (VAGUE.has(q)) return false;
+  const words = folded.split(/[^\p{L}\p{N}]+/u);
+  return q.split(/\s+/).every((w) => words.some((x) => x === w || (w.length >= 3 && x.startsWith(w))));
+}
+
 /** Tìm ứng dụng theo tên; null nếu không có. `entries` = launcherIndex.apps. */
 export function findApp(name: string, entries: readonly Entry[]): AppMatch | null {
   const b = LOOKUP.get(normalizeAppName(name));
   if (b) return { kind: "builtin", label: b.label, exe: b.exe };
   const q = fold(name).trim();
   if (q.length < 2) return null;
-  // Ưu tiên tên khớp đúng; rồi kết quả đầu tiên của tìm kiếm mờ (chỉ mục Start Menu).
+  // Ưu tiên tên khớp đúng; rồi kết quả đầu của tìm kiếm mà tên thật sự chứa các từ được hỏi. Không đoán từ mẩu chữ.
   const exact = entries.find((e) => e.folded === q);
-  const hit = exact ?? searchEntries(entries, name, { limit: 1 })[0];
+  const hit = exact ?? searchEntries(entries, name, { limit: 8 }).find((e) => namesIt(q, e.folded));
   if (!hit) return null;
   if (!/\.(lnk|url)$/i.test(hit.path)) return null; // chỉ lối tắt Start Menu
   return { kind: "shortcut", label: hit.name, path: hit.path };

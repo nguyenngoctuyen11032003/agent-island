@@ -11,6 +11,11 @@
 - **Mỗi ứng dụng phải được cho phép một lần trong mỗi phiên**, kể cả ở mức chỉ hỏi việc rủi ro cao. Trước đây ở mức đó trợ lý nhấp và gõ được vào mọi ứng dụng đang mở; chọn nhầm cửa sổ là gõ thẳng vào ứng dụng thật.
 - **Thẻ hỏi ghi rõ ứng dụng và tên cửa sổ** sẽ nhận thao tác.
 - **Kéo thả sang ứng dụng khác luôn hỏi**, vì thả một tệp vào khung chat là gửi tệp đó đi.
+- **Duyệt gửi cho ai thì chỉ gửi cho người đó.** Cuộc trò chuyện, cửa sổ hoặc nội dung đổi trong lúc chờ duyệt thì hỏi lại, đổi lần nữa thì không gửi. Trước đây chỉ kiểm tên ứng dụng nên tin có thể đi sang người khác.
+- **Thẻ gửi nêu ô soạn (thường có tên người nhận)** và đúng nội dung sẽ đi, gồm cả nháp có sẵn trong ô. Không đọc được thì nói thẳng là không đọc được.
+- **Hỏi trước khi gửi ở nhiều nơi hơn:** Zalo Web, Messenger, Slack trên trình duyệt, biểu mẫu web, nút trả tiền có thêm chữ, gọi điện, rời nhóm, thu hồi tin.
+- **Trợ lý không điều khiển được cửa sổ của chính Agent Island** (không tự gia hạn phiên, nới mức hỏi hay xóa nhật ký).
+- **Tên cửa sổ hoặc ứng dụng mơ hồ thì không đoán**, trả danh sách để chọn đúng.
 
 ### Rà soát toàn diện: trợ lý, giọng nói, điều khiển máy, Cài đặt (2026-12-23)
 

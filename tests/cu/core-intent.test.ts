@@ -17,7 +17,7 @@ describe("GỬI: luôn hỏi trước (kể cả mức chỉ hỏi việc rủi 
     }
   });
   it("không hỏi thừa: đã gửi, mở menu Gửi tới, thẻ/tệp có chữ gửi, nút thường, nhấp chuột phải", () => {
-    for (const t of [on("Đã gửi"), on("Sent"), on("Send to", "menuitem", "explorer.exe", "Tài liệu"), on("Gửi tới", "menuitem", "explorer.exe", "x"), on("Gửi sếp.docx", "listitem", "explorer.exe", "Tài liệu"), on("Lưu"), on("Người gửi", "text"), on("Poster", "button"), on("Đăng nhập"), on("Đăng xuất"), on("Trả lời"), on("")]) expect(classifyAction(click, chat(), t).risk, t.name).toBe("medium");
+    for (const t of [on("Đã gửi"), on("Sent"), on("Send to", "menuitem", "explorer.exe", "Tài liệu"), on("Gửi tới", "menuitem", "explorer.exe", "x"), on("Gửi sếp.docx", "listitem", "explorer.exe", "Tài liệu"), on("Lưu"), on("Người gửi", "text"), on("Poster", "button"), on("Đăng nhập"), on("Đăng xuất"), on("Trả lời"), on("", "button", "notepad.exe", "a")]) expect(classifyAction(click, chat(), t).risk, t.name).toBe("medium");
     expect(classifyAction(act("computer", { action: "right_click", coordinate: [1, 1] }), chat(), on("Gửi")).risk).toBe("medium");
   });
   it("Enter trong ô soạn tin là GỬI; Shift+Enter xuống dòng, ô tìm kiếm và trình soạn thảo thì không", () => {
@@ -106,5 +106,33 @@ describe("mô tả bước bằng lời: tên nút và ứng dụng thay cho to�
   it("tên từ màn hình là dữ liệu lạ: bỏ ký tự đảo chiều/điều khiển, cắt ngắn, che bí mật", () => {
     const s = d(click, on("\u202eGửi\n" + "x".repeat(300))); expect(s).not.toMatch(/[\u202e\n]/); expect(Array.from(s).length).toBeLessThan(100);
     expect(d(click, on("sk-ant-api03-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"))).not.toContain("AAAAAAAAAA");
+  });
+});
+
+describe("GỬI trong trình duyệt và ứng dụng chat ít gặp", () => {
+  const web = (name: string, title: string, ct = "ControlType.Edit"): FocusInfo => ({ name, controlType: ct, processName: "chrome.exe", windowTitle: `${title} - Google Chrome` });
+  it("Enter trong ô không chắc là ô tìm kiếm của trang web là GỬI", () => {
+    for (const f of [web("", "Zalo Web"), web("", "Telegram Web", "ControlType.Group"), web("Write to Lan Nguyen", "Messenger"), web("Nhắn #chung", "Slack"), web("Trả lời Nguyễn An", "Bài viết | Facebook"), web("Họ và tên", "Đăng ký"), { name: "", controlType: "ControlType.Edit", processName: "mattermost.exe", windowTitle: "Mattermost" }, { name: "", controlType: "ControlType.Edit", processName: "zoom.exe", windowTitle: "Zoom" }, { name: "", controlType: "ControlType.Edit", processName: "applicationframehost.exe", windowTitle: "WhatsApp" }])
+      expect(reasons(key("Return"), f), `${f.processName} ${f.name} ${f.windowTitle}`).toEqual(["high:send"]);
+  });
+  it("tên người nhận hay kênh có chữ tìm/search/lọc/địa chỉ không làm mất bước hỏi", () => {
+    for (const n of ["Nhập @, tin nhắn tới Tìm việc HN", "Message to research", "Nhập @, tin nhắn tới Địa chỉ giao hàng", "Nhắn tin cho Lọc nước ABC"]) { expect(reasons(key("Return"), chat(n)), n).toEqual(["high:send"]); expect(reasons(key("Return"), web(n, "Zalo Web")), n).toEqual(["high:send"]); }
+    expect(reasons(key("Return"), { name: "Chrome Legacy Window", controlType: "ControlType.Pane", processName: "zalo.exe", windowTitle: "Zalo" })).toEqual(["high:send"]);
+  });
+  it("không hỏi thừa: ô tìm kiếm, thanh địa chỉ, soạn tài liệu, ô người nhận trong Gmail, mở mục trong danh sách chat", () => {
+    for (const f of [web("Tìm kiếm", "Google"), web("Search", "YouTube"), web("Address and search bar", "Zalo Web"), web("Thanh địa chỉ và tìm kiếm", "Google"), web("Nhập từ khóa tìm kiếm", "Tiki"), web("Tìm tin nhắn", "Zalo Web"), web("", "Kế hoạch - Google Docs"), web("", "Bảng lương - Google Sheets"), web("Người nhận", "Soạn thư - Gmail"), { ...chat("Lan"), controlType: "ControlType.ListItem" }])
+      expect(classifyAction(key("Return"), f).risk, `${f.name} ${f.windowTitle}`).toBe("medium");
+  });
+  it("nút trả tiền và nút gửi có thêm chữ, gọi điện, rời nhóm, thu hồi; nút không tên trong ứng dụng chat", () => {
+    const b = (n: string, exe = "chrome.exe", title = "Shop - Google Chrome", role = "button") => reasons(click, null, on(n, role, exe, title));
+    for (const n of ["Thanh toán ngay", "Đặt hàng ngay", "Mua hàng", "Tiến hành thanh toán", "Nạp tiền", "Proceed to checkout", "Pay with card", "Đặt vé"]) expect(b(n), n).toEqual(["high:purchase"]);
+    for (const n of ["Xác nhận", "Confirm", "Submit", "Trả lời", "Reply", "Bình luận", "Comment", "Chia sẻ", "Share"]) expect(b(n), n).toEqual(["high:send"]);
+    for (const n of ["Gọi thoại", "Video call"]) expect(b(n, "zalo.exe", "Zalo"), n).toEqual(["high:send"]);
+    for (const n of ["Rời nhóm", "Thu hồi", "Unsend"]) expect(b(n, "zalo.exe", "Zalo"), n).toEqual(["high:delete"]);
+    expect(b("", "zalo.exe", "Zalo")).toEqual(["high:send"]); expect(b("", "chrome.exe", "Zalo Web - Google Chrome", "image")).toEqual(["high:send"]);
+  });
+  it("không hỏi thừa ở nút: tên giống nhưng không phải trả tiền/gửi", () => {
+    for (const t of [on("Reply", "button", "olk.exe", "Hộp thư - Outlook"), on("Trả lời", "button", "chrome.exe", "Hộp thư đến - Gmail - Google Chrome"), on("Lịch sử thanh toán", "hyperlink", "chrome.exe", "Shop"), on("Xác nhận", "button", "notepad.exe", "a"), on("", "button", "chrome.exe", "Google"), on("Lan", "listitem", "zalo.exe", "Zalo"), on("", "edit", "zalo.exe", "Zalo"), on("Muahahaha", "button", "chrome.exe", "x"), on("Payments", "hyperlink", "chrome.exe", "x")])
+      expect(classifyAction(click, null, t).risk, `${t.name} ${t.exe}`).toBe("medium");
   });
 });

@@ -13,6 +13,7 @@ export interface TargetInfo {
   role: string;
   exe: string;
   windowTitle: string;
+  hwnd?: number;
   /** Chỉ khi kéo: nơi thả thuộc một ứng dụng KHÁC nơi bắt đầu. */
   drop?: { exe: string; windowTitle: string };
 }
@@ -36,6 +37,14 @@ const SEND_PREFIX = /^(?:gửi|send) \S/;
 const SEND_MENU = new Set(["send to", "gửi tới", "gửi đến"]);
 const DELETE_EXACT = new Set(["xóa vĩnh viễn", "xóa mãi mãi", "xóa hẳn", "dọn sạch thùng rác", "làm trống thùng rác", "đổ sạch thùng rác", "delete permanently", "permanently delete", "delete forever", "empty recycle bin", "empty trash", "empty bin", "empty trash now", "delete all forever"]);
 const DELETE_PLAIN = /^(?:xóa|delete|xóa tất cả|xóa hết|delete all|(?:xóa|delete) (?:cuộc trò chuyện|trò chuyện|đoạn chat|hội thoại|tin nhắn|thư|email|bài viết|bình luận|tài khoản|tệp|thư mục|ảnh|video|nhóm|dự án|mục|chat|conversation|messages?|mails?|posts?|comments?|account|files?|folders?|photos?|videos?|group|project|repository|items?|this .{1,30}))$/;
+/** Nút trả tiền có thêm chữ ("Thanh toán ngay", "Pay with card"). Chỉ so với thứ bấm được, để tiêu đề "Thanh toán đơn hàng" không bị hỏi. */
+const PURCHASE_PREFIX = /^(?:(?:tiến hành|tiếp tục|xác nhận) )?(?:thanh toán|đặt hàng|đặt mua|đặt cọc|chuyển tiền|chuyển khoản|nạp tiền|rút tiền|mua hàng|mua ngay|mua với|đặt vé|đặt phòng|đặt ngay)(?: |$)|^(?:proceed to )?(?:checkout|check out)(?: |$)|^(?:pay (?:now|with|via|by)|buy (?:now|with)|book now|place (?:your )?order|top up)(?: |$)/;
+/** Trên trang web và trong ứng dụng chat: những nút này gửi biểu mẫu, đăng, chia sẻ hoặc gọi đi. Ở ứng dụng thường ("Xác nhận" của Notepad) thì không. */
+const ONLINE_SEND = new Set(["xác nhận", "confirm", "submit", "nộp", "bình luận", "comment", "chia sẻ", "share", "kết bạn", "add friend"]);
+/** Chỉ trên trang web: trong ứng dụng chat và hộp thư, "Trả lời" mới mở ô soạn, chưa gửi. */
+const WEB_SEND = new Set(["trả lời", "reply"]);
+const CALL = /^(?:bắt đầu |start )?(?:(?:cuộc )?gọi(?: thoại| video| điện| nhóm| ngay)?|(?:voice|video|audio|group)? ?call)$/;
+const LEAVE = /^(?:rời(?: khỏi)? (?:nhóm|cuộc trò chuyện)|giải tán nhóm|leave (?:group|chat|conversation)|thu hồi(?: tin nhắn)?|unsend(?: message)?|remove for everyone|hủy kết bạn|unfriend|chặn|block)$/;
 const PURCHASE = /^(?:thanh toán|đặt hàng|đặt mua|mua ngay|chuyển tiền|chuyển khoản|xác nhận (?:thanh toán|chuyển tiền|chuyển khoản|đặt hàng)|pay|pay now|place (?:your )?order|order now|buy now|confirm (?:and pay|payment|order|purchase|transfer)|complete (?:purchase|order|payment)|send money|transfer money)$|^(?:thanh toán|pay) [^\p{L}]{0,3}\d/u;
 
 /** Hộp xác nhận xóa của Windows/ứng dụng: tiêu đề bắt đầu bằng Delete/Xóa. */
@@ -47,34 +56,67 @@ const exeOf = (s: string | undefined): string => (s ?? "").toLowerCase();
 const isCalculator = (t: TargetInfo): boolean => /^calc/.test(exeOf(t.exe)) || /^(?:máy tính|calculator)/i.test(t.windowTitle.normalize("NFC"));
 
 function labelIntent(t: TargetInfo): Intent | null {
-  const n = normalizeLabel(t.name), role = t.role.toLowerCase();
-  if (!n) return null;
+  const n = normalizeLabel(t.name), role = t.role.toLowerCase(), chat = isChat(exeOf(t.exe), t.windowTitle), web = BROWSER_EXE.test(exeOf(t.exe));
+  // Biểu tượng gửi của nhiều ứng dụng chat không có tên. Không biết nó là gì thì hỏi.
+  if (!n) return chat && NAMELESS.has(role) ? "high:send" : null;
   if (DELETE_DIALOG.test(normalizeLabel(t.windowTitle)) && YES.has(n)) return "high:delete";
   if (SEND_EXACT.has(n) && role !== "tabitem") return "high:send";
   if (PURCHASE.test(n)) return "high:purchase";
   if (PRESSABLE.has(role) && n.length <= 60 && SEND_PREFIX.test(n) && !SEND_MENU.has(n)) return "high:send";
+  if (PRESSABLE.has(role) && n.length <= 40 && PURCHASE_PREFIX.test(n)) return "high:purchase";
+  if ((chat || web) && DRAWN.has(role)) {
+    if (ONLINE_SEND.has(n) || CALL.test(n) || (web && !isMailTitle(t.windowTitle) && WEB_SEND.has(n))) return "high:send";
+    if (LEAVE.test(n)) return "high:delete";
+  }
   if (DELETE_EXACT.has(n)) return "high:delete";
   // "Xóa" trong Explorer là đưa vào Thùng rác (Windows tự hỏi khi xóa hẳn); trong Máy tính là xóa số vừa bấm.
   if (DELETE_PLAIN.test(n) && DRAWN.has(role) && exeOf(t.exe) !== "explorer.exe" && !isCalculator(t)) return "high:delete";
   return null;
 }
 
-const CHAT_EXE = /^(?:zalo|telegram|whatsapp(?:\.root)?|messenger|discord|slack|ms-teams|teams|skype|viber|signal|line|wechat|weixin|lark|feishu|kakaotalk)\.exe$/;
+const NAMELESS = new Set(["", "button", "splitbutton", "image", "custom", "group", "pane"]);
+const CHAT_EXE = /^(?:zalo|telegram|whatsapp(?:\.root)?|messenger|discord(?:ptb|canary)?|slack|ms-?teams|teams|skype(?:app)?|viber|signal|line|wechat|weixin|lark|feishu|kakaotalk|mattermost|zoom|webex|ciscocollabhost|element|rocket\.chat|dingtalk|qq)\.exe$/;
 const MAIL_EXE = /^(?:outlook|olk|hxoutlook|thunderbird|mailspring)\.exe$/;
 const BROWSER_EXE = /^(?:chrome|msedge|firefox|brave|opera|vivaldi|coccoc|browser|arc)\.exe$/;
+/** Khung của Windows/WebView2: tên tiến trình không cho biết ứng dụng nào, phải xem tiêu đề. */
+const FRAME_EXE = /^(?:applicationframehost|msedgewebview2|webviewhost)\.exe$/;
 const MAIL_TITLE = /gmail|outlook|yahoo mail|proton mail|\bmail\b|thư/i;
-const SEARCHY = /tìm|search|find|lọc|filter|address|địa chỉ|\burl\b/i;
+/** Hộp thư trên web, chỉ nhận tên dịch vụ (không nhận chữ "thư" chung chung như MAIL_TITLE). */
+const isMailTitle = (title: string): boolean => /gmail|outlook|yahoo mail|proton mail/i.test(title);
+const CHAT_SITE = /(?:^|[^\p{L}\p{N}])(zalo|messenger|telegram|whatsapp|slack|discord|microsoft teams|facebook|instagram|google chat|skype|viber|wechat|mattermost|webex|linkedin)(?:[^\p{L}\p{N}]|$)/iu;
+/** Trang soạn tài liệu: Enter chỉ xuống dòng hoặc sang ô kế. */
+const DOC_SITE = / - (?:google (?:docs|sheets|slides|tài liệu|trang tính|trang trình bày)|notion|overleaf|colab(?:oratory)?|jupyter\w*)(?: |$)/i;
+/** Dịch vụ chat hoặc hộp thư mà một cửa sổ trình duyệt đang mở, theo tiêu đề; "" = trang khác. */
+export function onlineService(exe: string, title: string): string {
+  if (!BROWSER_EXE.test(exeOf(exe)) && !FRAME_EXE.test(exeOf(exe))) return "";
+  const t = title.normalize("NFC");
+  return (CHAT_SITE.exec(t)?.[1] ?? /gmail|outlook|yahoo mail|proton mail/i.exec(t)?.[0] ?? "").toLowerCase();
+}
+const isChat = (exe: string, title: string): boolean => CHAT_EXE.test(exe) || ((BROWSER_EXE.test(exe) || FRAME_EXE.test(exe)) && CHAT_SITE.test(title.normalize("NFC")));
+/**
+ * Ô tìm kiếm hoặc thanh địa chỉ: tên phải BẮT ĐẦU bằng từ đó (có thể sau "nhập", "ô", "thanh"…). Khớp ở giữa thì tên người nhận "Tìm việc HN" hay kênh "research"
+ * biến ô soạn tin thành ô tìm kiếm và tin đi không ai hỏi.
+ */
+const SEARCHY = /^(?:(?:nhập|gõ|ô|thanh|hộp|nhấn để|type|enter|quick|global)(?: to)? )?(?:(?:từ khóa|từ khoá|nội dung)(?: cần)?(?: |$))?(?:tìm|search|find|lọc|filter|address|địa chỉ|url\b|website\b)|^(?:nhập |gõ )?từ kho[áa]|^(?:enter |type )?(?:a )?(?:keyword|url)/i;
 /** Thân thư dài (Gmail, Outlook web): Enter chỉ xuống dòng; gửi bằng Ctrl+Enter hoặc nút. */
 const MAIL_BODY = /message body|nội dung thư|thân thư|\bemail body\b/i;
 const MESSAGE_FIELD = /tin nhắn|nhắn tin|bình luận|viết phản hồi|viết trả lời|\bmessage\b|\bcomment\b|write a reply|\breply to\b|^aa$/i;
 
+/** Mục danh sách, nút, thẻ…: Enter mở hoặc bấm nó (nút được xét theo tên riêng), không phải gửi chữ đang soạn. */
+const NOT_COMPOSER = /button|item|list|tree|menu|\btab|checkbox|hyperlink|image|slider|scrollbar|window|toolbar|header/;
 const isField = (f: FocusInfo): boolean => /edit|document|custom|group/i.test(f.controlType ?? "");
 /** Ô đang nhận phím là ô soạn tin/bình luận, nơi Enter thường là GỬI. */
 export function isMessageField(f: FocusInfo | null | undefined): boolean {
-  if (!f || !isField(f)) return false;
-  const name = (f.name ?? "").normalize("NFC");
-  if (SEARCHY.test(name) || MAIL_BODY.test(name)) return false;
-  return CHAT_EXE.test(exeOf(f.processName)) || (MESSAGE_FIELD.test(name) && !MAIL_EXE.test(exeOf(f.processName)));
+  if (!f) return false;
+  const name = (f.name ?? "").normalize("NFC").trim(), exe = exeOf(f.processName), kind = (f.controlType ?? "").toLowerCase(), title = (f.windowTitle ?? "").normalize("NFC");
+  if (SEARCHY.test(name) || MAIL_BODY.test(name) || MAIL_EXE.test(exe)) return false;
+  // Trong ứng dụng chat, chỗ nào không chắc là danh sách, nút hay ô tìm kiếm thì coi là ô soạn.
+  if (CHAT_EXE.test(exe)) return kind !== "" && !NOT_COMPOSER.test(kind);
+  if (isChat(exe, title) && !NOT_COMPOSER.test(kind) && kind !== "") return true;
+  if (!isField(f)) return false;
+  if (MESSAGE_FIELD.test(name)) return true;
+  // Trang web bất kỳ: Enter trong ô nhập là gửi biểu mẫu, bình luận hoặc tin nhắn. Trang soạn tài liệu và hộp thư (gửi bằng Ctrl+Enter) thì không.
+  return BROWSER_EXE.test(exe) && !kind.includes("document") && !DOC_SITE.test(title) && !isMailTitle(title);
 }
 const isMail = (f: FocusInfo): boolean => MAIL_EXE.test(exeOf(f.processName)) || (BROWSER_EXE.test(exeOf(f.processName)) && MAIL_TITLE.test((f.windowTitle ?? "").normalize("NFC")));
 
@@ -102,6 +144,13 @@ function sequenceIntent(combos: ReadonlyArray<readonly string[]>, f: FocusInfo):
     if (c.includes("tab")) tabbed = true;
   }
   return null;
+}
+const MOVES = new Set(["tab", "up", "down", "left", "right", "home", "end", "pageup", "pagedown", "esc"]);
+/** Một lời gọi vừa sửa ô (dán, xóa, gõ) vừa bấm phím gửi: thẻ duyệt hiện nội dung TRƯỚC khi sửa nên không bao giờ đúng. Phải tách làm hai lời gọi. */
+export function editsBeforeSend(a: CuAction): boolean {
+  if (a.type !== "key") return false;
+  const all = [a.keys, ...a.then], at = all.findIndex((c) => c.includes("enter") || c.includes("space") || (c.includes("alt") && c.includes("s")));
+  return at > 0 && all.slice(0, at).some((c) => !MOVES.has(c.at(-1) ?? ""));
 }
 /** Chữ gõ ra những phím đặc biệt nào (xuống dòng = Enter, tab = Tab, dấu cách sau tab = bấm nút). */
 const typedKeys = (text: string): string[][] => Array.from(text.replace(/\r/g, "")).flatMap((ch) => (ch === "\n" ? [["enter"]] : ch === "\t" ? [["tab"]] : ch === " " ? [["space"]] : []));

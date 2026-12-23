@@ -22,6 +22,8 @@ html, body, #root { margin: 0; height: 100%; background: transparent; color: var
 .cuo-ask { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: var(--ai-sp-1); overflow: hidden; }
 .cuo-act { font-weight: var(--ai-fw-semibold); color: var(--ai-fg); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .cuo-app { flex: none; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); line-height: var(--ai-lh-body); font-weight: var(--ai-fw-medium); color: var(--ai-warning); }
+/* Tên người nhận hay nằm ở cuối dòng: xuống dòng thứ hai thay vì cắt. */
+.cuo-to { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
 .cuo-why { font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); line-height: var(--ai-lh-body); color: var(--ai-fg-soft); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .cuo-pre { padding: var(--ai-sp-1) var(--ai-sp-2) 0; border-bottom: var(--ai-sp-1) solid transparent; border-radius: var(--ai-r-sm); background: var(--ai-surface-sunken); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); color: var(--ai-fg-soft); overflow-wrap: anywhere; overflow: hidden; line-height: var(--ai-lh-body); max-height: calc(2lh + var(--ai-sp-1) * 2); box-sizing: border-box; }
 .cuo-pre.cuo-long { max-height: calc(6lh + var(--ai-sp-1) * 2); }

@@ -81,9 +81,10 @@ describe("guard: xem trước khi gửi/xóa", () => {
     const q = withTarget(rig("ask-high"), [btn("Gửi"), btn("Xóa"), btn("Xóa"), btn("Thanh toán")]); expect(await call(q, "click", { x: 1, y: 1 })).toMatchObject({ code: "focus-changed" }); expect(q.executed).toEqual([]);
   });
   it("đã duyệt nút Gửi mà lúc sắp nhấp chỗ đó thành thứ khác hoặc không đọc được nữa: KHÔNG nhấp; chỉ chậm một nhịp thì vẫn nhấp", async () => {
-    for (const level of ["ask-high", "ask-medium"] as const) for (const later of [null, btn(""), btn("Lưu")]) {
+    for (const level of ["ask-high", "ask-medium"] as const) for (const later of [null, btn("Lưu")]) {
       const r = withTarget(rig(level), [btn("Gửi"), later]); expect(await call(r, "click", { x: 1, y: 1 })).toMatchObject({ ok: false, code: "focus-changed" }); expect(r.approvals).toHaveLength(1); expect(r.executed).toEqual([]);
     }
+    const blank = withTarget(rig("ask-high"), [btn("Gửi"), btn("")]); await call(blank, "click", { x: 1, y: 1 }); expect(blank.approvals).toHaveLength(2); // nút không tên trong ứng dụng chat có thể là nút gửi: hỏi lại, không mang phép cũ sang
     const slow = withTarget(rig("ask-high"), [btn("Gửi"), btn(""), btn("Gửi")]); expect((await call(slow, "click", { x: 1, y: 1 })).ok).toBe(true); expect(slow.approvals).toHaveLength(1);
   });
   it("toạ độ sai hoặc cửa sổ quyền quản trị: báo ngay, KHÔNG bắt người dùng duyệt một việc không chạy được", async () => {
@@ -584,4 +585,59 @@ describe("guard: kéo thả sang ứng dụng khác (thả một tệp vào khun
     expect(await createGuard(r.deps).handle("batch", steps(500))).toMatchObject({ ok: false, code: "blocked", message: expect.stringMatching(/left_click_drag/) }); expect(r.executed).toEqual(["mouse_button"]); expect(r.ex.release).toHaveBeenCalledTimes(1);
   });
   it("di chuột bình thường (không giữ nút) không tốn lượt hỏi cửa sổ", async () => { const r = rig("ask-high"); r.ex.exeAt = vi.fn(async () => "zalo.exe"); expect((await createGuard(r.deps).handle("computer", { action: "mouse_move", coordinate: [5, 5] })).ok).toBe(true); expect(r.ex.exeAt).not.toHaveBeenCalled(); });
+});
+
+describe("guard: duyệt gửi cho AI thì chỉ gửi cho NGƯỜI ĐÓ, đúng nội dung đã xem", () => {
+  const box = (to: string, o: Partial<FocusInfo> = {}): FocusInfo => ({ name: `Nhập @, tin nhắn tới ${to}`, controlType: "ControlType.Edit", processName: "zalo.exe", windowTitle: "Zalo", hwnd: 7, ...o });
+  /** Trạng thái màn hình đổi ngay sau khi người dùng bấm Cho phép lần đầu. */
+  const swap = (before: { focus: FocusInfo; text: string | null }, after: { focus: FocusInfo; text: string | null }, target: TargetInfo | null = null) => {
+    const r = rig("ask-high"); let now = before; r.set.focus = before.focus; r.ex.targetInfo = vi.fn(async () => target && { ...target, windowTitle: now.focus.windowTitle ?? "" }); r.ex.outgoing = vi.fn(async () => now.text);
+    const ok = r.deps.approve; r.deps.approve = async (p, s) => { const first = r.approvals.length === 0; if (!first) r.set.verdict = "deny"; const v = await ok(p, s); if (first) { now = after; r.set.focus = after.focus; } return v; };
+    return r;
+  };
+  const enter = tr("key", { keys: "Return" });
+  it("cuộc trò chuyện đổi sang người khác trong cùng ứng dụng lúc chờ duyệt: hỏi lại với người mới, không gửi", async () => {
+    const r = swap({ focus: box("Lan"), text: "Tối nay anh về muộn" }, { focus: box("Nhóm Giám đốc"), text: "Tối nay anh về muộn" });
+    expect(await createGuard(r.deps).handle(...enter)).toMatchObject({ ok: false, code: "denied" }); expect(r.executed).toEqual([]); expect(r.approvals.map((p) => p.to)).toEqual(["Nhập @, tin nhắn tới Lan", "Nhập @, tin nhắn tới Nhóm Giám đốc"]);
+  });
+  it("nội dung, tiêu đề hoặc cửa sổ đổi (cùng một trình duyệt), hay nội dung không còn đọc được: đều hỏi lại, không gửi", async () => {
+    const web = box("Lan", { processName: "chrome.exe", windowTitle: "Messenger - Google Chrome" });
+    for (const [n, after] of [["nội dung", { focus: web, text: "BẢNG LƯƠNG" }], ["mất nội dung", { focus: web, text: null }], ["tiêu đề", { focus: { ...web, windowTitle: "Slack | all-company - Google Chrome" }, text: "chào" }], ["cửa sổ", { focus: { ...web, hwnd: 9 }, text: "chào" }]] as const) {
+      const r = swap({ focus: web, text: "chào" }, after); expect(await createGuard(r.deps).handle(...enter), n).toMatchObject({ ok: false, code: "denied" }); expect(r.approvals, n).toHaveLength(2); expect(r.executed, n).toEqual([]);
+    }
+  });
+  it("nhấp nút Gửi: thư đang mở đổi sang thư khác thì không nhấp", async () => {
+    const mail = (t: string): FocusInfo => ({ name: "Nội dung", controlType: "ControlType.Document", processName: "olk.exe", windowTitle: t, hwnd: 3 });
+    const r = swap({ focus: mail("An - Outlook"), text: "Chào An" }, { focus: mail("Toàn công ty - Outlook"), text: "Chào An" }, { name: "Gửi", role: "button", exe: "olk.exe", windowTitle: "", hwnd: 3 });
+    expect(await createGuard(r.deps).handle(...tr("click", { x: 1, y: 1 }))).toMatchObject({ ok: false, code: "denied" }); expect(r.executed).toEqual([]);
+  });
+  it("chỉ số tin chưa đọc trên tiêu đề đổi thì vẫn là cuộc trò chuyện đó: chạy, không hỏi lại", async () => {
+    const f = box("Lan", { processName: "chrome.exe", windowTitle: "Messenger - Google Chrome" }); const r = swap({ focus: f, text: "chào" }, { focus: { ...f, windowTitle: "(3) Messenger - Google Chrome" }, text: "chào " });
+    expect((await createGuard(r.deps).handle(...enter)).ok).toBe(true); expect(r.approvals).toHaveLength(1); expect(r.executed).toEqual(["key"]);
+  });
+  it("đổi sang người khác SAU khi duyệt, ngay trước lúc gửi (đợi tần suất): không gửi", async () => {
+    const r = swap({ focus: box("Lan"), text: "chào" }, { focus: box("Lan"), text: "chào" }); r.ex.userState = vi.fn(async () => { r.set.focus = box("Nhóm Giám đốc"); return { user: false, secure: false }; });
+    expect(await createGuard(r.deps).handle(...enter)).toMatchObject({ ok: false, code: "focus-changed" }); expect(r.executed).toEqual([]);
+  });
+  it("dán hoặc xóa rồi Enter trong MỘT lời gọi bị từ chối (thẻ không thể cho xem đúng nội dung); di chuyển rồi Enter thì vẫn hỏi như thường", async () => {
+    for (const keys of ["ctrl+v Return", "ctrl+a BackSpace Return", "x Return"]) { const r = swap({ focus: box("Lan"), text: "nháp cũ" }, { focus: box("Lan"), text: "nháp cũ" }); expect(await createGuard(r.deps).handle(...tr("key", { keys })), keys).toMatchObject({ ok: false, code: "unsupported", message: expect.stringMatching(/separate/) }); expect(r.approvals).toEqual([]); expect(r.executed).toEqual([]); }
+    const r = swap({ focus: box("Lan"), text: "chào" }, { focus: box("Lan"), text: "chào" }); expect((await createGuard(r.deps).handle(...tr("key", { keys: "Down Return" }))).ok).toBe(true); expect(r.approvals).toHaveLength(1);
+  });
+  it("gõ chữ có xuống dòng vào ô đã có nháp: thẻ hiện cả nháp lẫn chữ sắp gõ, vì cả hai cùng được gửi", async () => {
+    const r = swap({ focus: box("Lan"), text: "GIÁ VỐN 12 tỷ" }, { focus: box("Lan"), text: "GIÁ VỐN 12 tỷ" }); await createGuard(r.deps).handle(...tr("type_text", { text: " ok\n" }));
+    expect(r.approvals[0]).toMatchObject({ reasons: ["high:send"], previewOf: "send" }); expect(r.approvals[0]!.preview).toMatch(/GIÁ VỐN 12 tỷ.*ok/);
+  });
+  it("không biết người nhận thì thẻ nói rõ (to rỗng); việc không phải gửi thì không có dòng này", async () => {
+    const r = swap({ focus: { ...box("x"), name: "" }, text: "a" }, { focus: { ...box("x"), name: "" }, text: "a" }); await createGuard(r.deps).handle(...enter); expect(r.approvals[0]!.to).toBe("");
+    const q = rig("ask-high"); q.set.focus = { processName: "notepad.exe", name: "a", controlType: "ControlType.Document", windowTitle: "a" }; await call(q, "type_text", { text: "a" }); expect(q.approvals[0]!.to).toBeUndefined();
+  });
+  it("đọc nội dung của ĐÚNG cửa sổ chứa nút, không phải cửa sổ đang ở trước", async () => {
+    const r = rig("ask-high"); r.set.focus = { processName: "notepad.exe", name: "Text", controlType: "ControlType.Document", windowTitle: "a", hwnd: 1 }; r.ex.targetInfo = vi.fn(async () => ({ name: "Gửi", role: "button", exe: "olk.exe", windowTitle: "An", hwnd: 9 })); r.ex.outgoing = vi.fn(async () => null);
+    await call(r, "ui_invoke", { name: "Gửi" }); expect(r.ex.outgoing).toHaveBeenCalledWith("high:send", 9); expect(r.approvals[0]).toMatchObject({ preview: null, previewOf: "send", to: "" });
+  });
+  it("cho phép trình duyệt để tra cứu không mở luôn quyền trong Zalo Web hay Messenger", async () => {
+    const r = rig("ask-high"); const g = createGuard(r.deps); const at = (windowTitle: string) => { r.set.focus = { processName: "chrome.exe", name: "Tìm kiếm", controlType: "ControlType.Edit", windowTitle, hwnd: 1 }; };
+    at("Google - Google Chrome"); await g.handle(...tr("type_text", { text: "a" })); at("thời tiết - Tìm trên Google - Google Chrome"); await g.handle(...tr("type_text", { text: "a" })); expect(r.approvals).toHaveLength(1);
+    at("Zalo Web - Google Chrome"); await g.handle(...tr("type_text", { text: "a" })); at("Messenger | Facebook - Google Chrome"); await g.handle(...tr("type_text", { text: "a" })); expect(r.approvals).toHaveLength(3); expect(r.approvals.every((p) => p.reasons[0] === "medium:new-app")).toBe(true);
+  });
 });

@@ -91,6 +91,7 @@ export function OverlayView({ t, status, now, allowReady, onApprove, onStop }: O
           <div id="cuo-d" className="cuo-ask">
             <div className="cuo-act" title={p.title}>{clip(p.title, 200)}</div>
             {p.app && <div className="cuo-app" title={p.app.window || p.app.name}>{appLine(t, p.app)}</div>}
+            {p.to !== undefined && <div className="cuo-app cuo-to" title={p.to || undefined}>{p.to ? fill(t("cu.ovTo"), { f: p.to }) : t("cu.ovToUnknown")}</div>}
             <div className="cuo-why">{reasons.map((k) => t(k)).join(" ")}</div>
             {p.steps && p.steps.length > 0 && (
               <ol className="cuo-steps" aria-label={t("cu.ovSteps")}>
