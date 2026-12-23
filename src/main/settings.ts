@@ -352,9 +352,14 @@ export function loadSettings(): Settings {
   }
 }
 
+/** Module đang tắt TẠM vì chế độ an toàn → giá trị gốc. Đĩa luôn ghi giá trị gốc, chỉ bộ nhớ mang giá trị tắt (danh sách bền nằm ở run-state.json). */
+let held: Readonly<Record<string, boolean>> | undefined;
+export function holdModules(restore: Readonly<Record<string, boolean>> | undefined): void { held = restore; }
+const withoutHold = (s: Settings): Settings => (held ? { ...s, modules: { ...s.modules, ...held } } : s);
+
 export function saveSettings(s: Settings): void {
   // Ghi nguyên tử (tmp → fsync → rename) + xoay config.json.bak: hook.js đọc config.json mỗi lần chạy, không được thấy file dở.
-  writeJsonAtomic(CONFIG_FILE, s, { space: 2 });
+  writeJsonAtomic(CONFIG_FILE, withoutHold(s), { space: 2 });
 }
 
 /** Token ngẫu nhiên, chỉ chủ sở hữu đọc được. */

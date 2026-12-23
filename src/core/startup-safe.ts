@@ -9,13 +9,14 @@
  * Quyết định (decideStartMode), theo thứ tự:
  *  1. Chưa có dấu vết, hoặc lần trước thoát êm → bình thường.
  *  2. Lần trước thoát bất thường nhưng là PHIÊN BẢN KHÁC (trình cài/cập nhật giết bản cũ) → bình thường, không tính là sự cố.
- *  3. Số lần thoát bất thường trong `loopWindowMs` (kể cả lần này) ≥ `loopCount` → an toàn (crash-loop).
- *  4. `strict` → an toàn ngay khi còn cờ sót (đúng chữ của kế hoạch).
- *  5. Lần trước chết khi CHƯA khỏe (sống < healthyMs: lỗi lúc khởi động) → an toàn.
- *  6. Còn lại (chạy ổn lâu rồi mới bị tắt: rút điện, Task Manager, hết pin) → bình thường, chỉ ghi nhận.
- * Lệch có chủ đích so với chữ của kế hoạch ở mục 6 (mặc định); `strict: true` trả về đúng chữ của kế hoạch. Xem NOTES/g12-install.md.
+ *  3. Lần trước chết ngay sau khi app vừa tự bật lại module (`trial` chưa xong) → an toàn lại ngay.
+ *  4. `loopCount` lần chết SỚM liên tiếp (sống < healthyMs), hoặc `lateLoopCount` lần chết bất kỳ, trong `loopWindowMs` → an toàn (crash-loop).
+ *  5. `strict` → an toàn ngay khi còn cờ sót.
+ *  6. Còn lại → bình thường, chỉ ghi nhận. App không phân biệt được "tự crash" với "bị giết" (Task Manager, trình cài, script), nên MỘT cờ sót
+ *     không đủ để tắt tính năng của người dùng: dữ liệu thật 12/2026 có hơn 40 lần vào/kẹt chế độ an toàn mà không có crash nào.
  *
- * Chế độ an toàn BỀN: một khi vào, giữ cho tới khi người dùng thoát (một nút) hoặc tự bật lại từng module; mở lại app vẫn ở chế độ an toàn.
+ * Chế độ an toàn TỰ KẾT THÚC (src/main/startup/auto-restore.ts): chạy ổn `restoreDelayMs` thì bật lại mọi module và theo dõi (`trial`). Chết trong lúc
+ * theo dõi → an toàn lại, lần thử sau chờ lâu hơn. Người dùng vẫn thoát được ngay bằng một nút.
  * Chế độ an toàn không xóa cài đặt: danh sách module đã tắt nằm trong `safe.restore` để bật lại đúng như cũ.
  */
 
@@ -40,34 +41,44 @@ export interface SafeInfo {
   disabled: string[];
   /** Giá trị gốc (true/false/vắng) của từng module trong `disabled` để bật lại đúng như cũ. */
   restore: Record<string, boolean>;
+  /** Số lần tự bật lại đã thất bại trong đợt này (vắng = 0): quyết định thời gian chờ trước lần thử kế. */
+  tries?: number;
 }
+
+/** App vừa tự bật lại module sau chế độ an toàn. `done` = đã sống khỏe sau khi bật lại. */
+export interface SafeTrial { at: number; tries: number; disabled: string[]; restore: Record<string, boolean>; done?: boolean }
 
 export interface RunState {
   v: 1;
   current?: RunRecord;
   /** Mốc (startedAt của lần chạy chết) các lần thoát bất thường gần đây, tối đa MAX_CRASHES. */
   crashes: number[];
+  /** Tập con của `crashes`: các lần chết SỚM liên tiếp (một lần chạy khỏe thì xóa). */
+  early?: number[];
   safe?: SafeInfo;
+  trial?: SafeTrial;
 }
 
 export interface SafePolicy {
   /** Sống ít nhất chừng này thì coi là đã khởi động xong ("khỏe"). */
   healthyMs: number;
-  /** Số lần thoát bất thường trong loopWindowMs để coi là crash-loop. */
+  /** Số lần chết SỚM liên tiếp trong loopWindowMs để coi là crash-loop. */
   loopCount: number;
+  /** Số lần thoát bất thường bất kỳ (kể cả sau khi đã khỏe) trong loopWindowMs để coi là crash-loop. */
+  lateLoopCount: number;
   loopWindowMs: number;
   /** true = mọi cờ "đang chạy" còn sót đều vào chế độ an toàn. */
   strict: boolean;
 }
 
-export const DEFAULT_SAFE_POLICY: SafePolicy = { healthyMs: 90_000, loopCount: 2, loopWindowMs: 30 * 60_000, strict: false };
+export const DEFAULT_SAFE_POLICY: SafePolicy = { healthyMs: 90_000, loopCount: 3, lateLoopCount: 5, loopWindowMs: 30 * 60_000, strict: false };
 export const MAX_CRASHES = 20;
 
 /** Module giữ nguyên ở chế độ an toàn: lõi sản phẩm (hook agent) và cập nhật (để người dùng nhận được bản sửa lỗi). */
 export const SAFE_KEEP: readonly string[] = ["agents", "updater"];
 
 export type StartVerdict =
-  | { mode: "normal"; reason: "first-run" | "clean-exit" | "updated" | "unclean-late"; crashes: number }
+  | { mode: "normal"; reason: "first-run" | "clean-exit" | "updated" | "unclean-late" | "unclean-once" | "other-instance"; crashes: number }
   | { mode: "safe"; reason: SafeReason; crashes: number };
 
 export const emptyState = (): RunState => ({ v: 1, crashes: [] });
@@ -93,7 +104,14 @@ export function sanitizeRunState(raw: unknown): RunState {
     const restore: Record<string, boolean> = {};
     for (const id of disabled) restore[id] = (s.restore as Record<string, unknown>)[id] !== false;
     const reason: SafeReason = s.reason === "unclean-strict" || s.reason === "crash-loop" ? s.reason : "unclean-early";
-    if (disabled.length > 0) out.safe = { since: num(s.since), reason, disabled, restore };
+    const tries = Math.max(0, Math.trunc(num(s.tries)));
+    if (disabled.length > 0) out.safe = { since: num(s.since), reason, disabled, restore, ...(tries ? { tries } : {}) };
+  }
+  if (Array.isArray(raw.early)) out.early = raw.early.filter((t): t is number => typeof t === "number" && Number.isFinite(t)).slice(-MAX_CRASHES);
+  const t = raw.trial;
+  if (isObj(t) && Array.isArray(t.disabled) && isObj(t.restore)) {
+    const disabled = t.disabled.filter((x): x is string => typeof x === "string" && x.length > 0 && x.length < 64).slice(0, 100);
+    out.trial = { at: num(t.at), tries: Math.max(0, Math.trunc(num(t.tries))), disabled, restore: Object.fromEntries(disabled.map((id) => [id, (t.restore as Record<string, unknown>)[id] !== false])), ...(t.done === true ? { done: true } : {}) };
   }
   return out;
 }
@@ -101,6 +119,12 @@ export function sanitizeRunState(raw: unknown): RunState {
 /** Số lần thoát bất thường nằm trong cửa sổ tính đến `now`. */
 export function crashesInWindow(crashes: readonly number[], now: number, windowMs: number): number {
   return crashes.filter((t) => now - t <= windowMs && t <= now).length;
+}
+
+/** Các lần chết sớm liên tiếp, tính cả lần chạy trước. */
+function earlyDeaths(state: RunState): number[] {
+  const prev = state.current, early = state.early ?? [];
+  return !prev || prev.clean || prev.healthy || early.includes(prev.startedAt) ? early : [...early, prev.startedAt];
 }
 
 /**
@@ -114,9 +138,10 @@ export function decideStartMode(state: RunState, now: number, version: string, p
   if (prev.version !== version) return { mode: "normal", reason: "updated", crashes: crashesInWindow(state.crashes, now, policy.loopWindowMs) };
   const all = state.crashes.includes(prev.startedAt) ? state.crashes : [...state.crashes, prev.startedAt];
   const n = crashesInWindow(all, now, policy.loopWindowMs);
-  if (n >= policy.loopCount) return { mode: "safe", reason: "crash-loop", crashes: n };
+  if (!prev.healthy && state.trial && !state.trial.done) return { mode: "safe", reason: "crash-loop", crashes: n };
+  if (n >= policy.lateLoopCount || crashesInWindow(earlyDeaths(state), now, policy.loopWindowMs) >= policy.loopCount) return { mode: "safe", reason: "crash-loop", crashes: n };
   if (policy.strict) return { mode: "safe", reason: "unclean-strict", crashes: n };
-  if (!prev.healthy) return { mode: "safe", reason: "unclean-early", crashes: n };
+  if (!prev.healthy) return { mode: "normal", reason: "unclean-once", crashes: n };
   return { mode: "normal", reason: "unclean-late", crashes: n };
 }
 
@@ -136,12 +161,28 @@ export function beginRun(state: RunState, run: RunRecord, verdict: StartVerdict,
   if (crashed && prev && !crashes.includes(prev.startedAt)) crashes = [...crashes, prev.startedAt];
   // Lần trước thoát êm hoặc lần này đã sống khỏe: không còn dấu hiệu lặp → xóa lịch sử để không dồn sang lần sau.
   if (verdict.mode === "normal" && verdict.reason === "clean-exit") crashes = [];
-  return { ...state, v: 1, current: run, crashes: crashes.slice(-MAX_CRASHES) };
+  const { early: _e, ...rest } = state;
+  const early = crashed ? earlyDeaths(state).filter((t) => run.startedAt - t <= policy.loopWindowMs).slice(-MAX_CRASHES) : [];
+  return { ...rest, v: 1, current: run, crashes: crashes.slice(-MAX_CRASHES), ...(early.length ? { early } : {}) };
 }
 
 export function markHealthy(state: RunState, runId: string): RunState {
   if (!state.current || state.current.runId !== runId || state.current.healthy) return state;
-  return { ...state, current: { ...state.current, healthy: true } };
+  const { early: _e, ...rest } = state;
+  return { ...rest, current: { ...state.current, healthy: true }, ...(state.trial ? { trial: { ...state.trial, done: true } } : {}) };
+}
+
+/** Thời gian chạy ổn ở chế độ an toàn trước khi tự bật lại module: lần đầu = healthyMs, mỗi lần thất bại chờ lâu hơn, tối đa 6 giờ (không bao giờ bỏ hẳn). */
+export const restoreDelayMs = (tries: number, policy: SafePolicy = DEFAULT_SAFE_POLICY): number => [policy.healthyMs, 10 * 60_000, 3_600_000][tries] ?? 6 * 3_600_000;
+
+/** Vào lại chế độ an toàn trong vòng một ngày sau lần tự bật lại = lần thử đó thất bại: cộng dồn để chờ lâu hơn. */
+export const nextTries = (state: RunState, now: number): number => (state.trial && now - state.trial.at <= 24 * 3_600_000 ? state.trial.tries + 1 : 0);
+
+/** Bắt đầu thử bật lại: bỏ `safe`, coi lần chạy hiện tại là CHƯA khỏe để cái chết ngay sau đó bị tính cho các module vừa bật. */
+export function beginTrial(state: RunState, runId: string, now: number): RunState {
+  if (!state.safe || state.current?.runId !== runId) return state;
+  const { safe, ...rest } = state;
+  return { ...rest, current: { ...state.current, healthy: false }, trial: { at: now, tries: safe.tries ?? 0, disabled: safe.disabled, restore: safe.restore } };
 }
 
 /** Thoát êm: bản ghi hiện tại chỉ đổi nếu đúng lần chạy này (runId) để một tiến trình khác không xóa dấu vết của mình. */
@@ -194,7 +235,7 @@ export function enableOne(safe: SafeInfo, modules: Readonly<Record<string, boole
 }
 
 /** Thoát chế độ an toàn: bật lại mọi module trong danh sách về giá trị gốc. */
-export function exitSafe(safe: SafeInfo, modules: Readonly<Record<string, boolean>>): Record<string, boolean> {
+export function exitSafe(safe: Pick<SafeInfo, "disabled" | "restore">, modules: Readonly<Record<string, boolean>>): Record<string, boolean> {
   const next = { ...modules };
   for (const id of safe.disabled) next[id] = safe.restore[id] !== false;
   return next;
@@ -230,13 +271,13 @@ export function safeNotice(info: SafeInfo, vi: boolean, names: (id: string) => s
     ? {
         title: "Agent Island đang ở chế độ an toàn",
         message: `Agent Island đã vào chế độ an toàn vì ${why}.`,
-        detail: `Để khởi động ổn định, ${info.disabled.length} module tùy chọn đang tạm tắt: ${list}.\n\nCài đặt của bạn vẫn còn nguyên, không bị xóa. Bạn có thể bật lại tất cả ngay, hoặc bật từng module ở Cài đặt › Tính năng.`,
+        detail: `Để khởi động ổn định, ${info.disabled.length} module tùy chọn đang tạm tắt: ${list}.\n\nCài đặt của bạn vẫn còn nguyên, không bị xóa. Khi app chạy ổn, các module này sẽ tự bật lại. Bạn có thể bật lại tất cả ngay, hoặc bật từng module ở Cài đặt › Tính năng.`,
         exitLabel: "Bật lại tất cả", keepLabel: "Giữ chế độ an toàn",
       }
     : {
         title: "Agent Island is in safe mode",
         message: `Agent Island entered safe mode because ${why}.`,
-        detail: `To start reliably, ${info.disabled.length} optional module(s) are temporarily off: ${list}.\n\nYour settings are untouched. You can turn everything back on now, or turn modules on one by one in Settings › Features.`,
+        detail: `To start reliably, ${info.disabled.length} optional module(s) are temporarily off: ${list}.\n\nYour settings are untouched. These modules turn back on by themselves once the app runs steadily. You can turn everything back on now, or turn modules on one by one in Settings › Features.`,
         exitLabel: "Turn everything back on", keepLabel: "Stay in safe mode",
       };
 }

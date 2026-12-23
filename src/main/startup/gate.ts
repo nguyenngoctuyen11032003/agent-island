@@ -1,6 +1,6 @@
 import type { RunStateStore } from "./run-state";
 import {
-  beginRun, DEFAULT_SAFE_POLICY, decideStartMode, markClean, markHealthy, newRun, planSafeModules, reapplySafe,
+  beginRun, DEFAULT_SAFE_POLICY, decideStartMode, exitSafe, markClean, markHealthy, newRun, nextTries, planSafeModules, reapplySafe,
   type RunState, type SafeInfo, type SafePolicy, type StartVerdict,
 } from "../../core/startup-safe";
 import { startupDelayMs } from "../../core/startup-delay";
@@ -32,6 +32,8 @@ export interface GateDeps {
   late?: boolean;
   /** true = KHÔNG chờ ở đây: độ trễ khởi động cùng Windows do hàng đợi khởi động theo lớp (core/startup-plan.ts) áp, island hiện ngay. */
   deferToQueue?: boolean;
+  /** Tiến trình `pid` còn sống không. Còn sống = một bản khác đang dùng chung thư mục dữ liệu, không phải lần chạy trước chết. */
+  alive?(pid: number): boolean;
   log(m: string): void;
 }
 
@@ -63,8 +65,11 @@ export async function runGate(d: GateDeps): Promise<GateResult> {
   const now = d.now();
   if (!d.guardEnabled) return { runId, guard: false, verdict: { mode: "normal", reason: "first-run", crashes: 0 }, enteredSafe: false, delayedMs, late: !!d.late };
 
-  const state = d.store.load();
-  const verdict = decideStartMode(state, now, d.version, policy);
+  let state = d.store.load();
+  const prev = state.current;
+  const other = !!prev && !prev.clean && prev.pid !== d.pid && d.alive?.(prev.pid) === true;
+  if (other) { const { current: _c, ...rest } = state; state = rest; }
+  const verdict: StartVerdict = other ? { mode: "normal", reason: "other-instance", crashes: 0 } : decideStartMode(state, now, d.version, policy);
   let next: RunState = beginRun(state, newRun(runId, d.version, d.pid, now), verdict, policy);
   let safe: SafeInfo | undefined;
   let enteredSafe = false;
@@ -72,22 +77,28 @@ export async function runGate(d: GateDeps): Promise<GateResult> {
   // Không đối chiếu với module trong config.json: bộ nhớ đã tắt chúng nhưng đĩa chưa chắc đã được ghi.
   if (state.safe) safe = state.safe;
   if (!safe && verdict.mode === "safe") {
-    const plan = planSafeModules(d.modules.get(), d.modules.all());
+    const plan = planSafeModules(state.trial && !state.trial.done ? exitSafe(state.trial, d.modules.get()) : d.modules.get(), d.modules.all());
+    const tries = nextTries(state, now);
     if (plan.disabled.length > 0) {
-      safe = { since: now, reason: verdict.reason, disabled: plan.disabled, restore: Object.fromEntries(plan.disabled.map((id) => [id, true])) };
+      safe = { since: now, reason: verdict.reason, disabled: plan.disabled, restore: Object.fromEntries(plan.disabled.map((id) => [id, true])), ...(tries ? { tries } : {}) };
       enteredSafe = true;
     }
   }
   if (safe) {
     d.modules.set(reapplySafe(d.modules.get(), safe));
-    next = { ...next, safe };
+    const { trial: _t, ...rest } = next;
+    next = { ...rest, safe };
     d.log(`CHẾ ĐỘ AN TOÀN (${verdict.mode === "safe" ? verdict.reason : "còn từ lần trước"}): tạm tắt ${safe.disabled.length} module (${safe.disabled.join(", ")})`);
   } else {
     const { safe: _drop, ...rest } = next;
     next = rest;
+    // Lần trước đóng giữa lúc thử bật lại: bảo đảm module vẫn bật (đĩa có thể còn ghi giá trị tắt tạm).
+    if (next.trial && !next.trial.done) d.modules.set(exitSafe(next.trial, d.modules.get()));
   }
   d.store.save(next);
   if (verdict.mode === "normal" && verdict.reason === "unclean-late") d.log("lần chạy trước tắt đột ngột sau khi đã chạy ổn: khởi động bình thường");
+  if (verdict.reason === "unclean-once") d.log(`lần chạy trước kết thúc sớm, chưa rõ do lỗi hay bị đóng (${verdict.crashes} lần gần đây): khởi động bình thường`);
+  if (verdict.reason === "other-instance") d.log("một bản khác đang chạy dùng chung thư mục dữ liệu: không tính là tắt đột ngột");
   if (verdict.mode === "normal" && verdict.reason === "updated") d.log("lần chạy trước thuộc phiên bản khác và bị đóng đột ngột (cập nhật): khởi động bình thường");
   return { runId, guard: true, verdict, ...(safe ? { safe } : {}), enteredSafe, delayedMs, late: !!d.late };
 }

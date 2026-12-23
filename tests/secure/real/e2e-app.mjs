@@ -2,7 +2,9 @@
 // Chạy (từ gốc repo, sau `npm run build`):  node tests/secure/real/e2e-app.mjs
 //  A. dữ liệu CŨ chữ thường → mở app → tệp thành AIENC1:, .bak chữ thường giữ lại, app vẫn hiện đúng phiên/hội thoại
 //  B. hook mới → lưu ≤5 s dạng mã hóa; tắt êm rồi mở lại → đọc đúng cả cũ lẫn mới
-//  C. "khác tài khoản Windows" (mất khóa DPAPI của lần trước) → KHÔNG xóa/ghi đè: .unreadable-<ts>, khởi động trống, app không sập
+//  E. hồ sơ userData MỚI (trình gỡ xóa %APPDATA%, hoặc app mở từ gói MSIX) cùng tài khoản Windows → mở được bằng bản bọc DPAPI, không gạt tệp nào
+//  C. không mở được khóa (khóa đời cũ không có bản DPAPI, Local State mới) → KHÔNG xóa/ghi đè: .unreadable-<ts>, khởi động trống, app không sập
+//  F. sau C, khóa cũ mở lại được (Local State cũ đặt vào key-rescue) → tự gộp hội thoại cũ, tệp gốc thành .recovered-<ts>
 import { existsSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { launchApp, sleep } from "../../../scripts/e2e/lib/app.mjs";
@@ -29,7 +31,7 @@ async function island(app) {
   return { c, snap: () => inv("state:get"), chat: () => c.body(`return await window.island.chat.invoke("list")`) };
 }
 
-let app, tmpA, tmpB, tmpC;
+let app, tmpA, tmpB, tmpC, tmpE, tmpF;
 try {
   // ───── A ─────
   app = await launchApp({ prefix: "ai-sec-", files: seed, keepTmp: true, log: (m) => console.log("  ·", m) });
@@ -49,6 +51,7 @@ try {
   const tok = readText(join(D, "token")).trim();
   await sendEvent({ port: app.port, token: tok, payload: hookEv.prompt("new-1", `C:\\work\\${MARK_PROJ}-moi`, "hỏi gì đó") });
   ok("B1 hook mới → lưu ≤ 6 s vẫn dạng mã hóa và hợp lệ", await wait(async () => { const s = readText(join(D, "sessions.json")); return s.startsWith(PFX) && !s.includes("new-1"); }, 8000));
+  ok("B2a vault.key có thêm bản bọc DPAPI (chạy nền sau khi mở app)", await wait(() => typeof JSON.parse(readText(join(D, "vault.key"))).dp === "string"));
   const t0 = Date.now();
   const closeA = await app.close();
   ok("B2 thoát êm (CDP Browser.close), flush khi thoát đã ghi mã hóa", closeA.graceful && readText(join(D, "sessions.json")).startsWith(PFX), JSON.stringify(closeA));
@@ -71,7 +74,16 @@ try {
   await app.close();
   const keptB = dumpFiles(tmpB, ["data/sessions.json", "data/conversations.json", "data/vault.key"]);
   cleanup(tmpB);
-  // ───── C ─────: dữ liệu mã hóa nhưng KHÔNG có khóa Windows của lần trước (Local State mới) = "khác tài khoản"
+  // ───── E ─────: Local State mới, cùng tài khoản Windows
+  app = await launchApp({ prefix: "ai-sec-", files: keptB, keepTmp: true, log: (m) => console.log("  ·", m) });
+  tmpE = app.tmp;
+  h = await island(app);
+  ok("E1 hồ sơ mới vẫn đọc được hội thoại cũ", await wait(async () => (await h.chat()).some((c) => c.id === "conv-1"), 15000));
+  ok("E2 không tệp nào bị gạt", !readdirSync(app.home).some((f) => /unreadable/.test(f)), readdirSync(app.home).join(","));
+  await app.close();
+  cleanup(tmpE);
+  // ───── C ─────: khóa đời cũ (chỉ bọc bằng safeStorage) mà Local State đã mất
+  { const k = JSON.parse(keptB["data/vault.key"]); keptB["data/vault.key"] = JSON.stringify({ v: 1, wrapped: k.wrapped }); }
   app = await launchApp({ prefix: "ai-sec-", files: keptB, keepTmp: true, log: (m) => console.log("  ·", m) });
   tmpC = app.tmp;
   h = await island(app);
@@ -87,6 +99,16 @@ try {
   await sendEvent({ port: app.port, token: tokC, payload: hookEv.prompt("after-1", "C:\\work\\x", "sau sự cố") });
   ok("C5 vẫn ghi được dữ liệu mới (mã hóa bằng khóa mới)", await wait(() => { const p = join(app.home, "sessions.json"); return existsSync(p) && readText(p).startsWith(PFX); }, 8000));
   ok("C6 không có cảnh báo ngoại lệ chưa bắt trong log của app", !/UnhandledPromiseRejection|Uncaught/.test(app.getOut()), app.getOut().slice(-200));
+  await app.close();
+  // ───── F ─────
+  const keptC = dumpFiles(tmpC, [...readdirSync(app.home).filter((f) => /^(vault\.key|conversations\.json)/.test(f)).map((f) => `data/${f}`), "userdata/Local State"]);
+  app = await launchApp({ prefix: "ai-sec-", files: { ...keptC, "data/key-rescue/Local State": kept["userdata/Local State"] }, keepTmp: true, log: (m) => console.log("  ·", m) });
+  tmpF = app.tmp;
+  h = await island(app);
+  ok("F1 khóa cũ mở lại được → hội thoại cũ tự quay về", await wait(async () => (await h.chat()).some((c) => c.id === "conv-1"), 20000));
+  ok("F2 tệp gốc giữ dưới tên .recovered-, kho chính vẫn mã hóa", readdirSync(app.home).some((f) => /^conversations\.json\.recovered-\d+$/.test(f)) && readText(join(app.home, "conversations.json")).startsWith(PFX));
+  const logF = existsSync(join(app.home, "logs/main.log")) ? readText(join(app.home, "logs/main.log")) : "";
+  ok("F3 nhật ký có ghi việc khôi phục, không có nội dung/khóa", /khôi phục/.test(logF) && !logF.includes(MARK_CONV) && !logF.includes("Cuộc chuyện cũ") && !/AIENC1:|djEw/.test(logF));
   await app.close();
   // ───── D: khóa API của trợ lý (safeStorage Async, định dạng blob giữ nguyên) ─────
   app = await launchApp({ prefix: "ai-sec-", keepTmp: true, log: (m) => console.log("  ·", m) });
@@ -115,7 +137,7 @@ try {
   ok("kịch bản chạy hết không ném lỗi", false, String(e?.stack ?? e).slice(0, 600));
   try { await app?.close(); } catch { /* */ }
 } finally {
-  for (const t of [tmpA, tmpB, tmpC]) if (t) cleanup(t);
+  for (const t of [tmpA, tmpB, tmpC, tmpE, tmpF]) if (t) cleanup(t);
 }
 const pass = results.filter(Boolean).length;
 console.log(`\nKẾT QUẢ: ${pass}/${results.length} đạt`);

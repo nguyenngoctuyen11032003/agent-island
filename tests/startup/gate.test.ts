@@ -51,21 +51,24 @@ describe("cổng khởi động: dấu vết thật trên đĩa", () => {
     expect(b.safe).toBeUndefined();
   });
 
-  it("chết lúc khởi động (cờ còn sót, chưa khỏe) → lần sau vào chế độ an toàn; cài đặt module trên đĩa KHÔNG bị đụng, danh sách gốc được ghi lại", async () => {
-    const m = machine();
-    await runGate(m.deps());                  // lần 1 bắt đầu, rồi bị giết (không gọi clean)
+  /** Hai lần chết sớm trước đó; lần chết thứ ba do ca kiểm tự dựng. */
+  const diedTwice = async (m: ReturnType<typeof machine>) => { for (let i = 0; i < 2; i++) { await runGate(m.deps()); m.state.now += 1000; } };
+
+  it("chết lúc khởi động ba lần liên tiếp (cờ còn sót, chưa khỏe) → lần sau vào chế độ an toàn; cài đặt module trên đĩa KHÔNG bị đụng, danh sách gốc được ghi lại", async () => {
+    const m = machine(); await diedTwice(m);
+    await runGate(m.deps());                  // lần 3 bắt đầu, rồi bị giết (không gọi clean)
     m.state.now += 20_000;
     const b = await runGate(m.deps());
-    expect(b.verdict).toMatchObject({ mode: "safe", reason: "unclean-early" });
+    expect(b.verdict).toMatchObject({ mode: "safe", reason: "crash-loop" });
     expect(b.enteredSafe).toBe(true);
     expect(b.safe?.disabled).toEqual(["calendar", "media", "power"]);
     expect(m.state.modules).toEqual({ agents: true, updater: true, media: false, calendar: false, notes: false, power: false });
     const disk = JSON.parse(readFileSync(m.file, "utf8"));
-    expect(disk.safe).toMatchObject({ reason: "unclean-early", disabled: ["calendar", "media", "power"], restore: { media: true, calendar: true, power: true } });
+    expect(disk.safe).toMatchObject({ reason: "crash-loop", disabled: ["calendar", "media", "power"], restore: { media: true, calendar: true, power: true } });
   });
 
   it("chế độ an toàn BỀN: thoát êm rồi mở lại vẫn an toàn; module mới tắt lại", async () => {
-    const m = machine();
+    const m = machine(); await diedTwice(m);
     await runGate(m.deps()); m.state.now += 10_000;
     const b = await runGate(m.deps());              // vào an toàn
     m.life(b.runId).l.clean();                      // người dùng đóng app êm
@@ -78,16 +81,10 @@ describe("cổng khởi động: dấu vết thật trên đĩa", () => {
     expect(m.state.modules.media).toBe(false);
   });
 
-  it("crash-loop: hai lần chết (đều đã khỏe) trong 30 phút → an toàn", async () => {
-    const m = machine();
-    const a = await runGate(m.deps()); m.life(a.runId).l.healthyNow();
-    m.state.now += 5 * MIN;
-    const b = await runGate(m.deps());              // lần 1 chết khỏe → bình thường (unclean-late)
-    expect(b.verdict).toMatchObject({ mode: "normal", reason: "unclean-late" });
-    m.life(b.runId).l.healthyNow();
-    m.state.now += 5 * MIN;
-    const c = await runGate(m.deps());              // lần 2 chết → crash-loop
-    expect(c.verdict).toMatchObject({ mode: "safe", reason: "crash-loop" });
+  it("crash-loop: chết dồn dập dù mỗi lần đã khỏe → bốn lần còn bình thường, lần năm mới an toàn", async () => {
+    const m = machine(); const modes: string[] = [];
+    for (let i = 0; i < 6; i++) { const r = await runGate(m.deps()); modes.push(r.verdict.mode); m.life(r.runId).l.healthyNow(); m.state.now += 5 * MIN; }
+    expect(modes).toEqual(["normal", "normal", "normal", "normal", "normal", "safe"]);
   });
 
   it("đổi phiên bản sau khi bị trình cài giết → KHÔNG vào chế độ an toàn", async () => {
@@ -98,7 +95,7 @@ describe("cổng khởi động: dấu vết thật trên đĩa", () => {
   });
 
   it("tự bật lại từng module → run-state theo dõi qua lifecycle/ghi; hết danh sách thì xóa safe (qua store)", async () => {
-    const m = machine();
+    const m = machine(); await diedTwice(m);
     await runGate(m.deps()); m.state.now += 1000;
     const b = await runGate(m.deps());
     expect(b.safe).toBeDefined();

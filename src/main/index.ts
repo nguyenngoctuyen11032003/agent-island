@@ -24,7 +24,7 @@ import { handleSecondInstance } from "./single-instance";
 import { attachRendererRecovery, onFatalFlush } from "./crash-recovery";
 import { giveUpNoticeText, wireRecoveryNotice } from "./health/recovery-notice";
 import { onRecovery } from "./safe-fs";
-import { initDataVault } from "./secure/boot";
+import { initDataVault, keepDataReachable } from "./secure/boot";
 import { createFullscreenWatch } from "./modules/fullscreen-watch";
 import { alive, applyCodexExtras, cleanArgv, safeSend } from "./integrate";
 import { isPowerSaving, onPowerSaving } from "./power";
@@ -153,9 +153,17 @@ async function boot() {
   app.once("will-quit", () => recoveryNotice.stop());
   // Lỗi chưa bắt (release.ts đã cài bộ xử lý): đẩy nốt dữ liệu còn nằm trong bộ nhớ xuống đĩa. Hộp thư SQLite không cần (mỗi ingest là một giao dịch).
   // Mã hóa nghỉ (DPAPI): mở khóa dữ liệu (Async, một lần) TRƯỚC khi nạp sessions.json / conversations.json. Không mở được → dữ liệu giữ dạng cũ, không mất gì.
-  await initDataVault((m) => log(m));
+  const vaultLog = (m: string) => { log(m); releaseLog().write("info", m); };
+  await initDataVault(vaultLog);
   chatStore.load();
   memoryStore.load();
+  void keepDataReachable([
+    { base: "conversations.json", merge: (v) => chatStore.mergeRecovered(v) },
+    { base: "assistant-memory.json", merge: (v) => memoryStore.mergeRecovered(v) },
+  ], vaultLog).then((r) => {
+    if (r.items === 0 || !Notification.isSupported()) return;
+    new Notification({ title: "Agent Island", body: ctx.settings.language === "vi" ? `Đã khôi phục ${r.items} mục dữ liệu trợ lý từng không mở được.` : `Recovered ${r.items} assistant item(s) that could not be opened before.` }).show();
+  }).catch(() => { /* rescue không ném; thông báo hỏng thì thôi */ });
   onFatalFlush(() => store.flush());
   onFatalFlush(() => chatStore.flush());
   onFatalFlush(() => hub.perm?.rules.flush());

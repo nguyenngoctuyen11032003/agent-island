@@ -6,12 +6,13 @@ import { exitSafe, enableOne, moduleLabel, safeNotice, syncSafeWithModules, type
 import { isAutostartLaunch } from "../../core/startup-delay";
 import { driftNotice, type HookAgent, type RepairChoice } from "../../core/startup-hooks";
 import { applySettings } from "../app/settings-apply";
+import { holdModules } from "../settings";
 import { hookJsSource } from "../app/windows";
 import { checkHooks, repairHook, type HookPaths } from "../hooks-repair/check";
 import { createDeclineStore, runHookCheck } from "../hooks-repair/flow";
 import type { FeatureContext } from "../ipc-registry";
 import { CLAUDE_SETTINGS, CODEX_HOOKS, DATA_DIR } from "../paths";
-import { lastGate, runStateStore, startupConfig, startupGate, startupLog } from "../startup";
+import { lastGate, runStateStore, startSafeRestorer, startupConfig, startupGate, startupLog } from "../startup";
 
 /**
  * Feature "startup" (Gói 12 / g12-install). Tiền tố IPC `startup:`:
@@ -35,6 +36,7 @@ export function register(f: FeatureContext): void | Promise<void> {
 
   const persistSafe = (next: SafeInfo | undefined) => {
     safe = next;
+    holdModules(next?.restore);
     const store = runStateStore();
     const s = store.load();
     if (s.current) { const { safe: _old, ...rest } = s; store.save(next ? { ...rest, safe: next } : rest); }
@@ -89,6 +91,7 @@ export function register(f: FeatureContext): void | Promise<void> {
   return startupGate(true).then(async (r) => {
     safe = r.safe;
     if (r.late && r.safe) await f.host.sync(f.settings().modules).catch((e) => startupLog(`dừng module chế độ an toàn lỗi: ${(e as Error).message}`));
+    startSafeRestorer(r, { modules: () => ({ ...f.settings().modules }), apply: modulesApply, onChange: () => { safe = undefined; holdModules(undefined); changed(); } });
     if (r.enteredSafe && r.safe) setTimeout(() => { void explainSafeMode(r.safe!); }, 1500).unref();
     else if (r.safe && Notification.isSupported()) {
       // Còn ở chế độ an toàn từ lần trước: một thông báo nhẹ; bấm vào để xem giải thích và bật lại tất cả.
@@ -96,7 +99,7 @@ export function register(f: FeatureContext): void | Promise<void> {
         try {
           const info = safe;
           if (!info) return;
-          const n = new Notification({ title: safeNotice(info, vi()).title, body: vi() ? `${info.disabled.length} module đang tạm tắt. Bấm để xem và bật lại.` : `${info.disabled.length} module(s) are temporarily off. Click to review and turn them back on.` });
+          const n = new Notification({ title: safeNotice(info, vi()).title, body: vi() ? `${info.disabled.length} module đang tạm tắt và sẽ tự bật lại khi app chạy ổn. Bấm để bật lại ngay.` : `${info.disabled.length} module(s) are temporarily off and will turn back on once the app runs steadily. Click to turn them on now.` });
           n.on("click", () => { if (safe) void explainSafeMode(safe); });
           n.show();
         } catch { /* không có thông báo thì thôi */ }
