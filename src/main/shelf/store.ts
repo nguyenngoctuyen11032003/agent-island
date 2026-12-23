@@ -67,6 +67,8 @@ export class ShelfStore {
   private clock: Clock;
   private onGone: (id: string) => void;
   private timer: unknown = null;
+  /** shelf.json có nhưng đang bị khóa lúc mở app. */
+  private locked = false;
   private queue: Promise<unknown> = Promise.resolve();
   private uncSeen = new Map<string, { at: number; missing: boolean }>();
 
@@ -77,8 +79,8 @@ export class ShelfStore {
     this.settings = o.settings ?? (() => DEFAULT_SHELF_SETTINGS);
     this.clock = o.clock ?? realClock;
     this.onGone = o.onGone ?? (() => {});
-    this.load();
-    this.cleanOrphans();
+    // Danh sách hỏng/bị khóa thì "không có trong danh sách" không có nghĩa là rác: tệp gốc có thể đã mất, bản sao là bản duy nhất.
+    if (this.load()) this.cleanOrphans(); else this.rescueCopies();
     this.sweep();
   }
 
@@ -95,11 +97,15 @@ export class ShelfStore {
   }
 
   // ───────────────────────── lưu/đọc ─────────────────────────
-  private load() {
-    if (!this.file) return;
+  /** Trả false khi danh sách vừa đọc KHÔNG đầy đủ (tệp hỏng, bị khóa, hoặc lấy từ bản lưu cũ hơn). */
+  private load(): boolean {
+    if (!this.file) return true;
     // M11: nạp tự sửa (hỏng/cụt → shelf.json.bak, báo qua safe-fs). Chưa có file hoặc không phải mảng → kệ trống.
-    const raw = readJsonSafe<unknown[]>(this.file, { label: "shelf", shape: (v) => (Array.isArray(v) ? v : undefined) }).value;
-    if (!raw) return;
+    const read = readJsonSafe<unknown[]>(this.file, { label: "shelf", shape: (v) => (Array.isArray(v) ? v : undefined) });
+    this.locked = read.unreadable;
+    const complete = !read.restored && !read.lost && !read.unreadable;
+    const raw = read.value;
+    if (!raw) return complete;
     try {
       const out: ShelfRecord[] = [];
       for (const r of raw as Array<Partial<ShelfRecord>>) {
@@ -118,7 +124,29 @@ export class ShelfStore {
         if (out.length >= SHELF_MAX_ITEMS) break;
       }
       this.items = out.map((i) => ({ ...i, missing: !existsSync(i.path) }));
-    } catch { this.items = []; }
+    } catch { this.items = []; return false; }
+    return complete;
+  }
+
+  /** Đưa các bản sao không còn trong danh sách trở lại kệ (không biết tệp gốc nữa nên `source` là chính bản sao); hạn tự dọn tính lại từ bây giờ. */
+  private rescueCopies() {
+    const root = this.copyRoot;
+    if (!root || !existsSync(root)) return;
+    const known = new Set(this.items.map((i) => i.id)), now = this.clock.now();
+    let found = 0;
+    try {
+      for (const d of readdirSync(root, { withFileTypes: true })) {
+        if (this.items.length >= SHELF_MAX_ITEMS) break;
+        const dir = d.isDirectory() && !known.has(d.name) ? copyDirFor(root, d.name) : null;
+        if (!dir) continue;
+        const f = readdirSync(dir, { withFileTypes: true }).find((x) => x.isFile());
+        if (!f) continue;
+        const path = join(dir, f.name);
+        this.items.push({ id: d.name, name: f.name, path, source: path, size: statSync(path).size, dir: false, addedAt: now, mode: "copy", expiresAt: expiryFor("copy", now, this.settings().autoCleanMinutes) });
+        found++;
+      }
+    } catch { /* đọc được tới đâu hay tới đó; không xóa gì */ }
+    if (found && !this.locked) this.save(); // đang bị khóa: danh sách thật còn nguyên trên đĩa, đừng ghi đè
   }
 
   private save() {
@@ -256,7 +284,7 @@ export class ShelfStore {
       rec.mode = "copy"; rec.path = dst; rec.size = st.size; rec.copiedAt = this.clock.now(); rec.expiresAt = expiryFor("copy", rec.copiedAt, cfg.autoCleanMinutes);
       delete rec.note;
     } else {
-      if (!existsSync(rec.source)) return { ok: false, reason: "source-missing" };
+      if (rec.source === rec.path || !existsSync(rec.source)) return { ok: false, reason: "source-missing" }; // trùng = mục cứu lại, bản sao là bản duy nhất
       this.removeCopy(rec);
       rec.mode = "path"; rec.path = rec.source; rec.expiresAt = 0;
       delete rec.copiedAt;

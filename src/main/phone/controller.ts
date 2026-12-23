@@ -61,6 +61,9 @@ export interface PairController {
 /** Chu kỳ nhận diện lại loại mạng (người dùng có thể đổi Riêng↔Công cộng mà IP không đổi). Chỉ chạy khi cổng đang cần mở. */
 export const NET_RECHECK_MS = 120_000;
 
+/** Tạo chứng chỉ hỏng (đĩa đầy, tệp khóa bị giữ): chờ chừng này mới tự thử lại. Mỗi lần thử sinh khóa và gọi icacls, chặn luồng chính. */
+export const TLS_RETRY_MS = 60_000;
+
 const randomPort = () => 49152 + Math.floor(Math.random() * (65000 - 49152));
 
 export function createPairController(deps: PairControllerDeps): PairController {
@@ -74,6 +77,8 @@ export function createPairController(deps: PairControllerDeps): PairController {
   let serverKey = "";
   let tls: TlsResult | null = null;
   let tlsFor = "";
+  let tlsAt = 0;
+  let tlsForce = false;
   let publicNet: boolean | undefined;
   let lastSig = "";
   let chain: Promise<void> = Promise.resolve();
@@ -136,8 +141,11 @@ export function createPairController(deps: PairControllerDeps): PairController {
 
     if (s.enabled && r.ok) {
       // Nạp/tạo chứng chỉ khi chưa có, IP đổi, hoặc sắp hết hạn (điện thoại sẽ cảnh báo lại khi chứng chỉ đổi).
-      const stale = !tls || !tls.ok || tlsFor !== r.address || tls.notAfter - now < CERT_RENEW_BEFORE_DAYS * 86_400_000;
-      if (stale) { tls = loadTls({ files: deps.files, ip: r.address, now }); tlsFor = r.address; }
+      const stale = !tls || tlsFor !== r.address || (tls.ok
+        ? tls.notAfter - now < CERT_RENEW_BEFORE_DAYS * 86_400_000
+        : tlsForce || now - tlsAt >= TLS_RETRY_MS || now < tlsAt);
+      if (stale) { tls = loadTls({ files: deps.files, ip: r.address, now }); tlsFor = r.address; tlsAt = now; }
+      tlsForce = false;
       if (r.address !== lastAddr) { lastAddr = r.address; lastNetAt = 0; }
     } else {
       lastAddr = "";
@@ -205,6 +213,7 @@ export function createPairController(deps: PairControllerDeps): PairController {
     get server() { return server; },
 
     async startPairing() {
+      tlsForce = true; // người dùng bấm: thử lại ngay dù vừa hỏng
       await refresh(); // dựng TLS (để biết có làm được không) trước khi mở phiên ghép
       const why = precheck();
       if (why) return { ok: false, reason: why, status: status() };
