@@ -51,9 +51,9 @@ export async function endDeadCodexSessions() {
   if (codexSweeping || !modOn("agents")) return;
   codexSweeping = true;
   try {
-    const ids = await codexSessionsToEnd(store.all(), fragmentOf(ctx.settings, codexSettings).quietMin);
+    const ids = await codexSessionsToEnd(store.all().map((s) => ({ ...s, lastEventAt: Math.max(s.lastEventAt, store.awakeSince) })), fragmentOf(ctx.settings, codexSettings).quietMin);
     const now = Date.now();
-    for (const id of ids) if (store.get(id)?.state !== "ended") store.apply({ sessionId: id, type: "session_end", ts: now, source: "codex" });
+    for (const id of ids) if (store.get(id)?.state !== "ended") store.apply({ sessionId: id, type: "session_end", ts: now, source: "codex", inferred: true });
   } catch (e) { log(`codex sweep: ${(e as Error).message}`); }
   finally { codexSweeping = false; }
 }

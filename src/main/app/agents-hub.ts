@@ -8,6 +8,7 @@ import type { Settings } from "../settings";
 import type { AgentsSettings } from "../../core/agent-types";
 import { createPermServices, type PermServices } from "../permrules";
 import { DATA_DIR } from "../paths";
+import { linkPermissionWaits } from "../perm-wait";
 import { broker, contextAtBySession, contextBySession, ctx, log, modOn, store, usageTracker } from "./context";
 
 /**
@@ -70,8 +71,6 @@ export function initAgentsHub(deps: HubDeps) {
   perm.log.prune();
   // Mọi điểm kết thúc của một thẻ quyền đều vào nhật ký (broker đã kiểm điều kiện; ở đây chỉ ghi và tạo quy tắc).
   broker.onDecided = (v, result, opts, by) => {
-    // Allow/Deny: phiên hết "chờ" ngay (còn thẻ quyền khác của cùng phiên thì giữ). "terminal" = người dùng sẽ trả lời ở terminal: giữ nguyên.
-    if (result !== "terminal" && !broker.list().some((x) => x.sessionId === v.sessionId)) store.permissionResolved(v.sessionId);
     if (result === "allow" && opts.alwaysChoice) {
       const r = perm.engine.addFromDecision(v, opts.alwaysChoice, by === "phone" ? "phone" : "island");
       if (!r.ok) log(`[perm] không tạo được quy tắc: ${r.error}`);
@@ -82,4 +81,5 @@ export function initAgentsHub(deps: HubDeps) {
     else perm.engine.recordView(v, result, by);
   };
   broker.onClosed = (v, reason) => perm.engine.recordView(v, reason === "expired" ? "expired" : "closed", reason === "expired" ? "system" : "terminal");
+  linkPermissionWaits(store, broker); // phiên "Cần bạn" luôn khớp hàng đợi quyền (kể cả khi trả lời ở terminal)
 }
