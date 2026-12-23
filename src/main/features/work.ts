@@ -16,6 +16,8 @@ import { DATA_DIR } from "../paths";
 import { findBinary, type Resolved } from "../providers/binary";
 import { registry } from "../providers/runtime";
 import { resolveWorkModel } from "../providers/models";
+import { onCuState } from "../cu";
+import { createAside } from "../providers/agent/aside";
 import { runApiLoop } from "../providers/agent/api-loop";
 import { createCuLink } from "../providers/agent/cu-link";
 import { PidLedger, realImageOf, realKillPid, spawnAgentProc } from "../providers/agent/process";
@@ -30,6 +32,12 @@ import { AgentService, type ServiceDeps } from "../providers/agent/service";
  * Mặc định TẮT (settings.features.work.enabled=false): service từ chối bắt đầu khi tắt. Không nhật ký xuống đĩa. Dọn tiến trình con theo PID khi thoát.
  */
 const QUEUED = "Đã xếp hàng: sẽ làm ngay sau việc đang chạy.";
+const STEERED = "Đã báo thêm cho việc đang làm.";
+const STEER_FAIL: Partial<Record<string, string>> = {
+  "not-running": "Không có việc nào đang chạy để thêm yêu cầu.",
+  "no-steer": "Việc đang chạy không nhận thêm yêu cầu giữa chừng; chờ xong rồi giao tiếp.",
+  "empty-task": "Yêu cầu trống.",
+};
 const COMPUTER_FAIL: Partial<Record<string, string>> = {
   busy: "Đang có một việc khác chạy; hãy bấm Dừng rồi thử lại.",
   disabled: "Điều khiển máy đang tắt: bật ở Cài đặt › Tính năng › Điều khiển máy.",
@@ -70,13 +78,9 @@ export function register(f: FeatureContext): void {
 
   // Đang thao tác máy: island ẩn đi để cú bấm của trợ lý không rơi vào chính nó (nó vô hình trong ảnh chụp nhưng vẫn nhận chuột).
   // Trạng thái + nút Dừng nằm ở lớp phủ "Điều khiển máy". Cần người dùng duyệt / xong việc → hiện lại.
-  let aside = false;
-  const stepAside = (v: AgentRunView): void => {
-    const win = shell.island;
-    if (!win || win.isDestroyed()) return;
-    if (v.computer && v.state === "running") { if (!aside && win.isVisible()) { aside = true; win.hide(); } }
-    else if (aside) { aside = false; win.showInactive(); }
-  };
+  // Người dùng chạm chuột/phím → phiên tạm dừng → island hiện lại để gõ thêm yêu cầu; bấm Tiếp tục thì ẩn trước hành động kế tiếp (aside.ts).
+  const aside = createAside(() => shell.island);
+  onCuState((s) => aside.cu(s));
   const deps: ServiceDeps = {
     settings: set,
     lang: () => (f.settings().language === "en" ? "en" : "vi"),
@@ -109,7 +113,7 @@ export function register(f: FeatureContext): void {
         return `data:image/jpeg;base64,${small.toJPEG(60).toString("base64")}`;
       } catch { return null; }
     },
-    emit: (v: AgentRunView) => { stepAside(v); f.broadcast(WORK_CHANNELS.state, v); },
+    emit: (v: AgentRunView) => { aside.run(v); f.broadcast(WORK_CHANNELS.state, v); },
     existsDir: (p) => { try { return existsSync(p) && statSync(p).isDirectory(); } catch { return false; } },
     log: (m) => f.log(m),
     api: { key: () => getKey(), run: (o) => runApiLoop(o, { fetch, sleep: (ms) => new Promise((r) => setTimeout(r, ms)) }) },
@@ -131,7 +135,7 @@ export function register(f: FeatureContext): void {
       const a = fragmentOf(f.settings(), assistantFragment);
       const model = o.model !== undefined ? o.model : resolveWorkModel(o.provider ?? "claude", a.workModel);
       const r = await svc.start({ task, cwd, cu: true, computer: true, ...(o.provider ? { provider: o.provider } : {}), ...(model ? { model } : {}), ...(o.convId ? { convId: o.convId } : {}) });
-      return r.ok ? { ok: true, message: r.queued ? QUEUED : "Đang thực hiện trên máy" } : { ok: false, message: COMPUTER_FAIL[r.code] ?? r.message ?? "Không bắt đầu được." };
+      return r.ok ? { ok: true, message: r.steered ? STEERED : r.queued ? QUEUED : "Đang thực hiện trên máy", ...(r.steered ? { steered: true } : {}) } : { ok: false, message: COMPUTER_FAIL[r.code] ?? r.message ?? "Không bắt đầu được." };
     },
     workReady: () => workOk,
     // Trợ lý chat → làm việc thật như Claude Code/Codex: đúng nhà cung cấp/model của cuộc trò chuyện, mức quyền theo cài đặt trợ lý.
@@ -144,8 +148,14 @@ export function register(f: FeatureContext): void {
       const model = o.model !== undefined ? o.model : resolveWorkModel(o.provider ?? "claude", a.workModel);
       const r = await svc.start({ task, cwd, chat: true, level: a.workLevel, ...(o.provider ? { provider: o.provider } : {}), model, ...(o.convId ? { convId: o.convId } : {}) });
       reprobe();
-      return r.ok ? { ok: true, message: r.queued ? QUEUED : "Đang làm" } : { ok: false, message: COMPUTER_FAIL[r.code] ?? r.message ?? "Không bắt đầu được." };
+      return r.ok ? { ok: true, message: r.steered ? STEERED : r.queued ? QUEUED : "Đang làm", ...(r.steered ? { steered: true } : {}) } : { ok: false, message: COMPUTER_FAIL[r.code] ?? r.message ?? "Không bắt đầu được." };
     },
+    active: () => svc.activeTask(),
+    steer: async (text, convId) => {
+      const r = convId ? svc.steer(text, convId) : { ok: false, code: "not-running" };
+      return r.ok ? { ok: true, message: STEERED, steered: true } : { ok: false, message: STEER_FAIL[r.code ?? ""] ?? "Không gửi được yêu cầu vào việc đang chạy." };
+    },
+    stopTask: (convId) => svc.stopTask(convId),
   });
 
   // Thoát app: dừng phiên + giết theo PID. `app.exit` (cập nhật/khởi động lại) không chạy before-quit nên còn móc vào process 'exit'.
@@ -167,7 +177,8 @@ export function register(f: FeatureContext): void {
       ...(o.provider === "claude" || o.provider === "codex" ? { provider: o.provider } : {}),
     });
   });
-  f.handle(WORK_CHANNELS.send, (_e, text: unknown) => svc.send(text));
+  // Đang làm thì chen vào việc đang chạy, xong lượt rồi thì nối tiếp.
+  f.handle(WORK_CHANNELS.send, (_e, text: unknown) => svc.steer(text));
   f.handle(WORK_CHANNELS.stop, () => svc.stop("user"));
   f.handle(WORK_CHANNELS.decide, (_e, permId: unknown, decision: unknown, opts: unknown) => svc.decide(permId, decision, opts));
   f.handle(WORK_CHANNELS.cuPropose, async () => { const link = deps.cu; return link.available() ? link.propose(Math.min(set().maxMinutes, 30)) : false; });

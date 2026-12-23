@@ -7,7 +7,7 @@ import type { ProviderId } from "../../core/provider-types";
 
 export interface TaskFrom { provider?: ProviderId; model?: string; convId?: string }
 export interface WorkFrom extends TaskFrom { /** Thư mục dự án đã tra từ TÊN dự án (không bao giờ nhận đường dẫn từ mô hình). */ cwd?: string }
-export type TaskOutcome = { ok: boolean; message?: string };
+export type TaskOutcome = { ok: boolean; message?: string; /** Đã chen vào việc đang chạy / nối tiếp phiên còn mở, không phải việc mới. */ steered?: boolean };
 
 /** Việc đang chạy / đang chờ tin tiếp do cuộc trò chuyện giao (để trợ lý biết mình đang làm gì và chuyển lệnh thêm vào đúng việc đó). */
 export interface ActiveChatTask {

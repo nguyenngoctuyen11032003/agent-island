@@ -18,7 +18,9 @@ export type AgentWire =
   | { w: "tool_result"; id: string; error: boolean; text: string; images: AgentImage[] }
   | { w: "perm"; requestId: string; tool: string; input: Record<string, unknown>; toolUseId?: string }
   | { w: "perm_cancel"; requestId: string }
-  | { w: "turn_end"; ok: boolean; text: string; turns?: number; tokens?: number; costUsd?: number; errorTag?: string; status?: number | null; stopReason?: string }
+  | { w: "turn_end"; ok: boolean; text: string; turns?: number; tokens?: number; costUsd?: number; errorTag?: string; status?: number | null; stopReason?: string; /** Còn yêu cầu chen thêm chưa được xử lý: CLI sẽ chạy tiếp một lượt nữa, đây chưa phải kết quả cuối. */ more?: boolean }
+  /** app-server của Codex không mở được phiên (trước khi có lượt nào): service lùi về `codex exec`. */
+  | { w: "server_failed"; text: string }
   | { w: "warn"; code: string };
 
 const MAX_TEXT = 20_000;
@@ -47,7 +49,10 @@ export function resultContent(content: unknown): { text: string; images: AgentIm
       else if (o.type === "image") {
         const src = rec(o.source);
         const data = str(src.data);
-        if (src.type === "base64" && data && data.length <= MAX_IMAGE_B64 && images.length < MAX_IMAGES) images.push({ mime: str(src.media_type) || "image/png", data });
+        // MCP qua Codex trả ảnh dạng {type:"image", data, mimeType} (Claude: {source:{type:"base64",…}}).
+        const raw = str(o.data);
+        if (raw && raw.length <= MAX_IMAGE_B64 && images.length < MAX_IMAGES) images.push({ mime: str(o.mimeType) || "image/png", data: raw });
+        else if (src.type === "base64" && data && data.length <= MAX_IMAGE_B64 && images.length < MAX_IMAGES) images.push({ mime: str(src.media_type) || "image/png", data });
       }
     }
   }
@@ -61,6 +66,14 @@ export class ClaudeAgentParser {
   private seenTool = new Set<string>();
   private limited = false;
   private tag: string | undefined;
+  private written = 0;
+  private acked = 0;
+
+  /**
+   * Đã ghi thêm một tin người dùng vào stdin. CLI phát lại tin (`--replay-user-messages`) đúng lúc NHẬN nó vào ngữ cảnh: tin chen giữa lượt được nhận trước
+   * `result` (một kết quả chung); tin tới sát lúc trả lời xong thì `result` ra trước rồi mới tới lượt của nó (kiểm thật trên claude 2.1.354).
+   */
+  sent(): void { this.written++; }
 
   feed(line: string): AgentWire[] {
     const j = parseJson(line);
@@ -97,6 +110,7 @@ export class ClaudeAgentParser {
         return out;
       }
       case "user": {
+        if (j.isReplay === true) { this.acked++; return []; }
         const out: AgentWire[] = [];
         for (const b of Array.isArray(rec(j.message).content) ? (rec(j.message).content as unknown[]) : []) {
           const o = rec(b);
@@ -128,6 +142,8 @@ export class ClaudeAgentParser {
           w: "turn_end", ok: !isErr, text: str(j.result).slice(0, MAX_TEXT), turns: num(j.num_turns), tokens: tokens || undefined, costUsd: num(j.total_cost_usd),
           ...(isErr ? { errorTag: this.tag ?? (this.limited ? "rate_limit" : undefined), status: typeof j.api_error_status === "number" ? j.api_error_status : null } : {}),
           stopReason: str(j.stop_reason) || undefined,
+          // acked = 0: CLI không phát lại tin (bản cũ) → không biết, coi như xong để không treo.
+          ...(!isErr && this.acked > 0 && this.written > this.acked ? { more: true } : {}),
         }];
       }
       default:

@@ -40,7 +40,9 @@ export interface ClaudeAgentCfg {
  */
 export function claudeAgentArgs(c: ClaudeAgentCfg): string[] {
   const a = ["-p", "--output-format", "stream-json", "--input-format", "stream-json", "--include-partial-messages", "--verbose",
-    "--no-session-persistence", "--permission-prompt-tool", "stdio"];
+    "--no-session-persistence", "--permission-prompt-tool", "stdio",
+    // Phát lại tin người dùng khi CLI nhận nó: biết yêu cầu chen giữa chừng đã vào việc đang chạy hay còn chờ (xem ClaudeAgentParser.sent).
+    "--replay-user-messages"];
   if (c.level === "edits") a.push("--permission-mode", "acceptEdits");
   a.push("--append-system-prompt", c.system);
   if (c.model && MODEL_ID.test(c.model)) a.push("--model", c.model);
@@ -101,6 +103,10 @@ const EN_BASE = `You are running inside Agent Island's "Work mode" (an assistant
 - Never read or send out secrets (API keys, passwords, tokens). Do not change the configuration of Agent Island itself or of Claude Code/Codex. Hard-to-undo actions (mass delete, sending messages, spending money, pushing code to a shared remote) need the user's explicit confirmation first.
 - Reply in the user's language.`;
 
+/** Người dùng nói thêm trong lúc việc đang chạy (chen lệnh): gộp vào việc, không bỏ việc cũ. */
+const VI_STEER = "- Đang làm mà người dùng nhắn thêm: đó là lệnh của họ, gộp ngay vào việc đang làm (thêm, đổi, bỏ phần họ bảo bỏ), KHÔNG làm lại từ đầu; báo cáo cuối nêu cả việc đầu lẫn phần thêm.";
+const EN_STEER = "- Messages the user sends while you work are their own instructions: fold them into the running task (add, change, drop as told), do NOT start over; the final report covers both.";
+
 const VI_CU = `
 ĐIỀU KHIỂN MÁY (Windows): máy chủ MCP \`agent-island-cu\` cho bạn: \`computer\` (tham số action: screenshot, left_click, right_click, double_click, triple_click, mouse_move, left_click_drag, scroll, type, key, hold_key, wait, zoom, cursor_position), \`ui_elements\`, \`ui_invoke\`, \`ui_set_value\`, \`read_text\`, \`wait_for\`, \`clipboard\`, \`batch\`, \`open_app\`, \`list_windows\`, \`focus_window\`.
 MỞ ĐẦU, trước khi chạm máy: (1) nêu TIÊU CHÍ THÀNH CÔNG — kết quả cuối trông/đọc ra sao thì coi là xong (vd. "a.txt có đủ 3 dòng, tiêu đề cửa sổ mang tên a.txt"); (2) lập kế hoạch nhiều mốc, MỘT dòng mỗi mốc, mốc nào cũng có cách kiểm. Rồi từng mốc: làm → KIỂM CHỨNG kết quả thật → báo MỘT dòng tiến độ.
@@ -155,7 +161,7 @@ export function agentSystemPrompt(o: PromptOpts): string {
   const vi = o.lang === "vi";
   // Đường dẫn Windows có thể chứa "$" (thư mục chia sẻ kiểu chia$, v.v.): thay bằng hàm để "$&", "$'"… không bị hiểu là mẫu thay thế.
   const cwd = o.cwd.replace(/[\r\n]/g, " ").slice(0, 300);
-  return [(vi ? VI_BASE : EN_BASE).replace("{cwd}", () => cwd), (vi ? VI_LEVEL : EN_LEVEL)[o.level], o.cu ? (vi ? VI_CU : EN_CU) : ""].filter(Boolean).join("\n");
+  return [(vi ? VI_BASE : EN_BASE).replace("{cwd}", () => cwd), vi ? VI_STEER : EN_STEER, (vi ? VI_LEVEL : EN_LEVEL)[o.level], o.cu ? (vi ? VI_CU : EN_CU) : ""].filter(Boolean).join("\n");
 }
 
 /** Lời nhắc cho việc THAO TÁC MÁY gọi từ trợ lý chat: không phải việc lập trình, ưu tiên làm nhanh. */
@@ -163,16 +169,16 @@ export function computerSystemPrompt(lang: "vi" | "en"): string {
   const base = lang === "vi"
     ? "Bạn là trợ lý thao tác máy của Agent Island: làm NGAY việc người dùng nhờ trên máy Windows của họ bằng công cụ điều khiển máy, như một người dùng thạo máy. Không đọc mã hay chạy lệnh trừ khi việc đó yêu cầu. Kế hoạch tối đa một dòng rồi hành động; không kể lể giữa các bước. Xong thì báo 1–3 câu bằng ngôn ngữ của người dùng: đã làm gì, kết quả đã kiểm."
     : "You are Agent Island's computer-use assistant: do what the user asked on their Windows PC NOW with the computer-control tools, like a skilled user. Do not read code or run commands unless the task needs it. At most a one-line plan, then act; no narration between steps. When done, report in 1-3 sentences in the user's language: what you did and the result you verified.";
-  return `${base}\n${lang === "vi" ? VI_CU : EN_CU}`;
+  return `${base}\n${lang === "vi" ? VI_STEER : EN_STEER}\n${lang === "vi" ? VI_CU : EN_CU}`;
 }
 
 /**
  * Phần lời nhắc thêm cho việc LÀM THẬT giao từ trợ lý chat (hành động `work`): người dùng nhắn/nói một câu, agent làm trọn việc như
  * Claude Code/Codex, rồi báo cáo bằng lời của trợ lý (báo cáo được hiện và có thể được ĐỌC TO trong cuộc trò chuyện).
  */
-export function chatWorkPrompt(lang: "vi" | "en", cuAvailable: boolean, provider?: "claude" | "codex"): string {
-  const codexVi = provider === "codex" ? "Bạn chạy bằng Codex trong sandbox: chỉ ghi được trong thư mục làm việc (và thư mục tạm), KHÔNG ghi được ngoài thư mục làm việc và thường không có mạng. Việc nào cần ghi ra ngoài hoặc dùng mạng thì đừng cố lách: làm phần làm được, rồi nói rõ trong báo cáo cuối phần nào cần quyền/mạng để người dùng quyết." : "";
-  const codexEn = provider === "codex" ? "You run on Codex inside a sandbox: you can only write inside the working directory (and temp), NOT outside the working directory, and there is usually no network. If a step needs writing outside or network access, do not try to get around it: do what you can and say clearly in the final report which part needs permission/network so the user can decide." : "";
+export function chatWorkPrompt(lang: "vi" | "en", cuAvailable: boolean, provider?: "claude" | "codex", /** Codex xin được quyền vượt sandbox qua app (app-server). */ canEscalate = false): string {
+  const codexVi = provider === "codex" && canEscalate ? "Bạn chạy bằng Codex trong sandbox: ghi ngoài thư mục làm việc hoặc dùng mạng thì XIN QUYỀN cho đúng lệnh đó (Agent Island sẽ hỏi người dùng khi cần) rồi làm tiếp; đừng bỏ dở vì sandbox. Bị từ chối thì đừng lách, nói rõ trong báo cáo cuối." : provider === "codex" ? "Bạn chạy bằng Codex trong sandbox: chỉ ghi được trong thư mục làm việc (và thư mục tạm), KHÔNG ghi được ngoài thư mục làm việc và thường không có mạng. Việc nào cần ghi ra ngoài hoặc dùng mạng thì đừng cố lách: làm phần làm được, rồi nói rõ trong báo cáo cuối phần nào cần quyền/mạng để người dùng quyết." : "";
+  const codexEn = provider === "codex" && canEscalate ? "You run on Codex inside a sandbox: when a step must write outside the working directory or use the network, REQUEST approval for that exact command (Agent Island asks the user when needed) and carry on; do not give up because of the sandbox. If denied, do not work around it; say so in the final report." : provider === "codex" ? "You run on Codex inside a sandbox: you can only write inside the working directory (and temp), NOT outside the working directory, and there is usually no network. If a step needs writing outside or network access, do not try to get around it: do what you can and say clearly in the final report which part needs permission/network so the user can decide." : "";
   return lang === "vi"
     ? [
       "VIỆC NÀY ĐƯỢC GIAO TỪ CUỘC TRÒ CHUYỆN với trợ lý Agent Island (người dùng nhắn tin hoặc nói). Hãy làm TRỌN VẸN và CHỦ ĐỘNG như Claude Code/Codex: tự tìm hiểu (đọc tệp, tìm kiếm, tra web), tự làm (viết/sửa tệp, chạy lệnh, chạy thử), tự kiểm chứng kết quả thật. Đừng chỉ hướng dẫn người dùng tự làm, đừng hỏi lại những gì tự tìm được.",

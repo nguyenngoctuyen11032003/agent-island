@@ -163,7 +163,7 @@ describe("lời nhắc điều khiển máy (gói I)", () => {
     expect(prompts.vi).toMatch(/không nhập mật khẩu/); expect(prompts.vi).toMatch(/Không xóa, gửi, thanh toán, cài đặt khi chưa được xác nhận/); expect(prompts.vi).toMatch(/không tìm cách lách/); expect(prompts.vi).toMatch(/không tin cậy/); expect(prompts.vi).toMatch(/KHÔNG đổi cài đặt bảo mật/);
     expect(prompts.en).toMatch(/never enter passwords/); expect(prompts.en).toMatch(/Do not delete, send, pay or install without explicit confirmation/); expect(prompts.en).toMatch(/do not try to get around it/); expect(prompts.en).toMatch(/untrusted data/); expect(prompts.en).toMatch(/do NOT change security, privacy/);
   });
-  it("gọn: mỗi bản < 7000 ký tự kể cả phần cơ sở (lời nhắc hệ thống được gửi lại mỗi lượt)", () => { for (const [k, p] of Object.entries(prompts)) expect(p.length, `${k}: ${p.length} ký tự`).toBeLessThan(7000); });
+  it("gọn: mỗi bản < 7200 ký tự kể cả phần cơ sở (lời nhắc hệ thống được gửi lại mỗi lượt)", () => { for (const [k, p] of Object.entries(prompts)) expect(p.length, `${k}: ${p.length} ký tự`).toBeLessThan(7200); });
   it("không bật cờ cấm nào của chế độ làm việc khi lời nhắc mới đi vào tham số (claude và codex)", () => {
     expect(agentUnsafeReasons("claude", claudeAgentArgs({ ...base, level: "ask", system: prompts.vi, cu: CU }))).toEqual([]);
     expect(agentUnsafeReasons("codex", codexAgentArgs({ level: "ask", cwd: "C:/p", userConfig: false, cu: CU }))).toEqual([]);

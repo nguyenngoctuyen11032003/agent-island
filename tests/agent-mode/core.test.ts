@@ -79,11 +79,11 @@ describe("dữ liệu không tin cậy", () => {
 
 describe("cài đặt: mặc định TẮT, trần, API cần xác nhận", () => {
   const v = (raw: unknown) => workFragment.validate(raw, AGENT_DEFAULTS);
-  it("mặc định tắt, mức ask, không ép model, effort high, API tắt", () => {
+  it("mặc định tắt, mức ask, không ép model, effort theo mặc định của CLI, API tắt", () => {
     expect(AGENT_DEFAULTS.enabled).toBe(false);
     expect(AGENT_DEFAULTS.level).toBe("ask");
     expect(AGENT_DEFAULTS.model).toBe("");
-    expect(AGENT_DEFAULTS.effort).toBe("high");
+    expect(AGENT_DEFAULTS.effort).toBe("");
     expect(AGENT_DEFAULTS.api.enabled).toBe(false);
     expect(v(undefined)).toEqual(AGENT_DEFAULTS);
     expect(v("rác")).toEqual(AGENT_DEFAULTS);
@@ -94,7 +94,7 @@ describe("cài đặt: mặc định TẮT, trần, API cần xác nhận", () =
     expect(x.level).toBe("ask");
     expect(x.provider).toBe("auto");
     expect(x.model).toBe("");
-    expect(x.effort).toBe("high");
+    expect(x.effort).toBe("");
     expect(x.cwd).toBe("");
     expect(x.maxMinutes).toBe(240);
     expect(x.maxSteps).toBe(1);
