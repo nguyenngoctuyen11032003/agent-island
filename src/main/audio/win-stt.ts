@@ -1,3 +1,4 @@
+import { primeExe } from "../profiles/native-probe";
 import { execFile, spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -123,7 +124,7 @@ export function createWinStt(emit: SttEmit, opts: { dir?: string } = {}) {
       const src = join(dir, `winstt-${hash}.cs`);
       try {
         writeFileSync(src, WINSTT_SOURCE, "utf8");
-        execFile(csc, ["/nologo", "/target:exe", `/out:${exe}`, src], { windowsHide: true, timeout: 60_000 }, (e) => { rmSync(src, { force: true }); resolve(e || !existsSync(exe) ? null : exe); });
+        execFile(csc, ["/nologo", "/target:exe", `/out:${exe}`, src], { windowsHide: true, timeout: 60_000 }, (e) => { rmSync(src, { force: true }); if (e || !existsSync(exe)) resolve(null); else primeExe(exe, ["x"], () => resolve(exe)); });
       } catch { resolve(null); }
     });
     return exePromise;
