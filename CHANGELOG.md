@@ -15,6 +15,16 @@
 - **Giọng nói:** nghe được giọng nhỏ (Silero VAD), dừng theo nội dung câu, bỏ tiếng của chính trợ lý.
 - **Cài đặt và các chức năng:** sửa 23 mục không tác dụng, sai tác dụng hoặc nhãn dễ nhầm trong Cài đặt và 27 lỗi ở các module. Bảng kiểm kê: `NOTES/ra-soat-cai-dat.md`, `NOTES/ra-soat-chuc-nang.md`.
 
+### Trợ lý nhanh và chủ động hơn (2026-12-23)
+
+- **Trả lời nhanh hơn khi gõ chữ:** Claude và Codex giữ phiên giữa các câu và khởi động sẵn khi bạn bắt đầu gõ. Đo thật: Claude (Sonnet) từ khoảng 4 giây còn khoảng 1,6 giây cho câu ngắn; Codex từ khoảng 7 giây còn 1,6 đến 2,5 giây từ câu thứ hai, chữ hiện dần thay vì ra một lần ở cuối. Quyền không đổi: Codex vẫn chỉ đọc, không mạng, không dùng plugin/hook/MCP của bạn; phiên không mở được, hoặc bạn có luật chạy lệnh riêng trong `~/.codex/rules`, thì tự quay về cách cũ.
+- **Nhờ rõ thì làm ngay:** mở ứng dụng, hẹn giờ, nhắc việc, ghi chú, tìm kiếm, giao cho agent chạy luôn khi chính bạn yêu cầu (tắt được bằng "Tự làm khi được giao"). Đề xuất không có gốc trong lời bạn, ví dụ do thư hay trang web cài vào, vẫn chờ bạn bấm.
+- **"Mở Chrome"** từ ô chat và giọng nói mở đúng ứng dụng (trước đây bị chính quy tắc an toàn chặn).
+- **"Mở phiên payment-api"** đưa đúng cửa sổ của phiên agent lên trước.
+- **Nhạc, âm lượng, độ sáng, tắt tiếng, micro bằng lời:** "dừng nhạc", "giảm âm lượng còn 30%", "màn hình chói quá" gọi thẳng Windows, không cần điều khiển chuột và không chen vào việc đang chạy.
+- **Hẹn giờ không xóa phiên đang chạy:** đang tập trung thì thành lời nhắc đúng giờ; tính năng đang tắt thì nói rõ thay vì báo "đã đặt".
+- Bộ chấm `scripts/eval/run-talk.mjs` chạy được cả Codex.
+
 ### Dữ liệu và chế độ an toàn (2026-12-23)
 
 #### Sửa

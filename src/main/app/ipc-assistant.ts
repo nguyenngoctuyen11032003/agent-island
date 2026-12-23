@@ -18,7 +18,8 @@ import { refreshKeyState, setKey } from "../modules/assistant";
 import { VOICE_DIR } from "../modules/voice";
 import { safeSend } from "../integrate";
 import { chatStore, ctx, inTempDir, launcherIndex, memoryStore, mods, store } from "./context";
-import { findOnPc, runAction } from "./actions";
+import { runAction } from "./actions";
+import { appLabelOf, openAppByLabel, openTargetFor } from "./open-target";
 import { activeChatTask, onChatTaskResult } from "./computer-task";
 import { fragmentOf, mergeFeatures } from "../settings-fragments";
 import workFragment from "../settings-fragments/work";
@@ -80,8 +81,9 @@ function autoFetchVoice(): void {
 
 /** Đường dẫn đích của `open` (chưa dựng chỉ mục thì dựng ở nền và trả undefined: thẻ chưa xác nhận được). */
 function openPathFor(query: string): string | undefined {
-  if (!launcherIndex.ready()) { launcherIndex.resume(); void launcherIndex.refresh(); return undefined; }
-  return findOnPc(query)?.path;
+  // Chưa có chỉ mục: dựng ở nền; ứng dụng có sẵn của Windows vẫn tìm được ngay.
+  if (!launcherIndex.ready()) { launcherIndex.resume(); void launcherIndex.refresh(); }
+  return openTargetFor(query);
 }
 
 /** IPC trợ lý: assistant:*, chat:* (qua registerChatIpc), schedule:*, app:icons, tts:*, voice:*. */
@@ -102,17 +104,21 @@ export function registerAssistantIpc(): { stop: () => Promise<void> } {
     workEnabled: () => fragmentOf(ctx.settings, workFragment).enabled,
     enableWork: async () => { await applySettings({ ...ctx.settings, features: mergeFeatures(ctx.settings.features, { work: { enabled: true } }) }); },
     converse: (o) => assistantMod.converse(o),
-    warmLive: async (o) => { await Promise.all([assistantMod.warmLive(o), ctx.settings.voiceLang === "vi" ? ttsMod.warm() : undefined]); },
+    warmLive: async (o) => { await Promise.all([assistantMod.warmLive(o), o.mode !== "text" && ctx.settings.voiceLang === "vi" ? ttsMod.warm() : undefined]); },
     endLive: () => assistantMod.endLive(),
     traceFor,
     outgoing: (o) => assistantMod.preview(o),
     projects: () => [...new Set(store.all().filter((s) => !/assistant-cwd/i.test(s.cwd ?? "") && !inTempDir(s.cwd) && !ctx.settings.hiddenProjects.includes(s.projectName)).map((s) => s.projectName))].slice(0, 30),
-    openPath: (q) => { const p = openPathFor(q); return p && !isBlockedOpenPath(p) ? p : undefined; },
+    openPath: openPathFor,
+    openApp: (text) => {
+      const r = resolveOpenCommand(text, voiceApps());
+      return r && r.match.confidence === "high" && !isShellLikeApp(r.match.app.label) ? { label: r.match.app.label, lang: r.intent.lang } : null;
+    },
     preview: (a) => {
       if (a.type === "agent") return a.project ? (resolveProject(a.project, store.all()) ? `Dự án: ${a.project}` : "Không tìm thấy dự án này") : undefined;
       if (a.type === "open") {
         const p = openPathFor(a.query);
-        return p ? (isBlockedOpenPath(p) ? `${p} (tệp thực thi: trợ lý không mở)` : p) : launcherIndex.ready() ? "Không tìm thấy trên máy" : "Đang dựng chỉ mục, hãy đề xuất lại sau giây lát";
+        return p ? (appLabelOf(p) !== null ? `Ứng dụng: ${appLabelOf(p)}` : p) : launcherIndex.ready() ? "Không tìm thấy trên máy" : "Đang dựng chỉ mục, hãy đề xuất lại sau giây lát";
       }
       return undefined;
     },
@@ -180,18 +186,15 @@ export function registerAssistantIpc(): { stop: () => Promise<void> } {
     const r = resolveOpenCommand(text, voiceApps(), { loose: true }); // chỉ để HỎI LẠI: cho phép động từ nghe sai nặng
     if (!r) return { ok: false };
     if (isShellLikeApp(r.match.app.label)) return { ok: false, blocked: true, label: r.match.app.label };
-    return { ok: true, label: r.match.app.label, confidence: r.match.confidence, text: r.text };
+    // `sure`: động từ và tên đều nghe chắc, và người dùng để "Tự làm khi được giao" → mở luôn, không hỏi lại.
+    const strict = resolveOpenCommand(text, voiceApps());
+    const sure = strict?.match.confidence === "high" && strict.match.app.label === r.match.app.label && fragmentOf(ctx.settings, assistantFragment).autoAct;
+    return { ok: true, label: r.match.app.label, confidence: r.match.confidence, text: r.text, sure };
   });
   /** Mở ứng dụng SAU KHI người dùng xác nhận (hỏi lại bằng giọng/caption ở renderer). Nhận lại nhãn, tra lại ở đây: không nhận đường dẫn/lệnh. */
   h("voice:open-app-run", async (_e, label: unknown) => {
     if (typeof label !== "string") return { ok: false };
-    const hit = voiceApps().find((a) => a.label === label);
-    if (!hit || isShellLikeApp(hit.label)) return { ok: false };
-    const m = findApp(hit.label, launcherIndex.apps);
-    if (!m) return { ok: false };
-    if (m.kind === "builtin") { const c = spawn(m.exe, [], { detached: true, stdio: "ignore", windowsHide: false }); c.on("error", () => { /* không có ứng dụng */ }); c.unref(); return { ok: true }; }
-    const err = await shell.openPath(m.path);
-    return { ok: !err };
+    return { ok: await openAppByLabel(label) };
   });
   h("voice:transcribe", async (_e, wav: ArrayBuffer) => {
     try { const r = await voiceMod.transcribe(Buffer.from(wav), voicePrefs()); return { ok: true, ...r }; }

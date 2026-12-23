@@ -34,6 +34,9 @@ function rig(extra: Record<string, unknown> = {}) {
 
 afterEach(() => setInboxContextSource(null));
 
+/** Phần sau dòng giờ app tự đặt trước câu hỏi. */
+const body = (s: string) => s.replace(/^\(Bây giờ là [^\n]*\)\n/, "");
+
 describe("converse: mọi nguồn qua bộ lọc trước khi tới CLI", () => {
   it("câu hỏi, tin cũ, trạng thái agent đều được che", async () => {
     const { seen, converse } = rig();
@@ -49,7 +52,7 @@ describe("converse: mọi nguồn qua bộ lọc trước khi tới CLI", () => 
   it("câu hỏi thường không bị đổi", async () => {
     const { seen, converse } = rig({ assistantWithAgents: false });
     await converse({ question: "Hôm nay là ngày 17/12, họp lúc 15:30, hóa đơn 1.250.000 đồng" });
-    expect(seen[0]!.messages.at(-1)!.content).toBe("Hôm nay là ngày 17/12, họp lúc 15:30, hóa đơn 1.250.000 đồng");
+    expect(body(seen[0]!.messages.at(-1)!.content)).toBe("Hôm nay là ngày 17/12, họp lúc 15:30, hóa đơn 1.250.000 đồng");
   });
   it("công tắc ngữ cảnh: tắt agent thì không có khối agent_status", async () => {
     const { seen, converse } = rig();
@@ -66,7 +69,7 @@ describe("preview khớp lời nhắc thật", () => {
     await converse(o);
     const sent = seen[0]!.messages;
     expect(pv.total).toBe(sent.reduce((n, m) => n + m.content.length, 0));
-    const last = sent.at(-1)!.content;
+    const last = body(sent.at(-1)!.content);
     const q = pv.items.find((i) => i.id === "question")!;
     const ag = pv.items.find((i) => i.id === "agents")!;
     expect(last.startsWith(q.sample!)).toBe(true);

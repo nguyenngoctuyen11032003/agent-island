@@ -32,6 +32,8 @@ export interface ControlsService {
   watch(on: boolean): void;
   state(): ControlsState;
   command(raw: unknown): Promise<CommandResult>;
+  /** Đọc lại một phần NGAY (không cần giao diện đang mở) rồi trả trạng thái mới. */
+  fresh(part: "audio" | "display"): Promise<ControlsState>;
   /** Lớp phủ chụp/quay của Snipping Tool đang hiện? (null = không đọc được). Dùng cho CaptureGuard. */
   captureActive(): Promise<boolean | null>;
   stop(): void;
@@ -136,6 +138,7 @@ export function createControlsService(adapter: ControlsAdapter, emit: (s: Contro
       readRadios();
     },
     state: () => cur,
+    async fresh(part) { if (!stopped) { try { await read(part, true); } catch { /* giữ trạng thái cũ */ } } return cur; },
     async command(raw) {
       const cmd = validateCommand(raw);
       if (!cmd) return { ok: false, reason: "invalid" };

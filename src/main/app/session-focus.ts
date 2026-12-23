@@ -30,6 +30,13 @@ export async function focusSession(id: string): Promise<FocusResult> {
   return r;
 }
 
+/** Mã ngắn trong bảng agent_status (phần đầu của id) → id đầy đủ. Mơ hồ hoặc không có thì undefined. */
+export function findSessionId(short: string, sessions: ReadonlyArray<{ id: string }>): string | undefined {
+  const q = short.toLowerCase();
+  const hits = sessions.filter((s) => s.id.toLowerCase().startsWith(q));
+  return hits.find((s) => s.id.toLowerCase() === q)?.id ?? (hits.length === 1 ? hits[0]!.id : undefined);
+}
+
 /** Con trỏ vòng của phím tắt "phiên cần tôi kế tiếp" (RAM). */
 let cursor: string | undefined;
 

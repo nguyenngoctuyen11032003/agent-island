@@ -61,15 +61,10 @@ interface Active {
   onActivity(): void;
 }
 
-interface Proc {
+interface Proc extends Ledger {
   child: ChildProcess;
   key: string;
   model: string;
-  convId: string;
-  /** Số tin (đã lọc rỗng) mà ngữ cảnh trong tiến trình đang chứa. */
-  n: number;
-  /** Nội dung cửa sổ tin ở lượt trước (đã gồm câu trả lời) — để nhận ra cửa sổ bị chặn độ dài đang TRƯỢT (xem slid()). */
-  win: string[] | null;
   buf: string;
   stderr: string;
   spawnError?: string;
@@ -82,32 +77,33 @@ interface Proc {
   reqN: number;
 }
 
-/**
- * Bên gọi chỉ gửi cửa sổ tin cuối cùng (chặn ~25 tin), nên khi hội thoại dài, độ dài không còn tăng: mỗi lượt cửa sổ trượt 2 tin
- * (cặp hỏi/đáp cũ rơi khỏi đầu, câu trả lời vừa rồi + câu hỏi mới vào cuối). So số tin (`n === len-1`) sẽ lệch mãi và dựng lại
- * tiến trình ở MỖI lượt (mất ngữ cảnh CLI đang giữ + tốn thời gian khởi động). Nhận ra "trượt" bằng nội dung: các tin quá khứ ở
- * cửa sổ mới (trừ tin cuối của cửa sổ cũ vốn là câu hỏi đã ghép ngữ cảnh) phải trùng cửa sổ cũ dịch 2 vị trí. Tạo lại câu trả lời
- * (cùng cửa sổ, không dịch) không thỏa → vẫn bị coi là lệch đúng như trước.
- */
-function slid(win: string[] | null, msgs: Array<{ content: string }>): boolean {
-  const len = msgs.length;
-  if (!win || win.length !== len || len < 4) return false;
-  for (let i = 0; i <= len - 4; i++) if (msgs[i]!.content !== win[i + 2]) return false;
-  return true;
-}
+/** Sổ ngữ cảnh của một phiên giữ sống: số tin nó đang chứa, đúng cửa sổ tin đã gửi ở lượt trước và câu trả lời nó đã đưa ra. */
+export interface Ledger { convId: string; n: number; win: string[] | null; reply: string }
 
 /**
- * Hội thoại có thêm tin mà tiến trình chưa thấy (báo cáo việc vừa xong, lệnh "dừng vẽ" được làm ngay không qua mô hình): trả các tin đó để gửi bù
- * kèm câu hỏi, thay vì dựng lại tiến trình (mất cả giây). null = lệch thật (tạo lại, sửa tin, cửa sổ trượt).
+ * Tin nào còn thiếu trong phiên trước khi gửi câu hỏi mới? [] = đủ; mảng tin = gửi bù kèm câu hỏi; null = lệch, phải gửi lại cả lịch sử.
+ * So NỘI DUNG chứ không chỉ số tin: tạo lại câu trả lời bằng nhà cung cấp khác, sửa câu hỏi cũ… giữ nguyên số tin nhưng phiên vẫn nhớ bản cũ.
+ *  - câu hỏi đã gửi có ghép ngữ cảnh (giờ, bảng agent) nên chỉ cần CHỨA câu hỏi trong lịch sử; câu trả lời gốc còn khối hành động nên chỉ cần chứa chữ đã hiện;
+ *  - cửa sổ bị chặn độ dài thì trượt: vài tin đầu rơi đi, phần còn lại phải khớp đúng thứ tự.
  */
-function missed(p: { n: number; win: string[] | null }, msgs: LiveTurn["messages"]): LiveTurn["messages"] | null {
-  const last = msgs.length - 1;
-  if (!p.win || p.n < 1 || p.n >= last || p.win.length !== p.n - 1) return null;
-  // Tin cuối của cửa sổ cũ là câu hỏi đã ghép ngữ cảnh nên không so được; câu trả lời của nó phải là tin trợ lý.
-  for (let i = 0; i < p.win.length - 1; i++) if (msgs[i]!.content !== p.win[i]) return null;
-  return msgs[p.n - 1]!.role === "assistant" ? msgs.slice(p.n, last) : null;
+export function behind(p: Ledger, msgs: LiveTurn["messages"]): LiveTurn["messages"] | null {
+  const past = msgs.slice(0, -1);
+  if (!p.win || !p.win.length) return null;
+  const has = [...p.win.map((t) => ({ t, exact: true })), ...(p.reply.trim() ? [{ t: p.reply, exact: false }] : [])];
+  has[p.win.length - 1]!.exact = false;
+  const same = (h: { t: string; exact: boolean }, m: string) => (h.exact ? h.t === m : !!m.trim() && h.t.includes(m.trim()));
+  // Cửa sổ chỉ trượt khi đã đầy (độ dài không tăng nữa); giữ ít nhất 3 tin khớp để câu ngắn lặp lại ("tiếp", "ok") không bị nhận nhầm.
+  const slides = msgs.length === p.win.length && msgs.length >= 4 ? Math.min(6, has.length - 3) : 0;
+  for (let drop = 0; drop <= slides; drop++) {
+    const keep = has.slice(drop);
+    if (keep.length <= past.length && keep.every((h, i) => same(h, past[i]!.content))) {
+      const rest = past.slice(keep.length);
+      // Phiên chưa trả lời câu cuối mà lịch sử đã có câu trả lời (từ nơi khác) → lệch.
+      return !p.reply.trim() && rest[0]?.role === "assistant" ? null : rest;
+    }
+  }
+  return null;
 }
-
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 export class LiveSession {
@@ -127,6 +123,8 @@ export class LiveSession {
   /** Dựng tiến trình trước (không gửi gì tới model). Gọi nhiều lần an toàn. */
   warm(spec: LiveSpec): void {
     this.closeWhenIdle = false;
+    // Đang trả lời: cấu hình có đổi cũng không được giết tiến trình giữa câu.
+    if (this.busy) return;
     this.ensure(spec);
     this.armIdle();
   }
@@ -153,7 +151,8 @@ export class LiveSession {
     const has = !!reply.trim();
     p.convId = o.convId;
     p.n = o.messages.length + (has ? 1 : 0);
-    p.win = has ? o.messages.map((m) => m.content) : null;
+    p.win = o.messages.map((m) => m.content);
+    p.reply = reply;
   }
 
   private stillDraining(p: Proc): boolean { return !!p.draining; }
@@ -171,7 +170,7 @@ export class LiveSession {
     if (cur && !stale && !force) return cur;
     if (cur) this.kill();
     const child = (this.d.spawn ?? nodeSpawn)(spec.exe, [...spec.args, ...(spec.model ? ["--model", spec.model] : [])], { cwd: spec.cwd, env: spec.env, windowsHide: true, shell: false, stdio: ["pipe", "pipe", "pipe"] });
-    const p: Proc = { child, key: spec.key, model: spec.model, convId: "", n: 0, win: null, buf: "", stderr: "", dead: false, turn: null, draining: null, warmedAt: Date.now(), reqs: new Map(), reqN: 0 };
+    const p: Proc = { child, key: spec.key, model: spec.model, convId: "", n: 0, win: null, reply: "", buf: "", stderr: "", dead: false, turn: null, draining: null, warmedAt: Date.now(), reqs: new Map(), reqN: 0 };
     this.p = p;
     child.stdout?.setEncoding("utf8");
     child.stdout?.on("data", (c: string) => this.onData(p, c));
@@ -260,8 +259,9 @@ export class LiveSession {
         if (this.stillDraining(p)) p = this.ensure(spec, true);
       }
       const len = o.messages.length;
-      const late = p.convId === o.convId ? missed(p, o.messages) : null;
-      const synced = !!late || (p.convId === o.convId && (p.n === len - 1 || slid(p.win, o.messages))) || (len === 1 && p.n === 0 && p.convId === "");
+      const gap = p.convId === o.convId && p.n > 0 ? behind(p, o.messages) : null;
+      const late = gap?.length ? gap : null;
+      const synced = !!gap || (len === 1 && p.n === 0 && p.convId === "");
       if (!synced && p.n > 0) { this.kill(); p = this.ensure(spec, true); }
       const fresh = !synced || p.n === 0 && len > 1;
       if (spec.model && p.model !== spec.model) {
