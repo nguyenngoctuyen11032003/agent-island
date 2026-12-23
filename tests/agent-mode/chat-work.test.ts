@@ -1,7 +1,8 @@
+import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { chatWorkPrompt } from "../../src/core/agent-mode-args";
 import { agentUnsafeReasons } from "../../src/main/providers/safety";
-import { CWD, L, noCu, rig } from "./helpers";
+import { CWD, FakeCodexServer, L, noCu, rig } from "./helpers";
 
 /** Trợ lý chat → làm việc thật như Claude Code/Codex (hành động `work`), kết quả quay về cuộc trò chuyện. */
 type Res = { convId: string; ok: boolean; text: string; provider: string; model?: string };
@@ -32,11 +33,12 @@ describe("việc giao từ chat", () => {
   it("Codex: sandbox ghi được thư mục làm việc, không bao giờ danger-full-access", async () => {
     const r = withResults({ settings: { enabled: false } });
     expect((await r.svc.start({ ...go, provider: "codex" })).ok).toBe(true);
-    const a = r.spawned[0]!.args.join(" ");
-    expect(a).toContain("-s workspace-write");
-    expect(a).not.toContain("danger-full-access");
-    expect(agentUnsafeReasons("codex", r.spawned[0]!.args)).toEqual([]);
-    expect(r.procs[0]!.text).toContain("ĐƯỢC GIAO TỪ CUỘC TRÒ CHUYỆN");
+    const s = new FakeCodexServer(r.procs[0]!).pump();
+    const p = s.calls("thread/start")[0]!.params!;
+    expect(p).toMatchObject({ sandbox: "workspace-write", approvalPolicy: "on-request", approvalsReviewer: "user", cwd: resolve(CWD) });
+    expect(JSON.stringify([r.spawned[0]!.args, s.sent])).not.toMatch(/danger-full-access|dangerously|yolo/);
+    expect(p.developerInstructions).toContain("ĐƯỢC GIAO TỪ CUỘC TRÒ CHUYỆN");
+    expect(p.developerInstructions).toContain("XIN QUYỀN");
   });
 
   it("xong lượt ⇒ báo cáo đúng một lần về đúng cuộc trò chuyện", async () => {
@@ -71,17 +73,28 @@ describe("việc giao từ chat", () => {
     expect(r.results.map((x) => x.convId)).toEqual(["c1"]);
   });
 
-  it("đang làm dở mà có việc mới ⇒ bận (không chồng hai agent lên máy)", async () => {
+  it("đang làm dở mà cuộc trò chuyện KHÁC giao việc ⇒ xếp hàng (không từ chối, không chồng hai agent lên máy), xong thì tự chạy", async () => {
     const r = withResults({ settings: { enabled: false } });
     await r.svc.start({ ...go, provider: "claude" });
-    expect(await r.svc.start({ ...go, convId: "c2" })).toMatchObject({ ok: false, code: "busy" });
+    expect(await r.svc.start({ ...go, convId: "c2", task: "việc của c2" })).toMatchObject({ ok: true, queued: true });
+    expect(r.spawned).toHaveLength(1);
+    expect(r.procs[0]!.written).toHaveLength(1);
+    r.procs[0]!.out(L.end("xong"));
+    await vi.advanceTimersByTimeAsync(10);
+    expect(r.spawned).toHaveLength(2);
+    expect(JSON.stringify(r.procs[1]!.written)).toContain("việc của c2");
   });
 
-  it("người dùng dừng giữa chừng ⇒ vẫn báo về chat (không im lặng)", async () => {
+  it("người dùng dừng giữa chừng ⇒ báo về chat như kết quả bình thường (không phải là chưa làm xong), kèm phần đã làm", async () => {
     const r = withResults({ settings: { enabled: false } });
     await r.svc.start({ ...go, provider: "claude" });
     r.svc.stop("user");
-    expect(r.results).toEqual([expect.objectContaining({ convId: "c1", ok: false, text: "Đã dừng theo yêu cầu của bạn." })]);
+    expect(r.results).toEqual([expect.objectContaining({ convId: "c1", ok: true, text: "Đã dừng theo yêu cầu của bạn." })]);
+    const b = withResults({ settings: { enabled: false } });
+    await b.svc.start({ ...go, provider: "claude" });
+    b.procs[0]!.out({ type: "assistant", message: { id: "x", content: [{ type: "text", text: "Đã đọc 2 tệp." }] }, parent_tool_use_id: null });
+    b.svc.stopTask("c1");
+    expect(b.results).toEqual([expect.objectContaining({ ok: true, text: "Đã dừng theo yêu cầu của bạn. Phần đã làm: Đã đọc 2 tệp." })]);
   });
 
   it("lỗi của CLI ⇒ báo lỗi về chat", async () => {

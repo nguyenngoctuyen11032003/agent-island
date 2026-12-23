@@ -2,12 +2,18 @@
  * Cửa ngõ cho phần còn lại của app (đặc biệt là nhà cung cấp trợ lý ở đợt sau): lấy dịch vụ phiên, dựng cấu hình MCP cho CLI, đề xuất phiên.
  * Dịch vụ do feature `cu` (src/main/features/cu.ts) tạo lúc khởi động; trước đó mọi hàm ở đây trả null/false.
  */
+import type { CuStatusView } from "../../core/cu";
 import type { CuService } from "./service";
 import { buildMcpConfigFor, installMcpServer, type McpConfig } from "./mcp-config";
 
 let svc: CuService | null = null;
 export function setCuService(s: CuService | null): void { svc = s; }
 export function cuService(): CuService | null { return svc; }
+
+const listeners = new Set<(s: CuStatusView) => void>();
+/** Nghe trạng thái phiên ngay trong main, ĐỒNG BỘ (người nghe chạy xong rồi hành động kế tiếp mới được gửi): để ẩn island trước cú bấm của trợ lý. */
+export function onCuState(cb: (s: CuStatusView) => void): () => void { listeners.add(cb); return () => { listeners.delete(cb); }; }
+export function notifyCuState(s: CuStatusView): void { for (const cb of listeners) { try { cb(s); } catch { /* người nghe lỗi không ảnh hưởng phiên */ } } }
 
 /** Có phiên điều khiển đang chạy không (cho nhà cung cấp trợ lý quyết định có gắn MCP không). */
 export function cuSessionActive(): boolean { return svc?.connection() != null; }
