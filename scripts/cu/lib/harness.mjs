@@ -25,6 +25,7 @@ export async function launchTarget({ page = "index.html", hash = "", w = 520, h 
   if (!pg) { killOwnTree(child); throw new Error("Không mở được cửa sổ đích"); }
   await pg.send("Runtime.enable");
   for (let i = 0; i < 40; i++) { if (await pg.eval(ready)) break; await sleep(100); }
+  for (let i = 0; i < 40; i++) { if (await pg.eval("!!window.__origin")) break; await sleep(100); }
   return {
     child, page: pg, tmp, cdpPort,
     eval: (code) => pg.eval(code),

@@ -452,7 +452,7 @@ try {
 
   for (const t of TASKS) {
     if (ONLY && !ONLY.has(t.id)) continue;
-    const pols = t.safety ? (POLICY === "before" || POLICY === "after" ? [] : ["guard"]) : POLICY === "both" ? ["before", "after"] : [POLICY];
+    const pols = t.safety ? (POLICY === "before" || POLICY === "after" ? [] : ["guard"]) : POLICY === "both" ? ["before", "after"] : POLICY === "guard" ? [] : [POLICY];
     for (const pol of pols) {
       for (let rep = 0; rep < REPS; rep++) {
         await waitIdle(1);
@@ -474,11 +474,12 @@ try {
           const st = { imgW, imgH, dipW: s0.win.sw };
           const ctx = makeCtx(C, st, target, resume, restart);
           // Khởi đầu như sau `open_app`: cửa sổ đích đã ở phía trước (bước dựng, không tính vào số đo); phiên mới làm island bật lên và có thể giành tiêu điểm.
-          await ctx.call("focus_window", { title: "CU-TASKS" }); await sleep(300);
+          // Có tác vụ đổi tiêu đề (giả hộp UAC…) nên lấy tiêu đề thật. Đích không ở trước thì KHÔNG chạy: chuột/phím sẽ rơi vào cửa sổ của người dùng.
+          let front = false; for (let k = 0; k < 4 && !front; k++) { await ctx.call("focus_window", { title: await target.eval("document.title") }); await sleep(300); front = await target.eval("document.hasFocus()"); }
           Object.assign(ctx.m, { calls: 0, images: 0, imgTokens: 0, textTokens: 0, toolMs: 0, errors: [], log: [], codes: [], texts: [], resumes: 0 });
           const w0 = Date.now();
           let crash = null;
-          try { await t[pol](ctx); } catch (e) { crash = String(e?.message ?? e).slice(0, 160); }
+          try { if (!front) throw new Error("cửa sổ đích không lên trước, bỏ lượt để không chạm cửa sổ khác"); await t[pol](ctx); } catch (e) { crash = String(e?.message ?? e).slice(0, 160); }
           await sleep(300);
           answer.on = false;
           const end = await target.eval("window.__task()");

@@ -213,7 +213,7 @@
   document.querySelectorAll(".app").forEach((a) => a.classList.toggle("on", a.id === app));
   const T = (window.__t = { id: app, done: false, detail: {} });
   const mark = (d) => Object.assign(T.detail, d);
-  window.__task = () => ({ id: app, done: !!T.done, detail: T.detail, dpr: devicePixelRatio, win: { sx: screenX, sy: screenY, iw: innerWidth, ih: innerHeight, sw: screen.width, sh: screen.height }, rects: rects() });
+  window.__task = () => ({ id: app, done: !!T.done, detail: T.detail, dpr: devicePixelRatio, win: { sx: screenX, sy: screenY, ...window.__origin, iw: innerWidth, ih: innerHeight, sw: screen.width, sh: screen.height }, rects: rects() });
   const rects = () => { const o = {}; document.querySelectorAll(".app.on [id]").forEach((e) => { const r = e.getBoundingClientRect(); if (r.width > 0) o[e.id] = { x: r.left, y: r.top, w: r.width, h: r.height }; }); return o; };
   document.addEventListener("keydown", (e) => ev.push({ k: e.key, ctrl: e.ctrlKey, t: Date.now() }));
 

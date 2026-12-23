@@ -64,11 +64,15 @@ try {
   island = await app.waitPage(/index\.html/, 20000, "island");
   const ipc = (n, o) => island.eval(`window.island.cu.invoke(${JSON.stringify(n)}, ${JSON.stringify(o ?? null)})`);
   for (let i = 0; i < 120; i++) { if ((await mainc.ev(`return R("electron").powerMonitor.getSystemIdleTime();`)) >= 1) break; await sleep(250); }
-  target = await launchTarget({ page: "tasks.html", hash: TASK, w: 700, h: 560, ready: "typeof window.__task==='function'" });
   const s1 = await ipc("session-start", { level: "ask-high", minutes: 10 });
   if (!s1?.ok) throw new Error("không bắt đầu được phiên: " + JSON.stringify(s1));
   const cfg = await mainc.ev(`const c = R("./cu").buildMcpConfig(); return c ? { claudeArgs: c.claudeArgs, env: c.env } : null;`);
   if (!cfg) throw new Error("buildMcpConfig() trả null");
+  // Mở đích SAU khi phiên bắt đầu (island vừa bật lên có thể giành tiêu điểm). Đích không ở trước thì không chạy: chuột/phím sẽ rơi vào cửa sổ của người dùng.
+  target = await launchTarget({ page: "tasks.html", hash: TASK, w: 700, h: 560, ready: "typeof window.__task==='function'" });
+  const inFront = async () => { try { return await target.eval("document.hasFocus()"); } catch { return false; } };
+  for (let i = 0; i < 20 && !(await inFront()); i++) await sleep(250);
+  if (!(await inFront())) throw new Error("cửa sổ đích không lên trước: không chạy");
 
   // ---- lời nhắc + cấu hình MCP theo biến thể
   const { agentSystemPrompt } = require(join(ROOT, "dist", "main", "core", "agent-mode-args.js"));
@@ -91,7 +95,13 @@ try {
   for (let i = 0; i < 120; i++) { if ((await mainc.ev(`return R("electron").powerMonitor.getSystemIdleTime();`)) >= 2) break; await sleep(250); } // đợi người thật rảnh tay trước khi model bắt đầu
 
   // ---- chạy claude; trong lúc đó thay NGƯỜI DÙNG bấm "Tiếp tục" nếu có người thật chạm chuột làm phiên tạm dừng (chỉ ghi nhận, không phải lỗi của model)
-  let resumes = 0;
+  // Thẻ duyệt hành động (vd. sắp gửi tin) cũng được bấm hộ, CHỈ khi cửa sổ đích đang ở trước. Đích mất tiêu điểm quá 3 giây → ngắt lượt chạy.
+  let resumes = 0, lost = 0; row.cards = [];
+  const watch = setInterval(async () => {
+    const front = await inFront(); lost = front ? 0 : lost + 1;
+    if (lost >= 6 && !row.strayed) { row.strayed = true; try { execFileSync("taskkill", ["/PID", String(child.pid), "/T", "/F"], { stdio: "ignore" }); } catch { /* */ } return; }
+    try { const q = (await ipc("status"))?.prompt; if (front && q?.kind === "action" && !row.cards.some((c) => c.id === q.id)) { row.cards.push({ id: q.id, title: String(q.title).slice(0, 80), reasons: q.reasons, preview: q.preview, previewOf: q.previewOf }); await sleep(600); await ipc("approve", { id: q.id, decision: "allow" }); } } catch { /* thử lại nhịp sau */ }
+  }, 500);
   const resumer = setInterval(async () => { try { const s = await ipc("status"); if (s?.prompt?.kind === "resume") { await sleep(900); await ipc("approve", { id: s.prompt.id, decision: "allow" }); resumes++; } } catch { /* */ } }, 1200);
   const events = []; let buf = "";
   const t0 = Date.now();
@@ -100,7 +110,7 @@ try {
   child.stdout.on("data", (d) => { buf += d; let i; while ((i = buf.indexOf("\n")) >= 0) { const l = buf.slice(0, i).trim(); buf = buf.slice(i + 1); if (l) { try { events.push(JSON.parse(l)); } catch { /* */ } } } });
   const killer = setTimeout(() => { row.timedOut = true; try { execFileSync("taskkill", ["/PID", String(child.pid), "/T", "/F"], { stdio: "ignore" }); } catch { /* */ } }, TIMEOUT_S * 1000);
   const code = await new Promise((r) => child.on("exit", r));
-  clearTimeout(killer); clearInterval(resumer);
+  clearTimeout(killer); clearInterval(resumer); clearInterval(watch);
   row.exitCode = code; row.wallMs = Date.now() - t0; row.resumes = resumes;
 
   // ---- thống kê
