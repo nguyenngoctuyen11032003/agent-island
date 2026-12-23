@@ -306,7 +306,7 @@ const KEEPS_PART = /(?:^|[^\p{L}\p{N}])(?:ăn|an|cơm|com|bữa|bua|tiệc|tiec|
  */
 export function parseEventDraft(text: string, now: Date, opts: EventParseOptions = {}): EventDraftFields {
   const lang = opts.lang === "en" ? "en" : "vi";
-  let s = ` ${text.normalize("NFC").replace(/[\u0001-\u0003]/g, " ").trim()} `;
+  let s = ` ${text.normalize("NFC").replace(/[\u0001-\u0004]/g, " ").trim()} `;
   const accented = /[^\u0000-\u007f]/.test(s);
   const cut = (span: Span, mark: string) => { s = `${s.slice(0, span[0])} ${mark} ${s.slice(span[1])}`; };
 
@@ -351,8 +351,10 @@ export function parseEventDraft(text: string, now: Date, opts: EventParseOptions
   if (!durationMin) { const d = findMinuteDuration(s); if (d) { durationMin = d.min; cut(d.span, X); } }
 
   const prep = rx(`${B}${PREP}\\s*[,:]?\\s*(?=${MARK})`, "giu"), punct = rx(`\\s*[,;:–—-]+\\s*(?=${MARK})|(?<=${MARK}\\s*)(?:[,;:–—-]+|\\.(?=\\s))`, "gu");
+  // "họp 9h - phòng 2": gạch nối hai phần của tiêu đề thì giữ; chỉ bỏ gạch thừa ở đầu, cuối hoặc cạnh ngày giờ khác.
+  s = s.replace(rx(`(?<=[\\p{L}\\p{N}])\\s*${MARK}[\\s${T}${D}${X}]*[–—-]\\s+(?=[\\p{L}\\p{N}])`, "gu"), " \u0004 ");
   for (let prev = ""; prev !== s;) { prev = s; s = s.replace(punct, " ").replace(prep, " "); }
-  const title = s.replace(rx(`\\([\\s${T}${D}${X}]*\\)`, "gu"), " ").replace(/[\u0001-\u0003]/g, " ").replace(/\s+/g, " ").trim();
+  const title = s.replace(rx(`\\([\\s${T}${D}${X}]*\\)`, "gu"), " ").replace(/[\u0001-\u0003]/g, " ").replace(/\u0004/g, "-").replace(/\s+/g, " ").trim();
   return {
     title, date: date ? ymd(date.date) : "", time, durationMin: durationMin || 30,
     ...(date?.order ? { dateOrder: date.order, dateAmbiguous: date.ambiguous === true } : {}),
