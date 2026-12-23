@@ -70,7 +70,8 @@ export function useFlushOnUnload(flush: () => void) {
  * Nút cho hành động khó hoàn tác (gỡ, xóa, thoát): bấm lần đầu đổi nhãn thành câu xác nhận, bấm lần hai mới chạy.
  * Tự trở lại sau 4 giây hoặc khi rời nút; đang chạy thì khóa để không bấm đúp.
  */
-export function ConfirmButton({ label, confirm, onConfirm, className = "danger", disabled }: { label: string; confirm: string; onConfirm(): unknown; className?: string; disabled?: boolean }) {
+/** `name`: tên đọc màn hình khi nhãn ngắn lặp lại ở nhiều hàng ("Xóa: câu nào"); câu hỏi lại cũng kèm đuôi đó. */
+export function ConfirmButton({ label, confirm, onConfirm, className = "danger", disabled, name }: { label: string; confirm: string; onConfirm(): unknown; className?: string; disabled?: boolean; name?: string }) {
   const [arm, setArm] = useState(false);
   const [busy, setBusy] = useState(false);
   const live = useRef(true);
@@ -83,7 +84,7 @@ export function ConfirmButton({ label, confirm, onConfirm, className = "danger",
     setArm(false); setBusy(true);
     try { await onConfirm(); } finally { if (live.current) setBusy(false); }
   };
-  return <button type="button" className={`${className}${arm ? " armed" : ""}`} disabled={disabled || busy} aria-busy={busy || undefined} onClick={(e) => void click(e?.detail)} onBlur={() => setArm(false)}>{arm ? confirm : label}</button>;
+  return <button type="button" className={`${className}${arm ? " armed" : ""}`} disabled={disabled || busy} aria-busy={busy || undefined} aria-label={name ? `${arm ? confirm : label}: ${name}` : undefined} onClick={(e) => void click(e?.detail)} onBlur={() => setArm(false)}>{arm ? confirm : label}</button>;
 }
 /** Thanh tiến độ cho việc chạy lâu (tải model…): bề rộng cố định nên hàng không nhảy khi số % đổi. */
 export function Progress({ pct, label }: { pct: number; label: string }) {

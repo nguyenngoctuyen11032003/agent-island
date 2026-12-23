@@ -37,7 +37,7 @@
 .asp-sample { margin: var(--ai-sp-1) 0 0; padding: var(--ai-sp-2); border-radius: var(--ai-r-sm); background: var(--ai-bg); color: var(--ai-fg); font-family: var(--ai-font-mono); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); line-height: var(--ai-lh-body); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .asp-inbox { display: flex; flex-direction: column; gap: var(--ai-sp-1); padding-top: var(--ai-sp-2); border-top: 1px solid var(--ai-line-strong); }
 .asp-inbox-t { font-weight: var(--ai-fw-semibold); }
-.asp-hint { color: var(--ai-fg-muted); line-height: var(--ai-lh-body); }
+.asp-hint { margin: 0; color: var(--ai-fg-muted); line-height: var(--ai-lh-body); }
 .asp-foot { color: var(--ai-fg-muted); font-variant-numeric: var(--ai-num); }
 
 /* Hướng dẫn từng bước khi thiếu CLI / chưa đăng nhập */

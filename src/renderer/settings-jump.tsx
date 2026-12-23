@@ -51,7 +51,7 @@ export function JumpBar({ pane, page, label }: { pane: React.RefObject<HTMLEleme
   }, [pane, page, many]);
   if (!many) return null;
   return (
-    <div className="seg jump-bar" role="group" aria-label={label} style={{ flexWrap: "wrap", maxWidth: "100%" }}>
+    <div className="seg jump-bar" role="group" aria-label={label}>
       {items.map((x) => (
         <button key={x.id} type="button" className={active === x.id ? "on" : ""} aria-pressed={active === x.id}
           onClick={() => { held.current = true; setActive(x.id); if (pane.current) scrollToSec(pane.current, x.id); }}>{x.label}</button>
