@@ -3,6 +3,7 @@
  * (mô tả nguyên văn) và chỉ chạy khi bạn bấm xác nhận. Dữ liệu đề xuất luôn được kiểm tra lại ở main process.
  */
 import { cleanMemoryText } from "./memory";
+import { safeWebUrl } from "./web-intent";
 
 export type IslandAction =
   | { type: "remind"; at: number; text: string }
@@ -14,6 +15,14 @@ export type IslandAction =
   /** Mở ứng dụng/tệp theo TÊN (main tự tra trong chỉ mục; mô hình không bao giờ đưa đường dẫn). */
   | { type: "open"; query: string; /** Chỉ do main điền khi tạo thẻ (đường dẫn đã xem trước); validateAction không bao giờ nhận trường này. */ path?: string }
   | { type: "search"; query: string }
+  /** Mở một trang web (chỉ http/https, đã chuẩn hóa) trong trình duyệt của người dùng. */
+  | { type: "web"; url: string }
+  /** Tìm video khớp nhất trên YouTube rồi mở thẳng trang xem; không chắc thì mở trang kết quả và nói rõ. */
+  | { type: "play"; query: string }
+  /** Thêm/sửa yêu cầu cho việc ĐANG chạy (không dừng, không mở phiên mới). Chữ được chuyển đi luôn bám lời người dùng (core/task-talk.ts). */
+  | { type: "steer"; text: string }
+  /** Dừng việc đang chạy. */
+  | { type: "stop_task" }
   /** Thao tác ngay trên máy (chuột/bàn phím/màn hình) bằng Điều khiển máy; chỉ chạy sau thẻ xác nhận + phiên điều khiển do người dùng đồng ý. */
   | { type: "computer"; task: string }
   /**
@@ -42,6 +51,10 @@ export const ACTION_POLICY: Record<IslandAction["type"], { effect: ActionEffect;
   agent: { effect: "external", confirm: true },
   open: { effect: "external", confirm: true },
   search: { effect: "external", confirm: true },
+  web: { effect: "external", confirm: true },
+  play: { effect: "external", confirm: true },
+  steer: { effect: "external", confirm: true },
+  stop_task: { effect: "local", confirm: true },
   computer: { effect: "external", confirm: true },
   work: { effect: "external", confirm: true },
   remember: { effect: "local", confirm: true },
@@ -50,8 +63,9 @@ export const ACTION_POLICY: Record<IslandAction["type"], { effect: ActionEffect;
  * Loại hành động được phép TỰ CHẠY ngay khi người dùng bật "Tự làm khi được giao" (cài đặt trợ lý `autoAct`, mặc định bật):
  * đó là các việc người dùng ra lệnh bằng lời/tin nhắn, đã có lớp duyệt riêng ở từng thao tác (bộ duyệt công cụ của Chế độ làm việc,
  * người gác Điều khiển máy với phiên do người dùng đồng ý). Thẻ vẫn hiện (ghi lại việc đã giao) và vẫn đi qua `validateAction`.
+ * `web`/`play`/`steer`/`stop_task` còn phải có gốc trong LỜI của chính người dùng (ChatController.mayAuto), không thì chờ bấm thẻ.
  */
-export const AUTO_RUN_TYPES: ReadonlySet<IslandAction["type"]> = new Set(["work", "computer"]);
+export const AUTO_RUN_TYPES: ReadonlySet<IslandAction["type"]> = new Set(["work", "computer", "web", "play", "steer", "stop_task"]);
 export const autoRunnable = (a: IslandAction): boolean => AUTO_RUN_TYPES.has(a.type);
 /** Luôn true: không có hành động nào được chạy mà thiếu xác nhận của người dùng. */
 export const requiresConfirmation = (a: IslandAction): true => ACTION_POLICY[a.type].confirm;
@@ -85,7 +99,7 @@ const stripBullet = (t: string) => t.replace(BULLET, "").trim();
 export const MAX_ACTIONS = 4;
 
 /** Vì sao một đề xuất bị loại (giao diện dịch ra chữ). */
-export type DropReason = "bad-json" | "unknown-type" | "empty" | "time" | "range" | "flag-like" | "bad-agent" | "bad-project" | "unknown-project" | "too-many";
+export type DropReason = "bad-json" | "unknown-type" | "empty" | "time" | "range" | "flag-like" | "bad-agent" | "bad-project" | "unknown-project" | "too-many" | "bad-url";
 export interface DroppedAction { type: string; reason: DropReason }
 export type ValidateResult = { ok: true; action: IslandAction } | { ok: false; reason: DropReason; type: string };
 export interface ValidateOpts {
@@ -147,6 +161,10 @@ export function validateActionEx(raw: unknown, now = Date.now(), opts: ValidateO
   }
   if (r.type === "open") { const query = clean(r.query, 100); return query ? yes({ type: "open", query }) : no("empty"); }
   if (r.type === "search") { const query = clean(r.query, 200); return query ? yes({ type: "search", query }) : no("empty"); }
+  if (r.type === "web") { const url = safeWebUrl(r.url); return url ? yes({ type: "web", url }) : no("bad-url"); }
+  if (r.type === "play") { const query = clean(r.query, 150); return query ? yes({ type: "play", query }) : no("empty"); }
+  if (r.type === "steer") { const t = stripBullet(cleanMulti(r.text, 1000, 10)); return t ? yes({ type: "steer", text: t }) : no("empty"); }
+  if (r.type === "stop_task") return yes({ type: "stop_task" });
   return no("unknown-type");
 }
 
@@ -211,5 +229,9 @@ export function describeAction(a: IslandAction, locale: "vi" | "en" = "vi"): str
     case "work": return vi ? `Làm việc${a.project ? ` (dự án ${a.project})` : ""}: “${a.task}”` : `Work${a.project ? ` (project ${a.project})` : ""}: “${a.task}”`;
     case "remember": return vi ? `Ghi nhớ (lưu để trợ lý biết về bạn): “${a.text}”` : `Remember (saved so the assistant knows you): “${a.text}”`;
     case "search": return vi ? `Tìm trên web: “${a.query}”` : `Search the web: “${a.query}”`;
+    case "web": return vi ? `Mở trang: ${a.url}` : `Open page: ${a.url}`;
+    case "play": return vi ? `Mở trên YouTube: “${a.query}”` : `Play on YouTube: “${a.query}”`;
+    case "steer": return vi ? `Thêm vào việc đang chạy: “${a.text}”` : `Add to the running task: “${a.text}”`;
+    case "stop_task": return vi ? "Dừng việc đang chạy" : "Stop the running task";
   }
 }

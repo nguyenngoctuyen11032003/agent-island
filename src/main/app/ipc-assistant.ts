@@ -19,7 +19,7 @@ import { VOICE_DIR } from "../modules/voice";
 import { safeSend } from "../integrate";
 import { chatStore, ctx, inTempDir, launcherIndex, memoryStore, mods, store } from "./context";
 import { findOnPc, runAction } from "./actions";
-import { onChatTaskResult } from "./computer-task";
+import { activeChatTask, onChatTaskResult } from "./computer-task";
 import { fragmentOf, mergeFeatures } from "../settings-fragments";
 import workFragment from "../settings-fragments/work";
 import { applySettings } from "./settings-apply";
@@ -97,6 +97,7 @@ export function registerAssistantIpc(): { stop: () => Promise<void> } {
   const chat = new ChatController({
     store: chatStore, emit: (ev) => safeSend(ctx.island, "chat:event", ev), runAction,
     autoAct: () => fragmentOf(ctx.settings, assistantFragment).autoAct,
+    activeTask: activeChatTask,
     // Chế độ làm việc mặc định TẮT: work từ chat không tự chạy khi tắt; chỉ khi người dùng bấm "Bật & làm" trên thẻ thì mới bật (không có đường mã nào tự bật).
     workEnabled: () => fragmentOf(ctx.settings, workFragment).enabled,
     enableWork: async () => { await applySettings({ ...ctx.settings, features: mergeFeatures(ctx.settings.features, { work: { enabled: true } }) }); },

@@ -78,6 +78,18 @@ describe("LiveSession (CLI giả stream-json)", () => {
     expect(lines(log).filter((l) => l.ev === "start")).toHaveLength(1);
   });
 
+  it("hội thoại có thêm tin tiến trình chưa thấy (việc vừa xong, lệnh làm ngay) → gửi bù, KHÔNG dựng lại", async () => {
+    const log = join(tmp(), "l.ndjson");
+    const s = mk();
+    const sp = spec({ FAKE_LOG: log });
+    const u = (content: string) => ({ role: "user" as const, content }), a = (content: string) => ({ role: "assistant" as const, content });
+    await collect(s.run(sp, turn([u("(giờ) một")])));
+    await collect(s.run(sp, turn([u("một"), a("t1"), u("vẽ thêm con gà"), a("Được, mình thêm ngay."), a("Vẽ xong rồi."), u("hai")])));
+    const ls = lines(log);
+    expect(ls.filter((l) => l.ev === "start")).toHaveLength(1);
+    expect(ls.filter((l) => l.ev === "user").at(-1)!.content).toBe("(Vừa diễn ra trong cuộc trò chuyện:\nNgười dùng: vẽ thêm con gà\nTrợ lý: Được, mình thêm ngay.\nTrợ lý: Vẽ xong rồi.)\n\nhai");
+  });
+
   it("lệch ngữ cảnh (hội thoại khác / tạo lại) → dựng lại và gửi cả lịch sử một lần", async () => {
     const log = join(tmp(), "l.ndjson");
     const s = mk();
