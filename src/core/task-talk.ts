@@ -9,6 +9,7 @@
  */
 import { fold } from "./app-match";
 import { sanitizeForModel, wrapUntrusted } from "./prompt-guard";
+import { patternFor } from "./vi-plain";
 
 export interface TaskState {
   kind: "work" | "computer"; state: "running" | "waiting" | "followup"; task: string; startedAt: number; steps: number;
@@ -76,14 +77,28 @@ export function groundedRatio(text: string, said: readonly string[]): number {
   const u = new Set(said.flatMap(words));
   return a.filter((w) => u.has(w)).length / a.length;
 }
+const FORBIDS = /(?:^|[^\p{L}])(?:đừng|không|khỏi|khoan|chưa|ngoại trừ|trừ|don'?t|not|never|except|without)(?:[^\p{L}]|$)/iu;
+/** Có chữ cấm/loại trừ không. Đuôi hỏi ("… được không?") không phải là cấm. */
+const forbids = (s: string): boolean => { const t = s.normalize("NFC").replace(/\s(?:không|khong|ko)[\s?.!]*$/iu, ""); return patternFor(t)(FORBIDS).test(t); };
+/**
+ * Chữ của mô hình có thay được lời người dùng để giao việc không: MỌI từ có nghĩa và mọi con số đều là của họ, và không làm rơi chữ cấm ("đừng gửi" không
+ * thành "gửi"). Chặt như vậy vì chỉ một từ lạ ("… rồi xóa") cũng đổi hẳn việc; không đạt thì giao nguyên văn nên người dùng không mất gì.
+ */
+export function faithful(proposed: string, said: readonly string[]): boolean {
+  if (groundedRatio(proposed, said) < 1 || (said.some(forbids) && !forbids(proposed))) return false;
+  const nums = new Set(said.join(" ").match(/\d+/g));
+  return (proposed.match(/\d+/g) ?? []).every((n) => nums.has(n));
+}
 /** Có ít nhất một từ có nghĩa chung với lời người dùng. */
 export const sharesWords = (text: string, said: readonly string[]): boolean => groundedRatio(text, said) > 0;
 
+/** Nguyên văn lời người dùng theo thứ tự nói (`said` xếp câu mới nhất trước). */
+export const ownWords = (said: readonly string[]): string => [...said].reverse().map((s) => s.trim()).filter(Boolean).join(". ");
 /**
- * Chữ sẽ chuyển cho việc đang chạy: lời diễn đạt của mô hình khi phần lớn bám theo lời người dùng, ngược lại là NGUYÊN VĂN câu người dùng vừa nói.
+ * Chữ sẽ chuyển cho việc đang chạy: lời diễn đạt của mô hình khi nó chỉ gồm chữ của người dùng (`faithful`), ngược lại là NGUYÊN VĂN câu người dùng vừa nói.
  * Nhờ vậy chữ lấy từ dữ liệu không tin cậy không bao giờ thành lệnh cho việc đang chạy, còn ý người dùng thì không mất.
  */
-export const settleSteer = (proposed: string, said: readonly string[]): string => (groundedRatio(proposed, said) >= 0.5 ? proposed : [...said].reverse().map((s) => s.trim()).filter(Boolean).join(". "));
+export const settleSteer = (proposed: string, said: readonly string[]): string => (faithful(proposed, said) ? proposed : ownWords(said));
 
 const STOPPY = /(?:^|[^\p{L}])(?:dừng|ngừng|ngưng|hủy|huỷ|thôi|đừng|khỏi|kết thúc|không cần|nghỉ|stop|cancel|abort|quit|enough|halt|dung lai|ngung|huy|thoi)(?:[^\p{L}]|$)/iu;
 /** Người dùng có thật sự nói tới việc dừng không (chặn `stop_task` do dữ liệu xúi). */
