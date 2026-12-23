@@ -68,15 +68,16 @@ const sameAct = (a: AssistantActivity, b: AssistantActivity) => a.live === b.liv
 
 /**
  * Theo dõi `root` (phần tử chứa island bung) khi `enabled`. Gom các thay đổi DOM vào một lần đọc mỗi ~66 ms.
+ * `wantLevel`: có cần mức mic không (hàm: hỏi ở mỗi lần đọc); không cần thì mức mic đổi không làm bên gọi render lại.
  * Không bật thì không có observer/timer nào.
  */
-export function useAssistantActivity(rootRef: RefObject<HTMLElement | null>, enabled: boolean, wantLevel = true): AssistantActivity {
+export function useAssistantActivity(rootRef: RefObject<HTMLElement | null>, enabled: boolean, wantLevel: boolean | (() => boolean) = true): AssistantActivity {
   const [act, setAct] = useState<AssistantActivity>(IDLE_ACTIVITY);
   useEffect(() => {
     const root = rootRef.current;
     if (!enabled || !root || typeof MutationObserver === "undefined") { setAct((p) => (sameAct(p, IDLE_ACTIVITY) ? p : IDLE_ACTIVITY)); return; }
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const read = () => { timer = undefined; const n = readAssistantActivity(root); if (!wantLevel) n.level = 0; setAct((p) => (sameAct(p, n) ? p : n)); };
+    const read = () => { timer = undefined; const n = readAssistantActivity(root); if (!(typeof wantLevel === "function" ? wantLevel() : wantLevel)) n.level = 0; setAct((p) => (sameAct(p, n) ? p : n)); };
     const schedule = () => { if (timer === undefined) timer = setTimeout(read, 66); };
     const mo = new MutationObserver(schedule);
     mo.observe(root, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["class", "style", "aria-busy"] });

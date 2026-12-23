@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 import { stickAfterScroll } from "./scroll";
 import { describeAction } from "../../core/actions";
 import type { ChatMessage } from "../../core/chat-types";
@@ -11,13 +11,23 @@ import { fmt } from "./hooks";
 export interface VoiceStatus { ready: boolean; installing: boolean; progress?: { step: string; pct: number }; error?: string; info?: { items: Array<{ name: string; size: string; from: string }> } }
 export type LivePhase = "listening" | "transcribing" | "thinking" | "speaking" | "waiting";
 
+/** Kho mức mic (voiceClient.LevelStore). */
+interface LevelSource { get(): number; subscribe(cb: () => void): () => void }
+const NO_LEVEL: LevelSource = { get: () => 0, subscribe: () => () => {} };
+
+/** Nút quả cầu: phần DUY NHẤT của màn Live render lại theo mức mic (~12 lần/giây); lời thoại và hộp quyền đứng yên. */
+function LiveSphere({ phase, micFailed, level, source = NO_LEVEL, label, onOrb }: { phase: LivePhase; micFailed: boolean; level?: number; source?: LevelSource; label: string; onOrb(): void }) {
+  const heard = useSyncExternalStore(source.subscribe, source.get, source.get), lv = level ?? heard;
+  return <button type="button" className={`aix-sphere ${phase}${micFailed ? " failed" : ""}`} style={{ ["--lv" as string]: String(1 + lv * 0.5) }} onClick={onOrb} aria-label={label}><VoiceSphere mode={orbModeOf(phase, micFailed)} level={lv} /></button>;
+}
+
 /** Màn "nói trực tiếp" (giữ nguyên hành vi cũ, chỉ tách khỏi khung chat). */
-export function LiveView({ idleSeconds = null, perms = null, voice, phase, level, micFailed = false, caption, canSpeak, ttsLoading, barge, last, lang, onOrb, onEnd, onDecide }: {
+export function LiveView({ idleSeconds = null, perms = null, voice, phase, level, levelSource, micFailed = false, caption, canSpeak, ttsLoading, barge, last, lang, onOrb, onEnd, onDecide }: {
   /** Còn bao nhiêu giây nữa Live tự kết thúc vì im lặng (null = chưa gần hạn). */
   idleSeconds?: number | null;
   /** Hộp quyền đang chờ (PermQueue): vẫn hiện ngay trên màn Live, KHÔNG ngắt âm thanh, không bao giờ tự duyệt. */
   perms?: ReactNode;
-  voice: VoiceStatus | null; phase: LivePhase; level: number; micFailed?: boolean; caption: { you: string; ai: string }; canSpeak: boolean; ttsLoading: number | null; barge: boolean;
+  voice: VoiceStatus | null; phase: LivePhase; /** Mức mic cố định (harness); app dùng `levelSource`. */ level?: number; levelSource?: LevelSource; micFailed?: boolean; caption: { you: string; ai: string }; canSpeak: boolean; ttsLoading: number | null; barge: boolean;
   last: ChatMessage | undefined; lang: Lang; onOrb(): void; onEnd(): void; onDecide(m: ChatMessage, i: number, d: "confirm" | "dismiss"): void;
 }) {
   const t = useT();
@@ -70,7 +80,7 @@ export function LiveView({ idleSeconds = null, perms = null, voice, phase, level
             )}
           </div>
           <div className="aix-live-dock">
-            <button type="button" className={`aix-sphere ${phase}${micFailed ? " failed" : ""}`} style={{ ["--lv" as string]: String(1 + level * 0.5) }} onClick={onOrb} aria-label={stateText}><VoiceSphere mode={orbModeOf(phase, micFailed)} level={level} /></button>
+            <LiveSphere phase={phase} micFailed={micFailed} level={level} source={levelSource} label={stateText} onOrb={onOrb} />
             <div className="aix-live-state" aria-live="polite">{stateText}</div>
             {idleSeconds !== null && <div className="aix-live-idle sub" role="status">{fmt(t("assistant.idleWarn"), { s: idleSeconds })}</div>}
           </div>

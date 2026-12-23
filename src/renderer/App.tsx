@@ -51,6 +51,10 @@ import { ORB_BODY, ORB_WINDOW, insideOrb } from "../core/orb-geometry";
 import { decideProposals } from "./orb/proposals";
 import { OrbBubble, OrbHost, attentionOf, orbChatOpenNow, orbDragState, orbReport, smartExpand, useAssistantActivity, useOrb, useOrbChat, useOrbChatOpen, useSmartState, type OrbChatCtl } from "./orb";
 import { parseOrbChatSettings } from "../core/orb-chat";
+import { orbAudio } from "./orbAudio";
+
+/** Quả cầu tự đọc phổ mic từ orbAudio; chỉ khi không có bộ phân tích đó mới cần mức mic đi qua App (mỗi lần đổi là App render lại). */
+const micLevelNeeded = () => !orbAudio.hasMic;
 
 type Mode = "pill" | "notice" | "expanded";
 const MAX_H = 468;
@@ -415,7 +419,7 @@ export function App() {
   const wantExpanded = pinned || holdOpen || (hoverOpen && (wasExpanded.current || arb?.mode !== "notice"));
   // ---- ux-smart-ui: trợ lý đang nói chuyện thì KHÔNG để cây AssistantView bị gỡ (mic/TTS/barge-in chạy trong đó) ----
   const stageRef = useRef<HTMLDivElement>(null);
-  const act = useAssistantActivity(stageRef, view === "assistant", orb.view.orbMounted);
+  const act = useAssistantActivity(stageRef, view === "assistant", orb.view.orbMounted && (reduce || micLevelNeeded));
   const live = act.live || isHeld(holds, "live");
   const oc = useOrbChat({
     settings: parseOrbChatSettings(snap?.settings.features?.orbchat), act, busyHold: live || isHeld(holds, "speech"),
