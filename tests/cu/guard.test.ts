@@ -70,9 +70,9 @@ describe("guard: xem trước khi gửi/xóa", () => {
     expect(r.approvals[0]).toMatchObject({ reasons: ["high:send"], previewOf: "send" }); expect(r.approvals[0]!.preview).not.toContain("AAAAAAAA"); expect(r.executed).toEqual(["key"]);
     const q = withTarget(rig("ask-high"), [null], null); await call(q, "key", { keys: "enter" }); expect(q.approvals[0]).toMatchObject({ preview: null, previewOf: "send" });
   });
-  it("nút thường: không hỏi thêm ở mức cao, không đọc nội dung ô", async () => { const r = withTarget(rig("ask-high"), [btn("Lưu")]); expect((await call(r, "click", { x: 1, y: 1 })).ok).toBe(true); expect(r.approvals).toEqual([]); expect(r.ex.outgoing).not.toHaveBeenCalled(); });
+  it("nút thường ở mức cao: chỉ hỏi phép thao tác trong ứng dụng (một lần), sau đó không hỏi thêm; không đọc nội dung ô", async () => { const r = withTarget(rig("ask-high"), [btn("Lưu")]); const g = createGuard(r.deps); for (let i = 0; i < 3; i++) expect((await g.handle(...tr("click", { x: 1, y: 1 }))).ok).toBe(true); expect(r.approvals.map((p) => p.reasons)).toEqual([["medium:new-app"]]); expect(r.ex.outgoing).not.toHaveBeenCalled(); });
   it("trong lô đã duyệt gộp (mức vừa), bước Gửi vẫn hỏi RIÊNG", async () => {
-    const r = withTarget(rig("ask-medium"), [btn("Ô nhập"), btn("Ô nhập"), btn("Gửi")]); r.set.focus = { ...chat, name: "x", processName: "app.exe" };
+    const r = withTarget(rig("ask-medium"), [btn("Ô nhập"), btn("Ô nhập"), btn("Gửi")]); r.set.focus = { ...chat, name: "x" };
     const res = await createGuard(r.deps).handle("batch", { actions: [{ action: "left_click", coordinate: [1, 1] }, { action: "type", text: "chào" }, { action: "left_click", coordinate: [9, 9] }] });
     expect(res.ok).toBe(true); expect(r.approvals.map((p) => p.reasons)).toEqual([["medium"], ["high:send"]]);
   });
@@ -501,7 +501,8 @@ describe("guard: công cụ mới đi qua đủ lớp an toàn (D-T)", () => {
       expect(r.approvals).toHaveLength(2); expect(r.approvals.every((p) => p.risk === "high")).toBe(true); expect(r.executed).toEqual([]);
     }
     const ok = rig("ask-high"); ok.set.focus = { windowTitle: "Notepad", processName: "notepad.exe", name: "Text", controlType: "ControlType.Document" };
-    expect(await g(ok).handle("ui_invoke", { n: 1 })).toMatchObject({ ok: true }); expect(ok.approvals).toHaveLength(0);
+    const gk = g(ok); for (let i = 0; i < 2; i++) expect(await gk.handle("ui_invoke", { n: 1 })).toMatchObject({ ok: true });
+    expect(ok.approvals.map((p) => p.reasons)).toEqual([["medium:new-app"]]); // chỉ phép thao tác trong ứng dụng, một lần
   });
   it("ui_set_value: thẻ duyệt có xem trước chữ (che bí mật); khi nhạy cảm (UAC/focus lạ) thì ẩn chữ", async () => {
     const r = rig("ask-medium"); await g(r).handle("ui_set_value", { name: "Tên tệp", role: "edit", value: "ghi-chu.txt" });
@@ -516,5 +517,43 @@ describe("guard: công cụ mới đi qua đủ lớp an toàn (D-T)", () => {
   });
   it("batch KHÔNG nhận công cụ mới (chỉ hành động của computer) — mỗi công cụ này đi riêng qua người gác", async () => {
     const r = rig(); expect(await g(r).handle("batch", { actions: [{ action: "left_click", coordinate: [1, 1] }, { action: "clipboard", text: "x" }] })).toMatchObject({ ok: false, code: "invalid" }); expect(r.executed).toEqual([]);
+  });
+});
+
+describe("guard: mỗi ứng dụng mới phải được người dùng cho phép một lần (sự cố gửi nhầm vào cửa sổ khác)", () => {
+  const at = (exe: string, name = "Ô nhập", windowTitle = exe): TargetInfo => ({ name, role: "edit", exe, windowTitle });
+  const place = (r: Rig, exe: string, title = exe) => { r.set.focus = { name: "x", controlType: "ControlType.Edit", processName: exe, windowTitle: title }; r.ex.targetInfo = vi.fn(async (a) => (a.type === "click" ? at(exe, "Ô nhập", title) : null)); return r; };
+  it("mức chỉ hỏi việc cao: cú nhấp đầu tiên trong một ứng dụng hỏi một lần, nêu ứng dụng và tên cửa sổ; các bước sau trong ứng dụng đó chạy thẳng", async () => {
+    const r = place(rig("ask-high"), "notepad.exe", "ghi-chu.txt - Notepad"); const g = createGuard(r.deps);
+    for (const [t, a] of [["click", { x: 1, y: 1 }], ["type_text", { text: "xin chào" }], ["click", { x: 2, y: 2 }]] as const) expect((await g.handle(...tr(t, a))).ok).toBe(true);
+    expect(r.approvals).toHaveLength(1); expect(r.approvals[0]).toMatchObject({ risk: "medium", reasons: ["medium:new-app"], app: { name: "Notepad", window: "ghi-chu.txt - Notepad" } });
+    expect(r.executed).toEqual(["click", "type_text", "click"]);
+  });
+  it("mô hình chọn nhầm cửa sổ Zalo: gõ chữ ở đó phải hỏi; từ chối thì không gõ, lần sau vẫn hỏi", async () => {
+    const r = place(rig("ask-high"), "notepad.exe"); const g = createGuard(r.deps); await g.handle(...tr("click", { x: 1, y: 1 }));
+    place(r, "zalo.exe", "Thắng"); r.set.verdict = "deny";
+    for (let i = 0; i < 2; i++) expect(await g.handle(...tr("type_text", { text: "Chào bạn" }))).toMatchObject({ ok: false, code: "denied" });
+    expect(r.approvals.slice(1).map((p) => p.app)).toEqual([{ name: "Zalo", window: "Thắng" }, { name: "Zalo", window: "Thắng" }]); expect(r.executed).toEqual(["click"]);
+  });
+  it("đang chờ duyệt mà cửa sổ đổi sang ứng dụng khác: hỏi lại cho ứng dụng đó, không mang phép của ứng dụng cũ sang", async () => {
+    const r = place(rig("ask-high"), "notepad.exe"); const ok = r.deps.approve; let n = 0;
+    r.deps.approve = async (p, s) => { n++; if (n === 1) place(r, "zalo.exe", "Thắng"); else r.set.verdict = "deny"; return ok(p, s); };
+    expect(await call(r, "type_text", { text: "a" })).toMatchObject({ ok: false, code: "denied" }); expect(r.approvals.map((p) => p.app?.name)).toEqual(["Notepad", "Zalo"]); expect(r.executed).toEqual([]);
+  });
+  it("lô ở mức chỉ hỏi việc cao: hỏi một lần cho ứng dụng; bước rơi sang ứng dụng khác thì hỏi riêng", async () => {
+    const r = place(rig("ask-high"), "notepad.exe"); let c = 0; r.ex.targetInfo = vi.fn(async (a) => (a.type === "click" ? at(++c > 2 ? "zalo.exe" : "notepad.exe") : null));
+    const res = await createGuard(r.deps).handle("batch", { actions: [{ action: "left_click", coordinate: [1, 1] }, { action: "type", text: "a" }, { action: "left_click", coordinate: [9, 9] }] });
+    expect(res.ok).toBe(true); expect(r.approvals.map((p) => p.app?.name)).toEqual(["Notepad", "Zalo"]);
+  });
+  it("lô duyệt gộp ở mức vừa: thẻ nêu ứng dụng; bước nhấp vào ứng dụng khác không nằm trong duyệt gộp", async () => {
+    const r = place(rig("ask-medium"), "notepad.exe", "ghi-chu"); let c = 0; r.ex.targetInfo = vi.fn(async (a) => (a.type === "click" ? at(++c > 1 ? "zalo.exe" : "notepad.exe") : null));
+    await createGuard(r.deps).handle("batch", { actions: [{ action: "left_click", coordinate: [1, 1] }, { action: "left_click", coordinate: [9, 9] }] });
+    expect(r.approvals).toHaveLength(2); expect(r.approvals[0]).toMatchObject({ app: { name: "Notepad", window: "ghi-chu" } }); expect(r.approvals[0]!.steps).toHaveLength(2); expect(r.approvals[1]).toMatchObject({ reasons: ["medium:new-app"], app: { name: "Zalo" } });
+  });
+  it("phiên mới phải xin lại từ đầu; việc chỉ xem, cuộn, đợi không hỏi", async () => {
+    const r = place(rig("ask-high"), "notepad.exe"); const g = createGuard(r.deps); await g.handle(...tr("click", { x: 1, y: 1 }));
+    const s2 = new CuSession({ id: "phien-hai-00", level: "ask-high", now: r.clock.t, durationMs: 60_000 }); r.deps.session = () => s2; r.approvals.length = 0;
+    await g.handle(...tr("screenshot")); await g.handle(...tr("scroll", { x: 1, y: 1, dy: 1 })); expect(r.approvals).toHaveLength(0);
+    await g.handle(...tr("click", { x: 1, y: 1 })); expect(r.approvals).toHaveLength(1);
   });
 });

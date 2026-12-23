@@ -5,7 +5,7 @@
  * Hành động chạy TUẦN TỰ (hàng đợi một chỗ). Mọi phụ thuộc (phiên, thực thi, thẻ duyệt, nhật ký, đồng hồ) được truyền vào để kiểm được không cần Electron.
  */
 import type { CuAction, CuAuditRecord, CuErrorCode, CuImage, CuPromptView, CuResult, FocusInfo, PauseReason, Risk, SessionLevel, StopReason, TargetInfo } from "../../core/cu";
-import { budgetStatus, classifyAction, describeAction, describeStepLine, drawCost, needsApproval, normalizeLabel, parseToolCall, previewText, RATE_WAIT_MAX_MS, typedTextOf, RateLimiter, sanitizeLine, stepCost, type BudgetLimits, type CuSession, type Lang } from "../../core/cu";
+import { appLabel, budgetStatus, classifyAction, describeAction, describeStepLine, drawCost, needsApproval, normalizeLabel, parseToolCall, previewText, RATE_WAIT_MAX_MS, typedTextOf, RateLimiter, sanitizeLine, stepCost, type BudgetLimits, type CuSession, type Lang } from "../../core/cu";
 
 export type ExecOutcome = { text: string; image?: CuImage };
 
@@ -108,6 +108,17 @@ function sameTarget(a: FocusInfo | null, b: FocusInfo | null): boolean {
 /** Mốc cửa sổ đích của một lô đã được duyệt gộp; exe=null → lấy cửa sổ ở bước đọc focus kế tiếp làm mốc (lúc duyệt chưa đọc được exe). Lô chỉ gồm hành động của `computer` nên không có open_app/focus_window. */
 interface Baseline { exe: string | null }
 
+/** Khóa của một ứng dụng để nhớ phép theo phiên. Ứng dụng Store chung một tiến trình khung thì phân biệt bằng tên cửa sổ. "" = không biết ứng dụng nào. */
+function appKey(exe: string, title: string): string {
+  const e = exe.toLowerCase();
+  return e.replace(/\.exe$/, "") === "applicationframehost" ? `${e}|${title}` : e;
+}
+/** Dòng "ứng dụng, cửa sổ" trên thẻ duyệt; chữ do ứng dụng đặt nên phải làm sạch. */
+function appView(exe: string, title: string): { app?: { name: string; window: string } } {
+  const name = appLabel(exe), window = previewText(title, false, 80) ?? "";
+  return name || window ? { app: { name, window } } : {};
+}
+
 const MUTATING = new Set(["move", "click", "mouse_button", "drag", "draw", "scroll", "type_text", "key", "hold_key", "open_app", "focus_window", "ui_invoke", "ui_set_value", "clipboard"]);
 /** Dấu hiệu "có thể là người dùng" được đợi tối đa ngần này; vẫn chưa rõ thì coi là can thiệp (đóng cửa). */
 const MAYBE_STEP_MS = 120, MAYBE_MAX_MS = 1500;
@@ -131,6 +142,12 @@ export function createGuard(d: GuardDeps): Guard {
   let active = 0;
   /** Trợ lý đang giữ nút chuột (left_mouse_down đã chạy, chưa nhả). */
   let holding = false;
+  /**
+   * Ứng dụng người dùng đã cho trợ lý thao tác trong phiên này. Lần đầu nhấp/gõ vào một ứng dụng luôn phải hỏi, kể cả ở mức chỉ hỏi việc rủi ro cao:
+   * mô hình có thể chọn nhầm cửa sổ (từng gõ và gửi tin trong Zalo thật khi đích là ứng dụng khác). Phiên mới thì xin lại từ đầu.
+   */
+  let granted: { sid: string; apps: Set<string> } | null = null;
+  const apps = (sess: CuSession): Set<string> => { if (granted?.sid !== sess.id) granted = { sid: sess.id, apps: new Set() }; return granted!.apps; };
 
   /** Cổng phiên: null nếu được chạy tiếp, ngược lại là kết quả lỗi. */
   function sessionGate(sess: CuSession | null, label: string, base: () => Pick<CuAuditRecord, "ts" | "sid" | "seq">): CuResult | null {
@@ -185,8 +202,14 @@ export function createGuard(d: GuardDeps): Guard {
       if (target) a = assess(focus);
     }
 
+    // Ứng dụng sẽ nhận thao tác: cửa sổ dưới điểm nhấp nếu biết, không thì cửa sổ đang nhận phím. Không biết ô nào nhận phím đã là rủi ro cao (luôn hỏi).
+    const place = (): { exe: string; title: string } => (target?.exe ? { exe: target.exe, title: target.windowTitle } : { exe: exeOf(focus), title: focus?.windowTitle ?? "" });
+    const key = (): string => { const p = place(); return p.exe ? appKey(p.exe, p.title) : ""; };
+    const newApp = (): boolean => needsFocus && a.risk.risk === "medium" && key() !== "" && !apps(sess).has(key());
     let decision = needsApproval(a.risk.risk, sess.level as SessionLevel);
     if (decision === "ask" && o.blanket && a.risk.risk === "medium") decision = "run";
+    let first = decision === "run" && newApp();
+    if (first) decision = "ask";
     if (decision === "block") { audit("blocked", false, a.risk.reasons[0]); return fail("blocked", `This action is blocked for safety (${a.risk.reasons[0] ?? "blocked"}) and cannot be approved. Choose another way or ask the user to do it themselves.`); }
 
     // 4. Hỏi người dùng. Sau khi duyệt, đọc lại ô focus: đích đổi sang ứng dụng khác hoặc rủi ro tăng thì hỏi LẠI một lần (F13); đổi nữa thì từ chối.
@@ -204,7 +227,8 @@ export function createGuard(d: GuardDeps): Guard {
       const intent = typed === null ? a.risk.reasons.find((x): x is "high:send" | "high:delete" => x === "high:send" || x === "high:delete") : undefined;
       const outgoing = intent && !a.hide ? await d.executor.outgoing?.(intent).catch(() => null) ?? null : null;
       const preview = typed !== null ? previewText(typed, a.hide, PROMPT_PREVIEW_MAX) : outgoing ? previewText(outgoing, false, PROMPT_PREVIEW_MAX) : null;
-      const verdict = await d.approve({ kind: "action", risk: a.risk.risk as Risk, title: a.summary, reasons: a.risk.reasons, preview, textLength: textLength ?? null, ...(intent ? { previewOf: intent === "high:send" ? "send" as const : "delete" as const } : {}) }, o.signal);
+      const to = place();
+      const verdict = await d.approve({ kind: "action", risk: a.risk.risk as Risk, title: a.summary, reasons: first ? ["medium:new-app"] : a.risk.reasons, preview, textLength: textLength ?? null, ...(needsFocus ? appView(to.exe, to.title) : {}), ...(intent ? { previewOf: intent === "high:send" ? "send" as const : "delete" as const } : {}) }, o.signal);
       if (verdict === "cancelled" || o.signal?.aborted) { audit("denied", false, "cancelled"); return cancelled(); }
       if (verdict !== "allow") {
         audit(verdict === "timeout" ? "approval-timeout" : "denied", false, verdict === "timeout" ? "approval-timeout" : "denied");
@@ -232,8 +256,11 @@ export function createGuard(d: GuardDeps): Guard {
       reasked = true; focus = f2; a = na;
       if (a.risk.risk === "blocked") { audit("blocked", false, a.risk.reasons[0]); return fail("blocked", `This action is blocked for safety (${a.risk.reasons[0] ?? "blocked"}) and cannot be approved. Choose another way or ask the user to do it themselves.`); }
       decision = needsApproval(a.risk.risk, sess.level as SessionLevel);
+      first = decision === "run" && newApp();
+      if (first) decision = "ask";
       if (decision === "run") break;
     }
+    if (how === "approved" && needsFocus && key()) apps(sess).add(key());
 
     if (o.signal?.aborted) return cancelled();
     // 5. Tần suất. Thiếu suất chỉ chốc lát (≤ RATE_WAIT_MAX_MS) thì ĐỢI rồi xin lại (D-F6): trước đây lô đứt giữa chừng; thiếu lâu hơn thì từ chối kèm thời gian chờ.
@@ -323,7 +350,7 @@ export function createGuard(d: GuardDeps): Guard {
         shown.forEach((st, i) => { if (st.type !== "type_text" || Array.from(st.text).length <= BATCH_STEP_TEXT_SHOWN) covered.add(i); });
         for (let round = 0; ; round++) {
           d.current(title);
-          const verdict = await d.approve({ kind: "action", risk: "medium", title, reasons: ["medium"], preview: null, textLength: null, steps: stepLines, moreSteps }, signal);
+          const verdict = await d.approve({ kind: "action", risk: "medium", title, reasons: ["medium"], preview: null, textLength: null, steps: stepLines, moreSteps, ...appView(exeOf(focus), focus?.windowTitle ?? "") }, signal);
           d.current(null);
           if (verdict === "cancelled" || signal?.aborted) { d.audit({ sensitive: false, ...base(), type: "batch", risk: "medium", decision: "denied", ok: false, summary, code: "cancelled" }); return fail("cancelled", CANCELLED_MSG); }
           if (verdict !== "allow") {
@@ -342,6 +369,7 @@ export function createGuard(d: GuardDeps): Guard {
             continue;
           }
           baseline = { exe: exeOf(f2) || null };
+          if (baseline.exe) apps(sess).add(appKey(baseline.exe, f2?.windowTitle ?? "")); // thẻ vừa duyệt đã nêu ứng dụng này
           break;
         }
         blanket = covered;

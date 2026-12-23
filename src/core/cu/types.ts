@@ -154,6 +154,8 @@ export interface CuPromptView {
   preview: string | null;
   /** `preview` là gì: chữ sắp GỬI đi trong ô soạn, hay lời của hộp xác nhận XÓA. Không có = chữ trợ lý sắp gõ. Có mà `preview` null = không đọc được, giao diện nói rõ. */
   previewOf?: "send" | "delete";
+  /** Ứng dụng và tên cửa sổ sẽ nhận thao tác (đã làm sạch, KHÔNG tin cậy), để người dùng thấy ngay khi trợ lý chọn nhầm cửa sổ. */
+  app?: { name: string; window: string };
   /** Số ký tự sẽ gõ (khi có). */
   textLength: number | null;
   /** Chỉ thẻ duyệt LÔ: mô tả từng bước (đã làm sạch/che bí mật). Duyệt này CHỈ áp cho đúng các bước liệt kê ở đây (D-F3). */

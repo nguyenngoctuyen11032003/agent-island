@@ -426,8 +426,9 @@ export function createExecutor(d: ExecutorDeps): CuExecutor & { frame(): Frame |
     async mark(): Promise<void> { await d.helper.call("mark", [], 3000); },
 
     async targetInfo(a: CuAction): Promise<TargetInfo | null> {
-      if (a.type === "ui_invoke") {
-        const t = await resolveTarget(a.target, false);
+      // Điền thẳng vào ô có thể nhắm cửa sổ ở phía sau: phải báo đúng ứng dụng của ô đó, không phải của cửa sổ đang ở trước.
+      if (a.type === "ui_invoke" || a.type === "ui_set_value") {
+        const t = await resolveTarget(a.target, a.type === "ui_set_value");
         found.set(a, t);
         return { name: t.name, role: t.role, exe: t.exe.toLowerCase(), windowTitle: t.title };
       }

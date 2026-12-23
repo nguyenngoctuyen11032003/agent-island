@@ -185,5 +185,11 @@ describe("D-F3: thẻ duyệt lô liệt kê từng bước", () => {
     const base = h({});
     expect(h({ steps: ["a", "b", "c"], moreSteps: 1 })).toBeGreaterThan(base + 90);
     expect(h({ preview: "q".repeat(400), textLength: 400 })).toBeGreaterThan(base);
+    expect(h({ app: { name: "Zalo", window: "Thắng" } })).toBeGreaterThan(base); // thêm một dòng ứng dụng
+  });
+  it("thẻ duyệt nêu ứng dụng và cửa sổ sẽ nhận thao tác; tên trùng nhau không lặp lại; lý do ứng dụng mới có câu riêng", () => {
+    const card = (app: { name: string; window: string } | undefined) => overlay("vi", stat(sess({ prompt: prompt({ reasons: ["medium:new-app"], app }) })));
+    expect(card({ name: "Zalo", window: "Thắng" })).toContain("Ứng dụng: Zalo · Cửa sổ: Thắng"); expect(card({ name: "Zalo", window: "Zalo" })).toMatch(/Ứng dụng: Zalo</);
+    expect(card(undefined)).not.toContain("cuo-app"); expect(card(undefined)).toContain("Lần đầu trợ lý thao tác ở đây");
   });
 });
