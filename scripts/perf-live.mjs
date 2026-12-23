@@ -40,6 +40,7 @@ const HOOK = `(() => {
   const who = (f) => { for (; f; f = f.sibling) { const a = f.alternate; if (typeof f.type === "function" && a) { let x = f.memoizedState, y = a.memoizedState, k = 0; for (; x && y && typeof x === "object" && "next" in x; x = x.next, y = y.next, k++) if (x.queue && x.memoizedState !== y.memoizedState) { const n = f.type.name + "#" + k; window.__who[n] = (window.__who[n] || 0) + 1; } } if (f.child && f.child !== a?.child) who(f.child); } };
   window.__REACT_DEVTOOLS_GLOBAL_HOOK__ = { supportsFiber: true, renderers: new Map(), isDisabled: false, checkDCE() {}, inject() { return 1; }, onCommitFiberRoot(_i, r) { window.__commits = (window.__commits || 0) + 1; if (${WHO}) who(r.current); }, onCommitFiberUnmount() {}, onPostCommitFiberRoot() {}, on() {}, off() {}, sub() { return () => {}; } };
   window.__long = []; window.__frames = []; window.__ph = {};
+  { const W = window.Worker; window.Worker = class extends W { constructor(u, o) { super(u, o); if (/vad-worker/.test(String(u))) this.addEventListener("message", () => { window.__vad = (window.__vad || 0) + 1; }); } }; }
   try { new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__long.push(e.duration); }).observe({ type: "longtask" }); } catch {}
   let on = false; const loop = (t) => { if (!on) return; window.__frames.push(t); requestAnimationFrame(loop); };
   window.__rec = (v) => { on = v; if (v) { window.__frames = []; window.__long = []; requestAnimationFrame(loop); } };
@@ -47,14 +48,15 @@ const HOOK = `(() => {
 })()`;
 const fake = readFileSync(join(ROOT, "tests", "providers", "fake-live-cli.cjs"), "utf8");
 const res = { affinity: AFF, throttle: THROTTLE, phases: {} };
-const app = await launchApp({
+let app;
+try {
+app = await launchApp({
   exe: opt("exe", undefined),
   config: (L) => { cpSync(join(REAL, "tts"), join(L.home, "tts"), { recursive: true, filter: (s) => !/[\\/]out([\\/]|$)/.test(s) }); return { speak: true, motion: "full", features: { assistant: { claudePath: join(L.tmp, "fakebin", "claude.cmd") } } }; },
   files: { "fakebin/claude.cmd": "", "fakebin/node_modules/@anthropic-ai/claude-code/cli.js": fake },
   extraEnv: { AGENT_ISLAND_VOICE_DIR: V, FAKE_DELAY: "45", FAKE_FIRST_TOKEN_MS: "300", FAKE_REPLY: "Chào bạn, hôm nay bạn có ba việc chính cần làm. Buổi sáng họp với nhóm thiết kế lúc chín giờ. Buổi chiều gửi báo cáo tuần cho phòng kế hoạch. Cuối ngày nhớ kiểm tra lại hộp thư nhé." },
   extraArgs: ["--mute-audio", "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", `--use-file-for-fake-audio-capture=${wav}`],
 });
-try {
   const c = await app.waitPage(/index\.html/, 20000, "island");
   await c.send("Page.addScriptToEvaluateOnNewDocument", { source: HOOK });
   await c.send("Page.reload"); await sleep(4000);
@@ -91,6 +93,7 @@ try {
   await phase("bong", () => sleep(SECS * 1000));
   await phase("doi", async () => { for (let i = 0; i < 4; i++) { await orb(i % 2 === 1); await sleep(1300); } });
   if (opt("profile", "")) writeFileSync(opt("profile"), JSON.stringify((await c.send("Profiler.stop")).profile));
+  res.vadWorkerReplies = await ev("window.__vad||0"); console.log("trả lời từ luồng dò tiếng nói:", res.vadWorkerReplies);
   if (OUT) writeFileSync(OUT, JSON.stringify(res, null, 1));
-} finally { await app.close(); try { rmSync(W, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }); } catch { /* còn bị giữ */ } }
+} finally { await app?.close(); try { rmSync(W, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }); } catch { /* còn bị giữ */ } }
 process.exit(0);
