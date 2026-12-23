@@ -81,7 +81,7 @@ export class ShareService {
     this.starting ??= (async () => {
       const server = createServer((req, res) => this.handle(req, res));
       try {
-        await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(0, "0.0.0.0", resolve); });
+        await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(0, "0.0.0.0", () => { server.off("error", reject); server.on("error", () => { /* lỗi nhận một kết nối (hết socket): cổng vẫn nghe */ }); resolve(); }); });
         this.server = server;
         this.port = (server.address() as { port: number }).port;
       } finally {

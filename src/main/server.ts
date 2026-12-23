@@ -255,7 +255,7 @@ function sanitizeEnvelope(e: Record<string, unknown>): void {
 function listen(server: Server, port: number, host: string): Promise<Server> {
   return new Promise((resolve, reject) => {
     server.once("error", reject);
-    server.listen(port, host, () => { server.off("error", reject); resolve(server); });
+    server.listen(port, host, () => { server.off("error", reject); server.on("error", () => { /* lỗi nhận một kết nối (hết socket): cổng vẫn nghe, đừng thành lỗi chưa bắt */ }); resolve(server); });
   });
 }
 

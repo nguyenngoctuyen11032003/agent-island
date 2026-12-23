@@ -58,6 +58,17 @@ describe("chia sẻ cho điện thoại (HTTP thật)", () => {
     expect(await dl.text()).toBe("nội dung");
     expect(dl.headers.get("content-disposition")).toContain("attachment");
   });
+  it("hệ điều hành báo lỗi nhận kết nối nhiều lần: không thành lỗi chưa bắt, liên kết vẫn tải được", async () => {
+    await shelf.add([file("a.txt", "A")]);
+    const info = await shelf.share(shelf.list()[0]!.id);
+    const port = Number(new URL(info.url).port);
+    const srv = (process as unknown as { _getActiveHandles(): Array<import("node:net").Server> })._getActiveHandles()
+      .find((s) => typeof s?.address === "function" && s.listening && (s.address() as { port?: number } | null)?.port === port)!;
+    const boom = () => srv.emit("error", Object.assign(new Error("accept EMFILE"), { code: "EMFILE" }));
+    expect(boom).not.toThrow();
+    expect(boom).not.toThrow();
+    expect(await (await fetch(info.url + "/download")).text()).toBe("A");
+  });
   it("ký tự đặc biệt trong tên bị thoát trong trang (không XSS)", async () => {
     await shelf.add([file("a&b'c&lt;.txt")]);
     const info = await shelf.share(shelf.list()[0]!.id);
