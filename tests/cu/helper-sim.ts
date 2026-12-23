@@ -26,7 +26,7 @@ const STUBS: Record<string, string> = {
   GetAncestor: `static IntPtr GetAncestor(IntPtr h, uint f) { return h; }`,
   IsWindow: `static bool IsWindow(IntPtr h) { return true; }`,
   IsIconic: `static bool IsIconic(IntPtr h) { return false; }`,
-  ShowWindow: `static bool ShowWindow(IntPtr h, int c) { log.Append("W;"); return true; }`,
+  ShowWindowAsync: `static bool ShowWindowAsync(IntPtr h, int c) { log.Append("W;"); return true; }`,
   BringWindowToTop: `static bool BringWindowToTop(IntPtr h) { return true; }`,
   AttachThreadInput: `static bool AttachThreadInput(uint a, uint b, bool f) { return true; }`,
   keybd_event: `static void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra) { log.Append("k " + vk + " " + scan + " " + flags + ";"); tick = GetTickCount(); }`,

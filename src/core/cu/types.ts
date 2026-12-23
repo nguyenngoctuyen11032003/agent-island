@@ -152,6 +152,8 @@ export interface CuPromptView {
   reasons: string[];
   /** Xem trước nội dung (chữ sắp gõ…); null nếu nhạy cảm/không có. Đã làm sạch + che bí mật, tối đa 600 ký tự (thẻ cao hơn khi dài). */
   preview: string | null;
+  /** `preview` là gì: chữ sắp GỬI đi trong ô soạn, hay lời của hộp xác nhận XÓA. Không có = chữ trợ lý sắp gõ. Có mà `preview` null = không đọc được, giao diện nói rõ. */
+  previewOf?: "send" | "delete";
   /** Số ký tự sẽ gõ (khi có). */
   textLength: number | null;
   /** Chỉ thẻ duyệt LÔ: mô tả từng bước (đã làm sạch/che bí mật). Duyệt này CHỈ áp cho đúng các bước liệt kê ở đây (D-F3). */

@@ -1,12 +1,13 @@
 /** Mô tả hành động cho người (overlay, nhật ký) bằng vi/en. THUẦN. Văn bản của model luôn qua sanitize, và có thể bị che hoàn toàn. */
 import { redact } from "../redact";
 import { drawExtent } from "./draw";
+import { appLabel, type TargetInfo } from "./intent";
 import type { CuAction, UiTarget } from "./types";
 import { sanitizeLine } from "./untrusted";
 
 export type Lang = "vi" | "en";
 
-export interface DescribeOpts { lang: Lang; /** Che chữ đã gõ (nhạy cảm): chỉ nêu độ dài. */ hideText?: boolean }
+export interface DescribeOpts { lang: Lang; /** Che chữ đã gõ (nhạy cảm): chỉ nêu độ dài. */ hideText?: boolean; /** Điều khiển/cửa sổ dưới điểm nhấp: nói bằng tên thay vì toạ độ. */ target?: TargetInfo | null }
 
 const BUTTON: Record<Lang, Record<string, string>> = {
   vi: { left: "trái", right: "phải", middle: "giữa" },
@@ -37,8 +38,15 @@ function describeTarget(t: UiTarget, vi: boolean): string {
   return `${t.role ? `${sanitizeLine(t.role, 20)} ` : (vi ? "phần tử " : "control ")}“${sanitizeLine(t.name, 60)}”`;
 }
 
+/** Tên nút và ứng dụng từ màn hình (không tin cậy): làm sạch, che bí mật, cắt ngắn. */
+function targetWords(t: TargetInfo | null | undefined, vi: boolean): { name: string; app: string } {
+  const app = t ? appLabel(t.exe) : "";
+  return { name: t ? sanitizeLine(redact(sanitizeLine(t.name, 200)), 48).replace(/[“”]/g, "'") : "", app: app ? ` ${vi ? "trong" : "in"} ${app}` : "" };
+}
+
 export function describeAction(a: CuAction, o: DescribeOpts): string {
   const vi = o.lang === "vi";
+  const tw = targetWords(o.target, vi);
   switch (a.type) {
     case "screenshot": return vi ? "Chụp màn hình" : "Take a screenshot";
     case "cursor_position": return vi ? "Đọc vị trí con trỏ" : "Read the cursor position";
@@ -46,8 +54,13 @@ export function describeAction(a: CuAction, o: DescribeOpts): string {
     case "move": return vi ? `Di chuột tới (${a.x}, ${a.y})` : `Move the mouse to (${a.x}, ${a.y})`;
     case "click": {
       const b = BUTTON[o.lang][a.button]!;
+      const mod = `${tw.app}${a.mods.length ? ` [${a.mods.join("+")}]` : ""}`;
+      if (tw.name) {
+        const q = `“${tw.name}”${mod}`;
+        if (a.count > 1) return vi ? `Nhấp ${a.count === 3 ? "ba lần" : "đúp"} ${q}` : `${a.count === 3 ? "Triple" : "Double"}-click ${q}`;
+        return a.button === "left" ? `${vi ? "Nhấp" : "Click"} ${q}` : vi ? `Nhấp chuột ${b} ${q}` : `${b[0]!.toUpperCase()}${b.slice(1)}-click ${q}`;
+      }
       const at = a.x === null || a.y === null ? (vi ? "tại vị trí con trỏ" : "at the cursor") : `${vi ? "tại" : "at"} (${a.x}, ${a.y})`;
-      const mod = a.mods.length ? ` [${a.mods.join("+")}]` : "";
       if (a.count === 3) return vi ? `Nhấp ba lần ${at}${mod}` : `Triple-click ${at}${mod}`;
       if (a.count === 2) return vi ? `Nhấp đúp ${at}${mod}` : `Double-click ${at}${mod}`;
       return vi ? `Nhấp chuột ${b} ${at}${mod}` : `${b[0]!.toUpperCase()}${b.slice(1)}-click ${at}${mod}`;
@@ -71,11 +84,11 @@ export function describeAction(a: CuAction, o: DescribeOpts): string {
     }
     case "type_text": {
       const n = Array.from(a.text).length;
-      if (o.hideText) return vi ? `Gõ ${n} ký tự (nội dung ẩn)` : `Type ${n} characters (content hidden)`;
+      if (o.hideText) return `${vi ? `Gõ ${n} ký tự (nội dung ẩn)` : `Type ${n} characters (content hidden)`}${tw.app}`;
       const p = previewText(a.text, false, 60) ?? "";
-      return vi ? `Gõ “${p}” (${n} ký tự)` : `Type “${p}” (${n} characters)`;
+      return `${vi ? `Gõ “${p}” (${n} ký tự)` : `Type “${p}” (${n} characters)`}${tw.app}`;
     }
-    case "key": { const all = [a.keys, ...a.then].map((c) => c.join("+")).join(" "); return vi ? `Nhấn phím ${all}` : `Press ${all}`; }
+    case "key": { const all = [a.keys, ...a.then].map((c) => c.join("+")).join(" "); return `${vi ? `Nhấn phím ${all}` : `Press ${all}`}${tw.app}`; }
     case "hold_key": return vi ? `Giữ phím ${a.keys.join("+")} trong ${a.ms} ms` : `Hold ${a.keys.join("+")} for ${a.ms} ms`;
     case "open_app": return vi ? `Mở ${a.newWindow ? "cửa sổ mới của " : ""}ứng dụng “${sanitizeLine(a.name, 60)}”` : `Open ${a.newWindow ? "a new window of " : ""}the app “${sanitizeLine(a.name, 60)}”`;
     case "list_windows": return vi ? "Liệt kê cửa sổ đang mở" : "List open windows";
@@ -93,7 +106,7 @@ export function describeAction(a: CuAction, o: DescribeOpts): string {
       const what = a.title !== null ? `${vi ? "cửa sổ" : "window"} “${sanitizeLine(a.title, 60)}”` : `${vi ? "phần tử" : "control"} “${sanitizeLine(a.element ?? "", 60)}”`;
       return vi ? `Đợi ${what} ${a.gone ? "biến mất" : "xuất hiện"} (tối đa ${Math.round(a.timeoutMs / 1000)} s)` : `Wait for ${what} to ${a.gone ? "disappear" : "appear"} (up to ${Math.round(a.timeoutMs / 1000)} s)`;
     }
-    case "ui_invoke": return vi ? `Kích hoạt ${describeTarget(a.target, vi)}` : `Activate ${describeTarget(a.target, vi)}`;
+    case "ui_invoke": if (tw.name) return `${vi ? "Kích hoạt" : "Activate"} “${tw.name}”${tw.app}`; return vi ? `Kích hoạt ${describeTarget(a.target, vi)}` : `Activate ${describeTarget(a.target, vi)}`;
     case "ui_set_value": {
       const n = Array.from(a.value).length;
       if (o.hideText) return vi ? `Đặt giá trị ${n} ký tự cho ${describeTarget(a.target, vi)} (nội dung ẩn)` : `Set a ${n}-character value on ${describeTarget(a.target, vi)} (content hidden)`;

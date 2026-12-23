@@ -3,9 +3,9 @@
  * Toạ độ model đưa theo ảnh chụp gần nhất (frame); ở đây đổi sang pixel vật lý trên desktop ảo rồi gọi helper PowerShell (SendInput).
  */
 import { redact } from "../../core/redact";
-import { isPasswordField, isSecurityWindow, isShellContext, isUacWindow, sanitizeBlock, type UiTarget, displayAt, imageRectToScreen, imageToScreen, insideImage, LIMITS, makeFrame, parseKeyCombo, pickDisplay, planDrawing, rectToImage, screenToImage, sanitizeLine, quoteUntrusted, vkOf, type CuAction, type CuImage, type DisplayGeom, type FocusInfo, type Frame } from "../../core/cu";
+import { isPasswordField, isSecurityWindow, isShellContext, isUacWindow, isDeleteDialog, sanitizeBlock, type TargetInfo, type UiTarget, displayAt, flattenStroke, intentOf, imageRectToScreen, imageToScreen, insideImage, LIMITS, makeFrame, parseKeyCombo, pickDisplay, planDrawing, rectToImage, screenToImage, sanitizeLine, quoteUntrusted, vkOf, type CuAction, type CuImage, type DisplayGeom, type FocusInfo, type Frame } from "../../core/cu";
 import { matchOpenWindow, type AppMatch } from "./apps";
-import { ExecError, type CuExecutor, type ExecOpts, type ExecOutcome, type UserState } from "./guard";
+import { ExecError, PROMPT_PREVIEW_MAX, type CuExecutor, type ExecOpts, type ExecOutcome, type UserState } from "./guard";
 import { textArg, type HelperClient, type HelperReply } from "./helper";
 
 /** Một lần chụp: băm nhanh để so "màn hình đã ổn định chưa" mà chưa phải mã hoá ảnh. */
@@ -46,6 +46,9 @@ const SETTLE_STEP_MS = 40;
 /** Hành động mà màn hình thường phải đổi: nếu không đổi thì cảnh báo/chống kẹt. */
 const EXPECTS_CHANGE = new Set<string>(["click", "drag", "draw", "scroll", "type_text", "key", "ui_invoke", "ui_set_value"]);
 
+/** Hành động có thể làm ô nhập khác đi so với chữ vừa gõ (xem `lastTyped`). */
+const FORGETS_TYPED = new Set<string>(["click", "mouse_button", "drag", "draw", "key", "hold_key", "ui_invoke", "open_app", "focus_window"]);
+
 /** Dấu vân tay hành động chống kẹt: phần không phải toạ độ (`k`) + các điểm (`pts`). Hai hành động "giống nhau" khi `k` bằng nhau và mọi điểm lệch ≤ STUCK_PX (click lệch vài px vẫn là cùng một ý). */
 interface ActSig { k: string; pts: Array<[number, number]> }
 const STUCK_PX = 6;
@@ -67,6 +70,8 @@ export function sameSig(a: ActSig, b: ActSig): boolean {
 const PEN_CHUNK_MS = 90;
 /** Đợi lớp phủ của app tránh khỏi điểm sắp nhấn rồi thử lại một lần. */
 const PEN_RETRY_MS = 80;
+/** Một bản vẽ hỏi tối đa ngần này điểm bắt đầu nét (xem targetInfo). */
+const DRAW_LOOKUPS = 40;
 
 interface Tried { sig: ActSig; /** Màn hình KHÔNG đổi sau hành động này. */ unchanged: boolean; /** Băm ảnh ổn định sau hành động. */ hash: number }
 export interface StuckState {
@@ -111,6 +116,14 @@ export function createExecutor(d: ExecutorDeps): CuExecutor & { frame(): Frame |
   let lastFg = "";
   /** Cửa sổ trượt các hành động gần đây có "đáng lẽ phải đổi màn hình" (chống kẹt vòng lặp, kể cả A,B,A,B; D-F8). */
   const tried: Tried[] = [];
+  /**
+   * Chữ trợ lý vừa đặt vào ô nhập (và ứng dụng nhận): để người dùng xem trước khi gửi nếu ô soạn không đọc được. Bấm phím/chuột khác xen vào thì bỏ (không còn chắc ô chứa gì):
+   * thà nói "không đọc được" còn hơn cho xem sai nội dung. Không bao giờ giữ chữ gõ vào ô mật khẩu hoặc ô không rõ.
+   */
+  let lastTyped: { text: string; exe: string } | null = null;
+  let lastFocus: FocusInfo | null = null;
+  /** Phần tử đã tìm cho một ui_invoke/ui_set_value ở bước xét rủi ro: dùng lại khi chạy (helper vẫn kiểm đúng tên + vai trò + khung). */
+  const found = new WeakMap<CuAction, Awaited<ReturnType<typeof resolveTarget>>>();
   /** Danh sách phần tử của lần ui_elements gần nhất: `#n` trỏ vào đây. */
   let listed: { hwnd: number; els: ListedEl[] } | null = null;
 
@@ -238,7 +251,8 @@ export function createExecutor(d: ExecutorDeps): CuExecutor & { frame(): Frame |
       const prev = lastFg.split("|").slice(1).join("|");
       lastFg = key;
       if (!title && !exe) return "";
-      return ` Foreground window: ${quoteTitle(title)}${exe ? ` (${exe})` : ""}${changed ? ` — CHANGED${prev ? ` from ${quoteTitle(prev)}` : ""}: a new window/dialog may have appeared; check it before continuing` : ""}.`;
+      const hung = r.hung === 1 ? " (this window is not responding right now: wait for it instead of repeating the action)" : "";
+      return ` Foreground window: ${quoteTitle(title)}${exe ? ` (${exe})` : ""}${hung}${changed ? ` — CHANGED${prev ? ` from ${quoteTitle(prev)}` : ""}: a new window/dialog may have appeared; check it before continuing` : ""}.`;
     } catch { return ""; }
   }
   /**
@@ -284,7 +298,12 @@ export function createExecutor(d: ExecutorDeps): CuExecutor & { frame(): Frame |
 
   /** Đưa cửa sổ lên trước; nếu nó nằm ở màn hình khác màn đang chụp thì chuyển khung sang màn đó (không thì ảnh trả về không có cửa sổ vừa mở). Trả câu báo thêm. */
   async function bringUp(h: number, must: boolean): Promise<string> {
-    if (must) await need("raise", [h], 6000);
+    if (must) {
+      let r: HelperReply;
+      try { r = await d.helper.call("raise", [h], 6000); } catch (e) { throw new ExecError("failed", `The input helper is not responding (${sanitizeLine((e as Error).message, 100)}).`); }
+      if (!r.ok && r.why === "not-responding") throw new ExecError("failed", "That window is not responding (its app is frozen or busy), so it was not brought to the front. Use wait, then look again; if it stays frozen, tell the user.");
+      if (!r.ok) REPLY_FAIL(r);
+    }
     else try { await d.helper.call("raise", [h], 6000); } catch { /* ảnh kết quả sẽ cho thấy */ }
     const f = ensureFrame(), ds = d.displays();
     if (ds.length < 2) return "";
@@ -303,21 +322,24 @@ export function createExecutor(d: ExecutorDeps): CuExecutor & { frame(): Frame |
    */
   async function checkTypingTarget(): Promise<void> {
     const was = lastFg.split("|")[0]!;
-    if (!was) return;
     let r: HelperReply;
     try { r = await d.helper.call("fg", [], 1500); } catch { return; }
+    if (r.up === 1) throw elevated(str(r.title), str(r.exe));
+    if (!was) return;
     const now = sanitizeLine(str(r.exe), 40);
     if (!now || now === was) return;
     lastFg = `${now}|${str(r.title)}`;
     throw new ExecError("focus-changed", `Nothing was typed: since the last result the foreground application changed from ${was} to ${now} (${quoteTitle(str(r.title))}). If that is where the keys should go, send them again; otherwise focus_window the right window first.`);
   }
 
+  const elevated = (title: string, exe: string): ExecError => new ExecError("blocked", `Nothing was done: the window ${quoteUntrusted(title, 60)}${exe ? ` (${sanitizeLine(exe, 40)})` : ""} runs as administrator, and Windows ignores mouse and keyboard input sent to it by a normal app. Ask the user to do this step themselves.`);
+
   /** Cửa sổ đã được "đánh thức" cây trợ năng (đã thử hỏi lại một lần khi lượt đầu rỗng). */
   const uiaWarm = new Set<number>();
   const COLD_UIA_MS = 800;
 
   /** Tìm MỘT phần tử UIA theo `#n` hoặc (tên, vai trò) và kiểm tra cửa sổ chứa nó. Ném ExecError rõ ràng cho model. */
-  async function resolveTarget(t: UiTarget, forWrite: boolean): Promise<{ hwnd: number; el: ListedEl & { en: number; pw: number }; role: string; name: string }> {
+  async function resolveTarget(t: UiTarget, forWrite: boolean): Promise<{ hwnd: number; el: ListedEl & { en: number; pw: number }; role: string; name: string; exe: string; title: string }> {
     let hwnd: number, name: string, role: string, rect: [number, number, number, number];
     if ("n" in t) {
       if (!listed) throw new ExecError("invalid", `There is no control list yet: call ui_elements first, then use its #n numbers.`);
@@ -351,7 +373,7 @@ export function createExecutor(d: ExecutorDeps): CuExecutor & { frame(): Frame |
     const e = els[0]!;
     const el = { t: str(e.t), n: str(e.n), id: str(e.id), l: num(e.l), tp: num(e.tp), r: num(e.r), b: num(e.b), en: num(e.en), pw: num(e.pw) };
     if ((forWrite || false) && (el.pw === 1 || isPasswordField({ name: el.n, automationId: el.id }))) throw new ExecError("blocked", "That is a password / secret field. Passwords, codes and card data must never be entered or read by the assistant: ask the user to do it.");
-    return { hwnd: winHandle, el, role: el.t, name: el.n };
+    return { hwnd: winHandle, el, role: el.t, name: el.n, exe: win?.e ?? "", title: win?.t ?? "" };
   }
 
   const uiReplyError = (r: HelperReply): ExecError => {
@@ -364,6 +386,10 @@ export function createExecutor(d: ExecutorDeps): CuExecutor & { frame(): Frame |
     return new ExecError(why === "password" ? "blocked" : why === "not-found" ? "not-found" : "failed", msg[why] ?? `The action failed (${sanitizeLine(why || "unknown", 60)}).`);
   };
 
+  const noteTyped = async (text: string, add: boolean): Promise<void> => {
+    if (isPasswordField(lastFocus) || lastFocus?.unknown) { lastTyped = null; return; }
+    try { const exe = str((await d.helper.call("fg", [], 1500)).exe); lastTyped = { text: add && lastTyped?.exe === exe ? lastTyped.text + text : text, exe }; } catch { lastTyped = null; }
+  };
   const pressKeys = async (keys: readonly string[]): Promise<void> => {
     const k = parseKeyCombo(keys.join("+"));
     if (!k.ok) throw new ExecError("invalid", k.message);
@@ -380,10 +406,11 @@ export function createExecutor(d: ExecutorDeps): CuExecutor & { frame(): Frame |
     async focusInfo(): Promise<FocusInfo | null> {
       try {
         const r = await d.helper.call("focus", [], 3000);
-        if (!r.ok) return { unknown: true };
+        if (!r.ok) return (lastFocus = { unknown: true });
         // Probe quá hạn (`timeout`) hoặc không có phần tử focus (`unk`) = KHÔNG BIẾT ô nào nhận phím (D-F5).
-        return { isPassword: r.pw === true, name: str(r.name), automationId: str(r.aid), controlType: str(r.ctl), windowTitle: str(r.title), processName: str(r.exe), secureDesktop: r.secure === true, unknown: r.timeout === true || r.unk === true };
-      } catch { return { unknown: true }; }
+        lastFocus = { isPassword: r.pw === true, name: str(r.name), automationId: str(r.aid), controlType: str(r.ctl), windowTitle: str(r.title), processName: str(r.exe), secureDesktop: r.secure === true, unknown: r.timeout === true || r.unk === true };
+        return lastFocus;
+      } catch { return (lastFocus = { unknown: true }); }
     },
 
     async userState(): Promise<UserState> {
@@ -393,9 +420,61 @@ export function createExecutor(d: ExecutorDeps): CuExecutor & { frame(): Frame |
 
     async mark(): Promise<void> { await d.helper.call("mark", [], 3000); },
 
+    async targetInfo(a: CuAction): Promise<TargetInfo | null> {
+      if (a.type === "ui_invoke") {
+        const t = await resolveTarget(a.target, false);
+        found.set(a, t);
+        return { name: t.name, role: t.role, exe: t.exe.toLowerCase(), windowTitle: t.title };
+      }
+      const askAt = async (p: { x: number; y: number }): Promise<HelperReply | null> => { try { const r = await d.helper.call("at", [p.x, p.y], 3000); return r.ok ? r : null; } catch { return null; } };
+      const info = (r: HelperReply): TargetInfo => ({ name: r.pw === true ? "" : str(r.n), role: str(r.t), exe: str(r.exe).toLowerCase(), windowTitle: str(r.title) });
+      if (a.type === "draw") {
+        // Một nét ngắn trên nút là một cú bấm. Hỏi nơi bắt đầu của từng nét; các nét cùng nằm trong một khung vẽ (hình) chỉ hỏi một lần. Lỗi toạ độ/che khuất để bước vẽ tự báo.
+        const seen = new Set<string>(); let canvas: number[] | null = null, first: TargetInfo | null = null;
+        for (const s of a.strokes) {
+          const q = flattenStroke(s)[0]!; let p: { x: number; y: number };
+          try { p = toScreen(Math.round(q.x), Math.round(q.y), false); } catch { continue; }
+          const cell = `${Math.floor(p.x / 24)},${Math.floor(p.y / 24)}`;
+          if (seen.has(cell) || seen.size >= DRAW_LOOKUPS || (canvas && p.x >= canvas[0]! && p.y >= canvas[1]! && p.x < canvas[2]! && p.y < canvas[3]!)) continue;
+          seen.add(cell);
+          const r = await askAt(p); if (!r || r.own === 1) continue;
+          if (r.up === 1) throw elevated(str(r.title), str(r.exe));
+          const t = info(r); first ??= t;
+          if (intentOf(a, null, t)) return t;
+          if (t.role === "image" && Array.isArray(r.rc) && r.rc.length === 4) canvas = r.rc.map((v) => num(v));
+        }
+        return first;
+      }
+      if (a.type !== "click" && a.type !== "drag" && !(a.type === "mouse_button" && a.down)) return null;
+      const p = a.type === "drag" ? at(a.fromX, a.fromY) : at(a.x, a.y); // dời lớp phủ khỏi điểm này trước, rồi mới hỏi có gì ở dưới
+      if (a.type === "drag") toScreen(a.toX, a.toY, false);
+      const ask = (): Promise<HelperReply | null> => askAt(p);
+      let r = await ask();
+      if (r?.own === 1) { await d.sleep(PEN_RETRY_MS); r = await ask(); }
+      if (!r) return null;
+      if (r.own === 1) throw new ExecError("blocked", "That point is covered by Agent Island itself, which computer control must not operate. Take a screenshot and choose a point in the target app.");
+      if (r.up === 1) throw elevated(str(r.title), str(r.exe));
+      return info(r);
+    },
+
+    async outgoing(intent: "high:send" | "high:delete"): Promise<string | null> {
+      try {
+        const fg = await d.helper.call("fg", [], 1500);
+        if (intent === "high:delete") {
+          if (!isDeleteDialog(str(fg.title))) return null;
+          const r = await d.helper.call("uitext", [0, textArg(""), "", 0, 0, 0, 0, 400], 5000);
+          return r.ok ? str(r.text).trim() || null : null;
+        }
+        const r = await d.helper.call("focustext", [PROMPT_PREVIEW_MAX], 3000);
+        const text = r.ok ? str(r.text).trim() : "";
+        return text || (lastTyped && lastTyped.exe === str(fg.exe) ? lastTyped.text : null);
+      } catch { return null; }
+    },
+
     async execute(a: CuAction, o: ExecOpts = {}): Promise<ExecOutcome> {
       const sig = actSig(a);
       const img = o.image;
+      if (FORGETS_TYPED.has(a.type)) lastTyped = null;
       if (EXPECTS_CHANGE.has(a.type)) {
         const st = analyzeStuck(tried);
         const byCycle = st.cycle >= LIMITS.stuckStopAt && st.cycleNext !== null && sameSig(st.cycleNext, sig);
@@ -466,6 +545,7 @@ export function createExecutor(d: ExecutorDeps): CuExecutor & { frame(): Frame |
           catch (e) { throw new ExecError("failed", `The input helper is not responding (${sanitizeLine((e as Error).message, 100)}).`); }
           if (!r.ok && r.why === "focus-changed") throw new ExecError("focus-changed", `Typing stopped after ${num(r.sent)} of ${a.text.length} characters: another window (${quoteUntrusted(str(r.title), 60)}, ${sanitizeLine(str(r.exe), 40)}) came to the front. Take a screenshot, check what was typed, then focus_window the right window and type only the rest.`);
           if (!r.ok) REPLY_FAIL(r);
+          await noteTyped(a.text, true);
           return done(`Typed ${Array.from(a.text).length} characters.`, undefined, { expectChange: true, sig, image: img });
         }
         case "key": {
@@ -629,13 +709,15 @@ export function createExecutor(d: ExecutorDeps): CuExecutor & { frame(): Frame |
         }
         case "ui_invoke": case "ui_set_value": {
           const set = a.type === "ui_set_value";
-          const t = await resolveTarget(a.target, set);
+          const t = found.get(a) ?? await resolveTarget(a.target, set);
+          found.delete(a);
           if (t.el.en !== 1) throw new ExecError("failed", `The control ${quoteUntrusted(t.name, 60)} is disabled, so it cannot be ${set ? "set" : "activated"}. Look at the screen for what enables it.`);
           let r: HelperReply;
           try { r = await d.helper.call("uiact", [t.hwnd, set ? "setvalue" : "invoke", textArg(t.name), t.role, t.el.l, t.el.tp, t.el.r, t.el.b, textArg(set ? a.value : "")], 10_000); }
           catch (e) { throw new ExecError("failed", `The input helper is not responding (${sanitizeLine((e as Error).message, 100)}).`); }
           if (!r.ok) throw uiReplyError(r);
           ensureFrame();
+          if (set) await noteTyped(a.value, false);
           const label = `${sanitizeLine(t.role, 20)} ${quoteUntrusted(t.name, 60)}`;
           return done(set ? `Set the value of ${label} (${Array.from(a.value).length} characters).` : `Activated ${label} (${sanitizeLine(str(r.how), 20) || "invoke"}).${str(r.how) === "slow" ? " The app did not answer within 6 s (a dialog may have opened): check the screenshot." : ""}`, undefined, { expectChange: true, sig, image: img });
         }

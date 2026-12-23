@@ -7,7 +7,7 @@
  * Giao thức một dòng vào / một dòng ra, THUẦN ASCII (không lệ thuộc bảng mã console): vào `id<TAB>lệnh<TAB>đối số…`, chuỗi chữ là base64(UTF-8);
  * ra `id<TAB>JSON` (mọi ký tự không phải ASCII được thoát \uXXXX). Số: toạ độ là pixel VẬT LÝ trên desktop ảo (tiến trình tự đặt DPI-aware per-monitor).
  * Lệnh: ping | init <selfPid> | mark | state | desktop | pos | move x y | click x y btn n mods | mbtn x y btn down | drag x1 y1 x2 y2 btn mods | wheel x y dx dy mods | text b64 | keys vk,vk,… | hold vk,vk,… ms | kdown vk,… | kup vk,… | release | focus | fg | windows | raise hwnd | uia hwnd b64(query) max
- * (fg = cửa sổ trước nhất, rẻ; uia = cây UI Automation tương tác của cửa sổ, hwnd 0 = trước nhất, chỉ đọc; uifind/uiact/uitext = tìm / kích hoạt hoặc đặt giá trị / đọc chữ của MỘT phần tử UIA.)
+ * (at x y = cửa sổ + điều khiển nằm dưới điểm sắp nhấp; focustext max = chữ trong ô đang nhận phím, không bao giờ là ô mật khẩu; fg = cửa sổ trước nhất, rẻ; uia = cây UI Automation tương tác của cửa sổ, hwnd 0 = trước nhất, chỉ đọc; uifind/uiact/uitext = tìm / kích hoạt hoặc đặt giá trị / đọc chữ của MỘT phần tử UIA.)
  * Chụp nhanh bằng GDI (BitBlt) NGAY TRONG helper (desktopCapturer có sàn ~450 ms, quá chậm): cap x y w h (chụp + băm) | enc ow oh q (thu nhỏ + JPEG ảnh vừa chụp) | zoom x y w h ow oh q | warm (biên dịch sẵn).
  * Bút vẽ (draw): pdown x y hwnd (nhấn nếu điểm thuộc cửa sổ trước nhất) | pmove x,y,dt;… (di theo nhịp, tự nhả nút nếu người dùng giành chuột) | pup. Node gửi từng đoạn ~100 ms để luôn dừng được ngay.
  * (x = -100000 = không di chuyển, dùng vị trí con trỏ hiện tại — toạ độ âm khác là hợp lệ, màn hình bên trái/trên; mods = "-" hoặc danh sách mã phím bổ trợ giữ trong lúc thao tác chuột.)
@@ -36,7 +36,10 @@ public static class CU {
   [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr c);
   [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
-  [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int c);
+  [DllImport("user32.dll")] static extern bool ShowWindowAsync(IntPtr h, int c);
+  [DllImport("user32.dll")] static extern bool IsHungAppWindow(IntPtr h);
+  [DllImport("advapi32.dll", SetLastError=true)] static extern bool OpenProcessToken(IntPtr p, uint acc, out IntPtr t);
+  [DllImport("advapi32.dll", SetLastError=true)] static extern bool GetTokenInformation(IntPtr t, int cls, out int v, int n, out int ret);
   [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
   [DllImport("user32.dll")] static extern bool IsWindow(IntPtr h);
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
@@ -355,6 +358,22 @@ public static class CU {
     finally { CloseHandle(h); }
     return "";
   }
+  // Tiến trình chạy quyền quản trị (khi ta thì không): Windows lặng lẽ bỏ mọi cú nhấp/phím gửi tới nó.
+  static bool Elevated(uint pid) {
+    IntPtr h = OpenProcess(0x1000, false, pid); if (h == IntPtr.Zero) return false;
+    try {
+      IntPtr t; if (!OpenProcessToken(h, 8, out t)) return Marshal.GetLastWin32Error() == 5;
+      try { int v, n; return GetTokenInformation(t, 20, out v, 4, out n) && v != 0; } finally { CloseHandle(t); }
+    } finally { CloseHandle(h); }
+  }
+  static readonly bool selfUp = Elevated((uint)System.Diagnostics.Process.GetCurrentProcess().Id);
+  static string Win(IntPtr h) {
+    uint pid = 0; if (h != IntPtr.Zero) GetWindowThreadProcessId(h, out pid);
+    return "\"title\":" + J(h == IntPtr.Zero ? "" : Title(h)) + ",\"exe\":" + J(pid == 0 ? "" : Exe(pid)) + ",\"hwnd\":" + h.ToInt64() + ",\"up\":" + (!selfUp && pid != 0 && Elevated(pid) ? 1 : 0) + ",\"hung\":" + (h != IntPtr.Zero && IsHungAppWindow(h) ? 1 : 0) + ",\"own\":" + (pid != 0 && pid == selfPid ? 1 : 0);
+  }
+  // Cửa sổ nằm dưới điểm sắp nhấp (có thể khác cửa sổ đang ở trước).
+  public static int[] Under(int x, int y) { if (x == CUR || y == CUR) { POINT p; GetCursorPos(out p); x = p.x; y = p.y; } return new int[] { x, y }; }
+  public static string AtBasic(int x, int y) { var p = new POINT(); p.x = x; p.y = y; IntPtr at = WindowFromPoint(p); return Win(at == IntPtr.Zero ? at : GetAncestor(at, 2)); }
   static string Title(IntPtr h) { int n = GetWindowTextLength(h); if (n <= 0) return ""; var t = new StringBuilder(n + 1); GetWindowText(h, t, t.Capacity); return t.ToString(); }
   public static string Windows() {
     var sb = new StringBuilder("{\"ok\":true,\"fg\":" + GetForegroundWindow().ToInt64() + ",\"wins\":["); bool first = true; int z = 0; IntPtr fg = GetForegroundWindow();
@@ -376,24 +395,22 @@ public static class CU {
     Live();
     var h = new IntPtr(hv); if (!IsWindow(h)) return "{\"ok\":false,\"why\":\"gone\"}";
     if (GetForegroundWindow() == h && !IsIconic(h)) return "{\"ok\":true}"; // đã ở trước: đừng gửi Alt vào chính nó
-    if (IsIconic(h)) ShowWindow(h, 9);
+    if (IsHungAppWindow(h)) return "{\"ok\":false,\"why\":\"not-responding\"}"; // cửa sổ treo: các lệnh đồng bộ dưới đây có thể treo theo
+    if (IsIconic(h)) { ShowWindowAsync(h, 9); for (int i = 0; i < 20 && IsIconic(h); i++) Thread.Sleep(15); }
     // Alt giúp Windows cho phép đổi cửa sổ trước nhất; kèm phím trống 0xE8 để Alt đứng một mình không mở thanh menu (chữ gõ sau đó sẽ thành phím tắt menu).
     keybd_event(0x12, 0, 0, UIntPtr.Zero); keybd_event(0xE8, 0, 0, UIntPtr.Zero); keybd_event(0xE8, 0, 2, UIntPtr.Zero); keybd_event(0x12, 0, 2, UIntPtr.Zero);
     bool ok = SetForegroundWindow(h) && GetForegroundWindow() == h;
     if (!ok) {
       uint pid; uint fg = GetWindowThreadProcessId(GetForegroundWindow(), out pid); uint me = GetCurrentThreadId();
-      bool att = fg != 0 && fg != me && AttachThreadInput(me, fg, true);
-      try { BringWindowToTop(h); ShowWindow(h, 5); SetForegroundWindow(h); } finally { if (att) AttachThreadInput(me, fg, false); }
+      bool att = fg != 0 && fg != me && !IsHungAppWindow(GetForegroundWindow()) && AttachThreadInput(me, fg, true);
+      try { BringWindowToTop(h); ShowWindowAsync(h, 5); SetForegroundWindow(h); } finally { if (att) AttachThreadInput(me, fg, false); }
       ok = GetForegroundWindow() == h;
     }
     Thread.Sleep(30); Mark();
     return "{\"ok\":" + (ok ? "true" : "false") + "}";
   }
   public static long FgHwnd() { return GetForegroundWindow().ToInt64(); }
-  public static string FgBasic() {
-    IntPtr h = GetForegroundWindow(); uint pid = 0; if (h != IntPtr.Zero) GetWindowThreadProcessId(h, out pid);
-    return "\"title\":" + J(h == IntPtr.Zero ? "" : Title(h)) + ",\"exe\":" + J(pid == 0 ? "" : Exe(pid)) + ",\"hwnd\":" + h.ToInt64();
-  }
+  public static string FgBasic() { return Win(GetForegroundWindow()); }
 }
 "@
 $script:cap = $false
@@ -481,6 +498,47 @@ public static class CUF {
       if (t.Wait(1200)) r = t.Result; else r = UNK + ",\"timeout\":true";
     } catch (Exception) { }
     return r;
+  }
+  // Điều khiển nằm dưới điểm sắp nhấp: chữ/hình bên trong một nút thì lấy nút chứa nó (≤ 4 cấp). Quá hạn hoặc không rõ → tên rỗng.
+  public static string At(int x, int y) {
+    string r = "\"t\":\"\",\"n\":\"\",\"pw\":false";
+    try {
+      var t = Task.Run(() => {
+        var e = AutomationElement.FromPoint(new System.Windows.Point(x, y)); if (e == null) return "";
+        string kind = Kind(e.Current.ControlType), name = e.Current.Name ?? ""; bool pw = e.Current.IsPassword; var up = e;
+        for (int i = 0; i < 4; i++) {
+          ControlType ct = up.Current.ControlType;
+          if (ct == ControlType.Button || ct == ControlType.MenuItem || ct == ControlType.Hyperlink || ct == ControlType.SplitButton || ct == ControlType.ListItem || ct == ControlType.TabItem || ct == ControlType.CheckBox || ct == ControlType.RadioButton || ct == ControlType.TreeItem) {
+            string nm = up.Current.Name ?? ""; if (nm.Length > 0) { kind = Kind(ct); name = nm; } break;
+          }
+          if (ct == ControlType.Window || ct == ControlType.Document || ct == ControlType.Edit) break;
+          up = TreeWalker.ControlViewWalker.GetParent(up); if (up == null) break;
+        }
+        string rc = ""; if (kind == "image") { var b = e.Current.BoundingRectangle; if (!b.IsEmpty && !double.IsInfinity(b.Width)) rc = ",\"rc\":[" + (int)b.Left + "," + (int)b.Top + "," + (int)b.Right + "," + (int)b.Bottom + "]"; }
+        return "\"t\":" + J(kind) + ",\"n\":" + J(name.Length > 200 ? name.Substring(0, 200) : name) + ",\"pw\":" + (pw ? "true" : "false") + rc;
+      });
+      if (t.Wait(700)) { if (t.Result.Length > 0) r = t.Result; } else r += ",\"timeout\":true";
+    } catch (Exception) { }
+    return r;
+  }
+  // Nội dung ô đang nhận phím (để người dùng xem trước khi gửi). Không bao giờ đọc ô mật khẩu; chỉ ô nhập/văn bản.
+  public static string FocusText(int max) {
+    string res = "{\"ok\":false,\"why\":\"uia-failed\"}";
+    try {
+      var t = Task.Run(() => {
+        var e = AutomationElement.FocusedElement; if (e == null) return "{\"ok\":true,\"text\":\"\"}";
+        ControlType ct = e.Current.ControlType;
+        if (e.Current.IsPassword || !(ct == ControlType.Edit || ct == ControlType.Document || ct == ControlType.Custom || ct == ControlType.Group)) return "{\"ok\":true,\"text\":\"\"}";
+        object p; string s = "";
+        // Tài liệu chỉ đọc = cả trang web đang nhận tiêu điểm, không phải ô soạn: đừng đưa chữ của trang ra như thể đó là nội dung sắp gửi.
+        if (ct == ControlType.Document && e.TryGetCurrentPattern(ValuePattern.Pattern, out p) && ((ValuePattern)p).Current.IsReadOnly) return "{\"ok\":true,\"text\":\"\"}";
+        if (e.TryGetCurrentPattern(TextPattern.Pattern, out p)) s = ((TextPattern)p).DocumentRange.GetText(max);
+        if (string.IsNullOrEmpty(s) && e.TryGetCurrentPattern(ValuePattern.Pattern, out p)) s = ((ValuePattern)p).Current.Value ?? "";
+        return "{\"ok\":true,\"text\":" + J(s.Length > max ? s.Substring(0, max) : s) + "}";
+      });
+      if (t.Wait(1200)) res = t.Result; else res = "{\"ok\":false,\"why\":\"uia-timeout\"}";
+    } catch (Exception) { }
+    return res;
   }
   static readonly ControlType[] KINDS = new ControlType[] { ControlType.Button, ControlType.CheckBox, ControlType.RadioButton, ControlType.ComboBox, ControlType.Edit, ControlType.Document, ControlType.Hyperlink, ControlType.ListItem, ControlType.MenuItem, ControlType.TabItem, ControlType.TreeItem, ControlType.Slider, ControlType.Spinner, ControlType.SplitButton, ControlType.DataItem, ControlType.Image, ControlType.Window };
   static string Kind(ControlType t) { string n = t.ProgrammaticName; int k = n.LastIndexOf('.'); return (k >= 0 ? n.Substring(k + 1) : n).ToLowerInvariant(); }
@@ -706,6 +764,8 @@ while ($null -ne ($line = [CU]::Next())) {
       'text' { $r = [CU]::Text([System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($a[2]))) }
       'keys' { $r = [CU]::Keys([int[]]($a[2].Split(',') | ForEach-Object { [int]$_ })) }
       'focus' { $r = Get-Focus }
+      'at' { Initialize-Uia; $q = [CU]::Under([int]$a[2], [int]$a[3]); $r = '{"ok":true,' + [CU]::AtBasic($q[0], $q[1]) + ',' + [CUF]::At($q[0], $q[1]) + '}' }
+      'focustext' { Initialize-Uia; $r = [CUF]::FocusText([int]$a[2]) }
       'fg' { $r = '{"ok":true,' + [CU]::FgBasic() + '}' }
       'uia' { Initialize-Uia; $hw = [long]$a[2]; if ($hw -eq 0) { $hw = [CU]::FgHwnd() }; $r = [CUF]::Scan($hw, [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($a[3])), [int]$a[4]) }
       'uifind' { Initialize-Uia; $hw = [long]$a[2]; if ($hw -eq 0) { $hw = [CU]::FgHwnd() }; $r = [CUF]::UiFind($hw, [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($a[3])), $a[4], '', [int]$a[5], [int]$a[6], [int]$a[7], [int]$a[8]) }
