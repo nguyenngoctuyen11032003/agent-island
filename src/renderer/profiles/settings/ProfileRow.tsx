@@ -3,7 +3,7 @@ import type { Profile, ProfileId } from "../../../core/profile-types";
 import { Icon } from "../../icons";
 import { ConfirmButton, Toggle } from "../../settings-ui";
 import type { SaveResult } from "../client";
-import type { Tp } from "../i18n";
+import type { ProfKey, Tp } from "../i18n";
 import {
   canRemove, draftErrorTexts, isDraftDirty, parseExeList, policyFieldKey, policyOptions, PROFILE_ICONS, SELECT_FIELDS, validateDraft, withPolicy, type SelectField,
 } from "../model";
@@ -84,7 +84,7 @@ export function ProfileRow({ p, t, all, customized, move, actions, done, fail, d
             {custom && (
               <label className="prf-s-f"><span>{t("s_icon")}</span>
                 <select className="prf-in" value={PROFILE_ICONS.includes(draft.icon) ? draft.icon : "agent"} onChange={(e) => setDraft({ ...draft, icon: e.target.value })}>
-                  {PROFILE_ICONS.map((i) => <option key={i} value={i}>{i}</option>)}
+                  {PROFILE_ICONS.map((i) => <option key={i} value={i}>{t(`ic_${i}` as ProfKey)}</option>)}
                 </select>
               </label>
             )}

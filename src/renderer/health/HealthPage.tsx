@@ -5,7 +5,7 @@ import { Banner, Button, Chip, ErrorState, Section, Skeleton, Toggle } from "../
 import { Icon } from "../icons";
 import { createHealthApi, type HealthApi } from "./api";
 import { makeTp, type Tp } from "./i18n";
-import { alertText, FpsMeter, formatAgo, formatKB, formatMB, formatMs, levelOf, moduleStatusKey, reasonKey, slug, sourceStatusKey, toneOfModule, toneOfSource } from "./model";
+import { alertText, FpsMeter, formatAgo, formatKB, formatMB, formatMs, isUsage, levelOf, moduleStatusKey, reasonKey, slug, sourceStatusKey, toneOfModule, toneOfSource } from "./model";
 
 export type Load<T> = { state: "loading" } | { state: "error" } | { state: "ok"; data: T };
 export type ExportState = { state: "idle" } | { state: "running" } | { state: "done"; result: HealthExportResult };
@@ -30,7 +30,7 @@ const fileName = (p: string): string => p.split(/[\\/]/).filter(Boolean).pop() ?
 
 function Alerts({ s, t, vi }: { s: HealthSnapshot; t: Tp; vi: boolean }) {
   const level = levelOf(s.alerts);
-  const title = level === "ok" ? t("statusOk") : t(level === "bad" ? "statusBad" : "statusWarn", { n: s.alerts.length });
+  const title = level === "ok" ? t("statusOk") : level === "usage" ? t("statusUsage") : t(level === "bad" ? "statusBad" : "statusWarn", { n: s.alerts.filter((a) => !isUsage(a)).length });
   return (
     <div className="hl-status">
       <Banner tone={level === "bad" ? "danger" : level === "warn" ? "warning" : "info"} title={title}>

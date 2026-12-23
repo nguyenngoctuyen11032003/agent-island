@@ -182,7 +182,6 @@ export function sectionKeywords(sections: readonly SettingsSection[], pageIds: R
   return out;
 }
 
-/** Tìm hàng theo khóa neo trong một danh sách data-sid theo thứ tự xuất hiện: "x" = lần đầu, "x#2" = lần hai. */
 /**
  * Ô số khi rời ô: `text` để hiện, `save` chỉ có khi người dùng thật sự đổi. Giá trị đang lưu nằm ngoài khoảng của ô (nhập từ tệp, bản cũ)
  * mà chỉ bấm vào rồi rời ra thì giữ nguyên, không tự kẹp rồi ghi đè.
@@ -203,6 +202,7 @@ export function currentSec(marks: readonly { id: string; top: number }[], line: 
   return id;
 }
 
+/** Tìm hàng theo khóa neo trong một danh sách data-sid theo thứ tự xuất hiện: "x" = lần đầu, "x#2" = lần hai. */
 export function parseAnchor(a: string): { sid: string; nth: number } {
   const i = a.lastIndexOf("#");
   if (i > 0 && /^\d+$/.test(a.slice(i + 1))) return { sid: a.slice(0, i), nth: Number(a.slice(i + 1)) };
