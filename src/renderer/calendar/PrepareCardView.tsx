@@ -24,8 +24,8 @@ export function PrepareCardView({ card, conflicts, onOpenLink, onDismiss }: { ca
         </div>
         <IconButton icon="x" label={t("dismiss")} onClick={onDismiss} />
       </header>
-      {card.attendees > 0 && <p className="cal-prep-line"><Icon name="grid" size={13} />{t("attendeesN", { n: card.attendees })}</p>}
-      {!!conflicts?.length && <p className="cal-prep-line warn"><Icon name="warn" size={13} />{t("conflictWith", { name: conflicts.map((c) => c || t("untitled")).join(", ") })}</p>}
+      {card.attendees > 0 && <p className="cal-prep-line"><Icon name="grid" size={14} />{t("attendeesN", { n: card.attendees })}</p>}
+      {!!conflicts?.length && <p className="cal-prep-line warn"><Icon name="warn" size={14} />{t("conflictWith", { name: conflicts.map((c) => c || t("untitled")).join(", ") })}</p>}
       {links.length > 0 && (
         <div className="cal-prep-sec">
           <h4>{t("prepareDocs")}</h4>
@@ -33,7 +33,7 @@ export function PrepareCardView({ card, conflicts, onOpenLink, onDismiss }: { ca
             {links.map((l) => (
               <li key={l.url}>
                 <button type="button" className="cal-prep-link" onClick={() => onOpenLink(l.url)} aria-label={`${t("openDoc")}: ${l.label}`} title={l.host}>
-                  <Icon name="link" size={13} /><span>{l.label}</span><em>{l.host}</em>
+                  <Icon name="link" size={14} /><span>{l.label}</span><em>{l.host}</em>
                 </button>
               </li>
             ))}

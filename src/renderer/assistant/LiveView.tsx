@@ -76,7 +76,7 @@ export function LiveView({ idleSeconds = null, perms = null, voice, phase, level
           </div>
         </>
       )}
-      <div className="ai-live-foot aix-live-foot"><button type="button" className="aix-live-end" onClick={onEnd} title={t("assistant.end")}><Icon name="x" size={15} /><span>{t("assistant.end")}</span></button></div>
+      <div className="ai-live-foot aix-live-foot"><button type="button" className="aix-live-end" onClick={onEnd} title={t("assistant.end")}><Icon name="x" size={16} /><span>{t("assistant.end")}</span></button></div>
     </div>
   );
 }

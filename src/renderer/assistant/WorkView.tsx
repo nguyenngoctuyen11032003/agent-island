@@ -100,7 +100,7 @@ export function TaskForm(p: { t: Wt; av: AgentAvailability; task: string; setTas
   const curDesc = LEVELS.find((l) => l.id === p.level)!.desc;
   return (
     <form className="wk-form" onSubmit={(e) => { e.preventDefault(); p.start(); }}>
-      {pickLine && <div className="wk-prov"><Icon name="agent" size={13} /><span>{fmtW(t("provider"), { name: t(pickLine.name) })} <span className="wk-mut">({t(pickLine.reason)})</span></span></div>}
+      {pickLine && <div className="wk-prov"><Icon name="agent" size={14} /><span>{fmtW(t("provider"), { name: t(pickLine.name) })} <span className="wk-mut">({t(pickLine.reason)})</span></span></div>}
       <label className="wk-label" htmlFor="wk-task">{t("task")}</label>
       <textarea id="wk-task" className="wk-task" rows={3} value={p.task} onChange={(e) => p.setTask(e.target.value)} placeholder={t("taskPh")} maxLength={8000}
         onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && !e.nativeEvent.isComposing) { e.preventDefault(); p.start(); } }} />
@@ -135,7 +135,7 @@ export function TaskForm(p: { t: Wt; av: AgentAvailability; task: string; setTas
 
       {p.err && <div className="wk-note warn" role="alert">{p.err}</div>}
       <div className="wk-row">
-        <button type="submit" className="aix-mini pri wk-go" disabled={p.busy}><Icon name="play" size={13} /><span>{p.busy ? t("starting") : t("start")}</span></button>
+        <button type="submit" className="aix-mini pri wk-go" disabled={p.busy}><Icon name="play" size={14} /><span>{p.busy ? t("starting") : t("start")}</span></button>
       </div>
     </form>
   );
@@ -211,7 +211,7 @@ export function RunPanel({ run, t, speak, onNew }: { run: AgentRunView; t: Wt; s
         <form className="wk-follow" onSubmit={(e) => { e.preventDefault(); void sendFollow(); }}>
           <input value={follow} onChange={(e) => setFollow(e.target.value)} placeholder={t("followup")} aria-label={t("followup")} maxLength={8000}
             onKeyDown={(e) => { if (e.nativeEvent.isComposing) e.stopPropagation(); }} />
-          <button type="submit" className="aix-mini pri" disabled={!follow.trim()}><Icon name="send" size={13} /><span>{t("followupSend")}</span></button>
+          <button type="submit" className="aix-mini pri" disabled={!follow.trim()}><Icon name="send" size={14} /><span>{t("followupSend")}</span></button>
         </form>
       )}
       {run.state === "done" && run.provider === "codex" && <div className="wk-hint wk-pad">{t("codexNoFollow")}</div>}
@@ -233,7 +233,7 @@ function Item({ it, t }: { it: AgentItem; t: Wt }) {
     case "tool":
       return (
         <div className={`wk-tool wk-t-${it.status}`}>
-          <div className="wk-tool-h"><Icon name={it.thumb ? "camera" : "tools"} size={13} /><span className="wk-tool-n">{it.tool}</span><span className="wk-tool-s">{it.summary}</span>
+          <div className="wk-tool-h"><Icon name={it.thumb ? "camera" : "tools"} size={14} /><span className="wk-tool-n">{it.tool}</span><span className="wk-tool-s">{it.summary}</span>
             <span className="wk-tool-st">{t(it.status === "run" ? "toolRun" : it.status === "ok" ? "toolOk" : it.status === "denied" ? "toolDenied" : "toolErr")}</span></div>
           {it.result && it.status !== "run" && <div className="wk-tool-r">{it.result}</div>}
           {it.thumb && <img className="wk-shot" src={it.thumb} alt={t("shot")} loading="lazy" />}

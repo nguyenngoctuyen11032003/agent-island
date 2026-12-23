@@ -26,7 +26,7 @@ export function ErrorSteps({ code, provider, loginCmd }: { code: UiErrorCode; pr
             <span className="asp-cmd">
               <code>{s.cmd}</code>
               <button type="button" className="aix-mini" onClick={() => copy(s.cmd!)} aria-label={t("assistant.copyCmd")} title={t("assistant.copyCmd")}>
-                {copied === s.cmd ? <Icon name="check" size={13} /> : <CopyIcon size={13} />}<span aria-live="polite">{copied === s.cmd ? t("assistant.cmdCopied") : ""}</span>
+                {copied === s.cmd ? <Icon name="check" size={14} /> : <CopyIcon size={14} />}<span aria-live="polite">{copied === s.cmd ? t("assistant.cmdCopied") : ""}</span>
               </button>
             </span>
           )}

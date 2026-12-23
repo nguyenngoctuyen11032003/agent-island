@@ -724,6 +724,13 @@ button, .row, .agent-row, .clips li, .chip { -webkit-tap-highlight-color: transp
 :where(.content[data-tabfx="b"]) .scroll > *, :where(.content[data-tabfx="b"] .scroll > .assistant-mount) > * { animation-name: view-in-b; }
 :where(.content:not([data-tabfx])) .scroll > *, :where(.content:not([data-tabfx]) .scroll > .assistant-mount) > * { animation: none; }
 @keyframes view-in-b { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+/* Trang CŨ mờ đi trước: Expanded gắn is-leaving trong 80 ms (--ai-dur-instant = TAB_OUT_MS của useTabSwap) rồi mới đổi nội dung, lúc đó lớp này
+   được gỡ (vùng cuộn rõ lại ngay, không transition) và trang mới chạy view-in ở trên: ra rồi vào, tổng ~200 ms, hai trang không bao giờ cùng chiếm chỗ.
+   Mờ cả vùng cuộn (gồm tab Trợ lý bên trong), chỉ opacity. Giảm chuyển động: App không bật nhịp này, đổi trang tức thì. */
+.scroll.is-leaving { opacity: 0; transition: opacity var(--ai-dur-instant) linear; }
+/* Khung bung HẸP lại (rời tab Trợ lý): IslandFrame giữ dock ở bề rộng cũ bằng margin âm cho tới khi khung co xong và đặt data-dock-wide.
+   Trong lúc đó không cắt ngang ở hộp .expanded (hẹp hơn phần đang thấy); cửa sổ nền .iv-clip vẫn cắt đúng theo mép đang thấy. Chiều dọc cắt như cũ. */
+.iv-frame[data-dock-wide] .content:has(> .expanded), .iv-frame[data-dock-wide] .content > .expanded { overflow-x: visible; overflow-y: clip; }
 /* Thông báo ngắn: cùng một nhịp với đổi tab; ra ngắn hơn vào. */
 .toast { animation: view-in var(--ai-dur-base) var(--ease-out) both; }
 .toast.out { animation: view-out var(--ai-dur-fast) linear both; }
@@ -837,7 +844,6 @@ svg { shape-rendering: geometricPrecision; }
 
 /* Đổi cỡ khung trợ lý mượt */
 .ai > :not(.ai-head) { transition: opacity .16s ease; }
-.ai.morph > :not(.ai-head) { opacity: 0; transition-duration: var(--ai-dur-instant); }
 /* A1-01: island đổi cỡ bằng IslandFrame (FLIP: chỉ transform/opacity), không còn animate width/height và không will-change width/height. */
 @media (prefers-reduced-motion: reduce) { .ai > :not(.ai-head) { transition: none; } }
 
@@ -981,6 +987,7 @@ html[data-motion="reduced"] .stage *, html[data-motion="reduced"] .stage *::befo
 .stage.rm .scroll > .assistant-mount > *, html[data-motion="reduced"] .stage .scroll > .assistant-mount > * { animation: ai-fade-in var(--ai-dur-fast) linear both !important; }
 .stage.rm .content:not([data-tabfx]) .scroll > *, html[data-motion="reduced"] .stage .content:not([data-tabfx]) .scroll > *,
 .stage.rm .content:not([data-tabfx]) .scroll > .assistant-mount > *, html[data-motion="reduced"] .stage .content:not([data-tabfx]) .scroll > .assistant-mount > * { animation: none !important; }
+.stage.rm .scroll.is-leaving, html[data-motion="reduced"] .stage .scroll.is-leaving { opacity: 1 !important; transition: none !important; }
 .stage.rm :is(.live-btn, .ai-tool.live, .fh-go):hover, html[data-motion="reduced"] .stage :is(.live-btn, .ai-tool.live, .fh-go):hover { transform: none !important; }
 @media (prefers-reduced-motion: reduce) {
   html:not([data-motion="full"]) .stage { --ai-press-scale: 1; }
@@ -989,6 +996,7 @@ html[data-motion="reduced"] .stage *, html[data-motion="reduced"] .stage *::befo
     transition-property: opacity, background-color, color, border-color !important; transition-duration: var(--ai-dur-fast) !important; transition-delay: 0s !important; transition-timing-function: linear !important; }
   html:not([data-motion="full"]) .stage .scroll > *, html:not([data-motion="full"]) .stage .scroll > .assistant-mount > * { animation: ai-fade-in var(--ai-dur-fast) linear both !important; }
   html:not([data-motion="full"]) .stage .content:not([data-tabfx]) .scroll > *, html:not([data-motion="full"]) .stage .content:not([data-tabfx]) .scroll > .assistant-mount > * { animation: none !important; }
+  html:not([data-motion="full"]) .stage .scroll.is-leaving { opacity: 1 !important; transition: none !important; }
   html:not([data-motion="full"]) .stage :is(.live-btn, .ai-tool.live, .fh-go):hover { transform: none !important; }
 }
 @keyframes ai-fade-in { from { opacity: 0; } to { opacity: 1; } }

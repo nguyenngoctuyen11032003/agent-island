@@ -180,9 +180,9 @@ export function MediaCard({ m, now, ent, onWheel }: { m: MediaState; now: number
       )}
       <div className="ctrls">
         {ctl.seek ? <button className="ctl sm" onClick={() => seekTo(pos - 10)} aria-label={t("back10")} title={t("back10")}><Skip back /></button> : <span />}
-        {ctl.prev ? <button className="ctl" onClick={cmd("prev")} aria-label={t("prev")} title={t("prev")}><Icon name="prev" size={26} /></button> : <span />}
-        {ctl.toggle ? <button className="ctl main" onClick={cmd("toggle")} aria-label={playing ? t("media.pauseAria") : t("media.playAria")} title={playing ? t("media.pauseAria") : t("media.playAria")}><Icon name={playing ? "pause" : "play"} size={30} /></button> : <span />}
-        {ctl.next ? <button className="ctl" onClick={cmd("next")} aria-label={t("next")} title={t("next")}><Icon name="next" size={26} /></button> : <span />}
+        {ctl.prev ? <button className="ctl" onClick={cmd("prev")} aria-label={t("prev")} title={t("prev")}><Icon name="prev" size={20} /></button> : <span />}
+        {ctl.toggle ? <button className="ctl main" onClick={cmd("toggle")} aria-label={playing ? t("media.pauseAria") : t("media.playAria")} title={playing ? t("media.pauseAria") : t("media.playAria")}><Icon name={playing ? "pause" : "play"} size={24} /></button> : <span />}
+        {ctl.next ? <button className="ctl" onClick={cmd("next")} aria-label={t("next")} title={t("next")}><Icon name="next" size={20} /></button> : <span />}
         {ctl.seek ? <button className="ctl sm" onClick={() => seekTo(pos + 10)} aria-label={t("fwd10")} title={t("fwd10")}><Skip /></button> : <span />}
       </div>
       {(ctl.shuffle || ctl.repeat) && (

@@ -58,8 +58,8 @@ export const Composer = forwardRef<ComposerHandle, {
         {/* Sóng âm = TRÒ CHUYỆN TRỰC TIẾP: hội thoại giọng hai chiều người và AI. */}
         <button type="button" className="ai-tool live" onClick={onLive} title={liveHint ? `${t("assistant.liveTip")} · ${liveHint}` : t("assistant.liveTip")} aria-label={t("assistant.live")}><VoiceOrb state="idle" /></button>
         {showStop
-          ? <button type="button" className={`ai-send stop ${stopping ? "wait" : ""}`} onClick={onStop} disabled={stopping} aria-label={stopping ? t("assistant.stopping") : t("assistant.stop")} title={stopping ? t("assistant.stopping") : t("assistant.stop")}><Icon name="stop" size={13} /></button>
-          : <button type="button" className="ai-send" onClick={onSubmit} disabled={!len || over} aria-label={t("assistant.send")} title={t("assistant.send")}><Icon name="send" size={15} /></button>}
+          ? <button type="button" className={`ai-send stop ${stopping ? "wait" : ""}`} onClick={onStop} disabled={stopping} aria-label={stopping ? t("assistant.stopping") : t("assistant.stop")} title={stopping ? t("assistant.stopping") : t("assistant.stop")}><Icon name="stop" size={14} /></button>
+          : <button type="button" className="ai-send" onClick={onSubmit} disabled={!len || over} aria-label={t("assistant.send")} title={t("assistant.send")}><Icon name="send" size={16} /></button>}
       </div>
     </div>
   );

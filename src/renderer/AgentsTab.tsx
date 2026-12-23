@@ -143,7 +143,7 @@ export function AgentsTabView({ snap, now, setToast, detailId, setDetailId, agen
       <LaunchArea snap={snap} now={now} setToast={setToast} />
       {model.ended.length > 0 && (
         <div className="history">
-          <button className={`hist-toggle ${showEnded ? "open" : ""}`} onClick={() => setShowEnded((v) => !v)} aria-expanded={showEnded}><span>{t("history")}</span><span className="count">{model.ended.length}</span><Icon name="chev" size={13} /></button>
+          <button className={`hist-toggle ${showEnded ? "open" : ""}`} onClick={() => setShowEnded((v) => !v)} aria-expanded={showEnded}><span>{t("history")}</span><span className="count">{model.ended.length}</span><Icon name="chev" size={14} /></button>
           {showEnded && (
             <>
               <div className="ax-bar" onClick={(e) => e.stopPropagation()}>

@@ -46,7 +46,7 @@ export const LockIcon = ({ size = 12 }: { size?: number }) => (
   <Svg size={size}><rect x="5.5" y="10.5" width="13" height="9" rx="2.2" /><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" /></Svg>
 );
 export const ChevIcon = ({ size = 14 }: { size?: number }) => <Icon name="chev" size={size} />;
-export const ExternalIcon = ({ size = 13 }: { size?: number }) => (<Svg size={size}><path d="M14 5h5v5M19 5l-8 8M17 14v4a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 5 18V8.5A1.5 1.5 0 0 1 6.5 7H10" /></Svg>);
+export const ExternalIcon = ({ size = 14 }: { size?: number }) => (<Svg size={size}><path d="M14 5h5v5M19 5l-8 8M17 14v4a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 5 18V8.5A1.5 1.5 0 0 1 6.5 7H10" /></Svg>);
 
 /** Vạch sóng Wi-Fi (0–4), vạch tắt mờ đi. */
 export function SignalBars({ bars, label }: { bars: number; label: string }) {

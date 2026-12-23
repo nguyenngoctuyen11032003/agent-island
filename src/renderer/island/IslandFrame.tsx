@@ -3,6 +3,7 @@ import { animate, frame, frameData, motion, useMotionValue, type AnimationPlayba
 import type { IslandView } from "../../core/m7-types";
 import { transitionKind, type ViewSize } from "../../core/island-view";
 import { EASE, REDUCED } from "../design/tokens";
+import { dockScrollCap, dockShift } from "./dock-hold";
 import { flipScale, radiusCss, springFor } from "./flip";
 import { useIsoLayoutEffect, useReducedPref } from "./reduced";
 import { ViewSwitch } from "./ViewSwitch";
@@ -91,8 +92,39 @@ export function IslandFrame({ view, size, contentKey, contentSize, children, red
   // Lớp bóng đổ + viền ngoài: scale cùng cửa sổ nền khi lệch ít (như cũ); lệch nhiều thì ẩn ngay, gần tới cỡ đích mới mờ hiện lại (CSS, chỉ opacity).
   const shadowEl = useRef<HTMLDivElement | null>(null);
   const shadowOff = useRef(false);
-  // Bật khi bề rộng đích đổi trong cùng một cảnh lúc khung đang đứng yên (đổi tab); đổi cảnh thì tắt.
+  // Bật khi bề rộng đích đổi trong cùng một cảnh (đổi tab) lúc phần đang thấy đã rộng ít nhất bằng cỡ hẹp hơn trong hai cỡ; đổi cảnh thì tắt.
   const dockX = useRef(false);
+  // Khung HẸP lại (rời tab Trợ lý, 560 → 460): dock được GIỮ bố cục ở bề rộng cũ (margin âm, đặt một lần) cho tới khi khung co xong,
+  // nên chiều hẹp lại là hình ảnh soi gương của chiều rộng ra. Giá trị = bề rộng khung mà dock đang dàn theo; 0 = theo cỡ đích.
+  const dockHold = useRef(0);
+  const releaseDock = () => {
+    dockHold.current = 0;
+    const el = frameEl.current;
+    if (!el) return;
+    el.removeAttribute("data-dock-wide");
+    el.querySelectorAll<HTMLElement>(".dock").forEach((d) => {
+      d.style.marginInline = "";
+      const sc = d.querySelector<HTMLElement>(":scope > .dock-scroll");
+      if (sc) sc.style.maxWidth = "";
+    });
+  };
+  /** Dàn dock theo bề rộng `wide` trong lúc khung đi giữa `wide` và `narrow`. Ghi/đọc bố cục MỘT lần mỗi lần đổi bề rộng, không theo khung hình. */
+  const holdDock = (wide: number, narrow: number) => {
+    const el = frameEl.current;
+    if (!el) return;
+    const extra = (wide - eff.w) / 2; // > 0 chỉ khi khung hẹp lại: dock rộng hơn khung bố cục mỗi bên chừng này
+    dockHold.current = extra > 0 ? wide : 0;
+    // CSS (island.css) nhả phần cắt ngang của `.expanded` trong lúc này; cửa sổ nền `.iv-clip` vẫn cắt đúng theo phần đang thấy.
+    el.toggleAttribute("data-dock-wide", extra > 0);
+    el.querySelectorAll<HTMLElement>(".dock").forEach((d) => {
+      d.style.marginInline = extra > 0 ? `${-extra}px` : "";
+      // Nhiều tab: cụm tab ở bố cục rộng dài hơn chỗ có trong phần đang thấy và sẽ đè lên cụm Cài đặt/Ghim; giữ nó ở cỡ của bố cục hẹp.
+      const sc = d.querySelector<HTMLElement>(":scope > .dock-scroll"), fx = d.querySelector<HTMLElement>(":scope > .dock-fixed");
+      if (!sc || !fx) return;
+      const cap = dockScrollCap(sc.offsetWidth, parseFloat(getComputedStyle(fx).marginLeft) || 0, wide - narrow);
+      sc.style.maxWidth = cap === null ? "" : `${cap}px`;
+    });
+  };
   const apply = () => {
     const c = seen.current;
     const x = flipScale(c.w.v, eff.w), y = flipScale(c.h.v, eff.h);
@@ -104,10 +136,10 @@ export function IslandFrame({ view, size, contentKey, contentSize, children, red
     // Đo theo chính khối chứa dock (không theo cỡ đích): dock của nội dung cũ đang mờ đi cũng phải bám đúng mép.
     const visible = y * eff.h;
     // Khung RỘNG ra (vd vào tab Trợ lý 460 → 560): bố cục đã ở bề rộng mới nên hai cụm nút của dock nhảy ra hai mép ngay khung hình đầu,
-    // ngoài phần đang thấy. Dịch mỗi cụm vào trong đúng nửa phần chênh để chúng đi theo mép đang thấy. Khung HẸP lại thì không bù:
-    // cụm nút sẽ phải nằm ngoài hộp `.expanded` (overflow hidden) và bị cắt. Chỉ bù khi đổi bề rộng trong CÙNG một cảnh (`dockX`):
-    // lúc bung từ viên thuốc, phần đang thấy còn hẹp hơn cả hai cụm nút, dồn chúng vào sẽ đè lên nhau.
-    const dx = dockX.current && x < 1 ? Math.round(((1 - x) * eff.w) / 2 * 100) / 100 : 0;
+    // ngoài phần đang thấy. Dịch mỗi cụm vào trong đúng nửa phần chênh để chúng đi theo mép đang thấy. Khung HẸP lại: dock được giữ ở
+    // bề rộng cũ (`dockHold`) nên cùng một phép bù này đưa hai cụm đi dần vào theo mép đang thấy. Chỉ bù khi đổi bề rộng trong CÙNG một cảnh
+    // (`dockX`): lúc bung từ viên thuốc, phần đang thấy còn hẹp hơn cả hai cụm nút, dồn chúng vào sẽ đè lên nhau.
+    const dx = dockX.current ? dockShift(dockHold.current || eff.w, c.w.v) : 0;
     frameEl.current?.querySelectorAll<HTMLElement>(".dock").forEach((d) => {
       let own = dockBox.current.get(d);
       if (!own) { own = d.parentElement?.offsetHeight ?? 0; dockBox.current.set(d, own); }
@@ -132,10 +164,17 @@ export function IslandFrame({ view, size, contentKey, contentSize, children, red
     run.current = [];
     dockBox.current = new WeakMap();
     const c = seen.current;
-    if (p.view !== view) dockX.current = false;
-    else if (p.size.w !== eff.w) dockX.current = Math.abs(c.w.v - p.size.w) < 1;
     const target: Record<Axis, number> = { w: eff.w, h: eff.h, r: eff.r };
     const noFlip = reduced || hidden || p.view === "hidden" || eff.w <= 0 || eff.h <= 0 || p.size.w <= 0 || p.size.h <= 0;
+    if (p.view !== view || noFlip) { dockX.current = false; releaseDock(); }
+    else if (p.size.w !== eff.w) {
+      // Đổi bề rộng giữa chừng (bấm qua lại nhanh): tính từ bề rộng dock ĐANG dàn, hai cụm nút đi tiếp từ đúng chỗ đang đứng.
+      const laid = dockHold.current || p.size.w;
+      const narrow = Math.min(laid, eff.w, p.size.w);
+      releaseDock();
+      dockX.current = c.w.v >= narrow - 1;
+      if (dockX.current) holdDock(Math.max(laid, eff.w), narrow);
+    }
     if (noFlip) {
       for (const k of AXES) c[k] = track(target[k]);
       apply(); setFlip(false);
@@ -146,7 +185,8 @@ export function IslandFrame({ view, size, contentKey, contentSize, children, red
     setFlip(true);
     const spring = springFor(p.view, view, Math.max(Math.abs(eff.w - c.w.v), Math.abs(eff.h - c.h.v)));
     let left = AXES.length;
-    const done = () => { if (--left === 0) setFlip(false); };
+    // Trục cuối cùng xong: nhả dock trong cùng khung hình đó (hai cụm nút lúc này đã đứng đúng chỗ của bố cục đích, không nhảy).
+    const done = () => { if (--left === 0) setFlip(false); if (left === 0) releaseDock(); };
     run.current = AXES.map((k) => {
       const t = c[k];
       t.at = 0; // khung đầu chưa có mốc thời gian: giữ vận tốc cũ

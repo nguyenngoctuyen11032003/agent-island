@@ -9,7 +9,8 @@
 .rmd-form { display: flex; flex-direction: column; gap: var(--ai-sp-2); }
 .rmd-label { color: var(--ai-fg-muted); font-size: var(--ai-fs-caption); font-weight: var(--ai-fw-medium); }
 .rmd-form-row { display: flex; flex-wrap: wrap; gap: var(--ai-sp-3); align-items: center; }
-.rmd-input { flex: 1 1 14em; min-width: 0; min-height: var(--ai-hit); box-sizing: border-box; padding: var(--ai-sp-2) var(--ai-sp-4);
+/* Lề trong ngang bằng ô "Thêm việc…" (.tsk-input) và ô phiên tập trung (.fcs-input): chữ gợi ý của các ô trong tab bắt đầu cùng một cột. */
+.rmd-input { flex: 1 1 14em; min-width: 0; min-height: var(--ai-hit); box-sizing: border-box; padding: var(--ai-sp-2) var(--ai-sp-3);
   border: var(--ai-stroke) solid var(--ai-line-strong); border-radius: var(--ai-r-md); background: var(--ai-surface-2); color: var(--ai-fg);
   font: inherit; font-size: calc(var(--ai-fs-body) * var(--ai-text-scale)); }
 .rmd-input::placeholder { color: var(--ai-fg-faint); }
@@ -34,6 +35,8 @@
 
 /* ---- Danh sách ---- */
 .rmd-block { display: flex; flex-direction: column; gap: var(--ai-sp-2); }
+/* Trong tab, luật `.tools section` (island.css) thụt thêm lề ngang cho <section> lồng bên trong: bỏ để "Đang chờ"/"Đã nhắc" thẳng mép trái với tiêu đề "Lời nhắc". */
+.rmd-panel .rmd-block { padding-inline: 0; }
 .rmd-sub { margin: 0; color: var(--ai-fg-muted); font-size: var(--ai-fs-caption); font-weight: var(--ai-fw-semibold); }
 .rmd-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--ai-sp-2); }
 .rmd-item { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ai-sp-2) var(--ai-sp-4); padding: var(--ai-sp-3) var(--ai-sp-4);

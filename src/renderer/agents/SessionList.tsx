@@ -143,7 +143,7 @@ export function AgentRow({ row, now, summary, showAgent, actions, defaultEditing
         <button type="button" className="icon-btn round hide-btn ax-rename-btn" aria-label={te("renameAria", { name: row.name })} title={te("rename")}
           onClick={(e) => { e.stopPropagation(); setEditing(true); }}><PencilIcon size={14} /></button>
         <button type="button" className="icon-btn round hide-btn" onClick={(e) => actions.hide(s.id, e)} aria-label={t("hide")} title={t("hide")}><HideIcon /></button>
-        <button type="button" className="icon-btn round" onClick={(e) => actions.focus(row, e)} aria-label={t("focus")} title={t("focus")}><FocusIcon size={15} /></button>
+        <button type="button" className="icon-btn round" onClick={(e) => actions.focus(row, e)} aria-label={t("focus")} title={t("focus")}><FocusIcon size={16} /></button>
       </div>
     </li>
   );

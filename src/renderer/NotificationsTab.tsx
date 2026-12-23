@@ -73,7 +73,7 @@ export function NotificationsTab({ snap, now, setToast }: IslandTabProps) {
       )}
       {note && (
         <p className={`ntf-note ${note.tone}`} role={note.tone === "warn" ? "alert" : "status"}>
-          {note.tone === "warn" && <Icon name="warn" size={13} />}
+          {note.tone === "warn" && <Icon name="warn" size={14} />}
           <span>{tk(`notifications.${note.key}`)}</span>
           {note.key === "denied" && <Button size="sm" onClick={() => void n["open-settings"]().catch(fail)}>{tk("notifications.openWinSettings")}</Button>}
         </p>

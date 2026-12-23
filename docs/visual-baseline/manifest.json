@@ -240,8 +240,8 @@
       "width": 508,
       "height": 438,
       "dpr": 1,
-      "hash": "a7d0bcaf8a54cf7ee96dec1efd716f804c91478d848a7e3de9043762bb6a9204",
-      "bytes": 68467,
+      "hash": "5dbddfc5441fdef745faffaf64d03f37e8f5db0a9adaced995b442b6841f57b4",
+      "bytes": 68957,
       "store": "git"
     },
     "en/tab-02@2x": {
@@ -249,8 +249,8 @@
       "width": 1016,
       "height": 876,
       "dpr": 2,
-      "hash": "4cf7e87a1555526bc822d809d79e69e1d5e39ec326fc778e61c8c1b2dbbaa23d",
-      "bytes": 164863,
+      "hash": "27ebf5919cad3b1bc032c69bfb0478045f1936e72d61d68f21b84b8107b167fe",
+      "bytes": 164881,
       "store": "local"
     },
     "en/tab-03@1x": {
@@ -258,8 +258,8 @@
       "width": 508,
       "height": 612,
       "dpr": 1,
-      "hash": "6447562969b3891c90e15a39860f2ca26bac74ff78a9f8d1c8f7dcf51c3191d9",
-      "bytes": 76774,
+      "hash": "62dbcb557dcece194ea492c89aab4cd0010b85d13c1d90c2c0b69b8d53e143b3",
+      "bytes": 77383,
       "store": "git"
     },
     "en/tab-03@2x": {
@@ -267,8 +267,8 @@
       "width": 1016,
       "height": 1224,
       "dpr": 2,
-      "hash": "ba96864665717090fd7cfe0ffcf23d7bdf8df81224a3715e8fe623b6bd515c05",
-      "bytes": 179673,
+      "hash": "72c2a50e557c0bd867d29b7eee1740010fe10bc7c9625e893f66cea366bb5bdb",
+      "bytes": 181470,
       "store": "local"
     },
     "en/tab-04@1x": {
@@ -510,8 +510,8 @@
       "width": 508,
       "height": 462,
       "dpr": 1,
-      "hash": "25209b4f1f15199ca79b669e0d477255c39fb26d147a38555c0c522f5d81d47d",
-      "bytes": 72804,
+      "hash": "7169cdda19e3afdaecdde27066c3706721ddc71dcbe31789459d2bba3f410cd8",
+      "bytes": 72097,
       "store": "git"
     },
     "vi/tab-01@2x": {
@@ -546,8 +546,8 @@
       "width": 508,
       "height": 612,
       "dpr": 1,
-      "hash": "8ffad17f349c33f31668572bb62fad494f52cca94a96c1452b2d9b2b2ba408c1",
-      "bytes": 80032,
+      "hash": "bc0a3be669fde183e035bd863b20a1b8bc8779e7d1650f644199ae419ef2a18e",
+      "bytes": 80775,
       "store": "git"
     },
     "vi/tab-03@2x": {
@@ -555,8 +555,8 @@
       "width": 1016,
       "height": 1224,
       "dpr": 2,
-      "hash": "598ffe028f9f4e00af658156e6384f199066a7f2b6f3dc172dcbb9e738ca451d",
-      "bytes": 187405,
+      "hash": "837c93c2ea989c2246ed57850a734e69ac59316820226e1e7bec9884c3488b07",
+      "bytes": 189082,
       "store": "local"
     },
     "vi/tab-04@1x": {

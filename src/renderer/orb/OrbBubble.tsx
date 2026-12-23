@@ -101,7 +101,7 @@ export function OrbBubble({ oc, side, perms = [], proposals = [], onProposal, vo
             <div className="ocb-perm-b">
               <button type="button" className="ocb-btn on" onClick={() => onProposal?.("confirm")}>{L.confirm}</button>
               <button type="button" className="ocb-btn" onClick={() => onProposal?.("dismiss")}>{L.skip}</button>
-              <button type="button" className="ocb-btn ocb-icon" onClick={() => onOpen?.()} aria-label={L.review} title={L.review}><Icon name="link" size={13} /></button>
+              <button type="button" className="ocb-btn ocb-icon" onClick={() => onOpen?.()} aria-label={L.review} title={L.review}><Icon name="link" size={14} /></button>
             </div>
           </div>
         )}

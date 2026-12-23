@@ -78,8 +78,8 @@ export function ToolsTab({ snap, now, only }: { snap: Snapshot; now: number; onl
         <section className="card tool-card fcs-in-tab"><FocusPanel settings={focusCfg} minutes={snap.settings.focusMinutes} suggestions={suggestions} />
           {!(pomo && pomo.mode !== "idle") && (
             <div className="focus-quick">
-              <button className="chip-btn" onClick={begin("break", snap.settings.breakMinutes)}><Icon name="coffee" size={13} />{t("startBreak")} {snap.settings.breakMinutes}′</button>
-              {[5, 10, 15].map((m) => <button key={m} className="chip-btn" onClick={begin("timer", m, `${m}′`)}><Icon name="timer" size={13} />{m}′</button>)}
+              <button className="chip-btn" onClick={begin("break", snap.settings.breakMinutes)}><Icon name="coffee" size={14} />{t("startBreak")} {snap.settings.breakMinutes}′</button>
+              {[5, 10, 15].map((m) => <button key={m} className="chip-btn" onClick={begin("timer", m, `${m}′`)}><Icon name="timer" size={14} />{m}′</button>)}
             </div>
           )}
         </section>
@@ -98,8 +98,8 @@ export function ToolsTab({ snap, now, only }: { snap: Snapshot; now: number; onl
           </div>
           {!(pomo && pomo.mode !== "idle") && (
             <div className="fh-chips">
-              <button className="chip-btn" onClick={begin("break", snap.settings.breakMinutes)}><Icon name="coffee" size={13} />{t("startBreak")} {snap.settings.breakMinutes}′</button>
-              {[5, 10, 15].map((m) => <button key={m} className="chip-btn" onClick={begin("timer", m, `${m}′`)}><Icon name="timer" size={13} />{m}′</button>)}
+              <button className="chip-btn" onClick={begin("break", snap.settings.breakMinutes)}><Icon name="coffee" size={14} />{t("startBreak")} {snap.settings.breakMinutes}′</button>
+              {[5, 10, 15].map((m) => <button key={m} className="chip-btn" onClick={begin("timer", m, `${m}′`)}><Icon name="timer" size={14} />{m}′</button>)}
             </div>
           )}
         </section>
@@ -113,11 +113,11 @@ export function ToolsTab({ snap, now, only }: { snap: Snapshot; now: number; onl
       {/* Chưa hẹn gì thì không chiếm chỗ một thẻ trống (hẹn bằng cách nhờ trợ lý). */}
       {only === "timer" && sched.length > 0 && (
         <section className="card tool-card">
-          <div className="sec"><Icon name="calendar" size={13} /> {t("schedules")}</div>
+          <div className="sec"><Icon name="calendar" size={14} /> {t("schedules")}</div>
           {(
             <ul className="clips">
               {sched.map((i) => (
-                <li key={i.id}><Icon name={i.kind === "ask" ? "sparkle" : "bell"} size={13} /><span className="grow">{new Date(i.at).toLocaleString(snap.settings.language === "vi" ? "vi-VN" : "en-US", { weekday: "short", hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" })} · {i.text}{i.repeat === "daily" ? " ↻" : ""}</span>
+                <li key={i.id}><Icon name={i.kind === "ask" ? "sparkle" : "bell"} size={14} /><span className="grow">{new Date(i.at).toLocaleString(snap.settings.language === "vi" ? "vi-VN" : "en-US", { weekday: "short", hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" })} · {i.text}{i.repeat === "daily" ? " ↻" : ""}</span>
                   <ConfirmIcon icon="x" label={t("clear")} confirm={te("removeConfirm")} onConfirm={() => window.island.invoke("schedule:remove", i.id)} /></li>
               ))}
             </ul>
