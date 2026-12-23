@@ -1,0 +1,31 @@
+/* Dấu chỉ vị trí của trợ lý — cửa sổ nhỏ trong suốt, tâm là điểm sắp thao tác (--cuo-hx/--cuo-hy, do main tính; kích thước khớp core/cu/pointer.ts › pointerSize).
+   Nằm trên MỌI nền (trang trắng, trò chơi tối) nên hình nào cũng có viền sáng lẫn viền tối. Chỉ animate transform/opacity, không hoạt ảnh lặp vô hạn. */
+html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; font-family: var(--ai-font); }
+.cuo-ptr { position: absolute; left: var(--cuo-hx, 50%); top: var(--cuo-hy, 50%); width: 0; height: 0; opacity: 1; transition: opacity var(--ai-dur-fast) var(--ai-ease-out); }
+.cuo-ptr[data-phase="off"] { opacity: 0; transition-duration: var(--ai-dur-base); }
+.cuo-ptr-ring, .cuo-ptr-beat { position: absolute; left: calc(var(--ai-sp-8) / -2); top: calc(var(--ai-sp-8) / -2); box-sizing: border-box; width: var(--ai-sp-8); height: var(--ai-sp-8); border-radius: var(--ai-r-pill); border: var(--ai-stroke-strong) solid var(--ai-accent); }
+.cuo-ptr-ring { background: var(--ai-accent-soft); box-shadow: 0 0 0 var(--ai-stroke) var(--ai-knob), inset 0 0 0 var(--ai-stroke) var(--ai-knob); transform: scale(.8); transition: transform var(--ai-dur-base) var(--ai-ease-out); }
+.cuo-ptr-beat { opacity: 0; }
+.cuo-ptr-arrow { position: absolute; left: calc(var(--ai-stroke) * -1.5); top: calc(var(--ai-stroke) * -1.5); width: var(--ai-sp-4); height: var(--ai-sp-5); overflow: visible; }
+.cuo-ptr-arrow path { fill: var(--ai-accent); stroke: var(--ai-knob); stroke-width: 1.6; stroke-linejoin: round; paint-order: stroke; }
+.cuo-ptr-tag { position: absolute; box-sizing: border-box; left: var(--ai-sp-4); top: var(--ai-sp-3); max-width: calc(var(--cuo-hx, 50vw) - var(--ai-sp-5)); padding: var(--ai-stroke-strong) var(--ai-sp-2); border: var(--ai-stroke) solid var(--ai-line-strong); border-radius: var(--ai-r-xs); background: var(--ai-surface-1); color: var(--ai-fg); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); font-weight: var(--ai-fw-medium); line-height: var(--ai-lh-body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cuo-ptr[data-side="left"] .cuo-ptr-tag { left: auto; right: var(--ai-sp-4); }
+.cuo-ptr[data-vside="above"] .cuo-ptr-tag { top: auto; bottom: var(--ai-sp-3); }
+/* Đang chờ người dùng duyệt: vòng to hết cỡ, màu cảnh báo, nhịp ba lần rồi đứng yên. */
+.cuo-ptr[data-phase="wait"] .cuo-ptr-ring { border-color: var(--ai-warning); background: var(--ai-warning-soft); transform: scale(1); animation: cuo-ptr-call .7s var(--ai-ease-inout) 3; }
+.cuo-ptr[data-phase="wait"] .cuo-ptr-arrow path { fill: var(--ai-warning); }
+.cuo-ptr[data-phase="wait"] .cuo-ptr-tag { border-color: var(--ai-warning); }
+/* Đang làm: vòng ép lại, một nhịp loang ra. */
+.cuo-ptr[data-phase="act"] .cuo-ptr-ring { transform: scale(.65); transition-duration: var(--ai-dur-instant); }
+.cuo-ptr[data-beat="a"] .cuo-ptr-beat { animation: cuo-ptr-beat-a var(--ai-dur-slow) var(--ai-ease-out) 1; }
+.cuo-ptr[data-beat="b"] .cuo-ptr-beat { animation: cuo-ptr-beat-b var(--ai-dur-slow) var(--ai-ease-out) 1; }
+@keyframes cuo-ptr-call { from { transform: scale(1); } 50% { transform: scale(.78); } to { transform: scale(1); } }
+@keyframes cuo-ptr-beat-a { from { transform: scale(.6); opacity: .9; } to { transform: scale(1.7); opacity: 0; } }
+@keyframes cuo-ptr-beat-b { from { transform: scale(.6); opacity: .9; } to { transform: scale(1.7); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { html:not([data-motion="full"]) .cuo-ptr-ring, html:not([data-motion="full"]) .cuo-ptr-beat { animation: none !important; transition: none; } }
+html[data-motion="reduced"] .cuo-ptr-ring, html[data-motion="reduced"] .cuo-ptr-beat { animation: none !important; transition: none; }
+@media (forced-colors: active) {
+  .cuo-ptr-ring, .cuo-ptr-beat { border-color: Highlight; background: transparent; forced-color-adjust: none; }
+  .cuo-ptr-arrow path { fill: Highlight; stroke: Canvas; }
+  .cuo-ptr-tag { background: Canvas; color: CanvasText; border-color: CanvasText; }
+}

@@ -99,3 +99,32 @@ describe("nhắc lặp giữ đúng giờ trên đồng hồ", () => {
     expect(b.fired).toHaveLength(1); expect(b.svc.list().pending[0]!.trigger).toEqual({ kind: "time", at: at(2026, 12, 18, 10, 30) });
   });
 });
+
+describe("sửa/hủy lời nhắc khi danh sách trong bộ nhớ chỉ là bản lưu cũ (.bak)", () => {
+  function rigged() {
+    const base = rig({ start: false });
+    const mk = (id: string) => ({ id, text: `nhắc ${id}`, trigger: { kind: "time", at: T0 + H }, createdAt: 1 });
+    writeFileSync(base.file, JSON.stringify({ v: 1, items: [mk("a"), mk("b"), mk("moi")] }));
+    writeFileSync(`${base.file}.bak`, JSON.stringify({ v: 1, items: [mk("a"), mk("b")] }));
+    const lock = { on: true };
+    const fs: PermFs = { ...realFs, readFileSync: (p, e) => { if (lock.on && p === base.file) throw Object.assign(new Error("busy"), { code: "EBUSY" }); return realFs.readFileSync(p, e); } };
+    const store = createReminderStore({ file: base.file, now: () => T0, fs });
+    return { lock, store, disk: () => (JSON.parse(readFileSync(base.file, "utf8")) as { items: Array<{ id: string; text: string }> }).items };
+  }
+  it("khóa vừa nhả: hủy/sửa trên danh sách đầy đủ, lời nhắc mới nhất còn nguyên", () => {
+    const x = rigged(); x.lock.on = false;
+    expect(x.store.remove("a")).toBe(true);
+    expect(x.disk().map((i) => i.id)).toEqual(["b", "moi"]);
+    const y = rigged(); y.lock.on = false;
+    expect(y.store.update("b", (r) => { r.text = "đổi"; })?.text).toBe("đổi");
+    expect(y.disk().map((i) => i.text)).toEqual(["nhắc a", "đổi", "nhắc moi"]);
+  });
+  it("còn khóa: không báo đã hủy/sửa, không đụng tệp", () => {
+    const x = rigged();
+    expect(x.store.remove("a")).toBe(false);
+    expect(x.store.update("b", (r) => { r.text = "đổi"; })).toBeUndefined();
+    expect(x.store.prune()).toBe(0);
+    x.lock.on = false;
+    expect(x.store.list().map((i) => i.id)).toEqual(["a", "b", "moi"]);
+  });
+});

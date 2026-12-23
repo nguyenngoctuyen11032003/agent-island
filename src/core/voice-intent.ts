@@ -14,6 +14,9 @@ const DISMISS_EXPLICIT = /^(không|không cần|không làm|đừng|đừng làm
 const LEAD_ACK = new Set(["ok", "oke", "okay", "ừ", "ừm", "vâng", "dạ", "yes", "yeah", "yep", "sure", "rồi", "thì", "vậy"]);
 const FILLER = new Set(["nhé", "nha", "nhá", "ạ", "à", "please", "nhỉ", "đi mà"]);
 
+/** Hỏi lại ("đồng ý à?", "chạy luôn không"): không phải là duyệt. Gõ không dấu thì "a" thường là "ạ" nên chỉ xét "à". */
+const ASKS_BACK = /[?？]|(?:^|\s)(?:à|hả|hở|không|chưa)(?:\s+(?:ạ|vậy|thế|bạn|nhỉ))*[\s.!…"”]*$/iu;
+
 export interface VoiceVerdict { decision: "confirm" | "dismiss"; explicit: boolean }
 
 export function voiceVerdict(text: string): VoiceVerdict | null {
@@ -25,6 +28,7 @@ export function voiceVerdict(text: string): VoiceVerdict | null {
   const lead = [...words];
   while (lead.length > 1 && LEAD_ACK.has(lead[0]!)) lead.shift();
   const core = lead.join(" ");
+  if (ASKS_BACK.test(text.normalize("NFC")) && !DISMISS_EXPLICIT.test(core)) return null;
   if (core.split(" ").length > 4) return null;
   if (CONFIRM_EXPLICIT.test(core)) return { decision: "confirm", explicit: true };
   if (DISMISS_EXPLICIT.test(core)) return { decision: "dismiss", explicit: true };
@@ -41,7 +45,17 @@ export function voiceDecision(text: string): "confirm" | "dismiss" | null {
  * ("xác nhận", "đồng ý", "làm đi"…, `explicit`) — một tiếng "ok" nghe nhầm không được kích hoạt. Bỏ qua thì luôn được.
  * `work` (giao việc làm thật: ghi tệp, chạy lệnh) cũng KHÔNG nằm trong nhóm "ok yếu": thẻ work chỉ chờ xác nhận khi tự làm tắt — một tiếng "ok" nghe nhầm không được kích hoạt việc ghi tệp (G3 C-E6).
  */
-export const voiceConfirmable = (type: string, explicit = false): boolean => explicit || (type !== "open" && type !== "search" && type !== "agent" && type !== "computer" && type !== "work" && type !== "web" && type !== "steer");
+export const voiceConfirmable = (type: string, explicit = false): boolean => explicit || !SENSITIVE.has(type);
+const SENSITIVE = new Set(["open", "search", "agent", "computer", "work", "web", "steer"]);
+
+/**
+ * Một câu nói xử lý được những thẻ nào trong các thẻ đang chờ (trả vị trí). Từ chối thì bỏ hết. Duyệt: từ hai thẻ nhạy cảm trở lên thì không biết họ đồng ý
+ * thẻ nào nên để nguyên các thẻ đó (`tapEach`: báo họ bấm từng thẻ).
+ */
+export function voiceTargets(types: readonly string[], v: VoiceVerdict): { targets: number[]; tapEach: boolean } {
+  const tapEach = v.decision === "confirm" && types.filter((x) => SENSITIVE.has(x)).length > 1;
+  return { targets: types.flatMap((x, i) => (v.decision === "dismiss" || (voiceConfirmable(x, v.explicit) && !(tapEach && SENSITIVE.has(x))) ? [i] : [])), tapEach };
+}
 
 /* ======================================================================================================================
  * Lệnh MỞ ỨNG DỤNG bằng giọng nói: "mở notepad", "open Notepad", "launch chrome", "chạy Zalo giúp tôi"…

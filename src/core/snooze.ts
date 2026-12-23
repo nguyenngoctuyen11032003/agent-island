@@ -24,6 +24,8 @@ export interface Snoozer {
   cancel(sessionId: string): void;
   /** Mốc hết hạn nếu phiên đang được hẹn CHO ĐÚNG tin có mốc `stamp` và chưa tới hạn; ngược lại undefined. */
   until(sessionId: string, stamp: number | undefined): number | undefined;
+  /** Giờ máy vừa bị chỉnh `d` ms: hạn dời theo (bộ hẹn giờ chạy theo thời gian thật); mốc của tin chỉ dời khi giờ LÙI (như core/reducer.shiftClock). */
+  shift(d: number): void;
   clear(): void;
   readonly size: number;
 }
@@ -39,8 +41,9 @@ export function createSnoozer(d: SnoozeDeps): Snoozer {
       const m = Math.min(MAX_SNOOZE_MIN, Math.max(MIN_SNOOZE_MIN, minutes));
       drop(id);
       const until = d.now() + m * 60_000;
-      const timer = d.setTimer(() => { const e = map.get(id); if (!e || e.until !== until) return; map.delete(id); d.onDue(id, stamp); }, m * 60_000);
-      map.set(id, { stamp, until, timer });
+      const timer = d.setTimer(() => { const e = map.get(id); if (e !== entry) return; map.delete(id); d.onDue(id, entry.stamp); }, m * 60_000);
+      const entry: Entry = { stamp, until, timer };
+      map.set(id, entry);
       while (map.size > MAX_ENTRIES) drop(map.keys().next().value as string);
       return until;
     },
@@ -50,6 +53,7 @@ export function createSnoozer(d: SnoozeDeps): Snoozer {
       if (!e || stamp === undefined || e.stamp !== stamp || e.until <= d.now()) return undefined;
       return e.until;
     },
+    shift(d) { for (const e of map.values()) { e.until += d; if (d < 0) e.stamp += d; } },
     clear() { for (const id of [...map.keys()]) drop(id); },
     get size() { return map.size; },
   };

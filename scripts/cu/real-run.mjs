@@ -5,6 +5,7 @@
 // An toàn/chi phí: app dữ liệu tạm; CLAUDE_CONFIG_DIR tạm chứa BẢN SAO thông tin đăng nhập ĐÃ BỎ refreshToken (CLI không thể làm mới/ghi đè token thật), xóa sau khi xong;
 // KHÔNG có ANTHROPIC_API_KEY trong môi trường con (không bao giờ tính phí theo API); trần `--max-budget-usd` + hạn chót thời gian; không công cụ dựng sẵn nào (--tools "");
 // phiên điều khiển máy mức ask-high chỉ tác động lên cửa sổ đích của harness.
+// TỪ 2026-12-24: người gác hỏi trước khi trợ lý chạm vào mỗi ứng dụng mới, mà script này TỪ CHỐI mọi thẻ, nên model không thao tác được gì. Cố ý để vậy: chỉ mở lại trên máy không có ứng dụng thật nào của người dùng đang mở.
 import { spawn, execFileSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";

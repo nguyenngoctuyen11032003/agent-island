@@ -27,7 +27,7 @@ const work: IslandAction = { type: "work", task: "tạo báo cáo" };
 describe("model của việc work/computer không do auto-model quyết", () => {
   it("auto chọn Haiku (câu ngắn) → việc work chạy KHÔNG kèm model (để CLI/cài đặt quyết), nhưng giữ provider", async () => {
     const t = make([work, { type: "computer", task: "mở Paint" }]);
-    const r = t.c.send(null, "tạo báo cáo", "text", { model: "haiku", provider: "claude", auto: true }) as { convId: string };
+    const r = t.c.send(null, "tạo báo cáo rồi mở Paint", "text", { model: "haiku", provider: "claude", auto: true }) as { convId: string };
     await t.done(); await t.settle();
     expect(t.ran).toHaveLength(2);
     for (const x of t.ran) { expect(x.from?.provider).toBe("claude"); expect(x.from?.model).toBeUndefined(); expect(x.from?.convId).toBe(r.convId); }

@@ -34,12 +34,14 @@ export function reduce(prev: Session | undefined, e: AgentEvent): Session {
   const guessed = prev?.state === "ended" && prev.endedBy === "probe" && e.type !== "session_end" && e.type !== "subagent_stop" && e.ts > (prev.endedAt ?? 0);
   const revive = prev?.state === "ended" && e.ts >= s.lastEventAt && (starts || guessed);
   if (revive) {
-    // Cùng PID đã bị coi là chết mà vẫn gửi sự kiện: PID đó là shell trung gian của hook, không phải agent.
-    if (guessed && e.type !== "session_start" && e.pid !== undefined && e.pid === s.pid) s.pidSuspect = true;
+    // Cùng PID đã bị coi là chết mà SAU đó vẫn gửi sự kiện: PID đó là shell trung gian của hook, không phải agent.
+    // Sự kiện xảy ra TRƯỚC lúc dò (đọc lại từ spool sau khi app tắt lâu) không chứng tỏ điều đó: vẫn dò PID như thường, không thì phiên chết kẹt mãi.
+    if (guessed && e.ts > (prev.probedAt ?? 0) && e.type !== "session_start" && e.pid !== undefined && e.pid === s.pid) s.pidSuspect = true;
     if (e.type === "session_start") s.pidSuspect = undefined;
     s.state = "running";
     s.endedAt = undefined;
     s.endedBy = undefined;
+    s.probedAt = undefined;
     s.doneAt = undefined;
     if (e.pid) s.pid = e.pid;
     if (e.transcriptPath) s.transcriptPath = e.transcriptPath;
@@ -520,6 +522,7 @@ export function shiftClock(s: Session, d: number): Session {
   n.startedAt = mv(n.startedAt)!;
   n.doneAt = mv(n.doneAt);
   n.endedAt = mv(n.endedAt);
+  n.probedAt = mv(n.probedAt);
   n.waitingSince = mv(n.waitingSince);
   if (n.mainWaiting) n.mainWaiting = { ...n.mainWaiting, since: mv(n.mainWaiting.since) };
   if (n.followUp) n.followUp = { ...n.followUp, at: mv(n.followUp.at)! };

@@ -7,8 +7,9 @@
  */
 import { BrowserWindow, screen } from "electron";
 import { join } from "node:path";
-import { physicalToDip, placeOverlay, scaledSize, type Corner, type CuStatusView, type DisplayMap } from "../../core/cu";
+import { physicalToDip, placeOverlay, scaledSize, type Corner, type CuStatusView } from "../../core/cu";
 import { secureWebPreferences } from "../security/web-prefs";
+import { displayMaps } from "./display-maps";
 import type { OverlayPort } from "./service";
 
 export const OVERLAY_WIDTH = 380;
@@ -20,9 +21,10 @@ export function overlayHeight(s: CuStatusView): number {
   if (s.session.state === "stopped") return 72;
   if (p?.kind === "resume" || s.session.state === "paused") return 190;
   if (p?.kind === "action") {
-    // Thẻ duyệt lô liệt kê từng bước (D-F3); chữ gõ dài hiện nhiều dòng hơn: thẻ cao thêm cho vừa nội dung, không cắt.
+    // Thẻ duyệt lô liệt kê từng bước (D-F3); chữ gõ dài hiện nhiều dòng hơn: thẻ cao thêm cho vừa nội dung, không cắt. Thẻ có dòng ứng dụng thì thêm một dòng.
     const steps = p.steps?.length ?? 0;
-    return 230 + (steps > 0 ? Math.min(steps, 7) * 34 + ((p.moreSteps ?? 0) > 0 ? 20 : 0) : 0) + ((p.preview?.length ?? 0) > 200 ? 80 : 0);
+    const bare = p.preview === null && p.textLength === null && !p.previewOf; // không có ô xem trước: thẻ thấp hơn, vẫn đủ hai dòng việc + hai dòng lý do
+    return (bare ? 196 : 230) + (p.app ? 20 : 0) + (p.to !== undefined ? (p.to.length > 34 ? 38 : 20) : 0) + (steps > 0 ? Math.min(steps, 7) * 34 + ((p.moreSteps ?? 0) > 0 ? 20 : 0) : 0) + ((p.preview?.length ?? 0) > 200 ? 80 : 0);
   }
   return 72;
 }
@@ -84,10 +86,7 @@ export function createOverlayPort(o: { url: string; preload?: string; textScale?
       const before = corner;
       // x,y là pixel VẬT LÝ (từ executor); cửa sổ overlay và workArea tính bằng DIP → quy đổi (D-F4), nếu không ở DPI ≠ 100% nhấp rơi vào overlay.
       let dip = { x, y };
-      try {
-        const maps: DisplayMap[] = screen.getAllDisplays().map((d) => { const r = screen.dipToScreenRect(null, d.bounds); return { phys: { x: r.x, y: r.y, width: r.width, height: r.height }, dip: { x: d.bounds.x, y: d.bounds.y, width: d.bounds.width, height: d.bounds.height } }; });
-        dip = physicalToDip({ x, y }, maps);
-      } catch { /* không đọc được màn hình: giữ nguyên */ }
+      try { dip = physicalToDip({ x, y }, displayMaps()); } catch { /* không đọc được màn hình: giữ nguyên */ }
       position(win, baseH, dip);
       if (before !== corner) win.setAlwaysOnTop(true, "screen-saver");
     },

@@ -15,6 +15,15 @@ const dirs: string[] = [];
 const tmp = () => { const d = mkdtempSync(join(tmpdir(), "cu-test-")); dirs.push(d); return d; };
 afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
 
+describe("findApp: tên mơ hồ thì không đoán", () => {
+  const e = (name: string) => ({ name, path: `C:\\Start\\${name}.lnk`, folded: name.toLowerCase(), ext: ".lnk", rank: 0 }) as never;
+  const all = ["Zalo", "Telegram Desktop", "Google Chrome", "Visual Studio Code", "Word"].map(e);
+  it("mẩu chữ hay từ chung chung không mở bừa ứng dụng; tên thật, tên thiếu hãng vẫn mở", () => {
+    for (const q of ["lo", "desktop", "app", "tele gram x", "gram"]) expect(findApp(q, all), q).toBeNull();
+    for (const [q, n] of [["zalo", "Zalo"], ["chrome", "Google Chrome"], ["telegram", "Telegram Desktop"], ["studio code", "Visual Studio Code"], ["word", "Word"], ["visual studio", "Visual Studio Code"]]) expect(findApp(q!, all), q).toMatchObject({ label: n });
+  });
+});
+
 describe("findApp: chỉ ứng dụng có sẵn + lối tắt Start Menu", () => {
   const entries = [makeEntry("C:\\Start\\Google Chrome.lnk", 0), makeEntry("C:\\Start\\Visual Studio Code.lnk", 0), makeEntry("C:\\Start\\Docs\\readme.txt", 1), makeEntry("C:\\Start\\Tool.exe", 0)];
   it("bảng cố định", () => {
@@ -79,7 +88,7 @@ describe("kho nhật ký", () => {
 
 describe("mảnh cài đặt cu", () => {
   it("MẶC ĐỊNH TẮT; mặc định hợp lý", () => {
-    expect(cuFragment.defaults).toEqual({ enabled: false, level: "ask-medium", maxMinutes: 30, hotkey: "Ctrl+Alt+Shift+S", maxActionsPerMin: 90 });
+    expect(cuFragment.defaults).toEqual({ enabled: false, level: "ask-medium", maxMinutes: 30, hotkey: "Ctrl+Alt+Shift+S", maxActionsPerMin: 90, showPointer: true });
     expect(cuFragment.validate(undefined, cuFragment.defaults).enabled).toBe(false); expect(cuFragment.validate({ enabled: "yes" }, cuFragment.defaults).enabled).toBe(false);
   });
   it("kiểm tra đầu vào: kẹp số, mức lạ, phím tắt yếu/hệ thống bị bỏ", () => {
@@ -88,6 +97,12 @@ describe("mảnh cài đặt cu", () => {
     expect(v({ level: "bypass" }).level).toBe("ask-medium"); expect(v({ maxMinutes: "x" }).maxMinutes).toBe(30);
     for (const hk of ["Alt+F4", "Ctrl+S", "Win+S", "", "garbage", 5, "Ctrl+Alt+Delete"]) expect(v({ hotkey: hk }).hotkey).toBe("Ctrl+Alt+Shift+S");
     expect(v({ hotkey: "shift+ctrl+K" }).hotkey).toBe("Ctrl+Shift+K");
+  });
+  it("con trỏ của trợ lý: bật sẵn; cài đặt lưu từ bản cũ (chưa có mục này) nâng lên thành bật mà giữ nguyên phần còn lại; đã tắt thì vẫn tắt; giá trị lạ giữ mức đang dùng", () => {
+    const old = { enabled: true, level: "ask-high", maxMinutes: 45, hotkey: "Ctrl+Shift+K", maxActionsPerMin: 60 };
+    expect(cuFragment.validate(old, cuFragment.defaults)).toEqual({ ...old, showPointer: true });
+    const off = cuFragment.validate({ ...old, showPointer: false }, cuFragment.defaults); expect(off.showPointer).toBe(false);
+    expect(cuFragment.validate({ ...off, showPointer: "có" }, off).showPointer).toBe(false);
   });
   it("không có mức nào cho phép bỏ qua hỏi: SESSION_LEVELS chỉ có hai giá trị", async () => {
     const { SESSION_LEVELS } = await import("../../src/core/cu"); expect([...SESSION_LEVELS]).toEqual(["ask-medium", "ask-high"]);

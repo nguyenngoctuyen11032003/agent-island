@@ -39,7 +39,7 @@ function describeTarget(t: UiTarget, vi: boolean): string {
 }
 
 /** Tên nút và ứng dụng từ màn hình (không tin cậy): làm sạch, che bí mật, cắt ngắn. */
-function targetWords(t: TargetInfo | null | undefined, vi: boolean): { name: string; app: string } {
+export function targetWords(t: TargetInfo | null | undefined, vi: boolean): { name: string; app: string } {
   const app = t ? appLabel(t.exe) : "";
   return { name: t ? sanitizeLine(redact(sanitizeLine(t.name, 200)), 48).replace(/[“”]/g, "'") : "", app: app ? ` ${vi ? "trong" : "in"} ${app}` : "" };
 }
@@ -70,6 +70,10 @@ export function describeAction(a: CuAction, o: DescribeOpts): string {
       return a.down ? (vi ? `Nhấn giữ chuột trái ${at}` : `Hold the left mouse button ${at}`) : (vi ? `Nhả chuột trái ${at}` : `Release the left mouse button ${at}`);
     }
     case "drag": {
+      if (o.target?.drop) {
+        const what = tw.name ? ` “${tw.name}”` : "", to = appLabel(o.target.drop.exe) || sanitizeLine(o.target.drop.windowTitle, 40) || (vi ? "ứng dụng khác" : "another app");
+        return vi ? `Kéo${what}${tw.app} thả vào ${to}` : `Drag${what}${tw.app} and drop it into ${to}`;
+      }
       const from = a.fromX === null || a.fromY === null ? (vi ? "vị trí con trỏ" : "the cursor") : `(${a.fromX}, ${a.fromY})`;
       return vi ? `Kéo từ ${from} tới (${a.toX}, ${a.toY})` : `Drag from ${from} to (${a.toX}, ${a.toY})`;
     }

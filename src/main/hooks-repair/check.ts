@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { EVENTS, hookCommand, install, MARK as CLAUDE_MARK, PERMISSION_EVENT, readSettings } from "../../cli/hooks-config";
+import { BACKGROUND_EVENTS, EVENTS, hookCommand, install, MARK as CLAUDE_MARK, PERMISSION_EVENT, readSettings } from "../../cli/hooks-config";
 import { CODEX_EVENTS, CODEX_PERMISSION_EVENT, codexHookCommand, installCodexHooks, MARK as CODEX_MARK, readCodexHooks } from "../../cli/codex-hooks-config";
 import { analyzeHooks, type HookAgent, type HookDrift } from "../../core/startup-hooks";
 
@@ -47,7 +47,7 @@ export function checkHooks(p: HookPaths, d: CheckDeps = {}): HookCheck[] {
   try {
     const { data } = readSettings(p.claudeSettings);
     const cmd = hookCommand(p.hookTarget);
-    out.push({ agent: "claude", file: p.claudeSettings, drift: analyzeHooks({ agent: "claude", data, expectedCommand: cmd, expectedPath: p.hookTarget, events: EVENTS, permissionEvent: PERMISSION_EVENT, mark: CLAUDE_MARK, scriptExists, expectedStatusCommand: `${cmd} --status` }) });
+    out.push({ agent: "claude", file: p.claudeSettings, drift: analyzeHooks({ agent: "claude", data, expectedCommand: cmd, expectedPath: p.hookTarget, events: EVENTS, asyncEvents: BACKGROUND_EVENTS, permissionEvent: PERMISSION_EVENT, mark: CLAUDE_MARK, scriptExists, expectedStatusCommand: `${cmd} --status` }) });
   } catch (e) { out.push({ agent: "claude", file: p.claudeSettings, error: (e as Error).message }); }
   try {
     const { data } = readCodexHooks(p.codexHooks);

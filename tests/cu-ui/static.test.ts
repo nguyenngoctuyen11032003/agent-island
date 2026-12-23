@@ -6,7 +6,7 @@ import cu from "../../src/renderer/i18n/cu";
 const ROOT = resolve(__dirname, "..", "..");
 const read = (f: string) => readFileSync(resolve(ROOT, f), "utf8");
 const strip = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, "");
-const CSS = ["src/renderer/styles/cu.css", "src/renderer/cu/overlay.css"];
+const CSS = ["src/renderer/styles/cu.css", "src/renderer/cu/overlay.css", "src/renderer/cu/pointer.css"];
 
 describe("CSS của điều khiển máy", () => {
   for (const f of CSS) {
@@ -35,6 +35,11 @@ describe("CSS của điều khiển máy", () => {
     expect(css).toMatch(/prefers-reduced-motion/);
     expect(css).toMatch(/data-motion="reduced"/);
     expect(css).toMatch(/forced-colors/);
+  });
+  it("dấu chỉ vị trí: tôn trọng giảm chuyển động và forced-colors; KHÔNG có hoạt ảnh lặp vô hạn (nghỉ là không vẽ gì)", () => {
+    const css = strip(read("src/renderer/cu/pointer.css"));
+    expect(css).toMatch(/prefers-reduced-motion/); expect(css).toMatch(/data-motion="reduced"/); expect(css).toMatch(/forced-colors/); expect(css).not.toMatch(/infinite|filter\s*:/);
+    expect(read("src/renderer/cu-pointer-main.ts")).not.toMatch(/requestAnimationFrame|setInterval|setTimeout|innerHTML/);
   });
 });
 
@@ -67,6 +72,12 @@ describe("tệp trang và đăng ký chung", () => {
     const vite = read("vite.config.ts");
     expect(vite).toMatch(/cuOverlay:\s*resolve\(__dirname,\s*"src\/renderer\/cu-overlay\.html"\)/);
     expect(vite).toMatch(/launcher\|cu-overlay/);
+  });
+  it("dấu chỉ vị trí có html + entry, vite.config có input cuPointer, CSP không media", () => {
+    expect(read("src/renderer/cu-pointer.html")).toContain("cu-pointer-main.ts");
+    const vite = read("vite.config.ts");
+    expect(vite).toMatch(/cuPointer:\s*resolve\(__dirname,\s*"src\/renderer\/cu-pointer\.html"\)/);
+    expect(vite).toMatch(/launcher\|cu-overlay\|cu-pointer/);
   });
   it("namespace cu có trong i18n.ts, tab trong settings-tabs/index.ts, trang đích và từ khóa trong settings-model.ts", () => {
     expect(read("src/renderer/i18n.ts")).toMatch(/NAMESPACES = \{[^}]*\bcu\b/);

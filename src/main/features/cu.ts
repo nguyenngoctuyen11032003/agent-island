@@ -12,6 +12,7 @@ import { createAuditStore } from "../cu/audit-store";
 import { notifyCuState, setCuService } from "../cu";
 import { openRealHelper, protectWindows, realHotkeys, realMakeExecutor, realOnPower, releaseLeftHeld } from "../cu/native";
 import { createOverlayPort } from "../cu/overlay";
+import { createPointerWindowPort } from "../cu/pointer-window";
 import { createCuService, type CuService } from "../cu/service";
 import { startCuServer } from "../cu/server";
 
@@ -32,7 +33,14 @@ export function register(ctx: FeatureContext): void {
   /** Thời gian chờ duyệt cấu hình chung của chế độ làm việc (dùng cho thẻ đề xuất phiên). */
   const settingsWithApproval = () => ({ ...cfg(), approvalSec: fragmentOf(ctx.settings(), workFragment).approvalSec });
   const lang = () => (ctx.settings().language === "en" ? "en" : "vi") as "vi" | "en";
-  const overlay = createOverlayPort({ url: rendererUrl("cu-overlay.html"), preload: join(__dirname, "../preload.js"), textScale: () => { const t = (ctx.settings().features as { ui?: { textScale?: unknown } } | undefined)?.ui?.textScale; return typeof t === "number" ? t / 100 : 1; } });
+  const ui = () => (ctx.settings().features as { ui?: { textScale?: unknown; scheme?: unknown } } | undefined)?.ui;
+  const textScale = () => { const t = ui()?.textScale; return typeof t === "number" ? t / 100 : 1; };
+  const preload = join(__dirname, "../preload.js");
+  const overlay = createOverlayPort({ url: rendererUrl("cu-overlay.html"), preload, textScale });
+  const pointer = createPointerWindowPort({
+    url: rendererUrl("cu-pointer.html"), preload, enabled: () => cfg().showPointer,
+    look: () => { const s = ui()?.scheme; return { lang: lang(), scheme: s === "dark" || s === "light" ? s : "system", motion: ctx.settings().motion, textScale: textScale() }; },
+  });
   const restore = (w: BrowserWindow): boolean => w === appCtx.island && ctx.settings().hideFromCapture === true;
   const protect = (on: boolean): number => protectWindows(on, restore);
   const settle = () => new Promise<void>((r) => setTimeout(r, 90));
@@ -55,6 +63,7 @@ export function register(ctx: FeatureContext): void {
     registerHotkey: realHotkeys.registerHotkey,
     unregisterHotkey: realHotkeys.unregisterHotkey,
     overlay,
+    pointer,
     audit: (r) => audit.append(r),
     onPower: realOnPower,
     protect,
@@ -85,6 +94,7 @@ export function register(ctx: FeatureContext): void {
   ctx.onSettings((next, prev) => {
     const a = fragmentOf(next, cuFragment), b = fragmentOf(prev, cuFragment);
     if (a.enabled !== b.enabled && !a.enabled) svc.stop("disabled");
+    if (a.showPointer !== b.showPointer) pointer.refresh();
     if (a !== b) ctx.broadcast("cu:state", svc.status());
   });
   app.once("before-quit", () => { svc.dispose(); setCuService(null); });

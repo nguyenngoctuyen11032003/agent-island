@@ -9,6 +9,7 @@ import type { AgentsSettings } from "../../core/agent-types";
 import { createPermServices, type PermServices } from "../permrules";
 import { DATA_DIR } from "../paths";
 import { linkPermissionWaits } from "../perm-wait";
+import { followClock } from "./clock-follow";
 import { broker, contextAtBySession, contextBySession, ctx, log, modOn, store, usageTracker } from "./context";
 
 /**
@@ -81,5 +82,6 @@ export function initAgentsHub(deps: HubDeps) {
     else perm.engine.recordView(v, result, by);
   };
   broker.onClosed = (v, reason) => perm.engine.recordView(v, reason === "expired" ? "expired" : "closed", reason === "expired" ? "system" : "terminal");
+  followClock(store); // giờ máy bị chỉnh: dấu đã xem và hẹn nhắc lại dời theo mốc của phiên
   linkPermissionWaits(store, broker); // phiên "Cần bạn" luôn khớp hàng đợi quyền (kể cả khi trả lời ở terminal)
 }

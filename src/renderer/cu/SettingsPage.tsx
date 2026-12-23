@@ -18,6 +18,7 @@ export function readCfg(raw: unknown): CuConfig {
     maxMinutes: n(r.maxMinutes, 1, 120, CU_DEFAULTS.maxMinutes),
     hotkey: typeof r.hotkey === "string" ? r.hotkey : CU_DEFAULTS.hotkey,
     maxActionsPerMin: n(r.maxActionsPerMin, 1, 120, CU_DEFAULTS.maxActionsPerMin),
+    showPointer: r.showPointer !== false,
   };
 }
 
