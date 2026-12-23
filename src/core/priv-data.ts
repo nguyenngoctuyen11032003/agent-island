@@ -75,6 +75,7 @@ export const DATA_RULES: readonly DataRule[] = [
   R("tasks", /^tasks\.json$/, "tasks", { export: "json" }),
   R("reminders", /^reminders\.json$/, "tasks", { export: "json" }),
   R("focus", /^focus\.json$/, "focus", { export: "json" }),
+  R("focus-run", /^focus-run\.json$/, "focus", { export: "json" }),
   R("study", /^study\.json$/, "other", { export: "json" }),
   R("game", /^game\.json$/, "other", { export: "json" }),
   R("schedules", /^schedules\.json$/, "other", { export: "json" }),

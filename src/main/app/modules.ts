@@ -1,4 +1,6 @@
+import { join } from "node:path";
 import { BrowserWindow } from "electron";
+import { openRunStore } from "../focus/run-store";
 import { syncBox } from "../secure/boot";
 import { createClipForegroundApp } from "../clip/foreground-app";
 import { DATA_DIR } from "../paths";
@@ -27,7 +29,7 @@ export function initModules() {
   const mediaMod = (mods.mediaMod = createMedia(host));
   const callsMod = (mods.callsMod = createCalls(host));
   const systemMod = (mods.systemMod = createSystem(host, () => store.all().filter((s) => s.state !== "ended" && s.pid).map((s) => s.pid!)));
-  const pomodoroMod = (mods.pomodoroMod = createPomodoro());
+  const pomodoroMod = (mods.pomodoroMod = createPomodoro(openRunStore(join(DATA_DIR, "focus-run.json"), log)));
   const clipboardMod = (mods.clipboardMod = createClipboard(host, {
     // Mã hóa lịch sử clipboard khi người dùng bật "lưu đĩa": không có safeStorage thì không bao giờ ghi nội dung ra đĩa.
     secretBox: {
