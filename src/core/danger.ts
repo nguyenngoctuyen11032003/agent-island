@@ -213,7 +213,7 @@ function printsSecretVar(text: string): boolean {
 const SEGMENT_G = /&&|\|\||[;|\n\r&]/g;
 
 interface Seg { text: string; sep: string }
-function splitSegments(command: string): Seg[] {
+export function splitSegments(command: string): Seg[] {
   const out: Seg[] = [];
   let last = 0;
   let sep = "";
@@ -228,18 +228,18 @@ function splitSegments(command: string): Seg[] {
 }
 
 /** Bỏ nội dung trong dấu nháy khỏi một đoạn lệnh (tránh báo nhầm với chuỗi chỉ để in ra). */
-function stripQuoted(s: string): string {
+export function stripQuoted(s: string): string {
   return s.replace(/"(?:[^"\\]|\\.)*"|'[^']*'/g, '""');
 }
 
-function words(segment: string): string[] {
+export function words(segment: string): string[] {
   return segment.trim().split(/\s+/).filter(Boolean).map((w) => w.toLowerCase());
 }
 
 const PREFIXES = new Set(["env", "time", "nohup", "command", "exec", "nice", "xargs"]);
 
 /** Bỏ tiền tố vô hại: sudo/env/time/nohup/command/VAR=val… để lấy lệnh thật. */
-function head(ws: string[]): { cmd: string; args: string[]; sudo: boolean; at: number } {
+export function head(ws: string[]): { cmd: string; args: string[]; sudo: boolean; at: number } {
   let i = 0;
   let sudo = false;
   while (i < ws.length) {
@@ -255,7 +255,7 @@ function head(ws: string[]): { cmd: string; args: string[]; sudo: boolean; at: n
 /** Token của một đoạn: đã bỏ nháy, giữ nguyên hoa thường; toán tử chuyển hướng tách riêng. */
 interface Tok { v: string; mixed?: boolean; op?: ">" | ">>" | "<" | "<<" }
 
-function tokenize(s: string): Tok[] {
+export function tokenize(s: string): Tok[] {
   const out: Tok[] = [];
   let cur = "";
   let has = false;
@@ -297,7 +297,7 @@ function tokenize(s: string): Tok[] {
 }
 
 /** Từ không phải toán tử, theo thứ tự. */
-const wordsOf = (toks: Tok[]): Tok[] => {
+export const wordsOf = (toks: Tok[]): Tok[] => {
   const out: Tok[] = [];
   for (let i = 0; i < toks.length; i++) {
     if (toks[i]!.op) { i++; continue; } // bỏ cả đích chuyển hướng / từ khóa here-doc
@@ -327,7 +327,7 @@ const psRecurse = (args: string[]) => args.some((a) => /^-r(e|ec|ecu|ecur|ecurs|
 const cmdSwitch = (args: string[], sw: string) => args.some((a) => a.startsWith("/") && a.slice(1).split("/").includes(sw));
 
 /** Lệnh chạy chuỗi như một lệnh khác: nội dung trong nháy của chúng phải được xét như lệnh thật. */
-const WRAPPERS = new Set(["sh", "bash", "zsh", "dash", "ksh", "fish", "eval", "iex", "invoke-expression", "cmd", "powershell", "pwsh", "wsl", "su", "start-process", "saps"]);
+export const WRAPPERS = new Set(["sh", "bash", "zsh", "dash", "ksh", "fish", "eval", "iex", "invoke-expression", "cmd", "powershell", "pwsh", "wsl", "su", "start-process", "saps"]);
 const SHELLS = new Set(["sh", "bash", "zsh", "dash", "ksh", "fish", "cmd", "powershell", "pwsh", "iex", "invoke-expression", "python", "python3", "py", "node", "perl", "ruby", "php", "deno", "bun", "source", "."]);
 const INTERPRETERS = new Set([...WRAPPERS, "python", "python3", "py", "node", "perl", "ruby", "php", "deno", "bun", "lua", "awk", "gawk", "jq", "tclsh", "osascript", "cscript", "wscript"]);
 
@@ -648,14 +648,14 @@ function wholeCommand(command: string, c: WalkCtx): void {
 }
 
 /** Nội dung các chuỗi trong nháy của một đoạn (đơn và kép). */
-function quotedParts(s: string): string[] {
+export function quotedParts(s: string): string[] {
   const out: string[] = [];
   for (const m of s.matchAll(/"((?:[^"\\]|\\.)*)"|'([^']*)'/g)) out.push(m[1] ?? m[2] ?? "");
   return out;
 }
 
 /** Lệnh con được shell thực thi ngay cả trong nháy kép: $(…) và `…` (bỏ phần nháy đơn, nơi bash không bung). */
-function substitutions(command: string): string[] {
+export function substitutions(command: string): string[] {
   const s = command.replace(/'[^']*'/g, "''");
   const out: string[] = [];
   for (const m of s.matchAll(/\$\(((?:[^()]|\([^()]*\))*)\)/g)) out.push(m[1]!);
