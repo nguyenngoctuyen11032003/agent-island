@@ -3,6 +3,7 @@
 Ghi chú theo vùng. Tài liệu đã lưu trữ (lịch sử, không còn là hợp đồng) nằm ở `docs/archive/`.
 
 ## Báo cáo và kiểm kê hiện hành
+- `ra-soat-chuc-nang.md` — kiểm kê từng nút của island (2026-12-23): đúng, đã sửa, còn lỗi, mức kiểm.
 - `final-report.md` — báo cáo cuối của đợt hoàn thiện trước (số liệu test trong đó là của thời điểm viết).
 - `ra-soat-cai-dat.md` — rà soát từng điều khiển của trang Cài đặt (2026-12-23): loại, mức đã kiểm, lỗi đã sửa và việc để lại.
 - `audit-baseline.md`, `audit-findings.md`, `audit-perf.md` — kiểm kê, phát hiện và số đo của đợt rà soát hiện tại.
