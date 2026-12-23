@@ -3,7 +3,7 @@
  * người gác còn có phiên có hạn, người dùng duyệt, phím dừng khẩn cấp và tạm dừng khi người dùng chạm máy.
  *
  *  low     chụp / phóng to vùng ảnh / vị trí con trỏ / di chuột / cuộn / đợi / liệt kê cửa sổ / wait_for / read_text (chỉ đọc UIA, che bí mật, bỏ ô mật khẩu)
- *  medium  nhấp (kể cả nhấn/nhả nút chuột), kéo, gõ chữ thường, phím thường, mở ứng dụng, chuyển cửa sổ, clipboard (đọc/ghi), ui_invoke, ui_set_value
+ *  medium  nhấp (kể cả nhấn/nhả nút chuột), kéo, vẽ (draw), gõ chữ thường, phím thường, mở ứng dụng, chuyển cửa sổ, clipboard (đọc/ghi), ui_invoke, ui_set_value
  *  high    tổ hợp hệ thống (Win+R, Alt+F4, Ctrl+Shift+Esc, Ctrl+W/Q…), gõ vào ô mật khẩu/UAC/cài đặt bảo mật, vào shell, lệnh phá hủy
  *  blocked không bao giờ chạy (kể cả khi người dùng duyệt): Ctrl+Alt+Del, Win+L, mở tệp thực thi/đường dẫn tuỳ ý, desktop bảo mật
  */
@@ -165,7 +165,7 @@ export function classifyAction(a: CuAction, focus?: FocusInfo | null): RiskAsses
       for (const st of a.steps) { const r = classifyAction(st, f); if (rank[r.risk] > rank[worst.risk]) worst = r; if (r.sensitive) worst = { ...worst, sensitive: true }; }
       return worst;
     }
-    case "click": case "drag": case "mouse_button": {
+    case "click": case "drag": case "draw": case "mouse_button": {
       if (isUacWindow(f)) return done("high", ["high:uac"]);
       if (isSecurityWindow(f)) return done("high", ["high:security"]);
       if (isFocusUnknown(f)) return done("high", ["high:focus-unknown"]);
