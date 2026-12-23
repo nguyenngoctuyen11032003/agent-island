@@ -23,4 +23,15 @@ describe("BargeDetector", () => {
   it("không ngắt trong lúc đo nền", () => {
     expect(feed(new BargeDetector(), 0.5, 300)).toBe(false);
   });
+  it("biết mức loa và khử vọng tốt: người nói nhỏ (RMS 0,018, dưới mức sàn cũ 0,03) vẫn chen được", () => {
+    const d = new BargeDetector();
+    for (let t = 0; t < 2000; t += 50) expect(d.push(0.003, 50, 0.1)).toBe(false);
+    let hit = false;
+    for (let t = 0; t < 500; t += 50) hit = d.push(0.018, 50, 0.1) || hit;
+    expect(hit).toBe(true);
+  });
+  it("biết mức loa: tiếng vọng còn sót nhỏ, dao động theo loa, không tự ngắt lời", () => {
+    const d = new BargeDetector();
+    for (let t = 0; t < 20_000; t += 50) { const ref = 0.05 + 0.1 * Math.abs(Math.sin(t / 240)); expect(d.push(0.003 + ref * 0.06, 50, ref)).toBe(false); }
+  });
 });
