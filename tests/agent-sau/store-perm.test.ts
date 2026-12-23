@@ -15,11 +15,11 @@ class Res extends EventEmitter { body = ""; writableEnded = false; destroyed = f
 const NOW = Date.now() - 600_000;
 const ev = (type: AgentEvent["type"], dt: number, x: Partial<AgentEvent> = {}): AgentEvent => ({ sessionId: "s1", type, ts: NOW + dt, source: "cli", cwd: "C:\\w\\demo", ...x });
 
-let dir = "", store: SessionStore, broker: PermissionBroker;
+let dir = "", store: SessionStore, broker: PermissionBroker, mono = 0;
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "sau-"));
   store = new SessionStore(join(dir, "s.json"));
-  broker = new PermissionBroker();
+  broker = new PermissionBroker({ mono: () => mono });
   linkPermissionWaits(store, broker);
   // như app/notices.ts: sự kiện chứng tỏ đã trả lời ở terminal thì gỡ thẻ
 });
@@ -138,7 +138,7 @@ describe("trả lời ở terminal (hook đóng kết nối)", () => {
   it("hết giờ giữ (590 s) hay bấm 'Trả lời ở terminal': terminal vẫn đang hỏi, giữ 'Cần bạn'", () => {
     apply(ev("prompt", 0));
     const a = ask(20, "Bash");
-    a.req.expiresAt = Date.now() - 1; a.res.close();
+    mono += 590_000; a.res.close();
     expect(s().state).toBe("waiting");
     const b = ask(40, "Edit");
     broker.decide(b.req.id, "terminal");

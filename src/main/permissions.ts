@@ -34,6 +34,8 @@ export interface BrokerOptions {
    * còn giữ mã cũ không thể cho phép NHẦM một yêu cầu khác của lần chạy sau.
    */
   firstId?: number;
+  /** Đồng hồ đơn điệu (test thay được): giờ máy bị chỉnh giữa lúc chờ không được biến "đã trả lời ở terminal" thành "hết giờ". */
+  mono?: () => number;
 }
 
 /** Kết nối của hook đã đóng / đã ghi xong (sự kiện 'close' có thể chưa kịp phát). Thuộc tính vắng (response bọc/giả) coi như còn sống. */
@@ -50,13 +52,14 @@ const validAlwaysChoice = (v: unknown): v is AlwaysChoice => {
 /** Duyệt hàng loạt "allow" chỉ cho yêu cầu đọc đủ ở thẻ: không nguy hiểm, không bị cắt, không câu hỏi, không phải kế hoạch. */
 export const batchAllowable = (p: PermissionView): boolean => !p.danger && !p.truncated && !p.questions && p.tool !== "ExitPlanMode" && p.tool !== "AskUserQuestion";
 
-interface Pending { req: PermissionRequest; res: ServerResponse; payload: Record<string, unknown>; source: "claude" | "codex"; timer?: NodeJS.Timeout }
+interface Pending { req: PermissionRequest; res: ServerResponse; payload: Record<string, unknown>; source: "claude" | "codex"; since: number; timer?: NodeJS.Timeout }
 
 /** Giữ các yêu cầu quyền đang chờ (kết nối HTTP của hook mở sẵn). */
 export class PermissionBroker {
   private seq = 0;
   private pending = new Map<number, Pending>();
   private holdMs: number;
+  private mono: () => number;
   onChange: () => void = () => {};
   /** Đã trả lời hook (island/điện thoại/hệ thống). Người tích hợp ghi nhật ký và tạo quy tắc "luôn cho phép" từ `opts.alwaysChoice` ở đây. */
   onDecided: (view: PermissionRequest, result: "allow" | "deny" | "terminal", opts: DecideOptions, by: DecidedBy) => void = () => {};
@@ -64,6 +67,7 @@ export class PermissionBroker {
   onClosed: (view: PermissionRequest, reason: ClosedReason) => void = () => {};
 
   constructor(opts: BrokerOptions = {}) {
+    this.mono = opts.mono ?? (() => performance.now());
     this.holdMs = Number.isFinite(opts.holdMs) && opts.holdMs! > 0 ? Math.min(opts.holdMs!, PERMISSION_HOLD_MS) : PERMISSION_HOLD_MS;
     if (Number.isSafeInteger(opts.firstId) && opts.firstId! > 0) this.seq = opts.firstId! - 1;
   }
@@ -109,7 +113,7 @@ export class PermissionBroker {
     }
     // Hook đã bỏ đi trước khi kịp giữ (hủy ngay, terminal đã trả lời): đừng giữ yêu cầu "ma" mà 'close' sẽ không bao giờ dọn.
     if (gone(res)) return req;
-    const entry: Pending = { req, res, payload, source };
+    const entry: Pending = { req, res, payload, source, since: this.mono() };
     this.pending.set(req.id, entry);
     // Người dùng trả lời ở terminal (hoặc hook hết giờ) => hook bị hủy => kết nối đóng.
     res.on("close", () => this.closed(req.id));
@@ -134,10 +138,13 @@ export class PermissionBroker {
     return p;
   }
 
+  /** Kết nối đóng lúc này là vì hết hạn giữ hay vì đã trả lời ở terminal. */
+  private reasonOf(p: Pending): ClosedReason { return this.mono() - p.since >= this.holdMs - EXPIRY_SLACK_MS ? "expired" : "closed"; }
+
   private closed(id: number, reasonOverride?: ClosedReason) {
     const p = this.take(id);
     if (!p) return;
-    const reason = reasonOverride ?? (Date.now() >= (p.req.expiresAt ?? Infinity) - EXPIRY_SLACK_MS ? "expired" : "closed");
+    const reason = reasonOverride ?? this.reasonOf(p);
     this.safe(() => this.onClosed(p.req, reason));
     this.onChange();
   }
@@ -192,7 +199,7 @@ export class PermissionBroker {
     }
     if (delivered) this.safe(() => this.onDecided(p.req, decision, by === "system" ? o : { ...o, by }, by));
     // Hook đã đi mất trước khi ta kịp trả lời (người dùng đã trả lời ở terminal): báo "đóng", không ghi quyết định nào.
-    else this.safe(() => this.onClosed(p.req, Date.now() >= (p.req.expiresAt ?? Infinity) - EXPIRY_SLACK_MS ? "expired" : "closed"));
+    else this.safe(() => this.onClosed(p.req, this.reasonOf(p)));
     this.onChange();
     return delivered;
   }

@@ -107,6 +107,11 @@ describe("đồng hồ, máy ngủ, mở lại app", () => {
     start(); w.pass(30_000); w.sweep(); w.shiftWall(-3_600_000); w.pass(20_000); w.sweep(); w.shiftWall(7_200_000); w.pass(20_000); w.sweep();
     expect(st()).toBe("running"); H("a", "Stop"); expect(st()).toBe("done");
   });
+  it("giờ máy nhảy tới 1 giờ khi đang chờ duyệt: trả lời ở terminal vẫn hết 'cần bạn' ngay, không bị coi là hết giờ", () => {
+    start(); bash("a", "1"); const id = w.ask(hook("a", "PermissionRequest", w.now, { tool_name: "Bash", tool_input: { command: "npm test" } }));
+    w.pass(5000); w.shiftWall(3_600_000); w.sweep(); w.responses.get(id)!.close();
+    expect(st()).toBe("running");
+  });
   it("ngủ 9 tiếng khi đang chờ duyệt: dậy vẫn 'cần bạn' đúng một thẻ hoặc trả về terminal, không bao giờ tự cho phép", () => {
     start(); const id = w.ask(hook("a", "PermissionRequest", w.now, { tool_name: "Bash", tool_input: { command: "npm publish" } }));
     w.pass(9 * 3_600_000); w.sweep();

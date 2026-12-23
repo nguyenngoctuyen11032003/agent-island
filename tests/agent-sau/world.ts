@@ -46,7 +46,7 @@ export class World {
     s.pidAlive = (p) => this.alive.has(p);
     return s;
   }
-  private newBroker() { const b = new PermissionBroker({ firstId: Date.now() }); linkPermissionWaits(this.store, b); return b; }
+  private newBroker() { const b = new PermissionBroker({ firstId: Date.now(), mono: () => this.mono }); linkPermissionWaits(this.store, b); return b; }
 
   /** Thời gian thật trôi qua. */
   pass(ms: number) { this.mono += ms; vi.advanceTimersByTime(ms); }
