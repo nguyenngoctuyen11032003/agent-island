@@ -62,8 +62,8 @@
 .inb-missed-more { color: var(--ai-fg-muted); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); padding-left: var(--ai-sp-3); }
 .inb-missed-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ai-sp-2); }
 
-/* ---- danh sách ảo hóa ---- */
-.inb-scroll { position: relative; height: clamp(180px, calc(var(--tall-h, 468px) - 250px), 460px); overflow-y: auto; overscroll-behavior: contain; border-radius: var(--ai-r-md); outline: none; scrollbar-width: thin; scrollbar-color: var(--ai-surface-hover) transparent; contain: strict; }
+/* ---- danh sách ảo hóa: chiều cao trong CSS là mức ban đầu, VirtualList đo rồi đặt đúng phần còn lại của khung ---- */
+.inb-scroll { position: relative; height: clamp(180px, calc(var(--tall-h, 468px) - 250px), 460px); overflow-y: auto; overscroll-behavior: contain; border-radius: var(--ai-r-md); outline: none; scrollbar-width: auto; scrollbar-color: auto; contain: strict; }
 .inb-scroll:focus-visible { box-shadow: var(--ai-ring); }
 .inb-spacer { position: relative; width: 100%; }
 /* Viền trong suốt 2 px tạo khoảng cách giữa các hàng mà vẫn giữ chiều cao cố định (ROW_HEIGHT × hệ số chữ, tính ở InboxTab). Hàng 2 dòng: meta + tiêu đề·xem trước. */

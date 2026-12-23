@@ -12,7 +12,8 @@ import { MissedCards } from "./calendar/MissedCards";
 import { NowCard, nowEventOf } from "./calendar/NowCard";
 import { Empty, Skeleton } from "./calendar/Placeholders";
 import { TzBanner } from "./calendar/TzBanner";
-import { dayLabel, timeOf } from "./calendar/format";
+import { DateLabel } from "./calendar/DateLabel";
+import { timeOf } from "./calendar/format";
 import { useCalendar } from "./calendar/useCalendar";
 import { Button, ErrorState, IconButton } from "./design";
 import { LangContext, useT } from "./i18n";
@@ -79,7 +80,7 @@ export function CalendarTab({ now, setToast, snap }: IslandTabProps) {
       <InVhead><header className="cal-head">
         <div className="cal-head-tx">
           <h2>{t("calendar.today")}</h2>
-          <span className="cal-date">{dayLabel(now, lang)}</span>
+          <DateLabel ms={now} lang={lang} />
         </div>
         <IconButton className="cal-refresh" icon="refresh" label={t("calendar.refresh")} onClick={refresh} loading={state.loading} />
       </header></InVhead>

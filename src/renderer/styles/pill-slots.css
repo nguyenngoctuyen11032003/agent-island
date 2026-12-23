@@ -19,7 +19,8 @@
 :where(.island.pill) .nte-island-rec { top: 50%; transform: translateY(-50%); right: var(--ai-sp-2); }
 
 /* Phần phụ cạnh viên thuốc (hồ sơ, chip tải, MovieEdge) đứng cùng hàng, bên trái; chấm ghi âm vẫn tuyệt đối ở mép phải. */
-:where(.island.pill) .content { display: flex; align-items: center; gap: var(--ai-sp-2); }
+/* Chừa khung bung/thông báo đang mờ đi lúc thu về viên thuốc: thành hàng flex thì nó bị co lại theo nội dung, cột bên phải nhảy sang trái (đo thật: 82 px) ngay khung hình đầu. */
+:where(.island.pill) .content:not(:has(> .expanded, > .notice)) { display: flex; align-items: center; gap: var(--ai-sp-2); }
 :where(.island.pill) .content > button.pill { flex: 1 1 0; min-width: 0; }
 :where(.island.pill) .content > :is(.prf-badge, .ent-chips, .ent-edge) { order: -1; flex: none; width: auto; height: auto; margin-inline-start: var(--ai-sp-3); }
 :where(.island.pill) .content > .ent-chips { flex-direction: row; max-width: 180px; overflow: hidden; }

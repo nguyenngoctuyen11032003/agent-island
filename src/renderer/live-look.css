@@ -64,11 +64,11 @@
 
 /* --- Dock: các biểu tượng nằm thẳng trên nền đen, trang đang mở sáng màu của nó --- */
 .stage .expanded .dock { border: 0; background: transparent; padding: 2px 0 0; min-height: 34px; margin-top: var(--ai-sp-1); border-radius: 0; box-shadow: none; }
-.stage .iv-frame[data-flip] .expanded .dock { background: var(--bg); } /* lúc đang mở/thu dock đè lên nội dung */
+.stage .iv-frame[data-flip] .expanded .dock { background: var(--bg); box-shadow: 0 var(--ai-sp-3) 0 var(--bg); } /* lúc đang mở/thu dock đè lên nội dung; bóng đặc không nhòe che nốt dải lề dưới dock, kẻo chữ lộ ra ở đó */
 /* Kính lỏng: nền island trong mờ nên dải đặc trên hiện ra rồi biến mất đánh phụt. Đưa dải đặc xuống ::before và cho mờ vào/ra (chỉ opacity). */
 .stage.glass .expanded .dock { isolation: isolate; }
-.stage.glass .expanded .dock::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--bg); opacity: 0; transition: opacity var(--ai-dur-fast) var(--ai-ease-out); }
-.stage.glass .iv-frame[data-flip] .expanded .dock { background: transparent; }
+.stage.glass .expanded .dock::before { content: ""; position: absolute; inset: 0 0 calc(var(--ai-sp-3) * -1); z-index: -1; pointer-events: none; background: var(--bg); opacity: 0; transition: opacity var(--ai-dur-fast) var(--ai-ease-out); }
+.stage.glass .iv-frame[data-flip] .expanded .dock { background: transparent; box-shadow: none; }
 .stage.glass .iv-frame[data-flip] .expanded .dock::before { opacity: 1; }
 .expanded .dock .dock-btn { color: color-mix(in srgb, var(--fg) 58%, transparent); }
 .expanded .dock .dock-btn:hover { color: var(--fg); background: var(--lz-tile); }
@@ -102,8 +102,8 @@
 .expanded .home-empty .lz-ticks { width: 70%; margin: var(--ai-sp-3) auto 0; }
 .expanded .home-empty .hint { font-size: var(--is-fs-12); }
 .expanded .home > .card.agents-card .row { padding-inline: 0 var(--ai-sp-1); }
-.lz-strip { display: inline-flex; align-items: center; gap: 3px; }
-.lz-strip i { width: 14px; height: 4px; border-radius: 4px; background: color-mix(in srgb, var(--fg) 22%, transparent); }
+.lz-strip { display: inline-flex; align-items: center; gap: 3px; flex: 0 1 auto; min-width: 0; overflow: hidden; }
+.lz-strip i { flex: 0 1 14px; min-width: 4px; width: 14px; height: 4px; border-radius: 4px; background: color-mix(in srgb, var(--fg) 22%, transparent); }
 .lz-strip i.running { background: var(--run); } .lz-strip i.done { background: var(--done); } .lz-strip i.needs { background: var(--wait); }
 .expanded .agent-row .title { font-size: var(--is-fs-13); }
 .expanded .agent-row .time, .expanded .ab-row .ab-time { font-size: var(--is-fs-13); font-weight: 500; font-variant-numeric: tabular-nums; color: var(--mut); }

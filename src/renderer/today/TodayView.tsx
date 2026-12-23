@@ -4,7 +4,8 @@ import type { Conflict, MissedMeeting, PrepareCard, SnoozeChoice, TimelineEntry,
 import { AccountNotes } from "../calendar/AccountNotes";
 import { AfterMeetingHint } from "../calendar/AfterMeetingHint";
 import { ConflictList } from "../calendar/ConflictList";
-import { dayLabel, timeOf } from "../calendar/format";
+import { DateLabel } from "../calendar/DateLabel";
+import { timeOf } from "../calendar/format";
 import { useTc } from "../calendar/i18n";
 import {
   afterMeeting, conflictLines, conflictPartners, conflictsSoon, groupTimeline, hasCalendarSource, notMeetingTarget, offlineInfo, pickHero, reminderFor, shouldPrepare,
@@ -72,7 +73,7 @@ export function TodayView(p: TodayViewProps) {
     <header className="cal-head">
       <div className="cal-head-tx">
         <h2>{t("today")}</h2>
-        <span className="cal-date">{dayLabel(now, lang)}</span>
+        <DateLabel ms={now} lang={lang} />
       </div>
       <IconButton className="cal-refresh" icon="refresh" label={t("refresh")} onClick={p.onRefresh} loading={!!state?.loading} />
     </header>

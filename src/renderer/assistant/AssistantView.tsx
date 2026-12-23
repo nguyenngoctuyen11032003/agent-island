@@ -46,7 +46,7 @@ import { useWinDictation } from "./useWinDictation";
 import { MessageItem, type MessageHandlers } from "./MessageItem";
 import { ModelPicker } from "./ModelPicker";
 import { findModel, providerState, shortName, usable, type ModelChoice } from "./models";
-import { nearBottom, stickAfterScroll } from "./scroll";
+import { nearBottom, stickAfterScroll, stickEnd } from "./scroll";
 import { parseOrbChatSettings, withHotkey } from "../../core/orb-chat";
 import { orbChatLabels } from "../orb/useOrbChat";
 import * as io from "./transport";
@@ -61,14 +61,6 @@ const OLDER_STEP = 30;
 /** Đang trò chuyện mà tin nhiều lên: giữ các tin đã dựng tới mức này rồi mới bỏ bớt từ đầu. */
 const RENDER_MAX = 60;
 const SWITCH_CODES = new Set(["not_installed", "not_logged_in", "rate_limited"]);
-
-/** Bám đáy. Riêng thẻ lỗi cao hơn khung thì dừng ở ĐẦU thẻ: thấy lỗi gì trước, rồi mới tới các bước. */
-function stickEnd(el: HTMLElement): void {
-  const row = el.lastElementChild;
-  const over = row?.querySelector(".aix-err") ? row.getBoundingClientRect().height - el.clientHeight : 0;
-  el.scrollTop = el.scrollHeight;
-  if (row && over > 0) el.scrollTop += row.getBoundingClientRect().top - el.getBoundingClientRect().top - 14; // 14 = dải mờ mép trên
-}
 
 export function AssistantView({ snap, focusSignal, autoListen, setToast }: { snap: Snapshot; focusSignal: number; autoListen: number; setToast(m: string): void }) {
   const t = useT();

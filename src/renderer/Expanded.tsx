@@ -11,6 +11,7 @@ import { Icon } from "./icons";
 import { useMeasured } from "./useMeasured";
 import { DUR } from "./design/tokens";
 import { useDockScroll } from "./useDockScroll";
+import { useSteadyPress } from "./input/steady-press";
 import { tabMemory } from "./island/tab-memory";
 import { KeyHints } from "./input/KeyHints";
 import { FeatureBoundary } from "./FeatureBoundary";
@@ -104,7 +105,7 @@ export function Expanded({ snap, pinned, view, target, setView, focusSignal, aut
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const [fgExe, setFgExe] = useState("");
   const toggleProf = () => { if (!profOpen) void window.island.profile.invoke("foreground").then((x: unknown) => setFgExe(typeof x === "string" ? x : ""), () => setFgExe("")); setProfOpen((v) => !v); };
-  const ref = useMeasured(useCallback((h: number) => onHeight(h), [onHeight]));
+  const ref = useMeasured(useCallback((h: number) => onHeight(h), [onHeight]), view);
   // Nút chỉ hiện khi có lý do (quy tắc thông minh: core/dock-smart.ts): lõi phổ quát + tab theo ngữ cảnh/lĩnh vực.
   const unordered: DockBtn[] = buildDockButtons(snap, [...CORE_DOCK, ...ISLAND_TABS]);
   // Cài đặt › Chung › Tab: thứ tự và tab ẩn (tab đang mở luôn hiện).
@@ -130,6 +131,7 @@ export function Expanded({ snap, pinned, view, target, setView, focusSignal, aut
   const dockRef = useRef<HTMLDivElement>(null);
   const dockScrollRef = useRef<HTMLDivElement>(null);
   useDockScroll(dockScrollRef, goal);
+  useSteadyPress(dockRef);
   const [rov, setRov] = useState<string | null>(null);
   const dockIds = [...dock.filter((b) => b.show).map((b) => b.id as string), "settings", "pin"];
   const tabbable = rov && dockIds.includes(rov) ? rov : dockIds.includes(goal) ? goal : dockIds[0];

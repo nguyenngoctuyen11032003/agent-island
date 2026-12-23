@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { scrollToReveal, visibleWindow } from "../../src/renderer/inbox/virtual";
+import { fitHeight, scrollToReveal, visibleWindow } from "../../src/renderer/inbox/virtual";
 
 describe("visibleWindow", () => {
   const base = { rowHeight: 50, viewportHeight: 300, overscan: 2 };
@@ -37,4 +37,13 @@ describe("scrollToReveal", () => {
   it("hàng đã thấy: không cuộn", () => expect(scrollToReveal({ ...p, scrollTop: 100, index: 3 })).toBe(100));
   it("hàng ở trên: cuộn lên vừa đủ", () => expect(scrollToReveal({ ...p, scrollTop: 300, index: 2 })).toBe(100));
   it("hàng ở dưới: cuộn xuống vừa đủ", () => expect(scrollToReveal({ ...p, scrollTop: 0, index: 10 })).toBe(350));
+});
+
+describe("fitHeight: danh sách vừa khít khung", () => {
+  it("lấy đúng phần còn lại, để chân trang nằm trong khung", () => expect(fitHeight({ avail: 470, others: 190, rowHeight: 70 })).toBe(280));
+  it("chật quá vẫn còn hai hàng; rộng quá thì dừng ở trần", () => {
+    expect(fitHeight({ avail: 400, others: 380, rowHeight: 70 })).toBe(140);
+    expect(fitHeight({ avail: 2000, others: 100, rowHeight: 70 })).toBe(460);
+  });
+  it("số đo hỏng (max-height: none) thì giữ chiều cao trong CSS", () => expect(fitHeight({ avail: NaN, others: 100, rowHeight: 70 })).toBeNull());
 });

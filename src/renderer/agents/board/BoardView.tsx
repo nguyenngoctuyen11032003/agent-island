@@ -148,8 +148,10 @@ export function BoardRow({ it, now, bt, te, lang, pinned, renamed, actions, summ
             {snoozedAt && <span className="ab-snz" title={bt("snoozedNote")}><Icon name="clock" size={12} />{bt("snoozedUntil", { t: clockText(snoozedAt, lang) })}</span>}
             {pinned && <Icon name="pin" size={12} />}
             <span className="ab-gap" />
-            {it.context !== undefined && <span className={`ab-ctx ${it.context >= 85 ? "hot" : it.context >= 70 ? "warm" : ""}`} title={bt("ctxTitle", { n: Math.round(it.context) })}>{Math.round(it.context)}%</span>}
-            {time && <span className="ab-time">{time}</span>}
+            {(it.context !== undefined || time) && <span className="ab-when">
+              {it.context !== undefined && <span className={`ab-ctx ${it.context >= 85 ? "hot" : it.context >= 70 ? "warm" : ""}`} title={bt("ctxTitle", { n: Math.round(it.context) })}>{Math.round(it.context)}%</span>}
+              {time && <span className="ab-time">{time}</span>}
+            </span>}
           </div>
           <div className="ab-l2">
             <span className="ab-head">{line.head}</span>

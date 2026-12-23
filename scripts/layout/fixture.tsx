@@ -243,7 +243,7 @@ const CORE_TABS = ["home", "assistant", "agents", "timer", "notes", "clip", "sys
 let baseSnap: Snapshot | null = null;
 /** Dock "điển hình": người dùng bật vừa phải. exp-home-dense hiện mọi tab (xấu nhất). */
 const TYPICAL_DOCK = ["assistant", "agents", "timer", "notes", "system", "today", "calendar", "inbox", "controls"];
-async function richSnap(lang: Lang, dense = false): Promise<Snapshot> {
+async function richSnap(lang: Lang, dense = false, long = false): Promise<Snapshot> {
   if (!baseSnap) baseSnap = await window.island.invoke<Snapshot>("state:get");
   const s = structuredClone(baseSnap);
   // Chỉ bật module có dữ liệu giả xác định; audio/game/chips/study/profile đọc máy thật nên giữ tắt (trang chủ không hiện thẻ lỗi).
@@ -255,6 +255,11 @@ async function richSnap(lang: Lang, dense = false): Promise<Snapshot> {
     session("done", { id: "s3", displayName: "docs-site", doneAt: NOW - 60_000, currentAction: undefined }),
     session("idle", { id: "s4", displayName: "mobile-app", source: "desktop" }),
   ];
+  // Tên phiên, dự án, việc đang làm đều rất dài (và nhiều phiên): phần quan trọng (tên, trạng thái, nút) không được mất.
+  if (long) {
+    sessions.forEach((x, i) => { x.displayName = x.projectName = `he-thong-quan-ly-khach-hang-doanh-nghiep-${i + 1}`; x.cwd = `C:\\work\\cong-ty\\${x.projectName}`; x.currentAction = "Bash: npm run build -- --mode production --config vite.config.production.ts && npm run deploy:staging"; });
+    for (let i = 0; i < 8; i++) sessions.push(session(i % 3 ? "running" : "waiting", { id: `l${i}`, displayName: `dich-vu-thanh-toan-truc-tuyen-khu-vuc-${i}`, projectName: `dich-vu-thanh-toan-truc-tuyen-khu-vuc-${i}`, cwd: `C:\\work\\dich-vu-${i}`, currentAction: "Read: src/modules/thanh-toan/kiem-tra-hoa-don-dien-tu.service.ts", ...(i % 3 ? {} : { waitingMessage: "Claude cần quyền chạy lệnh dọn thư mục build trước khi đóng gói bản phát hành mới", waitingReason: "permission" as const, waitingSince: NOW - 3_700_000 }) }));
+  }
   s.sessions = sessions;
   s.permissions = [perm()];
   const allTabs = [...CORE_TABS.filter((x) => x !== "home"), ...ISLAND_TABS.map((t) => t.id)];
@@ -306,7 +311,7 @@ export interface FxApi {
   mount(id: string, o: { lang: Lang; textScale: number }): Promise<void>;
 }
 const api: FxApi = {
-  ids: () => ({ pills: Object.keys(PILLS), notices: Object.keys(NOTICES), expanded: [...CORE_TABS, ...ISLAND_TABS.map((t) => t.id)].filter((x, i, a) => a.indexOf(x) === i).map((x) => `exp-${x}`).concat(["exp-home-dense"]).concat([...CORE_TABS, ...ISLAND_TABS.map((t) => t.id)].filter((x, i, a) => a.indexOf(x) === i).map((x) => `expfull-${x}`)), bubbles: ["bubbles-pair", ...Object.keys(MEDIA_AGENT)] }),
+  ids: () => ({ pills: Object.keys(PILLS), notices: Object.keys(NOTICES), expanded: [...CORE_TABS, ...ISLAND_TABS.map((t) => t.id)].filter((x, i, a) => a.indexOf(x) === i).map((x) => `exp-${x}`).concat(["exp-home-dense"]).concat([...CORE_TABS, ...ISLAND_TABS.map((t) => t.id)].filter((x, i, a) => a.indexOf(x) === i).map((x) => `expfull-${x}`)).concat(["expfull-agents-focus", "expfull-home-long", "expfull-agents-long", "expfull-agents-long-focus"]), bubbles: ["bubbles-pair", ...Object.keys(MEDIA_AGENT)] }),
   async prepare() { await richSnap("vi"); },
   async mount(id, { lang, textScale }) {
     document.documentElement.style.setProperty("--ai-text-scale", String(textScale));
@@ -319,10 +324,15 @@ const api: FxApi = {
     else if (id === "bubbles-pair") node = <BubblesScene lang={lang} />;
     else if (MEDIA_AGENT[id]) node = <MediaAgentScene lang={lang} {...MEDIA_AGENT[id]!} />;
     else if (id === "exp-home-dense") node = <ExpandedScene key={id} lang={lang} view="home" snap={await richSnap(lang, true)} />;
-    else if (id.startsWith("expfull-")) node = <ExpandedScene key={id} lang={lang} view={id.slice(8)} snap={await richSnap(lang)} full />;
+    else if (id.startsWith("expfull-")) node = <ExpandedScene key={id} lang={lang} view={id.slice(8).replace(/-(long|focus)/g, "")} snap={await richSnap(lang, false, id.includes("-long"))} full />;
     else if (id.startsWith("exp-")) node = <ExpandedScene key={id} lang={lang} view={id.slice(4)} snap={await richSnap(lang)} />;
     else throw new Error(`Cảnh không tồn tại: ${id}`);
     mountNode(node);
+    // Hàng có tiêu điểm hiện cụm nút phụ như khi rê chuột: hàng "Cần bạn" (bốn nút) là trường hợp chật nhất.
+    if (id.endsWith("-focus")) {
+      for (let i = 0; i < 40 && !document.querySelector("#__fx .ab-needs .ab-main"); i++) await new Promise((r) => setTimeout(r, 50));
+      document.querySelector<HTMLElement>("#__fx .ab-needs .ab-main")?.focus({ preventScroll: true });
+    }
     if (PILLS[id]?.hover) {
       await new Promise((r) => setTimeout(r, 60));
       document.querySelector("button.pill")?.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }));

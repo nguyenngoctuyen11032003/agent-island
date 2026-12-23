@@ -11,12 +11,18 @@
 //  - clipped   : chữ bị cắt cứng (overflow ẩn, không có dấu …).
 //  - misaligned: hai mục cùng hàng lệch tâm dọc > MAX_MISALIGN.
 //  - edge-align: các khối rộng trong một tab lệch mép trái/phải so với nhau (> EDGE_ALIGN).
+//  - squeezed  : chữ bị ép còn (gần) 0 px bề rộng nên biến mất hẳn (không kịp hiện một ký tự và dấu …). Mục cố ý thu gọn có `data-clip-ok`.
+//  - unscaled  : chữ không lớn theo Cài đặt › Giao diện (--ai-text-scale): ở chữ 200% mà cỡ chữ quy về 100% còn dưới MIN_FS.
 //  - offcenter : cụm nội dung của viên thuốc lệch giữa > MAX_OFFCENTER (khi không có huy hiệu neo bên ngoài).
 
 export const MIN_GAP = 3;
 export const MIN_EDGE = 6;
 export const MAX_MISALIGN = 3;
 export const MAX_OFFCENTER = 3;
+/** Cỡ chữ nhỏ nhất (px ở chữ 100%) của mọi dòng chữ trong island. */
+export const MIN_FS = 8;
+/** Con số nằm trong hình có đường kính cố định (vòng đếm, huy hiệu dock) và chữ cái thay ảnh bìa nhạc (là hình, không phải chữ để đọc) có trần cỡ chữ để không tràn khỏi hình: không xét luật unscaled. */
+export const CAPPED = ["ros-n", "badge-n", "rr-n", "inb-badge", "cover"];
 /** Phần đệm bớt đi so với chữ (sp-3) khi một hình bo tròn đồng tâm nằm ở đầu viên. */
 export const ROUND_END = { "ros-ring": 6, "inb-pill": 6, "ros-chip": 4 };
 /** Luật khoảng cách theo lớp của hàng (bộ chọn đơn giản: tên lớp). `max` = khoảng cách tối đa giữa hai mục liền kề. */
@@ -117,7 +123,7 @@ export function findGaps(nodes, ix = index(nodes)) {
     for (const row of rowsOf(kids)) {
       for (let i = 0; i + 1 < row.length; i++) {
         const p = row[i], q = row[i + 1];
-        const gap = q.rect.x - right(p.rect);
+        const gap = Math.round((q.rect.x - right(p.rect)) * 10) / 10; // tọa độ thu được đã làm tròn 0,01 px: đúng 3 px có thể ra 2,99
         const where = `${n.label} › ${p.label} ↔ ${q.label}`;
         // Vạch/chấm trang trí dày đặc (sóng âm, vòng xoay) có khoảng cách nhỏ theo thiết kế: không xét.
         const bare = (k) => !k.hasText && !k.icon && ix.kids[k.id].length === 0 && k.rect.w <= 8;
@@ -151,10 +157,21 @@ export function findClipped(nodes) {
   for (const n of nodes) {
     if (!n.hasText || n.okClip) continue;
     const clips = n.ox === "hidden" || n.ox === "clip";
-    if (clips && n.sw > n.cw + 1 && n.tov !== "ellipsis" && n.cw > 0) out.push({ kind: "clipped", where: n.label, scroll: n.sw, client: n.cw });
+    // text-overflow không có tác dụng với chữ nằm trực tiếp trong khung flex/grid: chữ bị cắt cứng dù CSS có ghi "ellipsis".
+    const dots = n.tov === "ellipsis" && !/flex|grid/.test(n.display);
+    if (clips && n.sw > n.cw + 1 && !dots && n.cw > 0) out.push({ kind: "clipped", where: n.label, scroll: n.sw, client: n.cw });
     if ((n.oy === "hidden" || n.oy === "clip") && !n.clamp && n.sh > n.ch + 2 && n.ch > 0) out.push({ kind: "clipped", where: `${n.label} (dọc)`, scroll: n.sh, client: n.ch });
   }
   return out;
+}
+
+/** Chữ bị ép mất hẳn: `squeezed` do collect.mjs thu riêng (hộp rộng ~0 không có mặt trong `nodes`). */
+export const findSqueezed = (list = []) => list.map((q) => ({ kind: "squeezed", where: `${q.label}@${q.near}`, client: q.cw, scroll: q.sw }));
+
+/** Chữ không theo cỡ chữ người dùng đặt. `scale` = 1 thì không xét được. */
+export function findUnscaled(nodes, scale = 1) {
+  if (!(scale > 1)) return [];
+  return nodes.filter((n) => n.hasText && n.fs > 0 && n.fs / scale < MIN_FS && !CAPPED.some((c) => hasCls(n.label, c))).map((n) => ({ kind: "unscaled", where: n.label, fs: n.fs }));
 }
 
 /** Mục truncated (có dấu …): thông tin, không phải lỗi. */
@@ -235,6 +252,8 @@ export function analyze(data) {
     ...findGaps(nodes, ix),
     ...findBounds(nodes, frame, ix),
     ...findClipped(nodes),
+    ...findSqueezed(data.squeezed),
+    ...findUnscaled(nodes, data.scale),
     ...findMisaligned(nodes, ix),
     ...findOffCenter(nodes, ix),
     ...findEdgeAlign(nodes, ix),
