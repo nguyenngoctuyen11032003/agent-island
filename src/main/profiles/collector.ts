@@ -126,8 +126,11 @@ export function createSignalCollector(deps: CollectorDeps): SignalCollector {
     capBusy = true; capAt = now();
     try {
       const meeting = safe(inp.meetingApps, undefined);
-      const r = deps.readCapture ? await deps.readCapture(meeting ?? []) : await readCapture({ query: realRegQuery, ...(meeting ? { meetingApps: meeting } : {}) });
+      let unknown = false;
+      const query = (k: string) => realRegQuery(k).catch((e) => { unknown = true; throw e; });
+      const r = deps.readCapture ? await deps.readCapture(meeting ?? []) : await readCapture({ query, ...(meeting ? { meetingApps: meeting } : {}) });
       if (!running) return;
+      if (unknown) { capAt = -Infinity; return; } // không đọc được ≠ hết chia sẻ: giữ kết quả cũ, nhịp tới đọc lại
       const changed = r.screenShare !== cap.screenShare || r.apps.join("|") !== cap.apps.join("|");
       cap = r;
       if (changed) emit();

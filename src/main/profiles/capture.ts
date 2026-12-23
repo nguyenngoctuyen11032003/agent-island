@@ -92,8 +92,9 @@ export interface CaptureDeps {
   maxActiveAgeMs?: number;
 }
 
-export const realRegQuery = (key: string): Promise<string> => new Promise((res) => {
-  execFile("reg.exe", ["query", key, "/s"], { timeout: 4000, windowsHide: true, maxBuffer: 2 << 20 }, (_e, out) => res(out ?? ""));
+/** Khóa không có → chuỗi rỗng (không ai dùng). Quá giờ (máy đang nghẽn) hoặc không chạy được reg.exe → ném: "không biết", bên gọi giữ kết quả cũ. */
+export const realRegQuery = (key: string): Promise<string> => new Promise((res, rej) => {
+  execFile("reg.exe", ["query", key, "/s"], { timeout: 4000, windowsHide: true, maxBuffer: 2 << 20 }, (e, out) => (e && (e.killed || typeof e.code === "string") ? rej(e) : res(out ?? "")));
 });
 
 export function classifyCapture(entries: readonly CaptureEntry[], meetingApps: readonly string[], ignore: readonly string[] = ["agentisland"]): CaptureResult {

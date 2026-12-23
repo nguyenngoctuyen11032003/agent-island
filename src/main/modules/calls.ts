@@ -1,7 +1,7 @@
-import { execFile } from "node:child_process";
 import { uptime } from "node:os";
 import type { MainModule, ModuleContext, ModuleHost } from "./host";
 import { isPowerSaving, isSystemPaused, onSystemPause } from "../power";
+import { realRegQuery } from "../profiles/capture";
 import { consentWatch } from "../profiles/consent-watch";
 import { callsIntervalMs } from "../../core/poll-pace";
 
@@ -42,7 +42,8 @@ export function parseConsent(out: string, kind: "mic" | "cam", ignorePath?: stri
   return res;
 }
 
-const query = (cap: string) => new Promise<string>((res) => execFile("reg.exe", ["query", `${BASE}\\${cap}`, "/s"], { timeout: 4000, windowsHide: true, maxBuffer: 2 << 20 }, (_e, out) => res(out ?? "")));
+/** Lỗi đọc (quá giờ lúc máy nghẽn) → undefined: chưa biết, giữ trạng thái cũ thay vì coi như cuộc gọi đã kết thúc. */
+const query = (cap: string) => realRegQuery(`${BASE}\\${cap}`).catch(() => undefined);
 
 export function createCalls(host: ModuleHost): MainModule {
   let timer: NodeJS.Timeout | undefined;
@@ -58,6 +59,7 @@ export function createCalls(host: ModuleHost): MainModule {
       let idle = false; // lượt trước đã không có app nào dùng mic/camera
       const run = host.guard("calls", async () => {
         const [m, c] = await Promise.all([query("microphone"), query("webcam")]);
+        if (m === undefined || c === undefined) return;
         const self = process.execPath;
         const boot = Date.now() - uptime() * 1000 - 60_000; // trừ 1 phút sai số đồng hồ
         const apps = [...parseConsent(m, "mic", self, boot), ...parseConsent(c, "cam", self, boot)];
