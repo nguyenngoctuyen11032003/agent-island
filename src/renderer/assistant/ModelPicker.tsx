@@ -165,9 +165,10 @@ export function ModelPicker({ choice, onChoose, effort, onEffort, prov, prefs, u
                           onClick={() => choose({ kind: "model", m })} onMouseMove={() => setActive(i)}>
                           <ProviderIcon id={m.provider} size={18} />
                           <span className="aix-opt-tx"><b>{m.label || m.id}</b><small>{m.custom ? m.id : m.description ?? m.id}</small></span>
+                          {/* Dấu chọn đứng TRƯỚC nhãn hạng: nhãn của mọi dòng thẳng một cột. */}
+                          {sel && <span className="aix-tick" aria-hidden="true"><Icon name="check" size={14} /></span>}
                           {m.custom ? <span className="aix-tier custom">{t("models.custom")}</span> : m.tier && <span className={`aix-tier ${m.tier}`}>{t(`models.tier_${m.tier}`)}</span>}
                           {g.id === "pinned" && <StatusDot state={st} label={stLabel(st)} />}
-                          {sel && <span className="aix-tick" aria-hidden="true"><Icon name="check" size={14} /></span>}
                           <button type="button" className={`aix-pin ${pinned ? "on" : ""}`} tabIndex={-1} aria-label={pinned ? t("models.unpin") : t("models.pin")} title={pinned ? t("models.unpin") : t("models.pin")}
                             onClick={(e) => { e.stopPropagation(); updatePrefs((p) => ({ ...p, pins: togglePin(p.pins, key) })); }}><Icon name="pin" size={12} /></button>
                         </div>

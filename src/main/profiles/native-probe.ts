@@ -23,7 +23,7 @@ export const exeNameFor = (prefix: string, source: string): string => `${prefix}
 const inflight = new Set<string>();
 
 /** Đường dẫn exe nếu đã có; chưa có thì lên lịch biên dịch nền (một lần) và trả undefined. */
-export function nativeProbeExe(dir: string, prefix: string, source: string, log?: (m: string) => void): string | undefined {
+export function nativeProbeExe(dir: string, prefix: string, source: string, log?: (m: string) => void, extraArgs: readonly string[] = []): string | undefined {
   const exe = join(dir, exeNameFor(prefix, source));
   if (existsSync(exe)) return exe;
   if (inflight.has(exe)) return undefined;
@@ -37,7 +37,7 @@ export function nativeProbeExe(dir: string, prefix: string, source: string, log?
     writeFileSync(cs, source, "utf8");
     // Hoãn một nhịp: không tranh CPU với lúc khởi động.
     setTimeout(() => {
-      execFile(csc, ["/nologo", "/target:winexe", "/optimize+", "/debug-", `/out:${tmp}`, cs], { windowsHide: true, timeout: 60_000 }, (err) => {
+      execFile(csc, ["/nologo", "/target:winexe", "/optimize+", "/debug-", ...extraArgs, `/out:${tmp}`, cs], { windowsHide: true, timeout: 60_000 }, (err) => {
         inflight.delete(exe);
         try { rmSync(cs, { force: true }); } catch { /* bỏ qua */ }
         if (err) { log?.(`[native-probe] csc lỗi: ${err.message.slice(0, 200)}`); try { rmSync(tmp, { force: true }); } catch { /* */ } return; }

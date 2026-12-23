@@ -13,7 +13,7 @@ import { ConfirmButton } from "./settings-ui";
 import type { TurnSummary } from "../core/agent-types";
 import { cutEnded } from "./agents/ended-cut";
 import { LaunchBar } from "./agents/LaunchBar";
-import { focusMessage } from "./agents/focus";
+import { focusMessage, focusSession } from "./agents/focus";
 import { useRoster } from "./agents/roster";
 import { BoardView, type BoardActions } from "./agents/board/BoardView";
 import { useBoard, type BoardFilter } from "./agents/board/model";
@@ -86,9 +86,14 @@ export function AgentsTabView({ snap, now, setToast, detailId, setDetailId, agen
   const detail = useSessionDetail(detailId ? snap.sessions.find((s) => s.id === detailId) : undefined);
   const insights = (agentx?.insights ?? []).filter((i) => snap.sessions.some((s) => s.id === i.sessionId && !s.hidden));
 
+  const [jumping, setJumping] = useState<string | null>(null);
+  const jumpingRef = useRef<string | null>(null);
   const focus = async (id: string, e?: { stopPropagation(): void }) => {
     e?.stopPropagation();
-    const r = await window.island.invoke<{ ok: boolean; message: string; reason?: string }>("session:focus", id);
+    if (jumpingRef.current) return; // đang mở một cửa sổ: bấm dồn không xếp thêm lượt
+    jumpingRef.current = id; setJumping(id);
+    const r = await focusSession(id);
+    jumpingRef.current = null; setJumping(null);
     const m = focusMessage(r, lang);
     if (m) setToast(m);
     // Đúng cửa sổ nhưng không chắc tab (Windows Terminal nhiều tab): nói rõ giới hạn và cho sao chép tên phiên để tự chọn tab. Không coi là đã xem (phía main).
@@ -128,11 +133,11 @@ export function AgentsTabView({ snap, now, setToast, detailId, setDetailId, agen
   return (
     <>
       {snap.permissions.length > 0 && (
-        <PermQueue perms={snap.permissions} sessions={snap.sessions} defaults={permDefaults(snap)} now={now} {...windowActions()} />
+        <div className="pq-card"><PermQueue perms={snap.permissions} sessions={snap.sessions} defaults={permDefaults(snap)} now={now} {...windowActions()} /></div>
       )}
       {banner(insights)}
       <BoardView board={board} now={now} bt={bt} te={te} lang={lang} filter={filter} onFilter={setFilter} pinned={pinned} renamed={renamed}
-        showBackground={showBackground} onToggleBackground={() => setShowBackground((v) => !v)} actions={boardActions} summaries={summaries} sort={sort} onSort={setSort} meta={metaOf}
+        showBackground={showBackground} onToggleBackground={() => setShowBackground((v) => !v)} actions={boardActions} jumping={jumping} summaries={summaries} sort={sort} onSort={setSort} meta={metaOf}
         focusNote={focusNote} onDismissFocusNote={() => setFocusNote(null)} onCopyName={(name) => { void navigator.clipboard?.writeText(name).then(() => setToast(bt("copied")), () => setToast(te("saveFail"))); }} />
       {board.items.length === 0 && snap.permissions.length === 0 && <div className="ax-state"><EmptyState icon="agent" title={t("noAgents")} hint={t("noAgentsHint")} /></div>}
       <LaunchArea snap={snap} now={now} setToast={setToast} />

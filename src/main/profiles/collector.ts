@@ -1,3 +1,4 @@
+import { CONSENT_SAFETY_MS, consentWatch, type ConsentWatch } from "./consent-watch";
 import type { ForegroundFacts, ScreenShare, Signals } from "../../core/profile-types";
 import { realRegQuery, readCapture, type CaptureResult } from "./capture";
 import { sharedForegroundProbe } from "./foreground-shared";
@@ -41,6 +42,8 @@ export interface CollectorDeps {
   library?: GameLibrary;
   heartbeatMs?: number;
   captureEveryMs?: number;
+  /** Báo đổi của registry ConsentStore (mặc định: bộ theo dõi chung của app). */
+  consent?: ConsentWatch;
   foregroundIntervalMs?: number;
   /** Chỉ đọc registry chụp màn hình khi hàm này true (vd khi không ở chế độ tiết kiệm pin). Mặc định luôn đọc. */
   captureEnabled?(): boolean;
@@ -111,10 +114,15 @@ export function createSignalCollector(deps: CollectorDeps): SignalCollector {
     try { deps.onSignals(snapshot()); } catch (e) { deps.log?.(`onSignals lỗi: ${(e as Error).message}`); }
   };
 
+  /** Lần đọc gần nhất; -Infinity = phải đọc ở nhịp tới (chưa đọc, hoặc vừa bị tắt vì tiết kiệm pin nên có thể đã bỏ lỡ thay đổi). */
+  let capAt = -Infinity;
+  /** Có báo đổi đúng lúc đang đọc: đọc thêm một lượt, không để kết quả cũ nằm lại tới lượt dự phòng. */
+  let capAgain = false;
   const doCapture = async () => {
-    if (capBusy || !running) return;
-    if (deps.captureEnabled && !safe(deps.captureEnabled, true)) return;
-    capBusy = true;
+    if (!running) return;
+    if (capBusy) { capAgain = true; return; }
+    if (deps.captureEnabled && !safe(deps.captureEnabled, true)) { capAt = -Infinity; return; }
+    capBusy = true; capAt = now();
     try {
       const meeting = safe(inp.meetingApps, undefined);
       const r = deps.readCapture ? await deps.readCapture(meeting ?? []) : await readCapture({ query: realRegQuery, ...(meeting ? { meetingApps: meeting } : {}) });
@@ -123,11 +131,16 @@ export function createSignalCollector(deps: CollectorDeps): SignalCollector {
       cap = r;
       if (changed) emit();
     } catch (e) { deps.log?.(`đọc chụp màn hình lỗi: ${(e as Error).message}`); }
-    finally { capBusy = false; }
+    finally { capBusy = false; if (capAgain) { capAgain = false; void doCapture(); } }
   };
   const doLibrary = () => {
     if (safe(inp.scanLibraries, true)) void library.get().catch(() => { /* quét lỗi: giữ cache cũ */ });
   };
+
+  // Có theo dõi registry (consent-watch): đọc khi có báo đổi, chỉ đọc dự phòng mỗi phút. Không có thì hỏi theo nhịp cũ.
+  const consent = deps.consent ?? consentWatch;
+  let offConsent: (() => void) | undefined;
+  const pollCapture = () => { if (!capBusy && !(consent.live() && now() - capAt < CONSENT_SAFETY_MS)) void doCapture(); };
 
   let lastPace: number | null | undefined;
   return {
@@ -141,7 +154,8 @@ export function createSignalCollector(deps: CollectorDeps): SignalCollector {
       watch.start();
       if (lastPace !== undefined) watch.setPace?.(lastPace);
       hb = setInterval(emit, heartbeatMs);
-      capTimer = setInterval(() => { void doCapture(); }, captureEveryMs);
+      capTimer = setInterval(pollCapture, captureEveryMs);
+      offConsent = consent.on(() => { void doCapture(); });
       libTimer = setInterval(doLibrary, 10 * 60_000);
       for (const t of [hb, capTimer, libTimer]) (t as { unref?: () => void }).unref?.();
       void doCapture();
@@ -152,6 +166,7 @@ export function createSignalCollector(deps: CollectorDeps): SignalCollector {
       running = false;
       for (const t of [hb, capTimer, libTimer]) if (t) clearInterval(t);
       hb = capTimer = libTimer = undefined;
+      offConsent?.(); offConsent = undefined; capAt = -Infinity;
       watch?.stop(); watch = undefined;
       fg = null; qns = 0; cap = NEUTRAL_SHARE;
     },

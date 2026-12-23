@@ -55,9 +55,20 @@ import { useWork } from "./work-hooks";
 import { useWt } from "./work-i18n";
 
 let handledListen = 0;
-/** Số tin dựng một lượt ở cuối cuộc trò chuyện (và mỗi lần bấm "Hiện … tin cũ hơn"). */
-const RENDER_WINDOW = 60;
+/** Số tin dựng khi mở (đủ hơn một màn, để tab mở trong một khung hình) và số tin thêm mỗi lần cuộn lên gần đầu. */
+const RENDER_WINDOW = 14;
+const OLDER_STEP = 30;
+/** Đang trò chuyện mà tin nhiều lên: giữ các tin đã dựng tới mức này rồi mới bỏ bớt từ đầu. */
+const RENDER_MAX = 60;
 const SWITCH_CODES = new Set(["not_installed", "not_logged_in", "rate_limited"]);
+
+/** Bám đáy. Riêng thẻ lỗi cao hơn khung thì dừng ở ĐẦU thẻ: thấy lỗi gì trước, rồi mới tới các bước. */
+function stickEnd(el: HTMLElement): void {
+  const row = el.lastElementChild;
+  const over = row?.querySelector(".aix-err") ? row.getBoundingClientRect().height - el.clientHeight : 0;
+  el.scrollTop = el.scrollHeight;
+  if (row && over > 0) el.scrollTop += row.getBoundingClientRect().top - el.getBoundingClientRect().top - 14; // 14 = dải mờ mép trên
+}
 
 export function AssistantView({ snap, focusSignal, autoListen, setToast }: { snap: Snapshot; focusSignal: number; autoListen: number; setToast(m: string): void }) {
   const t = useT();
@@ -72,8 +83,9 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
   const [list, setList] = useState<ConversationSummary[]>([]);
   const [listStatus, setListStatus] = useState<"loading" | "ready" | "error">("loading");
   const [drawer, setDrawer] = useState(false);
-  // Cuộc trò chuyện dài: chỉ dựng phần cuối (RENDER_WINDOW tin), tin cũ hơn mở dần bằng nút: mở cuộc 160 tin không còn dựng ~8000 node một lượt.
+  // Cuộc trò chuyện dài: chỉ dựng phần cuối (RENDER_WINDOW tin), tin cũ hơn tự nối thêm khi cuộn lên gần đầu (hoặc bấm nút).
   const [shown, setShown] = useState(RENDER_WINDOW);
+  const first = useRef<{ conv: string | null; at: number }>({ conv: null, at: 0 });
   const olderAnchor = useRef<{ h: number; top: number } | null>(null);
   const [picker, setPicker] = useState(false);
   // Bản nháp sống sót qua việc thu gọn island (cây trợ lý bị gỡ khỏi trang): đọc lại từ kho nhớ trong bộ nhớ.
@@ -360,18 +372,18 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
   // Mở thêm tin cũ ở đầu danh sách: giữ nguyên vị trí đang đọc (bù chiều cao mới thêm).
   useLayoutEffect(() => {
     const a = olderAnchor.current, el = threadRef.current;
-    if (a && el) { el.scrollTop = a.top + (el.scrollHeight - a.h); }
+    if (a && el) { el.scrollTop = a.top + (el.scrollHeight - a.h); lastTop.current = el.scrollTop; }
     olderAnchor.current = null;
   }, [shown]);
-  const showOlder = () => { const el = threadRef.current; if (el) olderAnchor.current = { h: el.scrollHeight, top: el.scrollTop }; stick.current = false; setShown((n) => n + RENDER_WINDOW); };
-  useLayoutEffect(() => { const el = threadRef.current; if (el && stick.current) el.scrollTop = el.scrollHeight; }, [st.msgs, drawer, live, work]);
+  const showOlder = () => { if (olderAnchor.current) return; const el = threadRef.current; if (el) olderAnchor.current = { h: el.scrollHeight, top: el.scrollTop }; stick.current = false; setShown((n) => n + OLDER_STEP); };
+  useLayoutEffect(() => { const el = threadRef.current; if (el && stick.current) { stickEnd(el); lastTop.current = el.scrollTop; } }, [st.msgs, drawer, live, work]);
   // Khung tin nhắn đổi kích thước (ô nhập giãn nhiều dòng, ghi chú phía trên ô nhập hiện/ẩn, bật khung rộng, island đang mở ra):
   // nếu đang bám đáy thì bám tiếp, không thì tin mới nhất bị ô nhập che mất mà không có sự kiện cuộn nào để sửa.
   useEffect(() => {
     const el = threadRef.current;
     if (!el || typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver(() => {
-      if (stick.current) el.scrollTop = el.scrollHeight;
+      if (stick.current) { stickEnd(el); lastTop.current = el.scrollTop; }
       else setJump(!nearBottom(el.scrollHeight, el.scrollTop, el.clientHeight));
     });
     ro.observe(el);
@@ -382,9 +394,12 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
   const onScroll = () => {
     const el = threadRef.current; if (!el) return;
     const near = nearBottom(el.scrollHeight, el.scrollTop, el.clientHeight);
+    // Vị trí do chính mình vừa đặt (bám đáy, dừng ở đầu thẻ lỗi, bù tin cũ): không phải người dùng cuộn, giữ nguyên trạng thái bám.
+    if (el.scrollTop === lastTop.current) { setJump(!near); return; }
     const up = el.scrollTop < lastTop.current;
     const next = stickAfterScroll(stick.current, lastTop.current, el);
     lastTop.current = el.scrollTop;
+    if (up && !next && el.scrollTop < 320 && first.current.at > 0) showOlder();
     if (near || up) gliding.current = 0;
     else if (performance.now() < gliding.current) return;
     stick.current = next;
@@ -836,6 +851,10 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
   const orbChatCfg = parseOrbChatSettings(snap.settings.features?.orbchat);
   const orbChatHint = orbChatCfg.enabled && orbChatCfg.hotkey ? withHotkey(orbChatLabels(lang).tipKey, orbChatCfg.hotkey) : undefined;
   const srStatus = st.status === "waiting" ? t("assistant.thinkingNow") : st.status === "stopping" ? t("assistant.stopping") : "";
+  // Tin mới tới không gỡ tin cũ đang hiện (người đang đọc ở trên không bị giật chỗ); chỉ bỏ bớt khi vượt RENDER_MAX.
+  const tail = Math.max(0, st.msgs.length - shown);
+  first.current = first.current.conv === st.convId && st.msgs.length ? { conv: st.convId, at: Math.max(Math.min(first.current.at, tail), Math.min(tail, st.msgs.length - RENDER_MAX), 0) } : { conv: st.convId, at: tail };
+  const from = first.current.at;
   const sugg = [t("assistant.sugg1"), t("assistant.sugg2"), t("assistant.sugg3"), t("assistant.sugg4")];
 
   return (
@@ -871,13 +890,14 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
               <div className="ai-chips">{sugg.map((s) => <button type="button" key={s} onClick={() => send(s, "text")}>{s}</button>)}</div>
             </div>
           ) : (<>
-            {st.msgs.length > shown && (
-              <button type="button" className="aix-older" onClick={showOlder}>{fmt(t("assistant.showOlder"), { n: Math.min(RENDER_WINDOW, st.msgs.length - shown) })}</button>
+            {from > 0 && (
+              <button type="button" className="aix-older" onClick={showOlder}>{fmt(t("assistant.showOlder"), { n: Math.min(OLDER_STEP, from) })}</button>
             )}
-            {st.msgs.slice(Math.max(0, st.msgs.length - shown)).map((m) => (
+            {st.msgs.slice(from).map((m) => (
             <MessageItem key={m.id} m={m as UiMessage} lang={lang} isLastUser={m.id === lastUserId} isLastAssistant={m.id === lastAsstId} busy={busy}
               showModel={changed.has(m.id)} modelLabel={labelOf(m.model)} showCost={prefs.showCost} provider={(m as UiMessage).provider ?? curProvider}
-              other={(m as UiMessage).suggest?.provider ?? (m.error ? otherOf((m as UiMessage).provider ?? curProvider) : other)} h={h} />
+              other={(m as UiMessage).suggest?.provider ?? (m.error ? otherOf((m as UiMessage).provider ?? curProvider) : other)}
+              check={m.error ? (prov.checking ? "checking" : stateOf((m as UiMessage).provider ?? curProvider)) : undefined} h={h} />
             ))}
           </>)}
         </div>

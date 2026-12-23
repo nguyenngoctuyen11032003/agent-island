@@ -198,7 +198,7 @@ export function ErrorState({ title, detail, fix, retryLabel, onRetry }: { title:
       <p className="ai-state-title">{title}</p>
       {detail && <p className="ai-state-hint">{detail}</p>}
       {fix && <p className="ai-state-hint ai-state-fix">{fix}</p>}
-      {onRetry && <Button variant="secondary" size="sm" icon="history" onClick={onRetry}>{retryLabel}</Button>}
+      {onRetry && <Button variant="secondary" size="sm" icon="refresh" onClick={onRetry}>{retryLabel}</Button>}
     </div>
   );
 }

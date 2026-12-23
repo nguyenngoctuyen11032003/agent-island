@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import { uptime } from "node:os";
 import type { MainModule, ModuleContext, ModuleHost } from "./host";
 import { isPowerSaving, isSystemPaused, onSystemPause } from "../power";
+import { consentWatch } from "../profiles/consent-watch";
 import { callsIntervalMs } from "../../core/poll-pace";
 
 /**
@@ -46,6 +47,7 @@ const query = (cap: string) => new Promise<string>((res) => execFile("reg.exe", 
 export function createCalls(host: ModuleHost): MainModule {
   let timer: NodeJS.Timeout | undefined;
   let offPause: (() => void) | undefined;
+  let offConsent: (() => void) | undefined;
   let stopFlag: (() => void) | undefined;
   return {
     id: "calls",
@@ -73,14 +75,16 @@ export function createCalls(host: ModuleHost): MainModule {
         if (timer) clearTimeout(timer);
         timer = undefined;
         if (!alive) return;
-        const ms = callsIntervalMs({ saving: isPowerSaving(), paused: isSystemPaused() });
+        const ms = callsIntervalMs({ saving: isPowerSaving(), paused: isSystemPaused(), watched: consentWatch.live() });
         if (ms === null) return;
         timer = setTimeout(async () => { await run(); schedule(); }, ms);
       };
       offPause = onSystemPause((p) => { if (!p) { void run(); } schedule(); });
+      // Windows báo có app vừa bắt đầu/ngừng dùng mic, camera: đọc ngay (nhanh hơn hẳn việc chờ lượt hỏi).
+      offConsent?.(); offConsent = consentWatch.on(() => { if (!alive || isSystemPaused()) return; void run(); schedule(); });
       void run(); schedule();
       stopFlag = () => { alive = false; };
     },
-    stop() { stopFlag?.(); stopFlag = undefined; offPause?.(); offPause = undefined; if (timer) clearTimeout(timer); timer = undefined; },
+    stop() { stopFlag?.(); stopFlag = undefined; offPause?.(); offPause = undefined; offConsent?.(); offConsent = undefined; if (timer) clearTimeout(timer); timer = undefined; },
   };
 }

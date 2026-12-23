@@ -37,10 +37,11 @@ export interface FocusViewProps {
   onRetry(): void;
 }
 
-function Block({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+/** `quiet`: tiêu đề chỉ cho trình đọc màn hình (nội dung tự nói rõ). */
+function Block({ id, title, quiet, children }: { id: string; title: string; quiet?: boolean; children: ReactNode }) {
   return (
     <section className="fcs-block" aria-labelledby={id}>
-      <h4 id={id} className="fcs-h">{title}</h4>
+      <h4 id={id} className={quiet ? "fcs-h fcs-sr" : "fcs-h"}>{title}</h4>
       {children}
     </section>
   );
@@ -118,7 +119,7 @@ export function FocusView(p: FocusViewProps) {
       {p.error && <p className="fcs-err-line" role="alert">{p.error}</p>}
 
       {sugs.length > 0 && (
-        <Block id="fcs-sug-h" title={t("suggestionsTitle")}>
+        <Block id="fcs-sug-h" title={t("suggestionsTitle")} quiet>
           <ul className="fcs-sugs" role="list">
             {sugs.map((s, i) => <li key={s.id ?? `${i}-${s.title}`}><Chip icon="check" title={t("suggestionPick", { title: s.title })} onClick={() => p.onPick(s)}>{s.title}</Chip></li>)}
           </ul>

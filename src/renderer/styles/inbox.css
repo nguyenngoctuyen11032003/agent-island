@@ -26,6 +26,9 @@
 .inb-filter.on { background: var(--ai-accent); color: var(--ai-fg-on-accent); }
 .inb-filter em { font-style: normal; font-variant-numeric: var(--ai-num); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); padding: 0 var(--ai-sp-1); border-radius: var(--ai-r-pill); background: var(--ai-overlay); color: var(--ai-fg); }
 
+/* Chip lọc và "Đánh dấu tất cả đã đọc" không thấp hơn 28px ở khung thu gọn. */
+.inb .inb-filters .inb-filter, .inb .inb-bulk .inb-bulk-btn { min-height: calc(28px * min(var(--ai-text-scale), 1.6)); }
+
 /* ---- Source Health ---- */
 .inb-health { display: flex; flex-direction: column; gap: var(--ai-sp-2); }
 .inb-health-list { display: flex; flex-direction: column; gap: var(--ai-sp-1); }
@@ -37,6 +40,11 @@
 .inb-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--ai-warning); }
 .inb-health-row.danger .inb-dot { background: var(--ai-danger); }
 .inb .inb-selftest { align-self: flex-start; }
+/* Mọi nguồn ổn nhưng chưa có tin: nút gửi thử là việc phụ, đứng giữa và nằm dưới lời nhắc thay vì lơ lửng trên đầu. */
+.inb-health.is-ok { order: 1; align-items: center; margin: calc(-1 * var(--ai-sp-3)) 0 var(--ai-sp-3); }
+.inb-health.is-ok .inb-selftest { align-self: center; background: transparent; color: var(--ai-fg-muted); }
+.inb-health.is-ok .inb-selftest:hover { background: var(--ai-surface-hover); color: var(--ai-fg); }
+.inb-foot { order: 2; }
 
 /* ---- Bạn đã bỏ lỡ ---- */
 .inb-missed { display: flex; flex-direction: column; gap: var(--ai-sp-2); padding: var(--ai-sp-3) var(--ai-sp-3) var(--ai-sp-3) var(--ai-sp-4); border-radius: var(--ai-r-lg); background: var(--ai-surface-1); border: 1px solid var(--ai-accent-soft); }
@@ -80,7 +88,7 @@
 .inb-tag.critical { color: var(--ai-danger); background: var(--ai-danger-soft); }
 .inb-tag.sensitive { color: var(--ai-warning); background: var(--ai-warning-soft); }
 /* Khung chi tiết: nội dung ĐẦY ĐỦ của tin đang chọn (hàng danh sách chỉ một dòng). Cao tối đa ~5 dòng rồi cuộn, không đẩy danh sách đi mất. */
-.inb-detail { margin: 0; padding: var(--ai-sp-2) var(--ai-sp-3); border-radius: var(--ai-r-md); background: var(--ai-surface-1); max-height: calc(5.2em * var(--ai-text-scale)); overflow: auto; font-size: calc(var(--ai-fs-body) * var(--ai-text-scale)); line-height: var(--ai-lh-body); color: var(--ai-fg); overflow-wrap: anywhere; white-space: pre-wrap; user-select: text; }
+.inb-detail { margin: 0; padding: var(--ai-sp-2) var(--ai-sp-3); border-radius: var(--ai-r-md); background: var(--ai-surface-1); max-height: 7em; overflow: auto; font-size: calc(var(--ai-fs-body) * var(--ai-text-scale)); line-height: var(--ai-lh-body); color: var(--ai-fg); overflow-wrap: anywhere; white-space: pre-wrap; user-select: text; }
 .inb-detail b { display: block; font-weight: var(--ai-fw-semibold); }
 .inb-detail .inb-detail-who { color: var(--ai-fg-muted); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); }
 .inb-count { flex: none; font-style: normal; font-variant-numeric: var(--ai-num); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); font-weight: var(--ai-fw-semibold); padding: 0 var(--ai-sp-2); border-radius: var(--ai-r-pill); background: var(--ai-surface-3); color: var(--ai-fg); }
@@ -134,8 +142,8 @@
 .inb-skel .ai-skel-row { height: calc(var(--ai-fs-body) * var(--ai-text-scale)); }
 
 /* ---- chân tab ---- */
-.inb-foot { display: flex; align-items: center; gap: var(--ai-sp-2); }
-.inb-hint { flex: 1; min-width: 0; color: var(--ai-fg-faint); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); line-height: var(--ai-lh-body); overflow-wrap: anywhere; }
+.inb-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0 var(--ai-sp-2); }
+.inb-hint { flex: 1 1 calc(180px * var(--ai-text-scale)); min-width: 0; color: var(--ai-fg-faint); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); line-height: var(--ai-lh-body); overflow-wrap: anywhere; }
 .inb-wipe { flex: none; display: inline-flex; align-items: center; justify-content: center; min-height: var(--ai-hit); padding: 0 var(--ai-sp-3); border: 0; border-radius: var(--ai-r-pill); font: inherit; font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale) + 1px); font-weight: var(--ai-fw-semibold); cursor: pointer; color: var(--ai-danger); background: var(--ai-danger-soft); -webkit-app-region: no-drag; transition: background-color var(--ai-dur-fast) linear; }
 .inb-wipe:hover:not(:disabled) { background: var(--ai-deny); color: var(--ai-fg); }
 .inb-wipe.armed { color: var(--ai-fg); background: var(--ai-deny); }

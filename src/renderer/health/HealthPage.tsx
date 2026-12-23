@@ -167,7 +167,7 @@ export function HealthView(p: HealthViewProps) {
     <div className="hl-root">
       <header className="hl-head">
         <h2 className="hl-title"><Icon name="system" size={20} /> {t("title")}</h2>
-        <Button size="sm" variant="ghost" icon="history" onClick={p.onRefresh}>{t("refresh")}</Button>
+        <Button size="sm" variant="ghost" icon="refresh" onClick={p.onRefresh}>{t("refresh")}</Button>
       </header>
       <p className="hl-intro">{t("intro")}</p>
       {p.snap.state === "loading" && <Skeleton rows={5} label={t("loading")} />}

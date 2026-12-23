@@ -24,9 +24,11 @@
   border: 0; border-radius: var(--ai-r-sm); background: transparent; color: var(--ai-fg-muted); font: inherit; font-size: var(--ob-fs-small); cursor: pointer; }
 .ob-stepbtn:hover:not(:disabled) { background: var(--ai-surface-2); color: var(--ai-fg); }
 .ob-stepbtn:disabled { cursor: default; }
-.ob-stepbtn:focus-visible, .ob-preset:focus-visible, .ob-choice:focus-visible, .ob-h1:focus-visible { outline: var(--ai-focus-width) solid var(--ai-focus); outline-offset: var(--ai-focus-offset); }
+.ob-stepbtn:focus-visible, .ob-preset:focus-visible, .ob-choice:focus-visible { outline: var(--ai-focus-width) solid var(--ai-focus); outline-offset: var(--ai-focus-offset); }
 .ob-stepnum { flex: none; min-width: 1.6em; height: 1.6em; display: inline-grid; place-items: center; border-radius: var(--ai-r-pill); border: 1px solid var(--ai-line-strong); font-variant-numeric: var(--ai-num); }
-.ob-stepname { overflow-wrap: anywhere; text-align: start; }
+.ob-stepname { overflow-wrap: break-word; text-align: start; }
+/* chữ phóng to: các bước xuống hàng thứ hai thay vì bẻ đôi từ */
+@media (min-width: 42.01rem) { .ob-stepitem { flex-basis: calc(var(--ai-sp-8) * 3 * var(--ai-text-scale)); } }
 .is-past .ob-stepnum { background: var(--ai-accent-soft); border-color: var(--ai-accent); color: var(--ai-accent); }
 .is-cur .ob-stepbtn { color: var(--ai-fg); font-weight: var(--ai-fw-semibold); }
 .is-cur .ob-stepnum { background: var(--ai-accent); border-color: var(--ai-accent); color: var(--ai-fg-on-accent); }
@@ -37,7 +39,8 @@
 .ob-main > .ob-in { animation: ob-enter var(--ai-dur-base) var(--ai-ease-out); }
 @keyframes ob-enter { from { opacity: 0; transform: translateY(var(--ai-sp-2)); } to { opacity: 1; transform: none; } }
 .ob-h1 { margin: 0 0 var(--ai-sp-3); font-family: var(--ai-font-display); font-size: calc(var(--ai-fs-display) * var(--ai-text-scale)); line-height: var(--ai-lh-tight); font-weight: var(--ai-fw-semibold); overflow-wrap: anywhere; }
-.ob-h1:focus { outline: none; } .ob-h1:focus-visible { outline: var(--ai-focus-width) solid var(--ai-focus); }
+/* Tiêu đề chỉ nhận focus bằng mã khi đổi bước (cho trình đọc màn hình), không bấm được: không vẽ khung quanh chữ. */
+.ob-h1:focus, .ob-h1:focus-visible { outline: none; }
 .ob-h2, .ob-h3 { text-transform: none; letter-spacing: normal; }
 .ob-h2 { margin: 0 0 var(--ai-sp-2); font-size: var(--ob-fs-title); font-weight: var(--ai-fw-semibold); }
 .ob-h3 { margin: 0; flex: 1 1 auto; min-width: 0; font-size: var(--ob-fs-title); font-weight: var(--ai-fw-semibold); overflow-wrap: anywhere; }

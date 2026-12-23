@@ -134,7 +134,7 @@ export function LauncherSettings({ vi, settings, onSettings, launcherHotkey, oth
         <div className="lnc-set-actions">
           <Button variant={arm ? "danger" : "secondary"} icon="trash" loading={busy === "clear"} disabled={!a} onClick={(e?: { detail?: number }) => void clearUsage(e?.detail)}>{arm ? t("sClearUsageConfirm") : t("sClearUsage")}</Button>
         </div>
-        <SettingRow label={t("sReindex")} description={t("sReindexDesc")} disabled={off || !settings.indexFiles} control={<Button icon="history" loading={busy === "reindex"} disabled={!a || off || !settings.indexFiles} onClick={() => void reindex()}>{busy === "reindex" ? t("sReindexBusy") : t("sReindex")}</Button>} />
+        <SettingRow label={t("sReindex")} description={t("sReindexDesc")} disabled={off || !settings.indexFiles} control={<Button icon="refresh" loading={busy === "reindex"} disabled={!a || off || !settings.indexFiles} onClick={() => void reindex()}>{busy === "reindex" ? t("sReindexBusy") : t("sReindex")}</Button>} />
       </Section>
 
       <div aria-live="polite">{say && <p className={say.kind === "ok" ? "lnc-set-ok" : "lnc-set-err"} role={say.kind === "ok" ? "status" : "alert"}>{say.text}</p>}</div>

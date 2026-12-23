@@ -45,7 +45,7 @@ export function TasksSettings({ vi, settings, onSettings, api }: TasksSettingsPr
       <SourceRow t={t} name="microsoft" checked={settings.microsoft} disabled={!settings.enabled} onChange={(v) => set({ microsoft: v })} status={sources.find((s) => s.source === "microsoft")} vi={vi} />
       <SettingRow label={t("setShowInToday")} description={t("setShowInTodayDesc")} disabled={!settings.enabled}
         control={<Toggle checked={settings.showInToday} onChange={(v) => set({ showInToday: v })} label={t("setShowInToday")} disabled={!settings.enabled} />} />
-      {anySource && <div className="tsk-set-actions"><Button size="sm" icon="history" loading={busy} onClick={sync}>{busy ? t("syncing") : t("syncNow")}</Button></div>}
+      {anySource && <div className="tsk-set-actions"><Button size="sm" icon="refresh" loading={busy} onClick={sync}>{busy ? t("syncing") : t("syncNow")}</Button></div>}
       <Banner tone="info" title={t("scopeTitle")}>{t("scopeBody")}</Banner>
       <p className="tsk-hint">{t("setNetwork")}</p>
     </Section>

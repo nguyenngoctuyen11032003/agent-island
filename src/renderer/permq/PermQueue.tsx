@@ -95,7 +95,8 @@ export function PermQueueView(p: PermQueueViewProps) {
   return (
     <section className="pq" aria-label={t("queueAria", { i: i + 1, n })} onKeyDown={onKey}>
       <header className="pq-head">
-        <span className="pq-pos" aria-live="polite" aria-atomic="true">{t("position", { i: i + 1, n })}</span>
+        {/* Chỉ có một yêu cầu thì "1/1" không nói thêm điều gì. */}
+        <span className={n > 1 ? "pq-pos" : "ax-sr"} aria-live="polite" aria-atomic="true">{t("position", { i: i + 1, n })}</span>
         <span className="pq-who pq-clip" title={sessionName(sessions, cur.sessionId, t)}>{sessionName(sessions, cur.sessionId, t)}</span>
         {n > 1 && (
           <div className="pq-nav" role="group" aria-label={t("navGroup")} title={t("navHint")}>
@@ -111,7 +112,8 @@ export function PermQueueView(p: PermQueueViewProps) {
           <button type="button" className="pq-link" aria-label={t("oldestGoAria")} onClick={(e) => { e.stopPropagation(); dispatch({ type: "select", id: oldest.id }); }}>{t("oldestGo")}</button>
         </div>
       )}
-      {behind > 0 && <div className="pq-behind">{t("behind", { n: behind })}</div>}
+      {/* "1/3" ở đầu đã nói còn bao nhiêu; câu đầy đủ dành cho trình đọc màn hình. */}
+      {behind > 0 && <div className="pq-behind ax-sr">{t("behind", { n: behind })}</div>}
       <PermCard key={cur.id} perm={cur} defaults={defaults} onDecide={onDecide} now={now} />
       <Countdown perm={cur} now={now} t={t} />
       {(canAll || canDenyAll) && !ui.dialog && (

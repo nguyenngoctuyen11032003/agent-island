@@ -9,7 +9,7 @@
 
 /* --- Đầu trang: nút lùi, tên trang hoặc công tắc ngăn, cùng một hàng --- */
 .expanded .vhead { gap: var(--ai-sp-2); min-height: 28px; padding: 0 2px 6px; }
-.expanded .vhead .icon-btn.round { width: 26px; height: 26px; }
+.expanded .vhead .icon-btn.round { width: 28px; height: 28px; }
 .expanded .vtitle { font-size: var(--is-fs-15); }
 .vhead-slot { display: contents; }
 .vhead:has(.vhead-slot > .seg) .vtitle { display: none; }
@@ -120,7 +120,7 @@
 .vhead:has(.vhead-slot > .cal-head) > .grow { display: none; }
 .vhead-slot > .cal-head h2 { display: none; }
 .vhead-slot > .cal-head .cal-date { font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); }
-.vhead-slot > .cal-head .ai-ibtn { width: 26px; height: 26px; }
+.vhead-slot > .cal-head .ai-ibtn { width: 28px; height: 28px; }
 .expanded .cal { gap: var(--ai-sp-2); padding: 0; }
 .expanded .cal-now { padding: 10px var(--ai-sp-3) 10px var(--ai-sp-4); border-radius: 16px; }
 .expanded .cal-now-title { font-size: calc(var(--ai-fs-body) * 1.1 * var(--ai-text-scale)); }
@@ -138,8 +138,8 @@
 .expanded :is(.cal-day h3, .today-sec) { margin: var(--ai-sp-1) var(--ai-sp-2); }
 
 /* Trợ lý: nút lùi, lịch sử, chọn mô hình, phóng to, cuộc mới trên MỘT hàng (bỏ hàng chỉ có chữ "Trợ lý"). */
-.expanded:has(.assistant-mount:not([style*="none"]) .aix-head) > .vhead { position: absolute; z-index: 4; top: 12px; left: 10px; min-height: 0; padding: 0 2px; }
-.expanded:has(.assistant-mount:not([style*="none"]) .aix-head) > .vhead > :not(.icon-btn) { display: none; }
+.expanded:has(.assistant-mount:not(.is-off) .aix-head) > .vhead { position: absolute; z-index: 4; top: 12px; left: 10px; min-height: 0; padding: 0 2px; }
+.expanded:has(.assistant-mount:not(.is-off) .aix-head) > .vhead > :not(.icon-btn) { display: none; }
 .expanded .aix-head { padding-left: 32px; }
 .expanded .aix-head .ai-ib { width: 28px; height: 28px; }
 
@@ -180,3 +180,5 @@
 /* Điều khiển: tên nhóm chữ thường, dòng phím tắt nhỏ, một hàng. */
 .expanded .ctl-sub, .expanded .sec { text-transform: none; letter-spacing: 0; }
 .expanded .ctl-keys { margin: 0; font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Vùng bấm vô hình của nút cuối nhô ra 2–4 px: không có đệm này thì trang vừa khít vẫn "cuộn được" và dòng cuối bị lớp mờ đáy che. */
+.expanded > .scroll { padding-bottom: 4px; }

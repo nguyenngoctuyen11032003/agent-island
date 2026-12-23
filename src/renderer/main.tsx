@@ -7,6 +7,7 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { LiveRegion } from "./design";
+import { warmText } from "./island/warm-text";
 // CSS riêng của từng tính năng: phải import SAU island.css (xem feature-styles.island.ts).
 import "./feature-styles.island";
 // Hệ kích thước gọn của khung bung: đè lên CSS tính năng nên phải nạp sau.
@@ -16,3 +17,4 @@ import "./live-look.css";
 import "./styles/a11y.css?island";
 
 createRoot(document.getElementById("root")!).render(<ErrorBoundary island><LiveRegion><App /></LiveRegion></ErrorBoundary>);
+warmText(document.body);

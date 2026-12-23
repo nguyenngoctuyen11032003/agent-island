@@ -110,10 +110,11 @@ export function ToolsTab({ snap, now, only }: { snap: Snapshot; now: number; onl
       {only === "timer" && (snap.settings.features?.tasks as { remindersEnabled?: boolean } | undefined)?.remindersEnabled !== false && (
         <section className="card tool-card"><RemindersPanel /></section>
       )}
-      {only === "timer" && (
+      {/* Chưa hẹn gì thì không chiếm chỗ một thẻ trống (hẹn bằng cách nhờ trợ lý). */}
+      {only === "timer" && sched.length > 0 && (
         <section className="card tool-card">
           <div className="sec"><Icon name="calendar" size={13} /> {t("schedules")}</div>
-          {sched.length === 0 ? <div className="sub wrap">{t("noSchedules")}</div> : (
+          {(
             <ul className="clips">
               {sched.map((i) => (
                 <li key={i.id}><Icon name={i.kind === "ask" ? "sparkle" : "bell"} size={13} /><span className="grow">{new Date(i.at).toLocaleString(snap.settings.language === "vi" ? "vi-VN" : "en-US", { weekday: "short", hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" })} · {i.text}{i.repeat === "daily" ? " ↻" : ""}</span>

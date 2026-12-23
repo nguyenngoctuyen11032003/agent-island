@@ -20,7 +20,7 @@ export const FEATURE_ICON = {
   controls: "sliders",
   quick: "tools",
   launcher: "search",
-  tasks: "check",
+  tasks: "tasks",
   media: "music",
   lyrics: "music",
   calls: "mic",
@@ -32,6 +32,6 @@ export const FEATURE_ICON = {
   dnd: "moon",
   screenshot: "shot",
   clocks: "clock",
-  snooze: "clock",
+  snooze: "snooze",
 } as const;
 export type FeatureId = keyof typeof FEATURE_ICON;

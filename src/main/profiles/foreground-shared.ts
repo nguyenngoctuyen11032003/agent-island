@@ -1,3 +1,4 @@
+import { consentWatch, isConsentLine, type ConsentWatch } from "./consent-watch";
 import { parseForeground, powershellForegroundProbe, type ForegroundProbe, type ProbeStartOptions } from "./foreground";
 
 /**
@@ -7,7 +8,7 @@ import { parseForeground, powershellForegroundProbe, type ForegroundProbe, type 
  * - Nhịp = nhỏ nhất trong các người nghe; đổi nhịp thì khởi động lại probe một lần.
  * - Probe chết: mọi người nghe nhận onExit (mỗi bên tự lùi dần và đăng ký lại, lần đăng ký đầu sẽ dựng probe mới).
  */
-export function createSharedProbe(inner: ForegroundProbe): ForegroundProbe & { lastLine(): string | undefined } {
+export function createSharedProbe(inner: ForegroundProbe, consent?: ConsentWatch): ForegroundProbe & { lastLine(): string | undefined } {
   interface Sub { opts: ProbeStartOptions; onLine(l: string): void; onExit(e: Error): void }
   const subs = new Set<Sub>();
   let stopInner: (() => void) | undefined;
@@ -16,16 +17,16 @@ export function createSharedProbe(inner: ForegroundProbe): ForegroundProbe & { l
   let gen = 0;
 
   const want = () => { let m = Infinity; for (const s of subs) m = Math.min(m, s.opts.intervalMs); return m; };
-  const stopNow = () => { const s = stopInner; stopInner = undefined; running = 0; gen++; try { s?.(); } catch { /* đã chết */ } };
+  const stopNow = () => { const s = stopInner; stopInner = undefined; running = 0; gen++; consent?.down(); try { s?.(); } catch { /* đã chết */ } };
   const launch = () => {
     const iv = want();
     const my = ++gen;
     running = iv;
     const stop = inner.start({ intervalMs: iv },
-      (line) => { if (my !== gen) return; last = line; for (const s of [...subs]) { try { s.onLine(line); } catch { /* người nghe hỏng */ } } },
+      (line) => { if (my !== gen) return; if (isConsentLine(line)) { consent?.changed(); return; } last = line; for (const s of [...subs]) { try { s.onLine(line); } catch { /* người nghe hỏng */ } } },
       (err) => {
         if (my !== gen) return;
-        stopInner = undefined; running = 0; last = undefined;
+        stopInner = undefined; running = 0; last = undefined; consent?.down();
         const all = [...subs]; subs.clear();
         for (const s of all) { try { s.onExit(err); } catch { /* bỏ qua */ } }
       });
@@ -57,5 +58,5 @@ export function foregroundWindowNow(): { hwnd: number; pid: number; exe: string 
 }
 /** Probe PowerShell dùng chung cho cả app (một tiến trình). */
 export function sharedForegroundProbe(): ForegroundProbe {
-  return (shared ??= createSharedProbe(powershellForegroundProbe()));
+  return (shared ??= createSharedProbe(powershellForegroundProbe(), consentWatch));
 }

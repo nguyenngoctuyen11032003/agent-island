@@ -283,7 +283,7 @@ export function PhoneSectionView(p: PhoneSectionViewProps) {
             {vm.iface.kind && vm.iface.kind !== "real" && <p className="phs-warn" role="status"><Icon name="warn" size={14} /> {ifaceKindText}: {t("netVirtualWarn")}</p>}
             {vm.iface.missing && <p className="phs-warn" role="alert"><Icon name="warn" size={14} /> {t("netMissing", { name: settings.iface })}</p>}
             {vm.iface.noneAvailable && !ui.ifacesError && (
-              <p className="phs-hint phs-inline">{t("netEmpty")} <IconButton icon="history" label={t("netRefresh")} onClick={p.onRefresh} /></p>
+              <p className="phs-hint phs-inline">{t("netEmpty")} <IconButton icon="refresh" label={t("netRefresh")} onClick={p.onRefresh} /></p>
             )}
             {ui.ifacesError && <p className="phs-bad" role="alert">{t("netLoadError")} <Button variant="ghost" size="sm" onClick={p.onRefresh}>{t("retry")}</Button></p>}
             <p className="phs-hint" role="status">{vm.listen.listening ? t("listenOn", { url: vm.listen.url ?? "" }) : t("listenOff")}</p>

@@ -94,6 +94,17 @@ public static class AiProfileFg {
   [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
   [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool QueryFullProcessImageName(IntPtr h, uint flags, StringBuilder s, ref int size);
   [DllImport("shell32.dll")] static extern int SHQueryUserNotificationState(out int s);
+  [DllImport("advapi32.dll", CharSet = CharSet.Unicode)] static extern int RegOpenKeyEx(IntPtr root, string sub, int opt, int access, out IntPtr key);
+  [DllImport("advapi32.dll")] static extern int RegNotifyChangeKeyValue(IntPtr key, bool subtree, int filter, IntPtr ev, bool async);
+  static readonly object outLock = new object();
+  static bool Say(string l) { lock (outLock) { try { Console.Out.WriteLine(l); Console.Out.Flush(); return true; } catch { return false; } } }
+  // Theo dõi (chỉ quyền KEY_NOTIFY) khóa ghi việc dùng mic/camera/chụp màn hình; đổi thì báo một dòng. Không mở được thì im lặng: app hỏi theo nhịp cũ.
+  static void WatchConsent() {
+    IntPtr k;
+    if (RegOpenKeyEx(new IntPtr(unchecked((int)0x80000001)), "Software\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore", 0, 0x10, out k) != 0) return;
+    if (!Say("{\"consent\":0}")) return;
+    while (!closed) { if (RegNotifyChangeKeyValue(k, true, 5, IntPtr.Zero, false) != 0) return; if (!Say("{\"consent\":1}")) return; Thread.Sleep(100); }
+  }
   static readonly HashSet<string> Shell = new HashSet<string> { "Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd", "Windows.UI.Core.CoreWindow", "XamlExplorerHostIslandWindow" };
   static volatile bool closed;
   static IntPtr cacheH = IntPtr.Zero; static uint cachePid = 0, cacheReal = 0; static string cachePath = "", cacheExe = "";
@@ -123,6 +134,7 @@ public static class AiProfileFg {
   public static void Run(int own, int interval) {
     SetProcessDPIAware();
     var t = new Thread(() => { try { while (Console.In.ReadLine() != null) {} } catch {} closed = true; }); t.IsBackground = true; t.Start();
+    var cw = new Thread(WatchConsent); cw.IsBackground = true; cw.Start();
     string last = "";
     while (!closed) {
       string line;
@@ -154,7 +166,7 @@ public static class AiProfileFg {
           + ",\"hwnd\":" + h.ToInt64() + ",\"pid\":" + pid + ",\"ignored\":" + B(ignored) + ",\"qns\":" + qns
           + (hasMon ? ",\"mon\":[" + mi.mon.L + "," + mi.mon.T + "," + mi.mon.R + "," + mi.mon.B + "]" : "") + "}";
       }
-      if (line != last) { last = line; try { Console.Out.WriteLine(line); Console.Out.Flush(); } catch { return; } }
+      if (line != last) { last = line; if (!Say(line)) return; }
       Thread.Sleep(interval);
     }
   }

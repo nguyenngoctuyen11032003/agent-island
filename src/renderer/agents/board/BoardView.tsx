@@ -56,12 +56,18 @@ export interface BoardViewProps {
   meta?: MetaOf;
   /** Truy vấn khởi tạo (test). */
   initialQuery?: string;
+  /** Phiên đang được đưa cửa sổ lên: nút của nó quay để biết đã nhận cú bấm. */
+  jumping?: string | null;
   /** Vừa đưa cửa sổ lên nhưng không chắc tab: nói rõ giới hạn + nút sao chép tên phiên để tự chọn tab. */
   focusNote?: { name: string } | null;
   onDismissFocusNote?(): void;
   onCopyName?(name: string): void;
 }
 
+/** Một hai phiên thì hàng nút lọc chỉ là khung thừa; đang lọc thì luôn giữ để còn đường quay lại "Tất cả". */
+export const FILTER_MIN = 3;
+/** Dưới mức này nhìn là thấy hết: không hiện ô tìm + cách xếp (phím "/" hoặc Ctrl+F vẫn gọi ra được). */
+export const TOOLS_MIN = 6;
 /** Số hàng từ đó dùng content-visibility để chỉ vẽ hàng nhìn thấy (ít phiên: giữ nguyên hành vi cũ). */
 export const MANY_ROWS = 30;
 
@@ -93,7 +99,7 @@ export interface RowNav {
 }
 const NO_NAV: RowNav = { tabStop: true, onFocusRow: () => undefined, onNav: () => undefined };
 
-export function BoardRow({ it, now, bt, te, lang, pinned, renamed, actions, summary, meta, nav = NO_NAV, defaultEditing = false }: { it: BoardItem; now: number; bt: Bt; te: Te; lang: Lang; pinned: boolean; renamed: boolean; actions: BoardActions; summary?: TurnSummary; meta?: ItemMeta; nav?: RowNav; defaultEditing?: boolean }) {
+export function BoardRow({ it, now, bt, te, lang, pinned, renamed, actions, summary, meta, nav = NO_NAV, jumping = false, defaultEditing = false }: { it: BoardItem; now: number; bt: Bt; te: Te; lang: Lang; pinned: boolean; renamed: boolean; actions: BoardActions; summary?: TurnSummary; meta?: ItemMeta; nav?: RowNav; jumping?: boolean; defaultEditing?: boolean }) {
   const [editing, setEditing] = useState(defaultEditing);
   const [err, setErr] = useState(false);
   const [menu, setMenu] = useState(false);
@@ -162,13 +168,16 @@ export function BoardRow({ it, now, bt, te, lang, pinned, renamed, actions, summ
         </div>
       </div>
       <div className="ab-acts">
-        {canSnooze && <button type="button" tabIndex={-1} className={`ab-btn ab-soft ${snoozedAt ? "on" : ""}`} aria-haspopup="menu" aria-expanded={menu} aria-label={bt("snoozeAria", { name })} title={bt("snooze")}
-          onClick={(e) => { e.stopPropagation(); setMenu((v) => !v); }}><Icon name="clock" size={14} /></button>}
-        <button type="button" tabIndex={-1} className={`ab-btn ab-soft ${pinned ? "on" : ""}`} aria-pressed={pinned} aria-label={te(pinned ? "unpinAria" : "pinAria", { name })} title={te(pinned ? "unpin" : "pin")}
-          onClick={(e) => { e.stopPropagation(); void actions.pin(it.sessionId, !pinned); }}><Icon name="pin" size={14} /></button>
-        <button type="button" tabIndex={-1} className="ab-btn ab-soft" aria-label={te("renameAria", { name })} title={te("rename")} onClick={(e) => { e.stopPropagation(); setEditing(true); }}><PencilIcon size={14} /></button>
-        <button type="button" tabIndex={-1} className="ab-btn ab-soft" aria-label={bt("hideAria", { name })} title={bt("hide")} onClick={(e) => actions.hide(it.sessionId, e)}><HideIcon /></button>
-        <button type="button" tabIndex={-1} className={`ab-btn ab-jump ${it.status === "needs" ? "hot" : ""}`} aria-label={bt("jumpAria", { name })} title={bt("jump")} onClick={(e) => { e.stopPropagation(); actions.focus(it.sessionId, e); }}><FocusIcon size={15} /></button>
+        {/* Nút phụ nổi trên hàng, không chiếm chỗ: thời gian nằm sát nút mở thay vì cách một khoảng trống. Ẩn nằm xa nút mở nhất. */}
+        <span className="ab-more">
+          <button type="button" tabIndex={-1} className="ab-btn ab-soft" aria-label={te("renameAria", { name })} title={te("rename")} onClick={(e) => { e.stopPropagation(); setEditing(true); }}><PencilIcon size={14} /></button>
+          <button type="button" tabIndex={-1} className="ab-btn ab-soft" aria-label={bt("hideAria", { name })} title={bt("hide")} onClick={(e) => actions.hide(it.sessionId, e)}><HideIcon /></button>
+          {canSnooze && <button type="button" tabIndex={-1} className={`ab-btn ab-soft ${snoozedAt ? "on" : ""}`} aria-haspopup="menu" aria-expanded={menu} aria-label={bt("snoozeAria", { name })} title={bt("snooze")}
+            onClick={(e) => { e.stopPropagation(); setMenu((v) => !v); }}><Icon name="clock" size={14} /></button>}
+          <button type="button" tabIndex={-1} className={`ab-btn ab-soft ${pinned ? "on" : ""}`} aria-pressed={pinned} aria-label={te(pinned ? "unpinAria" : "pinAria", { name })} title={te(pinned ? "unpin" : "pin")}
+            onClick={(e) => { e.stopPropagation(); void actions.pin(it.sessionId, !pinned); }}><Icon name="pin" size={14} /></button>
+        </span>
+        <button type="button" tabIndex={-1} className={`ab-btn ab-jump ${it.status === "needs" ? "hot" : ""}`} aria-busy={jumping} aria-label={bt("jumpAria", { name })} title={bt("jump")} onClick={(e) => { e.stopPropagation(); actions.focus(it.sessionId, e); }}>{jumping ? <span className="ai-spin" aria-hidden="true" /> : <FocusIcon size={15} />}</button>
       </div>
       {menu && canSnooze && <SnoozeMenu name={name} bt={bt} active={!!snoozedAt} onPick={pick} onClose={() => closeMenu(false)} />}
     </li>
@@ -226,7 +235,7 @@ function BoardTools({ query, onQuery, sort, onSort, bt, inputRef, onToFirst }: {
   );
 }
 
-function SectionHead({ s, bt }: { s: Section; bt: Bt }) {
+function SectionHead({ s, bt, extra }: { s: Section; bt: Bt; /** Thao tác hàng loạt của chính mục này (đã xem tất cả, ẩn phiên cũ). */ extra?: React.ReactNode }) {
   if (s.kind === "project") {
     const title = s.project ?? bt("projectNone");
     return (
@@ -234,7 +243,8 @@ function SectionHead({ s, bt }: { s: Section; bt: Bt }) {
     );
   }
   const st = s.status as BoardStatus;
-  return <h3 className="ab-sec-h" data-lm={`#${s.key}`}><span>{bt(st)}</span><span className="ab-sec-n">{s.items.length}</span></h3>;
+  const head = <h3 className="ab-sec-h" data-lm={`#${s.key}`}><span>{bt(st)}</span><span className="ab-sec-n">{s.items.length}</span></h3>;
+  return extra ? <div className="ab-sec-top">{head}{extra}</div> : head;
 }
 
 export function BoardView(p: BoardViewProps) {
@@ -244,6 +254,7 @@ export function BoardView(p: BoardViewProps) {
   const [active, setActive] = useState<string | undefined>();
   const [confirmHide, setConfirmHide] = useState(false);
   const [note, setNote] = useState("");
+  const [toolsOpen, setToolsOpen] = useState(false);
   const rootRef = useRef<HTMLElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const hintId = useId();
@@ -269,6 +280,7 @@ export function BoardView(p: BoardViewProps) {
     const h = (e: KeyboardEvent) => {
       if (e.defaultPrevented || !isSearchShortcut(e, isTypingTarget(e.target as HTMLElement | null))) return;
       e.preventDefault();
+      setToolsOpen(true);
       grab();
     };
     document.addEventListener("keydown", h);
@@ -281,29 +293,34 @@ export function BoardView(p: BoardViewProps) {
   const unseen = useMemo(() => unseenDone(board), [board]);
   const old = useMemo(() => oldDone(board, p.now, p.pinned), [board, p.now, p.pinned]);
   const rowProps = { now: p.now, bt, te: p.te, lang: p.lang, actions: p.actions };
-  const row = (it: BoardItem) => <BoardRow key={it.sessionId} it={it} pinned={p.pinned.has(it.sessionId)} renamed={p.renamed.has(it.sessionId)} summary={p.summaries?.get(it.sessionId)} meta={p.meta?.(it.sessionId)} nav={{ ...nav, tabStop: it.sessionId === tabId }} {...rowProps} />;
+  const row = (it: BoardItem) => <BoardRow key={it.sessionId} it={it} pinned={p.pinned.has(it.sessionId)} renamed={p.renamed.has(it.sessionId)} summary={p.summaries?.get(it.sessionId)} meta={p.meta?.(it.sessionId)} jumping={p.jumping === it.sessionId} nav={{ ...nav, tabStop: it.sessionId === tabId }} {...rowProps} />;
   const markSeen = () => { const n = unseen.length; void p.actions.ackMany?.(unseen.map((i) => i.sessionId)); setNote(bt("markedSeen", { n })); };
   const hideOld = () => { const n = old.length; void p.actions.hideMany?.(old.map((i) => i.sessionId)); setConfirmHide(false); setNote(bt("hiddenOld", { n })); };
   const hasBulk = !!(p.actions.ackMany && unseen.length > 0) || !!(p.actions.hideMany && old.length > 0);
+  const showTools = board.items.length >= TOOLS_MIN || (board.items.length > 0 && (toolsOpen || query.length > 0 || sort !== "status"));
   const many = arranged.shown > MANY_ROWS;
+
+  // Nằm cùng dòng tiêu đề mục "Xong" (đúng nơi nó tác động); không có mục đó thì đứng riêng một dòng.
+  const bulkInHead = hasBulk && arranged.sections.some((x) => x.kind === "status" && x.status === "done");
+  const bulk = hasBulk && (
+    <div className="ab-bulk" role="group" aria-label={bt("bulkAria")} onClick={(e) => e.stopPropagation()}>
+      {p.actions.ackMany && unseen.length > 0 && <button type="button" className="ab-chipbtn" aria-label={bt("markAllSeenAria", { n: unseen.length })} onClick={markSeen}><Icon name="tick" size={12} />{bt("markAllSeen", { n: unseen.length })}</button>}
+      {p.actions.hideMany && old.length > 0 && !confirmHide && <button type="button" className="ab-chipbtn" aria-label={bt("hideOldAria", { n: old.length })} onClick={() => setConfirmHide(true)}><HideIcon />{bt("hideOld", { n: old.length })}</button>}
+      {p.actions.hideMany && old.length > 0 && confirmHide && (
+        <span className="ab-confirm" role="alertdialog" aria-label={bt("hideOldConfirm", { n: old.length })}>
+          <span>{bt("hideOldConfirm", { n: old.length })}</span>
+          <button type="button" className="ab-chipbtn ab-chipbtn-warn" onClick={hideOld}>{bt("hideOldYes")}</button>
+          <button type="button" className="ab-chipbtn" onClick={() => setConfirmHide(false)}>{bt("hideOldNo")}</button>
+        </span>
+      )}
+    </div>
+  );
 
   return (
     <section ref={rootRef} className={`ab-board${many ? " ab-many" : ""}`} aria-label={summaryAria(board, bt)}>
-      {board.items.length > 0 && <BoardFilterBar board={board} filter={p.filter} onFilter={p.onFilter} bt={bt} />}
-      {board.items.length > 0 && <BoardTools query={query} onQuery={setQuery} sort={sort} onSort={p.onSort} bt={bt} inputRef={searchRef} onToFirst={() => focusRow(ids[0] ?? null)} />}
-      {hasBulk && (
-        <div className="ab-bulk" role="group" aria-label={bt("bulkAria")} onClick={(e) => e.stopPropagation()}>
-          {p.actions.ackMany && unseen.length > 0 && <button type="button" className="ab-chipbtn" aria-label={bt("markAllSeenAria", { n: unseen.length })} onClick={markSeen}><Icon name="tick" size={12} />{bt("markAllSeen", { n: unseen.length })}</button>}
-          {p.actions.hideMany && old.length > 0 && !confirmHide && <button type="button" className="ab-chipbtn" aria-label={bt("hideOldAria", { n: old.length })} onClick={() => setConfirmHide(true)}><HideIcon />{bt("hideOld", { n: old.length })}</button>}
-          {p.actions.hideMany && old.length > 0 && confirmHide && (
-            <span className="ab-confirm" role="alertdialog" aria-label={bt("hideOldConfirm", { n: old.length })}>
-              <span>{bt("hideOldConfirm", { n: old.length })}</span>
-              <button type="button" className="ab-chipbtn ab-chipbtn-warn" onClick={hideOld}>{bt("hideOldYes")}</button>
-              <button type="button" className="ab-chipbtn" onClick={() => setConfirmHide(false)}>{bt("hideOldNo")}</button>
-            </span>
-          )}
-        </div>
-      )}
+      {(board.items.length >= FILTER_MIN || p.filter !== "all") && <BoardFilterBar board={board} filter={p.filter} onFilter={p.onFilter} bt={bt} />}
+      {showTools && <BoardTools query={query} onQuery={setQuery} sort={sort} onSort={p.onSort} bt={bt} inputRef={searchRef} onToFirst={() => focusRow(ids[0] ?? null)} />}
+      {!bulkInHead && bulk}
       {p.focusNote && (
         <div className="ab-focusnote" role="status" onClick={(e) => e.stopPropagation()}>
           <span>{bt("tabUnknown", { name: p.focusNote.name })}</span>
@@ -316,7 +333,7 @@ export function BoardView(p: BoardViewProps) {
       {arranged.sections.map((s) => (
         <div key={s.key} className={`ab-sec ${s.kind === "status" ? `ab-sec-${s.status}` : s.kind === "project" ? "ab-sec-project" : "ab-sec-flat"}`}
           aria-label={s.kind === "project" ? bt("groupAria", { title: s.project ?? bt("projectNone"), n: s.items.length, needs: s.needs }) : s.kind === "status" ? bt("sectionAria", { title: bt(s.status as BoardStatus), n: s.items.length }) : undefined}>
-          {s.kind !== "flat" && <SectionHead s={s} bt={bt} />}
+          {s.kind !== "flat" && <SectionHead s={s} bt={bt} extra={bulkInHead && s.kind === "status" && s.status === "done" ? bulk : undefined} />}
           <ul className="ab-rows" aria-describedby={hintId}>{s.items.map(row)}</ul>
         </div>
       ))}

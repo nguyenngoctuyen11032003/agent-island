@@ -62,3 +62,8 @@
 
 /* Trong tab Công cụ trang đã có tiêu đề "Tập trung": bỏ tiêu đề lặp (khối vẫn có aria-label đọc được). */
 .fcs-in-tab .fcs-title { display: none; }
+
+/* Gọn trong tab: gợi ý là hàng chip ngay dưới ô tên việc (tiêu đề chỉ còn cho trình đọc màn hình); mục tiêu nằm một dòng với kết quả. */
+.fcs-in-tab .fcs-block:has(> .fcs-bar) { flex-direction: row; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--ai-sp-1) var(--ai-sp-3); margin-top: var(--ai-sp-1); }
+.fcs-in-tab .fcs-block > .fcs-bar { order: 1; flex: 1 0 100%; }
+.fcs-in-tab .fcs-block:has(> .fcs-bar) > .fcs-h { margin: 0; }
