@@ -18,8 +18,6 @@
 /* Khối không phải hàng (nút, thông báo, ghi chú) nằm chung thân với các hàng: tự có khoảng cách, không dính vào hàng trên hay mép thẻ. */
 :is(.tls-sec, .hl-root, .prv-root) .ai-section-body:has(> .ai-srow) > :is(.ai-banner, .tsk-hint, .tsk-set-actions) { margin-block: var(--ai-sp-3) 0; }
 :is(.tls-sec, .hl-root, .prv-root) .ai-section-body:has(> .ai-srow) > :is(.ai-banner, .tsk-hint, .tsk-set-actions):last-child { margin-bottom: var(--ai-sp-3); }
-/* Trang Giao diện: thẻ Cử chỉ và thẻ Vị trí island cách nhau như các nhóm khác. */
-.pane > :is(.inp-settings, .plc) { margin-bottom: var(--ai-sp-5); }
 /* Thẻ (ai-card) của các vùng công cụ: cùng bo góc/viền/nền với thẻ Group. */
 .tls-sec .ai-card { background: var(--fill), var(--ai-surface-1); border: 1px solid var(--rim); border-radius: var(--ai-r-lg); box-shadow: inset 0 1px 0 var(--hi), var(--ai-shadow-1); }
 .tls-sec .ai-card .ai-srow:last-child { border-bottom: 0; }

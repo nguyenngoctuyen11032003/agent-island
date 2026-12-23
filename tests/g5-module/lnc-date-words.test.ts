@@ -11,14 +11,14 @@ describe("E-L1: Mai / nay", () => {
     expect(parseEventDraft("họp nhóm 9h mai", NOW).date).toBe(TOMORROW);
   });
   it("'Mai' là tên người ở giữa câu: không phải ngày", () => {
-    const r = parseEventDraft("gặp Mai 9h", NOW);
+    const r = parseEventDraft("gặp Mai 11h", NOW);
     expect(r.title).toContain("Mai");
-    expect(r.date).toBe(TODAY); // chỉ có giờ → hôm nay
+    expect(r.date).toBe(TODAY); // chỉ có giờ (chưa qua) → hôm nay; đọc nhầm "Mai" thành ngày thì ra TOMORROW
   });
   it("'Mai Linh', 'chị mai', 'với mai': tên, không phải ngày", () => {
-    expect(parseEventDraft("Mai Linh họp 9h", NOW)).toMatchObject({ date: TODAY });
+    expect(parseEventDraft("Mai Linh họp 11h", NOW)).toMatchObject({ date: TODAY });
     expect(parseEventDraft("Mai Linh họp 9h", NOW).title).toContain("Mai Linh");
-    expect(parseEventDraft("họp với chị mai 9h", NOW)).toMatchObject({ date: TODAY });
+    expect(parseEventDraft("họp với chị mai 11h", NOW)).toMatchObject({ date: TODAY });
     expect(parseEventDraft("cafe với mai 20/12 9h", NOW).date).toBe("2026-12-20");
   });
   it("'Mai' đầu câu, theo sau là chữ thường hoặc giờ: vẫn là ngày mai (bàn phím tự viết hoa)", () => {

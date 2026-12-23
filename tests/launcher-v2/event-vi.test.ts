@@ -1,6 +1,6 @@
 // Launcher "c ": cách nói giờ/ngày thường gặp trong tiếng Việt. Trước đây các câu này ra SAI giờ hoặc SAI ngày một cách im lặng.
 import { describe, expect, it } from "vitest";
-import { parseEventDraft } from "../../src/core/lnc-parse";
+import { parseEventDraft } from "../../src/core/lnc-event";
 
 const NOW = new Date(2026, 11, 23, 10, 0); // thứ Tư 23/12/2026 10:00
 const p = (q: string, now = NOW, lang: "vi" | "en" = "vi") => { const r = parseEventDraft(q, now, { lang }); return `${r.date} ${r.time} ${r.durationMin} | ${r.title}`; };

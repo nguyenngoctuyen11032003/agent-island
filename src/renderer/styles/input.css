@@ -18,7 +18,7 @@
 [data-dock-id]:focus-visible { outline: var(--ai-focus-width) solid var(--ai-focus); outline-offset: var(--ai-focus-offset); }
 
 /* ---- Trang Cài đặt ---- */
-.inp-settings { display: flex; flex-direction: column; gap: var(--ai-sp-4); }
+.inp-settings { display: flex; flex-direction: column; gap: var(--ai-sp-4); margin-bottom: var(--ai-sp-5); }
 .inp-h { margin: 0 0 var(--ai-sp-1); color: var(--ai-fg); font-size: calc(var(--ai-fs-title) * var(--ai-text-scale)); font-weight: var(--ai-fw-semibold); }
 .inp-note { margin: 0 0 var(--ai-sp-3); color: var(--ai-fg-muted); font-size: calc(var(--ai-fs-body) * var(--ai-text-scale)); line-height: var(--ai-lh-body); }
 .inp-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ai-sp-2) var(--ai-sp-4); padding: var(--ai-sp-3) 0; border-top: 1px solid var(--ai-line); }
