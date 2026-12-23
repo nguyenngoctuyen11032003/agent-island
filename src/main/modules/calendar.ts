@@ -629,6 +629,7 @@ export function createCalendarService(d: ServiceDeps) {
       if (ok) { acctTasks = d.accounts.tasks(); changed(); }
       return ok;
     },
+    taskToken: async (provider: "google" | "graph"): Promise<string | null> => (await d.accounts?.taskToken(provider)) ?? null,
     dismissTz(): boolean { if (!tzChange) return false; tzDismissed = tzChange.to; tzChange = null; saveExtras(); changed(); return true; },
     /** Máy vừa dậy / đồng hồ đổi: kiểm họp đã lỡ và tính lại ngay. */
     wake(reason: "resume" | "change" = "resume") { tick(reason); },

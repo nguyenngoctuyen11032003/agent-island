@@ -29,11 +29,11 @@ export function register(ctx: FeatureContext): void {
   bindCalendarSignals({
     quiet: () => Date.now() < ctx.settings().dndUntil || ctx.host.dndOwners().some((o) => o !== "calendar") || profileQuietForCalendar(),
     callActive: () => ctx.host.allActivities().some((a) => a.moduleId === "calls" && a.key === "incall"),
-    // Việc cục bộ/đồng bộ đến hạn (Cài đặt › Việc cần làm › "Hiện trong tab Hôm nay"). buildTimeline tự lọc theo ngày.
+    // Việc trên máy đến hạn; việc Google/To Do đã do tài khoản lịch đưa vào nên bỏ qua, không thì hiện hai lần (Cài đặt › Việc cần làm › "Hiện trong tab Hôm nay"). buildTimeline tự lọc theo ngày.
     localTasks: () => {
       const cfg = fragmentOf(ctx.settings(), tasksFragment);
       if (!cfg.enabled || !cfg.showInToday) return [];
-      return (taskService()?.list() ?? []).flatMap((t) => (t.done || t.due === undefined ? [] : [{ id: t.id, accountId: LOCAL_TASKS, list: "", title: t.title, due: t.due, done: false, updatedAt: t.updatedAt }]));
+      return (taskService()?.list() ?? []).flatMap((t) => (t.done || t.due === undefined || t.source !== "local" ? [] : [{ id: t.id, accountId: LOCAL_TASKS, list: "", title: t.title, due: t.due, done: false, updatedAt: t.updatedAt }]));
     },
   });
 
