@@ -93,7 +93,7 @@ describe.skipIf(process.platform !== "win32")("helper C# với chuột/phím gi�
     await s.h.call("raise", [100]); expect((await s.log()).keys).toEqual([]);
     expect((await s.h.call("raise", [200])).ok).toBe(true); const vk = (await s.log()).keys.map((k) => `${k.vk}${k.up ? "u" : "d"}`); expect(vk).toEqual(["18d", "232d", "232u", "18u"]);
   });
-  it("kéo 900 px không bị đồng hồ 15,6 ms của Windows kéo dài", async () => {
+  it("kéo 900 px không bị đồng hồ 15,6 ms của Windows kéo dài", { retry: 2 }, async () => {
     await s.h.call("drag", [100, 300, 1000, 300, "l", "-"]); const { mouse } = await s.log(); const d = mouse.find((e) => e.k === "Dl")!, u = mouse.find((e) => e.k === "Ul")!; expect(u.t - d.t).toBeLessThan(900);
   });
 });

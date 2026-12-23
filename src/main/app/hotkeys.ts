@@ -12,6 +12,7 @@ import orbChatFragment from "../settings-fragments/orbchat";
 import { ORB_CHAT_OFF_REASON } from "../../core/orb-chat";
 import { createHotkeyRegistry, type HotkeySpec, type HotkeyStatus } from "../../core/hotkey-registry";
 import agentsFragment from "../settings-fragments/agents";
+import { cuService } from "../cu";
 import { ctx, launcherIndex, modOn } from "./context";
 import { jumpToNextNeeds } from "./session-focus";
 import { rendererUrl, toggleOrbChat, toggleTab } from "./windows";
@@ -33,7 +34,8 @@ export function hotkeySpecs(): HotkeySpec[] {
     { id: "hotkey", accelerator: s.hotkey, enabled: true, run: () => { safeSend(ctx.island, "toggle"); } },
     { id: "assistantHotkey", accelerator: s.assistantHotkey, enabled: asst, offReason: OFF_ASSISTANT, run: () => toggleTab("assistant") },
     { id: "liveHotkey", accelerator: s.liveHotkey, enabled: asst, offReason: OFF_ASSISTANT, run: () => toggleTab("live") },
-    { id: "voiceHotkey", accelerator: s.voiceHotkey, enabled: asst, offReason: OFF_ASSISTANT, run: () => toggleTab("voice") },
+    // Bấm phím để nói thêm giữa chừng không phải là "người dùng giành lại máy": việc đang chạy không bị tạm dừng.
+    { id: "voiceHotkey", accelerator: s.voiceHotkey, enabled: asst, offReason: OFF_ASSISTANT, run: () => { cuService()?.absorbUserInput(); toggleTab("voice"); } },
     // Bóng trò chuyện: renderer quyết định mở (phiên MỚI) hay đóng, vì chỉ nó biết bóng đang mở hay chưa (core/orb-chat.ts decideOrbChat).
     { id: "orbChatHotkey", accelerator: oc.hotkey, enabled: asst && oc.enabled, offReason: asst ? ORB_CHAT_OFF_REASON : OFF_ASSISTANT, run: () => toggleOrbChat() },
     { id: "launcherHotkey", accelerator: s.launcherHotkey, enabled: lnc, offReason: OFF_LAUNCHER, run: () => { launcherIndex.resume(); void launcherIndex.refresh(); toggleLauncher(rendererUrl("launcher.html")); } },
