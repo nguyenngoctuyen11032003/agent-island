@@ -302,7 +302,7 @@ export const dict = defineNs({
     sApiTokens: "Token cap per session",
     sApiCost: "Estimated cost cap (USD)",
     sApiNeedKey: "Save an API key in the Connection section above first.",
-    sCuNote: "Computer control is configured on the Computer control page.",
+    sCuNote: "Computer control is configured under Features › Computer control.",
     sSaveFail: "Could not save.",
   },
 });

@@ -3,7 +3,7 @@ import type { Profile, ProfileId, ProfileSnapshot } from "../../core/profile-typ
 import { Skeleton } from "../design";
 import { Icon } from "../icons";
 import { profile as profileApi } from "./client";
-import { useTp, type ProfKey } from "./i18n";
+import { profileName, useTp, type ProfKey } from "./i18n";
 import {
   clockText, formatLeft, OVERRIDE_CHOICES, overrideChoices, overrideLabelKey, overrideMinutes, popoverModel, stepIndex, type OverrideChoice,
 } from "./model";
@@ -108,8 +108,8 @@ export function ProfilePopoverView({ status, snap, profiles, profilesStatus = "r
       <div className="prf-who">
         <span className="prf-who-ic"><Icon name={snap.primary.icon || "agent"} size={16} /></span>
         <div className="prf-who-tx">
-          <b className="prf-who-name">{snap.primary.name}</b>
-          {snap.overlays.length > 0 && <span className="prf-who-sub">{t("badgeOverlays", { names: snap.overlays.map((x) => x.name).join(", ") })}</span>}
+          <b className="prf-who-name">{profileName(snap.primary, t)}</b>
+          {snap.overlays.length > 0 && <span className="prf-who-sub">{t("badgeOverlays", { names: snap.overlays.map((x) => profileName(x, t)).join(", ") })}</span>}
           {snap.state.primary !== "normal" && <span className="prf-who-sub">{t("since", { time: clockText(snap.state.since, lang) })}</span>}
         </div>
       </div>
@@ -150,8 +150,8 @@ export function ProfilePopoverView({ status, snap, profiles, profilesStatus = "r
             {choices.map((p) => (
               <li key={p.id}>
                 <button type="button" className={`prf-b item${snap.state.primary === p.id ? " on" : ""}`} disabled={busy} aria-current={snap.state.primary === p.id ? "true" : undefined}
-                  onClick={() => void run(() => actions.setOverride(p.id, overrideMinutes(choice, now)), t("overrideDone", { name: p.name }))}>
-                  <Icon name={p.icon || "agent"} size={14} /><span className="prf-clip">{p.name}</span>
+                  onClick={() => void run(() => actions.setOverride(p.id, overrideMinutes(choice, now)), t("overrideDone", { name: profileName(p, t) }))}>
+                  <Icon name={p.icon || "agent"} size={14} /><span className="prf-clip">{profileName(p, t)}</span>
                 </button>
               </li>
             ))}
@@ -162,7 +162,7 @@ export function ProfilePopoverView({ status, snap, profiles, profilesStatus = "r
       {m.canExclude && (
         <div className="prf-excl">
           <button type="button" className="prf-b link" disabled={busy} aria-label={t("excludeAppAria", { app: m.app })}
-            onClick={() => void run(() => actions.excludeApp(snap.state.primary, m.exe), t("excludeDone", { app: m.app, name: snap.primary.name }))}>{t("excludeApp")}</button>
+            onClick={() => void run(() => actions.excludeApp(snap.state.primary, m.exe), t("excludeDone", { app: m.app, name: profileName(snap.primary, t) }))}>{t("excludeApp")}</button>
           <span className="prf-excl-app">{t("excludeAppFor", { app: m.app })}</span>
         </div>
       )}

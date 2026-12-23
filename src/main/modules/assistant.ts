@@ -333,6 +333,8 @@ export interface ConverseResult {
 }
 interface AsstSettings extends SettingsLike {
   assistantModel: string; assistantDailyTokens: number; assistantProvider: Provider; assistantWeb: boolean; assistantWithAgents?: boolean;
+  /** Ngôn ngữ giao diện (mô tả quyền hạn ở Cài đặt). */
+  language?: "vi" | "en";
   /** Module đang bật (Settings.modules): chỉ đọc lịch khi module Lịch bật. */
   modules?: Record<string, boolean>;
 }
@@ -490,8 +492,8 @@ export function createAssistant(emit: (ev: unknown) => void, getSessions: () => 
 
   /** Quyền hạn thực sự của từng CLI (suy ra từ đối số thật) cho Cài đặt. Kênh IPC đề xuất: chat:safety. */
   function safety(): Record<ProviderId, ProviderSafety> {
-    const web = !!getSettings().assistantWeb;
-    return { claude: describeProviderSafety("claude", { web }), codex: describeProviderSafety("codex", { web }) };
+    const o = { web: !!getSettings().assistantWeb, lang: getSettings().language };
+    return { claude: describeProviderSafety("claude", o), codex: describeProviderSafety("codex", o) };
   }
 
   /** Hỏi một lần, không ghi lịch sử, không đề xuất hành động: dùng cho lịch "hỏi Claude". */

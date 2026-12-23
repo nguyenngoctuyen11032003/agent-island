@@ -1,7 +1,7 @@
 import type { Profile, ProfileCorrection, ProfileSettings } from "../../../core/profile-types";
 import { ConfirmButton } from "../../settings-ui";
 import type { Tp } from "../i18n";
-import { correctionLine, excludedRows, withoutExcluded } from "../model";
+import { correctionLine, excludedRows, nameOf, withoutExcluded } from "../model";
 
 /** "Ứng dụng đã loại" và "Điều đã học từ Sai rồi", mỗi dòng có nút xóa; có "Quên tất cả". */
 export function Learned({ s, profiles, t, apply }: { s: ProfileSettings; profiles: readonly Profile[]; t: Tp; apply(patch: Partial<ProfileSettings>): void }) {
@@ -16,7 +16,7 @@ export function Learned({ s, profiles, t, apply }: { s: ProfileSettings; profile
             {ex.map((r) => (
               <li key={r.key} className="prf-s-learn">
                 <span className="prf-s-learn-tx">{r.line}</span>
-                <button type="button" className="prf-b" aria-label={t("s_unexcludeAria", { app: r.exe, profile: profiles.find((p) => p.id === r.profile)?.name ?? r.profile })} onClick={() => apply({ excludedApps: withoutExcluded(s.excludedApps, r.profile, r.exe) })}>{t("s_unexclude")}</button>
+                <button type="button" className="prf-b" aria-label={t("s_unexcludeAria", { app: r.exe, profile: nameOf(profiles, r.profile, t) })} onClick={() => apply({ excludedApps: withoutExcluded(s.excludedApps, r.profile, r.exe) })}>{t("s_unexclude")}</button>
               </li>
             ))}
           </ul>

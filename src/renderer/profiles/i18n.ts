@@ -23,6 +23,15 @@ export function makeTp(lang: Lang): Tp {
   return (k, vars) => tpMaybe(lang, k, vars) ?? k;
 }
 
+/**
+ * Tên hồ sơ để hiển thị: hồ sơ dựng sẵn chưa đổi tên thì dịch theo ngôn ngữ giao diện; tên người dùng tự đặt giữ nguyên.
+ * main chỉ biết tên tiếng Việt gốc (core/profile-detect.ts), khớp với các khóa `bi_<id>`.
+ */
+export function profileName(p: { id: string; name: string }, t: Tp): string {
+  const own = tpMaybe("vi", `bi_${p.id}`);
+  return own !== null && p.name === own ? t(`bi_${p.id}` as ProfKey) : p.name;
+}
+
 export function useTp(): { lang: Lang; t: Tp } {
   const lang = useContext(LangContext);
   const t = useMemo(() => makeTp(lang), [lang]);
