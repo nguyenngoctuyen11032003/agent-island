@@ -102,6 +102,9 @@ export function orbChatStatus(act: Pick<AssistantActivity, "failed" | "assistant
   return act.busy ? "thinking" : speech ? "speaking" : "idle";
 }
 
+/** Phụ đề đã sang lượt mới: lời của bạn đổi, hoặc câu trả lời ngắn lại hẳn (viết lại từ đầu; chữ đang chảy có thể co đi vài ký tự vì định dạng). */
+export const newTurn = (was: { you: string; ai: string }, now: { you: string; ai: string }): boolean => now.you !== was.you || now.ai.length < was.ai.length / 2;
+
 export function useOrbChat(d: OrbChatDeps): OrbChatCtl {
   const lang = useContext(LangContext);
   const [open, setOpen] = useState(false);
@@ -120,9 +123,11 @@ export function useOrbChat(d: OrbChatDeps): OrbChatCtl {
     if (p.mode !== undefined) setMode(p.mode);
   }, []);
 
-  // Vừa kết thúc: bong bóng tự động không bật lại vì câu trả lời đang dở còn chạy nốt. Hết hạn thì thôi chặn.
+  // Vừa kết thúc: bong bóng tự động không bật lại vì câu trả lời đang dở còn chạy nốt (đếm giờ từ lúc lượt đó xong). Có Live mới thì thôi chặn ngay.
   const [ended, setEnded] = useState(false);
-  useEffect(() => { if (!ended) return; const t = setTimeout(() => setEnded(false), ENDED_MS); return () => clearTimeout(t); }, [ended]);
+  const tail = d.act.busy || d.speech === true;
+  useEffect(() => { if (!ended || tail) return; const t = setTimeout(() => setEnded(false), ENDED_MS); return () => clearTimeout(t); }, [ended, tail]);
+  useEffect(() => { if (d.act.live) setEnded(false); }, [d.act.live]);
 
   const finish = useCallback(() => {
     const wasText = R.current.mode === "text";
@@ -135,6 +140,7 @@ export function useOrbChat(d: OrbChatDeps): OrbChatCtl {
     const r = R.current;
     if (!r.open || r.closing) return;
     setEnded(true);
+    if (r.mode === "text" && dRef.current.speech) requestInterrupt(); // ô nhập có đọc to: đóng là im luôn (Live thì requestEndLive lo)
     if (r.mode === "text" && !dRef.current.busyHold) { finish(); return; }
     apply({ closing: true });
     requestEndLive();
@@ -222,9 +228,12 @@ export function useOrbChat(d: OrbChatDeps): OrbChatCtl {
   }, [on, caption, speaking]);
 
   // Người dùng ẩn khung chữ: ẩn hết câu trả lời này, lượt sau hiện lại. Trong MỘT câu trả lời trạng thái có thể đi nói → nghĩ → nói (giọng đọc đuổi kịp chữ)
-  // nên chỉ tính là lượt mới khi vừa nghe xong, gửi câu gõ mới hoặc bong bóng mở lại. Lỗi và lý do kết thúc thì luôn hiện.
-  const prevStatus = useRef(status);
-  useEffect(() => { if (prevStatus.current === "listening" && status !== "listening") setDismissed(false); prevStatus.current = status; }, [status]);
+  // nên chỉ tính là lượt mới khi lời của bạn đổi, câu trả lời bắt đầu lại từ đầu, gửi câu gõ mới hoặc bong bóng mở lại. Lỗi và lý do kết thúc thì luôn hiện.
+  const turn = useRef({ you: "", ai: "" });
+  useEffect(() => {
+    if (newTurn(turn.current, act)) setDismissed(false);
+    turn.current = { you: act.you, ai: act.ai };
+  }, [act.you, act.ai]);
   useEffect(() => { if (on) setDismissed(false); }, [on]);
   const captionShown = shown && !(dismissed && caption && (caption.who === "ai" || caption.who === "you"));
 

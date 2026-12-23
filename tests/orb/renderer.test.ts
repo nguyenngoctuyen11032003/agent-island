@@ -13,7 +13,7 @@ import { orbAriaLabel, orbLabels } from "../../src/renderer/orb/labels";
 import { Orb } from "../../src/renderer/orb/Orb";
 import { OrbBubble, overBubble } from "../../src/renderer/orb/OrbBubble";
 import { parseSmartState } from "../../src/renderer/orb/smart";
-import { orbChatStatus, type OrbChatCtl } from "../../src/renderer/orb/useOrbChat";
+import { newTurn, orbChatStatus, type OrbChatCtl } from "../../src/renderer/orb/useOrbChat";
 
 // liveBus (OrbBubble → useOrbChat) đọc localStorage ngay lúc nạp module.
 vi.hoisted(() => { (globalThis as { localStorage?: unknown }).localStorage = { getItem: () => null, setItem: () => undefined }; });
@@ -175,6 +175,13 @@ describe("trạng thái ghi trên viên", () => {
     expect(orbChatStatus(act({}), true)).toBe("speaking");
     expect(orbChatStatus(act({}), false)).toBe("idle");
     expect(orbChatStatus(act({ failed: true, live: true, assistant: "speaking" }), true)).toBe("error");
+  });
+  it("sang lượt mới khi lời của bạn đổi hoặc câu trả lời bắt đầu lại; chữ đang chảy thì không", () => {
+    const was = { you: "Hôm nay có gì?", ai: "Bạn có hai cuộc họp" };
+    expect(newTurn(was, { ...was, ai: "Bạn có hai cuộc họp: một" })).toBe(false);
+    expect(newTurn(was, { ...was, ai: "Bạn có hai cuộc" })).toBe(false);
+    expect(newTurn(was, { ...was, ai: "" })).toBe(true);
+    expect(newTurn(was, { you: "Còn mai?", ai: was.ai })).toBe(true);
   });
   it("nút tròn nhỏ có vùng bấm rộng hơn hình (data-hit = số px nới), khối khác thì đúng khung", () => {
     const el = (hit: string) => ({ dataset: { hit }, getBoundingClientRect: () => ({ left: 100, right: 120, top: 50, bottom: 70, width: 20, height: 20 }) });

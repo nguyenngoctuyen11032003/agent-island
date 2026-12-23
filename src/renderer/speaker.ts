@@ -65,7 +65,12 @@ export class Speaker {
         const a = new Audio(url);
         a.playbackRate = this.rate;
         this.audio = a;
-        const fin = () => { URL.revokeObjectURL(url); if (this.audio === a) this.audio = null; res(); };
+        const fin = () => {
+          // Nhả bộ giải mã và bộ đệm ngay: thẻ đã nối vào AudioContext được giữ rất lâu, mỗi câu đọc để lại gần 1 MB.
+          a.onended = a.onerror = a.onpause = null;
+          a.removeAttribute?.("src"); a.load?.();
+          URL.revokeObjectURL(url); if (this.audio === a) this.audio = null; res();
+        };
         a.onended = fin; a.onerror = fin; a.onpause = () => { if (a.currentTime < a.duration) fin(); };
         // Nối bộ phân tích phổ THẬT của tiếng đang phát cho quả cầu TRƯỚC khi phát (không nối được thì <audio> phát thẳng như cũ).
         a.addEventListener("playing", () => traceMark("play"), { once: true });

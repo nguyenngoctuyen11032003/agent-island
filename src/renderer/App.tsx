@@ -426,7 +426,7 @@ export function App() {
     auto: bubbleAuto,
   });
   // Chốt "bong bóng tự động": Orb đang hiện và trợ lý đang làm gì đó (nghe/nói/nghĩ/chờ xác nhận) ⇒ bật; im lặng 5 s ⇒ tắt (chữ cuối còn kịp đọc).
-  const autoWant = orb.active && !ocOpen && (act.assistant !== "idle" || act.busy || live || permsPending || act.proposals.length > 0);
+  const autoWant = orb.active && !ocOpen && (act.assistant !== "idle" || act.busy || live || isHeld(holds, "speech") || permsPending || act.proposals.length > 0);
   useEffect(() => {
     if (autoWant) { setBubbleAuto(true); return; }
     if (!bubbleAuto) return;
@@ -613,7 +613,7 @@ export function App() {
     : tall ? { w: page === "assistant" ? wideWidth(SIZE.wideW, winW) : SIZE.panelW, h: even(Math.min(tallMax, Math.max(150, contentH))), r: 32 }
     : { w: SIZE.panelW, h: even(Math.min(MAX_H, Math.max(150, contentH))), r: 32 };
 
-  useHitRetest(cmode, size.w, size.h); // đổi chế độ/cỡ dưới con trỏ đứng yên: xét lại vùng hit
+  useHitRetest(cmode, size.w, size.h, oc.on); // đổi chế độ/cỡ dưới con trỏ đứng yên: xét lại vùng hit
 
   // Cỡ bung cuối cùng: khi giữ cây trợ lý dưới đĩa orb, nội dung vẫn dàn ở cỡ này (không bị dàn lại trong ô 60 px).
   const lastBig = useRef(size);
