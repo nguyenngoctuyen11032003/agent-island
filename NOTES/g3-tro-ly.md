@@ -36,7 +36,7 @@ Nhánh `feat/g3-tro-ly` (worktree `.claude/worktrees/g3-tro-ly`). Chưa push, ch
 - ⚠️ KHÔNG chạy cả bộ test (máy tải) và KHÔNG mở ứng dụng thật để xem giao diện (thẻ "Đề xuất bị bỏ", thẻ lỗi giữa chừng, Cài đặt › Ghi nhớ, hàng "Sẽ gửi:" có công tắc Ghi nhớ): chỉ có test tĩnh/logic. Nên xem bằng mắt trước khi gộp.
 
 ## Nợ / điều chưa kiểm chứng
-1. `codex exec resume` (mục 6) — chưa làm, lý do trên.
+1. `codex exec resume` (mục 6) — không làm nữa: cả chat lẫn chế độ làm việc đã chạy Codex qua `codex app-server` (phiên giữ sống, nhớ giữa các lượt), phiên đã đóng thì việc sau nhận lại bối cảnh việc trước (`withPast`). `exec resume` của 0.166.0 vẫn không có `-s/-C` và đòi lưu phiên vào `~/.codex`. Chỉ khi app-server hỏng mới lùi về `codex exec` một lượt.
 2. Lời dẫn + web search thật (mục 9) và lỗi mạng giữa chừng thật chưa thử trên Claude thật; chỉ có fixture.
 3. Giao diện mới chưa xem bằng mắt/trình đọc màn hình (a11y có kiểm tĩnh: `role="note"`, `aria-label`, Enter qua `isRealKey`).
 4. Cửa sổ tin của Live: `slid()` dựa vào việc các tin quá khứ trùng nội dung giữa hai lượt; nếu bên gọi đổi cách chặn cửa sổ (không còn trượt 2 tin/lượt) thì tự rơi về cách cũ (dựng lại, đúng nhưng chậm).
