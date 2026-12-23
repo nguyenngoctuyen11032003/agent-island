@@ -4,7 +4,7 @@ import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createReadStream, createWriteStream, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
-import { cpus } from "node:os";
+import { availableParallelism } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -325,7 +325,7 @@ export function createVoice(emit: (ev: unknown) => void) {
     // Nhưng tham số cũ (ngưỡng 0,5, đệm 300 ms, lặng 600 ms) cắt âm đầu yếu và chẻ câu: đo trên 24 câu lệnh tiếng Việt,
     // large-v3-turbo, WER 19,7% → 6,2% với ngưỡng 0,35 + đệm 500 ms + chỉ tách khi lặng ≥ 1 s; tiếng ồn vẫn 0/6 ra chữ.
     ...(s.vad ? ["--vad", "-vm", join(VOICE_DIR, VAD.file), "-vt", "0.35", "-vp", "500", "-vsd", "1000"] : []),
-    "-t", String(s.gpu ? 4 : Math.max(2, Math.min(8, cpus().length - 2))),
+    "-t", String(s.gpu ? 4 : Math.max(2, Math.min(8, availableParallelism() - 2))),
   ];
 
   /* ---- whisper-server chạy nền: mô hình nạp một lần, dùng lại cho mọi câu ---- */
