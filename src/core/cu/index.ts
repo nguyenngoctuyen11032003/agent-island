@@ -3,6 +3,7 @@ export * from "./untrusted";
 export * from "./keys";
 export * from "./validate";
 export * from "./coords";
+export * from "./draw";
 export * from "./risk";
 export * from "./describe";
 export * from "./limiter";

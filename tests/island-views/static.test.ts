@@ -83,10 +83,10 @@ describe("mã nguồn src/renderer/island", () => {
       expect(src, f).not.toMatch(/animate\([^)]*["'](width|height)["']/);
     }
   });
-  it("IslandFrame đặt lại tiến độ FLIP bằng jump() (set() để lại vận tốc âm làm lò xo văng ngược — lỗi đã gặp khi chạy thật)", () => {
+  it("IslandFrame đổi đích giữa chừng thì giữ vận tốc (chạy lại từ 0 làm khung khựng — đo khi bung thật)", () => {
     const src = read("src/renderer/island/IslandFrame.tsx");
-    expect(src).not.toMatch(/progress\.set\(/);
-    expect(src).toMatch(/progress\.jump\(0\)/);
+    expect(src).toMatch(/velocity: t\.velocity/);
+    expect(src).not.toMatch(/progress/);
   });
   it("không viết cứng màu hay emoji trong mã nguồn", () => {
     for (const f of sources) {

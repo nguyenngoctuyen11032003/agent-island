@@ -33,6 +33,19 @@ describe("AGENT_ISLAND_HOME", () => {
     expect((await load("rel/dir")).DATA_DIR).toBe(join(homedir(), ".agent-island"));
   });
 
+  it("--user-data-dir riêng mà quên AGENT_ISLAND_HOME: dữ liệu nằm TRONG hồ sơ đó, không đụng ~/.agent-island", async () => {
+    const { dataDir } = await load(undefined);
+    const ud = resolve("tmp", "ud"), home = resolve("h");
+    expect(dataDir({}, ["electron", ".", `--user-data-dir=${ud}`])).toBe(join(ud, "agent-island-data"));
+    expect(dataDir({ AGENT_ISLAND_HOME: home }, [`--user-data-dir=${ud}`])).toBe(home);
+    expect(dataDir({}, ["electron", ".", "--user-data-dir=tuong/doi"])).toBe(join(homedir(), ".agent-island"));
+  });
+
+  it("test chạy bằng vitest không bao giờ mặc định vào dữ liệu thật của người dùng", () => {
+    expect(old).toBeTruthy();
+    expect(old).not.toBe(join(homedir(), ".agent-island"));
+  });
+
   it("không đụng ~/.claude và ~/.codex", async () => {
     const p = await load(resolve("x"));
     expect(p.CLAUDE_SETTINGS.startsWith(resolve("x"))).toBe(false);

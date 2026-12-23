@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { ShelfMode } from "../core/m8-types";
 import { formatBytes, minutesLeft, type ShelfView } from "../core/shelf-core";
 import type { ShelfItem } from "../core/types";
-import { Button, IconButton, Segmented } from "./design";
+import { Button, IconButton, Segmented, useListMotion } from "./design";
 import { useT } from "./i18n";
 import { ConfirmButton } from "./settings-ui";
 import { Icon, snapSize, strokeFor } from "./icons";
@@ -66,6 +66,8 @@ export function ShelfTab({ items, setToast, settings }: { items: ShelfItem[]; se
   const { t: sh } = useSh();
   const cfg = useShelfSettings(settings);
   const { entries, stats, error, reload } = useShelf(items, api);
+  const listRef = useRef<HTMLUListElement>(null);
+  useListMotion(listRef, entries.map((e) => e.id).join());
   const [over, setOver] = useState(false);
   const [mode, setMode] = useState<ShelfMode>(cfg.mode);
   const touched = useRef(false);
@@ -139,9 +141,9 @@ export function ShelfTab({ items, setToast, settings }: { items: ShelfItem[]; se
           <IconButton icon="x" size={14} label={t("close")} onClick={() => setShare(null)} />
         </div>
       )}
-      <ul className="shelf-list">
+      <ul className="shelf-list" ref={listRef}>
         {entries.map((i) => { const [stem, ext] = splitName(i.name, i.dir); return (
-          <li key={i.id} className={`shelf-row ${i.missing ? "missing" : ""}`} draggable={!i.missing} title={i.missing ? undefined : i.mode === "path" ? `${sh("dragTip")}. ${sh("dragCtrl")}` : sh("dragTip")}
+          <li key={i.id} data-lm={i.id} className={`shelf-row ${i.missing ? "missing" : ""}`} draggable={!i.missing} title={i.missing ? undefined : i.mode === "path" ? `${sh("dragTip")}. ${sh("dragCtrl")}` : sh("dragTip")}
             onDragStart={(e) => { e.preventDefault(); if (!i.missing) window.island.shelfDrag(i.id); }}>
             <div className="shelf-name">
               <b title={i.source}>{i.dir && <FolderIcon />}<span className="shelf-stem sens">{stem}</span>{ext && <span className="shelf-ext">{ext}</span>}</b>

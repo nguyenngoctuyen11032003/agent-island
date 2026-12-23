@@ -7,6 +7,7 @@ import { makeCuT } from "./i18n";
 import { isLevel, startFailKey } from "./model";
 import { CU_DEFAULTS, CuSettingsView, type CuConfig } from "./SettingsView";
 import { useCuStatus } from "./useCuStatus";
+import { coreHotkeys, featureHotkeys } from "../profiles/settings/other-hotkeys";
 
 export function readCfg(raw: unknown): CuConfig {
   const r = (raw && typeof raw === "object" ? raw : {}) as Partial<CuConfig>;
@@ -20,7 +21,6 @@ export function readCfg(raw: unknown): CuConfig {
   };
 }
 
-const OTHER_HOTKEYS: Array<[string, string]> = [["hotkey", "Island"], ["assistantHotkey", "Assistant"], ["liveHotkey", "Live"], ["voiceHotkey", "Voice"], ["launcherHotkey", "Launcher"]];
 
 export function CuSettingsPage({ settings, lang, setFeature, setMsg }: SettingsTabProps) {
   const cfg = readCfg(settings.features.cu);
@@ -43,7 +43,8 @@ export function CuSettingsPage({ settings, lang, setFeature, setMsg }: SettingsT
   const sessionKey = `${status?.session?.id ?? ""}:${status?.session?.state ?? ""}:${status?.session?.actionCount ?? 0}`;
   useEffect(() => { if (cfg.enabled) reloadAudit(); }, [cfg.enabled, sessionKey, reloadAudit]);
 
-  const otherHotkeys = OTHER_HOTKEYS.map(([k, label]) => ({ label, v: String((settings as Record<string, unknown>)[k] ?? "") })).filter((o) => o.v);
+  const keySource = settings as unknown as Record<string, unknown>;
+  const otherHotkeys = [...coreHotkeys(keySource, lang === "vi"), ...featureHotkeys(keySource, lang === "vi", "cuStop")];
   const lvl = startLevel ?? cfg.level;
   const mins = Math.min(startMinutes ?? cfg.maxMinutes, cfg.maxMinutes);
 

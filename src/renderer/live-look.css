@@ -10,7 +10,7 @@
    và viền phản quang (::before, --g-shine) giữ nguyên của island.css. Tắt "Hiệu ứng kính lỏng" thì island phẳng, nền đặc. */
 .stage.glass .island, .stage.glass .island.pill, .stage.glass .island.notice, .stage.glass .island.expanded, .stage.glass.art-tint .island.expanded { background: color-mix(in srgb, var(--bg) var(--g-tint), transparent); }
 .stage.glass .title, .stage.glass .vtitle { text-shadow: none; }
-.stage .btn, .stage .icon-btn.round, .stage .dock, .stage .dock-btn.on, .stage .seg button.on, .stage .compose, .stage .orb, .stage .gicon, .stage .av, .stage .launch, .stage .p-av { box-shadow: none; }
+.stage .btn, .stage .icon-btn.round, .stage .dock, .stage .dock-btn.on, .stage .seg button.on, .stage .compose, .stage .orb, .stage .gicon, .stage .av, .stage .p-av { box-shadow: none; }
 
 /* --- Màu riêng từng trang --- */
 .expanded { --lv: var(--accent);
@@ -56,7 +56,7 @@
 /* --- Ô nhập: tấm phẳng, viền chỉ hiện khi đang gõ --- */
 .stage .expanded :is(.input, .fcs-input, .nte-textarea, .tsk-input, .ai-search) { border-color: transparent; background: var(--lz-tile); box-shadow: none; }
 .stage .expanded .card :is(.input, .fcs-input, .nte-textarea, .tsk-input, .ai-search) { background: color-mix(in srgb, var(--fg) 7%, transparent); }
-.expanded .launch, .expanded .compose, .expanded .ai-compose { border-color: transparent; background: var(--lz-tile); }
+.expanded .compose, .expanded .ai-compose { border-color: transparent; background: var(--lz-tile); }
 .expanded .send-btn { border: 0; background: color-mix(in srgb, var(--lv) 26%, transparent); color: var(--lv); }
 
 .expanded .ai-compose::after { display: none; }

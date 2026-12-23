@@ -17,6 +17,8 @@ export const MIN_GAP = 3;
 export const MIN_EDGE = 6;
 export const MAX_MISALIGN = 3;
 export const MAX_OFFCENTER = 3;
+/** Phần đệm bớt đi so với chữ (sp-3) khi một hình bo tròn đồng tâm nằm ở đầu viên. */
+export const ROUND_END = { "ros-ring": 7, "inb-pill": 6, "ros-chip": 4 };
 /** Luật khoảng cách theo lớp của hàng (bộ chọn đơn giản: tên lớp). `max` = khoảng cách tối đa giữa hai mục liền kề. */
 export const RULES = [
   { cls: "pill", min: 4, max: 20 },
@@ -189,8 +191,11 @@ export function findOffCenter(nodes, ix = index(nodes)) {
     let lo = n.rect.x, hi = right(n.rect);
     const mid = n.rect.x + n.rect.w / 2;
     for (const d of decos) { if (d.rect.x + d.rect.w / 2 > mid) hi = Math.min(hi, d.rect.x); else lo = Math.max(lo, right(d.rect)); }
-    const l = Math.min(...kids.map((k) => k.rect.x)) - lo;
-    const r = hi - Math.max(...kids.map((k) => right(k.rect)));
+    // Vòng đếm / huy hiệu hộp thư ở đầu viên đồng tâm với đầu tròn nên cố ý sát mép hơn chữ: cộng phần chênh trước khi so hai bên.
+    const round = nodes.flatMap((k) => { const c = ix.vis[k.id] && ix.anc[k.id].has(n.id) && Object.keys(ROUND_END).find((x) => hasCls(k.label, x)); return c ? [{ rect: k.rect, inset: ROUND_END[c] }] : []; });
+    const first = kids.reduce((a, k) => (k.rect.x < a.rect.x ? k : a)), last = kids.reduce((a, k) => (right(k.rect) > right(a.rect) ? k : a));
+    const l = first.rect.x - lo + (round.find((k) => Math.abs(k.rect.x - first.rect.x) < 2)?.inset ?? 0);
+    const r = hi - right(last.rect) + (round.find((k) => Math.abs(right(k.rect) - right(last.rect)) < 2)?.inset ?? 0);
     if (Math.abs(l - r) > MAX_OFFCENTER && !n.okGap) out.push({ kind: "offcenter", where: n.label, left: +l.toFixed(1), right: +r.toFixed(1) });
   }
   return out;

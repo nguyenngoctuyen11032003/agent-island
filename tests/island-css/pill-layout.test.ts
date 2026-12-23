@@ -44,9 +44,9 @@ describe("viên thuốc: quy tắc bố cục chung", () => {
 
   it("mỗi phần tử neo tuyệt đối đặt trên viên thuốc đều có vùng đệm trong pill-slots.css", () => {
     // Danh sách đã được cấp vùng đệm. Thêm huy hiệu/chấm neo mới (position:absolute, tên chứa -pill hoặc island-rec) phải thêm vùng đệm rồi thêm vào đây.
-    const RESERVED = [".inb-pill", ".nte-island-rec"];
-    for (const sel of RESERVED.slice(0, 2)) expect(slots, sel).toContain(`:has(${sel})`);
-    expect(slots).toMatch(/:where\(\.island\.pill\) button\.pill \{ padding-inline-end: calc\(/);
+    const RESERVED = [".nte-island-rec"];
+    for (const sel of RESERVED) expect(slots, sel).toContain(`:has(${sel})`);
+    expect(slots).toMatch(/:where\(\.island\.pill\):has\(\.nte-island-rec\) button\.pill\.pill \{ padding-inline-end: calc\(/);
     const found = new Set<string>();
     const dir = join(ROOT, "src/renderer/styles");
     for (const f of readdirSync(dir).filter((n) => n.endsWith(".css"))) {
@@ -58,9 +58,9 @@ describe("viên thuốc: quy tắc bố cục chung", () => {
     expect([...found].filter((x) => !RESERVED.includes(x))).toEqual([]);
   });
 
-  it("huy hiệu hộp thư trên viên thuốc rộng cố định (số 9→10 không làm viên thuốc nhảy bề rộng) khớp ô đệm", () => {
-    expect(slots).toMatch(/:where\(\.island\.pill\) \.inb-badge\.inb-pill \{ min-width: calc\(var\(--ai-sp-6\) \+ var\(--ai-sp-1\)\)/);
-    expect(slots).toMatch(/--pill-slot-badge: calc\(var\(--ai-sp-6\) \+ var\(--ai-sp-1\) \+ var\(--ai-sp-3\)\)/);
+  it("huy hiệu hộp thư nằm trong luồng của viên thuốc và có bề rộng tối thiểu (số 9→10 không làm viên thuốc nhảy bề rộng)", () => {
+    expect(slots).toMatch(/:where\(\.island\.pill\) \.inb-badge\.inb-pill \{ min-width: calc\(var\(--ai-sp-10\) \+ var\(--ai-sp-1\)\)/);
+    expect(readFileSync(join(ROOT, "src/renderer/Pill.tsx"), "utf8")).toMatch(/\{trailing\}\s*<\/button>/);
   });
 });
 

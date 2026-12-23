@@ -32,7 +32,7 @@ function PeeksSettings({ settings, lang, t: tr, setFeature, setMsg, reload }: Se
   const mods = (settings.modules as Record<string, boolean> | undefined) ?? {};
   const peeksOn = mods.peeks === true, lyricsOn = mods.lyrics === true;
   const toggleMod = (id: string, on: boolean) => trySave(() => setModule(id, on), setMsg, sst(lang, "save.failed"), reload);
-  const test = async (k: PeekKind) => { if (!(await api("peeks").test(k))) setMsg(t("peeks.testFail")); };
+  const test = async (k: PeekKind) => { if (!(await api("peeks").test(k).catch(() => false))) setMsg(t("peeks.testFail")); };
   const kinds: Array<{ k: PeekKind; field: "power" | "audio" | "locks" | "volume"; title: string; desc?: string }> = [
     { k: "power", field: "power", title: t("peeks.power"), desc: t("peeks.powerDesc") },
     { k: "audio", field: "audio", title: t("peeks.audio"), desc: t("peeks.audioDesc") },
@@ -53,7 +53,7 @@ function PeeksSettings({ settings, lang, t: tr, setFeature, setMsg, reload }: Se
           </Row>
         ))}
         <Row title={t("peeks.showMs")} desc={t("peeks.quietNote")}>
-          <Slider v={Math.round(f.showMs / 1000)} min={1} max={8} unit="s" label={t("peeks.showMs")} onCommit={(n) => void setFeature("peeks", { showMs: Math.round(n * 1000) })} />
+          <Slider v={f.showMs / 1000} min={1} max={8} step={0.5} unit="s" label={t("peeks.showMs")} onCommit={(n) => void setFeature("peeks", { showMs: Math.round(n * 1000) })} />
         </Row>
       </Group>
 

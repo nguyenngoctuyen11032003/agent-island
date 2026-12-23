@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ClipItem } from "../../core/m8-types";
-import { Button, EmptyState, ErrorState, IconButton, SearchField, Skeleton } from "../design";
+import { Button, EmptyState, ErrorState, IconButton, SearchField, Skeleton, useListMotion } from "../design";
 import { createClipApi, type ClipApi, type ClipStatusView } from "./api";
 import { useClp, type Tc } from "./i18n";
 import { ageLabel, clipState, previewText, SKIP_KEY, STATE_KEY, type ClipState } from "./model";
@@ -34,7 +34,7 @@ function Row({ t, it, now, pasting, onPaste, onCopy, onPin, onRemove }: { t: Tc;
   const p = img ? t("imageLabel", { w: img.w, h: img.h }) : previewText(it.text);
   const meta = [it.pinned ? t("pinned") : "", ageLabel(now, it.ts, t), it.app ? t("from", { app: it.app }) : ""].filter(Boolean).join(" · ");
   return (
-    <li className={`clp-item${it.pinned ? " is-pinned" : ""}`}>
+    <li data-lm={it.id} className={`clp-item${it.pinned ? " is-pinned" : ""}`}>
       {/* Nội dung mục KHÔNG nằm trong vùng aria-live; `sens` để chế độ riêng tư (chia sẻ màn hình) làm mờ. */}
       {img && <span className="clp-thumb sens"><img src={img.thumb} alt="" draggable={false} /></span>}
       <div className="clp-main">
@@ -58,8 +58,10 @@ export function ClipPanelView(p: ClipPanelViewProps) {
   const { t, status } = p;
   const state = clipState(status);
   const searching = p.query.trim() !== "";
+  const root = useRef<HTMLElement>(null);
+  useListMotion(root, searching ? "?" : p.items.map((i) => i.id).join());
   return (
-    <section className="clp" aria-label={t("title")}>
+    <section className="clp" ref={root} aria-label={t("title")}>
       {/* Đang tắt: trạng thái trống bên dưới đã nói đủ, không lặp nhãn "Đang tắt" và đoạn riêng tư. */}
       {!(p.load === "ready" && state === "off") && <><header className="clp-head">
         <h3 className="clp-title">{t("title")}</h3>

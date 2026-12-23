@@ -40,15 +40,14 @@
 @media (prefers-reduced-motion: reduce) { .qa-btn { transition: none; } }
 @media (forced-colors: active) { .qa-bar { border: 1px solid CanvasText; } .qa-fill { background: Highlight; } .qa-row.warn .qa-fill, .qa-row.hot .qa-fill { background: Mark; } }
 
-/* Thu gọn/mở: một dòng tóm tắt khi đóng, bấm để xem hai thanh. */
-.qa-closed { padding-block: var(--ai-sp-1); }
-.qa-toggle { display: flex; align-items: center; gap: var(--ai-sp-3); width: 100%; min-height: var(--ai-sp-8); padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.qa-toggle:focus-visible { outline: var(--ai-focus-width) solid var(--ai-focus); outline-offset: var(--ai-focus-offset); border-radius: var(--ai-r-sm); }
-.qa-sum { display: flex; flex-wrap: wrap; gap: 0 var(--ai-sp-3); margin-left: auto; font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); line-height: var(--ai-lh-body); color: var(--ai-fg-muted); }
-.qa-sum-i b { color: var(--ai-fg); font-weight: var(--ai-fw-semibold); }
-.qa-sum-i.warn b { color: var(--ai-warning); }
-.qa-sum-i.hot b { color: var(--ai-danger); }
-.qa-chev { flex: none; width: var(--ai-sp-2); height: var(--ai-sp-2); margin-left: auto; border-right: 2px solid var(--ai-fg-muted); border-bottom: 2px solid var(--ai-fg-muted); transform: rotate(45deg) translateY(-2px); transition: transform var(--ai-dur-fast) linear; }
-.qa-sum + .qa-chev { margin-left: 0; }
-.qa:not(.qa-closed) .qa-chev { transform: rotate(-135deg) translateY(-2px); }
-@media (prefers-reduced-motion: reduce) { .qa-chev { transition: none; } }
+/* Nút tròn cuối hàng chip của thanh giao việc: cung = mức cao nhất. */
+.qa-toggle { position: relative; display: grid; place-items: center; flex: none; width: 28px; height: 28px; margin-left: auto; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ai-fg-muted); cursor: pointer; }
+.qa-toggle::after { content: ""; position: absolute; inset: calc((28px - var(--ai-hit)) / 2); }
+.qa-toggle:hover, .qa-toggle[aria-expanded="true"] { background: var(--ai-surface-hover); color: var(--ai-fg); }
+.qa-toggle:focus-visible { outline: var(--ai-focus-width) solid var(--ai-focus); outline-offset: calc(var(--ai-focus-width) * -1); }
+.qa-toggle svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.qa-toggle .qa-r-bg { stroke: color-mix(in srgb, var(--ai-fg) 22%, transparent); }
+.qa-toggle .qa-r-fg { stroke: var(--ai-success); }
+.qa-toggle.warn .qa-r-fg, .qa-toggle.warn .qa-r-mk { stroke: var(--ai-warning); }
+.qa-toggle.hot .qa-r-fg, .qa-toggle.hot .qa-r-mk { stroke: var(--ai-danger); }
+@media (forced-colors: active) { .qa-toggle { border: 1px solid ButtonText; } .qa-toggle .qa-r-fg { stroke: Highlight; } }

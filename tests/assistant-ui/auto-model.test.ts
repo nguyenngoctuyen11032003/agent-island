@@ -33,9 +33,9 @@ describe("classify", () => {
 });
 
 describe("pickAuto", () => {
-  it("câu ngắn → model nhanh của nhà cung cấp ưu tiên", () => {
+  it("câu ngắn → model cân bằng của nhà cung cấp ưu tiên (không xuống tầng nhanh)", () => {
     const p = pickAuto({ text: "chào", models: M, providers: [ready("claude"), ready("codex")] });
-    expect(p).toMatchObject({ reason: "short", tier: "fast", model: { id: "c-fast" } });
+    expect(p).toMatchObject({ reason: "short", tier: "balanced", model: { id: "c-bal" } });
     expect(p.switchedFrom).toBeUndefined();
   });
   it("code dài → model sâu", () => {
@@ -53,7 +53,7 @@ describe("pickAuto", () => {
     expect(pickAuto({ text: "hi", models: M, providers: [ready("claude"), ready("codex")], failed: "claude" }).model?.provider).toBe("codex");
   });
   it("không biết trạng thái (kênh chưa có) → vẫn dùng nhà cung cấp ưu tiên", () => {
-    expect(pickAuto({ text: "hi", models: M }).model?.id).toBe("c-fast");
+    expect(pickAuto({ text: "hi", models: M }).model?.id).toBe("c-bal");
     expect(pickAuto({ text: "hi", models: M, providers: [{ id: "claude", installed: true, loggedIn: "unknown" }] }).switchedFrom).toBeUndefined();
   });
   it("không ai sẵn sàng → vẫn trả model ưu tiên (để lỗi có hướng dẫn), không đề xuất chuyển", () => {
@@ -65,6 +65,6 @@ describe("pickAuto", () => {
     expect(pickAuto({ text: "hi", models: [] }).model).toBeNull();
   });
   it("bỏ qua model tự thêm khi tự động chọn", () => {
-    expect(pickAuto({ text: "hi", models: [{ id: "my", provider: "claude", label: "my", custom: true }, ...M] }).model?.id).toBe("c-fast");
+    expect(pickAuto({ text: "hi", models: [{ id: "my", provider: "claude", label: "my", custom: true }, ...M] }).model?.id).toBe("c-bal");
   });
 });

@@ -8,7 +8,10 @@ describe("island-size", () => {
     expect(pillWidth(0, o)).toBe(220);
     expect(pillWidth(0, { ...o, hasSecondary: true })).toBe(300);
     expect(pillWidth(0, { hasPrimary: false, hasSecondary: false, notchWidth: 0 })).toBe(120);
-    expect(pillWidth(90, o)).toBe(150);
+    expect(pillWidth(110, o)).toBe(110); // ôm sát nội dung, không ép rộng thêm
+    expect(pillWidth(30, o)).toBe(92); // không teo lại quanh một hình tròn
+    expect(pillWidth(60, { hasPrimary: false, hasSecondary: false, notchWidth: 0 })).toBe(112);
+    expect(pillWidth(60, { hasPrimary: false, hasContent: true, hasSecondary: false, notchWidth: 0 })).toBe(92);
     expect(pillWidth(999, o)).toBe(380);
     expect(pillWidth(201, o)).toBe(202);
   });

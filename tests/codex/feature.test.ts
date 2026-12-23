@@ -7,9 +7,10 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 // Cô lập hoàn toàn: HOME/USERPROFILE/CODEX_HOME tạm TRƯỚC khi nạp module (paths.ts đọc homedir lúc nạp).
 const root = mkdtempSync(join(tmpdir(), "codex-feature-"));
-const saved = { USERPROFILE: process.env.USERPROFILE, HOME: process.env.HOME, CODEX_HOME: process.env.CODEX_HOME };
+const saved = { USERPROFILE: process.env.USERPROFILE, HOME: process.env.HOME, CODEX_HOME: process.env.CODEX_HOME, AGENT_ISLAND_HOME: process.env.AGENT_ISLAND_HOME };
 process.env.USERPROFILE = root;
 process.env.HOME = root;
+process.env.AGENT_ISLAND_HOME = "";
 process.env.CODEX_HOME = join(root, ".codex");
 const ai = join(root, ".agent-island");
 

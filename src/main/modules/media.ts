@@ -332,6 +332,8 @@ export function createMedia(host: ModuleHost): MediaModule {
   let last: FullState | undefined;
   let briefs: MediaSessionBrief[] = [];
   let unEco: (() => void) | undefined;
+  /** Lựa chọn autoPrimary gần nhất: gửi lại mỗi lần tiến trình được dựng. */
+  let auto: boolean | undefined;
   const send = (line: string) => { if (proc && !proc.stdin.destroyed && proc.exitCode === null) proc.stdin.write(line + "\n"); };
   return {
     id: "media",
@@ -363,8 +365,9 @@ export function createMedia(host: ModuleHost): MediaModule {
         publish({ ...s, ...(art?.key === artKeyOf(s.rawApp, s.title, s.artist) ? { art: art.url } : {}) });
       }));
       proc = me;
-      me.on("exit", () => { if (proc === me) host.fail("media", new Error("Tiến trình media đã thoát")); }); // exit của bản đã thay thế không làm hỏng bản mới
+      me.on("exit", () => { if (proc === me) host.fail("media", new Error("Tiến trình media đã thoát"), true); }); // exit của bản đã thay thế không làm hỏng bản mới
       send(`eco:${isPowerSaving() ? 1 : 0}`);
+      if (auto !== undefined) send(`auto:${auto ? 1 : 0}`);
       unEco = onPowerSaving((on) => send(`eco:${on ? 1 : 0}`));
     },
     stop() { unEco?.(); unEco = undefined; const p = proc; proc = undefined; art = undefined; last = undefined; briefs = []; p?.kill(); },
@@ -380,6 +383,6 @@ export function createMedia(host: ModuleHost): MediaModule {
       return true;
     },
     sessions() { return briefs.map((b) => ({ ...b, caps: [...b.caps] })); },
-    setAuto(on) { send(`auto:${on ? 1 : 0}`); },
+    setAuto(on) { auto = on; send(`auto:${on ? 1 : 0}`); },
   };
 }

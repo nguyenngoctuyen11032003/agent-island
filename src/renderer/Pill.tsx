@@ -6,7 +6,7 @@ import { BOARD_NEEDS } from "../core/agent-board";
 import { CountRing, RosterBadge, RunningRing } from "./agents/roster";
 import { makeRt } from "./agents/roster/i18n";
 import { RosterIcon } from "./agents/roster/icons";
-import { BOARD_ICON } from "./agents/roster/model";
+import { BOARD_ICON, badgeFromBoard, badgeModel } from "./agents/roster/model";
 import { counts, STATE_COLOR } from "./format";
 import { Icon, StateIcon } from "./icons";
 import { useT } from "./i18n";
@@ -21,6 +21,9 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api, onEvent } from "./ipc-ns";
 import { coalesceTicks, releaseHold, setHold, setMediaPill, useLiveMotion, wheelTicks, wheelVolume } from "./live-motion";
 import { isRealKey } from "./i18n/ime";
+
+/** Chỉ dùng để đếm số chip (không đọc nhãn). */
+const LEAD_RT = makeRt("vi");
 
 /** Dữ liệu nhạc (có ảnh bìa) lấy từ snapshot, không gửi kèm hoạt động để giảm dung lượng IPC. */
 let currentMedia: MediaState | undefined;
@@ -160,7 +163,7 @@ function MediaBubble({ m, text, rings }: { m: MediaState; text: string; rings: R
 }
 
 /** Viên thuốc: trái = hoạt động chính, phải = hoạt động phụ hoặc sóng âm; không có gì thì chỉ còn vạch mờ (hoặc số agent). */
-export function Pill({ arb, sessions, dnd, now, onOpen, media, saving = false, roster, board }: { arb: ArbiterResult; sessions: SessionView[]; dnd: boolean; now: number; onOpen(): void; media?: MediaState; saving?: boolean; roster?: AgentRoster; board?: AgentBoard }) {
+export function Pill({ arb, sessions, dnd, now, onOpen, media, saving = false, roster, board, trailing }: { /** Huy hiệu cuối hàng (hộp thư): nằm TRONG viên thuốc nên được đo và canh như mọi phần khác. */ trailing?: ReactNode; arb: ArbiterResult; sessions: SessionView[]; dnd: boolean; now: number; onOpen(): void; media?: MediaState; saving?: boolean; roster?: AgentRoster; board?: AgentBoard }) {
   currentMedia = media;
   const t = useT();
   const c = counts(sessions);
@@ -230,10 +233,16 @@ export function Pill({ arb, sessions, dnd, now, onOpen, media, saving = false, r
   // Nhạc vừa tạm dừng (không còn là hoạt động) nhưng chuột còn trên viên thuốc: vẽ viên thuốc nhạc từ dữ liệu media.
   const pausedMedia = hasMedia && !mediaActive && !arb.primary ? media : undefined;
 
+  // Chỉ có đúng MỘT vòng đếm: thêm icon agent ở đầu kia để viên có hai đầu cân nhau (như Dynamic Island) thay vì teo lại quanh một hình tròn.
+  const chips = roster && arb.primary ? (board ? badgeFromBoard(board, LEAD_RT) : badgeModel(roster, LEAD_RT)).chips.length : 1;
+  const lead = !pausedMedia && !dnd && !trailing && arb.overflow === 0 && !arb.secondary
+    && (arb.primary ? arb.primary.moduleId === "agents" && arb.primary.key === "running" && (roster ? chips === 1 : c.length <= 1) : c.length === 1);
+
   const label = arb.primary?.summary.text ? `Agent Island: ${arb.primary.summary.text}` : "Agent Island";
   return (
-    <button className={`pill ${playing ? "" : "still"} ${showCtrls ? "has-ctrls" : ""}`} onClick={onOpen} aria-label={label} data-gesture-zone={hasMedia ? "music" : undefined}
+    <button className={`pill ${playing ? "" : "still"} ${showCtrls ? "has-ctrls" : ""}${lead ? " has-lead" : ""}`} onClick={onOpen} aria-label={label} data-gesture-zone={hasMedia ? "music" : undefined}
       onPointerEnter={() => setHovered(true)} onPointerLeave={() => { setHovered(false); releaseHold(); }} onWheel={onWheel}>
+      {lead && <span className="pill-lead" aria-hidden="true"><Icon name="agent" size={16} /></span>}
       {pausedMedia ? (
         <>
           <span className="pl" style={{ color: "var(--fg)" }}><Cover m={pausedMedia} size={22} radius={6} /><span className="chip-text sens">{pausedMedia.title}</span></span>
@@ -271,6 +280,7 @@ export function Pill({ arb, sessions, dnd, now, onOpen, media, saving = false, r
         ))
       )}
       {dnd && <Icon name="moon" size={11} />}
+      {trailing}
     </button>
   );
 }

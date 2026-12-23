@@ -29,6 +29,10 @@ export const agentxApi = {
   ack: (p: import("../../core/agent-types").AckPayload): Promise<unknown> => call("ack", p),
   /** Hẹn nhắc lại phiên Cần bạn sau N phút (0 = bỏ hẹn). Chỉ trong RAM ở tiến trình chính; hết hạn thì thông báo + chuông hiện lại. */
   snooze: (sessionId: string, minutes: number): Promise<unknown> => call("snooze", sessionId, minutes),
+  /** Thư mục và phiên có thể giao việc. */
+  launchTargets: (): Promise<unknown> => call("launchTargets"),
+  /** Hộp thoại hệ thống chọn thư mục khác; null = hủy. */
+  launchFolder: (): Promise<unknown> => call("launchFolder"),
   /** Lưu lựa chọn hiển thị (nhóm theo dự án, chỉ "cần tôi", cách xếp). */
   setView: (patch: { groupByProject?: boolean; onlyNeedsMe?: boolean; sortMode?: "status" | "project" | "recent" }): Promise<unknown> => call("setView", patch),
 };

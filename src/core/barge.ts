@@ -5,6 +5,11 @@
 export interface BargeOptions { calibrateMs: number; holdMs: number; ratio: number; minRms: number }
 /** Hệ số trên (nền ồn + tiếng vọng dự đoán): hệ số vọng đã học nên không cần dư địa lớn như khi chỉ đoán theo nền. */
 const ECHO_RATIO = 1.6;
+/**
+ * Sàn khi biết mức loa: tiếng vọng đã được trừ theo dự đoán nên không cần sàn cao 0,03. Ghi âm thật của máy này: lời nói bình thường chỉ
+ * RMS 0,01–0,09, tức phần lớn không vượt nổi 0,03 và người dùng không chen được.
+ */
+const ECHO_MIN_RMS = 0.012;
 export const BARGE_DEFAULTS: BargeOptions = { calibrateMs: 350, holdMs: 320, ratio: 2.6, minRms: 0.03 };
 
 export class BargeDetector {
@@ -22,7 +27,7 @@ export class BargeDetector {
   get threshold() { return Math.max(this.o.minRms, this.floor * this.o.ratio); }
 
   /** Ngưỡng khi biết mức loa hiện tại `ref` (RMS 0–1): tiếng vọng dự kiến = hệ số × ref, theo kịp loa to/nhỏ đột ngột. */
-  thresholdWith(ref: number) { return Math.max(this.o.minRms, ECHO_RATIO * (this.noise + this.coup * ref)); }
+  thresholdWith(ref: number) { return Math.max(Math.min(this.o.minRms, ECHO_MIN_RMS), ECHO_RATIO * (this.noise + this.coup * ref)); }
 
   /**
    * Đưa một mẫu mức âm (RMS 0–1) kéo dài `dt` ms; trả true khi xác định là người đang nói chen.

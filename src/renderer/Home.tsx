@@ -1,4 +1,5 @@
 import { useRef } from "react";
+import { useListMotion } from "./design/list-motion";
 import type { Snapshot } from "../core/types";
 import { heldRows } from "../core/held-rows";
 import { MediaCard, type MediaState } from "./MediaTab";
@@ -50,6 +51,8 @@ export function Home({ snap, now, openView, setToast }: { snap: Snapshot; now: n
   // Số hàng phiên giữ nguyên suốt lần mở trang: dock nằm dưới thẻ này, thêm/bớt phiên không được đẩy nút chạy dưới con trỏ.
   const rowsRef = useRef(0);
   const rows = (rowsRef.current = heldRows(rowsRef.current, live.length));
+  const rowsEl = useRef<HTMLUListElement>(null);
+  useListMotion(rowsEl, live.slice(0, rows).map((i) => i.sessionId).join());
   const sysAlert = !!sys && (sys as SystemState & { hot?: boolean }).hot === true;
   const nextSched = sched?.items.slice().sort((a, b) => a.at - b.at)[0];
   const due = sched?.due ?? [];
@@ -131,12 +134,12 @@ export function Home({ snap, now, openView, setToast }: { snap: Snapshot; now: n
         <section className="card agents-card">
           <div className="card-head"><Icon name="agent" size={13} /><span>{t("agents")}</span>
             <span className="lz-strip" aria-hidden="true">{live.slice(0, 12).map((it) => <i key={it.sessionId} className={it.status} />)}</span><span className="grow" />{live.length > rows && <span className="sub">+{live.length - rows}</span>}<button className="link" onClick={() => openView("agents")}>{t("seeAll")}</button></div>
-          <ul className="rows">
+          <ul className="rows" ref={rowsEl}>
             {live.slice(0, rows).map((it) => {
               const line = statusLine(it, bt);
               const st = avatarState(it);
               return (
-                <li key={it.sessionId} className={`row agent-row ${st}`} {...pressable(() => openView("agents", it.sessionId))}>
+                <li key={it.sessionId} data-lm={it.sessionId} className={`row agent-row ${st}`} {...pressable(() => openView("agents", it.sessionId))}>
                   <AgentAvatar state={st} label={bt(it.status === "needs" ? "needs" : it.status)} source={iconSource(it)} />
                   <div className="grow">
                     <div className="title"><span className="nm">{it.dup ? `${it.name} #${it.dup}` : it.name}</span><span className="src">{placeText(it, lang)}</span></div>

@@ -168,6 +168,19 @@ describe("tự dọn (đồng hồ giả, một timer)", () => {
     expect(existsSync(join(copies(), "loose.txt"))).toBe(true);
     expect(readFileSync(a, "utf8")).toBe("A");
   });
+  it("mục cũ vừa chuyển sang bản sao: đổi cài đặt kệ không làm bản sao mới tinh hết hạn ngay (kể cả sau khi mở lại)", async () => {
+    let s = mk({ mode: "path", autoCleanMinutes: 60 });
+    const [e] = (await s.add([file("cu.txt")])).added;
+    clock.advance(5 * 60 * 60_000);
+    expect((await s.setMode(e!.id, "copy")).ok).toBe(true);
+    s.stop();
+    s = new ShelfStore({ file: join(dir, "shelf.json"), settings: () => cfg, clock });
+    cfg = { ...cfg, autoCleanMinutes: 30 };
+    s.applySettings();
+    expect(s.items).toHaveLength(1);
+    expect(s.items[0]!.expiresAt).toBe(clock.t + 30 * 60_000);
+    s.stop();
+  });
   it("đổi autoCleanMinutes: tính lại hạn theo thời điểm thêm", async () => {
     const s = mk({ mode: "copy", autoCleanMinutes: 100 });
     const [e] = (await s.add([file("a.txt")])).added;

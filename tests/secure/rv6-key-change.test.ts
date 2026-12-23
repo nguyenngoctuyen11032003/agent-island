@@ -69,19 +69,19 @@ describe("dọn tệp .unreadable-* cũ", () => {
     const dir = mk();
     try {
       const ages = [1, 2, 3, 10, 20, 30]; // ngày trước
-      for (const a of ages) put(dir, `conversations.json.unreadable-${NOW - a * DAY}`);
-      put(dir, `conversations.json.unreadable-${NOW - 3 * 3600_000}`); // rất mới, nhưng tính là bản mới nhất
-      put(dir, `sessions.json.unreadable-${NOW - 40 * DAY}`); // họ khác, chỉ một bản: giữ
+      for (const a of ages) put(dir, `sessions.json.unreadable-${NOW - a * DAY}`);
+      put(dir, `sessions.json.unreadable-${NOW - 3 * 3600_000}`); // rất mới, nhưng tính là bản mới nhất
+      put(dir, `focus.json.unreadable-${NOW - 40 * DAY}`); // họ khác, chỉ một bản: giữ
       put(dir, "conversations.json", "dữ liệu thật");
       put(dir, "vault.key", "{}");
       const r = pruneUnreadable(dir, { now: () => NOW });
       const left = readdirSync(dir).sort();
-      // 7 bản conversations: mới nhất = 3 giờ, 1 ngày, 2 ngày → giữ; 3 ngày (<7d) giữ; 10/20/30 ngày xóa.
+      // 7 bản sessions: mới nhất = 3 giờ, 1 ngày, 2 ngày → giữ; 3 ngày (<7d) giữ; 10/20/30 ngày xóa.
       expect(r.removed.length).toBe(3);
-      expect(left).toContain(`conversations.json.unreadable-${NOW - 3 * DAY}`);
-      expect(left).not.toContain(`conversations.json.unreadable-${NOW - 10 * DAY}`);
-      expect(left).not.toContain(`conversations.json.unreadable-${NOW - 30 * DAY}`);
-      expect(left).toContain(`sessions.json.unreadable-${NOW - 40 * DAY}`);
+      expect(left).toContain(`sessions.json.unreadable-${NOW - 3 * DAY}`);
+      expect(left).not.toContain(`sessions.json.unreadable-${NOW - 10 * DAY}`);
+      expect(left).not.toContain(`sessions.json.unreadable-${NOW - 30 * DAY}`);
+      expect(left).toContain(`focus.json.unreadable-${NOW - 40 * DAY}`);
       expect(left).toContain("conversations.json");
       expect(left).toContain("vault.key");
       expect(readFileSync(join(dir, "conversations.json"), "utf8")).toBe("dữ liệu thật");

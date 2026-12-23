@@ -162,3 +162,14 @@ describe("hiện đầy đủ tin nhạy cảm (showSensitive)", () => {
     expect(x.svc.list({ filter: "all", limit: 10, includeHandled: true }).items[0]!.revealed).toBeUndefined(); // đã xóa, không tự quay lại
   });
 });
+
+describe("dịch vụ hộp thư: đánh dấu tất cả đã đọc", () => {
+  it("hơn 500 tin chưa đọc: không còn tin nào chưa đọc", async () => {
+    const x = await setup();
+    x.hooks().access("Allowed");
+    for (let i = 1; i <= 620; i++) x.agent.push({ type: "done", sessionId: `s${i}`, project: "p", at: 1_700_000_000_000 + i });
+    expect(x.svc.counts().unread).toBe(620);
+    expect(x.svc.markAll("read")).toBe(620);
+    expect(x.svc.counts().unread).toBe(0);
+  });
+});

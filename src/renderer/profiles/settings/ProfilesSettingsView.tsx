@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { type Profile, type ProfileId, type ProfileSettings } from "../../../core/profile-types";
+import { builtinPatchOf } from "../../../core/profile-detect";
 import type { Lang } from "../../i18n";
 import { HotkeyInput } from "../../HotkeyInput";
 import { ConfirmButton, Group, Num, Row, Toggle } from "../../settings-ui";
@@ -32,6 +33,8 @@ export interface ProfilesSettingsViewProps {
   openId?: ProfileId;
   /** Phím tắt đã dùng ở nơi khác (phát hiện trùng khi ghi phím Hồ sơ). */
   otherHotkeys?: Array<{ label: string; v: string }>;
+  /** Phím không đăng ký được (settings:get): ô ghi phím báo ngay thay vì im lặng. */
+  hotkeyFailed?: string[];
 }
 
 /** Ô giờ: gõ tự do, chỉ lưu khi rời ô (giờ sai định dạng bị bỏ, quay về giá trị cũ). */
@@ -44,7 +47,7 @@ function TimeIn({ v, label, onCommit }: { v: number; label: string; onCommit(min
 const DEFAULT_SLEEP = { startMin: 23 * 60, endMin: 7 * 60, days: [...ALL_DAYS] };
 
 /** Nội dung trang Cài đặt › Hồ sơ (thuần: dữ liệu và hành động qua props). Trang nối sẵn: settings-tabs/profiles.tsx. */
-export function ProfilesSettingsView({ lang, settings: s, profiles, actions, onChanged, setMsg, openId, otherHotkeys = [] }: ProfilesSettingsViewProps) {
+export function ProfilesSettingsView({ lang, settings: s, profiles, actions, onChanged, setMsg, openId, otherHotkeys = [], hotkeyFailed }: ProfilesSettingsViewProps) {
   const t: Tp = makeTp(lang);
   const [live, setLive] = useState("");
   const primary = orderProfiles(profiles, s.priority);
@@ -54,7 +57,7 @@ export function ProfilesSettingsView({ lang, settings: s, profiles, actions, onC
   const sleep = byId("sleep");
   const away = byId("away");
   const lowBat = byId("low-battery");
-  const hasPatch = (id: ProfileId) => !!s.builtinPatch[id] && Object.keys(s.builtinPatch[id]!).length > 0;
+  const hasPatch = (id: ProfileId) => { const p = byId(id); return !!p && !!s.builtinPatch[id] && Object.keys(builtinPatchOf(p)).length > 0; };
 
   const fail = (m: string) => setMsg(m);
   const apply = async (patch: Partial<ProfileSettings>) => {
@@ -139,7 +142,7 @@ export function ProfilesSettingsView({ lang, settings: s, profiles, actions, onC
         )}
         {away && <Row title={t("s_away")} desc={t("s_awayDesc")}><Num v={away.rule.idleMinutes ?? 10} min={1} max={240} unit={t("s_minutes")} set={(n) => void saveProfile({ ...away, rule: { ...away.rule, idleMinutes: n } })} /></Row>}
         {lowBat && <Row title={t("s_battery")} desc={t("s_batteryDesc")}><Num v={lowBat.rule.batteryBelow ?? 15} min={3} max={50} unit={t("s_percent")} set={(n) => void saveProfile({ ...lowBat, rule: { ...lowBat.rule, batteryBelow: n } })} /></Row>}
-        <Row title={t("s_hotkey")} desc={t("s_hotkeyDesc")}><HotkeyInput v={s.hotkey} onChange={(hotkey) => void apply({ hotkey })} vi={lang === "vi"} others={otherHotkeys} /></Row>
+        <Row title={t("s_hotkey")} desc={t("s_hotkeyDesc")}><HotkeyInput v={s.hotkey} onChange={(hotkey) => void apply({ hotkey })} vi={lang === "vi"} others={otherHotkeys} failed={hotkeyFailed} /></Row>
         <Row title={t("s_scan")} desc={t("s_scanDesc")}><Toggle on={s.scanLibraries} onChange={(v) => void apply({ scanLibraries: v })} label={t("s_scan")} /></Row>
         <Row title={t("s_aftercare")} desc={t("s_aftercareDesc")}><Toggle on={s.aftercare} onChange={(v) => void apply({ aftercare: v })} label={t("s_aftercare")} /></Row>
         <Row note title={t("s_shareNote")} />

@@ -350,18 +350,22 @@ describe("điều khiển máy (h-cu)", () => {
   });
 });
 
-describe("Codex (khi không có Claude)", () => {
+/** app-server không khởi động được ⇒ lùi về `codex exec` (đường cũ vẫn phải chạy đúng). */
+const execProc = async (r: ReturnType<typeof rig>) => { r.procs[0]!.exit(2, "unknown command app-server"); await flush(); expect(r.procs).toHaveLength(2); return r.procs[1]!; };
+
+describe("Codex exec (đường lùi khi app-server không chạy)", () => {
   const codexOnly = { claude: { installed: false, loggedIn: false as const }, codex: { installed: true, loggedIn: true as const } };
   it("chọn Codex, ghi chú lý do + giới hạn; prompt qua stdin; sandbox theo mức; không bao giờ danger-full-access", async () => {
     const r = rig({ probes: codexOnly });
     expect((await r.svc.start({ task: "sửa lỗi", cwd: CWD, level: "ask" })).ok).toBe(true);
-    const o = r.spawned[0]!;
+    const p = await execProc(r);
+    const o = r.spawned[1]!;
     expect(o.exe).toContain("codex");
     expect(o.args.join(" ")).toContain("-s read-only");
     expect(o.args.join(" ")).not.toMatch(/danger-full-access|dangerously/);
-    expect(r.procs[0]!.text).toContain("sửa lỗi");
-    expect(r.procs[0]!.text).toContain("<instructions>");
-    expect(r.procs[0]!.inputEnded).toBe(true);
+    expect(p.text).toContain("sửa lỗi");
+    expect(p.text).toContain("<instructions>");
+    expect(p.inputEnded).toBe(true);
     const v = last(r);
     expect(v.provider).toBe("codex");
     expect(v.providerReason).toBe("claude-unavailable");
@@ -370,13 +374,14 @@ describe("Codex (khi không có Claude)", () => {
   it("mức edits/full ⇒ workspace-write + ghi chú không leo thang", async () => {
     const r = rig({ probes: codexOnly });
     await r.svc.start({ task: "x", cwd: CWD, level: "full" });
-    expect(r.spawned[0]!.args.join(" ")).toContain("-s workspace-write");
+    await execProc(r);
+    expect(r.spawned[1]!.args.join(" ")).toContain("-s workspace-write");
     expect(last(r).notes).toContain("codex-no-escalation");
   });
   it("luồng JSONL: lệnh → kết quả → tin nhắn → xong ⇒ done (không đa lượt)", async () => {
     const r = rig({ probes: codexOnly });
     await r.svc.start({ task: "x", cwd: CWD, level: "edits" });
-    const p = r.procs[0]!;
+    const p = await execProc(r);
     feedAll(p, { type: "item.started", item: { id: "c1", type: "command_execution", command: "dir" } }, { type: "item.completed", item: { id: "c1", type: "command_execution", command: "dir", aggregated_output: "ok", exit_code: 0, status: "completed" } }, { type: "item.completed", item: { id: "m", type: "agent_message", text: "Xong." } }, { type: "turn.completed", usage: { input_tokens: 3, output_tokens: 4 } });
     await flush();
     p.exit(0);

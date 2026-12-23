@@ -46,10 +46,11 @@ await S.run(async () => {
 
   // 2) Giao diện tab Agent
   await S.inv("open:tab", "agents");
-  // Mặc định khối THU GỌN (#120): một dòng tóm tắt "Hạn mức  Codex 83%" (Claude chưa có % thật nên chưa có trong dòng này).
-  const t1 = await waitText(/Hạn mức[\s\S]*Codex[\s\S]*83%/);
-  S.ok("mặc định thu gọn: một dòng tóm tắt Codex 83%, chưa hiện thanh", /Codex 83%/.test(t1) && (await S.ev("return document.querySelectorAll('.qa [role=meter]').length")) === 0, t1.slice(0, 200));
-  S.ok("bấm tiêu đề 'Hạn mức' để mở khối", (await S.ev("const b=document.querySelector('.qa .qa-toggle'); if(!b) return false; b.click(); return true")) === true);
+  // Mặc định chỉ là một nút tròn nhỏ ở thanh giao việc; con số nằm trong nhãn đọc/tooltip (Claude chưa có % thật nên chưa có trong nhãn).
+  const btn = () => S.ev("return document.querySelector('.qa-toggle')?.getAttribute('aria-label') ?? ''");
+  let t1 = await btn(); for (let i = 0; i < 20 && !/83%/.test(t1); i++) { await sleep(300); t1 = await btn(); }
+  S.ok("mặc định thu gọn: nút tròn nói Codex đã dùng 83%, chưa hiện thanh", /Codex đã dùng 83%/.test(t1) && (await S.ev("return document.querySelectorAll('.qa [role=meter]').length")) === 0, t1.slice(0, 200));
+  S.ok("bấm nút Hạn mức để mở khối", (await S.ev("const b=document.querySelector('.qa-toggle'); if(!b) return false; b.click(); return true")) === true);
   await waitText(/Claude[\s\S]*Codex/);
   await sleep(500);
   const t2 = await text();

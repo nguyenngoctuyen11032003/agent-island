@@ -1,8 +1,8 @@
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Effort, ModelInfo, ProviderId } from "../../core/provider-types";
 import { useT } from "../i18n";
-import { ErrorState, Skeleton } from "../design";
+import { DUR, EASE, ErrorState, Skeleton, SPRING, useMotionPrefs } from "../design";
 import { Icon } from "../icons";
 import { fmt, type ProvidersState } from "./hooks";
 import { filterModels, fold, groupModels, isValidModelId, modelKey, popMaxHeight, providerState, sameModel, shortName, togglePin, usable, type ModelChoice, type ProviderState } from "./models";
@@ -11,9 +11,8 @@ import { ProviderIcon, StatusDot } from "./ProviderIcon";
 
 import { LOGIN_CMD } from "./errors";
 import { isImeKey, isRealKey } from "../i18n/ime";
-const SPRING = { type: "spring" as const, stiffness: 560, damping: 40, mass: 0.9 };
 // Đóng bằng tween ngắn: lò xo phải "lắng" xong mới gỡ popover khỏi DOM (~0,4 s), trong lúc đó nó vẫn che và chặn bấm khung chat.
-const EXIT = { duration: 0.12, ease: "easeOut" as const };
+const EXIT = { duration: DUR.fast / 1000, ease: EASE.out };
 
 type Opt = { kind: "auto" } | { kind: "model"; m: ModelInfo };
 
@@ -26,7 +25,7 @@ export function ModelPicker({ choice, onChoose, effort, onEffort, prov, prefs, u
   grab(): void;
 }) {
   const t = useT();
-  const reduce = useReducedMotion();
+  const reduce = useMotionPrefs().reduced;
   const uid = useId();
   const [q, setQ] = useState("");
   const [active, setActive] = useState(0);
@@ -135,7 +134,7 @@ export function ModelPicker({ choice, onChoose, effort, onEffort, prov, prefs, u
       <AnimatePresence>
         {open && (
           <motion.div ref={popRef} className="aix-pop" role="dialog" aria-modal="true" aria-label={t("models.list")} onKeyDown={onKey}
-            initial={reduce ? false : { opacity: 0, y: -6, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={reduce ? { opacity: 0 } : { opacity: 0, y: -4, scale: 0.98, transition: EXIT }} transition={reduce ? { duration: 0 } : SPRING}>
+            initial={reduce ? false : { opacity: 0, y: -6, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={reduce ? { opacity: 0 } : { opacity: 0, y: -4, scale: 0.98, transition: EXIT }} transition={reduce ? { duration: 0 } : SPRING.snappy}>
             <input ref={searchRef} className="aix-pop-search" value={q} placeholder={t("models.search")} onChange={(e) => { setQ(e.target.value); setActive(0); }} onKeyDown={onSearchKey}
               role="combobox" aria-expanded="true" aria-controls={`${uid}-list`} aria-activedescendant={opts.length ? `${uid}-o${active}` : undefined} aria-autocomplete="list" spellCheck={false} />
             <div className="aix-pop-list" id={`${uid}-list`} role="listbox" ref={listRef} aria-label={t("models.list")}>

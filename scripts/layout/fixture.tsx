@@ -107,7 +107,7 @@ const permMaxH = (): number => (legacy() ? 336 : permMaxHeightFor(readTextScale(
 /** Đo bề rộng tự nhiên của viên thuốc giống hệt App.tsx (xem island/pill-measure.ts). */
 import { measureBubbleNatural, measurePillNatural } from "../../src/renderer/island/pill-measure";
 import { noticeHeightFor, permMaxHeightFor, pillHeightFor, readTextScale } from "../../src/renderer/island/text-scale-size";
-function PillShell({ lang, arb, children }: { lang: Lang; arb: ArbiterResult; children: ReactNode }) {
+function PillShell({ lang, arb, filled, children }: { lang: Lang; filled?: boolean; arb: ArbiterResult; children: ReactNode }) {
   const [nat, setNat] = useState(0);
   const ref = useRef<HTMLDivElement | null>(null);
   useLayoutEffect(() => {
@@ -121,7 +121,7 @@ function PillShell({ lang, arb, children }: { lang: Lang; arb: ArbiterResult; ch
     run();
     return () => { ro.disconnect(); mo.disconnect(); };
   }, []);
-  const w = pillWidth(nat, { hasPrimary: !!arb.primary, hasSecondary: !!arb.secondary, notchWidth: 0 });
+  const w = pillWidth(nat, { hasPrimary: !!arb.primary, hasContent: filled, hasSecondary: !!arb.secondary, notchWidth: 0 });
   return <Shell lang={lang} view="pill" clip="pill" size={{ w, h: pillH(), r: pillH() / 2 }} contentRef={(el) => { ref.current = el; }}>{children}</Shell>;
 }
 
@@ -130,10 +130,9 @@ const noop = () => {};
 function PillScene({ lang, s }: { lang: Lang; s: PillSpec }) {
   const ibx = s.inbox;
   return (
-    <PillShell lang={lang} arb={s.arb}>
+    <PillShell lang={lang} arb={s.arb} filled={!!s.sessions?.length || !!ibx}>
       {s.rec && <span className="nte-island-rec"><span className="nte-rec-dot" /></span>}
-      <Pill arb={s.arb} sessions={s.sessions ?? []} dnd={!!s.dnd} now={NOW} onOpen={noop} media={s.media} roster={s.roster} />
-      {ibx && <InboxBadge className="inb-pill" counts={{ total: ibx.unread, unread: ibx.unread, urgentUnread: ibx.urgent ?? 0, silenced: 0, held: 0 }} topPriority={ibx.top} />}
+      <Pill arb={s.arb} sessions={s.sessions ?? []} dnd={!!s.dnd} now={NOW} onOpen={noop} media={s.media} roster={s.roster} trailing={ibx && <InboxBadge className="inb-pill" counts={{ total: ibx.unread, unread: ibx.unread, urgentUnread: ibx.urgent ?? 0, silenced: 0, held: 0 }} topPriority={ibx.top} />} />
     </PillShell>
   );
 }

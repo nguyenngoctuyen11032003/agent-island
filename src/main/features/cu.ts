@@ -9,7 +9,7 @@ import { computerBudgetLimits } from "../../core/cu";
 import { ctx as appCtx } from "../app/context";
 import { rendererUrl } from "../app/windows";
 import { createAuditStore } from "../cu/audit-store";
-import { setCuService } from "../cu";
+import { notifyCuState, setCuService } from "../cu";
 import { openRealHelper, protectWindows, realHotkeys, realMakeExecutor, realOnPower } from "../cu/native";
 import { createOverlayPort } from "../cu/overlay";
 import { createCuService, type CuService } from "../cu/service";
@@ -57,7 +57,7 @@ export function register(ctx: FeatureContext): void {
     audit: (r) => audit.append(r),
     onPower: realOnPower,
     protect,
-    emit: (s) => ctx.broadcast("cu:state", s),
+    emit: (s) => { notifyCuState(s); ctx.broadcast("cu:state", s); },
     log: (m) => ctx.log(m),
   });
   setCuService(svc);

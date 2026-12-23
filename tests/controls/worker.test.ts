@@ -71,6 +71,36 @@ describe("PsRpc", () => {
     expect(f.spawner).toHaveBeenCalledTimes(2);
   });
 
+  // PowerShell chạy lần lượt từng lệnh. Đồng hồ hạn chót phải tính từ lúc lệnh THẬT SỰ tới lượt, không từ lúc xếp hàng:
+  // trước đây lần dò âm thanh (hạn 8 s) xếp sau lệnh bật hotspot (hạn 30 s) làm worker bị giết giữa chừng, hotspot báo lỗi oan.
+  it("lệnh chậm đang chạy đúng hạn của nó không bị lệnh ngắn xếp sau giết oan", async () => {
+    const f = fakeProc();
+    const rpc = new PsRpc(f.spawner, { defaultTimeoutMs: 8000 });
+    const slow = rpc.call("set-hotspot", { on: true }, 30_000);
+    f.line({ ready: true });
+    vi.advanceTimersByTime(1000);
+    const poll = rpc.call("audio");
+    vi.advanceTimersByTime(20_000);
+    expect(f.killed).toBe(false);
+    f.line({ id: 1, ok: true, data: "On" });
+    await expect(slow).resolves.toBe("On");
+    vi.advanceTimersByTime(7000); // còn trong hạn 8 s tính từ khi tới lượt
+    f.line({ id: 2, ok: true, data: 5 });
+    await expect(poll).resolves.toBe(5);
+    expect(f.killed).toBe(false);
+  });
+
+  it("lệnh kẹt quá hạn của chính nó vẫn bị giết, lệnh xếp sau được báo ngay chứ không treo", async () => {
+    const f = fakeProc();
+    const rpc = new PsRpc(f.spawner, { defaultTimeoutMs: 1000 });
+    const a = rpc.call("wifi"); const b = rpc.call("audio", {}, 60_000);
+    f.line({ ready: true });
+    vi.advanceTimersByTime(1001);
+    await expect(a).rejects.toMatchObject({ code: "timeout" });
+    await expect(b).rejects.toMatchObject({ code: "timeout" });
+    expect(f.killed).toBe(true);
+  });
+
   it("worker không ready kịp → mọi lệnh chờ bị reject 'worker-failed'", async () => {
     const f = fakeProc();
     const rpc = new PsRpc(f.spawner, { readyTimeoutMs: 500 });

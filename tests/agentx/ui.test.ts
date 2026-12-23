@@ -306,7 +306,7 @@ const tab = (snap: Snapshot, over = {}, lang: Lang = "vi") => inLang(lang, h(Age
 describe("AgentsTabView (giữ chức năng cũ + thêm M6)", () => {
   it("vẫn có LaunchBar, bảng phiên có thanh lọc; không cảnh báo khi chưa có dữ liệu", () => {
     const html = tab(snapOf());
-    expect(html).toContain('class="launch glow-field"');
+    expect(html).toContain('class="lb glow-field"');
     expect(html).toContain("ab-filter");
     expect(html).toContain("alpha");
     expect(html).toContain("beta");
@@ -410,7 +410,7 @@ describe("focusMessage", () => {
     expect(focusMessage({ ok: false, message: "chưa rõ" }, "vi")).toBe("chưa rõ");
     expect(focusMessage({ ok: false, message: "giữ nguyên", reason: "la-hoac" }, "vi")).toBe("giữ nguyên");
     expect(focusMessage({ ok: true, message: "" }, "vi")).toBe("");
-    expect(focusMessage({ ok: true, message: "x", reason: "ambiguous" }, "en")).toMatch(/several similar windows/);
+    expect(focusMessage({ ok: true, message: "x", reason: "ambiguous" }, "en")).toBe("");
     expect(focusMessage(null, "vi")).toBe("");
   });
 });

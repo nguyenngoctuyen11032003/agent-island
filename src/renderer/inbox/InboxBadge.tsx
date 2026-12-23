@@ -1,3 +1,4 @@
+import { Icon } from "../icons";
 import type { InboxCounts } from "../../core/inbox-ipc";
 import { useTi } from "./i18n";
 import { badgeFromCounts, badgeText } from "./model";
@@ -15,6 +16,7 @@ export function InboxBadge({ counts, topPriority, className }: { counts?: InboxC
   const urgent = b.tone === "urgent" || b.tone === "critical";
   return (
     <span className={`inb-badge ${b.tone}${className ? ` ${className}` : ""}`} role="img" aria-label={t(urgent ? "badgeUrgent" : "badge", { n: b.count })} title={t(urgent ? "badgeUrgent" : "badge", { n: b.count })}>
+      {className?.includes("inb-pill") && <Icon name="inbox" size={14} />}
       {text}
     </span>
   );

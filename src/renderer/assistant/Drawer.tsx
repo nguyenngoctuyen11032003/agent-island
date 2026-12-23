@@ -1,15 +1,17 @@
-import { motion, useReducedMotion } from "motion/react";
+import { motion } from "motion/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ConversationSummary } from "../../core/chat-types";
 import { useT, type Lang } from "../i18n";
-import { EmptyState, ErrorState, Skeleton } from "../design";
+import { DUR, EASE, EmptyState, ErrorState, Skeleton, useMotionPrefs } from "../design";
 import { Icon } from "../icons";
 import { fmt } from "./hooks";
 import { cleanTitle, groupHistory } from "./history";
 import { isImeKey } from "../i18n/ime";
 
 /** Trượt bằng chuỗi `transform` (chạy ở compositor, không khựng khi danh sách/tin nhắn đang render) và không nảy quá đích. */
-const SLIDE = { duration: 0.22, ease: [0.22, 1, 0.36, 1] as const };
+const SLIDE = { duration: DUR.base / 1000, ease: EASE.out };
+/** Ra ngắn hơn vào: ngăn kéo che khung chat nên phải nhường chỗ nhanh. */
+const SLIDE_OUT = { duration: 0.16, ease: EASE.in };
 const OFF = "translateX(-104%)";
 
 const ago = (ts: number, now: number, lang: Lang, t: ReturnType<typeof useT>) => {
@@ -27,7 +29,7 @@ export function Drawer({ list, status, onRetry, currentId, lang, onOpen, onNew, 
   grab(): void;
 }) {
   const t = useT();
-  const reduce = useReducedMotion();
+  const reduce = useMotionPrefs().reduced;
   const [q, setQ] = useState("");
   const [arm, setArm] = useState<string | null>(null);
   const [edit, setEdit] = useState<{ id: string; v: string } | null>(null);
@@ -56,7 +58,7 @@ export function Drawer({ list, status, onRetry, currentId, lang, onOpen, onNew, 
   return (
     <motion.div className="aix-drawer-wrap" initial={reduce ? false : { opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduce ? 0 : 0.16 }} onClick={onClose}>
       <motion.aside ref={rootRef} className="aix-drawer" role="dialog" aria-modal="true" aria-label={t("assistant.history")} onKeyDown={onKey} onClick={(e) => e.stopPropagation()}
-        initial={reduce ? false : { transform: OFF }} animate={{ transform: "translateX(0%)" }} exit={reduce ? { opacity: 0 } : { transform: OFF }} transition={reduce ? { duration: 0 } : SLIDE}>
+        initial={reduce ? false : { transform: OFF }} animate={{ transform: "translateX(0%)" }} exit={reduce ? { opacity: 0 } : { transform: OFF, transition: SLIDE_OUT }} transition={reduce ? { duration: 0 } : SLIDE}>
         <div className="aix-drawer-head">
           <input ref={searchRef} className="aix-drawer-search" placeholder={t("assistant.search")} value={q} onPointerDown={grab} onChange={(e) => setQ(e.target.value)} aria-label={t("assistant.search")} spellCheck={false} />
           <button type="button" className="ai-ib" onClick={onNew} title={t("assistant.newChat")} aria-label={t("assistant.newChat")}><Icon name="compose" size={15} /></button>

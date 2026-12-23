@@ -37,7 +37,9 @@ const branches = createBranchCache({ onChange: () => pushState() });
  */
 export function views(): SessionView[] {
   const all = store.all().filter((s) => !ctx.settings.hiddenProjects.includes(s.projectName) && !/assistant-cwd/i.test(s.cwd ?? ""));
-  const nameOf = (s: Session) => s.title?.trim() || ctx.settings.projectNames[s.cwd] || ctx.settings.projectNames[s.projectName] || (s.projectName && s.projectName !== "(không rõ)" ? s.projectName : "") || (s.source === "codex" || s.agent === "codex" ? "Codex" : s.source === "desktop" ? "Claude app" : "Claude Code");
+  /** Tên bạn đặt cho dự án ở Cài đặt › Agent. */
+  const customName = (s: Pick<Session, "cwd" | "projectName">) => ctx.settings.projectNames[s.cwd] || ctx.settings.projectNames[s.projectName] || "";
+  const nameOf = (s: Session) => s.title?.trim() || customName(s) || (s.projectName && s.projectName !== "(không rõ)" ? s.projectName : "") || (s.source === "codex" || s.agent === "codex" ? "Codex" : s.source === "desktop" ? "Claude app" : "Claude Code");
   const ordinal = new Map<string, number>();
   const byName = new Map<string, Session[]>();
   for (const s of all) if (s.state !== "ended" && !s.hidden && !isBackgroundSession(s)) { const n = nameOf(s); (byName.get(n) ?? byName.set(n, []).get(n)!).push(s); }
@@ -51,7 +53,9 @@ export function views(): SessionView[] {
     // Hẹn nhắc lại (chỉ khi tin đang Cần bạn còn đúng mốc đã hẹn) và nhánh git (không áp cho phiên từ xa: cwd là của máy khác).
     const snoozed = snoozedUntil(s as Session);
     const branch = s.state !== "ended" && !s.envLabel && s.cwd ? branches.peek(s.cwd) : undefined;
-    return { ...s, ...(snoozed !== undefined ? { snoozedUntil: snoozed } : {}), ...(branch ? { branch } : {}), ...(context !== undefined && s.state !== "ended" ? { context } : {}), ...(seen ? { noticeSeen: true as const } : {}), ...(seenAt !== undefined ? { seenAt } : {}), displayName: k ? `${n} #${k}` : n };
+    // Phiên có tên riêng thì tên dự án chỉ còn ở dòng phụ: dòng đó cũng phải theo tên bạn đặt.
+    const project = customName(s);
+    return { ...s, ...(project ? { projectName: project } : {}), ...(snoozed !== undefined ? { snoozedUntil: snoozed } : {}), ...(branch ? { branch } : {}), ...(context !== undefined && s.state !== "ended" ? { context } : {}), ...(seen ? { noticeSeen: true as const } : {}), ...(seenAt !== undefined ? { seenAt } : {}), displayName: k ? `${n} #${k}` : n };
   });
 }
 

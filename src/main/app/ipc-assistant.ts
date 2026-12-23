@@ -19,7 +19,7 @@ import { VOICE_DIR } from "../modules/voice";
 import { safeSend } from "../integrate";
 import { chatStore, ctx, inTempDir, launcherIndex, memoryStore, mods, store } from "./context";
 import { findOnPc, runAction } from "./actions";
-import { onChatTaskResult } from "./computer-task";
+import { activeChatTask, onChatTaskResult } from "./computer-task";
 import { fragmentOf, mergeFeatures } from "../settings-fragments";
 import workFragment from "../settings-fragments/work";
 import { applySettings } from "./settings-apply";
@@ -97,6 +97,7 @@ export function registerAssistantIpc(): { stop: () => Promise<void> } {
   const chat = new ChatController({
     store: chatStore, emit: (ev) => safeSend(ctx.island, "chat:event", ev), runAction,
     autoAct: () => fragmentOf(ctx.settings, assistantFragment).autoAct,
+    activeTask: activeChatTask,
     // Chế độ làm việc mặc định TẮT: work từ chat không tự chạy khi tắt; chỉ khi người dùng bấm "Bật & làm" trên thẻ thì mới bật (không có đường mã nào tự bật).
     workEnabled: () => fragmentOf(ctx.settings, workFragment).enabled,
     enableWork: async () => { await applySettings({ ...ctx.settings, features: mergeFeatures(ctx.settings.features, { work: { enabled: true } }) }); },
@@ -151,7 +152,7 @@ export function registerAssistantIpc(): { stop: () => Promise<void> } {
   h("tts:speak", async (_e, text: unknown) => {
     if (typeof text !== "string") return { ok: false, message: "bad input" };
     const t0 = performance.now();
-    try { const wav = await ttsMod.speak(text); return { ok: true, wav: new Uint8Array(wav), ms: Math.round(performance.now() - t0) }; } catch (e) { return { ok: false, message: (e as Error).message }; }
+    try { voiceMod.noteSpoken(text); const wav = await ttsMod.speak(text); return { ok: true, wav: new Uint8Array(wav), ms: Math.round(performance.now() - t0) }; } catch (e) { return { ok: false, message: (e as Error).message }; }
   });
   const voicePrefs = () => ({ lang: ctx.settings.voiceLang, quality: ctx.settings.voiceQuality, gpu: ctx.settings.voiceGpu });
   h("voice:status", () => {

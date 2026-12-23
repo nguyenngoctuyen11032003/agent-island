@@ -1,3 +1,6 @@
+import { BrowserWindow, dialog } from "electron";
+import { targetsNow } from "../app/launch-now";
+import { rememberPicked } from "../launch-targets";
 import type { FeatureContext } from "../ipc-registry";
 import { hub } from "../app/agents-hub";
 import { views } from "../app/snapshot";
@@ -12,6 +15,7 @@ import { store } from "../app/context";
  * Feature "agentx" (M6, 10.5): trải nghiệm phiên — cảnh báo, tóm tắt, ghim, đổi tên, ẩn phiên cũ.
  * Kênh (AGENTX_CHANNELS): insights · pin(sessionId,on) · rename(sessionId,name) · hideOld(hours) · dismissInsight(id) · setView({groupByProject?,onlyNeedsMe?}).
  * `detail(sessionId)`: bản ĐẦY ĐỦ (60 mục cuối dòng thời gian) của phiên đã xong/ẩn mà ảnh chụp `state` chỉ gửi bản cắt gọn (core/session-slim.ts); null nếu phiên không còn.
+ * `launchTargets()` / `launchFolder()`: thư mục + phiên để giao việc, và hộp thoại chọn thư mục khác.
  * Sự kiện: agentx:changed (có cảnh báo/tóm tắt mới).
  */
 const id = (v: unknown): v is string => typeof v === "string" && v.length > 0 && v.length <= 200;
@@ -35,6 +39,17 @@ export function register(f: FeatureContext): void {
     const ok = snoozer.snooze(sid, stamp, minutes) !== null;
     pushState();
     return ok;
+  });
+  // Giao việc: danh sách thư mục/phiên do main dựng; thư mục khác chỉ vào danh sách qua hộp thoại hệ thống (người dùng tự bấm chọn).
+  f.handle("agentx:launchTargets", () => targetsNow());
+  f.handle("agentx:launchFolder", async (e) => {
+    const win = BrowserWindow.fromWebContents(e.sender);
+    const opts: Electron.OpenDialogOptions = { properties: ["openDirectory"] };
+    const r = await (win ? dialog.showOpenDialog(win, opts) : dialog.showOpenDialog(opts));
+    const path = r.canceled ? undefined : r.filePaths[0];
+    if (!path) return null;
+    rememberPicked(path);
+    return { path, targets: targetsNow() };
   });
   f.handle("agentx:setView", (_e, patch: unknown) => {
     const p = patch && typeof patch === "object" ? (patch as Record<string, unknown>) : {};

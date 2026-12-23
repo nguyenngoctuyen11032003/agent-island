@@ -6,6 +6,22 @@
 
 ## [Chưa phát hành]
 
+### Rà soát toàn diện: trợ lý, giọng nói, điều khiển máy, Cài đặt (2026-12-23)
+
+- **Mở cửa sổ của phiên:** tới đúng cửa sổ VS Code, Windows Terminal hay console của phiên đó, thay vì chọn cửa sổ trên cùng cùng loại.
+- **Trợ lý vừa làm vừa trò chuyện:** nói thêm ("vẽ thêm con gà") thì chen vào việc đang chạy, hỏi thăm không làm gián đoạn, "dừng lại" thì dừng. Codex chạy qua `app-server`: nhớ việc vừa làm, nhận thêm yêu cầu giữa chừng, xin quyền qua app.
+- **"Mở YouTube phim X"** mở đúng video khớp nhất; không chắc thì mở trang kết quả và nói rõ.
+- **Điều khiển máy:** công cụ `draw` vẽ nhiều nét một lần, chụp màn hình nhanh hơn, dùng lại cửa sổ đang mở, chạm nhẹ chuột không còn bị coi là giành quyền.
+- **Giọng nói:** nghe được giọng nhỏ (Silero VAD), dừng theo nội dung câu, bỏ tiếng của chính trợ lý.
+- **Cài đặt và các chức năng:** sửa 23 mục không tác dụng, sai tác dụng hoặc nhãn dễ nhầm trong Cài đặt và 27 lỗi ở các module. Bảng kiểm kê: `NOTES/ra-soat-cai-dat.md`, `NOTES/ra-soat-chuc-nang.md`.
+
+### Dữ liệu và chế độ an toàn (2026-12-23)
+
+#### Sửa
+- Hội thoại và phiên không còn bị cất đi khi hồ sơ Electron thay đổi (cài lại sau khi gỡ sạch, hoặc mở app từ một app MSIX): `vault.key` mở được từ nhiều hồ sơ của cùng tài khoản Windows. Tệp `*.unreadable-*` được tự gộp lại khi tìm thấy khoá; khoá, hội thoại và trí nhớ để riêng không còn bị dọn sau 7 ngày.
+- Chế độ an toàn chỉ bật khi app chết sớm 3 lần liên tiếp (hoặc 5 lần bất kỳ) trong 30 phút, và tự bật lại module sau khi chạy ổn.
+- Chạy với `--user-data-dir` mà không đặt `AGENT_ISLAND_HOME` thì dùng thư mục dữ liệu riêng, không đụng `~/.agent-island`.
+
 ### Clipboard ảnh, icon thống nhất, dạng nhỏ gọn (2026-12-23)
 
 - **Lỗi riêng tư đã vá:** từ khi lên Electron 45, lịch sử clipboard không còn nhận ra bản copy mà trình quản lý mật khẩu đánh dấu riêng tư (hỏi sai tên định dạng nên luôn nhận "không có"). Nay hỏi qua `electron application/osclipboard`, đọc đúng giá trị `CanIncludeInClipboardHistory`.
@@ -14,6 +30,10 @@
 - **Một chức năng, một icon** ở dock, Trang chủ, Cài đặt, Launcher, thông báo và công cụ nhanh (`src/core/feature-icons.ts`). Hàng phiên trong tab Agent chỉ còn một icon trạng thái.
 - **Trợ lý:** cửa sổ mở rộng hiện đủ thanh chat; viền ô nhập bo theo thanh chat; mở lịch sử không còn giật; bỏ ghim thì thu lại ngay.
 - **Cài đặt:** số phiên bản nằm ở cuối thanh bên.
+- **Giao việc cho agent:** thanh mới có chọn agent, thư mục (dự án), phiên và model. Phiên đã đóng thì tiếp tục, phiên có thể còn mở thì tách nhánh; main chỉ nhận thư mục/phiên có trong danh sách của nó hoặc chọn qua hộp thoại hệ thống. Chưa chạy thử `resume`/`fork` với CLI thật, mới đối chiếu trợ giúp lệnh.
+- **Hạn mức** thu thành nút vòng tròn trong thanh giao việc, bấm mới mở.
+- **Dạng nhỏ cân đối:** viên thuốc ôm sát nội dung (bỏ mức tối thiểu 150 px); hộp thư là chip icon + số nằm trong hàng; vòng đếm ở hai đầu đồng tâm với đầu bo.
+- **Chuyển động:** bung/thu giữ vận tốc khi đích đổi giữa chừng, hết khựng và hết co quá rồi phình lại; nội dung cũ và mới không còn chồng rõ lên nhau. Hàng agent đổi nhóm thì trượt; toast, trang Cài đặt, khối gập, ngăn kéo dùng chung nhịp. "Giảm chuyển động" nay có tác dụng cả trong cửa sổ Cài đặt.
 
 ### Gói L — agent và trợ lý đáng tin cho 10–20 phiên (2026-12-23)
 

@@ -3,7 +3,7 @@ import { extractActions, validateAction } from "../../src/core/actions";
 import { voiceConfirmable } from "../../src/core/voice-intent";
 import { agentUnsafeReasons } from "../../src/main/providers/safety";
 import { chatSystemPrompt } from "../../src/main/modules/assistant";
-import { CWD, noCu, rig } from "./helpers";
+import { CWD, FakeCodexServer, noCu, rig } from "./helpers";
 
 /** Trợ lý chat → thao tác máy (hành động `computer`). */
 const cu = (over = {}) => noCu({
@@ -31,16 +31,18 @@ describe("hành động computer", () => {
 });
 
 describe("phiên thao tác máy", () => {
-  it("chạy được dù Chế độ làm việc TẮT; Codex chỉ đọc, không nạp cấu hình riêng, effort vừa (medium, không phải low: việc nhiều bước), đúng model đã chọn", async () => {
+  it("chạy được dù Chế độ làm việc TẮT; Codex chỉ đọc, tắt MCP/plugin riêng, KHÔNG ép mức suy nghĩ, đúng model đã chọn", async () => {
     const r = rig({ settings: { enabled: false }, cu: cu() });
     expect((await r.svc.start({ ...go, provider: "codex", model: "gpt-6-sol" })).ok).toBe(true);
     const a = r.spawned[0]!.args;
-    expect(a.join(" ")).toContain("-s read-only");
-    expect(a).toContain("--ignore-user-config");
-    expect(a).toContain('model_reasoning_effort="medium"');
-    expect(a[a.indexOf("-m") + 1]).toBe("gpt-6-sol");
-    expect(agentUnsafeReasons("codex", a)).toEqual([]);
-    expect(r.procs[0]!.text).toContain("trợ lý thao tác máy");
+    expect(a.slice(0, 3)).toEqual(["app-server", "--disable", "computer_use"]);
+    expect(a).toContain('mcp_servers.agent-island-cu.command="node"');
+    const s = new FakeCodexServer(r.procs[0]!, { config: { mcp_servers: { "agent-island-cu": {}, cua_repl: {}, rieng: {} }, plugins: { "docs@x": { enabled: true } } } }).pump();
+    const p = s.calls("thread/start")[0]!.params!;
+    expect(p).toMatchObject({ sandbox: "read-only", model: "gpt-6-sol", config: { "mcp_servers.cua_repl.enabled": false, "mcp_servers.rieng.enabled": false, plugins: { "docs@x": { enabled: false } } } });
+    expect(JSON.stringify(p)).not.toContain("agent-island-cu.enabled");
+    expect(p.developerInstructions).toContain("trợ lý thao tác máy");
+    expect(s.calls("turn/start")[0]!.params).not.toHaveProperty("effort");
     expect(r.svc.view()).toMatchObject({ computer: true, limits: { maxSteps: 200, maxScreenshots: 150 } });
   });
   it("Claude: đối số hợp lệ", async () => {

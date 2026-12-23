@@ -26,6 +26,8 @@ import { isWide, onEndLiveRequest, onLiveRequest, onOrbText, onWide, pinIsland, 
 import { Speaker } from "../speaker";
 import { flushTrace, initTrace, traceBegin, traceBind, traceMark } from "./voice-trace";
 import { useBargeIn } from "../useBargeIn";
+import { isFiller, parseTaskCommand } from "../../core/task-talk";
+import { parseWebIntent } from "../../core/web-intent";
 import { MicLevel, MicSession, type MicPrefs, useVoice } from "../voiceClient";
 import { prerollMs } from "../../core/preroll";
 import { pickAuto, type AutoPick } from "./auto-model";
@@ -145,8 +147,16 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
   };
   const busy = st.status !== "idle";
   const elsewhere = !busy && !!running && running !== st.convId;
-  const live$ = useRef({ convId: st.convId, busy, elsewhere, live, msgs: st.msgs, speaking });
-  live$.current = { convId: st.convId, busy, elsewhere, live, msgs: st.msgs, speaking };
+  // Việc trợ lý đang làm trên máy: "dừng vẽ", "dừng lại" lúc này là nói về việc đó, không phải kết thúc cuộc trò chuyện.
+  const task = chatRun && (chatRun.state === "starting" || chatRun.state === "running" || chatRun.state === "waiting") ? { task: chatRun.task, state: "running" as const, steers: [] } : null;
+  const live$ = useRef({ convId: st.convId, activeId: st.activeId, busy, elsewhere, live, msgs: st.msgs, speaking, task });
+  live$.current = { convId: st.convId, activeId: st.activeId, busy, elsewhere, live, msgs: st.msgs, speaking, task };
+  /** Người dùng nói chen khi trợ lý còn đang trả lời: vẫn mở lượt nghe (không chờ trả lời xong). */
+  const [over, setOver] = useState(false);
+  /** Câu trả lời tới trong lúc bạn đang nói: giữ lại chưa đọc; bạn chỉ ậm ừ thì đọc tiếp, nói câu mới thì bỏ. */
+  const held = useRef<string[] | null>(null);
+  /** Tin trả lời đã bị câu nói mới thay thế: không đọc to nữa. */
+  const muted = useRef<string | null>(null);
   const speakRef = useRef(false);
   const wasLive = useRef(false);
   /** Lần cuối bạn còn "đang trò chuyện" (nói, nghe thấy tiếng, trợ lý đang nghĩ/nói, chạm quả cầu): gốc của hạn im lặng. */
@@ -284,6 +294,7 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
   const say = useCallback((chunks: string[]) => {
     const sp = speaker.current;
     if (!sp.available()) return;
+    if (held.current) { held.current.push(...chunks); return; }
     for (const c of chunks) { sp.say(c); setSpeaking(true); sp.whenIdle(() => setSpeaking(false)); }
   }, []);
   const hush = useCallback(() => { speaker.current.cancel(); setSpeaking(false); }, []);
@@ -293,7 +304,9 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
   const speech = useRef<{ id: string | null; len: number; chunker: SentenceChunker }>({ id: null, len: 0, chunker: new SentenceChunker(24, 120, FIRST_CHUNK_MIN, voiceLang) });
   useEffect(() => {
     const sp = speech.current;
-    const next = pickSpeechId(st.activeId, st.msgs.at(-1), fresh.current);
+    const picked = pickSpeechId(st.activeId, st.msgs.at(-1), fresh.current);
+    const next = picked === muted.current ? null : picked;
+    if (sp.id && sp.id === muted.current) sp.id = null;
     if (next && next !== sp.id) {
       sp.id = next; sp.len = 0; sp.chunker = new SentenceChunker(24, 120, FIRST_CHUNK_MIN, voiceLang);
       fresh.current.delete(next);
@@ -401,7 +414,9 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
   /** false = không gửi; "confirm" = đang hỏi chuyển nhà cung cấp; Promise = main có nhận không. */
   const send = useCallback((raw: string, mode: "text" | "voice"): false | "confirm" | Promise<boolean> => {
     const q = raw.trim();
-    if (!q || live$.current.busy || live$.current.elsewhere) return false;
+    // Lời nói thì luôn nhận: main để câu trả lời dở xong hoặc ngắt nó rồi trả lời câu mới (chat-controller submit). Việc đang chạy không bị ảnh hưởng.
+    if (!q || (mode !== "voice" && (live$.current.busy || live$.current.elsewhere))) return false;
+    if (live$.current.busy) muted.current = live$.current.activeId;
     if (!online) { setToast(t("assistant.offline")); return false; }
     const { opts, pick } = resolve(q);
     // "Tự động" phải rời nhà cung cấp ưu tiên: hỏi trước (lời nói trực tiếp thì gửi luôn, thẻ lỗi sẽ đề xuất chuyển).
@@ -479,6 +494,10 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
   const onTranscript = useCallback((s: string) => {
     const mode = micMode.current;
     micMode.current = null;
+    const waiting = held.current;
+    held.current = null; setOver(false);
+    // Ậm ừ trong lúc trợ lý đang trả lời không phải là một lượt nói.
+    if (mode === "live" && live$.current.busy && isFiller(s)) { if (waiting) say(waiting); return; }
     const { convId, msgs } = live$.current;
     const last = msgs.at(-1);
     const hasPending = (last?.actions ?? []).some((a) => a.state === "pending");
@@ -498,6 +517,8 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
       void window.island.invoke<{ ok: boolean }>("voice:open-app-run", pa.label).catch(() => ({ ok: false })).then((r) => reply$(fmt(t(r.ok ? "assistant.openAppDone" : "assistant.openAppFail"), { app: pa.label })));
       return;
     }
+    // Lệnh rõ ràng cho việc đang chạy ("dừng vẽ", "vẽ thêm con gà") hoặc mở trang/video: main làm ngay, không hỏi lại.
+    if (route === "send" && !endAsk.current && (parseTaskCommand(s, live$.current.task) || parseWebIntent(s)?.type === "play")) { send(s, "voice"); return; }
     // Ý KẾT THÚC/NGHỈ có ưu tiên hơn "mở app": "kết thúc đi" không được rơi vào đường khớp tên ứng dụng.
     if (route === "send" && mode === "live") {
       const step = endStep(s, endAsk.current > 0 && performance.now() - endAsk.current < END_ASK_WINDOW_MS);
@@ -541,12 +562,15 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
   const mic = useVoice(onTranscript, useCallback((m: string) => {
     const mode = micMode.current;
     micMode.current = null;
+    const waiting = held.current;
+    held.current = null; setOver(false);
+    if (waiting) say(waiting);
     if (mode === "dictate") setDictating(false);
     const denied = m === t("assistant.micDenied") || m === t("assistant.micMissing");
     const route = routeProblem(mode, denied, mode === "live" && !denied ? ++noSpeech.current : noSpeech.current);
     if (route === "toast") setToast(m);
     else if (route === "end") { setLive(false); setToast(m); announceActivityEnd(m); }
-  }, [setToast, t]));
+  }, [setToast, t, say]));
   micRef.current = mic;
   /* Nói trực tiếp: một phiên mic mở suốt cuộc nói chuyện (core/preroll.ts) → không mất đầu câu khi mic mở lại mỗi lượt / khi nói chen. */
   const liveMic = useRef<MicSession | null>(null);
@@ -586,7 +610,7 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
     bargeAt.current = null;
     if (session) firstTurnFrom.current = null;
     if (mode === "live") { traceMark("mic"); flushTrace("mic"); }
-    void mic.start({ micDenied: t("assistant.micDenied"), micMissing: t("assistant.micMissing"), noSpeech: t("assistant.noSpeech") }, { session, preMs });
+    void mic.start({ micDenied: t("assistant.micDenied"), micMissing: t("assistant.micMissing"), noSpeech: t("assistant.noSpeech") }, { session, preMs, smart: mode === "oneshot" });
     return true;
   }, [voice?.ready, mic, t]);
   useEffect(() => {
@@ -596,11 +620,11 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
     if (voice.ready) listen("oneshot"); else { pinIsland(); setLive(true); }
   }, [autoListen, voice?.ready]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (!live || ending || !voice?.ready || busy || speaking || mic.state !== "idle" || liveMicState === "opening") return;
+    if (!live || ending || !voice?.ready || (busy && !over) || speaking || mic.state !== "idle" || liveMicState === "opening") return;
     // Vừa nghe loa xong thì chờ một nhịp ngắn cho đuôi tiếng vọng tắt (tránh tự nghe loa); lượt nghe đầu tiên/sau lỗi thì mở gần như ngay.
-    const id = setTimeout(() => { if (live$.current.live && !live$.current.busy) listen("live"); }, liveListenDelay(performance.now() - quietSince.current));
+    const id = setTimeout(() => { if (live$.current.live && (over || !live$.current.busy)) listen("live"); }, liveListenDelay(performance.now() - quietSince.current));
     return () => clearTimeout(id);
-  }, [live, ending, voice?.ready, busy, speaking, mic.state, liveMicState]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [live, ending, voice?.ready, busy, over, speaking, mic.state, liveMicState]); // eslint-disable-line react-hooks/exhaustive-deps
   // Chào xong (hoặc không có giọng: sau một nhịp ngắn) thì dừng sạch theo đường dừng hiện có (live-end, tắt mic, thả Orb); có trần an toàn.
   useEffect(() => {
     if (!ending) return;
@@ -633,6 +657,7 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
     // Bấm Kết thúc khi trợ lý còn đang trả lời: dừng đọc VÀ không đọc tiếp các câu stream về sau đó.
     speakRef.current = false;
     endAsk.current = 0;
+    held.current = null; setOver(false);
     hush(); noSpeech.current = 0; setCaption({ you: "", ai: "" });
   }, [live]); // eslint-disable-line react-hooks/exhaustive-deps
   const phase: LivePhase = mic.state === "listening" ? "listening" : mic.state === "transcribing" ? "transcribing" : speaking ? "speaking" : busy ? "thinking" : "waiting";
@@ -659,7 +684,18 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
     return () => clearInterval(id);
   }, [live, t, setToast]);
   const now = useNow(snap.permissions.length > 0 && live);
-  useBargeIn(live && barge && speaking, () => { engaged.current = performance.now(); bargeAt.current = performance.now(); if (live$.current.busy) void io.stop(); silence(); });
+  // Nói chen lúc trợ lý đang nghĩ hoặc đang nói: ngừng đọc và NGHE ngay. Không hủy câu trả lời ở đây (tiếng ồn cũng tới được chỗ này, và khối hành động
+  // nằm cuối câu trả lời): có câu nói thật thì main mới ngắt. Việc đang chạy trên máy không bao giờ bị dừng vì nói chen.
+  useBargeIn(live && barge && !over && !ending && mic.state === "idle" && (speaking || busy), () => {
+    engaged.current = performance.now(); bargeAt.current = performance.now();
+    if (live$.current.speaking) silence();
+    else if (voice?.ready) {
+      const h: string[] = held.current = [];
+      // Chỉ là tiếng động (chưa nghe ra tiếng nói): thôi nghe, đọc tiếp phần đã giữ.
+      setTimeout(() => { if (held.current !== h || micRef.current.heard() || micRef.current.state === "transcribing") return; micMode.current = null; micRef.current.cancel(); held.current = null; setOver(false); say(h); }, 2500);
+    } else return;
+    setOver(true);
+  });
   const orbTap = () => {
     engaged.current = performance.now();
     const a = orbAction(phase, mic.heard(), busy);

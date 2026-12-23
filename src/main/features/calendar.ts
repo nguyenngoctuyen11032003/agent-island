@@ -115,6 +115,8 @@ export function register(ctx: FeatureContext): void {
     if (id === LOCAL_TASKS) return taskService()?.toggle(taskId, true).ok ?? false;
     return typeof id === "string" && ACCT_ID.test(id) ? svc().completeTask(id, taskId) : false;
   });
+  // "Tạo việc" sau họp: vào dịch vụ Việc cần làm của island.
+  ctx.handle("calendar:addTask", (_e, title) => (typeof title === "string" && title.trim().length > 0 && title.length <= 1000 ? taskService()?.add({ title }).ok ?? false : false));
   ctx.handle("calendar:tzChange", () => svc().tzChange());
   ctx.handle("calendar:dismissTz", () => svc().dismissTz());
 

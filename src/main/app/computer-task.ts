@@ -7,7 +7,21 @@ import type { ProviderId } from "../../core/provider-types";
 
 export interface TaskFrom { provider?: ProviderId; model?: string; convId?: string }
 export interface WorkFrom extends TaskFrom { /** Thư mục dự án đã tra từ TÊN dự án (không bao giờ nhận đường dẫn từ mô hình). */ cwd?: string }
-export type TaskOutcome = { ok: boolean; message?: string };
+export type TaskOutcome = { ok: boolean; message?: string; /** Đã chen vào việc đang chạy / nối tiếp phiên còn mở, không phải việc mới. */ steered?: boolean };
+
+/** Việc đang chạy / đang chờ tin tiếp do cuộc trò chuyện giao (để trợ lý biết mình đang làm gì và chuyển lệnh thêm vào đúng việc đó). */
+export interface ActiveChatTask {
+  id: string; convId: string; kind: "work" | "computer"; provider: ProviderId;
+  /** running = đang làm; waiting = chờ người dùng duyệt; followup = xong lượt, còn nhớ, nhận tin tiếp. */
+  state: "running" | "waiting" | "followup";
+  task: string; startedAt: number; steps: number;
+  /** Lời gần nhất của agent và bước gần nhất (đã làm sạch), để trả lời "tới đâu rồi" mà không phải ngắt việc. */
+  lastText?: string; lastStep?: string;
+  /** Các lệnh đã chen thêm vào việc này. */
+  steers: string[];
+  /** Số việc khác đang xếp hàng. */
+  queued: number;
+}
 
 export interface ComputerRunner {
   /** Người dùng đã bật Điều khiển máy và hệ điều hành hỗ trợ. */
@@ -16,6 +30,12 @@ export interface ComputerRunner {
   /** Có Claude Code/Codex để làm việc thật (không cần bật Chế độ làm việc). Không có = không đề xuất `work`. */
   workReady?(): boolean;
   work?(task: string, o: WorkFrom): Promise<TaskOutcome>;
+  /** Việc đang chạy của trợ lý (null = rảnh). */
+  active?(): ActiveChatTask | null;
+  /** Chen thêm yêu cầu vào việc ĐANG chạy của cuộc trò chuyện này (không dừng, không mở phiên mới). */
+  steer?(text: string, convId: string): Promise<TaskOutcome>;
+  /** Dừng việc đang chạy (chỉ của cuộc trò chuyện này nếu có convId). true = có việc để dừng. */
+  stopTask?(convId?: string): boolean;
 }
 
 /** Kết quả một lượt việc giao từ chat: `text` là báo cáo cuối của agent (hoặc lý do lỗi/dừng), đã làm sạch. */
@@ -32,6 +52,11 @@ export async function runComputerTask(task: string, o: TaskFrom): Promise<TaskOu
 export async function runWorkTask(task: string, o: WorkFrom): Promise<TaskOutcome> {
   return runner?.work ? runner.work(task, o) : { ok: false, message: "Chưa có Claude Code hoặc Codex để làm việc trên máy này." };
 }
+export const activeChatTask = (): ActiveChatTask | null => { try { return runner?.active?.() ?? null; } catch { return null; } };
+export async function steerChatTask(text: string, convId: string): Promise<TaskOutcome> {
+  return runner?.steer ? runner.steer(text, convId) : { ok: false, message: "Không có việc nào đang chạy để thêm yêu cầu." };
+}
+export const stopChatTask = (convId?: string): boolean => { try { return runner?.stopTask?.(convId) ?? false; } catch { return false; } };
 /** Đăng ký nhận kết quả việc giao từ chat. Trả hàm hủy. */
 export function onChatTaskResult(cb: (r: ChatTaskResult) => void): () => void { listeners.add(cb); return () => listeners.delete(cb); }
 export function emitChatTaskResult(r: ChatTaskResult): void { for (const cb of listeners) { try { cb(r); } catch { /* người nghe lỗi không chặn người khác */ } } }

@@ -34,7 +34,7 @@ export function createActions(client: CalendarClient, ui: ActionsUi) {
       if (!text) return false;
       return run(() => client.saveNote(`# ${title.replace(/[\r\n]+/g, " ").trim()}\n\n${when}\n\n${text}\n`), "actionFailed", "noteSaved", false);
     },
-    /** "Tạo việc": kênh `addTask` là ĐỀ XUẤT; chưa có ở main thì báo không hỗ trợ (không ném). */
+    /** "Tạo việc": thêm vào Việc cần làm; tính năng đang tắt hoặc danh sách đầy thì báo không tạo được. */
     createTask: (title: string) => run(() => client.addTask(title), "taskUnsupported", "taskCreated", true),
     async connect(provider: ConnectProvider, opts?: ConnectOpts): Promise<ConnectResult> {
       let r: ConnectResult;

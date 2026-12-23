@@ -59,6 +59,8 @@ export function fixedDrives(): Promise<string[]> {
 }
 
 /** Cấu hình chỉ mục (lấy từ settings.features.lnc). */
+/** Đường dẫn thật của thư mục chuẩn; undefined = không biết (dùng <home>\<tên>). */
+export type KnownFolder = (name: "Desktop" | "Documents" | "Downloads") => string | undefined;
 export interface IndexConfig { indexFiles: boolean; folders: readonly string[]; scanDrives: boolean }
 export const DEFAULT_INDEX_CONFIG: IndexConfig = { indexFiles: true, folders: [], scanDrives: false };
 
@@ -67,13 +69,14 @@ const isInside = (child: string, parent: string) => { const c = child.toLowerCas
 
 /**
  * Thư mục sẽ quét. Tắt chỉ mục → rỗng. Người dùng chọn thư mục → chỉ các thư mục đó (đường dẫn tuyệt đối, tồn tại; thư mục nằm trong
- * thư mục khác đã chọn thì bỏ vì sẽ được quét rồi). Không chọn → bộ mặc định Desktop/Documents/Downloads.
+ * thư mục khác đã chọn thì bỏ vì sẽ được quét rồi). Không chọn → bộ mặc định Desktop/Documents/Downloads
+ * (`known` trả nơi Windows đang dùng thật: OneDrive hay người dùng có thể đã chuyển chúng khỏi C:\Users\<tên>).
  * Ổ đĩa chỉ thêm khi `scanDrives` (người dùng cho phép rõ ràng).
  */
-export function resolveScanRoots(cfg: IndexConfig, o: { home: string; exists: (p: string) => boolean; drives: readonly string[] }): Array<{ path: string; rank: number }> {
+export function resolveScanRoots(cfg: IndexConfig, o: { home: string; exists: (p: string) => boolean; drives: readonly string[]; known?: KnownFolder }): Array<{ path: string; rank: number }> {
   if (!cfg.indexFiles) return [];
   const chosen = cfg.folders.map((f) => (typeof f === "string" ? f.trim() : "")).filter((f) => f && isAbsolute(f)).map((f) => normalize(f));
-  const base = chosen.length ? chosen : cfg.folders.length ? [] : ["Desktop", "Documents", "Downloads"].map((d) => join(o.home, d));
+  const base = chosen.length ? chosen : cfg.folders.length ? [] : (["Desktop", "Documents", "Downloads"] as const).map((d) => o.known?.(d) || join(o.home, d));
   const uniq: string[] = [];
   for (const p of base) if (!uniq.some((u) => samePath(u, p))) uniq.push(p);
   const roots = uniq.filter((p) => !uniq.some((u) => u !== p && isInside(p, u))).filter((p) => o.exists(p)).map((path) => ({ path, rank: 1 }));
@@ -181,6 +184,7 @@ export interface IndexEnv {
   drives: () => Promise<string[]>;
   home: string;
   exists: (p: string) => boolean;
+  known?: KnownFolder;
   scan?: ScanOptions;
   now?: () => number;
 }
@@ -243,7 +247,7 @@ export class LauncherIndex {
     if (stop()) return;
     this.apps = apps;
     if (!this.cfg.indexFiles) { this.files = []; this.scanned = []; this.builtAt = this.env.now?.() ?? Date.now(); return; }
-    const roots = resolveScanRoots(this.cfg, { home: this.env.home, exists: this.env.exists, drives: this.cfg.scanDrives ? await this.env.drives() : [] });
+    const roots = resolveScanRoots(this.cfg, { home: this.env.home, exists: this.env.exists, known: this.env.known, drives: this.cfg.scanDrives ? await this.env.drives() : [] });
     if (stop()) return;
     this.scanned = roots.map((r) => r.path);
     // Lần dựng đầu: kết quả hiện dần (dùng được ngay). Lần sau: dựng mảng mới rồi đổi một lần để không mất chỉ mục cũ giữa chừng.
