@@ -29,7 +29,7 @@ describe("chính sách hành động", () => {
   it("hẹn gọi mô hình (ask) và ghi nhớ (remember) luôn chờ thẻ; loại khác chỉ tự chạy khi có gốc trong lời người dùng", () => {
     expect(SAMPLES.filter((a) => !autoRunnable(a)).map((a) => a.type).sort()).toEqual(["ask", "remember"]);
     expect([...AUTO_RUN_TYPES].every((t) => t in ACTION_POLICY)).toBe(true);
-    for (const a of SAMPLES.filter((x) => !["work", "computer", "steer", "web" /* trang trong danh sách tin cậy luôn mở được */].includes(x.type))) expect(groundedAction(a, ["tóm tắt giúp mình thư mới nhất"]), a.type).toBe(false);
+    for (const a of SAMPLES.filter((x) => !["steer", "web" /* trang trong danh sách tin cậy luôn mở được */].includes(x.type))) expect(groundedAction(a, ["tóm tắt giúp mình thư mới nhất"]), a.type).toBe(false);
   });
   it("work: dự án chỉ là TÊN, tác vụ không bắt đầu bằng '-', được nêu đường dẫn tệp trong tác vụ", () => {
     expect(validateAction({ type: "work", task: "x", project: "C:\\Windows" }, NOW)).toBeNull();

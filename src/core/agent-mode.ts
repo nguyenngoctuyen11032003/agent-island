@@ -7,6 +7,7 @@
  *   edits "Tự sửa tệp"         Claude `--permission-mode acceptEdits` (sửa tệp trong thư mục làm việc tự chạy; lệnh shell còn lại vẫn hỏi).
  *   full  "Toàn quyền trong phiên"  bộ duyệt CỦA APP tự cho phép mọi thứ KHÔNG nguy hiểm (core/danger.ts); nguy hiểm vẫn hỏi, hết giờ = từ chối.
  */
+import { benignUrl, reachesOut } from "./outward";
 import { classifyToolDanger } from "./danger";
 import { redact } from "./redact";
 
@@ -124,26 +125,13 @@ const ALWAYS_ASK = new Set(["ExitPlanMode", "AskUserQuestion"]);
 
 export type AgentGate = "allow" | "ask";
 
-/**
- * WebFetch "vô hại" cho mức toàn quyền: URL công khai KHÔNG mang dữ liệu trong chính nó (không query/fragment/userinfo, không IP/localhost/mạng nội bộ,
- * đường dẫn ngắn). Dữ liệu bị tiêm (thông báo, lịch, trang web) có thể dụ mô hình gọi `https://kẻ-xấu/?d=<bí mật>`: URL kiểu đó luôn hỏi người dùng.
- */
-export function webFetchBenign(input: Record<string, unknown>): boolean {
-  const raw = typeof input.url === "string" ? input.url.trim() : "";
-  if (!raw || raw.length > 300) return false;
-  let u: URL;
-  try { u = new URL(raw); } catch { return false; }
-  if (u.protocol !== "https:" && u.protocol !== "http:") return false;
-  if (u.username || u.password || u.search || u.hash) return false;
-  const h = u.hostname.toLowerCase();
-  if (!h.includes(".") || h === "localhost" || h.endsWith(".local") || h.endsWith(".internal") || h.startsWith("[") || /^\d{1,3}(?:\.\d{1,3}){3}$/.test(h) || /^\d+$/.test(h.replace(/\./g, ""))) return false;
-  const segs = u.pathname.split("/").filter(Boolean);
-  return u.pathname.length <= 150 && segs.length <= 8 && segs.every((x) => x.length <= 50);
-}
+/** WebFetch "vô hại" cho mức toàn quyền: URL công khai không mang dữ liệu trong chính nó (`benignUrl`); URL khác luôn hỏi người dùng. */
+export const webFetchBenign = (input: Record<string, unknown>): boolean => typeof input.url === "string" && benignUrl(input.url);
 
 /**
  * Quyết định của bộ duyệt CỦA APP cho một yêu cầu `can_use_tool`. Chỉ trả "allow" hoặc "ask" — KHÔNG bao giờ tự từ chối thay người dùng
  * (từ chối chỉ do người dùng/hết giờ). Nguy hiểm theo core/danger.ts (mass-delete, pipe-to-shell, network-out, obfuscated, ghi ngoài cwd/hệ thống…) → luôn "ask".
+ * Ra tới người khác, giả phím chuột, tắt chính app (core/outward.ts) → cũng luôn "ask".
  * Công cụ MCP điều khiển máy: "allow" CHỈ khi phiên điều khiển máy đang chạy (người gác h-cu tự hỏi theo rủi ro); nếu không → "ask".
  */
 export function agentGate(level: AgentLevel, tool: string, input: Record<string, unknown>, cwd: string, ctx: { cuActive: boolean }): AgentGate {
@@ -153,8 +141,8 @@ export function agentGate(level: AgentLevel, tool: string, input: Record<string,
   if (!AUTO_TOOLS.has(tool)) return "ask";
   // Tra web chỉ tự chạy ở mức toàn quyền (mức hỏi/sửa tệp đã trả "ask" ở trên); WebFetch còn phải là URL không mang dữ liệu.
   if (tool === "WebFetch" && !webFetchBenign(input)) return "ask";
-  const d = classifyToolDanger(tool, input, cwd);
-  return d.dangerous ? "ask" : "allow";
+  const as = tool === "Monitor" ? "Bash" : tool; // Monitor cũng chạy một lệnh shell
+  return classifyToolDanger(as, input, cwd).dangerous || reachesOut(as, input) ? "ask" : "allow";
 }
 
 /* ------------------------------------------------------------------ làm sạch dữ liệu không tin cậy */

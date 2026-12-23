@@ -30,7 +30,7 @@ const work: IslandAction = { type: "work", task: "tóm tắt PDF trên Desktop" 
 describe("việc được giao từ chat", () => {
   it("autoAct bật: work/computer chạy ngay kèm cuộc trò chuyện + nhà cung cấp; thẻ ghi đã làm", async () => {
     const t = make({ actions: [work, { type: "computer", task: "mở Paint" }] });
-    const r = t.c.send(null, "tóm tắt giúp mình", "voice") as { convId: string };
+    const r = t.c.send(null, "tóm tắt PDF trên Desktop rồi mở Paint giúp mình", "voice") as { convId: string };
     await t.done(); await t.settle();
     expect(t.ran.map((x) => x.a.type)).toEqual(["work", "computer"]);
     expect(t.ran[0]!.from).toMatchObject({ convId: r.convId, provider: "claude" });
@@ -55,7 +55,7 @@ describe("việc được giao từ chat", () => {
 
   it("không bắt đầu được (vd. chưa cài Claude/Codex) ⇒ nói lại trong cuộc trò chuyện để giọng nói cũng nghe thấy", async () => {
     const t = make({ actions: [work], run: async () => ({ ok: false, message: "Claude/Codex đang chọn chưa cài hoặc chưa đăng nhập." }) });
-    const r = t.c.send(null, "x", "voice") as { convId: string };
+    const r = t.c.send(null, "tóm tắt PDF trên Desktop", "voice") as { convId: string };
     await t.done(); await t.settle();
     const last = t.store.get(r.convId)!.messages.at(-1)!;
     expect(last.role).toBe("assistant");

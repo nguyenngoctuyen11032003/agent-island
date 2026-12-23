@@ -27,7 +27,7 @@ const work: IslandAction = { type: "work", task: "tóm tắt PDF trên Desktop" 
 describe("chat work và công tắc Chế độ làm việc", () => {
   it("công tắc TẮT: work không tự chạy dù autoAct bật; thẻ ghi needsEnable", async () => {
     const t = make({ enabled: false, actions: [work, { type: "computer", task: "mở Paint" }] });
-    const r = t.c.send(null, "tóm tắt giúp", "text") as { convId: string };
+    const r = t.c.send(null, "tóm tắt PDF trên Desktop, mở Paint", "text") as { convId: string };
     await t.done(); await t.settle();
     expect(t.calls).toEqual(["run:computer"]); // computer có công tắc riêng nên vẫn chạy
     const acts = t.store.get(r.convId)!.messages[1]!.actions!;
@@ -45,7 +45,7 @@ describe("chat work và công tắc Chế độ làm việc", () => {
   });
   it("công tắc BẬT: như cũ, tự chạy; không gọi enable", async () => {
     const t = make({ enabled: true, actions: [work] });
-    t.c.send(null, "x", "text");
+    t.c.send(null, "tóm tắt PDF trên Desktop", "text");
     await t.done(); await t.settle();
     expect(t.calls).toEqual(["run:work"]);
   });

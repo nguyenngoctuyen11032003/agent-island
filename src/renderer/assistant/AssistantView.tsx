@@ -6,7 +6,7 @@ import { PROVIDER_IDS, type ChatSendOptions, type ProviderId } from "../../core/
 import { FIRST_CHUNK_MIN, plainForSpeech, SentenceChunker } from "../../core/speech";
 import { liveListenDelay } from "../../core/live-timing";
 import type { Snapshot } from "../../core/types";
-import { voiceVerdict, voiceConfirmable } from "../../core/voice-intent";
+import { voiceTargets, voiceVerdict } from "../../core/voice-intent";
 
 /** Hỏi "Mở X nhé?" bằng giọng: quá thời gian này mà chưa trả lời thì coi như bỏ. */
 const OPEN_APP_TTL_MS = 20_000;
@@ -494,10 +494,10 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
     const pending = (last?.actions ?? []).map((a, i) => ({ a, i })).filter((x) => x.a.state === "pending");
     const v = pending.length && convId && last ? voiceVerdict(s) : null;
     if (!v || !convId || !last) return null;
-    const doable = pending.filter((x) => v.decision === "dismiss" || voiceConfirmable(x.a.action.type, v.explicit));
+    const { targets, tapEach } = voiceTargets(pending.map((x) => x.a.action.type), v), doable = targets.map((i) => pending[i]!);
     for (const x of doable) void io.decide(convId, last.id, x.i, v.decision);
     const left = pending.length - doable.length;
-    return v.decision === "dismiss" ? t("assistant.voiceSkipped") : left ? `${t("assistant.voiceDone")} ${t("assistant.tapAgent")}` : t("assistant.voiceDone");
+    return v.decision === "dismiss" ? t("assistant.voiceSkipped") : left ? `${doable.length ? `${t("assistant.voiceDone")} ` : ""}${t(tapEach ? "assistant.tapEach" : "assistant.tapAgent")}` : t("assistant.voiceDone");
   }, [t]);
   const decideByTextRef = useRef(decideByText);
   decideByTextRef.current = decideByText;
