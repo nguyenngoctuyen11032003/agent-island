@@ -64,14 +64,14 @@ export function useDockScroll(scrollerRef: RefObject<HTMLElement | null>, active
     };
     const run = (m: Mode) => { mode = m; last = performance.now(); if (!raf) raf = requestAnimationFrame(frame); };
 
-    const reveal = (item: Element | null) => {
+    const reveal = (item: Element | null, jump = false) => {
       if (!item || !el.contains(item)) return;
       // Toạ độ so với mép trái vùng cuộn; chỉ đọc khi cần (đổi tab/focus), không đọc trong vòng rAF.
       const er = el.getBoundingClientRect(), ir = item.getBoundingClientRect();
       const left = ir.left - er.left + el.scrollLeft;
       const to = revealTarget(el.scrollLeft, cw, sw, left, ir.width);
       if (Math.abs(to - el.scrollLeft) < 0.5) return;
-      if (rm.current) { stop(); set(to); return; }
+      if (jump || rm.current) { stop(); set(to); return; }
       stop();
       pos = el.scrollLeft; rv0 = pos; rv1 = to; rt0 = performance.now();
       run("reveal");
@@ -142,7 +142,7 @@ export function useDockScroll(scrollerRef: RefObject<HTMLElement | null>, active
     ro.observe(el);
     if (el.firstElementChild) ro.observe(el.firstElementChild);
     measure();
-    reveal(el.querySelector(".dock-btn.on"));
+    reveal(el.querySelector(".dock-btn.on"), true); // vừa bung: đặt đúng chỗ ngay, không trượt chồng lên hoạt ảnh bung
     return () => {
       stop(); ro.disconnect(); api.current = null;
       el.removeEventListener("wheel", onWheel);

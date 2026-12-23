@@ -2,6 +2,7 @@ import { app, ipcMain, shell } from "electron";
 import { existsSync } from "node:fs";
 import { DATA_DIR } from "../paths";
 import { launchAgent, type LaunchAgent } from "../launch";
+import { targetsNow } from "./launch-now";
 import { shareWithWindows } from "../share-windows";
 import { alive, safeSend } from "../integrate";
 import { fragmentOf } from "../settings-fragments";
@@ -54,7 +55,13 @@ export function registerShelfIpc() {
     const icon = fileIcons.get(i.id) ?? createTrayIcon().resize({ width: 32, height: 32 });
     try { event.sender.startDrag({ file: i.path, icon }); } catch { /* bỏ qua */ }
   });
-  h("agent:launch", (_e, agent: LaunchAgent, task: string) => launchAgent(agent, task, store.all()));
+  h("agent:launch", (_e, agent: LaunchAgent, task: string, raw: unknown) => {
+    // Lựa chọn từ renderer chỉ là gợi ý: launchAgent đối chiếu với danh sách của main (launch-targets.ts).
+    const o = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+    const s = (v: unknown, max: number) => (typeof v === "string" && v.length > 0 && v.length <= max ? v : undefined);
+    const folder = s(o.folder, 400), sessionId = s(o.sessionId, 64), model = s(o.model, 100);
+    return launchAgent(agent, task, store.all(), undefined, { ...(folder ? { folder } : {}), ...(sessionId ? { sessionId } : {}), ...(model ? { model } : {}) }, targetsNow);
+  });
   // Tab công cụ nhanh muốn mở tab khác của island (today, calendar…): chỉ nhận id chữ thường ngắn, island tự bỏ id không có.
   h("open:tab", (_e, id: unknown) => (typeof id === "string" && /^[a-z][a-z0-9-]{0,31}$/.test(id) ? safeSend(ctx.island, "open-tab", id) : false));
   h("open:data", () => shell.openPath(DATA_DIR));

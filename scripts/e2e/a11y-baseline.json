@@ -19,7 +19,7 @@
    "island/tab-agents|clickable-not-focusable|div.scroll > section.ax-group > ul.rows > li.row.agent-row",
    "island/tab-agents|contrast|div.expanded > div.dock > button.dock-btn.on[data-id=agents] > i.badge-n",
    "island/tab-agents|contrast|div.expanded > div.dock > button.dock-btn[data-id=inbox] > i.badge-n",
-   "island/tab-agents|placeholder-only|div.expanded > div.scroll > div.launch.glow-field > input"
+   "island/tab-agents|placeholder-only|div.expanded > div.scroll > div.lb.glow-field > div.lb-main > input"
   ],
   "island/tab-timer": [
    "island/tab-timer|contrast|div.expanded > div.dock > button.dock-btn[data-id=agents] > i.badge-n",

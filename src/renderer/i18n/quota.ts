@@ -5,6 +5,8 @@ import { defineNs } from "./define";
 export default defineNs({
   vi: {
     title: "Hạn mức",
+    btnAria: "Hạn mức. {sum}",
+    btnItem: "{name} đã dùng {pct}%",
     regionAria: "Hạn mức sử dụng của Claude và Codex",
     // ---- tên cửa sổ ----
     win5h: "5 giờ",
@@ -68,6 +70,8 @@ export default defineNs({
   },
   en: {
     title: "Usage limits",
+    btnAria: "Usage limits. {sum}",
+    btnItem: "{name} {pct}% used",
     regionAria: "Claude and Codex usage limits",
     win5h: "5-hour",
     winDay: "Daily",

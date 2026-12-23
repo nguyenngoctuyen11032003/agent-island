@@ -9,6 +9,7 @@ import { SystemTab, type SystemState } from "./SystemTab";
 import { useT, type Key } from "./i18n";
 import { Icon } from "./icons";
 import { useMeasured } from "./useMeasured";
+import { DUR } from "./design/tokens";
 import { useDockScroll } from "./useDockScroll";
 import { KeyHints } from "./input/KeyHints";
 import { FeatureBoundary } from "./FeatureBoundary";
@@ -39,6 +40,14 @@ function TabSkeleton() {
 /** Trang có sẵn hoặc id của tab đăng ký trong tabs-registry.ts. */
 export type View = CoreView | (string & {});
 const TITLE: Record<CoreView, Key> = { home: "home", assistant: "assistant", agents: "agents", timer: "pomodoro", notes: "notes", clip: "clipboard", system: "system", shelf: "shelf" };
+
+/** Thông báo ngắn: hiện và ẩn đều mờ dần. Giữ chữ cũ trong lúc ẩn (`text` đã về null) rồi mới gỡ. */
+function Toast({ text }: { text: string | null }) {
+  const [shown, setShown] = useState(text);
+  if (text && text !== shown) setShown(text);
+  useEffect(() => { if (text || !shown) return; const tm = setTimeout(() => setShown(null), DUR.fast); return () => clearTimeout(tm); }, [text, shown]);
+  return shown ? <div className={`toast${text ? "" : " out"}`} role="status">{shown}</div> : null;
+}
 
 interface DockBtn { id: View; icon: IslandTabDef["icon"]; label: Key; badge?: number; show: boolean }
 
@@ -132,7 +141,7 @@ export function Expanded({ snap, pinned, view, setView, focusSignal, autoListen,
       <div className="scroll"><PaneSlot.Provider value={slot}><Suspense fallback={<TabSkeleton />}>{body()}</Suspense></PaneSlot.Provider>
         {(view === "assistant" && !ext) || keepAssistant ? <div className="assistant-mount" style={{ display: view === "assistant" ? "contents" : "none" }}><Suspense fallback={<TabSkeleton />}><AssistantTab snap={snap} focusSignal={focusSignal} autoListen={autoListen} setToast={setToast} /></Suspense></div> : null}
       </div>
-      {toast && <div className="toast" role="status">{toast}</div>}
+      <Toast text={toast} />
       <KeyHints visible={keyHints} />
       <div className="dock" role="toolbar" aria-label="Dock" aria-orientation="horizontal" ref={dockRef} onKeyDown={onDockKey} onFocus={(e) => { const id = (e.target as HTMLElement).dataset.dockId; if (id) setRov(id); }}>
         <div className="dock-scroll" ref={dockScrollRef}><div className="dock-track">

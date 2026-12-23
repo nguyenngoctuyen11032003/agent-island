@@ -1,6 +1,6 @@
 import { shareStructure } from "../core/share-structure";
 import { setVisibleInterval } from "./visible-interval";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import type { SettingsSection } from "../core/m7-types";
 import { LangContext, t as tr, type Key, type Lang } from "./i18n";
 import { Icon } from "./icons";
@@ -186,6 +186,12 @@ export function Settings() {
   const searching = query.trim() !== "";
   const L: Lang = d?.settings.language ?? "vi";
   useEffect(() => { syncHtmlLang(L); }, [L]);
+  // Cài đặt › Hoạt ảnh phải có tác dụng ngay trong chính cửa sổ này (CSS và useMotionPrefs đọc html[data-motion]).
+  const motionPref = d?.settings.motion;
+  useEffect(() => {
+    const root = document.documentElement;
+    if (motionPref === "reduced" || motionPref === "full") root.dataset.motion = motionPref; else delete root.dataset.motion;
+  }, [motionPref]);
   const vi = L === "vi";
   const ts = (k: SKey, v?: Record<string, string | number>) => st(L, k, v);
 
@@ -604,13 +610,13 @@ export function Settings() {
         {searching ? (
           <SearchResults lang={L} query={query} result={result} crumb={crumb} onPick={pick} backToInput={() => searchRef.current?.focus()} />
         ) : (
-          <>
+          <Fragment key={page}>{/* key: tiêu đề và nội dung cùng vào một nhịp khi đổi trang */}
             <header className="pane-head">
               <h1 ref={titleRef} tabIndex={-1}>{NAV[page][L]}</h1>
               {showReset && <ConfirmButton className="reset-btn" label={ts("reset.section")} confirm={ts("reset.sectionConfirm")} disabled={!!busy} onConfirm={() => resetPage(resetSec!, NAV[page][L])} />}
             </header>
             {pages[page]}
-          </>
+          </Fragment>
         )}
       </main>
       <input ref={fileRef} type="file" accept=".json,application/json" hidden aria-label={ts("backup.import")} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void doImport(f); }} />

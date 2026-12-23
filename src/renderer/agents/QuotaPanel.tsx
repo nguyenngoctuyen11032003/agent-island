@@ -1,6 +1,6 @@
 // Khối "Hạn mức" của tab Agent: Claude và Codex cùng một kiểu (thanh % + giờ đặt lại + "đầy sau…" + token đã dùng hôm nay/5 giờ/7 ngày).
 // Không có số thì nói rõ vì sao kèm hướng dẫn một dòng (không im lặng). Nguồn: snapshot.usage (status line Claude) + IPC quota:get.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
 import type { UsageInfo } from "../../core/usage";
 import { api, onEvent } from "../ipc-ns";
 import { setVisibleInterval } from "../visible-interval";
@@ -69,31 +69,47 @@ function Card({ c, tq, lang, onAction, busy, notice }: { c: CardView; tq: Tq; la
 }
 
 /** Bản thuần (không hook IPC): vẽ các thẻ đã dựng sẵn. Test gọi thẳng. */
-export function QuotaCards({ cards, tq, lang, busy, notice, onAction, open = true, onToggle }: { cards: CardView[]; tq: Tq; lang: "vi" | "en"; busy: boolean; notice: string; onAction(a: CardAction): void; open?: boolean; onToggle?(): void }) {
-  // Thu gọn: một dòng "Hạn mức  Claude 83% · Codex 20%" (số cao nhất của mỗi agent); bấm để mở hai thanh.
-  const sum = cards.map((c) => (c.bars.length ? { n: c.name, p: Math.max(...c.bars.map((b) => b.pct)), tone: c.bars.reduce((t, b) => (b.tone === "hot" || t === "hot" ? "hot" : b.tone === "warn" || t === "warn" ? "warn" : "ok"), "ok" as BarView["tone"]) } : null)).filter((x): x is { n: string; p: number; tone: BarView["tone"] } => !!x);
+export function QuotaCards({ cards, tq, lang, busy, notice, onAction, id }: { cards: CardView[]; tq: Tq; lang: "vi" | "en"; busy: boolean; notice: string; onAction(a: CardAction): void; id?: string }) {
   return (
-    <section className={`qa${open ? "" : " qa-closed"}`} aria-label={tq("regionAria")}>
-      {onToggle ? (
-        <button type="button" className="qa-toggle" aria-expanded={open} onClick={onToggle}>
-          <span className="qa-title">{tq("title")}</span>
-          {!open && <span className="qa-sum">{sum.length ? sum.map((x) => <span key={x.n} className={`qa-sum-i ${x.tone}`}>{x.n} <b>{x.p}%</b></span>) : tq("noData")}</span>}
-          <i className="qa-chev" aria-hidden="true" />
-        </button>
-      ) : <h3 className="qa-title">{tq("title")}</h3>}
-      {open && cards.map((c) => <Card key={c.agent} c={c} tq={tq} lang={lang} busy={busy} notice={notice} onAction={onAction} />)}
+    <section id={id} className="qa" aria-label={tq("regionAria")}>
+      <h3 className="qa-title">{tq("title")}</h3>
+      {cards.map((c) => <Card key={c.agent} c={c} tq={tq} lang={lang} busy={busy} notice={notice} onAction={onAction} />)}
     </section>
   );
 }
 
-/** Khối Hạn mức. `usage` = snapshot.usage (số sống của status line); mọi thứ còn lại do IPC quota:get lo. */
-export function QuotaPanel({ usage, now }: { usage: UsageInfo[]; now: number }) {
+const R = 9, LEN = 2 * Math.PI * R;
+/** Nút tròn nhỏ: cung = mức CAO NHẤT trong mọi cửa sổ; sắp hết/đã hết có thêm dấu chấm than (không chỉ đổi màu). Nhãn đọc và tooltip nói đủ từng agent. */
+export function QuotaButton({ cards, tq, open, controls, onToggle }: { cards: CardView[]; tq: Tq; open: boolean; controls: string; onToggle(): void }) {
+  const tops = cards.flatMap((c) => (c.bars.length ? [{ name: c.name, bar: c.bars.reduce((a, b) => (b.pct > a.pct ? b : a)) }] : []));
+  const top = tops.reduce<BarView | null>((a, x) => (!a || x.bar.pct > a.pct ? x.bar : a), null);
+  const label = tq("btnAria", { sum: tops.length ? tops.map((x) => `${tq("btnItem", { name: x.name, pct: x.bar.pct })}${x.bar.flag ? ` (${x.bar.flag})` : ""}`).join(", ") : tq("noData") });
+  const p = Math.min(100, Math.max(0, top?.pct ?? 0));
+  return (
+    <button type="button" className={`qa-toggle ${top?.tone ?? "none"}`} aria-expanded={open} aria-controls={open ? controls : undefined} aria-label={label} title={label} onClick={onToggle}>
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <circle className="qa-r-bg" cx="12" cy="12" r={R} />
+        {p > 0 && <circle className="qa-r-fg" cx="12" cy="12" r={R} strokeDasharray={`${(LEN * p) / 100} ${LEN}`} transform="rotate(-90 12 12)" />}
+        {top && top.tone !== "ok" ? <path className="qa-r-mk" d="M12 7.8v5M12 15.8h.01" /> : <path className="qa-r-mk" d="M12 12.6 14.8 9.4M12 12.6h.01" />}
+      </svg>
+    </button>
+  );
+}
+
+/** Hạn mức: nút nhỏ + khối chi tiết (mặc định đóng). `usage` = snapshot.usage (số sống của status line); mọi thứ còn lại do IPC quota:get lo. */
+export function useQuotaPanel(usage: UsageInfo[], now: number): { button: ReactNode; panel: ReactNode } {
   const { lang, tq } = useTq();
   const [quota, reload] = useQuota();
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
-  const [open, setOpen] = useState(() => { try { return localStorage.getItem("qa-open") === "1"; } catch { return false; } });
-  const toggle = () => setOpen((v) => { try { localStorage.setItem("qa-open", v ? "0" : "1"); } catch { /* không lưu được: bỏ qua */ } return !v; });
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  // Khối chi tiết mở ra dưới thanh giao việc, thường nằm khuất: cuộn tới sau khi khung island đã nở.
+  useEffect(() => {
+    if (!open) return;
+    const tm = setTimeout(() => document.getElementById(id)?.scrollIntoView({ block: "nearest" }), 60);
+    return () => clearTimeout(tm);
+  }, [open, id]);
   const cards = buildCards({ usage, quota, now, lang, tq });
 
   const run = async (a: CardAction) => {
@@ -108,5 +124,8 @@ export function QuotaPanel({ usage, now }: { usage: UsageInfo[]; now: number }) 
     finally { setBusy(false); reload(); }
   };
 
-  return <QuotaCards cards={cards} tq={tq} lang={lang} busy={busy} notice={notice} onAction={(a) => void run(a)} open={open} onToggle={toggle} />;
+  return {
+    button: <QuotaButton cards={cards} tq={tq} open={open} controls={id} onToggle={() => setOpen((v) => !v)} />,
+    panel: open ? <QuotaCards id={id} cards={cards} tq={tq} lang={lang} busy={busy} notice={notice} onAction={(x) => void run(x)} /> : null,
+  };
 }

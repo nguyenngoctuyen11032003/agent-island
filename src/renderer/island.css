@@ -311,10 +311,6 @@ body { font-size: var(--is-fs-135); }
 
 .step-open { margin-left: 6px; padding: 0 6px; border-radius: var(--ai-r-xs); background: transparent; color: var(--ai-fg-muted); font-size: var(--is-fs-12); } .step-open:hover { background: color-mix(in srgb, var(--ai-wash) 10%, transparent); color: var(--ai-fg-on-deny); }
 
-.launch { display: flex; gap: 6px; margin: 0 0 var(--ai-sp-2); }
-.launch select, .launch input { padding: 5px 9px; border-radius: var(--ai-r-sm); border: 1px solid color-mix(in srgb, var(--ai-wash) 12%, transparent); background: var(--ai-surface-sunken); color: inherit; font-size: var(--is-fs-12); }
-.launch input { flex: 1; min-width: 0; }
-
 /* ===== v3: Liquid Glass + ảnh bìa (tùy chỉnh ở Cài đặt › Giao diện) ===== */
 .stage { --g-blur: 22px; --g-tint: 72%; --g-shine: .6; --ambient: color-mix(in srgb, var(--accent) 40%, transparent); }
 body { font-family: var(--ai-font); }
@@ -486,14 +482,6 @@ body { font-family: var(--ai-font); }
 .av.running::after { content: ""; position: absolute; inset: -3px; border-radius: 50%; border: 1.5px solid transparent; border-top-color: var(--run); animation: av-spin 1.4s linear infinite; }
 @keyframes av-spin { to { transform: rotate(360deg); } }
 
-/* Thanh giao việc kiểu "Hỏi Gemini": một viên kính; khi gõ phát sáng dải gradient chuyển động bên dưới. */
-.launch { align-items: center; gap: 6px; margin: 0 0 var(--ai-sp-2); padding: 5px 5px 5px 6px; border-radius: var(--ai-r-pill); border: 1px solid var(--mirror-rim);
-  background: linear-gradient(180deg, color-mix(in srgb, var(--fg) 10%, transparent), color-mix(in srgb, var(--fg) 4%, transparent));
-  box-shadow: inset 0 1px 0 var(--mirror-hi), 0 4px 14px color-mix(in srgb, var(--ai-shade) 20%, transparent); }
-.launch input { border: 0; background: transparent; padding: 6px var(--ai-sp-1); font-size: var(--is-fs-13); outline: none; }
-.launch input::placeholder { color: var(--mut); }
-/* input tự bỏ outline nên viền focus vẽ trên cả viên thuốc (a11y: dấu hiệu focus bàn phím) */
-.launch:has(> input:focus-visible) { outline: var(--ai-focus-width) solid var(--ai-focus); outline-offset: var(--ai-focus-offset); }
 .seg { display: inline-flex; padding: 2px; border-radius: var(--ai-r-pill); background: color-mix(in srgb, var(--ai-bg) 22%, transparent); flex: none; }
 .seg button { padding: var(--ai-sp-1) 10px; border-radius: var(--ai-r-pill); font-size: var(--is-fs-115); font-weight: 600; color: var(--mut); transition: background .18s, color .18s; }
 .seg button.on { color: var(--ai-ink); background: linear-gradient(180deg, var(--ai-fg-on-deny), var(--ai-fg)); box-shadow: 0 1px 3px color-mix(in srgb, var(--ai-shade) 30%, transparent); }
@@ -706,15 +694,19 @@ body { font-family: var(--ai-font); }
 .clips li { border-radius: 12px; padding: 6px var(--ai-sp-2); } .clips li:hover { background: color-mix(in srgb, var(--fg) 6%, transparent); }
 
 /* ===== Cảm giác tốc độ: phản hồi chạm tức thì, chuyển động ngắn và cùng một đường cong ===== */
-.stage { --ease-out: cubic-bezier(.2,.8,.2,1); --t-fast: var(--ai-dur-fast); }
+.stage { --ease-out: var(--ai-ease-out); --t-fast: var(--ai-dur-fast); }
 button, .row, .agent-row, .clips li, .chip { -webkit-tap-highlight-color: transparent; }
 /* Nhấn là thấy ngay: thu nhỏ nhẹ trong 80 ms, nhả ra bật lại theo đường cong mượt */
 .btn, .icon-btn, .dock-btn, .send-btn, .orb, .live-btn, .seg button, .hist-toggle, .link, .ctl { transition: transform var(--t-fast) var(--ease-out), background-color var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out), opacity var(--t-fast) var(--ease-out); }
 .btn:active:not(:disabled), .icon-btn:active, .dock-btn:active, .send-btn:active:not(:disabled), .orb:active, .live-btn:active, .seg button:active, .hist-toggle:active, .ctl:active { transform: scale(var(--ai-press-scale)); transition-duration: .06s; }
 .row:active, .agent-row:active, .clips li:active { background: color-mix(in srgb, var(--fg) 10%, transparent); transition-duration: .05s; }
 .row, .agent-row { transition: background-color var(--t-fast) var(--ease-out); }
-/* Nội dung tab mới hiện ra mượt: trượt lên 4px + mờ dần trong 160 ms (chỉ transform/opacity, không tốn vẽ lại) */
-.scroll > * { animation: view-in .16s var(--ease-out) both; }
+/* Nội dung tab mới hiện ra mượt: trượt lên 4px + mờ dần trong 220 ms (--ai-dur-base) (chỉ transform/opacity, không tốn vẽ lại) */
+.scroll > * { animation: view-in var(--ai-dur-base) var(--ease-out) both; }
+/* Thông báo ngắn: cùng một nhịp với đổi tab; ra ngắn hơn vào. */
+.toast { animation: view-in var(--ai-dur-base) var(--ease-out) both; }
+.toast.out { animation: view-out var(--ai-dur-fast) linear both; }
+@keyframes view-out { to { opacity: 0; } }
 @keyframes view-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 /* Icon và logo nét: không làm mờ khi phóng/thu, ảnh logo lấy mẫu chất lượng cao */
 svg { shape-rendering: geometricPrecision; }
@@ -985,7 +977,7 @@ html[data-motion="reduced"] .stage *, html[data-motion="reduced"] .stage *::befo
 @media (forced-colors: active) {
   .island { background: Canvas; outline: 1px solid CanvasText; outline-offset: -1px; box-shadow: none; }
   .island::before, .island::after, .island .content::before, .stage.glass .island::before, .stage.glass .island::after { display: none !important; }
-  :where(.btn, .icon-btn, .dock-btn, .send-btn, .orb, .live-btn, .ctl, .ai-ib, .ai-tool, .ai-send, .chip-btn, .seg button, .hist-toggle, .pm-btn, .fh-go, .qopt, .chip, .card, .dock, .input, .ai-compose, .toast, .bubble.user, .gicon, .cover, .media-card, .launch, .compose) { outline: 1px solid ButtonText; outline-offset: -1px; }
+  :where(.btn, .icon-btn, .dock-btn, .send-btn, .orb, .live-btn, .ctl, .ai-ib, .ai-tool, .ai-send, .chip-btn, .seg button, .hist-toggle, .pm-btn, .fh-go, .qopt, .chip, .card, .dock, .input, .ai-compose, .toast, .bubble.user, .gicon, .cover, .media-card, .compose) { outline: 1px solid ButtonText; outline-offset: -1px; }
   .dock-btn.on, .icon-btn.on, .seg button.on, .qopt.on, .tab.on, .btn.primary, .ai-send, .orb.listening, .ai-tool.on { background: Highlight; color: HighlightText; forced-color-adjust: none; }
   .dock-btn.on svg, .icon-btn.on svg, .btn.primary svg { color: HighlightText; }
   .btn:disabled, .send-btn:disabled, .ai-send:disabled, .icon-btn:disabled, .dock-btn:disabled { opacity: 1; color: GrayText; outline-color: GrayText; }

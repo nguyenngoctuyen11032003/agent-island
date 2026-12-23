@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useKeyboardGrab } from "./keyboard";
 import { sendAck } from "./Notice";
 import type { Snapshot } from "../core/types";
 import { PermQueue, windowActions } from "./permq";
 import { permDefaults } from "./permq/defaults";
-import { QuotaPanel } from "./agents/QuotaPanel";
+import { useQuotaPanel } from "./agents/QuotaPanel";
 import { Timeline } from "./Timeline";
 import { elapsed } from "./format";
 import { useT } from "./i18n";
@@ -13,7 +12,7 @@ import { EmptyState } from "./design";
 import { ConfirmButton } from "./settings-ui";
 import type { TurnSummary } from "../core/agent-types";
 import { cutEnded } from "./agents/ended-cut";
-import { launchText, type LaunchRes } from "./agents/launch-msg";
+import { LaunchBar } from "./agents/LaunchBar";
 import { focusMessage } from "./agents/focus";
 import { useRoster } from "./agents/roster";
 import { BoardView, type BoardActions } from "./agents/board/BoardView";
@@ -29,35 +28,11 @@ import { RowChips } from "./agents/SessionList";
 import type { AgentxState } from "./agents/client";
 import { isRealKey } from "./i18n/ime";
 
-/** Khởi chạy agent trên một tác vụ trong terminal mới (thư mục của phiên gần nhất). */
-function LaunchBar({ setToast }: { setToast(m: string): void }) {
-  const t = useT();
-  const { te } = useTe();
-  const [agent, setAgent] = useState<"claude" | "codex">("claude");
-  const [task, setTask] = useState("");
-  const ref = useRef<HTMLInputElement>(null);
-  const grab = useKeyboardGrab(ref);
-  const [busy, setBusy] = useState(false);
-  const go = async () => {
-    if (!task.trim() || busy) return;
-    setBusy(true);
-    try {
-      const r = await window.island.invoke<LaunchRes>("agent:launch", agent, task);
-      setToast(launchText(r, te));
-      if (r?.ok) setTask("");
-    } catch {
-      setToast(launchText(null, te));
-    } finally { setBusy(false); }
-  };
-  return (
-    <div className="launch glow-field" onClick={(e) => e.stopPropagation()}>
-      <div className="seg" role="radiogroup" aria-label={te("agentPick")}>
-        {(["claude", "codex"] as const).map((a) => <button key={a} role="radio" aria-checked={agent === a} className={agent === a ? "on" : ""} onClick={() => setAgent(a)}>{a === "claude" ? "Claude" : "Codex"}</button>)}
-      </div>
-      <input ref={ref} value={task} maxLength={4000} aria-label={t("launchLabel")} placeholder={t("launchPlaceholder")} onMouseDown={grab} onChange={(e) => setTask(e.target.value)} onKeyDown={(e) => { if (isRealKey(e)) void go(); }} onBlur={() => void window.island.invoke("island:keyboard", false)} />
-      <button className="send-btn" disabled={!task.trim() || busy} aria-busy={busy} onClick={go} aria-label={t("start")} title={t("start")}><Icon name="send" size={17} /></button>
-    </div>
-  );
+/** Giao việc + hạn mức: hạn mức chỉ là một nút tròn nhỏ cuối hàng chip, bấm mới mở chi tiết ngay dưới thanh. */
+function LaunchArea({ snap, now, setToast }: { snap: Snapshot; now: number; setToast(m: string): void }) {
+  const quota = useQuotaPanel(snap.usage, now);
+  const key = snap.sessions.map((s) => `${s.id}:${s.state}`).join("|");
+  return <><LaunchBar setToast={setToast} now={now} sessionsKey={key} trailing={quota.button} />{quota.panel}</>;
 }
 
 /** Hành động của M6-session mà AgentsTab cần (do `useAgentx()` cung cấp; test đưa bản giả). */
@@ -160,8 +135,7 @@ export function AgentsTabView({ snap, now, setToast, detailId, setDetailId, agen
         showBackground={showBackground} onToggleBackground={() => setShowBackground((v) => !v)} actions={boardActions} summaries={summaries} sort={sort} onSort={setSort} meta={metaOf}
         focusNote={focusNote} onDismissFocusNote={() => setFocusNote(null)} onCopyName={(name) => { void navigator.clipboard?.writeText(name).then(() => setToast(bt("copied")), () => setToast(te("saveFail"))); }} />
       {board.items.length === 0 && snap.permissions.length === 0 && <div className="ax-state"><EmptyState icon="agent" title={t("noAgents")} hint={t("noAgentsHint")} /></div>}
-      <LaunchBar setToast={setToast} />
-      <QuotaPanel usage={snap.usage} now={now} />
+      <LaunchArea snap={snap} now={now} setToast={setToast} />
       {model.ended.length > 0 && (
         <div className="history">
           <button className={`hist-toggle ${showEnded ? "open" : ""}`} onClick={() => setShowEnded((v) => !v)} aria-expanded={showEnded}><span>{t("history")}</span><span className="count">{model.ended.length}</span><Icon name="chev" size={13} /></button>
