@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addHooks, EVENTS, hookCommand, MARK, PERMISSION_EVENT } from "../../src/cli/hooks-config";
+import { addHooks, BACKGROUND_EVENTS, EVENTS, hookCommand, MARK, PERMISSION_EVENT } from "../../src/cli/hooks-config";
 import { addCodexHooks, CODEX_EVENTS, CODEX_PERMISSION_EVENT, codexHookCommand, MARK as CODEX_MARK } from "../../src/cli/codex-hooks-config";
 import { analyzeHooks, driftNotice, extractScriptPath, fnv1a, samePath, type DriftInput } from "../../src/core/startup-hooks";
 
@@ -7,7 +7,7 @@ const TARGET = "C:\\Users\\An\\.agent-island\\hook.js";
 const OLD = "C:\\Users\\Binh\\.agent-island\\hook.js";
 
 const claudeIn = (data: unknown, o: Partial<DriftInput> = {}): DriftInput => ({
-  agent: "claude", data, expectedCommand: hookCommand(TARGET), expectedPath: TARGET, events: EVENTS, permissionEvent: PERMISSION_EVENT, mark: MARK,
+  agent: "claude", data, expectedCommand: hookCommand(TARGET), expectedPath: TARGET, events: EVENTS, asyncEvents: BACKGROUND_EVENTS, permissionEvent: PERMISSION_EVENT, mark: MARK,
   scriptExists: () => true, expectedStatusCommand: `${hookCommand(TARGET)} --status`, ...o,
 });
 const codexIn = (data: unknown, o: Partial<DriftInput> = {}): DriftInput => ({
@@ -75,6 +75,16 @@ describe("analyzeHooks · Claude Code", () => {
     const c = analyzeHooks(claudeIn(addHooks({}, hookCommand("D:\\data\\.agent-island\\hook.js"), false)));
     expect(a.fingerprint).toBe(b.fingerprint);
     expect(a.fingerprint).not.toBe(c.fingerprint);
+  });
+  it("hook quanh công cụ của bản cũ chạy đồng bộ (thiếu async) → background, dấu tay khác bản đúng; cài lại là hết", () => {
+    const data = addHooks({}, hookCommand(TARGET), true) as { hooks: Record<string, Array<{ hooks: Array<{ async?: boolean }> }>> };
+    const good = analyzeHooks(claudeIn(data)).fingerprint;
+    for (const ev of BACKGROUND_EVENTS) delete data.hooks[ev]![0]!.hooks[0]!.async;
+    const d = analyzeHooks(claudeIn(data));
+    expect(d).toMatchObject({ state: "drift", reasons: ["background"], withPermission: true });
+    expect(d.fingerprint).not.toBe(good);
+    for (const vi of [true, false]) expect(driftNotice(d, "x", vi).detail).not.toContain("undefined");
+    expect(analyzeHooks(claudeIn(addHooks(data as never, hookCommand(TARGET), true))).state).toBe("ok");
   });
   it("cấu trúc lạ không ném", () => {
     for (const bad of [{ hooks: 5 }, { hooks: { Stop: 3 } }, { hooks: { Stop: [null, 1, { hooks: "x" }] } }, "text", 42, null]) expect(() => analyzeHooks(claudeIn(bad))).not.toThrow();

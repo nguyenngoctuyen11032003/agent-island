@@ -10,9 +10,10 @@
 export type HookAgent = "claude" | "codex";
 /**
  *  path: lệnh trỏ tới hook.js ở đường dẫn khác đường dẫn hiện tại · command: cùng đường dẫn nhưng dạng lệnh khác (phiên bản mới đổi cách gọi)
+ *  background: hook quanh công cụ còn chạy đồng bộ (thiếu `async`, bản cũ), làm chậm mỗi lượt gọi công cụ
  *  events: thiếu sự kiện mà bản này cần · script-missing: hook.js đang được trỏ tới không còn tồn tại · status-line: status line (Claude) cũ.
  */
-export type DriftReason = "path" | "command" | "events" | "script-missing" | "status-line";
+export type DriftReason = "path" | "command" | "events" | "background" | "script-missing" | "status-line";
 
 export interface DriftInput {
   agent: HookAgent;
@@ -24,6 +25,8 @@ export interface DriftInput {
   expectedPath: string;
   /** Sự kiện bắt buộc (KHÔNG gồm sự kiện quyền). */
   events: readonly string[];
+  /** Sự kiện bản này cài chạy nền (`async`). Thiếu = agent không hỗ trợ, không kiểm. */
+  asyncEvents?: ReadonlySet<string>;
   permissionEvent: string;
   /** Dấu hiệu nhận diện mục của Agent Island trong lệnh. */
   mark: string;
@@ -67,7 +70,7 @@ export function samePath(a: string, b: string): boolean {
   return n(a) === n(b);
 }
 
-interface Found { event: string; command: string }
+interface Found { event: string; command: string; async: boolean }
 
 function oursOf(data: unknown, mark: string): Found[] {
   if (!isObj(data) || !isObj(data.hooks)) return [];
@@ -77,7 +80,7 @@ function oursOf(data: unknown, mark: string): Found[] {
     if (!Array.isArray(groups)) continue;
     for (const g of groups) {
       if (!isObj(g) || !Array.isArray(g.hooks)) continue;
-      for (const h of g.hooks) if (isObj(h) && typeof h.command === "string" && h.command.toLowerCase().includes(m)) out.push({ event, command: h.command });
+      for (const h of g.hooks) if (isObj(h) && typeof h.command === "string" && h.command.toLowerCase().includes(m)) out.push({ event, command: h.command, async: h.async === true });
     }
   }
   return out;
@@ -101,6 +104,7 @@ export function analyzeHooks(i: DriftInput): HookDrift {
   const need = [...i.events, ...(withPermission ? [i.permissionEvent] : [])];
   const have = new Set(found.map((f) => f.event));
   if (need.some((e) => !have.has(e))) reasons.add("events");
+  if (found.some((f) => i.asyncEvents?.has(f.event) && !f.async)) reasons.add("background");
   if (paths.some((p) => !i.scriptExists(p))) reasons.add("script-missing");
   // Phần nối status line gốc của người dùng (` --chain <base64url>`) không phải là "lệch": chỉ so phần lệnh của Agent Island.
   if (oursStatus && i.expectedStatusCommand !== undefined && sl!.replace(/ --chain [A-Za-z0-9_-]+\s*$/, "") !== i.expectedStatusCommand) {
@@ -121,6 +125,7 @@ export const REASON_TEXT: Record<DriftReason, { vi: string; en: string }> = {
   path: { vi: "hook đang trỏ tới một đường dẫn cũ", en: "the hook points to an old path" },
   command: { vi: "cách gọi hook đã đổi ở bản này", en: "this version calls the hook differently" },
   events: { vi: "thiếu một số sự kiện mà bản này cần", en: "some events this version needs are missing" },
+  background: { vi: "hook quanh mỗi công cụ còn chạy kiểu cũ, làm chậm Claude Code", en: "the hooks around each tool still run the old way and slow Claude Code down" },
   "script-missing": { vi: "tệp hook không còn tồn tại", en: "the hook file no longer exists" },
   "status-line": { vi: "status line (giới hạn dùng) đã cũ", en: "the status line (usage limits) is outdated" },
 };
