@@ -1,4 +1,4 @@
-import { useRef, type FormEvent } from "react";
+import { memo, useRef, type FormEvent, type RefObject } from "react";
 import { ConfirmIcon } from "../ConfirmIcon";
 import type { TaskItem } from "../../core/m8-types";
 import type { SourceStatus } from "../../core/task-source";
@@ -41,6 +41,8 @@ export function TasksView(p: TasksViewProps) {
   const { t } = p;
   const groups = groupTasks(p.tasks, p.now);
   const root = useRef<HTMLElement>(null);
+  const live = useRef(p);
+  live.current = p;
   useListMotion(root, groups.map((g) => `#${g.bucket}:${g.tasks.map((x) => x.id).join()}`).join("|"));
   const activeSources = p.sources.filter((s) => s.enabled);
   const syncing = activeSources.some((s) => s.syncing);
@@ -75,7 +77,7 @@ export function TasksView(p: TasksViewProps) {
             <section key={g.bucket} className={`tsk-group is-${g.bucket}`} aria-labelledby={`tsk-h-${g.bucket}`}>
               <h4 id={`tsk-h-${g.bucket}`} className="tsk-group-title" data-lm={`#${g.bucket}`}>{t(BUCKET_KEY[g.bucket])}<span className="tsk-count"> {g.tasks.length}</span></h4>
               <ul className="tsk-list" role="list">
-                {g.tasks.map((task) => <TaskRow key={task.id} p={p} task={task} />)}
+                {g.tasks.map((task) => <TaskRow key={task.id} task={task} t={t} lang={p.lang} now={p.now} draft={p.editing?.id === task.id ? p.editing.text : null} canFocus={!!p.onFocus} live={live} />)}
               </ul>
             </section>
           ))}
@@ -86,24 +88,25 @@ export function TasksView(p: TasksViewProps) {
   );
 }
 
-function TaskRow({ p, task }: { p: TasksViewProps; task: TaskItem }) {
-  const { t } = p;
+interface TaskRowProps { task: TaskItem; t: Tk; lang: Lang; now: number; /** Chữ đang sửa của hàng này; null = không sửa. */ draft: string | null; canFocus: boolean; /** Hàm xử lý mới nhất: hàng không vẽ lại vẫn gọi đúng hàm hiện tại. */ live: RefObject<TasksViewProps> }
+/** Nhớ theo hàng: gõ vào ô "Thêm việc" chỉ vẽ lại ô đó, không vẽ lại cả trăm hàng (mỗi hàng ~20 nút DOM) sau mỗi phím. */
+const TaskRow = memo(function TaskRow({ task, t, lang, now, draft, canFocus, live }: TaskRowProps) {
   const title = titleOf(task, t);
-  const due = dueLabel(task.due, p.now, p.lang, t);
+  const due = dueLabel(task.due, now, lang, t);
   const link = linkOf(task);
-  const editing = p.editing?.id === task.id;
-  const overdue = bucketOf(task, p.now) === "overdue";
+  const editing = draft !== null;
+  const overdue = bucketOf(task, now) === "overdue";
   return (
     <li data-lm={task.id} className={`tsk-row${task.done ? " is-done" : ""}${overdue ? " is-overdue" : ""}`}>
-      <button type="button" role="checkbox" aria-checked={task.done} className="tsk-check" aria-label={t(task.done ? "markUndone" : "markDone", { title })} title={t(task.done ? "markUndone" : "markDone", { title })} onClick={() => p.onToggle(task)}>
+      <button type="button" role="checkbox" aria-checked={task.done} className="tsk-check" aria-label={t(task.done ? "markUndone" : "markDone", { title })} title={t(task.done ? "markUndone" : "markDone", { title })} onClick={() => live.current.onToggle(task)}>
         <span className="tsk-check-box" aria-hidden="true">{task.done && <Icon name="tick" size={14} />}</span>
       </button>
       <div className="tsk-main">
         {editing ? (
-          <form className="tsk-edit" onSubmit={(e) => { e.preventDefault(); p.onEditSave(); }} onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); p.onEditCancel(); } }}>
-            <input className="tsk-input" type="text" autoFocus value={p.editing!.text} maxLength={500} aria-label={t("editField")} onChange={(e) => p.onEditText(e.target.value)} />
-            <Button type="submit" size="sm" variant="primary" disabled={p.editing!.text.trim() === ""}>{t("save")}</Button>
-            <Button size="sm" variant="ghost" onClick={p.onEditCancel}>{t("cancel")}</Button>
+          <form className="tsk-edit" onSubmit={(e) => { e.preventDefault(); live.current.onEditSave(); }} onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); live.current.onEditCancel(); } }}>
+            <input className="tsk-input" type="text" autoFocus value={draft} maxLength={500} aria-label={t("editField")} onChange={(e) => live.current.onEditText(e.target.value)} />
+            <Button type="submit" size="sm" variant="primary" disabled={draft.trim() === ""}>{t("save")}</Button>
+            <Button size="sm" variant="ghost" onClick={() => live.current.onEditCancel()}>{t("cancel")}</Button>
           </form>
         ) : (
           <>
@@ -118,11 +121,11 @@ function TaskRow({ p, task }: { p: TasksViewProps; task: TaskItem }) {
       </div>
       {!editing && (
         <div className="tsk-actions">
-          {p.onFocus && !task.done && <IconButton icon="timer" label={t("focusFor", { title })} size={16} onClick={() => p.onFocus?.(task)} />}
-          <IconButton icon="edit" label={t("edit", { title })} size={16} onClick={() => p.onEditStart(task)} />
-          <ConfirmIcon icon="trash" label={t("remove", { title })} confirm={t("removeConfirm")} size={16} onConfirm={() => p.onRemove(task)} />
+          {canFocus && !task.done && <IconButton icon="timer" label={t("focusFor", { title })} size={16} onClick={() => live.current.onFocus?.(task)} />}
+          <IconButton icon="edit" label={t("edit", { title })} size={16} onClick={() => live.current.onEditStart(task)} />
+          <ConfirmIcon icon="trash" label={t("remove", { title })} confirm={t("removeConfirm")} size={16} onConfirm={() => live.current.onRemove(task)} />
         </div>
       )}
     </li>
   );
-}
+});
