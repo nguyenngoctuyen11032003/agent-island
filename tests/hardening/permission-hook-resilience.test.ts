@@ -47,7 +47,7 @@ interface Run { code: number | null; out: string; err: string; ms: number }
 function run(h: (typeof HOOKS)[number], payload: object, env: Record<string, string> = {}): Promise<Run> {
   return new Promise((resolveRun) => {
     const t = Date.now();
-    const p = spawn(process.execPath, [h.file, ...h.args], { env: { ...process.env, USERPROFILE: home, HOME: home, AGENT_ISLAND_INTERNAL: "", ...env }, windowsHide: true });
+    const p = spawn(process.execPath, [h.file, ...h.args], { env: { ...process.env, USERPROFILE: home, HOME: home, AGENT_ISLAND_HOME: "", AGENT_ISLAND_INTERNAL: "", ...env }, windowsHide: true });
     let out = ""; let err = "";
     p.stdout.on("data", (c) => (out += c));
     p.stderr.on("data", (c) => (err += c));
