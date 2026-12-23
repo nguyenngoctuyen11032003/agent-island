@@ -464,6 +464,12 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
     void r.then((ok) => { if (!ok) restore(q); });
   };
   /** Bỏ chế độ sửa: trả lại bản nháp đã cất. */
+  // Bắt đầu gõ: dựng sẵn tiến trình trả lời (không gửi gì, không tốn token) để câu đầu tiên không phải chờ CLI khởi động.
+  const typing = text.trim().length > 0;
+  useEffect(() => {
+    if (!typing || live) return;
+    void window.island.chat.invoke("live-warm", { mode: "text", convId: live$.current.convId ?? undefined, ...resolve(textRef.current).opts }).catch(() => undefined);
+  }, [typing, live]); // eslint-disable-line react-hooks/exhaustive-deps
   const cancelEdit = () => { if (!edit) return; setEdit(null); setText(edit.stash); };
   const stop = () => {
     if (st.status === "stopping") return;

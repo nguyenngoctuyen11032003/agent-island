@@ -104,7 +104,7 @@ export function registerAssistantIpc(): { stop: () => Promise<void> } {
     workEnabled: () => fragmentOf(ctx.settings, workFragment).enabled,
     enableWork: async () => { await applySettings({ ...ctx.settings, features: mergeFeatures(ctx.settings.features, { work: { enabled: true } }) }); },
     converse: (o) => assistantMod.converse(o),
-    warmLive: async (o) => { await Promise.all([assistantMod.warmLive(o), ctx.settings.voiceLang === "vi" ? ttsMod.warm() : undefined]); },
+    warmLive: async (o) => { await Promise.all([assistantMod.warmLive(o), o.mode !== "text" && ctx.settings.voiceLang === "vi" ? ttsMod.warm() : undefined]); },
     endLive: () => assistantMod.endLive(),
     traceFor,
     outgoing: (o) => assistantMod.preview(o),

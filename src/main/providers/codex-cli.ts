@@ -1,8 +1,9 @@
 import { readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import type { ChatProvider, ModelInfo, RunRequest, StreamEvent } from "../../core/provider-types";
-import { Detector, streamCli, transcript, type CliDeps, type ExecResult } from "./cli-base";
+import type { ChatProvider, ModelInfo, RunRequest, StreamEvent, WarmRequest } from "../../core/provider-types";
+import { childEnv, Detector, streamCli, transcript, type CliDeps, type ExecResult } from "./cli-base";
+import { CodexLive, CodexLiveDown, type CodexLiveDeps, type CodexLiveSpec } from "./codex-live";
 import type { ProviderCtx } from "./claude-cli";
 import { LOGIN_HINT } from "./errors";
 import { buildModelList, isModelId, parseCodexCache, type ModelSpec } from "./models";
@@ -14,6 +15,7 @@ import { CodexStreamParser } from "./parse-codex";
  * An toàn: sandbox read-only, không hỏi duyệt (approval_policy="never" → lệnh bị sandbox chặn ghi), không tra web
  * (trừ khi bật), không nạp config/plugin/MCP/hook/rules của người dùng (--ignore-user-config, --ignore-rules, --disable …),
  * thư mục trung lập, không lưu phiên (--ephemeral), prompt qua stdin ("-").
+ * Trò chuyện (gõ và nói) đi qua phiên giữ sống ở codex-live.ts, cùng quyền; `exec` là đường lùi và dùng cho việc một lần.
  * Codex không có cờ system prompt: lời dặn hệ thống đi đầu stdin trong khối <instructions>.
  */
 export interface CodexRunCfg { model?: string; effort?: string; web: boolean; cwd: string }
@@ -25,6 +27,8 @@ export interface CodexRunCfg { model?: string; effort?: string; web: boolean; cw
  */
 export const LOCKED_FEATURES = ["hooks", "plugins", "apps", "browser_use", "computer_use", "memories"];
 const LEVEL = /^[a-z]{2,12}$/;
+/** Phiên giữ sống không khởi động được: dùng `codex exec` chừng này rồi mới thử lại. */
+const BROKEN_MS = 10 * 60_000;
 
 export function codexArgs(c: CodexRunCfg): string[] {
   const args = ["exec", "--json", "--color", "never", "--skip-git-repo-check", "--ephemeral", "--ignore-user-config", "--ignore-rules",
@@ -34,6 +38,14 @@ export function codexArgs(c: CodexRunCfg): string[] {
   if (c.effort && LEVEL.test(c.effort)) args.push("-c", `model_reasoning_effort="${c.effort}"`);
   args.push("-");
   return args;
+}
+
+/**
+ * Đối số của `codex app-server` cho trò chuyện: cùng tính năng bị khóa và cùng cách tra web như `exec`; sandbox/approval đặt trong thread/start
+ * (providers/codex-live.ts). `notify` của người dùng tắt để câu chat không gọi chương trình báo của họ.
+ */
+export function codexServerChatArgs(web: boolean): string[] {
+  return ["app-server", ...LOCKED_FEATURES.flatMap((f) => ["--disable", f]), "-c", `web_search="${web ? "live" : "disabled"}"`, "-c", "notify=[]"];
 }
 
 export function codexStdin(system: string | undefined, messages: RunRequest["messages"]): string {
@@ -57,38 +69,69 @@ export function readCodexCache(file = join(codexHome(), "models_cache.json")): M
   } catch { return []; }
 }
 
-export function createCodexProvider(ctx: ProviderCtx, deps: CliDeps & { readCache?: () => ModelSpec[] } = {}): ChatProvider & { refresh(): void } {
+export function createCodexProvider(ctx: ProviderCtx, deps: CliDeps & { readCache?: () => ModelSpec[]; live?: CodexLiveDeps } = {}): ChatProvider & { refresh(): void } {
   const det = new Detector("codex", "codex", () => ctx.settings().codexPath, ["login", "status"], parseCodexLogin, deps);
   const models = async (): Promise<ModelInfo[]> => {
     const s = ctx.settings();
     return buildModelList("codex", (deps.readCache ?? readCodexCache)(), s.modelOverrides.codex, s.customModels.filter((m) => m.provider === "codex"));
   };
+  // Như Claude: mỗi kiểu trò chuyện một phiên giữ sống (lời nhắc khác nhau).
+  const session = () => new CodexLive({ log: deps.log, ...deps.live });
+  const lives = { voice: session(), text: session() };
+  let brokenUntil = 0;
+  const now = () => (deps.now ?? Date.now)();
+  const liveOn = () => process.env.AGENT_ISLAND_LIVE_PERSIST !== "0" && now() >= brokenUntil;
+  /** Mức suy nghĩ chỉ gửi khi model hỗ trợ (nếu biết danh sách mức của model đó). */
+  const effortFor = async (model: string | undefined, effort: string | undefined): Promise<string | undefined> => {
+    if (!effort || !LEVEL.test(effort)) return undefined;
+    const m = (await models()).find((x) => x.id === model);
+    return m?.effortLevels && !m.effortLevels.includes(effort) ? undefined : effort;
+  };
+  const liveSpec = (bin: NonNullable<Awaited<ReturnType<Detector["getFast"]>>["bin"]>, r: { model?: string; effort?: string; system: string }): CodexLiveSpec => ({
+    exe: bin.exe, args: [...(bin.prefixArgs ?? []), ...codexServerChatArgs(ctx.settings().web)], cwd: ctx.cwd(), env: childEnv(bin),
+    system: r.system, model: r.model && isModelId(r.model) ? r.model : "", effort: r.effort ?? "",
+  });
   return {
     id: "codex",
     refresh: () => det.refresh(),
     detect: async () => (await det.get()).status,
     listModels: models,
-    /** `codex exec` không có chế độ bền vững: khởi động trước chỉ là dò CLI/đăng nhập (không tốn token) để lượt đầu không phải chờ hai lần chạy lệnh. */
-    async warm() { await det.get(); },
+    /** Dựng tiến trình và mở thread trước; không gửi câu nào nên không tốn token. */
+    async warm(w: WarmRequest) {
+      const { status, bin } = await det.get();
+      if (!bin || status.loggedIn === false || !liveOn()) return;
+      await lives[w.live ?? "voice"].warm(liveSpec(bin, { ...w, effort: await effortFor(w.model, w.effort) }));
+    },
+    endLive: (force?: boolean) => { lives.voice.close(force); if (force) lives.text.close(true); },
     async *run(req: RunRequest): AsyncIterable<StreamEvent> {
       const s = ctx.settings();
       const { status, bin } = await det.getFast();
       if (!bin) { yield { t: "error", code: "not_installed", message: status.error ?? "Chưa cài Codex." }; return; }
       // Codex chưa đăng nhập sẽ thử kết nối lại ~10 lần rồi mới báo lỗi: chặn sớm.
       if (status.loggedIn === false) { yield { t: "error", code: "not_logged_in", message: "Codex chưa đăng nhập.", hint: LOGIN_HINT.codex }; return; }
-      // Effort chỉ gửi khi model hỗ trợ (nếu biết danh sách mức của model đó).
-      let effort = req.effort;
-      if (effort) {
-        const m = (await models()).find((x) => x.id === req.model);
-        if (m?.effortLevels && !m.effortLevels.includes(effort)) effort = undefined;
+      const effort = await effortFor(req.model, req.effort);
+      const msgs = req.messages.filter((m) => m.content.trim());
+      const last = msgs.at(-1);
+      let started = false;
+      if (req.live && last && liveOn()) {
+        try {
+          for await (const ev of lives[req.live].run(liveSpec(bin, { model: req.model, effort, system: req.system ?? "" }), {
+            convId: req.convId, messages: msgs, fullText: transcript(msgs), deltaText: last.content, signal: req.signal, timeoutMs: s.timeoutSec * 1000, trace: req.trace,
+          })) { started = true; yield ev; }
+          return;
+        } catch (e) {
+          if (!(e instanceof CodexLiveDown)) throw e;
+          if (e.broken) brokenUntil = now() + BROKEN_MS;
+          deps.log?.(`[codex] phiên giữ sống không dùng được (${e.message}); trả lời bằng codex exec`);
+        }
       }
       req.trace?.("sent", { warm: false, fresh: true });
-      yield* streamCli({
+      for await (const ev of streamCli({
         provider: "codex", bin, cwd: ctx.cwd(), timeoutMs: s.timeoutSec * 1000, signal: req.signal, deps,
         args: codexArgs({ model: req.model, effort, web: s.web, cwd: ctx.cwd() }),
         stdin: codexStdin(req.system, req.messages),
         parser: new CodexStreamParser(),
-      });
+      })) if (!(started && ev.t === "start")) yield ev;
     },
   };
 }

@@ -5,16 +5,32 @@ import { activeChatTask, runComputerTask, runWorkTask, steerChatTask, stopChatTa
 import { findOnYouTube } from "../modules/youtube";
 import { openExternalSafe } from "../security/install";
 import { saveNote } from "../modules/notes";
-import { ctx, launcherIndex, memoryStore, mods, store } from "./context";
+import { ctx, launcherIndex, memoryStore, mods, modOn, store } from "./context";
 import { memoryOptIn } from "../chat-context";
 import { appLabelOf, openAppByLabel } from "./open-target";
 import { findSessionId, focusSession } from "./session-focus";
 
+/** Tính năng đang tắt: nói thật và chỉ chỗ bật, thay vì báo "đã đặt" mà không bao giờ reo. */
+const OFF = {
+  schedule: "Lịch nhắc đang tắt nên không thể đặt. Bật ở Cài đặt › Tính năng.",
+  pomodoro: "Đồng hồ hẹn giờ đang tắt. Bật ở Cài đặt › Tính năng.",
+};
+
 /** Chạy một hành động đã được người dùng xác nhận (từ island hoặc cửa sổ trò chuyện). Luôn kiểm tra lại ở đây. */
 export async function runAction(a: IslandAction, from: TaskFrom = {}): Promise<{ ok: boolean; message?: string; /** Điều cần nói lại cho người dùng (thành tin trả lời, đọc to khi đang nói chuyện). */ say?: string }> {
   switch (a.type) {
-    case "remind": case "ask": mods.scheduleMod.add({ kind: a.type, at: a.at, text: a.text, repeat: a.type === "ask" ? a.repeat : "none" }); return { ok: true, message: "Đã đặt lịch" };
-    case "timer": mods.pomodoroMod.begin("timer", a.minutes, a.label); return { ok: true, message: "Đã bắt đầu hẹn giờ" };
+    case "remind": case "ask": if (!modOn("schedule")) return { ok: false, message: OFF.schedule };
+      mods.scheduleMod.add({ kind: a.type, at: a.at, text: a.text, repeat: a.type === "ask" ? a.repeat : "none" }); return { ok: true, message: "Đã đặt lịch" };
+    case "timer": {
+      // Đồng hồ chỉ chạy một thứ: đang tập trung/hẹn giờ khác (hoặc đồng hồ tắt) thì đặt thành lời nhắc, không xóa cái đang chạy.
+      const on = modOn("pomodoro");
+      if (on && mods.pomodoroMod.state().mode === "idle") { mods.pomodoroMod.begin("timer", a.minutes, a.label); return { ok: true, message: `Đã hẹn giờ ${a.minutes} phút` }; }
+      if (!modOn("schedule")) return { ok: false, message: on ? "Đồng hồ đang chạy một phiên khác; hãy dừng phiên đó trước." : OFF.pomodoro };
+      const at = Date.now() + a.minutes * 60_000;
+      mods.scheduleMod.add({ kind: "remind", at, text: /^\d+′?$/.test(a.label) ? `Hết ${a.minutes} phút` : a.label, repeat: "none" });
+      const hm = new Date(at).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit", hour12: false });
+      return { ok: true, message: `${on ? "Đồng hồ đang bận nên mình" : "Đồng hồ đang tắt nên mình"} đặt lời nhắc lúc ${hm}` };
+    }
     case "note": try { saveNote(ctx.settings.notesDir, a.text); return { ok: true, message: "Đã lưu ghi chú" }; } catch (e) { return { ok: false, message: (e as Error).message }; }
     case "agent": { const r = await launchAgent(a.agent, a.task, store.all(), a.project); return { ok: r.ok, message: r.message }; }
     case "open": {

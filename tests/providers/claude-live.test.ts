@@ -264,16 +264,28 @@ describe("createClaudeProvider: đường Live", () => {
     const p = prov({ FAKE_LOG: log });
     const ctl = new AbortController();
     const base = { convId: "c1", model: "", system: "S", signal: ctl.signal };
-    const a = await collect(p.run({ ...base, messages: [{ role: "user", content: "một" }], live: true }));
+    const a = await collect(p.run({ ...base, messages: [{ role: "user", content: "một" }], live: "voice" }));
     expect(a.at(-1), JSON.stringify(a)).toMatchObject({ t: "done" });
-    const b = await collect(p.run({ ...base, messages: [{ role: "user", content: "một" }, { role: "assistant", content: "t1w0 t1w1 t1w2 t1w3" }, { role: "user", content: "hai" }], live: true }));
+    const b = await collect(p.run({ ...base, messages: [{ role: "user", content: "một" }, { role: "assistant", content: "t1w0 t1w1 t1w2 t1w3" }, { role: "user", content: "hai" }], live: "voice" }));
     expect(b.at(-1)).toMatchObject({ t: "done" });
     expect(new Set(lines(log).map((l) => l.pid)).size).toBe(1);
     p.endLive?.();
   });
+  it("gõ chữ và giọng nói mỗi bên một tiến trình; hết nói chuyện chỉ tắt bên giọng nói", async () => {
+    const log = join(tmp(), "l.ndjson");
+    const p = prov({ FAKE_LOG: log });
+    const base = { convId: "c1", model: "", signal: new AbortController().signal, messages: [{ role: "user" as const, content: "một" }] };
+    const next = [...base.messages, { role: "assistant" as const, content: "t1w0 t1w1 t1w2 t1w3" }, { role: "user" as const, content: "hai" }];
+    await collect(p.run({ ...base, system: "GÕ", live: "text" }));
+    await collect(p.run({ ...base, system: "NÓI", live: "voice" }));
+    p.endLive?.();
+    await collect(p.run({ ...base, messages: next, system: "GÕ", live: "text" }));
+    expect(new Set(lines(log).map((l) => l.pid)).size).toBe(2);
+    p.endLive?.(true);
+  });
   it("CLI không hiểu cờ (thoát ngay) → lượt đó quay về đường cũ thay vì báo lỗi", async () => {
     const p = prov({ FAKE_STARTUP_EXIT: "2" });
-    const evs = await collect(p.run({ convId: "c", model: "", system: "S", signal: new AbortController().signal, messages: [{ role: "user", content: "x" }], live: true }));
+    const evs = await collect(p.run({ convId: "c", model: "", system: "S", signal: new AbortController().signal, messages: [{ role: "user", content: "x" }], live: "voice" }));
     // Đường cũ cũng dùng CLI giả này nên cũng lỗi; điều cần kiểm: không treo, lỗi trả về đúng MỘT lần ở cuối.
     expect(evs.filter((e) => e.t === "error" || e.t === "done")).toHaveLength(1);
     expect(evs.filter((e) => e.t === "start")).toHaveLength(1);

@@ -60,7 +60,9 @@ const BROKEN_MS = 10 * 60_000;
 
 export function createClaudeProvider(ctx: ProviderCtx, deps: CliDeps & { liveSpawn?: LiveSessionDeps["spawn"]; liveIdleMs?: number; liveStallMs?: number } = {}): ChatProvider & { refresh(): void } {
   const det = new Detector("claude", "claude", () => ctx.settings().claudePath, ["auth", "status", "--json"], parseClaudeLogin, deps);
-  const live = new LiveSession({ spawn: deps.liveSpawn, idleMs: deps.liveIdleMs, stallMs: deps.liveStallMs, log: deps.log });
+  // Mỗi kiểu trò chuyện một tiến trình giữ sống: lời nhắc của gõ chữ và giọng nói khác nhau, dùng chung thì đổi qua lại là phải dựng lại.
+  const session = () => new LiveSession({ spawn: deps.liveSpawn, idleMs: deps.liveIdleMs, stallMs: deps.liveStallMs, log: deps.log });
+  const lives = { voice: session(), text: session() };
   // CLI quá cũ không hiểu --input-format (hoặc bản lỗi): lần đầu thất bại → dùng lại cách cũ một lúc, không thử đi thử lại.
   let brokenUntil = 0;
   const now = () => (deps.now ?? Date.now)();
@@ -85,9 +87,10 @@ export function createClaudeProvider(ctx: ProviderCtx, deps: CliDeps & { liveSpa
       if (!livePersistOn() || now() < brokenUntil) { await det.get(); return; }
       const { status, bin } = await det.get();
       if (!bin || status.loggedIn === false) return;
-      live.warm(liveSpec(bin, ctx.settings(), w));
+      lives[w.live ?? "voice"].warm(liveSpec(bin, ctx.settings(), w));
     },
-    endLive: (force?: boolean) => live.close(force),
+    // Hết nói chuyện: chỉ tắt tiến trình giọng nói; thoát app (force): tắt cả hai.
+    endLive: (force?: boolean) => { lives.voice.close(force); if (force) lives.text.close(true); },
     detect: async () => (await det.get()).status,
     listModels: async (): Promise<ModelInfo[]> => {
       const s = ctx.settings();
@@ -104,7 +107,7 @@ export function createClaudeProvider(ctx: ProviderCtx, deps: CliDeps & { liveSpa
         if (last) {
           let sawDelta = false;
           const t = req.trace;
-          for await (const ev of live.run(liveSpec(bin, s, { model: req.model, effort: req.effort, system: req.system ?? "" }), {
+          for await (const ev of lives[req.live].run(liveSpec(bin, s, { model: req.model, effort: req.effort, system: req.system ?? "" }), {
             convId: req.convId, messages: msgs, fullText: transcript(msgs), deltaText: last.content,
             signal: req.signal, timeoutMs: s.timeoutSec * 1000, trace: t,
           })) {

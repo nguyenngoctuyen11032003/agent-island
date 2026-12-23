@@ -89,7 +89,7 @@ interface Proc {
  * cửa sổ mới (trừ tin cuối của cửa sổ cũ vốn là câu hỏi đã ghép ngữ cảnh) phải trùng cửa sổ cũ dịch 2 vị trí. Tạo lại câu trả lời
  * (cùng cửa sổ, không dịch) không thỏa → vẫn bị coi là lệch đúng như trước.
  */
-function slid(win: string[] | null, msgs: Array<{ content: string }>): boolean {
+export function slid(win: string[] | null, msgs: Array<{ content: string }>): boolean {
   const len = msgs.length;
   if (!win || win.length !== len || len < 4) return false;
   for (let i = 0; i <= len - 4; i++) if (msgs[i]!.content !== win[i + 2]) return false;
@@ -100,7 +100,7 @@ function slid(win: string[] | null, msgs: Array<{ content: string }>): boolean {
  * Hội thoại có thêm tin mà tiến trình chưa thấy (báo cáo việc vừa xong, lệnh "dừng vẽ" được làm ngay không qua mô hình): trả các tin đó để gửi bù
  * kèm câu hỏi, thay vì dựng lại tiến trình (mất cả giây). null = lệch thật (tạo lại, sửa tin, cửa sổ trượt).
  */
-function missed(p: { n: number; win: string[] | null }, msgs: LiveTurn["messages"]): LiveTurn["messages"] | null {
+export function missed(p: { n: number; win: string[] | null }, msgs: LiveTurn["messages"]): LiveTurn["messages"] | null {
   const last = msgs.length - 1;
   if (!p.win || p.n < 1 || p.n >= last || p.win.length !== p.n - 1) return null;
   // Tin cuối của cửa sổ cũ là câu hỏi đã ghép ngữ cảnh nên không so được; câu trả lời của nó phải là tin trợ lý.

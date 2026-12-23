@@ -38,8 +38,10 @@ describe("ChatController: nói trực tiếp", () => {
     const { c } = make(async () => ({ text: "", actions: [], tokens: 0 }), { warmLive: async (o) => { calls.push(o); }, endLive: () => { calls.push("end"); } });
     expect(await c.warmLive({ provider: "codex", model: "gpt-5", effort: "high", convId: "x" })).toEqual({ ok: true });
     expect(await c.warmLive({ provider: "evil", model: "bad model!!", effort: "ultra" })).toEqual({ ok: true });
-    expect(calls[0]).toEqual({ provider: "codex", model: "gpt-5", effort: "high", projects: ["demo"] });
-    expect(calls[1]).toEqual({ projects: ["demo"] });
+    expect(calls[0]).toEqual({ mode: "voice", provider: "codex", model: "gpt-5", effort: "high", projects: ["demo"] });
+    expect(calls[1]).toEqual({ mode: "voice", projects: ["demo"] });
+    await c.warmLive({ mode: "text" });
+    expect(calls[2]).toEqual({ mode: "text", projects: ["demo"] });
     c.endLive();
     expect(calls.at(-1)).toBe("end");
     const bad = make(async () => ({ text: "", actions: [], tokens: 0 }), { warmLive: async () => { throw new Error("x"); } });
@@ -97,18 +99,20 @@ describe("converse: dự phòng giữa Claude và Codex + lời nhắc giọng n
     await expect(a.converse({ question: "x", past: [], mode: "voice", projects: [], onDelta: () => undefined, signal: new AbortController().signal, provider: "claude", model: "" })).rejects.toMatchObject({ code: "rate_limited" });
     expect(log).toHaveLength(0);
   });
-  it("lượt giọng nói: live=true + convId tới provider, giờ ở đầu tin cuối, lời nhắc hệ thống KHÔNG chứa giờ (tĩnh giữa các lượt)", async () => {
+  it("lượt giọng nói: live=voice + convId tới provider, giờ ở đầu tin cuối, lời nhắc hệ thống KHÔNG chứa giờ (tĩnh giữa các lượt)", async () => {
     const { converse, log } = rig("ok", "ok");
     await converse();
     const req = log[0]!;
-    expect(req.live).toBe(true);
+    expect(req.live).toBe("voice");
     expect(req.convId).toBe("c1");
     expect(req.messages.at(-1)!.content).toMatch(/^\(Bây giờ là \d{4}-\d\d-\d\d \d\d:\d\d, múi giờ /);
     expect(req.system).not.toMatch(/Bây giờ là/);
     const again = rig("ok", "ok");
     await again.converse({ mode: "text" });
-    expect(again.log[0]!.live).toBeUndefined();
-    expect(again.log[0]!.system).toMatch(/Bây giờ là/);
+    expect(again.log[0]!.live).toBe("text");
+    // Gõ chữ cũng giữ tiến trình: giờ nằm ở tin, không ở lời nhắc hệ thống (đổi mỗi phút là phải dựng lại tiến trình).
+    expect(again.log[0]!.system).not.toMatch(/Bây giờ là/);
+    expect(again.log[0]!.messages.at(-1)!.content).toMatch(/Bây giờ là \d{4}-/);
   });
 });
 
