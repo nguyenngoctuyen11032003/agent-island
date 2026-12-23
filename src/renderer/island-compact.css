@@ -119,7 +119,10 @@
 .vhead-slot > .cal-head { order: 1; margin-left: auto; min-height: 0; gap: var(--ai-sp-1); }
 .vhead:has(.vhead-slot > .cal-head) > .grow { display: none; }
 .vhead-slot > .cal-head h2 { display: none; }
-.vhead-slot > .cal-head .cal-date { font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); }
+/* Ngày luôn một dòng: hàng đầu chật (chữ phóng to) thì thứ xuống dòng hai và bị ẩn trọn, còn lại ngày tháng; không bao giờ cắt giữa chữ. */
+.vhead-slot > .cal-head .cal-head-tx { flex-wrap: nowrap; }
+.vhead-slot > .cal-head .cal-date { flex: 1; display: flex; flex-flow: row-reverse wrap; align-content: flex-start; height: 1lh; overflow: hidden; white-space: nowrap; line-height: var(--ai-lh-body); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); }
+.vhead-slot > .cal-head .cal-wd { order: 1; white-space: pre; }
 .vhead-slot > .cal-head .ai-ibtn { width: 28px; height: 28px; }
 .expanded .cal { gap: var(--ai-sp-2); padding: 0; }
 .expanded .cal-now { padding: 10px var(--ai-sp-3) 10px var(--ai-sp-4); border-radius: 16px; }
@@ -132,6 +135,7 @@
 .expanded .cal-conflicts li { font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); }
 .expanded :is(.today-row, .cal-row-btn) { gap: 10px; padding: var(--ai-sp-1) var(--ai-sp-2); min-height: 38px; border-radius: 12px; }
 .expanded :is(.today-when, .cal-when) { width: calc(38px * var(--ai-text-scale)); }
+.expanded :is(.today-when, .cal-when):lang(en) { width: calc(54px * var(--ai-text-scale)); } /* giờ 12 h: "09:37 PM" */
 .expanded .today-tl { gap: 0; }
 .expanded .cal-join-ic { width: 28px; height: 28px; }
 .expanded .cal-join-ic::after { inset: -3px; }

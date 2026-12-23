@@ -18,6 +18,7 @@ import { RemindersSection, WorkHoursSection } from "../../src/renderer/calendar/
 import { DEFAULT_M3 } from "../../src/renderer/calendar/settings-model";
 import { makeTc } from "../../src/renderer/calendar/i18n";
 import { LangContext } from "../../src/renderer/i18n";
+import { DateLabel } from "../../src/renderer/calendar/DateLabel";
 import { TodayView, type TodayViewProps } from "../../src/renderer/today/TodayView";
 
 const MIN = 60_000;
@@ -181,6 +182,17 @@ describe("AfterMeetingHint", () => {
     expect(html).toContain("<textarea");
     expect(html).toContain('aria-label="Ghi chú cuộc họp"');
     expect(html).toContain("Lưu");
+  });
+});
+
+describe("DateLabel", () => {
+  it("tách thứ và ngày để hàng đầu chật chỉ bỏ phần thứ, tooltip vẫn đủ", () => {
+    const ms = new Date(2026, 11, 23, 9).getTime();
+    for (const [lang, day] of [["vi", "23/12"], ["en", "12/23"]] as const) {
+      const html = inLang(lang, h(DateLabel, { ms, lang }));
+      expect(html).toMatch(new RegExp(`class="cal-wd">[^<]+, </span><span>${day}</span>`));
+      expect(html).toMatch(new RegExp(`title="[^"]+, ${day}"`));
+    }
   });
 });
 
