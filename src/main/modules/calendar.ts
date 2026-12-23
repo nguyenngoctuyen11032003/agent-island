@@ -371,6 +371,7 @@ export function createCalendarService(d: ServiceDeps) {
         if (a.status === "needs-auth" && !force) continue;
         try {
           const out = await eng.syncAccount(a.id, { force });
+          if (!eng.accounts().some((x) => x.id === a.id)) continue; // vừa bị ngắt kết nối trong lúc tải: không đưa sự kiện của nó trở lại
           for (const k of [...acctItems.keys()]) if (k.startsWith(`${a.id}\u0000`)) acctItems.delete(k);
           for (const [calId, r] of Object.entries(out.calendars)) acctItems.set(`${a.id}\u0000${calId}`, r.items);
           if (out.error) d.log(`đồng bộ tài khoản lỗi: ${out.error}`); // không in nhãn/token
@@ -404,7 +405,8 @@ export function createCalendarService(d: ServiceDeps) {
   function nextTimer(now: number): number {
     let at = now + 60_000;
     for (const c of cals) if (c.enabled) at = Math.min(at, Math.max(now, runtime(c.id).nextAt || now));
-    for (const t of acctNext.values()) at = Math.min(at, Math.max(now, t));
+    // Tài khoản cần đăng nhập lại không tự đồng bộ nên không được đòi đánh thức (nếu không, mốc đã qua làm lịch tính lại 4 lần mỗi giây mãi).
+    for (const a of d.accounts?.accounts() ?? []) { const t = acctNext.get(a.id); if (t !== undefined && a.status !== "needs-auth") at = Math.min(at, Math.max(now, t)); }
     const items = allItems();
     const pl = plan(items.filter((x) => x.end > now - PAST_MS), now);
     const cand = [pl.wakeAt, nextWakeAt(items, now, 0), afterMeetingWakeAt(items, now), wakeHint];
