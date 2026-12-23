@@ -66,6 +66,8 @@ export interface ApiRunOpts {
   cu: CuLink;
 }
 
+/** Bảo khoan, đợi, dừng: không bao giờ hiểu là đồng ý mở lại phiên điều khiển máy đang tạm dừng (họ bấm Tiếp tục khi sẵn sàng). */
+const HOLD_ON = /(?<!\p{L})(?:khoan|đợi|chờ|dừng|ngừng|ngưng|tạm|từ từ|wait|hold on|hold off|stop|pause)(?!\p{L})/iu;
 export type StartInput = { task: string; cwd: string; level?: AgentLevel; cu?: boolean; route?: "cli" | "api"; provider?: "auto" | AgentProvider;
   /**
    * Việc thao tác máy gọi từ trợ lý chat: không cần bật Chế độ làm việc (cổng là công tắc Điều khiển máy + phiên người dùng đồng ý),
@@ -437,7 +439,7 @@ ${task}`;
     const res = this.steerIn(text, convId);
     // Đây là lời của chính người dùng: nếu họ vừa chạm máy làm phiên tạm dừng để gõ câu này thì làm tiếp luôn. (Hành động đang giữ không tự chạy: trợ lý phải nhìn lại màn hình trước.)
     // Từ chat (`convId`) thì mô hình mới là bên chọn "thêm vào việc này": câu hỏi của người dùng không tính là đồng ý làm tiếp, thẻ Tiếp tục vẫn chờ họ bấm.
-    if (res.ok && this.run?.cu && !(convId !== undefined && typeof text === "string" && isQuestion(text))) this.d.cu.resume?.();
+    if (res.ok && this.run?.cu && !(typeof text === "string" && HOLD_ON.test(text.normalize("NFC"))) && !(convId !== undefined && typeof text === "string" && isQuestion(text))) this.d.cu.resume?.();
     return res;
   }
 

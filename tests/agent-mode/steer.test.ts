@@ -61,6 +61,9 @@ describe("nói/gõ thêm khi phiên điều khiển máy đang tạm dừng vì 
     // Từ chat, mô hình tự chọn "thêm vào việc đang chạy": một CÂU HỎI của người dùng không phải là đồng ý cho làm tiếp, thẻ Tiếp tục vẫn chờ. Gõ thẳng vào việc (không convId) thì có.
     expect(r.svc.steer("thời tiết Hà Nội thế nào?", "c1")).toEqual({ ok: true }); expect(resumed).toBe(1);
     expect(r.svc.steer("màu đó tên là gì?")).toEqual({ ok: true }); expect(resumed).toBe(2);
+    // Lời bảo khoan/đợi/dừng không bao giờ là đồng ý làm tiếp, dù gõ ở đâu.
+    for (const t of ["khoan đã", "đợi mình chút", "dừng lại đã", "Từ từ, để tôi xem", "wait a moment", "hold on"]) { r.svc.steer(t, "c1"); r.svc.steer(t); expect(resumed, t).toBe(2); }
+    r.svc.steer("vẽ thêm cái đồng hồ chờ", "c1"); r.svc.steer("tô màu vàng", "c1"); expect(resumed).toBe(3);
   });
 });
 
