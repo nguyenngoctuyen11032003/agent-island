@@ -189,24 +189,41 @@ export interface PowershellForegroundProbeOptions {
   /** Ghi script ra đĩa, trả đường dẫn. Mặc định: ~/.agent-island/profile-foreground.ps1 (cùng cơ chế các module khác). */
   writeScript?: (name: string, body: string) => string;
   spawnFn?: SpawnFn;
+  /** Đường dẫn exe biên dịch sẵn; chưa có thì trả undefined và gọi `onReady` khi biên dịch xong. Tiêm để test. */
+  native?: (onReady: (exe: string) => void) => string | undefined;
 }
 
 /** Probe thật (Windows): một tiến trình PowerShell + C#, tham số dạng mảng (không qua shell). */
 export function powershellForegroundProbe(o: PowershellForegroundProbeOptions = {}): ForegroundProbe {
+  // Đường nhẹ: exe C# biên dịch sẵn (~15 MB, không conhost; PowerShell ~80 MB). Chỉ khi chạy thật (không tiêm writeScript/spawnFn như test).
+  const native = o.native ?? (!o.writeScript && !o.spawnFn && process.platform === "win32" ? (cb: (exe: string) => void) => nativeProbeExe(join(DATA_DIR, "bin"), "profile-fg", FOREGROUND_PROBE_CS, undefined, [], cb) : () => undefined);
+  /** Exe từng thoát mà chưa in dòng nào (phần mềm diệt virus chặn…): dùng PowerShell tới hết phiên app. */
+  let nativeBad = false;
   return {
     start(opts, onLine, onExit) {
       const interval = Math.max(100, Math.min(5000, Math.trunc(opts.intervalMs)));
       const own = Math.trunc(o.ownPid ?? process.pid);
-      // Đường nhẹ: exe C# biên dịch sẵn (~15 MB, không conhost). Chỉ khi chạy thật (không tiêm writeScript/spawnFn như test); chưa có exe thì PowerShell như cũ.
-      if (!o.writeScript && !o.spawnFn && process.platform === "win32") {
-        const exe = nativeProbeExe(join(DATA_DIR, "bin"), "profile-fg", FOREGROUND_PROBE_CS);
-        if (exe) return spawnLineProcess(exe, [String(own), String(interval)], onLine, onExit);
-      }
+      const runExe = (exe: string, line: (l: string) => void, exit: (e: Error) => void) => {
+        let spoke = false;
+        return spawnLineProcess(exe, [String(own), String(interval)], (l) => { spoke = true; line(l); }, (e) => { if (!spoke) nativeBad = true; exit(e); }, o.spawnFn);
+      };
+      let stopped = false, stopNow: () => void = () => {}, stopNext: (() => void) | undefined;
+      // Lần chạy đầu sau khi cài: PowerShell chạy ngay, exe biên dịch xong thì thay thế LIỀN (dòng đầu của exe tới rồi mới dừng PowerShell), khỏi giữ ~80 MB tới lần mở app sau.
+      const swap = (exe: string) => {
+        if (stopped || nativeBad) return;
+        let on = false;
+        const stopExe = (stopNext = runExe(exe,
+          (l) => { if (stopped) return; if (!on) { on = true; stopNow(); stopNow = stopExe; stopNext = undefined; } onLine(l); },
+          (e) => { if (on && !stopped) { stopped = true; onExit(e); } }));
+      };
+      const exe = nativeBad ? undefined : native(swap);
+      if (exe) return runExe(exe, onLine, onExit);
       const write = o.writeScript ?? defaultWriteScript;
       const script = write("profile-foreground.ps1", PROBE);
-      return spawnLineProcess("powershell.exe",
+      stopNow = spawnLineProcess("powershell.exe",
         ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script, "-OwnPid", String(own), "-IntervalMs", String(interval)],
-        onLine, onExit, o.spawnFn);
+        onLine, (e) => { if (!stopped) { stopped = true; stopNext?.(); onExit(e); } }, o.spawnFn);
+      return () => { stopped = true; stopNow(); stopNext?.(); };
     },
   };
 }

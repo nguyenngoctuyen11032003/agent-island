@@ -10,6 +10,14 @@ files:
   - package.json
   - "!**/*.map"
   - "!**/*.d.ts"
+  # Tiến trình chính đã gộp thành một tệp (scripts/bundle-main.mjs, chạy ở beforePack): bỏ ~600 tệp rời, chỉ giữ các tệp được nạp bằng đường dẫn riêng.
+  - "!dist/main/**"
+  - dist/main/main/khoi-dong.js
+  - dist/main/main/ung-dung.js
+  - dist/main/main/preload.js
+  - dist/main/main/app/compile-cache.js
+  - dist/main/main/app/startup-marks.js
+  - dist/main/mcp/cu-server/index.js
   - "!node_modules/react/**"
   - "!node_modules/react-dom/**"
   - "!node_modules/scheduler/**"
@@ -24,6 +32,10 @@ extraResources:
   - from: build/tray
     to: tray
 asar: true
+# Gộp tiến trình chính (NOTES/perf-sau.md). Bản chạy từ mã nguồn vẫn dùng dist/main/main/index.js như package.json ghi.
+beforePack: scripts/before-pack.cjs
+extraMetadata:
+  main: dist/main/main/khoi-dong.js
 # Bỏ thư viện GPU không dùng (scripts/after-pack.cjs).
 afterPack: scripts/after-pack.cjs
 # Gói 12: chỉ giữ locale Chromium của giao diện có thật (vi + en); 53 tệp .pak còn lại ~49 MB chưa nén.

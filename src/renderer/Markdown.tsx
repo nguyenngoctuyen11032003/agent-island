@@ -1,5 +1,6 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { parseInline, parseMarkdown, safeHref, type Align, type Block, type Inline } from "../core/markdown";
+import { shareStructure } from "../core/share-structure";
 import { tokenize } from "./assistant/highlight";
 
 /**
@@ -45,7 +46,7 @@ const CodeBlock = memo(function CodeBlock({ lang, v, open, copyLabel, copiedLabe
 
 const alignStyle = (a: Align | undefined) => (a ? { textAlign: a } : undefined);
 
-function BlockView({ b, copyLabel, copiedLabel }: { b: Block; copyLabel: string; copiedLabel: string }) {
+const BlockView = memo(function BlockView({ b, copyLabel, copiedLabel }: { b: Block; copyLabel: string; copiedLabel: string }) {
   switch (b.t) {
     case "p": return <p><Inl nodes={b.c} /></p>;
     case "h": { const H = (`h${Math.min(6, b.level + 2)}`) as "h3" | "h4" | "h5" | "h6"; return <H><Inl nodes={b.c} /></H>; }
@@ -63,10 +64,13 @@ function BlockView({ b, copyLabel, copiedLabel }: { b: Block; copyLabel: string;
       </div>
     );
   }
-}
+});
 
 export const Markdown = memo(function Markdown({ text, copyLabel, copiedLabel }: { text: string; copyLabel: string; copiedLabel: string }) {
-  const blocks = useMemo(() => parseMarkdown(text), [text]);
+  // Tin đang tuôn chữ được phân tích lại ~25 lần/giây: khối không đổi giữ nguyên tham chiếu nên chỉ khối cuối vẽ lại, không vẽ lại cả tin dài.
+  const last = useRef<Block[]>([]);
+  const blocks = useMemo(() => shareStructure(last.current, parseMarkdown(text)), [text]);
+  last.current = blocks;
   return <div className="md">{blocks.map((b, i) => <BlockView key={i} b={b} copyLabel={copyLabel} copiedLabel={copiedLabel} />)}</div>;
 });
 export { parseInline };

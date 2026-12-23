@@ -767,6 +767,14 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
 
   /* ---------- phím tắt: Ctrl+/ mở chọn model, Ctrl+Shift+M đọc chính tả ---------- */
   const rootRef = useRef<HTMLDivElement>(null);
+  // Báo cho khung bung biết đầu trang Trợ lý đang hiện (và ngăn lịch sử đang mở): island-compact.css xếp nút lùi theo đó, không phải dò cả cây bằng :has().
+  useLayoutEffect(() => {
+    const ex = rootRef.current?.closest<HTMLElement>(".expanded");
+    if (!ex) return;
+    if (!work) ex.dataset.aixHead = "";
+    if (drawer) ex.dataset.aixDrawer = "";
+    return () => { delete ex.dataset.aixHead; delete ex.dataset.aixDrawer; };
+  }, [work, drawer]);
   const keys = useRef({ toggleDictate, live, speaking, silence });
   keys.current = { toggleDictate, live, speaking, silence };
   // Esc trong lúc nói trực tiếp: kết thúc (như nút Kết thúc).

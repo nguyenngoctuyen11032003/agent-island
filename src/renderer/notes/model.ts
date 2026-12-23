@@ -1,6 +1,7 @@
 import type { NoteFail } from "./api";
 import type { HotkeyReason } from "./api";
 import type { NotesKey, Tn } from "./i18n";
+import { formatDateTime } from "../i18n/format";
 
 /** Phần thuần của giao diện ghi chú (test được không cần React). */
 
@@ -27,9 +28,7 @@ export function formatWhen(ts: number, lang: "vi" | "en", now = Date.now()): str
   if (!Number.isFinite(ts) || ts <= 0) return "";
   const d = new Date(ts);
   const sameDay = new Date(now).toDateString() === d.toDateString();
-  try {
-    return new Intl.DateTimeFormat(lang === "vi" ? "vi-VN" : "en-US", sameDay ? { timeStyle: "short" } : { dateStyle: "short", timeStyle: "short" }).format(d);
-  } catch { return d.toISOString().slice(0, 16).replace("T", " "); }
+  return formatDateTime(lang, d, sameDay ? { timeStyle: "short" } : { dateStyle: "short", timeStyle: "short" });
 }
 
 /** mm:ss từ số ms (ghi âm). */

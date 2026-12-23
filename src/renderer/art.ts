@@ -4,6 +4,14 @@ import { useEffect, useState } from "react";
 export interface ArtColor { accent: string; deep: string; glow: string }
 
 const cache = new Map<string, ArtColor | null>();
+/** Khóa ngắn cho data URL: giữ cả chuỗi ảnh (tới 2 MB) làm khóa thì nghe 30 bài là giữ lại vài chục MB. Lấy mẫu đều toàn chuỗi + độ dài. */
+export function artKey(url: string): string {
+  if (url.length <= 512) return url;
+  let a = 0x811c9dc5, b = 5381;
+  const step = Math.max(1, Math.floor(url.length / 4096));
+  for (let i = 0; i < url.length; i += step) { const c = url.charCodeAt(i); a = Math.imul(a ^ c, 0x01000193); b = (Math.imul(b, 33) + c) | 0; }
+  return `${url.length}:${a >>> 0}:${b >>> 0}`;
+}
 
 function hsl(r: number, g: number, b: number): [number, number, number] {
   r /= 255; g /= 255; b /= 255;
@@ -46,20 +54,21 @@ function analyse(img: HTMLImageElement): ArtColor | null {
 
 /** Màu theo ảnh bìa (có bộ nhớ đệm theo URL). Trả null khi không có ảnh hoặc chưa phân tích xong. */
 export function useArtColor(url: string | undefined): ArtColor | null {
-  const [col, setCol] = useState<ArtColor | null>(() => (url ? cache.get(url) ?? null : null));
+  const [col, setCol] = useState<ArtColor | null>(() => (url ? cache.get(artKey(url)) ?? null : null));
   useEffect(() => {
     if (!url) { setCol(null); return; }
-    if (cache.has(url)) { setCol(cache.get(url) ?? null); return; }
+    const key = artKey(url);
+    if (cache.has(key)) { setCol(cache.get(key) ?? null); return; }
     let alive = true;
     const img = new Image();
     img.onload = () => {
       let r: ArtColor | null = null;
       try { r = analyse(img); } catch { r = null; }
       if (cache.size > 30) cache.delete(cache.keys().next().value as string);
-      cache.set(url, r);
+      cache.set(key, r);
       if (alive) setCol(r);
     };
-    img.onerror = () => { cache.set(url, null); if (alive) setCol(null); };
+    img.onerror = () => { cache.set(key, null); if (alive) setCol(null); };
     img.src = url;
     return () => { alive = false; };
   }, [url]);
