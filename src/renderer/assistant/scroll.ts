@@ -14,3 +14,15 @@ export function stickAfterScroll(stick: boolean, lastTop: number, m: { scrollHei
   if (m.scrollTop < lastTop) return false;
   return stick && nearBottom(m.scrollHeight, m.scrollTop, m.clientHeight);
 }
+
+/**
+ * Bám đáy. Riêng thẻ lỗi cao hơn khung thì dừng ở ĐẦU thẻ: thấy lỗi gì trước, rồi mới tới các bước.
+ * Chưa có tin nào (màn chào): ở đầu trang. Chữ to thì màn chào cao hơn khung, bám đáy sẽ giấu mất lời chào.
+ */
+export function stickEnd(el: HTMLElement): void {
+  if (!el.classList.contains("filled")) { el.scrollTop = 0; return; }
+  const row = el.lastElementChild;
+  const over = row?.querySelector(".aix-err") ? row.getBoundingClientRect().height - el.clientHeight : 0;
+  el.scrollTop = el.scrollHeight;
+  if (row && over > 0) el.scrollTop += row.getBoundingClientRect().top - el.getBoundingClientRect().top - 14; // 14 = dải mờ mép trên
+}
