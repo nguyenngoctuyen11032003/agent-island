@@ -61,7 +61,7 @@ export class SessionStore {
         if (isFakeSession(s.id)) continue;
         if (s.lastEventAt > now) s = shiftClock(s, now - s.lastEventAt); // giờ máy đã lùi trong lúc app tắt
         const gone = s.state !== "ended" && now - s.lastEventAt > RESTORE_GRACE_MS && !(s.pid && this.pidAlive(s.pid));
-        this.sessions.set(s.id, gone ? { ...s, state: "ended", endedAt: s.lastEventAt, endedBy: "probe", currentAction: undefined, waitingMessage: undefined } : { ...s, waitingPerm: undefined });
+        this.sessions.set(s.id, gone ? { ...s, state: "ended", endedAt: s.lastEventAt, endedBy: "probe", probedAt: now, currentAction: undefined, waitingMessage: undefined } : { ...s, waitingPerm: undefined });
       }
     } catch { /* chưa có */ }
     this.prune(Date.now());
