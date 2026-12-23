@@ -194,8 +194,8 @@ async function boot() {
     onEvent: (env, remote) => applyEnvelope(env, remote),
     onStatus: (status) => {
       if (!modOn("agents")) return;
-      let changed = usageTracker.set("claude", claudeUsage(status));
       const sid = typeof status.session_id === "string" ? status.session_id : "";
+      let changed = usageTracker.set("claude", claudeUsage(status), sid || undefined);
       const context = contextOf(status); // (trước đây tên biến là ctx; đổi để không che đối tượng ctx dùng chung)
       if (sid && context !== undefined && Math.round(contextBySession.get(sid) ?? -1) !== Math.round(context)) {
         if (contextBySession.size > 200) { const old = contextBySession.keys().next().value as string; contextBySession.delete(old); contextAtBySession.delete(old); }
