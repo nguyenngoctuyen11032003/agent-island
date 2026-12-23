@@ -13,11 +13,11 @@ export function focusMessage(r: FocusReply | null | undefined, lang: Lang): stri
 /** Đưa cửa sổ của phiên lên có thể mất vài giây (dò cửa sổ + chọn tab). Quá mức này coi như hỏng để nút không kẹt ở trạng thái đang mở. */
 export const FOCUS_TIMEOUT_MS = 10_000;
 /** Gọi `session:focus`; lỗi hoặc quá giờ trả `reason: "error"` (có câu báo sẵn), không bao giờ ném. */
-export async function focusSession(id: string, invoke: (c: string, ...a: unknown[]) => Promise<unknown> = (c, ...a) => window.island.invoke(c, ...a), timeoutMs = FOCUS_TIMEOUT_MS): Promise<{ ok: boolean; message: string; reason?: string }> {
+export async function focusSession(id: string, focus: (id: string) => Promise<unknown> = (s) => window.island.invoke("session:focus", s), timeoutMs = FOCUS_TIMEOUT_MS): Promise<{ ok: boolean; message: string; reason?: string }> {
   const bad = { ok: false, message: "", reason: "error" };
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const r = await Promise.race([invoke("session:focus", id), new Promise((res) => { timer = setTimeout(() => res(bad), timeoutMs); })]);
+    const r = await Promise.race([focus(id), new Promise((res) => { timer = setTimeout(() => res(bad), timeoutMs); })]);
     return (r as { ok: boolean; message: string; reason?: string } | null) ?? bad;
   } catch { return bad; } finally { clearTimeout(timer); }
 }
