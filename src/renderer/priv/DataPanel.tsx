@@ -54,7 +54,7 @@ export interface DataPanelProps {
 /** "Dữ liệu trên máy bạn": kiểm kê, Xuất dữ liệu, Xóa toàn bộ dữ liệu của tôi. */
 export function DataPanel({ t, items, exp, wipeDisabled, onRefresh, onExport, onWipe }: DataPanelProps) {
   return (
-    <Section title={t("dataTitle")} description={t("dataDesc")} actions={<Button size="sm" variant="ghost" icon="history" onClick={onRefresh}>{t("refresh")}</Button>}>
+    <Section title={t("dataTitle")} description={t("dataDesc")} actions={<Button size="sm" variant="ghost" icon="refresh" onClick={onRefresh}>{t("refresh")}</Button>}>
       {items.state === "loading" && <Skeleton rows={4} label={t("loading")} />}
       {items.state === "error" && <ErrorState title={t("loadError")} retryLabel={t("retry")} onRetry={onRefresh} />}
       {items.state === "ok" && (items.data.length === 0

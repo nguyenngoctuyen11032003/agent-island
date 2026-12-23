@@ -74,7 +74,7 @@ export function TodayView(p: TodayViewProps) {
         <h2>{t("today")}</h2>
         <span className="cal-date">{dayLabel(now, lang)}</span>
       </div>
-      <IconButton className="cal-refresh" icon="history" label={t("refresh")} onClick={p.onRefresh} loading={!!state?.loading} />
+      <IconButton className="cal-refresh" icon="refresh" label={t("refresh")} onClick={p.onRefresh} loading={!!state?.loading} />
     </header>
   );
 

@@ -47,11 +47,11 @@ export const FocusIcon = ({ size = 14 }: { size?: number }) => (<svg width={snap
 export const HideIcon = ({ size = 13 }: { size?: number }) => (<svg width={snapSize(size)} height={snapSize(size)} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeFor(snapSize(size))} strokeLinecap="round" aria-hidden="true" shapeRendering="geometricPrecision"><path d="m7 7 10 10M17 7 7 17" /></svg>);
 
 /** Ảnh đại diện agent: vòng tròn kính tráng gương, màu theo trạng thái, hình theo trạng thái. */
-/** Có icon ứng dụng thật (VS Code / app Claude / terminal): hiện icon đó + chấm trạng thái ở góc. */
+/** Có icon ứng dụng thật (VS Code / app Claude / terminal): chỉ hiện icon đó. Trạng thái đã có ở vòng quay, màu và dòng chữ của hàng; không đè thêm icon nhỏ. */
 export function AgentAvatar({ state, label, source }: { state: AgentState; label: string; source?: AgentSource }) {
   const icons = useAppIcons();
   const url = source ? icons[source] : undefined;
-  if (url) return <span className={`av app ${state}`} role="img" aria-label={label} title={label}><img src={url} alt="" width={22} height={22} draggable={false} /><span className="av-dot"><StateIcon state={state} size={10} /></span></span>;
+  if (url) return <span className={`av app ${state}`} role="img" aria-label={label} title={label}><img src={url} alt="" width={22} height={22} draggable={false} /></span>;
   return <span className={`av ${state}`} role="img" aria-label={label} title={label}><StateIcon state={state} size={16} still /></span>;
 }
 
@@ -110,6 +110,7 @@ const PATHS: Record<string, React.ReactElement> = {
   plus: <path d="M12 5v14M5 12h14" />,
   expand: <><path d="M14 4h6v6" /><path d="M20 4l-7 7" /><path d="M10 20H4v-6" /><path d="M4 20l7-7" /></>,
   shrink: <><path d="M20 4l-6 6" /><path d="M14 5v5h5" /><path d="M4 20l6-6" /><path d="M10 19v-5H5" /></>,
+  refresh: <><path d="M20 12a8 8 0 1 1-2.6-5.9L20 8.5" /><path d="M20 3.8v4.7h-4.7" /></>,
   history: <><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5" /><path d="M12 7v5l3 2" /></>,
   compose: <><path d="M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6" /><path d="M18.4 2.6a2 2 0 0 1 2.9 2.9L12 15l-4 1 1-4z" /></>,
   keyboard: <><rect x="3" y="6" width="18" height="12" rx="3" /><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10" /></>,

@@ -1,3 +1,4 @@
+import { focusSession } from "./agents/focus";
 import { useEffect, useRef, useState } from "react";
 import type { Activity } from "../core/activity";
 import type { PermissionView, SessionView } from "../core/types";
@@ -203,16 +204,18 @@ export function noticeAckKey(s: SessionView): string | undefined {
 function TerminalRow({ session, note }: { session: SessionView; note: string }) {
   const { t: tq } = useTq();
   const [fail, setFail] = useState(false);
+  const [busy, setBusy] = useState(false);
   const open = (e: React.MouseEvent) => {
     e.stopPropagation();
     setFail(false);
     sendAck({ kind: "agent", sessionId: session.id, ...(noticeAckKey(session) ? { ackKey: noticeAckKey(session)! } : {}) });
-    void window.island.invoke<{ ok: boolean }>("session:focus", session.id).then((r) => { if (!r?.ok) setFail(true); }, () => setFail(true));
+    setBusy(true);
+    void focusSession(session.id).then((r) => { setBusy(false); if (!r.ok) setFail(true); });
   };
   return (
     <div className="pq-term">
       <span className="pq-term-note">{fail ? tq("focusFail") : note}</span>
-      <button type="button" className="btn small" title={tq("openTerminalHint")} onClick={open}>{tq("openTerminal")}</button>
+      <button type="button" className="btn small" title={tq("openTerminalHint")} disabled={busy} aria-busy={busy} onClick={open}>{tq("openTerminal")}</button>
     </div>
   );
 }
@@ -273,7 +276,7 @@ export function AgentNotice({ session, now, perms, onOpen, sessions, defaults, d
         </div>
         <span className="time">{elapsed(head, now)}</span>
       </div>
-      {seen && <span className="pq-seen" role="status" title={tq("seenUndecidedHint")}>{tq("seenUndecided")}</span>}
+      {seen && <span className={hasCard ? "pq-seen" : "ax-sr"} role="status" title={tq("seenUndecidedHint")}>{tq("seenUndecided")}</span>}
       {more && <AgentDetail session={head} />}
       {more && !waiting && !askNext && <TerminalRow session={head} note={tq("ndClick")} />}
       {waiting && !hasCard && <TerminalRow session={head} note={tq("answerAtTerminal")} />}

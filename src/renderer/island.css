@@ -729,9 +729,6 @@ svg { shape-rendering: geometricPrecision; }
 .pl .src-ic + .src-ic { margin-left: -6px; }
 .av.app { background: transparent; box-shadow: none; position: relative; }
 .av.app img { border-radius: var(--ai-r-xs); filter: drop-shadow(0 1px 3px color-mix(in srgb, var(--ai-shade) 40%, transparent)); }
-.av.app .av-dot { position: absolute; right: -3px; bottom: -3px; width: 15px; height: 15px; border-radius: 50%; display: grid; place-items: center; background: var(--ai-surface-2); box-shadow: 0 0 0 1.5px var(--ai-surface-sunken); }
-.av.app.running .av-dot { color: var(--ai-accent); } .av.app.waiting .av-dot { color: var(--ai-warning); } .av.app.done .av-dot { color: var(--ai-success); }
-.av.app.idle .av-dot, .av.app.ended .av-dot { color: var(--ai-fg-faint); } .av.app.stale .av-dot { color: var(--ai-stale); }
 
 /* ===== Viên thuốc co theo nội dung: từng phần giữ bề rộng tự nhiên (đo được), chữ dài thì cắt ở 200px ===== */
 .pill > * { flex-shrink: 0; }
@@ -987,7 +984,6 @@ html[data-motion="reduced"] .stage *, html[data-motion="reduced"] .stage *::befo
   .ring-bg, .g-track { stroke: GrayText; } .ring-fg, .g-val { stroke: Highlight; }
   .pill-empty, .step .dot, .eq b, .dots i, .wave i { background: CanvasText; }
   .badge-n { background: Highlight; color: HighlightText; outline: 1px solid HighlightText; }
-  .av-dot { background: Canvas; }
   .badge { outline: 1px solid ButtonText; outline-offset: -1px; }
 }
 

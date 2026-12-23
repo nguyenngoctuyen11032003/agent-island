@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { useListMotion } from "./design/list-motion";
 import type { Snapshot } from "../core/types";
 import { heldRows } from "../core/held-rows";
@@ -9,6 +9,7 @@ import { Countdown } from "./Chips";
 import { duration } from "./format";
 import { useRoster } from "./agents/roster";
 import { avatarState, iconSource, placeText, statusLine, timeText, useBoard } from "./agents/board/model";
+import { focusMessage, focusSession } from "./agents/focus";
 import { useBt } from "./agents/board/i18n";
 import { useT } from "./i18n";
 import { isRealKey } from "./i18n/ime";
@@ -61,10 +62,14 @@ export function Home({ snap, now, openView, setToast }: { snap: Snapshot; now: n
 
   const cards = [due.length, perms.length, rows, media ? 1 : 0, inCall ? 1 : 0, timer ? 1 : 0, sysAlert ? 1 : 0, nextSched ? 1 : 0].reduce((a, b) => a + b, 0);
 
+  const [jumping, setJumping] = useState<string | null>(null);
   const focus = async (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    const r = await window.island.invoke<{ ok: boolean; message: string }>("session:focus", id);
-    if (!r.ok || r.message) setToast?.(r.message || (r.ok ? "" : "!"));
+    if (jumping) return;
+    setJumping(id);
+    const m = focusMessage(await focusSession(id), lang);
+    setJumping(null);
+    if (m) setToast?.(m);
   };
 
   if (cards === 0) {
@@ -133,7 +138,7 @@ export function Home({ snap, now, openView, setToast }: { snap: Snapshot; now: n
       {rows > 0 && (
         <section className="card agents-card">
           <div className="card-head"><Icon name="agent" size={13} /><span>{t("agents")}</span>
-            <span className="lz-strip" aria-hidden="true">{live.slice(0, 12).map((it) => <i key={it.sessionId} className={it.status} />)}</span><span className="grow" />{live.length > rows && <span className="sub">+{live.length - rows}</span>}<button className="link" onClick={() => openView("agents")}>{t("seeAll")}</button></div>
+            <span className="lz-strip" aria-hidden="true">{live.slice(0, 12).map((it) => <i key={it.sessionId} className={it.status} />)}</span><span className="grow" />{live.length > rows && <span className="sub">+{live.length - rows}</span>}<button className="link ab-all" onClick={() => openView("agents")}>{t("seeAll")}</button></div>
           <ul className="rows" ref={rowsEl}>
             {live.slice(0, rows).map((it) => {
               const line = statusLine(it, bt);
@@ -146,7 +151,7 @@ export function Home({ snap, now, openView, setToast }: { snap: Snapshot; now: n
                     <div className="sub sens">{line.text ? `${line.head} · ${line.text}` : line.head}</div>
                   </div>
                   <span className="time">{timeText(it, now, bt)}</span>
-                  <button className="icon-btn round" onClick={(e) => focus(it.sessionId, e)} title={bt("jump")} aria-label={bt("jumpAria", { name: it.name })}><FocusIcon size={15} /></button>
+                  <button className="icon-btn round" onClick={(e) => void focus(it.sessionId, e)} aria-busy={jumping === it.sessionId} title={bt("jump")} aria-label={bt("jumpAria", { name: it.name })}>{jumping === it.sessionId ? <span className="ai-spin" aria-hidden="true" /> : <FocusIcon size={15} />}</button>
                 </li>
               );
             })}

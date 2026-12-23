@@ -35,7 +35,7 @@ export function HealthStrip({ health, now, quiet = false, onToast }: { health: I
 
   if (quiet && list.length === 0 && !testing) return null;
   return (
-    <section className={`inb-health${worst ? ` ${worst}` : ""}`} aria-label={t("healthLabel")}>
+    <section className={`inb-health${worst ? ` ${worst}` : " is-ok"}`} aria-label={t("healthLabel")}>
       {list.length > 0 && (
         <div className="inb-health-list" role="status">
           {list.slice(0, MAX_LINES).map((p) => (
