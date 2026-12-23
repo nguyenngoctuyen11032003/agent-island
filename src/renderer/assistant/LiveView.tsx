@@ -16,9 +16,9 @@ interface LevelSource { get(): number; subscribe(cb: () => void): () => void }
 const NO_LEVEL: LevelSource = { get: () => 0, subscribe: () => () => {} };
 
 /** Nút quả cầu: phần DUY NHẤT của màn Live render lại theo mức mic (~12 lần/giây); lời thoại và hộp quyền đứng yên. */
-function LiveSphere({ phase, micFailed, level, source = NO_LEVEL, label, onOrb }: { phase: LivePhase; micFailed: boolean; level?: number; source?: LevelSource; label: string; onOrb(): void }) {
-  const heard = useSyncExternalStore(source.subscribe, source.get, source.get), lv = level ?? heard;
-  return <button type="button" className={`aix-sphere ${phase}${micFailed ? " failed" : ""}`} style={{ ["--lv" as string]: String(1 + lv * 0.5) }} onClick={onOrb} aria-label={label}><VoiceSphere mode={orbModeOf(phase, micFailed)} level={lv} /></button>;
+function LiveSphere({ phase, micFailed, fixed, source = NO_LEVEL, stateText, onOrb }: { phase: LivePhase; micFailed: boolean; fixed?: number; source?: LevelSource; stateText: string; onOrb(): void }) {
+  const heard = useSyncExternalStore(source.subscribe, source.get, source.get), level = fixed ?? heard;
+  return <button type="button" className={`aix-sphere ${phase}${micFailed ? " failed" : ""}`} style={{ ["--lv" as string]: String(1 + level * 0.5) }} onClick={onOrb} aria-label={stateText}><VoiceSphere mode={orbModeOf(phase, micFailed)} level={level} /></button>;
 }
 
 /** Màn "nói trực tiếp" (giữ nguyên hành vi cũ, chỉ tách khỏi khung chat). */
@@ -80,7 +80,7 @@ export function LiveView({ idleSeconds = null, perms = null, voice, phase, level
             )}
           </div>
           <div className="aix-live-dock">
-            <LiveSphere phase={phase} micFailed={micFailed} level={level} source={levelSource} label={stateText} onOrb={onOrb} />
+            <LiveSphere phase={phase} micFailed={micFailed} fixed={level} source={levelSource} stateText={stateText} onOrb={onOrb} />
             <div className="aix-live-state" aria-live="polite">{stateText}</div>
             {idleSeconds !== null && <div className="aix-live-idle sub" role="status">{fmt(t("assistant.idleWarn"), { s: idleSeconds })}</div>}
           </div>
