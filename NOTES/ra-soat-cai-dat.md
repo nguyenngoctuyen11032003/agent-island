@@ -52,7 +52,7 @@ Không thấy điều khiển nào của module đã xóa (hoạt động trực
 
 ## Còn lại, chưa sửa
 
-- Khóa không có nút: `ui.haptics`, `ui.urgentSound`, `inbox.maskWhenSharing` (không ai đọc), `accent`, `ui.placement.pushWindows`, `startup.strictSafeMode`, `startup.checkHooks`.
+- Khóa không có nút: `ui.haptics`, `ui.urgentSound`, `inbox.maskWhenSharing` (không ai đọc), `accent`, `ui.placement.pushWindows`, `startup.strictSafeMode`, `startup.checkHooks`, `notes.voice` (`features/note.ts` luôn coi là bật).
 - Đặt lại trang Chung đưa ngôn ngữ về "theo Windows" và bật lại tự khởi động, vì đó là mặc định.
 - "Giữ lời đã tải" nằm ở trang Thông báo nhưng được đặt lại cùng mục Nhạc. Mục Cập nhật không có nút đặt lại riêng.
 - Lỗi khi bấm "Xóa bộ nhớ đệm" lời bài hát và mở cài đặt thông báo của Windows chưa hiện ra.
