@@ -57,11 +57,28 @@ export class ChatStore {
   }
 
   /** Ghi tạm rồi đổi tên: tắt máy giữa chừng không làm hỏng file cũ. */
-  flush() {
+  flush(): boolean {
     clearTimeout(this.timer);
-    if (!this.file || !this.loaded) return;
+    if (!this.file || !this.loaded) return !this.file;
     // Ghi hay (mỗi ~400 ms khi đang stream): chỉ xoay .bak tối đa 1 lần/2 phút.
-    try { writeJsonAtomic(this.file, [...this.convs.values()], { backup: { minIntervalMs: 120_000 }, codec: this.codec }); } catch { /* đĩa lỗi: bỏ qua */ }
+    try { writeJsonAtomic(this.file, [...this.convs.values()], { backup: { minIntervalMs: 120_000 }, codec: this.codec }); return true; } catch { return false; /* đĩa lỗi: bỏ qua */ }
+  }
+
+  /**
+   * Gộp hội thoại cứu được từ tệp từng không mở được khóa (secure/rescue.ts). Trùng mã: giữ bản cập nhật MỚI HƠN. Không bỏ hội thoại nào vì quá
+   * MAX_CONVERSATIONS. Ghi đĩa ngay; trả số hội thoại thêm/cập nhật, undefined = chưa ghi được (người gọi giữ tệp gốc).
+   */
+  mergeRecovered(raw: unknown): number | undefined {
+    if (!this.loaded) return undefined;
+    let n = 0;
+    for (const c of Array.isArray(raw) ? (raw as Conversation[]) : []) {
+      if (!c || typeof c.id !== "string" || !Array.isArray(c.messages)) continue;
+      const m = migrate(c);
+      const cur = this.convs.get(m.id);
+      if (m.messages.length === 0 || (cur && cur.updatedAt >= m.updatedAt)) continue;
+      this.convs.set(m.id, m); n++;
+    }
+    return n === 0 || this.flush() ? n : undefined;
   }
 
   private dirty() { clearTimeout(this.timer); this.timer = setTimeout(() => this.flush(), this.writeDelayMs); }

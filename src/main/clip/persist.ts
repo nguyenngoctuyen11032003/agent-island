@@ -72,6 +72,8 @@ export function createClipPersist(o: { file: string; box?: SecretBox; fs: ClipFs
   /** Còn giải mã + đúng hình dạng không (cho phép xoay .bak). */
   const decodable = (b: Buffer): boolean => { try { const j = JSON.parse(o.box!.decrypt(b)) as { v?: unknown; items?: unknown } | null; return !!j && j.v === VERSION && Array.isArray(j.items); } catch { return false; } };
 
+  let checked = false;
+
   return {
     canEncrypt,
     load(): ClipItem[] {
@@ -97,6 +99,10 @@ export function createClipPersist(o: { file: string; box?: SecretBox; fs: ClipFs
     save(items: readonly ClipItem[]): boolean {
       if (!canEncrypt()) return false;
       try {
+        // Tệp hiện có không mở được bằng khóa này (có thể mở được ở hồ sơ khác): chép sang tên riêng trước khi đè, không bao giờ làm mất.
+        const cur = checked ? null : o.fs.read(o.file);
+        if (cur && cur.length > 0 && !decodable(cur)) o.fs.writeAtomic(`${o.file}.unreadable-${Date.now()}`, cur);
+        checked = true;
         o.fs.writeAtomic(o.file, o.box!.encrypt(JSON.stringify({ v: VERSION, items })), { existingOk: decodable });
         return true;
       } catch { return false; }

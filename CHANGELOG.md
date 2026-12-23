@@ -6,6 +6,13 @@
 
 ## [Chưa phát hành]
 
+### Dữ liệu và chế độ an toàn (2026-12-23)
+
+#### Sửa
+- Hội thoại và phiên không còn bị cất đi khi hồ sơ Electron thay đổi (cài lại sau khi gỡ sạch, hoặc mở app từ một app MSIX): `vault.key` mở được từ nhiều hồ sơ của cùng tài khoản Windows. Tệp `*.unreadable-*` được tự gộp lại khi tìm thấy khoá; khoá, hội thoại và trí nhớ để riêng không còn bị dọn sau 7 ngày.
+- Chế độ an toàn chỉ bật khi app chết sớm 3 lần liên tiếp (hoặc 5 lần bất kỳ) trong 30 phút, và tự bật lại module sau khi chạy ổn.
+- Chạy với `--user-data-dir` mà không đặt `AGENT_ISLAND_HOME` thì dùng thư mục dữ liệu riêng, không đụng `~/.agent-island`.
+
 ### Gói L — agent và trợ lý đáng tin cho 10–20 phiên (2026-12-23)
 
 Kiểm toán đầy đủ ở `NOTES/audit-agent-assistant-2026-12-23.md`; báo cáo từng gói ở `NOTES/g2-…`, `g3-…`, `g4-…`, `g5-…` và `NOTES/report-agent-tro-ly.md`.

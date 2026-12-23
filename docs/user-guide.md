@@ -143,7 +143,7 @@ Mọi dữ liệu nằm trong `~/.agent-island/`:
 | `logs/` | Log xoay vòng, đã che bí mật |
 | `hook.js`, `codex-hook.js` | Bản chép của hook |
 
-Phiên và hội thoại chỉ mở được khi đăng nhập đúng tài khoản Windows này. Nếu chuyển sang tài khoản/máy khác (hoặc mất `vault.key`), app **không xoá gì**: tệp không đọc được được giữ lại với tên `*.unreadable-<số>` cạnh tệp gốc, app khởi động trống; đăng nhập lại đúng tài khoản rồi đổi tên các tệp đó về tên cũ là cứu được. Tệp `.bak` chữ thường của bản cũ chỉ còn tồn tại tới lần ghi sao lưu kế tiếp. **Xuất dữ liệu** (Cài đặt › Riêng tư) cho ra bản chữ thường đọc được để mang sang máy khác: hãy giữ thư mục đó ở nơi an toàn.
+Phiên và hội thoại chỉ mở được khi đăng nhập đúng tài khoản Windows này. Nếu chuyển sang tài khoản/máy khác (hoặc mất `vault.key`), app **không xoá gì**: tệp không đọc được được giữ lại với tên `*.unreadable-<số>` cạnh tệp gốc, app khởi động trống. Mỗi lần mở, app tự thử mở lại các tệp đó; khoá nào mở được thì hội thoại và trí nhớ được gộp vào dữ liệu hiện tại (không ghi đè hội thoại mới hơn) và tệp đổi tên thành `*.recovered-<số>`. Nếu bạn còn bản sao lưu của `%APPDATA%\Agent Island\Local State` từ lúc đó, chép nó vào `~/.agent-island/key-rescue/` rồi mở lại app. Tệp `.bak` chữ thường của bản cũ chỉ còn tồn tại tới lần ghi sao lưu kế tiếp. **Xuất dữ liệu** (Cài đặt › Riêng tư) cho ra bản chữ thường đọc được để mang sang máy khác: hãy giữ thư mục đó ở nơi an toàn.
 
 Prompt và lệnh chỉ lưu tối đa 80 ký tự; tắt hẳn được trong Cài đặt. Khi gỡ cài đặt, trình gỡ hỏi có xoá thư mục này không (mặc định giữ).
 
