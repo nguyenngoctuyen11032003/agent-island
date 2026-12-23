@@ -30,6 +30,8 @@
 .prv-table tbody tr:last-child th, .prv-table tbody tr:last-child td { border-bottom: 0; }
 .prv-path { font-family: var(--ai-font-mono); font-weight: var(--ai-fw-regular); overflow-wrap: anywhere; }
 .prv-table td:nth-child(2) { white-space: nowrap; }
+/* chữ lớn: cột Loại được xuống dòng để bảng không rộng hơn khung */
+html[data-text-big] .prv-table td:nth-child(2) { white-space: normal; }
 .prv-num { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .prv-sub, .prv-flag-note { color: var(--ai-fg-muted); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); overflow-wrap: anywhere; }
 

@@ -50,6 +50,8 @@ export function filesProvider(): LauncherProvider {
 }
 
 const LNK = /\.lnk$/i;
+/** Lời xác nhận lệnh nguy hiểm còn hiệu lực bao lâu. */
+const CONFIRM_MS = 10_000;
 
 /** Tệp gần đây: đọc thư mục Recent (qua deps.recent), nhớ 10 giây; chỉ đọc khi launcher mở (warm) hoặc có truy vấn. */
 export function recentProvider(): LauncherProvider {
@@ -81,6 +83,8 @@ export function recentProvider(): LauncherProvider {
 
 /** Lệnh island: ở chế độ `>` hiện mọi lệnh khớp; ở tìm kiếm thường chỉ hiện khi khớp đầu tên/từ khóa (điểm ≥ 70). */
 export function commandsProvider(): LauncherProvider {
+  // Mốc chờ xác nhận nằm ngoài hit: khi chỉ mục đang dựng, launcher hỏi lại mỗi 1,5 s và hit được tạo mới liên tục.
+  const armedAt = new Map<string, { query: string; at: number }>();
   return {
     id: "commands", group: "commands", modes: ["search", "command"],
     search(ctx) {
@@ -91,10 +95,16 @@ export function commandsProvider(): LauncherProvider {
       const ms = matchCommands(ctx.text, inMode ? 1 : 70).filter((m) => (inMode || m.score >= (m.def.minSearch ?? 0)) && deps.commandAvailable?.(m.def.id) !== false);
       return ms.slice(0, inMode ? 8 : 3).map((m): LauncherHit => {
         const base = msg(ctx.vi, m.def.vi, m.def.en);
-        let armed = !m.def.confirm;
         const title = m.arg !== undefined ? `${base} ${m.arg} ${msg(ctx.vi, "phút", "min")}` : base;
         return { title, sub: msg(ctx.vi, "Lệnh island", "Island command"), icon: m.def.icon, hint: msg(ctx.vi, "Chạy", "Run"), score: m.score, key: `cmd:${m.def.id}`, run: async () => {
-          if (!armed) { armed = true; return { ok: false, message: msg(ctx.vi, m.def.confirm!.vi, m.def.confirm!.en) }; }
+          if (m.def.confirm) {
+            const a = armedAt.get(m.def.id);
+            if (!a || a.query !== ctx.text || deps.now() - a.at > CONFIRM_MS) {
+              armedAt.set(m.def.id, { query: ctx.text, at: deps.now() });
+              return { ok: false, message: msg(ctx.vi, m.def.confirm.vi, m.def.confirm.en) };
+            }
+            armedAt.delete(m.def.id);
+          }
           return toResult(await deps.runCommand!(m.def.id, m.arg));
         } };
       });
