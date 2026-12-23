@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { AgentAvailability, AgentItem, AgentLevel, AgentRunView } from "../../core/agent-mode";
 import { Icon } from "../icons";
+import { copyText } from "./copy";
 import { fmtW, useWt, type Wt } from "./work-i18n";
 import { errorKey, formatElapsed, isActiveState, isEndedState, logText, noteKey, providerLine, spokenSummary, startFailKey, stateKey } from "./work-model";
 import { useWork, workApi } from "./work-hooks";
@@ -216,7 +217,7 @@ export function RunPanel({ run, t, speak, onNew }: { run: AgentRunView; t: Wt; s
       {run.state === "done" && run.provider === "codex" && <div className="wk-hint wk-pad">{t("codexNoFollow")}</div>}
       {(ended || run.state === "followup") && (
         <div className="wk-row wk-actions">
-          <button type="button" className="aix-mini" onClick={() => { void navigator.clipboard.writeText(logText(run)); setCopied(true); setTimeout(() => setCopied(false), 1800); }}>{copied ? t("copied") : t("copyLog")}</button>
+          <button type="button" className="aix-mini" onClick={() => { void copyText(logText(run)).then((ok) => { if (!ok) return; setCopied(true); setTimeout(() => setCopied(false), 1800); }); }}>{copied ? t("copied") : t("copyLog")}</button>
           <button type="button" className="aix-mini pri" onClick={onNew}>{t("newTask")}</button>
         </div>
       )}

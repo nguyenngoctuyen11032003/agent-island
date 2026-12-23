@@ -4,13 +4,14 @@
 .shelf-drop.over { background: color-mix(in srgb, var(--accent, var(--ai-accent)) 14%, transparent); border-color: var(--accent, var(--ai-accent)); color: var(--ai-fg); }
 .shelf-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--ai-sp-2); }
 .shelf-list:empty { display: none; }
-.shelf-row { display: flex; align-items: center; gap: var(--ai-sp-2); min-height: 48px; padding: var(--ai-sp-2) var(--ai-sp-2) var(--ai-sp-2) var(--ai-sp-3); border-radius: var(--ai-r-md); background: color-mix(in srgb, var(--ai-fg) 6%, transparent); cursor: grab; transition: background-color var(--ai-dur-fast) var(--ai-ease-out); }
+.shelf-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ai-sp-1) var(--ai-sp-2); min-height: 48px; padding: var(--ai-sp-2) var(--ai-sp-2) var(--ai-sp-2) var(--ai-sp-3); border-radius: var(--ai-r-md); background: color-mix(in srgb, var(--ai-fg) 6%, transparent); cursor: grab; transition: background-color var(--ai-dur-fast) var(--ai-ease-out); }
 .shelf-row:hover { background: color-mix(in srgb, var(--ai-fg) 9%, transparent); }
 .shelf-row.missing { cursor: default; }
 .shelf-row.missing:hover { background: color-mix(in srgb, var(--ai-fg) 6%, transparent); }
 /* tệp đã mất: chỉ làm mờ tên, nút Bỏ vẫn rõ vì là việc duy nhất còn làm được */
 .shelf-row.missing .shelf-name { opacity: .55; }
-.shelf-name { flex: 1; min-width: 0; line-height: 1.3; }
+/* chữ phóng to: tên giữ đủ chỗ đọc, các nút xuống dòng dưới thay vì ép tên còn một chữ */
+.shelf-name { flex: 1 1 calc(118px * var(--ai-text-scale)); min-width: 0; line-height: 1.3; }
 .shelf-name b { display: flex; align-items: center; min-width: 0; font-size: calc(var(--ai-fs-body) * var(--ai-text-scale)); white-space: nowrap; }
 .shelf-name b svg { flex: none; margin-right: var(--ai-sp-2); color: var(--ai-fg-muted); }
 .shelf-stem { min-width: 0; overflow: hidden; text-overflow: ellipsis; }

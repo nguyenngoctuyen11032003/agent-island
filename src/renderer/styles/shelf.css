@@ -15,6 +15,7 @@
 .shf-mode:focus-visible { outline: var(--ai-focus-width) solid var(--ai-focus); outline-offset: var(--ai-focus-offset); }
 .shf-left { font-variant-numeric: tabular-nums; }
 .shf-note { margin-top: calc(var(--ai-sp-1) / 2); color: var(--ai-warning); }
+.shelf .shf-wipe { display: inline-flex; align-items: center; min-height: 28px; padding-inline: var(--ai-sp-2); }
 .shf-total { color: var(--ai-fg-muted); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); font-variant-numeric: tabular-nums; }
 
 /* Cài đặt › Công cụ › Shelf */

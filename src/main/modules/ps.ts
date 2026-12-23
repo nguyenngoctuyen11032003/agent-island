@@ -28,7 +28,12 @@ export function runPs(script: string, args: string[] = [], timeout = 15000): Pro
 
 /** Tiến trình PowerShell thường trú, giao tiếp theo dòng JSON. */
 export function spawnPs(script: string, onLine: (l: string) => void): ChildProcessWithoutNullStreams {
-  const p = spawn("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script], { windowsHide: true });
+  return spawnLines("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script], onLine);
+}
+
+/** Tiến trình con thường trú in từng dòng (PowerShell hoặc exe biên dịch sẵn), stdin nhận lệnh. */
+export function spawnLines(file: string, args: string[], onLine: (l: string) => void): ChildProcessWithoutNullStreams {
+  const p = spawn(file, args, { windowsHide: true });
   let buf = "";
   p.stdout.setEncoding("utf8");
   p.stdout.on("data", (c: string) => {

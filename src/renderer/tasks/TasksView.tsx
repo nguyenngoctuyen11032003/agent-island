@@ -62,7 +62,7 @@ export function TasksView(p: TasksViewProps) {
           <ul className="tsk-sync-list">
             {activeSources.map((s) => { const l = statusLine(s, t, p.lang); return <li key={s.source} className={`tsk-sync-item is-${l.tone}`}><span className="tsk-sync-name">{t(SOURCE_NAME_KEY[s.source])}</span> <span>{l.text}</span></li>; })}
           </ul>
-          <IconButton icon="history" label={syncing ? t("syncing") : t("syncNow")} size={14} loading={syncing} onClick={p.onSync} />
+          <IconButton icon="refresh" label={syncing ? t("syncing") : t("syncNow")} size={14} loading={syncing} onClick={p.onSync} />
         </div>
       )}
 

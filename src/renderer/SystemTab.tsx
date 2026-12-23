@@ -39,7 +39,7 @@ export function SystemTab({ s }: { s?: SystemState }) {
   const mute = (min: number) => { void window.island.invoke("system:snooze", min).then(() => setUntil(min ? Date.now() + min * 60_000 : 0), () => undefined); };
   const muted = until > Date.now();
   const muteBtn = (
-    <button className="link" onClick={() => mute(muted ? 0 : 60)}>
+    <button type="button" className="link ent-sys-mute" onClick={() => mute(muted ? 0 : 60)}>
       {muted ? `${t("controls.mutedUntil" as never)} ${new Date(until).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} · ${t("controls.unmuteAlerts" as never)}` : t("muteAlerts")}
     </button>
   );
@@ -72,7 +72,7 @@ export function SystemTab({ s }: { s?: SystemState }) {
                 {p.icon ? <img className="p-ic" src={p.icon} alt="" width={24} height={24} /> : <span className="p-av" aria-hidden="true"><Icon name="system" size={14} /></span>}
                 <div className="grow">
                   <div className="p-name" title={p.name}>{p.title ?? p.name}{(p.count ?? 1) > 1 && <span className="p-count"> ({p.count})</span>}{p.agent && <em className="src">{t("fromClaude")}</em>}</div>
-                  <div className="p-bar"><i className="ent-sys-fill ent-sys-fill" style={{ transform: `scaleX(${p.cpu / maxCpu})` }} /></div>
+                  <div className="p-bar"><i className="ent-sys-fill" style={{ transform: `scaleX(${p.cpu / maxCpu})` }} /></div>
                 </div>
                 <span className="mono p-val">{p.cpu}%<small>{p.ramMb} MB</small></span>
               </li>

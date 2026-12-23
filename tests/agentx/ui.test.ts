@@ -307,7 +307,10 @@ describe("AgentsTabView (giữ chức năng cũ + thêm M6)", () => {
   it("vẫn có LaunchBar, bảng phiên có thanh lọc; không cảnh báo khi chưa có dữ liệu", () => {
     const html = tab(snapOf());
     expect(html).toContain('class="lb glow-field"');
-    expect(html).toContain("ab-filter");
+    // Hai phiên chưa cần hàng lọc; từ ba phiên thì có.
+    expect(html).not.toContain("ab-filter");
+    const three = [["a", "alpha"], ["b", "beta"], ["c", "gamma"]].map(([id, displayName]) => view({ id, displayName, state: "running" }));
+    expect(tab(snapOf({}, three))).toContain("ab-filter");
     expect(html).toContain("alpha");
     expect(html).toContain("beta");
     expect(html).not.toContain("ax-ins");

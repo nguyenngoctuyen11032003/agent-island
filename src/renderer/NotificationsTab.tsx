@@ -42,7 +42,7 @@ export function NotificationsTab({ snap, now, setToast }: IslandTabProps) {
             <Button size="sm" onClick={() => void window.island.invoke("app:settings", "#notify")}>{tk("notifications.openSettings")}</Button>
           </div>
         ) : (
-          <EmptyState icon="bell" title={tk("notifications.tabOff")}
+          <EmptyState icon="bell" title={tk("notifications.tabOff")} hint={tk("notifications.tabOffHint")}
             action={{ label: tk("notifications.turnOn"), onClick: () => void window.island.invoke("settings:set", { modules: { notifications: true } }).catch(() => setToast(tk("notifications.actionFailed"))) }} />
         )}
       </div>
@@ -87,7 +87,7 @@ export function NotificationsTab({ snap, now, setToast }: IslandTabProps) {
             // MỘT hành động chính hiện sẵn: chép mã (nếu có) hoặc mở ứng dụng; "Nhắc lại" (và "Mở" khi đã có nút Chép mã) nằm trong menu "…".
             const more: MoreMenuItem[] = [];
             if (x.hasCode && win) more.push({ id: "open", label: tk("notifications.openApp"), icon: "link", onSelect: () => open(x) });
-            more.push({ id: "snooze", label: tk("notifications.snooze"), icon: "clock", onSelect: () => snooze(x) });
+            more.push({ id: "snooze", label: tk("notifications.snooze"), icon: "snooze", onSelect: () => snooze(x) });
             return (
               <li key={x.id} data-lm={x.id} className={`ntf-item ${x.tone ?? ""} ${x.vip ? "vip" : ""}`}>
                 <button type="button" className="ntf-main" onClick={() => open(x)} disabled={!win} title={win ? tk("notifications.openHint") : undefined}

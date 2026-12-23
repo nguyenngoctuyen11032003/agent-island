@@ -16,8 +16,16 @@
 .clp-state.is-warn .clp-state-dot { background: var(--ai-warning); }
 
 .clp-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--ai-sp-2); }
-.clp-item { display: flex; align-items: center; justify-content: space-between; gap: var(--ai-sp-3); flex-wrap: wrap; padding: var(--ai-sp-3); border: var(--ai-stroke) solid var(--ai-line); border-radius: var(--ai-r-md); background: var(--ai-surface-1); }
-.clp-item.is-pinned { border-color: var(--ai-accent); background: var(--ai-accent-soft); }
+.clp-item { display: flex; align-items: center; justify-content: space-between; gap: var(--ai-sp-3); flex-wrap: wrap; padding: var(--ai-sp-2) var(--ai-sp-3); border: var(--ai-stroke) solid var(--ai-line); border-radius: var(--ai-r-md); background: var(--ai-surface-1); }
+/* Đã ghim: tông nhạt, đủ nhận ra mà không át nội dung (nút ghim đang bật và chữ "Đã ghim" vẫn nói rõ). */
+.clp-item.is-pinned { border-color: transparent; background: color-mix(in srgb, var(--ai-accent) 11%, var(--ai-surface-1)); }
+/* Mục chữ: chữ chiếm trọn dòng đầu, thời gian và các nút chung dòng dưới (thấp hơn một dòng so với xếp ba tầng). */
+.clp-item:not(:has(> .clp-thumb)) { row-gap: 0; }
+.clp-item:not(:has(> .clp-thumb)) > .clp-main { display: contents; }
+.clp-item:not(:has(> .clp-thumb)) .clp-text { flex: 1 1 100%; }
+.clp-item:not(:has(> .clp-thumb)) .clp-meta { flex: 1 1 calc(var(--ai-sp-3) * 7 * var(--ai-text-scale)); min-width: 0; }
+/* Có danh sách rồi thì lời riêng tư thu vào nhãn trạng thái (title); lúc trống vẫn hiện đủ. */
+.clp:has(> .clp-list) > .clp-privacy { display: none; }
 .clp-main { display: flex; flex-direction: column; gap: var(--ai-sp-1); flex: 1 1 14em; min-width: 0; }
 .clp-thumb { flex: none; width: calc(var(--ai-sp-3) * 7); height: calc(var(--ai-sp-3) * 4.5); display: grid; place-items: center; overflow: hidden; border: var(--ai-stroke) solid var(--ai-line); border-radius: var(--ai-r-sm); background: var(--ai-surface-2); }
 .clp-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }

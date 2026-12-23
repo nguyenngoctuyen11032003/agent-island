@@ -729,9 +729,6 @@ svg { shape-rendering: geometricPrecision; }
 .pl .src-ic + .src-ic { margin-left: -6px; }
 .av.app { background: transparent; box-shadow: none; position: relative; }
 .av.app img { border-radius: var(--ai-r-xs); filter: drop-shadow(0 1px 3px color-mix(in srgb, var(--ai-shade) 40%, transparent)); }
-.av.app .av-dot { position: absolute; right: -3px; bottom: -3px; width: 15px; height: 15px; border-radius: 50%; display: grid; place-items: center; background: var(--ai-surface-2); box-shadow: 0 0 0 1.5px var(--ai-surface-sunken); }
-.av.app.running .av-dot { color: var(--ai-accent); } .av.app.waiting .av-dot { color: var(--ai-warning); } .av.app.done .av-dot { color: var(--ai-success); }
-.av.app.idle .av-dot, .av.app.ended .av-dot { color: var(--ai-fg-faint); } .av.app.stale .av-dot { color: var(--ai-stale); }
 
 /* ===== Viên thuốc co theo nội dung: từng phần giữ bề rộng tự nhiên (đo được), chữ dài thì cắt ở 200px ===== */
 .pill > * { flex-shrink: 0; }
@@ -782,8 +779,8 @@ svg { shape-rendering: geometricPrecision; }
 
 /* ===== Trợ lý: một thanh cuộn duy nhất (trong khung hội thoại) ===== */
 .ai-thread { max-height: 248px; }
-.scroll:has(> .assistant-mount:not([style*="none"]) > .assistant) { scrollbar-width: none; }
-.scroll:has(> .assistant-mount:not([style*="none"]) > .assistant)::-webkit-scrollbar { display: none; }
+.scroll:has(> .assistant-mount:not(.is-off) > .assistant) { scrollbar-width: none; }
+.scroll:has(> .assistant-mount:not(.is-off) > .assistant)::-webkit-scrollbar { display: none; }
 .ai-thread { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--fg) 22%, transparent) transparent; }
 .sys.v2 .procs { gap: 2px; }
 .sys.v2 .procs li { padding: 3px 0; }
@@ -830,7 +827,7 @@ svg { shape-rendering: geometricPrecision; }
 /* Trợ lý: bố cục flex — tiêu đề, cảnh báo và ô nhập luôn giữ nguyên; chỉ khung tin nhắn / danh sách lịch sử
    co lại để vừa phần chiều cao còn lại của island (không trừ số px cố định nên không bao giờ đẩy ô nhập ra ngoài). */
 /* Cây trợ lý nằm trong .assistant-mount (display: contents; "none" khi giữ cây ở tab khác): bộ chọn phải đi qua lớp bọc đó. */
-.scroll:has(> .assistant-mount:not([style*="none"]) > .ai) { display: flex; flex-direction: column; overflow: hidden; }
+.scroll:has(> .assistant-mount:not(.is-off) > .ai) { display: flex; flex-direction: column; overflow: hidden; }
 .scroll > .assistant-mount > .ai { flex: 1 1 auto; min-height: 0; }
 .scroll > .assistant-mount > .ai > * { flex: none; }
 .scroll > .assistant-mount > .ai > .ai-thread { flex: 0 1 auto; min-height: 64px; }
@@ -919,7 +916,7 @@ svg { shape-rendering: geometricPrecision; }
   .scroll { -webkit-mask-image: linear-gradient(to bottom, transparent 0, var(--ai-bg) var(--fade-top), var(--ai-bg) calc(100% - var(--fade-bot)), transparent 100%);
     mask-image: linear-gradient(to bottom, transparent 0, var(--ai-bg) var(--fade-top), var(--ai-bg) calc(100% - var(--fade-bot)), transparent 100%);
     animation-name: scroll-fade; animation-timing-function: linear; animation-fill-mode: both; animation-timeline: scroll(self); }
-  .scroll:has(> .assistant-mount:not([style*="none"]) > .ai) { -webkit-mask-image: none; mask-image: none; animation-name: none; }
+  .scroll:has(> .assistant-mount:not(.is-off) > .ai) { -webkit-mask-image: none; mask-image: none; animation-name: none; }
 }
 @keyframes scroll-fade { 0% { --fade-top: 0px; --fade-bot: 20px; } 6% { --fade-top: 20px; --fade-bot: 20px; } 94% { --fade-top: 20px; --fade-bot: 20px; } 100% { --fade-top: 20px; --fade-bot: 0px; } }
 
@@ -987,7 +984,6 @@ html[data-motion="reduced"] .stage *, html[data-motion="reduced"] .stage *::befo
   .ring-bg, .g-track { stroke: GrayText; } .ring-fg, .g-val { stroke: Highlight; }
   .pill-empty, .step .dot, .eq b, .dots i, .wave i { background: CanvasText; }
   .badge-n { background: Highlight; color: HighlightText; outline: 1px solid HighlightText; }
-  .av-dot { background: Canvas; }
   .badge { outline: 1px solid ButtonText; outline-offset: -1px; }
 }
 

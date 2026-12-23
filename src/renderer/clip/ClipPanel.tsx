@@ -65,7 +65,7 @@ export function ClipPanelView(p: ClipPanelViewProps) {
       {/* Đang tắt: trạng thái trống bên dưới đã nói đủ, không lặp nhãn "Đang tắt" và đoạn riêng tư. */}
       {!(p.load === "ready" && state === "off") && <><header className="clp-head">
         <h3 className="clp-title">{t("title")}</h3>
-        <span className={`clp-state ${STATE_TONE[state]}`} role="group" aria-label={t("statusLabel")}>
+        <span className={`clp-state ${STATE_TONE[state]}`} role="group" aria-label={t("statusLabel")} title={t("privacy")}>
           <span className="clp-state-dot" aria-hidden="true" />{t(STATE_KEY[state])}
         </span>
       </header>
@@ -79,10 +79,11 @@ export function ClipPanelView(p: ClipPanelViewProps) {
       {p.load === "ready" && state !== "off" && (
         <>
           <SearchField value={p.query} onChange={p.onQuery} label={t("search")} clearLabel={t("clearSearch")} placeholder={t("searchPh")} />
-          <p className="clp-stats">
+          {/* Chỗ này đổi tạm thành lời phản hồi sau mỗi thao tác (người nhìn cũng thấy "Đã chép", không chỉ trình đọc màn hình). */}
+          {p.feedback ? <p className="clp-stats clp-fb" aria-hidden="true">{p.feedback}</p> : <p className="clp-stats">
             {t("count", { n: status?.count ?? 0 })}{(status?.pinned ?? 0) > 0 ? ` · ${t("pinnedN", { n: status!.pinned })}` : ""}
             {status?.lastSkip ? <span className="clp-skip"> · {t("skipped", { why: t(SKIP_KEY[status.lastSkip]) })}</span> : null}
-          </p>
+          </p>}
           {p.items.length === 0
             ? <EmptyState icon="clip" title={searching ? t("noMatch") : t("emptyTitle")} hint={searching ? t("noMatchHint") : undefined} />
             : (
@@ -163,6 +164,7 @@ export function ClipPanel({ api, now = Date.now }: ClipPanelProps) {
   useEffect(() => { if (firstQuery.current) { firstQuery.current = false; return; } void refresh(); }, [query, refresh]);
   useEffect(() => { if (!confirmClear) return; const h = setTimeout(() => setConfirmClear(false), 4000); return () => clearTimeout(h); }, [confirmClear]);
 
+  useEffect(() => { if (!feedback) return; const h = setTimeout(() => setFeedback(""), 2600); return () => clearTimeout(h); }, [feedback]);
   const say = (k: Parameters<Tc>[0]) => setFeedback(t(k));
   const act = (fn: () => Promise<void>) => { fn().catch(() => { if (alive.current) say("fbError"); }); };
 

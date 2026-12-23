@@ -1,7 +1,11 @@
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import type { MediaCap, MediaSessionBrief, MediaStateExt } from "../../core/ent-types";
 import type { MainModule, ModuleContext, ModuleHost } from "./host";
-import { spawnPs, writeScript } from "./ps";
+import { join } from "node:path";
+import { DATA_DIR } from "../paths";
+import { nativeProbeExe } from "../profiles/native-probe";
+import { MEDIA_CS, winrtRefs } from "./media-native";
+import { spawnLines, spawnPs, writeScript } from "./ps";
 import { isPowerSaving, onPowerSaving } from "../power";
 
 /**
@@ -334,6 +338,9 @@ export function createMedia(host: ModuleHost): MediaModule {
   let unEco: (() => void) | undefined;
   /** Lựa chọn autoPrimary gần nhất: gửi lại mỗi lần tiến trình được dựng. */
   let auto: boolean | undefined;
+  /** Bản exe từng thoát mà chưa in dòng nào (bị phần mềm diệt virus chặn, WinRT lỗi…): dùng PowerShell tới hết phiên app. */
+  let nativeBad = false;
+  const nativeExe = (): string | undefined => { const refs = nativeBad ? undefined : winrtRefs(); return refs && nativeProbeExe(join(DATA_DIR, "bin"), "media", MEDIA_CS, undefined, refs); };
   const send = (line: string) => { if (proc && !proc.stdin.destroyed && proc.exitCode === null) proc.stdin.write(line + "\n"); };
   return {
     id: "media",
@@ -343,7 +350,6 @@ export function createMedia(host: ModuleHost): MediaModule {
       // start() lần hai (không qua stop): giết bản cũ và gỡ nghe pin trước, không để lại tiến trình PowerShell mồ côi (B5).
       unEco?.(); unEco = undefined;
       const old = proc; proc = undefined; old?.kill();
-      const script = writeScript("media.ps1", MEDIA_SCRIPT);
       const publish = (full: FullState) => {
         last = full;
         const st = publicState(full);
@@ -351,7 +357,10 @@ export function createMedia(host: ModuleHost): MediaModule {
         if (st.status === "Playing") ctx.emit({ key: "now", priority: 1, persistent: true, summary: { icon: "music", text: st.title, sub: st.artist || st.app, tone: "info" }, data: { ...st, art: undefined } });
         else ctx.remove("now");
       };
-      const me = spawnPs(script, host.guard("media", (line: string) => {
+      const exe = nativeExe();
+      let spoke = false;
+      const onLine = host.guard("media", (line: string) => {
+        spoke = true;
         const r = parseMediaLine(line);
         if (r.kind === "ignore") return;
         if (r.kind === "art") {
@@ -363,8 +372,10 @@ export function createMedia(host: ModuleHost): MediaModule {
         briefs = r.sessions;
         const s = r.state;
         publish({ ...s, ...(art?.key === artKeyOf(s.rawApp, s.title, s.artist) ? { art: art.url } : {}) });
-      }));
+      });
+      const me = exe ? spawnLines(exe, [], onLine) : spawnPs(writeScript("media.ps1", MEDIA_SCRIPT), onLine);
       proc = me;
+      if (exe) { const bad = () => { if (!spoke && proc === me) nativeBad = true; }; me.on("exit", bad); me.on("error", (e) => { bad(); if (proc === me && me.pid === undefined) host.fail("media", e, true); }); }
       me.on("exit", () => { if (proc === me) host.fail("media", new Error("Tiến trình media đã thoát"), true); }); // exit của bản đã thay thế không làm hỏng bản mới
       send(`eco:${isPowerSaving() ? 1 : 0}`);
       if (auto !== undefined) send(`auto:${auto ? 1 : 0}`);

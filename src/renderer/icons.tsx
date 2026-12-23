@@ -47,11 +47,11 @@ export const FocusIcon = ({ size = 14 }: { size?: number }) => (<svg width={snap
 export const HideIcon = ({ size = 13 }: { size?: number }) => (<svg width={snapSize(size)} height={snapSize(size)} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeFor(snapSize(size))} strokeLinecap="round" aria-hidden="true" shapeRendering="geometricPrecision"><path d="m7 7 10 10M17 7 7 17" /></svg>);
 
 /** Ảnh đại diện agent: vòng tròn kính tráng gương, màu theo trạng thái, hình theo trạng thái. */
-/** Có icon ứng dụng thật (VS Code / app Claude / terminal): hiện icon đó + chấm trạng thái ở góc. */
+/** Có icon ứng dụng thật (VS Code / app Claude / terminal): chỉ hiện icon đó. Trạng thái đã có ở vòng quay, màu và dòng chữ của hàng; không đè thêm icon nhỏ. */
 export function AgentAvatar({ state, label, source }: { state: AgentState; label: string; source?: AgentSource }) {
   const icons = useAppIcons();
   const url = source ? icons[source] : undefined;
-  if (url) return <span className={`av app ${state}`} role="img" aria-label={label} title={label}><img src={url} alt="" width={22} height={22} draggable={false} /><span className="av-dot"><StateIcon state={state} size={10} /></span></span>;
+  if (url) return <span className={`av app ${state}`} role="img" aria-label={label} title={label}><img src={url} alt="" width={22} height={22} draggable={false} /></span>;
   return <span className={`av ${state}`} role="img" aria-label={label} title={label}><StateIcon state={state} size={16} still /></span>;
 }
 
@@ -77,8 +77,15 @@ const PATHS: Record<string, React.ReactElement> = {
   folder: <><path d="M3.5 7.5A2 2 0 0 1 5.5 5.5h3.6l2 2.2h7.4a2 2 0 0 1 2 2v7.8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2Z" /></>,
   note: <><path d="M7 3h6.5L19 8.5V19a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z" /><path d="M13 3.2V7a2 2 0 0 0 2 2h3.8M8.8 13h6.4M8.8 16.8h4" /></>,
   live: <g transform="translate(-1.6 0)"><path d="M8.2 4.2c3.1.3 5.3 2.6 5.3 5.6 0 .5.1.9.4 1.3l1.2 1.9c.2.3 0 .7-.4.7h-1.2v1.8a1.6 1.6 0 0 1-1.6 1.6h-1.6l-.6 2.7" /><path d="M17.6 9.4a3.6 3.6 0 0 1 0 5" /><path d="M20.2 7.2a7 7 0 0 1 0 9.4" /></g>,
-  shelf: <><path d="M4 14v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4" /><path d="M12 4v10m0 0-4-4m4 4 4-4" /></>,
-  clip: <><rect x="6" y="5" width="12" height="16" rx="2" /><path d="M9 5V3h6v2" /></>,
+  // Hộp lưu trữ (kệ tệp): khác hẳn mũi tên "tải xuống".
+  shelf: <><rect x="3.5" y="4.5" width="17" height="4.8" rx="1.6" /><path d="M5.2 9.3v8.2a2 2 0 0 0 2 2h9.6a2 2 0 0 0 2-2V9.3M10 13.2h4" /></>,
+  // Danh sách việc: khác dấu tích tròn của trạng thái "đã xong".
+  tasks: <><path d="m3.8 7 1.7 1.7 3-3.4M3.8 16l1.7 1.7 3-3.4M12.5 7.2h7.7M12.5 16.2h7.7" /></>,
+  // Hẹn lại: đồng hồ báo thức nhỏ kèm chữ z, khác "đồng hồ".
+  snooze: <><path d="M13.2 6.1A7.5 7.5 0 1 0 18.9 12" /><path d="M11.5 9.6v4l2.6 1.7M16 3.5h4.5L16 8.5h4.5" /></>,
+  // Bảng kẹp có dòng chữ: không còn giống cục pin.
+  clip: <><path d="M8.5 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-1.5" /><rect x="8.5" y="3" width="7" height="4" rx="1.4" /><path d="M8.8 12h6.4M8.8 16h4" /></>,
+  ruler: <><rect x="2.5" y="8" width="19" height="8" rx="2" /><path d="M7 8v3M11 8v4M15 8v3M18.5 8v2" /></>,
   phone: <path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2Z" />,
   sliders: <><path d="M4 7.5h8.5M16.5 7.5H20M4 16.5h3.5M11.5 16.5H20" /><circle cx="14.5" cy="7.5" r="2.2" /><circle cx="9.5" cy="16.5" r="2.2" /></>,
   gear: <><path d="M9.38 5.30L10.49 2.92L13.51 2.92L14.62 5.30L14.89 5.40L17.35 4.51L19.49 6.65L18.60 9.11L18.70 9.38L21.08 10.49L21.08 13.51L18.70 14.62L18.60 14.89L19.49 17.35L17.35 19.49L14.89 18.60L14.62 18.70L13.51 21.08L10.49 21.08L9.38 18.70L9.11 18.60L6.65 19.49L4.51 17.35L5.40 14.89L5.30 14.62L2.92 13.51L2.92 10.49L5.30 9.38L5.40 9.11L4.51 6.65L6.65 4.51L9.11 5.40Z" /><circle cx="12" cy="12" r="3.1" /></>,
@@ -105,6 +112,7 @@ const PATHS: Record<string, React.ReactElement> = {
   plus: <path d="M12 5v14M5 12h14" />,
   expand: <><path d="M14 4h6v6" /><path d="M20 4l-7 7" /><path d="M10 20H4v-6" /><path d="M4 20l7-7" /></>,
   shrink: <><path d="M20 4l-6 6" /><path d="M14 5v5h5" /><path d="M4 20l6-6" /><path d="M10 19v-5H5" /></>,
+  refresh: <><path d="M20 12a8 8 0 1 1-2.6-5.9L20 8.5" /><path d="M20 3.8v4.7h-4.7" /></>,
   history: <><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5" /><path d="M12 7v5l3 2" /></>,
   compose: <><path d="M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6" /><path d="M18.4 2.6a2 2 0 0 1 2.9 2.9L12 15l-4 1 1-4z" /></>,
   keyboard: <><rect x="3" y="6" width="18" height="12" rx="3" /><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10" /></>,

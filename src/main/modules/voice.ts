@@ -218,7 +218,13 @@ export function createVoice(emit: (ev: unknown) => void) {
   };
   const push = () => emit({ type: "voice", status: status() });
   let lastPush = 0;
-  const pushProgress = () => { const n = Date.now(); if (n - lastPush < 250) return; lastPush = n; push(); };
+  let lastShown = "";
+  /** Chỉ gửi khi con số hiện ra thật sự đổi: tải 190 MB có hàng nghìn khúc nhưng giao diện chỉ hiện phần trăm. */
+  const pushProgress = () => {
+    const n = Date.now(), k = `${progress?.step}|${progress?.pct}`;
+    if (k === lastShown || n - lastPush < 250) return;
+    lastShown = k; lastPush = n; push();
+  };
 
   /** Mô hình nên dùng cho mức chất lượng đã chọn (khi cài). "Tự động": máy có GPU NVIDIA → Chính xác. */
   const wantModel = (q: VoiceQuality): ModelKey => (q === "auto" ? (nvidia ? "accurate" : "fast") : q);

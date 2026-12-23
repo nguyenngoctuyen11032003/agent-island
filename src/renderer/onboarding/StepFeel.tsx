@@ -73,7 +73,7 @@ export function StepFeel({ ctx }: { ctx: StepCtx }) {
       {err && (
         <div className="ob-actions">
           <CallStatus state={{ status: "error", message: `${t("fSaveErr")}: ${err}` }} />
-          <Button size="sm" variant="ghost" icon="history" onClick={() => void flush()}>{t("retry")}</Button>
+          <Button size="sm" variant="ghost" icon="refresh" onClick={() => void flush()}>{t("retry")}</Button>
         </div>
       )}
     </div>

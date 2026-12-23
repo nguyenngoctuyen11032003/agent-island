@@ -149,12 +149,12 @@ export function ShelfTab({ items, setToast, settings }: { items: ShelfItem[]; se
               <b title={i.source}>{i.dir && <FolderIcon />}<span className="shelf-stem sens">{stem}</span>{ext && <span className="shelf-ext">{ext}</span>}</b>
               <small className="shf-meta">
                 {i.missing ? t("fileMissing") : i.dir ? t("folder") : cfg.showSize ? formatBytes(i.size) : null}
-                {!i.missing && cfg.showSize && !i.dir && " · "}
+                {!i.missing && (i.dir || cfg.showSize) && " · "}
                 {!i.missing && <ModeSwitch e={i} now={now} t={sh} onSwitch={(e) => void onSwitch(e)} />}
               </small>
               {i.note && !i.missing && <small className="shf-note">{noteText(sh, i.note)}</small>}
             </div>
-            {!i.dir && !i.missing && <Button size="sm" variant="primary" disabled={sending !== null && sending !== i.id} loading={sending === i.id} onClick={() => void send(i.id)}>{t("sendToPhone")}</Button>}
+            {!i.dir && !i.missing && <Button size="sm" variant="secondary" disabled={sending !== null && sending !== i.id} loading={sending === i.id} onClick={() => void send(i.id)}>{t("sendToPhone")}</Button>}
             {!i.missing && <Button size="sm" variant="ghost" onClick={() => act(() => api.reveal(i.id))}>{t("reveal")}</Button>}
             <IconButton icon="x" size={14} label={`${t("remove")}: ${i.name}`} onClick={() => act(() => api.remove(i.id))} />
           </li>

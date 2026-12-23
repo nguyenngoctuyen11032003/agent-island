@@ -81,7 +81,7 @@ export function CalendarTab({ now, setToast, snap }: IslandTabProps) {
           <h2>{t("calendar.today")}</h2>
           <span className="cal-date">{dayLabel(now, lang)}</span>
         </div>
-        <IconButton className="cal-refresh" icon="history" label={t("calendar.refresh")} onClick={refresh} loading={state.loading} />
+        <IconButton className="cal-refresh" icon="refresh" label={t("calendar.refresh")} onClick={refresh} loading={state.loading} />
       </header></InVhead>
 
       {(moduleOff || broken.length > 0 || oldest !== undefined || accounts.offline || accounts.needsAuth.length > 0) && (

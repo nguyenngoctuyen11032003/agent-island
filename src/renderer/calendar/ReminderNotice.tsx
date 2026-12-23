@@ -62,7 +62,7 @@ export function ReminderNotice({ a, now, onOpen, detail }: { /** Chuột đang t
           </>
         )}
         {r && (
-          <IconButton icon="clock" label={tc("snooze")} aria-haspopup="menu" aria-expanded={snoozing} onClick={stop(() => setSnoozing((s) => !s))} />
+          <IconButton icon="snooze" label={tc("snooze")} aria-haspopup="menu" aria-expanded={snoozing} onClick={stop(() => setSnoozing((s) => !s))} />
         )}
         {r && (
           <IconButton icon="x" label={t("calendar.dismiss")} onClick={stop(() => { void cal.dismiss(r.key).catch(() => {}); })} />
