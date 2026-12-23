@@ -15,12 +15,12 @@ export function linkPermissionWaits(store: SessionStore, broker: PermissionBroke
   const closed = broker.onClosed;
   broker.onClosed = (v, reason) => {
     closed(v, reason);
-    if (reason === "closed" && !v.envLabel) store.permissionResolved(v.sessionId);
+    if (reason === "closed" && !v.envLabel) store.permissionResolved(v.sessionId, v.agentId ?? "");
   };
   const decided = broker.onDecided;
   broker.onDecided = (v, result, opts, by) => {
     if (result === "deny") store.permissionDenied(v);
-    if (result !== "terminal") store.permissionResolved(v.sessionId);
+    if (result !== "terminal") store.permissionResolved(v.sessionId, v.agentId ?? "");
     decided(v, result, opts, by);
   };
 }

@@ -1,5 +1,5 @@
 import { existsSync, rmSync, statSync } from "node:fs";
-import { closeDenied, holdWaiting, reduce, resolvePermissionWait, shiftClock, tick, type HeldPermission } from "../core/reducer";
+import { closeDenied, dropSubWait, holdWaiting, reduce, resolvePermissionWait, shiftClock, tick, type HeldPermission } from "../core/reducer";
 import { stalePermsFor } from "../core/notify-class";
 import { HISTORY_MS, type AgentEvent, type AgentSource, type Session } from "../core/types";
 import { SESSIONS_FILE } from "./paths";
@@ -113,10 +113,10 @@ export class SessionStore {
   }
 
   /** Thẻ quyền của phiên đã được trả lời: bỏ trạng thái "chờ" ngay (E2E-06). */
-  permissionResolved(id: string) {
+  permissionResolved(id: string, agentId?: string) {
     const s = this.sessions.get(id);
-    if (!s || this.heldPermissions().some((p) => p.sessionId === id)) return; // còn yêu cầu khác: vẫn chờ
-    const next = resolvePermissionWait(s);
+    if (!s) return;
+    const next = this.heldPermissions().some((p) => p.sessionId === id) ? (agentId ? dropSubWait(s, agentId) : s) : resolvePermissionWait(s, agentId); // còn yêu cầu khác: vẫn chờ
     if (next === s) return;
     const before = new Map(this.sessions);
     this.sessions.set(id, next);

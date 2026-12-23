@@ -93,6 +93,26 @@ describe("hai yêu cầu của hai agent, island đã trả thẻ về terminal"
   });
 });
 
+describe("hai agent phụ cùng xin quyền, cả hai thẻ đã trả về terminal (hết 590 s)", () => {
+  const both = () => {
+    apply(ev("prompt", 0)); for (const [i, a] of ["x", "y"].entries()) { apply(ev("subagent_start", 1 + i, { agentId: a })); apply(ev("tool_start", 10 + i, { toolName: "Bash", toolUseId: a, toolSummary: "npm test", agentId: a })); }
+    return [ask(20, "Bash", "x"), ask(30, "Bash", "y")] as const;
+  };
+  it("trả lời một bên không giấu bên còn lại; trả lời nốt thì hết", () => {
+    for (const p of both()) broker.decide(p.req.id, "terminal");
+    apply(ev("tool_end", 9000, { toolName: "Bash", toolUseId: "x", agentId: "x" }));
+    expect(s()).toMatchObject({ state: "waiting", waitingAgentId: "y", waitingSince: NOW + 30 });
+    apply(ev("tool_end", 9500, { toolName: "Bash", toolUseId: "y", agentId: "y" }));
+    expect(s()).toMatchObject({ state: "running", waitingAgentId: undefined });
+  });
+  it("một bên ở terminal, một bên cho phép trên island (lệnh còn chạy): chỉ còn chờ bên ở terminal", () => {
+    const [x, y] = both(); broker.decide(x.req.id, "terminal"); broker.decide(y.req.id, "allow");
+    expect(s()).toMatchObject({ state: "waiting", waitingAgentId: "x" });
+    apply(ev("tool_end", 9000, { toolName: "Bash", toolUseId: "x", agentId: "x" }));
+    expect(s().state).toBe("running");
+  });
+});
+
 describe("sự kiện cũ tới muộn không gỡ thẻ đang chặn", () => {
   it("prompt và tool_end bản trùng đọc lại từ spool (hook hết 500 ms chờ) khi thẻ mới đã hiện", () => {
     apply(ev("prompt", 0)); apply(ev("tool_start", 10, { toolName: "Bash", toolUseId: "a", toolSummary: "npm test" })); apply(ev("tool_end", 20, { toolName: "Bash", toolUseId: "a", toolSummary: "npm test" }));

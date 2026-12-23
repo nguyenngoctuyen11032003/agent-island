@@ -97,8 +97,8 @@ export function reduce(prev: Session | undefined, e: AgentEvent): Session {
       const parked = mainParked(s, e);
       if (!timelineOnly && !parked) {
         if (!otherWaiting) {
-          s.state = e.agentId && s.state === "waiting" ? resumeState(s) : "running"; // quay lại running sau waiting
-          clearWait(s);
+          if (e.agentId && s.state === "waiting") answered(s, e.agentId);
+          else { s.state = "running"; clearWait(s); } // quay lại running sau waiting
         }
         s.currentAction = label;
         if (!e.agentId) { s.doneAt = undefined; s.followUp = undefined; } // agent chính đã làm tiếp: câu hỏi cũ hết hiệu lực
@@ -153,7 +153,7 @@ export function reduce(prev: Session | undefined, e: AgentEvent): Session {
         // (tool được duyệt đã chạy xong). Còn tool mở (chính tool đang chờ duyệt) thì vẫn giữ "chờ".
         // Biết đích xác thông báo nói tới công cụ nào thì chỉ xét các công cụ đó (lệnh Agent của agent chính mở suốt lúc agent phụ làm việc).
         if (s.state !== "waiting") { s.state = "running"; clearWait(s); }
-        else if (waitAnswered(s, e)) { s.state = resumeState(s); clearWait(s); }
+        else if (waitAnswered(s, e)) answered(s, s.waitingAgentId);
         // Nhãn "đang làm": công cụ vừa xong mà công cụ khác còn chạy thì nói về cái CÒN chạy.
         const live = lastOpenTool(s);
         if (live) s.currentAction = live.label;
@@ -200,6 +200,7 @@ export function reduce(prev: Session | undefined, e: AgentEvent): Session {
         if (e.backgroundTasks) reconcileSubagents(s, e);
         // Agent chính xong nhưng agent phụ nền vẫn đang xin quyền ở terminal: vẫn "cần bạn"; trả lời xong thì về "xong".
         if (subWaiting(s)) s.state = "waiting";
+        else if (s.state === "waiting") answered(s, undefined);
         else { s.state = "done"; clearWait(s); }
       }
       addItem(s, { kind: "stop", ts: e.ts, label: e.message ? `Xong: ${e.message}` : "Xong lượt", depth: 0 }, e);
@@ -247,7 +248,7 @@ export function reduce(prev: Session | undefined, e: AgentEvent): Session {
         sub.openTools = 0;
         sub.waiting = undefined;
         // Yêu cầu đang chờ chính là của subagent này: không còn nữa.
-        if (s.waitingAgentId === sub.id) { clearWait(s); if (s.state === "waiting") s.state = resumeState(s); }
+        if (s.waitingAgentId === sub.id) { if (s.state === "waiting") answered(s, sub.id); else clearWait(s); }
       }
       if (sub) trimSubagents(s);
       const open = (sub && s.timeline.find((t) => t.kind === "subagent" && t.open && t.agentId === sub!.id))
@@ -411,11 +412,20 @@ function closeOpenItems(s: Session, ts: number, keepSubagents = false) {
  * Người dùng đã trả lời thẻ quyền (Cho phép/Từ chối) ở island/điện thoại: phiên thôi "chờ" ngay, không đợi sự kiện kế tiếp
  * (tool được duyệt có thể chạy rất lâu mới có PostToolUse). Chỉ đổi khi đang chờ vì quyền; trả về chính `s` nếu không đổi.
  */
-export function resolvePermissionWait(prev: Session): Session {
+export function resolvePermissionWait(prev: Session, agentId?: string): Session {
   if (prev.state !== "waiting" || (prev.waitingReason !== "permission" && prev.waitingPerm === undefined)) return prev;
+  // Lần chờ đang mô tả là của agent KHÁC (yêu cầu của nó đã trả về terminal): vẫn chờ, chỉ gỡ dấu của agent vừa được trả lời.
+  if (agentId !== undefined && prev.waitingAgentId && agentId !== prev.waitingAgentId && prev.subagents.some((x) => x.id === prev.waitingAgentId && x.waiting)) return dropSubWait(prev, agentId);
   const s = clone(prev);
-  s.state = resumeState(s);
-  clearWait(s);
+  answered(s, prev.waitingAgentId);
+  return s;
+}
+
+/** Yêu cầu của một agent phụ đã được trả lời trong khi phiên còn chờ yêu cầu khác. Trả chính `s` nếu không đổi. */
+export function dropSubWait(prev: Session, agentId: string): Session {
+  if (!prev.subagents.some((x) => x.id === agentId && x.waiting)) return prev;
+  const s = clone(prev);
+  s.subagents.find((x) => x.id === agentId)!.waiting = undefined;
   return s;
 }
 
@@ -510,6 +520,26 @@ const resumeState = (s: Session): "done" | "running" => (s.doneAt !== undefined 
 
 /** Sự kiện công cụ của AGENT PHỤ khi agent chính đã dừng hẳn (xong lượt, hoặc bị ngắt sau khi đã có lượt). */
 const mainParked = (s: Session, e: AgentEvent): boolean => !!e.agentId && (s.state === "done" || (s.state === "idle" && s.turnStartedAt !== undefined));
+
+/**
+ * Yêu cầu của `agentId` (rỗng = agent chính) đã được trả lời. Còn agent phụ khác cũng đang chờ bạn thì phiên chuyển sang chờ bên chờ lâu nhất,
+ * không thì hết chờ. Cần cho lúc island không giữ thẻ (đã trả về terminal): trả lời một bên không được giấu bên còn lại.
+ */
+function answered(s: Session, agentId: string | undefined) {
+  const rest = s.subagents.filter((x) => x.endedAt === undefined && x.waiting && x.id !== agentId).map((x) => ({ x, w: x.waiting! }));
+  clearWait(s);
+  s.state = resumeState(s);
+  if (!rest.length) return;
+  for (const { x, w } of rest) x.waiting = w;
+  const next = rest.reduce((a, b) => (b.w.since < a.w.since ? b : a));
+  s.state = "waiting";
+  s.waitingAgentId = next.x.id;
+  s.waitingReason = next.w.reason;
+  s.waitingSince = next.w.since;
+  s.waitingMessage = next.w.message;
+  const open = openTools(s).filter((t) => t.agentId === next.x.id && t.toolUseId).map((t) => t.toolUseId!);
+  if (open.length) s.waitingTools = open;
+}
 
 /** Bên đang chờ bạn là một agent phụ còn chạy (không phải agent chính). */
 const subWaiting = (s: Session): boolean => s.state === "waiting" && !!s.waitingAgentId && s.subagents.some((x) => x.id === s.waitingAgentId && x.endedAt === undefined);
@@ -635,7 +665,7 @@ function expireSubagents(s: Session, now: number, pidAlive?: boolean, awakeSince
       x.endedAt = x.lastEventAt ?? x.startedAt; x.endReason = "expired"; x.currentAction = undefined; x.openTools = 0; x.waiting = undefined;
       closeAgentItems(n, x.id, x.endedAt);
       // Subagent hết hạn chính là bên đang chờ duyệt: bỏ thông tin chờ, không để phiên kẹt "waiting" mà không còn lý do (giống SubagentStop).
-      if (n.waitingAgentId === x.id) { clearWait(n); if (n.state === "waiting") n.state = resumeState(n); }
+      if (n.waitingAgentId === x.id) { if (n.state === "waiting") answered(n, x.id); else clearWait(n); }
     }
   }
   trimSubagents(n);
