@@ -4,6 +4,7 @@ Ghi chú theo vùng. Tài liệu đã lưu trữ (lịch sử, không còn là h
 
 ## Báo cáo và kiểm kê hiện hành
 - `final-report.md` — báo cáo cuối của đợt hoàn thiện trước (số liệu test trong đó là của thời điểm viết).
+- `ra-soat-cai-dat.md` — rà soát từng điều khiển của trang Cài đặt (2026-12-23): loại, mức đã kiểm, lỗi đã sửa và việc để lại.
 - `audit-baseline.md`, `audit-findings.md`, `audit-perf.md` — kiểm kê, phát hiện và số đo của đợt rà soát hiện tại.
 - `report-M7.md` … `report-M9.md` — báo cáo các gói gần nhất; `report-M0/M1/M6.md` còn được tài liệu khác trỏ tới.
 - `perf-baseline.md`, `visual-regression.md`, `e2e.md`, `a11y.md` — đo hiệu năng, hồi quy hình ảnh, kiểm thử thao tác thật, trợ năng.

@@ -127,11 +127,10 @@ export function progress(s: OnbState): Progress {
 /** Bản vá cài đặt khi xong hoặc thoát: luôn đánh dấu đã làm quen để không hiện lại lần sau (vào lại từ Cài đặt). */
 export function finishPatch(_s: OnbState): { onboarded: true } { return { onboarded: true }; }
 
-/** Bản vá cho mảnh `ui` (hotzone/urgentSound/scheme) từ các lựa chọn bước "Vị trí và độ nhạy". */
+/** Bản vá cho mảnh `ui` (hotzone/scheme; âm thanh lưu ở `settings.sound` cấp gốc, xem StepFeel) từ các lựa chọn bước "Vị trí và độ nhạy". */
 export function uiPatchFromFeel(patch: Partial<FeelState>, current: { hotzone: { widthPx: number; heightPx: number; delayMs: number } }) {
   const out: Record<string, unknown> = {};
   if (patch.delayMs !== undefined) out.hotzone = { ...current.hotzone, delayMs: patch.delayMs };
-  if (patch.sound !== undefined) out.urgentSound = patch.sound;
   if (patch.scheme !== undefined) out.scheme = patch.scheme;
   return out;
 }

@@ -8,6 +8,7 @@ import { PermSettings } from "../perm";
 import { RemoteSection } from "../remote";
 import { Group, Num, Row, TextIn, Toggle } from "../settings-ui";
 import { HotkeyInput } from "../HotkeyInput";
+import { coreHotkeys, featureHotkeys } from "../profiles/settings/other-hotkeys";
 import { CodexSettings, codexIndex } from "./codex";
 import { ApproveOnIsland, HookClaude } from "./hook-claude";
 import { sec } from "./sec";
@@ -86,7 +87,7 @@ function sessionsGroup(p: SettingsTabProps, a: AgentsSettings, k: K, save: Save)
       <Row title={k("hideOlder")} desc={k("hideOlderD")}><Num v={a.sessions.hideOlderHours} min={0} max={720} unit={k("hours")} set={(n) => save({ sessions: { ...a.sessions, hideOlderHours: n } })} /></Row>
       <Row title={k("nextHotkey")} desc={k("nextHotkeyD")}>
         <HotkeyInput v={a.sessions.nextNeedsHotkey} vi={p.lang === "vi"} def={DEFAULT_AGENTS_SETTINGS.sessions.nextNeedsHotkey}
-          others={[{ label: p.lang === "vi" ? "Bung / thu island" : "Toggle island", v: s.hotkey }, { label: p.lang === "vi" ? "Trợ lý" : "Assistant", v: s.assistantHotkey }, { label: p.lang === "vi" ? "Tìm nhanh" : "Quick search", v: s.launcherHotkey }, { label: p.lang === "vi" ? "Nói để ra lệnh" : "Push to talk", v: s.voiceHotkey }, { label: p.lang === "vi" ? "Nói chuyện trực tiếp" : "Talk live", v: s.liveHotkey }]}
+          failed={p.ctx.d.hotkeyFailed} others={[...coreHotkeys(p.settings as Record<string, unknown>, p.lang === "vi"), ...featureHotkeys(p.settings as Record<string, unknown>, p.lang === "vi", "nextNeeds")]}
           onChange={(v) => save({ sessions: { ...a.sessions, nextNeedsHotkey: v } })} />
       </Row>
     </Group>

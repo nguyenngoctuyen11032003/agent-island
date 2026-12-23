@@ -1,5 +1,5 @@
 import { PROFILE_CHANNELS, type Profile, type ProfileId, type ProfileSettings } from "../../core/profile-types";
-import { mergeProfiles } from "../../core/profile-detect";
+import { builtinPatchOf, mergeProfiles } from "../../core/profile-detect";
 import { applySettings } from "../app/settings-apply";
 import { bindProfile, profileApi } from "../modules/profile";
 import { fragmentOf, mergeFeatures } from "../settings-fragments";
@@ -50,10 +50,12 @@ export function register(ctx: FeatureContext): void {
     const s = settings();
     const id = typeof r.id === "string" ? r.id : "";
     if (BUILTIN.has(id)) {
-      // Sửa hồ sơ dựng sẵn: chỉ lưu phần vá.
-      const { name, enabled, enterMs, exitMs, rule, policy } = r;
-      const next = await commit({ builtinPatch: { ...s.builtinPatch, [id]: { ...(name !== undefined ? { name } : {}), ...(enabled !== undefined ? { enabled } : {}), ...(enterMs !== undefined ? { enterMs } : {}), ...(exitMs !== undefined ? { exitMs } : {}), ...(rule !== undefined ? { rule } : {}), ...(policy !== undefined ? { policy } : {}) } } as ProfileSettings["builtinPatch"] });
-      return next?.builtinPatch[id as ProfileId] ? { ok: true, id } : { ok: false, error: "invalid" };
+      // Sửa hồ sơ dựng sẵn: chỉ lưu phần KHÁC gốc; đưa về đúng như gốc thì bỏ hẳn bản vá.
+      const { [id as ProfileId]: _old, ...rest } = s.builtinPatch;
+      const diff = builtinPatchOf(r as Partial<Profile>);
+      const wants = Object.keys(diff).length > 0;
+      const next = await commit({ builtinPatch: (wants ? { ...rest, [id]: diff } : rest) as ProfileSettings["builtinPatch"] });
+      return next && (!wants || next.builtinPatch[id as ProfileId]) ? { ok: true, id } : { ok: false, error: "invalid" };
     }
     if (!CUSTOM.test(id) && id !== "") return { ok: false, error: "invalid" };
     if (s.custom.length >= 20 && !s.custom.some((c) => c.id === id)) return { ok: false, error: "limit" };

@@ -80,6 +80,26 @@ function cloneProfile(p: Profile): Profile {
   return { ...p, rule: rl, policy: { ...p.policy } };
 }
 
+/**
+ * Phần người dùng thật sự đổi so với hồ sơ dựng sẵn gốc (giống hệt → {}). Chỉ lưu phần này: lưu cả hồ sơ sẽ đóng băng mọi giá trị
+ * mặc định và làm nhãn "Đã chỉnh" không bao giờ mất dù đã đưa về như cũ.
+ */
+export function builtinPatchOf(p: Partial<Pick<Profile, "id" | "name" | "enabled" | "enterMs" | "exitMs" | "rule" | "policy">>): Record<string, unknown> {
+  const base = builtinProfiles({ builtinPatch: {} } as unknown as ProfileSettings).find((x) => x.id === p.id);
+  const out: Record<string, unknown> = {};
+  if (!base) return out;
+  for (const k of ["name", "enabled", "enterMs", "exitMs"] as const) if (p[k] !== undefined && p[k] !== base[k]) out[k] = p[k];
+  for (const k of ["rule", "policy"] as const) if (p[k] !== undefined && !sameValue(p[k], base[k])) out[k] = p[k];
+  return out;
+}
+/** So sánh sâu, không phụ thuộc thứ tự khóa; khóa `undefined` coi như không có. */
+function sameValue(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (!a || !b || typeof a !== "object" || typeof b !== "object" || Array.isArray(a) !== Array.isArray(b)) return false;
+  const x = a as Record<string, unknown>, y = b as Record<string, unknown>;
+  return [...new Set([...Object.keys(x), ...Object.keys(y)])].every((k) => sameValue(x[k], y[k]));
+}
+
 /** 8 hồ sơ chính + 2 lớp phủ dựng sẵn, đã áp `builtinPatch` (kể cả hồ sơ bị tắt, để danh sách cài đặt còn hiện). "normal" luôn bật, không trễ. */
 export function builtinProfiles(settings: ProfileSettings): Profile[] {
   return DEFS.map((d) => {

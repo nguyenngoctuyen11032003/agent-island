@@ -167,7 +167,7 @@ describe("mô hình bước: lựa chọn", () => {
   it("bản vá mảnh ui giữ nguyên bề rộng/cao vùng nóng, chỉ đổi trường được chọn", () => {
     const cur = { hotzone: { widthPx: 320, heightPx: 6, delayMs: 120 } };
     expect(uiPatchFromFeel({ delayMs: 250 }, cur)).toEqual({ hotzone: { widthPx: 320, heightPx: 6, delayMs: 250 } });
-    expect(uiPatchFromFeel({ sound: true }, cur)).toEqual({ urgentSound: true });
+    expect(uiPatchFromFeel({ sound: true }, cur)).toEqual({}); // âm thanh lưu ở settings.sound
     expect(uiPatchFromFeel({ scheme: "dark" }, cur)).toEqual({ scheme: "dark" });
     expect(uiPatchFromFeel({}, cur)).toEqual({});
   });

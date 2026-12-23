@@ -95,7 +95,7 @@ export function Progress({ pct, label }: { pct: number; label: string }) {
   );
 }
 /** Thanh trượt: kéo thì xem trước ngay (local), thả tay mới lưu (không ghi file liên tục). */
-export function Slider({ v, min, max, unit, label, onCommit, onPreview }: { v: number; min: number; max: number; unit: string; label: string; onCommit(n: number): void; onPreview?(n: number): void }) {
+export function Slider({ v, min, max, step, unit, label, onCommit, onPreview }: { v: number; min: number; max: number; step?: number; unit: string; label: string; onCommit(n: number): void; onPreview?(n: number): void }) {
   const rowTitle = useContext(RowTitle);
   const [x, setX] = useState(v);
   const [drag, setDrag] = useState(false);
@@ -103,7 +103,7 @@ export function Slider({ v, min, max, unit, label, onCommit, onPreview }: { v: n
   const commit = () => { setDrag(false); if (x !== v) onCommit(x); };
   return (
     <span className="sl">
-      <input type="range" min={min} max={max} value={x} aria-label={rowTitle || label} aria-valuetext={`${x}${unit}`} style={{ ["--p" as string]: `${((x - min) / (max - min)) * 100}%` }}
+      <input type="range" min={min} max={max} step={step} value={x} aria-label={rowTitle || label} aria-valuetext={`${x}${unit}`} style={{ ["--p" as string]: `${((x - min) / (max - min)) * 100}%` }}
         onChange={(e) => { setDrag(true); setX(+e.target.value); onPreview?.(+e.target.value); }}
         onPointerUp={commit} onKeyUp={commit} onBlur={() => drag && commit()} />
       <output>{x}{unit}</output>
