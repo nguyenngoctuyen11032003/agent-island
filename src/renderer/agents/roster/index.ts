@@ -1,5 +1,5 @@
 // Điểm vào của vùng roster (huy hiệu + bảng điểm danh agent, gồm subagent). Người tích hợp import từ đây (xem NOTES/agent-roster.md).
-export { RosterBadge, RosterBadgeView, useRosterAnnouncer, POLITE_GAP_MS, type RosterBadgeProps } from "./RosterBadge";
+export { RosterBadge, RosterBadgeView, RunningRing, useRosterAnnouncer, POLITE_GAP_MS, type RosterBadgeProps } from "./RosterBadge";
 export { RosterPanel, RosterPanelView, type RosterPanelProps } from "./RosterPanel";
 export { RosterIcon, ROSTER_ICON_NAMES, type RosterIconName } from "./icons";
 export { DICT as ROSTER_DICT, fmt as rosterFmt, makeRt, useRt, type Rt, type RosterKey } from "./i18n";

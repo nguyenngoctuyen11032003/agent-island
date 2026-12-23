@@ -21,7 +21,7 @@ import { viewSize } from "../../src/core/island-view";
 import { LangContext, type Lang } from "../../src/renderer/i18n";
 import { themeVars } from "../../src/renderer/themes";
 import { IslandFrame, BubblePair } from "../../src/renderer/island/index";
-import { Pill } from "../../src/renderer/Pill";
+import { Pill, bubbleBody } from "../../src/renderer/Pill";
 import { InboxBadge } from "../../src/renderer/InboxTab";
 import { Expanded } from "../../src/renderer/Expanded";
 import { AgentNotice, GenericNotice } from "../../src/renderer/Notice";
@@ -105,7 +105,7 @@ const noticeH = (): number => (legacy() ? 46 : noticeHeightFor(readTextScale()))
 const permMaxH = (): number => (legacy() ? 336 : permMaxHeightFor(readTextScale(), window.innerHeight));
 
 /** Đo bề rộng tự nhiên của viên thuốc giống hệt App.tsx (xem island/pill-measure.ts). */
-import { measurePillNatural } from "../../src/renderer/island/pill-measure";
+import { measureBubbleNatural, measurePillNatural } from "../../src/renderer/island/pill-measure";
 import { noticeHeightFor, permMaxHeightFor, pillHeightFor, readTextScale } from "../../src/renderer/island/text-scale-size";
 function PillShell({ lang, arb, children }: { lang: Lang; arb: ArbiterResult; children: ReactNode }) {
   const [nat, setNat] = useState(0);
@@ -225,6 +225,19 @@ function BubblesScene({ lang }: { lang: Lang }) {
   );
 }
 
+/** Nhạc + agent đang chạy (và khi đã hoán đổi): bong bóng tròn chỉ còn số trong vòng tiến trình. */
+const MEDIA_AGENT: Record<string, { n: number; swap?: boolean }> = { "bubbles-media-agent-1": { n: 1 }, "bubbles-media-agent-12": { n: 12 }, "bubbles-media-agent-100": { n: 100 }, "bubbles-agent-media": { n: 2, swap: true } };
+function MediaAgentScene({ lang, n, swap }: { lang: Lang; n: number; swap?: boolean }) {
+  const pair = [musicAct(), agentRunWith(n)] as const;
+  const [nat, setNat] = useState(0);
+  useLayoutEffect(() => { const b = document.querySelector<HTMLElement>("#__fx .iv-bubble.is-primary"); if (b) setNat(measureBubbleNatural(b)); });
+  return (
+    <Shell lang={lang} view="bubbles" clip="pill bubbles" size={viewSize("bubbles", { widthAvailable: 560, ...(nat ? { naturalW: nat } : {}) })}>
+      <BubblePair primary={pair[swap ? 1 : 0]} secondary={pair[swap ? 0 : 1]} onActivate={noop} onSwap={noop} renderBubble={(a, role) => bubbleBody(a, role, media(), roster({ running: n }))} />
+    </Shell>
+  );
+}
+
 const CORE_TABS = ["home", "assistant", "agents", "timer", "notes", "clip", "system", "shelf"];
 // ---------------------------------------------------------------------------------------------------------------- khung bung (trang chủ + mọi tab)
 let baseSnap: Snapshot | null = null;
@@ -293,7 +306,7 @@ export interface FxApi {
   mount(id: string, o: { lang: Lang; textScale: number }): Promise<void>;
 }
 const api: FxApi = {
-  ids: () => ({ pills: Object.keys(PILLS), notices: Object.keys(NOTICES), expanded: [...CORE_TABS, ...ISLAND_TABS.map((t) => t.id)].filter((x, i, a) => a.indexOf(x) === i).map((x) => `exp-${x}`).concat(["exp-home-dense"]).concat([...CORE_TABS, ...ISLAND_TABS.map((t) => t.id)].filter((x, i, a) => a.indexOf(x) === i).map((x) => `expfull-${x}`)), bubbles: ["bubbles-pair"] }),
+  ids: () => ({ pills: Object.keys(PILLS), notices: Object.keys(NOTICES), expanded: [...CORE_TABS, ...ISLAND_TABS.map((t) => t.id)].filter((x, i, a) => a.indexOf(x) === i).map((x) => `exp-${x}`).concat(["exp-home-dense"]).concat([...CORE_TABS, ...ISLAND_TABS.map((t) => t.id)].filter((x, i, a) => a.indexOf(x) === i).map((x) => `expfull-${x}`)), bubbles: ["bubbles-pair", ...Object.keys(MEDIA_AGENT)] }),
   async prepare() { await richSnap("vi"); },
   async mount(id, { lang, textScale }) {
     document.documentElement.style.setProperty("--ai-text-scale", String(textScale));
@@ -304,6 +317,7 @@ const api: FxApi = {
     if (PILLS[id]) node = <PillScene lang={lang} s={PILLS[id]!} />;
     else if (NOTICES[id]) node = <NoticeScene lang={lang} s={NOTICES[id]!} />;
     else if (id === "bubbles-pair") node = <BubblesScene lang={lang} />;
+    else if (MEDIA_AGENT[id]) node = <MediaAgentScene lang={lang} {...MEDIA_AGENT[id]!} />;
     else if (id === "exp-home-dense") node = <ExpandedScene key={id} lang={lang} view="home" snap={await richSnap(lang, true)} />;
     else if (id.startsWith("expfull-")) node = <ExpandedScene key={id} lang={lang} view={id.slice(8)} snap={await richSnap(lang)} full />;
     else if (id.startsWith("exp-")) node = <ExpandedScene key={id} lang={lang} view={id.slice(4)} snap={await richSnap(lang)} />;

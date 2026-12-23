@@ -33,3 +33,12 @@ export function measurePillNatural(p: HTMLElement): number {
   const w = [...kids, ...extras].reduce((t, k) => t + natural(k), 0) + gap * (kids.length + extras.length - 1) + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
   return Math.ceil(w);
 }
+
+/** Bề rộng tự nhiên của bong bóng CHÍNH (chế độ tách đôi): chữ tính theo bề rộng thật, không theo chỗ đang bị bóp. */
+export function measureBubbleNatural(b: HTMLElement): number {
+  const kids = (Array.from(b.children) as HTMLElement[]).filter(inFlow);
+  if (!kids.length) return 0;
+  const cs = getComputedStyle(b);
+  const w = kids.reduce((t, k) => t + (k.classList.contains("iv-bubble-text") ? k.scrollWidth + 1 : k.offsetWidth), 0);
+  return Math.ceil(w + (parseFloat(cs.columnGap) || 0) * (kids.length - 1) + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight));
+}

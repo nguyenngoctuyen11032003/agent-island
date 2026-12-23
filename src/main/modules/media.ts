@@ -6,7 +6,7 @@ import { isPowerSaving, onPowerSaving } from "../power";
 
 /**
  * Media qua System Media Transport Controls (WinRT) cho mọi trình phát, gồm cả trình duyệt.
- * Tiến trình PowerShell thường trú (đọc mỗi 1,5 s trong tiến trình đó, chỉ in khi có thay đổi).
+ * Tiến trình PowerShell thường trú: sự kiện SMTC đánh thức ngay, kèm nhịp đọc dự phòng 1,5 s; chỉ in khi có thay đổi.
  * M5: liệt kê MỌI phiên (GetSessions), chọn phiên chính (ghim > đang phát gần nhất > phiên hệ thống > đã phát gần nhất),
  * `caps` thật từ GetPlaybackInfo().Controls, id ổn định = FNV-1a 32 bit của SourceAppUserModelId (xem mediaSessionId).
  * Lệnh qua stdin: toggle | next | prev | shuffle:1|0 | repeat:off|all|one | seek:<giây> | select:<id> (rỗng = bỏ ghim) | auto:1|0 | eco:1|0.
@@ -28,7 +28,7 @@ Add-Type -AssemblyName System.Runtime.WindowsRuntime
 $null=[Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager,Windows.Media.Control,ContentType=WindowsRuntime]
 $null=[Windows.Media.MediaPlaybackAutoRepeatMode,Windows.Media,ContentType=WindowsRuntime]
 $null=[Windows.Storage.Streams.IRandomAccessStreamWithContentType,Windows.Storage.Streams,ContentType=WindowsRuntime]
-Add-Type -TypeDefinition 'using System;using System.Threading;using System.Collections.Concurrent;public static class In{public static ConcurrentQueue<string> Q=new ConcurrentQueue<string>();public static volatile bool Closed;public static AutoResetEvent E=new AutoResetEvent(false);public static void Start(){var t=new Thread(()=>{string l;while((l=Console.In.ReadLine())!=null){Q.Enqueue(l);E.Set();}Closed=true;E.Set();});t.IsBackground=true;t.Start();}}'
+Add-Type -TypeDefinition 'using System;using System.Threading;using System.Collections.Concurrent;public static class In{public static ConcurrentQueue<string> Q=new ConcurrentQueue<string>();public static volatile bool Closed;public static AutoResetEvent E=new AutoResetEvent(false);public static volatile bool Sess=true;public static volatile bool Props;public static void OnSess(object a,object b){Sess=true;E.Set();}public static void OnProps(object a,object b){Props=true;E.Set();}public static void OnPlay(object a,object b){E.Set();}public static void Hook(Type t,object o,string ev,string h){try{var m=t.GetMethod("add_"+ev);m.Invoke(o,new object[]{Delegate.CreateDelegate(m.GetParameters()[0].ParameterType,typeof(In).GetMethod(h))});}catch{}}public static void Start(){var t=new Thread(()=>{string l;while((l=Console.In.ReadLine())!=null){Q.Enqueue(l);E.Set();}Closed=true;E.Set();});t.IsBackground=true;t.Start();}}'
 [In]::Start()
 $asTask=([System.WindowsRuntimeSystemExtensions].GetMethods()|?{$_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation` + "`" + String.raw`1'})[0]
 function Await($op,$t){$n=$asTask.MakeGenericMethod($t).Invoke($null,@($op));if(-not $n.Wait(4000)){return $null};$n.Result}
@@ -71,7 +71,10 @@ function Pick($list,$pin,$auto){
   return $null
 }
 $m=Await ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager])
-$last=''; $lp=0; $la=0; $ls=''; $artKey=''; $artTry=0; $eco=$false
+# Windows báo ngay khi có phiên mới / đổi bài / phát-dừng: sự kiện chỉ đánh thức vòng lặp, nhịp hỏi bên dưới là dự phòng nếu không gắn được.
+$tMgr=[Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]; $tSes=[Windows.Media.Control.GlobalSystemMediaTransportControlsSession]; $held=@()
+if($m){ [In]::Hook($tMgr,$m,'SessionsChanged','OnSess'); [In]::Hook($tMgr,$m,'CurrentSessionChanged','OnPlay') }
+$last=''; $lp=0; $la=0; $ls=''; $artKey=''; $artTry=0; $artLast=''; $eco=$false
 $quiet=0; $pinned=''; $auto=$true; $since=@{}; $lastPlay=@{}; $curS=$null
 while($true){
   # App đã thoát (stdin đóng, kể cả khi bị kill): tự thoát, không để tiến trình mồ côi.
@@ -103,6 +106,12 @@ while($true){
   }
   # Vừa điều khiển: đợi trình phát cập nhật rồi gửi trạng thái mới ngay (không chờ hết chu kỳ).
   if($acted){ Start-Sleep -Milliseconds 220; $last='' }
+  if([In]::Sess){
+    [In]::Sess=$false; $held=@($m.GetSessions())
+    foreach($x in $held){ [In]::Hook($tSes,$x,'MediaPropertiesChanged','OnProps'); [In]::Hook($tSes,$x,'PlaybackInfoChanged','OnPlay') }
+  }
+  # Thông tin bài vừa đổi: đọc lại ảnh bìa (trình duyệt thường gửi tên trước, ảnh sau).
+  if([In]::Props){ [In]::Props=$false; $artTry=0 }
   $nowMs=[DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
   $sys=$m.GetCurrentSession(); $sysApp=''; if($sys){ $sysApp=$sys.SourceAppUserModelId }
   $list=New-Object System.Collections.ArrayList; $seen=@{}
@@ -122,31 +131,37 @@ while($true){
   if($pinned -and -not $seen.ContainsKey($pinned)){ $pinned=''; $last='' }
   $prim=Pick $list $pinned $auto
   $curS=$null; if($prim){ $curS=$prim.obj }
-  if($prim -and -not $prim.props){ Start-Sleep -Milliseconds 1500; continue }
+  if($prim -and -not $prim.props){ Start-Sleep -Milliseconds 250; continue }
   if($prim){
     $sess=@(); foreach($e in $list){ $sess+=,@{id=$e.id;app=$e.app;title=$e.title;artist=$e.artist;status=$e.status;pos=$e.pos;dur=$e.dur;mask=$e.mask;shuf=$e.shuf;rep=$e.rep;sys=[int]$e.sys;ps=$e.ps;lp=$e.lp} }
     $o=@{primary=$prim.id;pinned=[bool]($pinned -and $pinned -eq $prim.id);sessions=$sess}
   } else { $o=@{none=$true} }
-  # Ảnh bìa: chỉ đọc khi đổi bài; trình duyệt thường cập nhật ảnh sau tên bài nên thử lại vài lần.
-  if($prim){
-    $tk=($prim.app,$prim.title,$prim.artist) -join '|'
-    if($tk -ne $artKey){ $artKey=$tk; $artTry=0 }
-    if($artTry -ge 0 -and $artTry -lt 6){
-      $artTry++
-      $a=Art $prim.props
-      if($a){ $artTry=-1; [Console]::Out.WriteLine((@{art=$a;key=$tk}|ConvertTo-Json -Compress)); [Console]::Out.Flush() }
-    }
-  }
   if($prim){ $key=($prim.id,$prim.title,$prim.artist,$prim.status,[int]($prim.pos/10),$pinned,$auto,(($list|%{$_.id+':'+$_.title+':'+$_.artist+':'+$_.status+':'+$_.mask+':'+$_.shuf+':'+$_.rep}) -join ';')) -join '|' } else { $key='none' }
   $jump=$false
   if($prim){ $exp=$lp; if($ls -eq 'Playing'){ $exp=$lp+($nowMs-$la)/1000 }; if([Math]::Abs($prim.pos-$exp) -gt 3){ $jump=$true } }
   if($key -ne $last -or $jump){ $last=$key; if($prim){ $lp=$prim.pos; $la=$nowMs; $ls=$prim.status }; [Console]::Out.WriteLine(($o|ConvertTo-Json -Compress -Depth 4)); [Console]::Out.Flush() }
+  # Ảnh bìa đọc SAU khi đã gửi tên bài (ảnh chậm không giữ chân tên bài). Chưa có ảnh thì thử lại dồn dập vài lần rồi thưa dần.
+  $artWait=$false
+  if($prim){
+    $tk=($prim.app,$prim.title,$prim.artist) -join '|'
+    if($tk -ne $artKey){ $artKey=$tk; $artTry=0; $artLast='' }
+    if($artTry -ge 0 -and $artTry -lt 12){
+      $artTry++
+      $a=Art $prim.props
+      if($a){ $artTry=-1; if($a -ne $artLast){ $artLast=$a; [Console]::Out.WriteLine((@{art=$a;key=$tk}|ConvertTo-Json -Compress)); [Console]::Out.Flush() } }
+      elseif($artTry -le 8){ $artWait=$true }
+    }
+  }
   # Ngủ tới khi hết nhịp hoặc có lệnh: lệnh mới (phát/tạm dừng/tua) được xử lý gần như tức thì.
   # Nhịp thích ứng: đang phát 1,5 s; không có gì phát quá 30 s thì 3 s (nhẹ CPU khi nghỉ; lệnh điều khiển vẫn xử lý ngay); tiết kiệm pin 4 s.
   $anyPlay=$false; foreach($e in $list){ if($e.status -eq 'Playing'){ $anyPlay=$true; break } }
   if($anyPlay){ $quiet=0 } else { $quiet++ }
   $nap=15; if($quiet -gt 20){ $nap=30 }; if($eco -and $nap -lt 40){ $nap=40 }
-  if([In]::Q.IsEmpty -and -not [In]::Closed){ [void][In]::E.WaitOne($nap*100) }
+  if($artWait){ $nap=2 }
+  if([In]::Q.IsEmpty -and -not [In]::Closed){
+    # Gộp loạt sự kiện dồn dập: chờ 40 ms rồi mới đọc (lệnh điều khiển thì xử lý ngay).
+    if([In]::E.WaitOne($nap*100) -and [In]::Q.IsEmpty){ Start-Sleep -Milliseconds 40; [void][In]::E.Reset() }
+  }
 }
 `;
 

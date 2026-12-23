@@ -2,7 +2,7 @@ import { heldNotice, noticeTarget } from "../core/notice-peek";
 import { MotionConfig, useReducedMotion } from "motion/react";
 import { shouldReduceMotion } from "../core/prefs";
 import { isWide, onWide, requestLive, setPinner } from "./liveBus";
-import { measurePillNatural } from "./island/pill-measure";
+import { measureBubbleNatural, measurePillNatural } from "./island/pill-measure";
 import { noticeHeightFor, permMaxHeightFor, pillHeightFor, readTextScale } from "./island/text-scale-size";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { chime } from "./sound";
@@ -562,6 +562,19 @@ export function App() {
     return () => { ro.disconnect(); mo.disconnect(); };
   }, [mode, cmode, bubblesOn, !!snap]);
 
+  // Tách đôi: bong bóng chính cũng co giãn theo tên bài / tên phiên (72–224 px) thay vì luôn 128 px làm cụt chữ.
+  const [bubbleNat, setBubbleNat] = useState(0);
+  useLayoutEffect(() => {
+    if (!bubblesOn) return;
+    const row = contentRef.current?.querySelector<HTMLElement>(".iv-bubbles");
+    if (!row) return;
+    const measure = () => { const b = row.querySelector<HTMLElement>(".iv-bubble.is-primary"); const w = b ? measureBubbleNatural(b) : 0; if (w > 0) setBubbleNat(w); };
+    const mo = new MutationObserver(measure);
+    mo.observe(row, { childList: true, subtree: true, characterData: true });
+    measure();
+    return () => mo.disconnect();
+  }, [bubblesOn, pairKey, swapped, uiState.ui.textScale]);
+
   const hasCountdown = !!(arb?.primary?.summary.countdownTo || arb?.secondary?.summary.countdownTo);
   // Chỉ viên thuốc có đếm ngược và thông báo cần giây ở cấp App; island bung để từng tab tự đếm (Tick) nên App không render lại mỗi giây.
   const now = useNow(mode === "notice" || (mode === "pill" && hasCountdown && !orb.active));
@@ -576,7 +589,7 @@ export function App() {
 
   // Kích thước theo ba trạng thái.
   const pillW = pillWidth(pillNat, { hasPrimary: !!arb?.primary, hasSecondary: !!arb?.secondary, notchWidth: layout.notchWidth });
-  const bubbleSize = bubblesOn ? viewSize("bubbles", { widthAvailable: Math.max(0, winW - 24) }) : null;
+  const bubbleSize = bubblesOn ? viewSize("bubbles", { widthAvailable: Math.max(0, winW - 24), ...(bubbleNat ? { naturalW: bubbleNat } : {}) }) : null;
   const ts = readTextScale();
   const pillH = pillHeightFor(ts, SIZE.pillH), noticeH2 = noticeHeightFor(ts, SIZE.noticeH), permMaxH = permMaxHeightFor(ts, winH, SIZE.permMaxH);
   const size = orb.view.disc ? { w: ORB_BODY, h: ORB_BODY, r: ORB_BODY / 2 } : bubbleSize ? { w: bubbleSize.w, h: bubbleSize.h, r: bubbleSize.r } : mode === "pill" ? { w: pillW, h: pillH, r: SIZE.pillH / 2 }

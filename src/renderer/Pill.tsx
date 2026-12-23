@@ -2,7 +2,7 @@ import type { Activity, ArbiterResult } from "../core/activity";
 import type { AgentRoster } from "../core/agent-roster";
 import type { AgentBoard } from "../core/agent-board";
 import type { SessionView } from "../core/types";
-import { RosterBadge } from "./agents/roster";
+import { RosterBadge, RunningRing } from "./agents/roster";
 import { counts, STATE_COLOR } from "./format";
 import { Icon, StateIcon } from "./icons";
 import { useT } from "./i18n";
@@ -262,6 +262,12 @@ export function Pill({ arb, sessions, dnd, now, onOpen, media, saving = false, r
   );
 }
 
+/** Một agent: tên phiên; nhiều agent: "Agent" (số đã nằm trong vòng, không lặp lại). */
+function AgentBubbleText({ n, name }: { n: number; name: string }) {
+  const t = useT();
+  return <span className={`iv-bubble-text${n === 1 ? " sens" : ""}`}>{n === 1 && name ? name : t("agents")}</span>;
+}
+
 /**
  * Nội dung một bong bóng (chế độ hai bong bóng) — cùng cách vẽ như viên thuốc: nhạc có ảnh bìa + sóng khi đang phát,
  * agent đang chạy có vòng xoay, còn lại là icon (bong bóng chính thêm chữ ngắn). Bong bóng phụ gọn: chỉ icon/ảnh.
@@ -271,19 +277,26 @@ export function bubbleBody(a: Activity, role: "primary" | "secondary", media: Me
   const m = isMedia ? (media ?? (a.data as MediaState | undefined)) : undefined;
   const c = TONE[a.summary.tone ?? "info"];
   const d = a.moduleId === "agents" ? (a.data as { source?: AgentSource; count?: number } | undefined) : undefined;
-  const size = role === "primary" ? 22 : 18;
+  const size = role === "primary" ? 24 : 18;
   if (m) {
     const playing = m.status === "Playing";
     return (
       <>
-        <Cover m={m} size={size} radius={6} />
+        {/* Bong bóng tròn: ảnh bìa tròn gần đầy khung, đồng tâm với mép; bong bóng chính: ô vuông bo góc. */}
+        <span className="iv-bubble-art"><Cover m={m} size={role === "primary" ? size : 28} radius={role === "primary" ? 7 : 14} /></span>
         {role === "primary" && <span className="iv-bubble-text sens">{a.summary.text || m.title}</span>}
-        {role === "primary" && <Wave active={playing} color="var(--fg)" bars={3} size={12} />}
+        {role === "primary" && <span className="iv-bubble-end"><Wave active={playing} color="var(--fg)" bars={3} size={12} /></span>}
       </>
     );
   }
   if (a.moduleId === "agents" && a.key === "running") {
-    return roster ? <RosterBadge roster={roster} board={board} variant="pill" hideDone silent /> : <RunRing n={d?.count ?? 1} color={c ?? "var(--ai-accent)"} />;
+    const n = board?.counts.running ?? roster?.totals.running ?? d?.count ?? 1;
+    return (
+      <>
+        <span className="iv-bubble-art"><RunningRing count={Math.max(1, n)} compact={role === "primary"} /></span>
+        {role === "primary" && <AgentBubbleText n={n} name={a.summary.text} />}
+      </>
+    );
   }
   return (
     <>
