@@ -197,6 +197,7 @@ export class ChatController {
   submit(convIdIn: string | null, textIn: string, mode: ChatMode, optsIn?: unknown): Promise<ReturnType<ChatController["send"]>> {
     if (mode !== "voice" || (!this.current && !this.waiting)) return Promise.resolve(this.send(convIdIn, textIn, mode, optsIn));
     this.waiting++;
+    const stops = this.stops;
     const job = this.turns.then(async () => {
       try {
         const cur = this.current;
@@ -205,6 +206,8 @@ export class ChatController {
           if (!same || cur.partial) await within(this.running, same ? this.d.yieldMs ?? YIELD_MS : ELSEWHERE_MS);
           if (same && this.current === cur) { cur.ctl.abort(); await this.running; this.interrupted = cur.convId; }
         }
+        // Người dùng đã bấm dừng trong lúc câu này còn chờ: dừng là dừng cả nó.
+        if (stops !== this.stops) return { ok: false, message: "Đã dừng." } as const;
         return this.send(convIdIn, textIn, mode, optsIn);
       } finally { this.waiting--; }
     });
@@ -212,6 +215,8 @@ export class ChatController {
     return job;
   }
   private waiting = 0;
+  /** Số lần bấm dừng: câu nói xếp hàng từ trước lần dừng gần nhất thì bỏ. */
+  private stops = 0;
 
   /**
    * Hành động có được tự chạy không (không chờ bấm thẻ): theo `autoAct` và phải có gốc trong LỜI của người dùng (core/auto-ground.ts), nên dữ liệu
@@ -402,6 +407,7 @@ export class ChatController {
    * Trả Promise xong khi lượt đã dọn xong (tiến trình con đã bị kill), tối đa `waitMs` để thoát app không bị treo. Main gọi lúc before-quit.
    */
   stop(waitMs = 5000): Promise<void> {
+    this.stops++;
     this.current?.ctl.abort();
     const running = this.running;
     if (!running) return Promise.resolve();

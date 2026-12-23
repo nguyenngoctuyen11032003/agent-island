@@ -119,3 +119,30 @@ describe("nói khi trợ lý đang trả lời", () => {
     t.turns[0]!.finish(); await t.idle();
   });
 });
+
+describe("dừng khi còn câu nói đang chờ", () => {
+  it("bấm dừng ⇒ cả câu đang trả lời lẫn câu đang chờ đều dừng; nói câu mới sau đó vẫn được trả lời", async () => {
+    const t = make({ task: null, manual: true, yieldMs: 60 });
+    const r = await t.c.submit(null, "kể chuyện dài đi", "voice") as { convId: string };
+    await t.settle(); t.turns[0]!.delta("Ngày xửa ngày xưa ");
+    const waiting = t.c.submit(r.convId, "à kể chuyện khác", "voice");
+    await t.settle(5);
+    void t.c.stop();
+    expect((await waiting).ok).toBe(false);
+    await t.settle(80);
+    expect(t.turns).toHaveLength(1);
+    expect((await t.c.submit(r.convId, "chào bạn", "voice")).ok).toBe(true);
+    await t.settle();
+    expect(t.turns).toHaveLength(2);
+    t.turns[1]!.finish(); await t.idle();
+  });
+  it("xóa cuộc trò chuyện khi còn câu nói chờ ⇒ không tự mọc ra cuộc mới", async () => {
+    const t = make({ task: null, manual: true, yieldMs: 60 });
+    const r = await t.c.submit(null, "kể chuyện dài đi", "voice") as { convId: string };
+    await t.settle(); t.turns[0]!.delta("Ngày xửa ");
+    const waiting = t.c.submit(r.convId, "à kể chuyện khác", "voice");
+    await t.c.stop(); t.store.remove(r.convId);
+    await waiting; await t.settle(80);
+    expect(t.store.list()).toHaveLength(0);
+  });
+});

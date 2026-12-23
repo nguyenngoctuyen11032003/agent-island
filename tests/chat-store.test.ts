@@ -2,7 +2,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { ChatStore, MAX_CONVERSATIONS, MAX_MESSAGES, titleFrom } from "../src/main/chat-store";
+import { toPast } from "../src/main/chat-controller";
+import { ChatStore, MAX_CONVERSATIONS, MAX_MESSAGES, migrate, titleFrom } from "../src/main/chat-store";
 
 let dir = ""; let file = "";
 beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "chat-")); file = join(dir, "c.json"); });
@@ -54,4 +55,19 @@ describe("ChatStore", () => {
     expect(s.append("nope", { role: "user", content: "x" })).toBeNull();
   });
   it("titleFrom", () => { expect(titleFrom("")).toBe("Cuộc trò chuyện mới"); expect(titleFrom("a".repeat(100))).toHaveLength(48); });
+});
+
+describe("tệp trò chuyện bị sửa/hỏng một phần", () => {
+  it("thẻ hành động sai dạng, tin thiếu mã ⇒ vẫn mở được và nhắn tiếp được cuộc đó", () => {
+    const c = migrate({ id: "c", title: "t", createdAt: 1, updatedAt: 1, messages: [
+      { role: "user", content: "hẹn giờ" },
+      { id: "a", role: "assistant", content: "", ts: 2, actions: "hỏng" },
+      { id: "b", role: "assistant", content: "", ts: 3, actions: [null, { state: "done" }, { action: { type: "timer", minutes: 5, label: "5′" }, state: "done" }] },
+      { id: "b", role: "assistant", content: "trùng mã", ts: "x" },
+    ] } as never);
+    expect(() => toPast(c.messages)).not.toThrow();
+    expect(toPast(c.messages).map((m) => m.content)).toEqual(["hẹn giờ", expect.stringContaining("5"), "trùng mã"]);
+    expect(new Set(c.messages.map((m) => m.id)).size).toBe(4);
+    expect(c.messages.every((m) => typeof m.id === "string" && Number.isFinite(m.ts))).toBe(true);
+  });
 });
