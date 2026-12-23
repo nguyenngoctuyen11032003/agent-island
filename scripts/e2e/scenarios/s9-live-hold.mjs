@@ -147,16 +147,28 @@ await S.run(async () => {
     S.ok("hộp quyền có nút quyết định cho người dùng", await c.eval("document.querySelectorAll('.aix-live-perms button').length >= 2"));
     await S.shot("s9-live-perm.png");
   }
-  // Bản nháp đang gõ: island KHÔNG thu khi chuột rời; thu có chủ ý rồi mở lại vẫn còn nháp.
+  // Bản nháp: bỏ ghim (chủ ý) ⇒ thu ngay, mở lại còn nguyên chữ; đang gõ mà chuột chỉ rời ra ⇒ KHÔNG thu.
+  const draftText = "bản nháp đang gõ dở";
+  const typeDraft = () => c.eval(`(()=>{const t=document.querySelector('.ai-input');const set=Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set;set.call(t,'');t.dispatchEvent(new Event('input',{bubbles:true}));set.call(t,${JSON.stringify(draftText)});t.dispatchEvent(new Event('input',{bubbles:true}))})()`);
+  const draftNow = () => c.eval("document.querySelector('.ai-input')?.value ?? ''");
+  const expanded = () => c.eval("!!document.querySelector('.island.expanded')");
   await collapseAll();
   await S.inv("open:tab", "assistant");
   if (await waitFor(() => c.eval("!!document.querySelector('.ai-input')"), 8000)) {
-    await c.eval("(()=>{const t=document.querySelector('.ai-input');const set=Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set;set.call(t,'bản nháp đang gõ dở');t.dispatchEvent(new Event('input',{bubbles:true}))})()");
-    await c.eval("document.querySelector('.dock [data-dock-id=pin][aria-pressed=true]')?.click()");
+    await typeDraft();
+    if (await c.eval("!!document.querySelector('.dock [data-dock-id=pin][aria-pressed=true]')")) {
+      await outside();
+      await c.eval("document.querySelector('.dock [data-dock-id=pin][aria-pressed=true]').click()");
+      S.ok("đang có nháp: bấm bỏ ghim ⇒ island thu ngay", await waitFor(async () => !(await expanded()), 5000), await mode());
+      await S.inv("open:tab", "assistant");
+      await waitFor(() => c.eval("!!document.querySelector('.ai-input')"), 8000);
+    }
+    S.ok("mở lại vẫn còn nguyên bản nháp", (await draftNow()) === draftText, await draftNow());
+    await typeDraft();
     await outside(); await c.eval("document.dispatchEvent(new MouseEvent('mouseout',{bubbles:true,relatedTarget:null}))");
     await sleep(3500);
-    S.ok("đang gõ nháp: rê chuột ra ngoài + bỏ ghim KHÔNG làm island thu", await c.eval("!!document.querySelector('.island.expanded')"), await mode());
-    S.ok("bản nháp còn nguyên", (await c.eval("document.querySelector('.ai-input')?.value ?? ''")).includes("bản nháp"));
+    S.ok("đang gõ nháp: chuột rời ra ngoài KHÔNG làm island thu", await expanded(), await mode());
+    S.ok("bản nháp còn nguyên", (await draftNow()) === draftText, await draftNow());
   } else S.ok("mở được tab Trợ lý để thử bản nháp", false);
   S.info("bảng tác nhân × Live", JSON.stringify(rows));
   await S.shot("s9-live-final.png");
