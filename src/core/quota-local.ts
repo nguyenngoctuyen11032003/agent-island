@@ -114,7 +114,9 @@ export function codexLineDelta(line: string, prev: { total: number }): { at: num
   if (total === undefined) return null;
   const at = typeof rec.timestamp === "string" ? Date.parse(rec.timestamp) : NaN;
   if (!Number.isFinite(at)) return null;
-  const delta = total >= prev.total ? total - prev.total : 0; // lùi (tệp bị ghi lại) → coi là mốc mới, không cộng
+  // Bản ghi ĐẦU của tệp mà số tích lũy đã lớn (phiên tách nhánh/nối tiếp chép lịch sử, hoặc chỉ đọc phần đuôi): chỉ cộng phần của lượt đó.
+  const lastTurn = prev.total === 0 ? fin(obj(info.last_token_usage).total_tokens) : undefined;
+  const delta = lastTurn !== undefined && lastTurn > 0 && lastTurn < total ? lastTurn : total >= prev.total ? total - prev.total : 0; // lùi (tệp bị ghi lại) → coi là mốc mới, không cộng
   prev.total = total;
   return delta > 0 ? { at, tokens: delta } : null;
 }
