@@ -121,7 +121,8 @@ export function createSignalCollector(deps: CollectorDeps): SignalCollector {
   const doCapture = async () => {
     if (!running) return;
     if (capBusy) { capAgain = true; return; }
-    if (deps.captureEnabled && !safe(deps.captureEnabled, true)) { capAt = -Infinity; return; }
+    // Đang thấy có chia sẻ thì vẫn đọc tới lúc hết, không thì hồ sơ kẹt ở "đang chia sẻ màn hình" suốt thời gian tiết kiệm pin.
+    if (cap.screenShare === "no" && deps.captureEnabled && !safe(deps.captureEnabled, true)) { capAt = -Infinity; return; }
     capBusy = true; capAt = now();
     try {
       const meeting = safe(inp.meetingApps, undefined);

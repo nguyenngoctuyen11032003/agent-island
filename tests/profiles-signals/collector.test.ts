@@ -99,6 +99,24 @@ describe("createSignalCollector", () => {
     c.stop();
   });
 
+  it("đang chia sẻ màn hình thì rút sạc (tiết kiệm pin ngừng đọc): vẫn theo tới lúc chia sẻ xong, không kẹt 'đang chia sẻ'", async () => {
+    let saving = false;
+    let cap: CaptureResult = { screenShare: "yes", apps: ["ms-teams"] };
+    const readCapture = vi.fn(async () => cap);
+    const c = createSignalCollector({ probe: { start: () => () => {} }, readCapture, onSignals: () => {}, captureEnabled: () => !saving, library: { get: async () => [], refresh: async () => [], cached: () => [] } });
+    c.start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(c.snapshot().screenShare).toBe("yes");
+    saving = true;
+    cap = { screenShare: "no", apps: [] };
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(c.snapshot().screenShare).toBe("no");
+    const n = readCapture.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(readCapture.mock.calls.length).toBe(n); // hết chia sẻ rồi thì lại nghỉ như cũ
+    c.stop();
+  });
+
   it("thư viện game: quét khi khởi động, getLibraries trả cache, tắt quét thì rỗng", () => {
     let scan = true;
     const s = setup({ lib: ["d:/steam/steamapps/common"], inputs: { scanLibraries: () => scan } });
