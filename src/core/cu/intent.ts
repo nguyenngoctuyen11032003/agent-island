@@ -13,9 +13,11 @@ export interface TargetInfo {
   role: string;
   exe: string;
   windowTitle: string;
+  /** Chỉ khi kéo: nơi thả thuộc một ứng dụng KHÁC nơi bắt đầu. */
+  drop?: { exe: string; windowTitle: string };
 }
 
-export type Intent = "high:send" | "high:delete" | "high:purchase" | "high:exec";
+export type Intent = "high:send" | "high:delete" | "high:purchase" | "high:exec" | "high:drop";
 
 // Ký tự ẩn/đảo chiều chen vào giữa tên nút không được làm trượt phép so khớp.
 const HIDDEN = /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g;
@@ -115,7 +117,9 @@ export function intentOf(a: CuAction, focus: FocusInfo | null | undefined, targe
     case "click": return a.button === "left" && target ? (a.count >= 2 && opensProgram(target) ? "high:exec" : labelIntent(target)) : null;
     case "mouse_button": return a.down && target ? labelIntent(target) : null;
     // Nhấn rồi nhả ngay trên một nút cũng là bấm nút đó: kéo hay vẽ không được là đường vòng qua bước hỏi.
-    case "drag": case "draw": return target ? labelIntent(target) : null;
+    // Kéo sang ứng dụng khác: thả một tệp vào khung chat hay trang web là gửi tệp đó đi, không có nút Gửi nào để hỏi.
+    case "drag": return target ? labelIntent(target) ?? (target.drop ? "high:drop" : null) : null;
+    case "draw": return target ? labelIntent(target) : null;
     case "ui_invoke": return target ? (opensProgram(target) ? "high:exec" : labelIntent(target)) : null;
     case "key": return focus ? sequenceIntent([a.keys, ...a.then], focus) : null;
     case "hold_key": return focus ? keyIntent(a.keys, focus) : null;

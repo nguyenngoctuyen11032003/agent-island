@@ -132,6 +132,7 @@ export default defineNs({
     // ---- lý do hỏi (CuPromptView.reasons)
     reason_medium: "Hành động này thay đổi máy của bạn (nhấp chuột, gõ chữ hoặc nhấn phím).",
     reason_newapp: "Lần đầu trợ lý thao tác ở đây. Cho phép thì phiên này không hỏi lại cho ứng dụng này.",
+    reason_drop: "Thả sang ứng dụng khác có thể gửi hoặc chuyển tệp đi ngay. Xem kỹ thứ được kéo và nơi thả.",
     ovApp: "Ứng dụng: {a}",
     ovAppWindow: "Ứng dụng: {a} · Cửa sổ: {w}",
     reason_high: "Hành động rủi ro cao: luôn cần bạn đồng ý.",
@@ -298,6 +299,7 @@ export default defineNs({
     dec_session: "Session event",
     reason_medium: "This action changes your PC (a click, typed text or a key press).",
     reason_newapp: "First time the assistant acts here. If you allow it, it will not ask again for this app in this session.",
+    reason_drop: "Dropping into another app may send or move the file right away. Check what is dragged and where it goes.",
     ovApp: "App: {a}",
     ovAppWindow: "App: {a} · Window: {w}",
     reason_high: "High-risk action: it always needs your approval.",

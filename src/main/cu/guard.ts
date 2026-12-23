@@ -29,6 +29,8 @@ export interface CuExecutor {
   focusInfo(): Promise<FocusInfo | null>;
   /** Điều khiển + cửa sổ nằm dưới điểm sắp nhấp (hoặc phần tử sắp kích hoạt); null = không áp dụng/không đọc được. Ném ExecError khi hành động chắc chắn không chạy được (toạ độ sai, cửa sổ quyền quản trị): báo ngay, khỏi hỏi người dùng. */
   targetInfo?(a: CuAction): Promise<TargetInfo | null>;
+  /** Ứng dụng (exe chữ thường) dưới một điểm; null = không biết. Không ném lỗi. */
+  exeAt?(x: number | null, y: number | null): Promise<string | null>;
   /** Nội dung sắp gửi (ô đang soạn) hoặc lời của hộp xác nhận xóa, để người dùng xem trước. null = không đọc được. Chuỗi thô: người gác làm sạch và che bí mật. */
   outgoing?(intent: "high:send" | "high:delete"): Promise<string | null>;
   /** Người dùng có vừa chạm chuột/bàn phím không (so với lần giả lập cuối) + desktop bảo mật. */
@@ -142,6 +144,8 @@ export function createGuard(d: GuardDeps): Guard {
   let active = 0;
   /** Trợ lý đang giữ nút chuột (left_mouse_down đã chạy, chưa nhả). */
   let holding = false;
+  /** Ứng dụng nơi nút chuột được nhấn giữ. */
+  let heldIn = "";
   /**
    * Ứng dụng người dùng đã cho trợ lý thao tác trong phiên này. Lần đầu nhấp/gõ vào một ứng dụng luôn phải hỏi, kể cả ở mức chỉ hỏi việc rủi ro cao:
    * mô hình có thể chọn nhầm cửa sổ (từng gõ và gửi tin trong Zalo thật khi đích là ứng dụng khác). Phiên mới thì xin lại từ đầu.
@@ -203,7 +207,7 @@ export function createGuard(d: GuardDeps): Guard {
     }
 
     // Ứng dụng sẽ nhận thao tác: cửa sổ dưới điểm nhấp nếu biết, không thì cửa sổ đang nhận phím. Không biết ô nào nhận phím đã là rủi ro cao (luôn hỏi).
-    const place = (): { exe: string; title: string } => (target?.exe ? { exe: target.exe, title: target.windowTitle } : { exe: exeOf(focus), title: focus?.windowTitle ?? "" });
+    const place = (): { exe: string; title: string } => target?.drop ? { exe: target.drop.exe, title: target.drop.windowTitle } : (target?.exe ? { exe: target.exe, title: target.windowTitle } : { exe: exeOf(focus), title: focus?.windowTitle ?? "" });
     const key = (): string => { const p = place(); return p.exe ? appKey(p.exe, p.title) : ""; };
     const newApp = (): boolean => needsFocus && a.risk.risk === "medium" && key() !== "" && !apps(sess).has(key());
     let decision = needsApproval(a.risk.risk, sess.level as SessionLevel);
@@ -247,7 +251,7 @@ export function createGuard(d: GuardDeps): Guard {
       try { target = await readTarget(); } catch (e) { const x = e as ExecError; audit("error", false, x.code); d.current(null); return fail(x.code, x.message); }
       // Nút dưới điểm nhấp đã thành nút khác trong lúc chờ duyệt (danh sách dồn lên, hộp thoại hiện ra): người dùng chưa duyệt cho nút này.
       const high = a.risk.risk === "high";
-      const differs = (): boolean => !!was && (target ? was.exe !== target.exe || (high && normalizeLabel(was.name) !== normalizeLabel(target.name)) : high && was.name !== "");
+      const differs = (): boolean => !!was && (target ? was.exe !== target.exe || was.drop?.exe !== target.drop?.exe || (high && normalizeLabel(was.name) !== normalizeLabel(target.name)) : high && was.name !== "");
       if (differs()) { await d.sleep(150); target = await readTarget().catch(() => target); } // ứng dụng bận trả tên chậm một nhịp: đọc lại một lần trước khi kết luận
       const swapped = differs(), na = assess(f2);
       if (swapped && RANK[na.risk.risk] < RANK[a.risk.risk]) { audit("blocked", false, "focus-changed"); d.current(null); return fail("focus-changed", "What is under that point is no longer the control the user approved (the page or window changed while they were deciding), so it was NOT performed. Take a screenshot and look again."); }
@@ -260,7 +264,17 @@ export function createGuard(d: GuardDeps): Guard {
       if (first) decision = "ask";
       if (decision === "run") break;
     }
-    if (how === "approved" && needsFocus && key()) apps(sess).add(key());
+    // Chỉ thẻ "ứng dụng mới" mới mở quyền cho cả phiên; duyệt riêng một việc rủi ro cao (một lần gửi, một lần thả tệp) không kéo theo quyền gõ ở đó.
+    if (how === "approved" && first) apps(sess).add(key());
+    // Nhấn giữ rồi di sang ứng dụng khác là kéo thả nhưng không thể hỏi giữa chừng: nhả tại chỗ và chỉ cách khác (left_click_drag hỏi được trước khi kéo).
+    if (holding && heldIn && d.executor.exeAt && (action.type === "move" || (action.type === "mouse_button" && !action.down && action.x !== null))) {
+      const over = await d.executor.exeAt(action.x, action.y);
+      if (over && over !== heldIn) {
+        holding = false; await d.executor.release?.().catch(() => { /* helper đã chết */ });
+        audit("blocked", false, "button-held"); d.current(null);
+        return fail("blocked", `The mouse button was being held in ${heldIn} and this step would carry the drag into ${over}, which needs the user's approval first. The button was released where it was and the step was NOT performed. Use left_click_drag for drags between applications. Take a screenshot first.`);
+      }
+    }
 
     if (o.signal?.aborted) return cancelled();
     // 5. Tần suất. Thiếu suất chỉ chốc lát (≤ RATE_WAIT_MAX_MS) thì ĐỢI rồi xin lại (D-F6): trước đây lô đứt giữa chừng; thiếu lâu hơn thì từ chối kèm thời gian chờ.
@@ -301,7 +315,7 @@ export function createGuard(d: GuardDeps): Guard {
     try {
       const out = await d.executor.execute(action, o.image && !o.signal ? undefined : { ...(o.image ? {} : { image: false }), ...(o.signal ? { signal: o.signal } : {}) });
       audit(how, true);
-      if (action.type === "mouse_button") holding = action.down; else if (action.type === "click" || action.type === "drag" || action.type === "draw") holding = false;
+      if (action.type === "mouse_button") { holding = action.down; heldIn = action.down ? target?.exe || exeOf(focus) : ""; } else if (action.type === "click" || action.type === "drag" || action.type === "draw") holding = false;
       return { ok: true, text: out.text, ...(out.image ? { image: out.image } : {}) };
     } catch (e) {
       const code: CuErrorCode = e instanceof ExecError ? e.code : "failed";

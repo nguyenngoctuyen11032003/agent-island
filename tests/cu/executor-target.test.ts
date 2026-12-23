@@ -27,6 +27,12 @@ describe("targetInfo: điều khiển nằm dưới điểm sắp nhấp", () =>
     const m = mk({ at }); expect((await m.ex.targetInfo!({ type: "draw", strokes: [line(10, 10), line(100, 200), line(400, 400)] }))?.name).toBe("Khung vẽ"); expect(m.calls).toEqual(["at"]); expect(m.moved).toEqual([]);
     expect((await mk({ at }).ex.targetInfo!({ type: "draw", strokes: [line(10, 10), line(700, 10)] }))?.name).toBe("Gửi");
   });
+  it("kéo: nêu nơi thả khi nơi đó thuộc ứng dụng khác; cùng ứng dụng thì không; exeAt cho biết ứng dụng dưới một điểm, không ném lỗi", async () => {
+    const at = (a: ReadonlyArray<string | number>): HelperReply => (Number(a[0]) < 500 ? { ...AT, exe: "Explorer.EXE", title: "Tài liệu", t: "listitem", n: "a.docx" } : { ...AT, title: "Thắng" });
+    const drag = (toX: number): CuAction => ({ type: "drag", fromX: 5, fromY: 5, toX, toY: 5, mods: [] });
+    expect((await mk({ at }).ex.targetInfo!(drag(700)))?.drop).toEqual({ exe: "zalo.exe", windowTitle: "Thắng" }); expect((await mk({ at }).ex.targetInfo!(drag(400)))?.drop).toBeUndefined();
+    expect(await mk({ at }).ex.exeAt!(700, 5)).toBe("zalo.exe"); expect(await mk({ at: { ok: false, why: "x" } }).ex.exeAt!(1, 1)).toBeNull(); expect(await mk({ at }).ex.exeAt!(5000, 1)).toBeNull();
+  });
   it("helper không trả lời được: null (giữ mức hỏi như cũ), không ném lỗi", async () => { expect(await mk({ at: { ok: false, why: "x" } }).ex.targetInfo!(click(1, 1))).toBeNull(); });
   it("toạ độ ngoài màn hình: ném lỗi invalid trước khi ai phải duyệt", async () => { await expect(mk({ at: AT }).ex.targetInfo!(click(5000, 1))).rejects.toMatchObject({ code: "invalid" }); });
   it("cửa sổ chạy quyền quản trị: Windows bỏ mọi cú nhấp → nói rõ, không giả vờ đã nhấp", async () => { await expect(mk({ at: { ...AT, up: 1, title: "Regedit" } }).ex.targetInfo!(click(1, 1))).rejects.toMatchObject({ code: "blocked", message: expect.stringMatching(/administrator/) }); });

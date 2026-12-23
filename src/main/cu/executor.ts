@@ -453,14 +453,23 @@ export function createExecutor(d: ExecutorDeps): CuExecutor & { frame(): Frame |
       }
       if (a.type !== "click" && a.type !== "drag" && !(a.type === "mouse_button" && a.down)) return null;
       const p = a.type === "drag" ? at(a.fromX, a.fromY) : at(a.x, a.y); // dời lớp phủ khỏi điểm này trước, rồi mới hỏi có gì ở dưới
-      if (a.type === "drag") toScreen(a.toX, a.toY, false);
+      if (a.type === "drag") toScreen(a.toX, a.toY, false); // toạ độ ngoài màn hình: báo ngay, trước khi hỏi ai
       const ask = (): Promise<HelperReply | null> => askAt(p);
       let r = await ask();
       if (r?.own === 1) { await d.sleep(PEN_RETRY_MS); r = await ask(); }
       if (!r) return null;
       if (r.own === 1) throw new ExecError("blocked", "That point is covered by Agent Island itself, which computer control must not operate. Take a screenshot and choose a point in the target app.");
       if (r.up === 1) throw elevated(str(r.title), str(r.exe));
-      return info(r);
+      const t = info(r);
+      if (a.type !== "drag") return t;
+      const to = await askAt(toScreen(a.toX, a.toY, false));
+      if (!to || to.own === 1) return t;
+      const drop = { exe: str(to.exe).toLowerCase(), windowTitle: str(to.title) };
+      return drop.exe && drop.exe !== t.exe ? { ...t, drop } : t;
+    },
+
+    async exeAt(x: number | null, y: number | null): Promise<string | null> {
+      try { const p = x === null || y === null ? { x: CURSOR, y: CURSOR } : toScreen(x, y, false); const r = await d.helper.call("at", [p.x, p.y], 3000); return r.ok && r.own !== 1 ? str(r.exe).toLowerCase() || null : null; } catch { return null; }
     },
 
     async outgoing(intent: "high:send" | "high:delete"): Promise<string | null> {

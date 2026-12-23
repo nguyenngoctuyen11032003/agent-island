@@ -557,3 +557,31 @@ describe("guard: mỗi ứng dụng mới phải được người dùng cho ph�
     await g.handle(...tr("click", { x: 1, y: 1 })); expect(r.approvals).toHaveLength(1);
   });
 });
+
+describe("guard: kéo thả sang ứng dụng khác (thả một tệp vào khung chat là gửi tệp đó đi)", () => {
+  const src = (drop?: { exe: string; windowTitle: string }): TargetInfo => ({ name: "bao-cao.docx", role: "listitem", exe: "explorer.exe", windowTitle: "Tài liệu", ...(drop ? { drop } : {}) });
+  const files: FocusInfo = { name: "x", controlType: "ControlType.List", processName: "explorer.exe", windowTitle: "Tài liệu" };
+  const drag = ["computer", { action: "left_click_drag", start_coordinate: [1, 1], coordinate: [9, 9] }] as const;
+  it("kéo từ File Explorer sang Zalo: luôn hỏi ở mức cao, thẻ nêu nơi thả; từ chối thì không kéo; duyệt một lần không mở quyền gõ trong Zalo", async () => {
+    const r = rig("ask-high"); r.set.focus = files; r.ex.targetInfo = vi.fn(async (a) => (a.type === "drag" ? src({ exe: "zalo.exe", windowTitle: "Thắng" }) : null)); const g = createGuard(r.deps); r.set.verdict = "deny";
+    expect(await g.handle(...drag)).toMatchObject({ ok: false, code: "denied" }); expect(r.executed).toEqual([]);
+    expect(r.approvals[0]).toMatchObject({ risk: "high", reasons: ["high:drop"], app: { name: "Zalo", window: "Thắng" } }); expect(r.approvals[0]!.title).toMatch(/bao-cao\.docx.*Zalo/);
+    r.set.verdict = "allow"; expect((await g.handle(...drag)).ok).toBe(true); expect((await g.handle(...drag)).ok).toBe(true); expect(r.approvals).toHaveLength(3);
+    r.set.focus = { ...files, processName: "zalo.exe", windowTitle: "Thắng" }; r.set.verdict = "deny"; expect(await g.handle(...tr("type_text", { text: "a" }))).toMatchObject({ code: "denied" });
+  });
+  it("kéo trong cùng một ứng dụng: như thao tác thường", async () => {
+    const r = rig("ask-high"); r.set.focus = files; r.ex.targetInfo = vi.fn(async () => src()); const g = createGuard(r.deps);
+    for (let i = 0; i < 2; i++) expect((await g.handle(...drag)).ok).toBe(true); expect(r.approvals.map((p) => p.reasons)).toEqual([["medium:new-app"]]);
+  });
+  it("nơi thả đổi sang ứng dụng khác trong lúc chờ duyệt: không thả", async () => {
+    const r = rig("ask-high"); r.set.focus = files; let n = 0; r.ex.targetInfo = vi.fn(async () => src(n++ === 0 ? { exe: "winword.exe", windowTitle: "Word" } : { exe: "zalo.exe", windowTitle: "Thắng" })); const ok = r.deps.approve; r.deps.approve = async (p, s) => { if (r.approvals.length) r.set.verdict = "deny"; return ok(p, s); };
+    expect(await createGuard(r.deps).handle(...drag)).toMatchObject({ ok: false, code: "denied" }); expect(r.approvals.map((p) => p.app?.name)).toEqual(["Word", "Zalo"]); expect(r.executed).toEqual([]);
+  });
+  it("nhấn giữ rồi di sang ứng dụng khác: nhả chuột tại chỗ, không di, chỉ cách khác; di trong cùng ứng dụng thì chạy", async () => {
+    const r = rig("ask-medium"); r.set.focus = files; r.ex.release = vi.fn(async () => undefined); r.ex.targetInfo = vi.fn(async (a) => (a.type === "mouse_button" && a.down ? src() : null)); r.ex.exeAt = vi.fn(async (x) => ((x ?? 0) > 100 ? "zalo.exe" : "explorer.exe"));
+    const steps = (x: number) => ({ actions: [{ action: "left_mouse_down", coordinate: [1, 1] }, { action: "mouse_move", coordinate: [x, 5] }, { action: "left_mouse_up", coordinate: [x, 5] }] });
+    expect((await createGuard(r.deps).handle("batch", steps(50))).ok).toBe(true); r.executed.length = 0;
+    expect(await createGuard(r.deps).handle("batch", steps(500))).toMatchObject({ ok: false, code: "blocked", message: expect.stringMatching(/left_click_drag/) }); expect(r.executed).toEqual(["mouse_button"]); expect(r.ex.release).toHaveBeenCalledTimes(1);
+  });
+  it("di chuột bình thường (không giữ nút) không tốn lượt hỏi cửa sổ", async () => { const r = rig("ask-high"); r.ex.exeAt = vi.fn(async () => "zalo.exe"); expect((await createGuard(r.deps).handle("computer", { action: "mouse_move", coordinate: [5, 5] })).ok).toBe(true); expect(r.ex.exeAt).not.toHaveBeenCalled(); });
+});

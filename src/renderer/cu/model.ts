@@ -44,7 +44,7 @@ export function reasonKey(code: string): string {
   const last = norm(parts[parts.length - 1] ?? "");
   const known: Record<string, string> = {
     medium: "reason_medium", high: "reason_high", send: "reason_send", delete: "reason_delete", purchase: "reason_purchase", hotkey: "reason_hotkey", shell: "reason_shell", password: "reason_password", focus_unknown: "reason_focus", link: "reason_link", command: "reason_command", uac: "reason_uac", security: "reason_uac",
-    new_app: "reason_newapp", danger_text: "reason_danger", exec: "reason_exec", executable: "reason_exec", dataloss: "reason_dataloss", data_loss: "reason_dataloss",
+    new_app: "reason_newapp", drop: "reason_drop", danger_text: "reason_danger", exec: "reason_exec", executable: "reason_exec", dataloss: "reason_dataloss", data_loss: "reason_dataloss",
   };
   if (known[last]) return `cu.${known[last]}`;
   return parts[0] === "high" ? "cu.reason_high" : "cu.reason_unknown";
