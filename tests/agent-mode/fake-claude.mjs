@@ -43,7 +43,7 @@ async function firstTurn(text) {
 // Ghi lại dòng lệnh + dấu hiệu token (KHÔNG ghi giá trị token) để test kiểm: token chỉ đi qua biến môi trường.
 {
   const tok = process.env.AGENT_ISLAND_CU_TOKEN || "";
-  log({ argv: process.argv.slice(2), tokenEnvLen: tok.length, tokenInArgv: tok.length > 0 && process.argv.join(" ").includes(tok) });
+  log({ cwd: process.cwd(), argv: process.argv.slice(2), tokenEnvLen: tok.length, tokenInArgv: tok.length > 0 && process.argv.join(" ").includes(tok) });
 }
 const rl = createInterface({ input: process.stdin });
 let first = true;

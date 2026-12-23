@@ -450,7 +450,7 @@ ${task}`;
   /** Chen thêm yêu cầu vào việc đang chạy (hoặc nối tiếp nếu vừa xong lượt). `convId`: chỉ khi việc đó thuộc đúng cuộc trò chuyện. */
   steer(text: unknown, convId?: string): { ok: boolean; code?: string } {
     const o = this.opening;
-    if (o && convId !== undefined && o.inp.convId === convId) {
+    if (o && !o.cancelled && convId !== undefined && o.inp.convId === convId) {
       const t = typeof text === "string" ? text.trim().slice(0, MAX_TASK_CHARS) : "";
       if (!t) return { ok: false, code: "empty-task" };
       o.extra.push(t);

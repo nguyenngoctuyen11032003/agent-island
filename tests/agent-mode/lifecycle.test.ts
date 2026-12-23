@@ -61,6 +61,36 @@ describe("bảo dừng khi việc còn đang khởi động", () => {
   });
 });
 
+it("dừng lúc đang khởi động rồi giao việc mới ngay ⇒ việc mới không bị nuốt vào việc đã dừng", async () => {
+  const r = slow();
+  const p = r.svc.start(go);
+  r.svc.stopTask("c1");
+  expect(r.svc.steer("viết README", "c1").ok).toBe(false);
+  const next = r.svc.start({ ...go, task: "viết README" });
+  r.open(); await p; await next; await vi.advanceTimersByTimeAsync(10);
+  expect(r.spawned).toHaveLength(1);
+  expect(JSON.stringify(r.procs[0]!.written)).toContain("viết README");
+});
+
+describe("mất mạng, hết hạn mức giữa chừng", () => {
+  it.each([
+    ["API Error: Unable to connect to API. Check your internet connection", /Không kết nối được tới Claude/],
+    ["You've hit your 5-hour limit · resets 11:50pm", /giới hạn sử dụng.*resets 11:50pm/],
+    ["Not logged in · Please run /login", /chưa đăng nhập.*claude auth login/s],
+  ])("%s ⇒ báo đúng nguyên nhân kèm phần đã làm; việc sau vẫn chạy", async (text, want) => {
+    const r = withResults();
+    await r.svc.start(go);
+    for (const l of L.delta("Đã sửa xong tệp login.ts, đang chạy test.")) r.procs[0]!.out(l);
+    r.procs[0]!.out(L.end(text, { is_error: true, subtype: "error" }));
+    expect(r.results).toHaveLength(1);
+    expect(r.results[0]).toMatchObject({ ok: false });
+    expect(r.results[0]!.text).toMatch(want);
+    expect(r.results[0]!.text).toContain("Đã sửa xong tệp login.ts");
+    expect((await r.svc.start({ ...go, task: "làm tiếp" })).ok).toBe(true);
+    expect(JSON.stringify(r.procs[1]!.written)).toContain("Đã sửa xong tệp login.ts");
+  });
+});
+
 describe("cùng cuộc trò chuyện nhưng khác dự án", () => {
   const blog = { ...go, task: "chạy test", cwd: "C:/work/blog", dirChosen: true } as const;
   it("xong việc ở dự án này rồi giao việc ở dự án khác ⇒ chạy đúng thư mục mới, vẫn biết việc trước", async () => {
