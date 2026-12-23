@@ -1,3 +1,4 @@
+import { isCorruptError } from "./sqlite";
 import { vipMatch } from "../../core/notif-rules";
 import { decide, explain, ShowWindow, toDecideItem, type DecideContext, type DecideRules, type MuteEntry } from "../../core/inbox-decide";
 import { buildDigest, type DigestItem } from "../../core/inbox-digest";
@@ -21,6 +22,8 @@ import type { IngestInput, InboxStore, StoredItem } from "./store";
 export interface QuietContext { dnd: boolean; dndOwners: string[]; quietProfile?: boolean; locked: boolean; screenShare: boolean; fullscreen: boolean }
 
 export interface ServiceDeps {
+  /** Kho hỏng vừa được để sang một bên và dựng lại (store.orphanedTo có đường dẫn bản cũ). */
+  onRebuilt?(): void;
   store: InboxStore;
   sources: Source[];
   settings(): InboxSettings;
@@ -280,8 +283,18 @@ export function createInboxService(d: ServiceDeps) {
   const controllers = new Map<string, AbortController>();
   /** Nguồn vừa gặp lỗi GHI vào kho: nhịp tick kế tiếp gọi catchUp cho tới khi ghi được (tin không rơi mất âm thầm). */
   const retryCatchUp = new Set<string>();
+  let repairing: Promise<void> | undefined;
+  /** DB hỏng: sửa một lần rồi báo giao diện. Lỗi giữa chừng thì lần ghi hỏng kế tiếp thử lại. */
+  const repairStore = (): Promise<void> => (repairing ??= (async () => {
+    try {
+      d.log(`kho hộp thư hỏng: ${(await store.repair()) === "reindexed" ? "đã dựng lại chỉ mục, không mất tin" : "đã để bản cũ sang một bên và dựng kho mới"}`);
+      if (store.orphanedTo) d.onRebuilt?.();
+      changed();
+    } catch (e) { d.log(`sửa kho hộp thư lỗi: ${(e as Error).message}`); }
+  })().finally(() => { repairing = undefined; }));
   const storeFailed = (s: Source, e: unknown) => {
     retryCatchUp.add(s.id);
+    if (isCorruptError(e)) void repairStore();
     d.log(`nhập tin lỗi (${s.id}): ${(e as Error).message}`);
     healthEvent(s, { type: "failure", at: now(), reason: "unknown", detail: "Không ghi được vào hộp thư, đang thử lại" });
     return { durable: false, outcome: "rejected" as const, transient: true as const };
@@ -326,7 +339,16 @@ export function createInboxService(d: ServiceDeps) {
   async function start() {
     if (started) return;
     started = true;
-    try { const bad = store.verifyInvariants(); if (bad.length) d.log(`kho hộp thư: bất biến lệch: ${bad.join("; ")}`); } catch { /* bỏ qua */ }
+    let broken = false;
+    try {
+      if (store.checkDue()) {
+        const bad = store.verifyInvariants();
+        broken = bad.some((b) => b.startsWith("integrity_check:"));
+        if (bad.length) d.log(`kho hộp thư: bất biến lệch: ${bad.join("; ").slice(0, 500)}`);
+        if (!broken) store.noteChecked();
+      }
+    } catch (e) { broken = isCorruptError(e); }
+    if (broken) await repairStore();
     try { store.purge(); } catch (e) { d.log(`purge lỗi: ${(e as Error).message}`); }
     const n = reconcile();
     if (n) d.log(`đã quyết định lại ${n} tin còn chờ sau lần tắt đột ngột`);

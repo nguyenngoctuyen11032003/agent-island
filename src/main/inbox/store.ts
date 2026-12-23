@@ -10,9 +10,9 @@ import type {
 } from "../../core/inbox-types";
 import type { Priority } from "../../core/activity";
 import type { InboxCounts, InboxQuery } from "../../core/inbox-ipc";
-import { openSqlite, isBusyError, type SqliteDb, type SqlValue } from "./sqlite";
+import { openSqlite, isBusyError, isCorruptError, type SqliteDb, type SqlValue } from "./sqlite";
 import { migrate, userVersion, MigrationError, type Migration } from "./migrations";
-import { InboxCipher, KeyUnavailableError, aadFor, createKeyFile, deleteKeyFile, randomKey, readKeyFile, type KeyMaterial, type KeyWrapper } from "./crypto";
+import { InboxCipher, KeyBusyError, KeyUnavailableError, aadFor, createKeyFile, deleteKeyFile, randomKey, readKeyFile, type KeyMaterial, type KeyWrapper } from "./crypto";
 import { SearchIndex, foldText } from "./search";
 
 // ---------------------------------------------------------------- Kiểu công khai
@@ -110,6 +110,8 @@ export interface InboxStoreOptions {
   retention?: Partial<RetentionPolicy>;
   maxItems?: number;
   busyTimeoutMs?: number;
+  /** Chỉ cho test: thay cách đọc inbox.key (giả lập tệp bị giữ). */
+  readKey?: (path: string) => string;
   /** Chỉ cho test. */
   migrations?: Migration[];
   strictChecksum?: boolean;
@@ -123,6 +125,7 @@ export const UNDECRYPTABLE_TITLE = "(không giải mã được)";
 export const DB_FILE = "inbox.db";
 export const KEY_FILE = "inbox.key";
 export const BACKUP_DIR = "backups";
+const CHECK_EVERY_MS = 7 * 86_400_000;
 
 // ---------------------------------------------------------------- Hằng/kiểm tra
 
@@ -180,6 +183,8 @@ interface Keys { id: string; route: string; senderKey: string | null; dedupeKey:
 // ---------------------------------------------------------------- InboxStore
 
 export class InboxStore {
+  /** Vì sao hộp thư cũ bị để riêng: không mở được khóa, hay tệp DB hỏng. */
+  public orphanReason?: "key" | "corrupt";
   private readonly codes = new Map<string, { code: string; until: number; issuer?: string }>();
   private readonly convTitles = new Map<string, string | undefined>();
   private readonly index: SearchIndex;
@@ -199,6 +204,7 @@ export class InboxStore {
     public orphanedTo?: string,
     public readonly migrationWarnings: number[] = [],
   ) {
+    if (orphanedTo) this.orphanReason = "key";
     this.now = opts.now ?? Date.now;
     this.dayOf = opts.dayOf ?? localDay;
     this.retention = { ...DEFAULT_RETENTION, ...opts.retention };
@@ -208,7 +214,20 @@ export class InboxStore {
 
   // ------------------------------------------------------------ Mở / đóng
 
+  /** Mở kho. DB hỏng hẳn (không phải SQLite, trang hỏng) ⇒ đổi tên giữ lại, dựng DB mới trên đĩa thay vì kẹt ở RAM mọi lần mở sau. */
   static async open(o: InboxStoreOptions): Promise<InboxStore> {
+    try { return await InboxStore.tryOpen(o); } catch (e) {
+      if (!isCorruptError(e) || !o.dir) return InboxStore.openMemory(o, "db-error");
+      try {
+        const to = orphanFiles(o.dir, (o.now ?? Date.now)(), false);
+        const s = await InboxStore.tryOpen(o);
+        s.orphanedTo = to; s.orphanReason = "corrupt";
+        return s;
+      } catch { return InboxStore.openMemory(o, "db-error"); }
+    }
+  }
+
+  private static async tryOpen(o: InboxStoreOptions): Promise<InboxStore> {
     const now = o.now ?? Date.now;
     if (!o.persist || !o.dir) return InboxStore.openMemory(o, "persist-off");
     const wrapper = o.keyWrapper;
@@ -225,12 +244,13 @@ export class InboxStore {
     try {
       mkdirSync(dir, { recursive: true });
       // 1) Chiếm khóa DB TRƯỚC mọi thao tác đổi tên/ghi khóa (tiến trình thứ hai không được đụng dữ liệu của tiến trình đầu).
-      try { db = openDb(); } catch (e) { return InboxStore.openMemory(o, isBusyError(e) ? "locked" : "db-error"); }
+      try { db = openDb(); } catch (e) { if (isCorruptError(e)) throw e; return InboxStore.openMemory(o, isBusyError(e) ? "locked" : "db-error"); }
 
       // 2) Khóa dữ liệu. Không mở được ⇒ DB cũ thành .orphan-*, KHÔNG BAO GIỜ rơi về bản rõ.
       let km: KeyMaterial | null = null;
       let keyBroken = false;
-      try { km = await readKeyFile(keyPath, wrapper); } catch (e) {
+      try { km = await readKeyFile(keyPath, wrapper, o.readKey); } catch (e) {
+        if (e instanceof KeyBusyError) { db.close(); return InboxStore.openMemory(o, "locked"); }
         if (!(e instanceof KeyUnavailableError)) throw e;
         keyBroken = true;
       }
@@ -247,6 +267,7 @@ export class InboxStore {
       let warnings: number[];
       try { warnings = await InboxStore.runMigrations(db, o, join(dir, BACKUP_DIR)); } catch (e) {
         db.close();
+        if (isCorruptError(e)) throw e;
         const code = e instanceof MigrationError ? e.code : "";
         return InboxStore.openMemory(o, code === "downgrade" ? "downgrade" : code === "failed" ? "migration-failed" : "db-error");
       }
@@ -264,8 +285,9 @@ export class InboxStore {
       }
       km.dek.fill(0);
       return new InboxStore(db, cipher, "disk", o, undefined, orphanedTo, warnings);
-    } catch {
+    } catch (e) {
       try { db?.close(); } catch { /* */ }
+      if (isCorruptError(e)) throw e;
       return InboxStore.openMemory(o, "db-error");
     }
   }
@@ -314,12 +336,30 @@ export class InboxStore {
       for (const f of readdirSync(o.dir)) if (f.startsWith(KEY_FILE + ".orphan-")) rmSync(join(o.dir, f), { force: true });
     }
     const fresh = this.mode === "disk" ? await InboxStore.open(o) : await InboxStore.openMemory(o, this.memoryReason ?? "persist-off");
-    // Chuyển ruột của kho mới sang đối tượng hiện tại (người gọi giữ tham chiếu cũ).
+    this.adopt(fresh);
+    this.orphanedTo = undefined; this.orphanReason = undefined;
+  }
+
+  /** Chuyển ruột của kho mới sang đối tượng hiện tại (người gọi giữ tham chiếu cũ). */
+  private adopt(fresh: InboxStore): void {
     this.sql = fresh.sql;
     this.cipher = fresh.cipher;
     this.mode = fresh.mode;
     this.memoryReason = fresh.memoryReason;
-    this.orphanedTo = undefined;
+  }
+
+  /** `integrity_check` báo hỏng: thử dựng lại chỉ mục trước (không mất gì); vẫn hỏng thì để DB cũ sang một bên và mở DB mới. */
+  async repair(): Promise<"reindexed" | "rebuilt"> {
+    try { this.sql.exec("REINDEX"); if (this.integrityCheck() === "ok") return "reindexed"; } catch { /* hỏng nặng hơn chỉ mục */ }
+    if (this.mode !== "disk" || !this.opts.dir) return "rebuilt";
+    this.index.drop(); this.convTitles.clear();
+    try { this.sql.close(); } catch { /* đã hỏng */ }
+    this.cipher.dispose();
+    let to: string | undefined;
+    try { to = orphanFiles(this.opts.dir, this.now(), false); } catch { /* tệp đang bị giữ: mở lại như cũ, lần khởi động sau thử tiếp */ }
+    this.adopt(await InboxStore.open(this.opts));
+    if (to) { this.orphanedTo = to; this.orphanReason = "corrupt"; }
+    return "rebuilt";
   }
 
   // ------------------------------------------------------------ Nhập (TXN A)
@@ -924,6 +964,13 @@ export class InboxStore {
       };
     });
   }
+
+  /** Kiểm toàn vẹn tốn vài trăm ms khi hộp thư đầy (chặn luồng chính): chỉ làm khi lần kiểm đạt gần nhất đã quá CHECK_EVERY_MS. */
+  checkDue(): boolean {
+    const v = Number(this.sql.get<{ value: string }>("SELECT value FROM meta WHERE key = 'checked_at'")?.value);
+    return !(v > 0 && this.now() >= v && this.now() - v < CHECK_EVERY_MS);
+  }
+  noteChecked(): void { this.sql.run("INSERT INTO meta (key, value) VALUES ('checked_at', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", String(this.now())); }
 
   integrityCheck(): string {
     return this.sql.all<{ integrity_check: string }>("PRAGMA integrity_check").map((r) => r.integrity_check).join("; ");
