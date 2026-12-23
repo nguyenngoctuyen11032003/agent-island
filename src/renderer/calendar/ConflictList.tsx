@@ -9,7 +9,7 @@ export function ConflictList({ lines, soon }: { lines: readonly ConflictLine[]; 
   if (!lines.length) return null;
   return (
     <section className="cal-conflicts" aria-label={t("conflictsTitle")}>
-      <h3><Icon name="warn" size={13} />{t("conflictsTitle")}</h3>
+      <h3><Icon name="warn" size={14} />{t("conflictsTitle")}</h3>
       <ul>
         {lines.map((l) => (
           <li key={l.id}>

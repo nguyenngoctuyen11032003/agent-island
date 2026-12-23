@@ -159,7 +159,7 @@ export function NotesPanel({ api: apiProp, vi, searchDelayMs = 200 }: NotesPanel
       <div className="nte-find">
         {items !== null && !loadFail && items.length === 0 && !query.trim() ? <p className="nte-muted" role="status">{t("empty")}</p>
           : <SearchField value={query} onChange={setQuery} label={t("searchLabel")} clearLabel={t("clearSearch")} placeholder={t("searchPlaceholder")} />}
-        <IconButton icon="folder" label={t("openFolder")} size={15} onClick={() => void api.open({ dir: true }).then((r) => { if (!r.ok) setStatus({ tone: "danger", text: failText(t, r) }); })} />
+        <IconButton icon="folder" label={t("openFolder")} size={16} onClick={() => void api.open({ dir: true }).then((r) => { if (!r.ok) setStatus({ tone: "danger", text: failText(t, r) }); })} />
       </div>
 
       {items === null ? <p className="nte-muted" role="status">{t("loading")}</p>

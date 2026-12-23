@@ -40,7 +40,7 @@ export function Timeline({ s, now, onFocus, summary, banner }: { s: SessionView;
             <li key={it.id} className={`step ${it.kind} ${it.ok === false ? "fail" : ""}`} style={{ paddingLeft: 8 + it.depth * 18 }}>
               <span className="dot" />
               <span className="label sens" title={it.label}>{it.label}</span>
-              {it.link && <button className="step-open ax-step-open" title={it.link} aria-label={te("openLink")} onClick={(e) => { e.stopPropagation(); void window.island.invoke("open:link", it.link); }}><Icon name="link" size={13} /></button>}
+              {it.link && <button className="step-open ax-step-open" title={it.link} aria-label={te("openLink")} onClick={(e) => { e.stopPropagation(); void window.island.invoke("open:link", it.link); }}><Icon name="link" size={14} /></button>}
               <span className="dur">{dur !== undefined ? duration(dur) : ""}{it.open ? " …" : ""}</span>
             </li>
           );

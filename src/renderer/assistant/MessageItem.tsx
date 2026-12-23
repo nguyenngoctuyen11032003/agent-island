@@ -46,7 +46,7 @@ function Thinking({ text, live }: { text: string; live: boolean }) {
       <button type="button" className="aix-think-btn" aria-expanded={shown} onClick={() => setOpen(!open)}>
         <span className="aix-think-ic" aria-hidden="true"><Icon name="sparkle" size={12} /></span>
         <span>{live ? t("assistant.thinkingNow") : t("assistant.thoughts")}</span>
-        <span className={`aix-chev ${shown ? "up" : ""}`} aria-hidden="true"><Icon name="chev" size={11} /></span>
+        <span className={`aix-chev ${shown ? "up" : ""}`} aria-hidden="true"><Icon name="chev" size={12} /></span>
       </button>
       {shown && <div className="aix-think-body sens">{text}</div>}
     </div>
@@ -72,7 +72,7 @@ function ActionCard({ a, lang, onDecide }: { a: ChatAction; lang: Lang; onDecide
   return (
     <div className={`action-card aix-card ${a.state}`} role="group" aria-label={t("assistant.proposed")}>
       <div className="aix-card-top">
-        <span className="aix-card-ic" aria-hidden="true"><Icon name={icon} size={13} /></span>
+        <span className="aix-card-ic" aria-hidden="true"><Icon name={icon} size={14} /></span>
         <span className="aix-card-kind">{t("assistant.proposed")}</span>
         <span className="aix-card-st" aria-live="polite">{status}</span>
       </div>

@@ -41,6 +41,8 @@ import { powerOf } from "../core/power";
 import { insideIsland, isWindowExit } from "../core/hit-zone";
 import { HIT_RETEST_EVENT, useHitRetest } from "./island/useHitRetest";
 import { useIslandShape } from "./island/useIslandShape";
+import { TAB_GRACE_MS, tabMemory } from "./island/tab-memory";
+import { useTabSwap } from "./island/useTabSwap";
 import { even, noticeHeightOf, pillWidth, tallMaxOf, wideWidth } from "../core/island-size";
 import { decideToggle, reducePin, type PinEvent, type PinKind } from "../core/pin-policy";
 import { acquire, decideCollapse, isHeld, type CollapseTrigger } from "../core/activity-holds";
@@ -454,7 +456,8 @@ export function App() {
   wasExpanded.current = expanded;
   shown.current = { expanded, view };
   // Thu lại thì về trang chủ lần sau. KHÔNG khi đang giữ hoạt động (holdOpen): gỡ cây trợ lý lúc đó là làm Live/bản nháp biến mất dù island vẫn đang mở.
-  useEffect(() => { if (!pinned && !hoverOpen && !holdOpen && !keepRef.current && !ocOpen) { const t = setTimeout(() => { if (!keepRef.current) setView("home"); }, 800); return () => clearTimeout(t); } }, [pinned, hoverOpen, holdOpen, keepTick, ocOpen]); // keepRef đọc lúc hẹn giờ nổ: Orb vừa bật (thu do bỏ ghim/chuột rời lúc Live) thì giữ cây trợ lý, không về trang chủ làm Live biến mất
+  // Chờ hết ân hạn TAB_GRACE_MS (15 s) mới về trang chủ và quên vị trí cuộn: bung lại sớm thì vẫn ở đúng tab, đúng chỗ đang đọc.
+  useEffect(() => { if (!pinned && !hoverOpen && !holdOpen && !keepRef.current && !ocOpen) { const t = setTimeout(() => { if (!keepRef.current) { setView("home"); tabMemory.clear(); } }, TAB_GRACE_MS); return () => clearTimeout(t); } }, [pinned, hoverOpen, holdOpen, keepTick, ocOpen]); // keepRef đọc lúc hẹn giờ nổ: Orb vừa bật (thu do bỏ ghim/chuột rời lúc Live) thì giữ cây trợ lý, không về trang chủ làm Live biến mất
   const heldNow = heldNotice(heldRef.current, arb?.mode === "notice" ? arb.primary : undefined, peeking && !expanded);
   heldRef.current = heldNow;
   const primary = heldNow ?? arb?.primary;
@@ -465,8 +468,12 @@ export function App() {
   // Nội dung thật sự dựng: đang ở đĩa/orb thì rỗng, trừ khi phải giữ trợ lý (ẩn).
   // Bóng trò chuyện vừa mở: chờ Orb hiện rồi mới dựng cây trợ lý (ẩn) dưới đĩa, để đĩa đang co không lộ một mảng giao diện trợ lý. Cây đã dựng thì giữ nguyên.
   const treeUp = useRef(false);
+  const treeWas = treeUp.current;
   const cmode: Mode | "orb" = orb.view.disc ? (keepAlive && (!ocOpen || orb.view.orbShown || treeUp.current) ? "expanded" : "orb") : mode;
   treeUp.current = cmode === "expanded";
+  // Đổi tab lúc khung bung đang hiện: trang cũ mờ đi ~80 ms rồi mới đổi (`page` đi sau `view`); cỡ khung và nội dung theo `page` để đổi cùng một lúc.
+  // Vừa bung, đang thu, hoặc giảm chuyển động: `page` = `view` ngay.
+  const { page } = useTabSwap(view, cmode === "expanded" && treeWas && !reduce);
   // Vùng nhận chuột (và VẼ) của cửa sổ island: theo khung island, xem useIslandShape.
   // Viên thuốc "bấm xuyên qua" cũng bỏ vùng hình dạng: chỉ xuyên chuột được khi không có setShape.
   const capture = !(passThrough && mode === "pill");
@@ -524,12 +531,13 @@ export function App() {
     // Mở đúng trang của hoạt động (agent: đúng phiên đã báo); không có trang riêng thì mở trang chủ.
     const to = noticeTarget(a, { hasTab: (id) => !!findTab(id), pendingPerms: snap?.permissions });
     if (to) { setView(to.view as View); setOpenSession((o) => ({ id: to.sessionId ?? null, n: o.n + 1 })); }
+    else if (a) setView("home"); // trong ân hạn giữ tab (TAB_GRACE_MS) `view` còn là tab cũ: hoạt động không có trang riêng vẫn phải mở trang chủ
     openFromClick();
   };
   // Tab Trợ lý: nới khung (cửa sổ lớn trước, thu nhỏ sau khi hoạt ảnh co lại xong để không bị cắt).
   const [aiWide, setAiWide] = useState(isWide);
   useEffect(() => onWide(setAiWide), []);
-  const tall = mode === "expanded" && (view !== "assistant" || aiWide);
+  const tall = mode === "expanded" && (page !== "assistant" || aiWide);
   const tallMax = tallMaxOf({ winH, availH: window.screen?.availHeight || 0, floor: MAX_H, hardMax: SIZE.wideMaxH, screenShare: SIZE.wideScreenShare });
   useEffect(() => {
     void window.island.invoke("island:expanded", mode === "expanded");
@@ -599,7 +607,7 @@ export function App() {
   const pillH = pillHeightFor(ts, SIZE.pillH), noticeH2 = noticeHeightFor(ts, SIZE.noticeH), permMaxH = permMaxHeightFor(ts, winH, SIZE.permMaxH);
   const size = orb.view.disc ? { w: ORB_BODY, h: ORB_BODY, r: ORB_BODY / 2 } : bubbleSize ? { w: bubbleSize.w, h: bubbleSize.h, r: bubbleSize.r } : mode === "pill" ? { w: pillW, h: pillH, r: SIZE.pillH / 2 }
     : mode === "notice" ? (perms.length ? { w: SIZE.panelW, h: even(Math.min(permMaxH, Math.max(128, noticeH))), r: 28 } : noticeTerm ? { w: SIZE.panelW, h: even(Math.min(permMaxH, Math.max(noticeH2, noticeH))), r: 28 } : { w: SIZE.noticeW, h: noticeH2, r: noticeH2 / 2 })
-    : tall ? { w: view === "assistant" ? wideWidth(SIZE.wideW, winW) : SIZE.panelW, h: even(Math.min(tallMax, Math.max(150, contentH))), r: 32 }
+    : tall ? { w: page === "assistant" ? wideWidth(SIZE.wideW, winW) : SIZE.panelW, h: even(Math.min(tallMax, Math.max(150, contentH))), r: 32 }
     : { w: SIZE.panelW, h: even(Math.min(MAX_H, Math.max(150, contentH))), r: 32 };
 
   useHitRetest(cmode, size.w, size.h); // đổi chế độ/cỡ dưới con trỏ đứng yên: xét lại vùng hit
@@ -609,6 +617,13 @@ export function App() {
   if (!orb.view.disc) lastBig.current = size;
   // Đổi cỡ: IslandFrame dàn bố cục ngay ở cỡ đích rồi FLIP bằng transform (A1-01), không animate width/height/border-radius.
   const frameView: IslandView = bubblesOn ? "bubbles" : mode === "pill" ? "pill" : mode === "notice" ? "medium" : "expanded";
+  // Đổi tab trong khung bung: CSS cho vùng cuộn mờ hiện lại (data-tabfx đổi a ↔ b thì hoạt ảnh chạy lại, kể cả tab Trợ lý đang được giữ cây).
+  // Lần bung đầu chưa có thuộc tính này: ViewSwitch đã mờ cả khung, thêm một lớp mờ nữa ở vùng cuộn là thừa.
+  const tabFx = useRef<{ view: string | null; n: number }>({ view: null, n: 0 });
+  if (cmode !== "expanded") tabFx.current = { view: null, n: 0 };
+  else if (tabFx.current.view === null) tabFx.current.view = page;
+  else if (tabFx.current.view !== page) tabFx.current = { view: page, n: tabFx.current.n + 1 };
+  const tabFxAttr = tabFx.current.n === 0 ? undefined : tabFx.current.n % 2 ? "a" : "b";
 
   // Orb: pha/mức mic THẬT của trợ lý (đọc từ giao diện trợ lý đang dựng) ưu tiên hơn số liệu main; mức khẩn lấy mức cao hơn.
   const orbAssistant = act.assistant !== "idle" ? act.assistant : smart.assistant;
@@ -631,18 +646,18 @@ export function App() {
         <IslandFrame
           view={frameView}
           size={size}
-          contentKey={cmode}
+          contentKey={bubblesOn ? "bubbles" : cmode /* viên thuốc ↔ hai bong bóng cũng cross-fade như mọi lần đổi cảnh */}
           contentSize={orb.view.disc && keepAlive ? lastBig.current : undefined}
           reduced={reduce}
           flatTop={!layout.floating}
           clipRef={setBox}
           clipClassName={`island ${orb.view.disc ? "sorb-disc" : mode}${bubblesOn ? " bubbles" : ""}${ghost ? " prf-ghost" : ""}`}
-          className={`sorb-dy${orb.view.frameGone ? " sorb-gone" : ""}`}
+          className={`sorb-dy${orb.view.frameGone ? " sorb-gone" : ""}${ghost ? " iv-ghost" : ""}`}
           style={orb.view.disc ? { transform: `translateY(${ORB_WINDOW / 2 - layout.marginTop - ORB_BODY / 2}px)` } : undefined}
           onContextMenu={(e) => { e.preventDefault(); void window.island.invoke("menu:context"); }}
         >
           <IslandRecDot />
-            <div ref={setContent} className="content">
+            <div ref={setContent} className="content" data-tabfx={tabFxAttr}>
               {bubblesOn && bubbleChoice?.primary && bubbleChoice.secondary && <BubblePair primary={bubbleChoice.primary} secondary={bubbleChoice.secondary} onActivate={(a) => openActivity(a)} onSwap={() => setSwapped(swapped === pairKey ? null : pairKey)} renderBubble={(a, role) => bubbleBody(a, role, snap.data.media as MediaState | undefined, roster, board)}
                 describe={(_a, role) => (role === "primary" ? extraRingsText(snap.settings.language, roster, board) : undefined)} />}
               {cmode === "pill" && !bubblesOn && <Pill arb={arb} sessions={snap.sessions} dnd={snap.settings.dnd} now={now} onOpen={() => openActivity(primary)} media={snap.data.media as MediaState | undefined} saving={saving} roster={roster} board={board} trailing={snap.settings.modules.inbox === true ? <InboxBadge className="inb-pill" counts={(snap.data.inbox as InboxSnapData | undefined)?.counts} topPriority={(snap.data.inbox as InboxSnapData | undefined)?.topPriority} /> : null} />}
@@ -658,7 +673,7 @@ export function App() {
                     ? <ReminderNotice a={primary} now={now} detail={peeking} onOpen={() => openActivity(primary)} />
                     : <GenericNotice key={primary.createdAt} a={primary} now={now} detail={peeking} onOpen={() => openActivity(primary)} />)}
               {cmode === "expanded" && (
-                <Expanded snap={snap} pinned={hardPinned} view={view} setView={setView} focusSignal={focusSignal} autoListen={autoListen} onHeight={setContentH} onPin={togglePin} toast={toast} setToast={setToast} openSession={openSession} onSessionOpened={consumeSession} keyHints={focus.active} />
+                <Expanded snap={snap} pinned={hardPinned} view={page} target={view} setView={setView} focusSignal={focusSignal} autoListen={autoListen} onHeight={setContentH} onPin={togglePin} toast={toast} setToast={setToast} openSession={openSession} onSessionOpened={consumeSession} keyHints={focus.active} />
               )}
             </div>
         </IslandFrame>

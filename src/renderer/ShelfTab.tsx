@@ -126,7 +126,7 @@ export function ShelfTab({ items, setToast, settings }: { items: ShelfItem[]; se
       <p className="shf-hint">{mode === "copy" ? sh("modeCopyDesc") : sh("modePathDesc")}</p>
       <div className={`shelf-drop ${over ? "over" : ""}`}>{t("dropHere")}</div>
       {error && (
-        <div className="shelf-err" role="alert"><Icon name="warn" size={13} /><span>{sh("listError")}</span><Button size="sm" onClick={reload}>{sh("retry")}</Button></div>
+        <div className="shelf-err" role="alert"><Icon name="warn" size={14} /><span>{sh("listError")}</span><Button size="sm" onClick={reload}>{sh("retry")}</Button></div>
       )}
       {share?.s.ok && share.s.qr && (
         <div className="shelf-qr">
@@ -136,7 +136,7 @@ export function ShelfTab({ items, setToast, settings }: { items: ShelfItem[]; se
       )}
       {share && !share.s.ok && (
         <div className="shelf-err" role="alert">
-          <Icon name="warn" size={13} />
+          <Icon name="warn" size={14} />
           <span>{share.s.message || `${t("sendToPhone")}: ${t("featureError").toLowerCase()}`}</span>
           <IconButton icon="x" size={14} label={t("close")} onClick={() => setShare(null)} />
         </div>

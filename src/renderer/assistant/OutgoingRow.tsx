@@ -60,7 +60,7 @@ export function OutgoingView({ data, ctx, onCtx, inboxPick, onInboxPick, open, o
         <span className="asp-lbl">{t("assistant.willSend")}:</span>
         <span className="asp-list">{summary}</span>
         {masked > 0 && <span className="asp-badge">{fmt(t("assistant.maskedN"), { n: masked })}</span>}
-        <span className={`asp-chev ${open ? "up" : ""}`} aria-hidden="true"><Icon name="chev" size={11} /></span>
+        <span className={`asp-chev ${open ? "up" : ""}`} aria-hidden="true"><Icon name="chev" size={12} /></span>
       </button>
       {open && (
         <div className="asp-body" id={bodyId}>

@@ -139,6 +139,8 @@
 
 /* Trợ lý: nút lùi, lịch sử, chọn mô hình, phóng to, cuộc mới trên MỘT hàng (bỏ hàng chỉ có chữ "Trợ lý"). */
 .expanded:has(.assistant-mount:not(.is-off) .aix-head) > .vhead { position: absolute; z-index: 4; top: 12px; left: 10px; min-height: 0; padding: 0 2px; }
+/* Ngăn lịch sử đang mở: nút quay lại nổi phía trên sẽ đè lên ô tìm kiếm và nuốt cú bấm; ngăn đã có nút đóng riêng nên ẩn hẳn. */
+.expanded:has(.assistant-mount:not(.is-off) .aix.drawer-open) > .vhead { visibility: hidden; }
 .expanded:has(.assistant-mount:not(.is-off) .aix-head) > .vhead > :not(.icon-btn) { display: none; }
 .expanded .aix-head { padding-left: 32px; }
 .expanded .aix-head .ai-ib { width: 28px; height: 28px; }

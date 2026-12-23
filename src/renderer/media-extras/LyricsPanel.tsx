@@ -61,7 +61,7 @@ export function LyricsPanel({ snap, now, setToast }: IslandTabProps) {
       {/* Trang đã có tiêu đề "Lời bài hát": chỉ hiện tên bài, không lặp tiêu đề khi chưa có bài. */}
       {media?.title && (
         <header className="lyr-head">
-          <Icon name="music" size={15} />
+          <Icon name="music" size={16} />
           <div className="lyr-track">
             <b title={media.title}>{media.title}</b>
             {media.artist && <span title={media.artist}>{media.artist}</span>}

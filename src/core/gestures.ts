@@ -41,6 +41,11 @@ export interface WheelContext {
   touchpad: boolean;
   /** Cài đặt gestures.wheelVolume: cuộn đổi âm lượng. */
   wheelVolume: boolean;
+  /**
+   * Vuốt lên ở đây được phép thu island (con trỏ trên đầu trang hoặc dock). `false` = đang ở vùng nội dung: vuốt dọc là để cuộn,
+   * không bao giờ thu (kể cả khi danh sách đã tới cuối hoặc quá ngắn để cuộn). Bỏ trống = được.
+   */
+  collapsible?: boolean;
 }
 
 export type GestureAction =
@@ -213,7 +218,7 @@ export function createWheelRecognizer(cfgIn: Partial<WheelConfig> = {}): WheelRe
         // Ngón tay đi xuống ⇒ deltaY < 0.
         const down = cfg.reverseY ? sy > 0 : sy < 0;
         if (down && !ctx.expanded) action = { type: "expand" };
-        else if (!down && ctx.expanded) action = { type: "collapse" };
+        else if (!down && ctx.expanded && ctx.collapsible !== false) action = { type: "collapse" };
       }
       if (action) { lockedAt = t; win = []; }
       return action;
@@ -243,6 +248,8 @@ export interface TouchContext {
   expanded: boolean;
   /** Cài đặt gestures.touch. */
   touch: boolean;
+  /** Kéo lên được phép thu island (ngón tay đặt xuống ở đầu trang hoặc dock). Bỏ trống = được. Xem WheelContext.collapsible. */
+  collapsible?: boolean;
 }
 
 export interface TouchConfig {
@@ -297,7 +304,7 @@ export function createTouchRecognizer(cfgIn: Partial<TouchConfig> = {}): TouchRe
       let action: GestureAction | null = null;
       if (ay >= cfg.dragPx && ay >= cfg.dominance * ax) {
         if (dy > 0 && !ctx.expanded) action = { type: "expand" };
-        else if (dy < 0 && ctx.expanded) action = { type: "collapse" };
+        else if (dy < 0 && ctx.expanded && ctx.collapsible !== false) action = { type: "collapse" };
       } else if (ax >= cfg.swipePx && ax >= cfg.dominance * ay) {
         action = { type: "swipe-tab", dir: dx < 0 ? 1 : -1 }; // kéo sang trái ⇒ tab kế tiếp
       }

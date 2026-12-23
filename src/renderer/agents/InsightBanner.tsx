@@ -31,7 +31,7 @@ export function InsightBannerView(p: InsightBannerViewProps) {
         {shown.map((v) => (
           <li key={v.id} className={`ax-ins-item ${v.tone}`} data-kind={v.kind}>
             <button type="button" className="ax-ins-main" aria-label={`${v.title}. ${p.te("insOpen", { name: v.sessionName })}`} title={p.te("insOpen", { name: v.sessionName })} onClick={() => p.onOpen(v.sessionId)}>
-              <span className="ax-ins-ic"><Icon name="warn" size={15} /></span>
+              <span className="ax-ins-ic"><Icon name="warn" size={16} /></span>
               <span className="ax-ins-text">
                 <b className="ax-ins-title">{v.title}</b>
                 <span className="ax-ins-sess">{p.te("insFor", { name: v.sessionName })}</span>

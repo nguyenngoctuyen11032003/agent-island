@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createTouchRecognizer, createWheelRecognizer, isNotchWheel, type GestureAction, type TouchContext, type WheelContext, type WheelSample } from "../../src/core/gestures";
+import { wireGestures } from "../../src/renderer/input/use-island-gestures";
 
 const CTX: WheelContext = { overIsland: true, overMusic: false, expanded: false, touchpad: true, wheelVolume: true };
 const MUSIC: WheelContext = { ...CTX, overMusic: true };
@@ -58,6 +59,13 @@ describe("vuốt hai ngón", () => {
   it("vuốt lên (deltaY dương) khi đang mở rộng → thu; khi đang thu thì không làm gì", () => {
     expect(run(swipe("y", 1, 0), { ...CTX, expanded: true }).actions).toEqual([{ type: "collapse" }]);
     expect(run(swipe("y", 1, 0)).actions).toEqual([]);
+  });
+  it("vuốt lên trong vùng nội dung (collapsible: false) không bao giờ thu, kể cả vuốt lại sau khi im lặng; vuốt ngang vẫn đổi tab", () => {
+    const E: WheelContext = { ...CTX, expanded: true, collapsible: false };
+    const rec = createWheelRecognizer();
+    expect(run([...swipe("y", 1, 0), ...swipe("y", 1, 2000), ...swipe("y", 1, 4000)], E, rec).actions).toEqual([]);
+    expect(run(swipe("x", 1, 6000), E, rec).actions).toEqual([{ type: "swipe-tab", dir: 1 }]);
+    expect(run(swipe("y", 1, 9000), { ...E, collapsible: true }, rec).actions).toEqual([{ type: "collapse" }]);
   });
   it("reverseY đảo mở/thu", () => {
     const rec = createWheelRecognizer({ reverseY: true });
@@ -200,6 +208,13 @@ describe("cảm ứng", () => {
     r.down(p(100, 200, 1000), E);
     expect(r.move(p(100, 150, 1050), E)).toEqual({ type: "collapse" });
   });
+  it("kéo lên bắt đầu trong vùng nội dung (collapsible: false) không thu", () => {
+    const r = createTouchRecognizer();
+    const E: TouchContext = { ...TC, expanded: true, collapsible: false };
+    r.down(p(100, 200, 0), E);
+    expect(r.move(p(100, 150, 50), E)).toBeNull();
+    expect(r.move(p(100, 60, 90), E)).toBeNull();
+  });
   it("kéo ngang đổi tab (kéo trái = tab kế)", () => {
     const r = createTouchRecognizer();
     r.down(p(300, 20, 0), TC);
@@ -225,5 +240,57 @@ describe("cảm ứng", () => {
     expect(r.tracking()).toBe(false);
     r.down(p(0, 0, 0, 5), { ...TC, overIsland: false });
     expect(r.tracking()).toBe(false);
+  });
+});
+
+describe("nối DOM: chỉ đầu trang và dock nhận cử chỉ thu island", () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+  /** Phần tử giả: `zone` = nằm trong `[data-gesture-zone="collapse"]`; `list` = danh sách đã cuộn tới cuối. */
+  const node = (zone: boolean, list = false) => ({
+    closest: (sel: string) => (zone && sel.includes('"collapse"') ? {} : null), parentElement: null, list,
+    scrollTop: list ? 400 : 0, scrollLeft: 0, scrollHeight: list ? 700 : 100, clientHeight: list ? 300 : 100, scrollWidth: 100, clientWidth: 100,
+  });
+  function wire() {
+    const h: Record<string, (e: unknown) => void> = {};
+    const onCollapse = vi.fn(), onSwipeTab = vi.fn();
+    vi.stubGlobal("getComputedStyle", (n: { list?: boolean }) => ({ overflowX: "visible", overflowY: n.list ? "auto" : "visible" }));
+    const el = { addEventListener: (t: string, f: (e: unknown) => void) => { h[t] = f; }, removeEventListener: () => {} };
+    const off = wireGestures(el as never, { current: { enabled: true, expanded: true, onCollapse, onSwipeTab } });
+    const feed = (target: unknown, samples: WheelSample[]) => { for (const s of samples) h.wheel!({ timeStamp: s.t, deltaX: s.dx, deltaY: s.dy, deltaMode: 0, ctrlKey: false, target, defaultPrevented: false, cancelable: true, preventDefault: () => {} }); };
+    return { h, onCollapse, onSwipeTab, feed, off };
+  }
+
+  it("touchpad: danh sách đã tới cuối, vuốt lên thêm nhiều lần (cách nhau quá 160 ms) vẫn không thu", () => {
+    const w = wire();
+    const list = node(false, true);
+    w.feed(list, [...swipe("y", 1, 1000), ...swipe("y", 1, 3000), ...swipe("y", 1, 5000)]);
+    expect(w.onCollapse).not.toHaveBeenCalled();
+    w.off();
+  });
+  it("touchpad: tab quá ngắn để cuộn cũng không thu; vuốt ngang ở đó vẫn đổi tab", () => {
+    const w = wire();
+    const body = node(false);
+    w.feed(body, swipe("y", 1, 1000));
+    expect(w.onCollapse).not.toHaveBeenCalled();
+    w.feed(body, swipe("x", 1, 3000));
+    expect(w.onSwipeTab).toHaveBeenCalledTimes(1);
+    w.off();
+  });
+  it("touchpad: vuốt lên trên đầu trang/dock thì thu, đúng một lần", () => {
+    const w = wire();
+    w.feed(node(true), swipe("y", 1, 1000));
+    expect(w.onCollapse).toHaveBeenCalledTimes(1);
+    w.off();
+  });
+  it("cảm ứng: kéo lên từ vùng nội dung không thu; từ đầu trang/dock thì thu", () => {
+    const w = wire();
+    const ev = (target: unknown, y: number, t: number) => ({ pointerId: 1, pointerType: "touch", clientX: 100, clientY: y, timeStamp: t, target });
+    const body = node(false);
+    w.h.pointerdown!(ev(body, 300, 0)); w.h.pointermove!(ev(body, 200, 40)); w.h.pointerup!(ev(body, 200, 60));
+    expect(w.onCollapse).not.toHaveBeenCalled();
+    const head = node(true);
+    w.h.pointerdown!(ev(head, 300, 1000)); w.h.pointermove!(ev(head, 200, 1040)); w.h.pointerup!(ev(head, 200, 1060));
+    expect(w.onCollapse).toHaveBeenCalledTimes(1);
+    w.off();
   });
 });

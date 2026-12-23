@@ -145,8 +145,8 @@ export function BoardRow({ it, now, bt, te, lang, pinned, renamed, actions, summ
           <div className="ab-l1">
             {editing ? <RenameField initial={renamed ? it.name : ""} te={te} onDone={(v) => void commit(v)} /> : <span className="ab-name" title={name}>{name}</span>}
             {it.unseen && it.status === "done" && <span className="ab-new">{bt("newTag")}</span>}
-            {snoozedAt && <span className="ab-snz" title={bt("snoozedNote")}><Icon name="clock" size={11} />{bt("snoozedUntil", { t: clockText(snoozedAt, lang) })}</span>}
-            {pinned && <Icon name="pin" size={11} />}
+            {snoozedAt && <span className="ab-snz" title={bt("snoozedNote")}><Icon name="clock" size={12} />{bt("snoozedUntil", { t: clockText(snoozedAt, lang) })}</span>}
+            {pinned && <Icon name="pin" size={12} />}
             <span className="ab-gap" />
             {it.context !== undefined && <span className={`ab-ctx ${it.context >= 85 ? "hot" : it.context >= 70 ? "warm" : ""}`} title={bt("ctxTitle", { n: Math.round(it.context) })}>{Math.round(it.context)}%</span>}
             {time && <span className="ab-time">{time}</span>}
@@ -157,8 +157,8 @@ export function BoardRow({ it, now, bt, te, lang, pinned, renamed, actions, summ
             {line.text && <span className="ab-text sens" title={line.text}>{it.need === "reply" || it.asked ? `“${line.text}”` : line.text}</span>}
           </div>
           <div className="ab-l3">
-            {it.project && <span className="ab-proj" title={it.project}><Icon name="folder" size={11} />{it.project}</span>}
-            {meta?.branch && <span className="ab-branch sens" title={bt("branchTitle", { b: meta.branch })}><Icon name="branch" size={11} />{meta.branch}</span>}
+            {it.project && <span className="ab-proj" title={it.project}><Icon name="folder" size={12} />{it.project}</span>}
+            {meta?.branch && <span className="ab-branch sens" title={bt("branchTitle", { b: meta.branch })}><Icon name="branch" size={12} />{meta.branch}</span>}
             {place && <span className="ab-place">{place}</span>}
             {up && <span className="ab-up" title={bt("upTitle", { t: up })}>{bt("up", { t: up })}</span>}
             {it.helpers > 0 && <span className="ab-helpers">{bt("helpers", { n: it.helpers })}</span>}
@@ -177,7 +177,7 @@ export function BoardRow({ it, now, bt, te, lang, pinned, renamed, actions, summ
           <button type="button" tabIndex={-1} className={`ab-btn ab-soft ${pinned ? "on" : ""}`} aria-pressed={pinned} aria-label={te(pinned ? "unpinAria" : "pinAria", { name })} title={te(pinned ? "unpin" : "pin")}
             onClick={(e) => { e.stopPropagation(); void actions.pin(it.sessionId, !pinned); }}><Icon name="pin" size={14} /></button>
         </span>
-        <button type="button" tabIndex={-1} className={`ab-btn ab-jump ${it.status === "needs" ? "hot" : ""}`} aria-busy={jumping} aria-label={bt("jumpAria", { name })} title={bt("jump")} onClick={(e) => { e.stopPropagation(); actions.focus(it.sessionId, e); }}>{jumping ? <span className="ai-spin" aria-hidden="true" /> : <FocusIcon size={15} />}</button>
+        <button type="button" tabIndex={-1} className={`ab-btn ab-jump ${it.status === "needs" ? "hot" : ""}`} aria-busy={jumping} aria-label={bt("jumpAria", { name })} title={bt("jump")} onClick={(e) => { e.stopPropagation(); actions.focus(it.sessionId, e); }}>{jumping ? <span className="ai-spin" aria-hidden="true" /> : <FocusIcon size={16} />}</button>
       </div>
       {menu && canSnooze && <SnoozeMenu name={name} bt={bt} active={!!snoozedAt} onPick={pick} onClose={() => closeMenu(false)} />}
     </li>

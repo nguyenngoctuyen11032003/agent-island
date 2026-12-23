@@ -126,7 +126,7 @@ export function ModelPicker({ choice, onChoose, effort, onEffort, prov, prefs, u
     <div className="aix-picker">
       <button ref={btnRef} type="button" className={`aix-pick-btn ${open ? "on" : ""}`} onPointerDown={() => grab()} onClick={() => setOpen(!open)}
         aria-haspopup="dialog" aria-expanded={open} title={t("models.picker")} aria-label={`${t("models.picker")}: ${btnLabel}`}>
-        <ProviderIcon id={btnProvider} size={15} />
+        <ProviderIcon id={btnProvider} size={16} />
         <span className="aix-pick-name">{btnLabel}</span>
         {efforts && effort && <span className="aix-pick-eff">· {t(`models.effort_${effort}`)}</span>}
         <span className="aix-chev" aria-hidden="true"><Icon name="chev" size={12} /></span>

@@ -152,7 +152,7 @@ export function LaunchBar({ setToast, now, sessionsKey, trailing, initial }: Lau
     <button type="button" data-chip={id} className={`lb-chip lb-c-${id}${o.set ? " is-set" : ""}`} aria-haspopup="listbox" aria-expanded={menu === id} aria-controls={menu === id ? `${uid}-m` : undefined}
       aria-label={te("lbPick", { what, value })} title={o.title ?? te("lbPick", { what, value })} onClick={() => toggle(id)}
       onKeyDown={(e) => { if (e.key === "ArrowDown" && menu !== id) { e.preventDefault(); e.stopPropagation(); toggle(id); } else if (e.key === "Escape" && menu) { e.preventDefault(); e.stopPropagation(); close(); } }}>
-      <Icon name={icon} size={13} /><span className={`lb-chip-t${o.sens ? " sens" : ""}`}>{value}</span>
+      <Icon name={icon} size={14} /><span className={`lb-chip-t${o.sens ? " sens" : ""}`}>{value}</span>
     </button>
   );
   const folderName = cur ? (cur.home ? te("lbHome") : cur.name) : "…";
@@ -163,7 +163,7 @@ export function LaunchBar({ setToast, now, sessionsKey, trailing, initial }: Lau
       <div className="lb-main">
         <input ref={input} className="lb-input" value={task} maxLength={4000} aria-label={t("launchLabel")} placeholder={t("launchPlaceholder")} onMouseDown={grab} onChange={(e) => setTask(e.target.value)} onKeyDown={(e) => { if (isRealKey(e)) void go(); }}
           onBlur={(e) => { if (!root.current?.contains(e.relatedTarget as Node | null)) void window.island.invoke("island:keyboard", false); }} />
-        <button type="button" className="send-btn" disabled={!task.trim() || busy} aria-busy={busy} onClick={() => void go()} aria-label={te("lbSend")} title={te("lbSend")}><Icon name="send" size={17} /></button>
+        <button type="button" className="send-btn" disabled={!task.trim() || busy} aria-busy={busy} onClick={() => void go()} aria-label={te("lbSend")} title={te("lbSend")}><Icon name="send" size={18} /></button>
       </div>
       <div className="lb-chips">
         {chip("agent", te("lbAgent"), AGENT_NAME[agent], "agent")}

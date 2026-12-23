@@ -21,7 +21,7 @@ function Meter({ id, label, pct, value, sub, hotText, tone: fixed }: { id: strin
   return (
     <div className={`sm ${id} ${tn}`} role="meter" aria-label={label} aria-valuenow={Math.round(p)} aria-valuemin={0} aria-valuemax={100}>
       <Gauge value={p / 100}><b>{value}</b></Gauge>
-      <span className="sm-lbl">{label}{tn ? <><span className="ent-sys-warn"><Icon name="warn" size={11} /></span><span className="ent-sr"> ({hotText})</span></> : null}</span>
+      <span className="sm-lbl">{label}{tn ? <><span className="ent-sys-warn"><Icon name="warn" size={12} /></span><span className="ent-sr"> ({hotText})</span></> : null}</span>
       <span className="sm-sub">{sub}</span>
     </div>
   );
@@ -49,7 +49,7 @@ export function SystemTab({ s }: { s?: SystemState }) {
   return (
     <div className="sys v2">
       <section className={`sys-cpu ${tone(s.cpu)}`} role="meter" aria-label={t("cpu")} aria-valuenow={Math.round(s.cpu)} aria-valuemin={0} aria-valuemax={100}>
-        <span className="sys-cpu-n"><b>{Math.round(s.cpu)}<small>%</small></b><span>{t("cpu")}{tone(s.cpu) ? <><span className="ent-sys-warn"><Icon name="warn" size={11} /></span><span className="ent-sr"> ({t("controls.usageHigh" as never)})</span></> : null}</span></span>
+        <span className="sys-cpu-n"><b>{Math.round(s.cpu)}<small>%</small></b><span>{t("cpu")}{tone(s.cpu) ? <><span className="ent-sys-warn"><Icon name="warn" size={12} /></span><span className="ent-sr"> ({t("controls.usageHigh" as never)})</span></> : null}</span></span>
         <Bars values={cpuHistory()} />
       </section>
       <section className="sms">
@@ -65,7 +65,7 @@ export function SystemTab({ s }: { s?: SystemState }) {
       )}
       {s.top.length > 0 && (
         <section className="card">
-          <div className="card-head"><Icon name="system" size={13} /><span>{t("topProcs")}</span><span className="grow" />{muteBtn}</div>
+          <div className="card-head"><Icon name="system" size={14} /><span>{t("topProcs")}</span><span className="grow" />{muteBtn}</div>
           <ul className="procs">
             {s.top.map((p) => (
               <li key={p.pid}>

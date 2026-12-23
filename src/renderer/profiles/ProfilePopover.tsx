@@ -74,7 +74,7 @@ export function ProfilePopoverView({ status, snap, profiles, profilesStatus = "r
   const header = (
     <header className="prf-pop-head">
       <h3 id="prf-pop-h">{t("title")}</h3>
-      <button type="button" className="prf-icon-btn" onClick={onClose} aria-label={t("close")} title={t("close")}><Icon name="x" size={13} /></button>
+      <button type="button" className="prf-icon-btn" onClick={onClose} aria-label={t("close")} title={t("close")}><Icon name="x" size={14} /></button>
     </header>
   );
   const shell = (body: React.ReactNode) => (
@@ -116,7 +116,7 @@ export function ProfilePopoverView({ status, snap, profiles, profilesStatus = "r
       {m.because ? <p className="prf-because">{m.because}</p> : <p className="prf-because mut">{t("normalHint")}</p>}
       {snap.hiddenCount > 0 && <p className="prf-hid">{t("hiddenNote", { n: snap.hiddenCount })}</p>}
       {m.shareWarn && (
-        <p className="prf-warn" role="note"><Icon name="shield" size={13} /><span><b>{t("shareWarnTitle")}.</b> {t("shareWarn")}</span></p>
+        <p className="prf-warn" role="note"><Icon name="shield" size={14} /><span><b>{t("shareWarnTitle")}.</b> {t("shareWarn")}</span></p>
       )}
 
       {o && (
@@ -130,7 +130,7 @@ export function ProfilePopoverView({ status, snap, profiles, profilesStatus = "r
         {m.canWrong && <button type="button" className="prf-b warn" disabled={busy} aria-label={t("wrongAria")} onClick={() => void run(actions.wrong, t("wrongDone"))}>{t("wrong")}</button>}
         <button type="button" className="prf-b" aria-expanded={menu} aria-controls="prf-ov" onClick={() => setMenu((v) => !v)}>
           {t(`ovBtn_${choice}` as ProfKey)}
-          <Icon name="chev" size={11} />
+          <Icon name="chev" size={12} />
         </button>
       </div>
 
@@ -151,7 +151,7 @@ export function ProfilePopoverView({ status, snap, profiles, profilesStatus = "r
               <li key={p.id}>
                 <button type="button" className={`prf-b item${snap.state.primary === p.id ? " on" : ""}`} disabled={busy} aria-current={snap.state.primary === p.id ? "true" : undefined}
                   onClick={() => void run(() => actions.setOverride(p.id, overrideMinutes(choice, now)), t("overrideDone", { name: p.name }))}>
-                  <Icon name={p.icon || "agent"} size={13} /><span className="prf-clip">{p.name}</span>
+                  <Icon name={p.icon || "agent"} size={14} /><span className="prf-clip">{p.name}</span>
                 </button>
               </li>
             ))}

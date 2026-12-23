@@ -242,8 +242,10 @@
 .aix-compose .ai-send.stop.wait { opacity: .55; animation: aix-pulse var(--aix-loop) steps(36, end) infinite; }
 /* Phản hồi khi nhấn + vùng bấm 44 px + vòng focus cho các nút của tab (island.css chỉ có hover). Chỉ transform. */
 .aix .ai-ib, .aix .ai-tool, .aix .ai-send { position: relative; }
-.aix .ai-ib::after { content: ""; position: absolute; inset: -7px; }
-.aix .ai-ib.sm::after { inset: -9px; }
+/* Vùng bấm nới ra theo chiều dọc; chiều ngang chỉ nới nửa khoảng cách giữa hai nút (sp-2 / 2) để vùng của nút này không đè lên nút bên cạnh
+   (trước đây nới đều 7–9 px: bấm sát mép nút đổi tên lại trúng nút xóa, bấm cuối ô tìm lại trúng nút soạn mới). */
+.aix .ai-ib::after { content: ""; position: absolute; inset: -7px calc(var(--ai-sp-1) * -1); }
+.aix .ai-ib.sm::after { inset: calc(var(--ai-sp-3) / -2) calc(var(--ai-sp-1) / -2); }
 .aix .ai-tool::after, .aix .ai-send::after { content: ""; position: absolute; inset: -5px; }
 .aix .ai-ib { transition: transform var(--ai-dur-fast) var(--ai-ease-out); }
 .aix .ai-ib:active, .aix-mini:active:not(:disabled), .aix .ai-tool:active, .aix .ai-send:active:not(:disabled) { transform: scale(var(--ai-press-scale)); }
@@ -326,9 +328,12 @@
 .aix-conv.on .aix-conv-t { font-weight: var(--ai-fw-semibold); } /* hội thoại đang mở: đậm + nền, không chỉ màu */
 .aix-conv-t { width: 100%; font-size: calc(var(--ai-fs-body) * var(--ai-text-scale)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .aix-conv-s { font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); color: var(--ai-fg-muted); }
-.aix-conv-acts { display: flex; opacity: 0; transition: opacity var(--ai-dur-fast) linear; }
-.aix .aix-conv-acts .ai-ib.sm { width: 28px; height: 28px; }
-.aix-conv:hover .aix-conv-acts, .aix-conv:focus-within .aix-conv-acts, .aix-conv-acts:has(.arm) { opacity: 1; }
+/* Nút đổi tên / xóa: cỡ vùng bấm nhỏ chuẩn (hit-sm), cách nhau sp-1. Khi còn ẩn thì không nhận chuột, để bấm vào cuối hàng luôn là mở hội thoại. */
+.aix-conv-acts { display: flex; gap: var(--ai-sp-1); opacity: 0; pointer-events: none; transition: opacity var(--ai-dur-fast) linear; }
+/* Cỡ cố định sp-8 (khung bung thu --ai-hit-sm về 28 px). Vùng bấm không nới theo chiều dọc: các hàng xếp sát nhau, nới ra sẽ ăn sang nút của hàng trên/dưới. */
+.aix .aix-conv-acts .ai-ib.sm { width: var(--ai-sp-8); height: var(--ai-sp-8); }
+.aix .aix-conv-acts .ai-ib.sm::after { inset: 0 calc(var(--ai-sp-1) / -2); }
+.aix-conv:hover .aix-conv-acts, .aix-conv:focus-within .aix-conv-acts, .aix-conv.on .aix-conv-acts, .aix-conv-acts:has(.arm) { opacity: 1; pointer-events: auto; }
 .aix-conv-edit { flex: 1; min-width: 0; min-height: var(--ai-hit); box-sizing: border-box; margin: calc(var(--ai-sp-1) / 2); padding: var(--ai-sp-2); border-radius: var(--ai-r-sm); border: 1px solid var(--aix-accent); background: var(--ai-surface-3); color: var(--ai-fg); font: inherit; font-size: calc(var(--ai-fs-body) * var(--ai-text-scale)); user-select: text; }
 .aix-drawer-list .ai-state { padding: var(--ai-sp-4) var(--ai-sp-2); }
 
@@ -340,7 +345,7 @@
 .aix-set-pins button { font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); }
 
 /* Màn hình cảm ứng / không rê chuột: các nút chỉ hiện khi rê chuột phải luôn hiện. */
-@media (hover: none) { .aix-pin, .aix-conv-acts { opacity: 1; } }
+@media (hover: none) { .aix-pin, .aix-conv-acts { opacity: 1; } .aix-conv-acts { pointer-events: auto; } }
 
 /* ---------- giảm chuyển động: theo hệ thống HOẶC Cài đặt (html[data-motion="reduced"]) HOẶC .stage.rm của island ---------- */
 @media (prefers-reduced-motion: reduce) {

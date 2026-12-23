@@ -1,5 +1,5 @@
 import { PaneSlot } from "./tabs/pane-slot";
-import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { lazyPreload } from "./lazyPreload";
 import type { Snapshot } from "../core/types";
 import { Home } from "./Home";
@@ -11,6 +11,7 @@ import { Icon } from "./icons";
 import { useMeasured } from "./useMeasured";
 import { DUR } from "./design/tokens";
 import { useDockScroll } from "./useDockScroll";
+import { tabMemory } from "./island/tab-memory";
 import { KeyHints } from "./input/KeyHints";
 import { FeatureBoundary } from "./FeatureBoundary";
 import { ISLAND_TABS, findTab, type CoreView, type IslandTabDef } from "./tabs-registry";
@@ -32,6 +33,8 @@ const PRELOAD: Record<string, { preload(): void }> = { assistant: AssistantTab, 
 const preloadTab = (id: string) => PRELOAD[id]?.preload();
 const PRELOAD_AFTER_MS = 600;
 const preloadAll = () => Object.values(PRELOAD).forEach((t) => t.preload());
+/** Đặt lại vị trí cuộn mà nội dung chưa đủ cao (chunk/dữ liệu về muộn): thử lại khi nội dung đổi, tối đa bấy nhiêu ms. */
+const RESTORE_WAIT_MS = 1500;
 /** Khung chờ cùng chiều cao tối thiểu với tab: island không nhảy khi chunk về; chỉ animate opacity. */
 function TabSkeleton() {
   return <div className="tab-skel" aria-busy="true" aria-hidden="true"><i /><i /><i /></div>;
@@ -51,7 +54,12 @@ function Toast({ text }: { text: string | null }) {
 
 interface DockBtn { id: View; icon: IslandTabDef["icon"]; label: Key; badge?: number; show: boolean }
 
-export function Expanded({ snap, pinned, view, setView, focusSignal, autoListen, onHeight, onPin, toast, setToast, openSession, onSessionOpened, keyHints = false }: {
+export function Expanded({ snap, pinned, view, target, setView, focusSignal, autoListen, onHeight, onPin, toast, setToast, openSession, onSessionOpened, keyHints = false }: {
+  /**
+   * Tab người dùng vừa chọn (mặc định = `view`). Khác `view` trong ~80 ms đầu của một lần đổi tab (useTabSwap): `view` còn là trang cũ đang mờ đi,
+   * dock thì sáng nút mới ngay để cú bấm có phản hồi tức thì.
+   */
+  target?: View;
   /** Nhấp thông báo của một agent: mở thẳng chi tiết phiên đó (`n` tăng mỗi lần nhấp). */
   openSession?: { id: string | null; n: number };
   /** Đã nhận phiên cần mở: App xóa đi để lần bung sau không mở lại chi tiết cũ. */
@@ -70,6 +78,28 @@ export function Expanded({ snap, pinned, view, setView, focusSignal, autoListen,
   useEffect(() => { if (openSession?.id) onSessionOpened?.(); }, [openSession, onSessionOpened]);
   // Rời tab Agent bằng bất kỳ đường nào (dock, vuốt, phím tắt) thì quên chi tiết đang mở.
   useEffect(() => { if (view !== "agents") setDetailId(null); }, [view]);
+  // Mọi tab dùng chung một khung .scroll: nhớ vị trí cuộn theo từng trang (chi tiết phiên agent tính là trang riêng) và đặt lại TRƯỚC khi vẽ,
+  // để tab mới không mở ở vị trí cuộn của tab cũ và quay lại thì về đúng chỗ đang đọc (lần đầu: 0).
+  // Vị trí nằm ở tabMemory (ngoài cây React): island thu gọn rồi bung lại trong ân hạn TAB_GRACE_MS vẫn về đúng chỗ; quá hạn thì quên.
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const scrollKey = view === "agents" && detailId ? `agents:${detailId}` : view;
+  const scrollKeyNow = useRef(scrollKey);
+  useLayoutEffect(() => { tabMemory.resume(Date.now()); return () => tabMemory.leave(Date.now()); }, []);
+  useLayoutEffect(() => {
+    scrollKeyNow.current = scrollKey;
+    const el = scrollRef.current;
+    if (!el) return;
+    const want = tabMemory.get(scrollKey);
+    el.scrollTop = want;
+    if (el.scrollTop >= want - 1 || typeof MutationObserver === "undefined") return;
+    // Nội dung chưa đủ cao nên trình duyệt kẹp vị trí lại: đặt lại mỗi khi nội dung đổi, tới khi được, hết RESTORE_WAIT_MS hoặc người dùng tự cuộn.
+    const mo = new MutationObserver(() => { el.scrollTop = want; if (el.scrollTop >= want - 1) stop(); });
+    const tm = setTimeout(() => stop(), RESTORE_WAIT_MS);
+    const stop = () => { mo.disconnect(); clearTimeout(tm); for (const ev of ["wheel", "pointerdown", "keydown"]) el.removeEventListener(ev, stop); };
+    mo.observe(el, { childList: true, subtree: true });
+    for (const ev of ["wheel", "pointerdown", "keydown"]) el.addEventListener(ev, stop, { passive: true });
+    return stop;
+  }, [scrollKey]);
   const [profOpen, setProfOpen] = useState(false);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const [fgExe, setFgExe] = useState("");
@@ -79,7 +109,9 @@ export function Expanded({ snap, pinned, view, setView, focusSignal, autoListen,
   const unordered: DockBtn[] = buildDockButtons(snap, [...CORE_DOCK, ...ISLAND_TABS]);
   // Cài đặt › Chung › Tab: thứ tự và tab ẩn (tab đang mở luôn hiện).
   const hidden = snap.settings.hiddenTabs ?? [];
-  const dock = orderTabs(unordered, snap.settings.tabOrder ?? []).map((b) => ({ ...b, show: tabVisible(b.id, view, b.show, hidden) }));
+  // Dock theo tab VỪA CHỌN (`goal`), phần thân theo trang đang dựng (`view`): xem prop `target`.
+  const goal = target ?? view;
+  const dock = orderTabs(unordered, snap.settings.tabOrder ?? []).map((b) => ({ ...b, show: tabVisible(b.id, goal, b.show, hidden) }));
   const ext = findTab(view);
   // Live/giọng đọc đang chạy: cây trợ lý (mic/loa nằm trong đó) KHÔNG được gỡ khi người dùng mở tab khác — giữ ẩn, Live tiếp tục.
   const holds = useHolds();
@@ -92,14 +124,15 @@ export function Expanded({ snap, pinned, view, setView, focusSignal, autoListen,
     const { addDropped } = await import("./ShelfTab");
     if (await addDropped(e.dataTransfer.files)) { setView("shelf"); setToast(t("shelfAdded")); }
   };
-  const go = (v: View) => { setView(view === v ? "home" : v); setDetailId(null); };
+  // Chi tiết phiên agent đang mở tự đóng khi trang thật sự rời tab Agent (effect phía trên), không đóng sớm lúc trang cũ còn đang mờ đi.
+  const go = (v: View) => setView(goal === v ? "home" : v);
   // Dock là thanh công cụ (WAI-ARIA toolbar): một điểm dừng Tab, di chuyển giữa các nút bằng ←/→/Home/End (roving tabindex).
   const dockRef = useRef<HTMLDivElement>(null);
   const dockScrollRef = useRef<HTMLDivElement>(null);
-  useDockScroll(dockScrollRef, view);
+  useDockScroll(dockScrollRef, goal);
   const [rov, setRov] = useState<string | null>(null);
   const dockIds = [...dock.filter((b) => b.show).map((b) => b.id as string), "settings", "pin"];
-  const tabbable = rov && dockIds.includes(rov) ? rov : dockIds.includes(view) ? view : dockIds[0];
+  const tabbable = rov && dockIds.includes(rov) ? rov : dockIds.includes(goal) ? goal : dockIds[0];
   const onDockKey = (e: React.KeyboardEvent) => {
     if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
     const els = Array.from(dockRef.current?.querySelectorAll<HTMLButtonElement>("button.dock-btn:not(:disabled)") ?? []);
@@ -128,25 +161,25 @@ export function Expanded({ snap, pinned, view, setView, focusSignal, autoListen,
   return (
     <div className="expanded" data-lv={view} data-tint={snap.settings.theme === "classic" ? "auto" : undefined} ref={ref} onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) e.preventDefault(); }} onDrop={onDropAnywhere}>
       {view !== "home" && (
-        <header className="vhead">
+        <header className="vhead" data-gesture-zone="collapse">
           <button className="icon-btn round" onClick={() => (detailId ? setDetailId(null) : setView("home"))} aria-label={t("back")} title={t("back")}><Icon name="back" size={16} /></button>
           <span className="vtitle">{t(ext ? ext.label : TITLE[view as CoreView] ?? "home")}</span>
           <div className="vhead-slot" ref={setSlot} />
           <span className="grow" />
-          {snap.settings.dnd && <span className="chip"><Icon name="moon" size={11} /> {t("dnd")}</span>}
+          {snap.settings.dnd && <span className="chip"><Icon name="moon" size={12} /> {t("dnd")}</span>}
         </header>
       )}
       {profOpen && <Tick step={sec}>{(now) => <ProfilePopover now={now} foregroundExe={fgExe} onClose={() => setProfOpen(false)} />}</Tick>}
       {view === "home" && snap.profile && <AftercareSection onOpenInbox={() => go("inbox")} />}
-      <div className="scroll"><PaneSlot.Provider value={slot}><Suspense fallback={<TabSkeleton />}>{body()}</Suspense></PaneSlot.Provider>
+      <div className={`scroll${goal !== view ? " is-leaving" : ""}`} ref={scrollRef} onScroll={(e) => { if (e.target === e.currentTarget) tabMemory.set(scrollKeyNow.current, e.currentTarget.scrollTop); }}><PaneSlot.Provider value={slot}><Suspense fallback={<TabSkeleton />}>{body()}</Suspense></PaneSlot.Provider>
         {(view === "assistant" && !ext) || keepAssistant ? <div className={`assistant-mount${view === "assistant" ? "" : " is-off"}`} style={{ display: view === "assistant" ? "contents" : "none" }}><Suspense fallback={<TabSkeleton />}><AssistantTab snap={snap} focusSignal={focusSignal} autoListen={autoListen} setToast={setToast} /></Suspense></div> : null}
       </div>
       <Toast text={toast} />
       <KeyHints visible={keyHints} />
-      <div className="dock" role="toolbar" aria-label="Dock" aria-orientation="horizontal" ref={dockRef} onKeyDown={onDockKey} onFocus={(e) => { const id = (e.target as HTMLElement).dataset.dockId; if (id) setRov(id); }}>
+      <div className="dock" data-gesture-zone="collapse" role="toolbar" aria-label="Dock" aria-orientation="horizontal" ref={dockRef} onKeyDown={onDockKey} onFocus={(e) => { const id = (e.target as HTMLElement).dataset.dockId; if (id) setRov(id); }}>
         <div className="dock-scroll" ref={dockScrollRef}><div className="dock-track">
         {dock.filter((b) => b.show).map((b) => (
-          <button key={b.id} type="button" data-dock-id={b.id} tabIndex={tabbable === b.id ? 0 : -1} className={`dock-btn ${view === b.id ? "on" : ""}`} onClick={() => go(b.id)} onPointerEnter={() => preloadTab(b.id)} onFocus={() => preloadTab(b.id)} aria-label={t(b.label)} title={t(b.label)} aria-pressed={view === b.id}>
+          <button key={b.id} type="button" data-dock-id={b.id} tabIndex={tabbable === b.id ? 0 : -1} className={`dock-btn ${goal === b.id ? "on" : ""}`} onClick={() => go(b.id)} onPointerEnter={() => preloadTab(b.id)} onFocus={() => preloadTab(b.id)} aria-label={t(b.label)} title={t(b.label)} aria-pressed={goal === b.id}>
             {typeof b.icon === "string" ? <Icon name={b.icon} size={18} /> : <b.icon size={18} />}
             {b.badge ? <i className="badge-n" data-overlap-ok="own:huy hiệu số bám góc icon của chính nút dock (mẫu app badge); không chạm nút bên cạnh">{b.badge}</i> : null}
           </button>

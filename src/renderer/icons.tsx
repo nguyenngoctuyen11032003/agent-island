@@ -44,7 +44,7 @@ export function StateIcon({ state, size = 14, still }: { state: AgentState; size
 }
 
 export const FocusIcon = ({ size = 14 }: { size?: number }) => (<svg width={snapSize(size)} height={snapSize(size)} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeFor(snapSize(size)) * 1.1} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" shapeRendering="geometricPrecision"><path d="M8 16 16.5 7.5M9.5 7.5h7v7" /></svg>);
-export const HideIcon = ({ size = 13 }: { size?: number }) => (<svg width={snapSize(size)} height={snapSize(size)} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeFor(snapSize(size))} strokeLinecap="round" aria-hidden="true" shapeRendering="geometricPrecision"><path d="m7 7 10 10M17 7 7 17" /></svg>);
+export const HideIcon = ({ size = 14 }: { size?: number }) => (<svg width={snapSize(size)} height={snapSize(size)} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeFor(snapSize(size))} strokeLinecap="round" aria-hidden="true" shapeRendering="geometricPrecision"><path d="m7 7 10 10M17 7 7 17" /></svg>);
 
 /** Ảnh đại diện agent: vòng tròn kính tráng gương, màu theo trạng thái, hình theo trạng thái. */
 /** Có icon ứng dụng thật (VS Code / app Claude / terminal): chỉ hiện icon đó. Trạng thái đã có ở vòng quay, màu và dòng chữ của hàng; không đè thêm icon nhỏ. */

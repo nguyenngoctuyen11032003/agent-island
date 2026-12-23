@@ -81,9 +81,9 @@ export function Home({ snap, now, openView, setToast }: { snap: Snapshot; now: n
         <Ticks value={(d.getHours() * 60 + d.getMinutes()) / 1440} n={48} tall />
         <div className="hint">{t("nothingNow")}</div>
         <div className="home-quick">
-          {on("assistant") && <button type="button" className="chip-btn" onClick={() => openView("assistant")}><Icon name="chat" size={13} />{t("ask")}</button>}
-          {on("pomodoro") && <button type="button" className="chip-btn" onClick={() => openView("timer")}><Icon name="timer" size={13} />{t("pomodoro")}</button>}
-          {on("notes") && <button type="button" className="chip-btn" onClick={() => openView("notes")}><Icon name="note" size={13} />{t("notes")}</button>}
+          {on("assistant") && <button type="button" className="chip-btn" onClick={() => openView("assistant")}><Icon name="chat" size={14} />{t("ask")}</button>}
+          {on("pomodoro") && <button type="button" className="chip-btn" onClick={() => openView("timer")}><Icon name="timer" size={14} />{t("pomodoro")}</button>}
+          {on("notes") && <button type="button" className="chip-btn" onClick={() => openView("notes")}><Icon name="note" size={14} />{t("notes")}</button>}
         </div>
       </div>
     );
@@ -137,7 +137,7 @@ export function Home({ snap, now, openView, setToast }: { snap: Snapshot; now: n
 
       {rows > 0 && (
         <section className="card agents-card">
-          <div className="card-head"><Icon name="agent" size={13} /><span>{t("agents")}</span>
+          <div className="card-head"><Icon name="agent" size={14} /><span>{t("agents")}</span>
             <span className="lz-strip" aria-hidden="true">{live.slice(0, 12).map((it) => <i key={it.sessionId} className={it.status} />)}</span><span className="grow" />{live.length > rows && <span className="sub">+{live.length - rows}</span>}<button className="link ab-all" onClick={() => openView("agents")}>{t("seeAll")}</button></div>
           <ul className="rows" ref={rowsEl}>
             {live.slice(0, rows).map((it) => {
@@ -151,7 +151,7 @@ export function Home({ snap, now, openView, setToast }: { snap: Snapshot; now: n
                     <div className="sub sens">{line.text ? `${line.head} · ${line.text}` : line.head}</div>
                   </div>
                   <span className="time">{timeText(it, now, bt)}</span>
-                  <button className="icon-btn round" onClick={(e) => void focus(it.sessionId, e)} aria-busy={jumping === it.sessionId} title={bt("jump")} aria-label={bt("jumpAria", { name: it.name })}>{jumping === it.sessionId ? <span className="ai-spin" aria-hidden="true" /> : <FocusIcon size={15} />}</button>
+                  <button className="icon-btn round" onClick={(e) => void focus(it.sessionId, e)} aria-busy={jumping === it.sessionId} title={bt("jump")} aria-label={bt("jumpAria", { name: it.name })}>{jumping === it.sessionId ? <span className="ai-spin" aria-hidden="true" /> : <FocusIcon size={16} />}</button>
                 </li>
               );
             })}
@@ -177,7 +177,7 @@ export function Home({ snap, now, openView, setToast }: { snap: Snapshot; now: n
 
       {nextSched && (
         <section className="card mini-card" {...pressable(() => openView("timer"))}>
-          <span className="gicon"><Icon name="calendar" size={15} /></span>
+          <span className="gicon"><Icon name="calendar" size={16} /></span>
           <div className="grow"><div className="sub">{t("upcoming")}</div><div className="title">{new Date(nextSched.at).toLocaleTimeString(lang === "vi" ? "vi-VN" : "en-US", { hour: "2-digit", minute: "2-digit" })} · <span className="sens">{nextSched.text}</span></div></div>
         </section>
       )}

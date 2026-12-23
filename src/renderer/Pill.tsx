@@ -67,7 +67,7 @@ function Left({ a, now, roster, board }: { a: Activity; now: number; roster?: Ag
   const app = d?.source ? <SourceBadge src={d.source} /> : null;
   return (
     <span className="pl" style={{ color: media ? "var(--fg)" : c }} title={media && compactMedia ? a.summary.text : undefined}>
-      {media ? <Cover m={media} size={22} radius={6} /> : app ?? <span className="badge" style={{ background: `color-mix(in srgb, ${c} 22%, transparent)` }}><Icon name={a.summary.icon} size={13} /></span>}
+      {media ? <Cover m={media} size={22} radius={6} /> : app ?? <span className="badge" style={{ background: `color-mix(in srgb, ${c} 22%, transparent)` }}><Icon name={a.summary.icon} size={14} /></span>}
       {!(media && compactMedia) && <span className={`chip-text${sensCls(a)}`}>{a.summary.countdownTo ? <Countdown to={a.summary.countdownTo} now={now} /> : a.summary.text}</span>}
     </span>
   );
@@ -90,14 +90,14 @@ function Right({ a, now, alone, roster, board }: { a: Activity; now: number; alo
   if (!a.summary.countdownTo) {
     return (
       <span className="pr compact" style={{ color: media ? "var(--fg)" : c }} title={a.summary.text}>
-        {media ? <Cover m={media} size={22} radius={6} /> : d?.source && icons[d.source] ? <SourceBadge src={d.source} /> : <span className="badge" style={{ background: `color-mix(in srgb, ${c} 22%, transparent)` }}><Icon name={a.summary.icon} size={13} /></span>}
+        {media ? <Cover m={media} size={22} radius={6} /> : d?.source && icons[d.source] ? <SourceBadge src={d.source} /> : <span className="badge" style={{ background: `color-mix(in srgb, ${c} 22%, transparent)` }}><Icon name={a.summary.icon} size={14} /></span>}
       </span>
     );
   }
   return (
     <span className="pr" style={{ color: media ? "var(--fg)" : c }}>
       <span className="chip-text">{a.summary.countdownTo ? <Countdown to={a.summary.countdownTo} now={now} /> : a.summary.text}</span>
-      {media ? <Cover m={media} size={22} radius={6} /> : <span className="badge" style={{ background: `color-mix(in srgb, ${c} 22%, transparent)` }}><Icon name={a.summary.icon} size={13} /></span>}
+      {media ? <Cover m={media} size={22} radius={6} /> : <span className="badge" style={{ background: `color-mix(in srgb, ${c} 22%, transparent)` }}><Icon name={a.summary.icon} size={14} /></span>}
     </span>
   );
 }
@@ -130,8 +130,8 @@ function MediaCtrls({ playing, onToggle, onNext }: { playing: boolean; onToggle(
   const key = (fn: () => void) => (e: React.KeyboardEvent) => { if (isRealKey(e) || e.key === " ") act(fn)(e); };
   return (
     <span className="pm-ctrls" onPointerEnter={() => setHold(Infinity)} onPointerLeave={() => releaseHold()}>
-      <span role="button" tabIndex={0} className="pm-btn" aria-label={t("play")} title={t("play")} onPointerDown={stop} onClick={act(onToggle)} onKeyDown={key(onToggle)}><Icon name={playing ? "pause" : "play"} size={15} /></span>
-      <span role="button" tabIndex={0} className="pm-btn" aria-label={t("next")} title={t("next")} onPointerDown={stop} onClick={act(onNext)} onKeyDown={key(onNext)}><Icon name="next" size={15} /></span>
+      <span role="button" tabIndex={0} className="pm-btn" aria-label={t("play")} title={t("play")} onPointerDown={stop} onClick={act(onToggle)} onKeyDown={key(onToggle)}><Icon name={playing ? "pause" : "play"} size={16} /></span>
+      <span role="button" tabIndex={0} className="pm-btn" aria-label={t("next")} title={t("next")} onPointerDown={stop} onClick={act(onNext)} onKeyDown={key(onNext)}><Icon name="next" size={16} /></span>
     </span>
   );
 }
@@ -223,7 +223,7 @@ export function Pill({ arb, sessions, dnd, now, onOpen, media, saving = false, r
   const showCtrls = hasMedia && hovered;
   const volNode = volFlash && (
     <span className="pm-vol" role="status" title={volFlash.level === null ? t("media.volOff") : undefined}>
-      <Icon name="speaker" size={13} />
+      <Icon name="speaker" size={14} />
       {volFlash.level === null ? <em>{t("media.volOffShort")}</em> : <><span className="pm-vol-bar"><i style={{ transform: `scaleX(${volFlash.level / 100})` }} /></span><b>{volFlash.level}</b></>}
     </span>
   );
@@ -277,7 +277,7 @@ export function Pill({ arb, sessions, dnd, now, onOpen, media, saving = false, r
           </span>
         ))
       )}
-      {dnd && <Icon name="moon" size={11} />}
+      {dnd && <Icon name="moon" size={14} />}
       {trailing}
     </button>
   );

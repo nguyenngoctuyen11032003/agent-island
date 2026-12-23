@@ -104,7 +104,7 @@ describe("layout geometry: giữa, cắt chữ, tràn khung", () => {
     expect(findOffCenter(nodes)).toEqual([]);
   });
   it("vòng đếm ở một đầu được phép sát mép hơn chữ (đồng tâm), nhưng không quá mức đó", () => {
-    expect(ROUND_END["ros-ring"]).toBe(7);
+    expect(ROUND_END["ros-ring"]).toBe(6);
     expect(ROUND_END["ros-ring"]).toBeLessThan(12);
   });
   it("chữ bị cắt cứng (không có …) bị báo; có dấu … thì không", () => {

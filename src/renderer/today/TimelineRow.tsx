@@ -22,7 +22,7 @@ function Row({ e, now, lang, t, onJoin, onComplete }: RowProps) {
           <span className="today-title sens" title={title}>{title}</span>
           <span className="today-sub">
             {!e.allDay && <span>{timeOf(e.at, lang)} – {timeOf(e.end, lang)}</span>}
-            {e.conflict && <span className="today-badge warn"><Icon name="warn" size={11} />{t("conflictBadge")}</span>}
+            {e.conflict && <span className="today-badge warn"><Icon name="warn" size={12} />{t("conflictBadge")}</span>}
             {e.tentative && <span className="today-badge">{t("tentative")}</span>}
             {e.response === "needsAction" && <span className="today-badge">{t("needsReply")}</span>}
             {e.response === "declined" && <span className="today-badge">{t("declined")}</span>}
@@ -52,7 +52,7 @@ function Row({ e, now, lang, t, onJoin, onComplete }: RowProps) {
   return (
     <li className="today-row is-reminder">
       <span className="today-when">{timeOf(e.at, lang)}</span>
-      <span className="today-ic" aria-hidden="true"><Icon name="bell" size={13} /></span>
+      <span className="today-ic" aria-hidden="true"><Icon name="bell" size={14} /></span>
       <span className="today-what">
         <span className="today-title sens" title={e.title}>{e.title}</span>
         <span className="today-sub"><span>{t(stageKey(e.stage))}</span></span>
