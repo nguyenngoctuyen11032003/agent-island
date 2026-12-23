@@ -40,6 +40,8 @@ export class SessionStore {
   heldPermissions: () => ReadonlyArray<HeldPermission & { target?: string }> = () => [];
   /** Giờ máy + đồng hồ đơn điệu (test thay được). */
   clock = { now: (): number => Date.now(), mono: (): number => performance.now() };
+  /** Tiến trình còn sống không (test thay được). */
+  pidAlive: (pid: number) => boolean = pidAlive;
   private clockOffset?: number;
   private lastSweep?: number;
   /** Lần gần nhất máy ngủ dậy (0 = chưa). */
@@ -58,7 +60,7 @@ export class SessionStore {
       for (let s of arr) {
         if (isFakeSession(s.id)) continue;
         if (s.lastEventAt > now) s = shiftClock(s, now - s.lastEventAt); // giờ máy đã lùi trong lúc app tắt
-        const gone = s.state !== "ended" && now - s.lastEventAt > RESTORE_GRACE_MS && !(s.pid && pidAlive(s.pid));
+        const gone = s.state !== "ended" && now - s.lastEventAt > RESTORE_GRACE_MS && !(s.pid && this.pidAlive(s.pid));
         this.sessions.set(s.id, gone ? { ...s, state: "ended", endedAt: s.lastEventAt, endedBy: "probe", currentAction: undefined, waitingMessage: undefined } : { ...s, waitingPerm: undefined });
       }
     } catch { /* chưa có */ }
@@ -179,7 +181,7 @@ export class SessionStore {
         try { mtime = statSync(s.transcriptPath).mtimeMs; } catch { /* không đọc được */ }
       }
       // Phiên từ xa (WSL/SSH/container) mang PID của máy khác: không kiểm PID cục bộ.
-      const n = tick(s, { now, staleMs: this.staleMs, pidAlive: s.pid && !s.envLabel && !s.pidSuspect ? pidAlive(s.pid) : undefined, transcriptMtime: mtime, ...(this.awakeSince ? { awakeSince: this.awakeSince } : {}) });
+      const n = tick(s, { now, staleMs: this.staleMs, pidAlive: s.pid && !s.envLabel && !s.pidSuspect ? this.pidAlive(s.pid) : undefined, transcriptMtime: mtime, ...(this.awakeSince ? { awakeSince: this.awakeSince } : {}) });
       if (n !== s) { this.sessions.set(id, n); any = true; }
     }
     if (this.prune(now)) any = true;
