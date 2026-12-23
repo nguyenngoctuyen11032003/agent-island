@@ -8,7 +8,7 @@ import { SmartSettingsView, type SmartStatus } from "../../src/renderer/smart/Sm
 
 const STATUS: SmartStatus = { state: { captureProtected: true, mode: "normal" }, sources: [{ id: "obs", label: "OBS Studio" }], recent: ["code", "hades", "obs64"], keys: true };
 const html = (lang: "vi" | "en", s: Partial<SmartSettings> = {}, status: SmartStatus | null = STATUS) =>
-  renderToStaticMarkup(createElement(SmartSettingsView, { t: makeTl(lang), settings: { ...DEFAULT_SMART_SETTINGS, ...s }, onSettings: vi.fn(), status }));
+  renderToStaticMarkup(createElement(SmartSettingsView, { t: makeTl(lang), settings: { ...DEFAULT_SMART_SETTINGS, hideOnCapture: true, ...s }, onSettings: vi.fn(), status }));
 
 describe("i18n", () => {
   it("vi và en cùng bộ khóa, không rỗng, cùng biến chèn", () => {

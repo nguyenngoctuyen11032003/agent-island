@@ -70,8 +70,8 @@ describe("phím chụp", () => {
 });
 
 describe("cài đặt Island thông minh", () => {
-  it("mặc định an toàn: bật ẩn khi chụp (kiểu protect), orb khi game, orb khi trợ lý bỏ ghim", () => {
-    expect(DEFAULT_SMART_SETTINGS).toMatchObject({ enabled: true, hideOnCapture: true, captureAction: "protect", orbOnGame: true, orbOnAssistantUnpinned: true, overrides: [] });
+  it("mặc định: tự ẩn khi chụp TẮT (người dùng tự bật, kiểu protect), orb khi game, orb khi trợ lý bỏ ghim", () => {
+    expect(DEFAULT_SMART_SETTINGS).toMatchObject({ enabled: true, hideOnCapture: false, captureAction: "protect", orbOnGame: true, orbOnAssistantUnpinned: true, overrides: [] });
   });
   it("normalizeSmartApp: bỏ đường dẫn/.exe, chữ thường, chặn ký tự lạ", () => {
     expect(normalizeSmartApp("C:\\Games\\Foo\\Foo.EXE")).toBe("foo");

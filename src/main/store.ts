@@ -1,4 +1,4 @@
-import { existsSync, statSync } from "node:fs";
+import { existsSync, rmSync, statSync } from "node:fs";
 import { reduce, resolvePermissionWait, tick } from "../core/reducer";
 import { HISTORY_MS, type AgentEvent, type AgentSource, type Session } from "../core/types";
 import { SESSIONS_FILE } from "./paths";
@@ -100,6 +100,17 @@ export class SessionStore {
     const before = new Map(this.sessions);
     for (const [id, s] of this.sessions) if (s.state === "ended") this.sessions.delete(id);
     this.changed(before);
+  }
+
+  /** Người dùng tắt "lưu bản rút gọn của prompt": xóa phần đã lưu (tên việc, dòng thời gian), ghi đĩa ngay cả bản .bak. */
+  forgetPrompts() {
+    const before = new Map(this.sessions);
+    for (const [id, s] of this.sessions) {
+      this.sessions.set(id, { ...s, taskTitle: undefined, timeline: s.timeline.map((i) => (i.kind === "prompt" ? { ...i, label: "(prompt ẩn)" } : i)) });
+    }
+    this.changed(before);
+    this.flush();
+    rmSync(`${this.file}.bak`, { force: true });
   }
 
   get(id: string) { return this.sessions.get(id); }

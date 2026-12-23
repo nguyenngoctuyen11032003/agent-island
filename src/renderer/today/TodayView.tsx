@@ -143,7 +143,7 @@ export function TodayView(p: TodayViewProps) {
         <section className="today-tl-wrap" aria-label={t("timelineLabel")}>
           {groups.allDay.length > 0 && (
             <ul className="today-allday" aria-label={t("allDay")}>
-              {groups.allDay.map((e) => <li key={e.key} style={{ ["--cal-c" as string]: e.color }}><span className="cal-dot" aria-hidden="true" /><span title={e.title}>{e.title || t("untitled")}</span></li>)}
+              {groups.allDay.map((e) => <li key={e.key} style={{ ["--cal-c" as string]: e.color }}><span className="cal-dot" aria-hidden="true" /><span className="sens" title={e.title}>{e.title || t("untitled")}</span></li>)}
             </ul>
           )}
           {groups.past.length > 0 && (

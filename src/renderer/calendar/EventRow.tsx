@@ -44,7 +44,7 @@ export function EventRow({ x, now, open, onToggle, onJoin, calName }: {
             <dl>
               {title.length > 40 && <><dt>{t("calendar.event")}</dt><dd>{title}</dd></>}
               <dt>{t("calendar.time")}</dt><dd>{x.allDay ? t("calendar.allDay") : rangeOf(x, lang)}</dd>
-              {x.location && <><dt>{t("calendar.where")}</dt><dd>{x.location}</dd></>}
+              {x.location && <><dt>{t("calendar.where")}</dt><dd className="sens">{x.location}</dd></>}
               {calName && <><dt>{t("calendar.source")}</dt><dd>{calName}</dd></>}
               <dt>{t("calendar.via")}</dt><dd>{x.join ? SERVICE_LABEL[x.join.service] : t("calendar.noLink")}</dd>
             </dl>

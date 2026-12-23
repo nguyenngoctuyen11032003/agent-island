@@ -59,7 +59,7 @@ function NoteRow({ n, api, t, lang, open, onToggle, onStatus, onChanged }: { n: 
   return (
     <li className={`nte-item${open ? " is-open" : ""}`}>
       <button type="button" className="nte-row" aria-expanded={open} aria-controls={open ? panelId : undefined} aria-label={t("expand", { title: n.title })} onClick={onToggle}>
-        <span className="nte-title">{n.title}</span>
+        <span className="nte-title sens">{n.title}</span>
         {n.voice && <span className="nte-badge">{t("voiceBadge")}</span>}
         <span className="nte-meta">{meta}</span>
         {n.snippet && <span className="nte-snippet">{n.snippet}</span>}

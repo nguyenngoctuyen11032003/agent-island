@@ -480,7 +480,7 @@ export const mainModule: MainModule | null = {
     // phần còn lại (DND do module khác giữ, mã hết hạn) chỉ cần nhịp nền thưa.
     const sync = () => {
       if (run !== r) return;
-      notifSync(); tick(r);
+      notifSync(); tick(r); r.publish(); // "Hiện nội dung" / chế độ riêng tư đổi: vẽ lại danh sách ngay
       if (r.wake) { clearTimeout(r.wake); r.wake = undefined; }
       const until = ctx.settings().dndUntil;
       if (until > Date.now()) { r.wake = setTimeout(sync, Math.min(until - Date.now() + 50, 2 ** 31 - 1)); r.wake.unref?.(); }

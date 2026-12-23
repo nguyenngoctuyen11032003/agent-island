@@ -6,6 +6,8 @@ import type { OnbApi } from "./onbApi";
 /** Phần cài đặt mà onboarding cần đọc (rút từ `d` của Settings). */
 export interface OnbSettingsView {
   language: "vi" | "en";
+  /** Tiếng báo chung (settings.sound). */
+  sound: boolean;
   /** Phím tắt bung/thu island đã đặt ("" = chưa). */
   hotkey: string;
   /** Màn hình island hiện trên đó (settings.display). */

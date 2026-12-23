@@ -31,7 +31,7 @@ let handlers: Map<string, (...a: unknown[]) => unknown>;
 let broadcasts: Array<[string, unknown]>;
 let cbs: Array<(n: Settings, p: Settings) => void>;
 const call = (ch: string, ...a: unknown[]) => handlers.get(ch)!(...a) as never;
-const mk = (smartPatch: Record<string, unknown> = {}): Settings => { const features = loadFeatures(undefined) as Record<string, unknown>; features.smart = { ...(features.smart as object), ...smartPatch }; return { ...structuredClone(DEFAULTS), features } as Settings; };
+const mk = (smartPatch: Record<string, unknown> = {}): Settings => { const features = loadFeatures(undefined) as Record<string, unknown>; features.smart = { ...(features.smart as object), hideOnCapture: true, ...smartPatch }; return { ...structuredClone(DEFAULTS), features } as Settings; };
 
 beforeEach(() => {
   vi.useFakeTimers();

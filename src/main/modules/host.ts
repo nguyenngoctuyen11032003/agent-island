@@ -157,6 +157,8 @@ export class ModuleHost {
   dataOf(id: string) { return this.data.get(id); }
   dataAll(): Record<string, unknown> { return Object.fromEntries(this.data); }
   dndRequested(): boolean { return this.dnd.size > 0; }
+  /** Mic/camera đang được dùng (module calls giữ DND đúng lúc đó): tự bật làm mờ. Pomodoro/lịch chỉ là "đừng làm phiền", không làm mờ. */
+  privacyRequested(): boolean { return this.dnd.has("calls"); }
   /** Nghe thay đổi bộ giữ DND của module (thay cho việc hỏi lại theo chu kỳ, A8-06). Trả hàm gỡ. */
   onDndChange(fn: () => void): () => void { this.dndListeners.add(fn); return () => { this.dndListeners.delete(fn); }; }
   private fireDnd() { for (const f of [...this.dndListeners]) { try { f(); } catch { /* người nghe lỗi không được làm hỏng module khác */ } } }

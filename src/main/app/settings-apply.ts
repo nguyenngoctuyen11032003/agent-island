@@ -68,6 +68,7 @@ export async function applySettings(raw: Settings) {
   ctx.settings = next;
   saveSettings(ctx.settings);
   store.staleMs = ctx.settings.staleSec * 1000;
+  if (prev.storePrompt && !ctx.settings.storePrompt) store.forgetPrompts();
   if (prev.autostart !== ctx.settings.autostart) { try { setUserAutostart(app, ctx.settings.autostart, canRegisterAutostart({ isPackaged: app.isPackaged, env: process.env, platform: process.platform })); } catch (e) { log(`[autostart] ${(e as Error).message}`); } }
   if (alive(ctx.island)) ctx.island.setContentProtection(ctx.settings.hideFromCapture);
   registerHotkeys();

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { CalendarState } from "../../core/calendar-model";
 import type { Conflict, MissedMeeting, PrepareCard, TimelineEntry, TimezoneChange } from "../../core/calendar-types";
 import { calendarClient } from "../calendar/client";
+import { createTaskApi } from "../tasks/api";
 import { todayStatus, type TodayStatus } from "../calendar/m3-model";
 import { setVisibleInterval } from "../visible-interval";
 
@@ -47,6 +48,8 @@ export function useToday(state: CalendarState | undefined, stateFailed: boolean,
   }, [state, tick, needMissed, needConflicts, needTz]);
 
   useEffect(() => setVisibleInterval(() => setTick((x) => x + 1), POLL_MS), []);
+  // Thêm/xong/sửa việc: dòng thời gian tải lại ngay.
+  useEffect(() => createTaskApi().onChanged(() => setTick((x) => x + 1)), []);
 
   useEffect(() => {
     if (!prepareKey) { setPrepare(null); return; }

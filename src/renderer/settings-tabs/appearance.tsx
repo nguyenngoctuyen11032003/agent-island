@@ -55,8 +55,6 @@ function AppearancePage(p: SettingsTabProps) {
       </Group>
       <Group title={k.motionGroup}>
         <Row title={k.bubbles} desc={k.bubblesD}><Toggle on={ui.bubbles} onChange={(v) => save({ bubbles: v })} label={k.bubbles} /></Row>
-        <Row title={k.sound} desc={k.soundD}><Toggle on={ui.urgentSound} onChange={(v) => save({ urgentSound: v })} label={k.sound} /></Row>
-        <Row title={k.haptics} desc={k.hapticsD}><Toggle on={ui.haptics} onChange={(v) => save({ haptics: v })} label={k.haptics} /></Row>
       </Group>
       <InputSettings lang={lang} settings={settings} setFeature={setFeature} setMsg={setMsg} />
       <PlacementSettings hideDisplay placement={ui.placement as UiPlacement} display={display}

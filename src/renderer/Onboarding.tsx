@@ -17,7 +17,7 @@ import "./onboarding/onboarding.css";
 
 /** Phần dữ liệu của Cài đặt mà onboarding dùng (tương thích kiểu `Data` trong Settings.tsx). */
 interface D {
-  settings: { language: "vi" | "en"; languageAuto?: boolean; hotkey: string; launcherHotkey?: string; assistantHotkey?: string; voiceHotkey?: string; autostart?: boolean; modules: Record<string, boolean>; features?: Record<string, Record<string, unknown> | undefined>; onboarded?: boolean; display?: "primary" | "cursor" | number };
+  settings: { language: "vi" | "en"; languageAuto?: boolean; sound?: boolean; hotkey: string; launcherHotkey?: string; assistantHotkey?: string; voiceHotkey?: string; autostart?: boolean; modules: Record<string, boolean>; features?: Record<string, Record<string, unknown> | undefined>; onboarded?: boolean; display?: "primary" | "cursor" | number };
   hooks: { installed: boolean; error?: string };
 }
 
@@ -28,7 +28,7 @@ function readView(d: D): OnbSettingsView {
   const nf = (s.features?.notifications ?? {}) as { mirrorWindows?: boolean };
   const raw = (s.features?.ui ?? {}) as Partial<UiSettings>;
   const ui: UiSettings = { ...DEFAULT_UI_SETTINGS, ...raw, hotzone: { ...DEFAULT_UI_SETTINGS.hotzone, ...(raw.hotzone ?? {}) } };
-  return { language: s.language, hotkey: s.hotkey ?? "", display: s.display ?? "primary", notifOn: s.modules.notifications === true && nf.mirrorWindows === true, claudeHookInstalled: d.hooks.installed, ui, autostart: s.autostart !== false, modules: s.modules, hotkeys: { launcher: s.launcherHotkey ?? "", assistant: s.assistantHotkey ?? "", voice: s.voiceHotkey ?? "" } };
+  return { sound: s.sound !== false, language: s.language, hotkey: s.hotkey ?? "", display: s.display ?? "primary", notifOn: s.modules.notifications === true && nf.mirrorWindows === true, claudeHookInstalled: d.hooks.installed, ui, autostart: s.autostart !== false, modules: s.modules, hotkeys: { launcher: s.launcherHotkey ?? "", assistant: s.assistantHotkey ?? "", voice: s.voiceHotkey ?? "" } };
 }
 
 /** Ngôn ngữ của hệ thống (navigator.languages): vi* → vi, còn lại en. */
@@ -41,7 +41,7 @@ function initFrom(view: OnbSettingsView, first: boolean, d0: { languageAuto?: bo
     lang: first && d0.languageAuto === undefined ? systemLang() : view.language,
     agents: view.modules.agents === true,
     delayMs: view.ui.hotzone.delayMs,
-    sound: view.ui.urgentSound,
+    sound: view.sound,
     scheme: view.ui.scheme,
     connect: { notif: view.notifOn ? "on" : "unset", claude: view.claudeHookInstalled ? "on" : "unset" },
   };
