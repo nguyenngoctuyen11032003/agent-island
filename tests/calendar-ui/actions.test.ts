@@ -86,7 +86,7 @@ describe("hành động của giao diện lịch", () => {
     expect(await b.act.saveMeetingNote("X", "t", "   ")).toBe(false);
     expect(b.calls.length).toBe(0);
   });
-  it("createTask dùng kênh addTask đề xuất; main chưa có thì báo taskUnsupported", async () => {
+  it("createTask dùng kênh addTask; main từ chối (Việc cần làm đang tắt) thì báo taskUnsupported", async () => {
     const a = setup({ addTask: true });
     expect(await a.act.createTask("Gửi biên bản họp Sprint")).toBe(true);
     expect(a.toasts).toEqual(["taskCreated"]);

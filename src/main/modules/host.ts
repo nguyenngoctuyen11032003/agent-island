@@ -27,10 +27,14 @@ export interface MainModule {
   stop(): Promise<void> | void;
 }
 
-interface Entry { mod: MainModule; status: ModuleStatus; error?: string; busyMs: number; since: number; /** Chuỗi thao tác start/stop của riêng module này: không bao giờ chạy chồng nhau. */ op: Promise<void> }
+interface Entry { mod: MainModule; status: ModuleStatus; error?: string; busyMs: number; since: number; /** Tự chạy lại sau lỗi: số lần đã thử, hẹn giờ đang chờ, lúc chạy gần nhất. */ retries?: number; retryTimer?: NodeJS.Timeout; startedAt?: number; /** Chuỗi thao tác start/stop của riêng module này: không bao giờ chạy chồng nhau. */ op: Promise<void> }
 
 /** Trần số hoạt động sống của mọi module (B5): quá trần thì bỏ mục ưu tiên thấp, cũ nhất; không bao giờ bỏ mức 4 hay mục vừa phát. */
 export const MAX_ACTIVITIES = 100;
+
+/** Module đang chạy mà hỏng: chạy lại sau các khoảng này rồi thôi (chờ người dùng bật lại hoặc đổi cài đặt). Chạy yên đủ RETRY_RESET_MS thì đếm lại từ đầu. */
+const RETRY_MS = [2_000, 10_000, 30_000, 120_000, 600_000];
+const RETRY_RESET_MS = 600_000;
 
 /** Chạy từng module trong try/catch riêng: một module hỏng không kéo sập module khác. */
 export class ModuleHost {
@@ -89,9 +93,10 @@ export class ModuleHost {
     if (!e) return Promise.resolve();
     return this.serial(e, async () => {
       if (e.status === "running") return;
+      clearTimeout(e.retryTimer); e.retryTimer = undefined;
       try {
         await e.mod.start(this.ctx(id));
-        e.status = "running"; e.error = undefined;
+        e.status = "running"; e.error = undefined; e.startedAt = Date.now();
       } catch (err) {
         this.fail(id, err);
       }
@@ -102,7 +107,9 @@ export class ModuleHost {
   stopModule(id: string): Promise<void> {
     const e = this.entries.get(id);
     if (!e) return Promise.resolve();
+    clearTimeout(e.retryTimer); e.retryTimer = undefined; e.retries = 0;
     return this.serial(e, async () => {
+      clearTimeout(e.retryTimer); e.retryTimer = undefined;
       try { await e.mod.stop(); } catch { /* đang tắt */ }
       e.status = "off";
       for (const k of [...this.activities.keys()]) if (k.startsWith(id + "|")) this.activities.delete(k);
@@ -112,16 +119,33 @@ export class ModuleHost {
     });
   }
 
-  /** Module báo lỗi nặng: tự tắt, ghi log, các module khác vẫn chạy. */
-  fail(id: string, err: unknown) {
+  /**
+   * Module báo lỗi nặng: dừng, bỏ dữ liệu cũ (nút trên thẻ cũ không còn tác dụng), ghi log, các module khác vẫn chạy.
+   * `retry`: lỗi lúc đang chạy (tiến trình phụ chết, một nhịp hỏng) thì tự chạy lại, lùi dần theo RETRY_MS.
+   */
+  fail(id: string, err: unknown, retry = false) {
     const e = this.entries.get(id);
     if (!e) return;
+    const wasRunning = e.status === "running";
     e.status = "error";
     e.error = (err as Error)?.message ?? String(err);
     this.logFn(`[${id}] LỖI: ${e.error}`);
     try { void e.mod.stop(); } catch { /* bỏ qua */ }
     for (const k of [...this.activities.keys()]) if (k.startsWith(id + "|")) this.activities.delete(k);
+    this.data.delete(id);
     if (this.dnd.delete(id)) this.fireDnd();
+    if (retry && wasRunning) this.scheduleRetry(id, e);
+    this.onChange();
+  }
+
+  private scheduleRetry(id: string, e: Entry) {
+    if (Date.now() - (e.startedAt ?? 0) >= RETRY_RESET_MS) e.retries = 0;
+    const wait = RETRY_MS[e.retries ?? 0];
+    if (wait === undefined) { this.logFn(`[${id}] đã thử chạy lại ${RETRY_MS.length} lần, dừng hẳn`); return; }
+    e.retries = (e.retries ?? 0) + 1;
+    clearTimeout(e.retryTimer);
+    e.retryTimer = setTimeout(() => { e.retryTimer = undefined; if (e.status === "error") void this.startModule(id); }, wait);
+    e.retryTimer.unref?.();
   }
 
   /** Bọc callback của module để bắt lỗi và đo thời gian chạy. */
@@ -131,9 +155,9 @@ export class ModuleHost {
       const done = () => { const e = this.entries.get(id); if (e) e.busyMs += performance.now() - t0; };
       try {
         const r = fn(...args);
-        if (r && typeof (r as Promise<void>).then === "function") (r as Promise<void>).then(done, (err) => { done(); this.fail(id, err); this.onChange(); });
+        if (r && typeof (r as Promise<void>).then === "function") (r as Promise<void>).then(done, (err) => { done(); this.fail(id, err, true); });
         else done();
-      } catch (err) { done(); this.fail(id, err); this.onChange(); }
+      } catch (err) { done(); this.fail(id, err, true); }
     };
   }
 

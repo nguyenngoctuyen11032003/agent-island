@@ -223,7 +223,7 @@ export const mainModule: MainModule | null = {
       run.dispose(); run = undefined;
       ctx.remove("peek");
       const err = new Error(`Tiến trình dò peeks đã thoát (mã ${code ?? "?"})`);
-      if (hostRef) { hostRef.fail("peeks", err); hostRef.onChange(); } else ctx.log(err.message);
+      if (hostRef) hostRef.fail("peeks", err, true); else ctx.log(err.message);
     });
   },
   stop() {

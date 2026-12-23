@@ -161,7 +161,7 @@ export default defineNs({
     notMeetingDone: "Đã ghi nhớ: lần sau app sẽ ít đoán đây là họp hơn",
     noteSaved: "Đã lưu ghi chú",
     taskCreated: "Đã tạo việc",
-    taskUnsupported: "Chưa tạo được việc: cần tài khoản có Google Tasks hoặc Microsoft To Do",
+    taskUnsupported: "Chưa tạo được việc: mục Việc cần làm đang tắt hoặc đã đầy",
     // ---- M3: cài đặt nhắc, giờ làm việc, họp ----
     minutesUnit: "phút",
     remindersTitle: "Mốc nhắc họp",
@@ -425,7 +425,7 @@ export default defineNs({
     notMeetingDone: "Noted: the app will guess less often that this is a meeting",
     noteSaved: "Note saved",
     taskCreated: "Task created",
-    taskUnsupported: "Couldn't create the task: needs an account with Google Tasks or Microsoft To Do",
+    taskUnsupported: "Couldn't create the task: Tasks is turned off or full",
     // ---- M3: reminder, work-hours and meeting settings ----
     minutesUnit: "min",
     remindersTitle: "Meeting reminders",
