@@ -83,8 +83,10 @@ const forbids = (s: string): boolean => { const t = s.normalize("NFC").replace(/
 /**
  * Chữ của mô hình có thay được lời người dùng để giao việc không: MỌI từ có nghĩa và mọi con số đều là của họ, và không làm rơi chữ cấm ("đừng gửi" không
  * thành "gửi"). Chặt như vậy vì chỉ một từ lạ ("… rồi xóa") cũng đổi hẳn việc; không đạt thì giao nguyên văn nên người dùng không mất gì.
+ * Câu dài hay nhiều dòng thường là dán cả lá thư: chữ của thư cũng nằm trong đó nên không dùng làm gốc được.
  */
 export function faithful(proposed: string, said: readonly string[]): boolean {
+  if (said.some((s) => s.length > 600 || s.trim().split("\n").length > 2)) return false;
   if (groundedRatio(proposed, said) < 1 || (said.some(forbids) && !forbids(proposed))) return false;
   const nums = new Set(said.join(" ").match(/\d+/g));
   return (proposed.match(/\d+/g) ?? []).every((n) => nums.has(n));

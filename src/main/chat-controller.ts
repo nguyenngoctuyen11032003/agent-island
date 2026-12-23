@@ -1,7 +1,8 @@
 import { fold } from "../core/app-match";
-import { groundedAction, settleAction } from "../core/auto-ground";
+import { groundedAction, settleAction, settleTurn } from "../core/auto-ground";
 import { autoRunnable, describeAction, validateAction, validateRemember, visibleText, type IslandAction } from "../core/actions";
 import { parseRemember } from "../core/memory";
+import { isJob, leansBack, offerOf } from "../core/job-wish";
 import { isFiller, parseTaskCommand, settleSteer, type TaskState } from "../core/task-talk";
 import { voiceVerdict } from "../core/voice-intent";
 import { describeDevice, parseDeviceIntent } from "../core/device-intent";
@@ -224,11 +225,11 @@ export class ChatController {
    * Hành động có được tự chạy không (không chờ bấm thẻ): theo `autoAct` và phải có gốc trong LỜI của người dùng (core/auto-ground.ts), nên dữ liệu
    * không tin cậy dụ mô hình cũng chỉ ra thẻ chờ. Dừng việc thì không cần `autoAct` (dừng luôn là an toàn). `open` chưa tìm ra đích thì chờ.
    */
-  private mayAuto(it: ChatAction, said: readonly string[]): boolean {
+  private mayAuto(it: ChatAction, said: readonly string[], agreed: string): boolean {
     const a = it.action;
     if (a.type !== "stop_task" && (!this.d.autoAct?.() || !autoRunnable(a))) return false;
     if (a.type === "open" && !it.path) return false;
-    return groundedAction(a, said);
+    return groundedAction(a, said, agreed);
   }
 
   /** Câu lệnh đã rõ: làm ngay, không gọi mô hình (dừng/thêm vào việc đang chạy, mở trang, mở video). */
@@ -366,9 +367,13 @@ export class ChatController {
       const text = r.text.trim() || visibleText(acc);
       // Câu lệnh ghi nhớ RÕ RÀNG của chính người dùng → thẻ xác nhận do main sinh (mô hình không thể tạo thẻ này).
       const rem = parseRemember(question);
-      // Lời của người dùng cho lượt này; câu chỉ là "ừ"/"đồng ý" (hoặc nói chen nối tiếp) thì tính cả câu trước của họ.
-      const said = [question, ...(voiceVerdict(question)?.decision === "confirm" || isFiller(question) || interrupted ? past.filter((m) => m.role === "user").slice(-1).map((m) => m.content) : [])];
-      const actions: ChatAction[] = [...r.actions.map((a): IslandAction => (a.type === "steer" ? { ...a, text: settleSteer(a.text, said) } : fast ? a : settleAction(a, said))), ...(rem ? [{ type: "remember", text: rem } as IslandAction] : [])].map((a) => {
+      // Lời của người dùng cho lượt này; câu chỉ là "ừ"/"đồng ý" (hoặc nói chen nối tiếp, trả lời ngắn cho câu trợ lý vừa hỏi) thì tính cả câu trước của họ.
+      const yes = voiceVerdict(question)?.decision === "confirm";
+      const said = [question, ...(yes || isFiller(question) || interrupted || leansBack(question, r.actions) ? past.filter((m) => m.role === "user").slice(-1).map((m) => m.content) : [])];
+      const before = past.at(-1), agreed = yes && before?.role === "assistant" ? offerOf(before.content) : "";
+      // Tắt "Tự làm khi được giao" thì mọi việc đều chờ bấm: thẻ giữ cách viết đủ ý của mô hình.
+      const settled = fast ? r.actions : this.d.autoAct?.() ? settleTurn(r.actions, said, agreed) : r.actions.map((a) => (isJob(a) ? a : settleAction(a, said)));
+      const actions: ChatAction[] = [...settled.map((a): IslandAction => (a.type === "steer" ? { ...a, text: settleSteer(a.text, said) } : a)), ...(rem ? [{ type: "remember", text: rem } as IslandAction] : [])].map((a) => {
         const path = a.type === "open" ? this.d.openPath?.(a.query) : undefined;
         const needsEnable = a.type === "work" && this.d.workEnabled?.() === false;
         return { action: a, state: "pending" as const, preview: this.d.preview(a), ...(path ? { path } : {}), ...(needsEnable ? { needsEnable: true } : {}) };
@@ -380,7 +385,7 @@ export class ChatController {
       this.d.emit({ type: "done", convId, msgId, text, actions, ...(r.dropped?.length ? { dropped: r.dropped } : {}), tokens: r.tokens, usage: r.usage, ...meta });
       stream.push({ t: "done", text });
       // Việc người dùng giao bằng lời/tin nhắn (làm việc thật, thao tác máy): làm ngay, như ra lệnh cho Claude Code/Codex.
-      actions.forEach((it, i) => { if ((fast || this.mayAuto(it, said)) && !it.needsEnable) void this.decide(convId, msgId, i, "confirm").then((x) => { if (!x.ok) this.postResult({ convId, ok: false, text: x.message ?? "" }); }); });
+      actions.forEach((it, i) => { if ((fast || this.mayAuto(it, said, agreed)) && !it.needsEnable) void this.decide(convId, msgId, i, "confirm").then((x) => { if (!x.ok) this.postResult({ convId, ok: false, text: x.message ?? "" }); }); });
     } catch (e) {
       if ((e as Error).name === "AbortError") {
         // Dừng giữa chừng: giữ phần đã nhận được.

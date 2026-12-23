@@ -68,9 +68,9 @@ export const ACTION_POLICY: Record<IslandAction["type"], { effect: ActionEffect;
 };
 /**
  * Loại hành động được phép TỰ CHẠY ngay khi người dùng bật "Tự làm khi được giao" (cài đặt trợ lý `autoAct`, mặc định bật):
- * đó là các việc người dùng ra lệnh bằng lời/tin nhắn, đã có lớp duyệt riêng ở từng thao tác (bộ duyệt công cụ của Chế độ làm việc,
- * người gác Điều khiển máy với phiên do người dùng đồng ý). Thẻ vẫn hiện (ghi lại việc đã giao) và vẫn đi qua `validateAction`.
- * Các loại còn lại phải có gốc trong LỜI của chính người dùng (core/auto-ground.ts), không thì chờ bấm thẻ. `ask` (hẹn gọi mô hình) và `remember` luôn chờ bấm.
+ * đó là các việc người dùng ra lệnh bằng lời/tin nhắn. Thẻ vẫn hiện (ghi lại việc đã giao) và vẫn đi qua `validateAction`.
+ * Mọi loại, kể cả `work`/`computer` (dù từng thao tác còn có bộ duyệt riêng), phải có gốc trong LỜI của chính người dùng (core/auto-ground.ts), không thì
+ * chờ bấm thẻ. `ask` (hẹn gọi mô hình) và `remember` luôn chờ bấm.
  */
 export const AUTO_RUN_TYPES: ReadonlySet<IslandAction["type"]> = new Set(["work", "computer", "web", "play", "steer", "stop_task", "open", "search", "timer", "remind", "note", "agent", "session", "device"]);
 export const autoRunnable = (a: IslandAction): boolean => AUTO_RUN_TYPES.has(a.type);

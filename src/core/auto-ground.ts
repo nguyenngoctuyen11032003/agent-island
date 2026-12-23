@@ -6,8 +6,10 @@
  */
 import type { IslandAction } from "./actions";
 import { deviceGrounded } from "./device-intent";
-import { groundedRatio, mayStop, sharesWords } from "./task-talk";
+import { covers, isJob, jobWish, type Job, type JobWish } from "./job-wish";
+import { faithful, groundedRatio, mayStop, ownWords, sharesWords } from "./task-talk";
 import { patternFor } from "./vi-plain";
+import { voiceVerdict } from "./voice-intent";
 import { webGrounded } from "./web-intent";
 
 const word = (alts: string): RegExp => new RegExp(`(?:^|[^\\p{L}])(?:${alts})(?:[^\\p{L}]|$)`, "iu");
@@ -48,7 +50,26 @@ const undated = (s: string): string => s.normalize("NFC").replace(/\b\d{1,2}[/-]
 /** Câu tìm kiếm bay ra ngoài: gần như mọi chữ phải là của người dùng, để dữ liệu riêng không bị kèm vào. */
 const NEARLY_ALL = 0.85;
 
-export function groundedAction(a: IslandAction, said: readonly string[]): boolean {
+/** Nguyên văn việc người dùng giao; vừa gật với câu đề nghị của trợ lý thì kèm đúng câu đó ("Mình xóa 5 tệp trùng nhé? → ừ"). */
+const jobText = (said: readonly string[], agreed: string): string => (agreed ? `${said.length > 1 ? `${ownWords(said.slice(1))}. ` : ""}${agreed} → ${said[0]!.trim()}` : ownWords(said));
+/** Vừa sức chứa của một việc (core/actions.ts `validateAction`); dài hơn thì chờ bấm, không cắt cụt lời người dùng. */
+const fits = (a: Job, text: string): boolean => text.length <= (a.type === "work" ? 4000 : 2000) && text.split("\n").length <= 40;
+
+/**
+ * Người dùng có nhờ việc này không: ra lệnh rõ, hoặc việc mô hình viết ra nhắc lại phần lớn câu họ nói. Câu TRƯỚC chỉ tính theo cách thứ hai để việc đã xong
+ * không tự làm lại, trừ khi trợ lý vừa hỏi "làm nhé?" và họ gật.
+ */
+function asked(a: Job, said: readonly string[], agreed: string): boolean {
+  const near = (w: JobWish) => covers(w.text, a.task) || (a.type === "work" && covers(w.fresh, a.task));
+  const before = said.slice(1).map(jobWish);
+  if (voiceVerdict(said[0] ?? "")?.decision === "confirm") return before.some((w) => near(w) || (!!agreed && w.act)) || covers(agreed, a.task);
+  const now = jobWish(said[0] ?? "");
+  if (!now.text && !now.fresh && mayStop(said[0] ?? "")) return false;
+  return now.act || near(now) || before.some(near);
+}
+
+/** `agreed`: câu đề nghị của trợ lý mà người dùng vừa gật (chỉ dùng cho `work`/`computer`). */
+export function groundedAction(a: IslandAction, said: readonly string[], agreed = ""): boolean {
   const lines = said.map((s) => s.normalize("NFC").trim()).filter(Boolean);
   const wants = lines.map((s) => wished(s).join(" , ")).filter(Boolean);
   const told = lines.flatMap((s) => wished(s).filter((c) => !patternFor(s)(HOW).test(c)).join(" , ") || []);
@@ -56,8 +77,10 @@ export function groundedAction(a: IslandAction, said: readonly string[]): boolea
   const orders = (re: RegExp) => lines.some((s) => !ASKING.test(s) && wished(s).some((c) => patternFor(s)(re).test(c)));
   switch (a.type) {
     case "stop_task": return said.some(mayStop);
-    // Có lớp duyệt riêng ở từng thao tác; chữ của `steer` đã được settleSteer buộc bám lời người dùng.
-    case "work": case "computer": case "steer": return true;
+    // Bộ duyệt từng thao tác không thay được lời nhờ: thư cài lời dụ vẫn mượn được máy. Phải là việc họ nhờ, bằng chữ của họ.
+    case "work": case "computer": return asked(a, said, agreed) && (a.task === jobText(said, agreed) || faithful(a.task, agreed ? [...said, agreed] : said));
+    // Chữ của `steer` đã được settleSteer buộc bám lời người dùng.
+    case "steer": return true;
     case "web": return says(GO) && webGrounded(a.url, wants);
     case "play": return sharesWords(a.query, [...wants, ...lines.flatMap(titled)]);
     case "open": return told.some((s) => patternFor(s)(OPEN).test(s)) && groundedRatio(a.query, told) >= MOSTLY;
@@ -76,13 +99,30 @@ export function groundedAction(a: IslandAction, said: readonly string[]): boolea
 
 /**
  * Bám đề xuất vào lời người dùng trước khi tạo thẻ: việc giao cho agent mà mô hình diễn dài ra bằng chữ lạ thì giao NGUYÊN VĂN câu người dùng (agent tự hiểu
- * và tự hỏi thêm được); nhãn hẹn giờ lạ thì bỏ. Nhờ vậy vẫn chạy ngay được mà chữ của dữ liệu không thành lệnh.
+ * và tự hỏi thêm được); nhãn hẹn giờ lạ thì bỏ. Nhờ vậy vẫn chạy ngay được mà chữ của dữ liệu không thành lệnh. `work`/`computer` cũng vậy khi người dùng
+ * thật sự nhờ; không nhờ thì giữ chữ của mô hình cho họ đọc trên thẻ chờ.
  */
-export function settleAction<T extends IslandAction>(a: T, said: readonly string[]): T {
+export function settleAction<T extends IslandAction>(a: T, said: readonly string[], agreed = ""): T {
+  if (isJob(a)) {
+    const own = jobText(said, agreed);
+    return asked(a, said, agreed) && !faithful(a.task, agreed ? [...said, agreed] : said) && fits(a, own) ? { ...a, task: own } : a;
+  }
   if (a.type === "agent" && groundedRatio(a.task, said) < MOSTLY) {
     const own = said.map((s) => s.normalize("NFC").replace(/\s+/g, " ").trim()).find((s) => patternFor(s)(HAND).test(s) && !ASKING.test(s) && !s.startsWith("-"));
     if (own) return { ...a, task: own.slice(0, 2000) };
   }
   if (a.type === "timer" && groundedRatio(a.label, said) < MOSTLY) return { ...a, label: `${a.minutes}′` };
   return a;
+}
+
+/** Cả lượt: nguyên văn câu người dùng chỉ giao MỘT lần. Khối lạ đi kèm việc thật thì giữ nguyên để thành thẻ chờ, không làm một việc hai lần. */
+export function settleTurn(actions: readonly IslandAction[], said: readonly string[], agreed = ""): IslandAction[] {
+  const rest = actions.map((a) => (isJob(a) ? a : settleAction(a, said)));
+  let given = rest.some((a) => (isJob(a) || a.type === "agent" || a.type === "steer") && groundedAction(a, said, agreed));
+  return rest.map((a) => {
+    if (!isJob(a) || given) return a;
+    const own = settleAction(a, said, agreed);
+    given = own !== a;
+    return own;
+  });
 }
