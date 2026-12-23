@@ -43,6 +43,9 @@ export function contextOf(status: unknown): number | undefined {
 
 const PACE_SPAN = 60 * 60_000;
 const PACE_MIN = 5 * 60_000;
+/** Hai mốc reset lệch nhau chừng này (giây) vẫn là cùng một cửa sổ. */
+const SAME_WINDOW_SEC = 60;
+const MAX_SOURCES = 200;
 
 /** Số phút nữa thì chạm 100% với tốc độ hiện tại; undefined nếu không đang đầy lên hoặc sẽ reset trước. */
 export function fullIn(samples: Array<[number, number]>, now: number, resetsAt?: number): number | undefined {
@@ -64,15 +67,23 @@ export function fullIn(samples: Array<[number, number]>, now: number, resetsAt?:
 export class UsageTracker {
   private samples = new Map<string, Array<[number, number]>>();
   private all = new Map<string, UsageInfo>();
+  /** Số mỗi phiên tự báo lần trước (`agent|phiên` → ô → "used|resetsAt"): số không đổi so với chính nó = có thể là bản vẽ lại cũ. */
+  private own = new Map<string, Map<string, string>>();
 
   /** Gọi khi dữ liệu của một agent đổi (để lưu số cuối cùng ra đĩa; chạy sau mỗi `set` có thay đổi, không chặn). */
   onChange?: (agent: string, info: UsageInfo | undefined) => void;
 
   constructor(private now: () => number = Date.now) {}
 
-  /** true nếu thứ island hiển thị đã đổi. */
-  set(agent: string, windows: UsageWindow[]): boolean {
+  /**
+   * true nếu thứ island hiển thị đã đổi. `from` = phiên gửi (status line của Claude Code): mỗi phiên chỉ biết số ở phản hồi API cuối của CHÍNH NÓ,
+   * nên phiên cũ vẽ lại không được đè số mới hơn, và phiên chưa có số không được xóa số đang có.
+   */
+  set(agent: string, reported: UsageWindow[], from?: string): boolean {
     const now = this.now();
+    const merged = from ? this.merge(agent, reported, from, now) : { windows: reported, heard: true };
+    if (!merged.heard) return false;
+    const windows = merged.windows;
     // Hai cửa sổ cùng độ dài (seven_day và spend_limit hằng tuần đều 10080 phút) không được dùng chung mẫu tốc độ: đánh số theo thứ tự xuất hiện.
     const seen = new Map<number, number>();
     const live = windows
@@ -99,7 +110,39 @@ export class UsageTracker {
     return changed;
   }
 
+  /** Chọn cho từng cửa sổ giữa số đang giữ và số phiên `from` vừa báo. `heard` = có ít nhất một số đáng tin. */
+  private merge(agent: string, reported: UsageWindow[], from: string, now: number): { windows: UsageWindow[]; heard: boolean } {
+    const live = (w: UsageWindow) => w.resetsAt === undefined || w.resetsAt * 1000 > now;
+    const slots = (ws: UsageWindow[]) => { const n = new Map<number, number>(); return ws.map((w) => { const i = n.get(w.minutes) ?? 0; n.set(w.minutes, i + 1); return [`${w.minutes}#${i}`, w] as const; }); };
+    const held = new Map(slots((this.all.get(agent)?.windows ?? [])).filter(([, w]) => live(w)));
+    const ownKey = `${agent}|${from}`;
+    const mine = this.own.get(ownKey) ?? new Map<string, string>();
+    let heard = false;
+    for (const [k, w] of slots(reported)) {
+      const cur = held.get(k), sig = `${w.used}|${w.resetsAt ?? ""}`, last = mine.get(k);
+      mine.set(k, sig);
+      if (!live(w)) continue;
+      const newer = cur?.resetsAt !== undefined && w.resetsAt !== undefined && w.resetsAt > cur.resetsAt + SAME_WINDOW_SEC;
+      const older = cur?.resetsAt !== undefined && w.resetsAt !== undefined && w.resetsAt < cur.resetsAt - SAME_WINDOW_SEC;
+      const same = cur !== undefined && cur.used === w.used && !newer && !older;
+      if (cur && !same && !newer && (last === undefined ? older || w.used < cur.used : last === sig)) continue;
+      held.set(k, w);
+      heard = true;
+    }
+    this.own.delete(ownKey);
+    this.own.set(ownKey, mine);
+    if (this.own.size > MAX_SOURCES) this.own.delete(this.own.keys().next().value as string);
+    return { windows: [...held.values()].map(({ fullIn: _f, ...w }) => w).sort((a, b) => a.minutes - b.minutes), heard };
+  }
+
+  /** Cửa sổ đã qua giờ reset thì số cũ hết nghĩa: không đưa ra, dù chưa phiên nào báo số mới. */
   list(): UsageInfo[] {
-    return [...this.all.values()].sort((a, b) => a.agent.localeCompare(b.agent));
+    const now = this.now();
+    const out: UsageInfo[] = [];
+    for (const i of this.all.values()) {
+      const windows = i.windows.filter((w) => w.resetsAt === undefined || w.resetsAt * 1000 > now);
+      if (windows.length) out.push(windows.length === i.windows.length ? i : { ...i, windows });
+    }
+    return out.sort((a, b) => a.agent.localeCompare(b.agent));
   }
 }

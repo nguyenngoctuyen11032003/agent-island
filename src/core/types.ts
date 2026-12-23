@@ -52,6 +52,12 @@ export interface AgentEvent {
   followUp?: import("./notify-class").FollowUp;
   /** Sự kiện do hệ thống chèn (UserPromptSubmit là `<task-notification>` của tác vụ nền), không phải người dùng gõ: không chứng tỏ người dùng đã trả lời gì. */
   synthetic?: boolean;
+  /** PostToolUseFailure `is_interrupt`: công cụ bị người dùng cắt ngang (Esc). Claude Code không bắn Stop cho lượt bị ngắt. */
+  interrupted?: boolean;
+  /** Thông báo xin quyền do island tổng hợp từ hook PermissionRequest: vắng `agentId` nghĩa là CHÍNH agent chính xin, không phải "không rõ ai". */
+  agentKnown?: boolean;
+  /** Sự kiện do island SUY ĐOÁN (quét tiến trình, im lặng quá lâu), không phải hook báo: phiên bị kết thúc kiểu này còn được sống lại. */
+  inferred?: boolean;
 }
 
 /** Một việc nền còn chạy do hook Stop báo (chỉ giữ trường đã quan sát, đã rút gọn). */
@@ -145,6 +151,12 @@ export interface Session {
   waitingReason?: WaitReason;
   waitingSince?: number;
   waitingAgentId?: string;
+  /** Công cụ (tool_use_id) đang mở mà thông báo chờ nói tới: xong hết chúng là hết chờ. */
+  waitingTools?: string[];
+  /** Agent CHÍNH cũng đang chờ bạn trong lúc các trường waiting* ở trên mô tả một agent phụ: trả lời agent phụ xong thì quay về đây. */
+  mainWaiting?: { reason?: WaitReason; since?: number; message?: string; tools?: string[] };
+  /** Yêu cầu quyền trong broker mà lần chờ này mô tả (chỉ có nghĩa trong lần chạy app hiện tại). */
+  waitingPerm?: number;
   /** Agent chính dừng mà tin cuối đang hỏi/đề nghị bước tiếp: cần bạn làm tiếp. Xóa khi bạn trả lời (prompt), ngắt, agent tiếp tục làm việc hoặc phiên kết thúc. */
   followUp?: { at: number; kind: import("./notify-class").FollowUpKind; excerpt: string };
   /** Lượt vừa rồi kết thúc bằng lỗi (StopFailure); xóa khi có prompt mới. */
@@ -153,6 +165,12 @@ export interface Session {
   lastEventAt: number;
   turnStartedAt?: number;
   endedAt?: number;
+  /** "probe" = kết thúc do island suy đoán (PID không còn, im lặng quá lâu, nạp lại sau khi tắt app): sự kiện mới hơn chứng tỏ phiên còn sống. Thiếu = SessionEnd thật. */
+  endedBy?: "probe";
+  /** Lần cuối phiên có dấu hiệu BẮT ĐẦU làm việc (mở phiên, prompt, công cụ của agent chính): SessionEnd cũ hơn mốc này là của lần chạy trước. */
+  aliveAt?: number;
+  /** PID ghi được không phải tiến trình agent (đã "chết" mà phiên vẫn gửi sự kiện): thôi dùng PID để kết luận. */
+  pidSuspect?: boolean;
   doneAt?: number;
   timeline: TimelineItem[];
   subagents: Subagent[];

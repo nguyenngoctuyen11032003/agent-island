@@ -34,6 +34,14 @@ describe("install / uninstall hooks (hàm thuần)", () => {
     expect(mine).toBe('node "C:\\Users\\A B\\.agent-island\\hook.js"');
     expect(isInstalled(addHooks({}, mine, false))).toBe(true);
   });
+  it("hook quanh mỗi công cụ chạy nền; hook quyết định, Stop và SessionEnd thì không", () => {
+    const h = addHooks({}, mine, true).hooks!;
+    const bg = Object.keys(h).filter((k) => h[k]![0]!.hooks![0]!.async === true);
+    expect(bg.sort()).toEqual(["PostToolUse", "PostToolUseFailure", "PreToolUse"]);
+    const old = { hooks: { PreToolUse: [{ matcher: "*", hooks: [{ type: "command", command: mine, timeout: 5 }] }] } }; // cài từ bản trước
+    expect(addHooks(old, mine, true)).toEqual(addHooks({}, mine, true));
+    expect(removeHooks(addHooks(user, mine, true))).toEqual(user);
+  });
   it("--permissions thêm PermissionRequest với timeout dài; bỏ đi thì gỡ", () => {
     const p = addHooks(user, mine, true);
     expect(p.hooks!.PermissionRequest![0]!.hooks![0]!.timeout).toBe(600);

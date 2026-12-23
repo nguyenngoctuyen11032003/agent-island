@@ -194,8 +194,8 @@ async function boot() {
     onEvent: (env, remote) => applyEnvelope(env, remote),
     onStatus: (status) => {
       if (!modOn("agents")) return;
-      let changed = usageTracker.set("claude", claudeUsage(status));
       const sid = typeof status.session_id === "string" ? status.session_id : "";
+      let changed = usageTracker.set("claude", claudeUsage(status), sid || undefined);
       const context = contextOf(status); // (trước đây tên biến là ctx; đổi để không che đối tượng ctx dùng chung)
       if (sid && context !== undefined && Math.round(contextBySession.get(sid) ?? -1) !== Math.round(context)) {
         if (contextBySession.size > 200) { const old = contextBySession.keys().next().value as string; contextBySession.delete(old); contextAtBySession.delete(old); }
@@ -225,7 +225,7 @@ async function boot() {
       return;
     }
     // Mang theo agent_id/agent_type: quyền của subagent được ghi đúng subagent đó (không dồn vào agent chính).
-    applyEnvelope({ ...env, payload: { session_id: sessionId, cwd: p.cwd, transcript_path: p.transcript_path, hook_event_name: "Notification", notification_type: "permission_prompt", message: `Xin quyền: ${tool}`, ...(typeof p.agent_id === "string" && p.agent_id ? { agent_id: p.agent_id } : {}), ...(typeof p.agent_type === "string" && p.agent_type ? { agent_type: p.agent_type } : {}) } }, remote);
+    applyEnvelope({ ...env, payload: { session_id: sessionId, cwd: p.cwd, transcript_path: p.transcript_path, hook_event_name: "Notification", notification_type: "permission_prompt", message: `Xin quyền: ${tool}`, agent_known: true, ...(typeof p.agent_id === "string" && p.agent_id ? { agent_id: p.agent_id } : {}), ...(typeof p.agent_type === "string" && p.agent_type ? { agent_type: p.agent_type } : {}) } }, remote);
     // Broker chỉ phân biệt "claude" (có câu hỏi) và còn lại (cho phép/từ chối đơn giản).
     const req = broker.add(sessionId, p, wrapped, source, { agent: a.id, envLabel: remote?.label });
     if (a.id !== "claude") applyCodexExtras(req, a.permission.extras(p));

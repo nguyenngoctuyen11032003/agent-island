@@ -103,7 +103,7 @@ const fin = (v: unknown): number | undefined => (typeof v === "number" && Number
  * Một dòng rollout Codex → token tăng thêm kể từ bản ghi trước CỦA CÙNG TỆP (total_token_usage là số TÍCH LŨY và Codex
  * phát lại cùng bản ghi nhiều lần: chỉ cộng phần tăng). `prev` là tổng tích lũy đã thấy ở tệp này (cập nhật tại chỗ).
  */
-export function codexLineDelta(line: string, prev: { total: number }): { at: number; tokens: number } | null {
+export function codexLineDelta(line: string, prev: { total: number; tail?: boolean }): { at: number; tokens: number } | null {
   if (line.length > MAX_LINE_CHARS || !line.includes('"token_count"')) return null;
   let rec: Record<string, unknown>;
   try { rec = obj(JSON.parse(line)); } catch { return null; }
@@ -114,7 +114,9 @@ export function codexLineDelta(line: string, prev: { total: number }): { at: num
   if (total === undefined) return null;
   const at = typeof rec.timestamp === "string" ? Date.parse(rec.timestamp) : NaN;
   if (!Number.isFinite(at)) return null;
-  const delta = total >= prev.total ? total - prev.total : 0; // lùi (tệp bị ghi lại) → coi là mốc mới, không cộng
+  // Tệp quá lớn nên chỉ đọc phần ĐUÔI (`tail`): bản ghi đầu gặp được đã là tổng tích lũy của cả phần không đọc, chỉ cộng phần của lượt đó.
+  const lastTurn = prev.tail && prev.total === 0 ? fin(obj(info.last_token_usage).total_tokens) : undefined;
+  const delta = lastTurn !== undefined && lastTurn > 0 && lastTurn < total ? lastTurn : total >= prev.total ? total - prev.total : 0; // lùi (tệp bị ghi lại) → coi là mốc mới, không cộng
   prev.total = total;
   return delta > 0 ? { at, tokens: delta } : null;
 }
