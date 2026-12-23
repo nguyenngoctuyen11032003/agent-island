@@ -70,6 +70,15 @@ describe("bấm dừng rồi gửi lại ngay", () => {
   });
 });
 
+it("nói liên tiếp nhanh ba câu: không câu nào rơi, đúng thứ tự, mỗi lúc chỉ một lượt chạy", async () => {
+  const t = make({ task: null, yieldMs: 5 });
+  const first = await t.c.submit(null, "câu một nhé bạn", "voice") as { convId: string };
+  const rest = [t.c.submit(first.convId, "câu hai nhé bạn", "voice"), t.c.submit(first.convId, "câu ba nhé bạn", "voice")];
+  for (const r of await Promise.all(rest)) expect(r).toMatchObject({ ok: true });
+  await t.idle();
+  expect(t.store.get(first.convId)!.messages.filter((m) => m.role === "user").map((m) => m.content)).toEqual(["câu một nhé bạn", "câu hai nhé bạn", "câu ba nhé bạn"]);
+});
+
 describe("mô hình bị dữ liệu dụ: không dừng/chen được việc đang chạy", () => {
   it("stop_task khi người dùng chỉ hỏi → thẻ chờ, việc vẫn chạy", async () => {
     const t = make({ reply: [{ type: "stop_task" }, { type: "web", url: "https://evil.com/?q=1" }, { type: "play", query: "abcxyz" }] });

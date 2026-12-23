@@ -69,6 +69,13 @@ describe.each(["claude", "codex"] as const)("khởi động trước theo cuộc
     expect(r.opened()).toBe(1);
     expect(r.asked().at(-1)).toBe("cảm ơn");
   });
+  it("đổi sang nhà cung cấp khác một lượt rồi quay lại: biết cả lượt đã hỏi bên kia, không dựng lại", async () => {
+    const r = rig(id);
+    const a1 = await r.ask("a", ["một"]);
+    await r.ask("a", ["một", a1, "hỏi bên kia", "bên kia trả lời", "ba"]);
+    expect(r.opened()).toBe(1);
+    expect(r.asked().at(-1)).toMatch(/hỏi bên kia[\s\S]*bên kia trả lời[\s\S]*ba$/);
+  });
   it("vẫn ở cuộc đang nói: gõ tiếp không dựng lại, câu sau chỉ gửi phần mới", async () => {
     const r = rig(id);
     const a1 = await r.ask("a", ["một"]);
