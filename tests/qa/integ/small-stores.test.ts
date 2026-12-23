@@ -92,6 +92,12 @@ describe("lịch hẹn (schedules.json)", () => {
     expect(recentRecoveries().at(-1)).toMatchObject({ label: "schedule", kind: "lost" });
   });
 
+  it("mục sai kiểu (at không phải số, chữ không phải chuỗi) bị bỏ: không làm hẹn giờ NaN chạy liên tục hay làm module không khởi động", () => {
+    const f = join(tmp(), "schedules.json");
+    writeFileSync(f, JSON.stringify({ items: [item(1), { ...item(2), at: "mai" }, { ...item(3), at: null }, { ...item(4), text: 7 }, { ...item(5), text: " " }, { ...item(6), kind: "xóa ổ đĩa" }, { ...item(7), repeat: "weekly" }, { id: 8, at: 5, kind: "remind", text: "thiếu trường phụ" }] }));
+    expect(readScheduleFile(f)).toEqual([item(1), { ...item(7), repeat: "none" }, { id: 8, at: 5, kind: "remind", text: "thiếu trường phụ", repeat: "none", createdAt: 0 }]);
+  });
+
   it("lỗi ghi (đường dẫn không tạo được) trả false, không ném", () => {
     const d = tmp();
     writeFileSync(join(d, "chan"), "x"); // cha là FILE

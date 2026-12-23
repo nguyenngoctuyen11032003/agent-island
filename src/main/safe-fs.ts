@@ -101,7 +101,7 @@ export function onRecovery(fn: (e: RecoveryEvent) => void): () => void {
   return () => { listeners.delete(fn); };
 }
 export const recentRecoveries = (): RecoveryEvent[] => events.slice();
-export function resetRecoveries(): void { events = []; listeners.clear(); lastBackup.clear(); }
+export function resetRecoveries(): void { events = []; listeners.clear(); lastBackup.clear(); blocked.clear(); }
 export function emitRecovery(e: RecoveryEvent): void {
   events = [...events, e].slice(-MAX_EVENTS);
   for (const l of [...listeners]) { try { l(e); } catch { /* idem */ } }
@@ -130,6 +130,21 @@ export interface WriteOptions {
 }
 
 const lastBackup = new Map<string, number>();
+
+/** Tệp chính tồn tại nhưng lần đọc gần nhất bị khóa (diệt virus, đồng bộ đám mây): kho đang chạy bằng dữ liệu KHÔNG đầy đủ. `value` = đã lấy từ bản sao. */
+const blocked = new Map<string, { label: string; value: boolean }>();
+
+/** Sắp ghi đè một tệp chưa từng đọc được: chép bản cũ sang `<file>.unreadable-<ts>` trước. Không chép được (còn khóa) → ném, người gọi thử lại sau. */
+function keepBlocked(ops: SafeFsOps, target: string, now: number): void {
+  const b = blocked.get(target);
+  if (!b) return;
+  if (ops.existsSync(target)) {
+    const to = `${target}.unreadable-${now}`;
+    if (ops.copyFileSync) ops.copyFileSync(target, to); else ops.writeFileSync(to, ops.readFileSync(target, "utf8"));
+    if (!b.value) emitRecovery({ at: now, file: target, label: b.label, kind: "lost", problem: "unreadable", quarantinedTo: to });
+  }
+  blocked.delete(target);
+}
 
 /** Đi theo liên kết tượng trưng: ghi/đọc tại đích thật (file tạm phải cùng ổ với đích để đổi tên nguyên tử). */
 function resolveLink(ops: SafeFsOps, file: string): string {
@@ -186,6 +201,7 @@ export function writeAtomic(file: string, data: string | Buffer, o: WriteOptions
   try {
     ops.mkdirSync(dirname(target), { recursive: true });
     phase = "write";
+    keepBlocked(ops, target, now);
     ops.writeFileSync(tmp, data, mode !== undefined ? { mode } : undefined);
     rotateBackup(ops, target, o, now);
     phase = "rename";
@@ -227,7 +243,7 @@ export interface ReadJsonOptions<T> {
   quarantine?: false | ((file: string, now: number) => string);
   /** Ghi lại bản khôi phục thành file chính (mặc định bật). */
   repair?: boolean;
-  /** Thử đọc lại khi file bị khóa (mặc định 2 lần, chờ 20 ms). */
+  /** Thử đọc lại khi file bị khóa (mặc định 2 lần, chờ 50 rồi 200 ms). */
   readRetries?: number;
   sleep?: (ms: number) => void;
   onRecover?: (e: RecoveryEvent) => void;
@@ -265,7 +281,7 @@ function attempt<T>(ops: SafeFsOps, path: string, o: ReadJsonOptions<T>, retries
       return r.ok ? { state: "ok", value: r.value, raw, plain: !enc } : { state: r.kind };
     } catch (e) {
       if (errCode(e) === "ENOENT") return { state: "missing" };
-      if (i < retries && TRANSIENT.has(errCode(e))) { sleep(20); continue; }
+      if (i < retries && TRANSIENT.has(errCode(e))) { sleep(50 * 4 ** i); continue; }
       return { state: "unreadable" };
     }
   }
@@ -279,6 +295,7 @@ export function readJsonSafe<T = unknown>(file: string, o: ReadJsonOptions<T> = 
   const retries = o.readRetries ?? 2;
   const sleep = o.sleep ?? sleepSync;
   const main = attempt(ops, target, o, retries, sleep);
+  if (main.state !== "unreadable") blocked.delete(target);
   if (main.state === "ok") return { value: main.value, source: "main", restored: false, lost: false, fresh: false, unreadable: false, reencode: !!o.codec?.active() && main.plain === true };
   const tmp = main.state === "missing" ? undefined : attempt(ops, `${target}.tmp`, o, 0, sleep);
   const bak = main.state === "missing" ? undefined : attempt(ops, `${target}.bak`, o, 0, sleep);
@@ -287,6 +304,7 @@ export function readJsonSafe<T = unknown>(file: string, o: ReadJsonOptions<T> = 
   if (d.fresh) return base;
 
   const label = o.label ?? basename(file);
+  if (main.state === "unreadable") blocked.set(target, { label, value: d.use !== "none" });
   let quarantinedTo: string | undefined;
   // Không giải mã được ≠ hỏng: tên riêng `.unreadable-<ts>` để người dùng nhận ra và cứu (đổi tên lại khi đăng nhập đúng tài khoản Windows).
   const qName = o.quarantine === false ? undefined : main.state === "undecryptable" ? `${target}.unreadable-${now}` : (o.quarantine ?? ((f: string) => `${f}.corrupt`))(target, now);

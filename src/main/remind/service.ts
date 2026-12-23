@@ -9,7 +9,7 @@
  */
 import { isRunning, runningSet, exeGroup, normExe } from "../../core/rmd-apps";
 import { MAX_AHEAD_MS as MAX_AHEAD, MAX_REMINDER_TEXT, type Bilingual } from "../../core/rmd-parse";
-import { formatDuration, localZone, nextRepeat, type RmdLang, type Zone } from "../../core/rmd-time";
+import { formatDuration, localZone, nextRepeat, realignRepeat, wallOf, type RmdLang, type Zone } from "../../core/rmd-time";
 import {
   MAX_PENDING_REMINDERS, SNOOZE_DEFAULT_MIN, SNOOZE_MAX_MIN, type Reminder, type RmdAddFailCode, type RmdListResult, type RmdNewReminder, type StoredReminder,
 } from "../../core/rmd-types";
@@ -71,6 +71,9 @@ const GROUP = "rmd";
 const EARLY_SLACK_MS = 1000;
 const timeTaskId = (id: string) => `rmd:t:${id}`;
 const APP_TASK = "rmd:apps";
+/** Tệp lời nhắc bị khóa lúc mở app: thử đọc lại theo nhịp này cho tới khi được. */
+const RELOAD_TASK = "rmd:reload";
+const RELOAD_MS = 5000;
 
 const M = (vi: string, en: string): Bilingual => ({ vi, en });
 
@@ -145,7 +148,10 @@ export function createRemindService(deps: RemindServiceDeps): RemindService {
       updated = store.update(r.id, (d) => {
         d.firedAt = t;
         if (snoozeFire) delete d.snoozeUntil;
-        if (isRepeating(d) && d.trigger.kind === "time" && atFire) d.trigger = { kind: "time", at: nextRepeat(zone, d.trigger.at, Math.max(t, d.trigger.at), d.repeat as "daily" | "weekdays") };
+        if (isRepeating(d) && d.trigger.kind === "time" && atFire) {
+          d.wall ??= wallOf(zone, d.trigger.at);
+          d.trigger = { kind: "time", at: nextRepeat(zone, d.trigger.at, Math.max(t, d.trigger.at), d.repeat as "daily" | "weekdays", d.wall) };
+        }
       });
     } else {
       updated = store.update(r.id, (d) => { d.firedAt = t; delete d.snoozeUntil; });
@@ -212,8 +218,12 @@ export function createRemindService(deps: RemindServiceDeps): RemindService {
       updateAppPolling();
       return;
     }
-    for (const r of store.list()) {
+    for (let r of store.list()) {
       if (r.trigger.kind !== "time" || !isPending(r)) continue;
+      if (isRepeating(r) && r.wall !== undefined) {
+        const at = realignRepeat(zone, r.trigger.at, r.repeat as "daily" | "weekdays", r.wall); // máy đã sang múi giờ khác
+        if (at !== r.trigger.at) r = store.update(r.id, (d) => { d.trigger = { kind: "time", at }; }) ?? r;
+      }
       if (dueOf(r) <= t) fire(r, t); // bắn bù một lần; fire() tự gắn lại nhắc lặp ở lần kế
       else arm(r);
     }
@@ -242,8 +252,12 @@ export function createRemindService(deps: RemindServiceDeps): RemindService {
     if (store.list().filter(isPending).length >= MAX_PENDING_REMINDERS) return bad("limit", `Tối đa ${MAX_PENDING_REMINDERS} lời nhắc đang chờ. Hãy hủy bớt.`, `At most ${MAX_PENDING_REMINDERS} pending reminders. Cancel some first.`);
     let id = newId();
     while (store.get(id)) id = newId();
-    const rec: StoredReminder = { id, text, trigger, createdAt: t, repeat };
-    if (!store.add(rec)) return bad("invalid", "Không lưu được lời nhắc.", "Could not save the reminder.");
+    const rec: StoredReminder = { id, text, trigger, createdAt: t, repeat, ...(trigger.kind === "time" && repeat !== "once" ? { wall: wallOf(zone, trigger.at) } : {}) };
+    const added = store.add(rec);
+    if (!added || store.lastError()) { // đĩa đầy hoặc tệp đang bị khóa: báo thật, không để lời nhắc chỉ sống tới lúc tắt app
+      if (added) store.remove(id);
+      return bad("internal", "Không ghi được lời nhắc ra ổ đĩa (đầy hoặc đang bị khóa). Hãy thử lại.", "Could not write the reminder to disk (full or locked). Try again.");
+    }
     if (trigger.kind === "time") arm(rec);
     else { baseline.add(id); const wasPolling = appPolling; updateAppPolling(); if (wasPolling) void poll(); }
     changed();
@@ -293,10 +307,15 @@ export function createRemindService(deps: RemindServiceDeps): RemindService {
       started = true;
       store.prune();
       refresh();
+      if (store.blocked()) {
+        log("reminders.json đang bị khóa: sẽ đọc lại");
+        scheduler.every(RELOAD_TASK, () => { if (store.blocked()) return; scheduler.cancel(RELOAD_TASK); refresh(); changed(); }, { intervalMs: RELOAD_MS, group: GROUP, catchUp: false });
+      }
     },
     stop() {
       if (!started) return;
       started = false;
+      scheduler.cancel(RELOAD_TASK);
       for (const id of [...armed]) disarm(id);
       if (appPolling) { appPolling = false; prev = null; baseline.clear(); scheduler.cancel(APP_TASK); }
     },

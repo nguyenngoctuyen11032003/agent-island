@@ -69,9 +69,15 @@ export function daysInMonth(y: number, mo: number): number {
   return new Date(Date.UTC(y, mo, 0)).getUTCDate();
 }
 
-/** Lần kế tiếp (> `after`) của lặp "daily"/"weekdays" ở cùng giờ:phút với `at`. */
-export function nextRepeat(z: Zone, at: number, after: number, repeat: "daily" | "weekdays"): number {
-  const p = z.parts(at);
+/** Phút trong ngày (0–1439) trên đồng hồ địa phương. */
+export const wallOf = (z: Zone, at: number): number => { const p = z.parts(at); return p.h * 60 + p.mi; };
+
+/**
+ * Lần kế tiếp (> `after`) của lặp "daily"/"weekdays". `wall` = giờ gốc người dùng đặt (phút trong ngày); thiếu thì lấy giờ:phút của `at`.
+ * Có `wall` thì ngày đổi giờ mùa hè không có 02:30 (nổ lúc 03:30) không làm mọi ngày sau trôi theo.
+ */
+export function nextRepeat(z: Zone, at: number, after: number, repeat: "daily" | "weekdays", wall = wallOf(z, at)): number {
+  const p = { ...z.parts(at), h: Math.floor(wall / 60), mi: wall % 60 };
   let day = dayDiff(z, at, after);
   if (day < 0) day = 0;
   for (let i = 0; i < 400; i++, day++) {
@@ -81,6 +87,13 @@ export function nextRepeat(z: Zone, at: number, after: number, repeat: "daily" |
     return cand;
   }
   return after + 86_400_000;
+}
+
+/** Mốc lặp đang chờ không còn khớp giờ gốc (máy đổi múi giờ) → dời về đúng giờ gốc theo đồng hồ hiện tại; khớp thì giữ nguyên. */
+export function realignRepeat(z: Zone, at: number, repeat: "daily" | "weekdays", wall: number): number {
+  const p = z.parts(at);
+  if (z.make(p.y, p.mo, p.d, Math.floor(wall / 60), wall % 60) === at) return at;
+  return nextRepeat(z, at - 2 * 86_400_000, at - 86_400_000 + 1000, repeat, wall); // lần trước (nếu có) đã nổ đúng một ngày trước mốc này
 }
 
 // ───────────────────────── Hiển thị ─────────────────────────

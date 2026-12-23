@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { DATA_DIR } from "../paths";
-import { localZone, nextRepeat } from "../../core/rmd-time";
+import { localZone, nextRepeat, realignRepeat, wallOf } from "../../core/rmd-time";
 import { redact } from "../../core/redact";
 import type { Activity } from "../../core/activity";
 import { fragmentOf } from "../settings-fragments";
@@ -14,7 +14,7 @@ import { readScheduleFile, writeScheduleFile } from "./small-stores";
  */
 const FILE = join(DATA_DIR, "schedules.json");
 
-export interface ScheduleItem { id: number; kind: "remind" | "ask"; at: number; text: string; repeat: "none" | "daily"; createdAt: number }
+export interface ScheduleItem { id: number; kind: "remind" | "ask"; at: number; text: string; repeat: "none" | "daily"; createdAt: number; /** Giờ gốc của lịch lặp (phút trong ngày). */ wall?: number }
 export interface DueItem { id: number; kind: "remind" | "ask"; text: string; firedAt: number; late: boolean; answer?: string; pending?: boolean; error?: string }
 export interface ScheduleState { items: ScheduleItem[]; due: DueItem[] }
 
@@ -37,7 +37,7 @@ export function createSchedule(askOnce: (question: string) => Promise<string>) {
   let nextId = 1;
   let ctx: ModuleContext | undefined;
   let timer: NodeJS.Timeout | undefined;
-  items = readScheduleFile<ScheduleItem>(FILE);
+  items = readScheduleFile(FILE);
   nextId = Math.max(0, ...items.map((i) => i.id)) + 1;
   const save = () => { writeScheduleFile(FILE, items); };
 
@@ -60,17 +60,18 @@ export function createSchedule(askOnce: (question: string) => Promise<string>) {
     clearTimeout(timer);
     const first = items.reduce<number | undefined>((m, i) => (m === undefined || i.at < m ? i.at : m), undefined);
     if (first === undefined) return;
-    timer = setTimeout(fire, Math.min(2_000_000_000, Math.max(250, first - Date.now())));
+    timer = setTimeout(fire, Math.min(10 * 60_000, Math.max(250, first - Date.now()))); // tối đa 10 phút một lần xem lại: đồng hồ máy có thể bị chỉnh
   };
 
   async function fire() {
     const now = Date.now();
     const ready = items.filter((i) => i.at <= now + 500);
+    if (!ready.length) { arm(); return; }
     for (const it of ready) {
       const late = now - it.at > 120_000;
       const d: DueItem = { id: it.id, kind: it.kind, text: it.text, firedAt: now, late, pending: it.kind === "ask" };
       due.push(d);
-      if (it.repeat === "daily") it.at = nextRepeat(localZone, it.at, Math.max(now, it.at), "daily"); // cùng giờ trên đồng hồ, kể cả qua ngày đổi giờ mùa hè
+      if (it.repeat === "daily") { it.wall ??= wallOf(localZone, it.at); it.at = nextRepeat(localZone, it.at, Math.max(now, it.at), "daily", it.wall); } // cùng giờ trên đồng hồ, kể cả qua ngày đổi giờ mùa hè
       else items = items.filter((x) => x.id !== it.id);
       ctx?.chime("done");
       if (it.kind === "ask") {
@@ -86,10 +87,14 @@ export function createSchedule(askOnce: (question: string) => Promise<string>) {
   } = {
     id: "schedule",
     requiredPermissions: ["Không cần quyền hệ điều hành. Lịch lưu trong ~/.agent-island/schedules.json; lịch “hỏi Claude” gửi câu hỏi đã duyệt tới Claude đúng giờ"],
-    start(c) { ctx = c; publish(); arm(); if (items.some((i) => i.at <= Date.now())) void fire(); },
+    start(c) {
+      ctx = c;
+      for (const i of items) if (i.repeat === "daily" && i.wall !== undefined) i.at = realignRepeat(localZone, i.at, "daily", i.wall); // máy đã sang múi giờ khác
+      publish(); arm(); if (items.some((i) => i.at <= Date.now())) void fire();
+    },
     stop() { clearTimeout(timer); ctx = undefined; },
     add(a) {
-      const it: ScheduleItem = { id: nextId++, kind: a.kind, at: a.at, text: redact(a.text), repeat: a.repeat ?? "none", createdAt: Date.now() };
+      const it: ScheduleItem = { id: nextId++, kind: a.kind, at: a.at, text: redact(a.text), repeat: a.repeat ?? "none", createdAt: Date.now(), ...(a.repeat === "daily" ? { wall: wallOf(localZone, a.at) } : {}) };
       items.push(it); save(); publish(); arm();
       return it;
     },
