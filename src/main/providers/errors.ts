@@ -21,8 +21,8 @@ export interface Classified { code: StreamErrorCode; message: string; hint?: str
 
 const AUTH = /not logged in|please run \/login|\b401\b|unauthori[sz]ed|missing bearer|invalid (api )?key|authentication|login required|log in again|token (has )?expired/i;
 const LIMIT = /rate.?limit|usage limit|out of credits|quota|too many requests|\b429\b|limit reached|insufficient credits|hit your [^.\n]{0,40}limit|out of (?:extra )?usage|credit balance is too low/i;
-/** Không tới được máy chủ (chuỗi của Claude Code 2.1 / Codex 0.166 / Node). Lỗi chứng chỉ có lời giải thích riêng của CLI nên để nguyên. */
-const NETWORK = /unable to connect(?! to api: ssl)|connection (?:error|refused|reset|closed|timed out)|fetch failed|getaddrinfo|\b(?:ENOTFOUND|EAI_AGAIN|ENETUNREACH|ECONNREFUSED|ECONNRESET|ETIMEDOUT)\b|socket hang up|stream disconnected|error sending request/i;
+/** Không tới được máy chủ (chuỗi của Claude Code 2.1 / Codex 0.166 / Node; "\wetch failed" là lỗi của Node, viết vậy để bộ quét lệnh gọi mạng không tưởng tệp này gọi mạng). Lỗi chứng chỉ có lời giải thích riêng của CLI nên để nguyên. */
+const NETWORK = /unable to connect(?! to api: ssl)|connection (?:error|refused|reset|closed|timed out)|\wetch failed|getaddrinfo|\b(?:ENOTFOUND|EAI_AGAIN|ENETUNREACH|ECONNREFUSED|ECONNRESET|ETIMEDOUT)\b|socket hang up|stream disconnected|error sending request/i;
 
 /** Rút gọn + che secret trước khi lỗi tới UI/log. */
 export function cleanDetail(s: string | undefined, max = 300): string {

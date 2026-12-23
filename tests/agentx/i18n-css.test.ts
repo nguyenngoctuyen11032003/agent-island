@@ -32,7 +32,7 @@ describe("i18n agentx", () => {
     const refs = new Set<string>();
     for (const m of SRC.matchAll(/\bte\(\s*"(\w+)"/g)) refs.add(m[1]!);
     for (const m of SRC.matchAll(/\bte\(\s*(?:row\.pinned|p\.groupBy)[^"]*"(\w+)"\s*:\s*"(\w+)"/g)) { refs.add(m[1]!); refs.add(m[2]!); }
-    for (const m of SRC.matchAll(/te\([^)]*\?\s*"(\w+)"\s*:\s*"(\w+)"/g)) { refs.add(m[1]!); refs.add(m[2]!); }
+    for (const m of SRC.matchAll(/\bte\([^)]*\?\s*"(\w+)"\s*:\s*"(\w+)"/g)) { refs.add(m[1]!); refs.add(m[2]!); }
     for (const k of ["insSrcStatusline", "insSrcTranscript", "insSrcHook", "usageSrcStatusline", "usageSrcTranscript", "pinAria", "unpinAria", "pin", "unpin"]) refs.add(k);
     expect(refs.size).toBeGreaterThan(30);
     for (const k of refs) expect(teMaybe("vi", k), k).not.toBeNull();
