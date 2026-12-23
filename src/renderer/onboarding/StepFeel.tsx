@@ -29,7 +29,7 @@ export function StepFeel({ ctx }: { ctx: StepCtx }) {
       while (Object.keys(pending.current).length > 0) {
         const p = pending.current;
         pending.current = {};
-        try { await ctx.save({ features: { ui: uiPatchFromFeel(p, view.ui) } }); setErr(null); }
+        try { await ctx.save({ ...(p.sound === undefined ? {} : { sound: p.sound }), features: { ui: uiPatchFromFeel(p, view.ui) } }); setErr(null); }
         catch (e) { pending.current = { ...p, ...pending.current }; setErr(errorText(e, t("fSaveErr"))); break; }
       }
     } finally { running.current = false; }

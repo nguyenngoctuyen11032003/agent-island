@@ -144,7 +144,7 @@ export function ShelfTab({ items, setToast, settings }: { items: ShelfItem[]; se
           <li key={i.id} className={`shelf-row ${i.missing ? "missing" : ""}`} draggable={!i.missing} title={i.missing ? undefined : i.mode === "path" ? `${sh("dragTip")}. ${sh("dragCtrl")}` : sh("dragTip")}
             onDragStart={(e) => { e.preventDefault(); if (!i.missing) window.island.shelfDrag(i.id); }}>
             <div className="shelf-name">
-              <b title={i.source}>{i.dir && <FolderIcon />}<span className="shelf-stem">{stem}</span>{ext && <span className="shelf-ext">{ext}</span>}</b>
+              <b title={i.source}>{i.dir && <FolderIcon />}<span className="shelf-stem sens">{stem}</span>{ext && <span className="shelf-ext">{ext}</span>}</b>
               <small className="shf-meta">
                 {i.missing ? t("fileMissing") : i.dir ? t("folder") : cfg.showSize ? formatBytes(i.size) : null}
                 {!i.missing && cfg.showSize && !i.dir && " · "}

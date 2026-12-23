@@ -555,8 +555,10 @@ export const mainModule: MainModule = {
       const s = svc.status().state;
       if (s === "idle" || s === "up-to-date" || s === "no-release" || s === "error") void svc.check();
     };
+    let last = Date.now();
     firstRun = setTimeout(run, 30_000);
-    timer = setInterval(run, Math.max(1, intervalHours(ctx)) * 3_600_000);
+    // Xét mỗi giờ theo chu kỳ HIỆN TẠI: đổi trong Cài đặt là có hiệu lực, không cần khởi động lại.
+    timer = setInterval(() => { if (Date.now() - last >= Math.max(1, intervalHours(ctx)) * 3_600_000) { last = Date.now(); run(); } }, 3_600_000);
   },
   stop() {
     clearTimeout(firstRun);

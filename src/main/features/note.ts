@@ -43,7 +43,8 @@ export function saveQuickNote(text: string): Promise<NoteReply<{ note: NoteMeta 
 }
 
 export function register(f: FeatureContext): void {
-  const cfg = () => fragmentOf(f.settings(), notesFragment);
+  const effective = (s: ReturnType<typeof f.settings>) => { const c = fragmentOf(s, notesFragment); return { ...c, enabled: c.enabled && s.modules.notes !== false }; };
+  const cfg = () => effective(f.settings());
   const tracker = createForegroundTracker({ dir: DATA_DIR });
   const readName = createAppNameReader({ selfPid: process.pid });
 
@@ -116,7 +117,7 @@ export function register(f: FeatureContext): void {
 
   svc.applyHotkey();
   f.onSettings((next, prev) => {
-    const a = fragmentOf(next, notesFragment), b = fragmentOf(prev, notesFragment);
+    const a = effective(next), b = effective(prev);
     if (a.quickHotkey !== b.quickHotkey || a.enabled !== b.enabled || a.autoTagApp !== b.autoTagApp) setTimeout(() => svc.applyHotkey(), 150);
     if ((!a.voice || !a.enabled) && (b.voice && b.enabled)) svc.cancelVoice();
   });

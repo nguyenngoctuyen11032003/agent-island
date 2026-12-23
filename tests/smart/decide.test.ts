@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { CAPTURE_HOLD_MS, decideSmart, ENTER_DELAY_MS, EXIT_DELAY_MS, EXPAND_GRACE_MS, expandSmart, initialSmartMemory, sameSmartState, type SmartInput, type SmartMemory } from "../../src/core/smart-decide";
 import { DEFAULT_SMART_SETTINGS, type SmartSettings } from "../../src/core/smart-settings";
 
-const S = (p: Partial<SmartSettings> = {}): SmartSettings => ({ ...DEFAULT_SMART_SETTINGS, ...p });
+const S = (p: Partial<SmartSettings> = {}): SmartSettings => ({ ...DEFAULT_SMART_SETTINGS, hideOnCapture: true, ...p });
 const IN = (p: Partial<SmartInput> = {}): SmartInput => ({ settings: S(), fgExe: "", game: false, pinned: false, assistant: "idle", captureNow: false, ...p });
 
 /** Chạy nhiều bước với đồng hồ giả; trả bộ nhớ + trạng thái cuối. */

@@ -30,6 +30,12 @@ export function register(ctx: FeatureContext): void {
   });
   const svc = () => getInbox();
 
+  // Kho hộp thư chỉ đọc "lưu bền / số ngày giữ / số mục tối đa" lúc mở: đổi thì mở lại (nhất là tắt lưu bền phải thôi ghi đĩa ngay).
+  const storeKey = (s: Parameters<typeof fragmentOf>[0]) => { const f = fragmentOf(s, inboxFragment); return JSON.stringify([f.persist, f.retentionDaysMessages, f.retentionDaysCalendar, f.maxItems]); };
+  ctx.onSettings((next, prev) => {
+    if (storeKey(next) === storeKey(prev) || !svc()) return;
+    void ctx.host.stopModule("inbox").then(() => ctx.host.startModule("inbox"));
+  });
   ctx.handle("inbox:list", (_e, q: unknown) => {
     const r = rec(q);
     const query: InboxQuery = {

@@ -9,6 +9,7 @@ import { ProviderError } from "../providers/errors";
 import { describeProviderSafety, type ProviderSafety } from "../providers/safety";
 import { defaultModel, initProviders, registry, assistantSettings, type SettingsLike } from "../providers/runtime";
 import { DATA_DIR } from "../paths";
+import { readJsonSafe, writeJsonAtomic } from "../safe-fs";
 import { redact, shorten } from "../../core/redact";
 import { composeOutgoing, sanitizeForModel, type OutgoingPreview } from "../../core/prompt-guard";
 import { buildParts, describeSources, getInboxContextSource, inboxOptIn, memoryOptIn, type ContextChoice, type PartsEnv, type SourceInfo } from "../chat-context";
@@ -325,7 +326,14 @@ export interface AgentEnv { sessions: SessionView[]; permissions: RosterPermissi
 /** `getAgentEnv` (tùy chọn): phiên ĐANG HIỂN THỊ (có tên hiển thị, đã xem) + yêu cầu quyền đang chờ; thiếu thì dùng `getSessions()` thô. */
 export function createAssistant(emit: (ev: unknown) => void, getSessions: () => Session[], getSettings: () => AsstSettings, getAgentEnv?: () => AgentEnv, getMemory?: () => string) {
   initProviders(getSettings);
-  let usedToday = { day: "", tokens: 0 };
+  // Lưu xuống đĩa: mở lại app không được xóa bộ đếm của giới hạn token trong ngày.
+  const USAGE_FILE = join(DATA_DIR, "assistant-usage.json");
+  let usedToday = readJsonSafe<{ day: string; tokens: number }>(USAGE_FILE, { label: "assistant-usage", shape: (v) => { const o = v as { day?: unknown; tokens?: unknown }; return typeof o?.day === "string" && typeof o.tokens === "number" ? { day: o.day, tokens: o.tokens } : undefined; } }).value ?? { day: "", tokens: 0 };
+  const addTokens = (n: number) => { usedToday.tokens += n; try { writeJsonAtomic(USAGE_FILE, usedToday, { backup: false }); } catch { /* đĩa lỗi: vẫn đếm trong bộ nhớ */ } };
+  const checkQuota = (limit: number) => {
+    if (usedToday.day !== day()) usedToday = { day: day(), tokens: 0 };
+    if (limit && usedToday.tokens >= limit) throw new Error("Đã chạm giới hạn token hôm nay (đổi ở Cài đặt).");
+  };
   // Ngày theo giờ địa phương (yyyy-mm-dd), không theo UTC.
   const day = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 
@@ -393,8 +401,7 @@ export function createAssistant(emit: (ev: unknown) => void, getSessions: () => 
   async function converse(o: ConverseOpts): Promise<ConverseResult> {
     const st = getSettings();
     const a = assistantSettings(st);
-    if (usedToday.day !== day()) usedToday = { day: day(), tokens: 0 };
-    if (st.assistantDailyTokens && usedToday.tokens >= st.assistantDailyTokens) throw new Error("Đã chạm giới hạn token hôm nay (đổi ở Cài đặt).");
+    checkQuota(st.assistantDailyTokens);
     // MỘT nơi ghép lời nhắc (composeOutgoing): câu hỏi, tin cũ, trạng thái agent, lịch, hộp thư đã chọn đều qua sanitizeForModel.
     const composed = composeOutgoing(buildParts(partsEnv(st), { question: o.question, past: o.past, choice: o.context })).messages;
     // Giọng nói: giờ đi kèm tin cuối (lời nhắc hệ thống tĩnh, để tiến trình bền vững không phải dựng lại mỗi lúc đổi phút).
@@ -410,14 +417,14 @@ export function createAssistant(emit: (ev: unknown) => void, getSessions: () => 
       const model = o.model || st.assistantModel || (await models())[0]?.id || "";
       if (!model) throw new Error("Không lấy được danh sách model.");
       const r = await streamApi(key, { model, max_tokens: o.mode === "voice" ? 1024 : 4096, stream: true, system, messages }, o.onDelta, o.signal);
-      usedToday.tokens += r.tokens;
+      addTokens(r.tokens);
       return { ...extractActions(r.text, Date.now(), { projects: o.projects }), tokens: r.tokens, provider, model };
     }
     const model = o.model ?? a.models[provider];
     const base = { system, signal: o.signal, onDelta: o.onDelta, onEvent: o.onEvent, messages, convId: o.convId, live: o.mode === "voice", trace: o.trace };
     try {
       const r = await runProvider(provider, { ...base, model, effort });
-      usedToday.tokens += r.tokens;
+      addTokens(r.tokens);
       return { ...extractActions(r.text, Date.now(), { projects: o.projects }), tokens: r.tokens, usage: r.usage, thinking: r.thinking, provider, model };
     } catch (e) {
       // Nhà cung cấp được chọn không có/chưa đăng nhập: tự dùng nhà cung cấp còn lại nếu nó sẵn sàng (lỗi này luôn đến TRƯỚC khi có chữ nào,
@@ -426,7 +433,7 @@ export function createAssistant(emit: (ev: unknown) => void, getSessions: () => 
       if (!alt) throw e;
       const altModel = a.models[alt] ?? "";
       const r = await runProvider(alt, { ...base, model: altModel });
-      usedToday.tokens += r.tokens;
+      addTokens(r.tokens);
       return { ...extractActions(r.text, Date.now(), { projects: o.projects }), tokens: r.tokens, usage: r.usage, thinking: r.thinking, provider: alt, model: altModel };
     }
   }
@@ -471,6 +478,7 @@ export function createAssistant(emit: (ev: unknown) => void, getSessions: () => 
   /** Hỏi một lần, không ghi lịch sử, không đề xuất hành động: dùng cho lịch "hỏi Claude". */
   async function ask(question: string): Promise<string> {
     const st = getSettings();
+    checkQuota(st.assistantDailyTokens);
     const q = sanitizeForModel(question).text;
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), 120_000);
@@ -479,6 +487,7 @@ export function createAssistant(emit: (ev: unknown) => void, getSessions: () => 
       const r = st.assistantProvider === "api"
         ? await viaApi(q, undefined, () => {}, ctl.signal)
         : await runCli({ system: sys, prompt: q, model: assistantSettings(st).models.claude || undefined, web: st.assistantWeb, signal: ctl.signal });
+      addTokens(r.tokens);
       return extractActions(r.text).text;
     } finally { clearTimeout(timer); }
   }

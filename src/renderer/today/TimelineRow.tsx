@@ -19,7 +19,7 @@ function Row({ e, now, lang, t, onJoin, onComplete }: RowProps) {
         <span className="today-when">{e.allDay ? t("allDay") : timeOf(e.at, lang)}</span>
         <span className="cal-dot" aria-hidden="true" />
         <span className="today-what">
-          <span className="today-title" title={title}>{title}</span>
+          <span className="today-title sens" title={title}>{title}</span>
           <span className="today-sub">
             {!e.allDay && <span>{timeOf(e.at, lang)} – {timeOf(e.end, lang)}</span>}
             {e.conflict && <span className="today-badge warn"><Icon name="warn" size={11} />{t("conflictBadge")}</span>}
@@ -43,7 +43,7 @@ function Row({ e, now, lang, t, onJoin, onComplete }: RowProps) {
           {e.done && <Icon name="tick" size={12} />}
         </button>
         <span className="today-what">
-          <span className="today-title" title={e.title}>{e.title}</span>
+          <span className="today-title sens" title={e.title}>{e.title}</span>
           {e.list && <span className="today-sub"><span>{e.list}</span></span>}
         </span>
       </li>
@@ -54,7 +54,7 @@ function Row({ e, now, lang, t, onJoin, onComplete }: RowProps) {
       <span className="today-when">{timeOf(e.at, lang)}</span>
       <span className="today-ic" aria-hidden="true"><Icon name="bell" size={13} /></span>
       <span className="today-what">
-        <span className="today-title" title={e.title}>{e.title}</span>
+        <span className="today-title sens" title={e.title}>{e.title}</span>
         <span className="today-sub"><span>{t(stageKey(e.stage))}</span></span>
       </span>
     </li>

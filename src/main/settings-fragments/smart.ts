@@ -5,7 +5,7 @@ import { bool, oneOf, record } from "./validate";
 /**
  * Cài đặt "Island thông minh" (ux-smart-core). Đọc ở main: fragmentOf(settings, smart); renderer: settings.features.smart.
  *  - enabled: công tắc tổng (tắt → không timer/tiến trình nào của tính năng này).
- *  - hideOnCapture / captureKeys / captureAction: ẩn khỏi ảnh chụp/quay màn hình (mặc định BẬT, kiểu "protect": vẫn thấy island, ảnh không có).
+ *  - hideOnCapture / captureKeys / captureAction: ẩn khỏi ảnh chụp/quay màn hình (mặc định TẮT; kiểu "protect": vẫn thấy island, ảnh không có).
  *  - orbOnGame, orbOnAssistantUnpinned: thu thành orb khi chơi game / khi trợ lý đang trao đổi mà island bỏ ghim (mặc định BẬT).
  *  - overrides: ghi đè theo ứng dụng tiền cảnh (normal | orb | hidden).
  */

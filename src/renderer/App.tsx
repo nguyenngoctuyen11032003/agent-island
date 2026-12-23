@@ -95,6 +95,8 @@ export function App() {
   noteCpu(snap?.data?.system as { cpu: number } | undefined);
   // M7: data-scheme (island luôn tối), data-motion và --ai-text-scale lên <html> theo settings.features.ui.
   const uiState = useUiSettings({ surface: "island", snapshot: snap });
+  const hotzoneRef = useRef(uiState.ui.hotzone);
+  hotzoneRef.current = uiState.ui.hotzone;
   const roster = useRoster(snap ?? undefined);
   // Bảng theo phiên chính: số trên viên thuốc = số tab AI (agent phụ gộp vào phiên cha, phiên chạy nền ẩn).
   const board = useBoard(snap ?? undefined, roster);
@@ -195,7 +197,7 @@ export function App() {
         return;
       }
       const r = boxRef.current?.getBoundingClientRect();
-      const hit = !!r && insideIsland(r, e.clientX, e.clientY, insideRef.current);
+      const hit = !!r && insideIsland(r, e.clientX, e.clientY, insideRef.current, hotzoneRef.current);
       if (hit !== insideRef.current) { insideRef.current = hit; setInside(hit); void window.island.invoke("island:hit", hit && captureRef.current); }
     };
     // Chuột rời cửa sổ thật nhanh (không có mousemove "bên ngoài"): coi như đã ra khỏi island.
@@ -242,7 +244,7 @@ export function App() {
     if (!inside) closedHere.current = false;
     if (inside && !openOnHover) return;
     if (inside && closedHere.current && !noticeUp.current) return;
-    const d = inside ? (noticeUp.current ? 120 : currentHoverDelay(passThrough ? 400 : 120)) : 600;
+    const d = inside ? (noticeUp.current ? 120 : currentHoverDelay(passThrough ? Math.max(400, uiState.ui.hotzone.delayMs) : uiState.ui.hotzone.delayMs)) : 600;
     if (!Number.isFinite(d)) return;
     const t = setTimeout(() => {
       // i-live: đang Live, không ghim, chuột rời island đã mở ⇒ thu về Orb (Live tiếp tục), không đứng mở đè lên việc đang làm.
@@ -251,7 +253,7 @@ export function App() {
       setHoverOpen(inside); setPeeking(false);
     }, d);
     return () => clearTimeout(t);
-  }, [inside, openOnHover, passThrough, holdTick, noticeArb]);
+  }, [inside, openOnHover, passThrough, holdTick, noticeArb, uiState.ui.hotzone.delayMs]);
 
   useEffect(() => { void window.island.invoke("island:pinned", pinned); void window.island.invoke("island:hit", inside); if (!pinned) void window.island.invoke("island:keyboard", false); }, [pinned]);
   // Báo main chuột đang trên island để nó dò con trỏ rời (không dò khi nhàn rỗi).

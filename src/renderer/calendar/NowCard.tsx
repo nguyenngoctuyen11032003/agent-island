@@ -57,7 +57,7 @@ export function NowCard({ x, now, reminding, onJoin, onDismiss, reminder, onSnoo
         <span className="cal-now-lead">{live && <span className="cal-pulse" aria-hidden="true" />}{lead}</span>
         <span className="cal-now-time">{`${timeOf(x.start, lang)} – ${timeOf(x.end, lang)}`}</span>
       </div>
-      <div className="cal-now-title" title={title}>{title}</div>
+      <div className="cal-now-title sens" title={title}>{title}</div>
       {x.sub && <div className="cal-now-sub" title={x.sub}>{x.sub}</div>}
       {chips.length > 0 && <ul className="cal-chips" aria-label={tc("reminderState")}>{chips.map((c) => <li key={c} className="cal-chip">{c}</li>)}</ul>}
       {clash && <p className="cal-now-clash"><Icon name="warn" size={12} />{tc("conflictWith", { name: clash })}</p>}

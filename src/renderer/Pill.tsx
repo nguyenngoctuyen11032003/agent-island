@@ -25,6 +25,9 @@ let compactMedia = false;
 const artOf = (a: Activity) => (a.moduleId === "media" ? currentMedia ?? (a.data as MediaState | undefined) : undefined);
 
 const TONE: Record<string, string> = { run: "var(--ai-accent)", wait: "var(--ai-warning)", done: "var(--ai-success)", warn: "var(--ai-stale)", danger: "var(--ai-danger)", info: "var(--accent)" };
+/** Chữ của hoạt động này có thể lộ nội dung riêng (chế độ riêng tư làm mờ). Chỉ báo mic/camera, giờ tập trung, hệ thống thì vẫn đọc được. */
+const PLAIN_MODULES = new Set(["calls", "pomodoro", "system", "updater", "controls"]);
+const sensCls = (a: Activity) => (PLAIN_MODULES.has(a.moduleId) || a.summary.countdownTo ? "" : " sens");
 const LIVE_ICONS = new Set(["agent", "music", "mic", "camera", "focus"]);
 
 /** Agent đang chạy: vòng xoay + vạch sóng, kèm số phiên — nhìn qua biết ngay bao nhiêu agent đang làm. */
@@ -74,7 +77,7 @@ function Left({ a, now, roster, board }: { a: Activity; now: number; roster?: Ag
   return (
     <span className="pl" style={{ color: media ? "var(--fg)" : c }} title={media && compactMedia ? a.summary.text : undefined}>
       {media ? <Cover m={media} size={22} radius={6} /> : app ?? <span className="badge" style={{ background: `color-mix(in srgb, ${c} 22%, transparent)` }}><Icon name={a.summary.icon} size={13} /></span>}
-      {!(media && compactMedia) && <span className="chip-text">{a.summary.countdownTo ? <Countdown to={a.summary.countdownTo} now={now} /> : a.summary.text}</span>}
+      {!(media && compactMedia) && <span className={`chip-text${sensCls(a)}`}>{a.summary.countdownTo ? <Countdown to={a.summary.countdownTo} now={now} /> : a.summary.text}</span>}
     </span>
   );
 }
@@ -220,7 +223,7 @@ export function Pill({ arb, sessions, dnd, now, onOpen, media, saving = false, r
       onPointerEnter={() => setHovered(true)} onPointerLeave={() => { setHovered(false); releaseHold(); }} onWheel={onWheel}>
       {pausedMedia ? (
         <>
-          <span className="pl" style={{ color: "var(--fg)" }}><Cover m={pausedMedia} size={22} radius={6} /><span className="chip-text">{pausedMedia.title}</span></span>
+          <span className="pl" style={{ color: "var(--fg)" }}><Cover m={pausedMedia} size={22} radius={6} /><span className="chip-text sens">{pausedMedia.title}</span></span>
           {volNode || ctrls}
         </>
       ) : arb.primary ? (
@@ -274,7 +277,7 @@ export function bubbleBody(a: Activity, role: "primary" | "secondary", media: Me
     return (
       <>
         <Cover m={m} size={size} radius={6} />
-        {role === "primary" && <span className="iv-bubble-text">{a.summary.text || m.title}</span>}
+        {role === "primary" && <span className="iv-bubble-text sens">{a.summary.text || m.title}</span>}
         {role === "primary" && <Wave active={playing} color="var(--fg)" bars={3} size={12} />}
       </>
     );
@@ -285,7 +288,7 @@ export function bubbleBody(a: Activity, role: "primary" | "secondary", media: Me
   return (
     <>
       {d?.source ? <SourceBadge src={d.source} size={size} /> : <Icon name={a.summary.icon} size={role === "primary" ? 14 : 16} />}
-      {role === "primary" && a.summary.text && <span className="iv-bubble-text">{a.summary.text}</span>}
+      {role === "primary" && a.summary.text && <span className={`iv-bubble-text${sensCls(a)}`}>{a.summary.text}</span>}
     </>
   );
 }

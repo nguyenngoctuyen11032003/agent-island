@@ -86,7 +86,7 @@ export function Home({ snap, now, openView, setToast }: { snap: Snapshot; now: n
         <section key={`${d.id}-${d.firedAt}`} className="card due-card">
           <div className="row-line">
             <span className="gicon warn"><Icon name={d.kind === "ask" ? "sparkle" : "bell"} size={16} /></span>
-            <div className="grow"><div className="title">{d.text}</div>{d.late && <div className="sub">{t("late")} · {new Date(d.firedAt).toLocaleTimeString(lang === "vi" ? "vi-VN" : "en-US", { hour: "2-digit", minute: "2-digit" })}</div>}</div>
+            <div className="grow"><div className="title sens">{d.text}</div>{d.late && <div className="sub">{t("late")} · {new Date(d.firedAt).toLocaleTimeString(lang === "vi" ? "vi-VN" : "en-US", { hour: "2-digit", minute: "2-digit" })}</div>}</div>
             <button className="btn primary small" onClick={() => window.island.invoke("schedule:dismiss", d.id, d.firedAt)}>{t("dueDone")}</button>
           </div>
           {d.kind === "ask" && (d.pending ? <span className="dots"><i /><i /><i /></span> : d.answer && <div className="answer sens">{d.answer}</div>)}
@@ -160,7 +160,7 @@ export function Home({ snap, now, openView, setToast }: { snap: Snapshot; now: n
       {nextSched && (
         <section className="card mini-card" {...pressable(() => openView("timer"))}>
           <span className="gicon"><Icon name="calendar" size={15} /></span>
-          <div className="grow"><div className="sub">{t("upcoming")}</div><div className="title">{new Date(nextSched.at).toLocaleTimeString(lang === "vi" ? "vi-VN" : "en-US", { hour: "2-digit", minute: "2-digit" })} · {nextSched.text}</div></div>
+          <div className="grow"><div className="sub">{t("upcoming")}</div><div className="title">{new Date(nextSched.at).toLocaleTimeString(lang === "vi" ? "vi-VN" : "en-US", { hour: "2-digit", minute: "2-digit" })} · <span className="sens">{nextSched.text}</span></div></div>
         </section>
       )}
     </div>

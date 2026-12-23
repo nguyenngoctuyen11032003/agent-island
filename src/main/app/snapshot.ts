@@ -147,7 +147,7 @@ export function snapshot(): Snapshot {
     permissions: settings.approveFromIsland && modOn("agents") ? broker.list() : [],
     settings: {
       sound: settings.sound, collapseSec: settings.collapseSec, dnd: dnd(), dndUntil: settings.dndUntil, approveFromIsland: settings.approveFromIsland,
-      language: settings.language, accent: settings.accent, modules: settings.modules, privacy: settings.privacyMode || host.dndRequested(),
+      language: settings.language, accent: settings.accent, modules: settings.modules, privacy: settings.privacyMode || host.privacyRequested(),
       assistantHotkey: settings.assistantHotkey, hasApiKey: assistantMod.hasKey(), notesDir: settings.notesDir || defaultNotesDir(),
       focusMinutes: settings.focusMinutes, breakMinutes: settings.breakMinutes,
       onboarded: settings.onboarded, theme: settings.theme, assistantProvider: settings.assistantProvider, voiceLang: settings.voiceLang, voiceHotkey: settings.voiceHotkey, speak: settings.speak, ttsReady: ttsMod.status().ready, ttsRaw: ttsRawFromEnv(process.env), assistantWeb: settings.assistantWeb, bargeIn: settings.bargeIn,

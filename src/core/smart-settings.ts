@@ -1,6 +1,6 @@
 /**
  * Island thông minh — cài đặt (thuần, không import electron). Lưu ở settings.features.smart.
- * Mặc định "an toàn": ẩn khỏi ảnh chụp/quay (island vẫn hiện với người dùng, chỉ vắng trong ảnh), orb khi chơi game,
+ * Ẩn khỏi ảnh chụp/quay mặc định TẮT (người dùng tự bật): tắt "Ẩn island khỏi ảnh chụp" thì island phải có trong ảnh. Mặc định: orb khi chơi game,
  * orb khi trợ lý đang trao đổi mà bỏ ghim. Công tắc tổng tắt → không timer, không tiến trình phụ.
  */
 export type SmartOverrideMode = "auto" | "normal" | "orb" | "hidden";
@@ -24,7 +24,7 @@ export interface SmartSettings {
 
 export const DEFAULT_SMART_SETTINGS: SmartSettings = {
   enabled: true,
-  hideOnCapture: true,
+  hideOnCapture: false,
   captureKeys: true,
   captureAction: "protect",
   orbOnGame: true,

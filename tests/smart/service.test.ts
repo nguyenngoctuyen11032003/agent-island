@@ -7,7 +7,7 @@ import { createSmartService, parseSmartInput, type SmartDeps } from "../../src/m
 /** Đồng hồ giả + hẹn giờ tay: kiểm soát hoàn toàn thứ tự, không chập chờn. */
 function harness(init: Partial<SmartSettings> = {}) {
   let t = 100_000;
-  let settings: SmartSettings = { ...DEFAULT_SMART_SETTINGS, ...init };
+  let settings: SmartSettings = { ...DEFAULT_SMART_SETTINGS, hideOnCapture: true, ...init };
   const timers = new Map<number, { at: number; fn: () => void }>();
   let nid = 1;
   const log = { protect: [] as boolean[], hidden: [] as boolean[], emit: [] as SmartState[], order: [] as string[], listCalls: 0, fgSubs: 0, fgUnsubs: 0, keysStarted: 0, keysStopped: 0 };

@@ -105,7 +105,7 @@ function TaskRow({ p, task }: { p: TasksViewProps; task: TaskItem }) {
           </form>
         ) : (
           <>
-            <span className="tsk-title">{title}</span>
+            <span className="tsk-title sens">{title}</span>
             <span className="tsk-meta">
               {due && <span className={`tsk-due${overdue ? " is-overdue" : ""}`}>{due}</span>}
               {task.source !== "local" && <span className="tsk-badge">{t(SOURCE_NAME_KEY[task.source])}</span>}

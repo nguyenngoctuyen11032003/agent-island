@@ -574,7 +574,7 @@ export function createCalendarService(d: ServiceDeps) {
     today(tasks: Parameters<typeof buildTimeline>[0]["tasks"] = acctTasks): TimelineEntry[] {
       const now = d.now();
       const items = applyPrivacy(allItems(), privacyOn(), busyLabel());
-      return buildTimeline({ items, tasks, reminders: plan(allItems(), now).active, conflicts: findConflicts(allItems()), now });
+      return buildTimeline({ items, tasks: [...tasks, ...extra.localTasks()], reminders: plan(allItems(), now).active, conflicts: findConflicts(allItems()), now });
     },
     /** Thẻ Chuẩn bị (từ 5 phút trước giờ họp tới khi bắt đầu). `inboxHints` do người tích hợp cấp từ Hộp thư. */
     prepare(key: string, inboxHints: Array<{ senderName: string; unread: number }> = []): PrepareCard | null {
@@ -666,8 +666,8 @@ const latestMeeting: { certainty: "none" | "possible" | "certain" } = { certaint
 export const getMeetingCertainty = (): "none" | "possible" | "certain" => latestMeeting.certainty;
 
 /** Tín hiệu hệ thống do index/module khác cấp (features/calendar.ts nối): hồ sơ yên lặng và mic/camera. */
-const extra = { quiet: (): boolean => false, callActive: (): boolean => false };
-export function bindCalendarSignals(o: { quiet(): boolean; callActive(): boolean }) { extra.quiet = o.quiet; extra.callActive = o.callActive; }
+const extra = { quiet: (): boolean => false, callActive: (): boolean => false, localTasks: (): TaskItem[] => [] };
+export function bindCalendarSignals(o: { quiet(): boolean; callActive(): boolean; localTasks?(): TaskItem[] }) { extra.quiet = o.quiet; extra.callActive = o.callActive; if (o.localTasks) extra.localTasks = o.localTasks; }
 
 let resumeHook: (() => void) | undefined;
 function watchPower() {

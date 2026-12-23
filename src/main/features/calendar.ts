@@ -2,6 +2,8 @@ import type { FeatureContext } from "../ipc-registry";
 import type { EventOverride, SnoozeChoice } from "../../core/calendar-types";
 import { bindCalendar, bindCalendarSignals, CAL_ID_RE, COLOR_RE, getCalendarService, type CalSettings } from "../modules/calendar";
 import { profileQuietForCalendar } from "../modules/profile";
+import tasksFragment from "../settings-fragments/tasks";
+import { taskService } from "./task";
 import calendarFragment from "../settings-fragments/calendar";
 import { fragmentOf } from "../settings-fragments";
 
@@ -10,6 +12,8 @@ import { fragmentOf } from "../settings-fragments";
  * Renderer không bao giờ nhận link iCal bản rõ; `join` nhận khóa sự kiện, không nhận URL.
  */
 const KEY_MAX = 700;
+/** `accountId` giả của việc trong dịch vụ Việc cần làm (không phải tài khoản lịch). */
+const LOCAL_TASKS = "local";
 const isKey = (k: unknown): k is string => typeof k === "string" && k.length > 0 && k.length <= KEY_MAX && k.split("|").length >= 3;
 const isId = (x: unknown): x is string => typeof x === "string" && CAL_ID_RE.test(x);
 
@@ -17,7 +21,7 @@ export function register(ctx: FeatureContext): void {
   const settings = (): CalSettings => {
     const s = ctx.settings();
     const f = fragmentOf(s, calendarFragment);
-    return { ...f, privacy: !!s.privacyMode, language: s.language === "en" ? "en" : "vi" };
+    return { ...f, privacy: !!s.privacyMode || ctx.host.privacyRequested(), language: s.language === "en" ? "en" : "vi" };
   };
   bindCalendar({ settings, onChange: (st) => ctx.broadcast("calendar:changed", st), log: ctx.log });
   const svc = () => getCalendarService();
@@ -25,6 +29,12 @@ export function register(ctx: FeatureContext): void {
   bindCalendarSignals({
     quiet: () => Date.now() < ctx.settings().dndUntil || ctx.host.dndOwners().some((o) => o !== "calendar") || profileQuietForCalendar(),
     callActive: () => ctx.host.allActivities().some((a) => a.moduleId === "calls" && a.key === "incall"),
+    // Việc cục bộ/đồng bộ đến hạn (Cài đặt › Việc cần làm › "Hiện trong tab Hôm nay"). buildTimeline tự lọc theo ngày.
+    localTasks: () => {
+      const cfg = fragmentOf(ctx.settings(), tasksFragment);
+      if (!cfg.enabled || !cfg.showInToday) return [];
+      return (taskService()?.list() ?? []).flatMap((t) => (t.done || t.due === undefined ? [] : [{ id: t.id, accountId: LOCAL_TASKS, list: "", title: t.title, due: t.due, done: false, updatedAt: t.updatedAt }]));
+    },
   });
 
   ctx.handle("calendar:state", () => svc().state());
@@ -100,7 +110,11 @@ export function register(ctx: FeatureContext): void {
   ctx.handle("calendar:disconnect", (_e, id) => (typeof id === "string" && ACCT_ID.test(id) ? svc().disconnect(id) : false));
   ctx.handle("calendar:toggleCalendar", (_e, id, calId, on) => (typeof id === "string" && ACCT_ID.test(id) && typeof calId === "string" && CAL_REF.test(calId) && typeof on === "boolean" ? svc().toggleCalendar(id, calId, on) : false));
   ctx.handle("calendar:tasks", () => svc().tasks());
-  ctx.handle("calendar:completeTask", (_e, id, taskId) => (typeof id === "string" && ACCT_ID.test(id) && typeof taskId === "string" && taskId.length > 0 && taskId.length <= 300 ? svc().completeTask(id, taskId) : false));
+  ctx.handle("calendar:completeTask", (_e, id, taskId) => {
+    if (typeof taskId !== "string" || taskId.length === 0 || taskId.length > 300) return false;
+    if (id === LOCAL_TASKS) return taskService()?.toggle(taskId, true).ok ?? false;
+    return typeof id === "string" && ACCT_ID.test(id) ? svc().completeTask(id, taskId) : false;
+  });
   ctx.handle("calendar:tzChange", () => svc().tzChange());
   ctx.handle("calendar:dismissTz", () => svc().dismissTz());
 

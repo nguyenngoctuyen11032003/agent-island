@@ -7,8 +7,10 @@ export interface HitRect { left: number; right: number; top: number; bottom: num
 export const HIT_ENTER_PAD = 4;
 export const HIT_EXIT_PAD = 14;
 
-export function insideIsland(r: HitRect, x: number, y: number, wasInside: boolean): boolean {
+export function insideIsland(r: HitRect, x: number, y: number, wasInside: boolean, zone?: { widthPx: number; heightPx: number }): boolean {
   const pad = wasInside ? HIT_EXIT_PAD : HIT_ENTER_PAD;
+  // Vùng nóng ở mép trên (Cài đặt): rộng hơn viên thuốc thì rê vào đó cũng tính, canh giữa theo island.
+  if (zone && y <= zone.heightPx + (wasInside ? HIT_EXIT_PAD : 0) && Math.abs(x - (r.left + r.right) / 2) <= zone.widthPx / 2 + (wasInside ? HIT_EXIT_PAD : 0)) return true;
   // Cạnh trên: luôn mở tới mép màn hình (y < top vẫn là "trong"); các cạnh khác nới theo pad.
   return x >= r.left - pad && x <= r.right + pad && y <= r.bottom + pad;
 }

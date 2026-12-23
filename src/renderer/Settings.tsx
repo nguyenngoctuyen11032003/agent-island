@@ -508,7 +508,7 @@ export function Settings() {
           <Row title={vi ? "Lưu bản rút gọn của prompt" : "Keep a short prompt summary"} def={dv("storePrompt")} desc={vi ? "Đã che thông tin nhạy cảm." : "Secrets are redacted."}><Toggle on={s.storePrompt} onChange={(v) => set({ storePrompt: v })} label="prompt" /></Row>
           <Row title={vi ? "Chế độ riêng tư" : "Privacy mode"} def={dv("privacyMode")} desc={vi ? "Làm mờ nội dung nhạy cảm, tự bật khi mic hoặc camera đang dùng." : "Blurs sensitive content; on automatically while the mic or camera is in use."}><Toggle on={s.privacyMode} onChange={(v) => set({ privacyMode: v })} label="privacy" /></Row>
           <Row title={vi ? "Ẩn island khỏi ảnh chụp / quay màn hình" : "Hide from screenshots / recordings"} def={dv("hideFromCapture")} desc={vi ? "Một số phần mềm quay vẫn có thể thấy island." : "Some recorders can still see the island."}><Toggle on={s.hideFromCapture} onChange={(v) => set({ hideFromCapture: v })} label="capture" /></Row>
-          <Row title={vi ? "Giữ tệp trên Kệ khi mở lại app" : "Keep Shelf files across restarts"} def={dv("shelfKeep")} desc={vi ? "Chỉ lưu đường dẫn, không sao chép tệp." : "Stores paths only, never copies."}><Toggle on={s.shelfKeep} onChange={(v) => set({ shelfKeep: v })} label="shelf keep" /></Row>
+          <Row title={vi ? "Giữ tệp trên Kệ khi mở lại app" : "Keep Shelf files across restarts"} def={dv("shelfKeep")} desc={vi ? "Giữ danh sách tệp, kể cả bản sao nếu Kệ ở chế độ sao chép. Tắt thì xóa khi thoát." : "Keeps the file list, plus copies if the Shelf is in copy mode. Off: cleared on quit."}><Toggle on={s.shelfKeep} onChange={(v) => set({ shelfKeep: v })} label="shelf keep" /></Row>
         </Group>
         <PrivacyCenter
           vi={vi}
