@@ -26,7 +26,8 @@
 
 /* ---- ô tìm + cách xếp + thao tác hàng loạt (G2) ---- */
 /* "Xem tất cả" ở Trang chủ: chữ nhỏ nhưng vùng bấm cao trên 28px. */
-.ab-all { position: relative; }
+.ab-all { position: relative; flex: none; white-space: nowrap; }
+.agents-card .card-head > .sub { flex: none; } /* "+8" và "Xem tất cả" không bị dải trạng thái ép mất chữ */
 .ab-all::after { content: ""; position: absolute; inset: -6px -4px; }
 .ab-tools { display: flex; align-items: center; gap: var(--ai-sp-2); }
 .ab-search { position: relative; flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: var(--ai-sp-2); min-height: 32px; padding: 0 var(--ai-sp-3); border-radius: var(--ai-r-pill); background: var(--ai-surface-2); color: var(--ai-fg-faint);
@@ -38,7 +39,7 @@
 .ab-search-x { flex: none; width: 22px; height: 22px; display: inline-grid; place-items: center; border: 0; border-radius: 50%; background: transparent; color: var(--ai-fg-muted); cursor: pointer; }
 .ab-search-x:hover { background: color-mix(in srgb, var(--ai-fg) 12%, transparent); color: var(--ai-fg); }
 .ab-sort { flex: none; display: inline-flex; align-items: center; }
-.ab-sort select { min-height: 32px; max-width: 150px; padding: 0 var(--ai-sp-2); border-radius: var(--ai-r-pill); border: 0; background: var(--ai-surface-2); color: var(--ai-fg-muted); font: inherit; font-size: var(--ab-fs-s); font-weight: var(--ai-fw-medium); cursor: pointer; }
+.ab-sort select { min-height: 32px; max-width: 150px; text-overflow: ellipsis; padding: 0 var(--ai-sp-2); border-radius: var(--ai-r-pill); border: 0; background: var(--ai-surface-2); color: var(--ai-fg-muted); font: inherit; font-size: var(--ab-fs-s); font-weight: var(--ai-fw-medium); cursor: pointer; }
 .ab-sort select:hover { color: var(--ai-fg); background: var(--ai-surface-hover); }
 .ab-bulk { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ai-sp-2); }
 .ab-chipbtn { display: inline-flex; align-items: center; gap: 5px; min-height: 28px; padding: 0 var(--ai-sp-3); border: 0; border-radius: var(--ai-r-pill); background: var(--ai-surface-2); color: var(--ai-fg-muted); font: inherit; font-size: var(--ab-fs-s); font-weight: var(--ai-fw-medium); cursor: pointer; white-space: nowrap;
@@ -81,11 +82,11 @@
 
 .ab-main { display: flex; align-items: center; gap: var(--ai-sp-3); flex: 1 1 0; min-width: 0; border-radius: var(--ai-r-md); cursor: pointer; } /* tay chỉ đặt ở vùng thật sự bấm được (role=button), không đặt trên <li> */
 .ab-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-.ab-l1 { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.ab-l1 { position: relative; display: flex; align-items: center; gap: 6px; min-width: 0; }
 .ab-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--ab-fs-m); font-weight: var(--ai-fw-semibold); letter-spacing: -.01em; color: var(--ai-fg); }
 .ab-l1 svg { flex: none; color: var(--ai-fg-faint); }
 .ab-gap { flex: 1 1 auto; min-width: 4px; }
-.ab-l1 .ab-time, .ab-l1 .ab-ctx { flex: none; }
+.ab-when { flex: none; display: inline-flex; align-items: center; gap: 6px; }
 .ab-extra { flex: none; color: var(--ai-fg-muted); }
 .ab-extra::before { content: "·"; margin-right: 5px; color: var(--ai-fg-faint); }
 .ab-place { flex: 0 1 auto; min-width: 0; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--ab-fs-s); color: var(--ai-fg-faint); }
@@ -102,8 +103,9 @@
 .ab-done.ab-unseen .ab-head { color: var(--ai-success); }
 
 .ab-l3 { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: var(--ab-fs-s); color: var(--ai-fg-faint); }
-.ab-proj { flex: 0 1 auto; min-width: 0; display: inline-flex; align-items: center; gap: 3px; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ai-fg-muted); font-weight: var(--ai-fw-medium); }
-.ab-proj svg { flex: none; }
+.ab-proj { flex: 0 1 auto; min-width: 0; display: block; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ai-fg-muted); font-weight: var(--ai-fw-medium); }
+/* Không dùng khung flex cho chữ cần dấu …: text-overflow không có tác dụng với chữ nằm trực tiếp trong khung flex. */
+.ab-proj svg, .ab-branch svg { margin-inline-end: 3px; vertical-align: -.15em; }
 .ab-task { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ab-helpers { flex: none; padding: 0 6px; border-radius: var(--ai-r-pill); background: var(--ai-surface-3); color: var(--ai-fg-muted); font-weight: var(--ai-fw-semibold); line-height: 17px; }
 
@@ -112,8 +114,7 @@
 .ab-ctx { font-size: var(--ab-fs-s); color: var(--ai-fg-muted); font-variant-numeric: var(--ai-num); }
 .ab-ctx.warm { color: var(--ai-warning); }
 .ab-ctx.hot { color: var(--ai-danger); }
-.ab-branch { flex: 0 1 auto; min-width: 0; max-width: 32%; display: inline-flex; align-items: center; gap: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ab-branch svg { flex: none; }
+.ab-branch { flex: 0 1 auto; min-width: 0; max-width: 32%; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ab-up { flex: none; font-variant-numeric: var(--ai-num); }
 .ab-snz { flex: none; display: inline-flex; align-items: center; gap: 3px; padding: 0 6px; border-radius: var(--ai-r-pill); background: var(--ai-surface-3); color: var(--ai-fg-muted); font-size: var(--ab-fs-s); font-weight: var(--ai-fw-semibold); line-height: 17px; font-variant-numeric: var(--ai-num); }
 .ab-snoozed .ab-l2 { color: var(--ai-fg-muted); }
@@ -131,14 +132,20 @@
 .ab-btn:active { transform: scale(var(--ai-press-scale)); }
 /* Nút phụ luôn giữ chỗ (chỉ ẩn bằng độ mờ): nếu bề rộng đổi khi rê vào hàng, các nút xô nhau và cú nhấp
    nhắm "Bỏ ghim" (luôn hiện) lại trúng "Đổi tên"/"Ẩn" vừa chen vào. pointer-events tắt khi ẩn để không bấm nhầm nút vô hình. */
-.ab-more { position: absolute; z-index: 1; right: 100%; top: 50%; margin-inline-end: 4px; display: flex; gap: 2px; border-radius: var(--ai-r-pill); transform: translateY(-50%); transition: background-color var(--ai-dur-fast) linear; }
-.ab-row:hover .ab-more, .ab-row:focus-within .ab-more { background: var(--ai-surface-3); box-shadow: 0 0 0 2px var(--ai-surface-3); }
+.ab-more { position: absolute; z-index: 1; right: 100%; top: 50%; margin-inline-end: 4px; display: flex; gap: 2px; border-radius: var(--ai-r-pill); transform: translateY(-50%); pointer-events: none; transition: background-color var(--ai-dur-fast) linear; } /* cụm đang ẩn không nuốt cú chạm vào phần thời gian của hàng */
+.ab-row:hover .ab-more, .ab-row:focus-within .ab-more { pointer-events: auto; background: var(--ai-surface-3); box-shadow: 0 0 0 2px var(--ai-surface-3); }
 /* Nút phụ đè đúng chỗ thời gian: thời gian mờ đi hẳn thay vì lộ nửa chữ phía trên cụm nút. */
-.ab-time { transition: opacity var(--ai-dur-fast) linear; }
-.ab-row:hover .ab-time, .ab-row:focus-within .ab-time { opacity: 0; }
+.ab-when { transition: opacity var(--ai-dur-fast) linear; }
+.ab-row:hover .ab-when, .ab-row:focus-within .ab-when { opacity: 0; }
 /* Nút đang bật (ghim, hẹn nhắc) luôn hiện nên hàng chừa đúng chỗ của nó. */
-.ab-pinned .ab-main { padding-inline-end: 34px; }
-.ab-snoozed:not(.ab-pinned) .ab-main, .ab-snoozed.ab-pinned .ab-main { padding-inline-end: 66px; }
+.ab-row { --ab-more-w: 100px; --ab-on-w: 0px; } /* bề rộng cụm nút phụ: 3 nút 30px + 2 khe 2px + 6px hở; phần đã chừa sẵn cho nút đang bật */
+.ab-row.ab-needs { --ab-more-w: 132px; } /* thêm nút hẹn nhắc lại */
+.ab-row.ab-pinned { --ab-on-w: 34px; }
+.ab-row.ab-snoozed { --ab-on-w: 66px; }
+.ab-main { padding-inline-end: var(--ab-on-w); }
+/* Cụm nút hiện ra thì ba dòng chữ rút gọn bằng dấu … ngay trước nó, không chui xuống dưới nút; ngữ cảnh/thời gian mờ đi tại chỗ (neo tuyệt đối), không thứ gì xô ngang. */
+.ab-row:hover :is(.ab-l1, .ab-l2, .ab-l3), .ab-row:focus-within :is(.ab-l1, .ab-l2, .ab-l3) { padding-inline-end: calc(var(--ab-more-w) - var(--ab-on-w)); }
+.ab-row:hover .ab-when, .ab-row:focus-within .ab-when { position: absolute; right: 0; }
 .ab-soft { opacity: 0; visibility: hidden; pointer-events: none; }
 .ab-row:hover .ab-soft, .ab-row:focus-within .ab-soft, .ab-soft.on { opacity: 1; visibility: visible; pointer-events: auto; }
 .ab-soft.on { color: var(--accent, var(--ai-accent)); }

@@ -475,9 +475,10 @@ body { font-family: var(--ai-font); }
 .agent-row { gap: var(--ai-sp-3); padding: 9px var(--ai-sp-2) 9px 6px; border-radius: 18px; transition: background .18s; }
 .agent-row:hover { background: color-mix(in srgb, var(--fg) 6%, transparent); }
 .agent-row.waiting { background: color-mix(in srgb, var(--wait) 10%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--wait) 28%, transparent); }
-.agent-row .title { display: flex; align-items: baseline; gap: 6px; min-width: 0; font-weight: 600; letter-spacing: -.01em; }
+/* Tên phiên là phần chính: nơi chạy chỉ hiện khi còn đủ chỗ cho ít nhất vài chữ (6em), không đủ thì rớt xuống dòng hai đã bị che, không bao giờ ép tên về 0. */
+.agent-row .title { display: flex; flex-wrap: wrap; max-height: 1lh; overflow: hidden; align-items: baseline; gap: 0 6px; min-width: 0; font-weight: 600; letter-spacing: -.01em; }
 .agent-row .title .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.agent-row .src { flex: none; margin: 0; padding: 0; background: none; font-size: var(--is-fs-11); font-weight: 500; color: var(--mut); }
+.agent-row .src { flex: 1 1 6em; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin: 0; padding: 0; background: none; font-size: var(--is-fs-11); font-weight: 500; color: var(--mut); }
 .agent-row .src::before { content: "·"; margin-right: 6px; opacity: .7; }
 .agent-row .sub { margin-top: 2px; color: var(--mut); font-size: var(--is-fs-12); }
 .agent-row .meta { min-width: 0; flex-direction: row; align-items: center; gap: 6px; }
@@ -537,6 +538,7 @@ body { font-family: var(--ai-font); }
 .card-head svg { opacity: .8; }
 .card-head .link { font-weight: 500; font-size: var(--is-fs-12); color: var(--mut); }
 .card-head .link:hover { color: var(--fg); }
+.card-head:has(> .ent-sys-mute) { flex-wrap: wrap; } /* chữ to: cả nút xuống dòng riêng thay vì bẻ đôi chữ của nút cạnh tiêu đề */
 
 /* Tiêu đề trang */
 .vhead { gap: 10px; padding: 0 2px var(--ai-sp-1); }
@@ -557,6 +559,7 @@ body { font-family: var(--ai-font); }
 .input { border: 1px solid var(--mirror-rim); background: color-mix(in srgb, var(--ai-bg) 22%, transparent); box-shadow: inset 0 1px 2px color-mix(in srgb, var(--ai-shade) 25%, transparent); border-radius: var(--ai-r-md); transition: border-color .18s; }
 .input:focus { outline: none; border-color: color-mix(in srgb, var(--accent) 60%, transparent); box-shadow: inset 0 1px 2px color-mix(in srgb, var(--ai-shade) 25%, transparent), 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
 .input::placeholder { color: var(--mut); }
+input:placeholder-shown { text-overflow: ellipsis; } /* chữ gợi ý dài hơn ô (chữ 200%, tiếng Anh) kết bằng dấu … thay vì cụt giữa chữ */
 
 /* Trợ lý: câu trả lời là chữ trơn như ChatGPT/Gemini; câu hỏi là viên kính xám bên phải. */
 .bubble { font-size: var(--is-fs-13); line-height: 1.55; }

@@ -102,8 +102,8 @@
 .expanded .home-empty .lz-ticks { width: 70%; margin: var(--ai-sp-3) auto 0; }
 .expanded .home-empty .hint { font-size: var(--is-fs-12); }
 .expanded .home > .card.agents-card .row { padding-inline: 0 var(--ai-sp-1); }
-.lz-strip { display: inline-flex; align-items: center; gap: 3px; }
-.lz-strip i { width: 14px; height: 4px; border-radius: 4px; background: color-mix(in srgb, var(--fg) 22%, transparent); }
+.lz-strip { display: inline-flex; align-items: center; gap: 3px; flex: 0 1 auto; min-width: 0; overflow: hidden; }
+.lz-strip i { flex: 0 1 14px; min-width: 4px; width: 14px; height: 4px; border-radius: 4px; background: color-mix(in srgb, var(--fg) 22%, transparent); }
 .lz-strip i.running { background: var(--run); } .lz-strip i.done { background: var(--done); } .lz-strip i.needs { background: var(--wait); }
 .expanded .agent-row .title { font-size: var(--is-fs-13); }
 .expanded .agent-row .time, .expanded .ab-row .ab-time { font-size: var(--is-fs-13); font-weight: 500; font-variant-numeric: tabular-nums; color: var(--mut); }
