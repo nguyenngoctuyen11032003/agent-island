@@ -51,9 +51,9 @@ function Thinking({ text, live }: { text: string; live: boolean }) {
 }
 
 /** Đề xuất mô hình phát nhưng bị loại khi kiểm tra: nói rõ lý do (không nuốt im lặng). */
-const DROP_KEYS: Record<string, "assistant.drop_other" | "assistant.drop_bad-json" | "assistant.drop_unknown-type" | "assistant.drop_empty" | "assistant.drop_time" | "assistant.drop_range" | "assistant.drop_flag-like" | "assistant.drop_bad-agent" | "assistant.drop_bad-project" | "assistant.drop_unknown-project" | "assistant.drop_too-many"> = {
+const DROP_KEYS: Record<string, "assistant.drop_other" | "assistant.drop_bad-json" | "assistant.drop_unknown-type" | "assistant.drop_empty" | "assistant.drop_time" | "assistant.drop_range" | "assistant.drop_flag-like" | "assistant.drop_bad-agent" | "assistant.drop_bad-project" | "assistant.drop_unknown-project" | "assistant.drop_too-many" | "assistant.drop_bad-url"> = {
   "bad-json": "assistant.drop_bad-json", "unknown-type": "assistant.drop_unknown-type", empty: "assistant.drop_empty", time: "assistant.drop_time", range: "assistant.drop_range",
-  "flag-like": "assistant.drop_flag-like", "bad-agent": "assistant.drop_bad-agent", "bad-project": "assistant.drop_bad-project", "unknown-project": "assistant.drop_unknown-project", "too-many": "assistant.drop_too-many",
+  "flag-like": "assistant.drop_flag-like", "bad-agent": "assistant.drop_bad-agent", "bad-project": "assistant.drop_bad-project", "unknown-project": "assistant.drop_unknown-project", "too-many": "assistant.drop_too-many", "bad-url": "assistant.drop_bad-url",
 };
 
 function DroppedNote({ type, reason }: { type: string; reason: string }) {

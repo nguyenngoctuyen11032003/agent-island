@@ -53,16 +53,33 @@ export function useOnline(): boolean {
   return on;
 }
 
-/** Gom nhiều sự kiện stream thành một lần cập nhật mỗi khung hình (giữ 60 fps khi token về dồn dập). */
+/** Trần chờ khung hình: cửa sổ đang ẩn (island nhường chỗ khi trợ lý thao tác máy) thì Chromium không gọi requestAnimationFrame. */
+export const FRAME_BACKUP_MS = 100;
+/**
+ * Gom nhiều sự kiện stream thành một lần cập nhật mỗi khung hình (giữ 60 fps khi token về dồn dập). Có hẹn giờ dự phòng: chỉ dựa vào khung hình thì
+ * lúc cửa sổ ẩn sự kiện nằm mãi trong hàng đợi, Live không đọc câu trả lời và không nghe tiếp.
+ */
+export function createFrameBatch<A>(out: (acts: A[]) => void, hidden: () => boolean = () => document.hidden): { push(a: A): void; dispose(): void } {
+  let q: A[] = [], raf = 0, armed = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const stop = () => { cancelAnimationFrame(raf); clearTimeout(timer); armed = false; };
+  const flush = () => { stop(); const acts = q; q = []; if (acts.length) out(acts); };
+  return {
+    push(a) {
+      q.push(a);
+      if (armed) return;
+      armed = true;
+      raf = requestAnimationFrame(flush);
+      timer = setTimeout(flush, hidden() ? 16 : FRAME_BACKUP_MS);
+    },
+    dispose: stop,
+  };
+}
+
 export function useFrameBatch<A>(dispatch: (acts: A[]) => void): (a: A) => void {
-  const q = useRef<A[]>([]);
-  const raf = useRef(0);
   const d = useRef(dispatch);
   d.current = dispatch;
-  useEffect(() => () => cancelAnimationFrame(raf.current), []);
-  return useCallback((a: A) => {
-    q.current.push(a);
-    if (raf.current) return;
-    raf.current = requestAnimationFrame(() => { raf.current = 0; const acts = q.current; q.current = []; if (acts.length) d.current(acts); });
-  }, []);
+  const [b] = useState(() => createFrameBatch<A>((acts) => d.current(acts)));
+  useEffect(() => b.dispose, [b]);
+  return b.push;
 }

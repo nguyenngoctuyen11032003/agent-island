@@ -16,17 +16,18 @@ const SAMPLES: IslandAction[] = [
   { type: "note", text: "n" }, { type: "agent", agent: "codex", task: "làm gì đó", project: "Demo" }, { type: "open", query: "chrome" }, { type: "search", query: "giá vàng" }, { type: "computer", task: "mở Notepad" },
   { type: "work", task: "tóm tắt báo cáo trên Desktop", project: "Demo" },
   { type: "remember", text: "thích trả lời ngắn" },
+  { type: "web", url: "https://vnexpress.net/" }, { type: "play", query: "Lạc Trôi" }, { type: "steer", text: "vẽ thêm con gà" }, { type: "stop_task" },
 ];
 
 describe("chính sách hành động", () => {
   it("mọi loại hành động đều khai báo và đều bắt buộc xác nhận", () => {
     expect(Object.keys(ACTION_POLICY).sort()).toEqual([...new Set(SAMPLES.map((a) => a.type))].sort());
     for (const a of SAMPLES) { expect(requiresConfirmation(a)).toBe(true); expect(ACTION_POLICY[a.type].confirm).toBe(true); }
-    expect(SAMPLES.filter(hasExternalEffect).map((a) => a.type).sort()).toEqual(["agent", "computer", "open", "search", "work"]);
+    expect(SAMPLES.filter(hasExternalEffect).map((a) => a.type).sort()).toEqual(["agent", "computer", "open", "play", "search", "steer", "web", "work"]);
   });
-  it("chỉ việc được giao (work, computer) mới được tự chạy; nhắc/ghi chú/mở/tìm/agent terminal luôn chờ thẻ", () => {
-    expect([...AUTO_RUN_TYPES].sort()).toEqual(["computer", "work"]);
-    expect(SAMPLES.filter(autoRunnable).map((a) => a.type).sort()).toEqual(["computer", "work"]);
+  it("chỉ việc được giao và lệnh mở trang/video, thêm/dừng việc mới có thể tự chạy; nhắc/ghi chú/mở/tìm/agent terminal luôn chờ thẻ", () => {
+    expect([...AUTO_RUN_TYPES].sort()).toEqual(["computer", "play", "steer", "stop_task", "web", "work"]);
+    expect(SAMPLES.filter(autoRunnable).map((a) => a.type).sort()).toEqual(["computer", "play", "steer", "stop_task", "web", "work"]);
   });
   it("work: dự án chỉ là TÊN, tác vụ không bắt đầu bằng '-', được nêu đường dẫn tệp trong tác vụ", () => {
     expect(validateAction({ type: "work", task: "x", project: "C:\\Windows" }, NOW)).toBeNull();

@@ -1,7 +1,9 @@
-import { shell } from "electron";
+import { net, shell } from "electron";
 import { isBlockedOpenPath, type IslandAction } from "../../core/actions";
 import { launchAgent, resolveProject } from "../launch";
-import { runComputerTask, runWorkTask, type TaskFrom } from "./computer-task";
+import { activeChatTask, runComputerTask, runWorkTask, steerChatTask, stopChatTask, type TaskFrom } from "./computer-task";
+import { findOnYouTube } from "../modules/youtube";
+import { openExternalSafe } from "../security/install";
 import { searchEntries } from "../launcher-index";
 import { saveNote } from "../modules/notes";
 import { ctx, launcherIndex, memoryStore, mods, store } from "./context";
@@ -13,7 +15,7 @@ export function findOnPc(query: string) {
 }
 
 /** Chạy một hành động đã được người dùng xác nhận (từ island hoặc cửa sổ trò chuyện). Luôn kiểm tra lại ở đây. */
-export async function runAction(a: IslandAction, from: TaskFrom = {}): Promise<{ ok: boolean; message?: string }> {
+export async function runAction(a: IslandAction, from: TaskFrom = {}): Promise<{ ok: boolean; message?: string; /** Điều cần nói lại cho người dùng (thành tin trả lời, đọc to khi đang nói chuyện). */ say?: string }> {
   switch (a.type) {
     case "remind": case "ask": mods.scheduleMod.add({ kind: a.type, at: a.at, text: a.text, repeat: a.type === "ask" ? a.repeat : "none" }); return { ok: true, message: "Đã đặt lịch" };
     case "timer": mods.pomodoroMod.begin("timer", a.minutes, a.label); return { ok: true, message: "Đã bắt đầu hẹn giờ" };
@@ -42,6 +44,17 @@ export async function runAction(a: IslandAction, from: TaskFrom = {}): Promise<{
       if (!r.ok) return { ok: false, message: r.message };
       return { ok: true, message: memoryOptIn(ctx.settings) ? "Đã ghi nhớ" : "Đã ghi nhớ (nguồn \"Ghi nhớ\" đang tắt nên chưa gửi cho trợ lý; bật ở Cài đặt › Trợ lý)" };
     }
+    case "web": return openExternalSafe(a.url, { schemes: ["https:", "http:"] }) ? { ok: true, message: `Đã mở ${new URL(a.url).hostname}` } : { ok: false, message: "Địa chỉ này không mở được." };
+    case "play": {
+      const r = await findOnYouTube(a.query, (u, i) => net.fetch(u, i));
+      if (!openExternalSafe(r.url, { schemes: ["https:"] })) return { ok: false, message: "Không mở được trình duyệt." };
+      if (r.title) return { ok: true, message: `Đang mở “${r.title}”${r.channel ? ` (${r.channel})` : ""}` };
+      const say = r.why === "network" ? "Mình chưa đọc được kết quả của YouTube nên đã mở trang tìm kiếm, bạn chọn giúp mình nhé." : "Mình không chắc video nào đúng nên đã mở trang kết quả YouTube, bạn chọn giúp mình nhé.";
+      return { ok: true, message: "Đã mở trang kết quả YouTube", say };
+    }
+    // Việc đang chạy: chỉ có một bộ chạy. Người dùng có thể đang nói ở cuộc trò chuyện khác nên đi theo cuộc đã giao việc.
+    case "steer": { const t = activeChatTask(); return t ? steerChatTask(a.text, t.convId) : { ok: false, message: "Không có việc nào đang chạy để thêm yêu cầu." }; }
+    case "stop_task": { const t = activeChatTask(); return t && stopChatTask(t.convId) ? { ok: true, message: "Đã dừng việc đang chạy" } : { ok: false, message: "Không có việc nào đang chạy." }; }
     case "search": void shell.openExternal(`https://duckduckgo.com/?q=${encodeURIComponent(a.query)}`); return { ok: true, message: "Đã mở trình duyệt" };
   }
 }

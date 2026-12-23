@@ -13,7 +13,7 @@ export function registerChatIpc(c: ChatController, store: ChatStore, openLink: (
   h("chat:delete", (id: unknown) => { store.remove(str(id)); return store.list(); });
   h("chat:rename", (id: unknown, title: unknown) => { store.rename(str(id), str(title, 80)); return store.list(); });
   // Tham số thứ 4 (ChatSendOptions) được ChatController kiểm tra: provider/effort theo whitelist, model đúng dạng id.
-  h("chat:send", (convId: unknown, text: unknown, mode: unknown, opts: unknown) => c.send(convId ? str(convId) : null, typeof text === "string" ? text : "", mode === "voice" ? "voice" : "text", opts));
+  h("chat:send", (convId: unknown, text: unknown, mode: unknown, opts: unknown) => c.submit(convId ? str(convId) : null, typeof text === "string" ? text : "", mode === "voice" ? "voice" : "text", opts));
   h("chat:status", () => ({ busy: c.busy, convId: c.currentConv }));
   h("chat:stop", () => { c.stop(); return true; });
   h("chat:action", (convId: unknown, msgId: unknown, index: unknown, decision: unknown) =>

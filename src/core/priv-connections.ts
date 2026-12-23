@@ -57,7 +57,9 @@ export const NET_HOST_REGISTRY: Readonly<Record<string, HostEntry>> = {
   "caldav.fastmail.com": { kind: "connect", rows: ["cal_caldav"], note: "gợi ý sẵn cho CalDAV Fastmail" },
   "downloads.claude.ai": { kind: "connect", rows: ["cli_dl"], note: "tải Claude Code chính thức khi bạn bấm Cài đặt và đăng nhập (kiểm mã băm)" },
   "registry.npmjs.org": { kind: "connect", rows: ["cli_dl"], note: "tải Codex chính thức (gói npm của OpenAI, kiểm mã băm) khi bạn bấm Cài đặt và đăng nhập" },
+  "www.youtube.com": { kind: "connect", rows: ["youtube"], note: "tìm video khớp nhất khi bạn nhờ trợ lý mở YouTube, rồi mở trang xem bằng trình duyệt của bạn" },
   "duckduckgo.com": { kind: "link", rows: [], note: "tìm kiếm mở bằng trình duyệt của bạn (openExternal), island không gọi" },
+  "tuoitre.vn": { kind: "link", rows: [], note: "ví dụ trong lời nhắc trợ lý về mở trang web; island không gọi" },
   "claude.com": { kind: "link", rows: [], note: "đường dẫn trợ giúp trong thông báo lỗi" },
   "apple.com": { kind: "namespace", rows: [], note: "không gian tên XML của CalDAV" },
   "www.w3.org": { kind: "namespace", rows: [], note: "không gian tên SVG trong trang liên kết điện thoại" },
@@ -74,6 +76,8 @@ export const NET_CALL_SITES: Readonly<Record<string, CallSite>> = {
   "src/main/updater.ts": { primitives: ["fetch"], rows: ["update"], why: "tải latest.json và trình cài từ GitHub Releases" },
   "src/main/providers/cli-setup.ts": { primitives: ["fetch"], rows: ["cli_dl"], why: "tải Claude/Codex CLI chính thức một lần khi bạn bấm Cài đặt và đăng nhập (chỉ hai máy chủ cố định, https, kiểm mã băm)" },
   "src/main/features/providers.ts": { primitives: ["fetch"], rows: ["cli_dl"], why: "đưa net.fetch (theo proxy của Windows) cho bộ cài CLI ở trên" },
+  "src/main/modules/youtube.ts": { primitives: ["fetch"], rows: ["youtube"], why: "đọc trang kết quả YouTube một lần khi bạn nhờ mở phim/bài hát (không cookie, không khóa API)" },
+  "src/main/app/actions.ts": { primitives: ["fetch"], rows: ["youtube"], why: "đưa net.fetch (theo proxy của Windows) cho phần tìm video ở trên" },
   "src/main/modules/lyrics.ts": { primitives: ["fetch"], rows: ["lyrics"], why: "LRCLIB: tên bài, nghệ sĩ, thời lượng" },
   "src/main/features/media-extras.ts": { primitives: ["fetch"], rows: ["lyrics"], why: "đưa fetch toàn cục cho module lời bài hát" },
   "src/main/modules/assistant.ts": { primitives: ["fetch"], rows: ["assistant_api"], why: "API Anthropic khi chọn nhà cung cấp API" },
@@ -100,7 +104,7 @@ export const NET_CALL_SITES: Readonly<Record<string, CallSite>> = {
 /** Hằng khóa i18n của từng dòng (kiểm bằng test: mọi khóa phát ra đều có trong từ điển vi+en). */
 export const CONN_ROW_SLUGS = [
   "update", "cal_google", "cal_graph", "cal_ical", "cal_caldav", "tasks_google", "tasks_ms", "lyrics", "assistant_api", "assistant_cli",
-  "hook_server", "voice_local", "phone_pair", "shelf_share", "voice_dl", "tts_dl", "cu_server", "work_cli", "work_api", "cli_dl",
+  "hook_server", "voice_local", "phone_pair", "shelf_share", "voice_dl", "tts_dl", "cu_server", "work_cli", "work_api", "cli_dl", "youtube",
 ] as const;
 export type ConnRowSlug = (typeof CONN_ROW_SLUGS)[number];
 
@@ -127,7 +131,7 @@ export function hostOnly(input: unknown): string {
 const hostsOf = (xs: readonly unknown[] | undefined): string[] => [...new Set((xs ?? []).map(hostOnly).filter(Boolean))].sort();
 
 /** Dòng chỉ chạy khi người dùng bấm nút (rồi tự đóng/xong): luôn `enabled=false`, `onDemand=true`. */
-export const ON_DEMAND_ROWS: readonly ConnRowSlug[] = ["voice_local", "shelf_share", "voice_dl", "tts_dl", "cli_dl"];
+export const ON_DEMAND_ROWS: readonly ConnRowSlug[] = ["voice_local", "shelf_share", "voice_dl", "tts_dl", "cli_dl", "youtube"];
 
 interface Row {
   slug: ConnRowSlug; id: NetConnectionId; direction: NetConnectionView["direction"]; hosts: string[]; enabled: boolean; settingsPage?: string; local?: boolean;
@@ -180,6 +184,7 @@ export function describeConnections(snap: ConnSettingsSnapshot, rt: ConnRuntime 
     { slug: "work_cli", id: "assistant-cli", direction: "out", hosts: [], enabled: workOn, settingsPage: "assistant", local: true },
     { slug: "work_api", id: "providers", direction: "out", hosts: hostsForRow("work_api"), enabled: workOn && on(workApi.enabled) && on(workApi.acknowledged), settingsPage: "assistant" },
     { slug: "cli_dl", id: "other", direction: "out", hosts: hostsForRow("cli_dl"), enabled: false, settingsPage: "assistant" },
+    { slug: "youtube", id: "other", direction: "out", hosts: hostsForRow("youtube"), enabled: false, settingsPage: "assistant" },
   ];
   return rows.map(view);
 }
