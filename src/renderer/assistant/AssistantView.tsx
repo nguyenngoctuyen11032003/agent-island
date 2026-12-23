@@ -610,7 +610,7 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
     bargeAt.current = null;
     if (session) firstTurnFrom.current = null;
     if (mode === "live") { traceMark("mic"); flushTrace("mic"); }
-    void mic.start({ micDenied: t("assistant.micDenied"), micMissing: t("assistant.micMissing"), noSpeech: t("assistant.noSpeech") }, { session, preMs });
+    void mic.start({ micDenied: t("assistant.micDenied"), micMissing: t("assistant.micMissing"), noSpeech: t("assistant.noSpeech") }, { session, preMs, smart: mode === "oneshot" });
     return true;
   }, [voice?.ready, mic, t]);
   useEffect(() => {

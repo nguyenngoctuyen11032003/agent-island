@@ -256,7 +256,7 @@ export function useVoice(onText: (text: string) => void, onProblem: (msg: string
   const cancel = abort;
   useEffect(() => abort, [abort]);
 
-  const start = useCallback(async (problemTexts: { micDenied: string; micMissing?: string; noSpeech: string }, opts: { session?: MicSession | null; preMs?: number } = {}) => {
+  const start = useCallback(async (problemTexts: { micDenied: string; micMissing?: string; noSpeech: string }, opts: { session?: MicSession | null; preMs?: number; /** Dừng theo nội dung câu (ra lệnh); đọc chính tả thì không. */ smart?: boolean } = {}) => {
     if (busy.current) return;
     busy.current = true; opening.current = true;
     const g = gen.current;
@@ -278,7 +278,7 @@ export function useVoice(onText: (text: string) => void, onProblem: (msg: string
       }
       let h: RecordHandle;
       const gate = new LevelGate();
-      try { h = await record(prefs, (l) => { const v = gate.push(l, performance.now()); if (v !== null) levelStore.set(v); }, { session: live ?? own, preMs: live ? opts.preMs : 0, smart: !!live, speculate: speculateOn() ? (wav) => window.island.invoke<TranscribeReply>("voice:transcribe", wav) : undefined }); }
+      try { h = await record(prefs, (l) => { const v = gate.push(l, performance.now()); if (v !== null) levelStore.set(v); }, { session: live ?? own, preMs: live ? opts.preMs : 0, smart: !!live || opts.smart === true, speculate: speculateOn() ? (wav) => window.island.invoke<TranscribeReply>("voice:transcribe", wav) : undefined }); }
       catch { if (!stale()) onProblem(problemTexts.micDenied); return; }
       if (stale()) { h.cancel(); return; }
       opening.current = false;

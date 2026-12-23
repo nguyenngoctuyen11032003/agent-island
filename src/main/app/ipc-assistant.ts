@@ -152,7 +152,7 @@ export function registerAssistantIpc(): { stop: () => Promise<void> } {
   h("tts:speak", async (_e, text: unknown) => {
     if (typeof text !== "string") return { ok: false, message: "bad input" };
     const t0 = performance.now();
-    try { const wav = await ttsMod.speak(text); return { ok: true, wav: new Uint8Array(wav), ms: Math.round(performance.now() - t0) }; } catch (e) { return { ok: false, message: (e as Error).message }; }
+    try { voiceMod.noteSpoken(text); const wav = await ttsMod.speak(text); return { ok: true, wav: new Uint8Array(wav), ms: Math.round(performance.now() - t0) }; } catch (e) { return { ok: false, message: (e as Error).message }; }
   });
   const voicePrefs = () => ({ lang: ctx.settings.voiceLang, quality: ctx.settings.voiceQuality, gpu: ctx.settings.voiceGpu });
   h("voice:status", () => {
