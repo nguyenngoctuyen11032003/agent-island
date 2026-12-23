@@ -194,3 +194,32 @@ describe("env-store: đĩa thật", () => {
     expect(createEnvStore({ file }).list()).toEqual([]);
   });
 });
+
+describe("env-store: đĩa lỗi, tệp bị khóa", () => {
+  it("thu hồi mà không ghi được đĩa: báo lỗi, token bị từ chối ngay; bấm thu hồi lại thì ghi được, mở lại app token vẫn chết", () => {
+    const fs = memFs(); const st = createEnvStore({ file: FILE, fs, random: detRandom(3) });
+    const { env, token } = st.create("ssh", "A");
+    const write = fs.writeFileSync; fs.writeFileSync = () => { throw Object.assign(new Error("full"), { code: "ENOSPC" }); };
+    expect(() => st.revoke(env.id)).toThrow();
+    expect(st.verify(env.id, token)).toBeNull();
+    fs.writeFileSync = write;
+    expect(st.revoke(env.id)).toBe(true);
+    expect(createEnvStore({ file: FILE, fs }).verify(env.id, token)).toBeNull();
+    expect(st.revoke(env.id)).toBe(false);
+  });
+  it("tạo mà không ghi được đĩa: ném lỗi và không để lại môi trường ma", () => {
+    const fs = memFs(); const st = createEnvStore({ file: FILE, fs, random: detRandom(4) });
+    fs.writeFileSync = () => { throw Object.assign(new Error("full"), { code: "ENOSPC" }); };
+    expect(() => st.create("ssh", "A")).toThrow(); expect(st.list()).toEqual([]);
+  });
+  it("tệp bị khóa lúc mở app: không coi là hỏng; khóa nhả thì token cũ dùng được, thêm mới không mất môi trường cũ", () => {
+    const fs = memFs(); const { env, token } = createEnvStore({ file: FILE, fs, random: detRandom(5) }).create("wsl", "Cũ");
+    const read = fs.readFileSync; const busy = () => { throw Object.assign(new Error("busy"), { code: "EBUSY" }); };
+    fs.readFileSync = busy; const st = createEnvStore({ file: FILE, fs, random: detRandom(6) });
+    expect(st.verify(env.id, token)).toBeNull(); expect(() => st.create("ssh", "Mới")).toThrow();
+    expect([...fs.files.keys()]).toEqual([FILE]);
+    fs.readFileSync = read;
+    expect(st.verify(env.id, token)?.label).toBe("Cũ"); st.create("ssh", "Mới");
+    expect(createEnvStore({ file: FILE, fs }).list().map((e) => e.label)).toEqual(["Cũ", "Mới"]);
+  });
+});

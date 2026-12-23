@@ -1,6 +1,7 @@
 // Mã hóa theo cột cho hộp thư (NOTES/inbox-design.md mục 9). KHÔNG import electron: safeStorage đi qua KeyWrapper tiêm vào.
 import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes } from "node:crypto";
-import { existsSync, readFileSync, renameSync, writeFileSync, unlinkSync } from "node:fs";
+import { existsSync, readFileSync, unlinkSync } from "node:fs";
+import { writeJsonAtomic } from "../safe-fs";
 
 /** Bọc/mở DEK. Bản thật: `secure/seal.ts` (safeStorage Async, base64). Test: bản giả (đồng bộ hay Promise đều được). */
 export interface KeyWrapper {
@@ -12,6 +13,10 @@ export interface KeyWrapper {
 /** Không đọc được khóa (unwrap lỗi, file hỏng). Store xử lý: đổi tên DB cũ .orphan-*, tạo khóa + DB mới. */
 export class KeyUnavailableError extends Error {
   constructor(msg: string) { super(msg); this.name = "KeyUnavailableError"; }
+}
+/** Tệp khóa CÓ nhưng lúc này không đọc được (diệt virus, sao lưu đang giữ): không phải mất khóa, tuyệt đối không bỏ DB cũ. */
+export class KeyBusyError extends Error {
+  constructor() { super("inbox.key đang bị giữ"); this.name = "KeyBusyError"; }
 }
 /** Blob hỏng/giả mạo/sai AAD/sai khóa. Thông điệp KHÔNG chứa dữ liệu. */
 export class DecryptError extends Error {
@@ -29,19 +34,28 @@ export function randomKey(keyId = 1): KeyMaterial {
   return { dek: randomBytes(32), keyId };
 }
 
-/** Đọc inbox.key. Không có file ⇒ null. File hỏng / unwrap lỗi / DEK sai độ dài ⇒ KeyUnavailableError. */
-export async function readKeyFile(path: string, wrapper: KeyWrapper): Promise<KeyMaterial | null> {
+const RETRIES = 3;
+const pause = (ms: number) => new Promise<void>((r) => { setTimeout(r, ms); });
+/** Thử lại vài lần, giãn cách tăng dần: lỗi thoáng qua không được biến thành "mất hộp thư". */
+async function retry<T>(fn: () => T | Promise<T>): Promise<T> {
+  for (let i = 0; ; i++) { try { return await fn(); } catch (e) { if (i >= RETRIES - 1) throw e; await pause(60 * 4 ** i); } }
+}
+
+/** Đọc inbox.key. Không có file ⇒ null. Đang bị giữ ⇒ KeyBusyError. File hỏng / unwrap lỗi / DEK sai độ dài ⇒ KeyUnavailableError. */
+export async function readKeyFile(path: string, wrapper: KeyWrapper, read: (p: string) => string = (p) => readFileSync(p, "utf8")): Promise<KeyMaterial | null> {
   if (!existsSync(path)) return null;
+  let text: string;
+  try { text = await retry(() => read(path)); } catch { throw new KeyBusyError(); }
   let j: KeyFileJson;
   try {
-    j = JSON.parse(readFileSync(path, "utf8")) as KeyFileJson;
+    j = JSON.parse(text) as KeyFileJson;
   } catch {
     throw new KeyUnavailableError("inbox.key hỏng");
   }
   if (!j || j.v !== 1 || typeof j.wrapped !== "string" || !Number.isInteger(j.keyId)) throw new KeyUnavailableError("inbox.key sai định dạng");
   let b64: string;
   try {
-    b64 = await wrapper.unwrap(j.wrapped);
+    b64 = await retry(() => wrapper.unwrap(j.wrapped));
   } catch {
     throw new KeyUnavailableError("không mở được khóa hộp thư trên tài khoản này");
   }
@@ -50,13 +64,11 @@ export async function readKeyFile(path: string, wrapper: KeyWrapper): Promise<Ke
   return { dek, keyId: j.keyId };
 }
 
-/** Tạo DEK mới và ghi nguyên tử (tmp + rename). */
+/** Tạo DEK mới và ghi nguyên tử (tmp + fsync + rename). Không `.bak`: xóa hộp thư là hủy khóa, không được còn bản nào nằm lại. */
 export async function createKeyFile(path: string, wrapper: KeyWrapper, keyId = 1): Promise<KeyMaterial> {
   const km = randomKey(keyId);
   const body: KeyFileJson = { v: 1, keyId, wrapped: await wrapper.wrap(km.dek.toString("base64")) };
-  const tmp = path + ".tmp";
-  writeFileSync(tmp, JSON.stringify(body), { mode: 0o600 });
-  renameSync(tmp, path);
+  writeJsonAtomic(path, body, { mode: 0o600, backup: false });
   return km;
 }
 

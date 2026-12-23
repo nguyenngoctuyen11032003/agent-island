@@ -14,7 +14,9 @@ import { openFocusStore, type FocusFs, type FocusStore } from "./store";
 export interface FocusRuntime {
   state(): PomodoroState;
   beginFocus(i: { minutes: number; task?: string; taskId?: string }): boolean;
-  begin(mode: "focus" | "break" | "timer", minutes: number, label?: string): void;
+  begin(mode: "focus" | "break" | "timer", minutes: number, label?: string): unknown;
+  /** false = module Hẹn giờ đang tắt (hoặc chế độ an toàn): không có gì để chạy. Thiếu = coi như đang chạy. */
+  running?(): boolean;
   cancel(): void;
   retag(patch: { task?: string; taskId?: string | null }): void;
   subscribe(fn: (e: PomodoroEvent) => void): () => void;
@@ -142,7 +144,7 @@ export function createFocusService(deps: FocusServiceDeps): FocusService {
     start(i) {
       if (!attach()) return { ok: false, error: "no-runtime" };
       const c = cfg();
-      if (!c.enabled) return { ok: false, error: "disabled" };
+      if (!c.enabled || deps.runtime()!.running?.() === false) return { ok: false, error: "disabled" };
       const minutes = i.minutes === undefined ? c.focusMinutes : i.minutes;
       if (typeof minutes !== "number" || !Number.isFinite(minutes) || minutes < 1) return { ok: false, error: "invalid-minutes" };
       const ok = deps.runtime()!.beginFocus({ minutes: Math.min(MAX_FOCUS_MINUTES, Math.round(minutes)), task: cleanTaskName(i.task), taskId: i.taskId });

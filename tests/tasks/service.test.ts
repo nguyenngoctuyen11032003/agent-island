@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -332,5 +332,18 @@ describe("tích hợp với adapter thật + máy chủ giả", () => {
     expect(JSON.parse(patch.body)).toMatchObject({ status: "completed", title: "Việc a" });
     expect(patch.headers.authorization).toBe("Bearer TOK");
     await vi.waitFor(() => expect(svc.sources()[0]!.syncing).toBe(false));
+  });
+});
+
+describe("không ghi được đĩa", () => {
+  it("báo đúng lỗi 'disk' (không phải 'đủ số việc'), danh sách giữ nguyên như trên đĩa", () => {
+    const h = make();
+    expect(h.svc.add({ title: "Việc cũ" }).ok).toBe(true);
+    mkdirSync(`${path}.tmp`);
+    expect(h.svc.add({ title: "Việc mới" })).toEqual({ ok: false, error: "disk" });
+    expect(h.svc.toggle(h.svc.list()[0]!.id)).toEqual({ ok: false, error: "disk" });
+    expect(h.svc.list().map((t) => [t.title, t.done])).toEqual([["Việc cũ", false]]);
+    rmSync(`${path}.tmp`, { recursive: true });
+    expect(h.svc.add({ title: "Việc mới" }).ok).toBe(true);
   });
 });

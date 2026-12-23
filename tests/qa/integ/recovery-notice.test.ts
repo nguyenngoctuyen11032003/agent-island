@@ -99,3 +99,13 @@ describe("thông báo khôi phục dữ liệu (nối ở main/index.ts)", () =>
     expect(giveUpNoticeText(true)).not.toBe(giveUpNoticeText(false));
   });
 });
+
+describe("bản lưu tạm tải lại được", () => {
+  it("cache lịch hỏng → không bật thông báo; đi kèm dữ liệu thật thì chỉ nêu dữ liệu thật", () => {
+    const cache = { kind: "lost" as const, label: "calendar-cache", problem: "syntax" as const };
+    expect(noticeText([cache], true)).toBe("");
+    expect(noticeText([{ ...cache, problem: "undecryptable" }], true)).toBe("");
+    const both = noticeText([cache, { kind: "restored", label: "calendars", from: "bak", problem: "truncated" }], true);
+    expect(both).toContain("Link lịch đã dán"); expect(both).not.toMatch(/lưu tạm/);
+  });
+});

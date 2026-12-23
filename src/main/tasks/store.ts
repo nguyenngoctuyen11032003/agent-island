@@ -28,8 +28,10 @@ export const emptyFile = (): TaskFile => ({ version: 1, tasks: [], base: {}, hid
 export interface TaskStore {
   /** Bản trong bộ nhớ (đọc từ đĩa lần đầu). Trả bản sao nông an toàn để sửa rồi `save`. */
   load(): TaskFile;
-  /** Ghi nguyên tử. false nếu vượt trần/ghi lỗi (bản trong bộ nhớ vẫn là bản mới). */
+  /** Ghi nguyên tử. false nếu vượt trần/ghi lỗi: bản trong bộ nhớ giữ như trên đĩa (xem `lastError`). */
   save(f: TaskFile): boolean;
+  /** Lý do lần `save` gần nhất hỏng: quá trần kích thước hay không ghi được ra đĩa. */
+  lastError(): "full" | "disk" | null;
 }
 
 const isRec = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
@@ -57,6 +59,8 @@ export function createTaskStore(o: { path: string; now?: () => number; log?: (m:
   const now = o.now ?? Date.now;
   const log = o.log ?? (() => {});
   let cache: TaskFile | null = null;
+  let err: "full" | "disk" | null = null;
+  let locked = false;
   const quarantine = (why: string): void => {
     const dest = `${o.path}.corrupt-${now()}`;
     try { copyFileSync(o.path, dest); log(`tasks: ${why}, đã giữ bản gốc ở ${dest}`); } catch { /* không giữ được thì thôi, không chặn */ }
@@ -67,7 +71,9 @@ export function createTaskStore(o: { path: string; now?: () => number; log?: (m:
       label: "tasks", now, maxBytes: TASKS_FILE_MAX_BYTES,
       shape: (raw) => { const p = parseTaskFile(raw); if (!p) return undefined; dropped = p.dropped; return p.file; },
       quarantine: (f, t) => `${f}.corrupt-${t}`,
+      ...(locked ? { readRetries: 0 } : {}),
     });
+    locked = r.unreadable; // đang bị khóa: chưa coi đây là dữ liệu thật, lần dùng sau đọc lại
     if (r.lost) log(`tasks: tệp hỏng và không có bản sao lưu, đã giữ bản gốc ở ${r.quarantinedTo ?? "(không giữ được)"}`);
     else if (r.restored) log(`tasks: tệp hỏng, đã khôi phục từ bản sao lưu${r.quarantinedTo ? `; bản hỏng giữ ở ${r.quarantinedTo}` : ""}`);
     if (!r.value) return emptyFile();
@@ -76,21 +82,26 @@ export function createTaskStore(o: { path: string; now?: () => number; log?: (m:
   };
   return {
     load() {
-      cache ??= read();
-      return { ...cache, tasks: [...cache.tasks], base: { ...cache.base }, hidden: [...cache.hidden], syncedAt: { ...cache.syncedAt } };
+      const cur = cache ?? read();
+      if (!locked) cache = cur;
+      return { ...cur, tasks: [...cur.tasks], base: { ...cur.base }, hidden: [...cur.hidden], syncedAt: { ...cur.syncedAt } };
     },
     save(f) {
       const next: TaskFile = { version: 1, tasks: f.tasks.slice(0, TASK_MAX_COUNT), base: f.base, hidden: f.hidden.slice(-HIDDEN_MAX), syncedAt: f.syncedAt };
-      cache = next;
       const json = JSON.stringify(next);
-      if (Buffer.byteLength(json) > TASKS_FILE_MAX_BYTES) { log("tasks: vượt trần kích thước tệp, không ghi"); return false; }
+      if (Buffer.byteLength(json) > TASKS_FILE_MAX_BYTES) { log("tasks: vượt trần kích thước tệp, không ghi"); err = "full"; return false; }
+      if (locked) { log("tasks: tệp đang bị khóa, chưa ghi"); err = "disk"; return false; }
       try {
         writeAtomic(o.path, json, { mode: 0o600, now, backup: { minIntervalMs: 60_000 } });
+        cache = next;
+        err = null;
         return true;
       } catch {
         log("tasks: ghi tệp lỗi");
+        err = "disk";
         return false;
       }
     },
+    lastError: () => err,
   };
 }

@@ -14,6 +14,8 @@ export interface StoredReminder extends Reminder {
    * Nhắc theo ứng dụng: bỏ qua lần mở ứng dụng cho tới mốc này.
    */
   snoozeUntil?: number;
+  /** Nhắc lặp: giờ gốc người dùng đặt (phút trong ngày, 0–1439), giữ nguyên qua đổi giờ mùa hè và đổi múi giờ. Vắng = bản cũ, suy từ `trigger.at`. */
+  wall?: number;
 }
 
 export const MAX_PENDING_REMINDERS = 100;

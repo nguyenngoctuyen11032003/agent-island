@@ -1,6 +1,6 @@
 import type { RunStateStore } from "./run-state";
 import {
-  beginRun, DEFAULT_SAFE_POLICY, decideStartMode, exitSafe, markClean, markHealthy, newRun, nextTries, planSafeModules, reapplySafe,
+  beginRun, carrySafe, DEFAULT_SAFE_POLICY, decideStartMode, exitSafe, markClean, markHealthy, newRun, nextTries, planSafeModules, reapplySafe,
   type RunState, type SafeInfo, type SafePolicy, type StartVerdict,
 } from "../../core/startup-safe";
 import { startupDelayMs } from "../../core/startup-delay";
@@ -75,7 +75,7 @@ export async function runGate(d: GateDeps): Promise<GateResult> {
   let enteredSafe = false;
   // Chế độ an toàn còn bền: giữ cho tới khi người dùng thoát hoặc tự bật lại hết (listener cài đặt cập nhật run-state mỗi lần họ đổi).
   // Không đối chiếu với module trong config.json: bộ nhớ đã tắt chúng nhưng đĩa chưa chắc đã được ghi.
-  if (state.safe) safe = state.safe;
+  if (state.safe) safe = carrySafe(state.safe, !!prev && prev.version !== d.version, now);
   if (!safe && verdict.mode === "safe") {
     const plan = planSafeModules(state.trial && !state.trial.done ? exitSafe(state.trial, d.modules.get()) : d.modules.get(), d.modules.all());
     const tries = nextTries(state, now);

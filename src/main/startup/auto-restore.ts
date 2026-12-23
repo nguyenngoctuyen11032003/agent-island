@@ -1,4 +1,4 @@
-import { beginTrial, exitSafe, markHealthy, restoreDelayMs, type SafePolicy } from "../../core/startup-safe";
+import { beginTrial, exitSafe, markHealthy, restoreInMs, type SafePolicy } from "../../core/startup-safe";
 import type { RunStateStore } from "./run-state";
 
 /**
@@ -39,7 +39,7 @@ export function createSafeRestorer(d: SafeRestorerDeps) {
     /** Gọi một lần khi khởi động; không ở chế độ an toàn thì không làm gì. */
     start(): void {
       const safe = d.store.load().safe;
-      if (safe) later(restore, restoreDelayMs(safe.tries ?? 0, d.policy) + AFTER_HEALTHY_MS);
+      if (safe) later(restore, restoreInMs(safe, d.now(), d.policy) + AFTER_HEALTHY_MS);
     },
   };
 }

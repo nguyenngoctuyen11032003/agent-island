@@ -1,10 +1,11 @@
-import { describe, expect, it, afterEach } from "vitest";
-import { mkdtempSync, rmSync, readFileSync, existsSync, readdirSync, unlinkSync, statSync } from "node:fs";
+import { describe, expect, it, afterEach, vi } from "vitest";
+import { mkdtempSync, rmSync, readFileSync, existsSync, readdirSync, unlinkSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { InboxStore, UNDECRYPTABLE_TITLE, type InboxStoreOptions } from "../../src/main/inbox/store";
 import { MIGRATIONS, type Migration } from "../../src/main/inbox/migrations";
 import { createKeyFile } from "../../src/main/inbox/crypto";
+import { createInboxService } from "../../src/main/inbox/service";
 import { brokenWrapper, fakeClock, fakeWrapper, input, unavailableWrapper } from "./store-helpers";
 
 const T0 = Date.UTC(2026, 11, 17, 8, 0, 0);
@@ -371,3 +372,53 @@ describe("xóa toàn bộ (wipe) và chế độ RAM", () => {
     expect(s.query({ filter: "all", limit: 10 }).total).toBe(0);
   });
 });
+
+describe("khóa bị giữ tạm thời, DB hỏng", () => {
+  it("inbox.key đang bị ứng dụng khác giữ ⇒ chạy tạm ở RAM, KHÔNG bỏ hộp thư cũ; lần mở sau đọc lại đủ", async () => {
+    const d = tmp(); const s = await disk(d); s.ingest(input()); s.close();
+    {
+      const s2 = await disk(d, { readKey: () => { throw Object.assign(new Error("busy"), { code: "EBUSY" }); } }); expect(s2.mode).toBe("memory"); expect(s2.memoryReason).toBe("locked"); s2.close();
+      expect(readdirSync(d).filter((f) => f.includes("orphan"))).toEqual([]);
+    }
+    const s3 = await disk(d); expect(s3.orphanedTo).toBeUndefined(); expect(s3.query({ filter: "all", limit: 10 }).total).toBe(1);
+  });
+  it("mở khóa Windows lỗi thoáng qua (dịch vụ mã hóa chưa sẵn sàng) ⇒ thử lại, không bỏ hộp thư cũ", async () => {
+    const d = tmp(); const s = await disk(d); s.ingest(input()); s.close();
+    const w = fakeWrapper(); let n = 0;
+    const s2 = await disk(d, { keyWrapper: { ...w, unwrap: (b) => { if (n++ === 0) throw new Error("tạm thời"); return w.unwrap(b); } } });
+    expect(s2.orphanedTo).toBeUndefined(); expect(s2.query({ filter: "all", limit: 10 }).total).toBe(1);
+  });
+  it("inbox.db bị ghi đè bằng rác ⇒ giữ lại bản hỏng cạnh đó, dựng hộp thư mới trên đĩa (không kẹt ở RAM mãi)", async () => {
+    const d = tmp(); const s = await disk(d); s.ingest(input()); s.close();
+    writeFileSync(join(d, "inbox.db"), "không phải sqlite ".repeat(2000)); for (const f of ["inbox.db-wal", "inbox.db-shm"]) rmSync(join(d, f), { force: true });
+    const s2 = await disk(d); expect(s2.mode).toBe("disk"); expect(s2.orphanedTo).toBeDefined(); s2.ingest(input()); s2.close();
+    const s3 = await disk(d); expect(s3.query({ filter: "all", limit: 10 }).total).toBe(1); expect(s3.orphanedTo).toBeUndefined();
+  });
+  it("trang giữa DB hỏng (đầu tệp còn đúng) ⇒ dịch vụ phát hiện lúc khởi động và dựng lại, tin mới vẫn lưu được", async () => {
+    const d = tmp(); const s = await disk(d); for (let i = 0; i < 400; i++) s.ingest(input()); s.close();
+    const f = join(d, "inbox.db"), buf = readFileSync(f); buf.fill(0x5a, 4096 * 3, buf.length - 4096); writeFileSync(f, buf);
+    const s2 = await disk(d); const svc = service(s2);
+    await svc.start(); expect(s2.orphanedTo).toBeDefined(); expect(s2.mode).toBe("disk"); expect(s2.ingest(input()).outcome).toBe("stored"); await svc.stop();
+  });
+  it("DB hỏng TRONG LÚC chạy ⇒ tự dựng lại, tin sau đó lưu được, không phải đợi mở lại app", async () => {
+    const d = tmp(); const s = await disk(d); let push!: (id: string) => Promise<{ outcome: string }>; let rebuilt = 0;
+    const src = { id: "windows-toast", channel: "windows-toast", reliability: "best-effort", backoff: { baseMs: 1, maxMs: 1, factor: 1 }, health: () => ({ connectionMode: "push" }), stop: async () => {}, catchUp: async () => ({}),
+      start: async (c: { emit(r: unknown): Promise<{ outcome: string }> }) => { push = (id) => c.emit({ sourceId: "windows-toast", channel: "windows-toast", externalId: id, kind: "message", title: "An", body: `tin ${id}`, receivedAt: T0 }); } };
+    const svc = service(s, { sources: [src] as never, onRebuilt: () => { rebuilt++; } }); await svc.start();
+    expect((await push("1")).outcome).toBe("stored");
+    const bad = vi.spyOn(s, "ingest").mockImplementationOnce(() => { throw Object.assign(new Error("database disk image is malformed"), { errcode: 11 }); });
+    const chk = vi.spyOn(s, "integrityCheck").mockReturnValueOnce("hỏng");
+    expect((await push("2")).outcome).toBe("rejected");
+    await vi.waitFor(() => { expect(rebuilt).toBe(1); }); bad.mockRestore(); chk.mockRestore();
+    expect((await push("3")).outcome).toBe("stored"); expect(s.mode).toBe("disk"); await svc.stop();
+  });
+  it("kiểm toàn vẹn (tốn vài trăm ms khi hộp thư đầy) chỉ chạy lại sau 7 ngày, không chạy mỗi lần mở app", async () => {
+    const d = tmp(); const c = fakeClock(T0); let n = 0;
+    const boot = async () => { const s = await disk(d, {}, c); const v = s.verifyInvariants.bind(s); s.verifyInvariants = () => { n++; return v(); }; const svc = service(s); await svc.start(); await svc.stop(); s.close(); };
+    await boot(); await boot(); c.advance(6 * DAY); await boot(); expect(n).toBe(1); c.advance(2 * DAY); await boot(); expect(n).toBe(2); c.advance(-30 * DAY); await boot(); expect(n).toBe(3);
+  });
+});
+function service(store: InboxStore, over: Partial<Parameters<typeof createInboxService>[0]> = {}) {
+  return createInboxService({ store, sources: [], settings: () => ({ vipNames: [], keywords: [], sensitiveKeywords: [], remindMinutes: [] }) as never, saveSettings: () => ({}) as never, log: () => {},
+    context: () => ({ dnd: false, dndOwners: [], locked: false, screenShare: false, fullscreen: false }), onChanged: () => {}, remind: () => {}, openLink: () => false, openFix: () => {}, ...over });
+}

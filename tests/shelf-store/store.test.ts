@@ -314,3 +314,57 @@ describe("đổi chế độ, tệp nguồn mất, liên kết, giới hạn", (
     expect([n, m]).toEqual([2, 2]);
   });
 });
+
+describe("danh sách kệ hỏng nhưng bản sao còn trên đĩa", () => {
+  const boom = (raw = '[{"id":"cụt') => { writeFileSync(join(dir, "shelf.json"), raw); };
+
+  it("shelf.json hỏng và không có bản lưu: bản sao không bị xóa mà quay lại kệ", async () => {
+    const s = mk({ mode: "copy", autoCleanMinutes: 60 });
+    const a = file("Báo cáo quý 4.txt", "nội dung quan trọng");
+    const [e] = (await s.add([a])).added;
+    s.stop();
+    await rm(a); // tệp gốc đã bị xóa: bản sao là bản duy nhất
+    await rm(join(dir, "shelf.json.bak"), { force: true });
+    boom();
+    clock.advance(30_000);
+    const again = mk({ mode: "copy", autoCleanMinutes: 60 });
+    expect(readFileSync(e!.path, "utf8")).toBe("nội dung quan trọng");
+    expect(again.items.map((i) => [i.id, i.name, i.path, i.mode])).toEqual([[e!.id, "Báo cáo quý 4.txt", e!.path, "copy"]]);
+    expect(again.items[0]!.expiresAt).toBe(clock.now() + 60 * 60_000); // hạn tính lại từ lúc cứu, không dọn ngay
+    again.stop();
+    // Lần mở sau nữa vẫn còn (đã ghi lại vào shelf.json), và không bị coi là mồ côi.
+    const third = mk({ mode: "copy", autoCleanMinutes: 60 });
+    expect(third.items).toHaveLength(1);
+    expect(existsSync(e!.path)).toBe(true);
+    third.stop();
+  });
+
+  it("khôi phục từ bản lưu cũ hơn: bản sao thêm sau lần lưu đó không bị xóa", async () => {
+    const s = mk({ mode: "copy", autoCleanMinutes: 60 });
+    const [a] = (await s.add([file("a.txt", "A")])).added;
+    const cu = readFileSync(join(dir, "shelf.json"), "utf8");
+    const [b] = (await s.add([file("b.txt", "B")])).added;
+    s.stop();
+    writeFileSync(join(dir, "shelf.json.bak"), cu);
+    boom();
+    const again = mk({ mode: "copy", autoCleanMinutes: 60 });
+    expect(again.items.map((i) => i.id).sort()).toEqual([a!.id, b!.id].sort());
+    expect(readFileSync(b!.path, "utf8")).toBe("B");
+    again.stop();
+  });
+
+  it("mục cứu lại không biết tệp gốc: đổi sang giữ đường dẫn bị từ chối, bản sao còn nguyên", async () => {
+    const s = mk({ mode: "copy", autoCleanMinutes: 60 });
+    const [e] = (await s.add([file("a.txt", "A")])).added;
+    s.stop();
+    await rm(join(dir, "shelf.json.bak"), { force: true });
+    boom();
+    const again = mk({ mode: "copy", autoCleanMinutes: 60 });
+    expect(await again.setMode(e!.id, "path")).toEqual({ ok: false, reason: "source-missing" });
+    expect(readFileSync(e!.path, "utf8")).toBe("A");
+    // Người dùng xóa mục thì bản sao mới mất.
+    again.remove(e!.id);
+    expect(existsSync(e!.path)).toBe(false);
+    again.stop();
+  });
+});

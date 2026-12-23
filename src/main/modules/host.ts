@@ -105,7 +105,9 @@ export class ModuleHost {
         await e.mod.start(this.ctx(id, e));
         e.status = "running"; e.error = undefined; e.startedAt = Date.now();
       } catch (err) {
+        // Hỏng ngay lúc khởi động (tệp đang bị giữ, phần mềm diệt virus chặn spawn): cũng chạy lại có giãn cách, không nằm chết tới lần đổi cài đặt sau.
         this.fail(id, err);
+        this.scheduleRetry(id, e);
       }
       this.onChange();
     });
@@ -137,7 +139,7 @@ export class ModuleHost {
     e.status = "error";
     e.error = (err as Error)?.message ?? String(err);
     this.logFn(`[${id}] LỖI: ${e.error}`);
-    try { void e.mod.stop(); } catch { /* bỏ qua */ }
+    try { void Promise.resolve(e.mod.stop()).catch(() => { /* đang hỏng sẵn */ }); } catch { /* bỏ qua */ }
     e.run = (e.run ?? 0) + 1;
     for (const k of [...this.activities.keys()]) if (k.startsWith(id + "|")) this.activities.delete(k);
     this.data.delete(id);
@@ -147,7 +149,8 @@ export class ModuleHost {
   }
 
   private scheduleRetry(id: string, e: Entry) {
-    if (Date.now() - (e.startedAt ?? 0) >= RETRY_RESET_MS) e.retries = 0;
+    if (e.startedAt !== undefined && Date.now() - e.startedAt >= RETRY_RESET_MS) e.retries = 0;
+    e.startedAt = undefined; // chỉ tính cho lần chạy vừa rồi: lần khởi động hỏng kế tiếp không được đếm lại từ đầu
     const wait = RETRY_MS[e.retries ?? 0];
     if (wait === undefined) { this.logFn(`[${id}] đã thử chạy lại ${RETRY_MS.length} lần, dừng hẳn`); return; }
     e.retries = (e.retries ?? 0) + 1;

@@ -371,3 +371,36 @@ describe("chết giữa chừng (tiến trình con thật bị kill theo PID)", 
     expect(readJsonSafe(f)).toMatchObject({ source: "tmp", value: NEW, restored: true });
   });
 });
+
+describe("tệp bị khóa lúc đọc rồi mới ghi: không được đè mất dữ liệu cũ", () => {
+  const ioErr = (code: string) => Object.assign(new Error(code), { code });
+  it("đọc lúc khởi động bị khóa, sau đó khóa nhả và kho ghi dữ liệu mới → bản cũ được giữ lại cạnh đó và báo Sức khỏe", () => {
+    const f = fresh(); writeJsonAtomic(f, B); let locked = true;
+    const ops: SafeFsOps = { ...nodeOps, readFileSync: (p, e) => { if (p === f && locked) throw ioErr("EBUSY"); return nodeOps.readFileSync(p, e); } };
+    resetRecoveries();
+    expect(readJsonSafe(f, { fs: ops, label: "remind", sleep: sleepNone }).value).toBeUndefined();
+    expect(recentRecoveries()).toEqual([]);
+    locked = false;
+    writeJsonAtomic(f, A, { fs: ops, backup: false });
+    const kept = recentRecoveries().at(-1)!;
+    expect(kept).toMatchObject({ label: "remind", kind: "lost", problem: "unreadable" });
+    expect(JSON.parse(read(kept.quarantinedTo!))).toEqual(B); expect(JSON.parse(read(f))).toEqual(A);
+    writeJsonAtomic(f, B, { fs: ops, backup: false });
+    expect(recentRecoveries()).toHaveLength(1); // chỉ giữ một lần
+  });
+  it("tới lúc ghi vẫn không chép được bản cũ → ném lỗi, tệp cũ nguyên vẹn", () => {
+    const f = fresh(); writeJsonAtomic(f, B);
+    const ops: SafeFsOps = { ...nodeOps, readFileSync: (p, e) => { if (p === f) throw ioErr("EBUSY"); return nodeOps.readFileSync(p, e); }, copyFileSync: (a, b) => { if (a === f) throw ioErr("EBUSY"); nodeOps.copyFileSync!(a, b); } };
+    readJsonSafe(f, { fs: ops, sleep: sleepNone });
+    expect(() => writeJsonAtomic(f, A, { fs: ops, sleep: sleepNone })).toThrow();
+    expect(JSON.parse(read(f))).toEqual(B); expect(existsSync(`${f}.tmp`)).toBe(false);
+  });
+  it("đọc lại được trước khi ghi → ghi bình thường, không sinh bản thừa", () => {
+    const f = fresh(); writeJsonAtomic(f, B); let locked = true;
+    const ops: SafeFsOps = { ...nodeOps, readFileSync: (p, e) => { if (p === f && locked) throw ioErr("EBUSY"); return nodeOps.readFileSync(p, e); } };
+    resetRecoveries();
+    readJsonSafe(f, { fs: ops, sleep: sleepNone }); locked = false;
+    expect(readJsonSafe(f, { fs: ops, sleep: sleepNone }).value).toEqual(B);
+    writeJsonAtomic(f, A, { fs: ops }); expect(recentRecoveries()).toEqual([]);
+  });
+});

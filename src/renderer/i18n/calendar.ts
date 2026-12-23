@@ -84,6 +84,7 @@ export default defineNs({
     e_credentials: "Link không được chứa tên đăng nhập/mật khẩu.",
     e_encryption: "Không lưu được vì kho khoá hệ điều hành không khả dụng.",
     e_limit: "Đã đạt tối đa 20 lịch.",
+    e_disk: "Không ghi được ra ổ đĩa (đầy hoặc đang bị khóa). Hãy thử lại.",
     // ---- M3: nhắc, hoãn, lỡ họp ----
     snooze: "Hoãn",
     snoozeFor: "Hoãn nhắc",
@@ -346,6 +347,7 @@ export default defineNs({
     e_credentials: "The link must not contain a username or password.",
     e_encryption: "Can't save because the OS keychain is unavailable.",
     e_limit: "You've reached the limit of 20 calendars.",
+    e_disk: "Couldn't write to disk (full or locked). Try again.",
     // ---- M3: reminders, snooze, missed ----
     snooze: "Snooze",
     snoozeFor: "Snooze reminder",

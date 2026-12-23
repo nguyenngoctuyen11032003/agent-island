@@ -4,11 +4,13 @@ import { join } from "node:path";
 import type { ClipForeground } from "./types";
 
 /**
- * Tên tiến trình của cửa sổ đang ở tiền cảnh (vd "KeePass.exe") để gắn nguồn cho bản copy và loại trừ trình quản lý mật khẩu.
+ * Tên tiến trình đã đặt nội dung vào clipboard (vd "KeePass.exe") để gắn nguồn cho bản copy và loại trừ trình quản lý mật khẩu.
+ * Hỏi CHỦ clipboard trước: app thăm dò mỗi 1,5 giây trở lên nên lúc thấy bản copy người dùng thường đã chuyển sang cửa sổ khác; ứng dụng
+ * không khai chủ (hoặc đã đóng) thì mới lấy cửa sổ đang ở tiền cảnh.
  * Chỉ trả TÊN tệp thực thi (không đường dẫn, không tiêu đề cửa sổ). Một tiến trình PowerShell thường trú dựng LƯỜI khi cần
  * (lần đầu có bản copy mới) và tự thoát sau `idleMs` không dùng, nên khi rảnh không tốn gì. Giao thức một dòng như input/foreground-win.ts:
  *   vào: "<id>\tapp"   ra: "<id>\t<tên.exe>"  (rỗng = không biết)
- * An toàn: chỉ GetForegroundWindow + OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION) + QueryFullProcessImageName; không đọc bộ nhớ/inject.
+ * An toàn: chỉ GetClipboardOwner/GetForegroundWindow (không đọc nội dung) + OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION) + QueryFullProcessImageName; không đọc bộ nhớ/inject.
  */
 export const APP_SCRIPT = String.raw`
 Add-Type @"
@@ -19,8 +21,10 @@ public static class CF {
   [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint a, bool i, uint pid);
   [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
   [DllImport("kernel32.dll", CharSet=CharSet.Unicode)] static extern bool QueryFullProcessImageName(IntPtr h, uint f, StringBuilder s, ref int n);
-  public static string App() {
-    IntPtr w = GetForegroundWindow(); if (w == IntPtr.Zero) return "";
+  [DllImport("user32.dll")] static extern IntPtr GetClipboardOwner();
+  public static string App() { string a = NameOf(GetClipboardOwner()); return a != "" ? a : NameOf(GetForegroundWindow()); }
+  static string NameOf(IntPtr w) {
+    if (w == IntPtr.Zero) return "";
     uint pid; GetWindowThreadProcessId(w, out pid); if (pid == 0) return "";
     IntPtr p = OpenProcess(0x1000, false, pid); if (p == IntPtr.Zero) return "";
     try {
@@ -45,8 +49,10 @@ export interface ClipForegroundOptions {
   dir: string;
   platform?: NodeJS.Platform;
   spawn?: typeof nodeSpawn;
-  /** Chờ trả lời tối đa (ms). Mặc định 1500 (lần đầu còn phải biên dịch C#). */
+  /** Chờ trả lời tối đa (ms) khi tiến trình đã sẵn sàng. Mặc định 1500. */
   timeoutMs?: number;
+  /** Chờ tối đa (ms) khi tiến trình vừa dựng, còn phải nạp PowerShell và biên dịch C#. Mặc định 6000. */
+  coldTimeoutMs?: number;
   /** Tự thoát sau chừng này không dùng (ms). Mặc định 3 phút. */
   idleMs?: number;
 }
@@ -61,11 +67,13 @@ export function createClipForegroundApp(o: ClipForegroundOptions): ClipForegroun
   const platform = o.platform ?? process.platform;
   const spawn = o.spawn ?? nodeSpawn;
   const timeoutMs = o.timeoutMs ?? 1500;
+  const coldMs = o.coldTimeoutMs ?? (o.timeoutMs ?? 6000);
   const idleMs = o.idleMs ?? 180_000;
   if (platform !== "win32") return { appName: async () => undefined, stop() {} };
 
   let worker: ChildProcessWithoutNullStreams | null = null;
   let buf = "";
+  let ready = false;
   let nextId = 1;
   let idleTimer: NodeJS.Timeout | undefined;
   let scriptFile: string | undefined;
@@ -87,6 +95,7 @@ export function createClipForegroundApp(o: ClipForegroundOptions): ClipForegroun
       writeFileSync(scriptFile, "\ufeff" + APP_SCRIPT); // BOM để PowerShell 5.1 đọc UTF-8
     }
     buf = "";
+    ready = false;
     const w = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", scriptFile], { windowsHide: true });
     w.stdout.setEncoding("utf8");
     w.stdout.on("data", (d: string) => {
@@ -95,6 +104,7 @@ export function createClipForegroundApp(o: ClipForegroundOptions): ClipForegroun
       while ((i = buf.indexOf("\n")) >= 0) {
         const line = buf.slice(0, i).replace(/\r$/, "");
         buf = buf.slice(i + 1);
+        if (worker === w) ready = true;
         const t = line.indexOf("\t");
         if (t <= 0) continue;
         const id = Number(line.slice(0, t));
@@ -118,7 +128,7 @@ export function createClipForegroundApp(o: ClipForegroundOptions): ClipForegroun
         try { w = getWorker(); } catch { return resolve(undefined); }
         bump();
         const id = nextId++;
-        const timer = setTimeout(() => { pending.delete(id); resolve(undefined); }, timeoutMs);
+        const timer = setTimeout(() => { pending.delete(id); resolve(undefined); }, ready ? timeoutMs : coldMs);
         timer.unref?.();
         pending.set(id, (v) => { clearTimeout(timer); resolve(v ? cleanAppName(v) : undefined); });
         try { w.stdin.write(`${id}\tapp\n`); } catch { pending.delete(id); clearTimeout(timer); resolve(undefined); }

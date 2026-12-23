@@ -16,6 +16,7 @@ import { InboxStore } from "../inbox/store";
 import { createOtpCopier, type OtpCopier } from "../inbox/otp-copy";
 import type { KeyWrapper } from "../inbox/crypto";
 import { DATA_DIR } from "../paths";
+import { emitRecovery } from "../safe-fs";
 import { fragmentOf } from "../settings-fragments";
 import inboxFragment from "../settings-fragments/inbox";
 import privFragment from "../settings-fragments/priv";
@@ -124,7 +125,7 @@ export const mainModule: MainModule = {
       persist: s.persist, dir: join(DATA_DIR, "inbox"), keyWrapper, appVersion: app.getVersion(), maxItems: s.maxItems,
       retention: { messageDays: s.retentionDaysMessages, calendarDays: s.retentionDaysCalendar },
     });
-    if (store.orphanedTo) mctx.log(`hộp thư cũ không giải mã được, đã đổi tên: ${store.orphanedTo}`);
+    if (store.orphanedTo) mctx.log(`hộp thư cũ không đọc được, đã đổi tên: ${store.orphanedTo}`);
     if (store.memoryReason && s.persist) mctx.log(`đang chạy ở RAM (${store.memoryReason}): tin sẽ mất khi tắt app`);
 
     const toast = createWindowsToastSource(toastHooks, validAumid);
@@ -132,8 +133,10 @@ export const mainModule: MainModule = {
     const cal = createCalendarSource(lang);
     const sources: Source[] = [toast, agent, cal];
 
+    /** Hộp thư cũ phải để sang một bên: người dùng cần biết (thông báo + trang Sức khỏe), không chỉ thấy hộp thư tự dưng trống. */
+    const tellLost = () => emitRecovery({ at: Date.now(), file: join(DATA_DIR, "inbox", "inbox.db"), label: "inbox", kind: "lost", problem: store.orphanReason === "corrupt" ? "syntax" : "undecryptable", ...(store.orphanedTo ? { quarantinedTo: store.orphanedTo } : {}) });
     const svc = createInboxService({
-      store, sources,
+      store, sources, onRebuilt: tellLost,
       settings: () => fragmentOf(appCtx.settings, inboxFragment),
       saveSettings: (p) => binding?.patchSettings(p) ?? fragmentOf(appCtx.settings, inboxFragment),
       log: (m) => mctx.log(m),
@@ -167,6 +170,7 @@ export const mainModule: MainModule = {
     on("unlock-screen", () => { locked = false; void svc.catchUpAll("unlock"); });
     on("resume", () => { void svc.catchUpAll("resume"); });
 
+    if (store.orphanedTo) tellLost();
     await svc.start();
     timer = setInterval(() => { try { svc.tick(); } catch (err) { mctx.log(`tick lỗi: ${(err as Error).message}`); } }, 60_000);
     timer.unref?.();

@@ -86,6 +86,7 @@ export function createClipboard(host: ModuleHost, deps: ClipboardDeps = {}): Cli
   const watcher = createClipWatcher({
     clip,
     controller,
+    excludedApps: () => cfg().excludedApps,
     ...(deps.foreground ? { foreground: deps.foreground } : {}),
     // Tiết kiệm pin: ecoMs nhân chu kỳ khi chạy pin; thêm hệ số thưa dần khi rảnh nằm trong watcher.
     baseMs: () => ecoMs(1500),

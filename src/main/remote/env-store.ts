@@ -3,10 +3,9 @@
 // Nhãn LUÔN lấy từ kho (không từ hook) nên một môi trường không giả mạo nhãn của môi trường khác.
 // Không import electron: đường dẫn, đồng hồ, bộ sinh ngẫu nhiên, fs đều truyền vào.
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import * as nodeFs from "node:fs";
-import { dirname } from "node:path";
 import { MAX_REMOTE_ENVS, type RemoteEnv, type RemoteKind } from "../../core/agent-types";
 import { defaultLabel, isRemoteKind, sanitizeLabel } from "../../core/remote-env";
+import { readJsonSafe, writeAtomic, type SafeFsOps } from "../safe-fs";
 
 export interface EnvStoreFs {
   readFileSync(file: string, enc: "utf8"): string;
@@ -82,36 +81,35 @@ function sanitizeRow(v: unknown): Row | null {
 }
 
 export function createEnvStore(deps: EnvStoreDeps): EnvStore {
-  const fs = deps.fs ?? (nodeFs as unknown as EnvStoreFs);
+  const fs: { fs?: SafeFsOps } = deps.fs ? { fs: Object.assign(Object.create(deps.fs) as EnvStoreFs, { unlinkSync: () => undefined }) as SafeFsOps } : {};
   const now = deps.now ?? Date.now;
   const random = deps.random ?? randomBytes;
   const touchFlushMs = deps.touchFlushMs ?? 60_000;
   let rows: Row[] = [];
   let dirty = false;
   let lastWrite = 0;
+  /** Tệp có nhưng đang bị khóa: chưa biết môi trường nào hợp lệ. Từ chối mọi token, đọc lại ở lần dùng sau, không ghi đè. */
+  let locked = false;
 
-  function load() {
-    try {
-      if (!fs.existsSync(deps.file)) return;
-      const text = fs.readFileSync(deps.file, "utf8");
-      if (text.length > MAX_FILE_BYTES) throw new Error("quá lớn");
-      const j = JSON.parse(text.replace(/^﻿/, "")) as Partial<FileShape>;
-      if (!j || !Array.isArray(j.envs)) throw new Error("sai hình dạng");
-      const seen = new Set<string>();
-      for (const r of j.envs.slice(0, MAX_ROWS)) { const x = sanitizeRow(r); if (x && !seen.has(x.id)) { seen.add(x.id); rows.push(x); } }
-    } catch {
-      // File hỏng: giữ lại bản hỏng để người dùng xem, bắt đầu rỗng (không ném lỗi: main không được sập vì file này).
-      try { fs.renameSync(deps.file, `${deps.file}.corrupt-${now()}`); } catch { /* bỏ qua */ }
-      rows = [];
-    }
+  function load(readRetries?: number) {
+    const seen = new Set<string>();
+    const r = readJsonSafe<Row[]>(deps.file, {
+      ...fs, now, label: "remote-envs", maxBytes: MAX_FILE_BYTES, quarantine: (f, t) => `${f}.corrupt-${t}`, ...(readRetries === undefined ? {} : { readRetries }),
+      shape: (v) => {
+        const envs = (v as Partial<FileShape> | null)?.envs;
+        return Array.isArray(envs) ? envs.slice(0, MAX_ROWS).map(sanitizeRow).filter((x): x is Row => !!x && !seen.has(x.id) && !!seen.add(x.id)) : undefined;
+      },
+    });
+    locked = r.unreadable;
+    rows = r.value ?? [];
   }
+  const ensure = (): boolean => { if (locked) load(0); return !locked; };
 
   function write() {
+    if (!ensure()) throw new Error("tệp môi trường từ xa đang bị khóa");
     const data: FileShape = { version: 1, envs: rows };
-    const tmp = `${deps.file}.tmp`;
-    fs.mkdirSync(dirname(deps.file), { recursive: true });
-    fs.writeFileSync(tmp, JSON.stringify(data, null, 1), { mode: 0o600 });
-    fs.renameSync(tmp, deps.file);
+    dirty = true; // còn đúng cho tới khi ghi xong: hỏng thì lần sau ghi bù
+    writeAtomic(deps.file, JSON.stringify(data, null, 1), { ...fs, now, mode: 0o600, backup: false }); // không .bak: môi trường đã thu hồi không được sống lại
     dirty = false;
     lastWrite = now();
   }
@@ -125,10 +123,11 @@ export function createEnvStore(deps: EnvStoreDeps): EnvStore {
   };
 
   return {
-    list: () => rows.map(pub),
-    get: (id) => { const r = rows.find((x) => x.id === id); return r ? pub(r) : null; },
+    list: () => { ensure(); return rows.map(pub); },
+    get: (id) => { ensure(); const r = rows.find((x) => x.id === id); return r ? pub(r) : null; },
     create(kind, label) {
       if (!isRemoteKind(kind)) throw new EnvStoreError("kind", "loại môi trường không hợp lệ");
+      if (!ensure()) throw new Error("tệp môi trường từ xa đang bị khóa");
       if (active() >= MAX_REMOTE_ENVS) throw new EnvStoreError("limit", `tối đa ${MAX_REMOTE_ENVS} môi trường`);
       // Hết chỗ vì nhiều bản đã thu hồi: bỏ các bản thu hồi cũ nhất.
       while (rows.length >= MAX_ROWS) {
@@ -140,10 +139,11 @@ export function createEnvStore(deps: EnvStoreDeps): EnvStore {
       const salt = random(16).toString("hex");
       const row: Row = { id: newId(), kind, label: sanitizeLabel(label) || defaultLabel(kind), createdAt: now(), salt, hash: sha(salt, token).toString("hex") };
       rows.push(row);
-      write();
+      try { write(); } catch (e) { rows = rows.filter((r) => r !== row); throw e; }
       return { env: pub(row), token };
     },
     verify(envId, token) {
+      ensure();
       const row = typeof envId === "string" ? rows.find((r) => r.id === envId) : undefined;
       const tok = typeof token === "string" && token.length <= 512 ? token : "";
       const want = row ? Buffer.from(row.hash, "hex") : DUMMY_HASH;
@@ -153,7 +153,7 @@ export function createEnvStore(deps: EnvStoreDeps): EnvStore {
     },
     revoke(id) {
       const r = rows.find((x) => x.id === id);
-      if (!r || r.revoked) return false;
+      if (!r || (r.revoked && !dirty)) return false; // đã thu hồi nhưng lần trước chưa ghi được đĩa: ghi lại
       r.revoked = true;
       write();
       return true;
@@ -161,8 +161,8 @@ export function createEnvStore(deps: EnvStoreDeps): EnvStore {
     remove(id) {
       const i = rows.findIndex((x) => x.id === id && x.revoked);
       if (i < 0) return false;
-      rows.splice(i, 1);
-      write();
+      const [gone] = rows.splice(i, 1);
+      try { write(); } catch (e) { rows.splice(i, 0, gone!); throw e; }
       return true;
     },
     touch(id, at) {

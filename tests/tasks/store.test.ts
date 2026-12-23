@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -86,5 +86,18 @@ describe("tasks.json", () => {
     writeFileSync(join(dir, "blocker"), "x");
     const s = createTaskStore({ path: join(dir, "blocker", "tasks.json") });
     expect(s.save(s.load())).toBe(false);
+  });
+});
+
+describe("đĩa lỗi hoặc tệp bị khóa", () => {
+  it("ghi lỗi → bản trong bộ nhớ KHÔNG đổi (báo hỏng thì việc không được hiện như đã lưu rồi biến mất)", () => {
+    const path = join(dir, "tasks.json");
+    const s = createTaskStore({ path });
+    const f = s.load(); f.tasks = [t("a")]; expect(s.save(f)).toBe(true);
+    mkdirSync(`${path}.tmp`);
+    const g = s.load(); g.tasks = []; expect(s.save(g)).toBe(false);
+    expect(s.load().tasks).toHaveLength(1); expect(s.lastError()).toBe("disk");
+    rmSync(`${path}.tmp`, { recursive: true });
+    expect(s.save(g)).toBe(true); expect(s.lastError()).toBeNull();
   });
 });

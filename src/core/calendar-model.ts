@@ -180,7 +180,7 @@ export function nextBackoffMs(failures: number, baseMin: number): number {
 export type FetchErrorCode = "http" | "timeout" | "too_large" | "redirect" | "network" | "not_calendar";
 export type CalStatus = "idle" | "loading" | "ok" | "error";
 export type CalErrorCode = FetchErrorCode | "decrypt";
-export type AddError = UrlError | "encryption" | "limit";
+export type AddError = UrlError | "encryption" | "limit" | "disk";
 
 export interface CalendarSummary {
   id: string; name: string; color: string; enabled: boolean;

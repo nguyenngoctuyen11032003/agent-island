@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { cleanAppName, createClipForegroundApp } from "../../src/main/clip/foreground-app";
+import { APP_SCRIPT, cleanAppName, createClipForegroundApp } from "../../src/main/clip/foreground-app";
 
 /** Tiến trình PowerShell giả: đọc "<id>\tapp", trả "<id>\t<reply>". */
 function fakeSpawn(reply: (id: string) => string | null) {
@@ -42,6 +42,22 @@ describe("foreground-app", () => {
     const fg = createClipForegroundApp({ dir, spawn: s.fn, platform: "win32", timeoutMs: 30 });
     expect(await fg.appName()).toBeUndefined();
     fg.stop();
+  });
+  it("lần đầu còn phải biên dịch C# → chờ lâu hơn hạn thường; đã sẵn sàng thì theo hạn thường", async () => {
+    let mute = false;
+    const s = fakeSpawn(() => (mute ? null : "KeePass.exe"));
+    const fg = createClipForegroundApp({ dir, spawn: s.fn, platform: "win32", timeoutMs: 30, coldTimeoutMs: 2000 });
+    const out = () => (s.spawned[0] as { stdout: PassThrough }).stdout;
+    mute = true;
+    const slow = fg.appName();
+    await new Promise((r) => setTimeout(r, 80)); // quá 30 ms mà tiến trình chưa báo "ready"
+    out().write("ready\r\n1\tKeePass.exe\r\n");
+    expect(await slow).toBe("KeePass.exe");
+    const t0 = Date.now(); expect(await fg.appName()).toBeUndefined(); expect(Date.now() - t0).toBeLessThan(1000);
+    fg.stop();
+  });
+  it("hỏi CHỦ clipboard trước (đúng ứng dụng đã copy dù người dùng đã chuyển cửa sổ), không có mới lấy cửa sổ tiền cảnh", () => {
+    expect(APP_SCRIPT).toMatch(/GetClipboardOwner\(\)[\s\S]*GetForegroundWindow\(\)\)/);
   });
   it("trả lời rỗng → undefined; tiến trình chết → undefined rồi dựng lại", async () => {
     let r: string | null = "";

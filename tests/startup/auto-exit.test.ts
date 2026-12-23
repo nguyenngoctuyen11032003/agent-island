@@ -28,9 +28,9 @@ function machine() {
     alivePids: new Set<number>(), logs: [] as string[],
     state: (): RunState => store.load(),
     modules: () => mem,
-    async launch() {
+    async launch(version = "1.0.0") {
       timers = []; mem = { ...disk };
-      const r = await runGate({ store, now: () => now, version: "1.0.0", pid: 100 + n, newRunId: () => `r${++n}`, argv: [], delaySec: () => 0, sleep: async () => {},
+      const r = await runGate({ store, now: () => now, version, pid: 100 + n, newRunId: () => `r${++n}`, argv: [], delaySec: () => 0, sleep: async () => {},
         modules: { all: () => Object.keys(disk), get: () => ({ ...mem }), set: (x) => { mem = { ...x }; } }, guardEnabled: true, alive: (p) => m.alivePids.has(p), log: (s) => m.logs.push(s) });
       life = createLifecycle({ store, runId: r.runId, now: () => now, healthyMs: P.healthyMs, setTimer, clearTimer, log: () => {} });
       life.start();
@@ -42,6 +42,8 @@ function machine() {
       for (;;) { const t = timers.filter((x) => x.at <= end).sort((a, b) => a.at - b.at)[0]; if (!t) break; now = t.at; timers = timers.filter((x) => x !== t); t.fn(); await Promise.resolve(); await Promise.resolve(); }
       now = end;
     },
+    /** App tắt, thời gian vẫn trôi (dt âm = đồng hồ bị chỉnh lùi). */
+    off(dt: number) { timers = []; now += dt; },
     kill() { timers = []; }, quit() { life!.clean(); timers = []; },
   };
   return m;
@@ -115,5 +117,31 @@ describe("chế độ an toàn tự kết thúc", () => {
     const m = await intoSafe(); await m.run(P.healthyMs + 6000); expect(m.modules().media).toBe(true); m.quit();
     const r = await m.launch(); expect(r.safe).toBeUndefined(); expect(m.modules().media).toBe(true);
     await m.run(2 * MIN); expect(m.state().trial?.done).toBe(true);
+  });
+  // Thời gian chờ từng tính lại TỪ ĐẦU mỗi lần mở app: sau vài lần thử hỏng (chờ 1–6 giờ), ai mở app vài giờ mỗi buổi thì không bao giờ tới hạn.
+  const stuck = (tries: number) => {
+    const m = machine(); const s = createRunStateStore(join(dir, "run-state.json"));
+    s.save({ v: 1, crashes: [], safe: { since: 1_000_000, reason: "crash-loop", disabled: ["power"], restore: { power: true }, tries } });
+    return m;
+  };
+  it("mỗi buổi chỉ mở app 2 giờ, đang phải chờ 6 giờ → hết hạn thì bật lại, không kẹt nhiều ngày", async () => {
+    const m = stuck(3);
+    for (let i = 0; i < 2; i++) { await m.launch(); await m.run(2 * H); expect(m.modules().power).toBe(false); m.quit(); m.off(30 * MIN); }
+    await m.launch(); await m.run(2 * H); // tổng cộng đã 7 giờ kể từ lúc vào chế độ an toàn
+    expect(m.modules().power).toBe(true); expect(m.state().safe).toBeUndefined();
+  });
+  it("đã quá hạn từ lâu → vẫn phải chạy ổn healthyMs rồi mới bật lại (không bật ngay lúc khởi động)", async () => {
+    const m = stuck(3); m.off(3 * 24 * H);
+    await m.launch(); await m.run(P.healthyMs - 1000); expect(m.modules().power).toBe(false);
+    await m.run(10_000); expect(m.modules().power).toBe(true);
+  });
+  it("cài bản mới → thử lại ngay từ mức chờ ngắn nhất (bản mới có thể đã sửa nguyên nhân)", async () => {
+    const m = stuck(5);
+    await m.launch(); await m.run(5 * MIN); m.quit(); expect(m.modules().power).toBe(false);
+    await m.launch("1.0.1"); await m.run(2 * MIN); expect(m.modules().power).toBe(true);
+  });
+  it("đồng hồ máy bị chỉnh lùi → không chờ vô tận: tính lại từ lúc này", async () => {
+    const m = stuck(2); m.off(-900_000);
+    await m.launch(); await m.run(H + 10_000); expect(m.modules().power).toBe(true);
   });
 });

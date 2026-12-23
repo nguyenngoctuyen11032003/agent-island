@@ -374,6 +374,19 @@ export function createPhoneServer(opts: PhoneServerOptions): PhoneServer {
 
   // ---------------------------------------------------------------- vòng đời
 
+  async function stop(): Promise<void> {
+    clearInterval(sweeper);
+    sweeper = undefined;
+    const s = server;
+    server = null;
+    holds.clear();
+    devSockets.clear();
+    if (!s) return;
+    s.closeAllConnections();
+    for (const sock of [...sockets]) sock.destroy();
+    await new Promise<void>((r) => s.close(() => r()));
+  }
+
   return {
     get listening() { return !!server?.listening; },
     get port() { return boundPort; },
@@ -425,6 +438,8 @@ export function createPhoneServer(opts: PhoneServerOptions): PhoneServer {
       if (normalizeAddress(a.address) !== address) { srv.close(); srv.closeAllConnections(); throw new PhoneServerError("wrong-address", a.address); }
       server = srv;
       boundPort = a.port;
+      // Lỗi sau khi đã mở (hết socket, card mạng bị rút): không có người nghe thì thành lỗi chưa bắt. Đóng cổng, bộ điều khiển mở lại ở nhịp kế.
+      srv.on("error", () => { if (server === srv) void stop(); });
       sweeper = setInterval(() => {
         const alive = new Set(core.listDevices().filter((d) => !d.revoked).map((d) => d.id));
         const dead = [...devSockets.keys()].filter((id) => !alive.has(id));
@@ -434,17 +449,6 @@ export function createPhoneServer(opts: PhoneServerOptions): PhoneServer {
       return { address, port: boundPort, url: `https://${hostHeader()}/` };
     },
 
-    async stop() {
-      clearInterval(sweeper);
-      sweeper = undefined;
-      const s = server;
-      server = null;
-      holds.clear();
-      devSockets.clear();
-      if (!s) return;
-      s.closeAllConnections();
-      for (const sock of [...sockets]) sock.destroy();
-      await new Promise<void>((r) => s.close(() => r()));
-    },
+    stop,
   };
 }
