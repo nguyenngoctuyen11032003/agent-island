@@ -78,7 +78,7 @@
 .ab-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .ab-l1 { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .ab-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--ab-fs-m); font-weight: var(--ai-fw-semibold); letter-spacing: -.01em; color: var(--ai-fg); }
-.ab-l1 .ros-ic, .ab-l1 svg { flex: none; color: var(--ai-fg-faint); }
+.ab-l1 svg { flex: none; color: var(--ai-fg-faint); }
 .ab-gap { flex: 1 1 auto; min-width: 4px; }
 .ab-l1 .ab-time, .ab-l1 .ab-ctx { flex: none; }
 .ab-extra { flex: none; color: var(--ai-fg-muted); }
@@ -88,15 +88,12 @@
 .ab-new { flex: none; padding: 0 6px; border-radius: var(--ai-r-pill); background: var(--ai-success-soft); color: var(--ai-success); font-size: var(--ab-fs-s); font-weight: var(--ai-fw-semibold); line-height: 17px; }
 
 .ab-l2 { display: flex; align-items: center; gap: 5px; min-width: 0; font-size: var(--ab-fs-s); line-height: var(--ai-lh-body); color: var(--ai-fg-muted); }
-.ab-l2 .ros-ic { flex: none; }
 .ab-head { flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--ai-fw-medium); }
 .ab-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ai-fg-soft); }
 .ab-text::before { content: "·"; margin-right: 5px; color: var(--ai-fg-faint); }
 .ab-needs .ab-l2 { color: var(--ai-warning); }
 .ab-n-error .ab-l2 { color: var(--ai-danger); }
-.ab-running .ab-l2 .ros-ic { color: var(--ai-accent); }
 .ab-running .ab-head { font-weight: var(--ai-fw-regular); flex: 0 1 auto; }
-.ab-done .ab-l2 .ros-ic { color: var(--ai-success); }
 .ab-done.ab-unseen .ab-head { color: var(--ai-success); }
 
 .ab-l3 { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: var(--ab-fs-s); color: var(--ai-fg-faint); }

@@ -30,17 +30,19 @@ export interface ClipPanelViewProps {
 }
 
 function Row({ t, it, now, pasting, onPaste, onCopy, onPin, onRemove }: { t: Tc; it: ClipItem; now: number; pasting?: boolean } & Pick<ClipPanelViewProps, "onPaste" | "onCopy" | "onPin" | "onRemove">) {
-  const p = previewText(it.text);
+  const img = it.image;
+  const p = img ? t("imageLabel", { w: img.w, h: img.h }) : previewText(it.text);
   const meta = [it.pinned ? t("pinned") : "", ageLabel(now, it.ts, t), it.app ? t("from", { app: it.app }) : ""].filter(Boolean).join(" · ");
   return (
     <li className={`clp-item${it.pinned ? " is-pinned" : ""}`}>
       {/* Nội dung mục KHÔNG nằm trong vùng aria-live; `sens` để chế độ riêng tư (chia sẻ màn hình) làm mờ. */}
+      {img && <span className="clp-thumb sens"><img src={img.thumb} alt="" draggable={false} /></span>}
       <div className="clp-main">
         <span className="clp-text sens" title={p}>{p}</span>
         <span className="clp-meta">{meta}</span>
       </div>
       <div className="clp-actions">
-        <Button size="sm" variant="secondary" aria-label={t("pasteLabel", { text: p })} disabled={pasting} onClick={() => onPaste(it)}>{t("pasteBtn")}</Button>
+        <Button size="sm" variant="secondary" aria-label={t(img ? "pasteImageLabel" : "pasteLabel", { text: p })} disabled={pasting} onClick={() => onPaste(it)}>{t(img ? "pasteImageBtn" : "pasteBtn")}</Button>
         <Button size="sm" variant="ghost" aria-label={t("copyLabel", { text: p })} onClick={() => onCopy(it)}>{t("copyBtn")}</Button>
         <IconButton icon="pin" size={14} active={it.pinned} label={it.pinned ? t("unpinLabel", { text: p }) : t("pinLabel", { text: p })} onClick={() => onPin(it)} />
         <IconButton icon="trash" size={14} tone="danger" label={t("removeLabel", { text: p })} onClick={() => onRemove(it)} />
@@ -172,7 +174,7 @@ export function ClipPanel({ api, now = Date.now }: ClipPanelProps) {
         act(async () => {
           try {
             const r = await a.pastePlain(it.id);
-            say(!r.ok ? "fbMissing" : r.pasted ? "fbPasted" : "fbCopied");
+            say(!r.ok ? "fbMissing" : r.pasted ? (it.image ? "fbPastedImage" : "fbPasted") : "fbCopied");
           } finally { pasteLock.current = false; if (alive.current) setPasting(false); }
         });
       }}

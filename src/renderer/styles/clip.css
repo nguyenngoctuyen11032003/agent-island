@@ -19,6 +19,10 @@
 .clp-item { display: flex; align-items: center; justify-content: space-between; gap: var(--ai-sp-3); flex-wrap: wrap; padding: var(--ai-sp-3); border: var(--ai-stroke) solid var(--ai-line); border-radius: var(--ai-r-md); background: var(--ai-surface-1); }
 .clp-item.is-pinned { border-color: var(--ai-accent); background: var(--ai-accent-soft); }
 .clp-main { display: flex; flex-direction: column; gap: var(--ai-sp-1); flex: 1 1 14em; min-width: 0; }
+.clp-thumb { flex: none; width: calc(var(--ai-sp-3) * 7); height: calc(var(--ai-sp-3) * 4.5); display: grid; place-items: center; overflow: hidden; border: var(--ai-stroke) solid var(--ai-line); border-radius: var(--ai-r-sm); background: var(--ai-surface-2); }
+.clp-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+/* Có ảnh xem trước thì phần chữ hẹp lại, để hàng nút vẫn nằm cùng dòng. */
+.clp-thumb + .clp-main { flex-basis: 7em; }
 .clp-text { color: var(--ai-fg); font-size: calc(var(--ai-fs-body) * var(--ai-text-scale)); line-height: var(--ai-lh-body); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
 .clp-meta { color: var(--ai-fg-muted); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); }
 .clp-actions { display: flex; align-items: center; gap: var(--ai-sp-2); flex: none; flex-wrap: wrap; }

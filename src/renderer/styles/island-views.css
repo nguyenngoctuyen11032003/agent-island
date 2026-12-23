@@ -92,7 +92,14 @@
 .iv-bubble-end { margin-inline-start: auto; }
 .iv-bubble-art > * { box-shadow: none; }
 .iv-bubble.is-primary:has(> .iv-bubble-art) { padding-inline-start: var(--ai-sp-2); }
+/* Vòng đã xong / chưa giao việc đi kèm ở bong bóng trái. */
+.iv-bubble-rings { display: inline-flex; flex: none; gap: var(--ai-sp-1); }
+.iv-bubble.is-primary:has(> .iv-bubble-rings:last-child) { padding-inline: calc(var(--ai-sp-3) / 2); gap: var(--ai-sp-1); }
+/* Chỉ có hình (vòng đếm agent): bong bóng tròn, đệm đều hai bên. */
+.iv-bubble.is-primary:has(> .iv-bubble-art:only-child) { justify-content: center; padding-inline: var(--ai-sp-1); }
 .iv-bubble.is-secondary { flex: none; width: var(--ai-sp-10); padding: 0; }
+/* Nhạc ở bong bóng phụ: ảnh bìa + nhịp, rộng theo nội dung. */
+.iv-bubble.is-secondary:has(> .iv-bubble-end) { width: auto; padding-inline: calc(var(--ai-sp-3) / 2) var(--ai-sp-3); }
 /* Vùng bấm đủ 44 px dù bong bóng cao 40. */
 .iv-bubble::after { content: ""; position: absolute; inset: calc(var(--ai-sp-1) / -2); }
 .iv-bubble-text {
@@ -107,6 +114,8 @@
   line-height: var(--ai-lh-tight);
   padding-block: calc(var(--ai-sp-1) / 2); /* đuôi chữ g, y không bị overflow hidden cắt */
 }
+/* Tên bài đã thu gọn: giữ một đoạn ngắn để bong bóng không cụt. Bề rộng tối đa được tính khi đo. */
+.iv-bubble-text.is-short { max-width: calc(var(--ai-sp-8) * 2); }
 .iv-bubble:hover { background: var(--ai-surface-1); }
 .iv-bubble:focus-visible, .iv-chip:focus-visible {
   outline: var(--ai-focus-width) solid var(--ai-focus);

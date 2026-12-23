@@ -2,7 +2,11 @@ import type { Activity, ArbiterResult } from "../core/activity";
 import type { AgentRoster } from "../core/agent-roster";
 import type { AgentBoard } from "../core/agent-board";
 import type { SessionView } from "../core/types";
-import { RosterBadge, RunningRing } from "./agents/roster";
+import { BOARD_NEEDS } from "../core/agent-board";
+import { CountRing, RosterBadge, RunningRing } from "./agents/roster";
+import { makeRt } from "./agents/roster/i18n";
+import { RosterIcon } from "./agents/roster/icons";
+import { BOARD_ICON } from "./agents/roster/model";
 import { counts, STATE_COLOR } from "./format";
 import { Icon, StateIcon } from "./icons";
 import { useT } from "./i18n";
@@ -28,21 +32,7 @@ const TONE: Record<string, string> = { run: "var(--ai-accent)", wait: "var(--ai-
 /** Chữ của hoạt động này có thể lộ nội dung riêng (chế độ riêng tư làm mờ). Chỉ báo mic/camera, giờ tập trung, hệ thống thì vẫn đọc được. */
 const PLAIN_MODULES = new Set(["calls", "pomodoro", "system", "updater", "controls"]);
 const sensCls = (a: Activity) => (PLAIN_MODULES.has(a.moduleId) || a.summary.countdownTo ? "" : " sens");
-const LIVE_ICONS = new Set(["agent", "music", "mic", "camera", "focus"]);
-
-/** Agent đang chạy: vòng xoay + vạch sóng, kèm số phiên — nhìn qua biết ngay bao nhiêu agent đang làm. */
-function RunRing({ n, color }: { n: number; color: string }) {
-  return (
-    <span className="run-ring" style={{ color }} aria-label={`${n}`}>
-      <span className="rr" data-overlap-ok="own:hai lớp của một biểu tượng">
-        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="10" className="rr-track" /></svg>
-        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" className="rr-arc"><circle cx="12" cy="12" r="10" /></svg>
-        <i /><i /><i />
-      </span>
-      <b>{n}</b>
-    </span>
-  );
-}
+const LIVE_ICONS = new Set(["music", "mic", "camera", "timer"]);
 
 /** Icon thật của nơi agent chạy (VS Code / app Claude / terminal), nếu lấy được. */
 function SourceBadge({ src, size = 20 }: { src?: AgentSource; size?: number }) {
@@ -68,7 +58,7 @@ function Left({ a, now, roster, board }: { a: Activity; now: number; roster?: Ag
   if (a.moduleId === "agents" && a.key === "running") {
     return (
       <span className="pl" style={{ color: c }}>
-        <RunRing n={d?.count ?? 1} color={c ?? "var(--ai-accent)"} />
+        <RunningRing count={d?.count ?? 1} compact />
         {d?.sources?.map((s) => <SourceBadge key={s} src={s} size={16} />)}
       </span>
     );
@@ -89,11 +79,13 @@ function Right({ a, now, alone, roster, board }: { a: Activity; now: number; alo
   // Đang đếm ngược: vòng nhỏ cho biết còn bao nhiêu phần, có ích hơn sóng trang trí.
   const total = (a.data as { totalMs?: number } | undefined)?.totalMs;
   if (alone && a.summary.countdownTo && total) return <span className="lz-left" style={{ color: c }}><Gauge full value={(a.summary.countdownTo - now) / total}>{null}</Gauge></span>;
+  // Agent: vòng có số đã tự quay; sóng dành riêng cho âm thanh (nhạc, mic) nên không lặp lại ở đây.
+  if (alone && a.moduleId === "agents") return null;
   if (alone) return <Wave active={LIVE_ICONS.has(a.summary.icon)} color={c} bars={4} size={16} />;
   // Hoạt động phụ luôn gọn: chỉ icon (ảnh bìa / icon ứng dụng / vòng xoay + số), không chen tên dài vào chỗ hẹp.
   const d = a.moduleId === "agents" ? (a.data as { source?: AgentSource; count?: number } | undefined) : undefined;
   if (roster && a.moduleId === "agents" && (a.key === "running" || a.key === "needs-you")) return <span className="pr compact" title={a.summary.text}><RosterBadge roster={roster} board={board} variant="pill" hideDone silent /></span>;
-  if (a.moduleId === "agents" && a.key === "running") return <span className="pr compact" title={a.summary.text}><RunRing n={d?.count ?? 1} color={c ?? "var(--ai-accent)"} /></span>;
+  if (a.moduleId === "agents" && a.key === "running") return <span className="pr compact" title={a.summary.text}><RunningRing count={d?.count ?? 1} compact /></span>;
   if (!a.summary.countdownTo) {
     return (
       <span className="pr compact" style={{ color: media ? "var(--fg)" : c }} title={a.summary.text}>
@@ -143,6 +135,30 @@ function MediaCtrls({ playing, onToggle, onNext }: { playing: boolean; onToggle(
   );
 }
 
+/** Hiện tên bài ~6 s mỗi khi đổi bài / bắt đầu phát, rồi báo thu gọn (chỉ còn ảnh bìa). Dùng chung cho viên thuốc và bong bóng tách đôi. */
+const TITLE_MS = 6000;
+function useMediaCompact(media: MediaState | undefined, active: boolean): boolean {
+  const key = media ? `${media.title}|${media.artist ?? ""}` : "";
+  const [compact, setCompact] = useState(false);
+  useEffect(() => { setCompact(false); if (!active) return; const tm = setTimeout(() => setCompact(true), TITLE_MS); return () => clearTimeout(tm); }, [key, active]);
+  return compact;
+}
+
+/** Bong bóng nhạc chính: ảnh bìa + tên bài một lúc + sóng, rồi co lại. Không co tới cụt: có vòng đã xong / chưa giao việc thì nhường chỗ cho vòng, không thì giữ một đoạn tên ngắn. */
+function MediaBubble({ m, text, rings }: { m: MediaState; text: string; rings: ReactNode }) {
+  const playing = m.status === "Playing";
+  const compact = useMediaCompact(m, playing);
+  return (
+    <>
+      <span className="iv-bubble-art"><Cover m={m} size={24} radius={7} /></span>
+      {/* key: gắn lại phần tử để khối đo bề rộng ở App (theo dõi cây con) đo lại lúc thu gọn. */}
+      {(!compact || !rings) && <span key={compact ? "short" : "full"} className={`iv-bubble-text sens${compact ? " is-short" : ""}`}>{text}</span>}
+      {rings}
+      <span className="iv-bubble-end"><Wave active={playing} color="var(--fg)" bars={3} size={12} /></span>
+    </>
+  );
+}
+
 /** Viên thuốc: trái = hoạt động chính, phải = hoạt động phụ hoặc sóng âm; không có gì thì chỉ còn vạch mờ (hoặc số agent). */
 export function Pill({ arb, sessions, dnd, now, onOpen, media, saving = false, roster, board }: { arb: ArbiterResult; sessions: SessionView[]; dnd: boolean; now: number; onOpen(): void; media?: MediaState; saving?: boolean; roster?: AgentRoster; board?: AgentBoard }) {
   currentMedia = media;
@@ -158,10 +174,7 @@ export function Pill({ arb, sessions, dnd, now, onOpen, media, saving = false, r
   const [stickyMedia, setStickyMedia] = useState(false);
   useEffect(() => { if (!hovered) setStickyMedia(false); else if (mediaActive) setStickyMedia(true); }, [hovered, mediaActive]);
   const hasMedia = !!media && (mediaActive || (stickyMedia && hovered));
-  // Hiện tên bài ~6 s mỗi khi đổi bài / bắt đầu phát, rồi thu gọn còn ảnh bìa; rê chuột thì hiện lại.
-  const mediaKey = media ? `${media.title}|${media.artist ?? ""}` : "";
-  const [mediaCompact, setMediaCompact] = useState(false);
-  useEffect(() => { setMediaCompact(false); if (!mediaActive) return; const tm = setTimeout(() => setMediaCompact(true), 6000); return () => clearTimeout(tm); }, [mediaKey, mediaActive]);
+  const mediaCompact = useMediaCompact(media, mediaActive);
   compactMedia = mediaCompact && !hovered;
   const [optPlaying, setOptPlaying] = useState<{ v: boolean; at: number } | null>(null);
   const mediaPlaying = optPlaying && Date.now() - optPlaying.at < 2500 ? optPlaying.v : media?.status === "Playing";
@@ -239,7 +252,7 @@ export function Pill({ arb, sessions, dnd, now, onOpen, media, saving = false, r
             <>
               {/* Agent: ngoài việc đang chạy, luôn cho thấy cả số phiên chờ / đã xong */}
               {arb.primary.moduleId === "agents" && !roster && c.filter(([st]) => st !== "running").map(([st, n]) => (
-                <span key={st} className="pill-count" title={t(st)} style={{ color: STATE_COLOR[st] }}><StateIcon state={st} size={12} /><b>{n}</b></span>
+                <span key={st} className="pill-count" title={t(st)} style={{ color: STATE_COLOR[st] }}><StateIcon state={st} size={14} /><b>{n}</b></span>
               ))}
               {(arb.primary.moduleId === "media" && (volNode || ctrls)) || <Right a={arb.primary} now={now} alone />}
             </>
@@ -250,9 +263,9 @@ export function Pill({ arb, sessions, dnd, now, onOpen, media, saving = false, r
       ) : c.length === 0 ? (
         <span className="pill-empty" aria-hidden="true" />
       ) : (
-        c.map(([st, n]) => (
+        c.map(([st, n]) => st === "running" || st === "done" || st === "idle" ? <span key={st} className="ros-run" title={t(st)}><CountRing kind={st} count={n} compact /></span> : (
           <span key={st} className="pill-count" title={t(st)} style={{ color: STATE_COLOR[st] }}>
-            <StateIcon state={st} size={12} />
+            <StateIcon state={st} size={14} />
             <b>{n}</b>
           </span>
         ))
@@ -262,15 +275,20 @@ export function Pill({ arb, sessions, dnd, now, onOpen, media, saving = false, r
   );
 }
 
-/** Một agent: tên phiên; nhiều agent: "Agent" (số đã nằm trong vòng, không lặp lại). */
-function AgentBubbleText({ n, name }: { n: number; name: string }) {
-  const t = useT();
-  return <span className={`iv-bubble-text${n === 1 ? " sens" : ""}`}>{n === 1 && name ? name : t("agents")}</span>;
+/** Vòng đi kèm ở bong bóng TRÁI: phiên đã xong chưa xem, phiên mở sẵn chưa giao việc. Cùng cách đếm với huy hiệu trên viên thuốc. */
+export function extraRings(roster?: AgentRoster, board?: AgentBoard): { done: number; idle: number } {
+  return board ? { done: board.counts.unseen, idle: board.counts.idle } : { done: roster?.totals.done ?? 0, idle: roster?.totals.idle ?? 0 };
+}
+
+/** "1 đã xong, 2 chưa giao việc" cho nhãn đọc và tooltip của bong bóng. */
+export function extraRingsText(lang: Parameters<typeof makeRt>[0], roster?: AgentRoster, board?: AgentBoard): string {
+  const rt = makeRt(lang), x = extraRings(roster, board);
+  return [x.done > 0 && rt("ariaDone", { n: x.done }), x.idle > 0 && rt("ariaIdle", { n: x.idle })].filter(Boolean).join(", ");
 }
 
 /**
  * Nội dung một bong bóng (chế độ hai bong bóng) — cùng cách vẽ như viên thuốc: nhạc có ảnh bìa + sóng khi đang phát,
- * agent đang chạy có vòng xoay, còn lại là icon (bong bóng chính thêm chữ ngắn). Bong bóng phụ gọn: chỉ icon/ảnh.
+ * agent đang chạy CHỈ là vòng tròn có số (tên phiên ở tooltip, nhường chỗ cho hoạt động khác), còn lại là icon (bong bóng chính thêm chữ ngắn).
  */
 export function bubbleBody(a: Activity, role: "primary" | "secondary", media: MediaState | undefined, roster?: AgentRoster, board?: AgentBoard): ReactNode {
   const isMedia = a.moduleId === "media";
@@ -278,30 +296,29 @@ export function bubbleBody(a: Activity, role: "primary" | "secondary", media: Me
   const c = TONE[a.summary.tone ?? "info"];
   const d = a.moduleId === "agents" ? (a.data as { source?: AgentSource; count?: number } | undefined) : undefined;
   const size = role === "primary" ? 24 : 18;
+  const x = role === "primary" ? extraRings(roster, board) : { done: 0, idle: 0 };
+  const rings = x.done + x.idle > 0 ? (
+    <span className="iv-bubble-rings">
+      {x.done > 0 && <CountRing kind="done" count={x.done} compact />}
+      {x.idle > 0 && <CountRing kind="idle" count={x.idle} compact />}
+    </span>
+  ) : null;
   if (m) {
-    const playing = m.status === "Playing";
-    return (
-      <>
-        {/* Bong bóng tròn: ảnh bìa tròn gần đầy khung, đồng tâm với mép; bong bóng chính: ô vuông bo góc. */}
-        <span className="iv-bubble-art"><Cover m={m} size={role === "primary" ? size : 28} radius={role === "primary" ? 7 : 14} /></span>
-        {role === "primary" && <span className="iv-bubble-text sens">{a.summary.text || m.title}</span>}
-        {role === "primary" && <span className="iv-bubble-end"><Wave active={playing} color="var(--fg)" bars={3} size={12} /></span>}
-      </>
-    );
+    if (role === "primary") return <MediaBubble m={m} text={a.summary.text || m.title} rings={rings} />;
+    // Bong bóng phụ: ảnh bìa tròn đồng tâm với mép + nhịp nhạc khi đang phát.
+    return <><span className="iv-bubble-art"><Cover m={m} size={28} radius={14} /></span>{m.status === "Playing" && <span className="iv-bubble-end"><Wave active color="var(--fg)" bars={3} size={12} /></span>}</>;
   }
   if (a.moduleId === "agents" && a.key === "running") {
     const n = board?.counts.running ?? roster?.totals.running ?? d?.count ?? 1;
-    return (
-      <>
-        <span className="iv-bubble-art"><RunningRing count={Math.max(1, n)} compact={role === "primary"} /></span>
-        {role === "primary" && <AgentBubbleText n={n} name={a.summary.text} />}
-      </>
-    );
+    return <><span className="iv-bubble-art"><RunningRing count={Math.max(1, n)} compact={!!rings} /></span>{rings}</>;
   }
+  // Cần bạn: cùng hình lý do (quyền / câu hỏi / kế hoạch…) với huy hiệu trên viên thuốc.
+  const need = a.moduleId === "agents" && a.key === "needs-you" && board ? BOARD_NEEDS.find((x) => board.needsByReason[x] > 0) : undefined;
   return (
     <>
-      {d?.source ? <SourceBadge src={d.source} size={size} /> : <Icon name={a.summary.icon} size={role === "primary" ? 14 : 16} />}
+      {need ? <RosterIcon name={BOARD_ICON[need]} size={16} /> : d?.source ? <SourceBadge src={d.source} size={size} /> : <Icon name={a.summary.icon} size={role === "primary" ? 14 : 16} />}
       {role === "primary" && a.summary.text && <span className={`iv-bubble-text${sensCls(a)}`}>{a.summary.text}</span>}
+      {rings}
     </>
   );
 }

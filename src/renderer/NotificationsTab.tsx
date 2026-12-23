@@ -86,7 +86,7 @@ export function NotificationsTab({ snap, now, setToast }: IslandTabProps) {
             // MỘT hành động chính hiện sẵn: chép mã (nếu có) hoặc mở ứng dụng; "Nhắc lại" (và "Mở" khi đã có nút Chép mã) nằm trong menu "…".
             const more: MoreMenuItem[] = [];
             if (x.hasCode && win) more.push({ id: "open", label: tk("notifications.openApp"), icon: "link", onSelect: () => open(x) });
-            more.push({ id: "snooze", label: tk("notifications.snooze"), icon: "timer", onSelect: () => snooze(x) });
+            more.push({ id: "snooze", label: tk("notifications.snooze"), icon: "clock", onSelect: () => snooze(x) });
             return (
               <li key={x.id} className={`ntf-item ${x.tone ?? ""} ${x.vip ? "vip" : ""}`}>
                 <button type="button" className="ntf-main" onClick={() => open(x)} disabled={!win} title={win ? tk("notifications.openHint") : undefined}

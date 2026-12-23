@@ -1,3 +1,4 @@
+import { FEATURE_ICON } from "../../core/feature-icons";
 import { QuickPanel } from "../quick";
 import type { IslandTabDef } from "../tabs-registry";
 
@@ -10,7 +11,7 @@ type QuickCfg = { enabled?: string[]; groups?: string[]; clocks?: string[]; shot
 export const tabs: IslandTabDef[] = [
   {
     id: "quick",
-    icon: "tools",
+    icon: FEATURE_ICON.quick,
     label: "quick.title",
     order: 60,
     tall: true,

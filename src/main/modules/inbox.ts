@@ -144,7 +144,7 @@ export const mainModule: MainModule = {
       onChanged: (counts: InboxCounts, topPriority: number) => { mctx.setData({ counts, topPriority }); binding?.broadcast("inbox:changed", { counts }); },
       remind: (v: InboxView) => {
         mctx.emit({ key: `remind|${v.id}`, priority: 3, persistent: false, expiresAt: Date.now() + 12_000,
-          summary: { icon: "bell", text: v.sensitive ? v.sourceLabel : v.title || v.sourceLabel, sub: `${v.sourceLabel} · ${pendingSuffix(lang())}`, tone: "wait" }, data: { id: v.id } });
+          summary: { icon: "inbox", text: v.sensitive ? v.sourceLabel : v.title || v.sourceLabel, sub: `${v.sourceLabel} · ${pendingSuffix(lang())}`, tone: "wait" }, data: { id: v.id } });
       },
       lang,
       openLink,

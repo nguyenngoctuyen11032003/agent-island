@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { DEFAULT_INBOX_SETTINGS, type InboxSettings } from "../../core/inbox-ipc";
 import type { Key } from "../i18n";
 import { inbox } from "../inbox/client";
-import { InboxIcon } from "../inbox/icons";
+import { FEATURE_ICON } from "../../core/feature-icons";
 import { ti, type InboxKey } from "../inbox/i18n";
 import { Skeleton, ErrorState } from "../design";
 import { ConfirmButton, Group, Num, Row, TextIn, Toggle } from "../settings-ui";
@@ -90,4 +90,4 @@ function InboxSettingsPage({ lang, setMsg }: SettingsTabProps) {
 }
 
 // Trang mới "Hộp thư" (id không trùng trang có sẵn). Màu ô icon theo tông các trang có sẵn.
-export const tab: SettingsTabDef | null = { id: "inbox", label: "inbox.page" as Key, icon: InboxIcon, c1: "#4aa3ff", c2: "#7b8cff", Component: InboxSettingsPage };
+export const tab: SettingsTabDef | null = { id: "inbox", label: "inbox.page" as Key, icon: FEATURE_ICON.inbox, c1: "#4aa3ff", c2: "#7b8cff", Component: InboxSettingsPage };

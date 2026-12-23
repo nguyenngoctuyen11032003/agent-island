@@ -16,7 +16,7 @@ export interface ShotViewProps {
 export function ScreenshotView({ t, busy, folder, result, onCapture }: ShotViewProps) {
   return (
     <div className="qkt-shot">
-      <Button variant="primary" size="sm" icon="camera" loading={busy} onClick={onCapture}>{busy ? t("shotBusy") : t("shot")}</Button>
+      <Button variant="primary" size="sm" icon="shot" loading={busy} onClick={onCapture}>{busy ? t("shotBusy") : t("shot")}</Button>
       <p className={`qkt-result${result && !result.ok ? " qkt-warn" : ""}`} role="status" aria-live="polite">{result ? result.text : ""}</p>
       <p className="qkt-note"><strong>{t("shotFolder")}:</strong> <span className="qkt-path">{folder || t("shotFolderDefault")}</span></p>
       <p className="qkt-note">{t("shotReveal")} {t("shotNoPrivacy")}</p>

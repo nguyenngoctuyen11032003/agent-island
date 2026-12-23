@@ -1,4 +1,4 @@
-import type { ClipItem, ClipSkipReason } from "../../core/m8-types";
+import type { ClipImage, ClipItem, ClipSkipReason } from "../../core/m8-types";
 
 /** Trạng thái từ clip:status (ClipStatus + trường phụ của main/clip/types.ts; kiểu khai báo lại để renderer không import main). */
 export interface ClipStatusView {
@@ -24,8 +24,16 @@ export function bridge(): Bridge | null {
   return b && typeof b.invoke === "function" ? b : null;
 }
 
-const SKIPS: readonly string[] = ["private-format", "excluded-app", "password-like", "otp", "secret", "too-long", "duplicate", "disabled"];
+const SKIPS: readonly string[] = ["private-format", "excluded-app", "password-like", "otp", "secret", "too-long", "too-large", "duplicate", "disabled"];
 const rec = (v: unknown): Record<string, unknown> => (v && typeof v === "object" ? (v as Record<string, unknown>) : {});
+
+/** Chỉ nhận ảnh xem trước dạng data URL: không bao giờ nạp địa chỉ ngoài. */
+function parseImage(v: unknown): ClipImage | undefined {
+  const o = rec(v);
+  const pos = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x) && x > 0;
+  if (!pos(o.w) || !pos(o.h) || typeof o.thumb !== "string" || !/^data:image\/(jpeg|png);base64,/.test(o.thumb)) return undefined;
+  return { w: o.w, h: o.h, thumb: o.thumb, bytes: pos(o.bytes) ? o.bytes : 0, hash: typeof o.hash === "string" ? o.hash : "" };
+}
 
 export function parseItems(v: unknown): ClipItem[] {
   if (!Array.isArray(v)) return [];
@@ -33,7 +41,8 @@ export function parseItems(v: unknown): ClipItem[] {
   for (const r of v) {
     const o = rec(r);
     if (typeof o.id !== "number" || !Number.isFinite(o.id) || typeof o.text !== "string" || typeof o.ts !== "number" || !Number.isFinite(o.ts)) continue;
-    out.push({ id: o.id, text: o.text, ts: o.ts, pinned: o.pinned === true, ...(typeof o.app === "string" && o.app ? { app: o.app } : {}) });
+    const image = parseImage(o.image);
+    out.push({ id: o.id, text: o.text, ts: o.ts, pinned: o.pinned === true, ...(typeof o.app === "string" && o.app ? { app: o.app } : {}), ...(image ? { image } : {}) });
   }
   return out;
 }

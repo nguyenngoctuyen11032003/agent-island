@@ -50,6 +50,8 @@ export const VIEW_SIZE = {
 export const BUBBLE = {
   h: 40,
   secondary: 40,
+  /** Bong bóng chính chỉ có hình tròn (vòng đếm agent). */
+  round: 40,
   gap: 8,
   primaryMin: 72,
   primaryDefault: 128,
@@ -131,6 +133,8 @@ export interface ViewContent {
   contentH?: number;
   /** Bề rộng tự nhiên đã đo của pill / bong bóng chính. */
   naturalW?: number;
+  /** Bề rộng tự nhiên đã đo của bong bóng phụ (mặc định hình tròn). */
+  secondaryW?: number;
   /** pill đang có hoạt động (rộng tối thiểu lớn hơn pill rỗng). */
   busy?: boolean;
   /** Bề rộng notch (px): pill không hẹp hơn notch + 120. */
@@ -264,9 +268,10 @@ export function viewSize(view: IslandView, content: ViewContent = {}): ViewSize 
       break;
     }
     case "bubbles": {
-      const room = Number.isFinite(avail) ? avail - BUBBLE.gap - BUBBLE.secondary : Infinity;
-      const prim = clamp(ceilTo(clamp(finite(content.naturalW, BUBBLE.primaryDefault), BUBBLE.primaryMin, BUBBLE.primaryMax), 8), BUBBLE.primaryMin, Math.max(BUBBLE.primaryMin, floorTo(Math.min(room, BUBBLE.primaryMax), 8)));
-      s = { w: prim + BUBBLE.gap + BUBBLE.secondary, h: BUBBLE.h, r: BUBBLE.h / 2 };
+      const sec = clamp(ceilTo(finite(content.secondaryW, BUBBLE.secondary), 4), BUBBLE.secondary, BUBBLE.primaryMin);
+      const room = Number.isFinite(avail) ? avail - BUBBLE.gap - sec : Infinity;
+      const prim = finite(content.naturalW, BUBBLE.primaryDefault) <= BUBBLE.round ? BUBBLE.round : clamp(ceilTo(clamp(finite(content.naturalW, BUBBLE.primaryDefault), BUBBLE.primaryMin, BUBBLE.primaryMax), 8), BUBBLE.primaryMin, Math.max(BUBBLE.primaryMin, floorTo(Math.min(room, BUBBLE.primaryMax), 8)));
+      s = { w: prim + BUBBLE.gap + sec, h: BUBBLE.h, r: BUBBLE.h / 2 };
       break;
     }
   }

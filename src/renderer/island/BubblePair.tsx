@@ -22,6 +22,8 @@ export interface BubblePairProps {
   onSwap?: () => void;
   /** Tự vẽ nội dung bong bóng (vd tái dùng ảnh bìa nhạc/vòng xoay agent của Pill). Mặc định: icon (+ chữ ngắn với bong bóng chính). */
   renderBubble?: (a: Activity, role: BubbleRole) => ReactNode;
+  /** Ý bổ sung cho nhãn đọc và tooltip (vd "1 đã xong, 2 chưa giao việc"), vì nội dung vẽ trong nút không được đọc. */
+  describe?: (a: Activity, role: BubbleRole) => string | undefined;
   reduced?: boolean;
   labels?: Partial<IvLabels>;
 }
@@ -42,7 +44,7 @@ const idOf = (a: Activity) => `${a.moduleId}:${a.key}`;
  * có `aria-label` ("Mở X" / "Đưa X lên làm hoạt động chính"), bàn phím Enter/Space. Bấm bong bóng phụ đổi chính/phụ; vị trí
  * đổi chỗ bằng dịch chuyển (layout="position": chỉ translate, không co giãn chữ). Giảm chuyển động: chỉ fade 120 ms.
  */
-export function BubblePair({ primary, secondary, onActivate, onSwap, renderBubble, reduced: reducedProp, labels }: BubblePairProps) {
+export function BubblePair({ primary, secondary, onActivate, onSwap, renderBubble, describe, reduced: reducedProp, labels }: BubblePairProps) {
   const L = useIvLabels(labels);
   const reduced = useReducedPref(reducedProp);
   const transition = reduced ? { duration: REDUCED.duration, ease: REDUCED.ease } : SPRING.bubble;
@@ -55,7 +57,8 @@ export function BubblePair({ primary, secondary, onActivate, onSwap, renderBubbl
     );
   const bubble = (a: Activity, role: BubbleRole) => {
     const text = a.summary.text || a.summary.icon;
-    const aria = role === "primary" ? fmt(L.openActivity, { text }) : fmt(L.swapActivity, { text });
+    const extra = describe?.(a, role);
+    const aria = (role === "primary" ? fmt(L.openActivity, { text }) : fmt(L.swapActivity, { text })) + (extra ? `. ${extra}` : "");
     return (
       <motion.button
         key={idOf(a)}

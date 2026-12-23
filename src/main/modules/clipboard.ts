@@ -1,4 +1,3 @@
-import { clipboard } from "electron";
 import { join } from "node:path";
 import type { ClipItem, ClipSettings } from "../../core/m8-types";
 import { DEFAULT_CLIP_SETTINGS } from "../../core/m8-types";
@@ -7,8 +6,9 @@ import { ecoMs } from "../power";
 import { fragmentOf } from "../settings-fragments";
 import clipFragment from "../settings-fragments/clip";
 import { createClipController, type ClipController } from "../clip/controller";
+import { describeImage, electronClip } from "../clip/electron-clip";
 import { nodeClipFs, type ClipFs } from "../clip/persist";
-import type { ClipForeground, ClipStatusEx, SecretBox } from "../clip/types";
+import type { ClipForeground, ClipImageInfo, ClipStatusEx, SecretBox } from "../clip/types";
 import { createClipWatcher, type ClipboardLike } from "../clip/watcher";
 import type { MainModule, ModuleContext, ModuleHost } from "./host";
 
@@ -26,6 +26,8 @@ export function skipClipHistory(text: string): void {
 const SNAPSHOT_ITEMS = 20;
 const SNAPSHOT_CHARS = 400;
 
+type ClipIo = ClipboardLike & { writeText(t: string): void | Promise<void>; writeImage?(png: Uint8Array): Promise<void> };
+
 export interface ClipboardDeps {
   /** Mã hóa cục bộ (safeStorage). Không có/không khả dụng → không bao giờ ghi lịch sử ra đĩa. */
   secretBox?: SecretBox;
@@ -34,15 +36,18 @@ export interface ClipboardDeps {
   // ── chỉ để test/ghi đè ──
   file?: string;
   fs?: ClipFs;
-  clip?: ClipboardLike & { writeText(t: string): void };
+  clip?: ClipIo;
+  describeImage?: (png: Uint8Array) => ClipImageInfo | undefined;
   now?: () => number;
 }
 
 export type ClipboardModule = MainModule & {
   /** Xóa tất cả (kể cả mục ghim) và file đã lưu. */
   clear(): void;
-  /** Chép mục vào clipboard (văn bản thuần). false nếu không có mục. */
+  /** Chép mục vào clipboard (văn bản thuần, hoặc ảnh). false nếu không có mục. Việc ghi là bất đồng bộ: chờ `written()` trước khi dán. */
   copy(id: number): boolean;
+  /** Xong khi lần chép gần nhất đã nằm trong clipboard; false nếu ghi lỗi. */
+  written(): Promise<boolean>;
   list(): ClipItem[];
   search(q: string): ClipItem[];
   pin(id: number, on: boolean): boolean;
@@ -66,7 +71,8 @@ export function createClipboard(host: ModuleHost, deps: ClipboardDeps = {}): Cli
   let ctx: ModuleContext | undefined;
   let started = false;
   let off: (() => void) | undefined;
-  const clip = deps.clip ?? (clipboard as unknown as ClipboardLike & { writeText(t: string): void });
+  const clip: ClipIo = deps.clip ?? electronClip;
+  let writing: Promise<boolean> = Promise.resolve(true);
   const cfg = (): ClipSettings => { try { return ctx ? fragmentOf(ctx.settings(), clipFragment) : DEFAULT_CLIP_SETTINGS; } catch { return DEFAULT_CLIP_SETTINGS; } };
   const controller: ClipController = createClipController({
     now: deps.now ?? Date.now,
@@ -75,6 +81,7 @@ export function createClipboard(host: ModuleHost, deps: ClipboardDeps = {}): Cli
     fs: deps.fs ?? nodeClipFs,
     file: deps.file ?? join(DATA_DIR, "clip.bin"),
     log: (m) => ctx?.log(m),
+    describeImage: deps.describeImage ?? describeImage,
   });
   const watcher = createClipWatcher({
     clip,
@@ -126,10 +133,14 @@ export function createClipboard(host: ModuleHost, deps: ClipboardDeps = {}): Cli
     copy(id) {
       const text = controller.textOf(id);
       if (text === undefined) return false;
-      clip.writeText(text);
-      watcher.noteSelfWrite(); // island tự ghi: không nhận lại như bản copy mới
+      const png = controller.imageOf(id);
+      if (png && !clip.writeImage) return false;
+      const write = async () => { await (png ? clip.writeImage!(png) : clip.writeText(text)); };
+      // Ghi xong mới ghi nhớ mốc: island tự ghi, không nhận lại như bản copy mới.
+      writing = write().then(async () => { await watcher.noteSelfWrite(); return true; }, () => false);
       return true;
     },
+    written: () => writing,
     list: () => controller.list(),
     search: (q) => controller.search(q),
     pin: (id, on) => controller.pin(id, on),

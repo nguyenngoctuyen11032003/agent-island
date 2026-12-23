@@ -6,9 +6,8 @@
 .ros-n { font-weight: var(--ai-fw-semibold); }
 .ros-none { color: var(--ai-fg-faint); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); }
 
-.ros-k-running { background: var(--ai-accent-soft); color: var(--ai-accent); }
+.ros-run, .ic-state { display: inline-flex; flex: none; }
 .ros-k-preparing { color: var(--ai-fg-muted); }
-.ros-k-done { background: var(--ai-success-soft); color: var(--ai-success); }
 .ros-k-failed { background: var(--ai-danger-soft); color: var(--ai-danger); }
 /* CẦN BẠN: nổi nhất — nền đặc theo màu cảnh báo, chữ đen (tương phản AA), viền; hình theo lý do nằm trong chip. */
 .ros-k-needs { background: var(--ai-warning); color: var(--ai-fg-on-accent); }
@@ -29,16 +28,20 @@
 .ros-ring.is-compact { width: calc(var(--ai-sp-6) + var(--ai-sp-1)); height: calc(var(--ai-sp-6) + var(--ai-sp-1)); }
 .ros-ring > * { grid-area: 1 / 1; }
 .ros-ring > svg { width: 100%; height: 100%; fill: none; stroke: var(--ai-accent); stroke-width: 2; stroke-linecap: round; }
+.ros-ring.is-done > svg { stroke: var(--ai-success); }
+.ros-ring.is-idle > svg { stroke: var(--ai-fg-faint); }
+.ros-ring.is-idle { color: var(--ai-fg-muted); }
 .ros-ring .ros-ring-track { stroke: color-mix(in srgb, var(--ai-fg) 16%, transparent); }
 .ros-ring > .ros-arc { transform-origin: 50% 50%; animation: ros-spin 1.2s steps(72, end) infinite; }
 /* Bong bóng cao cố định: chữ lớn theo cài đặt nhưng không vượt lòng vòng. */
 .ros-ring > .ros-n { font-family: var(--ai-font); font-size: min(calc(var(--ai-fs-body) * var(--ai-text-scale)), var(--ai-fs-title)); line-height: var(--ai-lh-tight); font-variant-numeric: var(--ai-num); }
+.ros-ring.is-compact[data-len="2"] > .ros-n { font-size: var(--ai-fs-caption); }
 .ros-ring[data-len="3"] > .ros-n { font-size: var(--ai-fs-caption); }
 /* .still (live-motion.ts): viên thuốc nhàn rỗi, cửa sổ ẩn hoặc tiết kiệm pin thì dừng. */
 .pill.still .ros-arc, .pill.still .ros-k-needs { animation-play-state: paused; }
 @media (prefers-reduced-motion: reduce) { .ros-badge.is-attn .ros-k-needs, .ros-ic-running > .ros-arc, .ros-ring > .ros-arc { animation: none; } }
 html[data-motion="reduced"] .ros-badge.is-attn .ros-k-needs, html[data-motion="reduced"] .ros-ic-running > .ros-arc, html[data-motion="reduced"] .ros-ring > .ros-arc { animation: none; }
-@media (forced-colors: active) { .ros-chip { border: var(--ai-focus-width) solid CanvasText; } .ros-k-needs { forced-color-adjust: none; background: Highlight; color: HighlightText; } }
+@media (forced-colors: active) { .ros-ring > svg { stroke: Highlight; } .ros-chip { border: var(--ai-focus-width) solid CanvasText; } .ros-k-needs { forced-color-adjust: none; background: Highlight; color: HighlightText; } }
 
 /* ---- Bảng ---- */
 .ros-panel { display: flex; flex-direction: column; gap: var(--ai-sp-3); font-family: var(--ai-font); color: var(--ai-fg); }

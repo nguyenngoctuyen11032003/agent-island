@@ -39,6 +39,6 @@ export function measureBubbleNatural(b: HTMLElement): number {
   const kids = (Array.from(b.children) as HTMLElement[]).filter(inFlow);
   if (!kids.length) return 0;
   const cs = getComputedStyle(b);
-  const w = kids.reduce((t, k) => t + (k.classList.contains("iv-bubble-text") ? k.scrollWidth + 1 : k.offsetWidth), 0);
+  const w = kids.reduce((t, k) => t + (k.classList.contains("iv-bubble-text") ? Math.min(k.scrollWidth + 1, parseFloat(getComputedStyle(k).maxWidth) || Infinity) : k.offsetWidth), 0);
   return Math.ceil(w + (parseFloat(cs.columnGap) || 0) * (kids.length - 1) + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight));
 }

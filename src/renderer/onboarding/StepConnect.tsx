@@ -19,7 +19,7 @@ const META: Record<ConnectId, Meta> = {
   notif: { icon: "bell", title: "nTitle", desc: "nDesc", reads: "nReads", stores: "nStores", note: "nNeeds" },
   mic: { icon: "mic", title: "mTitle", desc: "mDesc", reads: "mReads", stores: "mStores", page: "voice" },
   calendar: { icon: "calendar", title: "lTitle", desc: "lDesc", reads: "lReads", stores: "lStores", page: "calendar" },
-  inbox: { icon: "chat", title: "iTitle", desc: "iDesc", reads: "iReads", stores: "iStores", page: "inbox" },
+  inbox: { icon: "inbox", title: "iTitle", desc: "iDesc", reads: "iReads", stores: "iStores", page: "inbox" },
 };
 const ENABLE_LABEL: Record<ConnectId, OnbKey> = {
   autostart: "cEnable", claude: "kInstall", codex: "xInstall", notif: "cEnable", mic: "mTest", calendar: "lOpen", inbox: "iOpen",

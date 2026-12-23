@@ -181,7 +181,8 @@ describe("viewSize", () => {
   it("hai bong bóng: rộng = chính + khe + phụ, cao 40", () => {
     expect(viewSize("bubbles")).toEqual({ w: 128 + 8 + 40, h: 40, r: 20 });
     expect(viewSize("bubbles", { naturalW: 5000 }).w).toBe(BUBBLE.primaryMax + 8 + 40);
-    expect(viewSize("bubbles", { naturalW: 1 }).w).toBe(BUBBLE.primaryMin + 8 + 40);
+    expect(viewSize("bubbles", { naturalW: 1 }).w).toBe(BUBBLE.round + 8 + 40); // chỉ có vòng đếm: hình tròn
+    expect(viewSize("bubbles", { naturalW: 50 }).w).toBe(BUBBLE.primaryMin + 8 + 40);
   });
   it("giá trị rác không làm hỏng kích thước", () => {
     for (const v of ISLAND_VIEWS) {

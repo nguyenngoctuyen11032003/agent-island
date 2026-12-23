@@ -1,3 +1,4 @@
+import { FEATURE_ICON } from "../../core/feature-icons";
 import { CalendarTab } from "../CalendarTab";
 import { TodayTab } from "../TodayTab";
 import { ruleOf } from "../dock-visibility";
@@ -11,7 +12,7 @@ import type { IslandTabDef } from "../tabs-registry";
 export const tabs: IslandTabDef[] = [
   {
     id: "today",
-    icon: "day",
+    icon: FEATURE_ICON.today,
     label: "calendar.title",
     order: 29,
     tall: true,

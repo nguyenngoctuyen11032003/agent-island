@@ -75,7 +75,7 @@ export function Launcher() {
   return (
     <div className="lnc" onKeyDown={onRootKeyDown}>
       <div className="lnc-bar">
-        <span className="lnc-bar-ic" aria-hidden="true"><Icon name="grid" size={20} /></span>
+        <span className="lnc-bar-ic" aria-hidden="true"><Icon name="search" size={20} /></span>
         {mode !== "search" && <ModeChip mode={mode} t={t} onClear={() => { ctl.setQuery(prefix ? prefix.rest : ""); input.current?.focus(); }} />}
         <input ref={input} autoFocus className="lnc-input" value={s.q} placeholder={t("placeholder")} spellCheck={false} autoComplete="off" maxLength={500}
           role="combobox" aria-expanded={results} aria-controls="lnc-list" aria-autocomplete="list" aria-haspopup="listbox"

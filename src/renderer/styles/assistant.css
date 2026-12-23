@@ -38,7 +38,7 @@
   box-shadow: var(--ai-shadow-3), 0 0 0 1px color-mix(in srgb, var(--aix-accent) 10%, transparent); transform-origin: 50% 0; }
 .aix-pop-search { flex: none; margin: var(--ai-sp-2) var(--ai-sp-2) var(--ai-sp-1); padding: var(--ai-sp-2) var(--ai-sp-3); min-height: var(--ai-hit); box-sizing: border-box; border-radius: var(--ai-r-sm); border: 1px solid var(--ai-field-line); background: var(--ai-surface-3);
   color: var(--ai-fg); font: inherit; font-size: calc(var(--ai-fs-body) * var(--ai-text-scale)); user-select: text; }
-.aix-pop-search:focus-visible, .aix-add input:focus-visible, .aix-drawer-search:focus-visible, .aix-conv-edit:focus-visible { outline: var(--ai-focus-width) solid var(--ai-focus); outline-offset: var(--ai-focus-offset); }
+.aix-pop-search:focus-visible, .aix-add input:focus-visible, .aix-conv-edit:focus-visible { outline: var(--ai-focus-width) solid var(--ai-focus); outline-offset: var(--ai-focus-offset); }
 .aix-pop-search:focus { border-color: var(--aix-accent); box-shadow: 0 0 0 1px var(--aix-accent); }
 .aix-pop-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: calc(var(--ai-sp-1) / 2) var(--ai-sp-2) var(--ai-sp-2); scrollbar-width: thin; }
 .aix-grp { display: flex; align-items: center; gap: var(--ai-sp-2); padding: var(--ai-sp-2) var(--ai-sp-2) var(--ai-sp-1); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); font-weight: var(--ai-fw-semibold); letter-spacing: .06em; text-transform: uppercase; color: var(--ai-fg-muted); }
@@ -222,6 +222,10 @@
 .aix-jump svg { transform: rotate(90deg); }
 @keyframes aix-rise { from { opacity: 0; transform: translate(-50%, 4px); } }
 
+/* Vòng focus của ô nhập vẽ ở CẢ khung chat bo tròn, không phải khung vuông quanh vùng chữ (a11y.css). */
+.aix .ai-input:focus-visible { outline: none; }
+.aix .ai-compose:has(.ai-input:focus-visible) { border-color: var(--aix-accent); box-shadow: inset 0 0 0 1px var(--aix-accent); } /* inset: khung .scroll cắt phần vẽ ra ngoài */
+@media (forced-colors: active) { .aix .ai-compose:has(.ai-input:focus-visible), .aix .aix-drawer-search:focus-visible { outline: var(--ai-focus-width) solid Highlight; } }
 /* Ô nhập + ghi chú phía trên */
 .aix-bottom { position: relative; display: flex; flex-direction: column; gap: var(--ai-sp-2); }
 .aix-note { display: flex; align-items: center; flex-wrap: wrap; gap: var(--ai-sp-2); padding: var(--ai-sp-2) var(--ai-sp-3); border-radius: var(--ai-r-md); font-size: calc(var(--ai-fs-body) * var(--ai-text-scale)); background: var(--ai-surface-2); color: var(--ai-fg); }
@@ -294,13 +298,20 @@
 .aix-live-end:focus-visible { outline: var(--ai-focus-width) solid var(--aix-accent); outline-offset: var(--ai-focus-offset); }
 
 /* ---------- ngăn kéo hội thoại ---------- */
-.aix-drawer-wrap { position: absolute; inset: -4px; z-index: 30; background: var(--ai-overlay); border-radius: var(--ai-r-lg); }
+/* inset 0, không âm: phần tràn xuống dưới bị cộng vào chiều cao đo được (useMeasured) làm island nảy 4–8 px mỗi lần mở/đóng. */
+.aix-drawer-wrap { position: absolute; inset: 0; z-index: 30; overflow: hidden; background: var(--ai-overlay); border-radius: var(--ai-r-lg); }
+/* Ngăn kéo lịch sử tự chạy hoạt ảnh opacity bằng motion: thêm transition CSS thì hai bên giằng nhau, ngăn kéo hiện giật. */
+.aix.ai > .aix-drawer-wrap { transition: none; }
 .aix-drawer { position: absolute; top: 0; bottom: 0; left: 0; width: min(310px, 86%); display: flex; flex-direction: column; gap: var(--ai-sp-2); padding: var(--ai-sp-2);
   background: var(--ai-surface-2); border-right: 1px solid var(--ai-line-strong); border-radius: var(--ai-r-lg); box-shadow: var(--ai-shadow-3); }
 .aix-drawer-head { display: flex; align-items: center; gap: var(--ai-sp-2); }
 .aix-drawer-search { flex: 1; min-width: 0; min-height: var(--ai-hit); box-sizing: border-box; padding: var(--ai-sp-2) var(--ai-sp-3); border-radius: var(--ai-r-sm); border: 1px solid var(--ai-field-line); background: var(--ai-surface-3); color: var(--ai-fg); font: inherit; font-size: calc(var(--ai-fs-body) * var(--ai-text-scale)); user-select: text; }
-.aix-drawer-search:focus { border-color: var(--aix-accent); box-shadow: 0 0 0 1px var(--aix-accent); }
-.aix-drawer-list { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+.aix-drawer-search:focus, .aix-drawer-search:focus-visible { outline: none; border-color: var(--aix-accent); box-shadow: 0 0 0 1px var(--aix-accent); }
+.aix-drawer-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.aix-drawer-list::-webkit-scrollbar { width: 6px; }
+.aix-drawer-list::-webkit-scrollbar-button { display: none; height: 0; }
+.aix-drawer-list::-webkit-scrollbar-track { background: transparent; }
+.aix-drawer-list::-webkit-scrollbar-thumb { border-radius: 3px; background: color-mix(in srgb, var(--ai-fg) 22%, transparent); }
 .aix-drawer-grp { margin: var(--ai-sp-2) var(--ai-sp-2) var(--ai-sp-1); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); font-weight: var(--ai-fw-semibold); letter-spacing: .06em; text-transform: uppercase; color: var(--ai-fg-muted); }
 .aix-conv { display: flex; align-items: center; border-radius: var(--ai-r-sm); padding-right: var(--ai-sp-1); }
 .aix-conv:hover, .aix-conv:focus-within { background: var(--ai-surface-3); }
