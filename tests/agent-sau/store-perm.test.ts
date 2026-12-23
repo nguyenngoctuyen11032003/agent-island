@@ -82,6 +82,17 @@ describe("yêu cầu quyền còn trong hàng đợi thì phiên không rời 'C
   });
 });
 
+describe("hai yêu cầu của hai agent, island đã trả thẻ về terminal", () => {
+  it("công cụ của yêu cầu đang mô tả chạy xong là hết 'cần bạn', dù agent khác còn công cụ mở", () => {
+    apply(ev("prompt", 0)); for (const [i, a] of ["x", "y"].entries()) { apply(ev("subagent_start", 1 + i, { agentId: a })); apply(ev("tool_start", 10 + i, { toolName: "Bash", toolUseId: a, toolSummary: "npm test", agentId: a })); }
+    const one = ask(20, "Bash", "x"), two = ask(30, "Bash", "y");
+    broker.decide(two.req.id, "allow"); broker.decide(one.req.id, "terminal"); // lệnh của y đang chạy
+    expect(s()).toMatchObject({ state: "waiting", waitingAgentId: "x" });
+    apply(ev("tool_end", 9000, { toolName: "Bash", toolUseId: "x", agentId: "x" }));
+    expect(s().state).toBe("running");
+  });
+});
+
 describe("sự kiện cũ tới muộn không gỡ thẻ đang chặn", () => {
   it("prompt và tool_end bản trùng đọc lại từ spool (hook hết 500 ms chờ) khi thẻ mới đã hiện", () => {
     apply(ev("prompt", 0)); apply(ev("tool_start", 10, { toolName: "Bash", toolUseId: "a", toolSummary: "npm test" })); apply(ev("tool_end", 20, { toolName: "Bash", toolUseId: "a", toolSummary: "npm test" }));

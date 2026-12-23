@@ -87,7 +87,7 @@ export class World {
   }
   /** Tắt rồi mở lại app: yêu cầu quyền trả về terminal, phiên nạp lại từ đĩa. */
   restart(offMs: number) {
-    for (const r of this.responses.values()) if (!r.writableEnded && !r.destroyed) r.end("{}");
+    this.broker.releaseAll(); // như will-quit; hẹn giờ của lần chạy cũ không được sống tiếp
     this.store.flush();
     this.pass(offMs);
     this.store = this.newStore();

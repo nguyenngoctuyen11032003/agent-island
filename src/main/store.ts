@@ -37,7 +37,7 @@ export class SessionStore {
   onChange: (prev: Map<string, Session>) => void = () => {};
   staleMs = 120_000;
   /** Yêu cầu quyền island đang giữ (nối ở perm-wait.ts). Phiên còn yêu cầu chưa trả lời không bao giờ rời "Cần bạn". */
-  heldPermissions: () => ReadonlyArray<HeldPermission & { target?: string }> = () => [];
+  heldPermissions: () => readonly HeldPermission[] = () => [];
   /** Giờ máy + đồng hồ đơn điệu (test thay được). */
   clock = { now: (): number => Date.now(), mono: (): number => performance.now() };
   /** Tiến trình còn sống không (test thay được). */

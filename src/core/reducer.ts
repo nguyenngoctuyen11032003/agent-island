@@ -422,10 +422,9 @@ export function resolvePermissionWait(prev: Session): Session {
  * Chỉ đóng khi chắc chắn là công cụ nào (trùng nội dung, hoặc duy nhất). Trả chính `s` nếu không đổi.
  */
 export function closeDenied(prev: Session, p: { tool: string; target?: string; agentId?: string }, now: number): Session {
-  const mine = openTools(prev).filter((t) => t.toolName === p.tool && (t.agentId ?? "") === (p.agentId ?? ""));
-  const exact = p.target ? mine.filter((t) => sameTarget(t.label.slice(p.tool.length + 2), p.target!)) : [];
-  const id = (exact[0] ?? (mine.length === 1 ? mine[0] : undefined))?.id;
-  if (!id) return prev;
+  const asked = askedTools(prev, p);
+  const id = asked[0]?.id;
+  if (!id || (asked.length > 1 && new Set(asked.map((t) => t.label)).size > 1)) return prev;
   const s = clone(prev);
   const item = s.timeline.find((t) => t.id === id)!;
   item.open = false; item.ok = false; item.endTs = Math.max(item.ts, now);
@@ -436,7 +435,14 @@ export function closeDenied(prev: Session, p: { tool: string; target?: string; a
 }
 
 /** Yêu cầu quyền island đang giữ hộ (broker). */
-export interface HeldPermission { id: number; sessionId: string; tool: string; createdAt: number; agentId?: string }
+export interface HeldPermission { id: number; sessionId: string; tool: string; target?: string; createdAt: number; agentId?: string }
+
+/** Công cụ đang mở mà một yêu cầu quyền nói tới: trùng nội dung nếu đối chiếu được, không thì mọi công cụ cùng tên của agent đó. */
+function askedTools(s: Session, p: { tool: string; target?: string; agentId?: string }): TimelineItem[] {
+  const mine = openTools(s).filter((t) => t.toolName === p.tool && (t.agentId ?? "") === (p.agentId ?? ""));
+  const exact = p.target ? mine.filter((t) => sameTarget(t.label.slice(p.tool.length + 2), p.target!)) : [];
+  return exact.length ? exact : mine;
+}
 
 /**
  * Bất biến: còn yêu cầu quyền chưa trả lời thì phiên "chờ bạn", mô tả đúng yêu cầu CŨ NHẤT (khớp thẻ đang hiện).
@@ -452,7 +458,10 @@ export function holdWaiting(s: Session, held: readonly HeldPermission[], prev?: 
   const message = `Xin quyền: ${p.tool}`;
   const reason = waitReasonOf("permission_prompt", message);
   const since = same ? from!.waitingSince ?? p.createdAt : p.createdAt;
-  if (s.state === "waiting" && s.waitingPerm === p.id && s.waitingMessage === message && s.waitingReason === reason && s.waitingSince === since && (s.waitingAgentId ?? "") === (p.agentId ?? "")) return s;
+  // Công cụ của ĐÚNG yêu cầu này (thông báo của yêu cầu khác có thể vừa ghi đè): nó xong là hết chờ, kể cả khi island đã trả thẻ về terminal.
+  const asked = askedTools(s, p).flatMap((t) => (t.toolUseId ? [t.toolUseId] : []));
+  const tools = asked.length ? asked : same ? from!.waitingTools : undefined;
+  if (s.state === "waiting" && s.waitingPerm === p.id && s.waitingMessage === message && s.waitingReason === reason && s.waitingSince === since && (s.waitingAgentId ?? "") === (p.agentId ?? "") && String(s.waitingTools ?? "") === String(tools ?? "")) return s;
   const n = clone(s);
   n.state = "waiting";
   n.waitingPerm = p.id;
@@ -460,7 +469,7 @@ export function holdWaiting(s: Session, held: readonly HeldPermission[], prev?: 
   n.waitingReason = reason;
   n.waitingSince = since;
   n.waitingAgentId = p.agentId;
-  if (!same) n.waitingTools = undefined;
+  n.waitingTools = tools;
   if (n.hidden) n.hidden = undefined;
   return n;
 }
