@@ -43,11 +43,14 @@ export function killOwnTree(child) {
  * @param {string} [o.language]
  * @param {Record<string,string>} [o.extraEnv]
  * @param {string[]} [o.extraArgs]
- * @param {string} [o.exe]          mặc định electron của worktree (bản đóng gói: truyền đường dẫn exe, không kèm ROOT)
+ * @param {string} [o.exe]          mặc định electron của worktree (bản đóng gói: truyền đường dẫn exe, không kèm ROOT). Biến E2E_EXE: chạy kịch bản sẵn có trên bản đóng gói.
  * @param {Record<string,string>} [o.files]  tệp tạo sẵn trong thư mục tạm (đường dẫn tương đối)
  * @param {boolean} [o.keepTmp]
  */
 export async function launchApp({ config = {}, language = "vi", extraEnv = {}, extraArgs = [], exe, files = {}, keepTmp = false, prefix = "ai-e2e-", waitWindow = true, minimal = false, allowEnv = [], log = () => {} } = {}) {
+  exe ??= process.env.E2E_EXE || undefined;
+  // Bản đóng gói tự ghi mục tự khởi động vào HKCU\…\Run của máy thật: dấu portable tắt việc đó.
+  if (exe && exe !== electronExe()) extraEnv = { PORTABLE_EXECUTABLE_FILE: exe, ...extraEnv };
   const packaged = !!exe;
   if (!packaged) assertBuilt();
   const port = await freePort();

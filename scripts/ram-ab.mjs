@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // A/B đo RAM nhàn rỗi của TOÀN CÂY tiến trình (Electron + PowerShell + conhost…) trên app cô lập, xen kẽ A,B,A,B… (gói perf-ram).
 //   node scripts/ram-ab.mjs --variants <tệp.json> [--rounds 3] [--warm 30] [--samples 5] [--out kq.json] [--config '{"modules":{…}}']
-// Mỗi biến thể: { "name": "A", "args": ["--js-flags=…"], "env": {"K":"V"}, "appDir": "đường dẫn thư mục app (mặc định worktree này)", "config": {…} }.
+// Mỗi biến thể: { "name": "A", "args": ["--js-flags=…"], "env": {"K":"V"}, "appDir": "đường dẫn thư mục app (mặc định worktree này)", "config": {…} }; "exe": bản đã đóng gói (thay appDir).
 // Số đo mỗi tiến trình: privateMB = PrivatePageCount (commit, đúng cơ sở của `npm run perf`), wsMB = working set, wsPrivMB = working set riêng.
 // Mỗi lần chạy lấy TRUNG VỊ các mẫu; mỗi biến thể lấy TRUNG VỊ giữa các lần chạy. Chỉ đọc cây tiến trình do mình khởi động (theo PID gốc).
 import { spawnSync } from "node:child_process";
@@ -27,8 +27,8 @@ const kindOf = (p) => (/^(powershell|pwsh)/i.test(p.name) ? `ps:${p.script || "?
 
 async function oneRun(v) {
   const app = await launchApp({
-    minimal: true, prefix: "ai-ram-", config: { ...baseConfig, ...(v.config ?? {}) }, extraEnv: v.env ?? {},
-    exe: electronExe(), extraArgs: [v.appDir ?? ROOT, ...(v.args ?? [])],
+    minimal: true, prefix: "ai-ram-", config: { ...baseConfig, ...(v.config ?? {}) }, extraEnv: { ...(v.exe ? { PORTABLE_EXECUTABLE_FILE: v.exe } : {}), ...(v.env ?? {}) },
+    exe: v.exe ?? electronExe(), extraArgs: [...(v.exe ? [] : [v.appDir ?? ROOT]), ...(v.args ?? [])],
   });
   try {
     await sleep(warm * 1000);
