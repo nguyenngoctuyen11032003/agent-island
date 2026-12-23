@@ -8,7 +8,7 @@
  *  - dọn sạch mọi thứ khi dừng (helper, máy chủ, phím tắt, bảo vệ chụp màn hình).
  */
 import { checkStopHotkey, CuSession, type BudgetLimits, DEFAULT_STOP_HOTKEY, RateLimiter, sanitizeLine, sessionDurationMs, type CuAuditRecord, type CuPromptView, type CuSessionView, type CuStartResult, type CuStatusView, type Lang, type SessionLevel, type StopReason } from "../../core/cu";
-import { createGuard, type CuExecutor, type Guard, type Verdict } from "./guard";
+import { createGuard, type CuExecutor, type Guard, type UserState, type Verdict } from "./guard";
 import type { HelperClient } from "./helper";
 import type { CuServer } from "./server";
 
@@ -48,6 +48,8 @@ export interface ServiceDeps {
   audit(rec: CuAuditRecord): void;
   /** Khóa máy / ngủ / tắt máy: gọi cb(reason); trả hàm hủy. */
   onPower(cb: (reason: "lock" | "suspend" | "shutdown") => void): () => void;
+  /** Helper chết đột ngột khi có thể còn giữ phím/chuột (mã VK): nhả giúp. Không có → bỏ qua. */
+  releaseLeftHeld?(vks: number[]): Promise<void>;
   /** Bật/tắt bảo vệ khỏi ảnh chụp cho mọi cửa sổ của app (trong suốt phiên). */
   protect(on: boolean): void;
   emit(status: CuStatusView): void;
@@ -59,6 +61,8 @@ export const POLL_MS = 150;
 /** Số lần `state` liên tiếp quá hạn KHI helper rảnh thì mới kết luận helper treo (một lần chậm đơn lẻ không giết phiên). */
 export const POLL_FAIL_LIMIT = 3;
 export const STOPPED_LINGER_MS = 3500;
+/** Vừa bấm Cho phép/Tiếp tục trên thẻ, bàn tay còn đẩy chuột ra chỗ khác: trong khoảng này di chuột không bị coi là giành máy (nhấn nút chuột hay gõ phím thì vẫn có). */
+export const HAND_OFF_MS = 1200;
 
 interface Pending { view: CuPromptView; resolve(v: Verdict): void; timer: ReturnType<typeof setTimeout> }
 
@@ -69,6 +73,8 @@ export interface CuService {
   extend(minutes: unknown): CuStatusView;
   /** Người dùng trả lời thẻ đang chờ (id phải khớp). */
   approve(id: unknown, decision: unknown): Promise<boolean>;
+  /** NGƯỜI DÙNG vừa gõ/nói thêm yêu cầu cho việc đang chạy trong lúc phiên tạm dừng vì họ chạm máy: như bấm Tiếp tục. true nếu đã làm tiếp. */
+  resume(): boolean;
   /** Trợ lý đề xuất một phiên: hiện thẻ "Cho phép trợ lý điều khiển máy trong N phút?"; true nếu người dùng đồng ý và phiên đã bắt đầu. */
   propose(minutes?: number): Promise<boolean>;
   /** Cho tích hợp trợ lý: cổng + token của phiên đang chạy (null nếu không có). */
@@ -99,6 +105,28 @@ export function createCuService(d: ServiceDeps): CuService {
   let guardBusy: () => boolean = () => false;
   let limiter = new RateLimiter();
   let finalized: CuSession | null = null;
+  /** Lời gọi của trợ lý đang được giữ trong lúc tạm dừng. */
+  let waiting: Array<(v: "resumed" | "ended") => void> = [];
+  let handOffUntil = 0;
+  const wake = (v: "resumed" | "ended") => { const w = waiting; waiting = []; for (const f of w) f(v); };
+  function resumed(signal?: AbortSignal): Promise<"resumed" | "ended"> {
+    const s = session;
+    if (!s?.alive || signal?.aborted) return Promise.resolve("ended");
+    if (s.state !== "paused") return Promise.resolve("resumed");
+    return new Promise((resolve) => {
+      const done = (v: "resumed" | "ended") => { signal?.removeEventListener("abort", quit); resolve(v); };
+      const quit = () => { waiting = waiting.filter((f) => f !== done); resolve("ended"); };
+      signal?.addEventListener("abort", quit, { once: true });
+      waiting.push(done);
+    });
+  }
+  /** Trạng thái chạm máy, bỏ qua đà tay ngay sau khi bấm thẻ: neo lại mốc và báo "chưa rõ" để người gác đợi chuột đứng yên rồi mới làm. */
+  async function userState(ex: CuExecutor): Promise<UserState> {
+    const us = await ex.userState();
+    if (!us.user || us.secure || us.by !== "move" || d.now() >= handOffUntil) return us;
+    await ex.mark();
+    return { user: false, secure: false, maybe: true };
+  }
 
   const supported = d.platform === "win32";
   const live = () => !!session?.alive;
@@ -161,7 +189,7 @@ export function createCuService(d: ServiceDeps): CuService {
     if (!slot) return false;
     const e = (slot === "pending" ? pending : proposal)!;
     // Một thao tác thật của người dùng (nhấp vào thẻ) KHÔNG được coi là "chạm máy trong lúc trợ lý chạy".
-    if (decision === "allow" && slot === "pending") { try { await executor?.mark(); } catch { /* helper chết: poll sẽ báo */ } }
+    if (decision === "allow" && slot === "pending") { handOffUntil = d.now() + HAND_OFF_MS; try { await executor?.mark(); } catch { /* helper chết: poll sẽ báo */ } }
     settle(slot, e, decision);
     return true;
   }
@@ -171,6 +199,7 @@ export function createCuService(d: ServiceDeps): CuService {
     if (finalized === s) return;
     finalized = s;
     lastStop = { reason, at: d.now() };
+    wake("ended");
     sessionAudit(why, reason);
     cleanup();
     // Giữ thẻ "đã dừng" ngắn trên overlay rồi ẩn.
@@ -186,6 +215,8 @@ export function createCuService(d: ServiceDeps): CuService {
   }
 
   function cleanup() {
+    // TRƯỚC HẾT: dừng khẩn, đi NGOÀI hàng đợi của helper: ngừng ngay chữ đang gõ/cú kéo dở, nhả hết phím/chuột, chặn mọi đầu vào còn xếp hàng.
+    try { helper?.halt?.(); } catch { /* đã thoát */ }
     if (expiryTimer) { d.clearTimeout(expiryTimer); expiryTimer = null; }
     if (pollTimer) { d.clearInterval(pollTimer); pollTimer = null; }
     if (beat) { d.clearInterval(beat); beat = null; }
@@ -222,11 +253,13 @@ export function createCuService(d: ServiceDeps): CuService {
     if (!s.pause("user-input", d.now())) return;
     sessionAudit("Tạm dừng: người dùng chạm chuột/bàn phím", "user-input");
     if (pending) settle("pending", pending, "deny");
+    // Đang giữ nút chuột (left_mouse_down) hay phím mà người dùng giành máy: NHẢ ngay, không thì mọi cú di chuột của họ thành kéo thả.
+    void executor?.release?.().catch(() => undefined);
     push();
     // Hỏi Tiếp tục / Dừng. Không trả lời / từ chối → dừng phiên.
     void ask({ kind: "resume", risk: "low", title: d.lang() === "vi" ? "Tiếp tục điều khiển máy?" : "Continue computer control?", reasons: [], preview: null, textLength: null }, "pending").then(async (v) => {
       if (!session?.alive || session !== s || s.state !== "paused") return;
-      if (v === "allow") { try { await executor?.mark(); } catch { /* bỏ qua */ } s.resume(d.now()); sessionAudit("Tiếp tục phiên"); push(); }
+      if (v === "allow") { try { await executor?.mark(); } catch { /* bỏ qua */ } s.resume(d.now()); sessionAudit("Tiếp tục phiên"); push(); wake("resumed"); }
       else stop("denied-resume");
     });
   }
@@ -242,7 +275,7 @@ export function createCuService(d: ServiceDeps): CuService {
     polling = true;
     try {
       if (checkExpired()) return;
-      const us = await ex.userState();
+      const us = await userState(ex);
       pollFails = 0;
       if (!session?.alive || session !== s) return;
       if (us.secure) { stop("secure-desktop"); return; }
@@ -292,13 +325,15 @@ export function createCuService(d: ServiceDeps): CuService {
       const h = helper;
       const sess = new CuSession({ id: d.newId(), level, now: d.now(), durationMs: sessionDurationMs(o.minutes, set.maxMinutes) });
       session = sess;
-      executor = d.makeExecutor(h, () => !!session?.alive, (x, y) => d.overlay.avoid(x, y));
+      const ex = d.makeExecutor(h, () => !!session?.alive, (x, y) => d.overlay.avoid(x, y));
+      executor = ex; handOffUntil = 0;
       const guard = createGuard({
-        session: () => session, executor, limiter,
+        session: () => session, executor: { ...ex, userState: () => userState(ex) }, limiter,
         approve: (p, signal) => ask(p, "pending", { signal }),
         audit: (r) => d.audit(r), now: d.now, sleep: d.sleep, lang: d.lang,
         current: (t) => { current = t ? sanitizeLine(t, 160) : null; push(); },
         userInput: () => userInput(),
+        resumed: (signal) => resumed(signal),
         stop: (r) => { stop(r); },
         accepted: () => { session?.noteAction(d.now()); },
         refund: () => { session?.refundAction(); },
@@ -307,7 +342,13 @@ export function createCuService(d: ServiceDeps): CuService {
       guardBusy = () => guard.busy();
       pollFails = 0;
       server = await d.startServer((tool, args, signal) => guard.handle(tool, args, signal), () => guard.info());
-      h.onExit(() => { if (session === sess && sess.alive) stop("helper-died"); });
+      h.onExit(() => {
+        const left = h.leftHeld;
+        if (left) void d.releaseLeftHeld?.(left).catch((e) => d.log(`không nhả được phím/chuột helper cũ còn giữ: ${(e as Error).message}`));
+        if (session === sess && sess.alive) stop("helper-died");
+      });
+      // Người dùng nhấn Esc hai lần liền: helper đã tự ngừng, ở đây kết thúc phiên.
+      h.onEvent?.((name) => { if (name === "escape" && session === sess && sess.alive) stop("escape"); });
       offPower = d.onPower((why) => { if (live()) stop(why === "lock" ? "lock" : why === "suspend" ? "suspend" : "shutdown"); });
       d.protect(true);
       await h.call("mark", [], 3000).catch(() => undefined);
@@ -337,6 +378,13 @@ export function createCuService(d: ServiceDeps): CuService {
       return status();
     },
     approve,
+    resume() {
+      const p = pending;
+      if (!session?.alive || session.state !== "paused" || p?.view.kind !== "resume") return false;
+      handOffUntil = d.now() + HAND_OFF_MS;
+      settle("pending", p, "allow");
+      return true;
+    },
     async propose(minutes = 30) {
       if (!supported || !d.settings().enabled || live() || starting || proposal) return false;
       const m = Math.min(120, Math.max(1, Math.round(minutes)));

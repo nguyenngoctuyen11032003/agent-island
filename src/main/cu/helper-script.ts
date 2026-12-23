@@ -1,12 +1,13 @@
 /**
  * Helper PowerShell THƯỜNG TRÚ cho "Điều khiển máy": giả lập chuột/bàn phím bằng SendInput, liệt kê/đưa cửa sổ lên trước, đọc ô đang focus (UI Automation),
  * phát hiện desktop bảo mật (UAC/khóa máy) và phát hiện NGƯỜI DÙNG tự chạm chuột/bàn phím (GetLastInputInfo + vị trí con trỏ so với lần giả lập cuối).
- * Chỉ được khởi chạy khi có phiên, thoát khi stdin đóng. Chạy qua `writeScript` + `-File` (không `-Command`).
+ * Chỉ được khởi chạy khi có phiên, thoát khi stdin đóng (kể cả khi lệnh đang chạy bị treo). Dòng `!halt` đi NGOÀI hàng đợi: nhả hết phím/chuột và chặn mọi đầu vào về sau.
+ * Helper tự gửi `!<TAB>escape` khi người dùng nhấn Esc hai lần liền (đã tự dừng trước khi báo). Chạy qua `writeScript` + `-File` (không `-Command`).
  *
  * Giao thức một dòng vào / một dòng ra, THUẦN ASCII (không lệ thuộc bảng mã console): vào `id<TAB>lệnh<TAB>đối số…`, chuỗi chữ là base64(UTF-8);
  * ra `id<TAB>JSON` (mọi ký tự không phải ASCII được thoát \uXXXX). Số: toạ độ là pixel VẬT LÝ trên desktop ảo (tiến trình tự đặt DPI-aware per-monitor).
  * Lệnh: ping | init <selfPid> | mark | state | desktop | pos | move x y | click x y btn n mods | mbtn x y btn down | drag x1 y1 x2 y2 btn mods | wheel x y dx dy mods | text b64 | keys vk,vk,… | hold vk,vk,… ms | kdown vk,… | kup vk,… | release | focus | fg | windows | raise hwnd | uia hwnd b64(query) max
- * (fg = cửa sổ trước nhất, rẻ; uia = cây UI Automation tương tác của cửa sổ, hwnd 0 = trước nhất, chỉ đọc; uifind/uiact/uitext = tìm / kích hoạt hoặc đặt giá trị / đọc chữ của MỘT phần tử UIA.)
+ * (at x y = cửa sổ + điều khiển nằm dưới điểm sắp nhấp; focustext max = chữ trong ô đang nhận phím, không bao giờ là ô mật khẩu; fg = cửa sổ trước nhất, rẻ; uia = cây UI Automation tương tác của cửa sổ, hwnd 0 = trước nhất, chỉ đọc; uifind/uiact/uitext = tìm / kích hoạt hoặc đặt giá trị / đọc chữ của MỘT phần tử UIA.)
  * Chụp nhanh bằng GDI (BitBlt) NGAY TRONG helper (desktopCapturer có sàn ~450 ms, quá chậm): cap x y w h (chụp + băm) | enc ow oh q (thu nhỏ + JPEG ảnh vừa chụp) | zoom x y w h ow oh q | warm (biên dịch sẵn).
  * Bút vẽ (draw): pdown x y hwnd (nhấn nếu điểm thuộc cửa sổ trước nhất) | pmove x,y,dt;… (di theo nhịp, tự nhả nút nếu người dùng giành chuột) | pup. Node gửi từng đoạn ~100 ms để luôn dừng được ngay.
  * (x = -100000 = không di chuyển, dùng vị trí con trỏ hiện tại — toạ độ âm khác là hợp lệ, màn hình bên trái/trên; mods = "-" hoặc danh sách mã phím bổ trợ giữ trong lúc thao tác chuột.)
@@ -35,7 +36,10 @@ public static class CU {
   [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr c);
   [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
-  [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int c);
+  [DllImport("user32.dll")] static extern bool ShowWindowAsync(IntPtr h, int c);
+  [DllImport("user32.dll")] static extern bool IsHungAppWindow(IntPtr h);
+  [DllImport("advapi32.dll", SetLastError=true)] static extern bool OpenProcessToken(IntPtr p, uint acc, out IntPtr t);
+  [DllImport("advapi32.dll", SetLastError=true)] static extern bool GetTokenInformation(IntPtr t, int cls, out int v, int n, out int ret);
   [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
   [DllImport("user32.dll")] static extern bool IsWindow(IntPtr h);
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
@@ -99,10 +103,11 @@ public static class CU {
     bool moved = p.x != seenX || p.y != seenY;
     if (li != seenTick && dt > 60 && !moved) { if (!keyed) { keyed = true; keyFrom = li; } keyLast = li; } // có đầu vào mà con trỏ đứng yên: phím hoặc cuộn
     seenTick = li; seenX = p.x; seenY = p.y;
-    bool user = injValid && (dist > TAKE || UserButton() || (keyed && unchecked((int)(keyLast - keyFrom)) >= KEYSPAN));
+    bool far = dist > TAKE, btn = UserButton();
+    bool user = injValid && (far || btn || (keyed && unchecked((int)(keyLast - keyFrom)) >= KEYSPAN));
     bool maybe = !user && keyed && unchecked((int)(GetTickCount() - keyLast)) < KEYQUIET;
     if (!user && !maybe) keyed = false;
-    return "{\"ok\":true,\"user\":" + (user ? "true" : "false") + ",\"maybe\":" + (maybe ? "true" : "false") + ",\"dt\":" + dt + ",\"dist\":" + (int)dist + ",\"x\":" + p.x + ",\"y\":" + p.y + ",\"secure\":" + (Secure() ? "true" : "false") + "}";
+    return "{\"ok\":true,\"user\":" + (user ? "true" : "false") + ",\"maybe\":" + (maybe ? "true" : "false") + ",\"by\":\"" + (!user ? "" : btn ? "button" : far ? "move" : "keys") + "\",\"dt\":" + dt + ",\"dist\":" + (int)dist + ",\"x\":" + p.x + ",\"y\":" + p.y + ",\"secure\":" + (Secure() ? "true" : "false") + "}";
   }
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern uint RegisterClipboardFormat(string n);
   [DllImport("user32.dll")] static extern bool IsClipboardFormatAvailable(uint f);
@@ -117,7 +122,58 @@ public static class CU {
   public static bool Secure() { IntPtr d = OpenInputDesktop(0, false, 0x0001); if (d == IntPtr.Zero) return true; CloseDesktop(d); return false; }
   public static string Desktop() { return "{\"ok\":true,\"secure\":" + (Secure() ? "true" : "false") + "}"; }
 
-  static void Send(INPUT[] a) { if (a.Length > 0) { if (SendInput((uint)a.Length, a, Marshal.SizeOf(typeof(INPUT))) != (uint)a.Length) throw new Exception("SendInput bi chan (cua so quyen cao hon?)"); } }
+  // Mọi cú gửi chuột/phím đi qua khóa này. Sau Halt() chỉ còn được NHẢ: không cú nhấn, di hay gõ nào lọt ra nữa.
+  static readonly object io = new object(); static volatile bool halted = false;
+  static void Raw(INPUT[] a) { if (a.Length > 0) { if (SendInput((uint)a.Length, a, Marshal.SizeOf(typeof(INPUT))) != (uint)a.Length) throw new Exception("SendInput bi chan (cua so quyen cao hon?)"); } }
+  static void Live() { if (halted) throw new Exception("halted"); }
+  static void Send(INPUT[] a) { lock (io) { Live(); Raw(a); } }
+  static bool IsHeld(string b) { return b == "r" ? heldR : b == "m" ? heldM : heldL; }
+  // Nút/phím được ghi là ĐANG GIỮ trước khi gửi, trong cùng khóa: dừng ở bất kỳ điểm nào giữa nhấn và nhả thì Halt/ReleaseAll vẫn biết phải nhả gì.
+  static void Press(string b) { lock (io) { Live(); Held(b, true); Raw(new INPUT[] { M(Down(b), 0, 0, 0) }); } }
+  static void Unpress(string b) { lock (io) { if (halted && !IsHeld(b)) return; Held(b, false); Raw(new INPUT[] { M(Up(b), 0, 0, 0) }); } }
+  static void KeysDown(int[] v) { if (v.Length == 0) return; lock (io) { Live(); var l = new List<INPUT>(); foreach (int k in v) { if (k == 0x1B) escMine = true; heldK.Add(k); l.Add(K((ushort)k, 0, Ext(k) ? 1u : 0u)); } Raw(l.ToArray()); } }
+  static void KeysUp(int[] v) {
+    lock (io) {
+      var l = new List<INPUT>();
+      for (int i = v.Length - 1; i >= 0; i--) { bool was = heldK.Remove(v[i]); if (was || !halted) l.Add(K((ushort)v[i], 0, 2u | (Ext(v[i]) ? 1u : 0u))); }
+      Raw(l.ToArray());
+      foreach (int k in v) if (k == 0x1B) { escQuiet = clock.ElapsedMilliseconds + 60; escMine = false; }
+    }
+  }
+  // ---- Đường vào và phím Esc chạy ở luồng riêng: lệnh dừng không phải xếp hàng sau một lệnh dài (gõ 4000 ký tự, quét UIA, cửa sổ treo).
+  static readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
+  static readonly Queue<string> inbox = new Queue<string>(); static bool closed = false;
+  static volatile bool escMine = false; static long escQuiet = 0;
+  const int ESC_GAP = 450;
+  public static void Halt() { lock (io) { halted = true; ReleaseAll(); } }
+  public static void Listen() {
+    var rd = new Thread(() => {
+      try {
+        string l;
+        while ((l = Console.In.ReadLine()) != null) { if (l == "!halt") { Halt(); continue; } lock (inbox) { inbox.Enqueue(l); Monitor.Pulse(inbox); } }
+      } catch { }
+      // Hết đường vào = Agent Island đã đóng hoặc chết: nhả hết ngay, bỏ lệnh còn xếp hàng, tự thoát kể cả khi lệnh đang chạy bị treo.
+      Halt(); lock (inbox) { closed = true; inbox.Clear(); Monitor.Pulse(inbox); }
+      Thread.Sleep(2000); Environment.Exit(0);
+    });
+    rd.IsBackground = true; rd.Start();
+    var ew = new Thread(EscLoop); ew.IsBackground = true; ew.Start();
+  }
+  public static string Next() { lock (inbox) { while (inbox.Count == 0) { if (closed) return null; Monitor.Wait(inbox); } return inbox.Dequeue(); } }
+  // Esc hai lần liền = dừng. Chỉ HỎI trạng thái phím Esc (không móc bàn phím, không chiếm phím): ứng dụng đang dùng vẫn nhận Esc như thường. Esc do trợ lý tự nhấn không tính.
+  static void EscLoop() {
+    bool was = false; long first = -1;
+    while (!halted) {
+      Thread.Sleep(20);
+      int k = GetAsyncKeyState(0x1B); bool down = (k & 0x8000) != 0; long now = clock.ElapsedMilliseconds;
+      if (escMine || now < Interlocked.Read(ref escQuiet)) { was = down; first = -1; continue; }
+      if (!was && (down || (k & 1) != 0)) {
+        if (first >= 0 && now - first <= ESC_GAP) { Halt(); Console.Out.WriteLine("!\tescape"); return; }
+        first = now;
+      }
+      was = down;
+    }
+  }
   static INPUT M(uint flags, int dx, int dy, uint data) { var i = new INPUT(); i.type = 0; i.u.mi.dx = dx; i.u.mi.dy = dy; i.u.mi.mouseData = data; i.u.mi.dwFlags = flags; return i; }
   static INPUT K(ushort vk, ushort scan, uint flags) { var i = new INPUT(); i.type = 1; i.u.ki.wVk = vk; i.u.ki.wScan = scan; i.u.ki.dwFlags = flags; return i; }
 
@@ -144,8 +200,8 @@ public static class CU {
   static int[] Mods(string m) { if (string.IsNullOrEmpty(m) || m == "-") return new int[0]; var p = m.Split(','); var r = new int[p.Length]; for (int i = 0; i < p.Length; i++) r[i] = int.Parse(p[i]); return r; }
   // Phím đang GIỮ (bổ trợ khi chuột, hold_key): ReleaseAll nhả hết kể cả khi phiên dừng giữa chừng — không bao giờ để Ctrl/Shift/Alt kẹt.
   static HashSet<int> heldK = new HashSet<int>();
-  static void ModsDown(int[] v) { if (v.Length == 0) return; var l = new List<INPUT>(); foreach (int k in v) { l.Add(K((ushort)k, 0, Ext(k) ? 1u : 0u)); heldK.Add(k); } Send(l.ToArray()); Thread.Sleep(15); }
-  static void ModsUp(int[] v) { if (v.Length == 0) return; var l = new List<INPUT>(); for (int i = v.Length - 1; i >= 0; i--) { l.Add(K((ushort)v[i], 0, 2u | (Ext(v[i]) ? 1u : 0u))); heldK.Remove(v[i]); } Send(l.ToArray()); }
+  static void ModsDown(int[] v) { if (v.Length == 0) return; KeysDown(v); Thread.Sleep(15); }
+  static void ModsUp(int[] v) { if (v.Length > 0) KeysUp(v); }
   static bool heldL = false, heldR = false, heldM = false;
   static void Held(string b, bool on) { if (b == "r") heldR = on; else if (b == "m") heldM = on; else heldL = on; }
 
@@ -155,13 +211,13 @@ public static class CU {
     int[] m = Mods(mods);
     if (Goto(x, y)) Thread.Sleep(25);
     ModsDown(m);
-    try { for (int i = 0; i < n; i++) { Send(new INPUT[] { M(Down(b), 0, 0, 0) }); Thread.Sleep(15); Send(new INPUT[] { M(Up(b), 0, 0, 0) }); if (i + 1 < n) Thread.Sleep(35); } }
+    try { for (int i = 0; i < n; i++) { Press(b); Thread.Sleep(15); Unpress(b); if (i + 1 < n) Thread.Sleep(35); } }
     finally { ModsUp(m); }
     Thread.Sleep(10); Mark(); return Pos();
   }
   public static string Button(int x, int y, string b, bool down) {
     if (Goto(x, y)) Thread.Sleep(25);
-    Send(new INPUT[] { M(down ? Down(b) : Up(b), 0, 0, 0) }); Held(b, down);
+    if (down) Press(b); else Unpress(b);
     Thread.Sleep(10); Mark(); return Pos();
   }
   public static string Drag(int x1, int y1, int x2, int y2, string b, string mods) {
@@ -170,12 +226,12 @@ public static class CU {
     MoveTo(x1, y1); Thread.Sleep(40);
     ModsDown(m);
     try {
-      Send(new INPUT[] { M(Down(b), 0, 0, 0) }); Held(b, true); Thread.Sleep(50);
+      Press(b); Thread.Sleep(50);
       double dist = Math.Sqrt((double)(x2 - x1) * (x2 - x1) + (double)(y2 - y1) * (y2 - y1));
       int steps = (int)Math.Max(8, Math.Min(90, dist / 10.0));
       for (int i = 1; i <= steps; i++) { MoveTo(x1 + (int)Math.Round((x2 - x1) * (double)i / steps), y1 + (int)Math.Round((y2 - y1) * (double)i / steps)); Thread.Sleep(6); }
       Thread.Sleep(40);
-    } finally { Send(new INPUT[] { M(Up(b), 0, 0, 0) }); Held(b, false); ModsUp(m); }
+    } finally { Unpress(b); ModsUp(m); }
     Thread.Sleep(10); Mark(); return Pos();
   }
   // ---- Bút vẽ: nhấn / di liên tục theo nhịp / nhả. Node gọi từng đoạn ngắn và kiểm phiên giữa các đoạn; ReleaseAll nhả nếu dừng giữa chừng.
@@ -204,7 +260,7 @@ public static class CU {
     }
     trailN = 0; offX = offY = 0;
     MoveTo(x, y); PenAt(x, y); Thread.Sleep(12);
-    Send(new INPUT[] { M(0x2, 0, 0, 0) }); Held("l", true); Thread.Sleep(8);
+    Press("l"); Thread.Sleep(8);
     return "{\"ok\":true,\"hwnd\":" + fg.ToInt64() + "}";
   }
   public static string PenMove(string pts) {
@@ -216,11 +272,11 @@ public static class CU {
       if (PenPushed()) { user = true; break; }
       PenAt(int.Parse(v[0]), int.Parse(v[1]));
     }
-    if (user) { Send(new INPUT[] { M(0x4, 0, 0, 0) }); Held("l", false); } else Mark();
+    if (user) Unpress("l"); else Mark();
     return "{\"ok\":true,\"user\":" + (user ? "true" : "false") + "}";
   }
   public static string PenUp() {
-    if (heldL) { Thread.Sleep(8); Send(new INPUT[] { M(0x4, 0, 0, 0) }); Held("l", false); Thread.Sleep(8); Mark(); }
+    if (heldL) { Thread.Sleep(8); Unpress("l"); Thread.Sleep(8); Mark(); }
     return "{\"ok\":true}";
   }
   public static string Wheel(int x, int y, int dx, int dy, string mods) {
@@ -257,17 +313,13 @@ public static class CU {
   }
   static bool Ext(int vk) { return vk == 0x5B || vk == 0x5C || (vk >= 0x21 && vk <= 0x28) || vk == 0x2D || vk == 0x2E || vk == 0x2C; }
   public static string Keys(int[] vks) {
-    var down = new List<INPUT>();
-    foreach (int v in vks) down.Add(K((ushort)v, 0, Ext(v) ? 1u : 0u));
-    Send(down.ToArray()); Thread.Sleep(30);
-    var up = new List<INPUT>();
-    for (int i = vks.Length - 1; i >= 0; i--) up.Add(K((ushort)vks[i], 0, 2u | (Ext(vks[i]) ? 1u : 0u)));
-    Send(up.ToArray()); Thread.Sleep(20); Mark(); return "{\"ok\":true}";
+    KeysDown(vks); try { Thread.Sleep(30); } finally { KeysUp(vks); }
+    Thread.Sleep(20); Mark(); return "{\"ok\":true}";
   }
 
   public static string Hold(int[] vks, int ms) {
     ModsDown(vks);
-    try { Thread.Sleep(ms); } finally { ModsUp(vks); }
+    try { for (int left = ms; left > 0 && !halted; left -= 50) Thread.Sleep(Math.Min(50, left)); } finally { ModsUp(vks); }
     Thread.Sleep(10); Mark(); return "{\"ok\":true}";
   }
   // hold_key không chặn helper: nhấn xuống ở đây, node tự đợi (ngắt được khi phiên dừng) rồi gọi KUp; ReleaseAll nhả nếu quên.
@@ -275,12 +327,24 @@ public static class CU {
   public static string KUp(int[] vks) { ModsUp(vks); Thread.Sleep(10); Mark(); return "{\"ok\":true}"; }
   // Nhả mọi nút chuột VÀ mọi phím còn đang giữ (kết thúc/dừng phiên giữa lúc left_mouse_down hoặc hold_key) — không bao giờ để chuột/Ctrl/Shift kẹt.
   public static string ReleaseAll() {
-    var l = new List<INPUT>();
-    if (heldL) l.Add(M(0x4, 0, 0, 0)); if (heldR) l.Add(M(0x10, 0, 0, 0)); if (heldM) l.Add(M(0x40, 0, 0, 0));
-    foreach (int k in heldK) l.Add(K((ushort)k, 0, 2u | (Ext(k) ? 1u : 0u)));
-    heldL = heldR = heldM = false; heldK.Clear();
-    try { Send(l.ToArray()); } catch { }
+    lock (io) {
+      var l = new List<INPUT>();
+      if (heldL) l.Add(M(0x4, 0, 0, 0)); if (heldR) l.Add(M(0x10, 0, 0, 0)); if (heldM) l.Add(M(0x40, 0, 0, 0));
+      foreach (int k in heldK) l.Add(K((ushort)k, 0, 2u | (Ext(k) ? 1u : 0u)));
+      heldL = heldR = heldM = false; heldK.Clear();
+      try { Raw(l.ToArray()); } catch { }
+    }
     return "{\"ok\":true}";
+  }
+
+  // Helper TRƯỚC chết đột ngột khi đang giữ phím/chuột: nhả những thứ Windows còn coi là đang nhấn (nút chuột, phím bổ trợ, và các phím được nêu). Không nhấn gì.
+  public static string Unstick(string keys) {
+    var l = new List<INPUT>();
+    if ((GetAsyncKeyState(1) & 0x8000) != 0) l.Add(M(0x4, 0, 0, 0)); if ((GetAsyncKeyState(2) & 0x8000) != 0) l.Add(M(0x10, 0, 0, 0)); if ((GetAsyncKeyState(4) & 0x8000) != 0) l.Add(M(0x40, 0, 0, 0));
+    var ks = new HashSet<int>(Mods(keys)); foreach (int k in new int[] { 0x10, 0x11, 0x12, 0x5B, 0x5C }) ks.Add(k);
+    foreach (int k in ks) if ((GetAsyncKeyState(k) & 0x8000) != 0) l.Add(K((ushort)k, 0, 2u | (Ext(k) ? 1u : 0u)));
+    lock (io) { Raw(l.ToArray()); }
+    return "{\"ok\":true,\"n\":" + l.Count + "}";
   }
 
   static string J(string s) {
@@ -294,6 +358,22 @@ public static class CU {
     finally { CloseHandle(h); }
     return "";
   }
+  // Tiến trình chạy quyền quản trị (khi ta thì không): Windows lặng lẽ bỏ mọi cú nhấp/phím gửi tới nó.
+  static bool Elevated(uint pid) {
+    IntPtr h = OpenProcess(0x1000, false, pid); if (h == IntPtr.Zero) return false;
+    try {
+      IntPtr t; if (!OpenProcessToken(h, 8, out t)) return Marshal.GetLastWin32Error() == 5;
+      try { int v, n; return GetTokenInformation(t, 20, out v, 4, out n) && v != 0; } finally { CloseHandle(t); }
+    } finally { CloseHandle(h); }
+  }
+  static readonly bool selfUp = Elevated((uint)System.Diagnostics.Process.GetCurrentProcess().Id);
+  static string Win(IntPtr h) {
+    uint pid = 0; if (h != IntPtr.Zero) GetWindowThreadProcessId(h, out pid);
+    return "\"title\":" + J(h == IntPtr.Zero ? "" : Title(h)) + ",\"exe\":" + J(pid == 0 ? "" : Exe(pid)) + ",\"hwnd\":" + h.ToInt64() + ",\"up\":" + (!selfUp && pid != 0 && Elevated(pid) ? 1 : 0) + ",\"hung\":" + (h != IntPtr.Zero && IsHungAppWindow(h) ? 1 : 0) + ",\"own\":" + (pid != 0 && pid == selfPid ? 1 : 0);
+  }
+  // Cửa sổ nằm dưới điểm sắp nhấp (có thể khác cửa sổ đang ở trước).
+  public static int[] Under(int x, int y) { if (x == CUR || y == CUR) { POINT p; GetCursorPos(out p); x = p.x; y = p.y; } return new int[] { x, y }; }
+  public static string AtBasic(int x, int y) { var p = new POINT(); p.x = x; p.y = y; IntPtr at = WindowFromPoint(p); return Win(at == IntPtr.Zero ? at : GetAncestor(at, 2)); }
   static string Title(IntPtr h) { int n = GetWindowTextLength(h); if (n <= 0) return ""; var t = new StringBuilder(n + 1); GetWindowText(h, t, t.Capacity); return t.ToString(); }
   public static string Windows() {
     var sb = new StringBuilder("{\"ok\":true,\"fg\":" + GetForegroundWindow().ToInt64() + ",\"wins\":["); bool first = true; int z = 0; IntPtr fg = GetForegroundWindow();
@@ -312,26 +392,25 @@ public static class CU {
     return sb.Append("]}").ToString();
   }
   public static string Raise(long hv) {
+    Live();
     var h = new IntPtr(hv); if (!IsWindow(h)) return "{\"ok\":false,\"why\":\"gone\"}";
     if (GetForegroundWindow() == h && !IsIconic(h)) return "{\"ok\":true}"; // đã ở trước: đừng gửi Alt vào chính nó
-    if (IsIconic(h)) ShowWindow(h, 9);
+    if (IsHungAppWindow(h)) return "{\"ok\":false,\"why\":\"not-responding\"}"; // cửa sổ treo: các lệnh đồng bộ dưới đây có thể treo theo
+    if (IsIconic(h)) { ShowWindowAsync(h, 9); for (int i = 0; i < 20 && IsIconic(h); i++) Thread.Sleep(15); }
     // Alt giúp Windows cho phép đổi cửa sổ trước nhất; kèm phím trống 0xE8 để Alt đứng một mình không mở thanh menu (chữ gõ sau đó sẽ thành phím tắt menu).
     keybd_event(0x12, 0, 0, UIntPtr.Zero); keybd_event(0xE8, 0, 0, UIntPtr.Zero); keybd_event(0xE8, 0, 2, UIntPtr.Zero); keybd_event(0x12, 0, 2, UIntPtr.Zero);
     bool ok = SetForegroundWindow(h) && GetForegroundWindow() == h;
     if (!ok) {
       uint pid; uint fg = GetWindowThreadProcessId(GetForegroundWindow(), out pid); uint me = GetCurrentThreadId();
-      bool att = fg != 0 && fg != me && AttachThreadInput(me, fg, true);
-      try { BringWindowToTop(h); ShowWindow(h, 5); SetForegroundWindow(h); } finally { if (att) AttachThreadInput(me, fg, false); }
+      bool att = fg != 0 && fg != me && !IsHungAppWindow(GetForegroundWindow()) && AttachThreadInput(me, fg, true);
+      try { BringWindowToTop(h); ShowWindowAsync(h, 5); SetForegroundWindow(h); } finally { if (att) AttachThreadInput(me, fg, false); }
       ok = GetForegroundWindow() == h;
     }
     Thread.Sleep(30); Mark();
     return "{\"ok\":" + (ok ? "true" : "false") + "}";
   }
   public static long FgHwnd() { return GetForegroundWindow().ToInt64(); }
-  public static string FgBasic() {
-    IntPtr h = GetForegroundWindow(); uint pid = 0; if (h != IntPtr.Zero) GetWindowThreadProcessId(h, out pid);
-    return "\"title\":" + J(h == IntPtr.Zero ? "" : Title(h)) + ",\"exe\":" + J(pid == 0 ? "" : Exe(pid)) + ",\"hwnd\":" + h.ToInt64();
-  }
+  public static string FgBasic() { return Win(GetForegroundWindow()); }
 }
 "@
 $script:cap = $false
@@ -414,11 +493,57 @@ public static class CUF {
       var t = Task.Run(() => {
         var e = AutomationElement.FocusedElement; if (e == null) return UNK;
         bool pw = (bool)e.GetCurrentPropertyValue(AutomationElement.IsPasswordProperty);
-        return "\"pw\":" + (pw ? "true" : "false") + ",\"name\":" + J(e.Current.Name) + ",\"aid\":" + J(e.Current.AutomationId) + ",\"ctl\":" + J(e.Current.ControlType.ProgrammaticName);
+        return "\"pw\":" + (pw ? "true" : "false") + ",\"name\":" + J(e.Current.Name) + ",\"aid\":" + J(e.Current.AutomationId) + ",\"ctl\":" + J(e.Current.ControlType.ProgrammaticName) + (Editable(e) ? ",\"ed\":1" : "");
       });
       if (t.Wait(1200)) r = t.Result; else r = UNK + ",\"timeout\":true";
     } catch (Exception) { }
     return r;
+  }
+  // Đang ở ô nhập chữ (không phải cả trang web, vốn là tài liệu chỉ đọc).
+  static bool Editable(AutomationElement e) {
+    ControlType ct = e.Current.ControlType; if (ct == ControlType.Edit) return true; if (ct != ControlType.Document) return false;
+    object p; return !(e.TryGetCurrentPattern(ValuePattern.Pattern, out p) && ((ValuePattern)p).Current.IsReadOnly);
+  }
+  // Điều khiển nằm dưới điểm sắp nhấp: chữ/hình bên trong một nút thì lấy nút chứa nó (≤ 4 cấp). Quá hạn hoặc không rõ → tên rỗng.
+  public static string At(int x, int y) {
+    string r = "\"t\":\"\",\"n\":\"\",\"pw\":false";
+    try {
+      var t = Task.Run(() => {
+        var e = AutomationElement.FromPoint(new System.Windows.Point(x, y)); if (e == null) return "";
+        string kind = Kind(e.Current.ControlType), name = e.Current.Name ?? ""; bool pw = e.Current.IsPassword; var up = e;
+        for (int i = 0; i < 4; i++) {
+          ControlType ct = up.Current.ControlType;
+          if (ct == ControlType.Button || ct == ControlType.MenuItem || ct == ControlType.Hyperlink || ct == ControlType.SplitButton || ct == ControlType.ListItem || ct == ControlType.TabItem || ct == ControlType.CheckBox || ct == ControlType.RadioButton || ct == ControlType.TreeItem) {
+            string nm = up.Current.Name ?? ""; if (nm.Length > 0) { kind = Kind(ct); name = nm; } break;
+          }
+          if (ct == ControlType.Window || ct == ControlType.Document || ct == ControlType.Edit) break;
+          up = TreeWalker.ControlViewWalker.GetParent(up); if (up == null) break;
+        }
+        string rc = ""; if (kind == "image") { var b = e.Current.BoundingRectangle; if (!b.IsEmpty && !double.IsInfinity(b.Width)) rc = ",\"rc\":[" + (int)b.Left + "," + (int)b.Top + "," + (int)b.Right + "," + (int)b.Bottom + "]"; }
+        return "\"t\":" + J(kind) + ",\"n\":" + J(name.Length > 200 ? name.Substring(0, 200) : name) + ",\"pw\":" + (pw ? "true" : "false") + rc;
+      });
+      if (t.Wait(700)) { if (t.Result.Length > 0) r = t.Result; } else r += ",\"timeout\":true";
+    } catch (Exception) { }
+    return r;
+  }
+  // Nội dung ô đang nhận phím (để người dùng xem trước khi gửi). Không bao giờ đọc ô mật khẩu; chỉ ô nhập/văn bản.
+  public static string FocusText(int max) {
+    string res = "{\"ok\":false,\"why\":\"uia-failed\"}";
+    try {
+      var t = Task.Run(() => {
+        var e = AutomationElement.FocusedElement; if (e == null) return "{\"ok\":true,\"text\":\"\"}";
+        ControlType ct = e.Current.ControlType;
+        if (e.Current.IsPassword || !(ct == ControlType.Edit || ct == ControlType.Document || ct == ControlType.Custom || ct == ControlType.Group)) return "{\"ok\":true,\"text\":\"\"}";
+        object p; string s = "";
+        // Tài liệu chỉ đọc = cả trang web đang nhận tiêu điểm, không phải ô soạn: đừng đưa chữ của trang ra như thể đó là nội dung sắp gửi.
+        if (ct == ControlType.Document && e.TryGetCurrentPattern(ValuePattern.Pattern, out p) && ((ValuePattern)p).Current.IsReadOnly) return "{\"ok\":true,\"text\":\"\"}";
+        if (e.TryGetCurrentPattern(TextPattern.Pattern, out p)) s = ((TextPattern)p).DocumentRange.GetText(max);
+        if (string.IsNullOrEmpty(s) && e.TryGetCurrentPattern(ValuePattern.Pattern, out p)) s = ((ValuePattern)p).Current.Value ?? "";
+        return "{\"ok\":true,\"text\":" + J(s.Length > max ? s.Substring(0, max) : s) + "}";
+      });
+      if (t.Wait(1200)) res = t.Result; else res = "{\"ok\":false,\"why\":\"uia-timeout\"}";
+    } catch (Exception) { }
+    return res;
   }
   static readonly ControlType[] KINDS = new ControlType[] { ControlType.Button, ControlType.CheckBox, ControlType.RadioButton, ControlType.ComboBox, ControlType.Edit, ControlType.Document, ControlType.Hyperlink, ControlType.ListItem, ControlType.MenuItem, ControlType.TabItem, ControlType.TreeItem, ControlType.Slider, ControlType.Spinner, ControlType.SplitButton, ControlType.DataItem, ControlType.Image, ControlType.Window };
   static string Kind(ControlType t) { string n = t.ProgrammaticName; int k = n.LastIndexOf('.'); return (k >= 0 ? n.Substring(k + 1) : n).ToLowerInvariant(); }
@@ -610,8 +735,9 @@ function Get-Focus {
   return '{"ok":true,' + [CUF]::Probe() + ',' + [CU]::FgBasic() + ',"secure":' + ([CU]::Secure().ToString().ToLower()) + '}'
 }
 $ready = [CU]::Init([uint32]0)
+[CU]::Listen()
 [Console]::Out.WriteLine('ready')
-while ($null -ne ($line = [Console]::In.ReadLine())) {
+while ($null -ne ($line = [CU]::Next())) {
   $a = $line.Split([char]9)
   $id = $a[0]
   try {
@@ -639,9 +765,12 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
       'kdown' { $r = [CU]::KDown([int[]]($a[2].Split(',') | ForEach-Object { [int]$_ })) }
       'kup' { $r = [CU]::KUp([int[]]($a[2].Split(',') | ForEach-Object { [int]$_ })) }
       'release' { $r = [CU]::ReleaseAll() }
+      'unstick' { $r = [CU]::Unstick($a[2]) }
       'text' { $r = [CU]::Text([System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($a[2]))) }
       'keys' { $r = [CU]::Keys([int[]]($a[2].Split(',') | ForEach-Object { [int]$_ })) }
       'focus' { $r = Get-Focus }
+      'at' { Initialize-Uia; $q = [CU]::Under([int]$a[2], [int]$a[3]); $r = '{"ok":true,' + [CU]::AtBasic($q[0], $q[1]) + ',' + [CUF]::At($q[0], $q[1]) + '}' }
+      'focustext' { Initialize-Uia; $r = [CUF]::FocusText([int]$a[2]) }
       'fg' { $r = '{"ok":true,' + [CU]::FgBasic() + '}' }
       'uia' { Initialize-Uia; $hw = [long]$a[2]; if ($hw -eq 0) { $hw = [CU]::FgHwnd() }; $r = [CUF]::Scan($hw, [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($a[3])), [int]$a[4]) }
       'uifind' { Initialize-Uia; $hw = [long]$a[2]; if ($hw -eq 0) { $hw = [CU]::FgHwnd() }; $r = [CUF]::UiFind($hw, [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($a[3])), $a[4], '', [int]$a[5], [int]$a[6], [int]$a[7], [int]$a[8]) }

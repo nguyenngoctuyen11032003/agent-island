@@ -115,7 +115,7 @@ export type SessionLevel = (typeof SESSION_LEVELS)[number];
 
 export type SessionState = "off" | "armed" | "running" | "paused" | "stopped";
 
-export const STOP_REASONS = ["user", "hotkey", "expired", "lock", "suspend", "secure-desktop", "denied-resume", "error", "shutdown", "disabled", "helper-died"] as const;
+export const STOP_REASONS = ["user", "hotkey", "expired", "lock", "suspend", "secure-desktop", "denied-resume", "error", "shutdown", "disabled", "helper-died", "escape"] as const;
 export type StopReason = (typeof STOP_REASONS)[number];
 
 export type PauseReason = "user-input";
@@ -123,7 +123,9 @@ export type PauseReason = "user-input";
 /** Mã lỗi trả về cho trợ lý (ổn định, tiếng Anh vì dành cho model). */
 export type CuErrorCode =
   | "invalid" | "no-session" | "paused" | "stopped" | "expired" | "denied" | "approval-timeout" | "rate-limited"
-  | "blocked" | "secure-desktop" | "no-screenshot" | "not-found" | "failed" | "unsupported" | "unauthorized" | "too-large" | "stuck" | "focus-changed" | "cancelled";
+  | "blocked" | "secure-desktop" | "no-screenshot" | "not-found" | "failed" | "unsupported" | "unauthorized" | "too-large" | "stuck" | "focus-changed" | "cancelled"
+  /** Người dùng giành máy rồi chọn Tiếp tục: hành động này CHƯA làm, nhìn lại màn hình rồi làm tiếp. */
+  | "resumed";
 
 export interface CuImage { data: string; mimeType: "image/png" | "image/jpeg"; width: number; height: number }
 
@@ -150,6 +152,8 @@ export interface CuPromptView {
   reasons: string[];
   /** Xem trước nội dung (chữ sắp gõ…); null nếu nhạy cảm/không có. Đã làm sạch + che bí mật, tối đa 600 ký tự (thẻ cao hơn khi dài). */
   preview: string | null;
+  /** `preview` là gì: chữ sắp GỬI đi trong ô soạn, hay lời của hộp xác nhận XÓA. Không có = chữ trợ lý sắp gõ. Có mà `preview` null = không đọc được, giao diện nói rõ. */
+  previewOf?: "send" | "delete";
   /** Số ký tự sẽ gõ (khi có). */
   textLength: number | null;
   /** Chỉ thẻ duyệt LÔ: mô tả từng bước (đã làm sạch/che bí mật). Duyệt này CHỈ áp cho đúng các bước liệt kê ở đây (D-F3). */

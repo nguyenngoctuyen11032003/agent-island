@@ -52,7 +52,7 @@
   window.__state = () => ({
     a, b, dbl: $("dbl").textContent, ctx: $("ctx").textContent, inp: $("inp").value, pw: $("pw").value, ta: $("ta").value, scrollTop: sc.scrollTop,
     knob: { left: knob.offsetLeft, top: knob.offsetTop }, focused: document.activeElement && document.activeElement.id, hasFocus: document.hasFocus(),
-    dpr: devicePixelRatio, win: { sx: window.screenX, sy: window.screenY, iw: innerWidth, ih: innerHeight },
+    dpr: devicePixelRatio, win: { sx: window.screenX, sy: window.screenY, ...window.__origin, iw: innerWidth, ih: innerHeight },
     rects: { btnA: rect("btnA"), btnB: rect("btnB"), dbl: rect("dbl"), ctx: rect("ctx"), inp: rect("inp"), pw: rect("pw"), ta: rect("ta"), scroller: rect("scroller"), knob: rect("knob"), pad: rect("pad") },
   });
 </script>

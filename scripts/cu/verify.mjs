@@ -377,8 +377,8 @@ try {
     for (let i = 0; i < 25 && !paused; i++) { const s = await status(); if (s?.session?.state === "paused") paused = s; else await sleep(120); }
     ok("người dùng chạm chuột → phiên TẠM DỪNG trong ≈ 3 s", !!paused, paused ? `thẻ ${paused.prompt?.kind}` : (await status())?.session?.state);
     const evN = (await target.events()).length;
-    const blocked = await act("click", { x: 100, y: 100 });
-    ok("khi tạm dừng, hành động bị từ chối (paused) và không chạy", blocked.json?.ok === false && blocked.json.code === "paused" && (await target.events()).length === evN, JSON.stringify(blocked.json).slice(0, 120));
+    let blocked = null; const held = act("click", { x: 100, y: 100 }).then((r) => { blocked = r; return r; }); await sleep(900);
+    ok("khi tạm dừng, hành động được GIỮ lại và không chạy", blocked === null && (await target.events()).length === evN, JSON.stringify(blocked?.json ?? null).slice(0, 120));
     ok("hiện thẻ hỏi Tiếp tục / Dừng", paused?.prompt?.kind === "resume", JSON.stringify(paused?.prompt)?.slice(0, 160));
     if (paused?.prompt) {
       await sleep(800);
@@ -386,6 +386,8 @@ try {
       await sleep(300);
       const s = await status();
       ok("bấm Tiếp tục → phiên chạy lại", okRes === true && s?.session?.state !== "paused", s?.session?.state);
+      const back = await held;
+      ok("hành động đang giữ KHÔNG tự làm bù: trợ lý được báo nhìn lại màn hình rồi làm tiếp (resumed)", back.json?.code === "resumed" && (await target.events()).length === evN, JSON.stringify(back.json).slice(0, 120));
       const r = await act("screenshot", {});
       ok("sau khi tiếp tục, hành động chạy được", r.json?.ok === true, JSON.stringify(r.json).slice(0, 100));
     }

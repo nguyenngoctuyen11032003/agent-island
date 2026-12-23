@@ -4,8 +4,8 @@
  *   người dùng đang chạm máy? / desktop bảo mật? → thực thi → nhật ký.
  * Hành động chạy TUẦN TỰ (hàng đợi một chỗ). Mọi phụ thuộc (phiên, thực thi, thẻ duyệt, nhật ký, đồng hồ) được truyền vào để kiểm được không cần Electron.
  */
-import type { CuAction, CuAuditRecord, CuErrorCode, CuImage, CuPromptView, CuResult, FocusInfo, PauseReason, Risk, SessionLevel, StopReason } from "../../core/cu";
-import { budgetStatus, classifyAction, describeAction, describeStepLine, drawCost, needsApproval, parseToolCall, previewText, RATE_WAIT_MAX_MS, typedTextOf, RateLimiter, sanitizeLine, stepCost, type BudgetLimits, type CuSession, type Lang } from "../../core/cu";
+import type { CuAction, CuAuditRecord, CuErrorCode, CuImage, CuPromptView, CuResult, FocusInfo, PauseReason, Risk, SessionLevel, StopReason, TargetInfo } from "../../core/cu";
+import { budgetStatus, classifyAction, describeAction, describeStepLine, drawCost, needsApproval, normalizeLabel, parseToolCall, previewText, RATE_WAIT_MAX_MS, typedTextOf, RateLimiter, sanitizeLine, stepCost, type BudgetLimits, type CuSession, type Lang } from "../../core/cu";
 
 export type ExecOutcome = { text: string; image?: CuImage };
 
@@ -14,7 +14,7 @@ export class ExecError extends Error {
 }
 
 /** `user`: người dùng rõ ràng giành máy. `maybe`: vừa có đầu vào nhưng chưa rõ (một phím tắt lẻ, vd. gọi trợ lý nói): đợi ngắn rồi hỏi lại. */
-export interface UserState { user: boolean; secure: boolean; maybe?: boolean }
+export interface UserState { user: boolean; secure: boolean; maybe?: boolean; /** Dấu hiệu nào: kéo chuột, nhấn nút chuột, hay gõ phím. */ by?: "move" | "button" | "keys" }
 
 /** `image: false` = bước giữa của một lô (batch): đợi màn hình ổn định nhưng không mã hoá/trả ảnh. `signal`: bên gọi hủy → việc dài (bản vẽ) ngừng giữa chừng. */
 export interface ExecOpts { image?: boolean; signal?: AbortSignal }
@@ -27,6 +27,10 @@ export interface CuExecutor {
    * null = không có thông tin đặc biệt (chỉ giả lập). Phải có hạn chót ngắn.
    */
   focusInfo(): Promise<FocusInfo | null>;
+  /** Điều khiển + cửa sổ nằm dưới điểm sắp nhấp (hoặc phần tử sắp kích hoạt); null = không áp dụng/không đọc được. Ném ExecError khi hành động chắc chắn không chạy được (toạ độ sai, cửa sổ quyền quản trị): báo ngay, khỏi hỏi người dùng. */
+  targetInfo?(a: CuAction): Promise<TargetInfo | null>;
+  /** Nội dung sắp gửi (ô đang soạn) hoặc lời của hộp xác nhận xóa, để người dùng xem trước. null = không đọc được. Chuỗi thô: người gác làm sạch và che bí mật. */
+  outgoing?(intent: "high:send" | "high:delete"): Promise<string | null>;
   /** Người dùng có vừa chạm chuột/bàn phím không (so với lần giả lập cuối) + desktop bảo mật. */
   userState(): Promise<UserState>;
   /** Đặt lại mốc "đầu vào cuối là của chúng ta" (sau khi người dùng bấm duyệt/tiếp tục). */
@@ -54,6 +58,8 @@ export interface GuardDeps {
   current(text: string | null): void;
   /** Người dùng chạm máy: người điều khiển phiên tạm dừng + hỏi Tiếp tục/Dừng. */
   userInput(reason: PauseReason): void;
+  /** Đợi người dùng chọn khi phiên đang tạm dừng: "resumed" (Tiếp tục) hay "ended" (Dừng/hết giờ/phiên kết thúc). Hủy `signal` thì trả ngay. Không có → trả "paused" cho model như cũ. */
+  resumed?(signal?: AbortSignal): Promise<"resumed" | "ended">;
   /** Dừng cả phiên (desktop bảo mật…). */
   stop(reason: StopReason): void;
   /** Sau mỗi hành động được nhận (đếm, chuyển armed → running, thông báo UI). */
@@ -106,7 +112,12 @@ const MUTATING = new Set(["move", "click", "mouse_button", "drag", "draw", "scro
 /** Dấu hiệu "có thể là người dùng" được đợi tối đa ngần này; vẫn chưa rõ thì coi là can thiệp (đóng cửa). */
 const MAYBE_STEP_MS = 120, MAYBE_MAX_MS = 1500;
 const CANCELLED_MSG = "The request was cancelled (the client disconnected or gave up), so the action was NOT performed.";
+const HOLD_ALT = "Use left_click, left_click_drag or draw, or put left_mouse_down, mouse_move and left_mouse_up together in one batch.";
+const HOLD_MSG = `Holding the mouse button cannot wait for the user's approval between steps (clicking the approval card would drop the drag in the wrong place). Nothing was done. ${HOLD_ALT}`;
 const PAUSE_MSG = "The user touched the mouse or keyboard, so the session is paused until they choose Continue or Stop. Do not retry; tell the user you are waiting for them.";
+const RESUMED_MSG = "The user took over the mouse or keyboard for a moment and has now chosen Continue, so you may carry on with the task. The action that was interrupted was NOT performed. They may have changed something on screen or sent you new instructions: take a screenshot first, follow anything new they said, then continue from what you see.";
+/** Chỉ đọc màn hình/cửa sổ: sau khi người dùng chọn Tiếp tục thì chạy luôn được (chưa từng dựa vào trạng thái trước lúc tạm dừng). */
+const READ_ONLY = new Set<CuAction["type"]>(["screenshot", "cursor_position", "zoom", "list_windows", "ui_elements", "read_text", "wait_for", "wait"]);
 const GONE_MSG: Record<string, string> = {
   "no-session": "No computer-control session is active. The user has to start one in Agent Island. Do not retry.",
   stopped: "The computer-control session was stopped by the user or by a safety rule. Do not retry; tell the user.",
@@ -118,6 +129,8 @@ export function createGuard(d: GuardDeps): Guard {
   let tail: Promise<unknown> = Promise.resolve();
   let seq = 0;
   let active = 0;
+  /** Trợ lý đang giữ nút chuột (left_mouse_down đã chạy, chưa nhả). */
+  let holding = false;
 
   /** Cổng phiên: null nếu được chạy tiếp, ngược lại là kết quả lỗi. */
   function sessionGate(sess: CuSession | null, label: string, base: () => Pick<CuAuditRecord, "ts" | "sid" | "seq">): CuResult | null {
@@ -148,7 +161,13 @@ export function createGuard(d: GuardDeps): Guard {
     if (focus?.secureDesktop) { d.stop("secure-desktop"); return fail("secure-desktop", "A secure desktop (UAC / lock screen) is showing. Computer control cannot and must not operate it; the session was stopped. Tell the user."); }
     const typed = typedTextOf(action);
     const textLength = typed !== null ? Array.from(typed).length : undefined;
-    const assess = (f: FocusInfo | null) => { const risk = classifyAction(action, f); return { risk, hide: risk.sensitive, summary: describeAction(action, { lang, hideText: risk.sensitive }) }; };
+    let target: TargetInfo | null = null;
+    const readTarget = async (): Promise<TargetInfo | null> => { try { return await d.executor.targetInfo?.(action) ?? null; } catch (e) { if (e instanceof ExecError) throw e; return null; } };
+    const assess = (f: FocusInfo | null) => {
+      const risk = classifyAction(action, f, target);
+      const place = target ?? ((action.type === "key" || action.type === "type_text") && f?.processName ? { name: "", role: "", exe: f.processName, windowTitle: f.windowTitle ?? "" } : null);
+      return { risk, hide: risk.sensitive, summary: describeAction(action, { lang, hideText: risk.sensitive, target: place }) };
+    };
     let a = assess(focus);
     const audit = (decision: CuAuditRecord["decision"], ok: boolean, code?: string) => log({ type: action.type, risk: a.risk.risk, decision, ok, summary: a.summary, sensitive: a.hide, ...(textLength !== undefined ? { textLength } : {}), ...(code ? { code } : {}) });
     const changed = (from: string, to: string): CuResult => { audit("blocked", false, "focus-changed"); d.current(null); return fail("focus-changed", `The foreground window changed from ${from || "another window"} to ${to || "another window"} after the user approved this, so it was NOT performed (acting on a different application than the one approved is unsafe). Take a screenshot, check which window is in front, and continue only if it is the right one.`); };
@@ -160,6 +179,12 @@ export function createGuard(d: GuardDeps): Guard {
       else if (now && now !== o.baseline.exe) return changed(o.baseline.exe, now);
     }
 
+    // Có gì dưới điểm sắp nhấp: nâng mức hỏi khi là nút gửi/xóa/trả tiền hoặc cửa sổ bảo mật, và nói tên nút thay cho toạ độ.
+    if (a.risk.risk !== "blocked") {
+      try { target = await readTarget(); } catch (e) { const x = e as ExecError; audit("error", false, x.code); d.current(null); return fail(x.code, x.message); }
+      if (target) a = assess(focus);
+    }
+
     let decision = needsApproval(a.risk.risk, sess.level as SessionLevel);
     if (decision === "ask" && o.blanket && a.risk.risk === "medium") decision = "run";
     if (decision === "block") { audit("blocked", false, a.risk.reasons[0]); return fail("blocked", `This action is blocked for safety (${a.risk.reasons[0] ?? "blocked"}) and cannot be approved. Choose another way or ask the user to do it themselves.`); }
@@ -167,9 +192,19 @@ export function createGuard(d: GuardDeps): Guard {
     // 4. Hỏi người dùng. Sau khi duyệt, đọc lại ô focus: đích đổi sang ứng dụng khác hoặc rủi ro tăng thì hỏi LẠI một lần (F13); đổi nữa thì từ chối.
     let how: "auto" | "approved" = o.blanket && a.risk.risk === "medium" ? "approved" : "auto";
     let reasked = false;
+    // Không bao giờ hiện thẻ trong lúc nút chuột đang bị giữ: cú bấm của người dùng lên thẻ sẽ thả thứ đang kéo xuống đó.
+    if (decision === "ask" && holding) {
+      holding = false; await d.executor.release?.().catch(() => { /* helper đã chết */ });
+      audit("blocked", false, "button-held"); d.current(null);
+      return fail("blocked", `This step needs the user's approval, but the mouse button was being held, so the button was released where it was and the step was NOT performed. ${HOLD_ALT} Take a screenshot first.`);
+    }
+    if (decision === "ask" && action.type === "mouse_button" && action.down) { audit("blocked", false, "unsupported"); d.current(null); return fail("unsupported", HOLD_MSG); }
     while (decision === "ask") {
       d.current(a.summary);
-      const verdict = await d.approve({ kind: "action", risk: a.risk.risk as Risk, title: a.summary, reasons: a.risk.reasons, preview: typed !== null ? previewText(typed, a.hide, PROMPT_PREVIEW_MAX) : null, textLength: textLength ?? null }, o.signal);
+      const intent = typed === null ? a.risk.reasons.find((x): x is "high:send" | "high:delete" => x === "high:send" || x === "high:delete") : undefined;
+      const outgoing = intent && !a.hide ? await d.executor.outgoing?.(intent).catch(() => null) ?? null : null;
+      const preview = typed !== null ? previewText(typed, a.hide, PROMPT_PREVIEW_MAX) : outgoing ? previewText(outgoing, false, PROMPT_PREVIEW_MAX) : null;
+      const verdict = await d.approve({ kind: "action", risk: a.risk.risk as Risk, title: a.summary, reasons: a.risk.reasons, preview, textLength: textLength ?? null, ...(intent ? { previewOf: intent === "high:send" ? "send" as const : "delete" as const } : {}) }, o.signal);
       if (verdict === "cancelled" || o.signal?.aborted) { audit("denied", false, "cancelled"); return cancelled(); }
       if (verdict !== "allow") {
         audit(verdict === "timeout" ? "approval-timeout" : "denied", false, verdict === "timeout" ? "approval-timeout" : "denied");
@@ -184,8 +219,15 @@ export function createGuard(d: GuardDeps): Guard {
       if (!needsFocus) break;
       const f2 = await readFocus(d.executor, d.sleep);
       if (f2?.secureDesktop) { d.stop("secure-desktop"); return fail("secure-desktop", "A secure desktop (UAC / lock screen) is showing; the session was stopped. Tell the user."); }
-      const na = assess(f2);
-      if (sameTarget(focus, f2) && RANK[na.risk.risk] <= RANK[a.risk.risk] && (!na.hide || a.hide)) break;
+      const was = target;
+      try { target = await readTarget(); } catch (e) { const x = e as ExecError; audit("error", false, x.code); d.current(null); return fail(x.code, x.message); }
+      // Nút dưới điểm nhấp đã thành nút khác trong lúc chờ duyệt (danh sách dồn lên, hộp thoại hiện ra): người dùng chưa duyệt cho nút này.
+      const high = a.risk.risk === "high";
+      const differs = (): boolean => !!was && (target ? was.exe !== target.exe || (high && normalizeLabel(was.name) !== normalizeLabel(target.name)) : high && was.name !== "");
+      if (differs()) { await d.sleep(150); target = await readTarget().catch(() => target); } // ứng dụng bận trả tên chậm một nhịp: đọc lại một lần trước khi kết luận
+      const swapped = differs(), na = assess(f2);
+      if (swapped && RANK[na.risk.risk] < RANK[a.risk.risk]) { audit("blocked", false, "focus-changed"); d.current(null); return fail("focus-changed", "What is under that point is no longer the control the user approved (the page or window changed while they were deciding), so it was NOT performed. Take a screenshot and look again."); }
+      if (!swapped && sameTarget(focus, f2) && RANK[na.risk.risk] <= RANK[a.risk.risk] && (!na.hide || a.hide)) break;
       if (reasked) return changed(exeOf(focus) || (focus?.windowTitle ?? ""), exeOf(f2) || (f2?.windowTitle ?? ""));
       reasked = true; focus = f2; a = na;
       if (a.risk.risk === "blocked") { audit("blocked", false, a.risk.reasons[0]); return fail("blocked", `This action is blocked for safety (${a.risk.reasons[0] ?? "blocked"}) and cannot be approved. Choose another way or ask the user to do it themselves.`); }
@@ -222,7 +264,7 @@ export function createGuard(d: GuardDeps): Guard {
       const still = sess.canExecute(d.now());
       if (!still.ok) { d.limiter.release(slot.at, cost); audit("paused", false, still.code); d.current(null); return fail(still.code, GONE_MSG[still.code]!); }
       if (us.secure) { d.limiter.release(slot.at, cost); d.stop("secure-desktop"); audit("blocked", false, "secure-desktop"); return fail("secure-desktop", "A secure desktop (UAC / lock screen) is showing; the session was stopped. Tell the user."); }
-      if (us.user) { d.limiter.release(slot.at, cost); audit("paused", false, "user-input"); d.userInput("user-input"); d.current(null); return fail("paused", PAUSE_MSG); }
+      if (us.user) { holding = false; d.limiter.release(slot.at, cost); audit("paused", false, "user-input"); d.userInput("user-input"); d.current(null); return fail("paused", PAUSE_MSG); }
     }
 
     // 7. Thực thi
@@ -232,11 +274,13 @@ export function createGuard(d: GuardDeps): Guard {
     try {
       const out = await d.executor.execute(action, o.image && !o.signal ? undefined : { ...(o.image ? {} : { image: false }), ...(o.signal ? { signal: o.signal } : {}) });
       audit(how, true);
+      if (action.type === "mouse_button") holding = action.down; else if (action.type === "click" || action.type === "drag" || action.type === "draw") holding = false;
       return { ok: true, text: out.text, ...(out.image ? { image: out.image } : {}) };
     } catch (e) {
       const code: CuErrorCode = e instanceof ExecError ? e.code : "failed";
       const msg = e instanceof ExecError ? e.message : `The action failed: ${sanitizeLine((e as Error)?.message ?? String(e), 160)}`;
       audit(code === "paused" ? "paused" : "error", false, code);
+      holding = false;
       // Người dùng giành chuột giữa một việc dài (bản vẽ): tạm dừng cả phiên như khi phát hiện trước hành động.
       if (code === "paused") { d.userInput("user-input"); return fail("paused", `${msg} ${PAUSE_MSG}`); }
       // Từ chối vì kẹt vòng lặp: chưa gửi gì cho máy → trả lại suất tần suất và bước (D-F8).
@@ -257,7 +301,7 @@ export function createGuard(d: GuardDeps): Guard {
     const lang = d.lang();
     let blanket = new Set<number>();
     let baseline: Baseline | undefined;
-    if (steps.some((st) => st.type === "type_text" || st.type === "key" || st.type === "click" || st.type === "drag" || st.type === "draw")) {
+    if (steps.some((st) => st.type === "type_text" || st.type === "key" || st.type === "click" || st.type === "mouse_button" || st.type === "drag" || st.type === "draw")) {
       let focus = await readFocus(d.executor, d.sleep);
       if (focus?.secureDesktop) { d.stop("secure-desktop"); return fail("secure-desktop", "A secure desktop (UAC / lock screen) is showing. Computer control cannot and must not operate it; the session was stopped. Tell the user."); }
       const risks = steps.map((st) => classifyAction(st, focus));
@@ -335,15 +379,32 @@ export function createGuard(d: GuardDeps): Guard {
     const sess = d.session();
     const base = (): Pick<CuAuditRecord, "ts" | "sid" | "seq"> => ({ ts: d.now(), sid: (sess?.id ?? "-").slice(0, 8), seq: ++seq });
 
-    // 1. Phiên
+    // 1. Phiên. Đang tạm dừng: GIỮ lời gọi tới khi người dùng chọn, để trợ lý làm tiếp được sau khi họ bấm Tiếp tục (trả lỗi ngay thì model kết thúc việc, bấm Tiếp tục cũng vô ích).
+    let afterPause = false;
+    if (sess && d.resumed && !sess.canExecute(d.now()).ok && sess.state === "paused") {
+      const v = await d.resumed(signal);
+      if (signal?.aborted) return fail("cancelled", CANCELLED_MSG);
+      afterPause = v === "resumed";
+    }
+    if (afterPause) holding = false; // lúc tạm dừng mọi nút đã được nhả
     const gone = sessionGate(sess, String(tool).slice(0, 30), base);
     if (gone || !sess) return gone ?? fail("no-session", GONE_MSG["no-session"]!);
 
     // 2. Đầu vào
     const parsed = parseToolCall(tool, rawArgs);
     if (!parsed.ok) { d.audit({ sensitive: false, ...base(), type: "session", risk: "low", decision: "invalid", ok: false, summary: `${sanitizeLine(String(tool), 30)}: ${parsed.message}`, code: "invalid" }); return fail("invalid", parsed.message); }
-    if (parsed.action.type === "batch") return runBatch(sess, parsed.action.steps, base, signal);
-    return runAction(sess, parsed.action, { image: true, blanket: false, ...(signal ? { signal } : {}) });
+    if (afterPause && !READ_ONLY.has(parsed.action.type)) {
+      d.audit({ sensitive: false, ...base(), type: parsed.action.type, risk: "low", decision: "paused", ok: false, summary: describeAction(parsed.action, { lang: d.lang(), hideText: true }), code: "resumed" });
+      return fail("resumed", RESUMED_MSG);
+    }
+    const res = parsed.action.type === "batch" ? await runBatch(sess, parsed.action.steps, base, signal) : await runAction(sess, parsed.action, { image: true, blanket: false, ...(signal ? { signal } : {}) });
+    // Người dùng giành máy giữa chừng: đợi họ chọn rồi mới trả lời, cùng lý do như trên.
+    if (res.ok || res.code !== "paused" || !d.resumed) return res;
+    const v = await d.resumed(signal);
+    if (signal?.aborted) return fail("cancelled", CANCELLED_MSG);
+    if (v === "resumed") return fail("resumed", res.message.replace(PAUSE_MSG, RESUMED_MSG));
+    const end = sess.canExecute(d.now());
+    return end.ok || end.code === "no-session" || end.code === "paused" ? fail("stopped", res.message.replace(PAUSE_MSG, GONE_MSG.stopped!)) : fail(end.code, res.message.replace(PAUSE_MSG, GONE_MSG[end.code]!));
   }
 
   return {

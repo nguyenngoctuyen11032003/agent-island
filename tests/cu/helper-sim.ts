@@ -13,12 +13,12 @@ const STUBS: Record<string, string> = {
   SendInput: `static uint SendInput(uint n, INPUT[] a, int size) { foreach (var i in a) { if (i.type == 0) { uint f = i.u.mi.dwFlags;
       if ((f & 0x8000) != 0) { Drift(); prevX = sx; prevY = sy; sx = VX() + (int)((long)i.u.mi.dx * VW() / 65536); sy = VY() + (int)((long)i.u.mi.dy * VH() / 65536); lagAt = Clock(); L("m"); }
       else if ((f & 0x2) != 0) L("Dl"); else if ((f & 0x4) != 0) L("Ul"); else if ((f & 0x8) != 0) L("Dr"); else if ((f & 0x10) != 0) L("Ur"); else L("b" + f); }
-    else log.Append("k " + i.u.ki.wVk + " " + i.u.ki.wScan + " " + i.u.ki.dwFlags + ";"); }
+    else { if ((i.u.ki.dwFlags & 2) != 0) kd.Remove(i.u.ki.wVk); else kd.Add(i.u.ki.wVk); log.Append("k " + i.u.ki.wVk + " " + i.u.ki.wScan + " " + i.u.ki.dwFlags + ";"); } }
     tick = GetTickCount(); if (fgAfter > 0 && --fgAfter == 0) fg = fgNext; return n; }`,
   SetCursorPos: `static bool SetCursorPos(int x, int y) { Drift(); sx = x; sy = y; prevX = x; prevY = y; L("s"); return true; }`,
   GetCursorPos: `static bool GetCursorPos(out POINT p) { Drift(); p = new POINT(); bool old = lag > 0 && Clock() - lagAt < lag; p.x = old ? prevX : sx; p.y = old ? prevY : sy; return true; }`,
   GetLastInputInfo: `static bool GetLastInputInfo(ref LASTINPUTINFO i) { Drift(); i.dwTime = tick; return true; }`,
-  GetAsyncKeyState: `static short GetAsyncKeyState(int vk) { return vk == btnVk ? unchecked((short)0x8000) : (short)0; }`,
+  GetAsyncKeyState: `static short GetAsyncKeyState(int vk) { return vk == btnVk || kd.Contains(vk) ? unchecked((short)0x8000) : (short)0; }`,
   GetSystemMetrics: `static int GetSystemMetrics(int i) { return i == 76 ? mx : i == 77 ? my : i == 78 ? mw : i == 79 ? mh : 0; }`,
   GetForegroundWindow: `static IntPtr GetForegroundWindow() { return new IntPtr(fg); }`,
   SetForegroundWindow: `static bool SetForegroundWindow(IntPtr h) { log.Append("F " + h + ";"); fg = h.ToInt64(); return true; }`,
@@ -26,12 +26,13 @@ const STUBS: Record<string, string> = {
   GetAncestor: `static IntPtr GetAncestor(IntPtr h, uint f) { return h; }`,
   IsWindow: `static bool IsWindow(IntPtr h) { return true; }`,
   IsIconic: `static bool IsIconic(IntPtr h) { return false; }`,
-  ShowWindow: `static bool ShowWindow(IntPtr h, int c) { log.Append("W;"); return true; }`,
+  ShowWindowAsync: `static bool ShowWindowAsync(IntPtr h, int c) { log.Append("W;"); return true; }`,
   BringWindowToTop: `static bool BringWindowToTop(IntPtr h) { return true; }`,
   AttachThreadInput: `static bool AttachThreadInput(uint a, uint b, bool f) { return true; }`,
   keybd_event: `static void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra) { log.Append("k " + vk + " " + scan + " " + flags + ";"); tick = GetTickCount(); }`,
 };
 const SIM = `
+  static HashSet<int> kd = new HashSet<int>();
   static StringBuilder log = new StringBuilder(); static int sx = 500, sy = 500, prevX = 500, prevY = 500, mx = 0, my = 0, mw = 1920, mh = 1080, btnVk = 0, lag = 0, fgAfter = 0; static uint tick = GetTickCount();
   static long fg = 100, over = 0, fgNext = 0; static double uvx = 0, uvy = 0, ut = 0, lagAt = -1e9, fx = 0, fy = 0; static System.Diagnostics.Stopwatch sw = System.Diagnostics.Stopwatch.StartNew();
   static double Clock() { return sw.Elapsed.TotalMilliseconds; }
@@ -57,7 +58,7 @@ export function simScript(): string {
 }
 
 export interface Ev { k: string; x: number; y: number; t: number }
-export interface Sim { h: HelperClient; set(k: string, v: number): Promise<void>; log(): Promise<{ raw: string; mouse: Ev[]; keys: Array<{ vk: number; scan: number; up: boolean }> }>; close(): Promise<void> }
+export interface Sim { h: HelperClient; /** Đóng đường vào như khi Agent Island chết đột ngột (KHÔNG gửi lệnh dừng nào); trả thời gian tới lúc tiến trình tự thoát (ms). */ hangUp(): Promise<number>; set(k: string, v: number): Promise<void>; log(): Promise<{ raw: string; mouse: Ev[]; keys: Array<{ vk: number; scan: number; up: boolean }> }>; close(): Promise<void> }
 
 export async function startSim(): Promise<Sim> {
   const dir = mkdtempSync(join(tmpdir(), "ai-cusim-"));
@@ -79,6 +80,7 @@ export async function startSim(): Promise<Sim> {
       for (const e of raw.split(";")) { const q = e.split(" "); if (q[0] === "k") keys.push({ vk: +q[1]!, scan: +q[2]!, up: (+q[3]! & 2) !== 0 }); else if (q.length === 4) mouse.push({ k: q[0]!, x: +q[1]!, y: +q[2]!, t: +q[3]! }); }
       return { raw, mouse, keys };
     },
-    close: async () => { const gone = new Promise<void>((r) => p.on("exit", () => r())); h.close(); const t = setTimeout(() => p.kill(), 3000); await gone; clearTimeout(t); rmSync(dir, { recursive: true, force: true }); },
+    hangUp: () => { const t0 = Date.now(); return new Promise<number>((r) => { p.on("exit", () => r(Date.now() - t0)); p.stdin.end(); }); },
+    close: async () => { if (p.exitCode !== null) { rmSync(dir, { recursive: true, force: true }); return; } const gone = new Promise<void>((r) => p.on("exit", () => r())); h.close(); const t = setTimeout(() => p.kill(), 3000); await gone; clearTimeout(t); rmSync(dir, { recursive: true, force: true }); },
   };
 }

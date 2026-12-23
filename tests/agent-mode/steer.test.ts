@@ -51,6 +51,22 @@ for (const [name, inp] of [["work", work], ["computer", computer]] as const) des
   });
 });
 
+describe("nói/gõ thêm khi phiên điều khiển máy đang tạm dừng vì người dùng chạm máy", () => {
+  it("lời của chính người dùng = làm tiếp (không phải bấm thêm Tiếp tục); trợ lý tự giao lại việc thì KHÔNG được mở lại phiên", async () => {
+    let resumed = 0; const r = setup({ cu: { ...cu(), resume: () => { resumed++; return true; } } });
+    await r.svc.start(computer); r.procs[0]!.out(L.replay(computer.task));
+    expect(await r.svc.start({ ...computer, provider: "auto", task: "vẽ thêm con gà" })).toMatchObject({ steered: true }); expect(resumed).toBe(0);
+    expect(r.svc.steer("đổi sang màu xanh", "c1")).toEqual({ ok: true }); expect(resumed).toBe(1);
+    expect(r.svc.steer("", "c1").ok).toBe(false); expect(r.svc.steer("x", "c2").ok).toBe(false); expect(resumed).toBe(1); // không chen được thì cũng không làm tiếp
+    // Từ chat, mô hình tự chọn "thêm vào việc đang chạy": một CÂU HỎI của người dùng không phải là đồng ý cho làm tiếp, thẻ Tiếp tục vẫn chờ. Gõ thẳng vào việc (không convId) thì có.
+    expect(r.svc.steer("thời tiết Hà Nội thế nào?", "c1")).toEqual({ ok: true }); expect(resumed).toBe(1);
+    expect(r.svc.steer("màu đó tên là gì?")).toEqual({ ok: true }); expect(resumed).toBe(2);
+    // Lời bảo khoan/đợi/dừng không bao giờ là đồng ý làm tiếp, dù gõ ở đâu.
+    for (const t of ["khoan đã", "đợi mình chút", "dừng lại đã", "Từ từ, để tôi xem", "wait a moment", "hold on"]) { r.svc.steer(t, "c1"); r.svc.steer(t); expect(resumed, t).toBe(2); }
+    r.svc.steer("vẽ thêm cái đồng hồ chờ", "c1"); r.svc.steer("tô màu vàng", "c1"); expect(resumed).toBe(3);
+  });
+});
+
 describe("chen lệnh — trường hợp biên", () => {
   it("chen sát lúc xong: chờ lượt kế rồi báo gộp một lần", async () => {
     const r = setup();

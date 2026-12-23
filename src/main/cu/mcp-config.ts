@@ -17,6 +17,8 @@ export type CuMcpToolName = (typeof import("../../mcp/cu-server/index").TOOLS)[n
 export const MCP_SERVER_NAME = "agent-island-cu";
 export const MCP_TOKEN_ENV = "AGENT_ISLAND_CU_TOKEN";
 export const MCP_FILE_NAME = "cu-mcp.js";
+/** Hạn chót một lời gọi công cụ phía Codex (giây). */
+export const CODEX_TOOL_TIMEOUT_SEC = 150;
 
 export interface McpBuildInput {
   /** Đường dẫn tuyệt đối tới cu-mcp.js đã cài. */
@@ -54,7 +56,9 @@ export function buildMcpConfigFor(i: McpBuildInput): McpConfig {
     codexArgs: ["-c", `${key}.command=${toml(node)}`, "-c", `${key}.args=[${args.map(toml).join(", ")}]`, "-c", `${key}.env_vars=[${toml(MCP_TOKEN_ENV)}]`,
       // Codex với approval_policy="never" TỪ CHỐI mọi công cụ MCP ("requires approval, but approval policy is never") → phải duyệt trước CHO RIÊNG máy chủ này.
       // An toàn: máy chủ là của app, mọi hành động vẫn đi qua guard (phiên, rủi ro, hỏi người dùng, giới hạn, nhật ký).
-      "-c", `${key}.default_tools_approval_mode="approve"`],
+      "-c", `${key}.default_tools_approval_mode="approve"`,
+      // Mặc định Codex bỏ một lời gọi sau 60 giây, đúng bằng thời gian chờ thẻ duyệt: người dùng bấm Cho phép ở giây 59 thì việc đã bị bỏ. Phải dài hơn hạn chót của chính máy chủ MCP (130 giây).
+      "-c", `${key}.tool_timeout_sec=${CODEX_TOOL_TIMEOUT_SEC}`],
     env: { [MCP_TOKEN_ENV]: i.token },
     allowedTools: [`mcp__${MCP_SERVER_NAME}`],
   };

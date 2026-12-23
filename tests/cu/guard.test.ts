@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { tr } from "./tr";
-import { CuSession, RateLimiter, type CuAuditRecord, type FocusInfo, type SessionLevel } from "../../src/core/cu";
+import { CuSession, RateLimiter, type TargetInfo, type CuAuditRecord, type FocusInfo, type SessionLevel } from "../../src/core/cu";
 import { createGuard, ExecError, type CuExecutor, type GuardDeps, type Verdict } from "../../src/main/cu/guard";
 
 interface Rig { deps: GuardDeps; audit: CuAuditRecord[]; executed: string[]; approvals: Array<Parameters<GuardDeps["approve"]>[0]>; sess: CuSession; set: { verdict: Verdict; focus: FocusInfo | null; user: boolean; secure: boolean; execError: Error | null }; ex: CuExecutor; stops: string[]; pauses: number; clock: { t: number } }
@@ -51,6 +51,57 @@ describe("guard: đầu vào", () => {
       expect(await call(r, t, a)).toMatchObject({ ok: false, code: "invalid" });
     }
     expect(r.approvals).toEqual([]); expect(r.executed).toEqual([]); expect(r.audit.every((a) => a.decision === "invalid")).toBe(true);
+  });
+});
+
+describe("guard: xem trước khi gửi/xóa", () => {
+  const chat: FocusInfo = { name: "Nhập tin nhắn", controlType: "ControlType.Edit", processName: "zalo.exe", windowTitle: "Zalo" };
+  const btn = (name: string, o: Partial<TargetInfo> = {}): TargetInfo => ({ name, role: "button", exe: "zalo.exe", windowTitle: "Zalo", ...o });
+  const withTarget = (r: Rig, seq: Array<TargetInfo | null | Error>, text: string | null = "Chào Lan, 3 giờ chiều nhé") => {
+    r.set.focus = chat; r.ex.targetInfo = vi.fn(async () => { const t = seq.length > 1 ? seq.shift()! : seq[0]!; if (t instanceof Error) throw t; return t; }); r.ex.outgoing = vi.fn(async () => text); return r;
+  };
+  it("mức chỉ hỏi việc cao: nhấp nút Gửi vẫn hỏi, thẻ nêu tên nút, ứng dụng và NỘI DUNG sắp gửi; từ chối thì không nhấp", async () => {
+    const r = withTarget(rig("ask-high"), [btn("Gửi")]); r.set.verdict = "deny";
+    expect(await call(r, "click", { x: 1, y: 1 })).toMatchObject({ ok: false, code: "denied" }); expect(r.executed).toEqual([]);
+    expect(r.approvals[0]).toMatchObject({ risk: "high", reasons: ["high:send"], title: "Click “Gửi” in Zalo", preview: "Chào Lan, 3 giờ chiều nhé", previewOf: "send" });
+  });
+  it("Enter trong ô soạn tin cũng hỏi kèm nội dung; bí mật trong nội dung bị che; không đọc được thì nói rõ là không có", async () => {
+    const r = withTarget(rig("ask-high"), [null], "khóa là sk-ant-api03-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"); await call(r, "key", { keys: "enter" });
+    expect(r.approvals[0]).toMatchObject({ reasons: ["high:send"], previewOf: "send" }); expect(r.approvals[0]!.preview).not.toContain("AAAAAAAA"); expect(r.executed).toEqual(["key"]);
+    const q = withTarget(rig("ask-high"), [null], null); await call(q, "key", { keys: "enter" }); expect(q.approvals[0]).toMatchObject({ preview: null, previewOf: "send" });
+  });
+  it("nút thường: không hỏi thêm ở mức cao, không đọc nội dung ô", async () => { const r = withTarget(rig("ask-high"), [btn("Lưu")]); expect((await call(r, "click", { x: 1, y: 1 })).ok).toBe(true); expect(r.approvals).toEqual([]); expect(r.ex.outgoing).not.toHaveBeenCalled(); });
+  it("trong lô đã duyệt gộp (mức vừa), bước Gửi vẫn hỏi RIÊNG", async () => {
+    const r = withTarget(rig("ask-medium"), [btn("Ô nhập"), btn("Ô nhập"), btn("Gửi")]); r.set.focus = { ...chat, name: "x", processName: "app.exe" };
+    const res = await createGuard(r.deps).handle("batch", { actions: [{ action: "left_click", coordinate: [1, 1] }, { action: "type", text: "chào" }, { action: "left_click", coordinate: [9, 9] }] });
+    expect(res.ok).toBe(true); expect(r.approvals.map((p) => p.reasons)).toEqual([["medium"], ["high:send"]]);
+  });
+  it("trong lúc chờ duyệt, nút dưới điểm nhấp đổi thành nút khác: hỏi lại; vẫn đổi nữa thì không nhấp", async () => {
+    const r = withTarget(rig("ask-high"), [btn("Gửi"), btn("Xóa cuộc trò chuyện")]); expect((await call(r, "click", { x: 1, y: 1 })).ok).toBe(true); expect(r.approvals.map((p) => p.reasons[0])).toEqual(["high:send", "high:delete"]);
+    const q = withTarget(rig("ask-high"), [btn("Gửi"), btn("Xóa"), btn("Xóa"), btn("Thanh toán")]); expect(await call(q, "click", { x: 1, y: 1 })).toMatchObject({ code: "focus-changed" }); expect(q.executed).toEqual([]);
+  });
+  it("đã duyệt nút Gửi mà lúc sắp nhấp chỗ đó thành thứ khác hoặc không đọc được nữa: KHÔNG nhấp; chỉ chậm một nhịp thì vẫn nhấp", async () => {
+    for (const level of ["ask-high", "ask-medium"] as const) for (const later of [null, btn(""), btn("Lưu")]) {
+      const r = withTarget(rig(level), [btn("Gửi"), later]); expect(await call(r, "click", { x: 1, y: 1 })).toMatchObject({ ok: false, code: "focus-changed" }); expect(r.approvals).toHaveLength(1); expect(r.executed).toEqual([]);
+    }
+    const slow = withTarget(rig("ask-high"), [btn("Gửi"), btn(""), btn("Gửi")]); expect((await call(slow, "click", { x: 1, y: 1 })).ok).toBe(true); expect(slow.approvals).toHaveLength(1);
+  });
+  it("toạ độ sai hoặc cửa sổ quyền quản trị: báo ngay, KHÔNG bắt người dùng duyệt một việc không chạy được", async () => {
+    const r = withTarget(rig("ask-medium"), [new ExecError("invalid", "coordinate (9999, 1) is outside the screen")]); expect(await call(r, "click", { x: 9999, y: 1 })).toMatchObject({ code: "invalid" }); expect(r.approvals).toEqual([]); expect(r.executed).toEqual([]);
+  });
+});
+
+describe("guard: đang giữ nút chuột thì không được hiện thẻ (người dùng bấm thẻ sẽ thả đồ vào sai chỗ)", () => {
+  it("mức hỏi mọi việc: left_mouse_down lẻ bị từ chối kèm cách khác; trong một lô thì chạy", async () => {
+    const r = rig("ask-medium"); const g = createGuard(r.deps); const down = { action: "left_mouse_down", coordinate: [1, 1] };
+    expect(await g.handle("computer", down)).toMatchObject({ ok: false, code: "unsupported", message: expect.stringMatching(/left_click_drag.*batch/) }); expect(r.approvals).toEqual([]);
+    expect((await g.handle("batch", { actions: [down, { action: "mouse_move", coordinate: [5, 5] }, { action: "left_mouse_up" }] })).ok).toBe(true); expect(r.approvals).toHaveLength(1); expect(r.executed).toEqual(["mouse_button", "move", "mouse_button"]);
+  });
+  it("mức chỉ hỏi việc cao: đang giữ mà bước kế cần hỏi → nhả chuột trước, không hiện thẻ", async () => {
+    const r = rig("ask-high"); r.ex.release = vi.fn(async () => undefined); const g = createGuard(r.deps);
+    await g.handle("computer", { action: "left_mouse_down", coordinate: [1, 1] }); r.set.focus = { windowTitle: "Windows Security" };
+    expect(await g.handle("computer", { action: "left_mouse_up" })).toMatchObject({ ok: false, code: "blocked", message: expect.stringMatching(/released/) }); expect(r.ex.release).toHaveBeenCalledTimes(1); expect(r.approvals).toEqual([]);
+    r.set.focus = null; expect((await g.handle("computer", { action: "left_click", coordinate: [1, 1] })).ok).toBe(true);
   });
 });
 

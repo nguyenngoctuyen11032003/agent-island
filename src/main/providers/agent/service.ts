@@ -6,6 +6,7 @@ import {
 } from "../../../core/agent-mode";
 import { agentSystemPrompt, chatWorkPrompt, claudeAgentArgs, codexAgentArgs, computerSystemPrompt, MAX_TASK_CHARS, type CuMcp } from "../../../core/agent-mode-args";
 import { codexServerArgs, type CodexServerCfg } from "../../../core/agent-mode-codex";
+import { isQuestion } from "../../../core/auto-ground";
 import type { AgentImage, AgentWire } from "../../../core/agent-mode-parse";
 import type { ActiveChatTask } from "../../app/computer-task";
 import type { Resolved } from "../binary";
@@ -66,6 +67,8 @@ export interface ApiRunOpts {
   cu: CuLink;
 }
 
+/** Bảo khoan, đợi, dừng: không bao giờ hiểu là đồng ý mở lại phiên điều khiển máy đang tạm dừng (họ bấm Tiếp tục khi sẵn sàng). */
+const HOLD_ON = /(?<!\p{L})(?:khoan|đợi|chờ|dừng|ngừng|ngưng|tạm|từ từ|wait|hold on|hold off|stop|pause)(?!\p{L})/iu;
 export type StartInput = { task: string; cwd: string; level?: AgentLevel; cu?: boolean; route?: "cli" | "api"; provider?: "auto" | AgentProvider;
   /**
    * Việc thao tác máy gọi từ trợ lý chat: không cần bật Chế độ làm việc (cổng là công tắc Điều khiển máy + phiên người dùng đồng ý),
@@ -257,7 +260,7 @@ export class AgentService {
   private join(inp: StartInput): StartResult | null {
     const r = this.run;
     if (!r || r.ended || !STEERABLE.includes(r.state) || !this.belongs(r, inp)) return null;
-    return this.steer(inp.task).ok ? { ok: true, id: r.id, steered: true } : null;
+    return this.steerIn(inp.task).ok ? { ok: true, id: r.id, steered: true } : null;
   }
 
   private enqueue(inp: StartInput): StartResult {
@@ -449,6 +452,15 @@ ${task}`;
 
   /** Chen thêm yêu cầu vào việc đang chạy (hoặc nối tiếp nếu vừa xong lượt). `convId`: chỉ khi việc đó thuộc đúng cuộc trò chuyện. */
   steer(text: unknown, convId?: string): { ok: boolean; code?: string } {
+    const res = this.steerIn(text, convId);
+    // Đây là lời của chính người dùng: nếu họ vừa chạm máy làm phiên tạm dừng để gõ câu này thì làm tiếp luôn. (Hành động đang giữ không tự chạy: trợ lý phải nhìn lại màn hình trước.)
+    // Từ chat (`convId`) thì mô hình mới là bên chọn "thêm vào việc này": câu hỏi của người dùng không tính là đồng ý làm tiếp, thẻ Tiếp tục vẫn chờ họ bấm.
+    if (res.ok && this.run?.cu && !this.run.ended && !(typeof text === "string" && HOLD_ON.test(text.normalize("NFC"))) && !(convId !== undefined && typeof text === "string" && isQuestion(text))) this.d.cu.resume?.();
+    return res;
+  }
+
+  /** Như `steer` nhưng không đụng phiên điều khiển máy (yêu cầu do trợ lý giao lại cũng đi đường này). */
+  private steerIn(text: unknown, convId?: string): { ok: boolean; code?: string } {
     const o = this.opening;
     if (o && !o.cancelled && convId !== undefined && o.inp.convId === convId) {
       const t = typeof text === "string" ? text.trim().slice(0, MAX_TASK_CHARS) : "";

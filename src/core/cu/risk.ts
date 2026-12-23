@@ -4,10 +4,11 @@
  *
  *  low     chụp / phóng to vùng ảnh / vị trí con trỏ / di chuột / cuộn / đợi / liệt kê cửa sổ / wait_for / read_text (chỉ đọc UIA, che bí mật, bỏ ô mật khẩu)
  *  medium  nhấp (kể cả nhấn/nhả nút chuột), kéo, vẽ (draw), gõ chữ thường, phím thường, mở ứng dụng, chuyển cửa sổ, clipboard (đọc/ghi), ui_invoke, ui_set_value
- *  high    tổ hợp hệ thống (Win+R, Alt+F4, Ctrl+Shift+Esc, Ctrl+W/Q…), gõ vào ô mật khẩu/UAC/cài đặt bảo mật, vào shell, lệnh phá hủy
+ *  high    gửi/đăng, xóa, trả tiền (theo tên nút hoặc ô soạn tin, xem intent.ts); tổ hợp hệ thống (Win+R, Alt+F4, Ctrl+Shift+Esc, Ctrl+W/Q…), gõ vào ô mật khẩu/UAC/cài đặt bảo mật, vào shell, lệnh phá hủy
  *  blocked không bao giờ chạy (kể cả khi người dùng duyệt): Ctrl+Alt+Del, Win+L, mở tệp thực thi/đường dẫn tuỳ ý, desktop bảo mật
  */
 import { classifyDanger } from "../danger";
+import { intentOf, type TargetInfo } from "./intent";
 import { isModifier } from "./keys";
 import type { CuAction, Risk } from "./types";
 
@@ -32,7 +33,7 @@ export interface FocusInfo {
 
 export interface RiskAssessment {
   risk: Risk;
-  /** Mã lý do (ổn định; giao diện dịch): medium | high | high:hotkey | high:shell | high:password | high:uac | high:data-loss | high:security | high:danger-text | blocked:* */
+  /** Mã lý do (ổn định; giao diện dịch): medium | high | high:send | high:delete | high:purchase | high:hotkey | high:shell | high:password | high:uac | high:data-loss | high:security | high:danger-text | blocked:* */
   reasons: string[];
   /** Hành động động tới dữ liệu nhạy cảm: KHÔNG ghi chữ đã gõ vào nhật ký, chỉ độ dài. */
   sensitive: boolean;
@@ -122,7 +123,27 @@ function textContentReasons(t: string): string[] {
   return r;
 }
 
-export function classifyAction(a: CuAction, focus?: FocusInfo | null): RiskAssessment {
+const RISK_RANK: Record<Risk, number> = { low: 0, medium: 1, high: 2, blocked: 3 };
+
+/**
+ * Rủi ro của một hành động theo ô đang nhận phím (`focus`) và điều khiển/cửa sổ dưới điểm nhấp (`target`). `target` chỉ có thể NÂNG mức, không bao giờ hạ:
+ * cửa sổ nằm dưới con trỏ có thể khác cửa sổ đang ở trước (nhấp thẳng vào cửa sổ bảo mật phía sau).
+ */
+export function classifyAction(a: CuAction, focus?: FocusInfo | null, target?: TargetInfo | null): RiskAssessment {
+  const base = classifyByFocus(a, focus);
+  if (base.risk === "blocked" || a.type === "batch") return base;
+  const extra: string[] = [];
+  if (target && base.risk !== "low") {
+    const under: FocusInfo = { windowTitle: target.windowTitle, processName: target.exe };
+    if (isUacWindow(under)) extra.push("high:uac"); else if (isSecurityWindow(under)) extra.push("high:security");
+  }
+  const intent = intentOf(a, focus, target);
+  if (intent) extra.unshift(intent);
+  if (!extra.length) return base;
+  return { risk: "high", reasons: [...new Set([...extra, ...(base.risk === "high" ? base.reasons : [])])], sensitive: base.sensitive };
+}
+
+function classifyByFocus(a: CuAction, focus?: FocusInfo | null): RiskAssessment {
   const f = focus ?? null;
   const done = (risk: Risk, reasons: string[], sensitive = false): RiskAssessment => ({ risk, reasons, sensitive });
 
@@ -161,8 +182,7 @@ export function classifyAction(a: CuAction, focus?: FocusInfo | null): RiskAsses
     case "batch": {
       // Người gác chạy và phân loại TỪNG bước ngay trước khi chạy (ô focus có thể đổi giữa chừng); đây chỉ là mức xấu nhất theo ô focus hiện tại, để mô tả/kiểm thử.
       let worst: RiskAssessment = done("low", []);
-      const rank: Record<Risk, number> = { low: 0, medium: 1, high: 2, blocked: 3 };
-      for (const st of a.steps) { const r = classifyAction(st, f); if (rank[r.risk] > rank[worst.risk]) worst = r; if (r.sensitive) worst = { ...worst, sensitive: true }; }
+      for (const st of a.steps) { const r = classifyAction(st, f); if (RISK_RANK[r.risk] > RISK_RANK[worst.risk]) worst = r; if (r.sensitive) worst = { ...worst, sensitive: true }; }
       return worst;
     }
     case "click": case "drag": case "draw": case "mouse_button": {
