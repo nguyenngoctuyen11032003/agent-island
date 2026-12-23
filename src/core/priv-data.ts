@@ -60,7 +60,7 @@ export const DATA_RULES: readonly DataRule[] = [
   R("cli-token", /^island-cli\.json$/, "secrets", { secret: true, export: "none", skip: "secret" }),
   R("calendar-accounts", /^calendar-accounts\.json$/, "calendar", { secret: true, export: "none", skip: "encrypted" }),
   R("calendar-accounts-cache", /^calendar-accounts-cache\.json$/, "calendar", { secret: true, export: "none", skip: "encrypted" }),
-  R("calendar-ical-links", /^calendars\.json$/, "calendar", { secret: true, export: "none", skip: "encrypted" }),
+  R("calendar-ical-links", /^calendars\.json(?:\.bak|\.corrupt)?$/, "calendar", { secret: true, export: "none", skip: "encrypted" }),
   R("remote-envs", /^remote-envs\.json$/, "secrets", { secret: true, export: "none", skip: "secret" }),
   R("paired-devices", /^paired-devices\.json$/, "secrets", { secret: true, export: "none", skip: "secret" }),
   R("vault-key", /^vault\.key(?:\.bak)?(?:\.unreadable-\d+)?$/, "secrets", { secret: true, export: "none", skip: "encrypted" }),

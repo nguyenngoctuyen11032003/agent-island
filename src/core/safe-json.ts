@@ -117,12 +117,15 @@ const DATA_LABELS: Record<string, readonly [string, string]> = {
   focus: ["Thống kê tập trung", "Focus stats"], clip: ["Lịch sử clipboard", "Clipboard history"],
   "perm-rules": ["Quy tắc quyền", "Permission rules"], remind: ["Nhắc việc", "Reminders"], tasks: ["Việc cần làm", "Tasks"], shelf: ["Kệ thả", "Shelf"],
   "calendar-tokens": ["Tài khoản lịch", "Calendar accounts"], "assistant-secrets": ["Khóa API của trợ lý", "Assistant API key"], schedule: ["Lịch hẹn của trợ lý", "Assistant schedule"],
+  calendars: ["Link lịch đã dán", "Calendar links"], "calendar-extras": ["Tùy chỉnh lịch", "Calendar preferences"], "calendar-dismissed": ["Nhắc lịch đã bỏ qua", "Dismissed reminders"], "calendar-cache": ["Bản lưu tạm của lịch", "Calendar cache"],
 };
 export const dataLabel = (id: string, vi: boolean): string => DATA_LABELS[id]?.[vi ? 0 : 1] ?? id;
 
 /** Dữ liệu tạm, tự dựng lại từ hook/hoạt động kế tiếp (phiên agent đang chạy): mất không đáng làm người dùng hoảng. */
 const REBUILDABLE: ReadonlySet<string> = new Set(["sessions"]);
 export const isRebuildable = (id: string): boolean => REBUILDABLE.has(id);
+/** Bản lưu tạm tải lại được từ máy chủ: hỏng cũng không có gì để người dùng làm, không bật thông báo (trang Sức khỏe vẫn ghi). */
+export const isCacheOnly = (id: string): boolean => id === "calendar-cache";
 /** Mất dữ liệu vì khóa mã hóa đổi (không phải tệp hỏng): thường do thư mục dữ liệu của app (userData/`Local State`) bị tạo lại hoặc đổi tài khoản Windows. */
 export const isKeyChangeLoss = (ev: RecoveryLike): boolean => ev.kind === "lost" && ev.problem === "undecryptable";
 

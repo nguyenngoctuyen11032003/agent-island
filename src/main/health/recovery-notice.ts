@@ -1,4 +1,4 @@
-import { dataLabel, isKeyChangeLoss, isRebuildable, keyChangeMessage, recoveryMessage, type RecoveryLike } from "../../core/safe-json";
+import { dataLabel, isCacheOnly, isKeyChangeLoss, isRebuildable, keyChangeMessage, recoveryMessage, type RecoveryLike } from "../../core/safe-json";
 
 /**
  * Báo người dùng khi dữ liệu vừa được khôi phục từ bản sao lưu (hoặc bị mất): MỘT thông báo hệ thống cho mỗi đợt.
@@ -32,7 +32,8 @@ const MAX_NAMES = 4;
  * Câu thông báo cho một đợt sự cố (đã khử trùng). Một sự cố → câu chi tiết; nhiều → tóm tắt + trỏ tới trang Sức khỏe.
  * Mất dữ liệu vì khóa mã hóa đổi được tách riêng (nêu nguyên nhân, không gọi là "hỏng"); phần dựng lại được (phiên agent) không báo. Trả "" nếu không còn gì đáng báo.
  */
-export function noticeText(events: readonly NoticeEvent[], vi: boolean): string {
+export function noticeText(all: readonly NoticeEvent[], vi: boolean): string {
+  const events = all.filter((e) => !isCacheOnly(e.label));
   const keyLoss = events.filter((e) => isKeyChangeLoss(e) && !isRebuildable(e.label));
   const rest = events.filter((e) => !isKeyChangeLoss(e));
   const parts: string[] = [];
