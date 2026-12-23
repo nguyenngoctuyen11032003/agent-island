@@ -1,3 +1,4 @@
+import { attachClickRescue } from "./click-rescue";
 import { app, BrowserWindow, screen, type Display } from "electron";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
@@ -71,6 +72,7 @@ export function createIslandWindow(): BrowserWindow {
   win.setAlwaysOnTop(true, "screen-saver");
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   win.setIgnoreMouseEvents(true, { forward: true });
+  attachClickRescue(win);
   // Island hiện: không giảm tốc (hoạt ảnh mượt, nhận tin tức thì). Island ẩn (toàn màn hình...): cho Chromium giảm tốc và báo
   // document.hidden để các vòng poll ở renderer dừng (A8-08). backgroundThrottling:false cố định sẽ khiến document.hidden không bao giờ đúng.
   // Trừ khi trợ lý đang nói chuyện (Live): ẩn cửa sổ mà bị giảm tốc thì barge-in/hẹn giờ của Live chạy 1 lần/giây, hội thoại hỏng âm thầm.
@@ -148,8 +150,10 @@ export function positionWindow(win: BrowserWindow, s: Settings) {
 
 /**
  * Đưa cửa sổ lên trước mặt người dùng một cách chắc chắn.
- * Island không nhận focus (focusable: false) nên app không phải "ứng dụng đang dùng":
- * Windows chặn focus() thường. Khôi phục nếu thu nhỏ, hiện, rồi nâng tạm lên trên cùng.
+ * Island không nhận focus (focusable: false) nên app không phải "ứng dụng đang dùng": Windows chặn focus() thường,
+ * và isFocused() vẫn có thể trả true (đo trên bản cài: Notepad giữ tiền cảnh, Cài đặt bị xếp ra sau). Vì vậy không
+ * hạ "trên cùng" theo giờ hay theo isFocused(): giữ tới khi người dùng đã vào cửa sổ rồi rời đi (blur).
+ * Nghe blur trễ một nhịp để không bắt nhầm lần nhả focus trong lúc đang mở.
  */
 export function bringToFront(win: BrowserWindow) {
   if (win.isDestroyed()) return;
@@ -159,7 +163,15 @@ export function bringToFront(win: BrowserWindow) {
   win.show();
   win.focus();
   win.moveTop();
-  setTimeout(() => { if (!win.isDestroyed()) win.setAlwaysOnTop(false); }, 250);
+  setTimeout(() => releaseOnBlur(win), 250);
+}
+
+const waitingBlur = new WeakSet<BrowserWindow>();
+
+function releaseOnBlur(win: BrowserWindow): void {
+  if (win.isDestroyed() || waitingBlur.has(win)) return;
+  waitingBlur.add(win);
+  win.once("blur", () => { waitingBlur.delete(win); if (!win.isDestroyed()) win.setAlwaysOnTop(false); });
 }
 
 /**

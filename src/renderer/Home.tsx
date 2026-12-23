@@ -1,4 +1,6 @@
+import { useRef } from "react";
 import type { Snapshot } from "../core/types";
+import { heldRows } from "../core/held-rows";
 import { MediaCard, type MediaState } from "./MediaTab";
 import { PermCard } from "./Notice";
 import type { View } from "./Expanded";
@@ -45,13 +47,16 @@ export function Home({ snap, now, openView, setToast }: { snap: Snapshot; now: n
   // Phiên chính theo thứ tự ưu tiên của bảng (cần bạn > đang chạy > xong): agent phụ và phiên chạy nền không chiếm chỗ.
   const live = on("agents") ? board.items : [];
   const perms = on("agents") ? snap.permissions : [];
+  // Số hàng phiên giữ nguyên suốt lần mở trang: dock nằm dưới thẻ này, thêm/bớt phiên không được đẩy nút chạy dưới con trỏ.
+  const rowsRef = useRef(0);
+  const rows = (rowsRef.current = heldRows(rowsRef.current, live.length));
   const sysAlert = !!sys && (sys as SystemState & { hot?: boolean }).hot === true;
   const nextSched = sched?.items.slice().sort((a, b) => a.at - b.at)[0];
   const due = sched?.due ?? [];
   const inCall = !!call && call.apps.length > 0;
   const timer = !!pomo && pomo.mode !== "idle";
 
-  const cards = [due.length, perms.length, live.length, media ? 1 : 0, inCall ? 1 : 0, timer ? 1 : 0, sysAlert ? 1 : 0, nextSched ? 1 : 0].reduce((a, b) => a + b, 0);
+  const cards = [due.length, perms.length, rows, media ? 1 : 0, inCall ? 1 : 0, timer ? 1 : 0, sysAlert ? 1 : 0, nextSched ? 1 : 0].reduce((a, b) => a + b, 0);
 
   const focus = async (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
@@ -122,12 +127,12 @@ export function Home({ snap, now, openView, setToast }: { snap: Snapshot; now: n
         </section>
       )}
 
-      {live.length > 0 && (
+      {rows > 0 && (
         <section className="card agents-card">
           <div className="card-head"><Icon name="agent" size={13} /><span>{t("agents")}</span>
-            <span className="lz-strip" aria-hidden="true">{live.slice(0, 12).map((it) => <i key={it.sessionId} className={it.status} />)}</span><span className="grow" /><button className="link" onClick={() => openView("agents")}>{t("seeAll")}</button></div>
+            <span className="lz-strip" aria-hidden="true">{live.slice(0, 12).map((it) => <i key={it.sessionId} className={it.status} />)}</span><span className="grow" />{live.length > rows && <span className="sub">+{live.length - rows}</span>}<button className="link" onClick={() => openView("agents")}>{t("seeAll")}</button></div>
           <ul className="rows">
-            {live.slice(0, 4).map((it) => {
+            {live.slice(0, rows).map((it) => {
               const line = statusLine(it, bt);
               const st = avatarState(it);
               return (
@@ -142,8 +147,13 @@ export function Home({ snap, now, openView, setToast }: { snap: Snapshot; now: n
                 </li>
               );
             })}
+            {Array.from({ length: Math.max(0, rows - live.length) }, (_, i) => (
+              <li key={`empty-${i}`} className="row agent-row row-empty" aria-hidden="true" style={{ visibility: "hidden", pointerEvents: "none" }}>
+                <AgentAvatar state="idle" label="" />
+                <div className="grow"><div className="title">&nbsp;</div><div className="sub">&nbsp;</div></div>
+              </li>
+            ))}
           </ul>
-          {live.length > 4 && <div className="sub">+{live.length - 4}</div>}
         </section>
       )}
 
