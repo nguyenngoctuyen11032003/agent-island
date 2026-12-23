@@ -1,8 +1,9 @@
 // Transcript: đếm token không hụt, tên phiên không vỡ chữ, và dấu vết "lượt đã dừng" khi hook không báo (Esc, từ chối ở terminal, mất Stop).
-import { appendFileSync, mkdtempSync, rmSync, truncateSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { CodexLocalScanner } from "../../src/adapters/quota-scan";
 import { TranscriptReader, turnHint } from "../../src/adapters/transcript";
 import { codexLineDelta } from "../../src/core/quota-local";
 import { reduce } from "../../src/core/reducer";
@@ -124,10 +125,19 @@ describe("mất Stop sau khi từ chối một lệnh ở terminal", () => {
   });
 });
 
-describe("token Codex của tệp bắt đầu bằng số tích lũy (phiên nối tiếp/tách nhánh)", () => {
+describe("token Codex khi tệp quá lớn, chỉ đọc phần đuôi", () => {
   const rec = (total: number, last?: number) => JSON.stringify({ timestamp: iso(T0), type: "event_msg", payload: { type: "token_count", info: { total_token_usage: { total_tokens: total }, ...(last !== undefined ? { last_token_usage: { total_tokens: last } } : {}) } } });
-  it("bản ghi đầu chỉ cộng phần của lượt đó, không cộng cả lịch sử phiên cũ", () => {
-    const p = { total: 0 };
+  it("bộ quét thật: tệp vượt trần thì bản ghi đầu chỉ cộng phần của lượt đó, không cộng cả phần không đọc", async () => {
+    const home = mkdtempSync(join(tmpdir(), "cdx-")), d = new Date(), p2 = (n: number) => String(n).padStart(2, "0");
+    const day = join(home, "sessions", String(d.getFullYear()), p2(d.getMonth() + 1), p2(d.getDate())); mkdirSync(day, { recursive: true });
+    const row = (total: number, last: number) => rec(total, last).replace(iso(T0), new Date().toISOString());
+    writeFileSync(join(day, "rollout-a.jsonl"), [row(480_000, 480_000), "x".repeat(20_000), row(500_000, 20_000), row(530_000, 30_000)].join("\n") + "\n");
+    const today = async (maxFileBytes: number) => { const s = new CodexLocalScanner(home, { maxFileBytes }); for (let i = 0; i < 20 && (await s.tick(Date.now())).more; i++); return s.summary().d7; };
+    try { expect(await today(4000)).toBe(50_000); expect(await today(1 << 20)).toBe(530_000); } finally { rmSync(home, { recursive: true, force: true }); }
+  });
+  it("đọc từ đuôi: bản ghi đầu lấy last_token_usage; đọc từ đầu tệp thì lấy tổng", () => {
+    expect(codexLineDelta(rec(500_000, 20_000), { total: 0 })?.tokens).toBe(500_000);
+    const p = { total: 0, tail: true };
     expect(codexLineDelta(rec(500_000, 20_000), p)?.tokens).toBe(20_000);
     expect(codexLineDelta(rec(530_000, 30_000), p)?.tokens).toBe(30_000);
   });
