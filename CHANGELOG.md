@@ -17,7 +17,7 @@
 
 ### Trợ lý nhanh và chủ động hơn (2026-12-23)
 
-- **Trả lời nhanh hơn khi gõ chữ:** Claude và Codex giữ phiên giữa các câu và khởi động sẵn khi bạn bắt đầu gõ. Đo thật: Claude (Sonnet) từ khoảng 4 giây còn khoảng 1,6 giây cho câu ngắn; Codex từ khoảng 7 giây còn 1,6 đến 2,5 giây từ câu thứ hai, chữ hiện dần thay vì ra một lần ở cuối. Quyền không đổi: Codex vẫn chỉ đọc, không mạng, không dùng plugin/hook/MCP của bạn; phiên không mở được thì tự quay về cách cũ.
+- **Trả lời nhanh hơn khi gõ chữ:** Claude và Codex giữ phiên giữa các câu và khởi động sẵn khi bạn bắt đầu gõ. Đo thật: Claude (Sonnet) từ khoảng 4 giây còn khoảng 1,6 giây cho câu ngắn; Codex từ khoảng 7 giây còn 1,6 đến 2,5 giây từ câu thứ hai, chữ hiện dần thay vì ra một lần ở cuối. Quyền không đổi: Codex vẫn chỉ đọc, không mạng, không dùng plugin/hook/MCP của bạn; phiên không mở được, hoặc bạn có luật chạy lệnh riêng trong `~/.codex/rules`, thì tự quay về cách cũ.
 - **Nhờ rõ thì làm ngay:** mở ứng dụng, hẹn giờ, nhắc việc, ghi chú, tìm kiếm, giao cho agent chạy luôn khi chính bạn yêu cầu (tắt được bằng "Tự làm khi được giao"). Đề xuất không có gốc trong lời bạn, ví dụ do thư hay trang web cài vào, vẫn chờ bạn bấm.
 - **"Mở Chrome"** từ ô chat và giọng nói mở đúng ứng dụng (trước đây bị chính quy tắc an toàn chặn).
 - **"Mở phiên payment-api"** đưa đúng cửa sổ của phiên agent lên trước.
