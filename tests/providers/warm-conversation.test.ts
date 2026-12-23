@@ -7,6 +7,10 @@ import { ChatController } from "../../src/main/chat-controller";
 import { ChatStore } from "../../src/main/chat-store";
 import { createClaudeProvider } from "../../src/main/providers/claude-cli";
 import { createCodexProvider } from "../../src/main/providers/codex-cli";
+import { createAssistant } from "../../src/main/modules/assistant";
+import { ProviderRegistry } from "../../src/main/providers/registry";
+import { initProviders } from "../../src/main/providers/runtime";
+import { ASSISTANT_DEFAULTS } from "../../src/main/settings-fragments/assistant";
 
 /** Bắt đầu gõ ở cuộc trò chuyện KHÁC: phần khởi động phải xong trong lúc gõ, không dồn vào lúc bấm gửi. */
 const undo: Array<() => void> = [];
@@ -103,5 +107,10 @@ describe.each(["claude", "codex"] as const)("im lặng quá một phút rồi d�
     const late = new Promise<string>((r) => setTimeout(() => r("chờ"), 1500));
     expect(await Promise.race([p.detectFast!().then((s) => s.loggedIn), late])).toBe(true);
     expect(await Promise.race([p.warm!({ live: "text", system: "S" }).then(() => "xong"), late])).toBe("xong");
+    // Cả đường thật của app (bắt đầu gõ → assistant.warmLive), không chỉ riêng provider.
+    const st = { assistantWeb: false, assistantModel: "", assistantProvider: "cli", assistantDailyTokens: 0, assistantWithAgents: false, modules: {}, features: { assistant: { ...ASSISTANT_DEFAULTS } } };
+    const a = createAssistant(() => undefined, () => [], () => st as never);
+    initProviders(() => st as never, { registry: new ProviderRegistry({ claude: p, codex: p }) });
+    expect(await Promise.race([a.warmLive({ mode: "text", provider: id, projects: [] }).then(() => "xong"), late])).toBe("xong");
   });
 });

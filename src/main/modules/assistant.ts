@@ -508,7 +508,9 @@ export function createAssistant(emit: (ev: unknown) => void, getSessions: () => 
     const provider: ProviderId = o.provider ?? a.provider, mode = o.mode ?? "voice";
     const { known } = projectsFor(mode, o.convId, !o.convId, o.projects);
     const reg = registry();
-    const ps = await reg.get(provider).detect().catch(() => null);
+    const main = reg.get(provider);
+    // detectFast: sau vài phút im lặng không bắt phần dựng sẵn chờ CLI báo lại trạng thái đăng nhập.
+    const ps = await (main.detectFast ? main.detectFast() : main.detect()).catch(() => null);
     const usable = !!ps && ps.installed && ps.loggedIn !== false;
     const target: ProviderId = usable ? provider : provider === "claude" ? "codex" : "claude";
     await reg.get(target).warm?.({ live: mode, system: systemOf(st, mode, known, target), ...(o.convId ? { convId: o.convId } : {}), model: target === provider ? (o.model ?? a.models[target]) : a.models[target], effort: target === provider ? (o.effort ?? (a.effort || undefined)) : undefined });
