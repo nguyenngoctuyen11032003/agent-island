@@ -963,7 +963,9 @@ button.pill:active { transform: scale(.97); opacity: .9; transition-duration: .0
    --hit-w / --hit-h chỉnh được: nơi các nút sát nhau (dock đông, hàng nhỏ) chỉ mở rộng theo chiều dọc để vùng bấm không đè lên nút bên cạnh. */
 .dock-btn, .icon-btn, .send-btn, .orb, .live-btn, .ctl, .ai-ib, .ai-tool, .ai-send, .chip-btn, .seg button, .hist-toggle, .pm-btn, .fh-go { position: relative; }
 .dock-btn::after, .icon-btn::after, .send-btn::after, .orb::after, .live-btn::after, .ctl::after, .ai-ib::after, .ai-tool::after, .ai-send::after, .chip-btn::after, .seg button::after, .hist-toggle::after, .pm-btn::after, .fh-go::after {
-  content: ""; position: absolute; left: 50%; top: 50%; width: var(--hit-w, max(100%, var(--ai-hit))); height: var(--hit-h, max(100%, var(--ai-hit))); transform: translate(-50%, -50%); }
+  content: ""; position: absolute; inset: calc((100% - var(--hit-h, max(100%, var(--ai-hit)))) / 2) calc((100% - var(--hit-w, max(100%, var(--ai-hit)))) / 2); }
+/* Chỉ dùng `inset` (không width/height/transform): nơi khác ghi đè bằng `inset` riêng thì đúng là vùng đó. Trước đây luật cũ còn translate(-50%, -50%)
+   nên mọi vùng ghi đè (Trợ lý: mở rộng, cuộc mới, micro, gửi) lệch lên trên và sang trái 22 px, bấm nửa phải nút "Mở rộng khung" lại trúng "Cuộc trò chuyện mới". */
 .icon-btn:not(.round), .chip-btn, .seg button, .hist-toggle, .pm-btn { --hit-w: 100%; }
 .dock:has(> .dock-btn:nth-child(10)) .dock-btn { --hit-w: calc(100% + 3px); }
 .dock:has(> .dock-btn:nth-child(13)) .dock-btn { --hit-w: calc(100% + 2px); }

@@ -11,6 +11,7 @@ import { Icon } from "./icons";
 import { useMeasured } from "./useMeasured";
 import { DUR } from "./design/tokens";
 import { useDockScroll } from "./useDockScroll";
+import { useSteadyPress } from "./input/steady-press";
 import { tabMemory } from "./island/tab-memory";
 import { KeyHints } from "./input/KeyHints";
 import { FeatureBoundary } from "./FeatureBoundary";
@@ -130,6 +131,7 @@ export function Expanded({ snap, pinned, view, target, setView, focusSignal, aut
   const dockRef = useRef<HTMLDivElement>(null);
   const dockScrollRef = useRef<HTMLDivElement>(null);
   useDockScroll(dockScrollRef, goal);
+  useSteadyPress(dockRef);
   const [rov, setRov] = useState<string | null>(null);
   const dockIds = [...dock.filter((b) => b.show).map((b) => b.id as string), "settings", "pin"];
   const tabbable = rov && dockIds.includes(rov) ? rov : dockIds.includes(goal) ? goal : dockIds[0];
