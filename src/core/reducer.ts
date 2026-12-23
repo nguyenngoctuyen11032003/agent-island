@@ -73,10 +73,11 @@ export function reduce(prev: Session | undefined, e: AgentEvent): Session {
 
     case "prompt":
       if (!timelineOnly) {
-        s.state = "running";
+        const kept = e.synthetic === true && subWaiting(s); // tác vụ nền báo kết quả: không phải bạn trả lời
+        s.state = kept ? "waiting" : "running";
         s.turnStartedAt = e.ts;
         s.doneAt = undefined;
-        clearWait(s);
+        if (!kept) clearWait(s);
         s.failure = undefined;
         s.followUp = undefined;
         s.currentAction = undefined;
@@ -190,15 +191,16 @@ export function reduce(prev: Session | undefined, e: AgentEvent): Session {
 
     case "turn_stop":
       if (!timelineOnly && s.state !== "ended") {
-        s.state = "done";
         s.doneAt = e.ts;
         s.currentAction = undefined;
-        clearWait(s);
         if (e.ok === false) s.failure = { at: e.ts, ...(e.message ? { message: e.message } : {}) };
         s.followUp = e.followUp && e.ok !== false ? { at: e.ts, kind: e.followUp.kind, excerpt: e.followUp.excerpt } : undefined;
         // Hook Stop có thể xong trong khi subagent nền vẫn chạy: chỉ đóng mục của agent chính, giữ mục của subagent còn mở.
         closeOpenItems(s, e.ts, true);
         if (e.backgroundTasks) reconcileSubagents(s, e);
+        // Agent chính xong nhưng agent phụ nền vẫn đang xin quyền ở terminal: vẫn "cần bạn"; trả lời xong thì về "xong".
+        if (subWaiting(s)) s.state = "waiting";
+        else { s.state = "done"; clearWait(s); }
       }
       addItem(s, { kind: "stop", ts: e.ts, label: e.message ? `Xong: ${e.message}` : "Xong lượt", depth: 0 }, e);
       break;
@@ -508,6 +510,9 @@ const resumeState = (s: Session): "done" | "running" => (s.doneAt !== undefined 
 
 /** Sự kiện công cụ của AGENT PHỤ khi agent chính đã dừng hẳn (xong lượt, hoặc bị ngắt sau khi đã có lượt). */
 const mainParked = (s: Session, e: AgentEvent): boolean => !!e.agentId && (s.state === "done" || (s.state === "idle" && s.turnStartedAt !== undefined));
+
+/** Bên đang chờ bạn là một agent phụ còn chạy (không phải agent chính). */
+const subWaiting = (s: Session): boolean => s.state === "waiting" && !!s.waitingAgentId && s.subagents.some((x) => x.id === s.waitingAgentId && x.endedAt === undefined);
 
 /** Lượt dừng mà không xong (Esc, bị ngắt): về rảnh, không bịa "xong"; agent phụ nền giữ nguyên. */
 function stopTurn(s: Session, ts: number) {

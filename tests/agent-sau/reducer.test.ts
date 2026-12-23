@@ -260,3 +260,19 @@ describe("máy ngủ khi agent phụ đang chạy", () => {
     expect(tick(s, { now: wake + 5 * 3_600_000, staleMs: STALE, pidAlive: true, awakeSince: wake }).subagents[0]!.endReason).toBe("expired");
   });
 });
+
+describe("agent phụ nền xin quyền ở terminal (island không giữ thẻ) khi agent chính xong lượt", () => {
+  const asking = () => run([ev("prompt", T0), ev("subagent_start", T0 + 10, { agentId: "a" }), ev("tool_start", T0 + 500, { agentId: "a", toolName: "Bash", toolUseId: "t" }), ev("notification", T0 + 900, { agentId: "a", notificationType: "permission_prompt", message: "Xin quyền: Bash" })]);
+  const tasks = [{ id: "a", type: "subagent", status: "running" }];
+  it("vẫn 'cần bạn' sau Stop và sau tin tác vụ nền khác; trả lời xong thì về 'xong'", () => {
+    let s = reduce(asking(), ev("turn_stop", T0 + 5000, { backgroundTasks: tasks }));
+    expect(board(s, T0 + 5100)).toMatchObject({ status: "needs", need: "permission" });
+    s = reduce(s, ev("tool_end", T0 + 9000, { agentId: "a", toolName: "Bash", toolUseId: "t", ok: true }));
+    expect(s.state).toBe("done"); expect(s.doneAt).toBe(T0 + 5000);
+    expect(reduce(asking(), ev("prompt", T0 + 5000, { synthetic: true })).state).toBe("waiting");
+    expect(reduce(asking(), ev("prompt", T0 + 5000)).state).toBe("running");
+  });
+  it("Stop cho biết agent phụ đó không còn chạy: không kẹt 'cần bạn'", () => {
+    expect(reduce(asking(), ev("turn_stop", T0 + 5000, { backgroundTasks: [] })).state).toBe("done");
+  });
+});
