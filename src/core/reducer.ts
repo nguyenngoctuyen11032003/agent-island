@@ -279,6 +279,8 @@ export interface Probe {
   pidAlive?: boolean;
   /** mtime transcript, nếu đọc được. */
   transcriptMtime?: number;
+  /** Máy vừa ngủ dậy lúc này (ms): thời gian ngủ không phải "im lặng", đếm lại từ đây trước khi kết luận phiên không còn tín hiệu. */
+  awakeSince?: number;
 }
 
 /** Sai lệch cho phép giữa đồng hồ của hook và của app trước khi coi là đồng hồ đã lùi. */
@@ -317,17 +319,18 @@ export function tick(s: Session, p: Probe): Session {
   s = expireSubagents(s, p.now, p.pidAlive);
   // Transcript vừa được ghi thì phiên vẫn đang làm việc dù hook im.
   const lastSign = Math.max(s.lastEventAt, p.transcriptMtime ?? 0);
+  const quietFrom = Math.max(lastSign, p.awakeSince ?? 0);
   // Tool còn mở (Bash/build dài): PID sống thì không stale; không rõ PID thì ngưỡng x10.
   const toolOpen = s.timeline.some((t) => t.open);
   const staleMs = toolOpen ? (p.pidAlive === true ? Infinity : Math.max(p.staleMs, Math.min(p.staleMs * TOOL_OPEN_STALE_FACTOR, TOOL_OPEN_STALE_MAX_MS))) : p.staleMs;
   // Chờ duyệt: PID sống thì chờ bao lâu cũng được; không biết PID thì không được kẹt "chờ bạn" mãi.
-  if (s.state === "waiting" && p.pidAlive !== true && p.now - lastSign > Math.max(p.staleMs * WAITING_STALE_FACTOR, WAITING_NO_PID_MIN_MS)) {
+  if (s.state === "waiting" && p.pidAlive !== true && p.now - quietFrom > Math.max(p.staleMs * WAITING_STALE_FACTOR, WAITING_NO_PID_MIN_MS)) {
     const n = clone(s);
     n.state = "stale";
     clearWait(n);
     return n;
   }
-  if (s.state === "running" && p.now - lastSign > staleMs) {
+  if (s.state === "running" && p.now - quietFrom > staleMs) {
     const n = clone(s);
     n.state = "stale";
     return n;
@@ -403,6 +406,64 @@ export function resolvePermissionWait(prev: Session): Session {
   s.state = resumeState(s);
   clearWait(s);
   return s;
+}
+
+/** Yêu cầu quyền island đang giữ hộ (broker). */
+export interface HeldPermission { id: number; sessionId: string; tool: string; createdAt: number; agentId?: string }
+
+/**
+ * Bất biến: còn yêu cầu quyền chưa trả lời thì phiên "chờ bạn", mô tả đúng yêu cầu CŨ NHẤT (khớp thẻ đang hiện).
+ * `held`: yêu cầu còn giữ của phiên này. `prev`: phiên trước sự kiện vừa áp (để giữ nguyên mốc của lần chờ đang có). Trả chính `s` nếu không đổi.
+ */
+export function holdWaiting(s: Session, held: readonly HeldPermission[], prev?: Session): Session {
+  if (s.state === "ended" || !held.length) return s;
+  const from = s.state === "waiting" ? s : prev?.state === "waiting" ? prev : undefined;
+  const oldest = held.reduce((a, b) => (b.createdAt < a.createdAt || (b.createdAt === a.createdAt && b.id < a.id) ? b : a));
+  // Lần chờ đang có thuộc về yêu cầu nào: chưa gắn thì là yêu cầu cũ nhất; yêu cầu đó đã được trả lời thì chuyển sang cái cũ nhất còn lại.
+  const same = from ? held.find((h) => h.id === from.waitingPerm) ?? (from.waitingPerm === undefined ? oldest : undefined) : undefined;
+  const p = same ?? oldest;
+  const message = `Xin quyền: ${p.tool}`;
+  const reason = waitReasonOf("permission_prompt", message);
+  const since = same ? from!.waitingSince ?? p.createdAt : p.createdAt;
+  if (s.state === "waiting" && s.waitingPerm === p.id && s.waitingMessage === message && s.waitingReason === reason && s.waitingSince === since && (s.waitingAgentId ?? "") === (p.agentId ?? "")) return s;
+  const n = clone(s);
+  n.state = "waiting";
+  n.waitingPerm = p.id;
+  n.waitingMessage = message;
+  n.waitingReason = reason;
+  n.waitingSince = since;
+  n.waitingAgentId = p.agentId;
+  if (!same) n.waitingTools = undefined;
+  if (n.hidden) n.hidden = undefined;
+  return n;
+}
+
+/**
+ * Đồng hồ máy vừa bị chỉnh `d` ms (NTP, đổi giờ tay). LÙI: dời mọi mốc của phiên theo, nếu không sự kiện mới bị coi là "cũ" (mất Stop) và thời gian
+ * đã chạy bị âm/tụt. TỚI: chỉ dời mốc của lượt đang chạy (để không cộng thêm giờ ảo, không thành "im lặng"); mốc đã xong giữ nguyên vì
+ * dấu "đã xem" so theo nó. `seen` giữ mốc gốc để vẫn loại được sự kiện trùng.
+ */
+export function shiftClock(s: Session, d: number): Session {
+  if (!d) return s;
+  const back = d < 0;
+  if (!back && s.state !== "running" && s.state !== "stale" && s.state !== "waiting") return s;
+  const mv = (t: number | undefined) => (t === undefined || t <= 0 ? t : t + d);
+  const n = clone(s);
+  const turn = s.turnStartedAt ?? s.startedAt;
+  n.lastEventAt = mv(n.lastEventAt)!;
+  n.turnStartedAt = mv(n.turnStartedAt);
+  n.aliveAt = mv(n.aliveAt);
+  n.timeline = n.timeline.map((t) => (back || t.ts >= turn ? { ...t, ts: mv(t.ts)!, ...(t.endTs !== undefined ? { endTs: mv(t.endTs) } : {}) } : t));
+  n.subagents = n.subagents.map((x) => (back || x.endedAt === undefined
+    ? { ...x, startedAt: mv(x.startedAt)!, ...(x.endedAt !== undefined ? { endedAt: mv(x.endedAt) } : {}), ...(x.lastEventAt !== undefined ? { lastEventAt: mv(x.lastEventAt) } : {}), ...(x.waiting && back ? { waiting: { ...x.waiting, since: mv(x.waiting.since)! } } : {}) } : x));
+  if (!back) return n;
+  n.startedAt = mv(n.startedAt)!;
+  n.doneAt = mv(n.doneAt);
+  n.endedAt = mv(n.endedAt);
+  n.waitingSince = mv(n.waitingSince);
+  if (n.followUp) n.followUp = { ...n.followUp, at: mv(n.followUp.at)! };
+  if (n.failure) n.failure = { ...n.failure, at: mv(n.failure.at)! };
+  return n;
 }
 
 /** Hết chờ thì về đâu: agent chính đã xong lượt (agent phụ nền mới là bên chờ) → "xong"; còn lại → đang chạy. */

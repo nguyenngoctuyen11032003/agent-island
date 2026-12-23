@@ -1,5 +1,6 @@
 import { existsSync, rmSync, statSync } from "node:fs";
-import { reduce, resolvePermissionWait, tick } from "../core/reducer";
+import { holdWaiting, reduce, resolvePermissionWait, shiftClock, tick, type HeldPermission } from "../core/reducer";
+import { stalePermsFor } from "../core/notify-class";
 import { HISTORY_MS, type AgentEvent, type AgentSource, type Session } from "../core/types";
 import { SESSIONS_FILE } from "./paths";
 import { encryptPlainBackup, readJsonSafe, writeJsonAtomic, type FileCodec } from "./safe-fs";
@@ -22,6 +23,10 @@ export const isFakeSession = (id: string) => /^(demo|sim)-/i.test(id);
 const RESTORE_GRACE_MS = 30 * 60 * 1000;
 /** Chờ tối đa bấy lâu giữa thay đổi đầu tiên và lần ghi đĩa, dù sự kiện cứ đến liên tục. */
 export const SAVE_MAX_WAIT_MS = 5000;
+/** Giờ máy lệch khỏi đồng hồ đơn điệu quá mức này = giờ vừa bị chỉnh (dưới mức này là dao động bình thường, cộng dồn tới ngưỡng thì mới dời). */
+export const CLOCK_STEP_MS = 250;
+/** Hai lượt quét cách nhau quá mức này (bình thường 20–60 s) = máy vừa ngủ dậy. */
+export const SLEEP_GAP_MS = 150_000;
 
 /** Kho phiên trong bộ nhớ + lưu bền JSON; không phụ thuộc Electron. */
 export class SessionStore {
@@ -31,6 +36,14 @@ export class SessionStore {
   private dirtySince = 0;
   onChange: (prev: Map<string, Session>) => void = () => {};
   staleMs = 120_000;
+  /** Yêu cầu quyền island đang giữ (nối ở perm-wait.ts). Phiên còn yêu cầu chưa trả lời không bao giờ rời "Cần bạn". */
+  heldPermissions: () => ReadonlyArray<HeldPermission & { target?: string }> = () => [];
+  /** Giờ máy + đồng hồ đơn điệu (test thay được). */
+  clock = { now: (): number => Date.now(), mono: (): number => performance.now() };
+  private clockOffset?: number;
+  private lastSweep?: number;
+  /** Lần gần nhất máy ngủ dậy (0 = chưa). */
+  awakeSince = 0;
 
   /** `codec`: mã hóa nghỉ (mặc định bộ mã của app; chưa gắn khóa dữ liệu thì ghi chữ thường như cũ). */
   constructor(private file = SESSIONS_FILE, private codec: FileCodec = dataCodec) {}
@@ -41,9 +54,10 @@ export class SessionStore {
     const arr = r.value;
     try {
       if (!arr) throw new Error("trống");
-      const now = Date.now();
-      for (const s of arr) {
+      const now = this.clock.now();
+      for (let s of arr) {
         if (isFakeSession(s.id)) continue;
+        if (s.lastEventAt > now) s = shiftClock(s, now - s.lastEventAt); // giờ máy đã lùi trong lúc app tắt
         const gone = s.state !== "ended" && now - s.lastEventAt > RESTORE_GRACE_MS && !(s.pid && pidAlive(s.pid));
         this.sessions.set(s.id, gone ? { ...s, state: "ended", endedAt: s.lastEventAt, endedBy: "probe", currentAction: undefined, waitingMessage: undefined } : { ...s, waitingPerm: undefined });
       }
@@ -54,17 +68,52 @@ export class SessionStore {
     else if (r.source === "main") encryptPlainBackup(this.file, this.codec); // lần nạp sau khi di chuyển: .bak chữ thường (giữ một lần) → mã hóa
   }
 
-  apply(e: AgentEvent) {
+  apply(ev: AgentEvent) {
+    this.syncClock();
+    // Mốc ở tương lai (hook khởi động trước lúc giờ máy lùi, máy từ xa lệch giờ): nếu giữ, mọi sự kiện sau đó bị coi là "cũ".
+    const now = this.clock.now();
+    const e = ev.ts > now ? { ...ev, ts: now } : ev;
     const before = new Map(this.sessions);
-    const next = reduce(this.sessions.get(e.sessionId), e);
+    const prev = this.sessions.get(e.sessionId);
+    let next = reduce(prev, e);
+    const pending = this.heldPermissions();
+    if (pending.length) {
+      // Yêu cầu mà chính sự kiện này chứng tỏ đã được trả lời (ở terminal) không tính là còn giữ.
+      const gone = new Set(stalePermsFor(e, pending));
+      next = holdWaiting(next, pending.filter((p) => p.sessionId === e.sessionId && !gone.has(p.id)), prev);
+    }
     this.sessions.set(e.sessionId, next);
     this.changed(before);
+  }
+
+  /** Hàng đợi quyền vừa đổi: phiên còn yêu cầu nào thì "Cần bạn" theo đúng yêu cầu đó. */
+  syncHeld() {
+    const pending = this.heldPermissions();
+    if (!pending.length) return;
+    const before = new Map(this.sessions);
+    let any = false;
+    for (const id of new Set(pending.map((p) => p.sessionId))) {
+      const s = this.sessions.get(id);
+      const n = s && holdWaiting(s, pending.filter((p) => p.sessionId === id));
+      if (n && n !== s) { this.sessions.set(id, n); any = true; }
+    }
+    if (any) this.changed(before);
+  }
+
+  /** Giờ máy bị chỉnh giữa chừng: dời mốc của các phiên theo (so với đồng hồ đơn điệu, không bao giờ lùi). */
+  private syncClock() {
+    const offset = this.clock.now() - this.clock.mono();
+    if (this.clockOffset === undefined) { this.clockOffset = offset; return; }
+    const d = Math.round(offset - this.clockOffset);
+    if (Math.abs(d) < CLOCK_STEP_MS) return;
+    this.clockOffset = offset;
+    for (const [id, s] of this.sessions) this.sessions.set(id, shiftClock(s, d));
   }
 
   /** Thẻ quyền của phiên đã được trả lời: bỏ trạng thái "chờ" ngay (E2E-06). */
   permissionResolved(id: string) {
     const s = this.sessions.get(id);
-    if (!s) return;
+    if (!s || this.heldPermissions().some((p) => p.sessionId === id)) return; // còn yêu cầu khác: vẫn chờ
     const next = resolvePermissionWait(s);
     if (next === s) return;
     const before = new Map(this.sessions);
@@ -117,7 +166,10 @@ export class SessionStore {
   all(): Session[] { return [...this.sessions.values()]; }
 
   /** Quét định kỳ: PID còn sống không, transcript có mới không => stale / ended. */
-  sweep(now = Date.now()) {
+  sweep(now = this.clock.now()) {
+    this.syncClock();
+    if (this.lastSweep !== undefined && now - this.lastSweep > SLEEP_GAP_MS) this.awakeSince = now;
+    this.lastSweep = now;
     const before = new Map(this.sessions);
     let any = false;
     for (const [id, s] of this.sessions) {
@@ -127,7 +179,7 @@ export class SessionStore {
         try { mtime = statSync(s.transcriptPath).mtimeMs; } catch { /* không đọc được */ }
       }
       // Phiên từ xa (WSL/SSH/container) mang PID của máy khác: không kiểm PID cục bộ.
-      const n = tick(s, { now, staleMs: this.staleMs, pidAlive: s.pid && !s.envLabel && !s.pidSuspect ? pidAlive(s.pid) : undefined, transcriptMtime: mtime });
+      const n = tick(s, { now, staleMs: this.staleMs, pidAlive: s.pid && !s.envLabel && !s.pidSuspect ? pidAlive(s.pid) : undefined, transcriptMtime: mtime, ...(this.awakeSince ? { awakeSince: this.awakeSince } : {}) });
       if (n !== s) { this.sessions.set(id, n); any = true; }
     }
     if (this.prune(now)) any = true;

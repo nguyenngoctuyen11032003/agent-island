@@ -254,6 +254,10 @@ export function stalePerms(
   }
 }
 
+/** Như `stalePerms`, nhận thẳng sự kiện đã chuẩn hóa và yêu cầu trong hàng đợi. */
+export const stalePermsFor = (ev: import("./types").AgentEvent, pending: ReadonlyArray<PermLike & { tool: string; target?: string }>): number[] =>
+  pending.length === 0 ? [] : stalePerms(ev.type, { sessionId: ev.sessionId, ...(ev.agentId ? { agentId: ev.agentId } : {}), ...(ev.toolName ? { toolName: ev.toolName } : {}), ...(ev.toolSummary ? { toolSummary: ev.toolSummary } : {}), ...(ev.synthetic ? { synthetic: true } : {}) }, pending);
+
 // ---------------------------------------------------------------- tin báo "news" (âm + hộp thư) của một phiên
 
 export interface NewsSession {

@@ -29,6 +29,11 @@ export interface BatchResult { done: number[]; skipped: number[] }
 export interface BrokerOptions {
   /** Rút ngắn hạn giữ (chỉ để thử nghiệm); không bao giờ dài hơn 590 s. */
   holdMs?: number;
+  /**
+   * Mã của yêu cầu đầu tiên (mặc định 1). App truyền mốc giờ lúc mở: mã không trùng giữa hai lần chạy, nên trang điện thoại hay cửa sổ
+   * còn giữ mã cũ không thể cho phép NHẦM một yêu cầu khác của lần chạy sau.
+   */
+  firstId?: number;
 }
 
 /** Kết nối của hook đã đóng / đã ghi xong (sự kiện 'close' có thể chưa kịp phát). Thuộc tính vắng (response bọc/giả) coi như còn sống. */
@@ -60,6 +65,7 @@ export class PermissionBroker {
 
   constructor(opts: BrokerOptions = {}) {
     this.holdMs = Number.isFinite(opts.holdMs) && opts.holdMs! > 0 ? Math.min(opts.holdMs!, PERMISSION_HOLD_MS) : PERMISSION_HOLD_MS;
+    if (Number.isSafeInteger(opts.firstId) && opts.firstId! > 0) this.seq = opts.firstId! - 1;
   }
 
   add(sessionId: string, payload: Record<string, unknown>, res: ServerResponse, source: "claude" | "codex" = "claude", meta: PermissionMeta = {}): PermissionRequest {
