@@ -40,7 +40,7 @@ import { createEnvStore } from "./remote/env-store";
 import type { ServerHandlers } from "./server";
 import type { RemoteEnv } from "../core/agent-types";
 import { decisionOutput } from "../core/permission-info";
-import { buildMenu, createTrayIcon } from "./app/tray";
+import { buildMenu, createTrayIcon, expireSnooze } from "./app/tray";
 import { DEV_UI, hookJsSource, openSettings, rendererUrl } from "./app/windows";
 import { registerHotkeys } from "./app/hotkeys";
 import { applySettings, sanitize, syncBackground } from "./app/settings-apply";
@@ -305,7 +305,7 @@ async function boot() {
   };
   const scheduling = createAppScheduling({
     power: powerMonitor, isPowerSaving, onPowerSaving, sweep, log,
-    dndExpiry: () => { if (!dnd() && ctx.settings.dndUntil) { ctx.settings = { ...ctx.settings, dndUntil: 0 }; pushState(); } },
+    dndExpiry: () => { if (expireSnooze()) pushState(); },
     codexSweep: () => endDeadCodexSessions(),
   });
   startup.add("sweep", "scheduling", () => scheduling.start()); // lượt quét đầu spawn tiến trình (tasklist…): chờ island hiện xong

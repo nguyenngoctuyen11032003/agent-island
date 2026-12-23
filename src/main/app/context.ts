@@ -1,4 +1,4 @@
-import type { BrowserWindow, Tray } from "electron";
+import { app, type BrowserWindow, type Tray } from "electron";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { TranscriptReader } from "../../adapters/transcript";
@@ -57,7 +57,7 @@ export const modOn = (id: string) => ctx.settings.modules[id] !== false;
 
 export const store = new SessionStore();
 export const broker = new PermissionBroker();
-export const launcherIndex = new LauncherIndex();
+export const launcherIndex = new LauncherIndex({ known: (d) => { try { return app.getPath(d === "Desktop" ? "desktop" : d === "Documents" ? "documents" : "downloads"); } catch { return undefined; } } });
 // Nạp sau khi khóa dữ liệu (mã hóa nghỉ) đã mở: boot() gọi `chatStore.load()` ngay sau `initDataVault()`.
 export const chatStore = new ChatStore(join(DATA_DIR, "conversations.json"), 400, undefined, true);
 /** Ghi nhớ của trợ lý (G3): mã hóa nghỉ như lịch sử trò chuyện; nạp sau khi khóa dữ liệu mở (boot() gọi `memoryStore.load()`). */
@@ -91,4 +91,6 @@ export const mods = {} as Mods;
 export const log = (m: string) => { if (DEV) console.log(m); };
 
 export const inTempDir = (p?: string) => { if (!p) return false; const t = tmpdir().toLowerCase().replace(/\//g, "\\"); return p.toLowerCase().replace(/\//g, "\\").startsWith(t + "\\"); };
-export const dnd = () => Date.now() < ctx.settings.dndUntil || mods.host.dndRequested();
+/** Người dùng tự tạm tắt thông báo (khác với module giữ Không làm phiền). */
+export const manualDnd = () => Date.now() < ctx.settings.dndUntil;
+export const dnd = () => manualDnd() || mods.host.dndRequested();

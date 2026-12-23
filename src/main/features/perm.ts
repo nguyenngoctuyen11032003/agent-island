@@ -1,6 +1,7 @@
 import { app } from "electron";
 import { join } from "node:path";
 import { AGENT_IDS, RULE_EXPIRIES, type DecisionResult, type RuleExpiry } from "../../core/agent-types";
+import { dayKey } from "../../core/focus-stats";
 import type { FeatureContext } from "../ipc-registry";
 import { agentsSettings, hub } from "../app/agents-hub";
 
@@ -29,7 +30,7 @@ export function register(f: FeatureContext): void {
   });
   f.handle("perm:logExport", () => {
     if (!hub.perm) return { ok: false, count: 0 };
-    const day = new Date().toISOString().slice(0, 10);
+    const day = dayKey(Date.now());
     let dir: string;
     try { dir = app.getPath("downloads"); } catch { return { ok: false, count: 0 }; }
     const r = hub.perm.log.exportTo(join(dir, `agent-island-quyet-dinh-${day}.json`));
