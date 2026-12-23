@@ -49,8 +49,12 @@ import { acquire, decideCollapse, isHeld, type CollapseTrigger } from "../core/a
 import { onActivityEnd, onHoldExpired, useGrace, useHolds, watchDrafts, watchDrag } from "./holds";
 import { ORB_BODY, ORB_WINDOW, insideOrb } from "../core/orb-geometry";
 import { decideProposals } from "./orb/proposals";
-import { OrbBubble, OrbHost, attentionOf, orbChatOpenNow, orbDragState, orbReport, smartExpand, useAssistantActivity, useOrb, useOrbChat, useOrbChatOpen, useSmartState, type OrbChatCtl } from "./orb";
+import { OrbBubble, OrbHost, attentionOf, orbChatOpenNow, orbDragState, orbReport, overBubble, smartExpand, useAssistantActivity, useOrb, useOrbChat, useOrbChatOpen, useSmartState, type OrbChatCtl } from "./orb";
 import { parseOrbChatSettings } from "../core/orb-chat";
+import { orbAudio } from "./orbAudio";
+
+/** Quả cầu tự đọc phổ mic từ orbAudio; chỉ khi không có bộ phân tích đó mới cần mức mic đi qua App (mỗi lần đổi là App render lại). */
+const micLevelNeeded = () => !orbAudio.hasMic;
 
 type Mode = "pill" | "notice" | "expanded";
 const MAX_H = 468;
@@ -192,8 +196,7 @@ export function App() {
       if (orbUi.current.hidden || orbUi.current.active) {
         if (orbDragState.active) return;
         const r = orbUi.current.hidden ? null : orbHitRef.current?.getBoundingClientRect();
-        const b = bubbleHitRef.current?.getBoundingClientRect();
-        const onBubble = !!b && b.width > 0 && e.clientX >= b.left && e.clientX <= b.right && e.clientY >= b.top && e.clientY <= b.bottom;
+        const onBubble = overBubble(bubbleHitRef.current, e.clientX, e.clientY);
         const hit = onBubble || (!!r && insideOrb(r, e.clientX, e.clientY, orbInsideRef.current));
         if (hit !== orbInsideRef.current) { orbInsideRef.current = hit; void window.island.invoke("island:hit", hit); }
         return;
@@ -415,15 +418,15 @@ export function App() {
   const wantExpanded = pinned || holdOpen || (hoverOpen && (wasExpanded.current || arb?.mode !== "notice"));
   // ---- ux-smart-ui: trợ lý đang nói chuyện thì KHÔNG để cây AssistantView bị gỡ (mic/TTS/barge-in chạy trong đó) ----
   const stageRef = useRef<HTMLDivElement>(null);
-  const act = useAssistantActivity(stageRef, view === "assistant", orb.view.orbMounted);
+  const act = useAssistantActivity(stageRef, view === "assistant", orb.view.orbMounted && (reduce || micLevelNeeded));
   const live = act.live || isHeld(holds, "live");
   const oc = useOrbChat({
-    settings: parseOrbChatSettings(snap?.settings.features?.orbchat), act, busyHold: live || isHeld(holds, "speech"),
+    settings: parseOrbChatSettings(snap?.settings.features?.orbchat), act, busyHold: live || isHeld(holds, "speech"), speech: isHeld(holds, "speech"), urgent: permsPending || act.proposals.length > 0,
     prepare: () => { setView("assistant"); setForceClosed(false); setNoticeOpen(false); },
     auto: bubbleAuto,
   });
   // Chốt "bong bóng tự động": Orb đang hiện và trợ lý đang làm gì đó (nghe/nói/nghĩ/chờ xác nhận) ⇒ bật; im lặng 5 s ⇒ tắt (chữ cuối còn kịp đọc).
-  const autoWant = orb.active && !ocOpen && (act.assistant !== "idle" || act.busy || live || permsPending || act.proposals.length > 0);
+  const autoWant = orb.active && !ocOpen && (act.assistant !== "idle" || act.busy || live || isHeld(holds, "speech") || permsPending || act.proposals.length > 0);
   useEffect(() => {
     if (autoWant) { setBubbleAuto(true); return; }
     if (!bubbleAuto) return;
@@ -610,7 +613,7 @@ export function App() {
     : tall ? { w: page === "assistant" ? wideWidth(SIZE.wideW, winW) : SIZE.panelW, h: even(Math.min(tallMax, Math.max(150, contentH))), r: 32 }
     : { w: SIZE.panelW, h: even(Math.min(MAX_H, Math.max(150, contentH))), r: 32 };
 
-  useHitRetest(cmode, size.w, size.h); // đổi chế độ/cỡ dưới con trỏ đứng yên: xét lại vùng hit
+  useHitRetest(cmode, size.w, size.h, oc.on); // đổi chế độ/cỡ dưới con trỏ đứng yên: xét lại vùng hit
 
   // Cỡ bung cuối cùng: khi giữ cây trợ lý dưới đĩa orb, nội dung vẫn dàn ở cỡ này (không bị dàn lại trong ô 60 px).
   const lastBig = useRef(size);
@@ -682,11 +685,11 @@ export function App() {
             shown={orb.view.orbShown} place={orb.view.windowed ? "windowed" : "inline"} inlineTop={0} hitRef={orbHitRef}
             assistant={orbAssistant} level={orbLevel} attention={orbAttention} reducedMotion={reduce}
             onExpand={expandFromOrb} onAnchor={orb.setAnchor} onContextMenu={() => void window.island.invoke("menu:context")}
-            chat={oc.on} side={orb.side} hint={oc.tip}
+            chat={orb.chat} side={orb.spot.side} hint={oc.tip}
           />
         )}
         {oc.on && orb.view.windowed && orb.view.orbMounted && (
-          <OrbBubble oc={oc} side={orb.side} perms={snap?.permissions ?? []} hitRef={bubbleHitRef} onOpen={expandFromOrb}
+          <OrbBubble oc={oc} spot={orb.spot} perms={snap?.permissions ?? []} hitRef={bubbleHitRef} onOpen={expandFromOrb}
             proposals={act.proposals} voice={act.live} onProposal={(d) => { if (decideProposals(stageRef.current, d) === 0) expandFromOrb(); }}
             onDecide={(id, decision) => void window.island.invoke("perm:decide", id, decision)} />
         )}

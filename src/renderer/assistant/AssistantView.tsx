@@ -22,7 +22,7 @@ import { permDefaults } from "../permq/defaults";
 import { useNow } from "../useSnapshot";
 import { useT, type Lang } from "../i18n";
 import { AppLogo, Icon } from "../icons";
-import { isWide, onEndLiveRequest, onLiveRequest, onOrbText, onWide, pinIsland, setWide } from "../liveBus";
+import { isWide, onEndLiveRequest, onInterruptRequest, onLiveRequest, onOrbText, onWide, pinIsland, setWide } from "../liveBus";
 import { Speaker } from "../speaker";
 import { flushTrace, initTrace, traceBegin, traceBind, traceMark } from "./voice-trace";
 import { useBargeIn } from "../useBargeIn";
@@ -183,15 +183,16 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
   const speaker = useRef<Speaker>(null!);
   speaker.current ??= new Speaker(voiceLang);
   // Đổi ngôn ngữ giọng trong Cài đặt: dừng giọng cũ, dùng giọng mới ngay (trước đây phải mở lại app).
+  const [, voicesLoaded] = useReducer((n: number) => n + 1, 0);
   const spLang = useRef(voiceLang);
   useEffect(() => {
     if (spLang.current === voiceLang) return;
     spLang.current = voiceLang;
     speaker.current.cancel(); setSpeaking(false);
     speaker.current = new Speaker(voiceLang);
+    voicesLoaded(); // giọng thay SAU khi vẽ: vẽ lại để dòng "chưa có giọng đọc" theo giọng mới
   }, [voiceLang]);
   // Giọng của hệ điều hành nạp muộn (getVoices() rỗng lúc đầu): vẽ lại khi có, để không báo nhầm "chưa có giọng đọc".
-  const [, voicesLoaded] = useReducer((n: number) => n + 1, 0);
   useEffect(() => {
     const ss = window.speechSynthesis;
     if (!ss) return;
@@ -724,6 +725,19 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
     else if (a === "hush") silence();
     else if (a === "listen") listen("live");
   };
+  // Nút dừng cạnh quả cầu (bóng trò chuyện): trong Live = chạm quả cầu; ô nhập gọn = dừng câu trả lời.
+  const interruptRef = useRef(() => {});
+  interruptRef.current = () => {
+    if (live && phase === "transcribing") { // đang chép lời: bỏ câu vừa nói (routeTranscript(null) = "drop"), rồi vòng nghe tự mở lượt mới
+      micMode.current = null; mic.cancel(); held.current = null; setOver(false);
+      quietSince.current = performance.now(); firstTurnFrom.current = null; // lượt nghe mới không lấy lại đoạn âm thanh của câu vừa bỏ
+      if (busy) void io.stop();
+      silence();
+    } else if (live) orbTap();
+    else if (busy || elsewhere) stop();
+    else silence(); // chữ đã xong, chỉ còn giọng đọc
+  };
+  useEffect(() => onInterruptRequest(() => interruptRef.current()), []);
   /* Đọc chính tả (nút mic) TÁCH khỏi trò chuyện trực tiếp: không bao giờ mở màn trò chuyện, không tự gửi, không đọc to.
      Engine do main chọn (core/voice-engine.ts): whisper trên máy khi đã tải; chưa tải thì Windows có sẵn (nếu dùng được); không có gì thì tự tải nền và báo tiến độ. */
   const textRef = useRef(text);
@@ -875,8 +889,8 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
       {work && workOk ? (
         <WorkView onBack={() => setWork(false)} speak={(s) => say([plainForSpeech(s, voiceLang)])} />
       ) : live ? (
-        <MicLevel store={mic.levelStore}>{(level) => <LiveView idleSeconds={idleLeft} perms={snap.permissions.length > 0 ? <PermQueue perms={snap.permissions} sessions={snap.sessions} defaults={permDefaults(snap)} now={now} {...windowActions()} /> : null} voice={voice} phase={phase} level={level} caption={caption} canSpeak={speaker.current.available()} ttsLoading={tts.installing ? tts.progress?.pct ?? 0 : null} barge={barge} last={st.msgs.at(-1)} lang={lang}
-          onOrb={orbTap} onEnd={() => setLive(false)} onDecide={(m, i, d) => h.onDecide(m as UiMessage, i, d)} />}</MicLevel>
+        <LiveView idleSeconds={idleLeft} perms={snap.permissions.length > 0 ? <PermQueue perms={snap.permissions} sessions={snap.sessions} defaults={permDefaults(snap)} now={now} {...windowActions()} /> : null} voice={voice} phase={phase} levelSource={mic.levelStore} caption={caption} canSpeak={speaker.current.available()} ttsLoading={tts.installing ? tts.progress?.pct ?? 0 : null} barge={barge} last={st.msgs.at(-1)} lang={lang}
+          onOrb={orbTap} onEnd={() => setLive(false)} onDecide={(m, i, d) => h.onDecide(m as UiMessage, i, d)} />
       ) : (
         <div className={`ai-thread aix-thread ${st.msgs.length ? "filled" : ""}`} ref={threadRef} onScroll={onScroll} role="log" aria-live="off" tabIndex={0} aria-label={t("assistant.history")} aria-busy={busy}>
           {st.msgs.length === 0 ? (

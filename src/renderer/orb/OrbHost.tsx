@@ -17,8 +17,8 @@ export interface OrbHostProps extends Omit<OrbProps, "mode"> {
   /** Thả sau khi kéo: neo mới (để nhớ vị trí). */
   onAnchor(a: OrbAnchor): void;
   onContextMenu?(): void;
-  /** Bóng trò chuyện: phía có bong bóng phụ đề (Orb nằm ở phía đối diện của cửa sổ rộng) và tooltip kèm phím tắt. */
-  side?: "left" | "right";
+  /** Bóng trò chuyện: khung chữ ở dưới hay trên Orb và tooltip kèm phím tắt. */
+  side?: "below" | "above";
   hint?: string;
 }
 

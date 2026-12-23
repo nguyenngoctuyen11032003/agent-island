@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { parseVadModel, SileroVad, VAD_RATE, type VadModel } from "../core/stt-vad";
+import { parseVadModel, VAD_RATE } from "../core/stt-vad";
+import { makeVadWorker, VadHost, type VadStream } from "./vad-client";
 import { TurnTracker } from "../core/stt-turn";
 import { LevelGate } from "../core/voice-engine";
 import { PreRoll } from "../core/preroll";
@@ -49,12 +50,15 @@ const speculateOn = () => { try { return localStorage.getItem("ai.stt.spec") !==
  * Mô hình dò tiếng nói (Silero, 885 KB) do main gửi sang qua `voice:event` mỗi lần làm nóng (`voice:warm`): cửa sổ không đọc được đĩa.
  * Chưa có (chưa tải bộ nhận dạng, lượt đầu tiên) thì TurnTracker đo mức âm như cũ; đến giữa lượt thì lượt đó dùng luôn.
  */
-let vadModel: VadModel | null = null;
+let vadHost: VadHost | null = null;
 let vadSub = false;
 function listenForVad() {
   if (vadSub) return;
   vadSub = true;
-  window.island.onVoice?.((ev: { type?: string; bytes?: Uint8Array }) => { if (ev?.type === "vad-model" && !vadModel && ev.bytes) vadModel = parseVadModel(new Uint8Array(ev.bytes)); });
+  window.island.onVoice?.((ev: { type?: string; bytes?: Uint8Array }) => { if (ev?.type !== "vad-model" || vadHost || !ev.bytes) return;
+    const bytes = new Uint8Array(ev.bytes), m = parseVadModel(bytes);
+    if (m) vadHost = new VadHost(m, bytes, makeVadWorker);
+  });
 }
 /** Mức giọng của người dùng qua các lượt nói trực tiếp (0 = chưa biết): để bỏ tiếng tivi/người khác nhỏ hơn hẳn. */
 let voiceLevel = 0;
@@ -168,8 +172,15 @@ export async function record(p: MicPrefs, onLevel: (l: number) => void, opts: Re
   // Thời gian tính theo số mẫu đã nhận (kể cả đoạn lấy lại phía trước), không theo đồng hồ.
   let samples = 0;
   // Tự dừng khi bạn ngừng nói (core/stt-turn.ts).
-  const track = () => new TurnTracker({ maxMs, smart: !!opts.smart && !!opts.speculate, voiceLevel: opts.smart ? voiceLevel : 0, vad: vadModel && rate === VAD_RATE ? new SileroVad(vadModel) : null });
-  let turn = track(), withVad = !!vadModel;
+  let stream: VadStream | null = null;
+  const track = () => {
+    stream?.end();
+    stream = vadHost?.settled && rate === VAD_RATE ? vadHost.open() : null;
+    return new TurnTracker({ maxMs, smart: !!opts.smart && !!opts.speculate, voiceLevel: opts.smart ? voiceLevel : 0, vad: stream?.vad ?? null });
+  };
+  let turn = track(), withVad = !!vadHost?.settled;
+  /** Khối đã thu nhưng bộ dò (luồng riêng) chưa tính xong. */
+  const waiting: Float32Array[] = [];
   let finished = false;
   let unsub = () => {};
   let resolve!: (r: Recording | null) => void;
@@ -177,29 +188,41 @@ export async function record(p: MicPrefs, onLevel: (l: number) => void, opts: Re
 
   // Nhận dạng chạy trước: chỉ giữ kết quả khi từ lúc gửi đến lúc dừng người nói KHÔNG nói thêm (`turn.valid`).
   let specP: Promise<TranscribeReply> | null = null;
-  const finish = (cancel = false) => {
+  const finish = (cancel = false, manual = true) => {
     if (finished) return;
     finished = true;
     unsub();
+    stream?.end();
+    // Bấm dừng tay lúc còn khối chờ dò: vẫn phải có trong bản ghi. Tự dừng thì giữ đúng tới khối quyết định dừng, như khi dò tại chỗ.
+    // Phần đó chưa được dò nên chưa biết có tiếng nói hay không: coi như có, và bỏ kết quả nhận dạng chạy trước (nó thiếu phần này).
+    const late = manual && waiting.length > 0;
+    if (late) for (const d of waiting) { chunks.push(d); samples += d.length; }
     if (!shared) session.close();
     onLevel(0);
     if (withVad && opts.smart) voiceLevel = turn.nextVoiceLevel;
-    resolve(cancel ? null : { wav: wav16(chunks, rate), heard: turn.heard, ms: (samples / rate) * 1000, ...(specP && turn.valid ? { spec: specP } : {}) });
+    resolve(cancel ? null : { wav: wav16(chunks, rate), heard: turn.heard || late, ms: (samples / rate) * 1000, ...(specP && turn.valid && !late ? { spec: specP } : {}) });
   };
   const feed = (d: Float32Array, live: boolean) => {
     if (finished) return;
-    chunks.push(d);
-    samples += d.length;
     let sum = 0;
     for (let i = 0; i < d.length; i++) sum += d[i]! * d[i]!;
     const rms = Math.sqrt(sum / d.length);
     if (live) onLevel(Math.min(1, rms * 8));
-    if (!withVad && vadModel && !specP) {
-      // Mô hình vừa tới giữa lượt: nghe lại phần đã ghi bằng bộ dò tốt hơn (vài ms).
+    if (!withVad && vadHost?.settled && !specP) {
+      // Mô hình vừa tới giữa lượt: nghe lại phần đã ghi bằng bộ dò tốt hơn.
       withVad = true; turn = track();
-      for (const c of chunks) if (c !== d) turn.push(c);
+      for (const c of chunks) { const t = turn; if (stream) (stream as VadStream).push(c, () => { t.push(c); }); else t.push(c); }
     }
-    if (turn.push(d) === "stop") { finish(); return; }
+    waiting.push(d);
+    if (stream) stream.push(d, () => heardBlock(d)); else heardBlock(d);
+  };
+  /** Khối `d` đã dò xong: ghi vào bản thu rồi quyết định dừng / gửi nhận dạng chạy trước. */
+  const heardBlock = (d: Float32Array) => {
+    if (finished) return;
+    waiting.shift();
+    chunks.push(d);
+    samples += d.length;
+    if (turn.push(d) === "stop") { finish(false, false); return; }
     const id = opts.speculate ? turn.fire() : 0;
     if (id && opts.speculate) {
       const t = turn, p = opts.speculate(wav16(chunks, rate));

@@ -85,8 +85,31 @@ export function tailText(raw: string, max = 150): string {
   return `…${(sp >= 0 && sp < 24 ? cut.slice(sp + 1) : cut).trim()}`;
 }
 
+/** Khung chữ dưới quả cầu chứa được chừng này ký tự (≈ 5 dòng); dài hơn thì giữ phần cuối. */
+export const CAPTION_MAX = 160;
+/** Câu ngắn hơn mức này đứng riêng một dòng (vừa một dòng của khung chữ). */
+const LINE_CHARS = 36;
+/** Dấu chấm sau số thứ tự hay chữ viết tắt ("1. Mở cài đặt", "TP. Hồ Chí Minh", "Dr. An") không kết thúc câu. */
+const NOT_END = /(?:^|\s)(?:TP|TX|TT|Q|P|Dr|Mr|Mrs|Ms|St|No|vs|ThS|TS|GS|PGS|BS|KS|CN|\p{Lu}|\d+)\.$/u;
+
+/**
+ * Chia câu trả lời thành các dòng dễ đọc: sau một câu ngắn thì xuống dòng, từ câu dài trở đi để tự ngắt. Chỉ dựa vào các câu ĐÃ xong nên chữ đang chảy tới
+ * không bao giờ làm phần đã hiện nhảy dòng.
+ */
+export function captionLines(text: string): string[] {
+  const out: string[] = [];
+  let cur = "";
+  for (const s of text.split(/(?<=[.!?…。][”"’')\]]*)\s+(?=\S)/u)) {
+    const fresh = cur.length < 8;
+    cur = cur ? `${cur} ${s}` : s;
+    if (fresh && cur.length >= 8 && cur.length <= LINE_CHARS && !NOT_END.test(cur)) { out.push(cur); cur = ""; }
+  }
+  if (cur) out.push(cur);
+  return out;
+}
+
 /** Chọn dòng phụ đề cho bong bóng: lỗi > đang nói (AI) > đang nghe (bạn) > đang nghĩ (câu vừa hỏi hoặc phần trả lời đang đến) > lời cuối. null = không có gì để hiện. */
-export function pickCaption(src: CaptionSource, max = 96): Caption | null {
+export function pickCaption(src: CaptionSource, max = CAPTION_MAX): Caption | null {
   if (src.failed) return { who: "error", text: "" };
   const you = squash(src.you), ai = squash(src.ai || src.reply);
   const of = (who: "you" | "ai", t: string): Caption | null => (t ? { who, text: tailText(t, max) } : null);

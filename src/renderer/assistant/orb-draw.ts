@@ -18,11 +18,13 @@ export function parseCssColor(s: string): Rgb | null {
 export function resolvePalette(host: HTMLElement): OrbPalette {
   const probe = document.createElement("i");
   probe.style.cssText = "position:absolute;visibility:hidden;pointer-events:none;width:0;height:0";
+  // Mỗi màu một phần tử con: ghi hết rồi mới đọc, trình duyệt chỉ tính kiểu MỘT lần (đọc xen kẽ ghi là 5 lần, ~15 ms mỗi lần đổi trạng thái).
+  const vars = ["--ai-hue-cyan", "--accent", "--ai-hue-violet", "--ai-hue-pink", "--ai-fg-muted"].map((v) => { const e = document.createElement("i"); e.style.color = `var(${v})`; probe.appendChild(e); return e; });
   host.appendChild(probe);
-  const read = (v: string, fb: Rgb): Rgb => { probe.style.color = ""; probe.style.color = `var(${v})`; return parseCssColor(getComputedStyle(probe).color) ?? fb; };
+  const read = (k: number, fb: Rgb): Rgb => parseCssColor(getComputedStyle(vars[k]!).color) ?? fb;
   const pal: OrbPalette = {
-    c1: read("--ai-hue-cyan", FALLBACK_PALETTE.c1), c2: read("--accent", FALLBACK_PALETTE.c2), c3: read("--ai-hue-violet", FALLBACK_PALETTE.c3),
-    c4: read("--ai-hue-pink", FALLBACK_PALETTE.c4), ink: read("--ai-fg-muted", FALLBACK_PALETTE.ink),
+    c1: read(0, FALLBACK_PALETTE.c1), c2: read(1, FALLBACK_PALETTE.c2), c3: read(2, FALLBACK_PALETTE.c3),
+    c4: read(3, FALLBACK_PALETTE.c4), ink: read(4, FALLBACK_PALETTE.ink),
   };
   probe.remove();
   return pal;

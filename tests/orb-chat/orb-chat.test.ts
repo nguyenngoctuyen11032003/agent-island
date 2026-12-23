@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  DEFAULT_ORB_CHAT, ORB_CHAT_FADE_MS, ORB_CHAT_FADE_MS_REDUCED, ORB_CHAT_HOTKEY, captionHoldMs, decideOrbChat, parseOrbChatSettings, pickCaption, sameCaption, tailText, withHotkey,
+  CAPTION_MAX, DEFAULT_ORB_CHAT, ORB_CHAT_FADE_MS, ORB_CHAT_FADE_MS_REDUCED, ORB_CHAT_HOTKEY, captionHoldMs, captionLines, decideOrbChat, parseOrbChatSettings, pickCaption, sameCaption, tailText, withHotkey,
   type CaptionSource, type OrbChatState,
 } from "../../src/core/orb-chat";
 import { DEFAULT_HOTKEYS, captureAccelerator, isValidAccelerator, sameAccelerator } from "../../src/core/hotkey";
@@ -96,6 +96,74 @@ describe("phụ đề", () => {
     expect(ORB_CHAT_FADE_MS).toBeGreaterThanOrEqual(150);
     expect(ORB_CHAT_FADE_MS).toBeLessThanOrEqual(250);
     expect(ORB_CHAT_FADE_MS_REDUCED).toBeLessThan(ORB_CHAT_FADE_MS);
+  });
+});
+
+describe("captionLines: chia câu trả lời thành dòng", () => {
+  const squash = (s: string) => s.replace(/\s+/g, " ").trim();
+  it("xuống dòng sau câu ngắn; câu dài trở đi thì để tự ngắt", () => {
+    expect(captionLines("Vâng ạ, có ngay. Mình mở nhạc nhé! Bạn muốn nghe gì?")).toEqual(["Vâng ạ, có ngay.", "Mình mở nhạc nhé!", "Bạn muốn nghe gì?"]);
+    const long = "Câu này dài hơn hẳn một dòng của khung chữ nên không đứng riêng. Câu sau đi liền. Và câu nữa.";
+    expect(captionLines(long)).toEqual([long]);
+    expect(captionLines(`Xong rồi nhé. ${long}`)).toEqual(["Xong rồi nhé.", long]);
+  });
+  it("câu quá ngắn (\"Ừ.\", \"Dạ.\") không đứng một mình; ngoặc và nháy đóng đi theo câu", () => {
+    expect(captionLines("Dạ. Mình nghe đây. Bạn nói đi.")).toEqual(["Dạ. Mình nghe đây.", "Bạn nói đi."]);
+    expect(captionLines("Anh nói: “Được rồi.” Thế là xong nhé.")).toEqual(["Anh nói: “Được rồi.”", "Thế là xong nhé."]);
+  });
+  it("không ngắt sau số thứ tự, chữ viết tắt, số thập phân", () => {
+    expect(captionLines("1. Mở cài đặt. 2. Chọn mục Giọng nói. 3. Bấm Lưu.")).toEqual(["1. Mở cài đặt.", "2. Chọn mục Giọng nói.", "3. Bấm Lưu."]);
+    expect(captionLines("TP. Hồ Chí Minh đang nắng. Nhớ mang mũ.")).toEqual(["TP. Hồ Chí Minh đang nắng.", "Nhớ mang mũ."]);
+    expect(captionLines("Dr. An đã đến. Mời vào.")).toEqual(["Dr. An đã đến.", "Mời vào."]);
+    // Dấu chấm giữa dòng, khi dòng đã đủ dài để đứng riêng: vẫn không được ngắt.
+    expect(captionLines("Hẹn gặp Dr. An chiều nay.")).toEqual(["Hẹn gặp Dr. An chiều nay."]);
+    expect(captionLines("Mình ở TP. Hồ Chí Minh.")).toEqual(["Mình ở TP. Hồ Chí Minh."]);
+    expect(captionLines("Làm theo bước 1. Mở máy.")).toEqual(["Làm theo bước 1. Mở máy."]);
+    // Tên riêng ngắn, "AI", đơn vị viết hoa vẫn kết thúc câu.
+    expect(captionLines("Chào bạn An. Hôm nay thế nào?")).toEqual(["Chào bạn An.", "Hôm nay thế nào?"]);
+    expect(captionLines("Mình là trợ lý AI. Bạn cần gì?")).toEqual(["Mình là trợ lý AI.", "Bạn cần gì?"]);
+    expect(captionLines("Còn trống 3.5 GB. Đủ dùng.")).toEqual(["Còn trống 3.5 GB.", "Đủ dùng."]);
+    expect(captionLines("Điểm là 3.5 nhé bạn. Khá ổn.")).toEqual(["Điểm là 3.5 nhé bạn.", "Khá ổn."]);
+  });
+  it("rỗng và một câu", () => {
+    expect(captionLines("")).toEqual([]);
+    expect(captionLines("Chào")).toEqual(["Chào"]);
+  });
+  const answers = [
+    "Dạ. Mình tìm thấy ba cách. 1. Mở Cài đặt. 2. Chọn mục Giọng nói. 3. Bấm Lưu! Dr. An ở TP. Hồ Chí Minh cũng làm vậy… “Dễ mà.” Còn trống 3.5 GB, đủ cho cả bộ giọng tiếng Việt lẫn tiếng Anh nếu bạn cần. Bạn thử nhé? Có gì cứ gọi mình.",
+    "Được chứ. Hôm nay trời nắng. Nhiệt độ 33 độ. Chiều có thể mưa rào. Bạn nhớ mang ô. (Mưa tạnh lúc 6 giờ.) Tối trời mát.",
+    "Xong rồi.\n\nMình đã tạo tệp.\n1. Tệp ghi chú.\n2. Tệp lịch hẹn.\n\nBạn xem thử nhé.",
+    "Không có dấu chấm nào trong câu trả lời rất dài này để thử trường hợp chữ cứ chảy tới mãi mà không ngắt",
+  ];
+  it("nối lại không mất chữ, không dòng rỗng", () => {
+    for (const a of answers) {
+      const lines = captionLines(a);
+      expect(squash(lines.join(" "))).toBe(squash(a));
+      expect(captionLines(squash(a)).join(" ")).toBe(squash(a));
+      for (const l of lines) expect(l.trim().length).toBeGreaterThan(0);
+    }
+  });
+  it("chữ đang chảy tới không làm dòng đã xong đổi: với MỌI tiền tố, dòng xong giữ nguyên và dòng cuối chỉ dài thêm", () => {
+    for (const raw of answers) for (const a of [raw, squash(raw)]) {
+      const full = captionLines(a);
+      let count = 0;
+      for (let n = 1; n <= a.length; n++) {
+        const part = captionLines(a.slice(0, n)), at = JSON.stringify(a.slice(Math.max(0, n - 30), n));
+        expect(part.slice(0, -1), at).toEqual(full.slice(0, Math.max(0, part.length - 1)));
+        if (part.length) expect(full[part.length - 1]!.startsWith(part[part.length - 1]!.trimEnd()), at).toBe(true);
+        expect(part.length, at).toBeGreaterThanOrEqual(count);
+        count = part.length;
+      }
+      expect(count).toBe(full.length);
+    }
+  });
+  it("pickCaption mặc định giữ tối đa CAPTION_MAX ký tự cuối (kèm dấu …)", () => {
+    const long = answers[0]!.repeat(3);
+    const c = pickCaption(src({ assistant: "speaking", ai: long }))!;
+    expect(c.text.length).toBeLessThanOrEqual(CAPTION_MAX + 1);
+    expect(long.endsWith(c.text.replace(/^…/, ""))).toBe(true);
+    const short = "a".repeat(CAPTION_MAX);
+    expect(pickCaption(src({ assistant: "speaking", ai: short }))!.text).toBe(short);
   });
 });
 

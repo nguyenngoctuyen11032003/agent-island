@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  ORB_BODY, ORB_CORNER_SNAP, ORB_HIT, ORB_RIPPLE_MAX, ORB_WINDOW, anchorBounds, clampRect, dragRect, easeOutCubic, insideOrb, nearestDisplay,
-  orbCenter, parseAnchor, pickOrbDisplay, snapAnchor, snapFrames, snapToDevice, type OrbDisplay,
+  ORB_BODY, ORB_CHAT_H, ORB_CHAT_W, ORB_CORNER_SNAP, ORB_EDGES, ORB_HIT, ORB_RIPPLE_MAX, ORB_WINDOW, anchorBounds, chatRect, chatWindow, clampRect, dragRect, easeOutCubic, insideOrb,
+  nearestDisplay, orbBoxOf, orbCenter, parseAnchor, pickOrbDisplay, snapAnchor, snapFrames, snapToDevice, type OrbDisplay, type OrbRect,
 } from "../../src/core/orb-geometry";
 import { DEFAULT_ORB_REPORT, parseOrbReport, sameOrbReport } from "../../src/core/orb-report";
 
@@ -222,32 +222,78 @@ describe("OrbReport", () => {
   });
 });
 
-describe("bóng trò chuyện: cửa sổ rộng chứa bong bóng", () => {
-  const wa = { x: 0, y: 0, width: 1536, height: 824 };
-  it("Orb đứng nguyên chỗ; mở rộng về phía còn nhiều chỗ", async () => {
-    const { chatRect, orbBoxOf, ORB_CHAT_EXTRA, ORB_WINDOW } = await import("../../src/core/orb-geometry");
-    const mid = { x: 716, y: 0, width: ORB_WINDOW, height: ORB_WINDOW };
+describe("bóng trò chuyện: cửa sổ lớn quanh quả cầu, khung chữ xếp dọc", () => {
+  const wa = D1.workArea;
+  const box = (x: number, y: number): OrbRect => ({ x, y, width: ORB_WINDOW, height: ORB_WINDOW });
+  const need = ORB_CHAT_H - ORB_WINDOW;
+  const same = (a: OrbRect, b: OrbRect, msg = "") => { for (const k of ["x", "y", "width", "height"] as const) expect(Math.abs(a[k] - b[k]), `${msg} ${k}: ${a[k]} ≠ ${b[k]}`).toBeLessThan(1e-6); };
+
+  it("Orb đứng nguyên chỗ: giữa-trên → khung chữ ở dưới; sát đáy → ở trên", () => {
+    const mid = box(716, 0);
     const a = chatRect(mid, wa);
-    expect(a.side).toBe("right");
-    expect(a.rect).toEqual({ x: 716, y: 0, width: ORB_WINDOW + ORB_CHAT_EXTRA, height: ORB_WINDOW });
+    expect(a.side).toBe("below");
+    expect(a.rect).toEqual({ x: 716 - (ORB_CHAT_W - ORB_WINDOW) / 2, y: 0, width: ORB_CHAT_W, height: ORB_CHAT_H });
+    expect(a.rect).toEqual(chatWindow(mid, "below"));
     expect(orbBoxOf(a.rect, a.side)).toEqual(mid);
-    const rightEdge = { x: wa.width - ORB_WINDOW, y: 300, width: ORB_WINDOW, height: ORB_WINDOW };
-    const b = chatRect(rightEdge, wa);
-    expect(b.side).toBe("left");
-    expect(b.rect.x).toBe(rightEdge.x - ORB_CHAT_EXTRA);
-    expect(orbBoxOf(b.rect, b.side)).toEqual(rightEdge);
+    const bottom = box(716, wa.height - ORB_WINDOW);
+    const b = chatRect(bottom, wa);
+    expect(b.side).toBe("above");
+    expect(b.rect.y + b.rect.height).toBe(wa.y + wa.height);
+    expect(orbBoxOf(b.rect, b.side)).toEqual(bottom);
   });
-  it("không bao giờ tràn ra ngoài vùng làm việc; chỗ quá hẹp một phía thì đổi phía", async () => {
-    const { chatRect, ORB_WINDOW, ORB_CHAT_MIN } = await import("../../src/core/orb-geometry");
-    const nearRight = { x: wa.width - ORB_WINDOW - 60, y: 0, width: ORB_WINDOW, height: ORB_WINDOW };
-    const r = chatRect(nearRight, wa, "right");
-    expect(r.side).toBe("left"); // bên phải chỉ còn 60 px < ORB_CHAT_MIN
-    expect(r.rect.x).toBeGreaterThanOrEqual(wa.x);
-    expect(r.rect.x + r.rect.width).toBeLessThanOrEqual(wa.x + wa.width);
-    expect(ORB_CHAT_MIN).toBeGreaterThan(60);
-    const tiny = { x: 0, y: 0, width: 300, height: 200 };
-    const t = chatRect({ x: 50, y: 0, width: ORB_WINDOW, height: ORB_WINDOW }, tiny);
-    expect(t.rect.x).toBeGreaterThanOrEqual(0);
-    expect(t.rect.x + t.rect.width).toBeLessThanOrEqual(300);
+  it("orbBoxOf: không chat (side null/undefined) thì chính là cửa sổ", () => {
+    expect(orbBoxOf(box(3, 4), null)).toEqual(box(3, 4));
+    expect(orbBoxOf(box(3, 4), undefined)).toEqual(box(3, 4));
+  });
+  it("prefer được giữ khi còn đủ chỗ, bỏ khi thiếu (đúng ngưỡng, lệch 1 px là đổi)", () => {
+    const mid = box(716, 360); // đủ chỗ cả hai phía
+    expect(chatRect(mid, wa).side).toBe("below");
+    expect(chatRect(mid, wa, "above").side).toBe("above");
+    expect(chatRect(mid, wa, "below").side).toBe("below");
+    expect(chatRect(box(716, need), wa, "above").side).toBe("above");
+    expect(chatRect(box(716, need - 1), wa, "above").side).toBe("below");
+    const last = wa.height - ORB_WINDOW - need; // vị trí thấp nhất còn đủ chỗ ở dưới
+    expect(chatRect(box(716, last), wa, "below").side).toBe("below");
+    expect(chatRect(box(716, last + 1), wa, "below").side).toBe("above");
+  });
+  it("màn hình quá thấp, không phía nào đủ chỗ → phía rộng hơn, kể cả khi prefer phía kia", () => {
+    const low = { x: 0, y: 0, width: 800, height: 300 };
+    expect(chatRect(box(300, 20), low, "above").side).toBe("below");
+    expect(chatRect(box(300, 180), low, "below").side).toBe("above");
+  });
+  it("room: khoảng nhìn thấy được từ tâm Orb sang hai bên, sát mép còn nửa hộp Orb, kẹp ở nửa cửa sổ", () => {
+    const half = ORB_CHAT_W / 2, near = ORB_WINDOW / 2;
+    expect(chatRect(box(716, 0), wa).room).toEqual({ left: half, right: half });
+    expect(chatRect(box(0, 300), wa).room).toEqual({ left: near, right: half });
+    expect(chatRect(box(wa.width - ORB_WINDOW, 300), wa).room).toEqual({ left: half, right: near });
+    expect(chatRect(box(100, 300), wa).room).toEqual({ left: 100 + near, right: half });
+    // Màn hình hẹp hơn cửa sổ trò chuyện: cả hai bên đều bị giới hạn, tổng đúng bằng bề ngang màn hình.
+    expect(chatRect(box(50, 0), { x: 0, y: 0, width: 300, height: 700 }).room).toEqual({ left: 102, right: 198 });
+  });
+  it("màn hình có gốc âm: room và phía tính theo gốc của màn hình đó", () => {
+    const n = D2.workArea;
+    const topLeft = chatRect(box(n.x, n.y), n);
+    expect(topLeft).toEqual({ rect: { x: n.x - (ORB_CHAT_W - ORB_WINDOW) / 2, y: n.y, width: ORB_CHAT_W, height: ORB_CHAT_H }, side: "below", room: { left: ORB_WINDOW / 2, right: ORB_CHAT_W / 2 } });
+    const br = box(n.x + n.width - ORB_WINDOW, n.y + n.height - ORB_WINDOW);
+    const bottomRight = chatRect(br, n);
+    expect(bottomRight.side).toBe("above");
+    expect(bottomRight.room).toEqual({ left: ORB_CHAT_W / 2, right: ORB_WINDOW / 2 });
+    expect(orbBoxOf(bottomRight.rect, bottomRight.side)).toEqual(br);
+  });
+  it("125/150/175%, mọi cạnh và vị trí: rơi đúng điểm ảnh vật lý, Orb đúng chỗ, không tràn trên/dưới, room nằm trong màn hình", () => {
+    const areas: OrbRect[] = [D1.workArea, D2.workArea, D4.workArea, { x: 0, y: 0, width: 1537, height: 774 }, { x: -1280, y: -100, width: 1280, height: 680 }];
+    for (const s of [1.25, 1.5, 1.75]) for (const area of areas) for (const edge of ORB_EDGES) for (let i = 0; i <= 40; i++) {
+      const at = `${s} ${edge} ${i / 40} ${JSON.stringify(area)}`;
+      const base = anchorBounds({ edge, t: i / 40 }, { workArea: area, scaleFactor: s });
+      const { rect, side, room } = chatRect(base, area);
+      for (const v of [rect.x - area.x, rect.y - area.y, rect.width, rect.height]) expect(Math.abs(v * s - Math.round(v * s)), at).toBeLessThan(1e-6);
+      same(orbBoxOf(rect, side), base, at);
+      expect(rect.y, at).toBeGreaterThanOrEqual(area.y - 1e-6);
+      expect(rect.y + rect.height, at).toBeLessThanOrEqual(area.y + area.height + 1e-6);
+      const cx = base.x + base.width / 2;
+      expect(cx - room.left, at).toBeGreaterThanOrEqual(area.x - 0.5 - 1e-6);
+      expect(cx + room.right, at).toBeLessThanOrEqual(area.x + area.width + 0.5 + 1e-6);
+      for (const v of [room.left, room.right]) { expect(v, at).toBeGreaterThanOrEqual(ORB_WINDOW / 2 - 1); expect(v, at).toBeLessThanOrEqual(ORB_CHAT_W / 2); }
+    }
   });
 });

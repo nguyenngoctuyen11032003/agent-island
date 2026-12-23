@@ -14,6 +14,11 @@ const endSubs = new Set<() => void>();
 export function requestEndLive() { endSubs.forEach((f) => f()); }
 export function onEndLiveRequest(f: () => void) { endSubs.add(f); return () => { endSubs.delete(f); }; }
 
+/** Nút dừng cạnh quả cầu: ngừng câu trả lời đang nghĩ/đang nói (Live vẫn mở và nghe tiếp). */
+const interruptSubs = new Set<() => void>();
+export function requestInterrupt() { interruptSubs.forEach((f) => f()); }
+export function onInterruptRequest(f: () => void) { interruptSubs.add(f); return () => { interruptSubs.delete(f); }; }
+
 /** Chữ người dùng gõ ở ô nhập gọn của bóng trò chuyện → gửi như tin nhắn thường vào cuộc hội thoại hiện tại của AssistantView Trả false: chưa có AssistantView / không gửi được (bóng giữ lại chữ). */
 const textSubs = new Set<(q: string) => boolean | Promise<boolean> | void>();
 export async function sendOrbText(q: string): Promise<boolean> {

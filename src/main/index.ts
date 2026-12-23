@@ -102,7 +102,7 @@ async function boot() {
   mark("island-create");
   ctx.island = createIslandWindow();
   // ux-smart-ui: cửa sổ orb. placement KHÔNG đặt lại cỡ island khi đang ở orb; màn hình đổi thì orb tự đặt lại theo neo.
-  const orbWin = createIslandOrb({ getWindow: () => (alive(ctx.island) ? ctx.island : null), restoreIsland: () => { ctx.placement?.refresh(); }, log });
+  const orbWin = createIslandOrb({ getWindow: () => (alive(ctx.island) ? ctx.island : null), restoreIsland: () => { ctx.placement?.refresh(); }, onSpot: (s) => { safeSend(ctx.island, "orb:spot", s); }, log });
   bindOrb(orbWin);
   ctx.placement = createIslandPlacement({
     hold: () => orbWin.active,

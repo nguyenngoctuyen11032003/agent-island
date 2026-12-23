@@ -137,30 +137,40 @@ export function snapFrames(from: OrbRect, to: OrbRect, n: number): OrbRect[] {
 
 /* ---------------------------------------------------------------- Bóng trò chuyện (phím tắt "Trò chuyện với AI") */
 
-/** Bề ngang thêm cho bong bóng phụ đề cạnh Orb (px). Cửa sổ chỉ rộng ra phía có chỗ, cao vẫn ORB_WINDOW. */
-export const ORB_CHAT_EXTRA = 248;
-/** Bong bóng hẹp hơn mức này thì thử phía bên kia (nếu rộng hơn). */
-export const ORB_CHAT_MIN = 168;
-export type OrbSide = "left" | "right";
-
 /**
- * Cửa sổ Orb khi có bong bóng phụ đề: hộp orb `base` (ORB_WINDOW vuông, đã dính cạnh) mở rộng NGANG về phía còn nhiều chỗ hơn trong vùng
- * làm việc `wa`, nên Orb đứng nguyên tại chỗ. `side` là phía có bong bóng. Cửa sổ không bao giờ tràn ra ngoài `wa`.
+ * Cửa sổ khi trò chuyện: quả cầu ở GIỮA bề ngang; viên trạng thái rồi khung chữ xếp dọc phía dưới (hoặc phía trên khi quả cầu ở gần đáy).
+ * Rộng hơn khung chữ: quả cầu ở sát mép thì khung dịch hẳn sang một bên vẫn nằm trong cửa sổ.
+ * (ORB_CHAT_W - ORB_WINDOW) / 2 và ORB_CHAT_H - ORB_WINDOW chia hết cho 4: ở 125/150/175% vẫn rơi đúng điểm ảnh vật lý.
  */
-export function chatRect(base: OrbRect, wa: OrbRect, prefer?: OrbSide, extra: number = ORB_CHAT_EXTRA): { rect: OrbRect; side: OrbSide } {
-  const room = { right: Math.max(0, wa.x + wa.width - (base.x + base.width)), left: Math.max(0, base.x - wa.x) };
-  const ex = Math.max(0, fin(extra, ORB_CHAT_EXTRA));
-  let side: OrbSide = prefer ?? (room.right >= room.left ? "right" : "left");
-  if (Math.min(ex, room[side]) < ORB_CHAT_MIN && room[side === "right" ? "left" : "right"] > room[side]) side = side === "right" ? "left" : "right";
-  const add = Math.min(ex, room[side]);
-  const rect: OrbRect = side === "right" ? { x: base.x, y: base.y, width: base.width + add, height: base.height } : { x: base.x - add, y: base.y, width: base.width + add, height: base.height };
-  return { rect, side };
+export const ORB_CHAT_W = 520;
+export const ORB_CHAT_H = 304;
+/** Phía của khung chữ so với quả cầu. */
+export type OrbSide = "below" | "above";
+/** Khoảng nhìn thấy được từ tâm quả cầu sang hai bên (px, tối đa nửa cửa sổ): sát mép màn hình thì khung chữ dịch vào vừa đủ. */
+export interface OrbRoom { left: number; right: number }
+
+/** Cửa sổ trò chuyện quanh hộp orb `box` (ORB_WINDOW vuông): quả cầu đứng nguyên chỗ. */
+export function chatWindow(box: OrbRect, side: OrbSide): OrbRect {
+  return { x: box.x - (ORB_CHAT_W - box.width) / 2, y: side === "above" ? box.y + box.height - ORB_CHAT_H : box.y, width: ORB_CHAT_W, height: ORB_CHAT_H };
 }
 
-/** Hộp orb (ORB_WINDOW vuông) nằm trong cửa sổ bong bóng `r` ở phía `side` (side = phía có bong bóng). */
+/**
+ * Cửa sổ trò chuyện cho hộp orb `base` (đã dính cạnh) trong vùng làm việc `wa`. Khung chữ ở dưới nếu đủ chỗ, không thì phía rộng hơn; `prefer` được giữ
+ * khi còn đủ chỗ (kéo quả cầu không làm khung chữ lật qua lật lại). Phần cửa sổ lọt ra ngoài mép trái/phải trong suốt và không có gì: `room` cho renderer
+ * biết phải dịch khung chữ vào.
+ */
+export function chatRect(base: OrbRect, wa: OrbRect, prefer?: OrbSide): { rect: OrbRect; side: OrbSide; room: OrbRoom } {
+  const need = ORB_CHAT_H - base.height;
+  const free = { below: wa.y + wa.height - (base.y + base.height), above: base.y - wa.y };
+  const side: OrbSide = prefer && free[prefer] >= need ? prefer : free.below >= need ? "below" : free.above > free.below ? "above" : "below";
+  const cx = base.x + base.width / 2, half = ORB_CHAT_W / 2;
+  return { rect: chatWindow(base, side), side, room: { left: Math.round(clamp(cx - wa.x, 0, half)), right: Math.round(clamp(wa.x + wa.width - cx, 0, half)) } };
+}
+
+/** Hộp orb (ORB_WINDOW vuông) nằm trong cửa sổ trò chuyện `r`; `side` = phía có khung chữ. */
 export function orbBoxOf(r: OrbRect, side: OrbSide | null | undefined, size: number = ORB_WINDOW): OrbRect {
-  const w = Math.min(size, r.width);
-  return { x: side === "left" ? r.x + r.width - w : r.x, y: r.y, width: w, height: r.height };
+  if (!side) return r;
+  return { x: r.x + (r.width - size) / 2, y: side === "above" ? r.y + r.height - size : r.y, width: size, height: size };
 }
 
 /** Vị trí tâm khối cầu (toạ độ màn hình) của một cửa sổ orb. */

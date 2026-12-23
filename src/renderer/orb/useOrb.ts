@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
-import type { OrbAnchor, OrbSide } from "../../core/orb-geometry";
-import { onOrbSide, orbEnter, orbLeave, loadAnchor, saveAnchor } from "./bridge";
+import type { OrbAnchor } from "../../core/orb-geometry";
+import { DEFAULT_SPOT, loadAnchor, onOrbSpot, orbEnter, orbLeave, saveAnchor, type OrbSpot } from "./bridge";
+import { orbDragState } from "./drag-state";
 import { initialPhase, isTimedPhase, phaseMs, phaseReduce, phaseView, type OrbPhase, type OrbWant, type PhaseView } from "./phase";
 
 /** Neo mặc định giữa-trên = đúng chỗ viên thuốc: chuyển liền mạch được. */
@@ -14,8 +15,10 @@ export interface OrbController {
   setAnchor(a: OrbAnchor): void;
   /** Đang trong bất kỳ bước nào của chế độ orb (khác "off"). */
   active: boolean;
-  /** Phía có bong bóng phụ đề khi `chat` (cửa sổ rộng); Orb nằm ở phía còn lại. */
-  side: OrbSide;
+  /** Chỗ của khung chữ quanh quả cầu khi `chat`. */
+  spot: OrbSpot;
+  /** Bố cục trò chuyện còn áp dụng: giữ tới khi main đã thu cửa sổ xong (bỏ sớm thì quả cầu nhảy về giữa cửa sổ lớn trong vài khung hình). */
+  chat: boolean;
 }
 
 /**
@@ -37,10 +40,12 @@ export function useOrb(want: OrbWant, reduced: boolean, seamless = false, chat =
   const chatRef = useRef(chat);
   chatRef.current = chat;
   const appliedChat = useRef(false);
-  const [side, setSide] = useState<OrbSide>("right");
+  const [spot, setSpot] = useState<OrbSpot>(DEFAULT_SPOT);
+  const [wide, setWide] = useState(false);
+  useEffect(() => { if (st.phase === "off") setWide(false); }, [st.phase]);
   useEffect(() => { dispatch({ type: "want", want, seamless: seamlessRef.current && !chatRef.current && sameAsIsland(anchorRef.current) }); }, [want]);
-  // Thả sau khi kéo: main có thể đổi phía bong bóng; đợi cú trượt vào cạnh xong (≈ 200 ms) rồi mới đổi bên để Orb không nhảy.
-  useEffect(() => onOrbSide((s) => { if (s) setTimeout(() => setSide(s), 200); }), []);
+  // Thả sau khi kéo hoặc đổi màn hình: main có thể lật phía khung chữ và báo đúng lúc cửa sổ đứng yên.
+  useEffect(() => onOrbSpot(setSpot), []);
 
   // Bước có hẹn giờ.
   useEffect(() => {
@@ -57,8 +62,10 @@ export function useOrb(want: OrbWant, reduced: boolean, seamless = false, chat =
     busy.current = st.phase;
     if (st.phase === "entering") {
       appliedChat.current = chatRef.current;
-      void orbEnter(anchorRef.current, chatRef.current).then((r) => {
-        if (r.ok) { setAnchor(r.anchor); if (r.side) setSide(r.side); }
+      const big = chatRef.current;
+      void orbEnter(anchorRef.current, big).then((r) => {
+        setWide(big);
+        if (r.ok) { setAnchor(r.anchor); if (r.spot) setSpot(r.spot); }
         dispatch({ type: "window-done", ok: r.ok });
       });
     } else if (st.windowed) {
@@ -71,9 +78,16 @@ export function useOrb(want: OrbWant, reduced: boolean, seamless = false, chat =
   // Đổi chế độ bóng trò chuyện khi Orb đã đứng trong cửa sổ orb: đặt lại cỡ cửa sổ (idempotent, Orb đứng nguyên chỗ).
   useEffect(() => {
     if (st.phase !== "orb" || !st.windowed || appliedChat.current === chat) return;
-    appliedChat.current = chat;
-    void orbEnter(anchorRef.current, chat).then((r) => { if (r.ok) { setAnchor(r.anchor); if (r.side) setSide(r.side); } });
+    const apply = () => {
+      appliedChat.current = chat;
+      void orbEnter(anchorRef.current, chat).then((r) => { setWide(chat); if (r.ok) { setAnchor(r.anchor); if (r.spot) setSpot(r.spot); } });
+    };
+    if (!orbDragState.active) { apply(); return; }
+    // Đang kéo Orb: đổi cỡ lúc này sẽ hủy cú kéo. Đợi thả và trượt vào cạnh xong.
+    let free = false;
+    const t = setInterval(() => { if (orbDragState.active) { free = false; return; } if (!free) { free = true; return; } clearInterval(t); apply(); }, 250);
+    return () => clearInterval(t);
   }, [st.phase, st.windowed, chat, setAnchor]);
 
-  return { phase: st.phase, view: phaseView(st), anchor, setAnchor, active: st.phase !== "off", side };
+  return { phase: st.phase, view: phaseView(st), anchor, setAnchor, active: st.phase !== "off", spot, chat: chat || wide };
 }
