@@ -120,12 +120,13 @@ export class LiveSession {
   get alive(): boolean { return !!this.p && !this.p.dead; }
   get busy(): boolean { return !!this.p?.turn && !this.p.turn.settled; }
 
-  /** Dựng tiến trình trước (không gửi gì tới model). Gọi nhiều lần an toàn. */
-  warm(spec: LiveSpec): void {
+  /** Dựng tiến trình trước (không gửi gì tới model). Gọi nhiều lần an toàn. `convId` = cuộc trò chuyện sắp nhắn ("" = cuộc mới). */
+  warm(spec: LiveSpec, convId = ""): void {
     this.closeWhenIdle = false;
     // Đang trả lời: cấu hình có đổi cũng không được giết tiến trình giữa câu.
     if (this.busy) return;
-    this.ensure(spec);
+    // Đang nhớ một cuộc khác thì lượt tới đằng nào cũng phải dựng lại: làm luôn trong lúc người dùng còn gõ.
+    this.ensure(spec, !!this.p && this.p.n > 0 && this.p.convId !== convId);
     this.armIdle();
   }
 

@@ -80,7 +80,11 @@ export interface RunRequest {
 }
 
 /** (h-vfast) Cấu hình để khởi động trước một phiên nói trực tiếp. Chỉ khởi động tiến trình, KHÔNG gửi câu hỏi nào. */
-export interface WarmRequest { live?: "voice" | "text"; model?: string; effort?: string; system: string }
+export interface WarmRequest {
+  live?: "voice" | "text"; model?: string; effort?: string; system: string;
+  /** Cuộc trò chuyện sắp nhắn (thiếu = cuộc mới). Phiên giữ sống đang nhớ cuộc khác thì dựng lại NGAY lúc này, thay vì lúc bấm gửi. */
+  convId?: string;
+}
 
 export type StreamErrorCode = "not_installed" | "not_logged_in" | "rate_limited" | "timeout" | "cancelled" | "failed";
 

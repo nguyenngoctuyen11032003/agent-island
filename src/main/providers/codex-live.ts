@@ -118,13 +118,14 @@ export class CodexLive {
   private runs = 0;
   private settle(): void { if (this.closing && !this.busy && !this.p?.opening) this.kill(); }
 
-  /** Dựng tiến trình và mở sẵn thread; không gửi gì tới mô hình. Lỗi không văng ra: lượt thật sẽ tự xử lý. */
-  async warm(spec: CodexLiveSpec): Promise<void> {
+  /** Dựng tiến trình và mở sẵn thread; không gửi gì tới mô hình. Lỗi không văng ra: lượt thật sẽ tự xử lý. `convId` = cuộc trò chuyện sắp nhắn ("" = cuộc mới). */
+  async warm(spec: CodexLiveSpec, convId = ""): Promise<void> {
     this.closing = false;
     if (this.busy) return;
     const p = this.ensure(spec);
     this.arm();
-    if (p.thread && (p.thread.n > 0 || this.fits(p.thread, spec))) return;
+    const t = p.thread;
+    if (t && (t.n > 0 ? t.convId === convId : this.fits(t, spec))) return;
     try { await this.open(p, spec); } catch (e) { this.d.log?.(`[codex-live] khởi động trước lỗi: ${cleanDetail((e as Error).message)}`); }
   }
 

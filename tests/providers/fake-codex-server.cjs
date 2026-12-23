@@ -19,7 +19,7 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
   const ok = (result) => out({ id: m.id, result });
   if (m.method === "initialize") return void setTimeout(() => ok({}), Number(process.env.FAKE_SLOW ?? 0));
   if (m.method === "config/read") return ok({ config: { mcp_servers: { rieng: {} }, plugins: { "x@y": { enabled: true } } } });
-  if (m.method === "thread/start") return ok({ thread: { id: `t${++threads}` }, model: "m", approvalPolicy: "never", sandbox: process.env.FAKE_WIDE ? { type: "dangerFullAccess" } : { type: "readOnly", networkAccess: false } });
+  if (m.method === "thread/start") return void setTimeout(ok, Number(process.env.FAKE_THREAD_MS ?? 0), { thread: { id: `t${++threads}` }, model: "m", approvalPolicy: "never", sandbox: process.env.FAKE_WIDE ? { type: "dangerFullAccess" } : { type: "readOnly", networkAccess: false } });
   if (m.method === "turn/interrupt") {
     ok({});
     if (live) { clearInterval(live.timer); out({ method: "turn/completed", params: { threadId: live.threadId, turn: { id: live.id, status: "interrupted" } } }); live = null; }
@@ -34,10 +34,15 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
   if (text.includes("HẾT HẠN MỨC")) return send("turn/completed", { turn: { id, status: "failed", error: { message: "usage limit", codexErrorInfo: "usageLimitExceeded" } } });
   if (text.includes("DÀI")) { let n = 0; live = { id, threadId, timer: setInterval(() => send("item/agentMessage/delta", { itemId: "a", delta: `w${n++} ` }), 20) }; return; }
   if (text.includes("XIN")) out({ id: "ask1", method: "item/commandExecution/requestApproval", params: { threadId, turnId: id, itemId: "c", command: "rm" } });
+  const wait = Number(process.env.FAKE_FIRST_TOKEN_MS ?? 0);
+  if (wait) return void setTimeout(answer, wait);
+  answer();
+  function answer() {
   send("item/agentMessage/delta", { itemId: "a", delta: `trả lời ` });
   send("item/completed", { item: { type: "agentMessage", id: "a", text: `trả lời ${turns}` } });
   send("item/completed", { item: { type: "agentMessage", id: "b", text: "hết" } });
   total.inputTokens += 100; total.outputTokens += 10;
   send("thread/tokenUsage/updated", { tokenUsage: { total, last: total } });
   send("turn/completed", { turn: { id, status: "completed" } });
+  }
 });

@@ -108,7 +108,7 @@ export function createCodexProvider(ctx: ProviderCtx, deps: CliDeps & { readCach
     async warm(w: WarmRequest) {
       const { status, bin } = await det.get();
       if (!bin || status.loggedIn === false || !liveOn()) return;
-      await lives[w.live ?? "voice"].warm(liveSpec(bin, { ...w, effort: await effortFor(w.model, w.effort) }));
+      await lives[w.live ?? "voice"].warm(liveSpec(bin, { ...w, effort: await effortFor(w.model, w.effort) }), w.convId);
     },
     endLive: (force?: boolean) => { lives.voice.close(force); if (force) lives.text.close(true); },
     async *run(req: RunRequest): AsyncIterable<StreamEvent> {

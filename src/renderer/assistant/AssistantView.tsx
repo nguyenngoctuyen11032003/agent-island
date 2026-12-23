@@ -482,7 +482,8 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
   useEffect(() => {
     if (!typing || live) return;
     void window.island.chat.invoke("live-warm", { mode: "text", convId: live$.current.convId ?? undefined, ...resolve(textRef.current).opts }).catch(() => undefined);
-  }, [typing, live]); // eslint-disable-line react-hooks/exhaustive-deps
+    // Đang có chữ nháp mà đổi cuộc trò chuyện: dựng sẵn cho đúng cuộc vừa mở.
+  }, [typing, live, st.convId]); // eslint-disable-line react-hooks/exhaustive-deps
   const cancelEdit = () => { if (!edit) return; setEdit(null); setText(edit.stash); };
   const stop = () => {
     if (st.status === "stopping") return;

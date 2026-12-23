@@ -473,7 +473,7 @@ export function createAssistant(emit: (ev: unknown) => void, getSessions: () => 
    * Khởi động trước cho chế độ nói trực tiếp hoặc khi người dùng bắt đầu gõ: chỉ dựng tiến trình/dò CLI, KHÔNG gửi câu hỏi nào, không tốn token.
    * Dùng cùng nhà cung cấp/lời nhắc như lượt thật; provider chính không dùng được thì khởi động provider dự phòng.
    */
-  async function warmLive(o: { mode?: ChatMode; provider?: ProviderId; model?: string; effort?: string; projects: string[] }): Promise<void> {
+  async function warmLive(o: { mode?: ChatMode; provider?: ProviderId; model?: string; effort?: string; projects: string[]; convId?: string }): Promise<void> {
     const st = getSettings();
     if (st.assistantProvider === "api") return;
     const a = assistantSettings(st);
@@ -483,7 +483,7 @@ export function createAssistant(emit: (ev: unknown) => void, getSessions: () => 
     const ps = await reg.get(provider).detect().catch(() => null);
     const usable = !!ps && ps.installed && ps.loggedIn !== false;
     const target: ProviderId = usable ? provider : provider === "claude" ? "codex" : "claude";
-    await reg.get(target).warm?.({ live: o.mode === "text" ? "text" : "voice", system, model: target === provider ? (o.model ?? a.models[target]) : a.models[target], effort: target === provider ? (o.effort ?? (a.effort || undefined)) : undefined });
+    await reg.get(target).warm?.({ live: o.mode === "text" ? "text" : "voice", system, ...(o.convId ? { convId: o.convId } : {}), model: target === provider ? (o.model ?? a.models[target]) : a.models[target], effort: target === provider ? (o.effort ?? (a.effort || undefined)) : undefined });
   }
   /** Hết chế độ nói trực tiếp: tắt tiến trình bền vững (nếu có). */
   function endLive(force = false): void { try { for (const id of ["claude", "codex"] as const) registry().get(id).endLive?.(force); } catch { /* chưa khởi tạo */ } }

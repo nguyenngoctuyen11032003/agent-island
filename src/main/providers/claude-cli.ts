@@ -88,7 +88,7 @@ export function createClaudeProvider(ctx: ProviderCtx, deps: CliDeps & { liveSpa
       if (!livePersistOn() || now() < brokenUntil) { await det.get(); return; }
       const { status, bin } = await det.get();
       if (!bin || status.loggedIn === false) return;
-      lives[w.live ?? "voice"].warm(liveSpec(bin, ctx.settings(), w));
+      lives[w.live ?? "voice"].warm(liveSpec(bin, ctx.settings(), w), w.convId);
     },
     // Hết nói chuyện: chỉ tắt tiến trình giọng nói; thoát app (force): tắt cả hai.
     endLive: (force?: boolean) => { lives.voice.close(force); if (force) lives.text.close(true); },

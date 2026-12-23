@@ -78,7 +78,7 @@ export interface ChatDeps {
   /** Nhịp riêng cho chế độ giọng nói (mặc định 16 ms): chữ đến tai nhanh hơn, giao diện vẫn gộp theo khung hình. */
   voiceThrottleMs?: number;
   /** Khởi động trước phiên nói trực tiếp (chỉ dựng tiến trình, không gửi câu hỏi) / kết thúc. */
-  warmLive?(o: { mode?: ChatMode; provider?: ProviderId; model?: string; effort?: string; projects: string[] }): Promise<void>;
+  warmLive?(o: { mode?: ChatMode; provider?: ProviderId; model?: string; effort?: string; projects: string[]; /** Cuộc trò chuyện sắp nhắn; thiếu = cuộc mới. */ convId?: string }): Promise<void>;
   endLive?(): void;
   /** Nhà máy hàm đo độ trễ theo tin nhắn (undefined = không đo). */
   traceFor?(msgId: string): ConverseIn["trace"];
@@ -315,7 +315,7 @@ export class ChatController {
     const provider = isProviderId(raw.provider) ? raw.provider : conv?.provider;
     const model = typeof raw.model === "string" && (raw.model === "" || isModelId(raw.model)) ? raw.model : provider && provider === conv?.provider ? conv?.model : undefined;
     const effort = (EFFORTS as readonly unknown[]).includes(raw.effort) ? (raw.effort as string) : undefined;
-    try { await this.d.warmLive({ mode: raw.mode === "text" ? "text" : "voice", ...(provider ? { provider } : {}), ...(model !== undefined ? { model } : {}), ...(effort ? { effort } : {}), projects: this.d.projects() }); return { ok: true }; }
+    try { await this.d.warmLive({ mode: raw.mode === "text" ? "text" : "voice", ...(provider ? { provider } : {}), ...(model !== undefined ? { model } : {}), ...(effort ? { effort } : {}), ...(conv ? { convId: conv.id } : {}), projects: this.d.projects() }); return { ok: true }; }
     catch { return { ok: false }; }
   }
   endLive(): { ok: true } { try { this.d.endLive?.(); } catch { /* không có gì để tắt */ } return { ok: true }; }
