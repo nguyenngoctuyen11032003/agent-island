@@ -1,6 +1,6 @@
 import { fold } from "../core/app-match";
 import { groundedAction, settleAction } from "../core/auto-ground";
-import { autoRunnable, validateAction, validateRemember, visibleText, type IslandAction } from "../core/actions";
+import { autoRunnable, describeAction, validateAction, validateRemember, visibleText, type IslandAction } from "../core/actions";
 import { parseRemember } from "../core/memory";
 import { isFiller, parseTaskCommand, settleSteer, type TaskState } from "../core/task-talk";
 import { voiceVerdict } from "../core/voice-intent";
@@ -488,4 +488,7 @@ export class ChatController {
 /** Chờ `p` xong nhưng không quá `ms`. */
 const within = (p: Promise<unknown> | null, ms: number): Promise<void> => new Promise((resolve) => { const t = setTimeout(resolve, ms); void Promise.resolve(p).finally(() => { clearTimeout(t); resolve(); }); });
 
-const toPast = (messages: ChatMessage[]): Past => messages.filter((m) => !m.error && m.content.trim()).map((m) => ({ role: m.role, content: m.content }));
+const STATE: Record<string, string> = { done: "đã làm", failed: "làm không được", dismissed: "người dùng bỏ qua" };
+/** Câu trả lời chỉ có thẻ hành động vẫn phải có mặt trong lịch sử, nếu không mô hình tưởng yêu cầu đó chưa ai làm. */
+const cardsOnly = (m: ChatMessage): string => (m.role === "assistant" && m.actions?.length ? m.actions.map((a) => `(${describeAction(a.action)}: ${STATE[a.state] ?? "đang chờ người dùng bấm"})`).join("\n") : "");
+export const toPast = (messages: ChatMessage[]): Past => messages.filter((m) => !m.error).map((m) => ({ role: m.role, content: m.content.trim() ? m.content : cardsOnly(m) })).filter((m) => m.content.trim());

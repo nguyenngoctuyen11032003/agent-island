@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { clipMiddle } from "../../core/prompt-guard";
 import type { ProviderId, ProviderStatus, StreamEvent } from "../../core/provider-types";
 import { cleanDetail, INSTALL_HINT, NAME } from "./errors";
 import { findBinary, type CliName, type Resolved } from "./binary";
@@ -98,7 +99,7 @@ export function transcript(messages: Array<{ role: "user" | "assistant"; content
   const msgs = messages.filter((m) => m.content.trim());
   const last = msgs.at(-1);
   if (!last) return "";
-  const past = msgs.slice(0, -1).slice(-maxPast).map((m) => `${m.role === "user" ? "Người dùng" : "Trợ lý"}: ${m.content.slice(0, maxMsg)}`).join("\n");
+  const past = msgs.slice(0, -1).slice(-maxPast).map((m) => `${m.role === "user" ? "Người dùng" : "Trợ lý"}: ${clipMiddle(m.content, maxMsg)}`).join("\n");
   return past ? `Cuộc trò chuyện trước đó:\n${past}\n\nNgười dùng: ${last.content}` : last.content;
 }
 

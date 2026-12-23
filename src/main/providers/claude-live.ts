@@ -1,4 +1,5 @@
 import { spawn as nodeSpawn, type ChildProcess } from "node:child_process";
+import { clipMiddle, holdsText } from "../../core/prompt-guard";
 import type { StreamEvent } from "../../core/provider-types";
 import { cleanDetail, NAME } from "./errors";
 import { ClaudeStreamParser } from "./parse-claude";
@@ -91,7 +92,7 @@ export function behind(p: Ledger, msgs: LiveTurn["messages"]): LiveTurn["message
   if (!p.win || !p.win.length) return null;
   const has = [...p.win.map((t) => ({ t, exact: true })), ...(p.reply.trim() ? [{ t: p.reply, exact: false }] : [])];
   has[p.win.length - 1]!.exact = false;
-  const same = (h: { t: string; exact: boolean }, m: string) => (h.exact ? h.t === m : !!m.trim() && h.t.includes(m.trim()));
+  const same = (h: { t: string; exact: boolean }, m: string) => (h.exact ? h.t === m : holdsText(h.t, m));
   // Cửa sổ chỉ trượt khi đã đầy (độ dài không tăng nữa); giữ ít nhất 3 tin khớp để câu ngắn lặp lại ("tiếp", "ok") không bị nhận nhầm.
   const slides = msgs.length === p.win.length && msgs.length >= 4 ? Math.min(6, has.length - 3) : 0;
   for (let drop = 0; drop <= slides; drop++) {
@@ -294,7 +295,7 @@ export class LiveSession {
       const origDeath = turn.onDeath;
       turn.onDeath = (i) => { origDeath(i); drained(); };
       p.turn = turn;
-      this.write(p, { type: "user", message: { role: "user", content: fresh ? o.fullText : late ? `(Vừa diễn ra trong cuộc trò chuyện:\n${late.map((m) => `${m.role === "user" ? "Người dùng" : "Trợ lý"}: ${m.content.slice(0, 6000)}`).join("\n")})\n\n${o.deltaText}` : o.deltaText } });
+      this.write(p, { type: "user", message: { role: "user", content: fresh ? o.fullText : late ? `(Vừa diễn ra trong cuộc trò chuyện:\n${late.map((m) => `${m.role === "user" ? "Người dùng" : "Trợ lý"}: ${clipMiddle(m.content, 6000)}`).join("\n")})\n\n${o.deltaText}` : o.deltaText } });
       o.trace?.("sent", { warm, fresh });
 
       const startedAt = Date.now();
