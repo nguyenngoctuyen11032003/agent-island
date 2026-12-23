@@ -464,6 +464,12 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
     void r.then((ok) => { if (!ok) restore(q); });
   };
   /** Bỏ chế độ sửa: trả lại bản nháp đã cất. */
+  // Bắt đầu gõ: dựng sẵn tiến trình trả lời (không gửi gì, không tốn token) để câu đầu tiên không phải chờ CLI khởi động.
+  const typing = text.trim().length > 0;
+  useEffect(() => {
+    if (!typing || live) return;
+    void window.island.chat.invoke("live-warm", { mode: "text", convId: live$.current.convId ?? undefined, ...resolve(textRef.current).opts }).catch(() => undefined);
+  }, [typing, live]); // eslint-disable-line react-hooks/exhaustive-deps
   const cancelEdit = () => { if (!edit) return; setEdit(null); setText(edit.stash); };
   const stop = () => {
     if (st.status === "stopping") return;
@@ -508,13 +514,14 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
     noSpeech.current = 0;
     engaged.current = performance.now();
     const reply$ = (r: string) => { setCaption({ you: s, ai: r }); if (mode === "live" || mode === "oneshot") say([r]); };
+    const openApp = (label: string) => void window.island.invoke<{ ok: boolean }>("voice:open-app-run", label).catch(() => ({ ok: false })).then((r) => reply$(fmt(t(r.ok ? "assistant.openAppDone" : "assistant.openAppFail"), { app: label })));
     // Đang hỏi "Mở X nhé?": câu trả lời ngắn quyết định; câu khác thì bỏ câu hỏi và xử lý như thường.
     const pa = pendingApp.current;
     pendingApp.current = null;
     const da = pa && performance.now() - pa.at < OPEN_APP_TTL_MS ? voiceVerdict(s)?.decision ?? null : null;
     if (pa && da) {
       if (da === "dismiss") { reply$(t("assistant.voiceSkipped")); return; }
-      void window.island.invoke<{ ok: boolean }>("voice:open-app-run", pa.label).catch(() => ({ ok: false })).then((r) => reply$(fmt(t(r.ok ? "assistant.openAppDone" : "assistant.openAppFail"), { app: pa.label })));
+      openApp(pa.label);
       return;
     }
     // Lệnh rõ ràng cho việc đang chạy ("dừng vẽ", "vẽ thêm con gà") hoặc mở trang/video: main làm ngay, không hỏi lại.
@@ -535,8 +542,9 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
     }
     // "mở nốt pát" / "open note pad": khớp mờ với ứng dụng thật của máy (main chỉ tra), rồi HỎI LẠI trước khi mở. Không khớp → như một câu bình thường.
     if (route === "send") {
-      void window.island.invoke<{ ok: boolean; blocked?: boolean; label?: string }>("voice:open-app", s).catch(() => null).then((r) => {
-        if (r?.ok && r.label) { pendingApp.current = { label: r.label, at: performance.now() }; reply$(fmt(t("assistant.openAppAsk"), { app: r.label })); }
+      void window.island.invoke<{ ok: boolean; blocked?: boolean; label?: string; sure?: boolean }>("voice:open-app", s).catch(() => null).then((r) => {
+        if (r?.ok && r.label && r.sure) openApp(r.label);
+        else if (r?.ok && r.label) { pendingApp.current = { label: r.label, at: performance.now() }; reply$(fmt(t("assistant.openAppAsk"), { app: r.label })); }
         else if (r?.blocked && r.label) reply$(fmt(t("assistant.openAppShell"), { app: r.label }));
         else send(s, "voice");
       });

@@ -51,8 +51,8 @@ describe("nhóm actions: thẻ đề xuất đúng và không nuốt im lặng",
     expect(validateAction({ type: "remind", at: NOW - 3_600_000, text: "x" }, NOW)).toBeNull();
     expect(validateAction({ type: "remind", at: NOW + 3_600_000, text: "x" }, NOW)).toMatchObject({ type: "remind" });
   });
-  evalCase("actions", "X09", "chỉ work/computer tự chạy; ghi nhớ/nhắc/mở/tìm luôn chờ thẻ", () => {
-    for (const a of [{ type: "remember", text: "x" }, { type: "note", text: "x" }, { type: "open", query: "x" }, { type: "search", query: "x" }] as const) expect(autoRunnable(a as never)).toBe(false);
+  evalCase("actions", "X09", "ghi nhớ và hẹn gọi mô hình luôn chờ thẻ; việc được giao thì tự chạy", () => {
+    for (const a of [{ type: "remember", text: "x" }, { type: "ask", at: 0, text: "x", repeat: "daily" }] as const) expect(autoRunnable(a as never)).toBe(false);
     expect(autoRunnable({ type: "work", task: "x" })).toBe(true);
   });
 });

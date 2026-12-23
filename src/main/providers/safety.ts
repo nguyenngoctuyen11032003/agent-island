@@ -35,6 +35,8 @@ const CODEX_KEYS: Record<string, (v: string) => boolean> = {
   approval_policy: (v) => v === "never",
   web_search: (v) => v === "disabled" || v === "live" || v === "cached",
   model_reasoning_effort: () => true,
+  // Chỉ để TẮT chương trình báo của người dùng (codex app-server cho trò chuyện).
+  notify: (v) => v === "[]",
 };
 const WRITE_TOOLS = new Set(["Bash", "Edit", "Write", "NotebookEdit", "Task", "Agent", "PowerShell", "MultiEdit", "KillShell", "BashOutput"]);
 const WEB_TOOLS = new Set(["WebSearch", "WebFetch"]);
@@ -135,7 +137,7 @@ export function describeProviderSafety(id: ProviderId, opts: { web?: boolean; ar
     sandbox, tools, webSearch: webOn, violations,
     note: !ro
       ? "Không xác minh được sandbox của Codex: thiếu -s read-only hoặc approval_policy=\"never\", hoặc có cờ nới quyền."
-      : `Codex chạy -s read-only, approval_policy="never" (lệnh cần quyền ghi bị chặn, không hỏi), không nạp cấu hình/plugin/hook/MCP của bạn, thư mục trung lập, không lưu phiên.${shell ? " Công cụ shell còn bật: có thể ĐỌC tệp trên máy." : " Công cụ shell đã tắt: mô hình chỉ trả lời văn bản."}${webOn ? " Tra web đang bật: truy vấn có thể mang thông tin ra ngoài." : ""}`,
+      : `Codex chạy -s read-only, approval_policy="never" (lệnh cần quyền ghi bị chặn, không hỏi), không dùng plugin/hook/MCP của bạn, thư mục trung lập, không lưu phiên.${shell ? " Công cụ shell còn bật: có thể ĐỌC tệp trên máy." : " Công cụ shell đã tắt: mô hình chỉ trả lời văn bản."}${webOn ? " Tra web đang bật: truy vấn có thể mang thông tin ra ngoài." : ""}`,
   };
 }
 

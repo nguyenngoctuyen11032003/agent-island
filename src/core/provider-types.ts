@@ -73,14 +73,14 @@ export interface RunRequest {
   effort?: string;
   system?: string;
   signal: AbortSignal;
-  /** (h-vfast) Lượt của chế độ nói trực tiếp: provider được phép dùng tiến trình bền vững (nếu có) để trả lời nhanh hơn. */
-  live?: boolean;
+  /** Provider được phép dùng tiến trình giữ sống (một cho giọng nói, một cho gõ chữ) để trả lời nhanh hơn. */
+  live?: "voice" | "text";
   /** (h-vfast) Ghi mốc đo độ trễ (chỉ khi bật AGENT_ISLAND_VOICE_TRACE). */
   trace?: (name: string, extra?: Record<string, unknown>) => void;
 }
 
 /** (h-vfast) Cấu hình để khởi động trước một phiên nói trực tiếp. Chỉ khởi động tiến trình, KHÔNG gửi câu hỏi nào. */
-export interface WarmRequest { model?: string; effort?: string; system: string }
+export interface WarmRequest { live?: "voice" | "text"; model?: string; effort?: string; system: string }
 
 export type StreamErrorCode = "not_installed" | "not_logged_in" | "rate_limited" | "timeout" | "cancelled" | "failed";
 
