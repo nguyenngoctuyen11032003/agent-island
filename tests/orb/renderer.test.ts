@@ -13,7 +13,7 @@ import { orbAriaLabel, orbLabels } from "../../src/renderer/orb/labels";
 import { Orb } from "../../src/renderer/orb/Orb";
 import { OrbBubble, overBubble } from "../../src/renderer/orb/OrbBubble";
 import { parseSmartState } from "../../src/renderer/orb/smart";
-import type { OrbChatCtl } from "../../src/renderer/orb/useOrbChat";
+import { orbChatStatus, type OrbChatCtl } from "../../src/renderer/orb/useOrbChat";
 
 // liveBus (OrbBubble → useOrbChat) đọc localStorage ngay lúc nạp module.
 vi.hoisted(() => { (globalThis as { localStorage?: unknown }).localStorage = { getItem: () => null, setItem: () => undefined }; });
@@ -163,6 +163,26 @@ describe("overBubble: phần bấm được của cụm trò chuyện (chữ th�
     expect(html({ status: "listening" })).not.toContain("ocb-stop");
     expect(html({ canEnd: false })).not.toContain("ocb-end");
     expect(html({ on: false })).toContain('data-shown="false"');
+  });
+});
+
+describe("trạng thái ghi trên viên", () => {
+  const act = (o: Partial<{ failed: boolean; assistant: "idle" | "listening" | "thinking" | "speaking"; busy: boolean; live: boolean }>) => ({ failed: false, assistant: "idle" as const, busy: false, live: false, ...o });
+  it("Live theo quả cầu; ngoài Live: đang trả lời = nghĩ, chữ xong mà giọng còn đọc = nói; lỗi luôn thắng", () => {
+    for (const a of ["listening", "thinking", "speaking"] as const) expect(orbChatStatus(act({ live: true, assistant: a }), false)).toBe(a);
+    expect(orbChatStatus(act({ live: true }), true)).toBe("idle");
+    expect(orbChatStatus(act({ busy: true }), true)).toBe("thinking");
+    expect(orbChatStatus(act({}), true)).toBe("speaking");
+    expect(orbChatStatus(act({}), false)).toBe("idle");
+    expect(orbChatStatus(act({ failed: true, live: true, assistant: "speaking" }), true)).toBe("error");
+  });
+  it("nút tròn nhỏ có vùng bấm rộng hơn hình (data-hit = số px nới), khối khác thì đúng khung", () => {
+    const el = (hit: string) => ({ dataset: { hit }, getBoundingClientRect: () => ({ left: 100, right: 120, top: 50, bottom: 70, width: 20, height: 20 }) });
+    const root = (hit: string) => ({ dataset: { shown: "true" }, querySelectorAll: () => [el(hit)] }) as unknown as HTMLElement;
+    expect(overBubble(root("6"), 95, 45)).toBe(true);
+    expect(overBubble(root("6"), 93, 60)).toBe(false);
+    expect(overBubble(root(""), 95, 60)).toBe(false);
+    expect(overBubble(root(""), 110, 60)).toBe(true);
   });
 });
 

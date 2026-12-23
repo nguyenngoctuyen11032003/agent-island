@@ -421,7 +421,7 @@ export function App() {
   const act = useAssistantActivity(stageRef, view === "assistant", orb.view.orbMounted && (reduce || micLevelNeeded));
   const live = act.live || isHeld(holds, "live");
   const oc = useOrbChat({
-    settings: parseOrbChatSettings(snap?.settings.features?.orbchat), act, busyHold: live || isHeld(holds, "speech"),
+    settings: parseOrbChatSettings(snap?.settings.features?.orbchat), act, busyHold: live || isHeld(holds, "speech"), speech: isHeld(holds, "speech"), urgent: permsPending || act.proposals.length > 0,
     prepare: () => { setView("assistant"); setForceClosed(false); setNoticeOpen(false); },
     auto: bubbleAuto,
   });
@@ -685,7 +685,7 @@ export function App() {
             shown={orb.view.orbShown} place={orb.view.windowed ? "windowed" : "inline"} inlineTop={0} hitRef={orbHitRef}
             assistant={orbAssistant} level={orbLevel} attention={orbAttention} reducedMotion={reduce}
             onExpand={expandFromOrb} onAnchor={orb.setAnchor} onContextMenu={() => void window.island.invoke("menu:context")}
-            chat={oc.on} side={orb.spot.side} hint={oc.tip}
+            chat={orb.chat} side={orb.spot.side} hint={oc.tip}
           />
         )}
         {oc.on && orb.view.windowed && orb.view.orbMounted && (

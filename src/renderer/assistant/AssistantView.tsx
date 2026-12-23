@@ -727,7 +727,16 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
   };
   // Nút dừng cạnh quả cầu (bóng trò chuyện): trong Live = chạm quả cầu; ô nhập gọn = dừng câu trả lời.
   const interruptRef = useRef(() => {});
-  interruptRef.current = () => { if (live) orbTap(); else stop(); };
+  interruptRef.current = () => {
+    if (live && phase === "transcribing") { // đang chép lời: bỏ câu vừa nói (routeTranscript(null) = "drop"), rồi vòng nghe tự mở lượt mới
+      micMode.current = null; mic.cancel(); held.current = null; setOver(false);
+      quietSince.current = performance.now(); firstTurnFrom.current = null; // lượt nghe mới không lấy lại đoạn âm thanh của câu vừa bỏ
+      if (busy) void io.stop();
+      silence();
+    } else if (live) orbTap();
+    else if (busy || elsewhere) stop();
+    else silence(); // chữ đã xong, chỉ còn giọng đọc
+  };
   useEffect(() => onInterruptRequest(() => interruptRef.current()), []);
   /* Đọc chính tả (nút mic) TÁCH khỏi trò chuyện trực tiếp: không bao giờ mở màn trò chuyện, không tự gửi, không đọc to.
      Engine do main chọn (core/voice-engine.ts): whisper trên máy khi đã tải; chưa tải thì Windows có sẵn (nếu dùng được); không có gì thì tự tải nền và báo tiến độ. */

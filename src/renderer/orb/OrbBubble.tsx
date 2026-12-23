@@ -7,6 +7,8 @@ import type { OrbSpot } from "./bridge";
 import type { OrbChatCtl } from "./useOrbChat";
 import { useOrbChatLabels } from "./useOrbChat";
 import { Icon } from "../icons";
+import { scheduleHitRetest } from "../../core/hit-retest";
+import { HIT_RETEST_EVENT } from "../island/useHitRetest";
 import "./orbchat.css";
 
 export interface OrbBubbleProps {
@@ -29,12 +31,15 @@ export interface OrbBubbleProps {
 
 const clip = (v: string, n: number) => (v.length > n ? `${v.slice(0, n - 1)}…` : v);
 
+/** Yêu cầu chờ duyệt vừa hiện: bỏ qua cú bấm trong bấy lâu (ms). */
+const ASK_GUARD_MS = 400;
+
 /** Con trỏ có trên một phần bấm được của cụm không. Chữ thì xuyên chuột: vẫn bấm được cửa sổ bên dưới. */
 export function overBubble(root: HTMLElement | null, x: number, y: number): boolean {
   if (root?.dataset.shown !== "true") return false;
-  for (const el of Array.from(root.querySelectorAll("[data-hit]"))) {
-    const b = el.getBoundingClientRect();
-    if (b.width > 0 && x >= b.left && x <= b.right && y >= b.top && y <= b.bottom) return true;
+  for (const el of Array.from(root.querySelectorAll<HTMLElement>("[data-hit]"))) {
+    const b = el.getBoundingClientRect(), pad = Number(el.dataset?.hit) || 0; // nút tròn nhỏ: vùng bấm rộng hơn hình (khớp ::after trong CSS)
+    if (b.width > 0 && x >= b.left - pad && x <= b.right + pad && y >= b.top - pad && y <= b.bottom + pad) return true;
   }
   return false;
 }
@@ -57,6 +62,9 @@ function useHug(who: string, body: string) {
       range.selectNodeContents(line);
       for (const b of Array.from(range.getClientRects())) { l = Math.min(l, b.left); r = Math.max(r, b.right); }
     }
+    // Phần đầu bị đẩy khỏi khung: làm mờ mép trên để thấy là còn chữ phía trước.
+    const box = el.parentElement;
+    if (box) box.dataset.clip = el.offsetHeight > box.clientHeight + 1 ? "true" : "false";
     if (r <= l) return;
     // Đang phóng/thu (transform) thì số đo bị nhân tỉ lệ: quy về cỡ thật.
     const scale = el.offsetWidth ? el.getBoundingClientRect().width / el.offsetWidth : 1;
@@ -112,7 +120,6 @@ export function OrbBubble({ oc, spot, perms = [], proposals = [], onProposal, vo
   };
 
   const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); oc.close(); return; }
     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
       e.preventDefault();
       submit();
@@ -130,17 +137,28 @@ export function OrbBubble({ oc, spot, perms = [], proposals = [], onProposal, vo
   const still = useStill(body);
   // Khung rộng cố định khi có nút/ô nhập, ôm sát chữ khi chỉ có chữ.
   const wide = text || !!perm || !!prop;
-  const answering = !perm && !prop && (oc.status === "thinking" || oc.status === "speaking");
+  const answering = (oc.status === "thinking" || oc.status === "speaking");
+  // Nút hiện/mất dưới con trỏ ĐỨNG YÊN (không có mousemove): xét lại vùng bấm, kẻo cửa sổ trong suốt nuốt cú bấm tiếp theo hoặc để lọt cú bấm đầu.
+  const canHide = !wide && card && (who === "ai" || who === "you");
+  useEffect(() => scheduleHitRetest(() => window.dispatchEvent(new Event(HIT_RETEST_EVENT)), [0, 60, 160, 320, 480]),
+    [visible, answering, canHide, text, oc.canEnd, perm?.id, prop?.text, spot]);
+  // Yêu cầu vừa hiện (hoặc vừa thay yêu cầu khác) thì bỏ qua cú bấm trong chốc lát: bấm đúp không được duyệt luôn cái chưa kịp đọc.
+  const askId = perm ? `p${perm.id}` : prop ? `a${prop.text}` : "", asked = useRef({ id: "", at: 0 });
+  if (asked.current.id !== askId) asked.current = { id: askId, at: performance.now() };
+  const readable = () => performance.now() - asked.current.at >= ASK_GUARD_MS;
+  // Bấm chuột vào nút tròn không lấy mất bàn phím của ô nhập; dừng xong thì gõ tiếp được ngay.
+  const keep = (e: { preventDefault(): void }) => e.preventDefault();
   const vars = { "--ocb-l": `${spot.room.left}px`, "--ocb-r": `${spot.room.right}px` } as CSSProperties;
   return (
-    <div className="ocb" ref={root} style={vars} data-side={spot.side} data-shown={visible ? "true" : "false"} data-status={oc.status} data-who={who} data-mode={oc.mode} data-perm={perm ? "true" : "false"} data-prop={prop ? "true" : "false"} aria-hidden={visible ? undefined : "true"}>
-      {oc.canEnd && <button type="button" className="ocb-x ocb-end" data-hit="" onClick={oc.end} aria-label={L.end} title={L.end}><Icon name="x" size={12} /></button>}
+    <div className="ocb" ref={root} style={vars} data-side={spot.side} data-shown={visible ? "true" : "false"} data-status={oc.status} data-who={who} data-mode={oc.mode} data-perm={perm ? "true" : "false"} data-prop={prop ? "true" : "false"} aria-hidden={visible ? undefined : "true"}
+      onKeyDown={(e) => { if (e.key === "Escape" && oc.open) { e.preventDefault(); e.stopPropagation(); oc.close(); } }}>
+      {oc.canEnd && <button type="button" className="ocb-x ocb-end" data-hit="6" onMouseDown={keep} onClick={oc.end} aria-label={L.end} title={L.end}><Icon name="x" size={12} /></button>}
       <div className="ocb-pill">
         <div className="ocb-head" role="status" aria-live="polite">
           {!answering && <span className="ocb-dot" aria-hidden="true" />}
           <span className="ocb-state">{stateText}</span>
         </div>
-        {answering && <button type="button" className="ocb-stop" data-hit="" onClick={oc.interrupt} aria-label={L.stop} title={L.stop}><Icon name="stop" size={14} /></button>}
+        {answering && <button type="button" className="ocb-stop" data-hit="6" onMouseDown={keep} onClick={() => { oc.interrupt(); if (text) input.current?.focus(); }} aria-label={L.stop} title={L.stop}><Icon name="stop" size={14} /></button>}
       </div>
       <div className="ocb-slot" data-card={card ? "true" : "false"}>
         <div className="ocb-card" data-wide={wide ? "true" : "false"}>
@@ -156,8 +174,8 @@ export function OrbBubble({ oc, spot, perms = [], proposals = [], onProposal, vo
               <div className="ocb-perm-b">
                 {simple ? (
                   <>
-                    <button type="button" className="ocb-btn on" onClick={() => onDecide?.(perm.id, "allow")}>{L.allow}</button>
-                    <button type="button" className="ocb-btn" onClick={() => onDecide?.(perm.id, "deny")}>{L.deny}</button>
+                    <button type="button" className="ocb-btn on" onClick={() => { if (readable()) onDecide?.(perm.id, "allow"); }}>{L.allow}</button>
+                    <button type="button" className="ocb-btn" onClick={() => { if (readable()) onDecide?.(perm.id, "deny"); }}>{L.deny}</button>
                   </>
                 ) : (
                   <button type="button" className="ocb-btn on" onClick={() => onOpen?.()}>{L.review}</button>
@@ -169,8 +187,8 @@ export function OrbBubble({ oc, spot, perms = [], proposals = [], onProposal, vo
             <div className="ocb-prop" data-hit="" role="group" aria-label={L.propTitle}>
               <p className="ocb-prop-t sens" title={prop.detail ? `${prop.text}\n${prop.detail}` : prop.text}>{clip(prop.text, 140)}{proposals.length > 1 ? <em className="ocb-more-n">{` +${proposals.length - 1}`}</em> : null}</p>
               <div className="ocb-perm-b">
-                <button type="button" className="ocb-btn on" onClick={() => onProposal?.("confirm")}>{L.confirm}</button>
-                <button type="button" className="ocb-btn" onClick={() => onProposal?.("dismiss")}>{L.skip}</button>
+                <button type="button" className="ocb-btn on" onClick={() => { if (readable()) onProposal?.("confirm"); }}>{L.confirm}</button>
+                <button type="button" className="ocb-btn" onClick={() => { if (readable()) onProposal?.("dismiss"); }}>{L.skip}</button>
                 <button type="button" className="ocb-btn ocb-icon" onClick={() => onOpen?.()} aria-label={L.review} title={L.review}><Icon name="link" size={14} /></button>
               </div>
             </div>
@@ -185,7 +203,7 @@ export function OrbBubble({ oc, spot, perms = [], proposals = [], onProposal, vo
                 onMouseDown={(e) => e.preventDefault()} onClick={() => { submit(); input.current?.focus(); }}><Icon name="send" size={14} /></button>
             </div>
           )}
-          {!wide && card && (who === "ai" || who === "you") && <button type="button" className="ocb-x ocb-hide" data-hit="" onClick={oc.dismiss} aria-label={L.hide} title={L.hide}><Icon name="x" size={12} /></button>}
+          {canHide && <button type="button" className="ocb-x ocb-hide" data-hit="6" onMouseDown={keep} onClick={oc.dismiss} aria-label={L.hide} title={L.hide}><Icon name="x" size={12} /></button>}
         </div>
       </div>
     </div>

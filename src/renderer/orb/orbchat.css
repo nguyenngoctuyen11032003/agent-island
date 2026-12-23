@@ -117,6 +117,7 @@
 /* Quá 5 dòng (3 dòng khi có ô nhập): đẩy phần đầu lên khỏi khung (đang nói tới đâu thấy tới đó), luôn cắt đúng ranh giới dòng. */
 .ocb-scroll { --ocb-line: calc(var(--ai-fs-title) * 1.07 * var(--ai-text-scale) * 1.45); max-height: round(down, 126px, var(--ocb-line)); display: flex; flex-direction: column; justify-content: flex-end; overflow: hidden; }
 .ocb[data-mode="text"] .ocb-scroll { max-height: round(down, 80px, var(--ocb-line)); }
+.ocb-scroll[data-clip="true"] { mask-image: linear-gradient(to bottom, color-mix(in srgb, var(--ai-fg) 25%, transparent), var(--ai-fg) calc(var(--ocb-line) * 0.9)); }
 .ocb-text {
   flex: none;
   margin: 0;
@@ -149,7 +150,7 @@
 .ocb-btn.on { background: var(--ai-accent); color: var(--ai-fg-on-accent); }
 .ocb-btn:focus-visible { outline: var(--ai-focus-width) solid var(--ai-focus); outline-offset: var(--ai-focus-offset); }
 .ocb-form { display: flex; align-items: center; gap: var(--ai-sp-2); pointer-events: auto; }
-.ocb-scroll + .ocb-form { margin-top: var(--ai-sp-3); }
+.ocb-scroll + .ocb-form, .ocb-perm + .ocb-form { margin-top: var(--ai-sp-3); }
 .ocb-input {
   flex: 1 1 auto;
   min-width: 0;
