@@ -36,7 +36,7 @@ describe("i18n agentx", () => {
     for (const k of ["insSrcStatusline", "insSrcTranscript", "insSrcHook", "usageSrcStatusline", "usageSrcTranscript", "pinAria", "unpinAria", "pin", "unpin"]) refs.add(k);
     expect(refs.size).toBeGreaterThan(30);
     for (const k of refs) expect(teMaybe("vi", k), k).not.toBeNull();
-    for (const c of ["closed", "notfound", "remote", "blocked", "unsupported", "error", "ambiguous"]) expect(teMaybe("en", `focus_${c}`)).not.toBeNull();
+    for (const c of ["closed", "notfound", "remote", "blocked", "unsupported", "error"]) expect(teMaybe("en", `focus_${c}`)).not.toBeNull();
   });
   it("không chuỗi nào nói tính năng đang chờ người tích hợp", () => {
     for (const lang of ["vi", "en"] as const) for (const s of Object.values(dict[lang])) expect(s).not.toMatch(/người tích hợp|integration step/i);

@@ -29,6 +29,7 @@ import { createFullscreenWatch } from "./modules/fullscreen-watch";
 import { alive, applyCodexExtras, cleanArgv, safeSend } from "./integrate";
 import { isPowerSaving, onPowerSaving } from "./power";
 import { stopWindowsShare } from "./share-windows";
+import { learnSessionWindow } from "./app/session-focus";
 import { broker, chatStore, memoryStore, contextAtBySession, contextBySession, ctx, dnd, launcherIndex, log, modOn, mods, settingsListeners, shelf, store, usageTracker } from "./app/context";
 import { initModules } from "./app/modules";
 import { applied, applyEnvelope, pushState, urgentTap } from "./app/snapshot";
@@ -175,7 +176,7 @@ async function boot() {
   // Thông báo của agent (core/notify-class.ts, app/notices.ts): chỉ báo điều thật sự cần bạn (chờ duyệt / hỏi bước tiếp); xong thường thì im lặng.
   const notices = createAgentNotices();
   store.onChange = (before) => { pushState(); notices.onStoreChange(before); };
-  applied.onEvent = (ev) => notices.onEvent(ev);
+  applied.onEvent = (ev) => { learnSessionWindow(ev); notices.onEvent(ev); };
   broker.onChange = pushState;
   shelf.onChange = pushState;
 

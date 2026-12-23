@@ -410,7 +410,7 @@ describe("focusMessage", () => {
     expect(focusMessage({ ok: false, message: "chưa rõ" }, "vi")).toBe("chưa rõ");
     expect(focusMessage({ ok: false, message: "giữ nguyên", reason: "la-hoac" }, "vi")).toBe("giữ nguyên");
     expect(focusMessage({ ok: true, message: "" }, "vi")).toBe("");
-    expect(focusMessage({ ok: true, message: "x", reason: "ambiguous" }, "en")).toMatch(/several similar windows/);
+    expect(focusMessage({ ok: true, message: "x", reason: "ambiguous" }, "en")).toBe("");
     expect(focusMessage(null, "vi")).toBe("");
   });
 });

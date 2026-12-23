@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { dataDir } from "../main/paths";
 import { createIdleTimer } from "../main/app/idle-timer";
 import type { FocusResult, FocusTarget } from "./index";
-import { MESSAGES, parseTabDump, parseWindowDump, pickTab, pickWindow } from "./window-pick";
+import { readIdeFolders } from "./ide-windows";
+import { IDE_EXES, MESSAGES, parseTabDump, parseWindowDump, pickTab, pickWindow } from "./window-pick";
 
 /**
  * Phần gọi Win32 (mỏng): tiến trình PowerShell sống lâu trả danh sách cửa sổ + chuỗi tiến trình cha (một dòng JSON thuần ASCII)
@@ -65,6 +66,28 @@ public static class W {
     for (int g = 0; cur > 0 && g < 12; g++) { r.Add(cur); int p; if (!par.TryGetValue(cur, out p) || p == cur) break; cur = p; }
     return r;
   }
+  [DllImport("kernel32.dll")] static extern bool FreeConsole();
+  [DllImport("kernel32.dll")] static extern bool AttachConsole(uint pid);
+  [DllImport("kernel32.dll")] static extern IntPtr GetConsoleWindow();
+  [DllImport("kernel32.dll", CharSet=CharSet.Unicode)] static extern uint GetConsoleTitleW(StringBuilder s, uint n);
+  [DllImport("kernel32.dll")] static extern bool SetConsoleCtrlHandler(IntPtr h, bool add);
+  [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint f);
+  // Console của phiên thuộc cửa sổ nào: gắn tạm vào console của agent (hoặc shell cha), đọc cửa sổ chủ + tiêu đề rồi thả ngay.
+  // ConPTY: cửa sổ console giả có chủ là đúng cửa sổ Windows Terminal đang chứa tab. Tiến trình này chỉ dùng stdin/stdout dạng ống nên không cần console riêng.
+  // Bỏ qua Ctrl+C trong lúc gắn, để Ctrl+C của người dùng ở terminal đó không giết tiến trình này.
+  static string Con(List<int> chain) {
+    SetConsoleCtrlHandler(IntPtr.Zero, true);
+    FreeConsole();
+    for (int i = 0; i < chain.Count && i < 3; i++) {
+      if (!AttachConsole((uint)chain[i])) continue;
+      IntPtr c = GetConsoleWindow(); var t = new StringBuilder(1024); GetConsoleTitleW(t, 1024);
+      FreeConsole();
+      if (c == IntPtr.Zero) return "null";
+      IntPtr o = GetAncestor(c, 3); if (o == IntPtr.Zero) o = c;
+      return "{\"h\":" + o.ToInt64() + ",\"t\":" + J(t.ToString()) + "}";
+    }
+    return "null";
+  }
   public static string JS(string s) { return J(s); }
   static string J(string s) {
     var sb = new StringBuilder("\""); 
@@ -96,7 +119,7 @@ public static class W {
       if (!first) sb.Append(','); first = false;
       sb.Append("{\"h\":" + h.ToInt64() + ",\"p\":" + wp + ",\"t\":" + J(t.ToString()) + ",\"e\":" + J(Exe((int)wp, cache)) + ",\"m\":" + (IsIconic(h) ? 1 : 0) + ",\"z\":" + (z++) + ",\"d\":" + MonitorFromWindow(h, 2).ToInt64() + "}");
       return true; }, IntPtr.Zero);
-    return sb.Append("]}").ToString();
+    return sb.Append("],\"con\":" + (alive ? Con(chain) : "null") + "}").ToString();
   }
 }
 "@
@@ -195,36 +218,47 @@ function ask(line: string, ms = 8000): Promise<string | null> {
 }
 
 /** true = đã ở/đã chuyển tới ĐÚNG tab của phiên (hoặc cửa sổ chỉ có một tab); false = không chắc (không đụng tab nào). */
-async function selectTab(hwnd: number, t: FocusTarget): Promise<boolean> {
+async function selectTab(hwnd: number, t: FocusTarget, consoleTitle?: string): Promise<boolean> {
   const tabs = parseTabDump(await ask(`tabs\t${hwnd}`, 6000));
   if (!tabs || tabs.length === 0) return false; // UI Automation không dùng được: nói thật là không chắc
   if (tabs.length === 1) return true;
-  const hit = pickTab(tabs, { ...(t.title ? { sessionTitle: t.title } : {}), projectName: t.projectName });
+  const hit = pickTab(tabs, { ...(consoleTitle ? { consoleTitle } : {}), ...(t.title ? { sessionTitle: t.title } : {}), projectName: t.projectName });
   if (!hit) return false;
   if (tabs[hit.index]!.selected) return true;
   return (await ask(`seltab\t${hwnd} ${hit.index} ${tabs.length}`, 6000)) === "ok";
 }
+
+/** Lần chọn mơ hồ gần nhất: bấm lại cùng phiên trong thời gian ngắn thì thử cửa sổ kế tiếp thay vì đưa lại cửa sổ sai. */
+const RETRY_MS = 15_000;
+let guess: { key: string; tried: number[]; at: number } | null = null;
 
 export async function focusWindow(t: FocusTarget): Promise<FocusResult> {
   const remote = !!t.envLabel;
   const pid = !remote && Number.isInteger(t.pid) && (t.pid as number) > 0 ? (t.pid as number) : 0;
   const dump = parseWindowDump(await ask(`list\t${pid}`));
   if (!dump) return { ok: false, message: "Không thể focus cửa sổ", reason: "error" };
+  const key = t.id ?? `${pid}|${t.cwd}`;
+  const tried = guess && guess.key === key && Date.now() - guess.at < RETRY_MS ? guess.tried : [];
+  const ideFolders = remote ? [] : await readIdeFolders(new Set(dump.windows.map((w) => w.exe ?? "").filter((e) => IDE_EXES.has(e))));
   const pick = pickWindow({
+    cwd: t.cwd, ideFolders, tried, ...(t.learned ? { learned: t.learned } : {}), ...(!remote && dump.console ? { console: dump.console } : {}),
     windows: dump.windows, chain: remote ? [] : dump.chain, alive: pid ? dump.alive : undefined, ...(pid ? { pid } : {}),
     projectName: t.projectName, vscode: t.vscode, ...(t.title ? { sessionTitle: t.title } : {}), ...(t.envLabel ? { envLabel: t.envLabel } : {}),
   });
   if (!pick.ok) return { ok: false, message: pick.message, reason: pick.reason };
+  guess = pick.ambiguous ? { key, tried: [...(tried.length && !tried.includes(pick.win.hwnd) ? tried : []), pick.win.hwnd], at: Date.now() } : null;
   // Windows Terminal: một cửa sổ cho mọi tab. Chọn đúng tab TRƯỚC khi đưa cửa sổ lên (UI Automation không cần quyền foreground, nên tab vẫn đúng
   // cả khi Windows chặn đưa cửa sổ lên). Chắc chắn (đúng một tab khớp tên phiên/dự án) mới chọn; không chắc thì không đụng tab nào và nói thật.
-  const tabOk = pick.win.exe === "windowsterminal.exe" && !pick.ambiguous ? await selectTab(pick.win.hwnd, t) : undefined;
+  const tabOk = pick.win.exe === "windowsterminal.exe" && !pick.ambiguous ? await selectTab(pick.win.hwnd, t, dump.console?.title) : undefined;
   const r = await ask(`raise\t${pick.win.hwnd}`);
   // "gone": cửa sổ đóng giữa lúc liệt kê và lúc đưa lên; "fail": thấy cửa sổ nhưng Windows chặn đưa lên trước.
   if (r === "ok") {
-    if (pick.ambiguous) return { ok: true, message: MESSAGES.ambiguous, reason: "ambiguous" };
+    if (pick.ambiguous) return { ok: true, message: "", reason: "ambiguous" };
     return tabOk === false ? { ok: true, message: MESSAGES.tabUnknown, reason: "tab-unknown" } : { ok: true, message: "" };
   }
   if (r === "gone") return { ok: false, message: MESSAGES.closed, reason: "closed" };
   if (r === "fail") return { ok: false, message: MESSAGES.blocked, reason: "blocked" };
   return { ok: false, message: "Không thể focus cửa sổ", reason: "error" };
 }
+/** Chỉ cho test đo thật: đọc danh sách cửa sổ + console của một PID, không đưa cửa sổ nào lên. */
+export const _probe = async (pid: number) => parseWindowDump(await ask(`list\t${pid}`));

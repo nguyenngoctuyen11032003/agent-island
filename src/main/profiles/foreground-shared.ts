@@ -1,4 +1,4 @@
-import { powershellForegroundProbe, type ForegroundProbe, type ProbeStartOptions } from "./foreground";
+import { parseForeground, powershellForegroundProbe, type ForegroundProbe, type ProbeStartOptions } from "./foreground";
 
 /**
  * Dồn nhiều người nghe vào MỘT tiến trình dò cửa sổ tiền cảnh (trước đây fullscreen-watch và profile-foreground mỗi bên một PowerShell).
@@ -7,7 +7,7 @@ import { powershellForegroundProbe, type ForegroundProbe, type ProbeStartOptions
  * - Nhịp = nhỏ nhất trong các người nghe; đổi nhịp thì khởi động lại probe một lần.
  * - Probe chết: mọi người nghe nhận onExit (mỗi bên tự lùi dần và đăng ký lại, lần đăng ký đầu sẽ dựng probe mới).
  */
-export function createSharedProbe(inner: ForegroundProbe): ForegroundProbe {
+export function createSharedProbe(inner: ForegroundProbe): ForegroundProbe & { lastLine(): string | undefined } {
   interface Sub { opts: ProbeStartOptions; onLine(l: string): void; onExit(e: Error): void }
   const subs = new Set<Sub>();
   let stopInner: (() => void) | undefined;
@@ -33,6 +33,7 @@ export function createSharedProbe(inner: ForegroundProbe): ForegroundProbe {
   };
 
   return {
+    lastLine: () => last,
     start(opts, onLine, onExit) {
       const sub: Sub = { opts, onLine, onExit };
       subs.add(sub);
@@ -47,7 +48,13 @@ export function createSharedProbe(inner: ForegroundProbe): ForegroundProbe {
   };
 }
 
-let shared: ForegroundProbe | undefined;
+let shared: ReturnType<typeof createSharedProbe> | undefined;
+/** Cửa sổ đang ở trước mặt theo mẫu cuối của bộ dò dùng chung (null = bộ dò không chạy hoặc không có cửa sổ). */
+export function foregroundWindowNow(): { hwnd: number; pid: number; exe: string } | null {
+  const l = shared?.lastLine();
+  const w = l ? parseForeground(l) : undefined;
+  return w?.facts && w.window && !w.facts.ignored ? { ...w.window, exe: w.facts.exe } : null;
+}
 /** Probe PowerShell dùng chung cho cả app (một tiến trình). */
 export function sharedForegroundProbe(): ForegroundProbe {
   return (shared ??= createSharedProbe(powershellForegroundProbe()));
