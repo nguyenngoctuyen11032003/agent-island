@@ -8,8 +8,8 @@ import { ConfirmButton, Group, Num, Row, Toggle } from "../settings-ui";
 import type { CuT } from "./i18n";
 import { actionKey, decisionKey, fill, fmtClock, remainingOf, riskKey, riskTone, startFailKey, stopKey } from "./model";
 
-export interface CuConfig { enabled: boolean; level: SessionLevel; maxMinutes: number; hotkey: string; maxActionsPerMin: number }
-export const CU_DEFAULTS: CuConfig = { enabled: false, level: "ask-medium", maxMinutes: 30, hotkey: "Ctrl+Alt+Shift+S", maxActionsPerMin: 90 };
+export interface CuConfig { enabled: boolean; level: SessionLevel; maxMinutes: number; hotkey: string; maxActionsPerMin: number; showPointer: boolean }
+export const CU_DEFAULTS: CuConfig = { enabled: false, level: "ask-medium", maxMinutes: 30, hotkey: "Ctrl+Alt+Shift+S", maxActionsPerMin: 90, showPointer: true };
 
 export interface CuSettingsViewProps {
   t: CuT;
@@ -145,6 +145,9 @@ export function CuSettingsView(p: CuSettingsViewProps): ReactNode {
             </Row>
             <Row title={t("cu.maxActionsTitle")} desc={t("cu.maxActionsDesc")}>
               <Num v={cfg.maxActionsPerMin} min={1} max={120} unit={t("cu.actionsUnit")} set={(n) => on.setCfg({ maxActionsPerMin: n })} />
+            </Row>
+            <Row title={t("cu.pointerTitle")} desc={t("cu.pointerDesc")}>
+              <Toggle on={cfg.showPointer} onChange={(v) => on.setCfg({ showPointer: v })} label={t("cu.pointerTitle")} />
             </Row>
           </Group>
           <Group title={t("cu.sessionGroup")}>

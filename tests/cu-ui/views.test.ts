@@ -29,10 +29,14 @@ describe("overlay", () => {
     expect(vi).toContain("01:30");
     expect(vi).toMatch(/<button[^>]*class="[^"]*cuo-stop[^"]*"[^>]*>.*Dừng/);
     expect(vi).toContain("Ctrl + Alt + Shift + S");
-    const en = overlay("en", stat(sess({ current: null })));
+    const en = overlay("en", stat(sess({ current: null, actionCount: 0 })));
     expect(en).toContain("The assistant is controlling this PC");
     expect(en).toContain("Waiting for the assistant to work");
     expect(en).toContain(">Stop<");
+  });
+  it("giữa hai bước (đã làm ít nhất một): nói đang chờ bước tiếp theo, không phải chưa làm gì", () => {
+    expect(overlay("vi", stat(sess({ current: null })))).toContain("Đang chờ trợ lý làm bước tiếp theo");
+    expect(overlay("en", stat(sess({ current: null })))).toContain("next step");
   });
   it("armed: tiêu đề riêng", () => {
     expect(overlay("vi", stat(sess({ state: "armed", current: null })))).toContain("Phiên điều khiển máy đang mở");

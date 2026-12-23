@@ -5,7 +5,7 @@
 import { redact } from "../../core/redact";
 import { appLabel, isPasswordField, isSecurityWindow, isShellContext, isUacWindow, isDeleteDialog, sanitizeBlock, type TargetInfo, type UiTarget, displayAt, flattenStroke, intentOf, imageRectToScreen, imageToScreen, insideImage, LIMITS, makeFrame, parseKeyCombo, pickDisplay, planDrawing, rectToImage, screenToImage, sanitizeLine, quoteUntrusted, vkOf, type CuAction, type CuImage, type DisplayGeom, type FocusInfo, type Frame } from "../../core/cu";
 import { matchOpenWindow, type AppMatch } from "./apps";
-import { ExecError, PROMPT_PREVIEW_MAX, type CuExecutor, type ExecOpts, type ExecOutcome, type UserState } from "./guard";
+import { ExecError, PROMPT_PREVIEW_MAX, type CuExecutor, type ExecOpts, type ExecOutcome, type PointSpot, type UserState } from "./guard";
 import { textArg, type HelperClient, type HelperReply } from "./helper";
 
 /** Một lần chụp: băm nhanh để so "màn hình đã ổn định chưa" mà chưa phải mã hoá ảnh. */
@@ -431,6 +431,26 @@ export function createExecutor(d: ExecutorDeps): CuExecutor & { frame(): Frame |
     },
 
     async mark(): Promise<void> { await d.helper.call("mark", [], 3000); },
+
+    locate(a: CuAction): PointSpot | null {
+      try {
+        if (a.type === "ui_invoke" || a.type === "ui_set_value") {
+          const t = found.get(a);
+          return t && t.el.r > t.el.l && t.el.b > t.el.tp ? { at: { x: Math.round((t.el.l + t.el.r) / 2), y: Math.round((t.el.tp + t.el.b) / 2) } } : null;
+        }
+        // Không đi qua toScreen(): nó dựng lại khung khi bố cục màn hình đổi, làm cú bấm thật sau đó mất lời từ chối vì toạ độ cũ.
+        const disp = frame ? d.displays().find((g) => g.id === frame!.display.id) : pickDisplay(d.displays(), 0);
+        const f = frame ?? (disp ? makeFrame(disp) : null);
+        if (!f || !disp || disp.x !== f.display.x || disp.y !== f.display.y || disp.width !== f.display.width || disp.height !== f.display.height) return null;
+        const p = (x: number, y: number): { x: number; y: number } | null => (insideImage(f, x, y) ? imageToScreen(f, x, y) : null);
+        if (a.type === "drag") { const to = p(a.toX, a.toY), from = a.fromX === null || a.fromY === null ? null : p(a.fromX, a.fromY); return to && (from || a.fromX === null || a.fromY === null) ? { at: from, to } : null; }
+        if (a.type === "draw") { const q = a.strokes[0] ? flattenStroke(a.strokes[0])[0] : undefined, at = q ? p(Math.round(q.x), Math.round(q.y)) : null; return at ? { at } : null; }
+        if (a.type !== "click" && a.type !== "mouse_button" && a.type !== "scroll" && a.type !== "move") return null;
+        if (a.x === null || a.y === null) return { at: null };
+        const at = p(a.x, a.y);
+        return at ? { at } : null;
+      } catch { return null; }
+    },
 
     async targetInfo(a: CuAction): Promise<TargetInfo | null> {
       // Điền thẳng vào ô có thể nhắm cửa sổ ở phía sau: phải báo đúng ứng dụng của ô đó, không phải của cửa sổ đang ở trước.

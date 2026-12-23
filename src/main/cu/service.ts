@@ -7,9 +7,10 @@
  *  - người dùng chạm chuột/bàn phím → TẠM DỪNG + hỏi Tiếp tục/Dừng; thẻ duyệt hết giờ = TỪ CHỐI;
  *  - dọn sạch mọi thứ khi dừng (helper, máy chủ, phím tắt, bảo vệ chụp màn hình).
  */
-import { checkStopHotkey, CuSession, type BudgetLimits, DEFAULT_STOP_HOTKEY, RateLimiter, sanitizeLine, sessionDurationMs, type CuAuditRecord, type CuPromptView, type CuSessionView, type CuStartResult, type CuStatusView, type Lang, type SessionLevel, type StopReason } from "../../core/cu";
-import { createGuard, type CuExecutor, type Guard, type UserState, type Verdict } from "./guard";
+import { checkStopHotkey, CuSession, pointerVerb, type BudgetLimits, DEFAULT_STOP_HOTKEY, RateLimiter, sanitizeLine, sessionDurationMs, type CuAuditRecord, type CuPromptView, type CuSessionView, type CuStartResult, type CuStatusView, type Lang, type SessionLevel, type StopReason } from "../../core/cu";
+import { createGuard, type CuExecutor, type Guard, type GuardDeps, type UserState, type Verdict } from "./guard";
 import type { HelperClient } from "./helper";
+import type { PointerPort } from "./pointer";
 import type { CuServer } from "./server";
 
 export interface CuSettingsView {
@@ -45,6 +46,8 @@ export interface ServiceDeps {
   registerHotkey(accelerator: string, onPress: () => void): boolean;
   unregisterHotkey(accelerator: string): void;
   overlay: OverlayPort;
+  /** Con trỏ riêng của trợ lý ở điểm sắp thao tác. Chỉ để người dùng nhìn; không có → không vẽ. */
+  pointer?: PointerPort;
   audit(rec: CuAuditRecord): void;
   /** Khóa máy / ngủ / tắt máy: gọi cb(reason); trả hàm hủy. */
   onPower(cb: (reason: "lock" | "suspend" | "shutdown") => void): () => void;
@@ -214,9 +217,23 @@ export function createCuService(d: ServiceDeps): CuService {
     return status();
   }
 
+  /** Tín hiệu của người gác → dấu chỉ. Vẽ: `avoid` cho biết điểm đầu từng nét. */
+  let drawing = false;
+  const point = (ex: CuExecutor): NonNullable<GuardDeps["pointer"]> => (phase, c) => {
+    drawing = false;
+    const p = d.pointer;
+    if (!p) return;
+    const verb = phase === "rest" || !c ? null : pointerVerb(c.action), spot = verb && c ? ex.locate?.(c.action) : null;
+    if (phase === "rest" || !verb || !spot || !c) { p.rest(); return; }
+    drawing = phase === "act" && c.action.type === "draw";
+    p.show({ phase, verb, name: c.name, at: spot.at, ...(spot.to ? { to: spot.to } : {}), ...(c.step ? { step: c.step } : {}) });
+  };
+
   function cleanup() {
     // TRƯỚC HẾT: dừng khẩn, đi NGOÀI hàng đợi của helper: ngừng ngay chữ đang gõ/cú kéo dở, nhả hết phím/chuột, chặn mọi đầu vào còn xếp hàng.
     try { helper?.halt?.(); } catch { /* đã thoát */ }
+    drawing = false;
+    try { d.pointer?.close(); } catch { /* bỏ qua */ }
     if (expiryTimer) { d.clearTimeout(expiryTimer); expiryTimer = null; }
     if (pollTimer) { d.clearInterval(pollTimer); pollTimer = null; }
     if (beat) { d.clearInterval(beat); beat = null; }
@@ -253,6 +270,7 @@ export function createCuService(d: ServiceDeps): CuService {
     if (!s.pause("user-input", d.now())) return;
     sessionAudit("Tạm dừng: người dùng chạm chuột/bàn phím", "user-input");
     if (pending) settle("pending", pending, "deny");
+    try { d.pointer?.rest(true); } catch { /* bỏ qua */ } // trả màn hình cho người dùng
     // Đang giữ nút chuột (left_mouse_down) hay phím mà người dùng giành máy: NHẢ ngay, không thì mọi cú di chuột của họ thành kéo thả.
     void executor?.release?.().catch(() => undefined);
     push();
@@ -308,6 +326,7 @@ export function createCuService(d: ServiceDeps): CuService {
     const rollback = () => {
       starting = false;
       if (registered) { try { d.unregisterHotkey(hk.accelerator); } catch { /* bỏ qua */ } }
+      try { d.pointer?.close(); } catch { /* bỏ qua */ }
       try { helper?.close(); } catch { /* bỏ qua */ }
       void server?.close().catch(() => undefined);
       helper = null; server = null; executor = null; hotkey = null; session = null;
@@ -325,13 +344,14 @@ export function createCuService(d: ServiceDeps): CuService {
       const h = helper;
       const sess = new CuSession({ id: d.newId(), level, now: d.now(), durationMs: sessionDurationMs(o.minutes, set.maxMinutes) });
       session = sess;
-      const ex = d.makeExecutor(h, () => !!session?.alive, (x, y) => d.overlay.avoid(x, y));
+      const ex = d.makeExecutor(h, () => !!session?.alive, (x, y) => { d.overlay.avoid(x, y); if (drawing) d.pointer?.follow({ x, y }); });
       executor = ex; handOffUntil = 0;
       const guard = createGuard({
         session: () => session, executor: { ...ex, userState: () => userState(ex) }, limiter,
         approve: (p, signal) => ask(p, "pending", { signal }),
         audit: (r) => d.audit(r), now: d.now, sleep: d.sleep, lang: d.lang,
         current: (t) => { current = t ? sanitizeLine(t, 160) : null; push(); },
+        pointer: point(ex),
         userInput: () => userInput(),
         resumed: (signal) => resumed(signal),
         stop: (r) => { stop(r); },
@@ -350,6 +370,9 @@ export function createCuService(d: ServiceDeps): CuService {
       // Người dùng nhấn Esc hai lần liền: helper đã tự ngừng, ở đây kết thúc phiên.
       h.onEvent?.((name) => { if (name === "escape" && session === sess && sess.alive) stop("escape"); });
       offPower = d.onPower((why) => { if (live()) stop(why === "lock" ? "lock" : why === "suspend" ? "suspend" : "shutdown"); });
+      // Dựng thẻ phiên và dấu chỉ TRƯỚC khi bật bảo vệ chụp: cửa sổ mới xuất hiện sau đó làm ảnh đầu tiên phải đợi thêm một nhịp (native.protectWindows).
+      try { d.pointer?.open(); } catch (e) { d.log(`dấu chỉ lỗi: ${(e as Error).message}`); }
+      push();
       d.protect(true);
       await h.call("mark", [], 3000).catch(() => undefined);
       // Biên dịch sẵn đường chụp nhanh (GDI) ở nền để ảnh đầu tiên không phải chờ.
@@ -397,6 +420,6 @@ export function createCuService(d: ServiceDeps): CuService {
     },
     connection: () => (live() && server ? { port: server.port, token: server.token } : null),
     absorbUserInput() { void executor?.mark().catch(() => undefined); },
-    dispose() { if (live()) stop("shutdown"); if (proposal) settle("proposal", proposal, "deny"); if (hideTimer) d.clearTimeout(hideTimer); try { d.overlay.dispose(); } catch { /* bỏ qua */ } },
+    dispose() { if (live()) stop("shutdown"); if (proposal) settle("proposal", proposal, "deny"); if (hideTimer) d.clearTimeout(hideTimer); try { d.pointer?.close(); } catch { /* bỏ qua */ } try { d.overlay.dispose(); } catch { /* bỏ qua */ } },
   };
 }
