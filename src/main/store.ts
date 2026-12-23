@@ -116,7 +116,7 @@ export class SessionStore {
   permissionResolved(id: string, agentId?: string) {
     const s = this.sessions.get(id);
     if (!s) return;
-    const next = this.heldPermissions().some((p) => p.sessionId === id) ? (agentId ? dropSubWait(s, agentId) : s) : resolvePermissionWait(s, agentId); // còn yêu cầu khác: vẫn chờ
+    const next = this.heldPermissions().some((p) => p.sessionId === id) ? (agentId !== undefined ? dropSubWait(s, agentId) : s) : resolvePermissionWait(s); // còn yêu cầu khác: vẫn chờ
     if (next === s) return;
     const before = new Map(this.sessions);
     this.sessions.set(id, next);

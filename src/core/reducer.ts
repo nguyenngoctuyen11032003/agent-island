@@ -64,6 +64,9 @@ export function reduce(prev: Session | undefined, e: AgentEvent): Session {
   const timelineOnly = stale;
   if ((e.type === "session_start" || e.type === "prompt" || (e.type === "tool_start" && !e.agentId)) && e.ts > (s.aliveAt ?? 0)) s.aliveAt = e.ts;
 
+  // Công cụ của agent chính bắt đầu/xong, hoặc nó đã xong lượt: nó không còn chờ bạn.
+  if (s.mainWaiting && !timelineOnly && !e.agentId && (e.type === "turn_stop" || e.type === "tool_start" || (e.type === "tool_end" && (!s.mainWaiting.tools?.length || !e.toolUseId || s.mainWaiting.tools.includes(e.toolUseId))))) s.mainWaiting = undefined;
+
   switch (e.type) {
     case "session_start":
       if (!timelineOnly && (!prev || revive)) s.state = "idle";
@@ -174,6 +177,7 @@ export function reduce(prev: Session | undefined, e: AgentEvent): Session {
         const agentId = e.agentId ?? (again ? s.waitingAgentId : target.agentId);
         // Cùng một yêu cầu nhắc lại (Notification thật + thông báo tổng hợp): giữ mốc bắt đầu chờ, không đặt lại bộ đếm "đã chờ".
         const sameWait = s.waitingSince !== undefined && s.waitingReason === reason && (s.waitingAgentId ?? "") === (agentId ?? "");
+        parkMainWait(s, agentId);
         s.state = "waiting";
         s.waitingMessage = e.message;
         s.waitingReason = reason;
@@ -412,10 +416,8 @@ function closeOpenItems(s: Session, ts: number, keepSubagents = false) {
  * Người dùng đã trả lời thẻ quyền (Cho phép/Từ chối) ở island/điện thoại: phiên thôi "chờ" ngay, không đợi sự kiện kế tiếp
  * (tool được duyệt có thể chạy rất lâu mới có PostToolUse). Chỉ đổi khi đang chờ vì quyền; trả về chính `s` nếu không đổi.
  */
-export function resolvePermissionWait(prev: Session, agentId?: string): Session {
+export function resolvePermissionWait(prev: Session): Session {
   if (prev.state !== "waiting" || (prev.waitingReason !== "permission" && prev.waitingPerm === undefined)) return prev;
-  // Lần chờ đang mô tả là của agent KHÁC (yêu cầu của nó đã trả về terminal): vẫn chờ, chỉ gỡ dấu của agent vừa được trả lời.
-  if (agentId !== undefined && prev.waitingAgentId && agentId !== prev.waitingAgentId && prev.subagents.some((x) => x.id === prev.waitingAgentId && x.waiting)) return dropSubWait(prev, agentId);
   const s = clone(prev);
   answered(s, prev.waitingAgentId);
   return s;
@@ -423,6 +425,7 @@ export function resolvePermissionWait(prev: Session, agentId?: string): Session 
 
 /** Yêu cầu của một agent phụ đã được trả lời trong khi phiên còn chờ yêu cầu khác. Trả chính `s` nếu không đổi. */
 export function dropSubWait(prev: Session, agentId: string): Session {
+  if (!agentId) return prev.mainWaiting ? { ...prev, mainWaiting: undefined } : prev;
   if (!prev.subagents.some((x) => x.id === agentId && x.waiting)) return prev;
   const s = clone(prev);
   s.subagents.find((x) => x.id === agentId)!.waiting = undefined;
@@ -476,6 +479,7 @@ export function holdWaiting(s: Session, held: readonly HeldPermission[], prev?: 
   const tools = asked.length ? asked : same ? from!.waitingTools : undefined;
   if (s.state === "waiting" && s.waitingPerm === p.id && s.waitingMessage === message && s.waitingReason === reason && s.waitingSince === since && (s.waitingAgentId ?? "") === (p.agentId ?? "") && String(s.waitingTools ?? "") === String(tools ?? "")) return s;
   const n = clone(s);
+  parkMainWait(n, p.agentId);
   n.state = "waiting";
   n.waitingPerm = p.id;
   n.waitingMessage = message;
@@ -510,6 +514,7 @@ export function shiftClock(s: Session, d: number): Session {
   n.doneAt = mv(n.doneAt);
   n.endedAt = mv(n.endedAt);
   n.waitingSince = mv(n.waitingSince);
+  if (n.mainWaiting) n.mainWaiting = { ...n.mainWaiting, since: mv(n.mainWaiting.since) };
   if (n.followUp) n.followUp = { ...n.followUp, at: mv(n.followUp.at)! };
   if (n.failure) n.failure = { ...n.failure, at: mv(n.failure.at)! };
   return n;
@@ -527,8 +532,15 @@ const mainParked = (s: Session, e: AgentEvent): boolean => !!e.agentId && (s.sta
  */
 function answered(s: Session, agentId: string | undefined) {
   const rest = s.subagents.filter((x) => x.endedAt === undefined && x.waiting && x.id !== agentId).map((x) => ({ x, w: x.waiting! }));
+  const main = agentId ? s.mainWaiting : undefined;
   clearWait(s);
   s.state = resumeState(s);
+  if (main) {
+    for (const { x, w } of rest) x.waiting = w;
+    s.state = "waiting";
+    s.waitingReason = main.reason; s.waitingSince = main.since; s.waitingMessage = main.message; s.waitingTools = main.tools;
+    return;
+  }
   if (!rest.length) return;
   for (const { x, w } of rest) x.waiting = w;
   const next = rest.reduce((a, b) => (b.w.since < a.w.since ? b : a));
@@ -597,7 +609,14 @@ function reopenSub(x: Subagent, ts: number) {
   x.waiting = undefined;
 }
 
+/** Sắp mô tả lần chờ của agent phụ `agentId`: nhớ lần chờ của agent chính nếu nó đang chờ; mô tả lại chính agent chính thì thôi nhớ. */
+function parkMainWait(s: Session, agentId: string | undefined) {
+  if (!agentId) s.mainWaiting = undefined;
+  else if (s.state === "waiting" && !s.waitingAgentId) s.mainWaiting = { reason: s.waitingReason, since: s.waitingSince, message: s.waitingMessage, tools: s.waitingTools };
+}
+
 function clearWait(s: Session) {
+  s.mainWaiting = undefined;
   s.waitingMessage = undefined;
   s.waitingReason = undefined;
   s.waitingSince = undefined;

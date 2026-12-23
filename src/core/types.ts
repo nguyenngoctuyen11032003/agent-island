@@ -151,6 +151,8 @@ export interface Session {
   waitingAgentId?: string;
   /** Công cụ (tool_use_id) đang mở mà thông báo chờ nói tới: xong hết chúng là hết chờ. */
   waitingTools?: string[];
+  /** Agent CHÍNH cũng đang chờ bạn trong lúc các trường waiting* ở trên mô tả một agent phụ: trả lời agent phụ xong thì quay về đây. */
+  mainWaiting?: { reason?: WaitReason; since?: number; message?: string; tools?: string[] };
   /** Yêu cầu quyền trong broker mà lần chờ này mô tả (chỉ có nghĩa trong lần chạy app hiện tại). */
   waitingPerm?: number;
   /** Agent chính dừng mà tin cuối đang hỏi/đề nghị bước tiếp: cần bạn làm tiếp. Xóa khi bạn trả lời (prompt), ngắt, agent tiếp tục làm việc hoặc phiên kết thúc. */
