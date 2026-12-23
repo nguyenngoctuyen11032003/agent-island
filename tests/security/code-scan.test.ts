@@ -79,6 +79,9 @@ describe("tiến trình con (PowerShell/native): không tiêm lệnh", () => {
     const allowed = [/^src\/adapters\/desktop\.ts/, /^src\/main\/appicons\.ts :: ps$/, /^src\/main\/launcher-index\.ts/, /^src\/main\/notes\/foreground-app\.ts :: appNameCommand\(hwnd$/, /^src\/main\/phone\/net\.ts :: script$/, /^src\/main\/profiles\/system\.ts :: cmd$/, /^src\/main\/secure\/dpapi\.ts :: SCRIPT$/ /* hằng trong tệp; dữ liệu đi qua stdin */, /^src\/main\/launch\.ts :: launchCommand\(agent, shape$/ /* agent ∈ LAUNCH_AGENTS, shape chỉ là cờ; mọi giá trị đi qua biến môi trường. Test bên dưới liệt kê đủ tổ hợp */];
     for (const s of sites) expect(allowed.some((r) => r.test(s)), `-Command mới chưa duyệt: ${s}`).toBe(true);
     expect(sites.length).toBeGreaterThanOrEqual(6);
+    // Tên agent đã lọc trước khi dựng lệnh; tác vụ chỉ đọc từ biến môi trường (test launchCommand bên dưới).
+    const launch = main.find((x) => x.f === "src/main/launch.ts")!.t;
+    expect(launch).toMatch(/if \(!LAUNCH_AGENTS\.includes\(agent\) \|\| !validTask\(task\)\) return null;/);
   });
 
   it("launchCommand: mọi tổ hợp chỉ gồm mẩu hằng; đối số lạ không lọt vào dòng lệnh", () => {

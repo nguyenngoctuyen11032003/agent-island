@@ -46,7 +46,7 @@ async function boot(maxPending = 64) {
 interface Hook { done: Promise<{ code: number | null; out: string; ms: number }> }
 function hook(sessionId: string, command: string): Hook {
   const t = Date.now();
-  const p = spawn(process.execPath, [HOOK], { env: { ...process.env, USERPROFILE: home, HOME: home, AGENT_ISLAND_INTERNAL: "" }, windowsHide: true });
+  const p = spawn(process.execPath, [HOOK], { env: { ...process.env, USERPROFILE: home, HOME: home, AGENT_ISLAND_HOME: "", AGENT_ISLAND_INTERNAL: "" }, windowsHide: true });
   procs.push(p);
   let out = "";
   p.stdout.on("data", (c) => (out += c));
