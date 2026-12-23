@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { HOTKEY_KEYS, type HotkeyKey } from "../../core/hotkey";
 import { Card, Slider, Toggle } from "../design";
 import { HotkeyInput } from "../HotkeyInput";
+import { featureHotkeys } from "../profiles/settings/other-hotkeys";
 import type { Lang } from "../i18n";
 import { HOTZONE_LIMITS, gesturePatch, hotzonePatch, readInputPrefs, type InputPrefs } from "./model";
 import { fetchInputStatus, type InputStatusView } from "./use-focus-mode";
@@ -40,7 +41,7 @@ export function InputSettings({ lang, settings, setFeature, setMsg, part = "poin
   const [status, setStatus] = useState<InputStatusView | null>(null);
   useEffect(() => { let live = true; void fetchInputStatus().then((s) => { if (live) setStatus(s); }); return () => { live = false; }; }, [prefs.focusHotkey]);
   const save = (patch: Partial<InputPrefs>) => { void setFeature("ui", patch).catch(() => setMsg(t("saveFail"))); };
-  const others = HOTKEY_KEYS.map((k) => ({ label: t(OTHER_LABELS[k]), v: typeof settings[k] === "string" ? (settings[k] as string) : "" }));
+  const others = [...HOTKEY_KEYS.map((k) => ({ label: t(OTHER_LABELS[k]), v: typeof settings[k] === "string" ? (settings[k] as string) : "" })), ...featureHotkeys(settings as Record<string, unknown>, lang === "vi", "focus")];
   const L = HOTZONE_LIMITS;
 
   return (

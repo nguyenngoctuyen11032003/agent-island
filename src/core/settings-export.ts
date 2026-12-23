@@ -13,6 +13,7 @@
 import { redact } from "./redact";
 import { isValidAccelerator } from "./hotkey";
 import type { SettingsGroup, SettingsSection } from "./m7-types";
+import { LAUNCHER_GROUPS } from "./m8-types";
 
 // ---------------------------------------------------------------- Kiểu
 
@@ -162,7 +163,7 @@ export const FEATURE_EXPORT: Readonly<Record<string, readonly string[]>> = {
   controls: ["wifiScan", "appVolumes"],
   orbchat: ["enabled", "hotkey", "listen"],
   smart: ["enabled", "hideOnCapture", "captureKeys", "captureAction", "orbOnGame", "orbOnAssistantUnpinned"],
-  peeks: ["power", "audio", "locks", "volume", "showMs", "avoidFullscreen", "fullscreenExceptions"],
+  peeks: ["power", "audio", "locks", "volume", "showMs", "avoidFullscreen", "fullscreenIncludeMedia", "fullscreenExceptions"],
   notifications: ["showBody", "vipBreakDnd", "missedSummary", "remindersBreakDnd"],
   media: ["lyricsCacheDays"],
   updates: ["intervalHours", "allowPrerelease"],
@@ -176,6 +177,17 @@ export const FEATURE_EXPORT: Readonly<Record<string, readonly string[]>> = {
     "sessions.groupByProject", "sessions.hideOlderHours", "sessions.onlyNeedsMe", "sessions.sortMode", "sessions.nextNeedsHotkey", "notify.onDone"],
   assistant: ["provider", "models.claude", "models.codex", "effort", "timeoutSec"],
   // M7 (mảnh `ui` do người tích hợp thêm; nếu chưa đăng ký thì các đường dẫn này bị bỏ qua).
+  // Công cụ và phần nhỏ khác. Bỏ có chủ đích: đường dẫn (lnc.folders, notes.dir/exportDir, quick.shotDir), kết nối tài khoản (tasks.google/microsoft),
+  // và việc GHI LẠI clipboard (clip.enabled/persist, bộ lọc bí mật): phải tự bật trên từng máy. `cu` và `work` (quyền cho trợ lý) cũng vậy nên không có ở đây.
+  lnc: ["enabled", "indexFiles", "scanDrives", "frecency", "zones", ...LAUNCHER_GROUPS.map((g) => `sources.${g}`)],
+  focus: ["enabled", "blockApps", "muteNotifications", "dailyGoalMin", "weeklyStats", "autoBreak", "askTask"],
+  tasks: ["enabled", "remindersEnabled", "appReminders", "showInToday"],
+  notes: ["enabled", "autoTagApp", "quickHotkey", "voice"],
+  clip: ["maxItems", "ttlMinutes", "skipOtp"],
+  shelf: ["enabled", "mode", "autoCleanMinutes", "maxCopyMB", "showSize"],
+  quick: ["enabled", "groups", "clocks"],
+  startup: ["delaySec"],
+  priv: ["otpTtlMin", "maskOnShare"],
   ui: ["textScale", "scheme", "bubbles", "urgentSound", "haptics", "hotzone.widthPx", "hotzone.heightPx", "hotzone.delayMs",
     "gestures.touchpad", "gestures.wheelVolume", "gestures.touch", "focusHotkey",
     "placement.align", "placement.offsetY", "placement.offsetX", "placement.avoidNotch", "placement.pushWindows"],
@@ -189,6 +201,11 @@ export const PROTECTED_FEATURE: Readonly<Record<string, readonly string[]>> = {
   assistant: ["claudePath", "codexPath", "customModels", "modelOverrides"],
   profiles: ["custom"],
   agents: ["sessions.pinned", "sessions.aliases"],
+  notes: ["dir", "exportDir"],
+  lnc: ["folders"],
+  quick: ["shotDir"],
+  ent: ["media.lyricsOffsets"],
+  clip: ["enabled", "persist"], // tắt là xóa lịch sử đã lưu: chỉ người dùng tự tắt
 };
 
 const MODULE_KEY = (env: ConfigEnv) => Object.keys(isObj(env.defaults.modules) ? env.defaults.modules : {});
@@ -407,14 +424,15 @@ export const SECTION_I18N: Readonly<Record<string, { vi: string; en: string }>> 
 };
 
 const SECTIONS: readonly SectionDef[] = [
-  { id: "general", group: "general", keywords: ["ngôn ngữ", "language", "khởi động", "autostart", "startup", "màn hình", "display", "tab", "dock", "kệ", "shelf", "rê chuột", "hover"],
-    top: ["language", "languageAuto", "autostart", "display", "openOnHover", "passThrough", "shelfKeep", "tabOrder", "hiddenTabs", "pinnedTabs"] },
+  { id: "general", group: "general", keywords: ["ngôn ngữ", "language", "khởi động", "autostart", "startup", "màn hình", "display", "pin", "battery", "power"],
+    top: ["language", "languageAuto", "autostart", "display", "notchOffset", "powerSaver"], features: { startup: ["delaySec"] } },
   { id: "position", group: "general", keywords: ["vị trí", "position", "notch", "tai thỏ", "màn hình", "display", "vùng nóng", "hot zone", "cử chỉ", "gesture", "touchpad"],
     top: ["notchOffset"], features: { ui: ["placement", "hotzone", "gestures"] } },
-  { id: "timer", group: "general", keywords: ["tập trung", "focus", "pomodoro", "nghỉ", "break", "hẹn giờ", "timer"], top: ["focusMinutes", "breakMinutes"], modules: ["pomodoro", "notes", "clipboard"] },
+  { id: "timer", group: "general", keywords: ["tập trung", "focus", "pomodoro", "nghỉ", "break", "hẹn giờ", "timer"], top: ["focusMinutes", "breakMinutes"], modules: ["pomodoro"], features: { focus: "*" } },
   { id: "controls", group: "general", keywords: ["wifi", "bluetooth", "âm lượng", "volume", "điều khiển", "controls"], modules: ["controls"], features: { controls: "*" } },
-  { id: "appearance", group: "appearance", keywords: ["màu", "accent", "giao diện", "theme", "chủ đề", "kính", "glass", "liquid", "cỡ chữ", "text size", "chuyển động", "motion", "sáng", "tối", "dark", "light"],
-    top: ["accent", "theme", "glass", "glassBlur", "glassTint", "glassShine", "artTint", "motion"], features: { ui: ["textScale", "scheme", "bubbles"] } },
+  { id: "appearance", group: "appearance", keywords: ["màu", "accent", "giao diện", "theme", "chủ đề", "kính", "glass", "liquid", "cỡ chữ", "text size", "chuyển động", "motion", "sáng", "tối", "dark", "light", "tab", "dock", "rê chuột", "hover"],
+    top: ["accent", "theme", "glass", "glassBlur", "glassTint", "glassShine", "artTint", "motion", "openOnHover", "passThrough", "tabOrder", "hiddenTabs", "pinnedTabs"],
+    features: { ui: ["textScale", "scheme", "bubbles", "placement", "hotzone", "gestures"] } },
   { id: "smart", group: "appearance", keywords: ["island thông minh", "smart island", "orb", "ẩn khi chụp", "hide on capture", "chụp màn hình", "screenshot", "quay màn hình", "screen recording", "chơi game", "game"], features: { smart: "*" } },
   { id: "notifications", group: "notifications", keywords: ["thông báo", "notification", "âm thanh", "sound", "tự thu", "collapse", "peek", "sạc", "charging", "tai nghe", "headphones", "không làm phiền", "dnd"],
     top: ["collapseSec"], modules: ["notifications", "peeks"], features: { notifications: "*", peeks: "*", ui: ["urgentSound", "haptics"] } },
@@ -428,11 +446,12 @@ const SECTIONS: readonly SectionDef[] = [
   { id: "assistant", group: "agent", keywords: ["trợ lý", "assistant", "giọng nói", "voice", "mic", "model", "mô hình", "token", "đọc to", "speak"],
     top: ["assistantProvider", "assistantModel", "assistantDailyTokens", "assistantWithAgents", "assistantWeb", "bargeIn", "speak", "voiceLang", "voiceQuality", "voiceEngine", "voiceNoise", "voiceGpu"],
     modules: ["assistant"], features: { assistant: "*" } },
-  { id: "hotkeys", group: "hotkeys", keywords: ["phím tắt", "hotkey", "shortcut", "bàn phím", "keyboard"], top: ["hotkey", "assistantHotkey", "liveHotkey", "voiceHotkey", "launcherHotkey"], features: { ui: ["focusHotkey"], orbchat: ["enabled", "hotkey", "listen"] } },
-  { id: "privacy", group: "privacy", keywords: ["riêng tư", "privacy", "ghi hình", "capture", "chia sẻ màn hình", "screen share", "lưu", "store", "dữ liệu", "data"], top: ["privacyMode", "hideFromCapture", "storePrompt"] },
+  { id: "hotkeys", group: "hotkeys", keywords: ["phím tắt", "hotkey", "shortcut", "bàn phím", "keyboard"], top: ["hotkey", "assistantHotkey", "liveHotkey", "voiceHotkey", "launcherHotkey", "doubleCtrl"], features: { ui: ["focusHotkey"], orbchat: ["enabled", "hotkey", "listen"] } },
+  { id: "privacy", group: "privacy", keywords: ["riêng tư", "privacy", "ghi hình", "capture", "chia sẻ màn hình", "screen share", "lưu", "store", "dữ liệu", "data"], top: ["privacyMode", "hideFromCapture", "storePrompt", "shelfKeep"], features: { priv: "*" } },
   { id: "modules", group: "advanced", advanced: true, keywords: ["module", "tính năng", "feature", "bật", "tắt", "toggle"], modules: ["*"] },
-  { id: "advanced", group: "advanced", advanced: true, keywords: ["nâng cao", "advanced", "cpu", "ram", "ngưỡng", "threshold", "pin", "battery", "power", "double ctrl", "cập nhật", "update"],
-    top: ["cpuThreshold", "ramThreshold", "powerSaver", "doubleCtrl"], modules: ["updater", "system", "calls"], features: { updates: "*" } },
+  { id: "advanced", group: "advanced", advanced: true, keywords: ["nâng cao", "advanced", "cổng", "port", "cập nhật", "update"],
+    // Nút "Đặt lại" của mục này nằm ở Tính năng › Hiệu năng máy: chỉ gồm thứ hiện ở đó (cổng kết nối không bao giờ bị đặt lại).
+    top: ["cpuThreshold", "ramThreshold"], modules: ["system"] },
 ];
 
 export const SECTION_IDS: readonly string[] = SECTIONS.map((s) => s.id);

@@ -6,7 +6,7 @@ export const MODULES: Array<{ id: string; vi: string; en: string; desc: { vi: st
   { id: "system", vi: "Hiệu năng máy", en: "System", desc: { vi: "CPU, RAM, pin, ổ đĩa; cảnh báo khi quá tải.", en: "CPU, RAM, battery, disk; overload alerts." } },
   { id: "pomodoro", vi: "Đồng hồ tập trung", en: "Focus timer", desc: { vi: "Pomodoro và hẹn giờ; tập trung = Không làm phiền.", en: "Pomodoro and timers; focus = Do Not Disturb." } },
   { id: "notes", vi: "Ghi chú nhanh", en: "Quick notes", desc: { vi: "Lưu file Markdown vào thư mục bạn chọn.", en: "Save Markdown files to a folder you choose." } },
-  { id: "clipboard", defOn: false, vi: "Lịch sử clipboard", en: "Clipboard history", desc: { vi: "Chỉ trong bộ nhớ, xóa sau 24 giờ.", en: "In memory only, cleared after 24 h." } },
+  { id: "clipboard", defOn: false, vi: "Lịch sử clipboard", en: "Clipboard history", desc: { vi: "Nhớ những gì bạn chép. Thời gian giữ và nơi lưu nằm ở Tùy chọn.", en: "Remembers what you copy. How long and where is under Options." } },
   { id: "assistant", vi: "Trợ lý AI (Claude/Codex) + giọng nói", en: "AI assistant (Claude/Codex) + voice", desc: { vi: "Hỏi đáp, đặt lịch bằng chat hoặc giọng nói; dùng Claude hoặc Codex.", en: "Q&A and scheduling by chat or voice; runs on Claude or Codex." } },
   { id: "codex", ext: true, defOn: false, vi: "Theo dõi Codex", en: "Codex monitoring", desc: { vi: "Theo dõi phiên Codex, duyệt quyền, giới hạn dùng.", en: "Track Codex sessions, approvals, usage limits." } },
   { id: "calendar", ext: true, defOn: false, vi: "Lịch & cuộc họp", en: "Calendar & meetings", desc: { vi: "Lịch iCal, nhắc họp với nút Tham gia.", en: "iCal calendars, meeting reminders with Join." } },
@@ -20,3 +20,11 @@ export const MODULES: Array<{ id: string; vi: string; en: string; desc: { vi: st
 ];
 /** Module đang bật? Khóa chưa có thì theo mặc định của module (khớp DEFAULTS.modules). */
 export const moduleOn = (modules: Record<string, boolean | undefined>, id: string): boolean => modules[id] ?? MODULES.find((m) => m.id === id)?.defOn ?? true;
+
+/** Tính năng có thêm công tắc riêng ở phần trong (features.<ns>.enabled): bật ở trang Tính năng mà phần trong còn tắt thì không có gì chạy. */
+const INNER: Readonly<Record<string, string>> = { clipboard: "clip", notes: "notes" };
+/** Bản vá khi gạt công tắc tính năng. Tắt chỉ ngừng tính năng: KHÔNG tắt công tắc trong (tắt `clip.enabled` sẽ xóa lịch sử đã lưu). */
+export function moduleTogglePatch(id: string, on: boolean): { modules: Record<string, boolean>; features?: Record<string, { enabled: true }> } {
+  const ns = INNER[id];
+  return { modules: { [id]: on }, ...(on && ns ? { features: { [ns]: { enabled: true } } } : {}) };
+}
