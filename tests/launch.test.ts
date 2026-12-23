@@ -8,7 +8,7 @@ describe("launch", () => {
     expect(plan.env.AGENT_ISLAND_TASK).toBe(evil);
     expect(plan.args.join(" ")).not.toContain("rm -rf");
     expect(plan.args.join(" ")).not.toContain("calc");
-    expect(plan.args[plan.args.length - 1]).toBe("& claude $env:AGENT_ISLAND_TASK");
+    expect(plan.args[plan.args.length - 1]).toMatch(/; & claude \$t$/);
   });
   it("từ chối agent lạ, tác vụ xấu, nền tảng chưa hỗ trợ", () => {
     expect(buildLaunch("rm" as never, "x", "C:\\", "win32")).toBeNull();

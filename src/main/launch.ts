@@ -13,6 +13,14 @@ export function validTask(task: unknown): task is string {
 }
 
 /**
+ * Lệnh PowerShell gọi agent với tác vụ là ĐÚNG MỘT đối số. PowerShell 5.1 không thoát dấu " khi gọi chương trình: "sửa "a b" ngay" sẽ
+ * vỡ thành nhiều đối số (mất nửa câu, chữ trong nháy có thể thành cờ). Thoát theo luật của Windows (\" ); agent cài dạng .cmd còn qua cmd.exe
+ * nên đổi nháy kép thành nháy đơn. Không chứa ký tự " vì chuỗi này đi qua `cmd /c start`.
+ */
+const psCall = (agent: LaunchAgent): string =>
+  `$q=[string][char]34; $t=$env:AGENT_ISLAND_TASK; if((Get-Command ${agent}).Source -match '\\.(cmd|bat)$'){$t=$t.Replace($q,[string][char]39)}else{$t=$t -replace ('(\\\\*)'+$q),('$1$1\\'+$q)}; if($t.EndsWith('\\')){$t+=' '}; & ${agent} $t`;
+
+/**
  * Kế hoạch mở terminal mới chạy agent. Tác vụ đi qua BIẾN MÔI TRƯỜNG chứ không ghép vào dòng lệnh,
  * nên không có chuyện tiêm lệnh qua dấu nháy, `&`, `;`, `$(...)`. PowerShell bung biến thành đúng một đối số.
  */
@@ -20,7 +28,7 @@ export function buildLaunch(agent: LaunchAgent, task: string, cwd: string, platf
   if (!LAUNCH_AGENTS.includes(agent) || !validTask(task)) return null;
   const env = { AGENT_ISLAND_TASK: task.trim() };
   if (platform === "win32") {
-    return { file: "cmd.exe", args: ["/c", "start", "", "powershell.exe", "-NoLogo", "-NoExit", "-Command", `& ${agent} $env:AGENT_ISLAND_TASK`], env, cwd };
+    return { file: "cmd.exe", args: ["/c", "start", "", "powershell.exe", "-NoLogo", "-NoExit", "-Command", psCall(agent)], env, cwd };
   }
   return null; // macOS/Linux: chưa làm
 }

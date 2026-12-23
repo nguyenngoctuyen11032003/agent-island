@@ -27,8 +27,8 @@ export interface RmdIntegration {
   scheduler?: TimeScheduler;
   /** Tên tiến trình đang chạy. Không truyền: `tasklist /FO CSV /NH`. */
   listProcessNames?: () => Promise<readonly string[]>;
-  /** Hiển thị lời nhắc (island/âm báo). Không truyền: toast Windows. Sự kiện `rmd:fired` luôn được phát. */
-  notify?: (n: RemindNotification) => void;
+  /** Hiển thị lời nhắc (island/âm báo). Không truyền, hoặc trả false (không hiện được): toast Windows. Sự kiện `rmd:fired` luôn được phát. */
+  notify?: (n: RemindNotification) => boolean | void;
   /** Đường dẫn reminders.json. Mặc định ~/.agent-island/reminders.json. */
   file?: string;
 }
@@ -61,7 +61,7 @@ export function register(f: FeatureContext): void {
   const notify = (n: RemindNotification) => {
     const ev: RmdFiredEvent = { reminder: n.reminder, title: n.title, text: n.text, late: n.late, missedMs: n.missedMs };
     f.broadcast("rmd:fired", ev);
-    if (integration.notify) { integration.notify(n); return; }
+    if (integration.notify && integration.notify(n) !== false) return;
     try { if (Notification.isSupported()) new Notification({ title: n.title, body: n.text }).show(); } catch (e) { f.log(`[rmd] toast lỗi: ${e instanceof Error ? e.message : String(e)}`); }
   };
 

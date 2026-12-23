@@ -6,7 +6,7 @@ import { callsIntervalMs } from "../../core/poll-pace";
 /**
  * Phát hiện đang dùng mic/camera qua registry của Windows (CapabilityAccessManager\ConsentStore).
  * Chỉ đọc trạng thái thiết bị, không mở mic/camera. Khóa của app có LastUsedTimeStop = 0 nghĩa là đang dùng.
- * Không xác định được ứng dụng thì hiển thị "Đang dùng mic" (không đoán). Không phân biệt "cuộc gọi" với ghi âm/dictation.
+ * Không xác định được ứng dụng thì hiển thị (ctx.settings().language === "en" ? "Microphone in use" : "Đang dùng mic") (không đoán). Không phân biệt "cuộc gọi" với ghi âm/dictation.
  */
 const BASE = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore";
 const EPOCH_DIFF = 11644473600000; // FILETIME -> Unix ms
