@@ -168,7 +168,7 @@ function findMinuteDuration(s: string): { min: number; span: Span } | null {
 }
 
 const REL_UNIT = `(?:(${HOURS}|giờ|gio)|${MINS}|p)`;
-const REL = rx(`${B}(?:(?:sau|in)\\s+(${NUM})\\s*${REL_UNIT}(\\s*(?:rưỡi|ruoi))?(?:\\s+(?:nữa|nua))?|(${NUM})\\s*${REL_UNIT}(\\s*(?:rưỡi|ruoi))?\\s+(?:nữa|nua))${E}`);
+const REL = rx(`${B}(?:(?:sau|in)\\s+(${NUM})\\s*${REL_UNIT}(\\s*(?:rưỡi|ruoi))?(?:\\s+(?:nữa|nua))?|(?:trong\\s+(?:vòng\\s+|vong\\s+)?)?(${NUM})\\s*${REL_UNIT}(\\s*(?:rưỡi|ruoi))?\\s+(?:nữa|nua))${E}`);
 /** "sau 30 phút", "2 tiếng nữa", "in 45 minutes": tính từ bây giờ. */
 function findRelative(s: string): { min: number; span: Span } | null {
   const m = REL.exec(s);

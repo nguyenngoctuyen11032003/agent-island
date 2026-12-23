@@ -106,6 +106,7 @@ describe("mốc tương đối và giờ đã qua", () => {
   it("'sau 30 phút', '2 tiếng nữa' tính từ bây giờ", () => {
     expect(p("họp sau 30 phút")).toBe("2026-12-23 10:30 30 | họp");
     expect(p("2 tiếng nữa họp")).toBe("2026-12-23 12:00 30 | họp");
+    expect(p("họp trong 2 giờ nữa")).toBe("2026-12-23 12:00 30 | họp"); // "trong" từng ở lại trong tên việc
     expect(p("15p nữa gọi điện")).toBe("2026-12-23 10:15 30 | gọi điện");
     expect(p("call bob in 45 minutes", NOW, "en")).toBe("2026-12-23 10:45 30 | call bob");
   });
