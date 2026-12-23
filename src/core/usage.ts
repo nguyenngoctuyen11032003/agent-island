@@ -81,8 +81,9 @@ export class UsageTracker {
    */
   set(agent: string, reported: UsageWindow[], from?: string): boolean {
     const now = this.now();
-    const merged = from ? this.merge(agent, reported, from, now) : { windows: reported, heard: true };
+    const merged = from ? this.merge(agent, reported, from, now) : { windows: reported, heard: true, other: false };
     if (!merged.heard) return false;
+    if (merged.other) for (const k of [...this.samples.keys()]) if (k.startsWith(`${agent}:`)) this.samples.delete(k); // tốc độ không tính bắc cầu giữa hai tài khoản
     const windows = merged.windows;
     // Hai cửa sổ cùng độ dài (seven_day và spend_limit hằng tuần đều 10080 phút) không được dùng chung mẫu tốc độ: đánh số theo thứ tự xuất hiện.
     const seen = new Map<number, number>();
@@ -110,29 +111,37 @@ export class UsageTracker {
     return changed;
   }
 
-  /** Chọn cho từng cửa sổ giữa số đang giữ và số phiên `from` vừa báo. `heard` = có ít nhất một số đáng tin. */
-  private merge(agent: string, reported: UsageWindow[], from: string, now: number): { windows: UsageWindow[]; heard: boolean } {
+  /**
+   * Chọn cho từng cửa sổ giữa số đang giữ và số phiên `from` vừa báo. `heard` = có ít nhất một số đáng tin.
+   * Một tài khoản chỉ có MỘT cửa sổ đang chạy cho mỗi độ dài, nên hai cửa sổ cùng còn hạn mà giờ reset lệch nhau là của hai tài khoản (`other`):
+   * khi đó thay cả bộ hoặc bỏ cả bộ, không ghép số 5 giờ của người này với số tuần của người kia.
+   */
+  private merge(agent: string, reported: UsageWindow[], from: string, now: number): { windows: UsageWindow[]; heard: boolean; other: boolean } {
     const live = (w: UsageWindow) => w.resetsAt === undefined || w.resetsAt * 1000 > now;
     const slots = (ws: UsageWindow[]) => { const n = new Map<number, number>(); return ws.map((w) => { const i = n.get(w.minutes) ?? 0; n.set(w.minutes, i + 1); return [`${w.minutes}#${i}`, w] as const; }); };
     const held = new Map(slots((this.all.get(agent)?.windows ?? [])).filter(([, w]) => live(w)));
     const ownKey = `${agent}|${from}`;
     const mine = this.own.get(ownKey) ?? new Map<string, string>();
-    let heard = false;
+    let heard = false, other = false, fresh = false;
+    const told: ReturnType<typeof slots> = [];
     for (const [k, w] of slots(reported)) {
       const cur = held.get(k), sig = `${w.used}|${w.resetsAt ?? ""}`, last = mine.get(k);
       mine.set(k, sig);
       if (!live(w)) continue;
-      const newer = cur?.resetsAt !== undefined && w.resetsAt !== undefined && w.resetsAt > cur.resetsAt + SAME_WINDOW_SEC;
-      const older = cur?.resetsAt !== undefined && w.resetsAt !== undefined && w.resetsAt < cur.resetsAt - SAME_WINDOW_SEC;
-      const same = cur !== undefined && cur.used === w.used && !newer && !older;
-      if (cur && !same && !newer && (last === undefined ? older || w.used < cur.used : last === sig)) continue;
-      held.set(k, w);
+      told.push([k, w]);
+      const gap = cur?.resetsAt !== undefined && w.resetsAt !== undefined ? w.resetsAt - cur.resetsAt : 0;
+      if (Math.abs(gap) > SAME_WINDOW_SEC) other = true;
+      // Số của chính phiên này vừa đổi (vừa gọi API), hoặc lần đầu báo một cửa sổ mới hơn / chưa ai có: đây là tài khoản đang dùng.
+      if (last === undefined ? !cur || gap > SAME_WINDOW_SEC : last !== sig) fresh = true;
+      if (cur && cur.used !== w.used && (last === undefined ? w.used < cur.used : last === sig)) continue;
+      if (!other) held.set(k, w);
       heard = true;
     }
+    if (other) { heard = fresh; if (fresh) { held.clear(); for (const [k, w] of told) held.set(k, w); } }
     this.own.delete(ownKey);
     this.own.set(ownKey, mine);
     if (this.own.size > MAX_SOURCES) this.own.delete(this.own.keys().next().value as string);
-    return { windows: [...held.values()].map(({ fullIn: _f, ...w }) => w).sort((a, b) => a.minutes - b.minutes), heard };
+    return { windows: [...held.values()].map(({ fullIn: _f, ...w }) => w).sort((a, b) => a.minutes - b.minutes), heard, other };
   }
 
   /** Cửa sổ đã qua giờ reset thì số cũ hết nghĩa: không đưa ra, dù chưa phiên nào báo số mới. */

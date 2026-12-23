@@ -22,5 +22,15 @@ export function markSessionSeen(sessionId: string, at = Date.now()): void {
 }
 export const sessionSeenAt = (sessionId: string): number | undefined => sessionSeen.get(sessionId);
 export const isAcked = (key: string): boolean => acked.has(key);
+/** Giờ máy vừa LÙI `d` ms (âm): mốc trong khóa của tin agent (`wait|ask|done:<phiên>:<mốc>`) và lần xem phiên dời theo mốc của phiên. */
+export function shiftAcks(d: number): void {
+  const old = [...acked];
+  acked.clear();
+  for (const [k, at] of old) {
+    const m = /^((?:wait|ask|done):.+:)(\d+)$/.exec(k);
+    acked.set(m ? m[1]! + (Number(m[2]) + d) : k, at);
+  }
+  for (const [id, at] of sessionSeen) sessionSeen.set(id, at + d);
+}
 /** Chỉ cho test. */
 export function _resetAcks(): void { acked.clear(); sessionSeen.clear(); }

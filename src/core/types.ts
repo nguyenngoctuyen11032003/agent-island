@@ -167,6 +167,8 @@ export interface Session {
   endedAt?: number;
   /** "probe" = kết thúc do island suy đoán (PID không còn, im lặng quá lâu, nạp lại sau khi tắt app): sự kiện mới hơn chứng tỏ phiên còn sống. Thiếu = SessionEnd thật. */
   endedBy?: "probe";
+  /** Lúc island thật sự dò thấy PID đã chết, khi khác `endedAt` (nạp lại sau khi tắt app ghi `endedAt` là sự kiện cuối). */
+  probedAt?: number;
   /** Lần cuối phiên có dấu hiệu BẮT ĐẦU làm việc (mở phiên, prompt, công cụ của agent chính): SessionEnd cũ hơn mốc này là của lần chạy trước. */
   aliveAt?: number;
   /** PID ghi được không phải tiến trình agent (đã "chết" mà phiên vẫn gửi sự kiện): thôi dùng PID để kết luận. */
