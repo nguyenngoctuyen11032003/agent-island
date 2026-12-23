@@ -3,6 +3,7 @@
  * Nội dung không tin cậy (thư, lịch, trang web, lời của agent) có dụ được mô hình thêm khối thì cũng không có gốc này.
  */
 import type { IslandAction } from "./actions";
+import { deviceGrounded } from "./device-intent";
 import { mayStop, sharesWords } from "./task-talk";
 import { webGrounded } from "./web-intent";
 
@@ -30,6 +31,7 @@ export function groundedAction(a: IslandAction, said: readonly string[]): boolea
     case "note": return says(NOTE) && sharesWords(a.text, said);
     case "agent": return says(AGENT) && sharesWords(a.task, said);
     case "session": return says(FOCUS);
+    case "device": return deviceGrounded(a, said);
     // `ask` hẹn gọi mô hình lặp lại (tốn hạn mức), `remember` lưu lâu dài: luôn chờ người dùng bấm.
     case "ask": case "remember": return false;
   }

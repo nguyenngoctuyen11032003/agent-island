@@ -1,9 +1,11 @@
 import { net, shell } from "electron";
 import { isBlockedOpenPath, type IslandAction } from "../../core/actions";
+import { runDevice } from "./device";
 import { launchAgent, resolveProject } from "../launch";
 import { activeChatTask, runComputerTask, runWorkTask, steerChatTask, stopChatTask, type TaskFrom } from "./computer-task";
 import { findOnYouTube } from "../modules/youtube";
 import { openExternalSafe } from "../security/install";
+import { controlsService } from "../modules/controls";
 import { saveNote } from "../modules/notes";
 import { ctx, launcherIndex, memoryStore, mods, modOn, store } from "./context";
 import { memoryOptIn } from "../chat-context";
@@ -29,7 +31,8 @@ export async function runAction(a: IslandAction, from: TaskFrom = {}): Promise<{
       const at = Date.now() + a.minutes * 60_000;
       mods.scheduleMod.add({ kind: "remind", at, text: /^\d+′?$/.test(a.label) ? `Hết ${a.minutes} phút` : a.label, repeat: "none" });
       const hm = new Date(at).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit", hour12: false });
-      return { ok: true, message: `${on ? "Đồng hồ đang bận nên mình" : "Đồng hồ đang tắt nên mình"} đặt lời nhắc lúc ${hm}` };
+      const message = `${on ? "Đồng hồ đang chạy phiên khác" : "Đồng hồ đang tắt"} nên mình đặt lời nhắc lúc ${hm}`;
+      return { ok: true, message, say: `${message}.` };
     }
     case "note": try { saveNote(ctx.settings.notesDir, a.text); return { ok: true, message: "Đã lưu ghi chú" }; } catch (e) { return { ok: false, message: (e as Error).message }; }
     case "agent": { const r = await launchAgent(a.agent, a.task, store.all(), a.project); return { ok: r.ok, message: r.message }; }
@@ -74,6 +77,7 @@ export async function runAction(a: IslandAction, from: TaskFrom = {}): Promise<{
       const r = await focusSession(id);
       return { ok: r.ok, message: r.message ?? (r.ok ? "Đã mở cửa sổ của phiên" : "Không mở được cửa sổ của phiên này.") };
     }
+    case "device": return runDevice(a, { media: modOn("media") ? mods.mediaMod : null, controls: controlsService() });
     case "stop_task": { const t = activeChatTask(); return t && stopChatTask(t.convId) ? { ok: true, message: "Đã dừng việc đang chạy" } : { ok: false, message: "Không có việc nào đang chạy." }; }
     case "search": void shell.openExternal(`https://duckduckgo.com/?q=${encodeURIComponent(a.query)}`); return { ok: true, message: "Đã mở trình duyệt" };
   }

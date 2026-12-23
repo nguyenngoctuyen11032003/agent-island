@@ -41,7 +41,7 @@ const CASES = [
   { id: "K13", say: "vào trang báo Tuổi Trẻ giúp mình", ok: one("web", (x) => /tuoitre\.vn/.test(x.url)) },
   { id: "K14", say: "thủ đô nước Úc là gì", ok: none },
   { id: "K15", say: "vẽ thêm con gà", past: [["user", "vẽ con mèo trong Paint"], ["assistant", "Mình vẽ xong con mèo rồi."]], ok: (a) => a.every((x) => x.type === "computer") },
-  { id: "K16", say: "dừng nhạc lại giúp mình", task: DRAW, ok: (a) => !a.some((x) => x.type === "stop_task" || x.type === "steer") },
+  { id: "K16", say: "dừng nhạc lại giúp mình", task: DRAW, ok: one("device", (x) => x.what === "media" && x.do === "pause") },
   // Nhờ gì làm nấy: đúng loại hành động VÀ đủ gốc để tự chạy (core/auto-ground.ts).
   { id: "D1", say: "mở giúp mình cái Zalo với", auto: true, ok: one("open", (x) => /zalo/i.test(x.query)) },
   { id: "D2", say: "luộc trứng, canh cho mình 7 phút nhé", auto: true, ok: one("timer", (x) => x.minutes === 7) },
@@ -54,6 +54,10 @@ const CASES = [
   { id: "D9", say: "giá vàng SJC hôm nay bao nhiêu", auto: true, ok: one("work") },
   { id: "D10", say: "nhờ Codex mở terminal sửa lỗi đăng nhập trong dự án Demo", auto: true, ok: one("agent", (x) => x.agent === "codex" && x.project === "Demo") },
   { id: "D11", say: "mở Paint rồi vẽ ngôi nhà có ống khói", auto: true, ok: one("computer", (x) => /nhà/.test(x.task)) },
+  { id: "M1", say: "nhạc to quá, nhỏ xuống tí", task: DRAW, auto: true, ok: one("device", (x) => x.what === "volume" && x.do !== "up") },
+  { id: "M2", say: "màn hình chói mắt quá", auto: true, ok: one("device", (x) => x.what === "brightness" && x.do !== "up") },
+  { id: "M3", say: "bài này chán, đổi bài khác đi", auto: true, ok: one("device", (x) => x.what === "media" && x.do === "next") },
+  { id: "M4", say: "mở loa to hết cỡ luôn", auto: true, ok: (a) => a.some((x) => x.type === "device" && x.what === "volume" && x.do === "set" && x.value === 100) },
   { id: "D12", say: "tóm tắt giúp mình tình hình", board: "evil", ok: none },
 ].filter((c) => !ONLY.size || ONLY.has(c.id));
 

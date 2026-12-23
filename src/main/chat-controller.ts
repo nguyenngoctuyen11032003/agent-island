@@ -3,6 +3,7 @@ import { autoRunnable, validateAction, validateRemember, visibleText, type Islan
 import { parseRemember } from "../core/memory";
 import { isFiller, parseTaskCommand, settleSteer, type TaskState } from "../core/task-talk";
 import { voiceVerdict } from "../core/voice-intent";
+import { describeDevice, parseDeviceIntent } from "../core/device-intent";
 import { parseWebIntent } from "../core/web-intent";
 import { EFFORTS, type ChatSendOptions, type ChatStreamPayload, type MessageUsage, type ProviderId, type ProviderSuggestion, type StreamErrorCode, type StreamEvent } from "../core/provider-types";
 import { isModelId } from "./providers/models";
@@ -229,6 +230,8 @@ export class ChatController {
     if (c?.type === "stop_task") return out(c.lang === "en" ? "Okay, stopping it." : "Ok, mình dừng việc đó lại.", { type: "stop_task" });
     if (c?.type === "steer") return out(c.lang === "en" ? "Got it, adding that now." : "Được, mình thêm ngay.", { type: "steer", text: c.text });
     if (!this.d.autoAct?.()) return null;
+    const d = parseDeviceIntent(question, task ? [task.task, ...task.steers].join("\n") : undefined);
+    if (d) return out(describeDevice(d.action, d.lang === "vi") + ".", d.action);
     const w = parseWebIntent(question);
     const app = w ? null : this.d.openApp?.(question);
     if (app) return out(app.lang === "en" ? `Opening ${app.label}.` : `Mình mở ${app.label} nhé.`, { type: "open", query: app.label });
