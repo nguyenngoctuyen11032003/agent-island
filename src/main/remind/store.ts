@@ -106,6 +106,7 @@ export function createReminderStore(opts: ReminderStoreOptions): ReminderStore {
       return true;
     },
     update(id, fn) {
+      if (!ensure()) return undefined;
       const i = items.findIndex((x) => x.id === id);
       if (i < 0) return undefined;
       const draft = clone(items[i] as StoredReminder);
@@ -117,6 +118,7 @@ export function createReminderStore(opts: ReminderStoreOptions): ReminderStore {
       return clone(s);
     },
     remove(id) {
+      if (!ensure()) return false;
       const n = items.length;
       items = items.filter((x) => x.id !== id);
       if (items.length === n) return false;
@@ -124,6 +126,7 @@ export function createReminderStore(opts: ReminderStoreOptions): ReminderStore {
       return true;
     },
     prune() {
+      if (!ensure()) return 0;
       const t = now();
       const keep = (r: StoredReminder) => isPending(r) || (r.firedAt !== undefined && t - r.firedAt <= FIRED_RETENTION_MS);
       let next = items.filter(keep);
