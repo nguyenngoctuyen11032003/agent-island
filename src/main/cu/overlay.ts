@@ -21,9 +21,10 @@ export function overlayHeight(s: CuStatusView): number {
   if (s.session.state === "stopped") return 72;
   if (p?.kind === "resume" || s.session.state === "paused") return 190;
   if (p?.kind === "action") {
-    // Thẻ duyệt lô liệt kê từng bước (D-F3); chữ gõ dài hiện nhiều dòng hơn: thẻ cao thêm cho vừa nội dung, không cắt.
+    // Thẻ duyệt lô liệt kê từng bước (D-F3); chữ gõ dài hiện nhiều dòng hơn: thẻ cao thêm cho vừa nội dung, không cắt. Thẻ có dòng ứng dụng thì thêm một dòng.
     const steps = p.steps?.length ?? 0;
-    return 230 + (steps > 0 ? Math.min(steps, 7) * 34 + ((p.moreSteps ?? 0) > 0 ? 20 : 0) : 0) + ((p.preview?.length ?? 0) > 200 ? 80 : 0);
+    const bare = p.preview === null && p.textLength === null && !p.previewOf; // không có ô xem trước: thẻ thấp hơn, vẫn đủ hai dòng việc + hai dòng lý do
+    return (bare ? 196 : 230) + (p.app ? 20 : 0) + (p.to !== undefined ? (p.to.length > 34 ? 38 : 20) : 0) + (steps > 0 ? Math.min(steps, 7) * 34 + ((p.moreSteps ?? 0) > 0 ? 20 : 0) : 0) + ((p.preview?.length ?? 0) > 200 ? 80 : 0);
   }
   return 72;
 }

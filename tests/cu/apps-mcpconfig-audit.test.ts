@@ -15,6 +15,15 @@ const dirs: string[] = [];
 const tmp = () => { const d = mkdtempSync(join(tmpdir(), "cu-test-")); dirs.push(d); return d; };
 afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
 
+describe("findApp: tên mơ hồ thì không đoán", () => {
+  const e = (name: string) => ({ name, path: `C:\\Start\\${name}.lnk`, folded: name.toLowerCase(), ext: ".lnk", rank: 0 }) as never;
+  const all = ["Zalo", "Telegram Desktop", "Google Chrome", "Visual Studio Code", "Word"].map(e);
+  it("mẩu chữ hay từ chung chung không mở bừa ứng dụng; tên thật, tên thiếu hãng vẫn mở", () => {
+    for (const q of ["lo", "desktop", "app", "tele gram x", "gram"]) expect(findApp(q, all), q).toBeNull();
+    for (const [q, n] of [["zalo", "Zalo"], ["chrome", "Google Chrome"], ["telegram", "Telegram Desktop"], ["studio code", "Visual Studio Code"], ["word", "Word"], ["visual studio", "Visual Studio Code"]]) expect(findApp(q!, all), q).toMatchObject({ label: n });
+  });
+});
+
 describe("findApp: chỉ ứng dụng có sẵn + lối tắt Start Menu", () => {
   const entries = [makeEntry("C:\\Start\\Google Chrome.lnk", 0), makeEntry("C:\\Start\\Visual Studio Code.lnk", 0), makeEntry("C:\\Start\\Docs\\readme.txt", 1), makeEntry("C:\\Start\\Tool.exe", 0)];
   it("bảng cố định", () => {

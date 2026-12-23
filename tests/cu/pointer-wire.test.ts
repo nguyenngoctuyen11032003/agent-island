@@ -32,11 +32,11 @@ describe("executor.locate: điểm để vẽ dấu chỉ", () => {
     const m = mk(); await m.ex.execute({ type: "screenshot", display: 0 }); m.set.ds = [{ ...D1, width: 800, height: 600 }];
     expect(m.ex.locate!(click(100, 100))).toBeNull(); await expect(m.ex.execute(click(100, 100))).rejects.toMatchObject({ code: "no-screenshot" });
   });
-  it("ui_invoke / ui_set_value: tâm phần tử đã tìm lúc xét rủi ro; ui_set_value vẫn không đổi cách xếp rủi ro và không tìm hai lần", async () => {
+  it("ui_invoke / ui_set_value: tâm phần tử đã tìm lúc xét rủi ro; không tìm hai lần", async () => {
     const replies = { windows: { ok: true, fg: 5, wins: [{ h: 5, t: "Lưu", e: "notepad.exe", m: 0, z: 0, l: 0, tp: 0, r: 900, b: 700 }] }, uifind: { ok: true, count: 1, els: [{ t: "edit", n: "Tên tệp", id: "", l: 100, tp: 200, r: 300, b: 240, en: 1, pw: 0 }] }, uiact: { ok: true } };
     for (const a of [{ type: "ui_invoke", target: { name: "Tên tệp", role: null, windowId: null } }, { type: "ui_set_value", target: { name: "Tên tệp", role: null, windowId: null }, value: "x" }] as CuAction[]) {
-      const m = mk([D1], replies); expect(m.ex.locate!(a)).toBeNull(); const t = await m.ex.targetInfo!(a); if (a.type === "ui_set_value") expect(t).toBeNull();
-      expect(m.ex.locate!(a)).toEqual({ at: { x: 200, y: 220 }, name: "Tên tệp" }); await m.ex.execute(a); expect(m.calls.filter((c) => c === "uifind")).toHaveLength(1);
+      const m = mk([D1], replies); expect(m.ex.locate!(a)).toBeNull(); const t = await m.ex.targetInfo!(a); expect(t?.name).toBe("Tên tệp");
+      expect(m.ex.locate!(a)).toEqual({ at: { x: 200, y: 220 } }); await m.ex.execute(a); expect(m.calls.filter((c) => c === "uifind")).toHaveLength(1);
     }
   });
 });
@@ -54,7 +54,7 @@ describe("người gác báo dấu chỉ", () => {
     return { set, log, said, sess, deps, call: (tool: string, args?: Record<string, unknown>) => createGuard(deps).handle(...tr(tool, args)) };
   }
   it("tới điểm NGAY từ đầu, biết tên nút thì ghi nhãn, chuyển sang 'đang làm' trước khi thực thi, xong thì nghỉ", async () => {
-    const r = rig(); await r.call("click", { x: 1, y: 1 }); expect(r.log).toEqual(["go:click", "go:click:Lưu", "act:click:Lưu", "exec:click", "rest"]);
+    const r = rig(), g = createGuard(r.deps), call = () => g.handle(...tr("click", { x: 1, y: 1 })); await call(); expect(r.log.slice(2, 4)).toEqual(["wait:click:Lưu", "ask:Nhấp “Lưu” trong Word"]); /* lần đầu chạm vào ứng dụng luôn hỏi */ r.log.length = 0; await call(); expect(r.log).toEqual(["go:click", "go:click:Lưu", "act:click:Lưu", "exec:click", "rest"]);
   });
   it("thẻ duyệt đang chờ: vòng khoanh đứng ở điểm đó TRƯỚC khi thẻ hiện; từ chối thì nghỉ, không 'đang làm'", async () => {
     const r = rig("ask-medium"); r.set.verdict = "deny"; await r.call("click", { x: 1, y: 1 }); const i = r.log.indexOf("wait:click:Lưu"); expect(i).toBeGreaterThan(0); expect(r.log[i + 1]).toMatch(/^ask:/); expect(r.log.at(-1)).toBe("rest"); expect(r.log.some((x) => x.startsWith("act"))).toBe(false);

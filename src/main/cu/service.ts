@@ -8,7 +8,6 @@
  *  - dọn sạch mọi thứ khi dừng (helper, máy chủ, phím tắt, bảo vệ chụp màn hình).
  */
 import { checkStopHotkey, CuSession, pointerVerb, type BudgetLimits, DEFAULT_STOP_HOTKEY, RateLimiter, sanitizeLine, sessionDurationMs, type CuAuditRecord, type CuPromptView, type CuSessionView, type CuStartResult, type CuStatusView, type Lang, type SessionLevel, type StopReason } from "../../core/cu";
-import { redact } from "../../core/redact";
 import { createGuard, type CuExecutor, type Guard, type GuardDeps, type UserState, type Verdict } from "./guard";
 import type { HelperClient } from "./helper";
 import type { PointerPort } from "./pointer";
@@ -227,7 +226,7 @@ export function createCuService(d: ServiceDeps): CuService {
     const verb = phase === "rest" || !c ? null : pointerVerb(c.action), spot = verb && c ? ex.locate?.(c.action) : null;
     if (phase === "rest" || !verb || !spot || !c) { p.rest(); return; }
     drawing = phase === "act" && c.action.type === "draw";
-    p.show({ phase, verb, name: c.name || (c.action.type === "ui_set_value" ? sanitizeLine(redact(spot.name ?? ""), 48) : ""), at: spot.at, ...(spot.to ? { to: spot.to } : {}), ...(c.step ? { step: c.step } : {}) });
+    p.show({ phase, verb, name: c.name, at: spot.at, ...(spot.to ? { to: spot.to } : {}), ...(c.step ? { step: c.step } : {}) });
   };
 
   function cleanup() {

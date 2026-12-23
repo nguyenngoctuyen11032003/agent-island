@@ -19,6 +19,12 @@ export interface OverlayViewProps {
 
 const isMac = false;
 
+/** "Ứng dụng: Zalo · Cửa sổ: Thắng": người dùng phải thấy ngay trợ lý sắp thao tác ở đâu. Tên cửa sổ trùng tên ứng dụng thì không lặp lại. */
+function appLine(t: CuT, app: { name: string; window: string }): string {
+  const name = app.name || app.window, w = app.window && app.window.toLowerCase() !== name.toLowerCase() ? app.window : "";
+  return w ? fill(t("cu.ovAppWindow"), { a: name, w: clip(w, 60) }) : fill(t("cu.ovApp"), { a: name });
+}
+
 export function OverlayView({ t, status, now, allowReady, onApprove, onStop }: OverlayViewProps) {
   const mode = overlayMode(status);
   if (mode === "hidden" || !status) return <div className="cuo" data-mode="hidden" />;
@@ -84,6 +90,8 @@ export function OverlayView({ t, status, now, allowReady, onApprove, onStop }: O
           </div>
           <div id="cuo-d" className="cuo-ask">
             <div className="cuo-act" title={p.title}>{clip(p.title, 200)}</div>
+            {p.app && <div className="cuo-app" title={p.app.window || p.app.name}>{appLine(t, p.app)}</div>}
+            {p.to !== undefined && <div className="cuo-app cuo-to" title={p.to || undefined}>{p.to ? fill(t("cu.ovTo"), { f: p.to }) : t("cu.ovToUnknown")}</div>}
             <div className="cuo-why">{reasons.map((k) => t(k)).join(" ")}</div>
             {p.steps && p.steps.length > 0 && (
               <ol className="cuo-steps" aria-label={t("cu.ovSteps")}>

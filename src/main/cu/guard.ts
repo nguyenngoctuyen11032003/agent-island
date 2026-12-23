@@ -5,7 +5,7 @@
  * Hành động chạy TUẦN TỰ (hàng đợi một chỗ). Mọi phụ thuộc (phiên, thực thi, thẻ duyệt, nhật ký, đồng hồ) được truyền vào để kiểm được không cần Electron.
  */
 import type { CuAction, CuAuditRecord, CuErrorCode, CuImage, CuPromptView, CuResult, FocusInfo, PauseReason, Risk, SessionLevel, StopReason, TargetInfo } from "../../core/cu";
-import { budgetStatus, classifyAction, describeAction, describeStepLine, drawCost, narrateAction, needsApproval, normalizeLabel, parseToolCall, pointerVerb, previewText, RATE_WAIT_MAX_MS, typedTextOf, RateLimiter, sanitizeLine, stepCost, targetWords, type BudgetLimits, type CuSession, type Lang } from "../../core/cu";
+import { appLabel, editsBeforeSend, isMessageField, onlineService, budgetStatus, classifyAction, describeAction, describeStepLine, drawCost, narrateAction, needsApproval, normalizeLabel, parseToolCall, pointerVerb, previewText, RATE_WAIT_MAX_MS, typedTextOf, RateLimiter, sanitizeLine, stepCost, targetWords, type BudgetLimits, type CuSession, type Lang } from "../../core/cu";
 
 export type ExecOutcome = { text: string; image?: CuImage };
 
@@ -16,8 +16,8 @@ export class ExecError extends Error {
 /** `user`: người dùng rõ ràng giành máy. `maybe`: vừa có đầu vào nhưng chưa rõ (một phím tắt lẻ, vd. gọi trợ lý nói): đợi ngắn rồi hỏi lại. */
 export interface UserState { user: boolean; secure: boolean; maybe?: boolean; /** Dấu hiệu nào: kéo chuột, nhấn nút chuột, hay gõ phím. */ by?: "move" | "button" | "keys" }
 
-/** Nơi một hành động sẽ chạm tới, pixel VẬT LÝ. `at: null` = tại con trỏ chuột. `name`: tên phần tử (không tin cậy). */
-export interface PointSpot { at: { x: number; y: number } | null; to?: { x: number; y: number }; name?: string }
+/** Nơi một hành động sẽ chạm tới, pixel VẬT LÝ. `at: null` = tại con trỏ chuột. */
+export interface PointSpot { at: { x: number; y: number } | null; to?: { x: number; y: number } }
 
 /** `image: false` = bước giữa của một lô (batch): đợi màn hình ổn định nhưng không mã hoá/trả ảnh. `signal`: bên gọi hủy → việc dài (bản vẽ) ngừng giữa chừng. */
 export interface ExecOpts { image?: boolean; signal?: AbortSignal }
@@ -34,8 +34,10 @@ export interface CuExecutor {
   targetInfo?(a: CuAction): Promise<TargetInfo | null>;
   /** Điểm sẽ chạm tới, chỉ để VẼ dấu chỉ: không gọi helper, không dời lớp phủ, không ném; null = không có vị trí/chưa biết. */
   locate?(a: CuAction): PointSpot | null;
+  /** Ứng dụng (exe chữ thường) dưới một điểm; null = không biết. Không ném lỗi. */
+  exeAt?(x: number | null, y: number | null): Promise<string | null>;
   /** Nội dung sắp gửi (ô đang soạn) hoặc lời của hộp xác nhận xóa, để người dùng xem trước. null = không đọc được. Chuỗi thô: người gác làm sạch và che bí mật. */
-  outgoing?(intent: "high:send" | "high:delete"): Promise<string | null>;
+  outgoing?(intent: "high:send" | "high:delete", hwnd?: number): Promise<string | null>;
   /** Người dùng có vừa chạm chuột/bàn phím không (so với lần giả lập cuối) + desktop bảo mật. */
   userState(): Promise<UserState>;
   /** Đặt lại mốc "đầu vào cuối là của chúng ta" (sau khi người dùng bấm duyệt/tiếp tục). */
@@ -119,6 +121,32 @@ function sameTarget(a: FocusInfo | null, b: FocusInfo | null): boolean {
 /** Mốc cửa sổ đích của một lô đã được duyệt gộp; exe=null → lấy cửa sổ ở bước đọc focus kế tiếp làm mốc (lúc duyệt chưa đọc được exe). Lô chỉ gồm hành động của `computer` nên không có open_app/focus_window. */
 interface Baseline { exe: string | null }
 
+/** Khóa của một ứng dụng để nhớ phép theo phiên. Ứng dụng Store chung một tiến trình khung thì phân biệt bằng tên cửa sổ. "" = không biết ứng dụng nào. */
+function appKey(exe: string, title: string): string {
+  const e = exe.toLowerCase();
+  if (e.replace(/\.exe$/, "") === "applicationframehost") return `${e}|${title}`;
+  // Cho phép trình duyệt để tra cứu không có nghĩa là cho phép nhắn tin trong Zalo Web hay Gmail mở ở cùng trình duyệt đó.
+  const site = onlineService(e, title);
+  return site ? `${e}|${site}` : e;
+}
+
+/** Việc khó rút lại: người dùng duyệt đúng một người nhận, một nội dung, nên phải còn nguyên như lúc họ xem. */
+const EXACT = new Set(["high:send", "high:delete", "high:purchase", "high:drop"]);
+/** Thứ người dùng nhìn thấy khi duyệt: cửa sổ, tiêu đề, ô soạn (thường có tên người nhận) và nội dung sắp đi. */
+interface Scene { hwnd: number; targetHwnd: number; title: string; targetTitle: string; field: string; text: string | null }
+/** Số tin chưa đọc "(3)" và dấu chấm báo mới ở đầu tiêu đề đổi liên tục mà không đổi cuộc trò chuyện. */
+const steadyTitle = (s: string | undefined): string => (s ?? "").normalize("NFC").replace(/^(?:\(\d+\+?\)|[●•*]|\s)+/, "").trim();
+const sceneOf = (f: FocusInfo | null, t: TargetInfo | null, text: string | null): Scene => ({
+  hwnd: f?.hwnd ?? 0, targetHwnd: t?.hwnd ?? 0, title: steadyTitle(f?.windowTitle), targetTitle: steadyTitle(t?.windowTitle), field: (f?.name ?? "").normalize("NFC").trim(), text: text === null ? null : text.replace(/\s+/g, " ").trim(),
+});
+const sameHwnd = (a: number, b: number): boolean => !a || !b || a === b;
+const sameScene = (a: Scene, b: Scene): boolean => sameHwnd(a.hwnd, b.hwnd) && sameHwnd(a.targetHwnd, b.targetHwnd) && a.title === b.title && a.targetTitle === b.targetTitle && a.field === b.field && a.text === b.text;
+/** Dòng "ứng dụng, cửa sổ" trên thẻ duyệt; chữ do ứng dụng đặt nên phải làm sạch. */
+function appView(exe: string, title: string): { app?: { name: string; window: string } } {
+  const name = appLabel(exe), window = previewText(title, false, 80) ?? "";
+  return name || window ? { app: { name, window } } : {};
+}
+
 const MUTATING = new Set(["move", "click", "mouse_button", "drag", "draw", "scroll", "type_text", "key", "hold_key", "open_app", "focus_window", "ui_invoke", "ui_set_value", "clipboard"]);
 /** Dấu hiệu "có thể là người dùng" được đợi tối đa ngần này; vẫn chưa rõ thì coi là can thiệp (đóng cửa). */
 const MAYBE_STEP_MS = 120, MAYBE_MAX_MS = 1500;
@@ -142,6 +170,14 @@ export function createGuard(d: GuardDeps): Guard {
   let active = 0;
   /** Trợ lý đang giữ nút chuột (left_mouse_down đã chạy, chưa nhả). */
   let holding = false;
+  /** Ứng dụng nơi nút chuột được nhấn giữ. */
+  let heldIn = "";
+  /**
+   * Ứng dụng người dùng đã cho trợ lý thao tác trong phiên này. Lần đầu nhấp/gõ vào một ứng dụng luôn phải hỏi, kể cả ở mức chỉ hỏi việc rủi ro cao:
+   * mô hình có thể chọn nhầm cửa sổ (từng gõ và gửi tin trong Zalo thật khi đích là ứng dụng khác). Phiên mới thì xin lại từ đầu.
+   */
+  let granted: { sid: string; apps: Set<string> } | null = null;
+  const apps = (sess: CuSession): Set<string> => { if (granted?.sid !== sess.id) granted = { sid: sess.id, apps: new Set() }; return granted!.apps; };
 
   /** Cổng phiên: null nếu được chạy tiếp, ngược lại là kết quả lỗi. */
   function sessionGate(sess: CuSession | null, label: string, base: () => Pick<CuAuditRecord, "ts" | "sid" | "seq">): CuResult | null {
@@ -209,9 +245,24 @@ export function createGuard(d: GuardDeps): Guard {
       show("go"); // đã biết tên nút (và vị trí của phần tử tìm theo tên)
     }
 
+    // Ứng dụng sẽ nhận thao tác: cửa sổ dưới điểm nhấp nếu biết, không thì cửa sổ đang nhận phím. Không biết ô nào nhận phím đã là rủi ro cao (luôn hỏi).
+    const place = (): { exe: string; title: string } => target?.drop ? { exe: target.drop.exe, title: target.drop.windowTitle } : (target?.exe ? { exe: target.exe, title: target.windowTitle } : { exe: exeOf(focus), title: focus?.windowTitle ?? "" });
+    const key = (): string => { const p = place(); return p.exe ? appKey(p.exe, p.title) : ""; };
+    const newApp = (): boolean => needsFocus && a.risk.risk === "medium" && key() !== "" && !apps(sess).has(key());
     let decision = needsApproval(a.risk.risk, sess.level as SessionLevel);
     if (decision === "ask" && o.blanket && a.risk.risk === "medium") decision = "run";
+    let first = decision === "run" && newApp();
+    if (first) decision = "ask";
     if (decision === "block") { audit("blocked", false, a.risk.reasons[0]); return fail("blocked", `This action is blocked for safety (${a.risk.reasons[0] ?? "blocked"}) and cannot be approved. Choose another way or ask the user to do it themselves.`); }
+
+    if (a.risk.reasons.includes("high:send") && editsBeforeSend(action)) {
+      audit("blocked", false, "unsupported"); d.current(null);
+      return fail("unsupported", "One key call must not both edit the field (paste, delete, type) and press the key that sends it, because the user could not see what would be sent. Nothing was done. Make the edit first, then press the sending key in a separate call.");
+    }
+    const exact = (): boolean => a.risk.reasons.some((x) => EXACT.has(x));
+    const intentNow = (): "high:send" | "high:delete" | undefined => a.risk.reasons.find((x): x is "high:send" | "high:delete" => x === "high:send" || x === "high:delete");
+    const readOutgoing = async (): Promise<string | null> => { const i = intentNow(); return i && !a.hide ? await d.executor.outgoing?.(i, target?.hwnd ?? focus?.hwnd).catch(() => null) ?? null : null; };
+    let approvedScene: Scene | null = null;
 
     // 4. Hỏi người dùng. Sau khi duyệt, đọc lại ô focus: đích đổi sang ứng dụng khác hoặc rủi ro tăng thì hỏi LẠI một lần (F13); đổi nữa thì từ chối.
     let how: "auto" | "approved" = o.blanket && a.risk.risk === "medium" ? "approved" : "auto";
@@ -225,11 +276,16 @@ export function createGuard(d: GuardDeps): Guard {
     if (decision === "ask" && action.type === "mouse_button" && action.down) { audit("blocked", false, "unsupported"); d.current(null); return fail("unsupported", HOLD_MSG); }
     while (decision === "ask") {
       d.current(a.now);
-      const intent = typed === null ? a.risk.reasons.find((x): x is "high:send" | "high:delete" => x === "high:send" || x === "high:delete") : undefined;
-      const outgoing = intent && !a.hide ? await d.executor.outgoing?.(intent).catch(() => null) ?? null : null;
+      const outgoing = await readOutgoing();
+      // Gõ chữ có xuống dòng vào ô đã có nháp: cả nháp lẫn chữ mới cùng được gửi.
+      const draft = typed !== null && intentNow() === "high:send" && !!outgoing;
+      const intent = typed === null || draft ? intentNow() : undefined;
+      const preview = typed !== null ? previewText(draft ? `${outgoing} ${typed}` : typed, a.hide, PROMPT_PREVIEW_MAX) : outgoing ? previewText(outgoing, false, PROMPT_PREVIEW_MAX) : null;
+      const to = place(), seen = exact() ? sceneOf(focus, target, outgoing) : null;
+      // Người nhận chỉ đọc được từ ô soạn của chính cửa sổ chứa nút gửi.
+      const field = focus && isMessageField(focus) && sameHwnd(focus.hwnd ?? 0, target?.hwnd ?? 0) && (!target?.exe || target.exe.toLowerCase() === exeOf(focus)) ? previewText(focus.name ?? "", false, 120) ?? "" : "";
       show("wait"); // người dùng thấy mình đang duyệt cho chỗ nào
-      const preview = typed !== null ? previewText(typed, a.hide, PROMPT_PREVIEW_MAX) : outgoing ? previewText(outgoing, false, PROMPT_PREVIEW_MAX) : null;
-      const verdict = await d.approve({ kind: "action", risk: a.risk.risk as Risk, title: a.summary, reasons: a.risk.reasons, preview, textLength: textLength ?? null, ...(intent ? { previewOf: intent === "high:send" ? "send" as const : "delete" as const } : {}) }, o.signal);
+      const verdict = await d.approve({ kind: "action", risk: a.risk.risk as Risk, title: a.summary, reasons: first ? ["medium:new-app"] : a.risk.reasons, preview, textLength: textLength ?? null, ...(needsFocus ? appView(to.exe, to.title) : {}), ...(intentNow() === "high:send" ? { to: field } : {}), ...(intent ? { previewOf: intent === "high:send" ? "send" as const : "delete" as const } : {}) }, o.signal);
       if (verdict === "cancelled" || o.signal?.aborted) { audit("denied", false, "cancelled"); return cancelled(); }
       if (verdict !== "allow") {
         audit(verdict === "timeout" ? "approval-timeout" : "denied", false, verdict === "timeout" ? "approval-timeout" : "denied");
@@ -248,16 +304,32 @@ export function createGuard(d: GuardDeps): Guard {
       try { target = await readTarget(); } catch (e) { const x = e as ExecError; audit("error", false, x.code); d.current(null); return fail(x.code, x.message); }
       // Nút dưới điểm nhấp đã thành nút khác trong lúc chờ duyệt (danh sách dồn lên, hộp thoại hiện ra): người dùng chưa duyệt cho nút này.
       const high = a.risk.risk === "high";
-      const differs = (): boolean => !!was && (target ? was.exe !== target.exe || (high && normalizeLabel(was.name) !== normalizeLabel(target.name)) : high && was.name !== "");
+      const differs = (): boolean => !!was && (target ? was.exe !== target.exe || was.drop?.exe !== target.drop?.exe || (high && normalizeLabel(was.name) !== normalizeLabel(target.name)) : high && was.name !== "");
       if (differs()) { await d.sleep(150); target = await readTarget().catch(() => target); } // ứng dụng bận trả tên chậm một nhịp: đọc lại một lần trước khi kết luận
-      const swapped = differs(), na = assess(f2);
+      const na = assess(f2);
+      let now: Scene | null = null;
+      if (seen) { const was2 = focus; focus = f2; now = sceneOf(f2, target, await readOutgoing()); focus = was2; }
+      const swapped = differs() || (!!seen && !!now && !sameScene(seen, now));
       if (swapped && RANK[na.risk.risk] < RANK[a.risk.risk]) { audit("blocked", false, "focus-changed"); d.current(null); return fail("focus-changed", "What is under that point is no longer the control the user approved (the page or window changed while they were deciding), so it was NOT performed. Take a screenshot and look again."); }
-      if (!swapped && sameTarget(focus, f2) && RANK[na.risk.risk] <= RANK[a.risk.risk] && (!na.hide || a.hide)) break;
+      if (!swapped && sameTarget(focus, f2) && RANK[na.risk.risk] <= RANK[a.risk.risk] && (!na.hide || a.hide)) { approvedScene = now; break; }
       if (reasked) return changed(exeOf(focus) || (focus?.windowTitle ?? ""), exeOf(f2) || (f2?.windowTitle ?? ""));
       reasked = true; focus = f2; a = na;
       if (a.risk.risk === "blocked") { audit("blocked", false, a.risk.reasons[0]); return fail("blocked", `This action is blocked for safety (${a.risk.reasons[0] ?? "blocked"}) and cannot be approved. Choose another way or ask the user to do it themselves.`); }
       decision = needsApproval(a.risk.risk, sess.level as SessionLevel);
+      first = decision === "run" && newApp();
+      if (first) decision = "ask";
       if (decision === "run") break;
+    }
+    // Chỉ thẻ "ứng dụng mới" mới mở quyền cho cả phiên; duyệt riêng một việc rủi ro cao (một lần gửi, một lần thả tệp) không kéo theo quyền gõ ở đó.
+    if (how === "approved" && first) apps(sess).add(key());
+    // Nhấn giữ rồi di sang ứng dụng khác là kéo thả nhưng không thể hỏi giữa chừng: nhả tại chỗ và chỉ cách khác (left_click_drag hỏi được trước khi kéo).
+    if (holding && heldIn && d.executor.exeAt && (action.type === "move" || (action.type === "mouse_button" && !action.down && action.x !== null))) {
+      const over = await d.executor.exeAt(action.x, action.y);
+      if (over && over !== heldIn) {
+        holding = false; await d.executor.release?.().catch(() => { /* helper đã chết */ });
+        audit("blocked", false, "button-held"); d.current(null);
+        return fail("blocked", `The mouse button was being held in ${heldIn} and this step would carry the drag into ${over}, which needs the user's approval first. The button was released where it was and the step was NOT performed. Use left_click_drag for drags between applications. Take a screenshot first.`);
+      }
     }
 
     if (o.signal?.aborted) return cancelled();
@@ -292,6 +364,13 @@ export function createGuard(d: GuardDeps): Guard {
       if (us.user) { holding = false; d.limiter.release(slot.at, cost); audit("paused", false, "user-input"); d.userInput("user-input"); d.current(null); return fail("paused", PAUSE_MSG); }
     }
 
+    // Kiểm lần cuối cho việc khó rút lại: từ lúc duyệt tới đây còn đợi tần suất và người dùng rảnh tay, cuộc trò chuyện vẫn có thể đổi.
+    if (approvedScene) {
+      const f3 = await readFocus(d.executor, d.sleep);
+      try { target = await readTarget(); } catch { target = null; }
+      if (f3?.secureDesktop || !sameTarget(focus, f3) || !sameScene(approvedScene, sceneOf(f3, target, await readOutgoing()))) { d.limiter.release(slot.at, cost); return changed(focus?.windowTitle ?? "", f3?.windowTitle ?? ""); }
+    }
+
     // 7. Thực thi
     if (o.signal?.aborted) { d.limiter.release(slot.at, cost); return cancelled(); }
     d.current(a.now);
@@ -300,7 +379,7 @@ export function createGuard(d: GuardDeps): Guard {
     try {
       const out = await d.executor.execute(action, o.image && !o.signal ? undefined : { ...(o.image ? {} : { image: false }), ...(o.signal ? { signal: o.signal } : {}) });
       audit(how, true);
-      if (action.type === "mouse_button") holding = action.down; else if (action.type === "click" || action.type === "drag" || action.type === "draw") holding = false;
+      if (action.type === "mouse_button") { holding = action.down; heldIn = action.down ? target?.exe || exeOf(focus) : ""; } else if (action.type === "click" || action.type === "drag" || action.type === "draw") holding = false;
       return { ok: true, text: out.text, ...(out.image ? { image: out.image } : {}) };
     } catch (e) {
       const code: CuErrorCode = e instanceof ExecError ? e.code : "failed";
@@ -352,7 +431,7 @@ export function createGuard(d: GuardDeps): Guard {
           d.current(title);
           // Thẻ duyệt cả lô: khoanh bước đầu tiên có chỗ trên màn hình, kèm số bước.
           if (spot >= 0) cue("wait", { action: steps[spot]!, name: "", step: { i: spot + 1, n: steps.length } });
-          const verdict = await d.approve({ kind: "action", risk: "medium", title, reasons: ["medium"], preview: null, textLength: null, steps: stepLines, moreSteps }, signal);
+          const verdict = await d.approve({ kind: "action", risk: "medium", title, reasons: ["medium"], preview: null, textLength: null, steps: stepLines, moreSteps, ...appView(exeOf(focus), focus?.windowTitle ?? "") }, signal);
           if (verdict !== "allow") cue("rest");
           d.current(null);
           if (verdict === "cancelled" || signal?.aborted) { d.audit({ sensitive: false, ...base(), type: "batch", risk: "medium", decision: "denied", ok: false, summary, code: "cancelled" }); return fail("cancelled", CANCELLED_MSG); }
@@ -372,6 +451,7 @@ export function createGuard(d: GuardDeps): Guard {
             continue;
           }
           baseline = { exe: exeOf(f2) || null };
+          if (baseline.exe) apps(sess).add(appKey(baseline.exe, f2?.windowTitle ?? "")); // thẻ vừa duyệt đã nêu ứng dụng này
           break;
         }
         blanket = covered;

@@ -3,7 +3,7 @@
  * Toạ độ model đưa theo ảnh chụp gần nhất (frame); ở đây đổi sang pixel vật lý trên desktop ảo rồi gọi helper PowerShell (SendInput).
  */
 import { redact } from "../../core/redact";
-import { isPasswordField, isSecurityWindow, isShellContext, isUacWindow, isDeleteDialog, sanitizeBlock, type TargetInfo, type UiTarget, displayAt, flattenStroke, intentOf, imageRectToScreen, imageToScreen, insideImage, LIMITS, makeFrame, parseKeyCombo, pickDisplay, planDrawing, rectToImage, screenToImage, sanitizeLine, quoteUntrusted, vkOf, type CuAction, type CuImage, type DisplayGeom, type FocusInfo, type Frame } from "../../core/cu";
+import { appLabel, isPasswordField, isSecurityWindow, isShellContext, isUacWindow, isDeleteDialog, sanitizeBlock, type TargetInfo, type UiTarget, displayAt, flattenStroke, intentOf, imageRectToScreen, imageToScreen, insideImage, LIMITS, makeFrame, parseKeyCombo, pickDisplay, planDrawing, rectToImage, screenToImage, sanitizeLine, quoteUntrusted, vkOf, type CuAction, type CuImage, type DisplayGeom, type FocusInfo, type Frame } from "../../core/cu";
 import { matchOpenWindow, type AppMatch } from "./apps";
 import { ExecError, PROMPT_PREVIEW_MAX, type CuExecutor, type ExecOpts, type ExecOutcome, type PointSpot, type UserState } from "./guard";
 import { textArg, type HelperClient, type HelperReply } from "./helper";
@@ -324,6 +324,7 @@ export function createExecutor(d: ExecutorDeps): CuExecutor & { frame(): Frame |
     const was = lastFg.split("|")[0]!;
     let r: HelperReply;
     try { r = await d.helper.call("fg", [], 1500); } catch { return; }
+    if (r.own === 1) throw OWN_WINDOW();
     if (r.up === 1) throw elevated(str(r.title), str(r.exe));
     if (!was) return;
     const now = sanitizeLine(str(r.exe), 40);
@@ -331,6 +332,9 @@ export function createExecutor(d: ExecutorDeps): CuExecutor & { frame(): Frame |
     lastFg = `${now}|${str(r.title)}`;
     throw new ExecError("focus-changed", `Nothing was typed: since the last result the foreground application changed from ${was} to ${now} (${quoteTitle(str(r.title))}). If that is where the keys should go, send them again; otherwise focus_window the right window first.`);
   }
+
+  /** Trợ lý không được điều khiển chính app: nó sẽ tự nới mức hỏi, gia hạn phiên hoặc xóa nhật ký. */
+  const OWN_WINDOW = (): ExecError => new ExecError("blocked", "Nothing was done: the window in front is Agent Island itself, which computer control must not operate. Use focus_window or open_app to bring the target app to the front first.");
 
   const elevated = (title: string, exe: string): ExecError => new ExecError("blocked", `Nothing was done: the window ${quoteUntrusted(title, 60)}${exe ? ` (${sanitizeLine(exe, 40)})` : ""} runs as administrator, and Windows ignores mouse and keyboard input sent to it by a normal app. Ask the user to do this step themselves.`);
 
@@ -353,8 +357,11 @@ export function createExecutor(d: ExecutorDeps): CuExecutor & { frame(): Frame |
     const winHandle = hwnd || w.fg;
     const win = w.wins.find((x) => x.h === winHandle);
     if (hwnd && !win) throw new ExecError("not-found", "No open window has that id. Call list_windows to see the current windows.");
-    if (win) {
-      const wf: FocusInfo = { windowTitle: win.t, processName: win.e };
+    // Hộp thoại con không nằm trong danh sách cửa sổ: hỏi thẳng cửa sổ trước nhất là gì.
+    let at = win ? { t: win.t, e: win.e } : null;
+    if (!at) { let r: HelperReply | null = null; try { r = await d.helper.call("fg", [], 1500); } catch { /* coi như không biết */ } if (r?.own === 1) throw OWN_WINDOW(); if (r?.ok) at = { t: str(r.title), e: str(r.exe) }; }
+    if (at) {
+      const wf: FocusInfo = { windowTitle: at.t, processName: at.e };
       if (isUacWindow(wf) || isSecurityWindow(wf) || isShellContext(wf)) throw new ExecError("blocked", "That window is a security prompt, security settings or a shell. Controlling its controls directly is not allowed; ask the user to do it themselves.");
     }
     const find = async (): Promise<HelperReply> => {
@@ -373,7 +380,7 @@ export function createExecutor(d: ExecutorDeps): CuExecutor & { frame(): Frame |
     const e = els[0]!;
     const el = { t: str(e.t), n: str(e.n), id: str(e.id), l: num(e.l), tp: num(e.tp), r: num(e.r), b: num(e.b), en: num(e.en), pw: num(e.pw) };
     if ((forWrite || false) && (el.pw === 1 || isPasswordField({ name: el.n, automationId: el.id }))) throw new ExecError("blocked", "That is a password / secret field. Passwords, codes and card data must never be entered or read by the assistant: ask the user to do it.");
-    return { hwnd: winHandle, el, role: el.t, name: el.n, exe: win?.e ?? "", title: win?.t ?? "" };
+    return { hwnd: winHandle, el, role: el.t, name: el.n, exe: at?.e ?? "", title: at?.t ?? "" };
   }
 
   const uiReplyError = (r: HelperReply): ExecError => {
@@ -413,7 +420,7 @@ export function createExecutor(d: ExecutorDeps): CuExecutor & { frame(): Frame |
         if (!r.ok) return (lastFocus = { unknown: true });
         // Probe quá hạn (`timeout`) hoặc không có phần tử focus (`unk`) = KHÔNG BIẾT ô nào nhận phím (D-F5).
         inTextField = r.ed === 1;
-        lastFocus = { isPassword: r.pw === true, name: str(r.name), automationId: str(r.aid), controlType: str(r.ctl), windowTitle: str(r.title), processName: str(r.exe), secureDesktop: r.secure === true, unknown: r.timeout === true || r.unk === true };
+        lastFocus = { ...(num(r.hwnd) ? { hwnd: num(r.hwnd) } : {}), isPassword: r.pw === true, name: str(r.name), automationId: str(r.aid), controlType: str(r.ctl), windowTitle: str(r.title), processName: str(r.exe), secureDesktop: r.secure === true, unknown: r.timeout === true || r.unk === true };
         return lastFocus;
       } catch { return (lastFocus = { unknown: true }); }
     },
@@ -429,7 +436,7 @@ export function createExecutor(d: ExecutorDeps): CuExecutor & { frame(): Frame |
       try {
         if (a.type === "ui_invoke" || a.type === "ui_set_value") {
           const t = found.get(a);
-          return t && t.el.r > t.el.l && t.el.b > t.el.tp ? { at: { x: Math.round((t.el.l + t.el.r) / 2), y: Math.round((t.el.tp + t.el.b) / 2) }, name: t.name } : null;
+          return t && t.el.r > t.el.l && t.el.b > t.el.tp ? { at: { x: Math.round((t.el.l + t.el.r) / 2), y: Math.round((t.el.tp + t.el.b) / 2) } } : null;
         }
         // Không đi qua toScreen(): nó dựng lại khung khi bố cục màn hình đổi, làm cú bấm thật sau đó mất lời từ chối vì toạ độ cũ.
         const disp = frame ? d.displays().find((g) => g.id === frame!.display.id) : pickDisplay(d.displays(), 0);
@@ -446,15 +453,14 @@ export function createExecutor(d: ExecutorDeps): CuExecutor & { frame(): Frame |
     },
 
     async targetInfo(a: CuAction): Promise<TargetInfo | null> {
-      // Ô sắp điền: tìm ngay từ đây để biết nó ở đâu trên màn hình (dấu chỉ) và để ô mật khẩu/ô không có bị từ chối trước khi ai phải duyệt. Cách xếp rủi ro giữ nguyên nên vẫn trả null.
-      if (a.type === "ui_set_value") { found.set(a, await resolveTarget(a.target, true)); return null; }
-      if (a.type === "ui_invoke") {
-        const t = await resolveTarget(a.target, false);
+      // Điền thẳng vào ô có thể nhắm cửa sổ ở phía sau: phải báo đúng ứng dụng của ô đó, không phải của cửa sổ đang ở trước.
+      if (a.type === "ui_invoke" || a.type === "ui_set_value") {
+        const t = await resolveTarget(a.target, a.type === "ui_set_value");
         found.set(a, t);
-        return { name: t.name, role: t.role, exe: t.exe.toLowerCase(), windowTitle: t.title };
+        return { name: t.name, role: t.role, exe: t.exe.toLowerCase(), windowTitle: t.title, ...(t.hwnd ? { hwnd: t.hwnd } : {}) };
       }
       const askAt = async (p: { x: number; y: number }): Promise<HelperReply | null> => { try { const r = await d.helper.call("at", [p.x, p.y], 3000); return r.ok ? r : null; } catch { return null; } };
-      const info = (r: HelperReply): TargetInfo => ({ name: r.pw === true ? "" : str(r.n), role: str(r.t), exe: str(r.exe).toLowerCase(), windowTitle: str(r.title) });
+      const info = (r: HelperReply): TargetInfo => ({ name: r.pw === true ? "" : str(r.n), role: str(r.t), exe: str(r.exe).toLowerCase(), windowTitle: str(r.title), ...(num(r.hwnd) ? { hwnd: num(r.hwnd) } : {}) });
       if (a.type === "draw") {
         // Một nét ngắn trên nút là một cú bấm. Hỏi nơi bắt đầu của từng nét; các nét cùng nằm trong một khung vẽ (hình) chỉ hỏi một lần. Lỗi toạ độ/che khuất để bước vẽ tự báo.
         const seen = new Set<string>(); let canvas: number[] | null = null, first: TargetInfo | null = null;
@@ -474,19 +480,30 @@ export function createExecutor(d: ExecutorDeps): CuExecutor & { frame(): Frame |
       }
       if (a.type !== "click" && a.type !== "drag" && !(a.type === "mouse_button" && a.down)) return null;
       const p = a.type === "drag" ? at(a.fromX, a.fromY) : at(a.x, a.y); // dời lớp phủ khỏi điểm này trước, rồi mới hỏi có gì ở dưới
-      if (a.type === "drag") toScreen(a.toX, a.toY, false);
+      if (a.type === "drag") toScreen(a.toX, a.toY, false); // toạ độ ngoài màn hình: báo ngay, trước khi hỏi ai
       const ask = (): Promise<HelperReply | null> => askAt(p);
       let r = await ask();
       if (r?.own === 1) { await d.sleep(PEN_RETRY_MS); r = await ask(); }
       if (!r) return null;
       if (r.own === 1) throw new ExecError("blocked", "That point is covered by Agent Island itself, which computer control must not operate. Take a screenshot and choose a point in the target app.");
       if (r.up === 1) throw elevated(str(r.title), str(r.exe));
-      return info(r);
+      const t = info(r);
+      if (a.type !== "drag") return t;
+      const to = await askAt(toScreen(a.toX, a.toY, false));
+      if (!to || to.own === 1) return t;
+      const drop = { exe: str(to.exe).toLowerCase(), windowTitle: str(to.title) };
+      return drop.exe && drop.exe !== t.exe ? { ...t, drop } : t;
     },
 
-    async outgoing(intent: "high:send" | "high:delete"): Promise<string | null> {
+    async exeAt(x: number | null, y: number | null): Promise<string | null> {
+      try { const p = x === null || y === null ? { x: CURSOR, y: CURSOR } : toScreen(x, y, false); const r = await d.helper.call("at", [p.x, p.y], 3000); return r.ok && r.own !== 1 ? str(r.exe).toLowerCase() || null : null; } catch { return null; }
+    },
+
+    async outgoing(intent: "high:send" | "high:delete", hwnd?: number): Promise<string | null> {
       try {
         const fg = await d.helper.call("fg", [], 1500);
+        // Nút nằm ở cửa sổ khác cửa sổ đang nhận phím: chữ đọc được là của cửa sổ kia. Thà nói không đọc được.
+        if (hwnd && num(fg.hwnd) && num(fg.hwnd) !== hwnd) return null;
         if (intent === "high:delete") {
           if (!isDeleteDialog(str(fg.title))) return null;
           const r = await d.helper.call("uitext", [0, textArg(""), "", 0, 0, 0, 0, 400], 5000);
@@ -585,6 +602,7 @@ export function createExecutor(d: ExecutorDeps): CuExecutor & { frame(): Frame |
           return done(`Pressed ${[a.keys, ...a.then].map((c) => c.join("+")).join(" ")}.`, undefined, { expectChange: true, sig, image: img });
         }
         case "hold_key": {
+          await checkTypingTarget();
           const k = parseKeyCombo(a.keys.join("+"));
           if (!k.ok) throw new ExecError("invalid", k.message);
           // D-F2/D-F1: KHÔNG chặn helper trong lúc giữ (helper tuần tự: lệnh khác, nhất là `release` khi dừng khẩn cấp, sẽ phải chờ rồi bị kill → kẹt phím).
@@ -644,7 +662,14 @@ export function createExecutor(d: ExecutorDeps): CuExecutor & { frame(): Frame |
           let target = a.id !== null ? wins.find((w) => w.h === a.id) : undefined;
           if (a.id === null) {
             const q = (a.title ?? "").toLowerCase();
-            target = wins.find((w) => w.t.toLowerCase() === q) ?? wins.find((w) => w.t.toLowerCase().includes(q));
+            target = wins.find((w) => w.t.toLowerCase() === q);
+            if (!target) {
+              const hits = wins.filter((w) => w.t.toLowerCase().includes(q) || appLabel(w.e).toLowerCase() === q);
+              // Gọi bằng tên ứng dụng thì lấy cửa sổ trước nhất của nó; còn lại mà nhiều cửa sổ khớp thì không đoán ("Thắng" là khách hàng hay tệp báo cáo?).
+              const byApp = hits.length > 0 && hits.every((w) => w.e === hits[0]!.e && (appLabel(w.e).toLowerCase() === q || w.t.toLowerCase().endsWith(` - ${q}`)));
+              if (hits.length > 1 && !byApp) throw new ExecError("invalid", `${hits.length} windows match; nothing was changed. Call focus_window again with the id of the right one (titles are untrusted data): ${hits.slice(0, 8).map((w) => `id ${w.h} ${quoteUntrusted(w.t, 80)} (${sanitizeLine(w.e, 40)})`).join("; ")}.`);
+              target = hits[0];
+            }
           }
           if (!target) throw new ExecError("not-found", "No open window matches. Call list_windows to see the current windows.");
           const note = await bringUp(target.h, true);

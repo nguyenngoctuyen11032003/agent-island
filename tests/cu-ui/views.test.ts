@@ -189,5 +189,19 @@ describe("D-F3: thẻ duyệt lô liệt kê từng bước", () => {
     const base = h({});
     expect(h({ steps: ["a", "b", "c"], moreSteps: 1 })).toBeGreaterThan(base + 90);
     expect(h({ preview: "q".repeat(400), textLength: 400 })).toBeGreaterThan(base);
+    expect(h({ app: { name: "Zalo", window: "Thắng" } })).toBeGreaterThan(base); // thêm một dòng ứng dụng
+  });
+  it("thẻ duyệt nêu ứng dụng và cửa sổ sẽ nhận thao tác; tên trùng nhau không lặp lại; lý do ứng dụng mới có câu riêng", () => {
+    const card = (app: { name: string; window: string } | undefined) => overlay("vi", stat(sess({ prompt: prompt({ reasons: ["medium:new-app"], app }) })));
+    expect(card({ name: "Zalo", window: "Thắng" })).toContain("Ứng dụng: Zalo · Cửa sổ: Thắng"); expect(card({ name: "Zalo", window: "Zalo" })).toMatch(/Ứng dụng: Zalo</);
+    expect(card(undefined)).not.toContain("cuo-app"); expect(card(undefined)).toContain("Lần đầu trợ lý thao tác ở đây");
+  });
+  it("thẻ gửi nêu ô soạn (có tên người nhận); không đọc được thì nói thẳng; thẻ khác không có dòng này", async () => {
+    const card = (to?: string) => overlay("vi", stat(sess({ prompt: prompt({ risk: "high", reasons: ["high:send"], previewOf: "send", preview: "abc", ...(to === undefined ? {} : { to }) }) })));
+    expect(card("Nhập @, tin nhắn tới Lan")).toContain("Ô soạn: Nhập @, tin nhắn tới Lan");
+    expect(card("")).toContain("Không đọc được người nhận"); expect(card()).not.toContain("Ô soạn"); expect(card()).not.toContain("người nhận:");
+    const { overlayHeight } = await import("../../src/main/cu/overlay");
+    const h = (o: Record<string, unknown>) => { const pr = prompt(o); return overlayHeight(stat(sess({ prompt: pr }), { prompt: pr }) as never); };
+    expect(h({ to: "" })).toBeGreaterThan(h({}));
   });
 });

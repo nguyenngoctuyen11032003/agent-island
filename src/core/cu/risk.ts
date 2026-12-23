@@ -14,6 +14,8 @@ import type { CuAction, Risk } from "./types";
 
 /** Thông tin về điều đang nhận phím/chuột (helper trả về). Mọi chuỗi KHÔNG tin cậy, chỉ dùng để so khớp. */
 export interface FocusInfo {
+  /** Cửa sổ đang nhận phím (định danh của Windows). */
+  hwnd?: number;
   isPassword?: boolean;
   /** Tên/AutomationId/loại điều khiển của ô đang focus (UI Automation). */
   name?: string;
