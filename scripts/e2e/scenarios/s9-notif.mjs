@@ -3,6 +3,7 @@
 import { spawn } from "node:child_process";
 import { join } from "node:path";
 import { ROOT, startScenario, sleep } from "../lib/app.mjs";
+import { mouse } from "../lib/ui.mjs";
 
 const LANG = process.env.E2E_LANG === "en" ? "en" : "vi";
 const S = await startScenario("s9-notif", { language: LANG });
@@ -35,9 +36,23 @@ await S.run(async () => {
   const popup = () => S.ev(`const n = document.querySelector('.island.notice .notice'); return n ? n.innerText.replace(/\\s+/g, ' ') : null`);
   const waitPopup = (ms = 6000) => S.waitFor(S.c, "!!document.querySelector('.island.notice .notice')", ms, "thông báo hiện").then(() => true, () => false);
   const clickNotice = () => S.ev(`const n = document.querySelector('.island.notice .notice'); if (!n) return false; n.click(); return true`);
+  /** Nhấp rồi ghi lại khung island vừa mở. Phải xem ngay: con trỏ thật không nằm trên island nên nó tự thu sau 600 ms. */
+  const clickAndSee = async (js) => {
+    await clickNotice();
+    let got = null;
+    for (const t0 = Date.now(); Date.now() - t0 < 3000 && !got; await sleep(40)) got = await S.ev(`const r = document.querySelector('.island.expanded'); if (!r) return null; const v = (${js})(r); return Object.values(v).every(Boolean) ? v : null`);
+    await sleep(900);
+    return got;
+  };
   const sessionOf = async (sid) => (await S.snap()).sessions.find((x) => x.id === sid);
-  const drainPopups = async () => { // đóng mọi popup còn sót giữa các ca (nhấp = đã đọc) để ca sau đo sạch
+  // Đóng mọi popup còn sót giữa các ca (nhấp = đã đọc) rồi thu island lại: nhấp thông báo mở island, mà island đang bung thì tin mới vào thẳng danh sách "Cần bạn" chứ không hiện popup.
+  const drainPopups = async () => {
     for (let i = 0; i < 6 && (await popup()) !== null; i++) { await clickNotice(); await sleep(700); }
+    if (!(await S.ev(`return !!document.querySelector('.island.expanded')`))) return;
+    await S.ev(`const p = document.querySelector('.dock [data-dock-id=pin]'); if (p?.getAttribute('aria-pressed') === 'true') p.click(); return true`);
+    await mouse(S.c, "mouseMoved", 400, 200); await sleep(150); await mouse(S.c, "mouseMoved", 5, 700); // chuột vào rồi rời: island tự thu
+    await S.waitFor(S.c, "!document.querySelector('.island.expanded')", 12000, "island thu lại").catch(() => { /* ca sau tự báo hỏng */ });
+    await sleep(600);
   };
   const start = async (sid, name, prompt = "làm việc") => { await S.hook(hk.sessionStart(sid, cwd(name))); await S.hook(hk.prompt(sid, cwd(name), prompt)); await sleep(500); };
 
@@ -52,13 +67,13 @@ await S.run(async () => {
   await S.shot(`s9-${LANG}-1-perm-main.png`);
   const bI = await inbox();
   S.ok("(i) hộp thư có mục chưa đọc cho yêu cầu quyền", bI.unread > base0.unread, `chưa đọc ${base0.unread}→${bI.unread}`);
-  await clickNotice(); await sleep(900);
+  const opened = await clickAndSee(`(r) => ({ allow: !!r.querySelector('.btn.allow'), deny: !!r.querySelector('.btn.deny'), text: r.innerText.includes('npm run build') })`);
   const aI = await inbox();
   snap = await S.snap();
   S.ok("(i) nhấp thẻ ⇒ huy hiệu chưa đọc giảm về 0 (đã đọc)", aI.unread === 0, `chưa đọc ${bI.unread}→${aI.unread}; ${JSON.stringify(aI.items.map((i) => i.state))}`);
   S.ok("(i) nhấp KHÔNG quyết định: yêu cầu vẫn chờ, hook chưa nhận gì", snap.permissions.length === 1 && (await Promise.race([P1.done.then(() => "xong"), sleep(300).then(() => "chờ")])) === "chờ");
-  const seenChip = await S.ev(`return document.querySelector('.island .pq-seen')?.textContent ?? null`);
-  S.ok("(i) hiện nhãn 'đã xem, chưa quyết'", typeof seenChip === "string" && /(Đã xem|Seen)/i.test(seenChip), String(seenChip));
+  // Nhấp mở island ngay tại thẻ đang chờ: thông báo nhỏ nhường chỗ cho thẻ đầy đủ, vẫn trả lời được (trước đây ở lại với nhãn "đã xem, chưa quyết").
+  S.ok("(i) nhấp ⇒ island mở đúng thẻ đang chờ, còn đủ nút Cho phép/Từ chối", !!opened, JSON.stringify(opened));
   await S.shot(`s9-${LANG}-1b-perm-seen.png`);
   await S.inv("perm:decide", snap.permissions[0].id, "deny");
   const r1 = await P1.done;
@@ -176,10 +191,9 @@ await S.run(async () => {
   await sleep(1200);
   await S.shot(`s9-${LANG}-9-terminal-ask.png`);
   const b9 = await inbox();
-  await clickNotice(); await sleep(900);
-  // Phiên VẪN đang chờ bạn (chưa trả lời ở terminal) nên popup không biến mất: chuyển sang "đã xem, chưa quyết" (hết nháy/âm), không giả vờ đã xong.
-  // Không có thẻ quyền trên island thì nhãn chỉ dành cho trình đọc màn hình (dòng "Trả lời ở terminal" đã nói thay): kiểm trạng thái thẻ + chữ của nhãn, không kiểm lớp nhìn thấy.
-  S.ok("(ix) nhấp ⇒ đã đọc (huy hiệu giảm) + nhãn 'đã xem, chưa quyết' (phiên vẫn chờ)", (await inbox()).unread < b9.unread && (await S.ev(`return /${LANG === "en" ? "Seen, not decided" : "Đã xem, chưa quyết"}/i.test(document.querySelector('.island .notice.pq-seen-root [role=status]')?.textContent ?? "")`)), `chưa đọc ${b9.unread}→${(await inbox()).unread} popup=${await popup()}`);
+  const wait9 = await clickAndSee(`(r) => ({ need: /${LANG === "en" ? "Needs you" : "Cần bạn"}/i.test(r.innerText), name: r.innerText.includes('eta'), noFake: !r.querySelector('.btn.allow') })`);
+  // Phiên VẪN đang chờ bạn (chưa trả lời ở terminal): island mở ra và phiên còn nằm ở nhóm "Cần bạn", không giả vờ đã xong, không có nút Cho phép giả.
+  S.ok("(ix) nhấp ⇒ đã đọc (huy hiệu giảm) + island mở, phiên vẫn ở 'Cần bạn'", (await inbox()).unread < b9.unread && (await sessionOf("s9"))?.state === "waiting" && !!wait9, `chưa đọc ${b9.unread}→${(await inbox()).unread} ${JSON.stringify(wait9)}`);
   await S.hook(hk.sessionEnd("s9", cwd("eta")));
 
   const ex = S.exceptions();
