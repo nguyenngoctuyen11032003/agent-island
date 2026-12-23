@@ -41,9 +41,8 @@ export function wireTools(): void {
   // Nhắc: toast riêng của feature rmd bị thay bằng thông báo island (qua module Thông báo); tắt module thì rơi về toast Windows.
   configureRmd({
     notify: (n) => {
-      const late = n.late ? ` (${vi() ? "trễ" : "late"} ${Math.max(1, Math.round(n.missedMs / 60_000))}′)` : "";
-      const shown = pushNotification({ app: vi() ? "Nhắc việc" : "Reminder", title: n.title + late, body: n.text, tone: "info" });
-      if (!shown) shell.beep();
+      // n.title đã là "Nhắc việc" (kèm "trễ …" nếu bắn bù): làm tên nguồn; nội dung nhắc là dòng chính.
+      return pushNotification({ app: n.title, title: n.text, tone: "warn", reminder: true }) !== false;
     },
   });
   powerMonitor.on("resume", () => refreshRmd());

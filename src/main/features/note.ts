@@ -105,7 +105,7 @@ export function register(f: FeatureContext): void {
   });
   service = svc;
 
-  for (const name of ["list", "get", "save", "remove", "export", "quick", "voiceStop", "open", "checkHotkey"] as const) {
+  for (const name of ["list", "get", "save", "remove", "export", "quick", "voiceChunk", "voiceStop", "open", "checkHotkey"] as const) {
     f.handle(`note:${name}`, (e, ...args) => svc.handlers[name](e, ...args));
   }
   f.handle("note:voiceStart", (e, ...args) => {

@@ -5,6 +5,9 @@
  * Bảo đảm: không lệnh nào treo quá hạn (timeout → giết worker, lần sau spawn lại vì PowerShell xử lý tuần tự,
  * một lệnh kẹt sẽ chặn mọi lệnh sau); PowerShell chết → mọi lệnh đang chờ bị từ chối ngay; chết liên tục thì
  * tạm ngưng spawn để không đốt CPU.
+ *
+ * Mỗi lúc chỉ MỘT lệnh nằm ở worker, lệnh sau chờ tới lượt: hạn chót của từng lệnh tính từ lúc nó thật sự chạy. Gửi dồn thì đồng hồ
+ * của lệnh ngắn (dò âm thanh, 8 s) chạy trong lúc lệnh dài hợp lệ (bật hotspot, tới 30 s) còn đang làm, và giết oan cả worker.
  */
 
 export interface ProcLike {
@@ -33,8 +36,10 @@ export class PsRpc {
   private readyTimer?: ReturnType<typeof setTimeout>;
   private nextId = 1;
   private pending = new Map<number, Pending>();
-  /** Lệnh đã nhận nhưng chưa gửi (worker chưa ready). */
+  /** Lệnh đã nhận nhưng chưa gửi (worker chưa ready hoặc đang bận lệnh trước). */
   private queued: number[] = [];
+  /** Lệnh đang nằm ở worker. */
+  private running: number | null = null;
   private crashes: number[] = [];
   private pausedUntil = 0;
   private readonly readyTimeoutMs: number;
@@ -51,7 +56,8 @@ export class PsRpc {
       if (!this.proc && !this.start()) return reject(new RpcError("worker-failed"));
       const id = this.nextId++;
       this.pending.set(id, { resolve, reject, msg: JSON.stringify({ id, op, ...args }), timeoutMs });
-      if (this.ready) this.send(id); else this.queued.push(id);
+      this.queued.push(id);
+      this.pump();
     });
   }
 
@@ -87,7 +93,7 @@ export class PsRpc {
       if (this.ready) return;
       this.ready = true;
       clearTimeout(this.readyTimer);
-      for (const id of this.queued.splice(0)) this.send(id);
+      this.pump();
       return;
     }
     if (typeof r.id !== "number") return;
@@ -95,13 +101,22 @@ export class PsRpc {
     if (!p) return;
     this.pending.delete(r.id);
     clearTimeout(p.timer);
+    if (this.running === r.id) { this.running = null; this.pump(); }
     if (r.ok === true) p.resolve(r.data);
     else p.reject(new RpcError(typeof r.error === "string" && r.error ? r.error.slice(0, 200) : "error"));
+  }
+
+  /** Gửi lệnh kế tiếp nếu worker đang rảnh. */
+  private pump() {
+    if (!this.ready || this.running !== null) return;
+    const id = this.queued.shift();
+    if (id !== undefined) this.send(id);
   }
 
   private send(id: number) {
     const p = this.pending.get(id);
     if (!p || !this.proc) return;
+    this.running = id;
     p.timer = setTimeout(() => this.kill("timeout"), p.timeoutMs);
     try { this.proc.stdin.write(p.msg + "\n"); }
     catch { this.kill("worker-failed"); }
@@ -120,6 +135,7 @@ export class PsRpc {
     clearTimeout(this.readyTimer);
     this.ready = false;
     this.queued = [];
+    this.running = null;
     const all = [...this.pending.values()];
     this.pending.clear();
     for (const p of all) { clearTimeout(p.timer); p.reject(new RpcError(code)); }

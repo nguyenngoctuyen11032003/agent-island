@@ -108,21 +108,28 @@ export function createFullscreenWatch(o: FullscreenWatchOptions): FullscreenWatc
   let facts: FgFacts | null | undefined;
   let fs = false;
   let stopProbe: (() => void) | undefined;
+  /** Probe chết: dò lại, lùi dần 2 s → 60 s; có dữ liệu thì đặt lại bộ đếm. */
+  let retry: NodeJS.Timeout | undefined;
+  let attempt = 0;
   const set = (v: boolean) => { if (v === fs) return; fs = v; try { o.onChange(v, facts); } catch (e) { o.log?.(`onChange lỗi: ${(e as Error).message}`); } };
   const evaluate = () => set(decideFullscreen(facts, o.config(), o.islandMonitor?.()));
-  return {
+  const watch: FullscreenWatch = {
     start() {
       if (stopProbe) return;
+      clearTimeout(retry); retry = undefined;
       const probe = o.probe ?? (process.platform === "win32" ? foregroundBackedProbe(sharedForegroundProbe()) : undefined);
       if (!probe) return;
-      stopProbe = probe.start((f) => { facts = f; evaluate(); }, (err) => {
+      stopProbe = probe.start((f) => { attempt = 0; facts = f; evaluate(); }, (err) => {
         stopProbe = undefined; facts = undefined;
         o.log?.(`tránh toàn màn hình tạm ngừng: ${err.message}`);
         set(false);
+        retry = setTimeout(() => { retry = undefined; watch.start(); }, Math.min(60_000, 2000 * 2 ** attempt++));
+        retry.unref?.();
       });
     },
-    stop() { const s = stopProbe; stopProbe = undefined; s?.(); facts = undefined; set(false); },
+    stop() { clearTimeout(retry); retry = undefined; attempt = 0; const s = stopProbe; stopProbe = undefined; s?.(); facts = undefined; set(false); },
     refresh: evaluate,
     isFullscreen: () => fs,
   };
+  return watch;
 }

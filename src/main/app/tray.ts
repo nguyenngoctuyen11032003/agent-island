@@ -5,7 +5,7 @@ import { saveSettings } from "../settings";
 import { safeSend } from "../integrate";
 import { boardTooltip } from "../../core/agent-board";
 import { TRAY_TEXT, trayTip } from "../../core/tray-text";
-import { ctx, dnd, modOn, store } from "./context";
+import { ctx, dnd, manualDnd, modOn, store } from "./context";
 import { agentBoard, pushState } from "./snapshot";
 import { getInbox } from "../modules/inbox";
 import { openAssistant, openLive, openSettings } from "./windows";
@@ -46,8 +46,8 @@ export function refreshTray() {
   try { unread = modOn("inbox") ? getInbox()?.counts().unread ?? 0 : 0; } catch { /* hộp thư đang đóng */ }
   const base = tip || trayTip(ctx.settings.language, live.length, waiting, dnd());
   const text = unread > 0 ? `${base} · ${unread} ${ctx.settings.language === "en" ? "unread" : "chưa đọc"}` : base;
-  // Menu dựng sẵn theo ngôn ngữ + trạng thái không làm phiền: chỉ dựng lại khi một trong hai đổi.
-  const key = `${ctx.settings.language}|${dnd()}|${modOn("assistant")}`;
+  // Menu dựng sẵn theo ngôn ngữ + trạng thái tạm tắt của người dùng: chỉ dựng lại khi một trong hai đổi.
+  const key = `${ctx.settings.language}|${manualDnd()}|${modOn("assistant")}`;
   if (key !== menuKey) { menuKey = key; ctx.tray.setContextMenu(buildMenu()); }
   // setToolTip là lời gọi Win32 đồng bộ: bỏ qua khi chữ không đổi (đa số lần đẩy trạng thái).
   if (text === lastTip) return;
@@ -61,16 +61,25 @@ export function snooze(minutes: number) {
   pushState();
 }
 
+/** Hết hạn tạm tắt: xóa mốc cũ, kể cả khi một module vẫn đang giữ Không làm phiền. true = có đổi (nơi gọi đẩy trạng thái). */
+export function expireSnooze(now = Date.now()): boolean {
+  if (!ctx.settings.dndUntil || now < ctx.settings.dndUntil) return false;
+  ctx.settings = { ...ctx.settings, dndUntil: 0 };
+  return true;
+}
+
 export function buildMenu(): Menu {
   const t = TRAY_TEXT[ctx.settings.language === "en" ? "en" : "vi"];
-  menuKey = `${ctx.settings.language}|${dnd()}|${modOn("assistant")}`;
+  // Chỉ xét lần tạm tắt của NGƯỜI DÙNG: Không làm phiền do tập trung/cuộc gọi giữ thì "Bật lại thông báo" không tắt được. Chốt lúc dựng để nhãn và việc làm luôn khớp.
+  const paused = manualDnd();
+  menuKey = `${ctx.settings.language}|${paused}|${modOn("assistant")}`;
   return Menu.buildFromTemplate([
     { label: t.toggle, click: () => safeSend(ctx.island, "toggle") },
     ...(modOn("assistant") ? [{ label: t.assistant, click: openAssistant }, { label: t.live, click: openLive }] : []),
     { label: t.settings, click: () => openSettings() },
     { type: "separator" },
-    { label: dnd() ? t.resume : t.snooze30, click: () => snooze(dnd() ? 0 : 30) },
-    ...(dnd() ? [] : [{ label: t.snooze60, click: () => snooze(60) }]),
+    { label: paused ? t.resume : t.snooze30, click: () => snooze(paused ? 0 : 30) },
+    ...(paused ? [] : [{ label: t.snooze60, click: () => snooze(60) }]),
     { type: "separator" },
     { label: t.quit, click: () => app.quit() },
   ]);

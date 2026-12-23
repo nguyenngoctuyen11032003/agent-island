@@ -7,7 +7,7 @@
 export type UnavailableReason =
   | "not-windows" | "module-off" | "no-adapter" | "no-radio" | "no-output" | "access-denied"
   | "timeout" | "worker-failed" | "unsupported" | "invalid" | "error"
-  | "no-internet" | "policy" | "busy" | "no-display" | "no-mic" | "no-capture";
+  | "no-internet" | "policy" | "busy" | "no-display" | "no-mic" | "no-capture" | "connect-failed";
 
 export type SectionStatus = "loading" | "ok" | "unavailable";
 export type RadioState = "on" | "off" | "disabled" | "unknown";

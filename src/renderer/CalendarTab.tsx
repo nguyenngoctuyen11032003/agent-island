@@ -1,12 +1,13 @@
 import { useContext, useMemo, useRef, useState } from "react";
 import { InVhead } from "./tabs/InVhead";
 import { dayBuckets, type CalItem } from "../core/calendar-model";
+import { AccountNotes } from "./calendar/AccountNotes";
 import { createActions, type ToastKey } from "./calendar/actions";
 import { calendarClient } from "./calendar/client";
 import { ConflictList } from "./calendar/ConflictList";
 import { EventRow } from "./calendar/EventRow";
 import { useTc } from "./calendar/i18n";
-import { calendarNames, conflictLines, conflictPartners, conflictsSoon, hasCalendarSource, mergeM3State, notMeetingTarget, reminderFor } from "./calendar/m3-model";
+import { calendarNames, conflictLines, conflictPartners, conflictsSoon, hasCalendarSource, mergeM3State, notMeetingTarget, offlineInfo, reminderFor } from "./calendar/m3-model";
 import { MissedCards } from "./calendar/MissedCards";
 import { NowCard, nowEventOf } from "./calendar/NowCard";
 import { Empty, Skeleton } from "./calendar/Placeholders";
@@ -50,6 +51,8 @@ export function CalendarTab({ now, setToast, snap }: IslandTabProps) {
   const broken = enabled.filter((c) => c.status === "error");
   const stale = enabled.filter((c) => c.stale && c.lastOk !== undefined);
   const oldest = stale.reduce<number | undefined>((m, c) => (m === undefined || (c.lastOk ?? 0) < m ? c.lastOk : m), undefined);
+  // Lịch iCal hỏng/cũ đã có dòng riêng ngay bên dưới: ở đây chỉ xét tài khoản.
+  const accounts = offlineInfo({ ...state, calendars: [] });
   const reminding = new Set(state.reminders ?? []);
   const meeting = state.meetingKey ? state.items.find((x) => x.key === state.meetingKey) : undefined;
   const soon = state.items.find((x) => reminding.has(x.key) && x.key !== meeting?.key);
@@ -81,7 +84,7 @@ export function CalendarTab({ now, setToast, snap }: IslandTabProps) {
         <IconButton className="cal-refresh" icon="history" label={t("calendar.refresh")} onClick={refresh} loading={state.loading} />
       </header></InVhead>
 
-      {(moduleOff || broken.length > 0 || oldest !== undefined) && (
+      {(moduleOff || broken.length > 0 || oldest !== undefined || accounts.offline || accounts.needsAuth.length > 0) && (
         <div className="cal-notes" role="status">
           {moduleOff && <p className="cal-note"><Icon name="moon" size={12} />{t("calendar.moduleOff")}</p>}
           {broken.map((c) => (
@@ -90,6 +93,7 @@ export function CalendarTab({ now, setToast, snap }: IslandTabProps) {
             </p>
           ))}
           {oldest !== undefined && <p className="cal-note"><Icon name="timer" size={12} />{t("calendar.staleAt")} {timeOf(oldest, lang)}</p>}
+          <AccountNotes info={accounts} onOpenSettings={() => void window.island.invoke("app:settings", "#calendar")} />
         </div>
       )}
 
