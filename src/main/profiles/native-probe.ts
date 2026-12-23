@@ -21,11 +21,14 @@ export function cscPath(env: NodeJS.ProcessEnv = process.env): string | undefine
 export const exeNameFor = (prefix: string, source: string): string => `${prefix}-${createHash("sha256").update(source).digest("hex").slice(0, 10)}.exe`;
 
 const inflight = new Set<string>();
+/** Người chờ exe biên dịch xong (đổi từ PowerShell sang exe ngay trong phiên này). Biên dịch lỗi thì bỏ, không gọi. */
+const waiting = new Map<string, Array<(exe: string) => void>>();
 
-/** Đường dẫn exe nếu đã có; chưa có thì lên lịch biên dịch nền (một lần) và trả undefined. */
-export function nativeProbeExe(dir: string, prefix: string, source: string, log?: (m: string) => void, extraArgs: readonly string[] = []): string | undefined {
+/** Đường dẫn exe nếu đã có; chưa có thì lên lịch biên dịch nền (một lần) và trả undefined, xong thì gọi `onReady`. */
+export function nativeProbeExe(dir: string, prefix: string, source: string, log?: (m: string) => void, extraArgs: readonly string[] = [], onReady?: (exe: string) => void): string | undefined {
   const exe = join(dir, exeNameFor(prefix, source));
   if (existsSync(exe)) return exe;
+  if (onReady && (inflight.has(exe) || cscPath())) waiting.set(exe, [...(waiting.get(exe) ?? []), onReady]);
   if (inflight.has(exe)) return undefined;
   const csc = cscPath();
   if (!csc) return undefined;
@@ -39,14 +42,16 @@ export function nativeProbeExe(dir: string, prefix: string, source: string, log?
     setTimeout(() => {
       execFile(csc, ["/nologo", "/target:winexe", "/optimize+", "/debug-", ...extraArgs, `/out:${tmp}`, cs], { windowsHide: true, timeout: 60_000 }, (err) => {
         inflight.delete(exe);
+        const ready = waiting.get(exe) ?? []; waiting.delete(exe);
         try { rmSync(cs, { force: true }); } catch { /* bỏ qua */ }
         if (err) { log?.(`[native-probe] csc lỗi: ${err.message.slice(0, 200)}`); try { rmSync(tmp, { force: true }); } catch { /* */ } return; }
         try {
           renameSync(tmp, exe);
           for (const f of readdirSync(dir)) if (f.startsWith(`${prefix}-`) && f.endsWith(".exe") && f !== exeNameFor(prefix, source)) { try { rmSync(join(dir, f), { force: true }); } catch { /* đang chạy */ } }
-        } catch (e) { log?.(`[native-probe] không lưu được exe: ${(e as Error).message}`); }
-      }).on("error", () => inflight.delete(exe));
+        } catch (e) { log?.(`[native-probe] không lưu được exe: ${(e as Error).message}`); return; }
+        for (const f of ready) { try { f(exe); } catch (e) { log?.(`[native-probe] ${(e as Error).message}`); } }
+      }).on("error", () => { inflight.delete(exe); waiting.delete(exe); });
     }, 8000).unref?.();
-  } catch (e) { inflight.delete(exe); log?.(`[native-probe] ${(e as Error).message}`); }
+  } catch (e) { inflight.delete(exe); waiting.delete(exe); log?.(`[native-probe] ${(e as Error).message}`); }
   return undefined;
 }
