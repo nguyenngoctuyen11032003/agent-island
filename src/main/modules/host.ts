@@ -27,7 +27,7 @@ export interface MainModule {
   stop(): Promise<void> | void;
 }
 
-interface Entry { mod: MainModule; status: ModuleStatus; error?: string; busyMs: number; since: number; /** Tự chạy lại sau lỗi: số lần đã thử, hẹn giờ đang chờ, lúc chạy gần nhất. */ retries?: number; retryTimer?: NodeJS.Timeout; startedAt?: number; /** Chuỗi thao tác start/stop của riêng module này: không bao giờ chạy chồng nhau. */ op: Promise<void> }
+interface Entry { mod: MainModule; status: ModuleStatus; error?: string; busyMs: number; since: number; /** Tự chạy lại sau lỗi: số lần đã thử, hẹn giờ đang chờ, lúc chạy gần nhất. */ /** Lần chạy hiện tại; ctx của lần chạy cũ thành vô tác dụng. */ run?: number; retries?: number; retryTimer?: NodeJS.Timeout; startedAt?: number; /** Chuỗi thao tác start/stop của riêng module này: không bao giờ chạy chồng nhau. */ op: Promise<void> }
 
 /** Trần số hoạt động sống của mọi module (B5): quá trần thì bỏ mục ưu tiên thấp, cũ nhất; không bao giờ bỏ mức 4 hay mục vừa phát. */
 export const MAX_ACTIVITIES = 100;
@@ -69,19 +69,26 @@ export class ModuleHost {
     if (this.activities.size > MAX_ACTIVITIES) this.logFn(`[host] ${this.activities.size} hoạt động mức 4/vừa phát vượt trần ${MAX_ACTIVITIES}`);
   }
 
-  private ctx(id: string): ModuleContext {
+  /**
+   * Ngữ cảnh của MỘT lần chạy. Module đã dừng/hỏng mà còn việc bất đồng bộ dở (lệnh hệ thống chưa trả lời) thì kết quả về muộn bị bỏ:
+   * không để lại thẻ, dữ liệu hay Không làm phiền của một tính năng đã tắt.
+   */
+  private ctx(id: string, e: Entry): ModuleContext {
+    const run = e.run = (e.run ?? 0) + 1;
+    const live = () => e.run === run;
     return {
       settings: this.getSettings,
       emit: (a) => {
+        if (!live()) return;
         const prev = this.activities.get(`${id}|${a.key}`);
         this.activities.set(`${id}|${a.key}`, { ...a, moduleId: id, createdAt: a.createdAt ?? prev?.createdAt ?? Date.now() });
         this.prune(Date.now(), `${id}|${a.key}`);
         this.onChange();
       },
       remove: (key) => { if (this.activities.delete(`${id}|${key}`)) this.onChange(); },
-      setData: (d) => { this.data.set(id, d); this.onChange(); },
-      setDnd: (on) => { const had = this.dnd.has(id); if (on) this.dnd.add(id); else this.dnd.delete(id); if (had !== on) { this.fireDnd(); this.onChange(); } },
-      chime: (k) => this.chimeFn(k),
+      setData: (d) => { if (!live()) return; this.data.set(id, d); this.onChange(); },
+      setDnd: (on) => { if (on && !live()) return; const had = this.dnd.has(id); if (on) this.dnd.add(id); else this.dnd.delete(id); if (had !== on) { this.fireDnd(); this.onChange(); } },
+      chime: (k) => { if (live()) this.chimeFn(k); },
       isExpanded: () => this.expanded,
       log: (m) => this.logFn(`[${id}] ${m}`),
     };
@@ -95,7 +102,7 @@ export class ModuleHost {
       if (e.status === "running") return;
       clearTimeout(e.retryTimer); e.retryTimer = undefined;
       try {
-        await e.mod.start(this.ctx(id));
+        await e.mod.start(this.ctx(id, e));
         e.status = "running"; e.error = undefined; e.startedAt = Date.now();
       } catch (err) {
         this.fail(id, err);
@@ -111,7 +118,7 @@ export class ModuleHost {
     return this.serial(e, async () => {
       clearTimeout(e.retryTimer); e.retryTimer = undefined;
       try { await e.mod.stop(); } catch { /* đang tắt */ }
-      e.status = "off";
+      e.status = "off"; e.run = (e.run ?? 0) + 1;
       for (const k of [...this.activities.keys()]) if (k.startsWith(id + "|")) this.activities.delete(k);
       this.data.delete(id);
       if (this.dnd.delete(id)) this.fireDnd();
@@ -131,6 +138,7 @@ export class ModuleHost {
     e.error = (err as Error)?.message ?? String(err);
     this.logFn(`[${id}] LỖI: ${e.error}`);
     try { void e.mod.stop(); } catch { /* bỏ qua */ }
+    e.run = (e.run ?? 0) + 1;
     for (const k of [...this.activities.keys()]) if (k.startsWith(id + "|")) this.activities.delete(k);
     this.data.delete(id);
     if (this.dnd.delete(id)) this.fireDnd();

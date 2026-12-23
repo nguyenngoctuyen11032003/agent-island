@@ -131,3 +131,24 @@ describe("probe toàn màn hình chết", () => {
     expect(starts).toBe(2);
   });
 });
+
+describe("việc dở của module đã tắt", () => {
+  it("kết quả về muộn không bật lại thẻ, dữ liệu, chuông hay Không làm phiền", async () => {
+    const host = new ModuleHost(settings);
+    const chime = vi.fn(); host.chimeFn = chime;
+    let done!: () => void;
+    host.register({ id: "calls", requiredPermissions: [], start(c) {
+      void new Promise<void>((r) => { done = r; }).then(() => { c.emit({ key: "incall", priority: 3, persistent: true, summary: { icon: "mic", text: "Mic", tone: "danger" } }); c.setData({ apps: [1] }); c.setDnd(true); c.chime("done"); });
+    }, stop() {} });
+    await host.startModule("calls");
+    await host.stopModule("calls");
+    done(); await flush();
+    expect(host.allActivities()).toEqual([]);
+    expect(host.dataOf("calls")).toBeUndefined();
+    expect(host.dndRequested()).toBe(false);
+    expect(chime).not.toHaveBeenCalled();
+    await host.startModule("calls");
+    done(); await flush();
+    expect(host.dndRequested()).toBe(true); // lần chạy mới vẫn hoạt động
+  });
+});

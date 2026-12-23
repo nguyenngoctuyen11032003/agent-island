@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { uptime } from "node:os";
 import type { MainModule, ModuleContext, ModuleHost } from "./host";
 import { isPowerSaving, isSystemPaused, onSystemPause } from "../power";
 import { callsIntervalMs } from "../../core/poll-pace";
@@ -6,14 +7,15 @@ import { callsIntervalMs } from "../../core/poll-pace";
 /**
  * Phát hiện đang dùng mic/camera qua registry của Windows (CapabilityAccessManager\ConsentStore).
  * Chỉ đọc trạng thái thiết bị, không mở mic/camera. Khóa của app có LastUsedTimeStop = 0 nghĩa là đang dùng.
- * Không xác định được ứng dụng thì hiển thị (ctx.settings().language === "en" ? "Microphone in use" : "Đang dùng mic") (không đoán). Không phân biệt "cuộc gọi" với ghi âm/dictation.
+ * Không xác định được ứng dụng thì hiển thị "Đang dùng mic" (không đoán). Không phân biệt "cuộc gọi" với ghi âm/dictation.
  */
 const BASE = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore";
 const EPOCH_DIFF = 11644473600000; // FILETIME -> Unix ms
 
 export interface CallApp { app: string; kind: "mic" | "cam"; since: number }
 
-export function parseConsent(out: string, kind: "mic" | "cam", ignorePath?: string): CallApp[] {
+/** `bootAt`: lúc máy khởi động. Mốc bắt đầu cũ hơn lần khởi động này là khóa sót lại khi app/máy tắt đột ngột (Windows không ghi giờ dừng), không phải đang dùng. */
+export function parseConsent(out: string, kind: "mic" | "cam", ignorePath?: string, bootAt = 0): CallApp[] {
   const res: CallApp[] = [];
   let key = "";
   let start = 0n, stop = -1n;
@@ -24,7 +26,8 @@ export function parseConsent(out: string, kind: "mic" | "cam", ignorePath?: stri
       const name = path.split("\\").pop() ?? path;
       // Bỏ qua chính Agent Island (nút mic của trợ lý), tránh tự báo "đang họp".
       if (ignorePath && path.toLowerCase() === ignorePath.toLowerCase()) { start = 0n; stop = -1n; return; }
-      res.push({ app: name.replace(/\.exe$/i, ""), kind, since: Number(start / 10000n) - EPOCH_DIFF });
+      const since = Number(start / 10000n) - EPOCH_DIFF;
+      if (since >= bootAt) res.push({ app: name.replace(/\.exe$/i, ""), kind, since });
     }
     start = 0n; stop = -1n;
   };
@@ -54,14 +57,15 @@ export function createCalls(host: ModuleHost): MainModule {
       const run = host.guard("calls", async () => {
         const [m, c] = await Promise.all([query("microphone"), query("webcam")]);
         const self = process.execPath;
-        const apps = [...parseConsent(m, "mic", self), ...parseConsent(c, "cam", self)];
+        const boot = Date.now() - uptime() * 1000 - 60_000; // trừ 1 phút sai số đồng hồ
+        const apps = [...parseConsent(m, "mic", self, boot), ...parseConsent(c, "cam", self, boot)];
         if (apps.length === 0) { if (!idle) { idle = true; ctx.remove("incall"); ctx.setDnd(false); ctx.setData({ apps: [] }); } return; }
         idle = false;
         const since = Math.min(...apps.map((a) => a.since));
         const names = [...new Set(apps.map((a) => a.app))].join(", ");
         const cam = apps.some((a) => a.kind === "cam");
         ctx.setData({ apps });
-        ctx.emit({ key: "incall", priority: 3, persistent: true, createdAt: since, summary: { icon: cam ? "camera" : "mic", text: names ? `${cam ? "Camera" : "Mic"}: ${names}` : "Đang dùng mic", tone: "danger", countdownTo: undefined }, data: { since, apps } });
+        ctx.emit({ key: "incall", priority: 3, persistent: true, createdAt: since, summary: { icon: cam ? "camera" : "mic", text: names ? `${cam ? "Camera" : "Mic"}: ${names}` : ctx.settings().language === "en" ? "Microphone in use" : "Đang dùng mic", tone: "danger", countdownTo: undefined }, data: { since, apps } });
         ctx.setDnd(true);
       });
       // Tự hẹn lượt kế: 10 s (tiết kiệm pin 30 s), dừng hẳn khi máy khóa/ngủ và chạy ngay khi mở khóa.
