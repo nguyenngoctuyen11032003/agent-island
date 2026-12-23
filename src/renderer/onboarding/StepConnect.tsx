@@ -44,7 +44,7 @@ function AccessCheck({ ctx }: { ctx: StepCtx }) {
       {a.level === "denied" && (
         <>
           <p className="ob-msg ob-msg-err"><Icon name="warn" size={14} /><span>{t("nDenied")} {t("nDeniedFix")}</span></p>
-          <div className="ob-actions"><Button size="sm" onClick={() => void api.openWindowsNotifSettings().catch(() => undefined)}>{t("nOpenWin")}</Button><Button size="sm" variant="ghost" icon="history" onClick={() => void run()}>{t("retry")}</Button></div>
+          <div className="ob-actions"><Button size="sm" onClick={() => void api.openWindowsNotifSettings().catch(() => undefined)}>{t("nOpenWin")}</Button><Button size="sm" variant="ghost" icon="refresh" onClick={() => void run()}>{t("retry")}</Button></div>
         </>
       )}
       {a.level === "unsupported" && <p className="ob-msg ob-msg-warn"><Icon name="warn" size={14} /><span>{t("nUnsupported")}</span></p>}

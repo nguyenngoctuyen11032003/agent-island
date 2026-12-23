@@ -189,7 +189,7 @@ export function CuSettingsView(p: CuSettingsViewProps): ReactNode {
             <Row title={t("cu.auditDesc")} note />
             <Row title={t("cu.auditReload")}>
               <span className="cu-actions">
-                <Button size="sm" variant="secondary" icon="history" onClick={on.reloadAudit}>{t("cu.auditReload")}</Button>
+                <Button size="sm" variant="secondary" icon="refresh" onClick={on.reloadAudit}>{t("cu.auditReload")}</Button>
                 <ClearAudit t={t} onClear={on.clearAudit} disabled={!p.audit || p.audit.length === 0} />
               </span>
             </Row>

@@ -4,6 +4,9 @@ import type { ChatAction } from "../../core/chat-types";
 import type { ProviderId } from "../../core/provider-types";
 import { useT, type Lang } from "../i18n";
 import { Icon } from "../icons";
+import type { ProviderState } from "./models";
+import { copyText } from "./copy";
+import { CopyIcon, RegenerateIcon } from "./icons";
 import { Markdown } from "../Markdown";
 import type { UiMessage } from "./chat-state";
 import { errorActions, type ErrorAction } from "./errors";
@@ -26,9 +29,9 @@ function CopyBtn({ text, label, doneLabel }: { text: string; label: string; done
   const tm = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(tm.current), []);
   return (
-    <button type="button" className="aix-act" onClick={() => void navigator.clipboard.writeText(text).then(() => { setDone(true); clearTimeout(tm.current); tm.current = setTimeout(() => setDone(false), 1400); }, () => undefined)}
+    <button type="button" className="aix-act" onClick={() => void copyText(text).then((ok) => { if (!ok) return; setDone(true); clearTimeout(tm.current); tm.current = setTimeout(() => setDone(false), 1400); })}
       title={done ? doneLabel : label} aria-label={done ? doneLabel : label}>
-      <Icon name={done ? "check" : "clip"} size={13} /><span className="aix-act-tx" aria-live="polite">{done ? doneLabel : ""}</span>
+      {done ? <Icon name="check" size={14} /> : <CopyIcon />}<span className="aix-act-tx" aria-live="polite">{done ? doneLabel : ""}</span>
     </button>
   );
 }
@@ -85,8 +88,11 @@ function ActionCard({ a, lang, onDecide }: { a: ChatAction; lang: Lang; onDecide
   );
 }
 
-function ErrorCard({ m, provider, other, onAction }: { m: UiMessage; provider: ProviderId; other: ProviderId | null; onAction(a: ErrorAction): void }) {
+function ErrorCard({ m, provider, other, check, onAction }: { m: UiMessage; provider: ProviderId; other: ProviderId | null; check?: CheckState; onAction(a: ErrorAction): void }) {
   const t = useT();
+  // Đã bấm "Kiểm tra lại": báo đang kiểm tra rồi báo kết quả, không để bấm xong màn hình đứng yên.
+  const [asked, setAsked] = useState(false);
+  const checking = asked && check === "checking";
   const code = m.errorCode ?? "failed";
   const p = t(`models.${provider}`);
   const acts = errorActions(code, !!other);
@@ -97,14 +103,18 @@ function ErrorCard({ m, provider, other, onAction }: { m: UiMessage; provider: P
       <div className="aix-err-hint">{fmt(t(`assistant.hint_${code}`), { p, cmd: m.hint ?? LOGIN_CMD[provider] })}</div>
       <ErrorSteps code={code} provider={provider} loginCmd={m.hint} />
       {m.content && <details className="aix-err-raw" onToggle={(e) => { if (e.currentTarget.open) e.currentTarget.closest(".aix-err")?.scrollIntoView({ block: "nearest" }); }}><summary>{t("assistant.errDetails")}</summary><span className="sens">{m.errorText ?? m.content}</span></details>}
-      <div className="aix-err-acts">{acts.map((a, i) => <button key={a} type="button" className={`aix-mini ${i === 0 ? "pri" : ""}`} onClick={() => onAction(a)}>{label(a)}</button>)}</div>
+      <div className="aix-err-acts">{acts.map((a, i) => <button key={a} type="button" className={`aix-mini ${i === 0 ? "pri" : ""}`} disabled={a === "recheck" && checking} onClick={() => { if (a === "recheck") setAsked(true); onAction(a); }}>{a === "recheck" && checking ? t("models.checking") : label(a)}</button>)}
+        {asked && check && check !== "checking" && <span className="aix-err-check" role="status">{t(`models.st_${check}`)}</span>}</div>
     </div>
   );
 }
 
-export const MessageItem = memo(function MessageItem({ m, lang, isLastUser, isLastAssistant, busy, showModel, modelLabel, showCost, provider, other, h }: {
+/** Trạng thái nhà cung cấp sau lần kiểm tra gần nhất (chỉ truyền cho tin lỗi). */
+export type CheckState = "checking" | ProviderState;
+
+export const MessageItem = memo(function MessageItem({ m, lang, isLastUser, isLastAssistant, busy, showModel, modelLabel, showCost, provider, other, check, h }: {
   m: UiMessage; lang: Lang; isLastUser: boolean; isLastAssistant: boolean; busy: boolean;
-  showModel: boolean; modelLabel: string | null; showCost: boolean; provider: ProviderId; other: ProviderId | null; h: MessageHandlers;
+  showModel: boolean; modelLabel: string | null; showCost: boolean; provider: ProviderId; other: ProviderId | null; check?: CheckState; h: MessageHandlers;
 }) {
   const t = useT();
   if (m.role === "user") {
@@ -115,7 +125,7 @@ export const MessageItem = memo(function MessageItem({ m, lang, isLastUser, isLa
         {isLastUser && (
           <div className={`aix-tools user ${busy ? "hold" : ""}`} aria-hidden={busy || undefined}>
             <CopyBtn text={m.content} label={t("assistant.copy")} doneLabel={t("assistant.copied")} />
-            <button type="button" className="aix-act" onClick={() => h.onEdit(m)} title={t("assistant.edit")} aria-label={t("assistant.edit")}><Icon name="edit" size={13} /></button>
+            <button type="button" className="aix-act" onClick={() => h.onEdit(m)} title={t("assistant.edit")} aria-label={t("assistant.edit")}><Icon name="edit" size={14} /></button>
           </div>
         )}
       </div>
@@ -134,7 +144,7 @@ export const MessageItem = memo(function MessageItem({ m, lang, isLastUser, isLa
         </div>
       )}
       {m.error ? (
-        <ErrorCard m={m} provider={m.provider ?? provider} other={other} onAction={(a) => h.onErrorAction(a, m)} />
+        <ErrorCard m={m} provider={m.provider ?? provider} other={other} check={check} onAction={(a) => h.onErrorAction(a, m)} />
       ) : waitingFirst ? (
         <div className="aix-skel" role="status" aria-label={t("assistant.waitingFirst")}><i /><i /><i /></div>
       ) : (
@@ -148,7 +158,7 @@ export const MessageItem = memo(function MessageItem({ m, lang, isLastUser, isLa
       {!m.error && body && (
         <div className={`aix-tools ${m.streaming ? "hold" : ""}`} aria-hidden={m.streaming || undefined}>
           <CopyBtn text={body} label={t("assistant.copy")} doneLabel={t("assistant.copied")} />
-          {isLastAssistant && !busy && <button type="button" className="aix-act" onClick={h.onRegenerate} title={t("assistant.regenerate")} aria-label={t("assistant.regenerate")}><Icon name="history" size={13} /></button>}
+          {isLastAssistant && !busy && <button type="button" className="aix-act" onClick={h.onRegenerate} title={t("assistant.regenerate")} aria-label={t("assistant.regenerate")}><RegenerateIcon /></button>}
           {m.stopped && <span className="aix-meta">{t("assistant.stopped")}</span>}
           {showCost && m.usage && (m.usage.input || m.usage.output) ? (
             <span className="aix-meta">{fmt(t("assistant.tokens"), { n: fmtTokens((m.usage.input ?? 0) + (m.usage.output ?? 0)) })}{m.usage.costUsd ? ` · ${fmt(t("assistant.cost"), { c: m.usage.costUsd.toFixed(m.usage.costUsd < 0.01 ? 4 : 2) })}` : ""}</span>

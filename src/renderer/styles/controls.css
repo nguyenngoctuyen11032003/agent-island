@@ -6,7 +6,8 @@
    Cửa sổ island dựng bằng CPU: không hoạt ảnh lặp vô hạn, chỉ chuyển transform/opacity/màu ngắn. */
 .ctl-root { display: flex; flex-direction: column; gap: var(--ai-sp-3); padding: calc(var(--ai-sp-1) / 2) calc(var(--ai-sp-1) / 2) var(--ai-sp-2); outline: none; }
 .ctl-fail { align-items: center; padding: var(--ai-sp-6) var(--ai-sp-4) var(--ai-sp-4); text-align: center; }
-.ctl-tiles { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--ai-sp-2); }
+/* luôn tối đa 2 cột; chữ phóng to thì về 1 cột để "Bluetooth" không bị bẻ đôi */
+.ctl-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, max(34%, calc(146px * var(--ai-text-scale)))), 1fr)); gap: var(--ai-sp-2); }
 .ctl-tile { display: flex; align-items: stretch; min-height: 56px; border-radius: var(--ai-r-lg); background: color-mix(in srgb, var(--ai-fg) 6%, transparent); border: 1px solid color-mix(in srgb, var(--ai-fg) 6%, transparent); overflow: hidden; transition: background-color var(--ai-dur-fast) var(--ai-ease-out), border-color var(--ai-dur-fast) var(--ai-ease-out); }
 .ctl-tile.on { background: color-mix(in srgb, var(--accent, var(--ai-accent)) 26%, color-mix(in srgb, var(--ai-fg) 4%, transparent)); border-color: color-mix(in srgb, var(--accent, var(--ai-accent)) 45%, transparent); }
 /* không khả dụng: chỉ làm mờ icon + tên, dòng lý do vẫn phải đọc được */
@@ -32,11 +33,7 @@
 
 .ctl-panel { padding: var(--ai-sp-2) var(--ai-sp-3); border-radius: var(--ai-r-lg); background: color-mix(in srgb, var(--ai-fg) 4%, transparent); display: flex; flex-direction: column; gap: var(--ai-sp-2); }
 .ctl-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: calc(var(--ai-sp-1) / 2); }
-/* danh sách mạng / thiết bị: tối đa 5 dòng nguyên vẹn rồi mới cuộn (dòng cao 44px + khe 2px), thanh cuộn mảnh */
-.ctl-panel .ctl-list { max-height: 228px; overflow-y: auto; overscroll-behavior: contain; margin-right: calc(var(--ai-sp-2) * -1); padding-right: var(--ai-sp-2); }
-.ctl-panel .ctl-list::-webkit-scrollbar { width: 6px; }
-.ctl-panel .ctl-list::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--ai-fg) 16%, transparent); border-radius: var(--ai-r-xs); }
-.ctl-panel .ctl-list::-webkit-scrollbar-track { background: transparent; }
+/* danh sách mạng / thiết bị: không cuộn riêng (tránh cuộn lồng trong trang); quá LIST_MAX dòng thì có nút "Xem thêm" */
 .ctl-row, .ctl-app { flex: none; display: flex; align-items: center; gap: var(--ai-sp-2); min-height: 44px; padding: var(--ai-sp-1) var(--ai-sp-2) var(--ai-sp-1) var(--ai-sp-2); border-radius: var(--ai-r-md); }
 .ctl-row.current { background: color-mix(in srgb, var(--ai-fg) 6%, transparent); }
 .ctl-row-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
@@ -52,7 +49,7 @@
 .ctl-root .btn.ctl-sm[aria-busy="true"] { opacity: .55; }
 .ctl-note { margin: 0; color: var(--ai-fg-muted); font-size: calc(var(--ai-fs-body) * var(--ai-text-scale)); line-height: 1.4; padding: var(--ai-sp-1); }
 .ctl-note.warn { color: var(--ai-warning); }
-.ctl-root .link.ctl-ext { align-self: flex-start; display: inline-flex; align-items: center; gap: var(--ai-sp-1); min-height: 24px; }
+.ctl-root .link.ctl-ext { align-self: flex-start; display: inline-flex; align-items: center; gap: var(--ai-sp-1); min-height: 28px; }
 
 .ctl-root .card.ctl-sound { display: flex; flex-direction: column; gap: var(--ai-sp-3); }
 .ctl-sound .card-head { margin-bottom: 0; }
@@ -76,7 +73,7 @@
 .ctl-range input:disabled { opacity: .45; cursor: default; }
 .ctl-range output { flex: none; width: 26px; text-align: right; color: var(--ai-fg-muted); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); font-variant-numeric: tabular-nums; }
 .ctl-outputs { display: flex; flex-wrap: wrap; gap: var(--ai-sp-2); }
-.ctl-outputs .chip.ctl-out { display: inline-block; max-width: 100%; min-height: 26px; padding: var(--ai-sp-1) var(--ai-sp-3); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: background-color var(--ai-dur-fast) var(--ai-ease-out), color var(--ai-dur-fast) var(--ai-ease-out); }
+.ctl-outputs .chip.ctl-out { display: inline-block; max-width: 100%; min-height: 28px; padding: var(--ai-sp-1) var(--ai-sp-3); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: background-color var(--ai-dur-fast) var(--ai-ease-out), color var(--ai-dur-fast) var(--ai-ease-out); }
 .ctl-outputs .chip.ctl-out:hover { color: var(--ai-fg); background: color-mix(in srgb, var(--ai-fg) 14%, transparent); }
 .ctl-outputs .chip.ctl-out.on { background: var(--accent, var(--ai-accent)); color: var(--ai-fg-on-accent); cursor: default; }
 .ctl-sub { margin: calc(var(--ai-sp-1) / 2) 0 var(--ai-sp-1) calc(var(--ai-sp-1) / 2); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); font-weight: var(--ai-fw-semibold); letter-spacing: .05em; text-transform: uppercase; color: var(--ai-fg-muted); }

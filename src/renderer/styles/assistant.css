@@ -38,9 +38,10 @@
   box-shadow: var(--ai-shadow-3), 0 0 0 1px color-mix(in srgb, var(--aix-accent) 10%, transparent); transform-origin: 50% 0; }
 .aix-pop-search { flex: none; margin: var(--ai-sp-2) var(--ai-sp-2) var(--ai-sp-1); padding: var(--ai-sp-2) var(--ai-sp-3); min-height: var(--ai-hit); box-sizing: border-box; border-radius: var(--ai-r-sm); border: 1px solid var(--ai-field-line); background: var(--ai-surface-3);
   color: var(--ai-fg); font: inherit; font-size: calc(var(--ai-fs-body) * var(--ai-text-scale)); user-select: text; }
-.aix-pop-search:focus-visible, .aix-add input:focus-visible, .aix-conv-edit:focus-visible { outline: var(--ai-focus-width) solid var(--ai-focus); outline-offset: var(--ai-focus-offset); }
-.aix-pop-search:focus { border-color: var(--aix-accent); box-shadow: 0 0 0 1px var(--aix-accent); }
-.aix-pop-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: calc(var(--ai-sp-1) / 2) var(--ai-sp-2) var(--ai-sp-2); scrollbar-width: thin; }
+.aix-add input:focus-visible, .aix-conv-edit:focus-visible { outline: var(--ai-focus-width) solid var(--ai-focus); outline-offset: var(--ai-focus-offset); }
+/* Một vòng focus duy nhất (viền dày lên), không chồng hai vòng khác màu. */
+.aix-pop-search:focus, .aix-pop-search:focus-visible { outline: var(--ai-focus-width) solid var(--aix-accent); outline-offset: -1px; border-color: transparent; }
+.aix-pop-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: calc(var(--ai-sp-1) / 2) var(--ai-sp-2) var(--ai-sp-2); }
 .aix-grp { display: flex; align-items: center; gap: var(--ai-sp-2); padding: var(--ai-sp-2) var(--ai-sp-2) var(--ai-sp-1); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); font-weight: var(--ai-fw-semibold); letter-spacing: .06em; text-transform: uppercase; color: var(--ai-fg-muted); }
 .aix-grp small { margin-left: auto; font-weight: var(--ai-fw-medium); letter-spacing: 0; text-transform: none; }
 .aix-opt { position: relative; display: flex; align-items: center; gap: var(--ai-sp-3); min-height: var(--ai-hit); box-sizing: border-box; padding: var(--ai-sp-1) var(--ai-sp-2); border-radius: var(--ai-r-sm); cursor: pointer; }
@@ -70,7 +71,8 @@
 .aix-seg button:focus-visible { outline: var(--ai-focus-width) solid var(--aix-accent); outline-offset: 1px; }
 .aix-seg.sm button { padding: 0 var(--ai-sp-2); }
 .aix-pop-foot { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--ai-sp-2); padding: var(--ai-sp-2); border-top: 1px solid var(--ai-line); }
-.aix-keys { font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); color: var(--ai-fg-muted); white-space: nowrap; }
+.aix-keys { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); color: var(--ai-fg-muted); white-space: nowrap; }
+.aix-pop-foot > .aix-mini { flex: none; }
 .aix-add { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ai-sp-2); width: 100%; }
 .aix-add input { flex: 1; min-width: 120px; min-height: var(--ai-hit); box-sizing: border-box; padding: var(--ai-sp-2); border-radius: var(--ai-r-sm); border: 1px solid var(--ai-field-line); background: var(--ai-surface-3); color: var(--ai-fg); font-family: var(--ai-font-mono); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); user-select: text; }
 .aix-add input:focus { border-color: var(--aix-accent); box-shadow: 0 0 0 1px var(--aix-accent); }
@@ -106,14 +108,16 @@
 .aix-row.assistant { align-items: stretch; }
 .aix .bubble.assistant { align-self: stretch; }
 /* Hàng nút dưới tin: mờ .78 (biểu tượng vẫn ≥ 3:1, chữ "Đã dừng"/token ≥ 4,5:1 trên nền tối), vùng bấm 44 px. */
-.aix-tools { display: flex; align-items: center; gap: var(--ai-sp-1); min-height: 28px; opacity: .78; transition: opacity var(--ai-dur-fast) var(--ai-ease-out); }
+.aix-tools { display: flex; align-items: center; gap: calc(var(--ai-sp-1) / 2); min-height: 28px; margin-block: calc(var(--ai-sp-1) * -1); opacity: .78; transition: opacity var(--ai-dur-fast) var(--ai-ease-out); }
 .aix-row:hover .aix-tools, .aix-tools:focus-within { opacity: 1; }
 .aix-tools.hold { visibility: hidden; } /* đang trả lời: giữ chỗ để khung không nháy khi hàng nút hiện lại */
-.aix-act { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: var(--ai-sp-1); min-height: 28px; min-width: var(--ai-hit); box-sizing: border-box; padding: 0 var(--ai-sp-2); border: 0; border-radius: var(--ai-r-sm); background: none; color: var(--ai-fg-muted); font: inherit; font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); cursor: pointer; transition: transform var(--ai-dur-fast) var(--ai-ease-out); }
+.aix-act { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: var(--ai-sp-1); min-height: 28px; min-width: 36px; box-sizing: border-box; padding: 0 var(--ai-sp-2); border: 0; border-radius: var(--ai-r-sm); background: none; color: var(--ai-fg-muted); font: inherit; font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); cursor: pointer; transition: transform var(--ai-dur-fast) var(--ai-ease-out); }
 .aix-act::after { content: ""; position: absolute; inset: -8px 0; }
+/* biểu tượng đầu hàng thẳng mép chữ của tin */
+.aix-tools:not(.user) { margin-left: calc(var(--ai-sp-2) * -1); }
 .aix-act:hover { background: var(--ai-surface-3); color: var(--ai-fg); }
 .aix-act:active { transform: scale(var(--ai-press-scale)); }
-.aix-act-tx:empty { display: none; }
+.aix-act-tx:empty, .aix-mini > span:empty { display: none; } /* nhãn rỗng không đẩy biểu tượng lệch tâm */
 .aix-meta { font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); color: var(--ai-fg-muted); padding: 0 var(--ai-sp-1); font-variant-numeric: var(--ai-num); }
 .aix-model-tag { align-self: flex-start; font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); color: var(--ai-fg-muted); padding: calc(var(--ai-sp-1) / 4) var(--ai-sp-2); border-radius: var(--ai-r-pill); border: 1px solid var(--ai-line-strong); }
 .aix-caret { display: inline-block; width: 7px; height: 1em; margin-left: calc(var(--ai-sp-1) / 2); vertical-align: -2px; border-radius: 2px; background: var(--aix-accent); animation: aix-blink var(--aix-blink) steps(15, end) infinite; }
@@ -207,7 +211,8 @@
 .aix-err-raw summary:focus-visible { outline: var(--ai-focus-width) solid var(--aix-accent); outline-offset: var(--ai-focus-offset); }
 .aix-err-raw > span { display: block; margin-top: var(--ai-sp-1); padding: var(--ai-sp-2); border-radius: var(--ai-r-sm); background: var(--ai-bg); color: color-mix(in srgb, var(--ai-fg) 82%, transparent);
   font-family: var(--ai-font-mono); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); line-height: var(--ai-lh-body); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
-.aix-err-acts { display: flex; flex-wrap: wrap; gap: var(--ai-sp-3); margin-top: calc(var(--ai-sp-1) / 2); }
+.aix-err-check { align-self: center; font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); color: var(--ai-fg-muted); }
+.aix-err-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ai-sp-3); margin-top: calc(var(--ai-sp-1) / 2); }
 
 /* Xuống cuối */
 /* Neo vào khối đáy (.aix-bottom) nên luôn nằm ngay trên ô nhập, kể cả khi ô nhập giãn nhiều dòng hoặc có ghi chú phía trên. */

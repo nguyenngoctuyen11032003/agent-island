@@ -28,6 +28,8 @@ export const Composer = forwardRef<ComposerHandle, {
   // Tự giãn theo nội dung (cả khi chữ được điền từ ngoài: đọc chính tả, sửa tin cuối).
   const fit = useCallback(() => {
     const el = ta.current; if (!el) return;
+    // Ô trống: một dòng theo CSS (rows=1), khỏi đo. Đo ở đây ép trình duyệt xếp lại CẢ cuộc trò chuyện ngay lúc mở tab.
+    if (!el.value) { el.style.height = ""; return; }
     el.style.height = "auto";
     el.style.height = `${fitHeight(el.scrollHeight, 22, maxH)}px`;
   }, [maxH]);
