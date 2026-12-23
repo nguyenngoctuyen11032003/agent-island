@@ -6,6 +6,14 @@
 
 ## [Chưa phát hành]
 
+### Trợ lý, agent và Launcher (2026-12-24)
+
+- **Trợ lý chỉ tự chạy việc khi bạn thật sự nhờ**, bằng chữ của bạn. Đọc thư hay chào hỏi không còn làm việc gì chạy.
+- **Ở mức toàn quyền vẫn hỏi** trước khi gửi ra ngoài: git push, thư, liên kết mang dữ liệu, giả phím chuột. Câu hỏi như "đồng ý à?" không còn được tính là duyệt.
+- **Phiên agent đã chết không còn hiện như đang sống** sau khi Island tắt lâu; hạn mức không trộn hai tài khoản; hủy lời nhắc không làm mất lời nhắc khác.
+- **Con trỏ riêng của trợ lý** chỉ chỗ sắp thao tác (tắt được trong Cài đặt).
+- **Gõ lịch trong Launcher** hiểu đúng hơn "mai 15h", "25-2", "T6", "nửa tiếng nữa".
+
 ### Điều khiển máy: hỏi theo từng ứng dụng (2026-12-24)
 
 - **Mỗi ứng dụng phải được cho phép một lần trong mỗi phiên**, kể cả ở mức chỉ hỏi việc rủi ro cao. Trước đây ở mức đó trợ lý nhấp và gõ được vào mọi ứng dụng đang mở; chọn nhầm cửa sổ là gõ thẳng vào ứng dụng thật.
