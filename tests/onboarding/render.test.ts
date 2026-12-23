@@ -216,7 +216,9 @@ describe("vẽ từng bước", () => {
   });
 
   it("bước 1: có nút chọn ngôn ngữ và dòng đoán theo Windows", () => {
+    vi.stubGlobal("navigator", { languages: ["vi-VN"], language: "vi-VN" }); // không phụ thuộc ngôn ngữ của máy chạy test
     const out = html(createElement(StepWelcome, { ctx: ctxFor() }));
+    vi.unstubAllGlobals();
     expect(out).toContain("Tiếng Việt");
     expect(out).toContain("English");
     expect(out).toContain("Đã đoán theo Windows");
@@ -241,5 +243,16 @@ describe("bước 4: phần mượn từ Cài đặt nói cùng ngôn ngữ vớ
     expect(en).toContain("Island position");
     expect(en).not.toMatch(/Vị trí|Căn lề|Màn hình/);
     expect(html(createElement(StepFeel, { ctx: ctxFor([], "vi") }))).toContain("Vị trí island");
+  });
+});
+
+describe("bước 1: câu về ngôn ngữ Windows", () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+  it("đang dùng ngôn ngữ khác Windows thì không nói 'đã đoán theo Windows'", () => {
+    vi.stubGlobal("navigator", { languages: ["en-US"], language: "en-US" });
+    const own = html(createElement(StepWelcome, { ctx: ctxFor([], "vi") }));
+    expect(own).not.toContain("Đã đoán theo Windows");
+    expect(own).toContain("Windows đang dùng English");
+    expect(html(createElement(StepWelcome, { ctx: ctxFor([], "en") }))).toContain("Guessed from Windows: English");
   });
 });
