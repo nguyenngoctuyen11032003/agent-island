@@ -27,9 +27,18 @@ export function reduce(prev: Session | undefined, e: AgentEvent): Session {
 
   // Phiên đã kết thúc mà tiến trình MỚI tiếp tục (claude --resume dùng lại session_id): sống lại và theo PID mới;
   // giữ PID cũ (đã chết) thì `tick` kết thúc phiên ngay lần quét kế tiếp. Sự kiện cũ hơn lúc kết thúc không làm phiên sống lại.
-  const revive = prev?.state === "ended" && e.ts >= s.lastEventAt && (e.type === "session_start" || e.type === "prompt" || e.type === "tool_start");
+  // Kết thúc do SUY ĐOÁN (quét PID, Codex im lặng lâu, máy vừa ngủ dậy) thì MỌI sự kiện mới hơn lúc đó đều chứng tỏ phiên còn sống:
+  // nếu không, Stop/xin quyền tới sau bị nuốt và bạn không bao giờ biết phiên đã xong hay đang cần bạn.
+  const starts = e.type === "session_start" || e.type === "prompt" || e.type === "tool_start";
+  const guessed = prev?.state === "ended" && prev.endedBy === "probe" && e.type !== "session_end" && e.type !== "subagent_stop" && e.ts > (prev.endedAt ?? 0);
+  const revive = prev?.state === "ended" && e.ts >= s.lastEventAt && (starts || guessed);
   if (revive) {
+    // Cùng PID đã bị coi là chết mà vẫn gửi sự kiện: PID đó là shell trung gian của hook, không phải agent.
+    if (guessed && e.type !== "session_start" && e.pid !== undefined && e.pid === s.pid) s.pidSuspect = true;
+    if (e.type === "session_start") s.pidSuspect = undefined;
+    s.state = "running";
     s.endedAt = undefined;
+    s.endedBy = undefined;
     s.doneAt = undefined;
     if (e.pid) s.pid = e.pid;
     if (e.transcriptPath) s.transcriptPath = e.transcriptPath;
@@ -46,11 +55,13 @@ export function reduce(prev: Session | undefined, e: AgentEvent): Session {
   if (e.host && !s.host) s.host = e.host;
   if (e.agent && !s.agent) s.agent = e.agent;
   if (e.envLabel && !s.envLabel) s.envLabel = e.envLabel;
+  if (e.ts < s.startedAt) s.startedAt = e.ts; // sự kiện đầu phiên tới sau (đảo thứ tự): giữ mốc sớm nhất
 
   // `ts` là giờ KHỞI ĐỘNG tiến trình hook (Node ~100 ms+), nên một Notification có thể "cũ hơn" sự kiện đã tới trước nó dù xảy ra SAU.
   // Cho nó dung sai ngắn: chậm hơn ngưỡng này mới coi là đến sai thứ tự.
   const stale = e.ts < s.lastEventAt - (e.type === "notification" ? NOTIFICATION_JITTER_MS : 0);
   const timelineOnly = stale;
+  if ((e.type === "session_start" || e.type === "prompt" || (e.type === "tool_start" && !e.agentId)) && e.ts > (s.aliveAt ?? 0)) s.aliveAt = e.ts;
 
   switch (e.type) {
     case "session_start":
@@ -68,7 +79,7 @@ export function reduce(prev: Session | undefined, e: AgentEvent): Session {
         s.failure = undefined;
         s.followUp = undefined;
         s.currentAction = undefined;
-        if (e.message) s.taskTitle = e.message;
+        if (e.message && !(e.synthetic && s.taskTitle)) s.taskTitle = e.message; // báo kết quả tác vụ nền không phải việc bạn giao
       }
       addItem(s, { kind: "prompt", ts: e.ts, label: e.message ?? "(prompt)", depth: 0 }, e);
       break;
@@ -79,14 +90,16 @@ export function reduce(prev: Session | undefined, e: AgentEvent): Session {
       // Một agent khác (subagent song song) đang chờ người dùng thì công cụ của agent này bắt đầu KHÔNG xóa "chờ" của nó.
       // So khớp cả khi agent chính đang chờ (waitingAgentId rỗng) mà một subagent làm việc: chờ của agent chính phải được giữ.
       const otherWaiting = s.state === "waiting" && (s.waitingAgentId ?? "") !== (e.agentId ?? "");
-      if (!timelineOnly) {
+      // Agent chính đã dừng (xong, đang hỏi bạn, lỗi, bị ngắt) mà agent phụ NỀN chạy công cụ: phiên giữ nguyên trạng thái đó. Lật về "đang chạy"
+      // thì câu hỏi/lỗi bị giấu và phiên kẹt "đang chạy" sau khi agent phụ xong (không có Stop nào nữa). Agent phụ vẫn hiện là đang chạy ở bảng.
+      const parked = mainParked(s, e);
+      if (!timelineOnly && !parked) {
         if (!otherWaiting) {
-          s.state = "running"; // quay lại running sau waiting
+          s.state = e.agentId && s.state === "waiting" ? resumeState(s) : "running"; // quay lại running sau waiting
           clearWait(s);
-        } else if (s.state !== "waiting") s.state = "running";
+        }
         s.currentAction = label;
-        s.doneAt = undefined;
-        if (!e.agentId) s.followUp = undefined; // agent chính đã làm tiếp: câu hỏi cũ hết hiệu lực
+        if (!e.agentId) { s.doneAt = undefined; s.followUp = undefined; } // agent chính đã làm tiếp: câu hỏi cũ hết hiệu lực
         if (!s.turnStartedAt) s.turnStartedAt = e.ts;
       }
       const sub = e.agentId ? touchSub(s, e) : undefined;
@@ -125,10 +138,17 @@ export function reduce(prev: Session | undefined, e: AgentEvent): Session {
         const label = [e.toolName, e.toolSummary].filter(Boolean).join(": ") || "tool";
         addItem(s, { kind: "tool", ts: e.ts, endTs: e.ts, label, toolName: e.toolName, toolUseId: e.toolUseId, ok: e.ok, depth }, e);
       }
-      if (!timelineOnly && s.state !== "done" && s.state !== "ended") {
+      if (!timelineOnly && s.state !== "done" && s.state !== "ended" && !mainParked(s, e)) {
         // Đang chờ duyệt: tool kết thúc mà không còn tool nào đang mở nghĩa là yêu cầu đã được trả lời
         // (tool được duyệt đã chạy xong). Còn tool mở (chính tool đang chờ duyệt) thì vẫn giữ "chờ".
-        if (s.state !== "waiting" || !s.timeline.some((t) => t.open)) { s.state = "running"; clearWait(s); }
+        // Biết đích xác thông báo nói tới công cụ nào thì chỉ xét các công cụ đó (lệnh Agent của agent chính mở suốt lúc agent phụ làm việc).
+        if (s.state !== "waiting") { s.state = "running"; clearWait(s); }
+        else if (waitAnswered(s, e)) { s.state = resumeState(s); clearWait(s); }
+        // Nhãn "đang làm": công cụ vừa xong mà công cụ khác còn chạy thì nói về cái CÒN chạy.
+        const live = lastOpenTool(s);
+        if (live) s.currentAction = live.label;
+        // Esc giữa lúc công cụ chạy: Claude Code báo is_interrupt ở công cụ rồi thôi, không có Stop.
+        if (e.interrupted && !e.agentId) stopTurn(s, e.ts);
       }
       break;
     }
@@ -137,19 +157,25 @@ export function reduce(prev: Session | undefined, e: AgentEvent): Session {
       // Chỉ những thông báo cần người dùng mới chuyển waiting.
       if (!timelineOnly && needsUser(e.notificationType) && s.state !== "ended") {
         const reason = waitReasonOf(e.notificationType, e.message);
+        // Notification của Claude Code không kèm agent_id kể cả khi agent phụ xin quyền: đang chờ sẵn cùng lý do thì là lời nhắc của lần chờ đó;
+        // không thì tìm agent đang mở đúng công cụ mà câu thông báo nêu tên (chỉ khi duy nhất, không đoán giữa nhiều agent).
+        const target = waitTarget(s, e);
+        const again = !e.agentId && s.state === "waiting" && s.waitingReason === reason;
+        const agentId = e.agentId ?? (again ? s.waitingAgentId : target.agentId);
+        // Cùng một yêu cầu nhắc lại (Notification thật + thông báo tổng hợp): giữ mốc bắt đầu chờ, không đặt lại bộ đếm "đã chờ".
+        const sameWait = s.waitingSince !== undefined && s.waitingReason === reason && (s.waitingAgentId ?? "") === (agentId ?? "");
         s.state = "waiting";
         s.waitingMessage = e.message;
         s.waitingReason = reason;
-        // Cùng một yêu cầu nhắc lại (Notification thật + thông báo tổng hợp): giữ mốc bắt đầu chờ, không đặt lại bộ đếm "đã chờ".
-        const sameWait = s.state === "waiting" && s.waitingSince !== undefined && s.waitingReason === reason && (s.waitingAgentId ?? "") === (e.agentId ?? "");
         if (!sameWait) s.waitingSince = e.ts;
-        s.waitingAgentId = e.agentId;
+        s.waitingAgentId = agentId;
+        s.waitingTools = target.tools;
         // Việc cần bạn thắng lựa chọn "ẩn phiên": nếu không, yêu cầu quyền/câu hỏi của phiên đã ẩn sẽ không hiện ở đâu cả.
         if (s.hidden) s.hidden = undefined;
-        // Thông báo mang agent_id của một subagent: ghi đúng subagent đó cần bạn (không dồn vào agent chính).
-        const w = e.agentId ? touchSub(s, e) : undefined;
-        if (w) w.waiting = { reason, since: e.ts, ...(e.message ? { message: e.message } : {}) };
-      }
+        // Thông báo của một subagent: ghi đúng subagent đó cần bạn (không dồn vào agent chính).
+        const w = agentId ? touchSub(s, { ...e, agentId }) : undefined;
+        if (w) w.waiting = { reason, since: s.waitingSince!, ...(e.message ? { message: e.message } : {}) };
+      } else if (e.notificationType === "idle_prompt" && !e.agentId && stuckAtPrompt(s, e.ts)) stopTurn(s, e.ts);
       addItem(s, { kind: "notification", ts: e.ts, label: e.message ?? e.notificationType ?? "thông báo", depth: 0 }, e);
       break;
 
@@ -170,13 +196,7 @@ export function reduce(prev: Session | undefined, e: AgentEvent): Session {
 
     case "interrupt":
       // Người dùng nhấn Esc: không phải "done", chỉ quay về idle.
-      if (!timelineOnly && s.state !== "ended") {
-        s.state = "idle";
-        s.currentAction = undefined;
-        s.followUp = undefined;
-        clearWait(s);
-        closeOpenItems(s, e.ts, true);
-      }
+      if (!timelineOnly && s.state !== "ended") stopTurn(s, e.ts);
       addItem(s, { kind: "interrupt", ts: e.ts, label: "Bị ngắt", depth: 0 }, e);
       break;
 
@@ -189,6 +209,8 @@ export function reduce(prev: Session | undefined, e: AgentEvent): Session {
         if (e.agentType && !known.type) known.type = e.agentType;
         if (known.inferred && e.ts < known.startedAt) known.startedAt = e.ts;
         known.inferred = undefined;
+        // Agent phụ đã xong được gọi tiếp bằng chính id đó (SendMessage/resume): một lần chạy mới, không mang kết quả cũ.
+        if (known.endedAt !== undefined && e.ts > known.endedAt && s.state !== "ended") reopenSub(known, e.ts);
       } else if (s.state !== "ended") {
         s.subagents.push({ id, type: e.agentType, startedAt: e.ts, lastEventAt: e.ts });
         trimSubagents(s);
@@ -214,7 +236,7 @@ export function reduce(prev: Session | undefined, e: AgentEvent): Session {
         sub.openTools = 0;
         sub.waiting = undefined;
         // Yêu cầu đang chờ chính là của subagent này: không còn nữa.
-        if (s.waitingAgentId === sub.id) { clearWait(s); if (s.state === "waiting") s.state = "running"; }
+        if (s.waitingAgentId === sub.id) { clearWait(s); if (s.state === "waiting") s.state = resumeState(s); }
       }
       if (sub) trimSubagents(s);
       const open = (sub && s.timeline.find((t) => t.kind === "subagent" && t.open && t.agentId === sub!.id))
@@ -230,9 +252,12 @@ export function reduce(prev: Session | undefined, e: AgentEvent): Session {
 
     case "session_end":
       // SessionEnd của tiến trình CŨ (PID khác PID hiện tại, do phiên đã được tiến trình mới nhận lại) không kết thúc phiên.
-      if (e.pid && s.pid && e.pid !== s.pid) break;
+      if (e.pid && s.pid && e.pid !== s.pid && !s.pidSuspect) break;
+      // SessionEnd của lần chạy TRƯỚC tới muộn (đọc lại từ spool, cùng PID): phiên đã được mở lại sau mốc đó thì không kết thúc oan.
+      if (s.state !== "ended" && s.aliveAt !== undefined && e.ts < s.aliveAt) break;
       s.state = "ended";
       s.endedAt = e.ts;
+      s.endedBy = e.inferred ? "probe" : undefined;
       s.currentAction = undefined;
       s.followUp = undefined;
       clearWait(s);
@@ -281,6 +306,7 @@ export function tick(s: Session, p: Probe): Session {
     const n = clone(s);
     n.state = "ended";
     n.endedAt = n.endedAt ?? p.now;
+    n.endedBy = "probe";
     n.currentAction = undefined;
     clearWait(n);
     orphanSubagents(n, p.now);
@@ -372,11 +398,70 @@ function closeOpenItems(s: Session, ts: number, keepSubagents = false) {
  * (tool được duyệt có thể chạy rất lâu mới có PostToolUse). Chỉ đổi khi đang chờ vì quyền; trả về chính `s` nếu không đổi.
  */
 export function resolvePermissionWait(prev: Session): Session {
-  if (prev.state !== "waiting" || prev.waitingReason !== "permission") return prev;
+  if (prev.state !== "waiting" || (prev.waitingReason !== "permission" && prev.waitingPerm === undefined)) return prev;
   const s = clone(prev);
-  s.state = "running";
+  s.state = resumeState(s);
   clearWait(s);
   return s;
+}
+
+/** Hết chờ thì về đâu: agent chính đã xong lượt (agent phụ nền mới là bên chờ) → "xong"; còn lại → đang chạy. */
+const resumeState = (s: Session): "done" | "running" => (s.doneAt !== undefined ? "done" : "running");
+
+/** Sự kiện công cụ của AGENT PHỤ khi agent chính đã dừng hẳn (xong lượt, hoặc bị ngắt sau khi đã có lượt). */
+const mainParked = (s: Session, e: AgentEvent): boolean => !!e.agentId && (s.state === "done" || (s.state === "idle" && s.turnStartedAt !== undefined));
+
+/** Lượt dừng mà không xong (Esc, bị ngắt): về rảnh, không bịa "xong"; agent phụ nền giữ nguyên. */
+function stopTurn(s: Session, ts: number) {
+  s.state = "idle";
+  s.currentAction = undefined;
+  s.followUp = undefined;
+  clearWait(s);
+  closeOpenItems(s, ts, true);
+}
+
+/** Claude Code gửi `idle_prompt` khi đã đứng ở dấu nhắc một lúc. Lặng ít nhất chừng này trước đó thì chắc chắn không phải lời nhắc cũ chen vào lượt mới. */
+export const IDLE_PROMPT_QUIET_MS = 5000;
+/** Phiên còn ghi "đang chạy/cần bạn" trong khi Claude đã đứng ở dấu nhắc: lượt bị ngắt hoặc từ chối ở terminal (không có hook Stop). */
+function stuckAtPrompt(s: Session, ts: number): boolean {
+  if (ts - s.lastEventAt < IDLE_PROMPT_QUIET_MS) return false;
+  return s.state === "running" || s.state === "stale" || (s.state === "waiting" && !s.waitingAgentId && s.waitingPerm === undefined);
+}
+
+const CONTAINER_TOOLS = new Set(["Agent", "Task"]);
+const openTools = (s: Session) => s.timeline.filter((t) => t.open && t.kind === "tool");
+const lastOpenTool = (s: Session): TimelineItem | undefined => { const o = openTools(s); return o.filter((t) => t.depth === 0 && !CONTAINER_TOOLS.has(t.toolName ?? "")).at(-1) ?? o.at(-1); };
+
+/** Công cụ (và agent) mà một thông báo chờ nói tới: đang mở và được nêu tên; không nêu tên thì mọi công cụ đang mở (trừ lệnh sinh agent phụ). */
+function waitTarget(s: Session, e: AgentEvent): { agentId?: string; tools?: string[] } {
+  const open = openTools(s).filter((t) => t.toolUseId && (!e.agentId || t.agentId === e.agentId));
+  const words = new Set((e.message ?? "").split(/[^\w-]+/));
+  const named = open.filter((t) => t.toolName && words.has(t.toolName));
+  const plain = open.filter((t) => !CONTAINER_TOOLS.has(t.toolName ?? ""));
+  const hit = named.length ? named : plain.length ? plain : open;
+  if (!hit.length) return {};
+  const agents = new Set(named.map((t) => t.agentId ?? ""));
+  const only = agents.size === 1 ? [...agents][0] : undefined;
+  return { ...(only ? { agentId: only } : {}), tools: hit.map((t) => t.toolUseId!) };
+}
+
+/** Công cụ vừa xong có chứng tỏ yêu cầu đang chờ đã được trả lời không. */
+function waitAnswered(s: Session, e: AgentEvent): boolean {
+  const w = s.waitingTools;
+  if (w?.length && e.toolUseId && w.includes(e.toolUseId)) return !s.timeline.some((t) => t.open && t.toolUseId && w.includes(t.toolUseId));
+  return !s.timeline.some((t) => t.open);
+}
+
+function reopenSub(x: Subagent, ts: number) {
+  x.startedAt = ts;
+  x.lastEventAt = ts;
+  x.endedAt = undefined;
+  x.endReason = undefined;
+  x.lastToolFailed = undefined;
+  x.currentAction = undefined;
+  x.openTools = 0;
+  x.toolCalls = 0;
+  x.waiting = undefined;
 }
 
 function clearWait(s: Session) {
@@ -384,6 +469,8 @@ function clearWait(s: Session) {
   s.waitingReason = undefined;
   s.waitingSince = undefined;
   s.waitingAgentId = undefined;
+  s.waitingTools = undefined;
+  s.waitingPerm = undefined;
   for (const x of s.subagents) if (x.waiting) x.waiting = undefined;
 }
 
@@ -400,7 +487,13 @@ function touchSub(s: Session, e: AgentEvent): Subagent | undefined {
     s.subagents.push(sub);
     trimSubagents(s);
   }
-  if (sub.endedAt) return undefined;
+  if (sub.endedAt !== undefined) {
+    // Bị đóng do SUY ĐOÁN (không có trong việc nền của Stop, im lặng quá lâu) mà vẫn chạy công cụ/xin quyền: đoán sai, mở lại.
+    // Đã có SubagentStop thật thì chỉ công cụ mới bắt đầu rõ ràng SAU đó mới mở lại (mất SubagentStart của lần chạy sau).
+    const live = e.type === "tool_start" || e.type === "notification";
+    if (s.state === "ended" || !live || e.ts <= sub.endedAt + (sub.endReason === "stop" ? NOTIFICATION_JITTER_MS : 0) || (sub.endReason === "stop" && e.type !== "tool_start")) return undefined;
+    reopenSub(sub, e.ts);
+  }
   if (e.agentType && !sub.type) sub.type = e.agentType;
   sub.lastEventAt = Math.max(sub.lastEventAt ?? 0, e.ts);
   return sub;
@@ -438,7 +531,7 @@ function expireSubagents(s: Session, now: number, pidAlive?: boolean): Session {
       x.endedAt = x.lastEventAt ?? x.startedAt; x.endReason = "expired"; x.currentAction = undefined; x.openTools = 0; x.waiting = undefined;
       closeAgentItems(n, x.id, x.endedAt);
       // Subagent hết hạn chính là bên đang chờ duyệt: bỏ thông tin chờ, không để phiên kẹt "waiting" mà không còn lý do (giống SubagentStop).
-      if (n.waitingAgentId === x.id) { clearWait(n); if (n.state === "waiting") n.state = "running"; }
+      if (n.waitingAgentId === x.id) { clearWait(n); if (n.state === "waiting") n.state = resumeState(n); }
     }
   }
   trimSubagents(n);

@@ -45,7 +45,7 @@ export class SessionStore {
       for (const s of arr) {
         if (isFakeSession(s.id)) continue;
         const gone = s.state !== "ended" && now - s.lastEventAt > RESTORE_GRACE_MS && !(s.pid && pidAlive(s.pid));
-        this.sessions.set(s.id, gone ? { ...s, state: "ended", endedAt: s.lastEventAt, currentAction: undefined, waitingMessage: undefined } : s);
+        this.sessions.set(s.id, gone ? { ...s, state: "ended", endedAt: s.lastEventAt, endedBy: "probe", currentAction: undefined, waitingMessage: undefined } : { ...s, waitingPerm: undefined });
       }
     } catch { /* chưa có */ }
     this.prune(Date.now());
@@ -127,7 +127,7 @@ export class SessionStore {
         try { mtime = statSync(s.transcriptPath).mtimeMs; } catch { /* không đọc được */ }
       }
       // Phiên từ xa (WSL/SSH/container) mang PID của máy khác: không kiểm PID cục bộ.
-      const n = tick(s, { now, staleMs: this.staleMs, pidAlive: s.pid && !s.envLabel ? pidAlive(s.pid) : undefined, transcriptMtime: mtime });
+      const n = tick(s, { now, staleMs: this.staleMs, pidAlive: s.pid && !s.envLabel && !s.pidSuspect ? pidAlive(s.pid) : undefined, transcriptMtime: mtime });
       if (n !== s) { this.sessions.set(id, n); any = true; }
     }
     if (this.prune(now)) any = true;

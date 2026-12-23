@@ -157,6 +157,7 @@ export function normalizeHook(env: HookEnvelope, opts: NormalizeOptions = { stor
       if (type === "tool_end") {
         ev.durationMs = num(p.duration_ms);
         ev.ok = hook === "PostToolUseFailure" ? false : toolFailed(obj(p.tool_response)) ? false : true;
+        if (hook === "PostToolUseFailure" && p.is_interrupt === true) ev.interrupted = true;
       }
       break;
     case "Notification":
