@@ -1,12 +1,12 @@
 import { DEFAULT_ORB_ANCHOR, parseAnchor, type OrbAnchor } from "../../core/orb-geometry";
 import type { OrbReport } from "../../core/orb-report";
-import type { OrbSide } from "../../core/orb-geometry";
+import { ORB_CHAT_W, type OrbRoom, type OrbSide } from "../../core/orb-geometry";
 
 /**
  * Cầu nối renderer → main cho cửa sổ orb (kênh `orb:*`, xem src/main/features/orb.ts). Mọi hàm an toàn khi chưa có cầu nối
  * (main chưa nối feature): trả thất bại, không ném lỗi — renderer tự rơi về orb vẽ trong cửa sổ lớn.
  */
-type RawOrb = { invoke(name: string, ...a: unknown[]): Promise<unknown> };
+type RawOrb = { invoke(name: string, ...a: unknown[]): Promise<unknown>; on?(event: string, cb: (data: unknown) => void): () => void };
 const raw = (): RawOrb | null => ((window as unknown as { island?: { orb?: RawOrb } }).island?.orb) ?? null;
 
 const TIMEOUT_MS = 1500;
@@ -24,21 +24,28 @@ export function loadAnchor(): OrbAnchor {
 }
 export function saveAnchor(a: OrbAnchor): void { try { localStorage.setItem(ANCHOR_KEY, JSON.stringify(parseAnchor(a))); } catch { /* không lưu được: lần sau về mặc định */ } }
 
-const asSide = (v: unknown): OrbSide | undefined => (v === "left" || v === "right" ? v : undefined);
+/** Chỗ của khung chữ quanh quả cầu: phía dưới/trên, và khoảng nhìn thấy được hai bên. */
+export interface OrbSpot { side: OrbSide; room: OrbRoom }
+export const DEFAULT_SPOT: OrbSpot = { side: "below", room: { left: ORB_CHAT_W / 2, right: ORB_CHAT_W / 2 } };
+function asSpot(r: Record<string, unknown>): OrbSpot | undefined {
+  if (r.side !== "below" && r.side !== "above") return undefined;
+  const m = rec(r.room), n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? Math.min(ORB_CHAT_W / 2, Math.max(0, v)) : ORB_CHAT_W / 2);
+  return { side: r.side, room: { left: n(m?.left), right: n(m?.right) } };
+}
 
-/** Phía có bong bóng phụ đề (chỉ khi chat): main báo sau enter/drop; renderer nghe để đặt Orb ở bên kia cửa sổ rộng. */
-const sideSubs = new Set<(s: OrbSide | null) => void>();
-export function onOrbSide(cb: (s: OrbSide | null) => void): () => void { sideSubs.add(cb); return () => { sideSubs.delete(cb); }; }
-const emitSide = (s: OrbSide | null) => { for (const cb of Array.from(sideSubs)) { try { cb(s); } catch { /* người nghe lỗi không được làm hỏng cầu nối */ } } };
+/** Chỗ của khung chữ (chỉ khi chat): main đẩy sang đúng lúc cửa sổ đứng yên ở chỗ mới (trượt vào cạnh xong, đổi màn hình). */
+export function onOrbSpot(cb: (s: OrbSpot) => void): () => void {
+  return raw()?.on?.("spot", (d) => { const r = rec(d), s = r ? asSpot(r) : undefined; if (s) cb(s); }) ?? (() => undefined);
+}
 
 /** Thu cửa sổ về cỡ orb tại neo `a`; `chat`: rộng thêm để chứa bong bóng phụ đề. ok=false: không có cầu nối / main từ chối / quá hạn. */
-export async function orbEnter(a: OrbAnchor, chat = false): Promise<{ ok: true; anchor: OrbAnchor; side?: OrbSide } | { ok: false }> {
+export async function orbEnter(a: OrbAnchor, chat = false): Promise<{ ok: true; anchor: OrbAnchor; spot?: OrbSpot } | { ok: false }> {
   const b = raw();
   if (!b) return { ok: false };
   const r = rec(await (chat ? timeout(b.invoke("enter", a, { chat: true })) : timeout(b.invoke("enter", a))));
   if (!r || r.ok !== true) return { ok: false };
-  const side = chat ? asSide(r.side) : undefined;
-  return side ? { ok: true, anchor: parseAnchor(r.anchor), side } : { ok: true, anchor: parseAnchor(r.anchor) };
+  const spot = chat ? asSpot(r) : undefined;
+  return spot ? { ok: true, anchor: parseAnchor(r.anchor), spot } : { ok: true, anchor: parseAnchor(r.anchor) };
 }
 export async function orbLeave(): Promise<boolean> {
   const b = raw();
@@ -57,7 +64,6 @@ export async function orbDrop(): Promise<OrbAnchor | null> {
   const b = raw();
   if (!b) return null;
   const r = rec(await timeout(b.invoke("drop")));
-  if (r && r.ok === true && asSide(r.side)) emitSide(asSide(r.side)!);
   return r && r.ok === true ? parseAnchor(r.anchor) : null;
 }
 export function orbReport(r: OrbReport): void { try { void raw()?.invoke("report", r).catch(() => undefined); } catch { /* chưa nối */ } }

@@ -27,6 +27,9 @@ export default defineNs({
     propVoice: "Nói “xác nhận” hoặc “bỏ qua”",
     confirm: "Xác nhận",
     skip: "Bỏ qua",
+    stop: "Dừng trả lời",
+    end: "Kết thúc trò chuyện",
+    hide: "Ẩn khung chữ",
   },
   en: {
     name: "Chat with AI (orb)",
@@ -53,5 +56,8 @@ export default defineNs({
     propVoice: "Say “confirm” or “skip”",
     confirm: "Confirm",
     skip: "Skip",
+    stop: "Stop answering",
+    end: "End conversation",
+    hide: "Hide text",
   },
 });

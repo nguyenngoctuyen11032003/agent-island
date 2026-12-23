@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { ORB_WINDOW } from "../../src/core/orb-geometry";
+import { ORB_CHAT_H, ORB_CHAT_W, ORB_EDGES, ORB_WINDOW, orbBoxOf, orbCenter, type OrbRect } from "../../src/core/orb-geometry";
 import { createPlacementController, type DisplayLike, type PlaceConfig, type ScreenLike } from "../../src/main/placement/controller";
 import { createOrbWindowController, toOrbDisplays, type OrbDisplayLike, type OrbScreenLike, type OrbWindowLike } from "../../src/main/placement/orb";
 
@@ -32,8 +32,9 @@ function setup(over: { displays?: OrbDisplayLike[]; win?: ReturnType<typeof win>
   const w = over.win ?? win();
   const tm = timers();
   const restoreIsland = vi.fn();
-  const c = createOrbWindowController({ screen: sc, getWindow: () => w, restoreIsland, setTimer: tm.set, clearTimer: tm.clear, now: () => 0, frameMs: 16, snapMs: 160 });
-  return { sc, w, tm, c, restoreIsland };
+  const onSpot = vi.fn();
+  const c = createOrbWindowController({ screen: sc, getWindow: () => w, restoreIsland, setTimer: tm.set, clearTimer: tm.clear, now: () => 0, frameMs: 16, snapMs: 160, onSpot });
+  return { sc, w, tm, c, restoreIsland, onSpot };
 }
 
 describe("enter / leave", () => {
@@ -266,49 +267,173 @@ describe("placement controller nhường cửa sổ khi orb đang giữ", () => 
 });
 
 describe("bóng trò chuyện (enter chat)", () => {
-  it("enter({chat}): cửa sổ rộng thêm về phía có chỗ, Orb đứng đúng chỗ cũ; leave trả side về null", async () => {
-    const { ORB_CHAT_EXTRA, orbBoxOf } = await import("../../src/core/orb-geometry");
+  /** Màn phụ bên trái/trên (gốc âm) và màn 175%. */
+  const NEG: OrbDisplayLike = { id: 3, bounds: { x: -1920, y: -200, width: 1920, height: 1080 }, workArea: { x: -1920, y: -200, width: 1920, height: 1040 }, scaleFactor: 1.5 };
+  const SMALL: OrbDisplayLike = { id: 4, bounds: { x: 0, y: 0, width: 1097, height: 617 }, workArea: { x: 0, y: 0, width: 1097, height: 577 }, scaleFactor: 1.75 };
+  const half = ORB_CHAT_W / 2, near = ORB_WINDOW / 2;
+  type S = ReturnType<typeof setup>;
+  /** Hộp quả cầu trên màn hình, suy từ cửa sổ thật và phía khung chữ hiện tại. */
+  const orbNow = (s: S) => orbBoxOf(s.w.bounds(), s.c.chatSide);
+  /** Nắm đúng tâm quả cầu rồi đưa con trỏ tới `to` (chưa thả). */
+  const drag = (s: S, to: { x: number; y: number }) => { s.sc.cursor = orbCenter(orbNow(s)); expect(s.c.dragStart()).toEqual({ ok: true }); s.sc.cursor = to; s.tm.tick(); };
+  const near1 = (a: OrbRect, b: OrbRect, tol = 1e-6) => { for (const k of ["x", "y", "width", "height"] as const) expect(Math.abs(a[k] - b[k]), `${k}: ${a[k]} ≠ ${b[k]}`).toBeLessThanOrEqual(tol); };
+
+  it("enter({chat}): cửa sổ lớn ra quanh Orb, Orb đứng đúng chỗ cũ, trả side và room; leave trả side về null", () => {
     const plain = setup();
     const p = plain.c.enter(undefined);
-    expect(p.ok && p.side).toBeFalsy();
+    expect(p.ok && (p.side ?? p.room)).toBeFalsy();
     const { c, w, restoreIsland } = setup();
     const r = c.enter(undefined, { chat: true });
-    expect(r.ok && r.side).toBe("right");
-    expect(w.bounds()).toMatchObject({ y: 0, width: ORB_WINDOW + ORB_CHAT_EXTRA, height: ORB_WINDOW });
+    expect(r).toMatchObject({ ok: true, side: "below", room: { left: half, right: half } });
+    expect(r.ok && r.bounds).toEqual(w.bounds());
+    expect(w.bounds()).toMatchObject({ y: 0, width: ORB_CHAT_W, height: ORB_CHAT_H });
     expect(orbBoxOf(w.bounds(), c.chatSide)).toEqual(plain.w.bounds());
-    expect(c.chatSide).toBe("right");
+    expect(c.chatSide).toBe("below");
     c.leave();
     expect(c.chatSide).toBeNull();
     expect(restoreIsland).toHaveBeenCalled();
   });
-  it("vào lại không chat thì cửa sổ co về ORB_WINDOW (bỏ bong bóng, Orb đứng nguyên)", () => {
-    const { c, w } = setup();
-    c.enter(undefined, { chat: true });
-    c.enter(undefined);
-    expect(w.bounds()).toMatchObject({ width: ORB_WINDOW, height: ORB_WINDOW });
-    expect(c.chatSide).toBeNull();
+  it("mọi cạnh, mọi màn hình (125/150/175%, gốc âm): Orb ở chế độ chat đứng đúng chỗ của Orb thường", () => {
+    for (const d of [D1, D2, NEG, SMALL]) for (const edge of ORB_EDGES) for (const t of [0, 0.3, 0.5, 1]) {
+      const a = setup({ displays: [d] }), b = setup({ displays: [d] });
+      a.c.enter({ edge, t }); b.c.enter({ edge, t }, { chat: true });
+      near1(orbNow(b), a.w.bounds());
+      if (edge === "bottom") expect(b.c.chatSide).toBe("above");
+      if (edge === "top") expect(b.c.chatSide).toBe("below");
+    }
   });
-  it("kéo thả ở chế độ chat: giữ cỡ rộng, neo theo tâm ORB (không theo tâm cửa sổ rộng), trả side", () => {
-    const { c, w, sc, tm } = setup();
-    c.enter({ edge: "top", t: 0.5, display: 1 }, { chat: true });
-    sc.cursor = { x: 200, y: 400 };
-    expect(c.dragStart().ok).toBe(true);
-    tm.tick();
-    const mid = w.bounds();
-    expect(mid.width).toBeGreaterThan(ORB_WINDOW);
-    const d = c.drop();
-    expect(d.ok).toBe(true);
-    if (d.ok) { expect(d.side).toBeDefined(); expect(d.bounds.width).toBeGreaterThan(ORB_WINDOW); }
-    tm.tick(20);
-    const f = w.bounds();
-    expect(f.x).toBeGreaterThanOrEqual(0);
-    expect(f.x + f.width).toBeLessThanOrEqual(1536);
+  it("vào lại không chat thì cửa sổ co về ORB_WINDOW (bỏ khung chữ, Orb đứng nguyên)", () => {
+    const s = setup();
+    s.c.enter({ edge: "bottom", t: 0.3 }, { chat: true });
+    const orb = orbNow(s);
+    s.c.enter({ edge: "bottom", t: 0.3 });
+    near1(s.w.bounds(), orb);
+    expect(s.w.bounds()).toMatchObject({ width: ORB_WINDOW, height: ORB_WINDOW });
+    expect(s.c.chatSide).toBeNull();
   });
-  it("reapply (đổi màn hình) giữ cỡ chat", () => {
-    const { c, w } = setup();
-    c.enter(undefined, { chat: true });
-    const before = w.bounds();
-    expect(c.reapply()).not.toBeNull();
-    expect(w.bounds()).toEqual(before);
+  it("kéo thả ở chế độ chat: giữ cỡ lớn, neo theo tâm ORB (không theo tâm cửa sổ lớn), trả side và room", () => {
+    const s = setup();
+    s.c.enter({ edge: "top", t: 0.5, display: 1 }, { chat: true });
+    drag(s, { x: 200, y: 400 });
+    expect(s.w.bounds()).toMatchObject({ width: ORB_CHAT_W, height: ORB_CHAT_H });
+    expect(orbCenter(orbNow(s))).toEqual({ x: 200, y: 400 }); // tâm quả cầu đúng dưới con trỏ
+    const d = s.c.drop();
+    // Tâm Orb cách mép trái 200, mép trên 400 → mép trái. (Tâm CỬA SỔ ở y = 500, cũng trái nhưng t khác.)
+    expect(d).toMatchObject({ ok: true, anchor: { edge: "left", display: 1 }, side: "below", room: { left: near, right: half } });
+    expect(d.ok && d.anchor.t).toBeCloseTo((400 - near) / (824 - ORB_WINDOW), 3);
+    s.tm.tick(20);
+    expect(d.ok && d.bounds).toEqual(s.w.bounds());
+    expect(orbNow(s)).toMatchObject({ x: 0, width: ORB_WINDOW, height: ORB_WINDOW });
+    expect(s.tm.count).toBe(0);
+  });
+  it("kéo tới được sát MỌI mép màn hình rồi thả thì neo đúng cạnh đó, y như Orb thường (kể cả gốc âm, 175%)", () => {
+    const opposite = { top: "bottom", bottom: "top", left: "right", right: "left" } as const;
+    for (const d of [D1, NEG, SMALL]) for (const edge of ORB_EDGES) {
+      const b = d.bounds, wa = d.workArea, mx = b.x + b.width / 2, my = b.y + b.height / 2;
+      const out = { top: { x: mx, y: b.y - 500 }, bottom: { x: mx, y: b.y + b.height + 500 }, left: { x: b.x - 500, y: my }, right: { x: b.x + b.width + 500, y: my } }[edge];
+      const chat = setup({ displays: [d] }), plain = setup({ displays: [d] });
+      chat.c.enter({ edge: opposite[edge], t: 0.5 }, { chat: true }); plain.c.enter({ edge: opposite[edge], t: 0.5 });
+      drag(chat, out); drag(plain, out);
+      const o = orbNow(chat), at = `màn ${d.id} ${edge}`;
+      // Quả cầu chạm đúng mép MÀN HÌNH (cửa sổ trò chuyện thì được phép lọt ra ngoài).
+      const gap = { top: o.y - b.y, bottom: b.y + b.height - (o.y + o.height), left: o.x - b.x, right: b.x + b.width - (o.x + o.width) }[edge];
+      expect(gap, at).toBeCloseTo(0, 6);
+      near1(o, plain.w.bounds());
+      const r = chat.c.drop(), p = plain.c.drop();
+      expect(r.ok && r.anchor.edge, at).toBe(edge);
+      expect(r.ok && r.anchor).toEqual(p.ok && p.anchor);
+      chat.tm.tick(20); plain.tm.tick(20);
+      const f = orbNow(chat);
+      near1(f, plain.w.bounds());
+      const end = { top: f.y - wa.y, bottom: wa.y + wa.height - (f.y + f.height), left: f.x - wa.x, right: wa.x + wa.width - (f.x + f.width) }[edge];
+      expect(end, at).toBeGreaterThanOrEqual(-1e-6);
+      expect(end, at).toBeLessThan(1); // nhiều nhất một điểm ảnh vật lý do làm tròn
+    }
+  });
+  it("thả xuống đáy: trượt với bố cục cũ (quả cầu tiến đều về đích), chỉ lần đặt cuối mới lật khung chữ lên trên", () => {
+    const s = setup();
+    s.c.enter(undefined, { chat: true });
+    drag(s, { x: 768, y: 700 });
+    const n0 = s.w.setBounds.mock.calls.length;
+    expect(s.c.drop()).toMatchObject({ ok: true, anchor: { edge: "bottom" }, side: "above" });
+    s.tm.tick(20);
+    const calls = s.w.setBounds.mock.calls.slice(n0).map((c) => c[0] as OrbRect);
+    expect(calls.length).toBeGreaterThan(2);
+    for (const r of calls) expect(r).toMatchObject({ width: ORB_CHAT_W, height: ORB_CHAT_H });
+    const glide = calls.slice(0, -1).map((r) => orbBoxOf(r, "below").y);
+    let prev = 700 - near;
+    for (const y of glide) { expect(y).toBeGreaterThanOrEqual(prev); prev = y; }
+    const last = orbBoxOf(calls[calls.length - 1]!, "above");
+    expect(last.y).toBe(824 - ORB_WINDOW);
+    expect(Math.abs(prev - last.y)).toBeLessThanOrEqual(1); // lật bố cục mà quả cầu không nhúc nhích
+    expect(s.tm.count).toBe(0);
+  });
+  it("thả ở giữa mép trái: giữ phía khung chữ đang có khi còn đủ chỗ (không lật qua lật lại)", () => {
+    for (const [from, side] of [["top", "below"], ["bottom", "above"]] as const) {
+      const s = setup();
+      s.c.enter({ edge: from, t: 0.5 }, { chat: true });
+      drag(s, { x: 20, y: 412 });
+      expect(s.c.drop()).toMatchObject({ ok: true, anchor: { edge: "left" }, side });
+      s.tm.tick(20);
+      expect(s.c.chatSide).toBe(side);
+    }
+  });
+  it("reapply (đổi màn hình) giữ cỡ chat; Orb vẫn dính cạnh và lật phía khung chữ khi màn hình mới thấp hơn", () => {
+    const s = setup({ displays: [D1] });
+    s.c.enter(undefined, { chat: true });
+    const before = s.w.bounds();
+    expect(s.c.reapply()).toEqual(before);
+    expect(s.w.bounds()).toEqual(before);
+    s.c.enter({ edge: "left", t: 0.6 }, { chat: true });
+    expect(s.c.chatSide).toBe("below");
+    s.sc.displays = [SMALL];
+    expect(s.c.reapply()).toMatchObject({ width: ORB_CHAT_W, height: ORB_CHAT_H });
+    expect(s.c.chatSide).toBe("above");
+    expect(orbNow(s).x).toBeCloseTo(0, 6);
+    expect(s.w.bounds().y).toBeGreaterThanOrEqual(0);
+  });
+
+  it("onSpot: chỉ báo khi cửa sổ đã đứng yên ở chỗ mới (cuối cú trượt, đổi màn hình), không báo giữa chừng hay khi không chat", () => {
+    const s = setup({ displays: [D1] });
+    s.c.enter(undefined, { chat: true });
+    drag(s, { x: 768, y: 800 });
+    const r = s.c.drop();
+    expect(r).toMatchObject({ side: "above" });
+    s.tm.tick(3);
+    expect(s.onSpot).not.toHaveBeenCalled();
+    expect(s.c.chatSide).toBe("below"); // còn trượt với bố cục cũ
+    s.tm.tick(20);
+    expect(s.onSpot).toHaveBeenCalledTimes(1);
+    expect(s.onSpot).toHaveBeenLastCalledWith(r.ok ? { side: r.side, room: r.room } : null);
+    expect(s.c.chatSide).toBe("above");
+    s.sc.displays = [SMALL];
+    s.c.reapply();
+    expect(s.onSpot).toHaveBeenCalledTimes(2);
+    s.c.enter();
+    drag(s, { x: 20, y: 300 }); s.c.drop(); s.tm.tick(20); s.c.reapply();
+    expect(s.onSpot).toHaveBeenCalledTimes(2);
+  });
+  it("nắm lại Orb giữa cú trượt có lật phía: quả cầu vẫn ở dưới con trỏ", () => {
+    const s = setup();
+    s.c.enter(undefined, { chat: true });
+    drag(s, { x: 768, y: 700 });
+    s.c.drop();
+    s.tm.tick(4); // cửa sổ còn trượt với bố cục cũ (below)
+    s.sc.cursor = orbCenter(orbBoxOf(s.w.bounds(), "below"));
+    s.c.dragStart();
+    s.sc.cursor = { x: 768, y: 400 };
+    s.tm.tick();
+    expect(orbCenter(orbNow(s)).y).toBeCloseTo(400, 0);
+  });
+  it("đổi màn hình giữa cú trượt: cửa sổ dừng ở chỗ reapply đặt, không bị cú trượt cũ kéo ra ngoài màn hình mới", () => {
+    const s = setup({ displays: [D1] });
+    s.c.enter(undefined, { chat: true });
+    drag(s, { x: 1536, y: 400 });
+    s.c.drop();
+    s.tm.tick(3);
+    s.sc.displays = [SMALL];
+    const want = s.c.reapply();
+    s.tm.tick(20);
+    expect(s.w.bounds()).toEqual(want);
   });
 });

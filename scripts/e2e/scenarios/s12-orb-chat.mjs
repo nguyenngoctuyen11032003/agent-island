@@ -55,6 +55,13 @@ await S.run(async () => {
   const first = (await convs())[0];
   S.ok("bong bóng hiện câu trả lời (phụ đề)", await waitFor(() => c.eval("(document.querySelector('.ocb-text')?.textContent ?? '').length > 3"), 10_000), await c.eval("document.querySelector('.ocb-text')?.textContent ?? ''"));
   await S.shot("s12-orb-chat-reply.png");
+  // Bố cục: quả cầu → viên trạng thái → khung chữ, xếp dọc và cân giữa; khung ôm sát chữ.
+  const rect = (sel) => c.eval(`(()=>{const e=document.querySelector(${JSON.stringify(sel)});if(!e)return null;const r=e.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height,cx:r.x+r.width/2}})()`);
+  const orbR = await rect(".sorb"), pillR = await rect(".ocb-pill"), cardR = await rect(".ocb-card");
+  S.ok("viên trạng thái nằm ngay dưới quả cầu, khung chữ nằm dưới viên", pillR.y >= orbR.y + orbR.h - 14 && cardR.y >= pillR.y + pillR.h, JSON.stringify({ orbR, pillR, cardR }));
+  S.ok("cả ba cân giữa cùng một trục", Math.abs(pillR.cx - orbR.cx) <= 1.5 && Math.abs(cardR.cx - orbR.cx) <= 1.5);
+  S.ok("khung chữ nằm gọn trong cửa sổ", cardR.x >= 0 && cardR.x + cardR.w <= wChat && cardR.y + cardR.h <= (await c.eval("window.innerHeight")));
+  S.ok("có nút ✕ kết thúc với nhãn cho trình đọc màn hình", !!(await c.eval("document.querySelector('.ocb-end')?.getAttribute('aria-label')")));
 
   // ---- 3) nhấn lại = thu bóng, phiên đã lưu ----
   S.ok("nhấn lần nữa chạy được", await press());
@@ -98,6 +105,13 @@ await S.run(async () => {
   S.ok("nhấn lại: Live dừng (màn Live gỡ) và Orb thu", await waitFor(async () => !(await has(".ai-live")) && !(await has(".sorb-root")), 10_000));
   await sleep(1800);
   S.ok("sau khi đóng bóng giọng, island KHÔNG bị ghim và không còn Live", !(await pinnedNow()) && !(await has(".ai-live")));
+
+  // ---- 6b) nút ✕ cạnh quả cầu kết thúc cuộc trò chuyện như nhấn lại phím ----
+  await fire({ op: "toggle", mode: "live" });
+  S.ok("mở lại chế độ giọng", await waitFor(async () => (await has(".ai-live")) && (await has(".ocb-end")), 10_000));
+  await c.eval("document.querySelector('.ocb-end').click()");
+  S.ok("bấm ✕: Live dừng và Orb thu", await waitFor(async () => !(await has(".ai-live")) && !(await has(".sorb-root")), 10_000));
+  await sleep(1200);
 
   // ---- 7) đang Live ở phiên khác (island thường) rồi nhấn phím → sang phiên mới ----
   await S.inv("open:tab", "live");

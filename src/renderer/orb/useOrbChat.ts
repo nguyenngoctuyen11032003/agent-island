@@ -2,7 +2,7 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncE
 import { DEFAULT_ORB_CHAT, captionHoldMs, decideOrbChat, pickCaption, sameCaption, withHotkey, type Caption, type OrbChatMode, type OrbChatSettings } from "../../core/orb-chat";
 import { LangContext, type Lang } from "../i18n";
 import orbChatNs from "../i18n/orbchat";
-import { requestEndLive, requestLive, sendOrbText } from "../liveBus";
+import { requestEndLive, requestInterrupt, requestLive, sendOrbText } from "../liveBus";
 import type { AssistantActivity } from "./activity";
 import { orbLabels } from "./labels";
 
@@ -55,6 +55,14 @@ export interface OrbChatCtl {
   captionShown: boolean;
   toggle(o?: { test?: boolean; mode?: OrbChatMode }): void;
   close(): void;
+  /** Nút dừng: ngừng câu trả lời đang nghĩ/đang nói. */
+  interrupt(): void;
+  /** Có cuộc trò chuyện để kết thúc (bóng đang mở, hoặc Orb hiện vì Live đang chạy). */
+  canEnd: boolean;
+  /** Dấu ✕ cạnh quả cầu: kết thúc cuộc trò chuyện. */
+  end(): void;
+  /** Ẩn khung chữ cho tới lượt sau. */
+  dismiss(): void;
   /** Rời bóng mà KHÔNG dừng Live (bấm Orb để bung island). */
   release(): void;
   /** Hoạt động tự kết thúc (im lặng, nói "kết thúc đi", mic lỗi): trả true nếu bóng tự xử lý (hiện lý do rồi đóng), App khỏi bung island. */
@@ -190,11 +198,16 @@ export function useOrbChat(d: OrbChatDeps): OrbChatCtl {
     return () => clearTimeout(t);
   }, [on, caption]);
 
+  // Người dùng ẩn khung chữ: ẩn tới lượt sau (bắt đầu nghe hoặc bắt đầu nghĩ). Lỗi và lý do kết thúc thì luôn hiện.
+  const [dismissed, setDismissed] = useState(false);
+  useEffect(() => { if (status === "listening" || status === "thinking") setDismissed(false); }, [status]);
+  const captionShown = shown && !(dismissed && caption && (caption.who === "ai" || caption.who === "you"));
+
   const labels = orbChatLabels(lang);
   // Tooltip nút Orb: gợi ý thao tác + phím tắt của bóng trò chuyện (nếu đang bật và đã gán phím).
   const keyPart = d.settings.enabled && d.settings.hotkey ? ` · ${withHotkey(labels.tipKey, d.settings.hotkey)}` : "";
   const tip = `${open ? labels.hint : orbLabels(lang).hint}${keyPart}`;
-  return { open, on, closing, mode, status, caption, captionShown: shown, toggle: (o) => void toggle(o), close, release, handleEnd, submit, tip };
+  return { open, on, closing, mode, status, caption, captionShown, interrupt: requestInterrupt, canEnd: open || act.live, end: () => { if (R.current.open) close(); else requestEndLive(); }, dismiss: () => setDismissed(true), toggle: (o) => void toggle(o), close, release, handleEnd, submit, tip };
 }
 
 export { DEFAULT_ORB_CHAT };

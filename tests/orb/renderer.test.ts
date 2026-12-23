@@ -2,14 +2,21 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ORB_CHAT_W } from "../../src/core/orb-geometry";
 import { DEFAULT_SMART_STATE } from "../../src/core/smart-types";
 import { LangContext } from "../../src/renderer/i18n";
 import orbNs from "../../src/renderer/i18n/orb";
 import { IDLE_ACTIVITY, levelFromVar, readAssistantActivity, type ProbeEl, type ProbeRoot } from "../../src/renderer/orb/activity";
+import { DEFAULT_SPOT, onOrbSpot, orbDrop, orbEnter, type OrbSpot } from "../../src/renderer/orb/bridge";
 import { orbAriaLabel, orbLabels } from "../../src/renderer/orb/labels";
 import { Orb } from "../../src/renderer/orb/Orb";
+import { OrbBubble, overBubble } from "../../src/renderer/orb/OrbBubble";
 import { parseSmartState } from "../../src/renderer/orb/smart";
+import type { OrbChatCtl } from "../../src/renderer/orb/useOrbChat";
+
+// liveBus (OrbBubble → useOrbChat) đọc localStorage ngay lúc nạp module.
+vi.hoisted(() => { (globalThis as { localStorage?: unknown }).localStorage = { getItem: () => null, setItem: () => undefined }; });
 
 const read = (p: string) => readFileSync(p, "utf8");
 const ORB_DIR = "src/renderer/orb";
@@ -116,6 +123,103 @@ describe("Orb: dựng tĩnh", () => {
     expect((h.match(/aria-hidden="true"/g) ?? []).length).toBeGreaterThanOrEqual(5);
     expect(h.match(/<button/g)?.length).toBe(1);
   });
+});
+
+describe("overBubble: phần bấm được của cụm trò chuyện (chữ thì xuyên chuột)", () => {
+  const part = (left: number, top: number, width: number, height: number) => ({ getBoundingClientRect: () => ({ left, top, right: left + width, bottom: top + height, width, height }) });
+  /** Gốc giả: chỉ trả phần tử cho đúng bộ chọn [data-hit]; hộp của gốc phủ cả cửa sổ để lộ ra nếu ai đó lại dò theo gốc. */
+  const root = (shown: string | undefined, parts: ReturnType<typeof part>[]) =>
+    ({ dataset: { shown }, querySelectorAll: (sel: string) => (sel === "[data-hit]" ? parts : []), ...part(0, 0, 520, 304) }) as unknown as HTMLElement;
+  const stop = part(300, 120, 28, 28), form = part(100, 200, 320, 40);
+  it("đúng khi cụm đang hiện và con trỏ nằm trong một phần [data-hit] (kể cả đúng mép)", () => {
+    const r = root("true", [stop, form]);
+    for (const [x, y] of [[310, 130], [300, 120], [328, 148], [110, 239]] as const) expect(overBubble(r, x, y), `${x},${y}`).toBe(true);
+  });
+  it("sai khi nằm trên chữ hoặc khoảng trống giữa các phần, dù vẫn trong hộp của cụm", () => {
+    const r = root("true", [stop, form]);
+    for (const [x, y] of [[260, 170], [299, 130], [329, 130], [310, 119], [310, 149], [5, 5]] as const) expect(overBubble(r, x, y), `${x},${y}`).toBe(false);
+    expect(overBubble(root("true", []), 260, 170)).toBe(false);
+  });
+  it("sai khi cụm đang ẩn, chưa dựng, hoặc phần tử không có cỡ", () => {
+    for (const shown of ["false", "", undefined]) expect(overBubble(root(shown, [stop, form]), 310, 130)).toBe(false);
+    expect(overBubble(null, 310, 130)).toBe(false);
+    expect(overBubble(root("true", [part(310, 130, 0, 0)]), 310, 130)).toBe(false);
+  });
+  /* Canh gác: `overBubble` dựa vào data-shown và data-hit do OrbBubble phát ra. */
+  it("OrbBubble phát đúng data-shown, data-side; nút có data-hit, khung chữ thì không", () => {
+    const oc = {
+      open: true, on: true, closing: false, mode: "live", status: "speaking", caption: { who: "ai", text: "Xin chào bạn. Mình nghe đây." }, captionShown: true, canEnd: true, tip: "",
+      toggle() {}, close() {}, interrupt() {}, end() {}, dismiss() {}, release() {}, handleEnd: () => false, submit: async () => true,
+    } as OrbChatCtl;
+    const html = (o: Partial<OrbChatCtl> = {}) => renderToStaticMarkup(createElement(OrbBubble, { oc: { ...oc, ...o }, spot: { side: "above", room: { left: 52, right: 260 } } }));
+    const h = html();
+    expect(h).toMatch(/class="ocb"[^>]*data-side="above"[^>]*data-shown="true"/);
+    expect(h).toContain("--ocb-l:52px;--ocb-r:260px");
+    // Đang nói: ✕ kết thúc, nút dừng, ✕ ẩn khung chữ; mọi nút đều bấm được.
+    const buttons = h.match(/<button[^>]*>/g) ?? [];
+    expect(buttons.map((b) => /class="([^"]*)"/.exec(b)![1])).toEqual(["ocb-x ocb-end", "ocb-stop", "ocb-x ocb-hide"]);
+    for (const b of buttons) expect(b).toContain("data-hit");
+    expect((h.match(/data-hit/g) ?? []).length).toBe(buttons.length);
+    expect(html({ status: "listening" })).not.toContain("ocb-stop");
+    expect(html({ canEnd: false })).not.toContain("ocb-end");
+    expect(html({ on: false })).toContain('data-shown="false"');
+  });
+});
+
+describe("cầu nối: chỗ của khung chữ (spot) từ main", () => {
+  const A = { edge: "left", t: 0.25, display: 1 } as const;
+  const half = ORB_CHAT_W / 2;
+  /** Cầu nối giả: `reply` là thứ main trả về (dữ liệu không tin cậy). */
+  function bridge(reply: unknown) {
+    const invoke = vi.fn(async (..._a: unknown[]) => { if (reply instanceof Error) throw reply; return reply; });
+    vi.stubGlobal("window", { island: { orb: { invoke } } });
+    return invoke;
+  }
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it("enter(chat) gửi { chat: true } và trả spot; enter thường không có spot dù main có gửi", async () => {
+    const reply = { ok: true, anchor: A, side: "above", room: { left: 52, right: 200 } };
+    const inv = bridge(reply);
+    expect(await orbEnter(A, true)).toEqual({ ok: true, anchor: A, spot: { side: "above", room: { left: 52, right: 200 } } });
+    expect(inv).toHaveBeenLastCalledWith("enter", A, { chat: true });
+    expect(await orbEnter(A)).toEqual({ ok: true, anchor: A });
+    expect(inv).toHaveBeenLastCalledWith("enter", A);
+  });
+  it("room rác bị kẹp về [0, nửa cửa sổ] hoặc thay bằng nửa cửa sổ", async () => {
+    const room = async (r: unknown) => { bridge({ ok: true, anchor: A, side: "below", room: r }); const e = await orbEnter(A, true); return e.ok ? e.spot?.room : null; };
+    expect(await room({ left: -5, right: 9999 })).toEqual({ left: 0, right: half });
+    expect(await room({ left: Number.NaN, right: "52" })).toEqual({ left: half, right: half });
+    expect(await room({ left: Infinity, right: 52 })).toEqual({ left: half, right: 52 });
+    for (const r of [undefined, null, 5, "x", [], {}]) expect(await room(r)).toEqual({ left: half, right: half });
+  });
+  it("side lạ (kể cả left/right của bố cục cũ) → không có spot, vào orb vẫn thành công", async () => {
+    for (const side of [undefined, null, "left", "right", "BELOW", 1, {}]) {
+      bridge({ ok: true, anchor: A, side, room: { left: 52, right: 200 } });
+      expect(await orbEnter(A, true), String(side)).toEqual({ ok: true, anchor: A });
+    }
+  });
+  it("main đẩy orb:spot khi cửa sổ đứng yên: người nghe nhận spot hợp lệ, dữ liệu rác bị bỏ hoặc kẹp, hủy nghe thì thôi", () => {
+    const subs = new Map<string, (d: unknown) => void>();
+    vi.stubGlobal("window", { island: { orb: { invoke: vi.fn(), on: (ev: string, cb: (d: unknown) => void) => { subs.set(ev, cb); return () => { subs.delete(ev); }; } } } });
+    const got: OrbSpot[] = [];
+    const off = onOrbSpot((s) => { got.push(s); });
+    subs.get("spot")!({ side: "above", room: { left: 260, right: 52 } });
+    for (const d of [null, 5, "above", {}, { side: "right" }]) subs.get("spot")!(d);
+    subs.get("spot")!({ side: "below", room: { left: -1, right: 9999 } });
+    expect(got).toEqual([{ side: "above", room: { left: 260, right: 52 } }, { side: "below", room: { left: 0, right: half } }]);
+    off();
+    expect(subs.size).toBe(0);
+  });
+  it("drop: trả neo; rác, thất bại, main ném lỗi hoặc chưa nối → null, không nổ", async () => {
+    bridge({ ok: true, anchor: A, side: "above", room: { left: 260, right: 52 } }); expect(await orbDrop()).toEqual(A);
+    bridge({ ok: true, anchor: A }); expect(await orbDrop()).toEqual(A); // Orb thường (không chat)
+    for (const r of [{ ok: false, side: "below" }, { side: "below", anchor: A }, null, 5, "ok", new Error("x")]) { bridge(r); expect(await orbDrop()).toBeNull(); expect(await orbEnter(A, true)).toEqual({ ok: false }); }
+    vi.stubGlobal("window", {});
+    expect(await orbDrop()).toBeNull();
+    expect(await orbEnter(A, true)).toEqual({ ok: false });
+    expect(() => { onOrbSpot(() => undefined)(); }).not.toThrow(); // chưa có cầu nối: hủy nghe vẫn an toàn
+  });
+  it("chỗ mặc định trước khi main trả lời: ở dưới, đủ chỗ hai bên", () => { expect(DEFAULT_SPOT).toEqual({ side: "below", room: { left: half, right: half } }); });
 });
 
 describe("chuỗi i18n", () => {

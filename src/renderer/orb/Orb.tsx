@@ -15,8 +15,8 @@ export interface OrbViewProps extends OrbProps {
   /** Chiều cao của đỉnh cửa sổ tới tâm orb khi `inline` (px). */
   inlineTop?: number;
   buttonProps?: ButtonHTMLAttributes<HTMLButtonElement>;
-  /** Bóng trò chuyện: cửa sổ rộng, Orb nằm ở phía đối diện `side` (phía có bong bóng phụ đề). */
-  side?: "left" | "right";
+  /** Bóng trò chuyện: cửa sổ lớn, `side` = khung chữ ở dưới hay trên Orb. */
+  side?: "below" | "above";
   /** Tooltip thay cho gợi ý mặc định (ví dụ có kèm phím tắt). */
   hint?: string;
 }

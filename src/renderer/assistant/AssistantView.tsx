@@ -22,7 +22,7 @@ import { permDefaults } from "../permq/defaults";
 import { useNow } from "../useSnapshot";
 import { useT, type Lang } from "../i18n";
 import { AppLogo, Icon } from "../icons";
-import { isWide, onEndLiveRequest, onLiveRequest, onOrbText, onWide, pinIsland, setWide } from "../liveBus";
+import { isWide, onEndLiveRequest, onInterruptRequest, onLiveRequest, onOrbText, onWide, pinIsland, setWide } from "../liveBus";
 import { Speaker } from "../speaker";
 import { flushTrace, initTrace, traceBegin, traceBind, traceMark } from "./voice-trace";
 import { useBargeIn } from "../useBargeIn";
@@ -725,6 +725,10 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
     else if (a === "hush") silence();
     else if (a === "listen") listen("live");
   };
+  // Nút dừng cạnh quả cầu (bóng trò chuyện): trong Live = chạm quả cầu; ô nhập gọn = dừng câu trả lời.
+  const interruptRef = useRef(() => {});
+  interruptRef.current = () => { if (live) orbTap(); else stop(); };
+  useEffect(() => onInterruptRequest(() => interruptRef.current()), []);
   /* Đọc chính tả (nút mic) TÁCH khỏi trò chuyện trực tiếp: không bao giờ mở màn trò chuyện, không tự gửi, không đọc to.
      Engine do main chọn (core/voice-engine.ts): whisper trên máy khi đã tải; chưa tải thì Windows có sẵn (nếu dùng được); không có gì thì tự tải nền và báo tiến độ. */
   const textRef = useRef(text);
