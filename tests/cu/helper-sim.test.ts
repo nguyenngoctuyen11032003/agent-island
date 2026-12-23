@@ -13,6 +13,9 @@ describe.skipIf(process.platform !== "win32")("helper C# với chuột/phím gi�
   beforeEach(async () => { for (const [k, v] of [["uvx", 0], ["btn", 0], ["lag", 0], ["over", 0], ["fgafter", 0], ["fg", 100], ["mx", 0], ["mw", 1920], ["x", 500], ["y", 500]] as const) await s.set(k, v); await s.h.call("release"); await s.h.call("mark"); await s.log(); });
   const state = () => s.h.call("state");
 
+  // Lỗi cú pháp ở phần đọc điều khiển (UIA) hay phần chụp không làm helper chết: nó chỉ lặng lẽ trả "không rõ", nên phải biên dịch thật ở đây.
+  it("mã C# đọc điều khiển và chụp màn hình biên dịch được", async () => { expect(await s.h.call("warm", [], 30_000)).toMatchObject({ ok: true }); }, 40_000);
+
   describe("người dùng chạm máy", () => {
     it("nhích chuột nhẹ (đụng bàn, vài px, qua lại) KHÔNG phải can thiệp", async () => {
       await sleep(80);

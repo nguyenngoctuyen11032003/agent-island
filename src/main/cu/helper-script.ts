@@ -493,11 +493,16 @@ public static class CUF {
       var t = Task.Run(() => {
         var e = AutomationElement.FocusedElement; if (e == null) return UNK;
         bool pw = (bool)e.GetCurrentPropertyValue(AutomationElement.IsPasswordProperty);
-        return "\"pw\":" + (pw ? "true" : "false") + ",\"name\":" + J(e.Current.Name) + ",\"aid\":" + J(e.Current.AutomationId) + ",\"ctl\":" + J(e.Current.ControlType.ProgrammaticName);
+        return "\"pw\":" + (pw ? "true" : "false") + ",\"name\":" + J(e.Current.Name) + ",\"aid\":" + J(e.Current.AutomationId) + ",\"ctl\":" + J(e.Current.ControlType.ProgrammaticName) + (Editable(e) ? ",\"ed\":1" : "");
       });
       if (t.Wait(1200)) r = t.Result; else r = UNK + ",\"timeout\":true";
     } catch (Exception) { }
     return r;
+  }
+  // Đang ở ô nhập chữ (không phải cả trang web, vốn là tài liệu chỉ đọc).
+  static bool Editable(AutomationElement e) {
+    ControlType ct = e.Current.ControlType; if (ct == ControlType.Edit) return true; if (ct != ControlType.Document) return false;
+    object p; return !(e.TryGetCurrentPattern(ValuePattern.Pattern, out p) && ((ValuePattern)p).Current.IsReadOnly);
   }
   // Điều khiển nằm dưới điểm sắp nhấp: chữ/hình bên trong một nút thì lấy nút chứa nó (≤ 4 cấp). Quá hạn hoặc không rõ → tên rỗng.
   public static string At(int x, int y) {

@@ -390,6 +390,9 @@ export function createExecutor(d: ExecutorDeps): CuExecutor & { frame(): Frame |
     if (isPasswordField(lastFocus) || lastFocus?.unknown) { lastTyped = null; return; }
     try { const exe = str((await d.helper.call("fg", [], 1500)).exe); lastTyped = { text: add && lastTyped?.exe === exe ? lastTyped.text + text : text, exe }; } catch { lastTyped = null; }
   };
+  /** Lần đọc tiêu điểm ngay trước hành động này cho biết đang ở ô nhập chữ. */
+  let inTextField = false;
+  const charOf = (keys: readonly string[]): string | null => { const c = keys.at(-1)!; return !/^[a-z0-9]$/.test(c) ? null : keys.length === 1 ? c : keys.length === 2 && keys[0] === "shift" && c > "9" ? c.toUpperCase() : null; };
   const pressKeys = async (keys: readonly string[]): Promise<void> => {
     const k = parseKeyCombo(keys.join("+"));
     if (!k.ok) throw new ExecError("invalid", k.message);
@@ -405,9 +408,11 @@ export function createExecutor(d: ExecutorDeps): CuExecutor & { frame(): Frame |
 
     async focusInfo(): Promise<FocusInfo | null> {
       try {
+        inTextField = false;
         const r = await d.helper.call("focus", [], 3000);
         if (!r.ok) return (lastFocus = { unknown: true });
         // Probe quá hạn (`timeout`) hoặc không có phần tử focus (`unk`) = KHÔNG BIẾT ô nào nhận phím (D-F5).
+        inTextField = r.ed === 1;
         lastFocus = { isPassword: r.pw === true, name: str(r.name), automationId: str(r.aid), controlType: str(r.ctl), windowTitle: str(r.title), processName: str(r.exe), secureDesktop: r.secure === true, unknown: r.timeout === true || r.unk === true };
         return lastFocus;
       } catch { return (lastFocus = { unknown: true }); }
@@ -474,6 +479,7 @@ export function createExecutor(d: ExecutorDeps): CuExecutor & { frame(): Frame |
     async execute(a: CuAction, o: ExecOpts = {}): Promise<ExecOutcome> {
       const sig = actSig(a);
       const img = o.image;
+      let typing = inTextField; inTextField = false;
       if (FORGETS_TYPED.has(a.type)) lastTyped = null;
       if (EXPECTS_CHANGE.has(a.type)) {
         const st = analyzeStuck(tried);
@@ -550,8 +556,10 @@ export function createExecutor(d: ExecutorDeps): CuExecutor & { frame(): Frame |
         }
         case "key": {
           await checkTypingTarget();
-          await pressKeys(a.keys);
-          for (const c of a.then) { await d.sleep(30); await pressKeys(c); }
+          // Trong ô nhập chữ, phím chữ/số lẻ là ký tự: đưa thẳng ký tự, nếu không bộ gõ tiếng Việt sẽ ghép "a a s" thành "ấ". Ngoài ô chữ thì giữ phím thật (phím tắt, trò chơi).
+          const press = async (c: readonly string[]) => { const ch = typing ? charOf(c) : null; typing = ch !== null; if (ch === null) await pressKeys(c); else await need("text", [textArg(ch)]); };
+          await press(a.keys);
+          for (const c of a.then) { await d.sleep(30); await press(c); }
           return done(`Pressed ${[a.keys, ...a.then].map((c) => c.join("+")).join(" ")}.`, undefined, { expectChange: true, sig, image: img });
         }
         case "hold_key": {

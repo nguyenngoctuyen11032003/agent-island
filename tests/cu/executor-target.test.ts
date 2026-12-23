@@ -66,3 +66,13 @@ describe("outgoing: nội dung sắp gửi", () => {
     m.replies.fg = { ok: true, title: "Zalo", exe: "zalo.exe" }; expect(await m.ex.outgoing!("high:delete")).toBeNull();
   });
 });
+
+describe("phím chữ/số đơn lẻ khi bộ gõ tiếng Việt đang bật", () => {
+  const key = (keys: string[], then: string[][] = []): CuAction => ({ type: "key", keys, then });
+  const sent = async (focus: HelperReply, a: CuAction, look = true) => { const out: string[] = []; const m = mk({ focus, keys: (q) => { out.push(`vk${q[0]}`); return { ok: true }; }, text: (q) => { out.push(Buffer.from(String(q[0]), "base64").toString()); return { ok: true }; } }); if (look) await m.ex.focusInfo(); await m.ex.execute(a); return { out, m, a }; };
+  it("đang ở ô chữ: đưa thẳng ký tự (bộ gõ không ghép a a s thành ấ)", async () => { expect((await sent({ ok: true, ed: 1 }, key(["a"], [["a"], ["shift", "s"], ["1"]]))).out).toEqual(["a", "a", "S", "1"]); });
+  it("không ở ô chữ, hoặc tổ hợp phím: vẫn là phím thật (phím tắt của trang web, trò chơi)", async () => {
+    expect((await sent({ ok: true }, key(["j"]))).out).toEqual(["vk74"]); expect((await sent({ ok: true, ed: 1 }, key(["ctrl", "a"]))).out).toEqual(["vk17,65"]); expect((await sent({ ok: true, ed: 1 }, key(["a"]), false)).out).toEqual(["vk65"]);
+  });
+  it("sau một phím điều hướng hoặc một hành động khác thì không còn chắc đang ở ô chữ", async () => { expect((await sent({ ok: true, ed: 1 }, key(["a"], [["tab"], ["j"]]))).out).toEqual(["a", "vk9", "vk74"]); const r = await sent({ ok: true, ed: 1 }, click(1, 1)); await r.m.ex.execute(key(["j"])); expect(r.out).toEqual(["vk74"]); });
+});
