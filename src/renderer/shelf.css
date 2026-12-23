@@ -44,4 +44,3 @@
   .shelf-drop.over { border-color: Highlight; }
   .shelf-qr .qr { forced-color-adjust: none; }
 }
-.shf-wipe.armed { color: var(--ai-danger-fg); font-weight: 600; }

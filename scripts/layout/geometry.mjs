@@ -21,6 +21,8 @@ export const MAX_OFFCENTER = 3;
 export const ROUND_END = { "ros-ring": 7, "inb-pill": 6, "ros-chip": 4 };
 /** Luật khoảng cách theo lớp của hàng (bộ chọn đơn giản: tên lớp). `max` = khoảng cách tối đa giữa hai mục liền kề. */
 export const RULES = [
+  // Một icon: icon agent ở một đầu, vòng số ở đầu kia (PILL.minBusy = 92 px) nên khoảng giữa rộng hơn; vẫn có trần để viên không thưa trở lại. Phải đứng trước "pill".
+  { cls: "has-lead", min: 4, max: 34 },
   { cls: "pill", min: 4, max: 20 },
   { cls: "ros-badge", min: 2, max: 10 },
   { cls: "pl", min: 3, max: 14 },
