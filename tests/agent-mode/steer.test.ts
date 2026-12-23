@@ -58,6 +58,9 @@ describe("nói/gõ thêm khi phiên điều khiển máy đang tạm dừng vì 
     expect(await r.svc.start({ ...computer, provider: "auto", task: "vẽ thêm con gà" })).toMatchObject({ steered: true }); expect(resumed).toBe(0);
     expect(r.svc.steer("đổi sang màu xanh", "c1")).toEqual({ ok: true }); expect(resumed).toBe(1);
     expect(r.svc.steer("", "c1").ok).toBe(false); expect(r.svc.steer("x", "c2").ok).toBe(false); expect(resumed).toBe(1); // không chen được thì cũng không làm tiếp
+    // Từ chat, mô hình tự chọn "thêm vào việc đang chạy": một CÂU HỎI của người dùng không phải là đồng ý cho làm tiếp, thẻ Tiếp tục vẫn chờ. Gõ thẳng vào việc (không convId) thì có.
+    expect(r.svc.steer("thời tiết Hà Nội thế nào?", "c1")).toEqual({ ok: true }); expect(resumed).toBe(1);
+    expect(r.svc.steer("màu đó tên là gì?")).toEqual({ ok: true }); expect(resumed).toBe(2);
   });
 });
 

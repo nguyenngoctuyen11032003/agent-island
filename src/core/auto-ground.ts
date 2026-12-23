@@ -22,6 +22,7 @@ const SESSION = word("phiên|session|cửa sổ|window|chỗ|agent|claude|codex|
 const FOCUS = word("mở|đưa|chuyển|tới|đến|qua|sang|nhảy|hiện|focus|open|go|switch|show|jump|bring");
 /** Câu hỏi thuần ("… đang chờ gì?", "họp lúc mấy giờ?"): hỏi để biết, không phải ra lệnh. */
 const ASKING = /\?\s*$|(?:^|\s)(?:gì|nào|mấy|sao|chưa|hả|không|what|when|why|which|who|how)\s*[?.!]*\s*$/iu;
+export const isQuestion = (s: string): boolean => ASKING.test(s.normalize("NFC"));
 
 /** Phần chữ tối thiểu phải là của người dùng thì mới tự chạy. */
 const MOSTLY = 0.6;

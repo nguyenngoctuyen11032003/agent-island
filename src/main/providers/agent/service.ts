@@ -6,6 +6,7 @@ import {
 } from "../../../core/agent-mode";
 import { agentSystemPrompt, chatWorkPrompt, claudeAgentArgs, codexAgentArgs, computerSystemPrompt, MAX_TASK_CHARS, type CuMcp } from "../../../core/agent-mode-args";
 import { codexServerArgs, type CodexServerCfg } from "../../../core/agent-mode-codex";
+import { isQuestion } from "../../../core/auto-ground";
 import type { AgentImage, AgentWire } from "../../../core/agent-mode-parse";
 import type { ActiveChatTask } from "../../app/computer-task";
 import type { Resolved } from "../binary";
@@ -435,7 +436,8 @@ ${task}`;
   steer(text: unknown, convId?: string): { ok: boolean; code?: string } {
     const res = this.steerIn(text, convId);
     // Đây là lời của chính người dùng: nếu họ vừa chạm máy làm phiên tạm dừng để gõ câu này thì làm tiếp luôn. (Hành động đang giữ không tự chạy: trợ lý phải nhìn lại màn hình trước.)
-    if (res.ok && this.run?.cu) this.d.cu.resume?.();
+    // Từ chat (`convId`) thì mô hình mới là bên chọn "thêm vào việc này": câu hỏi của người dùng không tính là đồng ý làm tiếp, thẻ Tiếp tục vẫn chờ họ bấm.
+    if (res.ok && this.run?.cu && !(convId !== undefined && typeof text === "string" && isQuestion(text))) this.d.cu.resume?.();
     return res;
   }
 
