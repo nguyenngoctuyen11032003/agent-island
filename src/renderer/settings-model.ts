@@ -182,6 +182,26 @@ export function sectionKeywords(sections: readonly SettingsSection[], pageIds: R
   return out;
 }
 
+/**
+ * Ô số khi rời ô: `text` để hiện, `save` chỉ có khi người dùng thật sự đổi. Giá trị đang lưu nằm ngoài khoảng của ô (nhập từ tệp, bản cũ)
+ * mà chỉ bấm vào rồi rời ra thì giữ nguyên, không tự kẹp rồi ghi đè.
+ */
+export function commitNumber(text: string, v: number, min = -Infinity, max = Infinity): { text: string; save?: number } {
+  const t = text.trim();
+  const n = Math.round(Number(t));
+  if (t === "" || !Number.isFinite(n) || n === v) return { text: String(v) };
+  const c = Math.min(max, Math.max(min, n));
+  return c === v ? { text: String(v) } : { text: String(c), save: c };
+}
+
+/** Mục đang xem theo vị trí cuộn: mốc cuối cùng đã qua vạch `line` (cùng hệ tọa độ với `top`); cuộn hết trang thì là mốc cuối. */
+export function currentSec(marks: readonly { id: string; top: number }[], line: number, atEnd: boolean): string {
+  if (atEnd) return marks.at(-1)?.id ?? "";
+  let id = "";
+  for (const m of marks) { if (m.top > line) break; id = m.id; }
+  return id;
+}
+
 /** Tìm hàng theo khóa neo trong một danh sách data-sid theo thứ tự xuất hiện: "x" = lần đầu, "x#2" = lần hai. */
 export function parseAnchor(a: string): { sid: string; nth: number } {
   const i = a.lastIndexOf("#");

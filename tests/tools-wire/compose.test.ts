@@ -36,6 +36,12 @@ describe("buildIcs", () => {
     expect(buildIcs({ title: "x", date: "2026-13-40", time: "99:99" }, now)).toBeNull();
     expect(buildIcs({ title: "x" }, now)).toBeNull();
   });
+  it("có ngày mà không có giờ là sự kiện cả ngày (\"sinh nhật mẹ 1/1\"), không phải lỗi", () => {
+    const s = buildIcs({ title: "Sinh nhật mẹ", date: "2026-12-31", time: "", durationMin: "30" }, now)!;
+    expect(s).toContain("DTSTART;VALUE=DATE:20261231"); expect(s).toContain("DTEND;VALUE=DATE:20270101");
+    expect(buildIcs({ title: "x", date: "2026-02-31" }, now)).toBeNull();
+    expect(buildIcs({ title: "x", date: "2026-03-04", time: "99:99" }, now)).toBeNull();
+  });
   it("kẹp thời lượng 5 phút đến 24 giờ", () => {
     expect(buildIcs({ title: "x", start: "2026-05-06T07:00", durationMin: "1" }, now)).toContain("DTEND:20260506T070500");
     expect(buildIcs({ title: "x", start: "2026-05-06T07:00", durationMin: "99999" }, now)).toContain("DTEND:20260507T070000");

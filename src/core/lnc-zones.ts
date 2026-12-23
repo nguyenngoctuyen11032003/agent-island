@@ -5,20 +5,21 @@
  *   "time"                                                  → bộ múi giờ mặc định (hoặc theo cài đặt zones)
  */
 import { fold } from "./launcher";
+import { readClock } from "./lnc-event";
 
 export interface ZoneInfo { key: string; iana: string; label: string }
 
 /** [tên không dấu (nhiều cách gọi), IANA, nhãn hiển thị]. */
 const CITY_DATA: Array<[string[], string, string]> = [
   [["hanoi", "ha noi", "vietnam", "viet nam", "hcm", "hcmc", "saigon", "sai gon", "ho chi minh", "da nang", "hue"], "Asia/Ho_Chi_Minh", "Việt Nam"],
-  [["tokyo", "to ky o", "osaka", "japan", "nhat ban", "kyoto"], "Asia/Tokyo", "Tokyo"],
-  [["seoul", "korea", "han quoc"], "Asia/Seoul", "Seoul"],
+  [["tokyo", "to ky o", "osaka", "japan", "nhat ban", "nhat", "kyoto"], "Asia/Tokyo", "Tokyo"],
+  [["seoul", "korea", "han quoc", "han"], "Asia/Seoul", "Seoul"],
   [["beijing", "bac kinh", "shanghai", "thuong hai", "china", "trung quoc", "shenzhen", "guangzhou"], "Asia/Shanghai", "Bắc Kinh / Thượng Hải"],
   [["hong kong", "hongkong", "hk"], "Asia/Hong_Kong", "Hong Kong"],
-  [["taipei", "dai bac", "taiwan"], "Asia/Taipei", "Taipei"],
-  [["singapore", "sing", "xin ga po"], "Asia/Singapore", "Singapore"],
+  [["taipei", "dai bac", "taiwan", "dai loan"], "Asia/Taipei", "Taipei"],
+  [["singapore", "sing", "xin ga po", "sin"], "Asia/Singapore", "Singapore"],
   [["kuala lumpur", "malaysia"], "Asia/Kuala_Lumpur", "Kuala Lumpur"],
-  [["bangkok", "bang kok", "thailand", "thai lan"], "Asia/Bangkok", "Bangkok"],
+  [["bangkok", "bang kok", "thailand", "thai lan", "thai"], "Asia/Bangkok", "Bangkok"],
   [["jakarta", "indonesia"], "Asia/Jakarta", "Jakarta"],
   [["manila", "philippines"], "Asia/Manila", "Manila"],
   [["delhi", "new delhi", "mumbai", "india", "an do", "kolkata"], "Asia/Kolkata", "Ấn Độ"],
@@ -28,11 +29,11 @@ const CITY_DATA: Array<[string[], string, string]> = [
   [["cairo"], "Africa/Cairo", "Cairo"],
   [["johannesburg", "south africa"], "Africa/Johannesburg", "Johannesburg"],
   [["lagos", "nigeria"], "Africa/Lagos", "Lagos"],
-  [["london", "luan don", "uk", "anh"], "Europe/London", "London"],
+  [["london", "luan don", "uk", "anh", "anh quoc"], "Europe/London", "London"],
   [["paris", "phap"], "Europe/Paris", "Paris"],
   [["berlin", "duc", "germany", "frankfurt", "munich"], "Europe/Berlin", "Berlin"],
   [["madrid", "tay ban nha", "spain"], "Europe/Madrid", "Madrid"],
-  [["rome", "roma", "italy"], "Europe/Rome", "Rome"],
+  [["rome", "roma", "italy", "y"], "Europe/Rome", "Rome"],
   [["amsterdam", "netherlands", "ha lan"], "Europe/Amsterdam", "Amsterdam"],
   [["zurich", "thuy si", "switzerland"], "Europe/Zurich", "Zurich"],
   [["stockholm", "sweden", "thuy dien"], "Europe/Stockholm", "Stockholm"],
@@ -40,7 +41,7 @@ const CITY_DATA: Array<[string[], string, string]> = [
   [["kyiv", "kiev", "ukraine"], "Europe/Kyiv", "Kyiv"],
   [["lisbon", "portugal"], "Europe/Lisbon", "Lisbon"],
   [["dublin", "ireland"], "Europe/Dublin", "Dublin"],
-  [["new york", "newyork", "ny", "nyc", "new york city", "boston", "miami", "washington", "est", "eastern"], "America/New_York", "New York"],
+  [["new york", "newyork", "ny", "nyc", "new york city", "boston", "miami", "washington", "est", "eastern", "my", "nuoc my", "hoa ky", "usa", "us", "america"], "America/New_York", "New York"],
   [["chicago", "cst", "central"], "America/Chicago", "Chicago"],
   [["denver", "mst", "mountain"], "America/Denver", "Denver"],
   [["phoenix"], "America/Phoenix", "Phoenix"],
@@ -156,17 +157,8 @@ export interface ZoneQueryResult {
 }
 
 const TIME_WORDS = /^(?:time|giờ|gio|clock|đồng hồ|dong ho|what time(?: is it)?(?: in)?|mấy giờ|may gio|bây giờ|bay gio)(?:\s+|$)(?:(?:ở|o|in|at|tại|tai)\s+)?(.*)$/i;
-const CLOCK_RE = "(\\d{1,2}):(\\d{2})\\s*(am|pm)?|(\\d{1,2})\\s*(am|pm)|(\\d{1,2})\\s*(?:h|giờ|gio)(?:\\s*(\\d{2}))?";
-const CONVERT_RE = new RegExp(`^(?:${CLOCK_RE})\\s+(.+?)\\s+(?:in|to|into|sang|ra|->|→)\\s+(.+)$`, "iu");
-
-function clockOf(m: RegExpExecArray): { h: number; mi: number } | null {
-  let h: number, mi: number;
-  if (m[1] !== undefined) { h = +m[1]; mi = +m[2]!; if (m[3]) h = ampm(h, m[3]); }
-  else if (m[4] !== undefined) { h = ampm(+m[4], m[5]!); mi = 0; }
-  else { h = +m[6]!; mi = m[7] ? +m[7] : 0; }
-  return h >= 0 && h <= 23 && mi >= 0 && mi <= 59 ? { h, mi } : null;
-}
-function ampm(h: number, ap: string): number { const pm = ap.toLowerCase() === "pm"; return h === 12 ? (pm ? 12 : 0) : pm ? h + 12 : h; }
+/** Sau giờ: "<thành phố gốc> sang <thành phố đích>". Giờ đọc bằng readClock (chung với sự kiện) nên hiểu cả "3 giờ chiều", "9h30 tối". */
+const CONVERT_RE = /^\s+(.+?)\s+(?:in|to|into|sang|ra|->|→)\s+(.+)$/iu;
 
 export interface ZoneOptions {
   now: number;
@@ -187,15 +179,13 @@ export function parseZoneQuery(q: string, o: ZoneOptions): ZoneQueryResult | nul
   const s = q.trim();
   if (!s) return null;
   try {
-    const cv = CONVERT_RE.exec(s);
-    if (cv) {
-      // Các nhóm: 1-7 là đồng hồ, 8 = thành phố gốc, 9 = thành phố đích.
-      const clock = clockOf(cv);
-      const from = findZone(cv[8]!.trim()), to = findZone(cv[9]!.trim());
-      if (!clock || !from || !to) return null;
+    const clock = readClock(s), cv = clock ? CONVERT_RE.exec(s.slice(clock.end)) : null;
+    if (clock && cv) {
+      const from = findZone(cv[1]!.trim()), to = findZone(cv[2]!.trim());
+      if (!from || !to) return null;
       const base = partsIn(o.now, from.iana);
-      const utc = zonedToUtc(base.y, base.mo, base.d, clock.h, clock.mi, from.iana);
-      const day = { y: base.y, mo: base.mo, d: base.d };
+      const day = { y: base.y, mo: base.mo, d: base.d + (clock.nextDay ? 1 : 0) }; // "12 giờ đêm" là đầu ngày hôm sau
+      const utc = zonedToUtc(day.y, day.mo, day.d, clock.h, clock.mi, from.iana);
       return { kind: "convert", source: `${p2(clock.h)}:${p2(clock.mi)} ${from.label}`, lines: [lineAt(utc, to, o.vi, day)] };
     }
     const tw = TIME_WORDS.exec(s);

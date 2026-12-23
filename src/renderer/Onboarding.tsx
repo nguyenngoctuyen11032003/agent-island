@@ -3,7 +3,7 @@ import { DEFAULT_UI_SETTINGS, type UiSettings } from "../core/m7-types";
 import { Button } from "./design";
 import type { OnbSettingsView, StepCtx } from "./onboarding/ctx";
 import { tr, type OnbKey } from "./onboarding/i18n";
-import { canBack, canSkip, finishPatch, guessLanguage, initialState, isFirst, isLast, needsAgentsApply, needsPresetApply, ONB_STEPS, progress, reduce, stepId, type OnbInit, type OnbStepId } from "./onboarding/model";
+import { canBack, canSkip, finishPatch, guessLanguage, initialState, isFirst, isLast, needsAgentsApply, needsPresetApply, ONB_STEPS, progress, reduce, type OnbInit } from "./onboarding/model";
 import { createOnbApi, type OnbApi } from "./onboarding/onbApi";
 import { CallStatus, STEP_NAME_KEY } from "./onboarding/parts";
 import { StepConnect } from "./onboarding/StepConnect";
@@ -78,7 +78,6 @@ export function Onboarding({ d, reload, done, openSettings, api: apiProp }: { d:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const id: OnbStepId = stepId(state);
   const prog = progress(state);
   const name = t(STEP_NAME_KEY[state.step] ?? "stepWelcome");
 
@@ -96,20 +95,25 @@ export function Onboarding({ d, reload, done, openSettings, api: apiProp }: { d:
 
   // Áp preset khi rời bước "Bạn làm gì?" (chỉ khi đã chọn và khác lần đã áp dụng). Lỗi thì ở lại, nói rõ, cho thử lại hoặc bỏ qua.
   // Cũng ghi câu trả lời "Bạn có dùng agent lập trình?" (module agents): có = bật chức năng Agent; không đổi so với cài đặt thì không ghi.
-  const apply = useCall(async () => {
-    if (needsPresetApply(state)) { await api.applyPreset(state.presets); dispatch({ type: "presetsApplied" }); }
+  const writeRole = async () => {
+    if (needsPresetApply(state)) { await api.applyPreset(state.presets, { agents: state.agents }); dispatch({ type: "presetsApplied" }); }
     if (needsAgentsApply(state)) { await api.setSettings({ modules: { agents: state.agents } }); dispatch({ type: "agentsApplied" }); }
-    reload();
-  }, { fallback: t("rApplyErr"), unavailable: t("tryUnavailable") });
+  };
+  const apply = useCall(async () => { await writeRole(); reload(); }, { fallback: t("rApplyErr"), unavailable: t("tryUnavailable") });
+  /** Đi tới bước `index` (nút Tiếp tục hoặc danh sách bước): qua khỏi bước nhóm mà còn lựa chọn chưa ghi thì ghi trước, để thẻ kết nối và Tổng kết đúng với cài đặt thật. */
+  const goForward = useCallback(async (index: number) => {
+    if (state.outcome) return;
+    if (index > ONB_STEPS.indexOf("role") && (needsPresetApply(state) || needsAgentsApply(state))) { const r = await apply.run(); if (!r.ok) return; }
+    dispatch(index === state.step + 1 ? { type: "next" } : { type: "goto", index });
+  }, [state, apply]);
   const goNext = useCallback(async () => {
     if (state.outcome) return;
     if (isLast(state)) { dispatch({ type: "finish" }); return; }
-    if (id === "role" && (needsPresetApply(state) || needsAgentsApply(state))) { const r = await apply.run(); if (!r.ok) return; }
-    dispatch({ type: "next" });
-  }, [state, id, apply]);
+    await goForward(state.step + 1);
+  }, [state, goForward]);
 
   // Xong hoặc thoát: ghi `onboarded:true` rồi đóng. Lỗi thì giữ màn, cho thử lại.
-  const finishCall = useCall(async () => { if (needsAgentsApply(state)) await api.setSettings({ modules: { agents: state.agents } }); await api.setSettings({ ...finishPatch(state) }); await done(); const page = leaveTo.current; leaveTo.current = null; if (page) openSettings?.(page); }, { fallback: t("finishErr") });
+  const finishCall = useCall(async () => { await writeRole(); await api.setSettings({ ...finishPatch(state) }); await done(); const page = leaveTo.current; leaveTo.current = null; if (page) openSettings?.(page); }, { fallback: t("finishErr") });
   const { run: runFinish } = finishCall;
   useEffect(() => { if (state.outcome) void runFinish(); }, [state.outcome, runFinish]);
 
@@ -143,7 +147,7 @@ export function Onboarding({ d, reload, done, openSettings, api: apiProp }: { d:
             return (
               <li key={sid} className={`ob-stepitem${cur ? " is-cur" : ""}${i < state.step ? " is-past" : ""}`}>
                 <button type="button" className="ob-stepbtn" disabled={!reachable || cur} aria-current={cur ? "step" : undefined} aria-label={`${i + 1}. ${stepLabel(i)}`}
-                  onClick={() => dispatch({ type: "goto", index: i })}>
+                  onClick={() => (i > state.step ? void goForward(i) : dispatch({ type: "goto", index: i }))}>
                   <span className="ob-stepnum" aria-hidden="true">{i + 1}</span><span className="ob-stepname">{stepLabel(i)}</span>
                 </button>
               </li>

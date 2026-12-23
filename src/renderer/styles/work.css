@@ -77,6 +77,7 @@
 
 /* Cài đặt */
 .wk-set-api { display: flex; flex-direction: column; gap: var(--ai-sp-2); min-width: 0; }
+.wk-set-api > button { align-self: flex-start; }
 .wk-set-warn { padding: var(--ai-sp-2) var(--ai-sp-3); border-radius: var(--ai-r-sm); background: var(--ai-warning-soft); color: var(--ai-fg); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); line-height: var(--ai-lh-body); }
 .wk-set-line { display: flex; align-items: center; justify-content: space-between; gap: var(--ai-sp-3); flex-wrap: wrap; font-size: calc(var(--ai-fs-body) * var(--ai-text-scale)); color: var(--ai-fg); }
 

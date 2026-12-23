@@ -35,7 +35,8 @@
 /* Hướng dẫn tiền tố khi ô rỗng */
 .lnc-guide { flex: none; display: flex; flex-direction: column; gap: var(--ai-sp-1); padding: var(--ai-sp-2) var(--ai-sp-4) var(--ai-sp-3); border-top: 1px solid var(--ai-line); }
 .lnc-guide-title { color: var(--ai-fg-muted); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale) + 1px); padding: 0 var(--ai-sp-1); }
-.lnc-guide-list { display: flex; flex-wrap: wrap; gap: var(--ai-sp-2); }
+/* Lưới đều cột: 6 tiền tố xếp 3 × 2 (chữ lớn tự về 2 hoặc 1 cột), không để lẻ một nút ở hàng dưới. */
+.lnc-guide-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(11.5rem * var(--ai-text-scale))), 1fr)); gap: var(--ai-sp-2); }
 .lnc-guide-btn { display: inline-flex; align-items: center; gap: var(--ai-sp-2); min-height: var(--ai-hit); padding: 0 var(--ai-sp-3); border: 1px solid var(--ai-line); border-radius: var(--ai-r-md); background: var(--ai-surface-2); color: var(--ai-fg); font: inherit; font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale) + 1px); cursor: pointer; }
 .lnc-guide-btn:hover { background: var(--ai-surface-hover); }
 .lnc-guide-btn kbd { font-family: var(--ai-font-mono); color: var(--ai-fg); }

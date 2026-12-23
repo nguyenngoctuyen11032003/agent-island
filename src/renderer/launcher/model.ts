@@ -187,12 +187,15 @@ export function lncKey(e: LncKeyEvent, c: LncKeyCtx): LncKeyAction {
 export const canAlt = (row: LauncherRow | undefined, legacy: boolean): boolean => !!row && (!!row.altHint || (legacy && (row.group === "files" || row.group === "apps")));
 
 // ───────────────────────── Trạng thái vùng kết quả ─────────────────────────
-export type LncView = "draft" | "results" | "error" | "loading" | "none" | "empty" | "pending";
-export function viewOf(s: { typed: string; settled: boolean; count: number; error: boolean; slow: boolean; indexing: boolean; draft: boolean }): LncView {
+export type LncView = "draft" | "results" | "error" | "loading" | "none" | "empty" | "pending" | "hint";
+/** Chế độ soạn (tiền tố = t n m c): chưa ra dòng nào nghĩa là CHƯA GÕ ĐỦ, phải gợi ý cách gõ chứ không báo "không có kết quả". */
+export const HINT_KEY = { calc: "hintCalc", task: "hintTask", note: "hintNote", mail: "hintMail", event: "hintEvent" } as const;
+export function viewOf(s: { typed: string; settled: boolean; count: number; error: boolean; slow: boolean; indexing: boolean; draft: boolean; mode?: LauncherMode }): LncView {
   if (s.error) return "error";
   if (s.draft) return "draft";
   if (s.count > 0) return "results";
   if (!s.typed) return "empty";
+  if (s.mode && s.mode in HINT_KEY) return "hint";
   if (!s.settled) return s.slow ? "loading" : "pending";
   return s.indexing ? "loading" : "none";
 }

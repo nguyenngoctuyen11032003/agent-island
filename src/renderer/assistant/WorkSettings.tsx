@@ -41,7 +41,7 @@ export function WorkSettings(c: SettingsCtx): ReactNode {
         <Row title={t("sCuNote")} note />
       </Group>
       <Group title={t("sApi")}>
-        <Row title={t("sApi")} desc={t("sApiD")} stack>
+        <Row title={t("sApiRow")} stack>
           <ApiBlock t={t} w={w} hasKey={c.d.hasApiKey} saveApi={(p) => void saveApi(p)} />
         </Row>
       </Group>

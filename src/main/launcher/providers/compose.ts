@@ -49,13 +49,14 @@ export const eventDraftProvider: LauncherProvider = {
     if (!f.title) return [];
     const fields = eventFieldsToRecord(f);
     if (f.date && f.time) fields.start = `${f.date}T${f.time}`;
+    if (!f.time) delete fields.durationMin; // chưa có giờ: là sự kiện cả ngày (hoặc chưa rõ ngày), thời lượng mặc định 30 phút không có nghĩa
     const { deps } = ctx;
     const when = [f.date, f.time].filter(Boolean).join(" ");
     // Ngày dạng a/b nhập nhằng (3/4): nói rõ đã hiểu thế nào để người dùng sửa trước khi xác nhận.
     const orderNote = f.dateAmbiguous ? ` · ${f.dateOrder === "md" ? msg(ctx.vi, "đọc là tháng/ngày", "read as month/day") : msg(ctx.vi, "đọc là ngày/tháng", "read as day/month")}` : "";
     return [{
       title: msg(ctx.vi, `Sự kiện: ${clip(f.title)}`, `Event: ${clip(f.title)}`),
-      sub: when ? `${when} · ${f.durationMin} ${msg(ctx.vi, "phút", "min")}${orderNote}` : msg(ctx.vi, "Chưa rõ ngày giờ: thêm vào câu gõ (vd 3pm mai)", "No date/time yet: add one (e.g. 3pm tomorrow)"),
+      sub: when ? `${when} · ${f.time ? `${f.durationMin} ${msg(ctx.vi, "phút", "min")}` : msg(ctx.vi, "cả ngày", "all day")}${orderNote}` : msg(ctx.vi, "Chưa rõ ngày giờ: thêm vào câu gõ (vd 3pm mai)", "No date/time yet: add one (e.g. 3pm tomorrow)"),
       icon: "calendar", hint: msg(ctx.vi, "Xác nhận", "Confirm"), score: 100,
       needsConfirm: true, draft: { kind: "event", fields, needsConfirm: true },
       run: async () => (deps.confirmEvent ? toResult(await deps.confirmEvent(fields)) : { ok: false, message: msg(ctx.vi, "Lịch chưa được kết nối.", "Calendar is not connected.") }),

@@ -1,5 +1,5 @@
 /** Nguồn "trả lời ngay": tính toán, đổi đơn vị, giờ các múi giờ, hẹn giờ, giao việc cho agent, tìm web. */
-import { calculate, formatNumber, looksLikeMath, parseAgent, parseKind, parseTimer, parseWeb, searchUrl } from "../../../core/launcher";
+import { ambiguousNumber, calculate, formatNumber, type Dot3, looksLikeMath, parseAgent, parseKind, parseTimer, parseWeb, searchUrl } from "../../../core/launcher";
 import { convertUnits } from "../../../core/lnc-units";
 import { parseZoneQuery } from "../../../core/lnc-zones";
 import type { LauncherHit, LauncherProvider } from "../types";
@@ -10,10 +10,16 @@ export const calcProvider: LauncherProvider = {
   search(ctx) {
     const t = ctx.text;
     if (!t || (ctx.mode === "search" && !looksLikeMath(t))) return [];
-    const v = calculate(t);
-    if (v === null) return [];
-    const out = formatNumber(v);
-    return [{ title: `= ${out}`, sub: `${t} · ${msg(ctx.vi, "Enter để chép kết quả", "Enter to copy the result")}`, icon: "calc", hint: msg(ctx.vi, "Chép", "Copy"), score: 100, run: () => { ctx.deps.copyText(out); return { ok: true }; } }];
+    // "12.500*3" đọc được hai cách: hiện CẢ HAI và nói rõ đã hiểu thế nào; cách quen thuộc của ngôn ngữ đang dùng đứng trước.
+    const odd = ambiguousNumber(t);
+    const ways: Dot3[] = odd ? (ctx.vi ? ["thousands", "decimal"] : ["decimal", "thousands"]) : ["decimal"];
+    return ways.flatMap((way, i): LauncherHit[] => {
+      const v = calculate(t, way);
+      if (v === null) return [];
+      const out = formatNumber(v);
+      const read = odd ? ` · ${msg(ctx.vi, `${odd} là ${formatNumber(Number(way === "thousands" ? odd.replace(".", "") : odd))}`, `reading ${odd} as ${formatNumber(Number(way === "thousands" ? odd.replace(".", "") : odd))}`)}` : "";
+      return [{ title: `= ${out}`, sub: `${t}${read} · ${msg(ctx.vi, "Enter để chép kết quả", "Enter to copy the result")}`, icon: "calc", hint: msg(ctx.vi, "Chép", "Copy"), score: 100 - i, run: () => { ctx.deps.copyText(out); return { ok: true }; } }];
+    });
   },
 };
 

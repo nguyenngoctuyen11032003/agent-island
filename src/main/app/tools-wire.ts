@@ -14,7 +14,8 @@ import { bindQuickDeps } from "../features/qt";
 import { getInbox } from "../modules/inbox";
 import { getClipService } from "../modules/clipboard";
 import { launcherVisible, prefillLauncher, toggleLauncher } from "../launcher";
-import { ctx, mods } from "./context";
+import { ctx, mods, modOn } from "./context";
+import { getCalendarService } from "../modules/calendar";
 import { pushNotification } from "../modules/notifications";
 import { rendererUrl } from "./windows";
 
@@ -35,8 +36,8 @@ export function wireTools(): void {
   };
   configureNote({ openQuickCapture });
 
-  // Việc cần làm: nguồn ngoài chỉ chạy khi có token (engine lịch chưa lộ token → "cần đăng nhập", không gọi mạng).
-  configureTasks({ getTokenFor: async () => null, fetch: (url, init) => net.fetch(url, init) });
+  // Việc cần làm: nguồn ngoài dùng tài khoản đã đăng nhập ở mục Lịch; module Lịch tắt hoặc chưa đăng nhập → null ("cần đăng nhập", không gọi mạng).
+  configureTasks({ getTokenFor: async (s) => (modOn("calendar") ? getCalendarService().taskToken(s === "google" ? "google" : "graph") : null), fetch: (url, init) => net.fetch(url, init) });
 
   // Nhắc: toast riêng của feature rmd bị thay bằng thông báo island (qua module Thông báo); tắt module thì rơi về toast Windows.
   configureRmd({

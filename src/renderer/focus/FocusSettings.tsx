@@ -34,7 +34,7 @@ export function FocusSettingsView({ t, settings, onSettings }: { t: Tl; settings
         <SettingRow label={t("sWeekly")} description={t("sWeeklyDesc")} disabled={!settings.enabled} control={<Toggle label={t("sWeekly")} checked={settings.weeklyStats} disabled={!settings.enabled} onChange={(v) => set({ weeklyStats: v })} />} />
         <SettingRow label={t("sGoal")} description={t("sGoalDesc")} disabled={!settings.enabled} controlId="fcs-goal"
           control={<span className="fcs-goal-ctl"><input id="fcs-goal" aria-label={t("sGoal")} className="fcs-input fcs-input-num" type="number" inputMode="numeric" min={0} max={GOAL_MAX} step={5} value={settings.dailyGoalMin} disabled={!settings.enabled}
-            onChange={(e) => { const n = Number(e.target.value); if (Number.isFinite(n)) set({ dailyGoalMin: Math.max(0, Math.min(GOAL_MAX, Math.round(n))) }); }} /><span className="fcs-unit">{t("sGoalUnit", { n: settings.dailyGoalMin })}</span></span>} />
+            onChange={(e) => { const n = Number(e.target.value); if (Number.isFinite(n)) set({ dailyGoalMin: Math.max(0, Math.min(GOAL_MAX, Math.round(n))) }); }} /><span className="fcs-unit">{t("sGoalUnit")}</span></span>} />
         <SettingRow label={t("sBlock")} description={t("sBlockDesc")} disabled={!settings.enabled} controlId="fcs-block" control={<span className="fcs-note">{t("sBlockCount", { n: apps.length, max: MAX_APPS })}</span>}>
           <textarea id="fcs-block" aria-label={t("sBlock")} className="fcs-input fcs-textarea" rows={4} value={text} placeholder={t("sBlockPlaceholder")} spellCheck={false} autoComplete="off" disabled={!settings.enabled}
             onChange={(e) => { setText(e.target.value); set({ blockApps: parseAppsText(e.target.value) }); }} />

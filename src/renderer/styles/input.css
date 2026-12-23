@@ -19,15 +19,15 @@
 
 /* ---- Trang Cài đặt ---- */
 .inp-settings { display: flex; flex-direction: column; gap: var(--ai-sp-4); }
-.inp-h { margin: 0 0 var(--ai-sp-1); color: var(--ai-fg); font-size: var(--ai-fs-title); font-weight: var(--ai-fw-semibold); }
-.inp-note { margin: 0 0 var(--ai-sp-3); color: var(--ai-fg-muted); font-size: var(--ai-fs-body); line-height: var(--ai-lh-body); }
-.inp-row { display: flex; align-items: center; justify-content: space-between; gap: var(--ai-sp-4); padding: var(--ai-sp-3) 0; border-top: 1px solid var(--ai-line); }
+.inp-h { margin: 0 0 var(--ai-sp-1); color: var(--ai-fg); font-size: calc(var(--ai-fs-title) * var(--ai-text-scale)); font-weight: var(--ai-fw-semibold); }
+.inp-note { margin: 0 0 var(--ai-sp-3); color: var(--ai-fg-muted); font-size: calc(var(--ai-fs-body) * var(--ai-text-scale)); line-height: var(--ai-lh-body); }
+.inp-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ai-sp-2) var(--ai-sp-4); padding: var(--ai-sp-3) 0; border-top: 1px solid var(--ai-line); }
 .inp-row:first-of-type { border-top: 0; }
-.inp-row-text { flex: 1 1 auto; min-width: 0; }
-.inp-row-title { color: var(--ai-fg); font-size: var(--ai-fs-body); font-weight: var(--ai-fw-medium); }
-.inp-row-desc { margin-top: var(--ai-sp-1); color: var(--ai-fg-muted); font-size: var(--ai-fs-caption); line-height: var(--ai-lh-body); }
+.inp-row-text { flex: 1 1 15em; min-width: 0; }
+.inp-row-title { color: var(--ai-fg); font-size: calc(var(--ai-fs-body) * var(--ai-text-scale)); font-weight: var(--ai-fw-medium); }
+.inp-row-desc { margin-top: var(--ai-sp-1); color: var(--ai-fg-muted); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); line-height: var(--ai-lh-body); }
 .inp-row-ctl { flex: none; display: flex; align-items: center; }
-.inp-warn { margin: var(--ai-sp-2) 0 0; color: var(--ai-warning); font-size: var(--ai-fs-caption); line-height: var(--ai-lh-body); }
+.inp-warn { margin: var(--ai-sp-2) 0 0; color: var(--ai-warning); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); line-height: var(--ai-lh-body); }
 
 @media (forced-colors: active) {
   .inp-kbd { border-color: ButtonText; background: ButtonFace; color: ButtonText; }

@@ -89,7 +89,7 @@ export const NET_CALL_SITES: Readonly<Record<string, CallSite>> = {
   "src/main/calendar/http.ts": { primitives: ["http-request"], rows: ["cal_google", "cal_graph", "cal_caldav"], why: "HTTP cho nhà cung cấp lịch có tài khoản" },
   "src/main/calendar/oauth.ts": { primitives: ["listen"], rows: ["cal_google", "cal_graph"], why: "cổng loopback 127.0.0.1 nhận mã đăng nhập OAuth, đóng ngay sau khi xong" },
   "src/main/modules/calendar.ts": { primitives: ["fetch", "http-request"], rows: ["cal_ical"], why: "tải link iCal do bạn dán (chỉ https)" },
-  "src/main/app/tools-wire.ts": { primitives: ["fetch"], rows: ["tasks_google", "tasks_ms"], why: "net.fetch cho Google Tasks/Microsoft To Do (chưa có token nên chưa gọi)" },
+  "src/main/app/tools-wire.ts": { primitives: ["fetch"], rows: ["tasks_google", "tasks_ms"], why: "net.fetch cho Google Tasks/Microsoft To Do (token của tài khoản ở mục Lịch; chưa đăng nhập thì không gọi)" },
   "src/main/tasks/http.ts": { primitives: ["fetch"], rows: ["tasks_google", "tasks_ms"], why: "adapter việc cần làm" },
   "src/main/tasks/service.ts": { primitives: ["fetch"], rows: ["tasks_google", "tasks_ms"], why: "adapter việc cần làm" },
   "src/main/tasks/types.ts": { primitives: ["fetch"], rows: ["tasks_google", "tasks_ms"], why: "kiểu `fetch` truyền vào adapter (không gọi)" },

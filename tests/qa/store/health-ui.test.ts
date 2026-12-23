@@ -105,6 +105,11 @@ describe("model", () => {
     expect(formatAgo(10_000_000, 10_000_000 - 5 * 60_000, t)).toBe("5 phút trước");
     expect(formatAgo(10_000_000, 10_000_000 + 99_000, t)).toBe("vừa xong"); // đồng hồ lệch về tương lai
   });
+  it("vượt mục tiêu RAM/số tiến trình lúc rảnh chỉ là lưu ý (trang đo khi cửa sổ Cài đặt đang mở), không báo có lỗi phải sửa", () => {
+    const usage = [{ id: "ram-total" as const, level: "bad" as const, value: 900, limit: 150 }, { id: "process-count" as const, level: "warn" as const, value: 6, limit: 4 }];
+    expect(levelOf(usage)).toBe("usage");
+    expect(levelOf([...usage, { id: "module-error", level: "bad", subject: "x" }])).toBe("bad");
+  });
   it("levelOf", () => {
     expect(levelOf([])).toBe("ok"); expect(levelOf([{ id: "fps-low", level: "warn" }])).toBe("warn"); expect(levelOf([{ id: "fps-low", level: "warn" }, { id: "module-error", level: "bad" }])).toBe("bad");
   });

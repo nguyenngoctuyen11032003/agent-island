@@ -91,3 +91,14 @@ describe("công cụ điều khiển máy mới (D-T): allowlist chỉ THÊM, kh
     for (const bad of ["Bash(*)", "Edit", "mcp__evil__clipboard", "mcp__agent-island-cu__Clipboard", "mcp__agent-island-cu__wait-for", "mcp__agent-island-cu__../x"]) expect(agentUnsafeReasons("claude", ["--allowedTools", bad]).some((x) => x.startsWith("--allowedTools")), bad).toBe(true);
   });
 });
+
+describe("describeProviderSafety: mô tả theo ngôn ngữ giao diện", () => {
+  it("lang en: không còn chữ tiếng Việt ở mọi nhánh, phần suy ra từ đối số giữ nguyên", () => {
+    const cases = [["claude", {}], ["claude", { web: true }], ["claude", { args: ["-p"] }], ["codex", {}], ["codex", { web: true }], ["codex", { args: ["exec", "-s", "danger-full-access"] }]] as const;
+    for (const [id, o] of cases) {
+      const en = describeProviderSafety(id, { ...o, lang: "en" }), vi = describeProviderSafety(id, o);
+      expect(`${en.note} ${en.tools.join(" ")}`).not.toMatch(/[ạảãàáâấầẩẫậăắằẳẵặđêếềểễệôốồổỗộơớờởỡợưứừửữựíìỉĩịúùủũụýỳỷỹỵ]/i);
+      expect([en.sandbox, en.webSearch, en.violations, en.tools.length]).toEqual([vi.sandbox, vi.webSearch, vi.violations, vi.tools.length]);
+    }
+  });
+});

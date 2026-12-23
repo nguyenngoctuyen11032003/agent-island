@@ -104,6 +104,8 @@ const SENSITIVE_PATTERNS: readonly RegExp[] = [
 /** Chuỗi trông giống bí mật, đường dẫn, địa chỉ hay tài khoản: không bao giờ xuất, không bao giờ nhập. */
 export function looksSensitive(s: string): boolean {
   if (s.length > MAX_STRING) return true;
+  // Phím tắt dài ("CommandOrControl+Alt+Shift+Space" = 32 ký tự liền) không phải khóa: từng bị rơi khi xuất/nhập vì mẫu "chuỗi đặc dài" bên dưới.
+  if (s.includes("+") && isValidAccelerator(s)) return false;
   if (SENSITIVE_PATTERNS.some((re) => re.test(s))) return true;
   try { return redact(s) !== s; } catch { return true; }
 }

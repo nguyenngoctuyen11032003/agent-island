@@ -12,7 +12,7 @@ import { useConnectSystem } from "./useConnectSystem";
 export function StepDone({ ctx }: { ctx: StepCtx }) {
   const { t, state, view } = ctx;
   const sys = useConnectSystem(ctx);
-  const sum = tabSummary(state.presets);
+  const sum = tabSummary(state.presets, { agents: state.agents });
   const tabs = [...sum.always, ...sum.chosen];
   const counts = connectCounts(sys.plan);
   const titleOf: Record<string, OnbKey> = { autostart: "aTitle", claude: "kTitle", codex: "xTitle", notif: "nTitle", mic: "mTitle", calendar: "lTitle", inbox: "iTitle" };

@@ -3,7 +3,7 @@ import { ErrorState, Skeleton } from "./design";
 import { Icon } from "./icons";
 import { DraftCard, Guide, ModeChip, ResultList, optionId } from "./launcher/LauncherParts";
 import { makeLt } from "./launcher/i18n";
-import { detectPrefix, lncKey, viewOf } from "./launcher/model";
+import { detectPrefix, HINT_KEY, lncKey, viewOf } from "./launcher/model";
 import { useLauncher } from "./launcher/useLauncher";
 import { useLauncherEnv } from "./launcher/useLauncherEnv";
 
@@ -30,14 +30,14 @@ export function Launcher() {
   const settled = s.resQ === s.q;
   const draft = s.res?.draft;
   const count = s.flat.rows.length;
-  const view = viewOf({ typed, settled, count, error: s.error !== null, slow: s.slow, indexing: !!s.res?.indexing, draft: !!draft });
-  const selRow = view === "results" ? s.flat.rows[Math.min(s.sel, count - 1)] : undefined;
   const prefix = detectPrefix(s.q);
+  // Chip: ưu tiên chế độ do main trả về khi kết quả đúng của câu đang gõ; chưa về thì đoán theo tiền tố để phản hồi tức thì.
+  const mode = settled && s.res ? s.res.mode : prefix?.mode ?? "search";
+  const view = viewOf({ typed, settled, count, error: s.error !== null, slow: s.slow, indexing: !!s.res?.indexing, draft: !!draft, mode });
+  const selRow = view === "results" ? s.flat.rows[Math.min(s.sel, count - 1)] : undefined;
   // Danh sách cuộn được khi chữ lớn / màn hình thấp: dòng chọn bằng phím luôn phải trong tầm nhìn.
   const selId = selRow?.id;
   useEffect(() => { if (selId !== undefined) document.getElementById(optionId(Math.min(s.sel, count - 1)))?.scrollIntoView({ block: "nearest" }); }, [selId, s.sel, count]);
-  // Chip: ưu tiên chế độ do main trả về khi kết quả đúng của câu đang gõ; chưa về thì đoán theo tiền tố để phản hồi tức thì.
-  const mode = settled && s.res ? s.res.mode : prefix?.mode ?? "search";
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     const a = lncKey({ key: e.key, shiftKey: e.shiftKey, altKey: e.altKey, ctrlKey: e.ctrlKey, metaKey: e.metaKey, isComposing: e.nativeEvent.isComposing, keyCode: e.keyCode },
@@ -67,6 +67,7 @@ export function Launcher() {
     : view === "draft" ? t("srDraft")
     : view === "results" ? (count === 1 ? t("srCountOne") : t("srCount", { n: count }))
     : view === "none" ? t("srNone")
+    : view === "hint" ? t(HINT_KEY[mode as keyof typeof HINT_KEY])
     : view === "loading" && s.res?.indexing ? t("srIndexing") : "";
 
   const note = s.res?.note || (s.res?.indexing && view === "results" ? t("indexingShort") : "");
@@ -90,6 +91,7 @@ export function Launcher() {
 
       {view === "draft" && draft && <DraftCard draft={draft} t={t} ready={settled} busy={s.running} confirmRef={confirmBtn} onConfirm={() => void ctl.confirmDraft()} onEdit={focusInput} />}
       {view === "empty" && <Guide t={t} onFill={fill} />}
+      {view === "hint" && <div className="lnc-note">{t(HINT_KEY[mode as keyof typeof HINT_KEY])}</div>}
       {view === "loading" && <div className="lnc-state"><Skeleton rows={3} label={s.res?.indexing && typed ? t("indexing") : t("loading")} />{s.res?.indexing && typed && <div className="lnc-note">{t("indexing")}</div>}</div>}
       {view === "none" && <div className="lnc-state"><div className="ai-state ai-empty" role="status"><p className="ai-state-title">{t("noneTitle", { q: typed })}</p><p className="ai-state-hint">{t("noneHint")}</p></div></div>}
       {view === "error" && <div className="lnc-state"><ErrorState title={t("errTitle")} detail={s.error ?? undefined} fix={t("errFix")} retryLabel={t("retry")} onRetry={() => ctl.retry()} /></div>}
@@ -103,7 +105,8 @@ export function Launcher() {
             {results && (s.res?.groups.length ?? 0) >= 2 && <span><kbd>{t("keyTab")}</kbd>{t("kGroup")}</span>}
             {results && <span><kbd>{t("keyEnter")}</kbd>{selRow?.hint || t("kRun")}</span>}
             {results && selRow?.altHint && <span><kbd>{t("keyCtrlEnter")}</kbd>{selRow.altHint}</span>}
-            <span><kbd>{t("keyEsc")}</kbd>{s.q ? t("kClear") : t("kClose")}</span>
+            {view === "draft" && settled && <span><kbd>{t("keyEnter")}</kbd>{confirmFocused ? t("kConfirm") : t("kToConfirm")}</span>}
+            <span><kbd>{t("keyEsc")}</kbd>{confirmFocused ? t("kBack") : s.q ? t("kClear") : t("kClose")}</span>
           </>}
       </div>
     </div>

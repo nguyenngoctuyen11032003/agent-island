@@ -48,7 +48,7 @@
 .rmd-item-act { flex: none; display: flex; flex-wrap: wrap; gap: var(--ai-sp-1); }
 
 /* ---- Cài đặt ---- */
-.rmd-settings-note { margin: 0; color: var(--ai-fg-muted); font-size: var(--ai-fs-caption); line-height: var(--ai-lh-body); }
+.rmd-settings-note { margin: 0; color: var(--ai-fg-muted); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); line-height: var(--ai-lh-body); }
 
 @media (forced-colors: active) {
   .rmd-input, .rmd-pv, .rmd-item { border-color: CanvasText; background: Canvas; color: CanvasText; }

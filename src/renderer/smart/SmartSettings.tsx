@@ -63,7 +63,7 @@ export function SmartSettingsView({ t, settings, onSettings, status, fullscreen,
   const modeLabel = (m: SmartOverrideMode) => (m === "orb" ? t("modeOrb") : m === "hidden" ? t("modeHidden") : t("modeNormal"));
   return (
     <section className="smt-settings" aria-labelledby={`${baseId}-title`}>
-      <h3 id={`${baseId}-title`} className="smt-title ai-sr">{t("title")}</h3>
+      <h3 id={`${baseId}-title`} className="smt-title">{t("title")}</h3>
       <p className="smt-note">{t("intro")}</p>
       <Card as="section">
         <SettingRow label={t("enabled")} description={t("enabledDesc")} control={<Toggle label={t("enabled")} checked={settings.enabled} onChange={(v) => set({ enabled: v })} />} />

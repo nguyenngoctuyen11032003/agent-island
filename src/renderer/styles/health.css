@@ -38,7 +38,8 @@
 .hl-diag-opts { display: flex; align-items: center; gap: var(--ai-sp-3); margin-top: var(--ai-sp-3); }
 .hl-diag-label { font-size: calc(var(--ai-fs-body) * var(--ai-text-scale)); color: var(--ai-fg); }
 .hl-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--ai-sp-3); margin-top: var(--ai-sp-4); }
-.hl-result { margin-top: var(--ai-sp-3); min-height: var(--ai-hit-sm); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); color: var(--ai-fg-muted); overflow-wrap: anywhere; }
+.hl-result:empty, .hl-preview:empty { display: none; }
+.hl-result { margin-top: var(--ai-sp-3); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); color: var(--ai-fg-muted); overflow-wrap: anywhere; }
 .hl-ok { color: var(--ai-success-fg); }
 .hl-bad { color: var(--ai-danger-fg); }
 .hl-preview { margin-top: var(--ai-sp-2); min-width: 0; }

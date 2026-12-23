@@ -46,16 +46,17 @@ export function killOwnTree(child) {
  * @param {string} [o.exe]          mặc định electron của worktree (bản đóng gói: truyền đường dẫn exe, không kèm ROOT). Biến E2E_EXE: chạy kịch bản sẵn có trên bản đóng gói.
  * @param {Record<string,string>} [o.files]  tệp tạo sẵn trong thư mục tạm (đường dẫn tương đối)
  * @param {boolean} [o.keepTmp]
+ * @param {object} [o.iso]          mở LẠI app trên thư mục tạm của lượt trước (`app.iso`, lượt đó phải chạy với keepTmp): kiểm dữ liệu còn nguyên sau khi khởi động lại
  */
-export async function launchApp({ config = {}, language = "vi", extraEnv = {}, extraArgs = [], exe, files = {}, keepTmp = false, prefix = "ai-e2e-", waitWindow = true, minimal = false, allowEnv = [], log = () => {} } = {}) {
+export async function launchApp({ config = {}, language = "vi", extraEnv = {}, extraArgs = [], exe, files = {}, keepTmp = false, prefix = "ai-e2e-", waitWindow = true, minimal = false, allowEnv = [], iso: again = null, log = () => {} } = {}) {
   exe ??= process.env.E2E_EXE || undefined;
   // Bản đóng gói tự ghi mục tự khởi động vào HKCU\…\Run của máy thật: dấu portable tắt việc đó.
   if (exe && exe !== electronExe()) extraEnv = { PORTABLE_EXECUTABLE_FILE: exe, ...extraEnv };
   const packaged = !!exe;
   if (!packaged) assertBuilt();
-  const port = await freePort();
+  const port = again?.config.port ?? await freePort();
   const cdpPort = await freePort();
-  const iso = makeIsolation({ prefix, config, port, language, files, minimal });
+  const iso = again ?? makeIsolation({ prefix, config, port, language, files, minimal });
   const env = buildEnv(process.env, iso, { extra: extraEnv });
   const args = [...(packaged ? [] : [ROOT]), `--user-data-dir=${iso.userData}`, `--remote-debugging-port=${cdpPort}`, "--remote-allow-origins=*", ...extraArgs];
   try { assertIsolated(env, args, iso.tmp, { realHome: REAL_HOME_DIRS(), allow: allowEnv }); } catch (e) { iso.cleanup(); throw e; }

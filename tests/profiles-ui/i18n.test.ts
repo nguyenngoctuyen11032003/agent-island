@@ -35,7 +35,7 @@ describe("i18n profiles", () => {
     for (const k of refs) expect(tpMaybe("vi", k), k).not.toBeNull();
   });
   it("không có khóa mồ côi: mỗi khóa được dùng trong mã nguồn (trực tiếp hoặc theo tiền tố động)", () => {
-    const dynamic = ["because_", "sig_", "pol_", "pf_", "ovBtn_", "dur_", "day_", "dayFull_", "err_", "ac_what_"];
+    const dynamic = ["because_", "sig_", "pol_", "pf_", "ovBtn_", "dur_", "day_", "dayFull_", "err_", "ac_what_", "ic_", "bi_"];
     const unused = Object.keys(dict.vi).filter((k) => !SRC.includes(`"${k}"`) && !dynamic.some((p) => k.startsWith(p) && SRC.includes(`\`${p}`)));
     expect(unused).toEqual([]);
   });

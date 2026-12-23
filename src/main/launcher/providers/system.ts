@@ -15,12 +15,14 @@ export function appsProvider(): LauncherProvider {
   return {
     id: "apps", group: "apps", modes: ["search"],
     search(ctx) {
-      if (!ctx.text || parseKind(ctx.text)) return [];
+      if (!ctx.text) return [];
       const q = fold(ctx.text).trim();
+      // "code", "photos", "music" vừa là loại tệp vừa là tên ứng dụng: vẫn tìm ứng dụng, nhưng chỉ nhận khớp từ đầu một từ (không khớp mờ).
+      const min = parseKind(ctx.text) ? 50 : 1;
       const hits: Array<{ s: number; len: number; hit: LauncherHit }> = [];
       for (const e of ctx.deps.apps()) {
         const s = fuzzyScoreFolded(e.folded, q);
-        if (s <= 0) continue;
+        if (s < min) continue;
         hits.push({ s, len: e.folded.length, hit: { title: e.name, sub: msg(ctx.vi, "Ứng dụng", "Application"), icon: "app", hint: msg(ctx.vi, "Mở", "Open"), altHint: msg(ctx.vi, "Hiện trong thư mục", "Show in folder"), score: s, key: `app:${e.path.toLowerCase()}`, dedupe: e.name.toLowerCase(), run: openOrReveal(ctx, e.path) } });
       }
       return hits.sort((a, b) => b.s - a.s || a.len - b.len).slice(0, 6).map((x) => x.hit);
@@ -86,11 +88,15 @@ export function commandsProvider(): LauncherProvider {
       if (!deps.runCommand) return [];
       const inMode = ctx.mode === "command";
       if (!inMode && ctx.text.trim().length < 2) return [];
-      const ms = matchCommands(ctx.text, inMode ? 1 : 70).filter((m) => deps.commandAvailable?.(m.def.id) !== false);
+      const ms = matchCommands(ctx.text, inMode ? 1 : 70).filter((m) => (inMode || m.score >= (m.def.minSearch ?? 0)) && deps.commandAvailable?.(m.def.id) !== false);
       return ms.slice(0, inMode ? 8 : 3).map((m): LauncherHit => {
         const base = msg(ctx.vi, m.def.vi, m.def.en);
+        let armed = !m.def.confirm;
         const title = m.arg !== undefined ? `${base} ${m.arg} ${msg(ctx.vi, "phút", "min")}` : base;
-        return { title, sub: msg(ctx.vi, "Lệnh island", "Island command"), icon: m.def.icon, hint: msg(ctx.vi, "Chạy", "Run"), score: m.score, key: `cmd:${m.def.id}`, run: async () => toResult(await deps.runCommand!(m.def.id, m.arg)) };
+        return { title, sub: msg(ctx.vi, "Lệnh island", "Island command"), icon: m.def.icon, hint: msg(ctx.vi, "Chạy", "Run"), score: m.score, key: `cmd:${m.def.id}`, run: async () => {
+          if (!armed) { armed = true; return { ok: false, message: msg(ctx.vi, m.def.confirm!.vi, m.def.confirm!.en) }; }
+          return toResult(await deps.runCommand!(m.def.id, m.arg));
+        } };
       });
     },
   };

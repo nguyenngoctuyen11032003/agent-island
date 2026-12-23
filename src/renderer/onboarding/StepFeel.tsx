@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import type { Scheme } from "../../core/m7-types";
 import { Button, Card, Toggle } from "../design";
+import { LangContext } from "../i18n";
 import { PlacementSettings, type UiPlacement } from "../placement";
 import { errorText } from "./call";
 import type { StepCtx } from "./ctx";
@@ -44,9 +45,12 @@ export function StepFeel({ ctx }: { ctx: StepCtx }) {
       <p className="ob-lead">{t("fLead")}</p>
 
       <div className="ob-place">
-        <PlacementSettings placement={view.ui.placement as UiPlacement} display={view.display}
-          onPlacement={(placement) => { void ctx.save({ features: { ui: { placement } } }).catch((e) => setErr(errorText(e, t("fSaveErr")))); }}
-          onDisplay={(display) => { void ctx.save({ display }).catch((e) => setErr(errorText(e, t("fSaveErr")))); }} />
+        {/* Hướng dẫn vẽ ngoài LangContext của Cài đặt: không cấp ngôn ngữ thì khối này luôn là tiếng Việt. */}
+        <LangContext.Provider value={ctx.lang}>
+          <PlacementSettings placement={view.ui.placement as UiPlacement} display={view.display}
+            onPlacement={(placement) => { void ctx.save({ features: { ui: { placement } } }).catch((e) => setErr(errorText(e, t("fSaveErr")))); }}
+            onDisplay={(display) => { void ctx.save({ display }).catch((e) => setErr(errorText(e, t("fSaveErr")))); }} />
+        </LangContext.Provider>
       </div>
 
       <Card as="section" className="ob-card" aria-label={t("delayTitle")}>

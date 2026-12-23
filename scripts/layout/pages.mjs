@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Harness ĐO BỐ CỤC các trang NGOÀI island (UX-C, vùng ux-layout-pages): mọi trang Cài đặt, Onboarding (5 bước), Launcher (các trạng thái).
+// Harness ĐO BỐ CỤC các trang NGOÀI island (UX-C, vùng ux-layout-pages): mọi trang Cài đặt, Onboarding (6 bước), Launcher (các trạng thái).
 // Chạy app ĐÃ BUILD (dist/) trong môi trường cô lập (scripts/e2e/lib/app.mjs: AGENT_ISLAND_HOME, --user-data-dir, CLAUDE_CONFIG_DIR,
 // CODEX_HOME… trỏ vào thư mục tạm; thoát bằng CDP Browser.close) và lái bằng CDP. Mỗi trang/trạng thái: đo bằng measureLayout
 // (scripts/layout/pages-measure.mjs: tràn ngang/cắt chữ, giao nhau, dính sát, hàng tràn thẻ, khoảng cách, lề hàng) và (tùy chọn) chụp ảnh.
@@ -10,6 +10,7 @@
 //
 // Tùy chọn: --langs vi,en  --schemes dark,light  --scales 100,150,200  --scenes settings,onboarding,launcher
 //           --only <chuỗi con của mã trạng thái, nhiều giá trị cách nhau dấu phẩy>  --shots none|bad|all (mặc định bad)  --out <thư mục>
+//           --size <rộng>x<cao>  (kích thước vùng nhìn của Cài đặt/Onboarding, ví dụ 560x440 = nhỏ nhất, 1920x1040 = rất rộng; mặc định: cửa sổ thật)
 //           --json <tệp>  --fail-on error|warn|never (mặc định never)  --keep (giữ dữ liệu tạm)  --dpr <số> (mặc định 1)  --quiet
 // Mã thoát: 0 đạt; 1 còn phát hiện ở mức --fail-on; 2 lỗi hạ tầng.
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -32,6 +33,7 @@ const OUT = resolve(opt("out", join(process.env.TEMP || ".", "ai-layout-pages"))
 const JSON_OUT = opt("json", "");
 const FAIL_ON = opt("fail-on", "never");
 const DPR = Number(opt("dpr", "1")) || 1;
+const SIZE = (() => { const m = /^(\d+)x(\d+)$/.exec(opt("size", "")); return m ? { width: +m[1], height: +m[2] } : null; })();
 const QUIET = flag("quiet");
 const log = (...a) => { if (!QUIET) console.log(...a); };
 
@@ -61,23 +63,27 @@ async function measure(c, opts = {}) {
   return c.eval(`(${measureLayout.toString()})(${JSON.stringify(opts)})`);
 }
 
-async function shot(c, file, scrollSel) {
+/** Đặt kích thước vùng nhìn cố định (--size, hoặc Launcher). */
+const setView = (c, v) => c.send("Emulation.setDeviceMetricsOverride", { width: v.width, height: v.height, deviceScaleFactor: DPR, mobile: false });
+
+/** `view`: kích thước đang được đặt cố định; chụp xong trả lại đúng nó (gỡ hẳn thì cửa sổ ẩn co dần sau mỗi ảnh khi màn hình phóng 125 %). */
+async function shot(c, file, scrollSel, view = SIZE) {
   // Chụp trọn nội dung cuộn: tạm nới chiều cao khung nhìn bằng phần cuộn còn thiếu của vùng cuộn.
   const m = JSON.parse(await c.eval(`JSON.stringify((() => { const e = ${scrollSel ? `document.querySelector(${JSON.stringify(scrollSel)})` : "null"}; return { w: innerWidth, h: innerHeight, extra: e ? Math.max(0, e.scrollHeight - e.clientHeight) : 0 }; })())`));
   const h = Math.min(m.h + m.extra, 6000);
-  await c.send("Emulation.setDeviceMetricsOverride", { width: m.w, height: h, deviceScaleFactor: DPR, mobile: false });
+  await setView(c, { width: view?.width ?? m.w, height: h });
   await sleep(250);
   await c.screenshot(file);
-  await c.send("Emulation.clearDeviceMetricsOverride");
+  if (view) await setView(c, view); else await c.send("Emulation.clearDeviceMetricsOverride");
   await sleep(120);
 }
 
-function record(r, c, shotFile, scrollSel) {
+function record(r, c, scrollSel, view = SIZE) {
   return (async () => {
     const bad = r.findings.some((f) => f.sev === "error") || (SHOTS === "all");
     if (SHOTS === "all" || (SHOTS === "bad" && bad)) {
       const f = join(OUT, r.id.replace(/[\\/:]/g, "_") + ".png");
-      try { await shot(c, f, scrollSel); r.shot = f; } catch (e) { r.shotErr = String(e.message ?? e); }
+      try { await shot(c, f, scrollSel, view); r.shot = f; } catch (e) { r.shotErr = String(e.message ?? e); }
     }
     records.push(r);
     const e = r.findings.filter((f) => f.sev === "error").length, w = r.findings.length - e;
@@ -101,7 +107,7 @@ async function openSettings(app, hash = "") {
   if (!s) throw new Error("Không mở được cửa sổ Cài đặt");
   await waitUntil(s, "document.readyState === 'complete' && !!document.head && !!document.body && !!window.island && !!document.getElementById('root')?.children.length", 20000);
   await prepare(s);
-  await s.send("Emulation.setFocusEmulationEnabled", { enabled: true }).catch(() => {});
+  if (SIZE) await setView(s, SIZE);
   return s;
 }
 
@@ -125,7 +131,7 @@ async function settingsScene(app, lang) {
         const m = await measure(s, { ignore: ["nav", "aside"] });
         // Đo riêng thanh bên (không bỏ qua) chỉ ở trang đầu mỗi cấu hình để khỏi lặp
         if (i === 0) { const side = await measure(s, { root: "nav, aside, .side, .sidebar" }).catch(() => null); if (side) for (const f of side.findings) m.findings.push({ ...f, at: "[thanh bên] " + f.at }); }
-        await record({ id, lang, scheme, scale, scene: "settings", page: labels[i], findings: m.findings, atoms: m.atoms }, s, null, ".pane");
+        await record({ id, lang, scheme, scale, scene: "settings", page: labels[i], findings: m.findings, atoms: m.atoms }, s, ".pane");
 
         // Trạng thái mở hết phần thu gọn (tùy chọn dưới công tắc, mục Nâng cao), kể cả phần lồng nhau; đo xong thì gập lại.
         let opened = 0;
@@ -134,7 +140,7 @@ async function settingsScene(app, lang) {
           await settle(s, ".pane");
           await s.eval("(document.querySelector('.pane'))?.scrollTo?.(0, 0)");
           const o = await measure(s, { ignore: ["nav", "aside"] });
-          await record({ id: `${lang}/settings-${num}-open/${scheme}/${scale}`, lang, scheme, scale, scene: "settings", page: `${labels[i]} (mở)`, findings: o.findings, atoms: o.atoms }, s, null, ".pane");
+          await record({ id: `${lang}/settings-${num}-open/${scheme}/${scale}`, lang, scheme, scale, scene: "settings", page: `${labels[i]} (mở)`, findings: o.findings, atoms: o.atoms }, s, ".pane");
           await s.eval("[...document.querySelectorAll('.pane :is(.opt-btn,.fold-h)[aria-expanded=true]')].reverse().forEach((x) => x.click())");
           await sleep(300);
         }
@@ -147,7 +153,7 @@ async function settingsScene(app, lang) {
         await sleep(500);
         await settle(s, ".pane");
         const m = await measure(s, { ignore: ["nav", "aside"] });
-        await record({ id, lang, scheme, scale, scene: "settings", page: name, findings: m.findings, atoms: m.atoms }, s, null, ".pane");
+        await record({ id, lang, scheme, scale, scene: "settings", page: name, findings: m.findings, atoms: m.atoms }, s, ".pane");
         await s.eval(`(() => { const i = document.querySelector('.sx-in'); if (!i) return; const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(i, ''); i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
         await sleep(250);
       }
@@ -174,24 +180,25 @@ async function onboardingScene(app, lang) {
       try { await main.eval("window.island.invoke('app:settings', '#welcome')"); } finally { main.close(); }
       await waitUntil(s, "!!document.querySelector('.ob')", 10000);
       await prepare(s);
-      for (let step = 1; step <= 5; step++) {
+      const steps = await s.eval("document.querySelectorAll('.ob-stepitem').length");
+      for (let step = 1; step <= steps; step++) {
         await waitUntil(s, `document.querySelector('.ob-stepitem.is-cur .ob-stepnum')?.textContent?.trim() === '${step}'`, 8000);
         await sleep(300);
         await settle(s, ".ob-main");
         const id = `${lang}/onboarding/${scheme}/${scale}/step-${step}`;
         if (wanted(id)) {
           const m = await measure(s, { root: ".ob" });
-          await record({ id, lang, scheme, scale, scene: "onboarding", page: `bước ${step}`, findings: m.findings, atoms: m.atoms }, s, null, ".ob-main");
+          await record({ id, lang, scheme, scale, scene: "onboarding", page: `bước ${step}`, findings: m.findings, atoms: m.atoms }, s, ".ob-main");
         }
         // Bước 2: thêm trạng thái đã chọn nhóm
         if (step === 2 && wanted(`${lang}/onboarding/${scheme}/${scale}/step-2-chosen`)) {
-          await s.eval("document.querySelector('.ob-preset')?.click()");
+          await s.eval("document.querySelector('.ob-preset:not([data-agents])')?.click()");
           await sleep(250);
           const m = await measure(s, { root: ".ob" });
-          await record({ id: `${lang}/onboarding/${scheme}/${scale}/step-2-chosen`, lang, scheme, scale, scene: "onboarding", page: "bước 2 (đã chọn)", findings: m.findings, atoms: m.atoms }, s, null, ".ob-main");
-          await s.eval("document.querySelector('.ob-preset.is-on')?.click()");
+          await record({ id: `${lang}/onboarding/${scheme}/${scale}/step-2-chosen`, lang, scheme, scale, scene: "onboarding", page: "bước 2 (đã chọn)", findings: m.findings, atoms: m.atoms }, s, ".ob-main");
+          await s.eval("document.querySelector('.ob-preset.is-on:not([data-agents])')?.click()");
         }
-        if (step < 5) {
+        if (step < steps) {
           // nút chính cuối cùng trong chân trang
           await s.eval("(() => { const b = [...document.querySelectorAll('.ob-nav-end button')].pop(); b?.click(); })()");
         }
@@ -211,12 +218,13 @@ async function launcherScene(app, lang) {
     await prepare(L);
     const states = [
       ["empty", ""], ["calc", "= 2+2*5"], ["unit", "10 km to mi"], ["command", ">"], ["task", "t mua sữa ngày mai"], ["note", "n ý tưởng mới cho island"],
-      ["mail", "m an@example.com chào bạn"], ["event", "c họp nhóm 3 giờ chiều mai"], ["none", "zzzzqqqqxx"], ["long", "xin chào đây là một câu truy vấn rất dài để thử cách ô nhập xử lý chữ tràn trong thanh tìm kiếm của launcher"],
+      ["mail", "m an@example.com chào bạn"], ["event", "c họp nhóm 3 giờ chiều mai"], ["hint", "n "], ["none", "zzzzqqqqxx"], ["long", "xin chào đây là một câu truy vấn rất dài để thử cách ô nhập xử lý chữ tràn trong thanh tìm kiếm của launcher"],
     ];
     for (const scheme of SCHEMES) for (const scale of SCALES) {
       if (!states.some(([n]) => wanted(`${lang}/launcher-${n}/${scheme}/${scale}`))) continue;
       await L.eval(`(() => { document.documentElement.dataset.scheme = ${JSON.stringify(scheme)}; document.documentElement.style.setProperty('--ai-text-scale', ${JSON.stringify(String(scale / 100))}); })()`);
-      await L.send("Emulation.setDeviceMetricsOverride", { width: 660, height: 720, deviceScaleFactor: DPR, mobile: false });
+      const view = { width: 660, height: 720 };
+      await setView(L, view);
       for (const [name, q] of states) {
         const id = `${lang}/launcher-${name}/${scheme}/${scale}`;
         if (!wanted(id)) continue;
@@ -225,7 +233,7 @@ async function launcherScene(app, lang) {
         await sleep(q ? 1100 : 400);
         await settle(L, ".lnc");
         const m = await measure(L, { root: ".lnc" });
-        await record({ id, lang, scheme, scale, scene: "launcher", page: `Launcher ${name}`, findings: m.findings, atoms: m.atoms }, L, null, null);
+        await record({ id, lang, scheme, scale, scene: "launcher", page: `Launcher ${name}`, findings: m.findings, atoms: m.atoms }, L, null, view);
       }
       await L.send("Emulation.clearDeviceMetricsOverride");
     }

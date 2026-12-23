@@ -21,7 +21,13 @@ export function formatAgo(now: number, at: number | undefined, t: Tp): string {
 }
 
 export type Level = "ok" | "warn" | "bad";
-export const levelOf = (alerts: readonly HealthAlert[]): Level => (alerts.some((a) => a.level === "bad") ? "bad" : alerts.length ? "warn" : "ok");
+/** Mức dùng RAM/số tiến trình so với mục tiêu LÚC RẢNH: trang này đo khi cửa sổ Cài đặt đang mở nên luôn vượt; chỉ là lưu ý, không phải lỗi phải sửa. */
+export const isUsage = (a: HealthAlert) => a.id === "ram-total" || a.id === "process-count";
+export type AlertLevel = Level | "usage";
+export const levelOf = (alerts: readonly HealthAlert[]): AlertLevel => {
+  const real = alerts.filter((a) => !isUsage(a));
+  return real.some((a) => a.level === "bad") ? "bad" : real.length ? "warn" : alerts.length ? "usage" : "ok";
+};
 export const toneOfLevel = (l: Level): Tone => (l === "bad" ? "danger" : l === "warn" ? "warning" : "success");
 
 export function toneOfSource(status: string): Tone {

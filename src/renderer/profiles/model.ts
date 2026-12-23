@@ -5,7 +5,7 @@ import {
   type Aftercare, type AftercareCard, type DisplayPolicy, type Evidence, type EvidenceKind, type NormalPolicy, type PermissionPolicy,
   type Profile, type ProfileId, type ProfilePolicy, type ProfileSnapshot, type UrgentPolicy,
 } from "../../core/profile-types";
-import type { ProfKey, Tp } from "./i18n";
+import { profileName, type ProfKey, type Tp } from "./i18n";
 
 export const MIN = 60_000;
 export const MAX_NAME = 40;
@@ -165,10 +165,10 @@ export function badgeModel(snap: ProfileSnapshot | null | undefined, expanded: b
   const shown = normal && overlays.length > 0 ? overlays[0]! : snap.primary;
   const visible = !normal || overlays.length > 0 || expanded;
   const manual = !!snap.state.override;
-  const parts = [t("badgeLabel", { name: shown.name })];
-  if (!normal && overlays.length > 0) parts.push(t("badgeOverlays", { names: overlays.map((o) => o.name).join(", ") }));
+  const parts = [t("badgeLabel", { name: profileName(shown, t) })];
+  if (!normal && overlays.length > 0) parts.push(t("badgeOverlays", { names: overlays.map((o) => profileName(o, t)).join(", ") }));
   if (manual) parts.push(t("badgeManual"));
-  return { visible, icon: shown.icon || "agent", name: shown.name, dot: !normal && overlays.length > 0, manual, label: parts.join(". ") };
+  return { visible, icon: shown.icon || "agent", name: profileName(shown, t), dot: !normal && overlays.length > 0, manual, label: parts.join(". ") };
 }
 
 export interface PopoverModel {
@@ -390,12 +390,12 @@ export function visibleAftercare(cards: readonly AftercareCard[] | null | undefi
 // ---------------------------------------------------------------- Danh sách "đã học"
 
 export interface LearnedRow { key: string; line: string; profile: ProfileId; exe: string }
-const nameOf = (profiles: readonly Pick<Profile, "id" | "name">[], id: ProfileId): string => profiles.find((p) => p.id === id)?.name ?? String(id);
+export const nameOf = (profiles: readonly Pick<Profile, "id" | "name">[], id: ProfileId, t: Tp): string => { const p = profiles.find((x) => x.id === id); return p ? profileName(p, t) : String(id); };
 
 export function excludedRows(excluded: Record<string, string[]>, profiles: readonly Pick<Profile, "id" | "name">[], t: Tp): LearnedRow[] {
   const rows: LearnedRow[] = [];
   for (const [pid, exes] of Object.entries(excluded ?? {})) for (const exe of exes ?? []) {
-    rows.push({ key: `${pid}|${exe}`, profile: pid as ProfileId, exe, line: t("s_excludedRow", { app: prettyApp(exe) || exe, profile: nameOf(profiles, pid as ProfileId) }) });
+    rows.push({ key: `${pid}|${exe}`, profile: pid as ProfileId, exe, line: t("s_excludedRow", { app: prettyApp(exe) || exe, profile: nameOf(profiles, pid as ProfileId, t) }) });
   }
   return rows;
 }
@@ -409,7 +409,7 @@ export function withoutExcluded(excluded: Record<string, string[]>, pid: string,
 }
 
 export function correctionLine(c: { profile: ProfileId; exe: string; instead: ProfileId; count: number }, profiles: readonly Pick<Profile, "id" | "name">[], t: Tp): string {
-  const vars = { from: nameOf(profiles, c.profile), to: nameOf(profiles, c.instead), n: c.count, app: prettyApp(c.exe) || c.exe };
+  const vars = { from: nameOf(profiles, c.profile, t), to: nameOf(profiles, c.instead, t), n: c.count, app: prettyApp(c.exe) || c.exe };
   return c.exe ? t("s_correctionRow", vars) : t("s_correctionRowAny", vars);
 }
 
