@@ -5,6 +5,7 @@ import { CLAUDE_SETTINGS } from "../paths";
 import { fragmentOf } from "../settings-fragments";
 import codexSettings from "../settings-fragments/codex";
 import { codexSessionsToEnd } from "../features/codex";
+import { turnHint } from "../../adapters/transcript";
 import { ctx, log, modOn, store, transcripts } from "./context";
 
 /** Đọc transcript để lấy token/tiêu đề cho các phiên; và nhãn desktop. */
@@ -25,6 +26,10 @@ async function enrichOnce() {
       if (t.tokens !== s.stats.tokens) store.setStats(s.id, { tokens: t.tokens });
       // Tên phiên đổi theo thời gian (Claude đặt lại tên, bạn /rename): luôn theo bản mới nhất.
       if (t.title && t.title !== s.title) store.patch(s.id, { title: t.title });
+      // Lượt đã dừng mà không có hook báo (Esc, từ chối ở terminal, mất Stop): transcript là bằng chứng. Chỉ đổi trạng thái, không kích hoạt việc tự động nào.
+      const now = store.get(s.id);
+      const hint = now && turnHint(now, t, Date.now());
+      if (hint) store.apply(hint);
     }
   }
   transcripts.retain(live); // phiên đã kết thúc/bị dọn: giải phóng con trỏ + tập message id của transcript
