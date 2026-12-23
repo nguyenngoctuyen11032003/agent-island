@@ -107,6 +107,8 @@ export interface ProviderSuggestion {
 export interface ChatProvider {
   id: ProviderId;
   detect(): Promise<ProviderStatus>;
+  /** Như detect() nhưng kết quả "dùng được" đã quá hạn thì trả ngay và làm mới ở nền (lúc giao việc, không bắt người dùng chờ CLI chạy). */
+  detectFast?(): Promise<ProviderStatus>;
   listModels(): Promise<ModelInfo[]>;
   /** Luồng kết thúc bằng đúng MỘT sự kiện "done" hoặc "error". Hủy qua req.signal → error "cancelled". */
   run(req: RunRequest): AsyncIterable<StreamEvent>;

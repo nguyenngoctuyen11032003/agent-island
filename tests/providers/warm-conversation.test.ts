@@ -78,3 +78,22 @@ describe("ChatController.warmLive", () => {
     expect(calls.map((x) => x.convId)).toEqual([id, undefined]);
   });
 });
+
+describe.each(["claude", "codex"] as const)("im lặng quá một phút rồi dùng tiếp (%s)", (id) => {
+  it("dựng sẵn và giao việc không phải chờ CLI báo lại trạng thái đăng nhập", async () => {
+    let t = 0, slow = false;
+    const hang = new Promise<never>(() => {});
+    const ctx = { settings: () => ({ timeoutSec: 20, web: false, claudePath: "", codexPath: "", models: {}, modelOverrides: { claude: [], codex: [] }, customModels: [] } as never), cwd: () => tmpdir() };
+    const deps = {
+      find: async () => ({ exe: process.execPath, prefixArgs: [join(__dirname, id === "claude" ? "fake-live-cli.cjs" : "fake-codex-server.cjs")] }) as never, now: () => t,
+      exec: async (_e: string, a: string[]) => (slow ? hang : { code: 0, out: a.includes("--version") ? "1.2.3" : id === "claude" ? '{"loggedIn":true}' : "Logged in using ChatGPT" }),
+    };
+    const p = id === "claude" ? createClaudeProvider(ctx, deps as never) : createCodexProvider(ctx, { ...deps, readCache: () => [], hasRules: () => false } as never);
+    undo.push(() => p.endLive?.(true));
+    expect((await p.detect()).loggedIn).toBe(true);
+    t = 5 * 60_000; slow = true;
+    const late = new Promise<string>((r) => setTimeout(() => r("chờ"), 1500));
+    expect(await Promise.race([p.detectFast!().then((s) => s.loggedIn), late])).toBe(true);
+    expect(await Promise.race([p.warm!({ live: "text", system: "S" }).then(() => "xong"), late])).toBe("xong");
+  });
+});

@@ -41,6 +41,8 @@ const DETECT_TTL = 60_000;
 export class Detector {
   private cache: { at: number; key: string; status: ProviderStatus; bin: Resolved | null } | null = null;
   private pending: Promise<{ status: ProviderStatus; bin: Resolved | null }> | null = null;
+  /** Tăng mỗi lần refresh(): lượt dò bắt đầu TRƯỚC đó đã cũ, không được ghi vào bộ nhớ đệm. */
+  private gen = 0;
   constructor(
     private id: ProviderId,
     private name: CliName,
@@ -50,20 +52,24 @@ export class Detector {
     private deps: CliDeps,
   ) {}
 
-  refresh() { this.cache = null; }
+  refresh() { this.cache = null; this.pending = null; this.gen++; }
+
+  private start(key: string): Promise<{ status: ProviderStatus; bin: Resolved | null }> {
+    if (this.pending) return this.pending;
+    const gen = this.gen;
+    const p = this.probe(key).then((r) => { if (gen === this.gen) this.cache = { ...r, at: (this.deps.now ?? Date.now)(), key }; return r; }).finally(() => { if (this.pending === p) this.pending = null; });
+    return (this.pending = p);
+  }
 
   async get(): Promise<{ status: ProviderStatus; bin: Resolved | null }> {
     const now = (this.deps.now ?? Date.now)();
     const key = this.customPath();
     if (this.cache && this.cache.key === key && now - this.cache.at < DETECT_TTL) return this.cache;
-    this.pending ??= this.probe(key).finally(() => { this.pending = null; });
-    const r = await this.pending;
-    this.cache = { ...r, at: now, key };
-    return r;
+    return this.start(key);
   }
 
   /**
-   * Dùng cho lúc GỬI câu hỏi: kết quả dò còn dùng được thì trả NGAY (kể cả đã quá hạn 60 s) và làm mới ở nền,
+   * Dùng cho lúc GỬI câu hỏi, dựng sẵn và giao việc: kết quả dò còn dùng được thì trả NGAY (kể cả đã quá hạn 60 s) và làm mới ở nền,
    * để không phải chờ thêm hai lần chạy CLI (`--version`, trạng thái đăng nhập) trước mỗi lượt hỏi sau khi đã im lặng một phút.
    * Chỉ tái dùng bản dò "tốt" (đã cài và chưa bị báo chưa đăng nhập): cache xấu luôn dò lại ngay vì người dùng có thể vừa cài/đăng nhập.
    */
@@ -71,8 +77,7 @@ export class Detector {
     const key = this.customPath();
     const c = this.cache;
     if (c && c.key === key && c.bin && c.status.installed && c.status.loggedIn !== false && (this.deps.now ?? Date.now)() - c.at >= DETECT_TTL) {
-      this.pending ??= this.probe(key).finally(() => { this.pending = null; });
-      void this.pending.then((r) => { this.cache = { ...r, at: (this.deps.now ?? Date.now)(), key }; }, () => undefined);
+      void this.start(key).catch(() => undefined);
       return c;
     }
     return this.get();

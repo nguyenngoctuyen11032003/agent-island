@@ -103,10 +103,11 @@ export function createCodexProvider(ctx: ProviderCtx, deps: CliDeps & { readCach
     id: "codex",
     refresh: () => det.refresh(),
     detect: async () => (await det.get()).status,
+    detectFast: async () => (await det.getFast()).status,
     listModels: models,
     /** Dựng tiến trình và mở thread trước; không gửi câu nào nên không tốn token. */
     async warm(w: WarmRequest) {
-      const { status, bin } = await det.get();
+      const { status, bin } = await det.getFast();
       if (!bin || status.loggedIn === false || !liveOn()) return;
       await lives[w.live ?? "voice"].warm(liveSpec(bin, { ...w, effort: await effortFor(w.model, w.effort) }), w.convId);
     },
