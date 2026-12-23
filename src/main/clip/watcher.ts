@@ -1,4 +1,5 @@
-import { HISTORY_FORMAT, PRIVATE_FORMATS, type ClipFormatReader } from "../../core/clip-private";
+import { createHash } from "node:crypto";
+import { HISTORY_FORMAT, isPrivateClip, PRIVATE_FORMATS, type ClipFormatReader } from "../../core/clip-private";
 import type { ClipController } from "./controller";
 import type { ClipForeground } from "./types";
 
@@ -9,22 +10,28 @@ import type { ClipForeground } from "./types";
 export interface ClipboardLike {
   readText(): string | Promise<string>;
   has(format: string): boolean | Promise<boolean>;
+  /** Dữ liệu thô của một định dạng hệ điều hành (DWORD của CanIncludeInClipboardHistory). Không có → coi là không đọc được. */
+  readRaw?(format: string): Promise<Uint8Array | undefined>;
+  /** Ảnh PNG đang có trong clipboard. Không có hàm này → chỉ theo dõi chữ. */
+  readImage?(): Promise<Uint8Array | undefined>;
 }
 
 /**
  * Chụp định dạng riêng tư bằng API bất đồng bộ. Không đọc được → bản chụp ném lỗi → isPrivateClip coi là riêng tư (bỏ còn hơn lưu nhầm).
- * Electron 45 không còn readBuffer nên DWORD của CanIncludeInClipboardHistory không đọc được: có định dạng đó thì coi là riêng tư.
+ * `CanIncludeInClipboardHistory`: công cụ chụp màn hình của Windows cũng đặt cờ này với giá trị 1 (cho phép), nên phải đọc đúng DWORD.
  */
 export async function snapshotPrivateFormats(clip: ClipboardLike): Promise<ClipFormatReader> {
   const has = new Map<string, boolean>();
+  let history: Buffer | undefined;
   try {
     for (const f of [...PRIVATE_FORMATS, HISTORY_FORMAT]) has.set(f, (await clip.has(f)) === true);
+    if (has.get(HISTORY_FORMAT)) { const b = await clip.readRaw?.(HISTORY_FORMAT); if (b) history = Buffer.from(b); }
   } catch {
     return { has: () => { throw new Error("clipboard bận"); }, readBuffer: () => { throw new Error("clipboard bận"); } };
   }
   return {
     has: (f) => has.get(f) ?? false,
-    readBuffer: () => { throw new Error("không đọc được định dạng trên Electron 45"); },
+    readBuffer: () => { if (!history) throw new Error("không đọc được định dạng"); return history; },
   };
 }
 
@@ -43,6 +50,8 @@ export interface ClipWatcherDeps {
   guard?(fn: () => Promise<void>): () => void;
   /** Chờ tối đa bấy nhiêu ms để biết ứng dụng nguồn. */
   appTimeoutMs?: number;
+  /** Đồng hồ đo giá của mỗi lần đọc ảnh (test). */
+  now?(): number;
 }
 
 /** Số nhịp liên tiếp không đổi → nhân chu kỳ (thích nghi): rảnh lâu thì thăm dò thưa đi. */
@@ -52,6 +61,11 @@ export function idleFactor(unchangedTicks: number): number {
   return 3;
 }
 
+
+/** Tiền tố dấu nhận diện của ảnh (ký tự NUL: không trùng với chữ người dùng chép). */
+const IMG = "\u0000img:";
+/** Trần thời gian chờ giữa hai lần đọc cùng một ảnh nằm yên (ms). */
+const MAX_IMAGE_WAIT = 20_000;
 
 /**
  * Theo dõi clipboard bằng thăm dò thích nghi (Electron không có sự kiện đổi clipboard; thăm dò = `readText` bất đồng bộ).
@@ -64,9 +78,24 @@ export function createClipWatcher(d: ClipWatcherDeps) {
   let epoch = 0;
   let last = "";
   let idle = 0;
-  const read = async (): Promise<{ sig: string; text: string }> => {
+  const now = d.now ?? (() => performance.now());
+  /** Đọc ảnh tốn (giải mã + nén PNG, ~45 ms với 1080p, ~190 ms với 4K): ảnh nằm yên trong clipboard thì chờ tới lúc này mới đọc lại. */
+  let imageDue = 0;
+  type Read = { sig: string; text: string; image?: Uint8Array; formats?: ClipFormatReader };
+  const read = async (force = false): Promise<Read> => {
     const text = (await Promise.resolve(d.clip.readText())) ?? "";
-    return { sig: text, text };
+    // Có chữ thì chữ thắng (Word/Excel chép kèm cả ảnh của đoạn chữ).
+    if (text || !d.clip.readImage || (await d.clip.has("image/png")) !== true) return { sig: text, text };
+    if (!force && last.startsWith(IMG) && now() < imageDue) return { sig: last, text };
+    // Bản copy riêng tư: không đọc điểm ảnh, chỉ báo cho controller biết để ghi lý do bỏ qua.
+    const formats = await snapshotPrivateFormats(d.clip);
+    if (isPrivateClip(formats)) return { sig: `${IMG}private`, text, image: new Uint8Array(0), formats };
+    const t0 = now();
+    const image = await d.clip.readImage();
+    const t1 = now();
+    imageDue = t1 + Math.min(MAX_IMAGE_WAIT, (t1 - t0) * (idle < 40 ? 25 : 100));
+    if (!image?.length) return { sig: "", text };
+    return { sig: IMG + createHash("sha1").update(image).digest("hex"), text, image, formats };
   };
 
   async function appOf(): Promise<string | undefined> {
@@ -90,7 +119,10 @@ export function createClipWatcher(d: ClipWatcherDeps) {
       if (cur.sig !== last) {
         last = cur.sig;
         changed = true;
-        if (cur.text && !d.consumeTransient?.(cur.text)) {
+        if (cur.image) {
+          const app = await appOf();
+          if (running && mine === epoch) d.controller.ingest({ text: "", image: cur.image, ...(cur.formats ? { formats: cur.formats } : {}), ...(app ? { app } : {}) });
+        } else if (cur.text && !d.consumeTransient?.(cur.text)) {
           // Chụp định dạng riêng tư NGAY trước khi chờ ứng dụng nguồn (bản copy có thể đã đổi sau đó).
           const fmts = await snapshotPrivateFormats(d.clip);
           const app = await appOf();
@@ -114,7 +146,7 @@ export function createClipWatcher(d: ClipWatcherDeps) {
       epoch++;
       idle = 0;
       // Nội dung đang có sẵn khi bật không được lưu: ghi nhớ làm mốc trước nhịp đầu tiên.
-      void read().then((c) => { last = c.sig; }, () => { last = ""; });
+      void read(true).then((c) => { last = c.sig; }, () => { last = ""; });
       timer = d.setTimer(wrapped, Math.max(250, d.baseMs()));
     },
     stop(): void {
@@ -125,7 +157,7 @@ export function createClipWatcher(d: ClipWatcherDeps) {
     },
     running: () => running,
     /** Island vừa tự ghi vào clipboard (copy/dán thuần): coi là đã thấy, khỏi nhận lại như bản sao chép mới. */
-    noteSelfWrite(): void { if (running) void read().then((c) => { last = c.sig; }, () => { /* bỏ qua */ }); },
+    async noteSelfWrite(): Promise<void> { if (running) await read(true).then((c) => { last = c.sig; }, () => { /* bỏ qua */ }); },
   };
 }
 export type ClipWatcher = ReturnType<typeof createClipWatcher>;

@@ -20,6 +20,9 @@ export interface RosterBadgeProps {
 }
 
 export function Chip({ c }: { c: BadgeChip }) {
+  // Đang chạy: luôn là vòng tròn có số (cùng hình với bong bóng tách đôi), không kèm nền viên.
+  if (c.kind === "running") return <span className="ros-run" title={c.label} data-kind={c.kind}><RunningRing count={c.count} compact /></span>;
+  if (c.kind === "done") return <span className="ros-run" title={c.label} data-kind={c.kind}><CountRing kind="done" count={c.count} compact /></span>;
   return (
     <span className={`ros-chip ros-k-${c.kind}${c.reason ? ` ros-r-${c.reason}` : ""}`} title={c.label} data-kind={c.kind} data-reason={c.reason}>
       <RosterIcon name={c.icon} size={14} />
@@ -29,15 +32,28 @@ export function Chip({ c }: { c: BadgeChip }) {
 }
 
 /**
- * Số agent đang chạy cho bong bóng tròn: con số nằm GIỮA vòng tiến trình, vòng ôm sát mép bong bóng nên không có viên nền lồng trong hình tròn.
+ * Số agent đang chạy, dùng cho MỌI chỗ có đếm (viên thuốc, bong bóng, bảng): con số nằm GIỮA vòng tiến trình, vòng ôm sát mép bong bóng nên không có viên nền lồng trong hình tròn.
  * Chữ màu trung tính, chỉ cung xoay mang màu nhấn. Nhãn đọc do nút bọc ngoài (BubblePair) đảm nhiệm.
  */
 export function RunningRing({ count, compact = false }: { count: number; compact?: boolean }) {
+  return <CountRing kind="running" count={count} compact={compact} />;
+}
+
+/**
+ * Một họ vòng đếm cho ba trạng thái, khác nhau ở HÌNH chứ không chỉ ở màu:
+ * đang chạy = cung xoay; đã xong = vòng khép kín có dấu tích ở góc; chưa giao việc = vòng nét đứt.
+ */
+export type RingKind = "running" | "done" | "idle";
+export function CountRing({ kind, count, compact = false }: { kind: RingKind; count: number; compact?: boolean }) {
   const text = shownCount(count);
   return (
-    <span className={`ros-ring${compact ? " is-compact" : ""}`} data-len={text.length} data-overlap-ok="own:số nằm giữa vòng tiến trình" data-edge-ok="own:vòng ôm sát mép bong bóng tròn" aria-hidden="true">
-      <svg viewBox="0 0 32 32" focusable="false"><circle className="ros-ring-track" cx="16" cy="16" r="14.5" /></svg>
-      <svg viewBox="0 0 32 32" focusable="false" className="ros-arc"><circle cx="16" cy="16" r="14.5" pathLength={100} strokeDasharray="28 72" /></svg>
+    <span className={`ros-ring${kind === "done" ? " is-done" : kind === "idle" ? " is-idle" : ""}${compact ? " is-compact" : ""}`} data-len={text.length} data-overlap-ok="own:số nằm giữa vòng tiến trình" data-edge-ok="own:vòng ôm sát mép bong bóng tròn" aria-hidden="true">
+      {kind === "running" && <>
+        <svg viewBox="0 0 32 32" focusable="false"><circle className="ros-ring-track" cx="16" cy="16" r="14.5" /></svg>
+        <svg viewBox="0 0 32 32" focusable="false" className="ros-arc"><circle cx="16" cy="16" r="14.5" pathLength={100} strokeDasharray="28 72" /></svg>
+      </>}
+      {kind === "done" && <svg viewBox="0 0 32 32" focusable="false"><circle cx="16" cy="16" r="14.5" pathLength={100} strokeDasharray="79 21" strokeDashoffset={2} /><path d="m22.4 5.6 2.6 2.6 4.8-5.2" /></svg>}
+      {kind === "idle" && <svg viewBox="0 0 32 32" focusable="false"><circle cx="16" cy="16" r="14.5" pathLength={100} strokeDasharray="4.5 8" /></svg>}
       <b className="ros-n">{text}</b>
     </span>
   );

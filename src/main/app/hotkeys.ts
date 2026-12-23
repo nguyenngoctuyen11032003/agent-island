@@ -69,7 +69,7 @@ export function hotkeyReport(): HotkeyStatus[] {
     return [{ id, accelerator: a, state: live ? "registered" : "conflict", ...(live ? {} : { reason: "taken" }) }];
   };
   const note = fragmentOf(ctx.settings, notesFragment);
-  return [...base, ...extra("focusHotkey", ui?.focusHotkey), ...extra("quickNoteHotkey", note.quickHotkey, note.enabled)];
+  return [...base, ...extra("focusHotkey", ui?.focusHotkey), ...extra("quickNoteHotkey", note.quickHotkey, note.enabled && modOn("notes"))];
 }
 
 /** Nút "Thử": chạy đúng hàm xử lý đã đăng ký (mic thì chỉ kiểm tra đăng ký, không tự mở mic). */

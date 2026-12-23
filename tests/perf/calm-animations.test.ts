@@ -39,17 +39,15 @@ describe("hoạt ảnh lặp dùng chung lưới 60 khung/giây", () => {
 
   it("mọi chỉ báo của pill, notice và hàng agent đều có quy tắc calm", () => {
     const b = calmBlock();
-    for (const sel of [".rr-arc", ".rr i", ".wave.on i", ".ic-run i", ".ic-wait", ".av.running::after", ".eq b", ".dots i"]) expect(b, sel).toContain(sel);
+    for (const sel of [".wave.on i", ".ic-wait", ".av.running::after", ".eq b", ".dots i"]) expect(b, sel).toContain(sel);
   });
 
   it("vòng agent xoay cả <svg> riêng, không xoay con của SVG", () => {
-    expect(readFileSync(join(__dirname, "..", "..", "src", "renderer", "Pill.tsx"), "utf8")).toMatch(/<svg [^>]*className="rr-arc">/);
+    expect(readFileSync(join(__dirname, "..", "..", "src", "renderer", "agents", "roster", "RosterBadge.tsx"), "utf8")).toMatch(/<svg [^>]*className="ros-arc">/);
   });
 
-  it("icon đang chạy là phần tử HTML animate transform (lên lớp compositor), không phải path SVG", () => {
-    expect(css).not.toMatch(/\.ic-run path/);
-    expect(css).toMatch(/\.ic-run i\s*\{[^}]*will-change:\s*transform/);
-    expect(readFileSync(join(__dirname, "..", "..", "src", "renderer", "icons.tsx"), "utf8")).not.toMatch(/className="ic-run"><path/);
+  it("icon đang chạy: cung là <svg> riêng xoay trên lớp của nó, tam giác đứng yên", () => {
+    expect(readFileSync(join(__dirname, "..", "..", "src", "renderer", "icons.tsx"), "utf8")).toMatch(/<Svg [^>]*className="ros-arc">/);
   });
 
   it("thời lượng bằng 1,2 s, 6 nấc mỗi đoạn (60 khung/giây) và độ trễ là bội của 0,1 s (cùng một lưới)", () => {

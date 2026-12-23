@@ -1,3 +1,4 @@
+import { FEATURE_ICON } from "../../core/feature-icons";
 import { ControlsTab } from "../ControlsTab";
 import { ruleOf } from "../dock-visibility";
 import type { IslandTabDef } from "../tabs-registry";
@@ -6,7 +7,7 @@ import type { IslandTabDef } from "../tabs-registry";
 export const tabs: IslandTabDef[] = [
   {
     id: "controls",
-    icon: "sliders",
+    icon: FEATURE_ICON.controls,
     label: "controls.title",
     order: 40,
     tall: true,

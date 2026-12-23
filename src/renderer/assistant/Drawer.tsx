@@ -8,7 +8,9 @@ import { fmt } from "./hooks";
 import { cleanTitle, groupHistory } from "./history";
 import { isImeKey } from "../i18n/ime";
 
-const SPRING = { type: "spring" as const, stiffness: 520, damping: 42, mass: 0.9 };
+/** Trượt bằng chuỗi `transform` (chạy ở compositor, không khựng khi danh sách/tin nhắn đang render) và không nảy quá đích. */
+const SLIDE = { duration: 0.22, ease: [0.22, 1, 0.36, 1] as const };
+const OFF = "translateX(-104%)";
 
 const ago = (ts: number, now: number, lang: Lang, t: ReturnType<typeof useT>) => {
   const m = Math.round((now - ts) / 60000);
@@ -35,7 +37,7 @@ export function Drawer({ list, status, onRetry, currentId, lang, onOpen, onNew, 
   const now = Date.now();
   const groups = useMemo(() => groupHistory(list, q, now), [list, q]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => { const id = setTimeout(() => searchRef.current?.focus({ preventScroll: true }), 60); return () => { clearTimeout(id); clearTimeout(armTimer.current); }; }, []);
+  useEffect(() => { const id = setTimeout(() => searchRef.current?.focus({ preventScroll: true }), 240); return () => { clearTimeout(id); clearTimeout(armTimer.current); }; }, []);
   const armFor = (id: string) => { setArm(id); clearTimeout(armTimer.current); armTimer.current = setTimeout(() => setArm(null), 3000); };
   const del = (id: string) => { if (arm !== id) { armFor(id); return; } setArm(null); onDelete(id); };
   const commitRename = () => { if (!edit) return; const v = cleanTitle(edit.v); if (v) onRename(edit.id, v); setEdit(null); };
@@ -54,7 +56,7 @@ export function Drawer({ list, status, onRetry, currentId, lang, onOpen, onNew, 
   return (
     <motion.div className="aix-drawer-wrap" initial={reduce ? false : { opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduce ? 0 : 0.16 }} onClick={onClose}>
       <motion.aside ref={rootRef} className="aix-drawer" role="dialog" aria-modal="true" aria-label={t("assistant.history")} onKeyDown={onKey} onClick={(e) => e.stopPropagation()}
-        initial={reduce ? false : { x: "-104%" }} animate={{ x: 0 }} exit={reduce ? { opacity: 0 } : { x: "-104%" }} transition={reduce ? { duration: 0 } : SPRING}>
+        initial={reduce ? false : { transform: OFF }} animate={{ transform: "translateX(0%)" }} exit={reduce ? { opacity: 0 } : { transform: OFF }} transition={reduce ? { duration: 0 } : SLIDE}>
         <div className="aix-drawer-head">
           <input ref={searchRef} className="aix-drawer-search" placeholder={t("assistant.search")} value={q} onPointerDown={grab} onChange={(e) => setQ(e.target.value)} aria-label={t("assistant.search")} spellCheck={false} />
           <button type="button" className="ai-ib" onClick={onNew} title={t("assistant.newChat")} aria-label={t("assistant.newChat")}><Icon name="compose" size={15} /></button>
@@ -82,7 +84,7 @@ export function Drawer({ list, status, onRetry, currentId, lang, onOpen, onNew, 
                   )}
                   {edit?.id !== c.id && (
                     <span className="aix-conv-acts">
-                      <button type="button" className="ai-ib sm" onClick={() => setEdit({ id: c.id, v: c.title })} title={t("assistant.rename")} aria-label={`${t("assistant.rename")}: ${c.title}`}><Icon name="note" size={13} /></button>
+                      <button type="button" className="ai-ib sm" onClick={() => setEdit({ id: c.id, v: c.title })} title={t("assistant.rename")} aria-label={`${t("assistant.rename")}: ${c.title}`}><Icon name="edit" size={13} /></button>
                       <button type="button" className={`ai-ib sm ${arm === c.id ? "arm" : ""}`} onClick={() => del(c.id)} title={arm === c.id ? t("assistant.delSure") : t("assistant.del")} aria-label={`${arm === c.id ? t("assistant.delSure") : t("assistant.del")}: ${c.title}`}><Icon name="trash" size={13} /></button>
                     </span>
                   )}

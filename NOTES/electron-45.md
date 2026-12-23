@@ -5,7 +5,7 @@ Ngày: 2026-12-18. Nguồn: PR Dependabot #110 (gộp vào nhánh này) + kiểm
 ## Thay đổi phá vỡ đã gặp và cách xử lý
 | Thay đổi (Electron) | Ảnh hưởng tới app | Xử lý |
 |---|---|---|
-| 44: `clipboard` ở tiến trình chính trả Promise; bỏ readHTML/readImage/availableFormats… | `readText()` trả Promise (so sánh chuỗi sẽ sai âm thầm); `writeText` bất đồng bộ | `src/main/clip-api.ts` (`sysClip`: ghi bắn-rồi-quên, đọc luôn Promise); `inbox/otp-copy.ts` chấp nhận cả đồng bộ lẫn Promise; app chỉ dùng readText/writeText/clear nên không dính phần bị bỏ |
+| 44: `clipboard` ở tiến trình chính trả Promise; bỏ readHTML/readImage/availableFormats… | `readText()` trả Promise (so sánh chuỗi sẽ sai âm thầm); `writeText` bất đồng bộ | `src/main/clip-api.ts` (`sysClip`: ghi bắn-rồi-quên, đọc luôn Promise); `inbox/otp-copy.ts` chấp nhận cả đồng bộ lẫn Promise; **đính chính:** `clipboard.has(tên định dạng Windows)` cũng đổi nghĩa (luôn false nếu không qua `electron application/osclipboard`), từng làm mất nhận diện bản copy riêng tư; đã sửa ở `main/clip/electron-clip.ts` |
 | 42: gói `electron` không tải binary ở `postinstall` | CI: test nạp module `electron` lỗi khi thiếu binary | `ci.yml`: bước `node node_modules/electron/install.js` sau `npm ci`; máy dev chạy lệnh đó một lần |
 | 45: quyền `display-capture` tách khỏi `media` | app không dùng `getDisplayMedia` (handler luôn từ chối) | không đổi; chính sách quyền vẫn từ chối mặc định |
 | 45: preload sandbox bỏ `events/timers/url`, `Buffer` | preload chỉ dùng `electron` | không đổi (đã chạy E2E) |

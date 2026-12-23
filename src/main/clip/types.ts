@@ -7,6 +7,19 @@ export interface SecretBox {
   available(): boolean;
 }
 
+/** Clipboard hệ thống mà lịch sử dùng: đọc (chữ, ảnh PNG, định dạng riêng của hệ điều hành) và ghi lại. */
+export interface ClipSystem {
+  readText(): Promise<string>;
+  has(format: string): Promise<boolean>;
+  /** Dữ liệu thô của một định dạng hệ điều hành; undefined nếu không có. */
+  readRaw(format: string): Promise<Uint8Array | undefined>;
+  /** Ảnh trong clipboard dạng PNG; undefined nếu không có. */
+  readImage(): Promise<Uint8Array | undefined>;
+  writeText(text: string): Promise<void>;
+  writeImage(png: Uint8Array): Promise<void>;
+}
+export interface ClipImageInfo { w: number; h: number; thumb: string }
+
 /** Hỏi ứng dụng đang ở tiền cảnh (chỉ tên tiến trình, vd "KeePass.exe"). undefined = không biết. */
 export interface ClipForeground {
   appName(): Promise<string | undefined>;

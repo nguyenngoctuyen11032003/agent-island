@@ -115,7 +115,7 @@ export const MessageItem = memo(function MessageItem({ m, lang, isLastUser, isLa
         {isLastUser && (
           <div className={`aix-tools user ${busy ? "hold" : ""}`} aria-hidden={busy || undefined}>
             <CopyBtn text={m.content} label={t("assistant.copy")} doneLabel={t("assistant.copied")} />
-            <button type="button" className="aix-act" onClick={() => h.onEdit(m)} title={t("assistant.edit")} aria-label={t("assistant.edit")}><Icon name="note" size={13} /></button>
+            <button type="button" className="aix-act" onClick={() => h.onEdit(m)} title={t("assistant.edit")} aria-label={t("assistant.edit")}><Icon name="edit" size={13} /></button>
           </div>
         )}
       </div>

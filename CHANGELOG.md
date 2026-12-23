@@ -13,6 +13,15 @@
 - Chế độ an toàn chỉ bật khi app chết sớm 3 lần liên tiếp (hoặc 5 lần bất kỳ) trong 30 phút, và tự bật lại module sau khi chạy ổn.
 - Chạy với `--user-data-dir` mà không đặt `AGENT_ISLAND_HOME` thì dùng thư mục dữ liệu riêng, không đụng `~/.agent-island`.
 
+### Clipboard ảnh, icon thống nhất, dạng nhỏ gọn (2026-12-23)
+
+- **Lỗi riêng tư đã vá:** từ khi lên Electron 45, lịch sử clipboard không còn nhận ra bản copy mà trình quản lý mật khẩu đánh dấu riêng tư (hỏi sai tên định dạng nên luôn nhận "không có"). Nay hỏi qua `electron application/osclipboard`, đọc đúng giá trị `CanIncludeInClipboardHistory`.
+- **Clipboard nhận ảnh và ảnh chụp màn hình:** có ảnh xem trước, tìm được ("ảnh chụp", "1920"), chép/dán lại đúng ảnh gốc. Ảnh chỉ nằm trong bộ nhớ, không bao giờ ghi ra đĩa; tối đa 16 MB mỗi ảnh, 64 MB tổng.
+- **Dạng nhỏ:** agent đang chạy chỉ còn vòng tròn có số (tên phiên ở tooltip); nhạc bên cạnh có thêm nhịp; tên bài tự thu gọn sau 6 giây nhưng vẫn giữ một đoạn ngắn. Bong bóng trái kèm vòng "đã xong" (khép kín, có dấu tích) và "chưa giao việc" (nét đứt), cùng kiểu với vòng đang chạy.
+- **Một chức năng, một icon** ở dock, Trang chủ, Cài đặt, Launcher, thông báo và công cụ nhanh (`src/core/feature-icons.ts`). Hàng phiên trong tab Agent chỉ còn một icon trạng thái.
+- **Trợ lý:** cửa sổ mở rộng hiện đủ thanh chat; viền ô nhập bo theo thanh chat; mở lịch sử không còn giật; bỏ ghim thì thu lại ngay.
+- **Cài đặt:** số phiên bản nằm ở cuối thanh bên.
+
 ### Gói L — agent và trợ lý đáng tin cho 10–20 phiên (2026-12-23)
 
 Kiểm toán đầy đủ ở `NOTES/audit-agent-assistant-2026-12-23.md`; báo cáo từng gói ở `NOTES/g2-…`, `g3-…`, `g4-…`, `g5-…` và `NOTES/report-agent-tro-ly.md`.

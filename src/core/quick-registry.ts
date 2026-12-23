@@ -35,13 +35,13 @@ export interface QuickToolDef {
  */
 export const QUICK_REGISTRY: readonly QuickToolDef[] = [
   { id: "eyedropper", groups: ["creator"], icon: "palette", kind: "inline" },
-  { id: "screenshot", groups: ["creator", "gamer"], icon: "camera", kind: "inline" },
-  { id: "clocks", groups: ["office"], icon: "history", kind: "inline" },
+  { id: "screenshot", groups: ["creator", "gamer"], icon: "shot", kind: "inline" },
+  { id: "clocks", groups: ["office"], icon: "clock", kind: "inline" },
   { id: "units", groups: ["dev", "office", "student"], icon: "tools", kind: "inline", needs: "convert" },
   { id: "terminal", groups: ["dev"], icon: "agent", kind: "terminal", needs: "windows" },
-  { id: "repo", groups: ["dev"], icon: "link", kind: "terminal", needs: "windows" },
-  { id: "today", groups: ["office"], icon: "calendar", kind: "tab", tab: "today" },
-  { id: "prep", groups: ["office"], icon: "check", kind: "tab", tab: "calendar" },
+  { id: "repo", groups: ["dev"], icon: "branch", kind: "terminal", needs: "windows" },
+  { id: "today", groups: ["office"], icon: "day", kind: "tab", tab: "today" },
+  { id: "prep", groups: ["office"], icon: "calendar", kind: "tab", tab: "calendar" },
 ];
 
 const BY_ID = new Map<string, QuickToolDef>(QUICK_REGISTRY.map((d) => [d.id, d]));

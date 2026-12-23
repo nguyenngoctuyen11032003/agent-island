@@ -10,34 +10,30 @@ export function AppLogo({ size = 40, glow = true }: { size?: number; glow?: bool
   return <img className={`app-logo ${glow ? "glow" : ""}`} src={logoUrl} alt="" width={size} height={size} draggable={false} />;
 }
 
-/** Icon "đang chạy": 3 thanh HTML (không phải SVG) để hoạt ảnh transform: scaleY lên lớp compositor, không bắt tính lại kiểu mỗi khung hình.
- *  Hình giữ nguyên như bản SVG cũ (viewBox 16: thanh x=3/8/13, cao 6/10/6, đầu bo tròn). */
-function RunBars({ px, color, sw }: { px: number; color: string; sw: number }) {
-  const u = px / 16;
-  const bar = (cx: number, len: number, cls: string) => (
-    <i className={cls} style={{ left: cx * u - sw / 2, top: (8 - len / 2) * u - sw / 2, width: sw, height: len * u + sw }} />
-  );
+/** Icon "đang chạy" DUY NHẤT của cả app: tam giác trong cung tròn đang quay (dạng có đếm là RunningRing: số thay tam giác).
+ *  Cung là <svg> riêng nên xoay trên lớp của nó, tam giác đứng yên. `still`: chỉ tam giác (khung ngoài đã có vòng quay). */
+export function RunGlyph({ size = 16, still = false }: { size?: number; still?: boolean }) {
+  if (still) return <Svg size={size} className="ros-ic"><path d="m8.5 6.5 9 5.5-9 5.5Z" /></Svg>;
   return (
-    <span className="ic-run" aria-hidden="true" style={{ width: px, height: px, color }}>
-      {bar(3, 6, "b1")}{bar(8, 10, "b2")}{bar(13, 6, "b3")}
+    <span className="ros-ic ros-ic-running" data-overlap-ok="own:hai lớp của một biểu tượng">
+      <Svg size={size}><path d="m10 9 5 3-5 3Z" /></Svg>
+      <Svg size={size} className="ros-arc"><path d="M20.5 12a8.5 8.5 0 1 1-4.1-7.3" /></Svg>
     </span>
   );
 }
 
 /** Mỗi trạng thái một hình khác nhau (không chỉ dựa vào màu). */
-export function StateIcon({ state, size = 14 }: { state: AgentState; size?: number }) {
+export function StateIcon({ state, size = 14, still }: { state: AgentState; size?: number; still?: boolean }) {
   const c = STATE_COLOR[state];
   const px = snapSize(size);
   const p = { width: px, height: px, viewBox: "0 0 16 16", fill: "none", stroke: c, strokeWidth: strokeFor(px, 16) * 1.1, shapeRendering: "geometricPrecision" as const, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true };
   switch (state) {
     case "running":
-      return <RunBars px={px} color={c} sw={strokeFor(px, 16) * 1.1} />;
+      return <span className="ic-state" style={{ color: c }}><RunGlyph size={size} still={still} /></span>;
     case "waiting":
-      return (
-        <svg {...p} className="ic-wait"><path d="M8 1.8 14.2 8 8 14.2 1.8 8Z" /><path d="M8 5v3.4M8 10.8h.01" /></svg>
-      );
+      return <span className="ic-state ic-wait" style={{ color: c }}><Icon name="needs" size={size} /></span>;
     case "done":
-      return (<svg {...p} className="ic-done"><circle cx="8" cy="8" r="6.2" /><path d="m5.2 8.2 2 2 3.6-4" /></svg>);
+      return <span className="ic-state ic-done" style={{ color: c }}><Icon name="check" size={size} /></span>;
     case "stale":
       return (<svg {...p}><path d="M8 2 14.5 13.5h-13Z" /><path d="M8 6.5v3M8 11.6h.01" /></svg>);
     case "ended":
@@ -56,7 +52,7 @@ export function AgentAvatar({ state, label, source }: { state: AgentState; label
   const icons = useAppIcons();
   const url = source ? icons[source] : undefined;
   if (url) return <span className={`av app ${state}`} role="img" aria-label={label} title={label}><img src={url} alt="" width={22} height={22} draggable={false} /><span className="av-dot"><StateIcon state={state} size={10} /></span></span>;
-  return <span className={`av ${state}`} role="img" aria-label={label} title={label}><StateIcon state={state} size={15} /></span>;
+  return <span className={`av ${state}`} role="img" aria-label={label} title={label}><StateIcon state={state} size={16} still /></span>;
 }
 
 const base = { width: 16, height: 16, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true };
@@ -116,6 +112,14 @@ const PATHS: Record<string, React.ReactElement> = {
   shuffle: <><path d="M3 7h3.5c2 0 3.3 1 4.5 3l2 4c1.2 2 2.5 3 4.5 3H21" /><path d="M3 17h3.5c1.3 0 2.3-.4 3.1-1.2M21 7h-3.5c-1.3 0-2.3.4-3.1 1.2" /><path d="m18.5 4.5 2.5 2.5-2.5 2.5M18.5 14.5l2.5 2.5-2.5 2.5" /></>,
   repeat: <><path d="M4 11V9a3 3 0 0 1 3-3h13M20 6l-3-3M20 6l-3 3" /><path d="M20 13v2a3 3 0 0 1-3 3H4M4 18l3 3M4 18l3-3" /></>,
   repeat1: <><path d="M4 11V9a3 3 0 0 1 3-3h13M20 6l-3-3M20 6l-3 3" /><path d="M20 13v2a3 3 0 0 1-3 3H4M4 18l3 3M4 18l3-3" /><path d="M11 10.5l1.2-.8v4.6" /></>,
+  inbox: <><path d="M4 13.5 6.2 6.6A2 2 0 0 1 8.1 5.2h7.8a2 2 0 0 1 1.9 1.4L20 13.5V17a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2Z" /><path d="M4 13.5h4.5l1.2 2h4.6l1.2-2H20" /></>,
+  edit: <><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16Z" /><path d="m13.5 6.5 4 4" /></>,
+  clock: <><circle cx="12" cy="12" r="8.5" /><path d="M12 7.2V12l3.2 2" /></>,
+  info: <><circle cx="12" cy="12" r="9" /><path d="M12 11.2v5M12 7.8h.01" /></>,
+  eye: <><path d="M2.8 12S6.2 5.8 12 5.8 21.2 12 21.2 12 17.8 18.2 12 18.2 2.8 12 2.8 12Z" /><circle cx="12" cy="12" r="2.8" /></>,
+  screen: <><rect x="3" y="4" width="18" height="13" rx="3" /><path d="M9 20.5h6M12 17v3.5" /><path d="m9.5 8.5 5.2 2.2-2.2.9-.9 2.2Z" fill="currentColor" stroke="none" /></>,
+  shot: <><path d="M4 8.5V6.5A2.5 2.5 0 0 1 6.5 4h2M15.5 4h2A2.5 2.5 0 0 1 20 6.5v2M20 15.5v2a2.5 2.5 0 0 1-2.5 2.5h-2M8.5 20h-2A2.5 2.5 0 0 1 4 17.5v-2" /><circle cx="12" cy="12" r="2.4" /></>,
+  needs: <><path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-6l-4 3.5V17H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z" /><path d="M8 11h.01M12 11h.01M16 11h.01" /></>,
   link: <path d="M10 14a4 4 0 0 0 5.7 0l3-3A4 4 0 0 0 13 5.3l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 18.7l1-1" />,
 };
 /** Lưới kích thước chuẩn: icon luôn là số chẵn (12/14/16/18/20/24…) để nét rơi đúng điểm ảnh, không bị nhòe. */

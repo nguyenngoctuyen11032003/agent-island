@@ -47,7 +47,7 @@ export function SnoozeMenu({ onPick, defaultOpen = false }: { onPick(c: SnoozeCh
   const close = () => { setOpen(false); trigger.current?.focus(); };
   return (
     <span className="cal-snooze">
-      <Button ref={trigger} size="sm" icon="timer" aria-haspopup="menu" aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setOpen((o) => !o)}>{t("snooze")}</Button>
+      <Button ref={trigger} size="sm" icon="clock" aria-haspopup="menu" aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setOpen((o) => !o)}>{t("snooze")}</Button>
       {open && <div id={id} className="cal-menu-wrap"><SnoozeChoices autoFocus={!defaultOpen} onClose={close} onPick={(c) => { setOpen(false); onPick(c); }} /></div>}
     </span>
   );

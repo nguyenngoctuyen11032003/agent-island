@@ -1,3 +1,4 @@
+import { FEATURE_ICON, type FeatureId } from "./feature-icons";
 /**
  * Launcher (M8, 12.1): danh sách lệnh island dạng DỮ LIỆU + khớp mờ. Thuần. Việc thi hành do main truyền vào (LauncherDeps.commands.run).
  * Một lệnh có id ổn định ("tab:media", "dnd:toggle"…); renderer không bao giờ gửi id lệnh trực tiếp (chỉ số thứ tự của dòng).
@@ -29,9 +30,9 @@ const TAB_NAMES: Record<string, { vi: string; en: string; kw: string[] }> = {
 export const CORE_VIEW_IDS = Object.keys(TAB_NAMES);
 
 export const ISLAND_COMMANDS: readonly IslandCommandDef[] = [
-  ...CORE_VIEW_IDS.map((id): IslandCommandDef => ({ id: `tab:${id}`, vi: `Mở ${TAB_NAMES[id]!.vi}`, en: `Open ${TAB_NAMES[id]!.en}`, keywords: ["tab", "mo", "open", ...TAB_NAMES[id]!.kw], icon: "grid" })),
-  { id: "dnd:on", vi: "Bật Không làm phiền (1 giờ)", en: "Turn on Do Not Disturb (1 hour)", keywords: ["dnd", "do not disturb", "khong lam phien", "yen lang", "mute", "bat"], icon: "bell" },
-  { id: "dnd:off", vi: "Tắt Không làm phiền", en: "Turn off Do Not Disturb", keywords: ["dnd", "do not disturb", "khong lam phien", "tat"], icon: "bell" },
+  ...CORE_VIEW_IDS.map((id): IslandCommandDef => ({ id: `tab:${id}`, vi: `Mở ${TAB_NAMES[id]!.vi}`, en: `Open ${TAB_NAMES[id]!.en}`, keywords: ["tab", "mo", "open", ...TAB_NAMES[id]!.kw], icon: FEATURE_ICON[id as FeatureId] ?? "grid" })),
+  { id: "dnd:on", vi: "Bật Không làm phiền (1 giờ)", en: "Turn on Do Not Disturb (1 hour)", keywords: ["dnd", "do not disturb", "khong lam phien", "yen lang", "mute", "bat"], icon: "moon" },
+  { id: "dnd:off", vi: "Tắt Không làm phiền", en: "Turn off Do Not Disturb", keywords: ["dnd", "do not disturb", "khong lam phien", "tat"], icon: "moon" },
   { id: "focus:start", vi: "Bắt đầu tập trung", en: "Start focus session", keywords: ["focus", "tap trung", "pomodoro", "start", "bat dau"], icon: "timer", arg: "minutes" },
   { id: "focus:cancel", vi: "Hủy tập trung", en: "Cancel focus session", keywords: ["focus", "tap trung", "cancel", "stop", "huy", "dung"], icon: "timer" },
   { id: "settings:open", vi: "Mở Cài đặt", en: "Open Settings", keywords: ["settings", "preferences", "cai dat", "tuy chon", "config"], icon: "gear" },

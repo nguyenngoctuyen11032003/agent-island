@@ -67,14 +67,14 @@ export function register(f: FeatureContext, deps: ClipFeatureDeps = {}): void {
     if (typeof q !== "string") throw new Error("q phải là chuỗi");
     return s.search(q.slice(0, MAX_QUERY));
   });
-  guarded("copy", { ok: false }, (s, [id]) => {
+  guarded("copy", { ok: false }, async (s, [id]) => {
     if (!isId(id)) throw new Error("id không hợp lệ");
-    return { ok: s.copy(id) };
+    return { ok: s.copy(id) && (await s.written()) };
   });
   guarded<{ ok: boolean; pasted: boolean; message: "pasted" | "copied" | "missing" }>("pastePlain", { ok: false, pasted: false, message: "missing" }, async (s, [id]) => {
     if (!isId(id)) throw new Error("id không hợp lệ");
-    // Ghi chữ THUẦN (không HTML/định dạng) vào clipboard rồi dán nếu đã có hàm gửi phím.
-    if (!s.copy(id)) return { ok: false, pasted: false, message: "missing" };
+    // Ghi chữ THUẦN (không HTML/định dạng) hoặc ảnh vào clipboard, CHỜ ghi xong, rồi dán nếu đã có hàm gửi phím.
+    if (!s.copy(id) || !(await s.written())) return { ok: false, pasted: false, message: "missing" };
     const send = deps.sendPaste ?? pasteSender;
     if (!send) return { ok: true, pasted: false, message: "copied" };
     try { const sent = await send(); return { ok: true, pasted: sent === true, message: sent === true ? "pasted" : "copied" }; }

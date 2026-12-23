@@ -95,4 +95,4 @@ function LyricsGroup({ t, on, m, toggleMod, setFeature, setMsg }: { t(k: string)
   );
 }
 
-export const tab: SettingsTabDef | null = { id: "peeks", label: "peeks.page", icon: "sparkle", c1: "#7c5cff", c2: "#c35cff", Component: PeeksSettings };
+export const tab: SettingsTabDef | null = { id: "peeks", label: "peeks.page", icon: "eye", c1: "#7c5cff", c2: "#c35cff", Component: PeeksSettings };

@@ -206,9 +206,9 @@ export function InboxTab({ now, setToast, focusSignal }: IslandTabProps) {
         : data.status === "error" ? (
           <ErrorState title={t("errorLoad")} detail={t("errorHint")} fix={t("errorFix")} retryLabel={t("retry")} onRetry={data.reload} />
         ) : rows.length === 0 ? (
-          text ? <EmptyState icon="bell" title={t("emptySearch", { q: text })} hint={t("emptySearchHint")} action={{ label: t("showAll"), onClick: seeAll }} />
-            : filter !== "all" ? <EmptyState icon="bell" title={t("emptyFilter")} hint={t("emptyFilterHint")} action={{ label: t("showAll"), onClick: () => setF("all") }} />
-            : <EmptyState icon="bell" title={t("empty")} hint={t("emptyHint")} action={{ label: t("emptyAction"), onClick: openNotifySettings }} />
+          text ? <EmptyState icon="inbox" title={t("emptySearch", { q: text })} hint={t("emptySearchHint")} action={{ label: t("showAll"), onClick: seeAll }} />
+            : filter !== "all" ? <EmptyState icon="inbox" title={t("emptyFilter")} hint={t("emptyFilterHint")} action={{ label: t("showAll"), onClick: () => setF("all") }} />
+            : <EmptyState icon="inbox" title={t("empty")} hint={t("emptyHint")} action={{ label: t("emptyAction"), onClick: openNotifySettings }} />
         ) : (
           <VirtualList ref={list} count={rows.length} rowHeight={rowHeight} label={t("listLabel")} activeId={sel ? rowDomId(sel.rowKey) : undefined}
             onNearEnd={data.loadMore}
@@ -237,8 +237,8 @@ export function InboxTab({ now, setToast, focusSignal }: IslandTabProps) {
           <Button size="sm" icon="tick" onClick={() => handled(sel)} aria-keyshortcuts="E">{t("markHandled")}</Button>
           <span className="grow" />
           <MoreMenu label={t("moreActions")} placement="up" items={[
-            ...(canSnooze(sel.item) ? [{ id: "snooze", label: t("snooze1h"), icon: "timer", shortcut: "H", onSelect: () => snooze(sel) }] : []),
-            { id: "why", label: t("why"), icon: "sparkle", onSelect: () => setExplainId(sel.item.id) },
+            ...(canSnooze(sel.item) ? [{ id: "snooze", label: t("snooze1h"), icon: "clock", shortcut: "H", onSelect: () => snooze(sel) }] : []),
+            { id: "why", label: t("why"), icon: "info", onSelect: () => setExplainId(sel.item.id) },
           ]} />
         </div>
       )}

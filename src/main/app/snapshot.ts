@@ -94,14 +94,14 @@ export function agentActivities(all: SessionView[] = views(), roster?: AgentRost
     if (s.state === "waiting" && s.snoozedUntil === undefined) {
       const k = ackKey("wait", s.id, s.waitingSince ?? s.lastEventAt);
       // createdAt = lúc BẮT ĐẦU chờ (không phải động tĩnh mới nhất): thẻ chính là phiên chờ lâu nhất và không nhảy (audit B4, core/arbiter.ts).
-      out.push({ moduleId: "agents", key: `wait:${s.id}`, priority: 4, persistent: true, createdAt: s.waitingSince ?? s.lastEventAt, summary: { icon: "agent", text: s.displayName, sub: s.waitingMessage, tone: "wait" }, data: { sessionId: s.id, source: s.source, ackKey: k, ...(isAcked(k) ? { seen: true } : {}) } });
+      out.push({ moduleId: "agents", key: `wait:${s.id}`, priority: 4, persistent: true, createdAt: s.waitingSince ?? s.lastEventAt, summary: { icon: "needs", text: s.displayName, sub: s.waitingMessage, tone: "wait" }, data: { sessionId: s.id, source: s.source, ackKey: k, ...(isAcked(k) ? { seen: true } : {}) } });
     }
     if (s.state === "done" && s.doneAt && !holding.has(s.id)) {
       const kind = newsKind(s, notifyOnDone);
       // CẦN LÀM TIẾP: agent dừng mà đang hỏi/đề nghị bước tiếp (hoặc lượt lỗi). Hiện kèm câu trích; nhấp = đã đọc (popup đóng).
       if (kind === "ask") {
         const k = ackKey("ask", s.id, s.doneAt);
-        if (!isAcked(k) && s.snoozedUntil === undefined) out.push({ moduleId: "agents", key: `ask:${s.id}`, priority: 2, persistent: false, createdAt: s.doneAt, expiresAt: s.doneAt + Math.max(ctx.settings.collapseSec * 1000, 15_000) + 500, summary: { icon: "agent", text: s.displayName, sub: s.followUp?.excerpt ?? s.failure?.message, tone: "wait" }, data: { sessionId: s.id, source: s.source, ackKey: k, ask: true } });
+        if (!isAcked(k) && s.snoozedUntil === undefined) out.push({ moduleId: "agents", key: `ask:${s.id}`, priority: 2, persistent: false, createdAt: s.doneAt, expiresAt: s.doneAt + Math.max(ctx.settings.collapseSec * 1000, 15_000) + 500, summary: { icon: "needs", text: s.displayName, sub: s.followUp?.excerpt ?? s.failure?.message, tone: "wait" }, data: { sessionId: s.id, source: s.source, ackKey: k, ask: true } });
       } else if (kind === "done") {
         // THÔNG TIN: chạy xong không cần bạn. Mặc định KHÔNG popup/âm thanh (chỉ bật khi người dùng chọn "Báo cả khi agent chạy xong").
         const k = ackKey("done", s.id, s.doneAt);

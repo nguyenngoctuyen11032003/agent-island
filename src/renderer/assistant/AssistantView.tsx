@@ -888,7 +888,7 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
             </div>
           )}
           {editing && !confirm && (
-            <div className="aix-note"><Icon name="note" size={12} /><span>{t("assistant.editing")}</span><button type="button" className="aix-mini" onClick={cancelEdit}>{t("assistant.cancel")}</button></div>
+            <div className="aix-note"><Icon name="edit" size={12} /><span>{t("assistant.editing")}</span><button type="button" className="aix-mini" onClick={cancelEdit}>{t("assistant.cancel")}</button></div>
           )}
           {autoHint?.model && !confirm && !editing && (
             <div className="aix-auto" aria-live="polite">

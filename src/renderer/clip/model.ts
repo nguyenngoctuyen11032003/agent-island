@@ -15,7 +15,7 @@ export function clipState(s: ClipStatusView | null): ClipState {
 export const STATE_KEY: Record<ClipState, ClpKey> = { off: "stOff", ram: "stRam", encrypted: "stEncrypted", "ram-fallback": "stRamFallback" };
 
 export const SKIP_KEY: Record<ClipSkipReason, ClpKey> = {
-  "private-format": "why_private", "excluded-app": "why_app", "password-like": "why_password", otp: "why_otp", secret: "why_secret", "too-long": "why_long", duplicate: "why_dup", disabled: "why_off",
+  "private-format": "why_private", "excluded-app": "why_app", "password-like": "why_password", otp: "why_otp", secret: "why_secret", "too-long": "why_long", "too-large": "why_large", duplicate: "why_dup", disabled: "why_off",
 };
 
 /** Một dòng xem trước: gộp khoảng trắng, cắt `max` ký tự. */

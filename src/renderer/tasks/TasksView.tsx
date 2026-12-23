@@ -116,8 +116,8 @@ function TaskRow({ p, task }: { p: TasksViewProps; task: TaskItem }) {
       </div>
       {!editing && (
         <div className="tsk-actions">
-          {p.onFocus && !task.done && <IconButton icon="focus" label={t("focusFor", { title })} size={16} onClick={() => p.onFocus?.(task)} />}
-          <IconButton icon="compose" label={t("edit", { title })} size={16} onClick={() => p.onEditStart(task)} />
+          {p.onFocus && !task.done && <IconButton icon="timer" label={t("focusFor", { title })} size={16} onClick={() => p.onFocus?.(task)} />}
+          <IconButton icon="edit" label={t("edit", { title })} size={16} onClick={() => p.onEditStart(task)} />
           <ConfirmIcon icon="trash" label={t("remove", { title })} confirm={t("removeConfirm")} size={16} onConfirm={() => p.onRemove(task)} />
         </div>
       )}

@@ -48,14 +48,14 @@ function AppIcon({ id }: { id: string }) {
 }
 /** Mỗi mục có ô icon màu riêng như Cài đặt của iPhone: nhìn màu là nhận ra trang. Thứ tự theo PAGES (settings-model.ts). */
 const NAV: Record<PageId, { icon: string; vi: string; en: string }> = {
-  general: { icon: "sliders", vi: "Chung", en: "General" },
+  general: { icon: "gear", vi: "Chung", en: "General" },
   appearance: { icon: "palette", vi: st("vi", "page.appearance"), en: st("en", "page.appearance") },
   features: { icon: "grid", vi: "Tính năng", en: "Features" },
   notify: { icon: "bell", vi: "Thông báo", en: "Notifications" },
   assistant: { icon: "chat", vi: st("vi", "page.assistant"), en: st("en", "page.assistant") },
   hotkeys: { icon: "keyboard", vi: st("vi", "page.hotkeys"), en: st("en", "page.hotkeys") },
   privacy: { icon: "shield", vi: "Riêng tư", en: "Privacy" },
-  about: { icon: "sparkle", vi: st("vi", "page.about"), en: st("en", "page.about") },
+  about: { icon: "info", vi: st("vi", "page.about"), en: st("en", "page.about") },
 };
 /** Công tắc của các mục này nằm cạnh tùy chọn của chúng (trang Thông báo, mục Cập nhật), không lặp ở trang Tính năng. */
 const TOGGLED_ELSEWHERE = new Set(["peeks", "notifications", "lyrics", "updater"]);
@@ -594,6 +594,7 @@ export function Settings() {
         <nav aria-label={ts("nav.pages")}>
           {PAGES.map((id) => <button key={id} className={`nav ${page === id && !searching ? "on" : ""}`} onClick={() => { setQuery(""); setPage(id); setSecJump(null); }} title={NAV[id][L]} aria-label={NAV[id][L]} aria-current={page === id && !searching ? "page" : undefined}><span className="nav-ic" style={tileStyle(PAGE_HUES[id] ?? FALLBACK_HUE)} aria-hidden="true"><Icon name={NAV[id].icon} size={14} /></span><span className="nav-t">{NAV[id][L]}</span></button>)}
         </nav>
+        {version && <button type="button" className="side-ver" onClick={() => { setQuery(""); setPage("about"); setSecJump(null); }}>{ts("about.version")} {version}</button>}
       </aside>
       <main className="pane" ref={pane}>
         <div className="pane-top"><div className="pane-top-in">

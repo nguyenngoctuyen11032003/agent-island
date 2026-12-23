@@ -19,12 +19,12 @@ import { resolveRoute } from "../../src/renderer/settings-model";
 const EXCEPTIONS: { keys: Record<string, string>; channels: Record<string, string> } = {
   keys: {
     schemaVersion: "phiên bản lược đồ, chỉ mã chuyển đổi config dùng",
-    hotkeysReset1: "cờ chuyển đổi một lần", fullscreenAvoidOff1: "cờ chuyển đổi một lần", pinnedTabsInit1: "cờ chuyển đổi một lần", workLimits1: "cờ chuyển đổi một lần", captureOptIn1: "cờ chuyển đổi một lần",
+    hotkeysReset1: "cờ chuyển đổi một lần", fullscreenAvoidOff1: "cờ chuyển đổi một lần", pinnedTabsInit1: "cờ chuyển đổi một lần", workLimits1: "cờ chuyển đổi một lần", captureOptIn1: "cờ chuyển đổi một lần", assistantModel1: "cờ chuyển đổi một lần",
     "features.notifications.mirrorConsent": "bộ kiểm tra của mảnh ép mirrorWindows = false khi chưa đồng ý; nơi khác chỉ đọc mirrorWindows",
     "features.inbox.maskWhenSharing": "khóa cũ KHÔNG có nút; việc che khi chia sẻ do features.priv.maskOnShare quyết định",
     "features.ui.urgentSound": "khóa cũ KHÔNG có nút; âm báo theo settings.sound", "features.ui.haptics": "khóa cũ KHÔNG có nút, tính năng rung không có",
   },
-  channels: { "shelf:add": "đường lùi cũ của Kệ, chỉ chạy khi feature shf không đăng ký được; preload không cho qua nên báo lỗi như bình thường" },
+  channels: {},
 };
 
 const stripComments = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`\\])\/\/[^\n]*/g, "$1");

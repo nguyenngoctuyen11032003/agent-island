@@ -8,7 +8,6 @@ import { AgentAvatar, FocusIcon, HideIcon, Icon } from "../../icons";
 import type { Lang } from "../../i18n";
 import { useKeyboardGrab } from "../../keyboard";
 import { PencilIcon } from "../icons";
-import { RosterIcon, type RosterIconName } from "../roster/icons";
 import { RenameField } from "../SessionList";
 import { renameChanged } from "../session-model";
 import type { Te } from "../i18n";
@@ -62,13 +61,6 @@ export interface BoardViewProps {
   onCopyName?(name: string): void;
 }
 
-function lineIcon(it: BoardItem): RosterIconName | null {
-  if (it.status === "needs") return it.need === "reply" ? "reply" : it.need!;
-  if (it.status === "running") return it.quietMs !== undefined && it.quietMs >= 60_000 ? "silent" : "running";
-  if (it.status === "done") return it.failed ? "failed" : it.asked ? "reply" : "done";
-  return null;
-}
-
 /** Số hàng từ đó dùng content-visibility để chỉ vẽ hàng nhìn thấy (ít phiên: giữ nguyên hành vi cũ). */
 export const MANY_ROWS = 30;
 
@@ -106,7 +98,6 @@ export function BoardRow({ it, now, bt, te, lang, pinned, renamed, actions, summ
   const [menu, setMenu] = useState(false);
   const mainRef = useRef<HTMLDivElement>(null);
   const line = statusLine(it, bt);
-  const icon = lineIcon(it);
   const place = placeText(it, lang);
   const name = it.dup ? `${it.name} #${it.dup}` : it.name;
   const time = timeText(it, now, bt);
@@ -147,14 +138,13 @@ export function BoardRow({ it, now, bt, te, lang, pinned, renamed, actions, summ
           <div className="ab-l1">
             {editing ? <RenameField initial={renamed ? it.name : ""} te={te} onDone={(v) => void commit(v)} /> : <span className="ab-name" title={name}>{name}</span>}
             {it.unseen && it.status === "done" && <span className="ab-new">{bt("newTag")}</span>}
-            {snoozedAt && <span className="ab-snz" title={bt("snoozedNote")}><Icon name="bell" size={11} />{bt("snoozedUntil", { t: clockText(snoozedAt, lang) })}</span>}
+            {snoozedAt && <span className="ab-snz" title={bt("snoozedNote")}><Icon name="clock" size={11} />{bt("snoozedUntil", { t: clockText(snoozedAt, lang) })}</span>}
             {pinned && <Icon name="pin" size={11} />}
             <span className="ab-gap" />
             {it.context !== undefined && <span className={`ab-ctx ${it.context >= 85 ? "hot" : it.context >= 70 ? "warm" : ""}`} title={bt("ctxTitle", { n: Math.round(it.context) })}>{Math.round(it.context)}%</span>}
             {time && <span className="ab-time">{time}</span>}
           </div>
           <div className="ab-l2">
-            {icon && <RosterIcon name={icon} size={14} />}
             <span className="ab-head">{line.head}</span>
             {extra && <span className="ab-extra">{extra}</span>}
             {line.text && <span className="ab-text sens" title={line.text}>{it.need === "reply" || it.asked ? `“${line.text}”` : line.text}</span>}
@@ -172,7 +162,7 @@ export function BoardRow({ it, now, bt, te, lang, pinned, renamed, actions, summ
       </div>
       <div className="ab-acts">
         {canSnooze && <button type="button" tabIndex={-1} className={`ab-btn ab-soft ${snoozedAt ? "on" : ""}`} aria-haspopup="menu" aria-expanded={menu} aria-label={bt("snoozeAria", { name })} title={bt("snooze")}
-          onClick={(e) => { e.stopPropagation(); setMenu((v) => !v); }}><Icon name="bell" size={14} /></button>}
+          onClick={(e) => { e.stopPropagation(); setMenu((v) => !v); }}><Icon name="clock" size={14} /></button>}
         <button type="button" tabIndex={-1} className={`ab-btn ab-soft ${pinned ? "on" : ""}`} aria-pressed={pinned} aria-label={te(pinned ? "unpinAria" : "pinAria", { name })} title={te(pinned ? "unpin" : "pin")}
           onClick={(e) => { e.stopPropagation(); void actions.pin(it.sessionId, !pinned); }}><Icon name="pin" size={14} /></button>
         <button type="button" tabIndex={-1} className="ab-btn ab-soft" aria-label={te("renameAria", { name })} title={te("rename")} onClick={(e) => { e.stopPropagation(); setEditing(true); }}><PencilIcon size={14} /></button>

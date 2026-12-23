@@ -38,7 +38,7 @@ export function Fold({ id, title, open, onToggle, head, children }: { id: string
   return (
     <div className="fold" data-sec={id} data-label="">
       {head ?? (
-        <button type="button" className="fold-h" aria-expanded={open} onClick={onToggle}><Icon name="chevron" size={14} /><span>{title}</span></button>
+        <button type="button" className="fold-h" aria-expanded={open} onClick={onToggle}><Icon name="chev" size={14} /><span>{title}</span></button>
       )}
       {open && <div className="fold-b" role="group" aria-label={title}>{children}</div>}
     </div>

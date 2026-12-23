@@ -51,7 +51,7 @@ export function createPomodoro() {
       if (m.phase === "idle") { ctx.remove("run"); ctx.setDnd(false); }
       else {
         const focus = m.phase === "focus";
-        ctx.emit({ key: "run", priority: 3, persistent: true, summary: { icon: focus ? "focus" : m.phase === "break" ? "coffee" : "timer", text: focus ? m.task || "Tập trung" : m.phase === "break" ? "Nghỉ" : m.label ?? "Hẹn giờ", tone: focus ? "info" : "done", countdownTo: m.endsAt }, data: view() });
+        ctx.emit({ key: "run", priority: 3, persistent: true, summary: { icon: focus ? "timer" : m.phase === "break" ? "coffee" : "timer", text: focus ? m.task || "Tập trung" : m.phase === "break" ? "Nghỉ" : m.label ?? "Hẹn giờ", tone: focus ? "info" : "done", countdownTo: m.endsAt }, data: view() });
         ctx.setDnd(focus && cfg().mute);
       }
     }

@@ -51,8 +51,8 @@ const act = (moduleId: string, key: string, icon: string, text: string, tone: Ac
 const arbOf = (primary?: Activity, secondary?: Activity, overflow = 0): ArbiterResult => ({ primary, secondary, overflow, mode: primary ? "compact" : "none", queue: [] });
 
 const zero = (): Record<UnitState, number> => ({ needsYou: 0, running: 0, preparing: 0, failed: 0, done: 0, silent: 0, idle: 0 });
-const roster = (o: { running?: number; needs?: number; reason?: NeedReason; done?: number; failed?: number; preparing?: number }): AgentRoster => {
-  const totals = { ...zero(), running: o.running ?? 0, needsYou: o.needs ?? 0, done: o.done ?? 0, failed: o.failed ?? 0, preparing: o.preparing ?? 0 };
+const roster = (o: { running?: number; needs?: number; reason?: NeedReason; done?: number; failed?: number; preparing?: number; idle?: number }): AgentRoster => {
+  const totals = { ...zero(), running: o.running ?? 0, needsYou: o.needs ?? 0, done: o.done ?? 0, failed: o.failed ?? 0, preparing: o.preparing ?? 0, idle: o.idle ?? 0 };
   const needsByReason = { permission: 0, question: 0, plan: 0, input: 0, error: 0 } as Record<NeedReason, number>;
   if (o.needs) needsByReason[o.reason ?? "permission"] = o.needs;
   return {
@@ -226,14 +226,15 @@ function BubblesScene({ lang }: { lang: Lang }) {
 }
 
 /** Nhạc + agent đang chạy (và khi đã hoán đổi): bong bóng tròn chỉ còn số trong vòng tiến trình. */
-const MEDIA_AGENT: Record<string, { n: number; swap?: boolean }> = { "bubbles-media-agent-1": { n: 1 }, "bubbles-media-agent-12": { n: 12 }, "bubbles-media-agent-100": { n: 100 }, "bubbles-agent-media": { n: 2, swap: true } };
-function MediaAgentScene({ lang, n, swap }: { lang: Lang; n: number; swap?: boolean }) {
+const MEDIA_AGENT: Record<string, { n: number; swap?: boolean; done?: number; idle?: number }> = { "bubbles-media-agent-1": { n: 1 }, "bubbles-media-agent-12": { n: 12 }, "bubbles-media-agent-100": { n: 100 }, "bubbles-agent-media": { n: 2, swap: true }, "bubbles-media-agent-rings": { n: 2, done: 1, idle: 3 }, "bubbles-agent-rings-media": { n: 2, swap: true, done: 12, idle: 100 } };
+function MediaAgentScene({ lang, n, swap, done = 0, idle = 0 }: { lang: Lang; n: number; swap?: boolean; done?: number; idle?: number }) {
   const pair = [musicAct(), agentRunWith(n)] as const;
   const [nat, setNat] = useState(0);
-  useLayoutEffect(() => { const b = document.querySelector<HTMLElement>("#__fx .iv-bubble.is-primary"); if (b) setNat(measureBubbleNatural(b)); });
+  const [sec, setSec] = useState(40);
+  useLayoutEffect(() => { const b = document.querySelector<HTMLElement>("#__fx .iv-bubble.is-primary"); if (b) setNat(measureBubbleNatural(b)); const s = document.querySelector<HTMLElement>("#__fx .iv-bubble.is-secondary"); if (s) setSec(s.offsetWidth); });
   return (
-    <Shell lang={lang} view="bubbles" clip="pill bubbles" size={viewSize("bubbles", { widthAvailable: 560, ...(nat ? { naturalW: nat } : {}) })}>
-      <BubblePair primary={pair[swap ? 1 : 0]} secondary={pair[swap ? 0 : 1]} onActivate={noop} onSwap={noop} renderBubble={(a, role) => bubbleBody(a, role, media(), roster({ running: n }))} />
+    <Shell lang={lang} view="bubbles" clip="pill bubbles" size={viewSize("bubbles", { widthAvailable: 560, secondaryW: sec, ...(nat ? { naturalW: nat } : {}) })}>
+      <BubblePair primary={pair[swap ? 1 : 0]} secondary={pair[swap ? 0 : 1]} onActivate={noop} onSwap={noop} renderBubble={(a, role) => bubbleBody(a, role, media(), roster({ running: n, done, idle }))} />
     </Shell>
   );
 }

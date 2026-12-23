@@ -123,13 +123,10 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; background: 
 /* hiệu ứng trạng thái */
 @keyframes blink { 50% { opacity: .35; } }
 @keyframes bar { 0%,100% { transform: scaleY(.45); } 50% { transform: scaleY(1); } }
-.ic-run { position: relative; display: inline-block; flex: none; vertical-align: middle; }
-.ic-run i { position: absolute; border-radius: 999px; background: currentColor; transform-origin: center; will-change: transform; animation: bar 1s ease-in-out infinite; }
-.ic-run .b2 { animation-delay: .15s; } .ic-run .b3 { animation-delay: .3s; }
 .ic-wait { animation: blink 1.6s ease-in-out infinite; }
 @keyframes pop { 0% { transform: scale(.6); } 60% { transform: scale(1.2); } 100% { transform: scale(1); } }
 .ic-done { animation: pop .4s ease-out; }
-@media (prefers-reduced-motion: reduce) { .ic-run i, .ic-wait, .ic-done, .notice.waiting .ic-wait { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .ic-wait, .ic-done, .notice.waiting .ic-wait { animation: none !important; } }
 
 .perm { display: flex; flex-direction: column; gap: var(--ai-sp-2); }
 .perm-block { margin: 0 var(--ai-sp-1) var(--ai-sp-2); padding: var(--ai-sp-2) 10px; border-radius: var(--ai-r-md); background: color-mix(in srgb, var(--ai-warning) 8%, transparent); }
@@ -738,19 +735,6 @@ svg { shape-rendering: geometricPrecision; }
 /* ===== Agent: icon ứng dụng thật + vòng "đang chạy" kèm số ===== */
 .src-ic { flex: none; border-radius: 5px; image-rendering: -webkit-optimize-contrast; filter: drop-shadow(0 1px 2px color-mix(in srgb, var(--ai-shade) 35%, transparent)); }
 .pl .src-ic + .src-ic { margin-left: -6px; }
-.run-ring { display: inline-flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
-.run-ring b { font-size: var(--is-fs-13); font-weight: 650; letter-spacing: -.01em; color: var(--fg); }
-.rr { position: relative; width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; gap: 2px; flex: none; }
-.rr svg { position: absolute; inset: 0; }
-.rr-track { fill: color-mix(in srgb, currentColor 14%, transparent); stroke: color-mix(in srgb, currentColor 22%, transparent); stroke-width: 1.5; }
-.rr-arc { transform-origin: 50% 50%; animation: rr-spin 1.2s linear infinite; }
-.rr-arc circle { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-dasharray: 18 45; }
-.rr i { width: 2px; height: 8px; border-radius: 1px; background: currentColor; transform-origin: center; animation: rr-bar .9s ease-in-out infinite; }
-.rr i:nth-child(3) { animation-delay: -.3s; height: 10px; }
-.rr i:nth-child(4) { animation-delay: -.6s; }
-@keyframes rr-spin { to { transform: rotate(360deg); } }
-@keyframes rr-bar { 0%,100% { transform: scaleY(.55); } 50% { transform: scaleY(1); } }
-@media (prefers-reduced-motion: reduce) { .rr-arc, .rr i { animation: none; } }
 .av.app { background: transparent; box-shadow: none; position: relative; }
 .av.app img { border-radius: var(--ai-r-xs); filter: drop-shadow(0 1px 3px color-mix(in srgb, var(--ai-shade) 40%, transparent)); }
 .av.app .av-dot { position: absolute; right: -3px; bottom: -3px; width: 15px; height: 15px; border-radius: 50%; display: grid; place-items: center; background: var(--ai-surface-2); box-shadow: 0 0 0 1.5px var(--ai-surface-sunken); }
@@ -806,8 +790,8 @@ svg { shape-rendering: geometricPrecision; }
 
 /* ===== Trợ lý: một thanh cuộn duy nhất (trong khung hội thoại) ===== */
 .ai-thread { max-height: 248px; }
-.scroll:has(> .assistant) { scrollbar-width: none; }
-.scroll:has(> .assistant)::-webkit-scrollbar { display: none; }
+.scroll:has(> .assistant-mount:not([style*="none"]) > .assistant) { scrollbar-width: none; }
+.scroll:has(> .assistant-mount:not([style*="none"]) > .assistant)::-webkit-scrollbar { display: none; }
 .ai-thread { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--fg) 22%, transparent) transparent; }
 .sys.v2 .procs { gap: 2px; }
 .sys.v2 .procs li { padding: 3px 0; }
@@ -853,10 +837,11 @@ svg { shape-rendering: geometricPrecision; }
 
 /* Trợ lý: bố cục flex — tiêu đề, cảnh báo và ô nhập luôn giữ nguyên; chỉ khung tin nhắn / danh sách lịch sử
    co lại để vừa phần chiều cao còn lại của island (không trừ số px cố định nên không bao giờ đẩy ô nhập ra ngoài). */
-.scroll:has(> .ai) { display: flex; flex-direction: column; overflow: hidden; }
-.scroll > .ai { flex: 1 1 auto; min-height: 0; }
-.scroll > .ai > * { flex: none; }
-.scroll > .ai > .ai-thread { flex: 0 1 auto; min-height: 64px; }
+/* Cây trợ lý nằm trong .assistant-mount (display: contents; "none" khi giữ cây ở tab khác): bộ chọn phải đi qua lớp bọc đó. */
+.scroll:has(> .assistant-mount:not([style*="none"]) > .ai) { display: flex; flex-direction: column; overflow: hidden; }
+.scroll > .assistant-mount > .ai { flex: 1 1 auto; min-height: 0; }
+.scroll > .assistant-mount > .ai > * { flex: none; }
+.scroll > .assistant-mount > .ai > .ai-thread { flex: 0 1 auto; min-height: 64px; }
 /* Khung lớn: tin nhắn cao tới hết cỡ (khi đã có tin nhắn cố định hết cỡ), flex tự co đúng bằng phần còn trống. */
 .stage.tall .ai-thread { max-height: none; }
 .stage.tall .ai-thread:has(> .ai-hello) { height: 220px; }
@@ -878,10 +863,7 @@ svg { shape-rendering: geometricPrecision; }
 @keyframes calm-blink { 0% { opacity: 1.000; } 8.333% { opacity: 0.956; } 16.667% { opacity: 0.838; } 25% { opacity: 0.675; } 33.333% { opacity: 0.513; } 41.667% { opacity: 0.394; } 50% { opacity: 0.350; } 58.333% { opacity: 0.394; } 66.667% { opacity: 0.512; } 75% { opacity: 0.675; } 83.333% { opacity: 0.838; } 91.667% { opacity: 0.956; } 100% { opacity: 1.000; } }
 /* calm:start */
 @media (prefers-reduced-motion: no-preference) {
-  .stage:not(.rm) .island .rr-arc, .stage:not(.rm) .av.running::after { animation: calm-spin 1.2s steps(6, end) infinite; }
-  .stage:not(.rm) .island .rr i, .stage:not(.rm) .ic-run i { animation: calm-bar 1.2s steps(6, end) infinite; }
-  .stage:not(.rm) .island .rr i:nth-child(3), .stage:not(.rm) .ic-run .b2 { animation-delay: -0.3s; }
-  .stage:not(.rm) .island .rr i:nth-child(4), .stage:not(.rm) .ic-run .b3 { animation-delay: -0.6s; }
+  .stage:not(.rm) .av.running::after { animation: calm-spin 1.2s steps(6, end) infinite; }
   .stage:not(.rm) .island .ic-wait, .stage:not(.rm) .island .dots i, .stage:not(.rm) .island .gicon.pulse { animation: calm-blink 1.2s steps(6, end) infinite; }
   .stage:not(.rm) .island .eq b { animation: calm-bar 1.2s steps(6, end) infinite; }
   .stage:not(.rm) .island .eq b:nth-child(2), .stage:not(.rm) .island .dots i:nth-child(2) { animation-delay: -0.8s; }
@@ -895,7 +877,7 @@ svg { shape-rendering: geometricPrecision; }
 /* calm:end */
 /* ===== Hoạt ảnh lặp của viên thuốc (src/renderer/live-motion.ts) =====
    Agent đang chạy, cần bạn, nhạc đang phát: chạy liên tục. Trạng thái khác: chạy từng đợt rồi tạm dừng. Cửa sổ ẩn, tiết kiệm pin: dừng hẳn. */
-.pill.still .wave i, .pill.still .rr-arc, .pill.still .rr i, .pill.still .ic-run i, .pill.still .ic-wait { animation-play-state: paused !important; }
+.pill.still .wave i, .pill.still .ic-wait { animation-play-state: paused !important; }
 /* Tiết kiệm pin: mọi hoạt ảnh lặp chỉ chạy một lượt rồi dừng (hoạt ảnh một lần như hiện/ẩn vẫn giữ). */
 .stage.eco *, .stage.eco *::before, .stage.eco *::after { animation-iteration-count: 1 !important; }
 
@@ -945,7 +927,7 @@ svg { shape-rendering: geometricPrecision; }
   .scroll { -webkit-mask-image: linear-gradient(to bottom, transparent 0, var(--ai-bg) var(--fade-top), var(--ai-bg) calc(100% - var(--fade-bot)), transparent 100%);
     mask-image: linear-gradient(to bottom, transparent 0, var(--ai-bg) var(--fade-top), var(--ai-bg) calc(100% - var(--fade-bot)), transparent 100%);
     animation-name: scroll-fade; animation-timing-function: linear; animation-fill-mode: both; animation-timeline: scroll(self); }
-  .scroll:has(> .ai) { -webkit-mask-image: none; mask-image: none; animation-name: none; }
+  .scroll:has(> .assistant-mount:not([style*="none"]) > .ai) { -webkit-mask-image: none; mask-image: none; animation-name: none; }
 }
 @keyframes scroll-fade { 0% { --fade-top: 0px; --fade-bot: 20px; } 6% { --fade-top: 20px; --fade-bot: 20px; } 94% { --fade-top: 20px; --fade-bot: 20px; } 100% { --fade-top: 20px; --fade-bot: 0px; } }
 
@@ -1010,8 +992,8 @@ html[data-motion="reduced"] .stage *, html[data-motion="reduced"] .stage *::befo
   .seek, .m-bar, .p-bar, .pm-vol-bar { background: ButtonFace; outline: 1px solid ButtonText; outline-offset: -1px; }
   .seek i, .m-bar i, .p-bar i, .pm-vol-bar i, .btn.danger .hold-fill { background: Highlight; }
   .seek.scrub b { background: ButtonText; box-shadow: none; }
-  .ring-bg, .g-track { stroke: GrayText; } .ring-fg, .g-val, .rr-arc, .rr-track { stroke: Highlight; }
-  .pill-empty, .step .dot, .eq b, .dots i, .wave i, .rr i { background: CanvasText; }
+  .ring-bg, .g-track { stroke: GrayText; } .ring-fg, .g-val { stroke: Highlight; }
+  .pill-empty, .step .dot, .eq b, .dots i, .wave i { background: CanvasText; }
   .badge-n { background: Highlight; color: HighlightText; outline: 1px solid HighlightText; }
   .av-dot { background: Canvas; }
   .badge { outline: 1px solid ButtonText; outline-offset: -1px; }

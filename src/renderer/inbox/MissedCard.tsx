@@ -39,7 +39,7 @@ export function MissedCard({ digest, onSeeAll, onReadAll, onSnooze, onDismiss }:
       <div className="inb-missed-acts">
         <Button size="sm" icon="chev" onClick={onSeeAll}>{t("missedSeeAll")}</Button>
         <Button size="sm" icon="tick" onClick={onReadAll}>{t("missedReadAll")}</Button>
-        <MoreMenu label={t("moreActions")} placement="up" items={[{ id: "snooze", label: t("missedSnooze"), icon: "timer", onSelect: onSnooze }]} />
+        <MoreMenu label={t("moreActions")} placement="up" items={[{ id: "snooze", label: t("missedSnooze"), icon: "clock", onSelect: onSnooze }]} />
       </div>
     </section>
   );

@@ -53,6 +53,7 @@ function validItems(raw: unknown): ClipItem[] {
 
 /**
  * Lưu lịch sử ra `clip.bin` ĐÃ MÃ HÓA bằng SecretBox. Không có mã hóa khả dụng → không bao giờ ghi nội dung ra đĩa.
+ * Chỉ có mục CHỮ: ảnh không bao giờ tới đây (controller lọc trước khi lưu).
  * File hỏng/không giải mã được → bỏ qua, bắt đầu rỗng. Không ghi nội dung ra log (chỉ trả kết quả đúng/sai).
  */
 export function createClipPersist(o: { file: string; box?: SecretBox; fs: ClipFs }) {

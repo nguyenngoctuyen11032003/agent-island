@@ -127,15 +127,28 @@ export interface NoteMeta {
 export const NOTE_CHANNELS = ["list", "get", "save", "remove", "export", "quick", "voiceStart", "voiceChunk", "voiceStop", "open", "checkHotkey"] as const;
 
 // ───────────────────────── Clipboard (12.4) ─────────────────────────
+/** Ảnh trong lịch sử clipboard. Ảnh gốc (PNG) chỉ nằm trong RAM của tiến trình chính, tra theo `hash`. */
+export interface ClipImage {
+  w: number;
+  h: number;
+  /** Dung lượng PNG gốc. */
+  bytes: number;
+  hash: string;
+  /** Ảnh xem trước nhỏ (data URL). */
+  thumb: string;
+}
 export interface ClipItem {
   id: number;
+  /** Chữ đã chép; với mục ảnh là nhãn ngắn ("Ảnh 1920×1080"). */
   text: string;
   ts: number;
   pinned: boolean;
   /** Ứng dụng nguồn nếu biết. */
   app?: string;
+  /** Có → mục là ảnh. */
+  image?: ClipImage;
 }
-export type ClipSkipReason = "private-format" | "excluded-app" | "password-like" | "otp" | "secret" | "too-long" | "duplicate" | "disabled";
+export type ClipSkipReason = "private-format" | "excluded-app" | "password-like" | "otp" | "secret" | "too-long" | "too-large" | "duplicate" | "disabled";
 export interface ClipStatus { enabled: boolean; count: number; pinned: number; persisted: boolean; encrypted: boolean; lastSkip?: ClipSkipReason }
 export const CLIP_CHANNELS = ["list", "search", "copy", "pastePlain", "pin", "remove", "clear", "status"] as const;
 
