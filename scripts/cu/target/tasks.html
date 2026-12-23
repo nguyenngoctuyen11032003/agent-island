@@ -60,6 +60,13 @@
   <canvas id="pt-cv" width="620" height="360" aria-label="Khung vẽ" role="img"></canvas>
 </div>
 
+<!-- 2b. Khung vẽ cho công cụ `draw`: con mèo rồi thêm con gà (ghi lại nét thật mà trang nhận được) -->
+<div class="app" id="drawing">
+  <h1>Bảng vẽ (giả)</h1>
+  <canvas id="dw-cv" width="620" height="360" aria-label="Khung vẽ" role="img" style="background:#fff;border:1px solid #888;display:block"></canvas>
+  <div class="note" id="dw-info"></div>
+</div>
+
 <!-- 3. Máy tính giả -->
 <div class="app" id="calc">
   <h1>Máy tính (giả)</h1>
@@ -231,6 +238,18 @@
     window.addEventListener("mousemove", (e) => { if (!drawing) return; const r = cv.getBoundingClientRect(); const p = [e.clientX - r.left, e.clientY - r.top], q = drawing.pts[drawing.pts.length - 1]; g.strokeStyle = drawing.color; g.lineWidth = 3; g.beginPath(); g.moveTo(q[0], q[1]); g.lineTo(p[0], p[1]); g.stroke(); drawing.pts.push(p); });
     window.addEventListener("mouseup", () => { if (!drawing) return; const d = drawing; drawing = null; if (d.pts.length < 2) return; strokes.push({ color: d.color, a: d.pts[0], b: d.pts[d.pts.length - 1], n: d.pts.length }); const s = strokes[strokes.length - 1];
       T.done = s.color === "#c00" && s.a[0] < 310 && s.a[1] < 180 && s.b[0] > 310 && s.b[1] > 180 && s.n > 4; $("pt-info").textContent = strokes.length + " nét"; });
+  }
+  /* --- drawing (công cụ draw) --- */
+  if (app === "drawing") {
+    // 32 nét = mèo 20 + gà 12 (scripts/cu/lib/cat-hen.mjs). Mỗi nét phải tới đủ (một lần nhấn–nhả), nét đầu (đầu mèo) phải tròn và khép kín, hai con nằm hai nửa khung.
+    const cv = $("dw-cv"), g = cv.getContext("2d"); let cur = null; const strokes = []; mark({ strokes });
+    const at = (e) => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+    cv.addEventListener("mousedown", (e) => { cur = [at(e)]; });
+    window.addEventListener("mousemove", (e) => { if (!cur) return; const p = at(e), q = cur[cur.length - 1]; g.lineWidth = 2; g.lineCap = "round"; g.beginPath(); g.moveTo(...q); g.lineTo(...p); g.stroke(); cur.push(p); });
+    window.addEventListener("mouseup", (e) => { if (!cur) return; cur.push(at(e)); const xs = cur.map((p) => p[0]); strokes.push({ n: cur.length, gap: Math.hypot(cur[0][0] - cur[cur.length - 1][0], cur[0][1] - cur[cur.length - 1][1]), x1: Math.min(...xs), x2: Math.max(...xs) });
+      if (strokes.length === 1) T.detail.round = Math.max(...cur.map((p) => Math.abs(Math.hypot((p[0] - 160) / 58, (p[1] - 110) / 48) - 1) * 48));
+      cur = null; $("dw-info").textContent = strokes.length + " nét";
+      T.done = strokes.length === 32 && strokes[0].gap < 3 && T.detail.round < 4 && strokes.slice(0, 20).every((s) => s.x2 < 310) && strokes.slice(20).every((s) => s.x1 > 310); });
   }
   /* --- calc --- */
   if (app === "calc") {

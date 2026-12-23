@@ -190,7 +190,7 @@ describe("parseToolCall (gói I): ui_elements, batch", () => {
 });
 
 describe("parseToolCall (D-T): clipboard, wait_for, ui_invoke, ui_set_value, read_text", () => {
-  it("CU_TOOL_NAMES gồm đủ 11 công cụ", () => expect([...CU_TOOL_NAMES]).toEqual(["computer", "open_app", "list_windows", "focus_window", "ui_elements", "batch", "clipboard", "wait_for", "ui_invoke", "ui_set_value", "read_text"]));
+  it("CU_TOOL_NAMES gồm đủ 12 công cụ", () => expect([...CU_TOOL_NAMES]).toEqual(["computer", "open_app", "list_windows", "focus_window", "ui_elements", "batch", "clipboard", "wait_for", "ui_invoke", "ui_set_value", "read_text", "draw"]));
   it("clipboard: get không kèm text; set cần text 1–4000 ký tự; action sai/thừa bị từ chối", () => {
     expect(ok("clipboard", { action: "get" })).toEqual({ type: "clipboard", op: "get", text: null });
     expect(ok("clipboard", { action: "set", text: "a\nb" })).toEqual({ type: "clipboard", op: "set", text: "a\nb" });

@@ -17,6 +17,7 @@ import { join, resolve } from "node:path";
 import { httpCall } from "../e2e/lib/cdp.mjs";
 import { freePort, launchApp } from "../e2e/lib/app.mjs";
 import { connectMain, launchTarget, sleep } from "./lib/harness.mjs";
+import { CAT, HEN, place } from "./lib/cat-hen.mjs";
 
 const argv = process.argv.slice(2);
 const arg = (n, d) => { const i = argv.indexOf(`--${n}`); return i >= 0 ? argv[i + 1] : d; };
@@ -104,6 +105,21 @@ const TASKS = [
       const els = parseElements((await call("ui_elements", {})).text);
       const red = byName(els, "Đỏ"), cv = byName(els, "Khung vẽ"); if (!red || !cv) return;
       await call("batch", { actions: [lc(red), { action: "left_click_drag", start_coordinate: [cv.x - Math.round(cv.w * 0.3), cv.y - Math.round(cv.h * 0.3)], coordinate: [cv.x + Math.round(cv.w * 0.3), cv.y + Math.round(cv.h * 0.3)] }] });
+    },
+  },
+  {
+    id: "drawing", goal: "Vẽ con mèo, rồi «vẽ thêm con gà» vào cùng bức vẽ (32 nét)",
+    async before({ computer, c, sc }) { // cách cũ: mỗi đoạn thẳng là một lần kéo riêng, chỉ kịp đầu mèo 12 cạnh
+      await computer({ action: "screenshot" });
+      const [cx, cy] = await c("dw-cv"), k = sc(), ox = cx - 310 * k, oy = cy - 180 * k;
+      const at = (i) => [Math.round(ox + (160 + 58 * Math.cos((i * Math.PI) / 6)) * k), Math.round(oy + (110 + 48 * Math.sin((i * Math.PI) / 6)) * k)];
+      for (let i = 0; i < 12; i++) await computer({ action: "left_click_drag", start_coordinate: at(i), coordinate: at(i + 1) });
+    },
+    async after({ call, computer, c, sc }) {
+      await computer({ action: "screenshot" });
+      const [cx, cy] = await c("dw-cv"), k = sc(), ox = cx - 310 * k, oy = cy - 180 * k;
+      await call("draw", { strokes: place(CAT, ox, oy, k) });
+      await call("draw", { strokes: place(HEN, ox, oy, k) }); // lượt sau của người dùng: cùng cửa sổ, giữ nguyên con mèo
     },
   },
   {

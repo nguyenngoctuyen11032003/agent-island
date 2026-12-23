@@ -5,6 +5,7 @@
  * Công cụ `computer` khớp công cụ computer-use của Anthropic (computer_20251124): `action` + `coordinate` [x,y], `start_coordinate`, `text`,
  * `scroll_direction`, `scroll_amount`, `duration` (giây), `region` [x1,y1,x2,y2]. Toạ độ là pixel của ẢNH CHỤP gần nhất.
  */
+import { parseStrokes } from "./draw";
 import { isModifier, parseKeyCombo, parseKeySequence } from "./keys";
 import { COMPUTER_ACTIONS, CU_TOOL_NAMES, LIMITS, type ComputerActionName, type CuAction, type CuToolName, type MouseButton, type UiTarget } from "./types";
 import { hasHiddenChars } from "./untrusted";
@@ -180,6 +181,12 @@ function uiTarget(args: Record<string, unknown>, required: boolean): UiTarget | 
   return { name: t.trim(), role, windowId };
 }
 
+function parseDraw(args: Record<string, unknown>, allowed: readonly string[]): ParseResult {
+  const e = check(args, allowed, ["strokes"]); if (e) return bad(e);
+  const s = parseStrokes(args.strokes);
+  return typeof s === "string" ? bad(s) : { ok: true, action: { type: "draw", strokes: s } };
+}
+
 /** tool + args (đúng dạng của MCP server) → CuAction. */
 export function parseToolCall(tool: unknown, rawArgs: unknown): ParseResult {
   if (!isToolName(tool)) return bad(`unknown tool (use one of: ${CU_TOOL_NAMES.join(", ")})`);
@@ -188,12 +195,13 @@ export function parseToolCall(tool: unknown, rawArgs: unknown): ParseResult {
   switch (tool) {
     case "computer": return parseComputer(args);
     case "open_app": {
-      const e = check(args, ["name"], ["name"]); if (e) return bad(e);
+      const e = check(args, ["name", "new_window"], ["name"]); if (e) return bad(e);
+      if (args.new_window !== undefined && typeof args.new_window !== "boolean") return bad("new_window must be true or false");
       const t = text(args.name, "name", 1, LIMITS.maxAppName); if (typeof t !== "string") return bad(t.err);
       if (hasHiddenChars(t) || /[\r\n\t]/.test(t)) return bad("name must be a plain application name");
       const name = t.trim();
       if (!name) return bad("name must not be empty");
-      return { ok: true, action: { type: "open_app", name } };
+      return { ok: true, action: { type: "open_app", name, ...(args.new_window === true ? { newWindow: true as const } : {}) } };
     }
     case "list_windows": {
       const e = check(args, [], []); if (e) return bad(e);
@@ -213,6 +221,7 @@ export function parseToolCall(tool: unknown, rawArgs: unknown): ParseResult {
       if (args.window_id !== undefined) { const i = int(args.window_id, "window_id", 1, Number.MAX_SAFE_INTEGER); if (typeof i !== "number") return bad(i); windowId = i; }
       return { ok: true, action: { type: "ui_elements", query, max, windowId } };
     }
+    case "draw": return parseDraw(args, ["strokes"]);
     case "batch": {
       const e = check(args, ["actions"], ["actions"]); if (e) return bad(e);
       const list = args.actions;
@@ -223,7 +232,7 @@ export function parseToolCall(tool: unknown, rawArgs: unknown): ParseResult {
         const it = list[i];
         if (!isPlain(it)) return bad(`actions[${i}] must be an object like {"action":"left_click","coordinate":[x,y]}`);
         if (it.action === "screenshot" || it.action === "zoom") return bad(`actions[${i}]: a batch already returns a screenshot of the final state; call ${String(it.action)} on its own`);
-        const r = parseComputer(it);
+        const r = it.action === "draw" ? parseDraw(it, ["action", "strokes"]) : parseComputer(it);
         if (!r.ok) return bad(`actions[${i}]: ${r.message}`);
         steps.push(r.action);
       }

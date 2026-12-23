@@ -6,7 +6,7 @@
  * người gác đổi sang toạ độ màn hình thật (coords.ts). Mọi chuỗi đến từ model là dữ liệu KHÔNG tin cậy.
  */
 
-export const CU_TOOL_NAMES = ["computer", "open_app", "list_windows", "focus_window", "ui_elements", "batch", "clipboard", "wait_for", "ui_invoke", "ui_set_value", "read_text"] as const;
+export const CU_TOOL_NAMES = ["computer", "open_app", "list_windows", "focus_window", "ui_elements", "batch", "clipboard", "wait_for", "ui_invoke", "ui_set_value", "read_text", "draw"] as const;
 export type CuToolName = (typeof CU_TOOL_NAMES)[number];
 
 /** Các `action` của công cụ `computer` — khớp bộ hành động của công cụ computer-use của Anthropic (computer_20251124). */
@@ -52,6 +52,11 @@ export const LIMITS = {
   maxClipText: 4000,
   readTextDefault: 2000,
   readTextMax: 8000,
+  /** `draw`: số nét, tổng số điểm và thời gian di chuột tối đa một lời gọi; mỗi `strokesPerSlot` nét tốn một suất tần suất (mỗi nét là một lần nhấn chuột). */
+  maxStrokes: 100,
+  maxDrawPoints: 2000,
+  maxDrawMs: 30_000,
+  strokesPerSlot: 5,
   stuckWarnAt: 3,
   stuckStopAt: 6,
 } as const;
@@ -64,12 +69,15 @@ export type CuAction =
   | { type: "click"; x: number | null; y: number | null; button: MouseButton; count: 1 | 2 | 3; mods: string[] }
   | { type: "mouse_button"; down: boolean; x: number | null; y: number | null }
   | { type: "drag"; fromX: number | null; fromY: number | null; toX: number; toY: number; mods: string[] }
+  /** Vẽ nhiều nét liền (mỗi nét: nhấn, di liên tục, nhả) bằng nút trái; toạ độ theo ảnh, cho phép số lẻ. */
+  | { type: "draw"; strokes: DrawStroke[] }
   | { type: "scroll"; x: number | null; y: number | null; dx: number; dy: number; mods: string[] }
   | { type: "type_text"; text: string }
   | { type: "key"; keys: string[]; then: string[][] }
   | { type: "hold_key"; keys: string[]; ms: number }
   | { type: "zoom"; x1: number; y1: number; x2: number; y2: number }
-  | { type: "open_app"; name: string }
+  /** `newWindow`: luôn mở thêm cửa sổ; vắng mặt = dùng lại cửa sổ đang mở của ứng dụng đó nếu có. */
+  | { type: "open_app"; name: string; newWindow?: true }
   | { type: "list_windows" }
   | { type: "focus_window"; id: number | null; title: string | null }
   | { type: "wait"; ms: number }
@@ -87,6 +95,11 @@ export type CuAction =
   | { type: "read_text"; target: UiTarget | null; maxChars: number }
   /** Gộp 1–8 hành động của `computer` thành một lời gọi; chỉ ảnh cuối. Người gác chạy TỪNG bước như một lời gọi riêng. */
   | { type: "batch"; steps: CuAction[] };
+
+/** Một nét của `draw`: đường qua các điểm (thẳng hoặc cong mượt, có thể khép kín), hoặc elip/cung (độ; 0 = phải, 90 = xuống). */
+export type DrawStroke =
+  | { kind: "path"; points: Array<{ x: number; y: number }>; smooth: boolean; closed: boolean }
+  | { kind: "ellipse"; cx: number; cy: number; rx: number; ry: number; from: number; to: number; rotate: number };
 
 /** Đích của thao tác UIA: số thứ tự `#n` ở lần ui_elements gần nhất, hoặc (tên, vai trò) trong cửa sổ `windowId` (null = trước nhất). */
 export type UiTarget = { n: number } | { name: string; role: string | null; windowId: number | null };
