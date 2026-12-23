@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { MAX_SCALE, MIN_SCALE, correctedRadius, flipScale, lerp, radiusCss } from "../../src/renderer/island/flip";
+import { SPRING } from "../../src/renderer/design/tokens";
+import { MAX_SCALE, MIN_SCALE, correctedRadius, flipScale, lerp, radiusCss, springFor } from "../../src/renderer/island/flip";
 import { fmt, IV_STRINGS, ivLabels } from "../../src/renderer/island/labels";
 
 describe("flipScale", () => {
@@ -17,6 +18,14 @@ describe("flipScale", () => {
     expect(lerp(2, 1, 0)).toBe(2);
     expect(lerp(2, 1, 1)).toBe(1);
     expect(lerp(0.25, 1, 0.5)).toBeCloseTo(0.625);
+  });
+});
+
+describe("springFor", () => {
+  const overshoot = (s: { stiffness: number; damping: number; mass: number }) => { const z = s.damping / (2 * Math.sqrt(s.stiffness * s.mass)); return z >= 1 ? 0 : Math.exp((-Math.PI * z) / Math.sqrt(1 - z * z)); };
+  it("quãng dài không bao giờ vọt lố quá 1 px; chỉ quãng ngắn quanh bong bóng mới nảy", () => {
+    for (const [a, b] of [["expanded", "bubbles"], ["bubbles", "expanded"], ["expanded", "pill"], ["pill", "expanded"], ["medium", "pill"]] as const) expect(overshoot(springFor(a, b, 340)) * 340).toBeLessThan(1);
+    expect(springFor("pill", "bubbles", 60)).toBe(SPRING.bubble);
   });
 });
 

@@ -1,10 +1,10 @@
-import type { FormEvent } from "react";
+import { useRef, type FormEvent } from "react";
 import { ConfirmIcon } from "../ConfirmIcon";
 import type { TaskItem } from "../../core/m8-types";
 import type { SourceStatus } from "../../core/task-source";
 import { bucketOf, groupTasks } from "../../core/task-sort";
 import { linkOf } from "../../core/task-model";
-import { Button, EmptyState, ErrorState, IconButton, Skeleton } from "../design";
+import { Button, EmptyState, ErrorState, IconButton, Skeleton, useListMotion } from "../design";
 import type { Lang } from "../i18n";
 import { Icon } from "../icons";
 import type { Tk } from "./i18n";
@@ -40,13 +40,15 @@ export interface TasksViewProps {
 export function TasksView(p: TasksViewProps) {
   const { t } = p;
   const groups = groupTasks(p.tasks, p.now);
+  const root = useRef<HTMLElement>(null);
+  useListMotion(root, groups.map((g) => `#${g.bucket}:${g.tasks.map((x) => x.id).join()}`).join("|"));
   const activeSources = p.sources.filter((s) => s.enabled);
   const syncing = activeSources.some((s) => s.syncing);
   const submit = (e: FormEvent) => { e.preventDefault(); p.onAdd(); };
   const hasRemote = p.tasks.some((x) => x.source !== "local");
 
   return (
-    <section className="tsk" aria-label={t("title")}>
+    <section className="tsk" ref={root} aria-label={t("title")}>
       <form className="tsk-add" onSubmit={submit}>
         <input className="tsk-input" type="text" value={p.draft} maxLength={500} autoComplete="off" spellCheck={false}
           aria-label={t("quickLabel")} aria-describedby="tsk-hint" placeholder={t("quickPlaceholder")} onChange={(e) => p.onDraft(e.target.value)} />
@@ -71,7 +73,7 @@ export function TasksView(p: TasksViewProps) {
         <div className="tsk-groups" role="group" aria-label={t("list")}>
           {groups.map((g) => (
             <section key={g.bucket} className={`tsk-group is-${g.bucket}`} aria-labelledby={`tsk-h-${g.bucket}`}>
-              <h4 id={`tsk-h-${g.bucket}`} className="tsk-group-title">{t(BUCKET_KEY[g.bucket])}<span className="tsk-count"> {g.tasks.length}</span></h4>
+              <h4 id={`tsk-h-${g.bucket}`} className="tsk-group-title" data-lm={`#${g.bucket}`}>{t(BUCKET_KEY[g.bucket])}<span className="tsk-count"> {g.tasks.length}</span></h4>
               <ul className="tsk-list" role="list">
                 {g.tasks.map((task) => <TaskRow key={task.id} p={p} task={task} />)}
               </ul>
@@ -92,7 +94,7 @@ function TaskRow({ p, task }: { p: TasksViewProps; task: TaskItem }) {
   const editing = p.editing?.id === task.id;
   const overdue = bucketOf(task, p.now) === "overdue";
   return (
-    <li className={`tsk-row${task.done ? " is-done" : ""}${overdue ? " is-overdue" : ""}`}>
+    <li data-lm={task.id} className={`tsk-row${task.done ? " is-done" : ""}${overdue ? " is-overdue" : ""}`}>
       <button type="button" role="checkbox" aria-checked={task.done} className="tsk-check" aria-label={t(task.done ? "markUndone" : "markDone", { title })} title={t(task.done ? "markUndone" : "markDone", { title })} onClick={() => p.onToggle(task)}>
         <span className="tsk-check-box" aria-hidden="true">{task.done && <Icon name="tick" size={14} />}</span>
       </button>

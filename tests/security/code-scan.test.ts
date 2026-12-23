@@ -1,4 +1,5 @@
 // M10 / 14.6: quét mã nguồn. Các "bánh cóc" (ratchet): danh sách đã duyệt chỉ được co lại; thêm chỗ mới mà chưa duyệt thì test đỏ.
+import { launchCommand } from "../../src/main/launch";
 import { describe, expect, it } from "vitest";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
@@ -75,7 +76,11 @@ describe("tiến trình con (PowerShell/native): không tiêm lệnh", () => {
       for (const m of t.matchAll(/"-Command"\s*,\s*([^\]\)]+)[\]\)]/g)) sites.push(`${f} :: ${m[1]!.trim()}`);
     }
     // Mỗi chỗ -Command: biến `ps`/`script`/`cmd` là hằng trong file, `appNameCommand(hwnd)` (hwnd là số nguyên dương đã kiểm), hoặc literal.
+<<<<<<< HEAD
+    const allowed = [/^src\/adapters\/desktop\.ts/, /^src\/main\/appicons\.ts :: ps$/, /^src\/main\/launcher-index\.ts/, /^src\/main\/notes\/foreground-app\.ts :: appNameCommand\(hwnd$/, /^src\/main\/phone\/net\.ts :: script$/, /^src\/main\/profiles\/system\.ts :: cmd$/, /^src\/main\/secure\/dpapi\.ts :: SCRIPT$/ /* hằng trong tệp; dữ liệu đi qua stdin */, /^src\/main\/launch\.ts :: launchCommand\(agent, shape$/ /* agent ∈ LAUNCH_AGENTS, shape chỉ là cờ; mọi giá trị đi qua biến môi trường. Test bên dưới liệt kê đủ tổ hợp */];
+=======
     const allowed = [/^src\/adapters\/desktop\.ts/, /^src\/main\/appicons\.ts :: ps$/, /^src\/main\/launcher-index\.ts/, /^src\/main\/notes\/foreground-app\.ts :: appNameCommand\(hwnd$/, /^src\/main\/phone\/net\.ts :: script$/, /^src\/main\/profiles\/system\.ts :: cmd$/, /^src\/main\/launch\.ts :: psCall\(agent$/ /* agent ∈ LAUNCH_AGENTS (claude|codex); tác vụ đi qua biến môi trường; xem kiểm tra psCall ngay dưới */];
+>>>>>>> fix/ra-soat-toan-dien
     for (const s of sites) expect(allowed.some((r) => r.test(s)), `-Command mới chưa duyệt: ${s}`).toBe(true);
     expect(sites.length).toBeGreaterThanOrEqual(6);
     // psCall: chỉ chèn tên agent (đã lọc bằng LAUNCH_AGENTS), nội dung tác vụ chỉ đọc từ biến môi trường.
@@ -84,6 +89,16 @@ describe("tiến trình con (PowerShell/native): không tiêm lệnh", () => {
     expect(body).toContain("$env:AGENT_ISLAND_TASK");
     expect([...new Set(body.match(/\$\{[^}]*\}/g))]).toEqual(["${agent}"]);
     expect(launch).toMatch(/if \(!LAUNCH_AGENTS\.includes\(agent\) \|\| !validTask\(task\)\) return null;/);
+  });
+
+  it("launchCommand: mọi tổ hợp chỉ gồm mẩu hằng; đối số lạ không lọt vào dòng lệnh", () => {
+    const evil = "x; calc" as never;
+    for (const agent of ["claude", "codex", evil]) for (const model of [true, false, evil]) for (const resume of ["none", "resume", "fork", evil] as const) {
+      const cmd = launchCommand(agent, { model, resume });
+      expect(cmd).not.toContain("calc");
+      expect(cmd).not.toContain('"');
+      expect(cmd.slice(cmd.lastIndexOf("; ") + 2)).toMatch(/^& (claude|codex)( (fork|resume|--model|--resume|--fork-session|\$t|\$env:AGENT_ISLAND_(MODEL|SESSION)))+$/);
+    }
   });
 
   it("các hàm dựng lệnh PowerShell từ dữ liệu ngoài: tham số số nguyên đã kiểm; script cố định đi qua -File (tham số tách riêng)", () => {

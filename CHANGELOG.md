@@ -21,6 +21,10 @@
 - **Một chức năng, một icon** ở dock, Trang chủ, Cài đặt, Launcher, thông báo và công cụ nhanh (`src/core/feature-icons.ts`). Hàng phiên trong tab Agent chỉ còn một icon trạng thái.
 - **Trợ lý:** cửa sổ mở rộng hiện đủ thanh chat; viền ô nhập bo theo thanh chat; mở lịch sử không còn giật; bỏ ghim thì thu lại ngay.
 - **Cài đặt:** số phiên bản nằm ở cuối thanh bên.
+- **Giao việc cho agent:** thanh mới có chọn agent, thư mục (dự án), phiên và model. Phiên đã đóng thì tiếp tục, phiên có thể còn mở thì tách nhánh; main chỉ nhận thư mục/phiên có trong danh sách của nó hoặc chọn qua hộp thoại hệ thống. Chưa chạy thử `resume`/`fork` với CLI thật, mới đối chiếu trợ giúp lệnh.
+- **Hạn mức** thu thành nút vòng tròn trong thanh giao việc, bấm mới mở.
+- **Dạng nhỏ cân đối:** viên thuốc ôm sát nội dung (bỏ mức tối thiểu 150 px); hộp thư là chip icon + số nằm trong hàng; vòng đếm ở hai đầu đồng tâm với đầu bo.
+- **Chuyển động:** bung/thu giữ vận tốc khi đích đổi giữa chừng, hết khựng và hết co quá rồi phình lại; nội dung cũ và mới không còn chồng rõ lên nhau. Hàng agent đổi nhóm thì trượt; toast, trang Cài đặt, khối gập, ngăn kéo dùng chung nhịp. "Giảm chuyển động" nay có tác dụng cả trong cửa sổ Cài đặt.
 
 ### Gói L — agent và trợ lý đáng tin cho 10–20 phiên (2026-12-23)
 

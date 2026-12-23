@@ -63,7 +63,8 @@ export function CountRing({ kind, count, compact = false }: { kind: RingKind; co
 export function RosterBadgeView({ model, variant = "pill", hideDone, className, live }: { model: BadgeModel; variant?: "pill" | "inline"; hideDone?: boolean; className?: string; live?: { polite: string; assertive: string } }) {
   const chips = hideDone ? model.chips.filter((c) => c.kind !== "done") : model.chips;
   return (
-    <span className={`ros-badge ros-${variant}${model.attention ? " is-attn" : ""}${className ? ` ${className}` : ""}`} role="group" aria-label={model.aria} data-active={model.active}>
+    <span className={`ros-badge ros-${variant}${model.attention ? " is-attn" : ""}${className ? ` ${className}` : ""}`} role="group" aria-label={model.aria} data-active={model.active}
+      data-end={chips.length > 1 && /^(running|done)$/.test(chips[chips.length - 1]!.kind) ? "ring" : undefined}>
       {chips.length === 0 ? <span className="ros-none" aria-hidden="true">0</span> : chips.map((c) => <Chip key={c.id} c={c} />)}
       {live && <>
         <span className="ros-sr" role="status" aria-live="polite" aria-atomic="true">{live.polite}</span>

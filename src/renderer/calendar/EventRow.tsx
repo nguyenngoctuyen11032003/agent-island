@@ -1,7 +1,7 @@
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import { useContext, useId } from "react";
 import type { CalItem } from "../../core/calendar-model";
-import { Button } from "../design";
+import { Button, DUR, EASE, useMotionPrefs } from "../design";
 import { LangContext, useT } from "../i18n";
 import { Icon } from "../icons";
 import { SERVICE_LABEL, rangeOf, timeOf } from "./format";
@@ -12,7 +12,7 @@ export function EventRow({ x, now, open, onToggle, onJoin, calName }: {
 }) {
   const t = useT();
   const lang = useContext(LangContext);
-  const reduce = useReducedMotion();
+  const reduce = useMotionPrefs().reduced;
   const id = useId();
   const live = !x.allDay && x.start <= now && now < x.end;
   const past = x.end <= now;
@@ -40,7 +40,7 @@ export function EventRow({ x, now, open, onToggle, onJoin, calName }: {
           <motion.div id={id} className="cal-detail" role="region" aria-label={t("calendar.details")}
             // Chỉ mờ dần (opacity): cửa sổ dựng bằng CPU nên không kéo giãn chiều cao theo từng khung hình.
             initial={reduce ? false : { opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0 } }}
-            transition={reduce ? { duration: 0 } : { duration: 0.16, ease: "easeOut" }}>
+            transition={reduce ? { duration: 0 } : { duration: DUR.base / 1000, ease: EASE.out }}>
             <dl>
               {title.length > 40 && <><dt>{t("calendar.event")}</dt><dd>{title}</dd></>}
               <dt>{t("calendar.time")}</dt><dd>{x.allDay ? t("calendar.allDay") : rangeOf(x, lang)}</dd>

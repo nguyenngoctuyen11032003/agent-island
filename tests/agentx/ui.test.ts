@@ -306,7 +306,7 @@ const tab = (snap: Snapshot, over = {}, lang: Lang = "vi") => inLang(lang, h(Age
 describe("AgentsTabView (giữ chức năng cũ + thêm M6)", () => {
   it("vẫn có LaunchBar, bảng phiên có thanh lọc; không cảnh báo khi chưa có dữ liệu", () => {
     const html = tab(snapOf());
-    expect(html).toContain('class="launch glow-field"');
+    expect(html).toContain('class="lb glow-field"');
     expect(html).toContain("ab-filter");
     expect(html).toContain("alpha");
     expect(html).toContain("beta");

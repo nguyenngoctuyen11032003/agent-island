@@ -101,7 +101,7 @@ export function MicTest({ mic, noise, vi, ready }: { mic: string; noise: boolean
         {phase === "rec"
           ? <button type="button" className="pri" onClick={() => (winOn.current ? void winStop() : h.current?.stop())}>{vi ? "Dừng" : "Stop"}</button>
           : <button className="pri" disabled={(!ready && engine !== "windows") || phase === "work"} onClick={() => void start()}>{phase === "work" ? (vi ? "Đang nhận dạng…" : "Recognizing…") : (vi ? "Thử mic" : "Test mic")}</button>}
-        <div className="mt-meter" role="meter" aria-label={vi ? "Mức âm" : "Level"} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(level * 100)}><i style={{ width: `${Math.round(level * 100)}%` }} /></div>
+        <div className="mt-meter" role="meter" aria-label={vi ? "Mức âm" : "Level"} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(level * 100)}><i style={{ transform: `scaleX(${level.toFixed(2)})` }} /></div>
         {url && phase === "idle" && <button onClick={play}>{vi ? "Nghe lại" : "Play back"}</button>}
       </div>
       {!ready && engine !== "windows" && phase === "idle" && !res && <div className="muted mt-note">{vi ? "Cần tải nhận dạng giọng nói ở trên trước khi thử." : "Download speech recognition above before testing."}</div>}

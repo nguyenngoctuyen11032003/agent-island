@@ -62,7 +62,7 @@ describe("cổng hiệu năng: đổi cỡ island (FLIP)", () => {
   it("IslandFrame bật cờ data-flip suốt lúc FLIP và gỡ khi xong / khi không FLIP (không qua state React)", () => {
     expect(frame).toContain('setAttribute("data-flip"');
     expect(frame).toContain('removeAttribute("data-flip")');
-    expect(frame).toMatch(/onComplete:\s*\(\)\s*=>\s*setFlip\(false\)/);
+    expect(frame).toMatch(/if \(--left === 0\) setFlip\(false\)/); // xong cả ba trục mới gỡ
     expect(frame).not.toMatch(/useState/);
   });
   it("CSS: lớp ánh sáng kính lên lớp riêng khi đang FLIP/đã mở; viền phản quang mờ đi trong lúc FLIP", () => {

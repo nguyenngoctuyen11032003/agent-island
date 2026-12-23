@@ -1,20 +1,23 @@
 /* Tệp riêng (UX-C ux-layout-island). Mọi bộ chọn mở đầu bằng :where(.island.pill) — không tính độ đặc hiệu và không phải "lớp cấp đầu" —
    vì island.css (lõi) không được nhắc tới lớp của tính năng khác (.inb-badge, .nte-island-rec) còn tệp tính năng thì không được
    định nghĩa lại lớp lõi (.island, .pill). Tệp nạp sau inbox/notes (thứ tự chữ cái) nên thắng ở độ đặc hiệu ngang nhau. */
-/* ===== Viên thuốc: vùng đệm cho huy hiệu/chấm neo tuyệt đối (UX-C) =====
-   Huy hiệu hộp thư (.inb-pill) và chấm đang ghi âm (.nte-island-rec) do thành phần khác dựng, là anh em của viên thuốc và định vị tuyệt đối ở mép phải.
-   Trước đây chúng đè lên chữ/icon bên phải viên thuốc và đè lên nhau. Nay mỗi cái có MỘT ô riêng ở đệm phải, đặt từ mép vào trong: mép sp-2, rồi ô huy hiệu
-   (rộng cố định 28px = vừa "99+": số đổi 9→10 không làm viên thuốc nhảy bề rộng), rồi ô chấm 12px, mỗi ô cách phần kế tiếp sp-3 (bằng đệm trái, nên cụm nội dung vẫn
-   cân hai bên). Viên thuốc tự rộng thêm đúng bằng các ô đang có (đệm được tính vào bề rộng tự nhiên mà App.tsx đo). */
-:where(.island.pill) { --pill-slot-badge: calc(var(--ai-sp-1) * 0); --pill-slot-dot: calc(var(--ai-sp-1) * 0); }
-:where(.island.pill):has(.inb-pill) { --pill-slot-badge: calc(var(--ai-sp-6) + var(--ai-sp-1) + var(--ai-sp-3)); }
-:where(.island.pill):has(.nte-island-rec) { --pill-slot-dot: calc(var(--ai-sp-3) + var(--ai-sp-3)); }
-:where(.island.pill) button.pill { padding-inline-end: calc(var(--ai-sp-2) + var(--pill-slot-badge) + var(--pill-slot-dot)); }
-:where(.island.pill):not(:has(.inb-pill)):not(:has(.nte-island-rec)) button.pill { padding-inline-end: var(--ai-sp-3); }
-:where(.island.pill) .inb-badge.inb-pill { min-width: calc(var(--ai-sp-6) + var(--ai-sp-1)); }
-:where(.island.pill) .nte-island-rec { top: 50%; transform: translateY(-50%); right: calc(var(--ai-sp-2) + var(--pill-slot-badge)); }
+/* ===== Viên thuốc: đệm hai đầu =====
+   Mọi phần (gồm huy hiệu hộp thư) nằm trong luồng nên bề rộng luôn ôm sát nội dung. Từ hai phần trở lên, vòng đếm / chip tròn ở đầu nào thì đệm đầu đó
+   bằng khoảng hở trên dưới của nó: hình tròn đồng tâm với đầu tròn của viên, như Dynamic Island. Chữ và một hình đơn lẻ giữ đệm sp-3.
+   Chấm đang ghi âm (.nte-island-rec) vẫn neo tuyệt đối ở mép phải nên có một ô riêng. */
+:where(.island.pill) button.pill { --pill-start: var(--ai-sp-3); --pill-end: var(--ai-sp-3); --pill-ring-pad: calc(var(--ai-sp-1) + 1px); padding-inline: var(--pill-start) var(--pill-end); }
+:where(.island.pill) button.pill:has(> :nth-child(2)):has(> .pl:first-child > .ros-badge > .ros-run:first-child, > .pl:first-child > .ros-ring:first-child, > .ros-run:first-child) { --pill-start: var(--pill-ring-pad); }
+:where(.island.pill) button.pill:has(> .pl:first-child > .ros-badge > .ros-chip:first-child) { --pill-start: var(--ai-sp-2); }
+:where(.island.pill) button.pill:has(> .pl:first-child > .ros-badge > .ros-run:first-child + :not(.ros-sr)) { --pill-start: var(--pill-ring-pad); }
+:where(.island.pill) button.pill:has(> .pl:last-child > [data-end="ring"]:last-child, > * + .ros-run:last-child, > .pr:last-child > .ros-ring, > .pr:last-child > [data-end="ring"]) { --pill-end: var(--pill-ring-pad); }
+:where(.island.pill) button.pill:has(> .inb-pill:last-child) { --pill-end: calc(var(--pill-ring-pad) + 1px); }
+:where(.island.pill) button.pill.has-lead { --pill-end: var(--pill-ring-pad); justify-content: space-between; }
+:where(.island.pill) .pill-lead { display: inline-flex; flex: none; color: var(--ai-fg-muted); }
+:where(.island.pill) .inb-badge.inb-pill { min-width: calc(var(--ai-sp-10) + var(--ai-sp-1)); }
+:where(.island.pill):has(.nte-island-rec) button.pill.pill { padding-inline-end: calc(var(--pill-end) + var(--ai-sp-2) + var(--ai-sp-3)); }
+:where(.island.pill) .nte-island-rec { top: 50%; transform: translateY(-50%); right: var(--ai-sp-2); }
 
-/* Phần phụ cạnh viên thuốc (hồ sơ, chip tải, MovieEdge) đứng cùng hàng, bên trái; huy hiệu hộp thư/chấm ghi âm vẫn tuyệt đối ở mép phải. */
+/* Phần phụ cạnh viên thuốc (hồ sơ, chip tải, MovieEdge) đứng cùng hàng, bên trái; chấm ghi âm vẫn tuyệt đối ở mép phải. */
 :where(.island.pill) .content { display: flex; align-items: center; gap: var(--ai-sp-2); }
 :where(.island.pill) .content > button.pill { flex: 1 1 0; min-width: 0; }
 :where(.island.pill) .content > :is(.prf-badge, .ent-chips, .ent-edge) { order: -1; flex: none; width: auto; height: auto; margin-inline-start: var(--ai-sp-3); }

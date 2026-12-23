@@ -114,6 +114,7 @@
 .ab-snoozed .ab-l2 { color: var(--ai-fg-muted); }
 /* Phiên đã hẹn nhắc lại vẫn là Cần bạn: chỉ dịu màu nhấn, không biến mất. */
 .ab-row.ab-snoozed.ab-needs { background: color-mix(in srgb, var(--ai-warning) 4%, transparent); }
+.ab-menu, .ab-focusnote { animation: view-in var(--ai-dur-base) var(--ai-ease-out) both; }
 .ab-menu { flex: 0 0 100%; display: flex; flex-wrap: wrap; gap: var(--ai-sp-2); padding: var(--ai-sp-1) 0 2px 42px; }
 
 /* ---- nút: phụ hiện khi rê/tập trung; "Mở cửa sổ" luôn hiện (đặc khi phiên cần bạn) ---- */

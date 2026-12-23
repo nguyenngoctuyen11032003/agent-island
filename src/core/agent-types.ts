@@ -184,7 +184,14 @@ export type AckPayload =
 export const REMOTE_CHANNELS = ["list", "create", "revoke", "script", "status"] as const;
 
 /** `agentx:*` — trải nghiệm phiên. */
-export const AGENTX_CHANNELS = ["insights", "pin", "rename", "hideOld", "dismissInsight", "setView", "detail", "ack", "snooze"] as const;
+export const AGENTX_CHANNELS = ["insights", "pin", "rename", "hideOld", "dismissInsight", "setView", "detail", "ack", "snooze", "launchTargets", "launchFolder"] as const;
+
+/** Giao việc từ island: thư mục và phiên chọn được (main dựng, renderer chỉ gửi lại giá trị trong danh sách). */
+export interface LaunchFolder { path: string; name: string; /** Lần cuối mỗi agent chạy ở đây (ms). */ last: { claude?: number; codex?: number }; /** Chọn bằng hộp thoại hệ thống. */ picked?: true }
+export interface LaunchSession { id: string; agent: "claude" | "codex"; folder: string; name: string; at: number; /** Phiên có thể còn mở: tiếp tục bằng bản nhánh để không ghi đè lên nhau. */ fork: boolean }
+export interface LaunchTargets { folders: LaunchFolder[]; sessions: LaunchSession[]; home: string }
+/** Lựa chọn kèm `agent:launch`; thiếu = mặc định. */
+export interface LaunchOptions { folder?: string; sessionId?: string; model?: string }
 
 // ---------------------------------------------------------------- Môi trường từ xa (10.4)
 

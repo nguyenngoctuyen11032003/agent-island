@@ -1,0 +1,53 @@
+/* Thanh giao việc của tab Agent (renderer/agents/LaunchBar.tsx). Tiền tố lb-. Chỉ token --ai-*; chỉ chuyển động opacity/màu.
+   Thân trong ở trên, ánh xanh mềm dâng từ đáy; đang nhập thì ánh sáng rõ hơn (đổi opacity một lớp vẽ sẵn, không vẽ lại gradient). */
+.lb {
+  --lb-glow: radial-gradient(70% 90% at 22% 118%, color-mix(in srgb, var(--ai-accent) 62%, transparent), transparent 72%),
+    radial-gradient(60% 80% at 82% 122%, color-mix(in srgb, var(--ai-accent-2) 56%, transparent), transparent 72%),
+    linear-gradient(180deg, transparent 30%, color-mix(in srgb, var(--ai-accent) 20%, transparent));
+  container: lb / inline-size; font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale));
+  display: flex; flex-direction: column; gap: var(--ai-sp-1); margin: var(--ai-sp-2) 0; padding: 6px;
+  border-radius: 24px; background: var(--ai-surface-2); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ai-accent) 26%, transparent);
+}
+.lb::before { display: none; } /* thay vệt sáng chung của .glow-field bằng ánh sáng ôm trọn thanh */
+.lb::after { content: ""; position: absolute; z-index: -1; inset: 0; border-radius: inherit; background: var(--lb-glow); opacity: .5; pointer-events: none; transition: opacity var(--ai-dur-base) var(--ai-ease-out); }
+.lb:hover::after { opacity: .68; }
+.lb:focus-within::after, .lb.busy::after { opacity: .92; }
+.lb:has(.lb-input:focus-visible) { outline: var(--ai-focus-width) solid var(--ai-focus); outline-offset: calc(var(--ai-focus-width) * -1); }
+
+.lb-main { display: flex; align-items: center; gap: var(--ai-sp-2); }
+.lb-input { flex: 1; min-width: 0; min-height: 34px; padding: 0 0 0 var(--ai-sp-3); border: 0; outline: none; background: transparent; color: var(--ai-fg); font: inherit; font-size: calc(var(--ai-fs-body) * var(--ai-text-scale)); }
+.lb-input:focus-visible { outline: none; } /* viền focus vẽ ở .lb, ôm trọn thanh */
+.lb-input::placeholder { color: var(--ai-fg-muted); opacity: 1; }
+.lb .send-btn { flex: none; width: 34px; height: 34px; border: 0; background: var(--ai-accent); color: var(--ai-fg-on-accent); box-shadow: none; }
+.lb .send-btn:disabled { opacity: 1; background: color-mix(in srgb, var(--ai-fg) 12%, transparent); color: var(--ai-fg-faint); }
+
+/* Một hàng ở cỡ chữ thường (tên dài tự co lại); chữ phóng to thì xuống dòng thay vì ép chữ. em = cỡ chữ của .lb nên theo --ai-text-scale. */
+.lb-chips { display: flex; align-items: center; gap: var(--ai-sp-1); }
+@container lb (max-width: 31em) { .lb-chips { flex-wrap: wrap; } }
+.lb-chip { position: relative; display: inline-flex; align-items: center; gap: 5px; min-width: 0; max-width: 100%; min-height: 28px; padding: 0 var(--ai-sp-2); border: 0; border-radius: var(--ai-r-pill);
+  background: color-mix(in srgb, var(--ai-surface-1) 72%, transparent); color: var(--ai-fg); font: inherit; font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); font-weight: var(--ai-fw-medium); line-height: var(--ai-lh-tight); cursor: pointer; transition: background-color var(--ai-dur-fast) linear; }
+.lb-chip::after { content: ""; position: absolute; inset: calc((28px - var(--ai-hit)) / 2) 0; }
+.lb-chip > svg { flex: none; color: var(--ai-fg-muted); }
+.lb-chip:hover, .lb-chip[aria-expanded="true"] { background: var(--ai-surface-hover); }
+.lb-chip.is-set > svg { color: var(--ai-accent); }
+.lb-chip:focus-visible, .lb-opt:focus-visible { outline: var(--ai-focus-width) solid var(--ai-focus); outline-offset: calc(var(--ai-focus-width) * -1); }
+.lb-chip-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-block: 2px; }
+.lb-chip { flex: 0 1 auto; } .lb-c-agent, .lb-c-model { flex-shrink: 0; }
+.lb-c-folder .lb-chip-t { max-width: calc(120px * var(--ai-text-scale)); }
+.lb-c-session .lb-chip-t { max-width: calc(96px * var(--ai-text-scale)); }
+.lb-c-model .lb-chip-t { max-width: calc(76px * var(--ai-text-scale)); }
+
+.lb-menu { display: flex; flex-direction: column; gap: 2px; margin-top: 2px; padding: var(--ai-sp-1); border-radius: 18px; background: var(--ai-surface-1); }
+.lb-opt { display: flex; align-items: center; gap: var(--ai-sp-2); min-height: 32px; padding: 3px var(--ai-sp-3); border-radius: 14px; color: var(--ai-fg); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); line-height: var(--ai-lh-tight); cursor: pointer; }
+.lb-opt > svg { flex: none; color: var(--ai-fg-muted); }
+.lb-opt:hover, .lb-opt:focus { background: var(--ai-surface-3); }
+.lb-opt[aria-selected="true"] { color: var(--ai-accent); font-weight: var(--ai-fw-semibold); }
+.lb-opt[aria-selected="true"] > svg { color: var(--ai-accent); }
+.lb-opt-t { flex: 1; min-width: 0; display: flex; align-items: baseline; justify-content: space-between; gap: var(--ai-sp-3); }
+.lb-opt-n, .lb-opt-h { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-block: 2px; }
+.lb-opt-n { flex: 0 1 auto; }
+.lb-opt-h { flex: 0 1000 auto; color: var(--ai-fg-muted); font-size: inherit; font-weight: var(--ai-fw-regular); }
+
+@media (prefers-reduced-motion: reduce) { .lb::after, .lb-chip { transition: none; } }
+html[data-motion="reduced"] .lb::after, html[data-motion="reduced"] .lb-chip { transition: none; }
+@media (forced-colors: active) { .lb { border: 1px solid CanvasText; } .lb::after { display: none; } .lb-chip { border: 1px solid ButtonText; } .lb-opt[aria-selected="true"] { background: Highlight; color: HighlightText; forced-color-adjust: none; } }

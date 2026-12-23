@@ -1,9 +1,9 @@
 import { useCallback, useRef, type CSSProperties, type MouseEvent, type ReactNode, type Ref } from "react";
-import { animate, motion, useMotionValue, type AnimationPlaybackControls } from "motion/react";
+import { animate, frame, frameData, motion, useMotionValue, type AnimationPlaybackControls } from "motion/react";
 import type { IslandView } from "../../core/m7-types";
 import { transitionKind, type ViewSize } from "../../core/island-view";
-import { EASE, REDUCED, SPRING } from "../design/tokens";
-import { flipScale, lerp, radiusCss } from "./flip";
+import { EASE, REDUCED } from "../design/tokens";
+import { flipScale, radiusCss, springFor } from "./flip";
 import { useIsoLayoutEffect, useReducedPref } from "./reduced";
 import { ViewSwitch } from "./ViewSwitch";
 
@@ -40,7 +40,10 @@ export interface IslandFrameProps {
   "aria-label"?: string;
 }
 
-type Flip = { sx: number; sy: number; r: number };
+type Axis = "w" | "h" | "r";
+interface Track { v: number; velocity: number; at: number }
+const AXES: readonly Axis[] = ["w", "h", "r"];
+const track = (v: number): Track => ({ v, velocity: 0, at: 0 });
 
 /** Dock không bám lên quá mức này (px tính từ đỉnh khung): khung còn thấp hơn thì để mép khung che dock, không đè lên đầu trang. */
 const DOCK_MIN_BOTTOM = 110;
@@ -48,11 +51,10 @@ const DOCK_MIN_BOTTOM = 110;
 /**
  * Khung island ĐẶC. Đổi kích thước KHÔNG animate width/height/box-shadow/blur:
  *  - `.iv-frame` có width/height = cỡ đích (đổi MỘT lần, không mỗi khung hình), đứng giữa-trên.
- *  - `.iv-clip` (nền đặc + overflow hidden) chạy `scale(sx, sy)` từ "cỡ đang thấy / cỡ đích" về 1 (FLIP) bằng lò xo (SPRING.snappy
- *    khi gần, SPRING.smooth khi xa, theo `transitionKind`); bo góc được bù theo tỉ lệ để luôn nhìn ra bán kính `r`.
+ *  - `.iv-clip` (nền đặc + overflow hidden) chạy `scale(sx, sy)` từ "cỡ đang thấy / cỡ đích" về 1 (FLIP) bằng lò xo (`springFor`); bo góc được bù theo tỉ lệ để luôn nhìn ra bán kính `r`.
  *  - `.iv-comp` BÙ ngược `scale(1/sx, 1/sy)` và có đúng cỡ đích: nội dung dàn sẵn ở cỡ đích, chữ không xuống dòng lại và không bị méo;
  *    cửa sổ `.iv-clip` chỉ "mở ra" quanh nó. Nội dung đổi bằng cross-fade (ViewSwitch).
- *  - Bị ngắt giữa chừng thì FLIP tiếp từ cỡ đang THẤY (không giật về cỡ cũ).
+ *  - Bị ngắt giữa chừng thì FLIP tiếp từ cỡ đang THẤY với vận tốc đang có (không giật về cỡ cũ, không khựng).
  *  - Giảm chuyển động (prefers-reduced-motion hoặc data-motion="reduced"): đổi cỡ tức thì, nội dung fade 120 ms.
  *  - Ẩn: giữ cỡ cuối cùng, mờ 120 ms rồi `visibility: hidden` (CSS). Ra/vào Ẩn không FLIP.
  * Không dùng filter/blur hay box-shadow động; bóng tĩnh do CSS lo.
@@ -67,13 +69,12 @@ export function IslandFrame({ view, size, contentKey, contentSize, children, red
 
   const sx = useMotionValue(1), sy = useMotionValue(1), isx = useMotionValue(1), isy = useMotionValue(1);
   const radius = useMotionValue(radiusCss(eff.r, 1, 1, flatTop));
-  const from = useRef<Flip>({ sx: 1, sy: 1, r: eff.r });
-  const cur = useRef<Flip>({ sx: 1, sy: 1, r: eff.r });
   const prev = useRef<{ view: IslandView; size: ViewSize }>({ view, size: eff });
   const flat = useRef(flatTop);
   flat.current = flatTop;
-  const progress = useMotionValue(1);
-  const run = useRef<AnimationPlaybackControls | null>(null);
+  // Cỡ ĐANG THẤY (px): mỗi trục một lò xo riêng, chạy tới cỡ đích. Đổi đích giữa chừng thì chạy tiếp từ đúng cỡ và VẬN TỐC đang có, không khựng lại.
+  const seen = useRef<Record<Axis, Track>>({ w: track(eff.w), h: track(eff.h), r: track(eff.r) });
+  const run = useRef<AnimationPlaybackControls[]>([]);
   // Cờ `data-flip` (đặt/gỡ thẳng trên DOM, không render lại React) bật suốt lúc FLIP đang chạy: CSS dùng nó để tạm tắt lớp trang trí đắt tiền
   // (viền phản quang mask-composite) và đưa lớp ánh sáng lên lớp riêng, vì bo góc đổi MỖI khung hình làm vẽ lại cả khung (xem NOTES/perf-render.md).
   const frameEl = useRef<HTMLDivElement | null>(null);
@@ -85,12 +86,11 @@ export function IslandFrame({ view, size, contentKey, contentSize, children, red
 
   // Chiều cao khối chứa dock: đọc một lần mỗi lần đổi cỡ, không đọc layout ở từng khung hình.
   const dockBox = useRef(new WeakMap<HTMLElement, number>());
-  const apply = (t: number) => {
-    const f = from.current;
-    const x = lerp(f.sx, 1, t), y = lerp(f.sy, 1, t), r = Math.max(0, lerp(f.r, eff.r, t));
-    cur.current = { sx: x, sy: y, r };
+  const apply = () => {
+    const c = seen.current;
+    const x = flipScale(c.w.v, eff.w), y = flipScale(c.h.v, eff.h);
     sx.set(x); sy.set(y); isx.set(1 / x); isy.set(1 / y);
-    radius.set(radiusCss(r, x, y, flat.current));
+    radius.set(radiusCss(Math.max(0, c.r.v), x, y, flat.current));
     // Thanh dock bám mép dưới ĐANG THẤY: nội dung dàn ở cỡ đích nên không có dòng này thì dock bị cắt mất rồi mới hiện lại mỗi lần đổi chiều cao.
     // Đo theo chính khối chứa dock (không theo cỡ đích): dock của nội dung cũ đang mờ đi cũng phải bám đúng mép.
     const visible = y * eff.h;
@@ -102,29 +102,56 @@ export function IslandFrame({ view, size, contentKey, contentSize, children, red
     });
   };
 
+  const applyRef = useRef(apply);
+  const flush = useCallback(() => applyRef.current(), []);
+
   useIsoLayoutEffect(() => {
     const p = prev.current;
     prev.current = { view, size: eff };
-    if (p.view === view && p.size.w === eff.w && p.size.h === eff.h && p.size.r === eff.r) { apply(progress.get()); return; }
-    run.current?.stop();
+    applyRef.current = apply;
+    if (p.view === view && p.size.w === eff.w && p.size.h === eff.h && p.size.r === eff.r) { apply(); return; }
+    for (const a of run.current) a.stop();
+    run.current = [];
     dockBox.current = new WeakMap();
-    const c = cur.current;
+    const c = seen.current;
+    const target: Record<Axis, number> = { w: eff.w, h: eff.h, r: eff.r };
     const noFlip = reduced || hidden || p.view === "hidden" || eff.w <= 0 || eff.h <= 0 || p.size.w <= 0 || p.size.h <= 0;
     if (noFlip) {
-      from.current = { sx: 1, sy: 1, r: eff.r };
-      progress.jump(1); apply(1); setFlip(false);
+      for (const k of AXES) c[k] = track(target[k]);
+      apply(); setFlip(false);
       return;
     }
-    // Cỡ đang thấy (có thể đang giữa một lần FLIP khác) → tỉ lệ so với cỡ đích mới.
-    from.current = { sx: flipScale(p.size.w * c.sx, eff.w), sy: flipScale(p.size.h * c.sy, eff.h), r: c.r };
-    progress.jump(0); apply(0);
-    const kind = transitionKind(p.view, view);
-    const spring = p.view === "bubbles" || view === "bubbles" ? SPRING.bubble : kind === "far" ? SPRING.smooth : SPRING.snappy;
+    // Khung bố cục đã ở cỡ mới: đặt lại tỉ lệ ngay trong lượt này để mắt vẫn thấy đúng cỡ cũ.
+    apply();
     setFlip(true);
-    run.current = animate(progress, 1, { ...spring, onUpdate: apply, onComplete: () => setFlip(false) });
+    const spring = springFor(p.view, view, Math.max(Math.abs(eff.w - c.w.v), Math.abs(eff.h - c.h.v)));
+    let left = AXES.length;
+    const done = () => { if (--left === 0) setFlip(false); };
+    run.current = AXES.map((k) => {
+      const t = c[k];
+      t.at = 0; // khung đầu chưa có mốc thời gian: giữ vận tốc cũ
+      return animate(t.v, target[k], {
+        ...spring, velocity: t.velocity, restDelta: 0.1, restSpeed: 4,
+        onUpdate: (v) => {
+          const now = frameData.timestamp;
+          if (t.at && now > t.at) t.velocity = ((v - t.v) / (now - t.at)) * 1000;
+          t.v = v; t.at = now;
+          frame.preRender(flush); // ba trục, một lần ghi mỗi khung hình
+        },
+        onComplete: () => { t.v = target[k]; t.velocity = 0; frame.preRender(flush); done(); },
+      });
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view, eff.w, eff.h, eff.r, reduced, flatTop]);
 
+  // Hướng của lần đổi cảnh gần nhất: đang to ra hay nhỏ lại (ViewSwitch chọn nhịp mờ theo hướng).
+  const lastView = useRef(view);
+  const dir = useRef<"grow" | "shrink" | "same">("same");
+  if (lastView.current !== view) {
+    lastView.current = view;
+    const before = prev.current.size.w * prev.current.size.h, after = eff.w * eff.h;
+    dir.current = after > before * 1.5 ? "grow" : before > after * 1.5 ? "shrink" : "same";
+  }
   const bubbles = view === "bubbles";
   const frameStyle: CSSProperties = { width: eff.w, height: eff.h, ...style };
   // Phần mờ/hiện bằng CSS của khung (ra/vào Ẩn, nền bong bóng): luôn 120 ms, chỉ opacity.
@@ -145,7 +172,7 @@ export function IslandFrame({ view, size, contentKey, contentSize, children, red
       <motion.div ref={clipRef} className={`iv-clip${clipClassName ? ` ${clipClassName}` : ""}`} style={{ scaleX: sx, scaleY: sy, borderRadius: radius }}>
         <div className="iv-bg" aria-hidden="true" data-solid={bubbles ? "off" : "on"} />
         <motion.div className="iv-comp" style={{ width: contentSize?.w ?? eff.w, height: contentSize?.h ?? eff.h, scaleX: isx, scaleY: isy }}>
-          <ViewSwitch viewKey={contentKey ?? view} reduced={reduced}>{hidden ? null : children}</ViewSwitch>
+          <ViewSwitch viewKey={contentKey ?? view} reduced={reduced} dir={dir.current}>{hidden ? null : children}</ViewSwitch>
         </motion.div>
       </motion.div>
     </div>

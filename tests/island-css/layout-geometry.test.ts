@@ -2,7 +2,7 @@
 // phải bắt đúng các lỗi người dùng báo (khoảng trống giữa hai mục, dính sát, chấm đè huy hiệu) và KHÔNG báo nhầm bố cục đúng.
 import { describe, expect, it } from "vitest";
 // @ts-expect-error — mô-đun .mjs không có kiểu
-import { analyze, findGaps, findOverlaps, findOffCenter, findClipped } from "../../scripts/layout/geometry.mjs";
+import { analyze, findGaps, findOverlaps, findOffCenter, ROUND_END, findClipped } from "../../scripts/layout/geometry.mjs";
 
 type R = { x: number; y: number; w: number; h: number };
 interface N { id: number; parent: number; label: string; tag: string; rect: R; tr: R | null; vb: R | null; display: string; position: string; dir: string; wrap: string; grow: number; justify: string; gap: number; ml: number; mr: number; opacity: number; paint: boolean; icon: boolean; hasText: boolean; ox: string; oy: string; tov: string; clamp: string; sw: number; cw: number; sh: number; ch: number; aria: boolean; okOverlap: string | null; okGap: string | null; okAlign: string | null; okEdge: string | null; okClip: string | null; pe: string }
@@ -96,6 +96,10 @@ describe("layout geometry: giữa, cắt chữ, tràn khung", () => {
     frame(200);
     chip(1, 80, 40);
     expect(findOffCenter(nodes)).toEqual([]);
+  });
+  it("vòng đếm ở một đầu được phép sát mép hơn chữ (đồng tâm), nhưng không quá mức đó", () => {
+    expect(ROUND_END["ros-ring"]).toBe(7);
+    expect(ROUND_END["ros-ring"]).toBeLessThan(12);
   });
   it("chữ bị cắt cứng (không có …) bị báo; có dấu … thì không", () => {
     const { pill } = frame(200);

@@ -73,7 +73,7 @@ export function ToolsTab({ snap, now, only }: { snap: Snapshot; now: number; onl
   const cancelPomo = () => { setOpt({ base: real, p: { mode: "idle", endsAt: 0, sessionsToday: real?.sessionsToday ?? 0 } }); void window.island.invoke("pomodoro:cancel"); };
 
   return (
-    <div className="tools">
+    <div className="tools" key={only}>{/* key: đổi Hẹn giờ/Ghi chú/Clipboard có hiệu ứng vào trang như mọi tab khác (trạng thái nằm ở ToolsTab nên không mất) */}
       {only === "timer" && mods.pomodoro !== false && focusCfg.enabled && (
         <section className="card tool-card fcs-in-tab"><FocusPanel settings={focusCfg} minutes={snap.settings.focusMinutes} suggestions={suggestions} />
           {!(pomo && pomo.mode !== "idle") && (

@@ -150,7 +150,6 @@
 .expanded .ax-sel > span { font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); }
 .expanded .ax-group-h { margin: 6px var(--ai-sp-2) 2px; }
 .expanded .ros-panel { gap: var(--ai-sp-2); margin: var(--ai-sp-2) 0; padding: 10px var(--ai-sp-3); border-radius: 16px; background: var(--m-fill); border: 1px solid var(--mirror-rim); }
-.expanded .launch { margin: var(--ai-sp-2) 0; }
 .expanded .qa { margin: 0 0 var(--ai-sp-1); }
 
 /* Hộp thư: bộ lọc nhỏ, tin khẩn chỉ nhuộm nhẹ (đã có nhãn "Khẩn"). */

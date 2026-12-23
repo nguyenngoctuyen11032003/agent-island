@@ -7,6 +7,7 @@ import type { TurnSummary } from "../../../core/agent-types";
 import { AgentAvatar, FocusIcon, HideIcon, Icon } from "../../icons";
 import type { Lang } from "../../i18n";
 import { useKeyboardGrab } from "../../keyboard";
+import { useListMotion } from "../../design/list-motion";
 import { PencilIcon } from "../icons";
 import { RenameField } from "../SessionList";
 import { renameChanged } from "../session-model";
@@ -129,7 +130,7 @@ export function BoardRow({ it, now, bt, te, lang, pinned, renamed, actions, summ
     }
   };
   return (
-    <li className={`ab-row ab-${it.status}${it.need ? ` ab-n-${it.need}` : ""}${it.unseen ? " ab-unseen" : ""}${pinned ? " ab-pinned" : ""}${snoozedAt ? " ab-snoozed" : ""}`}
+    <li data-lm={it.sessionId} className={`ab-row ab-${it.status}${it.need ? ` ab-n-${it.need}` : ""}${it.unseen ? " ab-unseen" : ""}${pinned ? " ab-pinned" : ""}${snoozedAt ? " ab-snoozed" : ""}`}
       onKeyDown={(e) => { if (e.key === "F2" && !e.defaultPrevented && !(e.target instanceof HTMLInputElement)) { e.preventDefault(); setEditing(true); } }}>
       <div ref={mainRef} className="ab-main" role="button" tabIndex={nav.tabStop ? 0 : -1} data-sid={it.sessionId} aria-label={aria} aria-keyshortcuts="P H O R Z"
         onFocus={(e) => { if (e.target === e.currentTarget) nav.onFocusRow(it.sessionId); }} onClick={() => actions.open(it.sessionId)} onKeyDown={onMainKey}>
@@ -229,11 +230,11 @@ function SectionHead({ s, bt }: { s: Section; bt: Bt }) {
   if (s.kind === "project") {
     const title = s.project ?? bt("projectNone");
     return (
-      <h3 className="ab-sec-h ab-grp-h"><Icon name="folder" size={12} /><span className="ab-grp-t" title={title}>{title}</span><span className="ab-sec-n">{s.items.length}</span>{s.needs > 0 && <span className="ab-grp-needs">{bt("groupNeeds", { n: s.needs })}</span>}</h3>
+      <h3 className="ab-sec-h ab-grp-h" data-lm={`#${s.key}`}><Icon name="folder" size={12} /><span className="ab-grp-t" title={title}>{title}</span><span className="ab-sec-n">{s.items.length}</span>{s.needs > 0 && <span className="ab-grp-needs">{bt("groupNeeds", { n: s.needs })}</span>}</h3>
     );
   }
   const st = s.status as BoardStatus;
-  return <h3 className="ab-sec-h"><span>{bt(st)}</span><span className="ab-sec-n">{s.items.length}</span></h3>;
+  return <h3 className="ab-sec-h" data-lm={`#${s.key}`}><span>{bt(st)}</span><span className="ab-sec-n">{s.items.length}</span></h3>;
 }
 
 export function BoardView(p: BoardViewProps) {
@@ -275,6 +276,8 @@ export function BoardView(p: BoardViewProps) {
   }, [grab]);
   useEffect(() => { if (!confirmHide) return; const t = setTimeout(() => setConfirmHide(false), 8000); return () => clearTimeout(t); }, [confirmHide]);
 
+  // Phiên đổi nhóm/thêm/bớt thì trượt tới chỗ mới. Đang gõ tìm thì đổi tức thì (mỗi phím một lượt trượt sẽ rối).
+  useListMotion(rootRef, searching ? "?" : arranged.sections.map((s) => `#${s.key}:${s.items.map((i) => i.sessionId).join()}`).join("|"));
   const unseen = useMemo(() => unseenDone(board), [board]);
   const old = useMemo(() => oldDone(board, p.now, p.pinned), [board, p.now, p.pinned]);
   const rowProps = { now: p.now, bt, te: p.te, lang: p.lang, actions: p.actions };

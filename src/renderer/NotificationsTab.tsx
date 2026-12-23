@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Button, EmptyState, IconButton, Skeleton } from "./design";
+import { Button, EmptyState, IconButton, Skeleton, useListMotion } from "./design";
 import { ConfirmButton } from "./settings-ui";
 import { useT, type Key } from "./i18n";
 import { navigateFocus } from "./inbox/keys";
@@ -22,6 +22,7 @@ export function NotificationsTab({ snap, now, setToast }: IslandTabProps) {
   const data = snap.data.notifications as NotifData | undefined;
   const [mirror, setMirror] = useState<boolean | null>(null);
   const root = useRef<HTMLDivElement>(null);
+  useListMotion(root, (data?.items ?? []).map((i) => i.id).join());
   const n = api("notif");
   const access = data?.access ?? "off";
   const moduleOn = snap.settings.modules.notifications === true;
@@ -88,7 +89,7 @@ export function NotificationsTab({ snap, now, setToast }: IslandTabProps) {
             if (x.hasCode && win) more.push({ id: "open", label: tk("notifications.openApp"), icon: "link", onSelect: () => open(x) });
             more.push({ id: "snooze", label: tk("notifications.snooze"), icon: "clock", onSelect: () => snooze(x) });
             return (
-              <li key={x.id} className={`ntf-item ${x.tone ?? ""} ${x.vip ? "vip" : ""}`}>
+              <li key={x.id} data-lm={x.id} className={`ntf-item ${x.tone ?? ""} ${x.vip ? "vip" : ""}`}>
                 <button type="button" className="ntf-main" onClick={() => open(x)} disabled={!win} title={win ? tk("notifications.openHint") : undefined}
                   aria-label={win ? [`${tk("notifications.open")}: ${x.app}`, x.title, x.body].filter(Boolean).join(" — ") : undefined}>
                   <span className="ntf-app">

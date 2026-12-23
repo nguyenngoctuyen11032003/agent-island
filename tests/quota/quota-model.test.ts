@@ -3,7 +3,7 @@ import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { UsageInfo } from "../../src/core/usage";
-import { QuotaCards } from "../../src/renderer/agents/QuotaPanel";
+import { QuotaButton, QuotaCards } from "../../src/renderer/agents/QuotaPanel";
 import { buildCards, durationText, resetClock, toneOf, tokenText, windowName } from "../../src/renderer/agents/quota-model";
 import { makeTq } from "../../src/renderer/agents/quota-i18n";
 import { LangContext, type Lang } from "../../src/renderer/i18n";
@@ -176,5 +176,20 @@ describe("hiển thị (HTML) và truy cập", () => {
   it("không có chuỗi nào thiếu khóa i18n (khóa trần lộ ra giao diện)", () => {
     const all = [...cards, ...build([], quota({ claude: { statusline: { state: "none", hook: false } } })), ...build([], null)];
     for (const lang of ["vi", "en"] as const) expect(text(html(all, lang))).not.toMatch(/\b(hint[A-Z]\w+|tok[A-Z]\w+|badge[A-Z]\w+|act[A-Z]\w+|codexOff|noData)\b/);
+  });
+});
+
+describe("QuotaButton: icon nhỏ thay cho khối lớn", () => {
+  const btn = (cards: ReturnType<typeof build>, open = false) => renderToStaticMarkup(h(QuotaButton, { cards, tq: vi, open, controls: "q", onToggle: () => {} }));
+  it("màu theo mức cao nhất, nhãn đọc nói đủ, sắp hết có chữ chứ không chỉ màu", () => {
+    const s = btn(build(claudeLive([{ minutes: 300, used: 83, resetsAt: sec(NOW + 3_600_000) }, { minutes: 10080, used: 20, resetsAt: sec(NOW + 86_400_000) }] as never), null));
+    expect(s).toContain("qa-toggle warn");
+    expect(s).toContain("Claude đã dùng 83% (Sắp hết)");
+    expect(s).toContain('aria-expanded="false"');
+  });
+  it("chưa có số: vòng trống, vẫn có nhãn", () => {
+    const s = btn(build([], null), true);
+    expect(s).toContain("qa-toggle none"); expect(s).not.toContain("qa-r-fg"); expect(s).toContain('aria-expanded="true"');
+    expect(s).toMatch(/aria-label="Hạn mức\. .+"/);
   });
 });
