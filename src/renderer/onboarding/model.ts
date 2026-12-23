@@ -42,7 +42,7 @@ export interface OnbState {
   agents: boolean;
   /** Giá trị `agents` đã ghi thật vào cài đặt (so với `agents` để biết có cần ghi lại không). */
   agentsApplied: boolean;
-  /** Khóa các preset đã áp dụng thật (để không gọi lại khi chưa đổi lựa chọn). "" = chưa áp dụng. */
+  /** Khóa lựa chọn nhóm đã áp dụng thật (applyKey; để không gọi lại khi chưa đổi lựa chọn). "" = chưa áp dụng. */
   appliedKey: string;
   connect: Readonly<Record<ConnectId, ConnectState>>;
   feel: FeelState;
@@ -111,8 +111,12 @@ export const canBack = (s: OnbState) => !isFinished(s) && !isFirst(s);
 export const canSkip = (s: OnbState) => !isFinished(s) && SKIPPABLE[stepId(s)];
 /** Chuỗi chọn preset (theo thứ tự chuẩn PRESET_IDS, ổn định để so sánh). */
 export const presetKey = (ids: readonly PresetId[]) => PRESET_IDS.filter((p) => ids.includes(p)).join(",");
-/** Có cần gọi applyPreset khi rời bước "Bạn làm gì?" không (đã chọn và khác lần đã áp dụng). */
-export const needsPresetApply = (s: OnbState) => s.presets.length > 0 && presetKey(s.presets) !== s.appliedKey;
+/** Khóa của lựa chọn đang có. Nhóm Lập trình kéo theo phần Agent nên câu trả lời "không dùng agent" cũng nằm trong khóa. */
+const applyKey = (s: OnbState) => presetKey(s.presets) + (s.presets.includes("coder") && !s.agents ? "|no-agents" : "");
+/** Có cần gọi applyPreset không (khác lần đã áp dụng; bỏ hết nhóm đã áp cũng là thay đổi). */
+export const needsPresetApply = (s: OnbState) => applyKey(s) !== s.appliedKey;
+/** Các nhóm đã ghi thật vào cài đặt. */
+export const appliedPresets = (s: OnbState): readonly PresetId[] => { const ids = s.appliedKey.split("|")[0]!.split(","); return PRESET_IDS.filter((p) => ids.includes(p)); };
 /** Có cần ghi lựa chọn "dùng agent lập trình" khi rời bước "Bạn làm gì?" không (đã đổi so với cài đặt). */
 export const needsAgentsApply = (s: OnbState) => s.agents !== s.agentsApplied;
 export const triedCount = (s: OnbState) => TRY_KINDS.filter((k) => s.tried[k]).length;
@@ -156,7 +160,9 @@ export function reduce(s: OnbState, a: OnbAction): OnbState {
     case "skip": {
       if (!canSkip(s)) return s;
       const id = stepId(s);
-      const marked = { ...s, skipped: s.skipped.includes(id) ? s.skipped : [...s.skipped, id] };
+      // Bỏ qua bước nhóm = giữ nguyên cài đặt: lựa chọn chưa ghi trở về đúng điều đã ghi, để các bước sau và Tổng kết không nói sai.
+      const kept = id === "role" ? { ...s, presets: appliedPresets(s), agents: s.agentsApplied } : s;
+      const marked = { ...kept, skipped: s.skipped.includes(id) ? s.skipped : [...s.skipped, id] };
       return isLast(s) ? { ...marked, outcome: "completed" } : goTo(marked, s.step + 1);
     }
     case "goto": return a.index <= s.furthest ? goTo(s, a.index) : s;
@@ -173,7 +179,7 @@ export function reduce(s: OnbState, a: OnbAction): OnbState {
       const presets = PRESET_IDS.filter((p) => a.ids.includes(p));
       return presetKey(presets) === presetKey(s.presets) ? s : { ...s, presets, agents: s.agents || presets.includes("coder") };
     }
-    case "presetsApplied": return { ...s, appliedKey: presetKey(s.presets) };
+    case "presetsApplied": return { ...s, appliedKey: applyKey(s) };
     case "setAgents": return s.agents === a.value ? s : { ...s, agents: a.value };
     case "agentsApplied": return s.agentsApplied === s.agents ? s : { ...s, agentsApplied: s.agents };
     case "setConnect": return s.connect[a.id] === a.value ? s : { ...s, connect: { ...s.connect, [a.id]: a.value } };

@@ -125,3 +125,15 @@ export function applyPresets(settings: PresetInput, ids: readonly string[], opts
 
   return patch;
 }
+
+/**
+ * Bản vá NGƯỢC của `patch` tính trên `settings` (cài đặt trước khi áp): gửi lại là về đúng như cũ. Dùng khi người dùng đổi ý trong màn làm quen
+ * (chọn nhầm Lập trình rồi đổi sang Học sinh): `applyPresets` chỉ biết thêm, không tự gỡ thứ của nhóm chọn nhầm.
+ */
+export function undoPresetPatch(settings: PresetInput, patch: PresetPatch): PresetPatch {
+  const out: PresetPatch = {};
+  if (patch.modules) out.modules = Object.fromEntries(Object.keys(patch.modules).map((m) => [m, settings.modules?.[m] === true]));
+  for (const k of ["tabOrder", "hiddenTabs", "pinnedTabs"] as const) if (patch[k]) out[k] = [...(settings[k] ?? [])];
+  if (patch.features) out.features = { profiles: { builtinPatch: structuredClone(settings.features?.profiles?.builtinPatch ?? {}) } };
+  return out;
+}

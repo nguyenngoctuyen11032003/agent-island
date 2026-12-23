@@ -5,6 +5,7 @@
  */
 import type { PresetDef, PresetId } from "../../core/m7-types";
 import { PRESET_IDS } from "../../core/m7-types";
+import type { PresetPatch } from "../../core/presets";
 import type { MicPermission } from "./connectItems";
 
 /** Cách gọi xuống main: `ns` là namespace của preload (window.island.<ns>), `channel` là kênh thô ("hooks:install"). */
@@ -166,7 +167,11 @@ export function countInboxSources(raw: unknown): number | null { return Array.is
 
 export interface OnbApi {
   presets(): Promise<PresetDef[]>;
-  applyPreset(ids: readonly PresetId[]): Promise<void>;
+  /**
+   * Áp các nhóm đã chọn. Gọi lại với lựa chọn khác thì gỡ phần của lần trước rồi mới áp (danh sách rỗng = chỉ gỡ).
+   * `agents: false` (trả lời "không dùng agent"): nhóm Lập trình không được tự bật phần Agent.
+   */
+  applyPreset(ids: readonly PresetId[], opts?: { agents?: boolean }): Promise<void>;
   checkNotifAccess(): Promise<NotifAccess>;
   openWindowsNotifSettings(): Promise<void>;
   tryNotification(): Promise<TryOutcome>;
@@ -211,17 +216,38 @@ export async function checkTryVisible(t: Pick<OnbTransport, "raw">, key: string,
   } catch { return {}; }
 }
 
+/** Bỏ phần Agent mà nhóm Lập trình định THÊM (module agents/codex, nút Agent ghim). Thứ người dùng vốn đã bật không nằm trong bản vá nên giữ nguyên. */
+function withoutAgents(patch: PresetPatch, undo: PresetPatch): PresetPatch {
+  const out: PresetPatch = { ...patch };
+  if (patch.modules) {
+    const { agents: _a, codex: _c, ...rest } = patch.modules;
+    if (Object.keys(rest).length) out.modules = rest; else delete out.modules;
+  }
+  if (patch.pinnedTabs && !undo.pinnedTabs?.includes("agents")) out.pinnedTabs = patch.pinnedTabs.filter((x) => x !== "agents");
+  return out;
+}
+
 export function createOnbApi(t: OnbTransport = windowTransport(), opts: { settleMs?: number } = {}): OnbApi {
   const onb = (name: string, ...args: unknown[]) => t.call("onb", name, ...args);
   const settleMs = opts.settleMs ?? 400;
+  /** Bản vá ngược của lần áp nhóm gần nhất trong màn làm quen này. */
+  let undo: PresetPatch | null = null;
   return {
     async presets() { return normalizePresets(await onb("presets")); },
-    async applyPreset(ids) {
+    async applyPreset(ids, { agents } = {}) {
+      if (undo) { if (Object.keys(undo).length > 0) await t.raw("settings:set", undo); undo = null; }
+      if (ids.length === 0) return;
       const r = await onb("applyPreset", [...ids]);
       assertOk(r, "applyPreset");
       // Main chỉ TÍNH bản vá (onb.ts); ghi qua settings:set để có sanitize + validate. Trước đây bước này bị bỏ sót nên preset không bao giờ có hiệu lực.
-      const patch = r && typeof r === "object" ? (r as { patch?: unknown }).patch : undefined;
-      if (patch && typeof patch === "object" && !Array.isArray(patch) && Object.keys(patch).length > 0) await t.raw("settings:set", patch);
+      const res = (r && typeof r === "object" ? r : {}) as { patch?: unknown; undo?: unknown };
+      const isPatch = (v: unknown): v is PresetPatch => !!v && typeof v === "object" && !Array.isArray(v);
+      if (!isPatch(res.patch)) return;
+      const back = isPatch(res.undo) ? res.undo : {};
+      const patch = agents === false ? withoutAgents(res.patch, back) : res.patch;
+      if (Object.keys(patch).length === 0) return;
+      await t.raw("settings:set", patch);
+      undo = back;
     },
     async checkNotifAccess() {
       // Ưu tiên kênh onb (kèm kiểm ứng dụng bị tắt thông báo); chưa nối thì dùng notif:access sẵn có.
@@ -263,6 +289,11 @@ export function createOnbApi(t: OnbTransport = windowTransport(), opts: { settle
     },
     probeMic: () => probeMic(),
     testMic: () => openMicOnce(),
-    async setSettings(patch) { await t.raw("settings:set", patch); },
+    async setSettings(patch) {
+      await t.raw("settings:set", patch);
+      // Người dùng tự bật/tắt sau đó thì lựa chọn ấy thắng: đổi nhóm không được hoàn tác nó.
+      const mods = patch.modules;
+      if (undo?.modules && mods && typeof mods === "object") undo = { ...undo, modules: Object.fromEntries(Object.entries(undo.modules).filter(([m]) => !(m in mods))) };
+    },
   };
 }
