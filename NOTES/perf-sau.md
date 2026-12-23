@@ -35,8 +35,10 @@ Khung hình và tác vụ dài tính bằng ms. Dấu `/` ngăn các lượt đo
 | Lần chạy đầu, luồng chính đứng lâu nhất (3 lượt) | mồi exe qua cmd | 449 / 327 / 936 | 239 / 209 / 419 |
 | Lần chạy đầu, hai tiến trình phụ (nhạc, cửa sổ đang mở) | RAM riêng | ~181 MB (PowerShell) | ~35 MB (exe) |
 
-Không khác rõ giữa hai bản (yếu, 1 lượt mỗi bản): bão sự kiện 15 phiên agent (p95 14 và 14), mở và cuộn hộp thư 200 mục, mở và cuộn 15 agent, mở Cài đặt
-(lần hai 211 và 205 ms), đổi trang Cài đặt (lâu nhất 271 ms ở cả hai). Mở danh sách 100 việc: khung lâu nhất 285 đến 368 còn 250 đến 278, chưa đủ rõ để kết luận.
+Cuộn hộp thư 200 mục: phần tính kiểu giảm từ 77 / 76 còn 33 / 35 ms mỗi giây; khung hình vốn đã mượt nên mắt khó thấy.
+
+Không khác rõ giữa hai bản (yếu, 2 lượt mỗi bản): bão sự kiện 15 phiên agent (p95 14 đến 21), mở hộp thư 200 mục, mở và cuộn 15 agent, mở Cài đặt
+(lần hai 198 đến 213 ms), đổi trang Cài đặt (lâu nhất 236 đến 271 ms). Mở danh sách 100 việc: khung lâu nhất 285 đến 368 còn 250 đến 278, chưa đủ rõ để kết luận.
 
 ## Rò rỉ (bản mới, 100 vòng mỗi loại)
 
