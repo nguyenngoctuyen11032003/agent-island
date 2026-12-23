@@ -36,8 +36,9 @@ function makeCtx(C, st, target, resume, restart) {
     const post = () => httpCall({ port: C.port, path: "/v1/action", method: "POST", headers: { authorization: `Bearer ${C.token}` }, body: { tool, args }, timeoutMs: 40000 });
     let r;
     try { r = await post(); } catch { await restart(); t0 = Date.now(); r = await post(); } // phiên bị dừng (vd. người dùng bấm Dừng/hết hạn): bắt đầu phiên mới như người dùng rồi gọi lại
-    // Máy này đang có NGƯỜI dùng: người gác (đúng thiết kế) tạm dừng khi người thật chạm chuột/phím. Harness đợi họ rảnh tay, bấm "Tiếp tục" như người dùng rồi gọi lại (không tính vào số đo).
-    for (let k = 0; k < 4 && r.json?.code === "paused"; k++) { m.resumes++; await resume(); t0 = Date.now(); r = await post(); }
+    // Máy này đang có NGƯỜI dùng: người gác (đúng thiết kế) tạm dừng khi người thật chạm chuột/phím và GIỮ lời gọi; vòng canh thẻ bên dưới đợi họ rảnh tay rồi bấm "Tiếp tục" như người dùng.
+    // Trả lời "resumed" = hành động chưa làm → gọi lại (không tính vào số đo). "paused" chỉ còn ở bản cũ.
+    for (let k = 0; k < 4 && (r.json?.code === "paused" || r.json?.code === "resumed"); k++) { m.resumes++; await resume(); t0 = Date.now(); r = await post(); }
     const ms = Date.now() - t0;
     m.calls++; m.toolMs += ms;
     const j = r.json ?? {};
@@ -412,6 +413,7 @@ try {
       await sleep(150);
     }
   };
+  void (async () => { while (alive) { try { if ((await ipc("status"))?.prompt?.kind === "resume") await resume(); } catch { /* thử lại nhịp sau */ } await sleep(300); } })();
   // Harness đóng vai NGƯỜI DÙNG: tự trả lời thẻ duyệt hành động (mode allow/deny) và ghi lại thẻ nào hiện ra.
   const prompts = []; const answered = new Set(); const answer = { on: false, mode: "allow" };
   void (async () => {

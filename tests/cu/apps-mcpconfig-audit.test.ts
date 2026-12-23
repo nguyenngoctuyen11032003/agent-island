@@ -5,7 +5,9 @@ import { afterEach, describe, expect, it } from "vitest";
 import { AUDIT_MAX_LINES, type CuAuditRecord } from "../../src/core/cu";
 import { findApp } from "../../src/main/cu/apps";
 import { createAuditStore } from "../../src/main/cu/audit-store";
-import { bundledMcpPath, buildMcpConfigFor, installMcpServer, MCP_TOKEN_ENV } from "../../src/main/cu/mcp-config";
+import { bundledMcpPath, buildMcpConfigFor, CODEX_TOOL_TIMEOUT_SEC, installMcpServer, MCP_TOKEN_ENV } from "../../src/main/cu/mcp-config";
+import { PROMPT_TIMEOUT_MS } from "../../src/main/cu/service";
+import { CALL_TIMEOUT_MS } from "../../src/mcp/cu-server/index";
 import { makeEntry } from "../../src/main/launcher-index";
 import cuFragment from "../../src/main/settings-fragments/cu";
 
@@ -36,7 +38,9 @@ describe("cấu hình MCP", () => {
     expect(cfg.claudeArgs).toEqual(["--mcp-config", cfg.claudeJson, "--strict-mcp-config", "--allowedTools", "mcp__agent-island-cu"]);
   });
   it("Codex: -c TOML nội tuyến (command, args, env_vars, duyệt trước công cụ), không token", () => {
-    expect(cfg.codexArgs).toEqual(["-c", 'mcp_servers.agent-island-cu.command="node"', "-c", 'mcp_servers.agent-island-cu.args=["C:\\\\Users\\\\a b\\\\.agent-island\\\\cu-mcp.js", "--port", "5555"]', "-c", 'mcp_servers.agent-island-cu.env_vars=["AGENT_ISLAND_CU_TOKEN"]', "-c", 'mcp_servers.agent-island-cu.default_tools_approval_mode="approve"']);
+    expect(cfg.codexArgs).toEqual(["-c", 'mcp_servers.agent-island-cu.command="node"', "-c", 'mcp_servers.agent-island-cu.args=["C:\\\\Users\\\\a b\\\\.agent-island\\\\cu-mcp.js", "--port", "5555"]', "-c", 'mcp_servers.agent-island-cu.env_vars=["AGENT_ISLAND_CU_TOKEN"]', "-c", 'mcp_servers.agent-island-cu.default_tools_approval_mode="approve"', "-c", "mcp_servers.agent-island-cu.tool_timeout_sec=150"]);
+    // Thẻ duyệt chờ người dùng 60 giây, thẻ Tiếp tục thêm 60 giây: Codex phải đợi lâu hơn cả hai (mặc định của nó chỉ 60).
+    expect(CODEX_TOOL_TIMEOUT_SEC * 1000).toBeGreaterThan(2 * PROMPT_TIMEOUT_MS); expect(CODEX_TOOL_TIMEOUT_SEC * 1000).toBeGreaterThan(CALL_TIMEOUT_MS);
   });
   it("token CHỈ nằm ở env; không có trong bất kỳ đối số dòng lệnh nào", () => {
     expect(cfg.env).toEqual({ AGENT_ISLAND_CU_TOKEN: "secret-token-1234567890" });
