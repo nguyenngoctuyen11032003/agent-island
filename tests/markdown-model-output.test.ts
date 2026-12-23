@@ -13,6 +13,9 @@ describe("markdown từ mô hình", () => {
     expect(parseMarkdown(src).map(shape)).toEqual(["ol[Mở terminal:]", "code:bash[npm i\n  --save]", "ol@2[Chạy:]", "code:[npm start]", "ol@3[Xong]"]);
     expect(parseMarkdown("- a\n   ```js\n   x").map(shape)).toEqual(["ul[a]", "code:js[x]"]); // đang stream dở
   });
+  it("ví dụ markdown có khối mã lồng thụt sâu: chỉ hàng rào của khối ngoài mới đóng khối ngoài", () => {
+    expect(parseMarkdown("```md\n- a\n    ```js\n    x\n    ```\n- b\n```\nsau").map(shape)).toEqual(["code:md[- a\n    ```js\n    x\n    ```\n- b]", "p[sau]"]);
+  });
   it("mục con thụt sâu không bị dính vào mục trước", () => {
     expect(parseMarkdown("- a\n    - b\n        - c\n- d").map(shape)).toEqual(["ul[a|b|c|d]"]);
   });

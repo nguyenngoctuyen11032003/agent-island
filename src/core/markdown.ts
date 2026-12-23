@@ -134,9 +134,11 @@ export function parseMarkdown(src: string): Block[] {
       flushPara();
       const body: string[] = [];
       const pad = new RegExp(`^\\s{0,${f[1]!.length}}`);
+      // Hàng rào thụt sâu hơn hẳn là của khối lồng bên trong (ví dụ markdown), không đóng khối này.
+      const end = new RegExp(`^\\s{0,${f[1]!.length + 3}}${f[2]![0]}{${f[2]!.length},}\\s*$`);
       let closed = false;
       for (i++; i < lines.length; i++) {
-        if (new RegExp(`^\\s*${f[2]![0]}{${f[2]!.length},}\\s*$`).test(lines[i]!)) { closed = true; break; }
+        if (end.test(lines[i]!)) { closed = true; break; }
         body.push(lines[i]!.replace(pad, ""));
       }
       blocks.push({ t: "code", lang: f[3] ?? "", v: body.join("\n"), open: !closed });
