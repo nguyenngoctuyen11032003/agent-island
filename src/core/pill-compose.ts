@@ -5,9 +5,10 @@ import { TIMER_MODULES } from "./profile-policy";
  * Bố cục NỘI DUNG của island thu gọn: viên chính (trái), bong bóng phụ (phải) và phần kèm theo. Hàm THUẦN, không đổi trọng tài:
  * DND / hồ sơ / âm báo giữ nguyên, đây chỉ là cách trình bày (bảng luật ở NOTES/island-views.md).
  *
- *  - Viên chính = cái đầu tiên có: việc khẩn (mức 4) > cuộc gọi > đồng hồ > việc khác > agent cần bạn > nhạc > agent chạy/xong.
+ *  - Viên chính = cái đầu tiên có: việc khẩn (mức 4) > cuộc gọi > việc khác mức 3 (lời nhắc đến giờ) > đồng hồ
+ *    > việc khác từ mức 2 và không thấp hơn "cần bạn" > agent cần bạn > nhạc > việc khác mức 1 (bản cập nhật, tin chờ) > agent chạy/xong.
  *  - Phụ = cái đầu tiên có, trừ cái đã làm chính: nhạc > đồng hồ > dấu agent (tối đa hai: cần bạn > đang chạy > đã xong) > việc khác.
- *  - Kèm viên chính: một dấu agent (khi phụ không phải dấu agent), chip hộp thư, "+k" cho việc không vẽ ở đâu.
+ *  - Kèm viên chính: mọi dấu agent mà phụ không vẽ, chip hộp thư, "+k" cho việc không vẽ ở đâu.
  *  - Nhạc đang PHÁT luôn hiện, kể cả khi trọng tài đã lọc (DND, hồ sơ chỉ hiện đồng hồ, xếp hàng đợi); chỉ ẩn khi `mediaAllowed=false`.
  */
 
@@ -28,7 +29,8 @@ export interface PillComposition {
   headline?: Activity;
   kind?: PillKind;
   satellite?: PillSatellite;
-  accessories: { agent?: AgentMark; mail: boolean; more: number };
+  /** `agents`: dấu agent mà bong bóng phụ không vẽ; không dấu nào được rơi mất ("đã xong" còn đó khi có phiên khác đang chạy). */
+  accessories: { agents: AgentMark[]; mail: boolean; more: number };
   showMoon: boolean;
   showProfile: boolean;
   /** Nhạc đang được vẽ (ở chính hoặc phụ): người vẽ gắn nút ⏯ ⏭ vào đó. */
@@ -99,13 +101,15 @@ export function composePill(input: ComposeInput): PillComposition {
 
   const call = pool.find(isCall), timer = pool.find(isTimer);
   const other = pool.filter((a) => !isAgent(a) && !isMusic(a) && !isCall(a) && !isTimer(a));
-  const headline = pool.find(urgent) ?? call ?? timer ?? other[0] ?? pool.find(isNeeds) ?? song ?? pool.find(isAgent);
+  // Mức ưu tiên đi trước loại: lời nhắc đến giờ (mức 3) không bị đồng hồ che; thông báo thường trực mức 1 không giành chỗ của "cần bạn" hay bài hát.
+  const needs = pool.find(isNeeds);
+  const headline = pool.find(urgent) ?? call ?? other.find((a) => a.priority >= 3) ?? timer ?? other.find((a) => a.priority >= (needs?.priority ?? 2)) ?? needs ?? song ?? other[0] ?? pool.find(isAgent);
   const unread = (input.unread ?? 0) > 0;
   const kind = headline ? kindOf(headline) : undefined;
   const focus = kind === "timer" && (headline!.data as { mode?: unknown } | undefined)?.mode === "focus";
   const showMoon = !!input.dnd && kind !== "call" && !focus;
   const showProfile = kind !== "call" && kind !== "timer";
-  if (!headline) return { accessories: { mail: unread, more: 0 }, showMoon, showProfile, music: false, quietTitle: false };
+  if (!headline) return { accessories: { agents: [], mail: unread, more: 0 }, showMoon, showProfile, music: false, quietTitle: false };
 
   const counts = input.marks ?? { needs: 0, running: 0, done: 0 };
   const has: Record<AgentMark, boolean> = {
@@ -127,10 +131,10 @@ export function composePill(input: ComposeInput): PillComposition {
   const undrawn = pool.filter((a) => !drawn.has(a) && !isAgent(a) && !isMusic(a)).length;
   // Phần trọng tài chỉ đếm chứ không gửi kèm (queue rỗng mà overflow > 0).
   const uncounted = Math.max(0, arb.overflow - (arb.queue?.length ?? 0));
-  const agent = satellite?.kind === "agents" ? undefined : marks[0];
+  const agents = marks.filter((m) => !satellite?.marks?.includes(m));
   return {
     headline, kind: kind!, ...(satellite ? { satellite } : {}),
-    accessories: { ...(agent ? { agent } : {}), mail: unread, more: undrawn + uncounted },
+    accessories: { agents, mail: unread, more: undrawn + uncounted },
     showMoon, showProfile, music: !!song && (song === headline || satellite?.activity === song), quietTitle,
   };
 }

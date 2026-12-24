@@ -13,7 +13,8 @@ import { Icon } from "./icons";
 import { BubblePair } from "./island/BubblePair";
 import { releaseHold } from "./live-motion";
 import type { MediaState } from "./MediaTab";
-import { bubbleBody, markChips, marksModel } from "./Pill";
+import { useNotesT } from "./notes/use-notes-t";
+import { bubbleBody, extraRings, markChips, marksModel } from "./Pill";
 import { useMusicControls } from "./pill-music";
 
 export interface PillBubblesProps {
@@ -26,6 +27,8 @@ export interface PillBubblesProps {
   /** Chip hộp thư và huy hiệu hồ sơ (cùng thành phần với viên gộp). */
   mail?: ReactNode;
   profile?: ReactNode;
+  /** Chấm đang ghi âm: khi tách nó nằm trong bong bóng chính, không đè lên bong bóng phụ. */
+  rec?: ReactNode;
   /** Pin yếu / ép tiết kiệm: dừng chỉ báo đang sống. */
   savingHard?: boolean;
   onOpen(a: Activity): void;
@@ -37,8 +40,9 @@ export interface PillBubblesProps {
 const isMusic = (a: Activity) => a.moduleId === "media";
 const isMarks = (a: Activity) => a.moduleId === "agents" && a.key === "marks";
 
-export function PillBubbles({ comp, media, roster, board, now, mail, profile, savingHard = false, onOpen, onSwap, onOpenInbox, onOpenAgents }: PillBubblesProps) {
+export function PillBubbles({ comp, media, roster, board, now, mail, profile, rec, savingHard = false, onOpen, onSwap, onOpenInbox, onOpenAgents }: PillBubblesProps) {
   const { rt } = useRt();
+  const tn = useNotesT();
   const [hovered, setHovered] = useState(false);
   const music = useMusicControls(media, comp.music && !!media, hovered);
   const head = comp.headline, sat = comp.satellite;
@@ -46,16 +50,20 @@ export function PillBubbles({ comp, media, roster, board, now, mail, profile, sa
   const model = board ? badgeFromBoard(board, rt) : roster ? badgeModel(roster, rt) : undefined;
   const chipsOf = (marks: AgentMark[]) => markChips(model, marks, rt);
   const secondary = sat.activity ?? marksActivity(sat.marks!);
-  const { agent, more } = comp.accessories;
+  const { agents, more } = comp.accessories;
+  // Phiên mở sẵn chưa giao việc: vòng riêng ở bong bóng chính (không phải dấu agent của composePill).
+  const idle = extraRings(roster, board).idle;
   const mailOn = comp.accessories.mail && mail;
 
-  const extras = agent || more > 0 || comp.showMoon || (comp.showProfile && profile) || mailOn ? (
+  const extras = agents.length || idle > 0 || more > 0 || comp.showMoon || (comp.showProfile && profile) || mailOn || rec ? (
     <span className="iv-bubble-extra">
       {comp.showProfile && profile}
-      {agent && <span className="iv-bubble-marks"><RosterBadgeView model={marksModel(chipsOf([agent]))} variant="pill" /></span>}
+      {agents.length > 0 && <span className="iv-bubble-marks"><RosterBadgeView model={marksModel(chipsOf(agents))} variant="pill" /></span>}
+      {idle > 0 && <CountRing kind="idle" count={idle} compact />}
       {more > 0 && <span className="iv-bubble-more">+{more}</span>}
       {comp.showMoon && <Icon name="moon" size={14} />}
       {mailOn}
+      {rec}
     </span>
   ) : null;
 
@@ -85,7 +93,7 @@ export function PillBubbles({ comp, media, roster, board, now, mail, profile, sa
       renderBubble={(a, role) => (isMarks(a) ? marksBody(sat.marks!) : bubbleBody(a, role, media, roster, board, { now, extras, music: isMusic(a) && media ? music : undefined, quietTitle: comp.quietTitle }))}
       label={(a) => (isMarks(a) ? marksModel(chipsOf(sat.marks!)).aria : a.summary.text || undefined)}
       // Nội dung trong nút không được đọc: dấu agent (kể cả dấu không đủ chỗ vẽ) và số việc còn lại nằm trong nhãn của bong bóng chính.
-      describe={(_a, role) => (role === "primary" ? [model?.chips.length ? model.aria : "", more > 0 ? `+${more}` : ""].filter(Boolean).join(", ") || undefined : undefined)}
+      describe={(_a, role) => (role === "primary" ? [model?.chips.length ? model.aria : "", idle > 0 ? rt("ariaIdle", { n: idle }) : "", more > 0 ? `+${more}` : "", rec ? tn("recordingDot") : ""].filter(Boolean).join(", ") || undefined : undefined)}
     />
   );
 }

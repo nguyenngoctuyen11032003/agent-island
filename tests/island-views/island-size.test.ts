@@ -14,6 +14,7 @@ describe("island-size", () => {
       expect(pillWidth(nat, { hasPrimary: false, hasSecondary: false, notchWidth: 0 })).toBe(112);
     }
     expect(pillWidth(999, o)).toBe(380);
+    expect(pillWidth(999, { ...o, scale: 48 / 36 })).toBe(508); // chữ 200%: đồng hồ không bị bóp mất khi nhiều dấu
     expect(pillWidth(201, o)).toBe(202);
   });
   it("pillWidth: có tai thỏ thì rộng hơn tai thỏ 120", () => { expect(pillWidth(150, { hasPrimary: true, hasSecondary: false, notchWidth: 200 })).toBe(320); });

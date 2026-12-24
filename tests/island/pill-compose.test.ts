@@ -21,6 +21,8 @@ const call = () => act("calls", "incall", 3, "mic");
 const meeting = () => act("calendar", "next", 2, "calendar");
 const needs = () => act("agents", "needs-you", 3, "needs");
 const running = () => act("agents", "running", 1);
+const update = () => act("updater", "update", 1, "download");
+const reminder = () => act("schedule", "due:1:2", 3, "bell");
 const song = { status: "Playing", title: "Nơi này có anh", artist: "Sơn Tùng M-TP" };
 const marks = (needs = 0, running = 0, done = 0) => ({ needs, running, done });
 
@@ -31,9 +33,9 @@ const compose = (acts: Activity[], over: Partial<ComposeInput> = {}) => {
 /** "chính [kèm] | phụ": đúng ký hiệu của bảng luật. */
 const shape = (c: PillComposition) => {
   if (!c.headline) return "yên";
-  const id = (a: Activity) => ({ media: "M", pomodoro: "T", calls: "C", calendar: "O" } as Record<string, string>)[a.moduleId] ?? (a.key === "needs-you" ? "N" : "R");
+  const id = (a: Activity) => ({ media: "M", pomodoro: "T", calls: "C", calendar: "O", updater: "U", schedule: "D" } as Record<string, string>)[a.moduleId] ?? (a.key === "needs-you" ? "N" : "R");
   const mark = { needs: "N", running: "R", done: "D" } as const;
-  const acc = [c.accessories.agent && mark[c.accessories.agent], c.accessories.mail && "mail", c.accessories.more ? `+${c.accessories.more}` : ""].filter(Boolean).join(",");
+  const acc = [...c.accessories.agents.map((m) => mark[m]), c.accessories.mail && "mail", c.accessories.more ? `+${c.accessories.more}` : ""].filter(Boolean).join(",");
   const sat = c.satellite ? (c.satellite.marks ? c.satellite.marks.map((m) => mark[m]).join("+") : id(c.satellite.activity!)) : "";
   return `${id(c.headline)}${acc ? ` [${acc}]` : ""}${sat ? ` | ${sat}` : ""}`;
 };
@@ -49,7 +51,13 @@ describe("bảng tổ hợp (nhạc M, đồng hồ T, cuộc gọi C, việc kh
     ["T+M", () => [focus(), music()], {}, "T | M"],
     ["T+M+N", () => [focus(), music()], { marks: marks(1) }, "T [N] | M"],
     ["T+M+D (ảnh 7)", () => [focus()], { media: song, marks: marks(0, 0, 1), unread: 8 }, "T [D,mail] | M"],
-    ["T+M+R+D", () => [focus(), music()], { marks: marks(0, 1, 1) }, "T [R] | M"],
+    ["T+M+R+D: 'đã xong' không bị 'đang chạy' đẩy mất", () => [focus(), music()], { marks: marks(0, 1, 1) }, "T [R,D] | M"],
+    ["M+N+R+D: dấu thứ ba kèm viên chính", () => [music()], { marks: marks(1, 1, 1) }, "M [D] | N+R"],
+    ["cập nhật (mức 1) không giành chỗ cần bạn", () => [needs(), update()], { marks: marks(1) }, "N | U"],
+    ["cập nhật (mức 1) không giành chỗ bài hát", () => [update(), music(), running()], { marks: marks(0, 1) }, "M [+1] | R"],
+    ["việc khác mức 2 không đè cần bạn mức 3", () => [needs(), meeting()], { marks: marks(1) }, "N | O"],
+    ["lời nhắc đến giờ đứng trước đồng hồ", () => [reminder(), focus(), music()], {}, "D [+1] | M"],
+    ["lời nhắc đến giờ, không nhạc", () => [reminder(), focus()], {}, "D | T"],
     ["T+N, không nhạc", () => [focus()], { marks: marks(1) }, "T | N"],
     ["T+R+D, không nhạc", () => [focus(), running()], { marks: marks(0, 1, 1) }, "T | R+D"],
     ["C+M+T", () => [call(), focus(), music()], {}, "C [+1] | M"],
@@ -159,5 +167,19 @@ describe("vẽ: viên thuốc gộp và hai bong bóng", () => {
     expect(sat).toMatch(/data-kind="needs".*data-kind="done"/);
     expect(sat).toMatch(/aria-label="Mở /);
     expect(sat).not.toContain("làm hoạt động chính");
+  });
+
+  it("đã xong + đang chạy + chưa giao việc cạnh đồng hồ và nhạc: viên gộp lẫn bong bóng đều không mất dấu nào", () => {
+    const b = { ...(board as object), items: [{}, {}, {}], counts: { needs: 0, running: 1, done: 1, idle: 1, unseen: 1 } } as never;
+    const merged = renderToStaticMarkup(h(Pill, { arb: { primary: focus(), overflow: 0 } as never, sessions: [], dnd: false, now: 0, onOpen: () => {}, media: song as never, board: b }));
+    expect(merged).toContain('data-kind="running"');
+    expect(merged).toContain('data-kind="done"');
+    const comp = composePill({ arb: { primary: focus(), overflow: 0 }, media: song, marks: marks(0, 1, 1) });
+    const out = renderToStaticMarkup(h(PillBubbles, { comp, media: song as never, board: b, now: 0, rec: h("span", { className: "nte-bubble-rec" }), onOpen: () => {}, onSwap: () => {}, onOpenInbox: () => {}, onOpenAgents: () => {} }));
+    const [main, sat] = out.split('data-role="secondary"');
+    for (const kind of ['data-kind="running"', 'data-kind="done"', "is-idle"]) expect(main).toContain(kind);
+    expect(main).toContain("nte-bubble-rec"); // chấm ghi âm ở bong bóng chính, không đè lên bong bóng phụ
+    expect(sat).not.toContain("nte-bubble-rec");
+    expect(main).toMatch(/aria-label="[^"]*chưa giao việc[^"]*ghi âm/i);
   });
 });

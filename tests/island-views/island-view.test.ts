@@ -301,6 +301,12 @@ describe("chooseView: thuộc tính (bộ sinh ngẫu nhiên có seed)", () => {
       expect(c.overflow).toBe(Math.max(0, c.count - (c.primary ? 1 : 0) - (c.secondary ? 1 : 0)));
     });
   });
+  it("bong bóng chính: phần không co được rộng hơn trần thì trần nới theo, chữ dài thì vẫn dừng ở trần", () => {
+    const w = (o: object) => viewSize("bubbles", { widthAvailable: 600, naturalW: 263, secondaryW: 72, ...o }).w - BUBBLE.gap - 72;
+    expect(w({})).toBe(BUBBLE.primaryMax);
+    expect(w({ fixedW: 263 })).toBe(264);
+    expect(w({ naturalW: 400, fixedW: 120 })).toBe(BUBBLE.primaryMax);
+  });
   it("hai bong bóng ⇒ đúng hai hoạt động, cài đặt bật, đủ chỗ, không có gì đang bung/ghim/toàn màn hình", () => {
     let seen = 0;
     forAll(0xb0bb1e, N * 2, (inp) => {

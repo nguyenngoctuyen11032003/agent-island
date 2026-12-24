@@ -15,7 +15,7 @@ import { IslandFrame } from "./island/index";
 import { BUBBLE, chooseView, viewSize } from "../core/island-view";
 import { agentMarks, composePill, pillPair, swapPill } from "../core/pill-compose";
 import type { IslandView } from "../core/m7-types";
-import { IslandRecDot } from "./notes";
+import { IslandRecDot, useIslandRecording } from "./notes";
 import { useFocusMode, useIslandGestures } from "./input";
 import { Expanded, type View } from "./Expanded";
 import { findTab } from "./tabs-registry";
@@ -514,6 +514,7 @@ export function App() {
   const [songHeld, setSongHeld] = useState(false);
   useEffect(() => { if (!inside) setSongHeld(false); else if (songOn) setSongHeld(true); }, [inside, songOn]);
   const inboxOn = snap?.settings.modules.inbox === true;
+  const recording = useIslandRecording();
   const ibx = inboxOn ? (snap.data.inbox as InboxSnapData | undefined) : undefined;
   const comp = arb ? composePill({
     arb, media: song, mediaAllowed: snap?.settings.modules.media !== false && profDisplay !== "hidden" && profDisplay !== "edge-reveal",
@@ -629,11 +630,12 @@ export function App() {
   // Tách đôi: bong bóng chính cũng co giãn theo tên bài / tên phiên (72–224 px) thay vì luôn 128 px làm cụt chữ.
   const [bubbleNat, setBubbleNat] = useState(0);
   const [bubbleSec, setBubbleSec] = useState<number>(BUBBLE.secondary);
+  const [bubbleFixed, setBubbleFixed] = useState(0);
   useLayoutEffect(() => {
     if (!bubblesOn) return;
     const row = contentRef.current?.querySelector<HTMLElement>(".iv-bubbles");
     if (!row) return;
-    const measure = () => { const b = row.querySelector<HTMLElement>(".iv-bubble.is-primary"); const w = b ? measureBubbleNatural(b) : 0; if (w > 0) setBubbleNat(w); const b2 = row.querySelector<HTMLElement>(".iv-bubble.is-secondary"); if (b2) setBubbleSec(b2.offsetWidth); };
+    const measure = () => { const b = row.querySelector<HTMLElement>(".iv-bubble.is-primary"); const w = b ? measureBubbleNatural(b) : 0; if (w > 0) { setBubbleNat(w); setBubbleFixed(measureBubbleNatural(b!, false)); } const b2 = row.querySelector<HTMLElement>(".iv-bubble.is-secondary"); if (b2) setBubbleSec(b2.offsetWidth); };
     const mo = new MutationObserver(measure);
     mo.observe(row, { childList: true, subtree: true, characterData: true });
     measure();
@@ -653,9 +655,9 @@ export function App() {
   const peek = peekOf(primary);
 
   // Kích thước theo ba trạng thái.
-  const pillW = pillWidth(pillNat, { hasPrimary: !!comp?.headline, hasSecondary: !!comp?.satellite, notchWidth: layout.notchWidth });
   const ts = readTextScale();
-  const bubbleSize = bubblesOn ? viewSize("bubbles", { widthAvailable: Math.max(0, winW - 24), bubbleH: pillHeightFor(ts, SIZE.pillH), secondaryW: bubbleSec, ...(bubbleNat ? { naturalW: bubbleNat } : {}) }) : null;
+  const pillW = pillWidth(pillNat, { hasPrimary: !!comp?.headline, hasSecondary: !!comp?.satellite, notchWidth: layout.notchWidth, scale: pillHeightFor(ts, SIZE.pillH) / SIZE.pillH });
+  const bubbleSize = bubblesOn ? viewSize("bubbles", { widthAvailable: Math.max(0, winW - 24), bubbleH: pillHeightFor(ts, SIZE.pillH), secondaryW: bubbleSec, fixedW: bubbleFixed, ...(bubbleNat ? { naturalW: bubbleNat } : {}) }) : null;
   const pillH = pillHeightFor(ts, SIZE.pillH), noticeH2 = noticeHeightFor(ts, SIZE.noticeH), permMaxH = permMaxHeightFor(ts, winH, SIZE.permMaxH);
   const size = orb.view.disc ? { w: ORB_BODY, h: ORB_BODY, r: ORB_BODY / 2 } : bubbleSize ? { w: bubbleSize.w, h: bubbleSize.h, r: bubbleSize.r } : mode === "pill" ? { w: pillW, h: pillH, r: SIZE.pillH / 2 }
     : mode === "notice" ? (perms.length ? { w: SIZE.panelW, h: even(Math.min(permMaxH, Math.max(128, noticeH))), r: 28 } : noticeTerm ? { w: SIZE.panelW, h: even(Math.min(permMaxH, Math.max(noticeH2, noticeH))), r: 28 } : { w: SIZE.noticeW, h: noticeH2, r: noticeH2 / 2 })
@@ -715,11 +717,12 @@ export function App() {
           style={orb.view.disc ? { transform: `translateY(${ORB_WINDOW / 2 - layout.marginTop - ORB_BODY / 2}px)` } : undefined}
           onContextMenu={(e) => { e.preventDefault(); void window.island.invoke("menu:context"); }}
         >
-          <IslandRecDot />
+          {recording && !bubblesOn && <IslandRecDot />}
             <div ref={setContent} className="content" data-tabfx={tabFxAttr}>
               {bubblesOn && <PillBubbles comp={shownPill} media={song} roster={roster} board={board} now={now} savingHard={savingHard}
                 mail={inboxOn ? <InboxBadge className="inb-pill iv-bubble-mail" counts={ibx?.counts} topPriority={ibx?.topPriority} /> : null}
                 profile={snap.profile && (snap.profile.primary.id !== "normal" || snap.profile.overlays.length > 0) ? <ProfileBadge className="prf-bubble" /> : null}
+                rec={recording ? <IslandRecDot inBubble /> : null}
                 onOpen={(a) => openActivity(a)} onSwap={() => setSwapped(swapped === pairKey ? null : pairKey)} onOpenInbox={openInbox} onOpenAgents={openAgents} />}
               {cmode === "pill" && !bubblesOn && <Pill arb={arb} compose={shownPill} sessions={snap.sessions} dnd={snap.settings.dnd} now={now} onOpen={() => openActivity(shownPill.headline ?? primary)} media={song} saving={saving} savingHard={savingHard} roster={roster} board={board} trailing={inboxOn ? <InboxBadge className="inb-pill" counts={ibx?.counts} topPriority={ibx?.topPriority} /> : null} unread={ibx?.counts?.unread ?? 0} unreadIconKey={ibx?.latestIconKey} onOpenInbox={openInbox} onOpenAgents={openAgents} />}
               {cmode === "pill" && !bubblesOn && snap.profile && shownPill.showProfile && <ProfileBadge className="prf-pill" />}

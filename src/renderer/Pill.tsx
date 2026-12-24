@@ -173,7 +173,7 @@ export function Pill({ arb, compose, sessions, dnd, now, onOpen, media, saving =
   const quietUnits = (quietModel?.chips ?? c).length;
   const hasUnread = unread > 0;
   // Viên chính đã vẽ đủ mọi số agent thì không kèm dấu nào nữa.
-  const marks: AgentMark[] = head && allMarks(head) ? [] : sat?.marks ?? (comp.accessories.agent ? [comp.accessories.agent] : []);
+  const marks: AgentMark[] = head && allMarks(head) ? [] : [...(sat?.marks ?? []), ...comp.accessories.agents];
   const more = comp.accessories.more;
   // Chỉ có đúng MỘT vòng đếm/chip: thêm icon nơi agent chạy ở đầu kia để viên có hai đầu cân nhau (như Dynamic Island).
   const chips = roster ? (boardModel ?? badgeModel(roster, rt)).chips.length : undefined;

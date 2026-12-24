@@ -59,9 +59,9 @@ Chỉ là trình bày: trọng tài, DND, hồ sơ và âm báo không đổi. `
 
 | Phần | Luật |
 | --- | --- |
-| Viên chính | cái đầu tiên có: việc khẩn (mức 4) > cuộc gọi > đồng hồ > việc khác > agent cần bạn > nhạc > agent chạy/xong |
+| Viên chính | cái đầu tiên có: việc khẩn (mức 4) > cuộc gọi > việc khác mức 3 (lời nhắc đến giờ) > đồng hồ > việc khác từ mức 2 và không thấp hơn "cần bạn" > agent cần bạn > nhạc > việc khác mức 1 (bản cập nhật, tin chờ) > agent chạy/xong |
 | Bong bóng phụ | cái đầu tiên có, trừ cái đã làm chính: nhạc > đồng hồ > dấu agent (tối đa hai: cần bạn > đang chạy > đã xong) > việc khác |
-| Kèm viên chính | một dấu agent (khi phụ không phải dấu agent), chip hộp thư, `+k` cho việc không vẽ ở đâu |
+| Kèm viên chính | mọi dấu agent mà phụ không vẽ, chip hộp thư, `+k` cho việc không vẽ ở đâu; khi tách thêm vòng phiên chưa giao việc và chấm ghi âm |
 | Trăng DND | chỉ khi đang DND và viên chính không phải cuộc gọi hay phiên tập trung |
 | Huy hiệu hồ sơ | ẩn khi viên chính là cuộc gọi hoặc đồng hồ |
 | Nhạc | đang phát thì luôn hiện, kể cả khi trọng tài đã lọc (DND, hồ sơ chỉ hiện đồng hồ); ẩn khi module nhạc tắt hoặc hồ sơ ẩn island; hồ sơ che nội dung riêng thì không hiện tên bài |

@@ -37,11 +37,12 @@ export function measurePillNatural(p: HTMLElement): number {
 /** Bề rộng dàn trang của một phần con (không tính scale đang hoạt ảnh). `<svg>` không có offsetWidth: cộng thẳng sẽ ra NaN và bỏ luôn phép đo. */
 const layoutWidth = (k: HTMLElement) => k.offsetWidth ?? (parseFloat(getComputedStyle(k).width) || 0);
 
-/** Bề rộng tự nhiên của bong bóng CHÍNH (chế độ tách đôi): chữ tính theo bề rộng thật, không theo chỗ đang bị bóp. */
-export function measureBubbleNatural(b: HTMLElement): number {
+/** Bề rộng tự nhiên của bong bóng CHÍNH (chế độ tách đôi): chữ tính theo bề rộng thật, không theo chỗ đang bị bóp.
+ *  `withText=false`: chỉ phần không co được (chữ tính bằng 0). */
+export function measureBubbleNatural(b: HTMLElement, withText = true): number {
   const kids = (Array.from(b.children) as HTMLElement[]).filter(inFlow);
   if (!kids.length) return 0;
   const cs = getComputedStyle(b);
-  const w = kids.reduce((t, k) => t + (k.classList.contains("iv-bubble-text") ? Math.min(k.scrollWidth + 1, parseFloat(getComputedStyle(k).maxWidth) || Infinity) : layoutWidth(k)), 0);
+  const w = kids.reduce((t, k) => t + (k.classList.contains("iv-bubble-text") ? !withText ? 0 : Math.min(k.scrollWidth + 1, parseFloat(getComputedStyle(k).maxWidth) || Infinity) : layoutWidth(k)), 0);
   return Math.ceil(w + (parseFloat(cs.columnGap) || 0) * (kids.length - 1) + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight));
 }
