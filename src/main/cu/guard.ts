@@ -94,6 +94,8 @@ export interface Guard {
   info(): { display: { width: number; height: number } } | null;
   /** Đang có hành động nào được xử lý (đang chạy hoặc xếp hàng) không: bên dò (poll) không được coi helper bận lệnh dài hợp lệ là "chết". */
   busy(): boolean;
+  /** Đơn mới (hay người dùng vừa giao thêm): ngân sách bước/ảnh báo cho model đếm lại từ đầu. */
+  newBudget(): void;
 }
 
 const fail = (code: CuErrorCode, message: string, extra: { retryAfterMs?: number } = {}): CuResult => ({ ok: false, code, message, ...extra });
@@ -491,7 +493,7 @@ export function createGuard(d: GuardDeps): Guard {
     return fail("failed", "Empty batch.");
   }
 
-  /** D-F9: đếm bước/ảnh của phiên và gắn dòng ngân sách vào kết quả. Bị từ chối vì kẹt/hủy/không phiên thì không tốn bước. */
+  /** D-F9: đếm bước/ảnh của MỘT đơn (phiên mở mãi nên đơn kế đếm lại: `newBudget`) và gắn dòng ngân sách vào kết quả. Bị từ chối vì kẹt/hủy/không phiên thì không tốn bước. */
   let used: { sid: string; steps: number; images: number } | null = null;
   function withBudget(tool: unknown, args: unknown, res: CuResult): CuResult {
     const limits = d.budget?.();
@@ -542,6 +544,7 @@ export function createGuard(d: GuardDeps): Guard {
   return {
     info() { const i = d.executor.info?.(); return i ? { display: { width: i.width, height: i.height } } : null; },
     busy: () => active > 0,
+    newBudget() { used = null; },
     handle(tool, args, signal) {
       active++;
       const go = () => run(tool, args, signal).then((res) => withBudget(tool, args, res));

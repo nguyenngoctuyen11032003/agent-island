@@ -3,6 +3,8 @@ import { isBlockedOpenPath, type IslandAction } from "../../core/actions";
 import { runDevice } from "./device";
 import { launchAgent, resolveProject } from "../launch";
 import { activeChatTask, runComputerTask, runWorkTask, steerChatTask, stopChatTask, type TaskFrom } from "./computer-task";
+import { stopControl } from "./stop-all";
+import { controlView } from "../cu/control";
 import { findOnYouTube } from "../modules/youtube";
 import { openExternalSafe } from "../security/install";
 import { controlsService } from "../modules/controls";
@@ -81,7 +83,11 @@ export async function runAction(a: IslandAction, from: TaskFrom = {}): Promise<{
       media: modOn("media") ? { command: (c) => mods.mediaMod.command(c), sessions: () => mods.mediaMod.sessions(), select: (id) => mods.mediaMod.select(id), primary: () => (mods.host.dataOf("media") as { id?: string; pinned?: boolean } | undefined) ?? null } : null,
       controls: controlsService(),
     });
-    case "stop_task": { const t = activeChatTask(); return t && stopChatTask(t.convId) ? { ok: true, message: "Đã dừng việc đang chạy" } : { ok: false, message: "Không có việc nào đang chạy." }; }
+    case "stop_task": {
+      // Đang điều khiển máy thì "dừng lại" phải dừng đủ: chỉ dừng việc của cuộc này thì chữ đang gõ vẫn chạy và việc xếp hàng lại giành chuột.
+      if (controlView().phase !== "idle") { stopControl(); return { ok: true, message: "Đã dừng việc đang chạy" }; }
+      const t = activeChatTask(); return t && stopChatTask(t.convId) ? { ok: true, message: "Đã dừng việc đang chạy" } : { ok: false, message: "Không có việc nào đang chạy." };
+    }
     case "search": void shell.openExternal(`https://duckduckgo.com/?q=${encodeURIComponent(a.query)}`); return { ok: true, message: "Đã mở trình duyệt" };
   }
 }

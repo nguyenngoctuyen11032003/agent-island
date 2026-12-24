@@ -398,3 +398,43 @@ describe("việc xong: phiên nghỉ chờ đơn kế tiếp (rest) — không �
     await x.svc.start(); x.svc.stop(); x.svc.rest(); expect(x.svc.status().session!.state).toBe("stopped");
   });
 });
+
+describe("phiên mở mãi: mỗi đơn một ngân sách, cài đặt đổi là áp ngay", () => {
+  it("dòng ngân sách đếm lại khi đơn xong lượt hoặc người dùng giao thêm; đơn sau không bị báo hết trần", async () => {
+    const x = world({ level: "ask-high" }, { budget: () => ({ steps: 3, images: 150 }) }); await x.svc.start({ level: "ask-high" });
+    const move = async () => { const r = await x.w.handle!(...tr("move", { x: 1, y: 1 })); return r.ok ? r.text : r.message; };
+    await move(); await move(); expect(await move()).toMatch(/EXHAUSTED \(steps\)/);
+    x.svc.rest(); expect(await move()).toContain("steps 1/3");
+    await move(); x.svc.resume(); expect(await move()).toContain("steps 1/3");
+  });
+  it("đổi phím dừng giữa phiên: phím mới giữ trước, phím cũ bỏ sau; phím mới bấm là dừng", async () => {
+    const x = world(); await x.svc.start(); x.calls.length = 0;
+    x.set.hotkey = "Ctrl+Alt+Shift+Q"; x.svc.reconfigure();
+    expect(x.calls).toEqual(["hotkey:Ctrl+Alt+Shift+Q", "unhotkey:Ctrl+Alt+Shift+S"]);
+    expect(x.svc.status().hotkey).toBe("Ctrl+Alt+Shift+Q");
+    x.w.press!(); expect(x.svc.status().session?.stopReason).toBe("hotkey"); expect(x.calls).toContain("unhotkey:Ctrl+Alt+Shift+Q");
+  });
+  it("phím mới bị chiếm: giữ phím cũ và báo đúng phím đang có tác dụng", async () => {
+    const x = world(); await x.svc.start(); x.calls.length = 0;
+    x.w.hotkeyOk = false; x.set.hotkey = "Ctrl+Alt+Shift+Q"; x.svc.reconfigure();
+    expect(x.calls).toEqual(["hotkey:Ctrl+Alt+Shift+Q"]); expect(x.svc.status().hotkey).toBe("Ctrl+Alt+Shift+S");
+  });
+  it("đổi mức hỏi giữa phiên áp ngay; đổi cài đặt khác không đè mức người dùng chọn lúc bắt đầu", async () => {
+    const x = world({ level: "ask-medium" }); await x.svc.start({ level: "ask-high" });
+    x.set.maxActionsPerMin = 30; x.svc.reconfigure(); expect(x.svc.status().session!.level).toBe("ask-high");
+    x.set.level = "ask-high"; x.svc.reconfigure(); x.set.level = "ask-medium"; x.svc.reconfigure(); expect(x.svc.status().session!.level).toBe("ask-medium");
+    const p = x.w.handle!(...tr("click", { x: 1, y: 1 })); await tick(10); expect(x.svc.status().prompt).toMatchObject({ risk: "medium" });
+    x.svc.stop(); await p;
+  });
+  it("trần thao tác mỗi phút đổi là áp ngay", async () => {
+    const x = world({ level: "ask-high" }); await x.svc.start({ level: "ask-high" });
+    x.set.maxActionsPerMin = 1; x.svc.reconfigure();
+    expect((await x.w.handle!(...tr("move", { x: 1, y: 1 }))).ok).toBe(true);
+    expect(await x.w.handle!(...tr("move", { x: 1, y: 1 }))).toMatchObject({ ok: false, code: "rate-limited" });
+  });
+  it("gửi xong chuột/phím thì trả chuột cho bong bóng ngay, không đợi ảnh chụp", async () => {
+    let released = 0, sent: (() => void) | null = null;
+    const x = world({}, { shield: { arm: () => undefined, release: () => { released++; } }, makeExecutor: (_h, _a, _v, done) => { sent = done; return { execute: async () => ({ text: "ok" }), focusInfo: async () => null, userState: async () => ({ user: false, secure: false }), mark: async () => undefined }; } });
+    await x.svc.start(); released = 0; sent!(); expect(released).toBe(1);
+  });
+});

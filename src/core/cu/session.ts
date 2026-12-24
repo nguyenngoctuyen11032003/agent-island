@@ -30,7 +30,8 @@ export type CanExecute = { ok: true } | { ok: false; code: "no-session" | "pause
 
 export class CuSession {
   readonly id: string;
-  readonly level: SessionLevel;
+  /** Đổi được giữa phiên khi người dùng đổi Cài đặt. */
+  level: SessionLevel;
   readonly startedAt: number;
   private _state: SessionState = "off";
   private _actions = 0;

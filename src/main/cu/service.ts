@@ -40,7 +40,7 @@ export interface ServiceDeps {
   clearInterval: typeof clearInterval;
   /** Mở helper (spawn + ready + init); ném khi lỗi. */
   openHelper(): Promise<HelperClient>;
-  makeExecutor(helper: HelperClient, alive: () => boolean, avoid: (x: number, y: number) => void): CuExecutor;
+  makeExecutor(helper: HelperClient, alive: () => boolean, avoid: (x: number, y: number) => void, sent: () => void): CuExecutor;
   /** Trần ngân sách phiên (bước/ảnh) để báo cho model còn bao nhiêu (D-F9). Không có → không báo. */
   budget?(): BudgetLimits;
   startServer(handle: Guard["handle"], info: Guard["info"]): Promise<CuServer>;
@@ -100,6 +100,8 @@ export interface CuService {
    * nên đơn kế tiếp chạy ngay; lời gọi còn bị giữ của việc cũ bị hủy, không chạy.
    */
   rest(): void;
+  /** Cài đặt vừa đổi giữa phiên (phiên không có hạn nên không đợi lần mở sau): phím dừng, mức hỏi, trần thao tác mỗi phút. */
+  reconfigure(): void;
   /**
    * CHỈ cho đơn trực tiếp của người dùng (app tự đặt cờ, không bao giờ từ chữ của mô hình): đơn là sự đồng ý, mở phiên luôn (đủ mọi điều kiện của start).
    * `askedAt`: lúc họ giao việc — nếu sau đó họ đã tắt điều khiển máy thì đơn này không mở lại ("declined").
@@ -131,6 +133,10 @@ export function createCuService(d: ServiceDeps): CuService {
   let polling = false;
   let pollFails = 0;
   let guardBusy: () => boolean = () => false;
+  /** Đơn mới: đếm lại ngân sách bước/ảnh báo cho model. */
+  let newBudget: () => void = () => undefined;
+  /** Mức trong Cài đặt lúc mở phiên (hay lần áp gần nhất): chỉ đổi mức của phiên khi người dùng đổi nó, không đè mức họ chọn lúc bắt đầu. */
+  let cfgLevel: SessionLevel | null = null;
   let limiter = new RateLimiter();
   let finalized: CuSession | null = null;
   /** Lời gọi của trợ lý đang được giữ trong lúc nhường người dùng. */
@@ -169,12 +175,18 @@ export function createCuService(d: ServiceDeps): CuService {
       actionCount: s.actionCount, current: s.alive ? current : null, pauseReason: s.pauseReason, stopReason: s.stopReason, prompt: hint(pending?.view),
     };
   }
+  function shownHotkey(configured: string): string {
+    const hk = checkStopHotkey(configured);
+    if (hotkey && !(hk.ok && hk.accelerator === hotkey)) return hotkey;
+    return hk.ok ? configured : DEFAULT_STOP_HOTKEY;
+  }
   function status(): CuStatusView {
     const set = d.settings();
     const blocker = !supported ? "unsupported" : !set.enabled ? "disabled" : null;
     return {
       supported, enabled: set.enabled, canStart: blocker === null && !live() && !attempt, blocker, session: sessionView(),
-      hotkey: checkStopHotkey(set.hotkey).ok ? set.hotkey : DEFAULT_STOP_HOTKEY, prompt: hint(pending?.view), lastStop,
+      // Đang giữ phím nào thì báo đúng phím đó (đổi phím mà phím mới bị chiếm thì phím cũ vẫn là phím dừng).
+      hotkey: shownHotkey(set.hotkey), prompt: hint(pending?.view), lastStop,
     };
   }
   const push = () => { try { d.emit(status()); } catch { /* không có cửa sổ */ } };
@@ -269,6 +281,19 @@ export function createCuService(d: ServiceDeps): CuService {
     try { d.onUserStop?.(); } catch (e) { d.log(`dừng việc của trợ lý lỗi: ${(e as Error).message}`); }
   }
 
+  const perMin = (n: number) => Math.max(1, Math.min(120, n));
+  function reconfigure(): void {
+    const set = d.settings(), hk = checkStopHotkey(set.hotkey), old = hotkey;
+    // Đăng ký phím mới TRƯỚC rồi mới bỏ phím cũ: không lúc nào phiên thiếu phím dừng.
+    if (old && hk.ok && hk.accelerator !== old) {
+      if (d.registerHotkey(hk.accelerator, () => emergency("hotkey"))) { hotkey = hk.accelerator; try { d.unregisterHotkey(old); } catch { /* bỏ qua */ } }
+      else d.log(`phím dừng ${hk.accelerator} đang bị chiếm: vẫn giữ ${old}`);
+    }
+    if (session?.alive && set.level !== cfgLevel) session.level = cfgLevel = set.level;
+    limiter.configure({ maxPerMin: perMin(set.maxActionsPerMin) });
+    push();
+  }
+
   /** Tín hiệu của người gác → dấu chỉ. Vẽ: `avoid` cho biết điểm đầu từng nét. */
   let drawing = false;
   const point = (ex: CuExecutor): NonNullable<GuardDeps["pointer"]> => (phase, c) => {
@@ -294,7 +319,7 @@ export function createCuService(d: ServiceDeps): CuService {
     if (pending) settle(pending, "deny");
     if (hotkey) { try { d.unregisterHotkey(hotkey); } catch { /* bỏ qua */ } hotkey = null; }
     const h = helper, sv = server, ex = executor;
-    helper = null; server = null; executor = null; current = null; guardBusy = () => false;
+    helper = null; server = null; executor = null; current = null; guardBusy = () => false; newBudget = () => undefined;
     // Nhả chuột/phím còn giữ (left_mouse_down dở dang) TRƯỚC khi đóng helper: không bao giờ để chuột kẹt.
     const closeHelper = () => { try { h?.close(); } catch { /* đã thoát */ } };
     if (ex?.release) void ex.release().then(closeHelper, closeHelper); else closeHelper();
@@ -369,6 +394,7 @@ export function createCuService(d: ServiceDeps): CuService {
     if (o.level !== undefined && o.level !== "ask-high" && o.level !== "ask-medium") return no("invalid", "Unknown session level.");
     const a: Attempt = { cancelled: false, aborts: new Set(), result: null };
     attempt = a;
+    cfgLevel = set.level;
     a.result = open(a, hk.accelerator, level);
     return a.result;
   }
@@ -401,13 +427,14 @@ export function createCuService(d: ServiceDeps): CuService {
       helper = h;
       const desk = await step(a, h.call("desktop", [], 4000).catch(() => null));
       if (!desk || desk.secure === true) { rollback(); return failed(desk ? "secure-desktop" : "helper-failed", desk ? "A secure screen (lock screen or permission prompt) is showing." : "The input helper did not respond."); }
-      limiter = new RateLimiter({ maxPerMin: Math.max(1, Math.min(120, d.settings().maxActionsPerMin)), minGapMs: 80 });
+      limiter = new RateLimiter({ maxPerMin: perMin(d.settings().maxActionsPerMin), minGapMs: 80 });
       const sess = new CuSession({ id: d.newId(), level, now: d.now() });
       session = sess;
       const ex = d.makeExecutor(h, () => !!session?.alive, (x, y) => {
         d.shield?.arm(x === CURSOR ? null : { x, y });
         if (drawing && x !== CURSOR) d.pointer?.follow({ x, y });
-      });
+      // Đã gửi xong chuột/phím: trả chuột cho bong bóng ngay, không đợi ổn định và chụp ảnh (người dùng bấm dừng đúng lúc đó).
+      }, () => d.shield?.release());
       executor = ex; handOffUntil = 0;
       const guard = createGuard({
         session: () => session, executor: { ...ex, userState: () => userState(ex) }, limiter,
@@ -423,6 +450,7 @@ export function createCuService(d: ServiceDeps): CuService {
         budget: () => d.budget?.() ?? null,
       });
       guardBusy = () => guard.busy();
+      newBudget = () => guard.newBudget();
       pollFails = 0;
       server = await step(a, d.startServer((tool, args, signal) => guard.handle(tool, args, signal), () => guard.info()), (late) => { void late.close().catch(() => undefined); });
       h.onExit(() => {
@@ -472,7 +500,9 @@ export function createCuService(d: ServiceDeps): CuService {
     stop: (r = "user") => stop(r),
     approve,
     voiceHint,
+    reconfigure,
     resume() {
+      newBudget(); // người dùng vừa giao thêm: bộ chạy tính lại trần của lượt, dòng ngân sách cũng vậy
       const s = session;
       if (!s?.alive || s.state !== "paused") return false;
       handOffUntil = d.now() + HAND_OFF_MS;
@@ -482,6 +512,7 @@ export function createCuService(d: ServiceDeps): CuService {
     rest() {
       const s = session;
       if (!s?.alive) return;
+      newBudget();
       // Phiên còn mở vô hạn: thôi che cửa sổ app khỏi ảnh chụp và chia sẻ màn hình (lần chụp kế của trợ lý tự bật lại trước khi chụp).
       try { d.protect(false); } catch { /* cửa sổ đang đóng */ }
       if (!s.rest()) return;

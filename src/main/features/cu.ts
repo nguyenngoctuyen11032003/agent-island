@@ -69,7 +69,7 @@ export function register(ctx: FeatureContext): void {
     setTimeout, clearTimeout, setInterval, clearInterval,
     openHelper: openRealHelper,
     releaseLeftHeld,
-    makeExecutor: (h, alive, avoid) => realMakeExecutor(h, alive, avoid, async () => { if (protect(true) > 0) await settle(); }),
+    makeExecutor: (h, alive, avoid, sent) => realMakeExecutor(h, alive, avoid, async () => { if (protect(true) > 0) await settle(); }, sent),
     startServer: (handle, info) => startCuServer({ handle, info, log: (m) => ctx.log(m) }),
     registerHotkey: realHotkeys.registerHotkey,
     unregisterHotkey: realHotkeys.unregisterHotkey,
@@ -120,6 +120,7 @@ export function register(ctx: FeatureContext): void {
   ctx.onSettings((next, prev) => {
     const a = fragmentOf(next, cuFragment), b = fragmentOf(prev, cuFragment);
     if (a.enabled !== b.enabled && !a.enabled) svc.stop("disabled");
+    else if (a !== b) svc.reconfigure();
     if (a.showPointer !== b.showPointer) pointer.refresh();
     if (a !== b) ctx.broadcast("cu:state", svc.status());
   });

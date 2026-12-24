@@ -28,6 +28,8 @@ export interface ExecutorDeps {
   alive(): boolean;
   /** Gọi trước khi giả lập chuột tại (x,y) vật lý: overlay tự tránh khỏi điểm đó. */
   beforePoint?(x: number, y: number): void;
+  /** Chuột/phím của hành động đã gửi xong, sắp đợi màn hình ổn định: cửa sổ của app nhận chuột lại được. */
+  afterInput?(): void;
   /** Clipboard văn bản. `read` trả `{private:true}` khi nguồn đánh dấu riêng tư (trình quản lý mật khẩu): KHÔNG được đọc nội dung. Không có → công cụ clipboard báo không hỗ trợ. */
   clipboard?: { read(): Promise<{ text: string } | { private: true }>; write(text: string): void | Promise<void> };
 }
@@ -264,6 +266,7 @@ export function createExecutor(d: ExecutorDeps): CuExecutor & { frame(): Frame |
    * `o.image === false` (bước giữa của batch): vẫn đợi ổn định nhưng KHÔNG mã hoá/trả ảnh.
    */
   const done = async (text: string, maxMs: number = LIMITS.settleMaxMs, o: { expectChange?: boolean; sig?: ActSig; image?: boolean } = {}): Promise<ExecOutcome> => {
+    d.afterInput?.();
     const shot = await settleShot(maxMs);
     let note = "";
     if (shot) {

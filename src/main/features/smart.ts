@@ -16,7 +16,6 @@ import { createCaptureKeys } from "../smart/capture-keys";
 import { listCaptureProcesses } from "../smart/process-list";
 import { createSmartService, parseSmartInput, type SmartDeps } from "../smart/service";
 import { captureGuardActive, onCaptureGuardChange } from "./controls";
-import { cuSessionActive } from "../cu";
 import { controlView, onControlChange } from "../cu/control";
 import { onOrbReport } from "./orb";
 
@@ -125,11 +124,12 @@ export function register(ctx: FeatureContext): void {
   function reassert(): void {
     const w = island();
     if (!w) return;
-    const on = smartProtect || captureGuardActive() || appCtx.settings.hideFromCapture === true || cuSessionActive(); // phiên điều khiển máy luôn ẩn app khỏi ảnh chụp (không giành quyền với người gác cu)
+    const on = smartProtect || captureGuardActive() || appCtx.settings.hideFromCapture === true || controlView().phase !== "idle"; // đang điều khiển máy thì luôn ẩn app khỏi ảnh chụp (phiên chỉ đang chờ đơn thì không)
     try { w.setContentProtection(on); } catch (e) { ctx.log(`setContentProtection lỗi: ${(e as Error).message}`); }
   }
 
   onCaptureGuardChange(reassert);
+  onControlChange(reassert);
   svc = createSmartService(deps);
   smartSvc = svc;
   const sync = () => {

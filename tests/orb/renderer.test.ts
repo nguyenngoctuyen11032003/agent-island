@@ -14,7 +14,8 @@ import { orbAriaLabel, orbLabels } from "../../src/renderer/orb/labels";
 import { Orb } from "../../src/renderer/orb/Orb";
 import { OrbBubble, overBubble } from "../../src/renderer/orb/OrbBubble";
 import { parseSmartState } from "../../src/renderer/orb/smart";
-import { newTurn, orbChatStatus, type OrbChatCtl } from "../../src/renderer/orb/useOrbChat";
+import { newTurn, orbChatStatus, stopFromPill, type OrbChatCtl } from "../../src/renderer/orb/useOrbChat";
+import { onInterruptRequest } from "../../src/renderer/liveBus";
 
 // liveBus (OrbBubble → useOrbChat) đọc localStorage ngay lúc nạp module.
 vi.hoisted(() => { (globalThis as { localStorage?: unknown }).localStorage = { getItem: () => null, setItem: () => undefined }; });
@@ -397,5 +398,20 @@ describe("cổng thiết kế riêng cho Orb", () => {
   });
   it("không dùng emoji", () => {
     for (const { f, s } of orbSources()) expect(s, f).not.toMatch(/[\u{1F000}-\u{1FFFF}\u{FE0F}]/u);
+  });
+});
+
+describe("bấm viên trạng thái dừng đúng thứ", () => {
+  const click = (control: "idle" | "working" | "paused") => {
+    const invoked: string[] = []; let interrupts = 0;
+    vi.stubGlobal("window", { island: { cu: { invoke: async (name: string) => { invoked.push(name); return null; }, on: () => () => undefined } } });
+    const off = onInterruptRequest(() => { interrupts++; });
+    try { stopFromPill(control); } finally { off(); vi.unstubAllGlobals(); }
+    return { invoked, interrupts };
+  };
+  it("đang điều khiển máy → dừng hết; không điều khiển → chỉ ngừng câu trả lời, việc chạy nền và hàng đợi giữ nguyên", () => {
+    expect(click("working")).toEqual({ invoked: ["stop-all"], interrupts: 0 });
+    expect(click("paused")).toEqual({ invoked: ["stop-all"], interrupts: 0 });
+    expect(click("idle")).toEqual({ invoked: [], interrupts: 1 });
   });
 });

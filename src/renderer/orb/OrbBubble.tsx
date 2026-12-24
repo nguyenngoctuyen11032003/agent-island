@@ -88,7 +88,7 @@ function useStill(body: string): boolean {
 }
 
 /**
- * Cụm trò chuyện quanh Orb: viên trạng thái ngay dưới quả cầu (đang nghe / nghĩ / nói / thao tác / lỗi; lúc AI đang trả lời hay đang điều khiển máy thì CẢ viên
+ * Cụm trò chuyện quanh Orb: viên trạng thái ngay dưới quả cầu (đang nghe / nghĩ / nói / thao tác / lỗi; lúc AI đang trả lời thì CẢ viên là nút ngừng câu trả lời, đang điều khiển máy thì CẢ viên
  * là một nút dừng mọi thứ), dấu ✕ kết thúc cạnh quả cầu (đang điều khiển máy thì ẩn, chỉ còn viên và thẻ chờ duyệt), và khung chữ riêng (lời bạn hoặc câu AI đang nói) tự mờ sau khi chữ đứng yên; không có giọng: khung có thêm ô nhập gọn (tự nhận bàn phím, Enter gửi, Esc đóng).
  * Quả cầu ở gần đáy màn hình thì cả cụm lật lên trên. Chỉ chuyển tiếp opacity/transform, không vòng lặp nào ⇒ ẩn thì không tốn CPU.
  * Chữ có lớp `sens` (chế độ riêng tư làm mờ).

@@ -65,7 +65,7 @@ export interface OrbChatCtl {
   captionShown: boolean;
   toggle(o?: { test?: boolean; mode?: OrbChatMode }): void;
   close(): void;
-  /** Bấm viên trạng thái: dừng MỌI thứ (điều khiển máy, việc đang chạy, câu trả lời). Đọc to và mic ngắt theo cu:stopped-all. */
+  /** Bấm viên trạng thái (xem `stopFromPill`). */
   interrupt(): void;
   /** Có cuộc trò chuyện để kết thúc (bóng đang mở, hoặc Orb hiện vì Live đang chạy). */
   canEnd: boolean;
@@ -113,6 +113,14 @@ export function orbChatStatus(act: Pick<AssistantActivity, "failed" | "assistant
 
 /** Phụ đề đã sang lượt mới: lời của bạn đổi, hoặc câu trả lời ngắn lại hẳn (viết lại từ đầu; chữ đang chảy có thể co đi vài ký tự vì định dạng). */
 export const newTurn = (was: { you: string; ai: string }, now: { you: string; ai: string }): boolean => now.you !== was.you || now.ai.length < was.ai.length / 2;
+
+/**
+ * Bấm viên trạng thái. Đang điều khiển máy: dừng MỌI thứ (phiên, việc đang chạy và hàng đợi, câu trả lời; đọc to và mic ngắt theo cu:stopped-all).
+ * Không điều khiển gì: chỉ ngừng câu trả lời đang nghĩ/đang đọc, việc chạy nền giữ nguyên.
+ */
+export function stopFromPill(control: CuControlPhase): void {
+  if (control === "idle") requestInterrupt(); else void cuClient.stopAll();
+}
 
 export function useOrbChat(d: OrbChatDeps): OrbChatCtl {
   const lang = useContext(LangContext);
@@ -257,7 +265,7 @@ export function useOrbChat(d: OrbChatDeps): OrbChatCtl {
   // Tooltip nút Orb: gợi ý thao tác + phím tắt của bóng trò chuyện (nếu đang bật và đã gán phím).
   const keyPart = d.settings.enabled && d.settings.hotkey ? ` · ${withHotkey(labels.tipKey, d.settings.hotkey)}` : "";
   const tip = `${open ? labels.hint : orbLabels(lang).hint}${keyPart}`;
-  return { open, on, closing, mode, status, control, caption, captionShown, interrupt: () => { void cuClient.stopAll(); }, canEnd: open || act.live, end, dismiss: () => setDismissed(true), toggle: (o) => void toggle(o), close, release, handleEnd, submit, tip };
+  return { open, on, closing, mode, status, control, caption, captionShown, interrupt: () => stopFromPill(control), canEnd: open || act.live, end, dismiss: () => setDismissed(true), toggle: (o) => void toggle(o), close, release, handleEnd, submit, tip };
 }
 
 export { DEFAULT_ORB_CHAT };
