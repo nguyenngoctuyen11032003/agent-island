@@ -75,11 +75,11 @@ Phạm vi: rà tĩnh (đọc mã), chưa chạy app/test. Sinh từ handler/IPC 
 | Bóng trò chuyện (phím tắt mở/đóng) | có nháp trong khung chat | AS-11 |
 | Vòng lặp Orb / quả cầu (rAF, worker, timer) | ẩn, giảm chuyển động | đọc: ổn; đo CPU/RAM chưa thử |
 
-## Lớp phủ Điều khiển máy (`cu/`, `main/cu/overlay.ts`)
+## Điều khiển máy (đã bỏ lớp phủ; dừng và duyệt nằm trong bong bóng chat)
 
 | Phần tử | Trạng thái | Kết quả |
 |---|---|---|
-| Viên trạng thái + Dừng, thẻ hỏi/tạm dừng/đề xuất, trễ 700 ms | 100/150/200% chữ, DPR 1.25 | đọc: ổn; hình ảnh chưa thử |
+| Bong bóng khi đang làm / đang nhường / chờ duyệt, trễ 700 ms | 100/150/200% chữ, DPR 1.25 | chưa rà |
 
 ## IPC main đã đọc
 

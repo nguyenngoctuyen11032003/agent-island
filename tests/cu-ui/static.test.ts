@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import cu from "../../src/renderer/i18n/cu";
@@ -6,9 +6,12 @@ import cu from "../../src/renderer/i18n/cu";
 const ROOT = resolve(__dirname, "..", "..");
 const read = (f: string) => readFileSync(resolve(ROOT, f), "utf8");
 const strip = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, "");
-const CSS = ["src/renderer/styles/cu.css", "src/renderer/cu/overlay.css", "src/renderer/cu/pointer.css"];
+const CSS = ["src/renderer/styles/cu.css", "src/renderer/cu/pointer.css"];
 
 describe("CSS của điều khiển máy", () => {
+  it("launcher không đổ bóng lớn (khung đen quanh cửa sổ trong suốt)", () => {
+    expect(read("src/renderer/styles/launcher.css")).not.toMatch(/\.lnc\s*\{[^}]*--ai-shadow-[23]/);
+  });
   for (const f of CSS) {
     const css = strip(read(f));
     it(`${f}: không màu viết cứng, không px cứng, lớp có tiền tố`, () => {
@@ -30,12 +33,6 @@ describe("CSS của điều khiển máy", () => {
       expect(css).not.toMatch(/transition\s*:[^;]*\b(width|height|top|left|margin|padding)\b/);
     });
   }
-  it("overlay tôn trọng giảm chuyển động và forced-colors", () => {
-    const css = read("src/renderer/cu/overlay.css");
-    expect(css).toMatch(/prefers-reduced-motion/);
-    expect(css).toMatch(/data-motion="reduced"/);
-    expect(css).toMatch(/forced-colors/);
-  });
   it("dấu chỉ vị trí: tôn trọng giảm chuyển động và forced-colors; KHÔNG có hoạt ảnh lặp vô hạn (nghỉ là không vẽ gì)", () => {
     const css = strip(read("src/renderer/cu/pointer.css"));
     expect(css).toMatch(/prefers-reduced-motion/); expect(css).toMatch(/data-motion="reduced"/); expect(css).toMatch(/forced-colors/); expect(css).not.toMatch(/infinite|filter\s*:/);
@@ -67,17 +64,15 @@ describe("chuỗi i18n", () => {
 });
 
 describe("tệp trang và đăng ký chung", () => {
-  it("overlay có html + entry, vite.config có input cuOverlay, CSP không media", () => {
-    expect(read("src/renderer/cu-overlay.html")).toContain("cu-overlay-main.tsx");
-    const vite = read("vite.config.ts");
-    expect(vite).toMatch(/cuOverlay:\s*resolve\(__dirname,\s*"src\/renderer\/cu-overlay\.html"\)/);
-    expect(vite).toMatch(/launcher\|cu-overlay/);
+  it("không còn lớp điều khiển máy nổi trên màn hình: không trang overlay, không input vite", () => {
+    for (const f of ["src/renderer/cu-overlay.html", "src/renderer/cu-overlay-main.tsx", "src/renderer/cu/Overlay.tsx", "src/main/cu/overlay.ts"]) expect(existsSync(resolve(ROOT, f)), f).toBe(false);
+    expect(read("vite.config.ts")).not.toMatch(/cu-?overlay/i);
   });
   it("dấu chỉ vị trí có html + entry, vite.config có input cuPointer, CSP không media", () => {
     expect(read("src/renderer/cu-pointer.html")).toContain("cu-pointer-main.ts");
     const vite = read("vite.config.ts");
     expect(vite).toMatch(/cuPointer:\s*resolve\(__dirname,\s*"src\/renderer\/cu-pointer\.html"\)/);
-    expect(vite).toMatch(/launcher\|cu-overlay\|cu-pointer/);
+    expect(vite).toContain("launcher|cu-pointer");
   });
   it("namespace cu có trong i18n.ts, tab trong settings-tabs/index.ts, trang đích và từ khóa trong settings-model.ts", () => {
     expect(read("src/renderer/i18n.ts")).toMatch(/NAMESPACES = \{[^}]*\bcu\b/);
@@ -85,10 +80,5 @@ describe("tệp trang và đăng ký chung", () => {
     const m = read("src/renderer/settings-model.ts");
     expect(m).toMatch(/cu: \{ page: "features", sec: "cu" \}/);
     expect(m).toMatch(/^\s*cu: \[/m);
-  });
-  it("overlay chỉ gọi approve/session-stop/status (không có hành động nào khác)", () => {
-    const src = read("src/renderer/cu/Overlay.tsx") + read("src/renderer/cu/client.ts");
-    for (const m of src.matchAll(/call<[^>]*>\("([a-z-]+)"/g)) expect(["status", "session-start", "session-stop", "session-extend", "approve", "voice-hint", "audit-list", "audit-clear"]).toContain(m[1]);
-    expect(read("src/renderer/cu/Overlay.tsx")).not.toMatch(/session-start|session-extend|audit-/);
   });
 });

@@ -4,6 +4,7 @@ import { pathToFileURL } from "node:url";
 import { bringToFront, createSettingsWindow, ensureFocus } from "../window";
 import { alive, safeSend } from "../integrate";
 import { attachRendererRecovery } from "../crash-recovery";
+import { controlView } from "../cu/control";
 import { releaseLog } from "../features/release";
 import { ctx, DEV } from "./context";
 import { pushState } from "./snapshot";
@@ -39,6 +40,8 @@ export function openSettings(hash = "") {
 /** Island không nhận bàn phím (không cướp focus); chỉ nhận khi bạn gõ vào ô nhập. */
 export function keyboard(take: boolean) {
   if (!alive(ctx.island)) return;
+  // Trợ lý đang điều khiển máy: phím nó gõ phải tới ứng dụng đích, không phải ô nhập của island.
+  if (take && controlView().phase === "working") return;
   ctx.island.setFocusable(take);
   if (take) ctx.island.focus();
 }

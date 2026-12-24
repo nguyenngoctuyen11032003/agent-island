@@ -36,14 +36,13 @@ function world(cost: Record<string, number>) {
     info: () => ({ width: 1430, height: 804 }),
   });
   const deps: ServiceDeps = {
-    platform: "win32", settings: () => ({ enabled: true, level: "ask-high", maxMinutes: 30, hotkey: "Ctrl+Alt+Shift+S", maxActionsPerMin: 60 }), lang: () => "en", now: () => Date.now(),
+    platform: "win32", settings: () => ({ enabled: true, level: "ask-high", hotkey: "Ctrl+Alt+Shift+S", maxActionsPerMin: 60 }), lang: () => "en", now: () => Date.now(),
     sleep: (ms) => new Promise((r) => setTimeout(r, ms)), newId: () => `id${++n}`,
     setTimeout: (f, ms) => setTimeout(f, ms), clearTimeout: (h) => clearTimeout(h), setInterval: (f, ms) => setInterval(f, ms), clearInterval: (h) => clearInterval(h),
     openHelper: async () => { const p = openHelper({ transport: st.t }); st.ready(); helper = await p; return helper; },
     makeExecutor: (h) => makeExecutor(h),
     startServer: async (h) => { handle = h; return { port: 1, token: "t".repeat(64), close: async () => undefined }; },
     registerHotkey: () => true, unregisterHotkey: () => undefined,
-    overlay: { render: () => undefined, avoid: () => undefined, dispose: () => undefined },
     audit: (r) => audit.push(r), onPower: () => () => undefined, protect: () => undefined, emit: (_s: CuStatusView) => undefined, log: (m) => { logs.push(m); },
   };
   const svc: CuService = createCuService(deps);

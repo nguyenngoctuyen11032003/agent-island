@@ -204,7 +204,11 @@ export function createExecutor(d: ExecutorDeps): CuExecutor & { frame(): Frame |
     return p;
   }
   /** Toạ độ tuỳ chọn: null = tại vị trí con trỏ hiện tại (helper nhận -1). */
-  const at = (x: number | null, y: number | null): { x: number; y: number } => (x === null || y === null ? { x: CURSOR, y: CURSOR } : toScreen(x, y));
+  const at = (x: number | null, y: number | null): { x: number; y: number } => {
+    if (x !== null && y !== null) return toScreen(x, y);
+    d.beforePoint?.(CURSOR, CURSOR); // bấm/cuộn tại con trỏ: nơi đó cũng phải được dọn trước khi bấm
+    return { x: CURSOR, y: CURSOR };
+  };
   const modArg = (mods: readonly string[]): string => (mods.length ? mods.map((m) => vkOf(m)).join(",") : "-");
 
   async function grabImage(f: Frame): Promise<CuImage> {
@@ -427,7 +431,10 @@ export function createExecutor(d: ExecutorDeps): CuExecutor & { frame(): Frame |
 
     async userState(): Promise<UserState> {
       const r = await d.helper.call("state", [], 3000);
-      return { user: r.user === true, secure: r.secure === true, ...(r.maybe === true ? { maybe: true } : {}), ...(r.by === "move" || r.by === "button" || r.by === "keys" ? { by: r.by } : {}) };
+      return {
+        user: r.user === true, secure: r.secure === true, ...(r.maybe === true ? { maybe: true } : {}), ...(r.by === "move" || r.by === "button" || r.by === "keys" ? { by: r.by } : {}),
+        ...(typeof r.idle === "number" ? { idle: r.idle } : {}), ...(typeof r.down === "boolean" ? { down: r.down } : {}),
+      };
     },
 
     async mark(): Promise<void> { await d.helper.call("mark", [], 3000); },

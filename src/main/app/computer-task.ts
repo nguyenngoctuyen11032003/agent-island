@@ -14,7 +14,7 @@ export interface TaskFrom {
   brief?: TaskBrief;
 }
 export interface WorkFrom extends TaskFrom { /** Thư mục dự án đã tra từ TÊN dự án (không bao giờ nhận đường dẫn từ mô hình). */ cwd?: string }
-export type TaskOutcome = { ok: boolean; message?: string; /** Đã chen vào việc đang chạy / nối tiếp phiên còn mở, không phải việc mới. */ steered?: boolean };
+export type TaskOutcome = { ok: boolean; message?: string; /** Đã chen vào việc đang chạy / nối tiếp phiên còn mở, không phải việc mới. */ steered?: boolean; /** Không làm vì người dùng vừa dừng: hiện chữ, không đọc to. */ silent?: boolean };
 
 /** Việc đang chạy / đang chờ tin tiếp do cuộc trò chuyện giao (để trợ lý biết mình đang làm gì và chuyển lệnh thêm vào đúng việc đó). */
 export interface ActiveChatTask {
@@ -46,7 +46,7 @@ export interface ComputerRunner {
 }
 
 /** Kết quả một lượt việc giao từ chat: `text` là báo cáo cuối của agent (hoặc lý do lỗi/dừng), đã làm sạch. */
-export interface ChatTaskResult { convId: string; ok: boolean; text: string; provider?: ProviderId; model?: string }
+export interface ChatTaskResult { convId: string; ok: boolean; text: string; provider?: ProviderId; model?: string; /** Người dùng vừa bấm dừng: đừng đọc to. */ silent?: boolean }
 
 let runner: ComputerRunner | null = null;
 const listeners = new Set<(r: ChatTaskResult) => void>();

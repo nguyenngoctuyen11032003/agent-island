@@ -45,8 +45,8 @@ try {
   const cap = makeFastCapture({ helper: h, fallback: {}, quality: 90 });
   const ex = createExecutor({ helper: h, displays: () => [disp], capture: cap.capture, captureRegion: cap.captureRegion, findApp: () => null, openShortcut: async () => "", spawnBuiltin() {}, sleep, now: Date.now, alive: () => true });
   const f = core.makeFrame(disp), img = ([x, y]) => { const q = core.screenToImage(f, x, y); return [q.x, q.y]; };
-  const cards = []; let verdict = "allow"; const sess = () => new core.CuSession({ id: "native", level: "ask-high", now: Date.now(), durationMs: 600000 }); let s = sess();
-  const g = createGuard({ session: () => s, executor: ex, limiter: new core.RateLimiter({ maxPerMin: 120, minGapMs: 0 }), approve: async (q) => { cards.push(q); return verdict; }, audit() {}, now: Date.now, sleep, lang: () => "vi", current() {}, userInput() { s.pause("user-input", Date.now()); }, stop: (r) => s.stop(r), accepted() {} });
+  const cards = []; let verdict = "allow"; const sess = () => new core.CuSession({ id: "native", level: "ask-high", now: Date.now() }); let s = sess();
+  const g = createGuard({ session: () => s, executor: ex, limiter: new core.RateLimiter({ maxPerMin: 120, minGapMs: 0 }), approve: async (q) => { cards.push(q); return verdict; }, audit() {}, now: Date.now, sleep, lang: () => "vi", current() {}, userInput() { s.pause("user-input"); }, stop: (r) => s.stop(r), accepted() {} });
   let ms = 0;
   // Người dùng chạm máy → người gác tạm dừng; ở đây đợi họ rảnh tay rồi chạy lại bước đó.
   const act = async (tool, args) => { for (let i = 0; ; i++) { const t0 = Date.now(), r = await g.handle(tool, args); ms = Date.now() - t0; if (strayed) throw new Error("CHẶN " + strayed); if (r.ok || r.code !== "paused" || i >= 20) return r; await sleep(3000); s = sess(); await tell("reset"); await h.call("mark"); } };

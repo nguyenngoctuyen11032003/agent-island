@@ -158,3 +158,20 @@ describe("trong cuộc trò chuyện", () => {
     }
   });
 });
+
+describe("việc bị dừng ngay lúc giao: chỉ hiện chữ, không đọc to", () => {
+  it.each([true, false])("runAction trả silent=%s thì tin báo lại mang đúng cờ đó", async (silent) => {
+    const store = new ChatStore(), out: Array<{ t: string; silent?: boolean; text?: string }> = [];
+    const c = new ChatController({
+      store, projects: () => [], emit: () => undefined, preview: () => undefined, emitStream: (p) => { out.push(p as never); }, streamThrottleMs: 1, autoAct: () => true, workEnabled: () => true,
+      runAction: async () => ({ ok: false, message: "Đã dừng theo yêu cầu, chưa làm gì.", ...(silent ? { silent: true } : {}) }),
+      converse: async () => ({ text: "Ok.", actions: [{ type: "computer" as const, task: "vẽ con mèo trong Paint" }], tokens: 1, provider: "claude" as const, model: "m" }),
+    });
+    c.send(null, "vẽ con mèo trong Paint", "text");
+    while (c.busy) await new Promise((r) => setTimeout(r, 2));
+    await new Promise((r) => setTimeout(r, 20));
+    const report = out.filter((p) => p.t === "done" && p.text === "Chưa làm xong: Đã dừng theo yêu cầu, chưa làm gì.");
+    expect(report).toHaveLength(1);
+    expect(report[0]!.silent).toBe(silent ? true : undefined);
+  });
+});

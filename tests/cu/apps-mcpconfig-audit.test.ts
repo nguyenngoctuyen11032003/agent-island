@@ -5,8 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { AUDIT_MAX_LINES, type CuAuditRecord } from "../../src/core/cu";
 import { findApp, matchOpenWindow } from "../../src/main/cu/apps";
 import { createAuditStore } from "../../src/main/cu/audit-store";
-import { bundledMcpPath, buildMcpConfigFor, CODEX_TOOL_TIMEOUT_SEC, installMcpServer, MCP_TOKEN_ENV } from "../../src/main/cu/mcp-config";
-import { PROMPT_TIMEOUT_MS } from "../../src/main/cu/service";
+import { bundledMcpPath, buildMcpConfigFor, CLAUDE_TOOL_TIMEOUT_MS, CODEX_TOOL_TIMEOUT_SEC, installMcpServer, MCP_TOKEN_ENV } from "../../src/main/cu/mcp-config";
 import { CALL_TIMEOUT_MS } from "../../src/mcp/cu-server/index";
 import { makeEntry } from "../../src/main/launcher-index";
 import cuFragment from "../../src/main/settings-fragments/cu";
@@ -47,9 +46,13 @@ describe("cấu hình MCP", () => {
     expect(cfg.claudeArgs).toEqual(["--mcp-config", cfg.claudeJson, "--strict-mcp-config", "--allowedTools", "mcp__agent-island-cu"]);
   });
   it("Codex: -c TOML nội tuyến (command, args, env_vars, duyệt trước công cụ), không token", () => {
-    expect(cfg.codexArgs).toEqual(["-c", 'mcp_servers.agent-island-cu.command="node"', "-c", 'mcp_servers.agent-island-cu.args=["C:\\\\Users\\\\a b\\\\.agent-island\\\\cu-mcp.js", "--port", "5555"]', "-c", 'mcp_servers.agent-island-cu.env_vars=["AGENT_ISLAND_CU_TOKEN"]', "-c", 'mcp_servers.agent-island-cu.default_tools_approval_mode="approve"', "-c", "mcp_servers.agent-island-cu.tool_timeout_sec=150"]);
-    // Thẻ duyệt chờ người dùng 60 giây, thẻ Tiếp tục thêm 60 giây: Codex phải đợi lâu hơn cả hai (mặc định của nó chỉ 60).
-    expect(CODEX_TOOL_TIMEOUT_SEC * 1000).toBeGreaterThan(2 * PROMPT_TIMEOUT_MS); expect(CODEX_TOOL_TIMEOUT_SEC * 1000).toBeGreaterThan(CALL_TIMEOUT_MS);
+    expect(cfg.codexArgs).toEqual(["-c", 'mcp_servers.agent-island-cu.command="node"', "-c", 'mcp_servers.agent-island-cu.args=["C:\\\\Users\\\\a b\\\\.agent-island\\\\cu-mcp.js", "--port", "5555"]', "-c", 'mcp_servers.agent-island-cu.env_vars=["AGENT_ISLAND_CU_TOKEN"]', "-c", 'mcp_servers.agent-island-cu.default_tools_approval_mode="approve"', "-c", "mcp_servers.agent-island-cu.tool_timeout_sec=86500"]);
+    // Lời gọi được giữ suốt lúc trợ lý nhường người dùng (không giới hạn): CLI phải đợi ít nhất bằng máy chủ MCP (mặc định Codex chỉ 60 s).
+    expect(CALL_TIMEOUT_MS).toBeGreaterThanOrEqual(24 * 60 * 60_000); expect(CODEX_TOOL_TIMEOUT_SEC * 1000).toBeGreaterThanOrEqual(CALL_TIMEOUT_MS);
+  });
+  it("Claude: máy chủ có hạn gọi công cụ dài (không đặt thì lời gọi im quá 30 phút bị coi là chết)", () => {
+    const s = (JSON.parse(cfg.claudeJson) as { mcpServers: Record<string, { timeout?: number }> }).mcpServers["agent-island-cu"]!;
+    expect(s.timeout).toBe(CLAUDE_TOOL_TIMEOUT_MS); expect(CLAUDE_TOOL_TIMEOUT_MS).toBeGreaterThanOrEqual(CALL_TIMEOUT_MS);
   });
   it("token CHỈ nằm ở env; không có trong bất kỳ đối số dòng lệnh nào", () => {
     expect(cfg.env).toEqual({ AGENT_ISLAND_CU_TOKEN: "secret-token-1234567890" });
@@ -88,31 +91,33 @@ describe("kho nhật ký", () => {
 
 describe("mảnh cài đặt cu", () => {
   it("MẶC ĐỊNH TẮT; mặc định hợp lý", () => {
-    expect(cuFragment.defaults).toEqual({ enabled: false, level: "ask-high", maxMinutes: 30, hotkey: "Ctrl+Alt+Shift+S", maxActionsPerMin: 90, showPointer: true, autoStart: true });
+    expect(cuFragment.defaults).toEqual({ enabled: false, level: "ask-high", hotkey: "Ctrl+Alt+Shift+S", maxActionsPerMin: 90, showPointer: true, rev: 2 });
     expect(cuFragment.validate(undefined, cuFragment.defaults).enabled).toBe(false); expect(cuFragment.validate({ enabled: "yes" }, cuFragment.defaults).enabled).toBe(false);
   });
   it("kiểm tra đầu vào: kẹp số, mức lạ, phím tắt yếu/hệ thống bị bỏ", () => {
     const v = (raw: unknown) => cuFragment.validate(raw, cuFragment.defaults);
-    expect(v({ enabled: true, level: "ask-high", maxMinutes: 999, maxActionsPerMin: 0 })).toMatchObject({ enabled: true, level: "ask-high", maxMinutes: 120, maxActionsPerMin: 1 });
-    expect(v({ level: "bypass" }).level).toBe("ask-high"); expect(v({ maxMinutes: "x" }).maxMinutes).toBe(30);
+    expect(v({ enabled: true, level: "ask-high", maxActionsPerMin: 0 })).toMatchObject({ enabled: true, level: "ask-high", maxActionsPerMin: 1 });
+    expect(v({ enabled: true, maxMinutes: 45 })).not.toHaveProperty("maxMinutes"); // phiên không còn hạn giờ
+    expect(v({ level: "bypass" }).level).toBe("ask-high");
     for (const hk of ["Alt+F4", "Ctrl+S", "Win+S", "", "garbage", 5, "Ctrl+Alt+Delete"]) expect(v({ hotkey: hk }).hotkey).toBe("Ctrl+Alt+Shift+S");
     expect(v({ hotkey: "shift+ctrl+K" }).hotkey).toBe("Ctrl+Shift+K");
   });
   it("con trỏ của trợ lý: bật sẵn; cài đặt lưu từ bản cũ (chưa có mục này) nâng lên thành bật mà giữ nguyên phần còn lại; đã tắt thì vẫn tắt; giá trị lạ giữ mức đang dùng", () => {
     const old = { enabled: true, level: "ask-high", maxMinutes: 45, hotkey: "Ctrl+Shift+K", maxActionsPerMin: 60 };
-    expect(cuFragment.validate(old, cuFragment.defaults)).toEqual({ ...old, showPointer: true, autoStart: true });
+    const { maxMinutes: _gone, ...kept } = old;
+    expect(cuFragment.validate(old, cuFragment.defaults)).toEqual({ ...kept, showPointer: true, rev: 2 });
     const off = cuFragment.validate({ ...old, showPointer: false }, cuFragment.defaults); expect(off.showPointer).toBe(false);
     expect(cuFragment.validate({ ...off, showPointer: "có" }, off).showPointer).toBe(false);
   });
-  it("cài đặt lưu từ bản chưa có autoStart: chuyển MỘT LẦN sang chỉ hỏi việc nguy hiểm; chọn lại hỏi-từ-vừa sau đó thì giữ", () => {
+  it("cài đặt lưu từ bản đầu: chuyển MỘT LẦN sang chỉ hỏi việc nguy hiểm; chọn lại hỏi-từ-vừa sau đó thì giữ", () => {
     const load = (raw: unknown) => cuFragment.validate(raw, cuFragment.defaults);
     const old = load({ enabled: true, level: "ask-medium", maxMinutes: 45 });
-    expect(old).toMatchObject({ enabled: true, level: "ask-high", autoStart: true, maxMinutes: 45 });
-    // Người dùng chọn lại trong Cài đặt: bản vá được trộn với giá trị đang dùng (đã có autoStart) rồi mới kiểm.
+    expect(old).toMatchObject({ enabled: true, level: "ask-high", rev: 2 });
+    // Người dùng chọn lại trong Cài đặt: bản vá được trộn với giá trị đang dùng rồi mới kiểm.
     const chosen = cuFragment.validate({ ...old, level: "ask-medium" }, old);
     expect(chosen.level).toBe("ask-medium"); expect(load(JSON.parse(JSON.stringify(chosen))).level).toBe("ask-medium");
-    expect(load({ ...chosen, autoStart: false })).toMatchObject({ level: "ask-medium", autoStart: false });
-    expect(cuFragment.validate({ ...chosen, autoStart: "có" }, { ...chosen, autoStart: false }).autoStart).toBe(false);
+    // Cài đặt của bản giữa (đã có autoStart, chưa có rev) giữ nguyên lựa chọn.
+    expect(load({ enabled: true, level: "ask-medium", autoStart: false }).level).toBe("ask-medium");
   });
   it("không có mức nào cho phép bỏ qua hỏi: SESSION_LEVELS chỉ có hai giá trị", async () => {
     const { SESSION_LEVELS } = await import("../../src/core/cu"); expect([...SESSION_LEVELS]).toEqual(["ask-medium", "ask-high"]);

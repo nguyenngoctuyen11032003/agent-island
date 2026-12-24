@@ -6,6 +6,18 @@
 
 ## [Chưa phát hành]
 
+### Đang điều khiển máy chỉ còn con trỏ và bong bóng chat (2026-12-25)
+
+Theo yêu cầu của chủ máy. Kiểm bằng test tự động; **chưa kiểm trên app đang chạy và chưa nhìn trên màn hình thật**. Phần giao diện bong bóng và trang Cài đặt làm ở bước kế tiếp.
+
+- **Bỏ mọi lớp nổi của điều khiển máy:** không còn thanh phiên có đếm ngược và nút Dừng, không còn thẻ "Cho phép điều khiển máy trong N phút?", không còn thẻ "Tiếp tục". Cửa sổ con trỏ của trợ lý được cắt đúng hình mũi tên, không còn vòng sáng, nhịp đập hay nhãn chữ.
+- **Không giới hạn thời gian:** phiên mở tới khi bạn tắt (bong bóng chat, phím dừng khẩn cấp, Esc hai lần), hoặc máy khóa, ngủ, chuyển màn hình bảo mật, tiến trình phụ chết. Việc điều khiển máy không còn bị trần số phút của chế độ làm việc; trần số bước, số ảnh và chi phí giữ nguyên.
+- **Đơn của bạn là sự đồng ý:** không hỏi trước khi mở phiên. Bạn vừa bấm dừng thì đơn đã giao trước đó không tự mở lại. Chỉ việc thao tác máy, hoặc việc bạn đánh dấu điều khiển máy, mới được gắn công cụ điều khiển.
+- **Bạn chạm chuột thì trợ lý nhường**, nhả phím và chuột đang giữ, rồi tự làm tiếp khi bạn ngừng tay khoảng 5 giây, không giữ nút chuột và con trỏ không nằm trên bong bóng chat.
+- **Một lệnh dừng mọi thứ:** dừng điều khiển máy, việc đang chạy và đang xếp hàng, và câu trả lời. Phím dừng khẩn cấp và Esc hai lần cũng dừng cả việc.
+- **Bong bóng chat không bị trợ lý tự bấm trúng:** trước mỗi điểm nó sắp chạm nằm trong khung island, cửa sổ island cho chuột xuyên qua; trong lúc trợ lý thao tác, island không giữ tiêu điểm bàn phím và không bị ẩn (kể cả khi đang toàn màn hình).
+- **Vẫn hỏi việc nguy hiểm** (gửi, xóa, trả tiền, mật khẩu...), hết giờ là từ chối.
+
 ### Trợ lý làm luôn, chỉ hỏi việc nguy hiểm, duyệt bằng giọng, thẻ gọn (2026-12-24)
 
 Đổi chính sách theo yêu cầu của chủ máy. Mới kiểm bằng test tự động; **chưa kiểm trên app đang chạy, chưa kiểm bằng micro thật, chưa xem thẻ mới bằng mắt**.

@@ -115,16 +115,16 @@ export type SessionLevel = (typeof SESSION_LEVELS)[number];
 
 export type SessionState = "off" | "armed" | "running" | "paused" | "stopped";
 
-export const STOP_REASONS = ["user", "hotkey", "expired", "lock", "suspend", "secure-desktop", "denied-resume", "error", "shutdown", "disabled", "helper-died", "escape"] as const;
+export const STOP_REASONS = ["user", "hotkey", "lock", "suspend", "secure-desktop", "error", "shutdown", "disabled", "helper-died", "escape"] as const;
 export type StopReason = (typeof STOP_REASONS)[number];
 
 export type PauseReason = "user-input";
 
 /** Mã lỗi trả về cho trợ lý (ổn định, tiếng Anh vì dành cho model). */
 export type CuErrorCode =
-  | "invalid" | "no-session" | "paused" | "stopped" | "expired" | "denied" | "approval-timeout" | "rate-limited"
+  | "invalid" | "no-session" | "paused" | "stopped" | "denied" | "approval-timeout" | "rate-limited"
   | "blocked" | "secure-desktop" | "no-screenshot" | "not-found" | "failed" | "unsupported" | "unauthorized" | "too-large" | "stuck" | "focus-changed" | "cancelled"
-  /** Người dùng giành máy rồi chọn Tiếp tục: hành động này CHƯA làm, nhìn lại màn hình rồi làm tiếp. */
+  /** Người dùng giành máy một lúc rồi ngừng tay (hoặc nói thêm): hành động này CHƯA làm, nhìn lại màn hình rồi làm tiếp. */
   | "resumed";
 
 export interface CuImage { data: string; mimeType: "image/png" | "image/jpeg"; width: number; height: number }
@@ -140,11 +140,11 @@ export type CuWireResponse = CuResult;
 
 // ---------------------------------------------------------------- Trạng thái cho giao diện (IPC cu:status, sự kiện cu:state)
 
-/** Thẻ đang chờ NGƯỜI DÙNG trả lời (hiện ở overlay). Hết giờ = từ chối. */
+/** Thẻ duyệt một hành động rủi ro cao đang chờ NGƯỜI DÙNG trả lời (hiện trong bong bóng chat). Hết giờ = từ chối. Không còn loại thẻ nào khác. */
 export interface CuPromptView {
   id: string;
-  kind: "action" | "resume" | "propose";
-  /** Rủi ro của hành động (kind=action), thấp cho các loại khác. */
+  kind: "action";
+  /** Rủi ro của hành động. */
   risk: Risk;
   /** Mô tả ngắn đã làm sạch (không có ký tự điều khiển/bidi), vd. `Nhấp chuột trái tại (320, 240)`. */
   title: string;
@@ -168,8 +168,6 @@ export interface CuPromptView {
   expiresAt: number;
   /** Cửa sổ trợ lý báo đang trả lời được thẻ này bằng giọng nói: thẻ hiện thêm một dòng gợi ý. Chỉ để hiển thị. */
   voiceHint?: boolean;
-  /** Chỉ kind=propose: số phút đề xuất. */
-  minutes?: number;
 }
 
 export interface CuSessionView {
@@ -177,8 +175,6 @@ export interface CuSessionView {
   state: Exclude<SessionState, "off">;
   level: SessionLevel;
   startedAt: number;
-  expiresAt: number;
-  remainingMs: number;
   actionCount: number;
   /** Mô tả hành động đang làm/vừa làm (đã làm sạch), null nếu chưa có. */
   current: string | null;
@@ -199,15 +195,19 @@ export interface CuStatusView {
   blocker: CuBlocker | null;
   session: CuSessionView | null;
   hotkey: string;
-  /** Thẻ đang chờ người dùng trả lời (gồm thẻ đề xuất phiên khi CHƯA có phiên). Bằng session.prompt nếu có phiên. */
+  /** Thẻ duyệt đang chờ người dùng trả lời. Bằng session.prompt nếu có phiên. */
   prompt: CuPromptView | null;
-  /** Phiên gần nhất kết thúc vì sao (hiện ở Cài đặt cho đến khi bắt đầu phiên mới). */
+  /** Phiên gần nhất kết thúc vì sao (hiện ở Cài đặt cho đến khi bắt đầu phiên mới). `session` vẫn giữ phiên đã dừng (state "stopped") tới phiên kế. */
   lastStop: { reason: StopReason; at: number } | null;
 }
 
 export type CuStartResult =
   | { ok: true; status: CuStatusView }
-  | { ok: false; reason: "disabled" | "unsupported" | "already-running" | "hotkey-unavailable" | "helper-failed" | "secure-desktop" | "invalid"; message: string };
+  | { ok: false; reason: "disabled" | "unsupported" | "already-running" | "hotkey-unavailable" | "helper-failed" | "secure-desktop" | "invalid" | "cancelled"; message: string };
+
+/** Kênh cu:control-status và sự kiện cu:control: trợ lý có đang điều khiển máy không (xem core/cu/control.ts). */
+export type CuControlPhase = "idle" | "working" | "paused";
+export interface CuControlView { phase: CuControlPhase }
 
 /** Một dòng nhật ký kiểm toán (đã che bí mật; không bao giờ chứa chữ đã gõ nếu nhạy cảm — chỉ độ dài). */
 export interface CuAuditRecord {

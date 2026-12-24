@@ -175,11 +175,10 @@ describe("cửa sổ chỉ nạp trang của app", () => {
       /^src\/main\/app\/windows\.ts :: loadURL\(rendererUrl\("settings\.html"\)/,
       /^src\/main\/index\.ts :: loadURL\(rendererUrl\("index\.html"\)/,
       /^src\/main\/launcher\.ts :: loadURL\(rendererUrl/,
-      /^src\/main\/cu\/overlay\.ts :: loadURL\(o\.url\)/, // overlay điều khiển máy: URL do feature cu truyền vào = rendererUrl("cu-overlay.html")
-      /^src\/main\/cu\/pointer-window\.ts :: loadURL\(o\.url\)/, // dấu chỉ vị trí: như trên, rendererUrl("cu-pointer.html")
+      /^src\/main\/cu\/pointer-window\.ts :: loadURL\(o\.url\)/, // con trỏ của trợ lý: URL do feature cu truyền vào = rendererUrl("cu-pointer.html")
     ];
     for (const s of sites) expect(allowed.some((r) => r.test(s)), `loadURL mới chưa duyệt: ${s}`).toBe(true);
-    expect(sites.length).toBe(6);
+    expect(sites.length).toBe(5);
   });
 
   it("trang lỗi Cài đặt thoát HTML mọi chuỗi chèn vào (cửa sổ này có preload)", () => {

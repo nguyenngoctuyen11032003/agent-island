@@ -7,7 +7,7 @@ interface Rig { deps: GuardDeps; audit: CuAuditRecord[]; executed: string[]; app
 
 function rig(level: SessionLevel = "ask-medium", maxPerMin = 60): Rig {
   const clock = { t: 1_000_000 };
-  const sess = new CuSession({ id: "abcdef123456", level, now: clock.t, durationMs: 30 * 60_000 });
+  const sess = new CuSession({ id: "abcdef123456", level, now: clock.t });
   const audit: CuAuditRecord[] = []; const executed: string[] = []; const approvals: Rig["approvals"] = []; const stops: string[] = [];
   const set = { verdict: "allow" as Verdict, focus: null as FocusInfo | null, user: false, secure: false, execError: null as Error | null };
   const ex: CuExecutor = {
@@ -21,7 +21,7 @@ function rig(level: SessionLevel = "ask-medium", maxPerMin = 60): Rig {
     session: () => sess, executor: ex, limiter: new RateLimiter({ maxPerMin, minGapMs: 0 }),
     approve: async (p) => { approvals.push(p); return set.verdict; },
     audit: (rec) => audit.push(rec), now: () => clock.t, sleep: async (ms) => { clock.t += ms; }, lang: () => "en",
-    current: () => undefined, userInput: () => { r.pauses++; sess.pause("user-input", clock.t); }, stop: (why) => { stops.push(why); sess.stop(why); }, accepted: () => { sess.noteAction(clock.t); },
+    current: () => undefined, userInput: () => { r.pauses++; sess.pause("user-input"); }, stop: (why) => { stops.push(why); sess.stop(why); }, accepted: () => { sess.noteAction(); },
   };
   return r;
 }
@@ -32,12 +32,12 @@ describe("guard: phiên", () => {
     const r = rig(); r.deps.session = () => null;
     expect(await call(r, "screenshot")).toMatchObject({ ok: false, code: "no-session" }); expect(r.executed).toEqual([]);
   });
-  it("tạm dừng / đã dừng / hết hạn → từ chối đúng mã, không thực thi", async () => {
-    const r = rig(); r.sess.pause("user-input", r.clock.t);
+  it("tạm dừng / đã dừng → từ chối đúng mã, không thực thi; phiên không tự hết hạn theo giờ", async () => {
+    const r = rig(); r.sess.pause("user-input");
     expect(await call(r, "screenshot")).toMatchObject({ ok: false, code: "paused" });
     r.sess.stop("user"); expect(await call(r, "screenshot")).toMatchObject({ ok: false, code: "stopped" });
-    const r2 = rig(); r2.clock.t += 31 * 60_000; expect(await call(r2, "screenshot")).toMatchObject({ ok: false, code: "expired" });
-    expect(r.executed.length + r2.executed.length).toBe(0);
+    expect(r.executed.length).toBe(0);
+    const r2 = rig(); r2.clock.t += 7 * 24 * 60 * 60_000; expect(await call(r2, "screenshot")).toMatchObject({ ok: true });
   });
   it("armed → running sau hành động đầu tiên", async () => {
     const r = rig(); await call(r, "screenshot"); expect(r.sess.state).toBe("running"); expect(r.sess.actionCount).toBe(1);
@@ -448,10 +448,10 @@ describe("guard: dòng ngân sách trong kết quả (D-F9)", () => {
   it("không cấu hình budget → kết quả KHÔNG có dòng ngân sách (hành vi cũ)", async () => {
     const r = rig(); const res = await call(r, "screenshot"); expect(res).toMatchObject({ ok: true }); expect((res as { text: string }).text).not.toMatch(/budget/);
   });
-  it("có budget: mỗi kết quả (cả thành công lẫn lỗi) kèm dòng; đếm bước theo lời gọi, ảnh theo ảnh trả về, thời gian theo phiên", async () => {
+  it("có budget: mỗi kết quả (cả thành công lẫn lỗi) kèm dòng; đếm bước theo lời gọi, ảnh theo ảnh trả về; không có hạn giờ", async () => {
     const r = rig(); r.deps.budget = () => ({ steps: 200, images: 150 }); const g = createGuard(r.deps);
-    r.clock.t += 250_000;
-    const a = await g.handle(...tr("screenshot")); expect(a).toMatchObject({ ok: true }); expect((a as { text: string }).text).toMatch(/\[budget: steps 1\/200, images 1\/150, time 04:10\/30:00\]$/);
+    r.clock.t += 24 * 60 * 60_000;
+    const a = await g.handle(...tr("screenshot")); expect(a).toMatchObject({ ok: true }); expect((a as { text: string }).text).toMatch(/\[budget: steps 1\/200, images 1\/150\]$/);
     const b = await g.handle(...tr("move", { x: 5, y: 5 })); expect((b as { text: string }).text).toMatch(/steps 2\/200, images 1\/150/); // move → ok không ảnh
     const bad = await g.handle("nope", {}); expect(bad).toMatchObject({ ok: false, code: "invalid" }); expect((bad as { message: string }).message).toMatch(/\[budget: steps 3\/200/);
   });

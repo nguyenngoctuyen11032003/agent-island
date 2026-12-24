@@ -403,7 +403,7 @@ export class ChatController {
       this.d.emit({ type: "done", convId, msgId, text: shown, actions, ...(r.dropped?.length ? { dropped: r.dropped } : {}), tokens: r.tokens, usage: r.usage, ...meta });
       stream.push({ t: "done", text: shown });
       // Việc người dùng giao bằng lời/tin nhắn (làm việc thật, thao tác máy): làm ngay, như ra lệnh cho Claude Code/Codex.
-      actions.forEach((_, i) => { if (go[i]) void this.decide(convId, msgId, i, "confirm", askedAt).then((x) => { if (!x.ok) this.postResult({ convId, ok: false, text: x.message ?? "" }); }); });
+      actions.forEach((_, i) => { if (go[i]) void this.decide(convId, msgId, i, "confirm", askedAt).then((x) => { if (!x.ok) this.postResult({ convId, ok: false, text: x.message ?? "", ...(x.silent ? { silent: true } : {}) }); }); });
     } catch (e) {
       if ((e as Error).name === "AbortError") {
         // Dừng giữa chừng: giữ phần đã nhận được.
@@ -446,7 +446,7 @@ export class ChatController {
    * Kết quả của việc đã giao từ cuộc trò chuyện (Chế độ làm việc / Điều khiển máy) → thêm thành tin trả lời của trợ lý trong đúng
    * cuộc trò chuyện đó (được đọc to nếu đang nói chuyện bằng giọng). Đang có lượt trả lời trong cùng cuộc trò chuyện thì chờ lượt đó xong.
    */
-  postResult(r: { convId: string; ok: boolean; text: string; provider?: ProviderId; model?: string }): void {
+  postResult(r: { convId: string; ok: boolean; text: string; provider?: ProviderId; model?: string; silent?: boolean }): void {
     const go = () => {
       if (!this.d.store.get(r.convId)) return;
       const body = r.text.trim();
@@ -454,7 +454,8 @@ export class ChatController {
       const msg = this.d.store.append(r.convId, { role: "assistant", content, ...(r.provider ? { provider: r.provider } : {}), ...(r.model !== undefined ? { model: r.model } : {}) });
       if (!msg) return;
       const sink = this.d.emitStream ?? runtimeEmitStream;
-      const meta = { ...(r.provider ? { provider: r.provider } : {}), ...(r.model !== undefined ? { model: r.model } : {}) };
+      // `silent`: người dùng vừa bấm dừng, giao diện hiện chữ mà không đọc to.
+      const meta = { ...(r.provider ? { provider: r.provider } : {}), ...(r.model !== undefined ? { model: r.model } : {}), ...(r.silent ? { silent: true } : {}) };
       sink({ t: "start", convId: r.convId, msgId: msg.id, ...meta } as ChatStreamPayload);
       sink({ t: "done", text: content, convId: r.convId, msgId: msg.id, ...meta } as ChatStreamPayload);
       this.d.store.flush();
@@ -464,7 +465,8 @@ export class ChatController {
   }
 
   /** Người dùng bấm xác nhận/bỏ qua một thẻ. Renderer chỉ gửi vị trí: dữ liệu hành động lấy từ kho (không tin renderer). */
-  async decide(convId: string, msgId: string, index: number, decision: "confirm" | "dismiss", askedAt = Date.now()): Promise<{ ok: boolean; message?: string }> {
+  async decide(convId: string, msgId: string, index: number, decision: "confirm" | "dismiss", askedAt = Date.now()): Promise<{ ok: boolean; message?: string; silent?: boolean }> {
+    const stops = this.stops;
     const msg = this.d.store.get(convId)?.messages.find((m) => m.id === msgId);
     const item = msg?.actions?.[index];
     if (!item) return { ok: false, message: "Không tìm thấy đề xuất." };
@@ -505,8 +507,10 @@ export class ChatController {
     this.d.store.setActionState(convId, msgId, index, "done");
     // Việc giao cho agent khởi động mất vài giây: báo ngay để thẻ không còn mời bấm hay trả lời bằng giọng ("thôi" lúc này không bỏ được nữa).
     if (a.type === "computer" || a.type === "work") this.d.emit({ type: "action", convId, msgId, index, state: "done" });
-    let r: { ok: boolean; message?: string; say?: string };
-    try { const msg = a.type === "computer" || a.type === "work" ? this.d.store.get(convId)?.messages.find((m) => m.id === msgId) : undefined;
+    let r: { ok: boolean; message?: string; say?: string; silent?: boolean };
+    // Bấm dừng trong lúc đang chuẩn bị giao việc (bật công tắc, xem trước…): không giao nữa.
+    if ((a.type === "computer" || a.type === "work") && stops !== this.stops) r = { ok: false, message: "Đã dừng theo yêu cầu, chưa làm gì.", silent: true };
+    else try { const msg = a.type === "computer" || a.type === "work" ? this.d.store.get(convId)?.messages.find((m) => m.id === msgId) : undefined;
       // Model của việc work/computer: CHỈ khi người dùng chọn tay cho tin này; "Tự động" (theo độ dài câu) không được quyết việc làm thật.
       // Tới đây là đơn của chính người dùng: tự chạy vì có gốc trong lời họ (mayAuto), hoặc họ bấm/nói đồng ý trên thẻ. Cờ chỉ đặt ở đây, không lấy từ khối của mô hình.
       r = msg ? await this.d.runAction(toRun, { provider: msg.provider, ...(msg.modelPinned && msg.model !== undefined ? { model: msg.model } : {}), convId, userAsked: true, askedAt, ...(item.brief ? { brief: item.brief } : {}) }) : await this.d.runAction(toRun); } catch (e) { r = { ok: false, message: (e as Error).message }; }

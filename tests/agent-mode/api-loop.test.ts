@@ -12,7 +12,7 @@ function setup(over: Partial<ApiRunOpts> = {}, execImpl?: CuLink["exec"]) {
   const wires: AgentWire[] = [];
   const calls: Array<{ tool: string; args: Record<string, unknown> }> = [];
   const ac = new AbortController();
-  const cu: CuLink = { available: () => true, active: () => true, propose: async () => true, mcp: () => null, exec: execImpl ?? ((tool, args) => { calls.push({ tool, args }); return Promise.resolve(shot(calls.length)); }) };
+  const cu: CuLink = { available: () => true, active: () => true, start: async () => ({ ok: true }), startForUser: async () => ({ ok: true }), mcp: () => null, exec: execImpl ?? ((tool, args) => { calls.push({ tool, args }); return Promise.resolve(shot(calls.length)); }) };
   const o: ApiRunOpts = { key: "sk-ant-test-key-0000000000", task: "vẽ ngôi nhà", system: "sys", model: "claude-opus-5-5", signal: ac.signal, maxSteps: 50, maxScreenshots: 50, maxTokens: 400_000, maxCostUsd: 3, emit: (w) => wires.push(w), cu, ...over };
   return { o, wires, calls, ac };
 }

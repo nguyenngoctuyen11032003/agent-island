@@ -105,16 +105,17 @@ describe("việc giao từ chat", () => {
     expect(r.results[0]!.ok).toBe(false);
   });
 
-  it("phiên điều khiển máy người dùng ĐÃ đồng ý thì dùng luôn; chưa có thì không tự mở phiên", async () => {
+  it("việc chat thường KHÔNG được gắn công cụ điều khiển máy dù phiên đang mở; việc có đánh dấu điều khiển máy thì có", async () => {
     const mcp = { claudeArgs: ["--mcp-config", '{"mcpServers":{"agent-island-cu":{}}}', "--strict-mcp-config", "--allowedTools", "mcp__agent-island-cu"], codexArgs: [], env: {} };
-    let proposed = 0;
-    const on = withResults({ settings: { enabled: false }, cu: noCu({ available: () => true, active: () => true, mcp: () => mcp }) });
-    await on.svc.start({ ...go, provider: "claude" });
-    expect(on.spawned[0]!.args).toContain("--mcp-config");
-    const off = withResults({ settings: { enabled: false }, cu: noCu({ available: () => true, active: () => false, propose: async () => { proposed++; return true; } }) });
-    await off.svc.start({ ...go, provider: "claude" });
-    expect(off.spawned[0]!.args).not.toContain("--mcp-config");
-    expect(proposed).toBe(0);
+    let started = 0;
+    const cu = noCu({ available: () => true, active: () => true, mcp: () => mcp, start: async () => { started++; return { ok: true }; } });
+    const plain = withResults({ settings: { enabled: false }, cu });
+    await plain.svc.start({ ...go, provider: "claude" });
+    expect(plain.spawned[0]!.args).not.toContain("--mcp-config");
+    const ticked = withResults({ settings: { enabled: false }, cu });
+    await ticked.svc.start({ ...go, provider: "claude", cu: true });
+    expect(ticked.spawned[0]!.args).toContain("--mcp-config");
+    expect(started).toBe(0); // đang có phiên thì dùng luôn
   });
 
   it("vẫn từ chối thư mục quá rộng (gốc ổ đĩa, thư mục cá nhân)", async () => {

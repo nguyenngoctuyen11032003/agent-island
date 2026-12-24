@@ -17,6 +17,7 @@ import { listCaptureProcesses } from "../smart/process-list";
 import { createSmartService, parseSmartInput, type SmartDeps } from "../smart/service";
 import { captureGuardActive, onCaptureGuardChange } from "./controls";
 import { cuSessionActive } from "../cu";
+import { controlView, onControlChange } from "../cu/control";
 import { onOrbReport } from "./orb";
 
 /**
@@ -55,6 +56,16 @@ export function register(ctx: FeatureContext): void {
   const island = () => (appCtx.island && alive(appCtx.island) ? appCtx.island : null);
   let locked = false, suspended = false;
   let hiddenByUs = false;
+  /** Island thông minh muốn ẩn; trợ lý đang điều khiển máy thì hoãn (bong bóng chat là nút dừng duy nhất). */
+  let wantHidden = false;
+  function applyIsland(): void {
+    const w = island();
+    if (!w) return;
+    const held = controlView().phase !== "idle";
+    if (wantHidden && !held) { hiddenByUs = true; w.hide(); }
+    else if (hiddenByUs) { hiddenByUs = false; if (held || !appCtx.fullscreenWatch?.isFullscreen() || urgentShown) w.showInactive(); }
+  }
+  onControlChange(applyIsland);
   let svc: ReturnType<typeof createSmartService> | undefined;
   let started = false;
   let keysRunning = false;
@@ -103,12 +114,7 @@ export function register(ctx: FeatureContext): void {
     paused: () => locked || suspended,
     // Island hiện cho người dùng nhưng vắng trong ảnh; cài đặt "luôn ẩn khỏi ảnh chụp" (hideFromCapture) vẫn được giữ.
     applyProtection: (on) => { smartProtect = on; reassert(); },
-    applyHidden(hidden) {
-      const w = island();
-      if (!w) return;
-      if (hidden) { hiddenByUs = true; w.hide(); }
-      else if (hiddenByUs) { hiddenByUs = false; if (!appCtx.fullscreenWatch?.isFullscreen() || urgentShown) w.showInactive(); }
-    },
+    applyHidden(hidden) { wantHidden = hidden; applyIsland(); },
     emit: (s: SmartState) => { lastSmart = s; ctx.broadcast(SMART_CHANNELS.state, s); for (const fn of smartListeners) { try { fn(); } catch { /* người nghe lỗi không được làm hỏng kênh */ } } },
     log: (m) => ctx.log(m),
     // 5 s khi hỏi qua tiến trình nghe phím (~15 ms/lần); 10 s khi phải chạy tasklist (~450 ms/lần). Tiết kiệm pin: ×3.

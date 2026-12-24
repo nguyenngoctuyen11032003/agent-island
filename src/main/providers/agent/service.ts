@@ -50,7 +50,9 @@ export interface ServiceDeps {
   /** Ghi PID vào sổ (dọn khi thoát). */
   ledger?: { add(pid: number, exe: string): void; remove(pid: number): void };
   /** Kết quả từng lượt của việc giao từ chat (có convId): quay về đúng cuộc trò chuyện. */
-  chatResult?(r: { convId: string; ok: boolean; text: string; provider: AgentProvider | "api"; model?: string }): void;
+  chatResult?(r: { convId: string; ok: boolean; text: string; provider: AgentProvider | "api"; model?: string; /** Người dùng vừa bấm dừng: hiện chữ, đừng đọc to. */ silent?: true }): void;
+  /** Đang khởi động một việc có điều khiển máy (chưa có phiên việc): giao diện coi là "đang làm" để còn bấm dừng được. */
+  opening?(on: boolean): void;
 }
 
 /** Giao tiếp giữa phiên và vòng lặp API. */
@@ -68,24 +70,24 @@ export interface ApiRunOpts {
   cu: CuLink;
 }
 
-/** Bảo khoan, đợi, dừng: không bao giờ hiểu là đồng ý mở lại phiên điều khiển máy đang tạm dừng (họ bấm Tiếp tục khi sẵn sàng). */
+/** Bảo khoan, đợi, dừng: không bao giờ hiểu là đồng ý làm tiếp ngay khi đang nhường người dùng (trợ lý tự làm tiếp khi họ ngừng tay). */
 const HOLD_ON = /(?<!\p{L})(?:khoan|đợi|chờ|dừng|ngừng|ngưng|tạm|từ từ|wait|hold on|hold off|stop|pause)(?!\p{L})/iu;
 export type StartInput = { task: string; cwd: string; level?: AgentLevel; cu?: boolean; route?: "cli" | "api"; provider?: "auto" | AgentProvider;
   /**
-   * Việc thao tác máy gọi từ trợ lý chat: không cần bật Chế độ làm việc (cổng là công tắc Điều khiển máy + phiên người dùng đồng ý),
+   * Việc thao tác máy gọi từ trợ lý chat: không cần bật Chế độ làm việc (cổng là công tắc Điều khiển máy + đơn của chính người dùng),
    * mức "ask" (Codex chỉ đọc), không nạp cấu hình/MCP riêng, lời nhắc riêng, trần bước/ảnh cao hơn vì mỗi hành động trả một ảnh.
    */
   computer?: boolean; model?: string;
   /**
    * APP đặt khi việc này là đơn trực tiếp của chính người dùng (không bao giờ lấy từ chữ của mô hình, không đi qua IPC work:start):
-   * mở phiên điều khiển máy theo autoStart, không dựng thẻ xin phép. `askedAt`: lúc họ giao việc.
+   * đơn là sự đồng ý, phiên điều khiển máy mở luôn. `askedAt`: lúc họ giao việc (họ tắt sau đó thì đơn này không mở lại).
    */
   userAsked?: boolean; askedAt?: number;
   /** Bối cảnh đi kèm cho người thực hiện (câu trước của người dùng, cách mô hình chat hiểu). `task` vẫn là lệnh duy nhất và là chữ hiển thị. */
   brief?: TaskBrief;
   /**
    * Việc LÀM THẬT giao từ trợ lý chat (hành động `work`): không cần bật Chế độ làm việc (người dùng ra lệnh trực tiếp), mức quyền do
-   * cài đặt trợ lý quyết định, nạp CLAUDE.md/kỹ năng của người dùng như Claude Code, dùng điều khiển máy nếu phiên đã được đồng ý.
+   * cài đặt trợ lý quyết định, nạp CLAUDE.md/kỹ năng của người dùng như Claude Code. KHÔNG được gắn công cụ điều khiển máy chỉ vì tình cờ đang có phiên.
    */
   chat?: boolean;
   /** Cuộc trò chuyện đã giao việc (cả `computer` lẫn `work`): kết quả mỗi lượt quay về đó; tin tiếp theo nối tiếp phiên. */
@@ -124,7 +126,7 @@ const STEERABLE: readonly AgentRunState[] = ["starting", "running", "waiting"];
 
 interface Pending { cancel(): void; permItem: number; toolId?: string }
 /** Việc đang khởi động (dò CLI, chờ đồng ý điều khiển máy…): chưa có phiên nhưng đã dừng được và nhận thêm yêu cầu. */
-interface Opening { inp: StartInput; at: number; extra: string[]; cancelled: boolean }
+interface Opening { inp: StartInput; at: number; extra: string[]; cancelled: boolean; silent?: boolean }
 const sameDir = (a: string, b: string): boolean => resolve(a).toLowerCase() === resolve(b).toLowerCase();
 
 class Run {
@@ -160,6 +162,8 @@ class Run {
   model = "";
   /** Đã báo kết quả của lượt hiện tại về chat chưa. */
   reported = false;
+  /** Người dùng bấm dừng trên bong bóng/phím dừng: báo cáo "đã dừng" không đọc to. */
+  silent = false;
   /** Codex app-server: lùi về `codex exec` khi chưa mở được thread. true = đã lùi. */
   fallback?: (why: string) => boolean;
   /** Mốc đầu LƯỢT hiện tại: trần bước/ảnh/thời gian tính từ đây (reset mỗi lượt giao việc nối tiếp), không cộng dồn cả phiên. */
@@ -253,7 +257,9 @@ export class AgentService {
 
   private async open(inp: StartInput): Promise<StartResult> {
     const o: Opening = this.opening = { inp, at: this.d.now(), extra: [], cancelled: false };
-    try { return await this.startNow(inp, o); } finally { this.opening = null; }
+    const control = inp.computer === true || inp.cu === true;
+    if (control) this.d.opening?.(true);
+    try { return await this.startNow(inp, o); } finally { this.opening = null; if (control) this.d.opening?.(false); }
   }
 
   /** Việc `inp` có thuộc phiên đang mở `r` không: cùng cuộc trò chuyện, cùng loại việc (hoặc phiên có sẵn điều khiển máy), cùng nhà cung cấp. */
@@ -339,25 +345,23 @@ export class AgentService {
     const bin = await this.d.binary(provider);
     if (!bin) return { ok: false, code: "no-provider" };
 
-    // Điều khiển máy: chỉ khi người dùng muốn VÀ phiên do chính họ: đã bắt đầu, đồng ý trên thẻ, hoặc đơn trực tiếp của họ khi autoStart bật.
+    // Điều khiển máy: công cụ chỉ gắn cho việc thao tác máy hoặc việc người dùng đánh dấu điều khiển máy. Đơn của chính họ là sự đồng ý, không hỏi thêm.
     const notes: string[] = [];
     let cuMcp: CuMcp | null = null;
-    if (inp.cu) {
-      if (!this.d.cu.active()) {
-        const minutes = Math.min(s.maxMinutes, 30);
-        if (computer && inp.userAsked === true && this.d.cu.startForUser) {
-          // Họ đã bảo dừng trong lúc khởi động thì không mở phiên nào nữa.
-          if (o.cancelled) return { ok: false, code: "cu-unavailable", message: "cancelled" };
-          const res = await this.d.cu.startForUser(minutes, inp.askedAt);
-          if (!res.ok && res.reason !== "declined") return { ok: false, code: "cu-unavailable", ...(res.reason ? { message: res.reason } : {}) };
-          if (!res.ok) notes.push("cu-declined");
-        } else if (!(await this.d.cu.propose(minutes))) notes.push("cu-declined");
+    if (computer || inp.cu) {
+      // Họ đã bảo dừng trong lúc khởi động thì không mở phiên nào nữa.
+      if (o.cancelled) return { ok: false, code: "cu-unavailable", message: "cancelled" };
+      let declined = false;
+      if (computer && inp.userAsked === true) {
+        const res = await this.d.cu.startForUser(inp.askedAt ?? o.at);
+        if (!res.ok && res.reason !== "declined") return { ok: false, code: "cu-unavailable", ...(res.reason ? { message: res.reason } : {}) };
+        declined = !res.ok;
+      } else if (!this.d.cu.active()) {
+        // Việc thao tác máy không phải đơn trực tiếp của người dùng thì không tự mở phiên (hỏng thì đóng). Hộp Làm việc có đánh dấu = chính họ bấm.
+        if (computer) declined = true; else await this.d.cu.start();
       }
-      cuMcp = this.d.cu.active() ? this.d.cu.mcp() : null;
-      if (inp.cu && !cuMcp && !notes.includes("cu-declined")) notes.push("cu-unavailable");
-    } else if (chat && this.d.cu.available() && this.d.cu.active()) {
-      // Việc giao từ chat: phiên điều khiển máy đang chạy thì cho dùng luôn (việc `work` không tự mở phiên mới).
-      cuMcp = this.d.cu.mcp();
+      cuMcp = !declined && this.d.cu.active() ? this.d.cu.mcp() : null;
+      if (declined) notes.push("cu-declined"); else if (!cuMcp) notes.push("cu-unavailable");
     }
     // Việc thao tác máy mà không điều khiển được thì không chạy (không gọi model vô ích).
     if (computer && !cuMcp) return { ok: false, code: "cu-declined" };
@@ -380,7 +384,7 @@ export class AgentService {
 
     const now = this.d.now();
     const said = [task, ...o.extra].join("\n\n");
-    const r = new Run(`w${now.toString(36)}${(++this.seq).toString(36)}`, provider, pick.reason, level, cwd, said, now, now + s.maxMinutes * 60_000, !!cuMcp, notes, true);
+    const r = new Run(`w${now.toString(36)}${(++this.seq).toString(36)}`, provider, pick.reason, level, cwd, said, now, this.deadlineFor(!!cuMcp, now), !!cuMcp, notes, true);
     r.cuKey = this.cuKey(cuMcp);
     r.computer = computer;
     r.chat = chat;
@@ -393,8 +397,8 @@ export class AgentService {
     for (const t of [task, ...o.extra]) this.add(r, { k: "user", text: cleanAgentText(t, MAX_ITEM_TEXT) });
     for (const n of notes) this.note(r, n);
     // Người dùng đã bảo dừng (hoặc app đang thoát) trong lúc khởi động: không mở CLI nào cả.
-    if (o.cancelled) { r.stopReason = "user"; this.finalize(r, "stopped"); return { ok: true, id: r.id }; }
-    r.deadlineTimer = this.d.setTimeout(() => this.stop("minutes"), s.maxMinutes * 60_000);
+    if (o.cancelled) { r.stopReason = "user"; r.silent = o.silent === true; this.finalize(r, "stopped"); return { ok: true, id: r.id }; }
+    this.armDeadline(r);
 
     const env = { ...childEnv(bin), ...(cuMcp?.env ?? {}) };
     const full = this.withPast(convId, withBrief(said, inp.brief, this.d.lang()));
@@ -414,6 +418,13 @@ export class AgentService {
   }
 
   private cuKey(m: CuMcp | null): string { return m ? JSON.stringify([m.env, m.codexArgs]) : ""; }
+
+  /** Trần thời gian một lượt. Việc điều khiển máy KHÔNG có hạn giờ (0): nó chạy tới khi xong hoặc người dùng tắt; trần bước/ảnh/chi phí vẫn giữ. */
+  private deadlineFor(cu: boolean, now: number): number { return cu ? 0 : now + this.d.settings().maxMinutes * 60_000; }
+  private armDeadline(r: Run): void {
+    if (r.deadlineTimer) this.d.clearTimeout(r.deadlineTimer);
+    r.deadlineTimer = r.cu ? undefined : this.d.setTimeout(() => this.stop("minutes"), this.d.settings().maxMinutes * 60_000);
+  }
 
   /** Chạy CLI qua `driver`. Trả null khi ổn, hoặc thông điệp lỗi khi không spawn được. */
   private launch(r: Run, driver: Driver, bin: Resolved, args: readonly string[], env: NodeJS.ProcessEnv, task: string): string | null {
@@ -470,8 +481,8 @@ ${task}`;
   /** Chen thêm yêu cầu vào việc đang chạy (hoặc nối tiếp nếu vừa xong lượt). `convId`: chỉ khi việc đó thuộc đúng cuộc trò chuyện. */
   steer(text: unknown, convId?: string): { ok: boolean; code?: string } {
     const res = this.steerIn(text, convId);
-    // Đây là lời của chính người dùng: nếu họ vừa chạm máy làm phiên tạm dừng để gõ câu này thì làm tiếp luôn. (Hành động đang giữ không tự chạy: trợ lý phải nhìn lại màn hình trước.)
-    // Từ chat (`convId`) thì mô hình mới là bên chọn "thêm vào việc này": câu hỏi của người dùng không tính là đồng ý làm tiếp, thẻ Tiếp tục vẫn chờ họ bấm.
+    // Đây là lời của chính người dùng: nếu họ vừa chạm máy làm trợ lý nhường để gõ câu này thì làm tiếp luôn. (Hành động đang giữ không tự chạy: trợ lý phải nhìn lại màn hình trước.)
+    // Từ chat (`convId`) thì mô hình mới là bên chọn "thêm vào việc này": câu hỏi của người dùng không tính là đồng ý làm tiếp ngay (họ ngừng tay thì trợ lý tự làm tiếp).
     if (res.ok && this.run?.cu && !this.run.ended && !(typeof text === "string" && HOLD_ON.test(text.normalize("NFC"))) && !(convId !== undefined && typeof text === "string" && isQuestion(text))) this.d.cu.resume?.();
     return res;
   }
@@ -533,17 +544,18 @@ ${task}`;
   private async startApi(task: string, cwd: string, level: AgentLevel, s: AgentModeSettings, o: Opening): Promise<StartResult> {
     const key = await this.d.api?.key().catch(() => undefined);
     if (!this.d.api || !key || !apiRouteAllowed(s.api, true)) return { ok: false, code: "api-not-ready" };
-    if (!this.d.cu.active()) { const ok = await this.d.cu.propose(Math.min(s.maxMinutes, 30)); if (!ok) return { ok: false, code: "api-not-ready", message: "cu-declined" }; }
+    if (o.cancelled) return { ok: false, code: "cu-unavailable", message: "cancelled" };
+    // Người dùng tự bấm chạy đường API (luôn điều khiển máy): mở phiên luôn.
+    if (!this.d.cu.active()) { const res = await this.d.cu.start(); if (!res.ok) return { ok: false, code: "cu-unavailable", ...(res.reason ? { message: res.reason } : {}) }; }
     const now = this.d.now();
-    const r = new Run(`w${now.toString(36)}${(++this.seq).toString(36)}`, "api", "api", level, cwd, task, now, now + s.maxMinutes * 60_000, true, ["api-billed"], false);
+    const r = new Run(`w${now.toString(36)}${(++this.seq).toString(36)}`, "api", "api", level, cwd, task, now, this.deadlineFor(true, now), true, ["api-billed"], false);
     this.run = r;
     this.add(r, { k: "user", text: cleanAgentText(task, MAX_ITEM_TEXT) });
-    if (o.cancelled) { r.stopReason = "user"; this.finalize(r, "stopped"); return { ok: true, id: r.id }; }
+    if (o.cancelled) { r.stopReason = "user"; r.silent = o.silent === true; this.finalize(r, "stopped"); return { ok: true, id: r.id }; }
     this.note(r, "api-billed");
     r.state = "running";
     r.maxSteps = s.maxSteps;
     r.maxScreenshots = s.maxScreenshots;
-    r.deadlineTimer = this.d.setTimeout(() => this.stop("minutes"), s.maxMinutes * 60_000);
     const system = agentSystemPrompt({ lang: this.d.lang(), cwd, cu: true, level, provider: "claude" });
     void this.d.api.run({
       key, task, system, model: s.api.model, signal: r.abort.signal, maxSteps: s.maxSteps, maxScreenshots: s.maxScreenshots, maxTokens: s.api.maxTokens, maxCostUsd: s.api.maxCostUsd,
@@ -680,13 +692,11 @@ ${task}`;
 
   /** Lượt mới (tin nối tiếp): trần bước/ảnh/thời gian tính lại từ đây. Trần CỨNG của từng lượt vẫn nguyên (maxSteps/maxMinutes/maxScreenshots). */
   private newTurn(r: Run) {
-    const s = this.d.settings();
     const now = this.d.now();
     r.turn = { steps: r.usage.steps, shots: r.usage.screenshots, at: now };
     r.stopReason = undefined;
-    r.deadline = now + s.maxMinutes * 60_000;
-    if (r.deadlineTimer) this.d.clearTimeout(r.deadlineTimer);
-    r.deadlineTimer = this.d.setTimeout(() => this.stop("minutes"), s.maxMinutes * 60_000);
+    r.deadline = this.deadlineFor(r.cu, now);
+    this.armDeadline(r);
   }
 
   /** Người dùng trả lời một thẻ duyệt ngay trong khung trợ lý (cùng broker với island). */
@@ -701,13 +711,14 @@ ${task}`;
   }
 
   /** Dừng ngay: từ chối mọi duyệt đang chờ, giết cả cây tiến trình theo PID. */
-  stop(reason: AgentStopReason = "user", /** Việc xếp hàng giữ lại (của cuộc trò chuyện khác). */ keep: StartInput[] = []): boolean {
+  stop(reason: AgentStopReason = "user", /** Việc xếp hàng giữ lại (của cuộc trò chuyện khác). */ keep: StartInput[] = [], /** Báo cáo "đã dừng" chỉ hiện, không đọc to. */ silent = false): boolean {
     this.queue = keep;
     const o = this.opening;
-    if (o) o.cancelled = true;
+    if (o) { o.cancelled = true; o.silent = silent; this.d.opening?.(false); }
     const r = this.run;
     if (!r || r.ended) return !!o;
     r.stopReason = reason;
+    r.silent = silent;
     this.finalize(r, "stopped");
     if (reason !== "user") this.note(r, `stop-${reason}`);
     return true;
@@ -784,7 +795,7 @@ ${task}`;
     this.past.set(r.convId, { at: this.d.now(), task: cleanAgentText([r.task, ...r.steers].join("\n+ "), 2000), result: clipMiddle(cleanAgentText(text, REPORT_MAX), 3000) });
     if (this.past.size > MAX_PAST) this.past.delete(this.past.keys().next().value!);
     if (!this.d.chatResult) return;
-    try { this.d.chatResult({ convId: r.convId, ok, text: cleanAgentText(text, REPORT_MAX), provider: r.provider, ...(r.model ? { model: r.model } : {}) }); } catch { /* chat đã đóng */ }
+    try { this.d.chatResult({ convId: r.convId, ok, text: cleanAgentText(text, REPORT_MAX), provider: r.provider, ...(r.model ? { model: r.model } : {}), ...(r.silent ? { silent: true as const } : {}) }); } catch { /* chat đã đóng */ }
   }
 
   private finishError(r: Run, code: string, message: string, hint?: string) {

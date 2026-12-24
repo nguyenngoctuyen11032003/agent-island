@@ -397,23 +397,22 @@ const rows = [];
 let app = null, mainc = null, island = null, alive = true;
 try {
   const inspectPort = await freePort();
-  app = await launchApp({ config: { features: { cu: { enabled: true, level: "ask-high", maxMinutes: 10, hotkey: "Ctrl+Alt+Shift+S", maxActionsPerMin: 120 } } }, extraArgs: [`--inspect=${inspectPort}`], log: () => {} });
+  app = await launchApp({ config: { features: { cu: { enabled: true, level: "ask-high", hotkey: "Ctrl+Alt+Shift+S", maxActionsPerMin: 120 } } }, extraArgs: [`--inspect=${inspectPort}`], log: () => {} });
   mainc = await connectMain(inspectPort);
   island = await app.waitPage(/index\.html/, 20000, "island");
   const ipc = (name, o) => island.eval(`window.island.cu.invoke(${JSON.stringify(name)}, ${JSON.stringify(o ?? null)})`);
   const idleSec = () => mainc.ev(`return R("electron").powerMonitor.getSystemIdleTime();`);
   const waitIdle = async (minSec = 1, maxMs = 120000) => { const t = Date.now(); while (Date.now() - t < maxMs) { if ((await idleSec()) >= minSec) return true; await sleep(250); } return false; };
+  // Trợ lý nhường người dùng rồi TỰ làm tiếp khi họ ngừng tay (khoảng 5 s): ở đây chỉ đợi.
   const resume = async () => {
     await waitIdle(1);
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 100; i++) {
       const s = await ipc("status");
       if (s?.session?.state === "stopped") throw new Error("phiên đã dừng: " + s.session.stopReason);
-      if (s?.prompt?.kind === "resume") { await sleep(900); await ipc("approve", { id: s.prompt.id, decision: "allow" }); return; }
       if (s?.session?.state === "running" || s?.session?.state === "armed") return;
       await sleep(150);
     }
   };
-  void (async () => { while (alive) { try { if ((await ipc("status"))?.prompt?.kind === "resume") await resume(); } catch { /* thử lại nhịp sau */ } await sleep(300); } })();
   // Harness đóng vai NGƯỜI DÙNG: tự trả lời thẻ duyệt hành động (mode allow/deny) và ghi lại thẻ nào hiện ra.
   const prompts = []; const answered = new Set(); const answer = { on: false, mode: "allow" };
   void (async () => {
@@ -438,7 +437,7 @@ try {
     if (fresh) { await ipc("session-stop"); await sleep(300); } // mỗi tác vụ một phiên mới: bộ đếm ngân sách/ổn định của người gác không dồn từ tác vụ trước
     const s0 = await ipc("status");
     if (!["running", "armed", "paused"].includes(s0?.session?.state)) {
-      const s1 = await ipc("session-start", { level: "ask-high", minutes: 10 });
+      const s1 = await ipc("session-start", { level: "ask-high" });
       if (!s1?.ok) throw new Error("không bắt đầu được phiên: " + JSON.stringify(s1));
     }
     const c = await mainc.ev(`const c = R("./cu").cuService()?.connection(); return c ? { port: c.port, token: c.token } : null;`);

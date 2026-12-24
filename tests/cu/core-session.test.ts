@@ -1,46 +1,32 @@
 import { describe, expect, it } from "vitest";
-import { AUDIT_MAX_LINES, checkStopHotkey, CuSession, describeAction, formatLine, nextState, parseLine, parseLines, parseToolCall, RateLimiter, sessionDurationMs, trimLines, type CuAction, type CuAuditRecord, type SessionEvent, type SessionState } from "../../src/core/cu";
+import { AUDIT_MAX_LINES, checkStopHotkey, CuSession, describeAction, formatLine, nextState, parseLine, parseLines, parseToolCall, RateLimiter, trimLines, type CuAction, type CuAuditRecord, type SessionEvent, type SessionState } from "../../src/core/cu";
 import { prng } from "./core-helpers";
 
-const mk = (now = 1000, durationMs = 60_000) => new CuSession({ id: "s1", level: "ask-medium", now, durationMs });
+const mk = (now = 1000) => new CuSession({ id: "s1", level: "ask-medium", now });
 const act = (tool: string, args?: unknown): CuAction => { const r = parseToolCall(tool, args); if (!r.ok) throw new Error(r.message); return r.action; };
 
 describe("máy trạng thái phiên", () => {
   it("off → armed → running → paused → running → stopped", () => {
     const s = mk();
     expect(s.state).toBe("armed");
-    expect(s.canExecute(1000)).toEqual({ ok: true });
-    expect(s.noteAction(1100)).toBe(true); expect(s.state).toBe("running"); expect(s.actionCount).toBe(1);
-    expect(s.pause("user-input", 1200)).toBe(true); expect(s.state).toBe("paused"); expect(s.pauseReason).toBe("user-input");
-    expect(s.canExecute(1300)).toEqual({ ok: false, code: "paused" });
-    expect(s.noteAction(1300)).toBe(false);
-    expect(s.resume(1400)).toBe(true); expect(s.state).toBe("running"); expect(s.pauseReason).toBeNull();
+    expect(s.canExecute()).toEqual({ ok: true });
+    expect(s.noteAction()).toBe(true); expect(s.state).toBe("running"); expect(s.actionCount).toBe(1);
+    expect(s.pause("user-input")).toBe(true); expect(s.state).toBe("paused"); expect(s.pauseReason).toBe("user-input");
+    expect(s.canExecute()).toEqual({ ok: false, code: "paused" });
+    expect(s.noteAction()).toBe(false);
+    expect(s.resume()).toBe(true); expect(s.state).toBe("running"); expect(s.pauseReason).toBeNull();
     expect(s.stop("user")).toBe(true); expect(s.state).toBe("stopped"); expect(s.stopReason).toBe("user");
     expect(s.history).toEqual(["off", "armed", "running", "paused", "running", "stopped"]);
   });
   it("stopped là trạng thái cuối: mọi sự kiện sau đó bị từ chối", () => {
     const s = mk(); s.stop("hotkey");
-    expect(s.noteAction(2000)).toBe(false); expect(s.resume(2000)).toBe(false); expect(s.pause("user-input", 2000)).toBe(false); expect(s.stop("user")).toBe(false);
-    expect(s.extend(1000, 2000)).toBeNull(); expect(s.stopReason).toBe("hotkey"); expect(s.canExecute(2000)).toEqual({ ok: false, code: "stopped" });
+    expect(s.noteAction()).toBe(false); expect(s.resume()).toBe(false); expect(s.pause("user-input")).toBe(false); expect(s.rest()).toBe(false); expect(s.stop("user")).toBe(false);
+    expect(s.stopReason).toBe("hotkey"); expect(s.canExecute()).toEqual({ ok: false, code: "stopped" });
   });
-  it("hết hạn tự dừng với lý do expired, kể cả khi đang tạm dừng", () => {
-    const s = mk(1000, 5000); s.noteAction(1500); s.pause("user-input", 2000);
-    expect(s.canExecute(5999)).toEqual({ ok: false, code: "paused" });
-    expect(s.canExecute(6000)).toEqual({ ok: false, code: "expired" });
-    expect(s.state).toBe("stopped"); expect(s.stopReason).toBe("expired");
-    expect(s.remainingMs(7000)).toBe(0);
-  });
-  it("gia hạn do người dùng, có trần 120 phút còn lại, không hồi sinh phiên đã dừng", () => {
-    const s = mk(0, 10 * 60_000);
-    expect(s.extend(10 * 60_000, 60_000)).toBe(20 * 60_000);
-    expect(s.extend(10_000 * 60_000, 60_000)).toBe(60_000 + 120 * 60_000);
-    s.tick(10_000_000_000); expect(s.state).toBe("stopped");
-    expect(s.extend(60_000, 10_000_000_000)).toBeNull();
-    expect(mk().extend(-5, 1000)).toBeNull();
-  });
-  it("sessionDurationMs kẹp theo cấu hình và trần 120 phút", () => {
-    expect(sessionDurationMs(undefined, 30)).toBe(30 * 60_000); expect(sessionDurationMs(10, 30)).toBe(10 * 60_000); expect(sessionDurationMs(999, 30)).toBe(30 * 60_000);
-    expect(sessionDurationMs(0, 30)).toBe(60_000); expect(sessionDurationMs("x", 500)).toBe(120 * 60_000); expect(sessionDurationMs(NaN, 5)).toBe(5 * 60_000);
+  it("phiên không có hạn giờ: chạy hàng ngày trời vẫn nhận hành động, không có thuộc tính hết hạn nào", () => {
+    const s = mk(0); s.noteAction();
+    expect(s.canExecute()).toEqual({ ok: true });
+    for (const k of ["expiresAt", "remainingMs", "tick", "extend"]) expect((s as unknown as Record<string, unknown>)[k], k).toBeUndefined();
   });
   it("thuộc tính: chuỗi sự kiện ngẫu nhiên chỉ đi qua các chuyển trạng thái hợp lệ; stopped hấp thụ", () => {
     const events: SessionEvent[] = ["start", "action", "pause", "resume", "stop"];

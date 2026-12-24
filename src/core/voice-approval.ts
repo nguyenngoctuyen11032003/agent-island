@@ -6,8 +6,8 @@
  *  - câu trả lời gắn với đúng thẻ đang hiện lúc BẮT ĐẦU lượt nghe (thẻ đổi giữa chừng thì không tính);
  *  - nghe không chắc (lowTrust) không bao giờ duyệt;
  *  - thẻ nguy hiểm cần "đồng ý"/"xác nhận"/"cho phép"; gửi/xóa/trả tiền phải nói kèm loại việc ("đồng ý xóa"); thẻ mật khẩu/UAC/bảo mật chỉ bấm nút;
- *  - app không tự mở mic cho thẻ mà MỘT tiếng duyệt trơn là đủ để gây việc lớn (lệnh nguy hiểm khác, mở phiên điều khiển, giao việc): người dùng tự mở lượt nói;
- *  - "tiếp tục" chỉ trả lời thẻ tạm dừng.
+ *  - app không tự mở mic cho thẻ mà MỘT tiếng duyệt trơn là đủ để gây việc lớn (lệnh nguy hiểm khác, giao việc): người dùng tự mở lượt nói;
+ *  - "tiếp tục" không duyệt thẻ nào.
  * Từ chối là hướng an toàn nên chỉ cần đúng thẻ.
  */
 import { cardReply } from "./voice-intent";
@@ -28,10 +28,6 @@ export interface VoiceAsk {
   source: "cu" | "perm" | "chat" | "app";
   tier: ApprovalTier;
   category?: "send" | "delete" | "purchase";
-  /** Thẻ "Tiếp tục điều khiển máy?" (gợi ý nói "tiếp tục"). */
-  resume?: boolean;
-  /** Đề xuất mở phiên điều khiển máy. */
-  propose?: boolean;
 }
 
 export type Category = NonNullable<VoiceAsk["category"]>;
@@ -44,10 +40,8 @@ export const askCategory = (reasons: readonly string[]): Category | null => {
   return has("send") ? "send" : has("delete") ? "delete" : has("purchase") ? "purchase" : has("drop") ? "send" : has("data-loss", "danger-text") ? "delete" : null;
 };
 
-export function cuAsk(p: Pick<CuPromptView, "id" | "kind" | "risk" | "reasons" | "preview" | "textLength">): VoiceAsk {
+export function cuAsk(p: Pick<CuPromptView, "id" | "risk" | "reasons" | "preview" | "textLength">): VoiceAsk {
   const base = { id: `cu:${p.id}`, source: "cu" as const };
-  if (p.kind === "resume") return { ...base, tier: "explicit", resume: true };
-  if (p.kind === "propose") return { ...base, tier: "explicit", propose: true };
   // Chữ sắp gõ bị ẩn vì nhạy cảm (có độ dài mà không có xem trước) coi như mật khẩu.
   if (p.reasons.some((r) => /^high:(?:password|uac|security)$/.test(r)) || (p.preview === null && p.textLength !== null)) return { ...base, tier: "button" };
   if (p.risk === "high" || p.risk === "blocked" || p.reasons.some((r) => r.startsWith("high"))) {
@@ -122,7 +116,7 @@ export function judgeApproval(text: string, ask: VoiceAsk, turn: HeardTurn, o: {
   const r = cardReply(text);
   if (!r) return { kind: "none" };
   // "tiếp tục" với đề xuất trong trò chuyện là nói chuyện tiếp ("làm tiếp đi"), không phải duyệt.
-  if (r.type === "yes" && r.resume && !ask.resume && (ask.source === "chat" || ask.source === "app")) return { kind: "none" };
+  if (r.type === "yes" && r.resume && (ask.source === "chat" || ask.source === "app")) return { kind: "none" };
   const no = (why: Extract<Judgement, { kind: "refused" }>["why"]): Judgement => ({ kind: "refused", why });
   if (turn.askId !== ask.id) return no("stale");
   if (r.type === "no") return { kind: "deny", stop: r.stop };
@@ -132,7 +126,8 @@ export function judgeApproval(text: string, ask: VoiceAsk, turn: HeardTurn, o: {
   if (turn.startedAt < o.shownAt + armMs(ask)) return no("early");
   // Mic nhỏ: "đồng ý" rõ chữ vẫn duyệt được thẻ vô hại (nhắc việc, hẹn giờ, mở ứng dụng); thẻ khác thì nút.
   if (o.lowTrust && !(ask.tier === "easy" && (ask.source === "chat" || ask.source === "app") && r.level === "strict")) return no("low-trust");
-  if (r.resume && !ask.resume) return no("weak");
+  // "tiếp tục" không phải lời duyệt của bất kỳ thẻ nào.
+  if (r.resume) return no("weak");
   if (ask.category) { if (r.category !== ask.category) return no("category"); }
   else if (r.category) return no("weak");
   if ((ask.tier === "strict" && r.level !== "strict") || (ask.tier === "explicit" && r.level === "weak")) return no("weak");
@@ -154,8 +149,8 @@ export const voiceRecently = (lastVoiceAt: number, now: number): boolean => last
 /** Thẻ hiện lúc mic đang rảnh và người dùng vừa nói bằng giọng: tự mở MỘT lượt nghe. "wait" = sẽ mở khi mic/loa rảnh. */
 export function planAnswerTurn(p: PlanIn): "listen" | "wait" | "no" {
   if (!p.ask || p.ask.tier === "button" || p.live || !p.voiceReady || p.dictating || p.tries >= p.allowed) return "no";
-  // Một tiếng duyệt trơn (tivi, người bên cạnh) không được đủ để chạy lệnh nguy hiểm, mở phiên hay giao việc qua mic do app tự mở.
-  if (p.ask.propose || (p.ask.tier === "strict" && !p.ask.category)) return "no";
+  // Một tiếng duyệt trơn (tivi, người bên cạnh) không được đủ để chạy lệnh nguy hiểm hay giao việc qua mic do app tự mở.
+  if (p.ask.tier === "strict" && !p.ask.category) return "no";
   if (!voiceRecently(p.lastVoiceAt, p.now)) return "no";
   return p.micIdle && !p.speaking && !p.busy ? "listen" : "wait";
 }
@@ -169,9 +164,9 @@ export const needsNewTurn = (turn: HeardTurn, ask: VoiceAsk, shownAt: number): b
   turn.askId !== ask.id || turn.bargeIn || turn.overlapTts || turn.startedAt < captureFloor(ask, shownAt, turn.ttsEndedAt);
 
 /** Câu đọc to một lần khi thẻ chặn việc hiện ra (khóa i18n "assistant.*"). Đề xuất trong trò chuyện đã có câu trả lời đi kèm nên không đọc thêm. */
-export function noticeKey(ask: VoiceAsk): "voiceCardAsk" | "voiceCardDanger" | "voiceCardButton" | "voiceCardResume" | null {
+export function noticeKey(ask: VoiceAsk): "voiceCardAsk" | "voiceCardDanger" | "voiceCardButton" | null {
   if (ask.source !== "cu" && ask.source !== "perm") return null;
-  return ask.resume ? "voiceCardResume" : ask.tier === "button" ? "voiceCardButton" : ask.tier === "strict" ? "voiceCardDanger" : "voiceCardAsk";
+  return ask.tier === "button" ? "voiceCardButton" : ask.tier === "strict" ? "voiceCardDanger" : "voiceCardAsk";
 }
 
 /** Câu app đọc to về một thẻ không được chứa cụm nào tự nó duyệt được thẻ (đề phòng mic nghe lại loa). */

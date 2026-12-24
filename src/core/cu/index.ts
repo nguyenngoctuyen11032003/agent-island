@@ -12,6 +12,7 @@ export * from "./session";
 export * from "./audit";
 export * from "./hotkey";
 export * from "./overlay-place";
+export * from "./control";
 export * from "./pointer";
 export * from "./narrate";
 export * from "./budget";

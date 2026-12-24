@@ -55,8 +55,8 @@ describe("phiên thao tác máy", () => {
     expect(await r.svc.start(go)).toMatchObject({ ok: false, code: "disabled" });
     expect(r.spawned).toHaveLength(0);
   });
-  it("người dùng không đồng ý phiên ⇒ không gọi model", async () => {
-    const r = rig({ cu: cu({ active: () => false, propose: async () => false }) });
+  it("không phải đơn trực tiếp của người dùng và chưa có phiên ⇒ không tự mở, không gọi model", async () => {
+    const r = rig({ cu: cu({ active: () => false }) });
     expect(await r.svc.start(go)).toMatchObject({ ok: false, code: "cu-declined" });
     expect(r.spawned).toHaveLength(0);
   });

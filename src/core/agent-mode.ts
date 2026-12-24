@@ -274,7 +274,6 @@ export const WORK_CHANNELS = {
   send: "work:send",
   stop: "work:stop",
   decide: "work:decide",
-  cuPropose: "work:cu-propose",
   pickDir: "work:pick-dir",
   state: "work:state",
 } as const;

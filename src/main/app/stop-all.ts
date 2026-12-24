@@ -1,0 +1,20 @@
+/**
+ * MỘT lệnh dừng cho mọi thứ trợ lý đang làm: bấm bong bóng chat (cu:stop-all), phím dừng khẩn cấp, Esc hai lần.
+ * Mỗi bên tự đăng ký cách dừng của mình; thứ tự: nhả máy trước, rồi việc (cả hàng đợi), rồi câu trả lời chat. Không import electron.
+ */
+export type StopPart = "cu" | "agent" | "chat";
+const ORDER: readonly StopPart[] = ["cu", "agent", "chat"];
+const stoppers = new Map<StopPart, () => void>();
+const listeners = new Set<() => void>();
+
+export function registerStopper(part: StopPart, stop: () => void): () => void {
+  stoppers.set(part, stop);
+  return () => { if (stoppers.get(part) === stop) stoppers.delete(part); };
+}
+/** Sau khi đã dừng: giao diện ngắt đọc to và mic. */
+export function onStoppedAll(cb: () => void): () => void { listeners.add(cb); return () => { listeners.delete(cb); }; }
+
+export function stopEverything(): void {
+  for (const part of ORDER) { try { stoppers.get(part)?.(); } catch { /* một bên lỗi không được cản các bên còn lại */ } }
+  for (const cb of listeners) { try { cb(); } catch { /* bỏ qua */ } }
+}

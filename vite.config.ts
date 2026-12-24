@@ -16,7 +16,7 @@ function islandCsp(): Plugin {
       order: "post",
       handler(_html, ctx) {
         const page = basename(ctx.filename ?? ctx.path ?? "");
-        const content = buildCsp(dev ? "dev" : "prod", { media: !/^(launcher|cu-overlay|cu-pointer)\.html$/i.test(page) });
+        const content = buildCsp(dev ? "dev" : "prod", { media: !/^(launcher|cu-pointer)\.html$/i.test(page) });
         return [{ tag: "meta", attrs: { "http-equiv": "Content-Security-Policy", content }, injectTo: "head-prepend" }];
       },
     },
@@ -30,7 +30,7 @@ export default defineConfig({
   build: {
     outDir: "../../dist/renderer",
     emptyOutDir: true,
-    rollupOptions: { input: { index: resolve(__dirname, "src/renderer/index.html"), settings: resolve(__dirname, "src/renderer/settings.html"), launcher: resolve(__dirname, "src/renderer/launcher.html"), cuOverlay: resolve(__dirname, "src/renderer/cu-overlay.html"), cuPointer: resolve(__dirname, "src/renderer/cu-pointer.html") } },
+    rollupOptions: { input: { index: resolve(__dirname, "src/renderer/index.html"), settings: resolve(__dirname, "src/renderer/settings.html"), launcher: resolve(__dirname, "src/renderer/launcher.html"), cuPointer: resolve(__dirname, "src/renderer/cu-pointer.html") } },
   },
   server: { port: 5173, strictPort: true },
 });

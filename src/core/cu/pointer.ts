@@ -77,3 +77,27 @@ export function slideAt(s: Slide, now: number): Pt & { done: boolean } {
   const k = t <= 0 ? 0 : 1 - (1 - t) ** 3;
   return { x: s.from.x + (s.to.x - s.from.x) * k, y: s.from.y + (s.to.y - s.from.y) * k, done: false };
 }
+
+// ---------------------------------------------------------------- hình cắt cửa sổ
+/** Đường viền mũi tên, tính từ đầu nhọn (cùng hình với SVG ở renderer/cu-pointer.html). */
+const ARROW: ReadonlyArray<readonly [number, number]> = [[0, 0], [0, 14.2], [3.7, 10.9], [6.1, 16.4], [8.8, 15.2], [6.4, 9.8], [11.4, 9.4]];
+/**
+ * Các dải 1 px ôm sát mũi tên (đầu nhọn ở (hx, hy), nới `pad` px cho viền sáng): cửa sổ dấu chỉ được cắt đúng hình này bằng setShape,
+ * nên ngoài mũi tên không còn gì của cửa sổ trên màn hình (cửa sổ trong suốt có bảo vệ chụp hiện nền đen trên một số máy).
+ */
+export function arrowShape(hx: number, hy: number, pad = 1.5): Rect[] {
+  const rows: Rect[] = [];
+  for (let y = -2; y < 19; y++) {
+    const xs: number[] = [];
+    for (let s = y - pad; s <= y + 1 + pad; s += 0.25) {
+      for (let i = 0; i < ARROW.length; i++) {
+        const [x1, y1] = ARROW[i]!, [x2, y2] = ARROW[(i + 1) % ARROW.length]!;
+        if ((y1 <= s && y2 > s) || (y2 <= s && y1 > s)) xs.push(x1 + ((s - y1) * (x2 - x1)) / (y2 - y1));
+      }
+    }
+    if (!xs.length) continue;
+    const a = Math.floor(Math.min(...xs) - pad), b = Math.ceil(Math.max(...xs) + pad);
+    rows.push({ x: Math.round(hx) + a, y: Math.round(hy) + y, width: b - a, height: 1 });
+  }
+  return rows;
+}

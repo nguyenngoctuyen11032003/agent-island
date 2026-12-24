@@ -1,4 +1,5 @@
 import { ipcMain } from "electron";
+import { registerStopper } from "./app/stop-all";
 import type { ChatController } from "./chat-controller";
 import type { ChatStore } from "./chat-store";
 import { setChatController } from "./providers/runtime";
@@ -6,6 +7,8 @@ import { setChatController } from "./providers/runtime";
 export function registerChatIpc(c: ChatController, store: ChatStore, openLink: (url: string) => void) {
   // chat:regenerate / chat:set-model đăng ký ở features/providers.ts (không cần sửa index.ts) → cần controller này.
   setChatController(c);
+  // Bấm bong bóng chat / phím dừng: ngắt luôn câu trả lời đang chạy.
+  registerStopper("chat", () => { void c.stop(); });
   const h = (ch: string, fn: (...a: any[]) => unknown) => ipcMain.handle(ch, (_e, ...a) => fn(...a));
   const str = (v: unknown, n = 200) => (typeof v === "string" ? v.slice(0, n) : "");
   h("chat:list", () => store.list());

@@ -90,15 +90,15 @@ describe("dịch vụ phiên và dấu chỉ", () => {
     const helper: HelperClient = { alive: true, call: async () => ({ ok: true, secure: false }), close: () => undefined, onExit: () => undefined };
     let n = 0;
     const deps: ServiceDeps = {
-      platform: "win32", settings: () => ({ enabled: true, level: "ask-high", maxMinutes: 30, hotkey: "Ctrl+Alt+Shift+S", maxActionsPerMin: 60 }), lang: () => "vi", now: () => Date.now(), sleep: async () => undefined, newId: () => `id${++n}`,
+      platform: "win32", settings: () => ({ enabled: true, level: "ask-high", hotkey: "Ctrl+Alt+Shift+S", maxActionsPerMin: 60 }), lang: () => "vi", now: () => Date.now(), sleep: async () => undefined, newId: () => `id${++n}`,
       setTimeout: (f, ms) => setTimeout(f, ms), clearTimeout: (h) => clearTimeout(h), setInterval: (f, ms) => setInterval(f, ms), clearInterval: (h) => clearInterval(h),
       openHelper: async () => { if (o.helperFails) throw new Error("x"); return helper; }, makeExecutor: (_h, _a, av) => { avoid = av; return executor; }, startServer: async (h) => { handle = h; return { port: 1, token: "t", close: async () => undefined }; },
-      registerHotkey: () => true, unregisterHotkey: () => undefined, overlay: { render: () => { log.push("overlay"); }, avoid: () => undefined, dispose: () => undefined }, pointer, audit: () => undefined, onPower: () => () => undefined, protect: (on) => { log.push(`protect:${on}`); }, emit: () => undefined, log: () => undefined,
+      registerHotkey: () => true, unregisterHotkey: () => undefined, pointer, audit: () => undefined, onPower: () => () => undefined, protect: (on) => { log.push(`protect:${on}`); }, emit: () => undefined, log: () => undefined,
     };
     return { svc: createCuService(deps), log, cues, w, call: (tool: string, args: Record<string, unknown>) => handle!(...tr(tool, args)) };
   }
-  it("cửa sổ dấu chỉ và thẻ phiên dựng TRƯỚC khi bật bảo vệ chụp (ảnh đầu tiên không phải chờ thêm); dừng phiên thì hủy", async () => {
-    const x = world(); expect(x.log).toEqual([]); await x.svc.start(); const p = x.log.indexOf("protect:true"); expect(x.log.indexOf("open")).toBeGreaterThanOrEqual(0); expect(x.log.indexOf("open")).toBeLessThan(p); expect(x.log.indexOf("overlay")).toBeLessThan(p);
+  it("cửa sổ dấu chỉ dựng TRƯỚC khi bật bảo vệ chụp (ảnh đầu tiên không phải chờ thêm); dừng phiên thì hủy", async () => {
+    const x = world(); expect(x.log).toEqual([]); await x.svc.start(); const p = x.log.indexOf("protect:true"); expect(x.log.indexOf("open")).toBeGreaterThanOrEqual(0); expect(x.log.indexOf("open")).toBeLessThan(p);
     x.svc.stop(); expect(x.log).toContain("close"); expect(x.log.indexOf("close")).toBeLessThan(x.log.indexOf("protect:false"));
   });
   it("không mở được phiên: không để lại cửa sổ; app thoát: hủy", async () => {

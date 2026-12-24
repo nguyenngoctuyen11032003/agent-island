@@ -1,7 +1,7 @@
 import { app, ipcMain, screen, shell } from "electron";
 import { prewarmFocus } from "../../platform";
 import type { Decision } from "../permissions";
-import { islandShapeOn, setIslandLeash, setIslandShape, setIslandTall } from "../window";
+import { islandShapeOn, noteIslandHit, setIslandIgnore, setIslandLeash, setIslandShape, setIslandTall } from "../window";
 import { alive } from "../integrate";
 import { saveNote, defaultNotesDir } from "../modules/notes";
 import { broker, ctx, modOn, mods, store } from "./context";
@@ -13,7 +13,11 @@ import { keyboard, openSettings } from "./windows";
 /** IPC lõi: island, phiên, quyền, menu, ứng dụng + các module nhỏ (media, pomodoro, ghi chú, clipboard). */
 export function registerCoreIpc() {
   const h = ipcMain.handle.bind(ipcMain);
-  h("island:hit", (_e, hit: unknown) => { if (typeof hit === "boolean" && alive(ctx.island) && !islandShapeOn()) ctx.island.setIgnoreMouseEvents(!hit, { forward: true }); });
+  h("island:hit", (_e, hit: unknown) => {
+    if (typeof hit !== "boolean" || !alive(ctx.island)) return;
+    noteIslandHit(hit);
+    if (!islandShapeOn()) setIslandIgnore(ctx.island, !hit);
+  });
   // Vùng nhận chuột của island (hình chữ nhật, px cửa sổ) hoặc null = chế độ Orb/ẩn. Xem setIslandShape (window.ts).
   h("island:shape", (_e, r: unknown) => {
     if (!alive(ctx.island)) return;

@@ -17,7 +17,8 @@ import { findBinary, type Resolved } from "../providers/binary";
 import { registry } from "../providers/runtime";
 import { resolveWorkModel } from "../providers/models";
 import { onCuState } from "../cu";
-import { createAside } from "../providers/agent/aside";
+import { controlCu, controlOpening, controlRun } from "../cu/control";
+import { registerStopper } from "../app/stop-all";
 import { runApiLoop } from "../providers/agent/api-loop";
 import { createCuLink } from "../providers/agent/cu-link";
 import { PidLedger, realImageOf, realKillPid, spawnAgentProc } from "../providers/agent/process";
@@ -28,7 +29,7 @@ import { AgentService, type ServiceDeps } from "../providers/agent/service";
  * Feature "work" — CHẾ ĐỘ LÀM VIỆC của trợ lý (h-agent). Tiền tố IPC được cấp: work:
  *   work:status                       → { availability, run }       (khả dụng + phiên hiện tại; KHÔNG tốn token)
  *   work:start (task, opts)           → StartResult                 (opts: cwd, level, cu, route, provider — đều được kiểm lại ở service)
- *   work:send (text) / work:stop / work:decide (permId, "allow"|"deny", opts?) / work:cu-propose / work:pick-dir
+ *   work:send (text) / work:stop / work:decide (permId, "allow"|"deny", opts?) / work:pick-dir
  *   work:state (main → island/Cài đặt) AgentRunView
  * Mặc định TẮT (settings.features.work.enabled=false): service từ chối bắt đầu khi tắt. Không nhật ký xuống đĩa. Dọn tiến trình con theo PID khi thoát.
  */
@@ -42,7 +43,7 @@ const STEER_FAIL: Partial<Record<string, string>> = {
 const COMPUTER_FAIL: Partial<Record<string, string>> = {
   busy: "Đang có một việc khác chạy; hãy bấm Dừng rồi thử lại.",
   disabled: "Điều khiển máy đang tắt: bật ở Cài đặt › Tính năng › Điều khiển máy.",
-  "cu-declined": "Bạn chưa đồng ý phiên điều khiển máy nên chưa làm gì.",
+  "cu-declined": "Bạn vừa dừng điều khiển máy nên chưa làm gì. Nhờ lại khi bạn muốn.",
   "cu-unavailable": "Không mở được phiên điều khiển máy nên chưa làm gì.",
   "no-provider": "Claude/Codex đang chọn chưa cài hoặc chưa đăng nhập.",
   "bad-cwd": "Không mở được thư mục làm việc.",
@@ -87,11 +88,8 @@ export function register(f: FeatureContext): void {
   const ledger = new PidLedger({ file: join(DATA_DIR, "work-pids.json"), now: Date.now, imageOf: realImageOf, killPid: realKillPid });
   void ledger.reap().then((n) => { if (n) f.log(`[work] đã dọn ${n} tiến trình mồ côi từ lần chạy trước`); }).catch(() => undefined);
 
-  // Đang thao tác máy: island ẩn đi để cú bấm của trợ lý không rơi vào chính nó (nó vô hình trong ảnh chụp nhưng vẫn nhận chuột).
-  // Trạng thái + nút Dừng nằm ở lớp phủ "Điều khiển máy". Cần người dùng duyệt / xong việc → hiện lại.
-  // Người dùng chạm chuột/phím → phiên tạm dừng → island hiện lại để gõ thêm yêu cầu; bấm Tiếp tục thì ẩn trước hành động kế tiếp (aside.ts).
-  const aside = createAside(() => shell.island);
-  onCuState((s) => aside.cu(s));
+  // Pha điều khiển máy (giao diện thu về bong bóng chat, island không bị ẩn, bàn phím trả cho ứng dụng đích) lấy từ phiên + việc đang chạy.
+  onCuState(controlCu);
   const deps: ServiceDeps = {
     settings: set,
     lang: () => (f.settings().language === "en" ? "en" : "vi"),
@@ -124,14 +122,17 @@ export function register(f: FeatureContext): void {
         return `data:image/jpeg;base64,${small.toJPEG(60).toString("base64")}`;
       } catch { return null; }
     },
-    emit: (v: AgentRunView) => { aside.run(v); f.broadcast(WORK_CHANNELS.state, v); },
+    emit: (v: AgentRunView) => { controlRun(v); f.broadcast(WORK_CHANNELS.state, v); },
+    opening: controlOpening,
     existsDir: (p) => { try { return existsSync(p) && statSync(p).isDirectory(); } catch { return false; } },
     log: (m) => f.log(m),
     api: { key: () => getKey(), run: (o) => runApiLoop(o, { fetch, sleep: (ms) => new Promise((r) => setTimeout(r, ms)) }) },
     ledger,
-    chatResult: (r) => emitChatTaskResult({ convId: r.convId, ok: r.ok, text: r.text, ...(r.provider !== "api" ? { provider: r.provider } : {}), ...(r.model ? { model: r.model } : {}) }),
+    chatResult: (r) => emitChatTaskResult({ convId: r.convId, ok: r.ok, text: r.text, ...(r.provider !== "api" ? { provider: r.provider } : {}), ...(r.model ? { model: r.model } : {}), ...(r.silent ? { silent: true } : {}) }),
   };
   const svc = new AgentService(deps);
+  // Bấm bong bóng chat / phím dừng: dừng việc đang chạy, đang khởi động và cả hàng đợi.
+  registerStopper("agent", () => { svc.stop("user", [], true); });
   // Có Claude Code/Codex dùng được không: dò lúc đầu, sau mỗi lần giao việc, và mỗi lần được hỏi khi đang "chưa".
   const work = workReadiness(() => deps.probes());
   setTimeout(work.check, 15_000).unref?.();
@@ -145,7 +146,10 @@ export function register(f: FeatureContext): void {
       const a = fragmentOf(f.settings(), assistantFragment);
       const model = o.model !== undefined ? o.model : resolveWorkModel(o.provider ?? "claude", a.workModel);
       const r = await svc.start({ task, cwd, cu: true, computer: true, ...(o.provider ? { provider: o.provider } : {}), ...(model ? { model } : {}), ...(o.convId ? { convId: o.convId } : {}), ...(o.userAsked ? { userAsked: true, askedAt: o.askedAt } : {}), ...(o.brief ? { brief: o.brief } : {}) });
-      return r.ok ? { ok: true, message: r.steered ? STEERED : r.queued ? QUEUED : "Đang thực hiện trên máy", ...(r.steered ? { steered: true } : {}) } : { ok: false, message: (r.code === "cu-unavailable" ? CU_START_FAIL[r.message ?? ""] : undefined) ?? COMPUTER_FAIL[r.code] ?? r.message ?? "Không bắt đầu được." };
+      if (r.ok) return { ok: true, message: r.steered ? STEERED : r.queued ? QUEUED : "Đang thực hiện trên máy", ...(r.steered ? { steered: true } : {}) };
+      // Không làm vì chính người dùng vừa dừng: chỉ hiện chữ, không đọc to.
+      const stopped = r.code === "cu-declined" || (r.code === "cu-unavailable" && r.message === "cancelled");
+      return { ok: false, message: (r.code === "cu-unavailable" ? CU_START_FAIL[r.message ?? ""] : undefined) ?? COMPUTER_FAIL[r.code] ?? r.message ?? "Không bắt đầu được.", ...(stopped ? { silent: true } : {}) };
     },
     workReady: () => work.ready(),
     // Trợ lý chat → làm việc thật như Claude Code/Codex: đúng nhà cung cấp/model của cuộc trò chuyện, mức quyền theo cài đặt trợ lý.
@@ -191,7 +195,6 @@ export function register(f: FeatureContext): void {
   f.handle(WORK_CHANNELS.send, (_e, text: unknown) => svc.steer(text));
   f.handle(WORK_CHANNELS.stop, () => svc.stop("user"));
   f.handle(WORK_CHANNELS.decide, (_e, permId: unknown, decision: unknown, opts: unknown) => svc.decide(permId, decision, opts));
-  f.handle(WORK_CHANNELS.cuPropose, async () => { const link = deps.cu; return link.available() ? link.propose(Math.min(set().maxMinutes, 30)) : false; });
   f.handle(WORK_CHANNELS.pickDir, async (e) => {
     const win = BrowserWindow.fromWebContents(e.sender);
     const r = await (win ? dialog.showOpenDialog(win, { properties: ["openDirectory"] }) : dialog.showOpenDialog({ properties: ["openDirectory"] }));
