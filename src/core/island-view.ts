@@ -51,6 +51,8 @@ export const BUBBLE = {
   /** Cao bằng viên thuốc (36 ở cỡ chữ 100%); cỡ chữ lớn thì người gọi truyền `bubbleH`. Phụ và "chính chỉ có hình" là hình tròn cùng cỡ. */
   h: 36,
   secondary: 36,
+  /** Bong bóng phụ rộng nhất: viên ngắn chứa hai dấu agent, hoặc ảnh bìa + ⏯ ⏭. Theo cỡ chữ như chiều cao. */
+  secondaryMax: 112,
   /** Bong bóng chính chỉ có hình tròn (vòng đếm agent). */
   round: 36,
   gap: 8,
@@ -272,9 +274,12 @@ export function viewSize(view: IslandView, content: ViewContent = {}): ViewSize 
     }
     case "bubbles": {
       const h = Math.max(BUBBLE.h, finite(content.bubbleH, BUBBLE.h));
-      const sec = clamp(ceilTo(finite(content.secondaryW, h), 4), h, Math.max(h, BUBBLE.primaryMin));
+      // Chữ lớn (bong bóng cao hơn) thì trần bề rộng cũng lớn theo, không cắt mất phần kèm.
+      const max = (v: number) => floorTo((v * h) / BUBBLE.h, 8);
+      const sec = clamp(ceilTo(finite(content.secondaryW, h), 4), h, Math.max(h, max(BUBBLE.secondaryMax)));
       const room = Number.isFinite(avail) ? avail - BUBBLE.gap - sec : Infinity;
-      const prim = finite(content.naturalW, BUBBLE.primaryDefault) <= h ? h : clamp(ceilTo(clamp(finite(content.naturalW, BUBBLE.primaryDefault), BUBBLE.primaryMin, BUBBLE.primaryMax), 8), BUBBLE.primaryMin, Math.max(BUBBLE.primaryMin, floorTo(Math.min(room, BUBBLE.primaryMax), 8)));
+      const primMax = max(BUBBLE.primaryMax);
+      const prim = finite(content.naturalW, BUBBLE.primaryDefault) <= h ? h : clamp(ceilTo(clamp(finite(content.naturalW, BUBBLE.primaryDefault), BUBBLE.primaryMin, primMax), 8), BUBBLE.primaryMin, Math.max(BUBBLE.primaryMin, floorTo(Math.min(room, primMax), 8)));
       s = { w: prim + BUBBLE.gap + sec, h, r: h / 2 };
       break;
     }

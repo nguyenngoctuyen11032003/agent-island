@@ -98,6 +98,7 @@
 .iv-bubble.is-primary { flex: 1 1 auto; justify-content: flex-start; }
 /* Ảnh bìa / vòng đếm: đệm đầu bằng đệm trên dưới để đồng tâm với đầu tròn của bong bóng. */
 .iv-bubble-art, .iv-bubble-end { display: inline-flex; flex: none; }
+.iv-bubble > svg { flex: none; } /* chữ dài co lại, biểu tượng giữ cỡ */
 /* Đẩy sóng nhạc sang phải bằng margin, không cho chữ giãn: bề rộng chữ còn dùng để đo cỡ bong bóng. */
 .iv-bubble-end { margin-inline-start: auto; }
 .iv-bubble-art > * { box-shadow: none; }
@@ -109,9 +110,34 @@
 .iv-bubble.is-primary:has(> .iv-bubble-art:only-child) { justify-content: center; padding-inline: var(--ai-sp-1); }
 .iv-bubble.is-secondary { flex: none; aspect-ratio: 1; padding: 0; }
 /* Nhạc ở bong bóng phụ: ảnh bìa + nhịp, rộng theo nội dung. */
-.iv-bubble.is-secondary:has(> .iv-bubble-end) { aspect-ratio: auto; padding-inline: calc(var(--ai-sp-3) / 2) var(--ai-sp-3); }
+.iv-bubble.is-secondary:has(> .iv-bubble-end) { aspect-ratio: auto; justify-content: flex-start; padding-inline: calc(var(--ai-sp-3) / 2) var(--ai-sp-3); }
+/* Phần kèm ở bong bóng chính (dấu agent, +k, trăng, hồ sơ, thư): một cụm đứng cuối; chip hộp thư và chip "cần bạn" cao như vòng đếm. */
+.iv-bubble-extra { display: inline-flex; flex: none; align-items: center; gap: var(--ai-sp-2); }
+/* Phần dư do làm tròn bề rộng lên 8 px chia đều hai đầu, khe giữa các phần giữ nguyên. */
+.iv-bubble.is-primary:has(> .iv-bubble-extra) { justify-content: center; }
+.iv-bubble-end:has(+ .iv-bubble-extra) { margin-inline-start: 0; }
+.iv-bubble.is-primary:has(> .iv-bubble-extra > :is(.inb-badge, .iv-bubble-marks):last-child) { padding-inline-end: calc(var(--ai-sp-3) / 2); }
+.iv-bubble-extra > :is(.prf-badge), .iv-bubble-extra > svg { color: var(--ai-fg-muted); }
+.iv-bubble-marks { display: inline-flex; flex: none; }
+.iv-bubble-marks :is(.ros-chip) { min-height: calc(var(--ai-sp-6) + var(--ai-sp-3) * (var(--ai-text-scale) - 1)); }
+.iv-bubble-marks :is(.ros-badge) { gap: var(--ai-sp-2); }
+.iv-bubble-extra > :is(.inb-badge) { min-width: calc(var(--ai-sp-10) + var(--ai-sp-2)); height: calc(var(--ai-sp-6) + var(--ai-sp-3) * (var(--ai-text-scale) - 1)); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); }
+.iv-bubble-more, .iv-bubble-time { flex: none; font-family: var(--ai-font); font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); font-weight: var(--ai-fw-semibold); font-variant-numeric: var(--ai-num); line-height: var(--ai-lh-tight); white-space: nowrap; }
+.iv-bubble-more { color: var(--ai-fg-muted); }
+.iv-bubble-time { color: var(--ai-fg); }
+/* Bong bóng phụ chứa viên dấu agent hoặc đồng hồ: rộng theo nội dung, không ép tròn. */
+.iv-bubble.is-secondary:has(> :is(.iv-bubble-marks, .iv-bubble-time)) { aspect-ratio: auto; min-width: var(--ai-sp-10); padding-inline: calc(var(--ai-sp-3) / 2); }
+.iv-bubble.is-secondary:has(> .iv-bubble-time) { padding-inline: var(--ai-sp-3); }
+/* Nút ⏯ ⏭ đã trượt ra ở cuối bong bóng: nút tròn đồng tâm với đầu bong bóng như trên viên thuốc. */
+.iv-bubble:has(> .iv-bubble-end:last-child > [data-open]) { padding-inline-end: calc(var(--ai-sp-1) - 1px); }
+/* Bong bóng có nút bên trong co khi nhấn bằng CSS (`scale` riêng, không đụng transform của chuyển động). */
+.iv-bubble.is-host:active:not(:has([data-slot="media"]:active)) { scale: var(--ai-press-scale); }
+.iv-bubbles.is-still :is(.ros-arc),
+.iv-bubbles.is-still :is(.ros-k-needs) { animation-play-state: paused; }
 /* Vùng bấm đủ 44 px dù bong bóng cao 36. */
 .iv-bubble::after { content: ""; position: absolute; inset: calc(var(--ai-sp-1) * -1); }
+/* Nội dung nằm TRÊN lớp vùng bấm đó: nút nhạc, chip thư, dấu agent bên trong bong bóng phải tự nhận cú bấm và rê chuột. */
+.iv-bubble > :is(.iv-bubble-art, .iv-bubble-end, .iv-bubble-extra, .iv-bubble-marks) { position: relative; z-index: 1; }
 .iv-bubble-text {
   min-width: 0;
   overflow: hidden;
@@ -166,6 +192,7 @@
 }
 .iv-chip-count { color: var(--ai-fg-muted); }
 
+@media (prefers-reduced-motion: reduce) { .iv-bubble.is-host:active { scale: none; } }
 @media (forced-colors: active) {
   .iv-bubble, .iv-chip { border: 1px solid CanvasText; box-shadow: none; }
   .iv-bg { background: Canvas; }

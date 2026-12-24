@@ -22,6 +22,8 @@ import { LangContext, type Lang } from "../../src/renderer/i18n";
 import { themeVars } from "../../src/renderer/themes";
 import { IslandFrame, BubblePair } from "../../src/renderer/island/index";
 import { Pill, bubbleBody } from "../../src/renderer/Pill";
+import { PillBubbles } from "../../src/renderer/PillBubbles";
+import { agentMarks, composePill } from "../../src/core/pill-compose";
 import { InboxBadge } from "../../src/renderer/InboxTab";
 import { primeAppIcon } from "../../src/renderer/AppIcon";
 import { buildRoster } from "../../src/core/agent-roster";
@@ -128,7 +130,7 @@ function PillShell({ lang, arb, children }: { lang: Lang; arb: ArbiterResult; ch
   return <Shell lang={lang} view="pill" clip="pill" size={{ w, h: pillH(), r: pillH() / 2 }} contentRef={(el) => { ref.current = el; }}>{children}</Shell>;
 }
 
-interface PillSpec { arb: ArbiterResult; sessions?: SessionView[]; dnd?: boolean; media?: MediaState; inbox?: { unread: number; urgent?: number; top?: number; /** Tin mới nhất có icon app. */ icon?: boolean }; rec?: boolean; hover?: boolean }
+interface PillSpec { /** Đợi tên bài tự thu (6 s) rồi mới đo / chụp. */ late?: boolean; arb: ArbiterResult; sessions?: SessionView[]; dnd?: boolean; media?: MediaState; inbox?: { unread: number; urgent?: number; top?: number; /** Tin mới nhất có icon app. */ icon?: boolean }; rec?: boolean; hover?: boolean }
 const noop = () => {};
 const FX_ICON = "fx-app";
 /** Cùng cách App.tsx nối Pill: roster + bảng dựng từ phiên, phần tử InboxBadge LUÔN có khi bật hộp thư (kể cả 0 tin), số chưa đọc và khóa icon. */
@@ -206,6 +208,59 @@ export const PILLS: Record<string, PillSpec> = {
   "pill-rec-inbox": { arb: arbOf(agentRunWith(1)), sessions: sessionsOf({ running: 1, waiting: 1 }), rec: true, inbox: INBOX_ORANGE },
   "pill-long-text": { arb: arbOf(act("system", "hot", "alert", "CPU quá nóng: Chrome đang dùng 98% bộ xử lý", "danger", { priority: 3 })), inbox: INBOX_BLUE },
 };
+
+// ---------------------------------------------------------------------------------------------------------------- tổ hợp: viên gộp (pill-c-*) và tách đôi (bubbles-c-*)
+/** Bài trong ảnh người dùng gửi (tên rất dài: tên YouTube). */
+const song = (): MediaState => media({ title: "NƠI NÀY CÓ ANH | OFFICIAL MUSIC VIDEO", art: fxIcon() });
+const longSong = (): Activity => act("media", "now", "music", "NƠI NÀY CÓ ANH | OFFICIAL MUSIC VIDEO", "info", { priority: 1 });
+const focusRun = (): Activity => act("pomodoro", "run", "timer", "Tập trung", "info", { priority: 3, data: { mode: "focus", totalMs: 25 * 60_000 } }, { countdownTo: NOW + 24 * 60_000 + 17_000 });
+const meetingAct = (): Activity => act("calendar", "next", "calendar", "Họp nhóm lúc 10:00", "info");
+const oneDone = () => session("done", { doneAt: NOW - 60_000 });
+type ComboSpec = Omit<PillSpec, "media"> & { song?: boolean };
+const COMBOS: Record<string, () => ComboSpec> = {
+  // Ảnh 6: nhạc đang phát, một phiên hỏi lại, một phiên xong, 9 thư.
+  "anh6": () => ({ arb: arbOf(longSong()), song: true, sessions: [asked(), oneDone()], inbox: { unread: 9 } }),
+  // Ảnh 7: đang Tập trung (DND, trọng tài đã lọc nhạc), một phiên xong, 8 thư.
+  "anh7": () => ({ arb: arbOf(focusRun()), song: true, dnd: true, sessions: [oneDone()], inbox: { unread: 8 } }),
+  "anh7-hover": () => ({ arb: arbOf(focusRun()), song: true, dnd: true, sessions: [oneDone()], inbox: { unread: 8 }, hover: true }),
+  "anh6-hover": () => ({ arb: arbOf(longSong()), song: true, sessions: [asked(), oneDone()], inbox: { unread: 9 }, hover: true }),
+  "anh6-sau-6s": () => ({ arb: arbOf(longSong()), song: true, sessions: [asked(), oneDone()], inbox: { unread: 9 }, late: true }),
+  "anh8": () => ({ arb: arbOf(longSong(), agentRunWith(1)), song: true, sessions: sessionsOf({ running: 1 }) }),
+  "nhac-xong": () => ({ arb: arbOf(longSong()), song: true, sessions: [oneDone()] }),
+  "dongho-canban-nhac": () => ({ arb: arbOf(focusRun()), song: true, sessions: [asked()] }),
+  "goi-nhac-dongho": () => ({ arb: arbOf(micAct(), focusRun()), song: true, dnd: true }),
+  "goi-dongho": () => ({ arb: arbOf(micAct(), focusRun()) }),
+  "goi-agent": () => ({ arb: arbOf(micAct()), sessions: [asked(), ...sessionsOf({ running: 2 })], inbox: INBOX_BLUE }),
+  "hop-nhac": () => ({ arb: arbOf(meetingAct()), song: true, dnd: true }),
+  "dongho-hop": () => ({ arb: arbOf(focusRun(), meetingAct()) }),
+  "canban-nhac": () => ({ arb: arbOf(agentNeeds()), song: true, sessions: [waits("permission")], inbox: INBOX_ORANGE }),
+  "chay-xong": () => ({ arb: arbOf(agentRunWith(2)), sessions: sessionsOf({ running: 2, done: 3 }) }),
+  "dongho-chay-xong": () => ({ arb: arbOf(focusRun(), agentRunWith(1)), sessions: sessionsOf({ running: 1, done: 1 }), inbox: { unread: 120, urgent: 3 } }),
+};
+const comboPill = (id: string): PillSpec | undefined => { const f = id.startsWith("pill-c-") ? COMBOS[id.slice(7)] : undefined; if (!f) return undefined; const { song: on, ...x } = f(); return { ...x, ...(on ? { media: song() } : {}) }; };
+
+function ComboBubbles({ lang, s }: { lang: Lang; s: PillSpec }) {
+  const sessions = s.sessions ?? [], rst = buildRoster(sessions, [], NOW), board = buildBoard(sessions, rst, NOW);
+  const unread = s.inbox?.unread ?? 0;
+  const comp = composePill({ arb: s.arb, media: s.media, marks: agentMarks(board, rst), unread, dnd: s.dnd });
+  const counts = { total: unread, unread, urgentUnread: s.inbox?.urgent ?? 0, silenced: 0, held: 0 };
+  const [nat, setNat] = useState(0);
+  const [sec, setSec] = useState(36);
+  useLayoutEffect(() => {
+    const row = document.querySelector<HTMLElement>("#__fx .iv-bubbles");
+    if (!row) return;
+    const run = () => { const b = row.querySelector<HTMLElement>(".iv-bubble.is-primary"); if (b) setNat(measureBubbleNatural(b)); const x = row.querySelector<HTMLElement>(".iv-bubble.is-secondary"); if (x) setSec(x.offsetWidth); };
+    const mo = new MutationObserver(run);
+    mo.observe(row, { childList: true, subtree: true, characterData: true });
+    run();
+    return () => mo.disconnect();
+  }, []);
+  return (
+    <Shell lang={lang} view="bubbles" clip="pill bubbles" size={viewSize("bubbles", { widthAvailable: 637, bubbleH: pillH(), secondaryW: sec, ...(nat ? { naturalW: nat } : {}) })}>
+      <PillBubbles comp={comp} media={s.media} roster={rst} board={board} now={NOW} mail={<InboxBadge className="inb-pill iv-bubble-mail" counts={counts} />} onOpen={noop} onSwap={noop} onOpenInbox={noop} onOpenAgents={noop} />
+    </Shell>
+  );
+}
 
 // ---------------------------------------------------------------------------------------------------------------- cảnh thông báo
 const perm = (over: Partial<PermissionView> = {}): PermissionView => ({ id: 1, sessionId: "s1", tool: "Bash", target: "npm test", detail: "npm test -- --coverage", danger: false, createdAt: NOW - 20_000, ...over });
@@ -350,7 +405,7 @@ function fxIcon(): string {
 }
 
 const api: FxApi = {
-  ids: () => ({ pills: Object.keys(PILLS), notices: Object.keys(NOTICES), expanded: [...CORE_TABS, ...ISLAND_TABS.map((t) => t.id)].filter((x, i, a) => a.indexOf(x) === i).map((x) => `exp-${x}`).concat(["exp-home-dense"]).concat([...CORE_TABS, ...ISLAND_TABS.map((t) => t.id)].filter((x, i, a) => a.indexOf(x) === i).map((x) => `expfull-${x}`)).concat(["expfull-agents-focus", "expfull-home-long", "expfull-agents-long", "expfull-agents-long-focus"]), bubbles: ["bubbles-pair", ...Object.keys(MEDIA_AGENT)] }),
+  ids: () => ({ pills: [...Object.keys(PILLS), ...Object.keys(COMBOS).map((x) => `pill-c-${x}`)], notices: Object.keys(NOTICES), expanded: [...CORE_TABS, ...ISLAND_TABS.map((t) => t.id)].filter((x, i, a) => a.indexOf(x) === i).map((x) => `exp-${x}`).concat(["exp-home-dense"]).concat([...CORE_TABS, ...ISLAND_TABS.map((t) => t.id)].filter((x, i, a) => a.indexOf(x) === i).map((x) => `expfull-${x}`)).concat(["expfull-agents-focus", "expfull-home-long", "expfull-agents-long", "expfull-agents-long-focus"]), bubbles: ["bubbles-pair", ...Object.keys(MEDIA_AGENT), ...Object.keys(COMBOS).map((x) => `bubbles-c-${x}`)] }),
   async prepare() { await richSnap("vi"); },
   async mount(id, { lang, textScale }) {
     document.documentElement.style.setProperty("--ai-text-scale", String(textScale));
@@ -359,7 +414,9 @@ const api: FxApi = {
     document.documentElement.classList.toggle("fx-full", id.startsWith("expfull-"));
     primeAppIcon(FX_ICON, { url: fxIcon() });
     let node: ReactNode;
-    if (PILLS[id]) node = <PillScene lang={lang} s={PILLS[id]!} />;
+    const spec = PILLS[id] ?? comboPill(id) ?? comboPill(id.replace("bubbles-c-", "pill-c-"));
+    if (id.startsWith("bubbles-c-")) node = <ComboBubbles key={id} lang={lang} s={spec!} />;
+    else if (spec) node = <PillScene lang={lang} s={spec} />;
     else if (NOTICES[id]) node = <NoticeScene lang={lang} s={NOTICES[id]!} />;
     else if (id === "bubbles-pair") node = <BubblesScene lang={lang} />;
     else if (MEDIA_AGENT[id]) node = <MediaAgentScene lang={lang} {...MEDIA_AGENT[id]!} />;
@@ -373,9 +430,12 @@ const api: FxApi = {
       for (let i = 0; i < 40 && !document.querySelector("#__fx .ab-needs .ab-main"); i++) await new Promise((r) => setTimeout(r, 50));
       document.querySelector<HTMLElement>("#__fx .ab-needs .ab-main")?.focus({ preventScroll: true });
     }
-    if (PILLS[id]?.hover) {
+    if (spec?.late) await new Promise((r) => setTimeout(r, 6300));
+    if (spec?.hover) {
       await new Promise((r) => setTimeout(r, 60));
-      document.querySelector("button.pill")?.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }));
+      document.querySelector("#__fx button.pill, #__fx .iv-bubbles")?.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }));
+      // Cảnh tổ hợp: trỏ luôn vào ô nhạc để chụp lúc ⏯ ⏭ đã trượt ra.
+      if (id.includes("-c-")) document.querySelector("#__fx .pm-slot")?.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }));
     }
   },
 };
