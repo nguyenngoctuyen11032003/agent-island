@@ -1,5 +1,5 @@
-import { useMemo, useRef, useState, type CSSProperties, type WheelEventHandler } from "react";
-import { cacheKey } from "../core/lyrics-lrc";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type WheelEventHandler } from "react";
+import { cacheKey, positionAt } from "../core/lyrics-lrc";
 import type { LyricsSourceInfo, MediaStateExt } from "../core/ent-types";
 import { useArtColor } from "./art";
 import { EmptyState, IconButton } from "./design";
@@ -13,6 +13,7 @@ import { LyricsOffsetRow, LyricsSourcesList, SessionSwitcher } from "./ent/Media
 import { sanitizeSources } from "./ent/sanitize";
 import { useT } from "./i18n";
 import { Icon } from "./icons";
+import { setVisibleInterval } from "./visible-interval";
 import { Wave } from "./Wave";
 
 /** Kiểu đồng hồ trình phát: 0:02, 17:52, 1:02:03. */
@@ -83,9 +84,24 @@ export function MediaCard({ m, now, ent, onWheel }: { m: MediaState; now: number
   const playing = live?.playing ?? m.status === "Playing";
   const basePos = live?.pos ?? m.pos;
   const baseAt = live?.pos !== undefined ? live.setAt : m.at;
-  const pos = Math.max(0, Math.min(m.dur || Infinity, basePos + (playing ? (Math.max(now, Date.now()) - baseAt) / 1000 : 0)));
-  const shown = scrub ?? pos;
+  // Windows chưa cho vị trí (posKnown=false) thì không bịa 0:00; vừa tự tua thì biết mình đang ở đâu.
+  const known = live?.pos !== undefined || m.posKnown !== false;
+  const posNow = (t: number) => positionAt({ pos: basePos, at: baseAt, dur: m.dur, status: playing ? "Playing" : "Paused", rate: m.rate }, t);
+  const pos = posNow(Math.max(now, Date.now()));
+  // Đồng hồ riêng của thẻ: đổi số ngay khi sang giây mới (đồng hồ chung 1 s có thể trễ hoặc bỏ một nhịp). Cùng giây thì không vẽ lại.
+  const [, setSecond] = useState(0);
+  useEffect(() => {
+    if (!playing || !known) return;
+    return setVisibleInterval(() => setSecond(Math.floor(posNow(Date.now()))), 250);
+  }, [playing, known, basePos, baseAt, m.dur, m.rate]);
+  const shown = scrub ?? (known ? pos : 0);
+  const timed = known || scrub !== null;
   const pct = m.dur ? Math.min(100, (shown / m.dur) * 100) : 0;
+  // Số còn lại tính từ số đã trôi đã làm tròn xuống: hai số luôn cộng đúng bằng thời lượng.
+  const elapsedText = timed ? clock(shown) : "--:--";
+  const rightText = timed ? `-${clock(m.dur - Math.floor(shown))}` : clock(m.dur);
+  const valueText = timed ? `${clock(shown)} / ${clock(m.dur)}` : t("media.posUnknown");
+  const valueNow = timed ? Math.round(shown) : undefined;
   const shuffleOn = live?.shuffle ?? m.shuffle ?? false;
   const repeatMode: RepeatMode = live?.repeat ?? m.repeat ?? "off";
   const ctl = controlsFor(m.caps, playing, m.dur > 0);
@@ -93,17 +109,17 @@ export function MediaCard({ m, now, ent, onWheel }: { m: MediaState; now: number
   const reduced = useReducedMotion();
 
   const cmd = (c: "toggle" | "next" | "prev") => () => {
-    if (c === "toggle") setOpt({ playing: !playing, pos, shuffle: shuffleOn, repeat: repeatMode, setAt: Date.now(), baseAt: m.at });
+    if (c === "toggle") setOpt({ playing: !playing, pos: known ? pos : undefined, shuffle: shuffleOn, repeat: repeatMode, setAt: Date.now(), baseAt: m.at });
     sendMediaCmd(c);
   };
   const toggleShuffle = () => {
     const on = !shuffleOn;
-    setOpt({ playing, pos, shuffle: on, repeat: repeatMode, setAt: Date.now(), baseAt: m.at });
+    setOpt({ playing, pos: known ? pos : undefined, shuffle: on, repeat: repeatMode, setAt: Date.now(), baseAt: m.at });
     void window.island.invoke("media:shuffle", on);
   };
   const cycleRepeat = () => {
     const mode = NEXT_REPEAT[repeatMode];
-    setOpt({ playing, pos, shuffle: shuffleOn, repeat: mode, setAt: Date.now(), baseAt: m.at });
+    setOpt({ playing, pos: known ? pos : undefined, shuffle: shuffleOn, repeat: mode, setAt: Date.now(), baseAt: m.at });
     void window.island.invoke("media:repeat", mode);
   };
   // Space phát/tạm dừng ở bất cứ đâu trong thẻ trừ khi đang ở nút/ô nhập (nút tự xử lý Space) và thanh tua (có phím riêng bên dưới).
@@ -156,34 +172,34 @@ export function MediaCard({ m, now, ent, onWheel }: { m: MediaState; now: number
       <SessionSwitcher chips={chips} pinned={m.pinned === true} failed={selFailed} onSelect={select} />
       {m.dur > 0 && (
         <div className="seek-row">
-          <span className="mono">{clock(shown)}</span>
+          <span className="mono">{elapsedText}</span>
           {ctl.seek ? (
-            <div ref={trackRef} className={`seek scrub ${scrub !== null ? "active" : ""}`} role="slider" tabIndex={0} aria-label={barLabel} aria-valuemin={0} aria-valuemax={Math.round(m.dur)} aria-valuenow={Math.round(shown)} aria-valuetext={`${clock(shown)} / ${clock(m.dur)}`}
+            <div ref={trackRef} className={`seek scrub ${scrub !== null ? "active" : ""}`} role="slider" tabIndex={0} aria-label={barLabel} aria-valuemin={0} aria-valuemax={Math.round(m.dur)} aria-valuenow={valueNow} aria-valuetext={valueText} title={timed ? undefined : valueText}
               onPointerDown={(e) => { e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId); setScrub(secAt(e.clientX)); }}
               onPointerMove={(e) => { if (scrub !== null) setScrub(secAt(e.clientX)); }}
               onPointerUp={(e) => { if (scrub === null) return; const v = secAt(e.clientX); setScrub(null); seekTo(v); }}
               onPointerCancel={() => setScrub(null)}
               onKeyDown={(e) => {
                 const k = seekKeyStep(e.key);
-                if (k === null) return;
+                if (k === null || (!known && typeof k === "number")) return;
                 e.preventDefault();
                 seekTo(k === "start" ? 0 : k === "end" ? m.dur : pos + k);
               }}>
               {/* Tiến độ chỉ đổi transform (scaleX), không đổi width: không buộc bố cục lại mỗi giây. */}
-              <i style={{ transform: `scaleX(${pct / 100})` }} /><b style={{ left: `${pct}%` }} />
+              <i style={{ transform: `scaleX(${pct / 100})` }} />{timed && <b style={{ left: `${pct}%` }} />}
             </div>
           ) : (
-            <div className="seek" role="progressbar" aria-label={barLabel} aria-valuemin={0} aria-valuemax={Math.round(m.dur)} aria-valuenow={Math.round(shown)} aria-valuetext={`${clock(shown)} / ${clock(m.dur)}`}><i style={{ transform: `scaleX(${pct / 100})` }} /></div>
+            <div className="seek" role="progressbar" aria-label={barLabel} aria-valuemin={0} aria-valuemax={Math.round(m.dur)} aria-valuenow={valueNow} aria-valuetext={valueText} title={timed ? undefined : valueText}><i style={{ transform: `scaleX(${pct / 100})` }} /></div>
           )}
-          <span className="mono">-{clock(m.dur - shown)}</span>
+          <span className="mono">{rightText}</span>
         </div>
       )}
       <div className="ctrls">
-        {ctl.seek ? <button className="ctl sm" onClick={() => seekTo(pos - 10)} aria-label={t("back10")} title={t("back10")}><Skip back /></button> : <span />}
+        {ctl.seek && known ? <button className="ctl sm" onClick={() => seekTo(pos - 10)} aria-label={t("back10")} title={t("back10")}><Skip back /></button> : <span />}
         {ctl.prev ? <button className="ctl" onClick={cmd("prev")} aria-label={t("prev")} title={t("prev")}><Icon name="prev" size={20} /></button> : <span />}
         {ctl.toggle ? <button className="ctl main" onClick={cmd("toggle")} aria-label={playing ? t("media.pauseAria") : t("media.playAria")} title={playing ? t("media.pauseAria") : t("media.playAria")}><Icon name={playing ? "pause" : "play"} size={24} /></button> : <span />}
         {ctl.next ? <button className="ctl" onClick={cmd("next")} aria-label={t("next")} title={t("next")}><Icon name="next" size={20} /></button> : <span />}
-        {ctl.seek ? <button className="ctl sm" onClick={() => seekTo(pos + 10)} aria-label={t("fwd10")} title={t("fwd10")}><Skip /></button> : <span />}
+        {ctl.seek && known ? <button className="ctl sm" onClick={() => seekTo(pos + 10)} aria-label={t("fwd10")} title={t("fwd10")}><Skip /></button> : <span />}
       </div>
       {(ctl.shuffle || ctl.repeat) && (
         <div className="ent-mc-modes" role="group" aria-label={t("media.modes")}>

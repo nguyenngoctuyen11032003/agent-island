@@ -96,7 +96,7 @@ function Synced({ lines, media, now: snapNow }: { lines: { t: number; text: stri
     if (media.status !== "Playing") return;
     // Hẹn giờ 5 lần/giây (không dùng rAF 60 lần/giây chỉ để bỏ qua phần lớn khung hình); dừng khi cửa sổ ẩn.
     return setVisibleInterval(() => setTick(Date.now()), 200);
-  }, [media.status, media.pos, media.at]);
+  }, [media.status, media.pos, media.at, media.rate]);
   const { index, progress } = useMemo(() => currentLines(lines, media, tick), [lines, media, tick]);
   const wrap = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLOListElement>(null);

@@ -2,7 +2,7 @@ import { lineIndexAt, positionAt, type LrcLine } from "../../core/lyrics-lrc";
 
 /** Logic thuần của khung lời bài hát (test ở tests/peeks-media/lyrics-view.test.ts). */
 
-export interface TrackLike { title: string; artist: string; status: string; pos: number; dur: number; at: number }
+export interface TrackLike { title: string; artist: string; status: string; pos: number; dur: number; at: number; rate?: number; posKnown?: boolean }
 
 /** Khóa bài để biết khi nào cần tra lời mới: đổi tên/nghệ sĩ hoặc thời lượng đổi sang khoảng 5 s khác (SMTC hay báo lệch 1 s). */
 export function trackKey(m: TrackLike | undefined): string {
@@ -12,7 +12,7 @@ export function trackKey(m: TrackLike | undefined): string {
 
 /** Dòng đang hát và dòng kế tại thời điểm `now` (ms), có nội suy vị trí và xử lý tua/tạm dừng. */
 export function currentLines(lines: readonly LrcLine[], m: TrackLike, now: number): { index: number; current?: LrcLine; next?: LrcLine; progress: number } {
-  const pos = positionAt(m, now);
+  const pos = m.posKnown === false ? -1 : positionAt(m, now); // chưa rõ vị trí: không tô dòng nào
   const index = lineIndexAt(lines, pos);
   const current = index >= 0 ? lines[index] : undefined;
   const next = lines[index + 1];
