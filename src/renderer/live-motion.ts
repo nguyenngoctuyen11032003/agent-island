@@ -133,8 +133,15 @@ export function releaseHold(): void { if (holdUntil === 0) return; holdUntil = 0
 export function setMediaPill(on: boolean): void { if (on === mediaPill) return; mediaPill = on; emitHold(); }
 export function onHoldChange(cb: () => void): () => void { holdSubs.add(cb); return () => { holdSubs.delete(cb); }; }
 
-/** Viên thuốc có nút nhạc: đợi lâu hơn một chút trước khi tự bung (đủ để nhìn thấy và với tới nút). */
-export const MEDIA_HOVER_MS = 450;
+/**
+ * Viên thuốc có nút nhạc: tự bung khi chuột ĐỨNG YÊN chừng này (Pill gia hạn theo mỗi lần chuột di, rê vào nhịp thì giữ hẳn).
+ * Nút chỉ hiện khi rê vào nhịp và vùng đó không bao giờ tự bung, nên không cần đợi lâu: đủ để lướt ngang tới nhịp là được.
+ */
+export const MEDIA_HOVER_MS = 300;
+/** Chuột rời island đang mở bằng rê chuột: thu sau chừng này (đủ để lỡ trượt ra rồi quay lại). */
+export const HOVER_CLOSE_MS = 350;
+/** Island mở bằng cú bấm (ghim mềm): khoan dung hơn một chút trước khi tự thu. */
+export const SOFT_CLOSE_MS = 450;
 
 /** Độ trễ tự bung khi rê chuột (ms); Infinity = đang giữ, không bung. */
 export function hoverOpenDelay(base: number, o: { mediaPill: boolean; holdUntil: number; now: number }): number {

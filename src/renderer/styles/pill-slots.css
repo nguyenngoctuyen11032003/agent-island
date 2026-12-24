@@ -11,6 +11,14 @@
 :where(.island.pill) button.pill:has(> .pl:first-child > .ros-badge > .ros-run:first-child + :not(.ros-sr)) { --pill-start: var(--pill-ring-pad); }
 :where(.island.pill) button.pill:has(> .pl:last-child > [data-end="ring"]:last-child, > * + .ros-run:last-child, > .pr:last-child > .ros-ring, > .pr:last-child > [data-end="ring"]) { --pill-end: var(--pill-ring-pad); }
 :where(.island.pill) button.pill:has(> .inb-pill:last-child) { --pill-end: var(--pill-ring-pad); }
+/* Đồng tâm với đầu bo (Dynamic Island): hình 24 px (ảnh bìa, icon app) cách đầu viên 6 px như cách mép trên dưới; chữ và hình đơn nét giữ sp-3. */
+:where(.island.pill) button.pill:has(> .pl:first-child > :is(.cover, img):first-child) { --pill-start: var(--pill-ring-pad); }
+:where(.island.pill) button.pill:has(> .pr:last-child > :is(.cover, img):last-child) { --pill-end: var(--pill-ring-pad); }
+/* Nút nhạc đã cuộn ra ở cuối viên: nút tròn 30 px cũng đồng tâm (3 px). */
+:where(.island.pill) button.pill:has(> [data-slot="media"][data-open]:last-child):not(:has(> .pr, > .ros-run, > .pill-count)) { --pill-end: 3px; }
+/* Nhạc ở đầu trái: nhịp/nút liền tên bài, phần còn lại đứng sau (thứ tự tương đối giữa chúng giữ nguyên, hộp thư vẫn cuối). */
+:where(.island.pill) button.pill.media-lead > :not(.pl, [data-slot="media"], .pill-lead) { order: 1; }
+:where(.island.pill) button.pill.media-lead:has(> .pr > :is(.ros-ring, [data-end="ring"]):last-child):has(> .pr + [data-slot="media"]:last-child) { --pill-end: var(--pill-ring-pad); }
 :where(.island.pill) button.pill.has-lead { --pill-end: var(--pill-ring-pad); justify-content: space-between; }
 :where(.island.pill) .pill-lead { display: inline-flex; flex: none; color: var(--ai-fg-muted); }
 /* Chip hộp thư lớn cùng nhịp với vòng đếm khi tăng cỡ chữ (trước đây đứng yên ở 11px trong khi chip bên cạnh lên 22px). */

@@ -73,7 +73,7 @@ describe("island.css: chuyển động", () => {
   it("nhấn co dùng --ai-press-scale (0.96; 1 khi giảm chuyển động), không scale viết cứng cho :active", () => {
     const hits = [...body.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, sel, d]) => /:active/.test(sel!) && /transform:\s*scale\(\.\d+\)/.test(d!)).map(([, sel]) => sel!.trim());
     // Ngoại lệ có chủ ý: viên thuốc (.pill:active scale .97) co cả nội dung rộng nên nhẹ hơn.
-    expect(hits.filter((h) => h !== "button.pill:active")).toEqual([]);
+    expect(hits.filter((h) => h !== "button.pill:active:not(:has(.pm-slot:active))")).toEqual([]);
     expect(tokens).toContain("--ai-press-scale: 0.96");
   });
 

@@ -919,19 +919,25 @@ svg { shape-rendering: geometricPrecision; }
 }
 
 /* ===== Nút nhạc trên viên thuốc (rê chuột) + âm lượng khi cuộn ===== */
-.pm-ctrls { display: inline-flex; align-items: center; gap: 3px; }
-.pm-btn { width: 26px; height: 26px; border-radius: 50%; display: inline-grid; place-items: center; cursor: pointer; color: var(--fg);
-  background: color-mix(in srgb, var(--fg) 9%, transparent); transition: background var(--ai-dur-fast) ease, transform var(--ai-dur-fast) ease; }
-.pm-btn:hover { background: color-mix(in srgb, var(--art, var(--accent)) 30%, transparent); }
-.pm-btn:active { transform: scale(var(--ai-press-scale)); }
-/* Nút nhạc và thanh âm lượng dùng chung một ô bề rộng cố định: cuộn chỉnh âm lượng không làm viên thuốc co giãn (A1-15). */
-.pm-ctrls, .pm-vol { --pm-slot: 92px; box-sizing: border-box; min-width: var(--pm-slot); justify-content: center; }
-.pm-vol { display: inline-flex; align-items: center; gap: 6px; color: var(--fg); font-size: var(--is-fs-115); font-weight: 600; font-variant-numeric: tabular-nums; }
-.pm-vol b { min-width: 20px; text-align: right; }
+/* Ô nhạc: bình thường chỉ rộng bằng sóng âm; trỏ vào thì hai nút trượt ra. Mức âm lượng khi cuộn chồng đúng chỗ hai nút (A1-15). */
+.pm-slot { display: inline-grid; place-items: center; align-self: center; }
+.pm-slot > * { grid-area: 1 / 1; }
+.pm-idle { display: inline-flex; }
+.pm-ctrls { display: inline-flex; align-items: center; gap: 4px; animation: pm-roll var(--ai-dur-fast) var(--ai-ease-out) both; }
+@keyframes pm-roll { from { opacity: 0; transform: translateX(-12px) scale(.8); } }
+.pm-slot.has-vol .pm-ctrls { opacity: 0; pointer-events: none; }
+/* Nhấn chỉ đổi màu và co BIỂU TƯỢNG bên trong: vùng bấm giữ nguyên cỡ, bấm sát mép vẫn ăn. */
+.pm-btn { width: 30px; height: 30px; border-radius: 50%; display: inline-grid; place-items: center; cursor: pointer; color: var(--fg);
+  background: color-mix(in srgb, var(--fg) 12%, transparent); transition: background var(--ai-dur-fast) ease; }
+.pm-btn > svg { transition: transform var(--ai-dur-fast) ease; }
+.pm-btn:hover { background: color-mix(in srgb, var(--art, var(--accent)) 34%, transparent); }
+.pm-btn:active { background: color-mix(in srgb, var(--fg) 28%, transparent); }
+.pm-btn:active > svg { transform: scale(var(--ai-press-scale)); }
+.pm-btn.is-busy > svg { opacity: .4; }
+.pm-vol { display: inline-flex; align-items: center; justify-content: center; gap: var(--ai-sp-1); width: 100%; height: 100%; pointer-events: none; border-radius: var(--ai-r-md); background: var(--bg);
+  color: var(--fg); font-size: var(--is-fs-115); font-weight: 600; font-variant-numeric: tabular-nums; }
 .pm-vol em { font-style: normal; font-weight: 500; color: var(--mut); white-space: nowrap; }
-.pm-vol-bar { width: 46px; height: 4px; border-radius: 2px; overflow: hidden; background: color-mix(in srgb, var(--fg) 16%, transparent); }
-.pm-vol-bar i { display: block; height: 100%; border-radius: 2px; background: var(--art, var(--accent)); transform-origin: left center; transition: transform var(--ai-dur-fast) ease; }
-@media (prefers-reduced-motion: reduce) { .pm-btn, .pm-vol-bar i { transition: none; } .pm-btn:active { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .pm-btn, .pm-btn > svg { transition: none; } .pm-btn:active > svg { transform: none; } }
 
 /* Phản hồi nhấn cho các nút tròn của trợ lý và nút chip còn thiếu (các nút khác đã có ở khối `.btn, .icon-btn, .dock-btn…`): cùng một tỉ lệ nhấn, cùng nhịp. */
 .ai-ib { transition: background-color var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out), transform var(--t-fast) var(--ease-out); }
@@ -977,7 +983,8 @@ button:focus-visible, [role="button"]:focus-visible, .seek.scrub:focus-visible {
 .pill:focus-visible { outline-offset: -3px; border-radius: inherit; }
 /* Viên thuốc: phản hồi nhấn tức thì (thu nhẹ nội dung), nhả ra bật lại. */
 button.pill { border-radius: inherit; transition: transform var(--t-fast) var(--ease-out), opacity var(--t-fast) var(--ease-out); }
-button.pill:active { transform: scale(.97); opacity: .9; transition-duration: .06s; }
+/* Trừ khi đang nhấn trong ô nhạc: viên thuốc co lại sẽ kéo nút khỏi con trỏ, cú bấm rơi ra viên thuốc và mở island. */
+button.pill:active:not(:has(.pm-slot:active)) { transform: scale(.97); opacity: .9; transition-duration: .06s; }
 @media (prefers-reduced-motion: reduce) { button.pill:active { transform: none; } }
 
 /* ===== M7: tương tác của khung island (nút điều khiển, dock) ===== */
@@ -991,7 +998,7 @@ button.pill:active { transform: scale(.97); opacity: .9; transition-duration: .0
 .icon-btn:not(.round), .chip-btn, .seg button, .hist-toggle, .pm-btn { --hit-w: 100%; }
 .dock:has(> .dock-btn:nth-child(10)) .dock-btn { --hit-w: calc(100% + 3px); }
 .dock:has(> .dock-btn:nth-child(13)) .dock-btn { --hit-w: calc(100% + 2px); }
-.pill .pm-btn { --hit-h: 36px; } /* viên thuốc chỉ cao 36 px */
+.pill .pm-btn { --hit-w: calc(100% + 4px); --hit-h: 36px; } /* viên thuốc chỉ cao 36 px; hai vùng bấm chạm nhau, không chừa khe */
 /* Vô hiệu: mờ + con trỏ cấm, không phản hồi rê/nhấn. */
 .icon-btn:disabled, .dock-btn:disabled, .ctl:disabled, .orb:disabled, .live-btn:disabled, .ai-ib:disabled, .ai-tool:disabled, .chip-btn:disabled, .seg button:disabled, .hist-toggle:disabled, .fh-go:disabled, [aria-disabled="true"].dock-btn, [aria-disabled="true"].icon-btn { opacity: .45; cursor: not-allowed; }
 .icon-btn:disabled:active, .dock-btn:disabled:active, .ctl:disabled:active, .orb:disabled:active, .live-btn:disabled:active, .ai-ib:disabled:active, .ai-tool:disabled:active, .chip-btn:disabled:active, .fh-go:disabled:active { transform: none; }
@@ -1038,8 +1045,8 @@ html[data-motion="reduced"] .stage *, html[data-motion="reduced"] .stage *::befo
   .dock-btn.on, .icon-btn.on, .seg button.on, .qopt.on, .tab.on, .btn.primary, .ai-send, .orb.listening, .ai-tool.on { background: Highlight; color: HighlightText; forced-color-adjust: none; }
   .dock-btn.on svg, .icon-btn.on svg, .btn.primary svg { color: HighlightText; }
   .btn:disabled, .send-btn:disabled, .ai-send:disabled, .icon-btn:disabled, .dock-btn:disabled { opacity: 1; color: GrayText; outline-color: GrayText; }
-  .seek, .m-bar, .p-bar, .pm-vol-bar { background: ButtonFace; outline: 1px solid ButtonText; outline-offset: -1px; }
-  .seek i, .m-bar i, .p-bar i, .pm-vol-bar i, .btn.danger .hold-fill { background: Highlight; }
+  .seek, .m-bar, .p-bar { background: ButtonFace; outline: 1px solid ButtonText; outline-offset: -1px; }
+  .seek i, .m-bar i, .p-bar i, .btn.danger .hold-fill { background: Highlight; }
   .seek.scrub b { background: ButtonText; box-shadow: none; }
   .ring-bg, .g-track { stroke: GrayText; } .ring-fg, .g-val { stroke: Highlight; }
   .pill-empty, .step .dot, .eq b, .dots i, .wave i { background: CanvasText; }
