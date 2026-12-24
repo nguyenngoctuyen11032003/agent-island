@@ -15,6 +15,8 @@ export interface CueDeferDeps {
   clearTimer(handle: unknown): void;
   /** Phát ngay; trả hàm dừng. */
   play(cue: CueSound, volume: number): () => void;
+  /** Gọi ngay trước khi phát: lấy lại mic từ lượt nghe đang chờ mà chưa ai nói. false = thật ra đang bận (đã báo qua setBusy), giữ âm lại. */
+  clearMic?(): boolean;
 }
 
 export function createCueDefer(d: CueDeferDeps) {
@@ -29,13 +31,14 @@ export function createCueDefer(d: CueDeferDeps) {
   const flush = () => {
     timer = undefined;
     const [best] = [...held].filter(([cue, h]) => d.now() - h.at <= (KEEP_MS[cue] ?? Infinity)).sort((a, b) => RANK[b[0]] - RANK[a[0]]);
+    if (best && !(d.clearMic?.() ?? true)) return; // giữ nguyên: rảnh lại thì setBusy(false) hẹn phát tiếp
     held.clear();
     if (best) play(best[0], best[1].volume);
   };
 
   return {
     request(cue: CueSound, volume: number): void {
-      if (!busy && timer === undefined) return play(cue, volume);
+      if (!busy && timer === undefined && (d.clearMic?.() ?? true)) return play(cue, volume);
       held.set(cue, { volume, at: d.now() });
     },
     cancel(cue: CueSound): void {

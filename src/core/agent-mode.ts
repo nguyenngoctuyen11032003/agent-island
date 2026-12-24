@@ -8,7 +8,7 @@
  *   full  "Toàn quyền trong phiên"  bộ duyệt CỦA APP tự cho phép mọi thứ KHÔNG nguy hiểm (core/danger.ts); nguy hiểm vẫn hỏi, hết giờ = từ chối.
  */
 import { benignUrl, reachesOut } from "./outward";
-import { classifyToolDanger, removesSoftware } from "./danger";
+import { classifyToolDanger, isShellTool, removesSoftware } from "./danger";
 import { redact } from "./redact";
 
 export type AgentLevel = "ask" | "edits" | "full";
@@ -139,6 +139,13 @@ function writesRemovalScript(input: Record<string, unknown>): boolean {
   const edits = Array.isArray(input.edits) ? input.edits.map((e) => (e && typeof e === "object" ? (e as Record<string, unknown>).new_string : "")) : [];
   return [input.content, input.new_string, ...edits].some((x) => typeof x === "string" && removesSoftware(x));
 }
+
+/**
+ * Cổng hỏi vì gỡ phần mềm hay đưa dữ liệu ra ngoài mà danger.ts không thấy (kịch bản ghi ra tệp, WebFetch mang dữ liệu): thẻ phải bấm nút,
+ * không duyệt bằng giọng. Lệnh shell gửi đi đã cần lời rõ nhất và không tự mở mic.
+ */
+export const gateDanger = (tool: string, input: Record<string, unknown>): boolean =>
+  writesRemovalScript(input) || (tool === "WebFetch" && !webFetchBenign(input)) || (!isShellTool(tool) && reachesOut(tool, input));
 
 /**
  * Quyết định của bộ duyệt CỦA APP cho một yêu cầu `can_use_tool`. Chỉ trả "allow" hoặc "ask" — KHÔNG bao giờ tự từ chối thay người dùng

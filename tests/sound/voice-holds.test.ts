@@ -25,6 +25,18 @@ describe("mic và giọng đọc đánh dấu bận", () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(seen).toEqual([false, true, false]);
   });
+  it("lượt Live (yieldable): không tính là bận; âm báo tới thì bỏ lượt nếu chưa nghe thấy gì", async () => {
+    vi.stubGlobal("window", { island });
+    const seen = await busyLog();
+    const { yieldSoftHolds } = await import("../../src/renderer/audio-busy");
+    const { record } = await import("../../src/renderer/voiceClient");
+    const session = { closed: false, rate: 16000, preroll: () => [], close() {}, subscribe: () => () => {} };
+    const h = await record({ mic: "", noise: false }, () => {}, { session: session as never, yieldable: true });
+    expect(seen).toEqual([false]);
+    expect(yieldSoftHolds()).toBe(true);
+    expect(await h.done).toBeNull();
+    expect(seen).toEqual([false]);
+  });
   it("đọc to bằng giọng hệ điều hành: bận tới khi đọc xong hoặc bị ngắt", async () => {
     const spoken: Array<{ onend?: () => void }> = [];
     vi.stubGlobal("SpeechSynthesisUtterance", class { constructor(public text: string) {} });

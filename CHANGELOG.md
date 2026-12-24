@@ -18,22 +18,32 @@
 - **Trả lời thẻ bằng giọng:** "đồng ý" hoặc "thôi". Gửi, xóa, trả tiền phải nói kèm loại việc ("đồng ý gửi", "đồng ý xóa", "đồng ý mua"). Thẻ mật khẩu, UAC, bảo mật, thẻ quyền nguy hiểm và công cụ ngoài có gửi/xóa chỉ bấm nút. App không tự mở mic cho thẻ mở phiên và thẻ nguy hiểm mà một tiếng "đồng ý" trơn là đủ.
 - **Nghe và hiểu:** câu nghe không chắc (nhỏ, xa, đoán, dài bất thường) không tự làm mà để thẻ và nói rõ; tên gọi chung ("mở trình duyệt") mở đúng ứng dụng; người thực hiện nhận thêm câu bạn nói trước đó và phần trợ lý diễn giải.
 - **Thẻ Điều khiển máy gọn:** rộng 320, bỏ viền đen, thanh phiên thấp hơn.
+- **Siết lại sau khi rà soát:**
+  - Nút trả tiền, xóa, đăng được nhận theo động từ đứng đầu nhãn (ví dụ "Đặt hàng ngay", "Xóa tất cả tin nhắn", "Publish post"); thêm nhiều lệnh gỡ và xóa (kể cả chạy qua `timeout`, `xargs`, `find -exec`, ghi rỗng lên tệp).
+  - Lệnh web của shell (`curl`, `iwr`, `irm`, `wget`) mang dữ liệu trong địa chỉ thì hỏi. Ở thanh địa chỉ, địa chỉ gõ rời từng mảnh được xét cả chuỗi; tên miền con lạ và dán vào thanh địa chỉ cũng hỏi.
+  - Nói "đồng ý" trơn không còn đủ cho: thả tệp (cần "đồng ý gửi"); xóa vĩnh viễn, đóng mất dữ liệu, gõ lệnh phá hủy (cần "đồng ý xóa"). Chỉ bấm nút: công cụ ngoài chuyển tiền, hủy dữ liệu hay thực thi lệnh; kịch bản gỡ phần mềm hoặc gửi thư; địa chỉ web mang dữ liệu. Câu hỏi lại kiểu "anh đồng ý chứ" không được tính.
+  - Sau khi bạn đã trả lời thẻ bằng giọng, các thẻ sau chừa sẵn dòng gợi ý để nút không xê dịch.
+  - Danh sách nút và lệnh vẫn là so khớp mẫu, không phải ranh giới bảo mật; chưa phủ việc gửi dữ liệu qua DNS (`nslookup`, `ping`).
+
 ### Khung bung co đúng theo nội dung
 
 - **Hết khoảng đen:** đổi từ trang cao (Tập trung, Agent) sang trang thấp hơn (Clipboard, Ghi chú, Hệ thống, Kệ, chế độ làm việc) thì khung co theo, không giữ chiều cao trang trước. Đóng popover hồ sơ cũng co ngay.
 - **Island không tự thu khi dock tụt khỏi chuột:** chuột đứng yên (hay đang đi lên khung) thì island vẫn mở; đưa chuột đi chỗ khác mới thu. Chỗ chuột đứng không bị chặn cú bấm.
 - **Bấm tab dồn dập không còn đứng hình:** trước đây trang cũ có lúc mờ hẳn rồi kẹt, để lại khung trống dù dock đã sáng nút mới.
 - **Chế độ làm việc:** nhật ký lấp đúng phần còn trống và cuộn bên trong; khung rộng không còn đẩy "Sao chép nhật ký" / "Việc mới" ra ngoài.
+
 ### Thanh tiến độ nhạc (2026-12-24)
 
 - **Chạy đúng vị trí đang phát:** trước đây thẻ nhạc cứ quay về đầu bài khi trình phát (Chrome, YouTube) không ghi lại mốc. Nay vị trí tính từ mốc Windows ghi, giờ ghi mốc và tốc độ phát; lời đồng bộ dùng cùng vị trí.
 - Vừa đổi bài mà Windows chưa có vị trí mới thì hiện "--:--" thay vì số sai. Máy ngủ rồi thức dậy không bị cộng thời gian ngủ vào vị trí.
 - **Giới hạn:** tua ngay trong trình phát có thể trễ khoảng 1,5 giây (tiết kiệm pin: 4 giây) mới hiện. Mới kiểm bằng test và dữ liệu Windows thật lúc đang dừng; chưa xem trên app thật lúc đang phát.
+
 ### Âm báo theo sự kiện (2026-12-24)
 
 - **Sáu tiếng riêng**, tự tổng hợp, cùng một âm sắc: cần bạn, làm xong, lỗi, dừng giữa chừng, hạn mức sắp hết (số của Claude Code) và lời nhắc.
 - **Không sót việc:** việc đang chờ bạn được nhắc lại ở giây 20 và 60; kêu lại một lần khi bạn quay lại máy sau từ 3 phút.
 - **Không ồn:** tiếng dồn dập được gộp; tiếng "xong" chỉ cho việc chạy từ 15 giây; tôn trọng Không làm phiền, game, phim, toàn màn hình; chờ khi mic đang thu một lượt hoặc máy đang đọc to.
+- **Đang nói trực tiếp mà chưa ai nói:** tiếng báo (cần bạn, lời nhắc…) lấy lại mic một nhịp rồi mic mở lại sau tiếng báo; trước đó các tiếng này bị giữ mãi. Lời đọc về thẻ mới chờ tiếng báo kêu xong. Chưa thử bằng loa và mic thật, kể cả việc tiếng báo có bị nhận nhầm là bạn nói chen hay không.
 - **Đổi so với trước:** tiếng "xong" có cả khi tắt "Báo cả khi agent chạy xong" (công tắc đó giờ chỉ còn quyết định thông báo và hộp thư).
 - **Cài đặt** (mục Agent): âm lượng, nghe thử và bật tắt từng loại.
 - **Chưa kiểm chứng:** chưa nghe thử trên app đang chạy.

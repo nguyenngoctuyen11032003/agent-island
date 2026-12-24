@@ -32,6 +32,8 @@ export interface FocusInfo {
    * Có thể là ô mật khẩu mà ta không thấy ⇒ gõ/phím/nhấp coi là rủi ro CAO (D-F5). Null/undefined = không có thông tin đặc biệt (kiểm thử/giả lập).
    */
   unknown?: boolean;
+  /** Chỉ do người gác đặt, chỉ cho thanh địa chỉ: chữ trợ lý đã gõ vào đó mà chưa Enter (địa chỉ gõ rời từng mảnh được xét cả chuỗi). */
+  typedBefore?: string;
 }
 
 export interface RiskAssessment {
@@ -81,7 +83,7 @@ const isProse = (f: FocusInfo | null): boolean => !!f && PROSE_EXES.test(f.proce
 
 /** Thanh địa chỉ của trình duyệt: nhận theo tiến trình, loại ô và tên ô (ô web thường không đạt cả ba một cách tình cờ). */
 const ADDRESS_NAME = /address (?:and search )?bar|search or (?:enter|type)(?: a)?(?: web)? (?:address|url)|enter address|thanh địa chỉ|nhập địa chỉ/i;
-const isAddressBar = (f: FocusInfo | null): boolean => !!f && isBrowserExe(f.processName) && /edit|combobox/i.test(f.controlType ?? "") && ADDRESS_NAME.test(f.name ?? "");
+export const isAddressBar = (f: FocusInfo | null): boolean => !!f && isBrowserExe(f.processName) && /edit|combobox/i.test(f.controlType ?? "") && ADDRESS_NAME.test(f.name ?? "");
 /** Chữ trông như một địa chỉ web, có hay không có scheme. */
 const URLISH = /^(?:https?:\/\/\S+|(?:[\w-]+\.)+[a-z]{2,24}(?::\d{1,5})?(?:[/?#]\S*)?)$/i;
 /**
@@ -93,7 +95,21 @@ function bareOrigin(s: string): boolean {
   const full = /^https?:\/\//i.test(s) ? s : `https://${s}`;
   if (!benignUrl(full)) return false;
   const u = new URL(full), labels = u.hostname.split(".");
-  return u.pathname === "/" && !u.port && labels.length <= 4 && labels.every((l) => l.length <= 24) && !/\d{5}/.test(u.hostname) && u.hostname.split("-").length <= 3;
+  if (u.pathname !== "/" || u.port || labels.length > 4 || !labels.every((l) => l.length <= 24) || /\d{5}/.test(u.hostname) || u.hostname.split("-").length > 3) return false;
+  // Tên miền con lạ cũng chở được dữ liệu ("luong-9000.ke-xau.com"): chỉ nhận tên con quen dùng, trừ các trang lớn mà người ngoài không đọc được yêu cầu.
+  const site = labels.length > 2 && labels.at(-1)!.length === 2 && SECOND_LEVEL.test(labels.at(-2)!) ? 3 : 2;
+  return BIG_SITES.test(u.hostname) || labels.slice(0, -site).every((l) => COMMON_SUB.test(l));
+}
+const SECOND_LEVEL = /^(?:com|co|net|org|edu|gov|ac)$/;
+const COMMON_SUB = /^(?:www\d?|m|mail|docs|drive|maps|news|translate|calendar|photos|meet|chat|web|shop|blog|help|support|music|tv|app|my|login|accounts|[a-z]{2})$/;
+const BIG_SITES = /(?:^|\.)(?:google\.com|google\.com\.vn|youtube\.com|microsoft\.com|live\.com|office\.com|github\.com|apple\.com|amazon\.com|facebook\.com|wikipedia\.org|steampowered\.com)$/;
+
+/** Một dòng trong thanh địa chỉ (không phải trang chủ trơn) có thể mang dữ liệu đi: địa chỉ kèm đường dẫn/tham số, hay một mảnh của địa chỉ như thế. */
+function addressCarries(v: string): boolean {
+  if (URLISH.test(v) || /^\s*(?:https?:|www\.)/i.test(v)) return true;
+  if (/^\s*(?:(?:[\w-]+\.)+[a-z]{2,24}|(?:\d{1,3}\.){3}\d{1,3})(?::\d{1,5})?[/?#]/i.test(v)) return true;
+  if (/^[/?#&=.]/.test(v) || /[?&][\w.%-]{1,40}=/.test(v)) return true;
+  return !/\s/.test(v) && /[=/]|\.$/.test(v);
 }
 
 /** Ô tìm kiếm của Start: gõ tên shell rồi Enter là mở shell, nên tên shell (hoặc phần đầu đủ dài) phải hỏi. */
@@ -162,9 +178,9 @@ function textContentReasons(t: string, f: FocusInfo | null = null): string[] {
   // Ngoài dòng lệnh, câu văn bắt đầu bằng "trash", "del", "ri"… chỉ là chữ: xóa một tệp chỉ tính khi có cờ hay đường dẫn.
   if (classifyDanger(t, { prose: !isShellContext(f) }).dangerous) r.push("high:danger-text");
   if (isAddressBar(f)) {
-    const url = t.replace(/\r?\n$/, "");
-    if (bareOrigin(url)) return r;
-    if (URLISH.test(url)) r.push("high:link");
+    const lines = ((f!.typedBefore ?? "") + t).split(/\r?\n/).filter(Boolean);
+    if (lines.length && lines.every(bareOrigin)) return r;
+    if (lines.some((l) => !bareOrigin(l) && addressCarries(l))) r.push("high:link");
   }
   if (looksLikeLink(t) && !r.includes("high:link")) r.push("high:link");
   if (looksLikeCommand(t, isProse(f))) r.push("high:command");
@@ -259,7 +275,11 @@ function classifyByFocus(a: CuAction, focus?: FocusInfo | null): RiskAssessment 
       const combos = a.type === "key" ? [a.keys, ...a.then] : [a.keys];
       let worst: { risk: Risk; reason: string } | null = null;
       let browser = isBrowserExe(f?.processName);
+      // Dán vào thanh địa chỉ: không biết clipboard chứa gì, mà dán rồi Enter là gửi nó đi.
+      let inBar = isAddressBar(f), pastes = false;
       for (const [i, c] of combos.entries()) {
+        if (inBar && ((c.includes("ctrl") && c.includes("v")) || (c.includes("shift") && c.includes("insert")))) pastes = true;
+        if (browser && ((c.includes("ctrl") && c.includes("l")) || (c.includes("alt") && c.includes("d")))) inBar = true;
         // Win/Win+S mở ô tìm kiếm: phím đi SAU trong cùng chuỗi sẽ gõ vào đó mà không được xét theo ô mới, nên cả chuỗi phải hỏi.
         const opensSearch = c.includes("win") && c.every((x) => x === "win" || x === "s");
         const k = keyRisk(c, f, browser) ?? (opensSearch && i < combos.length - 1 ? { risk: "high" as const, reason: "high:hotkey" } : null);
@@ -270,6 +290,7 @@ function classifyByFocus(a: CuAction, focus?: FocusInfo | null): RiskAssessment 
       }
       const reasons: string[] = [];
       if (worst) reasons.push(worst.reason);
+      if (pastes) reasons.push("high:link");
       if (isUacWindow(f)) reasons.push("high:uac");
       else if (isSecurityWindow(f)) reasons.push("high:security");
       if (isPasswordField(f)) reasons.push("high:password");

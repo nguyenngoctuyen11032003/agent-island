@@ -4,7 +4,8 @@ import { visibleText } from "../../core/actions";
 import { MAX_CHAT_CHARS, type ConversationSummary } from "../../core/chat-types";
 import { PROVIDER_IDS, type ChatSendOptions, type ProviderId } from "../../core/provider-types";
 import { FIRST_CHUNK_MIN, plainForSpeech, SentenceChunker } from "../../core/speech";
-import { liveListenDelay } from "../../core/live-timing";
+import { ECHO_TAIL_MS, liveListenDelay } from "../../core/live-timing";
+import { cueEndsAt } from "../audio-busy";
 import type { Snapshot } from "../../core/types";
 import { cardReply, voiceTargets, voiceVerdict, type VoiceVerdict } from "../../core/voice-intent";
 import type { Judgement } from "../../core/voice-approval";
@@ -692,11 +693,12 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
     if (!voice?.ready) return false;
     micMode.current = mode;
     const session = mode === "live" ? liveMic.current : null;
-    const preMs = va.begin(session ? prerollMs(performance.now(), quietSince.current, bargeAt.current, firstTurnFrom.current) : 0, bargeAt.current);
+    // Không lấy lại đoạn có âm báo vừa phát.
+    const preMs = va.begin(session ? prerollMs(performance.now(), Math.max(quietSince.current, cueEndsAt()), bargeAt.current, firstTurnFrom.current) : 0, bargeAt.current);
     bargeAt.current = null;
     if (session) firstTurnFrom.current = null;
     if (mode === "live") { traceMark("mic"); flushTrace("mic"); }
-    void mic.start({ micDenied: t("assistant.micDenied"), micMissing: t("assistant.micMissing"), noSpeech: t("assistant.noSpeech") }, { session, preMs, smart: mode === "oneshot" });
+    void mic.start({ micDenied: t("assistant.micDenied"), micMissing: t("assistant.micMissing"), noSpeech: t("assistant.noSpeech") }, { session, preMs, smart: mode === "oneshot", yieldable: mode === "live" });
     return true;
   }, [voice?.ready, mic, t]); // eslint-disable-line react-hooks/exhaustive-deps
   const answers = useAnswerTurns(va, {
@@ -705,7 +707,10 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
       const msg = t(`assistant.${key}`);
       if (!live$.current.live || work) setToast(msg);
       if (live$.current.live) setCaption((c) => ({ ...c, ai: msg }));
-      if (micMode.current === null) say([msg]); // bạn đang nói dở (hay đang đọc chính tả): không đọc đè lên
+      // Âm báo "cần bạn" đang kêu: đọc sau nó, kẻo giọng đọc cắt mất tiếng.
+      const speak = () => { if (micMode.current === null) say([msg]); }; // bạn đang nói dở (hay đang đọc chính tả): không đọc đè lên
+      const cue = cueEndsAt() - performance.now();
+      if (cue > 0) setTimeout(() => { if (va.state.current.ask) speak(); }, cue); else speak();
     },
   });
   againRef.current = answers.again;
@@ -718,7 +723,13 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
   useEffect(() => {
     if (!live || ending || !voice?.ready || (busy && !over) || speaking || mic.state !== "idle" || liveMicState === "opening") return;
     // Vừa nghe loa xong thì chờ một nhịp ngắn cho đuôi tiếng vọng tắt (tránh tự nghe loa); lượt nghe đầu tiên/sau lỗi thì mở gần như ngay.
-    const id = setTimeout(() => { if (live$.current.live && (over || !live$.current.busy)) listen("live"); }, Math.max(liveListenDelay(performance.now() - quietSince.current), va.waitMs()));
+    let id: ReturnType<typeof setTimeout>;
+    const open = () => {
+      const cue = cueEndsAt() - performance.now();
+      if (cue > 0) { id = setTimeout(open, cue + ECHO_TAIL_MS); return; } // âm báo đang kêu: mic mở sau nó
+      if (live$.current.live && (over || !live$.current.busy)) listen("live");
+    };
+    id = setTimeout(open, Math.max(liveListenDelay(performance.now() - quietSince.current), va.waitMs()));
     return () => clearTimeout(id);
   }, [live, ending, voice?.ready, busy, over, speaking, mic.state, liveMicState, va.ask?.id, answers.seq]); // eslint-disable-line react-hooks/exhaustive-deps
   // Chào xong (hoặc không có giọng: sau một nhịp ngắn) thì dừng sạch theo đường dừng hiện có (live-end, tắt mic, thả Orb); có trần an toàn.

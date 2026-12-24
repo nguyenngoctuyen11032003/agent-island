@@ -445,3 +445,25 @@ describe("cách xóa/gỡ khác cũng phải hỏi (mức toàn quyền không c
   it.each(["pip uninstall -y requests", "python -m pip uninstall requests", "code --uninstall-extension a.b"])("%s → gỡ phần mềm", (c) => expect(cats(c)).toContain("system-config"));
   it.each(["robocopy a b /e", "docker ps", "docker run --rm alpine echo hi", "aws s3 ls", "az group list", "gcloud compute instances list", "kubectl get pods", "Set-Content a.txt 'xin chào'", "mv a.txt b.txt", "pip install requests", "git commit -m 'delete from the list'", "echo \"$x.Delete()\"", "if exist a.txt type a.txt"])("%s → không nguy hiểm", (c) => expect(cats(c)).toEqual([]));
 });
+
+describe("gỡ / xóa / hủy dữ liệu bằng lệnh khác cũng phải hỏi", () => {
+  it.each([
+    "wsl --unregister Ubuntu", "Remove-LocalUser -Name bob", "Remove-Service x", "Unregister-ScheduledTask -TaskName x -Confirm:$false", "Remove-Printer -Name x", "Get-CimInstance Win32_UserProfile | Remove-CimInstance", "Remove-CimInstance -InputObject $x",
+    "Remove-VM x", "Remove-AzResourceGroup -Name x", "Uninstall-WindowsOptionalFeature x", "cargo uninstall ripgrep", "pipx uninstall x", "uv pip uninstall requests", "uv tool uninstall ruff", "dotnet tool uninstall -g x", "conda env remove -n x", "conda remove numpy",
+    "npm r -g x", "npm unlink -g x", "bun remove -g x", "helm uninstall web", "gem uninstall rails", "flatpak uninstall x", "apk del nginx", "zypper remove x", "pacman -Rns nginx", "rpm -e nginx", "sudo dpkg --purge nginx",
+    "msiexec /qn REMOVE=ALL /i x.msi", "MsiExec.exe /I{AC76BA86} REMOVE=ALL /qn", "Invoke-Item 'C:\\\\Program Files\\\\App\\\\unins000.exe'", "explorer.exe 'C:\\\\Program Files\\\\App\\\\unins000.exe'", "cleanmgr /sagerun:1",
+  ])("gỡ: %s", (c) => { expect(classifyDanger(c, { cwd: CWD }).dangerous, c).toBe(true); });
+  it.each([
+    "cmd //c del report.docx", "timeout 5 rm a.txt", "nice -n 10 rm a.txt", "setsid rm a.txt", "stdbuf -oL rm a.txt", "busybox rm a.txt", "ionice -c 3 rm a.txt", "ls | xargs -I{} rm {}", "ls | xargs -n1 rm", "ls | xargs -n 1 -P 4 rm", "ls | parallel rm",
+    "find . -exec /bin/rm {} +", "find . -execdir rm {} \\\\;", "find . -name x -ok rm {} \\\\;", "fd -e log -x rm",
+    "> important.txt", ": > important.txt", "cat /dev/null > important.txt", "cp /dev/null important.txt", "$null > important.docx", "'' > a.txt", "'' | Set-Content a.txt", "Set-Content a.txt $null", "Clear-Item a.txt", "Out-File a.txt -InputObject $null",
+    "node -e \"require('fs').promises.rm('x',{recursive:true})\"", "node -e \"require('fs/promises').unlink('x')\"", "perl -e 'unlink \"a\"'", "ruby -e 'File.delete(\"a\")'",
+    "dropdb mydb", "prisma migrate reset --force", "npx prisma db push --force-reset", "supabase db reset", "heroku apps:destroy -a x", "pulumi destroy -y", "cdk destroy --force", "sls remove", "rails db:drop", "php artisan migrate:fresh",
+    "redis-cli flushall", "mongosh --eval 'db.users.drop()'", "mongosh --eval 'db.users.deleteMany({})'", "firebase firestore:delete --all-collections", "vercel remove my-app --yes", "netlify sites:delete",
+  ])("xóa: %s", (c) => { expect(classifyDanger(c, { cwd: CWD }).dangerous, c).toBe(true); });
+  it.each([
+    "timeout 30 npm test", "timeout /t 5", "nice -n 10 make build", "ls | xargs -n1 wc -l", "ls | xargs -I{} cat {}", "find . -exec grep -n x {} +", "> /dev/null", "echo hi > a.txt", ": > /dev/null", "cat a.txt > b.txt", 
+    "node -e \"console.log(1)\"", "npm r lodash", "npm uninstall lodash", "cargo build", "dotnet tool list -g", "conda list", "conda env list", "helm list", "pulumi preview", "prisma migrate dev", "supabase start", "heroku logs -a x", "vercel dev", "rails db:migrate", "php artisan migrate", "redis-cli get x",
+    "Remove-Variable x", "Remove-Module x", "Remove-Job 1", "Remove-PSDrive X", "Unregister-Event -SourceIdentifier x", "wsl --list", "pacman -Qs nginx", "rpm -qa", "apk add nginx", "msiexec /i app.msi /qn", "uv pip list", "cmd //c dir",
+  ])("không nguy hiểm: %s", (c) => { expect(classifyDanger(c, { cwd: CWD }).categories, c).toEqual([]); });
+});

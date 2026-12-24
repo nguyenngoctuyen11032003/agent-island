@@ -220,6 +220,13 @@ describe("gợi ý trả lời bằng giọng nói trên thẻ", () => {
       expect(overlay("en", stat(sess({ prompt: pr }))), reason).toContain(`Say “${en}” or “no”`);
     }
   });
+  it("đã từng trả lời bằng giọng thì chừa sẵn dòng gợi ý: gợi ý hiện ra không đẩy nút; thẻ chỉ bấm nút thì không chừa", async () => {
+    const { overlayHeight } = await import("../../src/main/cu/overlay");
+    const h = (o: Partial<CuPromptView>, reserve: boolean) => { const pr = prompt(o); return overlayHeight(stat(sess({ prompt: pr }), { prompt: pr }) as never, reserve); };
+    expect(h({}, true)).toBe(h({ voiceHint: true }, true));
+    expect(h({}, true)).toBe(h({}, false) + 24);
+    expect(h({ risk: "high", reasons: ["high:uac"] }, true)).toBe(h({ risk: "high", reasons: ["high:uac"] }, false));
+  });
   it("cửa sổ overlay cao thêm đúng một dòng khi có gợi ý (thanh tạm dừng giữ nguyên chiều cao)", async () => {
     const { overlayHeight } = await import("../../src/main/cu/overlay");
     const card = (o: Partial<CuPromptView>) => { const pr = prompt(o); return overlayHeight(stat(sess({ prompt: pr }), { prompt: pr }) as never); };

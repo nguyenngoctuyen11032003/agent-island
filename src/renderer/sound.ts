@@ -5,7 +5,7 @@
  */
 import { createCueDefer } from "../core/cue-defer";
 import { CUE_SAMPLE_RATE, renderCue, type CueSound } from "../core/cue-synth";
-import { subscribeAudioBusy } from "./audio-busy";
+import { markCue, subscribeAudioBusy, yieldSoftHolds } from "./audio-busy";
 
 let ctx: AudioContext | null = null;
 const audio = (): AudioContext => {
@@ -45,8 +45,10 @@ export function playCue(cue: CueSound, volume: number): () => void {
     gain.gain.value = Math.min(1, Math.max(0, volume));
     src.connect(gain).connect(c.destination);
     src.start();
+    markCue(performance.now() + (buffer.length / CUE_SAMPLE_RATE) * 1000);
     return () => {
       try {
+        markCue(performance.now() + 40);
         const t = c.currentTime;
         gain.gain.setValueAtTime(gain.gain.value, t);
         gain.gain.linearRampToValueAtTime(0, t + 0.03);
@@ -61,6 +63,7 @@ const queue = createCueDefer({
   setTimer: (fn, ms) => setTimeout(fn, ms),
   clearTimer: (h) => clearTimeout(h as ReturnType<typeof setTimeout>),
   play: playCue,
+  clearMic: yieldSoftHolds,
 });
 subscribeAudioBusy((busy) => queue.setBusy(busy));
 

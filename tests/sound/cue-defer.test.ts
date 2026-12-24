@@ -1,11 +1,12 @@
 // Hoãn âm báo khi mic đang thu hoặc máy đang đọc to (core/cue-defer.ts) và sổ "đang bận âm thanh" của giao diện.
 import { describe, expect, it } from "vitest";
 import { createCueDefer, CUE_SETTLE_MS } from "../../src/core/cue-defer";
-import { holdAudio, subscribeAudioBusy } from "../../src/renderer/audio-busy";
+import { holdAudio, subscribeAudioBusy, yieldSoftHolds } from "../../src/renderer/audio-busy";
 
 function rig() {
   const st = { now: 0, timers: [] as Array<{ at: number; fn: () => void; dead: boolean }>, played: [] as string[], stopped: [] as string[] };
   const q = createCueDefer({
+    clearMic: yieldSoftHolds,
     now: () => st.now,
     setTimer: (fn, ms) => { const t = { at: st.now + ms, fn, dead: false }; st.timers.push(t); return t; },
     clearTimer: (h) => { (h as { dead: boolean }).dead = true; },
@@ -83,5 +84,40 @@ describe("sổ bận âm thanh", () => {
     b();
     expect(seen).toEqual([false, true, false]);
     off();
+  });
+});
+
+describe("Live đang chờ nghe mà chưa ai nói: nhường mic cho âm báo", () => {
+  it("lượt nghe chưa có tiếng nói bị bỏ rồi âm mới phát", () => {
+    const { st, q } = rig();
+    let cancelled = 0;
+    const off = subscribeAudioBusy((b) => q.setBusy(b));
+    const release = holdAudio(() => { cancelled++; return true; });
+    q.request("need", 0.5);
+    expect([cancelled, st.played]).toEqual([1, ["need"]]);
+    release(); off();
+  });
+  it("đã nghe thấy tiếng nói thì thành bận thật: âm chờ tới khi lượt xong", () => {
+    const { st, q, advance } = rig();
+    const off = subscribeAudioBusy((b) => q.setBusy(b));
+    const release = holdAudio(() => false);
+    q.request("reminder", 0.5);
+    advance(60_000);
+    expect(st.played).toEqual([]);
+    release();
+    advance(CUE_SETTLE_MS);
+    expect(st.played).toEqual(["reminder"]);
+    off();
+  });
+  it("âm đang giữ sau lúc giọng đọc xong: tới hạn phát thì cũng lấy lại mic từ lượt nghe rỗng", () => {
+    const { st, q, advance } = rig();
+    const off = subscribeAudioBusy((b) => q.setBusy(b));
+    const tts = holdAudio();
+    q.request("done", 0.5);
+    tts();
+    const release = holdAudio(() => true);
+    advance(CUE_SETTLE_MS);
+    expect(st.played).toEqual(["done"]);
+    release(); off();
   });
 });

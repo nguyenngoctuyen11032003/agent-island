@@ -7,6 +7,7 @@
  */
 import { BrowserWindow, screen } from "electron";
 import { join } from "node:path";
+import { cuAsk } from "../../core/voice-approval";
 import { OVERLAY_HEIGHT, OVERLAY_WIDTH, physicalToDip, placeOverlay, scaledSize, type Corner, type CuStatusView } from "../../core/cu";
 import { secureWebPreferences } from "../security/web-prefs";
 import { displayMaps } from "./display-maps";
@@ -17,9 +18,10 @@ export { OVERLAY_WIDTH };
 /** Dòng gợi ý trả lời bằng giọng nói (một dòng chữ nhỏ + khoảng cách). */
 const VOICE_LINE = 24;
 
-export function overlayHeight(s: CuStatusView): number {
+/** `reserveVoice`: người dùng đang trả lời bằng giọng, chừa sẵn dòng gợi ý để nó hiện ra không đẩy nút đi dưới con trỏ. */
+export function overlayHeight(s: CuStatusView, reserveVoice = false): number {
   const p = s.prompt;
-  const say = p?.voiceHint ? VOICE_LINE : 0;
+  const say = p?.voiceHint || (reserveVoice && p && cuAsk(p).tier !== "button") ? VOICE_LINE : 0;
   if (p?.kind === "propose") return OVERLAY_HEIGHT.propose + say;
   if (!s.session) return OVERLAY_HEIGHT.hidden;
   if (s.session.state === "stopped") return OVERLAY_HEIGHT.stopped;
@@ -41,6 +43,7 @@ export function createOverlayPort(o: { url: string; preload?: string; textScale?
   let corner: Corner = "top-right";
   let last: CuStatusView | null = null;
   let loaded = false;
+  let voiceSeen = false;
   let baseH: number = OVERLAY_HEIGHT.pill; // chiều cao CHƯA nhân cỡ chữ của lần render gần nhất
 
   const alive = (w: BrowserWindow | null): w is BrowserWindow => !!w && !w.isDestroyed();
@@ -76,7 +79,8 @@ export function createOverlayPort(o: { url: string; preload?: string; textScale?
   return {
     render(s) {
       last = s;
-      const h = overlayHeight(s);
+      voiceSeen ||= s.prompt?.voiceHint === true;
+      const h = overlayHeight(s, voiceSeen);
       if (h === 0) { if (alive(win) && win.isVisible()) win.hide(); return; }
       const w = ensure();
       baseH = h;

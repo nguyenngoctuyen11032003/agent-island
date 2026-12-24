@@ -35,8 +35,14 @@ export interface VoiceAsk {
 }
 
 export type Category = NonNullable<VoiceAsk["category"]>;
-/** Loại việc mà lời duyệt của thẻ máy phải nói kèm (null = không cần). */
-export const askCategory = (reasons: readonly string[]): Category | null => (["send", "delete", "purchase"] as const).find((x) => reasons.includes(`high:${x}`)) ?? null;
+/**
+ * Loại việc mà lời duyệt của thẻ máy phải nói kèm (null = không cần). Thả tệp sang chỗ khác là gửi; xóa vĩnh viễn, đóng mất dữ liệu, gõ lệnh phá hủy
+ * là xóa: một tiếng "đồng ý" trơn (tivi, người bên cạnh) không được đủ.
+ */
+export const askCategory = (reasons: readonly string[]): Category | null => {
+  const has = (...r: string[]): boolean => r.some((x) => reasons.includes(`high:${x}`));
+  return has("send") ? "send" : has("delete") ? "delete" : has("purchase") ? "purchase" : has("drop") ? "send" : has("data-loss", "danger-text") ? "delete" : null;
+};
 
 export function cuAsk(p: Pick<CuPromptView, "id" | "kind" | "risk" | "reasons" | "preview" | "textLength">): VoiceAsk {
   const base = { id: `cu:${p.id}`, source: "cu" as const };
@@ -58,14 +64,17 @@ const SHELL_TOOL = /bash|powershell|shell|exec|command|terminal/i;
 /** Công cụ dựng sẵn của Claude Code/Codex: mọi tên khác là công cụ ngoài (MCP, mạng…), làm được gì thì app không biết. */
 const BUILTIN_TOOL = /^(?:Read|Glob|Grep|LS|Edit|MultiEdit|Write|NotebookEdit|NotebookRead|Bash|BashOutput|PowerShell|KillShell|WebFetch|WebSearch|TodoWrite|Task|Agent|TaskOutput|Monitor|EnterPlanMode|ExitPlanMode|AskUserQuestion|shell|edit|apply_patch)$/i;
 /** Công cụ ngoài có dấu hiệu gửi/xóa/trả tiền (theo tên hoặc nội dung xin phép). */
-const OUTWARD = /send|post|reply|forward|delete|trash|remove|share|pay|purchase|create|publish|invite|gửi|xóa|xoá|đăng/i;
+const OUTWARD = /send|post|reply|forward|delete|trash|remove|share|pay|purchase|create|publish|invite|gửi|xóa|xoá|gỡ|đăng/i;
+/** Động từ chuyển tiền / hủy / thực thi trong TÊN công cụ, so cả từ ("dropbox", "list_transfers" không tính). */
+const RISKY_WORD = /^(?:transfer|withdraw|charge|drop|destroy|purge|wipe|erase|uninstall|revoke|merge|truncate|execute|dispatch|nhan|chuyen|rut)$/;
+const risky = (tool: string): boolean => tool.replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase().split(/[^a-z0-9]+/).some((w) => RISKY_WORD.test(w));
 
 /** Thẻ quyền của chế độ làm việc. Nguy hiểm, chạm bí mật, công cụ ngoài gửi/xóa, hoặc nhiều thẻ cùng chờ: chỉ bấm nút (nói "thôi" vẫn bỏ được). */
 export function permAsk(items: readonly PermItem[]): VoiceAsk | null {
   if (!items.length) return null;
   const id = `perm:${items.map((i) => i.permId).join(",")}`, only = items.length === 1 ? items[0]! : null;
   const outside = !!only && !BUILTIN_TOOL.test(only.tool);
-  const tier: ApprovalTier = !only || only.danger || SECRETS.test(only.summary) || (outside && OUTWARD.test(`${only.tool} ${only.summary}`)) ? "button" : outside || SHELL_TOOL.test(only.tool) ? "strict" : "explicit";
+  const tier: ApprovalTier = !only || only.danger || SECRETS.test(only.summary) || (outside && (OUTWARD.test(`${only.tool} ${only.summary}`) || risky(only.tool))) ? "button" : outside || SHELL_TOOL.test(only.tool) ? "strict" : "explicit";
   return { id, source: "perm", tier };
 }
 

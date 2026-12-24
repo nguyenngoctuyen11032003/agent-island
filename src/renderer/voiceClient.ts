@@ -160,6 +160,8 @@ export interface RecordOpts {
   preMs?: number;
   /** Dừng theo nội dung: câu trọn ý dừng sớm, câu còn dở được chờ lâu hơn (nói trực tiếp). Không bật cho đọc chính tả/ghi chú. */
   smart?: boolean;
+  /** Lượt Live đang chờ (phiên mở sẵn): chưa nghe ra tiếng nói thì âm báo của island được lấy lại mic (lượt bị hủy, vòng Live mở lại). */
+  yieldable?: boolean;
 }
 
 /**
@@ -173,7 +175,7 @@ export async function record(p: MicPrefs, onLevel: (l: number) => void, opts: Re
   void window.island.invoke("voice:warm").catch(() => {});
   const shared = opts.session && !opts.session.closed ? opts.session : null;
   // Đang thu một lượt: âm báo của island chờ (không lọt vào bản ghi). Nhả khi lượt kết thúc (xong hoặc hủy).
-  const release = holdAudio();
+  const release = holdAudio(shared && opts.yieldable ? () => { if (turn.heard) return false; finish(true); return true; } : undefined);
   const session = shared ?? await MicSession.open(p).catch((e) => { release(); throw e; });
   const rate = session.rate;
   const chunks: Float32Array[] = [];
@@ -288,17 +290,20 @@ export function useVoice(onText: (text: string, meta?: { lowTrust: boolean; long
   const cancel = abort;
   useEffect(() => abort, [abort]);
 
-  const start = useCallback(async (problemTexts: { micDenied: string; micMissing?: string; noSpeech: string }, opts: { session?: MicSession | null; preMs?: number; /** Dừng theo nội dung câu (ra lệnh); đọc chính tả thì không. */ smart?: boolean } = {}) => {
+  const start = useCallback(async (problemTexts: { micDenied: string; micMissing?: string; noSpeech: string }, opts: { session?: MicSession | null; preMs?: number; /** Dừng theo nội dung câu (ra lệnh); đọc chính tả thì không. */ smart?: boolean; yieldable?: boolean } = {}) => {
     if (busy.current) return;
     busy.current = true; opening.current = true;
     const g = gen.current;
     const stale = () => g !== gen.current;
     let own: MicSession | null = null;
+    let opened = () => {};
     try {
       const live = opts.session && !opts.session.closed ? opts.session : null;
       const prefs = live ? { mic: "", noise: false } : await window.island.invoke<MicPrefs>("voice:prefs").catch(() => ({ mic: "", noise: false }));
       if (stale()) return;
       if (!live) {
+        // Giữ âm báo từ đây: nó không được đè lên tiếng bíp "nói đi" rồi bị cắt giữa chừng khi mic bắt đầu ghi.
+        opened = holdAudio();
         // Phím tắt / nút mic: mở mic (mất 0,3–1 s) XONG mới báo "nói đi" bằng một tiếng bíp ngắn, rồi mới ghi —
         // trước đây không có tín hiệu nào nên người dùng nói ngay khi island mở và mất chữ đầu câu.
         try { own = await MicSession.open(prefs); }
@@ -310,8 +315,9 @@ export function useVoice(onText: (text: string, meta?: { lowTrust: boolean; long
       }
       let h: RecordHandle;
       const gate = new LevelGate();
-      try { h = await record(prefs, (l) => { const v = gate.push(l, performance.now()); if (v !== null) levelStore.set(v); }, { session: live ?? own, preMs: live ? opts.preMs : PRE_OWN_MS, smart: !!live || opts.smart === true, speculate: speculateOn() ? (wav) => window.island.invoke<TranscribeReply>("voice:transcribe", wav) : undefined }); }
+      try { h = await record(prefs, (l) => { const v = gate.push(l, performance.now()); if (v !== null) levelStore.set(v); }, { session: live ?? own, preMs: live ? opts.preMs : PRE_OWN_MS, smart: !!live || opts.smart === true, yieldable: opts.yieldable, speculate: speculateOn() ? (wav) => window.island.invoke<TranscribeReply>("voice:transcribe", wav) : undefined }); }
       catch { if (!stale()) onProblem(problemTexts.micDenied); return; }
+      opened(); // record() đã tự giữ
       if (stale()) { h.cancel(); return; }
       opening.current = false;
       handle.current = h;
@@ -330,7 +336,7 @@ export function useVoice(onText: (text: string, meta?: { lowTrust: boolean; long
       if (!r.ok) onProblem(r.message ?? "Voice error");
       else if (r.text) { if (r.lowTrust) onText(r.text, { lowTrust: true, ...(r.longOnly ? { longOnly: true } : {}) }); else onText(r.text); }
       else onProblem(problemTexts.noSpeech);
-    } finally { own?.close(); if (!stale()) { busy.current = false; opening.current = false; } }
+    } finally { opened(); own?.close(); if (!stale()) { busy.current = false; opening.current = false; } }
   }, [onText, onProblem]);
 
   return { state, levelStore, start, stop, cancel, heard };

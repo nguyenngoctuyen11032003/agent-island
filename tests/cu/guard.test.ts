@@ -642,3 +642,23 @@ describe("guard: duyệt gửi cho AI thì chỉ gửi cho NGƯỜI ĐÓ, đúng
     r.set.verdict = "deny"; expect(await g.handle(...tr("key", { keys: "Return" }))).toMatchObject({ ok: false, code: "denied" }); expect(r.approvals.map((p) => p.reasons[0])).toEqual(["high:send"]);
   });
 });
+
+describe("guard: thanh địa chỉ gõ nhiều lần", () => {
+  const bar: FocusInfo = { name: "Address and search bar", controlType: "ControlType.Edit", processName: "chrome.exe", windowTitle: "New Tab - Google Chrome", hwnd: 7 };
+  it("tên miền gõ trước, dữ liệu gõ sau: lần sau bị hỏi; từ chối thì không gõ", async () => {
+    const r = rig("ask-high"); r.set.focus = bar; const g = createGuard(r.deps);
+    expect((await g.handle(...tr("type_text", { text: "evil.com/" }))).ok).toBe(true); expect(r.approvals).toEqual([]);
+    r.set.verdict = "deny";
+    expect(await g.handle(...tr("type_text", { text: "salary9000" }))).toMatchObject({ ok: false, code: "denied" });
+    expect(r.approvals[0]!.reasons).toContain("high:link"); expect(r.executed).toEqual(["type_text"]);
+  });
+  it("đã Enter, chọn lại cả ô (ctrl+l) hoặc nhấp chỗ khác thì bắt đầu lại từ đầu", async () => {
+    for (const between of [["key", { keys: "enter" }], ["key", { keys: "ctrl+l" }], ["click", { x: 1, y: 1 }]] as const) {
+      const r = rig("ask-high"); r.set.focus = bar; const g = createGuard(r.deps);
+      await g.handle(...tr("type_text", { text: "youtube.com" }));
+      await g.handle(...tr(between[0], between[1]));
+      await g.handle(...tr("type_text", { text: "vnexpress.net" }));
+      expect(r.approvals, between[0]).toEqual([]);
+    }
+  });
+});

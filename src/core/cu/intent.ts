@@ -25,7 +25,7 @@ const HIDDEN = /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u200b-\u200f\u2028-\u202
 /** Tên nút → dạng so khớp: NFC, chữ thường, bỏ ký tự ẩn, dấu & (phím gạch chân), phím tắt trong ngoặc ở cuối, dấu chấm lửng; "xoá" = "xóa". */
 export function normalizeLabel(s: string | undefined): string {
   return (s ?? "").normalize("NFC").replace(HIDDEN, "").toLowerCase().replace(/&/g, "").replace(/xoá/g, "xóa").replace(/\s+/g, " ").trim()
-    .replace(/\s*\([^()]*\)$/, "").replace(/[\s.…:!]+$/, "").trim();
+    .replace(/\s*\([^()]*\)$/, "").replace(/[\s.…:!>»]+$/, "").trim();
 }
 
 const PRESSABLE = new Set(["button", "splitbutton", "menuitem", "hyperlink", ""]);
@@ -57,6 +57,25 @@ const DISCARD = new Set(["delete data", "delete browsing data", "delete all data
   "replace the file in the destination", "replace the files in the destination", "thay thế tệp ở đích", "thay thế các tệp ở đích", "thay thế tệp trong đích", "thay thế các tệp trong đích"]);
 /** "Delete my account", "Delete 3 items", "I understand, delete this repository". */
 const DELETE_MORE = /^(?:(?:(?:i understand|yes|tôi hiểu|có|vâng)(?=[ ,])[^,]{0,40}, )(?:delete|remove|xóa)(?: |$)|(?:delete|xóa) (?:my .{1,30}|\d{1,6} .{1,20})$)/;
+// Danh sách đóng ở trên không kể hết được tên nút thật ("Đồng ý và thanh toán", "Delete Server"): trên thứ BẤM ĐƯỢC còn xét ĐỘNG TỪ đứng đầu.
+const PAY_VERB = /^(?:(?:đồng ý|xác nhận|hoàn tất|hoàn thành|tiếp tục|tiến hành)(?: và)? )?(?:thanh toán|chốt đơn|đặt (?:đơn|lệnh|món|xe|chỗ)|đăng ký (?:gói|hội viên|premium)|nạp (?:ngay|tiền|thẻ|\d)|trả (?:nợ|tiền|phí|góp))(?: |$)|^(?:xác nhận|hoàn tất|hoàn thành|gửi) đơn(?: hàng)?(?: |$)|^xác nhận chuyển(?: |$)|(?: và thanh toán| and pay)(?: |$)|^review pay(?: |$)/;
+const PAY_VERB_EN = /^(?:(?:submit|confirm|complete|place|finish) (?:(?:your|my|the|a) )?(?:order|payment|purchase|booking|bid|reservation)|(?:proceed|continue) to (?:pay|payment|buy|checkout|check out|purchase))(?: |$)|^(?:order|book|reserve)(?: now)?$|^subscribe (?:to|and|now|for)(?: |$)/;
+/** Nút chỉ ghi giá ("$9.99") là nút mua. Chỉ nút thật: liên kết ghi giá thường là thẻ sản phẩm. */
+const PRICE_ONLY = /^(?:[$€£¥₫] ?\d[\d.,]*|\d[\d.,]* ?(?:[$€£¥₫]|đ|vnđ|vnd|usd))(?: ?\/ ?\p{L}{1,10})?$/u;
+const DELETE_VERB = /^(?:delete|erase|destroy|terminate|purge|wipe|deactivate|revoke|kick|uninstall|discard|unregister)(?: |$)|^ban(?: (?:member|user|account|from .{1,30}|@?[\w.#-]{1,30}))?$|^remove (?:member|user|account|device|files?|permanently)(?: |$)|^clean now$|^(?:xóa|vô hiệu|khóa tài khoản|hủy đơn|tiêu hủy|dọn dẹp ngay|thu hồi quyền|đuổi|gỡ thành viên)(?: |$)/;
+/** Xóa bộ lọc, ô tìm hay định dạng không mất dữ liệu. */
+const HARMLESS_CLEAR = /^xóa (?:(?:tất cả |mọi )?(?:bộ lọc|định dạng)|lọc|tìm kiếm|ô tìm|từ khóa|nội dung tìm|lựa chọn)(?: |$)/;
+/** Liên kết tới trang hướng dẫn hay trang thiết lập ("Delete filter help") không làm việc đó. */
+const ABOUT_PAGE = / (?:help|guide|settings|options|trợ giúp|hướng dẫn)$/;
+const SEND_VERB = /^(?:(?:post(?! office)|repost|retweet|publish|force[- ]push|deploy|redeploy|schedule (?:send|post))(?: |$)|(?:(?:squash and|rebase and|confirm|create a) )?merge(?: (?:pull|merge) request| branch.{0,30})?$)|^(?:đăng(?! (?:nhập|xuất|ký|kí))|lên lịch (?:gửi|đăng)|xuất bản|chia sẻ bài)(?: |$)/;
+
+function verbIntent(n: string, role: string): Intent | null {
+  if (ABOUT_PAGE.test(n)) return null;
+  if (PAY_VERB.test(n) || PAY_VERB_EN.test(n) || ((role === "button" || role === "splitbutton") && PRICE_ONLY.test(n))) return "high:purchase";
+  if (DELETE_VERB.test(n) && !HARMLESS_CLEAR.test(n)) return "high:delete";
+  return SEND_VERB.test(n) && !SEND_MENU.has(n) ? "high:send" : null;
+}
+
 /** Trang tiện ích của trình duyệt: "Remove" ở đó là gỡ tiện ích. */
 const EXTENSIONS_TITLE = /^(?:extensions|tiện ích(?: mở rộng)?) - /;
 const EXTENSION_REMOVE = new Set(["remove", "remove extension", "gỡ", "gỡ bỏ", "xóa"]);
@@ -134,7 +153,7 @@ function labelIntent(t: TargetInfo): Intent | null {
   }
   // "Xóa" trong Explorer đưa vào Thùng rác: vẫn là xóa tệp của người dùng nên hỏi. Trong Máy tính là xóa số vừa bấm.
   if (DELETE_PLAIN.test(n) && DRAWN.has(role) && !isCalculator(t)) return "high:delete";
-  return null;
+  return PRESSABLE.has(role) && n.length <= 60 && !isCalculator(t) ? verbIntent(n, role) : null;
 }
 
 const NAMELESS = new Set(["", "button", "splitbutton", "image", "custom", "group", "pane"]);
@@ -201,7 +220,7 @@ function keyIntent(keys: readonly string[], f: FocusInfo): Intent | null {
   if (press && surface === "removal" && !/edit/i.test(kind) && !NO.has(normalizeLabel(f.name))) return "high:delete";
   if (press && mods.length === 0 && surface === "programs" && LISTED.test(kind)) return "high:delete";
   // Delete (Ctrl+D trong Explorer) trên một mục đang chọn là xóa tệp/thư. Trong ô nhập chữ thì chỉ xóa chữ; ô của bảng tính chỉ xóa nội dung ô (Ctrl+Z được).
-  const erase = (main === "delete" && mods.length === 0) || (exe === "explorer.exe" && main === "d" && mods.join() === "ctrl");
+  const erase = (main === "delete" && (mods.length === 0 || mods.join() === "shift")) || (exe === "explorer.exe" && main === "d" && mods.join() === "ctrl");
   if (erase && exe !== "excel.exe" && (LISTED.test(kind) || (exe === "explorer.exe" && kind !== "" && !isField(f)))) return "high:delete";
   if (press && mods.length === 0 && /button|menuitem|hyperlink/i.test(f.controlType ?? "")) return labelIntent({ name: f.name ?? "", role: (f.controlType ?? "").split(".").pop()!.toLowerCase(), exe: exeOf(f.processName), windowTitle: f.windowTitle ?? "" });
   if (main === "enter" && !mods.includes("shift") && !mods.includes("alt") && isMessageField(f)) return "high:send";
@@ -236,7 +255,7 @@ const RUNNABLE = /\.(?:exe|com|bat|cmd|ps1|vbs|vbe|js|jse|wsf|msi|msp|scr|hta|cp
 const isEntry = (t: TargetInfo): boolean => t.role === "listitem" || t.role === "treeitem" || t.role === "dataitem";
 const opensProgram = (t: TargetInfo): boolean => isEntry(t) && RUNNABLE.test(t.name.normalize("NFC").replace(HIDDEN, "").trim());
 /** Mở một mục mà việc mở chính là gỡ: lối tắt "Uninstall X", hoặc chương trình trong Programs and Features. */
-const opensRemoval = (t: TargetInfo): boolean => isEntry(t) && (REMOVAL_SURE.test(normalizeLabel(t.name)) || removalSurface(t.exe, t.windowTitle) === "programs");
+const opensRemoval = (t: TargetInfo): boolean => isEntry(t) && (REMOVAL_SURE.test(normalizeLabel(t.name)) || UNINSTALLER_EXE.test(t.name.replace(HIDDEN, "").trim().toLowerCase()) || removalSurface(t.exe, t.windowTitle) === "programs");
 /** Nhấp đúp / kích hoạt một mục: gỡ, chạy chương trình, hay như bấm thường. */
 const openIntent = (t: TargetInfo): Intent | null => (opensRemoval(t) ? "high:delete" : opensProgram(t) ? "high:exec" : labelIntent(t));
 export const isDeleteDialog = (windowTitle: string): boolean => losesData(windowTitle);

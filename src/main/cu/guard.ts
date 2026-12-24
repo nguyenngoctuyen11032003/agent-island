@@ -5,7 +5,7 @@
  * Hành động chạy TUẦN TỰ (hàng đợi một chỗ). Mọi phụ thuộc (phiên, thực thi, thẻ duyệt, nhật ký, đồng hồ) được truyền vào để kiểm được không cần Electron.
  */
 import type { CuAction, CuAuditRecord, CuErrorCode, CuImage, CuPromptView, CuResult, FocusInfo, PauseReason, Risk, SessionLevel, StopReason, TargetInfo } from "../../core/cu";
-import { appLabel, editsBeforeSend, isMessageField, onlineService, budgetStatus, classifyAction, describeAction, describeStepLine, drawCost, narrateAction, needsApproval, normalizeLabel, parseToolCall, pointerVerb, previewText, RATE_WAIT_MAX_MS, typedTextOf, RateLimiter, sanitizeLine, stepCost, targetWords, type BudgetLimits, type CuSession, type Lang } from "../../core/cu";
+import { appLabel, isAddressBar, editsBeforeSend, isMessageField, onlineService, budgetStatus, classifyAction, describeAction, describeStepLine, drawCost, narrateAction, needsApproval, normalizeLabel, parseToolCall, pointerVerb, previewText, RATE_WAIT_MAX_MS, typedTextOf, RateLimiter, sanitizeLine, stepCost, targetWords, type BudgetLimits, type CuSession, type Lang } from "../../core/cu";
 
 export type ExecOutcome = { text: string; image?: CuImage };
 
@@ -177,6 +177,20 @@ export function createGuard(d: GuardDeps): Guard {
    * mô hình có thể chọn nhầm cửa sổ (từng gõ và gửi tin trong Zalo thật khi đích là ứng dụng khác). Phiên mới thì xin lại từ đầu.
    */
   let granted: { sid: string; apps: Set<string> } | null = null;
+  /** Chữ đã gõ vào thanh địa chỉ mà chưa Enter: địa chỉ mang dữ liệu có thể được gõ rời từng mảnh, mỗi mảnh trông vô hại. */
+  let bar: { sid: string; hwnd: number; text: string } | null = null;
+  const inBar = (sess: CuSession, action: CuAction, f: FocusInfo | null): FocusInfo | null =>
+    action.type === "type_text" && f && isAddressBar(f) && bar && bar.sid === sess.id && bar.hwnd === (f.hwnd ?? 0) ? { ...f, typedBefore: bar.text } : f;
+  /** Sau một hành động đã chạy. Enter, Esc, chọn lại cả ô, đổi thẻ hay nhấp chỗ khác thì ô không còn là chuỗi đang dở. */
+  const noteBar = (sess: CuSession, action: CuAction, f: FocusInfo | null): void => {
+    if (action.type === "type_text") {
+      const text = f && isAddressBar(f) ? ((f.typedBefore ?? "") + action.text).split(/\r?\n/).at(-1)!.slice(-2000) : "";
+      bar = text ? { sid: sess.id!, hwnd: f!.hwnd ?? 0, text } : null;
+    } else if (action.type === "key" || action.type === "hold_key") {
+      const combos = action.type === "key" ? [action.keys, ...action.then] : [action.keys];
+      if (combos.some((c) => c.some((k) => k === "enter" || k === "esc" || k === "tab" || k === "f6") || ((c.includes("ctrl") || c.includes("alt")) && c.some((k) => ["a", "l", "d", "t", "w", "tab"].includes(k))))) bar = null;
+    } else if (action.type === "click" || action.type === "drag" || action.type === "mouse_button" || action.type === "ui_invoke" || action.type === "ui_set_value" || action.type === "focus_window" || action.type === "open_app") bar = null;
+  };
   const apps = (sess: CuSession): Set<string> => { if (granted?.sid !== sess.id) granted = { sid: sess.id, apps: new Set() }; return granted!.apps; };
 
   /** Cổng phiên: null nếu được chạy tiếp, ngược lại là kết quả lỗi. */
@@ -214,7 +228,7 @@ export function createGuard(d: GuardDeps): Guard {
     const needsFocus = action.type === "type_text" || action.type === "key" || action.type === "hold_key" || action.type === "click" || action.type === "mouse_button" || action.type === "drag" || action.type === "draw" || action.type === "ui_invoke" || action.type === "ui_set_value";
     let focus: FocusInfo | null = null;
     show("go"); // dấu chỉ đi trước trong lúc còn đọc ô đang chọn và xét rủi ro
-    if (needsFocus) focus = await readFocus(d.executor, d.sleep);
+    if (needsFocus) focus = inBar(sess, action, await readFocus(d.executor, d.sleep));
     if (focus?.secureDesktop) { d.stop("secure-desktop"); return fail("secure-desktop", "A secure desktop (UAC / lock screen) is showing. Computer control cannot and must not operate it; the session was stopped. Tell the user."); }
     const typed = typedTextOf(action);
     const textLength = typed !== null ? Array.from(typed).length : undefined;
@@ -303,19 +317,20 @@ export function createGuard(d: GuardDeps): Guard {
       const f2 = await readFocus(d.executor, d.sleep);
       if (f2?.secureDesktop) { d.stop("secure-desktop"); return fail("secure-desktop", "A secure desktop (UAC / lock screen) is showing; the session was stopped. Tell the user."); }
       const was = target;
+      const seenNow = inBar(sess, action, f2);
       try { target = await readTarget(); } catch (e) { const x = e as ExecError; audit("error", false, x.code); d.current(null); return fail(x.code, x.message); }
       // Nút dưới điểm nhấp đã thành nút khác trong lúc chờ duyệt (danh sách dồn lên, hộp thoại hiện ra): người dùng chưa duyệt cho nút này.
       const high = a.risk.risk === "high";
       const differs = (): boolean => !!was && (target ? was.exe !== target.exe || was.drop?.exe !== target.drop?.exe || (high && normalizeLabel(was.name) !== normalizeLabel(target.name)) : high && was.name !== "");
       if (differs()) { await d.sleep(150); target = await readTarget().catch(() => target); } // ứng dụng bận trả tên chậm một nhịp: đọc lại một lần trước khi kết luận
-      const na = assess(f2);
+      const na = assess(seenNow);
       let now: Scene | null = null;
       if (seen) { const was2 = focus; focus = f2; now = sceneOf(f2, target, await readOutgoing()); focus = was2; }
       const swapped = differs() || (!!seen && !!now && !sameScene(seen, now));
       if (swapped && RANK[na.risk.risk] < RANK[a.risk.risk]) { audit("blocked", false, "focus-changed"); d.current(null); return fail("focus-changed", "What is under that point is no longer the control the user approved (the page or window changed while they were deciding), so it was NOT performed. Take a screenshot and look again."); }
       if (!swapped && sameTarget(focus, f2) && RANK[na.risk.risk] <= RANK[a.risk.risk] && (!na.hide || a.hide)) { approvedScene = now; break; }
       if (reasked) return changed(exeOf(focus) || (focus?.windowTitle ?? ""), exeOf(f2) || (f2?.windowTitle ?? ""));
-      reasked = true; focus = f2; a = na;
+      reasked = true; focus = seenNow; a = na;
       if (a.risk.risk === "blocked") { audit("blocked", false, a.risk.reasons[0]); return fail("blocked", `This action is blocked for safety (${a.risk.reasons[0] ?? "blocked"}) and cannot be approved. Choose another way or ask the user to do it themselves.`); }
       decision = needsApproval(a.risk.risk, sess.level as SessionLevel);
       first = decision === "run" && newApp();
@@ -381,6 +396,7 @@ export function createGuard(d: GuardDeps): Guard {
     try {
       const out = await d.executor.execute(action, o.image && !o.signal ? undefined : { ...(o.image ? {} : { image: false }), ...(o.signal ? { signal: o.signal } : {}) });
       audit(how, true);
+      noteBar(sess, action, focus);
       if (action.type === "mouse_button") { holding = action.down; heldIn = action.down ? target?.exe || exeOf(focus) : ""; } else if (action.type === "click" || action.type === "drag" || action.type === "draw") holding = false;
       return { ok: true, text: out.text, ...(out.image ? { image: out.image } : {}) };
     } catch (e) {

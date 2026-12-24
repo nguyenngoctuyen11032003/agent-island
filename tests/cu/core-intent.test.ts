@@ -224,3 +224,35 @@ describe("nút trả tiền/xóa/ghi đè mà mức chỉ hỏi việc cao từn
       expect(classifyAction(click, null, t).risk, `${t.name} | ${t.windowTitle}`).toBe("medium");
   });
 });
+
+describe("mức chỉ hỏi việc cao: nút trả tiền, xóa, đăng theo ĐỘNG TỪ đứng đầu, không chỉ theo danh sách đóng", () => {
+  const press = (name: string, exe = "chrome.exe", role = "button", title = "Trang - Google Chrome") => classifyAction(click, { processName: exe, windowTitle: title, controlType: "ControlType.Pane" }, on(name, role, exe, title));
+  const must = (intent: string, names: string[], exe?: string) => { for (const n of names) expect(press(n, exe), n).toMatchObject({ risk: "high", reasons: expect.arrayContaining([intent]) }); };
+  it("trả tiền, đặt đơn", () => {
+    must("high:purchase", ["Đồng ý và thanh toán", "Xác nhận và thanh toán", "Hoàn tất thanh toán", "Xác nhận đơn hàng", "Hoàn tất đơn hàng", "Chốt đơn", "Đặt đơn", "Đặt lệnh", "Đặt món", "Đặt xe", "Đăng ký gói", "Nạp ngay", "Xác nhận chuyển", "Trả nợ",
+      "Submit order", "Order", "Proceed to payment", "Continue to payment", "Proceed to Buy", "Subscribe and pay", "Subscribe to Premium", "Confirm booking", "Place bid", "Reserve", "Book"]);
+    must("high:purchase", ["$9.99", "29.000 ₫"], "applicationframehost.exe");
+  });
+  it("xóa, phá hủy, khóa", () => {
+    must("high:delete", ["Delete Server", "Delete channel", "Delete database", "Delete all messages", "Delete for everyone", "Delete account and data", "Delete branch", "Delete workspace", "Discard draft ‪(Ctrl-Shift-D)‬",
+      "Deactivate account", "Terminate", "Destroy", "Erase", "Revoke", "Kick", "Ban Member", "Remove member", "Remove account", "Clean now", "Dọn dẹp ngay", "Xóa bỏ", "Xóa khỏi thiết bị", "Xóa tài liệu", "Xóa ở phía tôi", "Hủy đơn hàng", "Khóa tài khoản", "Vô hiệu hóa tài khoản"]);
+  });
+  it("đăng, gửi đi, việc không rút lại được", () => {
+    must("high:send", ["Post your reply", "Repost", "Retweet", "Schedule send", "Lên lịch gửi", "Đăng video", "Đăng Story", "Đăng lại", "Merge pull request", "Confirm merge", "Squash and merge", "Publish release", "Force push", "Deploy to production", "Chia sẻ bài viết"]);
+  });
+  it("không hỏi thừa: liên kết xem, nút xóa bộ lọc hay định dạng, đăng nhập, chữ không bấm được", () => {
+    for (const n of ["Đăng nhập", "Đăng xuất", "Đăng ký", "Xóa bộ lọc", "Xóa tìm kiếm", "Xóa định dạng", "Xóa mọi định dạng", "Phương thức thanh toán", "Lịch sử thanh toán", "Đơn hàng của tôi", "Mua sắm", "Order history", "Sort order", "Payment methods", "Posts", "Post office", "Merge cells", "Ban quản trị", "Booking details", "Books", "Nạp lại trang", "Chuyển đổi"]) expect(press(n), n).toMatchObject({ risk: "medium" });
+    for (const n of ["Delete channel settings help", "Đăng video là gì"]) expect(press(n, "chrome.exe", "text"), n).toMatchObject({ risk: "medium" });
+    expect(press("$9.99", "chrome.exe", "hyperlink")).toMatchObject({ risk: "medium" });
+    expect(press("Uninstall history", "notepad.exe", "tabitem")).toMatchObject({ risk: "medium" });
+  });
+  it("nút đi tiếp có mũi tên (\"Next >\") trong trình gỡ cài đặt", () => { expect(classifyAction(click, null, on("Next >", "button", "unins000.exe", "Zalo Uninstall")).reasons).toContain("high:delete"); });
+  it("Shift+Delete trên tệp đang chọn là XÓA (vĩnh viễn), lời duyệt phải nói rõ xóa", () => {
+    const f: FocusInfo = { processName: "explorer.exe", windowTitle: "Downloads", controlType: "ControlType.ListItem", name: "a.docx" };
+    expect(classifyAction(key("shift+Delete"), f).reasons).toContain("high:delete");
+  });
+  it("nhấp đúp chương trình gỡ cài đặt là xóa, không chỉ là chạy chương trình", () => {
+    const f: FocusInfo = { processName: "explorer.exe", windowTitle: "App", controlType: "ControlType.List" };
+    for (const n of ["unins000.exe", "uninstall.exe", "Uninstall Zalo.exe"]) expect(classifyAction(act("computer", { action: "double_click", coordinate: [1, 1] }), f, on(n, "listitem", "explorer.exe", "App")).reasons, n).toContain("high:delete");
+  });
+});

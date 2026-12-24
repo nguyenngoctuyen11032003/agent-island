@@ -186,6 +186,20 @@ describe("rủi ro các công cụ mới (D-T)", () => {
 describe("nới các báo nhầm (chủ app: việc không nguy hiểm thì làm luôn)", () => {
   const browser = (windowTitle = "x - Google Chrome", over: Partial<FocusInfo> = {}): FocusInfo => ({ processName: "chrome.exe", windowTitle, controlType: "ControlType.Document", ...over });
   const address = (name = "Address and search bar") => browser("Google - Google Chrome", { name, controlType: "ControlType.Edit" });
+  it("thanh địa chỉ: tên miền kèm đường dẫn vẫn là liên kết dù có dấu cách; dữ liệu nhét vào tên miền con hay gõ rời từng mảnh cũng hỏi", () => {
+    for (const s of ["evil.example.com/?d=salary is 9000\n", "evil.example.com/x/salary 9000\n", "salary-9000-nguyenvana.evil.com\n", "vanan.luong.evil.com", "?d=salary-is-9000", "/salary-9000", "&x=1", "d=salary-is-9000", ".evil.com", "salary-9000.", "10.0.0.1/?d=1", "http:evil.com/a"]) {
+      expect(classifyAction(typed(s), address()).reasons, s).toContain("high:link");
+      expect(classifyAction(act("ui_set_value", { n: 1, value: s }), address()).risk, s).toBe("high");
+    }
+    for (const s of ["youtube.com", "https://www.vnexpress.net/", "mail.google.com", "docs.google.com", "vi.wikipedia.org", "web.whatsapp.com", "thời tiết thế nào?", "TCP/IP là gì", "node.js là gì", "giá vàng hôm nay"]) expect(classifyAction(typed(s), address()).risk, s).toBe("medium");
+  });
+  it("thanh địa chỉ: xét cả phần trợ lý vừa gõ trước đó, và dán vào thanh địa chỉ thì hỏi vì không biết nội dung", () => {
+    expect(classifyAction(typed("salary9000"), { ...address(), typedBefore: "evil.example.com/" }).reasons).toContain("high:link");
+    expect(classifyAction(typed("evil.com"), { ...address(), typedBefore: "salary-9000." }).reasons).toContain("high:link");
+    expect(classifyAction(typed(" hôm nay"), { ...address(), typedBefore: "giá vàng" }).risk).toBe("medium");
+    for (const k of ["ctrl+v", "shift+Insert"]) expect(key(k, address()).reasons, k).toContain("high:link");
+    expect(key("ctrl+v", browser()).risk).toBe("medium");
+  });
   it("phím Windows đơn và Win+S (mở tìm kiếm) không còn là rủi ro cao", () => {
     for (const k of ["win", "super", "win+s"]) expect(key(k).risk, k).toBe("medium");
   });

@@ -11,6 +11,7 @@ import {
   captureFloor, clampPreMs, judgeApproval, needsNewTurn, noticeKey, pickAsk, planAnswerTurn, voiceRecently,
   type HeardTurn, type Judgement, type PermItem, type VoiceAsk,
 } from "../../core/voice-approval";
+import { cueEndsAt } from "../audio-busy";
 import { cuClient } from "../cu/client";
 import { promptOf, type CuOverlayStatus } from "../cu/model";
 import type { MicMode } from "./live-mic";
@@ -128,13 +129,17 @@ export function useAnswerTurns(v: ReturnType<typeof useVoiceAsk>, o: {
       micIdle: ref.current.mic.state === "idle" && ref.current.micMode.current === null, speaking: ref.current.speaking || v.ttsBusy(), busy: ref.current.busy, dictating: ref.current.dictating,
     });
     if (plan() !== "listen") return;
-    const timer = setTimeout(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    const open = () => {
+      const cue = cueEndsAt() - performance.now();
+      if (cue > 0) { timer = setTimeout(open, cue + 50); return; } // âm báo đang kêu: không mở mic cắt ngang nó
       if (v.state.current.ask?.id !== ask.id || plan() !== "listen") return;
       memory.tries.set(ask.id, (memory.tries.get(ask.id) ?? 0) + 1);
       if (!ref.current.listen("oneshot")) return;
       if (v.turn.current) v.turn.current.auto = true;
       setAnswering(true);
-    }, Math.max(50, v.waitMs()));
+    };
+    timer = setTimeout(open, Math.max(50, v.waitMs()));
     return () => clearTimeout(timer);
   }, [id, o.live, o.voiceReady, o.mic.state, o.speaking, o.busy, o.dictating, seq]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (answering && o.mic.state === "idle" && o.micMode.current === null) setAnswering(false); }, [o.mic.state]); // eslint-disable-line react-hooks/exhaustive-deps

@@ -32,6 +32,9 @@ const MAX_RAW_WORDS = 8;
 /** Hỏi lại ("đồng ý à?", "chạy luôn không"): không phải là duyệt. Gõ không dấu thì "a" thường là "ạ" nên chỉ xét "à". */
 const ASKS_BACK = /[?？]|(?:^|\s)(?:à|hả|hở|không|chưa)(?:\s+(?:ạ|vậy|thế|bạn|nhỉ))*[\s.!…"”]*$/iu;
 
+/** "Anh đồng ý chứ", "bạn đồng ý nhé" (tivi, người bên cạnh): đang hỏi người khác. "em đồng ý" hay "đồng ý nhé" là tự mình trả lời. */
+const ASKS_OTHER = /^\s*(?:(?:anh|chị|em|bạn|cậu|các bạn|mọi người)\s+(?:có\s+)?(?:đồng ý|xác nhận|cho phép)(?:\s+\S+){0,3}?\s+chứ|(?:anh|chị|bạn|cậu|các bạn|mọi người)\s+(?:có\s+)?(?:đồng ý|xác nhận|cho phép)(?:\s+\S+){0,3}?\s+(?:nhé|nha|nhá|nhỉ))[\s.!…"”]*$/iu;
+
 export type CardReply =
   | { type: "yes"; level: "weak" | "explicit" | "strict"; /** "đồng ý xóa": chỉ khớp thẻ đúng loại việc đó. */ category?: "send" | "delete" | "purchase"; resume?: boolean }
   | { type: "no"; stop: boolean };
@@ -52,7 +55,7 @@ export function cardReply(text: string): CardReply | null {
   };
   const refusal = after(LEAD_ACK), core = after(YES_ACK);
   if (DISMISS.test(refusal)) return { type: "no", stop: STOPS.test(refusal) };
-  if (ASKS_BACK.test(text.normalize("NFC"))) return null;
+  if (ASKS_BACK.test(text.normalize("NFC")) || ASKS_OTHER.test(text.normalize("NFC"))) return null;
   const strict = STRICT.exec(core);
   if (strict) return { type: "yes", level: "strict", ...(strict[1] ? { category: CATEGORY[strict[1]]! } : {}) };
   if (EXPLICIT.test(core)) return { type: "yes", level: "explicit" };

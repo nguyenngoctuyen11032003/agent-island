@@ -255,3 +255,26 @@ describe("phần đệm trước lượt nghe và lời nhắc", () => {
     expect(noticeKey({ id: "app:1", source: "app", tier: "easy" })).toBeNull();
   });
 });
+
+describe("thẻ xóa dữ liệu / định dạng / kéo thả / công cụ ngoài nguy hiểm: một tiếng 'đồng ý' trơn không đủ", () => {
+  it("thả tệp cần 'đồng ý gửi'; xóa vĩnh viễn, đóng mất dữ liệu, gõ lệnh phá hủy cần 'đồng ý xóa'", () => {
+    for (const [reasons, category, ok] of [[["high:drop"], "send", "đồng ý gửi"], [["high:data-loss"], "delete", "đồng ý xóa"], [["high:shell", "high:danger-text"], "delete", "đồng ý xóa"], [["high:data-loss", "high:send"], "send", "đồng ý gửi"]] as const) {
+      const ask = cuAsk(prompt({ risk: "high", reasons: [...reasons] }));
+      expect(ask, reasons.join()).toMatchObject({ tier: "strict", category });
+      expect(judge("đồng ý", ask), reasons.join()).toEqual({ kind: "refused", why: "category" });
+      expect(judge(ok, ask).kind, reasons.join()).toBe("allow");
+    }
+  });
+  it("công cụ ngoài có tên chuyển tiền / hủy / thực thi: chỉ bấm nút; tên chỉ đọc thì không bị vạ lây", () => {
+    const tier = (tool: string) => permAsk([{ permId: 1, tool, summary: "x", danger: false }])!.tier;
+    for (const t of ["mcp__bank__transfer", "wallet__withdraw", "db__drop_table", "db__execute_sql", "fs__destroy", "store__purge", "disk__wipe", "apps__uninstall", "auth__revoke_token", "github__merge_pull_request", "zalo__nhan_tin", "mail__dispatch", "shop·chargeCard", "db·truncateTable", "bank·chuyen_tien"]) expect(tier(t), t).toBe("button");
+    for (const t of ["dropbox·list_folder", "bank·list_transfers", "claude_ai_Gmail·search_threads", "codex-network"]) expect(tier(t), t).toBe("strict");
+  });
+});
+
+describe("câu hỏi lại kiểu tivi không phải lời đồng ý", () => {
+  it("'anh đồng ý chứ', 'bạn đồng ý nhé' là đang hỏi người khác", () => {
+    for (const s of ["Anh đồng ý chứ", "Bạn đồng ý nhé", "chị cho phép chứ.", "bạn xác nhận nha", "em đồng ý chứ", "các bạn đồng ý chứ"]) expect(cardReply(s)?.type, s).not.toBe("yes");
+    for (const s of ["đồng ý nhé", "tôi đồng ý nhé", "em đồng ý", "đồng ý nha bạn", "đồng ý chứ", "cho phép đi bạn ơi"]) expect(cardReply(s)?.type, s).toBe("yes");
+  });
+});

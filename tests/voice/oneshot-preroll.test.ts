@@ -9,6 +9,8 @@ vi.mock("../../src/renderer/sound", () => ({ chime: vi.fn() }));
 vi.mock("../../src/renderer/orbAudio", () => ({ orbAudio: { setMic: () => undefined, clearMic: () => undefined } }));
 
 import { MicSession, useVoice } from "../../src/renderer/voiceClient";
+import { subscribeAudioBusy } from "../../src/renderer/audio-busy";
+import { chime } from "../../src/renderer/sound";
 
 const g = globalThis as unknown as Record<string, unknown>;
 afterEach(() => { vi.restoreAllMocks(); delete g.window; });
@@ -39,6 +41,16 @@ describe("lượt một câu (phím tắt / nút mic)", () => {
     expect(ms).toBeLessThanOrEqual(140); // ngắn hơn ngưỡng 192 ms: tiếng bíp một mình không thể được tính là đã nói
     expect(r.session.close).toHaveBeenCalled();
     expect(r.onText.mock.calls[0]).toEqual(["Mở Notepad"]);
+  });
+  it("âm báo của island bị giữ từ lúc mở mic: không đè lên tiếng bíp 'nói đi'", async () => {
+    let busy = false;
+    const off = subscribeAudioBusy((b) => { busy = b; });
+    const at: boolean[] = [];
+    vi.mocked(chime).mockImplementation(() => { at.push(busy); });
+    await oneShot({ ok: true, text: "Mở Notepad" });
+    expect(at).toEqual([true]);
+    expect(busy).toBe(false);
+    off();
   });
   it("câu nghe không chắc: chuyển cờ lowTrust cho giao diện", async () => {
     const r = await oneShot({ ok: true, text: "Mở Notepad", lowTrust: true });

@@ -1,6 +1,6 @@
 import type { PermissionView } from "../../../core/types";
 import type { DecideOptions, Decision } from "../../../core/permission-info";
-import { agentGate, cleanAgentText, type AgentLevel } from "../../../core/agent-mode";
+import { agentGate, cleanAgentText, gateDanger, type AgentLevel } from "../../../core/agent-mode";
 import type { AgentId } from "../../../core/agent-types";
 
 /**
@@ -111,7 +111,7 @@ export function askApproval(d: ApprovalDeps, r: ApprovalReq): { verdict: Promise
       permId = view.id;
       // Broker có thể không giữ yêu cầu (câu hỏi không hiển thị được ⇒ trả "{}" ngay): end() đã chạy ⇒ settled.
       if (!settled) {
-        d.onAsk?.({ permId: view.id, tool: r.tool, input: r.input, danger: view.danger, expiresAt: Date.now() + r.timeoutMs });
+        d.onAsk?.({ permId: view.id, tool: r.tool, input: r.input, danger: view.danger || gateDanger(r.tool, r.input), expiresAt: Date.now() + r.timeoutMs });
         timer = d.setTimeout(() => { if (!settled) { try { d.broker.release(view.id); } catch { /* bỏ qua */ } finish({ behavior: "deny", message: DENY_MSG.timeout, permId, reason: "timeout" }); } }, r.timeoutMs);
         release = () => { stopping = true; if (permId !== undefined) { try { d.broker.release(permId); } catch { /* bỏ qua */ } } finish({ behavior: "deny", message: DENY_MSG.stopped, permId, reason: "stopped" }); };
         if (cancelled) release();

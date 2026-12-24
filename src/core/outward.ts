@@ -22,7 +22,7 @@ export function benignUrl(url: string): boolean {
 // ---- mở liên kết
 const OPENERS = new Set(["start", "start-process", "saps", "explorer", "ii", "invoke-item", "open", "xdg-open", "wslview", "rundll32"]);
 const BROWSERS = new Set(["msedge", "chrome", "firefox", "brave", "opera", "iexplore"]);
-const OPEN_CALL = /::\s*start\s*\(|\bwebbrowser\b|\.(?:shellexecute|navigate2?|openexternal|run|open)\s*\(/i;
+const OPEN_CALL = /::\s*start\s*\(|\bwebbrowser\b|\.(?:shellexecute|navigate2?|openexternal|run|open|openread|download(?:string|file|data)(?:taskasync|async)?)\s*\(|\burlopen\s*\(|\brequests\.(?:get|head)\s*\(/i;
 /** Giao thức chỉ mở thứ có sẵn trên máy; giao thức khác mang theo nội dung (mailto:, zalo://…, tel:) là đang liên lạc với người khác. */
 const LOCAL_SCHEME = /^(?:file|shell|vscode[\w-]*|cursor|ms-(?!outlook)[\w-]+|windowsdefender|spotify|steam|calculator|onenote|obsidian)$/;
 const CONTACT = /\b(?:mailto|zalo|tel|callto|sms|tg|whatsapp|skype|msteams|viber|sip|ms-outlook):(?=[^\s"'\\])/i;
@@ -40,6 +40,17 @@ function linkUnsafe(token: string, browser: boolean): boolean {
   if (scheme === "http" || scheme === "https") return webUnsafe(t);
   if (scheme === "microsoft-edge") return !!rest && linkUnsafe(rest, true);
   return !!rest.replace(/[/"')]+/g, "") && !rest.startsWith("\\") && !LOCAL_SCHEME.test(scheme);
+}
+
+// ---- tải web bằng shell: địa chỉ xét như WebFetch, kẻo đọc tệp rồi gửi nó đi trong địa chỉ chỉ cần đổi công cụ
+const FETCHERS = new Set(["curl", "wget", "iwr", "irm", "invoke-webrequest", "invoke-restmethod", "start-bitstransfer"]);
+/** Địa chỉ không ghi scheme mà có đường dẫn hay tham số: "evil.example/?d=1". */
+const SCHEMELESS = /^(?:[\w-]+\.)+[a-z]{2,24}(?::\d{1,5})?[/?#]/i;
+function fetchSends(args: string[], raw: string): boolean {
+  if (codeUnsafe(raw) || args.some((a) => SCHEMELESS.test(a) && webUnsafe(`http://${a}`))) return true;
+  // Địa chỉ nằm trọn trong biến: không biết nó chở gì tới đâu.
+  const literal = /https?:\/\//i.test(raw) || args.some((a) => SCHEMELESS.test(a) || /^(?:localhost|127\.0\.0\.1)\b/i.test(a));
+  return !literal && args.some((a) => /^[("]*\$/.test(a));
 }
 
 // ---- gửi thư, giả phím chuột
@@ -92,6 +103,7 @@ function pieceSends(raw: string, whole: string, depth: number): boolean {
   if (!cmd) return false;
   if (cmd === "git") return gitSends(args);
   if (cmd === "gh" || cmd === "glab") return hubSends(args, raw);
+  if (FETCHERS.has(cmd)) return fetchSends(wordsOf(tokenize(raw)).slice(at + 1).map((t) => t.v), raw);
   const browser = BROWSERS.has(cmd), opener = browser || OPENERS.has(cmd);
   if (!opener && !WRAPPERS.has(cmd)) return false;
   const argv = wordsOf(tokenize(raw)).slice(at + 1).map((t) => t.v);
