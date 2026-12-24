@@ -1,15 +1,18 @@
 import type { Session, AgentEvent as CoreEvent } from "../../core/types";
 import { sessionsAwaitingChildren } from "../../core/agent-roster";
 import { isBackgroundSession } from "../../core/agent-identity";
-import { DedupeGate, newsKind, permNeedsOwnNotice, stalePermsFor } from "../../core/notify-class";
-import { createChimeGate } from "../../core/chime-gate";
+import { ackKey, DedupeGate, newsKind, permNeedsOwnNotice, stalePermsFor } from "../../core/notify-class";
+import { sessionCue } from "../../core/cue-events";
+import soundFragment from "../settings-fragments/sound";
+import { createAppCues } from "./cues";
 import { needStamp } from "../../core/snooze";
+import { isAcked } from "./notice-state";
 import { dueHandlers, snoozer, snoozedUntil } from "./snooze-state";
 import { fragmentOf } from "../settings-fragments";
 import agentsFragment from "../settings-fragments/agents";
 import { safeSend } from "../integrate";
 import { inboxTap } from "../modules/inbox";
-import { broker, ctx, dnd, modOn, store } from "./context";
+import { broker, ctx, modOn, store } from "./context";
 import { hub } from "./agents-hub";
 import { agentRoster, pushState, views } from "./snapshot";
 import { focusSession } from "./session-focus";
@@ -17,8 +20,8 @@ import type { PermissionRequest } from "../permissions";
 
 /**
  * Nối thông báo của agent với âm thanh / hộp thư / thẻ quyền (lõi quyết định ở core/notify-class.ts, test ở tests/notif).
- *  - `onStoreChange`: chuyển trạng thái phiên → âm "news" + mục hộp thư, CHỈ cho điều thật sự cần bạn (chờ / hỏi bước tiếp); xong thường thì im lặng
- *    (trừ khi bật "Báo cả khi agent chạy xong"). Chống trùng theo (phiên, loại) trong cửa sổ ngắn.
+ *  - `onStoreChange`: chuyển trạng thái phiên → mục hộp thư CHỈ cho điều thật sự cần bạn (chờ / hỏi bước tiếp; xong thường thì không, trừ khi bật
+ *    "Báo cả khi agent chạy xong"), và âm báo (core/cue-events.ts → cue-center.ts): cần bạn, xong, lỗi, dừng giữa chừng. Chống trùng theo (phiên, loại).
  *  - `onPermission`: yêu cầu quyền của subagent khi phiên ĐÃ có thẻ đang chờ thì gom vào thẻ đó (không mục hộp thư/âm riêng); không bao giờ nuốt yêu cầu.
  *  - `onEvent`: sự kiện của phiên chứng tỏ yêu cầu cũ đã được trả lời ở terminal → gỡ thẻ (trả `{}` cho hook) và đóng mục hộp thư.
  */
@@ -30,16 +33,26 @@ const displayNames = (): Map<string, string> => new Map(views().map((v) => [v.id
 /** Tên việc làm dòng phụ; bỏ chữ giữ chỗ khi người dùng không lưu prompt. */
 const taskOf = (s: Session | undefined): string | undefined => (s?.taskTitle && s.taskTitle !== "(prompt ẩn)" ? s.taskTitle : undefined);
 
-export function createAgentNotices() {
+export function createAgentNotices(cues = createAppCues()) {
   const doneDeferred = new Set<string>();
   const gate = new DedupeGate(CHIME_WINDOW_MS);
-  // Cổng chuông CHUNG giữa mọi phiên: ≤ 1 tiếng/2 giây; tin Cần bạn (chặn, hỏi-tiếp, lỗi) luôn có ít nhất 1 tiếng (core/chime-gate.ts, audit A17/H3).
-  const chimes = createChimeGate({
-    now: () => Date.now(),
-    setTimer: (fn, ms) => setTimeout(fn, ms),
-    clearTimer: (h) => clearTimeout(h as ReturnType<typeof setTimeout>),
-    emit: (kind) => safeSend(ctx.island, "news", { id: "", kind, sound: ctx.settings.sound }),
-  });
+  /** Phiên người dùng không muốn nghe: ẩn, dự án bị ẩn, chạy nền (do agent khác sinh ra). */
+  const muted = (s: Session) => isBackgroundSession(s) || !!s.hidden || ctx.settings.hiddenProjects.includes(s.projectName);
+  /** Còn đang chờ đúng tin đã kêu (chưa trả lời, chưa bấm xem, chưa hẹn lại): điều kiện để nhắc lại. */
+  const stillNeeds = (id: string, stamp: number | undefined) => () => {
+    const s = store.get(id);
+    return !!s && !muted(s) && needStamp(s) === stamp && snoozedUntil(s) === undefined && !isAcked(ackKey(s.state === "waiting" ? "wait" : "ask", id, stamp!));
+  };
+  const cueFor = (prev: Session | undefined, s: Session, released: boolean) => {
+    if (muted(s) || snoozedUntil(s) !== undefined) return;
+    const c = sessionCue(prev, s, { now: Date.now(), released, doneMinMs: fragmentOf(ctx.settings, soundFragment).doneMinSec * 1000 });
+    if (!c) return;
+    // Cùng phiên vừa kêu xong mà chưa được trả lời (tin trùng, đổi sang yêu cầu kế tiếp): không kêu dồn, nhưng vẫn nhắc lại nếu còn chờ.
+    const silent = !gate.pass(`${s.id}|chime|${c.cue}`, Date.now());
+    // Cần bạn và lỗi còn "chờ bạn": bị Không làm phiền chặn thì báo sau khi hết, nếu phiên vẫn như thế.
+    const waits = c.cue === "need" || c.cue === "error";
+    cues.raise({ cue: c.cue, key: c.key, silent, ...(waits ? { remind: c.remind, pending: stillNeeds(s.id, needStamp(s)) } : {}) });
+  };
 
   /** Mọi yêu cầu quyền còn chờ của phiên đã qua (phiên kết thúc / người dùng đã đi tiếp): gỡ thẻ. */
   const releaseSession = (sessionId: string) => { for (const p of broker.list()) if (p.sessionId === sessionId) broker.release(p.id); };
@@ -59,12 +72,21 @@ export function createAgentNotices() {
       let names: Map<string, string> | undefined;
       const nameOf = (s: Session) => (names ??= displayNames()).get(s.id) ?? s.projectName;
       for (const s of store.all()) {
-        const was = before.get(s.id)?.state;
+        const prev = before.get(s.id);
+        const was = prev?.state;
+        // Không còn gì chờ bạn (đã trả lời, chạy tiếp, phiên đóng): ngừng nhắc ngay.
+        if (needStamp(s) === undefined) {
+          cues.settlePrefix(`need:${s.id}:`);
+          // Vừa được trả lời: yêu cầu kế tiếp là việc MỚI, phải có tiếng ngay (cửa sổ chống trùng không được nuốt).
+          if (prev && needStamp(prev) !== undefined) gate.forget(`${s.id}|chime|need`);
+        }
         // Đã hoãn "xong" vì subagent còn chạy: báo khi subagent cuối cùng xong (trạng thái phiên không đổi nữa nên tự nhận biết ở đây).
         const deferred = doneDeferred.has(s.id) && s.state === "done" && !holding.has(s.id);
         if (deferred) doneDeferred.delete(s.id);
+        // Âm báo xét riêng với hộp thư/popup: xong thường vẫn có tiếng dù không có thông báo.
+        if (!(s.state === "done" && holding.has(s.id))) cueFor(prev, s, deferred);
         // Phiên mới thấy mà đã cần bạn ngay từ sự kiện đầu (island bật sau, hook vừa cài) vẫn được báo.
-        else if ((!before.has(s.id) && !newsKind(s, false)) || was === s.state) { if (s.state !== "done") doneDeferred.delete(s.id); continue; }
+        if (!deferred && ((!before.has(s.id) && !newsKind(s, false)) || was === s.state)) { if (s.state !== "done") doneDeferred.delete(s.id); continue; }
         if (s.state === "done" && holding.has(s.id)) { doneDeferred.add(s.id); continue; }
         if (s.state === "ended") {
           hub.perm?.engine.endSession(s.id); // quy tắc "hết phiên" chấm dứt cùng phiên
@@ -91,10 +113,6 @@ export function createAgentNotices() {
           if (kind === "ask") inboxTap.agent?.({ type: "ask", ...base, ...(s.followUp?.excerpt ?? s.failure?.message ? { excerpt: (s.followUp?.excerpt ?? s.failure?.message)! } : {}), ...(s.followUp ? {} : { failure: true }) });
           else inboxTap.agent?.({ type: kind, ...base });
         }
-        // Đã hẹn nhắc lại: im lặng cho tới hạn (hết hạn → dueHandlers phát chuông). Tin MỚI (mốc khác) không bị hẹn cũ che: snoozedUntil() so mốc.
-        if (!dnd() && !s.hidden && !ctx.settings.hiddenProjects.includes(s.projectName) && snoozedUntil(s) === undefined && gate.pass(`${s.id}|chime|${kind === "ask" ? "waiting" : kind}`, at)) {
-          chimes.request(kind === "done" ? "done" : "waiting", kind !== "done");
-        }
       }
     },
 
@@ -120,7 +138,7 @@ export function createAgentNotices() {
       dueHandlers.push((id, stamp) => {
         const s = store.get(id);
         pushState();
-        if (s && needStamp(s) === stamp && !isBackgroundSession(s) && !dnd() && !s.hidden && !ctx.settings.hiddenProjects.includes(s.projectName)) chimes.request("waiting", true);
+        if (s && needStamp(s) === stamp && !muted(s)) cues.raise({ cue: "need", key: `need:${id}:snooze:${Date.now()}`, remind: s.state === "waiting", pending: stillNeeds(id, stamp) });
       });
       const od = broker.onDecided, oc = broker.onClosed;
       broker.onDecided = (v, r, o, by) => { od(v, r, o, by); permissionGone(v); };

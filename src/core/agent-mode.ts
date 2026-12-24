@@ -8,7 +8,7 @@
  *   full  "Toàn quyền trong phiên"  bộ duyệt CỦA APP tự cho phép mọi thứ KHÔNG nguy hiểm (core/danger.ts); nguy hiểm vẫn hỏi, hết giờ = từ chối.
  */
 import { benignUrl, reachesOut } from "./outward";
-import { classifyToolDanger } from "./danger";
+import { classifyToolDanger, isShellTool, removesSoftware } from "./danger";
 import { redact } from "./redact";
 
 export type AgentLevel = "ask" | "edits" | "full";
@@ -120,6 +120,11 @@ const AUTO_TOOLS = new Set([
   "Read", "Glob", "Grep", "LS", "Edit", "MultiEdit", "Write", "NotebookEdit", "NotebookRead", "Bash", "BashOutput", "PowerShell", "KillShell",
   "WebFetch", "WebSearch", "TodoWrite", "Task", "Agent", "TaskOutput", "Monitor", "EnterPlanMode",
 ]);
+/**
+ * Chỉ đọc TRÊN MÁY: việc thao tác máy (mức "ask") được chạy luôn khi không nguy hiểm, khỏi dựng thẻ duyệt cho mỗi lần đọc.
+ * WebFetch/WebSearch KHÔNG nằm đây: đọc một tệp rồi gửi nó đi trong địa chỉ hay câu tìm kiếm là thứ chữ trên màn hình có thể dụ được.
+ */
+const READ_ONLY_TOOLS = new Set(["Read", "Glob", "Grep", "LS", "NotebookRead", "TodoWrite"]);
 /** Luôn hỏi người dùng dù ở mức nào (kế hoạch, câu hỏi cần người dùng trả lời). */
 const ALWAYS_ASK = new Set(["ExitPlanMode", "AskUserQuestion"]);
 
@@ -128,21 +133,36 @@ export type AgentGate = "allow" | "ask";
 /** WebFetch "vô hại" cho mức toàn quyền: URL công khai không mang dữ liệu trong chính nó (`benignUrl`); URL khác luôn hỏi người dùng. */
 export const webFetchBenign = (input: Record<string, unknown>): boolean => typeof input.url === "string" && benignUrl(input.url);
 
+/** Kịch bản có gỡ phần mềm / định dạng / đặt lại máy: hỏi ngay lúc GHI, vì tới lúc chạy (`powershell -File go.ps1`) thì không còn thấy nội dung. */
+function writesRemovalScript(input: Record<string, unknown>): boolean {
+  if (typeof input.file_path !== "string" || !/\.(?:ps1|psm1|bat|cmd|sh|bash)$/i.test(input.file_path)) return false;
+  const edits = Array.isArray(input.edits) ? input.edits.map((e) => (e && typeof e === "object" ? (e as Record<string, unknown>).new_string : "")) : [];
+  return [input.content, input.new_string, ...edits].some((x) => typeof x === "string" && removesSoftware(x));
+}
+
+/**
+ * Cổng hỏi vì gỡ phần mềm hay đưa dữ liệu ra ngoài mà danger.ts không thấy (kịch bản ghi ra tệp, WebFetch mang dữ liệu): thẻ phải bấm nút,
+ * không duyệt bằng giọng. Lệnh shell gửi đi đã cần lời rõ nhất và không tự mở mic.
+ */
+export const gateDanger = (tool: string, input: Record<string, unknown>): boolean =>
+  writesRemovalScript(input) || (tool === "WebFetch" && !webFetchBenign(input)) || (!isShellTool(tool) && reachesOut(tool, input));
+
 /**
  * Quyết định của bộ duyệt CỦA APP cho một yêu cầu `can_use_tool`. Chỉ trả "allow" hoặc "ask" — KHÔNG bao giờ tự từ chối thay người dùng
- * (từ chối chỉ do người dùng/hết giờ). Nguy hiểm theo core/danger.ts (mass-delete, pipe-to-shell, network-out, obfuscated, ghi ngoài cwd/hệ thống…) → luôn "ask".
+ * (từ chối chỉ do người dùng/hết giờ). Nguy hiểm theo core/danger.ts (gỡ phần mềm, xóa tệp, định dạng, mass-delete, pipe-to-shell, network-out, obfuscated, ghi ngoài cwd/hệ thống…) → luôn "ask".
  * Ra tới người khác, giả phím chuột, tắt chính app (core/outward.ts) → cũng luôn "ask".
  * Công cụ MCP điều khiển máy: "allow" CHỈ khi phiên điều khiển máy đang chạy (người gác h-cu tự hỏi theo rủi ro); nếu không → "ask".
+ * `readAuto` (việc thao tác máy): công cụ chỉ đọc/tra cứu lành tính chạy luôn dù mức "ask"; lệnh shell và ghi tệp vẫn hỏi.
  */
-export function agentGate(level: AgentLevel, tool: string, input: Record<string, unknown>, cwd: string, ctx: { cuActive: boolean }): AgentGate {
+export function agentGate(level: AgentLevel, tool: string, input: Record<string, unknown>, cwd: string, ctx: { cuActive: boolean; readAuto?: boolean }): AgentGate {
   if (ALWAYS_ASK.has(tool)) return "ask";
   if (isCuTool(tool)) return ctx.cuActive ? "allow" : "ask";
-  if (level !== "full") return "ask";
+  if (level !== "full" && !(ctx.readAuto === true && READ_ONLY_TOOLS.has(tool))) return "ask";
   if (!AUTO_TOOLS.has(tool)) return "ask";
   // Tra web chỉ tự chạy ở mức toàn quyền (mức hỏi/sửa tệp đã trả "ask" ở trên); WebFetch còn phải là URL không mang dữ liệu.
   if (tool === "WebFetch" && !webFetchBenign(input)) return "ask";
   const as = tool === "Monitor" ? "Bash" : tool; // Monitor cũng chạy một lệnh shell
-  return classifyToolDanger(as, input, cwd).dangerous || reachesOut(as, input) ? "ask" : "allow";
+  return classifyToolDanger(as, input, cwd).dangerous || reachesOut(as, input) || writesRemovalScript(input) ? "ask" : "allow";
 }
 
 /* ------------------------------------------------------------------ làm sạch dữ liệu không tin cậy */

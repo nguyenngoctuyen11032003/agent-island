@@ -549,3 +549,10 @@ describe("D-G: notifications/cancelled", () => {
     } finally { srv.closeAllConnections(); await new Promise<void>((r) => srv.close(() => r())); }
   });
 });
+
+describe("RULES: lời nhờ của người dùng là sự đồng ý", () => {
+  it("không hỏi lại trong chat; app tự hiện thẻ cho xóa/gỡ/định dạng/gửi/trả tiền/mật khẩu; chỉ hỏi khi thiếu thông tin", () => {
+    expect(RULES).toMatch(/without asking again/); expect(RULES).toMatch(/shows its own confirmation card/); expect(RULES).toMatch(/essential information is missing/);
+    expect(RULES).toMatch(/password/i); expect(RULES).toMatch(/denied, blocked/);
+  });
+});

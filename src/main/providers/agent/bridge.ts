@@ -1,6 +1,6 @@
 import type { PermissionView } from "../../../core/types";
 import type { DecideOptions, Decision } from "../../../core/permission-info";
-import { agentGate, cleanAgentText, type AgentLevel } from "../../../core/agent-mode";
+import { agentGate, cleanAgentText, gateDanger, type AgentLevel } from "../../../core/agent-mode";
 import type { AgentId } from "../../../core/agent-types";
 
 /**
@@ -51,6 +51,8 @@ export interface ApprovalReq {
   input: Record<string, unknown>;
   timeoutMs: number;
   agent: "claude" | "codex";
+  /** Việc thao tác máy: công cụ chỉ đọc lành tính không hỏi (agentGate). */
+  readAuto?: boolean;
 }
 
 const DENY_MSG = {
@@ -69,7 +71,7 @@ export function askApproval(d: ApprovalDeps, r: ApprovalReq): { verdict: Promise
   const verdict = new Promise<Verdict>((resolve) => {
     try {
       // 1) bộ duyệt của app: mức "full" tự cho phép phần không nguy hiểm; công cụ điều khiển máy: người gác h-cu tự hỏi.
-      if (agentGate(r.level, r.tool, r.input, r.cwd, { cuActive: d.cuActive() }) === "allow") { resolve({ behavior: "allow", auto: true }); return; }
+      if (agentGate(r.level, r.tool, r.input, r.cwd, { cuActive: d.cuActive(), readAuto: r.readAuto }) === "allow") { resolve({ behavior: "allow", auto: true }); return; }
       // 2) quy tắc đã tạo ở island (engine không bao giờ cho phép lệnh nguy hiểm).
       if (d.rule?.({ sessionId: r.sessionId, tool: r.tool, input: r.input, cwd: r.cwd }) === "allow") { resolve({ behavior: "allow", auto: true }); return; }
 
@@ -109,7 +111,7 @@ export function askApproval(d: ApprovalDeps, r: ApprovalReq): { verdict: Promise
       permId = view.id;
       // Broker có thể không giữ yêu cầu (câu hỏi không hiển thị được ⇒ trả "{}" ngay): end() đã chạy ⇒ settled.
       if (!settled) {
-        d.onAsk?.({ permId: view.id, tool: r.tool, input: r.input, danger: view.danger, expiresAt: Date.now() + r.timeoutMs });
+        d.onAsk?.({ permId: view.id, tool: r.tool, input: r.input, danger: view.danger || gateDanger(r.tool, r.input), expiresAt: Date.now() + r.timeoutMs });
         timer = d.setTimeout(() => { if (!settled) { try { d.broker.release(view.id); } catch { /* bỏ qua */ } finish({ behavior: "deny", message: DENY_MSG.timeout, permId, reason: "timeout" }); } }, r.timeoutMs);
         release = () => { stopping = true; if (permId !== undefined) { try { d.broker.release(permId); } catch { /* bỏ qua */ } } finish({ behavior: "deny", message: DENY_MSG.stopped, permId, reason: "stopped" }); };
         if (cancelled) release();

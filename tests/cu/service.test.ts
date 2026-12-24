@@ -194,6 +194,27 @@ describe("thẻ duyệt, tạm dừng khi người dùng chạm máy", () => {
   });
 });
 
+describe("gợi ý trả lời thẻ bằng giọng nói (cu:voice-hint)", () => {
+  it("chỉ gắn cho đúng thẻ đang chờ; id sai/cũ bỏ qua; tắt lại được; không đổi hạn hay quyết định", async () => {
+    const x = world(); await x.svc.start({ level: "ask-medium" });
+    const p = x.w.handle!(...tr("click", { x: 1, y: 1 })); await tick(10);
+    const pr = x.svc.status().prompt!;
+    expect(pr.voiceHint).toBeUndefined();
+    expect(x.svc.voiceHint("p-khac", true)).toBe(false); expect(x.svc.voiceHint(5, true)).toBe(false); expect(x.svc.voiceHint(pr.id, "yes")).toBe(false);
+    expect(x.svc.status().prompt!.voiceHint).toBeUndefined();
+    const before = x.rendered.length;
+    expect(x.svc.voiceHint(pr.id, true)).toBe(true);
+    expect(x.svc.status().prompt).toMatchObject({ id: pr.id, expiresAt: pr.expiresAt, voiceHint: true });
+    expect(x.svc.status().session!.prompt!.voiceHint).toBe(true);
+    expect(x.rendered.length).toBeGreaterThan(before);
+    expect(x.svc.voiceHint(pr.id, false)).toBe(true);
+    expect(x.svc.status().prompt!.voiceHint).toBeUndefined();
+    expect(x.w.execs).toEqual([]);
+    await x.svc.approve(pr.id, "deny"); await p;
+    expect(x.svc.voiceHint(pr.id, true)).toBe(false);
+  });
+});
+
 describe("dừng khẩn và nhả phím/chuột", () => {
   const live = async (extra: Partial<ServiceDeps> = {}) => { const x = world({ level: "ask-high" }, extra); await x.svc.start({ level: "ask-high" }); await x.w.handle!(...tr("move", { x: 1, y: 1 })); return x; };
   it("mọi kiểu dừng đều gửi dừng khẩn NGOÀI hàng đợi trước khi nhả và đóng helper", async () => {
@@ -292,5 +313,59 @@ describe("D-F9: dịch vụ chuyển trần ngân sách cho người gác", () =
     const x = world({}, { budget: () => ({ steps: 200, images: 150 }) }); await x.svc.start({ level: "ask-medium" });
     const r = await x.w.handle!(...tr("screenshot")); expect(r).toMatchObject({ ok: true }); expect((r as { text: string }).text).toMatch(/\[budget: steps 1\/200, images 0\/150, time 00:00\/30:00\]/);
     const y = world(); await y.svc.start({ level: "ask-medium" }); expect(((await y.w.handle!(...tr("screenshot"))) as { text: string }).text).not.toMatch(/budget/);
+  });
+});
+
+describe("đơn của chính người dùng: mở phiên luôn (features.cu.autoStart)", () => {
+  const auto = { autoStart: true } as Partial<CuSettingsView>;
+  it("không hiện thẻ đề xuất; vẫn có phím dừng, thời hạn và thẻ phiên", async () => {
+    const x = world(auto); expect(await x.svc.startForUser(15)).toEqual({ ok: true });
+    expect(x.svc.status().prompt).toBeNull(); expect(x.svc.status().session).toMatchObject({ state: "armed", remainingMs: 15 * 60_000 });
+    expect(x.calls).toContain("hotkey:Ctrl+Alt+Shift+S"); expect(x.rendered.at(-1)!.session).not.toBeNull();
+    expect(await x.svc.startForUser(15)).toEqual({ ok: true }); // đang có phiên: dùng tiếp
+  });
+  it("vẫn giữ mọi điều kiện của start(): tắt tính năng, không đăng ký được phím dừng, màn hình bảo mật", async () => {
+    expect(await world({ ...auto, enabled: false }).svc.startForUser(5)).toEqual({ ok: false, reason: "disabled" });
+    const h = world(auto); h.w.hotkeyOk = false; expect(await h.svc.startForUser(5)).toEqual({ ok: false, reason: "hotkey-unavailable" }); expect(h.svc.status().session).toBeNull();
+    const s = world(auto); s.w.secure = true; expect(await s.svc.startForUser(5)).toEqual({ ok: false, reason: "secure-desktop" }); expect(s.svc.status().session).toBeNull();
+  });
+  it("tắt autoStart (hoặc không có cờ) → hỏi bằng thẻ như cũ", async () => {
+    for (const set of [{ autoStart: false } as Partial<CuSettingsView>, {}]) {
+      const x = world(set); const p = x.svc.startForUser(10); await tick(5);
+      expect(x.svc.status().prompt).toMatchObject({ kind: "propose", minutes: 10 }); expect(x.svc.status().session).toBeNull();
+      await x.svc.approve(x.svc.status().prompt!.id, "deny"); expect(await p).toEqual({ ok: false, reason: "declined" });
+    }
+  });
+  it("người dùng bấm dừng SAU khi giao việc: việc đang xếp hàng đó không tự mở lại phiên; giao việc mới thì mở được", async () => {
+    const x = world(auto); const asked = Date.now(); await x.svc.startForUser(5); await tick(10); x.w.press!(); await tick(10);
+    const p = x.svc.startForUser(5, asked); await tick(5);
+    expect(x.svc.status().prompt).toMatchObject({ kind: "propose" }); await x.svc.approve(x.svc.status().prompt!.id, "deny"); await p;
+    await tick(10); expect(await x.svc.startForUser(5, Date.now())).toEqual({ ok: true });
+  });
+  it("propose() (mô hình/đường API đề xuất) luôn hỏi, kể cả khi autoStart bật", async () => {
+    const x = world(auto); const p = x.svc.propose(5); await tick(5); expect(x.svc.status().prompt).toMatchObject({ kind: "propose" }); expect(x.svc.status().session).toBeNull();
+    await x.svc.approve(x.svc.status().prompt!.id, "deny"); expect(await p).toBe(false);
+  });
+});
+
+describe("việc xong: phiên nghỉ chờ đơn kế tiếp (rest) — không để đơn sau kẹt sau thẻ 'Tiếp tục'", () => {
+  const used = async () => { const x = world({ level: "ask-high" }); await x.svc.start({ level: "ask-high" }); await x.w.handle!(...tr("move", { x: 1, y: 1 })); return x; };
+  const paused = async () => { const x = await used(); x.w.user = true; await tick(400); x.w.user = false; expect(x.svc.status().session!.state).toBe("paused"); return x; };
+  it("sau rest, người dùng chạm máy không tạm dừng, không thẻ Tiếp tục; đơn kế tiếp chạy ngay", async () => {
+    const x = await used(); x.svc.rest(); expect(x.svc.status().session!.state).toBe("armed");
+    x.w.user = true; await tick(900); x.w.user = false; expect(x.svc.status()).toMatchObject({ prompt: null, session: { state: "armed" } });
+    expect(await x.w.handle!(...tr("move", { x: 2, y: 2 }))).toMatchObject({ ok: true }); expect(x.svc.status().session!.state).toBe("running");
+  });
+  it("đang tạm dừng lúc việc kết thúc: thẻ Tiếp tục được rút, phiên không bị dừng vì không ai trả lời", async () => {
+    const x = await paused(); x.svc.rest(); expect(x.svc.status()).toMatchObject({ prompt: null, session: { state: "armed" } });
+    await tick(PROMPT_TIMEOUT_MS + 50); expect(x.svc.status().session!.state).toBe("armed");
+  });
+  it("lời gọi của việc cũ đang bị giữ KHÔNG được chạy sau rest", async () => {
+    const x = await paused(); const p = x.w.handle!(...tr("click", { x: 1, y: 1 })); await tick(5); x.svc.rest(); await tick(5);
+    expect(await p).toMatchObject({ ok: false, code: "cancelled" }); expect(x.w.execs).toEqual(["move"]);
+  });
+  it("không có phiên hoặc phiên đã dừng: rest không làm gì", async () => {
+    const x = world(); x.svc.rest(); expect(x.svc.status().session).toBeNull();
+    await x.svc.start(); x.svc.stop(); x.svc.rest(); expect(x.svc.status().session!.state).toBe("stopped");
   });
 });

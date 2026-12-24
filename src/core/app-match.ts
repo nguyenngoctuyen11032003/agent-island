@@ -113,6 +113,28 @@ const EXTRA: Record<string, string[]> = {
   "zalo": ["za lô", "da lô", "zalo"],
 };
 
+/**
+ * Tên gọi CHUNG ("mở trình duyệt", "mở bảng tính") → ứng dụng thật theo thứ tự ưu tiên. Tập đóng, chỉ khớp ĐÚNG cả cụm, chỉ tiếng Việt;
+ * không đích nào là dòng lệnh/shell. CHỈ dùng khi tra đích của một việc đã được hiểu (`generic: true`: hành động `open` của mô hình, `open_app`).
+ * Đường tắt nghe-là-mở không dùng: "mở lịch", "mở cài đặt" có thể là của chính Island nên để mô hình hiểu.
+ */
+const BROWSERS = ["google chrome", "microsoft edge", "coc coc", "firefox", "mozilla firefox", "brave"];
+const WRITERS = ["word", "microsoft word", "wps writer", "libreoffice writer", "notepad"];
+const GENERIC: ReadonlyMap<string, readonly string[]> = new Map<string, readonly string[]>([
+  ["trinh duyet", BROWSERS], ["trinh duyet web", BROWSERS],
+  ["cai dat", ["settings"]], ["thiet lap", ["settings"]],
+  ["may tinh", ["calculator"]],
+  ["bang tinh", ["excel", "microsoft excel", "libreoffice calc", "wps spreadsheets"]],
+  ["soan thao", WRITERS], ["soan thao van ban", WRITERS],
+  ["trinh chieu", ["powerpoint", "microsoft powerpoint", "libreoffice impress", "wps presentation"]],
+  ["may anh", ["camera"]],
+  ["lich", ["calendar"]],
+  ["thu muc tai xuong", ["downloads"]], ["thu muc tai ve", ["downloads"]],
+  ["thu muc tai lieu", ["documents"]],
+]);
+/** Các ứng dụng mà một tên gọi chung có thể trỏ tới (rỗng = không phải tên chung). */
+export const genericTargets = (spoken: string): readonly string[] => GENERIC.get(fold(spoken)) ?? GENERIC.get(stripGeneric(spoken)) ?? [];
+
 const BRAND_PREFIX = /^(microsoft|google|windows|adobe|mozilla|apple)\s+/;
 const TRAIL_NOISE = /\s+(desktop|studio|classic|app|application|installer|client)$/;
 
@@ -191,7 +213,15 @@ export function stripGeneric(spoken: string): string {
 }
 
 /** Khớp cụm đã nói với danh sách ứng dụng. null nếu không đủ giống. */
-export function matchApp(spoken: string, apps: readonly AppCandidate[], opts: { lang?: "vi" | "en" } = {}): AppMatch | null {
+export function matchApp(spoken: string, apps: readonly AppCandidate[], opts: { lang?: "vi" | "en"; generic?: boolean } = {}): AppMatch | null {
+  const targets = opts.generic && opts.lang !== "en" ? genericTargets(spoken) : [];
+  if (targets.length) {
+    // Ứng dụng tên đúng như lời nói thì thắng; rồi tới thứ tự ưu tiên của tên chung. Không có ứng dụng nào → khớp như thường.
+    for (const t of [fold(spoken), ...targets]) {
+      const hit = indexOf(apps).find((x) => x.names.some((n) => n.f === t && !n.vi));
+      if (hit) return { app: hit.app, score: 1, runnerUp: 0, confidence: "high", exact: true };
+    }
+  }
   const f = stripGeneric(spoken);
   if (f.length < 2 || f.length > 40) return null;
   const key = phoneKey(f);

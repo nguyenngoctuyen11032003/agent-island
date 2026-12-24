@@ -69,8 +69,8 @@ describe("chế độ overlay", () => {
     expect(overlayMode(base(null, { prompt: prompt({ kind: "propose", minutes: 30 }) }))).toBe("propose");
     expect(promptOf(base(null, { prompt: prompt({ kind: "propose" }) }))?.kind).toBe("propose");
   });
-  it("chiều cao cửa sổ theo đúng hợp đồng 72 | 190 | 230", () => {
-    expect([OVERLAY_HEIGHT.pill, OVERLAY_HEIGHT.paused, OVERLAY_HEIGHT.propose, OVERLAY_HEIGHT.ask]).toEqual([72, 190, 190, 230]);
+  it("chiều cao cửa sổ theo đúng hợp đồng: pill 64, dừng 48, tạm dừng 52, đề xuất 80, duyệt 200", () => {
+    expect([OVERLAY_HEIGHT.pill, OVERLAY_HEIGHT.stopped, OVERLAY_HEIGHT.paused, OVERLAY_HEIGHT.propose, OVERLAY_HEIGHT.ask]).toEqual([64, 48, 52, 80, 200]);
   });
   it("đếm ngược thẻ: làm tròn lên, không âm", () => {
     expect(promptSecondsLeft(prompt({ expiresAt: 10_500 }), 10_000)).toBe(1);

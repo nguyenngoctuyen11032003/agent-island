@@ -8,8 +8,8 @@ import { ConfirmButton, Group, Num, Row, Toggle } from "../settings-ui";
 import type { CuT } from "./i18n";
 import { actionKey, decisionKey, fill, fmtClock, remainingOf, riskKey, riskTone, startFailKey, stopKey } from "./model";
 
-export interface CuConfig { enabled: boolean; level: SessionLevel; maxMinutes: number; hotkey: string; maxActionsPerMin: number; showPointer: boolean }
-export const CU_DEFAULTS: CuConfig = { enabled: false, level: "ask-medium", maxMinutes: 30, hotkey: "Ctrl+Alt+Shift+S", maxActionsPerMin: 90, showPointer: true };
+export interface CuConfig { enabled: boolean; level: SessionLevel; maxMinutes: number; hotkey: string; maxActionsPerMin: number; showPointer: boolean; autoStart: boolean }
+export const CU_DEFAULTS: CuConfig = { enabled: false, level: "ask-high", maxMinutes: 30, hotkey: "Ctrl+Alt+Shift+S", maxActionsPerMin: 90, showPointer: true, autoStart: true };
 
 export interface CuSettingsViewProps {
   t: CuT;
@@ -44,8 +44,8 @@ export interface CuSettingsViewProps {
 }
 
 const LEVELS: ReadonlyArray<{ id: SessionLevel; t: string; d: string }> = [
-  { id: "ask-medium", t: "cu.levelAskMedium", d: "cu.levelAskMediumDesc" },
   { id: "ask-high", t: "cu.levelAskHigh", d: "cu.levelAskHighDesc" },
+  { id: "ask-medium", t: "cu.levelAskMedium", d: "cu.levelAskMediumDesc" },
 ];
 
 /** Hai mức phiên dạng radiogroup (mỗi mức kèm mô tả). Mũi tên chuyển mức. */
@@ -133,6 +133,9 @@ export function CuSettingsView(p: CuSettingsViewProps): ReactNode {
       {supported && cfg.enabled && (
         <>
           <Group title={t("cu.levelGroup")}>
+            <Row title={t("cu.autoStartTitle")} desc={t("cu.autoStartDesc")}>
+              <Toggle on={cfg.autoStart} onChange={(v) => on.setCfg({ autoStart: v })} label={t("cu.autoStartTitle")} />
+            </Row>
             <Row title={t("cu.levelTitle")} desc={t("cu.levelDesc")} stack>
               <LevelPicker t={t} value={cfg.level} onChange={(l) => on.setCfg({ level: l })} label={t("cu.levelTitle")} />
             </Row>

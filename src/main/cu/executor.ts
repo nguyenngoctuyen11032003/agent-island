@@ -21,7 +21,7 @@ export interface ExecutorDeps {
   captureRegion(d: DisplayGeom, r: { x: number; y: number; width: number; height: number }): Promise<RegionShot>;
   findApp(name: string): AppMatch | null;
   openShortcut(path: string): Promise<string>;
-  spawnBuiltin(exe: string): void;
+  spawnBuiltin(exe: string, args?: readonly string[]): void;
   sleep(ms: number): Promise<void>;
   now(): number;
   /** Phiên còn sống (để lệnh wait dừng sớm). */
@@ -625,7 +625,7 @@ export function createExecutor(d: ExecutorDeps): CuExecutor & { frame(): Frame |
             const note = await bringUp(open.h, true);
             return done(`${quoteUntrusted(m.label, 60)} was already open: brought its window ${quoteUntrusted(open.t, 80)} to the front with its content as it was (no second copy was opened). Pass new_window=true only if the user wants a separate window.${note}`, undefined, { image: img });
           }
-          if (m.kind === "builtin") d.spawnBuiltin(m.exe);
+          if (m.kind === "builtin") { if (m.args) d.spawnBuiltin(m.exe, m.args); else d.spawnBuiltin(m.exe); }
           else { const err = await d.openShortcut(m.path); if (err) throw new ExecError("failed", `Windows could not open ${quoteUntrusted(m.label, 60)}.`); }
           // Đợi cửa sổ mới xuất hiện (hoặc cửa sổ trước nhất đổi) thay vì ngủ cố định; tối đa ~3 s.
           const t0 = d.now();

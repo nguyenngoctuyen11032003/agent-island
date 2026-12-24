@@ -24,7 +24,7 @@ using Ses = Windows.Media.Control.GlobalSystemMediaTransportControlsSession;
 using Props = Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties;
 using Info = Windows.Media.Control.GlobalSystemMediaTransportControlsSessionPlaybackInfo;
 public static class AiMedia {
-  sealed class Item { public string id, app, title, artist, status, rep; public int pos, dur, mask; public bool shuf, sys; public long ps, lp; public Ses obj; public Props props; }
+  sealed class Item { public string id, app, title, artist, status, rep; public int dur, mask; public bool shuf, sys; public double pos, rate; public long upd, ps, lp; public Ses obj; public Props props; }
   static readonly ConcurrentQueue<string> Q = new ConcurrentQueue<string>();
   static readonly AutoResetEvent E = new AutoResetEvent(false);
   static volatile bool closed, sessDirty = true, propsDirty;
@@ -48,6 +48,7 @@ public static class AiMedia {
     foreach (char c in s) { if (c == '"' || c == '\\') b.Append('\\').Append(c); else if (c < 32 || c > 126) b.Append("\\u").Append(((int)c).ToString("x4")); else b.Append(c); }
     return b.Append('"').ToString();
   }
+  static string N(double d) { return d.ToString("0.###", CultureInfo.InvariantCulture); } // máy đặt tiếng Việt in "12,5": hỏng JSON
   static string Fnv(string s) { uint h = 2166136261; foreach (char c in s) h = unchecked((h ^ c) * 16777619); return h.ToString("x8"); }
   static int MaskOf(Info inf) {
     var c = inf.Controls; int k = 0;
@@ -84,7 +85,7 @@ public static class AiMedia {
   }
   static void Command(Ses s, string cmd) {
     if (cmd.StartsWith("seek:")) {
-      double sec; if (double.TryParse(cmd.Substring(5), NumberStyles.Float, CultureInfo.InvariantCulture, out sec)) { var _ = s.TryChangePlaybackPositionAsync((long)(sec * 10000000)); }
+      double sec; if (double.TryParse(cmd.Substring(5), NumberStyles.Float, CultureInfo.InvariantCulture, out sec)) { var _ = s.TryChangePlaybackPositionAsync(s.GetTimelineProperties().StartTime.Ticks + (long)(sec * 10000000)); }
       return;
     }
     switch (cmd) {
@@ -113,7 +114,7 @@ public static class AiMedia {
     TypedEventHandler<Ses, MediaPropertiesChangedEventArgs> onProps = (a, b) => { propsDirty = true; E.Set(); };
     TypedEventHandler<Ses, PlaybackInfoChangedEventArgs> onPlay = (a, b) => E.Set();
     var held = new List<Ses>();
-    string last = "", ls = "", artKey = "", artLast = "", pinned = ""; long la = 0; double lp = 0; int artTry = 0, quiet = 0, turn = 0; bool eco = false, auto = true;
+    string last = "", artKey = "", artLast = "", pinned = ""; int artTry = 0, quiet = 0, turn = 0; bool eco = false, auto = true;
     var since = new Dictionary<string, long>(); var lastPlay = new Dictionary<string, long>(); Ses cur = null;
     while (true) {
       if (closed) return 0;
@@ -143,7 +144,9 @@ public static class AiMedia {
           var inf = x.GetPlaybackInfo(); string st = inf.PlaybackStatus.ToString(); var tl = x.GetTimelineProperties();
           long v; if (st == "Playing") { if (!since.TryGetValue(id, out v) || v == 0) since[id] = now; lastPlay[id] = now; } else since[id] = 0;
           var pr = Await(x.TryGetMediaPropertiesAsync()); lastPlay.TryGetValue(id, out v);
-          list.Add(new Item { id = id, app = app, title = pr == null ? "" : pr.Title ?? "", artist = pr == null ? "" : pr.Artist ?? "", status = st, pos = (int)Math.Round(tl.Position.TotalSeconds), dur = (int)Math.Round(tl.EndTime.TotalSeconds),
+          // Position là ảnh chụp tại LastUpdatedTime (không tự chạy): gửi cả hai cùng tốc độ để TS tính.
+          double pos = Math.Round((tl.Position - tl.StartTime).TotalSeconds, 3), rate = inf.PlaybackRate ?? 1.0; long upd = Math.Max(0L, tl.LastUpdatedTime.ToUnixTimeMilliseconds());
+          list.Add(new Item { id = id, app = app, title = pr == null ? "" : pr.Title ?? "", artist = pr == null ? "" : pr.Artist ?? "", status = st, pos = pos, upd = upd, rate = rate, dur = (int)Math.Round((tl.EndTime - tl.StartTime).TotalSeconds),
             mask = MaskOf(inf), shuf = inf.IsShuffleActive == true, rep = inf.AutoRepeatMode == null ? "" : inf.AutoRepeatMode.ToString(), sys = app == sysApp, ps = since[id], lp = v, obj = x, props = pr });
         } catch (Exception) { /* phiên vừa đóng giữa chừng: bỏ qua lượt này */ }
       }
@@ -153,20 +156,18 @@ public static class AiMedia {
       if (prim != null && prim.props == null) { Thread.Sleep(250); continue; }
       string key = "none"; var sb = new StringBuilder();
       if (prim != null) {
-        var kb = new StringBuilder(); kb.Append(prim.id).Append('|').Append(prim.title).Append('|').Append(prim.artist).Append('|').Append(prim.status).Append('|').Append((int)Math.Round(prim.pos / 10.0)).Append('|').Append(pinned).Append('|').Append(auto);
+        var kb = new StringBuilder(); kb.Append(prim.id).Append('|').Append(prim.title).Append('|').Append(prim.artist).Append('|').Append(prim.status).Append('|').Append(N(prim.pos)).Append('|').Append(prim.upd).Append('|').Append(N(prim.rate)).Append('|').Append(prim.dur).Append('|').Append(pinned).Append('|').Append(auto);
         sb.Append("{\"primary\":").Append(J(prim.id)).Append(",\"pinned\":").Append(pinned.Length > 0 && pinned == prim.id ? "true" : "false").Append(",\"sessions\":[");
         for (int i = 0; i < list.Count; i++) {
           var e = list[i]; if (i > 0) sb.Append(',');
           kb.Append(';').Append(e.id).Append(':').Append(e.title).Append(':').Append(e.artist).Append(':').Append(e.status).Append(':').Append(e.mask).Append(':').Append(e.shuf).Append(':').Append(e.rep);
           sb.Append("{\"id\":").Append(J(e.id)).Append(",\"app\":").Append(J(e.app)).Append(",\"title\":").Append(J(e.title)).Append(",\"artist\":").Append(J(e.artist)).Append(",\"status\":").Append(J(e.status))
-            .Append(",\"pos\":").Append(e.pos).Append(",\"dur\":").Append(e.dur).Append(",\"mask\":").Append(e.mask).Append(",\"shuf\":").Append(e.shuf ? "true" : "false").Append(",\"rep\":").Append(J(e.rep))
+            .Append(",\"pos\":").Append(N(e.pos)).Append(",\"dur\":").Append(e.dur).Append(",\"upd\":").Append(e.upd).Append(",\"rate\":").Append(N(e.rate)).Append(",\"mask\":").Append(e.mask).Append(",\"shuf\":").Append(e.shuf ? "true" : "false").Append(",\"rep\":").Append(J(e.rep))
             .Append(",\"sys\":").Append(e.sys ? 1 : 0).Append(",\"ps\":").Append(e.ps).Append(",\"lp\":").Append(e.lp).Append('}');
         }
         sb.Append("]}"); key = kb.ToString();
       } else sb.Append("{\"none\":true}");
-      bool jump = false;
-      if (prim != null) { double exp = lp; if (ls == "Playing") exp = lp + (now - la) / 1000.0; jump = Math.Abs(prim.pos - exp) > 3; }
-      if (key != last || jump) { last = key; if (prim != null) { lp = prim.pos; la = now; ls = prim.status; } Write(sb.ToString()); }
+      if (key != last) { last = key; Write(sb.ToString()); }
       bool artWait = false;
       if (prim != null) {
         string tk = prim.app + "|" + prim.title + "|" + prim.artist;

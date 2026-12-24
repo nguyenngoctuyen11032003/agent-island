@@ -43,10 +43,20 @@ const COMPUTER_FAIL: Partial<Record<string, string>> = {
   busy: "Đang có một việc khác chạy; hãy bấm Dừng rồi thử lại.",
   disabled: "Điều khiển máy đang tắt: bật ở Cài đặt › Tính năng › Điều khiển máy.",
   "cu-declined": "Bạn chưa đồng ý phiên điều khiển máy nên chưa làm gì.",
+  "cu-unavailable": "Không mở được phiên điều khiển máy nên chưa làm gì.",
   "no-provider": "Claude/Codex đang chọn chưa cài hoặc chưa đăng nhập.",
   "bad-cwd": "Không mở được thư mục làm việc.",
   "unsafe-args": "Cấu hình chạy không an toàn nên đã chặn.",
   "spawn-failed": "Không khởi động được Claude/Codex.",
+};
+
+/** Lý do phiên điều khiển máy không tự mở được (mã của h-cu) → câu cho người dùng. */
+const CU_START_FAIL: Partial<Record<string, string>> = {
+  "hotkey-unavailable": "Chưa làm gì: phím dừng khẩn cấp đang bị chương trình khác chiếm. Đổi phím ở Cài đặt › Tính năng › Điều khiển máy.",
+  "secure-desktop": "Chưa làm gì: đang có màn hình khóa hoặc hộp thoại xin quyền của Windows. Đóng nó rồi nhờ lại.",
+  "helper-failed": "Chưa làm gì: không khởi động được trình điều khiển chuột/phím (PowerShell).",
+  disabled: "Điều khiển máy đang tắt: bật ở Cài đặt › Tính năng › Điều khiển máy.",
+  cancelled: "Đã dừng theo yêu cầu, chưa làm gì.",
 };
 
 /**
@@ -134,8 +144,8 @@ export function register(f: FeatureContext): void {
       try { mkdirSync(cwd, { recursive: true }); } catch { /* service sẽ báo bad-cwd */ }
       const a = fragmentOf(f.settings(), assistantFragment);
       const model = o.model !== undefined ? o.model : resolveWorkModel(o.provider ?? "claude", a.workModel);
-      const r = await svc.start({ task, cwd, cu: true, computer: true, ...(o.provider ? { provider: o.provider } : {}), ...(model ? { model } : {}), ...(o.convId ? { convId: o.convId } : {}) });
-      return r.ok ? { ok: true, message: r.steered ? STEERED : r.queued ? QUEUED : "Đang thực hiện trên máy", ...(r.steered ? { steered: true } : {}) } : { ok: false, message: COMPUTER_FAIL[r.code] ?? r.message ?? "Không bắt đầu được." };
+      const r = await svc.start({ task, cwd, cu: true, computer: true, ...(o.provider ? { provider: o.provider } : {}), ...(model ? { model } : {}), ...(o.convId ? { convId: o.convId } : {}), ...(o.userAsked ? { userAsked: true, askedAt: o.askedAt } : {}), ...(o.brief ? { brief: o.brief } : {}) });
+      return r.ok ? { ok: true, message: r.steered ? STEERED : r.queued ? QUEUED : "Đang thực hiện trên máy", ...(r.steered ? { steered: true } : {}) } : { ok: false, message: (r.code === "cu-unavailable" ? CU_START_FAIL[r.message ?? ""] : undefined) ?? COMPUTER_FAIL[r.code] ?? r.message ?? "Không bắt đầu được." };
     },
     workReady: () => work.ready(),
     // Trợ lý chat → làm việc thật như Claude Code/Codex: đúng nhà cung cấp/model của cuộc trò chuyện, mức quyền theo cài đặt trợ lý.
@@ -146,7 +156,7 @@ export function register(f: FeatureContext): void {
       const cwd = o.cwd ?? chatCwd(set().cwd);
       // Model: người dùng chọn tay thì theo đó; không thì theo cài đặt "workModel" (mặc định CLI/tầng sâu), không theo chọn tự động.
       const model = o.model !== undefined ? o.model : resolveWorkModel(o.provider ?? "claude", a.workModel);
-      const r = await svc.start({ task, cwd, chat: true, level: a.workLevel, ...(o.provider ? { provider: o.provider } : {}), model, ...(o.convId ? { convId: o.convId } : {}), ...(o.cwd ? { dirChosen: true } : {}) });
+      const r = await svc.start({ task, cwd, chat: true, level: a.workLevel, ...(o.provider ? { provider: o.provider } : {}), model, ...(o.convId ? { convId: o.convId } : {}), ...(o.cwd ? { dirChosen: true } : {}), ...(o.brief ? { brief: o.brief } : {}) });
       work.check();
       return r.ok ? { ok: true, message: r.steered ? STEERED : r.queued ? QUEUED : "Đang làm", ...(r.steered ? { steered: true } : {}) } : { ok: false, message: COMPUTER_FAIL[r.code] ?? r.message ?? "Không bắt đầu được." };
     },

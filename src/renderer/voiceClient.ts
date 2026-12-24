@@ -5,11 +5,12 @@ import { TurnTracker } from "../core/stt-turn";
 import { LevelGate } from "../core/voice-engine";
 import { PreRoll } from "../core/preroll";
 import { chime } from "./sound";
+import { holdAudio } from "./audio-busy";
 import { orbAudio } from "./orbAudio";
 
 export type VoiceState = "idle" | "listening" | "transcribing";
 export interface MicPrefs { mic: string; noise: boolean }
-export interface TranscribeReply { ok: boolean; text?: string; message?: string; ms?: number; model?: string; gpu?: boolean; speechMs?: number }
+export interface TranscribeReply { ok: boolean; text?: string; message?: string; ms?: number; model?: string; gpu?: boolean; speechMs?: number; /** Nghe không chắc (nhỏ/xa/đoán/dài bất thường): hỏi lại thay vì tự làm. */ lowTrust?: boolean; /** lowTrust chỉ vì câu dài. */ longOnly?: boolean }
 
 function wav16(chunks: Float32Array[], rate: number): ArrayBuffer {
   const n = chunks.reduce((a, c) => a + c.length, 0);
@@ -64,6 +65,11 @@ function listenForVad() {
 let voiceLevel = 0;
 
 const MAX_MS = 30_000;
+/**
+ * Lượt một câu tự mở mic: lấy lại đoạn trong lúc chờ tiếng bíp để người nói sớm không mất âm đầu.
+ * Ngắn hơn 192 ms (mức tối thiểu để tính là "đang nói" khi chưa có Silero) nên tiếng bíp một mình không mở lượt nói.
+ */
+const PRE_OWN_MS = 140;
 /** Bộ đệm của phiên mic giữ ngần này âm thanh gần nhất (đủ cho trường hợp nói chen, xem core/preroll.ts). */
 const KEEP_MS = 4000;
 
@@ -154,6 +160,8 @@ export interface RecordOpts {
   preMs?: number;
   /** Dừng theo nội dung: câu trọn ý dừng sớm, câu còn dở được chờ lâu hơn (nói trực tiếp). Không bật cho đọc chính tả/ghi chú. */
   smart?: boolean;
+  /** Lượt Live đang chờ (phiên mở sẵn): chưa nghe ra tiếng nói thì âm báo của island được lấy lại mic (lượt bị hủy, vòng Live mở lại). */
+  yieldable?: boolean;
 }
 
 /**
@@ -166,7 +174,9 @@ export async function record(p: MicPrefs, onLevel: (l: number) => void, opts: Re
   listenForVad();
   void window.island.invoke("voice:warm").catch(() => {});
   const shared = opts.session && !opts.session.closed ? opts.session : null;
-  const session = shared ?? await MicSession.open(p);
+  // Đang thu một lượt: âm báo của island chờ (không lọt vào bản ghi). Nhả khi lượt kết thúc (xong hoặc hủy).
+  const release = holdAudio(shared && opts.yieldable ? () => { if (turn.heard) return false; finish(true); return true; } : undefined);
+  const session = shared ?? await MicSession.open(p).catch((e) => { release(); throw e; });
   const rate = session.rate;
   const chunks: Float32Array[] = [];
   // Thời gian tính theo số mẫu đã nhận (kể cả đoạn lấy lại phía trước), không theo đồng hồ.
@@ -185,6 +195,7 @@ export async function record(p: MicPrefs, onLevel: (l: number) => void, opts: Re
   let unsub = () => {};
   let resolve!: (r: Recording | null) => void;
   const done = new Promise<Recording | null>((r) => (resolve = r));
+  void done.then(release);
 
   // Nhận dạng chạy trước: chỉ giữ kết quả khi từ lúc gửi đến lúc dừng người nói KHÔNG nói thêm (`turn.valid`).
   let specP: Promise<TranscribeReply> | null = null;
@@ -255,7 +266,7 @@ export function MicLevel({ store, children }: { store: LevelStore; children: (le
 /**
  * Thu giọng nói khi bạn bấm nút rồi nhận dạng trên máy.
  */
-export function useVoice(onText: (text: string) => void, onProblem: (msg: string) => void) {
+export function useVoice(onText: (text: string, meta?: { lowTrust: boolean; longOnly?: boolean }) => void, onProblem: (msg: string) => void) {
   const [state, setState] = useState<VoiceState>("idle");
   // Mức mic đổi ~12 lần/giây: để ở kho riêng, chỉ phần vẽ mức âm đăng ký (MicLevel), không render lại cả màn trợ lý.
   const [levelStore] = useState(createLevelStore);
@@ -279,17 +290,20 @@ export function useVoice(onText: (text: string) => void, onProblem: (msg: string
   const cancel = abort;
   useEffect(() => abort, [abort]);
 
-  const start = useCallback(async (problemTexts: { micDenied: string; micMissing?: string; noSpeech: string }, opts: { session?: MicSession | null; preMs?: number; /** Dừng theo nội dung câu (ra lệnh); đọc chính tả thì không. */ smart?: boolean } = {}) => {
+  const start = useCallback(async (problemTexts: { micDenied: string; micMissing?: string; noSpeech: string }, opts: { session?: MicSession | null; preMs?: number; /** Dừng theo nội dung câu (ra lệnh); đọc chính tả thì không. */ smart?: boolean; yieldable?: boolean } = {}) => {
     if (busy.current) return;
     busy.current = true; opening.current = true;
     const g = gen.current;
     const stale = () => g !== gen.current;
     let own: MicSession | null = null;
+    let opened = () => {};
     try {
       const live = opts.session && !opts.session.closed ? opts.session : null;
       const prefs = live ? { mic: "", noise: false } : await window.island.invoke<MicPrefs>("voice:prefs").catch(() => ({ mic: "", noise: false }));
       if (stale()) return;
       if (!live) {
+        // Giữ âm báo từ đây: nó không được đè lên tiếng bíp "nói đi" rồi bị cắt giữa chừng khi mic bắt đầu ghi.
+        opened = holdAudio();
         // Phím tắt / nút mic: mở mic (mất 0,3–1 s) XONG mới báo "nói đi" bằng một tiếng bíp ngắn, rồi mới ghi —
         // trước đây không có tín hiệu nào nên người dùng nói ngay khi island mở và mất chữ đầu câu.
         try { own = await MicSession.open(prefs); }
@@ -301,8 +315,9 @@ export function useVoice(onText: (text: string) => void, onProblem: (msg: string
       }
       let h: RecordHandle;
       const gate = new LevelGate();
-      try { h = await record(prefs, (l) => { const v = gate.push(l, performance.now()); if (v !== null) levelStore.set(v); }, { session: live ?? own, preMs: live ? opts.preMs : 0, smart: !!live || opts.smart === true, speculate: speculateOn() ? (wav) => window.island.invoke<TranscribeReply>("voice:transcribe", wav) : undefined }); }
+      try { h = await record(prefs, (l) => { const v = gate.push(l, performance.now()); if (v !== null) levelStore.set(v); }, { session: live ?? own, preMs: live ? opts.preMs : PRE_OWN_MS, smart: !!live || opts.smart === true, yieldable: opts.yieldable, speculate: speculateOn() ? (wav) => window.island.invoke<TranscribeReply>("voice:transcribe", wav) : undefined }); }
       catch { if (!stale()) onProblem(problemTexts.micDenied); return; }
+      opened(); // record() đã tự giữ
       if (stale()) { h.cancel(); return; }
       opening.current = false;
       handle.current = h;
@@ -319,9 +334,9 @@ export function useVoice(onText: (text: string) => void, onProblem: (msg: string
       if (stale()) return;
       setState("idle");
       if (!r.ok) onProblem(r.message ?? "Voice error");
-      else if (r.text) onText(r.text);
+      else if (r.text) { if (r.lowTrust) onText(r.text, { lowTrust: true, ...(r.longOnly ? { longOnly: true } : {}) }); else onText(r.text); }
       else onProblem(problemTexts.noSpeech);
-    } finally { own?.close(); if (!stale()) { busy.current = false; opening.current = false; } }
+    } finally { opened(); own?.close(); if (!stale()) { busy.current = false; opening.current = false; } }
   }, [onText, onProblem]);
 
   return { state, levelStore, start, stop, cancel, heard };

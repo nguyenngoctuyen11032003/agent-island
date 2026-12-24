@@ -97,7 +97,7 @@ function DockBadge({ id, n }: { id: string; n: number }) {
   return <i key={arrivals} className={arrivals ? "badge-n is-new" : "badge-n"} data-wide={text.length > 2 ? "" : undefined} data-overlap-ok="own:huy hiệu số bám góc icon của chính nút dock (mẫu app badge); không chạm nút bên cạnh">{text}</i>;
 }
 
-export function Expanded({ snap, pinned, view, target, setView, focusSignal, autoListen, onHeight, onPin, toast, setToast, openSession, onSessionOpened, keyHints = false, tabHeld = 0, onTabHold }: {
+export function Expanded({ snap, pinned, view, target, setView, focusSignal, autoListen, onHeight, onPin, toast, setToast, openSession, onSessionOpened, keyHints = false }: {
   /**
    * Tab người dùng vừa chọn (mặc định = `view`). Khác `view` trong ~80 ms đầu của một lần đổi tab (useTabSwap): `view` còn là trang cũ đang mờ đi,
    * dock thì sáng nút mới ngay để cú bấm có phản hồi tức thì.
@@ -109,9 +109,6 @@ export function Expanded({ snap, pinned, view, target, setView, focusSignal, aut
   onSessionOpened?(): void;
   /** Chế độ tập trung bàn phím: dải gợi ý phím (trong khung island, ngoài vùng hình dạng cửa sổ thì không được vẽ). */
   keyHints?: boolean;
-  /** Chiều cao (px) đang giữ sau cú bấm tab ở dock (island/tab-hold.ts); 0 = không giữ. */
-  tabHeld?: number;
-  onTabHold?(tab: string, height: number): void;
   snap: Snapshot; pinned: boolean; view: View; setView(v: View): void; focusSignal: number; autoListen: number;
   onHeight(h: number): void; onPin(): void; toast: string | null; setToast(m: string | null): void;
 }) {
@@ -147,14 +144,14 @@ export function Expanded({ snap, pinned, view, target, setView, focusSignal, aut
     return stop;
   }, [scrollKey]);
   const [profOpen, setProfOpen] = useState(false);
-  // Popover là lớp phủ. Mở ra thì island được phép cao thêm tới mức tối thiểu; đóng lại KHÔNG thu ngay khi con trỏ còn trên island
-  // (dock sẽ tụt khỏi con trỏ và island tự thu gọn): giữ tới khi con trỏ rời đi hoặc đổi trang.
-  // "menu": menu ghi đè đã mở, giữ mức cao hơn (đóng menu cũng không thu khi con trỏ còn đó).
+  // Popover là lớp phủ. Mở ra thì island được phép cao thêm tới mức tối thiểu; đóng popover thì khung về ngay đúng cỡ trang
+  // (dock tụt khỏi con trỏ cũng không làm island thu: island/shrink-linger.ts).
+  // "menu": menu ghi đè đã mở, giữ mức cao hơn tới khi đóng popover (đóng riêng menu thì khung không nhún).
   const [profHold, setProfHold] = useState<false | "pop" | "menu">(false);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const [fgExe, setFgExe] = useState("");
   const ref = useMeasured(useCallback((h: number) => onHeight(h), [onHeight]), view);
-  const closeProf = () => { setProfOpen(false); if (!ref.current?.matches(":hover")) setProfHold(false); };
+  const closeProf = () => { setProfOpen(false); setProfHold(false); };
   const toggleProf = () => {
     if (profOpen) { closeProf(); return; }
     void window.island.profile.invoke("foreground").then((x: unknown) => setFgExe(typeof x === "string" ? x : ""), () => setFgExe(""));
@@ -207,18 +204,10 @@ export function Expanded({ snap, pinned, view, target, setView, focusSignal, aut
     const a = document.activeElement as HTMLElement | null;
     if (a && a !== b && a !== document.body) a.blur();
   };
-  // Chỉ cú bấm CHUỘT mới cần giữ chiều cao. Không xét event.detail: useSteadyPress bấm hộ bằng click() (detail = 0).
-  const byPointer = useRef(false);
-  const pickTab = (id: View) => {
-    if (byPointer.current && !pinned && ref.current) onTabHold?.(goal === id ? "home" : id, ref.current.offsetHeight);
-    byPointer.current = false;
-    go(id);
-  };
   const [rov, setRov] = useState<string | null>(null);
   const dockIds = [...shownTabs.map((b) => b.id as string), "settings", "pin"];
   const tabbable = rov && dockIds.includes(rov) ? rov : dockIds.includes(goal) ? goal : dockIds[0];
   const onDockKey = (e: React.KeyboardEvent) => {
-    byPointer.current = false;
     if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
     const els = Array.from(dockRef.current?.querySelectorAll<HTMLButtonElement>("button.dock-btn:not(:disabled)") ?? []);
     const i = els.indexOf(document.activeElement as HTMLButtonElement);
@@ -254,7 +243,7 @@ export function Expanded({ snap, pinned, view, target, setView, focusSignal, aut
   };
 
   return (
-    <div className="expanded" data-lv={view} data-prof={profOpen ? "" : undefined} data-prof-hold={profHold || undefined} data-tab-hold={tabHeld ? "" : undefined} style={tabHeld ? ({ "--tab-hold": `${tabHeld}px` } as React.CSSProperties) : undefined} data-tint={snap.settings.theme === "classic" ? "auto" : undefined} ref={ref} onPointerLeave={() => { if (!profOpen) setProfHold(false); }} onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) e.preventDefault(); }} onDrop={onDropAnywhere}>
+    <div className="expanded" data-lv={view} data-prof={profOpen ? "" : undefined} data-prof-hold={profHold || undefined} data-tint={snap.settings.theme === "classic" ? "auto" : undefined} ref={ref} onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) e.preventDefault(); }} onDrop={onDropAnywhere}>
       {view !== "home" && (
         <header className="vhead" data-gesture-zone="collapse">
           <button className="icon-btn round" onClick={() => (detailId ? setDetailId(null) : setView("home"))} aria-label={t("back")} title={t("back")}><Icon name="back" size={16} /></button>
@@ -274,10 +263,10 @@ export function Expanded({ snap, pinned, view, target, setView, focusSignal, aut
       {/* Phủ lên vùng trang (trang vẫn gắn bên dưới nên chữ đang gõ, lựa chọn, vị trí cuộn còn nguyên). */}
       {profOpen && <div className="prf-layer"><Tick step={sec}>{(now) => <ProfilePopover now={now} foregroundExe={fgExe} onClose={closeProf} onMenuOpen={() => setProfHold("menu")} />}</Tick></div>}
       <KeyHints visible={keyHints} />
-      <div className="dock" data-gesture-zone="collapse" role="toolbar" aria-label="Dock" aria-orientation="horizontal" ref={dockRef} onKeyDown={onDockKey} onPointerDown={() => { byPointer.current = true; }} onMouseDown={dockMouseDown} onFocus={(e) => { const id = (e.target as HTMLElement).dataset.dockId; if (id) setRov(id); }}>
+      <div className="dock" data-gesture-zone="collapse" role="toolbar" aria-label="Dock" aria-orientation="horizontal" ref={dockRef} onKeyDown={onDockKey} onMouseDown={dockMouseDown} onFocus={(e) => { const id = (e.target as HTMLElement).dataset.dockId; if (id) setRov(id); }}>
         <div className="dock-scroll" ref={dockScrollRef}><div className="dock-track">
         {shownTabs.map((b) => (
-          <button key={b.id} type="button" data-dock-id={b.id} tabIndex={tabbable === b.id ? 0 : -1} className={`dock-btn ${goal === b.id ? "on" : ""}`} onClick={() => { if (press(b.id)) pickTab(b.id); }} onPointerEnter={() => preloadTab(b.id)} onFocus={() => preloadTab(b.id)} aria-label={t(b.label)} title={t(b.label)} aria-pressed={goal === b.id}>
+          <button key={b.id} type="button" data-dock-id={b.id} tabIndex={tabbable === b.id ? 0 : -1} className={`dock-btn ${goal === b.id ? "on" : ""}`} onClick={() => { if (press(b.id)) go(b.id); }} onPointerEnter={() => preloadTab(b.id)} onFocus={() => preloadTab(b.id)} aria-label={t(b.label)} title={t(b.label)} aria-pressed={goal === b.id}>
             {typeof b.icon === "string" ? <Icon name={b.icon} size={18} /> : <b.icon size={18} />}
             <DockBadge id={b.id} n={b.badge ?? 0} />
           </button>

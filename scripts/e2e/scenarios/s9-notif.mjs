@@ -32,7 +32,7 @@ await S.run(async () => {
     const r = await S.ns("inbox", "list", { filter: "all", limit: 200 });
     return { unread: r.counts.unread, total: r.counts.total, items: r.items.map((i) => ({ id: i.id, title: i.title, state: i.state })) };
   };
-  const newsAll = () => S.ev(`return window.__news.length`);
+  const newsAll = () => S.ev(`return window.__news.filter((n) => n.cue).length`); // tin { cancel } chỉ dừng tiếng, không phải một tiếng
   const popup = () => S.ev(`const n = document.querySelector('.island.notice .notice'); return n ? n.innerText.replace(/\\s+/g, ' ') : null`);
   const waitPopup = (ms = 6000) => S.waitFor(S.c, "!!document.querySelector('.island.notice .notice')", ms, "thông báo hiện").then(() => true, () => false);
   const clickNotice = () => S.ev(`const n = document.querySelector('.island.notice .notice'); if (!n) return false; n.click(); return true`);

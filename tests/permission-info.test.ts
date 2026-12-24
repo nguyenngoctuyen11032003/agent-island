@@ -11,10 +11,11 @@ describe("isDangerous", () => {
     "format D:", "mkfs.ext4 /dev/sda1", "dd if=/dev/zero of=/dev/sda", "shutdown /s", "psql -c \"DROP TABLE users\"",
     "terraform destroy", "kubectl delete ns prod", "npm publish", "find . -name '*.tmp' -delete", "powershell -EncodedCommand abc",
     "/usr/bin/rm -rf x", "C:\\Windows\\System32\\rd.exe /s x",
+    "rm file.txt", // xóa một tệp của người dùng cũng phải hỏi
   ])("nguy hiểm: %s", (c) => expect(isDangerous(c)).toBe(true));
 
   it.each([
-    "npm test", "ls -la", "git status", "git push origin main", "git push", "git checkout main", "git branch -d done", "rm file.txt",
+    "npm test", "ls -la", "git status", "git push origin main", "git push", "git checkout main", "git branch -d done",
     "echo \"rm -rf /\"", "echo 'git reset --hard'", "grep -r foo .", "cat a | grep b", "node build.js && npm run lint", "curl https://api.x/y", "git stash", "pnpm install", "",
   ])("an toàn: %s", (c) => expect(isDangerous(c)).toBe(false));
 });

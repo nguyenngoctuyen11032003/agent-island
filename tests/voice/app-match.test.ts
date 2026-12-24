@@ -82,3 +82,22 @@ describe("app-match: lọc tên", () => {
     for (const s of ["Notepad", "Google Chrome", "Zalo", "Task Manager", "Word"]) expect(isShellLikeApp(s), s).toBe(false);
   });
 });
+
+describe("tên gọi chung tiếng Việt → ứng dụng thật (chỉ khớp đúng, không bao giờ ra shell)", () => {
+  const apps = label(["Notepad", "Calculator", "File Explorer", "Settings", "Downloads", "Documents"], ["Microsoft Edge", "Google Chrome", "Excel", "Word", "PowerPoint", "Camera", "Calendar", "Windows PowerShell", "Command Prompt"]);
+  it.each([
+    ["trình duyệt", "Google Chrome"], ["trình duyệt web", "Google Chrome"], ["cài đặt", "Settings"], ["thiết lập", "Settings"], ["máy tính", "Calculator"], ["bảng tính", "Excel"],
+    ["soạn thảo", "Word"], ["soạn thảo văn bản", "Word"], ["trình chiếu", "PowerPoint"], ["máy ảnh", "Camera"], ["lịch", "Calendar"], ["thư mục tải xuống", "Downloads"], ["thư mục tài liệu", "Documents"],
+  ])("%s → %s", (said, app) => { expect(matchApp(said, apps, { generic: true })).toMatchObject({ app: { label: app }, confidence: "high" }); });
+  it("không có ứng dụng đó thì thôi; câu dài hơn hay đang nói tiếng Anh không bị kéo theo", () => {
+    const g = { generic: true } as const;
+    expect(matchApp("trình duyệt", label(["Notepad"], []), g)).toBeNull();
+    expect(matchApp("trình duyệt", label([], ["Microsoft Edge"]), g)?.app.label).toBe("Microsoft Edge");
+    expect(matchApp("cài đặt zalo", apps, g)).toBeNull();
+    expect(matchApp("lịch họp hôm nay", apps, g)).toBeNull();
+    expect(matchApp("máy ảnh", apps, { ...g, lang: "en" })).toBeNull();
+  });
+  it("đường tắt nghe-là-mở (không xin tên chung) để mô hình hiểu \"lịch\", \"cài đặt\", \"trình duyệt\"", () => {
+    for (const said of ["lịch", "cài đặt", "trình duyệt"]) expect(matchApp(said, apps), said).toBeNull();
+  });
+});

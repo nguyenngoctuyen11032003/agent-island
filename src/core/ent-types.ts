@@ -29,6 +29,10 @@ export interface MediaStateExt {
   shuffle?: boolean;
   /** Chế độ lặp (SMTC AutoRepeatMode): off | all (List) | one (Track); thiếu = không rõ. */
   repeat?: "off" | "all" | "one";
+  /** Tốc độ phát để nội suy vị trí; thiếu = 1. */
+  rate?: number;
+  /** false = Windows chưa cho vị trí phát dùng được (`pos` vô nghĩa, giao diện hiện "--:--"); thiếu = dùng được. */
+  posKnown?: boolean;
 }
 
 /** Mục tiêu tương phản chữ/nền khi tô island theo màu bìa (WCAG AA). */

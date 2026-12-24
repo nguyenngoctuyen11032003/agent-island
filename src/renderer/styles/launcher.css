@@ -1,6 +1,6 @@
 /* Launcher M8 (tools-launcher-ui): lớp lnc-*. Chỉ var(--ai-*); chỉ animate transform/opacity; không cuộn trong cuộn (tối đa 8 dòng).
    Khung html/body của cửa sổ nằm ở src/renderer/launcher.css. Tệp này cũng được nạp ở island/Cài đặt: mọi quy tắc đều có tiền tố lnc-. */
-.lnc { margin: var(--ai-sp-2); border-radius: var(--ai-r-lg); background: var(--ai-surface-1); color: var(--ai-fg); border: 1px solid var(--ai-line-strong); box-shadow: var(--ai-shadow-3); overflow: hidden; display: flex; flex-direction: column; max-height: calc(100vh - var(--ai-sp-4)); box-sizing: border-box; animation: lnc-in var(--ai-dur-fast) var(--ai-ease-out) both; }
+.lnc { margin: var(--ai-sp-2); border-radius: var(--ai-r-lg); background: var(--ai-surface-1); color: var(--ai-fg); border: 1px solid var(--ai-line); box-shadow: var(--ai-shadow-1); overflow: hidden; display: flex; flex-direction: column; max-height: calc(100vh - var(--ai-sp-4)); box-sizing: border-box; animation: lnc-in var(--ai-dur-fast) var(--ai-ease-out) both; }
 @keyframes lnc-in { from { opacity: 0; transform: translateY(calc(var(--ai-sp-1) * -1)); } to { opacity: 1; transform: none; } }
 /* Launcher luôn giữ focus ở ô nhập: một viền dịu là đủ, không chồng ba vòng xanh. */
 .lnc:focus-within { border-color: color-mix(in srgb, var(--accent, var(--ai-accent)) 60%, transparent); outline: none; }

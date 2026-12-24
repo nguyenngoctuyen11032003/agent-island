@@ -7,26 +7,35 @@
  */
 import { BrowserWindow, screen } from "electron";
 import { join } from "node:path";
-import { physicalToDip, placeOverlay, scaledSize, type Corner, type CuStatusView } from "../../core/cu";
+import { cuAsk } from "../../core/voice-approval";
+import { OVERLAY_HEIGHT, OVERLAY_WIDTH, physicalToDip, placeOverlay, scaledSize, type Corner, type CuStatusView } from "../../core/cu";
 import { secureWebPreferences } from "../security/web-prefs";
 import { displayMaps } from "./display-maps";
 import type { OverlayPort } from "./service";
 
-export const OVERLAY_WIDTH = 380;
-/** Chiều cao theo dạng hiển thị (khớp src/renderer/cu/model.ts OVERLAY_HEIGHT). */
-export function overlayHeight(s: CuStatusView): number {
+export { OVERLAY_WIDTH };
+/** Chiều cao theo dạng hiển thị (hằng số dùng chung ở core/cu/overlay-place). Thẻ duyệt cao thêm theo nội dung; phần ước lượng thiếu thì thẻ cuộn, không cắt. */
+/** Dòng gợi ý trả lời bằng giọng nói (một dòng chữ nhỏ + khoảng cách). */
+const VOICE_LINE = 24;
+
+/** `reserveVoice`: người dùng đang trả lời bằng giọng, chừa sẵn dòng gợi ý để nó hiện ra không đẩy nút đi dưới con trỏ. */
+export function overlayHeight(s: CuStatusView, reserveVoice = false): number {
   const p = s.prompt;
-  if (p?.kind === "propose") return 190;
-  if (!s.session) return 0;
-  if (s.session.state === "stopped") return 72;
-  if (p?.kind === "resume" || s.session.state === "paused") return 190;
+  const say = p?.voiceHint || (reserveVoice && p && cuAsk(p).tier !== "button") ? VOICE_LINE : 0;
+  if (p?.kind === "propose") return OVERLAY_HEIGHT.propose + say;
+  if (!s.session) return OVERLAY_HEIGHT.hidden;
+  if (s.session.state === "stopped") return OVERLAY_HEIGHT.stopped;
+  if (p?.kind === "resume" || s.session.state === "paused") return OVERLAY_HEIGHT.paused;
   if (p?.kind === "action") {
-    // Thẻ duyệt lô liệt kê từng bước (D-F3); chữ gõ dài hiện nhiều dòng hơn: thẻ cao thêm cho vừa nội dung, không cắt. Thẻ có dòng ứng dụng thì thêm một dòng.
-    const steps = p.steps?.length ?? 0;
-    const bare = p.preview === null && p.textLength === null && !p.previewOf; // không có ô xem trước: thẻ thấp hơn, vẫn đủ hai dòng việc + hai dòng lý do
-    return (bare ? 196 : 230) + (p.app ? 20 : 0) + (p.to !== undefined ? (p.to.length > 34 ? 38 : 20) : 0) + (steps > 0 ? Math.min(steps, 7) * 34 + ((p.moreSteps ?? 0) > 0 ? 20 : 0) : 0) + ((p.preview?.length ?? 0) > 200 ? 80 : 0);
+    // Thẻ duyệt lô liệt kê từng bước (D-F3); chữ gõ dài hiện nhiều dòng hơn. Thẻ có dòng ứng dụng / ô soạn thì thêm dòng.
+    // Bước liệt kê tối đa 7; mỗi bước một dòng chữ nhỏ (16), bước dài thêm dòng (tối đa 3).
+    const steps = (p.steps ?? []).slice(0, 7).reduce((sum, t) => sum + 16 * Math.min(3, Math.max(1, Math.ceil(t.length / 44))), 0);
+    const extraReasons = Math.min(2, Math.max(0, p.reasons.filter((r) => r !== "high").length - 1));
+    const bare = p.preview === null && p.textLength === null && !p.previewOf; // không có ô xem trước: thẻ thấp hơn, vẫn đủ việc + lý do
+    return OVERLAY_HEIGHT.ask - (bare ? 40 : 0) + (p.app ? 20 : 0) + (p.to !== undefined ? (p.to.length > 40 ? 36 : 20) : 0) + extraReasons * 20
+      + (steps > 0 ? steps + ((p.moreSteps ?? 0) > 0 ? 20 : 0) : 0) + ((p.preview?.length ?? 0) > 200 ? 64 : 0) + say;
   }
-  return 72;
+  return OVERLAY_HEIGHT.pill;
 }
 
 export function createOverlayPort(o: { url: string; preload?: string; textScale?: () => number }): OverlayPort {
@@ -34,7 +43,8 @@ export function createOverlayPort(o: { url: string; preload?: string; textScale?
   let corner: Corner = "top-right";
   let last: CuStatusView | null = null;
   let loaded = false;
-  let baseH = 72; // chiều cao CHƯA nhân cỡ chữ của lần render gần nhất
+  let voiceSeen = false;
+  let baseH: number = OVERLAY_HEIGHT.pill; // chiều cao CHƯA nhân cỡ chữ của lần render gần nhất
 
   const alive = (w: BrowserWindow | null): w is BrowserWindow => !!w && !w.isDestroyed();
 
@@ -42,7 +52,7 @@ export function createOverlayPort(o: { url: string; preload?: string; textScale?
     if (alive(win)) return win;
     loaded = false;
     const w = new BrowserWindow({
-      width: OVERLAY_WIDTH, height: 72, show: false, frame: false, transparent: true, resizable: false, movable: false, minimizable: false, maximizable: false,
+      width: OVERLAY_WIDTH, height: OVERLAY_HEIGHT.pill, show: false, frame: false, transparent: true, resizable: false, movable: false, minimizable: false, maximizable: false,
       skipTaskbar: true, alwaysOnTop: true, fullscreenable: false, hasShadow: false, focusable: false, backgroundColor: "#00000000", title: "Agent Island — Computer control",
       webPreferences: secureWebPreferences({ preload: o.preload ?? join(__dirname, "../preload.js"), backgroundThrottling: false }),
     });
@@ -69,7 +79,8 @@ export function createOverlayPort(o: { url: string; preload?: string; textScale?
   return {
     render(s) {
       last = s;
-      const h = overlayHeight(s);
+      voiceSeen ||= s.prompt?.voiceHint === true;
+      const h = overlayHeight(s, voiceSeen);
       if (h === 0) { if (alive(win) && win.isVisible()) win.hide(); return; }
       const w = ensure();
       baseH = h;

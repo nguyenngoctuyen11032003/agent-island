@@ -54,7 +54,7 @@ describe("người gác báo dấu chỉ", () => {
     return { set, log, said, sess, deps, call: (tool: string, args?: Record<string, unknown>) => createGuard(deps).handle(...tr(tool, args)) };
   }
   it("tới điểm NGAY từ đầu, biết tên nút thì ghi nhãn, chuyển sang 'đang làm' trước khi thực thi, xong thì nghỉ", async () => {
-    const r = rig(), g = createGuard(r.deps), call = () => g.handle(...tr("click", { x: 1, y: 1 })); await call(); expect(r.log.slice(2, 4)).toEqual(["wait:click:Lưu", "ask:Nhấp “Lưu” trong Word"]); /* lần đầu chạm vào ứng dụng luôn hỏi */ r.log.length = 0; await call(); expect(r.log).toEqual(["go:click", "go:click:Lưu", "act:click:Lưu", "exec:click", "rest"]);
+    const r = rig(), g = createGuard(r.deps), call = () => g.handle(...tr("click", { x: 1, y: 1 })); await call(); expect(r.log).toEqual(["go:click", "go:click:Lưu", "act:click:Lưu", "exec:click", "rest"]); /* mức chỉ hỏi việc cao: không còn thẻ dùng-lần-đầu */
   });
   it("thẻ duyệt đang chờ: vòng khoanh đứng ở điểm đó TRƯỚC khi thẻ hiện; từ chối thì nghỉ, không 'đang làm'", async () => {
     const r = rig("ask-medium"); r.set.verdict = "deny"; await r.call("click", { x: 1, y: 1 }); const i = r.log.indexOf("wait:click:Lưu"); expect(i).toBeGreaterThan(0); expect(r.log[i + 1]).toMatch(/^ask:/); expect(r.log.at(-1)).toBe("rest"); expect(r.log.some((x) => x.startsWith("act"))).toBe(false);

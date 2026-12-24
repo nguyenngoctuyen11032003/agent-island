@@ -84,10 +84,10 @@ export function lineIndexAt(lines: readonly LrcLine[], pos: number): number {
   return ans;
 }
 
-/** Vị trí phát hiện tại: nội suy từ lần đọc cuối (`pos` tại `at`) khi đang phát; kẹp theo thời lượng. */
-export function positionAt(m: { pos: number; at: number; dur: number; status: string }, now: number): number {
+/** Vị trí phát hiện tại: nội suy từ mốc (`pos` tại `at`) theo tốc độ phát khi đang phát; kẹp 0..thời lượng. */
+export function positionAt(m: { pos: number; at: number; dur: number; status: string; rate?: number }, now: number): number {
   const base = Number.isFinite(m.pos) ? Math.max(0, m.pos) : 0;
-  const p = m.status === "Playing" ? base + Math.max(0, now - m.at) / 1000 : base;
+  const p = m.status === "Playing" ? base + (Math.max(0, now - m.at) / 1000) * (m.rate ?? 1) : base;
   return m.dur > 0 ? Math.min(m.dur, p) : p;
 }
 

@@ -19,9 +19,17 @@ const DONE_MS = 1100;
 const DANGLING_MS = 2300;
 
 /** Từ cuối câu cho thấy người nói còn nói tiếp. Chỉ gồm từ gần như không bao giờ kết thúc một câu lệnh. */
-const DANGLING = /(^|\s)(và|với|của|là|thì|mà|để|cho|hoặc|nhưng|vì|nếu|những|các|một|trong|ở|như|bằng|rằng|muốn|hãy|giúp tôi|giúp mình|nhắc tôi|nhắc mình|cho tôi|cho mình|ừm|ờ|and|or|but|the|a|an|to|of|for|with|my|if|because|um|uh)$/iu;
+const DANGLING = /(^|\s)(và|với|của|là|thì|mà|để|cho|hoặc|nhưng|vì|nếu|những|các|một|trong|ở|như|bằng|rằng|muốn|hãy|nhắc tôi|nhắc mình|ừm|ờ|and|or|but|the|a|an|to|of|for|with|my|if|because|um|uh)$/iu;
 /** Cả câu chỉ có một động từ cần bổ ngữ. */
 const LONE_VERB = /^(mở|vẽ|tìm|viết|gửi|bật|tạo|thêm|xóa|xoá|nhắc|gọi|vẽ thêm|tìm kiếm|open|draw|find|write|send|play|search)$/iu;
+
+/**
+ * "… cho tôi", "… giúp mình (với)": lời nhờ đứng cuối. Câu đã đủ ý ("Mở Chrome cho tôi.") thì trọn; chỉ còn dở khi gần như cả câu là lời nhờ
+ * ("Giúp tôi", "Mở giúp tôi"), tính sau khi bỏ lời mở đầu ("bạn có thể…", "trợ lý ơi…").
+ */
+const PLEASE = /(^|\s)(cho|giúp) (tôi|mình)( với)?$/iu;
+const PLEASE_LEAD = /^((bạn|ơi|này|ờ|ừm|à|hãy|có thể|trợ lý)[,\s]+)+/iu;
+const PLEASE_MAX_WORDS = 3;
 
 /** Cần im lặng bao lâu (ms) sau câu `text` để coi là đã nói xong. */
 export function silenceFor(text: string): number {
@@ -30,6 +38,7 @@ export function silenceFor(text: string): number {
   if (/(\.\.\.|…)$/.test(t)) return DANGLING_MS;
   if (/[,:;-]$/.test(t)) return SILENCE_MS; // whisper hay đặt dấu phẩy ở chỗ câu đã hết: không đủ chắc để kéo dài
   const core = t.replace(/[.!?。\s]+$/g, "");
+  if (PLEASE.test(core)) return core.replace(PLEASE_LEAD, "").split(/\s+/).length <= PLEASE_MAX_WORDS ? DANGLING_MS : DONE_MS;
   if (DANGLING.test(core) || LONE_VERB.test(core)) return DANGLING_MS;
   return DONE_MS;
 }

@@ -25,7 +25,7 @@ export const getModels = (): Promise<ModelInfo[] | null> => soft(() => chat.mode
  * AGENT_ISLAND_MOCK_CHAT=1: main dùng provider giả cho chính chat:send (hội thoại được lưu, tạo lại, dừng… như thật) —
  * giao diện không cần đường riêng.
  */
-export type SendOpts = ChatSendOptions & { context?: ContextChoice };
+export type SendOpts = ChatSendOptions & { context?: ContextChoice; /** Lời nói nghe không chắc: main không tự chạy hành động nào của lượt này. */ lowTrust?: boolean };
 export async function send(convId: string | null, text: string, mode: "text" | "voice", opts: SendOpts): Promise<Result> {
   try {
     const r = await chat.send(convId, text, mode, opts);

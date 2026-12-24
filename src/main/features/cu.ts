@@ -19,10 +19,11 @@ import { startCuServer } from "../cu/server";
 /**
  * Feature "cu" — Điều khiển máy an toàn (gói H-cu). Kênh:
  *  - cu:status                       → CuStatusView (có phiên/thẻ chờ/lý do dừng gần nhất)
- *  - cu:session-start({level?,minutes?}) → CuStartResult; CHỈ do người dùng bấm (nút ở Cài đặt/overlay), không bao giờ tự gọi
+ *  - cu:session-start({level?,minutes?}) → CuStartResult; CHỈ do người dùng bấm (nút ở Cài đặt/overlay). Đơn trực tiếp của họ mở phiên qua startForUser (cu/index.ts), không qua IPC.
  *  - cu:session-stop                 → CuStatusView
  *  - cu:session-extend({minutes})    → CuStatusView (gia hạn do người dùng)
  *  - cu:approve({id,decision})       → boolean (thẻ duyệt hành động / tiếp tục / đề xuất; hết giờ = từ chối)
+ *  - cu:voice-hint({id,on})          → boolean (chỉ hiện/ẩn dòng "nói đồng ý hoặc thôi" trên đúng thẻ đang chờ)
  *  - cu:audit-list({limit?}) / cu:audit-clear
  *  - sự kiện cu:state                → CuStatusView
  * Tính năng MẶC ĐỊNH TẮT (settings.features.cu.enabled). Hành động của trợ lý đi vào qua máy chủ HTTP cục bộ của phiên (cu/server.ts), KHÔNG qua IPC.
@@ -83,6 +84,10 @@ export function register(ctx: FeatureContext): void {
   ctx.handle("cu:approve", (_e, o) => {
     const a = o && typeof o === "object" ? (o as { id?: unknown; decision?: unknown }) : {};
     return svc.approve(a.id, a.decision);
+  });
+  ctx.handle("cu:voice-hint", (_e, o) => {
+    const a = o && typeof o === "object" ? (o as { id?: unknown; on?: unknown }) : {};
+    return svc.voiceHint(a.id, a.on);
   });
   ctx.handle("cu:audit-list", (_e, o) => {
     const n = o && typeof o === "object" ? (o as { limit?: unknown }).limit : undefined;

@@ -83,3 +83,11 @@ describe("mã phiên ngắn trong bảng agent_status", () => {
     expect(findSessionId("cccc", S)).toBeUndefined();
   });
 });
+
+describe("đích của 'mở X': tên gọi chung", () => {
+  it("trình duyệt, cài đặt tra ra ứng dụng thật (không nhầm sang tệp 'cai-dat.ps1'), không bao giờ ra dòng lệnh", () => {
+    const apps = [...APPS, { label: "Settings", source: "builtin" as const }];
+    expect(pickOpenTarget("trình duyệt", apps, FILES)).toBe("app:Google Chrome");
+    expect(pickOpenTarget("cài đặt", apps, FILES)).toBe("app:Settings");
+  });
+});

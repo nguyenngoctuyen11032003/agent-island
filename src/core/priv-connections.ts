@@ -95,7 +95,7 @@ export const NET_CALL_SITES: Readonly<Record<string, CallSite>> = {
   "src/main/tasks/types.ts": { primitives: ["fetch"], rows: ["tasks_google", "tasks_ms"], why: "kiểu `fetch` truyền vào adapter (không gọi)" },
   "src/main/features/task.ts": { primitives: ["fetch"], rows: ["tasks_google", "tasks_ms"], why: "nhận `fetch` do người tích hợp cấp (mặc định không có token nên không gọi)" },
   "src/main/server.ts": { primitives: ["listen"], rows: ["hook_server"], why: "máy chủ hook 127.0.0.1" },
-  "src/main/cu/server.ts": { primitives: ["listen"], rows: ["cu_server"], why: "cổng điều khiển máy 127.0.0.1, chỉ mở trong phiên do bạn bắt đầu, token riêng mỗi phiên" },
+  "src/main/cu/server.ts": { primitives: ["listen"], rows: ["cu_server"], why: "cổng điều khiển máy 127.0.0.1, chỉ mở trong phiên điều khiển (do bạn bắt đầu hoặc theo yêu cầu của bạn), token riêng mỗi phiên" },
   "src/main/phone/server.ts": { primitives: ["fetch", "listen"], rows: ["phone_pair"], why: "HTTPS ghép đôi điện thoại, chỉ giao diện bạn chọn" },
   "src/main/phone/page.ts": { primitives: ["fetch"], rows: ["phone_pair"], why: "mã chạy TRONG trình duyệt điện thoại, gọi lại chính máy này" },
   "src/main/shelf/share.ts": { primitives: ["listen", "wide-bind"], rows: ["shelf_share"], why: "liên kết chia sẻ tệp 10 phút trong LAN, chỉ khi bạn bấm" },

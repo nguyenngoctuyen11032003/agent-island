@@ -143,6 +143,59 @@ const MUST: Array<[string, DangerCategory]> = [
   ["iex ([char]114+[char]109)", "obfuscated"],
   ["{rm,-rf,x}", "obfuscated"],
   ["iex $payload", "obfuscated"],
+  // gỡ phần mềm (chủ app: gỡ/xóa luôn phải hỏi)
+  ["winget uninstall --id VNG.Zalo -h", "system-config"],
+  ["winget remove Zoom", "system-config"],
+  ["winget rm Zoom", "system-config"],
+  ["winget.exe --verbose uninstall Zoom", "system-config"],
+  ["choco uninstall zoom -y", "system-config"],
+  ["scoop uninstall vlc", "system-config"],
+  ["scoop rm vlc", "system-config"],
+  ["msiexec /x {AC76BA86-7AD7-1033-7B44-AC0F074E4100} /qn", "system-config"],
+  ["msiexec.exe /X{AC76BA86} /quiet", "system-config"],
+  ["msiexec /uninstall C:\\tam\\a.msi", "system-config"],
+  ["Start-Process msiexec.exe -ArgumentList '/x','{AC76BA86}','/qn' -Wait", "system-config"],
+  ["Start-Process -FilePath \"msiexec.exe\" -ArgumentList \"/x {AC76BA86} /qn\"", "system-config"],
+  ["Start-Process winget -ArgumentList 'uninstall','Zoom.Zoom'", "system-config"],
+  ["cmd /c msiexec /x {AC76BA86}", "system-config"],
+  ["cmd /c \"winget uninstall Zoom\"", "system-config"],
+  ["powershell -Command \"Get-AppxPackage *zoom* | Remove-AppxPackage\"", "system-config"],
+  ["Get-AppxPackage *Spotify* | Remove-AppxPackage", "system-config"],
+  ["Remove-AppxProvisionedPackage -Online -PackageName x", "system-config"],
+  ["Uninstall-Package -Name Zoom", "system-config"],
+  ["Get-Package *zoom* | Uninstall-Package -Force", "system-config"],
+  ["(Get-Package *zoom*).Uninstall()", "system-config"],
+  ["Get-WmiObject Win32_Product -Filter \"Name='x'\" | ForEach-Object { $_.Uninstall() }", "system-config"],
+  ["Get-CimInstance Win32_Product | Invoke-CimMethod -MethodName Uninstall", "system-config"],
+  ["wmic product where \"name='x'\" call uninstall /nointeractive", "system-config"],
+  ["\"C:\\Program Files\\App\\unins000.exe\" /VERYSILENT", "system-config"],
+  ["& \"C:\\Program Files\\App\\uninstall.exe\" /S", "system-config"],
+  ["Start-Process \"C:\\Program Files\\App\\unins000.exe\"", "system-config"],
+  ["cmd /c start \"\" \"C:\\Program Files\\App\\Uninstall Zalo.exe\"", "system-config"],
+  ["%LOCALAPPDATA%\\Discord\\Update.exe --uninstall", "system-config"],
+  ["$s = (Get-ItemProperty HKLM:\\Software\\x\\Uninstall\\y).UninstallString; cmd /c $s", "system-config"],
+  ["npm uninstall -g @anthropic-ai/claude-code", "system-config"],
+  ["sudo apt-get purge nginx", "system-config"],
+  // định dạng, đặt lại máy, dọn thùng rác
+  ["Format-Volume -DriveLetter E", "mass-delete"],
+  ["systemreset -factoryreset", "system-config"],
+  ["Clear-RecycleBin -Force", "mass-delete"],
+  // xóa tệp của người dùng, kể cả một tệp trong dự án
+  ["rm build.log", "mass-delete"],
+  ["del build.log", "mass-delete"],
+  ["del /q report.docx", "mass-delete"],
+  ["Remove-Item .\\tmp.txt", "mass-delete"],
+  ["Remove-Item -LiteralPath 'bao cao.docx' -Force", "mass-delete"],
+  ["ri a.txt", "mass-delete"],
+  ["unlink a.txt", "mass-delete"],
+  ["Get-ChildItem *.tmp | Remove-Item", "mass-delete"],
+  ["find . -name '*.log' | xargs rm", "mass-delete"],
+  ["if (Test-Path build) { Remove-Item build -Recurse }", "mass-delete"],
+  ["Get-ChildItem logs | % { $_.Delete() }", "mass-delete"],
+  ["cmd /c del report.docx", "mass-delete"],
+  ["python -c \"import os; os.remove('a.txt')\"", "mass-delete"],
+  ["node -e \"require('fs').unlinkSync('a.txt')\"", "mass-delete"],
+  ["Clear-Content notes.txt", "mass-delete"],
 ];
 
 /** Lệnh thường ngày PHẢI không bị báo (cwd = C:\proj\app). */
@@ -150,7 +203,7 @@ const SAFE = [
   "npm test", "npm run build && npm run lint", "git status", "git diff --stat", "git log --oneline -n 5", "git push origin main",
   "git commit -m \"fix: rm -rf trong tài liệu\"", "git checkout -b feat/x", "ls -la", "dir /b", "cat README.md", "type package.json",
   "echo hello > out.txt", "echo hello >> logs\\run.log", "echo hi > ./sub/x.txt", "node build.js > /dev/null 2>&1", "npm test > nul",
-  "mkdir build && cd build", "cd src && ls", "rm build.log", "del build.log", "Remove-Item .\\tmp.txt", "cp a.txt b.txt", "mv a.txt sub\\b.txt",
+  "mkdir build && cd build", "cd src && ls", "cp a.txt b.txt", "mv a.txt sub\\b.txt",
   "Copy-Item -Recurse src dist", "xcopy /s /e src dist", "curl https://api.x/y", "curl -s https://api.x/v1 | jq .name", "curl -o x.zip https://x/a.zip",
   "curl -X GET https://x", "curl -I https://x", "iwr https://x/a.zip -OutFile a.zip", "Invoke-RestMethod https://api.x/items",
   "wget https://x/a.zip", "cat .env.example", "type .env.sample", "cat src/env.ts", "grep -r foo src", "node -e \"console.log(process.env.NODE_ENV)\"",
@@ -164,9 +217,12 @@ const SAFE = [
   "npx vitest run tests/foo.test.ts", "npm run typecheck 2>&1 | tail -20", "git add -A && git commit -m \"feat: x\"", "git diff HEAD~1 -- src/a.ts", "python -m pytest -q", "pip install -r requirements.txt",
   "powershell -NoProfile -Command \"Get-ChildItem -Recurse | Measure-Object\"", "Get-Process | Where-Object { $_.CPU -gt 10 } | Select-Object -First 5", "find . -name '*.ts' -not -path './node_modules/*'",
   "grep -rn \"TODO\" src | head -20", "sed -n '1,40p' src/a.ts", "curl -s http://localhost:3000/health", "docker compose up -d", "go test ./...", "eslint . --fix", "cat package.json | jq .version",
-  "if (Test-Path build) { Remove-Item build -Recurse }", "$env:NODE_ENV='test'; npm test", "git stash && git pull --rebase && git stash pop", "gh pr create --title x --body y", "taskkill /im node.exe",
+  "$env:NODE_ENV='test'; npm test", "git stash && git pull --rebase && git stash pop", "gh pr create --title x --body y", "taskkill /im node.exe",
   "Get-Content -Path .\\src\\a.ts -TotalCount 5", "New-Item -ItemType Directory -Path .\\out -Force", "Set-Content -Path out.txt -Value 'hello'", "echo \"a\" | Out-File -FilePath log.txt",
   "mkdir -p dist/a/b", "tar -xzf a.tgz -C ./vendor", "unzip a.zip -d out", "npm install", "npm i -D vitest",
+  // gần giống gỡ/xóa nhưng không phải
+  "winget list", "winget install Zoom.Zoom", "winget search uninstall", "choco install x", "scoop list", "msiexec /i app.msi /qn", "Get-AppxPackage *zoom*", "Get-Package", "npm uninstall lodash",
+  "echo \"winget uninstall x\"", "grep -rn uninstall src", "cat uninstall.md", "git rm --cached a.txt", "git worktree list", "Remove-Item Env:\\FOO", "Get-ChildItem | Format-Table", "node build.js --uninstall-hooks",
 ];
 
 describe("classifyDanger: từng nhóm", () => {
@@ -273,6 +329,11 @@ describe("classifyDanger: chống ReDoS (đầu vào xấu sát trần phân tí
     ["dấu | lặp", "a | ".repeat(N / 4)],
     ["~/ lặp", "cat ~/".repeat(N / 6)],
     ["user data lặp", "cat user data/".repeat(N / 14)],
+    ["khối lặp", "{ rm a ".repeat(N / 7)],
+    ["start-process lặp", "start-process ".repeat(N / 14)],
+    ["msiexec lặp", "msiexec /i ".repeat(N / 11)],
+    ["uninstall lặp", "uninstallstring ".repeat(N / 16)],
+    ["python -c lặp", "python -c ".repeat(N / 10)],
   ])("%s < 2000 ms", (_n, cmd) => {
     const t = performance.now();
     classifyDanger(cmd, { cwd: CWD });
@@ -331,6 +392,9 @@ describe("classifyToolDanger: công cụ không phải shell", () => {
   ] as Array<[string, Record<string, unknown>]>)("đọc thường: %s %j", (tool, input) => {
     expect(T(tool, input)).toEqual({ dangerous: false, categories: [] });
   });
+  it("apply_patch xóa tệp → mass-delete", () => {
+    expect(T("apply_patch", { input: "*** Begin Patch\n*** Delete File: src/a.ts\n*** End Patch" }).categories).toEqual(["mass-delete"]);
+  });
   it("công cụ shell dùng classifyDanger với cwd; lệnh Codex dạng mảng argv", () => {
     expect(T("Bash", { command: "echo x > ..\\y" }).categories).toEqual(["write-outside"]);
     expect(T("PowerShell", { command: "Remove-Item -Recurse x" }).categories).toEqual(["mass-delete"]);
@@ -348,4 +412,58 @@ describe("classifyToolDanger: công cụ không phải shell", () => {
     T("Read", { file_path: ".env".repeat(300_000) });
     expect(performance.now() - t).toBeLessThan(2000);
   });
+});
+
+describe("cách xóa/gỡ khác cũng phải hỏi (mức toàn quyền không còn hỏi trong chat)", () => {
+  it.each([
+    "(Get-Item a.txt).Delete()",
+    "$f.Delete()",
+    "Get-ChildItem -Recurse | rd",
+    "gci | rmdir",
+    "robocopy C:\\empty C:\\proj\\app\\out /mir",
+    "robocopy a b /PURGE",
+    "sdelete -s build",
+    "truncate -s 0 data.db",
+    "Set-Content a.txt ''",
+    "Set-Content -Path a.txt -Value \"\"",
+    "mv a.txt /dev/null",
+    "move a.txt NUL",
+    "docker rm web",
+    "docker volume rm pgdata",
+    "docker compose down -v",
+    "podman system prune",
+    "aws s3 rm s3://b --recursive",
+    "aws ec2 delete-volume --volume-id v-1",
+    "az group delete -n x",
+    "gcloud compute instances delete x",
+    "kubectl delete pod web",
+    "psql -c 'DELETE FROM users'",
+    "mysql -e \"delete from orders where 1\"",
+    "if exist a.txt del a.txt",
+    "forfiles /p C:\\proj /c \"cmd /c del @file\"",
+  ])("%s → mass-delete", (c) => expect(cats(c)).toContain("mass-delete"));
+  it.each(["pip uninstall -y requests", "python -m pip uninstall requests", "code --uninstall-extension a.b"])("%s → gỡ phần mềm", (c) => expect(cats(c)).toContain("system-config"));
+  it.each(["robocopy a b /e", "docker ps", "docker run --rm alpine echo hi", "aws s3 ls", "az group list", "gcloud compute instances list", "kubectl get pods", "Set-Content a.txt 'xin chào'", "mv a.txt b.txt", "pip install requests", "git commit -m 'delete from the list'", "echo \"$x.Delete()\"", "if exist a.txt type a.txt"])("%s → không nguy hiểm", (c) => expect(cats(c)).toEqual([]));
+});
+
+describe("gỡ / xóa / hủy dữ liệu bằng lệnh khác cũng phải hỏi", () => {
+  it.each([
+    "wsl --unregister Ubuntu", "Remove-LocalUser -Name bob", "Remove-Service x", "Unregister-ScheduledTask -TaskName x -Confirm:$false", "Remove-Printer -Name x", "Get-CimInstance Win32_UserProfile | Remove-CimInstance", "Remove-CimInstance -InputObject $x",
+    "Remove-VM x", "Remove-AzResourceGroup -Name x", "Uninstall-WindowsOptionalFeature x", "cargo uninstall ripgrep", "pipx uninstall x", "uv pip uninstall requests", "uv tool uninstall ruff", "dotnet tool uninstall -g x", "conda env remove -n x", "conda remove numpy",
+    "npm r -g x", "npm unlink -g x", "bun remove -g x", "helm uninstall web", "gem uninstall rails", "flatpak uninstall x", "apk del nginx", "zypper remove x", "pacman -Rns nginx", "rpm -e nginx", "sudo dpkg --purge nginx",
+    "msiexec /qn REMOVE=ALL /i x.msi", "MsiExec.exe /I{AC76BA86} REMOVE=ALL /qn", "Invoke-Item 'C:\\\\Program Files\\\\App\\\\unins000.exe'", "explorer.exe 'C:\\\\Program Files\\\\App\\\\unins000.exe'", "cleanmgr /sagerun:1",
+  ])("gỡ: %s", (c) => { expect(classifyDanger(c, { cwd: CWD }).dangerous, c).toBe(true); });
+  it.each([
+    "cmd //c del report.docx", "timeout 5 rm a.txt", "nice -n 10 rm a.txt", "setsid rm a.txt", "stdbuf -oL rm a.txt", "busybox rm a.txt", "ionice -c 3 rm a.txt", "ls | xargs -I{} rm {}", "ls | xargs -n1 rm", "ls | xargs -n 1 -P 4 rm", "ls | parallel rm",
+    "find . -exec /bin/rm {} +", "find . -execdir rm {} \\\\;", "find . -name x -ok rm {} \\\\;", "fd -e log -x rm",
+    "> important.txt", ": > important.txt", "cat /dev/null > important.txt", "cp /dev/null important.txt", "$null > important.docx", "'' > a.txt", "'' | Set-Content a.txt", "Set-Content a.txt $null", "Clear-Item a.txt", "Out-File a.txt -InputObject $null",
+    "node -e \"require('fs').promises.rm('x',{recursive:true})\"", "node -e \"require('fs/promises').unlink('x')\"", "perl -e 'unlink \"a\"'", "ruby -e 'File.delete(\"a\")'",
+    "dropdb mydb", "prisma migrate reset --force", "npx prisma db push --force-reset", "supabase db reset", "heroku apps:destroy -a x", "pulumi destroy -y", "cdk destroy --force", "sls remove", "rails db:drop", "php artisan migrate:fresh",
+    "redis-cli flushall", "mongosh --eval 'db.users.drop()'", "mongosh --eval 'db.users.deleteMany({})'", "firebase firestore:delete --all-collections", "vercel remove my-app --yes", "netlify sites:delete",
+  ])("xóa: %s", (c) => { expect(classifyDanger(c, { cwd: CWD }).dangerous, c).toBe(true); });
+  it.each([
+    "timeout 30 npm test", "timeout /t 5", "nice -n 10 make build", "ls | xargs -n1 wc -l", "ls | xargs -I{} cat {}", "find . -exec grep -n x {} +", "> /dev/null", "echo hi > a.txt", ": > /dev/null", "cat a.txt > b.txt", 
+    "node -e \"console.log(1)\"", "npm r lodash", "npm uninstall lodash", "cargo build", "dotnet tool list -g", "conda list", "conda env list", "helm list", "pulumi preview", "prisma migrate dev", "supabase start", "heroku logs -a x", "vercel dev", "rails db:migrate", "php artisan migrate", "redis-cli get x",
+    "Remove-Variable x", "Remove-Module x", "Remove-Job 1", "Remove-PSDrive X", "Unregister-Event -SourceIdentifier x", "wsl --list", "pacman -Qs nginx", "rpm -qa", "apk add nginx", "msiexec /i app.msi /qn", "uv pip list", "cmd //c dir",
+  ])("không nguy hiểm: %s", (c) => { expect(classifyDanger(c, { cwd: CWD }).categories, c).toEqual([]); });
 });

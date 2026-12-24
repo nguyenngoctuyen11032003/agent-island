@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { appendDictation, failureOfReason, type VoiceFailure } from "../../core/voice-engine";
+import { holdAudio } from "../audio-busy";
 
 interface SttEvent { type: "stt"; kind: "text" | "done" | "error" | "state"; text?: string; reason?: string }
 
@@ -14,6 +15,8 @@ export function useWinDictation(o: { getText(): string; setText(s: string): void
   const on = useRef(false);
   const cb = useRef(o);
   cb.current = o;
+  // Mic do main giữ (nhận dạng của Windows): âm báo vẫn phải chờ.
+  useEffect(() => (active ? holdAudio() : undefined), [active]);
 
   const apply = useCallback((spoken: string) => {
     const cur = cb.current.getText();

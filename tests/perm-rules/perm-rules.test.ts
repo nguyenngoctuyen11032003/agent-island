@@ -93,12 +93,16 @@ describe("ruleFromRequest: tạo quy tắc", () => {
       expect(err(ruleFromRequest(req("npm test"), ch(), ctx({ count: MAX_PERM_RULES - 1 })))).toBe("ok");
     });
     it("tool-project/tool-dir cho shell bị chặn khi lệnh thuộc nhóm nhạy cảm đã biết (đầu lệnh)", () => {
-      for (const c of ["curl https://api.x/y", "wget https://x/a.zip", "npm install x", "pip install x", "docker run x", "kubectl get pods", "rm file.txt", "del a.txt", "Remove-Item a.txt", "git push origin main", "reg query HKCU\\x", "bash x.sh", "python x.py", "iwr https://x"]) {
+      for (const c of ["curl https://api.x/y", "wget https://x/a.zip", "npm install x", "pip install x", "docker run x", "kubectl get pods", "git push origin main", "reg query HKCU\\x", "bash x.sh", "python x.py", "iwr https://x"]) {
         expect(err(ruleFromRequest(req(c), ch("tool-project"), ctx())), c).toBe("broad-sensitive");
         expect(err(ruleFromRequest(req(c), ch("tool-dir"), ctx())), c).toBe("broad-sensitive");
       }
       expect(err(ruleFromRequest(req("npm test"), ch("tool-project"), ctx()))).toBe("ok");
       expect(err(ruleFromRequest(req("git status"), ch("tool-dir"), ctx()))).toBe("ok");
+    });
+    it("xóa tệp và gỡ phần mềm là nguy hiểm: không phạm vi nào tạo được quy tắc", () => {
+      for (const c of ["rm file.txt", "del a.txt", "Remove-Item a.txt", "winget uninstall Zoom", "Clear-RecycleBin -Force"])
+        for (const scope of ["command", "tool-project", "tool-dir"] as const) expect(err(ruleFromRequest(req(c), ch(scope), ctx())), c).toBe("danger");
     });
     it("WebFetch/WebSearch không có phạm vi rộng", () => {
       expect(err(ruleFromRequest(req("", { tool: "WebFetch", input: { url: "https://x" } }), ch("tool-project"), ctx()))).toBe("broad-sensitive");

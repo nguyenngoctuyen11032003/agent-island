@@ -49,6 +49,20 @@ describe("bộ duyệt của app (agentGate)", () => {
     expect(g("full", "Write", { file_path: "C:/Users/me/.ssh/authorized_keys", content: "x" })).toBe("ask");
     expect(g("full", "Read", { file_path: "C:/Users/me/.aws/credentials" })).toBe("ask");
   });
+  it("full: gỡ phần mềm, định dạng, dọn thùng rác, xóa tệp của người dùng đều HỎI, kể cả trong thư mục làm việc", () => {
+    for (const cmd of ["winget uninstall --id VNG.Zalo -h", "Get-AppxPackage *Spotify* | Remove-AppxPackage", "Start-Process msiexec.exe -ArgumentList '/x {AB}','/qn'", "choco uninstall zoom", "Uninstall-Package x", "Clear-RecycleBin -Force", "rm report.docx", "del a.txt", "Remove-Item .\\a.txt"]) {
+      expect(g("full", "Bash", { command: cmd }), cmd).toBe("ask");
+      expect(g("full", "PowerShell", { command: cmd }), cmd).toBe("ask");
+    }
+    expect(g("full", "apply_patch", { input: "*** Begin Patch\n*** Delete File: a.txt\n*** End Patch" })).toBe("ask"); // công cụ lạ với bộ duyệt: luôn hỏi
+  });
+  it("full: kịch bản gỡ phần mềm / định dạng hỏi ngay lúc GHI; kịch bản thường thì không", () => {
+    const w = (name: string, content: string) => g("full", "Write", { file_path: `C:/work/proj/${name}`, content });
+    for (const [n, c] of [["go.ps1", "winget uninstall Zoom"], ["go.bat", "@echo off\r\nmsiexec /x {AB} /qn"], ["o.ps1", "Format-Volume -DriveLetter E"], ["x.cmd", "\"C:\\App\\unins000.exe\" /S"]] as const) expect(w(n, c), c).toBe("ask");
+    expect(g("full", "Edit", { file_path: "C:/work/proj/a.ps1", old_string: "a", new_string: "Clear-RecycleBin -Force" })).toBe("ask");
+    expect(w("build.ps1", "Remove-Item -Recurse dist\nnpm run build")).toBe("allow");
+    expect(w("README.md", "Gỡ: winget uninstall Zoom")).toBe("allow");
+  });
   it("gate không bao giờ trả 'deny' (từ chối chỉ do người dùng/hết giờ); câu hỏi/kế hoạch/công cụ lạ luôn hỏi", () => {
     expect(g("full", "ExitPlanMode", { plan: "x" })).toBe("ask");
     expect(g("full", "AskUserQuestion", { questions: [] })).toBe("ask");

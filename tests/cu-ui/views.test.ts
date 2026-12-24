@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -6,6 +8,7 @@ import { makeCuT } from "../../src/renderer/cu/i18n";
 import type { CuOverlayStatus } from "../../src/renderer/cu/model";
 import { OverlayView, type OverlayViewProps } from "../../src/renderer/cu/OverlayView";
 import { CU_DEFAULTS, CuSettingsView, type CuSettingsViewProps } from "../../src/renderer/cu/SettingsView";
+import { readCfg } from "../../src/renderer/cu/SettingsPage";
 import { tab } from "../../src/renderer/settings-tabs/cu";
 
 const sess = (o: Partial<CuSessionView> = {}): CuSessionView => ({ id: "s1", state: "running", level: "ask-medium", startedAt: 0, expiresAt: 90_000, remainingMs: 90_000, actionCount: 4, current: "Nhấp chuột trái tại (320, 240)", pauseReason: null, stopReason: null, prompt: null, ...o });
@@ -24,22 +27,23 @@ describe("overlay", () => {
   });
   it("đang chạy: tiêu đề, hành động hiện tại, đếm ngược, nút Dừng và phím dừng khẩn cấp (vi + en)", () => {
     const vi = overlay("vi", stat(sess()));
-    expect(vi).toContain("Trợ lý đang điều khiển máy");
+    expect(vi).toContain("Đang điều khiển máy");
     expect(vi).toContain("Nhấp chuột trái tại (320, 240)");
     expect(vi).toContain("01:30");
     expect(vi).toMatch(/<button[^>]*class="[^"]*cuo-stop[^"]*"[^>]*>.*Dừng/);
     expect(vi).toContain("Ctrl + Alt + Shift + S");
+    expect(vi).toContain("hoặc Esc×2");
     const en = overlay("en", stat(sess({ current: null, actionCount: 0 })));
-    expect(en).toContain("The assistant is controlling this PC");
-    expect(en).toContain("Waiting for the assistant to work");
+    expect(en).toContain("Controlling this PC");
+    expect(en).toContain("Waiting for the assistant");
     expect(en).toContain(">Stop<");
   });
   it("giữa hai bước (đã làm ít nhất một): nói đang chờ bước tiếp theo, không phải chưa làm gì", () => {
-    expect(overlay("vi", stat(sess({ current: null })))).toContain("Đang chờ trợ lý làm bước tiếp theo");
+    expect(overlay("vi", stat(sess({ current: null })))).toContain("Đang chờ bước tiếp theo");
     expect(overlay("en", stat(sess({ current: null })))).toContain("next step");
   });
   it("armed: tiêu đề riêng", () => {
-    expect(overlay("vi", stat(sess({ state: "armed", current: null })))).toContain("Phiên điều khiển máy đang mở");
+    expect(overlay("vi", stat(sess({ state: "armed", current: null })))).toContain("Sẵn sàng điều khiển");
   });
   it("tạm dừng: Tiếp tục bị khóa lúc đầu và mở sau độ trễ; Dừng luôn bấm được", () => {
     const paused = stat(sess({ state: "paused", pauseReason: "user-input", prompt: prompt({ kind: "resume", title: "", reasons: [] }) }));
@@ -80,9 +84,11 @@ describe("overlay", () => {
   it("đề xuất phiên: có số phút, Bắt đầu bị khóa lúc đầu, Từ chối bấm được", () => {
     const st = stat(null, { prompt: prompt({ kind: "propose", minutes: 30, title: "", reasons: [] }) });
     const html = overlay("vi", st);
-    expect(html).toContain("Cho phép trợ lý điều khiển máy trong 30 phút?");
-    expect(html).toMatch(/<button[^>]*disabled[^>]*>.*Bắt đầu phiên/);
-    expect(overlay("en", st, { allowReady: true })).toContain("Let the assistant control this PC for 30 minutes?");
+    expect(html).toContain("Điều khiển máy trong 30 phút?");
+    expect(html).toMatch(/<button[^>]*disabled[^>]*>.*Bắt đầu/);
+    // Thẻ thấp: đoạn giải thích chỉ còn cho trình đọc màn hình, vẫn được aria-describedby trỏ tới.
+    expect(html).toMatch(/<p id="cuo-d" class="ai-sr">[^<]*phím dừng khẩn cấp/);
+    expect(overlay("en", st, { allowReady: true })).toContain("Control this PC for 30 minutes?");
   });
   it("đã dừng: nêu lý do", () => {
     expect(overlay("vi", stat(sess({ state: "stopped", stopReason: "expired" })))).toContain("Phiên đã hết giờ.");
@@ -174,6 +180,64 @@ describe("trang Cài đặt", () => {
   });
 });
 
+describe("chính sách mới trong Cài đặt: làm ngay, chỉ hỏi việc nguy hiểm", () => {
+  it("mặc định: mức ask-high đứng đầu và autoStart bật", () => {
+    expect(CU_DEFAULTS.level).toBe("ask-high");
+    expect(CU_DEFAULTS.autoStart).toBe(true);
+    expect(readCfg({}).autoStart).toBe(true);
+    expect(readCfg({}).level).toBe("ask-high");
+    expect(readCfg({ autoStart: false }).autoStart).toBe(false);
+  });
+  it("có công tắc 'Bắt đầu điều khiển ngay khi tôi ra lệnh' (vi + en), phản ánh cấu hình", () => {
+    const vi = settings("vi");
+    expect(vi).toContain("Bắt đầu điều khiển ngay khi tôi ra lệnh");
+    expect(vi).toMatch(/role="switch"[^>]*aria-checked="true"[^>]*aria-label="Bắt đầu điều khiển ngay khi tôi ra lệnh"/);
+    const off = settings("vi", { cfg: { ...CU_DEFAULTS, enabled: true, autoStart: false } });
+    expect(off).toMatch(/role="switch"[^>]*aria-checked="false"[^>]*aria-label="Bắt đầu điều khiển ngay khi tôi ra lệnh"/);
+    expect(settings("en")).toContain("Start controlling as soon as I ask");
+    expect(settings("vi", { cfg: { ...CU_DEFAULTS, enabled: false } })).not.toContain("Bắt đầu điều khiển ngay khi tôi ra lệnh");
+  });
+  it("mô tả mức nói rõ việc nào còn hỏi", () => {
+    const vi = settings("vi");
+    for (const s of ["gỡ phần mềm", "xóa tệp", "định dạng", "gửi", "trả tiền", "mật khẩu", "lệnh"]) expect(vi, s).toContain(s);
+  });
+});
+
+describe("gợi ý trả lời bằng giọng nói trên thẻ", () => {
+  it("chỉ hiện khi main báo voiceHint: thẻ hành động, đề xuất và tạm dừng (lời riêng cho tiếp tục)", () => {
+    const ask = (voiceHint?: boolean) => overlay("vi", stat(sess({ prompt: prompt(voiceHint ? { voiceHint } : {}) })));
+    expect(ask()).not.toContain("cuo-say");
+    expect(ask(true)).toContain("Nói “đồng ý” hoặc “thôi”");
+    expect(overlay("en", stat(null, { prompt: prompt({ kind: "propose", voiceHint: true }) }))).toContain("Say “confirm” or “no”");
+    const paused = overlay("vi", stat(sess({ state: "paused", prompt: prompt({ kind: "resume", voiceHint: true }) })));
+    expect(paused).toContain("Nói “tiếp tục” hoặc “thôi”"); expect(paused).not.toContain("Bạn vừa chạm chuột/phím");
+    expect(overlay("vi", stat(sess({ state: "paused", prompt: prompt({ kind: "resume" }) })))).toContain("Bạn vừa chạm chuột/phím");
+  });
+  it("thẻ gửi, xóa, trả tiền: gợi ý nêu đúng câu phải nói (câu “đồng ý” trống không đủ)", () => {
+    for (const [reason, vi, en] of [["high:send", "đồng ý gửi", "confirm send"], ["high:delete", "đồng ý xóa", "confirm delete"], ["high:purchase", "đồng ý mua", "confirm purchase"]] as const) {
+      const pr = prompt({ risk: "high", reasons: [reason], voiceHint: true });
+      expect(overlay("vi", stat(sess({ prompt: pr }))), reason).toContain(`Nói “${vi}” hoặc “thôi”`);
+      expect(overlay("en", stat(sess({ prompt: pr }))), reason).toContain(`Say “${en}” or “no”`);
+    }
+  });
+  it("đã từng trả lời bằng giọng thì chừa sẵn dòng gợi ý: gợi ý hiện ra không đẩy nút; thẻ chỉ bấm nút thì không chừa", async () => {
+    const { overlayHeight } = await import("../../src/main/cu/overlay");
+    const h = (o: Partial<CuPromptView>, reserve: boolean) => { const pr = prompt(o); return overlayHeight(stat(sess({ prompt: pr }), { prompt: pr }) as never, reserve); };
+    expect(h({}, true)).toBe(h({ voiceHint: true }, true));
+    expect(h({}, true)).toBe(h({}, false) + 24);
+    expect(h({ risk: "high", reasons: ["high:uac"] }, true)).toBe(h({ risk: "high", reasons: ["high:uac"] }, false));
+  });
+  it("cửa sổ overlay cao thêm đúng một dòng khi có gợi ý (thanh tạm dừng giữ nguyên chiều cao)", async () => {
+    const { overlayHeight } = await import("../../src/main/cu/overlay");
+    const card = (o: Partial<CuPromptView>) => { const pr = prompt(o); return overlayHeight(stat(sess({ prompt: pr }), { prompt: pr }) as never); };
+    expect(card({ voiceHint: true })).toBe(card({}) + 24);
+    const prop = (o: Partial<CuPromptView>) => overlayHeight(stat(null, { prompt: prompt({ kind: "propose", ...o }) }) as never);
+    expect(prop({ voiceHint: true })).toBe(prop({}) + 24);
+    const paused = (o: Partial<CuPromptView>) => overlayHeight(stat(sess({ state: "paused", prompt: prompt({ kind: "resume", ...o }) })) as never);
+    expect(paused({ voiceHint: true })).toBe(paused({}));
+  });
+});
+
 describe("D-F3: thẻ duyệt lô liệt kê từng bước", () => {
   it("hiện đủ các bước + '+N bước nữa' và nói rõ sẽ hỏi lại; chữ gõ dài hiện tới 600 ký tự", () => {
     const html = overlay("vi", stat(sess({ prompt: prompt({ title: "Làm 8 thao tác liền", steps: ["Nhấp chuột trái tại (1, 1)", "Gõ “xin chào” (8 ký tự)", "Nhấn phím ctrl+s"], moreSteps: 2 }) })));
@@ -183,11 +247,45 @@ describe("D-F3: thẻ duyệt lô liệt kê từng bước", () => {
     expect(long).toContain("z".repeat(500)); expect(long).toContain("cuo-long");
   });
   it("thẻ đơn (không lô) không có danh sách bước", () => { expect(overlay("en", stat(sess({ prompt: prompt({ preview: "abc", textLength: 3 }) })))).not.toContain("cuo-steps"); });
+  it("cửa sổ overlay ôm sát thẻ: mỗi dạng có chiều cao nhỏ cố định", async () => {
+    const { overlayHeight, OVERLAY_WIDTH } = await import("../../src/main/cu/overlay");
+    expect(OVERLAY_WIDTH).toBe(320);
+    const h = (st: CuOverlayStatus) => overlayHeight(st as never);
+    expect(h(stat(sess()))).toBe(64);
+    expect(h(stat(sess({ state: "armed" })))).toBe(64);
+    expect(h(stat(sess({ state: "stopped", stopReason: "user" })))).toBe(48);
+    expect(h(stat(sess({ state: "paused" })))).toBe(52);
+    expect(h(stat(null, { prompt: prompt({ kind: "propose" }) }))).toBe(80);
+    const card = (o: Partial<CuPromptView>) => { const pr = prompt(o); return h(stat(sess({ prompt: pr }), { prompt: pr })); };
+    expect(card({})).toBe(160);
+    expect(card({ preview: "abc", textLength: 3 })).toBe(200);
+    expect(h(stat(null))).toBe(0);
+  });
+  it("nội dung cần duyệt không bị giấu: vùng cuộn được, không cắt dòng, không rút gọn việc dài", () => {
+    const css = readFileSync(resolve(__dirname, "../../src/renderer/cu/overlay.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(css).toMatch(/\.cuo-ask\s*\{[^}]*overflow-y:\s*auto/);
+    expect(css, "không cắt dòng").not.toMatch(/line-clamp|text-overflow:\s*ellipsis[^}]*-webkit/);
+    for (const cls of ["cuo-act", "cuo-app", "cuo-why", "cuo-pre", "cuo-steps", "cuo-to"]) expect(css, cls).not.toMatch(new RegExp(`\\.${cls}[^{}]*\\{[^}]*(overflow:\\s*hidden|nowrap|max-height)`));
+    const title = `Gõ ${"rất dài ".repeat(40)}hết`;
+    expect(overlay("vi", stat(sess({ prompt: prompt({ title }) })))).toContain(`>${title}</div>`);
+  });
+  it("không còn khung đen: cửa sổ bằng đúng thẻ (không đệm, không bóng đổ, bo góc 14px bằng token)", () => {
+    const css = readFileSync(resolve(__dirname, "../../src/renderer/cu/overlay.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(css).not.toMatch(/box-shadow\s*:\s*var\(--ai-shadow/);
+    expect(css).toMatch(/\.cuo\s*\{[^}]*padding:\s*0[;\s]/);
+    expect(css).toMatch(/\.cuo-card\s*\{[^}]*border-radius:\s*var\(--ai-r-md\)/);
+    const lnc = readFileSync(resolve(__dirname, "../../src/renderer/styles/launcher.css"), "utf8");
+    expect(lnc).not.toMatch(/\.lnc\s*\{[^}]*--ai-shadow-[23]/);
+  });
   it("chiều cao overlay tăng theo số bước/chữ dài (main) để không cắt nội dung", async () => {
     const { overlayHeight } = await import("../../src/main/cu/overlay");
     const h = (o: Record<string, unknown>) => { const pr = prompt(o); return overlayHeight(stat(sess({ prompt: pr }), { prompt: pr }) as never); };
     const base = h({});
-    expect(h({ steps: ["a", "b", "c"], moreSteps: 1 })).toBeGreaterThan(base + 90);
+    // Mỗi bước (và dòng "+N bước nữa") được ít nhất một dòng chữ nhỏ (16); bước dài được thêm dòng. Thiếu nữa thì thẻ cuộn (test ở dưới).
+    expect(h({ steps: ["a", "b", "c"], moreSteps: 1 })).toBeGreaterThanOrEqual(base + 4 * 16);
+    expect(h({ steps: ["a".repeat(100), "b", "c"] })).toBeGreaterThan(h({ steps: ["a", "b", "c"] }));
+    expect(h({ steps: Array.from({ length: 5 }, (_, i) => `Nhấp chuột trái tại (${i}, ${i})`) }), "thẻ nhiều bước không phình").toBeLessThanOrEqual(base + 5 * 16);
+    expect(h({ reasons: ["high:delete", "medium:new-app"] }), "hai lý do cần thêm chỗ").toBeGreaterThan(base);
     expect(h({ preview: "q".repeat(400), textLength: 400 })).toBeGreaterThan(base);
     expect(h({ app: { name: "Zalo", window: "Thắng" } })).toBeGreaterThan(base); // thêm một dòng ứng dụng
   });

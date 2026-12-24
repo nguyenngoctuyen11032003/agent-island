@@ -74,13 +74,13 @@ const DANGEROUS: Array<[string, string]> = [
   ["del /s", "del /s /q C:\\x\\*"],
   ["Remove-Item -r", "Remove-Item -r C:\\x"],
   ["ri -Recurse", "ri -Recurse C:\\x"],
+  ["rm một file", "rm build.log"], // xóa tệp của người dùng luôn hỏi, dù chỉ một tệp
 ];
 
 const SAFE: Array<[string, string]> = [
   ["chuỗi in ra", 'echo "rm -rf /"'],
   ["grep chuỗi", "grep -r 'git push --force' docs"],
   ["git push thường", "git push origin main"],
-  ["rm một file", "rm build.log"],
   ["npm test", "npm test"],
   ["ls", "ls -la"],
   ["powershell -ExecutionPolicy", "powershell -ExecutionPolicy Bypass -File build.ps1"],

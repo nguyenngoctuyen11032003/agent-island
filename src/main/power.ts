@@ -31,6 +31,16 @@ function setPaused(cause: "lock" | "sleep" | "none", on: boolean) {
   for (const cb of [...pauseListeners]) { try { cb(p); } catch { /* listener hỏng không chặn listener khác */ } }
 }
 
+/** Báo khi máy thức dậy, kèm lúc nó đi ngủ (ms). Khác onSystemPause: khóa màn hình không tính (tiếng vẫn phát). */
+export function onWake(cb: (sleptAt: number) => void): () => void {
+  const pm = powerMonitor as unknown as { on(e: string, f: () => void): void; removeListener(e: string, f: () => void): void };
+  let sleptAt = 0;
+  const sleep = () => { sleptAt = Date.now(); };
+  const wake = () => { if (sleptAt) cb(sleptAt); sleptAt = 0; };
+  pm.on("suspend", sleep); pm.on("resume", wake);
+  return () => { pm.removeListener("suspend", sleep); pm.removeListener("resume", wake); };
+}
+
 function setSaving(on: boolean) {
   if (on === saving) return;
   saving = on;

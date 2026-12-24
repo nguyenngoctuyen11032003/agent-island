@@ -6,6 +6,8 @@
  * Tách lệnh ghép (; && || |, xuống dòng) thành từng đoạn rồi xét riêng, nên `echo ok && rm -rf x` vẫn bị bắt,
  * còn `echo "rm -rf"` thì không bị báo nhầm.
  *
+ * Chủ app chốt: GỠ phần mềm, định dạng, đặt lại máy, dọn thùng rác và XÓA tệp luôn là nguy hiểm (kể cả một tệp trong dự án), để các việc còn lại được chạy thẳng.
+ *
  * M6: `classifyDanger` trả về NHÓM (DangerCategory) kèm cờ `dangerous`; `isDangerous` luôn bằng `classifyDanger(c).dangerous`.
  * Các nhóm cần thư mục dự án (ghi ra ngoài `cwd`) chỉ xét tương đối khi có `cwd`; đường dẫn hệ thống/nhạy cảm luôn bị báo.
  * Hiệu năng: mọi lượng từ lặp đều có chặn trên hoặc neo ở ranh giới từ; đầu vào dài hơn MAX_ANALYZE_CHARS không phân tích.
@@ -17,6 +19,8 @@ export interface DangerOpts {
   cwd?: string;
   /** Thư mục home để giải `~`, `$HOME`, `%USERPROFILE%` chính xác. Thiếu thì `~…` coi là nằm ngoài dự án. */
   home?: string;
+  /** Chữ được gõ ở nơi không phải dòng lệnh: xóa một tệp chỉ tính khi tham số có dạng cờ hay đường dẫn ("Trash can for sale" là câu văn). */
+  prose?: boolean;
 }
 
 // ================================================================ đường dẫn (kiểu Windows)
@@ -138,6 +142,9 @@ interface WalkCtx {
   cats: Set<DangerCategory>;
   /** Tệp vừa tải về (tên thường) trong cùng lệnh: chạy lại chúng là tải-rồi-chạy. */
   downloaded: Set<string>;
+  /** Lệnh gỡ phần mềm / định dạng / đặt lại máy / dọn thùng rác (không tính xóa tệp thường): xem `removesSoftware`. */
+  removes?: boolean;
+  prose?: boolean;
 }
 
 const add = (c: WalkCtx, cat: DangerCategory) => { c.cats.add(cat); };
@@ -236,7 +243,25 @@ export function words(segment: string): string[] {
   return segment.trim().split(/\s+/).filter(Boolean).map((w) => w.toLowerCase());
 }
 
-const PREFIXES = new Set(["env", "time", "nohup", "command", "exec", "nice", "xargs"]);
+const PREFIXES = new Set(["env", "time", "nohup", "command", "exec"]);
+/** Lệnh bọc chạy một lệnh khác: bỏ nó cùng các cờ. Trong bảng: những cờ (chữ thường) lấy giá trị ở TỪ KẾ. */
+const RUNNERS = new Map<string, readonly string[]>([
+  ["xargs", ["-i", "-n", "-p", "-l", "-d", "-e", "-s"]], ["parallel", ["-j", "-n"]], ["nice", ["-n"]], ["ionice", ["-c", "-n", "-p"]], ["stdbuf", ["-i", "-o", "-e"]], ["setsid", []], ["busybox", []], ["timeout", ["-s", "-k"]],
+]);
+/** Giá trị của một cờ (số, "{}", chuỗi trong nháy, một ký tự): không bao giờ là tên lệnh. */
+const FLAG_VALUE = /^(?:\d+[smhd]?|\{\}|""|.|[a-z]{0,2}[0-9]+[kmg]?)$/;
+const DURATION = /^\d+(?:\.\d+)?[smhd]?$/;
+
+/** Vị trí lệnh thật sau lệnh bọc ở vị trí `i`; null = không có lệnh nào phía sau. */
+function afterRunner(ws: string[], i: number): number | null {
+  const name = ws[i]!.replace(/^.*[\\/]/, "").replace(/\.exe$/, ""), valued = RUNNERS.get(name);
+  if (!valued) return null;
+  let j = i + 1;
+  while (j < ws.length && ws[j]!.startsWith("-")) j += valued.includes(ws[j]!) && FLAG_VALUE.test(ws[j + 1] ?? "") ? 2 : 1;
+  // `timeout 5 rm x`; `timeout /t 5` của Windows không chạy lệnh nào.
+  if (name === "timeout") { if (!DURATION.test(ws[j] ?? "")) return null; j++; }
+  return j < ws.length ? j : null;
+}
 
 /** Bỏ tiền tố vô hại: sudo/env/time/nohup/command/VAR=val… để lấy lệnh thật. */
 export function head(ws: string[]): { cmd: string; args: string[]; sudo: boolean; at: number } {
@@ -246,6 +271,8 @@ export function head(ws: string[]): { cmd: string; args: string[]; sudo: boolean
     const w = ws[i]!;
     if (w === "sudo" || w === "doas") { sudo = true; i++; continue; }
     if (PREFIXES.has(w) || /^[a-z_][a-z0-9_]*=/.test(w)) { i++; continue; }
+    const next = afterRunner(ws, i);
+    if (next !== null) { i = next; continue; }
     break;
   }
   const cmd = (ws[i] ?? "").replace(/^.*[\\/]/, "").replace(/\.(exe|cmd|bat|com)$/, "");
@@ -365,6 +392,113 @@ function riskyChmod(mode: string): boolean {
   });
 }
 
+// ---- gỡ phần mềm, xóa tệp, đặt lại máy
+
+/** Trình quản lý gói → lệnh con nghĩa là GỠ. */
+const PKG_REMOVE: Record<string, readonly string[]> = {
+  winget: ["uninstall", "remove", "rm"], choco: ["uninstall", "remove"], scoop: ["uninstall", "remove", "rm"], brew: ["uninstall", "remove", "rm"], snap: ["remove"],
+  apt: ["remove", "purge", "autoremove"], "apt-get": ["remove", "purge", "autoremove"], dnf: ["remove", "erase"], yum: ["remove", "erase"], zypper: ["remove", "rm"], apk: ["del"], flatpak: ["uninstall", "remove"],
+  cargo: ["uninstall"], pipx: ["uninstall", "uninstall-all"], gem: ["uninstall"], helm: ["uninstall", "delete"], conda: ["remove", "uninstall"], mamba: ["remove", "uninstall"], micromamba: ["remove", "uninstall"], nvm: ["uninstall"],
+};
+/** Công cụ gỡ ở lệnh con THỨ HAI: `uv tool uninstall`, `dotnet tool uninstall`, `conda env remove`. */
+const PKG_REMOVE_NESTED: Record<string, RegExp> = { uv: /^(?:pip|tool|python) uninstall$/, dotnet: /^(?:tool|workload) uninstall$/, conda: /^env remove$/, mamba: /^env remove$/, micromamba: /^env remove$/ };
+/** Trình gói chọn việc bằng cờ. */
+const PKG_REMOVE_FLAG: Record<string, RegExp> = { pacman: /^(?:-r[a-z]*|--remove)$/, rpm: /^(?:-e[a-z]*|--erase)$/, dpkg: /^(?:-r|-p|--remove|--purge)$/ };
+/** Cmdlet gỡ/hủy đăng ký/xóa đối tượng hệ thống. Ngoại lệ: chỉ đụng thứ nằm trong phiên PowerShell. */
+const REMOVE_CMDLET = /^(?:uninstall-[a-z]+|unregister-(?!event$)[a-z]+|remove-(?!item$|itemproperty$|variable$|module$|job$|psdrive$|typedata$|event$|alias$|history$|pssession$|cimsession$|psbreakpoint$|pssnapin$)[a-z]+)$/;
+/** Công cụ dữ liệu/triển khai: lệnh con nghĩa là xóa hoặc dựng lại từ đầu ("db reset", "apps:destroy", "migrate:fresh"). */
+const DEPLOY_CLIS = new Set(["heroku", "pulumi", "cdk", "sls", "serverless", "vercel", "netlify", "firebase", "supabase", "prisma", "rails", "rake", "wrangler", "flyctl", "fly"]);
+const DEPLOY_DELETE = /^(?:(?:[\w-]+:)*(?:delete|destroy|remove|rm|drop|reset|purge|wipe|fresh)(?::[\w-]+)*|--force-reset)$/;
+const UNINSTALL_CMDLETS = new Set(["remove-appxpackage", "remove-appxprovisionedpackage", "remove-apppackage", "remove-appprovisionedpackage", "uninstall-package", "uninstall-module", "uninstall-script", "uninstall-psresource", "uninstall-windowsfeature", "remove-windowsfeature", "remove-windowscapability", "remove-windowspackage", "cuninst"]);
+/** Chương trình gỡ cài đặt (unins000.exe, uninstall.exe, "Uninstall Zalo.exe"). Chữ "uninstall" trơn (không .exe) không tính: đó thường là chữ người dùng gõ để tìm. */
+const UNINSTALLER_EXE = /^(?:unins\d{3}(?:\.exe)?|uninstall\b.{0,80}\.exe|.{0,80}(?:unins\d{0,3}|uninst|uninstaller|uninstall)\.exe)$/i;
+const DELETE_CMDS = new Set(["rm", "del", "erase", "remove-item", "ri", "unlink", "trash", "rimraf", "clear-content", "clc", "clear-item"]);
+const SHRED_CMDS = new Set(["sdelete", "sdelete64"]);
+/** Đám mây: lệnh con nghĩa là xóa ("az group delete", "aws ec2 delete-volume", "aws s3 rm"). */
+const CLOUD_CLIS = new Set(["aws", "az", "gcloud", "kubectl", "gsutil", "doctl", "oci"]);
+const CLOUD_DELETE = /^(?:delete|destroy|purge|rm|rb|terminate-instances)(?:-[\w-]+)?$/;
+const CONTAINERS = new Set(["docker", "podman", "nerdctl"]);
+const PATHISH = /[\\/*?~$%]|^-[a-z]|\.[\p{L}\p{N}]{1,8}$/iu;
+const pathish = (a: string): boolean => PATHISH.test(a.replace(/[.,!?;:…"')\]]+$/u, ""));
+const LAUNCHERS = new Set(["start", "start-process", "saps", "call", "invoke-item", "ii", "explorer"]);
+/** Ổ ảo của PowerShell (biến môi trường, biến, bí danh): xóa ở đó không mất tệp nào. */
+const PS_DRIVE = /^(?:env|variable|alias|function):/i;
+
+const removal = (c: WalkCtx, cat: DangerCategory) => { c.cats.add(cat); c.removes = true; };
+
+/** `tok0`: từ đứng đầu lệnh (đã bỏ nháy, còn đường dẫn); `args`: tham số đã bỏ nháy; `piped`: nhận đối tượng từ đường ống. */
+function removalScan(tok0: string, args: string[], piped: boolean, c: WalkCtx, nested: boolean): void {
+  const file = tok0.replace(/^.*[\\/]/, "").toLowerCase();
+  const name = file.replace(/\.(exe|cmd|bat|com|ps1)$/, "");
+  const low = args.map(lc);
+  const sub = low.find((a) => !a.startsWith("-") && !a.startsWith("/"));
+  if (PKG_REMOVE[name] && sub !== undefined && PKG_REMOVE[name].includes(sub)) removal(c, "system-config");
+  if (PKG_REMOVE_NESTED[name]?.test(low.filter((a) => !a.startsWith("-")).slice(0, 2).join(" "))) removal(c, "system-config");
+  if (PKG_REMOVE_FLAG[name] && low.some((a) => PKG_REMOVE_FLAG[name]!.test(a))) removal(c, "system-config");
+  if ((name === "npm" || name === "pnpm" || name === "bun") && (low.includes("-g") || low.includes("--global")) && sub !== undefined && ["uninstall", "remove", "rm", "un", "r", "unlink"].includes(sub)) removal(c, "system-config");
+  if (name === "wsl" && low.includes("--unregister")) removal(c, "system-config");
+  if (name === "cleanmgr" && low.some((a) => /^\/(?:sagerun|verylowdisk|autoclean)/.test(a))) removal(c, "mass-delete");
+  if (name === "dropdb" || name === "dropuser") add(c, "mass-delete");
+  if ((DEPLOY_CLIS.has(name) && low.some((a) => DEPLOY_DELETE.test(a))) || (name === "php" && low[0] === "artisan" && low.some((a) => DEPLOY_DELETE.test(a)))) add(c, "mass-delete");
+  if (name === "yarn" && low[0] === "global" && low[1] === "remove") removal(c, "system-config");
+  if (UNINSTALL_CMDLETS.has(name) || REMOVE_CMDLET.test(name) || UNINSTALLER_EXE.test(file)) removal(c, "system-config");
+  if (name === "msiexec" && low.some((a) => /^[\/-](?:x(?![a-wyz])|uninstall)|^remove=/.test(a))) removal(c, "system-config");
+  if ((file.endsWith(".exe") || name === "setup" || name === "update") && low.some((a) => a === "--uninstall" || a === "/uninstall")) removal(c, "system-config");
+  if (name === "wmic" && low.includes("call") && low.includes("uninstall")) removal(c, "system-config");
+  if (name === "systemreset") removal(c, "system-config");
+  if (name === "clear-recyclebin") removal(c, "mass-delete");
+  if (["format-volume", "clear-disk", "remove-partition", "initialize-disk", "reset-physicaldisk", "diskpart"].includes(name) || (name === "format" && low.some((a) => /^[a-z]:$/.test(a)))) removal(c, "mass-delete");
+  if (DELETE_CMDS.has(name)) {
+    const winSwitch = name === "del" || name === "erase";
+    const target = (a: string): boolean => /^-(?:literal)?path:./i.test(a) || (!a.startsWith("-") && !(winSwitch && /^\/[a-z?]{1,2}(?::\S{0,20})?$/i.test(a)) && !PS_DRIVE.test(a));
+    if (piped || (args.some(target) && (!c.prose || args.some(pathish)))) add(c, "mass-delete");
+  }
+  if ((name === "rd" || name === "rmdir") && piped) add(c, "mass-delete");
+  if (SHRED_CMDS.has(name) && args.length) add(c, "mass-delete");
+  if (name === "truncate" && low.some((a) => /^(?:-s|--size)/.test(a))) add(c, "mass-delete");
+  if (name === "robocopy" && low.some((a) => a === "/mir" || a === "/purge" || a === "/move")) add(c, "mass-delete");
+  if ((name === "mv" || name === "move" || name === "move-item") && low.some((a) => a === "/dev/null" || a === "nul")) add(c, "mass-delete");
+  if (CONTAINERS.has(name)) {
+    const words = low.filter((a) => !a.startsWith("-"));
+    if (["rm", "rmi"].includes(words[0] ?? "") || (words.length > 1 && ["rm", "prune"].includes(words[1]!)) || (words[0] === "compose" && words.includes("down") && low.some((a) => a === "-v" || a === "--volumes"))) add(c, "mass-delete");
+  }
+  if (CLOUD_CLIS.has(name) && low.some((a) => !a.startsWith("-") && CLOUD_DELETE.test(a))) add(c, "mass-delete");
+  if ((name === "pip" || name === "pip3") && sub === "uninstall") removal(c, "system-config");
+  if (["python", "python3", "py"].includes(name) && low.join(" ").includes("-m pip uninstall")) removal(c, "system-config");
+  if (low.includes("--uninstall-extension")) removal(c, "system-config");
+  // cmd: `if exist a del a`, `forfiles /c "cmd /c del @file"`: lệnh xóa đứng giữa dòng.
+  if (name === "if" || name === "forfiles") {
+    const words = args.flatMap((a) => a.split(/\s+/)).map((w) => w.replace(/^["']+|["']+$/g, ""));
+    const at = words.findIndex((w) => ["del", "erase", "rd", "rmdir", "rm", "remove-item"].includes(lc(w)));
+    if (at >= 0 && words.length > at + 1) add(c, "mass-delete");
+  }
+  if (nested) return;
+  if (name === "npx" && args.length) removalScan(args[0]!, args.slice(1), piped, c, true);
+  if (!LAUNCHERS.has(name)) return;
+  // start / Start-Process: chương trình thật đứng sau các cờ; tham số của nó nằm trong -ArgumentList (mảng hoặc một chuỗi).
+  let target = "";
+  const rest: string[] = [];
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i]!, l = low[i]!;
+    if (/^-(?:verb|windowstyle|workingdirectory|credential)$/.test(l)) { i++; continue; }
+    if (l === "-filepath" && args[i + 1] !== undefined) { if (target) rest.push(target); target = args[++i]!; continue; }
+    if (l === "" || l.startsWith("-") || (name === "start" && /^\/(?:b|wait|min|max)$/.test(l))) continue;
+    if (!target && !/^[\/@]/.test(a)) target = a;
+    else rest.push(a);
+  }
+  if (target) removalScan(target, rest.flatMap((a) => a.split(/[\s,@()'"]+/)).filter(Boolean), false, c, true);
+}
+
+/** Lệnh nằm trong khối/ngoặc hoặc sau phép gán PowerShell: `if (…) { Remove-Item x }`, `$r = winget uninstall y`. Chỉ xét phần gỡ/xóa. */
+function blockScan(seg: string, c: WalkCtx): void {
+  const [, ...blocks] = seg.split(/[{(]|\b(?:then|do|else)\s|^\s{0,20}\$[\w:.]{1,60}\s{0,5}=/i);
+  for (const b of blocks) {
+    const tw = wordsOf(tokenize(b.replace(/[})]+/g, " ")));
+    const { at } = head(tw.map((t) => lc(t.v)));
+    if (tw[at]) removalScan(tw[at].v, tw.slice(at + 1).map((t) => t.v), false, c, false);
+  }
+}
+
 function segmentScan(raw: string, c: WalkCtx, depth: number, sep: string, prevText: string): void {
   if (raw.trim() === "") return;
   const seg = stripQuoted(raw);
@@ -387,11 +521,15 @@ function segmentScan(raw: string, c: WalkCtx, depth: number, sep: string, prevTe
   if (!cmd) return;
   if (sudo) add(c, "permission-change");
 
+  // ---- gỡ phần mềm / xóa tệp / đặt lại máy
+  if (cmdTok) removalScan(cmdTok.v, argv, sep === "|" || (at > 0 && ws.slice(0, at).some((w) => w === "xargs" || w === "parallel")), c, false);
+  blockScan(seg, c);
+
   // bash -c "…", eval "…", iex '…', cmd /c "…", powershell -Command "…", bash <<< "…"
   if (WRAPPERS.has(cmd)) for (const q of quotedParts(raw)) scan(q, c, depth + 1);
   // Phần sau cờ chạy-chuỗi nhưng KHÔNG đặt trong nháy: `cmd /c rd /s /q x`, `powershell -c Remove-Item -Recurse x`, `bash -c rm -rf x`.
   if (WRAPPERS.has(cmd)) {
-    const m = /(?:^|\s)(?:\/[ck]|-(?:c|command|lc|lic|ec?))\s+([\s\S]+)$/i.exec(raw);
+    const m = /(?:^|\s)(?:\/{1,2}[ck]|-(?:c|command|lc|lic|ec?))\s+([\s\S]+)$/i.exec(raw);
     if (m) scan(m[1]!, c, depth + 1);
   }
 
@@ -399,7 +537,16 @@ function segmentScan(raw: string, c: WalkCtx, depth: number, sep: string, prevTe
   if (cmd === "rm" && (hasShortFlag(args, "r") || args.includes("--recursive"))) add(c, "mass-delete");
   if (["rd", "rmdir", "del", "erase"].includes(cmd) && (cmdSwitch(args, "s") || psRecurse(args))) add(c, "mass-delete");
   if (["remove-item", "ri"].includes(cmd) && psRecurse(args)) add(c, "mass-delete");
-  if (cmd === "find" && (args.includes("-delete") || (args.includes("-exec") && args.includes("rm")))) add(c, "mass-delete");
+  // `find … -exec /bin/rm`, `fd … -x rm`: lệnh xóa đứng sau cờ chạy lệnh.
+  const runsDelete = (flag: RegExp) => args.some((a, i) => flag.test(a) && /(?:^|\/)(?:rm|rmdir|shred|unlink)$/.test(args[i + 1] ?? ""));
+  if (cmd === "find" && (args.includes("-delete") || runsDelete(/^-(?:exec|execdir|ok|okdir)$/))) add(c, "mass-delete");
+  if ((cmd === "fd" || cmd === "fdfind") && runsDelete(/^(?:-x|--exec(?:-batch)?)$/)) add(c, "mass-delete");
+  if ((cmd === "mongo" || cmd === "mongosh") && /\.(?:drop|dropdatabase|deletemany|remove)\s{0,5}\(/i.test(raw)) add(c, "mass-delete");
+  if (cmd === "cp" && args.includes("/dev/null") && args[0] === "/dev/null") add(c, "mass-delete");
+  // Ghi đè một tệp bằng KHÔNG GÌ CẢ: `> a.txt`, `: > a.txt`, `cat /dev/null > a.txt`, `$null > a.docx`. Đích phải giống đường dẫn (dòng trích "> ..." không tính).
+  const emptied = redirectTargets(toks, [">"]).filter((x) => !SINKS.has(x.toLowerCase()) && /[\\/.]/.test(x));
+  const producer = tw.map((x) => lc(x.v)).join(" ");
+  if (emptied.length && /^(?:|:|true|\$null|cat \/dev\/null|echo -n)$/.test(producer) && !(raw.startsWith(">") && (sep === "&" || (sep === "|" && prevText.endsWith(">"))))) add(c, "mass-delete");
   if (cmd === "shred" || cmd === "wipe") add(c, "mass-delete");
   if (["rm", "del", "erase", "remove-item", "ri", "rmdir", "rd"].includes(cmd) && argv.some((a) => /^(?:\*|\*\.\*|\.\*|\.\/\*|\/\*|~\/?\*?|\/|\.|\.\.|[a-zA-Z]:[\\/]?\*?|~)$/.test(a))) add(c, "mass-delete");
   if (cmd === "git" && largv.includes("rm") && (hasShortFlag(largv, "r") || largv.includes("--recursive"))) add(c, "mass-delete");
@@ -635,6 +782,20 @@ function wholeCommand(command: string, c: WalkCtx): void {
   if (/(?:\b(?:eval|source|sh|bash|zsh|dash|ksh)\b|(?:^|\s)\.)\s+(?:-c\s+)?["']?(?:\$\(|<\(|`)\s*(?:curl|wget|iwr|irm|invoke-webrequest|invoke-restmethod)\b/.test(l)) add(c, "pipe-to-shell");
   // .NET xóa thư mục/tệp trực tiếp: [System.IO.Directory]::Delete(path, $true)
   if (/\]::delete\s*\(/.test(l)) add(c, "mass-delete");
+  // Gỡ/xóa qua phương thức đối tượng, WMI, API, hay chuỗi gỡ lưu trong registry.
+  const bare = stripQuoted(l);
+  if (/\.uninstall\s{0,5}\(/.test(bare) || /\binvoke-(?:cim|wmi)method\b[^\n;|]{0,200}\buninstall\b/.test(bare)) removal(c, "system-config");
+  // Phương thức .Delete() trên đối tượng PowerShell/.NET: `$f.Delete()`, `(Get-Item x).Delete()`, `$_.Delete()`.
+  if (/(?:\)|\$[\w:.]{1,60})\.delete\s{0,5}\(/.test(bare)) add(c, "mass-delete");
+  if (/\bset-content\b[^\n;|]{0,200}?\s(?:''|""|\$null)(?=\s|$|;|\))/.test(l)) add(c, "mass-delete");
+  if (/(?:^|[;&|\n])[ \t]{0,10}(?:''|""|\$null)[ \t]{0,10}\|[ \t]{0,10}(?:set-content|out-file)\b/.test(l)) add(c, "mass-delete");
+  if (/\bout-file\b[^\n;|]{0,200}?\s-inputobject[ \t]{1,5}(?:''|""|\$null)(?=\s|$|;)/.test(l)) add(c, "mass-delete");
+  if (/\b(?:psql|mysql|mariadb|sqlite3|sqlcmd|invoke-sqlcmd|snowsql|clickhouse-client|bq)\b[^\n]{0,400}?\bdelete\s{1,5}from\b/.test(l)) add(c, "mass-delete");
+  if (/\b(?:mdm_remotewipe|dowipemethod|dowipeprotectedmethod)\b/.test(l)) removal(c, "system-config");
+  if (/\bshemptyrecyclebin\b/.test(l)) removal(c, "mass-delete");
+  if (/uninstallstring/.test(l) && /\b(?:cmd|start-process|saps|start|iex|invoke-expression)\b|&\s{0,5}\$/.test(l)) removal(c, "system-config");
+  if (/\b(?:python3?|py|node|deno|bun|ruby|perl)(?:\.exe)?\s[^\n]{0,200}?-(?:c|e|p|-eval)\b/.test(l) && /\b(?:shutil\.rmtree|os\.remove|os\.unlink|unlinksync|rmsync|rmdirsync|fs\.unlink|fs\.rm|promises\.(?:rm|unlink|rmdir)|file\.(?:delete|unlink))\s{0,5}\(|fs\/promises['"]\)\.(?:rm|unlink|rmdir)\s{0,5}\(/.test(l)) add(c, "mass-delete");
+  if (/\bperl(?:\.exe)?\s[^\n]{0,200}?-e\b[^\n]{0,200}?\bunlink\b/.test(l)) add(c, "mass-delete");
   if (/\b(iex|invoke-expression)\b/.test(l) && fetch) add(c, "pipe-to-shell");
   if (/\b(bash|sh)\s+<\(\s*(curl|wget)/.test(l)) add(c, "pipe-to-shell");
   if (/\bdrop\s+(table|database|schema)\b|\btruncate\s+table\b/.test(l)) add(c, "mass-delete");
@@ -679,6 +840,14 @@ function scan(command: string, c: WalkCtx, depth: number): void {
 /** Lệnh dài hơn mức này không phân tích kịp một cách đáng tin: coi là nguy hiểm (buộc người dùng xem kỹ), thay vì treo tiến trình chính. */
 export const MAX_ANALYZE_CHARS = 200_000;
 
+/** Lệnh (hoặc nội dung kịch bản) có gỡ phần mềm, định dạng ổ, đặt lại máy hay dọn thùng rác không. Không tính xóa tệp thường (kịch bản build dọn `dist` là việc hằng ngày). */
+export function removesSoftware(command: string): boolean {
+  if (command.length > MAX_ANALYZE_CHARS) return true;
+  const c: WalkCtx = { dir: undefined, cats: new Set(), downloaded: new Set() };
+  scan(command, c, 0);
+  return c.removes === true;
+}
+
 const report = (cats: Iterable<DangerCategory>): DangerReport => {
   const set = new Set(cats);
   const categories = DANGER_CATEGORIES.filter((k) => set.has(k));
@@ -688,7 +857,7 @@ const report = (cats: Iterable<DangerCategory>): DangerReport => {
 /** Phân loại một lệnh shell. `categories` theo thứ tự hợp đồng, không trùng. `dangerous` = có ít nhất một nhóm. */
 export function classifyDanger(command: string, opts: DangerOpts = {}): DangerReport {
   if (command.length > MAX_ANALYZE_CHARS) return { dangerous: true, categories: ["too-long"] };
-  const c: WalkCtx = { cwd: opts.cwd, home: opts.home, dir: undefined, cats: new Set(), downloaded: new Set() };
+  const c: WalkCtx = { cwd: opts.cwd, home: opts.home, dir: undefined, cats: new Set(), downloaded: new Set(), ...(opts.prose ? { prose: true } : {}) };
   scan(command, c, 0);
   return report(c.cats);
 }
@@ -739,6 +908,7 @@ export function classifyToolDanger(tool: string, input: Record<string, unknown>,
     const paths = pathsOf(tool, input);
     if (tool === "MultiEdit" || tool === "Edit") { /* file_path đã có */ }
     if (paths.some((p) => p.length > MAX_ANALYZE_CHARS || writesOutside(p, c))) add(c, "write-outside");
+    if ((tool === "apply_patch" || tool === "applypatch") && /^\*\*\* Delete File: /m.test(str(input.input) ?? str(input.patch) ?? shellCommandOf(input))) add(c, "mass-delete");
   } else if (READ_TOOLS.has(tool)) {
     const texts = [...pathsOf(tool, input)];
     for (const k of ["pattern", "glob"]) { const v = str(input[k]); if (v && (tool === "Glob" || k === "glob")) texts.push(v); }
