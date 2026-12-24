@@ -16,7 +16,7 @@ import { createAssistant } from "../modules/assistant";
 import { createSchedule } from "../modules/schedule";
 import { createVoice } from "../modules/voice";
 import { cleanTtsOut, createTts } from "../modules/tts";
-import { createPowerModule } from "../power";
+import { createPowerModule, onWake } from "../power";
 import { createDoubleCtrlWatch } from "../key-tap";
 import { safeSend } from "../integrate";
 import { memoryContext } from "../../core/memory";
@@ -26,7 +26,7 @@ import { pushState, views } from "./snapshot";
 /** Dựng các module của main. Gọi một lần ở index.ts, sau app.setAppUserModelId/disableHardwareAcceleration/appendSwitch (như thứ tự cũ). */
 export function initModules() {
   const host = (mods.host = new ModuleHost(() => ctx.settings, log));
-  const mediaMod = (mods.mediaMod = createMedia(host));
+  const mediaMod = (mods.mediaMod = createMedia(host, onWake));
   const callsMod = (mods.callsMod = createCalls(host));
   const systemMod = (mods.systemMod = createSystem(host, () => store.all().filter((s) => s.state !== "ended" && s.pid).map((s) => s.pid!)));
   const pomodoroMod = (mods.pomodoroMod = createPomodoro(openRunStore(join(DATA_DIR, "focus-run.json"), log)));

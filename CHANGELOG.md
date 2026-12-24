@@ -24,6 +24,11 @@
 - **Island không tự thu khi dock tụt khỏi chuột:** chuột đứng yên (hay đang đi lên khung) thì island vẫn mở; đưa chuột đi chỗ khác mới thu. Chỗ chuột đứng không bị chặn cú bấm.
 - **Bấm tab dồn dập không còn đứng hình:** trước đây trang cũ có lúc mờ hẳn rồi kẹt, để lại khung trống dù dock đã sáng nút mới.
 - **Chế độ làm việc:** nhật ký lấp đúng phần còn trống và cuộn bên trong; khung rộng không còn đẩy "Sao chép nhật ký" / "Việc mới" ra ngoài.
+### Thanh tiến độ nhạc (2026-12-24)
+
+- **Chạy đúng vị trí đang phát:** trước đây thẻ nhạc cứ quay về đầu bài khi trình phát (Chrome, YouTube) không ghi lại mốc. Nay vị trí tính từ mốc Windows ghi, giờ ghi mốc và tốc độ phát; lời đồng bộ dùng cùng vị trí.
+- Vừa đổi bài mà Windows chưa có vị trí mới thì hiện "--:--" thay vì số sai. Máy ngủ rồi thức dậy không bị cộng thời gian ngủ vào vị trí.
+- **Giới hạn:** tua ngay trong trình phát có thể trễ khoảng 1,5 giây (tiết kiệm pin: 4 giây) mới hiện. Mới kiểm bằng test và dữ liệu Windows thật lúc đang dừng; chưa xem trên app thật lúc đang phát.
 
 ### Viên thuốc, bảng mở rộng, phản hồi bấm và agent (2026-12-24)
 

@@ -1,5 +1,6 @@
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import type { MediaCap, MediaSessionBrief, MediaStateExt } from "../../core/ent-types";
+import { nextAnchor, skipSleep, type TimelineAnchor } from "../../core/media-timeline";
 import type { MainModule, ModuleContext, ModuleHost } from "./host";
 import { join } from "node:path";
 import { DATA_DIR } from "../paths";
@@ -20,11 +21,13 @@ import { isPowerSaving, onPowerSaving } from "../power";
  *
  * Giao thức dòng JSON (PowerShell → app), mỗi dòng một đối tượng:
  *   { none: true }                                  không còn phiên nào
- *   { primary, pinned, sessions: [{ id, app, title, artist, status, pos, dur, mask, sys, ps, lp }] }
+ *   { primary, pinned, sessions: [{ id, app, title, artist, status, pos, dur, upd, rate, mask, sys, ps, lp }] }
  *   { art: "data:image/...", key }                  ảnh bìa của phiên chính (key = app|title|artist)
  * `mask` là bit điều khiển thô (MEDIA_CAP_BITS), `sys` = phiên hệ thống (GetCurrentSession), `ps` = mốc bắt đầu Playing (ms),
  * `lp` = lần cuối thấy Playing (ms). Việc chọn phiên chính nằm ở script (để lệnh áp ngay đúng phiên); TS có bản thuần
  * pickPrimary giống hệt luật đó làm dự phòng và để test.
+ * `pos`/`dur` = giây tính từ StartTime; `upd` = LastUpdatedTime (ms, 0 = chưa từng ghi); `rate` = PlaybackRate. Script chỉ gửi ảnh chụp
+ * THÔ; vị trí đang phát do TS tính (core/media-timeline.ts). Dòng mới được in khi ảnh chụp của phiên chính đổi.
  */
 export const MEDIA_SCRIPT = String.raw`
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
@@ -78,7 +81,7 @@ $m=Await ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManage
 # Windows báo ngay khi có phiên mới / đổi bài / phát-dừng: sự kiện chỉ đánh thức vòng lặp, nhịp hỏi bên dưới là dự phòng nếu không gắn được.
 $tMgr=[Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]; $tSes=[Windows.Media.Control.GlobalSystemMediaTransportControlsSession]; $held=@()
 if($m){ [In]::Hook($tMgr,$m,'SessionsChanged','OnSess'); [In]::Hook($tMgr,$m,'CurrentSessionChanged','OnPlay') }
-$last=''; $lp=0; $la=0; $ls=''; $artKey=''; $artTry=0; $artLast=''; $eco=$false
+$last=''; $artKey=''; $artTry=0; $artLast=''; $eco=$false
 $quiet=0; $pinned=''; $auto=$true; $since=@{}; $lastPlay=@{}; $curS=$null
 while($true){
   # App đã thoát (stdin đóng, kể cả khi bị kill): tự thoát, không để tiến trình mồ côi.
@@ -91,7 +94,7 @@ while($true){
     $s=$curS; if(-not $s){ $s=$m.GetCurrentSession() }
     if($s){
       $acted=$true
-      if($cmd -like 'seek:*'){ $sec=0.0; if([double]::TryParse($cmd.Substring(5),[Globalization.NumberStyles]::Float,[Globalization.CultureInfo]::InvariantCulture,[ref]$sec)){ [void]$s.TryChangePlaybackPositionAsync([long]($sec*10000000)) } }
+      if($cmd -like 'seek:*'){ $sec=0.0; if([double]::TryParse($cmd.Substring(5),[Globalization.NumberStyles]::Float,[Globalization.CultureInfo]::InvariantCulture,[ref]$sec)){ [void]$s.TryChangePlaybackPositionAsync($s.GetTimelineProperties().StartTime.Ticks+[long]($sec*10000000)) } }
       else { switch($cmd){
         'toggle'{
           $inf=$s.GetPlaybackInfo(); $c=$inf.Controls
@@ -128,7 +131,10 @@ while($true){
     $pr=Await ($x.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties])
     $ti=''; $ar=''; if($pr){ $ti=[string]$pr.Title; $ar=[string]$pr.Artist }
     $lpv=0; if($lastPlay.ContainsKey($id)){ $lpv=$lastPlay[$id] }
-    [void]$list.Add([pscustomobject]@{id=$id;app=$app;title=$ti;artist=$ar;status=$st;pos=[int]$tl.Position.TotalSeconds;dur=[int]$tl.EndTime.TotalSeconds;mask=(Mask $inf);shuf=[bool]$inf.IsShuffleActive;rep=[string]$inf.AutoRepeatMode;sys=($app -eq $sysApp);ps=[long]$since[$id];lp=[long]$lpv;obj=$x;props=$pr})
+    # Position là ảnh chụp tại LastUpdatedTime (không tự chạy): gửi cả hai cùng tốc độ để TS tính.
+    $pos=[Math]::Round(($tl.Position-$tl.StartTime).TotalSeconds,3); $upd=[Math]::Max([long]0,[long]$tl.LastUpdatedTime.ToUnixTimeMilliseconds())
+    $rate=1.0; if($null -ne $inf.PlaybackRate){ $rate=[double]$inf.PlaybackRate }
+    [void]$list.Add([pscustomobject]@{id=$id;app=$app;title=$ti;artist=$ar;status=$st;pos=$pos;dur=[int]($tl.EndTime-$tl.StartTime).TotalSeconds;upd=$upd;rate=$rate;mask=(Mask $inf);shuf=[bool]$inf.IsShuffleActive;rep=[string]$inf.AutoRepeatMode;sys=($app -eq $sysApp);ps=[long]$since[$id];lp=[long]$lpv;obj=$x;props=$pr})
   }
   foreach($k in @($since.Keys)){ if(-not $seen.ContainsKey($k)){ $since.Remove($k); $lastPlay.Remove($k) } }
   # Phiên được ghim đã biến mất: bỏ ghim.
@@ -137,13 +143,11 @@ while($true){
   $curS=$null; if($prim){ $curS=$prim.obj }
   if($prim -and -not $prim.props){ Start-Sleep -Milliseconds 250; continue }
   if($prim){
-    $sess=@(); foreach($e in $list){ $sess+=,@{id=$e.id;app=$e.app;title=$e.title;artist=$e.artist;status=$e.status;pos=$e.pos;dur=$e.dur;mask=$e.mask;shuf=$e.shuf;rep=$e.rep;sys=[int]$e.sys;ps=$e.ps;lp=$e.lp} }
+    $sess=@(); foreach($e in $list){ $sess+=,@{id=$e.id;app=$e.app;title=$e.title;artist=$e.artist;status=$e.status;pos=$e.pos;dur=$e.dur;upd=$e.upd;rate=$e.rate;mask=$e.mask;shuf=$e.shuf;rep=$e.rep;sys=[int]$e.sys;ps=$e.ps;lp=$e.lp} }
     $o=@{primary=$prim.id;pinned=[bool]($pinned -and $pinned -eq $prim.id);sessions=$sess}
   } else { $o=@{none=$true} }
-  if($prim){ $key=($prim.id,$prim.title,$prim.artist,$prim.status,[int]($prim.pos/10),$pinned,$auto,(($list|%{$_.id+':'+$_.title+':'+$_.artist+':'+$_.status+':'+$_.mask+':'+$_.shuf+':'+$_.rep}) -join ';')) -join '|' } else { $key='none' }
-  $jump=$false
-  if($prim){ $exp=$lp; if($ls -eq 'Playing'){ $exp=$lp+($nowMs-$la)/1000 }; if([Math]::Abs($prim.pos-$exp) -gt 3){ $jump=$true } }
-  if($key -ne $last -or $jump){ $last=$key; if($prim){ $lp=$prim.pos; $la=$nowMs; $ls=$prim.status }; [Console]::Out.WriteLine(($o|ConvertTo-Json -Compress -Depth 4)); [Console]::Out.Flush() }
+  if($prim){ $key=($prim.id,$prim.title,$prim.artist,$prim.status,$prim.pos,$prim.upd,$prim.rate,$prim.dur,$pinned,$auto,(($list|%{$_.id+':'+$_.title+':'+$_.artist+':'+$_.status+':'+$_.mask+':'+$_.shuf+':'+$_.rep}) -join ';')) -join '|' } else { $key='none' }
+  if($key -ne $last){ $last=$key; [Console]::Out.WriteLine(($o|ConvertTo-Json -Compress -Depth 4)); [Console]::Out.Flush() }
   # Ảnh bìa đọc SAU khi đã gửi tên bài (ảnh chậm không giữ chân tên bài). Chưa có ảnh thì thử lại dồn dập vài lần rồi thưa dần.
   $artWait=$false
   if($prim){
@@ -212,6 +216,10 @@ export interface MediaSessionRaw {
   status: string;
   pos: number;
   dur: number;
+  /** LastUpdatedTime (ms) của timeline; thiếu/0 = chưa từng ghi. */
+  upd?: number;
+  /** PlaybackRate; thiếu = 1. */
+  rate?: number;
   caps: MediaCap[];
   shuffle?: boolean;
   repeat?: "off" | "all" | "one";
@@ -278,7 +286,7 @@ function parseSession(x: unknown): MediaSessionRaw | undefined {
   return {
     ...(typeof j.shuf === "boolean" ? { shuffle: j.shuf } : {}), ...(rep ? { repeat: rep } : {}),
     id, rawApp, app: friendly(rawApp), title: str(j.title, 500), artist: str(j.artist, 500), status: str(j.status, 20),
-    pos: Math.max(0, num(j.pos)), dur: Math.max(0, num(j.dur)), caps: capsFromMask(j.mask),
+    pos: Math.max(0, num(j.pos)), dur: Math.max(0, num(j.dur)), upd: Math.max(0, num(j.upd)), rate: num(j.rate), caps: capsFromMask(j.mask),
     sys: j.sys === true || j.sys === 1, playingSince: Math.max(0, num(j.ps)), lastPlayedAt: Math.max(0, num(j.lp)),
   };
 }
@@ -329,13 +337,27 @@ export interface MediaModule extends MainModule {
   setAuto(on: boolean): void;
 }
 
-export function createMedia(host: ModuleHost): MediaModule {
+/** Đăng ký nghe lúc máy thức dậy, kèm lúc nó đi ngủ (ms). Trả hàm hủy. */
+export type WakeWatch = (onWake: (sleptAt: number) => void) => () => void;
+
+export function createMedia(host: ModuleHost, watchWake?: WakeWatch): MediaModule {
   let proc: ChildProcessWithoutNullStreams | undefined;
   /** Ảnh bìa theo bài (app|title|artist), chỉ giữ bài gần nhất. */
   let art: { key: string; url: string } | undefined;
   let last: FullState | undefined;
   let briefs: MediaSessionBrief[] = [];
+  /** Mốc vị trí theo phiên (core/media-timeline.ts): sống qua các dòng để ảnh chụp cũ không làm đồng hồ chạy lại. */
+  const clocks = new Map<string, TimelineAnchor>();
+  /** Áp mốc của mọi phiên trong dòng vừa đọc, trả trạng thái phiên chính với vị trí đã tính. */
+  const timed = (s: FullState, raw: MediaSessionRaw[]): FullState => {
+    const now = Date.now();
+    for (const x of raw) clocks.set(x.id, nextAnchor(clocks.get(x.id), x, now));
+    for (const id of [...clocks.keys()]) if (!raw.some((x) => x.id === id)) clocks.delete(id);
+    const c = clocks.get(s.id!)!;
+    return { ...s, pos: c.pos, at: c.at, ...(c.rate !== 1 ? { rate: c.rate } : {}), ...(c.known ? {} : { posKnown: false }) };
+  };
   let unEco: (() => void) | undefined;
+  let unWake: (() => void) | undefined;
   /** Lựa chọn autoPrimary gần nhất: gửi lại mỗi lần tiến trình được dựng. */
   let auto: boolean | undefined;
   /** Bản exe từng thoát mà chưa in dòng nào (bị phần mềm diệt virus chặn, WinRT lỗi…): dùng PowerShell tới hết phiên app. */
@@ -351,9 +373,9 @@ export function createMedia(host: ModuleHost): MediaModule {
     start(ctx: ModuleContext) {
       if (process.platform !== "win32") throw new Error("Media: mới hỗ trợ Windows (macOS: TODO)");
       // start() lần hai (không qua stop): giết bản cũ và gỡ nghe pin trước, không để lại tiến trình PowerShell mồ côi (B5).
-      unEco?.(); unEco = undefined;
+      unEco?.(); unEco = undefined; unWake?.(); unWake = undefined;
       const old = proc; proc = undefined; old?.kill();
-      const n = next; next = undefined; n?.kill(); pinned = "";
+      const n = next; next = undefined; n?.kill(); pinned = ""; clocks.clear();
       const publish = (full: FullState) => {
         last = full;
         const st = publicState(full);
@@ -361,6 +383,12 @@ export function createMedia(host: ModuleHost): MediaModule {
         if (st.status === "Playing") ctx.emit({ key: "now", priority: 1, persistent: true, summary: { icon: "music", text: st.title, sub: st.artist || st.app, tone: "info" }, data: { ...st, art: undefined } });
         else ctx.remove("now");
       };
+      unWake = watchWake?.((sleptAt) => {
+        const now = Date.now();
+        for (const [id, c] of clocks) clocks.set(id, skipSleep(c, sleptAt, now));
+        const at = last && clocks.get(last.id!)?.at;
+        if (last && at !== undefined && at !== last.at) publish({ ...last, at });
+      });
       let spoke = false;
       const onLine = host.guard("media", (line: string) => {
         spoke = true;
@@ -373,7 +401,7 @@ export function createMedia(host: ModuleHost): MediaModule {
         }
         if (r.kind === "none") { last = undefined; briefs = []; ctx.remove("now"); ctx.setData(undefined); return; }
         briefs = r.sessions;
-        const s = r.state;
+        const s = timed(r.state, r.raw);
         publish({ ...s, ...(art?.key === artKeyOf(s.rawApp, s.title, s.artist) ? { art: art.url } : {}) });
       });
       const hello = (p: ChildProcessWithoutNullStreams) => { for (const l of [`eco:${isPowerSaving() ? 1 : 0}`, ...(auto !== undefined ? [`auto:${auto ? 1 : 0}`] : []), ...(pinned ? [`select:${pinned}`] : [])]) if (!p.stdin.destroyed) p.stdin.write(l + "\n"); };
@@ -395,7 +423,7 @@ export function createMedia(host: ModuleHost): MediaModule {
       hello(me);
       unEco = onPowerSaving((on) => send(`eco:${on ? 1 : 0}`));
     },
-    stop() { unEco?.(); unEco = undefined; const p = proc; proc = undefined; art = undefined; last = undefined; briefs = []; pinned = ""; p?.kill(); const n = next; next = undefined; n?.kill(); },
+    stop() { unEco?.(); unEco = undefined; unWake?.(); unWake = undefined; const p = proc; proc = undefined; art = undefined; last = undefined; briefs = []; pinned = ""; clocks.clear(); p?.kill(); const n = next; next = undefined; n?.kill(); },
     command(c) { send(c); },
     seek(sec) { if (Number.isFinite(sec) && sec >= 0 && proc && !proc.stdin.destroyed && proc.exitCode === null) proc.stdin.write(`seek:${sec.toFixed(1)}\n`); },
     setShuffle(on) { send(`shuffle:${on ? 1 : 0}`); },
