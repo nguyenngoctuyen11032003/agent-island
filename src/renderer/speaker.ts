@@ -1,4 +1,5 @@
 import { orbAudio } from "./orbAudio";
+import { holdAudio } from "./audio-busy";
 import { traceMark } from "./assistant/voice-trace";
 import { prepareForSpeech } from "../core/tts-normalize-vi";
 
@@ -18,6 +19,12 @@ export class Speaker {
   private chain: Promise<void> = Promise.resolve();
   private audio: HTMLAudioElement | null = null;
   rate = 1;
+  /** Đang đọc: âm báo của island chờ tới khi đọc xong. */
+  private release: (() => void) | undefined;
+  private busyMark() {
+    if (this.queue > 0) this.release ??= holdAudio();
+    else { this.release?.(); this.release = undefined; }
+  }
   constructor(private lang: "vi" | "en") {}
 
   private usePiper() { return this.lang === "vi" && Speaker.piperReady; }
@@ -38,6 +45,7 @@ export class Speaker {
     const u = new SpeechSynthesisUtterance(spoken);
     u.voice = v; u.lang = v.lang; u.rate = this.rate;
     this.queue++;
+    this.busyMark();
     // Sự kiện của câu thuộc thế hệ đã bị cancel() đến muộn thì bỏ qua: cancel() đã đặt lại hàng đợi, trừ thêm sẽ làm hàng đợi của câu MỚI bị hụt.
     const gen = this.gen;
     const end = () => { if (gen === this.gen) this.done(); };
@@ -52,6 +60,7 @@ export class Speaker {
   private sayPiper(text: string) {
     const g = this.gen;
     this.queue++;
+    this.busyMark();
     // Tổng hợp ngay (song song với câu đang phát), phát theo đúng thứ tự.
     const wav = window.island.invoke<{ ok: boolean; wav?: Uint8Array; ms?: number }>("tts:speak", text)
       .then((r) => { traceMark("wav", r.ms !== undefined ? { synthMs: r.ms, chars: text.length } : undefined); return r; })
@@ -81,12 +90,13 @@ export class Speaker {
     });
   }
 
-  private done() { this.queue = Math.max(0, this.queue - 1); if (this.queue === 0) this.notify(); }
+  private done() { this.queue = Math.max(0, this.queue - 1); this.busyMark(); if (this.queue === 0) this.notify(); }
 
   /** Ngắt ngay (người dùng chạm để nói chen / đóng chế độ giọng nói). */
   cancel() {
     this.gen++;
     this.queue = 0;
+    this.busyMark();
     this.audio?.pause(); this.audio = null;
     this.chain = Promise.resolve();
     window.speechSynthesis?.cancel();

@@ -5,7 +5,7 @@ import { isWide, onWide, requestLive, setPinner } from "./liveBus";
 import { measureBubbleNatural, measurePillNatural } from "./island/pill-measure";
 import { noticeHeightFor, permMaxHeightFor, pillHeightFor, readTextScale } from "./island/text-scale-size";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { chime } from "./sound";
+import { onCueNews } from "./sound";
 import { useNow, useSnapshot } from "./useSnapshot";
 import { noteCpu } from "./viz";
 import { useUiSettings } from "./design";
@@ -400,7 +400,7 @@ export function App() {
     setView("assistant"); setForceClosed(false); setNoticeOpen(true);
   }), [leaveOrb]);
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(null), 3500); return () => clearTimeout(t); }, [toast]);
-  useEffect(() => window.island.onNews((n) => { if (n.sound) chime(n.kind); }), []);
+  useEffect(() => window.island.onNews(onCueNews), []);
 
   const arb = snap?.arb;
   const st = snap?.settings;

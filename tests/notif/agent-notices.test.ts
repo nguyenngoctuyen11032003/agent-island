@@ -82,3 +82,47 @@ describe("Mở mục agent", () => {
     expect(h.sent).toContainEqual(["toast", "Không thấy cửa sổ"]);
   });
 });
+
+describe("âm báo của phiên", () => {
+  const cues = () => news().map(([, d]) => (d as { cue?: string; cancel?: string }));
+  const ago = (ms: number) => ({ ts: Date.now() - ms });
+  it("xong một việc dài: có âm “xong” dù không tạo mục hộp thư", () => {
+    const n = createAgentNotices();
+    n.onStoreChange(apply("a", "prompt", { message: "việc", ...ago(60_000) }));
+    n.onStoreChange(apply("a", "turn_stop"));
+    expect(cues()).toMatchObject([{ cue: "done" }]);
+    expect(inbox).toHaveLength(0);
+  });
+  it("trả lời xong yêu cầu thì giao diện được bảo dừng tiếng “cần bạn”", () => {
+    const n = createAgentNotices();
+    n.onStoreChange(apply("a", "prompt", { message: "việc", ...ago(1_000) }));
+    n.onStoreChange(apply("a", "notification", { notificationType: "agent_needs_input", message: "?" }));
+    n.onStoreChange(apply("a", "prompt", { message: "trả lời" }));
+    expect(cues()).toMatchObject([{ cue: "need" }, { cancel: "need" }]);
+  });
+  it("phiên bị ẩn thì im", () => {
+    const n = createAgentNotices();
+    n.onStoreChange(apply("a", "prompt", { message: "việc", ...ago(60_000) }));
+    const before = apply("a", "turn_stop");
+    (h.sessions.get("a") as Session).hidden = true;
+    n.onStoreChange(before);
+    expect(news()).toHaveLength(0);
+  });
+});
+
+describe("yêu cầu MỚI ngay sau khi vừa trả lời", () => {
+  it("vẫn có tiếng ngay, kể cả khi đã tắt nhắc lại (không bị cửa sổ chống trùng 8 giây nuốt)", () => {
+    vi.useFakeTimers();
+    try {
+      const n = createAgentNotices();
+      const ask = () => n.onStoreChange(apply("a", "notification", { notificationType: "agent_needs_input", message: "?" }));
+      n.onStoreChange(apply("a", "prompt", { message: "việc" }));
+      ask();
+      vi.advanceTimersByTime(2_500);
+      n.onStoreChange(apply("a", "prompt", { message: "trả lời" }));
+      vi.advanceTimersByTime(500);
+      ask();
+      expect(news().filter(([, d]) => (d as { cue?: string }).cue === "need")).toHaveLength(2);
+    } finally { vi.useRealTimers(); }
+  });
+});

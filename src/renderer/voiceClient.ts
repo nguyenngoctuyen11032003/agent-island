@@ -5,6 +5,7 @@ import { TurnTracker } from "../core/stt-turn";
 import { LevelGate } from "../core/voice-engine";
 import { PreRoll } from "../core/preroll";
 import { chime } from "./sound";
+import { holdAudio } from "./audio-busy";
 import { orbAudio } from "./orbAudio";
 
 export type VoiceState = "idle" | "listening" | "transcribing";
@@ -171,7 +172,9 @@ export async function record(p: MicPrefs, onLevel: (l: number) => void, opts: Re
   listenForVad();
   void window.island.invoke("voice:warm").catch(() => {});
   const shared = opts.session && !opts.session.closed ? opts.session : null;
-  const session = shared ?? await MicSession.open(p);
+  // Đang thu một lượt: âm báo của island chờ (không lọt vào bản ghi). Nhả khi lượt kết thúc (xong hoặc hủy).
+  const release = holdAudio();
+  const session = shared ?? await MicSession.open(p).catch((e) => { release(); throw e; });
   const rate = session.rate;
   const chunks: Float32Array[] = [];
   // Thời gian tính theo số mẫu đã nhận (kể cả đoạn lấy lại phía trước), không theo đồng hồ.
@@ -190,6 +193,7 @@ export async function record(p: MicPrefs, onLevel: (l: number) => void, opts: Re
   let unsub = () => {};
   let resolve!: (r: Recording | null) => void;
   const done = new Promise<Recording | null>((r) => (resolve = r));
+  void done.then(release);
 
   // Nhận dạng chạy trước: chỉ giữ kết quả khi từ lúc gửi đến lúc dừng người nói KHÔNG nói thêm (`turn.valid`).
   let specP: Promise<TranscribeReply> | null = null;
