@@ -11,6 +11,7 @@ import { pipeline } from "node:stream/promises";
 import { encodeWav16, parseWav16, prepareSpeech } from "../../core/audio";
 import { EchoMemory } from "../../core/stt-echo";
 import { polishTranscript } from "../../core/stt-post";
+import { isLongOnly, isLowTrust, nextUserPeak } from "../../core/stt-trust";
 import type { AppCandidate } from "../../core/app-match";
 import { otherLang, preferOther, shouldTryOtherLang } from "../../core/stt-lang";
 import { BASE_PROMPT, buildPrompt, isPromptEcho, type VocabItem } from "../../core/stt-vocab";
@@ -171,15 +172,15 @@ export interface VoiceStatus {
   gpu: { nvidia: boolean; installed: boolean; failed: boolean };
 }
 export interface VoicePrefs { lang: "vi" | "en"; quality: VoiceQuality; gpu: boolean }
-export interface TranscribeResult { text: string; ms: number; model: string; gpu: boolean; speechMs: number; /** Đã chạy lại (không gợi ý / ngôn ngữ thứ hai) — đo tần suất. */ retried?: boolean; /** Ngôn ngữ của kết quả (khác ngôn ngữ chọn nếu đã chuyển sang ngôn ngữ thứ hai). */ lang?: "vi" | "en" }
+export interface TranscribeResult { text: string; ms: number; model: string; gpu: boolean; speechMs: number; /** Nghe không chắc (nhỏ/xa/đoán/dài bất thường): nên hỏi lại, đừng tự làm (core/stt-trust.ts). Chữ vẫn giữ. */ lowTrust: boolean; /** lowTrust chỉ vì câu dài (rõ tiếng): lượt người dùng tự mở thì bỏ qua được. */ longOnly?: boolean; /** Đã chạy lại (không gợi ý / ngôn ngữ thứ hai) — đo tần suất. */ retried?: boolean; /** Ngôn ngữ của kết quả (khác ngôn ngữ chọn nếu đã chuyển sang ngôn ngữ thứ hai). */ lang?: "vi" | "en" }
 export interface DownloadItem { key: string; name: string; size: string; from: string }
 
 /**
  * Nguồn tên mặc định, lấy từ trạng thái app đã có (không đọc đĩa, không gọi mạng): tên dự án của các phiên agent gần đây.
  * Cố ý KHÔNG đưa cả danh sách ứng dụng của Launcher vào: chưa có thứ hạng theo mức dùng thì chỉ là nhiễu trong khoảng prompt rất ngắn
- * (nguồn có xếp hạng — ứng dụng hay mở, tên trong lịch — gắn qua `setVocabProvider`). Nạp lười để module này vẫn chạy được ngoài Electron (test, bench).
+ * (nguồn có xếp hạng — ứng dụng hay mở, xem app/voice-apps.ts — gắn qua `setVocabProvider`). Nạp lười để module này vẫn chạy được ngoài Electron (test, bench).
  */
-function defaultVocab(): VocabItem[] {
+export function defaultVocab(): VocabItem[] {
   const out: VocabItem[] = [];
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -417,6 +418,8 @@ export function createVoice(emit: (ev: unknown) => void) {
 
   /** Chữ trợ lý vừa đọc to: để bỏ tiếng của chính nó lọt vào mic (core/stt-echo.ts). */
   const echo = new EchoMemory();
+  /** Mức giọng quen thuộc của người dùng (đỉnh thô), chỉ giữ trong RAM. */
+  let userPeak = 0;
   /** Gửi mô hình dò tiếng nói cho cửa sổ (nó không đọc được đĩa); cửa sổ nào đã có thì bỏ qua. */
   let vadBytes: Uint8Array | null = null;
   function sendVad(): void {
@@ -439,8 +442,17 @@ export function createVoice(emit: (ev: unknown) => void) {
     if (!pcm) throw new Error("Âm thanh không đúng định dạng");
     const prep = prepareSpeech(pcm);
     const base = { model: MODELS[sel.model].label, gpu: sel.gpu, speechMs: prep.speechMs };
+    /** Chữ cuối + cờ tin cậy (và học mức giọng từ câu tin được). */
+    const said = (text: string, conf: Conf | null): { text: string; lowTrust: boolean; longOnly?: true } => {
+      if (!text) return { text, lowTrust: false };
+      const heard = { peak: prep.peak, speechMs: prep.speechMs };
+      const judged = { ...heard, avgLogprob: conf?.avgLogprob ?? null, noSpeech: conf?.noSpeech ?? null, userPeak };
+      const lowTrust = isLowTrust(judged);
+      userPeak = nextUserPeak(userPeak, heard, lowTrust);
+      return { text, lowTrust, ...(isLongOnly(judged) ? { longOnly: true as const } : {}) };
+    };
     // Dưới 0,25 s có tiếng: chỉ là tiếng động, không đưa vào whisper (tránh câu bịa).
-    if (prep.speechMs < 250) return { text: "", ms: Date.now() - t0, ...base };
+    if (prep.speechMs < 250) return { text: "", lowTrust: false, ms: Date.now() - t0, ...base };
     const bytes = encodeWav16(prep.pcm);
     const prompt = promptFor(p.lang);
     const legacy = LEGACY();
@@ -458,7 +470,7 @@ export function createVoice(emit: (ev: unknown) => void) {
         // Whisper chép lại chính gợi ý (câu ngắn/âm yếu) → coi như không nghe ra.
         if (!legacy && text && isPromptEcho(text, prompt)) text = "";
         // Chỉ nghe thấy tiếng của chính trợ lý → trả rỗng ngay, KHÔNG thử lại (bản dịch sang ngôn ngữ kia sẽ lọt qua bộ lọc).
-        if (text && !echo.strip(text, Date.now())) return { text: "", ms: Date.now() - t0, ...base };
+        if (text && !echo.strip(text, Date.now())) return { text: "", lowTrust: false, ms: Date.now() - t0, ...base };
         // Ngôn ngữ thứ hai (core/stt-lang.ts): rỗng hoặc whisper tự thấy đoán → thử ngôn ngữ kia, chọn bản tin cậy hơn.
         if (!legacy && shouldTryOtherLang({ text, logprob: h.conf?.avgLogprob ?? null }, prep.speechMs)) {
           const alt = otherLang(p.lang);
@@ -472,7 +484,7 @@ export function createVoice(emit: (ev: unknown) => void) {
         }
         // Gợi ý từ vựng đôi khi làm whisper bỏ trắng cả câu dù rõ ràng có tiếng nói: chạy lại không gợi ý.
         if (!text && prep.speechMs >= RETRY_NO_HINT_MS) { retried = true; h = await inferServer(srv, bytes, p.lang, ""); text = finish(h.text, h.conf); }
-        return { text: echo.strip(text, Date.now()), ms: Date.now() - t0, ...base, retried, lang };
+        return { ...said(echo.strip(text, Date.now()), h.conf), ms: Date.now() - t0, ...base, retried, lang };
       }
       catch { if (server === srv) stopServer(); /* quay về whisper-cli bên dưới */ }
     }
@@ -491,7 +503,7 @@ export function createVoice(emit: (ev: unknown) => void) {
       }
       let text = finish(out, null), retried = false;
       if (!text && prep.speechMs >= RETRY_NO_HINT_MS) { retried = true; text = finish(await run(sel.exe!, args(sel, false), sel.gpu), null); }
-      return { text: echo.strip(text, Date.now()), ms: Date.now() - t0, model: MODELS[sel.model].label, gpu: sel.gpu, speechMs: prep.speechMs, retried };
+      return { ...said(echo.strip(text, Date.now()), null), ms: Date.now() - t0, model: MODELS[sel.model].label, gpu: sel.gpu, speechMs: prep.speechMs, retried };
     } finally { rmSync(tmp, { force: true }); }
   }
 

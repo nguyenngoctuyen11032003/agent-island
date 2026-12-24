@@ -13,6 +13,7 @@ import type { Resolved } from "../binary";
 import { childEnv } from "../cli-base";
 import { classifyError } from "../errors";
 import { agentUnsafeReasons } from "../safety";
+import { withBrief, type TaskBrief } from "../../../core/task-brief";
 import { askApproval, denyMessage, type ApprovalDeps, type BrokerPort, type Verdict } from "./bridge";
 import type { CuLink } from "./cu-link";
 import { claudeDriver, codexExecDriver, codexServerDriver, type Driver } from "./drivers";
@@ -76,6 +77,13 @@ export type StartInput = { task: string; cwd: string; level?: AgentLevel; cu?: b
    */
   computer?: boolean; model?: string;
   /**
+   * APP đặt khi việc này là đơn trực tiếp của chính người dùng (không bao giờ lấy từ chữ của mô hình, không đi qua IPC work:start):
+   * mở phiên điều khiển máy theo autoStart, không dựng thẻ xin phép. `askedAt`: lúc họ giao việc.
+   */
+  userAsked?: boolean; askedAt?: number;
+  /** Bối cảnh đi kèm cho người thực hiện (câu trước của người dùng, cách mô hình chat hiểu). `task` vẫn là lệnh duy nhất và là chữ hiển thị. */
+  brief?: TaskBrief;
+  /**
    * Việc LÀM THẬT giao từ trợ lý chat (hành động `work`): không cần bật Chế độ làm việc (người dùng ra lệnh trực tiếp), mức quyền do
    * cài đặt trợ lý quyết định, nạp CLAUDE.md/kỹ năng của người dùng như Claude Code, dùng điều khiển máy nếu phiên đã được đồng ý.
    */
@@ -100,7 +108,7 @@ const MAX_PAST = 8;
 /** Báo cáo cuối một lượt: đủ dài để không cụt kết quả (kho trò chuyện nhận tối đa 24 000 ký tự mỗi tin). */
 const REPORT_MAX = 20_000;
 export type StartResult = { ok: true; id: string; /** Việc từ chat đang xếp hàng chờ việc trước xong (chạy tuần tự, không bao giờ hai CLI cùng lúc). */ queued?: true; /** Đã chen thêm vào việc đang chạy của cùng cuộc trò chuyện. */ steered?: true } | { ok: false; code: StartFailCode; message?: string };
-export type StartFailCode = "cu-declined" | "disabled" | "busy" | "empty-task" | "bad-cwd" | "cwd-broad" | "no-provider" | "unsafe-args" | "spawn-failed" | "api-not-ready" | "invalid";
+export type StartFailCode = "cu-declined" | "cu-unavailable" | "disabled" | "busy" | "empty-task" | "bad-cwd" | "cwd-broad" | "no-provider" | "unsafe-args" | "spawn-failed" | "api-not-ready" | "invalid";
 
 type NewItem = AgentItem extends infer T ? (T extends AgentItem ? Omit<T, "id"> : never) : never;
 /** Số việc từ chat được xếp hàng khi đang có việc khác chạy (một tin có thể giao tối đa 3 khối). */
@@ -260,7 +268,7 @@ export class AgentService {
   private join(inp: StartInput): StartResult | null {
     const r = this.run;
     if (!r || r.ended || !STEERABLE.includes(r.state) || !this.belongs(r, inp)) return null;
-    return this.steerIn(inp.task).ok ? { ok: true, id: r.id, steered: true } : null;
+    return this.steerIn(inp.task, undefined, inp.brief).ok ? { ok: true, id: r.id, steered: true } : null;
   }
 
   private enqueue(inp: StartInput): StartResult {
@@ -307,7 +315,7 @@ export class AgentService {
     // Thao tác máy: chỉ nối tiếp khi phiên điều khiển máy vẫn là phiên cũ (tiến trình đang giữ khóa của phiên đó).
     // Mức quyền đã đổi: phiên cũ vẫn giữ mức lúc mở, nên phải mở phiên mới.
     if (cur && cur.state === "followup" && cur.canFollowUp && this.belongs(cur, inp) && (computer || !inp.level || inp.level === cur.level) && (!computer || (this.d.cu.active() && this.cuKey(this.d.cu.mcp()) === cur.cuKey))) {
-      const r = this.send(task);
+      const r = this.send(task, inp.brief);
       return r.ok ? { ok: true, id: cur.id } : { ok: false, code: "busy" };
     }
     // Phiên trước đã xong lượt và chỉ đang chờ tin tiếp (kết quả đã báo): việc mới từ chat thì khép phiên đó lại thay vì báo bận.
@@ -331,15 +339,24 @@ export class AgentService {
     const bin = await this.d.binary(provider);
     if (!bin) return { ok: false, code: "no-provider" };
 
-    // Điều khiển máy: chỉ khi người dùng muốn VÀ chính họ đã bắt đầu/đồng ý phiên điều khiển máy (h-cu hỏi). Không bao giờ tự bắt đầu.
+    // Điều khiển máy: chỉ khi người dùng muốn VÀ phiên do chính họ: đã bắt đầu, đồng ý trên thẻ, hoặc đơn trực tiếp của họ khi autoStart bật.
     const notes: string[] = [];
     let cuMcp: CuMcp | null = null;
     if (inp.cu) {
-      if (!this.d.cu.active()) { const ok = await this.d.cu.propose(Math.min(s.maxMinutes, 30)); if (!ok) notes.push("cu-declined"); }
+      if (!this.d.cu.active()) {
+        const minutes = Math.min(s.maxMinutes, 30);
+        if (computer && inp.userAsked === true && this.d.cu.startForUser) {
+          // Họ đã bảo dừng trong lúc khởi động thì không mở phiên nào nữa.
+          if (o.cancelled) return { ok: false, code: "cu-unavailable", message: "cancelled" };
+          const res = await this.d.cu.startForUser(minutes, inp.askedAt);
+          if (!res.ok && res.reason !== "declined") return { ok: false, code: "cu-unavailable", ...(res.reason ? { message: res.reason } : {}) };
+          if (!res.ok) notes.push("cu-declined");
+        } else if (!(await this.d.cu.propose(minutes))) notes.push("cu-declined");
+      }
       cuMcp = this.d.cu.active() ? this.d.cu.mcp() : null;
       if (inp.cu && !cuMcp && !notes.includes("cu-declined")) notes.push("cu-unavailable");
     } else if (chat && this.d.cu.available() && this.d.cu.active()) {
-      // Việc giao từ chat: phiên điều khiển máy người dùng ĐÃ đồng ý thì cho dùng luôn (không tự mở phiên mới).
+      // Việc giao từ chat: phiên điều khiển máy đang chạy thì cho dùng luôn (việc `work` không tự mở phiên mới).
       cuMcp = this.d.cu.mcp();
     }
     // Việc thao tác máy mà không điều khiển được thì không chạy (không gọi model vô ích).
@@ -380,7 +397,7 @@ export class AgentService {
     r.deadlineTimer = this.d.setTimeout(() => this.stop("minutes"), s.maxMinutes * 60_000);
 
     const env = { ...childEnv(bin), ...(cuMcp?.env ?? {}) };
-    const full = this.withPast(convId, said);
+    const full = this.withPast(convId, withBrief(said, inp.brief, this.d.lang()));
     const useExec = (firstTask: string) => {
       r.canFollowUp = false;
       const code = level === "ask" ? "codex-ask-readonly" : "codex-no-escalation";
@@ -460,7 +477,7 @@ ${task}`;
   }
 
   /** Như `steer` nhưng không đụng phiên điều khiển máy (yêu cầu do trợ lý giao lại cũng đi đường này). */
-  private steerIn(text: unknown, convId?: string): { ok: boolean; code?: string } {
+  private steerIn(text: unknown, convId?: string, brief?: TaskBrief): { ok: boolean; code?: string } {
     const o = this.opening;
     if (o && !o.cancelled && convId !== undefined && o.inp.convId === convId) {
       const t = typeof text === "string" ? text.trim().slice(0, MAX_TASK_CHARS) : "";
@@ -470,12 +487,12 @@ ${task}`;
     }
     const r = this.run;
     if (!r || r.ended || (convId !== undefined && r.convId !== convId.slice(0, 200))) return { ok: false, code: "not-running" };
-    if (r.state === "followup") return this.send(text);
+    if (r.state === "followup") return this.send(text, brief);
     if (!STEERABLE.includes(r.state)) return { ok: false, code: "not-running" };
     const t = typeof text === "string" ? text.trim().slice(0, MAX_TASK_CHARS) : "";
     if (!t) return { ok: false, code: "empty-task" };
     if (!r.driver?.live) return { ok: false, code: "no-steer" };
-    if (!r.driver.steer(t)) return { ok: false, code: "closed" };
+    if (!r.driver.steer(withBrief(t, brief, this.d.lang()))) return { ok: false, code: "closed" };
     r.steers.push(t);
     this.add(r, { k: "user", text: cleanAgentText(t, MAX_ITEM_TEXT) });
     this.newTurn(r); // người dùng vừa giao thêm: trần bước/thời gian tính lại như một lượt giao việc
@@ -610,6 +627,7 @@ ${task}`;
           this.clearIdle(r);
           r.idleTimer = this.d.setTimeout(() => { if (r.state === "followup") { r.canFollowUp = false; r.proc?.endInput(); } }, IDLE_END_MS);
         } else { r.state = "done"; r.proc?.endInput(); }
+        if (r.cu) this.d.cu.rest?.();
         this.afterChange(); // trạng thái đã chuyển (followup/done): việc xếp hàng kế tiếp được chạy
         return;
       }
@@ -626,7 +644,7 @@ ${task}`;
       setTimeout: (fn, ms) => this.d.setTimeout(fn, ms), clearTimeout: (h) => this.d.clearTimeout(h),
       onAsk: (i) => { permItem.permId = i.permId; permItem.danger = i.danger; permItem.expiresAt = i.expiresAt; if (r.state === "running") r.state = "waiting"; this.push(); },
       onSettled: (_id, v) => { permItem.state = v.behavior === "allow" ? "allowed" : v.reason === "timeout" ? "expired" : "denied"; this.push(); },
-    }, { sessionId: `work:${r.id}`, level: r.level, cwd: r.cwd, tool: w.tool, input: w.input, timeoutMs: s.approvalSec * 1000, agent: r.provider === "codex" ? "codex" : "claude" });
+    }, { sessionId: `work:${r.id}`, level: r.level, cwd: r.cwd, tool: w.tool, input: w.input, timeoutMs: s.approvalSec * 1000, agent: r.provider === "codex" ? "codex" : "claude", readAuto: r.computer });
     r.pending.set(w.requestId, { cancel: call.cancel, permItem: permItem.id, toolId: w.toolUseId });
     void call.verdict.then((v) => {
       r.pending.delete(w.requestId);
@@ -643,7 +661,7 @@ ${task}`;
   /* ---------------------------------------------------------------- người dùng */
 
   /** Gửi tin tiếp theo vào phiên đang chờ (đã xong một lượt; agent còn nhớ việc vừa làm). */
-  send(text: unknown): { ok: boolean; code?: string } {
+  send(text: unknown, brief?: TaskBrief): { ok: boolean; code?: string } {
     const r = this.run;
     if (!r || r.state !== "followup" || !r.canFollowUp) return { ok: false, code: "not-waiting" };
     const t = typeof text === "string" ? text.trim().slice(0, MAX_TASK_CHARS) : "";
@@ -655,7 +673,7 @@ ${task}`;
     this.newTurn(r);
     r.steers = [];
     r.task = t;
-    if (!r.driver.followUp(t)) { this.finishError(r, "failed", "stdin closed"); return { ok: false, code: "closed" }; }
+    if (!r.driver.followUp(withBrief(t, brief, this.d.lang()))) { this.finishError(r, "failed", "stdin closed"); return { ok: false, code: "closed" }; }
     this.push();
     return { ok: true };
   }
@@ -716,6 +734,7 @@ ${task}`;
     // Dừng/lỗi/chạm trần giữa chừng: giữ lời model nói gần nhất làm tóm tắt để giao diện không trống trơn (tiến độ không bị mất).
     if (r.state !== "done" && !r.summary) { const lt = [...r.items].reverse().find((i) => i.k === "text")?.text; if (lt) r.summary = cleanAgentText(lt, 4000); }
     r.abort.abort();
+    if (r.cu) this.d.cu.rest?.();
     const kill = () => { try { r.proc?.kill(); } catch { /* đã thoát */ } };
     if (r.driver?.interrupt && r.stopReason && r.stopReason !== "quit") { r.driver.interrupt(); this.d.setTimeout(kill, INTERRUPT_GRACE_MS); } else kill();
     this.flush();

@@ -10,7 +10,7 @@ Ngày: 2026-12-19. Nhánh `feat/h-integ` (gộp `h-deps`, `h-secure`, `h-ime`, `
 - **Trò chuyện nhanh**: tiến trình `claude` bền vững (stream-json), dự phòng Claude↔Codex, prompt Live viết lại; thời gian ra tiếng đầu 4672→1684 ms (mẫu nhỏ, n=2).
 - **Nghe giọng**: nhận dạng chạy trước, lọc ảo giác, gợi ý động; WER 16,6→15,7 % trên 95 câu tổng hợp.
 - **Chế độ làm việc** (mặc định TẮT; hỏi/tự sửa/toàn quyền, lệnh nguy hiểm luôn hỏi; Claude→Codex dự phòng; API trả phí chỉ khi người dùng chủ động chọn, có cảnh báo và trần).
-- **Điều khiển máy** (mặc định TẮT; do người dùng bắt đầu từng phiên; phím dừng khẩn cấp, overlay, nhật ký, rủi ro cao luôn hỏi): MCP `computer` 17 hành động theo `computer_20251124`, `open_app/list_windows/focus_window`; island tự ẩn khỏi ảnh chụp khi đang điều khiển.
+- **Điều khiển máy** (mặc định TẮT; do người dùng bắt đầu từng phiên, hoặc đơn trực tiếp của họ mở khi `autoStart` bật; phím dừng khẩn cấp, overlay, nhật ký, rủi ro cao luôn hỏi): MCP `computer` 17 hành động theo `computer_20251124`, `open_app/list_windows/focus_window`; island tự ẩn khỏi ảnh chụp khi đang điều khiển.
 - **Icon**: app và khay hệ thống đều hình tròn; huy hiệu số trên dock đạt tương phản ≥ 4,5:1.
 
 ## Kiểm chứng (trên nhánh tích hợp)

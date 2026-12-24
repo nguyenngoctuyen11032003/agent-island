@@ -19,9 +19,11 @@ Nhánh `feat/g4-dieu-khien-may` (13 commit trên `9756deb`). Ký hiệu: ✅ = �
 | 11 | D-P lời nhắc hệ thống | ✅ (6485 ký tự bản VI, < 7000) + 6/6 lượt model thật | Tiêu chí thành công trước, nhiều mốc một dòng mỗi mốc, gỡ rối, clipboard, shift+Return, nhiều màn hình, cuộn, kiểm chứng cuối, dòng `[budget]`. Codex effort `medium` (sửa 2 dòng trong `providers/agent/service.ts` của G3 — xem §5). |
 | 12 | D-B bộ thử ≥ 20 tác vụ | ✅ 25 tác vụ chạy thật | Xem §4. |
 
-## 2. Các lớp an toàn: chỉ SIẾT, không nới
+## 2. Các lớp an toàn
 
-Mặc định TẮT, người dùng bắt đầu phiên, người gác (validate → rủi ro → duyệt → limiter → hàng đợi → nhật ký), việc rủi ro cao luôn hỏi, phím nóng dừng khẩn cấp, overlay không vào ảnh chụp, nhật ký đã che bí mật, không `bypassPermissions` — giữ nguyên. Siết thêm: focus không rõ = cao; link/lệnh trong chữ gõ/clipboard = cao; clipboard `get` từ chối bản copy riêng tư; công cụ UIA mới từ chối cửa sổ UAC/bảo mật/shell và ô mật khẩu NGAY CẢ khi người dùng đã bấm cho phép (lớp phòng thủ thứ hai trong executor); `batch` chỉ nhận hành động `computer`.
+> **Đổi chính sách (2026-12-24, yêu cầu của chủ máy):** việc không nguy hiểm làm luôn, không hỏi (mức mặc định `ask-high`; đơn trực tiếp tự mở phiên; không còn thẻ dùng-lần-đầu theo ứng dụng ở mức này). Vẫn hỏi: gỡ phần mềm, xóa tệp/dữ liệu (kể cả Thùng rác, "Không lưu", ghi đè), định dạng/đặt lại, gửi/đăng cho người khác, trả tiền/mua, mật khẩu/UAC/cài đặt bảo mật, lệnh shell và liên kết đáng ngờ. Giữ nguyên: danh sách `blocked`, hết giờ = từ chối, phím dừng khẩn cấp, chữ trên màn hình/web/tệp không bao giờ là lệnh của người dùng, không cờ bypass/yolo. Duyệt bằng giọng và phần còn hở: xem NOTES/h-cu.md §3. Chưa kiểm trên app đang chạy hay micro thật.
+
+Mặc định TẮT, người dùng bắt đầu phiên (từ bản autoStart: đơn trực tiếp của họ cũng mở phiên, xem NOTES/h-cu.md §3), người gác (validate → rủi ro → duyệt → limiter → hàng đợi → nhật ký), việc rủi ro cao luôn hỏi, phím nóng dừng khẩn cấp, overlay không vào ảnh chụp, nhật ký đã che bí mật, không `bypassPermissions` — giữ nguyên. Siết thêm: focus không rõ = cao; link/lệnh trong chữ gõ/clipboard = cao; clipboard `get` từ chối bản copy riêng tư; công cụ UIA mới từ chối cửa sổ UAC/bảo mật/shell và ô mật khẩu NGAY CẢ khi người dùng đã bấm cho phép (lớp phòng thủ thứ hai trong executor); `batch` chỉ nhận hành động `computer`.
 
 ## 3. Các công cụ mới (đều đi qua người gác)
 

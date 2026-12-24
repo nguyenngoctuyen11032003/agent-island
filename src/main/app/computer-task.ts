@@ -4,8 +4,15 @@
  * cuộc trò chuyện qua `onChatTaskResult` (ChatController đăng ký). Không import electron (module assistant dùng được trong test).
  */
 import type { ProviderId } from "../../core/provider-types";
+import type { TaskBrief } from "../../core/task-brief";
 
-export interface TaskFrom { provider?: ProviderId; model?: string; convId?: string }
+export interface TaskFrom {
+  provider?: ProviderId; model?: string; convId?: string;
+  /** Chỉ ChatController đặt: đơn trực tiếp của chính người dùng (tự chạy theo lời nhờ, hoặc họ bấm/nói đồng ý trên thẻ); `askedAt` lúc họ giao. */
+  userAsked?: boolean; askedAt?: number;
+  /** Câu trước của người dùng + cách mô hình chat hiểu, đi kèm lệnh cho người thực hiện. */
+  brief?: TaskBrief;
+}
 export interface WorkFrom extends TaskFrom { /** Thư mục dự án đã tra từ TÊN dự án (không bao giờ nhận đường dẫn từ mô hình). */ cwd?: string }
 export type TaskOutcome = { ok: boolean; message?: string; /** Đã chen vào việc đang chạy / nối tiếp phiên còn mở, không phải việc mới. */ steered?: boolean };
 

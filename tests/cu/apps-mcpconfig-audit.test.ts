@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { AUDIT_MAX_LINES, type CuAuditRecord } from "../../src/core/cu";
-import { findApp } from "../../src/main/cu/apps";
+import { findApp, matchOpenWindow } from "../../src/main/cu/apps";
 import { createAuditStore } from "../../src/main/cu/audit-store";
 import { bundledMcpPath, buildMcpConfigFor, CODEX_TOOL_TIMEOUT_SEC, installMcpServer, MCP_TOKEN_ENV } from "../../src/main/cu/mcp-config";
 import { PROMPT_TIMEOUT_MS } from "../../src/main/cu/service";
@@ -88,24 +88,53 @@ describe("kho nhật ký", () => {
 
 describe("mảnh cài đặt cu", () => {
   it("MẶC ĐỊNH TẮT; mặc định hợp lý", () => {
-    expect(cuFragment.defaults).toEqual({ enabled: false, level: "ask-medium", maxMinutes: 30, hotkey: "Ctrl+Alt+Shift+S", maxActionsPerMin: 90, showPointer: true });
+    expect(cuFragment.defaults).toEqual({ enabled: false, level: "ask-high", maxMinutes: 30, hotkey: "Ctrl+Alt+Shift+S", maxActionsPerMin: 90, showPointer: true, autoStart: true });
     expect(cuFragment.validate(undefined, cuFragment.defaults).enabled).toBe(false); expect(cuFragment.validate({ enabled: "yes" }, cuFragment.defaults).enabled).toBe(false);
   });
   it("kiểm tra đầu vào: kẹp số, mức lạ, phím tắt yếu/hệ thống bị bỏ", () => {
     const v = (raw: unknown) => cuFragment.validate(raw, cuFragment.defaults);
     expect(v({ enabled: true, level: "ask-high", maxMinutes: 999, maxActionsPerMin: 0 })).toMatchObject({ enabled: true, level: "ask-high", maxMinutes: 120, maxActionsPerMin: 1 });
-    expect(v({ level: "bypass" }).level).toBe("ask-medium"); expect(v({ maxMinutes: "x" }).maxMinutes).toBe(30);
+    expect(v({ level: "bypass" }).level).toBe("ask-high"); expect(v({ maxMinutes: "x" }).maxMinutes).toBe(30);
     for (const hk of ["Alt+F4", "Ctrl+S", "Win+S", "", "garbage", 5, "Ctrl+Alt+Delete"]) expect(v({ hotkey: hk }).hotkey).toBe("Ctrl+Alt+Shift+S");
     expect(v({ hotkey: "shift+ctrl+K" }).hotkey).toBe("Ctrl+Shift+K");
   });
   it("con trỏ của trợ lý: bật sẵn; cài đặt lưu từ bản cũ (chưa có mục này) nâng lên thành bật mà giữ nguyên phần còn lại; đã tắt thì vẫn tắt; giá trị lạ giữ mức đang dùng", () => {
     const old = { enabled: true, level: "ask-high", maxMinutes: 45, hotkey: "Ctrl+Shift+K", maxActionsPerMin: 60 };
-    expect(cuFragment.validate(old, cuFragment.defaults)).toEqual({ ...old, showPointer: true });
+    expect(cuFragment.validate(old, cuFragment.defaults)).toEqual({ ...old, showPointer: true, autoStart: true });
     const off = cuFragment.validate({ ...old, showPointer: false }, cuFragment.defaults); expect(off.showPointer).toBe(false);
     expect(cuFragment.validate({ ...off, showPointer: "có" }, off).showPointer).toBe(false);
+  });
+  it("cài đặt lưu từ bản chưa có autoStart: chuyển MỘT LẦN sang chỉ hỏi việc nguy hiểm; chọn lại hỏi-từ-vừa sau đó thì giữ", () => {
+    const load = (raw: unknown) => cuFragment.validate(raw, cuFragment.defaults);
+    const old = load({ enabled: true, level: "ask-medium", maxMinutes: 45 });
+    expect(old).toMatchObject({ enabled: true, level: "ask-high", autoStart: true, maxMinutes: 45 });
+    // Người dùng chọn lại trong Cài đặt: bản vá được trộn với giá trị đang dùng (đã có autoStart) rồi mới kiểm.
+    const chosen = cuFragment.validate({ ...old, level: "ask-medium" }, old);
+    expect(chosen.level).toBe("ask-medium"); expect(load(JSON.parse(JSON.stringify(chosen))).level).toBe("ask-medium");
+    expect(load({ ...chosen, autoStart: false })).toMatchObject({ level: "ask-medium", autoStart: false });
+    expect(cuFragment.validate({ ...chosen, autoStart: "có" }, { ...chosen, autoStart: false }).autoStart).toBe(false);
   });
   it("không có mức nào cho phép bỏ qua hỏi: SESSION_LEVELS chỉ có hai giá trị", async () => {
     const { SESSION_LEVELS } = await import("../../src/core/cu"); expect([...SESSION_LEVELS]).toEqual(["ask-medium", "ask-high"]);
   });
   it("có dataNotice vi+en", () => { expect(cuFragment.dataNotice?.vi.length).toBeGreaterThan(40); expect(cuFragment.dataNotice?.en).toMatch(/off by default/); });
+});
+
+describe("findApp: tên gọi chung như khi mở bằng giọng (open_app của điều khiển máy)", () => {
+  const e = (name: string) => makeEntry(`C:\\Start\\${name}.lnk`, 0);
+  const all = ["Microsoft Edge", "Excel", "Word", "PowerPoint", "Windows PowerShell"].map(e);
+  it("trình duyệt, bảng tính, soạn thảo, trình chiếu; cài đặt và thư mục tải xuống đi qua explorer với đối số cố định", () => {
+    expect(findApp("trình duyệt", all)).toMatchObject({ kind: "shortcut", label: "Microsoft Edge" });
+    expect(findApp("bảng tính", all)).toMatchObject({ label: "Excel" });
+    expect(findApp("soạn thảo", all)).toMatchObject({ label: "Word" });
+    expect(findApp("trình chiếu", all)).toMatchObject({ label: "PowerPoint" });
+    expect(findApp("cài đặt", all)).toEqual({ kind: "builtin", label: "Settings", exe: "explorer.exe", args: ["ms-settings:"] });
+    expect(findApp("thư mục tải xuống", all)).toEqual({ kind: "builtin", label: "Downloads", exe: "explorer.exe", args: ["shell:Downloads"] });
+    expect(findApp("trình duyệt", [])).toBeNull();
+  });
+  it("mở Cài đặt không được coi cửa sổ File Explorer đang mở là Cài đặt", () => {
+    const wins = [{ t: "Documents", e: "explorer.exe" }, { t: "Settings", e: "ApplicationFrameHost.exe" }];
+    expect(matchOpenWindow(findApp("cài đặt", all)!, wins)).toBe(wins[1]);
+    expect(matchOpenWindow(findApp("thư mục tải xuống", all)!, [wins[0]!])).toBeNull();
+  });
 });

@@ -13,10 +13,13 @@ import { isUsefulAppName } from "./app-match";
 
 export type VoiceLang = "vi" | "en";
 
-/** Phần cố định: câu dẫn có dấu đủ + từ thuật ngữ hay nói với trợ lý. */
+/**
+ * Phần cố định: câu dẫn có dấu đủ + từ thuật ngữ hay nói với trợ lý.
+ * Thứ tự từ git/triển khai cố ý không ghép thành lệnh ("push main", "merge nhánh"): lệnh thật trùng hai mục liền nhau sẽ bị coi là chép lại gợi ý.
+ */
 export const BASE_PROMPT: Record<VoiceLang, string> = {
-  vi: "Trợ lý Agent Island: nhắc lịch, cuộc họp, hẹn giờ, tập trung, phiên agent, Claude, Codex, GitHub, commit, branch, pull request, kiểm thử, CPU, email, tóm tắt.",
-  en: "Agent Island assistant: reminders, meetings, timers, focus, agent sessions, Claude, Codex, GitHub, commit, branch, pull request, tests, CPU, email, summary.",
+  vi: "Trợ lý Agent Island: nhắc lịch, cuộc họp, hẹn giờ, tập trung, phiên agent, Claude, Codex, GitHub, commit, branch, pull request, main, worktree, nhánh, deploy, merge, build, push, kiểm thử, CPU, email, tóm tắt.",
+  en: "Agent Island assistant: reminders, meetings, timers, focus, agent sessions, Claude, Codex, GitHub, commit, branch, pull request, main, worktree, deploy, merge, build, push, tests, CPU, email, summary.",
 };
 
 const MAX_ITEM = 32;

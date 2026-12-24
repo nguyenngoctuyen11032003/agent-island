@@ -115,5 +115,8 @@ describe("TurnTracker: nhận dạng chạy trước và dừng theo nội dung 
 describe("silenceFor: cần chờ bao lâu sau câu này", () => {
   it.each(["Dừng lại.", "Vẽ thêm con gà", "Mở Notepad.", "Hôm nay thời tiết thế nào?", "Stop."])("trọn ý: %s", (s) => expect(silenceFor(s)).toBeLessThan(1200));
   it.each(["Xóa con mèo đi và", "Nhắc tôi", "Mở", "Tôi muốn", "Gửi cho mẹ là", "Để mình xem...", "Open the"])("còn dở: %s", (s) => expect(silenceFor(s)).toBeGreaterThan(2000));
+  // "cho tôi / giúp mình" ở cuối một câu đã đủ ý không phải là câu dở: trước đây "Mở Chrome cho tôi." chờ tới 2,3 s.
+  it.each(["Mở Chrome cho tôi.", "Dọn nhánh và worktree cho tôi.", "Mở Zalo giúp tôi.", "Tắt nhạc giúp mình", "Chạy kiểm thử cho mình.", "Mở Chrome giúp tôi với.", "Bạn mở Zalo giúp mình"])("lời nhờ ở cuối câu đủ ý: %s", (s) => expect(silenceFor(s)).toBeLessThan(1200));
+  it.each(["Giúp tôi", "Mở giúp tôi", "Gửi cho mình", "Bạn có thể giúp tôi", "Trợ lý ơi giúp mình với", "Nhắc mình"])("câu chỉ có lời nhờ → còn dở: %s", (s) => expect(silenceFor(s)).toBeGreaterThan(2000));
   it.each(["", "Mở Chrome,"])("không chắc → mức thường: %s", (s) => expect(silenceFor(s)).toBe(1500));
 });

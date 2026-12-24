@@ -15,7 +15,7 @@ let followDraft = "";
  * Chỉ được dựng khi chế độ đã bật VÀ có Claude/Codex dùng được (AssistantView ẩn nút vào nếu không): không nút giả.
  * Mọi chuỗi từ model/công cụ đã được làm sạch ở main (cleanAgentText); ở đây chỉ hiển thị dạng văn bản (không HTML).
  */
-export function WorkView({ onBack, speak }: { onBack(): void; speak?(text: string): void }) {
+export function WorkView({ onBack, speak, voicePermId }: { onBack(): void; speak?(text: string): void; voicePermId?: number }) {
   const { t } = useWt();
   const { status, run, refresh, failed } = useWork();
   const [task, setTask] = useState(taskDraft);
@@ -74,7 +74,7 @@ export function WorkView({ onBack, speak }: { onBack(): void; speak?(text: strin
       </div>
 
       {showRun && run ? (
-        <RunPanel run={run} t={t} speak={speak} onNew={() => { if (isActiveState(run.state)) void workApi.stop(); setErr(null); if (run.computer || run.chat) onBack(); else setDismissed(run.id); }} />
+        <RunPanel run={run} t={t} speak={speak} voicePermId={voicePermId} onNew={() => { if (isActiveState(run.state)) void workApi.stop(); setErr(null); if (run.computer || run.chat) onBack(); else setDismissed(run.id); }} />
       ) : (
         <div className="wk-body">
           {failed && !status && <div className="wk-note warn" role="alert">{t("startFail_generic")}</div>}
@@ -174,7 +174,7 @@ function Meter({ run, t }: { run: AgentRunView; t: Wt }) {
   );
 }
 
-export function RunPanel({ run, t, speak, onNew }: { run: AgentRunView; t: Wt; speak?(s: string): void; onNew(): void }) {
+export function RunPanel({ run, t, speak, onNew, voicePermId }: { run: AgentRunView; t: Wt; speak?(s: string): void; onNew(): void; /** Thẻ quyền đang trả lời được bằng giọng nói. */ voicePermId?: number }) {
   const [follow, setFollow] = useState(followDraft);
   useEffect(() => { followDraft = follow; }, [follow]);
   const sending = useRef(false);
@@ -197,7 +197,7 @@ export function RunPanel({ run, t, speak, onNew }: { run: AgentRunView; t: Wt; s
       <Meter run={run} t={t} />
       <div className="wk-body" ref={body} role="log" aria-live="off" tabIndex={0} aria-label={t("title")}
         onScroll={() => { const el = body.current; if (el) stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40; }}>
-        {run.items.map((it) => <Item key={it.id} it={it} t={t} />)}
+        {run.items.map((it) => <Item key={it.id} it={it} t={t} voice={it.k === "perm" && it.permId === voicePermId} />)}
         {run.error && <ErrorBox run={run} t={t} />}
         {(ended || run.state === "followup") && run.summary && (
           <div className="wk-sum" role="status">
@@ -225,7 +225,7 @@ export function RunPanel({ run, t, speak, onNew }: { run: AgentRunView; t: Wt; s
   );
 }
 
-function Item({ it, t }: { it: AgentItem; t: Wt }) {
+function Item({ it, t, voice }: { it: AgentItem; t: Wt; voice?: boolean }) {
   switch (it.k) {
     case "user": return <div className="wk-msg wk-user"><div className="wk-who">{t("you")}</div><div className="wk-txt">{it.text}</div></div>;
     case "text": return <div className="wk-msg"><div className="wk-who">{t("assistant")}</div><div className="wk-txt">{it.text}</div></div>;
@@ -239,11 +239,11 @@ function Item({ it, t }: { it: AgentItem; t: Wt }) {
           {it.thumb && <img className="wk-shot" src={it.thumb} alt={t("shot")} loading="lazy" />}
         </div>
       );
-    case "perm": return <PermCard it={it} t={t} />;
+    case "perm": return <PermCard it={it} t={t} voice={voice} />;
   }
 }
 
-export function PermCard({ it, t }: { it: Extract<AgentItem, { k: "perm" }>; t: Wt }) {
+export function PermCard({ it, t, voice }: { it: Extract<AgentItem, { k: "perm" }>; t: Wt; voice?: boolean }) {
   const [now, setNow] = useState(() => Date.now());
   const pending = it.state === "pending";
   useEffect(() => { if (!pending) return; const id = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(id); }, [pending]);
@@ -260,7 +260,7 @@ export function PermCard({ it, t }: { it: Extract<AgentItem, { k: "perm" }>; t: 
             <button type="button" className="aix-mini" onClick={() => decide("deny")}>{t("permDeny")}</button>
             {left !== null && <span className="wk-mut">{fmtW(t("permLeft"), { s: left })}</span>}
           </div>
-          {it.danger && <div className="wk-hint">{t("permVoiceNo")}</div>}
+          {it.danger ? <div className="wk-hint">{t("permVoiceNo")}</div> : voice && <div className="wk-hint">{t("permVoiceSay")}</div>}
         </>
       ) : (
         <div className="wk-mut">{t(it.state === "allowed" ? "permAllowed" : it.state === "auto" ? "permAuto" : it.state === "expired" ? "permExpired" : "permDenied")}</div>

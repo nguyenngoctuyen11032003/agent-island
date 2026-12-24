@@ -3,12 +3,13 @@
  * người gác còn có phiên có hạn, người dùng duyệt, phím dừng khẩn cấp và tạm dừng khi người dùng chạm máy.
  *
  *  low     chụp / phóng to vùng ảnh / vị trí con trỏ / di chuột / cuộn / đợi / liệt kê cửa sổ / wait_for / read_text (chỉ đọc UIA, che bí mật, bỏ ô mật khẩu)
- *  medium  nhấp (kể cả nhấn/nhả nút chuột), kéo, vẽ (draw), gõ chữ thường, phím thường, mở ứng dụng, chuyển cửa sổ, clipboard (đọc/ghi), ui_invoke, ui_set_value
- *  high    gửi/đăng, xóa, trả tiền (theo tên nút hoặc ô soạn tin, xem intent.ts); tổ hợp hệ thống (Win+R, Alt+F4, Ctrl+Shift+Esc, Ctrl+W/Q…), gõ vào ô mật khẩu/UAC/cài đặt bảo mật, vào shell, lệnh phá hủy
+ *  medium  nhấp (kể cả nhấn/nhả nút chuột), kéo, vẽ (draw), gõ chữ thường, phím thường (kể cả Win, Win+S; Ctrl+W trong trình duyệt), mở ứng dụng, chuyển cửa sổ, clipboard (đọc/ghi), ui_invoke, ui_set_value
+ *  high    gửi/đăng, xóa, gỡ ứng dụng, định dạng, đặt lại máy, trả tiền (theo tên nút hoặc ô soạn tin, xem intent.ts); tổ hợp hệ thống (Win+R, Alt+F4, Ctrl+Shift+Esc, Ctrl+Q; Ctrl+W ngoài trình duyệt…), gõ vào ô mật khẩu/UAC/cài đặt bảo mật, vào shell, lệnh phá hủy
  *  blocked không bao giờ chạy (kể cả khi người dùng duyệt): Ctrl+Alt+Del, Win+L, mở tệp thực thi/đường dẫn tuỳ ý, desktop bảo mật
  */
 import { classifyDanger } from "../danger";
-import { intentOf, type TargetInfo } from "./intent";
+import { benignUrl } from "../outward";
+import { intentOf, isBrowserExe, isChatApp, isDeleteDialog, removalSurface, type TargetInfo } from "./intent";
 import { isModifier } from "./keys";
 import type { CuAction, Risk } from "./types";
 
@@ -63,25 +64,61 @@ const LINK_RE = [
   /\b[\w-]+\.(?:exe|bat|cmd|ps1|msi|msp|scr|hta|vbs|vbe|wsf|lnk|cpl|reg)\b/i,
 ];
 /** Lệnh/đường ống/ghép lệnh trong chữ sắp gõ (ngoài classifyDanger). */
+const COMMAND_TOOLS = "curl|wget|iwr|irm|powershell|pwsh|mshta|rundll32|regsvr32|wscript|cscript|certutil|bitsadmin|schtasks|netsh|taskkill|msiexec";
+/** Tên công cụ đứng ở bất cứ đâu. */
+const TOOL_WORD_RE = new RegExp(`(?:^|[\\s;&|(])(?:${COMMAND_TOOLS})(?:\\.exe)?(?=\\s|$)`, "i");
+/** Dạng dòng lệnh thật (đầu dòng, có cờ/đường dẫn/địa chỉ/biến theo sau): dùng cho trình soạn thảo, nơi câu văn nhắc "PowerShell" chỉ là chữ. */
+const TOOL_LINE_RE = new RegExp(`(?:^|[;&|(])[ \\t]{0,20}(?:(?:PS [^>\\n]{0,100}|[A-Z]:\\\\[^>\\n]{0,100})?>[ \\t]?|\\$[ \\t])?(?:${COMMAND_TOOLS})(?:\\.exe)?[ \\t]+(?:[-/][\\w?]|["'$]|[^\\s]{0,200}?(?::\\/\\/|\\\\|\\/|\\.[a-z][a-z0-9]{1,4}(?![\\p{L}\\p{N}])))`, "imu");
 const COMMAND_RE = [
-  /(?:^|[\s;&|(])(?:curl|wget|iwr|irm|powershell|pwsh|mshta|rundll32|regsvr32|wscript|cscript|certutil|bitsadmin|schtasks|netsh|taskkill|msiexec)(?:\.exe)?(?=\s|$)/i,
   /\bcmd(?:\.exe)?\s+\/[ck]\b/i, /\binvoke-[a-z]+\b/i, /\breg\s+(?:add|delete|import)\b/i, /\bnet\s+(?:user|localgroup|use)\b/i,
   /&&|\|\|/, /\|\s*(?:sh|bash|iex|powershell|pwsh|cmd)\b/i, /\s-enc(?:odedcommand)?\s/i, /\$\(/,
 ];
 export const looksLikeLink = (t: string): boolean => LINK_RE.some((re) => re.test(t));
-export const looksLikeCommand = (t: string): boolean => COMMAND_RE.some((re) => re.test(t));
+export const looksLikeCommand = (t: string, prose = false): boolean => (prose ? TOOL_LINE_RE : TOOL_WORD_RE).test(t) || COMMAND_RE.some((re) => re.test(t));
+/** Trình soạn thảo/ghi chú nhận ra theo tiến trình. */
+const PROSE_EXES = /^(?:notepad|notepad\+\+|wordpad|winword|excel|powerpnt|onenote|obsidian|notion|sublime_text)\.exe$/i;
+const isProse = (f: FocusInfo | null): boolean => !!f && PROSE_EXES.test(f.processName ?? "");
+
+/** Thanh địa chỉ của trình duyệt: nhận theo tiến trình, loại ô và tên ô (ô web thường không đạt cả ba một cách tình cờ). */
+const ADDRESS_NAME = /address (?:and search )?bar|search or (?:enter|type)(?: a)?(?: web)? (?:address|url)|enter address|thanh địa chỉ|nhập địa chỉ/i;
+const isAddressBar = (f: FocusInfo | null): boolean => !!f && isBrowserExe(f.processName) && /edit|combobox/i.test(f.controlType ?? "") && ADDRESS_NAME.test(f.name ?? "");
+/** Chữ trông như một địa chỉ web, có hay không có scheme. */
+const URLISH = /^(?:https?:\/\/\S+|(?:[\w-]+\.)+[a-z]{2,24}(?::\d{1,5})?(?:[/?#]\S*)?)$/i;
+/**
+ * Đúng MỘT trang chủ công khai, không mang dữ liệu: không đường dẫn/tham số, và tên miền không có nhãn dài hay dãy số (tên miền con cũng chở được dữ liệu).
+ * Chữ trên màn hình có thể dụ trợ lý gõ một địa chỉ để gửi dữ liệu ra ngoài, nên chỉ dạng này được chạy thẳng.
+ */
+function bareOrigin(s: string): boolean {
+  if (!URLISH.test(s)) return false;
+  const full = /^https?:\/\//i.test(s) ? s : `https://${s}`;
+  if (!benignUrl(full)) return false;
+  const u = new URL(full), labels = u.hostname.split(".");
+  return u.pathname === "/" && !u.port && labels.length <= 4 && labels.every((l) => l.length <= 24) && !/\d{5}/.test(u.hostname) && u.hostname.split("-").length <= 3;
+}
+
+/** Ô tìm kiếm của Start: gõ tên shell rồi Enter là mở shell, nên tên shell (hoặc phần đầu đủ dài) phải hỏi. */
+const START_SEARCH = /^(?:searchhost|searchapp|searchui|startmenuexperiencehost)\.exe$/i;
+const opensShellFromStart = (text: string, f: FocusInfo | null): boolean => !!f && START_SEARCH.test(f.processName ?? "") && text.split("\n").map(normalizeAppName).some((l) => SHELL_APP_NAMES.has(l) || (l.length >= 3 && [...SHELL_APP_NAMES].some((n) => n.startsWith(l))));
 
 const WIN_SAFE_KEYS = new Set(["d", "e", "tab", "up", "down", "left", "right", "m"]);
 
+// Tiêu đề của trình duyệt do TRANG WEB đặt ("Terminal (phim) - Wikipedia"): không dùng để đoán shell hay cửa sổ bảo mật, trình duyệt nhận theo tên tiến trình.
 export function isShellContext(f: FocusInfo | null | undefined): boolean {
   if (!f) return false;
   const exe = (f.processName ?? "").toLowerCase();
+  if (isBrowserExe(exe)) return false;
   return SHELL_EXES.has(exe) || SHELL_TITLES.test(f.windowTitle ?? "") || RUN_TITLE.test((f.windowTitle ?? "").trim());
 }
 export const isPasswordField = (f: FocusInfo | null | undefined): boolean => !!f && (f.isPassword === true || PASSWORD_NAME.test(`${f.name ?? ""} ${f.automationId ?? ""}`));
 export const isFocusUnknown = (f: FocusInfo | null | undefined): boolean => !!f && f.unknown === true;
-export const isUacWindow = (f: FocusInfo | null | undefined): boolean => !!f && (f.secureDesktop === true || UAC_TITLE.test(f.windowTitle ?? "") || (f.processName ?? "").toLowerCase() === "consent.exe");
-export const isSecurityWindow = (f: FocusInfo | null | undefined): boolean => !!f && SECURITY_TITLE.test(f.windowTitle ?? "");
+export const isUacWindow = (f: FocusInfo | null | undefined): boolean => !!f && (f.secureDesktop === true || (!isBrowserExe(f.processName) && UAC_TITLE.test(f.windowTitle ?? "")) || (f.processName ?? "").toLowerCase() === "consent.exe");
+/** Trang kho mật khẩu CỦA trình duyệt (tiêu đề bắt đầu đúng như vậy) vẫn là chỗ nhạy cảm. */
+const BROWSER_SECRETS_TITLE = /^(?:google password manager|password manager|trình quản lý mật khẩu)/i;
+export const isSecurityWindow = (f: FocusInfo | null | undefined): boolean => !!f && (isBrowserExe(f.processName) ? BROWSER_SECRETS_TITLE : SECURITY_TITLE).test(f.windowTitle ?? "");
+/** Tiến trình quản trị/bảo mật: không đọc được ô focus ở đó thì một cú nhấp cũng phải hỏi. */
+const SECURITY_EXES = new Set(["consent.exe", "sechealthui.exe", "credentialuibroker.exe", "logonui.exe", "mmc.exe"]);
+/** Không biết ô nào nhận phím nhưng biết ứng dụng trước, và nó không phải shell/bảo mật. */
+const knownPlainApp = (f: FocusInfo): boolean => !!f.processName && !SECURITY_EXES.has(f.processName.toLowerCase()) && !isShellContext(f);
 
 /** Tên ứng dụng mà người dùng/model đưa: chuẩn hoá để so khớp bảng. */
 export const normalizeAppName = (s: string): string => s.toLowerCase().replace(/\s+/g, " ").trim();
@@ -89,17 +126,19 @@ export const appNameHasExecutableShape = (s: string): boolean => EXEC_EXT.test(s
 export const isShellApp = (s: string): boolean => SHELL_APP_NAMES.has(normalizeAppName(s));
 
 /** Phím tổ hợp → lý do rủi ro (null = thường). */
-function keyRisk(keys: readonly string[], f: FocusInfo | null | undefined): { risk: Risk; reason: string } | null {
+function keyRisk(keys: readonly string[], f: FocusInfo | null | undefined, browser: boolean): { risk: Risk; reason: string } | null {
   const mods = new Set<string>(keys.filter(isModifier));
   const main = keys.find((k) => !isModifier(k)) ?? null;
   const has = (...m: string[]) => m.every((x) => mods.has(x));
   if (has("ctrl", "alt") && main === "delete") return { risk: "blocked", reason: "blocked:secure-attention" };
   if (has("win") && main === "l") return { risk: "blocked", reason: "blocked:lock" };
-  if (has("win")) return main !== null && mods.size === 1 && WIN_SAFE_KEYS.has(main) ? null : { risk: "high", reason: "high:hotkey" };
+  // Win đơn và Win+S chỉ mở Start/tìm kiếm; gõ gì vào đó và shell nào mở ra đều được xét theo ô focus ở bước sau.
+  if (has("win")) return mods.size === 1 && (main === null || main === "s" || WIN_SAFE_KEYS.has(main)) ? null : { risk: "high", reason: "high:hotkey" };
   if (has("alt") && main === "f4") return { risk: "high", reason: "high:data-loss" };
   if (has("ctrl", "shift") && main === "esc") return { risk: "high", reason: "high:hotkey" };
   if (has("ctrl", "alt")) return { risk: "high", reason: "high:hotkey" };
-  if (has("ctrl") && !has("shift", "alt") && (main === "w" || main === "q" || main === "f4")) return { risk: "high", reason: "high:data-loss" };
+  // Ctrl+W/Ctrl+F4 trong trình duyệt chỉ đóng một thẻ, mở lại được (Ctrl+Shift+T).
+  if (has("ctrl") && !has("shift") && !has("alt") && (main === "w" || main === "q" || main === "f4")) return browser && main !== "q" ? null : { risk: "high", reason: "high:data-loss" };
   if (has("ctrl", "shift") && (main === "delete" || main === "w" || main === "q")) return { risk: "high", reason: "high:data-loss" };
   if (has("shift") && main === "delete") return { risk: "high", reason: "high:data-loss" };
   if (main === "enter" && isShellContext(f)) return { risk: "high", reason: "high:shell" };
@@ -116,12 +155,19 @@ export function typedTextOf(a: CuAction): string | null {
   }
 }
 
-/** Lý do nâng rủi ro từ NỘI DUNG chữ sắp đặt vào máy (lệnh nguy hiểm, liên kết, lệnh ghép) — dùng chung cho gõ/clipboard/ô nhập. */
-function textContentReasons(t: string): string[] {
+/** Lý do nâng rủi ro từ NỘI DUNG chữ sắp đặt vào máy (lệnh nguy hiểm, liên kết, lệnh ghép) — dùng chung cho gõ/clipboard/ô nhập. `f` chỉ để NỚI ở nơi nhận ra chắc chắn. */
+function textContentReasons(t: string, f: FocusInfo | null = null): string[] {
   const r: string[] = [];
-  if (classifyDanger(t).dangerous) r.push("high:danger-text");
-  if (looksLikeLink(t)) r.push("high:link");
-  if (looksLikeCommand(t)) r.push("high:command");
+  if (opensShellFromStart(t, f)) r.push("high:shell");
+  // Ngoài dòng lệnh, câu văn bắt đầu bằng "trash", "del", "ri"… chỉ là chữ: xóa một tệp chỉ tính khi có cờ hay đường dẫn.
+  if (classifyDanger(t, { prose: !isShellContext(f) }).dangerous) r.push("high:danger-text");
+  if (isAddressBar(f)) {
+    const url = t.replace(/\r?\n$/, "");
+    if (bareOrigin(url)) return r;
+    if (URLISH.test(url)) r.push("high:link");
+  }
+  if (looksLikeLink(t) && !r.includes("high:link")) r.push("high:link");
+  if (looksLikeCommand(t, isProse(f))) r.push("high:command");
   return r;
 }
 
@@ -132,8 +178,10 @@ const RISK_RANK: Record<Risk, number> = { low: 0, medium: 1, high: 2, blocked: 3
  * cửa sổ nằm dưới con trỏ có thể khác cửa sổ đang ở trước (nhấp thẳng vào cửa sổ bảo mật phía sau).
  */
 export function classifyAction(a: CuAction, focus?: FocusInfo | null, target?: TargetInfo | null): RiskAssessment {
-  const base = classifyByFocus(a, focus);
+  let base = classifyByFocus(a, focus);
   if (base.risk === "blocked" || a.type === "batch") return base;
+  // Nhấp khi không biết ô focus, lại không đọc được nút dưới điểm nhấp, ở nơi một cú nhấp có thể gửi hay xóa: vẫn hỏi.
+  if (a.type === "click" && base.risk === "medium" && focus?.unknown && !target && (isChatApp(focus.processName ?? "", focus.windowTitle ?? "") || isDeleteDialog(focus.windowTitle ?? "") || removalSurface(focus.processName, focus.windowTitle) !== null)) base = { risk: "high", reasons: ["high:focus-unknown"], sensitive: false };
   const extra: string[] = [];
   if (target && base.risk !== "low") {
     const under: FocusInfo = { windowTitle: target.windowTitle, processName: target.exe };
@@ -156,6 +204,7 @@ function classifyByFocus(a: CuAction, focus?: FocusInfo | null): RiskAssessment 
     case "open_app": {
       if (appNameHasExecutableShape(a.name)) return done("blocked", ["blocked:exec"]);
       if (isShellApp(a.name)) return done("high", ["high:shell"]);
+      if (/(?:^|\s)(?:uninstall|gỡ cài đặt|gỡ bỏ)(?:\s|$)|^unins\d{0,3}$/i.test(a.name.normalize("NFC"))) return done("high", ["high:delete"]);
       return done("medium", ["medium"]);
     }
     case "focus_window": return done("medium", ["medium"]);
@@ -178,7 +227,7 @@ function classifyByFocus(a: CuAction, focus?: FocusInfo | null): RiskAssessment 
       if (isSecurityWindow(f)) { reasons.push("high:security"); sensitive = true; }
       if (isShellContext(f)) reasons.push("high:shell");
       if (isFocusUnknown(f)) { reasons.push("high:focus-unknown"); sensitive = true; }
-      reasons.push(...textContentReasons(a.value));
+      reasons.push(...textContentReasons(a.value, f));
       return reasons.length ? done("high", reasons, sensitive) : done("medium", ["medium"]);
     }
     case "batch": {
@@ -190,7 +239,8 @@ function classifyByFocus(a: CuAction, focus?: FocusInfo | null): RiskAssessment 
     case "click": case "drag": case "draw": case "mouse_button": {
       if (isUacWindow(f)) return done("high", ["high:uac"]);
       if (isSecurityWindow(f)) return done("high", ["high:security"]);
-      if (isFocusUnknown(f)) return done("high", ["high:focus-unknown"]);
+      // Ứng dụng tự vẽ/chậm UI Automation: một cú nhấp thường ở ứng dụng đã biết thì không cần hỏi; gõ, phím, kéo, giữ nút vẫn hỏi.
+      if (f && isFocusUnknown(f) && !(a.type === "click" && knownPlainApp(f))) return done("high", ["high:focus-unknown"]);
       return done("medium", ["medium"]);
     }
     case "type_text": {
@@ -201,19 +251,22 @@ function classifyByFocus(a: CuAction, focus?: FocusInfo | null): RiskAssessment 
       if (isSecurityWindow(f)) { reasons.push("high:security"); sensitive = true; }
       if (isShellContext(f)) reasons.push("high:shell");
       if (isFocusUnknown(f)) { reasons.push("high:focus-unknown"); sensitive = true; } // có thể là ô mật khẩu: không ghi/hiện chữ
-      if (classifyDanger(a.text).dangerous) reasons.push("high:danger-text");
       // D-F3: chữ giống liên kết/lệnh luôn nâng lên cao (tiêm lệnh qua chữ gõ, dẫn người dùng tới trang/tệp lạ) — không lọt vào duyệt gộp của lô.
-      if (looksLikeLink(a.text)) reasons.push("high:link");
-      if (looksLikeCommand(a.text)) reasons.push("high:command");
-      return reasons.length ? done("high", reasons, sensitive) : done("medium", ["medium"]);
+      reasons.push(...textContentReasons(a.text, f));
+      return reasons.length ? done("high", [...new Set(reasons)], sensitive) : done("medium", ["medium"]);
     }
     case "key": case "hold_key": {
       const combos = a.type === "key" ? [a.keys, ...a.then] : [a.keys];
       let worst: { risk: Risk; reason: string } | null = null;
-      for (const c of combos) {
-        const k = keyRisk(c, f);
+      let browser = isBrowserExe(f?.processName);
+      for (const [i, c] of combos.entries()) {
+        // Win/Win+S mở ô tìm kiếm: phím đi SAU trong cùng chuỗi sẽ gõ vào đó mà không được xét theo ô mới, nên cả chuỗi phải hỏi.
+        const opensSearch = c.includes("win") && c.every((x) => x === "win" || x === "s");
+        const k = keyRisk(c, f, browser) ?? (opensSearch && i < combos.length - 1 ? { risk: "high" as const, reason: "high:hotkey" } : null);
         if (k?.risk === "blocked") return done("blocked", [k.reason]);
         if (k && !worst) worst = k;
+        // Sau khi chuyển cửa sổ trong cùng chuỗi phím thì không còn biết phím kế đi vào đâu.
+        if (c.includes("win") || (c.includes("alt") && (c.includes("tab") || c.includes("esc")))) browser = false;
       }
       const reasons: string[] = [];
       if (worst) reasons.push(worst.reason);

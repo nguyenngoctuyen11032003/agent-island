@@ -36,6 +36,31 @@ describe("polishTranscript: phiên âm quen thuộc", () => {
   });
 });
 
+describe("polishTranscript: lỗi nghe nhầm chỉ sửa khi ngữ cảnh là mã nguồn", () => {
+  it.each([
+    ["mật vào main", "Merge vào main"],
+    ["mớt sang master giúp tôi", "Merge sang master giúp tôi"],
+    ["mẹc vào nhánh này", "Merge vào nhánh này"],
+    ["comment code rồi mật vào main", "Commit code rồi merge vào main"],
+    ["comment rồi push lên", "Commit rồi push lên"],
+    ["comment vào main", "Commit vào main"],
+    ["đưa comment xong, push lên", "Đưa commit xong, push lên"],
+    ["dọn worksheet của nhánh cũ", "Dọn worktree của nhánh cũ"],
+    ["merge xong thì xoá worksheet", "Merge xong thì xoá worktree"],
+    ["tạo worktreet mới", "Tạo worktree mới"],
+  ])("%s", (a, b) => { expect(polishTranscript(a)).toBe(b); });
+  it("từ thật trong câu thường giữ nguyên", () => {
+    const ok = [
+      "Thêm bảo mật vào nhánh main", "Đưa bí mật vào main là sai", "Rót mật vào nhánh cây", "Mật khẩu vào máy là gì",
+      "Mở worksheet doanh thu", "Gửi worksheet cho chi nhánh Hà Nội", "Merge các worksheet trong Excel",
+      "Comment dòng này giúp tôi", "Comment code này đi", "Thêm comment vào main", "Đọc comment rồi push", "Trả lời comment rồi push",
+      "Sửa theo comment rồi push", "Viết comment vào nhánh này", "Comment vào main.py", "Comment vào main function", "Có ai comment bài của tôi không",
+    ];
+    for (const s of ok) expect(polishTranscript(s), s).toBe(s);
+  });
+  it("tiếng Anh (vi:false) không chạy", () => { expect(polishTranscript("Comment then push", { vi: false })).toBe("Comment then push"); });
+});
+
 describe("polishTranscript: số, lặp, hoa đầu câu", () => {
   it("dấu ngăn nghìn bị chèn khoảng trắng", () => {
     expect(polishTranscript("Hoá đơn này là 1. 250. 000 đồng.")).toBe("Hoá đơn này là 1.250.000 đồng.");

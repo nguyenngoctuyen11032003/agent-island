@@ -44,11 +44,14 @@ CLI (claude/codex) ──stdio──> src/mcp/cu-server (cu-mcp.js, tự chứa,
 
 ## 3. An toàn người dùng
 
-- Mặc định TẮT; **phiên chỉ do người dùng bắt đầu** (`cu:session-start` từ nút thật; trợ lý chỉ có thể *đề xuất* qua `proposeCuSession()` → thẻ "Cho phép trong N phút?"; từ chối ⇒ không phiên).
+- Mặc định TẮT; **phiên chỉ mở theo ý người dùng**: `cu:session-start` từ nút thật, hoặc đơn trực tiếp của họ (tự chạy theo lời nhờ, bấm/nói đồng ý trên thẻ) khi `autoStart` bật → `startCuSessionForUser()` (đủ mọi điều kiện của `start()`; họ vừa bấm dừng sau khi giao việc thì hỏi lại). Mô hình chỉ có thể *đề xuất* qua `proposeCuSession()` → thẻ "Cho phép trong N phút?"; từ chối ⇒ không phiên.
 - Overlay `setContentProtection(true)` ⇒ **không lọt vào ảnh chụp**; cửa sổ của app cũng được bảo vệ trong phiên (người gác tự bật).
 - Phím dừng khẩn cấp toàn cục (mặc định Ctrl+Alt+Shift+S, đổi được; chỉ đăng ký khi có phiên). Dừng khi người dùng động vào chuột/phím (tạm dừng + thẻ "Tiếp tục"), khi khóa máy/ngủ/màn hình UAC.
 - Nhật ký cục bộ `~/.agent-island/cu-audit.jsonl`, đã che bí mật, không ghi chữ nhạy cảm; xóa được trong Cài đặt. Không telemetry; không gửi gì ra ngoài ngoài ảnh chụp mà chính nhà cung cấp AI của người dùng nhận.
-- Hỏi duyệt: hết 60 s = **TỪ CHỐI**. Hành động chạy tuần tự. Mức phiên `ask-medium` (hỏi từ rủi ro vừa) hoặc `ask-high` (chỉ hỏi rủi ro cao); **rủi ro cao luôn hỏi ở cả hai mức**; lần đầu nhấp/gõ vào mỗi ứng dụng trong phiên cũng luôn hỏi (`medium:new-app`), kéo thả sang ứng dụng khác là rủi ro cao (`high:drop`); việc gửi/xóa/trả tiền/thả tệp đã duyệt chỉ chạy khi cửa sổ, tiêu đề, ô soạn và nội dung còn nguyên như trên thẻ (`Scene` trong `guard.ts`, kiểm sau khi duyệt và kiểm lại ngay trước khi thực thi); `blocked` không bao giờ chạy.
+- Hỏi duyệt: hết 60 s = **TỪ CHỐI**. Hành động chạy tuần tự. Mức phiên `ask-high` (mặc định: chỉ hỏi rủi ro cao) hoặc `ask-medium` (hỏi từ rủi ro vừa); **rủi ro cao luôn hỏi ở cả hai mức**; ở `ask-high` KHÔNG còn thẻ "lần đầu nhấp/gõ vào ứng dụng" (`medium:new-app`), kể cả ứng dụng/trang chat (chủ máy chỉ muốn hỏi việc nguy hiểm; gửi vẫn là `high:send` kèm người nhận, gồm Enter trong ô chat và nút không tên; nút có tên không nói lên việc gửi, ví dụ nhãn dán đặt tên, sẽ chạy không hỏi). Thẻ đó chỉ còn ở `ask-medium` để giữ duyệt gộp trong đúng ứng dụng; cài đặt lưu từ bản chưa có `autoStart` được chuyển một lần sang `ask-high`; kéo thả sang ứng dụng khác là rủi ro cao (`high:drop`); việc gửi/xóa/trả tiền/thả tệp đã duyệt chỉ chạy khi cửa sổ, tiêu đề, ô soạn và nội dung còn nguyên như trên thẻ (`Scene` trong `guard.ts`, kiểm sau khi duyệt và kiểm lại ngay trước khi thực thi); `blocked` không bao giờ chạy.
+- **Phiên nghỉ khi việc xong** (`CuService.rest()`, `AgentService` gọi khi lượt dùng phiên kết thúc): về `armed`, rút thẻ "Tiếp tục" đang treo, hủy lời gọi còn bị giữ của việc cũ. Nhờ vậy người dùng chạm chuột giữa hai đơn không làm đơn sau kẹt sau thẻ.
+- **Duyệt bằng giọng** (`src/core/voice-approval.ts`): gửi/xóa/trả tiền phải nói kèm loại việc ("đồng ý xóa"); thẻ mật khẩu/UAC/bảo mật chỉ bấm; app không tự mở mic cho thẻ đề xuất phiên. Câu nghe không chắc không duyệt được thẻ điều khiển máy.
+- **Thẻ nổi gọn:** rộng 320; cao (cỡ chữ 100%) thanh phiên 64, đã dừng 48, tạm dừng 52, đề xuất 80, thẻ duyệt 160 (không xem trước) hoặc 200; thêm 24 khi có dòng gợi ý nói. Chưa xem lại bằng mắt trên app đang chạy.
 - Chữ trong ảnh/cửa sổ do trang web/ứng dụng tạo ra được coi là KHÔNG tin cậy (`untrusted`): văn bản gõ chứa từ khóa nguy hiểm được nâng lên rủi ro cao.
 
 ### Bảng rủi ro × hành động
@@ -56,9 +59,11 @@ CLI (claude/codex) ──stdio──> src/mcp/cu-server (cu-mcp.js, tự chứa,
 | Rủi ro | Hành động |
 |---|---|
 | thấp (không hỏi) | screenshot, cursor_position, zoom, mouse_move, scroll, wait, list_windows |
-| vừa (hỏi ở `ask-medium`) | left/right/middle/double/triple_click, left_mouse_down/up, left_click_drag, type, phím thường (Enter, Tab, ctrl+c…), hold_key, open_app, focus_window |
-| cao (luôn hỏi) | win+r, Alt+F4, Ctrl+W/Q, phím Win đơn, lệnh shell/terminal trong chữ gõ, thao tác trên ô mật khẩu / UAC / cửa sổ bảo mật, chữ gõ chứa nội dung nguy hiểm |
+| vừa (hỏi ở `ask-medium`) | left/right/middle/double/triple_click, left_mouse_down/up, left_click_drag, type, phím thường (Enter, Tab, ctrl+c…; Win, Win+S; Ctrl+W/F4 trong trình duyệt), hold_key, open_app, focus_window |
+| cao (luôn hỏi) | gửi/đăng, trả tiền; **xóa tệp/dữ liệu (kể cả đưa vào Thùng rác), gỡ ứng dụng, định dạng ổ, đặt lại máy** (theo nút/mục menu/phím Delete, Enter; chữ mơ hồ như "Remove", "Định dạng" chỉ tính khi cửa sổ cho biết đang gỡ/định dạng); win+r và các tổ hợp Win khác ngoài nhóm an toàn, Win/Win+S có phím theo sau trong cùng chuỗi; Alt+F4, Ctrl+Q, Ctrl+W ngoài trình duyệt; gõ tên shell vào tìm kiếm của Start; lệnh shell/terminal trong chữ gõ; thao tác trên ô mật khẩu / UAC / cửa sổ bảo mật; chữ gõ chứa nội dung nguy hiểm |
 | chặn | Ctrl+Alt+Del, Win+L, đường dẫn/đuôi thực thi (.exe, .bat, .ps1, …) cho `open_app` |
+
+Trình duyệt nhận theo tên tiến trình: tiêu đề trang không làm nó thành shell/cửa sổ bảo mật. Ở thanh địa chỉ chỉ địa chỉ gốc của trang công khai (không đường dẫn, tham số, cổng, nhãn dài hay dãy số dài) chạy thẳng; chữ giống URL khác là `high:link` vì đó là đường gửi dữ liệu ra ngoài. Câu văn nhắc tên công cụ trong trình soạn thảo không bị coi là lệnh. Việc thao tác máy gọi WebSearch/WebFetch của CLI vẫn hỏi. Không đọc được ô focus: cú nhấp thường ở ứng dụng đã biết (không phải shell/bảo mật/chat) là vừa; gõ, phím, kéo vẫn là cao.
 
 `key`/`hold_key` lấy mức xấu nhất trong mọi tổ hợp của chuỗi (chặn thắng); `mouse_button` xếp như click.
 
@@ -94,7 +99,7 @@ Lần chạy toàn bộ cuối cùng (sau thiết kế lại): **87 đạt, 1 h�
 - Overlay **không lọt ảnh chụp**: cửa sổ thường của app 0/3705 điểm màu thử, đối chứng dương 3705/3705 (cửa sổ trong suốt thì GDI vốn không thấy).
 - Tạm dừng khi người thật nhúc chuột ⇒ thẻ tiếp tục ⇒ chạy tiếp; ask-medium cho phép/từ chối; MCP stdio đủ vòng (`computer.left_click` bấm đúng nút và trả ảnh).
 - Hotkey Ctrl+Alt+Shift+S dừng phiên (lý do `hotkey`), rồi hủy đăng ký và đóng cổng; hết hạn phiên; trợ lý đề xuất phiên ⇒ thẻ propose, từ chối ⇒ không có phiên.
-- Mắt nhìn overlay (vi100/en100/vi150, 7 dạng thẻ): ngôn ngữ và cỡ chữ theo cài đặt, thẻ co giãn (72→108, 231→346 px ở 150%), xem trước chữ gõ cắt đúng 2 dòng.
+- Mắt nhìn overlay (đo trên thiết kế thẻ CŨ, rộng hơn; thẻ gọn mới chưa được nhìn lại) (vi100/en100/vi150, 7 dạng thẻ): ngôn ngữ và cỡ chữ theo cài đặt, thẻ co giãn (72→108, 231→346 px ở 150%), xem trước chữ gõ cắt đúng 2 dòng.
 
 ### 4.3 Test tự động
 `npx vitest run tests/cu tests/cu-ui tests/rails tests/security tests/priv tests/hardening tests/design-gates tests/a11y tests/settings-ui tests/i18n` → **86 file / 1562 test xanh**; `npm run typecheck` sạch. (Riêng `tests/cu`: lõi thuần có test thuộc tính, người gác, executor với đồng hồ giả, helper-script tĩnh, fastcap, MCP, overlay-place.)

@@ -79,7 +79,7 @@ export function groundedRatio(text: string, said: readonly string[]): number {
 }
 const FORBIDS = /(?:^|[^\p{L}])(?:đừng|không|khỏi|khoan|chưa|ngoại trừ|trừ|don'?t|not|never|except|without)(?:[^\p{L}]|$)/iu;
 /** Có chữ cấm/loại trừ không. Đuôi hỏi ("… được không?") không phải là cấm. */
-const forbids = (s: string): boolean => { const t = s.normalize("NFC").replace(/\s(?:không|khong|ko)[\s?.!]*$/iu, ""); return patternFor(t)(FORBIDS).test(t); };
+export const forbids = (s: string): boolean => { const t = s.normalize("NFC").replace(/\s(?:không|khong|ko)[\s?.!]*$/iu, ""); return patternFor(t)(FORBIDS).test(t); };
 /**
  * Chữ của mô hình có thay được lời người dùng để giao việc không: MỌI từ có nghĩa và mọi con số đều là của họ, và không làm rơi chữ cấm ("đừng gửi" không
  * thành "gửi"). Chặt như vậy vì chỉ một từ lạ ("… rồi xóa") cũng đổi hẳn việc; không đạt thì giao nguyên văn nên người dùng không mất gì.

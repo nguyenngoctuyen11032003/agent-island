@@ -1,7 +1,8 @@
 /**
  * ĐIỀU PHỐI PHIÊN: gắn lõi (máy trạng thái, nhật ký, giới hạn) với phần cứng/hệ điều hành qua `ServiceDeps` (nên kiểm được bằng đối tượng giả).
  * Chịu trách nhiệm cho các cam kết an toàn với người dùng:
- *  - phiên chỉ bắt đầu do NGƯỜI DÙNG gọi start()/xác nhận đề xuất; không bao giờ tự bắt đầu;
+ *  - phiên chỉ bắt đầu do NGƯỜI DÙNG: gọi start(), xác nhận đề xuất, hoặc chính yêu cầu của họ cần thao tác máy khi autoStart bật (startForUser);
+ *    mô hình và dữ liệu không tin cậy không mở được phiên (chỉ đề xuất qua propose(), luôn hỏi);
  *  - KHÔNG bắt đầu nếu không đăng ký được phím dừng khẩn cấp toàn cục;
  *  - hạn giờ; gia hạn chỉ do người dùng; khóa máy/ngủ/desktop bảo mật → dừng;
  *  - người dùng chạm chuột/bàn phím → TẠM DỪNG + hỏi Tiếp tục/Dừng; thẻ duyệt hết giờ = TỪ CHỐI;
@@ -17,6 +18,8 @@ export interface CuSettingsView {
   enabled: boolean; level: SessionLevel; maxMinutes: number; hotkey: string; maxActionsPerMin: number;
   /** Thời gian chờ người dùng trả lời thẻ ĐỀ XUẤT phiên (giây; cấu hình chung của chế độ làm việc). Không có → 60. Hết giờ = từ chối. */
   approvalSec?: number;
+  /** Bật → đơn của chính người dùng cần thao tác máy thì mở phiên luôn (startForUser). Không có/tắt → hỏi bằng thẻ. */
+  autoStart?: boolean;
 }
 
 export interface OverlayPort {
@@ -69,6 +72,8 @@ export const HAND_OFF_MS = 1200;
 
 interface Pending { view: CuPromptView; resolve(v: Verdict): void; timer: ReturnType<typeof setTimeout> }
 
+export type CuUserStartFail = Extract<CuStartResult, { ok: false }>["reason"] | "declined";
+
 export interface CuService {
   status(): CuStatusView;
   start(o?: { level?: unknown; minutes?: unknown }): Promise<CuStartResult>;
@@ -76,10 +81,22 @@ export interface CuService {
   extend(minutes: unknown): CuStatusView;
   /** Người dùng trả lời thẻ đang chờ (id phải khớp). */
   approve(id: unknown, decision: unknown): Promise<boolean>;
+  /** Cửa sổ trợ lý đang nghe câu trả lời cho thẻ `id` (on) hay thôi nghe: chỉ đổi dòng gợi ý trên thẻ, không duyệt gì. false nếu id không phải thẻ đang chờ. */
+  voiceHint(id: unknown, on: unknown): boolean;
   /** NGƯỜI DÙNG vừa gõ/nói thêm yêu cầu cho việc đang chạy trong lúc phiên tạm dừng vì họ chạm máy: như bấm Tiếp tục. true nếu đã làm tiếp. */
   resume(): boolean;
+  /**
+   * Việc của trợ lý vừa xong lượt: phiên về trạng thái chờ (armed). Người dùng chạm máy lúc này không tạm dừng và không hiện thẻ Tiếp tục,
+   * nên đơn kế tiếp chạy ngay; lời gọi còn bị giữ của việc cũ bị hủy, không chạy.
+   */
+  rest(): void;
   /** Trợ lý đề xuất một phiên: hiện thẻ "Cho phép trợ lý điều khiển máy trong N phút?"; true nếu người dùng đồng ý và phiên đã bắt đầu. */
   propose(minutes?: number): Promise<boolean>;
+  /**
+   * CHỈ cho đơn trực tiếp của người dùng (app tự đặt cờ, không bao giờ từ chữ của mô hình): autoStart bật thì gọi thẳng start() (đủ mọi điều kiện của nó),
+   * không thì hỏi như propose(). `askedAt`: lúc họ giao việc — nếu sau đó họ đã bấm dừng phiên thì không tự mở lại mà hỏi.
+   */
+  startForUser(minutes?: number, askedAt?: number): Promise<{ ok: true } | { ok: false; reason: CuUserStartFail }>;
   /** Cho tích hợp trợ lý: cổng + token của phiên đang chạy (null nếu không có). */
   connection(): { port: number; token: string } | null;
   /** Sau một thao tác thật của người dùng trên giao diện của app: bỏ qua nó khi dò "người dùng chạm máy". */
@@ -96,8 +113,12 @@ export function createCuService(d: ServiceDeps): CuService {
   let current: string | null = null;
   let pending: Pending | null = null;
   let proposal: Pending | null = null;
+  /** Thẻ đang được nghe câu trả lời bằng giọng nói. */
+  let hinted: string | null = null;
   let starting = false;
   let lastStop: { reason: StopReason; at: number } | null = null;
+  /** Lần gần nhất CHÍNH người dùng dừng phiên (nút, phím dừng, Esc, không cho tiếp tục). */
+  let userStopAt = -Infinity;
   let expiryTimer: ReturnType<typeof setTimeout> | null = null;
   let pollTimer: ReturnType<typeof setInterval> | null = null;
   let hideTimer: ReturnType<typeof setTimeout> | null = null;
@@ -135,14 +156,15 @@ export function createCuService(d: ServiceDeps): CuService {
   const live = () => !!session?.alive;
 
   // ------------------------------------------------------------------ nhìn
-  const promptView = (): CuPromptView | null => pending?.view ?? proposal?.view ?? null;
+  const hint = (v: CuPromptView | undefined): CuPromptView | null => (!v ? null : v.id === hinted ? { ...v, voiceHint: true } : v);
+  const promptView = (): CuPromptView | null => hint(pending?.view ?? proposal?.view);
   function sessionView(): CuSessionView | null {
     const s = session;
     if (!s) return null;
     const now = d.now();
     return {
       id: s.id, state: s.state === "off" ? "armed" : s.state, level: s.level, startedAt: s.startedAt, expiresAt: s.expiresAt, remainingMs: s.remainingMs(now),
-      actionCount: s.actionCount, current: s.alive ? current : null, pauseReason: s.pauseReason, stopReason: s.stopReason, prompt: pending?.view ?? null,
+      actionCount: s.actionCount, current: s.alive ? current : null, pauseReason: s.pauseReason, stopReason: s.stopReason, prompt: hint(pending?.view),
     };
   }
   function status(): CuStatusView {
@@ -197,11 +219,19 @@ export function createCuService(d: ServiceDeps): CuService {
     return true;
   }
 
+  function voiceHint(id: unknown, on: unknown): boolean {
+    if (typeof id !== "string" || typeof on !== "boolean" || (pending?.view.id !== id && proposal?.view.id !== id)) return false;
+    const next = on ? id : hinted === id ? null : hinted;
+    if (next !== hinted) { hinted = next; push(); }
+    return true;
+  }
+
   // ------------------------------------------------------------------ dừng / tạm dừng
   function finish(s: CuSession, reason: StopReason, why: string) {
     if (finalized === s) return;
     finalized = s;
     lastStop = { reason, at: d.now() };
+    if (reason === "user" || reason === "hotkey" || reason === "escape" || reason === "denied-resume") userStopAt = lastStop.at;
     wake("ended");
     sessionAudit(why, reason);
     cleanup();
@@ -391,9 +421,33 @@ export function createCuService(d: ServiceDeps): CuService {
     }
   }
 
+  const clampMinutes = (m: number) => Math.min(120, Math.max(1, Math.round(m)));
+  async function propose(minutes = 30): Promise<boolean> {
+    if (!supported || !d.settings().enabled || live() || starting || proposal) return false;
+    const m = clampMinutes(minutes);
+    const sec = d.settings().approvalSec;
+    const ms = typeof sec === "number" && Number.isFinite(sec) ? Math.min(590, Math.max(15, Math.round(sec))) * 1000 : PROMPT_TIMEOUT_MS;
+    const v = await ask({ kind: "propose", risk: "low", title: d.lang() === "vi" ? `Cho phép trợ lý điều khiển máy trong ${m} phút?` : `Let the assistant control this computer for ${m} minutes?`, reasons: [], preview: null, textLength: null, minutes: m }, "proposal", { ms });
+    if (v !== "allow") return false;
+    const r = await start({ minutes: m });
+    return r.ok;
+  }
+
+  async function startForUser(minutes = 30, askedAt = d.now()): ReturnType<CuService["startForUser"]> {
+    if (!supported) return { ok: false, reason: "unsupported" };
+    if (!d.settings().enabled) return { ok: false, reason: "disabled" };
+    if (live()) return { ok: true };
+    // Tắt tự mở, hoặc họ vừa bấm dừng sau khi giao việc này (việc đang xếp hàng không được tự giành lại máy): hỏi bằng thẻ.
+    if (d.settings().autoStart !== true || userStopAt >= askedAt) return (await propose(minutes)) ? { ok: true } : { ok: false, reason: "declined" };
+    if (proposal) settle("proposal", proposal, "cancelled");
+    const r = await start({ minutes: clampMinutes(minutes) });
+    return r.ok ? { ok: true } : { ok: false, reason: r.reason };
+  }
+
   return {
     status,
     start,
+    startForUser,
     stop: (r = "user") => stop(r),
     extend(minutes) {
       const m = typeof minutes === "number" && Number.isFinite(minutes) ? Math.min(120, Math.max(1, Math.round(minutes))) : 0;
@@ -401,6 +455,7 @@ export function createCuService(d: ServiceDeps): CuService {
       return status();
     },
     approve,
+    voiceHint,
     resume() {
       const p = pending;
       if (!session?.alive || session.state !== "paused" || p?.view.kind !== "resume") return false;
@@ -408,16 +463,16 @@ export function createCuService(d: ServiceDeps): CuService {
       settle("pending", p, "allow");
       return true;
     },
-    async propose(minutes = 30) {
-      if (!supported || !d.settings().enabled || live() || starting || proposal) return false;
-      const m = Math.min(120, Math.max(1, Math.round(minutes)));
-      const sec = d.settings().approvalSec;
-      const ms = typeof sec === "number" && Number.isFinite(sec) ? Math.min(590, Math.max(15, Math.round(sec))) * 1000 : PROMPT_TIMEOUT_MS;
-      const v = await ask({ kind: "propose", risk: "low", title: d.lang() === "vi" ? `Cho phép trợ lý điều khiển máy trong ${m} phút?` : `Let the assistant control this computer for ${m} minutes?`, reasons: [], preview: null, textLength: null, minutes: m }, "proposal", { ms });
-      if (v !== "allow") return false;
-      const r = await start({ minutes: m });
-      return r.ok;
+    rest() {
+      const s = session, p = pending;
+      if (!s?.alive || !s.rest(d.now())) return;
+      if (p?.view.kind === "resume") settle("pending", p, "cancelled");
+      wake("ended");
+      current = null;
+      sessionAudit("Việc đã xong: phiên chờ đơn kế tiếp");
+      push();
     },
+    propose,
     connection: () => (live() && server ? { port: server.port, token: server.token } : null),
     absorbUserInput() { void executor?.mark().catch(() => undefined); },
     dispose() { if (live()) stop("shutdown"); if (proposal) settle("proposal", proposal, "deny"); if (hideTimer) d.clearTimeout(hideTimer); try { d.pointer?.close(); } catch { /* bỏ qua */ } try { d.overlay.dispose(); } catch { /* bỏ qua */ } },

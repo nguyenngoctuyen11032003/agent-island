@@ -69,7 +69,7 @@ export function promptOf(st: CuOverlayStatus | null): CuPromptView | null {
   return st?.session?.prompt ?? st?.prompt ?? null;
 }
 
-/** Chọn dạng hiển thị. Kích thước cửa sổ gợi ý: pill 72, paused/propose 190, ask 230, stopped 72 (xem OVERLAY_HEIGHT). */
+/** Chọn dạng hiển thị. Kích thước cửa sổ của từng dạng: xem OVERLAY_HEIGHT (core/cu/overlay-place). */
 export function overlayMode(st: CuOverlayStatus | null): OverlayMode {
   if (!st) return "hidden";
   const p = promptOf(st);
@@ -81,8 +81,7 @@ export function overlayMode(st: CuOverlayStatus | null): OverlayMode {
   if (p?.kind === "action") return "ask";
   return "pill";
 }
-export const OVERLAY_WIDTH = 380;
-export const OVERLAY_HEIGHT: Readonly<Record<OverlayMode, number>> = { hidden: 0, pill: 72, stopped: 72, paused: 190, propose: 190, ask: 230 };
+export { OVERLAY_HEIGHT, OVERLAY_WIDTH } from "../../core/cu/overlay-place";
 
 /** Giây còn lại của thẻ duyệt (làm tròn lên, ≥ 0). */
 export function promptSecondsLeft(p: Pick<CuPromptView, "expiresAt"> | null, now: number): number {

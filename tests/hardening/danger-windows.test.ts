@@ -109,9 +109,6 @@ const SAFE: Array<[string, string]> = [
   ["xcopy /s", "xcopy /s /e src dist"],
   ["robocopy /e", "robocopy src dist /e"],
   ["mkdir", "mkdir build && cd build"],
-  ["del một file", "del build.log"],
-  ["Remove-Item một file", "Remove-Item build.log"],
-  ["rm một file", "rm build.log"],
   ["git push thường", "git push origin feat/x"],
   ["git push --dry-run", "git push --dry-run origin main"],
   ["git -C ... status", "git -C ../repo status"],
@@ -144,6 +141,11 @@ describe("danger: biến thể Windows / PowerShell phải bị bắt", () => {
   it.each(DANGEROUS)("bắt: %s", (_n, cmd) => {
     expect(isDangerous(cmd), cmd).toBe(true);
   });
+});
+
+// Xóa tệp của người dùng luôn hỏi, dù chỉ một tệp (trước đây coi là vô hại).
+describe("danger: xóa một tệp cũng hỏi", () => {
+  it.each(["del build.log", "Remove-Item build.log", "rm build.log"])("bắt: %s", (cmd) => expect(isDangerous(cmd)).toBe(true));
 });
 
 describe("danger: lệnh vô hại không bị báo nhầm", () => {

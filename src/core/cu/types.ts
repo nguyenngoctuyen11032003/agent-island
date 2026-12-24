@@ -166,6 +166,8 @@ export interface CuPromptView {
   moreSteps?: number;
   /** Thời điểm hết hạn (ms epoch): sau đó tự từ chối. */
   expiresAt: number;
+  /** Cửa sổ trợ lý báo đang trả lời được thẻ này bằng giọng nói: thẻ hiện thêm một dòng gợi ý. Chỉ để hiển thị. */
+  voiceHint?: boolean;
   /** Chỉ kind=propose: số phút đề xuất. */
   minutes?: number;
 }

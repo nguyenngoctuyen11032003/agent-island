@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agentSystemPrompt, claudeAgentArgs, codexAgentArgs } from "../../src/core/agent-mode-args";
+import { agentSystemPrompt, chatWorkPrompt, claudeAgentArgs, codexAgentArgs, computerSystemPrompt } from "../../src/core/agent-mode-args";
 import { claudeArgs } from "../../src/main/providers/claude-cli";
 import { codexArgs } from "../../src/main/providers/codex-cli";
 import { agentUnsafeReasons, unsafeReasons } from "../../src/main/providers/safety";
@@ -167,5 +167,28 @@ describe("lời nhắc điều khiển máy (gói I)", () => {
   it("không bật cờ cấm nào của chế độ làm việc khi lời nhắc mới đi vào tham số (claude và codex)", () => {
     expect(agentUnsafeReasons("claude", claudeAgentArgs({ ...base, level: "ask", system: prompts.vi, cu: CU }))).toEqual([]);
     expect(agentUnsafeReasons("codex", codexAgentArgs({ level: "ask", cwd: "C:/p", userConfig: false, cu: CU }))).toEqual([]);
+  });
+});
+
+describe("lời nhắc việc thao tác máy gọi từ trợ lý: gọn, làm luôn", () => {
+  const p = { vi: computerSystemPrompt("vi"), en: computerSystemPrompt("en") };
+  it("không bắt viết tiêu chí/kế hoạch/tiến độ trước khi làm; vẫn kiểm chứng cuối và đủ hướng dẫn công cụ", async () => {
+    const { TOOLS } = await import("../../src/mcp/cu-server/index");
+    expect(p.vi).not.toMatch(/TIÊU CHÍ THÀNH CÔNG|dòng mỗi mốc|dòng tiến độ|lập kế hoạch/);
+    expect(p.en).not.toMatch(/SUCCESS CRITERIA|per milestone|progress line|multi-milestone/);
+    for (const x of Object.values(p)) { for (const t of TOOLS) expect(x, t.name).toContain("`" + t.name + "`"); expect(x).toMatch(/Foreground window/); expect(x.length).toBeLessThan(7200); }
+    expect(p.vi).toMatch(/KIỂM CHỨNG CUỐI/); expect(p.en).toMatch(/FINAL VERIFICATION/);
+    expect(p.vi.length).toBeLessThan(agentSystemPrompt({ lang: "vi", cwd: "C:/p", cu: true, level: "ask", provider: "claude" }).length);
+  });
+  it("lời nhờ là sự đồng ý: không hỏi lại trong chat, app tự hiện thẻ cho việc nguy hiểm; vẫn giữ câu an toàn", () => {
+    expect(p.vi).toMatch(/làm luôn, không hỏi lại/); expect(p.vi).toMatch(/tự hiện thẻ xác nhận/); expect(p.vi).toMatch(/thiếu thông tin thiết yếu/);
+    expect(p.en).toMatch(/do what the user asked without asking again/i); expect(p.en).toMatch(/shows its own confirmation card/); expect(p.en).toMatch(/essential information is missing/);
+    expect(p.vi).toMatch(/không nhập mật khẩu/); expect(p.vi).toMatch(/Không xóa, gửi, thanh toán, cài đặt khi chưa được xác nhận/); expect(p.vi).toMatch(/không tin cậy/);
+    expect(p.en).toMatch(/never enter passwords/); expect(p.en).toMatch(/Do not delete, send, pay or install without explicit confirmation/); expect(p.en).toMatch(/untrusted data/);
+  });
+  it("chế độ làm việc cũng nói cùng chính sách", () => {
+    expect(agentSystemPrompt({ lang: "vi", cwd: "C:/p", cu: true, level: "full", provider: "claude" })).toMatch(/tự hiện thẻ xác nhận/);
+    expect(chatWorkPrompt("vi", true)).toMatch(/không hỏi lại/);
+    expect(chatWorkPrompt("en", true)).toMatch(/without asking again/);
   });
 });

@@ -9,13 +9,13 @@ import { isBlockedOpenPath } from "../../core/actions";
 import { isShellLikeApp } from "../../core/app-match";
 import { resolveOpenCommand } from "../../core/voice-intent";
 import { findApp } from "../cu/apps";
-import { voiceApps } from "./voice-apps";
+import { noteAppOpened, usedAppVocab, voiceApps } from "./voice-apps";
 import { appIcons } from "../appicons";
 import { registerChatIpc } from "../chat";
 import { ChatController } from "../chat-controller";
 import { resolveProject } from "../launch";
 import { refreshKeyState, setKey } from "../modules/assistant";
-import { VOICE_DIR } from "../modules/voice";
+import { defaultVocab, VOICE_DIR } from "../modules/voice";
 import { safeSend } from "../integrate";
 import { chatStore, ctx, inTempDir, launcherIndex, memoryStore, mods, store } from "./context";
 import { runAction } from "./actions";
@@ -177,6 +177,9 @@ export function registerAssistantIpc(): { stop: () => Promise<void> } {
   h("voice:ensure", () => { ensureVoice(); return true; });
   // Giọng nói biết tên ứng dụng của máy này: gợi ý nhận dạng + sửa tên nghe sai (xem core/app-match.ts).
   voiceMod.setAppProvider(voiceApps);
+  // Tên riêng cho gợi ý: ứng dụng người dùng thật sự mở, rồi tên dự án của các phiên agent. Gọi thử một lần để đọc lịch sử ở nền.
+  voiceMod.setVocabProvider(() => [...usedAppVocab(), ...defaultVocab()]);
+  usedAppVocab();
   /**
    * "mở nốt pát" → ứng dụng thật nào? CHỈ TRA, không mở gì. Chỉ trả nhãn có trong danh sách (bảng dựng sẵn + chỉ mục launcher);
    * ứng dụng dòng lệnh/hệ thống (PowerShell, Command Prompt, Registry Editor…) không bao giờ mở bằng giọng nói.
@@ -194,8 +197,11 @@ export function registerAssistantIpc(): { stop: () => Promise<void> } {
   /** Mở ứng dụng SAU KHI người dùng xác nhận (hỏi lại bằng giọng/caption ở renderer). Nhận lại nhãn, tra lại ở đây: không nhận đường dẫn/lệnh. */
   h("voice:open-app-run", async (_e, label: unknown) => {
     if (typeof label !== "string") return { ok: false };
-    return { ok: await openAppByLabel(label) };
+    const ok = await openAppByLabel(label);
+    if (ok) noteAppOpened(label);
+    return { ok };
   });
+  // Kết quả gồm `lowTrust` (nghe không chắc → giao diện nên hỏi lại, đừng tự làm), xem core/stt-trust.ts.
   h("voice:transcribe", async (_e, wav: ArrayBuffer) => {
     try { const r = await voiceMod.transcribe(Buffer.from(wav), voicePrefs()); return { ok: true, ...r }; }
     catch (e) { return { ok: false, message: (e as Error).message }; }

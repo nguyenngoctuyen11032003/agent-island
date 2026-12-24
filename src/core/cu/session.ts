@@ -5,20 +5,21 @@
  *  armed    người dùng đã bắt đầu, trợ lý chưa làm hành động nào
  *  running  đã có hành động; nhận hành động tiếp
  *  paused   người dùng vừa chạm chuột/bàn phím: KHÔNG nhận hành động cho tới khi người dùng chọn Tiếp tục
+ *           (việc của trợ lý xong lượt thì `rest`: về lại armed, hết tạm dừng)
  *  stopped  kết thúc (người dùng, phím dừng, hết hạn, khóa máy…); trạng thái cuối, không đổi nữa
  * Hết hạn được kiểm ở mọi lần `tick`/`canExecute`. Gia hạn chỉ do người dùng (extend), có trần tổng thời gian.
  */
 import type { PauseReason, SessionLevel, SessionState, StopReason } from "./types";
 
-export type SessionEvent = "start" | "action" | "pause" | "resume" | "stop";
+export type SessionEvent = "start" | "action" | "pause" | "resume" | "rest" | "stop";
 
 /** Bảng chuyển trạng thái; undefined = không hợp lệ. */
 export function nextState(s: SessionState, e: SessionEvent): SessionState | undefined {
   switch (s) {
     case "off": return e === "start" ? "armed" : undefined;
-    case "armed": return e === "action" ? "running" : e === "stop" ? "stopped" : e === "pause" ? "paused" : undefined;
-    case "running": return e === "action" ? "running" : e === "pause" ? "paused" : e === "stop" ? "stopped" : undefined;
-    case "paused": return e === "resume" ? "running" : e === "stop" ? "stopped" : undefined;
+    case "armed": return e === "rest" ? "armed" : e === "action" ? "running" : e === "stop" ? "stopped" : e === "pause" ? "paused" : undefined;
+    case "running": return e === "rest" ? "armed" : e === "action" ? "running" : e === "pause" ? "paused" : e === "stop" ? "stopped" : undefined;
+    case "paused": return e === "rest" ? "armed" : e === "resume" ? "running" : e === "stop" ? "stopped" : undefined;
     case "stopped": return undefined;
   }
 }
@@ -105,6 +106,15 @@ export class CuSession {
   resume(now: number): boolean {
     this.tick(now);
     if (!this.go("resume")) return false;
+    this._pause = null;
+    return true;
+  }
+
+  /** Việc của trợ lý vừa xong lượt: phiên còn mở nhưng không ai đang làm gì, nên thao tác của người dùng không phải "giành máy". */
+  rest(now: number): boolean {
+    this.tick(now);
+    if (this._state === "armed") return false;
+    if (!this.go("rest")) return false;
     this._pause = null;
     return true;
   }

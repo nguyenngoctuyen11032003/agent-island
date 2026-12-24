@@ -6,6 +6,19 @@
 
 ## [Chưa phát hành]
 
+### Trợ lý làm luôn, chỉ hỏi việc nguy hiểm, duyệt bằng giọng, thẻ gọn (2026-12-24)
+
+Đổi chính sách theo yêu cầu của chủ máy. Mới kiểm bằng test tự động; **chưa kiểm trên app đang chạy, chưa kiểm bằng micro thật, chưa xem thẻ mới bằng mắt**.
+
+- **Việc bạn nhờ thì làm luôn.** Việc cần thao tác máy tự mở phiên Điều khiển máy theo đơn của bạn (tắt được). Phím dừng khẩn cấp, thời hạn phiên và thẻ phiên vẫn còn. Xong việc thì phiên nghỉ: bạn chạm chuột không bị tạm dừng, đơn kế tiếp chạy ngay.
+- **Mức mặc định "Chỉ hỏi việc rủi ro cao".** Cài đặt cũ để "Hỏi từng hành động" được chuyển một lần sang mức này; chọn lại thì giữ.
+- **Vẫn hỏi:** gỡ phần mềm; xóa tệp hay dữ liệu (kể cả đưa vào Thùng rác, "Không lưu", ghi đè tệp); định dạng, đặt lại máy; gửi hoặc đăng cho người khác; trả tiền, mua, đăng ký gói; mật khẩu, UAC, cài đặt bảo mật; lệnh dòng lệnh và liên kết đáng ngờ. Danh sách chặn, hết giờ là từ chối và cách rào dữ liệu lạ (chữ trên màn hình, web, tệp không phải lệnh của bạn) giữ nguyên.
+- **Không còn thẻ "lần đầu chạm vào ứng dụng" ở mức mặc định**, kể cả ứng dụng chat (thay mục "hỏi theo từng ứng dụng" bên dưới). Gửi vẫn hỏi và thẻ nêu người nhận; kéo thả sang ứng dụng khác vẫn hỏi. Đánh đổi: nút có tên không nói lên việc gửi (ví dụ một nhãn dán có tên riêng, nút thích) sẽ chạy không hỏi.
+- **Tra web trong việc thao tác máy vẫn hỏi.** Ở thanh địa chỉ chỉ địa chỉ gốc của một trang công khai (không đường dẫn, không tham số) mới chạy thẳng.
+- **Trả lời thẻ bằng giọng:** "đồng ý" hoặc "thôi". Gửi, xóa, trả tiền phải nói kèm loại việc ("đồng ý gửi", "đồng ý xóa", "đồng ý mua"). Thẻ mật khẩu, UAC, bảo mật, thẻ quyền nguy hiểm và công cụ ngoài có gửi/xóa chỉ bấm nút. App không tự mở mic cho thẻ mở phiên và thẻ nguy hiểm mà một tiếng "đồng ý" trơn là đủ.
+- **Nghe và hiểu:** câu nghe không chắc (nhỏ, xa, đoán, dài bất thường) không tự làm mà để thẻ và nói rõ; tên gọi chung ("mở trình duyệt") mở đúng ứng dụng; người thực hiện nhận thêm câu bạn nói trước đó và phần trợ lý diễn giải.
+- **Thẻ Điều khiển máy gọn:** rộng 320, bỏ viền đen, thanh phiên thấp hơn.
+
 ### Viên thuốc, bảng mở rộng, phản hồi bấm và agent (2026-12-24)
 
 - **Viên thuốc một cỡ:** mọi trạng thái thu gọn rộng tối thiểu 112, cao 36; hai món đứng hai đầu, một món đứng giữa. Vòng hay ô đứng một mình thì có icon app ở đầu kia. Phiên đang hỏi hoặc lỗi hiện ô "cần bạn", không còn hiện vòng xanh đã xong. Bấm ô hộp thư mở thẳng hộp thư.

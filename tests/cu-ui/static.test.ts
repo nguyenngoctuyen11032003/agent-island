@@ -88,7 +88,7 @@ describe("tệp trang và đăng ký chung", () => {
   });
   it("overlay chỉ gọi approve/session-stop/status (không có hành động nào khác)", () => {
     const src = read("src/renderer/cu/Overlay.tsx") + read("src/renderer/cu/client.ts");
-    for (const m of src.matchAll(/call<[^>]*>\("([a-z-]+)"/g)) expect(["status", "session-start", "session-stop", "session-extend", "approve", "audit-list", "audit-clear"]).toContain(m[1]);
+    for (const m of src.matchAll(/call<[^>]*>\("([a-z-]+)"/g)) expect(["status", "session-start", "session-stop", "session-extend", "approve", "voice-hint", "audit-list", "audit-clear"]).toContain(m[1]);
     expect(read("src/renderer/cu/Overlay.tsx")).not.toMatch(/session-start|session-extend|audit-/);
   });
 });

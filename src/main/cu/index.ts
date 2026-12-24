@@ -34,6 +34,11 @@ export function buildMcpConfig(): McpConfig | null {
 
 /** NGƯỜI DÙNG vừa gõ/nói thêm yêu cầu cho việc đang chạy: phiên đang tạm dừng vì họ chạm máy thì làm tiếp như bấm Tiếp tục. Chỉ gọi cho lời của chính người dùng, không cho yêu cầu do mô hình tự sinh. */
 export function resumeCuSession(): boolean { return svc?.resume() ?? false; }
+/** Việc của trợ lý xong lượt: phiên nghỉ (không tạm dừng khi người dùng chạm máy) cho tới hành động kế tiếp. */
+export function restCuSession(): void { svc?.rest(); }
 
 /** Trợ lý đề xuất một phiên: hiện thẻ xác nhận ở overlay. true nếu người dùng đồng ý (và phiên đã bắt đầu). Không bao giờ tự bắt đầu. */
 export function proposeCuSession(minutes = 30): Promise<boolean> { return svc ? svc.propose(minutes) : Promise.resolve(false); }
+
+/** Đơn trực tiếp của chính người dùng cần thao tác máy: autoStart bật thì mở phiên luôn, không thì hỏi. Chỉ gọi khi app (không phải mô hình) xác định đó là đơn của họ. */
+export function startCuSessionForUser(minutes = 30, askedAt?: number): ReturnType<CuService["startForUser"]> { return svc ? svc.startForUser(minutes, askedAt) : Promise.resolve({ ok: false, reason: "unsupported" }); }

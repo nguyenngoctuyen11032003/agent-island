@@ -112,9 +112,11 @@ function ErrorCard({ m, provider, other, check, onAction }: { m: UiMessage; prov
 /** Trạng thái nhà cung cấp sau lần kiểm tra gần nhất (chỉ truyền cho tin lỗi). */
 export type CheckState = "checking" | ProviderState;
 
-export const MessageItem = memo(function MessageItem({ m, lang, isLastUser, isLastAssistant, busy, showModel, modelLabel, showCost, provider, other, check, h }: {
+export const MessageItem = memo(function MessageItem({ m, lang, isLastUser, isLastAssistant, busy, showModel, modelLabel, showCost, provider, other, check, h, voiceHint }: {
   m: UiMessage; lang: Lang; isLastUser: boolean; isLastAssistant: boolean; busy: boolean;
   showModel: boolean; modelLabel: string | null; showCost: boolean; provider: ProviderId; other: ProviderId | null; check?: CheckState; h: MessageHandlers;
+  /** Đang trả lời được đề xuất của tin này bằng giọng nói. */
+  voiceHint?: boolean;
 }) {
   const t = useT();
   if (m.role === "user") {
@@ -154,6 +156,7 @@ export const MessageItem = memo(function MessageItem({ m, lang, isLastUser, isLa
         </div>
       )}
       {m.actions?.map((a, j) => <ActionCard key={j} a={a} lang={lang} onDecide={(d) => h.onDecide(m, j, d)} />)}
+      {voiceHint && <div className="sub wrap">{t("assistant.sayHint")}</div>}
       {m.dropped?.map((d, j) => <DroppedNote key={`d${j}`} type={d.type} reason={d.reason} />)}
       {!m.error && body && (
         <div className={`aix-tools ${m.streaming ? "hold" : ""}`} aria-hidden={m.streaming || undefined}>

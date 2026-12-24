@@ -17,6 +17,7 @@ export const cuClient = {
   stop: () => call<CuStatusView | null>("session-stop", null),
   extend: (minutes: number) => call<CuStatusView | null>("session-extend", null, { minutes }),
   approve: (id: string, decision: "allow" | "deny") => call<boolean>("approve", false, { id, decision }),
+  voiceHint: (id: string, on: boolean) => call<boolean>("voice-hint", false, { id, on }),
   auditList: (limit = 100) => call<CuAuditRecord[] | null>("audit-list", null, { limit }),
   auditClear: () => call<boolean>("audit-clear", false),
   onState: (cb: (s: CuOverlayStatus) => void): (() => void) => { const b = bridge(); return b ? b.on("state", (d) => { if (d && typeof d === "object") cb(d as CuOverlayStatus); }) : () => undefined; },

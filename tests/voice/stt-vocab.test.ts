@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BASE_PROMPT, MAX_PROMPT_CHARS, buildPrompt, isSpeakableName, pickVocab, tidyName } from "../../src/core/stt-vocab";
+import { BASE_PROMPT, MAX_PROMPT_CHARS, buildPrompt, isPromptEcho, isSpeakableName, pickVocab, tidyName } from "../../src/core/stt-vocab";
 
 describe("stt-vocab: lọc tên đọc được", () => {
   it("nhận tên dự án/ứng dụng/người", () => {
@@ -23,6 +23,20 @@ describe("stt-vocab: làm sạch + chọn", () => {
     expect(r).toEqual(["Ánh Dương", "Zalo"]);
     const many = Array.from({ length: 50 }, (_, i) => `Project${String.fromCharCode(97 + (i % 26))}${"x".repeat(i % 7)}name${i}`);
     expect(pickVocab(many, "", 60).join(", ").length).toBeLessThanOrEqual(60);
+  });
+});
+
+describe("stt-vocab: từ lập trình người dùng hay nói", () => {
+  it("phần cố định có đủ từ git/triển khai, vẫn là danh sách từ và trong giới hạn", () => {
+    for (const w of ["merge", "push", "main", "nhánh", "worktree", "deploy", "build"]) expect(BASE_PROMPT.vi, w).toContain(`, ${w}, `);
+    for (const w of ["merge", "push", "main", "worktree", "deploy", "build"]) expect(BASE_PROMPT.en, w).toContain(`, ${w}, `);
+    expect(buildPrompt("vi", ["Thuỷ Tiên"]).length).toBeLessThanOrEqual(MAX_PROMPT_CHARS);
+  });
+  it("lệnh ngắn thật không bị coi là chép lại gợi ý (thứ tự từ trong danh sách không ghép thành lệnh)", () => {
+    for (const s of ["push main", "merge main", "merge nhánh", "build main", "deploy main", "push nhánh"]) {
+      expect(isPromptEcho(s, BASE_PROMPT.vi), s).toBe(false);
+      expect(isPromptEcho(s, BASE_PROMPT.en), s).toBe(false);
+    }
   });
 });
 

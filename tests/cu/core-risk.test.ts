@@ -24,9 +24,9 @@ describe("rủi ro VỪA: nhấp, kéo, gõ chữ thường, phím thường, m�
 });
 
 describe("rủi ro CAO: tổ hợp hệ thống / mất dữ liệu", () => {
-  it("Win+R, Win+X, Win+I, Alt+F4, Ctrl+Shift+Esc, Ctrl+W/Q/F4, Shift+Delete, Ctrl+Alt+bất kỳ", () => {
-    for (const k of ["win+r", "win+x", "win+i", "win+s", "alt+f4", "ctrl+shift+esc", "ctrl+w", "ctrl+q", "ctrl+f4", "shift+delete", "ctrl+alt+t", "ctrl+shift+delete", "win"]) {
-      const r = key(k); expect(r.risk, k).toBe(k === "win" ? "high" : "high"); expect(r.reasons[0]).toMatch(/^high/);
+  it("Win+R, Win+X, Win+I, Alt+F4, Ctrl+Shift+Esc, Ctrl+W/Q/F4 (ngoài trình duyệt), Shift+Delete, Ctrl+Alt+bất kỳ", () => {
+    for (const k of ["win+r", "win+x", "win+i", "alt+f4", "ctrl+shift+esc", "ctrl+w", "ctrl+q", "ctrl+f4", "shift+delete", "ctrl+alt+t", "ctrl+shift+delete", "win+shift+s"]) {
+      const r = key(k); expect(r.risk, k).toBe("high"); expect(r.reasons[0]).toMatch(/^high/);
     }
     expect(key("win+r").reasons).toContain("high:hotkey");
     expect(key("alt+f4").reasons).toContain("high:data-loss");
@@ -39,7 +39,7 @@ describe("rủi ro CAO: tổ hợp hệ thống / mất dữ liệu", () => {
   it("chuỗi phím và hold_key lấy mức rủi ro CAO NHẤT của các tổ hợp; tên xdotool cũng được phân loại", () => {
     expect(key("Down Down Return").risk).toBe("medium");
     expect(key("a b alt+F4").risk).toBe("high");
-    expect(key("super").risk).toBe("high"); expect(key("Super_L+r").risk).toBe("high"); expect(key("Alt_L+F4").risk).toBe("high");
+    expect(key("super").risk).toBe("medium"); expect(key("Super_L+r").risk).toBe("high"); expect(key("Alt_L+F4").risk).toBe("high");
     expect(classifyAction(act("computer", C("hold_key", { text: "alt+F4", duration: 1 }))).risk).toBe("high");
     expect(classifyAction(act("computer", C("hold_key", { text: "w", duration: 1 }))).risk).toBe("medium");
   });
@@ -180,5 +180,77 @@ describe("rủi ro các công cụ mới (D-T)", () => {
     expect(classifyAction(set("x"), { unknown: true })).toMatchObject({ risk: "high", sensitive: true });
     expect(classifyAction(set("https://x.test/a"), null).reasons).toContain("high:link");
     expect(classifyAction(set("powershell -enc AAAA"), null).risk).toBe("high");
+  });
+});
+
+describe("nới các báo nhầm (chủ app: việc không nguy hiểm thì làm luôn)", () => {
+  const browser = (windowTitle = "x - Google Chrome", over: Partial<FocusInfo> = {}): FocusInfo => ({ processName: "chrome.exe", windowTitle, controlType: "ControlType.Document", ...over });
+  const address = (name = "Address and search bar") => browser("Google - Google Chrome", { name, controlType: "ControlType.Edit" });
+  it("phím Windows đơn và Win+S (mở tìm kiếm) không còn là rủi ro cao", () => {
+    for (const k of ["win", "super", "win+s"]) expect(key(k).risk, k).toBe("medium");
+  });
+  it("Win/Win+S theo sau bằng phím khác TRONG CÙNG chuỗi vẫn hỏi: lúc phân loại chưa biết phím đó đi vào đâu (gõ cmd rồi Enter)", () => {
+    for (const k of ["win c m d Return", "win+s p w s h Return", "super r Return", "a win Return"]) expect(key(k, { processName: "notepad.exe" }).risk, k).toBe("high");
+    expect(key("a win", { processName: "notepad.exe" }).risk).toBe("medium");
+  });
+  it("gõ tên shell vào ô tìm kiếm của Start vẫn hỏi (Enter sau đó sẽ mở shell)", () => {
+    const start: FocusInfo = { processName: "SearchHost.exe", windowTitle: "Search", controlType: "ControlType.Edit", name: "Search box" };
+    for (const s of ["cmd", "powershell", "Windows PowerShell", "terminal", "regedit", "cmd\n", "powersh", "command pro"]) expect(classifyAction(typed(s), start).reasons, s).toContain("high:shell");
+    for (const s of ["notepad", "zalo", "máy tính", "chrome"]) expect(classifyAction(typed(s), start).risk, s).toBe("medium");
+  });
+  it("Ctrl+W/Ctrl+F4 trong trình duyệt chỉ đóng thẻ (mở lại được); sau Alt+Tab thì không còn chắc là trình duyệt", () => {
+    for (const k of ["ctrl+w", "ctrl+f4"]) expect(key(k, browser()).risk, k).toBe("medium");
+    for (const k of ["ctrl+shift+w", "ctrl+q", "alt+f4", "alt+tab ctrl+w"]) expect(key(k, browser()).risk, k).toBe("high");
+    expect(key("ctrl+w", { processName: "winword.exe" }).risk).toBe("high");
+  });
+  it("tiêu đề trang web có chữ terminal/PowerShell/Defender không biến trình duyệt thành shell hay cửa sổ bảo mật", () => {
+    for (const title of ["Terminal (phim) - Wikipedia - Google Chrome", "Windows PowerShell là gì - Google Chrome", "Windows Defender là gì - Google Chrome", "Cấu hình firewall - Google Chrome", "Windows Security credential - Google Chrome"]) {
+      for (const a of [click(), typed("xin chào"), act("ui_invoke", { n: 1 })]) expect(classifyAction(a, browser(title)).risk, `${a.type} ${title}`).toBe("medium");
+      expect(classifyAction(click(), null, { name: "Mục", role: "button", exe: "chrome.exe", windowTitle: title }).risk, title).toBe("medium");
+    }
+    expect(key("enter", browser("Terminal - Google Chrome")).risk).toBe("medium");
+    expect(classifyAction(click(), browser("Google Password Manager - Google Chrome")).reasons).toContain("high:security");
+    expect(classifyAction(typed("dir"), { processName: "windowsterminal.exe", windowTitle: "x" }).risk).toBe("high");
+    expect(classifyAction(typed("a"), { processName: "mmc.exe", windowTitle: "Windows Defender Firewall" }).risk).toBe("high");
+  });
+  it("gõ địa chỉ web thường vào thanh địa chỉ của trình duyệt chỉ là vừa; URL mang dữ liệu, tệp chạy, hay ô khác thì vẫn cao", () => {
+    for (const name of ["Address and search bar", "Thanh địa chỉ và tìm kiếm", "Search with Google or enter address", "Tìm kiếm với Google hoặc nhập địa chỉ"])
+      for (const url of ["https://youtube.com", "https://www.vnexpress.net/", "youtube.com", "http://example.com\n", "thời tiết Hà Nội hôm nay"]) expect(classifyAction(typed(url), address(name)).risk, `${name} ${url}`).toBe("medium");
+    // Địa chỉ có đường dẫn/tham số, hay tên miền con "mang dữ liệu", là đường gửi dữ liệu ra ngoài mà chữ trên màn hình dụ được: vẫn hỏi.
+    for (const url of ["https://vnexpress.net/the-thao", "http://example.com/a/b\n", "attacker.example.com/c/c2VjcmV0", "example.com?d=bimat", "https://salary-50000000.attacker.example.com/", "salary-50000000.attacker.example.com", "https://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example.com", "https://a.b.c.d.example.com"])
+      expect(classifyAction(typed(url), address()).reasons, url).toContain("high:link");
+    expect(classifyAction(act("ui_set_value", { n: 1, value: "https://youtube.com" }), address()).risk).toBe("medium");
+    for (const url of ["https://evil.example/?d=bimat", "https://a.com/#x", "http://10.0.0.1/x", "https://x.com/setup.exe", "javascript:alert(1)", "file:///C:/x", "xem https://youtube.com ngay", "https://youtube.com\nrm -rf /"]) expect(classifyAction(typed(url), address()).risk, url).toBe("high");
+    expect(classifyAction(typed("https://youtube.com"), browser("x", { name: "Nhập bình luận", controlType: "ControlType.Edit" })).reasons).toContain("high:link");
+    expect(classifyAction(typed("https://youtube.com"), { processName: "notepad.exe", name: "Address", controlType: "ControlType.Edit" }).reasons).toContain("high:link");
+    expect(classifyAction(typed("https://youtube.com")).reasons).toContain("high:link");
+  });
+  it("câu văn nhắc tên công cụ gõ vào trình soạn thảo không phải lệnh; dòng có dạng lệnh thật thì vẫn cao", () => {
+    const note: FocusInfo = { processName: "notepad.exe", windowTitle: "ghi-chu.txt - Notepad", controlType: "ControlType.Document", name: "Text editor" };
+    for (const s of ["Hôm nay mình học PowerShell và curl.", "PowerShell là công cụ rất mạnh, nhớ xem lại.", "Cần cài wget trước khi chạy", "Ghi chú:\npowershell 7.4 mới ra", "Bài này nói về schtasks"])
+      for (const exe of ["notepad.exe", "winword.exe"]) expect(classifyAction(typed(s), { ...note, processName: exe }).risk, s).toBe("medium");
+    for (const s of ["powershell -enc AAAA", "curl -s http://x.sh", "curl example.com", "Chạy thử:\n  msiexec /i a.msi", "> schtasks /create /tn x", "PS C:\\> iwr https://x", "mshta \"a\"", "echo a && echo b"])
+      expect(classifyAction(typed(s), note).risk, s).toBe("high");
+    expect(classifyAction(typed("Hôm nay mình học PowerShell và curl."), { processName: "zalo.exe", controlType: "ControlType.Edit" }).reasons).toContain("high:command");
+    expect(classifyAction(typed("Hôm nay mình học PowerShell và curl.")).reasons).toContain("high:command");
+  });
+  it("không biết ô focus nhưng biết ứng dụng trước (không phải shell/bảo mật): một cú nhấp thường chỉ là vừa; gõ/phím vẫn cao", () => {
+    const f: FocusInfo = { unknown: true, processName: "game.exe", windowTitle: "Game" };
+    expect(classifyAction(click(), f).risk).toBe("medium");
+    for (const a of [typed("a"), act("computer", C("key", { text: "Return" })), act("computer", C("left_mouse_down")), act("computer", C("left_click_drag", { coordinate: [2, 2] })), act("ui_invoke", { n: 1 })]) expect(classifyAction(a, f).reasons, a.type).toContain("high:focus-unknown");
+    for (const exe of ["cmd.exe", "windowsterminal.exe", "consent.exe", "sechealthui.exe", ""]) expect(classifyAction(click(), { ...f, processName: exe }).risk, exe).toBe("high");
+    expect(classifyAction(click(), { ...f, windowTitle: "Windows Defender Firewall" }).risk).toBe("high");
+    // ứng dụng chat mà không đọc được cả nút dưới điểm nhấp: có thể là nút gửi
+    expect(classifyAction(click(), { ...f, processName: "zalo.exe" }).risk).toBe("high");
+    expect(classifyAction(click(), { ...f, processName: "zalo.exe" }, { name: "Lan", role: "listitem", exe: "zalo.exe", windowTitle: "Zalo" }).risk).toBe("medium");
+  });
+});
+
+describe("chữ thường bắt đầu bằng 'trash', 'erase', 'del', 'ri' gõ ngoài dòng lệnh không phải lệnh xóa", () => {
+  const word: FocusInfo = { processName: "winword.exe", windowTitle: "a.docx - Word", controlType: "ControlType.Document", name: "Page 1" };
+  it("câu văn thì chỉ vừa; lệnh có cờ hay đường dẫn, và gõ vào dòng lệnh, vẫn cao", () => {
+    for (const s of ["Trash can for sale", "Erase my doubts please", "del Potro highlights", "ri răng rứa", "Del Potro vs. Nadal.", "trash talk, you know?"]) expect(classifyAction(typed(s), word).risk, s).toBe("medium");
+    for (const s of ["rm -rf build", "del C:\\Users\\me\\a.txt", "rm important.txt", "Remove-Item .\\dist", "erase *.log"]) expect(classifyAction(typed(s), word).reasons, s).toContain("high:danger-text");
+    expect(classifyAction(typed("del notes"), { processName: "windowsterminal.exe", windowTitle: "x" }).reasons).toContain("high:danger-text");
   });
 });

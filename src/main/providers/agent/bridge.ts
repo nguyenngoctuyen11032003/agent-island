@@ -51,6 +51,8 @@ export interface ApprovalReq {
   input: Record<string, unknown>;
   timeoutMs: number;
   agent: "claude" | "codex";
+  /** Việc thao tác máy: công cụ chỉ đọc lành tính không hỏi (agentGate). */
+  readAuto?: boolean;
 }
 
 const DENY_MSG = {
@@ -69,7 +71,7 @@ export function askApproval(d: ApprovalDeps, r: ApprovalReq): { verdict: Promise
   const verdict = new Promise<Verdict>((resolve) => {
     try {
       // 1) bộ duyệt của app: mức "full" tự cho phép phần không nguy hiểm; công cụ điều khiển máy: người gác h-cu tự hỏi.
-      if (agentGate(r.level, r.tool, r.input, r.cwd, { cuActive: d.cuActive() }) === "allow") { resolve({ behavior: "allow", auto: true }); return; }
+      if (agentGate(r.level, r.tool, r.input, r.cwd, { cuActive: d.cuActive(), readAuto: r.readAuto }) === "allow") { resolve({ behavior: "allow", auto: true }); return; }
       // 2) quy tắc đã tạo ở island (engine không bao giờ cho phép lệnh nguy hiểm).
       if (d.rule?.({ sessionId: r.sessionId, tool: r.tool, input: r.input, cwd: r.cwd }) === "allow") { resolve({ behavior: "allow", auto: true }); return; }
 

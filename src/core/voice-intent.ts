@@ -1,39 +1,74 @@
 /**
- * Câu trả lời ngắn bằng giọng nói cho một đề xuất đang chờ: "xác nhận" / "ok xác nhận" / "đồng ý" / "thôi". Chỉ nhận câu rất ngắn (≤ 4 từ
- * sau khi bỏ tiểu từ và lời đệm đầu câu) để "không, ý tôi là..." hay một câu hỏi mới không bị hiểu nhầm thành xác nhận/bỏ qua.
+ * Câu trả lời ngắn bằng giọng nói cho một thẻ đang chờ: "xác nhận" / "ừ bạn làm đi" / "đồng ý" / "thôi". Chỉ nhận câu rất ngắn (≤ 5 từ sau khi
+ * bỏ tiểu từ và lời đệm) và khớp TRỌN CÂU, để "không, ý tôi là..." hay một lệnh mới không bị hiểu nhầm thành xác nhận/bỏ qua.
  *
- * Có hai mức chắc chắn:
- *  - explicit: có chính động từ duyệt ("xác nhận", "đồng ý", "duyệt", "làm đi", "thực hiện", "confirm"…) hoặc từ bỏ ("bỏ qua", "hủy"…).
- *    "ok xác nhận" = lời đệm "ok" + động từ duyệt ⇒ explicit.
- *  - yếu: chỉ "ok", "ừ", "được", "có"… (dễ nghe nhầm/nói lửng) ⇒ chỉ đủ để duyệt thẻ an toàn (nhắc việc, hẹn giờ, ghi chú…).
+ * Ba mức chắc chắn của lời đồng ý:
+ *  - strict: đúng chữ "đồng ý" / "xác nhận" / "cho phép" (confirm, approve, allow): duyệt được cả thẻ nguy hiểm của điều khiển máy;
+ *  - explicit: có động từ duyệt ("làm đi", "tiếp tục", "thực hiện"…);
+ *  - weak: chỉ "ok", "ừ", "được", "có"… (dễ nghe nhầm/nói lửng) ⇒ chỉ đủ cho thẻ an toàn (nhắc việc, hẹn giờ, ghi chú, thao tác máy thường).
+ * Câu phủ định hay câu hỏi lại không bao giờ là đồng ý.
  */
-const CONFIRM_EXPLICIT = /^(xác nhận|xác nhấn|đồng ý|duyệt|chấp nhận|chấp thuận|thực hiện|tiến hành|làm đi|làm luôn|chạy đi|chạy luôn|cứ làm|cứ làm đi|cứ chạy|cứ thực hiện|cứ tiến hành|đúng rồi làm đi|confirm|confirmed|approve|approved|do it|go ahead|run it|proceed)( đi| luôn| ngay| ngay đi| luôn đi| cho tôi| cho mình| giúp tôi| giúp mình)?$/;
-const CONFIRM_WEAK = /^(ok|oke|okay|được|được rồi|ừ|ừm|vâng|dạ|có|có làm đi|chắc chắn|đúng rồi|yes|yeah|yep|sure)$/;
-const DISMISS_EXPLICIT = /^(không|không cần|không làm|đừng|đừng làm|thôi|thôi khỏi|thôi không|khỏi|khỏi cần|bỏ qua|bỏ đi|hủy|huỷ|hủy đi|hủy bỏ|dừng|dừng lại|no|nope|no thanks|cancel|skip|stop|never mind|don't|dont)$/;
-/** Lời đệm đầu câu ("ok xác nhận", "ừ làm đi", "vâng đồng ý"): bỏ khi còn từ khác theo sau. */
+const STRICT = /^(?:(?:tôi|mình|em|anh|chị|i) )?(?:đồng ý|xác nhận|xác nhấn|cho phép|confirm|confirmed|approve|approved|allow|allow it|agree|i agree)(?: (gửi|xóa|xoá|gỡ|trả|mua|thanh toán|send|delete|purchase))?(?: (?:đi|luôn|ngay|ngay đi|luôn đi))?(?: (?:giúp tôi|giúp mình))?$/;
+const EXPLICIT = /^(?:duyệt|chấp nhận|chấp thuận|thực hiện|tiến hành|làm đi|làm luôn|triển|triển luôn|chơi luôn|chạy đi|chạy luôn|cứ làm|cứ làm đi|cứ chạy|cứ thực hiện|cứ tiến hành|đúng rồi làm đi|do it|go ahead|run it|proceed)(?: (?:đi|luôn|ngay|ngay đi|luôn đi))?$/;
+/** "tiếp tục": trả lời được thẻ, nhưng ngoài thẻ là LỆNH làm tiếp việc (không phải tiếng "ừ" cho lời đề nghị trước) nên voiceVerdict bỏ qua. */
+const RESUME = /^(?:làm tiếp|tiếp tục|tiếp đi|continue|resume)(?: (?:đi|luôn|ngay))?$/;
+const WEAK = /^(?:ok|oke|okay|được|được rồi|ừ|ừm|vâng|dạ|có|có làm đi|chắc chắn|đúng rồi|yes|yeah|yep|sure)$/;
+/** "ừ được", "ok được rồi": ghép toàn tiếng ưng thuận vẫn chỉ là mức yếu (riêng "rồi" không phải lời đồng ý). */
+const WEAK_WORDS = new Set(["ok", "oke", "okay", "được", "rồi", "ừ", "ừm", "vâng", "dạ", "có", "đúng", "yes", "yeah", "yep", "sure"]);
+const DISMISS = /^(?:không|không cần|không làm|không làm nữa|không đồng ý|không cho phép|từ chối|đừng|đừng làm|đừng làm nữa|đừng (?:gửi|xóa|xoá|gỡ|mua|chạy)(?: nữa)?|thôi|thôi đi|thôi khỏi|thôi không|thôi đừng|thôi đừng làm|thôi bỏ đi|khỏi|khỏi cần|bỏ qua|bỏ đi|hủy|huỷ|hủy đi|huỷ đi|hủy bỏ|huỷ bỏ|dừng|dừng đi|dừng lại|dừng lại đi|thôi dừng|thôi dừng lại|ngừng|ngừng lại|ngưng|no|nope|no thanks|cancel|skip|stop|never mind|dont|dont do it|do not|deny|reject)$/;
+/** Từ chối bằng chữ "dừng/huỷ/stop": ngoài bỏ thẻ còn là muốn dừng việc đang chạy. */
+const STOPS = /^(?:thôi )?(?:dừng|ngừng|ngưng|hủy|huỷ|stop)(?: lại)?(?: đi)?$/;
+/** Lời đệm đầu câu ("ok xác nhận", "ừ làm đi", "được đấy làm đi"): bỏ khi còn từ khác theo sau. */
 const LEAD_ACK = new Set(["ok", "oke", "okay", "ừ", "ừm", "vâng", "dạ", "yes", "yeah", "yep", "sure", "rồi", "thì", "vậy"]);
-const FILLER = new Set(["nhé", "nha", "nhá", "ạ", "à", "please", "nhỉ", "đi mà"]);
+/** Thêm cho lời đồng ý thôi ("được đấy làm đi"); không dùng cho từ chối, kẻo "được không" thành "không". */
+const YES_ACK = new Set([...LEAD_ACK, "được", "đúng"]);
+/** Tiểu từ / tiếng gọi: bỏ ở bất cứ đâu. */
+const FILLER = new Set(["nhé", "nha", "nhá", "ạ", "à", "please", "nhỉ", "đấy", "đó", "bạn", "nè", "chứ", "ơi"]);
+/** "làm giúp mình đi" = "làm đi". */
+const HELP = /(^| )(?:giúp mình|giúp tôi|giúp em|cho mình|cho tôi|cho em|hộ mình|hộ tôi|giùm|dùm)(?= |$)/g;
+/** Câu trả lời cho thẻ là câu ngắn: dài hơn ngần này từ (kể cả lời đệm) thì không xét. */
+const MAX_RAW_WORDS = 8;
 
 /** Hỏi lại ("đồng ý à?", "chạy luôn không"): không phải là duyệt. Gõ không dấu thì "a" thường là "ạ" nên chỉ xét "à". */
 const ASKS_BACK = /[?？]|(?:^|\s)(?:à|hả|hở|không|chưa)(?:\s+(?:ạ|vậy|thế|bạn|nhỉ))*[\s.!…"”]*$/iu;
 
+export type CardReply =
+  | { type: "yes"; level: "weak" | "explicit" | "strict"; /** "đồng ý xóa": chỉ khớp thẻ đúng loại việc đó. */ category?: "send" | "delete" | "purchase"; resume?: boolean }
+  | { type: "no"; stop: boolean };
+
+const CATEGORY: Record<string, "send" | "delete" | "purchase"> = { gửi: "send", send: "send", xóa: "delete", xoá: "delete", gỡ: "delete", delete: "delete", trả: "purchase", mua: "purchase", "thanh toán": "purchase", purchase: "purchase" };
+
+export function cardReply(text: string): CardReply | null {
+  // \b của JS không hiểu chữ có dấu: tách từ rồi bỏ các tiểu từ lịch sự.
+  const norm = text.toLowerCase().normalize("NFC").replace(/['’]/g, "").replace(/[.,!?…;:"“”]/g, " ").replace(/\s+/g, " ").trim().replace(/(^| )ô kê(?= |$)/g, "$1oke");
+  if (!norm || norm.split(" ").length > MAX_RAW_WORDS) return null;
+  const words = norm.replace(/đi mà/g, "đi").replace(HELP, "$1").split(" ").filter((w) => w && !FILLER.has(w));
+  if (!words.length || words.length > 5) return null;
+  const whole = words.join(" ");
+  const after = (acks: ReadonlySet<string>): string => {
+    let i = 0;
+    while (i < words.length - 1 && acks.has(words[i]!)) i++;
+    return words.slice(i).join(" ");
+  };
+  const refusal = after(LEAD_ACK), core = after(YES_ACK);
+  if (DISMISS.test(refusal)) return { type: "no", stop: STOPS.test(refusal) };
+  if (ASKS_BACK.test(text.normalize("NFC"))) return null;
+  const strict = STRICT.exec(core);
+  if (strict) return { type: "yes", level: "strict", ...(strict[1] ? { category: CATEGORY[strict[1]]! } : {}) };
+  if (EXPLICIT.test(core)) return { type: "yes", level: "explicit" };
+  if (RESUME.test(core)) return { type: "yes", level: "explicit", resume: true };
+  if (WEAK.test(whole) || (words.every((w) => WEAK_WORDS.has(w)) && words.some((w) => w !== "rồi"))) return { type: "yes", level: "weak" };
+  return null;
+}
+
 export interface VoiceVerdict { decision: "confirm" | "dismiss"; explicit: boolean }
 
 export function voiceVerdict(text: string): VoiceVerdict | null {
-  // \b của JS không hiểu chữ có dấu: tách từ rồi bỏ các tiểu từ lịch sự ở cuối/đầu.
-  const norm = text.toLowerCase().normalize("NFC").replace(/[.,!?…"'“”]/g, " ").replace(/(^|\s)ô kê(?=\s|$)/g, "$1oke");
-  const words = norm.split(/\s+/).filter((w) => w && !FILLER.has(w));
-  if (!words.length || words.length > 5) return null;
-  const whole = words.join(" ");
-  const lead = [...words];
-  while (lead.length > 1 && LEAD_ACK.has(lead[0]!)) lead.shift();
-  const core = lead.join(" ");
-  if (ASKS_BACK.test(text.normalize("NFC")) && !DISMISS_EXPLICIT.test(core)) return null;
-  if (core.split(" ").length > 4) return null;
-  if (CONFIRM_EXPLICIT.test(core)) return { decision: "confirm", explicit: true };
-  if (DISMISS_EXPLICIT.test(core)) return { decision: "dismiss", explicit: true };
-  if (CONFIRM_WEAK.test(whole)) return { decision: "confirm", explicit: false };
-  return null;
+  const r = cardReply(text);
+  if (!r) return null;
+  if (r.type === "no") return { decision: "dismiss", explicit: true };
+  // "đồng ý xóa" chỉ dành cho thẻ biết rõ loại việc (core/voice-approval.ts).
+  return r.category || r.resume ? null : { decision: "confirm", explicit: r.level !== "weak" };
 }
 
 export function voiceDecision(text: string): "confirm" | "dismiss" | null {

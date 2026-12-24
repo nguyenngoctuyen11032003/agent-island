@@ -68,8 +68,15 @@ describe("XÓA và THANH TOÁN: luôn hỏi trước", () => {
     expect(classifyAction(click, dlg, on("No", "button", "explorer.exe", "Delete File")).risk).toBe("medium"); expect(classifyAction(key("Escape"), dlg).risk).toBe("medium");
     expect(classifyAction(key("Return"), { ...dlg, name: "No" }).risk).toBe("medium");
   });
-  it("Xóa trong Explorer là đưa vào Thùng rác (khôi phục được), Xóa của Máy tính là xóa số: không hỏi thừa", () => {
-    expect(classifyAction(click, null, on("Delete", "button", "explorer.exe", "Tài liệu")).risk).toBe("medium");
+  it("xóa tệp trong File Explorer cũng hỏi (chủ app: xóa tệp/dữ liệu luôn phải hỏi), kể cả phím Delete trên tệp đang chọn", () => {
+    expect(reasons(click, null, on("Delete", "button", "explorer.exe", "Tài liệu"))).toEqual(["high:delete"]);
+    expect(reasons(click, null, on("Xóa", "menuitem", "explorer.exe", ""))).toEqual(["high:delete"]);
+    const files: FocusInfo = { name: "bao-cao.docx", controlType: "ControlType.ListItem", processName: "explorer.exe", windowTitle: "Tài liệu" };
+    for (const k of ["Delete", "ctrl+d"]) expect(reasons(key(k), files), k).toEqual(["high:delete"]);
+    expect(reasons(key("Delete"), { ...files, controlType: "ControlType.DataItem", processName: "olk.exe" })).toEqual(["high:delete"]);
+    for (const f of [{ ...files, controlType: "ControlType.Edit" }, { name: "Text", controlType: "ControlType.Document", processName: "notepad.exe", windowTitle: "a" }]) expect(classifyAction(key("Delete"), f).risk, f.controlType).toBe("medium");
+  });
+  it("Xóa của Máy tính là xóa số: không hỏi thừa", () => {
     expect(classifyAction(click, null, on("Xóa", "button", "applicationframehost.exe", "Máy tính")).risk).toBe("medium");
     expect(classifyAction(click, null, on("Clear", "button", "calculatorapp.exe", "Calculator")).risk).toBe("medium");
     expect(classifyAction(click, null, on("Xóa tìm kiếm", "button", "chrome.exe", "x")).risk).toBe("medium");
@@ -134,5 +141,86 @@ describe("GỬI trong trình duyệt và ứng dụng chat ít gặp", () => {
   it("không hỏi thừa ở nút: tên giống nhưng không phải trả tiền/gửi", () => {
     for (const t of [on("Reply", "button", "olk.exe", "Hộp thư - Outlook"), on("Trả lời", "button", "chrome.exe", "Hộp thư đến - Gmail - Google Chrome"), on("Lịch sử thanh toán", "hyperlink", "chrome.exe", "Shop"), on("Xác nhận", "button", "notepad.exe", "a"), on("", "button", "chrome.exe", "Google"), on("Lan", "listitem", "zalo.exe", "Zalo"), on("", "edit", "zalo.exe", "Zalo"), on("Muahahaha", "button", "chrome.exe", "x"), on("Payments", "hyperlink", "chrome.exe", "x")])
       expect(classifyAction(click, null, t).risk, `${t.name} ${t.exe}`).toBe("medium");
+  });
+});
+
+describe("GỠ ứng dụng, định dạng ổ, đặt lại máy: luôn hỏi trước", () => {
+  const settings = (n: string, role = "button") => on(n, role, "applicationframehost.exe", "Cài đặt");
+  it("nhãn không lẫn được thì hỏi ở mọi cửa sổ (vi/en)", () => {
+    for (const n of ["Uninstall", "Uninstall Zalo", "Uninstall/Change", "Gỡ cài đặt", "Gỡ cài đặt Zalo", "Gỡ bỏ", "Gỡ ứng dụng", "Reset this PC", "Reset PC", "Đặt lại máy tính này", "Format disk", "Định dạng ổ đĩa", "Delete Volume...", "Remove from Chrome…", "Gỡ bỏ khỏi Chrome", "Remove everything", "Factory reset", "Khôi phục cài đặt gốc"]) {
+      expect(reasons(click, null, on(n, "menuitem", "explorer.exe", "")), n).toEqual(["high:delete"]);
+      expect(reasons(act("ui_invoke", { name: "x" }), null, on(n)), n).toEqual(["high:delete"]);
+    }
+  });
+  it("đưa vào Thùng rác và xóa dữ liệu là xóa: hỏi", () => {
+    for (const n of ["Empty the Recycle Bin", "Move to Recycle Bin", "Chuyển vào Thùng rác", "Move to Trash", "Move to Bin", "Clear data", "Xóa dữ liệu", "Xoá dữ liệu", "Clear browsing data", "Xóa dữ liệu duyệt web"])
+      expect(reasons(click, null, on(n, "button", "chrome.exe", "Cài đặt - Google Chrome")), n).toEqual(["high:delete"]);
+  });
+  it("trình gỡ tự vẽ: bấm vào nút không đọc được tên vẫn hỏi; ứng dụng thường thì không", () => {
+    const f: FocusInfo = { processName: "unins000.exe", windowTitle: "Zalo Uninstall", controlType: "ControlType.Window" };
+    for (const t of [on("", "button", "unins000.exe", "Zalo Uninstall"), on("", "pane", "au_.exe", "Zalo"), null]) expect(reasons(click, f, t), t?.role ?? "null").toContain("high:delete");
+    expect(reasons(click, { processName: "game.exe", windowTitle: "Game" }, on("", "button", "game.exe", "Game"))).toEqual(["medium"]);
+    expect(reasons(click, null, on("Cancel", "button", "unins000.exe", "Zalo Uninstall"))).toEqual(["medium"]);
+  });
+  it("chữ mơ hồ chỉ hỏi khi cửa sổ cho biết đó là gỡ/định dạng/đặt lại", () => {
+    for (const t of [settings("Remove"), settings("Gỡ"), settings("Đặt lại"), settings("Reset"), on("Remove", "button", "systemsettings.exe", "Settings"), on("Remove", "button", "explorer.exe", "Programs and Features"),
+      on("Start", "button", "explorer.exe", "Format USB Drive (E:)"), on("Bắt đầu", "button", "explorer.exe", "Định dạng Ổ đĩa (E:)"), on("OK", "button", "explorer.exe", "Format USB Drive (E:)"),
+      on("Format...", "menuitem", "explorer.exe", ""), on("Định dạng…", "menuitem", "explorer.exe", "This PC"), on("Format", "menuitem", "mmc.exe", "Disk Management"),
+      on("Yes", "button", "unins000.exe", "Zalo Uninstall"), on("Có", "button", "zalo.exe", "Gỡ cài đặt Zalo"), on("Next", "button", "au_.exe", "Zalo"), on("Remove", "button", "setup.exe", "App Setup"),
+      on("Keep my files", "button", "systemreset.exe", "Reset this PC")])
+      expect(reasons(click, null, t), `${t.name} | ${t.exe} | ${t.windowTitle}`).toEqual(["high:delete"]);
+  });
+  it("menu Định dạng của Word, nút Cài đặt, nút Start/Reset của ứng dụng thường, trang web nói về gỡ cài đặt: không hỏi thừa", () => {
+    for (const t of [on("Format", "menuitem", "winword.exe", "a.docx - Word"), on("Định dạng", "menuitem", "winword.exe", "a.docx - Word"), on("Cài đặt", "button", "chrome.exe", "Google"), on("Cài đặt", "button", "notepad.exe", "a"),
+      on("Start", "button", "obs64.exe", "OBS"), on("Bắt đầu", "button", "chrome.exe", "Trò chơi"), on("Reset", "button", "chrome.exe", "Form"), on("Đặt lại", "button", "paint.exe", "Paint"), on("Remove", "button", "chrome.exe", "Giỏ hàng - Shop"),
+      on("Gỡ lỗi", "menuitem", "code.exe", "a.ts"), on("Gỡ ghim khỏi Start", "menuitem", "explorer.exe", ""), on("Gỡ bỏ định dạng", "button", "winword.exe", "a"), on("Uninstalled apps", "hyperlink", "chrome.exe", "x"),
+      on("OK", "button", "chrome.exe", "How to uninstall Zalo - Google Chrome"), on("Yes", "button", "notepad.exe", "uninstall.ps1 - Notepad"), on("Advanced settings", "button", "systemsettings.exe", "Settings")])
+      expect(classifyAction(click, null, t).risk, `${t.name} | ${t.exe} | ${t.windowTitle}`).toBe("medium");
+  });
+  it("Enter/dấu cách trên nút hoặc trong hộp thoại gỡ cũng hỏi", () => {
+    const btn = (name: string, exe: string, windowTitle: string): FocusInfo => ({ name, controlType: "ControlType.Button", processName: exe, windowTitle });
+    for (const k of ["Return", "space"]) {
+      expect(reasons(key(k), btn("Uninstall", "explorer.exe", "x")), k).toEqual(["high:delete"]);
+      expect(reasons(key(k), btn("Remove", "systemsettings.exe", "Settings")), k).toEqual(["high:delete"]);
+    }
+    expect(reasons(key("Return"), btn("Yes", "unins000.exe", "Zalo Uninstall"))).toEqual(["high:delete"]);
+    expect(reasons(key("Return"), { name: "", controlType: "ControlType.Window", processName: "au_.exe", windowTitle: "Zalo Uninstall" })).toEqual(["high:delete"]);
+    expect(reasons(key("Return"), { name: "Zalo", controlType: "ControlType.ListItem", processName: "explorer.exe", windowTitle: "Programs and Features" })).toEqual(["high:delete"]);
+    expect(classifyAction(key("Return"), btn("No", "unins000.exe", "Zalo Uninstall")).risk).toBe("medium");
+    expect(classifyAction(key("Return"), { name: "", controlType: "ControlType.Document", processName: "notepad.exe", windowTitle: "uninstall.ps1 - Notepad" }).risk).toBe("medium");
+    expect(classifyAction(key("Return"), btn("Remove", "chrome.exe", "Shop")).risk).toBe("medium");
+  });
+  it("nhấp đúp một chương trình trong Programs and Features hoặc lối tắt gỡ; mở ứng dụng gỡ bằng tên; bộ cài thì hỏi vì chạy chương trình", () => {
+    const dbl = act("computer", { action: "double_click", coordinate: [1, 1] });
+    expect(reasons(dbl, null, on("Zalo", "listitem", "explorer.exe", "Programs and Features"))).toEqual(["high:delete"]);
+    expect(reasons(dbl, null, on("Uninstall Zalo", "listitem", "explorer.exe", "Start Menu"))).toEqual(["high:delete"]);
+    for (const n of ["Uninstall Zalo", "Gỡ cài đặt Zalo"]) expect(classifyAction(act("open_app", { name: n }), null).reasons, n).toEqual(["high:delete"]);
+    for (const n of ["Install", "Cài đặt", "Cài đặt ngay"]) expect(reasons(click, null, on(n, "button", "zalosetup.exe", "Zalo Setup")), n).toEqual(["high:exec"]);
+  });
+});
+
+describe("nút trả tiền/xóa/ghi đè mà mức chỉ hỏi việc cao từng để lọt", () => {
+  const web = (name: string, windowTitle: string, role = "button") => on(name, role, "chrome.exe", windowTitle);
+  it("mua, đăng ký gói, quyên góp, chuyển tiền", () => {
+    for (const n of ["Buy", "Mua", "Purchase", "Subscribe", "Subscribe now", "Start membership", "Start your free trial", "Donate", "Donate now", "Transfer", "Transfer funds", "Upgrade now", "Upgrade to Pro", "Buy Premium", "Mua gói", "Mua khóa học", "Nâng cấp ngay", "Quyên góp", "Ủng hộ ngay"])
+      expect(reasons(click, null, web(n, "Shop - Google Chrome")), n).toEqual(["high:purchase"]);
+    expect(reasons(click, null, on("Purchase", "button", "steamwebhelper.exe", "Steam"))).toEqual(["high:purchase"]);
+  });
+  it("xóa dữ liệu, gỡ tất cả, xác nhận xóa tài khoản/kho, bỏ thay đổi", () => {
+    for (const n of ["Delete data", "Delete browsing data", "Remove all", "Delete all data", "Clear history", "Xóa lịch sử", "I understand, delete this repository", "Yes, delete my account", "I understand the consequences, delete this repository", "Delete my account", "Delete 3 items", "Delete selected", "Xóa mục đã chọn", "Don't Save", "Don’t save", "Không lưu", "Discard", "Discard changes", "Discard All Changes", "Bỏ thay đổi", "Replace the file in the destination", "Replace the files in the destination", "Thay thế tệp ở đích", "Thay thế các tệp trong đích"])
+      expect(reasons(click, null, on(n, "button", "notepad.exe", "a")), n).toEqual(["high:delete"]);
+  });
+  it("Remove trên trang tiện ích của Chrome/Edge; hộp xác nhận ghi đè tệp", () => {
+    for (const title of ["Extensions - Google Chrome", "Tiện ích - Google Chrome", "Extensions - Profile 1 - Microsoft​ Edge", "Tiện ích mở rộng - Cốc Cốc"])
+      expect(reasons(click, null, web("Remove", title)), title).toEqual(["high:delete"]);
+    for (const [n, title] of [["Yes", "Confirm Save As"], ["Có", "Xác nhận Lưu dưới dạng"], ["Yes", "Confirm File Replace"], ["Replace", "Confirm Save As"]] as const)
+      expect(reasons(click, null, on(n, "button", "notepad.exe", title)), `${n} ${title}`).toEqual(["high:delete"]);
+    expect(reasons(key("Return"), { name: "Yes", controlType: "ControlType.Button", processName: "notepad.exe", windowTitle: "Confirm Save As" })).toEqual(["high:delete"]);
+    expect(classifyAction(key("Return"), { name: "No", controlType: "ControlType.Button", processName: "notepad.exe", windowTitle: "Confirm Save As" }).risk).toBe("medium");
+    expect(classifyAction(click, null, on("No", "button", "notepad.exe", "Confirm Save As")).risk).toBe("medium");
+  });
+  it("không hỏi thừa: nút và chữ gần giống nhưng vô hại", () => {
+    for (const t of [web("Remove", "Giỏ hàng - Shop"), web("Save", "Extensions - Google Chrome"), web("Mua sắm", "Shop", "tabitem"), web("Buyer guide", "Shop"), web("Upgrade guide", "Docs"), web("Subscriptions", "YouTube"), web("Delete filter help", "x"), web("Purchase history", "x"), web("Xóa bộ lọc", "x"), on("Lưu", "button", "notepad.exe", "a")])
+      expect(classifyAction(click, null, t).risk, `${t.name} | ${t.windowTitle}`).toBe("medium");
   });
 });

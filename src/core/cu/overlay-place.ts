@@ -3,6 +3,10 @@ export interface Rect { x: number; y: number; width: number; height: number }
 export type Corner = "top-right" | "bottom-right" | "bottom-left" | "top-left";
 export const OVERLAY_MARGIN = 12;
 export const AVOID_PAD = 32;
+/** Kích thước cửa sổ overlay (DIP, cỡ chữ 100%). Cửa sổ trong suốt BẰNG ĐÚNG thẻ: không chừa lề, không bóng đổ (bóng bị cắt ở mép sẽ thành khung đen).
+ *  `ask` là thẻ duyệt có ô xem trước; thẻ không có ô xem trước thấp hơn 40 (main/cu/overlay.ts cộng thêm theo nội dung). */
+export const OVERLAY_WIDTH = 320;
+export const OVERLAY_HEIGHT = { hidden: 0, pill: 64, stopped: 48, paused: 52, propose: 80, ask: 200 } as const;
 const ORDER: readonly Corner[] = ["top-right", "bottom-right", "bottom-left", "top-left"];
 
 export function cornerRect(area: Rect, size: { width: number; height: number }, corner: Corner, margin = OVERLAY_MARGIN): Rect {

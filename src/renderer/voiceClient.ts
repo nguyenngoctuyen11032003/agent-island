@@ -9,7 +9,7 @@ import { orbAudio } from "./orbAudio";
 
 export type VoiceState = "idle" | "listening" | "transcribing";
 export interface MicPrefs { mic: string; noise: boolean }
-export interface TranscribeReply { ok: boolean; text?: string; message?: string; ms?: number; model?: string; gpu?: boolean; speechMs?: number }
+export interface TranscribeReply { ok: boolean; text?: string; message?: string; ms?: number; model?: string; gpu?: boolean; speechMs?: number; /** Nghe không chắc (nhỏ/xa/đoán/dài bất thường): hỏi lại thay vì tự làm. */ lowTrust?: boolean; /** lowTrust chỉ vì câu dài. */ longOnly?: boolean }
 
 function wav16(chunks: Float32Array[], rate: number): ArrayBuffer {
   const n = chunks.reduce((a, c) => a + c.length, 0);
@@ -64,6 +64,11 @@ function listenForVad() {
 let voiceLevel = 0;
 
 const MAX_MS = 30_000;
+/**
+ * Lượt một câu tự mở mic: lấy lại đoạn trong lúc chờ tiếng bíp để người nói sớm không mất âm đầu.
+ * Ngắn hơn 192 ms (mức tối thiểu để tính là "đang nói" khi chưa có Silero) nên tiếng bíp một mình không mở lượt nói.
+ */
+const PRE_OWN_MS = 140;
 /** Bộ đệm của phiên mic giữ ngần này âm thanh gần nhất (đủ cho trường hợp nói chen, xem core/preroll.ts). */
 const KEEP_MS = 4000;
 
@@ -255,7 +260,7 @@ export function MicLevel({ store, children }: { store: LevelStore; children: (le
 /**
  * Thu giọng nói khi bạn bấm nút rồi nhận dạng trên máy.
  */
-export function useVoice(onText: (text: string) => void, onProblem: (msg: string) => void) {
+export function useVoice(onText: (text: string, meta?: { lowTrust: boolean; longOnly?: boolean }) => void, onProblem: (msg: string) => void) {
   const [state, setState] = useState<VoiceState>("idle");
   // Mức mic đổi ~12 lần/giây: để ở kho riêng, chỉ phần vẽ mức âm đăng ký (MicLevel), không render lại cả màn trợ lý.
   const [levelStore] = useState(createLevelStore);
@@ -301,7 +306,7 @@ export function useVoice(onText: (text: string) => void, onProblem: (msg: string
       }
       let h: RecordHandle;
       const gate = new LevelGate();
-      try { h = await record(prefs, (l) => { const v = gate.push(l, performance.now()); if (v !== null) levelStore.set(v); }, { session: live ?? own, preMs: live ? opts.preMs : 0, smart: !!live || opts.smart === true, speculate: speculateOn() ? (wav) => window.island.invoke<TranscribeReply>("voice:transcribe", wav) : undefined }); }
+      try { h = await record(prefs, (l) => { const v = gate.push(l, performance.now()); if (v !== null) levelStore.set(v); }, { session: live ?? own, preMs: live ? opts.preMs : PRE_OWN_MS, smart: !!live || opts.smart === true, speculate: speculateOn() ? (wav) => window.island.invoke<TranscribeReply>("voice:transcribe", wav) : undefined }); }
       catch { if (!stale()) onProblem(problemTexts.micDenied); return; }
       if (stale()) { h.cancel(); return; }
       opening.current = false;
@@ -319,7 +324,7 @@ export function useVoice(onText: (text: string) => void, onProblem: (msg: string
       if (stale()) return;
       setState("idle");
       if (!r.ok) onProblem(r.message ?? "Voice error");
-      else if (r.text) onText(r.text);
+      else if (r.text) { if (r.lowTrust) onText(r.text, { lowTrust: true, ...(r.longOnly ? { longOnly: true } : {}) }); else onText(r.text); }
       else onProblem(problemTexts.noSpeech);
     } finally { own?.close(); if (!stale()) { busy.current = false; opening.current = false; } }
   }, [onText, onProblem]);

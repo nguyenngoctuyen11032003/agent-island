@@ -158,9 +158,9 @@ const RESUMED_MSG = "The user took over the mouse or keyboard for a moment and h
 /** Chỉ đọc màn hình/cửa sổ: sau khi người dùng chọn Tiếp tục thì chạy luôn được (chưa từng dựa vào trạng thái trước lúc tạm dừng). */
 const READ_ONLY = new Set<CuAction["type"]>(["screenshot", "cursor_position", "zoom", "list_windows", "ui_elements", "read_text", "wait_for", "wait"]);
 const GONE_MSG: Record<string, string> = {
-  "no-session": "No computer-control session is active. The user has to start one in Agent Island. Do not retry.",
+  "no-session": "No computer-control session is active (it was stopped, or was never opened). Do not retry; tell the user in one sentence. Asking again opens a new one, or they can start it in Agent Island.",
   stopped: "The computer-control session was stopped by the user or by a safety rule. Do not retry; tell the user.",
-  expired: "The computer-control session has expired. Do not retry; tell the user (they can start a new session).",
+  expired: "The computer-control session has expired. Do not retry; tell the user (asking again opens a new one, or they can start it in Agent Island).",
   paused: PAUSE_MSG,
 };
 
@@ -248,7 +248,9 @@ export function createGuard(d: GuardDeps): Guard {
     // Ứng dụng sẽ nhận thao tác: cửa sổ dưới điểm nhấp nếu biết, không thì cửa sổ đang nhận phím. Không biết ô nào nhận phím đã là rủi ro cao (luôn hỏi).
     const place = (): { exe: string; title: string } => target?.drop ? { exe: target.drop.exe, title: target.drop.windowTitle } : (target?.exe ? { exe: target.exe, title: target.windowTitle } : { exe: exeOf(focus), title: focus?.windowTitle ?? "" });
     const key = (): string => { const p = place(); return p.exe ? appKey(p.exe, p.title) : ""; };
-    const newApp = (): boolean => needsFocus && a.risk.risk === "medium" && key() !== "" && !apps(sess).has(key());
+    // Thẻ "ứng dụng mới" chỉ còn ở mức hỏi từng việc (giữ duyệt gộp trong đúng ứng dụng). Mức chỉ hỏi việc cao không hỏi, kể cả ứng dụng chat: chủ máy chỉ muốn
+    // hỏi việc nguy hiểm. Gửi (nút Gửi, Enter trong ô chat, nút không tên, kéo tệp sang) vẫn là high:send/high:drop và thẻ nêu người nhận.
+    const newApp = (): boolean => sess.level === "ask-medium" && needsFocus && a.risk.risk === "medium" && key() !== "" && !apps(sess).has(key());
     let decision = needsApproval(a.risk.risk, sess.level as SessionLevel);
     if (decision === "ask" && o.blanket && a.risk.risk === "medium") decision = "run";
     let first = decision === "run" && newApp();
@@ -493,7 +495,8 @@ export function createGuard(d: GuardDeps): Guard {
     let afterPause = false;
     if (sess && d.resumed && !sess.canExecute(d.now()).ok && sess.state === "paused") {
       const v = await d.resumed(signal);
-      if (signal?.aborted) return fail("cancelled", CANCELLED_MSG);
+      // "ended" mà phiên vẫn mở và hết tạm dừng = việc đã giao lời gọi này đã xong (phiên nghỉ): không được chạy nó nữa.
+      if (signal?.aborted || (v === "ended" && sess.canExecute(d.now()).ok)) return fail("cancelled", CANCELLED_MSG);
       afterPause = v === "resumed";
     }
     if (afterPause) holding = false; // lúc tạm dừng mọi nút đã được nhả

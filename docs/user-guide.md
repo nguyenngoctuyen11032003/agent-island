@@ -48,7 +48,9 @@ Trên Windows, Codex chạy hook qua PowerShell. Hook ghi vào `hooks.json` có 
 - Trợ lý chạy CLI trong thư mục trung lập `~/.agent-island/assistant-cwd`, không có công cụ ghi hay chạy lệnh:
   - Claude: tắt tool và MCP;
   - Codex: sandbox read-only, `approval_policy=never`. Lưu ý: sandbox read-only của Codex vẫn **đọc** được tệp ngoài thư mục đó.
-- Trợ lý chỉ **đề xuất** hành động (nhắc việc, hẹn giờ, ghi chú, mở app, giao việc). Hành động chỉ chạy khi bạn bấm **Xác nhận** trên thẻ.
+- Việc bạn nhờ bằng tin nhắn hoặc giọng nói (nhắc việc, hẹn giờ, ghi chú, mở app, giao việc, thao tác trên máy) chạy ngay khi **Tự làm khi được giao** đang bật (mặc định). Đề xuất không có gốc trong lời của bạn (ví dụ do thư hay trang web xúi) vẫn là thẻ chờ bạn bấm **Xác nhận**. Thao tác trên máy thì phiên Điều khiển máy tự mở theo yêu cầu đó (tắt được ở cài đặt Điều khiển máy); việc nguy hiểm vẫn hỏi.
+- **Nghe không chắc thì không tự làm:** câu nhỏ, ở xa, nhận dạng yếu hoặc dài bất thường (hay gặp khi ti vi đang mở) chỉ hiện thẻ và trợ lý nói rõ là chưa làm. Lượt do chính bạn bấm phím mở thì câu chỉ dài thôi vẫn được tin.
+- **Trả lời thẻ bằng giọng nói**: khi có thẻ đang chờ, nói "đồng ý" hoặc "thôi". Gửi, xóa và trả tiền phải nói kèm loại việc: "đồng ý gửi", "đồng ý xóa", "đồng ý mua". Lệnh nguy hiểm khác và thẻ giao việc phải nói rõ "đồng ý", "xác nhận" hoặc "cho phép". Thẻ mật khẩu, UAC, bảo mật, thẻ quyền bị đánh dấu nguy hiểm hoặc chạm bí mật, công cụ ngoài (MCP) có gửi hoặc xóa, và khi nhiều thẻ quyền cùng chờ thì chỉ bấm nút. "Tiếp tục" chỉ trả lời thẻ tạm dừng. Nếu yêu cầu gần nhất là bằng giọng, trợ lý tự mở một lượt nghe, trừ thẻ mở phiên điều khiển và các thẻ mà một tiếng "đồng ý" trơn là đủ để chạy lệnh hay giao việc (bạn tự bấm mic rồi nói). Chỉ nói được khi khung trợ lý còn đang mở hoặc đang nói trực tiếp: island đã thu về viên thì bấm nút trên thẻ.
 
 ## Dùng island
 
@@ -67,7 +69,7 @@ Trên Windows, Codex chạy hook qua PowerShell. Hook ghi vào `hooks.json` có 
   - **Nhảy tới phiên cần bạn:** phím tắt toàn cục (mặc định Ctrl+Alt+Shift+J; đổi ở Cài đặt › Phím tắt) đưa terminal của phiên chờ lâu nhất lên. Windows Terminal chọn đúng tab qua UI Automation; terminal khác chỉ đưa cửa sổ lên. Khi không chắc đúng tab, app KHÔNG đánh dấu "đã xem", báo một thông báo nhỏ và cho chép tên phiên.
   - **Chuông:** tối đa một tiếng mỗi 2 giây dù nhiều phiên cùng xong; tin quan trọng chỉ bị hoãn chứ không mất.
 - **Trợ lý biết các agent của bạn:** hỏi "agent nào đang cần tôi?" thì trợ lý thấy mọi phiên cần bạn trước. **Bộ nhớ trợ lý** (Cài đặt › Trợ lý) TẮT mặc định, chỉ lưu những gì bạn tự thêm (tối đa 50 mục × 300 ký tự, mã hoá trên máy). Mỗi lượt làm việc có giới hạn bước và thời gian (mặc định 120 bước / 45 phút) và báo cáo một phần khi chạm giới hạn.
-- **Điều khiển máy** (tắt mặc định, bạn tự bắt đầu phiên): có thêm công cụ đọc/ghi clipboard, chờ một phần tử xuất hiện, bấm/điền qua UI Automation, đọc chữ. Lệnh nguy hiểm vẫn luôn hỏi, phím dừng khẩn cấp vẫn hoạt động, và khi dừng app nhả mọi phím đang giữ.
+- **Điều khiển máy** (tắt mặc định; bật rồi thì phiên mở khi bạn bấm Bắt đầu, hoặc tự mở khi bạn nhờ một việc cần thao tác máy, tắt tự mở được): có thêm công cụ đọc/ghi clipboard, chờ một phần tử xuất hiện, bấm/điền qua UI Automation, đọc chữ. Lệnh nguy hiểm vẫn luôn hỏi, phím dừng khẩn cấp vẫn hoạt động, và khi dừng app nhả mọi phím đang giữ. Mức mặc định chỉ hỏi việc nguy hiểm (gỡ, xóa, định dạng, gửi, trả tiền, mật khẩu và bảo mật, dòng lệnh, liên kết đáng ngờ). Việc xong thì phiên nghỉ: chạm chuột không làm nó tạm dừng.
 - **Phím tắt** (đổi ở Cài đặt › Phím tắt). Bộ mặc định tránh các phím Windows và ứng dụng phổ biến đã dùng (Alt+Space, Ctrl+Shift+A, Ctrl+Alt+L…):
 
   | Việc | Mặc định |

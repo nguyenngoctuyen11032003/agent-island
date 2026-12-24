@@ -123,7 +123,7 @@ export function realExecutorDeps(helper: ExecutorDepsHelper, alive: () => boolea
     now: Date.now,
     findApp: (name) => findApp(name, launcherIndex.apps),
     openShortcut: (p) => shell.openPath(p),
-    spawnBuiltin: (exe) => { const c = spawn(exe, [], { detached: true, stdio: "ignore", windowsHide: false }); c.on("error", () => { /* không có ứng dụng */ }); c.unref(); },
+    spawnBuiltin: (exe, args) => { const c = spawn(exe, [...(args ?? [])], { detached: true, stdio: "ignore", windowsHide: false }); c.on("error", () => { /* không có ứng dụng */ }); c.unref(); },
     sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
     clipboard: {
       // Bản copy mà nguồn đánh dấu riêng tư (trình quản lý mật khẩu) hoặc không xác định được → KHÔNG đọc nội dung.

@@ -19,7 +19,7 @@ export const appLabelOf = (target: string): string | null => (target.startsWith(
 /** Thuần (test được). Tên khớp chắc với ứng dụng → ứng dụng; có tệp khớp → tệp; cuối cùng mới tới ứng dụng khớp vừa. */
 export function pickOpenTarget(query: string, apps: readonly AppCandidate[], files: readonly Entry[]): string | undefined {
   const usable = apps.filter((a) => !isShellLikeApp(a.label));
-  const m = matchApp(query, usable);
+  const m = matchApp(query, usable, { generic: true });
   if (m?.confidence === "high") return APP + m.app.label;
   const file = searchEntries(files, query, { limit: 5 }).find((f) => !isBlockedOpenPath(f.path));
   return file?.path ?? (m ? APP + m.app.label : undefined);
@@ -34,7 +34,7 @@ export async function openAppByLabel(label: string): Promise<boolean> {
   if (!m) return false;
   if (m.kind === "shortcut") return !(await shell.openPath(m.path));
   return new Promise((resolve) => {
-    const c = spawn(m.exe, [], { detached: true, stdio: "ignore", windowsHide: false });
+    const c = spawn(m.exe, [...(m.args ?? [])], { detached: true, stdio: "ignore", windowsHide: false });
     c.once("error", () => resolve(false));
     c.once("spawn", () => { c.unref(); resolve(true); });
   });
