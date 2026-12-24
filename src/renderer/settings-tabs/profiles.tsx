@@ -17,13 +17,16 @@ import type { SettingsTabDef, SettingsTabProps } from "./types";
 function ProfilesSettingsPage({ lang, setMsg, settings, ctx }: SettingsTabProps) {
   const t = useMemo(() => makeTp(lang), [lang]);
   const p = usePrefs();
-  if (p.status === "loading") return <Group title={t("page")}><Skeleton rows={3} label={t("s_loading")} /><Row note title={t("s_loading")} /></Group>;
-  if (p.status === "error") {
-    return <Group title={t("page")}><ErrorState title={t("s_loadFail")} retryLabel={t("retry")} onRetry={p.reload} /></Group>;
-  }
+  // Một khung bọc cố định cho cả ba trạng thái: đổi từ khung chờ sang nội dung không chạy lại hoạt ảnh vào trang (`.pane > *`).
   return (
-    <ProfilesSettingsView lang={lang} settings={p.settings} profiles={p.profiles} actions={profile} setMsg={setMsg} hotkeyFailed={ctx.d.hotkeyFailed} otherHotkeys={profileOtherHotkeys(settings, lang === "vi")}
-      onChanged={(next) => { if (next) p.accept(next); p.reload(); }} />
+    <div className="prf-host" aria-busy={p.status === "loading" || undefined}>
+      {p.status === "loading" ? <Group title={t("page")}><Skeleton rows={3} label={t("s_loading")} /><Row note title={t("s_loading")} /></Group>
+        : p.status === "error" ? <Group title={t("page")}><ErrorState title={t("s_loadFail")} retryLabel={t("retry")} onRetry={p.reload} /></Group>
+        : (
+          <ProfilesSettingsView lang={lang} settings={p.settings} profiles={p.profiles} actions={profile} setMsg={setMsg} hotkeyFailed={ctx.d.hotkeyFailed} otherHotkeys={profileOtherHotkeys(settings, lang === "vi")}
+            onChanged={(next) => { if (next) p.accept(next); p.reload(); }} />
+        )}
+    </div>
   );
 }
 

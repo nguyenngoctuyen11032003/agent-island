@@ -24,12 +24,13 @@ export const MIN_FS = 8;
 /** Con số nằm trong hình có đường kính cố định (vòng đếm, huy hiệu dock) và chữ cái thay ảnh bìa nhạc (là hình, không phải chữ để đọc) có trần cỡ chữ để không tràn khỏi hình: không xét luật unscaled. */
 export const CAPPED = ["ros-n", "badge-n", "rr-n", "inb-badge", "cover"];
 /** Phần đệm bớt đi so với chữ (sp-3) khi một hình bo tròn đồng tâm nằm ở đầu viên. */
-export const ROUND_END = { "ros-ring": 6, "inb-pill": 6, "ros-chip": 4, cover: 6, "app-icon": 6, "src-ic": 6 };
+export const ROUND_END = { "ros-ring": 6, "inb-pill": 6, "ros-chip": 6, cover: 6, "app-icon": 6, "src-ic": 6, "pill-lead": 6, "pill-sender": 6 };
 /** Luật khoảng cách theo lớp của hàng (bộ chọn đơn giản: tên lớp). `max` = khoảng cách tối đa giữa hai mục liền kề. */
 export const RULES = [
-  // Một icon: icon agent ở một đầu, vòng số ở đầu kia (PILL.minBusy = 92 px) nên khoảng giữa rộng hơn; vẫn có trần để viên không thưa trở lại. Phải đứng trước "pill".
-  { cls: "has-lead", min: 4, max: 34 },
-  { cls: "pill", min: 4, max: 20 },
+  // Một icon: icon nơi agent chạy ở một đầu, vòng số ở đầu kia của viên 112 px (112 − 2×6 − 2×24 = 52; hình agent 16 px trong ô 24 thì 56). Phải đứng trước "pill".
+  { cls: "has-lead", min: 4, max: 56 },
+  // `pairMax`: hàng đúng HAI mục đứng ở hai đầu viên 112 px (vòng + trăng: 112 − 6 − 12 − 24 − 14 = 56). Ba mục trở lên thì phải dồn sát.
+  { cls: "pill", min: 4, max: 20, pairMax: 58 },
   { cls: "ros-badge", min: 2, max: 10 },
   { cls: "pl", min: 3, max: 14 },
   { cls: "pr", min: 3, max: 14 },
@@ -130,7 +131,8 @@ export function findGaps(nodes, ix = index(nodes)) {
         if (bare(p) && bare(q)) continue;
         const min = rule?.min ?? MIN_GAP;
         if (gap < min && gap >= -0.5 && !n.okGap && !p.okGap && !q.okGap) out.push({ kind: "tight", where, gap: +gap.toFixed(1), min, ids: [p.id, q.id] });
-        if (rule && gap > rule.max && !n.okGap) out.push({ kind: "wide", where, gap: +gap.toFixed(1), max: rule.max, ids: [p.id, q.id] });
+        const max = rule && row.length === 2 && rule.pairMax ? rule.pairMax : rule?.max;
+        if (rule && gap > max && !n.okGap) out.push({ kind: "wide", where, gap: +gap.toFixed(1), max, ids: [p.id, q.id] });
       }
     }
   }

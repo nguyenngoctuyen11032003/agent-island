@@ -14,7 +14,8 @@ export function attachClickRescue(win: BrowserWindow): void {
       const p = screen.getCursorScreenPoint(), b = win.getContentBounds();
       return { x: p.x - b.x, y: p.y - b.y };
     },
-    send: (type, p, button) => { if (!win.isDestroyed()) win.webContents.sendInputEvent({ type, x: p.x, y: p.y, button, clickCount: 1 }); },
+    // globalX/globalY: thiếu thì pointerdown mang screenX = 0 và cú nhích chuột kế tiếp trên Orb bị tính là kéo.
+    send: (type, p, button) => { if (win.isDestroyed()) return; const b = win.getContentBounds(); win.webContents.sendInputEvent({ type, x: p.x, y: p.y, globalX: Math.round(b.x + p.x), globalY: Math.round(b.y + p.y), button, clickCount: 1 }); },
     defer: (fn) => { setTimeout(fn, WAIT_MS); },
   });
   win.hookWindowMessage(WM_MOUSEACTIVATE, (_wParam, lParam) => {

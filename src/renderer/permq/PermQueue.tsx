@@ -4,6 +4,7 @@ import type { SessionView } from "../../core/types";
 import { PermCard } from "../Notice";
 import { Icon } from "../icons";
 import { useTq, type Tq } from "./i18n";
+import { lockPerms, permArmed } from "./arm";
 import {
   clock, currentIndex, eligibleFor, expiryState, initialUi, isPermExpired, onQueueKey, PERM_BATCH_MIN, reduceUi, remainingMs, runBatch, showBatch, sortQueue, waited,
   type OnDecide, type OnDecideBatch, type QueuedPerm, type QueueUi, type UiAction,
@@ -83,6 +84,8 @@ export function PermQueueView(p: PermQueueViewProps) {
   const { perms, sessions, defaults, onDecide, now, ui, dispatch, t } = p;
   const queue = useMemo(() => sortQueue(perms), [perms]);
   const n = queue.length;
+  const peak = useRef(0);
+  peak.current = n === 0 ? 0 : Math.max(peak.current, n);
   if (n === 0) return null;
   const i = currentIndex(queue, ui);
   const cur = queue[i]!;
@@ -94,7 +97,8 @@ export function PermQueueView(p: PermQueueViewProps) {
   const oldestState = expiryState(oldest, now);
   return (
     <section className="pq" aria-label={t("queueAria", { i: i + 1, n })} onKeyDown={onKey}>
-      <header className="pq-head">
+      {/* Đã từng có nút chuyển thì đầu hàng giữ chiều cao đó: còn lại một yêu cầu cũng không kéo nút Cho phép lên dưới con trỏ. */}
+      <header className={`pq-head${peak.current > 1 ? " pq-head-tall" : ""}`}>
         {/* Chỉ có một yêu cầu thì "1/1" không nói thêm điều gì. */}
         <span className={n > 1 ? "pq-pos" : "ax-sr"} aria-live="polite" aria-atomic="true">{t("position", { i: i + 1, n })}</span>
         <span className="pq-who pq-clip" title={sessionName(sessions, cur.sessionId, t)}>{sessionName(sessions, cur.sessionId, t)}</span>
@@ -128,6 +132,13 @@ export function PermQueueView(p: PermQueueViewProps) {
   );
 }
 
+/** Đã hiện hàng đợi (từ 2 yêu cầu) thì giữ tới khi hết: đổi về thẻ đơn làm mọi nút nhảy chỗ dưới con trỏ. */
+export function useQueueLatch(n: number): boolean {
+  const queued = useRef(false);
+  queued.current = n >= 2 || (n === 1 && queued.current);
+  return queued.current;
+}
+
 /** Hàng đợi có trạng thái. Đưa `perms` của MỌI phiên (không lọc theo phiên) để không yêu cầu nào bị chôn. */
 export function PermQueue(props: PermQueueProps) {
   const { t } = useTq();
@@ -136,5 +147,10 @@ export function PermQueue(props: PermQueueProps) {
   useEffect(() => { dispatch({ type: "sync", perms: queue }); }, [queue]);
   const uiRef = useRef(ui);
   uiRef.current = ui;
-  return <PermQueueView {...props} ui={ui} dispatch={dispatch} t={t} onConfirmBatch={() => void runBatch(uiRef.current, props.onDecideBatch, dispatch)} />;
+  return <PermQueueView {...props} ui={ui} dispatch={dispatch} t={t} onConfirmBatch={() => {
+    const d = uiRef.current.dialog;
+    if (!d || !d.ids.every((id) => permArmed(id))) return; // danh sách vừa đổi dưới con trỏ: bấm lại sau khi đọc
+    lockPerms();
+    void runBatch(uiRef.current, props.onDecideBatch, dispatch);
+  }} />;
 }

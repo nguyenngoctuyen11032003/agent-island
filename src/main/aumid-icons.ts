@@ -15,14 +15,11 @@ const MAX_CACHE = 200;
 const PNG_MAGIC = "iVBORw0KGg"; // 8 byte đầu của PNG ở dạng base64 (phần không phụ thuộc byte kế tiếp)
 
 /**
- * Mỗi tham số là một AUMID (đã qua validAumid); in một dòng JSON {aumid,name,png} cho mỗi id.
+ * Lớp C# lấy icon qua shell, dùng chung cho script tra một lượt (dưới đây), tiến trình đọc thông báo (modules/notifications.ts)
+ * và icon nơi agent chạy (appicons.ts). `Read` nhận AUMID hoặc đường dẫn tuyệt đối tới .exe (chỉ main tự dựng: AUMID hợp lệ không có ":").
  * GetDIBits xin điểm ảnh từ trên xuống (chiều cao âm) nên ảnh đứng đúng dù DIB nguồn xếp chiều nào.
  */
-export const ICON_SCRIPT = String.raw`
-[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
-Add-Type -AssemblyName System.Drawing
-Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @'
-using System;
+export const ICON_CS = String.raw`using System;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
@@ -45,10 +42,20 @@ public static class AiAumidIcon {
   [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr dc);
   [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr dc);
   [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr h);
+  // Có hạn giờ: COM của shell có thể treo với app hỏng, không được giữ chân người gọi. Quá hạn → null (luồng nền tự kết thúc).
+  public static string[] ReadBounded(string id, int px, int ms) {
+    string[] r = null;
+    var t = new System.Threading.Thread(() => { try { r = Read(id, px); } catch {} });
+    t.IsBackground = true;
+    t.SetApartmentState(System.Threading.ApartmentState.STA);
+    t.Start();
+    return t.Join(ms) ? r : null;
+  }
   public static string[] Read(string aumid, int px) {
     var iid = typeof(IShellItem).GUID; IShellItem item;
     var r = new string[] { "", "" };
-    if (SHCreateItemFromParsingName("shell:AppsFolder\\" + aumid, IntPtr.Zero, ref iid, out item) != 0) return r;
+    var path = aumid.Length > 2 && aumid[1] == ':' ? aumid : "shell:AppsFolder\\" + aumid;
+    if (SHCreateItemFromParsingName(path, IntPtr.Zero, ref iid, out item) != 0) return r;
     try { string n; item.GetDisplayName(0, out n); r[0] = n ?? ""; } catch {}
     try { r[1] = Png((IShellItemImageFactory)item, px); } catch {}
     return r;
@@ -74,7 +81,14 @@ public static class AiAumidIcon {
       } finally { pin.Free(); }
     } finally { DeleteObject(hbm); }
   }
-}
+}`;
+
+/** Mỗi tham số là một AUMID (đã qua validAumid); in một dòng JSON {aumid,name,png} cho mỗi id. */
+export const ICON_SCRIPT = String.raw`
+[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
+Add-Type -AssemblyName System.Drawing
+Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @'
+${ICON_CS}
 '@
 foreach($id in $args){
   $r=@('','')
@@ -92,7 +106,8 @@ export interface AumidIconsDeps {
 
 const cleanName = (v: unknown) => (typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 80) : "");
 
-function pngUrl(v: unknown): string | undefined {
+/** data URL nếu đúng là PNG base64 trong trần kích thước (dữ liệu từ tiến trình con: không tin). */
+export function pngUrl(v: unknown): string | undefined {
   if (typeof v !== "string" || !v.startsWith(PNG_MAGIC) || v.length > Math.ceil(ICON_MAX_BYTES / 3) * 4 || !/^[A-Za-z0-9+/]+={0,2}$/.test(v)) return undefined;
   return `data:image/png;base64,${v}`;
 }
@@ -109,7 +124,7 @@ export function createAumidIcons(d: AumidIconsDeps) {
   const platform = d.platform ?? process.platform;
   const ids = new Map<string, { aumid: string; toastName?: string }>();
   const cache = new Map<string, AppIconInfo & { at: number }>();
-  const pending = new Map<string, Promise<void>>();
+  const pending = new Map<string, { p: Promise<void>; done: () => void }>();
   const queue = new Map<string, { aumid: string; done: () => void }>();
   const listeners = new Set<() => void>();
   let chain: Promise<void> = Promise.resolve();
@@ -120,6 +135,8 @@ export function createAumidIcons(d: AumidIconsDeps) {
     const c = cache.get(key);
     return c && (c.url || now() - c.at < ICON_NEGATIVE_TTL_MS) ? c : undefined;
   };
+
+  const notifyNames = () => { for (const f of [...listeners]) { try { f(); } catch { /* người nghe lỗi không chặn lô sau */ } } };
 
   const runBatch = async (batch: Array<[string, { aumid: string; done: () => void }]>) => {
     const found = new Map<string, AppIconInfo>();
@@ -136,12 +153,13 @@ export function createAumidIcons(d: AumidIconsDeps) {
     let named = false;
     for (const [key, b] of batch) {
       const before = nameOf(key);
-      keep(cache, key, { ...found.get(key), at: now() }, MAX_CACHE);
+      // Đã có ảnh (prime trong lúc lô đang chạy) thì kết quả rỗng của lô không được đè lên.
+      if (found.get(key)?.url || !cache.get(key)?.url) keep(cache, key, { ...found.get(key), at: now() }, MAX_CACHE);
       if (before === undefined && nameOf(key) !== undefined) named = true;
       pending.delete(key);
       b.done();
     }
-    if (named) for (const f of [...listeners]) { try { f(); } catch { /* người nghe lỗi không chặn lô sau */ } }
+    if (named) notifyNames();
   };
 
   const flush = () => {
@@ -156,13 +174,16 @@ export function createAumidIcons(d: AumidIconsDeps) {
   const resolve = (key: string): Promise<void> => {
     const known = ids.get(key);
     if (!known || platform !== "win32" || fresh(key)) return Promise.resolve();
-    let p = pending.get(key);
-    if (!p) {
-      p = new Promise<void>((done) => { queue.set(key, { aumid: known.aumid, done }); });
-      pending.set(key, p);
+    let w = pending.get(key);
+    if (!w) {
+      let done!: () => void;
+      const p = new Promise<void>((res) => { done = res; });
+      w = { p, done };
+      pending.set(key, w);
+      queue.set(key, { aumid: known.aumid, done });
       if (!timer) { timer = setTimeout(flush, 20); timer.unref?.(); }
     }
-    return p;
+    return w.p;
   };
 
   return {
@@ -175,6 +196,22 @@ export function createAumidIcons(d: AumidIconsDeps) {
       return key;
     },
     nameOf,
+    /**
+     * Nhận kết quả tiến trình đọc thông báo đã tra sẵn (đến TRƯỚC dòng thông báo): thẻ đầu tiên đã có đúng icon,
+     * không phải chạy thêm PowerShell. Ảnh rỗng cũng nhớ (app không có icon: vẽ biểu tượng ngay, 10 phút sau tra lại).
+     */
+    prime(aumid: string, raw: { name?: unknown; png?: unknown }): void {
+      if (!validAumid(aumid)) return;
+      const key = iconKeyOf(aumid), url = pngUrl(raw.png), name = cleanName(raw.name);
+      if (!url && cache.get(key)?.url) return;
+      if (!ids.has(key)) keep(ids, key, { aumid }, MAX_IDS);
+      const before = nameOf(key);
+      keep(cache, key, { ...(url ? { url } : {}), ...(name ? { name } : {}), at: now() }, MAX_CACHE);
+      queue.delete(key);
+      pending.get(key)?.done();
+      pending.delete(key);
+      if (before === undefined && nameOf(key) !== undefined) notifyNames();
+    },
     /** Tra trước ở nền (không chờ). */
     warm(key: string): void { void resolve(key); },
     async get(key: string): Promise<AppIconInfo> {

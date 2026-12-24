@@ -17,9 +17,8 @@
 .inb-search input { flex: 1; min-width: 0; min-height: var(--ai-hit); border: 0; background: none; color: var(--ai-fg); font: inherit; font-size: calc(var(--ai-fs-body) * var(--ai-text-scale)); }
 .inb-search input::placeholder { color: var(--ai-fg-faint); }
 .inb-search input::-webkit-search-cancel-button { display: none; }
-/* Hàng bộ lọc: chip cao 36 px + đệm dọc 4 px = vùng bấm 44 px; cuộn ngang khi hẹp (cuộn một chiều, không lồng cuộn dọc). */
-.inb-filters { display: flex; gap: var(--ai-sp-2); overflow-x: auto; overflow-y: hidden; scrollbar-width: none; padding: var(--ai-sp-1) 0; }
-.inb-filters::-webkit-scrollbar { display: none; }
+/* Hàng bộ lọc: chip cao 36 px + đệm dọc 4 px = vùng bấm 44 px; thiếu chỗ thì xuống hàng (chuột thường không cuộn ngang được). */
+.inb-filters { display: flex; flex-wrap: wrap; gap: var(--ai-sp-2); padding: var(--ai-sp-1) 0; }
 .inb-filter { flex: none; display: inline-flex; align-items: center; gap: var(--ai-sp-1); min-height: 36px; padding: 0 var(--ai-sp-3); border: 0; border-radius: var(--ai-r-pill); background: var(--ai-surface-1); color: var(--ai-fg-muted); font: inherit; font-size: calc(var(--ai-fs-body) * var(--ai-text-scale)); font-weight: var(--ai-fw-semibold); cursor: pointer; white-space: nowrap; -webkit-app-region: no-drag; transition: background-color var(--ai-dur-fast) linear, color var(--ai-dur-fast) linear, transform var(--ai-dur-fast) var(--ai-ease-out); }
 .inb-filter:hover { background: var(--ai-surface-3); color: var(--ai-fg); }
 .inb-filter:active { transform: scale(var(--ai-press-scale)); }
@@ -213,3 +212,5 @@ html[data-motion="reduced"] .inb-row, html[data-motion="reduced"] .inb-filter, h
 .inb-bulk-btn { min-height: var(--ai-hit); padding: 0 var(--ai-sp-3); border: 0; border-radius: var(--ai-r-md); background: transparent; color: var(--ai-accent); font: inherit; font-weight: var(--ai-fw-semibold); cursor: pointer; }
 .inb-bulk-btn:hover { background: color-mix(in srgb, var(--ai-accent) 12%, transparent); }
 .inb-bulk-btn:focus-visible { outline: var(--ai-focus-width) solid var(--ai-accent); outline-offset: 1px; }
+/* FB-05: nhấn thấy ngay (giảm chuyển động: --ai-press-scale = 1). */
+.inb-bulk-btn:active:not(:disabled) { transform: scale(var(--ai-press-scale)); }

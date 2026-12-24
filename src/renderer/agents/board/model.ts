@@ -45,7 +45,10 @@ export function statusLine(it: BoardItem, bt: Bt): { head: string; text?: string
   switch (it.status) {
     case "needs": {
       const head = it.needFrom ? `${bt("fromHelper", { type: it.needFrom })} · ${bt(`need_${it.need!}` as const).toLowerCase()}` : bt(`need_${it.need!}` as const);
-      return { head, ...(it.detail ? { text: it.detail } : {}) };
+      // Lời chờ do island dựng là "Xin quyền: <công cụ>": đầu dòng đã nói rồi, chỉ giữ tên công cụ (câu hỏi/kế hoạch thì bỏ luôn).
+      const bare = it.detail?.replace(/^Xin quyền:\s*/, "");
+      const text = bare !== it.detail && (bare === "AskUserQuestion" || bare === "ExitPlanMode") ? "" : bare;
+      return { head, ...(text ? { text } : {}) };
     }
     case "running":
       if (it.quietMs !== undefined && it.quietMs >= 60_000) return { head: bt("quiet", { t: duration(it.quietMs) }) };

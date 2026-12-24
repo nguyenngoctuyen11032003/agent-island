@@ -13,21 +13,28 @@ export function sanitizeSnapshot(s: unknown): ProfileSnapshot | null {
 
 export interface ProfileData { status: LoadStatus; snap: ProfileSnapshot | null; reload(): void }
 
+// Lần tải gần nhất, giữ ngoài cây React: popover/huy hiệu dựng lại là có nội dung ngay khung hình đầu (không khung chờ rồi mới phình ra).
+let lastSnap: ProfileSnapshot | null = null;
+let lastList: Profile[] | null = null;
+const fetchList = () => profile.list().then((l) => { const v = Array.isArray(l) ? l : []; lastList = v; return v; });
+/** Nạp trước danh sách hồ sơ (rê/focus vào huy hiệu) để menu ghi đè đầy ngay khi mở popover. */
+export function warmProfileList(): void { void fetchList().catch(() => undefined); }
+
 /** Hồ sơ hiện tại: tải một lần rồi theo dõi "profile:changed". Dữ liệu đẩy mới hơn kết quả state đến muộn nên không bị ghi đè. */
 export function useProfile(): ProfileData {
-  const [status, setStatus] = useState<LoadStatus>("loading");
-  const [snap, setSnap] = useState<ProfileSnapshot | null>(null);
+  const [status, setStatus] = useState<LoadStatus>(lastSnap ? "ready" : "loading");
+  const [snap, setSnap] = useState<ProfileSnapshot | null>(lastSnap);
   const [tick, setTick] = useState(0);
   const pushed = useRef(0);
 
   useEffect(() => {
     let live = true;
     const before = pushed.current;
-    const off = onProfileChanged((s) => { const v = sanitizeSnapshot(s); if (!live || !v) return; pushed.current++; setSnap(v); setStatus("ready"); });
+    const off = onProfileChanged((s) => { const v = sanitizeSnapshot(s); if (!live || !v) return; pushed.current++; lastSnap = v; setSnap(v); setStatus("ready"); });
     profile.state().then((s) => {
       if (!live || pushed.current !== before) return;
       const v = sanitizeSnapshot(s);
-      if (v) { setSnap(v); setStatus("ready"); } else setStatus((x) => (x === "ready" ? x : "error"));
+      if (v) { lastSnap = v; setSnap(v); setStatus("ready"); } else setStatus((x) => (x === "ready" ? x : "error"));
     }, () => { if (live) setStatus((x) => (x === "ready" ? x : "error")); });
     return () => { live = false; off(); };
   }, [tick]);
@@ -39,13 +46,13 @@ export function useProfile(): ProfileData {
 export interface ProfileListData { status: LoadStatus; profiles: Profile[]; reload(): void }
 /** Danh sách hồ sơ (dựng sẵn đã vá + riêng) cho menu "Đặt hồ sơ trong…". Chỉ tải khi `enabled` (popover mở). */
 export function useProfileList(enabled = true): ProfileListData {
-  const [status, setStatus] = useState<LoadStatus>("loading");
-  const [profiles, setProfiles] = useState<Profile[]>([]);
+  const [status, setStatus] = useState<LoadStatus>(lastList ? "ready" : "loading");
+  const [profiles, setProfiles] = useState<Profile[]>(lastList ?? []);
   const [tick, setTick] = useState(0);
   useEffect(() => {
     if (!enabled) return;
     let live = true;
-    profile.list().then((l) => { if (live) { setProfiles(Array.isArray(l) ? l : []); setStatus("ready"); } }, () => { if (live) setStatus((x) => (x === "ready" ? x : "error")); });
+    fetchList().then((l) => { if (live) { setProfiles(l); setStatus("ready"); } }, () => { if (live) setStatus((x) => (x === "ready" ? x : "error")); });
     return () => { live = false; };
   }, [enabled, tick]);
   const reload = useCallback(() => setTick((n) => n + 1), []);

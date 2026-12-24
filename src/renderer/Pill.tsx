@@ -4,10 +4,11 @@ import type { AgentBoard } from "../core/agent-board";
 import type { SessionView } from "../core/types";
 import { BOARD_NEEDS } from "../core/agent-board";
 import { CountRing, RosterBadge, RunningRing } from "./agents/roster";
-import { makeRt } from "./agents/roster/i18n";
+import { makeRt, useRt } from "./agents/roster/i18n";
 import { RosterIcon } from "./agents/roster/icons";
-import { BOARD_ICON, badgeFromBoard, badgeModel } from "./agents/roster/model";
-import { counts, STATE_COLOR } from "./format";
+import { BOARD_ICON, badgeFromBoard, badgeModel, type BadgeModel } from "./agents/roster/model";
+import { RosterBadgeParts, RosterBadgeView } from "./agents/roster/RosterBadge";
+import { countedSessions, counts, STATE_COLOR } from "./format";
 import { Icon, StateIcon } from "./icons";
 import { useT } from "./i18n";
 import { Countdown } from "./Chips";
@@ -15,16 +16,13 @@ import { Wave } from "./Wave";
 import { Gauge } from "./viz";
 import { useArtColor } from "./art";
 import { Cover, type MediaState } from "./MediaTab";
-import { useAppIcons } from "./appIcons";
-import { AppIconImg, useAppIconUrl } from "./AppIcon";
+import { useAgentIcon, useAppIcons } from "./appIcons";
+import { AppIconImg, AppIconSlot, AppIconWait, useAppIconUrl } from "./AppIcon";
 import type { AgentSource } from "../core/types";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api, onEvent } from "./ipc-ns";
 import { coalesceTicks, MEDIA_HOVER_MS, releaseHold, setHold, setMediaPill, useLiveMotion, wheelTicks, wheelVolume } from "./live-motion";
 import { isRealKey } from "./i18n/ime";
-
-/** Chỉ dùng để đếm số chip (không đọc nhãn). */
-const LEAD_RT = makeRt("vi");
 
 /** Dữ liệu nhạc (có ảnh bìa) lấy từ snapshot, không gửi kèm hoạt động để giảm dung lượng IPC. */
 let currentMedia: MediaState | undefined;
@@ -47,29 +45,50 @@ function SourceBadge({ src, size = 20 }: { src?: AgentSource; size?: number }) {
   return url ? <img className="src-ic" data-overlap-ok="own:các biểu tượng nơi chạy xếp chồng nhẹ (-6px) theo thiết kế" src={url} alt="" width={size} height={size} draggable={false} /> : null;
 }
 
-/** Huy hiệu của một hoạt động: icon thật của app gửi (thông báo Windows) nếu có, không thì biểu tượng loại trên nền màu. */
+/** Huy hiệu của một hoạt động: icon thật của app gửi (thông báo Windows) nếu có, không thì biểu tượng loại trên nền màu. Đang tra icon thì chừa ô trống. */
 function Badge({ a, c }: { a: Activity; c?: string }) {
-  const url = useAppIconUrl(a.summary.iconKey);
-  return url ? <AppIconImg url={url} className="app-icon-pill" /> : <span className="badge" style={{ background: `color-mix(in srgb, ${c} 22%, transparent)` }}><Icon name={a.summary.icon} size={14} /></span>;
+  return <AppIconSlot iconKey={a.summary.iconKey} className="app-icon-pill"><span className="badge" style={{ background: `color-mix(in srgb, ${c} 22%, transparent)` }}><Icon name={a.summary.icon} size={14} /></span></AppIconSlot>;
 }
 function Glyph({ a, size }: { a: Activity; size: number }) {
-  const url = useAppIconUrl(a.summary.iconKey);
-  return url ? <AppIconImg url={url} className="app-icon-bubble" /> : <Icon name={a.summary.icon} size={size} />;
+  return <AppIconSlot iconKey={a.summary.iconKey} className="app-icon-bubble"><Icon name={a.summary.icon} size={size} /></AppIconSlot>;
+}
+
+/** Đầu trái khi viên chỉ có một vòng/chip: icon nơi agent chạy (không có thì hình agent), ô cố định nên icon tới sau không xê dịch. */
+function Lead({ src }: { src?: AgentSource }) {
+  const url = useAgentIcon(src);
+  return <span className="pill-lead" aria-hidden="true">{url ? <AppIconImg url={url} className="app-icon-pill" /> : url === null ? <AppIconWait className="app-icon-pill" /> : <Icon name="agent" size={16} />}</span>;
+}
+
+/** Bong bóng agent: icon nơi chạy; đang tra thì chừa ô cùng cỡ; nơi không có icon (codex, không rõ) thì vẽ biểu tượng loại, không để trống. */
+function BubbleSource({ a, src, size, glyph }: { a: Activity; src: AgentSource; size: number; glyph: number }) {
+  const url = useAgentIcon(src);
+  if (url) return <SourceBadge src={src} size={size} />;
+  return url === null ? <span className="app-icon app-icon-wait" style={{ width: size, height: size }} aria-hidden="true" /> : <Glyph a={a} size={glyph} />;
+}
+
+/** Icon app của tin chưa đọc mới nhất: giữ ô trong lúc chờ ảnh; app không có icon thì chỉ còn chip số, nằm giữa. */
+function SenderIcon({ iconKey }: { iconKey: string }) {
+  const url = useAppIconUrl(iconKey);
+  if (url === undefined) return null;
+  return <span className="pill-sender" aria-hidden="true">{url && <AppIconImg url={url} className="app-icon-pill" />}</span>;
+}
+
+/** Nơi chạy chung của các phiên đứng sau vòng/chip duy nhất; nhiều nơi khác nhau thì không chọn. */
+function leadSource(sessions: SessionView[], board: AgentBoard | undefined, idleShown: boolean): AgentSource | undefined {
+  const ids = board && new Set(board.items.filter((i) => i.status === "needs" || i.status === "running" || (i.status === "done" && i.unseen) || (idleShown && i.status === "idle")).map((i) => i.sessionId));
+  const found = new Set((ids ? sessions.filter((s) => ids.has(s.id)) : countedSessions(sessions)).map((s) => s.source));
+  return found.size === 1 ? [...found][0] : undefined;
 }
 
 function Left({ a, now, roster, board }: { a: Activity; now: number; roster?: AgentRoster; board?: AgentBoard }) {
   const media = artOf(a);
   const col = useArtColor(media?.art);
-  const places = useAppIcons(); // trước mọi nhánh return: số hook không được đổi giữa các lần vẽ
   const c = col?.accent ?? TONE[a.summary.tone ?? "info"];
   const d = a.moduleId === "agents" ? (a.data as { source?: AgentSource; count?: number; sources?: AgentSource[] } | undefined) : undefined;
+  const place = useAgentIcon(d?.source); // trước mọi nhánh return: số hook không được đổi giữa các lần vẽ
   // M7: huy hiệu theo đơn vị (agent chính + subagent) và theo lý do cần bạn (quyền / câu hỏi / kế hoạch / thông tin / lỗi).
   if (roster && a.moduleId === "agents" && (a.key === "running" || a.key === "needs-you")) {
-    return (
-      <span className="pl" style={{ color: c }}>
-        <RosterBadge roster={roster} board={board} variant="pill" />
-      </span>
-    );
+    return <RosterBadge roster={roster} board={board} split />;
   }
   if (a.moduleId === "agents" && a.key === "running") {
     return (
@@ -78,8 +97,8 @@ function Left({ a, now, roster, board }: { a: Activity; now: number; roster?: Ag
       </span>
     );
   }
-  // Nơi chạy không có icon (codex, không rõ): rơi về huy hiệu thường thay vì để trống.
-  const app = d?.source && places[d.source] ? <SourceBadge src={d.source} size={PILL_ART} /> : null;
+  // Nơi chạy không có icon (codex, không rõ): rơi về huy hiệu thường; icon đang tra thì chừa ô trống, không vẽ hình khác rồi đổi.
+  const app = place ? <SourceBadge src={d!.source} size={PILL_ART} /> : place === null ? <AppIconWait className="app-icon-pill" /> : null;
   return (
     <span className="pl" style={{ color: media ? "var(--fg)" : c }} title={media && compactMedia ? a.summary.text : undefined}>
       {media ? <Cover m={media} size={PILL_ART} radius={7} /> : app ?? <Badge a={a} c={c} />}
@@ -88,7 +107,8 @@ function Left({ a, now, roster, board }: { a: Activity; now: number; roster?: Ag
   );
 }
 function Right({ a, now, alone, roster, board }: { a: Activity; now: number; alone: boolean; roster?: AgentRoster; board?: AgentBoard }) {
-  const icons = useAppIcons();
+  const source = a.moduleId === "agents" ? (a.data as { source?: AgentSource } | undefined)?.source : undefined;
+  const place = useAgentIcon(source);
   const col = useArtColor(artOf(a)?.art);
   const c = col?.accent ?? TONE[a.summary.tone ?? "info"];
   const media = artOf(a);
@@ -99,13 +119,13 @@ function Right({ a, now, alone, roster, board }: { a: Activity; now: number; alo
   if (alone && a.moduleId === "agents") return null;
   if (alone) return <Wave active={LIVE_ICONS.has(a.summary.icon)} color={c} bars={4} size={16} />;
   // Hoạt động phụ luôn gọn: chỉ icon (ảnh bìa / icon ứng dụng / vòng xoay + số), không chen tên dài vào chỗ hẹp.
-  const d = a.moduleId === "agents" ? (a.data as { source?: AgentSource; count?: number } | undefined) : undefined;
+  const d = a.moduleId === "agents" ? (a.data as { count?: number } | undefined) : undefined;
   if (roster && a.moduleId === "agents" && (a.key === "running" || a.key === "needs-you")) return <span className="pr compact" title={a.summary.text}><RosterBadge roster={roster} board={board} variant="pill" hideDone silent /></span>;
   if (a.moduleId === "agents" && a.key === "running") return <span className="pr compact" title={a.summary.text}><RunningRing count={d?.count ?? 1} compact /></span>;
   if (!a.summary.countdownTo) {
     return (
       <span className="pr compact" style={{ color: media ? "var(--fg)" : c }} title={a.summary.text}>
-        {media ? <Cover m={media} size={PILL_ART} radius={7} /> : d?.source && icons[d.source] ? <SourceBadge src={d.source} size={PILL_ART} /> : <Badge a={a} c={c} />}
+        {media ? <Cover m={media} size={PILL_ART} radius={7} /> : place ? <SourceBadge src={source} size={PILL_ART} /> : place === null ? <AppIconWait className="app-icon-pill" /> : <Badge a={a} c={c} />}
       </span>
     );
   }
@@ -195,13 +215,15 @@ function MediaBubble({ m, text, rings }: { m: MediaState; text: string; rings: R
 }
 
 /** Viên thuốc: trái = hoạt động chính, phải = hoạt động phụ hoặc sóng âm; không có gì thì chỉ còn vạch mờ (hoặc số agent). */
-export function Pill({ arb, sessions, dnd, now, onOpen, media, saving = false, savingHard = saving, roster, board, trailing }: { /** Huy hiệu cuối hàng (hộp thư): nằm TRONG viên thuốc nên được đo và canh như mọi phần khác. */ trailing?: ReactNode; arb: ArbiterResult; sessions: SessionView[]; dnd: boolean; now: number; onOpen(): void; media?: MediaState; saving?: boolean; /** Pin yếu / ép tiết kiệm: dừng cả chỉ báo đang sống (mặc định = `saving`). */ savingHard?: boolean; roster?: AgentRoster; board?: AgentBoard }) {
+export function Pill({ arb, sessions, dnd, now, onOpen, media, saving = false, savingHard = saving, roster, board, trailing, unread = 0, unreadIconKey, onOpenInbox }: { /** Huy hiệu cuối hàng (hộp thư): nằm TRONG viên thuốc nên được đo và canh như mọi phần khác. */ trailing?: ReactNode; /** Số tin chưa đọc (huy hiệu có thể là phần tử không vẽ gì nên không suy từ `trailing`). */ unread?: number; /** Khóa icon app của tin chưa đọc mới nhất. */ unreadIconKey?: string; /** Bấm vào chip / icon hộp thư. */ onOpenInbox?(): void; arb: ArbiterResult; sessions: SessionView[]; dnd: boolean; now: number; onOpen(): void; media?: MediaState; saving?: boolean; /** Pin yếu / ép tiết kiệm: dừng cả chỉ báo đang sống (mặc định = `saving`). */ savingHard?: boolean; roster?: AgentRoster; board?: AgentBoard }) {
   currentMedia = media;
   const t = useT();
+  const { rt } = useRt();
   const c = counts(sessions);
+  const boardModel = board ? badgeFromBoard(board, rt) : undefined;
   const [hovered, setHovered] = useState(false);
   // Hoạt ảnh lặp chỉ chạy từng đợt: khi trạng thái đổi, khi rê chuột, và nhịp ngắn mỗi 30 s (xem live-motion.ts).
-  const sig = [arb.primary?.moduleId, arb.primary?.key, arb.secondary?.moduleId, arb.secondary?.key, c.map(([st, n]) => `${st}${n}`).join(), board ? `${board.counts.running}.${board.counts.needs}.${board.counts.unseen}` : roster ? `${roster.totals.running}.${roster.totals.needsYou}.${roster.totals.done}` : ""].join("|");
+  const sig = [arb.primary?.moduleId, arb.primary?.key, arb.secondary?.moduleId, arb.secondary?.key, c.map(([st, n]) => `${st}${n}`).join(), board ? `${board.counts.running}.${board.counts.needs}.${board.counts.unseen}.${board.counts.idle}` : roster ? `${roster.totals.running}.${roster.totals.needsYou}.${roster.totals.done}` : ""].join("|");
   const burst = useLiveMotion(sig, hovered, saving);
 
   // Nhạc: rê chuột thì hiện ⏯ ⏭; vừa tạm dừng bằng nút vẫn giữ nút tới khi rời chuột (hoạt động nhạc biến mất khi dừng phát).
@@ -230,7 +252,7 @@ export function Pill({ arb, sessions, dnd, now, onOpen, media, saving = false, s
   // Không chỉ khi agent là hoạt động CHÍNH: nhạc đứng chính, agent chạy ở vòng đếm bên cạnh thì vòng cũng phải quay.
   const agentRunning = (arb.primary?.moduleId === "agents" && arb.primary.key === "running") || sessions.some((s) => s.state === "running") || (board ? board.counts.running > 0 : (roster?.totals.running ?? 0) > 0);
   // Có phiên cần bạn: nhịp mờ cũng chạy liên tục (dừng giữa đợt có thể rơi đúng lúc icon đang mờ).
-  const needsYou = sessions.some((s) => s.state === "waiting") || (roster?.totals.needsYou ?? 0) > 0;
+  const needsYou = sessions.some((s) => s.state === "waiting") || (roster?.totals.needsYou ?? 0) > 0 || (board?.counts.needs ?? 0) > 0;
   // Chỉ rút sạc (tiết kiệm "mềm"): các chỉ báo này vẫn chạy, CSS hạ số khung/giây. Pin yếu / ép tiết kiệm (savingHard): dừng hẳn.
   const playing = burst || ((agentRunning || needsYou || (mediaActive && !!mediaPlaying)) && !savingHard);
   useEffect(() => { setMediaPill(hasMedia); }, [hasMedia]);
@@ -284,20 +306,33 @@ export function Pill({ arb, sessions, dnd, now, onOpen, media, saving = false, s
   // Hoạt động bị ô nhạc tạm dừng chiếm chỗ (không còn chỗ vẽ) vẫn phải được đếm trong "+N".
   const more = arb.overflow + (pausedMedia && !pausedRight && arb.secondary ? 1 : 0);
 
-  // Chỉ có đúng MỘT vòng đếm: thêm icon agent ở đầu kia để viên có hai đầu cân nhau (như Dynamic Island) thay vì teo lại quanh một hình tròn.
-  const chips = roster && arb.primary ? (board ? badgeFromBoard(board, LEAD_RT) : badgeModel(roster, LEAD_RT)).chips.length : 1;
-  const lead = !pausedMedia && !dnd && !trailing && arb.overflow === 0 && !arb.secondary
-    && (arb.primary ? arb.primary.moduleId === "agents" && arb.primary.key === "running" && (roster ? chips === 1 : c.length <= 1) : c.length === 1);
+  // Không có hoạt động chính: đếm theo BẢNG agent (cùng số với tab Agent): cần bạn, đang chạy, xong CHƯA XEM, thêm vòng phiên chưa giao việc.
+  const idle = board?.counts.idle ?? 0;
+  const quietModel: BadgeModel | undefined = boardModel && {
+    ...boardModel,
+    chips: idle ? [...boardModel.chips, { id: "idle", kind: "idle", icon: "silent", count: idle, label: rt("ariaIdle", { n: idle }) }] : boardModel.chips,
+    aria: [boardModel.chips.length ? boardModel.aria : "", idle ? rt("ariaIdle", { n: idle }) : ""].filter(Boolean).join(", "),
+  };
+  const quietUnits = (quietModel?.chips ?? c).length;
+  const hasUnread = unread > 0;
+  // Chỉ có đúng MỘT vòng đếm/chip: thêm icon nơi agent chạy ở đầu kia để viên có hai đầu cân nhau (như Dynamic Island).
+  const chips = roster ? (boardModel ?? badgeModel(roster, rt)).chips.length : undefined;
+  const loneAgent = !arb.primary ? quietUnits === 1
+    : arb.primary.moduleId === "agents" && (arb.primary.key === "running" ? (chips === undefined ? c.length <= 1 : chips === 1) : arb.primary.key === "needs-you" && chips === 1);
+  const lead = loneAgent && !pausedMedia && !dnd && !hasUnread && arb.overflow === 0 && !arb.secondary;
+  // Hoạt động chính không phải agent (nhạc, đếm ngược, mic...): câu hỏi/lỗi và kết quả chưa xem vẫn phải thấy trên viên.
+  const extraChips = (arb.primary || pausedMedia) && arb.primary?.moduleId !== "agents" && arb.secondary?.moduleId !== "agents"
+    ? (boardModel?.chips.filter((x) => x.kind === "needs" || x.kind === "done") ?? []) : [];
 
   // Nhạc ở đầu trái: ô nhịp/nút đứng liền sau tên bài (một cụm), trạng thái khác dồn về cuối (CSS `order`, ô nhạc vẫn ở một chỗ trong cây).
   const mediaLead = hasMedia && (pausedMedia ? !pausedRight : arb.primary?.moduleId === "media");
   const label = arb.primary?.summary.text ? `Agent Island: ${arb.primary.summary.text}` : "Agent Island";
   return (
     <button className={`pill ${playing ? "" : "still"}${lead ? " has-lead" : ""}${mediaLead ? " media-lead" : ""}`} aria-label={label}
-      // Bấm vào khe giữa hai nút (trong ô nhạc) không mở island: người dùng đang nhắm nút.
-      onClick={(e) => { if (!(e.target as Element).closest(".pm-slot")) onOpen(); }} data-gesture-zone={hasMedia ? "music" : undefined}
+      // Bấm vào khe giữa hai nút (trong ô nhạc) không mở island: người dùng đang nhắm nút. Chip/icon hộp thư mở thẳng hộp thư.
+      onClick={(e) => { const el = e.target as Element; if (el.closest(".pm-slot")) return; if (onOpenInbox && el.closest(".inb-pill, .pill-sender")) onOpenInbox(); else onOpen(); }} data-gesture-zone={hasMedia ? "music" : undefined}
       onPointerEnter={() => setHovered(true)} onPointerLeave={() => { setHovered(false); releaseHold(); }} onPointerMove={onPointerMove} onWheel={onWheel}>
-      {lead && <span className="pill-lead" aria-hidden="true"><Icon name="agent" size={16} /></span>}
+      {lead && <Lead src={leadSource(sessions, board, !arb.primary)} />}
       {pausedMedia && pausedRight && arb.primary ? (
         <>
           <Left a={arb.primary} now={now} roster={roster} board={board} />
@@ -323,10 +358,12 @@ export function Pill({ arb, sessions, dnd, now, onOpen, media, saving = false, s
               {arb.primary.moduleId !== "media" && <Right a={arb.primary} now={now} alone />}
             </>
           )}
-          {more > 0 && !hasMedia && <span className="more">+{more}</span>}
         </>
-      ) : c.length === 0 ? (
-        <span className="pill-empty" aria-hidden="true" />
+      ) : quietUnits === 0 ? (
+        // Không có gì về agent: chỉ có tin chưa đọc thì icon app gửi (chip số ở cuối), không thì vạch mờ. Không vẽ vạch cạnh thứ khác.
+        hasUnread ? unreadIconKey && <SenderIcon iconKey={unreadIconKey} /> : !dnd && <span className="pill-empty" aria-hidden="true" />
+      ) : quietModel ? (
+        <RosterBadgeParts model={quietModel} />
       ) : (
         c.map(([st, n]) => st === "running" || st === "done" || st === "idle" ? <span key={st} className="ros-run" title={t(st)}><CountRing kind={st} count={n} compact /></span> : (
           <span key={st} className="pill-count" title={t(st)} style={{ color: STATE_COLOR[st] }}>
@@ -335,6 +372,8 @@ export function Pill({ arb, sessions, dnd, now, onOpen, media, saving = false, s
           </span>
         ))
       )}
+      {extraChips.length > 0 && <span className="pill-agents"><RosterBadgeView model={{ ...boardModel!, chips: extraChips }} variant="pill" /></span>}
+      {arb.primary && !pausedMedia && !hasMedia && more > 0 && <span className="more">+{more}</span>}
       {/* Một vị trí duy nhất trong cây cho mọi trường hợp: ô nhạc không bị gỡ ra gắn lại giữa lúc đang bấm. */}
       {hasMedia && media && <MediaSlot m={media} open={peek} onPeek={() => setPeek(true)} playing={mediaPlaying} busy={skipping !== null} vol={volNode} onToggle={() => cmd("toggle")} onNext={() => cmd("next")} />}
       {hasMedia && more > 0 && <span className="more">+{more}</span>}
@@ -375,17 +414,17 @@ export function bubbleBody(a: Activity, role: "primary" | "secondary", media: Me
   if (m) {
     if (role === "primary") return <MediaBubble m={m} text={a.summary.text || m.title} rings={rings} />;
     // Bong bóng phụ: ảnh bìa tròn đồng tâm với mép + nhịp nhạc khi đang phát.
-    return <><span className="iv-bubble-art"><Cover m={m} size={28} radius={14} /></span>{m.status === "Playing" && <span className="iv-bubble-end"><Wave active color="var(--fg)" bars={3} size={12} /></span>}</>;
+    return <><span className="iv-bubble-art"><Cover m={m} size={PILL_ART} radius={PILL_ART / 2} /></span>{m.status === "Playing" && <span className="iv-bubble-end"><Wave active color="var(--fg)" bars={3} size={12} /></span>}</>;
   }
   if (a.moduleId === "agents" && a.key === "running") {
     const n = board?.counts.running ?? roster?.totals.running ?? d?.count ?? 1;
-    return <><span className="iv-bubble-art"><RunningRing count={Math.max(1, n)} compact={!!rings} /></span>{rings}</>;
+    return <><span className="iv-bubble-art"><RunningRing count={Math.max(1, n)} compact /></span>{rings}</>;
   }
   // Cần bạn: cùng hình lý do (quyền / câu hỏi / kế hoạch…) với huy hiệu trên viên thuốc.
   const need = a.moduleId === "agents" && a.key === "needs-you" && board ? BOARD_NEEDS.find((x) => board.needsByReason[x] > 0) : undefined;
   return (
     <>
-      {need ? <RosterIcon name={BOARD_ICON[need]} size={16} /> : d?.source ? <SourceBadge src={d.source} size={size} /> : <Glyph a={a} size={role === "primary" ? 14 : 16} />}
+      {need ? <RosterIcon name={BOARD_ICON[need]} size={16} /> : d?.source ? <BubbleSource a={a} src={d.source} size={size} glyph={role === "primary" ? 14 : 16} /> : <Glyph a={a} size={role === "primary" ? 14 : 16} />}
       {role === "primary" && a.summary.text && <span className={`iv-bubble-text${sensCls(a)}`}>{a.summary.text}</span>}
       {rings}
     </>

@@ -2,7 +2,7 @@ import type { ProfileSnapshot } from "../../core/profile-types";
 import { Icon } from "../icons";
 import { useTp } from "./i18n";
 import { badgeModel } from "./model";
-import { useProfile } from "./useProfile";
+import { useProfile, warmProfileList } from "./useProfile";
 
 export interface ProfileBadgeProps {
   /** Island đang mở rộng: hồ sơ Bình thường cũng hiện icon. Thu gọn: ẩn khi Bình thường và không có lớp phủ. */
@@ -28,7 +28,7 @@ export function ProfileBadgeView({ snap, expanded = false, onClick, open, classN
   );
   if (!onClick) return <span className={cls} role="img" aria-label={m.label} title={m.label}>{inner}</span>;
   return (
-    <button type="button" className={`${cls} btn-like`} aria-label={m.label} title={m.label} aria-haspopup="dialog" aria-expanded={open ?? false} onClick={onClick}>
+    <button type="button" className={`${cls} btn-like`} aria-label={m.label} title={m.label} aria-haspopup="dialog" aria-expanded={open ?? false} onClick={onClick} onPointerEnter={warmProfileList} onFocus={warmProfileList}>
       {inner}
     </button>
   );

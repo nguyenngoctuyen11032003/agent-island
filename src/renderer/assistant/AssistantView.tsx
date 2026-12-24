@@ -857,7 +857,8 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
   const lastUserId = lastUser(st.msgs)?.id;
   const lastAsstId = [...st.msgs].reverse().find((m) => m.role === "assistant")?.id;
   const other = otherOf(curProvider);
-  const legacyBanner = prov.providers === null
+  // Chờ kiểm tra xong mới hiện: câu trả lời cli-status về trước danh sách kênh làm băng cảnh báo chớp rồi mất (khung nhún 410 → 468 → 410).
+  const legacyBanner = prov.providers === null && !prov.checking
     ? snap.settings.assistantProvider === "cli" && cli && !cli.found ? t("assistant.noCli") : snap.settings.assistantProvider === "api" && !snap.settings.hasApiKey ? t("assistant.noKey") : null
     : null;
   const orbChatCfg = parseOrbChatSettings(snap.settings.features?.orbchat);

@@ -3,6 +3,9 @@
 .inb-row .inb-avatar.has-icon { background: transparent; border-radius: 0; }
 .inb-row.child .inb-avatar .app-icon { width: 24px; height: 24px; }
 .ntf-from .app-icon { width: 16px; height: 16px; margin-right: var(--ai-sp-2); border-radius: 0; }
+/* Ô chờ (cùng cỡ ảnh, không vẽ gì) và biểu tượng thay thế chiếm đúng ô đó. */
+.app-icon-wait { display: inline-block; vertical-align: middle; }
+.app-icon-glyph { display: inline-flex; align-items: center; justify-content: center; }
 
 /* Thẻ thông báo: người gửi (đậm, cắt "…") · tên app nhỏ mờ bên phải. */
 .notice-head { display: flex; align-items: baseline; gap: var(--ai-sp-2); min-width: 0; }
@@ -11,3 +14,7 @@
 /* Huy hiệu trên viên thuốc và bong bóng. */
 .app-icon.app-icon-pill { width: 24px; height: 24px; }
 .app-icon.app-icon-bubble { width: 20px; height: 20px; }
+/* FB-08: icon app trên thẻ vừa tới nảy một nhịp; thẻ đang chờ (.ic-wait) giữ nhịp chờ của nó. */
+@media (prefers-reduced-motion: no-preference) {
+  .stage:not(.rm):not(.eco-hard) .notice.is-new .notice-row > .app-icon:not(.ic-wait, .app-icon-wait) { animation: ic-arrive var(--ai-dur-slow) var(--ai-ease-out) 1; }
+}

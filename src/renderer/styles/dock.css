@@ -1,28 +1,30 @@
 /* Dock cuộn ngang (feat/dock-scroll). Nhóm nút tab nằm trong `.dock-scroll` (cuộn được, không hiện thanh cuộn);
    huy hiệu hồ sơ, Cài đặt, Ghim nằm trong `.dock-fixed` luôn cố định bên phải. Logic: useDockScroll.ts + dock-scroll.ts.
-   Chỉ transform/scrollLeft chuyển động; khung dock không đổi kích thước khi cuộn. Bộ chọn có thêm `.dock` để thắng island.css
+   Chỉ transform/scrollLeft chuyển động; khung dock không đổi kích thước khi cuộn. Chỉ có nút TRỌN: thiếu chỗ thì khung cuộn chỉ rộng
+   đúng số nút trọn (--dock-snap do useDockScroll đặt), không còn mờ mép cắt ngang nút. Bộ chọn có thêm `.dock` để thắng island.css
    bất kể thứ tự nạp. */
 .dock { min-width: 0; gap: 6px; }
 .dock .dock-scroll {
-  flex: 0 1 auto; min-width: 0;
+  flex: 0 1 auto; min-width: 0; max-width: var(--dock-snap, none);
   overflow-x: auto; overflow-y: hidden; overscroll-behavior: contain;
   scrollbar-width: none; -ms-overflow-style: none;
   touch-action: pan-x;
   cursor: grab; user-select: none; -webkit-user-select: none;
-  /* chừa chỗ cho bóng của nút đang chọn (bị cắt nếu không có), bù bằng margin âm để bố cục dock không đổi */
-  padding: 8px 3px 16px; margin: -8px -3px -16px;
-  --fl: 0px; --fr: 0px;
-  -webkit-mask-image: linear-gradient(to right, transparent 0, black var(--fl), black calc(100% - var(--fr)), transparent 100%);
-  mask-image: linear-gradient(to right, transparent 0, black var(--fl), black calc(100% - var(--fr)), transparent 100%);
+  /* chừa chỗ cho huy hiệu số và bóng của nút (bị cắt nếu không có), bù bằng margin âm để bố cục dock không đổi.
+     Đệm ngang = DOCK_SIDE_PAD: lớn hơn khe nút thì lộ mép nút bên cạnh. */
+  padding: 8px 2px 16px; margin: -8px -2px -16px;
 }
 .dock .dock-scroll::-webkit-scrollbar { display: none; width: 0; height: 0; }
-/* mờ dần chỉ ở mép còn nội dung bị che (useDockScroll đặt data-fade-l/r) */
-.dock .dock-scroll[data-fade-l="1"] { --fl: 22px; }
-.dock .dock-scroll[data-fade-r="1"] { --fr: 22px; }
 .dock .dock-scroll.dragging { cursor: grabbing; }
 .dock .dock-scroll.dragging .dock-btn { pointer-events: none; }
 .dock .dock-track { display: flex; align-items: center; gap: 6px; width: max-content; padding: 0; }
-.dock .dock-fixed { display: flex; align-items: center; gap: 6px; flex: none; margin-left: auto; }
+.dock .dock-fixed { position: relative; display: flex; align-items: center; gap: 6px; flex: none; margin-left: auto; }
+/* Vạch mảnh tách cụm tab với cụm tiện ích: nằm trong khe giữa hai cụm, không chiếm chỗ của nút. */
+.dock .dock-fixed::before { content: ""; position: absolute; left: -3px; top: 50%; width: 1px; height: 18px; transform: translateY(-50%); background: color-mix(in srgb, var(--ai-wash) 14%, transparent); pointer-events: none; }
+/* Mũi tên "còn tab nữa": đứng ngoài các nút, chỉ có khi dock tràn. */
+.dock .dock-more { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 30px; padding: 0; border: 0; border-radius: var(--ai-r-xs); background: transparent; color: var(--ai-fg-muted); cursor: pointer; }
+.dock .dock-more:hover { background: color-mix(in srgb, var(--ai-wash) 10%, transparent); color: var(--ai-fg); }
+.dock .dock-more[data-dir="left"] svg { transform: rotate(180deg); }
 .dock .dock-track .dock-btn, .dock .dock-fixed .dock-btn { flex: none; width: 38px; height: 38px; min-width: 38px; max-height: none; aspect-ratio: auto; }
 .dock .dock-btn { cursor: pointer; }
 /* vùng bấm mở rộng (::after) không được tràn khỏi hàng nút đang cuộn */

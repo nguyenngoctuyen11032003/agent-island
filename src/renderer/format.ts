@@ -1,3 +1,4 @@
+import { isBackgroundSession } from "../core/agent-identity";
 import type { AgentSource, AgentState, SessionView } from "../core/types";
 import type { Key } from "./i18n";
 
@@ -29,7 +30,7 @@ export function elapsed(s: SessionView, now: number): string {
 export function actionText(s: SessionView, now: number, t: (k: Key) => string): string {
   switch (s.state) {
     case "running": return s.currentAction ?? t("thinking");
-    case "waiting": return s.waitingMessage ?? t("needsYou");
+    case "waiting": return s.waitingMessage ? waitingText(s.waitingMessage, t) : t("needsYou");
     case "done": return s.taskTitle ?? t("doneTurn");
     case "stale": return `${t("stale")}: ${Math.max(1, Math.round((now - s.lastEventAt) / 60_000))} min`;
     case "ended": return t("closed");
@@ -37,8 +38,22 @@ export function actionText(s: SessionView, now: number, t: (k: Key) => string): 
   }
 }
 
+/** Lời chờ do island dựng là "Xin quyền: <công cụ>": dịch phần đầu theo ngôn ngữ (bản lưu giữ nguyên vì reducer còn đọc lại). */
+function waitingText(message: string, t: (k: Key) => string): string {
+  const tool = /^Xin quyền:\s*(.*)$/s.exec(message)?.[1];
+  if (tool === undefined) return message;
+  return tool && tool !== "AskUserQuestion" && tool !== "ExitPlanMode" ? `${t("needsYou")}: ${tool}` : t("needsYou");
+}
+
+/** Phiên được đếm trên viên thuốc (cùng quy ước bảng agent): bỏ đã đóng, ẩn, chạy nền (trừ khi đang chờ bạn) và lượt xong đã xem. */
+export function countedSessions(sessions: SessionView[]): SessionView[] {
+  return sessions.filter((s) => s.state !== "ended" && !s.hidden
+    && (s.state === "waiting" || !isBackgroundSession(s))
+    && !(s.state === "done" && s.seenAt !== undefined && s.seenAt >= (s.doneAt ?? s.lastEventAt)));
+}
+
 export function counts(sessions: SessionView[]): Array<[AgentState, number]> {
-  const live = sessions.filter((s) => s.state !== "ended" && !s.hidden);
+  const live = countedSessions(sessions);
   return ACTIVE_ORDER.map((st) => [st, live.filter((s) => s.state === st).length] as [AgentState, number]).filter(([, n]) => n > 0);
 }
 

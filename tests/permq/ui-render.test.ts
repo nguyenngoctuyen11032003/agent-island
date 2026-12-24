@@ -253,3 +253,21 @@ describe("AgentNotice: tiêu đề đi theo yêu cầu đầu hàng đợi", () 
     expect(html).toContain("Bash: npm test");
   });
 });
+
+describe("AG-04 / AG-05: chỗ báo còn yêu cầu đang chờ", () => {
+  const s = (id: string, name: string, o: Partial<SessionView> = {}) => ({ id, displayName: name, state: "waiting", source: "claude", startedAt: 0, lastEventAt: 0, ...o }) as unknown as SessionView;
+  it("chip quyền: nói phiên và công cụ của yêu cầu cũ nhất, số còn lại; không có nút quyết định", async () => {
+    const { PermChip } = await import("../../src/renderer/PermBanner");
+    const q = [p({ sessionId: "s2", createdAt: 2, tool: "Edit" }), p({ sessionId: "s1", createdAt: 1 })];
+    const html = inLang("vi", h(PermChip, { perms: q, sessions: [s("s1", "api"), s("s2", "web")], onView: noop }));
+    expect(text(html)).toContain("api xin quyền Bash");
+    expect(text(html)).toContain("+1");
+    expect(html.match(/<button/g)).toHaveLength(1);
+  });
+  it("thẻ thông báo: +N đếm phiên KHÁC đang chờ mà chưa có thẻ (không tính phiên ẩn/đang chạy)", async () => {
+    const { AgentNotice } = await import("../../src/renderer/Notice");
+    const sessions = [s("s1", "web"), s("s2", "api"), s("s3", "docs"), s("s4", "cũ", { hidden: true }), s("s5", "chạy", { state: "working" })];
+    const html = inLang("vi", h(AgentNotice, { session: sessions[0]!, now: NOW, perms: [], onOpen: noop, sessions, defaults: {} }));
+    expect(/class="notice-count"[^>]*>\+(\d+)</.exec(html)?.[1]).toBe("2");
+  });
+});

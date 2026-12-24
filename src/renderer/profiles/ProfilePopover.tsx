@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Profile, ProfileId, ProfileSnapshot } from "../../core/profile-types";
 import { Skeleton } from "../design";
 import { Icon } from "../icons";
@@ -43,9 +43,29 @@ export interface ProfilePopoverViewProps {
 }
 
 /**
+ * Cần cuộn hộp popover tới đâu để menu ghi đè vừa mở thấy được danh sách hồ sơ (0 = không cần).
+ * Cuộn đủ để thấy cả danh sách, nhưng dừng khi nút mở menu chạm dưới tiêu đề dính; hộp quá thấp (chữ lớn) thì ít nhất hồ sơ đầu phải lọt.
+ */
+export function menuScrollTop(pop: HTMLElement): number {
+  const head = pop.querySelector<HTMLElement>(".prf-pop-head");
+  const acts = pop.querySelector<HTMLElement>(".prf-acts");
+  const list = pop.querySelector<HTMLElement>(".prf-menu-list");
+  const first = list?.firstElementChild;
+  if (!head || !acts || !list || !first) return 0;
+  const origin = pop.getBoundingClientRect().top + pop.clientTop - pop.scrollTop; // toạ độ y = 0 của nội dung cuộn
+  const view = pop.clientHeight - (pop.querySelector<HTMLElement>(".prf-live")?.offsetHeight ?? 0); // dòng xác nhận dính đáy che mất một dải
+  const whole = list.getBoundingClientRect().bottom - origin - view;
+  const keep = acts.getBoundingClientRect().top - origin - head.getBoundingClientRect().height;
+  const one = first.getBoundingClientRect().bottom - origin - view;
+  return Math.max(0, Math.ceil(Math.max(one, Math.min(keep, whole))));
+}
+
+/**
  * Popover khi bấm huy hiệu: tên hồ sơ, "Bật vì: …", nút "Sai rồi", menu "Đặt hồ sơ trong 1 giờ" (+ "Dừng ghi đè"),
  * "Không áp hồ sơ này cho ứng dụng này nữa", cảnh báo trung thực về nhận diện chia sẻ màn hình.
- * Menu nằm TRONG luồng (island cắt phần tràn nên không dùng menu nổi). Esc đóng; focus vào hộp khi mở và trả về chỗ cũ khi đóng.
+ * Menu nằm TRONG luồng (island cắt phần tràn nên không dùng menu nổi); chọn xong thì menu đóng. Esc đóng; focus vào hộp khi mở và trả về
+ * chỗ cũ khi đóng (chỉ khi tiêu điểm còn trong hộp, không giật tiêu điểm khỏi nút người dùng vừa sang).
+ * Thứ tự: nút bấm đứng trước, dòng "đang ghi đè" nằm dưới, nên bật/tắt ghi đè không đẩy nút khỏi con trỏ.
  */
 export function ProfilePopoverView({ status, snap, profiles, profilesStatus = "ready", priority = [], now, foregroundExe, actions, onClose, onRetry, defaultMenuOpen = false }: ProfilePopoverViewProps) {
   const { t, lang } = useTp();
@@ -54,21 +74,41 @@ export function ProfilePopoverView({ status, snap, profiles, profilesStatus = "r
   const [choice, setChoice] = useState<OverrideChoice>("60");
   const [note, setNote] = useState<{ text: string; bad: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
+  const menuBtn = useRef<HTMLButtonElement>(null);
   const live = useRef(true);
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
-  useEffect(() => {
+  // Layout effect: lúc dọn, hộp còn trong DOM nên biết được tiêu điểm có đang ở trong nó không.
+  useLayoutEffect(() => {
     const back = document.activeElement as HTMLElement | null;
-    box.current?.focus();
-    return () => { back?.focus?.({ preventScroll: true }); };
+    const node = box.current;
+    node?.focus({ preventScroll: true });
+    return () => { if (node?.contains(document.activeElement)) back?.focus?.({ preventScroll: true }); };
   }, []);
+  // Trang thấp: menu vừa mở nằm dưới mép hộp. Chỉ đặt scrollTop của CHÍNH hộp (scrollIntoView xê cả dock và tổ tiên bị cắt);
+  // đóng menu thì trả về chỗ cũ.
+  const scrolledFrom = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const pop = box.current;
+    if (!pop) return;
+    if (!menu) {
+      if (scrolledFrom.current !== null) pop.scrollTop = scrolledFrom.current;
+      scrolledFrom.current = null;
+      return;
+    }
+    const top = menuScrollTop(pop);
+    if (top > pop.scrollTop) { scrolledFrom.current ??= pop.scrollTop; pop.scrollTop = top; }
+  }, [menu, profiles.length, profilesStatus, snap !== null]);
 
-  const run = async (fn: () => Promise<boolean>, okText: string) => {
+  const run = async (fn: () => Promise<boolean>, okText: string, closeMenu = false) => {
+    // Nút đang bấm sắp bị `disabled` và tiêu điểm rơi về body (Esc lúc đó thu gọn cả island): đưa về hộp trước.
+    if (box.current?.contains(document.activeElement)) box.current.focus({ preventScroll: true });
     setBusy(true);
     let ok = false;
     try { ok = await fn(); } catch { ok = false; }
     if (!live.current) return;
     setBusy(false);
     setNote({ text: ok ? okText : t("actionFailed"), bad: !ok });
+    if (ok && closeMenu) { setMenu(false); if (box.current?.contains(document.activeElement)) menuBtn.current?.focus({ preventScroll: true }); }
   };
 
   const header = (
@@ -119,19 +159,12 @@ export function ProfilePopoverView({ status, snap, profiles, profilesStatus = "r
         <p className="prf-warn" role="note"><Icon name="shield" size={14} /><span><b>{t("shareWarnTitle")}.</b> {t("shareWarn")}</span></p>
       )}
 
-      {o && (
-        <p className="prf-override" role="status">
-          <span>{t("overrideActive", { left: formatLeft(o.until, now, t) })}</span>
-          <button type="button" className="prf-b" disabled={busy} onClick={() => void run(actions.clearOverride, t("overrideStopped"))}>{t("overrideStop")}</button>
-        </p>
-      )}
-
       <div className="prf-acts">
-        {m.canWrong && <button type="button" className="prf-b warn" disabled={busy} aria-label={t("wrongAria")} onClick={() => void run(actions.wrong, t("wrongDone"))}>{t("wrong")}</button>}
-        <button type="button" className="prf-b" aria-expanded={menu} aria-controls="prf-ov" onClick={() => setMenu((v) => !v)}>
+        <button ref={menuBtn} type="button" className="prf-b" aria-expanded={menu} aria-controls="prf-ov" onClick={() => setMenu((v) => !v)}>
           {t(`ovBtn_${choice}` as ProfKey)}
           <Icon name="chev" size={12} />
         </button>
+        {m.canWrong && <button type="button" className="prf-b warn" disabled={busy} aria-label={t("wrongAria")} onClick={() => void run(actions.wrong, t("wrongDone"))}>{t("wrong")}</button>}
       </div>
 
       {menu && (
@@ -150,13 +183,20 @@ export function ProfilePopoverView({ status, snap, profiles, profilesStatus = "r
             {choices.map((p) => (
               <li key={p.id}>
                 <button type="button" className={`prf-b item${snap.state.primary === p.id ? " on" : ""}`} disabled={busy} aria-current={snap.state.primary === p.id ? "true" : undefined}
-                  onClick={() => void run(() => actions.setOverride(p.id, overrideMinutes(choice, now)), t("overrideDone", { name: profileName(p, t) }))}>
+                  onClick={() => void run(() => actions.setOverride(p.id, overrideMinutes(choice, now)), t("overrideDone", { name: profileName(p, t) }), true)}>
                   <Icon name={p.icon || "agent"} size={14} /><span className="prf-clip">{profileName(p, t)}</span>
                 </button>
               </li>
             ))}
           </ul>
         </div>
+      )}
+
+      {o && (
+        <p className="prf-override" role="status">
+          <span>{t("overrideActive", { left: formatLeft(o.until, now, t) })}</span>
+          <button type="button" className="prf-b" disabled={busy} onClick={() => void run(actions.clearOverride, t("overrideStopped"))}>{t("overrideStop")}</button>
+        </p>
       )}
 
       {m.canExclude && (

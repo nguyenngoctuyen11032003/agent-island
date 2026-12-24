@@ -1,3 +1,4 @@
+import { classifySensitivity } from "../../../core/inbox-normalize";
 import type { RawInboxItem, SourceHealth } from "../../../core/inbox-types";
 import type { BackoffPolicy, CatchUpResult, Source, SourceContext } from "../source";
 
@@ -6,11 +7,18 @@ import type { BackoffPolicy, CatchUpResult, Source, SourceContext } from "../sou
  * Dữ liệu đến từ hook hiện có (qua index.ts), không có tiến trình riêng. Kênh "hook", độ tin cậy cao.
  * Yêu cầu duyệt quyền vẫn đi đường riêng tới island (broker); ở đây chỉ GHI LẠI để không bị mất khi DND/họp.
  */
-export type AgentEvent =
+/** `project`: tên hiển thị của phiên ("web-app #2"). `detail`: dòng dưới tiêu đề (câu đang hỏi, lệnh xin chạy, tên việc) để phân biệt các hàng. */
+export type AgentEvent = { detail?: string } & (
   | { type: "permission"; sessionId: string; project: string; agent: string; tool: string; at: number; requestId?: number; /** Loại subagent xin quyền (gom vào thẻ phiên); thiếu = agent chính. */ sub?: string; /** Nơi phiên đang chạy (vscode, desktop, cli): để hộp thư hiện đúng icon. */ where?: string; lang?: "vi" | "en" }
   | { type: "waiting" | "done"; sessionId: string; project: string; agent?: string; at: number; lang?: "vi" | "en" }
   /** Agent chính đã dừng mà đang hỏi/đề nghị bước tiếp (hoặc lượt lỗi): `excerpt` là câu trích ngắn đã che bí mật. */
-  | { type: "ask"; sessionId: string; project: string; agent?: string; at: number; excerpt?: string; failure?: boolean; lang?: "vi" | "en" };
+  | { type: "ask"; sessionId: string; project: string; agent?: string; at: number; excerpt?: string; failure?: boolean; lang?: "vi" | "en" });
+
+/** Chi tiết dính bí mật thì BỎ: để lại, normalize coi cả mục là nhạy cảm và xóa trắng hàng (mất cả tiêu đề). */
+const safeDetail = (d: string | undefined): string => {
+  const t = d?.trim();
+  return t && classifySensitivity(t, { patternsOnly: true }) === "none" ? t : "";
+};
 
 /** Tên hiển thị theo id agent (M6); `source` cũ ("cli", "vscode"…) rơi về Claude như trước. */
 const AGENT_LABEL: Record<string, string> = { claude: "Claude", codex: "Codex", gemini: "Gemini", cursor: "Cursor", copilot: "Copilot", opencode: "OpenCode", aider: "Aider", cli: "Claude", vscode: "Claude", desktop: "Claude", unknown: "Claude" };
@@ -43,7 +51,7 @@ export function agentEventToRaw(e: AgentEvent): RawInboxItem {
     conversationKind: "agent-session",
     conversationTitle: e.project,
     title,
-    body: e.project,
+    body: safeDetail(e.detail),
     hintPriority: permission ? 4 : e.type === "waiting" || e.type === "ask" ? 3 : 2,
     deepLink: { kind: "none" },
   };

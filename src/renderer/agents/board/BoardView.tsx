@@ -8,12 +8,13 @@ import { AgentAvatar, FocusIcon, HideIcon, Icon } from "../../icons";
 import type { Lang } from "../../i18n";
 import { useKeyboardGrab } from "../../keyboard";
 import { useListMotion } from "../../design/list-motion";
+import { useHover } from "../../hold";
 import { PencilIcon } from "../icons";
 import { RenameField } from "../SessionList";
 import { renameChanged } from "../session-model";
 import type { Te } from "../i18n";
 import type { Bt } from "./i18n";
-import { arrange, flatIds, oldDone, SNOOZE_MINUTES, stepId, unseenDone, type ItemMeta, type MetaOf, type Section, type SortMode, SORT_MODES } from "./arrange";
+import { arrange, flatIds, holdSections, oldDone, SNOOZE_MINUTES, stepId, unseenDone, type ItemMeta, type MetaOf, type Section, type SortMode, SORT_MODES } from "./arrange";
 import { isSearchShortcut, isTypingTarget, rowKeyAction, searchKeyAction } from "./keys";
 import { avatarState, clockText, iconSource, placeText, statusLine, summaryAria, timeText, uptimeText, type BoardFilter } from "./model";
 
@@ -99,7 +100,7 @@ export interface RowNav {
 }
 const NO_NAV: RowNav = { tabStop: true, onFocusRow: () => undefined, onNav: () => undefined };
 
-export function BoardRow({ it, now, bt, te, lang, pinned, renamed, actions, summary, meta, nav = NO_NAV, jumping = false, defaultEditing = false }: { it: BoardItem; now: number; bt: Bt; te: Te; lang: Lang; pinned: boolean; renamed: boolean; actions: BoardActions; summary?: TurnSummary; meta?: ItemMeta; nav?: RowNav; jumping?: boolean; defaultEditing?: boolean }) {
+export function BoardRow({ it, now, bt, te, lang, pinned, renamed, actions, summary, meta, nav = NO_NAV, jumping = false, gone = false, defaultEditing = false }: { it: BoardItem; now: number; bt: Bt; te: Te; lang: Lang; pinned: boolean; renamed: boolean; actions: BoardActions; summary?: TurnSummary; meta?: ItemMeta; nav?: RowNav; jumping?: boolean; /** Đã biến mất trong lúc đang trỏ: chỉ còn giữ chỗ. */ gone?: boolean; defaultEditing?: boolean }) {
   const [editing, setEditing] = useState(defaultEditing);
   const [err, setErr] = useState(false);
   const [menu, setMenu] = useState(false);
@@ -136,7 +137,7 @@ export function BoardRow({ it, now, bt, te, lang, pinned, renamed, actions, summ
     }
   };
   return (
-    <li data-lm={it.sessionId} className={`ab-row ab-${it.status}${it.need ? ` ab-n-${it.need}` : ""}${it.unseen ? " ab-unseen" : ""}${pinned ? " ab-pinned" : ""}${snoozedAt ? " ab-snoozed" : ""}`}
+    <li data-lm={it.sessionId} className={`ab-row ab-${it.status}${it.need ? ` ab-n-${it.need}` : ""}${it.unseen ? " ab-unseen" : ""}${pinned ? " ab-pinned" : ""}${snoozedAt ? " ab-snoozed" : ""}${gone ? " ab-gone" : ""}${editing ? " ab-editing" : ""}`}
       onKeyDown={(e) => { if (e.key === "F2" && !e.defaultPrevented && !(e.target instanceof HTMLInputElement)) { e.preventDefault(); setEditing(true); } }}>
       <div ref={mainRef} className="ab-main" role="button" tabIndex={nav.tabStop ? 0 : -1} data-sid={it.sessionId} aria-label={aria} aria-keyshortcuts="P H O R Z"
         onFocus={(e) => { if (e.target === e.currentTarget) nav.onFocusRow(it.sessionId); }} onClick={() => actions.open(it.sessionId)} onKeyDown={onMainKey}>
@@ -171,7 +172,7 @@ export function BoardRow({ it, now, bt, te, lang, pinned, renamed, actions, summ
       </div>
       <div className="ab-acts">
         {/* Nút phụ nổi trên hàng, không chiếm chỗ: thời gian nằm sát nút mở thay vì cách một khoảng trống. Ẩn nằm xa nút mở nhất. */}
-        <span className="ab-more">
+        <span className="ab-more" data-overlap-ok="nằm trên phần chữ đã che mờ bằng mask (board.css)">
           <button type="button" tabIndex={-1} className="ab-btn ab-soft" aria-label={te("renameAria", { name })} title={te("rename")} onClick={(e) => { e.stopPropagation(); setEditing(true); }}><PencilIcon size={14} /></button>
           <button type="button" tabIndex={-1} className="ab-btn ab-soft" aria-label={bt("hideAria", { name })} title={bt("hide")} onClick={(e) => actions.hide(it.sessionId, e)}><HideIcon /></button>
           {canSnooze && <button type="button" tabIndex={-1} className={`ab-btn ab-soft ${snoozedAt ? "on" : ""}`} aria-haspopup="menu" aria-expanded={menu} aria-label={bt("snoozeAria", { name })} title={bt("snooze")}
@@ -263,7 +264,16 @@ export function BoardView(p: BoardViewProps) {
   const grab = useKeyboardGrab(searchRef);
 
   const arranged = useMemo(() => arrange(board, { filter: p.filter, query, sort, pinned: p.pinned, lang: p.lang, ...(p.meta ? { meta: p.meta } : {}), now: p.now }), [board, p.filter, query, sort, p.pinned, p.lang, p.meta, p.now]);
-  const ids = useMemo(() => flatIds(arranged.sections), [arranged]);
+  // AG-06: đang trỏ/focus vào bảng thì hàng không đổi chỗ và không có nút nào chen lên trên chúng. Bạn tự đổi lọc/xếp/tìm/ghim thì xếp lại.
+  const [over, hover] = useHover();
+  const holdKey = `${p.filter}|${sort}|${query}|${[...p.pinned].join()}|${p.showBackground}`;
+  const last = useRef<{ key: string; sections: readonly Section[]; filterBar: boolean; tools: boolean; bulk: boolean; bulkInHead: boolean } | null>(null);
+  const frozen = over && last.current?.key === holdKey && last.current.sections.length > 0 ? last.current : null;
+  const hidden = useRef(new Set<string>()); // hàng bạn vừa bấm Ẩn: rút hẳn, không giữ chỗ
+  const kept = frozen && hidden.current.size ? frozen.sections.map((s) => ({ ...s, items: s.items.filter((i) => !hidden.current.has(i.sessionId)) })).filter((s) => s.items.length) : frozen?.sections ?? null;
+  const { sections, gone } = holdSections(kept, arranged.sections);
+  if (!frozen) hidden.current.clear();
+  const ids = useMemo(() => flatIds(sections).filter((id) => !gone.has(id)), [sections, gone]);
   const tabId = active !== undefined && ids.includes(active) ? active : ids[0];
   const searching = query.trim().length > 0;
 
@@ -291,20 +301,29 @@ export function BoardView(p: BoardViewProps) {
   useEffect(() => { if (!confirmHide) return; const t = setTimeout(() => setConfirmHide(false), 8000); return () => clearTimeout(t); }, [confirmHide]);
 
   // Phiên đổi nhóm/thêm/bớt thì trượt tới chỗ mới. Đang gõ tìm thì đổi tức thì (mỗi phím một lượt trượt sẽ rối).
-  useListMotion(rootRef, searching ? "?" : arranged.sections.map((s) => `#${s.key}:${s.items.map((i) => i.sessionId).join()}`).join("|"));
+  useListMotion(rootRef, searching ? "?" : sections.map((s) => `#${s.key}:${s.items.map((i) => i.sessionId).join()}`).join("|"));
   const unseen = useMemo(() => unseenDone(board), [board]);
   const old = useMemo(() => oldDone(board, p.now, p.pinned), [board, p.now, p.pinned]);
-  const rowProps = { now: p.now, bt, te: p.te, lang: p.lang, actions: p.actions };
-  const row = (it: BoardItem) => <BoardRow key={it.sessionId} it={it} pinned={p.pinned.has(it.sessionId)} renamed={p.renamed.has(it.sessionId)} summary={p.summaries?.get(it.sessionId)} meta={p.meta?.(it.sessionId)} jumping={p.jumping === it.sessionId} nav={{ ...nav, tabStop: it.sessionId === tabId }} {...rowProps} />;
+  const actions: BoardActions = {
+    ...p.actions,
+    hide: (id, e) => { hidden.current.add(id); p.actions.hide(id, e); },
+    ...(p.actions.hideMany ? { hideMany: (list: string[]) => { for (const id of list) hidden.current.add(id); return p.actions.hideMany!(list); } } : {}),
+  };
+  const rowProps = { now: p.now, bt, te: p.te, lang: p.lang, actions };
+  const row = (it: BoardItem) => <BoardRow key={it.sessionId} it={it} pinned={p.pinned.has(it.sessionId)} renamed={p.renamed.has(it.sessionId)} summary={p.summaries?.get(it.sessionId)} meta={p.meta?.(it.sessionId)} jumping={p.jumping === it.sessionId} gone={gone.has(it.sessionId)} nav={{ ...nav, tabStop: it.sessionId === tabId }} {...rowProps} />;
   const markSeen = () => { const n = unseen.length; void p.actions.ackMany?.(unseen.map((i) => i.sessionId)); setNote(bt("markedSeen", { n })); };
-  const hideOld = () => { const n = old.length; void p.actions.hideMany?.(old.map((i) => i.sessionId)); setConfirmHide(false); setNote(bt("hiddenOld", { n })); };
+  const hideOld = () => { const n = old.length; void actions.hideMany?.(old.map((i) => i.sessionId)); setConfirmHide(false); setNote(bt("hiddenOld", { n })); };
   const hasBulk = !!(p.actions.ackMany && unseen.length > 0) || !!(p.actions.hideMany && old.length > 0);
   const showTools = board.items.length >= TOOLS_MIN || (board.items.length > 0 && (toolsOpen || query.length > 0 || sort !== "status"));
   const many = arranged.shown > MANY_ROWS;
 
   // Nằm cùng dòng tiêu đề mục "Xong" (đúng nơi nó tác động); không có mục đó thì đứng riêng một dòng.
-  const bulkInHead = hasBulk && arranged.sections.some((x) => x.kind === "status" && x.status === "done");
-  const bulk = hasBulk && (
+  const bulkInHead = frozen ? frozen.bulkInHead : hasBulk && sections.some((x) => x.kind === "status" && x.status === "done");
+  const filterBar = frozen ? frozen.filterBar : board.items.length >= FILTER_MIN || p.filter !== "all";
+  const tools = frozen ? frozen.tools : showTools;
+  const bulkOn = frozen ? frozen.bulk : hasBulk;
+  if (!frozen) last.current = { key: holdKey, sections, filterBar, tools, bulk: hasBulk, bulkInHead };
+  const bulk = bulkOn && (
     <div className="ab-bulk" role="group" aria-label={bt("bulkAria")} onClick={(e) => e.stopPropagation()}>
       {p.actions.ackMany && unseen.length > 0 && <button type="button" className="ab-chipbtn" aria-label={bt("markAllSeenAria", { n: unseen.length })} onClick={markSeen}><Icon name="tick" size={12} />{bt("markAllSeen", { n: unseen.length })}</button>}
       {p.actions.hideMany && old.length > 0 && !confirmHide && <button type="button" className="ab-chipbtn" aria-label={bt("hideOldAria", { n: old.length })} onClick={() => setConfirmHide(true)}><HideIcon />{bt("hideOld", { n: old.length })}</button>}
@@ -319,9 +338,9 @@ export function BoardView(p: BoardViewProps) {
   );
 
   return (
-    <section ref={rootRef} className={`ab-board${many ? " ab-many" : ""}`} aria-label={summaryAria(board, bt)}>
-      {(board.items.length >= FILTER_MIN || p.filter !== "all") && <BoardFilterBar board={board} filter={p.filter} onFilter={p.onFilter} bt={bt} />}
-      {showTools && <BoardTools query={query} onQuery={setQuery} sort={sort} onSort={p.onSort} bt={bt} inputRef={searchRef} onToFirst={() => focusRow(ids[0] ?? null)} />}
+    <section ref={rootRef} className={`ab-board${many ? " ab-many" : ""}`} aria-label={summaryAria(board, bt)} {...hover}>
+      {filterBar && <BoardFilterBar board={board} filter={p.filter} onFilter={p.onFilter} bt={bt} />}
+      {tools && <BoardTools query={query} onQuery={setQuery} sort={sort} onSort={p.onSort} bt={bt} inputRef={searchRef} onToFirst={() => focusRow(ids[0] ?? null)} />}
       {!bulkInHead && bulk}
       {p.focusNote && (
         <div className="ab-focusnote" role="status" onClick={(e) => e.stopPropagation()}>
@@ -332,7 +351,7 @@ export function BoardView(p: BoardViewProps) {
       )}
       <span id={hintId} className="ax-sr">{bt("kbdHint")}</span>
       <div className="ax-sr" role="status" aria-live="polite">{note || (searching ? bt("searchResult", { n: arranged.shown, total: arranged.total }) : "")}</div>
-      {arranged.sections.map((s) => (
+      {sections.map((s) => (
         <div key={s.key} className={`ab-sec ${s.kind === "status" ? `ab-sec-${s.status}` : s.kind === "project" ? "ab-sec-project" : "ab-sec-flat"}`}
           aria-label={s.kind === "project" ? bt("groupAria", { title: s.project ?? bt("projectNone"), n: s.items.length, needs: s.needs }) : s.kind === "status" ? bt("sectionAria", { title: bt(s.status as BoardStatus), n: s.items.length }) : undefined}>
           {s.kind !== "flat" && <SectionHead s={s} bt={bt} extra={bulkInHead && s.kind === "status" && s.status === "done" ? bulk : undefined} />}

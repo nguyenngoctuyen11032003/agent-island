@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { InboxView } from "../../src/core/inbox-ipc";
 import {
   badgeFromCounts, badgeText, classify, flattenGroups, groupByConversation, matchesFilter, primaryAction,
-  displayTitle, displayPreview, priorityTone, stateKey, canSnooze,
+  displayTitle, displayPreview, priorityTone, stateKey, canSnooze, sameText, whoOf,
 } from "../../src/renderer/inbox/model";
 
 let seq = 0;
@@ -141,5 +141,21 @@ describe("huy hiệu", () => {
     expect(badgeFromCounts({ total: 5, unread: 3, urgentUnread: 0, silenced: 0, held: 0 })).toEqual({ count: 3, tone: "normal" });
     expect(badgeFromCounts({ total: 5, unread: 3, urgentUnread: 0, silenced: 0, held: 0 }, 4)).toEqual({ count: 3, tone: "critical" });
     expect(badgeFromCounts(undefined)).toEqual({ count: 0, tone: "normal" });
+  });
+});
+
+describe("whoOf: không lặp tên đã hiện trên hàng", () => {
+  it("toast Windows (người gửi = cuộc trò chuyện = tiêu đề = tên ứng dụng): không còn gì", () => {
+    const x = v({ senderName: "Snipping Tool", conversationTitle: "snipping tool ", title: "Snipping Tool" });
+    expect(whoOf(x, [x.title, x.sourceLabel, x.preview])).toBe("");
+  });
+  it("tin agent: dự án đã ở dòng xem trước thì bỏ; tên khác vẫn giữ, không lặp nhau", () => {
+    expect(whoOf(v({ conversationTitle: "docs-site" }), ["Claude · docs-site", "Claude", "docs-site"])).toBe("");
+    expect(whoOf(v({ senderName: "An", conversationTitle: "Nhóm A" }), ["Chào"])).toBe("An · Nhóm A");
+    expect(whoOf(v({ senderName: "An", conversationTitle: "An" }), ["Chào"])).toBe("An");
+  });
+  it("sameText bỏ qua hoa thường và khoảng trắng thừa", () => {
+    expect(sameText("  Docs   Site", "docs site")).toBe(true);
+    expect(sameText("a", "b")).toBe(false);
   });
 });

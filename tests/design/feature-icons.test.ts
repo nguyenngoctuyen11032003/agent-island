@@ -77,7 +77,7 @@ describe("dạng nhỏ: agent chỉ là vòng tròn có số", () => {
   });
   it("nhạc ở bong bóng phụ có nhịp; khung thu lại vừa đúng hai hình", () => {
     expect(html(h("div", null, bubbleBody(song, "secondary", media)))).toContain("wave");
-    expect(viewSize("bubbles", { widthAvailable: 560, naturalW: 40 }).w).toBe(40 + 8 + 40);
-    expect(viewSize("bubbles", { widthAvailable: 560, naturalW: 40, secondaryW: 66 }).w).toBe(40 + 8 + 68);
+    expect(viewSize("bubbles", { widthAvailable: 560, naturalW: 36 }).w).toBe(36 + 8 + 36);
+    expect(viewSize("bubbles", { widthAvailable: 560, naturalW: 36, secondaryW: 66 }).w).toBe(36 + 8 + 68);
   });
 });

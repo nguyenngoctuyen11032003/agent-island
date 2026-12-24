@@ -60,13 +60,15 @@
 .prf-warn b { font-weight: var(--ai-fw-semibold); }
 .prf-override { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--ai-sp-2); margin: 0; padding: var(--ai-sp-2) var(--ai-sp-3); border-radius: var(--ai-r-md); background: var(--ai-accent-soft); }
 .prf-acts { display: flex; flex-wrap: wrap; gap: var(--ai-sp-2); }
+/* Đổi 30 phút ↔ 1 giờ không làm nút co giãn. */
+.prf-acts .prf-b[aria-controls] { min-width: calc(200px * var(--ai-text-scale)); }
 .prf-acts .prf-b[aria-expanded="true"] svg { transform: rotate(90deg); }
 .prf-menu { display: flex; flex-direction: column; gap: var(--ai-sp-2); padding: var(--ai-sp-3); border-radius: var(--ai-r-md); background: color-mix(in srgb, currentColor 6%, transparent); }
 .prf-menu-hint { margin: 0; font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); color: var(--ai-fg-muted); }
 .prf-seg { display: flex; flex-wrap: wrap; gap: var(--ai-sp-2); }
 .prf-pop .prf-b.seg { background: color-mix(in srgb, currentColor 10%, transparent); }
 .prf-pop .prf-b.seg.on { background: var(--ai-accent); color: var(--ai-fg-on-accent); }
-.prf-menu-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--ai-sp-1); max-height: 190px; overflow-y: auto; scrollbar-width: thin; }
+.prf-menu-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--ai-sp-1); }
 .prf-pop .prf-b.item { width: 100%; justify-content: flex-start; border-radius: var(--ai-r-sm); font-weight: var(--ai-fw-medium); text-align: left; }
 .prf-pop .prf-b.item.on { box-shadow: inset 0 0 0 1px var(--ai-accent); }
 .prf-excl { display: flex; flex-direction: column; gap: var(--ai-sp-1); }
@@ -77,6 +79,22 @@
 .prf-live:empty { display: none; }
 .prf-live[data-bad] { color: var(--ai-danger); }
 .prf-pop .ai-state { padding: var(--ai-sp-3) 0; }
+
+/* ---- popover là LỚP PHỦ lên vùng trang (giữa đầu trang và dock) ----
+   Không đẩy trang, không đổi chiều cao island, tự cuộn. Trang bên dưới vẫn gắn (chữ đang gõ còn nguyên) nhưng ẩn đi.
+   Vị trí neo theo đầu trang và vùng cuộn (CSS anchor), không phải đo bằng JS. Phần nhắm vào .expanded nằm ở island-compact.css. */
+.prf-layer { position: absolute; z-index: 6; left: 10px; right: 10px; top: anchor(--prf-head bottom, 10px); bottom: anchor(--prf-page bottom, 60px); display: flex; flex-direction: column; animation: ai-fade-in var(--ai-dur-fast) linear both; }
+.prf-layer > .prf-pop { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.prf-layer > .prf-pop::-webkit-scrollbar { width: 6px; }
+.prf-layer > .prf-pop::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--ai-wash) 16%, transparent); border-radius: var(--ai-r-xs); }
+.prf-layer > .prf-pop::-webkit-scrollbar-track { background: transparent; margin: var(--ai-r-lg) 0; } /* con trượt không lấn vào góc bo */
+/* Con của cột flex cuộn được không được bóp lại (dòng xác nhận từng cao 0px). */
+.prf-pop > * { flex-shrink: 0; }
+/* Tiêu đề (nút đóng) và dòng xác nhận luôn nằm trong tầm mắt khi cuộn. */
+.prf-layer .prf-pop-head { position: sticky; top: calc(-1 * var(--ai-sp-3)); z-index: 1; margin-block: calc(-1 * var(--ai-sp-3)) calc(-1 * var(--ai-sp-1)); padding-block: var(--ai-sp-3) var(--ai-sp-1); background: var(--ai-surface-1); box-shadow: 0 calc(-1 * var(--ai-sp-2)) var(--ai-surface-1); }
+.prf-layer .prf-live { position: sticky; bottom: calc(-1 * var(--ai-sp-3)); z-index: 1; padding-block: var(--ai-sp-1); background: var(--ai-surface-1); box-shadow: 0 -1px var(--ai-line), 0 var(--ai-sp-2) var(--ai-surface-1); } /* đổ bóng đặc để chữ cuộn không lòi ra dưới dòng này */
+@media (prefers-reduced-motion: reduce) { .prf-layer { animation: none; } }
+html[data-motion="reduced"] .prf-layer, .prf-layer:is(.rm *), .prf-layer:is(.eco-hard *) { animation: none; }
 
 /* ---- chip (tin chờ, agent xin quyền) ---- */
 .prf-chip { display: inline-flex; align-items: center; flex-wrap: wrap; gap: var(--ai-sp-1) var(--ai-sp-2); box-sizing: border-box; max-width: 100%; min-height: 28px; padding: var(--ai-sp-1) var(--ai-sp-3); border: 0; border-radius: var(--ai-r-pill);
@@ -124,7 +142,12 @@ button.prf-chip:hover { background: color-mix(in srgb, currentColor 20%, transpa
 .prf-s-nm b { font-size: calc(var(--ai-fs-body) * var(--ai-text-scale)); font-weight: var(--ai-fw-semibold); overflow-wrap: anywhere; }
 .prf-s-tags { display: flex; flex-wrap: wrap; gap: var(--ai-sp-1); }
 .prf-s-tags em { font-style: normal; font-size: calc(var(--ai-fs-caption) * var(--ai-text-scale)); padding: 0 var(--ai-sp-2); border-radius: var(--ai-r-pill); background: color-mix(in srgb, currentColor 11%, transparent); color: color-mix(in srgb, currentColor 75%, transparent); }
-.prf-s-tags em.mod { background: var(--ai-accent-soft); color: inherit; }
+/* Không đặt tên `.mod`: settings.css có quy tắc chung `.mod { margin: 6px 0 }` làm hàng nhảy 6px. */
+.prf-s-tags em.prf-mod { background: var(--ai-accent-soft); color: inherit; }
+/* "Sửa" ↔ "Thu gọn": giữ sẵn bề rộng của nhãn dài để công tắc bên trái không xê dịch. */
+.prf-s-head .prf-b { min-width: calc(84px * var(--ai-text-scale)); }
+/* Trang Hồ sơ đang tải: giữ đủ cao để cuộn tới đúng mục ngay lần đầu. */
+.prf-host[aria-busy="true"] { min-height: 100vh; }
 .prf-s-edit { display: flex; flex-direction: column; gap: var(--ai-sp-3); padding: var(--ai-sp-2) 0 var(--ai-sp-2) 38px; }
 .prf-s-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--ai-sp-3) var(--ai-sp-4); }
 /* align-items/margin: thắng quy tắc chung `label { align-items: center; margin: 6px 0 }` của cửa sổ Cài đặt (từng làm nhãn canh giữa và ô nhập co lại). */

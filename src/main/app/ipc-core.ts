@@ -28,7 +28,8 @@ export function registerCoreIpc() {
     const p = screen.getCursorScreenPoint();
     if (refresh === true && ctx.island.isVisible()) {
       const b = ctx.island.getContentBounds(), x = Math.round(p.x - b.x), y = Math.round(p.y - b.y);
-      if (x >= 0 && y >= 0 && x < b.width && y < b.height) ctx.island.webContents.sendInputEvent({ type: "mouseMove", x, y });
+      // globalX/globalY: thiếu thì sự kiện DOM mang screenX = screenY = 0 và renderer tưởng con trỏ ở góc màn hình (island tự thu dưới chuột đứng yên).
+      if (x >= 0 && y >= 0 && x < b.width && y < b.height) ctx.island.webContents.sendInputEvent({ type: "mouseMove", x, y, globalX: Math.round(p.x), globalY: Math.round(p.y) });
     }
     return { x: p.x, y: p.y };
   });

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { AppIconImg, useAppIconUrl } from "./AppIcon";
+import { AppIconSlot } from "./AppIcon";
 import { Button, EmptyState, IconButton, Skeleton, useListMotion } from "./design";
 import { ConfirmButton } from "./settings-ui";
 import { useT, type Key } from "./i18n";
@@ -12,10 +12,10 @@ import { accessNote, relTime } from "./media-extras/notif-view";
 
 interface NotifData { items: IslandNotificationItem[]; access: NotifAccessStatus; pending?: number }
 
-/** Icon thật của app trước tên app; chưa có ảnh thì không chiếm chỗ. */
+/** Icon thật của app trước tên app. Có khóa icon thì luôn giữ đúng một ô (đang chờ: trống; không có ảnh: chuông) để tên không nhảy ngang. */
 function FromIcon({ iconKey }: { iconKey?: string }) {
-  const url = useAppIconUrl(iconKey);
-  return url ? <AppIconImg url={url} /> : null;
+  if (!iconKey) return null;
+  return <AppIconSlot iconKey={iconKey}><span className="app-icon app-icon-glyph" aria-hidden="true"><Icon name="bell" size={14} /></span></AppIconSlot>;
 }
 
 /**

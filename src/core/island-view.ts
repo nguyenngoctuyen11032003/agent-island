@@ -48,10 +48,11 @@ export const VIEW_SIZE = {
 
 /** Hai bong bóng: bong bóng chính (pill nhỏ), bong bóng phụ (tròn), khe giữa. */
 export const BUBBLE = {
-  h: 40,
-  secondary: 40,
+  /** Cao bằng viên thuốc (36 ở cỡ chữ 100%); cỡ chữ lớn thì người gọi truyền `bubbleH`. Phụ và "chính chỉ có hình" là hình tròn cùng cỡ. */
+  h: 36,
+  secondary: 36,
   /** Bong bóng chính chỉ có hình tròn (vòng đếm agent). */
-  round: 40,
+  round: 36,
   gap: 8,
   primaryMin: 72,
   primaryDefault: 128,
@@ -135,6 +136,8 @@ export interface ViewContent {
   naturalW?: number;
   /** Bề rộng tự nhiên đã đo của bong bóng phụ (mặc định hình tròn). */
   secondaryW?: number;
+  /** Chiều cao bong bóng = chiều cao viên thuốc theo cỡ chữ (mặc định, và tối thiểu, BUBBLE.h). */
+  bubbleH?: number;
   /** pill đang có hoạt động (rộng tối thiểu lớn hơn pill rỗng). */
   busy?: boolean;
   /** Bề rộng notch (px): pill không hẹp hơn notch + 120. */
@@ -268,10 +271,11 @@ export function viewSize(view: IslandView, content: ViewContent = {}): ViewSize 
       break;
     }
     case "bubbles": {
-      const sec = clamp(ceilTo(finite(content.secondaryW, BUBBLE.secondary), 4), BUBBLE.secondary, BUBBLE.primaryMin);
+      const h = Math.max(BUBBLE.h, finite(content.bubbleH, BUBBLE.h));
+      const sec = clamp(ceilTo(finite(content.secondaryW, h), 4), h, Math.max(h, BUBBLE.primaryMin));
       const room = Number.isFinite(avail) ? avail - BUBBLE.gap - sec : Infinity;
-      const prim = finite(content.naturalW, BUBBLE.primaryDefault) <= BUBBLE.round ? BUBBLE.round : clamp(ceilTo(clamp(finite(content.naturalW, BUBBLE.primaryDefault), BUBBLE.primaryMin, BUBBLE.primaryMax), 8), BUBBLE.primaryMin, Math.max(BUBBLE.primaryMin, floorTo(Math.min(room, BUBBLE.primaryMax), 8)));
-      s = { w: prim + BUBBLE.gap + sec, h: BUBBLE.h, r: BUBBLE.h / 2 };
+      const prim = finite(content.naturalW, BUBBLE.primaryDefault) <= h ? h : clamp(ceilTo(clamp(finite(content.naturalW, BUBBLE.primaryDefault), BUBBLE.primaryMin, BUBBLE.primaryMax), 8), BUBBLE.primaryMin, Math.max(BUBBLE.primaryMin, floorTo(Math.min(room, BUBBLE.primaryMax), 8)));
+      s = { w: prim + BUBBLE.gap + sec, h, r: h / 2 };
       break;
     }
   }

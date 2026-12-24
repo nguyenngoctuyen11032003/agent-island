@@ -58,3 +58,14 @@ describe("arbiter", () => {
     expect(arbitrate({ now, dnd: true, activities: acts }).primary).toBeUndefined();
   });
 });
+
+describe("AG-05: thẻ chờ đã xem nhường chỗ cho phiên chờ chưa xem", () => {
+  const now = 100_000;
+  const wait = (key: string, at: number, seen = false) => act("agents", key, 4, at, { data: { sessionId: key, ...(seen ? { seen: true } : {}) } });
+  it("chưa xem trước, trong đó chờ lâu nhất đứng đầu; đã xem hết thì lại theo thời gian chờ", () => {
+    const first = arbitrate({ now, dnd: false, activities: [wait("t3", now - 1000), wait("t1", now - 9000, true), wait("t2", now - 5000)] });
+    expect(first.primary!.key).toBe("t2");
+    expect(first.queue.map((a) => a.key)).toEqual(["t3", "t1"]);
+    expect(arbitrate({ now, dnd: false, activities: [wait("t2", now - 5000, true), wait("t1", now - 9000, true)] }).primary!.key).toBe("t1");
+  });
+});

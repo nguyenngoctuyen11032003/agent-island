@@ -1,7 +1,12 @@
 import { useRef, useState } from "react";
 import { useListMotion } from "./design/list-motion";
 import type { Snapshot } from "../core/types";
-import { heldRows } from "../core/held-rows";
+import { heldOrder, heldRows } from "../core/held-rows";
+import { HeldRegion, useHeld, useHover } from "./hold";
+import { PermQueue, useQueueLatch, Countdown as PermCountdown } from "./permq/PermQueue";
+import { windowActions } from "./permq/actions";
+import { permDefaults } from "./permq/defaults";
+import { useTq } from "./permq/i18n";
 import { MediaCard, type MediaState } from "./MediaTab";
 import { PermCard } from "./Notice";
 import type { View } from "./Expanded";
@@ -35,6 +40,7 @@ export function Home({ snap, now, openView, setToast }: { snap: Snapshot; now: n
   const roster = useRoster(snap);
   const board = useBoard(snap, roster);
   const { bt } = useBt();
+  const { t: tq } = useTq();
   const lang = snap.settings.language;
   const mods = snap.settings.modules;
   const on = (id: string) => mods[id] !== false;
@@ -48,12 +54,22 @@ export function Home({ snap, now, openView, setToast }: { snap: Snapshot; now: n
 
   // Phiên chính theo thứ tự ưu tiên của bảng (cần bạn > đang chạy > xong): agent phụ và phiên chạy nền không chiếm chỗ.
   const live = on("agents") ? board.items : [];
-  const perms = on("agents") ? snap.permissions : [];
+  // AG-06: đang trỏ vào danh sách thì hàng không đổi chỗ và không có thẻ quyền nào chen lên trên (thanh báo ở đầu trang lo phần nhìn thấy).
+  const [overList, listHover] = useHover();
+  const [overCard, cardHover] = useHover();
+  const perms = useHeld(on("agents") ? snap.permissions : [], overList, overCard);
+  const queued = useQueueLatch(perms.length);
   // Số hàng phiên giữ nguyên suốt lần mở trang: dock nằm dưới thẻ này, thêm/bớt phiên không được đẩy nút chạy dưới con trỏ.
   const rowsRef = useRef(0);
   const rows = (rowsRef.current = heldRows(rowsRef.current, live.length));
+  const lastRows = useRef<typeof live>([]);
+  const shown = heldOrder(overList ? lastRows.current : null, live, (i) => i.sessionId).slice(0, rows);
+  lastRows.current = shown.map((r) => r.item);
+  // Phiên không có hàng (ngoài 4 hàng đầu, hoặc vừa nổi lên trong lúc đang giữ) mà cần bạn: "+N" phải nói ra.
+  const visible = new Set(shown.filter((r) => !r.gone).map((r) => r.item.sessionId));
+  const more = live.filter((i) => !visible.has(i.sessionId));
   const rowsEl = useRef<HTMLUListElement>(null);
-  useListMotion(rowsEl, live.slice(0, rows).map((i) => i.sessionId).join());
+  useListMotion(rowsEl, shown.map((r) => r.item.sessionId).join());
   const sysAlert = !!sys && (sys as SystemState & { hot?: boolean }).hot === true;
   const nextSched = sched?.items.slice().sort((a, b) => a.at - b.at)[0];
   const due = sched?.due ?? [];
@@ -106,10 +122,18 @@ export function Home({ snap, now, openView, setToast }: { snap: Snapshot; now: n
         </section>
       ))}
 
-      {perms.map((p) => {
-        const owner = snap.sessions.find((x) => x.id === p.sessionId);
-        return <section key={p.id} className="card perm-card"><div className="title">{owner?.displayName ?? "?"}: {p.tool}</div><PermCard perm={p} /></section>;
-      })}
+      {/* AG-11: từ 2 yêu cầu là MỘT thẻ hàng đợi (như thông báo và tab Agent), danh sách phiên không bị đẩy khỏi màn. */}
+      <HeldRegion held={overList}>
+        {!queued ? perms.map((p) => (
+          <section key={p.id} className="card perm-card" {...cardHover}>
+            <div className="title">{snap.sessions.find((x) => x.id === p.sessionId)?.displayName ?? "?"}: {p.tool}</div>
+            <PermCard perm={p} defaults={permDefaults(snap)} now={now} />
+            <PermCountdown perm={p} now={now} t={tq} />
+          </section>
+        )) : (
+          <section key="queue" className="card perm-card" {...cardHover}><PermQueue perms={[...perms]} sessions={snap.sessions} defaults={permDefaults(snap)} now={now} {...windowActions()} /></section>
+        )}
+      </HeldRegion>
 
       {inCall && (
         <section className="card call-card">
@@ -136,15 +160,15 @@ export function Home({ snap, now, openView, setToast }: { snap: Snapshot; now: n
       )}
 
       {rows > 0 && (
-        <section className="card agents-card">
+        <section className="card agents-card" {...listHover}>
           <div className="card-head"><Icon name="agent" size={14} /><span>{t("agents")}</span>
-            <span className="lz-strip" aria-hidden="true">{live.slice(0, 12).map((it) => <i key={it.sessionId} className={it.status} />)}</span><span className="grow" />{live.length > rows && <span className="sub">+{live.length - rows}</span>}<button className="link ab-all" onClick={() => openView("agents")}>{t("seeAll")}</button></div>
+            <span className="lz-strip" aria-hidden="true">{live.slice(0, 12).map((it) => <i key={it.sessionId} className={it.status} />)}</span><span className="grow" />{more.length > 0 && <span className={`sub${more.some((i) => i.status === "needs") ? " needs-more" : ""}`}>+{more.length}</span>}<button className="link ab-all" onClick={() => openView("agents")}>{t("seeAll")}</button></div>
           <ul className="rows" ref={rowsEl}>
-            {live.slice(0, rows).map((it) => {
+            {shown.map(({ item: it, gone }) => {
               const line = statusLine(it, bt);
               const st = avatarState(it);
               return (
-                <li key={it.sessionId} data-lm={it.sessionId} className={`row agent-row ${st}`} {...pressable(() => openView("agents", it.sessionId))}>
+                <li key={it.sessionId} data-lm={it.sessionId} className={`row agent-row ${st}`} style={gone ? { visibility: "hidden", pointerEvents: "none" } : undefined} {...pressable(() => openView("agents", it.sessionId))}>
                   <AgentAvatar state={st} label={bt(it.status === "needs" ? "needs" : it.status)} source={iconSource(it)} />
                   <div className="grow">
                     <div className="title"><span className="nm">{it.dup ? `${it.name} #${it.dup}` : it.name}</span><span className="src">{placeText(it, lang)}</span></div>
@@ -155,7 +179,7 @@ export function Home({ snap, now, openView, setToast }: { snap: Snapshot; now: n
                 </li>
               );
             })}
-            {Array.from({ length: Math.max(0, rows - live.length) }, (_, i) => (
+            {Array.from({ length: Math.max(0, rows - shown.length) }, (_, i) => (
               <li key={`empty-${i}`} className="row agent-row row-empty" aria-hidden="true" style={{ visibility: "hidden", pointerEvents: "none" }}>
                 <AgentAvatar state="idle" label="" />
                 <div className="grow"><div className="title">&nbsp;</div><div className="sub">&nbsp;</div></div>

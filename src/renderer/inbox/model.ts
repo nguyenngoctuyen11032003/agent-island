@@ -100,6 +100,23 @@ export function displayTitle(x: InboxView, fromSource: (label: string) => string
 }
 export const displayPreview = (x: InboxView): string => (x.sensitive && !x.revealed ? "" : x.preview);
 
+/** So chữ không kể hoa thường và khoảng trắng thừa. */
+export const sameText = (a: string | undefined, b: string | undefined): boolean => norm(a) === norm(b);
+const norm = (s: string | undefined) => (s ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+/**
+ * Người gửi · cuộc trò chuyện, BỎ phần đã hiện ở chỗ khác trên cùng hàng (`shown`: tiêu đề, nguồn, xem trước). Toast Windows đặt cả ba bằng tên
+ * ứng dụng, tin agent đặt cuộc trò chuyện bằng tên dự án đã nằm ở dòng xem trước. Làm lúc vẽ nên tin đã lưu cũng hết lặp.
+ */
+export function whoOf(x: Pick<InboxView, "senderName" | "conversationTitle">, shown: readonly (string | undefined)[]): string {
+  const skip = new Set(shown.map(norm));
+  const out: string[] = [];
+  for (const p of [x.senderName, x.conversationTitle]) {
+    if (!p || skip.has(norm(p))) continue;
+    out.push(p); skip.add(norm(p));
+  }
+  return out.join(" · ");
+}
+
 /** Phút còn lại (làm tròn lên, ≥ 1) tới hạn của mã; 0 khi đã hết hạn. */
 export const otpMinutesLeft = (expiresAt: number, now: number): number => (expiresAt <= now ? 0 : Math.max(1, Math.ceil((expiresAt - now) / 60_000)));
 

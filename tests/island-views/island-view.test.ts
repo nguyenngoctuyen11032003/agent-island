@@ -178,11 +178,13 @@ describe("viewSize", () => {
     expect(viewSize("expanded", { wide: true }).w).toBe(600);
     expect(viewSize("medium", { panel: true, contentH: 200 }).w).toBe(viewSize("expanded").w);
   });
-  it("hai bong bóng: rộng = chính + khe + phụ, cao 40", () => {
-    expect(viewSize("bubbles")).toEqual({ w: 128 + 8 + 40, h: 40, r: 20 });
-    expect(viewSize("bubbles", { naturalW: 5000 }).w).toBe(BUBBLE.primaryMax + 8 + 40);
-    expect(viewSize("bubbles", { naturalW: 1 }).w).toBe(BUBBLE.round + 8 + 40); // chỉ có vòng đếm: hình tròn
-    expect(viewSize("bubbles", { naturalW: 50 }).w).toBe(BUBBLE.primaryMin + 8 + 40);
+  it("hai bong bóng: rộng = chính + khe + phụ, cao 36 như viên thuốc (cỡ chữ lớn thì theo bubbleH)", () => {
+    expect(viewSize("bubbles")).toEqual({ w: 128 + 8 + 36, h: 36, r: 18 });
+    expect(viewSize("bubbles", { naturalW: 5000 }).w).toBe(BUBBLE.primaryMax + 8 + 36);
+    expect(viewSize("bubbles", { naturalW: 1 }).w).toBe(BUBBLE.round + 8 + 36); // chỉ có vòng đếm: hình tròn
+    expect(viewSize("bubbles", { naturalW: 50 }).w).toBe(BUBBLE.primaryMin + 8 + 36);
+    expect(viewSize("bubbles", { naturalW: 1, bubbleH: 48 })).toEqual({ w: 48 + 8 + 48, h: 48, r: 24 });
+    expect(viewSize("bubbles", { naturalW: 1, bubbleH: 10 }).h).toBe(36); // không thấp hơn viên thuốc
   });
   it("giá trị rác không làm hỏng kích thước", () => {
     for (const v of ISLAND_VIEWS) {

@@ -62,7 +62,10 @@ export function reduce(prev: Session | undefined, e: AgentEvent): Session {
 
   // `ts` là giờ KHỞI ĐỘNG tiến trình hook (Node ~100 ms+), nên một Notification có thể "cũ hơn" sự kiện đã tới trước nó dù xảy ra SAU.
   // Cho nó dung sai ngắn: chậm hơn ngưỡng này mới coi là đến sai thứ tự.
-  const stale = e.ts < s.lastEventAt - (e.type === "notification" ? NOTIFICATION_JITTER_MS : 0);
+  // Stop/ngắt của agent chính: so với việc gần nhất của CHÍNH nó (`aliveAt`). `lastEventAt` còn gồm agent phụ nền, mà hook của chúng chen ngang
+  // vài ms là Stop bị coi là "cũ" và phiên kẹt "đang chạy".
+  const turnEnd = !e.agentId && (e.type === "turn_stop" || e.type === "interrupt");
+  const stale = e.ts < (turnEnd ? Math.min(s.aliveAt ?? s.lastEventAt, s.lastEventAt) : s.lastEventAt - (e.type === "notification" ? NOTIFICATION_JITTER_MS : 0));
   const timelineOnly = stale;
   if ((e.type === "session_start" || e.type === "prompt" || (e.type === "tool_start" && !e.agentId)) && e.ts > (s.aliveAt ?? 0)) s.aliveAt = e.ts;
 
@@ -72,6 +75,12 @@ export function reduce(prev: Session | undefined, e: AgentEvent): Session {
   switch (e.type) {
     case "session_start":
       if (!timelineOnly && (!prev || revive)) s.state = "idle";
+      // Mở lại/resume khi tiến trình cũ chưa kịp báo SessionEnd: tiến trình mới đứng ở dấu nhắc, lượt cũ và agent phụ cũ không còn.
+      // "compact"/"clear" bắn giữa phiên đang chạy nên không đụng.
+      else if (!timelineOnly && (e.message === "resume" || e.message === "startup")) {
+        orphanSubagents(s, e.ts);
+        if (s.state === "running" || s.state === "waiting" || s.state === "stale") stopTurn(s, e.ts);
+      }
       // Tiến trình MỚI nhận lại phiên (claude --resume): theo PID mới, để SessionEnd của tiến trình cũ tới muộn không kết thúc phiên.
       if (!timelineOnly && e.pid && s.pid && e.pid !== s.pid) s.pid = e.pid;
       break;
@@ -115,17 +124,19 @@ export function reduce(prev: Session | undefined, e: AgentEvent): Session {
       const over = timelineOnly && !e.agentId && (s.state === "done" || s.state === "idle" || e.ts < (s.turnStartedAt ?? 0));
       const sub = e.agentId ? touchSub(s, e) : undefined;
       const ghost = over || (!!e.agentId && !sub); // agent phụ đó đã xong
-      if (sub && closed) sub.toolCalls = (sub.toolCalls ?? 0) + 1;
+      // Mục do PreToolUse dựng luôn có cờ `open`, mục do PostToolUse (tới trước) dựng thì chưa: hook bắn lặp chỉ đếm một lần.
+      const counted = closed?.open !== undefined;
+      if (sub && closed) { if (!counted) sub.toolCalls = (sub.toolCalls ?? 0) + 1; }
       else if (sub) { sub.currentAction = label; sub.openTools = (sub.openTools ?? 0) + 1; sub.toolCalls = (sub.toolCalls ?? 0) + 1; sub.waiting = undefined; }
-      s.stats.toolCalls += 1;
-      if (isEdit(e.toolName)) {
+      if (!counted) s.stats.toolCalls += 1;
+      if (!counted && isEdit(e.toolName)) {
         if (e.toolLink) {
           const files = (s.stats.editedFiles ??= []);
           if (!files.includes(e.toolLink) && files.length < 500) files.push(e.toolLink);
           s.stats.filesEdited = files.length;
         } else s.stats.filesEdited += 1;
       }
-      if (closed) { closed.ts = Math.min(closed.ts, e.ts); if (e.toolLink) closed.link = e.toolLink; }
+      if (closed) { closed.ts = Math.min(closed.ts, e.ts); closed.open ??= false; if (e.toolLink) closed.link = e.toolLink; }
       else addItem(s, { kind: "tool", ts: e.ts, ...(ghost ? { endTs: e.ts } : {}), label, toolName: e.toolName, toolUseId: e.toolUseId, ...(e.toolLink ? { link: e.toolLink } : {}), depth, open: !ghost, ...(e.agentId ? { agentId: e.agentId } : {}) }, e);
       break;
     }
@@ -465,7 +476,7 @@ export interface HeldPermission { id: number; sessionId: string; tool: string; t
 /** Công cụ đang mở mà một yêu cầu quyền nói tới: trùng nội dung nếu đối chiếu được, không thì mọi công cụ cùng tên của agent đó. */
 function askedTools(s: Session, p: { tool: string; target?: string; agentId?: string }): TimelineItem[] {
   const mine = openTools(s).filter((t) => t.toolName === p.tool && (t.agentId ?? "") === (p.agentId ?? ""));
-  const exact = p.target ? mine.filter((t) => sameTarget(t.label.slice(p.tool.length + 2), p.target!)) : [];
+  const exact = p.target ? mine.filter((t) => sameTarget(t.label.slice(p.tool.length + 2), p.target!, p.tool)) : [];
   return exact.length ? exact : mine;
 }
 

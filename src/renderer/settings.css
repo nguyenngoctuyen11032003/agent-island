@@ -52,6 +52,9 @@ table.data { width: 100%; border-collapse: collapse; font-size: var(--st-fs-sm);
 .seg button { border: 0; background: transparent; border-radius: var(--ai-r-pill); box-shadow: none; }
 .seg button.on { color: var(--st-on-gloss); background: var(--gloss); font-weight: var(--ai-fw-semibold); box-shadow: var(--ai-shadow-1); }
 .sfull .seg, .jump-bar { flex-wrap: wrap; max-width: 100%; border-radius: var(--ai-r-lg); } /* xuống nhiều dòng: bo vừa, không thì chữ ở góc lòi khỏi nền viên thuốc */
+/* Giữ sẵn bề rộng chữ đậm cho từng nút của thanh nhảy: nút đang xem chuyển đậm mà không nút nào xê dịch. */
+.jump-bar button { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; }
+.jump-bar button::after { content: attr(data-t) / ""; height: 0; overflow: hidden; visibility: hidden; pointer-events: none; font-weight: var(--ai-fw-semibold); }
 .ok { color: var(--ai-success); display: inline-flex; align-items: center; gap: 5px; } .muted { color: var(--ai-fg-faint); } .srcs { margin: 6px 0 0; padding-left: 18px; font-size: var(--st-fs-sm); }
 
 /* ===== hướng dẫn làm quen ===== */ /* margin:auto căn giữa dọc khi nội dung ngắn, vẫn cuộn được khi dài */

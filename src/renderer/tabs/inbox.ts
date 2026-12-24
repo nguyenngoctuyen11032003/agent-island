@@ -9,11 +9,11 @@ import { mergedTab } from "./merged";
 import type { IslandTabDef } from "../tabs-registry";
 
 /** Dữ liệu main đẩy vào snap.data.inbox (đề xuất, xem NOTES/inbox-ui.md): số đếm cho huy hiệu dock/viên thuốc. */
-export interface InboxSnapData { counts?: InboxCounts; topPriority?: number }
+export interface InboxSnapData { counts?: InboxCounts; topPriority?: number; /** Khóa icon (notif:icon) của tin CHƯA ĐỌC mới nhất; thiếu = không có. */ latestIconKey?: string }
 
 /**
  * Nút chủ "Hộp thư" (vùng M2-ui): MỘT nút chứa Hộp thư và Thông báo (công tắc chỉ hiện khi cả hai module bật).
- * Chỉ hiện khi có tin chưa đọc hoặc thông báo đang giữ; chấm số = tổng hai loại (App.tsx gắn InboxBadge riêng cho viên thuốc).
+ * Chỉ hiện khi có tin chưa đọc hoặc thông báo đang giữ; chấm số = số chưa đọc của Hộp thư (tắt Hộp thư mới đếm thông báo; core/dock-smart.ts). App.tsx gắn InboxBadge riêng cho viên thuốc.
  * Nhãn "inbox.title" cần namespace "inbox" trong i18n.ts.
  */
 export const tabs: IslandTabDef[] = [

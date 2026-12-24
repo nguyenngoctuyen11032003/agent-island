@@ -138,3 +138,5 @@
   .ctl-bars rect { fill: GrayText; } .ctl-bars rect.on { fill: ButtonText; }
 }
 html[data-motion="reduced"] .ctl-tile, html[data-motion="reduced"] .ctl-tile-main, html[data-motion="reduced"] .ctl-tile-ic, html[data-motion="reduced"] .ctl-tile-more svg, html[data-motion="reduced"] .ctl-mute, html[data-motion="reduced"] .ctl-range input::-webkit-slider-thumb { transition: none; }
+/* FB-05: nhấn thấy ngay (giảm chuyển động: --ai-press-scale = 1). */
+.ctl-tile-more:active:not(:disabled) { transform: scale(var(--ai-press-scale)); }

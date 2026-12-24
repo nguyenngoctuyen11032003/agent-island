@@ -51,3 +51,5 @@
 @media (prefers-reduced-motion: reduce) { .lb::after, .lb-chip { transition: none; } }
 html[data-motion="reduced"] .lb::after, html[data-motion="reduced"] .lb-chip { transition: none; }
 @media (forced-colors: active) { .lb { border: 1px solid CanvasText; } .lb::after { display: none; } .lb-chip { border: 1px solid ButtonText; } .lb-opt[aria-selected="true"] { background: Highlight; color: HighlightText; forced-color-adjust: none; } }
+/* FB-05: nhấn thấy ngay (giảm chuyển động: --ai-press-scale = 1). */
+.lb-chip:active:not(:disabled) { transform: scale(var(--ai-press-scale)); }

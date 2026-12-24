@@ -3,7 +3,7 @@ import type { AgentRoster } from "../../../core/agent-roster";
 import type { AgentBoard } from "../../../core/agent-board";
 import { RosterIcon } from "./icons";
 import { useRt, type Rt } from "./i18n";
-import { announce, badgeFromBoard, badgeModel, shownCount, type BadgeChip, type BadgeModel } from "./model";
+import { announce, badgeFromBoard, badgeModel, mergeNeeds, shownCount, type BadgeChip, type BadgeModel } from "./model";
 
 /** Huy hiệu cho viên thuốc: số agent theo trạng thái (gồm subagent). Cần bạn nổi bật; mọi chip đều có số + hình riêng, không chỉ màu. */
 export interface RosterBadgeProps {
@@ -16,13 +16,15 @@ export interface RosterBadgeProps {
   hideDone?: boolean;
   /** Tắt vùng đọc tự động (khi một huy hiệu khác trong cùng cửa sổ đã đọc rồi). */
   silent?: boolean;
+  /** Viên thuốc: mỗi chip là một phần tử riêng (xem RosterBadgeParts). */
+  split?: boolean;
   className?: string;
 }
 
 export function Chip({ c }: { c: BadgeChip }) {
   // Đang chạy: luôn là vòng tròn có số (cùng hình với bong bóng tách đôi), không kèm nền viên.
   if (c.kind === "running") return <span className="ros-run" title={c.label} data-kind={c.kind}><RunningRing count={c.count} compact /></span>;
-  if (c.kind === "done") return <span className="ros-run" title={c.label} data-kind={c.kind}><CountRing kind="done" count={c.count} compact /></span>;
+  if (c.kind === "done" || c.kind === "idle") return <span className="ros-run" title={c.label} data-kind={c.kind}><CountRing kind={c.kind} count={c.count} compact /></span>;
   return (
     <span className={`ros-chip ros-k-${c.kind}${c.reason ? ` ros-r-${c.reason}` : ""}`} title={c.label} data-kind={c.kind} data-reason={c.reason}>
       <RosterIcon name={c.icon} size={14} />
@@ -61,10 +63,11 @@ export function CountRing({ kind, count, compact = false }: { kind: RingKind; co
 
 /** Thành phần thuần (không hook): để test dựng thẳng bằng react-dom/server. */
 export function RosterBadgeView({ model, variant = "pill", hideDone, className, live }: { model: BadgeModel; variant?: "pill" | "inline"; hideDone?: boolean; className?: string; live?: { polite: string; assertive: string } }) {
-  const chips = hideDone ? model.chips.filter((c) => c.kind !== "done") : model.chips;
+  const shown = hideDone ? model.chips.filter((c) => c.kind !== "done") : model.chips;
+  const chips = variant === "pill" ? mergeNeeds(shown) : shown;
   return (
     <span className={`ros-badge ros-${variant}${model.attention ? " is-attn" : ""}${className ? ` ${className}` : ""}`} role="group" aria-label={model.aria} data-active={model.active}
-      data-end={chips.length > 1 && /^(running|done)$/.test(chips[chips.length - 1]!.kind) ? "ring" : undefined}>
+      data-end={chips.length > 1 && /^(running|done|idle)$/.test(chips[chips.length - 1]!.kind) ? "ring" : undefined}>
       {chips.length === 0 ? <span className="ros-none" aria-hidden="true">0</span> : chips.map((c) => <Chip key={c.id} c={c} />)}
       {live && <>
         <span className="ros-sr" role="status" aria-live="polite" aria-atomic="true">{live.polite}</span>
@@ -72,6 +75,16 @@ export function RosterBadgeView({ model, variant = "pill", hideDone, className, 
       </>}
     </span>
   );
+}
+
+/**
+ * Trên viên thuốc: mỗi chip là một phần tử riêng của hàng nên hai chip đứng được ở hai đầu viên và khe giữa chúng bằng mọi khe khác.
+ * Khóa theo vị trí để vùng đọc (nằm ở phần đầu) không bị dựng lại khi chip đổi.
+ */
+export function RosterBadgeParts({ model, live }: { model: BadgeModel; live?: { polite: string; assertive: string } }) {
+  const chips = mergeNeeds(model.chips);
+  if (!chips.length) return <RosterBadgeView model={model} variant="pill" live={live} />;
+  return <>{chips.map((c, i) => <RosterBadgeView key={i} model={{ ...model, chips: [c], attention: c.kind === "needs", aria: c.label }} variant="pill" live={i === 0 ? live : undefined} />)}</>;
 }
 
 /**
@@ -99,9 +112,10 @@ export function useRosterAnnouncer(roster: AgentRoster, rt: Rt, enabled = true):
   return live;
 }
 
-export function RosterBadge({ roster, board, variant = "pill", hideDone, silent, className }: RosterBadgeProps) {
+export function RosterBadge({ roster, board, variant = "pill", hideDone, silent, split, className }: RosterBadgeProps) {
   const { rt } = useRt();
   const model = board ? badgeFromBoard(board, rt) : badgeModel(roster, rt);
   const live = useRosterAnnouncer(roster, rt, !silent);
+  if (split) return <RosterBadgeParts model={model} live={silent ? undefined : live} />;
   return <RosterBadgeView model={model} variant={variant} hideDone={hideDone} className={className} live={silent ? undefined : live} />;
 }

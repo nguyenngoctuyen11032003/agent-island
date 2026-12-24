@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Activity } from "../../src/core/activity";
 import type { InboxView } from "../../src/core/inbox-ipc";
-import { clearAppIcons, loadAppIcon, peekAppIcon, primeAppIcon } from "../../src/renderer/AppIcon";
+import { AppIconSlot, appIconState, clearAppIcons, ICON_WAIT_MS, loadAppIcon, peekAppIcon, primeAppIcon } from "../../src/renderer/AppIcon";
 import { ti } from "../../src/renderer/inbox/i18n";
 import { ItemRow, ROW_HEIGHT } from "../../src/renderer/inbox/ItemRow";
 import { flattenGroups, groupByConversation } from "../../src/renderer/inbox/model";
@@ -39,7 +39,8 @@ describe("thẻ thông báo", () => {
     expect(html).toContain('<div class="title" title="Nguyễn Văn A">Nguyễn Văn A</div><span class="notice-app">Google Chat</span>');
     expect(html).toContain('<div class="sub">hẹn 3 giờ</div>');
   });
-  it("chưa có ảnh / không có khóa: giữ biểu tượng cũ, không có nhãn app rỗng", () => {
+  it("không có ảnh / không có khóa: giữ biểu tượng cũ, không có nhãn app rỗng", () => {
+    primeAppIcon(KEY, undefined);
     for (const html of [notice({ iconKey: KEY }), notice({})]) {
       expect(html).toContain("gicon");
       expect(html).not.toContain("<img");
@@ -57,7 +58,8 @@ describe("hàng hộp thư", () => {
     expect(html).toContain(`src="${URL}"`);
     expect(html).not.toContain("<svg");
   });
-  it("chưa có ảnh: avatar như cũ", () => {
+  it("không có ảnh: avatar như cũ", () => {
+    primeAppIcon(KEY, undefined);
     const html = row(view({ iconKey: KEY }));
     expect(html).toContain('class="inb-avatar"');
     expect(html).toContain("<svg");
@@ -97,5 +99,64 @@ describe("loadAppIcon", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(invoke).toHaveBeenCalledTimes(2);
     vi.useRealTimers();
+  });
+});
+
+describe("ba trạng thái: đang chờ khác với không có ảnh", () => {
+  const slot = (iconKey?: string, className?: string) => renderToStaticMarkup(h(AppIconSlot, { iconKey, className }, h("b", null, "glyph")));
+
+  it("đang chờ: ô trống cùng cỡ, không vẽ biểu tượng khác; có ảnh: ảnh; không có ảnh / không khóa: biểu tượng", () => {
+    expect(appIconState(KEY)).toBeNull();
+    expect(slot(KEY, "app-icon-pill")).toBe('<span class="app-icon app-icon-wait app-icon-pill" aria-hidden="true"></span>');
+    primeAppIcon(KEY, { url: URL });
+    expect(appIconState(KEY)).toBe(URL);
+    expect(slot(KEY, "app-icon-pill")).toContain('class="app-icon app-icon-pill"');
+    primeAppIcon(KEY, {});
+    expect(appIconState(KEY)).toBeUndefined();
+    expect(slot(KEY)).toBe("<b>glyph</b>");
+    expect(appIconState(undefined)).toBeUndefined();
+    expect(slot()).toBe("<b>glyph</b>");
+  });
+
+  it("main không trả lời: sau ICON_WAIT_MS mới vẽ biểu tượng; ảnh tới muộn vẫn thay vào", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("window", { island: { notif: { invoke: () => new Promise(() => {}) } } });
+    loadAppIcon(KEY);
+    await vi.advanceTimersByTimeAsync(ICON_WAIT_MS - 1);
+    expect(appIconState(KEY)).toBeNull();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(appIconState(KEY)).toBeUndefined();
+    primeAppIcon(KEY, { url: URL });
+    expect(appIconState(KEY)).toBe(URL);
+    vi.useRealTimers();
+  });
+});
+
+describe("nạp sẵn icon của app và nơi agent chạy", () => {
+  afterEach(() => { vi.useRealTimers(); vi.resetModules(); });
+
+  it("main chưa đăng ký IPC: hỏi lại, không nhớ thành 'không có ảnh'; xong thì các khóa dựng sẵn có ảnh ngay", async () => {
+    vi.useFakeTimers();
+    vi.resetModules();
+    let ready = false;
+    const invoke = vi.fn(async () => { if (!ready) throw new Error("No handler registered"); return { url: URL }; });
+    const apps = vi.fn(async () => ({ vscode: URL }));
+    vi.stubGlobal("window", { island: { invoke: apps, notif: { invoke } } });
+    // Nạp module trong môi trường có window: tự nạp sẵn.
+    const agents = await import("../../src/renderer/appIcons");
+    const icon = await import("../../src/renderer/AppIcon");
+    const { builtinIconKey } = await import("../../src/core/app-identity");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(invoke).toHaveBeenCalledTimes(1);
+    expect(apps).not.toHaveBeenCalled();
+    expect(icon.appIconState(builtinIconKey("island"))).toBeNull();
+    ready = true;
+    await vi.advanceTimersByTimeAsync(300);
+    expect(icon.peekAppIcon(builtinIconKey("island"))).toBe(URL);
+    expect(icon.peekAppIcon(builtinIconKey("vscode"))).toBe(URL);
+    expect(apps).toHaveBeenCalledWith("app:icons");
+    agents.preloadAppIcons();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(apps).toHaveBeenCalledTimes(1);
   });
 });

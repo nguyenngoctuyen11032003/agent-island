@@ -31,17 +31,21 @@ export interface PrefsData {
   accept(s: ProfileSettings): void;
 }
 
+// Lần tải gần nhất: mở lại trang là có nội dung ngay, không chớp khung chờ.
+let cache: { settings: ProfileSettings; profiles: Profile[] } | null = null;
+
 /** Tải profile:settings + profile:list cho trang Cài đặt. Lỗi → status "error" (có nút Thử lại); làm mới nền lỗi thì giữ dữ liệu cũ. */
 export function usePrefs(): PrefsData {
-  const [status, setStatus] = useState<LoadStatus>("loading");
-  const [settings, setSettings] = useState<ProfileSettings>(() => mergeSettings(null));
-  const [profiles, setProfiles] = useState<Profile[]>([]);
+  const [status, setStatus] = useState<LoadStatus>(cache ? "ready" : "loading");
+  const [settings, setSettings] = useState<ProfileSettings>(() => cache?.settings ?? mergeSettings(null));
+  const [profiles, setProfiles] = useState<Profile[]>(cache?.profiles ?? []);
   const [tick, setTick] = useState(0);
   useEffect(() => {
     let live = true;
     Promise.all([profile.settings(), profile.list()]).then(([s, l]) => {
       if (!live) return;
-      setSettings(mergeSettings(s)); setProfiles(Array.isArray(l) ? l : []); setStatus("ready");
+      cache = { settings: mergeSettings(s), profiles: Array.isArray(l) ? l : [] };
+      setSettings(cache.settings); setProfiles(cache.profiles); setStatus("ready");
     }, () => { if (live) setStatus((x) => (x === "ready" ? x : "error")); });
     return () => { live = false; };
   }, [tick]);

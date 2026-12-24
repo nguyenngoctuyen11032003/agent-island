@@ -68,7 +68,7 @@ export function ProfileRow({ p, t, all, customized, move, actions, done, fail, d
           <b className="prf-clip">{name}</b>
           <span className="prf-s-tags">
             <em>{custom ? t("s_customTag") : t("s_builtinTag")}</em>
-            {customized && <em className="mod">{t("s_customized")}</em>}
+            {customized && <em className="prf-mod">{t("s_customized")}</em>}
           </span>
         </span>
         {/* "Bình thường" là hồ sơ dự phòng, main luôn giữ bật: không vẽ công tắc bấm không ăn. */}

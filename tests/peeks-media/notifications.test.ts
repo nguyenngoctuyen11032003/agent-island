@@ -30,6 +30,8 @@ describe("parseWinLine", () => {
     expect(parseWinLine('{"access":"Allowed"}')).toEqual({ access: "Allowed" });
     expect(parseWinLine("không phải json")).toBeUndefined();
     expect(parseWinLine("[1,2]")).toBeUndefined();
+    expect(parseWinLine('{"icon":{"aumid":"A.B","name":"Tên\\u0007","png":"abc"}}')).toEqual({ icon: { aumid: "A.B", name: "Tên", png: "abc" } });
+    expect(parseWinLine('{"icon":{"aumid":"bad/aumid","png":"abc"}}')).toBeUndefined();
   });
 });
 

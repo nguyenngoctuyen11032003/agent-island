@@ -51,3 +51,5 @@
 .qa-toggle.warn .qa-r-fg, .qa-toggle.warn .qa-r-mk { stroke: var(--ai-warning); }
 .qa-toggle.hot .qa-r-fg, .qa-toggle.hot .qa-r-mk { stroke: var(--ai-danger); }
 @media (forced-colors: active) { .qa-toggle { border: 1px solid ButtonText; } .qa-toggle .qa-r-fg { stroke: Highlight; } }
+/* FB-05: nhấn thấy ngay (giảm chuyển động: --ai-press-scale = 1). */
+.qa-toggle:active { transform: scale(var(--ai-press-scale)); }

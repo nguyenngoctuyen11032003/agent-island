@@ -1,10 +1,10 @@
 import { memo } from "react";
-import { AppIconImg, useAppIconUrl } from "../AppIcon";
+import { AppIconImg, AppIconWait, useAppIconUrl } from "../AppIcon";
 import { relTime } from "../media-extras/notif-view";
 import type { InboxKey } from "./i18n";
 import { Icon } from "../icons";
 import { MailIcon } from "./icons";
-import { avatarGlyph, displayPreview, displayTitle, priorityTone, stateKey, type FlatRow } from "./model";
+import { avatarGlyph, displayPreview, displayTitle, priorityTone, sameText, stateKey, whoOf, type FlatRow } from "./model";
 
 /** Chiều cao cơ sở của một hàng (px, chữ 100%): khớp .inb-row trong styles/inbox.css; list ảo hóa tính theo số này × hệ số phóng chữ (rowHeightFor). */
 export const ROW_HEIGHT = 56;
@@ -28,11 +28,12 @@ export const ItemRow = memo(function ItemRow({ row, index, setSize, selected, ex
   const g = row.group;
   const tone = priorityTone(row.type === "group" ? g.topPriority : x.priority);
   const title = displayTitle(x, (source) => t("fromSource", { source }), (n) => (n ? t("otpFrom", { n }) : t("otp")));
-  const preview = displayPreview(x);
+  // Xem trước lặp y tiêu đề thì bỏ.
+  const preview = sameText(displayPreview(x), title) ? "" : displayPreview(x);
   const r = relTime(x.receivedAt, now);
   const ago = r.n === undefined ? t("now") : t(r.unit === "min" ? "minAgo" : r.unit === "hour" ? "hourAgo" : "dayAgo", { n: r.n });
   const hidden = x.sensitive && !x.revealed;
-  const who = hidden ? "" : x.conversationTitle && x.senderName && x.conversationTitle !== x.senderName ? `${x.senderName} · ${x.conversationTitle}` : x.senderName ?? x.conversationTitle ?? "";
+  const who = hidden ? "" : whoOf(x, [title, x.sourceLabel, preview]);
   const unread = x.state === "new" || x.state === "seen";
   const many = row.type === "group" && g.items.length > 1;
   const cls = ["inb-row", tone, row.type === "child" && "child", selected && "sel", unread && "unread", x.vip && "vip", x.state === "handled" && "done"].filter(Boolean).join(" ");
@@ -41,7 +42,7 @@ export const ItemRow = memo(function ItemRow({ row, index, setSize, selected, ex
     <div id={rowDomId(row.rowKey)} role="option" aria-selected={selected} aria-setsize={setSize} aria-posinset={index + 1}
       aria-expanded={many ? expanded : undefined} className={cls} style={style}
       onClick={() => onPick(index, row)}>
-      <span className={appIcon ? "inb-avatar has-icon" : "inb-avatar"} aria-hidden="true">{appIcon ? <AppIconImg url={appIcon} /> : avatarGlyph(x.kind) === "mail" ? <MailIcon size={row.type === "child" ? 12 : 16} /> : <Icon name={avatarGlyph(x.kind)} size={row.type === "child" ? 12 : 16} />}</span>
+      <span className={appIcon !== undefined ? "inb-avatar has-icon" : "inb-avatar"} aria-hidden="true">{appIcon ? <AppIconImg url={appIcon} /> : appIcon === null ? <AppIconWait /> : avatarGlyph(x.kind) === "mail" ? <MailIcon size={row.type === "child" ? 12 : 16} /> : <Icon name={avatarGlyph(x.kind)} size={row.type === "child" ? 12 : 16} />}</span>
       <span className="inb-body">
         <span className="inb-meta">
           <span className="inb-src">{x.sourceLabel}</span>

@@ -45,6 +45,8 @@ export const inboxTap: {
   agent?: (e: AgentEvent) => void;
   /** Việc của agent đã được xem (read) / đã qua (handled): xem InboxService.markAgent. Trước khi module chạy: bỏ qua. */
   agentMark?: (sessionId: string, kinds: ReadonlyArray<"perm" | "waiting" | "ask" | "done">, to: "read" | "handled", requestId?: number) => number;
+  /** Mở mục của agent = đưa phiên lên trước (app/notices.ts gắn, sống suốt app nên stop() không gỡ). */
+  openAgent?: (sessionId: string) => boolean;
 } = {};
 
 let binding: InboxBinding | undefined;
@@ -145,7 +147,7 @@ export const mainModule: MainModule = {
         dnd: dnd(), dndOwners: mods.host.dndOwners(), quietProfile: profileQuiet(), locked, screenShare: profileScreenShare(),
         fullscreen: !!appCtx.fullscreenWatch?.isFullscreen(),
       }),
-      onChanged: (counts: InboxCounts, topPriority: number) => { mctx.setData({ counts, topPriority }); binding?.broadcast("inbox:changed", { counts }); },
+      onChanged: (counts: InboxCounts, topPriority: number, latestIconKey?: string) => { mctx.setData({ counts, topPriority, ...(latestIconKey ? { latestIconKey } : {}) }); binding?.broadcast("inbox:changed", { counts }); },
       remind: (v: InboxView) => {
         mctx.emit({ key: `remind|${v.id}`, priority: 3, persistent: false, expiresAt: Date.now() + 12_000,
           summary: { icon: "inbox", text: v.sensitive ? v.sourceLabel : v.title || v.sourceLabel, sub: `${v.sourceLabel} · ${pendingSuffix(lang())}`, tone: "wait", ...(v.iconKey ? { iconKey: v.iconKey } : {}) }, data: { id: v.id } });
@@ -159,6 +161,7 @@ export const mainModule: MainModule = {
         return { iconKey, ...(name ? { name } : {}) };
       },
       openLink,
+      openAgent: (sid) => inboxTap.openAgent?.(sid) ?? false,
       openFix: (uri) => { void shell.openExternal(uri).catch(() => { /* bỏ qua */ }); },
       // M10 (14.4): TTL mã OTP + che khi chia sẻ màn hình lấy từ mảnh cài đặt `priv`; chép mã không vào lịch sử clipboard, tự xóa sau 30 s.
       otpTtlMin: () => fragmentOf(appCtx.settings, privFragment).otpTtlMin,

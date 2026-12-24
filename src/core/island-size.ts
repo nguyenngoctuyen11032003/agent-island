@@ -4,14 +4,14 @@
  */
 export const even = (n: number): number => Math.ceil(n / 2) * 2;
 
-export const PILL = { min: 112, minBusy: 92, max: 380, fallbackIdle: 120, fallbackBusy: 220, fallbackPair: 300, notchExtra: 120 } as const;
+export const PILL = { min: 112, max: 380, fallbackBusy: 220, fallbackPair: 300, notchExtra: 120 } as const;
 
 /**
- * Viên thuốc ôm sát nội dung như Dynamic Island: `minBusy` là dáng viên nhỏ nhất còn đẹp (icon ở đầu này, vòng đếm ở đầu kia; tỉ lệ ~2,5:1), không ép rộng hơn (từng là 150: hai hình nhỏ
- * trôi giữa khoảng trống). `min` dành cho viên trống. Bề rộng từ bề rộng tự nhiên đã đo (0 = chưa đo: dùng bề rộng tạm theo số hoạt động). */
-export function pillWidth(nat: number, o: { hasPrimary: boolean; /** Không có hoạt động chính nhưng vẫn vẽ số phiên / huy hiệu. */ hasContent?: boolean; hasSecondary: boolean; notchWidth: number }): number {
-  const fallback = o.hasSecondary ? PILL.fallbackPair : o.hasPrimary ? PILL.fallbackBusy : PILL.fallbackIdle;
-  const w = nat > 0 ? Math.min(PILL.max, Math.max(o.hasPrimary || o.hasContent ? PILL.minBusy : PILL.min, nat)) : fallback;
+ * Viên thuốc ôm sát nội dung như Dynamic Island, MỘT sàn bề rộng cho mọi trạng thái gọn (`min` = dáng viên lúc rảnh, 112×36): đổi giữa rảnh,
+ * một vòng đếm, chip không làm viên đổi cỡ. Bề rộng từ bề rộng tự nhiên đã đo (0 = chưa đo: dùng bề rộng tạm theo số hoạt động). */
+export function pillWidth(nat: number, o: { hasPrimary: boolean; hasSecondary: boolean; notchWidth: number }): number {
+  const fallback = o.hasSecondary ? PILL.fallbackPair : o.hasPrimary ? PILL.fallbackBusy : PILL.min;
+  const w = nat > 0 ? Math.min(PILL.max, Math.max(PILL.min, nat)) : fallback;
   return even(o.notchWidth ? Math.max(o.notchWidth + PILL.notchExtra, w) : w);
 }
 

@@ -33,7 +33,10 @@ describe("dock-smart: mặc định gọn", () => {
   });
   it("Hộp thư gộp thông báo: chỉ đếm thông báo khi module thông báo bật", () => {
     expect(dockRule("inbox", ctx({ notifCount: 3 })).show).toBe(false);
-    expect(dockRule("inbox", ctx({ notifCount: 3, inboxUnread: 1, modules: { ...DEFAULTS.modules, notifications: true } }))).toEqual({ show: true, badge: 4 });
+    // Số trên nút khớp "N chưa đọc": bật Hộp thư thì không cộng thông báo đang giữ.
+    expect(dockRule("inbox", ctx({ notifCount: 3, inboxUnread: 1, modules: { ...DEFAULTS.modules, notifications: true } }))).toEqual({ show: true, badge: 1 });
+    // Đã đọc hết nhưng còn thông báo: nút vẫn hiện, không có số.
+    expect(dockRule("inbox", ctx({ notifCount: 3, modules: { ...DEFAULTS.modules, notifications: true } }))).toEqual({ show: true, badge: undefined });
     expect(dockRule("inbox", ctx({ notifCount: 3, modules: { ...DEFAULTS.modules, inbox: false, notifications: true } }))).toEqual({ show: true, badge: 3 });
   });
   it("tab lĩnh vực chỉ hiện khi bật module", () => {

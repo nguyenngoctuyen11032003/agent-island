@@ -3,6 +3,7 @@ import { animate, frame, frameData, motion, useMotionValue, type AnimationPlayba
 import type { IslandView } from "../../core/m7-types";
 import { transitionKind, type ViewSize } from "../../core/island-view";
 import { EASE, REDUCED } from "../design/tokens";
+import { DOCK_SIDE_PAD, DOCK_SIZES } from "../dock-scroll";
 import { dockScrollCap, dockShift } from "./dock-hold";
 import { flipScale, radiusCss, springFor } from "./flip";
 import { useIsoLayoutEffect, useReducedPref } from "./reduced";
@@ -121,7 +122,13 @@ export function IslandFrame({ view, size, contentKey, contentSize, children, red
       // Nhiều tab: cụm tab ở bố cục rộng dài hơn chỗ có trong phần đang thấy và sẽ đè lên cụm Cài đặt/Ghim; giữ nó ở cỡ của bố cục hẹp.
       const sc = d.querySelector<HTMLElement>(":scope > .dock-scroll"), fx = d.querySelector<HTMLElement>(":scope > .dock-fixed");
       if (!sc || !fx) return;
-      const cap = dockScrollCap(sc.offsetWidth, parseFloat(getComputedStyle(fx).marginLeft) || 0, wide - narrow);
+      let cap = dockScrollCap(sc.offsetWidth, parseFloat(getComputedStyle(fx).marginLeft) || 0, wide - narrow);
+      // Trần cũng phải rơi đúng mép nút (không còn mờ mép để che nút bị cắt).
+      if (cap !== null) {
+        const size = DOCK_SIZES[d.hasAttribute("data-compact") ? "compact" : "normal"];
+        const pitch = size.btn + size.gap;
+        cap = Math.max(0, Math.floor((cap - 2 * DOCK_SIDE_PAD + size.gap) / pitch) * pitch - size.gap + 2 * DOCK_SIDE_PAD);
+      }
       sc.style.maxWidth = cap === null ? "" : `${cap}px`;
     });
   };
@@ -146,7 +153,7 @@ export function IslandFrame({ view, size, contentKey, contentSize, children, red
       const dy = y === 1 || !own ? 0 : Math.max(visible - own, Math.min(0, DOCK_MIN_BOTTOM - own));
       d.style.transform = dy ? `translateY(${dy}px)` : "";
       for (const g of d.children as HTMLCollectionOf<HTMLElement>) {
-        const side = g.classList.contains("dock-scroll") ? 1 : g.classList.contains("dock-fixed") ? -1 : 0;
+        const side = g.classList.contains("dock-scroll") || g.classList.contains("dock-more") ? 1 : g.classList.contains("dock-fixed") ? -1 : 0;
         if (side) g.style.transform = dx ? `translateX(${side * dx}px)` : "";
       }
     });
@@ -191,7 +198,7 @@ export function IslandFrame({ view, size, contentKey, contentSize, children, red
       const t = c[k];
       t.at = 0; // khung đầu chưa có mốc thời gian: giữ vận tốc cũ
       return animate(t.v, target[k], {
-        ...spring, velocity: t.velocity, restDelta: 0.1, restSpeed: 4,
+        ...spring, velocity: t.velocity, restDelta: 0.5, restSpeed: 10,
         onUpdate: (v) => {
           const now = frameData.timestamp;
           if (t.at && now > t.at) t.velocity = ((v - t.v) / (now - t.at)) * 1000;
@@ -225,7 +232,8 @@ export function IslandFrame({ view, size, contentKey, contentSize, children, red
     const t = setTimeout(() => el.setAttribute("data-away", ""), 160);
     return () => clearTimeout(t);
   }, [kept]);
-  const frameStyle: CSSProperties = { width: eff.w, height: eff.h, ...style };
+  // --iv-radius: góc bo đang dùng, cho viền nằm TRONG nội dung (vd .notice.waiting) khớp mép khung.
+  const frameStyle: CSSProperties = { width: eff.w, height: eff.h, ["--iv-radius" as string]: flatTop ? `0 0 ${eff.r}px ${eff.r}px` : `${eff.r}px`, ...style };
   // Phần mờ/hiện bằng CSS của khung (ra/vào Ẩn, nền bong bóng): luôn 120 ms, chỉ opacity.
   const dur = Math.round(REDUCED.duration * 1000);
   return (
