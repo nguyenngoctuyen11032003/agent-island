@@ -143,28 +143,32 @@ export function snapFrames(from: OrbRect, to: OrbRect, n: number): OrbRect[] {
  * (ORB_CHAT_W - ORB_WINDOW) / 2 và ORB_CHAT_H - ORB_WINDOW chia hết cho 4: ở 125/150/175% vẫn rơi đúng điểm ảnh vật lý.
  */
 export const ORB_CHAT_W = 520;
-export const ORB_CHAT_H = 304;
+export const ORB_CHAT_H = 424;
+/** Sàn chiều cao trên màn hình thấp: đủ chỗ cho viên trạng thái và khung chữ. */
+export const ORB_CHAT_H_MIN = 304;
 /** Phía của khung chữ so với quả cầu. */
 export type OrbSide = "below" | "above";
 /** Khoảng nhìn thấy được từ tâm quả cầu sang hai bên (px, tối đa nửa cửa sổ): sát mép màn hình thì khung chữ dịch vào vừa đủ. */
 export interface OrbRoom { left: number; right: number }
 
 /** Cửa sổ trò chuyện quanh hộp orb `box` (ORB_WINDOW vuông): quả cầu đứng nguyên chỗ. */
-export function chatWindow(box: OrbRect, side: OrbSide): OrbRect {
-  return { x: box.x - (ORB_CHAT_W - box.width) / 2, y: side === "above" ? box.y + box.height - ORB_CHAT_H : box.y, width: ORB_CHAT_W, height: ORB_CHAT_H };
+export function chatWindow(box: OrbRect, side: OrbSide, height: number = ORB_CHAT_H): OrbRect {
+  return { x: box.x - (ORB_CHAT_W - box.width) / 2, y: side === "above" ? box.y + box.height - height : box.y, width: ORB_CHAT_W, height };
 }
 
 /**
  * Cửa sổ trò chuyện cho hộp orb `base` (đã dính cạnh) trong vùng làm việc `wa`. Khung chữ ở dưới nếu đủ chỗ, không thì phía rộng hơn; `prefer` được giữ
  * khi còn đủ chỗ (kéo quả cầu không làm khung chữ lật qua lật lại). Phần cửa sổ lọt ra ngoài mép trái/phải trong suốt và không có gì: `room` cho renderer
- * biết phải dịch khung chữ vào.
+ * biết phải dịch khung chữ vào. Màn hình thấp (không phía nào đủ ORB_CHAT_H): cửa sổ co lại cho vừa phía đã chọn (bội của 4, sàn ORB_CHAT_H_MIN),
+ * để hàng nút duyệt không lọt ra ngoài màn hình; phần nội dung thẻ duyệt tự cuộn.
  */
 export function chatRect(base: OrbRect, wa: OrbRect, prefer?: OrbSide): { rect: OrbRect; side: OrbSide; room: OrbRoom } {
   const need = ORB_CHAT_H - base.height;
   const free = { below: wa.y + wa.height - (base.y + base.height), above: base.y - wa.y };
   const side: OrbSide = prefer && free[prefer] >= need ? prefer : free.below >= need ? "below" : free.above > free.below ? "above" : "below";
   const cx = base.x + base.width / 2, half = ORB_CHAT_W / 2;
-  return { rect: chatWindow(base, side), side, room: { left: Math.round(clamp(cx - wa.x, 0, half)), right: Math.round(clamp(wa.x + wa.width - cx, 0, half)) } };
+  const fit = base.height + Math.floor(free[side] / 4) * 4;
+  return { rect: chatWindow(base, side, clamp(fit, ORB_CHAT_H_MIN, ORB_CHAT_H)), side, room: { left: Math.round(clamp(cx - wa.x, 0, half)), right: Math.round(clamp(wa.x + wa.width - cx, 0, half)) } };
 }
 
 /** Hộp orb (ORB_WINDOW vuông) nằm trong cửa sổ trò chuyện `r`; `side` = phía có khung chữ. */

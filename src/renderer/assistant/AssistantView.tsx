@@ -98,6 +98,8 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
   const [running, setRunning] = useState<string | null>(null);
   /** Tin trợ lý vừa tới qua luồng (chưa đọc to). */
   const fresh = useRef(new Set<string>());
+  /** Tin báo "đã dừng" (chat:stream `silent`): hiện chữ, không đọc to. */
+  const quiet = useRef(new Set<string>());
   const [draft, setDraft] = useState<ModelChoice>(prefs.model);
   const [confirm, setConfirm] = useState<{ q: string; opts: ChatSendOptions; from: ProviderId; to: ProviderId } | null>(null);
   const [failed, setFailed] = useState<ProviderId | undefined>();
@@ -180,6 +182,8 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
   Speaker.piperReady = !!snap.settings.ttsReady;
   Speaker.rawText = !!snap.settings.ttsRaw;
   const voiceLang: Lang = settings.voiceLang === "en" ? "en" : "vi";
+  const voiceLangRef = useRef(voiceLang);
+  voiceLangRef.current = voiceLang;
   const speaker = useRef<Speaker>(null!);
   speaker.current ??= new Speaker(voiceLang);
   // Đổi ngôn ngữ giọng trong Cài đặt: dừng giọng cũ, dùng giọng mới ngay (trước đây phải mở lại app).
@@ -275,7 +279,15 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
       else if (ev.type === "done" || ev.type === "error") setRunning((r) => (r === ev.convId ? null : r));
       if (ev.type === "start" || ev.type === "done" || ev.type === "error") scheduleRefresh();
     });
-    const offStream = io.onStream((p) => { if (p.t === "start" && p.convId === live$.current.convId) fresh.current.add(p.msgId); push({ type: "stream", p }); if (p.t === "done" || p.t === "error") scheduleRefresh(); });
+    const offStream = io.onStream((p) => {
+      if (p.silent) {
+        quiet.current.add(p.msgId);
+        // Màn nói trực tiếp chỉ hiện phụ đề: đưa chữ lên đó (đường đọc to, nơi thường đặt phụ đề, bỏ qua tin này).
+        if (p.t === "done" && p.convId === live$.current.convId && live$.current.live) setCaption({ you: lastUser(live$.current.msgs)?.content ?? "", ai: plainForSpeech(visibleText(p.text), voiceLangRef.current) });
+      } else if (p.t === "start" && p.convId === live$.current.convId) fresh.current.add(p.msgId);
+      push({ type: "stream", p });
+      if (p.t === "done" || p.t === "error") scheduleRefresh();
+    });
     return () => { alive = false; offVoice(); offLegacy(); offStream(); clearTimeout(refreshSoon.current); speaker.current.cancel(); };
   }, [push, scheduleRefresh]);
   useEffect(() => { if (snap.settings.assistantProvider === "cli" && prov.providers === null) void window.island.invoke<{ found: boolean }>("assistant:cli-status").then(setCli, () => undefined); }, [snap.settings.assistantProvider, prov.providers]);
@@ -326,7 +338,7 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
   const speech = useRef<{ id: string | null; len: number; chunker: SentenceChunker }>({ id: null, len: 0, chunker: new SentenceChunker(24, 120, FIRST_CHUNK_MIN, voiceLang) });
   useEffect(() => {
     const sp = speech.current;
-    const picked = pickSpeechId(st.activeId, st.msgs.at(-1), fresh.current);
+    const picked = pickSpeechId(st.activeId, st.msgs.at(-1), fresh.current, quiet.current);
     const next = picked === muted.current ? null : picked;
     if (sp.id && sp.id === muted.current) sp.id = null;
     if (next && next !== sp.id) {
@@ -825,6 +837,17 @@ export function AssistantView({ snap, focusSignal, autoListen, setToast }: { sna
     else silence(); // chữ đã xong, chỉ còn giọng đọc
   };
   useEffect(() => onInterruptRequest(() => interruptRef.current()), []);
+  // Vừa dừng hết (bấm bong bóng chat, phím dừng khẩn cấp, Esc hai lần): main đã dừng việc và câu trả lời; ở đây im giọng đọc và BỎ lượt nghe đang dở (không gửi đi).
+  const stoppedAllRef = useRef(() => {});
+  stoppedAllRef.current = () => {
+    silence(); held.current = null; setOver(false);
+    pendingApp.current = null; setAppAskedAt(0);
+    if (micMode.current === "live" || micMode.current === "oneshot") {
+      micMode.current = null; va.turn.current = null; mic.cancel();
+      quietSince.current = performance.now(); firstTurnFrom.current = null; // lượt nghe mới không lấy lại đoạn vừa bỏ
+    }
+  };
+  useEffect(() => cuClient.onStoppedAll(() => stoppedAllRef.current()), []);
   /* Đọc chính tả (nút mic) TÁCH khỏi trò chuyện trực tiếp: không bao giờ mở màn trò chuyện, không tự gửi, không đọc to.
      Engine do main chọn (core/voice-engine.ts): whisper trên máy khi đã tải; chưa tải thì Windows có sẵn (nếu dùng được); không có gì thì tự tải nền và báo tiến độ. */
   const textRef = useRef(text);

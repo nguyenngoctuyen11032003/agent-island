@@ -166,7 +166,7 @@ function Meter({ run, t }: { run: AgentRunView; t: Wt }) {
   const u = run.usage;
   const parts = [fmtW(t("uSteps"), { n: u.steps }), ...(run.cu || u.screenshots ? [fmtW(t("uShots"), { n: u.screenshots })] : []), formatElapsed(elapsed), ...(u.tokens ? [fmtW(t("uTokens"), { n: u.tokens.toLocaleString() })] : []), ...(u.costUsd !== undefined && run.provider === "api" ? [fmtW(t("uCost"), { c: u.costUsd.toFixed(2) })] : [])];
   return (
-    <div className="wk-meter" title={fmtW(t("limitsTip"), { steps: run.limits.maxSteps, shots: run.limits.maxScreenshots, min: run.limits.maxMinutes })}>
+    <div className="wk-meter" title={fmtW(t(run.cu ? "limitsTipCu" : "limitsTip"), { steps: run.limits.maxSteps, shots: run.limits.maxScreenshots, min: run.limits.maxMinutes })}>
       <span className="wk-chip">{t(name)} <span className="wk-mut">· {t(reason)}</span></span>
       <span className="wk-chip">{t(run.level === "ask" ? "lvAsk" : run.level === "edits" ? "lvEdits" : "lvFull")}</span>
       <span className="wk-usage">{parts.join(" · ")}</span>

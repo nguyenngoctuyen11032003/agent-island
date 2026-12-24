@@ -4,6 +4,8 @@ import { LangContext, type Lang } from "../i18n";
 import orbChatNs from "../i18n/orbchat";
 import { requestEndLive, requestInterrupt, requestLive, sendOrbText } from "../liveBus";
 import type { AssistantActivity } from "./activity";
+import type { CuControlPhase } from "../../core/cu/types";
+import { cuClient } from "../cu/client";
 import { orbLabels } from "./labels";
 
 /**
@@ -30,7 +32,7 @@ export function useOrbChatOpen(): boolean {
   return useSyncExternalStore((f) => { storeSubs.add(f); return () => { storeSubs.delete(f); }; }, orbChatOpenNow, () => false);
 }
 
-export type OrbChatStatus = "listening" | "thinking" | "speaking" | "idle" | "error";
+export type OrbChatStatus = "listening" | "thinking" | "speaking" | "working" | "paused" | "idle" | "error";
 
 export interface OrbChatDeps {
   settings: OrbChatSettings;
@@ -45,6 +47,8 @@ export interface OrbChatDeps {
   speech?: boolean;
   /** Có việc chờ người dùng duyệt: hiện bong bóng kể cả khi vừa kết thúc trò chuyện. */
   urgent?: boolean;
+  /** Trợ lý đang điều khiển máy tới đâu: khác "idle" thì bong bóng luôn hiện, kể cả khi chưa từng mở bóng trò chuyện. */
+  control?: CuControlPhase;
 }
 
 export interface OrbChatCtl {
@@ -54,12 +58,14 @@ export interface OrbChatCtl {
   closing: boolean;
   mode: OrbChatMode;
   status: OrbChatStatus;
+  /** Trợ lý đang điều khiển máy: chỉ còn viên trạng thái (và thẻ chờ duyệt), bấm vào là dừng hết. */
+  control: CuControlPhase;
   caption: Caption | null;
   /** Bong bóng đang hiện (tự mờ sau khi chữ đứng yên đủ lâu). */
   captionShown: boolean;
   toggle(o?: { test?: boolean; mode?: OrbChatMode }): void;
   close(): void;
-  /** Nút dừng: ngừng câu trả lời đang nghĩ/đang nói. */
+  /** Bấm viên trạng thái: dừng MỌI thứ (điều khiển máy, việc đang chạy, câu trả lời). Đọc to và mic ngắt theo cu:stopped-all. */
   interrupt(): void;
   /** Có cuộc trò chuyện để kết thúc (bóng đang mở, hoặc Orb hiện vì Live đang chạy). */
   canEnd: boolean;
@@ -95,7 +101,10 @@ const keyboard = (take: boolean) => { try { void window.island.invoke("island:ke
 const ENDED_MS = 7000;
 
 /** Trạng thái ghi trên viên. Ngoài Live (câu gõ): đang trả lời = nghĩ, chữ xong mà giọng còn đọc = nói. */
-export function orbChatStatus(act: Pick<AssistantActivity, "failed" | "assistant" | "busy" | "live">, speech: boolean): OrbChatStatus {
+export function orbChatStatus(act: Pick<AssistantActivity, "failed" | "assistant" | "busy" | "live">, speech: boolean, control: CuControlPhase = "idle"): OrbChatStatus {
+  if (control === "paused") return "paused";
+  // Đang thao tác: mic đang mở hoặc đang đọc thì vẫn phải cho biết; còn lại là "đang thao tác" (cả lúc mô hình đang nghĩ).
+  if (control === "working") return act.assistant === "listening" ? "listening" : act.assistant === "speaking" || speech ? "speaking" : "working";
   if (act.failed) return "error";
   if (act.assistant === "listening" || act.assistant === "speaking" || act.assistant === "thinking") return act.assistant;
   if (act.live) return "idle";
@@ -211,8 +220,9 @@ export function useOrbChat(d: OrbChatDeps): OrbChatCtl {
   const submit = useCallback(async (text: string) => { const q = text.trim(); setDismissed(false); return q ? sendOrbText(q) : false; }, []);
 
   const act = d.act;
-  const status = orbChatStatus(act, d.speech === true);
-  const on = open || (!!d.auto && (!ended || !!d.urgent));
+  const control = d.control ?? "idle";
+  const status = orbChatStatus(act, d.speech === true, control);
+  const on = open || (!!d.auto && (!ended || !!d.urgent)) || control !== "idle";
   const next = useMemo<Caption | null>(() => (endNote ? { who: "note", text: endNote } : on ? pickCaption({ you: act.you, ai: act.ai, reply: act.reply, assistant: act.assistant, failed: act.failed }) : null), [on, endNote, act.you, act.ai, act.reply, act.assistant, act.failed]);
   const capRef = useRef<Caption | null>(null);
   if (!sameCaption(capRef.current, next)) capRef.current = next;
@@ -247,7 +257,7 @@ export function useOrbChat(d: OrbChatDeps): OrbChatCtl {
   // Tooltip nút Orb: gợi ý thao tác + phím tắt của bóng trò chuyện (nếu đang bật và đã gán phím).
   const keyPart = d.settings.enabled && d.settings.hotkey ? ` · ${withHotkey(labels.tipKey, d.settings.hotkey)}` : "";
   const tip = `${open ? labels.hint : orbLabels(lang).hint}${keyPart}`;
-  return { open, on, closing, mode, status, caption, captionShown, interrupt: requestInterrupt, canEnd: open || act.live, end, dismiss: () => setDismissed(true), toggle: (o) => void toggle(o), close, release, handleEnd, submit, tip };
+  return { open, on, closing, mode, status, control, caption, captionShown, interrupt: () => { void cuClient.stopAll(); }, canEnd: open || act.live, end, dismiss: () => setDismissed(true), toggle: (o) => void toggle(o), close, release, handleEnd, submit, tip };
 }
 
 export { DEFAULT_ORB_CHAT };

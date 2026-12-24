@@ -31,7 +31,7 @@ CLI (claude/codex) ──stdio──> src/mcp/cu-server (cu-mcp.js, tự chứa,
  src/main/cu/server.ts ──> guard.ts (MỘT đường cho mọi hành động) ──> executor.ts ──> helper.ts (PowerShell thường trú)
                               │  validate → risk → (hỏi duyệt) → giới hạn tần suất → tuần tự → audit      │ lệnh dòng ASCII, base64
                               ▼                                                                            ▼
-                      service.ts (máy trạng thái phiên, hotkey, nguồn điện, overlay)       C# (Add-Type): chuột/phím/cửa sổ/GDI
+                      service.ts (máy trạng thái phiên, hotkey, nguồn điện)       C# (Add-Type): chuột/phím/cửa sổ/GDI
 ```
 
 - **Lõi thuần `src/core/cu/`** (không import electron): `types`, `validate` (lược đồ nghiêm từng action), `keys`, `coords` (`fitSize`, `makeFrame`, `imageToScreen`, `imageRectToScreen`), `risk`, `describe`, `limiter`, `session` (`off → armed → running ⇄ paused → stopped`), `audit` (che bí mật), `untrusted`, `hotkey`, `control` (pha rảnh / đang làm / đang nhường), `overlay-place` (quy đổi pixel vật lý sang DIP).
@@ -40,7 +40,7 @@ CLI (claude/codex) ──stdio──> src/mcp/cu-server (cu-mcp.js, tự chứa,
   - Vì sao tự có PS riêng mà không dùng `platform/windows.ts`/`foreground-win.ts`: cần MỘT tiến trình giữ trạng thái (nút đang giữ, phím modifier, bitmap vừa chụp), logic `raise` riêng và vòng đời gắn chặt với phiên (đóng ⇒ nhả hết chuột/phím).
   - Gõ chữ dùng `SendInput` KEYEVENTF_UNICODE (tiếng Việt, emoji ngoài BMP đúng); kéo nội suy (số bước = clamp(khoảng cách/10, 8, 90), 6 ms/bước); cuộn 1 nấc WHEEL_DELTA 120 mỗi sự kiện.
 - **Chụp ảnh nhanh**: `cap` (BitBlt + CAPTUREBLT vào Bitmap, băm FNV) → `enc` (thu nhỏ bicubic + JPEG q90 từ bitmap đã giữ, không chụp lại) → `zoom` cho vùng. `desktopCapturer` có sàn ~450–700 ms nên chỉ là **đường dự phòng** (một lần lỗi ⇒ dùng dự phòng đến hết phiên). Dịch vụ gọi `warm` lúc bắt đầu phiên để biên dịch trước C#.
-- **Không có lớp phủ** (đổi 2026-12-25): trên màn hình chỉ còn con trỏ của trợ lý; dừng và duyệt việc rủi ro nằm trong bong bóng chat (cửa sổ island).
+- **Không có lớp phủ** (đổi 2026-12-25): trên màn hình chỉ còn con trỏ của trợ lý; dừng và duyệt việc rủi ro nằm trong bong bóng chat (cửa sổ island: `orb/OrbBubble.tsx`, `cu/ApprovalCard.tsx`, `cu/useCuControl.ts`).
 
 ## 3. An toàn người dùng
 
@@ -87,6 +87,8 @@ Trình duyệt nhận theo tên tiến trình: tiêu đề trang không làm nó
 ### 4.2 Harness thật (`node scripts/cu/verify.mjs [--only a,b] [--out dir]`)
 Cửa sổ đích do harness dựng (`scripts/cu/target/`, một tiến trình Electron riêng, trên cùng, góc trên-trái: nút, ô nhập, ô mật khẩu, textarea, vùng cuộn, núm kéo). App chạy với `AGENT_ISLAND_HOME`, `--user-data-dir`, `CLAUDE_CONFIG_DIR`, `CODEX_HOME` tạm và cổng CDP riêng; thoát bằng CDP `Browser.close`. **Không đụng app đã cài, `~/.claude`, `~/.codex`, `~/.agent-island` thật, registry.** Mỗi lần thử chuột kéo dài vài giây trên cửa sổ đích của harness (không điều khiển cửa sổ/ứng dụng thật của người dùng, không thử Paint/cờ).
 
+Các kết quả dưới đây đo TRƯỚC khi bỏ lớp phủ và giới hạn giờ (2026-12-25): những dòng nói về overlay, hết hạn phiên, thẻ đề xuất và thẻ tiếp tục mô tả giao diện không còn nữa; harness đã đổi theo nhưng chưa chạy lại.
+
 Lần chạy toàn bộ cuối cùng (sau thiết kế lại): **87 đạt, 1 hỏng, 25 thông tin, 180 s**. Chỗ hỏng duy nhất là ngưỡng "chụp < 150 ms" (167 ms lúc máy bận) — đã chuyển thành thông tin + cổng 250 ms như trên; các phần sau đó chạy lại (overlay+visual) 12/12 và 7/7 đạt.
 
 ✅ đã chạy và thấy đúng:
@@ -106,8 +108,9 @@ Lần chạy toàn bộ cuối cùng (sau thiết kế lại): **87 đạt, 1 h�
 
 ### 4.4 ⚠️ Chưa kiểm chứng / hạn chế
 - ⚠️ `codex exec -c mcp_servers.…env_vars=[…]` (codex-cli 0.166) **chưa chạy thật** để xác nhận chấp nhận khóa `env_vars`; `claude --mcp-config` với `${AGENT_ISLAND_CU_TOKEN}` cũng chưa chạy với CLI thật (đã kiểm chứng đủ vòng MCP stdio bằng client giả ở harness).
-- ⚠️ **Giới hạn của thẻ duyệt**: bất kỳ tiến trình nào chạy cùng quyền và tự giả lập chuột được thì có thể bấm "Cho phép". Giảm nhẹ: hành động tuần tự, nút Cho phép chỉ bật sau 700 ms, overlay tự né điểm sắp bấm, hết hạn = từ chối. Không thể loại bỏ hoàn toàn trên Windows không dùng UIPI/secure desktop.
-- ⚠️ Nút bấm trên overlay không điều hướng bằng bàn phím (`focusable:false` để không cướp phím đang gõ); phím dừng toàn cục là đường thay thế.
+- ⚠️ **Giới hạn của thẻ duyệt**: bất kỳ tiến trình nào chạy cùng quyền và tự giả lập chuột được thì có thể bấm "Cho phép". Giảm nhẹ: hành động tuần tự, nút Cho phép chỉ bật sau 700 ms, island cho chuột xuyên qua khi điểm trợ lý sắp bấm nằm trong khung (`shield.ts`), hết hạn = từ chối. Không thể loại bỏ hoàn toàn trên Windows không dùng UIPI/secure desktop.
+- ⚠️ Trong lúc trợ lý thao tác, bong bóng chat không nhận bàn phím (không cướp phím đang gõ); phím dừng toàn cục và Esc hai lần là đường thay thế.
+- ⚠️ Cửa sổ island được bảo vệ khỏi ảnh chụp trong phiên: **chưa nhìn trên màn hình thật** xem có hiện nền đen quanh bong bóng không (cửa sổ con trỏ từng bị).
 - ⚠️ Nút "Bắt đầu phiên" ngay trên island **chưa làm** (chỉ có ở trang Cài đặt → Điều khiển máy).
 - ⚠️ Chưa nối vào nhà cung cấp trợ lý (ngoài vùng); chỉ Windows (nền tảng khác `session-start` trả không hỗ trợ).
 - Mở ứng dụng thật (Paint/cờ…) **không** thử theo yêu cầu; `open_app` chỉ kiểm bằng tên lạ và đường dẫn bị chặn.
@@ -121,10 +124,10 @@ Bảng dựng sẵn: Notepad (`notepad.exe`), Paint, Máy tính (calc), File Exp
 - `src/main/preload.ts` — thêm `"cu"` vào `NAMESPACES`; `src/renderer/global.d.ts` — thêm `"cu"` vào `IslandNsName`.
 - `src/main/features/index.ts` — `import * as cuF` và `{ id: "cu", prefixes: ["cu:"], register: cuF.register }`.
 - `src/main/settings-fragments/index.ts` — đăng ký fragment `cu`.
-- `vite.config.ts` — input `cuOverlay` + CSP regex `/^(launcher|cu-overlay)\.html$/i`.
+- `vite.config.ts` — input `cuPointer` + CSP regex `/^(launcher|cu-pointer)\.html$/i`.
 - `src/renderer/i18n.ts` (nạp `cu`), `src/renderer/settings-tabs/index.ts` (trang `cu`), `src/renderer/settings-model.ts` (`GROUP_OF_PAGE.cu = "agent"` và `PAGE_KEYWORDS.cu`).
 - Riêng tư: `src/core/priv-connections.ts` (`NET_CALL_SITES["src/main/cu/server.ts"]`, dòng `cu_server`), `src/core/priv-sources.ts` (nguồn `cu`, mặc định tắt), `src/renderer/priv/{i18n,i18n-conn,model}.ts`.
-- Test cập nhật vì có thêm trang/cửa sổ: `tests/rails/i18n.test.ts` (REQUIRED_NS, số = 21), `tests/settings-ui/frame.test.ts`, `tests/priv/sources.test.ts`, `tests/security/code-scan.test.ts` (cho phép `loadURL(o.url)` của `src/main/cu/overlay.ts`, đếm 5), `tests/security/window-prefs.test.ts` (4 cửa sổ gồm overlay). Cổng chất lượng chỉ giữ hoặc siết.
+- Test cập nhật vì có thêm trang/cửa sổ: `tests/rails/i18n.test.ts` (REQUIRED_NS, số = 21), `tests/settings-ui/frame.test.ts`, `tests/priv/sources.test.ts`, `tests/security/code-scan.test.ts`, `tests/security/window-prefs.test.ts`. Cổng chất lượng chỉ giữ hoặc siết.
 
 ### 6.2 Cần làm thêm khi tích hợp
 1. **`tsconfig.main.json`**: thêm `"src/mcp"` vào `include` (hiện `dist/main/mcp/cu-server/index.js` được phát ra nhờ kiểu tham chiếu trong `mcp-config.ts`; cách sạch hơn là include thẳng).
@@ -142,5 +145,5 @@ Bảng dựng sẵn: Notepad (`notepad.exe`), Paint, Máy tính (calc), File Exp
    ```
    Giữ `--allowedTools mcp__agent-island-cu` (đã nằm trong `claudeArgs`); token chỉ đi qua biến môi trường của tiến trình CLI. Đường API (khóa Anthropic): khai báo công cụ gốc `computer_20251124` với `display_width_px/height_px` lấy từ `Guard.info()`/`GET /v1/health`, và chuyển mỗi `tool_use` sang `POST /v1/action {tool:"computer", args}` (cùng backend, cùng nhật ký).
 4. `cu:session-start` **chỉ** được gọi từ thao tác bấm thật của người dùng; đừng gọi từ code trợ lý.
-5. Tùy chọn: nút "Bắt đầu phiên" trên island (chưa làm); overlay chưa điều hướng được bằng bàn phím (xem 4.4).
+5. Tùy chọn: nút "Bắt đầu phiên" trên island (chưa làm).
 6. Chạy lại harness trước khi phát hành: `npm run build && node scripts/cu/verify.mjs --out <thư mục tạm>` (ảnh trong `--out` là ảnh MÀN HÌNH THẬT của người chạy — xóa sau khi xem).

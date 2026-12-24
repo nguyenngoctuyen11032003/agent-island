@@ -1,6 +1,6 @@
 // Hàm THUẦN của giao diện "Điều khiển máy" (gói h-cu): định dạng, ánh xạ mã → khóa i18n, thẻ đang chờ.
 // Không import react/electron: test trực tiếp ở tests/cu-ui/model.test.ts.
-import type { CuAuditRecord, CuPromptView, CuSessionView, CuStatusView, Risk, SessionLevel, StopReason } from "../../core/cu/types";
+import type { CuAuditRecord, CuPromptView, CuStatusView, Risk, SessionLevel, StopReason } from "../../core/cu/types";
 
 /** Nút Cho phép chỉ bật sau khoảng này kể từ lúc thẻ duyệt mới xuất hiện (chống bấm nhầm / bấm trượt). */
 export const APPROVE_DELAY_MS = 700;
@@ -8,19 +8,6 @@ export const APPROVE_DELAY_MS = 700;
 /** Thay {n}/{t}/{s}… trong chuỗi i18n. */
 export function fill(s: string, vars: Record<string, string | number>): string {
   return s.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m));
-}
-
-/** mm:ss (hoặc h:mm:ss khi từ 1 giờ), làm tròn LÊN theo giây để không hiện 0:00 khi còn mili giây. */
-export function fmtClock(ms: number): string {
-  const total = Math.max(0, Math.ceil((Number.isFinite(ms) ? ms : 0) / 1000));
-  const h = Math.floor(total / 3600), m = Math.floor((total % 3600) / 60), s = total % 60;
-  const p = (n: number) => String(n).padStart(2, "0");
-  return h > 0 ? `${h}:${p(m)}:${p(s)}` : `${p(m)}:${p(s)}`;
-}
-
-/** Còn lại tính theo đồng hồ cục bộ (đếm ngược mượt giữa hai lần main gửi trạng thái). */
-export function remainingOf(session: Pick<CuSessionView, "expiresAt"> | null, now: number): number {
-  return session ? Math.max(0, session.expiresAt - now) : 0;
 }
 
 const norm = (s: string) => s.replace(/[^a-zA-Z0-9]+/g, "_");
@@ -60,11 +47,8 @@ export function reasonKeys(codes: readonly string[]): string[] {
 
 // ---------------------------------------------------------------- thẻ duyệt
 
-/** Trạng thái do main gửi; `prompt` ở gốc là thẻ duyệt đang chờ (bằng session.prompt khi có phiên). */
-export type CuOverlayStatus = CuStatusView & { prompt?: CuPromptView | null };
-
 /** Thẻ đang chờ người dùng. */
-export function promptOf(st: CuOverlayStatus | null): CuPromptView | null {
+export function promptOf(st: CuStatusView | null): CuPromptView | null {
   return st?.session?.prompt ?? st?.prompt ?? null;
 }
 

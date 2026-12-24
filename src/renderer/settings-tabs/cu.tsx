@@ -5,7 +5,7 @@ import { makeCuT } from "../cu/i18n";
 import type { SettingsTabDef, SettingsTabProps } from "./types";
 
 /**
- * Cài đặt › Tính năng › Điều khiển máy (gói h-cu): bật tính năng (mặc định tắt, xác nhận 2 nhịp), mức phiên, hạn giờ, phím dừng khẩn cấp,
+ * Cài đặt › Tính năng › Điều khiển máy (gói h-cu): bật tính năng (mặc định tắt, xác nhận 2 nhịp), mức phiên, phím dừng khẩn cấp,
  * bắt đầu/dừng phiên và nhật ký kiểm toán. Kênh IPC `cu:*`; cài đặt lưu qua setFeature("cu", …) (main kiểm lại bằng fragment `cu`).
  */
 export const tab: SettingsTabDef = {
@@ -19,9 +19,9 @@ export const tab: SettingsTabDef = {
     const t = makeCuT(p.lang);
     const cfg = readCfg(p.settings.features.cu);
     return CuSettingsView({
-      t, lang: p.lang, cfg: { ...CU_DEFAULTS, ...cfg, enabled: true }, now: 0, confirmingEnable: false, startLevel: cfg.level, startMinutes: cfg.maxMinutes, starting: false, startError: null,
+      t, lang: p.lang, cfg: { ...CU_DEFAULTS, ...cfg, enabled: true }, confirmingEnable: false, startLevel: cfg.level, starting: false, startError: null,
       status: { supported: true, enabled: true, canStart: true, blocker: null, session: null, hotkey: cfg.hotkey, prompt: null, lastStop: null }, audit: [], auditError: false, otherHotkeys: [],
-      on: { toggleEnable() {}, confirmEnable() {}, cancelEnable() {}, setCfg() {}, setStartLevel() {}, setStartMinutes() {}, start() {}, stop() {}, extend() {}, reloadAudit() {}, clearAudit() {} },
+      on: { toggleEnable() {}, confirmEnable() {}, cancelEnable() {}, setCfg() {}, setStartLevel() {}, start() {}, stop() {}, reloadAudit() {}, clearAudit() {} },
     });
   },
 };

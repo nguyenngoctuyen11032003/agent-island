@@ -3,17 +3,17 @@
  * đọc lời nhắc và dòng gợi ý trên thẻ điều khiển máy. Mọi quyết định nằm ở core/voice-approval.ts; ở đây chỉ có đồng hồ, mic và IPC.
  *
  * Chỉ chạy khi cây trợ lý còn được dựng (island đang mở ở tab trợ lý, hoặc được giữ vì đang Live/đang đọc). Island thu về viên
- * và không Live thì không có mic: thẻ chỉ trả lời bằng nút.
+ * và không Live thì không có mic: thẻ chỉ trả lời bằng nút (thẻ quyền hay thẻ điều khiển máy trong bong bóng chat).
  */
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
-import type { CuPromptView } from "../../core/cu/types";
+import type { CuPromptView, CuStatusView } from "../../core/cu/types";
 import {
   captureFloor, clampPreMs, judgeApproval, needsNewTurn, noticeKey, pickAsk, planAnswerTurn, voiceRecently,
   type HeardTurn, type Judgement, type PermItem, type VoiceAsk,
 } from "../../core/voice-approval";
 import { cueEndsAt } from "../audio-busy";
 import { cuClient } from "../cu/client";
-import { promptOf, type CuOverlayStatus } from "../cu/model";
+import { promptOf } from "../cu/model";
 import type { MicMode } from "./live-mic";
 
 /** Nhớ qua các lần dựng lại island: lần gần nhất yêu cầu bằng giọng, số lượt đã tự mở / được phép cho mỗi thẻ, thẻ đã đọc lời nhắc. */
@@ -26,7 +26,7 @@ export function useCuPrompt(): CuPromptView | null {
   const [prompt, setPrompt] = useState<CuPromptView | null>(null);
   useEffect(() => {
     let alive = true, pushed = false;
-    const take = (s: CuOverlayStatus | null) => { const n = promptOf(s); setPrompt((prev) => (prev && n && prev.id === n.id ? prev : n)); };
+    const take = (s: CuStatusView | null) => { const n = promptOf(s); setPrompt((prev) => (prev && n && prev.id === n.id ? prev : n)); };
     const off = cuClient.onState((s) => { pushed = true; take(s); });
     void cuClient.status().then((s) => { if (alive && !pushed) take(s); });
     return () => { alive = false; off(); };

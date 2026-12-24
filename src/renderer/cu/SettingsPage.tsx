@@ -1,4 +1,4 @@
-// Bộ chứa trang Cài đặt "Điều khiển máy": nạp cu:status + nhật ký, giữ trạng thái cục bộ (xác nhận bật, mức/phút của phiên mới).
+// Bộ chứa trang Cài đặt "Điều khiển máy": nạp cu:status + nhật ký, giữ trạng thái cục bộ (xác nhận bật, mức của phiên mới).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CuAuditRecord, SessionLevel } from "../../core/cu/types";
 import type { SettingsTabProps } from "../settings-tabs/types";
@@ -15,22 +15,18 @@ export function readCfg(raw: unknown): CuConfig {
   return {
     enabled: r.enabled === true,
     level: isLevel(r.level) ? r.level : CU_DEFAULTS.level,
-    maxMinutes: n(r.maxMinutes, 1, 120, CU_DEFAULTS.maxMinutes),
     hotkey: typeof r.hotkey === "string" ? r.hotkey : CU_DEFAULTS.hotkey,
     maxActionsPerMin: n(r.maxActionsPerMin, 1, 120, CU_DEFAULTS.maxActionsPerMin),
     showPointer: r.showPointer !== false,
-    autoStart: r.autoStart !== false,
   };
 }
-
 
 export function CuSettingsPage({ settings, lang, setFeature, setMsg }: SettingsTabProps) {
   const cfg = readCfg(settings.features.cu);
   const t = useMemo(() => makeCuT(lang), [lang]);
-  const { status, setStatus, now } = useCuStatus();
+  const { status, setStatus } = useCuStatus();
   const [confirming, setConfirming] = useState(false);
   const [startLevel, setStartLevel] = useState<SessionLevel | null>(null);
-  const [startMinutes, setStartMinutes] = useState<number | null>(null);
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
   const [audit, setAudit] = useState<CuAuditRecord[] | null>(null);
@@ -48,26 +44,24 @@ export function CuSettingsPage({ settings, lang, setFeature, setMsg }: SettingsT
   const keySource = settings as unknown as Record<string, unknown>;
   const otherHotkeys = [...coreHotkeys(keySource, lang === "vi"), ...featureHotkeys(keySource, lang === "vi", "cuStop")];
   const lvl = startLevel ?? cfg.level;
-  const mins = Math.min(startMinutes ?? cfg.maxMinutes, cfg.maxMinutes);
 
   return <>{CuSettingsView({
-    t, lang, status, cfg, now, confirmingEnable: confirming, startLevel: lvl, startMinutes: mins, starting, startError, audit, auditError, otherHotkeys,
+    t, lang, status, cfg, confirmingEnable: confirming, startLevel: lvl, starting, startError, audit, auditError, otherHotkeys,
     on: {
       toggleEnable: (v) => { if (v) setConfirming(true); else { setConfirming(false); void setFeature("cu", { enabled: false }); } },
       confirmEnable: () => { setConfirming(false); void setFeature("cu", { enabled: true }); },
       cancelEnable: () => setConfirming(false),
       setCfg: (patch) => { void setFeature("cu", patch); },
-      setStartLevel, setStartMinutes,
+      setStartLevel,
       start: () => {
         setStarting(true); setStartError(null);
-        void cuClient.start({ level: lvl, minutes: mins }).then((r) => {
+        void cuClient.start({ level: lvl }).then((r) => {
           if (!live.current) return;
           setStarting(false);
           if (r.ok) setStatus(r.status); else setStartError(startFailKey(r.reason));
         });
       },
       stop: () => { void cuClient.stop().then((s) => { if (live.current && s) setStatus(s); }); },
-      extend: () => { void cuClient.extend(10).then((s) => { if (live.current && s) setStatus(s); }); },
       reloadAudit,
       clearAudit: async () => { const ok = await cuClient.auditClear(); if (ok) { setAudit([]); setAuditError(false); } else setMsg(t("cu.auditError")); },
     },

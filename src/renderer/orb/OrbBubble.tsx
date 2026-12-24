@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MutableRefObject } from "react";
 import { captionLines, type Caption } from "../../core/orb-chat";
+import type { CuPromptView } from "../../core/cu/types";
+import { CuApproval } from "../cu/ApprovalCard";
 import type { PermissionView } from "../../core/types";
 import type { Proposal } from "./activity";
 import type { ProposalDecision } from "./proposals";
@@ -18,6 +20,8 @@ export interface OrbBubbleProps {
   /** Yêu cầu quyền đang chờ (ra lệnh cho trợ lý xong cần xác nhận): duyệt ngay trên bong bóng, khỏi bấm Orb. */
   perms?: PermissionView[];
   onDecide?(id: number, decision: "allow" | "deny"): void;
+  /** Việc rủi ro cao của Điều khiển máy đang chờ duyệt: thẻ hiện ngay trong khung, đứng trước mọi thứ khác. */
+  ask?: CuPromptView | null;
   /** Đề xuất hành động đang chờ xác nhận (việc giao cho agent, nhắc việc…): hiện nội dung ngay trên bong bóng + nút Xác nhận/Bỏ qua. */
   proposals?: Proposal[];
   onProposal?(decision: ProposalDecision): void;
@@ -83,23 +87,26 @@ function useStill(body: string): boolean {
 }
 
 /**
- * Cụm trò chuyện quanh Orb: viên trạng thái ngay dưới quả cầu (đang nghe / nghĩ / nói / lỗi, kèm nút dừng khi AI đang trả lời), dấu ✕ kết thúc cạnh quả cầu,
- * và khung chữ riêng (lời bạn hoặc câu AI đang nói) tự mờ sau khi chữ đứng yên; không có giọng: khung có thêm ô nhập gọn (tự nhận bàn phím, Enter gửi, Esc đóng).
+ * Cụm trò chuyện quanh Orb: viên trạng thái ngay dưới quả cầu (đang nghe / nghĩ / nói / thao tác / lỗi; lúc AI đang trả lời hay đang điều khiển máy thì CẢ viên
+ * là một nút dừng mọi thứ), dấu ✕ kết thúc cạnh quả cầu (đang điều khiển máy thì ẩn, chỉ còn viên và thẻ chờ duyệt), và khung chữ riêng (lời bạn hoặc câu AI đang nói) tự mờ sau khi chữ đứng yên; không có giọng: khung có thêm ô nhập gọn (tự nhận bàn phím, Enter gửi, Esc đóng).
  * Quả cầu ở gần đáy màn hình thì cả cụm lật lên trên. Chỉ chuyển tiếp opacity/transform, không vòng lặp nào ⇒ ẩn thì không tốn CPU.
  * Chữ có lớp `sens` (chế độ riêng tư làm mờ).
  */
-export function OrbBubble({ oc, spot, perms = [], proposals = [], onProposal, voice, onDecide, onOpen, hitRef }: OrbBubbleProps) {
+export function OrbBubble({ oc, spot, perms = [], ask, proposals = [], onProposal, voice, onDecide, onOpen, hitRef }: OrbBubbleProps) {
   const L = useOrbChatLabels();
   const [val, setVal] = useState("");
   const input = useRef<HTMLInputElement>(null);
-  const text = oc.open && oc.mode === "text";
-  const perm = perms[0];
+  // Đang điều khiển máy: không khung chữ, không ô nhập, không nút phụ; chỉ viên trạng thái và thẻ đang chờ duyệt.
+  const controlling = oc.control !== "idle";
+  const text = oc.open && oc.mode === "text" && !controlling;
+  const perm = ask ? undefined : perms[0];
   const simple = !!perm && !perm.truncated && !perm.questions?.length && !perm.danger;
-  const prop = perm ? undefined : proposals[0];
-  const cap = oc.captionShown ? oc.caption : null;
-  const visible = oc.on && !oc.closing && (text || cap !== null || oc.status !== "idle" || !!perm || !!prop);
+  const prop = ask || perm ? undefined : proposals[0];
+  const waiting = !!ask || !!perm || !!prop;
+  const cap = oc.captionShown && !controlling ? oc.caption : null;
+  const visible = oc.on && (controlling || (!oc.closing && (text || cap !== null || oc.status !== "idle" || waiting)));
   const busy = oc.status === "thinking";
-  const stateText = oc.status === "error" ? L.error : perm ? L.propWait : prop ? (voice ? L.propVoice : L.propWait) : L[oc.status];
+  const stateText = oc.status === "error" ? L.error : ask || perm ? L.propWait : prop ? (voice ? L.propVoice : L.propWait) : L[oc.status];
 
   // Ô nhập: nhận bàn phím ngay khi bóng mở (main đã cho cửa sổ nhận focus); trả lại không-focus khi rời ô.
   useEffect(() => {
@@ -128,20 +135,20 @@ export function OrbBubble({ oc, spot, perms = [], proposals = [], onProposal, vo
 
   // Chữ vừa hết hạn: giữ lại trong lúc khung mờ đi (gỡ ngay thì khung xẹp trước khi mờ xong).
   const lastCap = useRef<Caption | null>(null);
-  if (cap) lastCap.current = cap; else if (!visible) lastCap.current = null;
-  const said = perm || prop ? null : cap ?? (text ? null : lastCap.current);
+  if (cap) lastCap.current = cap; else if (!visible || controlling) lastCap.current = null;
+  const said = waiting ? null : cap ?? (text ? null : lastCap.current);
   const body = said ? (said.who === "error" && !said.text ? L.micFailed : said.text) : "";
   const who = said?.who ?? "none";
-  const card = !!cap || text || !!perm || !!prop;
+  const card = !!cap || text || waiting;
   const textRef = useHug(who, body);
   const still = useStill(body);
   // Khung rộng cố định khi có nút/ô nhập, ôm sát chữ khi chỉ có chữ.
-  const wide = text || !!perm || !!prop;
-  const answering = (oc.status === "thinking" || oc.status === "speaking");
+  const wide = text || waiting;
+  const stoppable = controlling || oc.status === "thinking" || oc.status === "speaking";
   // Nút hiện/mất dưới con trỏ ĐỨNG YÊN (không có mousemove): xét lại vùng bấm, kẻo cửa sổ trong suốt nuốt cú bấm tiếp theo hoặc để lọt cú bấm đầu.
   const canHide = !wide && card && (who === "ai" || who === "you");
   useEffect(() => scheduleHitRetest(() => window.dispatchEvent(new Event(HIT_RETEST_EVENT)), [0, 60, 160, 320, 480]),
-    [visible, answering, canHide, text, oc.canEnd, perm?.id, prop?.text, spot]);
+    [visible, stoppable, canHide, text, oc.canEnd, ask?.id, perm?.id, prop?.text, spot]);
   // Yêu cầu vừa hiện (hoặc vừa thay yêu cầu khác) thì bỏ qua cú bấm trong chốc lát: bấm đúp không được duyệt luôn cái chưa kịp đọc.
   const askId = perm ? `p${perm.id}` : prop ? `a${prop.text}` : "", asked = useRef({ id: "", at: 0 });
   if (asked.current.id !== askId) asked.current = { id: askId, at: performance.now() };
@@ -149,17 +156,22 @@ export function OrbBubble({ oc, spot, perms = [], proposals = [], onProposal, vo
   // Bấm chuột vào nút tròn không lấy mất bàn phím của ô nhập; dừng xong thì gõ tiếp được ngay.
   const keep = (e: { preventDefault(): void }) => e.preventDefault();
   const vars = { "--ocb-l": `${spot.room.left}px`, "--ocb-r": `${spot.room.right}px` } as CSSProperties;
+  const head = (
+    <span className="ocb-head" role="status" aria-live="polite">
+      {!stoppable && <span className="ocb-dot" aria-hidden="true" />}
+      <span className="ocb-state">{stateText}</span>
+    </span>
+  );
   return (
-    <div className="ocb" ref={root} style={vars} data-side={spot.side} data-shown={visible ? "true" : "false"} data-status={oc.status} data-who={who} data-mode={oc.mode} data-perm={perm ? "true" : "false"} data-prop={prop ? "true" : "false"} aria-hidden={visible ? undefined : "true"}
+    <div className="ocb" ref={root} style={vars} data-side={spot.side} data-shown={visible ? "true" : "false"} data-status={oc.status} data-who={who} data-mode={oc.mode} data-ask={ask ? "true" : "false"} data-perm={perm ? "true" : "false"} data-prop={prop ? "true" : "false"} aria-hidden={visible ? undefined : "true"}
       onKeyDown={(e) => { if (e.key === "Escape" && oc.open) { e.preventDefault(); e.stopPropagation(); oc.close(); } }}>
-      {oc.canEnd && <button type="button" className="ocb-x ocb-end" data-hit="6" onMouseDown={keep} onClick={oc.end} aria-label={L.end} title={L.end}><Icon name="x" size={12} /></button>}
-      <div className="ocb-pill">
-        <div className="ocb-head" role="status" aria-live="polite">
-          {!answering && <span className="ocb-dot" aria-hidden="true" />}
-          <span className="ocb-state">{stateText}</span>
-        </div>
-        {answering && <button type="button" className="ocb-stop" data-hit="6" onMouseDown={keep} onClick={() => { oc.interrupt(); if (text) input.current?.focus(); }} aria-label={L.stop} title={L.stop}><Icon name="stop" size={14} /></button>}
-      </div>
+      {oc.canEnd && !controlling && <button type="button" className="ocb-x ocb-end" data-hit="6" onMouseDown={keep} onClick={oc.end} aria-label={L.end} title={L.end}><Icon name="x" size={12} /></button>}
+      {stoppable ? (
+        <button type="button" className="ocb-pill" data-hit="" onMouseDown={keep} onClick={() => { oc.interrupt(); if (text) input.current?.focus(); }} aria-label={`${stateText} ${L.stop}`} title={L.stop}>
+          {head}
+          <span className="ocb-stop" aria-hidden="true"><Icon name="stop" size={14} /></span>
+        </button>
+      ) : <div className="ocb-pill">{head}</div>}
       <div className="ocb-slot" data-card={card ? "true" : "false"}>
         <div className="ocb-card" data-wide={wide ? "true" : "false"}>
           {body && (
@@ -168,6 +180,7 @@ export function OrbBubble({ oc, spot, perms = [], proposals = [], onProposal, vo
               {(who === "ai" ? captionLines(body) : [body]).map((line, i) => <span key={i} className="ocb-line">{line} </span>)}
             </p></div>
           )}
+          {ask && <CuApproval key={ask.id} prompt={ask} />}
           {perm && (
             <div className="ocb-perm" data-hit="" role="group" aria-label={L.permTitle}>
               <p className="ocb-perm-t sens"><b>{perm.tool}</b>{perm.target ? ` ${clip(perm.target, 80)}` : ""}{perms.length > 1 ? ` (+${perms.length - 1})` : ""}</p>

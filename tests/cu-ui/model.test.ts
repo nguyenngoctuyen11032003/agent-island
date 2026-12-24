@@ -2,22 +2,14 @@ import { describe, expect, it } from "vitest";
 import type { CuPromptView, CuSessionView, CuStatusView } from "../../src/core/cu/types";
 import { STOP_REASONS } from "../../src/core/cu/types";
 import cu from "../../src/renderer/i18n/cu";
-import { APPROVE_DELAY_MS, actionKey, approveReady, clip, decisionKey, fill, fmtClock, promptOf, promptSecondsLeft, reasonKey, reasonKeys, riskKey, startFailKey, stopKey, type CuOverlayStatus } from "../../src/renderer/cu/model";
+import { APPROVE_DELAY_MS, actionKey, approveReady, clip, decisionKey, fill, promptOf, promptSecondsLeft, reasonKey, reasonKeys, riskKey, startFailKey, stopKey } from "../../src/renderer/cu/model";
 import { makeCuT } from "../../src/renderer/cu/i18n";
 
 const sess = (o: Partial<CuSessionView> = {}): CuSessionView => ({ id: "s1", state: "running", level: "ask-medium", startedAt: 0, actionCount: 3, current: null, pauseReason: null, stopReason: null, prompt: null, ...o });
-const base = (session: CuSessionView | null, extra: Partial<CuOverlayStatus> = {}): CuOverlayStatus => ({ supported: true, enabled: true, canStart: false, blocker: null, session, hotkey: "Ctrl+Alt+Shift+S", lastStop: null, ...extra });
+const base = (session: CuSessionView | null, extra: Partial<CuStatusView> = {}): CuStatusView => ({ supported: true, enabled: true, canStart: false, blocker: null, session, hotkey: "Ctrl+Alt+Shift+S", lastStop: null, ...extra });
 const prompt = (o: Partial<CuPromptView> = {}): CuPromptView => ({ id: "p1", kind: "action", risk: "medium", title: "Nhấp", reasons: ["medium"], preview: null, textLength: null, expiresAt: 10_000, ...o });
 
 describe("định dạng", () => {
-  it("fmtClock làm tròn lên và có giờ khi ≥ 1h", () => {
-    expect(fmtClock(0)).toBe("00:00");
-    expect(fmtClock(1)).toBe("00:01");
-    expect(fmtClock(61_000)).toBe("01:01");
-    expect(fmtClock(3_600_000)).toBe("1:00:00");
-    expect(fmtClock(-5)).toBe("00:00");
-    expect(fmtClock(Number.NaN)).toBe("00:00");
-  });
   it("fill thay biến, giữ nguyên biến lạ", () => {
     expect(fill("Còn {t} / {n}", { t: "01:00" })).toBe("Còn 01:00 / {n}");
   });
@@ -76,11 +68,10 @@ describe("thẻ duyệt hành động", () => {
 
 describe("makeCuT", () => {
   it("tra vi/en, rơi về vi rồi chính khóa", () => {
-    expect(makeCuT("en")("cu.ovStop")).toBe("Stop");
-    expect(makeCuT("vi")("cu.ovStop")).toBe("Dừng");
-    expect(makeCuT("fr")("cu.ovStop")).toBe("Dừng");
+    expect(makeCuT("en")("cu.askDeny")).toBe("Refuse");
+    expect(makeCuT("vi")("cu.askDeny")).toBe("Từ chối");
+    expect(makeCuT("fr")("cu.askDeny")).toBe("Từ chối");
     expect(makeCuT("en")("cu.khongCo")).toBe("cu.khongCo");
   });
 });
 
-const _s: CuStatusView | null = null; void _s;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  ORB_BODY, ORB_CHAT_H, ORB_CHAT_W, ORB_CORNER_SNAP, ORB_EDGES, ORB_HIT, ORB_RIPPLE_MAX, ORB_WINDOW, anchorBounds, chatRect, chatWindow, clampRect, dragRect, easeOutCubic, insideOrb,
+  ORB_BODY, ORB_CHAT_H, ORB_CHAT_H_MIN, ORB_CHAT_W, ORB_CORNER_SNAP, ORB_EDGES, ORB_HIT, ORB_RIPPLE_MAX, ORB_WINDOW, anchorBounds, chatRect, chatWindow, clampRect, dragRect, easeOutCubic, insideOrb,
   nearestDisplay, orbBoxOf, orbCenter, parseAnchor, pickOrbDisplay, snapAnchor, snapFrames, snapToDevice, type OrbDisplay, type OrbRect,
 } from "../../src/core/orb-geometry";
 import { DEFAULT_ORB_REPORT, parseOrbReport, sameOrbReport } from "../../src/core/orb-report";
@@ -260,6 +260,22 @@ describe("bóng trò chuyện: cửa sổ lớn quanh quả cầu, khung chữ x
     const low = { x: 0, y: 0, width: 800, height: 300 };
     expect(chatRect(box(300, 20), low, "above").side).toBe("below");
     expect(chatRect(box(300, 180), low, "below").side).toBe("above");
+  });
+  it("cửa sổ cao 424 để đủ chỗ cho thẻ duyệt, nhưng màn hình thấp thì co lại cho vừa phía đã chọn (không để nút duyệt lọt ngoài màn hình), sàn 304", () => {
+    expect(ORB_CHAT_H).toBe(424);
+    expect(ORB_CHAT_H_MIN).toBe(304);
+    const laptop = { x: 0, y: 0, width: 1280, height: 672 }; // 1080p ở 150%
+    for (let y = 0; y <= laptop.height - ORB_WINDOW; y++) {
+      const { rect, side } = chatRect(box(500, y), laptop);
+      expect(rect.y, `y=${y}`).toBeGreaterThanOrEqual(0);
+      expect(rect.y + rect.height, `y=${y}`).toBeLessThanOrEqual(laptop.height);
+      expect(rect.height % 4, `y=${y}`).toBe(0);
+      expect(orbBoxOf(rect, side), `y=${y}`).toEqual(box(500, y));
+    }
+    expect(chatRect(box(500, 284), laptop).rect.height).toBe(ORB_WINDOW + 284);
+    // Không phía nào đủ cả sàn: giữ cỡ nhỏ nhất như trước.
+    expect(chatRect(box(300, 20), { x: 0, y: 0, width: 800, height: 300 }).rect.height).toBe(ORB_CHAT_H_MIN);
+    expect(chatWindow(box(100, 0), "below", 340).height).toBe(340);
   });
   it("room: khoảng nhìn thấy được từ tâm Orb sang hai bên, sát mép còn nửa hộp Orb, kẹp ở nửa cửa sổ", () => {
     const half = ORB_CHAT_W / 2, near = ORB_WINDOW / 2;

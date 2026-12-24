@@ -8,7 +8,7 @@
 
 ### Đang điều khiển máy chỉ còn con trỏ và bong bóng chat (2026-12-25)
 
-Theo yêu cầu của chủ máy. Kiểm bằng test tự động; **chưa kiểm trên app đang chạy và chưa nhìn trên màn hình thật**. Phần giao diện bong bóng và trang Cài đặt làm ở bước kế tiếp.
+Theo yêu cầu của chủ máy. Kiểm bằng test tự động; **chưa kiểm trên app đang chạy và chưa nhìn trên màn hình thật**.
 
 - **Bỏ mọi lớp nổi của điều khiển máy:** không còn thanh phiên có đếm ngược và nút Dừng, không còn thẻ "Cho phép điều khiển máy trong N phút?", không còn thẻ "Tiếp tục". Cửa sổ con trỏ của trợ lý được cắt đúng hình mũi tên, không còn vòng sáng, nhịp đập hay nhãn chữ.
 - **Không giới hạn thời gian:** phiên mở tới khi bạn tắt (bong bóng chat, phím dừng khẩn cấp, Esc hai lần), hoặc máy khóa, ngủ, chuyển màn hình bảo mật, tiến trình phụ chết. Việc điều khiển máy không còn bị trần số phút của chế độ làm việc; trần số bước, số ảnh và chi phí giữ nguyên.
@@ -16,7 +16,11 @@ Theo yêu cầu của chủ máy. Kiểm bằng test tự động; **chưa kiể
 - **Bạn chạm chuột thì trợ lý nhường**, nhả phím và chuột đang giữ, rồi tự làm tiếp khi bạn ngừng tay khoảng 5 giây, không giữ nút chuột và con trỏ không nằm trên bong bóng chat.
 - **Một lệnh dừng mọi thứ:** dừng điều khiển máy, việc đang chạy và đang xếp hàng, và câu trả lời. Phím dừng khẩn cấp và Esc hai lần cũng dừng cả việc.
 - **Bong bóng chat không bị trợ lý tự bấm trúng:** trước mỗi điểm nó sắp chạm nằm trong khung island, cửa sổ island cho chuột xuyên qua; trong lúc trợ lý thao tác, island không giữ tiêu điểm bàn phím và không bị ẩn (kể cả khi đang toàn màn hình).
-- **Vẫn hỏi việc nguy hiểm** (gửi, xóa, trả tiền, mật khẩu...), hết giờ là từ chối.
+- **Vẫn hỏi việc nguy hiểm** (gửi, xóa, trả tiền, mật khẩu...), hết giờ là từ chối. Thẻ duyệt nằm ngay trong bong bóng chat: việc định làm, ứng dụng và cửa sổ, người nhận, nội dung sẽ gửi hay sẽ gõ, từng bước của lô, đếm ngược; "Từ chối" là mặc định, "Cho phép" bật sau 700 ms; trả lời bằng giọng như cũ.
+- **Cả viên trạng thái là một nút dừng** khi trợ lý đang nghĩ, đang nói, đang thao tác ("Đang thao tác…"), đang nhường bạn ("Đang nhường bạn…") hoặc đang chờ duyệt. Đang điều khiển máy thì không có phụ đề, ô nhập hay nút ✕. Chat đầy đủ hay tab làm việc đang mở thì island tự thu về quả cầu và bong bóng, kể cả khi bạn chưa từng mở bóng chat; xong việc và đọc xong câu trả lời mới trở lại.
+- **Bấm viên để dừng** cũng ngắt giọng đọc và lượt nghe đang dở (không gửi đi); câu báo "đã dừng theo yêu cầu" chỉ hiện chữ, không đọc.
+- **Cửa sổ bóng chat cao hơn** (304 → 424 px) để đủ chỗ cho thẻ duyệt; màn hình thấp thì co lại cho vừa, phần nội dung thẻ cuộn, hai nút luôn nhìn thấy.
+- **Cài đặt › Điều khiển máy** bỏ thời hạn tối đa, số phút của phiên, nút Gia hạn, đếm ngược và công tắc "Bắt đầu điều khiển ngay khi tôi ra lệnh".
 
 ### Trợ lý làm luôn, chỉ hỏi việc nguy hiểm, duyệt bằng giọng, thẻ gọn (2026-12-24)
 

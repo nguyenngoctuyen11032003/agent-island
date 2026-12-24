@@ -10,7 +10,7 @@ import { sameRect } from "../../core/placement";
  * Renderer điều phối (chỉ nó biết khi nào hoạt ảnh xong, tức lúc cửa sổ được phép đổi cỡ mà không nháy):
  *   enter(anchor) → cửa sổ thu về ORB_WINDOW × ORB_WINDOW dính một cạnh vùng làm việc.
  *   dragStart()/drop() → main bám con trỏ bằng vòng hẹn giờ CHỈ trong lúc kéo (không có timer khi nhàn rỗi), thả thì trượt vào cạnh/góc gần nhất.
- *   enter(anchor, { chat: true }) → như trên nhưng cửa sổ lớn ra ORB_CHAT_W × ORB_CHAT_H quanh quả cầu để chứa viên trạng thái và khung chữ; Orb đứng nguyên chỗ cũ.
+ *   enter(anchor, { chat: true }) → như trên nhưng cửa sổ lớn ra ORB_CHAT_W × ORB_CHAT_H (màn hình thấp thì thấp hơn) quanh quả cầu để chứa viên trạng thái và khung chữ; Orb đứng nguyên chỗ cũ.
  *   leave() → trả cửa sổ về vị trí island theo Cài đặt (placement controller).
  *   reapply() → màn hình cắm/rút/đổi DPI: đặt lại theo neo (màn hình biến mất thì sang màn hình gần nhất).
  */
@@ -139,6 +139,7 @@ export function createOrbWindowController(deps: OrbWindowDeps): OrbWindowControl
       finishDrag();
       const c = deps.screen.getCursorScreenPoint(), b = orbBoxOf(w.getBounds(), chat, size);
       grab = { x: c.x - b.x, y: c.y - b.y };
+      const height = w.getBounds().height; // đang kéo không đổi cỡ cửa sổ; thả ra mới tính lại theo chỗ mới
       dragging = true; dragStartedAt = now();
       const tick = () => {
         const ww = win();
@@ -146,7 +147,7 @@ export function createOrbWindowController(deps: OrbWindowDeps): OrbWindowControl
         if (now() - dragStartedAt > maxDragMs) { api.drop(); return; }
         // Kẹp theo HỘP ORB, không theo cửa sổ trò chuyện lớn: quả cầu phải kéo được tới mọi mép màn hình.
         const box = dragRect(deps.screen.getCursorScreenPoint(), grab, { width: size, height: size }, displays());
-        const r = chat ? chatWindow(box, chat) : box;
+        const r = chat ? chatWindow(box, chat, height) : box;
         if (!lastDrag || lastDrag.x !== r.x || lastDrag.y !== r.y) { ww.setBounds(r); lastDrag = r; }
       };
       timer = set(tick, frameMs);
@@ -166,7 +167,7 @@ export function createOrbWindowController(deps: OrbWindowDeps): OrbWindowControl
       const cr = chat ? chatRect(base, d.workArea, chat) : null;
       const to = cr ? cr.rect : base;
       // Trượt với bố cục cũ (quả cầu đứng yên trong cửa sổ), tới nơi mới đổi phía khung chữ nếu cần.
-      const glide = chat ? chatWindow(base, chat) : base;
+      const glide = chat ? chatWindow(base, chat, from.height) : base;
       cur = a;
       const n = Math.max(1, Math.round(snapMs / frameMs));
       const frames = snapFrames(from, glide, n);
