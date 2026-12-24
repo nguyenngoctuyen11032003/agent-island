@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { copyFile, mkdir } from "node:fs/promises";
+import { copyFile, mkdir, writeFile } from "node:fs/promises";
 import { constants, existsSync, lstatSync, readdirSync, rmSync, statSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import type { ShelfItem } from "../../core/types";
@@ -242,6 +242,39 @@ export class ShelfStore {
     }
     if (result.added.length) { this.save(); this.reschedule(); this.emit(); }
     return result;
+  }
+
+  /** Ghi nội dung dán (ảnh, đoạn chữ) thành một bản sao của chính kệ: không có tệp gốc nên `source` = `path`. */
+  addBytes(name: string, bytes: Uint8Array): Promise<AddResult> {
+    const run = this.queue.then(() => this.addBytesNow(name, bytes));
+    this.queue = run.catch(() => {});
+    return run;
+  }
+
+  private async addBytesNow(name: string, bytes: Uint8Array): Promise<AddResult> {
+    const cfg = this.settings();
+    const skip = (reason: ShelfSkip): AddResult => ({ added: [], skipped: [{ path: name, reason }] });
+    if (!cfg.enabled) return skip("disabled");
+    if (this.items.length >= SHELF_MAX_ITEMS) return skip("limit");
+    const size = bytes.byteLength;
+    const d = decideMode({ requested: "copy", isDir: false, isUnc: false, size, maxCopyMB: cfg.maxCopyMB, copiedBytes: this.copiedBytes() });
+    if (d.mode !== "copy") return skip(d.note === "budget" ? "budget" : "too-large");
+    const id = randomUUID();
+    const dir = this.copyRoot ? copyDirFor(this.copyRoot, id) : null;
+    const path = this.copyRoot ? copyPathFor(this.copyRoot, id, name) : null;
+    if (!dir || !path) return skip("copy-failed");
+    try {
+      await mkdir(dir, { recursive: true });
+      await writeFile(path, bytes, { flag: "wx" });
+    } catch {
+      this.removeCopy({ id, mode: "copy" });
+      return skip("copy-failed");
+    }
+    const addedAt = this.clock.now();
+    const rec: ShelfRecord = { id, name: basename(path), path, source: path, size, dir: false, addedAt, mode: "copy", expiresAt: expiryFor("copy", addedAt, cfg.autoCleanMinutes) };
+    this.items.unshift(rec);
+    this.save(); this.reschedule(); this.emit();
+    return { added: [rec], skipped: [] };
   }
 
   /** Sao chép tệp vào <gốc>/<id>/<tên-an-toàn>. Lỗi (khóa tệp, hết chỗ, kích thước lệch) → dọn nửa chừng và trả null. */

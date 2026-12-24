@@ -7,6 +7,7 @@ import { dict, leftText, makeSh, noteText, skipText } from "../../src/renderer/s
 import { ShelfSettings } from "../../src/renderer/shelf/ShelfSettings";
 import { readShelfSettings } from "../../src/renderer/shelf/useShelf";
 import { addMessage } from "../../src/renderer/ShelfTab";
+import { pasteToShelf } from "../../src/renderer/shelf/paste";
 
 const noHandler = () => new Error("Error invoking remote method 'shf:list': Error: No handler registered for 'shf:list'");
 
@@ -134,5 +135,31 @@ describe("ShelfTab (render tĩnh)", async () => {
     expect(h).not.toContain("1.5 KB");
     expect(h).toContain("4 items");
     expect(h).toContain("Add files…");
+  });
+});
+
+describe("dán vào kệ", () => {
+  const out = { added: 1, fellBack: [], skipped: [], rejected: 0 };
+  const spy = () => {
+    const calls: unknown[] = [];
+    return { calls, api: { add: async (p: string[], m?: string) => { calls.push(["add", p, m]); return out; }, paste: async (d: unknown, m?: string) => { calls.push(["paste", d, m]); return out; } } };
+  };
+  const f = (name: string, type = "") => new File([Uint8Array.from([1, 2])], name, { type });
+
+  it("tệp có đường dẫn → thêm theo đường dẫn, không tạo thêm tệp chữ", async () => {
+    const { api, calls } = spy();
+    await pasteToShelf(api, { files: [f("a.txt")], text: "a.txt" }, (x) => `C:\\${x.name}`, "path");
+    expect(calls).toEqual([["add", ["C:\\a.txt"], "path"]]);
+  });
+  it("chữ được ưu tiên hơn ảnh kết xuất kèm theo; chỉ có ảnh thì dán ảnh", async () => {
+    const { api, calls } = spy();
+    await pasteToShelf(api, { files: [f("image.png", "image/png")], text: "đoạn chữ" }, () => "", "copy");
+    await pasteToShelf(api, { files: [f("image.png", "image/png")], text: "" }, () => "", "copy");
+    expect(calls).toEqual([["paste", { text: "đoạn chữ" }, "copy"], ["paste", { image: Uint8Array.from([1, 2]) }, "copy"]]);
+  });
+  it("không có gì dán được → null, không gọi IPC", async () => {
+    const { api, calls } = spy();
+    expect(await pasteToShelf(api, { files: [f("x.bin")], text: "  " }, () => "", "path")).toBeNull();
+    expect(calls).toEqual([]);
   });
 });

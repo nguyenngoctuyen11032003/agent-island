@@ -13,7 +13,7 @@ export const SHELF_BUDGET_FACTOR = 10;
 /** Lý do một mục "sao chép" bị chuyển sang "giữ đường dẫn". */
 export type ShelfNote = "dir" | "too-large" | "budget" | "unc" | "copy-failed";
 /** Lý do một đường dẫn không được thêm vào kệ. */
-export type ShelfSkip = "invalid" | "missing" | "duplicate" | "link" | "limit" | "disabled";
+export type ShelfSkip = "invalid" | "missing" | "duplicate" | "link" | "limit" | "disabled" | "too-large" | "budget" | "copy-failed";
 export const SHELF_NOTES: readonly ShelfNote[] = ["dir", "too-large", "budget", "unc", "copy-failed"];
 
 // ───────────────────────── Đường dẫn ─────────────────────────
@@ -91,6 +91,24 @@ export function safeFileName(name: string): string {
     s = s.slice(0, MAX_NAME - ext.length) + ext;
   }
   return s.replace(/[. ]+$/g, "") || "file";
+}
+
+// ───────────────────────── Dán vào kệ ─────────────────────────
+/** Đuôi tệp ảnh suy từ CHÍNH nội dung (không tin kiểu do renderer khai); null = không phải ảnh nhận được. */
+export function sniffImageExt(b: Uint8Array): ".png" | ".jpg" | ".gif" | ".webp" | ".bmp" | null {
+  const at = (i: number, ...v: number[]) => v.every((x, k) => b[i + k] === x);
+  if (at(0, 0x89, 0x50, 0x4e, 0x47)) return ".png";
+  if (at(0, 0xff, 0xd8, 0xff)) return ".jpg";
+  if (at(0, 0x47, 0x49, 0x46, 0x38)) return ".gif";
+  if (at(0, 0x52, 0x49, 0x46, 0x46) && at(8, 0x57, 0x45, 0x42, 0x50)) return ".webp";
+  if (at(0, 0x42, 0x4d)) return ".bmp";
+  return null;
+}
+/** Tên tệp cho nội dung dán: "Ảnh dán 2026-12-24 14.05.09.png" (giờ địa phương). */
+export function pasteFileName(ext: string, at: number, vi: boolean): string {
+  const d = new Date(at), p = (n: number) => String(n).padStart(2, "0");
+  const kind = ext === ".txt" ? (vi ? "Chữ dán" : "Pasted text") : (vi ? "Ảnh dán" : "Pasted image");
+  return `${kind} ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}.${p(d.getMinutes())}.${p(d.getSeconds())}${ext}`;
 }
 
 /** id do Shelf tự sinh (UUID); chỉ chấp nhận ký tự an toàn khi dùng làm tên thư mục bản sao. */

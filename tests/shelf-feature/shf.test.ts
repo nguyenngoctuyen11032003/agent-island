@@ -7,7 +7,7 @@ import { DEFAULT_SHELF_SETTINGS, SHF_CHANNELS, type ShelfSettings, type ShelfSta
 import type { ShelfView } from "../../src/core/shelf-core";
 import type { FeatureContext } from "../../src/main/ipc-registry";
 import { Shelf } from "../../src/main/shelf";
-import { registerShf } from "../../src/main/shelf/feature";
+import { pathsInText, registerShf } from "../../src/main/shelf/feature";
 
 type Fn = (e: unknown, ...a: unknown[]) => unknown;
 let dir = "", shelf: Shelf, cfg: ShelfSettings;
@@ -31,6 +31,56 @@ beforeEach(() => {
 afterEach(async () => { off(); shelf.stop(); await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }); });
 const call = <T = unknown>(ch: string, ...a: unknown[]) => Promise.resolve(handlers.get(ch)!({}, ...a)) as Promise<T>;
 const file = (name: string, content: string | Buffer = "hello") => { mkdirSync(join(dir, "src"), { recursive: true }); const p = join(dir, "src", name); writeFileSync(p, content); return p; };
+
+const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+type Pasted = { ok: boolean; added: ShelfView[]; skipped: { name: string; reason: string }[] };
+
+describe("dán vào kệ (shf:paste)", () => {
+  it("chữ → tệp .txt là bản sao của chính kệ; ảnh → đúng đuôi theo nội dung", async () => {
+    const t = await call<Pasted>("shf:paste", { text: "xin chào\nthế giới" });
+    expect(t.added[0]).toMatchObject({ mode: "copy", dir: false, source: t.added[0]!.path });
+    expect(t.added[0]!.name.endsWith(".txt")).toBe(true);
+    expect(readFileSync(t.added[0]!.path, "utf8")).toBe("xin chào\nthế giới");
+    const i = await call<Pasted>("shf:paste", { image: PNG });
+    expect(i.added[0]!.name.endsWith(".png")).toBe(true);
+    expect([...readFileSync(i.added[0]!.path)]).toEqual([...PNG]);
+    expect(await call("shf:setMode", i.added[0]!.id, "path")).toEqual({ ok: false, reason: "source-missing" });
+    expect(sent.filter((s) => s.ch === "shf:changed")).toHaveLength(2);
+    const again = new Shelf(join(dir, "shelf.json"), () => "127.0.0.1", { settings: () => cfg });
+    expect(again.list().map((e) => e.path).sort()).toEqual([t.added[0]!.path, i.added[0]!.path].sort());
+    again.stop();
+    expect(await call("shf:remove", i.added[0]!.id)).toBe(true);
+    expect(existsSync(i.added[0]!.path)).toBe(false);
+  });
+  it("chữ chỉ gồm đường dẫn có thật (kể cả trong dấu nháy) → thêm chính các tệp đó", async () => {
+    const a = file("a b.txt", "A"), b = file("b.txt", "B");
+    const r = await call<Pasted>("shf:paste", { text: `"${a}"\r\n${b}\r\n` }, { mode: "path" });
+    expect(r.added.map((e) => e.path).sort()).toEqual([a, b].sort());
+    const mixed = await call<Pasted>("shf:paste", { text: `xem tệp\n${a}` });
+    expect(mixed.added[0]!.name.endsWith(".txt")).toBe(true);
+  });
+  it("đường dẫn mạng trong đoạn chữ dán: không hỏi tới máy kia, giữ nguyên là chữ", () => {
+    const asked: string[] = [];
+    expect(pathsInText("\\\\server\\share\\x.txt", (p) => { asked.push(p); return true; })).toBeNull();
+    expect(asked).toEqual([]);
+  });
+  it("không nhận: rỗng, byte không phải ảnh, quá giới hạn, shelf tắt", async () => {
+    for (const bad of [undefined, "x", {}, { text: "   " }, { text: 5 }, { image: Uint8Array.from([1, 2, 3]) }, { image: "abc" }]) {
+      expect(await call<Pasted>("shf:paste", bad)).toMatchObject({ added: [], skipped: [{ reason: "invalid" }] });
+    }
+    cfg = { ...cfg, maxCopyMB: 1 };
+    expect(await call<Pasted>("shf:paste", { text: "a".repeat(MB + 1) })).toMatchObject({ added: [], skipped: [{ reason: "too-large" }] });
+    cfg = { ...cfg, enabled: false };
+    expect(await call<Pasted>("shf:paste", { text: "a" })).toMatchObject({ added: [], skipped: [{ reason: "disabled" }] });
+    expect(await call("shf:list")).toEqual([]);
+  });
+  it("pasteNow gọi lệnh dán của đúng cửa sổ gọi tới", async () => {
+    let n = 0;
+    expect(await handlers.get("shf:pasteNow")!({ sender: { paste: () => { n++; } } })).toBe(true);
+    expect(n).toBe(1);
+    expect(await handlers.get("shf:pasteNow")!({})).toBe(false);
+  });
+});
 
 describe("kênh shf:*", () => {
   it("đăng ký đủ SHF_CHANNELS", () => {

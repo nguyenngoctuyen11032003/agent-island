@@ -1,10 +1,10 @@
 import { existsSync } from "node:fs";
 import { basename } from "node:path";
 import type { ShelfMode, ShelfSettings } from "../../core/m8-types";
-import { SHELF_MAX_ITEMS, type ShelfView } from "../../core/shelf-core";
-import { sanitize } from "./paths";
+import { pasteFileName, SHELF_MAX_ITEMS, sniffImageExt, type ShelfView } from "../../core/shelf-core";
+import { classify, sanitize } from "./paths";
 import type { FeatureContext } from "../ipc-registry";
-import type { Shelf, ShelfRecord } from "../shelf";
+import type { AddResult, Shelf, ShelfRecord } from "../shelf";
 import type { Settings } from "../settings";
 
 /** Tiêu chí của feature shf, tách khỏi electron để test bằng Shelf thật trong thư mục tạm. */
@@ -30,23 +30,54 @@ const asMode = (v: unknown): ShelfMode | undefined => (v === "path" || v === "co
 const asId = (v: unknown): string | null => (typeof v === "string" && v.length > 0 && v.length <= 64 ? v : null);
 
 /**
+ * Đoạn chữ chỉ gồm đường dẫn có thật (vd "Sao chép dưới dạng đường dẫn" của Explorer) → danh sách đường dẫn; khác đi → null.
+ * Chỉ nhận ổ đĩa: chữ dán có thể đến từ thư/chat, hỏi tới `\\\\máy\\…` sẽ treo main và gửi xác thực Windows tới máy đó.
+ */
+export function pathsInText(text: string, exists: (p: string) => boolean = existsSync): string[] | null {
+  if (text.length > SHELF_MAX_ITEMS * 1024) return null;
+  const lines = text.split(/\r?\n/).map((l) => l.trim().replace(/^"(.*)"$/, "$1")).filter(Boolean);
+  if (!lines.length || lines.length > SHELF_MAX_ITEMS) return null;
+  const { paths } = sanitize(lines, SHELF_MAX_ITEMS);
+  return paths.length === lines.length && paths.every((p) => classify(p) === "drive" && exists(p)) ? paths : null;
+}
+
+/**
  * Kênh `shf:*` (SHF_CHANNELS). Mọi tham số là `unknown` và được kiểm chặt:
  *  list → ShelfView[] · add(paths, {mode?}) → {ok, added, skipped, rejected} · remove(id) → boolean · clear → true
+ *  paste({text}|{image}, {mode?}) → như add · pasteNow() → boolean (chạy lệnh Dán trên cửa sổ gọi, để renderer nhận sự kiện `paste`)
  *  setMode(id, mode) → {ok, entry?|reason} · reveal(id) → boolean · share(id) → {ok, url, qr, expiresAt}|{ok:false,message} · stats → ShelfStats
  * Sự kiện: `shf:changed` (ShelfView[]) mỗi khi kệ đổi (thêm/xóa/đổi chế độ/tự dọn). Trả hàm hủy đăng ký nghe.
  */
 export function registerShf(f: FeatureContext, d: ShfDeps): () => void {
   const views = () => d.shelf.list().map(toView);
   f.handle("shf:list", () => views());
+  const reply = (r: AddResult, rejected = 0) => ({
+    ok: true as const,
+    added: r.added.map(toView),
+    skipped: r.skipped.map((s) => ({ name: basename(s.path), reason: s.reason })),
+    rejected,
+  });
   f.handle("shf:add", async (_e, paths: unknown, opts?: unknown) => {
     const { paths: ok, rejected } = sanitize(paths, SHELF_MAX_ITEMS);
-    const r = await d.shelf.add(ok, { mode: asMode(rec(opts).mode) });
-    return {
-      ok: true as const,
-      added: r.added.map(toView),
-      skipped: r.skipped.map((s) => ({ name: basename(s.path), reason: s.reason })),
-      rejected,
-    };
+    return reply(await d.shelf.add(ok, { mode: asMode(rec(opts).mode) }), rejected);
+  });
+  f.handle("shf:paste", async (_e, data: unknown, opts?: unknown) => {
+    const { text, image } = rec(data);
+    const save = (ext: string, bytes: Uint8Array) => d.shelf.addBytes(pasteFileName(ext, Date.now(), d.vi()), bytes);
+    if (typeof text === "string" && text.trim()) {
+      const paths = pathsInText(text);
+      return reply(paths ? await d.shelf.add(paths, { mode: asMode(rec(opts).mode) }) : await save(".txt", Buffer.from(text, "utf8")));
+    }
+    const ext = image instanceof Uint8Array ? sniffImageExt(image) : null;
+    if (ext) return reply(await save(ext, image as Uint8Array));
+    return reply({ added: [], skipped: [{ path: "", reason: "invalid" }] });
+  });
+  // Island không tự nhận bàn phím nên nút "Dán" nhờ main chạy lệnh Dán: renderer nhận đúng sự kiện `paste` như khi nhấn Ctrl+V.
+  f.handle("shf:pasteNow", (e) => {
+    const sender = (e as { sender?: { paste?(): void } } | undefined)?.sender;
+    if (!sender?.paste) return false;
+    sender.paste();
+    return true;
   });
   f.handle("shf:remove", (_e, id: unknown) => { const i = asId(id); if (!i || !d.shelf.get(i)) return false; d.shelf.remove(i); return true; });
   f.handle("shf:clear", () => { d.shelf.clear(); return true; });

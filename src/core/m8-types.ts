@@ -166,7 +166,7 @@ export interface ShelfEntry {
   expiresAt: number;
 }
 export interface ShelfStats { count: number; totalBytes: number; copiedBytes: number }
-export const SHF_CHANNELS = ["list", "add", "remove", "clear", "setMode", "reveal", "share", "stats"] as const;
+export const SHF_CHANNELS = ["list", "add", "paste", "pasteNow", "remove", "clear", "setMode", "reveal", "share", "stats"] as const;
 
 // ───────────────────────── Công cụ nhanh theo nhóm (12.5) ─────────────────────────
 export type QuickGroup = "dev" | "office" | "student" | "creator" | "gamer" | "media";

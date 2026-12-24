@@ -8,6 +8,7 @@ import { ConfirmButton } from "./settings-ui";
 import { Icon, snapSize, strokeFor } from "./icons";
 import { createShelfApi, type AddOutcome, type ShareReply } from "./shelf/api";
 import { leftText, noteText, skipText, useSh, type ShT } from "./shelf/i18n";
+import { pasteToShelf } from "./shelf/paste";
 import { useShelf, useShelfSettings } from "./shelf/useShelf";
 import "./shelf.css";
 import { setVisibleInterval } from "./visible-interval";
@@ -54,13 +55,13 @@ function ModeSwitch({ e, now, t, onSwitch }: { e: ShelfView; now: number; t: ShT
   const left = copy ? minutesLeft(e.expiresAt, now) : null;
   const label = t("modeBtn", { mode: copy ? t("badgeCopy") : t("badgePath"), name: e.name, action: copy ? t("toPath") : t("toCopy") });
   return (
-    <button type="button" className={`shf-mode${copy ? " is-copy" : ""}`} aria-label={label} title={label} disabled={e.dir && !copy} onClick={() => onSwitch(e)}>
+    <button type="button" className={`shf-mode${copy ? " is-copy" : ""}`} aria-label={label} title={label} disabled={(e.dir && !copy) || (copy && e.source === e.path)} onClick={() => onSwitch(e)}>
       {copy ? t("badgeCopy") : t("badgePath")}{left !== null && <span className="shf-left"> · {leftText(t, left)}</span>}
     </button>
   );
 }
 
-/** Kệ tạm: thả tệp vào (hoặc "Thêm tệp…"), giữ đường dẫn hoặc sao chép, kéo ra lại, gửi sang điện thoại bằng QR (liên kết 10 phút trong mạng nội bộ). */
+/** Kệ tạm: thả hoặc dán vào (hoặc "Thêm tệp…"), giữ đường dẫn hoặc sao chép, kéo ra lại, gửi sang điện thoại bằng QR (liên kết 10 phút trong mạng nội bộ). */
 export function ShelfTab({ items, setToast, settings }: { items: ShelfItem[]; setToast(m: string): void; /** settings.features.shelf (tùy chọn; thiếu thì tab tự nghe state). */ settings?: unknown }) {
   const t = useT();
   const { t: sh } = useSh();
@@ -103,6 +104,26 @@ export function ShelfTab({ items, setToast, settings }: { items: ShelfItem[]; se
     try { const r = await addFiles(files, mode); if (r.added || r.skipped.length) setToast(addMessage(sh, r)); }
     catch { setToast(sh("openFail")); }
   };
+  // Dán (Ctrl+V sau khi bấm vào vùng thả, hoặc nút "Dán" nhờ main chạy lệnh Dán): cả hai đều tới đây qua sự kiện `paste`.
+  const onPaste = useRef<(e: ClipboardEvent) => void>(() => {});
+  onPaste.current = (e) => {
+    if (e.defaultPrevented || (e.target as Element | null)?.closest?.("input, textarea, [contenteditable]")) return;
+    const data = e.clipboardData;
+    if (!data) return;
+    e.preventDefault();
+    // Dữ liệu dán chỉ đọc được ngay trong sự kiện: lấy hết trước khi chờ bất cứ gì.
+    const content = { files: [...data.files], text: data.getData("text/plain") };
+    void pasteToShelf(api, content, (f) => window.island.pathForFile(f), mode)
+      .then((r) => { if (!r) setToast(sh("pasteEmpty")); else if (r.added || r.skipped.length) setToast(addMessage(sh, r)); })
+      .catch(() => setToast(sh("openFail")));
+  };
+  useEffect(() => {
+    const on = (e: ClipboardEvent) => onPaste.current(e);
+    document.addEventListener("paste", on);
+    return () => document.removeEventListener("paste", on);
+  }, []);
+  // Island bình thường không nhận bàn phím: bấm vào vùng thả thì xin lấy, để Ctrl+V tới được đây.
+  const grabKeyboard = () => { void window.island.invoke("island:keyboard", true)?.catch(() => {}); };
   const onDrop = (e: React.DragEvent) => { e.preventDefault(); setOver(false); void add(e.dataTransfer.files); };
   // Cả tab là vùng thả (con trỏ đã báo "thả được" trên toàn island).
   const onDragOver = (e: React.DragEvent) => { if (!e.dataTransfer.types.includes("Files")) return; e.preventDefault(); setOver(true); };
@@ -120,11 +141,14 @@ export function ShelfTab({ items, setToast, settings }: { items: ShelfItem[]; se
       <div className="shf-toolbar">
         <Segmented<ShelfMode> label={sh("addMode")} size="sm" value={mode} onChange={(v) => { touched.current = true; setMode(v); }}
           options={[{ value: "path", label: sh("modePath") }, { value: "copy", label: sh("modeCopy") }]} />
-        <Button size="sm" variant="secondary" icon="plus" title={sh("addFilesTip")} onClick={() => picker.current?.click()}>{sh("addFiles")}</Button>
+        <span className="shf-adds">
+          <Button size="sm" variant="secondary" icon="plus" title={sh("addFilesTip")} onClick={() => picker.current?.click()}>{sh("addFiles")}</Button>
+          <Button size="sm" variant="secondary" icon="clip" title={sh("pasteTip")} onClick={() => act(() => api.pasteNow())}>{sh("paste")}</Button>
+        </span>
         <input ref={picker} className="shf-file" type="file" multiple tabIndex={-1} aria-hidden="true" aria-label={sh("addFiles")} onChange={(e) => { const f = e.currentTarget.files; if (f && f.length) void add([...f]); e.currentTarget.value = ""; }} />
       </div>
       <p className="shf-hint">{mode === "copy" ? sh("modeCopyDesc") : sh("modePathDesc")}</p>
-      <div className={`shelf-drop ${over ? "over" : ""}`}>{t("dropHere")}</div>
+      <div className={`shelf-drop ${over ? "over" : ""}`} tabIndex={0} onPointerDown={grabKeyboard}>{t("dropHere")}<small>{sh("pasteHint")}</small></div>
       {error && (
         <div className="shelf-err" role="alert"><Icon name="warn" size={14} /><span>{sh("listError")}</span><Button size="sm" onClick={reload}>{sh("retry")}</Button></div>
       )}
