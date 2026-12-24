@@ -1,7 +1,8 @@
 // Đang điều khiển máy thì chỉ còn con trỏ của trợ lý và bong bóng chat: pha điều khiển cho giao diện, lá chắn chống trợ lý tự bấm trúng
 // bong bóng, một lệnh dừng mọi thứ, và hình cắt cửa sổ con trỏ.
+import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
-import { arrowShape, controlPhase, type CuStatusView } from "../../src/core/cu";
+import { arrowShape, controlPhase, reviewable, reviewHolds, type CuStatusView } from "../../src/core/cu";
 import { controlCu, controlOpening, controlRun, controlView, onControlChange } from "../../src/main/cu/control";
 import { createShield, SHIELD_RELEASE_MS, type ShieldEnv } from "../../src/main/cu/shield";
 import { onStoppedAll, registerStopper, stopEverything } from "../../src/main/app/stop-all";
@@ -21,7 +22,8 @@ describe("pha điều khiển máy (giao diện thu về bong bóng, bấm vào 
     ["đang chờ duyệt việc rủi ro", status({ state: "running", prompt: { id: "p" } }), null, false, "working"],
     ["việc thao tác máy đang chạy giữa hai bước", status({}), run({ computer: true, state: "starting" }), false, "working"],
     ["việc làm chung có đánh dấu, đã thao tác", status({ state: "running" }), run({ cu: true }), false, "working"],
-    ["việc làm chung có đánh dấu, chưa đụng tới máy", status({}), run({ cu: true }), false, "idle"],
+    ["việc làm chung có đánh dấu, chưa đụng tới máy: vẫn phải có viên để bấm dừng", status({}), run({ cu: true }), false, "working"],
+    ["việc có đánh dấu đã xong lượt, đang chờ tin tiếp", status({}), run({ cu: true, state: "followup" }), false, "idle"],
     ["việc chat không liên quan dù phiên còn mở", status({}), run(), false, "idle"],
     ["việc đã xong", status({}), run({ computer: true, state: "done" }), false, "idle"],
     ["đang nhường người dùng", status({ state: "paused" }), run({ computer: true }), false, "paused"],
@@ -73,13 +75,26 @@ describe("cửa sổ island: lá chắn thắng mọi lệnh của renderer, r�
     vi.resetModules();
     const w = await import("../../src/main/window");
     const calls: boolean[] = []; let focused = true, focusable = true, blurred = 0;
-    const win = { isDestroyed: () => false, isVisible: () => true, setShape: () => undefined, getBounds: () => ({ x: 0, y: 0, width: 660, height: 820 }), setIgnoreMouseEvents: (v: boolean) => calls.push(v), isFocusable: () => focusable, isFocused: () => focused, blur: () => { focused = false; blurred++; }, setFocusable: (v: boolean) => { focusable = v; } } as never;
-    return { w, win, calls, state: () => ({ focusable, blurred }) };
+    const sent: string[] = [];
+    const win = { webContents: { send: (c: string) => sent.push(c) }, isDestroyed: () => false, isVisible: () => true, setShape: () => undefined, getBounds: () => ({ x: 0, y: 0, width: 660, height: 820 }), setIgnoreMouseEvents: (v: boolean) => calls.push(v), isFocusable: () => focusable, isFocused: () => focused, blur: () => { focused = false; blurred++; }, setFocusable: (v: boolean) => { focusable = v; } } as never;
+    return { w, win, calls, sent, state: () => ({ focusable, blurred }) };
   }
   it("đang che: renderer đòi nhận chuột cũng không được; nhả che thì theo ý renderer mới nhất", async () => {
     const x = await island();
     x.w.setIslandIgnore(x.win, false); x.w.shieldIsland(x.win, true); x.w.setIslandIgnore(x.win, false); expect(x.calls).toEqual([false, true]);
     x.w.shieldIsland(x.win, true); x.w.shieldIsland(x.win, false); expect(x.calls).toEqual([false, true, false]);
+  });
+  it("nhả che thì bảo renderer dò lại con trỏ: lúc che nó không nhận chuột, con trỏ đứng yên trên viên sẽ không có mousemove nào", async () => {
+    const x = await island();
+    x.w.shieldIsland(x.win, true); expect(x.sent).toEqual([]);
+    x.w.shieldIsland(x.win, false); x.w.shieldIsland(x.win, false); expect(x.sent).toEqual(["island:retest"]);
+  });
+  it("bỏ hình dạng cửa sổ (thu về Orb) thì quên lần báo con trỏ cũ: không còn coi là đang trên bong bóng ở cả khung cửa sổ", async () => {
+    const x = await island();
+    x.w.noteIslandHit(true); x.w.setIslandShape(x.win, { left: 100, top: 0, right: 300, bottom: 40 }); x.w.setIslandShape(x.win, null);
+    expect(x.w.islandUnderPointer(x.win, { x: 10, y: 10 })).toBe(false);
+    x.w.noteIslandHit(true); x.w.setIslandShape(x.win, null); // gọi lại khi đang ở Orb: giữ lần báo mới
+    expect(x.w.islandUnderPointer(x.win, { x: 10, y: 10 })).toBe(true);
   });
   it("con trỏ người dùng có đang trên bong bóng: theo island:hit; bỏ tiêu điểm bàn phím một lần", async () => {
     const x = await island();
@@ -112,5 +127,27 @@ describe("cửa sổ con trỏ chỉ còn đúng hình mũi tên", () => {
     expect(rows.some((r) => r.y === 30 && r.x <= 40 && r.x + r.width > 40)).toBe(true);
     for (const r of rows) { expect(r.x).toBeGreaterThanOrEqual(36); expect(r.x + r.width).toBeLessThanOrEqual(55); expect(r.y).toBeGreaterThanOrEqual(28); expect(r.y).toBeLessThanOrEqual(49); }
     expect(rows.reduce((n, r) => n + r.width, 0)).toBeLessThan(19 * 21);
+  });
+});
+
+describe("\"Xem chi tiết\" thẻ quyền trong lúc điều khiển máy", () => {
+  const perms = [{ id: 1, sessionId: "abc" }, { id: 2, sessionId: "work:w1" }];
+  it("chỉ thẻ của chính việc đang chạy mới được bung island", () => {
+    expect(perms.filter(reviewable).map((p) => p.id)).toEqual([2]);
+  });
+  it("còn hiệu lực khi thẻ còn chờ; thẻ xong hoặc có việc rủi ro cao chờ duyệt ở bong bóng thì hết", () => {
+    expect(reviewHolds(2, perms, null)).toBe(true);
+    expect(reviewHolds(null, perms, null)).toBe(false);
+    expect(reviewHolds(9, perms, null)).toBe(false);
+    expect(reviewHolds(2, perms, { id: "p1" })).toBe(false);
+  });
+  it("App dùng đúng hai luật này, quên thẻ đã xong, và dò lại con trỏ khi main bảo", () => {
+    const app = readFileSync("src/renderer/App.tsx", "utf8");
+    expect(app).toContain("reviewHolds(reviewId,");
+    expect(app).toMatch(/if \(reviewId !== null && snap && !reviewing\) setReviewId\(null\)/);
+    expect(app).toContain("permissions.find(reviewable)");
+    expect(app).toContain("window.island.onRetest(retest)");
+    expect(readFileSync("src/main/preload.ts", "utf8")).toContain('onRetest: on("island:retest")');
+    expect(readFileSync("src/main/features/cu.ts", "utf8")).toContain('controlling: () => controlView().phase !== "idle"');
   });
 });

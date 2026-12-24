@@ -259,7 +259,11 @@ export class AgentService {
     const o: Opening = this.opening = { inp, at: this.d.now(), extra: [], cancelled: false };
     const control = inp.computer === true || inp.cu === true;
     if (control) this.d.opening?.(true);
-    try { return await this.startNow(inp, o); } finally { this.opening = null; if (control) this.d.opening?.(false); }
+    try { return await this.startNow(inp, o); } finally {
+      this.opening = null;
+      // Trạng thái còn chờ bộ gộp (vd. nối tiếp: followup → running) phải tới TRƯỚC khi báo hết "đang khởi động", kẻo pha điều khiển nháy idle.
+      if (control) { if (this.emitTimer) this.flush(); this.d.opening?.(false); }
+    }
   }
 
   /** Việc `inp` có thuộc phiên đang mở `r` không: cùng cuộc trò chuyện, cùng loại việc (hoặc phiên có sẵn điều khiển máy), cùng nhà cung cấp. */
@@ -296,11 +300,14 @@ export class AgentService {
         const idle = !cur || isTerminal(cur.state) || (cur.state === "followup" && cur.reported);
         if (!idle) return;
         const next = this.queue.shift()!;
-        let res: StartResult;
-        try { res = await this.open(next); } catch (e) { res = { ok: false, code: "spawn-failed", message: (e as Error).message }; }
+        let res: StartResult, o: Opening | null = null;
+        try { const job = this.open(next); o = this.opening as Opening | null; res = await job; } catch (e) { res = { ok: false, code: "spawn-failed", message: (e as Error).message }; }
         if (!res.ok && next.convId && this.d.chatResult) {
           const vi = this.d.lang() === "vi";
-          try { this.d.chatResult({ convId: next.convId.slice(0, 200), ok: false, text: vi ? `Không bắt đầu được việc đã xếp hàng (${res.code}${res.message ? `: ${res.message}` : ""}).` : `Could not start the queued task (${res.code}${res.message ? `: ${res.message}` : ""}).`, provider: "claude" }); } catch { /* chat đã đóng */ }
+          // Người dùng bấm dừng lúc việc đang mở: kết quả bình thường, chỉ hiện chữ, không đọc to.
+          const stopped = o?.cancelled === true;
+          const text = stopped ? stopText("user", this.d.lang()) : vi ? `Không bắt đầu được việc đã xếp hàng (${res.code}${res.message ? `: ${res.message}` : ""}).` : `Could not start the queued task (${res.code}${res.message ? `: ${res.message}` : ""}).`;
+          try { this.d.chatResult({ convId: next.convId.slice(0, 200), ok: stopped, text, provider: "claude", ...(stopped ? { silent: true as const } : {}) }); } catch { /* chat đã đóng */ }
         }
         if (res.ok) return; // đang chạy việc này; các việc còn lại chờ nó xong
       }

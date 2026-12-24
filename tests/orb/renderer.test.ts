@@ -7,6 +7,7 @@ import { ORB_CHAT_W } from "../../src/core/orb-geometry";
 import { DEFAULT_SMART_STATE } from "../../src/core/smart-types";
 import { LangContext } from "../../src/renderer/i18n";
 import orbNs from "../../src/renderer/i18n/orb";
+import orbchatNs from "../../src/renderer/i18n/orbchat";
 import { IDLE_ACTIVITY, levelFromVar, readAssistantActivity, type ProbeEl, type ProbeRoot } from "../../src/renderer/orb/activity";
 import { DEFAULT_SPOT, onOrbSpot, orbDrop, orbEnter, type OrbSpot } from "../../src/renderer/orb/bridge";
 import { orbAriaLabel, orbLabels } from "../../src/renderer/orb/labels";
@@ -200,6 +201,16 @@ describe("overBubble: phần bấm được của cụm trò chuyện (chữ th�
     expect(h).not.toContain("npm run build");
     expect(h).not.toContain("Nhắc việc");
     expect(buttons(h)).toEqual(["ocb-pill", "ocb-btn ocb-deny", "ocb-btn on ocb-allow"]);
+  });
+  it("đang điều khiển máy, thẻ không duyệt gọn được: thẻ của chính việc đang chạy mới có Xem chi tiết; của phiên khác chỉ có Từ chối", () => {
+    const perm = (sessionId: string) => ({ id: 1, sessionId, tool: "Bash", target: "rm -rf build", danger: true });
+    const show = (sessionId: string, control: "idle" | "working") => bubble({ control, status: control === "idle" ? "idle" : "working" }, { perms: [perm(sessionId)] });
+    const labels = orbchatNs.vi;
+    for (const [sid, control, want] of [["work:w1", "working", labels.review], ["abc", "idle", labels.review], ["abc", "working", labels.deny]] as const) {
+      const h = show(sid, control);
+      expect(h, `${sid} ${control}`).toContain(`>${want}</button>`);
+    }
+    expect(show("abc", "working")).not.toContain(`>${labels.review}</button>`);
   });
 });
 

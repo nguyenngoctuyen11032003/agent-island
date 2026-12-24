@@ -162,3 +162,34 @@ describe("điều khiển máy không có trần số phút; dừng mọi thứ"
     expect(out2).toHaveLength(1); expect(out2[0]!.silent).toBeUndefined();
   });
 });
+
+describe("dừng lúc việc xếp hàng đang mở; pha điều khiển khi giao thêm việc", () => {
+  it("việc thao tác máy xếp hàng bị dừng giữa lúc mở: báo cho có, không đọc to", async () => {
+    const out: Array<{ convId: string; silent?: true; text: string }> = [];
+    let release!: () => void; let gate = Promise.resolve();
+    const l = link(); const r = rig({ cu: l.cu, deps: { chatResult: (x) => { out.push(x); }, probes: async () => { await gate; return { claude: { installed: true, loggedIn: true } } as never; } } });
+    await r.svc.start({ ...go, userAsked: true, convId: "c1" });
+    expect(await r.svc.start({ ...go, userAsked: true, convId: "c2", task: "việc sau" })).toMatchObject({ queued: true });
+    gate = new Promise<void>((res) => { release = res; });
+    r.procs[0]!.out(L.end("xong")); // việc đầu xong lượt: việc xếp hàng bắt đầu mở
+    await vi.advanceTimersByTimeAsync(1);
+    r.svc.stop("user", [], true);
+    release(); await vi.advanceTimersByTimeAsync(10);
+    const second = out.filter((x) => x.convId === "c2");
+    expect(second).toHaveLength(1);
+    expect(second[0]!.silent).toBe(true);
+    expect(second[0]!.text).not.toMatch(/cu-|cancelled/);
+  });
+  it("giao thêm việc máy trong cùng cuộc trò chuyện: lúc hết báo đang khởi động thì trạng thái việc đã là đang chạy (không nháy idle)", async () => {
+    const at: string[] = [];
+    let r!: ReturnType<typeof rig>;
+    let last = "";
+    const l = link(); r = rig({ cu: l.cu, deps: { emit: (v) => { last = v.state; }, opening: (on) => { if (!on) at.push(last); } } });
+    const inp = { ...go, userAsked: true, convId: "c1" };
+    await r.svc.start(inp);
+    r.procs[0]!.out(L.end("xong")); await vi.advanceTimersByTimeAsync(100);
+    expect(last).toBe("followup");
+    await r.svc.start({ ...inp, task: "làm tiếp" });
+    expect(at).toEqual(["running", "running"]);
+  });
+});

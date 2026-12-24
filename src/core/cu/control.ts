@@ -14,6 +14,14 @@ export function controlPhase(i: { cu: CuStatusView | null; run: Pick<AgentRunVie
   if (i.opening || live?.current || live?.prompt) return "working";
   const r = i.run;
   if (!live || !r || (r.state !== "starting" && r.state !== "running" && r.state !== "waiting")) return "idle";
-  // Việc thao tác máy: đang làm suốt. Việc làm chung có đánh dấu điều khiển máy: chỉ khi đã thật sự thao tác.
-  return r.computer || (r.cu && live.state === "running") ? "working" : "idle";
+  // Việc thao tác máy, hay việc người dùng đánh dấu điều khiển máy: đang làm suốt, kể cả trước thao tác đầu (không thì viên bấm để dừng mất đúng lúc khởi động).
+  return r.computer || r.cu ? "working" : "idle";
+}
+
+/** Thẻ quyền không duyệt gọn được: lúc đang điều khiển máy chỉ thẻ của CHÍNH việc đang chạy (`work:…`, mỗi lúc một việc) được bung island ra xem. */
+export const reviewable = (p: { sessionId: string }): boolean => p.sessionId.startsWith("work:");
+
+/** "Xem chi tiết" còn được mở island không: thẻ đó còn chờ, và không có việc rủi ro cao đang chờ (thẻ ấy chỉ duyệt được ở bong bóng). */
+export function reviewHolds(id: number | null, perms: readonly { id: number }[], ask: unknown): boolean {
+  return id !== null && !ask && perms.some((p) => p.id === id);
 }

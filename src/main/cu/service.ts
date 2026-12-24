@@ -55,6 +55,8 @@ export interface ServiceDeps {
   dropKeyboard?(): void;
   /** Người dùng bấm phím dừng khẩn cấp hoặc Esc hai lần: phiên đã dừng, việc của trợ lý và câu trả lời cũng phải dừng. */
   onUserStop?(): void;
+  /** Trợ lý đang điều khiển máy (đang khởi động, thao tác, nhường hay chờ duyệt)? Không có → coi là có. */
+  controlling?(): boolean;
   audit(rec: CuAuditRecord): void;
   /** Khóa máy / ngủ / tắt máy: gọi cb(reason); trả hàm hủy. */
   onPower(cb: (reason: "lock" | "suspend" | "shutdown") => void): () => void;
@@ -260,7 +262,10 @@ export function createCuService(d: ServiceDeps): CuService {
   }
   /** Phím dừng khẩn cấp / Esc hai lần: dừng phiên rồi dừng luôn việc của trợ lý. */
   function emergency(reason: "hotkey" | "escape") {
+    // Phiên mở không hạn giờ, còn Esc hai lần thì dễ bấm trong ứng dụng khác (vim, game): phiên chỉ đang chờ đơn thì chỉ đóng phiên. Đo TRƯỚC khi dừng.
+    const all = reason === "hotkey" || (d.controlling?.() ?? true);
     stop(reason);
+    if (!all) return;
     try { d.onUserStop?.(); } catch (e) { d.log(`dừng việc của trợ lý lỗi: ${(e as Error).message}`); }
   }
 
@@ -476,7 +481,10 @@ export function createCuService(d: ServiceDeps): CuService {
     },
     rest() {
       const s = session;
-      if (!s?.alive || !s.rest()) return;
+      if (!s?.alive) return;
+      // Phiên còn mở vô hạn: thôi che cửa sổ app khỏi ảnh chụp và chia sẻ màn hình (lần chụp kế của trợ lý tự bật lại trước khi chụp).
+      try { d.protect(false); } catch { /* cửa sổ đang đóng */ }
+      if (!s.rest()) return;
       wake("ended");
       current = null;
       sessionAudit("Việc đã xong: phiên chờ đơn kế tiếp");

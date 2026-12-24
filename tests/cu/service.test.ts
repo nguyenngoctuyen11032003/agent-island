@@ -116,6 +116,14 @@ describe("phiên chạy", () => {
     const z = world({}, extra); await z.svc.start(); z.svc.stop("user"); expect(n).toBe(2);
     const bad = world({}, { onUserStop: () => { throw new Error("x"); } }); await bad.svc.start(); expect(() => bad.w.press!()).not.toThrow(); expect(bad.svc.status().session?.stopReason).toBe("hotkey");
   });
+  it("Esc hai lần lúc phiên chỉ đang chờ đơn: đóng phiên nhưng không giết câu trả lời hay việc nền; phím dừng khẩn cấp thì luôn dừng hết", async () => {
+    let n = 0, busy = false; const extra = { onUserStop: () => { n++; }, controlling: () => busy };
+    const idle = world({}, extra); await idle.svc.start(); idle.w.esc!(); expect(n).toBe(0); expect(idle.svc.status().session?.stopReason).toBe("escape");
+    const hk = world({}, extra); await hk.svc.start(); hk.w.press!(); expect(n).toBe(1);
+    busy = true;
+    const x = world({}, { ...extra, controlling: () => x.svc.status().session?.state !== "stopped" }); // đo TRƯỚC khi dừng
+    await x.svc.start(); x.w.esc!(); expect(n).toBe(2);
+  });
   it("dừng phiên: nhả chuột/phím còn giữ (release) TRƯỚC khi đóng helper; máy chủ nhận info() kích thước ảnh", async () => {
     const x = world(); await x.svc.start(); x.w.press!(); await tick(10);
     expect(x.calls).toContain("release"); expect(x.w.helperClosed).toBe(1);
@@ -368,6 +376,10 @@ describe("lá chắn cú bấm và tiêu điểm bàn phím của cửa sổ app
 describe("việc xong: phiên nghỉ chờ đơn kế tiếp (rest) — không để đơn sau kẹt sau lúc nhường", () => {
   const used = async () => { const x = world({ level: "ask-high" }); await x.svc.start({ level: "ask-high" }); await x.w.handle!(...tr("move", { x: 1, y: 1 })); return x; };
   const paused = async () => { const x = await used(); x.w.user = true; await tick(400); x.w.user = false; expect(x.svc.status().session!.state).toBe("paused"); return x; };
+  it("xong việc thì thôi che cửa sổ app khỏi ảnh chụp/chia sẻ màn hình, kể cả khi việc đó chưa thao tác gì", async () => {
+    const x = await used(); expect(x.w.protect.at(-1)).toBe(true); x.svc.rest(); expect(x.w.protect.at(-1)).toBe(false);
+    const y = world(); await y.svc.start(); y.svc.rest(); expect(y.w.protect).toEqual([true, false]);
+  });
   it("sau rest, người dùng chạm máy không nhường; đơn kế tiếp chạy ngay", async () => {
     const x = await used(); x.svc.rest(); expect(x.svc.status().session!.state).toBe("armed");
     x.w.user = true; await tick(900); x.w.user = false; expect(x.svc.status()).toMatchObject({ prompt: null, session: { state: "armed" } });

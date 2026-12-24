@@ -103,7 +103,10 @@ export function shieldIsland(win: BrowserWindow, on: boolean): void {
   if (shielded === on) return;
   shielded = on;
   if (win.isDestroyed()) return;
-  if (on) win.setIgnoreMouseEvents(true); else applyIgnore(win);
+  if (on) { win.setIgnoreMouseEvents(true); return; }
+  applyIgnore(win);
+  // Lúc chắn renderer không nhận được chuột: người dùng có thể đã đưa con trỏ lên bong bóng rồi đứng yên, không còn mousemove nào nữa. Bảo nó dò lại.
+  win.webContents.send("island:retest");
 }
 export function noteIslandHit(hit: boolean): void { rendererHit = hit; }
 /** Con trỏ của người dùng có đang nằm trên bong bóng / island không (để trợ lý đừng chạy tiếp ngay dưới tay họ). */
@@ -146,7 +149,8 @@ export function setIslandShape(win: BrowserWindow, rect: ShapeRect | null): void
   if (!rect || !Number.isFinite(rect.left + rect.top + rect.right + rect.bottom)) {
     // Đang có hình dạng mà bỏ đi (Orb, viên thuốc xuyên chuột): trả về xuyên chuột, renderer bật lại khi con trỏ vào.
     // Chỉ lúc CHUYỂN: gọi lại khi con trỏ đang trên Orb thì không được giật quyền bắt chuột.
-    if (shapeOn) setIslandIgnore(win, true);
+    // Lần báo con trỏ lúc còn hình dạng cũng hết giá trị: renderer đo lại từ đầu theo Orb, không gửi "đã rời".
+    if (shapeOn) { setIslandIgnore(win, true); rendererHit = false; }
     shapeOn = false;
     shapeRect = null;
     linger.clear();

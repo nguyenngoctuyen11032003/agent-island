@@ -78,6 +78,7 @@ export function register(ctx: FeatureContext): void {
     pointerOnBubble: () => { const w = island(); return !!w && islandUnderPointer(w, screen.getCursorScreenPoint()); },
     dropKeyboard: () => { const w = island(); if (w) dropKeyboard(w); },
     onUserStop: stopEverything,
+    controlling: () => controlView().phase !== "idle",
     audit: (r) => audit.append(r),
     onPower: realOnPower,
     protect,

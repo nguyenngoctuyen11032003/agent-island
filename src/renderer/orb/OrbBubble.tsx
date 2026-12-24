@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MutableRefObject } from "react";
 import { captionLines, type Caption } from "../../core/orb-chat";
+import { reviewable } from "../../core/cu/control";
 import type { CuPromptView } from "../../core/cu/types";
 import { CuApproval } from "../cu/ApprovalCard";
 import type { PermissionView } from "../../core/types";
@@ -190,6 +191,9 @@ export function OrbBubble({ oc, spot, perms = [], ask, proposals = [], onProposa
                     <button type="button" className="ocb-btn on" onClick={() => { if (readable()) onDecide?.(perm.id, "allow"); }}>{L.allow}</button>
                     <button type="button" className="ocb-btn" onClick={() => { if (readable()) onDecide?.(perm.id, "deny"); }}>{L.deny}</button>
                   </>
+                ) : controlling && !reviewable(perm) ? (
+                  // Thẻ của phiên khác: bung island ra xem sẽ gỡ mất viên bấm để dừng trong lúc trợ lý vẫn đang thao tác.
+                  <button type="button" className="ocb-btn" onClick={() => { if (readable()) onDecide?.(perm.id, "deny"); }}>{L.deny}</button>
                 ) : (
                   <button type="button" className="ocb-btn on" onClick={() => onOpen?.()}>{L.review}</button>
                 )}

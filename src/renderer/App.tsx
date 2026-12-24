@@ -54,6 +54,7 @@ import { decideProposals } from "./orb/proposals";
 import { OrbBubble, OrbHost, attentionOf, orbChatOpenNow, orbDragState, orbReport, overBubble, smartExpand, useAssistantActivity, useOrb, useOrbChat, useOrbChatOpen, useSmartState, type OrbChatCtl } from "./orb";
 import { parseOrbChatSettings } from "../core/orb-chat";
 import { useCuControl } from "./cu/useCuControl";
+import { reviewable, reviewHolds } from "../core/cu/control";
 import { orbAudio } from "./orbAudio";
 
 /** Quả cầu tự đọc phổ mic từ orbAudio; chỉ khi không có bộ phân tích đó mới cần mức mic đi qua App (mỗi lần đổi là App render lại). */
@@ -136,7 +137,10 @@ export function App() {
   // `reviewId`: thẻ quyền không duyệt gọn được, người dùng bấm "Xem chi tiết" ⇒ cho island bung lại tới khi thẻ đó xong.
   const cu = useCuControl();
   const [reviewId, setReviewId] = useState<number | null>(null);
-  const cuBusy = cu.phase !== "idle" && !(reviewId !== null && !!snap?.permissions.some((p) => p.id === reviewId));
+  const reviewing = reviewHolds(reviewId, snap?.permissions ?? [], cu.ask);
+  const cuBusy = cu.phase !== "idle" && !reviewing;
+  // Thẻ đang xem đã xong (hoặc có việc rủi ro cao chờ duyệt): quên nó, kẻo mọi lần điều khiển sau vừa xong là mất bong bóng ngay, không đợi đọc báo cáo.
+  useEffect(() => { if (reviewId !== null && snap && !reviewing) setReviewId(null); }, [reviewId, reviewing, !!snap]);
   const cuBusyRef = useRef(false);
   cuBusyRef.current = cuBusy;
   // Vừa xong việc: giữ bong bóng thêm một lúc để báo cáo kịp hiện / đọc hết rồi mới trả island (cây trợ lý gỡ sớm thì giọng đọc bị cắt).
@@ -239,7 +243,9 @@ export function App() {
     window.addEventListener("mousemove", move);
     window.addEventListener(HIT_RETEST_EVENT, retest);
     document.addEventListener("mouseout", leave);
-    return () => { window.removeEventListener("mousemove", move); window.removeEventListener(HIT_RETEST_EVENT, retest); document.removeEventListener("mouseout", leave); };
+    // Lá chắn cú bấm vừa gỡ (main): lúc chắn không có mousemove, con trỏ có thể đã đứng sẵn trên viên bấm để dừng.
+    const offRetest = window.island.onRetest(retest);
+    return () => { offRetest(); window.removeEventListener("mousemove", move); window.removeEventListener(HIT_RETEST_EVENT, retest); document.removeEventListener("mouseout", leave); };
   }, []);
 
   // Phím tắt / tray / Ctrl hai lần "bung/thu": đang mở (ghim hay chỉ rê chuột) thì thu hẳn, chưa mở thì mở. Trước đây ghim mềm/rê chuột bị
@@ -460,7 +466,7 @@ export function App() {
   const act = useAssistantActivity(stageRef, view === "assistant", orb.view.orbMounted && (reduce || micLevelNeeded));
   const live = act.live || isHeld(holds, "live");
   const oc = useOrbChat({
-    settings: parseOrbChatSettings(snap?.settings.features?.orbchat), act, busyHold: live || isHeld(holds, "speech"), speech: isHeld(holds, "speech"), urgent: permsPending || act.proposals.length > 0 || !!cu.ask, control: reviewId !== null && !cuBusy ? "idle" : cu.phase,
+    settings: parseOrbChatSettings(snap?.settings.features?.orbchat), act, busyHold: live || isHeld(holds, "speech"), speech: isHeld(holds, "speech"), urgent: permsPending || act.proposals.length > 0 || !!cu.ask, control: reviewing ? "idle" : cu.phase,
     prepare: () => { setView("assistant"); setForceClosed(false); setNoticeOpen(false); },
     auto: bubbleAuto || cuHold,
   });
@@ -469,11 +475,11 @@ export function App() {
     if (cuBusy) { setCuTail(true); return; }
     if (!cuTail) return;
     // Đang Live: trả ngay, quy tắc "rời Orb" bên trên ghim island để Live chạy tiếp. Đang trả lời / đang đọc báo cáo thì đợi xong.
-    if (live || reviewId !== null) { setCuTail(false); return; }
+    if (live || reviewing) { setCuTail(false); return; }
     if (act.busy || speaking) return;
     const t = setTimeout(() => setCuTail(false), CU_TAIL_MS);
     return () => clearTimeout(t);
-  }, [cuBusy, cuTail, live, act.busy, speaking, reviewId]);
+  }, [cuBusy, cuTail, live, act.busy, speaking, reviewing]);
   // Chốt "bong bóng tự động": Orb đang hiện và trợ lý đang làm gì đó (nghe/nói/nghĩ/chờ xác nhận) ⇒ bật; im lặng 5 s ⇒ tắt (chữ cuối còn kịp đọc).
   const autoWant = orb.active && !ocOpen && (act.assistant !== "idle" || act.busy || live || isHeld(holds, "speech") || permsPending || act.proposals.length > 0);
   useEffect(() => {
@@ -759,9 +765,10 @@ export function App() {
             chat={orb.chat} side={orb.spot.side} hint={oc.tip}
           />
         )}
+        {/* Đang điều khiển máy: thẻ của việc đang chạy đứng trước (nó đang chặn việc), và chỉ thẻ ấy được bung island ra xem. */}
         {oc.on && orb.view.windowed && orb.view.orbMounted && (
-          <OrbBubble oc={oc} spot={orb.spot} perms={snap?.permissions ?? []} ask={cu.ask} hitRef={bubbleHitRef}
-            onOpen={() => { if (cuBusy) { const p = snap?.permissions[0]; if (!p) return; setReviewId(p.id); } expandFromOrb("review"); }}
+          <OrbBubble oc={oc} spot={orb.spot} perms={cu.phase === "idle" ? snap.permissions : [...snap.permissions].sort((a, b) => Number(reviewable(b)) - Number(reviewable(a)))} ask={cu.ask} hitRef={bubbleHitRef}
+            onOpen={() => { if (cuBusy) { const p = snap.permissions.find(reviewable); if (!p) return; setReviewId(p.id); } expandFromOrb("review"); }}
             proposals={act.proposals} voice={act.live} onProposal={(d) => { if (decideProposals(stageRef.current, d) === 0) expandFromOrb(); }}
             onDecide={(id, decision) => void window.island.invoke("perm:decide", id, decision)} />
         )}
