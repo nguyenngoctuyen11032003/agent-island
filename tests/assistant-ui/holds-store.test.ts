@@ -49,6 +49,30 @@ describe("watchDrafts: đang gõ ở BẤT KỲ ô nhập nào là một hold", 
     expect(holdsNow()).toHaveLength(0);
     off();
   });
+  // Lỗi "mất chữ đầu": hold đổi làm App vẽ lại NGAY. Nếu đổi hold trước khi React (gắn ở #root, dưới document) kịp ghi chữ vào state,
+  // ô nhập có điều khiển bị vẽ lại bằng giá trị cũ và chữ vừa gõ mất. Vì vậy chỉ được đổi hold SAU khi sự kiện đã qua #root (pha nổi bọt).
+  it("không đổi hold trước khi ứng dụng kịp nhận chữ (chữ đầu và lần xóa sạch ô không bị ghi đè)", () => {
+    const capture: Array<(e: unknown) => void> = [], bubble: Array<(e: unknown) => void> = [];
+    const d = {
+      addEventListener: (_t: string, f: (e: unknown) => void, o?: boolean) => { (o ? capture : bubble).push(f); },
+      removeEventListener: () => {},
+    } as unknown as Document;
+    const off = watchDrafts(d);
+    const seenByApp: number[] = [];
+    const typeInto = (target: unknown) => {
+      for (const f of capture) f({ target });
+      seenByApp.push(holdsNow().length); // lúc React chạy onChange
+      for (const f of bubble) f({ target });
+    };
+    const f = field("x");
+    typeInto(f);
+    expect(holdsNow().map((h) => h.reason)).toEqual(["draft"]);
+    f.value = "";
+    typeInto(f);
+    expect(holdsNow()).toHaveLength(0);
+    expect(seenByApp).toEqual([0, 1]);
+    off();
+  });
   it("chữ bỏ dở không giữ island mãi: hết hạn sau lần gõ cuối", () => {
     const { d, fire } = doc();
     const off = watchDrafts(d);

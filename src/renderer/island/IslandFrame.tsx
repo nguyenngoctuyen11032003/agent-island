@@ -213,6 +213,18 @@ export function IslandFrame({ view, size, contentKey, contentSize, children, red
     dir.current = after > before * 1.5 ? "grow" : before > after * 1.5 ? "shrink" : "same";
   }
   const bubbles = view === "bubbles";
+  // Nội dung giữ dưới khung nhỏ: mờ xong (CSS, ~120 ms) thì đưa ra ngoài vùng cắt; thôi giữ thì về chỗ ngay trong cùng lượt render.
+  // Cờ đặt thẳng trên DOM (như `data-flip`), không qua state: không render lại cả khung chỉ vì một thuộc tính trang trí.
+  const kept = !!contentSize;
+  const compEl = useRef<HTMLDivElement | null>(null);
+  useIsoLayoutEffect(() => {
+    const el = compEl.current;
+    if (!el) return;
+    el.removeAttribute("data-away");
+    if (!kept) return;
+    const t = setTimeout(() => el.setAttribute("data-away", ""), 160);
+    return () => clearTimeout(t);
+  }, [kept]);
   const frameStyle: CSSProperties = { width: eff.w, height: eff.h, ...style };
   // Phần mờ/hiện bằng CSS của khung (ra/vào Ẩn, nền bong bóng): luôn 120 ms, chỉ opacity.
   const dur = Math.round(REDUCED.duration * 1000);
@@ -232,7 +244,9 @@ export function IslandFrame({ view, size, contentKey, contentSize, children, red
       <motion.div ref={shadowEl} className="iv-shadow" aria-hidden="true" style={{ scaleX: sx, scaleY: sy, borderRadius: radius }} />
       <motion.div ref={clipRef} className={`iv-clip${clipClassName ? ` ${clipClassName}` : ""}`} style={{ scaleX: sx, scaleY: sy, borderRadius: radius }}>
         <div className="iv-bg" aria-hidden="true" data-solid={bubbles ? "off" : "on"} />
-        <motion.div className="iv-comp" style={{ width: contentSize?.w ?? eff.w, height: contentSize?.h ?? eff.h, scaleX: isx, scaleY: isy }}>
+        {/* Nội dung rộng hơn khung (contentSize): căn GIỮA theo khung, đúng trục của phép scale (50% 0). Để sát trái thì tâm nội dung lệch tâm khung và
+            phép bù tỉ lệ hất nó văng ngang ngay khung hình đầu (rồi trượt ngược vào khi khung co xong). */}
+        <motion.div ref={compEl} className="iv-comp" data-kept={kept ? "" : undefined} style={{ width: contentSize?.w ?? eff.w, height: contentSize?.h ?? eff.h, ...(contentSize && contentSize.w !== eff.w ? { left: (eff.w - contentSize.w) / 2 } : {}), scaleX: isx, scaleY: isy }}>
           <ViewSwitch viewKey={contentKey ?? view} reduced={reduced} dir={dir.current}>{hidden ? null : children}</ViewSwitch>
         </motion.div>
       </motion.div>

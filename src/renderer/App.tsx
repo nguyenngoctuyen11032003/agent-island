@@ -37,7 +37,7 @@ import { hasNewHold, nextTab } from "./island/nav";
 import { ReminderNotice, reminderOf } from "./calendar/ReminderNotice";
 import { api } from "./ipc-ns";
 import { currentHoverDelay, onHoldChange } from "./live-motion";
-import { powerOf } from "../core/power";
+import { hardSaving, powerOf } from "../core/power";
 import { insideIsland, isWindowExit } from "../core/hit-zone";
 import { HIT_RETEST_EVENT, useHitRetest } from "./island/useHitRetest";
 import { useIslandShape } from "./island/useIslandShape";
@@ -47,6 +47,7 @@ import { even, noticeHeightOf, pillWidth, tallMaxOf, wideWidth } from "../core/i
 import { decideToggle, reducePin, type PinEvent, type PinKind } from "../core/pin-policy";
 import { acquire, decideCollapse, isHeld, type CollapseTrigger } from "../core/activity-holds";
 import { onActivityEnd, onHoldExpired, useGrace, useHolds, watchDrafts, watchDrag } from "./holds";
+import { watchFieldFocus } from "./keyboard";
 import { ORB_BODY, ORB_WINDOW, insideOrb } from "../core/orb-geometry";
 import { decideProposals } from "./orb/proposals";
 import { OrbBubble, OrbHost, attentionOf, orbChatOpenNow, orbDragState, orbReport, overBubble, smartExpand, useAssistantActivity, useOrb, useOrbChat, useOrbChatOpen, useSmartState, type OrbChatCtl } from "./orb";
@@ -278,6 +279,10 @@ export function App() {
     document.addEventListener("pointerdown", grab, true);
     return () => document.removeEventListener("pointerdown", grab, true);
   }, []);
+  // Ô nhập TỰ nhận con trỏ sau khi bấm một nút (tìm trong Lịch sử, đổi tên...): xin bàn phím giúp, khỏi bấm lần thứ hai.
+  useEffect(() => watchFieldFocus(document, (el) => !!boxRef.current?.contains(el), (field) => {
+    void window.island.invoke("island:keyboard", true).then(() => setTimeout(() => field.focus(), 40), () => undefined);
+  }), []);
   // Ghim mềm (bấm mở): chuột rời island 600 ms, bấm ra ngoài hoặc cửa sổ mất focus thì thu lại (A1-04).
   useEffect(() => {
     if (pinKind !== "soft" || inside || orb.active) return; // đang bung ra từ orb: chuột còn ở chỗ orb cũ, chưa tính là "rời"
@@ -401,6 +406,8 @@ export function App() {
   }, [permsPending, liveOrb, pin, orb.view.windowed]);
   // Tiết kiệm pin (module "power"): dừng mọi hoạt ảnh lặp.
   const saving = !!powerOf(snap?.data.power)?.saving;
+  // Pin yếu / ép luôn tiết kiệm: dừng cả chỉ báo trạng thái (vòng agent, sóng nhạc). Chỉ rút sạc: chúng vẫn chạy, chậm khung hình hơn (island.css `.eco`).
+  const savingHard = hardSaving(powerOf(snap?.data.power));
   // Đang hiện thông báo (xin quyền hay tin agent xong): rê chuột không bung island, chỉ nở chi tiết của thông báo.
   // Thông báo tới chỉ chặn việc *mở* bằng rê chuột, không thu panel đang mở (giữ bản nháp đang gõ).
   const wasExpanded = useRef(false);
@@ -645,7 +652,7 @@ export function App() {
   return (
     <LangContext.Provider value={snap.settings.language}>
      <MotionConfig reducedMotion={motionPref === "reduced" ? "always" : motionPref === "full" ? "never" : "user"}>
-      <div ref={stageRef} data-align={layout.contentAlign ?? "center"} className={`stage ${smart.mode === "hidden" ? "sorb-hidden" : ""} ${tall ? "tall" : ""} ${motionPref === "reduced" ? "rm" : ""} ${snap.settings.privacy ? "private" : ""} ${snap.settings.glass ? "glass" : ""} ${artCol ? "art-tint" : ""} ${saving ? "eco" : ""}`} style={{ paddingTop: layout.marginTop, ["--tall-h" as string]: `${tallMax}px`, ...themeVars(snap.settings.theme), ...glassVars(snap.settings), ...(artCol ? { ["--ambient" as string]: artCol.glow, ["--art" as string]: artCol.accent, ["--art-deep" as string]: artCol.deep } : {}) }}>
+      <div ref={stageRef} data-align={layout.contentAlign ?? "center"} className={`stage ${smart.mode === "hidden" ? "sorb-hidden" : ""} ${tall ? "tall" : ""} ${motionPref === "reduced" ? "rm" : ""} ${snap.settings.privacy ? "private" : ""} ${snap.settings.glass ? "glass" : ""} ${artCol ? "art-tint" : ""} ${saving ? "eco" : ""} ${savingHard ? "eco-hard" : ""}`} style={{ paddingTop: layout.marginTop, ["--tall-h" as string]: `${tallMax}px`, ...themeVars(snap.settings.theme), ...glassVars(snap.settings), ...(artCol ? { ["--ambient" as string]: artCol.glow, ["--art" as string]: artCol.accent, ["--art-deep" as string]: artCol.deep } : {}) }}>
         <IslandFrame
           view={frameView}
           size={size}
@@ -663,7 +670,7 @@ export function App() {
             <div ref={setContent} className="content" data-tabfx={tabFxAttr}>
               {bubblesOn && bubbleChoice?.primary && bubbleChoice.secondary && <BubblePair primary={bubbleChoice.primary} secondary={bubbleChoice.secondary} onActivate={(a) => openActivity(a)} onSwap={() => setSwapped(swapped === pairKey ? null : pairKey)} renderBubble={(a, role) => bubbleBody(a, role, snap.data.media as MediaState | undefined, roster, board)}
                 describe={(_a, role) => (role === "primary" ? extraRingsText(snap.settings.language, roster, board) : undefined)} />}
-              {cmode === "pill" && !bubblesOn && <Pill arb={arb} sessions={snap.sessions} dnd={snap.settings.dnd} now={now} onOpen={() => openActivity(primary)} media={snap.data.media as MediaState | undefined} saving={saving} roster={roster} board={board} trailing={snap.settings.modules.inbox === true ? <InboxBadge className="inb-pill" counts={(snap.data.inbox as InboxSnapData | undefined)?.counts} topPriority={(snap.data.inbox as InboxSnapData | undefined)?.topPriority} /> : null} />}
+              {cmode === "pill" && !bubblesOn && <Pill arb={arb} sessions={snap.sessions} dnd={snap.settings.dnd} now={now} onOpen={() => openActivity(primary)} media={snap.data.media as MediaState | undefined} saving={saving} savingHard={savingHard} roster={roster} board={board} trailing={snap.settings.modules.inbox === true ? <InboxBadge className="inb-pill" counts={(snap.data.inbox as InboxSnapData | undefined)?.counts} topPriority={(snap.data.inbox as InboxSnapData | undefined)?.topPriority} /> : null} />}
               {cmode === "pill" && !bubblesOn && snap.profile && <ProfileBadge className="prf-pill" />}
               {cmode === "pill" && !bubblesOn && snap.profile?.policy.display === "edge-reveal" && (snap.data.media || snap.profile.hiddenCount > 0) && <MovieEdge media={snap.data.media as never} hiddenCount={snap.profile.hiddenCount} onOpenInbox={openFromClick} />}
               {cmode === "notice" && primary && (isMergedNotice(primary)

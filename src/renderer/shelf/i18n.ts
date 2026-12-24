@@ -6,6 +6,10 @@ export const dict = {
   vi: {
     addFiles: "Thêm tệp…",
     addFilesTip: "Chọn tệp để thêm vào kệ (thay cho kéo-thả)",
+    paste: "Dán",
+    pasteTip: "Dán tệp, ảnh chụp màn hình hoặc đoạn chữ đang chép (Ctrl+V)",
+    pasteHint: "hoặc bấm vào đây rồi nhấn Ctrl+V",
+    pasteEmpty: "Bộ nhớ tạm không có tệp, ảnh hay chữ để dán.",
     addMode: "Chế độ thêm",
     modePath: "Giữ đường dẫn",
     modeCopy: "Sao chép",
@@ -34,6 +38,9 @@ export const dict = {
     skipLink: "Không nhận liên kết (shortcut/junction).",
     skipLimit: "Kệ đầy (tối đa 50 mục).",
     skipDisabled: "Shelf đang tắt trong Cài đặt.",
+    skipTooLarge: "Nội dung dán lớn hơn giới hạn sao chép.",
+    skipBudget: "Bản sao đã đầy hạn mức.",
+    skipCopyFailed: "Không ghi được tệp vào kệ.",
     addedN: "Đã thêm {n} mục vào kệ",
     addedNone: "Không thêm được: {why}",
     fellBack: "{n} mục chỉ giữ đường dẫn: {why}",
@@ -67,6 +74,10 @@ export const dict = {
   en: {
     addFiles: "Add files…",
     addFilesTip: "Pick files to add to the shelf (instead of dragging)",
+    paste: "Paste",
+    pasteTip: "Paste copied files, a screenshot or text (Ctrl+V)",
+    pasteHint: "or click here and press Ctrl+V",
+    pasteEmpty: "The clipboard has no file, image or text to paste.",
     addMode: "Add mode",
     modePath: "Keep path",
     modeCopy: "Copy",
@@ -95,6 +106,9 @@ export const dict = {
     skipLink: "Links (shortcuts/junctions) are not accepted.",
     skipLimit: "The shelf is full (50 items max).",
     skipDisabled: "Shelf is turned off in Settings.",
+    skipTooLarge: "The pasted content is above the copy limit.",
+    skipBudget: "The copy quota is full.",
+    skipCopyFailed: "Could not write the file to the shelf.",
     addedN: "Added {n} items to the shelf",
     addedNone: "Nothing added: {why}",
     fellBack: "{n} items kept as path only: {why}",
@@ -143,7 +157,7 @@ export function useSh(): { lang: Lang; t: ShT } {
 }
 
 const NOTE_KEY = { dir: "noteDir", "too-large": "noteTooLarge", budget: "noteBudget", unc: "noteUnc", "copy-failed": "noteCopyFailed" } as const;
-const SKIP_KEY = { invalid: "skipInvalid", missing: "skipMissing", duplicate: "skipDuplicate", link: "skipLink", limit: "skipLimit", disabled: "skipDisabled" } as const;
+const SKIP_KEY = { invalid: "skipInvalid", missing: "skipMissing", duplicate: "skipDuplicate", link: "skipLink", limit: "skipLimit", disabled: "skipDisabled", "too-large": "skipTooLarge", budget: "skipBudget", "copy-failed": "skipCopyFailed" } as const;
 export const noteText = (t: ShT, note: string): string => (note in NOTE_KEY ? t(NOTE_KEY[note as keyof typeof NOTE_KEY]) : note);
 export const skipText = (t: ShT, reason: string): string => (reason in SKIP_KEY ? t(SKIP_KEY[reason as keyof typeof SKIP_KEY]) : reason);
 

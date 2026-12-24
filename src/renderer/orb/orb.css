@@ -19,12 +19,17 @@
   pointer-events: none;
   opacity: 0;
   transform: scale(0.78);
-  transition: opacity var(--ai-dur-base) var(--ai-ease-out), transform var(--ai-dur-slow) var(--ai-ease-spring);
+  /* RA: gọn trong --ai-dur-fast (120 ms), xong trước khi bước `leaving` (140 ms) hết và cửa sổ đổi cỡ; nếu dài hơn thì Orb bị cắt ngang lúc còn nửa mờ. */
+  /* opacity tuyến tính: lúc rời liền mạch Orb mờ chéo với đĩa island (cũng tuyến tính 120 ms), tổng độ phủ không tụt (ease-out làm Orb mất trước khi đĩa kịp hiện). */
+  transition: opacity var(--ai-dur-fast) linear, transform var(--ai-dur-fast) var(--ai-ease-out);
   contain: layout style;
 }
 .sorb-root[data-tone="warn"] { --sorb-tone: var(--ai-warning); }
 .sorb-root[data-tone="danger"] { --sorb-tone: var(--ai-danger); }
-.sorb-root[data-shown="true"] { opacity: 1; transform: none; }
+/* VÀO: mờ hiện + nở nhẹ kiểu lò xo. */
+.sorb-root[data-shown="true"] { opacity: 1; transform: none; transition: opacity var(--ai-dur-base) var(--ai-ease-out), transform var(--ai-dur-slow) var(--ai-ease-spring); }
+/* Orb được gắn vào cây ở ngay trạng thái "hiện" (phase.ts: orbMounted và orbShown cùng bật): không có @starting-style thì nó bật ra tức thì, không có chuyển tiếp. */
+@starting-style { .sorb-root[data-shown="true"] { opacity: 0; transform: scale(0.78); } }
 /* Vẽ ngay trong cửa sổ island lớn (main chưa thu cửa sổ): đặt đúng chỗ viên thuốc. */
 .sorb-root[data-place="inline"] {
   position: absolute;
@@ -35,7 +40,7 @@
   height: var(--sorb-win);
   margin-left: calc(var(--sorb-win) / -2);
 }
-.sorb-root[data-anim="off"] { transition: opacity var(--ai-dur-fast) linear; transform: none; }
+.sorb-root[data-anim="off"], .sorb-root[data-anim="off"][data-shown="true"] { transition: opacity var(--ai-dur-fast) linear; transform: none; }
 .sorb-root > * { grid-area: 1 / 1; }
 
 /* ---- quầng sáng ngoài ---- */
@@ -142,10 +147,9 @@
 
 /* Giảm chuyển động của hệ thống/ứng dụng: không chuyển tiếp scale (bộ hẹn giờ JS cũng không chạy khi data-anim="off"). */
 @media (prefers-reduced-motion: reduce) {
-  .sorb-root, .sorb { transition: none; }
+  html:not([data-motion="full"]) :is(.sorb-root, .sorb-root[data-shown="true"], .sorb) { transition: none; }
 }
-html[data-motion="reduced"] .sorb-root, .stage.rm .sorb-root { transition: opacity var(--ai-dur-fast) linear; transform: none; }
-@media (forced-colors: active) {
+html[data-motion="reduced"] :is(.sorb-root, .sorb-root[data-shown="true"]), .stage.rm :is(.sorb-root, .sorb-root[data-shown="true"]) { transition: opacity var(--ai-dur-fast) linear; transform: none; }@media (forced-colors: active) {
   .sorb-glass, .sorb-blob > i, .sorb-core, .sorb-gloss, .sorb-halo { display: none; }
   .sorb-ring { box-shadow: none; border: 2px solid CanvasText; opacity: 1; }
 }

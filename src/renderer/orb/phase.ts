@@ -31,9 +31,15 @@ export const initialPhase: PhaseState = { phase: "off", want: "normal", windowed
 
 /** Thời lượng (ms) mỗi bước có hẹn giờ. `shrink` = --ai-dur-slow (khớp chuyển tiếp dịch dọc của khung). */
 export const PHASE_MS = { shrink: 380, fadeout: 110, leaving: 140, grow: 320 } as const;
+/**
+ * Không liền mạch (Orb ở chỗ khác island, hoặc bóng trò chuyện): đĩa đằng nào cũng mờ đi trước khi cửa sổ đổi cỡ, nên khung MỜ NGAY trong lúc co
+ * (phaseView: shrink đã `frameGone`) và bước co chỉ dài bằng nhịp mờ; bước `fadeout` không còn gì để chờ. Nhấn phím tắt tới lúc Orb hiện: ~150 ms thay vì ~490 ms.
+ */
+export const PHASE_MS_APART = { shrink: 150, fadeout: 0 } as const;
 /** Giảm chuyển động: không FLIP; mờ vào/ra vẫn có 120 ms (chỉ opacity) để không nháy khi cửa sổ đổi cỡ. */
 export const PHASE_MS_REDUCED = { shrink: 0, fadeout: 120, leaving: 120, grow: 0 } as const;
-export function phaseMs(p: OrbPhase, reduced: boolean): number {
+export function phaseMs(p: OrbPhase, reduced: boolean, seamless = true): number {
+  if (!reduced && !seamless && (p === "shrink" || p === "fadeout")) return PHASE_MS_APART[p];
   const t = reduced ? PHASE_MS_REDUCED : PHASE_MS;
   return p === "shrink" || p === "fadeout" || p === "leaving" || p === "grow" ? t[p] : 0;
 }
@@ -92,7 +98,7 @@ export function phaseView(s: PhaseState): PhaseView {
   const w = s.windowed;
   switch (s.phase) {
     case "off": return { disc: false, frameGone: false, orbMounted: false, orbShown: false, windowed: false };
-    case "shrink": return { disc: true, frameGone: false, orbMounted: false, orbShown: false, windowed: false };
+    case "shrink": return { disc: true, frameGone: !s.seamless, orbMounted: false, orbShown: false, windowed: false };
     case "fadeout": return { disc: true, frameGone: true, orbMounted: false, orbShown: false, windowed: false };
     case "entering": return { disc: true, frameGone: !s.seamless, orbMounted: false, orbShown: false, windowed: false };
     case "orb": return { disc: true, frameGone: true, orbMounted: true, orbShown: true, windowed: w };

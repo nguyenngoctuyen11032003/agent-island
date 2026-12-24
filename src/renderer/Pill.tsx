@@ -161,7 +161,7 @@ function MediaBubble({ m, text, rings }: { m: MediaState; text: string; rings: R
 }
 
 /** Viên thuốc: trái = hoạt động chính, phải = hoạt động phụ hoặc sóng âm; không có gì thì chỉ còn vạch mờ (hoặc số agent). */
-export function Pill({ arb, sessions, dnd, now, onOpen, media, saving = false, roster, board, trailing }: { /** Huy hiệu cuối hàng (hộp thư): nằm TRONG viên thuốc nên được đo và canh như mọi phần khác. */ trailing?: ReactNode; arb: ArbiterResult; sessions: SessionView[]; dnd: boolean; now: number; onOpen(): void; media?: MediaState; saving?: boolean; roster?: AgentRoster; board?: AgentBoard }) {
+export function Pill({ arb, sessions, dnd, now, onOpen, media, saving = false, savingHard = saving, roster, board, trailing }: { /** Huy hiệu cuối hàng (hộp thư): nằm TRONG viên thuốc nên được đo và canh như mọi phần khác. */ trailing?: ReactNode; arb: ArbiterResult; sessions: SessionView[]; dnd: boolean; now: number; onOpen(): void; media?: MediaState; saving?: boolean; /** Pin yếu / ép tiết kiệm: dừng cả chỉ báo đang sống (mặc định = `saving`). */ savingHard?: boolean; roster?: AgentRoster; board?: AgentBoard }) {
   currentMedia = media;
   const t = useT();
   const c = counts(sessions);
@@ -181,10 +181,12 @@ export function Pill({ arb, sessions, dnd, now, onOpen, media, saving = false, r
   const mediaPlaying = optPlaying && Date.now() - optPlaying.at < 2500 ? optPlaying.v : media?.status === "Playing";
   // Nhạc đang phát: sóng chuyển động liên tục (không chỉ theo đợt như các hoạt động khác), trừ khi giảm chuyển động / tiết kiệm pin.
   // Agent đang chạy: vòng xoay quay liên tục (không chỉ trong đợt chuyển động), trừ khi tiết kiệm pin.
-  const agentRunning = arb.primary?.moduleId === "agents" && arb.primary.key === "running";
+  // Không chỉ khi agent là hoạt động CHÍNH: nhạc đứng chính, agent chạy ở vòng đếm bên cạnh thì vòng cũng phải quay.
+  const agentRunning = (arb.primary?.moduleId === "agents" && arb.primary.key === "running") || sessions.some((s) => s.state === "running") || (board ? board.counts.running > 0 : (roster?.totals.running ?? 0) > 0);
   // Có phiên cần bạn: nhịp mờ cũng chạy liên tục (dừng giữa đợt có thể rơi đúng lúc icon đang mờ).
   const needsYou = sessions.some((s) => s.state === "waiting") || (roster?.totals.needsYou ?? 0) > 0;
-  const playing = burst || ((agentRunning || needsYou || (mediaActive && !!mediaPlaying)) && !saving);
+  // Chỉ rút sạc (tiết kiệm "mềm"): các chỉ báo này vẫn chạy, CSS hạ số khung/giây. Pin yếu / ép tiết kiệm (savingHard): dừng hẳn.
+  const playing = burst || ((agentRunning || needsYou || (mediaActive && !!mediaPlaying)) && !savingHard);
   useEffect(() => { setMediaPill(hasMedia); }, [hasMedia]);
   useEffect(() => () => { setMediaPill(false); releaseHold(); }, []);
 

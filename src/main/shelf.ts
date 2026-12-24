@@ -39,6 +39,8 @@ export class Shelf {
   stats(): ShelfStats { return this.store.stats(); }
   /** Thêm đường dẫn. `mode` bỏ trống = chế độ mặc định trong cài đặt. Trả các mục mới + các đường dẫn bị bỏ qua (kèm lý do). */
   add(paths: readonly string[], opts: { mode?: ShelfMode } = {}): Promise<AddResult> { return this.store.add(paths, opts); }
+  /** Thêm nội dung dán (ảnh/đoạn chữ) thành bản sao. */
+  addBytes(name: string, bytes: Uint8Array): Promise<AddResult> { return this.store.addBytes(name, bytes); }
   setMode(id: string, mode: ShelfMode): Promise<SetModeResult> { return this.store.setMode(id, mode); }
   remove(id: string) { this.store.remove(id); }
   /** Xóa mọi mục và mọi bản sao do Shelf tạo (tệp gốc nguyên vẹn). */

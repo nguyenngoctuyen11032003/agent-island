@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { BrowserWindow } from "electron";
 import type { ClipItem, ClipSettings } from "../../core/m8-types";
 import { DEFAULT_CLIP_SETTINGS } from "../../core/m8-types";
 import { DATA_DIR } from "../paths";
@@ -87,6 +88,7 @@ export function createClipboard(host: ModuleHost, deps: ClipboardDeps = {}): Cli
     clip,
     controller,
     excludedApps: () => cfg().excludedApps,
+    busy: () => !!BrowserWindow?.getFocusedWindow?.(),
     ...(deps.foreground ? { foreground: deps.foreground } : {}),
     // Tiết kiệm pin: ecoMs nhân chu kỳ khi chạy pin; thêm hệ số thưa dần khi rảnh nằm trong watcher.
     baseMs: () => ecoMs(1500),

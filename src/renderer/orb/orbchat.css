@@ -90,6 +90,11 @@
   cursor: pointer;
 }
 .ocb-x:hover { background: var(--ai-surface-hover); color: var(--ai-fg); }
+/* Nút của cụm: đổi màu và lún nhẹ khi nhấn theo cùng nhịp với nút trong island (chỉ transform/màu, không vòng lặp). */
+:is(.ocb-x, .ocb-stop, .ocb-btn, .ocb-send) { transition: background-color var(--ai-dur-fast) var(--ai-ease-out), color var(--ai-dur-fast) var(--ai-ease-out), transform var(--ai-dur-fast) var(--ai-ease-out); }
+:is(.ocb-x, .ocb-stop, .ocb-btn, .ocb-send):active:not(:disabled) { transform: scale(var(--ai-press-scale)); transition-duration: 60ms; }
+.ocb-btn:hover { background: var(--ai-line-strong); }
+.ocb-btn.on:hover { background: color-mix(in srgb, var(--ai-accent) 88%, var(--ai-fg)); }
 .ocb-end { left: calc(50% + var(--ocb-win) / 2 - var(--ai-sp-5)); top: var(--ai-sp-1); }
 .ocb[data-side="above"] .ocb-end { top: auto; bottom: var(--ai-sp-1); }
 .ocb-hide { right: calc(var(--ai-sp-1) * -1); top: calc(var(--ai-sp-2) * -1); }

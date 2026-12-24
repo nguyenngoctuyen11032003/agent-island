@@ -32,6 +32,16 @@ export function shouldSave(mode: PowerMode, f: PowerFacts): boolean {
   return f.onBattery || low;
 }
 
+/**
+ * Tiết kiệm "cứng": người dùng ép luôn bật, hoặc pin thật sự yếu (< LOW_BATTERY_PCT). Chỉ lúc này island mới dừng CẢ các chỉ báo trạng thái đang sống
+ * (vòng agent đang chạy, sóng nhạc đang phát, nhịp "cần bạn"). Chỉ rút sạc mà pin còn nhiều (tiết kiệm "mềm"): hoạt ảnh trang trí dừng, các chỉ báo đó
+ * vẫn chạy ở số khung/giây thấp — vòng đứng im lúc agent đang chạy trông như app bị treo.
+ */
+export function hardSaving(st: Pick<PowerState, "mode" | "saving" | "pct"> | undefined): boolean {
+  if (!st || !st.saving) return false;
+  return st.mode === "on" || (typeof st.pct === "number" && Number.isFinite(st.pct) && st.pct >= 0 && st.pct < LOW_BATTERY_PCT);
+}
+
 /** Chu kỳ poll theo chế độ: bình thường giữ nguyên, tiết kiệm nhân ECO_FACTOR (có trần nếu cần). */
 export function ecoInterval(ms: number, saving: boolean, factor = ECO_FACTOR, max = Infinity): number {
   return saving ? Math.min(max, Math.round(ms * factor)) : ms;

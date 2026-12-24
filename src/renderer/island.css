@@ -27,6 +27,8 @@
 }
 * { box-sizing: border-box; }
 html, body, #root { margin: 0; height: 100%; background: transparent; overflow: hidden; }
+/* Không phải vùng cuộn: focus()/scrollIntoView bên trong island không được đẩy cả giao diện lệch khỏi cửa sổ. */
+body, #root { overflow: clip; }
 body { font: var(--is-fs-13)/1.35 var(--ai-font); color: var(--fg); user-select: none; -webkit-font-smoothing: antialiased; }
 button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; }
 .stage { display: flex; justify-content: center; align-items: flex-start; height: 100%; }
@@ -89,7 +91,7 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; background: 
 
 /* bung */
 .expanded { padding: 10px var(--ai-sp-3) var(--ai-sp-3); position: relative; max-height: 420px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--ai-surface-hover) transparent; }
-.content:has(.expanded) { overflow: hidden; }
+.content:has(.expanded) { overflow: clip; }
 .bar { display: flex; align-items: center; gap: 6px; padding: 2px var(--ai-sp-1) var(--ai-sp-2); }
 .icon-btn { padding: 3px 6px; border-radius: 8px; color: var(--mut); font-size: var(--is-fs-13); line-height: 1; }
 .icon-btn:hover, .icon-btn.on { background: var(--ai-surface-2); color: var(--fg); }
@@ -198,7 +200,9 @@ body { font-size: var(--is-fs-135); }
 @media (prefers-reduced-motion: reduce) { .wave.on i { animation: none; transform: scaleY(.7); } }
 
 /* khung bung */
-.expanded { display: flex; flex-direction: column; padding: var(--ai-sp-3) var(--ai-sp-3) 10px; max-height: 468px; overflow: hidden; gap: var(--ai-sp-2); }
+/* `clip`, không `hidden`: hộp `hidden` vẫn cuộn được bằng mã. Đưa bàn phím tới một nút ở dock (Tab, mũi tên, focus()) từng cuộn cả khung bung
+   lên ~6 px và đứng lệch tới khi thu island lại. */
+.expanded { display: flex; flex-direction: column; padding: var(--ai-sp-3) var(--ai-sp-3) 10px; max-height: 468px; overflow: clip; gap: var(--ai-sp-2); }
 .scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--ai-surface-hover) transparent; padding: 0 2px; }
 .home { display: flex; flex-direction: column; gap: var(--ai-sp-2); }
 .card { background: var(--card); border-radius: 22px; padding: var(--ai-sp-3) 14px; border: 1px solid var(--line2); }
@@ -330,7 +334,7 @@ body { font-family: var(--ai-font); }
 .media-card .cover.on, .cover.on { animation: none; }
 
 /* Thẻ nhạc kiểu iPhone */
-.media-card { padding: 14px var(--ai-sp-4) 10px; position: relative; overflow: hidden; }
+.media-card { padding: 14px var(--ai-sp-4) 10px; position: relative; overflow: clip; }
 .media-card.tinted { background: linear-gradient(165deg, color-mix(in srgb, var(--art-deep) 92%, transparent) 0%, color-mix(in srgb, var(--card) 85%, transparent) 100%); border-color: color-mix(in srgb, var(--art) 22%, transparent); }
 .media-card .title.big { font-size: var(--is-fs-16); letter-spacing: -.01em; }
 .media-card .sub { font-size: var(--is-fs-13); color: color-mix(in srgb, var(--fg) 62%, transparent); }
@@ -860,7 +864,7 @@ svg { shape-rendering: geometricPrecision; }
 /* Trợ lý: bố cục flex — tiêu đề, cảnh báo và ô nhập luôn giữ nguyên; chỉ khung tin nhắn / danh sách lịch sử
    co lại để vừa phần chiều cao còn lại của island (không trừ số px cố định nên không bao giờ đẩy ô nhập ra ngoài). */
 /* Cây trợ lý nằm trong .assistant-mount (display: contents; "none" khi giữ cây ở tab khác): bộ chọn phải đi qua lớp bọc đó. */
-.scroll:has(> .assistant-mount:not(.is-off) > .ai) { display: flex; flex-direction: column; overflow: hidden; }
+.scroll:has(> .assistant-mount:not(.is-off) > .ai) { display: flex; flex-direction: column; overflow: clip; }
 .scroll > .assistant-mount > .ai { flex: 1 1 auto; min-height: 0; }
 .scroll > .assistant-mount > .ai > * { flex: none; }
 .scroll > .assistant-mount > .ai > .ai-thread { flex: 0 1 auto; min-height: 64px; }
@@ -895,13 +899,24 @@ svg { shape-rendering: geometricPrecision; }
   .stage:not(.rm) .island .wave.on i:nth-child(3) { animation-delay: -0.6s !important; }
   .stage:not(.rm) .island .wave.on i:nth-child(4) { animation-delay: -0.9s !important; }
   .stage:not(.rm) .island .wave.on i:nth-child(5) { animation-delay: -0.2s !important; }
+  /* Thanh chẵn đập nhịp đôi (một nhịp mạnh, một nhịp nhẹ): cả cụm trông như đang theo nhạc chứ không phải một làn sóng sin đều. Cùng lưới 1,2 s nên không thêm lần vẽ nào. */
+  .stage:not(.rm) .island .wave.on i:nth-child(even) { animation-name: calm-wave-b; }
 }
 /* calm:end */
+@keyframes calm-wave-b { 0% { transform: scaleY(0.300); } 8.333% { transform: scaleY(0.520); } 16.667% { transform: scaleY(0.860); } 25% { transform: scaleY(1.000); } 33.333% { transform: scaleY(0.780); } 41.667% { transform: scaleY(0.460); } 50% { transform: scaleY(0.280); } 58.333% { transform: scaleY(0.400); } 66.667% { transform: scaleY(0.620); } 75% { transform: scaleY(0.700); } 83.333% { transform: scaleY(0.560); } 91.667% { transform: scaleY(0.380); } 100% { transform: scaleY(0.300); } }
 /* ===== Hoạt ảnh lặp của viên thuốc (src/renderer/live-motion.ts) =====
    Agent đang chạy, cần bạn, nhạc đang phát: chạy liên tục. Trạng thái khác: chạy từng đợt rồi tạm dừng. Cửa sổ ẩn, tiết kiệm pin: dừng hẳn. */
 .pill.still .wave i, .pill.still .ic-wait { animation-play-state: paused !important; }
 /* Tiết kiệm pin: mọi hoạt ảnh lặp chỉ chạy một lượt rồi dừng (hoạt ảnh một lần như hiện/ẩn vẫn giữ). */
 .stage.eco *, .stage.eco *::before, .stage.eco *::after { animation-iteration-count: 1 !important; }
+/* Trừ CHỈ BÁO TRẠNG THÁI đang sống khi mới chỉ rút sạc (chưa tới mức .eco-hard = pin yếu / ép luôn tiết kiệm): vòng agent đang chạy, sóng nhạc đang phát,
+   nhịp "cần bạn". Chúng đứng im thì người dùng tưởng app treo. Chạy ở ~20 khung/giây (1/3 chi phí vẽ của lưới 60 khung/giây ở trên).
+   Giảm chuyển động thắng (khối cuối tệp ép thời lượng 1 ms: lặp vô hạn sẽ thành nhấp nháy). Vòng đếm agent (.ros-*) có quy tắc tương ứng ở styles/roster.css. */
+@media (prefers-reduced-motion: no-preference) {
+  .stage.eco:not(.eco-hard):not(.rm) .av.running::after { animation-iteration-count: infinite !important; animation-timing-function: steps(2, end) !important; }
+  .stage.eco:not(.eco-hard):not(.rm) .island .wave.on i { animation-iteration-count: infinite !important; animation-timing-function: steps(2, end) !important; }
+  .stage.eco:not(.eco-hard):not(.rm) .island .ic-wait { animation-iteration-count: infinite !important; }
+}
 
 /* ===== Nút nhạc trên viên thuốc (rê chuột) + âm lượng khi cuộn ===== */
 .pm-ctrls { display: inline-flex; align-items: center; gap: 3px; }
@@ -917,6 +932,10 @@ svg { shape-rendering: geometricPrecision; }
 .pm-vol-bar { width: 46px; height: 4px; border-radius: 2px; overflow: hidden; background: color-mix(in srgb, var(--fg) 16%, transparent); }
 .pm-vol-bar i { display: block; height: 100%; border-radius: 2px; background: var(--art, var(--accent)); transform-origin: left center; transition: transform var(--ai-dur-fast) ease; }
 @media (prefers-reduced-motion: reduce) { .pm-btn, .pm-vol-bar i { transition: none; } .pm-btn:active { transform: none; } }
+
+/* Phản hồi nhấn cho các nút tròn của trợ lý và nút chip còn thiếu (các nút khác đã có ở khối `.btn, .icon-btn, .dock-btn…`): cùng một tỉ lệ nhấn, cùng nhịp. */
+.ai-ib { transition: background-color var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out), transform var(--t-fast) var(--ease-out); }
+:is(.ai-ib, .ai-send, .chip-btn):active:not(:disabled) { transform: scale(var(--ai-press-scale)); transition-duration: .06s; }
 
 /* ===== v7: rà soát độ chính xác bố cục và độ mượt ===== */
 /* Nội dung thông báo / khung bung có bề rộng cố định (App.tsx đặt width + margin-left âm): không dàn lại theo từng khung hình. */

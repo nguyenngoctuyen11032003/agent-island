@@ -49,6 +49,10 @@
 .ros-ring[data-len="3"] > .ros-n { font-size: var(--ai-fs-caption); }
 /* .still (live-motion.ts): viên thuốc nhàn rỗi, cửa sổ ẩn hoặc tiết kiệm pin thì dừng. */
 .pill.still .ros-arc, .pill.still .ros-k-needs { animation-play-state: paused; }
+/* Tiết kiệm pin "mềm" (chỉ rút sạc, chưa tới .eco-hard): island.css cho mọi hoạt ảnh lặp chạy một lượt rồi dừng, TRỪ chỉ báo đang sống.
+   Vòng agent đang chạy vẫn quay (24 nấc/vòng = 20 khung/giây), nhịp "cần bạn" vẫn đập; vòng đứng im lúc agent đang chạy trông như app treo. */
+.stage.eco:not(.eco-hard) :is(.ros-ring, .ros-ic-running) > .ros-arc { animation-iteration-count: infinite !important; animation-timing-function: steps(24, end) !important; }
+.stage.eco:not(.eco-hard) .ros-badge.is-attn .ros-k-needs { animation-iteration-count: infinite !important; }
 @media (prefers-reduced-motion: reduce) { .ros-badge.is-attn .ros-k-needs, .ros-ic-running > .ros-arc, .ros-ring > .ros-arc { animation: none; } }
 html[data-motion="reduced"] .ros-badge.is-attn .ros-k-needs, html[data-motion="reduced"] .ros-ic-running > .ros-arc, html[data-motion="reduced"] .ros-ring > .ros-arc { animation: none; }
 @media (forced-colors: active) { .ros-ring > svg, .ros-ring.is-done > svg > circle { stroke: Highlight; } .ros-chip { border: var(--ai-focus-width) solid CanvasText; } .ros-k-needs { forced-color-adjust: none; background: Highlight; color: HighlightText; } }

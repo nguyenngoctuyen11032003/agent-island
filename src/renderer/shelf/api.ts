@@ -4,6 +4,7 @@ import type { ShelfNote, ShelfView } from "../../core/shelf-core";
 import type { ShelfItem } from "../../core/types";
 
 export interface AddOutcome { added: number; /** Các mục buộc phải giữ đường dẫn thay vì sao chép, kèm lý do. */ fellBack: { name: string; note: ShelfNote }[]; skipped: { name: string; reason: string }[]; rejected: number }
+export type PasteData = { text: string } | { image: Uint8Array };
 export interface ShareReply { ok: boolean; message?: string; url?: string; qr?: string; expiresAt?: number }
 export type SwitchReply = { ok: true } | { ok: false; reason: string };
 
@@ -11,6 +12,10 @@ export interface ShelfApi {
   /** null = kênh mới không dùng được (dùng dữ liệu snapshot). */
   list(): Promise<ShelfView[] | null>;
   add(paths: string[], mode?: ShelfMode): Promise<AddOutcome>;
+  /** Thêm nội dung dán không có đường dẫn (đoạn chữ hoặc ảnh). */
+  paste(data: PasteData, mode?: ShelfMode): Promise<AddOutcome>;
+  /** Nhờ main chạy lệnh Dán trên cửa sổ này (sự kiện `paste` sẽ tới document). */
+  pasteNow(): Promise<void>;
   remove(id: string): Promise<void>;
   clear(): Promise<void>;
   setMode(id: string, mode: ShelfMode): Promise<SwitchReply>;
@@ -27,6 +32,17 @@ export interface IslandLike {
 
 const rec = (v: unknown): Record<string, unknown> => (v && typeof v === "object" ? (v as Record<string, unknown>) : {});
 const MISSING = /No handler registered|Tên kênh không hợp lệ|bridge missing/i;
+
+function outcome(r: unknown): AddOutcome {
+  const o = rec(r);
+  const added = Array.isArray(o.added) ? (o.added as ShelfView[]) : [];
+  return {
+    added: added.length,
+    fellBack: added.filter((e) => e.note).map((e) => ({ name: e.name, note: e.note! })),
+    skipped: Array.isArray(o.skipped) ? (o.skipped as { name: string; reason: string }[]) : [],
+    rejected: typeof o.rejected === "number" ? o.rejected : 0,
+  };
+}
 
 /** Danh sách từ snapshot cũ (ShelfItem) → ShelfView (mặc định giữ đường dẫn). */
 export function fromSnapshot(i: ShelfItem & Partial<ShelfView>): ShelfView {
@@ -58,15 +74,10 @@ export function createShelfApi(get: () => IslandLike | undefined = () => (global
       let r: unknown;
       try { r = await shf("add", paths, mode ? { mode } : {}); }
       catch (e) { if (!MISSING.test((e as Error).message)) throw e; const n = await legacy("shelf:add", paths); return { added: typeof n === "number" ? n : 0, fellBack: [], skipped: [], rejected: 0 }; }
-      const o = rec(r);
-      const added = Array.isArray(o.added) ? (o.added as ShelfView[]) : [];
-      return {
-        added: added.length,
-        fellBack: added.filter((e) => e.note).map((e) => ({ name: e.name, note: e.note! })),
-        skipped: Array.isArray(o.skipped) ? (o.skipped as { name: string; reason: string }[]) : [],
-        rejected: typeof o.rejected === "number" ? o.rejected : 0,
-      };
+      return outcome(r);
     },
+    paste: async (data, mode) => outcome(await shf("paste", data, mode ? { mode } : {})),
+    pasteNow: async () => { await shf("pasteNow"); },
     remove: async (id) => { await either("remove", "shelf:remove", id); },
     clear: async () => { await either("clear", "shelf:clear"); },
     setMode: async (id, mode) => {

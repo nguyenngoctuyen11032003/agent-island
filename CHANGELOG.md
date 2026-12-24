@@ -6,6 +6,16 @@
 
 ## [Chưa phát hành]
 
+### Gõ phím, Kệ tạm, tiết kiệm pin và Orb (2026-12-24)
+
+- **Dán vào Kệ tạm:** nút "Dán", hoặc bấm vào khung thả rồi Ctrl+V. Nhận tệp và thư mục chép từ Explorer, ảnh chụp màn hình và đoạn chữ. Ảnh và chữ dán vào là bản duy nhất trên kệ và tự dọn như các bản sao khác.
+- **Chữ đầu tiên không còn bị mất** khi gõ vào ô nhập, và xóa sạch ô thì chữ cũ không tự hiện lại.
+- **Bấm một lần là gõ được** ở ô tìm trong Lịch sử, ô đổi tên và ô sửa việc.
+- **Gõ đỡ khựng** khi clipboard đang giữ ảnh lớn, và ở ô mục tiêu, danh sách ứng dụng chặn của Tập trung.
+- **Nội dung island không còn bị đẩy lệch lên** khi đưa bàn phím tới một nút.
+- **Chỉ rút sạc thì chỉ báo vẫn chuyển động** (agent đang chạy, sóng nhạc, "cần bạn") ở khung hình thấp; pin yếu mới dừng hẳn.
+- **Orb** hiện nhanh hơn, chuyển qua lại với island mượt hơn, bớt nháy.
+
 ### Trợ lý, agent và Launcher (2026-12-24)
 
 - **Trợ lý chỉ tự chạy việc khi bạn thật sự nhờ**, bằng chữ của bạn. Đọc thư hay chào hỏi không còn làm việc gì chạy.
