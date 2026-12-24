@@ -67,7 +67,7 @@ Chỉ là trình bày: trọng tài, DND, hồ sơ và âm báo không đổi. `
 | Nhạc | đang phát thì luôn hiện, kể cả khi trọng tài đã lọc (DND, hồ sơ chỉ hiện đồng hồ); ẩn khi module nhạc tắt hoặc hồ sơ ẩn island; hồ sơ che nội dung riêng thì không hiện tên bài |
 | Tách | có phụ, `ui.bubbles` bật, đủ chỗ, không chỉ có chip; tắt `ui.bubbles` thì mọi thứ nằm trong một viên |
 
-Nút ⏯ ⏭ đi theo nhạc (ở viên chính hoặc bong bóng). Bấm bìa trong bong bóng phụ thì đổi chỗ; bấm dấu agent thì mở trang Agent. Bong bóng phụ rộng 40 tới `BUBBLE.secondaryMax` (112), khi đang mở nút thì theo nội dung.
+Nút ⏯ ⏭ đi theo nhạc (ở viên chính hoặc bong bóng). Bấm bìa trong bong bóng phụ thì đổi chỗ; bấm dấu agent thì mở trang Agent. Bong bóng phụ rộng 40 tới `BUBBLE.secondaryMax` (168), khi đang mở nút thì theo nội dung.
 
 ### Kích thước đích `viewSize(view, content)` (px)
 
@@ -80,7 +80,7 @@ Mọi cạnh chia hết cho 4; medium/expanded chia hết cho 8. Ngoại lệ c�
 | medium (một dòng) | 384 | 48 | 24 |
 | medium (`panel`: xin quyền…) | 464 (cùng nấc expanded: bấm mở ra không đổi bề rộng) | 128–336 theo nội dung, lên 8 | 28 |
 | expanded | 464 (`wide`: 600) | 152–464 theo nội dung (`wide`: tới 680 và ≤ 72% chiều cao màn hình), lên 8 | 32 |
-| bubbles | bong bóng chính 72–224 + khe 8 + bong bóng phụ 40–112 | 40 | 20 |
+| bubbles | bong bóng chính 72–224 + khe 8 + bong bóng phụ 40–168 | 40 | 20 |
 
 So với `App.tsx` hiện tại: bề rộng 380/460 thành 384/464, cao 46 thành 48, 468 thành 464, 340 thành 336 (lưới 8 điểm). Chênh tối đa 4 px.
 

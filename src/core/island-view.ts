@@ -51,8 +51,8 @@ export const BUBBLE = {
   /** Cao bằng viên thuốc (36 ở cỡ chữ 100%); cỡ chữ lớn thì người gọi truyền `bubbleH`. Phụ và "chính chỉ có hình" là hình tròn cùng cỡ. */
   h: 36,
   secondary: 36,
-  /** Bong bóng phụ rộng nhất: viên ngắn chứa hai dấu agent, hoặc ảnh bìa + ⏯ ⏭. Theo cỡ chữ như chiều cao. */
-  secondaryMax: 112,
+  /** Bong bóng phụ rộng nhất: viên ngắn chứa hai dấu agent, ảnh bìa + ⏯ ⏭, hoặc ảnh bìa + chữ báo âm lượng khi cuộn (139 px). Theo cỡ chữ như chiều cao. */
+  secondaryMax: 168,
   /** Bong bóng chính chỉ có hình tròn (vòng đếm agent). */
   round: 36,
   gap: 8,

@@ -186,6 +186,10 @@ describe("viewSize", () => {
     expect(viewSize("bubbles", { naturalW: 1, bubbleH: 48 })).toEqual({ w: 48 + 8 + 48, h: 48, r: 24 });
     expect(viewSize("bubbles", { naturalW: 1, bubbleH: 10 }).h).toBe(36); // không thấp hơn viên thuốc
   });
+  it("bong bóng phụ đủ chỗ cho ảnh bìa + chữ báo âm lượng (đo thật: 139 px ở chữ 100%, 219 px ở 200%), không bóp viên chính", () => {
+    expect(viewSize("bubbles", { naturalW: 176, secondaryW: 139 }).w).toBe(176 + 8 + 140);
+    expect(viewSize("bubbles", { naturalW: 208, secondaryW: 219, bubbleH: 48 }).w).toBe(208 + 8 + 220);
+  });
   it("giá trị rác không làm hỏng kích thước", () => {
     for (const v of ISLAND_VIEWS) {
       const s = viewSize(v, { widthAvailable: Number.NaN, contentH: Number.NaN, naturalW: Number.POSITIVE_INFINITY, heightAvailable: -5 });
